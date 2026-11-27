@@ -1125,16 +1125,10 @@ BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kLightweightNoStatePrefetch);
 
 BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kLoadingTasksUnfreezable);
 
-<<<<<<< HEAD
-BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(
-    kLogUnexpectedIPCPostedToBackForwardCachedDocuments);
-
 #if defined(USE_FILESCHEME_CODECACHE)
 BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kLocalResourceCodeCache);
 #endif
 
-=======
->>>>>>> 159.0.8138.0~1
 #if BUILDFLAG(IS_ANDROID)
 BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kLowLatencyUsageSupportedForCanvas);
 #endif
