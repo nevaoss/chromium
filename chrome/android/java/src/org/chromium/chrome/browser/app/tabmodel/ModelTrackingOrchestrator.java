@@ -10,6 +10,8 @@ import static org.chromium.chrome.browser.tab.TabStateStorageServiceFactory.crea
 import androidx.annotation.IntDef;
 import androidx.annotation.VisibleForTesting;
 
+import org.jni_zero.JniPtr;
+
 import org.chromium.base.Callback;
 import org.chromium.base.CallbackUtils;
 import org.chromium.base.Token;
@@ -41,6 +43,10 @@ import org.chromium.components.tabs.TabStripCollection;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 /**
  * Manages the tracking lifecycles of {@link StorageCollectionSynchronizer}s and orchestrates the
@@ -77,7 +83,7 @@ public class ModelTrackingOrchestrator {
          * @param profile The profile associated with the collection.
          * @param collection The {@link TabStripCollection} keyed under the profile.
          */
-        T build(Profile profile, TabStripCollection collection);
+        T build(Profile profile, JniPtr<TabStripCollection> collection);
     }
 
     /** The state of the synchronization lifecycle for a specific model. */
@@ -143,6 +149,9 @@ public class ModelTrackingOrchestrator {
             createVisualDataUpdateObserver(/* incognito= */ false);
     private final TabGroupObserver mIncognitoVisualDataUpdateObserver =
             createVisualDataUpdateObserver(/* incognito= */ true);
+
+    private final Set<Tab> mRegularDirtyTabs = new HashSet<>();
+    private final Set<Tab> mIncognitoDirtyTabs = new HashSet<>();
 
     private @Nullable StorageCollectionSynchronizer mIncognitoSynchronizer;
     private @Nullable StorageCollectionSynchronizer mRegularSynchronizer;
@@ -279,10 +288,8 @@ public class ModelTrackingOrchestrator {
      */
     public void onRestoreFinished() {
         mIsRestoreFinished = true;
-        if (!mIsAuthoritative) {
-            onRestoredForModel(/* incognito= */ false);
-            onRestoredForModel(/* incognito= */ true);
-        }
+        onRestoredForModel(/* incognito= */ false);
+        onRestoredForModel(/* incognito= */ true);
     }
 
     /** Performs the cleanup required for the synchronizers when the TabStateStore is destroyed. */
@@ -309,8 +316,54 @@ public class ModelTrackingOrchestrator {
             }
         }
 
+        mRegularDirtyTabs.clear();
+        mIncognitoDirtyTabs.clear();
+
         mRegularSynchronizerManager.reset();
         if (mIncognitoSynchronizerManager != null) mIncognitoSynchronizerManager.reset();
+    }
+
+    private Set<Tab> getDirtyTabs(boolean incognito) {
+        return incognito ? mIncognitoDirtyTabs : mRegularDirtyTabs;
+    }
+
+    /**
+     * Removes the tab from tracking and any pending dirty tab sets.
+     *
+     * @param tab The tab to remove.
+     */
+    void removeTab(Tab tab) {
+        getDirtyTabs(tab.isOffTheRecord()).remove(tab);
+    }
+
+    /**
+     * Drains and saves all pending dirty tabs for the specified model via {@link #saveTab(Tab)}.
+     *
+     * @param incognito Whether to drain dirty tabs for the incognito model.
+     */
+    void drainDirtyTabs(boolean incognito) {
+        if (!isSynchronizerPresent(incognito)) return;
+
+        Set<Tab> dirtyTabs = getDirtyTabs(incognito);
+        if (dirtyTabs.isEmpty()) return;
+
+        TabModel model = mTabModelSelector.getModel(incognito);
+        Profile profile = model.getProfile();
+        if (profile == null) return;
+
+        List<Tab> tabsToSave = new ArrayList<>(dirtyTabs);
+        try (ScopedStorageBatch ignored = createBatch(profile)) {
+            for (Tab tab : tabsToSave) {
+                if (tab.isDestroyed() || tab.isClosing()) {
+                    dirtyTabs.remove(tab);
+                    continue;
+                }
+                if (!tab.hasParentCollection()) {
+                    continue;
+                }
+                saveTab(tab);
+            }
+        }
     }
 
     /**
@@ -319,7 +372,12 @@ public class ModelTrackingOrchestrator {
      * @param tab The tab to save.
      */
     public void saveTab(Tab tab) {
-        if (!isSynchronizerPresent(tab.isOffTheRecord())) return;
+        boolean incognito = tab.isOffTheRecord();
+        Set<Tab> dirtyTabs = getDirtyTabs(incognito);
+        if (!isSynchronizerPresent(incognito)) {
+            dirtyTabs.add(tab);
+            return;
+        }
 
         TabStateAttributes attributes =
                 TabStateAttributesRegistry.getAttributesFor(tab, TabStateStore.class);
@@ -333,10 +391,12 @@ public class ModelTrackingOrchestrator {
 
         mTabStateStorageService.saveTabData(tab);
 
-        TabModel model = mTabModelSelector.getModel(tab.isOffTheRecord());
+        TabModel model = mTabModelSelector.getModel(incognito);
         if (model.getCurrentTabSupplier().get() == tab) {
             mActiveTabCache.saveActiveTab(tab);
         }
+
+        dirtyTabs.remove(tab);
     }
 
     /**
@@ -354,6 +414,7 @@ public class ModelTrackingOrchestrator {
             callback.run();
             return;
         }
+        drainDirtyTabs(incognito);
         synchronizer.saveStructureSnapshot(clearUnusedNodes, callback);
     }
 
@@ -426,25 +487,15 @@ public class ModelTrackingOrchestrator {
             mRegularModelCaughtUp = false;
         }
 
-        try (ScopedStorageBatch ignored = createBatch(profile)) {
-            var profileAndCollection = getProfileAndCollection(mTabModelSelector, incognito);
-            getSynchronizer(profileAndCollection, incognito)
-                    .fullSave(
-                            () ->
-                                    PostTask.postTask(
-                                            TaskTraits.UI_DEFAULT,
-                                            () -> markModelCaughtUp(incognito)));
-        }
-
         for (Tab tab : tabModel) {
-            TabStateAttributes attributes =
-                    TabStateAttributesRegistry.getAttributesFor(tab, TabStateStore.class);
-            if (attributes != null) {
-                attributes.clearTabStateDirtiness();
-            }
+            getDirtyTabs(incognito).add(tab);
         }
 
         initializeTrackingSuite(incognito);
+        saveStructureSnapshot(
+                incognito,
+                /* clearUnusedNodes= */ true,
+                () -> PostTask.postTask(TaskTraits.UI_DEFAULT, () -> markModelCaughtUp(incognito)));
         return true;
     }
 
@@ -481,10 +532,7 @@ public class ModelTrackingOrchestrator {
 
         Callback<@Nullable Tab> obs =
                 incognito ? mIncognitoActiveTabObserver : mRegularActiveTabObserver;
-        mTabModelSelector
-                .getModel(incognito)
-                .getCurrentTabSupplier()
-                .addSyncObserverAndCallIfNonNull(obs);
+        mTabModelSelector.getModel(incognito).getCurrentTabSupplier().addSyncObserver(obs);
     }
 
     private void initVisualDataTracking(boolean incognito) {
@@ -527,15 +575,15 @@ public class ModelTrackingOrchestrator {
         TabModel tabModel = selector.getModel(incognito);
         Profile profile = tabModel.getProfile();
         assert profile != null;
-        TabStripCollection tabStripCollection = tabModel.getTabStripCollection();
+        JniPtr<TabStripCollection> tabStripCollection = tabModel.getTabStripCollection();
         assert tabStripCollection != null;
         return new ProfileAndCollection(profile, tabStripCollection);
     }
 
     private void initializeTrackingSuite(boolean incognito) {
+        initCollectionTracking(incognito);
         initVisualDataTracking(incognito);
         initActiveTabTracking(incognito);
-        initCollectionTracking(incognito);
     }
 
     private void onActiveTabChange(boolean incognito) {
@@ -559,9 +607,9 @@ public class ModelTrackingOrchestrator {
 
     private static class ProfileAndCollection {
         public final Profile profile;
-        public final TabStripCollection collection;
+        public final JniPtr<TabStripCollection> collection;
 
-        public ProfileAndCollection(Profile profile, TabStripCollection collection) {
+        public ProfileAndCollection(Profile profile, JniPtr<TabStripCollection> collection) {
             this.profile = profile;
             this.collection = collection;
         }
@@ -641,6 +689,7 @@ public class ModelTrackingOrchestrator {
         }
 
         public void reset() {
+            getDirtyTabs(mIncognito).clear();
             if (mIncognito) {
                 if (mIncognitoSynchronizer != null) {
                     mIncognitoSynchronizer.destroy();

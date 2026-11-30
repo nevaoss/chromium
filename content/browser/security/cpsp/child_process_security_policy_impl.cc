@@ -634,6 +634,10 @@ class ChildProcessSecurityPolicyImpl::ProcessState {
     committed_origins_.emplace(origin);
   }
 
+  size_t GetCommittedOriginCountForTesting() const {
+    return committed_origins_.size();
+  }
+
   std::string GetCommittedOriginsAsStringForDebugging() const {
     std::string str;
     for (auto& origin : committed_origins_) {
@@ -884,11 +888,6 @@ class ChildProcessSecurityPolicyImpl::ProcessState {
     return false;
   }
 
-  // TODO(crbug.com/568880876): Mark the process as used when it is locked to a
-  // site. SiteInstanceImpl::LockProcessIfNeeded() already calls SetIsUsed()
-  // right after locking, but tests that call LockProcess() directly leave the
-  // process locked and unused. This must match the Rust
-  // `ProcessState::set_process_lock()`.
   void SetProcessLock(const ProcessLock& lock_to_set,
                       const IsolationContext& context) {
     CHECK(!lock_to_set.is_invalid());
@@ -933,6 +932,11 @@ class ChildProcessSecurityPolicyImpl::ProcessState {
     // used process can never become unused again. This must match the Rust
     // `ProcessLock<Invalid>::transition()`.
     process_lock_ = lock_to_set;
+    if (process_lock_.IsLockedToSite()) {
+      // A lock that is locked to a site is never unused. This must match the
+      // Rust `ProcessLock<Locked>::new()`.
+      SetProcessIsUsed(/*shard=*/std::nullopt);
+    }
     AddBrowsingInstanceInfo(context);
   }
 
@@ -2091,12 +2095,16 @@ bool ChildProcessSecurityPolicyImpl::CanCommitURL(ChildProcessId child_id,
   // dedicated to that site.  This check will ensure that |url| can't commit if
   // the process is locked to a different site.
   //
-  // We skip this check specifically for the error page URL,
-  // chrome-error://chromewebdata, because it can commit in any process (due to
-  // a lack of subframe error page isolation) and because it is difficult to
-  // compute its expected process lock. We still verify in the
-  // state->CanCommitURL call below that the process has actually been granted
-  // access to this URL, rather than just returning true for it.
+  // We skip this check for the error page URL, chrome-error://chromewebdata.
+  // Error pages commit with the failed URL, but the renderer uses
+  // chrome-error://chromewebdata as the document URL, which can later reach
+  // this check (e.g., if document.open() is called on an error page; see
+  // https://crbug.com/326250356). This check can fail if the error page isn't
+  // isolated (e.g., for subframes on low-memory Android), since its process
+  // won't be locked to the error page site. We still verify in the
+  // `state->CanCommitURL()` call below that the process has actually been
+  // granted access to this URL, which only happens when it commits an error
+  // page (see RenderFrameHostImpl::UpdatePermissionsForNavigation()).
   if (url != GURL(kUnreachableWebDataURL) &&
       !CanCommitMaybeOpaqueNewOrigin(
           child_id, url, false /* url_is_precursor_of_opaque_origin */)) {
@@ -2508,6 +2516,16 @@ bool ChildProcessSecurityPolicyImpl::MatchesCommittedOriginForTesting(
                                                  url_is_for_precursor_origin);
   }
   return false;
+}
+
+size_t ChildProcessSecurityPolicyImpl::GetCommittedOriginCountForTesting(
+    ChildProcessId child_id) {
+  base::AutoLock lock(lock_);
+
+  if (auto* process_state = process_states_.GetProcessStateForQuery(child_id)) {
+    return process_state->GetCommittedOriginCountForTesting();  // IN-TEST
+  }
+  return 0;
 }
 
 CanCommitStatus ChildProcessSecurityPolicyImpl::CanCommitOriginAndUrl(

@@ -22,6 +22,7 @@
 #include "ui/webui/resources/cr_components/help_bubble/help_bubble.mojom.h"  // nogncheck
 
 #if !BUILDFLAG(IS_ANDROID)
+#include "base/callback_list.h"
 #include "base/scoped_observation.h"
 #include "chrome/browser/ui/toolbar/pinned_toolbar/pinned_toolbar_actions_model.h"
 #endif
@@ -216,6 +217,12 @@ class ContextualTasksUIBase
   bool IsAiPage() const { return is_ai_page_; }
   virtual void SetIsAiPage(bool is_ai_page);
 
+  bool IsContextualTasksEligibleOnInit() const {
+    return is_contextual_tasks_eligible_on_init_;
+  }
+  virtual bool CanExpandToFullTab() const;
+  virtual void UpdateExpandButtonEnabled(bool enabled);
+
   // The title of the active conversation thread, or nullopt if no thread is
   // active (e.g. on AI zero-state landing pages or non-AI URLs).
   //
@@ -261,6 +268,14 @@ class ContextualTasksUIBase
   // already inherits `signin::IdentityManager::Observer`.
   class CookieJarObserver;
 
+#if !BUILDFLAG(IS_ANDROID)
+  // Re-evaluates whether the user may pin the side panel (e.g. after the
+  // Contextual Tasks or AIM eligibility changes while the side panel is open)
+  // and pushes the result to the toolbar WebUI so the pin/unpin menu item can
+  // be shown or hidden.
+  void OnPinningEligibilityMaybeChanged();
+#endif
+
   mojo::Receiver<contextual_tasks_toolbar::mojom::PageHandlerFactory>
       toolbar_page_factory_receiver_{this};
   mojo::Receiver<contextual_tasks_toolbar::mojom::PageHandler>
@@ -275,12 +290,20 @@ class ContextualTasksUIBase
   toolbar_ui_api::mojom::PermissionDashboardStatePtr
       last_pushed_permission_dashboard_state_;
   bool is_ai_page_ = false;
+  bool is_contextual_tasks_eligible_on_init_ = false;
   std::optional<std::string> thread_title_;
 
 #if !BUILDFLAG(IS_ANDROID)
   base::ScopedObservation<PinnedToolbarActionsModel,
                           PinnedToolbarActionsModel::Observer>
       pinned_toolbar_actions_model_observation_{this};
+
+  // Last pinning eligibility pushed to the WebUI, so we only notify on change.
+  bool is_pinning_eligible_ = false;
+  // Subscriptions to the two signals that feed
+  // `EntryPointEligibilityManager::IsPinningEligible()`.
+  base::CallbackListSubscription eligibility_subscription_;
+  base::CallbackListSubscription aim_eligibility_subscription_;
 #endif
 
   std::unique_ptr<CookieJarObserver> cookie_jar_observer_;

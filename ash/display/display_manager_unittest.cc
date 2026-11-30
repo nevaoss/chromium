@@ -5823,6 +5823,9 @@ TEST_F(DisplayManagerDeathTest, MinimumDisplaySizeEnforcement) {
     dump_count = 0;
     base::debug::SetDumpWithoutCrashingFunction([]() { ++dump_count; });
 
+    // DUMP_WILL_BE_CHECK throttles dumps per location, so reset the
+    // throttling before each expected dump.
+    base::debug::ResetDumpWithoutCrashingThrottlingForTesting();
     UpdateDisplay("300x180");
     EXPECT_EQ(1, dump_count);
     EXPECT_EQ((gfx::Size{300, 180}),
@@ -5830,6 +5833,7 @@ TEST_F(DisplayManagerDeathTest, MinimumDisplaySizeEnforcement) {
     EXPECT_EQ((gfx::Size{300, 180}),
               Shell::GetPrimaryRootWindow()->bounds().size());
 
+    base::debug::ResetDumpWithoutCrashingThrottlingForTesting();
     UpdateDisplay("180x300");
     EXPECT_EQ(2, dump_count);
     EXPECT_EQ((gfx::Size{180, 300}),

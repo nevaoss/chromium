@@ -340,19 +340,6 @@ void CreateFileUploadRequestProtoWithPayloadAndContinue(
   std::move(callback).Run(request, /*error_type=*/std::nullopt);
 }
 
-// Returns true if the context upload status is valid to include in the
-// multimodal request.
-bool IsValidContextUploadStatusForMultimodalRequest(
-    contextual_search::ContextUploadStatus upload_status) {
-  return upload_status == contextual_search::ContextUploadStatus::kProcessing ||
-         upload_status == contextual_search::ContextUploadStatus::
-                              kProcessingSuggestSignalsReady ||
-         upload_status ==
-             contextual_search::ContextUploadStatus::kUploadStarted ||
-         upload_status ==
-             contextual_search::ContextUploadStatus::kUploadSuccessful;
-}
-
 // Returns true if the request id corresponds to an image upload.
 bool RequestIdHasImage(const lens::LensOverlayRequestId& request_id) {
   lens::LensOverlayRequestId::MediaType media_type = request_id.media_type();
@@ -2095,6 +2082,15 @@ void ComposeboxQueryController::HandleClusterInfoResponse(
     return;
   }
 
+  if (response->http_status_code > 0) {
+    base::UmaHistogramSparse("ContextualTasks.ClusterInfo.HttpStatus",
+                             response->http_status_code);
+  }
+  if (response->net_error_code.has_value()) {
+    base::UmaHistogramSparse("ContextualTasks.ClusterInfo.NetError",
+                             std::abs(response->net_error_code.value()));
+  }
+
   if (cluster_info_fetch_start_time_.has_value()) {
     base::UmaHistogramTimes(
         "Lens.Composebox.ClusterInfo.ResponseTime",
@@ -3295,6 +3291,18 @@ void ComposeboxQueryController::UploadChunk(
                  std::unique_ptr<endpoint_fetcher::EndpointResponse>)>
                  completion_callback,
              std::unique_ptr<endpoint_fetcher::EndpointResponse> response) {
+            if (response) {
+              if (response->http_status_code > 0) {
+                base::UmaHistogramSparse(
+                    "ContextualTasks.UploadChunk.HttpStatus",
+                    response->http_status_code);
+              }
+              if (response->net_error_code.has_value()) {
+                base::UmaHistogramSparse(
+                    "ContextualTasks.UploadChunk.NetError",
+                    std::abs(response->net_error_code.value()));
+              }
+            }
             std::move(completion_callback).Run(std::move(response));
           },
           std::move(completion_callback)),

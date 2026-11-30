@@ -423,23 +423,16 @@ export class GlicSelectionOverlayElement extends
       // When the prompt box is not shown, anchor the bottom-left of the row at
       // the region's top-right corner (selRight, selTop). When an inline
       // fulfillment card replaces the row, keep the card's top-left corner at
-      // the row's top-left corner so it expands downward.
-      const idealCenterX = selRight + effectiveWidth / 2;
-      let clampedCenterX: number;
-      if (effectiveWidth >= maxAvailableWidth) {
-        clampedCenterX = viewportWidth / 2;
-      } else {
-        const minCenter = effectiveWidth / 2 + margin;
-        const maxCenter = viewportWidth - effectiveWidth / 2 - margin;
-        clampedCenterX = Math.max(minCenter, Math.min(idealCenterX, maxCenter));
-      }
+      // the row's top-left corner so it expands downward. The row is positioned
+      // by its left edge so the chips grow out of the spark's spot.
+      const clampedLeft = Math.max(
+          margin, Math.min(selRight, viewportWidth - effectiveWidth - margin));
 
       const idealTop = selTop -
           (this.shownInlineAction_ ? this.replacedChipsRowHeight_ : height);
       const targetTop = Math.max(
           margin, Math.min(idealTop, viewportHeight - height - margin));
-      return `left: ${clampedCenterX}px; top: ${
-          targetTop}px; transform: translateX(-50%);`;
+      return `left: ${clampedLeft}px; top: ${targetTop}px;`;
     };
 
     const container =
@@ -635,13 +628,20 @@ export class GlicSelectionOverlayElement extends
     // `show()` sends the channel only if the card loaded and no newer click or
     // selection replaced it. Otherwise nothing is sent, since the browser
     // rejects an inline action without a channel.
-    await host.show(inlineFulfillment.resourceName, channel => {
-      this.replacedChipsRowHeight_ =
-          this.shadowRoot.querySelector<HTMLElement>(
-                             '.action-chips-row')!.offsetHeight;
+    //
+    // The state is updated only once the card shows: if it doesn't, e.g. the
+    // user declined its consent prompt, the chips (or the current card) stay,
+    // and the chip can be clicked again.
+    const chipsRowHeight = this.shownInlineAction_ ?
+        this.replacedChipsRowHeight_ :
+        this.shadowRoot.querySelector<HTMLElement>(
+                           '.action-chips-row')!.offsetHeight;
+    if (await host.show(inlineFulfillment.resourceName, channel => {
+          handler.executeSuggestedAction(action.id, channel);
+        })) {
+      this.replacedChipsRowHeight_ = chipsRowHeight;
       this.shownInlineAction_ = action;
-      handler.executeSuggestedAction(action.id, channel);
-    });
+    }
   }
 
   protected onInlineFulfillmentCloseClick() {

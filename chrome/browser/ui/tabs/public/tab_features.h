@@ -229,6 +229,7 @@ class NavigationExtensionEnabler;
 namespace glic {
 class ContextualCueingHelper;
 class GlicCueTabState;
+class GlicGeminiWebWarmingObserver;
 class GlicInstanceHelper;
 class GlicMarketingPageTabHelper;
 class GlicPromotionSourceNavigationObserver;
@@ -461,23 +462,9 @@ class TabFeatures {
     return page_action_controller_.get();
   }
 
-  JsOptimizationsPageActionController*
-  js_optimizations_page_action_controller() {
-    return js_optimizations_page_action_controller_.get();
-  }
-
-  FileSystemAccessPageActionController*
-  file_system_access_page_action_controller() {
-    return file_system_access_page_action_controller_.get();
-  }
-
   ManagePasswordsPageActionController*
   manage_passwords_page_action_controller() {
     return manage_passwords_page_action_controller_.get();
-  }
-
-  zoom::ZoomViewController* zoom_view_controller() {
-    return zoom_view_controller_.get();
   }
 
   LensOverlayController* lens_overlay_controller();
@@ -488,14 +475,6 @@ class TabFeatures {
     return record_replay_client_.get();
   }
 #endif
-
-  PwaInstallPageActionController* pwa_install_page_action_controller() {
-    return pwa_install_page_action_controller_.get();
-  }
-
-  RecordReplayPageActionController* record_replay_page_action_controller() {
-    return record_replay_page_action_controller_.get();
-  }
 
   InactiveWindowMouseEventController* inactive_window_mouse_event_controller() {
     return inactive_window_mouse_event_controller_.get();
@@ -696,6 +675,8 @@ class TabFeatures {
       glic_marketing_page_tab_helper_;
   std::unique_ptr<glic::GlicPromotionSourceNavigationObserver>
       glic_promotion_source_navigation_observer_;
+  std::unique_ptr<glic::GlicGeminiWebWarmingObserver>
+      glic_gemini_web_warming_observer_;
 
   // Observes page loads to decide when to offer glic contextual cueing.
   std::unique_ptr<glic::ContextualCueingHelper> contextual_cueing_helper_;

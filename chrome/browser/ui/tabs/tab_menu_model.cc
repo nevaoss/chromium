@@ -65,7 +65,6 @@
 #include "extensions/buildflags/buildflags.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/base/ui_base_features.h"
-#include "ui/base/window_open_disposition.h"
 #include "ui/views/vector_icons.h"
 
 #if BUILDFLAG(ENABLE_EXTENSIONS)
@@ -634,7 +633,7 @@ void TabMenuModel::Build(int index) {
                                              ui::kColorMenuIcon,
                                              kTabMenuIconSize));
     SetEnabledAt(GetItemCount() - 1,
-                 tab_strip_->IsReadLaterSupportedForAny(indices));
+                 tab_strip_->IsReadLaterSupportedForAny(tab_handles));
   }
 
   if (show_glic_items && !glic_displayed) {

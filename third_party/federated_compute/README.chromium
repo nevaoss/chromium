@@ -1,8 +1,8 @@
 Name: federated-compute
 URL: https://github.com/google-parfait/federated-compute/
 Version: N/A
-Revision: 4e8f091f78b04748814f8532127571bae65fd2ab
-Update Mechanism: Manual
+Revision: 84ee1e5e8102b9dbcc700a738428342b85e05df0
+Update Mechanism: Autoroll
 License: Apache-2.0
 License File: src/LICENSE
 Shipped: yes

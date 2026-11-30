@@ -5,6 +5,7 @@
 #include "chrome/browser/glic/host/guest_util.h"
 
 #include <algorithm>
+#include <array>
 #include <optional>
 #include <utility>
 
@@ -97,6 +98,7 @@
 #include "ui/base/clipboard/clipboard_metadata.h"
 #include "ui/base/clipboard/clipboard_monitor.h"
 #include "ui/base/clipboard/clipboard_observer.h"
+#include "ui/base/mojom/window_open_disposition.mojom.h"
 #include "ui/display/screen.h"
 #include "ui/gfx/geometry/skia_conversions.h"
 #include "url/gurl.h"
@@ -271,6 +273,21 @@ void ConfigureGuestZoom(content::WebContents& guest_contents) {
     double zoom_factor = GetZoomFactor(profile->GetPrefs());
     double zoom_level = blink::ZoomFactorToZoomLevel(zoom_factor);
     content::HostZoomMap::SetZoomLevel(&guest_contents, zoom_level);
+    // Glic's zoom is its own (see prefs::kGlicZoomLevel), not the embedder's.
+    // Setting it on the <webview> guest marks it as explicit, so the guest
+    // doesn't take the embedder's zoom instead (e.g. after it navigates; see
+    // guest_view::kGuestViewMatchEmbedderZoomAfterNavigation).
+#if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+    if (auto* guest =
+            extensions::WebViewGuest::FromWebContents(&guest_contents)) {
+      guest->SetZoom(zoom_factor);
+    }
+#else
+    if (auto* guest =
+            guest_view::SlimWebViewGuest::FromWebContents(&guest_contents)) {
+      guest->SetZoom(zoom_factor);
+    }
+#endif
   }
 #endif
 }
@@ -318,7 +335,7 @@ bool IsGlicGuest(const content::WebContents* web_contents) {
 bool MaybeHandleGlicWindowCreation(
     content::RenderFrameHost* opener,
     const GURL& target_url,
-    WindowOpenDisposition disposition,
+    ui::mojom::WindowOpenDisposition disposition,
     const blink::mojom::WindowFeatures& window_features) {
   if (!opener) {
     return false;
@@ -334,8 +351,9 @@ bool MaybeHandleGlicWindowCreation(
   Profile* profile =
       Profile::FromBrowserContext(web_contents->GetBrowserContext());
 
-  bool is_popup = (disposition == WindowOpenDisposition::kNewPopup) ||
-                  window_features.is_popup;
+  bool is_popup =
+      (disposition == ui::mojom::WindowOpenDisposition::kNewPopup) ||
+      window_features.is_popup;
   if (base::FeatureList::IsEnabled(features::kGlicPopupWindowsEnabled) &&
       (is_popup || window_features.has_x || window_features.has_y ||
        window_features.has_width || window_features.has_height)) {
@@ -361,7 +379,7 @@ bool MaybeHandleGlicWindowCreation(
 
     std::unique_ptr<NavigateParams> params = std::make_unique<NavigateParams>(
         profile, target_url, ui::PAGE_TRANSITION_LINK);
-    params->disposition = WindowOpenDisposition::kNewPopup;
+    params->disposition = ui::mojom::WindowOpenDisposition::kNewPopup;
     params->opened_by_another_window = true;
     params->window_features.bounds = gfx::Rect(x, y, popup_width, popup_height);
     glic::NavigateAsync(std::move(params), base::DoNothing());
@@ -372,9 +390,9 @@ bool MaybeHandleGlicWindowCreation(
   std::unique_ptr<NavigateParams> params = std::make_unique<NavigateParams>(
       profile, target_url, ui::PAGE_TRANSITION_LINK);
   params->disposition =
-      (disposition == WindowOpenDisposition::kNewBackgroundTab)
-          ? WindowOpenDisposition::kNewBackgroundTab
-          : WindowOpenDisposition::kNewForegroundTab;
+      (disposition == ui::mojom::WindowOpenDisposition::kNewBackgroundTab)
+          ? ui::mojom::WindowOpenDisposition::kNewBackgroundTab
+          : ui::mojom::WindowOpenDisposition::kNewForegroundTab;
   glic::NavigateAsync(std::move(params), base::DoNothing());
   return true;
 }
@@ -555,6 +573,19 @@ bool IsFrameAllowedGlicApi(content::RenderFrameHost& frame_host) {
   }
   return IsOriginAllowedGlicApi(frame_host.GetLastCommittedOrigin(),
                                 frame_host.GetBrowserContext());
+}
+
+bool IsGeminiOrigin(const url::Origin& origin) {
+  static const base::NoDestructor<std::array<url::Origin, 5>> kGeminiOrigins({
+      url::Origin::Create(GURL("https://gemini.google.com")),
+      url::Origin::Create(GURL("https://gemini.corp.google.com")),
+      url::Origin::Create(GURL("https://gemini-autopush.corp.google.com")),
+      url::Origin::Create(GURL("https://gemini-preprod.corp.google.com")),
+      url::Origin::Create(GURL("https://gemini-staging.corp.google.com")),
+  });
+  return std::ranges::any_of(*kGeminiOrigins, [&](const url::Origin& gemini) {
+    return origin.IsSameOriginWith(gemini);
+  });
 }
 
 void BindGlicWebClientHandler(

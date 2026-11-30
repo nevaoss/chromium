@@ -1339,7 +1339,8 @@ void TabStripModel::CloseAllTabs() {
 }
 
 void TabStripModel::CloseAllTabsInGroup(const tab_groups::TabGroupId& group) {
-  if (!group_model_ || !group_model_->ContainsTabGroup(group)) {
+  if (!group_model_ || !group_model_->ContainsTabGroup(group) ||
+      IsEphemeralTabGroup(group)) {
     return;
   }
 
@@ -2332,6 +2333,15 @@ void TabStripModel::EnterFocusMode(const tab_groups::TabGroupId& group) {
       tab_group->SetVisualData(*tab_group->visual_data(),
                                tab_group->IsCustomized());
     }
+
+    if (!closing_all_ && old_focused_group.has_value() &&
+        IsEphemeralTabGroup(old_focused_group.value())) {
+      if (const gfx::Range tabs =
+              group_model_->GetTabGroup(old_focused_group.value())->ListTabs();
+          !tabs.is_empty()) {
+        RemoveFromGroupImpl(tabs.ToIntVector());
+      }
+    }
   }
 }
 
@@ -2411,7 +2421,7 @@ void TabStripModel::RotateFocusedGroup(bool forward) {
 }
 
 bool TabStripModel::IsReadLaterSupportedForAny(
-    const std::vector<int>& indices) {
+    const std::vector<tabs::TabHandle>& tabs) const {
   if (!delegate_->SupportsReadLater()) {
     return false;
   }
@@ -2421,19 +2431,21 @@ bool TabStripModel::IsReadLaterSupportedForAny(
   if (!model || !model->loaded()) {
     return false;
   }
-  for (int index : indices) {
-    if (model->IsUrlSupported(
-            chrome::GetURLToBookmark(GetWebContentsAt(index)))) {
+  for (tabs::TabHandle tab_handle : tabs) {
+    tabs::TabInterface* tab = tab_handle.Get();
+    if (tab && static_cast<tabs::TabModel*>(tab)->owning_model() == this &&
+        tab->GetContents() &&
+        model->IsUrlSupported(chrome::GetURLToBookmark(tab->GetContents()))) {
       return true;
     }
   }
   return false;
 }
 
-void TabStripModel::AddToReadLater(const std::vector<int>& indices) {
+void TabStripModel::AddToReadLater(const std::vector<tabs::TabHandle>& tabs) {
   ReentrancyCheck reentrancy_check(&reentrancy_guard_);
 
-  AddToReadLaterImpl(indices);
+  AddToReadLaterImpl(tabs);
 }
 
 void TabStripModel::OpenTabGroupEditor(const tab_groups::TabGroupId& group) {
@@ -3099,7 +3111,7 @@ void TabStripModel::ExecuteContextMenuCommand(int context_index,
           selection_model_.size());
       base::RecordAction(
           UserMetricsAction("DesktopReadingList.AddItem.FromTabContextMenu"));
-      AddToReadLater(GetIndicesForCommand(context_index));
+      AddToReadLater(GetTabsForCommand(context_tab));
       break;
     }
 
@@ -3638,8 +3650,10 @@ bool TabStripModel::WillContextMenuGroup(tabs::TabHandle context_tab) {
     return false;
   }
 
-  // If all tabs are in the same group, then we ungroup, otherwise we group.
-  return !GetCommonGroupForTabs(tabs).has_value();
+  // If all tabs are in the same non-ephemeral group, then we ungroup,
+  // otherwise we group.
+  std::optional<tab_groups::TabGroupId> group = GetCommonGroupForTabs(tabs);
+  return !group.has_value() || IsEphemeralTabGroup(group.value());
 }
 
 std::optional<tab_groups::TabGroupId> TabStripModel::GetCommonGroupForTabs(
@@ -5025,8 +5039,17 @@ void TabStripModel::MoveTabsAndSetPropertiesImpl(
                      destination_index, group, pinned, kRetainCollectionTypes));
 }
 
-void TabStripModel::AddToReadLaterImpl(const std::vector<int>& indices) {
-  std::vector<WebContents*> web_contentses = GetWebContentsesByIndices(indices);
+void TabStripModel::AddToReadLaterImpl(
+    const std::vector<tabs::TabHandle>& tabs) {
+  std::vector<WebContents*> web_contentses;
+  web_contentses.reserve(tabs.size());
+  for (tabs::TabHandle tab_handle : tabs) {
+    tabs::TabInterface* tab = tab_handle.Get();
+    if (tab && static_cast<tabs::TabModel*>(tab)->owning_model() == this &&
+        tab->GetContents()) {
+      web_contentses.push_back(tab->GetContents());
+    }
+  }
   delegate_->AddToReadLater(web_contentses);
 }
 

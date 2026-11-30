@@ -27,6 +27,8 @@ try_.defaults.set(
     execution_timeout = try_constants.DEFAULT_EXECUTION_TIMEOUT,
     experiments = {
         "chromium_tests.resultdb_module": 100,
+        "luci.buildbucket.run_in_turboci": 5,
+        "luci.buildbucket.run_in_turboci.grpc_client": 100,
     },
     orchestrator_cores = "2|4",
     orchestrator_siso_remote_jobs = siso.remote_jobs.HIGH_JOBS_FOR_CQ,
@@ -610,7 +612,7 @@ shared_gpu.try_.win_optional_builder(
     # default is 6 for GPU optional builders.
     execution_timeout = 5 * time.hour,
     experiments = {
-        "luci.buildbucket.run_in_turboci": 50,
+        "luci.buildbucket.run_in_turboci": 100,
         "luci.buildbucket.run_in_turboci.grpc_client": 100,
     },
     main_list_view = "try",
@@ -644,7 +646,7 @@ shared_gpu.try_.win_optional_builder(
     # default is 6 for GPU optional builders.
     execution_timeout = 5 * time.hour,
     experiments = {
-        "luci.buildbucket.run_in_turboci": 25,
+        "luci.buildbucket.run_in_turboci": 100,
         "luci.buildbucket.run_in_turboci.grpc_client": 100,
     },
     main_list_view = "try",

@@ -16,7 +16,7 @@
 #include "mojo/public/cpp/bindings/pending_receiver.h"
 #include "third_party/blink/public/mojom/window_features/window_features.mojom-forward.h"
 #include "ui/base/device_form_factor.h"
-#include "ui/base/window_open_disposition.h"
+#include "ui/base/mojom/window_open_disposition.mojom-forward.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 
@@ -69,6 +69,9 @@ bool IsGuestOriginAllowed(const url::Origin& origin,
 bool IsAdminBlockedUrl(const GURL& url);
 bool IsFrameAllowedGlicApi(content::RenderFrameHost& frame_host);
 
+// Returns true if `origin` is a Gemini Web origin (including corp and staging).
+bool IsGeminiOrigin(const url::Origin& origin);
+
 // Returns the maximum time to wait for the guest web client to load before
 // timing out.
 base::TimeDelta GetMaxLoadingTime();
@@ -98,7 +101,7 @@ bool IsGlicGuest(const content::WebContents* web_contents);
 bool MaybeHandleGlicWindowCreation(
     content::RenderFrameHost* opener,
     const GURL& target_url,
-    WindowOpenDisposition disposition,
+    ui::mojom::WindowOpenDisposition disposition,
     const blink::mojom::WindowFeatures& window_features);
 
 // Returns true if `web_contents` contains the Glic overlay WebUI.

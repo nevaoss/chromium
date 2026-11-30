@@ -72,6 +72,9 @@ LogicalSize CalculateContainingBlockSize(const BoxFragmentBuilder& builder,
   if (InvolvedInBlockFragmentation(builder) &&
       RuntimeEnabledFeatures::FragmentedOofInCbEnabled()) {
     if (builder.IsFragmentainerBoxType()) {
+      // The containing block size of a page area does not depend on content in
+      // the document, and is already calculated correctly.
+      //
       // A column box does not act as containing block for OOFs, but still runs
       // the OOF step to propagate OOFs to ancestors.
       return container_size;
@@ -859,10 +862,23 @@ void OutOfFlowLayoutPart::HandleFragmentation() {
 const OutOfFlowLayoutPart::ContainingBlockInfo
 OutOfFlowLayoutPart::GetContainingBlockInfo(
     const LogicalOofPositionedNode& candidate) {
+  auto with_new_post_layout_offset_if_resuming = [&](ContainingBlockInfo info) {
+    if (const BlockBreakToken* break_token = candidate.GetBreakToken()) {
+      // The post-layout offset is first and foremost about offsets caused by
+      // relative positioning (which should not affect layout / fragmentation),
+      // but when resuming after a break, like here, any static inline-offset is
+      // also included, as well as the block-offset if the element is a repeated
+      // fixedpos. These values cannot be recomputed when resuming after a
+      // break, which is why they are part of the break token.
+      info.post_layout_offset = break_token->OofPostLayoutOffset();
+    }
+    return info;
+  };
+
   if (const LayoutInline* container = candidate.InlineContainer()) {
     const auto it = containing_blocks_map_.find(container);
     CHECK(it != containing_blocks_map_.end());
-    return it->value;
+    return with_new_post_layout_offset_if_resuming(it->value);
   }
 
   if (candidate.IsForFragmentation()) {
@@ -921,21 +937,32 @@ OutOfFlowLayoutPart::GetContainingBlockInfo(
     return *viewport_containing_block_;
   }
 
-  ContainingBlockInfo info(default_containing_block_);
-  if (const BlockBreakToken* break_token = candidate.GetBreakToken()) {
-    // The post-layout offset is first and foremost about offsets caused by
-    // relative positioning (which should not affect layout / fragmentation),
-    // but when resuming after a break, like here, any static inline-offset is
-    // also included, as well as the block-offset if the element is a repeated
-    // fixedpos. These values cannot be recomputed when resuming after a break,
-    // which is why they are part of the break token.
-    info.post_layout_offset = break_token->OofPostLayoutOffset();
-  }
-  return info;
+  return with_new_post_layout_offset_if_resuming(default_containing_block_);
 }
 
 void OutOfFlowLayoutPart::ComputeInlineContainingBlocks(
     const HeapVector<LogicalOofPositionedNode>& candidates) {
+  if (const FragmentedOofContainer* container =
+          container_builder_.GetFragmentedOofContainer()) {
+    // The containing block sizes are pre-computed and stored in
+    // FragmentedOofContainer. If a non-atomic inline containing block is
+    // block-fragmented, it's not possible to calculate the correct containing
+    // block size at this point, in the middle of fragmented layout.
+    const InlineContainingBlockMap& containing_block_map =
+        container->GetInlineContainingBlockMap();
+    if (containing_block_map.empty()) {
+      return;
+    }
+    LogicalSize logical_size(container_builder_.Size().inline_size,
+                             container->BlockSize());
+    PhysicalSize physical_size =
+        ToPhysicalSize(logical_size, GetConstraintSpace().GetWritingMode());
+    AddInlineContainingBlockInfo(containing_block_map,
+                                 default_containing_block_.writing_direction,
+                                 physical_size);
+    return;
+  }
+
   InlineContainingBlockMap inline_container_fragments;
 
   for (auto& candidate : candidates) {
@@ -1048,6 +1075,13 @@ void OutOfFlowLayoutPart::AddInlineContainingBlockInfo(
     LogicalOffset containing_block_relative_offset,
     LogicalOffset containing_block_offset,
     bool adjust_for_fragmentation) {
+  DCHECK(containing_block_relative_offset == LogicalOffset() ||
+         !RuntimeEnabledFeatures::FragmentedOofInCbEnabled());
+  DCHECK(containing_block_offset == LogicalOffset() ||
+         !RuntimeEnabledFeatures::FragmentedOofInCbEnabled());
+  DCHECK(!adjust_for_fragmentation ||
+         !RuntimeEnabledFeatures::FragmentedOofInCbEnabled());
+
   // Transform the start/end fragments into a ContainingBlockInfo.
   for (const auto& block_info : inline_container_fragments) {
     DCHECK(block_info.value.has_value());
@@ -1986,13 +2020,13 @@ OutOfFlowLayoutPart::NodeInfo OutOfFlowLayoutPart::SetupNodeInfo(
                                 : container_builder_.GetLayoutObject();
 
   if (container) {
-    DCHECK_EQ(container, node.GetLayoutBox()->ContainingBlock());
+    DCHECK_EQ(container, node.GetLayoutBox()->ContainingBox());
   } else {
     // If there's no layout object associated, the containing fragment should be
     // a page, and the containing block of the node should be the LayoutView.
     DCHECK_EQ(containing_block_fragment->GetBoxType(),
               PhysicalFragment::kPageArea);
-    DCHECK_EQ(node.GetLayoutBox()->ContainingBlock(),
+    DCHECK_EQ(node.GetLayoutBox()->ContainingBox(),
               node.GetLayoutBox()->View());
   }
 #endif
@@ -2921,7 +2955,7 @@ bool OutOfFlowLayoutPart::IsContainingBlockForCandidate(
     DCHECK(candidate.InlineContainer()->CanContainOutOfFlowPositionedElement(
         position));
     return container_builder_.GetLayoutObject() ==
-           candidate.Node().GetLayoutBox()->ContainingBlock();
+           candidate.Node().GetLayoutBox()->ContainingBox();
   }
   return (is_absolute_container_ && position == EPosition::kAbsolute) ||
          (is_fixed_container_ && position == EPosition::kFixed);
@@ -3393,7 +3427,7 @@ void OutOfFlowLayoutPart::SaveStaticPositionOnPaintLayer(
   const LayoutObject* parent = layout_box->Parent();
   const LayoutObject* container = container_builder_.GetLayoutObject();
   if (parent == container ||
-      (parent->IsLayoutInline() && parent->ContainingBlock() == container)) {
+      (parent->IsLayoutInline() && parent->ContainingBox() == container)) {
     DCHECK(layout_box->Layer());
     if (const auto* break_token = container_builder_.PreviousBreakToken()) {
       // Include the block contribution from previous columns.

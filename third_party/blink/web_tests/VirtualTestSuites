@@ -1162,7 +1162,7 @@
     ],
     "exclusive_tests": "ALL",
     "args": [
-      "--enable-features=FedCmWellKnownEndpointValidation,FedCmPreservePortsForTesting"
+      "--enable-features=FedCmWellKnownEndpointValidation"
     ],
     "owners": [
       "cbiesinger@chromium.org",
@@ -1828,25 +1828,6 @@
       "--enable-features=V8Flag_js_defer_import_eval"
     ],
     "expires": "Apr 4, 2027"
-  },
-  {
-    "prefix": "js-shared-memory",
-    "platforms": [
-      "Linux",
-      "Mac",
-      "Win"
-    ],
-    "bases": [
-      "wpt_internal/js/shared_memory"
-    ],
-    "exclusive_tests": "ALL",
-    "args": [
-      "--js-flags=--harmony-struct"
-    ],
-    "owners": [
-      "syg@chromium.org"
-    ],
-    "expires": "Jul 1, 2025"
   },
   {
     "prefix": "lcp-script-observer",

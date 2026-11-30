@@ -154,6 +154,12 @@ class ContextualTasksPanelController {
   // Returns true if the onboarding or Ask Google tooltip bubble is visible.
   virtual bool IsOnboardingTooltipVisible() const;
 
+  // Toggles the visibility of the protected page error scrim over the panel.
+  virtual void SetErrorPageVisible(bool visible) = 0;
+
+  // Returns whether the protected page error scrim is currently visible.
+  virtual bool IsErrorPageVisible() const = 0;
+
   // Context management.
   // Returns the tab handle of the auto suggested tab if the auto suggested tab
   // chip is shown in the compose box.
@@ -164,6 +170,9 @@ class ContextualTasksPanelController {
                              base::Uuid task_id) = 0;
   // Called when there is an AI interaction in the panel.
   virtual void OnAiInteraction() = 0;
+  // Called when a user clicks a link inside the panel. Also counts as an AI
+  // interaction.
+  virtual void OnLinkClicked() = 0;
 
   // Sets a task to be used once the side panel opens. Used to open a specific
   // task without associating a web contents (which would inherently get added

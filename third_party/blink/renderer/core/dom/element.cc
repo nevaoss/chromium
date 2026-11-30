@@ -7254,7 +7254,7 @@ void Element::SetTargetedSnapAreaIdsForSnapContainers() {
       box = box->ContainingScrollContainer();
       continue;
     }
-    box = box->ContainingBlock();
+    box = box->ContainingBox();
   }
 }
 
@@ -7266,7 +7266,7 @@ void Element::ClearTargetedSnapAreaIdsForSnapContainers() {
         scrollable_area->SetTargetedSnapAreaId(std::nullopt);
       }
     }
-    box = box->ContainingBlock();
+    box = box->ContainingBox();
   }
 }
 
@@ -10238,8 +10238,12 @@ DisplayLockContext* Element::GetDisplayLockContextFromRareData() const {
 }
 
 DisplayLockContext& Element::EnsureDisplayLockContext() {
+  if (DisplayLockContext* context = GetDisplayLockContext()) {
+    return *context;
+  }
+  auto* context = MakeGarbageCollected<DisplayLockContext>(this);
   SetHasDisplayLockContext();
-  return EnsureRareData().EnsureDisplayLockContext(this).RefreshNodeAndUnwrap(
+  return EnsureRareData().SetDisplayLockContext(*context).RefreshNodeAndUnwrap(
       *this);
 }
 

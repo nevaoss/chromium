@@ -25,7 +25,7 @@
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/chrome_pages.h"
 #include "chrome/browser/ui/commerce/commerce_ui_tab_helper.h"
-#include "chrome/browser/ui/send_tab_to_self/send_tab_to_self_toolbar_icon_controller.h"
+#include "chrome/browser/ui/send_tab_to_self/send_tab_to_self_receiving_ui_handler.h"
 #include "chrome/browser/ui/side_panel/side_panel_entry_id.h"
 #include "chrome/browser/ui/side_panel/side_panel_enums.h"
 #include "chrome/browser/ui/side_panel/side_panel_ui.h"
@@ -56,8 +56,8 @@
 #include "components/translate/core/browser/translate_manager.h"
 #include "components/vector_icons/vector_icons.h"
 #include "ui/base/base_window.h"
+#include "ui/base/mojom/window_open_disposition.mojom-shared.h"
 #include "ui/base/ui_base_features.h"
-#include "ui/base/window_open_disposition.h"
 #include "ui/menus/simple_menu_model.h"
 
 #if BUILDFLAG(ENTERPRISE_CONTENT_ANALYSIS)
@@ -183,7 +183,7 @@ void ToastService::RegisterToasts() {
                   window->OpenGURL(
                       chrome::GetSettingsUrl(
                           chrome::kSafeBrowsingEnhancedProtectionSubPage),
-                      WindowOpenDisposition::kNewForegroundTab);
+                      ui::mojom::WindowOpenDisposition::kNewForegroundTab);
                 }))
             .AddCloseButton()
             .Build());
@@ -374,7 +374,7 @@ void ToastService::RegisterToasts() {
               base::BindRepeating([](BrowserWindowInterface* window) {
                 window->OpenGURL(
                     chrome::GetSettingsUrl(chrome::kSecuritySubPage),
-                    WindowOpenDisposition::kNewForegroundTab);
+                    ui::mojom::WindowOpenDisposition::kNewForegroundTab);
               }))
           .AddCloseButton()
           .AddGlobalScoped()
@@ -552,7 +552,7 @@ void ToastService::RegisterToasts() {
                     send_tab_to_self::SendTabToSelfClientServiceFactory::
                         GetForProfile(window->GetProfile())
                             ->GetReceivingUiHandler();
-                send_tab_to_self::SendTabToSelfToolbarIconController::
+                send_tab_to_self::SendTabToSelfReceivingUiHandler::
                     FromReceivingUiHandlerInstance(handler)
                         ->SwitchToLatestTabsOpenedInBackground(window);
               }))
@@ -806,6 +806,15 @@ void ToastService::RegisterToasts() {
                                         ? vector_icons::kErrorIcon
                                         : vector_icons::kErrorOldIcon,
                                     IDS_DICTATION_NO_MIC_ERROR_TOAST)
+            .AddCloseButton()
+            .AddGlobalScoped()
+            .Build());
+    toast_registry_->RegisterToast(
+        ToastId::kTtcInactivityTimeout,
+        ToastSpecification::Builder(features::IsRoundedIconsEnabled()
+                                        ? vector_icons::kErrorIcon
+                                        : vector_icons::kErrorOldIcon,
+                                    IDS_TTC_INACTIVITY_TIMEOUT_TOAST)
             .AddCloseButton()
             .AddGlobalScoped()
             .Build());

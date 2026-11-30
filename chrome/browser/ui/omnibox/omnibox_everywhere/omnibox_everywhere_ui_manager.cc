@@ -74,8 +74,8 @@
 #include "ui/base/emoji/emoji_panel_helper.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/base/models/dialog_model.h"
+#include "ui/base/mojom/window_open_disposition.mojom-shared.h"
 #include "ui/base/page_transition_types.h"
-#include "ui/base/window_open_disposition.h"
 #include "ui/color/color_provider_key.h"
 #include "ui/display/display.h"
 #include "ui/display/screen.h"
@@ -391,7 +391,7 @@ void OmniboxEverywhereUIManager::ShowForProfile(Profile* profile,
     return;
   }
 
-  if (widget_) {
+  if (widget_ || (contents_wrapper_ && profile_ != profile)) {
     // If a different profile is present, clean up first.
     DestroyWidgetAndWebContents();
   }
@@ -726,8 +726,11 @@ void OmniboxEverywhereUIManager::OnMostVisitedPrefChanged() {
     return;
   }
   // Clean up the widget when the pref changes so there is not flicker when the
-  // omnibox is re-invoked.
-  DestroyWidgetAndWebContents();
+  // omnibox is re-invoked, while keeping the WebContents alive in case a Mojo
+  // handler on `contents_wrapper_` (such as `MostVisitedHandler`) is on the
+  // call stack.
+  DestroyWidget();
+  ReleaseKeepAlives();
 }
 
 // TODO(crbug.com/558851707): Move impression recording to the FRE WebUI
@@ -812,6 +815,11 @@ void OmniboxEverywhereUIManager::Close() {
                 /*is_activity=*/false)));
       }
     }
+#if defined(USE_AURA)
+    // Aura does not deliver events to hidden windows, so the handler may never
+    // see the release or capture loss that ends a pending drag hold.
+    event_handler_->ResetDragState();
+#endif
     widget_->Hide();
   }
   ReleaseKeepAlives();
@@ -884,6 +892,9 @@ void OmniboxEverywhereUIManager::DestroyWidget() {
     if (auto* native_view = widget_->GetNativeView()) {
       native_view->RemovePreTargetHandler(event_handler_.get());
     }
+    // The handler outlives the widget and, once detached, can no longer see
+    // the release or capture loss that ends a pending drag hold.
+    event_handler_->ResetDragState();
 #endif
     if (auto* contents_view = widget_delegate_->GetContentsView()) {
       if (auto* web_view = views::AsViewClass<views::WebView>(contents_view)) {
@@ -1880,9 +1891,10 @@ void OmniboxEverywhereUIManager::ExecuteCommand(int command_id,
                   if (auto* service =
                           OmniboxEverywhereServiceFactory::GetForProfile(
                               profile)) {
-                    service->OpenUrl(match.destination_url,
-                                     WindowOpenDisposition::kNewForegroundTab,
-                                     ui::PAGE_TRANSITION_GENERATED);
+                    service->OpenUrl(
+                        match.destination_url,
+                        ui::mojom::WindowOpenDisposition::kNewForegroundTab,
+                        ui::PAGE_TRANSITION_GENERATED);
                   }
                 }
               },
@@ -1899,7 +1911,7 @@ void OmniboxEverywhereUIManager::ExecuteCommand(int command_id,
       auto* service = OmniboxEverywhereServiceFactory::GetForProfile(profile_);
       if (service) {
         service->OpenUrl(chrome::GetSettingsUrl(chrome::kSearchEnginesSubPage),
-                         WindowOpenDisposition::kNewForegroundTab,
+                         ui::mojom::WindowOpenDisposition::kNewForegroundTab,
                          ui::PAGE_TRANSITION_AUTO_BOOKMARK);
       }
       break;
@@ -1931,7 +1943,7 @@ void OmniboxEverywhereUIManager::ExecuteCommand(int command_id,
       auto* service = OmniboxEverywhereServiceFactory::GetForProfile(profile_);
       if (service) {
         service->OpenUrl(chrome::GetSettingsUrl(chrome::kSearchSubPage),
-                         WindowOpenDisposition::kNewForegroundTab,
+                         ui::mojom::WindowOpenDisposition::kNewForegroundTab,
                          ui::PAGE_TRANSITION_AUTO_BOOKMARK);
       }
       break;
@@ -1940,7 +1952,7 @@ void OmniboxEverywhereUIManager::ExecuteCommand(int command_id,
       auto* service = OmniboxEverywhereServiceFactory::GetForProfile(profile_);
       if (service) {
         service->OpenUrl(chrome::GetSettingsUrl(chrome::kSearchSubPage),
-                         WindowOpenDisposition::kNewForegroundTab,
+                         ui::mojom::WindowOpenDisposition::kNewForegroundTab,
                          ui::PAGE_TRANSITION_AUTO_BOOKMARK);
       }
       break;

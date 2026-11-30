@@ -2723,6 +2723,7 @@ group("blink_platform_unittests_data") {
 
     # Required by some image decoder tests.
     "image-decoders/testing/",
+    "//third_party/blink/web_tests/external/wpt/webcodecs/four-colors-limited-range-420-8bpc.jpg",
     "//third_party/blink/web_tests/images/resources/",
     "//third_party/blink/web_tests/images/bmp-suite/",
     "//third_party/blink/web_tests/images/jpeg-suite/",
@@ -3138,7 +3139,6 @@ source_set("unit_tests") {
     "graphics/canvas_hibernation_handler_test.cc",
     "graphics/canvas_non_2d_resource_provider_test.cc",
     "graphics/canvas_resource_dispatcher_test.cc",
-    "graphics/canvas_resource_test.cc",
     "graphics/deferred_image_decoder_test.cc",
     "graphics/gpu/drawing_buffer_software_rendering_test.cc",
     "graphics/image_decoding_store_test.cc",

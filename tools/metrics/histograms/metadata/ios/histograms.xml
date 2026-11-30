@@ -497,7 +497,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="IOS.AppLauncher.AppURLHasChromeLaunchScheme" enum="Boolean"
-    expires_after="2026-12-08">
+    expires_after="2027-12-08">
   <owner>michaeldo@chromium.org</owner>
   <owner>bling-fundamentals@google.com</owner>
   <summary>
@@ -573,6 +573,19 @@ chromium-metrics-reviews@google.com.
   <summary>
     Logged once per app foreground. Logs whether the user has met the trigger
     requirements for the App Store Rating promo.
+  </summary>
+</histogram>
+
+<histogram name="IOS.AppSwitcher.AISummarization.FetchOutcome"
+    enum="BooleanSuccess" expires_after="2027-04-01">
+  <owner>joemerramos@google.com</owner>
+  <owner>bling-mony-pod@google.com</owner>
+  <summary>
+    The success or failure outcome of fetching parameters from the App Switcher
+    provider API specifically for AI Summarization allowlisted caller apps.
+    Recorded when receiving an intent from an allowlisted AI Summarization
+    source app. True represents a successful parameters fetch (no error), while
+    False represents a failed or timed out fetch request.
   </summary>
 </histogram>
 
@@ -2010,7 +2023,7 @@ chromium-metrics-reviews@google.com.
   </token>
 </histogram>
 
-<!-- LINT.ThenChange(/ios/chrome/browser/default_browser/default_status/model/default_status_helper_constants.mm:kCohortCount) -->
+<!-- LINT.ThenChange(/ios/chrome/browser/default_browser/default_status/model/default_status_helper.mm:kCohortCount) -->
 
 <!-- TODO(crbug.com/401551080) Mark this "expires-never" after validating it works as intended. -->
 
@@ -4428,8 +4441,12 @@ chromium-metrics-reviews@google.com.
         summary="classified as an Android phone switcher"/>
     <variant name="NotAndroidSwitcher"
         summary="classified as not an Android phone switcher"/>
+    <variant name="ServiceError"
+        summary="signal service failed or returned an unknown classification"/>
     <variant name="Unknown"
-        summary="signal classification was not ready or unavailable"/>
+        summary="no applicable user account (no syncing primary account for
+                 SegmentationPlatform, or no on-device account for
+                 SwitcherInfo)"/>
   </token>
 </histogram>
 
@@ -4467,7 +4484,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="IOS.JavaScript.Permissions.Geolocation.Authorized"
-    enum="GeolocationAPI" expires_after="2027-02-07">
+    enum="GeolocationAPI" expires_after="2027-10-01">
   <owner>michaeldo@google.com</owner>
   <owner>bling-fundamentals@google.com</owner>
   <summary>
@@ -4480,7 +4497,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="IOS.JavaScript.Permissions.Geolocation.Denied"
-    enum="GeolocationAPI" expires_after="2027-02-07">
+    enum="GeolocationAPI" expires_after="2027-10-01">
   <owner>michaeldo@google.com</owner>
   <owner>bling-fundamentals@google.com</owner>
   <summary>
@@ -4493,7 +4510,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="IOS.JavaScript.Permissions.Geolocation.NotDetermined"
-    enum="GeolocationAPI" expires_after="2027-02-07">
+    enum="GeolocationAPI" expires_after="2027-10-01">
   <owner>michaeldo@google.com</owner>
   <owner>bling-fundamentals@google.com</owner>
   <summary>
@@ -4506,7 +4523,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="IOS.JavaScript.Permissions.Geolocation.Restricted"
-    enum="GeolocationAPI" expires_after="2026-12-01">
+    enum="GeolocationAPI" expires_after="2027-10-01">
   <owner>michaeldo@google.com</owner>
   <owner>bling-fundamentals@google.com</owner>
   <summary>
@@ -4519,7 +4536,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="IOS.JavaScript.Permissions.Media.Denied" enum="MediaAPIParams"
-    expires_after="2026-12-01">
+    expires_after="2027-10-01">
   <owner>michaeldo@google.com</owner>
   <owner>bling-fundamentals@google.com</owner>
   <summary>
@@ -4532,7 +4549,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="IOS.JavaScript.Permissions.Media.Granted"
-    enum="MediaAPIParams" expires_after="2027-03-14">
+    enum="MediaAPIParams" expires_after="2027-10-01">
   <owner>michaeldo@google.com</owner>
   <owner>bling-fundamentals@google.com</owner>
   <summary>
@@ -4545,7 +4562,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="IOS.JavaScript.Permissions.Media.Undetermined"
-    enum="MediaAPIParams" expires_after="2027-03-14">
+    enum="MediaAPIParams" expires_after="2027-10-01">
   <owner>michaeldo@google.com</owner>
   <owner>bling-fundamentals@google.com</owner>
   <summary>
@@ -8435,7 +8452,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="IOS.SignInPromo.NonModal.Bookmark"
-    enum="NonModalSignInPromoAction" expires_after="2027-03-07">
+    enum="NonModalSignInPromoAction" expires_after="2027-05-01">
   <owner>kanouche@google.com</owner>
   <owner>bling-mony-pod@google.com</owner>
   <summary>
@@ -8446,7 +8463,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="IOS.SignInPromo.NonModal.Password"
-    enum="NonModalSignInPromoAction" expires_after="2026-11-01">
+    enum="NonModalSignInPromoAction" expires_after="2027-05-01">
   <owner>kanouche@google.com</owner>
   <owner>bling-mony-pod@google.com</owner>
   <summary>
@@ -9520,107 +9537,6 @@ chromium-metrics-reviews@google.com.
     <variant name="MojoHandle.writeMessage"/>
     <variant name="MojoWatcher.cancel"/>
   </token>
-</histogram>
-
-<histogram name="IOS.WelcomeBack.ActiveDaysInPast28Days" units="days"
-    expires_after="2027-04-01">
-  <owner>joemerramos@google.com</owner>
-  <owner>bling-mony-pod@google.com</owner>
-  <summary>
-    Records the number of active session days in the past 28 days for users
-    evaluated by the Welcome Back screen under the UseActiveDays arm. Recorded
-    when the feature engagement tracker is successfully initialized.
-  </summary>
-</histogram>
-
-<histogram name="IOS.WelcomeBack.ActiveDaysInPast28DaysForInactives"
-    units="days" expires_after="2027-04-01">
-  <owner>joemerramos@google.com</owner>
-  <owner>bling-mony-pod@google.com</owner>
-  <summary>
-    Records the number of active session days in the past 28 days specifically
-    for inactive users (previous active days count 1 or fewer) evaluated by the
-    Welcome Back screen.
-  </summary>
-</histogram>
-
-<histogram name="IOS.WelcomeBack.DaysSinceActive" units="days"
-    expires_after="2027-04-01">
-  <owner>cheickcisse@google.com</owner>
-  <owner>bling-mony-pod@google.com</owner>
-  <summary>
-    Records the number of days since the user was last active in the app,
-    calculated on cold start. Recorded once per cold start if there is a valid
-    previous session end time. Uses 1-day buckets up to 50 days.
-  </summary>
-</histogram>
-
-<histogram name="IOS.WelcomeBack.DaysSinceActiveNotFeatureFlagGuarded"
-    units="days" expires_after="2027-04-01">
-  <owner>joemerramos@google.com</owner>
-  <owner>bling-mony-pod@google.com</owner>
-  <summary>
-    Records the number of days since the user was last active in the app,
-    calculated unconditionally on cold start for the entire user population.
-    Recorded once per cold start if there is a valid previous session end time.
-    Uses 1-day buckets up to 50 days.
-  </summary>
-</histogram>
-
-<histogram name="IOS.WelcomeBack.DetailScreen.Impression"
-    enum="IOSBestFeaturesItemType" expires_after="2027-08-02">
-  <owner>cheickcisse@google.com</owner>
-  <owner>bling-mony-pod@google.com</owner>
-  <summary>
-    Records the type of feature displayed in welcome back. Recorded each time a
-    user clicks on a feature in the Welcome Back main screen to view more
-    details.
-  </summary>
-</histogram>
-
-<histogram name="IOS.WelcomeBack.FeaturesClickedCount" units="count"
-    expires_after="2027-08-02">
-  <owner>cheickcisse@google.com</owner>
-  <owner>bling-mony-pod@google.com</owner>
-  <summary>
-    Records the number of features clicked by the user within the Welcome Back
-    screen. Recorded when the Welcome Back screen is dismissed or closed.
-  </summary>
-</histogram>
-
-<histogram name="IOS.WelcomeBack.PromoRegistration.MissingFeature"
-    enum="IOSBestFeaturesItemType" expires_after="2027-04-01">
-  <owner>joemerramos@google.com</owner>
-  <owner>bling-mony-pod@google.com</owner>
-  <summary>
-    Tracks which promoted features were missing/already-used when the Welcome
-    Back promo registration failed because the minimum number of eligible
-    features (2) was not met. Logged once per missing feature when the
-    registration fails.
-  </summary>
-</histogram>
-
-<histogram name="IOS.WelcomeBack.PromoRegistrationResult"
-    enum="WelcomeBackPromoRegistrationResult" expires_after="2027-04-01">
-  <owner>joemerramos@google.com</owner>
-  <owner>bling-mony-pod@google.com</owner>
-  <summary>
-    Records the success and failure reasons when registering the Welcome Back
-    promo. Recorded on profile startup when checking if the promo should be
-    registered.
-  </summary>
-</histogram>
-
-<histogram name="IOS.WelcomeBack.SuppressedInFavorOfPromo"
-    enum="IOSPromosManagerPromo" expires_after="2027-04-01">
-  <owner>joemerramos@google.com</owner>
-  <owner>bling-mony-pod@google.com</owner>
-  <summary>
-    Tracks which other promo was selected for display instead of the Welcome
-    Back promo when the Welcome Back promo was registered, in the display queue,
-    and otherwise fully eligible to trigger. Logged once per session when a
-    promo is displayed.
-  </summary>
 </histogram>
 
 <histogram name="IOS.WhatsNew.InstructionsShown" enum="WhatsNewType"

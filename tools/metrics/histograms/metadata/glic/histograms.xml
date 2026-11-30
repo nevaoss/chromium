@@ -771,38 +771,6 @@ ApiRequestType variants; see go/geic-metrics-split. -->
   </summary>
 </histogram>
 
-<histogram name="Glic.EntryPoint.Click.{TabContext}"
-    enum="GlicInvocationSource" expires_after="2027-05-30">
-  <owner>haileywang@google.com</owner>
-  <owner>wenyufu@google.com</owner>
-  <summary>
-    Recorded on Android when a user clicks on a Glic entry point (e.g., toolbar
-    button or 3-dot menu). The recorded sample represents the source of the
-    invocation. This metric is split by {TabContext} to distinguish whether the
-    user was on the New Tab Page or another tab when they clicked the entry
-    point.
-  </summary>
-  <token key="TabContext">
-    <variant name="Ntp" summary="the New Tab Page"/>
-    <variant name="Other" summary="any tab other than the New Tab Page"/>
-  </token>
-</histogram>
-
-<histogram name="Glic.EntryPoint.SendSelectedTextSucceeded" enum="Boolean"
-    expires_after="2027-05-30">
-  <owner>alexiswu@google.com</owner>
-  <owner>ssid@google.com</owner>
-  <summary>
-    Recorded on Android when the user taps the 'Ask Gemini' item in the text
-    selection menu and Chrome attempts to send the selected text to Glic.
-    Records true if Glic was successfully invoked with the selected text, and
-    false if the target tab or the Glic service was unavailable, or if Glic
-    could not be opened. Pairs with Glic.EntryPoint.Click.{TabContext}
-    (WebContentsContextMenu bucket) to form a click to successful-send funnel
-    for the text selection entry point.
-  </summary>
-</histogram>
-
 <histogram name="Glic.EntryPoint.Status" enum="GlicEntryPointStatus"
     expires_after="2027-04-04">
   <owner>sanaakbani@google.com</owner>
@@ -815,6 +783,30 @@ ApiRequestType variants; see go/geic-metrics-split. -->
     glic. The Three-Dot menu entry is always shown but the Tabstrip and OS
     entrypoints can be removed based on user configuration.
   </summary>
+</histogram>
+
+<histogram
+    name="Glic.ExperimentalTriggering.Android.BackgroundSetupLatency.{Outcome}"
+    units="ms" expires_after="2027-10-26">
+<!-- Allowed unsplittable: Android background tab setup is not provider specific -->
+
+  <owner>meiliang@google.com</owner>
+  <owner>chrome-intelligence-core@google.com</owner>
+  <summary>
+    Records the latency between an experimental triggering request being queued
+    in Chrome Android and the background tab setup {Outcome}. Recorded once per
+    incoming request when background tab setup finishes (succeeds, fails, is
+    cancelled by a stop actuation request, or is terminated by profile
+    shutdown).
+  </summary>
+  <token key="Outcome">
+    <variant name="Cancelled"
+        summary="being cancelled (e.g. StopActuationRequest)"/>
+    <variant name="Failed" summary="failing (e.g. FGS or Tab start failure)"/>
+    <variant name="Shutdown"
+        summary="browser/profile shutting down before setup finishes"/>
+    <variant name="Success" summary="succeeding"/>
+  </token>
 </histogram>
 
 <histogram name="Glic.ExperimentalTriggering.OptIn.Accepted.Version"
@@ -1066,19 +1058,6 @@ ApiRequestType variants; see go/geic-metrics-split. -->
     Glic.FreToFirstQueryTime but here we have a max time bucket of 24 hours
     instead of 1 hour.
   </summary>
-</histogram>
-
-<histogram name="Glic.GlobalEnabling.FeatureDisabledReason.{Suffix}"
-    enum="GlicFeatureDisabledReason" expires_after="2027-04-11">
-  <owner>cuianthony@chromium.org</owner>
-  <owner>glic@chromium.org</owner>
-  <summary>
-    Records specific reasons why the Glic feature is considered disabled. This
-    provides a granular breakdown for clients that would otherwise simply report
-    'Feature disabled' in Glic.ProfileEnablement.DisabledReason metrics.
-    Multiple reasons may be recorded per client. This is {Suffix}.
-  </summary>
-  <token key="Suffix" variants="ProfileEnablementSuffix"/>
 </histogram>
 
 <histogram name="Glic.Host.AwakeDuration" units="ms" expires_after="2027-04-01">
@@ -1726,22 +1705,6 @@ ApiRequestType variants; see go/geic-metrics-split. -->
   </token>
 </histogram>
 
-<histogram name="Glic.Prewarming.ChecksResult.{Trigger}"
-    enum="GlicPrewarmingChecksResult" expires_after="2027-01-31">
-  <owner>bryantchandler@chromium.org</owner>
-  <owner>chrome-glic@google.com</owner>
-  <summary>
-    Records the reason why Glic preloading was or was not attempted for trigger
-    {Trigger}. Recorded each time we try to preload.
-  </summary>
-  <token key="Trigger">
-    <variant name="Iph" summary="iph"/>
-    <variant name="Nudge" summary="contextual nudge"/>
-    <variant name="SelectionOverlay" summary="selection overlay"/>
-    <variant name="Startup" summary="startup"/>
-  </token>
-</histogram>
-
 <histogram name="Glic.PrewarmingFre.{PrewarmDisposition}PreloadFreForSource"
     enum="GlicPrewarmingFreSource" expires_after="2026-07-26">
   <owner>dewittj@chromium.org</owner>
@@ -1769,88 +1732,6 @@ ApiRequestType variants; see go/geic-metrics-split. -->
     API. This tracks both successful and unsuccessful retrieval attempts,
     differentiating between local validation failures, HTTP/parsing errors, and
     server-reported statuses. Recorded once per API invocation.
-  </summary>
-</histogram>
-
-<histogram
-    name="Glic.ProfileEnablement.AnchoredDespiteEligibilityReason.{Suffix}"
-    enum="GlicAnchoredDespiteEligibilityReason" expires_after="2027-06-30">
-  <owner>birnie@google.com</owner>
-  <owner>glic@google.com</owner>
-  <summary>
-    Logged when the Glic entry point remains anchored for an onboarded user
-    despite the profile currently failing eligibility criteria. Records the
-    specific reasons (global or profile-level) the button is in an error or
-    disabled state. Multiple reasons may be recorded per client. This is
-    {Suffix}.
-  </summary>
-  <token key="Suffix" variants="ProfileEnablementSuffix"/>
-</histogram>
-
-<histogram name="Glic.ProfileEnablement.DisabledReason.{Suffix}"
-    enum="GlicProfileEnablementReason" expires_after="2027-04-11">
-  <owner>dewittj@chromium.org</owner>
-  <owner>glic@chromium.org</owner>
-  <summary>
-    Records reasons why glic might be disabled for the profile. Multiple reasons
-    may be recorded if multiple conditions apply. This is {Suffix}.
-  </summary>
-  <token key="Suffix" variants="ProfileEnablementSuffix"/>
-</histogram>
-
-<histogram name="Glic.ProfileEnablement.EligibleForLive.{Suffix}"
-    enum="Boolean" expires_after="2027-04-11">
-  <owner>dewittj@chromium.org</owner>
-  <owner>glic@chromium.org</owner>
-  <summary>
-    Records whether the profile is eligible for live features. This is {Suffix}.
-  </summary>
-  <token key="Suffix" variants="ProfileEnablementSuffix"/>
-</histogram>
-
-<histogram name="Glic.ProfileEnablement.IsConsented.{Suffix}" enum="Boolean"
-    expires_after="2027-04-11">
-  <owner>dewittj@chromium.org</owner>
-  <owner>glic@chromium.org</owner>
-  <summary>
-    Records whether an eligible user has consented to use glic (accepted the
-    FRE) for the profile. Excludes users that are ineligible for glic. This is
-    {Suffix}.
-  </summary>
-  <token key="Suffix" variants="ProfileEnablementSuffix"/>
-</histogram>
-
-<histogram name="Glic.ProfileEnablement.IsEnabled.{Suffix}" enum="Boolean"
-    expires_after="2027-04-11">
-  <owner>dewittj@chromium.org</owner>
-  <owner>glic@chromium.org</owner>
-  <summary>
-    Records whether glic is enabled for the profile. This is {Suffix}.
-  </summary>
-  <token key="Suffix" variants="ProfileEnablementSuffix"/>
-</histogram>
-
-<histogram name="Glic.ProfileEnablement.IsPrimaryAccountFullySignedIn.{Suffix}"
-    enum="Boolean" expires_after="2027-04-11">
-  <owner>dewittj@chromium.org</owner>
-  <owner>glic@chromium.org</owner>
-  <summary>
-    Records whether the primary account is fully signed in (not paused). This is
-    {Suffix}.
-  </summary>
-  <token key="Suffix" variants="ProfileEnablementSuffix"/>
-</histogram>
-
-<histogram name="Glic.ProfileEnablement.RecoveredFromState"
-    enum="GlicProfileReadyState" expires_after="2027-06-30">
-  <owner>birnie@google.com</owner>
-  <owner>chrome-glic@google.com</owner>
-  <summary>
-    Logged when a user actively attempts to interact with Glic (e.g. by clicking
-    the toolbar button, pressing the keyboard shortcut, or invoking via context
-    menu) and the interaction succeeds because Glic has successfully recovered
-    to kReady from a previously unhealthy/disabled state. Records the specific
-    unhealthy state the user's profile recovered from.
   </summary>
 </histogram>
 
@@ -2030,26 +1911,6 @@ ApiRequestType variants; see go/geic-metrics-split. -->
   </summary>
 </histogram>
 
-<histogram name="Glic.TabContextMenu.PinnedTabsToExistingConversation"
-    units="tabs" expires_after="2027-04-11">
-  <owner>sanaakbani@google.com</owner>
-  <owner>birnie@google.com</owner>
-  <summary>
-    Records the number of tabs selected when pinning to an existing conversation
-    from the tab context menu.
-  </summary>
-</histogram>
-
-<histogram name="Glic.TabContextMenu.PinnedTabsToNewConversation" units="tabs"
-    expires_after="2027-04-11">
-  <owner>sanaakbani@google.com</owner>
-  <owner>birnie@google.com</owner>
-  <summary>
-    Records the number of tabs selected when pinning to a new conversation from
-    the tab context menu.
-  </summary>
-</histogram>
-
 <histogram name="Glic.TabContextMenu.UnpinnedTabs" units="tabs"
     expires_after="2027-04-18">
   <owner>sanaakbani@google.com</owner>
@@ -2104,42 +1965,6 @@ ApiRequestType variants; see go/geic-metrics-split. -->
     or upon receiving a scenario notification). Records the time elapsed between
     Schedule() and the idle state being reached.
   </summary>
-</histogram>
-
-<histogram name="Glic.WebContentContextMenu.Enabled" enum="Boolean"
-    expires_after="2026-09-01">
-  <owner>basiaz@google.com</owner>
-  <owner>birnie@chromium.org</owner>
-  <summary>
-    Recorded when the Glic WebContent context menu item is evaluated for
-    display. Records true if menu item will be shown, false otherwise.
-  </summary>
-</histogram>
-
-<histogram name="Glic.WebContentsContextMenu.{GlicContextType}"
-    enum="GlicWebContentsContextMenuResult" expires_after="2027-04-11">
-  <owner>basiaz@google.com</owner>
-  <owner>birnie@chromium.org</owner>
-  <owner>alexiswu@google.com</owner>
-  <summary>
-    Logs when the Glic context menu item was shown and ignored, or executed when
-    the user opened the context menu on {GlicContextType}. Recorded when the
-    menu closes, once for each Glic item shown in it. Recorded on desktop for
-    all variants except Link, and on Android for Image, Link, Page and
-    TextSelection. On Android, Ask Gemini counts as shown even when the text
-    selection toolbar moves it into the overflow menu.
-  </summary>
-  <token key="GlicContextType">
-    <variant name="Image"
-        summary="an image (recorded for the Glic share image item)"/>
-    <variant name="Link"
-        summary="a link with no selection (on Android, this includes a link
-                 that wraps an image)"/>
-    <variant name="Page" summary="a page with no selection"/>
-    <variant name="TextSelection" summary="a text selection"/>
-    <variant name="TextSelectionWithLink"
-        summary="a text selection with click target that is a link"/>
-  </token>
 </histogram>
 
 <histogram name="Glic.YoutubeSummarizeVideoZSS.Events"
@@ -2312,6 +2137,40 @@ ApiRequestType variants; see go/geic-metrics-split. -->
   <token key="GlicProvider" variants="GlicProvider"/>
 </histogram>
 
+<histogram name="Glic{GlicProvider}.EntryPoint.Click.{TabContext}"
+    enum="GlicInvocationSource" expires_after="2027-05-30">
+  <owner>haileywang@google.com</owner>
+  <owner>wenyufu@google.com</owner>
+  <summary>
+    Recorded on Android when a user clicks on a Glic entry point (e.g., toolbar
+    button or 3-dot menu). The recorded sample represents the source of the
+    invocation. This metric is split by {TabContext} to distinguish whether the
+    user was on the New Tab Page or another tab when they clicked the entry
+    point. Scope: {GlicProvider}.
+  </summary>
+  <token key="GlicProvider" variants="GlicProvider"/>
+  <token key="TabContext">
+    <variant name="Ntp" summary="the New Tab Page"/>
+    <variant name="Other" summary="any tab other than the New Tab Page"/>
+  </token>
+</histogram>
+
+<histogram name="Glic{GlicProvider}.EntryPoint.SendSelectedTextSucceeded"
+    enum="Boolean" expires_after="2027-05-30">
+  <owner>alexiswu@google.com</owner>
+  <owner>ssid@google.com</owner>
+  <summary>
+    Recorded on Android when the user taps the 'Ask Gemini' item in the text
+    selection menu and Chrome attempts to send the selected text to Glic.
+    Records true if Glic was successfully invoked with the selected text, and
+    false if the target tab or the Glic service was unavailable, or if Glic
+    could not be opened. Pairs with Glic.EntryPoint.Click.{{TabContext}}
+    (WebContentsContextMenu bucket) to form a click to successful-send funnel
+    for the text selection entry point. Scope: {GlicProvider}.
+  </summary>
+  <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
 <histogram name="Glic{GlicProvider}.ExperimentalTriggering.ClientConnected"
     enum="Boolean" expires_after="2027-08-01">
   <owner>qinmin@chromium.org</owner>
@@ -2411,6 +2270,22 @@ ApiRequestType variants; see go/geic-metrics-split. -->
     Records the GlicExperimentalTriggeringState of the user when an experimental
     actuation request is received. Scope: {GlicProvider}.
   </summary>
+  <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
+<histogram
+    name="Glic{GlicProvider}.GlobalEnabling.FeatureDisabledReason.{Suffix}"
+    enum="GlicFeatureDisabledReason" expires_after="2027-04-11">
+  <owner>cuianthony@chromium.org</owner>
+  <owner>glic@chromium.org</owner>
+  <summary>
+    Records specific reasons why the Glic feature is considered disabled. This
+    provides a granular breakdown for clients that would otherwise simply report
+    'Feature disabled' in Glic.ProfileEnablement.DisabledReason metrics.
+    Multiple reasons may be recorded per client. This is {Suffix}. Scope:
+    {GlicProvider}.
+  </summary>
+  <token key="Suffix" variants="ProfileEnablementSuffix"/>
   <token key="GlicProvider" variants="GlicProvider"/>
 </histogram>
 
@@ -3468,6 +3343,131 @@ ApiRequestType variants; see go/geic-metrics-split. -->
   <token key="GlicProvider" variants="GlicProvider"/>
 </histogram>
 
+<histogram name="Glic{GlicProvider}.Prewarming.ChecksResult.{Trigger}"
+    enum="GlicPrewarmingChecksResult" expires_after="2027-04-30">
+  <owner>bryantchandler@chromium.org</owner>
+  <owner>chrome-glic@google.com</owner>
+  <summary>
+    Records the reason why Glic preloading was or was not attempted for trigger
+    {Trigger}. Recorded each time we try to preload. Scope: {GlicProvider}.
+  </summary>
+  <token key="Trigger">
+    <variant name="GeminiWeb" summary="gemini web"/>
+    <variant name="Iph" summary="iph"/>
+    <variant name="Nudge" summary="contextual nudge"/>
+    <variant name="SelectionOverlay" summary="selection overlay"/>
+    <variant name="Startup" summary="startup"/>
+  </token>
+  <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
+<histogram
+    name="Glic{GlicProvider}.ProfileEnablement.AnchoredDespiteEligibilityReason.{Suffix}"
+    enum="GlicAnchoredDespiteEligibilityReason" expires_after="2027-06-30">
+  <owner>birnie@google.com</owner>
+  <owner>glic@google.com</owner>
+  <summary>
+    Logged when the Glic entry point remains anchored for an onboarded user
+    despite the profile currently failing eligibility criteria. Records the
+    specific reasons (global or profile-level) the button is in an error or
+    disabled state. Multiple reasons may be recorded per client. This is
+    {Suffix}. Scope: {GlicProvider}.
+  </summary>
+  <token key="GlicProvider" variants="GlicProvider"/>
+  <token key="Suffix" variants="ProfileEnablementSuffix"/>
+</histogram>
+
+<histogram name="Glic{GlicProvider}.ProfileEnablement.DisabledReason.{Suffix}"
+    enum="GlicProfileEnablementReason" expires_after="2027-04-11">
+  <owner>dewittj@chromium.org</owner>
+  <owner>glic@chromium.org</owner>
+  <summary>
+    Records reasons why glic might be disabled for the profile. Multiple reasons
+    may be recorded if multiple conditions apply. This is {Suffix}. Scope:
+    {GlicProvider}.
+  </summary>
+  <token key="Suffix" variants="ProfileEnablementSuffix"/>
+  <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
+<histogram name="Glic{GlicProvider}.ProfileEnablement.EligibleForLive.{Suffix}"
+    enum="Boolean" expires_after="2027-04-11">
+  <owner>dewittj@chromium.org</owner>
+  <owner>glic@chromium.org</owner>
+  <summary>
+    Records whether the profile is eligible for live features. This is {Suffix}.
+    Scope: {GlicProvider}.
+  </summary>
+  <token key="Suffix" variants="ProfileEnablementSuffix"/>
+  <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
+<histogram name="Glic{GlicProvider}.ProfileEnablement.IsConsented.{Suffix}"
+    enum="Boolean" expires_after="2027-04-11">
+  <owner>dewittj@chromium.org</owner>
+  <owner>glic@chromium.org</owner>
+  <summary>
+    Records whether an eligible user has consented to use glic (accepted the
+    FRE) for the profile. Excludes users that are ineligible for glic. This is
+    {Suffix}. Scope: {GlicProvider}.
+  </summary>
+  <token key="Suffix" variants="ProfileEnablementSuffix"/>
+  <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
+<histogram name="Glic{GlicProvider}.ProfileEnablement.IsEnabled.{Suffix}"
+    enum="Boolean" expires_after="2027-04-11">
+  <owner>dewittj@chromium.org</owner>
+  <owner>glic@chromium.org</owner>
+  <summary>
+    Records whether glic is enabled for the profile. This is {Suffix}. Scope:
+    {GlicProvider}.
+  </summary>
+  <token key="Suffix" variants="ProfileEnablementSuffix"/>
+  <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
+<histogram
+    name="Glic{GlicProvider}.ProfileEnablement.IsPrimaryAccountFullySignedIn.{Suffix}"
+    enum="Boolean" expires_after="2027-04-11">
+  <owner>dewittj@chromium.org</owner>
+  <owner>glic@chromium.org</owner>
+  <summary>
+    Records whether the primary account is fully signed in (not paused). This is
+    {Suffix}. Scope: {GlicProvider}.
+  </summary>
+  <token key="Suffix" variants="ProfileEnablementSuffix"/>
+  <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
+<histogram
+    name="Glic{GlicProvider}.ProfileEnablement.IsPrimaryAccountNeedsSignedIn.{Suffix}"
+    enum="Boolean" expires_after="2027-04-11">
+  <owner>dewittj@chromium.org</owner>
+  <owner>glic@chromium.org</owner>
+  <summary>
+    Records whether the profile is signed out, but kGlicShowForSignedOut is
+    enabled, so the GiC panel can be shown to show the sign-in promotion. This
+    is {Suffix}. Scope: {GlicProvider}.
+  </summary>
+  <token key="Suffix" variants="ProfileEnablementSuffix"/>
+  <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
+<histogram name="Glic{GlicProvider}.ProfileEnablement.RecoveredFromState"
+    enum="GlicProfileReadyState" expires_after="2027-06-30">
+  <owner>birnie@google.com</owner>
+  <owner>chrome-glic@google.com</owner>
+  <summary>
+    Logged when a user actively attempts to interact with Glic (e.g. by clicking
+    the toolbar button, pressing the keyboard shortcut, or invoking via context
+    menu) and the interaction succeeds because Glic has successfully recovered
+    to kReady from a previously unhealthy/disabled state. Records the specific
+    unhealthy state the user's profile recovered from. Scope: {GlicProvider}.
+  </summary>
+  <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
 <histogram name="Glic{GlicProvider}.Response.AttachedContextCount" units="tabs"
     expires_after="2027-04-11">
   <owner>sanaakbani@google.com</owner>
@@ -3674,6 +3674,29 @@ ApiRequestType variants; see go/geic-metrics-split. -->
     Records the number of unique Glic instances a tab was pinned to during its
     lifetime. Recorded when the tab is destroyed, but only if it was pinned to
     at least one instance.
+  </summary>
+  <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
+<histogram
+    name="Glic{GlicProvider}.TabContextMenu.PinnedTabsToExistingConversation"
+    units="tabs" expires_after="2027-04-11">
+  <owner>sanaakbani@google.com</owner>
+  <owner>birnie@google.com</owner>
+  <summary>
+    Records the number of tabs selected when pinning to an existing conversation
+    from the tab context menu. Scope: {GlicProvider}.
+  </summary>
+  <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
+<histogram name="Glic{GlicProvider}.TabContextMenu.PinnedTabsToNewConversation"
+    units="tabs" expires_after="2027-04-11">
+  <owner>sanaakbani@google.com</owner>
+  <owner>birnie@google.com</owner>
+  <summary>
+    Records the number of tabs selected when pinning to a new conversation from
+    the tab context menu. Scope: {GlicProvider}.
   </summary>
   <token key="GlicProvider" variants="GlicProvider"/>
 </histogram>
@@ -3897,8 +3920,23 @@ ApiRequestType variants; see go/geic-metrics-split. -->
     pre-warmed WebContents. Reports whether the container was pre-warmed (hit),
     not pre-warmed (cold), pre-warmed but expired before use, pre-warmed but
     crashed before use, not pre-warmed because the pool was disabled by memory
-    pressure, or not pre-warmed because a backfill was still pending. Scope:
-    {GlicProvider}.
+    pressure, not pre-warmed because a backfill was still pending, pre-warmed
+    but failed to load or timed out before use, or not pre-warmed because the
+    memory pressure recovery limit was reached. Scope: {GlicProvider}.
+  </summary>
+  <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
+<histogram name="Glic{GlicProvider}.WarmingPool.MemoryPressureRecovery"
+    enum="GlicMemoryPressureRecoveryStatus" expires_after="2027-03-01">
+  <owner>bryantchandler@chromium.org</owner>
+  <owner>dewittj@chromium.org</owner>
+  <owner>glic-dev@google.com</owner>
+  <summary>
+    Logged when the Glic WebContents warming pool attempts to recover after
+    critical memory pressure subsides. Reports whether a new container was
+    recovered or whether recovery was blocked because the recovery limit was
+    reached. Scope: {GlicProvider}.
   </summary>
   <token key="GlicProvider" variants="GlicProvider"/>
 </histogram>
@@ -3951,6 +3989,45 @@ ApiRequestType variants; see go/geic-metrics-split. -->
     before being taken. Scope: {GlicProvider}.
   </summary>
   <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
+<histogram name="Glic{GlicProvider}.WebContentContextMenu.Enabled"
+    enum="Boolean" expires_after="2027-04-11">
+  <owner>basiaz@google.com</owner>
+  <owner>birnie@chromium.org</owner>
+  <summary>
+    Recorded when the Glic WebContent context menu item is evaluated for
+    display. Records true if menu item will be shown, false otherwise. Scope:
+    {GlicProvider}.
+  </summary>
+  <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
+<histogram name="Glic{GlicProvider}.WebContentsContextMenu.{GlicContextType}"
+    enum="GlicWebContentsContextMenuResult" expires_after="2027-04-11">
+  <owner>basiaz@google.com</owner>
+  <owner>birnie@chromium.org</owner>
+  <owner>alexiswu@google.com</owner>
+  <summary>
+    Logs when the Glic context menu item was shown and ignored, or executed when
+    the user opened the context menu on {GlicContextType}. Recorded when the
+    menu closes, once for each Glic item shown in it. Recorded on desktop for
+    all variants except Link, and on Android for Image, Link, Page and
+    TextSelection. On Android, Ask Gemini counts as shown even when the text
+    selection toolbar moves it into the overflow menu. Scope: {GlicProvider}.
+  </summary>
+  <token key="GlicProvider" variants="GlicProvider"/>
+  <token key="GlicContextType">
+    <variant name="Image"
+        summary="an image (recorded for the Glic share image item)"/>
+    <variant name="Link"
+        summary="a link with no selection (on Android, this includes a link
+                 that wraps an image)"/>
+    <variant name="Page" summary="a page with no selection"/>
+    <variant name="TextSelection" summary="a text selection"/>
+    <variant name="TextSelectionWithLink"
+        summary="a text selection with click target that is a link"/>
+  </token>
 </histogram>
 
 <histogram name="Glic{GlicProvider}.ZoomAction" enum="GlicZoomAction"

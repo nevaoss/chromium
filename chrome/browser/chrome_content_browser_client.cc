@@ -143,6 +143,7 @@
 #include "chrome/browser/payments/payment_request_display_manager_factory.h"
 #include "chrome/browser/performance_manager/public/chrome_browser_main_extra_parts_performance_manager.h"
 #include "chrome/browser/performance_manager/public/chrome_content_browser_client_performance_manager_part.h"
+#include "chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.h"
 #include "chrome/browser/picture_in_picture/picture_in_picture_window_manager.h"
 #include "chrome/browser/picture_in_picture/scoped_tuck_picture_in_picture.h"
 #include "chrome/browser/picture_in_picture/video_overlay_window.h"
@@ -586,7 +587,6 @@
 #include "chrome/browser/loader/fetch_keepalive_process_manager.h"
 #include "chrome/browser/metrics/usage_scenario/chrome_responsiveness_calculator_delegate.h"
 #include "chrome/browser/new_tab_page/new_tab_page_util.h"
-#include "chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.h"
 #include "chrome/browser/screen_ai/screen_ai_install_state.h"
 #include "chrome/browser/themes/theme_service.h"
 #include "chrome/browser/themes/theme_service_factory.h"
@@ -638,7 +638,6 @@
 #include "chrome/browser/media/webrtc/multi_capture/multi_capture_usage_indicator_service.h"
 #include "chrome/browser/media/webrtc/multi_capture/multi_capture_usage_indicator_service_factory.h"
 #include "chrome/browser/policy/system_features_disable_list_policy_handler.h"
-#include "chrome/browser/smart_card/chromeos_smart_card_delegate.h"
 #include "chrome/browser/web_applications/chromeos_web_app_experiments.h"
 #include "chrome/common/chromeos/extensions/chromeos_system_extension_info.h"
 #include "chromeos/ash/components/quickoffice/quickoffice_prefs.h"
@@ -646,6 +645,10 @@
 #include "chromeos/constants/chromeos_features.h"
 #include "third_party/cros_system_api/switches/chrome_switches.h"
 #endif  // BUILDFLAG(IS_CHROMEOS)
+
+#if BUILDFLAG(ENABLE_SMART_CARD)
+#include "chrome/browser/smart_card/chromeos_smart_card_delegate.h"
+#endif  // BUILDFLAG(ENABLE_SMART_CARD)
 
 #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
 #include "components/crash/core/app/crash_switches.h"
@@ -755,9 +758,9 @@
 #if BUILDFLAG(SAFE_BROWSING_AVAILABLE)
 #include "chrome/browser/enterprise/connectors/connectors_service.h"
 #include "chrome/browser/safe_browsing/chrome_enterprise_url_lookup_service_factory.h"
-#include "chrome/browser/safe_browsing/chrome_password_protection_service.h"
 #include "chrome/browser/safe_browsing/chrome_ping_manager_factory.h"
 #include "chrome/browser/safe_browsing/cloud_content_scanning/deep_scanning_utils.h"
+#include "chrome/browser/safe_browsing/password_protection/chrome_password_protection_service.h"
 #include "chrome/browser/safe_browsing/safe_browsing_service.h"
 #include "chrome/browser/safe_browsing/url_lookup_service_factory.h"
 #include "chrome/browser/safe_browsing/v5_get_hash_protocol_manager_factory.h"
@@ -812,7 +815,7 @@
 
 #if BUILDFLAG(IS_ANDROID)
 #include "chrome/browser/feed/feed_service_factory.h"
-#include "chrome/browser/safe_browsing/advanced_protection_status_manager_android.h"
+#include "chrome/browser/safe_browsing/advanced_protection/advanced_protection_status_manager_android.h"
 #include "components/feed/feed_feature_list.h"
 #endif  // BUILDFLAG(IS_ANDROID)
 
@@ -1156,7 +1159,7 @@ int GetCrashSignalFD(const base::CommandLine& command_line) {
 #endif  // BUILDFLAG(IS_ANDROID)
 
 void SetApplicationLocaleOnIOThread(const std::string& locale) {
-  DCHECK_CURRENTLY_ON(BrowserThread::IO);
+  CHECK_CURRENTLY_ON(BrowserThread::IO, base::NotFatalUntil::M163);
   GetIOThreadApplicationLocale() = locale;
 }
 
@@ -1304,36 +1307,18 @@ void LaunchURL(
 
       if (!base::CommandLine::ForCurrentProcess()->HasSwitch(
               kDisableSandboxExternalProtocolSwitch)) {
-        if (base::FeatureList::IsEnabled(
-                features::kSandboxExternalProtocolBlocked)) {
-          rfh->AddMessageToConsole(
-              blink::mojom::ConsoleMessageLevel::kError,
-              "Navigation to external protocol blocked by sandbox, because it "
-              "doesn't contain any of: "
-              "'allow-top-navigation-to-custom-protocols', "
-              "'allow-top-navigation-by-user-activation', "
-              "'allow-top-navigation', or "
-              "'allow-popups'. See "
-              "https://chromestatus.com/feature/5680742077038592 and "
-              "https://chromeenterprise.google/policies/"
-              "#SandboxExternalProtocolBlocked");
-          return;
-        }
-
-        if (base::FeatureList::IsEnabled(
-                features::kSandboxExternalProtocolBlockedWarning)) {
-          rfh->AddMessageToConsole(
-              blink::mojom::ConsoleMessageLevel::kError,
-              "After Chrome M103, navigation toward external protocol "
-              "will be blocked by sandbox, if it doesn't contain any of:"
-              "'allow-top-navigation-to-custom-protocols', "
-              "'allow-top-navigation-by-user-activation', "
-              "'allow-top-navigation', or "
-              "'allow-popups'. See "
-              "https://chromestatus.com/feature/5680742077038592 and "
-              "https://chromeenterprise.google/policies/"
-              "#SandboxExternalProtocolBlocked");
-        }
+        rfh->AddMessageToConsole(
+            blink::mojom::ConsoleMessageLevel::kError,
+            "Navigation to external protocol blocked by sandbox, because it "
+            "doesn't contain any of: "
+            "'allow-top-navigation-to-custom-protocols', "
+            "'allow-top-navigation-by-user-activation', "
+            "'allow-top-navigation', or "
+            "'allow-popups'. See "
+            "https://chromestatus.com/feature/5680742077038592 and "
+            "https://chromeenterprise.google/policies/"
+            "#SandboxExternalProtocolBlocked");
+        return;
       }
     }
   }
@@ -1763,7 +1748,7 @@ void ChromeContentBrowserClient::SetApplicationLocale(
 
   // Otherwise we're being called to change the locale. In this case set it on
   // the IO thread.
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
 
   content::GetIOThreadTaskRunner({})->PostTask(
       FROM_HERE, base::BindOnce(&SetApplicationLocaleOnIOThread, locale));
@@ -1968,8 +1953,8 @@ bool ChromeContentBrowserClient::
         bool is_outermost_main_frame,
         const GURL& candidate_url,
         const GURL& destination_url) {
-  DCHECK(browser_context);
-  DCHECK(candidate_site_instance);
+  CHECK(browser_context, base::NotFatalUntil::M163);
+  CHECK(candidate_site_instance, base::NotFatalUntil::M163);
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
   if (ChromeContentBrowserClientExtensionsPart::AreExtensionsDisabledForProfile(
           browser_context)) {
@@ -2113,7 +2098,7 @@ bool ChromeContentBrowserClient::ShouldUseSpareRenderProcessHost(
 bool ChromeContentBrowserClient::DoesSiteRequireDedicatedProcess(
     content::BrowserContext* browser_context,
     const GURL& effective_site_url) {
-  DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
+  CHECK_CURRENTLY_ON(content::BrowserThread::UI, base::NotFatalUntil::M163);
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
   if (ChromeContentBrowserClientExtensionsPart::DoesSiteRequireDedicatedProcess(
           browser_context, effective_site_url)) {
@@ -2128,7 +2113,7 @@ bool ChromeContentBrowserClient::
         content::BrowserContext* browser_context,
         const GURL& precursor,
         const GURL& url) {
-  DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
+  CHECK_CURRENTLY_ON(content::BrowserThread::UI, base::NotFatalUntil::M163);
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
   if (!ChromeContentBrowserClientExtensionsPart::
           ShouldAllowCrossProcessSandboxedFrameForPrecursor(browser_context,
@@ -2412,9 +2397,9 @@ void ChromeContentBrowserClient::OverrideNavigationParams(
     bool* is_renderer_initiated,
     content::Referrer* referrer,
     std::optional<url::Origin>* initiator_origin) {
-  DCHECK(transition);
-  DCHECK(is_renderer_initiated);
-  DCHECK(referrer);
+  CHECK(transition, base::NotFatalUntil::M163);
+  CHECK(is_renderer_initiated, base::NotFatalUntil::M163);
+  CHECK(referrer, base::NotFatalUntil::M163);
   // IsNTPURL only looks at the origin of the parameter, so it is safe to use
   // the effective site URL for the source process.
   if (source_process_site_url &&
@@ -3412,8 +3397,8 @@ bool ChromeContentBrowserClient::IsPinchToZoomAllowed(
 void ChromeContentBrowserClient::UpdateRendererPreferencesForWorker(
     content::BrowserContext* browser_context,
     blink::RendererPreferences* out_prefs) {
-  DCHECK(browser_context);
-  DCHECK(out_prefs);
+  CHECK(browser_context, base::NotFatalUntil::M163);
+  CHECK(out_prefs, base::NotFatalUntil::M163);
   renderer_preferences_util::UpdateFromSystemSettings(
       out_prefs, Profile::FromBrowserContext(browser_context));
 }
@@ -3426,8 +3411,8 @@ ChromeContentBrowserClient::AllowServiceWorker(
     const blink::StorageKey& storage_key,
     const GURL& script_url,
     content::BrowserContext* context) {
-  DCHECK(context);
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK(context, base::NotFatalUntil::M163);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
   GURL first_party_url = top_frame_origin ? top_frame_origin->GetURL() : GURL();
 
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
@@ -3455,8 +3440,8 @@ ChromeContentBrowserClient::AllowServiceWorker(
 bool ChromeContentBrowserClient::MayDeleteServiceWorkerRegistration(
     const GURL& scope,
     content::BrowserContext* browser_context) {
-  DCHECK(browser_context);
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK(browser_context, base::NotFatalUntil::M163);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
 
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
   if (!ChromeContentBrowserClientExtensionsPart::
@@ -3471,8 +3456,8 @@ bool ChromeContentBrowserClient::MayDeleteServiceWorkerRegistration(
 bool ChromeContentBrowserClient::ShouldTryToUpdateServiceWorkerRegistration(
     const GURL& scope,
     content::BrowserContext* browser_context) {
-  DCHECK(browser_context);
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK(browser_context, base::NotFatalUntil::M163);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
 
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
   if (!ChromeContentBrowserClientExtensionsPart::
@@ -3494,7 +3479,7 @@ bool ChromeContentBrowserClient::AllowSharedWorker(
     content::BrowserContext* context,
     int render_process_id,
     int render_frame_id) {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
 
   // Check if cookies are allowed.
   scoped_refptr<content_settings::CookieSettings> cookie_settings =
@@ -3520,14 +3505,14 @@ bool ChromeContentBrowserClient::DoesSchemeAllowCrossOriginSharedWorker(
 
 bool ChromeContentBrowserClient::AllowSignedExchange(
     content::BrowserContext* browser_context) {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
   Profile* profile = Profile::FromBrowserContext(browser_context);
   return profile->GetPrefs()->GetBoolean(prefs::kSignedHTTPExchangeEnabled);
 }
 
 bool ChromeContentBrowserClient::AllowCompressionDictionaryTransport(
     content::BrowserContext* browser_context) {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
   Profile* profile = Profile::FromBrowserContext(browser_context);
   return profile->GetPrefs()->GetBoolean(
       prefs::kCompressionDictionaryTransportEnabled);
@@ -3535,7 +3520,7 @@ bool ChromeContentBrowserClient::AllowCompressionDictionaryTransport(
 
 bool ChromeContentBrowserClient::AllowServiceWorkerToControlSrcdocIframe(
     content::BrowserContext* browser_context) {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
   Profile* profile = Profile::FromBrowserContext(browser_context);
   return profile->GetPrefs()->GetBoolean(
       prefs::kServiceWorkerToControlSrcdocIframeEnabled);
@@ -3543,14 +3528,14 @@ bool ChromeContentBrowserClient::AllowServiceWorkerToControlSrcdocIframe(
 
 bool ChromeContentBrowserClient::AllowSharedWorkerBlobURLFix(
     content::BrowserContext* browser_context) {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
   Profile* profile = Profile::FromBrowserContext(browser_context);
   return profile->GetPrefs()->GetBoolean(prefs::kSharedWorkerBlobURLFixEnabled);
 }
 
 bool ChromeContentBrowserClient::IsDataUrlInWebWorkerOpaqueOriginEnabled(
     content::BrowserContext* browser_context) {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
   Profile* profile = Profile::FromBrowserContext(browser_context);
   return profile->GetPrefs()->GetBoolean(
       prefs::kDataUrlInWebWorkerOpaqueOriginEnabled);
@@ -3558,7 +3543,7 @@ bool ChromeContentBrowserClient::IsDataUrlInWebWorkerOpaqueOriginEnabled(
 
 bool ChromeContentBrowserClient::AllowSharedWorkerExtendedLifetime(
     content::BrowserContext* browser_context) {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
   Profile* profile = Profile::FromBrowserContext(browser_context);
   return profile->GetPrefs()->GetBoolean(
       prefs::kSharedWorkerExtendedLifetimeEnabled);
@@ -3569,7 +3554,7 @@ void ChromeContentBrowserClient::RequestFilesAccess(
     const GURL& destination_url,
     base::OnceCallback<void(file_access::ScopedFileAccess)>
         continuation_callback) {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
 #if BUILDFLAG(IS_CHROMEOS)
   auto* delegate = policy::DlpScopedFileAccessDelegate::Get();
   if (delegate) {
@@ -3588,7 +3573,7 @@ void ChromeContentBrowserClient::RequestFilesAccess(
 void ChromeContentBrowserClient::RequestPlatformLocalNetworkPermission(
     content::WebContents& web_contents,
     base::OnceCallback<void(bool)> callback) {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
 #if BUILDFLAG(IS_ANDROID)
   const std::vector<ContentSettingsType> types = {
       ContentSettingsType::LOCAL_NETWORK_ACCESS};
@@ -3661,7 +3646,7 @@ void ChromeContentBrowserClient::GuestPermissionRequestHelper(
     const std::vector<content::GlobalRenderFrameHostId>& render_frames,
     base::OnceCallback<void(bool)> callback,
     bool allow) {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
   std::map<content::ChildProcessId, int> process_map;
   bool has_web_view_guest = false;
   // Record access to file system for potential display in UI.
@@ -3683,7 +3668,7 @@ void ChromeContentBrowserClient::GuestPermissionRequestHelper(
     FileSystemAccessed(url, render_frames, std::move(callback), allow);
     return;
   }
-  DCHECK_EQ(1U, process_map.size());
+  CHECK_EQ(1U, process_map.size(), base::NotFatalUntil::M163);
   std::map<content::ChildProcessId, int>::const_iterator it =
       process_map.begin();
 
@@ -3774,7 +3759,7 @@ bool ChromeContentBrowserClient::IsPrivacySandboxReportingDestinationAttested(
   Profile* profile = Profile::FromBrowserContext(browser_context);
   auto* privacy_sandbox_settings =
       PrivacySandboxSettingsFactory::GetForProfile(profile);
-  DCHECK(privacy_sandbox_settings);
+  CHECK(privacy_sandbox_settings, base::NotFatalUntil::M163);
 
   privacy_sandbox::PrivacySandboxAttestationsGatedAPI gated_api;
   switch (invoking_api) {
@@ -3814,7 +3799,7 @@ bool ChromeContentBrowserClient::IsFullCookieAccessAllowed(
 
 bool ChromeContentBrowserClient::IsPrefetchWithServiceWorkerAllowed(
     content::BrowserContext* browser_context) {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
   Profile* profile = Profile::FromBrowserContext(browser_context);
   return profile->GetPrefs()->GetBoolean(
       prefs::kPrefetchWithServiceWorkerEnabled);
@@ -3885,8 +3870,9 @@ void ChromeContentBrowserClient::OnNewSCTAuditingReportSent(
 
 scoped_refptr<network::SharedURLLoaderFactory>
 ChromeContentBrowserClient::GetSystemSharedURLLoaderFactory() {
-  DCHECK(BrowserThread::CurrentlyOn(BrowserThread::UI) ||
-         !BrowserThread::IsThreadInitialized(BrowserThread::UI));
+  CHECK(BrowserThread::CurrentlyOn(BrowserThread::UI) ||
+            !BrowserThread::IsThreadInitialized(BrowserThread::UI),
+        base::NotFatalUntil::M163);
 
   if (!SystemNetworkContextManager::GetInstance()) {
     return nullptr;
@@ -3898,8 +3884,9 @@ ChromeContentBrowserClient::GetSystemSharedURLLoaderFactory() {
 
 network::mojom::NetworkContext*
 ChromeContentBrowserClient::GetSystemNetworkContext() {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
-  DCHECK(g_browser_process->system_network_context_manager());
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
+  CHECK(g_browser_process->system_network_context_manager(),
+        base::NotFatalUntil::M163);
   return g_browser_process->system_network_context_manager()->GetContext();
 }
 
@@ -3934,7 +3921,7 @@ ChromeContentBrowserClient::GetGeneratedCodeCacheSettings(
   // heuristics based on available disk size. These are implemented in
   // disk_cache::PreferredCacheSize in net/disk_cache/cache_util.cc.
   int64_t size_in_bytes = 0;
-  DCHECK(g_browser_process);
+  CHECK(g_browser_process, base::NotFatalUntil::M163);
   PrefService* local_state = g_browser_process->local_state();
   if (local_state) {
     size_in_bytes = local_state->GetInteger(prefs::kDiskCacheSize);
@@ -3980,7 +3967,7 @@ void ChromeContentBrowserClient::AllowCertificateError(
     bool is_primary_main_frame_request,
     bool strict_enforcement,
     base::OnceCallback<void(content::CertificateRequestResultType)> callback) {
-  DCHECK(web_contents);
+  CHECK(web_contents, base::NotFatalUntil::M163);
   if (!is_primary_main_frame_request) {
     // A sub-resource has a certificate error. The user doesn't really
     // have a context for making the right decision, so block the
@@ -4235,7 +4222,7 @@ bool CanPromptWithNonmatchingCertificates(const Profile* profile) {
 // when multiple certificates got auto-selected.
 bool ShouldPromptOnMultipleMatchingCertificates(const Profile* profile) {
   const PrefService* const prefs = profile->GetPrefs();
-  DCHECK(prefs);
+  CHECK(prefs, base::NotFatalUntil::M163);
   const PrefService::Preference* pref =
       prefs->FindPreference(prefs::kPromptOnMultipleMatchingCertificates);
   if (pref && pref->IsManaged() && pref->GetValue()->is_bool()) {
@@ -4512,14 +4499,14 @@ bool ChromeContentBrowserClient::CanCreateWindow(
     bool user_gesture,
     bool opener_suppressed,
     bool* no_javascript_access) {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
-  DCHECK(opener);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
+  CHECK(opener, base::NotFatalUntil::M163);
 
   content::WebContents* web_contents =
       content::WebContents::FromRenderFrameHost(opener);
   Profile* profile =
       Profile::FromBrowserContext(web_contents->GetBrowserContext());
-  DCHECK(profile);
+  CHECK(profile, base::NotFatalUntil::M163);
   *no_javascript_access = false;
 
   // A privileged WebContents (see //chrome's PrivilegedWebContents) must not
@@ -4622,10 +4609,10 @@ bool ChromeContentBrowserClient::CanCreateWindow(
   }
 #endif
 
-  DCHECK(!prerender::ChromeNoStatePrefetchContentsDelegate::FromWebContents(
-      web_contents));
+  CHECK(!prerender::ChromeNoStatePrefetchContentsDelegate::FromWebContents(
+            web_contents),
+        base::NotFatalUntil::M163);
 
-#if !BUILDFLAG(IS_ANDROID)
   // For Automatic Document Picture-in-Picture, the window creation is
   // authorized by the browser rather than a user gesture. If AutoPip
   // preconditions are met, permit the window creation.
@@ -4637,7 +4624,10 @@ bool ChromeContentBrowserClient::CanCreateWindow(
       return true;
     }
   }
-#endif  // !BUILDFLAG(IS_ANDROID)
+
+  if (disposition == WindowOpenDisposition::kNewSplitView && !user_gesture) {
+    disposition = WindowOpenDisposition::kNewForegroundTab;
+  }
 
   const BlockedWindowParams blocked_params(
       target_url, opener->GetGlobalFrameToken(), source_origin,
@@ -4874,7 +4864,7 @@ void ChromeContentBrowserClient::OverrideWebPreferences(
     prefs->ClearPref(prefs::kDefaultCharset);
     web_prefs->default_encoding = prefs->GetString(prefs::kDefaultCharset);
   }
-  DCHECK(!web_prefs->default_encoding.empty());
+  CHECK(!web_prefs->default_encoding.empty(), base::NotFatalUntil::M163);
 
   if (base::CommandLine::ForCurrentProcess()->HasSwitch(
           switches::kEnablePotentiallyAnnoyingSecurityFeatures)) {
@@ -5011,11 +5001,11 @@ void ChromeContentBrowserClient::OverrideWebPreferences(
 
     std::optional<net::EffectiveConnectionType> effective_connection_type =
         net::GetEffectiveConnectionTypeForName(effective_connection_type_param);
-    DCHECK(effective_connection_type_param.empty() ||
-           effective_connection_type);
+    CHECK(effective_connection_type_param.empty() || effective_connection_type,
+          base::NotFatalUntil::M163);
     if (effective_connection_type) {
-      DCHECK_NE(net::EFFECTIVE_CONNECTION_TYPE_UNKNOWN,
-                effective_connection_type.value());
+      CHECK_NE(net::EFFECTIVE_CONNECTION_TYPE_UNKNOWN,
+               effective_connection_type.value(), base::NotFatalUntil::M163);
       web_prefs->network_quality_estimator_web_holdback =
           static_cast<EffectiveConnectionType>(
               effective_connection_type.value());
@@ -5280,14 +5270,14 @@ std::string ChromeContentBrowserClient::GetDefaultDownloadName() {
 base::FilePath ChromeContentBrowserClient::GetShaderDiskCacheDirectory() {
   base::FilePath user_data_dir;
   base::PathService::Get(chrome::DIR_USER_DATA, &user_data_dir);
-  DCHECK(!user_data_dir.empty());
+  CHECK(!user_data_dir.empty(), base::NotFatalUntil::M163);
   return user_data_dir.Append(FILE_PATH_LITERAL("ShaderCache"));
 }
 
 base::FilePath ChromeContentBrowserClient::GetGrShaderDiskCacheDirectory() {
   base::FilePath user_data_dir;
   base::PathService::Get(chrome::DIR_USER_DATA, &user_data_dir);
-  DCHECK(!user_data_dir.empty());
+  CHECK(!user_data_dir.empty(), base::NotFatalUntil::M163);
   return user_data_dir.Append(FILE_PATH_LITERAL("GrShaderCache"));
 }
 
@@ -5300,21 +5290,21 @@ base::FilePath ChromeContentBrowserClient::GetGraphiteDawnDiskCacheDirectory() {
 base::FilePath ChromeContentBrowserClient::GetGPUPersistentCacheDirectory() {
   base::FilePath user_data_dir;
   base::PathService::Get(chrome::DIR_USER_DATA, &user_data_dir);
-  DCHECK(!user_data_dir.empty());
+  CHECK(!user_data_dir.empty(), base::NotFatalUntil::M163);
   return user_data_dir.Append(FILE_PATH_LITERAL("GPUPersistentCache"));
 }
 
 base::FilePath ChromeContentBrowserClient::GetNetLogDefaultDirectory() {
   base::FilePath user_data_dir;
   base::PathService::Get(chrome::DIR_USER_DATA, &user_data_dir);
-  DCHECK(!user_data_dir.empty());
+  CHECK(!user_data_dir.empty(), base::NotFatalUntil::M163);
   return user_data_dir;
 }
 
 base::FilePath ChromeContentBrowserClient::GetFirstPartySetsDirectory() {
   base::FilePath user_data_dir;
   base::PathService::Get(chrome::DIR_USER_DATA, &user_data_dir);
-  DCHECK(!user_data_dir.empty());
+  CHECK(!user_data_dir.empty(), base::NotFatalUntil::M163);
   return user_data_dir;
 }
 
@@ -5324,7 +5314,7 @@ ChromeContentBrowserClient::GetLocalTracesDirectory() {
   if (!base::PathService::Get(chrome::DIR_LOCAL_TRACES, &user_data_dir)) {
     return std::nullopt;
   }
-  DCHECK(!user_data_dir.empty());
+  CHECK(!user_data_dir.empty(), base::NotFatalUntil::M163);
   return user_data_dir;
 }
 
@@ -5408,7 +5398,7 @@ void ChromeContentBrowserClient::GetAdditionalMappedFilesForChildProcess(
 
   base::FilePath app_data_path;
   base::PathService::Get(base::DIR_ANDROID_APP_DATA, &app_data_path);
-  DCHECK(!app_data_path.empty());
+  CHECK(!app_data_path.empty(), base::NotFatalUntil::M163);
 #endif  // BUILDFLAG(IS_ANDROID)
 
 #if BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
@@ -5466,7 +5456,7 @@ std::wstring ChromeContentBrowserClient::GetAppContainerSidForSandboxType(
 
 bool ChromeContentBrowserClient::IsAppContainerDisabled(
     sandbox::mojom::Sandbox sandbox_type) {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
 
   constexpr auto kSandboxPolicyPrefMapping =
       base::MakeFixedFlatMap<sandbox::mojom::Sandbox, std::string_view>({
@@ -5518,7 +5508,7 @@ bool ChromeContentBrowserClient::PreSpawnChild(
     sandbox::TargetConfig* config,
     sandbox::mojom::Sandbox sandbox_type,
     ChildSpawnFlags flags) {
-  DCHECK(!config->IsConfigured());
+  CHECK(!config->IsConfigured(), base::NotFatalUntil::M163);
 // Does not work under component build because all the component DLLs would need
 // to be manually added and maintained. Does not work under ASAN build because
 // ASAN has not yet fully initialized its instrumentation by the time the CIG
@@ -5628,7 +5618,7 @@ bool ChromeContentBrowserClient::PreSpawnChild(
 std::optional<content::ContentBrowserClient::RendererSandboxPolicyExtension>
 ChromeContentBrowserClient::GetRendererSandboxPolicyExtension(
     content::ChildProcessId render_process_id) {
-  DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
+  CHECK_CURRENTLY_ON(content::BrowserThread::UI, base::NotFatalUntil::M163);
 #if defined(COMPONENT_BUILD) || defined(ADDRESS_SANITIZER)
   return std::nullopt;
 #else
@@ -5732,7 +5722,7 @@ void ChromeContentBrowserClient::OpenURL(
     content::SiteInstance* site_instance,
     const content::OpenURLParams& params,
     base::OnceCallback<void(content::WebContents*)> callback) {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
 
   content::BrowserContext* browser_context = site_instance->GetBrowserContext();
 
@@ -5768,7 +5758,8 @@ ChromeContentBrowserClient::GetReceiverPresentationServiceDelegate(
     // an incognito profile.
     if (auto* impl = media_router::ReceiverPresentationServiceDelegateImpl::
             FromWebContents(web_contents)) {
-      DCHECK(web_contents->GetBrowserContext()->IsOffTheRecord());
+      CHECK(web_contents->GetBrowserContext()->IsOffTheRecord(),
+            base::NotFatalUntil::M163);
       return impl;
     }
   }
@@ -5878,10 +5869,10 @@ void ChromeContentBrowserClient::UpdateDevToolsBackgroundServiceExpiration(
     int service,
     base::Time expiration_time) {
   Profile* profile = Profile::FromBrowserContext(browser_context);
-  DCHECK(profile);
+  CHECK(profile, base::NotFatalUntil::M163);
 
   auto* pref_service = profile->GetPrefs();
-  DCHECK(pref_service);
+  CHECK(pref_service, base::NotFatalUntil::M163);
 
   ScopedDictPrefUpdate pref_update(
       pref_service, prefs::kDevToolsBackgroundServicesExpirationDict);
@@ -5898,10 +5889,10 @@ base::flat_map<int, base::Time>
 ChromeContentBrowserClient::GetDevToolsBackgroundServiceExpirations(
     content::BrowserContext* browser_context) {
   Profile* profile = Profile::FromBrowserContext(browser_context);
-  DCHECK(profile);
+  CHECK(profile, base::NotFatalUntil::M163);
 
   auto* pref_service = profile->GetPrefs();
-  DCHECK(pref_service);
+  CHECK(pref_service, base::NotFatalUntil::M163);
 
   const auto& expiration_dict =
       pref_service->GetDict(prefs::kDevToolsBackgroundServicesExpirationDict);
@@ -5911,10 +5902,10 @@ ChromeContentBrowserClient::GetDevToolsBackgroundServiceExpirations(
     // key.
     int service = 0;
     bool did_convert = base::StringToInt(it.first, &service);
-    DCHECK(did_convert);
+    CHECK(did_convert, base::NotFatalUntil::M163);
 
     // value.
-    DCHECK(it.second.is_int());
+    CHECK(it.second.is_int(), base::NotFatalUntil::M163);
     base::TimeDelta delta = base::Minutes(it.second.GetInt());
     base::Time expiration_time = base::Time::FromDeltaSinceWindowsEpoch(delta);
 
@@ -5962,7 +5953,7 @@ bool ChromeContentBrowserClient::IsSystemWideTracingEnabled() {
 }
 
 void ChromeContentBrowserClient::InitOnUIThread() {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
 
 #if BUILDFLAG(SAFE_BROWSING_AVAILABLE)
   safe_browsing_service_ = g_browser_process->safe_browsing_service();
@@ -6025,7 +6016,7 @@ void ChromeContentBrowserClient::CreateMediaRemoter(
     content::RenderFrameHost* render_frame_host,
     mojo::PendingRemote<media::mojom::RemotingSource> source,
     mojo::PendingReceiver<media::mojom::Remoter> receiver) {
-  DCHECK(render_frame_host);
+  CHECK(render_frame_host, base::NotFatalUntil::M163);
   auto* const contents =
       content::WebContents::FromRenderFrameHost(render_frame_host);
   if (!contents) {
@@ -6244,13 +6235,13 @@ ChromeContentBrowserClient::CreateURLLoaderThrottles(
     content::NavigationUIData* navigation_ui_data,
     content::FrameTreeNodeId frame_tree_node_id,
     std::optional<int64_t> navigation_id) {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
 
   std::vector<std::unique_ptr<blink::URLLoaderThrottle>> result;
 
-  DCHECK(browser_context);
+  CHECK(browser_context, base::NotFatalUntil::M163);
   Profile* profile = Profile::FromBrowserContext(browser_context);
-  DCHECK(profile);
+  CHECK(profile, base::NotFatalUntil::M163);
 
   ChromeNavigationUIData* chrome_navigation_ui_data =
       static_cast<ChromeNavigationUIData*>(navigation_ui_data);
@@ -6370,13 +6361,13 @@ std::vector<std::unique_ptr<blink::URLLoaderThrottle>>
 ChromeContentBrowserClient::CreateURLLoaderThrottlesForKeepAlive(
     content::BrowserContext* browser_context,
     content::FrameTreeNodeId frame_tree_node_id) {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
 
   std::vector<std::unique_ptr<blink::URLLoaderThrottle>> result;
 
-  DCHECK(browser_context);
+  CHECK(browser_context, base::NotFatalUntil::M163);
   Profile* profile = Profile::FromBrowserContext(browser_context);
-  DCHECK(profile);
+  CHECK(profile, base::NotFatalUntil::M163);
 
 #if BUILDFLAG(IS_ANDROID)
   auto [client_data_header, unused_is_custom_tab] =
@@ -6486,7 +6477,7 @@ void AddChromeSchemeFactoriesForWorker(
 
   extensions::ExtensionRegistry* registry = extensions::ExtensionRegistry::Get(
       Profile::FromBrowserContext(browser_context));
-  DCHECK(registry);
+  CHECK(registry, base::NotFatalUntil::M163);
   const extensions::Extension* extension =
       registry->enabled_extensions().GetExtensionOrAppByURL(
           request_initiator->GetURL());
@@ -6510,8 +6501,8 @@ void ChromeContentBrowserClient::
         const std::optional<url::Origin>& request_initiator,
         network::mojom::RequestDestination request_destination,
         NonNetworkURLLoaderFactoryMap* factories) {
-  DCHECK(browser_context);
-  DCHECK(factories);
+  CHECK(browser_context, base::NotFatalUntil::M163);
+  CHECK(factories, base::NotFatalUntil::M163);
 
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
     BUILDFLAG(IS_CHROMEOS)
@@ -6542,8 +6533,9 @@ void ChromeContentBrowserClient::
         // BUILDFLAG(IS_CHROMEOS)
 
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
-  DCHECK(!ChromeContentBrowserClientExtensionsPart::
-             AreExtensionsDisabledForProfile(browser_context));
+  CHECK(!ChromeContentBrowserClientExtensionsPart::
+            AreExtensionsDisabledForProfile(browser_context),
+        base::NotFatalUntil::M163);
 
   factories->emplace(
       extensions::kExtensionScheme,
@@ -6556,8 +6548,8 @@ void ChromeContentBrowserClient::
     RegisterNonNetworkServiceWorkerUpdateURLLoaderFactories(
         content::BrowserContext* browser_context,
         NonNetworkURLLoaderFactoryMap* factories) {
-  DCHECK(browser_context);
-  DCHECK(factories);
+  CHECK(browser_context, base::NotFatalUntil::M163);
+  CHECK(factories, base::NotFatalUntil::M163);
 
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
     BUILDFLAG(IS_CHROMEOS)
@@ -6660,7 +6652,7 @@ bool IsDisabledInternalWebUI(const GURL& url) {
   }
 
   PrefService* local_state = g_browser_process->local_state();
-  DCHECK(local_state);
+  CHECK(local_state, base::NotFatalUntil::M163);
   return !local_state->GetBoolean(chrome_urls::kInternalOnlyUisEnabled);
 }
 
@@ -6856,7 +6848,7 @@ void ChromeContentBrowserClient::
   {
     auto* rph = content::RenderProcessHost::FromID(render_process_id);
     content::BrowserContext* browser_context = rph->GetBrowserContext();
-    DCHECK(browser_context);
+    CHECK(browser_context, base::NotFatalUntil::M163);
     bool is_initiator_iwa = request_initiator_origin.has_value() &&
                             IsIsolatedWebAppOrigin(*request_initiator_origin);
     if (content::AreIsolatedWebAppsEnabled(browser_context) &&
@@ -6900,7 +6892,7 @@ void ChromeContentBrowserClient::
     extensions::ExtensionRegistry* registry =
         extensions::ExtensionRegistry::Get(
             Profile::FromBrowserContext(browser_context));
-    DCHECK(registry);
+    CHECK(registry, base::NotFatalUntil::M163);
     extension = registry->enabled_extensions().GetExtensionOrAppByURL(
         request_initiator_origin->GetURL());
   }
@@ -7173,7 +7165,7 @@ void ChromeContentBrowserClient::CreateWebSocket(
       extensions::BrowserContextKeyedAPIFactory<extensions::WebRequestAPI>::Get(
           frame->GetBrowserContext());
 
-  DCHECK(web_request_api);
+  CHECK(web_request_api, base::NotFatalUntil::M163);
   web_request_api->ProxyWebSocket(
       frame, std::move(factory), url, site_for_cookies, user_agent,
       std::move(handshake_client), std::move(options.header_client));
@@ -7189,7 +7181,7 @@ void ChromeContentBrowserClient::WillCreateWebTransport(
         handshake_client,
     WillCreateWebTransportCallback callback) {
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
   // TODO(crbug.com/40195467): Add a unit test which calls
   // ChromeContentBrowserClient::WillCreateWebTransport() with invalid process
   // id and routing id.
@@ -7227,10 +7219,11 @@ bool ChromeContentBrowserClient::WillCreateRestrictedCookieManager(
     int routing_id,
     bool prefer_bound_cookie_context,
     mojo::PendingReceiver<network::mojom::RestrictedCookieManager>* receiver) {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
   if (origin.scheme() == extensions::kExtensionScheme) {
-    DCHECK_EQ(network::mojom::RestrictedCookieManagerRole::SCRIPT, role);
+    CHECK_EQ(network::mojom::RestrictedCookieManagerRole::SCRIPT, role,
+             base::NotFatalUntil::M163);
     extensions::ChromeExtensionCookies::Get(browser_context)
         ->CreateRestrictedCookieManager(origin, isolation_info,
                                         prefer_bound_cookie_context,
@@ -7245,10 +7238,11 @@ void ChromeContentBrowserClient::OnNetworkServiceCreated(
     network::mojom::NetworkService* network_service) {
   PrefService* local_state;
   if (g_browser_process) {
-    DCHECK(g_browser_process->local_state());
+    CHECK(g_browser_process->local_state(), base::NotFatalUntil::M163);
     local_state = g_browser_process->local_state();
   } else {
-    DCHECK(startup_data_.chrome_feature_list_creator()->local_state());
+    CHECK(startup_data_.chrome_feature_list_creator()->local_state(),
+          base::NotFatalUntil::M163);
     local_state = startup_data_.chrome_feature_list_creator()->local_state();
   }
 
@@ -7279,7 +7273,7 @@ void ChromeContentBrowserClient::ConfigureNetworkContextParams(
 
 std::vector<base::FilePath>
 ChromeContentBrowserClient::GetNetworkContextsParentDirectory() {
-  DCHECK(!network_contexts_parent_directory_.empty());
+  CHECK(!network_contexts_parent_directory_.empty(), base::NotFatalUntil::M163);
   return network_contexts_parent_directory_;
 }
 
@@ -7464,14 +7458,14 @@ content::HidDelegate* ChromeContentBrowserClient::GetHidDelegate() {
 void ChromeContentBrowserClient::CreateDeviceInfoService(
     content::RenderFrameHost* render_frame_host,
     mojo::PendingReceiver<blink::mojom::DeviceAPIService> receiver) {
-  DCHECK(render_frame_host);
+  CHECK(render_frame_host, base::NotFatalUntil::M163);
   DeviceServiceImpl::Create(render_frame_host, std::move(receiver));
 }
 
 void ChromeContentBrowserClient::CreateManagedConfigurationService(
     content::RenderFrameHost* render_frame_host,
     mojo::PendingReceiver<blink::mojom::ManagedConfigurationService> receiver) {
-  DCHECK(render_frame_host);
+  CHECK(render_frame_host, base::NotFatalUntil::M163);
   ManagedConfigurationServiceImpl::Create(render_frame_host,
                                           std::move(receiver));
 }
@@ -7727,7 +7721,7 @@ void ChromeContentBrowserClient::RegisterRendererPreferenceWatcher(
 bool ChromeContentBrowserClient::HandleWebUI(
     GURL* url,
     content::BrowserContext* browser_context) {
-  DCHECK(browser_context);
+  CHECK(browser_context, base::NotFatalUntil::M163);
 
   // Rewrite chrome://omnibox to chrome://omnibox-internals, keeping the path,
   // query, and fragment. This must happen before the internal debug pages check
@@ -7815,7 +7809,7 @@ bool ChromeContentBrowserClient::HandleWebUI(
   return true;
 }
 
-#if BUILDFLAG(IS_CHROMEOS)
+#if BUILDFLAG(ENABLE_SMART_CARD)
 content::SmartCardDelegate* ChromeContentBrowserClient::GetSmartCardDelegate() {
   if (!smart_card_delegate_) {
     smart_card_delegate_ = std::make_unique<ChromeOsSmartCardDelegate>();
@@ -7883,7 +7877,7 @@ ChromeContentBrowserClient::GetSafeBrowsingUrlCheckerDelegate(
     bool safe_browsing_enabled_for_profile,
     bool should_check_on_sb_disabled,
     const std::vector<std::string>& allowlist_domains) {
-  DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
+  CHECK_CURRENTLY_ON(content::BrowserThread::UI, base::NotFatalUntil::M163);
 
   // Should not bypass safe browsing check if the check is for enterprise
   // lookup.
@@ -7980,7 +7974,7 @@ void ChromeContentBrowserClient::ReportLegacyTechEvent(
     std::optional<content::LegacyTechCookieIssueDetails> cookie_issue_details) {
   WebContents* web_contents =
       WebContents::FromRenderFrameHost(render_frame_host);
-  DCHECK(web_contents);
+  CHECK(web_contents, base::NotFatalUntil::M163);
   Profile* profile =
       Profile::FromBrowserContext(web_contents->GetBrowserContext());
   if (!profile) {
@@ -8051,7 +8045,7 @@ bool ChromeContentBrowserClient::ShouldRunOutOfProcessSystemDnsResolution() {
 void ChromeContentBrowserClient::LogWebFeatureForCurrentPage(
     content::RenderFrameHost* render_frame_host,
     blink::mojom::WebFeature feature) {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
   page_load_metrics::MetricsWebContentsObserver::RecordFeatureUsage(
       render_frame_host, feature);
 }
@@ -8059,7 +8053,7 @@ void ChromeContentBrowserClient::LogWebFeatureForCurrentPage(
 void ChromeContentBrowserClient::LogWebDXFeatureForCurrentPage(
     content::RenderFrameHost* render_frame_host,
     blink::mojom::WebDXFeature feature) {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
   page_load_metrics::MetricsWebContentsObserver::RecordFeatureUsage(
       render_frame_host, feature);
 }
@@ -8073,7 +8067,7 @@ std::string ChromeContentBrowserClient::GetUserAgent() {
 }
 
 blink::UserAgentMetadata ChromeContentBrowserClient::GetUserAgentMetadata() {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
   return embedder_support::GetUserAgentMetadata();
 }
 
@@ -8259,7 +8253,7 @@ content::BrowserContext* ChromeContentBrowserClient::GetUserBrowserContext(
 
 bool ChromeContentBrowserClient::IsClipboardPasteAllowed(
     content::RenderFrameHost* render_frame_host) {
-  DCHECK(render_frame_host);
+  CHECK(render_frame_host, base::NotFatalUntil::M163);
 
   // Standard web pages must hold frame focus to read clipboard data,
   // preventing background tabs and subframes from scraping the clipboard.
@@ -8304,7 +8298,7 @@ bool ChromeContentBrowserClient::IsClipboardPasteAllowed(
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
   // (3) origination directly from a Chrome extension, ...
   Profile* profile = Profile::FromBrowserContext(browser_context);
-  DCHECK(profile);
+  CHECK(profile, base::NotFatalUntil::M163);
   auto* registry = extensions::ExtensionRegistry::Get(profile);
   if (main_frame_origin.scheme() == extensions::kExtensionScheme) {
     return URLHasExtensionPermission(extensions::ProcessMap::Get(profile),
@@ -8682,7 +8676,7 @@ void ChromeContentBrowserClient::OnKeepaliveRequestStarted(
   DVLOG(1) << "OnKeepaliveRequestStarted: " << num_keepalive_requests_
            << " ==> " << num_keepalive_requests_ + 1;
   ++num_keepalive_requests_;
-  DCHECK_GT(num_keepalive_requests_, 0u);
+  CHECK_GT(num_keepalive_requests_, 0u, base::NotFatalUntil::M163);
 
   if (!context) {
     // We somehow failed to associate the request and the BrowserContext. Bail
@@ -8714,7 +8708,7 @@ void ChromeContentBrowserClient::OnKeepaliveRequestStarted(
 
 void ChromeContentBrowserClient::OnKeepaliveRequestFinished() {
 #if !BUILDFLAG(IS_ANDROID)
-  DCHECK_GT(num_keepalive_requests_, 0u);
+  CHECK_GT(num_keepalive_requests_, 0u, base::NotFatalUntil::M163);
   DVLOG(1) << "OnKeepaliveRequestFinished: " << num_keepalive_requests_
            << " ==> " << num_keepalive_requests_ - 1;
   --num_keepalive_requests_;
@@ -8932,8 +8926,8 @@ base::TimeDelta ChromeContentBrowserClient::GetKeepaliveTimerTimeout(
       prefs->GetInteger(prefs::kFetchKeepaliveDurationOnShutdown);
   // The preference is set only be the corresponding enterprise policy, and
   // we have minimum/maximum values on it.
-  DCHECK_LE(0, seconds);
-  DCHECK_LE(seconds, 5);
+  CHECK_LE(0, seconds, base::NotFatalUntil::M163);
+  CHECK_LE(seconds, 5, base::NotFatalUntil::M163);
   return base::Seconds(seconds);
 }
 
@@ -9083,7 +9077,7 @@ bool ChromeContentBrowserClient::IsFileSystemURLNavigationAllowed(
         extensions::ExtensionRegistry::Get(browser_context)
             ->enabled_extensions()
             .GetByID(origin.host());
-    DCHECK(extension);
+    CHECK(extension, base::NotFatalUntil::M163);
     return extension->is_platform_app();
   }
 #endif  // BUILDFLAG(ENABLE_PLATFORM_APPS)
@@ -9447,7 +9441,7 @@ void ChromeContentBrowserClient::GetCloudIdentifiers(
 bool ChromeContentBrowserClient::
     ShouldAllowBackForwardCacheForCacheControlNoStorePage(
         content::BrowserContext* browser_context) {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
 #if BUILDFLAG(IS_CHROMEOS)
   // Do not store CCNS page into BFCache in the kiosk session.
   if (chromeos::IsKioskSession()) {
@@ -9476,7 +9470,7 @@ bool ChromeContentBrowserClient::
 bool ChromeContentBrowserClient::IsUrlAllowedForBackForwardCache(
     content::BrowserContext* browser_context,
     const GURL& url) {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
   // Match PolicyBlocklistNavigationThrottle, which never checks URLs that don't
   // go through the network stack (e.g. about:blank, about:srcdoc) or blob:
   // URLs.
@@ -9496,7 +9490,7 @@ bool ChromeContentBrowserClient::IsUrlAllowedForBackForwardCache(
 
 bool ChromeContentBrowserClient::IsBlobUrlPartitioningEnabled(
     content::BrowserContext* browser_context) {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
   const PrefService::Preference* pref =
       Profile::FromBrowserContext(browser_context)
           ->GetPrefs()
@@ -9513,7 +9507,7 @@ bool ChromeContentBrowserClient::IsBlobUrlPartitioningEnabled(
 bool ChromeContentBrowserClient::
     IsClearWindowNameForNewBrowsingContextGroupAllowed(
         content::BrowserContext* browser_context) {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
   const PrefService::Preference* pref =
       Profile::FromBrowserContext(browser_context)
           ->GetPrefs()
@@ -9943,6 +9937,14 @@ bool ChromeContentBrowserClient::IsFileSystemAccessApiFilePickerAllowed(
 
 bool ChromeContentBrowserClient::ShouldSkipBeforeUnloadDialog(
     content::RenderFrameHost* rfh) {
+  // Skip beforeunload dialogs on chrome://ukm so that browser-initiated
+  // reloads (e.g., when clearing UKM debug data on ChromeOS profile switch)
+  // cannot be blocked by a page-registered beforeunload listener.
+  const GURL& url = rfh->GetLastCommittedURL();
+  if (url.SchemeIs(content::kChromeUIScheme) &&
+      url.host() == content::kChromeUIUkmHost) {
+    return true;
+  }
 #if !BUILDFLAG(IS_ANDROID)
   if (!base::FeatureList::IsEnabled(
           actor::kGlicSkipBeforeUnloadDialogAndNavigate)) {

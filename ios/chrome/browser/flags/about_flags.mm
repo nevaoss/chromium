@@ -130,7 +130,6 @@
 #import "ios/chrome/browser/text_selection/model/text_selection_util.h"
 #import "ios/chrome/browser/variations/model/ios_chrome_variations_seed_fetcher.h"
 #import "ios/chrome/browser/web/model/features.h"
-#import "ios/chrome/browser/welcome_back/model/features.h"
 #import "ios/chrome/browser/whats_new/coordinator/whats_new_util.h"
 #import "ios/chrome/grit/ios_strings.h"
 #import "ios/components/enterprise/analysis/features.h"
@@ -775,23 +774,6 @@ constexpr FeatureEntry::FeatureVariation kFeedSwipeInProductHelpVariations[] = {
      kFeedSwipeInProductHelpStaticInSecondRun, nullptr},
     {"- Animated IPH", kFeedSwipeInProductHelpAnimated, nullptr}};
 
-constexpr FeatureEntry::FeatureParam kWelcomeBackArm1[] = {
-    {kWelcomeBackParam, "1"}};
-constexpr FeatureEntry::FeatureParam kWelcomeBackArm2[] = {
-    {kWelcomeBackParam, "2"}};
-constexpr FeatureEntry::FeatureParam kWelcomeBackArm3[] = {
-    {kWelcomeBackParam, "3"}};
-constexpr FeatureEntry::FeatureParam kWelcomeBackArm4[] = {
-    {kWelcomeBackParam, "4"}};
-
-constexpr FeatureEntry::FeatureVariation kWelcomeBackVariations[] = {
-    {" - Variant A: Basics with Locked Incognito", kWelcomeBackArm1, nullptr},
-    {" - Variant B: Basics with Save & Autofill Passwords", kWelcomeBackArm2,
-     nullptr},
-    {" - Variant C: Productivity & Shopping", kWelcomeBackArm3, nullptr},
-    {" - Variant D: Sign-in Benefits", kWelcomeBackArm4, nullptr},
-};
-
 constexpr FeatureEntry::FeatureParam kBackgroundRefreshRegressionTestControl[] =
     {{"regression_test_arm", "control"}};
 constexpr FeatureEntry::FeatureParam
@@ -1137,16 +1119,26 @@ constexpr FeatureEntry::FeatureVariation kPageActionMenuIconVariations[] = {
 constexpr FeatureEntry::FeatureParam kAssistantContainerParamDebugMode[] = {
     {kAssistantContainerParam, kAssistantContainerParamDebug}};
 
-constexpr FeatureEntry::FeatureParam kAssistantContainer30[] = {
-    {kAssistantContainerMediumDetentPercentParam, "30"}};
-
 constexpr FeatureEntry::FeatureParam kAssistantContainer60[] = {
     {kAssistantContainerMediumDetentPercentParam, "60"}};
 
+constexpr FeatureEntry::FeatureParam kAssistantContainer80[] = {
+    {kAssistantContainerMediumDetentPercentParam, "80"}};
+
 constexpr FeatureEntry::FeatureVariation kAssistantContainerVariations[] = {
     {"with debug enabled", kAssistantContainerParamDebugMode, nullptr},
-    {"30% medium detent", kAssistantContainer30, nullptr},
-    {"60% medium detent", kAssistantContainer60, nullptr}};
+    {"60% medium detent", kAssistantContainer60, nullptr},
+    {"80% medium detent", kAssistantContainer80, nullptr}};
+
+constexpr FeatureEntry::FeatureParam kAimCobrowseWithAddTabEntrypoint[] = {
+    {kAimCobrowseAddTabEntrypointParam, "true"}};
+constexpr FeatureEntry::FeatureParam kAimCobrowseWithoutAddTabEntrypoint[] = {
+    {kAimCobrowseAddTabEntrypointParam, "false"}};
+
+constexpr FeatureEntry::FeatureVariation kAimCobrowseVariations[] = {
+    {"with Add Tab entrypoint", kAimCobrowseWithAddTabEntrypoint, nullptr},
+    {"without Add Tab entrypoint", kAimCobrowseWithoutAddTabEntrypoint,
+     nullptr}};
 
 constexpr FeatureEntry::FeatureParam kAutoSubmissionDismissThenSubmit[] = {
     {"auto-submission-type", "DismissThenSubmit"},
@@ -2121,11 +2113,6 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
      flag_descriptions::kSafeBrowsingTrustedURLName,
      flag_descriptions::kSafeBrowsingTrustedURLDescription, flags_ui::kOsIos,
      FEATURE_VALUE_TYPE(kSafeBrowsingTrustedURL)},
-    {"ios-welcome-back-screen", flag_descriptions::kWelcomeBackName,
-     flag_descriptions::kWelcomeBackDescription, flags_ui::kOsIos,
-     FEATURE_WITH_PARAMS_VALUE_TYPE(kWelcomeBack,
-                                    kWelcomeBackVariations,
-                                    "WelcomeBack")},
     {"best-of-app-fre", flag_descriptions::kBestOfAppFREName,
      flag_descriptions::kBestOfAppFREDescription, flags_ui::kOsIos,
      FEATURE_WITH_PARAMS_VALUE_TYPE(kBestOfAppFRE,
@@ -2505,7 +2492,9 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
      FEATURE_VALUE_TYPE(kIOSSaveToPhotosSignedOut)},
     {"aim-cobrowse", flag_descriptions::kAimCobrowseName,
      flag_descriptions::kAimCobrowseDescription, flags_ui::kOsIos,
-     FEATURE_VALUE_TYPE(kAimCobrowse)},
+     FEATURE_WITH_PARAMS_VALUE_TYPE(kAimCobrowse,
+                                    kAimCobrowseVariations,
+                                    "IOSAimCobrowse")},
     {"ios-date-to-calendar-signed-out",
      flag_descriptions::kIOSDateToCalendarSignedOutName,
      flag_descriptions::kIOSDateToCalendarSignedOutDescription,
@@ -3139,6 +3128,9 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
      flag_descriptions::kEnableBackgroundContinuedProcessingDescription,
      flags_ui::kOsIos,
      FEATURE_VALUE_TYPE(kEnableBackgroundContinuedProcessing)},
+    {"suspicious-site-warnings", flag_descriptions::kSuspiciousSiteWarningsName,
+     flag_descriptions::kSuspiciousSiteWarningsDescription, flags_ui::kOsIos,
+     FEATURE_VALUE_TYPE(safe_browsing::kSuspiciousSiteWarnings)},
 });
 
 bool SkipConditionalFeatureEntry(const flags_ui::FeatureEntry& entry) {

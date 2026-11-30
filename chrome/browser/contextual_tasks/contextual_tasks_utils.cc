@@ -8,6 +8,8 @@
 
 #include "base/feature_list.h"
 #include "base/metrics/histogram_functions.h"
+#include "base/metrics/user_metrics.h"
+#include "base/metrics/user_metrics_action.h"
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/timer/elapsed_timer.h"
@@ -67,7 +69,9 @@
 #include "content/public/common/url_constants.h"
 #include "net/base/url_util.h"
 #include "third_party/lens_server_proto/aim_communication.pb.h"
+#include "third_party/lens_server_proto/search_communication.pb.h"
 #include "ui/base/device_form_factor.h"
+#include "ui/base/window_open_disposition.h"
 #include "url/gurl.h"
 
 #if BUILDFLAG(IS_ANDROID)
@@ -252,7 +256,12 @@ bool IsTabSharingEligible(Profile* profile) {
           kContextualTasksForceEntryPointEligibility)) {
     return true;
   }
-  if (!profile || profile->IsOffTheRecord()) {
+  if (!profile || (profile->IsOffTheRecord() &&
+                   !IsContextualTasksRearchitectureEnabled())) {
+    return false;
+  }
+  if (!contextual_search::ContextualSearchService::IsContextSharingEnabled(
+          profile->GetPrefs())) {
     return false;
   }
   auto* aim_service = AimEligibilityServiceFactory::GetForProfile(profile);
@@ -264,14 +273,12 @@ bool AreContextualTasksUpdatedEntryPointsEnabled(Profile* profile) {
   if (!base::FeatureList::IsEnabled(kContextualTasksUpdatedEntryPoints)) {
     return false;
   }
-  if (!profile) {
+  if (!CanShareTabContext(profile)) {
     return false;
   }
   auto* eligibility_manager =
       ContextualTasksEligibilityManager::GetForProfile(profile);
-  auto* aim_service = AimEligibilityServiceFactory::GetForProfile(profile);
-  return eligibility_manager && eligibility_manager->IsSidePanelAvailable() &&
-         aim_service && aim_service->IsAimEligible();
+  return eligibility_manager && eligibility_manager->IsSidePanelAvailable();
 }
 
 bool ShouldShowAskGoogleContextMenu(Profile* profile) {
@@ -292,7 +299,10 @@ bool ShouldUseContextualTasksContextMenuSubmenu(Profile* profile) {
 }
 
 bool CanShareTabContext(Profile* profile) {
-  if (!profile || profile->IsOffTheRecord() || !IsTabSharingEligible(profile)) {
+  if (!profile ||
+      (profile->IsOffTheRecord() &&
+       !IsContextualTasksRearchitectureEnabled()) ||
+      !IsTabSharingEligible(profile)) {
     return false;
   }
   return contextual_search::ContextualSearchService::IsContextSharingEnabled(
@@ -759,6 +769,17 @@ lens::ClientToAimMessage GetHandshakeMessageProto() {
   return message;
 }
 
+lens::ClientToSearchMessage GetSearchHandshakeMessageProto(Profile* profile) {
+  lens::ClientToSearchMessage message;
+  lens::ClientToSearchMessage::HandshakePing* ping =
+      message.mutable_handshake_ping();
+  if (CanShareTabContext(profile)) {
+    ping->add_capabilities(lens::ClientToSearchMessage::HandshakePing::TABS);
+  }
+  ping->add_capabilities(lens::ClientToSearchMessage::HandshakePing::LENS);
+  return message;
+}
+
 std::vector<uint8_t> GetSerializedHandshakeMessage() {
   lens::ClientToAimMessage message = GetHandshakeMessageProto();
   const size_t size = message.ByteSizeLong();
@@ -786,6 +807,38 @@ void RecordExtensionQueuedSearchMessagesDropped(size_t count) {
   base::UmaHistogramCounts100(
       "ContextualTasks.ExtensionPostMessage.QueuedSearchMessagesDropped",
       count);
+}
+
+void RecordSidePanelLinkClickedMetrics(WindowOpenDisposition disposition) {
+  ContextualTasksLinkOpenDisposition open_disposition =
+      ContextualTasksLinkOpenDisposition::kOther;
+  switch (disposition) {
+    case WindowOpenDisposition::kCurrentTab:
+      open_disposition = ContextualTasksLinkOpenDisposition::kCurrentTab;
+      break;
+    case WindowOpenDisposition::kNewForegroundTab:
+      open_disposition = ContextualTasksLinkOpenDisposition::kNewForegroundTab;
+      break;
+    case WindowOpenDisposition::kNewBackgroundTab:
+      open_disposition = ContextualTasksLinkOpenDisposition::kNewBackgroundTab;
+      break;
+    case WindowOpenDisposition::kNewWindow:
+      open_disposition = ContextualTasksLinkOpenDisposition::kNewWindow;
+      break;
+    case WindowOpenDisposition::kOffTheRecord:
+      open_disposition = ContextualTasksLinkOpenDisposition::kOffTheRecord;
+      break;
+    default:
+      open_disposition = ContextualTasksLinkOpenDisposition::kOther;
+      break;
+  }
+  base::UmaHistogramBoolean(
+      "ContextualTasks.AiResponse.UserAction.LinkClicked.Panel", true);
+  base::RecordAction(base::UserMetricsAction(
+      "ContextualTasks.AiResponse.UserAction.LinkClicked.Panel"));
+  base::UmaHistogramEnumeration(
+      "ContextualTasks.AiResponse.UserAction.LinkClicked.Panel.OpenDisposition",
+      open_disposition);
 }
 
 bool ShouldUseDarkMode(Profile* profile, const GURL& url) {

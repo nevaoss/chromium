@@ -3,10 +3,13 @@
 // found in the LICENSE file.
 
 #include "base/check_deref.h"
+#include "base/files/file_util.h"
+#include "base/files/scoped_temp_dir.h"
 #include "base/strings/strcat.h"
 #include "base/test/bind.h"
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/scoped_feature_list.h"
+#include "base/threading/thread_restrictions.h"
 #include "base/timer/timer.h"
 #include "build/branding_buildflags.h"
 #include "build/build_config.h"
@@ -15,11 +18,14 @@
 #include "chrome/browser/actor/actor_test_util.h"
 #include "chrome/browser/background/glic/glic_background_mode_manager.h"
 #include "chrome/browser/background/glic/glic_launcher_configuration.h"
+#include "chrome/browser/download/download_prefs.h"
 #include "chrome/browser/glic/browser_ui/glic_selection_widget.h"
+#include "chrome/browser/glic/glic_pref_names.h"
 #include "chrome/browser/glic/glic_selection_observer.h"
 #include "chrome/browser/glic/host/glic.mojom.h"
 #include "chrome/browser/glic/public/features.h"
 #include "chrome/browser/glic/public/glic_invoke_options.h"
+#include "chrome/browser/glic/selection/explain_suggestion_fre.h"
 #include "chrome/browser/glic/selection/selection_overlay_controller.h"
 #include "chrome/browser/glic/selection/selection_suggestion.h"
 #include "chrome/browser/glic/test_support/interactive_glic_test.h"
@@ -51,6 +57,7 @@
 #include "components/optimization_guide/proto/features/quick_answers.pb.h"
 #include "components/optimization_guide/proto/features/smart_selection_suggestions.pb.h"
 #include "components/page_content_annotations/content/page_context_fetcher_options.h"
+#include "components/prefs/pref_service.h"
 #include "components/split_tabs/split_tab_visual_data.h"
 #include "components/vector_icons/vector_icons.h"
 #include "content/public/browser/web_contents_observer.h"
@@ -162,6 +169,18 @@ class SelectionOverlayInteractiveTest : public test::InteractiveGlicTest {
   }
   ~SelectionOverlayInteractiveTest() override = default;
 
+  void SetUpOnMainThread() override {
+    test::InteractiveGlicTest::SetUpOnMainThread();
+    // Tests are about the overlay, not the FRE before the first Explain
+    // answer. The FRE tests opt back in.
+    SetFreAccepted(true);
+  }
+
+  void SetFreAccepted(bool accepted) {
+    browser()->GetProfile()->GetPrefs()->SetBoolean(
+        prefs::kGlicQuickAnswersFreAccepted, accepted);
+  }
+
   auto GetPointWithOffset(int x, int y) {
     return base::BindLambdaForTesting([this, x, y](ui::TrackedElement* el) {
       auto* view = AsView<views::View>(el);
@@ -228,7 +247,7 @@ class SelectionOverlayInteractiveTest : public test::InteractiveGlicTest {
     controller->ShowWithSelection(
         web_contents->GetPrimaryMainFrame(),
         gfx::Rect(view_bounds.x() + 10, view_bounds.y() + 10, 100, 50),
-        std::move(options));
+        std::move(options), ::selection::EntryPoint::kContextMenuText);
   }
 
   auto LoadPageAndWaitForPaint(ui::ElementIdentifier tab) {
@@ -521,7 +540,8 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTest,
       // Open the panel first so the tab has a Glic instance to send to.
       LoadPageAndWaitForPaint(kActiveTab), OpenGlic(), Do([this]() {
         SelectionOverlayController* controller = GetController();
-        controller->Show(/*options=*/nullptr);
+        controller->Show(/*options=*/nullptr,
+                         ::selection::EntryPoint::kKeyboardShortcut);
         static_cast<selection::SelectionOverlayPageHandler*>(controller)
             ->AdjustRegion(selection::SelectedRegion::New(
                                base::UnguessableToken::Create(),
@@ -570,7 +590,10 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTest,
       Do([this]() { GetController()->Close(); }),
       WaitForHide(OverlayBaseController::kOverlayId),
       // A plain session: default options, no pre-selected region.
-      Do([this]() { GetController()->Show(/*options=*/nullptr); }),
+      Do([this]() {
+        GetController()->Show(/*options=*/nullptr,
+                              ::selection::EntryPoint::kKeyboardShortcut);
+      }),
       WaitForShow(OverlayBaseController::kOverlayId),
       InstrumentNonTabWebView(kSecondOverlayWebContentsId,
                               OverlayBaseController::kOverlayId),
@@ -671,7 +694,10 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTest,
 
   RunTestSequence(
       LoadPageAndWaitForPaint(kActiveTab),
-      Do([this]() { GetController()->Show(/*options=*/nullptr); }),
+      Do([this]() {
+        GetController()->Show(/*options=*/nullptr,
+                              ::selection::EntryPoint::kKeyboardShortcut);
+      }),
       WaitForShow(OverlayBaseController::kOverlayId),
       InstrumentNonTabWebView(kOverlayWebContentsId,
                               OverlayBaseController::kOverlayId),
@@ -1192,8 +1218,20 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTest, OverlayDismissedOnEsc) {
       // glic-selection-overlay is expected to be displayed.
       WaitForElementVisible(kOverlayWebContentsId, {"selection-overlay-app",
                                                     "glic-selection-overlay"}),
+      CheckViewProperty(OverlayBaseController::kOverlayId,
+                        &views::View::HasFocus, true),
       SendKeyPress(OverlayBaseController::kOverlayId, ui::VKEY_ESCAPE),
-      WaitForHide(OverlayBaseController::kOverlayId));
+      WaitForHide(OverlayBaseController::kOverlayId),
+      CheckResult(
+          [this]() {
+            auto* web_contents =
+                browser()->tab_strip_model()->GetActiveWebContents();
+            return web_contents && web_contents->GetRenderWidgetHostView() &&
+                   web_contents->GetRenderWidgetHostView()->HasFocus();
+          },
+          true),
+      CheckViewProperty(ContentsWebView::kContentsWebViewElementId,
+                        &views::View::HasFocus, true));
 }
 
 IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTest,
@@ -1213,6 +1251,8 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTest,
       FocusElement(kGlicContentsElementId),
       SendKeyPress(kGlicContentsElementId, ui::VKEY_ESCAPE),
       WaitForHide(OverlayBaseController::kOverlayId),
+      CheckViewProperty(ContentsWebView::kContentsWebViewElementId,
+                        &views::View::HasFocus, false),
       EnsurePresent(kGlicHostElementId),
       SendKeyPress(kGlicContentsElementId, ui::VKEY_ESCAPE),
       WaitForHide(kGlicContentsElementId));
@@ -2164,6 +2204,58 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTestWithPromptWithoutBox,
       WaitForHide(OverlayBaseController::kOverlayId));
 }
 
+IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTestWithPromptWithoutBox,
+                       ChipsRowClampedToViewportRightEdge) {
+  DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kOverlayWebContentsId);
+  const DeepQuery kOverlayApp = {"selection-overlay-app"};
+  const DeepQuery kSelectionOverlay = {"selection-overlay-app",
+                                       "glic-selection-overlay"};
+  // A point measured from the overlay's top-right corner, so the selection
+  // ends too close to the right edge for the row to fit beside it.
+  auto point_from_top_right = [this](int x, int y) {
+    return base::BindLambdaForTesting([this, x, y](ui::TrackedElement* el) {
+      return AsView<views::View>(el)->GetBoundsInScreen().top_right() +
+             gfx::Vector2d(-x, y);
+    });
+  };
+  static constexpr char kRowClampedJs[] = R"js(
+    el => {
+      const container =
+          el.shadowRoot.querySelector('#floatingPromptContainer');
+      if (!container || container.hidden ||
+          el.shadowRoot.querySelectorAll('.action-chip').length === 0) {
+        return false;
+      }
+      const rect = container.getBoundingClientRect();
+      const overlayRect = el.selectionOverlayRect;
+      const sel = el.activeSelection;
+      const selRight =
+          overlayRect.left + (sel.left + sel.width) * overlayRect.width;
+      return Math.abs(rect.right - (window.innerWidth - 16)) <= 2 &&
+          rect.left < selRight - 2;
+    }
+  )js";
+
+  RunTestSequence(
+      OpenGlic(), ClickMockGlicElement({"#captureRegionBtn"}),
+      WaitForShow(OverlayBaseController::kOverlayId),
+      InstrumentNonTabWebView(kOverlayWebContentsId,
+                              OverlayBaseController::kOverlayId),
+      WaitForJsResultAt(kOverlayWebContentsId, kOverlayApp,
+                        "el => el.screenshot_ !== null"),
+      WaitForElementVisible(kOverlayWebContentsId, kSelectionOverlay),
+      WaitForJsResultAt(
+          kOverlayWebContentsId, kSelectionOverlay,
+          "el => el.isScreenshotRendered && el.selectionOverlayRect.width > 0 "
+          "&& el.selectionOverlayRect.height > 0 && !el.showFloatingPrompt"),
+      MoveMouseTo(OverlayBaseController::kOverlayId,
+                  point_from_top_right(120, 100)),
+      DragMouseTo(OverlayBaseController::kOverlayId,
+                  point_from_top_right(40, 180)),
+      WaitForJsResultAt(kOverlayWebContentsId, kSelectionOverlay,
+                        kRowClampedJs));
+}
+
 IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTestWithPrompt,
                        FloatingPromptPositionClampedWithinViewport) {
   DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kOverlayWebContentsId);
@@ -2449,6 +2541,21 @@ class SelectionOverlayInteractiveTestWithInlineFulfillment
   const DeepQuery kSelectionOverlay = {"selection-overlay-app",
                                        "glic-selection-overlay"};
 
+  // Has the model answer the next Quick Answers request with `answer`.
+  void SetExplanation(std::string_view answer) {
+    optimization_guide::proto::QuickAnswersResponse response_msg;
+    response_msg.set_answer(std::string(answer));
+    optimization_guide::proto::Any any;
+    any.set_value(response_msg.SerializeAsString());
+    any.set_type_url(
+        base::StrCat({"type.googleapis.com/", response_msg.GetTypeName()}));
+    OptimizationGuideKeyedServiceFactory::GetForProfile(browser()->GetProfile())
+        ->AddExecutionResultForTesting(
+            optimization_guide::ModelBasedCapabilityKey::kQuickAnswers,
+            optimization_guide::OptimizationGuideModelExecutionResult(
+                std::move(any), nullptr));
+  }
+
   auto OpenOverlayFromSmallChip(ui::ElementIdentifier tab,
                                 ui::ElementIdentifier overlay,
                                 std::string_view paragraph_style = "") {
@@ -2487,7 +2594,13 @@ class SelectionOverlayInteractiveTestWithInlineFulfillment
 
   auto OpenExplainCard(ui::ElementIdentifier tab,
                        ui::ElementIdentifier overlay) {
-    static constexpr char kClickExplainChipJs[] = R"js(
+    return Steps(
+        OpenOverlayFromSmallChip(tab, overlay),
+        WaitForJsResultAt(overlay, kSelectionOverlay, kClickExplainChipJs));
+  }
+
+  // Clicks the Explain chip. Returns whether there was one.
+  static constexpr char kClickExplainChipJs[] = R"js(
       el => {
         const chip = [...el.shadowRoot.querySelectorAll('.action-chip')].find(
             c => c.querySelector('.chip-label')?.textContent === 'Explain');
@@ -2496,41 +2609,20 @@ class SelectionOverlayInteractiveTestWithInlineFulfillment
       }
     )js";
 
-    return Steps(
-        OpenOverlayFromSmallChip(tab, overlay),
-        WaitForJsResultAt(overlay, kSelectionOverlay, kClickExplainChipJs));
-  }
-
  private:
   base::test::ScopedFeatureList feature_list_;
 };
 
 }  // namespace
 
-// TODO(crbug.com/577914378): Flaky on Mac.
-#if BUILDFLAG(IS_MAC)
-#define MAYBE_ClickExplainChipShowsCard DISABLED_ClickExplainChipShowsCard
-#else
-#define MAYBE_ClickExplainChipShowsCard ClickExplainChipShowsCard
-#endif
 IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTestWithInlineFulfillment,
-                       MAYBE_ClickExplainChipShowsCard) {
+                       ClickExplainChipShowsCard) {
   DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kActiveTab);
   DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kOverlayWebContentsId);
 
   static constexpr char kExpectedExplanation[] =
       "An explanation of your selection.";
-  optimization_guide::proto::QuickAnswersResponse response_msg;
-  response_msg.set_answer(kExpectedExplanation);
-  optimization_guide::proto::Any any;
-  any.set_value(response_msg.SerializeAsString());
-  any.set_type_url(
-      base::StrCat({"type.googleapis.com/", response_msg.GetTypeName()}));
-  OptimizationGuideKeyedServiceFactory::GetForProfile(browser()->GetProfile())
-      ->AddExecutionResultForTesting(
-          optimization_guide::ModelBasedCapabilityKey::kQuickAnswers,
-          optimization_guide::OptimizationGuideModelExecutionResult(
-              std::move(any), nullptr));
+  SetExplanation(kExpectedExplanation);
 
   static constexpr char kCardTextJs[] = R"js(
     el => el.shadowRoot.querySelector(
@@ -2552,14 +2644,86 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTestWithInlineFulfillment,
       CheckResult(GetOverlayVisibilityAt(0), true));
 }
 
-// TODO(crbug.com/576383946): Flaky on Mac.
-#if BUILDFLAG(IS_MAC)
-#define MAYBE_GrowingCardStaysInViewport DISABLED_GrowingCardStaysInViewport
-#else
-#define MAYBE_GrowingCardStaysInViewport GrowingCardStaysInViewport
-#endif
 IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTestWithInlineFulfillment,
-                       MAYBE_GrowingCardStaysInViewport) {
+                       FirstExplainShowsFreBeforeCard) {
+  DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kActiveTab);
+  DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kOverlayWebContentsId);
+
+  static constexpr char kExpectedExplanation[] =
+      "An explanation of your selection.";
+  SetFreAccepted(false);
+  SetExplanation(kExpectedExplanation);
+
+  static constexpr char kCardTextJs[] = R"js(
+    el => el.shadowRoot.querySelector(
+        '#inlineFulfillmentHost > glic-explain-fulfillment .explanation')
+        ?.textContent
+  )js";
+  static constexpr char kCardShownJs[] = R"js(
+    el => !!el.shadowRoot.querySelector(
+        '#inlineFulfillmentHost > glic-explain-fulfillment')
+  )js";
+
+  RunTestSequence(
+      OpenExplainCard(kActiveTab, kOverlayWebContentsId),
+      // The FRE dialog is its own widget, outside the browser's context.
+      InAnyContext(WaitForShow(ExplainSuggestionFre::kAllowButtonElementId)),
+      // The chips stay until the user allows.
+      CheckJsResultAt(kOverlayWebContentsId, kSelectionOverlay, kCardShownJs,
+                      false),
+      InAnyContext(PressButton(ExplainSuggestionFre::kAllowButtonElementId)),
+      // Allowing records consent and shows the card.
+      WaitForJsResultAt(kOverlayWebContentsId, kSelectionOverlay, kCardTextJs,
+                        kExpectedExplanation),
+      CheckResult(
+          [this] {
+            return browser()->GetProfile()->GetPrefs()->GetBoolean(
+                prefs::kGlicQuickAnswersFreAccepted);
+          },
+          true),
+      CheckResult(GetOverlayVisibilityAt(0), true));
+}
+
+IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTestWithInlineFulfillment,
+                       CancellingFreKeepsChips) {
+  DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kActiveTab);
+  DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kOverlayWebContentsId);
+
+  SetFreAccepted(false);
+
+  static constexpr char kCardShownJs[] = R"js(
+    el => !!el.shadowRoot.querySelector(
+        '#inlineFulfillmentHost > glic-explain-fulfillment')
+  )js";
+  static constexpr char kChipsShownJs[] = R"js(
+    el => getComputedStyle(
+        el.shadowRoot.querySelector('.action-chips-row')).display !== 'none'
+  )js";
+
+  RunTestSequence(
+      OpenExplainCard(kActiveTab, kOverlayWebContentsId),
+      InAnyContext(WaitForShow(ExplainSuggestionFre::kCancelButtonElementId),
+                   PressButton(ExplainSuggestionFre::kCancelButtonElementId),
+                   WaitForHide(ExplainSuggestionFre::kCancelButtonElementId)),
+      // No card, and the overlay stays up with its chips.
+      CheckJsResultAt(kOverlayWebContentsId, kSelectionOverlay, kCardShownJs,
+                      false),
+      CheckJsResultAt(kOverlayWebContentsId, kSelectionOverlay, kChipsShownJs),
+      CheckResult(
+          [this] {
+            return browser()->GetProfile()->GetPrefs()->GetBoolean(
+                prefs::kGlicQuickAnswersFreAccepted);
+          },
+          false),
+      CheckResult(GetOverlayVisibilityAt(0), true),
+      // Clicking Explain again asks again.
+      WaitForJsResultAt(kOverlayWebContentsId, kSelectionOverlay,
+                        kClickExplainChipJs),
+      InAnyContext(WaitForShow(ExplainSuggestionFre::kCancelButtonElementId)));
+}
+
+IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTestWithInlineFulfillment,
+                       GrowingCardStaysInViewport) {
   DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kActiveTab);
   DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kOverlayWebContentsId);
 
@@ -2641,15 +2805,8 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTestWithInlineFulfillment,
                         kCardAtCueTopLeftJs));
 }
 
-// TODO(crbug.com/577914378): Flaky on Mac.
-#if BUILDFLAG(IS_MAC)
-#define MAYBE_ClickCardAskGeminiOpensSidePanel \
-  DISABLED_ClickCardAskGeminiOpensSidePanel
-#else
-#define MAYBE_ClickCardAskGeminiOpensSidePanel ClickCardAskGeminiOpensSidePanel
-#endif
 IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTestWithInlineFulfillment,
-                       MAYBE_ClickCardAskGeminiOpensSidePanel) {
+                       ClickCardAskGeminiOpensSidePanel) {
   DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kActiveTab);
   DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kOverlayWebContentsId);
   const DeepQuery kAskGemini = {
@@ -2769,6 +2926,12 @@ class SelectionOverlayInteractiveTestWithDogfoodFeedback
 
 IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTestWithDogfoodFeedback,
                        ClickDogfoodFeedbackButtonOpensUrlInNewTab) {
+  base::ScopedAllowBlockingForTesting allow_blocking;
+  base::ScopedTempDir temp_dir;
+  ASSERT_TRUE(temp_dir.CreateUniqueTempDir());
+  DownloadPrefs::FromBrowserContext(browser()->GetProfile())
+      ->SetDownloadPath(temp_dir.GetPath());
+
   DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kActiveTab);
   DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kOverlayWebContentsId);
   const DeepQuery kDogfoodFeedbackButton = {"selection-overlay-app",
@@ -2778,9 +2941,11 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTestWithDogfoodFeedback,
   RunTestSequence(
       OpenOverlayFromSmallChip(kActiveTab, kOverlayWebContentsId),
       WaitForElementVisible(kOverlayWebContentsId, kDogfoodFeedbackButton),
+      ObserveState(kActiveTabChanged, browser()->tab_strip_model()),
       ClickElement(kOverlayWebContentsId, kDogfoodFeedbackButton,
                    ExecuteJsMode::kFireAndForget),
       WaitForHide(OverlayBaseController::kOverlayId),
+      WaitForState(kActiveTabChanged, true),
       CheckResult([this]() { return browser()->tab_strip_model()->count(); },
                   2),
       CheckResult(
@@ -2790,7 +2955,13 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTestWithDogfoodFeedback,
                 ->GetActiveWebContents()
                 ->GetVisibleURL();
           },
-          GURL("https://example.com/feedback")));
+          GURL("https://example.com/feedback")),
+      CheckResult(
+          [&]() {
+            return base::PathExists(
+                temp_dir.GetPath().AppendASCII("smart_selection_feedback.zip"));
+          },
+          true));
 }
 
 class SelectionOverlayInteractiveTestWithPromptBoxAndDogfoodFeedback
@@ -2810,6 +2981,12 @@ class SelectionOverlayInteractiveTestWithPromptBoxAndDogfoodFeedback
 IN_PROC_BROWSER_TEST_F(
     SelectionOverlayInteractiveTestWithPromptBoxAndDogfoodFeedback,
     ClickDogfoodFeedbackButtonOpensUrlInNewTab) {
+  base::ScopedAllowBlockingForTesting allow_blocking;
+  base::ScopedTempDir temp_dir;
+  ASSERT_TRUE(temp_dir.CreateUniqueTempDir());
+  DownloadPrefs::FromBrowserContext(browser()->GetProfile())
+      ->SetDownloadPath(temp_dir.GetPath());
+
   DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kOverlayWebContentsId);
   const DeepQuery kOverlayApp = {"selection-overlay-app"};
   const DeepQuery kSelectionOverlay = {"selection-overlay-app",
@@ -2848,9 +3025,11 @@ IN_PROC_BROWSER_TEST_F(
           "  return Math.abs(pillCenterY - btnCenterY) <= 1 && "
           "      btnRect.left >= pillRect.right;"
           "}"),
+      ObserveState(kActiveTabChanged, browser()->tab_strip_model()),
       ClickElement(kOverlayWebContentsId, kDogfoodFeedbackButton,
                    ExecuteJsMode::kFireAndForget),
       WaitForHide(OverlayBaseController::kOverlayId),
+      WaitForState(kActiveTabChanged, true),
       CheckResult([this]() { return browser()->tab_strip_model()->count(); },
                   2),
       CheckResult(
@@ -2860,7 +3039,13 @@ IN_PROC_BROWSER_TEST_F(
                 ->GetActiveWebContents()
                 ->GetVisibleURL();
           },
-          GURL("https://example.com/feedback")));
+          GURL("https://example.com/feedback")),
+      CheckResult(
+          [&]() {
+            return base::PathExists(
+                temp_dir.GetPath().AppendASCII("smart_selection_feedback.zip"));
+          },
+          true));
 }
 
 namespace {
@@ -2903,7 +3088,8 @@ IN_PROC_BROWSER_TEST_P(SelectionOverlayInteractiveScreenshotSizeCapTest,
         options->annotated_page_content = true;
         options->screenshot_collection_options.max_width = 10;
         options->screenshot_collection_options.max_height = 10;
-        controller->Show(std::move(options));
+        controller->Show(std::move(options),
+                         ::selection::EntryPoint::kKeyboardShortcut);
       }),
       WaitForShow(OverlayBaseController::kOverlayId),
       InstrumentNonTabWebView(kOverlayWebContentsId,

@@ -614,7 +614,7 @@ public class ToolbarManager
 
             if (mHandler != null) {
                 assert mIsGestureMode : "Must be in gesture mode if transition handler is alive";
-                mHandler.onBackInvoked(mIsGestureMode);
+                mHandler.onBackInvoked();
             } else {
                 res = ToolbarManager.this.handleBackPress();
             }
@@ -639,7 +639,7 @@ public class ToolbarManager
                         mHandler != null, PredictiveGestureNavPhase.CANCELLED);
             }
             if (mHandler != null) {
-                mHandler.onBackCancelled(mIsGestureMode);
+                mHandler.onBackCancelled();
             }
             mBackGestureInProgress = false;
             mIsGestureMode = false;
@@ -671,8 +671,7 @@ public class ToolbarManager
                     backEvent.getSwipeEdge() == BackEventCompat.EDGE_LEFT
                             ? BackGestureEventSwipeEdge.LEFT
                             : BackGestureEventSwipeEdge.RIGHT,
-                    isForward(),
-                    mIsGestureMode)) {
+                    isForward())) {
                 // The gesture is ours again, so handleBackPress() must fall back to the
                 // regular back handling instead of waiting for a transition.
                 mHandler = null;
@@ -725,8 +724,7 @@ public class ToolbarManager
                         backEvent.getSwipeEdge() == BackEventCompat.EDGE_LEFT
                                 ? BackGestureEventSwipeEdge.LEFT
                                 : BackGestureEventSwipeEdge.RIGHT,
-                        isForward(),
-                        mIsGestureMode);
+                        isForward());
             }
             if (mIsGestureMode) {
                 BackPressMetrics.recordPredictiveGestureNav(
@@ -1278,6 +1276,14 @@ public class ToolbarManager
                         mBrowserControlsSizer,
                         mControlContainer,
                         lockTopControlsTokenJar);
+        mResourceProvider =
+                new OmniboxResourceProvider(
+                        mActivity,
+                        OmniboxResourceProvider.getBrandedColorScheme(
+                                mActivity,
+                                mLocationBarModel.isIncognitoBranded(),
+                                mLocationBarModel.getPrimaryColor()),
+                        TabFavicon::getBitmap);
         mToolbar =
                 createTopToolbarCoordinator(
                         controlContainer,
@@ -1305,15 +1311,6 @@ public class ToolbarManager
 
         tabObscuringHandler.addObserver(this);
 
-        mResourceProvider =
-                new OmniboxResourceProvider(
-                        mActivity,
-                        OmniboxResourceProvider.getBrandedColorScheme(
-                                mActivity,
-                                mLocationBarModel.isIncognitoBranded(),
-                                mLocationBarModel.getPrimaryColor()),
-                        TabFavicon::getBitmap);
-
         Runnable scrimClickAction = this::onScrimClicked;
         View scrimTarget = mCompositorViewHolder;
         mLocationBarFocusHandler =
@@ -1321,7 +1318,7 @@ public class ToolbarManager
                         scrimManager,
                         new TabObscuringCallback(tabObscuringHandler),
                         /* context= */ activity,
-                        mLocationBarModel,
+                        mResourceProvider,
                         scrimClickAction,
                         scrimTarget,
                         mTabStripTopControlLayer.getSupplier(),
@@ -2282,7 +2279,8 @@ public class ToolbarManager
                         this::endFuseboxInput,
                         mDownloadButtonStateSupplier,
                         this::onDownloadButtonClicked,
-                        suppressTabStripAtStart);
+                        suppressTabStripAtStart,
+                        mResourceProvider);
 
         mHomepageStateListener =
                 () -> {
@@ -2570,8 +2568,7 @@ public class ToolbarManager
         BottomBarMetrics.maybeRecordEnabledState(mActivity);
         if (BottomBarConfigUtils.isBottomBarEnabled(mActivity)) {
             enableBottomBar();
-        } else if (BottomBarConfigUtils.isBottomBarEligible(mActivity)
-                && BottomBarConfigUtils.isEducationEnabled()) {
+        } else if (BottomBarConfigUtils.isEligibleForEducationDialog(mActivity)) {
             mBottomBarEducationDialogCoordinator =
                     new BottomBarEducationDialogCoordinator(
                             mActivity, mModalDialogManagerSupplier.get(), mActivityTabProvider);

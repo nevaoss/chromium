@@ -8,6 +8,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 
 #include "base/auto_reset.h"
 #include "base/callback_list.h"
@@ -219,6 +221,20 @@ enum class RequiredExperimentalOptIn {
 };
 // LINT.ThenChange(//tools/metrics/histograms/metadata/glic/enums.xml:GlicRequiredExperimentalOptIn)
 
+// Why experimental triggering isn't ready, i.e. why
+// GlicEnabling::GetExperimentalTriggeringState() isn't kReady. Logged to the
+// actor journal.
+enum class ExperimentalTriggeringNotReadyReason {
+  kNone,
+  kGlicNotEnabled,
+  kFeatureDisabled,
+  kDisabledBySparkPolicy,
+  kCannotActOnWeb,
+  kMissingGlicOptIn,
+  kMissingActuationOptIn,
+  kMissingExperimentalOptIn,
+};
+
 // Returns true if any Glic entry point (such as the tab strip button or the
 // OS-level shortcut) is enabled in settings.
 bool IsAnyEntryPointEnabled(Profile* profile);
@@ -253,6 +269,7 @@ class GlicEnabling final : public signin::IdentityManager::Observer,
                            public subscription_eligibility::
                                SubscriptionEligibilityService::Observer {
  public:
+  enum class EnablementMetricsPhase { kStartup, kSteadyState };
   // Returns whether the global Glic feature is enabled for Chrome. This status
   // will not change at runtime.
   static bool IsEnabledByGlobalCriteria();
@@ -387,7 +404,6 @@ class GlicEnabling final : public signin::IdentityManager::Observer,
   // and the account is non-enterprise (or for Glic dev).
   static bool IsShareImageEnabledForProfile(Profile* profile);
 
-
   // Whether the live mode and floaty window are enabled by flags.
   static bool IsLiveAndFloatyEnabledByFlags();
 
@@ -478,10 +494,6 @@ class GlicEnabling final : public signin::IdentityManager::Observer,
       kMaxValue = kDisallowedByRemoteOther,
     };
 
-    // Record the state of this struct to UMA.
-    void RecordStartupMetrics() const;
-    void RecordSteadyStateMetrics() const;
-
     bool IsProfileEligible() const;
 
     // Returns true if Glic is fully enabled and allowed to run on this profile.
@@ -517,13 +529,7 @@ class GlicEnabling final : public signin::IdentityManager::Observer,
 
     bool EligibleForShareImage() const;
 
-
     bool DisallowedByAdmin() const;
-
-   private:
-    // `suffix` should be either "Startup" or "SteadyState".
-    void RecordMetrics(const std::string& suffix) const;
-    void RecordFeatureDisabledReason(const std::string& suffix) const;
   };
   static ProfileEnablement EnablementForProfile(Profile* profile);
 
@@ -628,6 +634,13 @@ class GlicEnabling final : public signin::IdentityManager::Observer,
   // them.
   void MaybeRecordStartupMetrics();
 
+  static void RecordSteadyStateMetrics(Profile* profile);
+
+  static void RecordProfileEnablementMetricsForTesting(
+      Profile* profile,
+      EnablementMetricsPhase phase,
+      const ProfileEnablement& enablement);
+
   // Records startup metrics related to profile ineligibility. Should only be
   // called once per profile.
   static void RecordProfileIneligibilityMetricsAtStartup(Profile* profile);
@@ -716,6 +729,9 @@ class GlicEnabling final : public signin::IdentityManager::Observer,
   void OnUserEnabledActuationOnWebChanged();
   void OnExperimentalTriggeringEnabledChanged();
   void OnActOnWebCapabilityChanged(bool can_act_on_web);
+  std::pair<syncer::DeviceInfo::GlicExperimentalTriggeringState,
+            ExperimentalTriggeringNotReadyReason>
+  ComputeExperimentalTriggeringState() const;
   void MaybeNotifyExperimentalTriggeringStateChanged();
 
   // IdentityManagerObserver:
@@ -750,6 +766,11 @@ class GlicEnabling final : public signin::IdentityManager::Observer,
   void UpdateConsentStatus();
 
   void MaybeNotifyProfileReadyStateChanged();
+
+  static void RecordProfileEnablementMetrics(
+      Profile* profile,
+      EnablementMetricsPhase phase,
+      const ProfileEnablement& enablement);
 
 #if BUILDFLAG(IS_CHROMEOS)
   static bool IsChromeOSProfileEligible(Profile* profile);
@@ -795,9 +816,9 @@ class GlicEnabling final : public signin::IdentityManager::Observer,
       subscription_eligibility::SubscriptionEligibilityService,
       subscription_eligibility::SubscriptionEligibilityService::Observer>
       subscription_eligibility_service_observation_{this};
-  syncer::DeviceInfo::GlicExperimentalTriggeringState
-      last_experimental_triggering_state_ =
-          syncer::DeviceInfo::GlicExperimentalTriggeringState::kUnavailable;
+  std::optional<std::pair<syncer::DeviceInfo::GlicExperimentalTriggeringState,
+                          ExperimentalTriggeringNotReadyReason>>
+      last_experimental_triggering_state_;
   // The experimental triggering capabilities as of the last
   // `ExperimentalTriggeringStateChangedCallback` notification. Observers are
   // notified when either the state or the capabilities change.

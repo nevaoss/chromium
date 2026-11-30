@@ -14,15 +14,18 @@
 #include <vector>
 
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/ref_counted_memory.h"
 #include "base/memory/weak_ptr.h"
 #include "base/scoped_observation.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_util.h"
+#include "base/uuid.h"
 #include "chrome/browser/autocomplete/aim_eligibility_service_factory.h"
 #include "chrome/browser/contextual_search/contextual_search_web_contents_helper.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_context_service_factory.h"
+#include "chrome/browser/contextual_tasks/contextual_tasks_eligibility_manager.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_internals_page_handler.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_panel_controller.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_permission_controller.h"
@@ -76,11 +79,11 @@
 #include "third_party/lens_server_proto/search_communication.pb.h"
 #include "ui/base/device_form_factor.h"
 #include "ui/base/l10n/l10n_util.h"
+#include "ui/base/mojom/window_open_disposition.mojom.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/base/ui_base_features.h"
 #include "ui/base/webui/resource_path.h"
 #include "ui/base/webui/web_ui_util.h"
-#include "ui/base/window_open_disposition.h"
 #include "ui/webui/tracked_element/tracked_element_handler_document_singleton.h"
 #include "ui/webui/webui_util.h"
 #include "url/gurl.h"
@@ -120,7 +123,7 @@ constexpr std::string_view kProfileAvatarPathPrefix =
 
 void OpenUrlWithDisposition(Profile* profile,
                             const GURL& url,
-                            WindowOpenDisposition disposition,
+                            ui::mojom::WindowOpenDisposition disposition,
                             BrowserWindowInterface* browser) {
   NavigateParams params(profile, url, ui::PAGE_TRANSITION_LINK);
   params.disposition = disposition;
@@ -194,9 +197,6 @@ bool IsLegacyOnlyContextualTasksResource(std::string_view path) {
       "error_dialog.css.js",
       "error_dialog.html.js",
       "error_dialog.js",
-      "error_page.css.js",
-      "error_page.html.js",
-      "error_page.js",
       "info_tooltip.css.js",
       "info_tooltip.html.js",
       "info_tooltip.js",
@@ -322,13 +322,36 @@ ContextualTasksUIBase::ContextualTasksUIBase(content::WebUI* web_ui)
         std::make_unique<CookieJarObserver>(*this, identity_manager);
   }
 
-#if !BUILDFLAG(IS_ANDROID)
   Profile* profile = GetProfile();
-  if (contextual_tasks::EntryPointEligibilityManager::IsPinningEligible(
-          profile)) {
+  is_contextual_tasks_eligible_on_init_ =
+      contextual_tasks::EntryPointEligibilityManager::IsEligible(profile);
+#if !BUILDFLAG(IS_ANDROID)
+  is_pinning_eligible_ =
+      contextual_tasks::EntryPointEligibilityManager::IsPinningEligible(
+          profile);
+  if (is_pinning_eligible_) {
     if (auto* model = PinnedToolbarActionsModel::Get(profile)) {
       pinned_toolbar_actions_model_observation_.Observe(model);
     }
+  }
+  // Pinning eligibility depends on both Contextual Tasks eligibility and AIM
+  // (Fusebox) eligibility. Either can change while the side panel is open, so
+  // listen to both and push updates to the WebUI.
+  if (auto* eligibility_manager =
+          contextual_tasks::ContextualTasksEligibilityManager::GetForProfile(
+              profile)) {
+    eligibility_subscription_ =
+        eligibility_manager->RegisterEligibilityChangedCallback(
+            base::IgnoreArgs<bool>(base::BindRepeating(
+                &ContextualTasksUIBase::OnPinningEligibilityMaybeChanged,
+                base::Unretained(this))));
+  }
+  if (auto* aim_service =
+          AimEligibilityServiceFactory::GetForProfile(profile)) {
+    aim_eligibility_subscription_ =
+        aim_service->RegisterEligibilityChangedCallback(base::BindRepeating(
+            &ContextualTasksUIBase::OnPinningEligibilityMaybeChanged,
+            base::Unretained(this)));
   }
 #endif
 
@@ -468,25 +491,19 @@ base::DictValue ContextualTasksUIBase::GetContextualTasksLoadTimeData(
   base::DictValue dict;
 
   static constexpr webui::LocalizedString kLocalizedStrings[] = {
-      // TODO(b/578986274): Replace with a dedicated string in M159.
-      {"accountMenuButtonAccessibleName", IDS_MANAGE_PASSWORDS_LINK},
-      // TODO(b/578986274): Replace with a dedicated string in M159.
+      {"accountMenuButtonAccessibleName",
+       IDS_CONTEXTUAL_TASKS_ACCOUNT_MENU_BUTTON_ACCESSIBLE_NAME},
       {"accountMenuManageAccount",
-       IDS_OMNIBOX_PEDAL_MANAGE_GOOGLE_ACCOUNT_HINT},
-      // TODO(b/578986274): Replace with a dedicated string in M159.
+       IDS_CONTEXTUAL_TASKS_ACCOUNT_MENU_MANAGE_ACCOUNT},
       {"accountMenuNameAndEmail",
-       IDS_ACCESSIBLE_WINDOW_TITLE_WITH_PROFILE_FORMAT},
-      // TODO(b/578986274): Replace with a dedicated string in M159.
-      {"accountMenuSignOut", IDS_SYNC_ERROR_USER_MENU_SIGNOUT_BUTTON},
+       IDS_CONTEXTUAL_TASKS_ACCOUNT_MENU_NAME_AND_EMAIL},
+      {"accountMenuSignOut", IDS_CONTEXTUAL_TASKS_ACCOUNT_MENU_SIGN_OUT},
       {"close", IDS_CLOSE},
       {"closeTooltip", IDS_CONTEXTUAL_TASKS_SIDE_PANEL_CLOSE_TOOL_TIP},
       {"contextTooltip", IDS_CONTEXTUAL_TASKS_SIDE_PANEL_CONTEXT_TOOL_TIP},
       {"continueThread", IDS_CONTEXTUAL_TASKS_CONTINUE_THREAD_MESSAGE},
       {"feedback", IDS_LENS_SEND_FEEDBACK},
-      // TODO(crbug.com/578985445): Replace with a dedicated Contextual Tasks
-      // string. Reuses the translated password manager "Google Account" string
-      // to avoid adding a new string after the M158 string cutoff.
-      {"googleAccount", IDS_MANAGE_PASSWORDS_LINK},
+      {"googleAccount", IDS_CONTEXTUAL_TASKS_AVATAR_TOOLTIP_HEADER},
       {"help", IDS_CONTEXTUAL_TASKS_MENU_HELP},
       {"learnMore", IDS_LEARN_MORE},
       {"moreOptionsTooltip",
@@ -495,6 +512,10 @@ base::DictValue ContextualTasksUIBase::GetContextualTasksLoadTimeData(
       {"newThreadTooltip", IDS_CONTEXTUAL_TASKS_SIDE_PANEL_NEW_THREAD_TOOL_TIP},
       {"openInNewTab", IDS_CONTEXTUAL_TASKS_MENU_OPEN_IN_NEW_TAB},
       {"pinTooltip", IDS_SIDE_PANEL_HEADER_PIN_BUTTON_TOOLTIP},
+      {"protectedErrorPageBottomLine",
+       IDS_SIDE_PANEL_LENS_OVERLAY_PROTECTED_PAGE_ERROR_SECOND_LINE},
+      {"protectedErrorPageTopLine",
+       IDS_SIDE_PANEL_LENS_OVERLAY_PROTECTED_PAGE_ERROR_FIRST_LINE},
       {"reopenTab", IDS_CONTEXTUAL_TASKS_REOPEN_TABS_BUTTON_TEXT},
       {"sourcesMenuTitle", IDS_CONTEXTUAL_TASKS_SOURCES_MENU_TITLE},
       {"threadHistoryTooltip",
@@ -517,9 +538,12 @@ base::DictValue ContextualTasksUIBase::GetContextualTasksLoadTimeData(
       contextual_tasks::EntryPointEligibilityManager::IsPinningEligible(
           profile);
   dict.Set("enablePinButton", is_pinning_eligible);
+  // Intentionally not gated on pinning eligibility: eligibility can change
+  // while the page is open and is pushed separately via
+  // `OnPinButtonEligibilityChanged()`, which the WebUI already combines with
+  // this flag.
   dict.Set("enablePinButtonOnSrp",
-           is_pinning_eligible &&
-               contextual_tasks::IsContextualTasksPinButtonOnSrpEnabled());
+           contextual_tasks::IsContextualTasksPinButtonOnSrpEnabled());
   dict.Set(
       "isSidePanelPinned",
       is_pinning_eligible && contextual_tasks::GetEffectivePinState(profile));
@@ -558,7 +582,13 @@ base::DictValue ContextualTasksUIBase::GetContextualTasksLoadTimeData(
   dict.Set("isSignedIn", cookie_account.has_value() &&
                              !cookie_account->signed_out &&
                              cookie_account->valid);
-  dict.Set("expandButtonEnabled", false);
+  dict.Set(
+      "expandButtonEnabled",
+      contextual_tasks::
+              IsContextualTasksSidePanelRearchitectureExpandToFullTabEnabled() &&
+          is_eligible &&
+          contextual_tasks::GetExpandButtonOption() ==
+              contextual_tasks::ExpandButtonOption::kSidePanelExpandButton);
   dict.Set("profileAvatarUrl", GetProfileAvatarUrl(profile, GURL()).spec());
 
   dict.Set("isSmallDeviceFormFactor",
@@ -585,8 +615,13 @@ void ContextualTasksUIBase::CreatePageHandler(
   toolbar_page_handler_receiver_.Bind(std::move(page_handler));
 #if !BUILDFLAG(IS_ANDROID)
   Profile* profile = GetProfile();
-  if (contextual_tasks::EntryPointEligibilityManager::IsPinningEligible(
-          profile)) {
+  is_pinning_eligible_ =
+      contextual_tasks::EntryPointEligibilityManager::IsPinningEligible(
+          profile);
+  if (auto* toolbar_page = GetToolbarPageRemote()) {
+    toolbar_page->OnPinButtonEligibilityChanged(is_pinning_eligible_);
+  }
+  if (is_pinning_eligible_) {
     if (auto* model = PinnedToolbarActionsModel::Get(profile)) {
       if (!pinned_toolbar_actions_model_observation_.IsObserving()) {
         pinned_toolbar_actions_model_observation_.Observe(model);
@@ -600,6 +635,12 @@ void ContextualTasksUIBase::CreatePageHandler(
 #endif
   if (IsAiPage()) {
     NotifyAiPageStatusChanged(true);
+  }
+  if (contextual_tasks::IsContextualTasksSidePanelRearchitectureEnabled()) {
+    if (ContextualTasksPanelController* panel_controller =
+            GetPanelController()) {
+      panel_controller->NotifyExpandToFullTabStateChanged();
+    }
   }
   if (GetThreadTitle().has_value() && toolbar_page_) {
     toolbar_page_->SetThreadTitle(*GetThreadTitle());
@@ -640,7 +681,8 @@ void ContextualTasksUIBase::OpenMyActivityUi() {
     return;
   }
   OpenUrlWithDisposition(GetProfile(), GURL(kMyActivityUrl),
-                         WindowOpenDisposition::kNewForegroundTab, browser);
+                         ui::mojom::WindowOpenDisposition::kNewForegroundTab,
+                         browser);
 }
 
 void ContextualTasksUIBase::OpenOverflowMenuHelpUi() {
@@ -651,7 +693,7 @@ void ContextualTasksUIBase::OpenOverflowMenuHelpUi() {
   OpenUrlWithDisposition(
       GetProfile(),
       GURL(contextual_tasks::GetContextualTasksOverflowMenuHelpUrl()),
-      WindowOpenDisposition::kNewForegroundTab, browser);
+      ui::mojom::WindowOpenDisposition::kNewForegroundTab, browser);
 }
 
 void ContextualTasksUIBase::OpenManageAccountUi() {
@@ -695,7 +737,33 @@ void ContextualTasksUIBase::OpenFeedbackUi() {
 }
 
 void ContextualTasksUIBase::MoveTaskUiToNewTab() {
-  // Base implementation is a no-op; overridden by ContextualTasksUI.
+  ContextualTasksPanelController* panel_controller = GetPanelController();
+  if (!panel_controller) {
+    return;
+  }
+  content::WebContents* active_contents =
+      panel_controller->GetActiveWebContents();
+  if (!active_contents) {
+    return;
+  }
+  std::optional<base::Uuid> task_id;
+  if (std::optional<ContextualTask> current_task =
+          panel_controller->GetCurrentTask()) {
+    task_id = current_task->GetTaskId();
+  } else if (ContextualSearchWebContentsHelper* helper =
+                 ContextualSearchWebContentsHelper::FromWebContents(
+                     active_contents)) {
+    task_id = helper->task_id();
+  }
+  if (!task_id.has_value()) {
+    return;
+  }
+  ContextualTasksUiService* ui_service = GetUiService();
+  if (!ui_service) {
+    return;
+  }
+  ui_service->MoveTaskUiToNewTab(task_id.value(), GetBrowser(),
+                                 active_contents->GetLastCommittedURL());
 }
 
 void ContextualTasksUIBase::ShowThreadHistory() {
@@ -723,6 +791,39 @@ void ContextualTasksUIBase::OnActionsChanged() {
             profile) &&
         contextual_tasks::GetEffectivePinState(profile);
     toolbar_page->OnSidePanelPinStateChanged(effective_pin_state);
+  }
+}
+
+void ContextualTasksUIBase::OnPinningEligibilityMaybeChanged() {
+  Profile* profile = GetProfile();
+  const bool is_pinning_eligible =
+      contextual_tasks::EntryPointEligibilityManager::IsPinningEligible(
+          profile);
+  if (is_pinning_eligible == is_pinning_eligible_) {
+    return;
+  }
+  is_pinning_eligible_ = is_pinning_eligible;
+
+  if (is_pinning_eligible_) {
+    // The user just became eligible: start tracking the pinned state so the
+    // pin/unpin label stays accurate.
+    if (auto* model = PinnedToolbarActionsModel::Get(profile)) {
+      if (!pinned_toolbar_actions_model_observation_.IsObserving()) {
+        pinned_toolbar_actions_model_observation_.Observe(model);
+      }
+    }
+  } else {
+    // No longer eligible: the pin item is hidden, so stop tracking the model.
+    pinned_toolbar_actions_model_observation_.Reset();
+  }
+
+  if (auto* toolbar_page = GetToolbarPageRemote()) {
+    toolbar_page->OnPinButtonEligibilityChanged(is_pinning_eligible_);
+    // Keep the pin state in sync too; it is reported as unpinned when the
+    // user is ineligible, matching the load-time `isSidePanelPinned` value.
+    toolbar_page->OnSidePanelPinStateChanged(
+        is_pinning_eligible_ &&
+        contextual_tasks::GetEffectivePinState(profile));
   }
 }
 #endif
@@ -778,6 +879,7 @@ void ContextualTasksUIBase::CreateNewThread() {
   if (!panel_controller) {
     return;
   }
+  panel_controller->SetErrorPageVisible(false);
   content::WebContents* target_contents =
       panel_controller->GetActiveWebContents();
   if (!target_contents) {
@@ -834,27 +936,21 @@ bool ContextualTasksUIBase::CanTriggerPinningPromoForAiPage(
   }
 
   // 1b. Query has tab or PDF context.
-  const bool is_lens_overlay_entry =
-      panel_controller->GetActiveEntrySource() ==
-      ContextualTasksPanelController::EntrySource::kLensOverlay;
-  // Server-committed resources on the task (skipped for Lens Overlay, which
-  // includes the implicit initial Lens upload).
-  if (!is_lens_overlay_entry) {
-    std::optional<ContextualTask> current_task =
-        panel_controller->GetCurrentTask();
-    if (current_task &&
-        std::ranges::any_of(
-            current_task->GetUrlResources(), [](const UrlResource& r) {
-              return r.resource_type == ResourceType::kPdf ||
-                     r.resource_type == ResourceType::kWebpage ||
-                     r.tab_id.has_value() || r.has_chrome_tab_data;
-            })) {
-      return true;
-    }
+  // Server-committed resources on the task.
+  std::optional<ContextualTask> current_task =
+      panel_controller->GetCurrentTask();
+  if (current_task &&
+      std::ranges::any_of(
+          current_task->GetUrlResources(), [](const UrlResource& r) {
+            return r.resource_type == ResourceType::kPdf ||
+                   r.resource_type == ResourceType::kWebpage ||
+                   r.tab_id.has_value() || r.has_chrome_tab_data;
+          })) {
+    return true;
   }
 
   // Fallback: client-side composebox tab/PDF context (before `ContextualTask`
-  // updates, or when manually added in a Lens Overlay session).
+  // updates, or when manually added in a session).
   contextual_search::ContextualSearchSessionHandle* session_handle =
       panel_controller->GetContextualSearchSessionHandleForPanel();
   if (!session_handle) {
@@ -863,12 +959,11 @@ bool ContextualTasksUIBase::CanTriggerPinningPromoForAiPage(
 
   const contextual_search::TabContextState& tab_context =
       session_handle->GetTabContextState();
-  if ((!is_lens_overlay_entry && !tab_context.restored.empty()) ||
+  if (!tab_context.restored.empty() ||
       std::ranges::any_of(
           tab_context.attached,
-          [is_lens_overlay_entry](const contextual_search::TabInfo& tab) {
-            return !is_lens_overlay_entry || tab.uploaded ||
-                   tab.pending_delayed_upload;
+          [](const contextual_search::TabInfo& tab) {
+            return tab.uploaded || tab.pending_delayed_upload;
           })) {
     return true;
   }
@@ -1050,6 +1145,27 @@ void ContextualTasksUIBase::NotifyPermissionDashboardStateChanged(
 void ContextualTasksUIBase::SetIsAiPage(bool is_ai_page) {
   is_ai_page_ = is_ai_page;
   NotifyAiPageStatusChanged(is_ai_page);
+  if (contextual_tasks::IsContextualTasksSidePanelRearchitectureEnabled()) {
+    if (ContextualTasksPanelController* panel_controller =
+            GetPanelController()) {
+      panel_controller->NotifyExpandToFullTabStateChanged();
+    }
+  }
+}
+
+bool ContextualTasksUIBase::CanExpandToFullTab() const {
+  return contextual_tasks::
+             IsContextualTasksSidePanelRearchitectureExpandToFullTabEnabled() &&
+         is_ai_page_ && is_contextual_tasks_eligible_on_init_;
+}
+
+void ContextualTasksUIBase::UpdateExpandButtonEnabled(bool enabled) {
+#if !BUILDFLAG(IS_ANDROID)
+  if (contextual_tasks_toolbar::mojom::Page* toolbar_page =
+          GetToolbarPageRemote()) {
+    toolbar_page->SetExpandButtonEnabled(enabled);
+  }
+#endif
 }
 
 const std::optional<std::string>& ContextualTasksUIBase::GetThreadTitle() {

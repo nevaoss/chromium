@@ -96,7 +96,6 @@
 <translation id="1165174597379888365">صفحہ کا ملاحظہ کیا جاتا ہے</translation>
 <translation id="1165813024716836071">{COUNT,plural, =0{کوئی نہیں}=1{‏1 سائٹ سے (آپ اپنے Google اکاؤنٹ میں سائن ان رہیں گے)}other{‏# سائٹس سے (آپ اپنے Google اکاؤنٹ میں سائن ان رہیں گے)}}</translation>
 <translation id="1167877250265821930"><ph name="LANGUAGE" /> ڈاؤن لوڈ کرنے میں ناکام</translation>
-<translation id="1171306609584863516">‫<ph name="IDP_ORIGIN" /> کی جانب سے تصدیق شدہ</translation>
 <translation id="1174644974616730562">‏Chinese #1 لفافہ</translation>
 <translation id="1174723505405632867">کیا آپ <ph name="EMBEDDED_URL" /> کو <ph name="TOP_LEVEL_URL" /> پر کوکیز اور سائٹ کا ڈيٹا استعمال کرنے کی اجازت دینا چاہتے ہیں؟
 
@@ -151,7 +150,6 @@
 <translation id="1247030632403369975">ایلومینیم</translation>
 <translation id="1249643768796040660">اس معلومات کو ہٹائیں</translation>
 <translation id="1253846494229886276">اسکرین شاٹ محفوظ ہو رہا ہے</translation>
-<translation id="1253921432148366685"><ph name="TYPE_1" />، <ph name="TYPE_2" /> (مطابقت پذیر کردہ)</translation>
 <translation id="1255931290436977164">پاسپورٹ</translation>
 <translation id="1256368399071562588">‏&lt;p&gt;اگر آپ کوئی ویب سائٹ ملاحظہ کرنے کی کوشش کرتے ہیں اور وہ نہیں کھلتی ہے، تو پہلے ٹربل شوٹنگ کے ان مراحل کی مدد سے خرابی کو ٹھیک کرنے کی کوشش کریں:&lt;/p&gt;
     &lt;ol&gt;
@@ -585,6 +583,7 @@
 <translation id="1988881251331415125">اگر ہجے درست ہیں تو <ph name="BEGIN_LINK" />کنیکٹوٹی کی تشخیصات چلانے کی کوشش کریں<ph name="END_LINK" />۔</translation>
 <translation id="1991370806334788445">فریق ثالث کوکیز کو اجازت دے کر آزمائیں، جس کا مطلب براؤزنگ کا کم تحفظ ہے لیکن سائٹ کی خصوصیات کے توقع کے مطابق کام کرنے کا زیادہ امکان ہے۔</translation>
 <translation id="1992331125980284532">JIS B3</translation>
+<translation id="1996557034791506430">اجازت ہٹائیں؟</translation>
 <translation id="1997484222658892567"><ph name="URL" /> آپ کے مقامی کمپیوٹر پر مستقل طور پر بڑا ڈیٹا اسٹور کرنا چاہتا ہے</translation>
 <translation id="1997774360448418989">کاغذ (لائٹ ویٹ)</translation>
 <translation id="2001146170449793414">{COUNT,plural, =1{اور 1 مزید}other{اور # مزید}}</translation>
@@ -935,6 +934,7 @@
 <translation id="2535585790302968248">نجی طور پر براؤز کرنے کے لیے ایک نیا پوشیدگی ٹیب کھولیں</translation>
 <translation id="2535659140340599600">{COUNT,plural, =1{اور 1 مزید}other{اور # مزید}}</translation>
 <translation id="2536110899380797252">پتہ شامل کریں</translation>
+<translation id="2536852576044236667">پچھلا بیرونی منظر</translation>
 <translation id="2537931901612099523">‏دوسرے لوگ جو یہ آلہ استعمال کرتے ہیں وہ آپ کی سرگرمی نہیں دیکھ پائیں گے، لہذا آپ مزید نجی طور پر براؤز کر سکتے ہیں۔ اس سے آپ کی ملاحظہ کی جانے والی ویب سائٹس کے ذریعے ڈیٹا جمع کرنے کا طریقہ اور Google سمیت ان کی استعمال کی جانے والی سروسز تبدیل نہیں ہوگی۔ ڈاؤن لوڈز اور بُک مارکس محفوظ ہو جائیں گے۔</translation>
 <translation id="2541219929084442027">صفحات جنہیں آپ پوشیدگی ٹیبز میں دیکھتے ہیں وہ آپ کے براؤزر کی سرگزشت، کوکی اسٹور یا تلاش کی سرگزشت میں آپ کی جانب سے آپ کے سبھی پوشیدگی ٹیبز بند کر دیے جانے کے بعد موجود نہیں رہیں گے۔ کوئی فائل جو آپ ڈاؤن لوڈ کرتے ہیں یا بُک مارکس جو آپ بناتے ہیں وہ باقی رہیں گے۔</translation>
 <translation id="2541474152868747095">‏اپنے دوسرے آلات سے اپنی سرگزشت حاصل کرنے کے لیے، توثیق کریں کہ یہ آپ ہی ہیں۔ آپ ترتیبات میں کسی بھی وقت سنکنگ کو روک سکتے ہیں۔ ‫Google آپ کی سرگزشت کی بنیاد پر تلاش اور دیگر سروسز کو ذاتی نوعیت کا بنا سکتا ہے۔</translation>
@@ -1092,6 +1092,7 @@
 <translation id="2826760142808435982">کنکشن کو <ph name="CIPHER" /> کا استعمال کر کے مرموز کیا گیا ہے اور اس کی توثیق کی گئی ہے اور یہ کلید کے تبادلہ کے طریقہ کار کے بطور <ph name="KX" /> کا استعمال کرتا ہے۔</translation>
 <translation id="2828797285817981634">موشن سینسرز کو ابھی کے لیے اجازت ہے</translation>
 <translation id="2835907903001172712">براؤزر کا مجموعی جائزہ</translation>
+<translation id="2836653778330912701">اگلا بیرونی منظر</translation>
 <translation id="2837891525090413132">آپ کے کی بورڈ کو مقفل کرنے اور استعمال کرنے کے لیے کہہ سکتی ہے</translation>
 <translation id="2839032553903800133">اطلاعات مسدود ہیں</translation>
 <translation id="2839501879576190149">آگے جعلی سائٹ ہے</translation>
@@ -1206,6 +1207,7 @@
 <translation id="3030331669969285614">یہ پرچم خلل انگیز تبدیلی کو روکتے یا اسے واپس لوٹا دیتے ہیں اور یہ صرف ایک محدود وقت کے لیے دستیاب ہوں گے۔</translation>
 <translation id="3033200136993730761">‏آپ کے گھر کا پتہ Google Maps میں تلاش کے مزید متعلقہ نتائج اور ڈائریکشنز جیسی تمام Google سروسز پر کام کرنے میں آپ کی مدد کر سکتا ہے۔ آپ <ph name="BEGIN_LINK" />اپنے Google اکاؤنٹ <ph name="ACCOUNT" /> میں<ph name="END_LINK" /> اپنے پتے میں ترمیم یا حذف کر سکتے ہیں۔</translation>
 <translation id="3033777742142108756">موشن اور لائٹ سینسرز کو ابھی کے لیے اجازت ہے</translation>
+<translation id="3034219227076811559">‏‫Chrome میں Google تلاش</translation>
 <translation id="3034526003882782781">اسکرول اور زوم کی اجازت نہیں ہے</translation>
 <translation id="3037177537145227281">قیمت ٹریک کی جا رہی ہے</translation>
 <translation id="3037605927509011580">ارے، رکیں!</translation>
@@ -1651,6 +1653,7 @@
 <translation id="3749600200023337912">‏آپ کا محفوظ کردہ خودکار ادائیگی کا طریقہ اس ادائیگی کے لیے استعمال کیا جا سکتا ہے۔ ‫Chrome میں eWallets یا ادائیگیوں کی ایپ کو بند کرنے کے لیے، اپنی <ph name="BEGIN_LINK1" />ادائیگی کی ترتیبات<ph name="END_LINK1" /> پر جائیں</translation>
 <translation id="3752181611900535304">اکاؤنٹ میں پتہ محفوظ کریں؟</translation>
 <translation id="3752543821772132562">پالیسی کو نظر انداز کیا گیا کیونکہ <ph name="POLICY_NAME" /> سیٹ نہیں ہے۔</translation>
+<translation id="3753412199586870466">سائیڈ پینل کھولیں</translation>
 <translation id="3754210790023674521">تصویر میں تصویر سے باہر نکلیں</translation>
 <translation id="3757511311058373406">آٹو براؤز فلٹرز</translation>
 <translation id="3759461132968374835">آپ کے پاس فی الحال کوئی اطلاع کردہ کریشز نہیں ہیں۔  کریش رپورٹنگ غیر فعال ہونے پر پیش آنے والے کریشز یہاں ظاہر نہیں ہوں گے۔</translation>
@@ -2310,7 +2313,6 @@
 <translation id="484462545196658690">خودکار</translation>
 <translation id="4844937814014739139">اشتراک کردہ ٹیبز کو اسکرول اور زوم کرنا</translation>
 <translation id="484988093836683706">آلے کو غیر مقفل کرنے کی خصوصیت کا استعمال کریں</translation>
-<translation id="4850669014075537160">سکرولنگ</translation>
 <translation id="4850886885716139402">دیکھیں</translation>
 <translation id="4854853140771946034">‏Google Keep میں تیزی سے ایک نیا نوٹ تخلیق کریں</translation>
 <translation id="4855395119669662878">آپ کا منتظم آپ کی فائلز کو <ph name="CLOUD_PROVIDER" /> میں <ph name="DATE_TIME" /> بجے اپ لوڈ کرنا شروع کر دے گا۔ اپنے آلے کو اس وقت تک منسلک رکھیں جب تک آپ کی فائل اپ لوڈ مکمل نہ ہو جائے۔ اپ لوڈ کے دوران، آپ صرف مقامی فائلز پڑھ سکیں گے۔</translation>
@@ -2447,6 +2449,7 @@
 <translation id="5053116470141135293">‏آپ کی اصل تفصیلات کی حفاظت کے لیے جب آپ اس کارڈ سے چیک آؤٹ کریں گے تو ایک ورچوئل کارڈ نمبر پُر کیا جائے گا۔ ‫Google والٹ میں نظم کریں۔ <ph name="IDS_AUTOFILL_VIRTUAL_CARD_ENROLLMENT_LEARN_MORE_LINK_LABEL" /></translation>
 <translation id="5056425809654826431">{NUM_FILES,plural, =1{اس فائل کو قریبی آلات کے ساتھ اشتراک کا استعمال کرتے ہوئے بھیجنے کے لیے اپنے آلے پر <ph name="DISK_SPACE_SIZE" /> جگہ خالی کریں}other{ان فائلز کو قریبی آلات کے ساتھ اشتراک کا استعمال کرتے ہوئے بھیجنے کے لیے اپنے آلے پر <ph name="DISK_SPACE_SIZE" /> جگہ خالی کریں}}</translation>
 <translation id="5056587122125565772">تصویر تخلیق کریں</translation>
+<translation id="5056908537436373373">ونڈو <ph name="WINDOW_INDEX" /> (1 ٹیب) کو ایک نئی ونڈو میں کھولیں</translation>
 <translation id="505757197798929356">کھولنے کی وجہ فراہم کریں (درکار ہے)</translation>
 <translation id="5058282932481719070">ترتیبات میں بہتر کردہ آٹو فل خصوصیت کے بارے میں مزید جانیں</translation>
 <translation id="5061227663725596739">کیا آپ کا مطلب <ph name="LOOKALIKE_DOMAIN" /> ہے؟</translation>
@@ -2912,7 +2915,6 @@
 <translation id="5826507051599432481">‏عام نام (CN)</translation>
 <translation id="5830698870816298009">کیمرے کا استعمال اور نقل و حرکت</translation>
 <translation id="5831217499016131155">‏‫Google والٹ</translation>
-<translation id="5832976493438355584">مقفل</translation>
 <translation id="5837220895135257862">دوبارہ کوشش کرنے سے پہلے <ph name="CLOUD_PROVIDER" /> میں جگہ خالی کریں</translation>
 <translation id="5838278095973806738">اس سائٹ پر آپ کو کوئی حساس معلومات (مثلاً، پاس ورڈز یا کریڈٹ کارڈز) درج نہیں کرنا چاہیے، کیوںکہ اسے حملہ آور چوری کر سکتے ہیں۔</translation>
 <translation id="5838732667866024867">آپ گراف پر قیمت کی تبدیلیوں کا جائزہ لینے کے لیے بائیں/دائیں تیر کا استعمال کر سکتے ہیں</translation>
@@ -2953,7 +2955,6 @@
 <translation id="5902204772823742902">‏‫Google والٹ میں ڈرائیونگ لائسنس کو محفوظ طریقے سے شامل کریں</translation>
 <translation id="5903264686717710770">عنوان:</translation>
 <translation id="5905671155741555195">‏آپ کے دفتر کا پتہ Google Maps میں تلاش کے مزید متعلقہ نتائج اور ڈائریکشنز جیسی تمام Google سروسز پر کام کرنے میں آپ کی مدد کر سکتا ہے۔ آپ <ph name="BEGIN_LINK" />اپنے Google اکاؤنٹ <ph name="ACCOUNT" /> میں<ph name="END_LINK" /> اپنے پتے میں ترمیم یا حذف کر سکتے ہیں۔</translation>
-<translation id="5908541034548427511"><ph name="TYPE_1" /> (مطابقت پذیری کردہ)</translation>
 <translation id="5910140988253729859">آٹو فل کالعدم کریں</translation>
 <translation id="5911110632211230665">فائل کھولنے کو مسدود کیا گیا</translation>
 <translation id="5912796581727968237">‏‫Google والٹ کھولیں</translation>
@@ -3023,7 +3024,6 @@
 <translation id="6018650639991193045">‏Chrome ترتیبات میں جا کر اپنے براؤزنگ کی سرگزشت، کوکیز، cache وغیرہ کو حذف کریں</translation>
 <translation id="6019118530636932154">‏‫Google Apps اسکرپٹ</translation>
 <translation id="6023960830218262456">‏ویڈیو کو OneDrive میں محفوظ نہیں کیا جا سکتا</translation>
-<translation id="6025416945513303461"><ph name="TYPE_1" />، <ph name="TYPE_2" />، <ph name="TYPE_3" /> (مطابقت پذیری کردہ)</translation>
 <translation id="6025471531651464742">فائلز شامل کریں</translation>
 <translation id="6028591542479806248">موبائل اور ای میل کی اطلاعات کا نظم کریں</translation>
 <translation id="6029805223627823735"><ph name="LAUNCH_ISOLATED_FOCUSED_FRIENDLY_MATCH_TEXT" />، نجی طور پر براؤز کرنے کے لیے ایک نئی الگ تھلگ ونڈو کھولنے کی خاطر ٹیب، پھر اینٹر دبائیں</translation>
@@ -3187,6 +3187,7 @@
 <translation id="6284292079994426700">‏‎26 x 38 انچ</translation>
 <translation id="6284517535531159884">تغیرات سیڈ کی قسم</translation>
 <translation id="6287197303017372967">نیویگیشن خصوصیت کا استعمال کرتے ہوئے موڈ در موڈ ڈائریکشنز رہنمائی کے ساتھ اپنی منزل کی ڈائریکشنز حاصل کریں۔</translation>
+<translation id="6287497864845330943">ونڈو <ph name="WINDOW_NUMBER" /> · <ph name="NUM_TABS" /> ٹیبز</translation>
 <translation id="628877850550444614">رعایت مل گئی</translation>
 <translation id="6289939620939689042">صفحے کا رنگ</translation>
 <translation id="6292819926564202163">‏Chrome میں آپ کا سرچ انجن</translation>
@@ -3225,6 +3226,7 @@
 <translation id="6342069812937806050">ابھی ابھی</translation>
 <translation id="6342171901363060580">‏آپ یہ وارننگ اس لیے دیکھ رہے ہیں کیونکہ یہ سائٹ HTTPS کو سپورٹ نہیں کرتی ہے اور آپ پوشیدگی وضع میں ہیں۔ <ph name="LEARN_MORE" /></translation>
 <translation id="634500758737709758">ڈائریکشنز</translation>
+<translation id="6345664705388712774">اپنی تلاش میں تصاویر شامل کریں</translation>
 <translation id="6348220984832452017">فعال تغیرات</translation>
 <translation id="6349101878882523185"><ph name="APP_NAME" /> انسٹال کریں</translation>
 <translation id="6350739641326887427">‏‫Pix کوڈ کو کاپی اور پیسٹ کیے بغیر ادائیگی کریں۔ <ph name="BEGIN_LINK1" />اس کے کام کرنے کا طریقہ دیکھیں<ph name="END_LINK1" /></translation>
@@ -3506,6 +3508,7 @@
 <translation id="6834757537110528125">یہ سائٹ محفوظ کنکشن کو سپورٹ نہیں کرتی ہے</translation>
 <translation id="6841864657731852591">گریوور سلنڈر</translation>
 <translation id="6842196666980060516">‏‎184 x 260 ملی میٹر</translation>
+<translation id="6843919992766261684">آئندہ، <ph name="ISSUER" /> اس ای میل کی خودکار طور پر توثیق کرنا بند کر دے گا</translation>
 <translation id="6844746916504777213">ان سائٹس کا کبھی اشتراک نہ کریں</translation>
 <translation id="6844998850832008753">اس وقت ہینڈ ٹریکنگ کی اجازت ہے</translation>
 <translation id="6849023911358004088">‏سیکیورٹی کی ترتیبات کا نظم کریں بٹن، Chrome کی ترتیبات میں محفوظ براؤزنگ اور بہت کچھ کا نظم کرنے کے لیے فعال کریں</translation>
@@ -3616,6 +3619,7 @@
 <translation id="7013835112918108252">آپ کے ماؤس کو مقفل کرنے اور استعمال کرنے کے لیے کہہ سکتی ہے</translation>
 <translation id="7013844825046560088">‏‫Chrome لاگ کرتا ہے کہ آپ اس خصوصیت کو کیسے استعمال کرتے ہیں، جیسے کہ آپ کی درخواستیں اور آپ کا رویہ جب آپ تجاویز کو قبول کرتے ہیں یا نظر انداز کرتے ہیں</translation>
 <translation id="7014741021609395734">زوم کی سطح</translation>
+<translation id="7016016144157344115">ونڈو <ph name="WINDOW_NUMBER" /> · 1 ٹیب</translation>
 <translation id="7016992613359344582">یہ چارجز ایک بار یا بار بار عائد ہوسکتے ہیں اور ہو سکتا ہے کہ واضح نہ ہوں۔</translation>
 <translation id="7020464868401003526">‏شارٹ کٹ کا URL <ph name="MAX_LENGTH" /> حروف کی زیادہ سے زیادہ اجازت شدہ لمبائی سے زیادہ ہے۔</translation>
 <translation id="7020581144940000377">تخمینی مقام کا استعمال کریں</translation>
@@ -3656,6 +3660,7 @@
 <translation id="7083258188081898530">ٹرے 9</translation>
 <translation id="70846382339153529">‏‫OpenDocument ٹیکسٹ</translation>
 <translation id="7086090958708083563">صارف کے ذریعے اپ لوڈ کی درخواست کی گئی</translation>
+<translation id="7087807086191250928">‏‫Gemini غلطیاں کر سکتا ہے۔ اصل ماخذ کا جائزہ لینے کے لیے تجویز کو دیر تک دبائیں اور یقینی بنائیں کہ یہ معلومات درست ہے۔</translation>
 <translation id="7089745480771070611">سائیڈ پینل میں کھلتا ہے</translation>
 <translation id="7090698782953528257">ریاضیاتی مساوات کو ویژوئلائز کرنے اور منحنی خطوط کی شکل دیکھنے کے لیے فنکشن کا گراف بنانے میں میری مدد کریں</translation>
 <translation id="7092087596499105699">آپ کے منتظم نے آپ کی تنظیم کی نجی ویب ایپلیکیشنز تک رسائی کی حفاظت کے لیے محفوظ گیٹ وے کنیکٹر کو کنفیگر کیا ہے۔ یہ رسائی کی توثیق کے لیے آپ کی ورق پروفائل سے ڈیٹا استعمال کر سکتا ہے۔</translation>
@@ -3743,7 +3748,6 @@
 <translation id="7240120331469437312">سرٹیفیکیٹ موضوع کا متبادل نام</translation>
 <translation id="7243010569062352439"><ph name="PASSWORDS" />، <ph name="SIGNIN_DATA" /></translation>
 <translation id="7243771829620208687">RA0</translation>
-<translation id="7244061187185055290">چند الفاظ میں اس چیز کی وضاحت کریں جسے آپ تلاش کر رہے ہیں</translation>
 <translation id="7247459554233215758">کارڈ کی تفصیلات کو چیک آؤٹ میں شامل کرنے کے لیے ان پر تھپتھپائیں</translation>
 <translation id="7250174481516136841">کارڈ کے فوائد کے بارے میں <ph name="BEGIN_LINK" />مزید جانیں<ph name="END_LINK" /></translation>
 <translation id="7251437084390964440">‏نیٹ ورک کنفیگریشن ONC معیار کی تعمیل نہیں کرتی ہے۔ کنفیگریشن کے حصوں کو درآمد نہیں کیا جا سکتا ہے۔
@@ -4086,6 +4090,7 @@
 <translation id="7765158879357617694">منتقل کریں</translation>
 <translation id="7766518757692125295">اسکرٹ</translation>
 <translation id="776749070095465053">فیبرک</translation>
+<translation id="7770247511810814330">اجازت ہٹائیں</translation>
 <translation id="7772659560036894129">پروڈکٹ کے نام</translation>
 <translation id="7773005668374414287">اسی ترتیب میں، صفحات کا رُخ اوپر کی جانب</translation>
 <translation id="7779418012194492374"><ph name="DEVICE_NAME" /> کیلئے رسائی کو منسوخ کریں</translation>
@@ -4164,6 +4169,7 @@
 <translation id="7911651285409665023">بند کریں اور "<ph name="TAB_TITLE" />" پر واپس جائیں</translation>
 <translation id="7912924955815015552">‏‫Safari سے درآمد کردہ</translation>
 <translation id="7916162853251942238">فلیکسو بیس</translation>
+<translation id="7916802424606434188">ونڈو <ph name="WINDOW_INDEX" /> (<ph name="NUM_TABS" /> ٹیبز) کو ایک نئی ونڈو میں کھولیں</translation>
 <translation id="791698251820376781">آپ کی تنظیم آپ کو سائن ان کرنے کی اجازت نہیں دیتی ہے</translation>
 <translation id="7927046851848613453">‏آپ جو صفحات دیکھتے ہیں ان سے ٹکٹس، ایونٹس اور دیگر معلومات محفوظ کریں — نہ صرف وہ فارمز جو آپ پُر کرتے ہیں۔ پھر اپنے پاسز تک فوری رسائی حاصل کریں، جیسے ایونٹ کے ٹکٹس اور لائلٹی کارڈز۔ آپ کی محفوظ کردہ معلومات آپ کے آلات اور Google پروڈکٹس پر ظاہر ہو سکتی ہے۔</translation>
 <translation id="7930282586031445870">ابھی خریدیں، ادائیگی بعد میں کریں کی سروس کی شرائط کی اسکرین بند ہے۔</translation>
@@ -4197,7 +4203,6 @@
 <translation id="7961015016161918242">کبھی نہیں</translation>
 <translation id="7961493403319780137">‏اس خصوصیت کے بارے میں مزید جانیں - Gmail سے توثیقی کوڈز کو آٹو فل کریں</translation>
 <translation id="7962467575542381659">پلیٹ فارم مشین</translation>
-<translation id="796439090588610411">‏‫Chrome تعاون یافتہ سائٹس پر اس ای میل کی خودکار طور پر تصدیق کرنا بند کر دے گا۔</translation>
 <translation id="7966803981046576691">جاب اکاؤنٹ کی قسم</translation>
 <translation id="7967973398323409409">آپ کی آٹو فل کردہ معلومات کو کوئی نہیں دیکھ سکتا</translation>
 <translation id="79682505114836835">قدر "<ph name="VALUE" />" ایک غلط ہیکس رنگ ہے۔</translation>
@@ -4323,6 +4328,7 @@
 <translation id="8199437620497683918">آپٹیکل ڈسک (گلوسی)</translation>
 <translation id="8202097416529803614">آرڈر کا خلاصہ</translation>
 <translation id="8202370299023114387">تصادم</translation>
+<translation id="8203105157044679380">‏‫Google تلاش پینل</translation>
 <translation id="8208363704094329105">‏‎300 x 400 ملی میٹر</translation>
 <translation id="8208629719488976364">‏آپ کے پرنٹ کردہ صفحات کا مواد اور آپ کے پرنٹر کے بارے میں معلومات کو تجزیہ کی خاطر Google کلاؤڈ یا فریقین ثالث کو بھیجا جاتا ہے۔ مثال کے طور پر، اسے حساس ڈیٹا کے لیے اسکین کیا جا سکتا ہے اور کمپنی کی پالیسیوں کی بنیاد پر اسٹور کیا جا سکتا ہے اور یہ آپ کے منتظم کو دکھائی دے سکتی ہے۔</translation>
 <translation id="8210490490377416373">پالیسی کا نام منتخب کریں</translation>
@@ -4480,7 +4486,6 @@
 <translation id="8446884382197647889">مزید جانیں</translation>
 <translation id="8449036207308062757">اسٹوریج کا نظم کریں</translation>
 <translation id="8449155699563577224">‏‎17 x 24 انچ</translation>
-<translation id="8449513475775663994">تصدیق شدہ ای میل ہٹائیں؟</translation>
 <translation id="8449836157089738489">سبھی کو نئے ٹیب گروپ میں کھولیں</translation>
 <translation id="8451518040456311377">شناختی دستاویزات کو محفوظ کریں اور پُر کریں</translation>
 <translation id="84561192812921051">‏آپ کا منتظم آپ کی پروفائل اور براؤزر میں دور سے تبدیلیاں کر سکتا ہے، رپورٹنگ کے ذریعے براؤزر کے بارے میں معلومات کا تجزیہ کر سکتا ہے اور دیگر ضروری ٹاسکس انجام دے سکتا ہے۔ اس آلے پر ہونے والی سرگرمی کا نظم Chrome سے باہر بھی کیا جا سکتا ہے۔  <ph name="BEGIN_LINK" />مزید جانیں<ph name="END_LINK" /></translation>

@@ -20,6 +20,8 @@
 #include "chrome/browser/accessibility/phrase_segmentation/dependency_parser_model_loader.h"
 #include "chrome/browser/accessibility/phrase_segmentation/dependency_parser_model_loader_factory.h"
 #include "chrome/browser/dom_distiller/dom_distiller_service_factory.h"
+#include "chrome/browser/feedback/public/feedback_source.h"
+#include "chrome/browser/feedback/show_feedback_page.h"
 #include "chrome/browser/language/language_model_manager_factory.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/screen_ai/screen_ai_service_router.h"
@@ -38,6 +40,7 @@
 #include "chrome/common/read_anything/read_anything.mojom.h"
 #include "chrome/common/read_anything/read_anything_util.h"
 #include "chrome/common/webui_url_constants.h"
+#include "chrome/grit/generated_resources.h"
 #include "components/dom_distiller/content/browser/distiller_javascript_utils.h"
 #include "components/dom_distiller/content/browser/distiller_page_web_contents.h"
 #include "components/dom_distiller/core/distiller_page.h"
@@ -77,6 +80,7 @@
 #include "ui/accessibility/ax_mode.h"
 #include "ui/accessibility/ax_node_id_forward.h"
 #include "ui/accessibility/ax_tree_update.h"
+#include "ui/base/l10n/l10n_util.h"
 #include "ui/gfx/geometry/size.h"
 #include "url/gurl.h"
 #include "url/origin.h"
@@ -107,7 +111,7 @@ using read_anything::mojom::UntrustedPage;
 using read_anything::mojom::UntrustedPageHandler;
 using read_anything::mojom::VoicePackInstallationState;
 
-// A helper class that orchestrates page distillation using the
+// A helper class that orchestrates Readability page distillation using the
 // DomDistillerService.
 //
 // It triggers distillation via StartDistillation() and implements the
@@ -118,12 +122,13 @@ using read_anything::mojom::VoicePackInstallationState;
 // outstanding request, ensuring that only one distillation request is active
 // at any given time. Once distillation completes, it forwards the resulting
 // article to the enclosing ReadAnythingUntrustedPageHandler.
-class ReadAnythingUntrustedPageHandler::DomDistillerDelegate
+class ReadAnythingUntrustedPageHandler::ReadabilityDistillerDelegate
     : public dom_distiller::ViewRequestDelegate {
  public:
-  explicit DomDistillerDelegate(ReadAnythingUntrustedPageHandler* handler)
+  explicit ReadabilityDistillerDelegate(
+      ReadAnythingUntrustedPageHandler* handler)
       : handler_(handler) {}
-  ~DomDistillerDelegate() override = default;
+  ~ReadabilityDistillerDelegate() override = default;
 
   void StartDistillation(dom_distiller::DomDistillerService* service,
                          content::WebContents* contents) {
@@ -159,11 +164,6 @@ class ReadAnythingUntrustedPageHandler::DomDistillerDelegate
     viewer_handle_.reset();
   }
 
-  void OnArticleUpdated(
-      dom_distiller::ArticleDistillationUpdate article_update) override {
-    // Unused.
-  }
-
  private:
   raw_ptr<ReadAnythingUntrustedPageHandler> handler_;
   std::unique_ptr<dom_distiller::ViewerHandle> viewer_handle_;
@@ -195,6 +195,9 @@ constexpr int PDF_LOAD_DELAY_MS = 1000;
 
 // Prefix definition for logging.
 constexpr char kReadAnythingPrefix[] = "Read Anything";
+
+// Category tag for feedback reports submitted from Reading Mode.
+constexpr char kFeedbackCategoryTag[] = "reading_mode";
 
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 // chrome://whats-new renders its content in a single https://www.google.com
@@ -512,7 +515,7 @@ ReadAnythingUntrustedPageHandler::ReadAnythingUntrustedPageHandler(
           ISOLATED_WORLD_ID_CHROME_INTERNAL);
     }
 
-    distiller_delegate_ = std::make_unique<DomDistillerDelegate>(this);
+    distiller_delegate_ = std::make_unique<ReadabilityDistillerDelegate>(this);
   }
 
   // Enable accessibility for the top level render frame and all descendants.
@@ -938,9 +941,7 @@ bool ReadAnythingUntrustedPageHandler::IsObservingTree(
     return false;
   }
 
-  content::WebContents* contents = !!pdf_observer_
-                                       ? pdf_observer_->web_contents()
-                                       : main_observer_->web_contents();
+  content::WebContents* contents = GetWebContents();
 
   if (!contents) {
     return false;
@@ -1043,6 +1044,32 @@ void ReadAnythingUntrustedPageHandler::OnTranslationRequested() {
                                      /*triggered_from_menu=*/true);
 }
 
+void ReadAnythingUntrustedPageHandler::OnSendFeedback() {
+  if (!features::IsReadAnythingSendFeedbackEnabled()) {
+    receiver_.ReportBadMessage("Send feedback entry point not enabled");
+    return;
+  }
+
+  if (!HasTransientUserActivation()) {
+    return;
+  }
+
+  if (!tab_->IsActivated() || !tab_->GetBrowserWindowInterface()) {
+    return;
+  }
+
+  // TODO(crbug.com/579419628): Use chrome::CanShowFeedback(profile_) via
+  // ReadAnythingUntrustedUI loadTimeData to hide the send feedback entry point
+  // when feedback is disabled by policy.
+  chrome::ShowFeedbackPage(
+      tab_->GetBrowserWindowInterface(), feedback::kFeedbackSourceReadingMode,
+      /*description_template=*/std::string(),
+      /*description_placeholder_text=*/
+      l10n_util::GetStringUTF8(IDS_READING_MODE_FEEDBACK_PLACEHOLDER),
+      /*category_tag=*/kFeedbackCategoryTag,
+      /*extra_diagnostics=*/std::string());
+}
+
 void ReadAnythingUntrustedPageHandler::OnImagesEnabledChanged(bool enabled) {
   profile_->GetPrefs()->SetBoolean(
       prefs::kAccessibilityReadAnythingImagesEnabled, enabled);
@@ -1139,9 +1166,7 @@ void ReadAnythingUntrustedPageHandler::OnReadAloudAudioStateChange(
   }
   // Show the tab audio icon when read aloud is playing, and hide it when it
   // stops playing.
-  content::WebContents* contents = !!pdf_observer_
-                                       ? pdf_observer_->web_contents()
-                                       : main_observer_->web_contents();
+  content::WebContents* contents = GetWebContents();
   if (contents) {
     if (playing) {
       audible_closure_ = contents->MarkAudible();
@@ -1385,7 +1410,7 @@ void ReadAnythingUntrustedPageHandler::RequestReadabilityDistillation(
   // callback. Resetting replies (kIneligible, "", "") if distillation never
   // started.
   readability_callback_ = std::move(wrapped_callback);
-  if (!RequestDomDistillerDistillation(tab_->GetContents())) {
+  if (!MaybeStartReadabilityDistillation(tab_->GetContents())) {
     readability_callback_.Reset();
   }
 }
@@ -1400,8 +1425,8 @@ void ReadAnythingUntrustedPageHandler::ResetReadabilityState() {
   if (distiller_delegate_) {
     distiller_delegate_->CancelDistillation();
   }
-  dom_distiller_title_.reset();
-  dom_distiller_content_.reset();
+  readability_title_.reset();
+  readability_content_.reset();
   readability_distillation_tree_change_start_time_ = base::TimeTicks();
 }
 
@@ -1723,9 +1748,7 @@ void ReadAnythingUntrustedPageHandler::SetUpPdfObserver() {
 
 void ReadAnythingUntrustedPageHandler::CheckIfActiveAXTreeChangedToPdf() {
 #if BUILDFLAG(ENABLE_PDF)
-  content::WebContents* contents = !!pdf_observer_
-                                       ? pdf_observer_->web_contents()
-                                       : main_observer_->web_contents();
+  content::WebContents* contents = GetWebContents();
   if (!IsPdfContents(contents, !!pdf_observer_)) {
     return;
   }
@@ -1764,9 +1787,7 @@ void ReadAnythingUntrustedPageHandler::OnActiveAXTreeIDChanged() {
 
   is_pdf_with_frame_ = false;
 
-  content::WebContents* contents = !!pdf_observer_
-                                       ? pdf_observer_->web_contents()
-                                       : main_observer_->web_contents();
+  content::WebContents* contents = GetWebContents();
   if (!contents) {
     VLOG(1) << "Sending unknown tree because no contents. Used pdf: "
             << !!pdf_observer_;
@@ -1844,11 +1865,11 @@ void ReadAnythingUntrustedPageHandler::OnActiveAXTreeIDChanged() {
     // Now that the renderer is prepped, request distillation. If this fails
     // synchronously, the renderer will correctly fall back to Screen2x for the
     // *new* tree.
-    RequestDomDistillerDistillation(contents);
+    MaybeStartReadabilityDistillation(contents);
   }
 }
 
-bool ReadAnythingUntrustedPageHandler::RequestDomDistillerDistillation(
+bool ReadAnythingUntrustedPageHandler::MaybeStartReadabilityDistillation(
     content::WebContents* content) {
   if (!content || !features::IsReadAnythingWithReadabilityEnabled() ||
       features::IsReadAnythingReadAloudPhraseHighlightingEnabled() ||
@@ -1954,36 +1975,36 @@ void ReadAnythingUntrustedPageHandler::ProcessDistilledArticle(
         !is_pdf_with_frame_ &&
         !features::IsReadAnythingReadAloudPhraseHighlightingEnabled());
   if (article_proto && article_proto->pages_size() > 0) {
-    dom_distiller_title_ = article_proto->title();
+    readability_title_ = article_proto->title();
 
     std::string full_html;
     for (const auto& page : article_proto->pages()) {
       full_html.append(page.html());
     }
-    dom_distiller_content_ = full_html;
+    readability_content_ = full_html;
 
     // If distillation successfully produced content, update the distillation
     // state and notify the renderer.
-    if (dom_distiller_content()) {
+    if (readability_content()) {
       // `readability_callback_` Set only for renderer-requested distillations.
       if (readability_callback_) {
-        const std::string& content = dom_distiller_content().value();
+        const std::string& content = readability_content().value();
         std::move(readability_callback_)
             .Run(content.empty() ? read_anything::mojom::
                                        ReadabilityDistillationResult::kEmpty
                                  : read_anything::mojom::
                                        ReadabilityDistillationResult::kSuccess,
-                 dom_distiller_title().value_or(""), content);
+                 readability_title().value_or(""), content);
       }
       if (!features::IsReadAnythingDistillerRefactorEnabled()) {
         page_->OnReadabilityDistillationStateChanged(
             read_anything::mojom::ReadAnythingDistillationState::
                 kDistillationWithContent);
-        page_->UpdateContent(dom_distiller_title().value_or(""),
-                             dom_distiller_content().value());
+        page_->UpdateContent(readability_title().value_or(""),
+                             readability_content().value());
       }
       if (features::IsReadAnythingDistillationQualityEvaluationEnabled()) {
-        EvaluateDistillationQuality(dom_distiller_content().value());
+        EvaluateDistillationQuality(readability_content().value());
       }
       if (!readability_distillation_tree_change_start_time_.is_null()) {
         base::UmaHistogramMediumTimes(

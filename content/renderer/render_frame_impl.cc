@@ -1108,8 +1108,6 @@ void FillMiscNavigationParams(
             cross_origin_isolation_key));
   }
 
-  navigation_params->reduced_accept_language =
-      WebString::FromAscii(commit_params.reduced_accept_language);
   navigation_params->enabled_client_hints.reserve(
       commit_params.enabled_client_hints.size());
   for (auto enabled_hint : commit_params.enabled_client_hints) {
@@ -4848,9 +4846,10 @@ void RenderFrameImpl::DidObserveUserInteraction(
   }
 }
 
-void RenderFrameImpl::DidChangeCpuTiming(base::TimeDelta time) {
+void RenderFrameImpl::DidChangeCpuTiming(base::TimeDelta time,
+                                         base::TimeDelta ad_time) {
   for (auto& observer : observers_) {
-    observer.DidChangeCpuTiming(time);
+    observer.DidChangeCpuTiming(time, ad_time);
   }
 }
 

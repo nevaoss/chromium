@@ -9,6 +9,7 @@
 #include "chrome/browser/file_select_helper.h"
 #include "chrome/browser/glic/host/guest_util.h"
 #include "chrome/browser/glic/public/features.h"
+#include "chrome/browser/glic/public/glic_enabling.h"
 #include "chrome/browser/glic/public/glic_keyed_service.h"
 #include "chrome/browser/glic/public/glic_keyed_service_factory.h"
 #include "chrome/browser/glic/widget/web_contents_delegate_util.h"
@@ -28,6 +29,7 @@
 #include "third_party/blink/public/mojom/page/draggable_region.mojom.h"
 #include "ui/base/interaction/element_identifier.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
+#include "ui/base/mojom/window_open_disposition.mojom.h"
 #include "ui/color/color_variant.h"
 #include "ui/events/event_observer.h"
 #include "ui/events/keycodes/keyboard_codes.h"
@@ -94,6 +96,14 @@ void GlicView::RunFileChooser(
 bool GlicView::CanDragEnter(content::WebContents* source,
                             const content::DropData& data,
                             blink::DragOperationsMask operations_allowed) {
+  // File upload is unavailable until the user completes the FRE; mirror the
+  // disabled "+" upload menu by rejecting drags too.
+  if (web_contents() &&
+      !GlicEnabling::HasConsentedForProfile(
+          Profile::FromBrowserContext(web_contents()->GetBrowserContext()))) {
+    return false;
+  }
+
   if (!base::FeatureList::IsEnabled(features::kGlicDragAndDropFileUpload)) {
     return false;
   }
@@ -195,7 +205,7 @@ void GlicView::DraggableRegionsChanged(
 bool GlicView::HandleWindowCreation(
     content::RenderFrameHost* opener,
     const GURL& target_url,
-    WindowOpenDisposition disposition,
+    ui::mojom::WindowOpenDisposition disposition,
     const blink::mojom::WindowFeatures& features) {
   return MaybeHandleGlicWindowCreation(opener, target_url, disposition,
                                        features);

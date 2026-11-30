@@ -9,7 +9,6 @@
 #include "chrome/browser/android/collection_storage_observer_factory_android.h"
 #include "chrome/browser/android/storage_restore_orchestrator_factory_android.h"
 #include "chrome/browser/android/tab_state_storage_service_factory.h"
-#include "components/tabs/public/android/jni_conversion.h"
 #include "third_party/jni_zero/jni_zero.h"
 
 // Must come after all headers that specialize FromJniType() / ToJniType().
@@ -26,12 +25,6 @@ StorageCollectionSynchronizerAndroid::StorageCollectionSynchronizerAndroid(
 
 StorageCollectionSynchronizerAndroid::~StorageCollectionSynchronizerAndroid() =
     default;
-
-void StorageCollectionSynchronizerAndroid::FullSave(
-    JNIEnv* env,
-    base::OnceClosure callback) {
-  synchronizer_.FullSave(std::move(callback));
-}
 
 void StorageCollectionSynchronizerAndroid::SaveStructureSnapshot(
     JNIEnv* env,

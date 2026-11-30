@@ -6,6 +6,7 @@
 
 #include "base/functional/bind.h"
 #include "base/test/scoped_feature_list.h"
+#include "build/branding_buildflags.h"
 #include "chrome/browser/autocomplete/aim_eligibility_service_factory.h"
 #include "chrome/browser/new_tab_page/prefs/ntp_pref_names.h"
 #include "chrome/browser/search_engines/template_url_service_factory.h"
@@ -25,8 +26,6 @@
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "third_party/omnibox_proto/lhs_rail_config.pb.h"
-#include "ui/native_theme/mock_os_settings_provider.h"
-#include "ui/native_theme/native_theme.h"
 #include "url/gurl.h"
 
 namespace {
@@ -224,40 +223,32 @@ TEST_F(NewTabPageUITest, ShortcutsAutoRemovalDisabledPref_Set_True) {
   EXPECT_TRUE(prefs->GetBoolean(ntp_prefs::kNtpShortcutsAutoRemovalDisabled));
 }
 
-TEST_F(NewTabPageUITest,
-       GetLoadTimeData_ExpandedLhsUrlIncludesColorSchemeAndLocale) {
+TEST_F(NewTabPageUITest, GetLoadTimeData_ExpandedLhsUrlParameters) {
   variations::test::ScopedVariationsIdsProvider scoped_variations_ids_provider(
       variations::VariationsIdsProvider::Mode::kUseSignedInState);
   TemplateURLServiceFactory::GetInstance()->SetTestingFactoryAndUse(
       &profile(),
       base::BindRepeating(&TemplateURLServiceFactory::BuildInstanceFor));
   ScopedBrowserLocale scoped_locale("he");
-  ui::MockOsSettingsProvider os_settings_provider;
 
-  for (const auto& [color_scheme, expected_cs] :
-       {std::pair{ui::NativeTheme::PreferredColorScheme::kLight, "0"},
-        std::pair{ui::NativeTheme::PreferredColorScheme::kDark, "1"}}) {
-    os_settings_provider.SetPreferredColorScheme(color_scheme);
-    base::DictValue load_time_data = NewTabPageUI::GetLoadTimeData(
-        &profile(), /*session_allows_drag_and_drop=*/false);
+  base::DictValue load_time_data = NewTabPageUI::GetLoadTimeData(
+      &profile(), /*session_allows_drag_and_drop=*/false);
 
-    const std::string* url_str = load_time_data.FindString("expandedLhsUrl");
-    ASSERT_NE(nullptr, url_str);
-    GURL url(*url_str);
-    ASSERT_TRUE(url.is_valid());
+  const std::string* url_str = load_time_data.FindString("expandedLhsUrl");
+  ASSERT_NE(nullptr, url_str);
+  GURL url(*url_str);
+  ASSERT_TRUE(url.is_valid());
 
-    std::string cs_value;
-    EXPECT_TRUE(net::GetValueForKeyInQuery(url, "cs", &cs_value));
-    EXPECT_EQ(expected_cs, cs_value);
+  std::string cs_value;
+  EXPECT_FALSE(net::GetValueForKeyInQuery(url, "cs", &cs_value));
 
-    std::string csui_value;
-    EXPECT_TRUE(net::GetValueForKeyInQuery(url, "csui", &csui_value));
-    EXPECT_EQ("3", csui_value);
+  std::string csui_value;
+  EXPECT_TRUE(net::GetValueForKeyInQuery(url, "csui", &csui_value));
+  EXPECT_EQ("3", csui_value);
 
-    std::string hl_value;
-    EXPECT_TRUE(net::GetValueForKeyInQuery(url, "hl", &hl_value));
-    EXPECT_EQ("he", hl_value);
-  }
+  std::string hl_value;
+  EXPECT_TRUE(net::GetValueForKeyInQuery(url, "hl", &hl_value));
+  EXPECT_EQ("he", hl_value);
 }
 
 TEST_F(NewTabPageUITest, GetLoadTimeData_LhsRailConfig) {
@@ -274,12 +265,21 @@ TEST_F(NewTabPageUITest, GetLoadTimeData_LhsRailConfig) {
   ON_CALL(*mock_aim_service, IsAimEligible())
       .WillByDefault(testing::Return(true));
 
-  // 1. When GetLhsRailConfig() returns nullptr, lhsRailConfig is not set.
+  // 1. In non-hybrid mode (default), when GetLhsRailConfig() returns nullptr,
+  // lhsRailConfig is not set, while enableThreadsRail remains enabled on
+  // branded builds.
   ON_CALL(*mock_aim_service, GetLhsRailConfig())
       .WillByDefault(testing::Return(nullptr));
   base::DictValue load_time_data_empty = NewTabPageUI::GetLoadTimeData(
       &profile(), /*session_allows_drag_and_drop=*/false);
   EXPECT_EQ(load_time_data_empty.FindDict("lhsRailConfig"), nullptr);
+#if BUILDFLAG(GOOGLE_CHROME_BRANDING)
+  EXPECT_TRUE(
+      load_time_data_empty.FindBool("enableThreadsRail").value_or(false));
+#else
+  EXPECT_FALSE(
+      load_time_data_empty.FindBool("enableThreadsRail").value_or(true));
+#endif
 
   // 2. When GetLhsRailConfig() returns a populated config, lhsRailConfig is
   // serialized with items (including resolved targetUrl for valid relative
@@ -378,5 +378,62 @@ TEST_F(NewTabPageUITest, GetLoadTimeData_LhsRailConfig) {
       .WillByDefault(testing::Return(false));
   base::DictValue load_time_data_ineligible = NewTabPageUI::GetLoadTimeData(
       &profile(), /*session_allows_drag_and_drop=*/false);
+  EXPECT_EQ(load_time_data_ineligible.FindDict("lhsRailConfig"), nullptr);
+}
+
+TEST_F(NewTabPageUITest,
+       GetLoadTimeData_HybridThreadsRailRequiresLhsRailConfig) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitAndEnableFeatureWithParameters(
+      ntp_features::kNtpThreadsRail,
+      {{ntp_features::kNtpThreadsRailHybridParam.name, "true"}});
+  TemplateURLServiceFactory::GetInstance()->SetTestingFactoryAndUse(
+      &profile(),
+      base::BindRepeating(&TemplateURLServiceFactory::BuildInstanceFor));
+  auto* mock_aim_service =
+      static_cast<testing::NiceMock<MockAimEligibilityService>*>(
+          AimEligibilityServiceFactory::GetInstance()->SetTestingFactoryAndUse(
+              &profile(),
+              base::BindRepeating(&BuildMockAimEligibilityService)));
+  ON_CALL(*mock_aim_service, IsAimEligible())
+      .WillByDefault(testing::Return(true));
+
+  // 1. In hybrid mode, enableThreadsRail is false when GetLhsRailConfig()
+  // returns nullptr.
+  ON_CALL(*mock_aim_service, GetLhsRailConfig())
+      .WillByDefault(testing::Return(nullptr));
+  base::DictValue load_time_data_null_config = NewTabPageUI::GetLoadTimeData(
+      &profile(), /*session_allows_drag_and_drop=*/false);
+  EXPECT_FALSE(
+      load_time_data_null_config.FindBool("enableThreadsRail").value_or(true));
+  EXPECT_EQ(load_time_data_null_config.FindDict("lhsRailConfig"), nullptr);
+
+  // 2. Once GetLhsRailConfig() returns a non-null config, enableThreadsRail is
+  // enabled on branded builds and lhsRailConfig is serialized.
+  omnibox::LhsRailConfig lhs_config;
+  auto* item = lhs_config.add_lhs_items();
+  item->set_name("AI Mode history");
+  ON_CALL(*mock_aim_service, GetLhsRailConfig())
+      .WillByDefault(testing::Return(&lhs_config));
+  base::DictValue load_time_data_with_config = NewTabPageUI::GetLoadTimeData(
+      &profile(), /*session_allows_drag_and_drop=*/false);
+#if BUILDFLAG(GOOGLE_CHROME_BRANDING)
+  EXPECT_TRUE(
+      load_time_data_with_config.FindBool("enableThreadsRail").value_or(false));
+  ASSERT_NE(load_time_data_with_config.FindDict("lhsRailConfig"), nullptr);
+#else
+  EXPECT_FALSE(
+      load_time_data_with_config.FindBool("enableThreadsRail").value_or(true));
+  EXPECT_EQ(load_time_data_with_config.FindDict("lhsRailConfig"), nullptr);
+#endif
+
+  // 3. When the user is not AIM eligible, enableThreadsRail is false even if a
+  // non-null config is cached.
+  ON_CALL(*mock_aim_service, IsAimEligible())
+      .WillByDefault(testing::Return(false));
+  base::DictValue load_time_data_ineligible = NewTabPageUI::GetLoadTimeData(
+      &profile(), /*session_allows_drag_and_drop=*/false);
+  EXPECT_FALSE(
+      load_time_data_ineligible.FindBool("enableThreadsRail").value_or(true));
   EXPECT_EQ(load_time_data_ineligible.FindDict("lhsRailConfig"), nullptr);
 }

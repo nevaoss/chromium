@@ -20,6 +20,8 @@
 #include "chrome/browser/glic/host/glic.mojom.h"
 #include "chrome/browser/glic/public/glic_side_panel_coordinator.h"
 #include "chrome/browser/glic/selection/selection_overlay.mojom.h"
+#include "chrome/browser/selection/feedback_zip_builder.h"
+#include "chrome/browser/selection/metrics_logger.h"
 #include "chrome/browser/selection/mojom/action.mojom-forward.h"
 #include "chrome/browser/selection/suggestion_service.h"
 #include "chrome/browser/ui/lens/overlay_base_controller.h"
@@ -59,6 +61,7 @@ class SelectionOverlayController
     kOther,
     kCloseButton,
     kEscapeKeyPress,
+    kBackgroundClick,
   };
 
   SelectionOverlayController(tabs::TabInterface* tab,
@@ -101,18 +104,21 @@ class SelectionOverlayController
       tabs::TabInterface* tab,
       GlicSharingManagerInternal& sharing_manager,
       mojo::PendingRemote<mojom::CaptureRegionObserver> observer,
-      mojom::TabContextOptionsPtr options);
+      mojom::TabContextOptionsPtr options,
+      bool capture_region_handoff = false);
 
   // Returns whether a new overlay session can start on the current tab,
   // applying to every entry point.
   bool CanStartSession();
 
-  void Show(mojom::TabContextOptionsPtr options);
+  void Show(mojom::TabContextOptionsPtr options,
+            ::selection::EntryPoint entry_point);
   // Shows the overlay with a region pre-selected around `selection_bounds`,
   // which is in screen coordinates.
   void ShowWithSelection(content::RenderFrameHost* selected_frame,
                          const gfx::Rect& selection_bounds,
-                         selection::InteractionOptionsPtr interaction_options);
+                         selection::InteractionOptionsPtr interaction_options,
+                         ::selection::EntryPoint entry_point);
   void Close(CloseReason reason = CloseReason::kOther);
 
   using OverlayClosedCallback = base::OnceCallback<void(CloseReason)>;
@@ -151,11 +157,9 @@ class SelectionOverlayController
   // Asks the panel's web client to take over a session started from the
   // page, when the panel is open: from `ShowImpl()` if it already is, from
   // `OnSidePanelStateChanged()` if it opens mid-session. The client answers
-  // with `CaptureRegion()`, which calls `AdoptSession()`. See
-  // `pending_handoff_`.
+  // with `CaptureRegion()`, which calls `AdoptSession()`.
   void PostHandSessionToPanel();
   void HandSessionToPanel();
-  void OnPendingHandoffPanelState(GlicSidePanelCoordinator::State state);
   void AdoptSession(mojo::PendingRemote<mojom::CaptureRegionObserver> observer);
   // What `SelectionOverlayPage::SetSidePanelOpen()` sends: the panel is
   // showing, or backgrounded and comes back with `tab_`.
@@ -276,7 +280,8 @@ class SelectionOverlayController
       const base::UnguessableToken& region_id,
       uint64_t generation,
       bool complete,
-      std::vector<std::unique_ptr<::selection::Suggestion>> suggestions);
+      std::vector<std::unique_ptr<::selection::Suggestion>> suggestions,
+      ::selection::FeedbackZipBuilder feedback_zip_builder);
   glic::mojom::AdditionalContextPtr CreateAdditionalContext(
       CapturedRegions regions);
 
@@ -327,6 +332,7 @@ class SelectionOverlayController
     // rendered on top of `initial_rgb_screenshot`.
     base::flat_map<base::UnguessableToken, SelectedRegionData> selected_regions;
     std::optional<base::UnguessableToken> active_region_id;
+    ::selection::FeedbackZipBuilder feedback_zip_builder;
     base::OneShotTimer surrounding_text_timer;
     mojo::Remote<selection::SuggestedActionsListener>
         suggested_actions_listener;
@@ -334,6 +340,8 @@ class SelectionOverlayController
     // Subscription for `OverlayBaseController::overlay_web_view_` taking focus.
     // Scoped to the lifetime of that WebView.
     base::CallbackListSubscription overlay_web_view_focus_subscription;
+    // The entry point that started this Smart Selection session.
+    std::optional<::selection::EntryPoint> entry_point;
     std::optional<CloseReason> close_reason;
     // Subscription to the active tab changes of the window that hosts `tab_`.
     base::CallbackListSubscription active_tab_subscription;
@@ -353,24 +361,6 @@ class SelectionOverlayController
 
   // Holds subscriptions for TabInterface callbacks.
   std::vector<base::CallbackListSubscription> tab_subscriptions_;
-
-  // TODO(b/578525278): Remove once the client says which invoke its
-  // `CaptureRegion()` answers. Then no memory is needed here.
-  //
-  // Live while `HandSessionToPanel()` has asked the glic web client for a
-  // capture and the client hasn't answered with `CaptureRegion()` yet. It's
-  // the subscription that also clears it when the panel closes, since the
-  // client drops its capture then.
-  //
-  // This outlives the overlay session on purpose. The client answers later,
-  // sometimes seconds later. If the user dismissed the overlay by then, the
-  // answer looks like a user clicking "+", and without this it would bring
-  // the overlay back. With it, `CaptureRegion()` rejects the answer instead.
-  //
-  // Known gap: if the client drops the invoke (its preflight timed out or the
-  // feature is off etc) and the user then clicks "+" in the same panel session,
-  // that click is rejected once and "+" flips back off.
-  base::CallbackListSubscription pending_handoff_;
 
   // For callbacks that belong to `session_`. Invalidated by `Reset()`.
   base::WeakPtrFactory<SelectionOverlayController> session_weak_factory_{this};

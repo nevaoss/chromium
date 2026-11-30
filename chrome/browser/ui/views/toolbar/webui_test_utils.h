@@ -100,8 +100,16 @@ void PinButton(BrowserWindowInterface* browser,
                views::WebView* web_view,
                const char* pref);
 
-// CSS selector for the WebUI toolbar home button.
+// CSS selectors for WebUI toolbar buttons.
 inline constexpr char kHomeSelector[] = "#home";
+inline constexpr char kReloadButtonSelector[] = "reload-button";
+inline constexpr char kBackSelector[] = "#back";
+inline constexpr char kForwardSelector[] = "#forward";
+inline constexpr char kAvatarSelector[] = "#avatar";
+inline constexpr char kSplitTabsSelector[] = "split-tabs-button";
+inline constexpr char kAppMenuButtonSelector[] = "#app-menu";
+inline constexpr char kBatterySaverSelector[] = "#battery-saver";
+inline constexpr char kMediaSelector[] = "#media";
 
 // Pins Home button and waits for it to become visible in WebUI toolbar.
 WebUIToolbarWebView* SetUpAndPinHomeButton(BrowserWindowInterface* browser);
@@ -193,8 +201,10 @@ std::string DispatchPointerDownAndUp(
     const std::string& pointer_type = "mouse",
     const std::string& opts = "detail: 1, button: 0");
 
-// Counts navigations started in a WebContents, and can assert that none
-// happened.
+// Counts navigations started in the primary main frame of a WebContents, and
+// can assert that none happened. Subframe navigations are ignored, since some
+// pages load subframes on their own, e.g. the One Google Bar on the New Tab
+// page.
 class NavigationCounter : public content::WebContentsObserver {
  public:
   explicit NavigationCounter(content::WebContents* web_contents);

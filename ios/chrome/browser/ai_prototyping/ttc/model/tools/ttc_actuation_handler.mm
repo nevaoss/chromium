@@ -4,8 +4,12 @@
 
 #import "ios/chrome/browser/ai_prototyping/ttc/model/tools/ttc_actuation_handler.h"
 
+#import <stdint.h>
+
+#import <memory>
 #import <optional>
 #import <string>
+#import <string_view>
 #import <utility>
 #import <vector>
 
@@ -15,6 +19,9 @@
 #import "base/memory/raw_ptr.h"
 #import "base/memory/weak_ptr.h"
 #import "base/sequence_checker.h"
+#import "base/strings/strcat.h"
+#import "base/strings/string_util.h"
+#import "base/strings/to_string.h"
 #import "components/actor/core/task_source_info.h"
 #import "components/actor/public/mojom/actor_types.mojom.h"
 #import "components/optimization_guide/proto/features/actions_data.pb.h"
@@ -26,9 +33,11 @@
 #import "ios/chrome/browser/intelligence/actor/model/actor_browser_agent.h"
 #import "ios/chrome/browser/intelligence/actor/model/actor_service.h"
 #import "ios/chrome/browser/intelligence/actor/public/actor_task_intervention_delegate.h"
+#import "ios/chrome/browser/intelligence/actor/public/actor_task_lifecycle_observer.h"
 #import "ios/chrome/browser/intelligence/actor/public/actor_types.h"
 #import "ios/chrome/browser/intelligence/actor/tools/public/actor_tool_types.h"
 #import "ios/chrome/browser/intelligence/actor/tools/utils/actor_browser_utils.h"
+#import "ios/chrome/browser/intelligence/actor/tools/utils/actor_tool_utils.h"
 #import "ios/chrome/browser/shared/model/profile/profile_ios.h"
 #import "ios/chrome/browser/shared/model/web_state_list/browser_util.h"
 #import "ios/web/public/browser_state.h"
@@ -134,17 +143,64 @@ void InjectDataIntoAction(optimization_guide::proto::Action& action,
   }
 }
 
+// Completes `async_entry` with `result_code` and `error_message`.
+void EndActuationAsyncEntry(
+    std::unique_ptr<TTCJournal::PendingAsyncEntry> async_entry,
+    actor::mojom::ActionResultCode result_code,
+    std::string_view error_message) {
+  if (!async_entry) {
+    return;
+  }
+  TTCJournalDetailsBuilder details;
+  details.Add("result_code", static_cast<int64_t>(result_code));
+  if (result_code == actor::mojom::ActionResultCode::kOk) {
+    details.SetSummary("Tool finished: ok");
+  } else {
+    std::string error = error_message.empty() ? base::ToString(result_code)
+                                              : std::string(error_message);
+    details.SetSummary(base::StrCat({"Tool finished: ", error}))
+        .AddError(error);
+  }
+  async_entry->EndEntry(std::move(details).Build());
+}
+
+// Completes `async_entry` as cancelled.
+void CancelActuationAsyncEntry(
+    std::unique_ptr<TTCJournal::PendingAsyncEntry> async_entry) {
+  if (!async_entry) {
+    return;
+  }
+  async_entry->EndEntry(TTCJournalDetailsBuilder()
+                            .SetSummary("Tool finished: cancelled")
+                            .Add("result", "cancelled")
+                            .Build());
+}
+
 }  // namespace
 
-// Default intervention delegate for TTC tasks.
-@interface TtcTaskInterventionHandler : NSObject <ActorTaskInterventionDelegate>
+// Default intervention delegate and task lifecycle observer for TTC tasks.
+@interface TtcTaskInterventionHandler
+    : NSObject <ActorTaskInterventionDelegate, ActorTaskLifecycleObserver>
+
+- (instancetype)initWithTaskStoppedCallback:
+    (base::RepeatingCallback<void(actor::ActorTaskId)>)callback
+    NS_DESIGNATED_INITIALIZER;
+- (instancetype)init NS_UNAVAILABLE;
+
 @end
 
 #pragma mark - Initializers
 
 TtcActuationHandler::TtcActuationHandler(actor::ActorService* actor_service)
-    : actor_service_(actor_service),
-      intervention_delegate_([[TtcTaskInterventionHandler alloc] init]) {}
+    : actor_service_(actor_service) {
+  intervention_delegate_ = [[TtcTaskInterventionHandler alloc]
+      initWithTaskStoppedCallback:base::BindRepeating(
+                                      &TtcActuationHandler::OnTaskStopped,
+                                      weak_ptr_factory_.GetWeakPtr())];
+  if (actor_service_) {
+    actor_service_->AddTaskLifecycleObserver(intervention_delegate_);
+  }
+}
 
 TtcActuationHandler::~TtcActuationHandler() {
   Disconnect();
@@ -168,15 +224,21 @@ void TtcActuationHandler::Disconnect() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
 
   weak_ptr_factory_.InvalidateWeakPtrs();
-  intervention_delegate_ = nil;
+  TtcTaskInterventionHandler* intervention_delegate =
+      std::exchange(intervention_delegate_, nil);
 
   actor::ActorTaskId task_id = std::exchange(task_id_, actor::ActorTaskId());
   actor::ActorService* actor_service = std::exchange(actor_service_, nullptr);
   ActuationCallback callback = std::move(active_callback_);
+  CancelActuationAsyncEntry(std::move(active_async_entry_));
   journal_.reset();
 
-  if (!task_id.is_null() && actor_service) {
-    actor_service->StopTask(task_id, actor::ActorTaskStoppedReason::kShutdown);
+  if (actor_service) {
+    actor_service->RemoveTaskLifecycleObserver(intervention_delegate);
+    if (!task_id.is_null()) {
+      actor_service->StopTask(task_id,
+                              actor::ActorTaskStoppedReason::kShutdown);
+    }
   }
 
   if (callback) {
@@ -199,7 +261,7 @@ void TtcActuationHandler::ProcessToolCall(const ttc::ToolRequest& tool_request,
         request.error() == ttc::kErrorMessageUnknownTool
             ? actor::mojom::ActionResultCode::kToolUnknown
             : actor::mojom::ActionResultCode::kArgumentsInvalid;
-    std::move(callback).Run(ttc::ToolResponse::Error(code));
+    FailWithError(std::move(callback), code, request.error());
     return;
   }
 
@@ -214,43 +276,29 @@ void TtcActuationHandler::DispatchActuationRequest(
   CHECK(callback);
 
   if (!actor_service_) {
-    std::move(callback).Run(ttc::ToolResponse::Error(
-        actor::mojom::ActionResultCode::kTaskWentAway));
+    FailWithError(std::move(callback),
+                  actor::mojom::ActionResultCode::kTaskWentAway);
     return;
-  }
-
-  // The task can be stopped externally (e.g., if the user closes a controlled
-  // tab or stops the task from the UI), in which case it is replaced by a new
-  // one and any in-flight callback is failed with `kTaskWentAway`.
-  if (!task_id_.is_null() &&
-      !actor_service_->GetActiveTaskState().has_value()) {
-    weak_ptr_factory_.InvalidateWeakPtrs();
-    task_id_ = actor::ActorTaskId();
-    if (active_callback_) {
-      ActuationCallback active_callback = std::move(active_callback_);
-      std::move(active_callback)
-          .Run(ttc::ToolResponse::Error(
-              actor::mojom::ActionResultCode::kTaskWentAway));
-    }
   }
 
   web::BrowserState* browser_state =
       active_web_state ? active_web_state->GetBrowserState() : nullptr;
   if (!browser_state || browser_state->IsOffTheRecord()) {
-    std::move(callback).Run(
-        ttc::ToolResponse::Error(actor::mojom::ActionResultCode::kTabWentAway));
+    FailWithError(std::move(callback),
+                  actor::mojom::ActionResultCode::kTabWentAway);
     return;
   }
 
   if (request.action_protos.empty()) {
-    std::move(callback).Run(ttc::ToolResponse::Error(
-        actor::mojom::ActionResultCode::kEmptyActionSequence));
+    FailWithError(std::move(callback),
+                  actor::mojom::ActionResultCode::kEmptyActionSequence);
     return;
   }
 
   if (active_callback_) {
-    std::move(callback).Run(ttc::ToolResponse::Error(
-        actor::mojom::ActionResultCode::kExecutionEngineExistingAction));
+    FailWithError(
+        std::move(callback),
+        actor::mojom::ActionResultCode::kExecutionEngineExistingAction);
     return;
   }
 
@@ -262,8 +310,8 @@ void TtcActuationHandler::DispatchActuationRequest(
   for (const std::string& proto_bytes : request.action_protos) {
     optimization_guide::proto::Action action;
     if (!action.ParseFromString(proto_bytes)) {
-      std::move(callback).Run(ttc::ToolResponse::Error(
-          actor::mojom::ActionResultCode::kArgumentsInvalid));
+      FailWithError(std::move(callback),
+                    actor::mojom::ActionResultCode::kArgumentsInvalid);
       return;
     }
     InjectDataIntoAction(action, web_state_id, window_id);
@@ -277,30 +325,29 @@ void TtcActuationHandler::DispatchActuationRequest(
                               /*id=*/std::nullopt),
         /*allow_incognito_web_states=*/false);
     if (task_id_.is_null()) {
-      std::move(callback).Run(ttc::ToolResponse::Error(
-          actor::mojom::ActionResultCode::kTaskWentAway));
+      FailWithError(std::move(callback),
+                    actor::mojom::ActionResultCode::kTaskWentAway);
       return;
     }
     actor_service_->SetTaskInterventionDelegate(task_id_,
                                                 intervention_delegate_);
   }
-  actor_service_->AddControlledWebState(task_id_, active_web_state);
 
   active_callback_ = std::move(callback);
+  active_async_entry_ = BeginActuationAsyncEntry(actions);
 
   actor_service_->PerformActions(
       task_id_, std::move(actions), request.task_update,
       base::BindOnce(&TtcActuationHandler::OnPerformActionsFinished,
-                     weak_ptr_factory_.GetWeakPtr()));
+                     weak_ptr_factory_.GetWeakPtr(), task_id_));
 }
 
 void TtcActuationHandler::StopTask(actor::ActorTaskStoppedReason reason) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
 
-  weak_ptr_factory_.InvalidateWeakPtrs();
-
   actor::ActorTaskId task_id = std::exchange(task_id_, actor::ActorTaskId());
   ActuationCallback callback = std::move(active_callback_);
+  CancelActuationAsyncEntry(std::move(active_async_entry_));
 
   if (!task_id.is_null() && actor_service_) {
     actor_service_->StopTask(task_id, reason);
@@ -315,20 +362,26 @@ void TtcActuationHandler::StopTask(actor::ActorTaskStoppedReason reason) {
 #pragma mark - Private
 
 void TtcActuationHandler::OnPerformActionsFinished(
+    actor::ActorTaskId task_id,
     actor::PerformActionsResult result) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
 
-  if (!active_callback_) {
+  if (task_id != task_id_ || !active_callback_) {
     return;
   }
   ActuationCallback callback = std::move(active_callback_);
+  std::unique_ptr<TTCJournal::PendingAsyncEntry> async_entry =
+      std::move(active_async_entry_);
 
   actor::mojom::ActionResultCode result_code =
       actor::mojom::ActionResultCode::kOk;
+  std::string error_message;
 
   for (const auto& action_result : result.action_results) {
     if (!action_result.tool_result.IsOk()) {
       result_code = action_result.tool_result.code();
+      error_message =
+          actor::GetToolExecutionResultMessage(action_result.tool_result);
       break;
     }
   }
@@ -339,12 +392,99 @@ void TtcActuationHandler::OnPerformActionsFinished(
     task_id_ = actor::ActorTaskId();
   }
 
+  EndActuationAsyncEntry(std::move(async_entry), result_code, error_message);
+
   std::move(callback).Run(result_code == actor::mojom::ActionResultCode::kOk
                               ? ttc::ToolResponse::Success()
                               : ttc::ToolResponse::Error(result_code));
 }
 
-@implementation TtcTaskInterventionHandler
+#pragma mark - Journal Logging
+
+void TtcActuationHandler::FailWithError(ActuationCallback callback,
+                                        actor::mojom::ActionResultCode code,
+                                        std::string_view reason) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (journal_) {
+    std::string error =
+        reason.empty() ? base::ToString(code) : std::string(reason);
+    journal_->LogError(TTCJournalComponent::kActuation,
+                       "ActuationDispatchRejected",
+                       TTCJournalDetailsBuilder()
+                           .SetSummary(base::StrCat({"Tool rejected: ", error}))
+                           .Add("result_code", static_cast<int64_t>(code))
+                           .AddError(error)
+                           .Build());
+  }
+  std::move(callback).Run(ttc::ToolResponse::Error(code));
+}
+
+std::unique_ptr<TTCJournal::PendingAsyncEntry>
+TtcActuationHandler::BeginActuationAsyncEntry(
+    const std::vector<optimization_guide::proto::Action>& actions) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!journal_) {
+    return nullptr;
+  }
+  std::vector<std::string> action_names;
+  action_names.reserve(actions.size());
+  for (const optimization_guide::proto::Action& action : actions) {
+    action_names.push_back(
+        actor::ActorActionCaseToToolName(action.action_case())
+            .value_or("unknown"));
+  }
+  std::string joined_names = base::JoinString(action_names, ", ");
+  return journal_->BeginAsyncEvent(
+      TTCJournalComponent::kActuation, "ActuationExecute",
+      TTCJournalDetailsBuilder()
+          .SetSummary(base::StrCat({"Tool started: ", joined_names}))
+          .Add("task_id", task_id_.value())
+          .Add("actions", actions.size())
+          .Build());
+}
+
+void TtcActuationHandler::OnTaskStopped(actor::ActorTaskId task_id) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (task_id.is_null() || task_id != task_id_) {
+    return;
+  }
+  task_id_ = actor::ActorTaskId();
+  CancelActuationAsyncEntry(std::move(active_async_entry_));
+  if (active_callback_) {
+    std::move(active_callback_)
+        .Run(ttc::ToolResponse::Error(
+            actor::mojom::ActionResultCode::kTaskWentAway));
+  }
+}
+
+@implementation TtcTaskInterventionHandler {
+  base::RepeatingCallback<void(actor::ActorTaskId)> _taskStoppedCallback;
+}
+
+- (instancetype)initWithTaskStoppedCallback:
+    (base::RepeatingCallback<void(actor::ActorTaskId)>)callback {
+  self = [super init];
+  if (self) {
+    _taskStoppedCallback = std::move(callback);
+  }
+  return self;
+}
+
+#pragma mark - ActorTaskLifecycleObserver
+
+- (void)actorServiceDidStartTaskWithID:(actor::ActorTaskId)taskID
+                            sourceInfo:
+                                (const actor::TaskSourceInfo&)sourceInfo {
+  // No-op: TtcActuationHandler only reacts to task stop events.
+}
+
+- (void)actorServiceDidStopTaskWithID:(actor::ActorTaskId)taskID
+                           sourceInfo:(const actor::TaskSourceInfo&)sourceInfo
+                           finalState:(actor::ActorTaskState)finalState {
+  if (_taskStoppedCallback) {
+    _taskStoppedCallback.Run(taskID);
+  }
+}
 
 #pragma mark - ActorTaskInterventionDelegate
 

@@ -38,6 +38,7 @@
 #include "services/network/public/cpp/shared_url_loader_factory.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "third_party/lens_server_proto/search_communication.pb.h"
 #include "ui/actions/actions.h"
 
 namespace contextual_tasks {
@@ -239,6 +240,39 @@ TEST_F(ContextualTasksUtilsTest, IsTabSharingEligible_NullProfile) {
 TEST_F(ContextualTasksUtilsTest, IsTabSharingEligible_OffTheRecord) {
   Profile* otr_profile = profile_->GetPrimaryOTRProfile(true);
   EXPECT_FALSE(IsTabSharingEligible(otr_profile));
+
+  testing::NiceMock<MockAimEligibilityService>* mock_aim_service = nullptr;
+  AimEligibilityServiceFactory::GetInstance()->SetTestingFactory(
+      otr_profile,
+      base::BindRepeating(
+          [](testing::NiceMock<MockAimEligibilityService>** mock_out,
+             content::BrowserContext* context)
+              -> std::unique_ptr<KeyedService> {
+            auto mock =
+                std::make_unique<testing::NiceMock<MockAimEligibilityService>>(
+                    *Profile::FromBrowserContext(context)->GetPrefs(), nullptr,
+                    nullptr, nullptr);
+            *mock_out = mock.get();
+            return mock;
+          },
+          &mock_aim_service));
+  AimEligibilityServiceFactory::GetForProfile(otr_profile);
+  ASSERT_TRUE(mock_aim_service);
+  ON_CALL(*mock_aim_service, IsAimEligible())
+      .WillByDefault(testing::Return(true));
+  ON_CALL(*mock_aim_service, IsFuseboxEligible())
+      .WillByDefault(testing::Return(true));
+
+  {
+    base::test::ScopedFeatureList feature_list;
+    feature_list.InitAndDisableFeature(kContextualTasksRearchitecture);
+    EXPECT_FALSE(IsTabSharingEligible(otr_profile));
+  }
+  {
+    base::test::ScopedFeatureList feature_list;
+    feature_list.InitAndEnableFeature(kContextualTasksRearchitecture);
+    EXPECT_TRUE(IsTabSharingEligible(otr_profile));
+  }
 }
 
 TEST_F(ContextualTasksUtilsTest, IsTabSharingEligible_NoAimService) {
@@ -332,6 +366,40 @@ TEST_F(ContextualTasksUtilsTest,
   EXPECT_TRUE(IsTabSharingEligible(profile_.get()));
 }
 
+TEST_F(ContextualTasksUtilsTest, IsTabSharingEligible_ContextSharingDisabled) {
+  testing::NiceMock<MockAimEligibilityService>* mock_aim_service = nullptr;
+  AimEligibilityServiceFactory::GetInstance()->SetTestingFactory(
+      profile_.get(),
+      base::BindRepeating(
+          [](testing::NiceMock<MockAimEligibilityService>** mock_out,
+             content::BrowserContext* context)
+              -> std::unique_ptr<KeyedService> {
+            auto mock =
+                std::make_unique<testing::NiceMock<MockAimEligibilityService>>(
+                    *Profile::FromBrowserContext(context)->GetPrefs(), nullptr,
+                    nullptr, nullptr);
+            *mock_out = mock.get();
+            return mock;
+          },
+          &mock_aim_service));
+
+  AimEligibilityServiceFactory::GetForProfile(profile_.get());
+  ASSERT_TRUE(mock_aim_service);
+
+  ON_CALL(*mock_aim_service, IsAimEligible())
+      .WillByDefault(testing::Return(true));
+  ON_CALL(*mock_aim_service, IsFuseboxEligible())
+      .WillByDefault(testing::Return(true));
+
+  EXPECT_TRUE(IsTabSharingEligible(profile_.get()));
+
+  profile_->GetPrefs()->SetInteger(
+      contextual_search::kSearchContentSharingSettings,
+      static_cast<int>(
+          contextual_search::SearchContentSharingSettingsValue::kDisabled));
+  EXPECT_FALSE(IsTabSharingEligible(profile_.get()));
+}
+
 TEST_F(ContextualTasksUtilsTest,
        IsTabSharingEligible_ForceEntryPointEligibility) {
   base::test::ScopedFeatureList feature_list;
@@ -347,15 +415,82 @@ TEST_F(ContextualTasksUtilsTest, CanShareTabContext_NullProfile) {
 TEST_F(ContextualTasksUtilsTest,
        CanShareTabContext_ForceEntryPointEligibility) {
   base::test::ScopedFeatureList feature_list;
-  feature_list.InitAndEnableFeature(kContextualTasksForceEntryPointEligibility);
+  feature_list.InitWithFeatures(
+      /*enabled_features=*/{kContextualTasksForceEntryPointEligibility},
+      /*disabled_features=*/{kContextualTasksRearchitecture});
   EXPECT_TRUE(CanShareTabContext(profile_.get()));
   EXPECT_FALSE(CanShareTabContext(profile_->GetPrimaryOTRProfile(true)));
+
+  {
+    base::test::ScopedFeatureList rearch_feature_list;
+    rearch_feature_list.InitAndEnableFeature(kContextualTasksRearchitecture);
+    EXPECT_TRUE(CanShareTabContext(profile_->GetPrimaryOTRProfile(true)));
+  }
 
   profile_->GetPrefs()->SetInteger(
       contextual_search::kSearchContentSharingSettings,
       static_cast<int>(
           contextual_search::SearchContentSharingSettingsValue::kDisabled));
   EXPECT_FALSE(CanShareTabContext(profile_.get()));
+}
+
+TEST_F(ContextualTasksUtilsTest, GetSearchHandshakeMessageProto_Capabilities) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      /*enabled_features=*/{kContextualTasksForceEntryPointEligibility},
+      /*disabled_features=*/{kContextualTasksRearchitecture});
+
+  // Regular profile with tab sharing enabled includes both `TABS` and `LENS`.
+  lens::ClientToSearchMessage regular_msg =
+      GetSearchHandshakeMessageProto(profile_.get());
+  ASSERT_TRUE(regular_msg.has_handshake_ping());
+  EXPECT_THAT(
+      regular_msg.handshake_ping().capabilities(),
+      testing::ElementsAre(lens::ClientToSearchMessage::HandshakePing::TABS,
+                           lens::ClientToSearchMessage::HandshakePing::LENS));
+
+  // Incognito (OTR) profile omits `TABS` when rearchitecture is disabled.
+  Profile* otr_profile = profile_->GetPrimaryOTRProfile(true);
+  lens::ClientToSearchMessage otr_msg =
+      GetSearchHandshakeMessageProto(otr_profile);
+  ASSERT_TRUE(otr_msg.has_handshake_ping());
+  EXPECT_THAT(
+      otr_msg.handshake_ping().capabilities(),
+      testing::ElementsAre(lens::ClientToSearchMessage::HandshakePing::LENS));
+
+  // Incognito (OTR) profile includes `TABS` and `LENS` when rearchitecture is
+  // enabled.
+  {
+    base::test::ScopedFeatureList rearch_feature_list;
+    rearch_feature_list.InitAndEnableFeature(kContextualTasksRearchitecture);
+    lens::ClientToSearchMessage otr_rearch_msg =
+        GetSearchHandshakeMessageProto(otr_profile);
+    ASSERT_TRUE(otr_rearch_msg.has_handshake_ping());
+    EXPECT_THAT(
+        otr_rearch_msg.handshake_ping().capabilities(),
+        testing::ElementsAre(lens::ClientToSearchMessage::HandshakePing::TABS,
+                             lens::ClientToSearchMessage::HandshakePing::LENS));
+  }
+
+  // Null profile omits `TABS` and includes only `LENS`.
+  lens::ClientToSearchMessage null_msg =
+      GetSearchHandshakeMessageProto(nullptr);
+  ASSERT_TRUE(null_msg.has_handshake_ping());
+  EXPECT_THAT(
+      null_msg.handshake_ping().capabilities(),
+      testing::ElementsAre(lens::ClientToSearchMessage::HandshakePing::LENS));
+
+  // Disabling context sharing via pref omits `TABS` and includes only `LENS`.
+  profile_->GetPrefs()->SetInteger(
+      contextual_search::kSearchContentSharingSettings,
+      static_cast<int>(
+          contextual_search::SearchContentSharingSettingsValue::kDisabled));
+  lens::ClientToSearchMessage disabled_pref_msg =
+      GetSearchHandshakeMessageProto(profile_.get());
+  ASSERT_TRUE(disabled_pref_msg.has_handshake_ping());
+  EXPECT_THAT(
+      disabled_pref_msg.handshake_ping().capabilities(),
+      testing::ElementsAre(lens::ClientToSearchMessage::HandshakePing::LENS));
 }
 
 TEST_F(ContextualTasksUtilsTest, IsUrlValidForContextSharing) {
@@ -528,8 +663,9 @@ TEST_F(ContextualTasksUtilsTest,
   EXPECT_FALSE(AreContextualTasksUpdatedEntryPointsEnabled(profile_.get()));
 }
 
-TEST_F(ContextualTasksUtilsTest,
-       AreContextualTasksUpdatedEntryPointsEnabled_SidePanelAndAimEligibility) {
+TEST_F(
+    ContextualTasksUtilsTest,
+    AreContextualTasksUpdatedEntryPointsEnabled_SidePanelAndTabSharingEligibility) {
   base::test::ScopedFeatureList feature_list;
   feature_list.InitAndEnableFeature(kContextualTasksUpdatedEntryPoints);
 
@@ -560,11 +696,36 @@ TEST_F(ContextualTasksUtilsTest,
       .WillByDefault(testing::Return(true));
   EXPECT_FALSE(AreContextualTasksUpdatedEntryPointsEnabled(profile_.get()));
 
-  // Both eligible -> true.
+  // Side panel available and Aim eligible, but Fusebox ineligible -> false.
   ON_CALL(mock_eligibility_manager, IsSidePanelAvailable())
       .WillByDefault(testing::Return(true));
   ON_CALL(*mock_aim_service, IsAimEligible())
       .WillByDefault(testing::Return(true));
+  ON_CALL(*mock_aim_service, IsFuseboxEligible())
+      .WillByDefault(testing::Return(false));
+  EXPECT_FALSE(AreContextualTasksUpdatedEntryPointsEnabled(profile_.get()));
+
+  // Both eligible (side panel available and tab sharing eligible) -> true.
+  ON_CALL(mock_eligibility_manager, IsSidePanelAvailable())
+      .WillByDefault(testing::Return(true));
+  ON_CALL(*mock_aim_service, IsAimEligible())
+      .WillByDefault(testing::Return(true));
+  ON_CALL(*mock_aim_service, IsFuseboxEligible())
+      .WillByDefault(testing::Return(true));
+  EXPECT_TRUE(AreContextualTasksUpdatedEntryPointsEnabled(profile_.get()));
+
+  // Context sharing disabled in prefs -> false.
+  profile_->GetPrefs()->SetInteger(
+      contextual_search::kSearchContentSharingSettings,
+      static_cast<int>(
+          contextual_search::SearchContentSharingSettingsValue::kDisabled));
+  EXPECT_FALSE(AreContextualTasksUpdatedEntryPointsEnabled(profile_.get()));
+
+  // Reset pref to enabled -> true.
+  profile_->GetPrefs()->SetInteger(
+      contextual_search::kSearchContentSharingSettings,
+      static_cast<int>(
+          contextual_search::SearchContentSharingSettingsValue::kEnabled));
   EXPECT_TRUE(AreContextualTasksUpdatedEntryPointsEnabled(profile_.get()));
 }
 
@@ -582,24 +743,46 @@ TEST_F(ContextualTasksUtilsTest,
   SetUpServices(otr_profile, &mock_eligibility_manager, &mock_aim_service);
   ASSERT_TRUE(mock_aim_service);
 
-  // When both side panel and AIM are eligible in incognito, returns true.
+  // Incognito profiles are not eligible for tab sharing, so updated entry
+  // points are disabled even when side panel and AIM are eligible.
   ON_CALL(mock_eligibility_manager, IsSidePanelAvailable())
       .WillByDefault(testing::Return(true));
   ON_CALL(*mock_aim_service, IsAimEligible())
       .WillByDefault(testing::Return(true));
-  EXPECT_TRUE(AreContextualTasksUpdatedEntryPointsEnabled(otr_profile));
-
-  // When AIM is ineligible in incognito, returns false.
-  ON_CALL(*mock_aim_service, IsAimEligible())
-      .WillByDefault(testing::Return(false));
-  EXPECT_FALSE(AreContextualTasksUpdatedEntryPointsEnabled(otr_profile));
-
-  // When side panel is unavailable in incognito, returns false.
-  ON_CALL(mock_eligibility_manager, IsSidePanelAvailable())
-      .WillByDefault(testing::Return(false));
-  ON_CALL(*mock_aim_service, IsAimEligible())
+  ON_CALL(*mock_aim_service, IsFuseboxEligible())
       .WillByDefault(testing::Return(true));
   EXPECT_FALSE(AreContextualTasksUpdatedEntryPointsEnabled(otr_profile));
+}
+
+TEST_F(ContextualTasksUtilsTest,
+       AreContextualTasksUpdatedEntryPointsEnabled_ForceEntryPointEligibility) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      /*enabled_features=*/{kContextualTasksUpdatedEntryPoints,
+                            kContextualTasksForceEntryPointEligibility},
+      /*disabled_features=*/{});
+
+  testing::NiceMock<MockContextualTasksEligibilityManager>
+      mock_eligibility_manager;
+  testing::NiceMock<MockAimEligibilityService>* mock_aim_service = nullptr;
+  SetUpServices(profile_.get(), &mock_eligibility_manager, &mock_aim_service);
+  ASSERT_TRUE(mock_aim_service);
+
+  // When forced, tab sharing eligibility checks are bypassed.
+  ON_CALL(mock_eligibility_manager, IsSidePanelAvailable())
+      .WillByDefault(testing::Return(true));
+  ON_CALL(*mock_aim_service, IsAimEligible())
+      .WillByDefault(testing::Return(false));
+  ON_CALL(*mock_aim_service, IsFuseboxEligible())
+      .WillByDefault(testing::Return(false));
+  EXPECT_TRUE(AreContextualTasksUpdatedEntryPointsEnabled(profile_.get()));
+
+  // But context sharing preference is still respected.
+  profile_->GetPrefs()->SetInteger(
+      contextual_search::kSearchContentSharingSettings,
+      static_cast<int>(
+          contextual_search::SearchContentSharingSettingsValue::kDisabled));
+  EXPECT_FALSE(AreContextualTasksUpdatedEntryPointsEnabled(profile_.get()));
 }
 
 TEST_F(ContextualTasksUtilsTest,
@@ -637,10 +820,22 @@ TEST_F(ContextualTasksUtilsTest,
   EXPECT_FALSE(ShouldUseContextualTasksContextMenuSubmenu(profile_.get()));
   EXPECT_FALSE(ShouldRouteAskGoogleToOmnibox(profile_.get()));
 
+  ON_CALL(mock_eligibility_manager, IsSidePanelAvailable())
+      .WillByDefault(testing::Return(true));
+  ON_CALL(*mock_aim_service, IsAimEligible())
+      .WillByDefault(testing::Return(true));
+  ON_CALL(*mock_aim_service, IsFuseboxEligible())
+      .WillByDefault(testing::Return(false));
+  EXPECT_FALSE(ShouldShowAskGoogleContextMenu(profile_.get()));
+  EXPECT_FALSE(ShouldUseContextualTasksContextMenuSubmenu(profile_.get()));
+  EXPECT_FALSE(ShouldRouteAskGoogleToOmnibox(profile_.get()));
+
   // When both are available, param helpers return true.
   ON_CALL(mock_eligibility_manager, IsSidePanelAvailable())
       .WillByDefault(testing::Return(true));
   ON_CALL(*mock_aim_service, IsAimEligible())
+      .WillByDefault(testing::Return(true));
+  ON_CALL(*mock_aim_service, IsFuseboxEligible())
       .WillByDefault(testing::Return(true));
   EXPECT_TRUE(ShouldShowAskGoogleContextMenu(profile_.get()));
   EXPECT_TRUE(ShouldUseContextualTasksContextMenuSubmenu(profile_.get()));

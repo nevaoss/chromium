@@ -146,14 +146,10 @@ if (is_android) {
   }
 }
 
-# This target no longer has any sources of its own; it only aggregates
-# dependencies. It must be a source_set (not a static_library) because an empty
-# static_library produces an empty archive, which the Windows librarian
-# (lld-link /lib) rejects with "lib failed".
-source_set("test_support") {
+# This target no longer has any sources of its own; it is a pure aggregator
+# of public_deps for consumers that have not yet been migrated to direct deps.
+group("test_support") {
   testonly = true
-  deps = []
-
   public_deps = [
     "//chrome/browser/notifications:test_support",
     "//chrome/browser/origin_trials",
@@ -172,10 +168,6 @@ source_set("test_support") {
     public_deps += [ "//chrome/renderer:process_state" ]
   }
 
-  if (enable_dice_support || is_chromeos) {
-    deps += [ "//chrome/browser/profiles/batch_upload:test_support" ]
-  }
-
   if (enable_extensions_core) {
     public_deps += [
       "//chrome/browser/extensions:test_support",
@@ -186,8 +178,6 @@ source_set("test_support") {
   }
 
   if (enable_extensions) {
-    deps += [ "//chrome/browser/ui/web_applications/test:test_support" ]
-
     public_deps += [
       "//apps:test_support",
       "//chrome/browser/extensions:test_support",
@@ -327,7 +317,6 @@ source_set("test_support") {
     "//ui/gl",
   ]
 
-  data = []
   data_deps = []
 
   if (enable_pdf) {
@@ -394,12 +383,6 @@ source_set("test_support") {
       "//ui/compositor:test_support",
       "//ui/snapshot",
     ]
-
-    # Non-android deps for "test_support" target.
-    deps += [
-      "//chrome/browser/badging:test_support",
-      "//chrome/browser/lookalikes:test_support",
-    ]
   }
 
   if (use_nss_certs) {
@@ -417,19 +400,9 @@ source_set("test_support") {
       "//components/crash/core/app",
       "//third_party/wtl",
     ]
-    deps += [ "//chrome/browser/webshare:test_support" ]
-    libs = [ "runtimeobject.lib" ]
   }
 
   if (is_chromeos) {
-    deps += [
-      "//ash/constants",
-      "//chrome/browser/ash/printing:test_support",
-      "//components/component_updater/ash:test_support",
-      "//google_apis:test_support",
-      "//net:test_support",
-    ]
-
     public_deps += [
       "//ash",
       "//ash:test_support",
@@ -503,7 +476,6 @@ source_set("test_support") {
       "//chrome/browser/ui/views/autofill/popup:popup_search_bar_view",
       "//chrome/browser/ui/views/autofill/popup:popup_view_views",
     ]
-    deps += [ "//components/omnibox/browser:test_support" ]
   }
 
   if (enable_message_center) {
@@ -513,14 +485,6 @@ source_set("test_support") {
   if (enable_offline_pages) {
     public_deps += [ "//components/offline_pages/core:test_support" ]
   }
-
-  if (enable_compose) {
-    deps += [ "//chrome/browser/compose:test_support" ]
-  }
-
-  # All test_support sources have been migrated into per-feature
-  # targets. Do not add new sources to //chrome/test:test_support.
-  sources = []
 }
 
 if (is_android) {
@@ -979,6 +943,8 @@ if (is_android) {
       "//chrome/test/data/iframe_srcdoc.html",
       "//chrome/test/data/import_docs_offline_extension_resource.html",
       "//chrome/test/data/import_none_docs_offline_extension_resource.html",
+      "//chrome/test/data/instant_extended.html",
+      "//chrome/test/data/instant_extended_ntp.html",
       "//chrome/test/data/links.html",
       "//chrome/test/data/load_image/",
       "//chrome/test/data/login/",
@@ -1057,6 +1023,7 @@ if (is_android) {
       deps += [
         "//chrome/browser/new_tab_page:browser_tests",
         "//chrome/browser/ui/customize_chrome:android_browsertests",
+        "//chrome/browser/ui/search:browser_tests",
         "//chrome/browser/ui/webui/customize_buttons:browser_tests",
         "//chrome/browser/ui/webui/new_tab_page:browser_tests",
       ]
@@ -1962,7 +1929,9 @@ if (!is_android) {
     if (is_chromeos) {
       data += [
         "//ash/webui/common/resources/cr.js",
+        "//chrome/browser/resources/chromeos/arc_support/background.js",
         "//chrome/browser/resources/chromeos/arc_support/i18n_template_no_process.js",
+        "//chrome/test/data/webui/chromeos/ash_common/arc_support_test_setup.js",
 
         # TODO(GYP): figure out which of these things are
         # actually needed and also which should be pulled in via
@@ -2014,10 +1983,8 @@ if (!is_android) {
         "//chrome/browser/media_galleries/fileapi:browser_tests",
         "//chrome/browser/metrics/structured:browser_tests",
         "//chrome/browser/resources/chromeos/accessibility:browser_tests",
-        "//chrome/browser/smart_card:browser_tests",
         "//chrome/browser/support_tool/ash:browser_tests",
         "//chrome/browser/ui/ash:browser_tests",
-        "//chrome/browser/ui/ash/arc/arc_app_dialog_view:browser_tests",
         "//chrome/browser/ui/ash/editor_menu:browser_tests",
         "//chrome/browser/ui/ash/input_method:browser_tests",
         "//chrome/browser/ui/ash/quick_answers:browser_tests",
@@ -2035,6 +2002,9 @@ if (!is_android) {
         "//third_party/liblouis:browser_tests",
         "//ui/file_manager/integration_tests:build",
       ]
+    }
+    if (enable_smart_card) {
+      deps += [ "//chrome/browser/smart_card:browser_tests" ]
     }
     if (safe_browsing_mode == 1) {
       deps += [
@@ -2135,12 +2105,6 @@ group("telemetry_perf_unittests_base") {
 
     # For smoke testing run_performance_tests.py
     "//testing/scripts/run_performance_tests.py",
-
-    # For tests in tools/perf/process_perf_results_unittest.py
-    "//build/android/pylib/",
-    "//build/util/",
-    "//build/android/java_home.py",
-    "//third_party/logdog/logdog",
   ]
 
   data_deps = [
@@ -2665,6 +2629,7 @@ test("unit_tests") {
     "//chrome/browser/translate:unit_tests",
     "//chrome/browser/trusted_vault:unit_tests",
     "//chrome/browser/ttc/core:unit_tests",
+    "//chrome/browser/ttc/debug:unit_tests",
     "//chrome/browser/ui:unit_tests",
     "//chrome/browser/ui/autofill:unit_tests",
     "//chrome/browser/ui/autofill/payments:unit_tests",
@@ -2977,10 +2942,7 @@ test("unit_tests") {
         "//chrome/browser/ui/android/extensions/windowing/test:native_unit_test_support_java",
       ]
 
-      data += [
-        "data/extensions/",
-        "data/image_writer_private/",
-      ]
+      data += [ "data/extensions/" ]
     }
 
     if (enable_webui_history) {
@@ -3314,7 +3276,6 @@ test("unit_tests") {
       "//chrome/browser/nearby_sharing/common:unit_tests",
       "//chrome/browser/nearby_sharing/contacts:unit_tests",
       "//chrome/browser/nearby_sharing/local_device_data:unit_tests",
-      "//chrome/browser/smart_card:unit_tests",
       "//chrome/browser/support_tool/ash:unit_tests",
       "//chrome/browser/ui/ash:unit_tests",
       "//chrome/browser/ui/views/crostini:unit_tests",
@@ -3336,6 +3297,10 @@ test("unit_tests") {
     ]
 
     data_deps += [ "//testing/buildbot/filters:chromeos_filters" ]
+  }
+
+  if (enable_smart_card) {
+    deps += [ "//chrome/browser/smart_card:unit_tests" ]
   }
 
   if (enable_background_mode) {
@@ -3637,11 +3602,9 @@ static_library("test_support_unit") {
 }
 
 if (!is_android) {
-  # This target no longer has any sources of its own; it only aggregates
-  # dependencies. It must be a source_set (not a static_library) because an
-  # empty static_library produces an empty archive, which the Windows librarian
-  # (lld-link /lib) rejects with "lib failed".
-  source_set("test_support_ui") {
+  # This target no longer has any sources of its own; it is a pure aggregator
+  # of public_deps for consumers that have not yet been migrated to direct deps.
+  group("test_support_ui") {
     testonly = true
 
     public_deps = [
@@ -3703,18 +3666,6 @@ if (!is_android) {
       "//ui/views/interaction/mouse:test_support",
     ]
 
-    deps = [
-      "//chrome/browser/autofill",
-      "//chrome/browser/autofill:test_support",
-      "//chrome/browser/ui/views/autofill/payments:card_unmask_prompt_views",
-      "//chrome/browser/ui/views/frame:browser_view_header",
-      "//chrome/browser/ui/views/toolbar",
-      "//chrome/test/data/webui:resources",
-      "//components/captive_portal/core:buildflags",
-      "//extensions/buildflags",
-      "//printing/buildflags",
-    ]
-
     if (is_mac) {
       public_deps += [ "//chrome/test/base:test_utils_mac" ]
     }
@@ -3738,10 +3689,6 @@ if (!is_android) {
     if (enable_dice_support) {
       public_deps += [ "//chrome/browser/ui/profiles" ]
     }
-
-    # All test_support_ui sources have been migrated into per-feature
-    # targets. Do not add new sources to //chrome/test:test_support_ui.
-    sources = []
   }
 
   if (is_chromeos) {
@@ -4079,12 +4026,15 @@ if (!is_android && !is_chromeos_device) {
     if (is_chromeos) {
       deps += [
         "//chrome/browser/chromeos:interactive_ui_tests",
-        "//chrome/browser/smart_card:interactive_ui_tests",
         "//chrome/browser/ui/ash/privacy_hub:interactive_ui_tests",
       ]
     } else {  # ! is_chromeos
       # Non-ChromeOS tests.
       deps += [ "//chrome/browser/ui/signin:interactive_ui_tests" ]
+    }
+
+    if (enable_smart_card) {
+      deps += [ "//chrome/browser/smart_card:interactive_ui_tests" ]
     }
 
     deps += [ "//chrome/browser/signin:interactive_ui_tests" ]

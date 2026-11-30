@@ -18,8 +18,10 @@
 #include "ui/gfx/paint_vector_icon.h"
 #include "ui/views/controls/menu/menu_controller.h"
 #include "ui/views/controls/menu/menu_item_view.h"
+#include "ui/views/controls/menu/menu_separator.h"
 #include "ui/views/controls/menu/submenu_view.h"
 #include "ui/views/view_class_properties.h"
+#include "ui/views/view_utils.h"
 
 namespace views {
 
@@ -48,7 +50,7 @@ void MenuModelAdapter::DetachFromMenuModel() {
 }
 
 void MenuModelAdapter::BuildMenu(MenuItemView* menu) {
-  DCHECK(menu);
+  CHECK(menu, base::NotFatalUntil::M163);
 
   // Rebuilding a showing menu inserts items into a live view hierarchy, which
   // can synchronously notify observers such as assistive technology. Those
@@ -369,6 +371,14 @@ void MenuModelAdapter::BuildMenuImpl(MenuItemView* menu, ui::MenuModel* model) {
                             type == ui::MenuModel::TYPE_ACTIONABLE_SUBMENU;
     if (!item) {
       CHECK(!is_submenu);
+      // Separators are added directly as MenuSeparator views and no
+      // MenuItemView is returned, so apply the model's visibility here.
+      if (type == ui::MenuModel::TYPE_SEPARATOR && menu->HasSubmenu()) {
+        const auto& children = menu->GetSubmenu()->children();
+        CHECK(!children.empty());
+        CHECK(IsViewClass<MenuSeparator>(children.back()));
+        children.back()->SetVisible(model->IsVisibleAt(i));
+      }
       continue;
     }
 

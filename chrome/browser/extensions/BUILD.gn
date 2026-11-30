@@ -2045,7 +2045,6 @@ source_set("unit_tests") {
     "//base",
     "//base/test:test_config",
     "//base/test:test_support",
-    "//chrome/browser:browser_process_impl",
     "//chrome/browser:global_features",
     "//chrome/browser/background",
     "//chrome/browser/bookmarks",
@@ -2084,6 +2083,7 @@ source_set("unit_tests") {
     "//components/bookmarks/test",
     "//components/browser_sync:switches",
     "//components/enterprise/isolated_mode",
+    "//components/enterprise/isolated_mode:test_support",
     "//components/gcm_driver:test_support",
     "//components/no_state_prefetch/browser",
     "//components/os_crypt/browser:test_support",
@@ -2249,6 +2249,7 @@ source_set("unit_tests") {
       "//chrome/browser/ash/printing",
       "//chrome/browser/ash/scanning",
       "//chrome/browser/ash/scanning:test_support",
+      "//chrome/browser/chromeos/policy/dlp",
       "//chrome/browser/extensions/api/braille_display_private",
       "//chrome/browser/extensions/api/terminal:startup_status",
       "//chrome/browser/prefs:util",
@@ -2572,6 +2573,7 @@ source_set("browser_tests") {
     "//chrome/browser/ui/extensions",
     "//chrome/browser/ui/extensions:test_support",
     "//chrome/browser/ui/navigator",
+    "//chrome/browser/ui/search:test_support_ui",
     "//chrome/browser/ui/tabs/alert:tab_alert",
     "//chrome/browser/ui/toolbar",
     "//chrome/browser/ui/webui:theme_source",
@@ -2654,7 +2656,7 @@ source_set("browser_tests") {
   data_deps = []
 
   if (safe_browsing_mode != 0) {
-    deps += [ "//components/safe_browsing/content/common:file_type_policies_test_support" ]
+    deps += [ "//components/safe_browsing/content/common/file_type_policies:file_type_policies_test_support" ]
   }
 
   if (is_win || is_mac) {
@@ -2704,7 +2706,6 @@ source_set("browser_tests") {
       "//chrome/browser/ui:browser_commands",
       "//chrome/browser/ui:browser_tabstrip",
       "//chrome/browser/ui:browser_window_header",
-      "//chrome/browser/ui/search:test_support_ui",
       "//chrome/browser/ui/tabs/saved_tab_groups",
       "//chrome/browser/ui/views/frame:browser_view_header",
       "//chrome/browser/ui/views/location_bar",

@@ -10,6 +10,7 @@ import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
@@ -99,7 +100,8 @@ public class SafetyPromoCarouselCoordinatorUnitTest {
 
     @Test
     public void testShowMeHowClick_showsBottomSheet() {
-        createCoordinator(/* useLandscapeLayout= */ false, ObservableSuppliers.createNullable());
+        createCoordinatorWithRealMediator(
+                /* useLandscapeLayout= */ false, ObservableSuppliers.createNullable());
 
         mCoordinator.getView().findViewById(R.id.fre_show_me_how_button).performClick();
 
@@ -109,7 +111,8 @@ public class SafetyPromoCarouselCoordinatorUnitTest {
 
     @Test
     public void testShowMeHowDoubleClick_showsBottomSheetOnce() {
-        createCoordinator(/* useLandscapeLayout= */ false, ObservableSuppliers.createNullable());
+        createCoordinatorWithRealMediator(
+                /* useLandscapeLayout= */ false, ObservableSuppliers.createNullable());
         View showMeHowButton = mCoordinator.getView().findViewById(R.id.fre_show_me_how_button);
 
         showMeHowButton.performClick();
@@ -121,7 +124,8 @@ public class SafetyPromoCarouselCoordinatorUnitTest {
 
     @Test
     public void testShowMeHowClick_afterBottomSheetDestroyed_showsNewBottomSheet() {
-        createCoordinator(/* useLandscapeLayout= */ false, ObservableSuppliers.createNullable());
+        createCoordinatorWithRealMediator(
+                /* useLandscapeLayout= */ false, ObservableSuppliers.createNullable());
         View showMeHowButton = mCoordinator.getView().findViewById(R.id.fre_show_me_how_button);
 
         showMeHowButton.performClick();
@@ -137,12 +141,60 @@ public class SafetyPromoCarouselCoordinatorUnitTest {
     }
 
     @Test
+    public void testShowMeHowClick_showsActiveItemTitle() {
+        createCoordinatorWithRealMediator(
+                /* useLandscapeLayout= */ false,
+                ObservableSuppliers.createNullable(SafetyPromoItem.INCOGNITO));
+
+        BottomSheetContent content = showBottomSheet();
+
+        TextView titleView =
+                content.getContentView().findViewById(R.id.safety_promo_bottom_sheet_title);
+        assertEquals(
+                mContext.getString(SafetyPromoItem.INCOGNITO.bottomSheetTitleResId),
+                titleView.getText().toString());
+    }
+
+    @Test
     public void testDestroy() {
         createCoordinator(/* useLandscapeLayout= */ false, ObservableSuppliers.createNullable());
 
         mCoordinator.destroy();
 
         verify(mMockMediator).destroy();
+    }
+
+    @Test
+    public void testDestroy_dismissesBottomSheet() {
+        createCoordinatorWithRealMediator(
+                /* useLandscapeLayout= */ false, ObservableSuppliers.createNullable());
+        BottomSheetContent content = showBottomSheet();
+
+        mCoordinator.destroy();
+
+        verify(mBottomSheetController).hideContent(eq(content), /* animate= */ eq(false));
+    }
+
+    @Test
+    public void testConfigurationChange_resourcesChanged_dismissesBottomSheet() {
+        createCoordinatorWithRealMediator(
+                /* useLandscapeLayout= */ false, ObservableSuppliers.createNullable());
+        BottomSheetContent content = showBottomSheet();
+
+        changeResources(/* useLandscapeLayout= */ false);
+
+        verify(mBottomSheetController).hideContent(eq(content), /* animate= */ eq(false));
+    }
+
+    @Test
+    public void testConfigurationChange_rotation_keepsBottomSheet() {
+        createCoordinatorWithRealMediator(
+                /* useLandscapeLayout= */ false, ObservableSuppliers.createNullable());
+        showBottomSheet();
+
+        rotate(/* useLandscapeLayout= */ true);
+
+        verify(mBottomSheetController, never()).hideContent(any(), anyBoolean());
     }
 
     @Test
@@ -308,6 +360,14 @@ public class SafetyPromoCarouselCoordinatorUnitTest {
 
     private void changeResources(boolean useLandscapeLayout) {
         mCoordinator.onConfigurationChanged(useLandscapeLayout, /* resourcesChanged= */ true);
+    }
+
+    /** Clicks "Show me how" and returns the content of the bottom sheet shown. */
+    private BottomSheetContent showBottomSheet() {
+        mCoordinator.getView().findViewById(R.id.fre_show_me_how_button).performClick();
+        verify(mBottomSheetController)
+                .requestShowContent(mBottomSheetContentCaptor.capture(), /* animate= */ eq(true));
+        return mBottomSheetContentCaptor.getValue();
     }
 
     private void assertTitle(SafetyPromoCarouselView view, SafetyPromoItem item) {

@@ -27,6 +27,8 @@ source_set("glic") {
     "experimental_triggering/glic_experimental_triggering_transport_handler.h",
     "experimental_triggering/glic_experimental_triggering_types.h",
     "gemini_act_on_web_settings_policy_handler.h",
+    "gemini_spark_settings_policy_handler.h",
+    "glic_gemini_web_warming_observer.h",
     "glic_hotkey.h",
     "glic_marketing_page_tab_helper.h",
     "glic_metrics.h",
@@ -172,7 +174,6 @@ source_set("glic") {
     # TODO(b/470059315): Make these work on Android, or move them to the
     # desktop-only section.
     sources += [
-      "gemini_spark_settings_policy_handler.h",
       "glic_selection_observer.h",
       "host/context/glic_focused_tab_manager.h",
       "public/widget/glic_side_panel_coordinator_impl.h",
@@ -293,7 +294,10 @@ if (is_android) {
       ":public_java",
       "//base:base_java",
       "//build/android:build_java",
+      "//chrome/browser/glic/android:jni_headers_java",
+      "//chrome/browser/profiles/android:java",
       "//third_party/androidx:androidx_annotation_annotation_java",
+      "//third_party/jni_zero:jni_zero_java",
     ]
   }
 }
@@ -401,8 +405,10 @@ source_set("impl") {
     "experimental_triggering/glic_experimental_triggering_metrics.cc",
     "experimental_triggering/glic_experimental_triggering_transport_handler.cc",
     "gemini_act_on_web_settings_policy_handler.cc",
+    "gemini_spark_settings_policy_handler.cc",
     "glic_fre_store_impl.cc",
     "glic_fre_store_impl.h",
+    "glic_gemini_web_warming_observer.cc",
     "glic_hotkey.cc",
     "glic_marketing_page_tab_helper.cc",
     "glic_metrics.cc",
@@ -524,6 +530,8 @@ source_set("impl") {
     "service/glic_invoke_handler.h",
     "service/glic_invoke_task.cc",
     "service/glic_invoke_task.h",
+    "service/glic_offscreen_rendering_controller.cc",
+    "service/glic_offscreen_rendering_controller.h",
     "service/glic_onboarding_status.cc",
     "service/glic_onboarding_status.h",
     "service/glic_onboarding_tracker.cc",
@@ -679,7 +687,6 @@ source_set("impl") {
       "experimental_opt_in/glic_experimental_opt_in_dialog_view.cc",
       "experimental_opt_in/glic_experimental_opt_in_dialog_view.h",
       "experimental_opt_in/glic_experimental_opt_in_ui_host_desktop.cc",
-      "gemini_spark_settings_policy_handler.cc",
       "glic_selection_observer.cc",
       "glic_settings_util_desktop.cc",
       "host/context/favicon_impl/glic_tab_favicon_adapter_desktop.cc",
@@ -885,6 +892,7 @@ source_set("unit_tests") {
     "experimental_triggering/glic_experimental_triggering_converters_unittest.cc",
     "experimental_triggering/glic_experimental_triggering_coordinator_unittest.cc",
     "experimental_triggering/glic_experimental_triggering_transport_handler_unittest.cc",
+    "glic_provider_spec_impl_unittest.cc",
     "glic_settings_util_unittest.cc",
     "host/auth_controller_unittest.cc",
     "host/context/glic_sharing_utils_unittest.cc",
@@ -913,6 +921,8 @@ source_set("unit_tests") {
     ":impl",
     "//base/test:test_support",
     "//chrome/browser:global_features",
+    "//chrome/browser/actor:test_support",
+    "//chrome/browser/actor/ui",
     "//chrome/browser/actor/ui:test_support",
     "//chrome/browser/background/glic",
     "//chrome/browser/content_settings:content_settings_factory",
@@ -976,7 +986,6 @@ source_set("unit_tests") {
     ]
 
     deps += [
-      "//chrome/browser/actor:test_support",
       "//chrome/browser/background",
       "//chrome/browser/glic/media:unit_tests",
       "//chrome/browser/status_icons",
@@ -1071,6 +1080,7 @@ source_set("browser_tests") {
     "//chrome/browser:browser_features",
     "//chrome/browser/actor",
     "//chrome/browser/actor:test_support",
+    "//chrome/browser/actor/ui",
     "//chrome/browser/background/glic",
     "//chrome/browser/contextual_tasks:ui",
     "//chrome/browser/glic/actor",
@@ -1078,6 +1088,8 @@ source_set("browser_tests") {
     "//chrome/browser/glic/common",
     "//chrome/browser/glic/common:browser_tests",
     "//chrome/browser/glic/gemini_enterprise:browser_tests",
+    "//chrome/browser/glic/gemini_enterprise:geic_enabling",
+    "//chrome/browser/glic/gemini_enterprise:geic_pref_names",
     "//chrome/browser/glic/test_support",
     "//chrome/browser/performance_manager",
     "//chrome/browser/permissions:test_support",
@@ -1140,6 +1152,7 @@ source_set("browser_tests") {
       "glic_policy_browsertest.cc",
       "glic_profile_manager_browsertest.cc",
       "glic_promotion_source_navigation_observer_browsertest.cc",
+      "glic_settings_page_browsertest.cc",
       "glic_user_status_browsertest.cc",
       "host/context/glic_tab_data_browsertest.cc",
       "host/glic_focus_browsertest.cc",
@@ -1172,7 +1185,6 @@ source_set("browser_tests") {
       "//chrome/browser:global_features",
       "//chrome/browser:main_extra_parts",
       "//chrome/browser/actor:test_support",
-      "//chrome/browser/actor/ui",
       "//chrome/browser/actor/ui:test_support",
       "//chrome/browser/autocomplete:aim_eligibility_service",
       "//chrome/browser/background/glic:browser_tests",
@@ -1285,10 +1297,6 @@ source_set("browser_tests") {
   }
 
   data_deps = [ "//chrome/test/data/webui/glic:generate_test_files" ]
-
-  # TODO(crbug.com/432285114): Fix code that adds exit-time destructors and
-  # enable the diagnostic by removing this line.
-  configs += [ "//build/config/compiler:no_exit_time_destructors" ]
 }
 
 if (!is_android) {
@@ -1385,10 +1393,6 @@ if (!is_android) {
       deps += [ "//ui/ozone" ]
     }
     data_deps = [ "//chrome/test/data/webui/glic:generate_test_files" ]
-
-    # TODO(crbug.com/432285114): Fix code that adds exit-time destructors and
-    # enable the diagnostic by removing this line.
-    configs += [ "//build/config/compiler:no_exit_time_destructors" ]
   }
 
   # To make the targets e2e_test/ discoverable in gn.

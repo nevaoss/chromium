@@ -1441,7 +1441,6 @@ std::unique_ptr<NavigationRequest> NavigationRequest::CreateRendererInitiated(
           /*should_load_data_url=*/false,
           /*ancestor_or_self_has_cspee=*/
           frame_tree_node->AncestorOrSelfHasCSPEE(),
-          /*reduced_accept_language=*/std::string(),
           /*navigation_delivery_type=*/
           network::mojom::NavigationDeliveryType::kDefault,
           /*view_transition_state=*/std::nullopt,
@@ -1616,7 +1615,6 @@ NavigationRequest::CreateForSynchronousRendererCommit(
           /*should_load_data_url=*/false,
           /*ancestor_or_self_has_cspee=*/
           frame_tree_node->AncestorOrSelfHasCSPEE(),
-          /*reduced_accept_language=*/std::string(),
           /*navigation_delivery_type=*/
           network::mojom::NavigationDeliveryType::kDefault,
           /*view_transition_state=*/std::nullopt,
@@ -2161,13 +2159,10 @@ NavigationRequest::NavigationRequest(
       // Chromium network stack won't overwrite the value if Accept-Language
       // header was already added in the request header.
       net::HttpRequestHeaders accept_language_headers;
-      std::optional<std::string> reduced_accept_language =
-          reduce_accept_lang_utils.value()
-              .AddNavigationRequestAcceptLanguageHeaders(
-                  url::Origin::Create(common_params_->url), frame_tree_node_,
-                  &accept_language_headers);
-      commit_params_->reduced_accept_language =
-          reduced_accept_language.value_or("");
+      reduce_accept_lang_utils.value()
+          .AddNavigationRequestAcceptLanguageHeaders(
+              url::Origin::Create(common_params_->url), frame_tree_node_,
+              &accept_language_headers);
       headers.MergeFrom(accept_language_headers);
     }
 
@@ -6094,6 +6089,10 @@ void NavigationRequest::OnRequestFailedInternal(
   // requests.
   pending_entry_ref_.reset();
 
+  // An error page is never a secure-context root, even when the answer was
+  // already computed for the document that failed to commit.
+  commit_params_->is_secure_context_root = false;
+
   net_error_ = static_cast<net::Error>(status.error_code);
   extended_error_code_ = status.extended_error_code;
   resolve_error_info_ = status.resolve_error_info;
@@ -6875,13 +6874,9 @@ void NavigationRequest::OnRedirectChecksComplete(
           ReduceAcceptLanguageUtils::Create(browser_context);
       reduce_accept_lang_utils && !devtools_accept_language_override_) {
     net::HttpRequestHeaders accept_language_headers;
-    std::optional<std::string> reduced_accept_language =
-        reduce_accept_lang_utils.value()
-            .AddNavigationRequestAcceptLanguageHeaders(
-                url::Origin::Create(common_params_->url), frame_tree_node_,
-                &accept_language_headers);
-    commit_params_->reduced_accept_language =
-        reduced_accept_language.value_or("");
+    reduce_accept_lang_utils.value().AddNavigationRequestAcceptLanguageHeaders(
+        url::Origin::Create(common_params_->url), frame_tree_node_,
+        &accept_language_headers);
     headers_update_params.modified_headers.MergeFrom(accept_language_headers);
   }
 
@@ -10391,6 +10386,32 @@ url::Origin NavigationRequest::GetOriginForURLLoaderFactoryBeforeResponse(
   bool use_opaque_origin =
       (sandbox_flags & network::mojom::WebSandboxFlags::kOrigin) ==
       network::mojom::WebSandboxFlags::kOrigin;
+
+  // Documents in PDF processes are given an opaque origin with a precursor as
+  // well, since they should not need any access to data from the origin the PDF
+  // was served from. This makes origin-based security checks (e.g., for
+  // storage) deny such access by default, without having to consult the
+  // is_pdf() bit on SiteInfo/ProcessLock in each individual check. See
+  // https://crbug.com/559567801.
+  //
+  // Note that this only affects the document's origin. SiteInfo and ProcessLock
+  // don't support opaque origins yet, so they still use the PDF's real site
+  // along with the is_pdf() bit, and the process model is unchanged. Checks
+  // that are based on the ProcessLock rather than the document's origin (e.g.,
+  // CanAccessDataForOrigin in ChildProcessSecurityPolicyImpl) still need to
+  // check is_pdf(), similarly to is_sandboxed() for isolated sandboxed frames.
+  // TODO(crbug.com/579049925): Consider supporting opaque origins with
+  // precursors in SiteInfo/ProcessLock, so that such checks no longer need the
+  // is_pdf()/is_sandboxed() bits.
+  //
+  // TODO(crbug.com/559567801): As with sandboxed documents, a new nonce is
+  // derived on every call, so different callers within the same navigation may
+  // see different opaque origins (all with the same precursor). Consider
+  // computing the opaque origin once per response for both cases.
+  if (IsPdf() && base::FeatureList::IsEnabled(features::kPdfOpaqueOrigin)) {
+    use_opaque_origin = true;
+  }
+
   if (use_opaque_origin) {
     origin = origin.DeriveNewOpaqueOrigin();
   }

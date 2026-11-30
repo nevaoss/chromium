@@ -306,6 +306,9 @@ enum class PermissionPromptDispositionReason {
 
   // Disposition was chosen because the request lacked a user gesture.
   LACK_OF_GESTURE = 5,
+
+  // Always keep this at the end.
+  kMaxValue = LACK_OF_GESTURE,
 };
 // LINT.ThenChange(//tools/metrics/histograms/enums.xml:PermissionPromptDispositionReason)
 
@@ -606,8 +609,23 @@ enum class DismissalType {
 enum class UkmPermissionPromptOptions {
   APPROXIMATE_LOCATION = 1,
   PRECISE_LOCATION = 2,
+
+  // Always keep this at the end.
+  kMaxValue = PRECISE_LOCATION,
 };
 // LINT.ThenChange(//tools/metrics/ukm/ukm.xml:UkmPermissionPromptOptions)
+
+// These values are persisted to logs. Entries should not be renumbered and
+// numeric values should never be reused.
+// LINT.IfChange(GeolocationPromptType)
+// GENERATED_JAVA_ENUM_PACKAGE: org.chromium.components.permissions
+enum class GeolocationPromptType {
+  kApproximateOrPrecise = 0,
+  kApproximateOnly = 1,
+  kUpgradeToPrecise = 2,
+  kMaxValue = kUpgradeToPrecise,
+};
+// LINT.ThenChange(//tools/metrics/histograms/enums.xml:GeolocationPromptType)
 
 // LINT.IfChange(PromptDispositionSets)
 inline constexpr auto kQuietPromptDispositions =

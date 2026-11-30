@@ -459,9 +459,9 @@ public class StripLayoutHelper
         /**
          * Fades out trailing buttons.
          *
-         * @param fade Whether the buttons should be made visible (true) or hidden (false).
+         * @param visible Whether the buttons should be made visible (true) or hidden (false).
          */
-        void fadeCompositorButtons(boolean fade);
+        void fadeCompositorButtons(boolean visible);
 
         /** Returns true if the Glic button is currently visible. */
         boolean isGlicButtonVisible();
@@ -1648,6 +1648,10 @@ public class StripLayoutHelper
         mRenderHost.requestRender();
     }
 
+    public @Nullable LayerTitleCache getLayerTitleCacheForTesting() {
+        return mLayerTitleCache;
+    }
+
     private void updateTitleCacheForInit() {
         if (mModel == null || mLayerTitleCache == null) return;
 
@@ -1957,7 +1961,7 @@ public class StripLayoutHelper
 
         // 1. If the tab is already at the right spot, don't do anything.
         int index = findIndexForTab(id);
-        if (index == newIndex || index + 1 == newIndex) return;
+        if (index == newIndex) return;
 
         // 2. Swap the tabs.
         StripLayoutUtils.moveElement(mStripTabs, index, newIndex);

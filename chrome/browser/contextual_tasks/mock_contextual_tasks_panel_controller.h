@@ -75,6 +75,8 @@ class MockContextualTasksPanelController
               (),
               (const, override));
   MOCK_METHOD(bool, IsOnboardingTooltipVisible, (), (const, override));
+  MOCK_METHOD(void, SetErrorPageVisible, (bool visible), (override));
+  MOCK_METHOD(bool, IsErrorPageVisible, (), (const, override));
   MOCK_METHOD(std::optional<tabs::TabHandle>,
               GetAutoSuggestedTabHandle,
               (),
@@ -84,6 +86,7 @@ class MockContextualTasksPanelController
               (content::WebContents*, base::Uuid),
               (override));
   MOCK_METHOD(void, OnAiInteraction, (), (override));
+  MOCK_METHOD(void, OnLinkClicked, (), (override));
   MOCK_METHOD(void,
               SetPendingTaskForTab,
               (tabs::TabInterface*, const base::Uuid&),

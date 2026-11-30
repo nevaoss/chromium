@@ -4,15 +4,19 @@
 
 #include "chrome/browser/glic/selection/selection_overlay_controller.h"
 
+#include <utility>
+
 #include "base/check_deref.h"
 #include "base/containers/map_util.h"
 #include "base/containers/to_vector.h"
 #include "base/feature_list.h"
+#include "base/files/file_path.h"
 #include "base/strings/to_string.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
 #include "chrome/browser/actor/actor_keyed_service.h"
+#include "chrome/browser/download/download_prefs.h"
 #include "chrome/browser/glic/glic_selection_observer.h"
 #include "chrome/browser/glic/glic_warming_checks.h"
 #include "chrome/browser/glic/host/context/glic_tab_data.h"
@@ -50,8 +54,8 @@
 #include "content/public/browser/web_contents.h"
 #include "third_party/blink/public/mojom/content_extraction/ai_page_content.mojom.h"
 #include "third_party/skia/include/core/SkPaint.h"
+#include "ui/base/mojom/window_open_disposition.mojom.h"
 #include "ui/base/ui_base_features.h"
-#include "ui/base/window_open_disposition.h"
 #include "ui/gfx/codec/jpeg_codec.h"
 #include "ui/gfx/geometry/insets.h"
 #include "ui/gfx/geometry/rect_conversions.h"
@@ -373,45 +377,30 @@ void SelectionOverlayController::PostHandSessionToPanel() {
 }
 
 void SelectionOverlayController::HandSessionToPanel() {
-  if (session_->owner != Session::Owner::kDirect || pending_handoff_ ||
+  if (session_->owner != Session::Owner::kDirect ||
       !GlicSidePanelCoordinator::IsShowing(tab_)) {
     return;
   }
   GlicKeyedService* service = GlicKeyedService::Get(tab_->GetProfile());
-  GlicSidePanelCoordinator* coordinator =
-      GlicSidePanelCoordinator::GetForTab(tab_);
-  if (!service || !coordinator) {
+  if (!service) {
     return;
   }
-  // Remember that we asked, until the client answers or the panel closes.
-  // See `pending_handoff_`.
-  pending_handoff_ = coordinator->AddStateCallback(base::BindRepeating(
-      &SelectionOverlayController::OnPendingHandoffPanelState,
-      weak_factory_.GetWeakPtr()));
-  // The same request the capture hotkey makes while the panel is open. The
-  // glic web client enters its capture mode and calls `CaptureRegion()`,
-  // which adopts this session instead of starting one.
+  // The same request the capture hotkey makes while the panel is open, marked
+  // as a hand-off so `CaptureRegion()` can tell its answer apart from a user
+  // clicking "+". The glic web client enters its capture mode and calls
+  // `CaptureRegion()`, which adopts this session instead of starting one.
   // TODO(b:579008191): Use a hand-off invocation source so hand-offs don't
   // count as hotkey presses in metrics.
   GlicInvokeOptions options(Target(*tab_),
-                            mojom::InvocationSource::kCaptureRegionHotkey);
+                            mojom::InvocationPayload::NewCaptureRegion(
+                                mojom::CaptureRegionPayload::New(
+                                    /*capture_region_handoff=*/true)));
   options.wait_for_panel_open = true;
   service->Invoke(std::move(options));
 }
 
-void SelectionOverlayController::OnPendingHandoffPanelState(
-    GlicSidePanelCoordinator::State state) {
-  if (state == GlicSidePanelCoordinator::State::kClosed) {
-    // The client drops its capture when the panel closes; drop the request
-    // with it.
-    pending_handoff_ = {};
-  }
-}
-
 void SelectionOverlayController::AdoptSession(
     mojo::PendingRemote<mojom::CaptureRegionObserver> observer) {
-  // The client answered.
-  pending_handoff_ = {};
   session_->owner = Session::Owner::kPanel;
   BindCaptureRegionObserver(std::move(observer));
   if (!session_->selected_regions.empty()) {
@@ -511,7 +500,8 @@ void SelectionOverlayController::CaptureRegion(
     tabs::TabInterface* tab,
     GlicSharingManagerInternal& sharing_manager,
     mojo::PendingRemote<mojom::CaptureRegionObserver> observer,
-    mojom::TabContextOptionsPtr options) {
+    mojom::TabContextOptionsPtr options,
+    bool capture_region_handoff) {
   content::WebContents* web_contents = tab ? tab->GetContents() : nullptr;
   if (!web_contents) {
     mojo::Remote<mojom::CaptureRegionObserver> remote(std::move(observer));
@@ -563,10 +553,9 @@ void SelectionOverlayController::CaptureRegion(
     selection_overlay_controller->AdoptSession(std::move(observer));
     return;
   }
-  if (selection_overlay_controller->pending_handoff_) {
+  if (capture_region_handoff) {
     // The glic web client is answering `HandSessionToPanel()`, but the user
     // dismissed the overlay in the meantime. Don't bring it back.
-    selection_overlay_controller->pending_handoff_ = {};
     mojo::Remote<mojom::CaptureRegionObserver> remote(std::move(observer));
     remote->OnUpdate(mojom::CaptureRegionResultPtr(),
                      mojom::CaptureRegionErrorReason::kUnknown);
@@ -631,10 +620,12 @@ bool SelectionOverlayController::CanStartSession() {
   return true;
 }
 
-void SelectionOverlayController::Show(mojom::TabContextOptionsPtr options) {
+void SelectionOverlayController::Show(mojom::TabContextOptionsPtr options,
+                                      ::selection::EntryPoint entry_point) {
   if (!CanStartSession()) {
     return;
   }
+  session_->entry_point = entry_point;
   ShowImpl(std::move(options));
 }
 
@@ -660,10 +651,12 @@ void SelectionOverlayController::ShowImpl(mojom::TabContextOptionsPtr options) {
 void SelectionOverlayController::ShowWithSelection(
     content::RenderFrameHost* selected_frame,
     const gfx::Rect& selection_bounds,
-    selection::InteractionOptionsPtr interaction_options) {
+    selection::InteractionOptionsPtr interaction_options,
+    ::selection::EntryPoint entry_point) {
   if (!CanStartSession()) {
     return;
   }
+  session_->entry_point = entry_point;
   session_->interaction_options = std::move(interaction_options);
   SetRegionFromBounds(selected_frame, selection_bounds);
   ShowImpl(/*options=*/nullptr);
@@ -766,10 +759,16 @@ void SelectionOverlayController::CloseUI() {
   if (state() == State::kOff) {
     return;
   }
+  const bool had_focus =
+      (overlay_web_view_ && overlay_web_view_->HasFocus()) ||
+      (preselection_widget_ && preselection_widget_->IsActive());
   CloseReason close_reason =
       session_->close_reason.value_or(CloseReason::kOther);
   Reset();
   OverlayBaseController::CloseUI();
+  if (had_focus && tab_->GetContents()) {
+    tab_->GetContents()->Focus();
+  }
   overlay_closed_callbacks_.Notify(close_reason);
 }
 
@@ -999,7 +998,7 @@ void SelectionOverlayController::DismissOverlay(
       Close(CloseReason::kCloseButton);
       break;
     case selection::DismissOverlayReason::kBackgroundClick:
-      Close(CloseReason::kOther);
+      Close(CloseReason::kBackgroundClick);
       break;
   }
 }
@@ -1008,6 +1007,7 @@ void SelectionOverlayController::AdjustRegion(
     selection::SelectedRegionPtr target,
     bool is_using_keyboard) {
   session_->active_region_id = target->id;
+  session_->feedback_zip_builder = ::selection::FeedbackZipBuilder();
   if (SelectedRegionData* region_data =
           base::FindOrNull(session_->selected_regions, target->id)) {
     region_data->region = std::move(target);
@@ -1220,7 +1220,8 @@ void SelectionOverlayController::RequestNewSuggestions(
     }
     if (!static_suggestions.empty()) {
       OnSuggestionsReceived(region_id, generation, /*complete=*/false,
-                            std::move(static_suggestions));
+                            std::move(static_suggestions),
+                            ::selection::FeedbackZipBuilder());
     }
   }
 
@@ -1235,7 +1236,8 @@ void SelectionOverlayController::OnSuggestionsReceived(
     const base::UnguessableToken& region_id,
     uint64_t generation,
     bool complete,
-    std::vector<std::unique_ptr<::selection::Suggestion>> suggestions) {
+    std::vector<std::unique_ptr<::selection::Suggestion>> suggestions,
+    ::selection::FeedbackZipBuilder feedback_zip_builder) {
   SelectedRegionData* region_data =
       base::FindOrNull(session_->selected_regions, region_id);
   if (!region_data || region_data->generation != generation) {
@@ -1244,6 +1246,11 @@ void SelectionOverlayController::OnSuggestionsReceived(
 
   if (complete) {
     region_data->suggestions_complete = true;
+    if (session_->active_region_id == region_id &&
+        base::FeatureList::IsEnabled(
+            features::kGlicSelectionOverlayDogfoodFeedback)) {
+      session_->feedback_zip_builder = std::move(feedback_zip_builder);
+    }
   }
 
   region_data->suggestions.reserve(region_data->suggestions.size() +
@@ -1348,9 +1355,24 @@ void SelectionOverlayController::OpenDogfoodFeedback() {
   if (!url.is_valid() || !url.SchemeIsHTTPOrHTTPS()) {
     return;
   }
+  base::FilePath target_zip_path =
+      DownloadPrefs::FromBrowserContext(tab_->GetProfile())
+          ->DownloadPath()
+          .AppendASCII("smart_selection_feedback.zip");
+  session_->feedback_zip_builder.CreateZip(
+      std::move(target_zip_path),
+      base::BindOnce(
+          [](base::WeakPtr<SelectionOverlayController> self, const GURL& url,
+             std::optional<base::FilePath> zip_path) {
+            if (!self || !zip_path.has_value()) {
+              return;
+            }
+            CHECK_DEREF(self->tab_->GetBrowserWindowInterface())
+                .OpenGURL(url,
+                          ui::mojom::WindowOpenDisposition::kNewForegroundTab);
+          },
+          weak_factory_.GetWeakPtr(), url));
   Close();
-  CHECK_DEREF(tab_->GetBrowserWindowInterface())
-      .OpenGURL(url, WindowOpenDisposition::kNewForegroundTab);
 }
 
 void SelectionOverlayController::Reset() {

@@ -18,7 +18,7 @@ version = "0.1.0"
 [dependencies]
 antlr4rust = "0.5.2"
 anyhow = "1.0.98"
-base64 = "0.22"
+base64 = "0.23"
 bitflags = "2"
 bytes = "1"
 chrono = "0.4.43"
@@ -222,3 +222,4 @@ features = ["arith"]
 
 [patch.crates-io]
 harfrust = { path = "vendor/harfrust-v0_14" }
+sfv = { path = "vendor/sfv-v0_15" }

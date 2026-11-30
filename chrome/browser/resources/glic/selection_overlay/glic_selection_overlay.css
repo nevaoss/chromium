@@ -257,6 +257,10 @@
   display: none !important;
 }
 
+#floatingPromptContainer:has(.action-chips-row[no-prompt-box]) {
+  animation: none;
+}
+
 @keyframes promptFadeIn {
   from {
     opacity: 0;
@@ -288,21 +292,28 @@
   max-width: 100%;
   padding: 0;
   padding-inline-end: 6px;
-  padding-inline-start: 16px;
+  padding-inline-start: 10px;
   transition: box-shadow 200ms ease;
-  width: 360px;
+  width: 320px;
 }
 
 .searchbox-pill:focus-within {
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22), 0 0 0 1px rgba(27, 110, 243, 0.3);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
 }
 
 .sparkle-icon {
   align-items: center;
   display: flex;
   flex-shrink: 0;
+  height: 16.667px;
   justify-content: center;
   margin-right: 12px;
+  width: 16.667px;
+}
+
+.sparkle-icon img {
+  height: 100%;
+  width: 100%;
 }
 
 #promptInput {
@@ -322,14 +333,14 @@
 }
 
 #submitPromptButton {
-  --cr-icon-button-fill-color: #0B57D0;
+  --cr-icon-button-fill-color: #000;
   --cr-icon-button-hover-background-color: #A8C7FA;
-  --cr-icon-button-icon-size: 20px;
+  --cr-icon-button-icon-size: 18px;
   --cr-icon-button-margin-end: 0;
   --cr-icon-button-margin-start: 8px;
   --cr-icon-button-size: 36px;
   --cr-icon-image: url('/arrow_upward.svg');
-  background-color: #C2E7FF;
+  background-color: #9dd2ff;
 }
 
 #submitPromptButton[hidden] {
@@ -412,6 +423,75 @@
 
 .dogfood-feedback-icon {
   mask-image: url('/dogfood.svg');
+}
+
+/* Without the prompt box, the chips grow out of the spark, leaving no
+ * clip-path once they end. */
+.action-chips-row[no-prompt-box] {
+  --chip-reveal: 150ms cubic-bezier(0.25, 1, 0.5, 1) backwards;
+}
+
+.action-chips-row[no-prompt-box] > .action-chip {
+  animation: chip-reveal-grow var(--chip-reveal);
+}
+
+.action-chips-row[no-prompt-box] > .action-chip:not(:first-child) {
+  --chip-reveal-slide-from: -50px;
+  animation: chip-reveal-grow var(--chip-reveal),
+      chip-reveal-fade-in var(--chip-reveal),
+      chip-reveal-slide var(--chip-reveal);
+  animation-delay: 50ms;
+}
+
+.action-chips-row[no-prompt-box] >
+    :is(.settings-button, .dogfood-feedback-button) {
+  --chip-reveal-slide-from: -70px;
+  animation: chip-reveal-fade-in var(--chip-reveal),
+      chip-reveal-slide var(--chip-reveal);
+  animation-delay: 50ms;
+}
+
+.action-chips-row[no-prompt-box] > .action-chip:first-child
+    :is(.chip-icon, .chip-label) {
+  animation: chip-reveal-fade-in var(--chip-reveal);
+}
+
+/* From a 30px circle at the left edge to the whole chip, outset 6px so the
+ * shadow isn't clipped. */
+@keyframes chip-reveal-grow {
+  from {
+    clip-path: inset(0 calc(100% - 30px) 0 0 round 15px);
+  }
+  to {
+    clip-path: inset(-6px round 21px);
+  }
+}
+
+@keyframes chip-reveal-slide {
+  from {
+    translate: var(--chip-reveal-slide-from) 0;
+  }
+}
+
+@keyframes chip-reveal-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Keeps only the fades. */
+@media (prefers-reduced-motion: reduce) {
+  .action-chips-row[no-prompt-box] > .action-chip,
+  .action-chips-row[no-prompt-box] > .action-chip:not(:first-child),
+  .action-chips-row[no-prompt-box] >
+      :is(.settings-button, .dogfood-feedback-button) {
+    animation-name: chip-reveal-fade-in;
+  }
+
+  .action-chips-row[no-prompt-box] > .action-chip:first-child
+      :is(.chip-icon, .chip-label) {
+    animation: none;
+  }
 }
 
 #inlineFulfillmentHost {

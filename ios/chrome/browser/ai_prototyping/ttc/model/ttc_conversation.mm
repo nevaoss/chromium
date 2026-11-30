@@ -340,6 +340,15 @@ void TtcConversation::OnGenerationStateChanged(bool started,
   }
 }
 
+void TtcConversation::OnModelTurnStateUpdate(ttc::ModelTurnStateUpdate update,
+                                             int64_t generation_id) {
+  // No-op. Need to be hooked up.
+}
+
+void TtcConversation::OnUserTurnStateUpdate(ttc::UserTurnStateUpdate update) {
+  // No-op. Need to be hooked up.
+}
+
 void TtcConversation::OnTranscriptions(
     const std::string& input_transcription,
     const std::string& output_transcription) {
@@ -555,11 +564,10 @@ void TtcConversation::LogToolCallReceived(const std::string& tool_name) {
   if (!journal_) {
     return;
   }
+  // Omits summary so this entry is hidden in simplified journal mode;
+  // `TtcActuationHandler` logs simplified tool execution status instead.
   journal_->Log(TTCJournalComponent::kConversation, "TtcToolCallReceived",
-                TTCJournalDetailsBuilder()
-                    .SetSummary(base::StrCat({"Tool: ", tool_name}))
-                    .Add("tool_name", tool_name)
-                    .Build());
+                TTCJournalDetailsBuilder().Add("tool_name", tool_name).Build());
 }
 
 void TtcConversation::LogToolDefinitionsSent(

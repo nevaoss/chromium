@@ -1156,8 +1156,8 @@ component("base") {
   ]
 
   deps = [
+    ":base64_rust_shim",
     ":check_version_internal",
-    ":simdutf_shim",
     "//base/allocator:buildflags",
     "//base/third_party/cityhash",
     "//base/third_party/cityhash_v103",
@@ -2731,19 +2731,13 @@ source_set("dcheck_is_on") {
   deps = [ ":debugging_buildflags" ]
 }
 
-# Separate simdutf from ":base", so simdutf cannot accidentally affect the
-# build config for ":base".
-source_set("simdutf_shim") {
+rust_static_library("base64_rust_shim") {
   visibility = [ ":base" ]
-  configs += [ "//build/config/compiler:wglobal_constructors" ]
-  if (!is_win) {
-    # Generates -Werror,-Wsign-conversion
-    configs += [ "//build/config/compiler:prevent_unsafe_narrowing" ]
-  }
-
-  public = [ "simdutf_shim.h" ]
-  sources = [ "simdutf_shim.cc" ]
-  deps = [ "//third_party/simdutf" ]
+  allow_unsafe = true  # Needed for FFI that underpins the `cxx` crate.
+  crate_root = "base64_rust_shim.rs"
+  sources = [ "base64_rust_shim.rs" ]
+  cxx_bindings = [ "base64_rust_shim.rs" ]
+  deps = [ "//third_party/rust/base64/v0_23:lib" ]
 }
 
 if (is_android) {
@@ -3373,6 +3367,9 @@ executable("containers_memory_benchmark") {
 }
 
 test("base_perftests") {
+  configs -= [ "//build/config/compiler:thinlto_optimize_default" ]
+  configs += [ "//build/config/compiler:thinlto_optimize_max" ]
+
   sources = [
     "base64_perftest.cc",
     "byte_conversions_perftest.cc",
@@ -3440,6 +3437,9 @@ test("base_perftests") {
 }
 
 test("partition_alloc_perftests") {
+  configs -= [ "//build/config/compiler:thinlto_optimize_default" ]
+  configs += [ "//build/config/compiler:thinlto_optimize_max" ]
+
   deps = [
     "//base/allocator/partition_allocator/src/partition_alloc:perftests",
     "//testing/gtest:gtest_main",

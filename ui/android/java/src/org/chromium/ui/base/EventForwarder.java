@@ -39,6 +39,7 @@ import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
 import org.chromium.components.input.InputFeatureMap;
 import org.chromium.ui.dragdrop.DropDataAndroid;
+import org.chromium.ui.dragdrop.DropDataProviderUtils;
 import org.chromium.ui.util.MotionEventUtils;
 
 import java.lang.reflect.UndeclaredThrowableException;
@@ -806,6 +807,18 @@ public class EventForwarder {
                         || event.getActionMasked() == MotionEvent.ACTION_CANCEL);
     }
 
+    private static boolean isUriSafeForDrop(Uri uri) {
+        if (!ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())) {
+            return false;
+        }
+        @ContentUriOwner int owner = ContentUriUtils.resolveContentUriOwner(uri);
+        if (owner == ContentUriOwner.NON_EXPORTED_FROM_CURRENT_APP) {
+            // The only internal provider allowed is to drag-drop images between tabs.
+            return DropDataProviderUtils.isDropDataProviderUri(uri);
+        }
+        return owner != ContentUriOwner.EXPORTED_FROM_CURRENT_APP;
+    }
+
     /**
      * @see View#onDragEvent(DragEvent)
      * @param event {@link DragEvent} instance.
@@ -825,6 +838,7 @@ public class EventForwarder {
                 extras != null ? extras.getString(DropDataAndroid.EXTRA_CUSTOM_DATA) : null;
         String effectAllowed =
                 extras != null ? extras.getString(DropDataAndroid.EXTRA_EFFECT_ALLOWED) : null;
+        String dragId = extras != null ? extras.getString(DropDataAndroid.EXTRA_DRAG_ID) : null;
 
         String[] mimeTypes =
                 new String[clipDescription != null ? clipDescription.getMimeTypeCount() : 0];
@@ -859,16 +873,9 @@ public class EventForwarder {
                         // Reject non-URIs or URIs originating from this app to prevent the browser
                         // from opening private files on behalf of an untrusted paste request.
                         if (UiAndroidFeatureMap.isEnabled(
-                                UiAndroidFeatures.CLIPBOARD_CONFUSED_DEPUTY_DEFENSE_FILES)) {
-                            if (!ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())) {
-                                continue;
-                            }
-                            @ContentUriOwner
-                            int owner = ContentUriUtils.resolveContentUriOwner(uri);
-                            if (owner == ContentUriOwner.EXPORTED_FROM_CURRENT_APP
-                                    || owner == ContentUriOwner.NON_EXPORTED_FROM_CURRENT_APP) {
-                                continue;
-                            }
+                                        UiAndroidFeatures.CLIPBOARD_CONFUSED_DEPUTY_DEFENSE_FILES)
+                                && !isUriSafeForDrop(uri)) {
+                            continue;
                         }
 
                         String uriString = uri.toString();
@@ -930,7 +937,8 @@ public class EventForwarder {
                         html,
                         url,
                         customData,
-                        effectAllowed);
+                        effectAllowed,
+                        dragId);
         return true;
     }
 
@@ -1236,7 +1244,8 @@ public class EventForwarder {
                 @Nullable String html,
                 @Nullable String url,
                 @Nullable String customData,
-                @Nullable String effectAllowed);
+                @Nullable String effectAllowed,
+                @Nullable String dragId);
 
         boolean onGestureEvent(long nativeEventForwarder, int type, long timeMs, float delta);
 
