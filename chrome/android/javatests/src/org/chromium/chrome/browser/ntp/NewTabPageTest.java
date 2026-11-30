@@ -100,6 +100,7 @@ import org.chromium.components.browser_ui.widget.scrim.ScrimManager;
 import org.chromium.components.browser_ui.widget.tile.TileView;
 import org.chromium.components.embedder_support.util.UrlConstants;
 import org.chromium.components.omnibox.AutocompleteRequestType;
+import org.chromium.components.omnibox.OmniboxCapabilities;
 import org.chromium.components.omnibox.OmniboxFeatureList;
 import org.chromium.components.omnibox.OmniboxFeatures;
 import org.chromium.components.omnibox.OmniboxFocusReason;
@@ -138,8 +139,8 @@ import java.util.concurrent.TimeUnit;
 @EnableFeatures(
         ChromeFeatureList.HOME_BUTTON_REMOVAL
                 + ":set_default_to_false_on_homepage_on_desktop/false")
-// TODO(b/555414915): Update Android tests with WebUI NTP enabled on AL.
-@DisableFeatures(ChromeFeatureList.USE_WEB_UI_NTP_ANDROID)
+// Tests the Java native NTP, which is not used on desktop (it uses the WebUI NTP).
+@Restriction(DeviceFormFactor.PHONE_OR_TABLET)
 public class NewTabPageTest {
     private static final int RENDER_TEST_REVISION = 9;
 
@@ -375,22 +376,6 @@ public class NewTabPageTest {
 
         Assert.assertEquals(mSiteSuggestions.get(0).url, ChromeTabUtils.getUrlOnUiThread(mTab));
         histogramWatcher.assertExpected();
-    }
-
-    /** Tests opening a most visited item in a new tab. */
-    @Test
-    @SmallTest
-    @Feature({"NewTabPage", "FeedNewTabPage"})
-    @DisabledTest(message = "Flaky - crbug.com/40440132")
-    public void testOpenMostVisitedItemInNewTab() throws ExecutionException {
-        ensureTestServerStarted();
-        Assert.assertNotNull(mMvTilesLayout);
-        ChromeTabUtils.invokeContextMenuAndOpenInANewTab(
-                mActivityTestRule.getActivity(),
-                mMvTilesLayout.getTileAt(0),
-                ContextMenuManager.ContextMenuItemId.OPEN_IN_NEW_TAB,
-                false,
-                mSiteSuggestions.get(0).url.getSpec());
     }
 
     /** Tests deleting a most visited item. */
@@ -924,15 +909,30 @@ public class NewTabPageTest {
     @Test
     @SmallTest
     @Feature({"NewTabPage"})
-    @DisableFeatures({OmniboxFeatureList.OMNIBOX_MULTIMODAL_INPUT})
+    @DisableFeatures({OmniboxFeatureList.OMNIBOX_MULTIMODAL_INPUT, ChromeFeatureList.NTP_AURORA_V2})
     @DisableIf.Device(DeviceFormFactor.DESKTOP)
     public void testAiModeButton() {
-        View ntpLayout = mNtp.getLayout();
-        TouchCommon.singleClickView(
-                ntpLayout
-                        .findViewById(R.id.composeplate_view)
-                        .findViewById(R.id.composeplate_button));
+        clickAiModeButton();
         verifyComposeplateUrlNavigation();
+    }
+
+    @Test
+    @SmallTest
+    @Feature({"NewTabPage"})
+    @EnableFeatures({ChromeFeatureList.NTP_AURORA_V2 + ":action_chips/1"})
+    @DisableFeatures({OmniboxFeatureList.OMNIBOX_MULTIMODAL_INPUT})
+    @DisableIf.Device(DeviceFormFactor.DESKTOP)
+    public void testAiModeButton_auroraV2Redirect() {
+        mActivityTestRule.skipWindowAndTabStateCleanup();
+
+        clickAiModeButton();
+        if (OmniboxCapabilities.isFuseboxSupportedDeviceType()) {
+            mOmnibox.checkFocus(true);
+        } else {
+            // Devices that don't support the fusebox (e.g. automotive) navigate to the AI Mode SRP
+            // instead of focusing the omnibox.
+            verifyComposeplateUrlNavigation();
+        }
     }
 
     @Test
@@ -946,11 +946,7 @@ public class NewTabPageTest {
         OmniboxFeatures.sRedirectComposeplateButton.setForTesting(true);
         mActivityTestRule.skipWindowAndTabStateCleanup();
 
-        View ntpLayout = mNtp.getLayout();
-        TouchCommon.singleClickView(
-                ntpLayout
-                        .findViewById(R.id.composeplate_view)
-                        .findViewById(R.id.composeplate_button));
+        clickAiModeButton();
         mOmnibox.checkFocus(true);
     }
 
@@ -958,18 +954,23 @@ public class NewTabPageTest {
     @SmallTest
     @Feature({"NewTabPage"})
     @EnableFeatures({OmniboxFeatureList.OMNIBOX_MULTIMODAL_INPUT})
+    @DisableFeatures({ChromeFeatureList.NTP_AURORA_V2})
     @DisableIf.Device(DeviceFormFactor.DESKTOP)
     public void testAiModeButton_fuseboxWithoutRedirect() {
         if (mActivityTestRule.getActivity().isTablet()) return;
 
         mActivityTestRule.skipWindowAndTabStateCleanup();
 
+        clickAiModeButton();
+        verifyComposeplateUrlNavigation();
+    }
+
+    private void clickAiModeButton() {
         View ntpLayout = mNtp.getLayout();
         TouchCommon.singleClickView(
                 ntpLayout
                         .findViewById(R.id.composeplate_view)
                         .findViewById(R.id.composeplate_button));
-        verifyComposeplateUrlNavigation();
     }
 
     private void verifyComposeplateUrlNavigation() {

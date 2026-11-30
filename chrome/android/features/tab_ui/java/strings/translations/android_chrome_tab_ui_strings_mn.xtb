@@ -61,6 +61,7 @@
 <translation id="2539705006853443997">{TABS_COUNT,plural, =1{<ph name="TABS_COUNT_ONE" /> табыг хураах.}other{<ph name="TABS_COUNT_MANY" /> таб бүхий бүлэг табыг хураах.}}</translation>
 <translation id="2569352796411618312">Зөвлөмж: Таны табуудаас <ph name="NUMBER_OF_TABS" />-г нь сүүлийн үед ашиглаагүй байна. Тэдгээрийг хаах уу?</translation>
 <translation id="257674075312929031">Бүлэг</translation>
+<translation id="2628148780487543078">Мөн бэхэлсэн табуудыг хаах</translation>
 <translation id="2660792762186871190">{NUMBER_OF_TABS,plural, =1{<ph name="COLOR_NAME" /> өнгөтэй, <ph name="TABS_COUNT_ONE" /> табтай табын бүлгийг сэргээж, нээнэ үү.}other{<ph name="COLOR_NAME" /> өнгөтэй, <ph name="TABS_COUNT_MANY" /> табтай табын бүлгийг сэргээж, нээнэ үү.}}</translation>
 <translation id="2662028055331606429"><ph name="CURRENT_RATING" />/<ph name="RATING_BASELINE" /> үнэлгээ</translation>
 <translation id="266935134738038806">Сайтад зочлох</translation>
@@ -82,6 +83,7 @@
 <translation id="3051031624272448591">Та тэдгээрийг түүхээс хүссэн үедээ буцааж авах боломжтой</translation>
 <translation id="3052964831964880138"><ph name="PRODUCT_NAME" />-н үнэ <ph name="PRICE_DROP" />-р буурсан</translation>
 <translation id="3078350928901129212"><ph name="COLOR_NAME" /> табын бүлгийн өнгөний дүрс тэмдэг</translation>
+<translation id="3096105664636633011">Босоо таб мөрийн хэмжээг өөрчлөх</translation>
 <translation id="311432875115153175">Табын бүлгийн жагсаалтыг хаасан</translation>
 <translation id="3152596030350326139">Табыг хөндлөнгөөр харуулах</translation>
 <translation id="31806439105337256">Табыг босоогоор харуулах</translation>

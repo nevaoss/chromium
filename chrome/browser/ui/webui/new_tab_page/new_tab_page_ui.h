@@ -46,6 +46,7 @@
 #include "ui/webui/resources/cr_components/composebox/composebox.mojom.h"
 #include "ui/webui/resources/cr_components/help_bubble/help_bubble.mojom.h"
 #include "ui/webui/resources/cr_components/most_visited/most_visited.mojom.h"
+#include "ui/webui/resources/cr_components/search/plural_string_provider.mojom.h"
 #include "ui/webui/resources/js/browser_command/browser_command.mojom.h"
 
 #if !BUILDFLAG(IS_ANDROID)
@@ -60,6 +61,7 @@
 #endif
 
 namespace base {
+class DictValue;
 class RefCountedMemory;
 }  // namespace base
 
@@ -132,6 +134,11 @@ class NewTabPageUI
   static void MigrateDeprecatedShortcutsTypePref(PrefService* prefs);
   static bool IsManagedProfile(Profile* profile);
 
+  // Returns the loadTimeData of chrome://new-tab-page, for surfaces that reuse
+  // NTP elements outside of the WebUI (e.g. the NTP component extension).
+  static base::DictValue GetLoadTimeData(Profile* profile,
+                                         bool session_allows_drag_and_drop);
+
   // Instantiates the implementor of the mojom::PageHandlerFactory mojo
   // interface passing the pending receiver that will be internally bound.
   void BindInterface(
@@ -184,6 +191,12 @@ class NewTabPageUI
   void BindInterface(
       mojo::PendingReceiver<composebox::mojom::PageHandlerFactory>
           pending_receiver);
+
+  // Binds the plural_string::mojom::PluralStringProvider used by the shared
+  // searchbox and composebox components and the NTP modules.
+  void BindInterface(
+      mojo::PendingReceiver<plural_string::mojom::PluralStringProvider>
+          receiver);
 
 #if !defined(OFFICIAL_BUILD)
   // Instantiates the implementor of the foo::mojom::FooHandler mojo interface

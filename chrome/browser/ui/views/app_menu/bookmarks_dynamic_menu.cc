@@ -75,7 +75,7 @@ class BookmarkModelDropObserver : public BookmarkMergedSurfaceServiceObserver {
         index_to_drop_at_(index_to_drop_at),
         bookmark_service_(BookmarkMergedSurfaceServiceFactory::GetForProfile(
             browser->GetProfile())) {
-    DCHECK(drop_data_.is_valid());
+    CHECK(drop_data_.is_valid(), base::NotFatalUntil::M162);
     CHECK(bookmark_service_);
     bookmark_service_observation_.Observe(bookmark_service_);
   }
@@ -219,10 +219,10 @@ BookmarksDynamicMenu::~BookmarksDynamicMenu() {
 void BookmarksDynamicMenu::BuildBookmarksActions(
     actions::BaseAction* parent_item) {
   CHECK(parent_item);
-  bookmark_service_observation_.Reset();
 
   BookmarkMergedSurfaceService* service = GetBookmarkMergedSurfaceService();
   if (!service) {
+    bookmark_service_observation_.Reset();
     return;
   }
 
@@ -244,7 +244,13 @@ void BookmarksDynamicMenu::BuildBookmarksActions(
     dynamic_section_ = section->GetAsWeakPtr();
   }
 
-  if (!bookmark_service_observation_.IsObserving()) {
+  // Do not reset and re-add an existing observation: this method also runs
+  // from within `BookmarkMergedSurfaceServiceLoaded()`, and
+  // `base::ObserverList` notifies observers that are added during a
+  // notification. Re-adding here would re-enter this method indefinitely,
+  // rebuilding the bookmark actions each time and hanging the UI thread.
+  if (!bookmark_service_observation_.IsObservingSource(service)) {
+    bookmark_service_observation_.Reset();
     bookmark_service_observation_.Observe(service);
   }
 
@@ -626,8 +632,8 @@ actions::ActionItem* BookmarksDynamicMenu::AddBookmarkNodeAction(
             profile_metrics::GetBrowserProfileType(browser->GetProfile()));
         WindowOpenDisposition disposition =
             context.GetProperty(chrome::kDispositionKey);
-        if (disposition == WindowOpenDisposition::UNKNOWN) {
-          disposition = WindowOpenDisposition::CURRENT_TAB;
+        if (disposition == WindowOpenDisposition::kUnknown) {
+          disposition = WindowOpenDisposition::kCurrentTab;
         }
         bookmarks::BookmarkModel* model =
             BookmarkModelFactory::GetForBrowserContext(browser->GetProfile());

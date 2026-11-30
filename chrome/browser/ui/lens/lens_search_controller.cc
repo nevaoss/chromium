@@ -90,19 +90,16 @@ std::string ScaleBitmapAndEncodeToDataUri(SkBitmap bitmap) {
 }
 
 bool UseNonBlockingPrivacyNotice(
-    lens::LensOverlayInvocationSource invocation_source,
-    bool should_route_to_contextual_tasks) {
+    lens::LensOverlayInvocationSource invocation_source) {
   if (!lens::features::IsLensOverlayNonBlockingPrivacyNoticeEnabled()) {
     return false;
   }
   // The non-blocking privacy notice may be used for the image context menu
-  // entrypoint if the flag is enabled and if the query is not being routed to
-  // Contextual Tasks.
+  // entrypoint if the flag is enabled.
   if (lens::features::
           IsLensOverlayNonBlockingPrivacyNoticeForImageSearchEnabled() &&
       invocation_source ==
-          lens::LensOverlayInvocationSource::kContentAreaContextMenuImage &&
-      !should_route_to_contextual_tasks) {
+          lens::LensOverlayInvocationSource::kContentAreaContextMenuImage) {
     return true;
   }
   // Invocation sources that simply open the overlay without submitting a query
@@ -365,8 +362,6 @@ void LensSearchController::IssueContextualSearchRequest(
         invocation_source ==
             lens::LensOverlayInvocationSource::kContentAreaContextMenuPage ||
         invocation_source == lens::LensOverlayInvocationSource::kAppMenu ||
-        invocation_source ==
-            lens::LensOverlayInvocationSource::kCobrowsePinnedToolbarButton ||
         invocation_source ==
             lens::LensOverlayInvocationSource::kHomeworkActionChip);
 
@@ -643,8 +638,9 @@ void LensSearchController::HideOverlay() {
   }
 
   // This method should only be called when the side panel is open.
-  DCHECK(lens_overlay_side_panel_coordinator_->state() !=
-         lens::LensOverlaySidePanelCoordinator::State::kOff);
+  CHECK(lens_overlay_side_panel_coordinator_->state() !=
+            lens::LensOverlaySidePanelCoordinator::State::kOff,
+        base::NotFatalUntil::M162);
 
   // If the overlay is showing, the overlay needs to fade out. Play the fade out
   // animation and then clean up the rest of the UI afterwards.
@@ -1010,9 +1006,7 @@ bool LensSearchController::RunLensEligibilityChecks(
   // The non-blocking privacy notice permits the overlay to open without
   // requesting user permission via the bubble.
   if (lens::features::IsLensOverlayNonBlockingPrivacyNoticeEnabled() &&
-      UseNonBlockingPrivacyNotice(
-          invocation_source,
-          ShouldEnableContextualTasksRouting(invocation_source))) {
+      UseNonBlockingPrivacyNotice(invocation_source)) {
     return true;
   }
 
@@ -1140,7 +1134,7 @@ void LensSearchController::OnOverlayHidden(
     // TODO(crbug.com/440608864): Make this a CHECK once this is verified.
     if (!dismissal_source.has_value()) {
       // Exit early to avoid a crash.
-      DCHECK(dismissal_source.has_value());
+      CHECK(dismissal_source.has_value(), base::NotFatalUntil::M162);
       return;
     }
     CloseLensPart2(dismissal_source.value());

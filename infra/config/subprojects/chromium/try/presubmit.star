@@ -15,12 +15,12 @@ try_.defaults.set(
     pool = try_constants.DEFAULT_POOL,
     cores = 8,
     os = os.LINUX_DEFAULT,
+    ssd = True,
     list_view = "presubmit",
 
     # These builders don't run recipes that use the flakiness module, so prevent
     # the property for the flakiness module from being generated
     check_for_flakiness = False,
-    check_for_flakiness_with_resultdb = False,
     execution_timeout = 15 * time.minute,
     main_list_view = "try",
 

@@ -8,6 +8,7 @@
 
 #import "base/auto_reset.h"
 #import "base/check_is_test.h"
+#import "base/containers/map_util.h"
 #import "base/functional/bind.h"
 #import "base/functional/callback.h"
 #import "base/metrics/histogram_functions.h"
@@ -397,13 +398,14 @@ void AccountProfileMapper::Assigner::MakePersonalProfileManagedWithGaiaID(
 
     const std::string previous_personal_profile_name = GetPersonalProfileName();
 
-    const std::set<GaiaId, std::less<>> personal_gaia_ids =
+    std::set<GaiaId, std::less<>> personal_gaia_ids =
         profile_to_gaia_ids_[previous_personal_profile_name];
 
     // Detach all Gaia IDs from the old personal profile.
     for (const GaiaId& gaia_id : personal_gaia_ids) {
       DetachGaiaIdFromProfile(previous_personal_profile_name, gaia_id);
     }
+    personal_gaia_ids.erase(managed_gaia_id);
 
     ProfileAttributesStorageIOS* storage = GetProfileAttributesStorage();
     CHECK(storage);
@@ -972,16 +974,18 @@ void AccountProfileMapper::SetChangeProfileCommandsHandler(
 void AccountProfileMapper::AddObserver(AccountProfileMapper::Observer* observer,
                                        std::string_view profile_name) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  observer_lists_per_profile_name_[std::string(profile_name)].AddObserver(
-      observer);
+  base::GetOrCreate(observer_lists_per_profile_name_, profile_name)
+      .AddObserver(observer);
 }
 
 void AccountProfileMapper::RemoveObserver(
     AccountProfileMapper::Observer* observer,
     std::string_view profile_name) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  observer_lists_per_profile_name_[std::string(profile_name)].RemoveObserver(
-      observer);
+  if (auto* observers =
+          base::FindOrNull(observer_lists_per_profile_name_, profile_name)) {
+    observers->RemoveObserver(observer);
+  }
 }
 
 bool AccountProfileMapper::IsSigninSupported() {
@@ -1081,9 +1085,14 @@ AccountProfileMapper::FilterIdentitiesForProfile(
     id<SystemIdentity> identity) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
 
-  if (assigner_->FindProfileNameForGaiaID(identity.gaiaId) != profile_name) {
-    // The identity doesn't belong to this profile; skip over it.
-    return SystemIdentityManager::IteratorResult::kContinueIteration;
+  if (profile_manager_) {
+    ProfileAttributesIOS attr =
+        profile_manager_->GetProfileAttributesStorage()
+            ->GetAttributesForProfileWithName(profile_name);
+    if (!attr.GetAttachedGaiaIds().contains(identity.gaiaId)) {
+      // The identity doesn't belong to this profile; skip over it.
+      return SystemIdentityManager::IteratorResult::kContinueIteration;
+    }
   }
 
   switch (callback.Run(identity)) {

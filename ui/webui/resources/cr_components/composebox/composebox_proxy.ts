@@ -2,9 +2,9 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-import {PageCallbackRouter as SearchboxPageCallbackRouter, PageHandlerRemote as SearchboxPageHandlerRemote, SuggestStyle} from '//resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
+import {PageCallbackRouter as SearchboxPageCallbackRouter, PageHandlerRemote as SearchboxPageHandlerRemote} from '//resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
 import type {AutocompleteMatch} from '//resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
-import {SecondaryTextPlacement} from '//resources/mojo/components/omnibox/browser/suggest_template_info.mojom-webui.js';
+import {IconType, SecondaryTextPlacement, SuggestStyle} from '//resources/mojo/components/omnibox/browser/suggest_template_info.mojom-webui.js';
 
 import {PageHandlerFactory, PageHandlerRemote} from './composebox.mojom-webui.js';
 
@@ -17,7 +17,8 @@ export function createAutocompleteMatch(
     allowedToBeDefaultMatch: false,
     isSearchType: false,
     isEnterpriseSearchAggregatorPeopleType: false,
-    showContextualDescription: false,
+    descriptionIconPath: '',
+    showSecondaryTextOnlyOnSelection: false,
     supportsDeletion: false,
     suggestionGroupId: -1,
     destinationUrl: '',
@@ -27,18 +28,16 @@ export function createAutocompleteMatch(
     iconUrl: '',
     removeButtonA11yLabel: '',
     type: '',
-    isContextualSuggestion: false,
     tailSuggestCommonPrefix: null,
     keywordModel: null,
-    fuseboxAction: null,
-    suggestStyle: SuggestStyle.kUnspecified,
     suggestTemplate: {
-      primaryText: '',
-      primaryTextClass: [{offset: 0, style: 0}],
-      secondaryText: '',
-      secondaryTextClass: [{offset: 0, style: 0}],
+      primaryText: {text: '', fragments: [], a11yText: null},
+      secondaryText: null,
       secondaryTextPlacement: SecondaryTextPlacement.kUnspecified,
       image: null,
+      style: SuggestStyle.kUnspecified,
+      typeIcon: IconType.kIconTypeUnspecified,
+      fuseboxAction: null,
     },
     urlEmphasis: null,
     ...config,

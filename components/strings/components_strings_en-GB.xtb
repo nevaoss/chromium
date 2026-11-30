@@ -1,7 +1,6 @@
 <?xml version="1.0" ?>
 <!DOCTYPE translationbundle>
 <translationbundle lang="en-GB">
-<translation id="1003222766972176318">Reminder: saved offer available</translation>
 <translation id="1008557486741366299">Not Now</translation>
 <translation id="100957008357583611">Use your location?</translation>
 <translation id="1010200102790553230">Load page later</translation>
@@ -23,7 +22,6 @@
 <translation id="1038106730571050514">Show suggestions</translation>
 <translation id="1038168778161626396">Encipher Only</translation>
 <translation id="1038842779957582377">unknown name</translation>
-<translation id="1039767473048604223"><ph name="DEVICE_NAME" /> <ph name="MODEL" /></translation>
 <translation id="1041998700806130099">Job sheet message</translation>
 <translation id="1044897699341250361">What this means</translation>
 <translation id="1049837829250301306">Content couldn't be pasted due to your organisation's policies</translation>
@@ -54,6 +52,7 @@
 <translation id="1080116354587839789">Fit to width</translation>
 <translation id="1081061862829655580">Tray 19</translation>
 <translation id="1082026381988252344">Scroll and zoom the contents of your shared tab</translation>
+<translation id="1083351079082239441">See the key actions that Gemini completed while browsing for you</translation>
 <translation id="108859316315249327">Try again</translation>
 <translation id="1089439967362294234">Change Password</translation>
 <translation id="1090629319939036170">VR Menu</translation>
@@ -119,6 +118,7 @@ This will otherwise be blocked by your privacy settings. This will allow the con
 <translation id="1195558154361252544">Notifications are automatically blocked for all sites except ones that you allow</translation>
 <translation id="1197088940767939838">Orange</translation>
 <translation id="1198412233443148072"><ph name="MEMBER_FIRST_NAME" /> removed tab '<ph name="WEBSITE_TITLE" />'</translation>
+<translation id="119944043368869598">Clear all</translation>
 <translation id="1201402288615127009">Next</translation>
 <translation id="1201895884277373915">More from this site</translation>
 <translation id="1204184165594298176">{0,plural, =1{File blocked from copying}other{<ph name="FILE_COUNT" /> files blocked from copying}}</translation>
@@ -240,6 +240,7 @@ This will otherwise be blocked by your privacy settings. This will allow the con
 <translation id="1393071644879491291">Attackers on the site that you tried visiting might trick you into installing software or revealing things like your passwords, phone or credit card numbers. Chrome strongly recommends going back to safety. <ph name="BEGIN_LEARN_MORE_LINK" />Learn more about this warning<ph name="END_LEARN_MORE_LINK" /></translation>
 <translation id="1397342126322860141">Add ID card securely to Google Wallet</translation>
 <translation id="1398743098754840707">Sites that you add here won't be referenced for responses, even if the tab is open. If a site that you add is currently being used in a thread, it can take up to 30 minutes for the thread to stop referencing it.</translation>
+<translation id="1403359480263156644">Cardholder name updated</translation>
 <translation id="1405567553485452995">Light green</translation>
 <translation id="1406370515365284486">Your payment methods will still be saved</translation>
 <translation id="1406500794671479665">Verifying...</translation>
@@ -491,6 +492,7 @@ This will otherwise be blocked by your privacy settings. This will allow the con
 <translation id="18139523105317219">EDI Party Name</translation>
 <translation id="1816436748874040213">Can ask to scroll and zoom shared tabs</translation>
 <translation id="1816707915923025275">Type @history to search your browsing history</translation>
+<translation id="1816771466809215784">To have it filled automatically at checkout, save the cardholder name for this card in Google Wallet</translation>
 <translation id="1817364650920811003">Role: Chrome tip. Accessibility label: <ph name="CHROME_TIP" /></translation>
 <translation id="182139138257690338">automatic downloads</translation>
 <translation id="1821930232296380041">Invalid request or request parameters</translation>
@@ -540,6 +542,7 @@ This will otherwise be blocked by your privacy settings. This will allow the con
 <translation id="1913037223029790376">Use CVC for this virtual card</translation>
 <translation id="191374271204266022">Copy as JSON</translation>
 <translation id="1914326953223720820">Unzip Service</translation>
+<translation id="1915335901851260370">Can't save cardholder name at the moment</translation>
 <translation id="1919367280705858090">Get help with a specific error message</translation>
 <translation id="1919526244108283799">400 mm x 600 mm</translation>
 <translation id="192020519938775529">{COUNT,plural, =0{None}=1{1 site}other{# sites}}</translation>
@@ -618,7 +621,6 @@ This will otherwise be blocked by your privacy settings. This will allow the con
 <translation id="2059166748188874810">Municipality</translation>
 <translation id="2059202684901022309">22 in x 34 in</translation>
 <translation id="2063929825539050431">To quickly send this page to another device, touch and hold the address bar</translation>
-<translation id="2064691555167957331">{COUNT,plural, =1{1 suggestion}other{# suggestions}}</translation>
 <translation id="2066969741541525119">The site ahead is blocked by your organisation</translation>
 <translation id="2071156619270205202">This card is not eligible for virtual card number.</translation>
 <translation id="2071852865256799872">Your browser is managed by your organisation and your profile is managed by <ph name="PROFILE_DOMAIN" /></translation>
@@ -648,6 +650,7 @@ This will otherwise be blocked by your privacy settings. This will allow the con
 <translation id="2102495993840063010">Android apps</translation>
 <translation id="2103210856015238101">Loyalty cards available to be filled on touch opened at full height.</translation>
 <translation id="2104739941682874393">Enhanced autofill understands forms better and can autofill them faster for you</translation>
+<translation id="2105237910269166838">Ask about this page</translation>
 <translation id="2107021941795971877">Print supports</translation>
 <translation id="2108755909498034140">Restart your computer</translation>
 <translation id="2109845311767915560">Shared tab group</translation>
@@ -664,6 +667,7 @@ This will otherwise be blocked by your privacy settings. This will allow the con
 <translation id="2126374524350484896">PDF producer:</translation>
 <translation id="2127090458081644412">Password saved to this device</translation>
 <translation id="2127747486437921899">Italic</translation>
+<translation id="2129163794581571479">Powered by Gemini with Personal Intelligence. Your requests, page titles and URLs may be reviewed to improve enhanced autofill. <ph name="BEGIN_LINK" />Manage settings<ph name="END_LINK" /></translation>
 <translation id="2130448033692577677">The templates that you've specified may not be applied due to the DnsOverHttpsMode policy not being set.</translation>
 <translation id="2130699163006053678">A3 x 7</translation>
 <translation id="2131006834960167560">Enable payments autofill opened at full height.</translation>
@@ -709,7 +713,6 @@ This will otherwise be blocked by your privacy settings. This will allow the con
 <translation id="2188375229972301266">Multiple punch bottom</translation>
 <translation id="218940509700321686">Comma-separated values</translation>
 <translation id="2190094353033916816">This policy has different values applied at the machine and user levels. The policy is working as intended.</translation>
-<translation id="219061769324072544">Credit,Card,Debit</translation>
 <translation id="2191980191135734720">Unlock your screen in the next step, typically using your fingerprint. You can also <ph name="LINK_TEXT" />.</translation>
 <translation id="2194856509914051091">Things to consider</translation>
 <translation id="2195729137168608510">Email Protection</translation>
@@ -907,6 +910,7 @@ This will otherwise be blocked by your privacy settings. This will allow the con
 <translation id="2498091847651709837">Scan new card</translation>
 <translation id="2501270939904835585">Labels (satin)</translation>
 <translation id="2501278716633472235">Go back</translation>
+<translation id="250307989715832083">Add signature</translation>
 <translation id="250346157641628208">Paper (inkjet)</translation>
 <translation id="2505063700931618106">Card info saved</translation>
 <translation id="2505268675989099013">Protect Account</translation>
@@ -914,6 +918,7 @@ This will otherwise be blocked by your privacy settings. This will allow the con
 <translation id="251033673027346551">Visit Google Wallet to manage <ph name="BEGIN_LINK" />data and privacy preferences<ph name="END_LINK" />.</translation>
 <translation id="2512101340618156538">Not allowed (default)</translation>
 <translation id="2512413427717747692">Set Chrome as default browser button, press Enter to set Chrome as the system's default browser in iOS settings</translation>
+<translation id="2513217232843681817">Your Google Account may have other forms of browsing history at <ph name="BEGIN_LINK_GMA" />myactivity.google.com<ph name="END_LINK_GMA" />, such as auto browse visits in your <ph name="BEGIN_LINK_GAA" />Gemini Apps activity<ph name="END_LINK_GAA" /></translation>
 <translation id="2515629240566999685">Checking the signal in your area</translation>
 <translation id="2518584823165598232">This card is not available. Please contact your card provider.</translation>
 <translation id="2521385132275182522">Staple bottom right</translation>
@@ -1054,7 +1059,7 @@ This will otherwise be blocked by your privacy settings. This will allow the con
 <translation id="2734797989819862638">Don't copy</translation>
 <translation id="2738771556149464852">Not After</translation>
 <translation id="2740531572673183784">OK</translation>
-<translation id="275259155159336003">Powered by Personal Intelligence with Gemini. Your requests, page titles and URLs may be reviewed to improve enhanced autofill. <ph name="BEGIN_LINK" />Manage settings<ph name="END_LINK" /></translation>
+<translation id="2750602117850059078">{COUNT,plural, =0{None}=1{1 skill}other{# skills}}</translation>
 <translation id="2757727729385895652">Uploading <ph name="COUNT" /> files to Google Drive</translation>
 <translation id="2759299890026163685">Make sure that you have a stable Internet connection before trying again</translation>
 <translation id="2759825833388495838">fill in your password on <ph name="APP_NAME" /></translation>
@@ -1080,6 +1085,7 @@ This will otherwise be blocked by your privacy settings. This will allow the con
 <translation id="2807052079800581569">Image Y position</translation>
 <translation id="2808278141522721006">You can turn Windows Hello on or off in <ph name="SETTINGS" /></translation>
 <translation id="2820957248982571256">Scanning...</translation>
+<translation id="282457273878278063">Manage contact info</translation>
 <translation id="2824775600643448204">Address and search bar</translation>
 <translation id="2826760142808435982">The connection is encrypted and authenticated using <ph name="CIPHER" /> and uses <ph name="KX" /> as the key exchange mechanism.</translation>
 <translation id="2828797285817981634">Motion sensors allowed for now</translation>
@@ -1125,6 +1131,7 @@ This will otherwise be blocked by your privacy settings. This will allow the con
 <translation id="2911973620368911614">Job accounting user ID</translation>
 <translation id="2914160345369867329"><ph name="SITE" /> normally uses encryption to protect your information. When Chrome tried to connect to <ph name="SITE" /> this time, the website sent back unusual and incorrect credentials. This may happen when an attacker is trying to pretend to be <ph name="SITE" /> or a Wi-Fi sign-in screen has interrupted the connection. Your information is still secure because Chrome stopped the connection before any data was exchanged.</translation>
 <translation id="2915068235268646559">Crash from <ph name="CRASH_TIME" /></translation>
+<translation id="291568339791418558">All devices</translation>
 <translation id="2916038427272391327">Close other programmes</translation>
 <translation id="2917630513638801879">Cyan 1</translation>
 <translation id="2922350208395188000">Server's certificate cannot be checked.</translation>
@@ -1359,6 +1366,7 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="3282085321714087552">Your organisation, <ph name="ENROLLMENT_DOMAIN" />, has sent some info to the following websites, like settings or policies.</translation>
 <translation id="3286372614333682499">portrait</translation>
 <translation id="3287510313208355388">Download when online</translation>
+<translation id="3288416906300127968">Go to Gemini chat</translation>
 <translation id="3289578402369490638">From other stores across the web</translation>
 <translation id="3293642807462928945">Learn more about <ph name="POLICY_NAME" /> policy</translation>
 <translation id="3295444047715739395">View and manage your passwords in Chrome settings</translation>
@@ -1379,6 +1387,7 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="3324687287337751929">4 in x 6 in</translation>
 <translation id="3325568918769906282">in descending order</translation>
 <translation id="3325662270238538525">Recent file access and modifications, including file names, digital fingerprints of the file content, download source and metadata</translation>
+<translation id="3326857361043236066">Gemini key browsing actions</translation>
 <translation id="3329013043687509092">Saturation</translation>
 <translation id="3333762389743153920">Not eligible for virtual card</translation>
 <translation id="3338095232262050444">Secure</translation>
@@ -1434,7 +1443,6 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="3432601291244612633">Close page</translation>
 <translation id="3434025015623587566">Google Password Manager needs more access</translation>
 <translation id="343474037147570563">Files you upload or attach are sent to Google Cloud or third parties for analysis. For example, they might be scanned for sensitive data or malware and might be stored based on company policies and visible to your administrator.</translation>
-<translation id="3435267628744367511">Press Ctrl twice in any form to find and fill info without switching tabs</translation>
 <translation id="3435557549311968410">Continuous (short)</translation>
 <translation id="3435738964857648380">Security</translation>
 <translation id="3436125638121079308">Automatically share relevant tabs for better responses in this thread?</translation>
@@ -1461,7 +1469,6 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="3479552764303398839">Not now</translation>
 <translation id="3481315707647070701">Visualise and edit</translation>
 <translation id="3484560055331845446">You could lose access to your Google Account. Chrome recommends changing your password now. You'll be asked to sign in.</translation>
-<translation id="3484861421501147767">Reminder: Saved promo code available</translation>
 <translation id="3485901585646640838">To use the passwords and more saved in your Google Account, verify that it's you</translation>
 <translation id="3487845404393360112">Tray 4</translation>
 <translation id="3493881266323043047">Validity</translation>
@@ -1575,6 +1582,7 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="3655670868607891010">If you're seeing this frequently, try these <ph name="HELP_LINK" />.</translation>
 <translation id="3658742229777143148">Revision</translation>
 <translation id="3659521826520353662">Which administrator-defined websites are visited and when: <ph name="ALLOWLISTED_WEBSITES" /></translation>
+<translation id="3663760610864720538">Powered by Gemini with Personal Intelligence. <ph name="BEGIN_LINK" />Manage settings<ph name="END_LINK" /></translation>
 <translation id="3664479564786885722">Search more buying options from other shops that sell this product.</translation>
 <translation id="3664782872746246217">Keywords:</translation>
 <translation id="3670030362669914947">Number</translation>
@@ -1653,7 +1661,6 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="3769584711865378220"><ph name="URL" /> wants to change location access from approximate to precise</translation>
 <translation id="3772211998634047851">Paper (bond)</translation>
 <translation id="377451872037045164"><ph name="CREATE_GOOGLE_KEEP_NOTE_FOCUSED_FRIENDLY_MATCH_TEXT" />: press Tab then Enter to create a new note in Google Keep quickly</translation>
-<translation id="3778045607993018262">Pix account will be linked to <ph name="ACCOUNT_EMAIL" />. To turn off Pix code detection, go to <ph name="BEGIN_LINK1" />Chrome settings<ph name="END_LINK1" /></translation>
 <translation id="3780694243617746492">Output bin</translation>
 <translation id="3783418713923659662">Mastercard</translation>
 <translation id="3784372983762739446">Bluetooth devices</translation>
@@ -1819,6 +1826,7 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="4067774859633143413">To exit full screen and see download, press and hold |<ph name="ACCELERATOR" />|</translation>
 <translation id="4067947977115446013">Add Valid Address</translation>
 <translation id="4072486802667267160">There was an error processing your order. Please try again.</translation>
+<translation id="4073293290376142777">Sign in?</translation>
 <translation id="4073376909608563327">Couldn't use device unlock</translation>
 <translation id="4073797364926776829">View card</translation>
 <translation id="4075732493274867456">The client and server don't support a common SSL protocol version or cipher suite.</translation>
@@ -1851,6 +1859,7 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="4107047499377819067">Installation of VPN background services has started, this may take a few minutes.</translation>
 <translation id="4110642094637545339">Google Pay, AfterPay logo</translation>
 <translation id="4110652170750985508">Review your payment</translation>
+<translation id="411071007970303441">All actors</translation>
 <translation id="4112140312785995938">Seek backwards</translation>
 <translation id="4114007503059268298">Do you want to save this card in your Google Account and on this device?</translation>
 <translation id="4114146879518089587">Continue to site</translation>
@@ -1862,7 +1871,6 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="4121428309786185360">Expires On</translation>
 <translation id="4123572138124678573">Triple punch bottom</translation>
 <translation id="412601465078863288">Uploading timed out</translation>
-<translation id="4129401438321186435">{COUNT,plural, =1{1 other}other{# others}}</translation>
 <translation id="4129810348470013900">Something went wrong. Please check your Internet connection and try again.</translation>
 <translation id="4130226655945681476">Checking the network cables, modem and router</translation>
 <translation id="4132448310531350254">Duplicate handlers for file_extension <ph name="FILE_EXTENSION" />' referenced by apps '<ph name="POLICY_IDS_LIST" />'.</translation>
@@ -1880,7 +1888,6 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="4153446078232988116"><ph name="SITE" /> doesn't support a secure connection with HTTPS</translation>
 <translation id="4153858337812834972">Most recent tabs</translation>
 <translation id="4154277373259957087">Chrome will now verify it's you before filling in payment methods. You can update this at any time in <ph name="IDS_AUTOFILL_MANDATORY_REAUTH_CONFIRMATION_SETTINGS_LINK" />.</translation>
-<translation id="4157273919218514718">Powered by Personal Intelligence with Gemini. <ph name="BEGIN_LINK" />Manage settings<ph name="END_LINK" /></translation>
 <translation id="4157469997675439324">Update driving licence securely</translation>
 <translation id="4159784952369912983">Purple</translation>
 <translation id="4165422751765527461">Opens a Help Centre article in a new tab</translation>
@@ -1916,6 +1923,7 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="4218327733815631046">Keep approximate location</translation>
 <translation id="4219596572397833317">See price history and more to help you shop smarter.</translation>
 <translation id="4220128509585149162">Crashes</translation>
+<translation id="4220745762102459826">and more</translation>
 <translation id="4221630205957821124">&lt;h4&gt;Step 1: Sign in to the portal&lt;/h4&gt;
     &lt;p&gt;Wi-Fi networks at places such as cafés or airports need you to sign in. To see the sign-in page, visit a page that uses &lt;code&gt;http://&lt;/code&gt;.&lt;/p&gt;
     &lt;ol&gt;
@@ -2016,6 +2024,7 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="4333561522337981382">Manage windows on all your displays</translation>
 <translation id="4333854382783149454">PKCS #1 SHA-1 With RSA Encryption</translation>
 <translation id="4336913590841287350">This policy is not yet supported as a user policy on iOS.</translation>
+<translation id="4338516934178140574">In Chrome history, you can see the key actions that Gemini completed while browsing for you</translation>
 <translation id="4340575312453649552">This ad used too many resources for your device, so Chrome removed it.</translation>
 <translation id="4340810192899866471">Import from JSON</translation>
 <translation id="4340982228985273705">This computer is not detected as enterprise managed, so policy can only automatically install extensions hosted on the Chrome Web Store. The Chrome Web Store update URL is '<ph name="CWS_UPDATE_URL" />'.</translation>
@@ -2109,6 +2118,7 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="4510703642214459906">Venue</translation>
 <translation id="4515275063822566619">Cards and addresses are from Chrome and your Google Account (<ph name="ACCOUNT_EMAIL" />). You can manage them in <ph name="BEGIN_LINK" />Settings<ph name="END_LINK" />.</translation>
 <translation id="451601984112574365">Green 3</translation>
+<translation id="4519245852815730903">You'll be asked to allow each email address separately</translation>
 <translation id="4520048001084013693">Downloading this file is blocked by administrator policy</translation>
 <translation id="4521157617044179198"><ph name="WIDTH" /> × <ph name="HEIGHT" /> mm (<ph name="ORIENTATION" />)</translation>
 <translation id="4521280267704259211">Envelope Monarch</translation>
@@ -2148,7 +2158,6 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="4599572944836204718">Pay faster with Google Pay when your card is saved. Card details are encrypted in Google Wallet.</translation>
 <translation id="4603727370377253901">Flight reservations</translation>
 <translation id="4607608436550361748">See Chrome tips</translation>
-<translation id="4607879293515681409">Enhanced autofill can now find and fill info – like flight numbers and appointment times – from apps like Gmail and Photos</translation>
 <translation id="460848736049414407">Blocked by admin</translation>
 <translation id="4610279718074907952">This site is in a group, defined by <ph name="SET_OWNER" />, that can see your activity</translation>
 <translation id="4612631413844865947">There was an error processing your order on <ph name="MERCHANT_ORIGIN" /> via <ph name="PAYMENT_APP_ORIGIN" />.</translation>
@@ -2217,7 +2226,6 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="4725766358270333890">Uploading <ph name="COUNT" /> files to Microsoft OneDrive</translation>
 <translation id="4726672564094551039">Reload policies</translation>
 <translation id="4728558894243024398">Platform</translation>
-<translation id="4730773064303503917">Send Pix to friends and businesses using Wallet</translation>
 <translation id="4730977633786878901">Reviews</translation>
 <translation id="4731638775147756694">This application has been blocked by your administrator</translation>
 <translation id="4732860731866514038">Downloading <ph name="LANGUAGE" /> language pack… <ph name="PERCENT" />%</translation>
@@ -2293,6 +2301,7 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="483241715238664915">Turn on warnings</translation>
 <translation id="4833567658337394628">Pasting not recommended</translation>
 <translation id="4840250757394056958">View your Chrome history</translation>
+<translation id="4842085418602350953">Pay with Pix without switching apps next time</translation>
 <translation id="4842365697443353018">Clear form to use pay later</translation>
 <translation id="484462545196658690">Auto</translation>
 <translation id="4844937814014739139">Scrolling and zooming shared tabs</translation>
@@ -2380,6 +2389,7 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="4969341057194253438">Delete recording</translation>
 <translation id="4973922308112707173">Dual punch top</translation>
 <translation id="4976702386844183910">Last visited <ph name="DATE" /></translation>
+<translation id="4982928820514634045">Go to contact info</translation>
 <translation id="498323057460789381">Schema validation error: <ph name="ERROR" /></translation>
 <translation id="4984088539114770594">Use microphone?</translation>
 <translation id="4989542687859782284">Unavailable</translation>
@@ -2389,6 +2399,7 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="4994095017621319069">1 tab group no longer available</translation>
 <translation id="4995474875135717171">Modified:</translation>
 <translation id="4995749490935861684"><ph name="CUSTOMIZE_SEARCH_ENGINES_FOCUSED_FRIENDLY_MATCH_TEXT" />: press Tab then Enter to manage Site Search and your default search engine</translation>
+<translation id="4996709766489151157">Contact info filled</translation>
 <translation id="4998950033665438990">Single face</translation>
 <translation id="5000497292978544380">Google Search AI Mode</translation>
 <translation id="5001338033791319371">To exit full screen and see download, drag from the top and touch the back button</translation>
@@ -2408,6 +2419,7 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="5019293549442035120">You can use saved addresses across Google products. This address will be saved in your Google Account, <ph name="USER_EMAIL" />.</translation>
 <translation id="5019819206251569004">motion and light sensors</translation>
 <translation id="5019952743397118625"><ph name="EXTENSION_DEVELOPER_MODE_SETTINGS_POLICY_NAME" /> policy is set. <ph name="DEVELOPER_TOOLS_AVAILABILITY_POLICY_NAME" /> will not control the availability of developer mode on the extensions page.</translation>
+<translation id="502075697789439404">File downloaded</translation>
 <translation id="5020862932518041900">If you select or ignore a suggestion, Chrome will adapt to make sure that you only see what's relevant to you</translation>
 <translation id="5021500396464456616">Contact the person who sent this link</translation>
 <translation id="5021557570875267742">Track prices with Chrome</translation>
@@ -2430,6 +2442,7 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="5052488928733955073">Trouble filling in your info. Check your connection.</translation>
 <translation id="5053116470141135293">A virtual card number will be filled when you check out with this card to protect your actual details. Manage in Google Wallet. <ph name="IDS_AUTOFILL_VIRTUAL_CARD_ENROLLMENT_LEARN_MORE_LINK_LABEL" /></translation>
 <translation id="5056425809654826431">{NUM_FILES,plural, =1{To send this file using Nearby Share, free up space (<ph name="DISK_SPACE_SIZE" />) on your device}other{To send these files using Nearby Share, free up space (<ph name="DISK_SPACE_SIZE" />) on your device}}</translation>
+<translation id="5056587122125565772">Create image</translation>
 <translation id="505757197798929356">Provide reason for opening (required)</translation>
 <translation id="5058282932481719070">learn more about enhanced autofill in settings</translation>
 <translation id="5061227663725596739">Did you mean <ph name="LOOKALIKE_DOMAIN" />?</translation>
@@ -2848,6 +2861,7 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="573974402615125334">To share, join and collaborate in tab groups, sync your history and tabs</translation>
 <translation id="5740911612628596808">Envelope C9</translation>
 <translation id="574392208103952083">Medium</translation>
+<translation id="5744350700955456407">Enhanced autofill can now find and fill info – like order numbers and flight confirmation codes – from apps like Gmail and Photos</translation>
 <translation id="5745586894920491759">Chrome processes page titles and URLs in the cloud</translation>
 <translation id="5745733273847572235">Can ask for your location</translation>
 <translation id="5750869797196646528">Hand tracking</translation>
@@ -2878,6 +2892,7 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="5794065675298686371">Turn on price tracking notifications</translation>
 <translation id="5794093550048860249">Tracking number</translation>
 <translation id="5796050750059455142">Turn on “<ph name="BEGIN_LINK" />Smart features in other Google products<ph name="LINK_END" />”</translation>
+<translation id="5797916798049571144">It's saved with your card info so it will be automatically filled at checkout</translation>
 <translation id="5797984091151707075">Blocked by admin policy</translation>
 <translation id="5804241973901381774">Permissions</translation>
 <translation id="5806871454498484178">Scroll and zoom blocked</translation>
@@ -2923,7 +2938,6 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="5884465125445718607">Envelope Chinese no.6</translation>
 <translation id="5887400589839399685">Card saved</translation>
 <translation id="5887687176710214216">Last visited yesterday</translation>
-<translation id="5887791684215121787">Press ⌘ ⌘ in any form to find and fill info without switching tabs</translation>
 <translation id="5889251770650310375">To get your history from your other devices, verify that it's you and sync your history and tabs. You can stop syncing at any time in Settings. Google may personalise Search and other services based on your history.</translation>
 <translation id="5895138241574237353">Restart</translation>
 <translation id="5895187275912066135">Issued On</translation>
@@ -2952,6 +2966,7 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="5927279462592128805">Microsoft Word</translation>
 <translation id="5930147475897662863">Turn on this setting to use Help me write</translation>
 <translation id="5932224571077948991">Site shows intrusive or misleading ads</translation>
+<translation id="5933647156166686601">Review Gemini activity</translation>
 <translation id="5937560539988385583">Page translated</translation>
 <translation id="5938153366081463283">Add virtual card</translation>
 <translation id="5938793338444039872">Troy</translation>
@@ -3029,6 +3044,7 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="6051221802930200923">You cannot visit <ph name="SITE" /> right now because the website uses certificate pinning. Network errors and attacks are usually temporary, so this page will probably work later.</translation>
 <translation id="6051898664905071243">Page count:</translation>
 <translation id="605237284704429106">Filling IBAN</translation>
+<translation id="6052557981901634648">Make a plan</translation>
 <translation id="6053584886670442526">You can use saved addresses across Google products. This address is saved in your Google Account, <ph name="ACCOUNT" />.</translation>
 <translation id="6055392876709372977">PKCS #1 SHA-256 With RSA Encryption</translation>
 <translation id="6055982527635883756">Envelope (archival)</translation>
@@ -3229,7 +3245,6 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="638289054711715023">Shrink foil</translation>
 <translation id="6383221683286411806">Potential charges ahead.</translation>
 <translation id="6384448607821972818">Recovery password shown</translation>
-<translation id="6386120369904791316">{COUNT,plural, =1{1 other suggestion}other{# other suggestions}}</translation>
 <translation id="6386565501269869892">Envelope You 4</translation>
 <translation id="6387645831795005740">Attackers sometimes mimic sites by making small, hard-to-see changes to the URL.</translation>
 <translation id="6389470377220713856">Name on card</translation>
@@ -3426,6 +3441,7 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="6721164594124191969">Labels (glossy)</translation>
 <translation id="6726832600570791992">(32-bit emulated)</translation>
 <translation id="6727094998759448074">SRA4</translation>
+<translation id="672853333773293432">Signed in with account</translation>
 <translation id="6732087373923685049">camera</translation>
 <translation id="6738516213925468394">Your data was encrypted with your <ph name="BEGIN_LINK" />sync passphrase<ph name="END_LINK" /> on <ph name="TIME" />. Enter it to start sync.</translation>
 <translation id="6740851646645036700">You've reached your writing help limit for now. Please try again later.</translation>
@@ -3440,6 +3456,7 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="6753460329812070808">Suggestion removed from Chrome</translation>
 <translation id="6757797048963528358">Your device went to sleep.</translation>
 <translation id="6758934187792712102"><ph name="URL" /> wants to use your motion and light sensors</translation>
+<translation id="6766488013065406604">Go to Google Password Manager</translation>
 <translation id="6770747695101757579">Paper (cotton)</translation>
 <translation id="6772959465807028761">To use YouTube, continue with your Google Account</translation>
 <translation id="6775759552199460396">JIS B2</translation>
@@ -3467,6 +3484,7 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="6808579246645021886">Shared tabs and files</translation>
 <translation id="681021252041861472">Required Field</translation>
 <translation id="6810899417690483278">Customisation ID</translation>
+<translation id="6815861164669871832">Ask about a tab</translation>
 <translation id="681631578600400068">Save driving licence</translation>
 <translation id="6817217109584391709">JavaScript</translation>
 <translation id="6820143000046097424">serial ports</translation>
@@ -3488,6 +3506,7 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="6852204201400771460">Reload app?</translation>
 <translation id="6854691830678097752">For faster checkout, save this CVC in your account, <ph name="ACCOUNT_EMAIL" /></translation>
 <translation id="6858034839887287663">A2 x 4</translation>
+<translation id="6858341433205161172"><ph name="DEVICE_NAME" /> (this browser)</translation>
 <translation id="6860888819347870819">Can ask to enter picture-in-picture</translation>
 <translation id="6864189428899665393">267 x 389 mm</translation>
 <translation id="6865412394715372076">This card can't be verified at the moment</translation>
@@ -3539,7 +3558,7 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="6936976777388162184">This is a bundled device and cannot be enrolled with Kiosk and signage upgrade.</translation>
 <translation id="6942444979237658241">Comments – <ph name="GROUP_NAME" /></translation>
 <translation id="6944692733090228304">You entered your password on a site that’s not managed by <ph name="BEGIN_BOLD" /><ph name="ORG_NAME" /><ph name="END_BOLD" />. To protect your account, don’t reuse your password on other apps and sites.</translation>
-<translation id="6946949206576443118">Search the web in Chrome</translation>
+<translation id="6945116087771548601">Go to downloads</translation>
 <translation id="6948051842255602737">Game over; your score is <ph name="SCORE" />.</translation>
 <translation id="6948223029286835408">When you make purchases in Chrome, see Pix as an option</translation>
 <translation id="6948701128805548767">To see pickup methods and requirements, select an address</translation>
@@ -3608,6 +3627,7 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="7048095965575426564">European Fanfold</translation>
 <translation id="7050187094878475250">You attempted to reach <ph name="DOMAIN" />, but the server presented a certificate whose validity period is too long to be trustworthy.</translation>
 <translation id="7053983685419859001">Block</translation>
+<translation id="7054563057916451424"><ph name="DESTINATION" />, opens in a new tab</translation>
 <translation id="7054717457611655239">From now on, save your files to <ph name="CLOUD_PROVIDER" />.</translation>
 <translation id="7057567173736333354">Describe your image</translation>
 <translation id="7058163556978339998"><ph name="BROWSER" /> verified that <ph name="ISSUER" /> issued this website's certificate.</translation>
@@ -3629,6 +3649,7 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="7083258188081898530">Tray 9</translation>
 <translation id="70846382339153529">OpenDocument Text</translation>
 <translation id="7086090958708083563">Upload requested by user</translation>
+<translation id="7089745480771070611">Opens in side panel</translation>
 <translation id="7090698782953528257">Help me graph a function to visualise the mathematical equation and see the shape of the curve</translation>
 <translation id="7092087596499105699">Your administrator configured the secure gateway connector to protect access to your organisation's private web applications. It may use data from your work profile to verify access.</translation>
 <translation id="7095139009144195559"><ph name="MANAGE_SITE_SETTINGS_FOCUSED_FRIENDLY_MATCH_TEXT" />, press Tab then Enter to manage permissions and data stored across sites in Chrome settings</translation>
@@ -3649,7 +3670,6 @@ To hide pay later options, go to <ph name="BEGIN_LINK" />payment settings<ph nam
 <translation id="7120588595737538743">downloads and screenshots</translation>
 <translation id="7124354851782353862">Enter your CVC</translation>
 <translation id="7129409597930077180">Can’t deliver to this address. Select a different address.</translation>
-<translation id="7129809579943936035"><ph name="VALUE_PROP" /> <ph name="DETAILS" /></translation>
 <translation id="7130775116821607281">Blocked upload</translation>
 <translation id="7132939140423847331">Your admin has prohibited this data from being copied.</translation>
 <translation id="7134653428559514680">Sharing from this site is not recommended</translation>
@@ -3837,6 +3857,7 @@ Additional details:
 <translation id="7425037327577270384">Help me write</translation>
 <translation id="7426745633088095666">Shared tabs</translation>
 <translation id="7429429656042611765">Executive</translation>
+<translation id="7430649113830485349">Review key actions</translation>
 <translation id="7432774160230062882">Verify it's you so Chromium can fill in your payment info.</translation>
 <translation id="7437289804838430631">Add contact info</translation>
 <translation id="7441627299479586546">Wrong policy subject</translation>
@@ -3967,6 +3988,7 @@ Additional details:
 <translation id="7637571805876720304">Remove credit card from Chromium?</translation>
 <translation id="7637586430889951925">{COUNT,plural, =0{None}=1{1 password in your account (for <ph name="DOMAIN_LIST" />)}other{# passwords in your account (for <ph name="DOMAIN_LIST" />)}}</translation>
 <translation id="7638605456503525968">Serial ports</translation>
+<translation id="7644100755247241229">Send Pix to friends and businesses using Google Wallet</translation>
 <translation id="7646681339175747202">The password that you just used was found in a data breach. Google Password Manager recommends changing your password now.</translation>
 <translation id="7647206758853451655">Print quality</translation>
 <translation id="7648133459447652947">To show your cursor, switch apps, reload the page or go back</translation>
@@ -3981,6 +4003,7 @@ Additional details:
 <translation id="7658239707568436148">Cancel</translation>
 <translation id="7659327900411729175">Envelope Kaku 8</translation>
 <translation id="766014026101194726">{0,plural, =1{Uploading this file is blocked by administrator policy}other{Uploading # files is blocked by administrator policy}}</translation>
+<translation id="7660909719765799166">Go to account sign-in</translation>
 <translation id="7661440329832413796">Help me learn how to code in Python</translation>
 <translation id="7662298039739062396">Setting controlled by an extension</translation>
 <translation id="7662911501613893058"><ph name="USER_DISPLAY_NAME" /> left the group</translation>
@@ -3996,6 +4019,7 @@ Additional details:
 <translation id="7675756033024037212">Scroll and zoom not allowed</translation>
 <translation id="7676643023259824263">Search for clipboard text, <ph name="TEXT" /></translation>
 <translation id="7676840398262504532">Your organisation monitors copying</translation>
+<translation id="767806704757698045">Only works on supported sites</translation>
 <translation id="7678730592635586336">Retake video</translation>
 <translation id="7679287273775285018">Pay with eWallet</translation>
 <translation id="7679367271685653708">View and manage your browsing history in Chrome settings</translation>
@@ -4013,6 +4037,7 @@ Additional details:
 <translation id="7696107855583699585">Edit known traveller number</translation>
 <translation id="7698864304447945242">Update Google Play Services for AR?</translation>
 <translation id="7699509138503320152">Rewrite my email to be more persuasive</translation>
+<translation id="7700664778039213995">{COUNT,plural, =0{None}=1{1 skill (synced)}other{# skills (synced)}}</translation>
 <translation id="7701040980221191251">None</translation>
 <translation id="7704050614460855821"><ph name="BEGIN_LINK" />Proceed to <ph name="SITE" /> (unsafe)<ph name="END_LINK" /></translation>
 <translation id="7705085181312584869">Help me write</translation>
@@ -4069,6 +4094,7 @@ Additional details:
 <translation id="7791543448312431591">Add</translation>
 <translation id="7798389633136518089">Ignored because the policy is not set by a cloud source.</translation>
 <translation id="7800304661137206267">The connection is encrypted using <ph name="CIPHER" />, with <ph name="MAC" /> for message authentication and <ph name="KX" /> as the key exchange mechanism.</translation>
+<translation id="780228007282527248">Add a tab or image to enhance your search</translation>
 <translation id="7802523362929240268">Site is legitimate</translation>
 <translation id="7802989406998618639">Enter the <ph name="NUMBER_OF_DIGITS" />-digit security code on the <ph name="SIDE_OF_CARD" /> so that your bank can verify that it's you</translation>
 <translation id="780301667611848630">No, thanks</translation>
@@ -4115,6 +4141,7 @@ Additional details:
 <translation id="7885670691503039914">You'll get email alerts if the price drops on any site. This page will be saved to the bookmark folder <ph name="LAST_BOOKMARKS_FOLDER" />.</translation>
 <translation id="7887683347370398519">Check your CVC and try again</translation>
 <translation id="7887885240995164102">Enter picture-in-picture</translation>
+<translation id="7888219259712865185">Email providers like google.com can confirm your email address so that you don't have to check your inbox</translation>
 <translation id="7888367499748383555">No fees, as low as 0% APR (subject to eligibility)</translation>
 <translation id="7888575728750733395">Print rendering intent</translation>
 <translation id="7890748547282909375">Sign in to Microsoft OneDrive to save screenshot</translation>
@@ -4255,6 +4282,7 @@ Additional details:
 <translation id="813024282736408069">Turn on a virtual card for autofill</translation>
 <translation id="8131740175452115882">Confirm</translation>
 <translation id="8135546115396015134">left key</translation>
+<translation id="8136385032646505126">Save cardholder name?</translation>
 <translation id="8137185688006450980">Compare health plan options</translation>
 <translation id="8138591088112729119">Powered by Personal Intelligence</translation>
 <translation id="814071672416123670">Content couldn't be copied due to your organisation's policies</translation>
@@ -4293,6 +4321,7 @@ Additional details:
 <translation id="8208629719488976364">The content of pages you print and information about your printer is sent to Google Cloud or third parties for analysis. For example, it might be scanned for sensitive data and might be stored based on company policies and visible to your administrator.</translation>
 <translation id="8210490490377416373">Select policy name</translation>
 <translation id="8211406090763984747">Connection is secure</translation>
+<translation id="8213803874191593803">{NUM_SOURCES,plural, =1{+ 1 other source}other{+ # other sources}}</translation>
 <translation id="8213853114485953510">JIS Exec</translation>
 <translation id="8216640997712497593">14 in x 18 in</translation>
 <translation id="8218327578424803826">Assigned Location:</translation>
@@ -4357,6 +4386,7 @@ Additional details:
 <translation id="8298399736867690281">Card saved on device only</translation>
 <translation id="8300302621078931927">Save ID card securely in Google Wallet</translation>
 <translation id="8301894345671534559">Enter code</translation>
+<translation id="830342764194666561">Site settings changed</translation>
 <translation id="830498451218851433">Fold half</translation>
 <translation id="830868413617744215">Beta</translation>
 <translation id="8310477433309274098">No fees, as low as 0% APR</translation>
@@ -4491,6 +4521,7 @@ Additional details:
 <translation id="8542617028204211143">SRA0</translation>
 <translation id="8544217240017914508">Google Chrome is trying to modify settings for filling payment methods.</translation>
 <translation id="8544303911974837265">Polyester</translation>
+<translation id="8545237556624168656">To use the feature, you need to be signed in to your email account</translation>
 <translation id="854548366864113872">High-priced option</translation>
 <translation id="854583198371106098"><ph name="ATTRIBUTE_VALUE" />  <ph name="BEGIN_NEW" />New<ph name="END_NEW" /></translation>
 <translation id="8546254312340305428">Provide reason for uploading (required)</translation>
@@ -4510,6 +4541,7 @@ Additional details:
 <translation id="8577192028579836704">All options typically <ph name="TYPICAL_PRICE" /></translation>
 <translation id="8577348305244205642">Virtual card not available</translation>
 <translation id="8579000896558714521">Keyboard override</translation>
+<translation id="8579561564816585231">Signed in using a Google service like Password Manager</translation>
 <translation id="8581064022803799721">This page is saved in <ph name="LAST_BOOKMARKS_FOLDER" />.</translation>
 <translation id="858637041960032120">Add phone no.</translation>
 <translation id="8587100480629037893">Hand tracking not allowed</translation>
@@ -4528,6 +4560,7 @@ Additional details:
 <translation id="8622864575115813231">Contacting your financial institution…</translation>
 <translation id="8632584659860846053">Your browsing history, cookies and site data, cache and information entered in forms will be deleted once you close all isolated windows</translation>
 <translation id="8634957317623797170">54 mm x 86 mm</translation>
+<translation id="8635822281281406185">Add up to 10 files, tabs or images</translation>
 <translation id="8637362707224133343">Chrome has built-in safety features to protect you while you browse – like Google Safe Browsing, which <ph name="BEGIN_LINK" />recently found phishing<ph name="END_LINK" /> on the site that you tried visiting. Phishing sites pretend to be other sites to trick you.<ph name="NEW_LINE" />Even sites that are normally safe are sometimes compromised by attackers. <ph name="BEGIN_ERROR_LINK" />Let us know<ph name="END_ERROR_LINK" /> if you think that there's been a mistake and that this site doesn't pose a danger.</translation>
 <translation id="8640996933372643759">To share tabs and collaborate with others, you must be able to sign in to Chrome</translation>
 <translation id="8641131559425911240">Envelope (bond)</translation>
@@ -4598,6 +4631,7 @@ Additional details:
 <translation id="8759274551635299824">This card has expired</translation>
 <translation id="87601671197631245">This site uses an outdated security configuration, which may expose your information (for example, passwords, messages or credit cards) when it is sent to this site.</translation>
 <translation id="8762871163452985706">Annotation undone</translation>
+<translation id="8762944800272172913">Couldn't open Gemini chat</translation>
 <translation id="8763676559028782284">{COUNT,plural, =1{Link sent from <ph name="DEVICE_NAME" />}other{# links sent from <ph name="DEVICE_NAME" />}}</translation>
 <translation id="8763927697961133303">USB device</translation>
 <translation id="8763986294015493060">Close all incognito windows that are currently open</translation>
@@ -4834,7 +4868,6 @@ Additional details:
 <translation id="9168814207360376865">Allow sites to check if you have payment methods saved</translation>
 <translation id="9169931577761441333">Add <ph name="APP_NAME" /> to Home screen</translation>
 <translation id="9170848237812810038">&amp;Undo</translation>
-<translation id="9170906125144697215">Pay with Pix without switching apps</translation>
 <translation id="9171296965991013597">Leave app?</translation>
 <translation id="9173282814238175921">Single document/New sheet</translation>
 <translation id="9173995187295789444">Scanning for Bluetooth devices...</translation>

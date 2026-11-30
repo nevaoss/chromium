@@ -61,6 +61,7 @@
 <translation id="2539705006853443997">{TABS_COUNT,plural, =1{Собери <ph name="TABS_COUNT_ONE" /> картичка.}one{Собери ја групата со <ph name="TABS_COUNT_MANY" /> картичка.}other{Собери ја групата со <ph name="TABS_COUNT_MANY" /> картички.}}</translation>
 <translation id="2569352796411618312">Предлог: <ph name="NUMBER_OF_TABS" /> ваши картички не се користени во последно време. Дали да се затворат?</translation>
 <translation id="257674075312929031">Група</translation>
+<translation id="2628148780487543078">Затвори ги и прикачените картички</translation>
 <translation id="2660792762186871190">{NUMBER_OF_TABS,plural, =1{Врати ја и отвори ја групата картички со <ph name="TABS_COUNT_ONE" /> картичка, боја: <ph name="COLOR_NAME" />.}one{Врати ја и отвори ја групата картички со <ph name="TABS_COUNT_MANY" /> картичка, боја: <ph name="COLOR_NAME" />.}other{Врати ја и отвори ја групата картички со <ph name="TABS_COUNT_MANY" /> картички, боја: <ph name="COLOR_NAME" />.}}</translation>
 <translation id="2662028055331606429"><ph name="CURRENT_RATING" />/<ph name="RATING_BASELINE" /> рецензии</translation>
 <translation id="266935134738038806">Одете на сајтот</translation>
@@ -82,6 +83,7 @@
 <translation id="3051031624272448591">Секогаш може да ги вратите во историјата</translation>
 <translation id="3052964831964880138"><ph name="PRICE_DROP" /> попуст на <ph name="PRODUCT_NAME" /></translation>
 <translation id="3078350928901129212"><ph name="COLOR_NAME" /> икона за боја на група картички</translation>
+<translation id="3096105664636633011">Промени ја големината на шината за вертикални картички</translation>
 <translation id="311432875115153175">Списокот со групи картички е затворен</translation>
 <translation id="3152596030350326139">Прикажи ги картичките хоризонтално</translation>
 <translation id="31806439105337256">Прикажи ги картичките вертикално</translation>

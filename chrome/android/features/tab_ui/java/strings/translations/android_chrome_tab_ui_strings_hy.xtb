@@ -61,6 +61,7 @@
 <translation id="2539705006853443997">{TABS_COUNT,plural, =1{Ծալել <ph name="TABS_COUNT_ONE" /> ներդիր։}one{Ծալել <ph name="TABS_COUNT_MANY" /> ներդիրից բաղկացած խումբը։}other{Ծալել <ph name="TABS_COUNT_MANY" /> ներդիրից բաղկացած խումբը։}}</translation>
 <translation id="2569352796411618312">Ձեր ներդիրներից <ph name="NUMBER_OF_TABS" />-ը վաղուց չեք օգտագործել։ Փակե՞լ դրանք։</translation>
 <translation id="257674075312929031">Խումբ</translation>
+<translation id="2628148780487543078">Փակել նաև ամրացված ներդիրները</translation>
 <translation id="2660792762186871190">{NUMBER_OF_TABS,plural, =1{Վերականգնել և բացել ներդիրների խումբը։ Այն <ph name="COLOR_NAME" /> է և ունի <ph name="TABS_COUNT_ONE" /> ներդիր։}one{Վերականգնել և բացել ներդիրների խումբը։ Այն <ph name="COLOR_NAME" /> է և ունի <ph name="TABS_COUNT_MANY" /> ներդիր։}other{Վերականգնել և բացել ներդիրների խումբը։ Այն <ph name="COLOR_NAME" /> է և ունի <ph name="TABS_COUNT_MANY" /> ներդիր։}}</translation>
 <translation id="2662028055331606429">Գնահատական՝ <ph name="CURRENT_RATING" />/<ph name="RATING_BASELINE" /></translation>
 <translation id="266935134738038806">Անցնել կայք</translation>
@@ -82,6 +83,7 @@
 <translation id="3051031624272448591">Դուք միշտ կարող եք դրանք վերադարձնել պատմության էջից</translation>
 <translation id="3052964831964880138"><ph name="PRICE_DROP" /> գնիջեցում <ph name="PRODUCT_NAME" />-ի համար</translation>
 <translation id="3078350928901129212">Ներդիրների խմբի <ph name="COLOR_NAME" /> գույնի պատկերակ</translation>
+<translation id="3096105664636633011">Փոխել ուղղաձիգ ներդիրների վահանակի չափը</translation>
 <translation id="311432875115153175">Ներդիրների խմբերի ցանկը փակված է</translation>
 <translation id="3152596030350326139">Ցույց տալ ներդիրները հորիզոնական դիրքով</translation>
 <translation id="31806439105337256">Ցույց տալ ներդիրներն ուղղաձիգ դիրքով</translation>

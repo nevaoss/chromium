@@ -4,6 +4,7 @@
 
 #import "ios/chrome/browser/ntp/ui_bundled/new_tab_page_coordinator.h"
 
+#import "base/callback_list.h"
 #import "base/feature_list.h"
 #import "base/metrics/field_trial_params.h"
 #import "base/metrics/histogram_functions.h"
@@ -12,6 +13,7 @@
 #import "base/metrics/user_metrics_action.h"
 #import "base/time/time.h"
 #import "components/contextual_search/contextual_search_service.h"
+#import "components/contextual_search/contextual_search_session_handle.h"
 #import "components/feature_engagement/public/event_constants.h"
 #import "components/feature_engagement/public/feature_constants.h"
 #import "components/feature_engagement/public/tracker.h"
@@ -19,7 +21,6 @@
 #import "components/feed/core/v2/public/ios/pref_names.h"
 #import "components/feed/feed_feature_list.h"
 #import "components/image_fetcher/ios/ios_image_data_fetcher_wrapper.h"
-#import "components/keyed_service/core/service_access_type.h"
 #import "components/ntp_tiles/features.h"
 #import "components/ntp_tiles/most_visited_sites.h"
 #import "components/ntp_tiles/pref_names.h"
@@ -37,6 +38,7 @@
 #import "components/signin/public/identity_manager/objc/identity_manager_observer_bridge.h"
 #import "components/signin/public/identity_manager/tribool.h"
 #import "components/sync/service/sync_service.h"
+#import "ios/chrome/app/app_startup_parameters.h"
 #import "ios/chrome/app/profile/profile_init_stage.h"
 #import "ios/chrome/app/profile/profile_state.h"
 #import "ios/chrome/app/profile/profile_state_observer.h"
@@ -50,16 +52,25 @@
 #import "ios/chrome/browser/authentication/ui_bundled/enterprise/enterprise_utils.h"
 #import "ios/chrome/browser/authentication/ui_bundled/signin/signin_coordinator.h"
 #import "ios/chrome/browser/authentication/ui_bundled/signin/signin_utils.h"
+#import "ios/chrome/browser/browser_view/model/browser_view_visibility_notifier_browser_agent.h"
+#import "ios/chrome/browser/browser_view/public/browser_view_visibility_state.h"
 #import "ios/chrome/browser/bubble/ui_bundled/bubble_view_controller_presenter.h"
 #import "ios/chrome/browser/composebox/coordinator/composebox_availability.h"
+#import "ios/chrome/browser/composebox/coordinator/composebox_input_state_manager.h"
+#import "ios/chrome/browser/composebox/coordinator/composebox_mode_holder.h"
 #import "ios/chrome/browser/composebox/menu/coordinator/composebox_menu_coordinator.h"
+#import "ios/chrome/browser/composebox/model/ios_contextual_search_service_factory.h"
+#import "ios/chrome/browser/composebox/public/composebox_attachment_selection.h"
 #import "ios/chrome/browser/composebox/public/composebox_entrypoint.h"
 #import "ios/chrome/browser/composebox/public/composebox_focus_params.h"
+#import "ios/chrome/browser/composebox/shared/coordinator/composebox_picker_image_result.h"
+#import "ios/chrome/browser/composebox/shared/coordinator/composebox_picker_presenter.h"
 #import "ios/chrome/browser/content_suggestions/coordinator/content_suggestions_coordinator.h"
 #import "ios/chrome/browser/content_suggestions/coordinator/content_suggestions_delegate.h"
 #import "ios/chrome/browser/content_suggestions/coordinator/content_suggestions_mediator.h"
 #import "ios/chrome/browser/content_suggestions/magic_stack/ui/magic_stack_collection_view.h"
 #import "ios/chrome/browser/content_suggestions/most_visited_tiles/coordinator/most_visited_tiles_mediator.h"
+#import "ios/chrome/browser/content_suggestions/tips/model/tips_metrics.h"
 #import "ios/chrome/browser/content_suggestions/ui/content_suggestions_collection_utils.h"
 #import "ios/chrome/browser/content_suggestions/ui/content_suggestions_commands.h"
 #import "ios/chrome/browser/content_suggestions/ui/content_suggestions_consumer.h"
@@ -69,6 +80,7 @@
 #import "ios/chrome/browser/discover_feed/model/discover_feed_observer_bridge.h"
 #import "ios/chrome/browser/discover_feed/model/discover_feed_service.h"
 #import "ios/chrome/browser/discover_feed/model/discover_feed_service_factory.h"
+#import "ios/chrome/browser/discover_feed/model/discover_feed_visibility_browser_agent.h"
 #import "ios/chrome/browser/discover_feed/model/discover_feed_visibility_observer.h"
 #import "ios/chrome/browser/discover_feed/model/feed_constants.h"
 #import "ios/chrome/browser/favicon/model/ios_chrome_large_icon_cache_factory.h"
@@ -120,6 +132,7 @@
 #import "ios/chrome/browser/ntp/ui_bundled/new_tab_page_utils.h"
 #import "ios/chrome/browser/ntp/ui_bundled/new_tab_page_view_controller.h"
 #import "ios/chrome/browser/ntp_tiles/model/ios_most_visited_sites_factory.h"
+#import "ios/chrome/browser/omnibox/model/omnibox_focus/omnibox_focus_browser_agent.h"
 #import "ios/chrome/browser/omnibox/model/placeholder_service/placeholder_service.h"
 #import "ios/chrome/browser/omnibox/model/placeholder_service/placeholder_service_factory.h"
 #import "ios/chrome/browser/overscroll_actions/ui_bundled/overscroll_actions_controller.h"
@@ -129,6 +142,7 @@
 #import "ios/chrome/browser/safari_data_import/coordinator/safari_data_import_export_coordinator.h"
 #import "ios/chrome/browser/search_engines/model/template_url_service_factory.h"
 #import "ios/chrome/browser/shared/coordinator/layout_guide/layout_guide_util.h"
+#import "ios/chrome/browser/shared/coordinator/scene/scene_controller.h"
 #import "ios/chrome/browser/shared/coordinator/scene/scene_state.h"
 #import "ios/chrome/browser/shared/coordinator/scene/state/tab_grid_state.h"
 #import "ios/chrome/browser/shared/model/application_context/application_context.h"
@@ -152,6 +166,7 @@
 #import "ios/chrome/browser/shared/public/commands/snackbar_commands.h"
 #import "ios/chrome/browser/shared/public/features/features.h"
 #import "ios/chrome/browser/shared/public/snackbar/snackbar_message.h"
+#import "ios/chrome/browser/shared/public/snackbar/snackbar_message_action.h"
 #import "ios/chrome/browser/shared/ui/util/layout_guide_names.h"
 #import "ios/chrome/browser/shared/ui/util/uikit_ui_util.h"
 #import "ios/chrome/browser/shared/ui/util/util_swift.h"
@@ -188,6 +203,7 @@ using ntp_tiles::AimButtonRefactorArm;
 
 @interface NewTabPageCoordinator () <AccountMenuCoordinatorDelegate,
                                      AuthenticationServiceObserving,
+                                     ComposeboxPickerPresenterDelegate,
                                      ContentSuggestionsDelegate,
                                      DiscoverFeedObserverBridgeDelegate,
                                      DiscoverFeedPreviewDelegate,
@@ -345,6 +361,20 @@ using ntp_tiles::AimButtonRefactorArm;
   ActivityReporterWithIncognito* _activityReporter;
   // The coordinator showing the multimodal composebox menu.
   ComposeboxMenuCoordinator* _composeboxMenuCoordinator;
+  // Presenter for composebox pickers (e.g. photo library gallery).
+  ComposeboxPickerPresenter* _composeboxPickerPresenter;
+  // Session handle for contextual search.
+  std::unique_ptr<contextual_search::ContextualSearchSessionHandle>
+      _contextualSearchSession;
+  // Manages state for composebox inputs and limits.
+  ComposeboxInputStateManager* _composeboxInputStateManager;
+  // Holds the active composebox mode.
+  ComposeboxModeHolder* _composeboxModeHolder;
+  // Subscription for browser view visibility state changes.
+  base::CallbackListSubscription _browserViewVisibilityStateChangedSubscription;
+  // Whether the browser view is currently obscured by an overlay (such as the
+  // omnibox popup, voice search, or a modal).
+  BOOL _isBrowserViewObscured;
 }
 
 @synthesize baseViewController = _baseViewController;
@@ -441,6 +471,38 @@ using ntp_tiles::AimButtonRefactorArm;
           _identityManager);
   [self updateFeedWithIsSupervisedUser:(capability == signin::Tribool::kTrue)];
 
+  // Create instance of composeboxInputStateManager to get
+  // remainingNumberOfImagesAllowed for compose box picker presenter if the
+  // Attach Image button is activated
+  ntp_tiles::AimButtonRefactorArm arm = ntp_tiles::GetAimButtonRefactorArm();
+  if (arm == ntp_tiles::AimButtonRefactorArm::kAttachImageQuickAction ||
+      arm == ntp_tiles::AimButtonRefactorArm::kImageGenerationQuickAction) {
+    ProfileIOS* profile = self.profile;
+    contextual_search::ContextualSearchService* service =
+        ContextualSearchServiceFactory::GetForProfile(profile);
+    if (service) {
+      auto configParams = std::make_unique<
+          contextual_search::ContextualSearchContextController::ConfigParams>();
+      _contextualSearchSession = service->CreateSession(
+          std::move(configParams),
+          contextual_search::ContextualSearchSource::kNewTabPage,
+          lens::LensOverlayInvocationSource::kNtpContextualQuery);
+    }
+
+    _composeboxModeHolder = [[ComposeboxModeHolder alloc] init];
+    _composeboxInputStateManager = [[ComposeboxInputStateManager alloc]
+         initWithWebStateList:self.browser->GetWebStateList()
+                   modeHolder:_composeboxModeHolder
+                  prefService:self.prefService
+        aimEligibilityService:_aimEligibilityService
+              identityManager:_identityManager
+           templateURLService:self.templateURLService
+                sessionHandle:_contextualSearchSession.get()
+                   entrypoint:ComposeboxEntrypoint::kNTPAttachImageButton
+                  isIncognito:profile->IsOffTheRecord()
+             urlLoaderFactory:profile->GetSharedURLLoaderFactory()];
+  }
+
   // Ensure the initial background is applied after all components have been
   // set up.
   [self.NTPMediator updateBackground];
@@ -449,6 +511,9 @@ using ntp_tiles::AimButtonRefactorArm;
 }
 
 - (void)stop {
+  self.willFocusOmniboxAfterNewTabAnimation = NO;
+  _isBrowserViewObscured = NO;
+  _browserViewVisibilityStateChangedSubscription = {};
   if (IsNTPRedesignEnabled()) {
     [_mostVisitedTilesMediator disconnect];
     _mostVisitedTilesMediator = nil;
@@ -549,6 +614,18 @@ using ntp_tiles::AimButtonRefactorArm;
 
   _identityManager = nullptr;
 
+  ntp_tiles::AimButtonRefactorArm arm = ntp_tiles::GetAimButtonRefactorArm();
+
+  if (arm == ntp_tiles::AimButtonRefactorArm::kAttachImageQuickAction ||
+      arm == ntp_tiles::AimButtonRefactorArm::kImageGenerationQuickAction) {
+    [self dismissComposeboxPicker];
+    [_composeboxInputStateManager disconnect];
+    _composeboxInputStateManager.delegate = nil;
+    _composeboxInputStateManager = nil;
+    _composeboxModeHolder = nil;
+    _contextualSearchSession.reset();
+  }
+
   self.started = NO;
 }
 
@@ -641,6 +718,10 @@ using ntp_tiles::AimButtonRefactorArm;
   if (!IsNTPRedesignEnabled()) {
     [self.NTPViewController omniboxDidEndEditing];
   }
+  if (self.isNTPActiveForCurrentWebState) {
+    [self.contentSuggestionsCoordinator
+            logDeferredEphemeralCardVisibilityIfNeeded];
+  }
 }
 
 - (void)handleFeedModelDidEndUpdates:(FeedLayoutUpdateType)updateType {
@@ -727,6 +808,20 @@ using ntp_tiles::AimButtonRefactorArm;
   [self stopSigninCoordinator];
   [self dismissCustomizationMenu];
   [self dismissMultimodalActionsMenu];
+  ntp_tiles::AimButtonRefactorArm arm = ntp_tiles::GetAimButtonRefactorArm();
+  if (arm == ntp_tiles::AimButtonRefactorArm::kAttachImageQuickAction ||
+      arm == ntp_tiles::AimButtonRefactorArm::kImageGenerationQuickAction) {
+    [self dismissComposeboxPicker];
+  }
+}
+
+- (void)dismissComposeboxPicker {
+  ntp_tiles::AimButtonRefactorArm arm = ntp_tiles::GetAimButtonRefactorArm();
+  CHECK(arm == ntp_tiles::AimButtonRefactorArm::kAttachImageQuickAction ||
+        arm == ntp_tiles::AimButtonRefactorArm::kImageGenerationQuickAction);
+  [_composeboxPickerPresenter dismissPicker];
+  _composeboxPickerPresenter.delegate = nil;
+  _composeboxPickerPresenter = nil;
 }
 
 - (void)setBlueDotVisible:(BOOL)visible {
@@ -771,6 +866,19 @@ using ntp_tiles::AimButtonRefactorArm;
   _authServiceObserverBridge =
       std::make_unique<AuthenticationServiceObserverBridge>(self.authService,
                                                             self);
+
+  BrowserViewVisibilityNotifierBrowserAgent* visibilityNotifier =
+      BrowserViewVisibilityNotifierBrowserAgent::FromBrowser(self.browser);
+  if (visibilityNotifier) {
+    __weak __typeof(self) weakSelf = self;
+    _browserViewVisibilityStateChangedSubscription =
+        visibilityNotifier->RegisterBrowserVisibilityStateChangedCallback(
+            base::BindRepeating(^(BrowserViewVisibilityState currentState,
+                                  BrowserViewVisibilityState previousState) {
+              [weakSelf browserViewDidChangeToVisibilityState:currentState
+                                                    fromState:previousState];
+            }));
+  }
 }
 
 // Creates all the NTP components.
@@ -903,8 +1011,7 @@ using ntp_tiles::AimButtonRefactorArm;
     std::unique_ptr<ntp_tiles::MostVisitedSites> mostVisitedFactory =
         IOSMostVisitedSitesFactory::NewForBrowserState(profile);
     history::HistoryService* historyService =
-        ios::HistoryServiceFactory::GetForProfile(
-            profile, ServiceAccessType::EXPLICIT_ACCESS);
+        ios::HistoryServiceFactory::GetForProfile(profile);
     feature_engagement::Tracker* engagementTracker =
         feature_engagement::TrackerFactory::GetForProfile(profile);
     ChromeAccountManagerService* accountManagerService =
@@ -1383,7 +1490,12 @@ using ntp_tiles::AimButtonRefactorArm;
 - (void)openMainCustomizationMenuWithIconBubbleOnDismiss:
             (BOOL)withIconBubbleOnDismiss
                                           scrollToBottom:(BOOL)scrollToBottom {
+  if (_customizationCoordinator) {
+    return;
+  }
   _presentCustomizationButtonBubbleOnDismiss = withIconBubbleOnDismiss;
+  [self.NTPMetricsRecorder recordHomeCustomizationMenuOpenedFromEntrypoint:
+                               HomeCustomizationEntrypoint::kPromo];
   [self openCustomizationMenuAtPage:CustomizationMenuPage::kMain animated:YES];
   if (scrollToBottom) {
     [_customizationCoordinator scrollMainPageToBottom];
@@ -1409,6 +1521,41 @@ using ntp_tiles::AimButtonRefactorArm;
   _customizationCoordinator.delegate = self;
   [_customizationCoordinator start];
   [_customizationCoordinator presentPhotoPicker];
+}
+
+- (void)presentCustomizationButtonBubble {
+  if (!self.isScrolledToTop) {
+    __weak __typeof(self) weakSelf = self;
+    [UIView animateWithDuration:kMaterialDuration1
+        animations:^{
+          [weakSelf setContentOffsetToTop];
+        }
+        completion:^(BOOL finished) {
+          [weakSelf presentCustomizationButtonBubbleNow];
+        }];
+    return;
+  }
+  [self presentCustomizationButtonBubbleNow];
+}
+
+- (BOOL)isNTPBypassed {
+  if (!self.browser) {
+    return NO;
+  }
+  OmniboxFocusBrowserAgent* omniboxFocusAgent =
+      OmniboxFocusBrowserAgent::FromBrowser(self.browser);
+  AppStartupParameters* startupParameters =
+      self.browser->GetSceneState().controller.startupParameters;
+  return self.willFocusOmniboxAfterNewTabAnimation || _isBrowserViewObscured ||
+         (omniboxFocusAgent && omniboxFocusAgent->IsOmniboxFocused()) ||
+         startupParameters.postOpeningAction != NO_ACTION;
+}
+
+- (void)applyFocusedNTPWithUndoSnackbar {
+  __weak __typeof(self) weakSelf = self;
+  [self.NTPViewController animateHideMagicStackAndFeedWithCompletion:^{
+    [weakSelf disableMagicStackAndFeedWithUndoSnackbar];
+  }];
 }
 
 #pragma mark - FeedSignInPromoDelegate
@@ -1892,6 +2039,22 @@ using ntp_tiles::AimButtonRefactorArm;
 
 #pragma mark - Private
 
+// Called when the browser view's visibility state changes.
+- (void)browserViewDidChangeToVisibilityState:
+            (BrowserViewVisibilityState)currentState
+                                    fromState:(BrowserViewVisibilityState)
+                                                  previousState {
+  _isBrowserViewObscured =
+      currentState == BrowserViewVisibilityState::kCoveredByOmniboxPopup ||
+      currentState == BrowserViewVisibilityState::kCoveredByVoiceSearch ||
+      currentState == BrowserViewVisibilityState::kCoveredByModal;
+  if (currentState == BrowserViewVisibilityState::kVisible &&
+      self.isNTPActiveForCurrentWebState) {
+    [self.contentSuggestionsCoordinator
+            logDeferredEphemeralCardVisibilityIfNeeded];
+  }
+}
+
 // Evaluates and triggers a contextual default browser promo if eligible.
 - (void)maybeShowContextualDefaultBrowserPromo {
   CommandDispatcher* dispatcher = self.browser->GetCommandDispatcher();
@@ -2356,23 +2519,6 @@ using ntp_tiles::AimButtonRefactorArm;
   }
 }
 
-// Scrolls the NTP to the top if needed and presents the Home customization
-// menu button IPH bubble.
-- (void)presentCustomizationButtonBubble {
-  if (!self.isScrolledToTop) {
-    __weak __typeof(self) weakSelf = self;
-    [UIView animateWithDuration:kMaterialDuration1
-        animations:^{
-          [weakSelf setContentOffsetToTop];
-        }
-        completion:^(BOOL finished) {
-          [weakSelf presentCustomizationButtonBubbleNow];
-        }];
-    return;
-  }
-  [self presentCustomizationButtonBubbleNow];
-}
-
 // Presents the Home customization menu button IPH bubble without checking
 // scroll position.
 - (void)presentCustomizationButtonBubbleNow {
@@ -2399,6 +2545,82 @@ using ntp_tiles::AimButtonRefactorArm;
   }
   [presenter presentInViewController:activeVC anchorPoint:anchorPoint];
   _customizationButtonBubblePresenter = presenter;
+}
+
+// Opens composebox with AI chip enabled and images attached after user finishes
+// selecting from the gallery.
+- (void)openComposeboxWithImages:
+    (NSArray<ComposeboxPickerImageResult*>*)images {
+  ntp_tiles::AimButtonRefactorArm arm = ntp_tiles::GetAimButtonRefactorArm();
+  CHECK(arm == ntp_tiles::AimButtonRefactorArm::kAttachImageQuickAction ||
+        arm == ntp_tiles::AimButtonRefactorArm::kImageGenerationQuickAction);
+  [self dismissComposeboxPicker];
+
+  ComposeboxAttachmentSelection* attachments =
+      [[ComposeboxAttachmentSelection alloc] initWithTabSelection:{}
+                                                           images:images
+                                                            files:nil
+                                                       driveItems:nil];
+
+  ComposeboxFocusParams* params = [[ComposeboxFocusParams alloc]
+      initWithEntrypoint:ComposeboxEntrypoint::kNTPAttachImageButton
+                   query:nil
+                toolMode:ComposeboxMode::kAIM
+               modelMode:omnibox::ModelMode::MODEL_MODE_UNSPECIFIED
+          attachmentList:attachments];
+
+  ShowComposebox(self.browser, params);
+}
+
+// Disables the Magic Stack and Discover feed and presents an undo snackbar.
+- (void)disableMagicStackAndFeedWithUndoSnackbar {
+  PrefService* prefService = self.prefService;
+  Browser* browser = self.browser;
+  if (!self.started || !prefService || !browser) {
+    return;
+  }
+  DiscoverFeedVisibilityBrowserAgent* feedVisibilityAgent =
+      DiscoverFeedVisibilityBrowserAgent::FromBrowser(browser);
+  BOOL wasMagicStackEnabled =
+      prefService->GetBoolean(ntp_tiles::prefs::kMagicStackHomeModuleEnabled);
+  BOOL wasFeedEnabled = feedVisibilityAgent->IsEnabled();
+  self.prefService->SetBoolean(ntp_tiles::prefs::kMagicStackHomeModuleEnabled,
+                               false);
+  feedVisibilityAgent->SetEnabled(false);
+  __weak __typeof(self) weakSelf = self;
+  SnackbarMessageAction* action = [[SnackbarMessageAction alloc] init];
+  action.title =
+      l10n_util::GetNSString(IDS_IOS_NTP_CUSTOMIZATION_SNACKBAR_ACTION);
+  action.handler = ^{
+    [weakSelf restoreMagicStackEnabled:wasMagicStackEnabled
+                           feedEnabled:wasFeedEnabled];
+  };
+  SnackbarMessage* message = [[SnackbarMessage alloc]
+      initWithTitle:l10n_util::GetNSString(
+                        IDS_IOS_NTP_CUSTOMIZATION_SNACKBAR_MESSAGE)];
+  message.action = action;
+  message.completionHandler = ^(BOOL triggeredByUserAction) {
+    if (!triggeredByUserAction) {
+      [weakSelf presentCustomizationButtonBubble];
+    }
+  };
+  id<SnackbarCommands> snackbarHandler = HandlerForProtocol(
+      self.browser->GetCommandDispatcher(), SnackbarCommands);
+  [snackbarHandler showSnackbarMessage:message];
+}
+
+// Restores the Magic Stack and Discover feed visibility when Undo is tapped.
+- (void)restoreMagicStackEnabled:(BOOL)magicStackEnabled
+                     feedEnabled:(BOOL)feedEnabled {
+  if (!self.started || !self.prefService || !self.browser) {
+    return;
+  }
+  base::UmaHistogramEnumeration(kTipsNTPCustomizationPromoActionHistogram,
+                                IOSTipsNTPCustomizationPromoAction::kUndone);
+  self.prefService->SetBoolean(ntp_tiles::prefs::kMagicStackHomeModuleEnabled,
+                               magicStackEnabled);
+  DiscoverFeedVisibilityBrowserAgent::FromBrowser(self.browser)
+      ->SetEnabled(feedEnabled);
 }
 
 #pragma mark - HomeCustomizationDelegate
@@ -2475,17 +2697,29 @@ using ntp_tiles::AimButtonRefactorArm;
       initWithEntrypoint:ComposeboxEntrypoint::kNTPImageGenerationButton
                    query:nil
                 toolMode:ComposeboxMode::kImageGeneration
-               modelMode:ComposeboxModelOption::kNone
+               modelMode:omnibox::ModelMode::MODEL_MODE_UNSPECIFIED
           attachmentList:nil];
   ShowComposebox(self.browser, params);
 }
 
 - (void)openAIMAttachImage {
-  AimButtonRefactorArm arm = ntp_tiles::GetAimButtonRefactorArm();
-  CHECK(arm == AimButtonRefactorArm::kImageGenerationQuickAction ||
-        arm == AimButtonRefactorArm::kAttachImageQuickAction);
-  // TODO(crbug.com/549020046): Implement this method and add metrics recording
-  // hooks.
+  ntp_tiles::AimButtonRefactorArm arm = ntp_tiles::GetAimButtonRefactorArm();
+  CHECK(arm == ntp_tiles::AimButtonRefactorArm::kAttachImageQuickAction ||
+        arm == ntp_tiles::AimButtonRefactorArm::kImageGenerationQuickAction);
+  // TODO(crbug.com/549020046): Add metrics recording hooks.
+  if (![self canFocusComposeboxForAIM]) {
+    return;
+  }
+  NSUInteger limit =
+      [_composeboxInputStateManager remainingNumberOfImagesAllowed];
+
+  // Builds the picker presenter.
+  _composeboxPickerPresenter = [[ComposeboxPickerPresenter alloc]
+      initWithBaseViewController:self.baseViewController
+                         browser:self.browser];
+  _composeboxPickerPresenter.delegate = self;
+
+  [_composeboxPickerPresenter presentGalleryPickerWithLimit:limit];
 }
 
 - (void)preloadVoiceSearch {
@@ -2607,6 +2841,23 @@ using ntp_tiles::AimButtonRefactorArm;
   // alert the Feature Engagement Tracker on dismissal.
   _customizationCoordinator.openedForUserEducation = shouldAlertFETOfDismissal;
   _customizationCoordinator.promosManagerUIHandler = uiHandler;
+}
+
+#pragma mark - ComposeboxPickerPresenterDelegate
+
+- (void)composeboxPickerPresenter:(ComposeboxPickerPresenter*)presenter
+                    didPickImages:
+                        (NSArray<ComposeboxPickerImageResult*>*)results {
+  ntp_tiles::AimButtonRefactorArm arm = ntp_tiles::GetAimButtonRefactorArm();
+  CHECK(arm == ntp_tiles::AimButtonRefactorArm::kAttachImageQuickAction ||
+        arm == ntp_tiles::AimButtonRefactorArm::kImageGenerationQuickAction);
+  CHECK_EQ(_composeboxPickerPresenter, presenter);
+  CHECK_GT(results.count, 0u);
+
+  __weak __typeof(self) weakSelf = self;
+  [_composeboxPickerPresenter dismissPickerWithCompletion:^{
+    [weakSelf openComposeboxWithImages:results];
+  }];
 }
 
 @end

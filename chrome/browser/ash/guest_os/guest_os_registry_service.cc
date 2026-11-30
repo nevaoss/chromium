@@ -229,8 +229,9 @@ bool EqualsExcludingTimestamps(const base::DictValue& left,
       ++right_iter;
       continue;
     }
-    if (*left_iter != *right_iter)
+    if (*left_iter != *right_iter) {
       return false;
+    }
     ++left_iter;
     ++right_iter;
   }
@@ -239,7 +240,9 @@ bool EqualsExcludingTimestamps(const base::DictValue& left,
 
 void InstallIconFromFileThread(const base::FilePath& icon_path,
                                const std::string& content) {
-  CHECK(!content.empty(), base::NotFatalUntil::M160);
+  // TODO(crbug.com/571847721): CHECK-exclusion: Convert to a CHECK once we are
+  // confident it won't be triggered.
+  DCHECK(!content.empty());
 
   base::CreateDirectory(icon_path.DirName());
 
@@ -1149,7 +1152,7 @@ void GuestOsRegistryService::OnContainerAppIcon(
     return;
   }
 
-  if (icons.empty()) {
+  if (icons.empty() || icons[0].content.empty()) {
     VLOG(1) << "No icon in container for app: " << app_id;
     InvokeActiveIconCallbacks(app_id, scale_factor, std::string());
     return;

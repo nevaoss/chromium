@@ -248,6 +248,7 @@ LenOverlayEntryPointFromInvocationSource(
     case lens::LensOverlayInvocationSource::kCobrowseToolbarButton:
     case lens::LensOverlayInvocationSource::kCobrowsePinnedToolbarButton:
     case lens::LensOverlayInvocationSource::kOmniboxPopupButton:
+    case lens::LensOverlayInvocationSource::kContextualCue:
       // TODO(crbug.com/469463485): This should be contextual tasks specific,
       // not unknown.
       return lens::LensOverlayClientLogs::UNKNOWN_ENTRY_POINT;
@@ -268,6 +269,7 @@ LenOverlayEntryPointFromInvocationSource(
     case lens::LensOverlayInvocationSource::kNtpActionChips:
     case lens::LensOverlayInvocationSource::kAppBarAimButton:
     case lens::LensOverlayInvocationSource::kOmniboxEverywhereComposebox:
+    case lens::LensOverlayInvocationSource::kSelectionSuggestion:
   }
   return lens::LensOverlayClientLogs::UNKNOWN_ENTRY_POINT;
 }
@@ -383,8 +385,7 @@ void LensOverlayQueryController::StartQueryFlow(
   if (lens::features::
           IsLensOverlayNonBlockingPrivacyNoticeForImageSearchEnabled() &&
       invocation_source_ ==
-          lens::LensOverlayInvocationSource::kContentAreaContextMenuImage &&
-      !lens::DidUserGrantLensOverlayNeededPermissions(profile_)) {
+          lens::LensOverlayInvocationSource::kContentAreaContextMenuImage) {
     initial_query_restricted_ = true;
   }
 
@@ -1063,8 +1064,9 @@ void LensOverlayQueryController::
         int sequence_id,
         scoped_refptr<lens::RefCountedLensOverlayClientLogs> ref_counted_logs,
         lens::ImageData image_data) {
-  DCHECK_EQ(query_controller_state_,
-            QueryControllerState::kAwaitingFullImageResponse);
+  CHECK_EQ(query_controller_state_,
+           QueryControllerState::kAwaitingFullImageResponse,
+           base::NotFatalUntil::M162);
   PrepareImageDataForFullImageRequest(ref_counted_logs, image_data);
 
   // Create the request.
@@ -1074,7 +1076,8 @@ void LensOverlayQueryController::
 
   // The request ID is guaranteed to exist since it is set in the constructor
   // of latest_full_image_request_data_.
-  DCHECK(latest_full_image_request_data_->request_id_);
+  CHECK(latest_full_image_request_data_->request_id_,
+        base::NotFatalUntil::M162);
   request_context.mutable_request_id()->CopyFrom(
       *latest_full_image_request_data_->request_id_);
 
@@ -1094,8 +1097,9 @@ void LensOverlayQueryController::
 
 void LensOverlayQueryController::CreateOAuthHeadersAndTryPerformFullPageRequest(
     int sequence_id) {
-  DCHECK_EQ(query_controller_state_,
-            QueryControllerState::kAwaitingFullImageResponse);
+  CHECK_EQ(query_controller_state_,
+           QueryControllerState::kAwaitingFullImageResponse,
+           base::NotFatalUntil::M162);
 
   // If there is already a pending access token fetcher, we purposefully
   // override it since we no longer care about the previous request.
@@ -1170,8 +1174,9 @@ void LensOverlayQueryController::FullImageFetchResponseHandler(
     return;
   }
 
-  DCHECK_EQ(query_controller_state_,
-            QueryControllerState::kAwaitingFullImageResponse);
+  CHECK_EQ(query_controller_state_,
+           QueryControllerState::kAwaitingFullImageResponse,
+           base::NotFatalUntil::M162);
 
   CHECK(full_image_endpoint_fetcher_);
   full_image_endpoint_fetcher_.reset();
@@ -1284,11 +1289,9 @@ void LensOverlayQueryController::PrepareAndFetchPageContentRequest() {
     return;
   }
 
-  // If the initial query was restricted in the non-blocking image context menu
-  // flow, block the page content request. Subsequent queries will be allowed
-  // since the privacy notice will have been shown.
-  if (initial_query_restricted_ && !initial_page_content_blocked_) {
-    initial_page_content_blocked_ = true;
+  // If the query was restricted in the image context menu flow, block the page
+  // content request.
+  if (initial_query_restricted_) {
     return;
   }
 
@@ -1655,22 +1658,6 @@ void LensOverlayQueryController::SendInteraction(
   // image request / response handlers.
   pending_interaction_callback_.Reset();
 
-  // If in the non-blocking image context menu flow, the full screenshot and
-  // page content were blocked during the initial request, but they are allowed
-  // for subsequent requests since the privacy notice has been shown. Send them
-  // now before handling the interaction.
-  if (initial_query_restricted_ && selection_type != lens::INJECTED_IMAGE &&
-      !deferred_screenshot_and_page_context_sent_) {
-    pending_interaction_callback_ = base::BindOnce(
-        &LensOverlayQueryController::SendInteraction,
-        weak_ptr_factory_.GetWeakPtr(), query_start_time, std::move(region),
-        query_text, object_id, selection_type, additional_search_query_params,
-        region_bytes, media_type);
-    PrepareAndFetchFullImageRequest();
-    PrepareAndFetchPageContentRequest();
-    deferred_screenshot_and_page_context_sent_ = true;
-    return;
-  }
 
   // If the cluster info is missing add the interaction to the pending callback
   // to be sent once the cluster info is available.
@@ -1735,11 +1722,27 @@ void LensOverlayQueryController::SendInteraction(
   // Async Flow 1: Downscale the image region for the interaction request.
   // Do the image encoding asynchronously to prevent the main thread from
   // blocking on the encoding.
+  // In the non-blocking privacy notice flow for image context menu searches,
+  // the initial query is restricted to uploading the injected image rather than
+  // the full viewport screenshot. In this flow, the region coordinates are
+  // normalized relative to the cropped image bitmap. Use the cropped image as
+  // base_image so that the computed zoom factor remains 1.0 rather than scaling
+  // relative to the full viewport. Otherwise, when region coordinates are
+  // normalized relative to the full viewport screenshot, original_screenshot_
+  // must be used as base_image.
+  const bool is_region_normalized_to_injected_image =
+      selection_type == lens::INJECTED_IMAGE && initial_query_restricted_;
+  const SkBitmap& base_image =
+      is_region_normalized_to_injected_image
+          ? (region_bytes.has_value()
+                 ? *region_bytes
+                 : (!initial_image_.drawsNothing() ? initial_image_
+                                                   : original_screenshot_))
+          : original_screenshot_;
   encoding_task_tracker_->PostTaskAndReplyWithResult(
       encoding_task_runner_.get(), FROM_HERE,
-      base::BindOnce(&lens::DownscaleAndEncodeBitmapRegionIfNeeded,
-                     original_screenshot_, region.Clone(), region_bytes,
-                     ref_counted_logs),
+      base::BindOnce(&lens::DownscaleAndEncodeBitmapRegionIfNeeded, base_image,
+                     region.Clone(), region_bytes, ref_counted_logs),
       base::BindOnce(
           &LensOverlayQueryController::
               CreateInteractionRequestAndTryPerformInteractionRequest,
@@ -2282,7 +2285,8 @@ LensOverlayQueryController::CreateInteractionRequest(
   server_request.mutable_client_logs()->CopyFrom(client_logs);
   // The request ID is guaranteed to exist since it is set in the constructor
   // of latest_interaction_request_data_.
-  DCHECK(latest_interaction_request_data_->request_id_);
+  CHECK(latest_interaction_request_data_->request_id_,
+        base::NotFatalUntil::M162);
 
   lens::LensOverlayRequestContext request_context;
   request_context.mutable_request_id()->CopyFrom(

@@ -24,6 +24,7 @@
 #include "chrome/browser/glic/host/glic.mojom.h"
 #include "chrome/browser/glic/host/glic_webui.mojom.h"
 #include "chrome/browser/glic/public/features.h"
+#include "chrome/browser/glic/public/glic_provider.h"
 #include "components/optimization_guide/core/optimization_guide_features.h"
 #include "components/prefs/pref_change_registrar.h"
 #include "components/signin/public/identity_manager/identity_manager.h"
@@ -40,6 +41,7 @@ class Profile;
 class ProfileAttributesStorage;
 
 namespace glic {
+class GlicActorPolicyChecker;
 class GlicKeyedService;
 namespace prefs {
 enum class FreStatus;
@@ -51,6 +53,14 @@ namespace mojom {
 enum class ProfileReadyState : int32_t;
 enum class InvocationSource : int32_t;
 }  // namespace mojom
+
+// Trial and group names for the GlicHotkeyDefaultScope synthetic field trial.
+inline constexpr char kGlicHotkeyDefaultScopeTrialName[] =
+    "GlicHotkeyDefaultScope";
+inline constexpr char kGlicHotkeyDefaultLocalScopeGroupName[] =
+    "GlicHotkeyDefaultLocalScope";
+inline constexpr char kGlicHotkeyDefaultGlobalScopeGroupName[] =
+    "GlicHotkeyDefaultGlobalScope";
 
 // Feature flag kGlicCountryFiltering controls whether country filtering is
 // applied client side. Two finch params are used to control this, both are a
@@ -204,14 +214,6 @@ enum class RequiredExperimentalOptIn {
 };
 // LINT.ThenChange(//tools/metrics/histograms/metadata/glic/enums.xml:GlicRequiredExperimentalOptIn)
 
-// The product that powers Glic for a profile. Providers are mutually exclusive.
-enum class GlicProvider {
-  // Gemini in Chrome.
-  kGemini,
-  // Gemini Enterprise in Chrome (GEiC).
-  kGeminiEnterprise,
-};
-
 // Returns true if any Glic entry point (such as the tab strip button or the
 // OS-level shortcut) is enabled in settings.
 bool IsAnyEntryPointEnabled(Profile* profile);
@@ -320,6 +322,12 @@ class GlicEnabling final : public signin::IdentityManager::Observer,
 
   // Returns true if the profile has completed the FRE.
   static bool HasConsentedForProfile(Profile* profile);
+
+  // Registers the synthetic trial for default hotkey scope
+  // ("GlicHotkeyDefaultScope") based on the `prefs::kGlicDefaultHotkeyScope`
+  // local state pref if `kGlicHotkeyLocalScope` feature is enabled and the
+  // given profile has completed the First Run Experience (FRE).
+  static void RegisterDefaultHotkeyScopeSyntheticTrial(Profile* profile);
 
   // Returns true if the given profile has Glic enabled and has completed the
   // FRE. True implies that IsEnabledByGlobalCriteria(),
@@ -518,9 +526,13 @@ class GlicEnabling final : public signin::IdentityManager::Observer,
       Profile* profile,
       ProfileAttributesStorage* profile_attributes_storage);
 
+  // `actor_policy_checker` may be null (e.g. if the actor framework is not
+  // available for `profile`), in which case the profile is treated as unable to
+  // act on the web. If non-null, it must outlive this object.
   GlicEnabling(base::PassKey<GlicKeyedService, GlicEnabling> pass_key,
                Profile* profile,
-               ProfileAttributesStorage* profile_attributes_storage);
+               ProfileAttributesStorage* profile_attributes_storage,
+               GlicActorPolicyChecker* actor_policy_checker);
   ~GlicEnabling() override;
 
   // Returns true if the given profile is allowed to use Glic. This is the
@@ -552,10 +564,13 @@ class GlicEnabling final : public signin::IdentityManager::Observer,
   // otherwise.
   bool HasConsented() const;
 
-  // Returns the FRE status.
+  // Returns the status of the FRE the profile's provider uses (see
+  // `GlicProviderSpec::GetFreStore()`).
   static prefs::FreStatus GetCompletedFre(Profile* profile);
   prefs::FreStatus GetCompletedFre() const;
-  // Sets the FRE status.
+  // Sets the status of the FRE the profile's provider uses (see
+  // `GlicProviderSpec::GetFreStore()`). Statuses that FRE doesn't support are
+  // ignored, e.g. the GEiC FRE can only be completed.
   void SetCompletedFre(prefs::FreStatus status);
 
   // Whether the Web Actuation Toggle (Auto Browse) should be shown in Settings.
@@ -587,7 +602,9 @@ class GlicEnabling final : public signin::IdentityManager::Observer,
   // Sets whether experimental triggering is enabled.
   void SetExperimentalTriggeringEnabled(bool enabled);
 
-  // Returns the state of experimental triggering.
+  // Returns the state of experimental triggering. This is reported to other
+  // devices via Sync, and is kUnavailable whenever the profile is not allowed
+  // to act on the web (see GlicActorPolicyChecker::CanActOnWeb()).
   syncer::DeviceInfo::GlicExperimentalTriggeringState
   GetExperimentalTriggeringState() const;
 
@@ -680,6 +697,7 @@ class GlicEnabling final : public signin::IdentityManager::Observer,
   void OnGlicSettingsPolicyChanged();
   void OnUserEnabledActuationOnWebChanged();
   void OnExperimentalTriggeringEnabledChanged();
+  void OnActOnWebCapabilityChanged(bool can_act_on_web);
   void MaybeNotifyExperimentalTriggeringStateChanged();
 
   // IdentityManagerObserver:
@@ -723,6 +741,9 @@ class GlicEnabling final : public signin::IdentityManager::Observer,
 
   raw_ptr<Profile> profile_;
   raw_ptr<ProfileAttributesStorage> profile_attributes_storage_;
+  // Owned by the GlicKeyedService, which also owns this object. May be null.
+  raw_ptr<GlicActorPolicyChecker> actor_policy_checker_;
+  base::CallbackListSubscription act_on_web_capability_subscription_;
   using EnableChangedCallbackList = base::RepeatingCallbackList<void()>;
   EnableChangedCallbackList enable_changed_callback_list_;
   using OnConsentChangeCallbackList = base::RepeatingCallbackList<void()>;
@@ -757,7 +778,8 @@ class GlicEnabling final : public signin::IdentityManager::Observer,
       subscription_eligibility::SubscriptionEligibilityService::Observer>
       subscription_eligibility_service_observation_{this};
   syncer::DeviceInfo::GlicExperimentalTriggeringState
-      last_experimental_triggering_state_;
+      last_experimental_triggering_state_ =
+          syncer::DeviceInfo::GlicExperimentalTriggeringState::kUnavailable;
   mojom::ProfileReadyState last_profile_ready_state_;
 };
 

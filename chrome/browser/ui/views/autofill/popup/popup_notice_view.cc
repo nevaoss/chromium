@@ -6,6 +6,7 @@
 
 #include <memory>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -28,9 +29,8 @@
 #include "components/autofill/core/browser/suggestions/suggestion_type.h"
 #include "components/autofill/core/common/autofill_prefs.h"
 #include "components/input/native_web_keyboard_event.h"
+#include "components/optimization_guide/core/feature_registry/enterprise_policy_registry.h"
 #include "components/optimization_guide/core/feature_registry/feature_registration.h"
-#include "components/optimization_guide/core/model_execution/model_execution_prefs.h"
-#include "components/optimization_guide/core/optimization_guide_prefs.h"
 #include "components/prefs/pref_service.h"
 #include "components/strings/grit/components_strings.h"
 #include "content/public/browser/web_contents.h"
@@ -106,6 +106,16 @@ class LinkFocusBorder : public views::Border {
  private:
   const bool is_focused_;
 };
+
+// Records that the user acknowledged the notice and removes it from the popup.
+// Can destroy `controller`.
+void AcknowledgeNotice(AutofillPopupController& controller,
+                       int line_number,
+                       std::string_view histogram_name) {
+  base::UmaHistogramEnumeration(
+      histogram_name, AutofillMetrics::PopupNoticeInteractions::kAcknowledged);
+  controller.RemoveSuggestion(line_number);
+}
 
 }  // namespace
 
@@ -279,10 +289,8 @@ bool PopupNoticeView::IsSelectable() const {
 
 void PopupNoticeView::OnAcceptButtonClicked() {
   if (controller_) {
-    base::UmaHistogramEnumeration(
-        notice_interaction_histogram_name_,
-        AutofillMetrics::PopupNoticeInteractions::kAcknowledged);
-    controller_->RemoveSuggestion(line_number_);
+    AcknowledgeNotice(*controller_, line_number_,
+                      notice_interaction_histogram_name_);
   }
 }
 
@@ -293,6 +301,7 @@ void PopupNoticeView::OnLinkClicked() {
         AutofillMetrics::PopupNoticeInteractions::kLinkButtonClicked);
   }
   if (on_link_clicked_) {
+    // Running the closure can destroy `this`. Do not access members afterwards.
     on_link_clicked_.Run();
   }
 }
@@ -428,8 +437,7 @@ bool IsLoggingDisabledByPolicy(const AutofillPopupController* controller) {
       optimization_guide::prefs::kFindAndFillWithGeminiSettings);
   return policy_value ==
          std::to_underlying(
-             optimization_guide::model_execution::prefs::
-                 ModelExecutionEnterprisePolicyValue::kAllowWithoutLogging);
+             optimization_guide::EnterprisePolicyValue::kAllowWithoutLogging);
 }
 
 }  // namespace
@@ -464,20 +472,27 @@ std::unique_ptr<PopupNoticeView> CreatePersonalContextNoticeView(
           IDS_AUTOFILL_POPUP_PERSONAL_CONTEXT_NOTICE_SUBTITLE_WITH_LOGGING);
     }
   }
+  // Clicking the link acknowledges the notice and opens the settings.
   auto on_link_clicked = base::BindRepeating(
-      [](base::WeakPtr<AutofillPopupController> controller) {
-        if (!controller || !controller->GetWebContents()) {
+      [](base::WeakPtr<AutofillPopupController> controller, int line_number,
+         const std::string& histogram_name) {
+        if (!controller) {
           return;
         }
-        Profile* profile = Profile::FromBrowserContext(
-            controller->GetWebContents()->GetBrowserContext());
-        if (!profile) {
-          return;
+        // Acknowledging the notice can destroy `controller`, so get the
+        // profile first.
+        content::WebContents* web_contents = controller->GetWebContents();
+        Profile* profile =
+            web_contents
+                ? Profile::FromBrowserContext(web_contents->GetBrowserContext())
+                : nullptr;
+        AcknowledgeNotice(*controller, line_number, histogram_name);
+        if (profile) {
+          chrome::ShowSettingsSubPageForProfile(
+              profile, chrome::kSuggestionsFromGeminiSubPage);
         }
-        chrome::ShowSettingsSubPageForProfile(
-            profile, chrome::kSuggestionsFromGeminiSubPage);
       },
-      controller);
+      controller, line_number, histogram_name);
   return std::make_unique<PopupNoticeView>(
       a11y_selection_delegate, announce_callback, std::move(controller),
       line_number, title_text, subtitle_text, link_text, accept_button_text,

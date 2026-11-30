@@ -62,8 +62,6 @@
 #include "components/omnibox/browser/autocomplete_match.h"
 #include "components/omnibox/browser/autocomplete_result.h"
 #include "components/omnibox/browser/contextual_search_provider.h"
-#include "components/omnibox/browser/fusebox_action.mojom.h"
-#include "components/omnibox/browser/fusebox_action_mojo_utils.h"
 #include "components/omnibox/browser/omnibox_client.h"
 #include "components/omnibox/browser/omnibox_field_trial.h"
 #include "components/omnibox/browser/omnibox_metrics_constants.h"
@@ -94,6 +92,7 @@
 #include "content/public/common/url_constants.h"
 #include "net/cert/cert_status_flags.h"
 #include "third_party/omnibox_proto/chrome_searchbox_stats.pb.h"
+#include "third_party/omnibox_proto/formatted_string.pb.h"
 #include "third_party/omnibox_proto/groups.pb.h"
 #include "third_party/omnibox_proto/input_type.pb.h"
 #include "third_party/omnibox_proto/rule_set.pb.h"
@@ -124,6 +123,8 @@ const char* kSearchSparkIconResourceName =
     "//resources/cr_components/searchbox/icons/search_spark.svg";
 const char* kReplyRotated180IconResourceName =
     "//resources/cr_components/searchbox/icons/reply_rotated180.svg";
+const char* kDockToRightIconResourceName =
+    "//resources/cr_components/searchbox/icons/dock_to_right.svg";
 }  // namespace searchbox_internal
 
 namespace {
@@ -289,6 +290,23 @@ std::string GetBase64UrlVariations(Profile* profile) {
 
 BASE_FEATURE(kDropMismatchedSelections, base::FEATURE_ENABLED_BY_DEFAULT);
 
+// Returns the text to narrate for `match` in its a11y labels. Like the classic
+// omnibox, that's `fill_into_edit`, unless the server sent accessibility text
+// for the SuggestTemplateInfo primary text (e.g. for text with symbols that
+// screen readers don't read well). That text is only used as long as `contents`
+// still equals the primary text, since it describes that exact text.
+std::u16string GetNarratedMatchText(const AutocompleteMatch& match) {
+  if (match.suggest_template.has_value()) {
+    const omnibox::FormattedString& primary_text =
+        match.suggest_template->primary_text();
+    if (!primary_text.a11y_text().empty() &&
+        match.contents == base::UTF8ToUTF16(primary_text.text())) {
+      return base::UTF8ToUTF16(primary_text.a11y_text());
+    }
+  }
+  return match.fill_into_edit;
+}
+
 }  // namespace
 
 // static
@@ -328,6 +346,19 @@ bool SearchboxHandler::GetVoiceSearchCoherenceAnySearchboxExperimentEnabled() {
 base::DictValue SearchboxHandler::GetWebUIDataSourceDict(
     Profile* profile,
     WebUIDataSourceOptions options) {
+  base::DictValue dict = GetProfileIndependentWebUIDataSourceDict(
+      {.enable_voice_search = options.enable_voice_search,
+       .enable_lens_search = options.enable_lens_search});
+  dict.Merge(GetProfileDependentWebUIDataSourceDict(
+      profile,
+      {.session_allows_drag_and_drop = options.session_allows_drag_and_drop,
+       .is_lens = options.is_lens}));
+  return dict;
+}
+
+// static
+base::DictValue SearchboxHandler::GetProfileIndependentWebUIDataSourceDict(
+    ProfileIndependentWebUIDataSourceOptions options) {
   base::DictValue dict;
 
   // The WebUI Omnibox code will override this to `true` to adjust various
@@ -344,11 +375,6 @@ base::DictValue SearchboxHandler::GetWebUIDataSourceDict(
   dict.Set("forceHideEllipsis", false);
   dict.Set("enableThumbnailSizingTweaks", false);
   dict.Set("enableCsbMotionTweaks", false);
-  dict.Set("keywordSpaceTriggeringEnabled",
-           profile && profile->GetPrefs()
-               ? profile->GetPrefs()->GetBoolean(
-                     omnibox::kKeywordSpaceTriggeringEnabled)
-               : true);
 
   // Returns if ALL composeboxe surfaces' voice coherence is not gated. Includes
   // new metrics, new animation, new submit/stop buttons, no live transcription.
@@ -399,7 +425,6 @@ base::DictValue SearchboxHandler::GetWebUIDataSourceDict(
       {"addTab", IDS_NTP_COMPOSEBOX_TAB_PICKER_ADD_TABS_TITLE},
       {"shareTabs", IDS_COMPOSE_ADD_TABS},
       {"recentTabsSuffix", IDS_NTP_COMPOSEBOX_RECENT_TAB_SUFFIX},
-      {"currentTabSuffix", IDS_COMPOSE_CURRENT_TAB},
       {"sharingTabsWithGoogle", IDS_COMPOSE_SHARING_TABS_WITH_GOOGLE},
       {"addOpenTabsToAskAnything", IDS_COMPOSE_ADD_OPEN_TABS_TO_ASK_ANYTHING},
       {"stsMegaplusAutomaticallyAddTabsHeader",
@@ -422,6 +447,8 @@ base::DictValue SearchboxHandler::GetWebUIDataSourceDict(
       {"composeboxSmartComposeTabTitle", IDS_NTP_COMPOSE_SMART_COMPOSE_TAB},
       {"composeboxSmartComposeTitle", IDS_NTP_COMPOSE_SMART_COMPOSE_A11Y_LABEL},
       {"composeboxSubmitButtonTitle", IDS_NTP_COMPOSE_SUBMIT_BUTTON_A11Y_LABEL},
+      {"composeboxAimButtonExitTitle", IDS_NTP_COMPOSE_EXIT_A11Y_LABEL},
+      {"composeboxAimButtonSendTitle", IDS_NTP_COMPOSE_SEND_A11Y_LABEL},
       {"composeboxDeleteFileTitle", IDS_NTP_COMPOSE_DELETE_FILE_A11Y_LABEL},
       {"composeboxFileUploadStartedText",
        IDS_NTP_COMPOSE_FILE_UPLOAD_STARTED_A11Y_TEXT},
@@ -509,7 +536,6 @@ base::DictValue SearchboxHandler::GetWebUIDataSourceDict(
 
   dict.Set("searchboxVoiceSearch", options.enable_voice_search);
   dict.Set("searchboxLensSearch", options.enable_lens_search);
-  dict.Set("searchboxLensVariations", GetBase64UrlVariations(profile));
   dict.Set("searchboxCr23Theming",
            base::FeatureList::IsEnabled(ntp_features::kRealboxCr23Theming));
   dict.Set("searchboxCr23SteadyStateShadow",
@@ -526,6 +552,36 @@ base::DictValue SearchboxHandler::GetWebUIDataSourceDict(
   dict.Set("webuiBrowserVirtualFocusNavigation",
            base::FeatureList::IsEnabled(
                features::kWebuiBrowserVirtualFocusNavigation));
+
+  dict.Set("contextualMenuUsePecApi",
+           base::FeatureList::IsEnabled(omnibox::kAimUsePecApi));
+  dict.Set(
+      "useSearchboxConfigIconIds",
+      base::FeatureList::IsEnabled(omnibox::kAimUseSearchboxConfigIconIds));
+  dict.Set("ShowContextMenuHeaders",
+           ntp_composebox::kShowContextMenuHeaders.Get());
+  dict.Set("composeboxSingleTabMenuItemEnabled",
+           omnibox::IsSingleTabMenuItemInComposeboxEnabled());
+  dict.Set("stsMegaplusShareRelevantOpenTabs",
+           GetSmartTabSharingMegaplusString());
+  dict.Set(
+      "composeboxUnselectMatchOnTabExit",
+      base::FeatureList::IsEnabled(omnibox::kComposeboxUnselectMatchOnTabExit));
+
+  return dict;
+}
+
+// static
+base::DictValue SearchboxHandler::GetProfileDependentWebUIDataSourceDict(
+    Profile* profile,
+    ProfileDependentWebUIDataSourceOptions options) {
+  base::DictValue dict;
+  dict.Set("keywordSpaceTriggeringEnabled",
+           profile && profile->GetPrefs()
+               ? profile->GetPrefs()->GetBoolean(
+                     omnibox::kKeywordSpaceTriggeringEnabled)
+               : true);
+  dict.Set("searchboxLensVariations", GetBase64UrlVariations(profile));
 
   int max_files = omnibox::kDefaultMaxTotalInputs;
   int max_images = max_files;
@@ -558,6 +614,7 @@ base::DictValue SearchboxHandler::GetWebUIDataSourceDict(
            l10n_util::GetPluralStringFUTF16(
                IDS_NTP_COMPOSE_MAX_PDFS_REACHED_ERROR, max_pdfs));
 
+  // Callers set this from the contextual search settings of the profile.
   dict.Set("composeboxContextDragAndDropEnabled",
            options.session_allows_drag_and_drop);
 
@@ -572,22 +629,10 @@ base::DictValue SearchboxHandler::GetWebUIDataSourceDict(
   // Android.
   dict.Set("searchboxShowComposeAnimation", false);
 #endif
-  dict.Set("contextualMenuUsePecApi",
-           base::FeatureList::IsEnabled(omnibox::kAimUsePecApi));
-  dict.Set(
-      "useSearchboxConfigIconIds",
-      base::FeatureList::IsEnabled(omnibox::kAimUseSearchboxConfigIconIds));
-  dict.Set("ShowContextMenuHeaders",
-           ntp_composebox::kShowContextMenuHeaders.Get());
   dict.Set("composeboxSmartTabSharingVisible",
            options.is_lens ? false
                            : contextual_tasks::ContextualTasksContextService::
                                  GetIsSmartTabSharingEnabled(profile));
-  dict.Set("stsMegaplusShareRelevantOpenTabs",
-           GetSmartTabSharingMegaplusString());
-  dict.Set(
-      "composeboxUnselectMatchOnTabExit",
-      base::FeatureList::IsEnabled(omnibox::kComposeboxUnselectMatchOnTabExit));
 
   return dict;
 }
@@ -870,8 +915,8 @@ SearchboxHandler::CreateAutocompleteMatches(
     bookmarks::BookmarkModel* bookmark_model,
     const omnibox::GroupConfigMap& suggestion_groups_map,
     const TemplateURLService* turl_service) const {
-  // Tracks whether the first contextual match has been flagged to force show
-  // its description, ensuring only the first one gets flagged.
+  // Tracks whether the first contextual match has been flagged to always show
+  // its secondary text, ensuring only the first one gets flagged.
   bool flagged_contextual = false;
   std::vector<searchbox::mojom::AutocompleteMatchPtr> matches;
   for (size_t line = 0; line < result.size(); ++line) {
@@ -882,7 +927,7 @@ SearchboxHandler::CreateAutocompleteMatches(
       if (!flagged_contextual && ShouldShowFirstContextualDescription() &&
           match.suggestion_group_id ==
               omnibox::GroupId::GROUP_CONTEXTUAL_SEARCH) {
-        mojom_match.value()->show_contextual_description = true;
+        mojom_match.value()->show_secondary_text_only_on_selection = false;
         flagged_contextual = true;
       }
       std::u16string emphasis_text = match.fill_into_edit;
@@ -913,15 +958,17 @@ void SearchboxHandler::PopulateAccessibilityLabels(
   // Use the same logic as the omnibox edit model so that screen readers
   // announce the same text regardless of which omnibox UI is in use. The
   // narrated match text mirrors the omnibox edit model, which narrates the
-  // temporary text shown in the input when a match is selected.
+  // temporary text shown in the input when a match is selected, unless the
+  // server sent accessibility text (see `GetNarratedMatchText()`).
   const AutocompleteMatch& match = result.match_at(line);
   const std::u16string header_text =
       autocomplete_controller()->GetSuggestionGroupHeaderText(
           match.suggestion_group_id);
+  const std::u16string narrated_text = GetNarratedMatchText(match);
   auto label_for_state = [&](OmniboxPopupSelection::LineState state) {
     const OmniboxPopupSelection selection(line, state);
     std::u16string label = searchbox::GetAccessibilityLabelForSelection(
-        result, selection, header_text, match.fill_into_edit,
+        result, selection, header_text, narrated_text,
         /*include_positional_info=*/true, turl_service);
     // AIM button visibility isn't known here. It only affects whether the IPH
     // row's dismiss button suffix is read after the first match, when the AIM
@@ -1034,7 +1081,6 @@ SearchboxHandler::CreateAutocompleteMatch(
   mojom_match->fill_into_edit = match.fill_into_edit;
   mojom_match->inline_autocompletion = match.inline_autocompletion;
   mojom_match->is_search_type = AutocompleteMatch::IsSearchType(match.type);
-  mojom_match->show_contextual_description = false;
   mojom_match->type = omnibox::AutocompleteMatchTypeToString(match.type);
   mojom_match->supports_deletion = match.SupportsDeletion();
   mojom_match->suggest_template =
@@ -1066,17 +1112,10 @@ SearchboxHandler::CreateAutocompleteMatch(
 
   mojom_match->tail_suggest_common_prefix = match.tail_suggest_common_prefix;
 
-  mojom_match->is_contextual_suggestion = match.IsContextualSearchSuggestion();
-
-  if (match.suggest_template && match.suggest_template->has_fusebox_action()) {
-    mojom_match->fusebox_action = fusebox_action::SyncFuseboxActionProtoToMojo(
-        match.suggest_template->fusebox_action());
-  }
-
-  if (match.suggest_template && match.suggest_template->has_style()) {
-    mojom_match->suggest_style = static_cast<searchbox::mojom::SuggestStyle>(
-        match.suggest_template->style());
-  }
+  // Contextual suggestions only show their secondary text on selection or
+  // hover. `CreateAutocompleteMatches()` may override this for the first one.
+  mojom_match->show_secondary_text_only_on_selection =
+      match.IsContextualSearchSuggestion();
 
   if (SupportsKeywordMode()) {
     KeywordState keyword_state;
@@ -1790,7 +1829,10 @@ void SearchboxHandler::OpenPopupSelection(
     AutocompleteMatch url_match = searchbox::GenerateDotComMatch(
         client(), autocomplete_controller(), input, text_for_tld);
     if (url_match.destination_url.is_valid()) {
-      OpenMatch(popup_selection, url_match, disposition, base::TimeTicks::Now(),
+      // `url_match` isn't in the result, so pass `kNoMatch` to log it as the
+      // only match, instead of logging the line that `popup_selection` is on.
+      OpenMatch(OmniboxPopupSelection(OmniboxPopupSelection::kNoMatch),
+                url_match, disposition, base::TimeTicks::Now(),
                 searchbox::MakeAutocompleteSnapshot(autocomplete_controller()));
       return;
     }

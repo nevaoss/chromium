@@ -50,10 +50,11 @@ SidePanelWebUIView::SidePanelWebUIView(SidePanelEntryScope& scope,
   contents_wrapper->SetHost(weak_factory_.GetWeakPtr());
   SetWebContents(contents_wrapper->web_contents());
   CHECK_EQ(contents_wrapper->web_contents(), web_contents());
+  SetAcceleratorHandling(views::WebContentsAcceleratorHandling::kEnabled);
 
   // The mechanism that ensure the Side Panel will load at high priority even
   // while it is still not visible requires the WebContents to be tagged.
-  performance_manager::execution_context_priority::MarkAsSidePanel(
+  performance_manager::priority::MarkAsSidePanel(
       contents_wrapper->web_contents());
 
   // For per-window side panels the scoped browser does not change. The browser
@@ -116,6 +117,7 @@ void SidePanelWebUIView::ShowCustomContextMenu(
     gfx::Point point,
     std::unique_ptr<ui::MenuModel> menu_model) {
   ConvertPointToScreen(this, &point);
+  context_menu_runner_.reset();
   context_menu_model_ = std::move(menu_model);
   context_menu_runner_ = std::make_unique<views::MenuRunner>(
       context_menu_model_.get(),
@@ -135,8 +137,7 @@ void SidePanelWebUIView::HideCustomContextMenu() {
 bool SidePanelWebUIView::HandleKeyboardEvent(
     content::WebContents* source,
     const input::NativeWebKeyboardEvent& event) {
-  return unhandled_keyboard_event_handler_.HandleKeyboardEvent(
-      event, GetFocusManager());
+  return WebView::HandleKeyboardEvent(source, event);
 }
 
 BEGIN_METADATA(SidePanelWebUIView)

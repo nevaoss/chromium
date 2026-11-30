@@ -21,6 +21,7 @@
 #include "base/memory/ptr_util.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/weak_ptr.h"
+#include "base/metrics/histogram_functions.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/trace_event/trace_event.h"
 #include "base/win/win_util.h"
@@ -110,6 +111,19 @@ void UpdateMouseLockRegion(aura::Window* window, bool locked) {
   ::ClipCursor(&window_rect);
 }
 
+// Sets the display affinity of `hwnd` unless it already has `affinity`.
+// `SetWindowDisplayAffinity()` makes DWM draw a hidden window as a blank
+// rectangle, even for `WDA_NONE` (https://crbug.com/359921643), so avoid
+// needless calls. Returns whether `affinity` is now in effect.
+bool SetDisplayAffinityIfChanged(HWND hwnd, DWORD affinity) {
+  DWORD current_affinity = WDA_NONE;
+  if (::GetWindowDisplayAffinity(hwnd, &current_affinity) &&
+      current_affinity == affinity) {
+    return true;
+  }
+  return ::SetWindowDisplayAffinity(hwnd, affinity);
+}
+
 // Applies display affinity to all active Win32 native system/popup menu
 // windows on the current thread.
 void ApplyAffinityToActiveSystemMenus(DWORD affinity) {
@@ -122,7 +136,7 @@ void ApplyAffinityToActiveSystemMenus(DWORD affinity) {
         if (len > 0 &&
             std::wstring_view(class_name, static_cast<size_t>(len)) ==
                 kSystemMenuClassName) {
-          ::SetWindowDisplayAffinity(hwnd, static_cast<DWORD>(lParam));
+          SetDisplayAffinityIfChanged(hwnd, static_cast<DWORD>(lParam));
         }
         return TRUE;
       },
@@ -137,8 +151,8 @@ DWORD GetExclusionAffinity() {
              : WDA_MONITOR;
 }
 
-// Enumerates all top-level windows owned by the given hwnd on the current
-// thread and applies the given display affinity to them.
+// Enumerates all visible top-level windows owned by the given hwnd on the
+// current thread and applies the given display affinity to them.
 void ApplyAffinityToOwnedWindows(HWND owner_hwnd, DWORD affinity) {
   struct EnumData {
     HWND owner;
@@ -149,6 +163,13 @@ void ApplyAffinityToOwnedWindows(HWND owner_hwnd, DWORD affinity) {
   ::EnumThreadWindows(
       ::GetCurrentThreadId(),
       [](HWND hwnd, LPARAM lParam) -> BOOL {
+        // Skip hidden windows, e.g. helper windows created on this thread by
+        // third-party input methods (see `SetDisplayAffinityIfChanged()`).
+        // Hidden Chromium widgets pick up the affinity in
+        // `UpdateDisplayAffinity()` when they are shown.
+        if (!::IsWindowVisible(hwnd)) {
+          return TRUE;
+        }
         EnumData* enum_data = reinterpret_cast<EnumData*>(lParam);
         HWND current_owner = ::GetWindow(hwnd, GW_OWNER);
         // Guard against infinite loops if an external process or cyclic
@@ -156,7 +177,7 @@ void ApplyAffinityToOwnedWindows(HWND owner_hwnd, DWORD affinity) {
         constexpr int kMaxOwnerDepth = 32;
         for (int depth = 0; current_owner && depth < kMaxOwnerDepth; ++depth) {
           if (current_owner == enum_data->owner) {
-            ::SetWindowDisplayAffinity(hwnd, enum_data->affinity);
+            SetDisplayAffinityIfChanged(hwnd, enum_data->affinity);
             break;
           }
           current_owner = ::GetWindow(current_owner, GW_OWNER);
@@ -299,7 +320,7 @@ void DesktopWindowTreeHostWin::Init(const Widget::InitParams& params) {
 
   UpdateBackdropColorMode();
 
-  CreateCompositor(params.force_software_compositing);
+  CreateCompositor();
   OnAcceleratedWidgetAvailable();
   InitHost();
   window()->Show();
@@ -1253,8 +1274,7 @@ void DesktopWindowTreeHostWin::HandleDestroying() {
 }
 
 void DesktopWindowTreeHostWin::HandleDestroyed() {
-  if (!called_handle_destroying_ &&
-      base::FeatureList::IsEnabled(features::kHandleMissingWmDestroy)) {
+  if (!called_handle_destroying_) {
     // In anomalous destruction cases (such as external subclassing or
     // third-party hooks dropping WM_DESTROY), WM_NCDESTROY may arrive without a
     // preceding WM_DESTROY. Ensure that HandleDestroying() is called before the
@@ -1629,6 +1649,9 @@ void DesktopWindowTreeHostWin::SetExcludeFromScreenCapture(bool exclude) {
   }
 
   exclude_from_capture_ = exclude;
+  if (!exclude_from_capture_) {
+    has_recorded_capture_exclusion_metric_ = false;
+  }
 
   if (!IsVisible()) {
     return;
@@ -1729,7 +1752,9 @@ aura::Window* DesktopWindowTreeHostWin::content_window() {
 
 void DesktopWindowTreeHostWin::UpdateDisplayAffinity() {
   DWORD affinity = WDA_NONE;
-  if (exclude_from_capture_ && IsCaptureExclusionAllowed()) {
+  const bool apply_capture_exclusion =
+      exclude_from_capture_ && IsCaptureExclusionAllowed();
+  if (apply_capture_exclusion) {
     // `exclude_from_capture_` is used to exclude the window completely from
     // screen capture. On Windows 10 20H1 and newer, we use
     // WDA_EXCLUDEFROMCAPTURE which hides the window from capture while keeping
@@ -1759,13 +1784,29 @@ void DesktopWindowTreeHostWin::UpdateDisplayAffinity() {
     }
   }
 
-  SetWindowDisplayAffinity(GetHWND(), affinity);
+  const bool set_affinity_succeeded =
+      SetDisplayAffinityIfChanged(GetHWND(), affinity);
+
+  if (IsVisible() && exclude_from_capture_ &&
+      !has_recorded_capture_exclusion_metric_) {
+    has_recorded_capture_exclusion_metric_ = true;
+    // `exclude_from_capture_` is true here, so not applying exclusion means it
+    // was skipped because of a remote session.
+    const DisplayAffinityResult result =
+        !apply_capture_exclusion
+            ? DisplayAffinityResult::kSkippedRemoteSession
+            : (set_affinity_succeeded
+                   ? DisplayAffinityResult::kSuccess
+                   : DisplayAffinityResult::kSetWindowDisplayAffinityFailed);
+    base::UmaHistogramEnumeration(
+        "Media.DocumentPictureInPicture.Win.DisplayAffinityResult", result);
+  }
 
   // Propagate the new display affinity to any active native system menu.
   ApplyAffinityToActiveSystemMenus(affinity);
 
-  // Propagate the new display affinity to all owned windows on the current
-  // thread.
+  // Propagate the new display affinity to all visible owned windows on the
+  // current thread.
   ApplyAffinityToOwnedWindows(GetHWND(), affinity);
 }
 

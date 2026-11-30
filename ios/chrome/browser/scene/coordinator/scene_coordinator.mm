@@ -4,6 +4,8 @@
 
 #import "ios/chrome/browser/scene/coordinator/scene_coordinator.h"
 
+#import <utility>
+
 #import "base/cancelable_callback.h"
 #import "base/metrics/histogram_functions.h"
 #import "base/metrics/histogram_macros.h"
@@ -28,7 +30,6 @@
 #import "ios/chrome/app/application_delegate/tab_opening.h"
 #import "ios/chrome/app/deferred_initialization_runner.h"
 #import "ios/chrome/app/deferred_initialization_task_names.h"
-#import "ios/chrome/app/profile/first_run_profile_agent.h"
 #import "ios/chrome/app/profile/profile_state.h"
 #import "ios/chrome/browser/ai_prototyping/coordinator/ai_prototyping_coordinator.h"
 #import "ios/chrome/browser/app_bar/coordinator/app_bar_coordinator.h"
@@ -129,15 +130,6 @@
 #import "ios/public/provider/chrome/browser/ui_utils/ui_utils_api.h"
 #import "ios/public/provider/chrome/browser/user_feedback/user_feedback_api.h"
 #import "ios/public/provider/chrome/browser/user_feedback/user_feedback_data.h"
-
-// Used to create PassKey to access the UIViewController through the
-// BrowserProvider interface (crbug.com/40606165).
-class SceneCoordinatorPassKeyFactory {
- public:
-  static BrowserProviderPassKey CreateKey() {
-    return base::PassKey<SceneCoordinatorPassKeyFactory>();
-  }
-};
 
 namespace layout_state {
 class SceneCoordinatorPassKeyFactory {
@@ -244,6 +236,8 @@ inline LayoutStateScenePassKey PassKey() {
   // container coordinator.
   GeminiFirstRunCoordinator* _geminiLiveFirstRunCoordinator;
   GeminiEntryFlowCoordinator* _geminiEntryFlowCoordinator;
+  // TODO(crbug.com/573186211): Remove once `IOSGeminiBottomSheetMigration`
+  // completes rollout.
   GeminiWebModalCoordinator* _geminiWebModalCoordinator;
   // Coordinator for display of the Password Checkup.
   PasswordCheckupCoordinator* _passwordCheckupCoordinator;
@@ -286,7 +280,7 @@ inline LayoutStateScenePassKey PassKey() {
   SettingsNavigationController* _settingsNavigationController;
   // Completion block called when Settings are dismissed.
   ProceduralBlock _settingsDismissalCompletion;
-  // Coordinator for the first step of the guided tour (NTP).
+  // Coordinator for the Guided Tour.
   GuidedTourCoordinator* _guidedTourCoordinator;
   // Coordinator for the undo sign-out flow.
   UndoSignoutCoordinator* _undoSignoutCoordinator;
@@ -411,7 +405,8 @@ inline LayoutStateScenePassKey PassKey() {
   self.UIHandler = nil;
   self.tabGridDelegate = nil;
   self.sceneURLLoadingService = nullptr;
-  [self hideGuidedTourNTPStep];
+  _guidedTourCoordinator.completion = nil;
+  [self hideGuidedTour];
   [_geminiContainerCoordinator stop];
   _geminiContainerCoordinator = nil;
   [_geminiLiveFirstRunCoordinator stopWithCompletion:nil];
@@ -1222,31 +1217,23 @@ inline LayoutStateScenePassKey PassKey() {
   [_managedConfirmationScreenCoordinator start];
 }
 
-- (void)showGuidedTourNTPStepWithCompletion:(ProceduralBlock)completion {
-  UIViewController* baseViewController;
-  if (IsChromeNextIaEnabled()) {
-    baseViewController = _viewController;
-  } else {
-    id<BrowserProvider> presentingInterface =
-        self.sceneState.browserProviderInterface.currentBrowserProvider;
-    baseViewController = [presentingInterface
-        viewController:SceneCoordinatorPassKeyFactory::CreateKey()];
+- (void)showGuidedTourWithCompletion:
+    (void (^)(BOOL guidedTourStarted))completion {
+  CHECK(!_guidedTourCoordinator, base::NotFatalUntil::M162);
+  if (_guidedTourCoordinator) {
+    return;
   }
-  __weak __typeof(self) weakSelf = self;
-  _guidedTourCoordinator =
-      [[GuidedTourCoordinator alloc] initWithStep:GuidedTourStep::kNTP
-                               baseViewController:baseViewController
-                                          browser:self.currentBrowser
-                                  completionBlock:^{
-                                    [weakSelf hideGuidedTourNTPStep];
-                                    if (completion) {
-                                      completion();
-                                    }
-                                  }];
+  UIViewController* baseViewController = IsUseSceneViewControllerEnabled()
+                                             ? _viewController
+                                             : self.activeViewController;
+  _guidedTourCoordinator = [[GuidedTourCoordinator alloc]
+      initWithBaseViewController:baseViewController
+                         browser:self.currentBrowser];
+  _guidedTourCoordinator.completion = completion;
   [_guidedTourCoordinator start];
 }
 
-- (void)hideGuidedTourNTPStep {
+- (void)hideGuidedTour {
   [_guidedTourCoordinator stop];
   _guidedTourCoordinator = nil;
 }
@@ -1727,6 +1714,18 @@ inline LayoutStateScenePassKey PassKey() {
   [_settingsNavigationController showSafeBrowsingSettingsFromPromoInteraction];
 }
 
+- (void)showUniversalOptOutSettings {
+  if (_settingsNavigationController &&
+      !_settingsNavigationController.presentedViewController) {
+    [_settingsNavigationController showUniversalOptOutSettings];
+    return;
+  }
+  __weak SceneCoordinator* weakSelf = self;
+  [self dismissModalDialogsWithCompletion:^{
+    [weakSelf showUniversalOptOutSettingsAfterModalDismiss];
+  }];
+}
+
 - (void)showPasswordSearchPage {
   if (_settingsNavigationController) {
     [_settingsNavigationController showPasswordSearchPage];
@@ -1890,6 +1889,8 @@ inline LayoutStateScenePassKey PassKey() {
 
 #pragma mark - GeminiWebModalCoordinatorDelegate
 
+// TODO(crbug.com/573186211): Remove once `IOSGeminiBottomSheetMigration`
+// completes rollout.
 - (void)geminiWebModalCoordinatorDidDismiss:
     (GeminiWebModalCoordinator*)coordinator {
   CHECK_EQ(_geminiWebModalCoordinator, coordinator);
@@ -2095,7 +2096,7 @@ inline LayoutStateScenePassKey PassKey() {
       ^(SigninCoordinator* coordinator,
         SigninCoordinatorResultOrIdentity result) {
         [weakSelf signinCompletedWithCoordinator:coordinator
-                                          result:result
+                                          result:std::move(result)
                                       completion:completion];
       };
 
@@ -2124,7 +2125,7 @@ inline LayoutStateScenePassKey PassKey() {
   CHECK_EQ(coordinator, _signinCoordinator);
 
   if (completion) {
-    completion(coordinator, result);
+    completion(coordinator, std::move(result));
   }
   [self stopSigninCoordinatorAnimated:YES];
 }
@@ -2210,6 +2211,20 @@ inline LayoutStateScenePassKey PassKey() {
                                                        kFillingFlowDropdown
                                       delegate:self];
   [_settingsNavigationController showAutofillSettings];
+  [self.activeViewController presentViewController:_settingsNavigationController
+                                          animated:YES
+                                        completion:nil];
+}
+
+// Shows the Universal Opt-Out settings in the settings UI.
+- (void)showUniversalOptOutSettingsAfterModalDismiss {
+  if (_settingsNavigationController) {
+    [_settingsNavigationController showUniversalOptOutSettings];
+    return;
+  }
+  _settingsNavigationController = [SettingsNavigationController
+      universalOptOutControllerForBrowser:_regularBrowser.get()
+                                 delegate:self];
   [self.activeViewController presentViewController:_settingsNavigationController
                                           animated:YES
                                         completion:nil];
@@ -2585,11 +2600,7 @@ inline LayoutStateScenePassKey PassKey() {
   [self stopPasswordSettingsCoordinator];
 
   // If the guided tour is active, stop it.
-  FirstRunProfileAgent* firstRunAgent =
-      [FirstRunProfileAgent agentFromProfile:self.sceneState.profileState];
-  if (firstRunAgent) {
-    [firstRunAgent stopGuidedTour];
-  }
+  [self hideGuidedTour];
 
   __weak __typeof(self) weakSelf = self;
   ProceduralBlock resetAndDismiss = ^{
@@ -2827,6 +2838,13 @@ inline LayoutStateScenePassKey PassKey() {
 
 - (void)showGeminiWebModalForURL:(const GURL&)URL {
   CHECK(IsPageActionMenuEnabled());
+  if (IsIOSGeminiBottomSheetMigrationEnabled()) {
+    [_geminiContainerCoordinator showWebModalForURL:URL];
+    return;
+  }
+  // TODO(crbug.com/573186211): Remove once `IOSGeminiBottomSheetMigration`
+  // rolls out, and dispatch to `GeminiContainerCoordinator` directly instead of
+  // via `SceneCoordinator`.
   if (_geminiWebModalCoordinator) {
     return;
   }

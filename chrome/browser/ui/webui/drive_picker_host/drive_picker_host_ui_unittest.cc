@@ -12,9 +12,6 @@
 #include "chrome/common/webui_url_constants.h"
 #include "chrome/test/base/testing_profile.h"
 #include "components/contextual_search/consent_kit/proto/iframe_interface.pb.h"
-#include "components/contextual_search/footprints/public/drive_disclaimer_controller.h"
-#include "components/contextual_search/footprints/public/fpop_service.h"
-#include "components/contextual_search/footprints/public/proto/footprints_oneplatform.pb.h"
 #include "components/contextual_search/input_state_model.h"
 #include "components/contextual_search/pref_names.h"
 #include "components/omnibox/common/omnibox_features.h"
@@ -27,7 +24,9 @@
 #include "content/public/test/test_web_ui.h"
 #include "content/public/test/web_contents_tester.h"
 #include "mojo/public/cpp/base/proto_wrapper.h"
+#include "mojo/public/cpp/bindings/pending_receiver.h"
 #include "mojo/public/cpp/bindings/pending_remote.h"
+#include "mojo/public/cpp/bindings/remote.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
@@ -92,108 +91,12 @@ class MockResultHandler
       this};
 };
 
-using ConsentEligibilityStatus =
-    drive_picker::DriveDisclaimerController::ConsentEligibilityStatus;
-using ShouldShowMobileConsentFlowCallback = base::OnceCallback<void(
-    bool success,
-    const footprints::oneplatform::ShouldShowMobileConsentFlowResponse&
-        response)>;
-
-class MockFpopService : public contextual_search::FpopService {
+class MockDrivePickerHostUIDelegate : public DrivePickerHostUI::Delegate {
  public:
-  MOCK_METHOD(
-      void,
-      GetFacs,
-      (const footprints::oneplatform::GetFacsRequest& request,
-       base::OnceCallback<void(
-           bool success,
-           const footprints::oneplatform::GetFacsResponse& response)> callback),
-      (override));
-  MOCK_METHOD(
-      void,
-      UpdateActivityControlsSettings,
-      (const footprints::oneplatform::UpdateActivityControlsSettingsRequest&
-           request,
-       base::OnceCallback<void(
-           bool success,
-           const footprints::oneplatform::
-               UpdateActivityControlsSettingsResponse& response)> callback),
-      (override));
-  MOCK_METHOD(
-      void,
-      ShouldShowMobileConsentFlow,
-      (const footprints::oneplatform::ShouldShowMobileConsentFlowRequest&
-           request,
-       ShouldShowMobileConsentFlowCallback callback),
-      (override));
+  MOCK_METHOD(void, OnTransitionToPicker, (), (override));
+  MOCK_METHOD(void, OnTransitionToError, (), (override));
+  MOCK_METHOD(void, OnTransitionToConsent, (), (override));
 };
-
-// Builds a `DriveDisclaimerController` backed by a mock FPOP service that
-// responds to `ShouldShowMobileConsentFlow` with `status`. If `success` is
-// false, the RPC is reported as failed regardless of `status`.
-std::unique_ptr<drive_picker::DriveDisclaimerController>
-MakeDisclaimerController(ConsentEligibilityStatus status, bool success = true) {
-  auto fpop_service = std::make_unique<MockFpopService>();
-  EXPECT_CALL(*fpop_service,
-              ShouldShowMobileConsentFlow(testing::_, testing::_))
-      .WillOnce([status, success](
-                    const footprints::oneplatform::
-                        ShouldShowMobileConsentFlowRequest&,
-                    ShouldShowMobileConsentFlowCallback callback) {
-        footprints::oneplatform::ShouldShowMobileConsentFlowResponse response;
-        response.mutable_should_show_flow_result()
-            ->mutable_eligibility()
-            ->set_status(static_cast<int32_t>(status));
-        std::move(callback).Run(success, response);
-      });
-  return std::make_unique<drive_picker::DriveDisclaimerController>(
-      std::move(fpop_service));
-}
-
-// Builds a `DriveDisclaimerController` whose backend reply is held: the
-// callback is stored in `*captured_callback` so the test can respond later.
-// Expects exactly one call.
-std::unique_ptr<drive_picker::DriveDisclaimerController>
-MakePendingDisclaimerController(
-    ShouldShowMobileConsentFlowCallback* captured_callback) {
-  auto fpop_service = std::make_unique<MockFpopService>();
-  EXPECT_CALL(*fpop_service,
-              ShouldShowMobileConsentFlow(testing::_, testing::_))
-      .WillOnce(
-          [captured_callback](const footprints::oneplatform::
-                                  ShouldShowMobileConsentFlowRequest&,
-                              ShouldShowMobileConsentFlowCallback callback) {
-            *captured_callback = std::move(callback);
-          });
-  return std::make_unique<drive_picker::DriveDisclaimerController>(
-      std::move(fpop_service));
-}
-
-footprints::oneplatform::ShouldShowMobileConsentFlowResponse
-MakeEligibilityResponse(ConsentEligibilityStatus status) {
-  footprints::oneplatform::ShouldShowMobileConsentFlowResponse response;
-  response.mutable_should_show_flow_result()->mutable_eligibility()->set_status(
-      static_cast<int32_t>(status));
-  return response;
-}
-
-// Builds an IframeMessage carrying a completed PrivacyFlowResult for the
-// expected flow with the given decision.
-identity_consent::IframeMessage MakeDecisionMessage(
-    identity_consent::Decision decision) {
-  identity_consent::IframeMessage message;
-  message.set_event(identity_consent::Event::DECISION_RESPONSE_EVENT);
-  message.mutable_privacy_flow_result()->mutable_flow_completed();
-  message.mutable_privacy_flow_result()->set_flow_id(
-      static_cast<identity_consent::ConsentFlowId>(
-          omnibox::kComposeboxDriveConsentFlowId.Get()));
-  auto* result_decision = message.mutable_privacy_flow_result()->add_decision();
-  result_decision->set_ftc_consent_setting_id(
-      identity_consent::ConsentSettingId::
-          PERSONAL_CONTEXT_SEARCH_USING_WORKSPACE);
-  result_decision->set_decision(decision);
-  return message;
-}
 
 }  // namespace
 
@@ -341,7 +244,7 @@ TEST_F(DrivePickerHostUITest, TriggerDrivePickerHostReportsTokenFetchFailure) {
   EXPECT_CALL(
       result_handler,
       OnError(drive_picker_host::mojom::DrivePickerError::kTokenFetchFailure))
-      .WillOnce(testing::InvokeWithoutArgs([&run_loop]() { run_loop.Quit(); }));
+      .WillOnce([&run_loop]() { run_loop.Quit(); });
 
   auto request = std::make_unique<drive_picker_host::DrivePickerHostRequest>(
       drive_picker_host::DrivePickerHostRequest::RequestType::kPickerUi,
@@ -369,8 +272,9 @@ TEST_F(DrivePickerHostUITest, LoadConsentKitUrl_ForwardsToUntrusted) {
 
   const GURL test_url("https://consent.google.com/primitive?hl=en");
   base::RunLoop run_loop;
-  EXPECT_CALL(mock_bridge, LoadConsentKitUrl(test_url))
-      .WillOnce(testing::InvokeWithoutArgs([&run_loop]() { run_loop.Quit(); }));
+  EXPECT_CALL(mock_bridge, LoadConsentKitUrl(test_url)).WillOnce([&run_loop]() {
+    run_loop.Quit();
+  });
 
   controller.LoadConsentKitUrl(test_url);
 
@@ -428,10 +332,6 @@ TEST_F(DrivePickerHostUITest, ConsentKitFlowSuccess_RedirectsToPicker) {
       identity_consent::ConsentSettingId::
           PERSONAL_CONTEXT_SEARCH_USING_WORKSPACE);
   decision->set_decision(identity_consent::Decision::DECISION_CONSENT);
-
-  // The backend confirms the consent was recorded.
-  controller.SetDriveDisclaimerControllerForTesting(
-      MakeDisclaimerController(ConsentEligibilityStatus::kAlreadyConsented));
 
   // Expect ShowDrivePicker to be called next
   base::RunLoop picker_run_loop;
@@ -509,10 +409,6 @@ TEST_F(DrivePickerHostUITest,
           PERSONAL_CONTEXT_SEARCH_USING_WORKSPACE);
   decision->set_decision(identity_consent::Decision::DECISION_KEEP_CONSENT);
 
-  // The backend confirms the consent is still recorded.
-  controller.SetDriveDisclaimerControllerForTesting(
-      MakeDisclaimerController(ConsentEligibilityStatus::kAlreadyConsented));
-
   // Expect ShowDrivePicker to be called next
   base::RunLoop picker_run_loop;
   EXPECT_CALL(mock_bridge, ShowDrivePicker(testing::_, testing::_))
@@ -558,8 +454,7 @@ TEST_F(DrivePickerHostUITest, ConsentKitFlowNotCompleted_RelaysCancel) {
 
   base::RunLoop consent_url_run_loop;
   EXPECT_CALL(mock_bridge, LoadConsentKitUrl(testing::_))
-      .WillOnce(testing::InvokeWithoutArgs(
-          [&consent_url_run_loop]() { consent_url_run_loop.Quit(); }));
+      .WillOnce([&consent_url_run_loop]() { consent_url_run_loop.Quit(); });
   controller.TriggerDrivePickerHost(std::move(request));
   consent_url_run_loop.Run();
 
@@ -577,9 +472,9 @@ TEST_F(DrivePickerHostUITest, ConsentKitFlowNotCompleted_RelaysCancel) {
   decision->set_decision(identity_consent::Decision::DECISION_ABANDONED);
 
   base::RunLoop cancel_run_loop;
-  EXPECT_CALL(result_handler, OnCancel())
-      .WillOnce(testing::InvokeWithoutArgs(
-          [&cancel_run_loop]() { cancel_run_loop.Quit(); }));
+  EXPECT_CALL(result_handler, OnCancel()).WillOnce([&cancel_run_loop]() {
+    cancel_run_loop.Quit();
+  });
 
   controller.OnConsentKitIframeMessage(mojo_base::ProtoWrapper(message));
   cancel_run_loop.Run();
@@ -608,8 +503,7 @@ TEST_F(DrivePickerHostUITest, ConsentKitFlowCancel_RelaysCancel) {
 
   base::RunLoop consent_url_run_loop;
   EXPECT_CALL(mock_bridge, LoadConsentKitUrl(testing::_))
-      .WillOnce(testing::InvokeWithoutArgs(
-          [&consent_url_run_loop]() { consent_url_run_loop.Quit(); }));
+      .WillOnce([&consent_url_run_loop]() { consent_url_run_loop.Quit(); });
   controller.TriggerDrivePickerHost(std::move(request));
   consent_url_run_loop.Run();
 
@@ -619,9 +513,9 @@ TEST_F(DrivePickerHostUITest, ConsentKitFlowCancel_RelaysCancel) {
 
   base::RunLoop cancel_run_loop;
   // Expect OnCancel to be called on result handler
-  EXPECT_CALL(result_handler, OnCancel())
-      .WillOnce(testing::InvokeWithoutArgs(
-          [&cancel_run_loop]() { cancel_run_loop.Quit(); }));
+  EXPECT_CALL(result_handler, OnCancel()).WillOnce([&cancel_run_loop]() {
+    cancel_run_loop.Quit();
+  });
 
   controller.OnConsentKitIframeMessage(mojo_base::ProtoWrapper(message));
   cancel_run_loop.Run();
@@ -650,8 +544,7 @@ TEST_F(DrivePickerHostUITest, ConsentKitFlowMissingFlowId_RelaysError) {
 
   base::RunLoop consent_url_run_loop;
   EXPECT_CALL(mock_bridge, LoadConsentKitUrl(testing::_))
-      .WillOnce(testing::InvokeWithoutArgs(
-          [&consent_url_run_loop]() { consent_url_run_loop.Quit(); }));
+      .WillOnce([&consent_url_run_loop]() { consent_url_run_loop.Quit(); });
   controller.TriggerDrivePickerHost(std::move(request));
   consent_url_run_loop.Run();
 
@@ -676,8 +569,7 @@ TEST_F(DrivePickerHostUITest, ConsentKitFlowMissingFlowId_RelaysError) {
   base::RunLoop error_run_loop;
   EXPECT_CALL(result_handler,
               OnError(drive_picker_host::mojom::DrivePickerError::kUnknown))
-      .WillOnce(testing::InvokeWithoutArgs(
-          [&error_run_loop]() { error_run_loop.Quit(); }));
+      .WillOnce([&error_run_loop]() { error_run_loop.Quit(); });
 
   controller.OnConsentKitIframeMessage(mojo_base::ProtoWrapper(message));
   error_run_loop.Run();
@@ -706,8 +598,7 @@ TEST_F(DrivePickerHostUITest, ConsentKitFlowMismatchedFlowId_RelaysError) {
 
   base::RunLoop consent_url_run_loop;
   EXPECT_CALL(mock_bridge, LoadConsentKitUrl(testing::_))
-      .WillOnce(testing::InvokeWithoutArgs(
-          [&consent_url_run_loop]() { consent_url_run_loop.Quit(); }));
+      .WillOnce([&consent_url_run_loop]() { consent_url_run_loop.Quit(); });
   controller.TriggerDrivePickerHost(std::move(request));
   consent_url_run_loop.Run();
 
@@ -735,8 +626,7 @@ TEST_F(DrivePickerHostUITest, ConsentKitFlowMismatchedFlowId_RelaysError) {
   base::RunLoop error_run_loop;
   EXPECT_CALL(result_handler,
               OnError(drive_picker_host::mojom::DrivePickerError::kUnknown))
-      .WillOnce(testing::InvokeWithoutArgs(
-          [&error_run_loop]() { error_run_loop.Quit(); }));
+      .WillOnce([&error_run_loop]() { error_run_loop.Quit(); });
 
   controller.OnConsentKitIframeMessage(mojo_base::ProtoWrapper(message));
   error_run_loop.Run();
@@ -801,8 +691,7 @@ TEST_F(DrivePickerHostUITest,
 
   base::RunLoop consent_url_run_loop;
   EXPECT_CALL(mock_bridge, LoadConsentKitUrl(testing::_))
-      .WillOnce(testing::InvokeWithoutArgs(
-          [&consent_url_run_loop]() { consent_url_run_loop.Quit(); }));
+      .WillOnce([&consent_url_run_loop]() { consent_url_run_loop.Quit(); });
   controller.TriggerDrivePickerHost(std::move(request));
   consent_url_run_loop.Run();
 
@@ -810,131 +699,44 @@ TEST_F(DrivePickerHostUITest,
   EXPECT_CALL(
       result_handler,
       OnError(drive_picker_host::mojom::DrivePickerError::kMojoDisconnected))
-      .WillOnce(testing::InvokeWithoutArgs(
-          [&disconnect_run_loop]() { disconnect_run_loop.Quit(); }));
+      .WillOnce([&disconnect_run_loop]() { disconnect_run_loop.Quit(); });
 
   mock_bridge.Disconnect();
   disconnect_run_loop.Run();
 }
 
-// Regression tests for b/571284298: a compromised untrusted renderer can forge
-// a PrivacyFlowResult with the public flow_id and DECISION_CONSENT. The
-// browser must confirm consent with the backend before granting anything.
-class DrivePickerHostUIConsentVerificationTest : public DrivePickerHostUITest {
- public:
-  void SetUp() override {
-    DrivePickerHostUITest::SetUp();
-    feature_list_.InitAndEnableFeature(
-        omnibox::kComposeboxDriveContextMenuOption);
-    identity_test_env()->MakePrimaryAccountAvailable(
-        kEmail, signin::ConsentLevel::kSignin);
-    test_web_ui_.set_web_contents(web_contents());
-    controller_ = std::make_unique<DrivePickerHostUI>(&test_web_ui_);
-    controller_->SetBridge(mock_bridge_.BindAndGetRemote());
+TEST_F(DrivePickerHostUITest,
+       ErrorDialogShowThenHide_TransitionsToErrorThenConsent) {
+  testing::StrictMock<MockDrivePickerHostUIDelegate> delegate;
+  content::TestWebUI test_web_ui;
+  test_web_ui.set_web_contents(web_contents());
+  DrivePickerHostUI controller(&test_web_ui);
+  controller.set_delegate(&delegate);
+
+  content::TestWebUI untrusted_web_ui;
+  untrusted_web_ui.set_web_contents(web_contents());
+  DrivePickerUntrustedHostUI untrusted_controller(&untrusted_web_ui);
+  untrusted_controller.SetDelegate(controller.GetWeakPtr());
+
+  // Call the untrusted page handler the way the untrusted page does.
+  mojo::PendingReceiver<drive_picker_host_untrusted::mojom::Page> page;
+  mojo::Remote<drive_picker_host_untrusted::mojom::PageHandler> page_handler;
+  untrusted_controller.CreatePageHandler(
+      page.InitWithNewPipeAndPassRemote(),
+      page_handler.BindNewPipeAndPassReceiver());
+
+  {
+    testing::InSequence sequence;
+    EXPECT_CALL(delegate, OnTransitionToError());
+    EXPECT_CALL(delegate, OnTransitionToConsent());
   }
+  page_handler->OnShowErrorDialog();
+  page_handler->OnHideErrorDialog();
+  page_handler.FlushForTesting();
+  testing::Mock::VerifyAndClearExpectations(&delegate);
 
-  void TearDown() override {
-    controller_.reset();
-    DrivePickerHostUITest::TearDown();
-  }
-
-  // Starts a consent flow and waits for the ConsentKit URL to be loaded, so
-  // that `consent_result_handler_` is bound exactly as it would be when the
-  // forged message arrives in the real attack.
-  void StartConsentFlow() {
-    auto request = std::make_unique<drive_picker_host::DrivePickerHostRequest>(
-        drive_picker_host::DrivePickerHostRequest::RequestType::kConsentDialog,
-        result_handler_.BindAndGetRemote());
-    base::RunLoop run_loop;
-    EXPECT_CALL(mock_bridge_, LoadConsentKitUrl(testing::_))
-        .WillOnce(
-            testing::InvokeWithoutArgs([&run_loop]() { run_loop.Quit(); }));
-    controller_->TriggerDrivePickerHost(std::move(request));
-    run_loop.Run();
-  }
-
-  void SendForgedConsent() {
-    controller_->OnConsentKitIframeMessage(mojo_base::ProtoWrapper(
-        MakeDecisionMessage(identity_consent::Decision::DECISION_CONSENT)));
-  }
-
-  void ExpectErrorAndWait() {
-    base::RunLoop run_loop;
-    EXPECT_CALL(result_handler_,
-                OnError(drive_picker_host::mojom::DrivePickerError::kUnknown))
-        .WillOnce(
-            testing::InvokeWithoutArgs([&run_loop]() { run_loop.Quit(); }));
-    run_loop.Run();
-  }
-
-  int ConsentPref() {
-    return profile()->GetPrefs()->GetInteger(
-        contextual_search::kDriveConsentState);
-  }
-
- protected:
-  content::TestWebUI test_web_ui_;
-  std::unique_ptr<DrivePickerHostUI> controller_;
-  testing::StrictMock<MockDrivePickerBridge> mock_bridge_;
-  testing::StrictMock<MockResultHandler> result_handler_;
-};
-
-TEST_F(DrivePickerHostUIConsentVerificationTest,
-       ForgedConsent_BackendNotAccepted_RelaysErrorWithoutPicker) {
-  StartConsentFlow();
-  controller_->SetDriveDisclaimerControllerForTesting(
-      MakeDisclaimerController(ConsentEligibilityStatus::kCanConsent));
-
-  // Exactly the payload from the bug report: valid flow_id + DECISION_CONSENT.
-  SendForgedConsent();
-  ExpectErrorAndWait();
-
-  // StrictMock: ShowDrivePicker was not called. Also no token was requested.
-  EXPECT_FALSE(identity_test_env()->IsAccessTokenRequestPending());
-  EXPECT_NE(ConsentPref(),
-            static_cast<int>(contextual_search::DriveConsentState::kConsent));
-}
-
-TEST_F(DrivePickerHostUIConsentVerificationTest,
-       Consent_BackendRpcFailure_FailsClosed) {
-  StartConsentFlow();
-  controller_->SetDriveDisclaimerControllerForTesting(MakeDisclaimerController(
-      ConsentEligibilityStatus::kAlreadyConsented, /*success=*/false));
-
-  SendForgedConsent();
-  ExpectErrorAndWait();
-
-  EXPECT_FALSE(identity_test_env()->IsAccessTokenRequestPending());
-  EXPECT_NE(ConsentPref(),
-            static_cast<int>(contextual_search::DriveConsentState::kConsent));
-}
-
-TEST_F(DrivePickerHostUIConsentVerificationTest,
-       FlowCancelledDuringVerification_LateAcceptIsIgnored) {
-  StartConsentFlow();
-  ShouldShowMobileConsentFlowCallback backend_callback;
-  controller_->SetDriveDisclaimerControllerForTesting(
-      MakePendingDisclaimerController(&backend_callback));
-
-  SendForgedConsent();
-  ASSERT_TRUE(backend_callback);
-
-  // User cancels ConsentKit while the backend check is in flight.
-  base::RunLoop cancel_run_loop;
-  EXPECT_CALL(result_handler_, OnCancel())
-      .WillOnce(testing::InvokeWithoutArgs(
-          [&cancel_run_loop]() { cancel_run_loop.Quit(); }));
-  identity_consent::IframeMessage terminate;
-  terminate.set_event(identity_consent::Event::TERMINATE_EVENT);
-  controller_->OnConsentKitIframeMessage(mojo_base::ProtoWrapper(terminate));
-  cancel_run_loop.Run();
-
-  // A late positive reply must not resurrect the cancelled flow.
-  std::move(backend_callback)
-      .Run(/*success=*/true, MakeEligibilityResponse(
-                                 ConsentEligibilityStatus::kAlreadyConsented));
-
-  EXPECT_FALSE(identity_test_env()->IsAccessTokenRequestPending());
-  EXPECT_NE(ConsentPref(),
-            static_cast<int>(contextual_search::DriveConsentState::kConsent));
+  // Once the view clears the delegate, a late call does nothing.
+  controller.set_delegate(nullptr);
+  page_handler->OnHideErrorDialog();
+  page_handler.FlushForTesting();
 }

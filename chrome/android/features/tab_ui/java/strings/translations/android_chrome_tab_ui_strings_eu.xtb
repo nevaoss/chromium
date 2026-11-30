@@ -61,6 +61,7 @@
 <translation id="2539705006853443997">{TABS_COUNT,plural, =1{Tolestu <ph name="TABS_COUNT_ONE" /> fitxa.}other{Tolestu <ph name="TABS_COUNT_MANY" /> fitxa dituen fitxa taldea.}}</translation>
 <translation id="2569352796411618312">Iradokizuna: fitxetako <ph name="NUMBER_OF_TABS" /> ez dira erabili azkenaldian. Itxi nahi dituzu?</translation>
 <translation id="257674075312929031">Taldekatu</translation>
+<translation id="2628148780487543078">Itxi fitxa ainguratuak ere</translation>
 <translation id="2660792762186871190">{NUMBER_OF_TABS,plural, =1{Leheneratu eta ireki fitxa <ph name="TABS_COUNT_ONE" /> duen fitxa taldea, <ph name="COLOR_NAME" /> kolorekoa.}other{Leheneratu eta ireki <ph name="TABS_COUNT_MANY" /> fitxa dituen fitxa taldea, <ph name="COLOR_NAME" /> kolorekoa.}}</translation>
 <translation id="2662028055331606429">Balorazioa: <ph name="CURRENT_RATING" />/<ph name="RATING_BASELINE" /></translation>
 <translation id="266935134738038806">Joan webgunera</translation>
@@ -82,6 +83,7 @@
 <translation id="3051031624272448591">Beti ireki ahal izango dituzu historiatik</translation>
 <translation id="3052964831964880138"><ph name="PRICE_DROP" /> merkeagoa da <ph name="PRODUCT_NAME" /> produktua</translation>
 <translation id="3078350928901129212"><ph name="COLOR_NAME" /> fitxa taldearen ikonoaren kolorea</translation>
+<translation id="3096105664636633011">Aldatu fitxen panel bertikalaren tamaina</translation>
 <translation id="311432875115153175">Itxi da fitxa taldeen zerrenda</translation>
 <translation id="3152596030350326139">Erakutsi fitxak horizontalki</translation>
 <translation id="31806439105337256">Erakutsi fitxak bertikalki</translation>

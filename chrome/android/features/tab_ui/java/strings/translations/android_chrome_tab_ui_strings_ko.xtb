@@ -61,6 +61,7 @@
 <translation id="2539705006853443997">{TABS_COUNT,plural, =1{탭 <ph name="TABS_COUNT_ONE" />개를 접습니다.}other{탭 <ph name="TABS_COUNT_MANY" />개가 포함된 탭 그룹을 접습니다.}}</translation>
 <translation id="2569352796411618312">추천: 최근 사용하지 않은 탭이 <ph name="NUMBER_OF_TABS" />개 있습니다. 탭을 닫으시겠습니까?</translation>
 <translation id="257674075312929031">그룹화</translation>
+<translation id="2628148780487543078">고정된 탭도 닫기</translation>
 <translation id="2660792762186871190">{NUMBER_OF_TABS,plural, =1{<ph name="COLOR_NAME" /> 색상이며 <ph name="TABS_COUNT_ONE" />개의 탭이 포함된 탭 그룹을 복원하고 엽니다.}other{<ph name="COLOR_NAME" /> 색상이며 <ph name="TABS_COUNT_MANY" />개의 탭이 포함된 탭 그룹을 복원하고 엽니다.}}</translation>
 <translation id="2662028055331606429">평점 <ph name="CURRENT_RATING" />/<ph name="RATING_BASELINE" />점</translation>
 <translation id="266935134738038806">사이트 방문</translation>
@@ -82,6 +83,7 @@
 <translation id="3051031624272448591">방문 기록에서 언제든지 되돌릴 수 있습니다.</translation>
 <translation id="3052964831964880138"><ph name="PRODUCT_NAME" /> 가격 <ph name="PRICE_DROP" /> 인하</translation>
 <translation id="3078350928901129212"><ph name="COLOR_NAME" /> 탭 그룹 색상 아이콘</translation>
+<translation id="3096105664636633011">세로 탭 레일 크기 조절</translation>
 <translation id="311432875115153175">탭 그룹 목록 닫힘</translation>
 <translation id="3152596030350326139">가로로 탭 표시</translation>
 <translation id="31806439105337256">세로로 탭 표시</translation>

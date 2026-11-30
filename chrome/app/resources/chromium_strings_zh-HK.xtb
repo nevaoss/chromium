@@ -17,6 +17,7 @@
 <translation id="112640046208448578">識別物件或地點，並複製或翻譯文字。使用「圖片搜尋」時，系統會將網頁的螢幕截圖傳送到伺服器。<ph name="LEARN_MORE" /></translation>
 <translation id="113122355610423240">Chromium 現為您的預設瀏覽器</translation>
 <translation id="1131805035311359397">如要檢查密碼是否安全，且未受資料外洩或其他安全性問題影響，請<ph name="BEGIN_LINK" />登入 Chromium<ph name="END_LINK" />。</translation>
+<translation id="1145158441928281100">{COUNT,plural, =1{管理員要求你重新啟動 Chromium 以套用此更新。目前開啟了無痕或隔離視窗。重新啟動後，視窗不會重開。}other{管理員要求你重新啟動 Chromium 以套用此更新。各設定檔目前開啟了 # 個無痕和隔離視窗。重新啟動後，視窗不會重開。}}</translation>
 <translation id="1153368717515616349">按一下 Chromium 選單</translation>
 <translation id="1157985233335035034">最近使用過的語言</translation>
 <translation id="1184145431117212167">你的 Windows 版本不受支援，因此無法安裝。</translation>
@@ -39,6 +40,7 @@
 <translation id="1329040302064168406">在手機登入 Chromium</translation>
 <translation id="1330562121671411446">偵測語言</translation>
 <translation id="1342274909142618978">一併刪除 Chromium 中的資料 (<ph name="URL" />)</translation>
+<translation id="1344429655882689538">{COUNT,plural, =1{「進階保護功能」要求你重新啟動 Chromium 以套用更新。目前開啟了無痕或隔離視窗。重新啟動後，視窗不會重開。}other{「進階保護功能」要求你重新啟動 Chromium 以套用更新。各設定檔目前開啟了 # 個無痕和隔離視窗。重新啟動後，視窗不會重開。}}</translation>
 <translation id="1345251407431278948">已固定！你可以透過工具列嘅新按鈕用多次「圖片搜尋」</translation>
 <translation id="1383876407941801731">搜尋</translation>
 <translation id="1388276868779258475">Chromium 應用程式讓你隨時隨地繼續瀏覽</translation>
@@ -117,6 +119,7 @@
 <translation id="2190166659037789668">更新檢查錯誤：<ph name="UPDATE_CHECK_ERROR" />。</translation>
 <translation id="2199210295479376551">從 Chromium 移除帳戶</translation>
 <translation id="2201788217099588893">Chromium 應用程式讓最完善的購物工具隨時隨行</translation>
+<translation id="2209877494277346829">將 Chromium 與其他應用程式隔離</translation>
 <translation id="2210502920229141283">在 iOS 版 Chromium 啟用「強化安全瀏覽」，隨時隨地加強網上安全</translation>
 <translation id="2210682093923538346">危險網站。Chromium 已移除通知權限。</translation>
 <translation id="2236949375853147973">我的活動</translation>
@@ -189,6 +192,7 @@
 <translation id="2977470724722393594">Chromium 已是最新版本</translation>
 <translation id="2977506796191543575">如果有網站試圖盜取您的密碼，或當您下載有害檔案時，Chromium 亦可能將網址 (包括部分網頁內容) 傳送至「安全瀏覽」功能</translation>
 <translation id="2981563588585023386">如要按家長所選設定加強網上安全，請登入 Chromium</translation>
+<translation id="2992577225802060159">保護 Chromium 的記憶體，免受電腦上的其他應用程式存取。</translation>
 <translation id="3003694935412297923">所有工作</translation>
 <translation id="3012615494352020668">{count,plural, =1{Chromium 需要先驗證身分，才能將部分資料儲存至 Google 帳戶，並在所有裝置上使用。如果你現在登出，系統將刪除有關資料 (1 個項目)。}other{Chromium 需要先驗證身分，才能將部分資料儲存至 Google 帳戶，並在所有裝置上使用。如果你現在登出，系統將刪除有關資料 ({count} 個項目)。}}</translation>
 <translation id="3013473503895162900">在 Chromium 中的新分頁開啟 <ph name="URL" />。</translation>
@@ -227,6 +231,7 @@
 <ph name="USER_DATA_DIRECTORY" /></translation>
 <translation id="3263249950597659484">iOS 版 Chromium 讓你常用的 Google AI 工具隨時隨行。</translation>
 <translation id="3264761466044851269">如要取用<ph name="DEVICE" />上的擴充程式及其他設定，請登入 Chromium</translation>
+<translation id="326944442937875564">{COUNT,plural, =1{Chromium 有可用的更新，重新啟動後即可套用。隔離視窗不會重開。}other{Chromium 有可用的更新，重新啟動後即可套用。# 個隔離視窗不會重開。}}</translation>
 <translation id="3286538390144397061">立即重新啟動</translation>
 <translation id="328888136576916638">缺少 Google API 金鑰，系統將停用 Chromium 的部分功能。</translation>
 <translation id="3296368748942286671">在 Chromium 關閉時繼續執行背景應用程式</translation>
@@ -252,7 +257,6 @@
 <translation id="3531741627422851418">此二維碼用於在流動裝置下載 Chromium 瀏覽器</translation>
 <translation id="354621070532799440">提提你：隨時暢享 Google 最強大的安全功能</translation>
 <translation id="3561853857681580870">如要分享螢幕內容，請前往「系統設定」允許 Chromium 螢幕錄影。</translation>
-<translation id="3588112919289558122">「強化保護」會為 Chromium 無法識別的網站關閉 JavaScript 優化功能</translation>
 <translation id="3597003331831379823">無法按更高權限執行設定。<ph name="METAINSTALLER_ERROR" /></translation>
 <translation id="3600428265489994557">登入 Chromium</translation>
 <translation id="3639635944603682591">此使用者的瀏覽資料將從裝置上刪除。如要復原資料，請以「<ph name="USER_EMAIL" />」身分登入 Chromium。</translation>
@@ -274,6 +278,7 @@
           **建議問題：**以項目符號清單形式生成 3 至 5 條可以啟發思考的問題，幫助使用者深入瞭解螢幕截圖。應該有至少一條具體關於可視物件、其設計或位置的問題。</translation>
 <translation id="3848258323044014972"><ph name="PAGE_TITLE" /> - Chromium</translation>
 <translation id="386243222263310720">如要在你的所有裝置上取用書籤及其他設定，請登入 Chromium</translation>
+<translation id="3864888736839865780">{COUNT,plural, =1{管理員要求你重新啟動 Chromium 以套用此更新。隔離視窗不會重開。}other{管理員要求你重新啟動 Chromium 以套用此更新。# 個隔離視窗不會重開。}}</translation>
 <translation id="3885770153807205175">語言選擇器</translation>
 <translation id="388648406173476553">自訂及控制 Chromium。重要注意事項 - 按這裡瞭解詳情。</translation>
 <translation id="3889543394854987837">按一下您的名稱即可開啟 Chromium 並開始瀏覽。</translation>
@@ -290,7 +295,6 @@
 <translation id="3971865010372729242">你在網址列或搜尋框中輸入內容時，Chromium 會將輸入的內容傳送至你機構的搜尋、AI 和代理工具以取得建議。</translation>
 <translation id="3975724895399328945">關於 Google Chrome for Testing(&amp;G)</translation>
 <translation id="3997429360543082038">關於 Chromium 作業系統</translation>
-<translation id="4010059961270896984">瀏覽網站時，Chromium 會透過私隱伺服器隱藏你的 IP 位址，再將經編碼隱匿的部分網址傳送給「<ph name="BEGIN_LINK" />Google 安全瀏覽<ph name="END_LINK" />」。如果網站有可疑行為，系統亦會傳送整個網址和部分網頁內容。</translation>
 <translation id="4016217212818346953">讓「密碼管理工具」確保你的安全</translation>
 <translation id="4019629340646866719">Chromium 作業系統得以面世，全賴其他<ph name="BEGIN_LINK_CROS_OSS" />開放原始碼軟件<ph name="END_LINK_CROS_OSS" />，<ph name="BEGIN_LINK_LINUX_OSS" />Linux 開發環境<ph name="END_LINK_LINUX_OSS" />也一樣。</translation>
 <translation id="4022972681110646219">翻譯畫面</translation>
@@ -316,6 +320,7 @@
 <translation id="4251772536351901305">此防護機制分析的網站資料比標準保護多，因此即使是 Google 不知道的網站，此防護機制亦能提供危險網站警告。你可選擇略過 Chromium 警告。</translation>
 <translation id="4269093074552541569">登出 Chromium</translation>
 <translation id="4271805377592243930">取得 Chromium 相關說明</translation>
+<translation id="4275788652681621337">關閉側面板</translation>
 <translation id="4281844954008187215">服務條款</translation>
 <translation id="4285930937574705105">不明錯誤導致安裝失敗。如果目前 Chromium 正在執行，請關閉 Chromium，然後再試一次。</translation>
 <translation id="4298125729853015961">從 Chromium 匯出密碼</translation>
@@ -367,6 +372,7 @@
 <translation id="4786083865378785874">建立新分頁時，如果 Chromium 版 Gemini 已開啟，側面板亦會保持開啟</translation>
 <translation id="479167709087336770">這會使用與「Google 搜尋」相同的的拼字檢查工具。您在瀏覽器輸入的文字將會傳送給 Google。您可以在設定中變更此行為。</translation>
 <translation id="4814736265800133385">在不登入帳戶的情況下使用 Chromium</translation>
+<translation id="4839733921943823254">固定捷徑</translation>
 <translation id="4888717733111232871">允許 mDNS 流量的 Chromium 輸入規則。</translation>
 <translation id="4893347770495441059">重新啟動以更新 &amp;Chromium</translation>
 <translation id="4918086044614829423">接受</translation>
@@ -392,7 +398,6 @@
 <translation id="5249261924633168472">在 Chromium 無痕式視窗中開啟連結</translation>
 <translation id="5276305953263010518">取得 Chromium 應用程式，隨時隨地儲存密碼</translation>
 <translation id="5277894862589591112">如要套用變更，請重新啟動 Chromium</translation>
-<translation id="5278909220224474621">如要將此分頁傳送至其他裝置，兩部裝置都需要登入 Chromium</translation>
 <translation id="5286907366254680517">偵測到</translation>
 <translation id="5289287148052354622">取得 Chromium 應用程式</translation>
 <translation id="5294316920224716406">使用無痕模式瀏覽時，Chromium 會在使用不安全的連線載入網站前顯示警告</translation>
@@ -432,6 +437,7 @@
 <translation id="5576587363991567745"><ph name="EXISTING_USER" />已登入。如要分開保存你的瀏覽資料，請在 Chromium 登入你的個人檔案 (<ph name="USER_EMAIL_ADDRESS" />)。你也可取用<ph name="DEVICE" />上已儲存的資料及其他內容。</translation>
 <translation id="5579324208890605088">啟動錯誤：請以一般使用者 (而非管理員) 身分執行安裝程式。</translation>
 <translation id="5580770360767802657">預設使用 Chromium 並固定在工作列</translation>
+<translation id="5596063723521813107">{COUNT,plural, =1{管理員要求你重新啟動 Chromium 以套用更新。隔離視窗不會重開。}other{管理員要求你重新啟動 Chromium 以套用更新。# 個隔離視窗不會重開。}}</translation>
 <translation id="5596627076506792578">更多選項</translation>
 <translation id="5605834417512968703">選取任何要使用「圖片搜尋」尋找的內容，或按下 Esc 鍵退出「圖片搜尋」</translation>
 <translation id="5618818588972826921">選取任何要使用「圖片搜尋」尋找的文字或圖片，或按下 Esc 鍵退出「圖片搜尋」</translation>
@@ -450,7 +456,6 @@
 <translation id="5821520528363214608">如要將 Chromium 的資料儲存至 Google 帳戶及使用這類資料，請更新 Chromium</translation>
 <translation id="5824893331272123205">無法載入此面板，請再試一次</translation>
 <translation id="5862307444128926510">歡迎使用 Chromium</translation>
-<translation id="5867606647614813312">開啟額外功能，讓 Chromium 提供最強大的防護</translation>
 <translation id="5871205389137001634">按一下即可退出「圖片搜尋」</translation>
 <translation id="5883558403894052917">Chromium 發現以下項目含有惡意軟件：</translation>
 <translation id="5889361821821684993">Chromium 會定期檢查，確保瀏覽器採用最安全的設定。如有任何需要你檢查的事項，我們會通知你。</translation>
@@ -462,7 +467,6 @@
 <translation id="5949225980829865667">如要在所有裝置上使用此書籤和其他資料，請登入 Chromium</translation>
 <translation id="5953657885167112863">自訂 Chromium 體驗</translation>
 <translation id="5960071705175224773">你的設定已由不明應用程式變更</translation>
-<translation id="5977420883993828287">已固定！你可透過工具列再次使用「內容相關工作」</translation>
 <translation id="5986585015444752010">{COUNT,plural, =1{根據機構規定，Chromium 會在閒置 1 分鐘後自動關閉。}other{根據機構規定，Chromium 會在閒置 # 分鐘後自動關閉。}}</translation>
 <translation id="5987687638152509985">更新 Chromium 即可開始同步</translation>
 <translation id="5990360079535151574">你可透過工具列上的「內容相關工作」按鈕，重新開啟「內容相關工作」以在瀏覽時提問</translation>
@@ -591,6 +595,7 @@
 <translation id="7003299027384820442">輸入用於在帳戶 <ph name="ACCOUNT_EMAIL" /> 中使用及儲存 Chromium 資料的密碼短語</translation>
 <translation id="7011190694940573312">由於系統不支援此版本的作業系統，因此安裝失敗。</translation>
 <translation id="7024536598735240744">未封裝錯誤：<ph name="UNPACK_ERROR" />。</translation>
+<translation id="7037186623849853406">{COUNT,plural, =1{「進階保護功能」要求你重新啟動 Chromium 以套用更新。隔離視窗不會重開。}other{「進階保護功能」要求你重新啟動 Chromium 以套用更新。# 個隔離視窗不會重開。}}</translation>
 <translation id="7045244423563602563">自訂屬於您的 Chromium</translation>
 <translation id="7047386856539490735">這些結果有用嗎？</translation>
 <translation id="705851970750939768">更新 Chromium</translation>
@@ -670,6 +675,7 @@ Chromium 無法復原您的設定。</translation>
 <translation id="7790626492778995050"><ph name="PAGE_TITLE" /> - Chromium Canary</translation>
 <translation id="7803986347287457849">讓可存取你互聯網流量的使用者難以查看你瀏覽的網站。Chromium 會透過安全連線在 DNS (網域名稱系統) 中查詢網站的 IP 位址。</translation>
 <translation id="7810005234485217901">你可以固定「圖片搜尋」，方便之後使用</translation>
+<translation id="7813559034750130602">{COUNT,plural, =1{Chromium 有可用的更新，重新啟動後即可套用。目前開啟了無痕或隔離視窗。重新啟動後，視窗不會重開。}other{Chromium 有可用的更新，重新啟動後即可套用。各設定檔目前開啟了 # 個無痕和隔離視窗。重新啟動後，視窗不會重開。}}</translation>
 <translation id="7828527096541974699">選擇要與 Chromium 分享的內容</translation>
 <translation id="7828947555739565424">此裝置上已有此帳戶的 Chromium 設定檔</translation>
 <translation id="7845233973568007926">多謝安裝。您必須先重新啟動電腦，才能使用 <ph name="BUNDLE_NAME" />。</translation>
@@ -707,6 +713,7 @@ Chromium 無法復原您的設定。</translation>
 <translation id="813913629614996137">正在初始化…</translation>
 <translation id="8161503455832158203">使用鍵盤快速鍵開啟 Chromium 版 Gemini。</translation>
 <translation id="8164014945047474187">Chromium 附加服務條款</translation>
+<translation id="8172503648109091906">{COUNT,plural, =1{管理員要求你重新啟動 Chromium 以套用更新。目前開啟了無痕或隔離視窗。重新啟動後，視窗不會重開。}other{管理員要求你重新啟動 Chromium 以套用更新。各設定檔目前開啟了 # 個無痕和隔離視窗。重新啟動後，視窗不會重開。}}</translation>
 <translation id="81770708095080097">此檔案不安全，因此 Chromium 已封鎖此檔案。</translation>
 <translation id="8177472873527554730">在頁面上找不到內容</translation>
 <translation id="8200109504272824693">輸入用於在帳戶 <ph name="USER_EMAIL" /> 中使用及儲存 Chromium 資料的密碼短語</translation>
@@ -750,13 +757,13 @@ Chromium 無法復原您的設定。</translation>
 <translation id="8522801943730206384">儲存密碼時，Chromium 可檢查你的密碼</translation>
 <translation id="8525579356836940628">已停止安裝</translation>
 <translation id="8545729292258443488">在 <ph name="DEVICE_TYPE" /> 透過 Chromium 應用程式隨時隨地取用密碼、分頁和其他資料</translation>
-<translation id="8548787790260785208">如果 Chromium 發現你的密碼在公開資料外洩事件中外洩，就會向你發出警告</translation>
 <translation id="8555465886620020932">服務錯誤：<ph name="SERVICE_ERROR" />。</translation>
 <translation id="8556055872671007529">部分 Chromium 功能和擴充程式設有捷徑。你可以選擇重新開啟。</translation>
 <translation id="8556420416730706394">你可以固定「圖片搜尋」方便存取；㩒一下側面板頂部嘅「固定」按鈕</translation>
 <translation id="856656450041460113">搜尋語言清單</translation>
 <translation id="8576826849825683917">Chromium 由多個機構管理</translation>
 <translation id="8586442755830160949">Copyright <ph name="YEAR" /> The Chromium Authors. 保留所有權利。</translation>
+<translation id="8590782867495422699">重新開啟「Google 搜尋」AI 模式</translation>
 <translation id="8619360774459241877">正在啟動 Chromium…</translation>
 <translation id="8624541899164515475">設定，喺新分頁打開。</translation>
 <translation id="8648201657708811153">Google Chrome for Testing 無法設為預設瀏覽器。</translation>
@@ -807,6 +814,7 @@ Chromium 無法復原您的設定。</translation>
 <translation id="9056398481763999048">透過手機的 Chromium 應用程式使用 Google 最強大的 AI 工具</translation>
 <translation id="9057625473949801035">如要取用<ph name="DEVICE" />上的密碼及其他設定，請登入 Chromium</translation>
 <translation id="9062666675513499497">在登入其他 Google 服務時登入 Chromium</translation>
+<translation id="9074041031320636790">大功告成！你現可透過「Google 搜尋 AI 模式」在瀏覽時輕鬆提問</translation>
 <translation id="9078733879136747090">Chromium 已自動關閉</translation>
 <translation id="9089354809943900324">Chromium 版本過舊</translation>
 <translation id="9093206154853821181">{0,plural, =1{Chromium 將於 1 小時後重新啟動}other{Chromium 將於 # 小時後重新啟動}}</translation>

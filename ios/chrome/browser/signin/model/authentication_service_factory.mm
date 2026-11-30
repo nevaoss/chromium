@@ -5,9 +5,11 @@
 #import "ios/chrome/browser/signin/model/authentication_service_factory.h"
 
 #import <memory>
+#import <utility>
 
 #import "base/check.h"
-#import "base/no_destructor.h"
+#import "base/feature_list.h"
+#import "components/signin/public/base/signin_switches.h"
 #import "ios/chrome/browser/shared/model/profile/profile_ios.h"
 #import "ios/chrome/browser/signin/model/authentication_service.h"
 #import "ios/chrome/browser/signin/model/chrome_account_manager_service_factory.h"
@@ -27,37 +29,38 @@ std::unique_ptr<KeyedService> BuildAuthenticationService(ProfileIOS* profile) {
   return service;
 }
 
-}  // namespace
-
-// static
-AuthenticationService* AuthenticationServiceFactory::GetForProfile(
+std::unique_ptr<KeyedService> BuildAuthenticationServiceForTesting(
     ProfileIOS* profile) {
-  return GetInstance()->GetServiceForProfileAs<AuthenticationService>(
-      profile, /*create=*/true);
+  signin::IdentityManager* identity_manager =
+      IdentityManagerFactory::GetForProfile(profile);
+  // In production OnNetworkInitialized is called by
+  // ProfileManagerIOSImpl::DoFinalInitForServices, explicitly call it in
+  // tests that utilize AuthenticationService.
+  if (base::FeatureList::IsEnabled(switches::kUseAccountInfoFetcherIos)) {
+    identity_manager->OnNetworkInitialized();
+  }
+
+  return BuildAuthenticationService(profile);
 }
 
-// static
-AuthenticationServiceFactory* AuthenticationServiceFactory::GetInstance() {
-  static base::NoDestructor<AuthenticationServiceFactory> instance;
-  return instance.get();
-}
+}  // namespace
 
 // static
 AuthenticationServiceFactory::TestingFactory
 AuthenticationServiceFactory::GetDefaultFactory() {
-  return base::BindOnce(&BuildAuthenticationService);
+  return base::BindOnce(&BuildAuthenticationServiceForTesting);
 }
 
-AuthenticationServiceFactory::AuthenticationServiceFactory()
-    : ProfileKeyedServiceFactoryIOS("AuthenticationService",
-                                    ProfileSelection::kNoInstanceInIncognito,
-                                    TestingCreation::kNoServiceForTests) {
+AuthenticationServiceFactory::AuthenticationServiceFactory(PassKey key)
+    : TypedProfileKeyedServiceFactoryIOS(
+          std::move(key),
+          "AuthenticationService",
+          ProfileSelection::kNoInstanceInIncognito,
+          TestingCreation::kNoServiceForTests) {
   DependsOn(ChromeAccountManagerServiceFactory::GetInstance());
   DependsOn(IdentityManagerFactory::GetInstance());
   DependsOn(SyncServiceFactory::GetInstance());
 }
-
-AuthenticationServiceFactory::~AuthenticationServiceFactory() {}
 
 std::unique_ptr<KeyedService>
 AuthenticationServiceFactory::BuildServiceInstanceFor(

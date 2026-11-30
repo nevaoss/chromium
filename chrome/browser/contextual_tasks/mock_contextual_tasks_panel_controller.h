@@ -5,8 +5,10 @@
 #ifndef CHROME_BROWSER_CONTEXTUAL_TASKS_MOCK_CONTEXTUAL_TASKS_PANEL_CONTROLLER_H_
 #define CHROME_BROWSER_CONTEXTUAL_TASKS_MOCK_CONTEXTUAL_TASKS_PANEL_CONTROLLER_H_
 
+#include <map>
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "base/uuid.h"
@@ -26,6 +28,8 @@ class MockContextualTasksPanelController
     : public ContextualTasksPanelController {
  public:
   MockContextualTasksPanelController();
+  explicit MockContextualTasksPanelController(
+      BrowserWindowInterface* browser_window);
   ~MockContextualTasksPanelController() override;
 
   MOCK_METHOD(void,
@@ -33,11 +37,36 @@ class MockContextualTasksPanelController
               (bool,
                omnibox::ChromeAimEntryPoint,
                bool,
-               std::optional<base::TimeTicks>),
+               std::optional<base::TimeTicks>,
+               std::optional<EntrySource>),
               (override));
   MOCK_METHOD(void, Close, (), (override));
   MOCK_METHOD(void, OpenInZeroState, (), (override));
+  MOCK_METHOD(bool, MoveActiveTabToNewThreadIfShared, (), (override));
+  MOCK_METHOD((std::map<std::string, std::string>),
+              GetTabRestoreData,
+              (tabs::TabInterface*),
+              (const, override));
+  MOCK_METHOD(void,
+              ShareTabsWithActiveOrNewThread,
+              (const std::vector<tabs::TabHandle>&),
+              (override));
+  MOCK_METHOD(void,
+              ShareTabsWithExistingThread,
+              (const base::Uuid&,
+               const std::vector<tabs::TabHandle>&,
+               omnibox::ChromeAimEntryPoint),
+              (override));
+  MOCK_METHOD(std::vector<RecentThreadInfo>,
+              GetRecentThreads,
+              (),
+              (const, override));
+  MOCK_METHOD(void,
+              UnshareTabs,
+              (const std::vector<tabs::TabHandle>&),
+              (override));
   MOCK_METHOD(bool, IsPanelOpenForContextualTask, (), (const, override));
+  MOCK_METHOD(bool, IsShowingResults, (), (const, override));
   MOCK_METHOD(ContextualTasksPanelController::EntrySource,
               GetActiveEntrySource,
               (),
@@ -101,6 +130,10 @@ class MockContextualTasksPanelController
               (override));
   MOCK_METHOD(void, AddObserver, (Observer*), (override));
   MOCK_METHOD(void, RemoveObserver, (Observer*), (override));
+
+ private:
+  std::optional<ui::ScopedUnownedUserData<ContextualTasksPanelController>>
+      scoped_unowned_user_data_;
 };
 
 }  // namespace contextual_tasks

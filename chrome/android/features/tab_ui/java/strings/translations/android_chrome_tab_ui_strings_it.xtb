@@ -61,6 +61,7 @@
 <translation id="2539705006853443997">{TABS_COUNT,plural, =1{Comprimi <ph name="TABS_COUNT_ONE" /> scheda.}other{Comprimi il gruppo di schede con <ph name="TABS_COUNT_MANY" /> schede.}}</translation>
 <translation id="2569352796411618312">Suggerimento: <ph name="NUMBER_OF_TABS" /> delle tue schede non sono state usate ultimamente. Vuoi chiuderle?</translation>
 <translation id="257674075312929031">Raggruppa</translation>
+<translation id="2628148780487543078">Chiudi anche le schede fissate</translation>
 <translation id="2660792762186871190">{NUMBER_OF_TABS,plural, =1{Ripristina e apri il gruppo di schede con <ph name="TABS_COUNT_ONE" /> scheda, colore <ph name="COLOR_NAME" />.}other{Ripristina e apri il gruppo di schede con <ph name="TABS_COUNT_MANY" /> schede, colore <ph name="COLOR_NAME" />.}}</translation>
 <translation id="2662028055331606429">Valutazione di <ph name="CURRENT_RATING" />/<ph name="RATING_BASELINE" /></translation>
 <translation id="266935134738038806">Visita il sito</translation>
@@ -82,6 +83,7 @@
 <translation id="3051031624272448591">Puoi ripristinarle nella cronologia in qualsiasi momento</translation>
 <translation id="3052964831964880138"><ph name="PRICE_DROP" /> in meno su <ph name="PRODUCT_NAME" /></translation>
 <translation id="3078350928901129212">Icona del colore del gruppo di schede <ph name="COLOR_NAME" /></translation>
+<translation id="3096105664636633011">Ridimensiona la barra delle schede verticali</translation>
 <translation id="311432875115153175">Elenco dei gruppi di schede chiuso</translation>
 <translation id="3152596030350326139">Mostra schede orizzontalmente</translation>
 <translation id="31806439105337256">Mostra schede verticalmente</translation>

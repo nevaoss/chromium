@@ -61,6 +61,7 @@
 <translation id="2539705006853443997">{TABS_COUNT,plural, =1{تصغير علامة تبويب واحدة (<ph name="TABS_COUNT_ONE" />)}zero{تصغير مجموعة علامات التبويب التي تحتوي على <ph name="TABS_COUNT_MANY" /> علامة تبويب}two{تصغير مجموعة علامات التبويب التي تحتوي على علامتَي تبويب (<ph name="TABS_COUNT_MANY" />)}few{تصغير مجموعة علامات التبويب التي تحتوي على <ph name="TABS_COUNT_MANY" /> علامات تبويب}many{تصغير مجموعة علامات التبويب التي تحتوي على <ph name="TABS_COUNT_MANY" /> علامة تبويب}other{تصغير مجموعة علامات التبويب التي تحتوي على <ph name="TABS_COUNT_MANY" /> علامة تبويب}}</translation>
 <translation id="2569352796411618312">اقتراح: لم يتم استخدام <ph name="NUMBER_OF_TABS" /> من علامات التبويب مؤخرًا. هل تريد إغلاقها؟</translation>
 <translation id="257674075312929031">جمع</translation>
+<translation id="2628148780487543078">إغلاق علامات التبويب المثبَّتة أيضًا</translation>
 <translation id="2660792762186871190">{NUMBER_OF_TABS,plural, =1{تمت استعادة مجموعة علامات التبويب وفتحها، وتظهر باللون <ph name="COLOR_NAME" /> وتحتوي على علامة تبويب واحدة (<ph name="TABS_COUNT_ONE" />)}zero{تمت استعادة مجموعة علامات التبويب وفتحها، وتظهر باللون <ph name="COLOR_NAME" /> وتحتوي على <ph name="TABS_COUNT_MANY" /> علامة تبويب}two{تمت استعادة مجموعة علامات التبويب وفتحها، وتظهر باللون <ph name="COLOR_NAME" /> وتحتوي على علامتَي تبويب (<ph name="TABS_COUNT_MANY" />)}few{تمت استعادة مجموعة علامات التبويب وفتحها، وتظهر باللون <ph name="COLOR_NAME" /> وتحتوي على <ph name="TABS_COUNT_MANY" /> علامات تبويب}many{تمت استعادة مجموعة علامات التبويب وفتحها، وتظهر باللون <ph name="COLOR_NAME" /> وتحتوي على <ph name="TABS_COUNT_MANY" /> علامة تبويب}other{تمت استعادة مجموعة علامات التبويب وفتحها، وتظهر باللون <ph name="COLOR_NAME" /> وتحتوي على <ph name="TABS_COUNT_MANY" /> علامة تبويب}}</translation>
 <translation id="2662028055331606429">التقييم الحالي: <ph name="CURRENT_RATING" />/<ph name="RATING_BASELINE" /></translation>
 <translation id="266935134738038806">زيارة الموقع الإلكتروني</translation>
@@ -82,6 +83,7 @@
 <translation id="3051031624272448591">يمكنك استعادتها في أي وقت من خلال السجلّ</translation>
 <translation id="3052964831964880138">انخفاض في سعر <ph name="PRODUCT_NAME" /> بقيمة <ph name="PRICE_DROP" /></translation>
 <translation id="3078350928901129212">رمز مجموعة علامات التبويب باللون <ph name="COLOR_NAME" /></translation>
+<translation id="3096105664636633011">تغيير حجم شريط علامات التبويب العمودي</translation>
 <translation id="311432875115153175">تم إغلاق قائمة مجموعات علامات التبويب</translation>
 <translation id="3152596030350326139">عرض علامات التبويب أفقيًا</translation>
 <translation id="31806439105337256">عرض علامات التبويب عموديًا</translation>

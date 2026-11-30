@@ -21,9 +21,7 @@ import type {MetricsTracker} from 'chrome://webui-test/metrics_test_support.js';
 import type {TestMock} from 'chrome://webui-test/test_mock.js';
 import {microtasksFinished} from 'chrome://webui-test/test_util.js';
 
-import {createFuseboxAction, installMock} from '../test_support.js';
-
-export {createFuseboxAction, MockInputState};
+import {installMock} from '../test_support.js';
 
 export const FAKE_TOKEN_STRING = '00000000000000001234567890ABCDEF';
 export const FAKE_TOKEN_STRING_2 = '00000000000000001234567890ABCDEE';
@@ -98,6 +96,12 @@ setupComposeboxTest<T extends ComposeboxUnionElement = ComposeboxElement>():
       'contextManagementInComposeboxEnabled': false,
       'searchboxComposePlaceholder': 'Placeholder',
       'lensSendRawFileMediaTypesEnabled': false,
+      // Read when the element is constructed; override before creating it.
+      'composeboxPersistentAimButton': false,
+      'composeboxPersistentAimButtonWithX': false,
+      'searchboxComposeButtonText': 'AI Mode',
+      'composeboxAimButtonExitTitle': 'Exit AI Mode',
+      'composeboxAimButtonSendTitle': 'Send',
     });
     document.body.innerHTML = window.trustedTypes!.emptyHTML;
 
@@ -110,10 +114,13 @@ setupComposeboxTest<T extends ComposeboxUnionElement = ComposeboxElement>():
         SearchboxPageHandlerRemote,
         mock => ComposeboxProxyImpl.getInstance().searchboxHandler = mock);
     searchboxHandler.setPromiseResolveFor('getRecentTabs', {tabs: []});
+    // TODO(crbug.com/570702014): Smart Tab Sharing is desktop-only.
+    // <if expr="not is_android">
     searchboxHandler.setPromiseResolveFor(
         'getSmartTabSharingActive', {active: false});
     searchboxHandler.setPromiseResolveFor(
         'resetSmartTabSharing', {active: false});
+    // </if>
     searchboxHandler.setPromiseResolveFor('getInputState', {
       state: new MockInputState({
         toolConfigs: [],
@@ -156,6 +163,17 @@ createComposeboxElement<T extends ComposeboxUnionElement = ComposeboxElement>(
 export async function waitForAddFileCallCount(
     searchboxHandler: TestMock<SearchboxPageHandlerRemote>,
     expectedCount: number): Promise<void> {
+  // <if expr="is_android">
+  // On the Android emulator an image upload can block on a sync IPC to the
+  // browser UI thread for seconds, so don't bound the wait with a deadline.
+  // The C++ test timeout still catches real hangs.
+  while (searchboxHandler.getCallCount(ADD_FILE_CONTEXT_FN) < expectedCount) {
+    await new Promise<void>(resolve => setTimeout(resolve, 50));
+  }
+  assertEquals(
+      expectedCount, searchboxHandler.getCallCount(ADD_FILE_CONTEXT_FN));
+  // </if>
+  // <if expr="not is_android">
   const startTime = Date.now();
   return new Promise((resolve, reject) => {
     const checkCount = () => {
@@ -174,6 +192,7 @@ export async function waitForAddFileCallCount(
     };
     checkCount();
   });
+  // </if>
 }
 
 export function getInputForFileType(
@@ -293,8 +312,7 @@ getSubmitContainer<T extends ComposeboxUnionElement = ComposeboxElement>(
   const button = testProxy.element.shadowRoot.querySelector(
       'cr-composebox-submit');
   assertTrue(!!button);
-  const container = button.shadowRoot.querySelector<HTMLElement>('#submitContainer');
-  assertTrue(!!container);
+  const container = button.$.submitContainer;
   return container;
 }
 
@@ -304,7 +322,6 @@ getSubmitIcon<T extends ComposeboxUnionElement = ComposeboxElement>(
   const button = testProxy.element.shadowRoot.querySelector(
       'cr-composebox-submit');
   assertTrue(!!button);
-  const submitIcon = button.shadowRoot.querySelector<HTMLElement>('#submitIcon');
-  assertTrue(!!submitIcon);
+  const submitIcon = button.$.submitIcon;
   return submitIcon;
 }

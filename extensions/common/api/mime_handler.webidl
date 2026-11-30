@@ -24,8 +24,14 @@ dictionary StreamInfo {
 
 // Persisted options for a MIME handler registered for one MIME type.
 dictionary MimeHandlerOptions {
-  // Whether this handler is active for the given MIME type.
-  required boolean enabled;
+  // Whether this handler is enabled. Defaults to the manifest entry's
+  // `enabled` value.
+  boolean enabled;
+
+  // Whether this handler may be used for embedded loads (iframe, embed,
+  // object). Defaults to the manifest entry's `can_embed` value. Has no
+  // effect while `enabled` is false.
+  boolean canEmbed;
 };
 
 // Use the <code>chrome.mimeHandler</code> API to handle MIME type streams
@@ -41,16 +47,19 @@ interface MimeHandler {
   // will be torn down; callers should not expect further execution.
   static Promise<undefined> abortAndFallbackToNativeHandler();
 
-  // Sets the configuration options for a specified MIME type.
+  // Sets the configuration options for a specified MIME type. If the extension
+  // runs in split incognito mode, options set from incognito apply only to
+  // incognito and last until the incognito session ends. Options not set from
+  // incognito follow the values set outside incognito.
   // |mimeType|: The MIME type to configure. It must be a MIME type the
   // extension handles through mime_types_handler.
-  // |options|: The new options to use.
+  // |options|: The options to change.
   // |Returns|: Promise resolved when the configuration has been set.
   static Promise<undefined> setMimeHandlerOptions(DOMString mimeType,
                                                   MimeHandlerOptions options);
 
-  // Reads the options for a MIME type. Returns the manifest entry's values
-  // if none have been stored.
+  // Reads the options for a MIME type. Each member is the value the extension
+  // set, or the manifest entry's value if the extension has not set it.
   // |mimeType|: The MIME type whose options to read. It must be a MIME type
   // the extension handles through mime_types_handler.
   // |PromiseValue|: options

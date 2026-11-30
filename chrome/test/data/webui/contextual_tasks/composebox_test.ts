@@ -6,18 +6,16 @@ import 'chrome://contextual-tasks/app.js';
 
 import type {ContextualTasksAppElement} from 'chrome://contextual-tasks/app.js';
 import {BrowserProxyImpl} from 'chrome://contextual-tasks/contextual_tasks_browser_proxy.js';
-import {ComposeboxFile, GlifAnimationState} from 'chrome://resources/cr_components/composebox/common.js';
+import {ComposeboxFile, GlifAnimationState, SubmitButtonIconType} from 'chrome://resources/cr_components/composebox/common.js';
 import {PageHandlerRemote as ComposeboxPageHandlerRemote} from 'chrome://resources/cr_components/composebox/composebox.mojom-webui.js';
 import type {ComposeboxDropdownElement} from 'chrome://resources/cr_components/composebox/composebox_dropdown.js';
-import {SubmitButtonIconType} from 'chrome://resources/cr_components/composebox/composebox_mixin.js';
 import {ComposeboxProxyImpl} from 'chrome://resources/cr_components/composebox/composebox_proxy.js';
 import {InputType, ToolMode} from 'chrome://resources/cr_components/composebox/composebox_query.mojom-webui.js';
 import type {ComposeboxToolChipElement} from 'chrome://resources/cr_components/composebox/composebox_tool_chip.js';
 import {VoiceSearchAction, VoiceSearchQuerySource} from 'chrome://resources/cr_components/composebox/composebox_voice_search.js';
-import type {ContextualActionMenuElement} from 'chrome://resources/cr_components/composebox/contextual_action_menu.js';
 import {WindowProxy} from 'chrome://resources/cr_components/composebox/window_proxy.js';
 import {GlowAnimationState, VoiceSearchState} from 'chrome://resources/cr_components/search/constants.js';
-import {createAutocompleteMatch, createAutocompleteResultForTesting, createSuggestTemplateInfo} from 'chrome://resources/cr_components/searchbox/searchbox_browser_proxy.js';
+import {createAutocompleteMatch, createAutocompleteResultForTesting} from 'chrome://resources/cr_components/searchbox/searchbox_browser_proxy.js';
 import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
 import {SuggestInventory} from 'chrome://resources/mojo/components/omnibox/browser/fusebox_action.mojom-webui.js';
 /* clang-format off */
@@ -29,14 +27,14 @@ import {TabAttachmentSource} from 'chrome://resources/mojo/components/omnibox/br
 import type {AutocompleteResult, PageRemote as SearchboxPageRemote, SelectedFileInfo} from 'chrome://resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
 import type {UnguessableToken} from 'chrome://resources/mojo/mojo/public/mojom/base/unguessable_token.mojom-webui.js';
 import {assertEquals, assertFalse, assertNotEquals, assertTrue} from 'chrome://webui-test/chai_assert.js';
-import {MockInputState} from 'chrome://webui-test/cr_components/searchbox/searchbox_test_utils.js';
+import {createSuggestTemplateInfo, MockInputState} from 'chrome://webui-test/cr_components/searchbox/searchbox_test_utils.js';
 import type {MetricsTracker} from 'chrome://webui-test/metrics_test_support.js';
 import {fakeMetricsPrivate} from 'chrome://webui-test/metrics_test_support.js';
 import {MockTimer} from 'chrome://webui-test/mock_timer.js';
 import {TestMock} from 'chrome://webui-test/test_mock.js';
 import {$$, eventToPromise, isVisible, microtasksFinished} from 'chrome://webui-test/test_util.js';
 
-import {createCtComposeboxApp, fixtureUrl, getInputValue, getSubmitButton, simulateUserInput} from './contextual_tasks_test_utils.js';
+import {createCtComposeboxApp, fixtureUrl, getInputValue, getSubmitButton, getSubmitContainer, simulateUserInput} from './contextual_tasks_test_utils.js';
 import type {CtComposeboxAppParts} from './contextual_tasks_test_utils.js';
 import {TestContextualTasksBrowserProxy} from './test_contextual_tasks_browser_proxy.js';
 import {setupAutocompleteResults} from './test_searchbox_utils.js';
@@ -437,6 +435,7 @@ suite('ContextualTasksComposeboxTest', () => {
   test(
       'composebox remains visible during results-to-results navigation',
       async () => {
+        contextualTasksApp.removeThreadFrameListenersForTesting();
         // Setup: Start in a loaded results state (not initial load, not zero state).
         contextualTasksApp.setIsInitialFrameLoadForTesting(false);
         contextualTasksApp.setIsZeroStateForTesting(false);
@@ -445,9 +444,7 @@ suite('ContextualTasksComposeboxTest', () => {
         }));
         await contextualTasksApp.updateComplete;
 
-        const composebox =
-            contextualTasksApp.shadowRoot.querySelector('#composebox');
-        assertTrue(!!composebox);
+        const composebox = contextualTasksApp.$.composebox;
         assertEquals('visible', window.getComputedStyle(composebox).visibility);
 
         const mockEvent = {
@@ -492,6 +489,7 @@ suite('ContextualTasksComposeboxTest', () => {
   test(
       'composebox is hidden during subsequent navigation to zero-state until DOM loads',
       async () => {
+        contextualTasksApp.removeThreadFrameListenersForTesting();
         // Setup: Start in a loaded results state (not initial load, not zero state).
         contextualTasksApp.setIsInitialFrameLoadForTesting(false);
         contextualTasksApp.setIsZeroStateForTesting(false);
@@ -500,10 +498,20 @@ suite('ContextualTasksComposeboxTest', () => {
         }));
         await contextualTasksApp.updateComplete;
 
-        const composebox =
-            contextualTasksApp.shadowRoot.querySelector('#composebox');
-        assertTrue(!!composebox);
+        const composebox = contextualTasksApp.$.composebox;
         assertEquals('visible', window.getComputedStyle(composebox).visibility);
+
+        const innerComposebox = contextualTasksApp.$.composebox.$.composebox;
+        const inputElement =
+            innerComposebox.getInputElement()
+                .shadowRoot.querySelector<HTMLElement>('#input')!;
+        const submitContainer = getSubmitContainer(innerComposebox);
+        assertTrue(!!submitContainer);
+        simulateUserInput(inputElement, 'test query');
+        await innerComposebox.updateComplete;
+        assertTrue(innerComposebox.hasAttribute('submit-enabled'));
+        assertEquals(
+            'visible', window.getComputedStyle(submitContainer).visibility);
 
         const mockEvent = {
           url: 'https://google.com/?gsc=2',
@@ -533,7 +541,16 @@ suite('ContextualTasksComposeboxTest', () => {
         assertEquals(
             'hidden', window.getComputedStyle(composebox).visibility);
 
-        // Simulate DOM load.
+        // Even when submit-enabled is set (e.g., from an attached tab chip),
+        // the submit container must inherit visibility: hidden rather than
+        // remaining visible on its own.
+        simulateUserInput(inputElement, 'test query');
+        await innerComposebox.updateComplete;
+        assertTrue(innerComposebox.hasAttribute('submit-enabled'));
+        assertEquals(
+            'hidden', window.getComputedStyle(submitContainer).visibility);
+
+        // Simulate DOM load (which also clears typed input for the new thread).
         window.dispatchEvent(new MessageEvent('message', {
           data: 'domContentLoaded',
         }));
@@ -542,6 +559,11 @@ suite('ContextualTasksComposeboxTest', () => {
 
         assertEquals(
             'visible', window.getComputedStyle(composebox).visibility);
+        simulateUserInput(inputElement, 'test query');
+        await innerComposebox.updateComplete;
+        assertTrue(innerComposebox.hasAttribute('submit-enabled'));
+        assertEquals(
+            'visible', window.getComputedStyle(submitContainer).visibility);
       });
 
   test('queries autocomplete on load when isZeroState is true', async () => {
@@ -978,9 +1000,7 @@ suite('ContextualTasksComposeboxTest', () => {
     await microtasksFinished();
 
     // Mock specific container bounds to guarantee enough space
-    const container = composeboxElement.shadowRoot.querySelector<HTMLElement>(
-        '#composeboxContainer');
-    assertTrue(container !== null);
+    const container = composeboxElement.$.composeboxContainer;
     container.style.width = '800px';
     innerComposebox.style.width = '400px';
 
@@ -1423,8 +1443,7 @@ suite('ContextualTasksComposeboxForkSmokeTest', () => {
     const {wrapper, innerComposebox} = parts;
     assertEquals('CONTEXTUAL-TASKS-INNER-COMPOSEBOX', innerComposebox.tagName);
     assertEquals('composebox', innerComposebox.id);
-    assertEquals(
-        innerComposebox, wrapper.shadowRoot.querySelector('#composebox'));
+    assertEquals(innerComposebox, wrapper.$.composebox);
   });
 
   test('inner composebox does not query zps on initial mount', () => {
@@ -1522,9 +1541,7 @@ suite('ContextualTasksComposeboxForkBasicInputTest', () => {
     const inputElement =
         innerComposebox.getInputElement().shadowRoot.querySelector<HTMLElement>(
             '#input')!;
-    const keydownDiv =
-        innerComposebox.shadowRoot.querySelector<HTMLElement>('#composebox');
-    assertTrue(keydownDiv !== null);
+    const keydownDiv = innerComposebox.$.composebox;
 
     assertEquals('', getInputValue(inputElement));
     mockSearchboxPageHandler.reset();
@@ -2146,8 +2163,7 @@ suite('ContextualTasksComposeboxForkContextMenuTest', () => {
     const wrapper =
         parts.app.shadowRoot.querySelector('contextual-tasks-composebox');
     assertTrue(!!wrapper);
-    const innerComposebox = wrapper.shadowRoot.querySelector('#composebox');
-    assertTrue(!!innerComposebox);
+    const innerComposebox = wrapper.$.composebox;
     const innerShadowRoot = innerComposebox.shadowRoot;
     assertTrue(!!innerShadowRoot);
     const entrypoint = innerShadowRoot.querySelector('#contextEntrypoint');
@@ -2168,9 +2184,7 @@ suite('ContextualTasksComposeboxForkContextMenuTest', () => {
         await entrypointAndMenu.updateComplete;
         assertTrue(entrypointAndMenu.contextManagementInComposeboxEnabled);
 
-        const menu = entrypointAndMenu.shadowRoot
-                         .querySelector<ContextualActionMenuElement>('#menu');
-        assertTrue(!!menu);
+        const menu = entrypointAndMenu.$.menu;
         await menu.updateComplete;
         assertTrue(menu.contextManagementInComposeboxEnabled);
       });
@@ -2762,9 +2776,7 @@ suite('ContextualTasksComposeboxForkErrorScrimTest', () => {
 
   test('error scrim lifecycle: render, inert, dismiss', async () => {
     const {innerComposebox} = parts;
-    const composeboxDiv =
-        innerComposebox.shadowRoot.querySelector('#composebox');
-    assertTrue(!!composeboxDiv);
+    const composeboxDiv = innerComposebox.$.composebox;
 
     // No error: no scrim in the DOM, composebox stays interactive.
     assertFalse(!!innerComposebox.shadowRoot.querySelector('ntp-error-scrim'));
@@ -3102,9 +3114,7 @@ function createVoiceResults(transcripts: string[]): SpeechRecognitionEvent {
               async () => {
                 const inner = parts.innerComposebox;
                 const voiceSearch = getVoiceSearch();
-                const composeboxDiv =
-                    inner.shadowRoot.querySelector('#composebox');
-                assertTrue(!!composeboxDiv);
+                const composeboxDiv = inner.$.composebox;
                 assertEquals(
                     'none', window.getComputedStyle(voiceSearch).display);
 
@@ -3512,10 +3522,7 @@ function createVoiceResults(transcripts: string[]): SpeechRecognitionEvent {
             assertTrue(!!submitButton);
             assertFalse(submitButton.disabled);
             await submitButton.updateComplete;
-            const submitContainer =
-                submitButton.shadowRoot.querySelector<HTMLElement>(
-                    '#submitContainer');
-            assertTrue(!!submitContainer);
+            const submitContainer = submitButton.$.submitContainer;
             submitContainer.click();
             await microtasksFinished();
             await parts.innerComposebox.updateComplete;

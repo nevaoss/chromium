@@ -18,8 +18,8 @@
 #if !BUILDFLAG(IS_IOS)
 #include "components/glic/glic_pref_names.h"
 #endif
+#include "components/optimization_guide/core/feature_registry/enterprise_policy_registry.h"
 #include "components/optimization_guide/core/feature_registry/feature_registration.h"
-#include "components/optimization_guide/core/model_execution/model_execution_prefs.h"
 #include "components/personal_context/core/personal_context_debug_features.h"
 #include "components/personal_context/core/personal_context_eligibility_service_impl_test_api.h"
 #include "components/personal_context/core/personal_context_features.h"
@@ -99,8 +99,7 @@ class PersonalContextEligibilityServiceImplTest : public testing::Test {
 #endif
     pref_service_.registry()->RegisterIntegerPref(
         optimization_guide::prefs::kFindAndFillWithGeminiSettings,
-        std::to_underlying(optimization_guide::model_execution::prefs::
-                               ModelExecutionEnterprisePolicyValue::kAllow));
+        std::to_underlying(optimization_guide::EnterprisePolicyValue::kAllow));
     pref_service_.SetBoolean(
         personal_context::prefs::
             kPersonalContextAmbientAutofillNoticeShouldBeShown,
@@ -274,7 +273,7 @@ TEST_F(PersonalContextEligibilityServiceImplTest,
         account_settings::kAccountSettingContextPhotos.name);
     EXPECT_EQ(service().GetEligibilityState(),
               PersonalContextEligibilityState::kEligible);
-    EXPECT_FALSE(service().IsEligibleForEncryption());
+    EXPECT_TRUE(service().IsEligibleForEncryption());
   }
   {
     // Only Photos enabled.
@@ -446,8 +445,7 @@ TEST_F(PersonalContextEligibilityServiceImplTest,
 TEST_F(PersonalContextEligibilityServiceImplTest, EnterprisePolicyDisabled) {
   pref_service_.SetInteger(
       optimization_guide::prefs::kFindAndFillWithGeminiSettings,
-      std::to_underlying(optimization_guide::model_execution::prefs::
-                             ModelExecutionEnterprisePolicyValue::kDisable));
+      std::to_underlying(optimization_guide::EnterprisePolicyValue::kDisable));
 
   EXPECT_EQ(service().GetEligibilityState(),
             PersonalContextEligibilityState::kDisabledNotEligible);
@@ -472,8 +470,7 @@ TEST_F(PersonalContextEligibilityServiceImplTest,
 
   pref_service_.SetInteger(
       optimization_guide::prefs::kFindAndFillWithGeminiSettings,
-      std::to_underlying(optimization_guide::model_execution::prefs::
-                             ModelExecutionEnterprisePolicyValue::kDisable));
+      std::to_underlying(optimization_guide::EnterprisePolicyValue::kDisable));
 
   EXPECT_EQ(service().GetEligibilityState(),
             PersonalContextEligibilityState::kDisabledNotEligible);
@@ -580,57 +577,6 @@ TEST_F(PersonalContextEligibilityServiceImplTest,
   identity_test_env_.ReloadAccountsFromDisk();
 
   EXPECT_TRUE(service().IsInitialized());
-  EXPECT_TRUE(service().IsEligibleForEncryption());
-}
-
-TEST_F(PersonalContextEligibilityServiceImplTest,
-       EncryptionEligibilityRequiresPhotosSetting) {
-  MockPersonalContextEligibilityServiceObserver observer;
-  base::ScopedObservation<PersonalContextEligibilityService,
-                          PersonalContextEligibilityService::Observer>
-      scoped_observation(&observer);
-  scoped_observation.Observe(&service());
-
-  ASSERT_TRUE(service().IsInitialized());
-  ASSERT_EQ(service().GetEligibilityState(),
-            PersonalContextEligibilityState::kEligible);
-  ASSERT_TRUE(service().IsEligibleForEncryption());
-
-  // Disable Photos while keeping Workspace enabled. General eligibility stays
-  // `kEligible`, while encryption eligibility becomes `false`.
-  ON_CALL(mock_account_settings_service_,
-          GetBoolean(AccountSettingWithName(
-              account_settings::kAccountSettingContextWorkspace.name)))
-      .WillByDefault(Return(true));
-  ON_CALL(mock_account_settings_service_,
-          GetBoolean(AccountSettingWithName(
-              account_settings::kAccountSettingContextPhotos.name)))
-      .WillByDefault(Return(false));
-
-  EXPECT_CALL(observer, OnEligibilityStateChanged).Times(0);
-  EXPECT_CALL(observer, OnEncryptionEligibilityChanged(false));
-
-  service().OnAccountSettingDataUpdated(
-      account_settings::kAccountSettingContextPhotos.name);
-
-  EXPECT_EQ(service().GetEligibilityState(),
-            PersonalContextEligibilityState::kEligible);
-  EXPECT_FALSE(service().IsEligibleForEncryption());
-
-  // Re-enabling Photos restores encryption eligibility.
-  ON_CALL(mock_account_settings_service_,
-          GetBoolean(AccountSettingWithName(
-              account_settings::kAccountSettingContextPhotos.name)))
-      .WillByDefault(Return(true));
-
-  EXPECT_CALL(observer, OnEligibilityStateChanged).Times(0);
-  EXPECT_CALL(observer, OnEncryptionEligibilityChanged(true));
-
-  service().OnAccountSettingDataUpdated(
-      account_settings::kAccountSettingContextPhotos.name);
-
-  EXPECT_EQ(service().GetEligibilityState(),
-            PersonalContextEligibilityState::kEligible);
   EXPECT_TRUE(service().IsEligibleForEncryption());
 }
 

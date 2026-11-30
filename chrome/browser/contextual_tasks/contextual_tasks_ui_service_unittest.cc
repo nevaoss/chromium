@@ -71,12 +71,15 @@
 #include "testing/gtest/include/gtest/gtest.h"
 #include "third_party/blink/public/mojom/window_features/window_features.mojom.h"
 #include "ui/base/page_transition_types.h"
+#include "ui/base/unowned_user_data/scoped_unowned_user_data.h"
 #include "ui/base/window_open_disposition.h"
 #include "url/gurl.h"
 
 #if BUILDFLAG(IS_ANDROID)
 #include "base/android/device_info.h"
 #else
+#include "chrome/browser/themes/theme_service.h"
+#include "chrome/browser/themes/theme_service_factory.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #endif
 
@@ -331,9 +334,9 @@ TEST_F(ContextualTasksUiServiceTest,
                   sessions::SessionTabHelper::IdForTab(web_contents.get())))
       .Times(1);
 
-  real_service_->OnNavigationToAiPageIntercepted(intercepted_url,
-                                                 weak_factory.GetWeakPtr(),
-                                                 /*is_to_new_tab=*/false);
+  real_service_->OnNavigationToAiPageIntercepted(
+      intercepted_url, weak_factory.GetWeakPtr(),
+      /*is_to_new_tab=*/false, ui::PAGE_TRANSITION_LINK);
 
   EXPECT_TRUE(identity_test_env_->IsAccessTokenRequestPending());
 }
@@ -365,9 +368,9 @@ TEST_F(ContextualTasksUiServiceTest,
       .Times(1);
 
   base::HistogramTester histogram_tester;
-  real_service_->OnNavigationToAiPageIntercepted(intercepted_url,
-                                                 weak_factory.GetWeakPtr(),
-                                                 /*is_to_new_tab=*/false);
+  real_service_->OnNavigationToAiPageIntercepted(
+      intercepted_url, weak_factory.GetWeakPtr(),
+      /*is_to_new_tab=*/false, ui::PAGE_TRANSITION_LINK);
 
   // No token fetcher is created for a signed-out user, but the attempt is
   // still recorded as an OAuth failure so the dashboards keep reporting
@@ -479,9 +482,9 @@ TEST_F(ContextualTasksUiServiceTestWithMockTime, OAuthMetrics_AimNavigation) {
       .Times(1);
 
   // Trigger early fetch (AimNavigation).
-  real_service_->OnNavigationToAiPageIntercepted(intercepted_url,
-                                                 weak_factory.GetWeakPtr(),
-                                                 /*is_to_new_tab=*/false);
+  real_service_->OnNavigationToAiPageIntercepted(
+      intercepted_url, weak_factory.GetWeakPtr(),
+      /*is_to_new_tab=*/false, ui::PAGE_TRANSITION_LINK);
 
   // Respond with token to complete the fetch.
   identity_test_env_->WaitForAccessTokenRequestIfNecessaryAndRespondWithToken(
@@ -739,7 +742,8 @@ TEST_F(ContextualTasksUiServiceTest, HandleNavigation_AiPage_ChecksCobrowse) {
       profile_.get(), content::SiteInstance::Create(profile_.get()));
 
   base::RunLoop run_loop;
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(ai_url, _, _))
+  EXPECT_CALL(*service_for_nav_,
+              OnNavigationToAiPageIntercepted(ai_url, _, _, _))
       .WillOnce(testing::InvokeWithoutArgs(&run_loop, &base::RunLoop::Quit));
 
   EXPECT_TRUE(service_for_nav_->HandleNavigation(
@@ -764,7 +768,7 @@ TEST_F(
   auto web_contents = content::WebContentsTester::CreateTestWebContents(
       profile_.get(), content::SiteInstance::Create(profile_.get()));
 
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
 
   EXPECT_FALSE(service_for_nav_->HandleNavigation(
@@ -806,7 +810,8 @@ TEST_F(ContextualTasksUiServiceTest,
                          /*input_state_model=*/nullptr);
 
   base::RunLoop run_loop;
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(ai_url, _, _))
+  EXPECT_CALL(*service_for_nav_,
+              OnNavigationToAiPageIntercepted(ai_url, _, _, _))
       .WillOnce(testing::InvokeWithoutArgs(&run_loop, &base::RunLoop::Quit));
 
   EXPECT_TRUE(service_for_nav_->HandleNavigation(
@@ -850,7 +855,7 @@ TEST_F(
   helper->SetTaskSession(std::nullopt, std::move(mock_session),
                          /*input_state_model=*/nullptr);
 
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
 
   EXPECT_FALSE(service_for_nav_->HandleNavigation(
@@ -901,7 +906,8 @@ TEST_F(
                          /*input_state_model=*/nullptr);
 
   base::RunLoop run_loop;
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(ai_url, _, _))
+  EXPECT_CALL(*service_for_nav_,
+              OnNavigationToAiPageIntercepted(ai_url, _, _, _))
       .WillOnce(testing::InvokeWithoutArgs(&run_loop, &base::RunLoop::Quit));
 
   EXPECT_TRUE(service_for_nav_->HandleNavigation(
@@ -951,7 +957,7 @@ TEST_F(
   helper->SetTaskSession(std::nullopt, std::move(mock_session),
                          /*input_state_model=*/nullptr);
 
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
 
   EXPECT_FALSE(service_for_nav_->HandleNavigation(
@@ -979,7 +985,7 @@ TEST_F(
   auto web_contents = content::WebContentsTester::CreateTestWebContents(
       profile_.get(), content::SiteInstance::Create(profile_.get()));
 
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
 
   EXPECT_FALSE(service_for_nav_->HandleNavigation(
@@ -1014,7 +1020,7 @@ TEST_F(
   content::WebContentsTester::For(web_contents.get())
       ->SetLastCommittedURL(host_url);
 
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
 
   EXPECT_FALSE(service_for_nav_->HandleNavigation(
@@ -1062,7 +1068,7 @@ TEST_F(
   helper->SetTaskSession(std::nullopt, std::move(mock_session),
                          /*input_state_model=*/nullptr);
 
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
 
   EXPECT_FALSE(service_for_nav_->HandleNavigation(
@@ -1083,7 +1089,7 @@ TEST_F(ContextualTasksUiServiceTest,
   auto web_contents = content::WebContentsTester::CreateTestWebContents(
       profile_.get(), content::SiteInstance::Create(profile_.get()));
 
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
 
   EXPECT_FALSE(service_for_nav_->HandleNavigation(
@@ -1100,9 +1106,10 @@ TEST_F(ContextualTasksUiServiceTest,
       profile_.get(), content::SiteInstance::Create(profile_.get()));
 
   base::RunLoop run_loop;
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .WillOnce([&](const GURL& intercepted_url,
-                    base::WeakPtr<tabs::TabInterface> tab, bool is_to_new_tab) {
+                    base::WeakPtr<tabs::TabInterface> tab, bool is_to_new_tab,
+                    ui::PageTransition) {
         std::string value;
         EXPECT_TRUE(net::GetValueForKeyInQuery(intercepted_url, "cru", &value));
         EXPECT_EQ("1", value);
@@ -1126,9 +1133,10 @@ TEST_F(ContextualTasksUiServiceTest,
       profile_.get(), content::SiteInstance::Create(profile_.get()));
 
   base::RunLoop run_loop;
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .WillOnce([&](const GURL& intercepted_url,
-                    base::WeakPtr<tabs::TabInterface> tab, bool is_to_new_tab) {
+                    base::WeakPtr<tabs::TabInterface> tab, bool is_to_new_tab,
+                    ui::PageTransition) {
         std::string value;
         EXPECT_FALSE(
             net::GetValueForKeyInQuery(intercepted_url, "cru", &value));
@@ -1151,7 +1159,7 @@ TEST_F(ContextualTasksUiServiceTest,
   auto web_contents = content::WebContentsTester::CreateTestWebContents(
       profile_.get(), content::SiteInstance::Create(profile_.get()));
 
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
 
   EXPECT_FALSE(service_for_nav_->HandleNavigation(
@@ -1200,7 +1208,7 @@ TEST_F(ContextualTasksUiServiceTest, HandleNavigation_AiPage_DebugParam) {
   ON_CALL(*aim_eligibility_service_, HasNoCobrowseParams(_))
       .WillByDefault(Return(true));
 
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
 
   EXPECT_FALSE(service_for_nav_->HandleNavigation(
@@ -1224,7 +1232,7 @@ TEST_F(ContextualTasksUiServiceTest,
   ON_CALL(*aim_eligibility_service_, HasNoCobrowseParams(_))
       .WillByDefault(Return(true));
 
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
   base::RunLoop run_loop;
   ON_CALL(*service_for_nav_, LoadUrlInWebContents(_, _))
@@ -1266,7 +1274,7 @@ TEST_F(ContextualTasksUiServiceTest, LinkFromWebUiIntercepted) {
   EXPECT_CALL(*service_for_nav_,
               OnNonThreadNavigationInTab(OpenURLParamsHasUrl(navigated_url), _))
       .WillOnce(testing::InvokeWithoutArgs(&run_loop, &base::RunLoop::Quit));
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
   EXPECT_TRUE(service_for_nav_->HandleNavigationImpl(
       CreateOpenUrlParams(navigated_url, true), web_contents.get(), &tab,
@@ -1289,7 +1297,7 @@ TEST_F(ContextualTasksUiServiceTest, BrowserUiNavigationFromWebUiIgnored) {
       .WillByDefault(Return(false));
 
   EXPECT_CALL(*service_for_nav_, OnThreadLinkClicked(_, _, _, _, _)).Times(0);
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
 
   // Specifically flag the navigation as not from in-page. This mimics actions
@@ -1318,7 +1326,7 @@ TEST_F(ContextualTasksUiServiceTest, NormalLinkNotIntercepted) {
       .WillByDefault(Return(false));
 
   EXPECT_CALL(*service_for_nav_, OnThreadLinkClicked(_, _, _, _, _)).Times(0);
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
   EXPECT_FALSE(service_for_nav_->HandleNavigation(
       CreateOpenUrlParams(GURL(kTestUrl), true), web_contents.get(),
@@ -1354,7 +1362,7 @@ TEST_F(ContextualTasksUiServiceTest,
       .WillByDefault(Return(false));
 
   EXPECT_CALL(*service_for_nav_, OnThreadLinkClicked(_, _, _, _, _)).Times(0);
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
 
   EXPECT_FALSE(service_for_nav_->HandleNavigation(
@@ -1488,7 +1496,7 @@ TEST_F(ContextualTasksUiServiceTest,
       .WillByDefault(Return(false));
 
   EXPECT_CALL(*service_for_nav_, OnThreadLinkClicked(_, _, _, _, _)).Times(0);
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
 
   EXPECT_FALSE(service_for_nav_->HandleNavigation(
@@ -1549,7 +1557,7 @@ TEST_F(ContextualTasksUiServiceTest, AiPageNotIntercepted_NotEligible) {
   service_for_nav_->GetFakeEligibilityManager()->SetIsEligible(false);
 
   EXPECT_CALL(*service_for_nav_, OnThreadLinkClicked(_, _, _, _, _)).Times(0);
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
   EXPECT_FALSE(service_for_nav_->HandleNavigation(
       CreateOpenUrlParams(ai_url, false), web_contents.get(),
@@ -1627,7 +1635,8 @@ TEST_F(ContextualTasksUiServiceTest, AiPageIntercepted_FromTab) {
 
   base::RunLoop run_loop;
   EXPECT_CALL(*service_for_nav_, OnThreadLinkClicked(_, _, _, _, _)).Times(0);
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(ai_url, _, _))
+  EXPECT_CALL(*service_for_nav_,
+              OnNavigationToAiPageIntercepted(ai_url, _, _, _))
       .WillOnce(testing::InvokeWithoutArgs(&run_loop, &base::RunLoop::Quit));
   EXPECT_TRUE(service_for_nav_->HandleNavigation(
       CreateOpenUrlParams(ai_url, false), web_contents.get(),
@@ -1646,7 +1655,8 @@ TEST_F(ContextualTasksUiServiceTest, AiPageIntercepted_FromOmnibox) {
 
   base::RunLoop run_loop;
   EXPECT_CALL(*service_for_nav_, OnThreadLinkClicked(_, _, _, _, _)).Times(0);
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(ai_url, _, _))
+  EXPECT_CALL(*service_for_nav_,
+              OnNavigationToAiPageIntercepted(ai_url, _, _, _))
       .WillOnce(testing::InvokeWithoutArgs(&run_loop, &base::RunLoop::Quit));
   EXPECT_TRUE(service_for_nav_->HandleNavigation(
       CreateOpenUrlParams(ai_url, false), web_contents.get(),
@@ -1665,7 +1675,8 @@ TEST_F(ContextualTasksUiServiceTest, AiPageIntercepted_AlreadyViewingUiInTab) {
 
   base::RunLoop run_loop;
   EXPECT_CALL(*service_for_nav_, OnThreadLinkClicked(_, _, _, _, _)).Times(0);
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(ai_url, _, _))
+  EXPECT_CALL(*service_for_nav_,
+              OnNavigationToAiPageIntercepted(ai_url, _, _, _))
       .WillOnce(testing::InvokeWithoutArgs(&run_loop, &base::RunLoop::Quit));
   EXPECT_TRUE(service_for_nav_->HandleNavigation(
       CreateOpenUrlParams(ai_url, false), web_contents.get(),
@@ -1684,7 +1695,7 @@ TEST_F(ContextualTasksUiServiceTest, AiPageNotIntercepted) {
       ->SetLastCommittedURL(webui_url);
 
   EXPECT_CALL(*service_for_nav_, OnThreadLinkClicked(_, _, _, _, _)).Times(0);
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
   EXPECT_FALSE(service_for_nav_->HandleNavigation(
       CreateOpenUrlParams(GURL(kAiPageUrl), false), web_contents.get(),
@@ -1713,7 +1724,7 @@ TEST_F(ContextualTasksUiServiceTest, AiPageNotIntercepted_AccountMismatch) {
       .WillByDefault(Return(true));
 
   EXPECT_CALL(*service_for_nav_, OnThreadLinkClicked(_, _, _, _, _)).Times(0);
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
   EXPECT_FALSE(service_for_nav_->HandleNavigation(
       CreateOpenUrlParams(ai_url, false), web_contents.get(),
@@ -1741,7 +1752,7 @@ TEST_F(ContextualTasksUiServiceTest, AiPageNotIntercepted_BrowserSignedOut) {
       .WillByDefault(Return(false));
 
   EXPECT_CALL(*service_for_nav_, OnThreadLinkClicked(_, _, _, _, _)).Times(0);
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
   EXPECT_FALSE(service_for_nav_->HandleNavigation(
       CreateOpenUrlParams(ai_url, false), web_contents.get(),
@@ -1776,7 +1787,7 @@ TEST_F(ContextualTasksUiServiceTest, SearchResultsNavigation_ViewedInTab) {
   EXPECT_CALL(*service_for_nav_,
               OnNonThreadNavigationInTab(OpenURLParamsHasUrl(navigated_url), _))
       .WillOnce(testing::InvokeWithoutArgs(&run_loop, &base::RunLoop::Quit));
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
   EXPECT_TRUE(service_for_nav_->HandleNavigationImpl(
       CreateOpenUrlParams(navigated_url, true), web_contents.get(), &tab,
@@ -1808,7 +1819,7 @@ TEST_F(ContextualTasksUiServiceTest,
   EXPECT_CALL(*service_for_nav_,
               OnNonThreadNavigationInTab(OpenURLParamsHasUrl(navigated_url), _))
       .Times(1);
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
   EXPECT_TRUE(service_for_nav_->HandleNavigationImpl(
       CreateOpenUrlParams(navigated_url, true), web_contents.get(), &tab,
@@ -1841,7 +1852,7 @@ TEST_F(ContextualTasksUiServiceTest, AllowedHostNavigation_ViewedInTab) {
   EXPECT_CALL(*service_for_nav_,
               OnNonThreadNavigationInTab(OpenURLParamsHasUrl(navigated_url), _))
       .Times(1);
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
   EXPECT_TRUE(service_for_nav_->HandleNavigationImpl(
       CreateOpenUrlParams(navigated_url, true), web_contents.get(), &tab,
@@ -1873,12 +1884,12 @@ TEST_F(ContextualTasksUiServiceTest, Navigation_ToNewTab_Allowed) {
   EXPECT_CALL(*service_for_nav_, OnThreadLinkClicked(navigated_url, _, _, _, _))
       .Times(0);
   EXPECT_CALL(*service_for_nav_, OnNonThreadNavigationInTab(_, _)).Times(0);
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
   content::Referrer referrer;
   content::OpenURLParams params =
       content::OpenURLParams::CreateRendererInitiated(
-          navigated_url, WindowOpenDisposition::NEW_FOREGROUND_TAB,
+          navigated_url, WindowOpenDisposition::kNewForegroundTab,
           ui::PAGE_TRANSITION_AUTO_TOPLEVEL, referrer,
           web_contents->GetPrimaryMainFrame()
               ->GetCurrentInitiatorNavigationState());
@@ -1920,7 +1931,7 @@ TEST_F(ContextualTasksUiServiceTest, Navigation_ViewedInTab) {
   EXPECT_CALL(*service_for_nav_,
               OnNonThreadNavigationInTab(OpenURLParamsHasUrl(navigated_url), _))
       .Times(1);
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
   EXPECT_TRUE(service_for_nav_->HandleNavigationImpl(
       CreateOpenUrlParams(navigated_url, true), web_contents.get(), &tab,
@@ -1959,7 +1970,7 @@ TEST_F(ContextualTasksUiServiceTest, Navigation_ViewedInSidePanel) {
       OpenUrl(testing::Field(&content::OpenURLParams::url, navigated_url),
               testing::_, testing::_))
       .Times(1);
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
   EXPECT_TRUE(service_for_nav_->HandleNavigationImpl(
       CreateOpenUrlParams(navigated_url, true), web_contents.get(), nullptr,
@@ -1997,7 +2008,7 @@ TEST_F(ContextualTasksUiServiceTest,
   EXPECT_CALL(*service_for_nav_, OnThreadLinkClicked(_, _, _, _, _)).Times(0);
   EXPECT_CALL(*service_for_nav_, OpenUrl(_, _, _)).Times(0);
   EXPECT_CALL(*service_for_nav_, OnNonThreadNavigationInTab(_, _)).Times(0);
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
 
   // When viewed in a tab with a non-web scheme, HandleNavigationImpl should
@@ -2037,7 +2048,7 @@ TEST_F(ContextualTasksUiServiceTest,
   EXPECT_CALL(*service_for_nav_, OnThreadLinkClicked(_, _, _, _, _)).Times(0);
   EXPECT_CALL(*service_for_nav_, OpenUrl(_, _, _)).Times(0);
   EXPECT_CALL(*service_for_nav_, OnNonThreadNavigationInTab(_, _)).Times(0);
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
 
   EXPECT_FALSE(service_for_nav_->HandleNavigationImpl(
@@ -2070,7 +2081,7 @@ TEST_F(ContextualTasksUiServiceTest,
         intercepted_params = std::move(url_params);
         run_loop.Quit();
       });
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
   EXPECT_TRUE(service_for_nav_->HandleNavigationImpl(
       CreateOpenUrlParams(navigated_url, true), web_contents.get(), nullptr,
@@ -2104,7 +2115,7 @@ TEST_F(ContextualTasksUiServiceTest, CaptchaNavigation_ViewedInSidePanel) {
   EXPECT_CALL(*service_for_nav_, OnThreadLinkClicked(_, _, _, _, _)).Times(0);
   EXPECT_CALL(*service_for_nav_, OnSearchResultsNavigationInSidePanel(_, _))
       .Times(0);
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
   EXPECT_FALSE(service_for_nav_->HandleNavigationImpl(
       CreateOpenUrlParams(navigated_url, true), web_contents.get(), nullptr,
@@ -2146,15 +2157,54 @@ TEST_F(ContextualTasksUiServiceTest, OnNavigationToAiPageIntercepted_SameTab) {
   base::WeakPtrFactory weak_factory(&tab);
 
   service.OnNavigationToAiPageIntercepted(intercepted_url,
-                                          weak_factory.GetWeakPtr(), false);
+                                          weak_factory.GetWeakPtr(), false,
+                                          ui::PAGE_TRANSITION_GENERATED);
 
   EXPECT_EQ(
       user_action_tester.GetActionCount("ContextualTasks.AimFullTab.Shown"), 1);
+
+  // The reload keeps the transition of the intercepted navigation.
+  content::NavigationEntry* entry =
+      web_contents->GetController().GetPendingEntry();
+  ASSERT_TRUE(entry);
+  EXPECT_EQ(entry->GetURL().host(), chrome::kChromeUIContextualTasksHost);
+  EXPECT_TRUE(ui::PageTransitionCoreTypeIs(entry->GetTransitionType(),
+                                           ui::PAGE_TRANSITION_GENERATED));
 
   GURL expected_initial_url(
       "https://google.com/search?udm=50&q=test+query&sourceid=chrome&ccb=1");
   EXPECT_EQ(service.GetInitialUrlForTask(task.GetTaskId()),
             expected_initial_url);
+}
+
+// A history navigation reloads with the default transition, so the new entry
+// is not marked FORWARD_BACK.
+TEST_F(ContextualTasksUiServiceTest,
+       OnNavigationToAiPageIntercepted_SameTab_HistoryNavigationUsesLink) {
+  GURL intercepted_url("https://google.com/search?udm=50&q=test+query");
+  auto web_contents = content::WebContentsTester::CreateTestWebContents(
+      profile_.get(), content::SiteInstance::Create(profile_.get()));
+  sessions::SessionTabHelper::CreateForWebContents(
+      web_contents.get(),
+      base::BindRepeating([](content::WebContents* contents) {
+        return static_cast<sessions::SessionTabHelperDelegate*>(nullptr);
+      }));
+  tabs::MockTabInterface tab;
+  ON_CALL(tab, GetContents).WillByDefault(Return(web_contents.get()));
+  EXPECT_CALL(*contextual_tasks_service_, CreateTaskFromUrl(intercepted_url))
+      .WillOnce(Return(ContextualTask(base::Uuid::GenerateRandomV4())));
+  base::WeakPtrFactory weak_factory(&tab);
+
+  real_service_->OnNavigationToAiPageIntercepted(
+      intercepted_url, weak_factory.GetWeakPtr(), /*is_to_new_tab=*/false,
+      ui::PageTransitionFromInt(ui::PAGE_TRANSITION_GENERATED |
+                                ui::PAGE_TRANSITION_FORWARD_BACK));
+
+  content::NavigationEntry* entry =
+      web_contents->GetController().GetPendingEntry();
+  ASSERT_TRUE(entry);
+  EXPECT_TRUE(ui::PageTransitionTypeIncludingQualifiersIs(
+      entry->GetTransitionType(), ui::PAGE_TRANSITION_LINK));
 }
 
 TEST_F(ContextualTasksUiServiceTest,
@@ -2207,7 +2257,8 @@ TEST_F(ContextualTasksUiServiceTest,
   base::WeakPtrFactory weak_factory(&tab);
 
   service.OnNavigationToAiPageIntercepted(intercepted_url,
-                                          weak_factory.GetWeakPtr(), false);
+                                          weak_factory.GetWeakPtr(), false,
+                                          ui::PAGE_TRANSITION_LINK);
 
   auto* task_session = helper->GetSessionForTask(task.GetTaskId());
   ASSERT_TRUE(task_session);
@@ -2300,7 +2351,8 @@ TEST_F(ContextualTasksUiServiceTest,
 
   base::WeakPtrFactory weak_factory(&tab);
   service.OnNavigationToAiPageIntercepted(intercepted_url,
-                                          weak_factory.GetWeakPtr(), false);
+                                          weak_factory.GetWeakPtr(), false,
+                                          ui::PAGE_TRANSITION_LINK);
 }
 
 TEST_F(ContextualTasksUiServiceTest,
@@ -2332,7 +2384,8 @@ TEST_F(ContextualTasksUiServiceTest,
       .Times(1);
   base::WeakPtrFactory weak_factory(&tab);
   service.OnNavigationToAiPageIntercepted(intercepted_url,
-                                          weak_factory.GetWeakPtr(), false);
+                                          weak_factory.GetWeakPtr(), false,
+                                          ui::PAGE_TRANSITION_LINK);
   GURL expected_initial_url(
       "https://google.com/"
       "search?udm=50&q=test+query&cs=1&sourceid=chrome&ccb=1");
@@ -2349,8 +2402,8 @@ TEST_F(ContextualTasksUiServiceTest,
           aim_eligibility_service_.get()),
       /*cookie_synchronizer=*/nullptr);
   base::Uuid task_id = base::Uuid::GenerateRandomV4();
-  omnibox::ChromeAimEntryPoint entry_point =
-      omnibox::ChromeAimEntryPoint::DESKTOP_CHROME_COBROWSE_TOOLBAR_BUTTON;
+  omnibox::ChromeAimEntryPoint entry_point = omnibox::ChromeAimEntryPoint::
+      DESKTOP_CHROME_COBROWSE_PINNED_TOOLBAR_BUTTON;
 
   // Set the entry point for the task.
   service.SetInitialEntryPointForTask(task_id, entry_point);
@@ -2363,7 +2416,7 @@ TEST_F(ContextualTasksUiServiceTest,
 
   std::string source_value;
   EXPECT_TRUE(net::GetValueForKeyInQuery(url, "source", &source_value));
-  EXPECT_EQ(source_value, "chrome.crn.cct");
+  EXPECT_EQ(source_value, "chrome.crn.ccpt");
 }
 
 TEST_F(ContextualTasksUiServiceTest,
@@ -2392,7 +2445,8 @@ TEST_F(ContextualTasksUiServiceTest,
 
   // Simulate the interception to populate the map.
   service.OnNavigationToAiPageIntercepted(intercepted_url,
-                                          weak_factory.GetWeakPtr(), false);
+                                          weak_factory.GetWeakPtr(), false,
+                                          ui::PAGE_TRANSITION_LINK);
 
   // Get the URL and verify it contains the host parameter.
   GURL url = service.GetContextualTaskUrlForTask(task_id);
@@ -2427,7 +2481,8 @@ TEST_F(ContextualTasksUiServiceTest,
 
   // Simulate the interception to populate the map.
   service.OnNavigationToAiPageIntercepted(intercepted_url,
-                                          weak_factory.GetWeakPtr(), false);
+                                          weak_factory.GetWeakPtr(), false,
+                                          ui::PAGE_TRANSITION_LINK);
 
   // Get the URL and verify it does NOT contain the host parameter.
   GURL url = service.GetContextualTaskUrlForTask(task_id);
@@ -2463,7 +2518,8 @@ TEST_F(ContextualTasksUiServiceTest,
 
   // Simulate the interception to populate the map.
   service.OnNavigationToAiPageIntercepted(intercepted_url,
-                                          weak_factory.GetWeakPtr(), false);
+                                          weak_factory.GetWeakPtr(), false,
+                                          ui::PAGE_TRANSITION_LINK);
 
   // Get the URL and verify it does NOT contain the untrusted host parameter.
   GURL url = service.GetContextualTaskUrlForTask(task_id);
@@ -2493,7 +2549,7 @@ TEST_F(ContextualTasksUiServiceTest, SrpHomepage_Intercepted) {
   base::RunLoop run_loop;
   EXPECT_CALL(*service_for_nav_, OnThreadLinkClicked(navigated_url, _, _, _, _))
       .WillOnce(testing::InvokeWithoutArgs(&run_loop, &base::RunLoop::Quit));
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
   EXPECT_TRUE(service_for_nav_->HandleNavigation(
       CreateOpenUrlParams(navigated_url, true), web_contents.get(),
@@ -2515,7 +2571,7 @@ TEST_F(ContextualTasksUiServiceTest, AimHomepage_InTab_NotIntercepted) {
       ->SetLastCommittedURL(webui_url);
 
   EXPECT_CALL(*service_for_nav_, OnThreadLinkClicked(_, _, _, _, _)).Times(0);
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
   EXPECT_FALSE(service_for_nav_->HandleNavigationImpl(
       CreateOpenUrlParams(nav_url, false), web_contents.get(), &tab,
@@ -2541,7 +2597,7 @@ TEST_F(ContextualTasksUiServiceTest, AimHomepage_InSidePanel_Intercepted) {
 
   base::RunLoop run_loop;
   EXPECT_CALL(*service_for_nav_, OnThreadLinkClicked(_, _, _, _, _)).Times(0);
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
   EXPECT_CALL(*service_for_nav_, OnSearchResultsNavigationInSidePanel(
                                      OpenURLParamsHasUrl(navigated_url), _))
@@ -2573,7 +2629,7 @@ TEST_F(ContextualTasksUiServiceTest, SrpShoppingMode_InSidePanel_Intercepted) {
   EXPECT_CALL(*service_for_nav_, OnThreadLinkClicked(_, _, _, _, _))
       .Times(1)
       .WillOnce(testing::InvokeWithoutArgs(&run_loop, &base::RunLoop::Quit));
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
   EXPECT_TRUE(service_for_nav_->HandleNavigation(
       CreateOpenUrlParams(navigated_url, true), web_contents.get(),
@@ -2594,7 +2650,7 @@ TEST_F(ContextualTasksUiServiceTest, AimHomepageThinking_InTab_NotIntercepted) {
   ON_CALL(tab, GetContents).WillByDefault(Return(web_contents.get()));
 
   EXPECT_CALL(*service_for_nav_, OnThreadLinkClicked(_, _, _, _, _)).Times(0);
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
   EXPECT_FALSE(service_for_nav_->HandleNavigationImpl(
       CreateOpenUrlParams(nav_url, false), web_contents.get(), &tab,
@@ -2621,7 +2677,7 @@ TEST_F(ContextualTasksUiServiceTest,
 
   base::RunLoop run_loop;
   EXPECT_CALL(*service_for_nav_, OnThreadLinkClicked(_, _, _, _, _)).Times(0);
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
   EXPECT_CALL(*service_for_nav_, OnSearchResultsNavigationInSidePanel(
                                      OpenURLParamsHasUrl(navigated_url), _))
@@ -2648,7 +2704,7 @@ TEST_F(ContextualTasksUiServiceTest, LensQuery_Intercepted) {
   EXPECT_CALL(*service_for_nav_, OnSearchResultsNavigationInSidePanel(
                                      OpenURLParamsHasUrl(navigated_url), _))
       .WillOnce(testing::InvokeWithoutArgs(&run_loop, &base::RunLoop::Quit));
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
   EXPECT_TRUE(service_for_nav_->HandleNavigationImpl(
       CreateOpenUrlParams(navigated_url, true), web_contents.get(), nullptr,
@@ -2690,7 +2746,8 @@ TEST_F(ContextualTasksUiServiceTest, GetInitialUrlForTask_HasSourceId) {
   base::WeakPtrFactory weak_factory(&tab);
 
   service.OnNavigationToAiPageIntercepted(intercepted_url,
-                                          weak_factory.GetWeakPtr(), false);
+                                          weak_factory.GetWeakPtr(), false,
+                                          ui::PAGE_TRANSITION_LINK);
 
   std::optional<GURL> initial_url =
       service.GetInitialUrlForTask(task.GetTaskId());
@@ -3000,7 +3057,7 @@ TEST_F(ContextualTasksUiServiceTest, SignOutNavigation_OpenedInTab) {
   EXPECT_CALL(*service_for_nav_,
               OnNonThreadNavigationInTab(OpenURLParamsHasUrl(navigated_url), _))
       .WillOnce(testing::InvokeWithoutArgs(&run_loop, &base::RunLoop::Quit));
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
   EXPECT_TRUE(service_for_nav_->HandleNavigationImpl(
       CreateOpenUrlParams(navigated_url, true), web_contents.get(), &tab,
@@ -3206,6 +3263,31 @@ TEST_F(ContextualTasksUiServiceTest, IsAllowedSidePanelUrl) {
       GURL("file:///path/to/test.pdf")));
 }
 
+TEST_F(ContextualTasksUiServiceTest, IsRestorableSidePanelUrl) {
+  EXPECT_CALL(*aim_eligibility_service_, IsAimUrl(_, _))
+      .WillRepeatedly(testing::Return(false));
+
+  // AI URLs and valid search results pages, like a Lens search, can be loaded
+  // again.
+  EXPECT_TRUE(
+      service_for_nav_->IsRestorableSidePanelUrl(GURL("https://g.ai/")));
+  EXPECT_TRUE(service_for_nav_->IsRestorableSidePanelUrl(
+      GURL("https://www.google.com/search?q=query")));
+  EXPECT_TRUE(service_for_nav_->IsRestorableSidePanelUrl(
+      GURL("https://www.google.com/search?lns_mode=un")));
+
+  // Pages that the side panel only shows temporarily can't.
+  EXPECT_FALSE(service_for_nav_->IsRestorableSidePanelUrl(
+      GURL("https://login.corp.google.com/signin")));
+  EXPECT_FALSE(service_for_nav_->IsRestorableSidePanelUrl(GURL(
+      "https://www.google.com/sorry/index?continue=https://www.google.com/")));
+
+  // Pages that the side panel doesn't allow can't either.
+  EXPECT_FALSE(service_for_nav_->IsRestorableSidePanelUrl(
+      GURL("https://www.example.com")));
+  EXPECT_FALSE(service_for_nav_->IsRestorableSidePanelUrl(GURL("about:blank")));
+}
+
 TEST_F(ContextualTasksUiServiceTest,
        HandleNavigation_PostRearchitecture_NotInSidePanel) {
   base::test::ScopedFeatureList scoped_feature_list(
@@ -3250,8 +3332,7 @@ TEST_F(
                     BrowserWindowInterface* browser) {
         EXPECT_EQ(external_url, params.url);
         // CURRENT_TAB should be converted to NEW_FOREGROUND_TAB.
-        EXPECT_EQ(WindowOpenDisposition::NEW_FOREGROUND_TAB,
-                  params.disposition);
+        EXPECT_EQ(WindowOpenDisposition::kNewForegroundTab, params.disposition);
         run_loop.Quit();
       });
 
@@ -3287,13 +3368,12 @@ TEST_F(
                     const blink::mojom::WindowFeatures& features,
                     BrowserWindowInterface* browser) {
         EXPECT_EQ(external_url, params.url);
-        EXPECT_EQ(WindowOpenDisposition::NEW_BACKGROUND_TAB,
-                  params.disposition);
+        EXPECT_EQ(WindowOpenDisposition::kNewBackgroundTab, params.disposition);
         run_loop.Quit();
       });
 
   content::OpenURLParams open_params(external_url, content::Referrer(),
-                                     WindowOpenDisposition::NEW_BACKGROUND_TAB,
+                                     WindowOpenDisposition::kNewBackgroundTab,
                                      ui::PageTransition::PAGE_TRANSITION_LINK,
                                      /*is_renderer_initiated=*/true);
 
@@ -3485,7 +3565,7 @@ TEST_F(
 
   webui::SetBrowserWindowInterface(panel_contents.get(), &browser);
 
-  service_for_nav_->SetIsWebContentsInSidePanelForTesting(true);
+  service_for_nav_->SetSidePanelWebContentsForTesting(panel_contents.get());
 
   GURL citation_url("https://example.com/article#:~:text=sample+text");
 
@@ -3504,6 +3584,243 @@ TEST_F(
              "ContextualTasks.AiResponse.UserAction.LinkClicked.Panel", true));
   EXPECT_EQ(1, user_action_tester.GetActionCount(
                    "ContextualTasks.AiResponse.UserAction.LinkClicked.Panel"));
+}
+
+TEST_F(
+    ContextualTasksUiServiceTest,
+    HandleNavigation_PostRearchitecture_SidePanel_CitationLink_BackgroundTab_OpensNewTab) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures(
+      {contextual_tasks::kContextualTasksSidePanelRearchitecture,
+       contextual_tasks::kContextualTasksSidePanelTabState},
+      {contextual_tasks::kContextualTasksClobberActiveTab});
+
+  ON_CALL(*aim_eligibility_service_, IsAimUrl(_, _))
+      .WillByDefault(testing::Return(false));
+
+  auto panel_contents = content::WebContentsTester::CreateTestWebContents(
+      profile_.get(), content::SiteInstance::Create(profile_.get()));
+  auto background_tab_contents =
+      content::WebContentsTester::CreateTestWebContents(
+          profile_.get(), content::SiteInstance::Create(profile_.get()));
+  auto active_tab_contents = content::WebContentsTester::CreateTestWebContents(
+      profile_.get(), content::SiteInstance::Create(profile_.get()));
+  sessions::SessionTabHelper::CreateForWebContents(
+      background_tab_contents.get(),
+      base::BindRepeating([](content::WebContents* contents) {
+        return static_cast<sessions::SessionTabHelperDelegate*>(nullptr);
+      }));
+  sessions::SessionTabHelper::CreateForWebContents(
+      active_tab_contents.get(),
+      base::BindRepeating([](content::WebContents* contents) {
+        return static_cast<sessions::SessionTabHelperDelegate*>(nullptr);
+      }));
+
+  base::Uuid task_id = base::Uuid::GenerateRandomV4();
+  ContextualTask task(task_id);
+  ON_CALL(*contextual_tasks_service_, GetContextualTaskForTab(_))
+      .WillByDefault(Return(task));
+
+  GURL panel_url = net::AppendOrReplaceQueryParameter(
+      GURL("https://www.google.com/search?udm=50"), "chrome_task_id",
+      task_id.AsLowercaseString());
+  content::WebContentsTester::For(panel_contents.get())
+      ->SetLastCommittedURL(panel_url);
+
+  GURL article_url("https://example.com/article");
+  content::WebContentsTester::For(background_tab_contents.get())
+      ->SetLastCommittedURL(article_url);
+  content::WebContentsTester::For(active_tab_contents.get())
+      ->SetLastCommittedURL(GURL("https://example.com/other"));
+
+  tabs::MockTabInterface background_tab;
+  ON_CALL(background_tab, GetContents)
+      .WillByDefault(Return(background_tab_contents.get()));
+  tabs::MockTabInterface active_tab;
+  ON_CALL(active_tab, GetContents)
+      .WillByDefault(Return(active_tab_contents.get()));
+
+  NiceMock<MockBrowserWindowInterface> browser;
+  NiceMock<MockTabListInterface> mock_tab_list;
+  ON_CALL(mock_tab_list, GetTabCount).WillByDefault(Return(2));
+  ON_CALL(mock_tab_list, GetTab(0)).WillByDefault(Return(&background_tab));
+  ON_CALL(mock_tab_list, GetTab(1)).WillByDefault(Return(&active_tab));
+  ON_CALL(mock_tab_list, GetActiveTab).WillByDefault(Return(&active_tab));
+  ui::ScopedUnownedUserData<TabListInterface> tab_list_registration(
+      browser.GetUnownedUserDataHost(), mock_tab_list);
+
+  webui::SetBrowserWindowInterface(panel_contents.get(), &browser);
+
+  service_for_nav_->SetSidePanelWebContentsForTesting(panel_contents.get());
+
+  GURL citation_url("https://example.com/article#:~:text=sample+text");
+
+  // Background tab should NOT be activated; instead, a new foreground tab
+  // should be opened via OpenUrl.
+  EXPECT_CALL(mock_tab_list, ActivateTab(_)).Times(0);
+
+  base::RunLoop run_loop;
+  EXPECT_CALL(*service_for_nav_, OpenUrl(_, _, _))
+      .WillOnce([&](const content::OpenURLParams& params,
+                    const blink::mojom::WindowFeatures& features,
+                    BrowserWindowInterface* target_browser) {
+        EXPECT_EQ(citation_url, params.url);
+        EXPECT_EQ(WindowOpenDisposition::kNewForegroundTab, params.disposition);
+        run_loop.Quit();
+      });
+
+  EXPECT_TRUE(service_for_nav_->HandleNavigation(
+      CreateOpenUrlParams(citation_url, /*is_renderer_initiated=*/true),
+      panel_contents.get(), /*is_from_embedded_page=*/false,
+      /*from_can_create_window=*/false, /*is_same_site_or_from_ui=*/false,
+      /*is_mobile_ua=*/false, std::nullopt, std::nullopt,
+      blink::mojom::WindowFeatures()));
+
+  run_loop.Run();
+}
+
+TEST_F(
+    ContextualTasksUiServiceTest,
+    HandleNavigation_PostRearchitecture_Lens_OrganicResultClick_ExistingActiveTab_OpensNewTab) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures(
+      {contextual_tasks::kContextualTasksSidePanelRearchitecture,
+       contextual_tasks::kContextualTasksSidePanelTabState},
+      {contextual_tasks::kContextualTasksClobberActiveTab});
+
+  ON_CALL(*aim_eligibility_service_, IsAimUrl(_, _))
+      .WillByDefault(testing::Return(false));
+
+  auto panel_contents = content::WebContentsTester::CreateTestWebContents(
+      profile_.get(), content::SiteInstance::Create(profile_.get()));
+  auto active_tab_contents = content::WebContentsTester::CreateTestWebContents(
+      profile_.get(), content::SiteInstance::Create(profile_.get()));
+  sessions::SessionTabHelper::CreateForWebContents(
+      active_tab_contents.get(),
+      base::BindRepeating([](content::WebContents* contents) {
+        return static_cast<sessions::SessionTabHelperDelegate*>(nullptr);
+      }));
+
+  base::Uuid task_id = base::Uuid::GenerateRandomV4();
+  ContextualTask task(task_id);
+  ON_CALL(*contextual_tasks_service_, GetContextualTaskForTab(_))
+      .WillByDefault(Return(task));
+
+  GURL panel_url = net::AppendOrReplaceQueryParameter(
+      GURL("https://www.google.com/search?q=test"), "chrome_task_id",
+      task_id.AsLowercaseString());
+  content::WebContentsTester::For(panel_contents.get())
+      ->SetLastCommittedURL(panel_url);
+
+  GURL organic_url("https://example.com/organic_result");
+  content::WebContentsTester::For(active_tab_contents.get())
+      ->SetLastCommittedURL(organic_url);
+
+  tabs::MockTabInterface active_tab;
+  ON_CALL(active_tab, GetContents)
+      .WillByDefault(Return(active_tab_contents.get()));
+
+  NiceMock<MockBrowserWindowInterface> browser;
+  NiceMock<MockTabListInterface> mock_tab_list;
+  ON_CALL(mock_tab_list, GetTabCount).WillByDefault(Return(1));
+  ON_CALL(mock_tab_list, GetTab(0)).WillByDefault(Return(&active_tab));
+  ON_CALL(mock_tab_list, GetActiveTab).WillByDefault(Return(&active_tab));
+  ui::ScopedUnownedUserData<TabListInterface> tab_list_registration(
+      browser.GetUnownedUserDataHost(), mock_tab_list);
+
+  webui::SetBrowserWindowInterface(panel_contents.get(), &browser);
+
+  service_for_nav_->SetSidePanelWebContentsForTesting(panel_contents.get());
+
+  // Even though the active tab already has `organic_url` open and is associated
+  // with the task, clicking an organic search result link without text
+  // fragments must still open a new foreground tab.
+  base::RunLoop run_loop;
+  EXPECT_CALL(*service_for_nav_, OpenUrl(_, _, _))
+      .WillOnce([&](const content::OpenURLParams& params,
+                    const blink::mojom::WindowFeatures& features,
+                    BrowserWindowInterface* target_browser) {
+        EXPECT_EQ(organic_url, params.url);
+        EXPECT_EQ(WindowOpenDisposition::kNewForegroundTab, params.disposition);
+        run_loop.Quit();
+      });
+
+  EXPECT_TRUE(service_for_nav_->HandleNavigation(
+      CreateOpenUrlParams(organic_url, /*is_renderer_initiated=*/true),
+      panel_contents.get(), /*is_from_embedded_page=*/false,
+      /*from_can_create_window=*/false, /*is_same_site_or_from_ui=*/false,
+      /*is_mobile_ua=*/false, std::nullopt, std::nullopt,
+      blink::mojom::WindowFeatures()));
+
+  run_loop.Run();
+}
+
+TEST_F(ContextualTasksUiServiceTest,
+       ShouldAllowNewTabOpen_OnlyBlocksActiveTabCitations) {
+  auto background_tab_contents =
+      content::WebContentsTester::CreateTestWebContents(
+          profile_.get(), content::SiteInstance::Create(profile_.get()));
+  auto active_tab_contents = content::WebContentsTester::CreateTestWebContents(
+      profile_.get(), content::SiteInstance::Create(profile_.get()));
+  sessions::SessionTabHelper::CreateForWebContents(
+      background_tab_contents.get(),
+      base::BindRepeating([](content::WebContents* contents) {
+        return static_cast<sessions::SessionTabHelperDelegate*>(nullptr);
+      }));
+  sessions::SessionTabHelper::CreateForWebContents(
+      active_tab_contents.get(),
+      base::BindRepeating([](content::WebContents* contents) {
+        return static_cast<sessions::SessionTabHelperDelegate*>(nullptr);
+      }));
+
+  base::Uuid task_id = base::Uuid::GenerateRandomV4();
+  ContextualTask task(task_id);
+  ON_CALL(*contextual_tasks_service_, GetContextualTaskForTab(_))
+      .WillByDefault(Return(task));
+
+  content::WebContentsTester::For(background_tab_contents.get())
+      ->SetLastCommittedURL(GURL("https://example.com/background"));
+  content::WebContentsTester::For(active_tab_contents.get())
+      ->SetLastCommittedURL(GURL("https://example.com/active"));
+
+  tabs::MockTabInterface background_tab;
+  ON_CALL(background_tab, GetContents)
+      .WillByDefault(Return(background_tab_contents.get()));
+  tabs::MockTabInterface active_tab;
+  ON_CALL(active_tab, GetContents)
+      .WillByDefault(Return(active_tab_contents.get()));
+
+  NiceMock<MockBrowserWindowInterface> browser;
+  NiceMock<MockTabListInterface> mock_tab_list;
+  ON_CALL(mock_tab_list, GetTabCount).WillByDefault(Return(2));
+  ON_CALL(mock_tab_list, GetTab(0)).WillByDefault(Return(&background_tab));
+  ON_CALL(mock_tab_list, GetTab(1)).WillByDefault(Return(&active_tab));
+  ON_CALL(mock_tab_list, GetActiveTab).WillByDefault(Return(&active_tab));
+  ui::ScopedUnownedUserData<TabListInterface> tab_list_registration(
+      browser.GetUnownedUserDataHost(), mock_tab_list);
+
+  // When kContextualTasksSidePanelTabState is disabled (default), any matching
+  // open tab in the task blocks opening a new tab.
+  EXPECT_FALSE(service_for_nav_->ShouldAllowNewTabOpen(
+      GURL("https://example.com/active"), &browser, task_id));
+  EXPECT_FALSE(service_for_nav_->ShouldAllowNewTabOpen(
+      GURL("https://example.com/background#:~:text=foo"), &browser, task_id));
+
+  base::test::ScopedFeatureList scoped_feature_list(
+      contextual_tasks::kContextualTasksSidePanelTabState);
+
+  // Regular URL without text fragments on active tab allows new tab open.
+  EXPECT_TRUE(service_for_nav_->ShouldAllowNewTabOpen(
+      GURL("https://example.com/active"), &browser, task_id));
+
+  // Text fragment citation matching background tab allows new tab open.
+  EXPECT_TRUE(service_for_nav_->ShouldAllowNewTabOpen(
+      GURL("https://example.com/background#:~:text=foo"), &browser, task_id));
+
+  // Text fragment citation matching active tab blocks new tab open so it can
+  // be highlighted in-place.
+  EXPECT_FALSE(service_for_nav_->ShouldAllowNewTabOpen(
+      GURL("https://example.com/active#:~:text=foo"), &browser, task_id));
 }
 
 TEST_F(
@@ -3558,7 +3875,7 @@ TEST_F(
 
   webui::SetBrowserWindowInterface(panel_contents.get(), &browser);
 
-  service_for_nav_->SetIsWebContentsInSidePanelForTesting(true);
+  service_for_nav_->SetSidePanelWebContentsForTesting(panel_contents.get());
 
   GURL citation_url("https://example.com/article#:~:text=sample+text");
 
@@ -3615,7 +3932,7 @@ TEST_F(
 
   webui::SetBrowserWindowInterface(panel_contents.get(), &browser);
 
-  service_for_nav_->SetIsWebContentsInSidePanelForTesting(true);
+  service_for_nav_->SetSidePanelWebContentsForTesting(panel_contents.get());
 
   GURL new_citation_url(
       "https://new-citation.example.com/paper#:~:text=sample+citation");
@@ -3782,8 +4099,7 @@ TEST_F(
                     const blink::mojom::WindowFeatures& features,
                     BrowserWindowInterface* browser) {
         EXPECT_EQ(shopping_url, params.url);
-        EXPECT_EQ(WindowOpenDisposition::NEW_FOREGROUND_TAB,
-                  params.disposition);
+        EXPECT_EQ(WindowOpenDisposition::kNewForegroundTab, params.disposition);
         run_loop.Quit();
       });
 
@@ -3823,8 +4139,7 @@ TEST_F(
                     const blink::mojom::WindowFeatures& features,
                     BrowserWindowInterface* browser) {
         EXPECT_EQ(organic_url, params.url);
-        EXPECT_EQ(WindowOpenDisposition::NEW_FOREGROUND_TAB,
-                  params.disposition);
+        EXPECT_EQ(WindowOpenDisposition::kNewForegroundTab, params.disposition);
         run_loop.Quit();
       });
 
@@ -3875,7 +4190,7 @@ TEST_F(
 
   webui::SetBrowserWindowInterface(panel_contents.get(), &browser);
 
-  service_for_nav_->SetIsWebContentsInSidePanelForTesting(true);
+  service_for_nav_->SetSidePanelWebContentsForTesting(panel_contents.get());
 
   GURL organic_url("https://example.com/organic_result");
 
@@ -3898,9 +4213,9 @@ TEST_F(ContextualTasksUiServiceTest, HandleNavigation_DisplayUrlRewritten) {
       profile_.get(), content::SiteInstance::Create(profile_.get()));
 
   // Expect that the navigation to the virtual URL is intercepted.
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .WillOnce([&](const GURL& url, base::WeakPtr<tabs::TabInterface> tab,
-                    bool is_to_new_tab) {
+                    bool is_to_new_tab, ui::PageTransition) {
         // Check that the base URL has been rewritten to the standard AIM Google
         // URL.
         EXPECT_EQ(url.scheme(), "https");
@@ -3928,6 +4243,9 @@ TEST_F(ContextualTasksUiServiceTest, HandleNavigation_DisplayUrlRewritten) {
 // click.
 TEST_F(ContextualTasksUiServiceTest,
        HandleNavigation_ForwardButtonEnterCobrowseOnLink) {
+  ON_CALL(*aim_eligibility_service_, IsAimUrl(_, _))
+      .WillByDefault(Return(false));
+
   auto web_contents = content::WebContentsTester::CreateTestWebContents(
       profile_.get(), content::SiteInstance::Create(profile_.get()));
   content::WebContentsTester::For(web_contents.get())
@@ -3938,9 +4256,6 @@ TEST_F(ContextualTasksUiServiceTest,
   content::WebContentsTester::For(web_contents.get())
       ->CommitPendingNavigation();
   web_contents->GetController().GoForward();
-
-  ON_CALL(*aim_eligibility_service_, IsAimUrl(_, _))
-      .WillByDefault(Return(false));
 
   base::RunLoop run_loop;
   GURL navigated_url("https://example.com");
@@ -3965,6 +4280,9 @@ TEST_F(ContextualTasksUiServiceTest,
 // typed.
 TEST_F(ContextualTasksUiServiceTest,
        HandleNavigation_ForwardButtonNotEnterCobrowseOnType) {
+  ON_CALL(*aim_eligibility_service_, IsAimUrl(_, _))
+      .WillByDefault(Return(false));
+
   auto web_contents = content::WebContentsTester::CreateTestWebContents(
       profile_.get(), content::SiteInstance::Create(profile_.get()));
   content::WebContentsTester::For(web_contents.get())
@@ -3975,9 +4293,6 @@ TEST_F(ContextualTasksUiServiceTest,
   content::WebContentsTester::For(web_contents.get())
       ->CommitPendingNavigation();
   web_contents->GetController().GoForward();
-
-  ON_CALL(*aim_eligibility_service_, IsAimUrl(_, _))
-      .WillByDefault(Return(false));
 
   GURL navigated_url("https://example.com");
   EXPECT_FALSE(service_for_nav_->HandleNavigation(
@@ -3996,6 +4311,9 @@ TEST_F(ContextualTasksUiServiceTest,
 // click.
 TEST_F(ContextualTasksUiServiceTest,
        HandleNavigation_BackButtonNotEnterCobrowseOnLink) {
+  ON_CALL(*aim_eligibility_service_, IsAimUrl(_, _))
+      .WillByDefault(Return(false));
+
   auto web_contents = content::WebContentsTester::CreateTestWebContents(
       profile_.get(), content::SiteInstance::Create(profile_.get()));
   content::WebContentsTester::For(web_contents.get())
@@ -4003,9 +4321,6 @@ TEST_F(ContextualTasksUiServiceTest,
   content::WebContentsTester::For(web_contents.get())
       ->NavigateAndCommit(GURL("chrome://contextual-tasks"));
   web_contents->GetController().GoBack();
-
-  ON_CALL(*aim_eligibility_service_, IsAimUrl(_, _))
-      .WillByDefault(Return(false));
 
   GURL navigated_url("https://example.com");
   EXPECT_FALSE(service_for_nav_->HandleNavigation(
@@ -4122,6 +4437,87 @@ TEST_F(ContextualTasksUiServiceTest,
   histogram_tester.ExpectUniqueSample(
       "ContextualTasks.BackButton.UserAction.NavigatedFromSidePanelToFullTab",
       true, 1);
+}
+
+// Regression test for crbug.com/576958456: `MoveTaskUiToNewTab()` may destroy
+// the side panel `WebContents` synchronously (e.g. when the panel is showing a
+// non-AI page). The back button handler must not use it afterwards.
+TEST_F(ContextualTasksUiServiceTest,
+       HandleNavigation_BackButtonExpandsSidePanel_SidePanelContentsDestroyed) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitAndEnableFeature(
+      kContextualTasksBackButtonExpandsSidePanel);
+
+  tabs::TabModel::PreventFeatureInitializationForTesting prevent_feature_init;
+
+  NiceMock<MockBrowserWindowInterface> mock_browser_window;
+  ON_CALL(mock_browser_window, GetProfile())
+      .WillByDefault(Return(profile_.get()));
+  ON_CALL(testing::Const(mock_browser_window), GetProfile())
+      .WillByDefault(Return(profile_.get()));
+  ui::UnownedUserDataHost unowned_user_data_host;
+  ON_CALL(mock_browser_window, GetUnownedUserDataHost())
+      .WillByDefault(ReturnRef(unowned_user_data_host));
+
+  NiceMock<MockTabListInterface> mock_tab_list;
+  auto tab_list_registration =
+      std::make_unique<ui::ScopedUnownedUserData<TabListInterface>>(
+          unowned_user_data_host, mock_tab_list);
+
+  TestTabStripModelDelegate delegate;
+  delegate.SetBrowserWindowInterface(&mock_browser_window);
+  TabStripModel tab_strip_model(&delegate, profile_.get());
+  ON_CALL(mock_browser_window, GetTabStripModel())
+      .WillByDefault(Return(&tab_strip_model));
+
+  std::unique_ptr<content::WebContents> side_panel_contents =
+      content::WebContentsTester::CreateTestWebContents(
+          profile_.get(), content::SiteInstance::Create(profile_.get()));
+  content::WebContentsTester::For(side_panel_contents.get())
+      ->NavigateAndCommit(GURL("chrome://contextual-tasks"));
+
+  NiceMock<MockContextualTasksPanelController> mock_controller(
+      &mock_browser_window);
+  ON_CALL(mock_controller, IsPanelOpenForContextualTask())
+      .WillByDefault(Return(true));
+  ON_CALL(mock_controller, GetActiveWebContents())
+      .WillByDefault(
+          [&side_panel_contents]() { return side_panel_contents.get(); });
+  // Simulate the non-AI branch of `MoveTaskUiToNewTab()`, which closes the
+  // panel and frees the cached side panel `WebContents`.
+  EXPECT_CALL(mock_controller, MoveTaskUiToNewTab())
+      .WillOnce([&side_panel_contents]() { side_panel_contents.reset(); });
+
+  std::unique_ptr<content::WebContents> web_contents =
+      content::WebContentsTester::CreateTestWebContents(
+          profile_.get(), content::SiteInstance::Create(profile_.get()));
+  content::WebContentsTester::For(web_contents.get())
+      ->SetLastCommittedURL(GURL("https://example.com"));
+  tab_strip_model.AppendWebContents(std::move(web_contents), true);
+  ASSERT_EQ(tab_strip_model.count(), 1);
+  tabs::TabInterface* tab = tab_strip_model.GetTabAtIndex(0);
+
+  EXPECT_TRUE(service_for_nav_->HandleNavigationImpl(
+      CreateOpenUrlParams(
+          GURL("chrome://contextual-tasks"), false,
+          ui::PageTransitionFromInt(
+              ui::PageTransition::PAGE_TRANSITION_LINK |
+              ui::PageTransition::PAGE_TRANSITION_FORWARD_BACK)),
+      tab->GetContents(), tab,
+      /*is_from_embedded_page=*/false,
+      /*from_can_create_window=*/false,
+      /*is_same_site_or_from_ui=*/true, false, std::nullopt, std::nullopt,
+      blink::mojom::WindowFeatures()));
+
+  base::RunLoop run_loop;
+  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE, run_loop.QuitClosure());
+  run_loop.Run();
+
+  // The side panel `WebContents` was destroyed, and the original tab is still
+  // closed as part of expanding the side panel.
+  EXPECT_FALSE(side_panel_contents);
+  EXPECT_EQ(tab_strip_model.count(), 0);
 }
 #endif
 
@@ -4241,7 +4637,7 @@ TEST_F(ContextualTasksUiServiceTest,
   EXPECT_CALL(*aim_eligibility_service_, IsCobrowseEligible())
       .WillRepeatedly(Return(false));
 
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
   EXPECT_CALL(*service_for_nav_, LoadUrlInWebContents(_, _)).Times(0);
 
@@ -4826,7 +5222,7 @@ TEST_F(ContextualTasksUiServiceTest, SearchResultsLink_HandledAsThreadLink) {
       .WillOnce(testing::InvokeWithoutArgs(&run_loop, &base::RunLoop::Quit));
   EXPECT_CALL(*service_for_nav_, OnSearchResultsNavigationInSidePanel(_, _))
       .Times(0);
-  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _))
+  EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
   EXPECT_TRUE(service_for_nav_->HandleNavigationImpl(
       CreateOpenUrlParams(navigated_url, true), outer_contents, nullptr,
@@ -4884,8 +5280,9 @@ TEST_F(ContextualTasksUiServiceTest,
       .WillOnce(Return(task));
 
   base::WeakPtrFactory weak_factory(&tab);
-  real_service_->OnNavigationToAiPageIntercepted(intercepted_url,
-                                                 weak_factory.GetWeakPtr(), false);
+  real_service_->OnNavigationToAiPageIntercepted(
+      intercepted_url, weak_factory.GetWeakPtr(), false,
+      ui::PAGE_TRANSITION_LINK);
 
   // Verify that the entry point was set to
   // DESKTOP_CHROME_COBROWSE_OMNIBOX_TAB_SEARCH.
@@ -4934,8 +5331,9 @@ TEST_F(ContextualTasksUiServiceTest,
       .WillOnce(Return(task));
 
   base::WeakPtrFactory weak_factory(&tab);
-  real_service_->OnNavigationToAiPageIntercepted(intercepted_url,
-                                                 weak_factory.GetWeakPtr(), false);
+  real_service_->OnNavigationToAiPageIntercepted(
+      intercepted_url, weak_factory.GetWeakPtr(), false,
+      ui::PAGE_TRANSITION_LINK);
 
   // Verify that the entry point remains UNKNOWN.
   EXPECT_EQ(real_service_->GetInitialEntryPointForTask(task.GetTaskId()),
@@ -4989,8 +5387,9 @@ TEST_F(ContextualTasksUiServiceTest,
       .WillOnce(Return(task));
 
   base::WeakPtrFactory weak_factory(&tab);
-  real_service_->OnNavigationToAiPageIntercepted(intercepted_url,
-                                                 weak_factory.GetWeakPtr(), false);
+  real_service_->OnNavigationToAiPageIntercepted(
+      intercepted_url, weak_factory.GetWeakPtr(), false,
+      ui::PAGE_TRANSITION_LINK);
 
   // Verify that the entry point remains UNKNOWN because the feature is
   // disabled.
@@ -5017,7 +5416,7 @@ TEST_F(ContextualTasksUiServiceTest,
   GURL target_url("https://target.example.com/");
   content::OpenURLParams params =
       content::OpenURLParams::CreateBrowserInitiated(
-          target_url, WindowOpenDisposition::NEW_FOREGROUND_TAB,
+          target_url, WindowOpenDisposition::kNewForegroundTab,
           ui::PAGE_TRANSITION_LINK);
 
   real_service_->OpenUrlForTesting(params, blink::mojom::WindowFeatures(),
@@ -5166,5 +5565,62 @@ TEST_F(ContextualTasksUiServiceTest,
 
   real_service_->DestroyClosedSidePanel(&mock_browser_window);
 }
+
+#if !BUILDFLAG(IS_ANDROID)
+TEST_F(ContextualTasksUiServiceTest, SidePanelUrlChangesSyncStaleCsParam) {
+  ThemeService* theme_service =
+      ThemeServiceFactory::GetForProfile(profile_.get());
+  ASSERT_NE(theme_service, nullptr);
+  std::unique_ptr<content::WebContents> panel_contents =
+      content::WebContentsTester::CreateTestWebContents(
+          profile_.get(), content::SiteInstance::Create(profile_.get()));
+  service_for_nav_->SetIsWebContentsInSidePanelForTesting(true);
+  ON_CALL(*aim_eligibility_service_, IsAimUrl(_, _))
+      .WillByDefault(Return(true));
+
+  theme_service->SetBrowserColorScheme(
+      ThemeService::BrowserColorScheme::kLight);
+  const GURL stale_light_url = service_for_nav_->AddRequiredSidePanelUrlChanges(
+      GURL("https://www.google.com/search?udm=50&q=test"),
+      panel_contents.get());
+  std::string cs_value;
+  ASSERT_TRUE(net::GetValueForKeyInQuery(stale_light_url, "cs", &cs_value));
+  ASSERT_EQ(cs_value, "0");
+  EXPECT_FALSE(service_for_nav_->ShouldAddRequiredSidePanelUrlChanges(
+      CreateOpenUrlParams(stale_light_url, /*is_renderer_initiated=*/true),
+      panel_contents.get()));
+
+  theme_service->SetBrowserColorScheme(ThemeService::BrowserColorScheme::kDark);
+  EXPECT_TRUE(service_for_nav_->ShouldAddRequiredSidePanelUrlChanges(
+      CreateOpenUrlParams(stale_light_url, /*is_renderer_initiated=*/true),
+      panel_contents.get()));
+  GURL updated_dark = service_for_nav_->AddRequiredSidePanelUrlChanges(
+      stale_light_url, panel_contents.get());
+  EXPECT_TRUE(net::GetValueForKeyInQuery(updated_dark, "cs", &cs_value));
+  EXPECT_EQ(cs_value, "1");
+  EXPECT_FALSE(service_for_nav_->ShouldAddRequiredSidePanelUrlChanges(
+      CreateOpenUrlParams(updated_dark, /*is_renderer_initiated=*/true),
+      panel_contents.get()));
+
+  theme_service->SetBrowserColorScheme(
+      ThemeService::BrowserColorScheme::kLight);
+  EXPECT_TRUE(service_for_nav_->ShouldAddRequiredSidePanelUrlChanges(
+      CreateOpenUrlParams(updated_dark, /*is_renderer_initiated=*/true),
+      panel_contents.get()));
+  GURL updated_light = service_for_nav_->AddRequiredSidePanelUrlChanges(
+      updated_dark, panel_contents.get());
+  EXPECT_TRUE(net::GetValueForKeyInQuery(updated_light, "cs", &cs_value));
+  EXPECT_EQ(cs_value, "0");
+
+  const GURL signin_url("https://login.corp.google.com/request");
+  EXPECT_EQ(signin_url, service_for_nav_->AddRequiredSidePanelUrlChanges(
+                            signin_url, panel_contents.get()));
+  const GURL captcha_url(
+      "https://www.google.com/sorry/index?continue=https://www.google.com/"
+      "search");
+  EXPECT_EQ(captcha_url, service_for_nav_->AddRequiredSidePanelUrlChanges(
+                             captcha_url, panel_contents.get()));
+}
+#endif  // !BUILDFLAG(IS_ANDROID)
 
 }  // namespace contextual_tasks

@@ -196,6 +196,8 @@ class CONTENT_EXPORT WebContentsViewAura
   FRIEND_TEST_ALL_PREFIXES(WebContentsViewAuraTest,
                            ClampTouchLocationToBrowserObservedPoint);
   FRIEND_TEST_ALL_PREFIXES(WebContentsViewAuraTest,
+                           TouchDragRequiresTouchOnWebContents);
+  FRIEND_TEST_ALL_PREFIXES(WebContentsViewAuraTest,
                            StartDraggingMouseRequiresLeftButton);
   FRIEND_TEST_ALL_PREFIXES(WebContentsViewAuraTest,
                            RefusedDragDoesNotBlockSubsequentDrags);
@@ -444,7 +446,7 @@ class CONTENT_EXPORT WebContentsViewAura
   // Holds the security info for the current drag.
   WebContentsViewDragSecurityInfo drag_security_info_;
 
-  // Responsible for handling gesture-nav and pull-to-refresh UI.
+  // Responsible for handling gesture-nav UI.
   std::unique_ptr<GestureNavSimple> gesture_nav_simple_;
 
   // This is true when the drag is in process from the perspective of this

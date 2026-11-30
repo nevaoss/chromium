@@ -61,6 +61,7 @@
 <translation id="2539705006853443997">{TABS_COUNT,plural, =1{<ph name="TABS_COUNT_ONE" /> တဘ်ကို ခေါက်ပါ။}other{တဘ် <ph name="TABS_COUNT_MANY" /> ခုဖြင့် တဘ်အုပ်စု လျှော့ပြပါ။}}</translation>
 <translation id="2569352796411618312">အကြံပြုချက်- သင်၏တဘ် <ph name="NUMBER_OF_TABS" /> ခုကို အခုတစ်လော အသုံးပြုမထားပါ။ ၎င်းတို့ကို ပိတ်မလား။</translation>
 <translation id="257674075312929031">အုပ်စု</translation>
+<translation id="2628148780487543078">ပင်ထိုးထားသော တဘ်များကိုလည်း ပိတ်ရန်</translation>
 <translation id="2660792762186871190">{NUMBER_OF_TABS,plural, =1{တဘ် <ph name="TABS_COUNT_ONE" /> ခု၊ <ph name="COLOR_NAME" /> ရောင်ဖြင့် တဘ်အုပ်စုကို ပြန်ယူပြီး ဖွင့်ပါ။}other{တဘ် <ph name="TABS_COUNT_MANY" /> ခု၊ <ph name="COLOR_NAME" /> ရောင်ဖြင့် တဘ်အုပ်စုကို ပြန်ယူပြီး ဖွင့်ပါ။}}</translation>
 <translation id="2662028055331606429"><ph name="CURRENT_RATING" />/<ph name="RATING_BASELINE" /> အဆင့်သတ်မှတ်ချက်</translation>
 <translation id="266935134738038806">ဝဘ်ဆိုက်သို့ ဝင်ကြည့်ရန်</translation>
@@ -82,6 +83,7 @@
 <translation id="3051031624272448591">၎င်းတို့ကို မှတ်တမ်းတွင် အချိန်မရွေးပြန်ယူနိုင်သည်</translation>
 <translation id="3052964831964880138"><ph name="PRODUCT_NAME" /> သည် <ph name="PRICE_DROP" /> ဈေးကျသွားသည်</translation>
 <translation id="3078350928901129212"><ph name="COLOR_NAME" /> တဘ်အုပ်စု အရောင်သင်္ကေတ</translation>
+<translation id="3096105664636633011">ဒေါင်လိုက်တဘ်ဘားတန်း အရွယ်ပြင်ရန်</translation>
 <translation id="311432875115153175">တဘ်အုပ်စုစာရင်း ပိတ်လိုက်သည်</translation>
 <translation id="3152596030350326139">တဘ်များကို အလျားလိုက်ပြပါ</translation>
 <translation id="31806439105337256">တဘ်များကို ဒေါင်လိုက်ပြပါ</translation>

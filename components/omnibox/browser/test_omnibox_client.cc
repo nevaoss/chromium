@@ -32,7 +32,7 @@ TestOmniboxClient::TestOmniboxClient()
                   .provider_types =
                       AutocompleteClassifier::DefaultOmniboxProviders()}),
           std::make_unique<TestSchemeClassifier>()),
-      last_log_disposition_(WindowOpenDisposition::UNKNOWN) {}
+      last_log_disposition_(WindowOpenDisposition::kUnknown) {}
 
 TestOmniboxClient::~TestOmniboxClient() {
   autocomplete_classifier_.Shutdown();
@@ -85,6 +85,7 @@ const AutocompleteSchemeClassifier& TestOmniboxClient::GetSchemeClassifier()
 }
 
 AutocompleteClassifier* TestOmniboxClient::GetAutocompleteClassifier() {
+  ++get_autocomplete_classifier_count_;
   return &autocomplete_classifier_;
 }
 

@@ -7,14 +7,14 @@ import 'chrome://new-tab-page/new_tab_page.js';
 import type {NtpSearchboxElement, SearchboxIconElement, SearchboxMatchElement} from 'chrome://new-tab-page/new_tab_page.js';
 import {BrowserProxyImpl, InputSource, MetricsReporterImpl, SearchboxBrowserProxy, SearchboxOverride} from 'chrome://new-tab-page/new_tab_page.js';
 import type {ContextualEntrypointAndMenuElement} from 'chrome://resources/cr_components/composebox/contextual_entrypoint_and_menu.js';
-import {createAutocompleteResultForTesting, createSearchMatchForTesting, createSuggestTemplateInfo} from 'chrome://resources/cr_components/searchbox/searchbox_browser_proxy.js';
+import {createAutocompleteResultForTesting, createSearchMatchForTesting} from 'chrome://resources/cr_components/searchbox/searchbox_browser_proxy.js';
 import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
 import {PageMetricsCallbackRouter} from 'chrome://resources/js/metrics_reporter.mojom-webui.js';
 import {getDeepActiveElement} from 'chrome://resources/js/util.js';
 import {DriveDisclaimerStatus, RenderType, SideType} from 'chrome://resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
 import {SecondaryTextPlacement} from 'chrome://resources/mojo/components/omnibox/browser/suggest_template_info.mojom-webui.js';
 import {assertEquals, assertFalse, assertNotEquals, assertTrue} from 'chrome://webui-test/chai_assert.js';
-import {assertIconMaskImageUrl, assertStyle, createClipboardEvent, createUrlMatch, MockInputState} from 'chrome://webui-test/cr_components/searchbox/searchbox_test_utils.js';
+import {assertIconMaskImageUrl, assertStyle, createClipboardEvent, createSuggestTemplateInfo, createUrlMatch, MockInputState} from 'chrome://webui-test/cr_components/searchbox/searchbox_test_utils.js';
 import {TestSearchboxBrowserProxy} from 'chrome://webui-test/cr_components/searchbox/test_searchbox_browser_proxy.js';
 import {TestMock} from 'chrome://webui-test/test_mock.js';
 import {eventToPromise, isVisible, microtasksFinished} from 'chrome://webui-test/test_util.js';
@@ -172,12 +172,8 @@ suite('SearchboxTest', () => {
     realbox = await createAndAppendRealbox();
     await microtasksFinished();
 
-    const inputWrapper =
-        realbox.shadowRoot.querySelector<HTMLElement>('#inputWrapper');
-    assertTrue(!!inputWrapper);
-    const searchboxInput =
-        realbox.shadowRoot.querySelector<HTMLElement>('#input');
-    assertTrue(!!searchboxInput);
+    const inputWrapper = realbox.$.inputWrapper;
+    const searchboxInput = realbox.$.input;
     const dropdownContainer =
         realbox.shadowRoot.querySelector<HTMLElement>('.dropdownContainer');
 
@@ -224,7 +220,6 @@ suite('SearchboxTest', () => {
     realbox = await createAndAppendRealbox();
 
     const faviconImage = realbox.$.input.$.icon.$.faviconImage;
-    assertTrue(!!faviconImage);
 
     const loadPromise = eventToPromise('load', faviconImage);
     faviconImage.dispatchEvent(new Event('load'));
@@ -670,6 +665,15 @@ suite('SearchboxTest', () => {
         // Mock image finishing loading, which should remove the temporary
         // background color.
         const image = matchEls[1]!.$.icon.$.image;
+        // The real image request may still be pending; it fails in browser
+        // tests, which have no external network access. Let it settle first so
+        // that its result can't override the mocked load below.
+        if (!image.hidden && !image.naturalWidth) {
+          await Promise.race([
+            eventToPromise('load', image),
+            eventToPromise('error', image),
+          ]);
+        }
         const loadPromise = eventToPromise('load', image);
         image.dispatchEvent(new Event('load'));
         await loadPromise;
@@ -721,12 +725,10 @@ suite('SearchboxTest', () => {
             hasEntityImage: boolean, expectUseIconImg: boolean,
             expectedSrc: string|null) {
           const icon = getIcon(element!);
-          assertTrue(!!icon.$.icon, 'Icon element does not exists');
           assertEquals(
               isVisible(icon.$.icon), !expectUseIconImg && !hasEntityImage,
               'Icon visibility is incorrect');
 
-          assertTrue(!!icon.$.iconImg, 'Icon image element does not exist');
           assertEquals(
               isVisible(icon.$.iconImg), expectUseIconImg && !hasEntityImage,
               'Icon image visibility is incorrect');
@@ -749,7 +751,6 @@ suite('SearchboxTest', () => {
 
           const icon = getIcon(element!);
           const iconImg = icon.$.iconImg;
-          assertTrue(!!iconImg);
           const loadPromise = eventToPromise('load', iconImg);
           iconImg.dispatchEvent(new Event('load'));
           await loadPromise;
@@ -920,10 +921,8 @@ suite('SearchboxTest', () => {
     assertEquals(2, matchEls.length);
 
     let faviconImage = matchEls[0]!.$.icon.$.faviconImage;
-    assertTrue(!!faviconImage);
 
     let vectorIcon = matchEls[0]!.$.icon.$.icon;
-    assertTrue(!!vectorIcon);
 
     let loadPromise = eventToPromise('load', faviconImage);
     faviconImage.dispatchEvent(new Event('load'));
@@ -936,10 +935,8 @@ suite('SearchboxTest', () => {
     assertFalse(isVisible(vectorIcon));
 
     faviconImage = matchEls[1]!.$.icon.$.faviconImage;
-    assertTrue(!!faviconImage);
 
     vectorIcon = matchEls[1]!.$.icon.$.icon;
-    assertTrue(!!vectorIcon);
 
     loadPromise = eventToPromise('load', faviconImage);
     faviconImage.dispatchEvent(new Event('load'));
@@ -962,7 +959,6 @@ suite('SearchboxTest', () => {
     assertEquals('https://helloworld.com', realbox.$.input.inputElement.value);
 
     const realboxIcon = realbox.$.input.$.icon;
-    assertTrue(!!realboxIcon);
 
     loadPromise = eventToPromise('load', realboxIcon.$.faviconImage);
     realboxIcon.$.faviconImage.dispatchEvent(new Event('load'));
@@ -1354,11 +1350,13 @@ suite('SearchboxTest', () => {
 
         assertFalse(realbox.shareTabsFlyoutOpen);
 
+        // `openTabPicker()` opens the context menu, and an OS-generated window
+        // blur or resize would close it and reset `shareTabsFlyoutOpen`, so
+        // assert right away instead of yielding to the event loop first.
         await realbox.handleFuseboxAction(createFuseboxAction({
           preselectedInputSource: InputSource.kInputSourceTabPicker,
           searchboxOverride: SearchboxOverride.kRealbox,
         }));
-        await microtasksFinished();
 
         assertTrue(realbox.shareTabsFlyoutOpen);
       });

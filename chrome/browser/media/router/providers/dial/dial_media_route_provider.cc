@@ -72,7 +72,6 @@ void DialMediaRouteProvider::Init(
 
 DialMediaRouteProvider::~DialMediaRouteProvider() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  CHECK(media_sink_queries_.empty(), base::NotFatalUntil::M161);
   media_sink_service_->RemoveObserver(this);
 }
 

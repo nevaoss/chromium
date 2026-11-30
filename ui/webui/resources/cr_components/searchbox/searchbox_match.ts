@@ -13,8 +13,8 @@ import type {PropertyValues} from '//resources/lit/v3_0/lit.rollup.js';
 import {NavigationPredictor} from '//resources/mojo/components/omnibox/browser/omnibox.mojom-webui.js';
 import type {AutocompleteMatch, OmniboxPopupSelection, PageHandlerInterface} from '//resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
 import {KeywordActivationMethod, KeywordType, SelectionLineState, SideType} from '//resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
-import type {ACMatchClassification} from '//resources/mojo/components/omnibox/browser/suggest_template_info.mojom-webui.js';
-import {SecondaryTextPlacement} from '//resources/mojo/components/omnibox/browser/suggest_template_info.mojom-webui.js';
+import type {FormattedString, FormattedStringFragment} from '//resources/mojo/components/omnibox/browser/suggest_template_info.mojom-webui.js';
+import {ColorType, SecondaryTextPlacement} from '//resources/mojo/components/omnibox/browser/suggest_template_info.mojom-webui.js';
 
 import {createAutocompleteMatch, SearchboxBrowserProxy} from './searchbox_browser_proxy.js';
 import type {SearchboxIconElement} from './searchbox_icon.js';
@@ -23,20 +23,6 @@ import {getHtml} from './searchbox_match.html.js';
 import {mojoTimeTicks} from './utils.js';
 
 
-
-// clang-format off
-/**
- * Bitmap used to decode the value of ACMatchClassification style
- * field.
- * See components/omnibox/browser/autocomplete_match.h.
- */
-enum AcMatchClassificationStyle {
-  NONE = 0,
-  URL =   1 << 0,  // A URL.
-  MATCH = 1 << 1,  // A match for the user's search term.
-  DIM =   1 << 2,  // A "helper text".
-}
-// clang-format on
 
 const ENTITY_MATCH_TYPE: string = 'search-suggest-entity';
 
@@ -94,7 +80,11 @@ export class SearchboxMatchElement extends CrLitElement {
         reflect: true,
       },
 
-      showContextualDescription: {
+      /**
+       * Whether the secondary text is only shown while the match is selected
+       * or hovered.
+       */
+      showSecondaryTextOnlyOnSelection: {
         type: Boolean,
         reflect: true,
       },
@@ -152,11 +142,6 @@ export class SearchboxMatchElement extends CrLitElement {
       // Private properties
       //========================================================================
 
-      isContextualSuggestion_: {
-        type: Boolean,
-        reflect: true,
-      },
-
       isTopChromeSearchbox_: {
         type: Boolean,
         reflect: true,
@@ -195,7 +180,7 @@ export class SearchboxMatchElement extends CrLitElement {
 
   override accessor ariaLabel: string = '';
   accessor hasAction: boolean = false;
-  accessor showContextualDescription: boolean = false;
+  accessor showSecondaryTextOnlyOnSelection: boolean = false;
   accessor hasImage: boolean = false;
   accessor hasKeywordChip: boolean = false;
   accessor isEntitySuggestion: boolean = false;
@@ -208,7 +193,6 @@ export class SearchboxMatchElement extends CrLitElement {
   accessor showEllipsis: boolean = false;
   accessor virtualFocusEnabled: boolean = false;
   accessor resultSequenceId: number = 0;
-  private accessor isContextualSuggestion_: boolean = false;
   private accessor isTopChromeSearchbox_: boolean =
       loadTimeData.getBoolean('isTopChromeSearchbox');
   private accessor isLensSearchbox_: boolean =
@@ -244,7 +228,8 @@ export class SearchboxMatchElement extends CrLitElement {
       this.hasAction = this.computeHasAction_();
       this.hasKeywordChip = this.computeHasKeywordChip_();
       this.hasImage = this.computeHasImage_();
-      this.isContextualSuggestion_ = this.computeIsContextualSuggestion_();
+      this.showSecondaryTextOnlyOnSelection =
+          this.match.showSecondaryTextOnlyOnSelection;
       this.isEntitySuggestion = this.computeIsEntitySuggestion_();
       this.secondaryTextPlacement = this.computeSecondaryTextPlacement_();
       this.removeButtonAriaLabel_ = this.computeRemoveButtonAriaLabel_();
@@ -271,37 +256,11 @@ export class SearchboxMatchElement extends CrLitElement {
         'mousedown', (event) => this.onMatchMouseDown_(event));
   }
 
-  override updated(changedProperties: PropertyValues<this>) {
-    super.updated(changedProperties);
-    if (changedProperties.has('selection') || changedProperties.has('match')) {
-      this.updateAriaLabel_();
-    }
-    // Virtual focus selection changes are narrated by the hosting searchbox's
-    // input (see `SearchboxMixin.getSelectionA11yLabel()`), so this match must
-    // not announce them too.
-  }
-
-  private updateAriaLabel_() {
-    if (!this.virtualFocusEnabled) {
-      return;
-    }
-
-    const state = this.selection.state;
-    if (this.selection.line === this.matchIndex) {
-      if (state === SelectionLineState.kNormal) {
-        this.ariaLabel = this.computeAriaLabel_();
-      } else if (state === SelectionLineState.kKeywordMode) {
-        this.ariaLabel = this.match.keywordModel?.chipA11y || '';
-      } else if (state === SelectionLineState.kFocusedButtonAction) {
-        const action = this.match.actions[this.selection.actionIndex];
-        this.ariaLabel = action ? action.a11yLabel : '';
-      } else if (state === SelectionLineState.kFocusedButtonRemoveSuggestion) {
-        this.ariaLabel = this.removeButtonAriaLabel_ || '';
-      }
-    } else {
-      this.ariaLabel = this.computeAriaLabel_();
-    }
-  }
+  // Note: the `aria-label` is the match's own label and does not follow the
+  // virtual focus selection. Virtual focus selection changes, including those
+  // onto this match's buttons, are narrated by the hosting searchbox (see
+  // `SearchboxMixin.narrateSelection()`), so this match must not announce them
+  // too, by any means.
 
   //============================================================================
   // Event handlers
@@ -418,9 +377,9 @@ export class SearchboxMatchElement extends CrLitElement {
   }
 
   /**
-   * Sanitizes .innerHTML from `renderTextWithClassifications_()` through
+   * Sanitizes .innerHTML from `renderFormattedString_()` through
    * `sanitizeInnerHtml` to ensure it only contains allowed tags.
-   * @param innerHtml The .innerHTML from `renderTextWithClassifications_()`
+   * @param innerHtml The .innerHTML from `renderFormattedString_()`
    * @return Sanitized TrustedHTML safe for rendering
    */
   private sanitizeInnerHtml_(innerHtml: string): TrustedHTML {
@@ -438,21 +397,17 @@ export class SearchboxMatchElement extends CrLitElement {
     }
     // See //components/omnibox/browser/suggest_template_info_mojo_utils.cc
     return this.sanitizeInnerHtml_(
-        this.renderTextWithClassifications_(
-                this.getMatchPrimaryText_(),
-                this.getMatchPrimaryTextClassifications_())
+        this.renderFormattedString_(this.match.suggestTemplate.primaryText)
             .innerHTML);
   }
 
   private computeSecondaryTextHtml_(): TrustedHTML {
-    if (!this.match) {
+    const secondaryText = this.match?.suggestTemplate.secondaryText;
+    if (!secondaryText) {
       return window.trustedTypes!.emptyHTML;
     }
     return this.sanitizeInnerHtml_(
-        this.renderTextWithClassifications_(
-                this.getMatchSecondaryText_(),
-                this.getMatchSecondaryTextClassifications_())
-            .innerHTML);
+        this.renderFormattedString_(secondaryText).innerHTML);
   }
 
   private computeHasAction_() {
@@ -465,10 +420,6 @@ export class SearchboxMatchElement extends CrLitElement {
 
   private computeHasImage_(): boolean {
     return this.match && !!this.match.suggestTemplate.image?.url;
-  }
-
-  private computeIsContextualSuggestion_(): boolean {
-    return this.match.isContextualSuggestion;
   }
 
   private computeIsEntitySuggestion_(): boolean {
@@ -523,20 +474,31 @@ export class SearchboxMatchElement extends CrLitElement {
   }
 
   /**
-   * Decodes the AcMatchClassificationStyle entries encoded in the given
-   * ACMatchClassification style field, maps each entry to a CSS
-   * class and returns them.
+   * Maps the color and weight of a FormattedString fragment to CSS classes.
+   * Each suggest color gets a class named after the color token it maps to.
+   * Other colors get no class and keep the default color.
    */
-  private convertClassificationStyleToCssClasses_(style: number): string[] {
+  private getFragmentCssClasses_(fragment: FormattedStringFragment): string[] {
     const classes = [];
-    if (style & AcMatchClassificationStyle.DIM) {
-      classes.push('dim');
+    switch (fragment.color) {
+      case ColorType.kSuggestQueryText:
+        classes.push('color-on-surface');
+        break;
+      case ColorType.kSuggestHintText:
+        classes.push('color-on-surface-subtle');
+        break;
+      case ColorType.kSuggestActionHigh:
+        classes.push('color-primary');
+        // The URL layout rules key on `url`. Only URLs get ACTION_HIGH for now,
+        // so ACTION_HIGH text gets `url` too.
+        // TODO(crbug.com/574634127): Mark URLs without relying on the color.
+        classes.push('url');
+        break;
+      default:
+        break;
     }
-    if (style & AcMatchClassificationStyle.MATCH) {
+    if (fragment.isBolded) {
       classes.push('match');
-    }
-    if (style & AcMatchClassificationStyle.URL) {
-      classes.push('url');
     }
     return classes;
   }
@@ -551,59 +513,43 @@ export class SearchboxMatchElement extends CrLitElement {
   }
 
   /**
-   * Renders |text| based on the given ACMatchClassification(s)
-   * Each classification contains an 'offset' and an encoded list of styles for
-   * styling a substring starting with the 'offset' and ending with the next.
+   * Renders the text of `formattedString` based on its fragments. Each
+   * fragment styles the text from its `startIndex` up to the next fragment's
+   * `startIndex`, or to the end of the text for the last one.
    * @return A <span> with <span> children for each styled substring.
    */
-  private renderTextWithClassifications_(
-      text: string, classifications: ACMatchClassification[]): Element {
+  private renderFormattedString_(formattedString: FormattedString): Element {
+    const {text, fragments} = formattedString;
     const container = document.createElement('span');
 
-    // If no classifications are provided, render the entire text unstyled.
-    if (classifications.length === 0) {
+    // If no fragments are provided, render the entire text unstyled.
+    if (fragments.length === 0) {
       container.appendChild(this.createSpanWithClasses_(text, []));
       return container;
     }
 
-    // If the first classification doesn't start at 0, render the prefix text
-    // unstyled. `AutocompleteMatch::ValidateClassifications()` guarantees the
-    // first offset is 0, however this is only validated in debug builds.
-    const firstClassification = classifications[0]!;
-    if (firstClassification.offset > 0) {
-      const prefix = text.substring(0, firstClassification.offset);
+    // If the first fragment doesn't start at 0, render the prefix text
+    // unstyled.
+    const firstFragment = fragments[0]!;
+    if (firstFragment.startIndex > 0) {
+      const prefix = text.substring(0, firstFragment.startIndex);
       container.appendChild(this.createSpanWithClasses_(prefix, []));
     }
 
-    classifications.map(({offset, style}, index) => {
-      // Each classification defines a region from its offset to the next
-      // classification's offset or end of string for the last one. This covers
-      // the entire string with no gaps.
-      const nextOffset = index + 1 < classifications.length ?
-          classifications[index + 1]!.offset :
+    fragments.forEach((fragment, index) => {
+      const nextStartIndex = index + 1 < fragments.length ?
+          fragments[index + 1]!.startIndex :
           text.length;
-      const subString = text.substring(offset, nextOffset);
-      const classes = this.convertClassificationStyleToCssClasses_(style);
+      const subString = text.substring(fragment.startIndex, nextStartIndex);
+      const classes = this.getFragmentCssClasses_(fragment);
       container.appendChild(this.createSpanWithClasses_(subString, classes));
     });
 
     return container;
   }
 
-  private getMatchPrimaryText_(): string {
-    return this.match ? this.match.suggestTemplate.primaryText : '';
-  }
-
   private getMatchSecondaryText_(): string {
-    return this.match ? this.match.suggestTemplate.secondaryText : '';
-  }
-
-  private getMatchPrimaryTextClassifications_(): ACMatchClassification[] {
-    return this.match ? this.match.suggestTemplate.primaryTextClass : [];
-  }
-
-  private getMatchSecondaryTextClassifications_(): ACMatchClassification[] {
-    return this.match ? this.match.suggestTemplate.secondaryTextClass : [];
+    return this.match?.suggestTemplate.secondaryText?.text ?? '';
   }
 
   protected getFocusIndicatorCssClass_(): string {

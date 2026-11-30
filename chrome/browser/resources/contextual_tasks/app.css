@@ -219,7 +219,7 @@
 
   /* Panel surface colors */
   --search-background-color: var(--surface-background-color);
-  --search-background-color-rgb: 34, 36, 42;
+  --search-background-color-rgb: 34, 36, 43;
 
   /* Composebox colors */
   --color-sds-comp-input-aim-action-neutral-dark: #2a2b36;
@@ -708,12 +708,6 @@ error-page {
 :host([is-zero-state_]) #composeboxHeaderWrapper {
   display: flex;
   opacity: 0;
-}
-
-:host([is-initial-frame-load_]:not([is-shown-in-tab_])) #composebox,
-:host([is-initial-frame-load_]:not([is-shown-in-tab_])) #composeboxHeaderWrapper {
-  visibility: hidden;
-  pointer-events: none;
 }
 
 @keyframes zero-state-header-text {

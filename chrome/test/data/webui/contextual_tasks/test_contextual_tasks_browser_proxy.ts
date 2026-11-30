@@ -191,6 +191,7 @@ class TestContextualTasksPageHandler extends TestBrowserProxy implements
   private isAiPageResult_: boolean = false;
   private isPendingErrorPageMap_: {[key: string]: boolean} = {};
   private isInZeroState_: boolean = false;
+  private movedToNewThread_: boolean = false;
 
 
   constructor(url: string, page: MockPage) {
@@ -206,6 +207,7 @@ class TestContextualTasksPageHandler extends TestBrowserProxy implements
       'isEmbeddedPageErrorDocument',
       'isShownInTab',
       'isZeroState',
+      'moveActiveTabToNewThreadIfShared',
       'onboardingTooltipDismissed',
       'askGTooltipDismissed',
       'onContextMenuOpened',
@@ -234,6 +236,15 @@ class TestContextualTasksPageHandler extends TestBrowserProxy implements
   getThreadUrl() {
     this.methodCalled('getThreadUrl');
     return Promise.resolve({url: this.url_ as unknown as Url});
+  }
+
+  setMovedToNewThread(moved: boolean) {
+    this.movedToNewThread_ = moved;
+  }
+
+  moveActiveTabToNewThreadIfShared() {
+    this.methodCalled('moveActiveTabToNewThreadIfShared');
+    return Promise.resolve({moved: this.movedToNewThread_});
   }
 
   getUrlForTask(uuid: Uuid) {
@@ -456,7 +467,7 @@ export class TestExtensionPageHandler extends TestBrowserProxy implements
     return Promise.resolve();
   }
 
-  getHandshakeMessage() {
+  getHandshakeMessage(_documentId: string|null = null) {
     this.methodCalled('getHandshakeMessage');
     return Promise.resolve({
       message: {
@@ -468,7 +479,7 @@ export class TestExtensionPageHandler extends TestBrowserProxy implements
     });
   }
 
-  onWebviewMessage(message: number[]) {
+  onWebviewMessage(message: number[], _documentId: string|null = null) {
     this.methodCalled('onWebviewMessage', message);
   }
 

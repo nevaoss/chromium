@@ -142,8 +142,6 @@ void SetRuntimeFeaturesFromChromiumFeatures() {
           {wf::EnableLocalResourceCodeCache,
            blink::features::kLocalResourceCodeCache},
 #endif
-          {wf::EnableCompositeBGColorAnimation,
-           features::kCompositeBGColorAnimation},
           {wf::EnableDigitalGoods, features::kDigitalGoodsApi,
            kSetOnlyIfOverridden},
           {wf::EnableDocumentPolicyNegotiation,
@@ -276,6 +274,7 @@ void SetRuntimeFeaturesFromChromiumFeatures() {
           // override still takes precedence, since it is applied afterwards by
           // UpdateStatusFromBaseFeatures().
           {"DeclarativeWebMCP", blink::features::kWebMCP, kSetOnlyIfOverridden},
+          {"DeviceBoundSessionJsApi", features::kDeviceBoundSessionJsApi},
           {"DocumentPolicyIncludeJSCallStacksInCrashReports",
            blink::features::kDocumentPolicyIncludeJSCallStacksInCrashReports,
            kSetOnlyIfOverridden},
@@ -306,8 +305,6 @@ void SetRuntimeFeaturesFromChromiumFeatures() {
           {"ExperimentalMachineLearningNeuralNetwork",
            webnn::mojom::features::kExperimentalWebMachineLearningNeuralNetwork,
            kSetOnlyIfOverridden},
-          {"RequestStorageAccessFor",
-           content_settings::features::kStorageAccessAPIRelatedWebsiteSets},
           {"LocalNetworkAccessPermissionPolicy",
            network::features::kLocalNetworkAccessChecks}};
   for (const auto& mapping : runtime_feature_name_to_chromium_feature_mapping) {
@@ -433,8 +430,10 @@ void SetCustomizedRuntimeFeaturesFromCombinedArgs(
   // content. See HTMLElement::showUnboundedElement().
   if (base::android::android_info::sdk_int() <
       base::android::android_info::SDK_VERSION_U) {
-    // UnboundedElement is implied_by UnsafeUnboundedElementOnTheOpenWeb, so
-    // both have to be disabled for UnboundedElementEnabled() to return false.
+    // UnboundedElement is implied_by UnsafeUnboundedElementOnTheOpenWeb,
+    // which is implied_by UnsafeEscapingUnboundedElementOnTheOpenWeb, so they
+    // all have to be disabled for UnboundedElementEnabled() to return false.
+    WebRuntimeFeatures::EnableUnsafeEscapingUnboundedElementOnTheOpenWeb(false);
     WebRuntimeFeatures::EnableUnsafeUnboundedElementOnTheOpenWeb(false);
     WebRuntimeFeatures::EnableUnboundedElement(false);
   }

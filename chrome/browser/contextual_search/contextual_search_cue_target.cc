@@ -33,7 +33,6 @@
 #include "chrome/browser/sync/sync_service_factory.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/contextual_search/desktop_query_contextualizer_delegate.h"
-#include "chrome/browser/ui/tabs/public/tab_features.h"
 #include "components/contextual_search/contextual_search_context_controller.h"
 #include "components/contextual_search/contextual_search_metrics_recorder.h"
 #include "components/contextual_search/contextual_search_service.h"
@@ -71,7 +70,7 @@ void ContextualSearchCueTarget::Register(tabs::TabInterface& tab) {
       << "Contextual search contextual cue not yet implemented for Android.";
 #else
   auto* contextual_cueing_controller =
-      tab.GetTabFeatures()->contextual_cueing_controller();
+      contextual_cueing::ContextualCueingController::From(&tab);
   CHECK(contextual_cueing_controller);
   contextual_cueing_controller->RegisterCueTarget(
       contextual_cueing::CueTargetType::kContextualSearch,
@@ -260,8 +259,8 @@ void ContextualSearchCueTarget::OnAnchoredMessageClicked(
   auto config_params =
       std::make_unique<ContextualSearchContextController::ConfigParams>();
   session_handle_ = service->CreateSession(
-      std::move(config_params), ContextualSearchSource::kContextualTasks,
-      lens::LensOverlayInvocationSource::kAppMenu);
+      std::move(config_params), ContextualSearchSource::kContextualCue,
+      lens::LensOverlayInvocationSource::kContextualCue);
   if (!session_handle_) {
     return;
   }
@@ -343,7 +342,10 @@ void ContextualSearchCueTarget::OnContextualizationComplete(
   request_info->query_start_time = base::Time::Now();
   request_info->search_url_type =
       ContextualSearchContextController::SearchUrlType::kAim;
-  request_info->invocation_source = lens::LensOverlayInvocationSource::kAppMenu;
+  request_info->aim_entry_point =
+      omnibox::ChromeAimEntryPoint::DESKTOP_CHROME_CONTEXTUAL_CUE;
+  request_info->invocation_source =
+      lens::LensOverlayInvocationSource::kContextualCue;
 
   active_session_handle->CreateSearchUrl(
       std::move(request_info),

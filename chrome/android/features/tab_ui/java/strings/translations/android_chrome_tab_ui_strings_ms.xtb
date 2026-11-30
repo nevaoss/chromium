@@ -61,6 +61,7 @@
 <translation id="2539705006853443997">{TABS_COUNT,plural, =1{Runtuhkan <ph name="TABS_COUNT_ONE" /> tab.}other{Runtuhkan kumpulan tab dengan <ph name="TABS_COUNT_MANY" /> tab.}}</translation>
 <translation id="2569352796411618312">Cadangan: <ph name="NUMBER_OF_TABS" /> daripada tab anda sudah lama tidak digunakan. Tutup tab?</translation>
 <translation id="257674075312929031">Kumpulan</translation>
+<translation id="2628148780487543078">Tutup tab tersemat juga</translation>
 <translation id="2660792762186871190">{NUMBER_OF_TABS,plural, =1{Pulihkan dan buka kumpulan tab dengan <ph name="TABS_COUNT_ONE" /> tab, warna <ph name="COLOR_NAME" />.}other{Pulihkan dan buka kumpulan tab dengan <ph name="TABS_COUNT_MANY" /> tab, warna <ph name="COLOR_NAME" />.}}</translation>
 <translation id="2662028055331606429">Rating <ph name="CURRENT_RATING" />/<ph name="RATING_BASELINE" /></translation>
 <translation id="266935134738038806">Lawati laman</translation>
@@ -82,6 +83,7 @@
 <translation id="3051031624272448591">Anda boleh mendapatkan semula tab melalui sejarah pada bila-bila masa</translation>
 <translation id="3052964831964880138"><ph name="PRICE_DROP" /> penurunan harga pada <ph name="PRODUCT_NAME" /></translation>
 <translation id="3078350928901129212">Ikon warna kumpulan tab <ph name="COLOR_NAME" /></translation>
+<translation id="3096105664636633011">Ubah saiz rel tab menegak</translation>
 <translation id="311432875115153175">Senarai kumpulan tab ditutup</translation>
 <translation id="3152596030350326139">Tunjukkan tab secara mendatar</translation>
 <translation id="31806439105337256">Tunjukkan tab secara menegak</translation>

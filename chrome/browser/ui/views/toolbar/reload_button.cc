@@ -63,7 +63,8 @@ ReloadButton::ReloadButton(
                                         base::Unretained(this)),
                     CreateMenuModel(),
                     nullptr),
-      metrics_recorder_(std::make_unique<WaapUIMetricsRecorder>(profile)),
+      metrics_recorder_(
+          profile ? std::make_unique<WaapUIMetricsRecorder>(profile) : nullptr),
       command_updater_(command_updater),
       reload_icon_(features::IsRoundedIconsEnabled()
                        ? vector_icons::kRefreshIcon
@@ -169,18 +170,6 @@ bool ReloadButton::ShouldShowMenu() {
 void ReloadButton::ShowDropDownMenu(ui::mojom::MenuSourceType source_type) {
   ToolbarButton::ShowDropDownMenu(source_type);  // Blocks.
   ChangeMode(intended_mode_, true);
-}
-
-bool ReloadButton::IsCommandIdChecked(int command_id) const {
-  return false;
-}
-
-bool ReloadButton::IsCommandIdEnabled(int command_id) const {
-  return true;
-}
-
-bool ReloadButton::IsCommandIdVisible(int command_id) const {
-  return true;
 }
 
 bool ReloadButton::GetAcceleratorForCommandId(
@@ -322,12 +311,14 @@ void ReloadButton::ButtonPressed(const ui::Event& event) {
 
   ClearPendingMenu();
 
-  metrics_recorder_->OnButtonPressedStart(event);
+  if (metrics_recorder_) {
+    metrics_recorder_->OnButtonPressedStart(event);
+  }
 
   if (visible_mode_ == Mode::kStop) {
     if (command_updater_) {
       command_updater_->ExecuteCommandWithDisposition(
-          IDC_STOP, WindowOpenDisposition::CURRENT_TAB);
+          IDC_STOP, WindowOpenDisposition::kCurrentTab);
     }
     // The user has clicked, so we can feel free to update the button, even if
     // the mouse is still hovering.
@@ -359,7 +350,9 @@ void ReloadButton::ButtonPressed(const ui::Event& event) {
     animate_transitions_ = true;
 
     ExecuteBrowserCommand(command, flags);
-    metrics_recorder_->DidExecuteReloadCommand(base::TimeTicks::Now());
+    if (metrics_recorder_) {
+      metrics_recorder_->DidExecuteReloadCommand(base::TimeTicks::Now());
+    }
     ++testing_reload_count_;
   }
 }

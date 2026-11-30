@@ -8,7 +8,6 @@
 
 #import "base/check_deref.h"
 #import "base/feature_list.h"
-#import "base/ios/ios_util.h"
 #import "components/prefs/pref_service.h"
 #import "components/universal_optout/features.h"
 #import "ios/chrome/app/tests_hook.h"
@@ -20,28 +19,7 @@
 #import "ios/web/public/extension/extension_controller.h"
 #import "ios/web/public/web_client.h"
 
-// static
-ExtensionService* ExtensionServiceFactory::GetForProfile(ProfileIOS* profile) {
-  return GetInstance()->GetServiceForProfileAs<ExtensionService>(
-      profile, /*create=*/true);
-}
-
-// static
-ExtensionServiceFactory* ExtensionServiceFactory::GetInstance() {
-  static base::NoDestructor<ExtensionServiceFactory> instance;
-  return instance.get();
-}
-
 namespace {
-
-// Returns whether the current OS version is supported. The GPC extension is
-// only supported on iOS versions between iOS 18.4 and iOS 27.
-bool IsSupportedOS() {
-  if (@available(iOS 18.4, *)) {
-    return !base::ios::IsRunningOnIOS27OrLater();
-  }
-  return false;
-}
 
 std::unique_ptr<KeyedService> BuildExtensionService(ProfileIOS* profile) {
   // Give the opportunity for the test hook to override the factory from
@@ -53,7 +31,7 @@ std::unique_ptr<KeyedService> BuildExtensionService(ProfileIOS* profile) {
   const bool is_silent =
       universal_optout::features::IsUniversalOptOutExtensionSilentEnabled();
 
-  if (!is_silent && !IsSupportedOS()) {
+  if (!is_silent && !universal_optout::IsGPCExtensionEnabled(profile)) {
     return nullptr;
   }
 
@@ -63,9 +41,6 @@ std::unique_ptr<KeyedService> BuildExtensionService(ProfileIOS* profile) {
   const web::UniversalOptOutState opt_out_state =
       universal_optout::GetUniversalOptOutState(profile->GetPrefs(),
                                                 optout_service);
-  if (!is_silent && opt_out_state == web::UniversalOptOutState::kNotEligible) {
-    return nullptr;
-  }
 
   if (@available(iOS 18.4, *)) {
     std::unique_ptr<web::ExtensionController> extension_controller =
@@ -89,15 +64,15 @@ ExtensionServiceFactory::GetDefaultFactory() {
   return base::BindOnce(&BuildExtensionService);
 }
 
-ExtensionServiceFactory::ExtensionServiceFactory()
-    : ProfileKeyedServiceFactoryIOS("ExtensionService",
-                                    ProfileSelection::kRedirectedInIncognito,
-                                    ServiceCreation::kCreateWithProfile,
-                                    TestingCreation::kNoServiceForTests) {
+ExtensionServiceFactory::ExtensionServiceFactory(PassKey key)
+    : TypedProfileKeyedServiceFactoryIOS(
+          std::move(key),
+          "ExtensionService",
+          ProfileSelection::kRedirectedInIncognito,
+          ServiceCreation::kCreateWithProfile,
+          TestingCreation::kNoServiceForTests) {
   DependsOn(universal_optout::UniversalOptOutServiceFactory::GetInstance());
 }
-
-ExtensionServiceFactory::~ExtensionServiceFactory() = default;
 
 std::unique_ptr<KeyedService> ExtensionServiceFactory::BuildServiceInstanceFor(
     ProfileIOS* profile) const {

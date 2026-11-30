@@ -31,7 +31,6 @@
 #include "base/numerics/safe_conversions.h"
 #include "base/sequence_checker.h"
 #include "base/strings/strcat.h"
-#include "base/strings/string_util.h"
 #include "base/strings/string_view_util.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/task/single_thread_task_runner.h"
@@ -1020,7 +1019,8 @@ void URLLoader::OnReceivedRedirect(net::URLRequest* url_request,
   url_loader_util::SetRequestCredentials(
       redirect_info.new_url, factory_params_->client_security_state,
       request_mode_, request_credentials_mode_, url_request_->initiator(),
-      *url_request_, &origin_access_list_.get());
+      *url_request_, &origin_access_list_.get(),
+      factory_params_->disable_web_security);
 
   // Clear the Cookie header to ensure that cookies passed in through the
   // `ResourceRequest` do not persist across redirects.
@@ -1301,28 +1301,6 @@ void URLLoader::ContinueOnResponseStarted() {
     url_request_->AbortAndCloseConnection();
     DeleteSelf();
     return;
-  }
-
-  // Enforce ad-auction-only signals -- the renderer process isn't allowed
-  // to read auction-only signals for ad auctions; only the browser process
-  // is allowed to read those, and only the browser process can issue trusted
-  // requests.
-  // TODO(crbug.com/40269364): Remove old names once API users have migrated to
-  // new names.
-  if (!factory_params_->is_trusted && response_->headers) {
-    std::optional<std::string> auction_only =
-        response_->headers->GetNormalizedHeader("Ad-Auction-Only");
-    if (!auction_only) {
-      auction_only =
-          response_->headers->GetNormalizedHeader("X-FLEDGE-Auction-Only");
-    }
-    if (auction_only &&
-        base::EqualsCaseInsensitiveASCII(*auction_only, "true")) {
-      CompleteBlockedResponse(net::ERR_BLOCKED_BY_RESPONSE, false);
-      url_request_->AbortAndCloseConnection();
-      DeleteSelf();
-      return;
-    }
   }
 
   // Figure out if we need to sniff (for MIME type detection or for Opaque
@@ -2150,16 +2128,16 @@ void URLLoader::NotifyEarlyResponse(
   DCHECK(headers);
   DCHECK_EQ(headers->response_code(), 103);
 
-  // Calculate IP address space.
   mojom::ParsedHeadersPtr parsed_headers =
       PopulateParsedHeaders(headers.get(), url_request_->url());
+
+  // Calculate IP address space.
   net::IPEndPoint transaction_endpoint;
   bool has_endpoint =
       url_request_->GetTransactionRemoteEndpoint(&transaction_endpoint);
   DCHECK(has_endpoint);
   CalculateClientAddressSpaceParams params{
       .client_address_space_inherited_from_service_worker = std::nullopt,
-      .parsed_headers = &parsed_headers,
       .remote_endpoint = &transaction_endpoint,
   };
   mojom::IPAddressSpace ip_address_space =

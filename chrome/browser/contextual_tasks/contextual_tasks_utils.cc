@@ -41,6 +41,7 @@
 #include "components/lens/contextual_input.h"
 #include "components/omnibox/common/composebox_features.h"
 #include "components/omnibox/common/omnibox_features.h"
+#include "components/sessions/content/session_tab_helper.h"
 #include "components/sessions/core/session_id.h"
 #endif
 #include "chrome/common/webui_url_constants.h"
@@ -51,7 +52,6 @@
 #include "components/contextual_tasks/public/prefs.h"
 #include "components/contextual_tasks/public/utils.h"
 #include "components/omnibox/browser/aim_eligibility_service.h"
-#include "components/omnibox/browser/location_bar_model_util.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_ui.h"
 #include "content/public/browser/web_ui_controller.h"
@@ -194,7 +194,7 @@ bool ShouldUseContextualTasksContextMenuSubmenu(Profile* profile) {
 }
 
 bool CanShareTabContext(Profile* profile) {
-  if (!profile || !IsTabSharingEligible(profile)) {
+  if (!profile || profile->IsOffTheRecord() || !IsTabSharingEligible(profile)) {
     return false;
   }
   return contextual_search::ContextualSearchService::IsContextSharingEnabled(
@@ -339,8 +339,15 @@ CaptureAndUploadTabContext(
                        /*is_tab_suggestion_chip=*/false,
                        browser_window_interface);
 
-  if (omnibox::IsTabDeselectionInComposeboxEnabled()) {
-    session_handle->RemoveDeselectedTab(SessionID::FromSerializedValue(tab_id));
+  if (omnibox::IsTabDeselectionInComposeboxEnabled() ||
+      IsContextualTasksRearchitectureEnabled() ||
+      IsContextualTasksSidePanelRearchitectureEnabled()) {
+    if (content::WebContents* contents = tab->GetContents()) {
+      SessionID session_id = sessions::SessionTabHelper::IdForTab(contents);
+      if (session_id.is_valid()) {
+        session_handle->RemoveDeselectedTab(session_id);
+      }
+    }
   }
 
   if (base::FeatureList::IsEnabled(omnibox::kContextManagementInComposebox) ||
@@ -522,7 +529,7 @@ void SendInjectedInputRemovedUpdate(AimMessagePoster* message_poster,
 
 bool ShouldShowSidePanel() {
 #if BUILDFLAG(IS_ANDROID)
-  return IsAndroidLargeFormFactor() &&
+  return IsAndroidDesktopFormFactor() &&
          !base::FeatureList::IsEnabled(
              kContextualTasksOverrideShowBottomSheetOnLargeScreen);
 #else
@@ -538,24 +545,21 @@ bool IsAndroidMobileFormFactor() {
 #endif
 }
 
-bool IsAndroidLargeFormFactor() {
+bool IsAndroidDesktopFormFactor() {
 #if BUILDFLAG(IS_ANDROID)
-  const ui::DeviceFormFactor form_factor = ui::GetDeviceFormFactor();
-  return form_factor == ui::DEVICE_FORM_FACTOR_TABLET ||
-         form_factor == ui::DEVICE_FORM_FACTOR_DESKTOP;
+  return ui::GetDeviceFormFactor() == ui::DEVICE_FORM_FACTOR_DESKTOP;
 #else
   return false;
 #endif
 }
 
-GURL GetContextualTasksFunctionalURL(content::WebContents* web_contents) {
-  auto* ui = GetWebUiInterface(web_contents);
-  return ui ? ui->GetInnerFrameUrl() : GURL();
-}
-
-GURL GetContextualTasksDisplayURL(content::WebContents* web_contents) {
-  GURL inner_frame_url = GetContextualTasksFunctionalURL(web_contents);
-  return location_bar_model::GetContextualTasksDisplayURL(inner_frame_url);
+bool IsUrlValidForContextSharing(const GURL& url) {
+  if (!url.is_valid() || url.IsAboutBlank()) {
+    return false;
+  }
+  return !url.SchemeIs(content::kChromeUIScheme) &&
+         !url.SchemeIs(content::kChromeUIUntrustedScheme) &&
+         !url.SchemeIs("chrome-extension");
 }
 
 // static

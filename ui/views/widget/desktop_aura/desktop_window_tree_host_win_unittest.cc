@@ -19,6 +19,7 @@
 #include "base/run_loop.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/test/bind.h"
+#include "base/test/metrics/histogram_tester.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/threading/platform_thread.h"
 #include "base/win/windows_version.h"
@@ -213,6 +214,7 @@ class DesktopWindowTreeHostWinRemoteSessionTest
 
 TEST_P(DesktopWindowTreeHostWinRemoteSessionTest, UpdateDisplayAffinity) {
   const RemoteSessionExclusionTestParams& test_params = GetParam();
+  base::HistogramTester histogram_tester;
 
   ::base::test::ScopedFeatureList scoped_feature_list;
   if (test_params.feature_enabled) {
@@ -242,6 +244,15 @@ TEST_P(DesktopWindowTreeHostWinRemoteSessionTest, UpdateDisplayAffinity) {
   HWND hwnd = host_api.GetHWND();
   EXPECT_TRUE(::GetWindowDisplayAffinity(hwnd, &affinity));
 
+  const auto expected_bucket =
+      test_params.expect_exclusion
+          ? DesktopWindowTreeHostWin::DisplayAffinityResult::kSuccess
+          : DesktopWindowTreeHostWin::DisplayAffinityResult::
+                kSkippedRemoteSession;
+  constexpr char kHistogram[] =
+      "Media.DocumentPictureInPicture.Win.DisplayAffinityResult";
+  histogram_tester.ExpectUniqueSample(kHistogram, expected_bucket, 1);
+
   if (test_params.expect_exclusion) {
     if (base::win::GetVersion() >= base::win::Version::WIN10_20H1) {
       EXPECT_EQ(static_cast<DWORD>(WDA_EXCLUDEFROMCAPTURE), affinity);
@@ -251,6 +262,17 @@ TEST_P(DesktopWindowTreeHostWinRemoteSessionTest, UpdateDisplayAffinity) {
   } else {
     EXPECT_EQ(static_cast<DWORD>(WDA_NONE), affinity);
   }
+
+  // Hiding and showing again is the same activation and records nothing new.
+  widget.Hide();
+  widget.Show();
+  histogram_tester.ExpectUniqueSample(kHistogram, expected_bucket, 1);
+
+  // Turning exclusion off and on again on a visible widget is a new
+  // activation.
+  widget.SetExcludeFromScreenCapture(false);
+  widget.SetExcludeFromScreenCapture(true);
+  histogram_tester.ExpectUniqueSample(kHistogram, expected_bucket, 2);
 }
 
 INSTANTIATE_TEST_SUITE_P(
@@ -835,7 +857,6 @@ TEST_F(DesktopWindowTreeHostWinTest, ExcludeContextWindowsFromCapture) {
   Widget::InitParams tooltip_params = CreateParams(
       Widget::InitParams::CLIENT_OWNS_WIDGET, Widget::InitParams::TYPE_TOOLTIP);
   tooltip_params.context = descendant_window;
-  tooltip_params.force_software_compositing = true;
   HWND tooltip_hwnd = InitTestWidget(tooltip_widget, std::move(tooltip_params));
 
   // Verify that the tooltip window's Win32 owner is resolved to parent window.
@@ -844,6 +865,56 @@ TEST_F(DesktopWindowTreeHostWinTest, ExcludeContextWindowsFromCapture) {
   VerifyExclusionPropagation(&parent_widget, tooltip_hwnd);
 
   tooltip_widget.CloseNow();
+  parent_widget.CloseNow();
+}
+
+// Display affinity must not be propagated to hidden owned windows, since that
+// makes DWM draw them as blank rectangles. Chromium widgets pick it up when
+// they are shown.
+TEST_F(DesktopWindowTreeHostWinTest,
+       ExcludeFromCaptureSkipsHiddenOwnedWindows) {
+  Widget parent_widget;
+  HWND parent_hwnd =
+      InitTestWidget(parent_widget,
+                     CreateParams(Widget::InitParams::CLIENT_OWNS_WIDGET,
+                                  Widget::InitParams::TYPE_WINDOW),
+                     /*exclude_capture=*/false);
+
+  // Simulate a hidden non-Chromium window owned by `parent_hwnd` on the UI
+  // thread (e.g. a helper window of a third-party input method).
+  HWND hidden_hwnd =
+      ::CreateWindowExW(0, L"STATIC", L"", WS_POPUP, 0, 0, 100, 100,
+                        parent_hwnd, nullptr, nullptr, nullptr);
+  ASSERT_NE(nullptr, hidden_hwnd);
+
+  // Also create an owned Chromium widget that has not been shown yet.
+  Widget child_widget;
+  Widget::InitParams child_params = CreateParams(
+      Widget::InitParams::CLIENT_OWNS_WIDGET, Widget::InitParams::TYPE_MENU);
+  child_params.parent = parent_widget.GetNativeWindow();
+  child_widget.Init(std::move(child_params));
+  HWND child_hwnd =
+      child_widget.GetNativeWindow()->GetHost()->GetAcceleratedWidget();
+
+  // Enabling exclusion on the parent must not apply affinity to hidden owned
+  // windows.
+  parent_widget.SetExcludeFromScreenCapture(true);
+  DWORD affinity = WDA_NONE;
+  EXPECT_TRUE(::GetWindowDisplayAffinity(hidden_hwnd, &affinity));
+  EXPECT_EQ(static_cast<DWORD>(WDA_NONE), affinity);
+  EXPECT_TRUE(::GetWindowDisplayAffinity(child_hwnd, &affinity));
+  EXPECT_EQ(static_cast<DWORD>(WDA_NONE), affinity);
+
+  // Once shown, the Chromium child widget inherits its owner's affinity, while
+  // the hidden non-Chromium window remains untouched.
+  child_widget.Show();
+  EXPECT_TRUE(::GetWindowDisplayAffinity(child_hwnd, &affinity));
+  EXPECT_EQ(GetExpectedExclusionAffinity(), affinity);
+  EXPECT_TRUE(::GetWindowDisplayAffinity(hidden_hwnd, &affinity));
+  EXPECT_EQ(static_cast<DWORD>(WDA_NONE), affinity);
+
+  ::DestroyWindow(hidden_hwnd);
+  child_widget.CloseNow();
   parent_widget.CloseNow();
 }
 
@@ -895,7 +966,6 @@ TEST_F(DesktopWindowTreeHostWinTest, ContextTooltipAccessibilityTree) {
   auto tooltip_params = CreateParams(Widget::InitParams::CLIENT_OWNS_WIDGET,
                                      Widget::InitParams::TYPE_TOOLTIP);
   tooltip_params.context = descendant;
-  tooltip_params.force_software_compositing = true;
   HWND tooltip_hwnd = InitTestWidget(tooltip, std::move(tooltip_params));
   ASSERT_EQ(bubble_hwnd, ::GetWindow(tooltip_hwnd, GW_OWNER));
   ASSERT_EQ(nullptr, tooltip.parent());
@@ -966,7 +1036,6 @@ TEST_F(DesktopWindowTreeHostWinTest, ContextTooltipAccessibilityTree) {
   auto sibling_params = CreateParams(Widget::InitParams::CLIENT_OWNS_WIDGET,
                                      Widget::InitParams::TYPE_TOOLTIP);
   sibling_params.context = descendant;
-  sibling_params.force_software_compositing = true;
   InitTestWidget(sibling, std::move(sibling_params));
   EXPECT_EQ(bubble_children + 2, bubble_root->GetChildCount());
 
@@ -1014,7 +1083,6 @@ TEST_F(DesktopWindowTreeHostWinTest, NativeChildPopupAccessibilityPreserved) {
   auto params = CreateParams(Widget::InitParams::CLIENT_OWNS_WIDGET,
                              Widget::InitParams::TYPE_TOOLTIP);
   params.parent = native_child->GetNativeWindow();
-  params.force_software_compositing = true;
   HWND tooltip_hwnd = InitTestWidget(tooltip, std::move(params));
   ASSERT_EQ(browser_hwnd, ::GetWindow(tooltip_hwnd, GW_OWNER));
   ASSERT_EQ(native_child.get(), tooltip.parent());
@@ -1048,12 +1116,9 @@ LRESULT CALLBACK DropWmDestroyWndProc(HWND hwnd,
 
 }  // namespace
 
-// Verifies that when features::kHandleMissingWmDestroy is enabled, receiving
-// WM_NCDESTROY without a preceding WM_DESTROY is safely handled and does not
-// crash at CHECK(widget_destroying_handled_).
+// Verifies that receiving WM_NCDESTROY without a preceding WM_DESTROY is safely
+// handled and does not crash at CHECK(widget_destroying_handled_).
 TEST_F(DesktopWindowTreeHostWinTest, MissingWmDestroyDoesNotCrash) {
-  base::test::ScopedFeatureList feature_list(features::kHandleMissingWmDestroy);
-
   Widget widget;
   HWND widget_hwnd = InitTestWidget(
       widget, CreateParams(Widget::InitParams::CLIENT_OWNS_WIDGET,

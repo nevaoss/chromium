@@ -2,7 +2,6 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-import("//build/config/ozone.gni")
 import("//components/signin/features.gni")
 import("//ui/webui/webui_features.gni")
 
@@ -97,6 +96,7 @@ source_set("searchbox") {
       "//chrome/browser/ui/bookmarks",
       "//chrome/browser/ui/search",
       "//chrome/browser/ui/tabs:tab_strip",
+      "//chrome/browser/ui/user_education",
       "//chrome/browser/ui/views/location_bar",
       "//chrome/browser/ui/webui/omnibox_popup/mojom",
       "//chrome/browser/ui/webui/top_chrome",
@@ -237,6 +237,7 @@ source_set("unit_tests") {
     ]
     deps += [
       "//chrome/browser/contextual_tasks",
+      "//chrome/browser/contextual_tasks:user_data",
       "//chrome/browser/feature_engagement",
       "//chrome/browser/media/webrtc",
       "//chrome/browser/search_engines",
@@ -336,6 +337,7 @@ if (enable_webui_ntp && !is_android) {
       "//components/keyed_service/content",
       "//components/omnibox/browser",
       "//components/omnibox/common",
+      "//components/omnibox/common:features",
       "//components/prefs",
       "//components/search_engines",
       "//components/signin/public/base",
@@ -344,13 +346,11 @@ if (enable_webui_ntp && !is_android) {
       "//content/test:test_support",
       "//ui/accessibility",
       "//ui/base",
+      "//ui/base/clipboard",
       "//ui/events:test_support",
       "//ui/gfx/geometry",
       "//ui/shell_dialogs",
       "//ui/views",
     ]
-    if (use_ozone) {
-      deps += [ "//ui/ozone" ]
-    }
   }
 }

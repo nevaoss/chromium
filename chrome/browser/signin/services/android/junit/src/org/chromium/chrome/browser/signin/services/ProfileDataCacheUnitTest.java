@@ -5,13 +5,14 @@
 package org.chromium.chrome.browser.signin.services;
 
 import static org.mockito.Mockito.any;
-import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
+import android.text.TextUtils;
 
 import org.junit.Assert;
 import org.junit.Before;
@@ -42,6 +43,7 @@ import org.chromium.google_apis.gaia.CoreAccountId;
 
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.List;
 
 /** Unit tests for {@link ProfileDataCache} */
 @RunWith(ParameterizedRobolectricTestRunner.class)
@@ -84,7 +86,7 @@ public class ProfileDataCacheUnitTest {
                 mIsIdentityManagerSourceOfAccounts);
         mProfileDataCache =
                 ProfileDataCache.createWithDefaultImageSizeAndNoBadge(
-                        RuntimeEnvironment.application.getApplicationContext(),
+                        RuntimeEnvironment.getApplication().getApplicationContext(),
                         mAccountManagerTestRule.getIdentityManager());
     }
 
@@ -150,9 +152,9 @@ public class ProfileDataCacheUnitTest {
     public void accountInfoIsUpdatedWithOnlyBadgeConfig() {
         mProfileDataCache.setBadge(
                 TestAccounts.TEST_ACCOUNT_NO_NAME.getId(),
-                BadgeConfig.create(R.drawable.ic_error)
+                BadgeConfig.create(R.drawable.ic_error_24dp)
                         .withDefaultSizeChildAccountConfig()
-                        .build(RuntimeEnvironment.application.getApplicationContext()));
+                        .build(RuntimeEnvironment.getApplication().getApplicationContext()));
         mProfileDataCache.addObserver(mObserverMock);
         Assert.assertFalse(
                 mProfileDataCache.hasProfileDataForTesting(
@@ -178,7 +180,7 @@ public class ProfileDataCacheUnitTest {
         mAccountManagerTestRule.addAccount(TestAccounts.ACCOUNT1);
         var profileDataCache =
                 ProfileDataCache.createWithDefaultImageSizeAndNoBadge(
-                        RuntimeEnvironment.application.getApplicationContext(),
+                        RuntimeEnvironment.getApplication().getApplicationContext(),
                         mAccountManagerTestRule.getIdentityManager());
         Assert.assertTrue(profileDataCache.getAccounts().isFulfilled());
         Assert.assertEquals(1, profileDataCache.getAccounts().getResult().size());
@@ -204,20 +206,30 @@ public class ProfileDataCacheUnitTest {
 
     @Test
     public void cacheShouldBePopulatedOnIdentityManagerAccountsUpdate() {
-        mAccountManagerTestRule.blockGetAccountsUpdate();
         mProfileDataCache.addObserver(mObserverMock);
-
         Assert.assertTrue(mProfileDataCache.getAccounts().getResult().isEmpty());
 
-        mAccountManagerTestRule.addAccount(TestAccounts.ACCOUNT1);
+        // The account gets on the list with core info only, before IdentityManager has its
+        // extended info.
+        var accountInfoWithoutAvatar =
+                new AccountInfo.Builder(
+                                TestAccounts.ACCOUNT1.getEmail(), TestAccounts.ACCOUNT1.getGaiaId())
+                        .build();
+        mAccountManagerTestRule.addAccount(accountInfoWithoutAvatar);
+        Assert.assertTrue(
+                TextUtils.isEmpty(
+                        mProfileDataCache.getById(TestAccounts.ACCOUNT1.getId()).getFullName()));
 
-        Assert.assertEquals(1, mProfileDataCache.getAccounts().getResult().size());
-        Assert.assertEquals(
-                TestAccounts.ACCOUNT1.getEmail(),
-                mProfileDataCache.getAccounts().getResult().get(0).getAccountEmail());
-        Assert.assertEquals(
-                TestAccounts.ACCOUNT1.getId(),
-                mProfileDataCache.getAccounts().getResult().get(0).getAccountId());
+        mAccountManagerTestRule
+                .getIdentityManager()
+                .addOrUpdateExtendedAccountInfo(TestAccounts.ACCOUNT1);
+
+        var accounts = mProfileDataCache.getAccounts().getResult();
+        Assert.assertEquals(1, accounts.size());
+        Assert.assertEquals(TestAccounts.ACCOUNT1.getEmail(), accounts.get(0).getAccountEmail());
+        Assert.assertEquals(TestAccounts.ACCOUNT1.getId(), accounts.get(0).getAccountId());
+        Assert.assertEquals(TestAccounts.ACCOUNT1.getFullName(), accounts.get(0).getFullName());
+        Assert.assertEquals(TestAccounts.ACCOUNT1.getGivenName(), accounts.get(0).getGivenName());
     }
 
     @Test
@@ -225,7 +237,7 @@ public class ProfileDataCacheUnitTest {
         mAccountManagerTestRule.blockGetAccountsUpdate();
         var profileDataCache =
                 ProfileDataCache.createWithDefaultImageSizeAndNoBadge(
-                        RuntimeEnvironment.application.getApplicationContext(),
+                        RuntimeEnvironment.getApplication().getApplicationContext(),
                         mAccountManagerTestRule.getIdentityManager());
         Assert.assertFalse(profileDataCache.getAccounts().isFulfilled());
     }
@@ -243,42 +255,13 @@ public class ProfileDataCacheUnitTest {
 
     @Test
     public void
-            cacheShouldBePopulatedOnAccountWithoutDisplayableInfoOnIdentityManagerAccountsUpdate() {
-        mAccountManagerTestRule.blockGetAccountsUpdate();
-        mProfileDataCache.addObserver(mObserverMock);
-        Assert.assertTrue(mProfileDataCache.getAccounts().getResult().isEmpty());
-        mAccountManagerTestRule.addAccount(TestAccounts.TEST_ACCOUNT_NO_NAME);
-        Assert.assertTrue(
-                mProfileDataCache.hasProfileDataForTesting(
-                        TestAccounts.TEST_ACCOUNT_NO_NAME.getId()));
-    }
-
-    @Test
-    public void
             cacheShouldBePopulatedOnAccountWithoutDisplayableInfoWithCustomBadgeOnCoreAccountsUpdate() {
         mAccountManagerTestRule.blockExtendedAccountInfoUpdate();
         mProfileDataCache.setBadge(
                 TestAccounts.TEST_ACCOUNT_NO_NAME.getId(),
-                BadgeConfig.create(R.drawable.ic_error)
+                BadgeConfig.create(R.drawable.ic_error_24dp)
                         .withDefaultSizeChildAccountConfig()
-                        .build(RuntimeEnvironment.application.getApplicationContext()));
-        mProfileDataCache.addObserver(mObserverMock);
-        Assert.assertTrue(mProfileDataCache.getAccounts().getResult().isEmpty());
-        mAccountManagerTestRule.addAccount(TestAccounts.TEST_ACCOUNT_NO_NAME);
-        Assert.assertTrue(
-                mProfileDataCache.hasProfileDataForTesting(
-                        TestAccounts.TEST_ACCOUNT_NO_NAME.getId()));
-    }
-
-    @Test
-    public void
-            cacheShouldBePopulatedOnAccountWithoutDisplayableInfoWithCustomBadgeOnIdentityManagerAccountsUpdate() {
-        mAccountManagerTestRule.blockGetAccountsUpdate();
-        mProfileDataCache.setBadge(
-                TestAccounts.TEST_ACCOUNT_NO_NAME.getId(),
-                BadgeConfig.create(R.drawable.ic_error)
-                        .withDefaultSizeChildAccountConfig()
-                        .build(RuntimeEnvironment.application.getApplicationContext()));
+                        .build(RuntimeEnvironment.getApplication().getApplicationContext()));
         mProfileDataCache.addObserver(mObserverMock);
         Assert.assertTrue(mProfileDataCache.getAccounts().getResult().isEmpty());
         mAccountManagerTestRule.addAccount(TestAccounts.TEST_ACCOUNT_NO_NAME);
@@ -292,43 +275,44 @@ public class ProfileDataCacheUnitTest {
         mProfileDataCache.addObserver(mObserverMock);
         mAccountManagerTestRule.addAccount(TestAccounts.ACCOUNT2);
         mAccountManagerTestRule.addAccount(TestAccounts.CHILD_ACCOUNT);
-        clearInvocations(mObserverMock);
         mAccountManagerTestRule.addAccount(TestAccounts.ACCOUNT1);
 
-        var profileData = mProfileDataCache.getAccounts().getResult();
-        Assert.assertEquals(3, profileData.size());
-        Assert.assertEquals(TestAccounts.ACCOUNT2.getEmail(), profileData.get(0).getAccountEmail());
-        Assert.assertEquals(TestAccounts.ACCOUNT2.getId(), profileData.get(0).getAccountId());
-        Assert.assertEquals(
-                TestAccounts.CHILD_ACCOUNT.getEmail(), profileData.get(1).getAccountEmail());
-        Assert.assertEquals(TestAccounts.CHILD_ACCOUNT.getId(), profileData.get(1).getAccountId());
-        Assert.assertEquals(TestAccounts.ACCOUNT1.getEmail(), profileData.get(2).getAccountEmail());
-        Assert.assertEquals(TestAccounts.ACCOUNT1.getId(), profileData.get(2).getAccountId());
-        // Adding an account rebuilds the whole cache, notifying about all 3 accounts, and then
-        // notifies about the added account once more, for its account info update.
-        verify(mObserverMock).onAccountsUpdated(any());
-        verify(mObserverMock, times(4)).onProfileDataUpdated(any());
+        var accounts = mProfileDataCache.getAccounts().getResult();
+        Assert.assertEquals(3, accounts.size());
+        Assert.assertEquals(TestAccounts.ACCOUNT2.getId(), accounts.get(0).getAccountId());
+        Assert.assertEquals(TestAccounts.CHILD_ACCOUNT.getId(), accounts.get(1).getAccountId());
+        Assert.assertEquals(TestAccounts.ACCOUNT1.getId(), accounts.get(2).getAccountId());
     }
 
     @Test
     public void cacheShouldBeUpdatedWhenAccountIsUpdated() {
-        final String newFullName = "Updated Full Name";
         mProfileDataCache.addObserver(mObserverMock);
         mAccountManagerTestRule.addAccount(TestAccounts.ACCOUNT1);
         mAccountManagerTestRule.addAccount(TestAccounts.ACCOUNT2);
         clearInvocations(mObserverMock);
 
-        mAccountManagerTestRule.updateAccount(
-                new AccountInfo.Builder(TestAccounts.ACCOUNT1).fullName(newFullName).build());
+        var updatedAccount =
+                new AccountInfo.Builder(TestAccounts.ACCOUNT1)
+                        .fullName("Updated Full Name")
+                        .build();
+        mAccountManagerTestRule.updateAccount(updatedAccount);
 
         Assert.assertEquals(2, mProfileDataCache.getAccounts().getResult().size());
         Assert.assertEquals(
-                newFullName,
+                updatedAccount.getFullName(),
                 mProfileDataCache.getById(TestAccounts.ACCOUNT1.getId()).getFullName());
-        // Updating a single account rebuilds the whole cache, notifying about both accounts, and
-        // then notifies about the updated account once more, for its account info update.
-        verify(mObserverMock).onAccountsUpdated(any());
-        verify(mObserverMock, times(3)).onProfileDataUpdated(any());
+        if (mIsIdentityManagerSourceOfAccounts) {
+            // updateAccount() triggers both a refresh token update and an extended account info
+            // update. The refresh token update of the already-known account is ignored, and only
+            // the extended account info update refreshes its entry in the cache.
+            verify(mObserverMock).onAccountsUpdated(any());
+            verify(mObserverMock).onProfileDataUpdated(any());
+        } else {
+            // Updating a single account rebuilds the whole cache, notifying about both accounts,
+            // and then notifies about the updated account once more, for its account info update.
+            verify(mObserverMock).onAccountsUpdated(any());
+            verify(mObserverMock, times(3)).onProfileDataUpdated(any());
+        }
     }
 
     @Test
@@ -354,8 +338,8 @@ public class ProfileDataCacheUnitTest {
         clearInvocations(mObserverMock);
         mAccountManagerTestRule.removeAccount(TestAccounts.ACCOUNT1.getId());
 
-        // Removing an account rebuilds the whole cache, notifying about the remaining account.
         // Verified before getById() of the removed account below, which refreshes the cache.
+        // Removing an account rebuilds the whole cache, notifying about the remaining account.
         verify(mObserverMock).onAccountsUpdated(any());
         verify(mObserverMock).onProfileDataUpdated(any());
         Assert.assertEquals(1, mProfileDataCache.getAccounts().getResult().size());
@@ -382,7 +366,10 @@ public class ProfileDataCacheUnitTest {
         mProfileDataCache.addObserver(mObserverMock);
         mAccountManagerTestRule.addAccount(accountInfo);
 
-        var expectedIdentityManagerCalls = mIsIdentityManagerSourceOfAccounts ? 2 : 0;
+        // The list of accounts is fetched at initialization. With the AccountManagerFacade, it's
+        // fetched again on the accounts change. With the IdentityManager, the refresh token
+        // update of the new account adds only that account to the cache.
+        var expectedIdentityManagerCalls = mIsIdentityManagerSourceOfAccounts ? 1 : 0;
         var expectedAccountManagerFacadeCalls = mIsIdentityManagerSourceOfAccounts ? 0 : 2;
 
         verify(
@@ -391,13 +378,18 @@ public class ProfileDataCacheUnitTest {
                 .getAccounts();
         verify(mAccountManagerTestRule.getIdentityManager(), times(expectedIdentityManagerCalls))
                 .getExtendedAccountInfoForAccountsWithRefreshToken();
+        clearInvocations(
+                mAccountManagerTestRule.getAccountManagerFacade(),
+                mAccountManagerTestRule.getIdentityManager(),
+                mObserverMock);
+
         DisplayableProfileData cachedProfileData = mProfileDataCache.getById(accountInfo.getId());
-        verify(
-                        mAccountManagerTestRule.getAccountManagerFacade(),
-                        times(expectedAccountManagerFacadeCalls))
-                .getAccounts();
-        verify(mAccountManagerTestRule.getIdentityManager(), times(expectedIdentityManagerCalls))
+
+        verify(mAccountManagerTestRule.getAccountManagerFacade(), never()).getAccounts();
+        verify(mAccountManagerTestRule.getIdentityManager(), never())
                 .getExtendedAccountInfoForAccountsWithRefreshToken();
+        verify(mObserverMock, never()).onAccountsUpdated(any());
+        verify(mObserverMock, never()).onProfileDataUpdated(any());
         Assert.assertEquals(accountInfo.getEmail(), cachedProfileData.getAccountEmail());
         Assert.assertEquals(accountInfo.getId(), cachedProfileData.getAccountId());
         Assert.assertEquals(accountInfo.getFullName(), cachedProfileData.getFullName());
@@ -417,7 +409,18 @@ public class ProfileDataCacheUnitTest {
 
         DisplayableProfileData profileData =
                 mProfileDataCache.getById(TestAccounts.ACCOUNT1.getId());
-        Assert.assertEquals(TestAccounts.ACCOUNT1.getEmail(), profileData.getAccountEmail());
+        Assert.assertEquals(TestAccounts.ACCOUNT1.getId(), profileData.getAccountId());
+    }
+
+    @Test
+    public void givenPrimaryAccountWhenRefreshTokensLoadingFailedThenShouldNotThrow() {
+        FakeIdentityManager identityManager = mAccountManagerTestRule.getIdentityManager();
+        identityManager.setRefreshTokensLoadingState(RefreshTokensLoadingState.FAILED);
+        identityManager.setPrimaryAccount(TestAccounts.ACCOUNT1);
+
+        DisplayableProfileData profileData =
+                mProfileDataCache.getById(TestAccounts.ACCOUNT1.getId());
+        Assert.assertEquals(TestAccounts.ACCOUNT1.getId(), profileData.getAccountId());
     }
 
     @Test
@@ -453,7 +456,7 @@ public class ProfileDataCacheUnitTest {
         mAccountManagerTestRule.blockExtendedAccountInfoUpdate();
         var profileDataCache =
                 ProfileDataCache.createWithDefaultImageSizeAndNoBadge(
-                        RuntimeEnvironment.application.getApplicationContext(),
+                        RuntimeEnvironment.getApplication().getApplicationContext(),
                         mAccountManagerTestRule.getIdentityManager());
         profileDataCache.addObserver(mObserverMock);
         mAccountManagerTestRule.addAccount(TestAccounts.ACCOUNT1);
@@ -468,6 +471,7 @@ public class ProfileDataCacheUnitTest {
         mAccountManagerTestRule.blockExtendedAccountInfoUpdate();
         mProfileDataCache.addObserver(mObserverMock);
         mAccountManagerTestRule.addAccount(TestAccounts.ACCOUNT1);
+        clearInvocations(mObserverMock);
         mAccountManagerTestRule.addAccount(TestAccounts.ACCOUNT2);
         RobolectricUtil.runAllBackgroundAndUi();
         var accounts = mProfileDataCache.getAccounts().getResult();
@@ -477,21 +481,44 @@ public class ProfileDataCacheUnitTest {
         Assert.assertEquals(TestAccounts.ACCOUNT2.getEmail(), accounts.get(1).getAccountEmail());
         Assert.assertEquals(TestAccounts.ACCOUNT2.getId(), accounts.get(1).getAccountId());
         verify(mObserverMock).onAccountsUpdated(accounts);
+        verify(mObserverMock).onAccountsUpdated(any());
         // TODO(crbug.com/485130949): onProfileDataUpdated should be never called after
         // onAccountsUpdated is called. (Blocked by crbug.com/480239119)
-        verify(mObserverMock).onProfileDataUpdated(accounts.get(0));
-        verify(mObserverMock).onProfileDataUpdated(accounts.get(1));
+        if (mIsIdentityManagerSourceOfAccounts) {
+            verify(mObserverMock).onProfileDataUpdated(accounts.get(1));
+            verify(mObserverMock).onProfileDataUpdated(any());
+        } else {
+            verify(mObserverMock).onProfileDataUpdated(accounts.get(0));
+            verify(mObserverMock).onProfileDataUpdated(accounts.get(1));
+            verify(mObserverMock, times(2)).onProfileDataUpdated(any());
+        }
     }
 
     @Test
     public void testObserverIsExecutedOnIdentityManagerAccountsUpdate() {
-        mAccountManagerTestRule.blockGetAccountsUpdate();
-        RobolectricUtil.runAllBackgroundAndUi();
         mProfileDataCache.addObserver(mObserverMock);
         mAccountManagerTestRule.addAccount(TestAccounts.ACCOUNT1);
-        RobolectricUtil.runAllBackgroundAndUi();
-        verify(mObserverMock, never()).onAccountsUpdated(any());
-        verify(mObserverMock).onProfileDataUpdated(any());
+        clearInvocations(mObserverMock);
+
+        // Only IdentityManager notifies about the change, like when the account name or avatar
+        // is fetched from the server. AccountManagerFacade is not involved.
+        var updatedAccount =
+                new AccountInfo.Builder(TestAccounts.ACCOUNT1)
+                        .fullName("Updated Full Name")
+                        .build();
+        // TODO(crbug.com/573071894): Should use dedicated method in AccountManagerTestRule instead.
+        mAccountManagerTestRule.getIdentityManager().addOrUpdateExtendedAccountInfo(updatedAccount);
+        var accounts = mProfileDataCache.getAccounts().getResult();
+        var profileData = mProfileDataCache.getById(TestAccounts.ACCOUNT1.getId());
+
+        Assert.assertEquals(1, accounts.size());
+        Assert.assertEquals(updatedAccount.getFullName(), profileData.getFullName());
+        if (mIsIdentityManagerSourceOfAccounts) {
+            verify(mObserverMock).onAccountsUpdated(accounts);
+        } else {
+            verify(mObserverMock, never()).onAccountsUpdated(any());
+        }
+        verify(mObserverMock).onProfileDataUpdated(profileData);
     }
 
     @Test
@@ -504,7 +531,7 @@ public class ProfileDataCacheUnitTest {
         // Create a new ProfileDataCache to ensure that the accounts are not ready.
         var profileDataCache =
                 ProfileDataCache.createWithDefaultImageSizeAndNoBadge(
-                        RuntimeEnvironment.application.getApplicationContext(),
+                        RuntimeEnvironment.getApplication().getApplicationContext(),
                         mAccountManagerTestRule.getIdentityManager());
         Assert.assertFalse(profileDataCache.getAccounts().isFulfilled());
         var profileData = profileDataCache.getById(TestAccounts.TEST_ACCOUNT_NO_NAME.getId());
@@ -512,6 +539,54 @@ public class ProfileDataCacheUnitTest {
         Assert.assertEquals(
                 TestAccounts.TEST_ACCOUNT_NO_NAME.getEmail(), profileData.getAccountEmail());
         Assert.assertEquals(TestAccounts.TEST_ACCOUNT_NO_NAME.getId(), profileData.getAccountId());
+    }
+
+    @Test
+    public void testPrimaryAccountUpdatedBeforeAccountsAreLoaded() {
+        final String newFullName = "Updated Full Name";
+        mAccountManagerTestRule.blockGetAccountsUpdate();
+        mAccountManagerTestRule.getIdentityManager().setPrimaryAccount(TestAccounts.ACCOUNT1);
+        var profileDataCache =
+                ProfileDataCache.createWithDefaultImageSizeAndNoBadge(
+                        RuntimeEnvironment.getApplication().getApplicationContext(),
+                        mAccountManagerTestRule.getIdentityManager());
+        profileDataCache.addObserver(mObserverMock);
+        clearInvocations(mObserverMock);
+        Assert.assertFalse(profileDataCache.getAccounts().isFulfilled());
+
+        var updatedAccount =
+                new AccountInfo.Builder(TestAccounts.ACCOUNT1).fullName(newFullName).build();
+        mAccountManagerTestRule.getIdentityManager().addOrUpdateExtendedAccountInfo(updatedAccount);
+
+        Assert.assertFalse(profileDataCache.getAccounts().isFulfilled());
+        Assert.assertEquals(
+                newFullName, profileDataCache.getById(TestAccounts.ACCOUNT1.getId()).getFullName());
+        verify(mObserverMock, never()).onAccountsUpdated(any());
+        verify(mObserverMock).onProfileDataUpdated(any());
+    }
+
+    @Test
+    public void testSetBadgeForPrimaryAccountBeforeAccountsAreLoaded() {
+        mAccountManagerTestRule.blockGetAccountsUpdate();
+        mAccountManagerTestRule.getIdentityManager().setPrimaryAccount(TestAccounts.ACCOUNT1);
+        var profileDataCache =
+                ProfileDataCache.createWithDefaultImageSizeAndNoBadge(
+                        RuntimeEnvironment.getApplication().getApplicationContext(),
+                        mAccountManagerTestRule.getIdentityManager());
+        profileDataCache.addObserver(mObserverMock);
+        clearInvocations(mObserverMock);
+        Assert.assertFalse(profileDataCache.getAccounts().isFulfilled());
+
+        BadgeConfig badgeConfig =
+                BadgeConfig.create(R.drawable.ic_error_24dp)
+                        .withDefaultSizeChildAccountConfig()
+                        .build(RuntimeEnvironment.getApplication().getApplicationContext());
+        profileDataCache.setBadge(TestAccounts.ACCOUNT1.getId(), badgeConfig);
+        var primaryAccountProfileData = profileDataCache.getById(TestAccounts.ACCOUNT1.getId());
+
+        Assert.assertFalse(profileDataCache.getAccounts().isFulfilled());
+        verify(mObserverMock, never()).onAccountsUpdated(any());
+        verify(mObserverMock).onProfileDataUpdated(primaryAccountProfileData);
     }
 
     @Test
@@ -524,9 +599,10 @@ public class ProfileDataCacheUnitTest {
         // Create a new ProfileDataCache to ensure that the accounts are not ready.
         var profileDataCache =
                 ProfileDataCache.createWithDefaultImageSizeAndNoBadge(
-                        RuntimeEnvironment.application.getApplicationContext(),
+                        RuntimeEnvironment.getApplication().getApplicationContext(),
                         mAccountManagerTestRule.getIdentityManager());
         profileDataCache.addObserver(mObserverMock);
+        clearInvocations(mObserverMock);
 
         // The primary account resolves while the account list is still loading.
         Assert.assertFalse(profileDataCache.getAccounts().isFulfilled());
@@ -545,7 +621,8 @@ public class ProfileDataCacheUnitTest {
 
         Assert.assertTrue(profileDataCache.getAccounts().isFulfilled());
         Assert.assertEquals(2, profileDataCache.getAccounts().getResult().size());
-        verify(mObserverMock, atLeastOnce()).onAccountsUpdated(any());
+        verify(mObserverMock).onAccountsUpdated(any());
+        verify(mObserverMock, times(2)).onProfileDataUpdated(any());
     }
 
     @Test
@@ -556,6 +633,39 @@ public class ProfileDataCacheUnitTest {
     }
 
     @Test
+    public void testAccountsPromiseIsFulfilledOnInitializationWhenRefreshTokensLoadingFailed() {
+        mAccountManagerTestRule.setAccountFetchFailed();
+
+        var profileDataCache =
+                ProfileDataCache.createWithDefaultImageSizeAndNoBadge(
+                        RuntimeEnvironment.getApplication().getApplicationContext(),
+                        mAccountManagerTestRule.getIdentityManager());
+
+        Assert.assertTrue(profileDataCache.getAccounts().isFulfilled());
+        Assert.assertTrue(profileDataCache.getAccounts().getResult().isEmpty());
+    }
+
+    @Test
+    public void testAccountsPromiseIsFulfilledWhenRefreshTokensLoadingFailsAfterInitialization() {
+        var updateBlocker = mAccountManagerTestRule.blockGetAccountsUpdate();
+        var profileDataCache =
+                ProfileDataCache.createWithDefaultImageSizeAndNoBadge(
+                        RuntimeEnvironment.getApplication().getApplicationContext(),
+                        mAccountManagerTestRule.getIdentityManager());
+        profileDataCache.addObserver(mObserverMock);
+        Assert.assertFalse(profileDataCache.getAccounts().isFulfilled());
+
+        mAccountManagerTestRule.setAccountFetchFailed();
+        Assert.assertFalse(profileDataCache.getAccounts().isFulfilled());
+        updateBlocker.close();
+
+        Assert.assertTrue(profileDataCache.getAccounts().isFulfilled());
+        Assert.assertTrue(profileDataCache.getAccounts().getResult().isEmpty());
+        verify(mObserverMock).onAccountsUpdated(List.of());
+        verify(mObserverMock, never()).onProfileDataUpdated(any());
+    }
+
+    @Test
     public void testUpdateShouldPutInCacheBothPrimaryAndCoreAccounts() {
         var updateBlocker = mAccountManagerTestRule.blockGetAccountsUpdate();
         mAccountManagerTestRule.blockExtendedAccountInfoUpdate();
@@ -563,7 +673,7 @@ public class ProfileDataCacheUnitTest {
         // Create a new ProfileDataCache to ensure that the accounts are not ready.
         mProfileDataCache =
                 ProfileDataCache.createWithDefaultImageSizeAndNoBadge(
-                        RuntimeEnvironment.application.getApplicationContext(),
+                        RuntimeEnvironment.getApplication().getApplicationContext(),
                         mAccountManagerTestRule.getIdentityManager());
 
         updateBlocker.close();
@@ -593,7 +703,7 @@ public class ProfileDataCacheUnitTest {
                 SigninFeatures.MAKE_IDENTITY_MANAGER_SOURCE_OF_ACCOUNTS, false);
         mProfileDataCache =
                 ProfileDataCache.createWithDefaultImageSizeAndNoBadge(
-                        RuntimeEnvironment.application.getApplicationContext(),
+                        RuntimeEnvironment.getApplication().getApplicationContext(),
                         mAccountManagerTestRule.getIdentityManager());
         mProfileDataCache.addObserver(mObserverMock);
 
@@ -619,7 +729,7 @@ public class ProfileDataCacheUnitTest {
                 SigninFeatures.MAKE_IDENTITY_MANAGER_SOURCE_OF_ACCOUNTS, false);
         mProfileDataCache =
                 ProfileDataCache.createWithDefaultImageSizeAndNoBadge(
-                        RuntimeEnvironment.application.getApplicationContext(),
+                        RuntimeEnvironment.getApplication().getApplicationContext(),
                         mAccountManagerTestRule.getIdentityManager());
         mProfileDataCache.addObserver(mObserverMock);
 
@@ -644,7 +754,7 @@ public class ProfileDataCacheUnitTest {
                 SigninFeatures.MAKE_IDENTITY_MANAGER_SOURCE_OF_ACCOUNTS, false);
         mProfileDataCache =
                 ProfileDataCache.createWithDefaultImageSizeAndNoBadge(
-                        RuntimeEnvironment.application.getApplicationContext(),
+                        RuntimeEnvironment.getApplication().getApplicationContext(),
                         mAccountManagerTestRule.getIdentityManager());
         mProfileDataCache.addObserver(mObserverMock);
 
@@ -655,9 +765,9 @@ public class ProfileDataCacheUnitTest {
                         .build();
         mProfileDataCache.setBadge(
                 accountWithDisplayableInfo.getId(),
-                BadgeConfig.create(R.drawable.ic_error)
+                BadgeConfig.create(R.drawable.ic_error_24dp)
                         .withDefaultSizeChildAccountConfig()
-                        .build(RuntimeEnvironment.application.getApplicationContext()));
+                        .build(RuntimeEnvironment.getApplication().getApplicationContext()));
         mAccountManagerTestRule.addAccount(accountWithDisplayableInfo);
 
         var profileData = mProfileDataCache.getById(accountWithDisplayableInfo.getId());
@@ -669,9 +779,13 @@ public class ProfileDataCacheUnitTest {
 
     @Test
     public void testWhenAccountIsRemovedThenShouldNotNotifyOnProfileDataUpdated() {
-        mAccountManagerTestRule.addAccount(TestAccounts.ACCOUNT1);
         mProfileDataCache.addObserver(mObserverMock);
+        mAccountManagerTestRule.addAccount(TestAccounts.ACCOUNT1);
+        clearInvocations(mObserverMock);
+
         mAccountManagerTestRule.removeAccount(TestAccounts.ACCOUNT1.getId());
+
+        verify(mObserverMock).onAccountsUpdated(List.of());
         verify(mObserverMock, never()).onProfileDataUpdated(any());
     }
 
@@ -704,7 +818,7 @@ public class ProfileDataCacheUnitTest {
 
         mProfileDataCache =
                 ProfileDataCache.createWithAiTierRing(
-                        RuntimeEnvironment.application.getApplicationContext(),
+                        RuntimeEnvironment.getApplication().getApplicationContext(),
                         mAccountManagerTestRule.getIdentityManager(),
                         mSubscriptionEligibilityServiceMock,
                         IMAGE_SIZE,
@@ -724,7 +838,7 @@ public class ProfileDataCacheUnitTest {
 
         mProfileDataCache =
                 ProfileDataCache.createWithAiTierRing(
-                        RuntimeEnvironment.application.getApplicationContext(),
+                        RuntimeEnvironment.getApplication().getApplicationContext(),
                         mAccountManagerTestRule.getIdentityManager(),
                         mSubscriptionEligibilityServiceMock,
                         IMAGE_SIZE,
@@ -745,13 +859,13 @@ public class ProfileDataCacheUnitTest {
         mAccountManagerTestRule.addAccount(TestAccounts.ACCOUNT1);
 
         BadgeConfig errorBadge =
-                BadgeConfig.create(R.drawable.ic_error)
+                BadgeConfig.create(R.drawable.ic_error_24dp)
                         .withDefaultSizeChildAccountConfig()
-                        .build(RuntimeEnvironment.application.getApplicationContext());
+                        .build(RuntimeEnvironment.getApplication().getApplicationContext());
 
         mProfileDataCache =
                 ProfileDataCache.createWithAiTierRing(
-                        RuntimeEnvironment.application.getApplicationContext(),
+                        RuntimeEnvironment.getApplication().getApplicationContext(),
                         mAccountManagerTestRule.getIdentityManager(),
                         mSubscriptionEligibilityServiceMock,
                         IMAGE_SIZE,
@@ -771,7 +885,7 @@ public class ProfileDataCacheUnitTest {
 
         mProfileDataCache =
                 ProfileDataCache.createWithAiTierRing(
-                        RuntimeEnvironment.application.getApplicationContext(),
+                        RuntimeEnvironment.getApplication().getApplicationContext(),
                         mAccountManagerTestRule.getIdentityManager(),
                         mSubscriptionEligibilityServiceMock,
                         IMAGE_SIZE,
@@ -790,9 +904,12 @@ public class ProfileDataCacheUnitTest {
         DisplayableProfileData newProfileData1 =
                 mProfileDataCache.getById(TestAccounts.ACCOUNT1.getId());
         Assert.assertTrue(newProfileData1.hasAiTierRing());
+        verify(mObserverMock).onAccountsUpdated(any());
+        verify(mObserverMock, times(2)).onProfileDataUpdated(any());
 
         // Simulate sign in with ACCOUNT2 instead
         mAccountManagerTestRule.getIdentityManager().setPrimaryAccount(null);
+        clearInvocations(mObserverMock);
         mAccountManagerTestRule.getIdentityManager().setPrimaryAccount(TestAccounts.ACCOUNT2);
         RobolectricUtil.runAllBackgroundAndUi();
 
@@ -807,14 +924,15 @@ public class ProfileDataCacheUnitTest {
         Assert.assertFalse(updatedProfileData1.hasAiTierRing());
 
         // Observer should be notified
-        verify(mObserverMock, org.mockito.Mockito.atLeastOnce()).onProfileDataUpdated(any());
+        verify(mObserverMock).onAccountsUpdated(any());
+        verify(mObserverMock, times(2)).onProfileDataUpdated(any());
     }
 
     @Test
     public void testAiTierRingRegistersAndUnregistersObserver() {
         mProfileDataCache =
                 ProfileDataCache.createWithAiTierRing(
-                        RuntimeEnvironment.application.getApplicationContext(),
+                        RuntimeEnvironment.getApplication().getApplicationContext(),
                         mAccountManagerTestRule.getIdentityManager(),
                         mSubscriptionEligibilityServiceMock,
                         IMAGE_SIZE,
@@ -831,12 +949,12 @@ public class ProfileDataCacheUnitTest {
     public void testPlaceholderImageMatchesImageSize() {
         mProfileDataCache =
                 ProfileDataCache.createWithoutBadge(
-                        RuntimeEnvironment.application.getApplicationContext(),
+                        RuntimeEnvironment.getApplication().getApplicationContext(),
                         mAccountManagerTestRule.getIdentityManager(),
                         R.dimen.user_picture_size);
 
         int expectedSize =
-                RuntimeEnvironment.application
+                RuntimeEnvironment.getApplication()
                         .getResources()
                         .getDimensionPixelSize(R.dimen.user_picture_size);
         Assert.assertEquals(
@@ -847,7 +965,7 @@ public class ProfileDataCacheUnitTest {
     public void testPlaceholderImageMatchesImageSizeWithAiTierRing() {
         mProfileDataCache =
                 ProfileDataCache.createWithAiTierRing(
-                        RuntimeEnvironment.application.getApplicationContext(),
+                        RuntimeEnvironment.getApplication().getApplicationContext(),
                         mAccountManagerTestRule.getIdentityManager(),
                         mSubscriptionEligibilityServiceMock,
                         IMAGE_SIZE,

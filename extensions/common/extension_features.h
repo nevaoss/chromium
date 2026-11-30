@@ -134,6 +134,10 @@ BASE_DECLARE_FEATURE(kApiDesktopAndroidNativeMessagingBypassExtensionAllowlist);
 
 // For historical reasons, this includes some APIs. Please don't add more APIs.
 
+// Controls whether opted-in component extension frames are permitted to
+// enter BackForwardCache instead of being unconditionally disabled.
+BASE_DECLARE_FEATURE(kBackForwardCacheForComponentExtensionFrames);
+
 // If enabled, navigations and window.open calls to URLs outside a hosted app's
 // web extent in background contents are blocked and not persisted to prefs.
 // TODO(crbug.com/511824746): Clean up in M156.
@@ -150,9 +154,25 @@ BASE_DECLARE_FEATURE(kCheckingNoExtensionIdInExtensionIpcs);
 // URLs in worker scripts and subresources.
 BASE_DECLARE_FEATURE(kComponentExtensionAllowWorkerChromeResources);
 
+// When enabled (the default), `CrxInstaller::ReloadExtensionAfterInstall`
+// verifies that the manifest reloaded from the final install directory matches
+// the unpacked manifest validated in `OnUnpackSuccess`, failing the install
+// on mismatch (or falling back to a local install on ChromeOS if a shared copy
+// mismatched), and cleans up `version_dir` under `install_directory_` on
+// post-install reload failures (`CANT_LOAD_EXTENSION` and
+// `MANIFEST_MISMATCH_AFTER_INSTALL`).
+BASE_DECLARE_FEATURE(kCrxInstallerVerifyReloadedManifest);
+
 // Gates native UI affordances for leaving reviews on installed Chrome Web Store
 // extensions.
 BASE_DECLARE_FEATURE(kCWSReviewPromptingNativeUI);
+
+// If enabled, declarative net request rules that match on the values of
+// response headers (other than CORS-safelisted response headers and
+// Content-Encoding) only match requests that the extension has host permissions
+// for. If disabled (kill switch), rule matching conditions can match against
+// requests the extension does not have host permissions for.
+BASE_DECLARE_FEATURE(kDeclarativeNetRequestRestrictResponseHeaderValueMatching);
 
 // If enabled, <webview>s will be allowed to request permission from an
 // embedding Chrome App to request access to Human Interface Devices.
@@ -358,6 +378,12 @@ BASE_DECLARE_FEATURE(kWebRequestPerContextEventDispatch);
 
 // If enabled, `HashedExtensionId` uses SHA-256 hashes instead of SHA-1.
 BASE_DECLARE_FEATURE(kUseSha256ForExtensionHashes);
+
+// When enabled, generated paths (e.g. _favicon and the generated background
+// page) are excluded from wildcard web_accessible_resources entries. _favicon
+// must be explicitly listed to be web accessible, and the generated background
+// page is never web accessible.
+BASE_DECLARE_FEATURE(kRestrictGeneratedPathsInWebAccessibleResources);
 
 }  // namespace extensions_features
 

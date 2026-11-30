@@ -99,7 +99,13 @@ enum class LensOverlayInvocationSource {
   // The popup button in the omnibox.
   kOmniboxPopupButton = 24,
 
-  kMaxValue = kOmniboxPopupButton
+  // The contextual cue in top chrome.
+  kContextualCue = 25,
+
+  // The selection suggestion chip.
+  kSelectionSuggestion = 26,
+
+  kMaxValue = kSelectionSuggestion
 };
 // LINT.ThenChange(//tools/metrics/histograms/metadata/lens/enums.xml:LensOverlayInvocationSource)
 // When adding a value here, also update:

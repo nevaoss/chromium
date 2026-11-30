@@ -14,6 +14,7 @@
 #include "chrome/browser/autocomplete/aim_eligibility_service_factory.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_cookie_synchronizer.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_eligibility_manager.h"
+#include "chrome/browser/contextual_tasks/contextual_tasks_internals.mojom.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_permission_controller.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_service_factory.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_toolbar.mojom.h"
@@ -34,11 +35,13 @@
 #include "mojo/public/cpp/bindings/receiver.h"
 #include "mojo/public/cpp/bindings/remote.h"
 #if !BUILDFLAG(IS_ANDROID)
+#include "chrome/browser/contextual_tasks/contextual_tasks_web_contents_user_data.h"
 #include "chrome/browser/ui/actions/chrome_action_id.h"  // nogncheck
 #include "chrome/browser/ui/actions/chrome_actions.h"    // nogncheck
 #include "chrome/browser/ui/toolbar/pinned_toolbar/pinned_toolbar_actions_model.h"  // nogncheck
 #include "chrome/test/user_education/mock_browser_user_education_interface.h"
 #include "components/feature_engagement/public/feature_constants.h"
+#include "third_party/lens_server_proto/search_communication.pb.h"
 #include "ui/actions/actions.h"  // nogncheck
 #endif
 #include "chrome/browser/ui/webui/cr_components/searchbox/searchbox_handler.h"
@@ -77,6 +80,8 @@
 #include "ui/base/unowned_user_data/unowned_user_data_host.h"
 #include "ui/gfx/image/image.h"
 #include "ui/webui/buildflags.h"
+#include "ui/webui/tracked_element/tracked_element_handler.h"
+#include "ui/webui/tracked_element/tracked_element_handler_document_singleton.h"
 #include "url/gurl.h"
 
 #if BUILDFLAG(IS_ANDROID)
@@ -195,6 +200,7 @@ class FakeContextualTasksEligibilityManager
   }
 
   bool IsEligibleWithoutIdentity() const override { return is_eligible_; }
+  bool IsSidePanelAvailable() const override { return is_eligible_; }
 
  protected:
   bool CalculateEligibility() const override { return is_eligible_; }
@@ -330,10 +336,20 @@ class TestContextualTasksUI : public ContextualTasksUI {
     return ContextualTasksUI::GetBrowser();
   }
 
+  void set_inner_frame_url(const GURL& url) { inner_frame_url_ = url; }
+
+  const GURL& GetInnerFrameUrl() const override {
+    if (inner_frame_url_.has_value()) {
+      return *inner_frame_url_;
+    }
+    return ContextualTasksUI::GetInnerFrameUrl();
+  }
+
  private:
   raw_ptr<contextual_tasks::ContextualTasksPanelController> panel_controller_ =
       nullptr;
   raw_ptr<BrowserWindowInterface> browser_window_ = nullptr;
+  std::optional<GURL> inner_frame_url_;
 };
 
 }  // namespace
@@ -1015,10 +1031,10 @@ TEST_F(ContextualTasksUiTest, GetContextualTasksLoadTimeData) {
   base::DictValue load_time_data =
       ContextualTasksUI::GetContextualTasksLoadTimeData(profile_);
 
-  // The in-panel WebUI voice search UI is only used on large-screen Android
-  // devices (tablet or desktop form factor); it is always false elsewhere.
+  // The in-panel WebUI voice search UI is only used on Android devices with the
+  // desktop form factor; it is always false elsewhere.
   const bool expect_webui_voice_search =
-      contextual_tasks::IsAndroidLargeFormFactor();
+      contextual_tasks::IsAndroidDesktopFormFactor();
 
   // Only set when the in-panel WebUI voice search UI in desktop Android is
   // active. It drives audio wave simulation, since that UI cannot open its own
@@ -1037,12 +1053,12 @@ TEST_F(ContextualTasksUiTest, GetContextualTasksLoadTimeData) {
 }
 
 #if BUILDFLAG(IS_ANDROID)
-// Covers the path the feature actually ships: a large-screen Android device
-// with the flag on, which swaps the platform voice recognition activity for
-// the in-panel WebUI voice search UI.
+// Covers the path the feature actually ships: a desktop Android device with
+// the flag on, which swaps the platform voice recognition activity for the
+// in-panel WebUI voice search UI.
 TEST_F(ContextualTasksUiTest,
-       GetContextualTasksLoadTimeData_WebUiVoiceSearchOnLargeScreen) {
-  // `IsAndroidLargeFormFactor()` reads `ui::GetDeviceFormFactor()`, which
+       GetContextualTasksLoadTimeData_WebUiVoiceSearchOnDesktopAndroid) {
+  // `IsAndroidDesktopFormFactor()` reads `ui::GetDeviceFormFactor()`, which
   // reports the desktop form factor when `device_info::is_desktop()` is set.
   base::android::device_info::set_is_desktop_for_testing(true);
   base::ScopedClosureRunner reset_form_factor(base::BindOnce(
@@ -1682,8 +1698,8 @@ TEST_F(ContextualTasksUiTest, IsCoBrowseOmniboxAction_False_OtherEntryPoint) {
 
   base::Uuid task_id = base::Uuid::GenerateRandomV4();
   service_for_nav_->SetInitialEntryPointForTask(
-      task_id,
-      omnibox::ChromeAimEntryPoint::DESKTOP_CHROME_COBROWSE_TOOLBAR_BUTTON);
+      task_id, omnibox::ChromeAimEntryPoint::
+                   DESKTOP_CHROME_COBROWSE_PINNED_TOOLBAR_BUTTON);
   controller.SetTaskId(task_id);
 
   EXPECT_FALSE(controller.IsCoBrowseOmniboxAction());
@@ -2723,6 +2739,100 @@ TEST_F(ContextualTasksUiTest,
   observer.reset();
 }
 
+// With side panel tab state, other tabs of the old task keep the old thread in
+// a new panel, so selecting a thread from history saves the URL that showed the
+// old thread for that panel, without reopening thread history.
+TEST_F(ContextualTasksUiTest, ThreadSwitch_TabState_SavesOldThreadUrl) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures({omnibox::kContextManagementInComposebox,
+                                 kContextualTasksSidePanelTabState},
+                                {});
+
+  MockTaskInfoDelegate delegate;
+  base::Uuid old_task_id = base::Uuid::ParseCaseInsensitive(kUuid);
+  base::Uuid new_task_id =
+      base::Uuid::ParseCaseInsensitive("22222222-2222-2222-2222-222222222222");
+  const std::string old_title = "current thread";
+  const std::string old_thread_id = "current_thread_id";
+  const std::string history_thread_id = "history_thread_id";
+  SetupMockDelegate(&delegate, old_task_id, old_thread_id, old_title);
+
+  auto observer = std::make_unique<ContextualTasksUI::FrameNavObserver>(
+      embedded_web_contents_.get(), service_for_nav_.get(),
+      contextual_tasks_service_.get(), &delegate);
+
+  // The old thread is shown with thread history open.
+  GURL old_thread_url =
+      net::AppendQueryParameter(GURL(kAiPageUrl), "q", old_title);
+  old_thread_url =
+      net::AppendQueryParameter(old_thread_url, "mtid", old_thread_id);
+  std::unique_ptr<content::MockNavigationHandle> old_thread_nav_handle =
+      CreateMockNavigationHandle(
+          net::AppendQueryParameter(old_thread_url, "atvm", "1"));
+  old_thread_nav_handle->set_is_same_document(true);
+  observer->DidFinishNavigation(old_thread_nav_handle.get());
+
+  // The user selects another thread from history.
+  GURL history_thread_url =
+      net::AppendQueryParameter(GURL(kAiPageUrl), "q", "Historical Thread");
+  history_thread_url =
+      net::AppendQueryParameter(history_thread_url, "mtid", history_thread_id);
+  ON_CALL(*contextual_tasks_service_, CreateTaskFromUrl(history_thread_url))
+      .WillByDefault(Return(ContextualTask(new_task_id)));
+  GURL saved_url;
+  EXPECT_CALL(*service_for_nav_, SetInitialUrlForTask(old_task_id, _))
+      .WillOnce(testing::SaveArg<1>(&saved_url));
+  std::unique_ptr<content::MockNavigationHandle> history_nav_handle =
+      CreateMockNavigationHandle(history_thread_url);
+  history_nav_handle->set_is_same_document(true);
+  ON_CALL(*history_nav_handle, HasUserGesture()).WillByDefault(Return(true));
+  observer->DidFinishNavigation(history_nav_handle.get());
+
+  EXPECT_EQ(delegate.GetTaskId(), new_task_id);
+  EXPECT_EQ(old_thread_url, saved_url);
+
+  observer.reset();
+}
+
+TEST_F(ContextualTasksUiTest, ThreadSwitch_TabStateDisabled_DoesNotSaveUrl) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures({omnibox::kContextManagementInComposebox},
+                                {kContextualTasksSidePanelTabState});
+
+  MockTaskInfoDelegate delegate;
+  base::Uuid old_task_id = base::Uuid::ParseCaseInsensitive(kUuid);
+  base::Uuid new_task_id =
+      base::Uuid::ParseCaseInsensitive("22222222-2222-2222-2222-222222222222");
+  const std::string old_thread_id = "current_thread_id";
+  SetupMockDelegate(&delegate, old_task_id, old_thread_id, "current thread");
+
+  auto observer = std::make_unique<ContextualTasksUI::FrameNavObserver>(
+      embedded_web_contents_.get(), service_for_nav_.get(),
+      contextual_tasks_service_.get(), &delegate);
+
+  GURL old_thread_url =
+      net::AppendQueryParameter(GURL(kAiPageUrl), "mtid", old_thread_id);
+  std::unique_ptr<content::MockNavigationHandle> old_thread_nav_handle =
+      CreateMockNavigationHandle(old_thread_url);
+  old_thread_nav_handle->set_is_same_document(true);
+  observer->DidFinishNavigation(old_thread_nav_handle.get());
+
+  GURL history_thread_url =
+      net::AppendQueryParameter(GURL(kAiPageUrl), "mtid", "history_thread_id");
+  ON_CALL(*contextual_tasks_service_, CreateTaskFromUrl(history_thread_url))
+      .WillByDefault(Return(ContextualTask(new_task_id)));
+  EXPECT_CALL(*service_for_nav_, SetInitialUrlForTask(_, _)).Times(0);
+  std::unique_ptr<content::MockNavigationHandle> history_nav_handle =
+      CreateMockNavigationHandle(history_thread_url);
+  history_nav_handle->set_is_same_document(true);
+  ON_CALL(*history_nav_handle, HasUserGesture()).WillByDefault(Return(true));
+  observer->DidFinishNavigation(history_nav_handle.get());
+
+  EXPECT_EQ(delegate.GetTaskId(), new_task_id);
+
+  observer.reset();
+}
+
 // Ensure that when switching between different threads (different query/title),
 // a new task is created even if kContextManagementInComposebox is enabled,
 // so context does not leak between threads.
@@ -2780,6 +2890,23 @@ TEST_F(ContextualTasksUiTest, CreateWebUIController) {
 
   ASSERT_TRUE(controller);
   EXPECT_NE(controller->GetAs<ContextualTasksUI>(), nullptr);
+}
+
+TEST_F(ContextualTasksUiTest, CreateWebUIController_PostRearchitecture) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {kContextualTasks, kContextualTasksSidePanelRearchitecture}, {});
+  ContextualTasksUIConfig config;
+  content::TestWebUI web_ui;
+  web_ui.set_web_contents(embedded_web_contents_.get());
+  std::unique_ptr<content::WebUIController> controller =
+      config.CreateWebUIController(&web_ui, GURL("chrome://contextual-tasks"));
+
+  ASSERT_TRUE(controller);
+  EXPECT_NE(
+      controller
+          ->GetAs<contextual_tasks::ContextualTasksUIPostRearchitecture>(),
+      nullptr);
 }
 
 TEST_F(ContextualTasksUiTest, HelpBubbleHandlerFactoryBindTest) {
@@ -2871,10 +2998,10 @@ TEST_F(ContextualTasksUiTest,
   embedded_web_contents_->SetDelegate(&delegate);
 
   GURL exact_matches_url("https://www.google.com/search?q=test&udm=48");
-  content::OpenURLParams renderer_params(
-      exact_matches_url, content::Referrer(),
-      WindowOpenDisposition::CURRENT_TAB, ui::PAGE_TRANSITION_LINK,
-      /*is_renderer_initiated=*/true);
+  content::OpenURLParams renderer_params(exact_matches_url, content::Referrer(),
+                                         WindowOpenDisposition::kCurrentTab,
+                                         ui::PAGE_TRANSITION_LINK,
+                                         /*is_renderer_initiated=*/true);
   renderer_params.initiator_origin =
       url::Origin::Create(GURL("https://www.google.com"));
 
@@ -2899,6 +3026,10 @@ TEST_F(ContextualTasksUiTest, PinSidePanel) {
                                 kEnableContextualTasksPinButtonInToolbar},
       /*disabled_features=*/{});
 
+  FakeContextualTasksEligibilityManager eligibility_manager;
+  ON_CALL(*service_for_nav_, GetEligibilityManager())
+      .WillByDefault(Return(&eligibility_manager));
+
   auto* model = PinnedToolbarActionsModel::Get(profile_);
   ASSERT_TRUE(model);
 
@@ -2908,7 +3039,7 @@ TEST_F(ContextualTasksUiTest, PinSidePanel) {
   std::unique_ptr<content::WebUIController> controller =
       config.CreateWebUIController(&web_ui, GURL("chrome://contextual-tasks"));
   ASSERT_TRUE(controller);
-  auto* ui = controller->GetAs<ContextualTasksUI>();
+  auto* ui = controller->GetAs<ContextualTasksUIPostRearchitecture>();
   ASSERT_NE(ui, nullptr);
 
   // Initial state should be unpinned.
@@ -2922,17 +3053,49 @@ TEST_F(ContextualTasksUiTest, PinSidePanel) {
   ui->UnpinSidePanel();
   EXPECT_FALSE(model->Contains(kActionSidePanelShowContextualTasks));
 
-  // Also test ContextualTasksUIPostRearchitecture directly.
-  content::TestWebUI post_rearch_web_ui;
-  post_rearch_web_ui.set_web_contents(embedded_web_contents_.get());
-  auto post_rearch_ui = std::make_unique<ContextualTasksUIPostRearchitecture>(
-      &post_rearch_web_ui);
-  ASSERT_NE(post_rearch_ui, nullptr);
+  // Also test ContextualTasksUI directly.
+  content::TestWebUI legacy_web_ui;
+  legacy_web_ui.set_web_contents(embedded_web_contents_.get());
+  auto legacy_ui = std::make_unique<ContextualTasksUI>(&legacy_web_ui);
+  ASSERT_NE(legacy_ui, nullptr);
 
-  post_rearch_ui->PinSidePanel();
+  legacy_ui->PinSidePanel();
   EXPECT_TRUE(model->Contains(kActionSidePanelShowContextualTasks));
 
-  post_rearch_ui->UnpinSidePanel();
+  legacy_ui->UnpinSidePanel();
+  EXPECT_FALSE(model->Contains(kActionSidePanelShowContextualTasks));
+
+  actions::ActionIdMap::ResetMapsForTesting();
+}
+
+TEST_F(ContextualTasksUiTest, PinSidePanel_NotPinningEligible) {
+  InitializeActionIdStringMapping();
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures(
+      /*enabled_features=*/{kContextualTasksSidePanelRearchitecture,
+                            contextual_tasks::
+                                kEnableContextualTasksPinButtonInToolbar},
+      /*disabled_features=*/{});
+
+  FakeContextualTasksEligibilityManager eligibility_manager;
+  eligibility_manager.SetIsEligible(false);
+  ON_CALL(*service_for_nav_, GetEligibilityManager())
+      .WillByDefault(Return(&eligibility_manager));
+
+  auto* model = PinnedToolbarActionsModel::Get(profile_);
+  ASSERT_TRUE(model);
+
+  ContextualTasksUIConfig config;
+  content::TestWebUI web_ui;
+  web_ui.set_web_contents(embedded_web_contents_.get());
+  std::unique_ptr<content::WebUIController> controller =
+      config.CreateWebUIController(&web_ui, GURL("chrome://contextual-tasks"));
+  ASSERT_TRUE(controller);
+  auto* ui = controller->GetAs<ContextualTasksUIPostRearchitecture>();
+  ASSERT_NE(ui, nullptr);
+
+  EXPECT_FALSE(model->Contains(kActionSidePanelShowContextualTasks));
+  ui->PinSidePanel();
   EXPECT_FALSE(model->Contains(kActionSidePanelShowContextualTasks));
 
   actions::ActionIdMap::ResetMapsForTesting();
@@ -2955,21 +3118,20 @@ TEST_F(ContextualTasksUiTest, PinSidePanel_FeatureDisabled) {
   std::unique_ptr<content::WebUIController> controller =
       config.CreateWebUIController(&web_ui, GURL("chrome://contextual-tasks"));
   ASSERT_TRUE(controller);
-  auto* ui = controller->GetAs<ContextualTasksUI>();
+  auto* ui = controller->GetAs<ContextualTasksUIPostRearchitecture>();
   ASSERT_NE(ui, nullptr);
 
   EXPECT_FALSE(model->Contains(kActionSidePanelShowContextualTasks));
   ui->PinSidePanel();
   EXPECT_FALSE(model->Contains(kActionSidePanelShowContextualTasks));
 
-  // Also test ContextualTasksUIPostRearchitecture directly.
-  content::TestWebUI post_rearch_web_ui;
-  post_rearch_web_ui.set_web_contents(embedded_web_contents_.get());
-  auto post_rearch_ui = std::make_unique<ContextualTasksUIPostRearchitecture>(
-      &post_rearch_web_ui);
-  ASSERT_NE(post_rearch_ui, nullptr);
+  // Also test ContextualTasksUI directly.
+  content::TestWebUI legacy_web_ui;
+  legacy_web_ui.set_web_contents(embedded_web_contents_.get());
+  auto legacy_ui = std::make_unique<ContextualTasksUI>(&legacy_web_ui);
+  ASSERT_NE(legacy_ui, nullptr);
 
-  post_rearch_ui->PinSidePanel();
+  legacy_ui->PinSidePanel();
   EXPECT_FALSE(model->Contains(kActionSidePanelShowContextualTasks));
 
   actions::ActionIdMap::ResetMapsForTesting();
@@ -2984,6 +3146,10 @@ TEST_F(ContextualTasksUiTest, OnSidePanelPinStateChanged) {
                                 kEnableContextualTasksPinButtonInToolbar},
       /*disabled_features=*/{});
 
+  FakeContextualTasksEligibilityManager eligibility_manager;
+  ON_CALL(*service_for_nav_, GetEligibilityManager())
+      .WillByDefault(Return(&eligibility_manager));
+
   auto* model = PinnedToolbarActionsModel::Get(profile_);
   ASSERT_TRUE(model);
 
@@ -2993,7 +3159,7 @@ TEST_F(ContextualTasksUiTest, OnSidePanelPinStateChanged) {
   std::unique_ptr<content::WebUIController> controller =
       config.CreateWebUIController(&web_ui, GURL("chrome://contextual-tasks"));
   ASSERT_TRUE(controller);
-  auto* ui = controller->GetAs<ContextualTasksUI>();
+  auto* ui = controller->GetAs<ContextualTasksUIPostRearchitecture>();
   ASSERT_NE(ui, nullptr);
 
   testing::NiceMock<MockToolbarPage> mock_page;
@@ -3019,29 +3185,28 @@ TEST_F(ContextualTasksUiTest, OnSidePanelPinStateChanged) {
 
   controller.reset();
 
-  // Also test ContextualTasksUIPostRearchitecture directly.
-  content::TestWebUI post_rearch_web_ui;
-  post_rearch_web_ui.set_web_contents(embedded_web_contents_.get());
-  auto post_rearch_ui = std::make_unique<ContextualTasksUIPostRearchitecture>(
-      &post_rearch_web_ui);
-  testing::NiceMock<MockToolbarPage> post_rearch_mock_page;
+  // Also test ContextualTasksUI directly.
+  content::TestWebUI legacy_web_ui;
+  legacy_web_ui.set_web_contents(embedded_web_contents_.get());
+  auto legacy_ui = std::make_unique<ContextualTasksUI>(&legacy_web_ui);
+  testing::NiceMock<MockToolbarPage> legacy_mock_page;
   mojo::Remote<contextual_tasks_toolbar::mojom::PageHandler>
-      post_rearch_handler_remote;
-  post_rearch_ui->CreatePageHandler(
-      post_rearch_mock_page.BindAndGetRemote(),
-      post_rearch_handler_remote.BindNewPipeAndPassReceiver());
-  post_rearch_mock_page.FlushForTesting();
+      legacy_handler_remote;
+  legacy_ui->CreatePageHandler(
+      legacy_mock_page.BindAndGetRemote(),
+      legacy_handler_remote.BindNewPipeAndPassReceiver());
+  legacy_mock_page.FlushForTesting();
 
   base::RunLoop run_loop3;
-  EXPECT_CALL(post_rearch_mock_page, OnSidePanelPinStateChanged(true))
+  EXPECT_CALL(legacy_mock_page, OnSidePanelPinStateChanged(true))
       .WillOnce(base::test::RunClosure(run_loop3.QuitClosure()));
-  post_rearch_ui->PinSidePanel();
+  legacy_ui->PinSidePanel();
   run_loop3.Run();
 
   base::RunLoop run_loop4;
-  EXPECT_CALL(post_rearch_mock_page, OnSidePanelPinStateChanged(false))
+  EXPECT_CALL(legacy_mock_page, OnSidePanelPinStateChanged(false))
       .WillOnce(base::test::RunClosure(run_loop4.QuitClosure()));
-  post_rearch_ui->UnpinSidePanel();
+  legacy_ui->UnpinSidePanel();
   run_loop4.Run();
 
   actions::ActionIdMap::ResetMapsForTesting();
@@ -3056,6 +3221,10 @@ TEST_F(ContextualTasksUiTest, OnSidePanelPinStateChanged_ModelDirectUpdate) {
                                 kEnableContextualTasksPinButtonInToolbar},
       /*disabled_features=*/{});
 
+  FakeContextualTasksEligibilityManager eligibility_manager;
+  ON_CALL(*service_for_nav_, GetEligibilityManager())
+      .WillByDefault(Return(&eligibility_manager));
+
   auto* model = PinnedToolbarActionsModel::Get(profile_);
   ASSERT_TRUE(model);
 
@@ -3065,7 +3234,7 @@ TEST_F(ContextualTasksUiTest, OnSidePanelPinStateChanged_ModelDirectUpdate) {
   std::unique_ptr<content::WebUIController> controller =
       config.CreateWebUIController(&web_ui, GURL("chrome://contextual-tasks"));
   ASSERT_TRUE(controller);
-  auto* ui = controller->GetAs<ContextualTasksUI>();
+  auto* ui = controller->GetAs<ContextualTasksUIPostRearchitecture>();
   ASSERT_NE(ui, nullptr);
 
   testing::NiceMock<MockToolbarPage> mock_page;
@@ -3090,27 +3259,26 @@ TEST_F(ContextualTasksUiTest, OnSidePanelPinStateChanged_ModelDirectUpdate) {
 
   controller.reset();
 
-  // Also test ContextualTasksUIPostRearchitecture directly.
-  content::TestWebUI post_rearch_web_ui;
-  post_rearch_web_ui.set_web_contents(embedded_web_contents_.get());
-  auto post_rearch_ui = std::make_unique<ContextualTasksUIPostRearchitecture>(
-      &post_rearch_web_ui);
-  testing::NiceMock<MockToolbarPage> post_rearch_mock_page;
+  // Also test ContextualTasksUI directly.
+  content::TestWebUI legacy_web_ui;
+  legacy_web_ui.set_web_contents(embedded_web_contents_.get());
+  auto legacy_ui = std::make_unique<ContextualTasksUI>(&legacy_web_ui);
+  testing::NiceMock<MockToolbarPage> legacy_mock_page;
   mojo::Remote<contextual_tasks_toolbar::mojom::PageHandler>
-      post_rearch_handler_remote;
-  post_rearch_ui->CreatePageHandler(
-      post_rearch_mock_page.BindAndGetRemote(),
-      post_rearch_handler_remote.BindNewPipeAndPassReceiver());
-  post_rearch_mock_page.FlushForTesting();
+      legacy_handler_remote;
+  legacy_ui->CreatePageHandler(
+      legacy_mock_page.BindAndGetRemote(),
+      legacy_handler_remote.BindNewPipeAndPassReceiver());
+  legacy_mock_page.FlushForTesting();
 
   base::RunLoop run_loop3;
-  EXPECT_CALL(post_rearch_mock_page, OnSidePanelPinStateChanged(true))
+  EXPECT_CALL(legacy_mock_page, OnSidePanelPinStateChanged(true))
       .WillOnce(base::test::RunClosure(run_loop3.QuitClosure()));
   model->UpdatePinnedState(kActionSidePanelShowContextualTasks, true);
   run_loop3.Run();
 
   base::RunLoop run_loop4;
-  EXPECT_CALL(post_rearch_mock_page, OnSidePanelPinStateChanged(false))
+  EXPECT_CALL(legacy_mock_page, OnSidePanelPinStateChanged(false))
       .WillOnce(base::test::RunClosure(run_loop4.QuitClosure()));
   model->UpdatePinnedState(kActionSidePanelShowContextualTasks, false);
   run_loop4.Run();
@@ -3128,6 +3296,10 @@ TEST_F(ContextualTasksUiTest,
                                 kEnableContextualTasksPinButtonInToolbar},
       /*disabled_features=*/{});
 
+  FakeContextualTasksEligibilityManager eligibility_manager;
+  ON_CALL(*service_for_nav_, GetEligibilityManager())
+      .WillByDefault(Return(&eligibility_manager));
+
   auto* model = PinnedToolbarActionsModel::Get(profile_);
   ASSERT_TRUE(model);
   model->UpdatePinnedState(kActionSidePanelShowContextualTasks, true);
@@ -3138,7 +3310,7 @@ TEST_F(ContextualTasksUiTest,
   std::unique_ptr<content::WebUIController> controller =
       config.CreateWebUIController(&web_ui, GURL("chrome://contextual-tasks"));
   ASSERT_TRUE(controller);
-  auto* ui = controller->GetAs<ContextualTasksUI>();
+  auto* ui = controller->GetAs<ContextualTasksUIPostRearchitecture>();
   ASSERT_NE(ui, nullptr);
 
   testing::NiceMock<MockToolbarPage> mock_page;
@@ -3152,21 +3324,20 @@ TEST_F(ContextualTasksUiTest,
 
   run_loop.Run();
 
-  // Also test ContextualTasksUIPostRearchitecture directly.
-  content::TestWebUI post_rearch_web_ui;
-  post_rearch_web_ui.set_web_contents(embedded_web_contents_.get());
-  auto post_rearch_ui = std::make_unique<ContextualTasksUIPostRearchitecture>(
-      &post_rearch_web_ui);
-  testing::NiceMock<MockToolbarPage> post_rearch_mock_page;
+  // Also test ContextualTasksUI directly.
+  content::TestWebUI legacy_web_ui;
+  legacy_web_ui.set_web_contents(embedded_web_contents_.get());
+  auto legacy_ui = std::make_unique<ContextualTasksUI>(&legacy_web_ui);
+  testing::NiceMock<MockToolbarPage> legacy_mock_page;
   base::RunLoop run_loop2;
-  EXPECT_CALL(post_rearch_mock_page, OnSidePanelPinStateChanged(true))
+  EXPECT_CALL(legacy_mock_page, OnSidePanelPinStateChanged(true))
       .WillOnce(base::test::RunClosure(run_loop2.QuitClosure()));
 
   mojo::Remote<contextual_tasks_toolbar::mojom::PageHandler>
-      post_rearch_handler_remote;
-  post_rearch_ui->CreatePageHandler(
-      post_rearch_mock_page.BindAndGetRemote(),
-      post_rearch_handler_remote.BindNewPipeAndPassReceiver());
+      legacy_handler_remote;
+  legacy_ui->CreatePageHandler(
+      legacy_mock_page.BindAndGetRemote(),
+      legacy_handler_remote.BindNewPipeAndPassReceiver());
 
   run_loop2.Run();
 
@@ -3190,7 +3361,7 @@ TEST_F(ContextualTasksUiTest, OnSidePanelPinStateChanged_FeatureDisabled) {
   std::unique_ptr<content::WebUIController> controller =
       config.CreateWebUIController(&web_ui, GURL("chrome://contextual-tasks"));
   ASSERT_TRUE(controller);
-  auto* ui = controller->GetAs<ContextualTasksUI>();
+  auto* ui = controller->GetAs<ContextualTasksUIPostRearchitecture>();
   ASSERT_NE(ui, nullptr);
 
   testing::StrictMock<MockToolbarPage> mock_page;
@@ -3204,24 +3375,23 @@ TEST_F(ContextualTasksUiTest, OnSidePanelPinStateChanged_FeatureDisabled) {
   model->UpdatePinnedState(kActionSidePanelShowContextualTasks, true);
   mock_page.FlushForTesting();
 
-  // Also test ContextualTasksUIPostRearchitecture directly.
-  content::TestWebUI post_rearch_web_ui;
-  post_rearch_web_ui.set_web_contents(embedded_web_contents_.get());
-  auto post_rearch_ui = std::make_unique<ContextualTasksUIPostRearchitecture>(
-      &post_rearch_web_ui);
-  testing::StrictMock<MockToolbarPage> post_rearch_mock_page;
-  EXPECT_CALL(post_rearch_mock_page, SetProfileAvatarUrl(_))
+  // Also test ContextualTasksUI directly.
+  content::TestWebUI legacy_web_ui;
+  legacy_web_ui.set_web_contents(embedded_web_contents_.get());
+  auto legacy_ui = std::make_unique<ContextualTasksUI>(&legacy_web_ui);
+  testing::StrictMock<MockToolbarPage> legacy_mock_page;
+  EXPECT_CALL(legacy_mock_page, SetProfileAvatarUrl(_))
       .Times(testing::AnyNumber());
   mojo::Remote<contextual_tasks_toolbar::mojom::PageHandler>
-      post_rearch_handler_remote;
-  post_rearch_ui->CreatePageHandler(
-      post_rearch_mock_page.BindAndGetRemote(),
-      post_rearch_handler_remote.BindNewPipeAndPassReceiver());
+      legacy_handler_remote;
+  legacy_ui->CreatePageHandler(
+      legacy_mock_page.BindAndGetRemote(),
+      legacy_handler_remote.BindNewPipeAndPassReceiver());
 
-  post_rearch_mock_page.FlushForTesting();
+  legacy_mock_page.FlushForTesting();
 
   model->UpdatePinnedState(kActionSidePanelShowContextualTasks, false);
-  post_rearch_mock_page.FlushForTesting();
+  legacy_mock_page.FlushForTesting();
 
   actions::ActionIdMap::ResetMapsForTesting();
 }
@@ -3732,6 +3902,93 @@ TEST_F(ContextualTasksUiTest, CreateNewThread_LegacyUI_ClearsThreadTitle) {
   EXPECT_EQ(controller.GetThreadTitle(), std::nullopt);
 }
 
+TEST_F(ContextualTasksUiTest,
+       CreateNewThread_ScopedToTab_MovesActiveTabToNewThread) {
+  base::test::ScopedFeatureList feature_list(kContextualTasksSidePanelTabState);
+  content::TestWebUI web_ui;
+  web_ui.set_web_contents(embedded_web_contents_.get());
+  TestContextualTasksUIBase controller(&web_ui);
+
+  testing::NiceMock<MockContextualTasksPanelController> mock_panel_controller;
+  controller.set_panel_controller(&mock_panel_controller);
+  std::unique_ptr<content::WebContents> active_web_contents =
+      content::WebContentsTester::CreateTestWebContents(profile_, nullptr);
+  EXPECT_CALL(mock_panel_controller, GetActiveWebContents())
+      .WillRepeatedly(Return(active_web_contents.get()));
+  EXPECT_CALL(mock_panel_controller, GetToolbarWebContents())
+      .WillRepeatedly(Return(embedded_web_contents_.get()));
+
+  // The new thread starts in a new task for the active tab, so the shared
+  // panel `WebContents` is not navigated.
+  EXPECT_CALL(mock_panel_controller, MoveActiveTabToNewThreadIfShared())
+      .WillOnce(Return(true));
+  EXPECT_CALL(*service_for_nav_, GetDefaultAiPageUrlForTask(_)).Times(0);
+  EXPECT_CALL(*service_for_nav_, GetDefaultAiPageUrl()).Times(0);
+
+  controller.SetThreadTitle("Existing Thread Title");
+  controller.CreateNewThread();
+
+  EXPECT_EQ(controller.GetThreadTitle(), std::nullopt);
+  EXPECT_TRUE(active_web_contents->GetVisibleURL().is_empty());
+}
+
+TEST_F(ContextualTasksUiTest,
+       CreateNewThread_ScopedToTab_NotShared_NavigatesInPlace) {
+  base::test::ScopedFeatureList feature_list(kContextualTasksSidePanelTabState);
+  content::TestWebUI web_ui;
+  web_ui.set_web_contents(embedded_web_contents_.get());
+  TestContextualTasksUIBase controller(&web_ui);
+
+  testing::NiceMock<MockContextualTasksPanelController> mock_panel_controller;
+  controller.set_panel_controller(&mock_panel_controller);
+  std::unique_ptr<content::WebContents> active_web_contents =
+      content::WebContentsTester::CreateTestWebContents(profile_, nullptr);
+  EXPECT_CALL(mock_panel_controller, GetActiveWebContents())
+      .WillRepeatedly(Return(active_web_contents.get()));
+  EXPECT_CALL(mock_panel_controller, GetToolbarWebContents())
+      .WillRepeatedly(Return(embedded_web_contents_.get()));
+  base::Uuid task_id = base::Uuid::GenerateRandomV4();
+  EXPECT_CALL(mock_panel_controller, GetCurrentTask())
+      .WillRepeatedly(Return(ContextualTask(task_id)));
+
+  // No other tab shares the task, so the new thread replaces the current one in
+  // place.
+  EXPECT_CALL(mock_panel_controller, MoveActiveTabToNewThreadIfShared())
+      .WillOnce(Return(false));
+  GURL raw_url("https://www.google.com/search?udm=50");
+  EXPECT_CALL(*service_for_nav_, GetDefaultAiPageUrlForTask(task_id))
+      .WillOnce(Return(raw_url));
+
+  controller.CreateNewThread();
+
+  EXPECT_EQ(active_web_contents->GetVisibleURL(),
+            ContextualTasksUiService::AddRequiredSidePanelUrlChanges(
+                raw_url, active_web_contents.get()));
+}
+
+TEST_F(ContextualTasksUiTest,
+       CreateNewThread_ScopedToTab_NonToolbarWebUI_SafeNoOp) {
+  base::test::ScopedFeatureList feature_list(kContextualTasksSidePanelTabState);
+  content::TestWebUI web_ui;
+  web_ui.set_web_contents(embedded_web_contents_.get());
+  TestContextualTasksUI controller(&web_ui);
+
+  testing::NiceMock<MockContextualTasksPanelController> mock_panel_controller;
+  controller.set_panel_controller(&mock_panel_controller);
+  std::unique_ptr<content::WebContents> active_web_contents =
+      content::WebContentsTester::CreateTestWebContents(profile_, nullptr);
+  EXPECT_CALL(mock_panel_controller, GetActiveWebContents())
+      .WillRepeatedly(Return(active_web_contents.get()));
+  EXPECT_CALL(mock_panel_controller, GetToolbarWebContents())
+      .WillRepeatedly(Return(nullptr));
+  EXPECT_CALL(mock_panel_controller, MoveActiveTabToNewThreadIfShared())
+      .Times(0);
+
+  controller.CreateNewThread();
+
+  EXPECT_TRUE(active_web_contents->GetVisibleURL().is_empty());
+}
+
 TEST_F(ContextualTasksUiTest, MaybeTriggerPinningPromo_SafeNoOp) {
   content::TestWebUI web_ui;
   web_ui.set_web_contents(embedded_web_contents_.get());
@@ -3783,10 +4040,15 @@ TEST_F(ContextualTasksUiTest, MaybeTriggerPinningPromo_Success) {
   base::test::ScopedFeatureList scoped_feature_list;
   scoped_feature_list.InitWithFeatures(
       /*enabled_features=*/
-      {contextual_tasks::kEnableContextualTasksPinButtonInToolbar,
+      {contextual_tasks::kContextualTasksPinningV2,
+       contextual_tasks::kEnableContextualTasksPinButtonInToolbar,
        feature_engagement::kIPHSidePanelContextualTasksPinnableFeature},
       /*disabled_features=*/{
           contextual_tasks::kContextualTasksHideMenuOnAiPage});
+
+  FakeContextualTasksEligibilityManager eligibility_manager;
+  ON_CALL(*service_for_nav_, GetEligibilityManager())
+      .WillByDefault(Return(&eligibility_manager));
 
   // Set the post-onboarding session count to meet the default threshold (2).
   profile_->GetPrefs()->SetInteger(
@@ -3808,12 +4070,227 @@ TEST_F(ContextualTasksUiTest, MaybeTriggerPinningPromo_Success) {
   TestContextualTasksUI controller(&web_ui);
   controller.set_panel_controller(&mock_panel_controller);
   controller.set_browser_window(&mock_browser_window);
+  controller.set_inner_frame_url(
+      GURL("https://www.google.com/search?udm=50&q=test"));
 
   EXPECT_CALL(mock_panel_controller, IsPanelOpenForContextualTask())
       .WillOnce(Return(true));
-  EXPECT_CALL(*service_for_nav_, IsAiUrl(_)).WillOnce(Return(true));
+  EXPECT_CALL(*service_for_nav_, IsAiUrl(_)).WillRepeatedly(Return(true));
 
   // The pinning promo is expected to be tried.
+  EXPECT_CALL(
+      mock_user_education,
+      MaybeShowFeaturePromo(
+          testing::Matcher<user_education::FeaturePromoParams>(testing::_)))
+      .WillOnce(Return(true));
+
+  controller.MaybeTriggerPinningPromo();
+
+  actions::ActionIdMap::ResetMapsForTesting();
+}
+
+TEST_F(ContextualTasksUiTest, MaybeTriggerPinningPromo_ZeroState) {
+  InitializeActionIdStringMapping();
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures(
+      /*enabled_features=*/
+      {contextual_tasks::kContextualTasksPinningV2,
+       contextual_tasks::kEnableContextualTasksPinButtonInToolbar,
+       feature_engagement::kIPHSidePanelContextualTasksPinnableFeature},
+      /*disabled_features=*/{
+          contextual_tasks::kContextualTasksHideMenuOnAiPage});
+
+  FakeContextualTasksEligibilityManager eligibility_manager;
+  ON_CALL(*service_for_nav_, GetEligibilityManager())
+      .WillByDefault(Return(&eligibility_manager));
+
+  profile_->GetPrefs()->SetInteger(
+      contextual_tasks::kContextualTasksSessionCountPostOnboarding, 2);
+
+  testing::NiceMock<MockBrowserWindowInterface> mock_browser_window;
+  ui::UnownedUserDataHost window_user_data_host;
+  ON_CALL(mock_browser_window, GetUnownedUserDataHost())
+      .WillByDefault(ReturnRef(window_user_data_host));
+  ON_CALL(mock_browser_window, GetProfile()).WillByDefault(Return(profile_));
+
+  MockBrowserUserEducationInterface mock_user_education(&mock_browser_window);
+
+  testing::NiceMock<MockContextualTasksPanelController> mock_panel_controller;
+  content::TestWebUI web_ui;
+  web_ui.set_web_contents(embedded_web_contents_.get());
+  TestContextualTasksUI controller(&web_ui);
+  controller.set_panel_controller(&mock_panel_controller);
+  controller.set_browser_window(&mock_browser_window);
+  controller.set_inner_frame_url(GURL("https://www.google.com/search?udm=50"));
+
+  EXPECT_CALL(mock_panel_controller, IsPanelOpenForContextualTask())
+      .WillOnce(Return(true));
+  EXPECT_CALL(*service_for_nav_, IsAiUrl(_)).WillRepeatedly(Return(true));
+
+  // The pinning promo is NOT expected to be tried when in zero state (before
+  // the user submits at least a first-turn query).
+  EXPECT_CALL(
+      mock_user_education,
+      MaybeShowFeaturePromo(
+          testing::Matcher<user_education::FeaturePromoParams>(testing::_)))
+      .Times(0);
+
+  controller.MaybeTriggerPinningPromo();
+
+  // Once the user exits zero state (e.g. after submitting a first-turn query),
+  // the pinning promo should be attempted.
+  controller.set_inner_frame_url(
+      GURL("https://www.google.com/search?udm=50&q=test"));
+  EXPECT_CALL(mock_panel_controller, IsPanelOpenForContextualTask())
+      .WillOnce(Return(true));
+  EXPECT_CALL(
+      mock_user_education,
+      MaybeShowFeaturePromo(
+          testing::Matcher<user_education::FeaturePromoParams>(testing::_)))
+      .WillOnce(Return(true));
+
+  controller.MaybeTriggerPinningPromo();
+
+  actions::ActionIdMap::ResetMapsForTesting();
+}
+
+TEST_F(ContextualTasksUiTest, MaybeTriggerPinningPromo_PinningV2Disabled) {
+  InitializeActionIdStringMapping();
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures(
+      /*enabled_features=*/
+      {contextual_tasks::kEnableContextualTasksPinButtonInToolbar,
+       feature_engagement::kIPHSidePanelContextualTasksPinnableFeature},
+      /*disabled_features=*/{contextual_tasks::kContextualTasksPinningV2});
+
+  FakeContextualTasksEligibilityManager eligibility_manager;
+  ON_CALL(*service_for_nav_, GetEligibilityManager())
+      .WillByDefault(Return(&eligibility_manager));
+
+  profile_->GetPrefs()->SetInteger(
+      contextual_tasks::kContextualTasksSessionCountPostOnboarding, 2);
+
+  testing::NiceMock<MockBrowserWindowInterface> mock_browser_window;
+  ui::UnownedUserDataHost window_user_data_host;
+  ON_CALL(mock_browser_window, GetUnownedUserDataHost())
+      .WillByDefault(ReturnRef(window_user_data_host));
+  ON_CALL(mock_browser_window, GetProfile()).WillByDefault(Return(profile_));
+
+  MockBrowserUserEducationInterface mock_user_education(&mock_browser_window);
+
+  testing::NiceMock<MockContextualTasksPanelController> mock_panel_controller;
+  content::TestWebUI web_ui;
+  web_ui.set_web_contents(embedded_web_contents_.get());
+  TestContextualTasksUI controller(&web_ui);
+  controller.set_panel_controller(&mock_panel_controller);
+  controller.set_browser_window(&mock_browser_window);
+
+  EXPECT_CALL(mock_panel_controller, IsPanelOpenForContextualTask())
+      .WillOnce(Return(true));
+
+  // The pinning promo is NOT expected to be tried when kContextualTasksPinningV2
+  // is disabled.
+  EXPECT_CALL(
+      mock_user_education,
+      MaybeShowFeaturePromo(
+          testing::Matcher<user_education::FeaturePromoParams>(testing::_)))
+      .Times(0);
+
+  controller.MaybeTriggerPinningPromo();
+
+  actions::ActionIdMap::ResetMapsForTesting();
+}
+
+TEST_F(ContextualTasksUiTest, MaybeTriggerPinningPromo_NotPinningEligible) {
+  InitializeActionIdStringMapping();
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures(
+      /*enabled_features=*/
+      {contextual_tasks::kContextualTasksPinningV2,
+       contextual_tasks::kEnableContextualTasksPinButtonInToolbar,
+       feature_engagement::kIPHSidePanelContextualTasksPinnableFeature},
+      /*disabled_features=*/{});
+
+  FakeContextualTasksEligibilityManager eligibility_manager;
+  eligibility_manager.SetIsEligible(false);
+  ON_CALL(*service_for_nav_, GetEligibilityManager())
+      .WillByDefault(Return(&eligibility_manager));
+
+  profile_->GetPrefs()->SetInteger(
+      contextual_tasks::kContextualTasksSessionCountPostOnboarding, 2);
+
+  testing::NiceMock<MockBrowserWindowInterface> mock_browser_window;
+  ui::UnownedUserDataHost window_user_data_host;
+  ON_CALL(mock_browser_window, GetUnownedUserDataHost())
+      .WillByDefault(ReturnRef(window_user_data_host));
+  ON_CALL(mock_browser_window, GetProfile()).WillByDefault(Return(profile_));
+
+  MockBrowserUserEducationInterface mock_user_education(&mock_browser_window);
+
+  testing::NiceMock<MockContextualTasksPanelController> mock_panel_controller;
+  content::TestWebUI web_ui;
+  web_ui.set_web_contents(embedded_web_contents_.get());
+  TestContextualTasksUI controller(&web_ui);
+  controller.set_panel_controller(&mock_panel_controller);
+  controller.set_browser_window(&mock_browser_window);
+
+  EXPECT_CALL(mock_panel_controller, IsPanelOpenForContextualTask())
+      .WillOnce(Return(true));
+
+  // The pinning promo is NOT expected to be tried when IsPinningEligible is
+  // false.
+  EXPECT_CALL(
+      mock_user_education,
+      MaybeShowFeaturePromo(
+          testing::Matcher<user_education::FeaturePromoParams>(testing::_)))
+      .Times(0);
+
+  controller.MaybeTriggerPinningPromo();
+
+  actions::ActionIdMap::ResetMapsForTesting();
+}
+
+TEST_F(ContextualTasksUiTest, MaybeTriggerPinningPromo_SrpWithFlagEnabled) {
+  InitializeActionIdStringMapping();
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures(
+      /*enabled_features=*/
+      {contextual_tasks::kContextualTasksPinningV2,
+       contextual_tasks::kEnableContextualTasksPinButtonInToolbar,
+       contextual_tasks::kEnableContextualTasksPinButtonOnSrp,
+       feature_engagement::kIPHSidePanelContextualTasksPinnableFeature},
+      /*disabled_features=*/{
+          contextual_tasks::kContextualTasksHideMenuOnAiPage});
+
+  FakeContextualTasksEligibilityManager eligibility_manager;
+  ON_CALL(*service_for_nav_, GetEligibilityManager())
+      .WillByDefault(Return(&eligibility_manager));
+
+  profile_->GetPrefs()->SetInteger(
+      contextual_tasks::kContextualTasksSessionCountPostOnboarding, 2);
+
+  testing::NiceMock<MockBrowserWindowInterface> mock_browser_window;
+  ui::UnownedUserDataHost window_user_data_host;
+  ON_CALL(mock_browser_window, GetUnownedUserDataHost())
+      .WillByDefault(ReturnRef(window_user_data_host));
+  ON_CALL(mock_browser_window, GetProfile()).WillByDefault(Return(profile_));
+
+  MockBrowserUserEducationInterface mock_user_education(&mock_browser_window);
+
+  testing::NiceMock<MockContextualTasksPanelController> mock_panel_controller;
+  content::TestWebUI web_ui;
+  web_ui.set_web_contents(embedded_web_contents_.get());
+  TestContextualTasksUI controller(&web_ui);
+  controller.set_panel_controller(&mock_panel_controller);
+  controller.set_browser_window(&mock_browser_window);
+
+  EXPECT_CALL(mock_panel_controller, IsPanelOpenForContextualTask())
+      .WillOnce(Return(true));
+  EXPECT_CALL(*service_for_nav_, IsAiUrl(_)).WillOnce(Return(false));
+  EXPECT_CALL(*service_for_nav_, IsSearchResultsUrl(_)).WillOnce(Return(true));
+
+  // The pinning promo should be attempted on SRP when
+  // kEnableContextualTasksPinButtonOnSrp is enabled.
   EXPECT_CALL(
       mock_user_education,
       MaybeShowFeaturePromo(
@@ -3831,10 +4308,15 @@ TEST_F(ContextualTasksUiTest,
   base::test::ScopedFeatureList scoped_feature_list;
   scoped_feature_list.InitWithFeatures(
       /*enabled_features=*/
-      {contextual_tasks::kEnableContextualTasksPinButtonInToolbar,
+      {contextual_tasks::kContextualTasksPinningV2,
+       contextual_tasks::kEnableContextualTasksPinButtonInToolbar,
        feature_engagement::kIPHSidePanelContextualTasksPinnableFeature},
       /*disabled_features=*/{
           contextual_tasks::kContextualTasksHideMenuOnAiPage});
+
+  FakeContextualTasksEligibilityManager eligibility_manager;
+  ON_CALL(*service_for_nav_, GetEligibilityManager())
+      .WillByDefault(Return(&eligibility_manager));
 
   // Set the count to 1 (less than the default threshold of 2).
   profile_->GetPrefs()->SetInteger(
@@ -3854,10 +4336,12 @@ TEST_F(ContextualTasksUiTest,
   TestContextualTasksUI controller(&web_ui);
   controller.set_panel_controller(&mock_panel_controller);
   controller.set_browser_window(&mock_browser_window);
+  controller.set_inner_frame_url(
+      GURL("https://www.google.com/search?udm=50&q=test"));
 
   EXPECT_CALL(mock_panel_controller, IsPanelOpenForContextualTask())
       .WillOnce(Return(true));
-  EXPECT_CALL(*service_for_nav_, IsAiUrl(_)).WillOnce(Return(true));
+  EXPECT_CALL(*service_for_nav_, IsAiUrl(_)).WillRepeatedly(Return(true));
 
   // The pinning promo is NOT expected to be tried because threshold (2) is not
   // met.
@@ -3878,10 +4362,15 @@ TEST_F(ContextualTasksUiTest,
   base::test::ScopedFeatureList test_features;
   test_features.InitWithFeatures(
       /*enabled_features=*/
-      {contextual_tasks::kEnableContextualTasksPinButtonInToolbar,
+      {contextual_tasks::kContextualTasksPinningV2,
+       contextual_tasks::kEnableContextualTasksPinButtonInToolbar,
        feature_engagement::kIPHSidePanelContextualTasksPinnableFeature,
        contextual_tasks::kContextualTasksHideMenuOnAiPage},
       /*disabled_features=*/{});
+
+  FakeContextualTasksEligibilityManager eligibility_manager;
+  ON_CALL(*service_for_nav_, GetEligibilityManager())
+      .WillByDefault(Return(&eligibility_manager));
 
   testing::NiceMock<MockBrowserWindowInterface> mock_browser_window;
   ui::UnownedUserDataHost window_user_data_host;
@@ -3897,16 +4386,23 @@ TEST_F(ContextualTasksUiTest,
   TestContextualTasksUI controller(&web_ui);
   controller.set_panel_controller(&mock_panel_controller);
   controller.set_browser_window(&mock_browser_window);
+  controller.set_inner_frame_url(
+      GURL("https://www.google.com/search?udm=50&q=test"));
 
   EXPECT_CALL(mock_panel_controller, IsPanelOpenForContextualTask())
       .WillOnce(Return(true));
+  EXPECT_CALL(*service_for_nav_, IsAiUrl(_)).WillRepeatedly(Return(true));
 
-  // The pinning promo is not expected to be tried.
+  profile_->GetPrefs()->SetInteger(
+      contextual_tasks::kContextualTasksSessionCountPostOnboarding, 2);
+
+  // The pinning promo is expected to be tried even when the WebUI menu is
+  // hidden on the AI page, since it now anchors to the ephemeral pin button.
   EXPECT_CALL(
       mock_user_education,
       MaybeShowFeaturePromo(
           testing::Matcher<user_education::FeaturePromoParams>(testing::_)))
-      .Times(0);
+      .WillOnce(Return(true));
 
   controller.MaybeTriggerPinningPromo();
 
@@ -3915,6 +4411,34 @@ TEST_F(ContextualTasksUiTest,
 #endif  // !BUILDFLAG(IS_ANDROID)
 
 TEST_F(ContextualTasksUiTest, ProfileIndicator_SignedOutInitially) {
+  content::TestWebUI web_ui;
+  web_ui.set_web_contents(embedded_web_contents_.get());
+  TestContextualTasksUIBase controller(&web_ui);
+
+  mojo::Remote<contextual_tasks_toolbar::mojom::PageHandlerFactory>
+      factory_remote;
+  controller.BindInterface(factory_remote.BindNewPipeAndPassReceiver());
+
+  testing::NiceMock<MockContextualTasksToolbarPage> mock_page;
+  base::test::TestFuture<GURL> future;
+  EXPECT_CALL(mock_page, SetProfileAvatarUrl(_))
+      .WillOnce(
+          [&future](const GURL& avatar_url) { future.SetValue(avatar_url); });
+
+  mojo::Remote<contextual_tasks_toolbar::mojom::PageHandler> page_handler;
+  factory_remote->CreatePageHandler(mock_page.BindAndGetRemote(),
+                                    page_handler.BindNewPipeAndPassReceiver());
+
+  GURL avatar_url = future.Take();
+  EXPECT_EQ(avatar_url, GURL());
+}
+
+TEST_F(ContextualTasksUiTest, ProfileIndicator_WebSignedInWithoutExtendedInfo) {
+  AccountInfo account_info =
+      identity_test_env()->MakeAccountAvailable("user@example.com");
+  identity_test_env()->SetCookieAccounts(
+      {{std::string(account_info.GetEmail()), account_info.GetGaiaId()}});
+
   content::TestWebUI web_ui;
   web_ui.set_web_contents(embedded_web_contents_.get());
   TestContextualTasksUIBase controller(&web_ui);
@@ -3968,8 +4492,44 @@ TEST_F(ContextualTasksUiTest, ProfileIndicator_WebSignedInWithExtendedInfo) {
                                     page_handler.BindNewPipeAndPassReceiver());
 
   GURL avatar_url = future.Take();
-  EXPECT_TRUE(avatar_url.is_valid());
-  EXPECT_TRUE(avatar_url.spec().starts_with("data:image/png;base64,"));
+  EXPECT_EQ(avatar_url,
+            GURL(base::StrCat({"chrome://contextual-tasks/profile-avatar.png"
+                               "?gaia_id=",
+                               account_info.GetGaiaId().ToString()})));
+}
+
+TEST_F(ContextualTasksUiTest, ProfileIndicator_HiddenWhenSignedInToChrome) {
+  AccountInfo account_info = identity_test_env()->MakePrimaryAccountAvailable(
+      "user@example.com", signin::ConsentLevel::kSignin);
+  SkBitmap bitmap;
+  bitmap.allocN32Pixels(16, 16);
+  bitmap.eraseColor(SK_ColorBLUE);
+  signin::SimulateAccountImageFetch(
+      identity_test_env()->identity_manager(), account_info.GetAccountId(),
+      "https://example.com/avatar.png", gfx::Image::CreateFrom1xBitmap(bitmap));
+  identity_test_env()->SetCookieAccounts(
+      {{std::string(account_info.GetEmail()), account_info.GetGaiaId()}});
+
+  content::TestWebUI web_ui;
+  web_ui.set_web_contents(embedded_web_contents_.get());
+  TestContextualTasksUIBase controller(&web_ui);
+
+  mojo::Remote<contextual_tasks_toolbar::mojom::PageHandlerFactory>
+      factory_remote;
+  controller.BindInterface(factory_remote.BindNewPipeAndPassReceiver());
+
+  testing::NiceMock<MockContextualTasksToolbarPage> mock_page;
+  base::test::TestFuture<GURL> future;
+  EXPECT_CALL(mock_page, SetProfileAvatarUrl(_))
+      .WillOnce(
+          [&future](const GURL& avatar_url) { future.SetValue(avatar_url); });
+
+  mojo::Remote<contextual_tasks_toolbar::mojom::PageHandler> page_handler;
+  factory_remote->CreatePageHandler(mock_page.BindAndGetRemote(),
+                                    page_handler.BindNewPipeAndPassReceiver());
+
+  GURL avatar_url = future.Take();
+  EXPECT_EQ(avatar_url, GURL());
 }
 
 TEST_F(ContextualTasksUiTest,
@@ -3994,7 +4554,7 @@ TEST_F(ContextualTasksUiTest,
                                     page_handler.BindNewPipeAndPassReceiver());
 
   GURL initial_avatar_url = future.Take();
-  EXPECT_EQ(initial_avatar_url, GURL(profiles::GetPlaceholderAvatarIconUrl()));
+  EXPECT_EQ(initial_avatar_url, GURL());
 
   AccountInfo account_info =
       identity_test_env()->MakeAccountAvailable("cookie_user@example.com");
@@ -4010,8 +4570,10 @@ TEST_F(ContextualTasksUiTest,
   controller.UpdateProfileIndicator(GURL("https://google.com/search"));
 
   GURL updated_avatar_url = future.Take();
-  EXPECT_TRUE(updated_avatar_url.is_valid());
-  EXPECT_TRUE(updated_avatar_url.spec().starts_with("data:image/png;base64,"));
+  EXPECT_EQ(updated_avatar_url,
+            GURL(base::StrCat({"chrome://contextual-tasks/profile-avatar.png"
+                               "?gaia_id=",
+                               account_info.GetGaiaId().ToString()})));
 
   // Add a second signed-in account with a different avatar and verify
   // authuser=1 selects the second account's avatar.
@@ -4030,17 +4592,19 @@ TEST_F(ContextualTasksUiTest,
        {std::string(second_account.GetEmail()), second_account.GetGaiaId(),
         /*signed_out=*/false}});
 
-  // Account 0 is signed_out=true, so index 0 falls back to the placeholder.
+  // Account 0 is signed_out=true, so index 0 returns an empty URL.
   controller.UpdateProfileIndicator(
       GURL("https://google.com/search?authuser=0"));
-  EXPECT_EQ(future.Take(), GURL(profiles::GetPlaceholderAvatarIconUrl()));
+  EXPECT_EQ(future.Take(), GURL());
 
   // Account 1 is signed in with its own avatar bitmap.
   controller.UpdateProfileIndicator(
       GURL("https://google.com/search?authuser=1"));
   GURL second_avatar_url = future.Take();
-  EXPECT_TRUE(second_avatar_url.is_valid());
-  EXPECT_TRUE(second_avatar_url.spec().starts_with("data:image/png;base64,"));
+  EXPECT_EQ(second_avatar_url,
+            GURL(base::StrCat({"chrome://contextual-tasks/profile-avatar.png"
+                               "?gaia_id=",
+                               second_account.GetGaiaId().ToString()})));
   EXPECT_NE(second_avatar_url, updated_avatar_url);
 }
 
@@ -4051,9 +4615,9 @@ TEST_F(ContextualTasksUiTest, ProfileIndicator_LoadTimeDataPopulated) {
   const std::string* avatar_url =
       signed_out_dict.FindString("profileAvatarUrl");
   ASSERT_TRUE(avatar_url);
-  EXPECT_EQ(*avatar_url, profiles::GetPlaceholderAvatarIconUrl());
+  EXPECT_EQ(*avatar_url, "");
 
-  // Signed-in test.
+  // Web signed-in (Chrome signed-out) test.
   AccountInfo account_info =
       identity_test_env()->MakeAccountAvailable("user@example.com");
   SkBitmap bitmap;
@@ -4070,6 +4634,204 @@ TEST_F(ContextualTasksUiTest, ProfileIndicator_LoadTimeDataPopulated) {
   const std::string* signed_in_avatar_url =
       signed_in_dict.FindString("profileAvatarUrl");
   ASSERT_TRUE(signed_in_avatar_url);
-  EXPECT_TRUE(signed_in_avatar_url->starts_with("data:image/png;base64,"));
+  EXPECT_EQ(*signed_in_avatar_url,
+            base::StrCat({"chrome://contextual-tasks/profile-avatar.png"
+                          "?gaia_id=",
+                          account_info.GetGaiaId().ToString()}));
+
+  // Chrome signed-in test (no identity mismatch).
+  identity_test_env()->SetPrimaryAccount("user@example.com",
+                                         signin::ConsentLevel::kSignin);
+  base::DictValue chrome_signed_in_dict =
+      ContextualTasksUIBase::GetContextualTasksLoadTimeData(profile_);
+  const std::string* chrome_signed_in_avatar_url =
+      chrome_signed_in_dict.FindString("profileAvatarUrl");
+  ASSERT_TRUE(chrome_signed_in_avatar_url);
+  EXPECT_EQ(*chrome_signed_in_avatar_url, "");
 }
+
+#if !BUILDFLAG(IS_ANDROID)
+TEST_F(ContextualTasksUiTest, ShowThreadHistory_NoPanelController_SafeNoOp) {
+  content::TestWebUI web_ui;
+  web_ui.set_web_contents(embedded_web_contents_.get());
+  TestContextualTasksUIBase controller(&web_ui);
+  controller.set_panel_controller(nullptr);
+
+  // Should exit safely without crashing.
+  controller.ShowThreadHistory();
+}
+
+TEST_F(ContextualTasksUiTest, ShowThreadHistory_PostsOpenThreadsViewMessage) {
+  content::TestWebUI web_ui;
+  web_ui.set_web_contents(embedded_web_contents_.get());
+  TestContextualTasksUIBase controller(&web_ui);
+
+  testing::NiceMock<MockContextualTasksPanelController> mock_panel_controller;
+  controller.set_panel_controller(&mock_panel_controller);
+
+  std::unique_ptr<content::WebContents> active_web_contents =
+      content::WebContentsTester::CreateTestWebContents(profile_, nullptr);
+  EXPECT_CALL(mock_panel_controller, GetActiveWebContents())
+      .WillRepeatedly(Return(active_web_contents.get()));
+
+  ContextualTasksWebContentsUserData::CreateForWebContents(
+      active_web_contents.get());
+  auto* user_data = ContextualTasksWebContentsUserData::FromWebContents(
+      active_web_contents.get());
+  ASSERT_NE(user_data, nullptr);
+  user_data->OnHandshakeComplete();
+
+  std::optional<lens::ClientToSearchMessage> dispatched_message;
+  user_data->SetSearchMessageDispatcherForTesting(base::BindLambdaForTesting(
+      [&](const lens::ClientToSearchMessage& message) {
+        dispatched_message = message;
+      }));
+
+  controller.ShowThreadHistory();
+
+  ASSERT_TRUE(dispatched_message.has_value());
+  EXPECT_TRUE(dispatched_message->has_open_threads_view());
+}
+
+TEST_F(
+    ContextualTasksUiTest,
+    ShowThreadHistory_SidePanelRearchitectureWithPageHandler_PostsOpenThreadsViewSearchMessage) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitAndEnableFeature(
+      kContextualTasksSidePanelRearchitecture);
+
+  content::TestWebUI web_ui;
+  web_ui.set_web_contents(embedded_web_contents_.get());
+  TestContextualTasksUI controller(&web_ui);
+
+  testing::NiceMock<MockContextualTasksPage> legacy_page;
+  mojo::PendingReceiver<mojom::PageHandler> legacy_handler_receiver;
+  controller.CreatePageHandler(legacy_page.BindAndGetRemote(),
+                               std::move(legacy_handler_receiver));
+  EXPECT_CALL(legacy_page, PostAimMessage(_)).Times(0);
+
+  testing::NiceMock<MockContextualTasksPanelController> mock_panel_controller;
+  controller.set_panel_controller(&mock_panel_controller);
+
+  std::unique_ptr<content::WebContents> active_web_contents =
+      content::WebContentsTester::CreateTestWebContents(profile_, nullptr);
+  EXPECT_CALL(mock_panel_controller, GetActiveWebContents())
+      .WillRepeatedly(Return(active_web_contents.get()));
+
+  ContextualTasksWebContentsUserData::CreateForWebContents(
+      active_web_contents.get());
+  auto* user_data = ContextualTasksWebContentsUserData::FromWebContents(
+      active_web_contents.get());
+  ASSERT_NE(user_data, nullptr);
+  user_data->OnHandshakeComplete();
+
+  std::optional<lens::ClientToSearchMessage> dispatched_message;
+  user_data->SetSearchMessageDispatcherForTesting(base::BindLambdaForTesting(
+      [&](const lens::ClientToSearchMessage& message) {
+        dispatched_message = message;
+      }));
+
+  controller.ShowThreadHistory();
+
+  ASSERT_TRUE(dispatched_message.has_value());
+  EXPECT_TRUE(dispatched_message->has_open_threads_view());
+}
+
+TEST_F(ContextualTasksUiTest,
+       GetContextualTasksLoadTimeData_BaseIncludesOverflowAndToolbarKeys) {
+  base::DictValue dict =
+      ContextualTasksUIBase::GetContextualTasksLoadTimeData(profile_);
+  EXPECT_TRUE(dict.FindBool("isSmallDeviceFormFactor").has_value());
+  EXPECT_TRUE(dict.FindBool("isUserFeedbackAllowed").has_value());
+  EXPECT_TRUE(dict.FindBool("contextualTasksUnboundedMenuEnabled").has_value());
+}
+
+TEST_F(ContextualTasksUiTest, TrackedElementsRegistered_PostRearchitecture) {
+  content::TestWebUI web_ui;
+  web_ui.set_web_contents(embedded_web_contents_.get());
+  ContextualTasksUIPostRearchitecture controller(&web_ui);
+
+  auto handler = ui::TrackedElementHandlerDocumentSingleton::GetOrCreate(
+      embedded_web_contents_->GetPrimaryMainFrame());
+  ASSERT_TRUE(handler);
+  EXPECT_NE(handler->context(), ui::ElementContext());
+}
+#endif  // !BUILDFLAG(IS_ANDROID)
+
+namespace {
+
+class MockContextualTasksInternalsPage
+    : public contextual_tasks_internals::mojom::ContextualTasksInternalsPage {
+ public:
+  MockContextualTasksInternalsPage() = default;
+  MockContextualTasksInternalsPage(const MockContextualTasksInternalsPage&) =
+      delete;
+  MockContextualTasksInternalsPage& operator=(
+      const MockContextualTasksInternalsPage&) = delete;
+  ~MockContextualTasksInternalsPage() override = default;
+
+  MOCK_METHOD(void,
+              OnLogMessageAdded,
+              (base::Time event_time,
+               const std::string& source_file,
+               int64_t source_line,
+               const std::string& message),
+              (override));
+
+  mojo::PendingRemote<
+      contextual_tasks_internals::mojom::ContextualTasksInternalsPage>
+  BindAndGetRemote() {
+    return receiver_.BindNewPipeAndPassRemote();
+  }
+
+ private:
+  mojo::Receiver<
+      contextual_tasks_internals::mojom::ContextualTasksInternalsPage>
+      receiver_{this};
+};
+
+}  // namespace
+
+TEST_F(ContextualTasksUiTest,
+       InternalsPageHandler_PostRearchitectureWithoutContextualTasks) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures({kContextualTasksSidePanelRearchitecture},
+                                {kContextualTasks, kContextualTasksSidePanel,
+                                 kContextualTasksRearchitecture});
+
+  ContextualTasksUIConfig config;
+  EXPECT_TRUE(config.IsWebUIEnabled(profile_));
+
+  content::TestWebUI web_ui;
+  web_ui.set_web_contents(embedded_web_contents_.get());
+  std::unique_ptr<content::WebUIController> controller =
+      config.CreateWebUIController(&web_ui,
+                                   GURL("chrome://contextual-tasks/internals"));
+  ASSERT_TRUE(controller);
+  auto* post_rearch_ui =
+      controller
+          ->GetAs<contextual_tasks::ContextualTasksUIPostRearchitecture>();
+  ASSERT_NE(post_rearch_ui, nullptr);
+
+  mojo::Remote<contextual_tasks_internals::mojom::
+                   ContextualTasksInternalsPageHandlerFactory>
+      factory_remote;
+  post_rearch_ui->BindInterface(factory_remote.BindNewPipeAndPassReceiver());
+
+  testing::NiceMock<MockContextualTasksInternalsPage> mock_page;
+  mojo::Remote<
+      contextual_tasks_internals::mojom::ContextualTasksInternalsPageHandler>
+      handler_remote;
+  factory_remote->CreatePageHandler(
+      mock_page.BindAndGetRemote(),
+      handler_remote.BindNewPipeAndPassReceiver());
+
+  base::test::TestFuture<contextual_tasks_internals::mojom::EligibilityStatePtr>
+      future;
+  handler_remote->GetEligibilityState(future.GetCallback());
+  auto state = future.Take();
+  ASSERT_TRUE(state);
+  EXPECT_TRUE(state->is_contextual_tasks_enabled);
+}
+
 }  // namespace contextual_tasks

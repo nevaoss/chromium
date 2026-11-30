@@ -82,6 +82,16 @@ function createAndAppendRealbox(properties: Partial<NtpSearchboxElement> = {}):
   return realbox;
 }
 
+// With `reportMetrics` set, the searchbox reports timing through
+// MetricsReporter, which must be mocked so it doesn't call PageMetricsHost.
+function installMetricsReporterMock() {
+  const proxy = TestMock.fromClass(BrowserProxyImpl);
+  proxy.setResultFor('getCallbackRouter', new PageMetricsCallbackRouter());
+  proxy.setResultFor('getMark', Promise.resolve(null));
+  BrowserProxyImpl.setInstance(proxy);
+  MetricsReporterImpl.setInstanceForTest(new MetricsReporterImpl());
+}
+
 suite('NewTabPageRealboxTabsTest', () => {
   let realbox: NtpSearchboxElement;
   let testProxy: TestSearchboxBrowserProxy;
@@ -101,6 +111,7 @@ suite('NewTabPageRealboxTabsTest', () => {
   setup(async () => {
     testProxy = new TestSearchboxBrowserProxy();
     SearchboxBrowserProxy.setInstance(testProxy);
+    installMetricsReporterMock();
 
     realbox = createAndAppendRealbox(
         {ntpRealboxNextEnabled: true, searchboxLayoutMode: 'Compact'});
@@ -202,15 +213,7 @@ suite('NewTabPageRealboxNextTest', () => {
         'getInputState', Promise.resolve({state: SAMPLE_INPUT_STATE}));
     SearchboxBrowserProxy.setInstance(testProxy);
 
-    // Set up MetricsReporter's browser proxy.
-    const testMetricsReporterProxy = TestMock.fromClass(BrowserProxyImpl);
-    testMetricsReporterProxy.reset();
-    const metricsReporterCallbackRouter = new PageMetricsCallbackRouter();
-    testMetricsReporterProxy.setResultFor(
-        'getCallbackRouter', metricsReporterCallbackRouter);
-    testMetricsReporterProxy.setResultFor('getMark', Promise.resolve(null));
-    BrowserProxyImpl.setInstance(testMetricsReporterProxy);
-    MetricsReporterImpl.setInstanceForTest(new MetricsReporterImpl());
+    installMetricsReporterMock();
     metrics = fakeMetricsPrivate();
     window.open = () => null;
     realbox = createAndAppendRealbox({
@@ -506,11 +509,10 @@ suite('NewTabPageRealboxNextTest', () => {
   });
 
   test('clicking composebox button with text records user action', () => {
-    const inputEl = realbox.shadowRoot.querySelector('#input');
-    assertTrue(!!inputEl);
-    inputEl.shadowRoot!.querySelector<HTMLInputElement>('#input')!.value =
+    const inputEl = realbox.$.input;
+    inputEl.shadowRoot.querySelector<HTMLInputElement>('#input')!.value =
         'hello';
-    inputEl.shadowRoot!.querySelector('#input')!.dispatchEvent(
+    inputEl.shadowRoot.querySelector('#input')!.dispatchEvent(
         new InputEvent('input'));
 
     const composeButton =
@@ -553,10 +555,7 @@ suite('NewTabPageRealboxNextTest', () => {
 
     await composeButton.updateComplete;
 
-    const glowAnimationWrapper =
-        composeButton.shadowRoot.querySelector<HTMLElement>(
-            '#glowAnimationWrapper');
-    assertTrue(!!glowAnimationWrapper);
+    const glowAnimationWrapper = composeButton.$.glowAnimationWrapper;
 
     glowAnimationWrapper.classList.remove('play');
     assertFalse(glowAnimationWrapper.classList.contains('play'));
@@ -590,10 +589,7 @@ suite('NewTabPageRealboxNextTest', () => {
     assertTrue(!!composeButton);
     await composeButton.updateComplete;
 
-    const glowAnimationWrapper =
-        composeButton.shadowRoot.querySelector<HTMLElement>(
-            '#glowAnimationWrapper');
-    assertTrue(!!glowAnimationWrapper);
+    const glowAnimationWrapper = composeButton.$.glowAnimationWrapper;
     assertFalse(glowAnimationWrapper.classList.contains('play'));
   });
 
@@ -613,10 +609,7 @@ suite('NewTabPageRealboxNextTest', () => {
     assertTrue(!!composeButton);
     await composeButton.updateComplete;
 
-    const glowAnimationWrapper =
-        composeButton.shadowRoot.querySelector<HTMLElement>(
-            '#glowAnimationWrapper');
-    assertTrue(!!glowAnimationWrapper);
+    const glowAnimationWrapper = composeButton.$.glowAnimationWrapper;
     assertFalse(glowAnimationWrapper.classList.contains('play'));
   });
 
@@ -928,11 +921,10 @@ suite('NewTabPageRealboxNextTest', () => {
   test(
       'clicking composebox button with a URL clears text and opens composebox',
       async () => {
-        const inputEl = realbox.shadowRoot.querySelector('#input');
-        assertTrue(!!inputEl);
-        inputEl.shadowRoot!.querySelector<HTMLInputElement>('#input')!.value =
+        const inputEl = realbox.$.input;
+        inputEl.shadowRoot.querySelector<HTMLInputElement>('#input')!.value =
             'https://example.com';
-        inputEl.shadowRoot!.querySelector('#input')!.dispatchEvent(
+        inputEl.shadowRoot.querySelector('#input')!.dispatchEvent(
             new InputEvent('input'));
 
         const matches = [createSearchMatchForTesting({
@@ -975,11 +967,10 @@ suite('NewTabPageRealboxNextTest', () => {
       async () => {
         realbox.composeboxEnabled = false;
 
-        const inputEl = realbox.shadowRoot.querySelector('#input');
-        assertTrue(!!inputEl);
-        inputEl.shadowRoot!.querySelector<HTMLInputElement>('#input')!.value =
+        const inputEl = realbox.$.input;
+        inputEl.shadowRoot.querySelector<HTMLInputElement>('#input')!.value =
             'https://example.com';
-        inputEl.shadowRoot!.querySelector('#input')!.dispatchEvent(
+        inputEl.shadowRoot.querySelector('#input')!.dispatchEvent(
             new InputEvent('input'));
 
         const matches = [createSearchMatchForTesting({
@@ -1206,9 +1197,35 @@ suite('NewTabPageRealboxNextTest', () => {
       await microtasksFinished();
       assertFalse(composeButton.hasAttribute('has-user-input'));
     });
+
+    test('flips arrow icon in RTL', async () => {
+      loadTimeData.overrideValues({ntpRealboxDynamicAiModeButton: true});
+      realbox = createAndAppendRealbox({
+        composeButtonEnabled: true,
+        composeboxEnabled: true,
+        ntpRealboxNextEnabled: true,
+      });
+      await microtasksFinished();
+      const composeButton =
+          realbox.shadowRoot.querySelector('cr-searchbox-compose-button');
+      assertTrue(!!composeButton);
+      const arrowIcon =
+          composeButton.shadowRoot.querySelector<HTMLElement>('#arrowIcon');
+      assertTrue(!!arrowIcon);
+      assertEquals('none', window.getComputedStyle(arrowIcon).scale);
+
+      try {
+        document.documentElement.dir = 'rtl';
+        assertEquals('-1 1', window.getComputedStyle(arrowIcon).scale);
+      } finally {
+        document.documentElement.dir = 'ltr';
+      }
+    });
   });
 });
 
+// TODO(crbug.com/570702014): Smart Tab Sharing is desktop-only.
+// <if expr="not is_android">
 suite('NewTabPageRealboxSmartTabSharingTest', () => {
   let realbox: NtpSearchboxElement;
   let testProxy: TestSearchboxBrowserProxy;
@@ -1255,3 +1272,4 @@ suite('NewTabPageRealboxSmartTabSharingTest', () => {
     await openComposeboxPromise;
   });
 });
+// </if>

@@ -78,7 +78,7 @@ source_set("configs") {
     "//chrome/browser/ui/webui/metrics_internals",
     "//chrome/browser/ui/webui/net_internals",
     "//chrome/browser/ui/webui/notebooks_internals:notebooks_internals_ui_config",
-    "//chrome/browser/ui/webui/omnibox",
+    "//chrome/browser/ui/webui/omnibox_internals",
     "//chrome/browser/ui/webui/policy",
     "//chrome/browser/ui/webui/predictors",
     "//chrome/browser/ui/webui/private_ai_internals",
@@ -142,6 +142,7 @@ source_set("configs") {
       "//chrome/browser/ui/webui/side_panel/history",
       "//chrome/browser/ui/webui/side_panel/history_clusters",
       "//chrome/browser/ui/webui/side_panel/read_anything",
+      "//chrome/browser/ui/webui/side_panel/tabs_from_other_devices",
       "//chrome/browser/ui/webui/tab_search",
       "//chrome/browser/ui/webui/web_app_internals",
       "//chrome/browser/ui/webui/webnn_internals",
@@ -386,7 +387,10 @@ if (enable_extensions_core || enable_webui_ntp ||
     # webui_util_desktop.h is included only under #if !BUILDFLAG(IS_ANDROID);
     # the util target itself is desktop-only.
     if (is_win || is_mac || is_linux || is_chromeos) {
-      deps += [ "//chrome/browser/ui/webui/util" ]
+      deps += [
+        "//chrome/browser/ui/webui/top_chrome",
+        "//chrome/browser/ui/webui/util",
+      ]
     }
 
     # InstantService (//chrome/browser/search) constructs FaviconSource, so it
@@ -424,6 +428,12 @@ if (!is_android || enable_webui_ntp) {
       "//ui/resources",
       "//ui/webui:buildflags",
     ]
+
+    # The tests of FaviconSource in TopChromeWebUIProfile are only under
+    # #if !BUILDFLAG(IS_ANDROID).
+    if (!is_android) {
+      deps += [ "//chrome/browser/ui/webui/top_chrome" ]
+    }
   }
 }
 

@@ -147,7 +147,7 @@ void NavigateToURLSync(BrowserWindowInterface* browser, const GURL& url) {
 
   NavigateParams params(browser, url, ui::PAGE_TRANSITION_LINK);
   params.initiator_origin = url::Origin::Create(GURL("about:blank"));
-  params.disposition = WindowOpenDisposition::CURRENT_TAB;
+  params.disposition = WindowOpenDisposition::kCurrentTab;
   params.is_renderer_initiated = true;
   ui_test_utils::NavigateToURL(&params);
 
@@ -1051,6 +1051,19 @@ IN_PROC_BROWSER_TEST_F(LookalikeUrlNavigationThrottleBrowserTest,
   test_helper()->CheckNoLookalikeUkm();
 }
 
+// Tests that navigations to non-HTTP(S) URLs, which can't be lookalikes, are
+// not deferred until the engaged sites list is updated.
+IN_PROC_BROWSER_TEST_F(LookalikeUrlNavigationThrottleBrowserTest,
+                       NonHttpNavigationNotDeferredForEngagedSites) {
+  base::HistogramTester histograms;
+  // Advance clock to make the engaged sites list stale.
+  test_clock()->Advance(base::Hours(1));
+  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(),
+                                           GURL(chrome::kChromeUIVersionURL)));
+  histograms.ExpectTotalCount(
+      "NavigationSuggestion.UpdateEngagedSitesDeferTime", 0);
+}
+
 // TODO(crbug.com/40146482): Enable test when MacOS flake is fixed.
 // TODO(crbug.com/40706320): Enable test when Win/Linux flake is fixed.
 #if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
@@ -1573,7 +1586,7 @@ IN_PROC_BROWSER_TEST_F(LookalikeUrlNavigationThrottleBrowserTest,
   // Reload the interstitial twice. Should still work.
   for (size_t i = 0; i < 2; i++) {
     content::TestNavigationObserver navigation_observer(web_contents);
-    chrome::Reload(browser(), WindowOpenDisposition::CURRENT_TAB);
+    chrome::Reload(browser(), WindowOpenDisposition::kCurrentTab);
     navigation_observer.Wait();
 
     EXPECT_EQ(LookalikeUrlBlockingPage::kTypeForTesting,

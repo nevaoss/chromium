@@ -61,6 +61,7 @@
 <translation id="2539705006853443997">{TABS_COUNT,plural, =1{<ph name="TABS_COUNT_ONE" /> ta varaqni yigʻish.}other{<ph name="TABS_COUNT_MANY" /> varaqli guruhni yigʻish.}}</translation>
 <translation id="2569352796411618312">Bildirgi: <ph name="NUMBER_OF_TABS" /> ta varaq oxirgi vaqtlarda ishlatilmayapti. Ular yopilsinmi?</translation>
 <translation id="257674075312929031">Guruh</translation>
+<translation id="2628148780487543078">Qadalgan varaqlar ham yopilsin</translation>
 <translation id="2660792762186871190">{NUMBER_OF_TABS,plural, =1{Varaqlar guruhini tiklash va ochish, varaqlari: <ph name="TABS_COUNT_ONE" /> ta, rangi: <ph name="COLOR_NAME" />.}other{Varaqlar guruhini tiklash va ochish, varaqlari: <ph name="TABS_COUNT_MANY" /> ta, rangi: <ph name="COLOR_NAME" />.}}</translation>
 <translation id="2662028055331606429"><ph name="CURRENT_RATING" />/<ph name="RATING_BASELINE" /> baho</translation>
 <translation id="266935134738038806">Saytni ochish</translation>
@@ -82,6 +83,7 @@
 <translation id="3051031624272448591">Ularni istalgan vaqt tarix sahifasidan olish mumkin</translation>
 <translation id="3052964831964880138"><ph name="PRODUCT_NAME" /> narxlari <ph name="PRICE_DROP" /> ga tushdi</translation>
 <translation id="3078350928901129212"><ph name="COLOR_NAME" /> rangli varaqlar guruhi belgisi</translation>
+<translation id="3096105664636633011">Vertikal varaqlar paneli oʻlchamini oʻzgartirish</translation>
 <translation id="311432875115153175">Varaqlar guruhlari roʻyxati yopildi</translation>
 <translation id="3152596030350326139">Varaqlarni gorizontal chiqarish</translation>
 <translation id="31806439105337256">Varaqlarni vertikal chiqarish</translation>

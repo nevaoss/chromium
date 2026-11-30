@@ -24,6 +24,7 @@
 #include "chrome/browser/ui/read_anything/read_anything_entry_point_controller.h"
 #include "chrome/browser/ui/read_anything/read_anything_enums.h"
 #include "chrome/browser/ui/read_anything/read_anything_prefs.h"
+#include "chrome/browser/ui/read_anything/read_anything_test_utils.h"
 #include "chrome/browser/ui/side_panel/side_panel_action_callback.h"
 #include "chrome/browser/ui/side_panel/side_panel_enums.h"
 #include "chrome/browser/ui/side_panel/side_panel_registry.h"
@@ -157,28 +158,6 @@ class ReadAnythingOmniboxControllerTestBase
             : ReadAnythingOpenTrigger::kUnknown;
     ReadAnythingController::From(browser()->GetActiveTabInterface())
         ->OnEntryShown(read_anything_trigger);
-  }
-
-  void Deactivate(ReadAnythingCloseReason reason) {
-    auto* read_anything_controller =
-        ReadAnythingController::From(browser()->GetActiveTabInterface());
-    CHECK(read_anything_controller);
-    read_anything_controller->ShowImmersiveUI(
-        ReadAnythingOpenTrigger::kReadAnythingContextMenu);
-    read_anything_controller->CloseImmersiveUI(reason);
-    read_anything_controller->SetPresentationState(
-        ReadAnythingController::PresentationState::kInactive);
-  }
-
-  void DeactivateSidePanel(SidePanelEntryHideReason reason) {
-    auto* read_anything_controller =
-        ReadAnythingController::From(browser()->GetActiveTabInterface());
-    CHECK(read_anything_controller);
-    auto* side_panel_controller =
-        read_anything_controller->GetSidePanelControllerForTesting();
-    side_panel_controller->OnEntryWillHide(read_anything_entry(), reason);
-    read_anything_controller->SetPresentationState(
-        ReadAnythingController::PresentationState::kInactive);
   }
 };
 
@@ -360,13 +339,9 @@ IN_PROC_BROWSER_TEST_F(
 IN_PROC_BROWSER_TEST_F(ReadAnythingOmniboxControllerBrowserTest,
                        PrimaryPageChanged_DoesNotCheckIfRMOpened) {
   RegisterPageActionObserver();
-  OpenRMWithOmnibox();
-  VerifyUIState();
-
   // It's easier to test this in SP mode so that page changes don't close RM.
-  auto* controller =
-      ReadAnythingController::From(browser()->GetActiveTabInterface());
-  controller->TogglePresentation(/*is_user_initiated=*/true);
+  read_anything::test::PreferSidePanel(browser()->GetProfile());
+  OpenRMWithOmnibox();
   ReadAnythingEntryPointController::ResetCheckCountForTesting();
 
   NavigateToDistillablePage();
@@ -382,7 +357,7 @@ IN_PROC_BROWSER_TEST_F(ReadAnythingOmniboxControllerBrowserTest,
   // Navigate to a new page.
   ui_test_utils::NavigateToURLWithDisposition(
       browser(), GURL("https://www.example.com"),
-      WindowOpenDisposition::CURRENT_TAB, ui_test_utils::BROWSER_TEST_NO_WAIT);
+      WindowOpenDisposition::kCurrentTab, ui_test_utils::BROWSER_TEST_NO_WAIT);
   mocked_task_runner->RunUntilIdle();
 
   // Advance time by 500ms. The 1s timer should not have fired.
@@ -392,7 +367,7 @@ IN_PROC_BROWSER_TEST_F(ReadAnythingOmniboxControllerBrowserTest,
   // Navigate again. This should restart the timer.
   ui_test_utils::NavigateToURLWithDisposition(
       browser(), GURL("https://www.support.google.com"),
-      WindowOpenDisposition::CURRENT_TAB, ui_test_utils::BROWSER_TEST_NO_WAIT);
+      WindowOpenDisposition::kCurrentTab, ui_test_utils::BROWSER_TEST_NO_WAIT);
   mocked_task_runner->RunUntilIdle();
 
   // Advance time by another 700ms. Total 1.2s since first nav, but only 700ms
@@ -550,7 +525,7 @@ IN_PROC_BROWSER_TEST_F(
   // count should increment since the previous page was distillable.
   ui_test_utils::NavigateToURLWithDisposition(
       browser(), GURL("https://www.example.com"),
-      WindowOpenDisposition::CURRENT_TAB, ui_test_utils::BROWSER_TEST_NO_WAIT);
+      WindowOpenDisposition::kCurrentTab, ui_test_utils::BROWSER_TEST_NO_WAIT);
   ASSERT_TRUE(
       base::test::RunUntil([&]() { return GetOmniboxIgnoredCount() == 1; }));
 
@@ -686,10 +661,12 @@ IN_PROC_BROWSER_TEST_F(ReadAnythingOmniboxControllerBrowserTest,
 IN_PROC_BROWSER_TEST_F(ReadAnythingOmniboxControllerBrowserTest,
                        DeactivateByUser_ShowsOmnibox) {
   RegisterPageActionObserver();
-  Activate(SidePanelOpenTrigger::kReadAnythingOmniboxChip);
+  OpenRMWithOmnibox();
+  VerifyUIState();
   ExpectPageActionStateImmediate(false);
 
-  Deactivate(ReadAnythingCloseReason::kClosedByUser);
+  ReadAnythingEntryPointController::ToggleUI(
+      browser(), ReadAnythingOpenTrigger::kOmniboxChip);
 
   ExpectPageActionStateImmediate(true);
 }
@@ -697,10 +674,17 @@ IN_PROC_BROWSER_TEST_F(ReadAnythingOmniboxControllerBrowserTest,
 IN_PROC_BROWSER_TEST_F(ReadAnythingOmniboxControllerBrowserTest,
                        DeactivateSidePanelByUser_ShowsOmnibox) {
   RegisterPageActionObserver();
-  Activate(SidePanelOpenTrigger::kReadAnythingOmniboxChip);
+  read_anything::test::PreferSidePanel(browser()->GetProfile());
+  OpenRMWithOmnibox();
+  auto* side_panel_ui = SidePanelUI::From(browser());
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return side_panel_ui->IsSidePanelEntryShowing(
+        SidePanelEntryKey(SidePanelEntryId::kReadAnything));
+  }));
   ExpectPageActionStateImmediate(false);
 
-  DeactivateSidePanel(SidePanelEntryHideReason::kSidePanelClosed);
+  ReadAnythingEntryPointController::ToggleUI(
+      browser(), ReadAnythingOpenTrigger::kOmniboxChip);
 
   ExpectPageActionStateImmediate(true);
 }
@@ -708,7 +692,8 @@ IN_PROC_BROWSER_TEST_F(ReadAnythingOmniboxControllerBrowserTest,
 IN_PROC_BROWSER_TEST_F(ReadAnythingOmniboxControllerBrowserTest,
                        DeactivateOnTabChange_DoesNotShowOmnibox) {
   RegisterPageActionObserver();
-  Activate(SidePanelOpenTrigger::kReadAnythingOmniboxChip);
+  OpenRMWithOmnibox();
+  VerifyUIState();
   ExpectPageActionStateImmediate(false);
 
   chrome::NewTab(browser(), NewTabTypes::kNoUserAction);
@@ -720,10 +705,11 @@ IN_PROC_BROWSER_TEST_F(ReadAnythingOmniboxControllerBrowserTest,
 IN_PROC_BROWSER_TEST_F(ReadAnythingOmniboxControllerBrowserTest,
                        DeactivateOnPageChange_DoesNotShowOmnibox) {
   RegisterPageActionObserver();
-  Activate(SidePanelOpenTrigger::kReadAnythingOmniboxChip);
+  OpenRMWithOmnibox();
+  VerifyUIState();
   ExpectPageActionStateImmediate(false);
 
-  Deactivate(ReadAnythingCloseReason::kPageChanged);
+  ASSERT_TRUE(NavigateToURL(browser(), GURL(url::kAboutBlankURL)));
 
   ExpectPageActionStateImmediate(false);
 }

@@ -15,6 +15,7 @@ import {PromiseResolver} from 'chrome://resources/js/promise_resolver.js';
 import {DriveDisclaimerStatus, TabAttachmentSource} from 'chrome://resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
 import {ToolMode as ComposeboxToolMode} from 'chrome://resources/mojo/components/omnibox/composebox/composebox_query.mojom-webui.js';
 import {assertDeepEquals, assertEquals, assertFalse, assertTrue} from 'chrome://webui-test/chai_assert.js';
+import {MockInputState} from 'chrome://webui-test/cr_components/searchbox/searchbox_test_utils.js';
 import {eventToPromise, microtasksFinished} from 'chrome://webui-test/test_util.js';
 
 import {assertStyle} from '../test_support.js';
@@ -241,7 +242,7 @@ suite('NewTabPageComposeboxUploadFileTest', () => {
         testProxy.searchboxHandler.getCallCount('queryAutocomplete'), 0);
 
     const testInputState = {
-      ...new testSupport.MockInputState(),
+      ...new MockInputState(),
       activeTool: ToolMode.kDeepSearch,
     };
     testProxy.searchboxCallbackRouterRemote.onInputStateChanged(testInputState);
@@ -943,83 +944,6 @@ suite('NewTabPageComposeboxUploadFileTest', () => {
   });
 
   test(
-      'upload button should not be disabled except when upload is in progress',
-      async () => {
-        const testInputState = {
-          ...new testSupport.MockInputState(),
-          maxInputsByType: {
-            [InputType.kBrowserTab]: 1,
-            [InputType.kLensImage]: 1,
-            [InputType.kLensFile]: 1,
-          },
-          maxTotalInputs: 1,
-        };
-        testSupport.createComposeboxElement(testProxy);
-        testProxy.searchboxCallbackRouterRemote.onInputStateChanged(
-            testInputState);
-        await microtasksFinished();
-
-        testProxy.searchboxHandler.setPromiseResolveFor(
-            testSupport.ADD_FILE_CONTEXT_FN,
-            {token: {low: BigInt(1), high: BigInt(2)}});
-
-        // Upload a PDF file.
-        const pdfFile = new File(['foo'], 'foo.pdf', {type: 'application/pdf'});
-        const dataTransfer = new DataTransfer();
-        dataTransfer.items.add(pdfFile);
-        const fileInput = testProxy.element.$.fileInputs.shadowRoot
-                              .querySelector<HTMLInputElement>('#fileInput')!;
-        fileInput.files = dataTransfer.files;
-        fileInput.dispatchEvent(new Event('change'));
-
-        await testProxy.searchboxHandler.whenCalled(
-            testSupport.ADD_FILE_CONTEXT_FN);
-        await microtasksFinished();
-        assertFalse(testProxy.element['uploadButtonDisabled']);
-
-        // Delete the file. `uploadButtonDisabled` should be false.
-        const carousel =
-            testProxy.element.shadowRoot
-                .querySelector<ComposeboxFileCarouselElement>('#carousel')!;
-        const deletedId = carousel.files[0]!.uuid;
-        carousel.fire('delete-file', {uuid: deletedId});
-        await microtasksFinished();
-        assertFalse(testProxy.element['uploadButtonDisabled']);
-        testProxy.searchboxHandler.resetResolver(
-            testSupport.ADD_FILE_CONTEXT_FN);
-        testProxy.searchboxHandler.setPromiseResolveFor(
-            testSupport.ADD_FILE_CONTEXT_FN,
-            {token: {low: BigInt(3), high: BigInt(4)}});
-
-        // Upload an image file. `uploadButtonDisabled` should be false.
-        const imageFile = new File(['foo'], 'foo.png', {type: 'image/png'});
-        const dataTransfer2 = new DataTransfer();
-        dataTransfer2.items.add(imageFile);
-
-        const imageInput = testProxy.element.$.fileInputs.shadowRoot
-                               .querySelector<HTMLInputElement>('#imageInput')!;
-        imageInput.files = dataTransfer2.files;
-        imageInput.dispatchEvent(new Event('change'));
-
-        await testProxy.searchboxHandler.whenCalled(
-            testSupport.ADD_FILE_CONTEXT_FN);
-        await microtasksFinished();
-        assertFalse(testProxy.element['uploadButtonDisabled']);
-
-        // Enter create image mode.
-        testProxy.searchboxCallbackRouterRemote.onInputStateChanged(
-            {...testInputState, activeTool: ToolMode.kImageGen});
-        await testProxy.element.updateComplete;
-        assertFalse(testProxy.element['uploadButtonDisabled']);
-
-        // Exit create image mode. `uploadButtonDisabled` should be false.
-        testProxy.searchboxCallbackRouterRemote.onInputStateChanged(
-            {...testInputState, activeTool: ToolMode.kUnspecified});
-        await testProxy.element.updateComplete;
-        assertFalse(testProxy.element['uploadButtonDisabled']);
-      });
-
-  test(
       'uploading drive file hides dropdown and does not query autocomplete',
       async () => {
         loadTimeData.overrideValues({
@@ -1147,7 +1071,7 @@ suite('NewTabPageComposeboxUploadPasteTest', () => {
   test('pasting too many files records metric and prevents paste', async () => {
     // Arrange.
     const testInputState = {
-      ...new testSupport.MockInputState(),
+      ...new MockInputState(),
       maxInputsByType: {
         [InputType.kBrowserTab]: 1,
         [InputType.kLensImage]: 1,
@@ -1274,7 +1198,7 @@ suite('NewTabPageComposeboxUploadPasteTest', () => {
   test('pasting mixed files is processed correctly', async () => {
     // Arrange.
     const testInputState = {
-      ...new testSupport.MockInputState(),
+      ...new MockInputState(),
       maxInstances: {
         [InputType.kBrowserTab]: 2,
         [InputType.kLensImage]: 2,
@@ -1349,7 +1273,7 @@ suite('NewTabPageComposeboxUploadPasteTest', () => {
       async () => {
         // Arrange.
         const testInputState = {
-          ...new testSupport.MockInputState(),
+          ...new MockInputState(),
           maxTotalInputs: 5,
         };
         testSupport.createComposeboxElement(testProxy);
@@ -1411,7 +1335,7 @@ suite('NewTabPageComposeboxUploadPasteTest', () => {
       async () => {
         // Arrange.
         const testInputState = {
-          ...new testSupport.MockInputState(),
+          ...new MockInputState(),
           maxInputsByType: {
             [InputType.kBrowserTab]: 1,
             [InputType.kLensImage]: 3,
@@ -1734,7 +1658,7 @@ suite('NewTabPageComposeboxUploadContextTest', () => {
 
     for (const toolMode of toolModes) {
       const testInputState = {
-        ...new testSupport.MockInputState(),
+        ...new MockInputState(),
         activeTool: toolMode,
       };
       testProxy.searchboxCallbackRouterRemote.onInputStateChanged(
@@ -1751,7 +1675,7 @@ suite('NewTabPageComposeboxUploadContextTest', () => {
       'files are cleared when their input type is no longer allowed',
       async () => {
         const testInputState = {
-          ...new testSupport.MockInputState(),
+          ...new MockInputState(),
           allowedInputTypes: [
             InputType.kLensImage,
             InputType.kBrowserTab,
@@ -1777,7 +1701,7 @@ suite('NewTabPageComposeboxUploadContextTest', () => {
 
         // Update InputState to disallow images and tabs.
         const newInputState = {
-          ...new testSupport.MockInputState(),
+          ...new MockInputState(),
           allowedInputTypes: [InputType.kLensFile],
         };
         testProxy.searchboxCallbackRouterRemote.onInputStateChanged(

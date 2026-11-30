@@ -61,6 +61,7 @@
 <translation id="2539705006853443997">{TABS_COUNT,plural, =1{<ph name="TABS_COUNT_ONE" /> lap összecsukása.}other{<ph name="TABS_COUNT_MANY" /> lapot tartalmazó lapcsoport összecsukása.}}</translation>
 <translation id="2569352796411618312">Javaslat: <ph name="NUMBER_OF_TABS" /> lapot nem használt mostanában. Szeretné bezárni őket?</translation>
 <translation id="257674075312929031">Csoport</translation>
+<translation id="2628148780487543078">A rögzített lapok is záródjanak be</translation>
 <translation id="2660792762186871190">{NUMBER_OF_TABS,plural, =1{A(z) <ph name="TABS_COUNT_ONE" /> lapot tartalmazó, <ph name="COLOR_NAME" /> színű lapcsoport visszaállítása és megnyitása.}other{A(z) <ph name="TABS_COUNT_MANY" /> lapot tartalmazó, <ph name="COLOR_NAME" /> színű lapcsoport visszaállítása és megnyitása.}}</translation>
 <translation id="2662028055331606429">Értékelés: <ph name="RATING_BASELINE" />/<ph name="CURRENT_RATING" /></translation>
 <translation id="266935134738038806">Webhely felkeresése</translation>
@@ -82,6 +83,7 @@
 <translation id="3051031624272448591">Az előzmények között bármikor újra megnyithatja őket.</translation>
 <translation id="3052964831964880138"><ph name="PRICE_DROP" /> értékű árcsökkenés a következő terméknél: <ph name="PRODUCT_NAME" /></translation>
 <translation id="3078350928901129212">Lapcsoport <ph name="COLOR_NAME" /> színű ikonja</translation>
+<translation id="3096105664636633011">Függőleges lapsor átméretezése</translation>
 <translation id="311432875115153175">Lapcsoportlista bezárva</translation>
 <translation id="3152596030350326139">Lapok megjelenítése vízszintesen</translation>
 <translation id="31806439105337256">Lapok megjelenítése függőlegesen</translation>

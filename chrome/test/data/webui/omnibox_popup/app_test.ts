@@ -7,12 +7,13 @@ import 'chrome://omnibox-popup.top-chrome/omnibox_popup.js';
 import type {OmniboxPopupPageRemote} from 'chrome://omnibox-popup.top-chrome/omnibox_popup.js';
 import {omniboxPopupBrowserProxyFactory, OmniboxPopupPageHandlerRemote, SearchboxBrowserProxy} from 'chrome://omnibox-popup.top-chrome/omnibox_popup.js';
 import type {OmniboxPopupAppElement, OmniboxPopupContextualEntrypointButtonElement} from 'chrome://omnibox-popup.top-chrome/omnibox_popup.js';
-import {createAutocompleteResultForTesting, createSearchMatchForTesting, createSuggestTemplateInfo} from 'chrome://resources/cr_components/searchbox/searchbox_browser_proxy.js';
+import {createAutocompleteResultForTesting, createSearchMatchForTesting} from 'chrome://resources/cr_components/searchbox/searchbox_browser_proxy.js';
 import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
 import {RenderType, SelectionDirection, SelectionLineState, SelectionStep, SideType} from 'chrome://resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
 import type {TabInfo} from 'chrome://resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
 import {WindowOpenDisposition} from 'chrome://resources/mojo/ui/base/mojom/window_open_disposition.mojom-webui.js';
 import {assertDeepEquals, assertEquals, assertFalse, assertTrue} from 'chrome://webui-test/chai_assert.js';
+import {createSuggestTemplateInfo} from 'chrome://webui-test/cr_components/searchbox/searchbox_test_utils.js';
 import {TestMock} from 'chrome://webui-test/test_mock.js';
 import {$$, eventToPromise, isVisible, microtasksFinished} from 'chrome://webui-test/test_util.js';
 
@@ -462,10 +463,10 @@ suite('AppTestSelectionControl', () => {
         SelectionDirection.kForward, SelectionStep.kWholeLine);
     testProxy.page.stepSelection(
         SelectionDirection.kBackward, SelectionStep.kStateOrLine);
-    testProxy.page.openCurrentSelection(WindowOpenDisposition.CURRENT_TAB);
+    testProxy.page.openCurrentSelection(WindowOpenDisposition.kCurrentTab);
     const [_sequenceId, selection, disposition] =
         await testProxy.handler.whenCalled('openPopupSelection');
-    assertEquals(WindowOpenDisposition.CURRENT_TAB, disposition);
+    assertEquals(WindowOpenDisposition.kCurrentTab, disposition);
     assertDeepEquals(
         {
           line: 1,
@@ -482,10 +483,10 @@ suite('AppTestSelectionControl', () => {
         SelectionDirection.kBackward, SelectionStep.kWholeLine);
     testProxy.page.stepSelection(
         SelectionDirection.kBackward, SelectionStep.kWholeLine);
-    testProxy.page.openCurrentSelection(WindowOpenDisposition.CURRENT_TAB);
+    testProxy.page.openCurrentSelection(WindowOpenDisposition.kCurrentTab);
     const [_sequenceId, selection, disposition] =
         await testProxy.handler.whenCalled('openPopupSelection');
-    assertEquals(WindowOpenDisposition.CURRENT_TAB, disposition);
+    assertEquals(WindowOpenDisposition.kCurrentTab, disposition);
     assertDeepEquals(
         {
           line: 0,

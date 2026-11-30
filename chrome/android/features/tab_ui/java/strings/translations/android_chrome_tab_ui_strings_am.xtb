@@ -61,6 +61,7 @@
 <translation id="2539705006853443997">{TABS_COUNT,plural, =1{<ph name="TABS_COUNT_ONE" /> ትርን ሰብስብ።}one{ከ<ph name="TABS_COUNT_MANY" /> ትሮች ጋር የትር ቡድንን ሰብስብ።}other{ከ<ph name="TABS_COUNT_MANY" /> ትሮች ጋር የትር ቡድንን ሰብስብ።}}</translation>
 <translation id="2569352796411618312">ጥቆማ ሐሳብ፦ ከእርስዎ ትሮች <ph name="NUMBER_OF_TABS" /> ያክሉ በቅርቡ ጥቅም ላይ አልዋሉም። ይዘጉ?</translation>
 <translation id="257674075312929031">ቡድን</translation>
+<translation id="2628148780487543078">እንዲሁም የተሰኩ ትሮችን ዝጋ</translation>
 <translation id="2660792762186871190">{NUMBER_OF_TABS,plural, =1{የትር ቡድንን በ<ph name="TABS_COUNT_ONE" /> ትር፣ ቀለም <ph name="COLOR_NAME" /> ወደነበረበት ይመልሱ እና ይክፈቱ።}one{የትር ቡድንን በ<ph name="TABS_COUNT_MANY" /> ትር፣ ቀለም <ph name="COLOR_NAME" /> ወደነበረበት ይመልሱ እና ይክፈቱ።}other{የትር ቡድንን በ<ph name="TABS_COUNT_MANY" /> ትሮች፣ ቀለም <ph name="COLOR_NAME" /> ወደነበረበት ይመልሱ እና ይክፈቱ።}}</translation>
 <translation id="2662028055331606429"><ph name="CURRENT_RATING" />/<ph name="RATING_BASELINE" /> ደረጃ</translation>
 <translation id="266935134738038806">ጣቢያ ይጎብኙ</translation>
@@ -82,6 +83,7 @@
 <translation id="3051031624272448591">በማንኛውም ጊዜ በታሪክ ውስጥ መልሰው ሊያገኟቸው ይችላሉ</translation>
 <translation id="3052964831964880138"><ph name="PRODUCT_NAME" /> ላይ የ<ph name="PRICE_DROP" /> ዋጋ ቅናሽ</translation>
 <translation id="3078350928901129212">የ<ph name="COLOR_NAME" /> ትር ቡድን ቀለም አዶ</translation>
+<translation id="3096105664636633011">አቀባዊ የትር ሀዲድን መጠን ቀይር</translation>
 <translation id="311432875115153175">የትር ቡድን ዝርዝር ተዘግቷል</translation>
 <translation id="3152596030350326139">ትሮችን በአግድም አሳይ</translation>
 <translation id="31806439105337256">ትሮችን በአቀባዊ አሳይ</translation>

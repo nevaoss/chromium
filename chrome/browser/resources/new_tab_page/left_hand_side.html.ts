@@ -10,10 +10,20 @@ export function getHtml(this: LeftHandSideElement) {
   // clang-format off
   return html`<!--_html_template_start_-->
   ${this.enableThreadsRailHybrid_
-      ? html`<cr-threads-rail id="folded"></cr-threads-rail>`
+      ? html`<cr-threads-rail id="folded"
+                 ?hidden="${this.isExpandedReady_ && this.isExpanded_}">
+             </cr-threads-rail>`
       : ''}
   <ntp-iframe id="expanded"
-      src="chrome-untrusted://new-tab-page/expanded-lhs">
+      class="${this.isExpandedReady_ ? 'ready' : ''}"
+      allow="unbounded-element"
+      style="${this.enableThreadsRailHybrid_
+                 ? `width: ${this.expandedWidth_}px;`
+                 : ''}"
+      src="${this.getExpandedLhsUrl_()}"
+      ?inert="${!this.isExpandedReady_}"
+      ?hidden="${this.enableThreadsRailHybrid_ &&
+                 (!this.isExpandedReady_ || !this.isExpanded_)}">
   </ntp-iframe>
   <!--_html_template_end_-->`;
   // clang-format on

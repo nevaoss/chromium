@@ -61,6 +61,7 @@
 <translation id="2539705006853443997">{TABS_COUNT,plural, =1{Свернуть <ph name="TABS_COUNT_ONE" /> вкладку.}one{Свернуть группу из <ph name="TABS_COUNT_MANY" /> вкладки.}few{Свернуть группу из <ph name="TABS_COUNT_MANY" /> вкладок.}many{Свернуть группу из <ph name="TABS_COUNT_MANY" /> вкладок.}other{Свернуть группу из <ph name="TABS_COUNT_MANY" /> вкладки.}}</translation>
 <translation id="2569352796411618312">Подсказка: вы давно не использовали некоторые вкладки (всего: <ph name="NUMBER_OF_TABS" />). Закрыть их?</translation>
 <translation id="257674075312929031">Объединить</translation>
+<translation id="2628148780487543078">Также закрыть закрепленные вкладки</translation>
 <translation id="2660792762186871190">{NUMBER_OF_TABS,plural, =1{Восстановить и открыть группу, которая содержит <ph name="TABS_COUNT_ONE" /> вкладку и отмечена следующим цветом: <ph name="COLOR_NAME" />.}one{Восстановить и открыть группу, которая содержит <ph name="TABS_COUNT_MANY" /> вкладку и отмечена следующим цветом: <ph name="COLOR_NAME" />.}few{Восстановить и открыть группу, которая содержит <ph name="TABS_COUNT_MANY" /> вкладки и отмечена следующим цветом: <ph name="COLOR_NAME" />.}many{Восстановить и открыть группу, которая содержит <ph name="TABS_COUNT_MANY" /> вкладок и отмечена следующим цветом: <ph name="COLOR_NAME" />.}other{Восстановить и открыть группу, которая содержит <ph name="TABS_COUNT_MANY" /> вкладки и отмечена следующим цветом: <ph name="COLOR_NAME" />.}}</translation>
 <translation id="2662028055331606429">Оценка: <ph name="CURRENT_RATING" />/<ph name="RATING_BASELINE" /></translation>
 <translation id="266935134738038806">Открыть сайт</translation>
@@ -82,6 +83,7 @@
 <translation id="3051031624272448591">Вы сможете посмотреть их в истории в любое время.</translation>
 <translation id="3052964831964880138"><ph name="PRODUCT_NAME" />: скидка <ph name="PRICE_DROP" /></translation>
 <translation id="3078350928901129212">Цвет значка палитры для группы вкладок: <ph name="COLOR_NAME" /></translation>
+<translation id="3096105664636633011">Изменить размер вертикальной панели вкладок</translation>
 <translation id="311432875115153175">Список групп вкладок закрыт</translation>
 <translation id="3152596030350326139">Показать вкладки горизонтально</translation>
 <translation id="31806439105337256">Показать вкладки вертикально</translation>

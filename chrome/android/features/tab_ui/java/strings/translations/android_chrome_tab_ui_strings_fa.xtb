@@ -61,6 +61,7 @@
 <translation id="2539705006853443997">{TABS_COUNT,plural, =1{جمع کردن <ph name="TABS_COUNT_ONE" /> زبانه.}one{جمع کردن گروه زبانه با <ph name="TABS_COUNT_MANY" /> زبانه.}other{جمع کردن گروه زبانه با <ph name="TABS_COUNT_MANY" /> زبانه.}}</translation>
 <translation id="2569352796411618312">پیشنهاد: <ph name="NUMBER_OF_TABS" /> مورد از برگه‌هایتان اخیراً استفاده نشده‌اند. آن‌ها را می‌بندید؟</translation>
 <translation id="257674075312929031">گروه‌بندی</translation>
+<translation id="2628148780487543078">زبانه‌های سنجاق‌شده نیز بسته شود</translation>
 <translation id="2660792762186871190">{NUMBER_OF_TABS,plural, =1{گروه زبانه‌های متشکل از <ph name="TABS_COUNT_ONE" /> زبانه، به‌رنگ <ph name="COLOR_NAME" /> بازیابی و باز می‌شود.}one{گروه زبانه‌های متشکل از <ph name="TABS_COUNT_MANY" /> زبانه، به‌رنگ <ph name="COLOR_NAME" /> بازیابی و باز می‌شود.}other{گروه زبانه‌های متشکل از <ph name="TABS_COUNT_MANY" /> زبانه، به‌رنگ <ph name="COLOR_NAME" /> بازیابی و باز می‌شود.}}</translation>
 <translation id="2662028055331606429">رده‌بندی <ph name="CURRENT_RATING" />/<ph name="RATING_BASELINE" /></translation>
 <translation id="266935134738038806">دیدن سایت</translation>
@@ -82,6 +83,7 @@
 <translation id="3051031624272448591">همیشه می‌توانید ازطریق سابقه دوباره به آن‌ها دست پیدا کنید</translation>
 <translation id="3052964831964880138"><ph name="PRICE_DROP" /> کاهش قیمت <ph name="PRODUCT_NAME" /></translation>
 <translation id="3078350928901129212">نماد رنگ گروه زبانه <ph name="COLOR_NAME" /></translation>
+<translation id="3096105664636633011">تغییر اندازه ریل زبانه عمودی</translation>
 <translation id="311432875115153175">فهرست گروه زبانه بسته شد</translation>
 <translation id="3152596030350326139">نمایش افقی زبانه‌ها</translation>
 <translation id="31806439105337256">نمایش عمودی زبانه‌ها</translation>

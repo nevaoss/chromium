@@ -314,7 +314,6 @@
       {
         "args": [
           "--git-revision=${got_revision}",
-          "--bypass-skia-gold-functionality",
           "--test-launcher-bot-mode",
           "--test-launcher-filter-file=testing/buildbot/filters/ios.blink_platform_unittests.filter",
           "--use-simulator-cache",
@@ -1980,8 +1979,6 @@
       },
       {
         "args": [
-          "--test-launcher-bot-mode",
-          "--test-launcher-filter-file=testing/buildbot/filters/ios.use_blink.midi_unittests.filter",
           "--use-simulator-cache",
           "--platform",
           "iPhone 16",

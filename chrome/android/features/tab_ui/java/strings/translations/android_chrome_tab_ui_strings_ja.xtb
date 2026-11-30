@@ -61,6 +61,7 @@
 <translation id="2539705006853443997">{TABS_COUNT,plural, =1{<ph name="TABS_COUNT_ONE" /> 個のタブを折りたたみます。}other{タブグループの <ph name="TABS_COUNT_MANY" /> 個のタブを折りたたみます。}}</translation>
 <translation id="2569352796411618312">提案: しばらく使用していないタブが <ph name="NUMBER_OF_TABS" /> 個あります。これらのタブを閉じますか？</translation>
 <translation id="257674075312929031">グループ化</translation>
+<translation id="2628148780487543078">固定タブも閉じる</translation>
 <translation id="2660792762186871190">{NUMBER_OF_TABS,plural, =1{タブグループ（タブの数: <ph name="TABS_COUNT_ONE" />、色: <ph name="COLOR_NAME" />）を復元して開きます。}other{タブグループ（タブの数: <ph name="TABS_COUNT_MANY" />、色: <ph name="COLOR_NAME" />）を復元して開きます。}}</translation>
 <translation id="2662028055331606429"><ph name="CURRENT_RATING" /> / <ph name="RATING_BASELINE" /> の評価</translation>
 <translation id="266935134738038806">サイトを見る</translation>
@@ -82,6 +83,7 @@
 <translation id="3051031624272448591">履歴でいつでも元に戻すことができます</translation>
 <translation id="3052964831964880138"><ph name="PRODUCT_NAME" /> が <ph name="PRICE_DROP" /> 値下げ</translation>
 <translation id="3078350928901129212"><ph name="COLOR_NAME" /> のタブグループ カラーアイコン</translation>
+<translation id="3096105664636633011">垂直タブレールのサイズを変更</translation>
 <translation id="311432875115153175">タブグループのリストを閉じました</translation>
 <translation id="3152596030350326139">タブを横方向に表示</translation>
 <translation id="31806439105337256">タブを縦方向に表示</translation>

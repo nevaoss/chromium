@@ -519,6 +519,7 @@
 <translation id="5045550434625856497">Palavra-passe incorrecta</translation>
 <translation id="5059127710849015030">Transliteração de nepalês</translation>
 <translation id="5068919226082848014">Piza</translation>
+<translation id="5075336522277785691"><ph name="EXTENSION_NAME" /> definiu regras de substituição de proxy</translation>
 <translation id="5081517858322016911"><ph name="TOTAL_FILE_SIZE" /> de ficheiros serão eliminados</translation>
 <translation id="508423945471810158">A mover <ph name="NUMBER_OF_ITEMS" /> itens para <ph name="FOLDER_NAME" />…</translation>
 <translation id="509429900233858213">Ocorreu um erro.</translation>
@@ -982,7 +983,7 @@
 <translation id="8425213833346101688">Alterar</translation>
 <translation id="8428213095426709021">Definições</translation>
 <translation id="8429998526804961548"><ph name="NUMBER_OF_ITEMS" /> pastas partilhadas com <ph name="VM_NAME" /></translation>
-<translation id="8431909052837336408">Alterar o PIN do cartão SIM</translation>
+<translation id="8431909052837336408">Altere o PIN do SIM</translation>
 <translation id="8452135315243592079">Cartão SIM em falta</translation>
 <translation id="8456681095658380701">Nome inválido</translation>
 <translation id="8457767749626250697">O SIM está bloqueado</translation>

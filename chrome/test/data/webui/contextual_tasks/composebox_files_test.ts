@@ -366,122 +366,6 @@ suite('ContextualTasksComposeboxFilesTest', () => {
         assertEquals(2, composebox.attachedContext.size);
       });
 
-  test('Composebox upload stays enabled when uploading files', async () => {
-    composebox.searchboxLayoutMode = '';
-    composebox.contextMenuEnabled = true;
-    await composebox.updateComplete;
-    await microtasksFinished();
-
-    const contextEntrypoint =
-        composebox.shadowRoot.querySelector('#contextEntrypoint');
-    assertTrue(contextEntrypoint !== null);
-    assertFalse(
-        contextEntrypoint.uploadButtonDisabled,
-        'Upload button should be enabled');
-
-    await uploadFileAndVerify(
-        FAKE_TOKEN_STRING, new File(['foo'], 'foo.jpg', {type: 'image/jpeg'}),
-        composebox, mockSearchboxPageHandler);
-
-    // Other processing state should result in not ready to submit.
-    searchboxCallbackRouterRemote.onContextualInputStatusChanged(
-        FAKE_TOKEN_STRING,
-        ContextUploadStatus.kProcessingSuggestSignalsReady,
-        /*error_type=*/ null,
-    );
-
-    await microtasksFinished();
-    await composebox.updateComplete;
-    assertEquals(
-        1, composebox.pendingUploads.size, '1 File should be uploading');
-    assertFalse(
-        composebox.fileUploadsComplete,
-        'Files should not be finished uploading');
-    assertFalse(
-        contextEntrypoint.uploadButtonDisabled,
-        'Upload button should stay enabled while uploading');
-
-    searchboxCallbackRouterRemote.onContextualInputStatusChanged(
-        FAKE_TOKEN_STRING,
-        ContextUploadStatus.kUploadSuccessful,
-        /*error_type=*/ null,
-    );
-
-    await microtasksFinished();
-    await composebox.updateComplete;
-
-    assertEquals(
-        0, composebox.pendingUploads.size, '0 Files should be uploading');
-    assertTrue(
-        composebox.fileUploadsComplete, 'Files should be finished uploading');
-    assertFalse(
-        contextEntrypoint.uploadButtonDisabled,
-        'Upload button should be re-enabled after upload');
-  });
-
-  test(
-      'Composebox upload stays enabled when uploading files with contextMenu',
-      async () => {
-        composebox.searchboxLayoutMode = '';
-        composebox.contextMenuEnabled = true;
-        await composebox.updateComplete;
-        await microtasksFinished();
-
-        const contextEntrypoint =
-            composebox.shadowRoot.querySelector('#contextEntrypoint');
-        assertTrue(contextEntrypoint !== null);
-
-        const button =
-            contextEntrypoint.shadowRoot?.querySelector('#entrypointButton');
-        assertTrue(button !== null, 'Context menu button should exist');
-
-        assertFalse(
-            contextEntrypoint.uploadButtonDisabled,
-            'Context menu button should be enabled at first');
-
-        await uploadFileAndVerify(
-            FAKE_TOKEN_STRING,
-            new File(['foo'], 'foo.jpg', {type: 'image/jpeg'}), composebox,
-            mockSearchboxPageHandler);
-
-        // Other processing state should result in not ready to submit.
-        searchboxCallbackRouterRemote.onContextualInputStatusChanged(
-            FAKE_TOKEN_STRING,
-            ContextUploadStatus.kProcessingSuggestSignalsReady,
-            /*error_type=*/ null,
-        );
-
-        await composebox.updateComplete;
-        await microtasksFinished();
-
-        assertEquals(
-            1, composebox.pendingUploads.size, '1 File should be uploading');
-        assertFalse(
-            composebox.fileUploadsComplete,
-            'Files should not be finished uploading');
-
-        assertFalse(
-            contextEntrypoint.uploadButtonDisabled,
-            'Context menu button should stay enabled while uploading');
-        searchboxCallbackRouterRemote.onContextualInputStatusChanged(
-            FAKE_TOKEN_STRING,
-            ContextUploadStatus.kUploadSuccessful,
-            /*error_type=*/ null,
-        );
-
-        await microtasksFinished();
-        await composebox.updateComplete;
-
-        assertEquals(
-            0, composebox.pendingUploads.size, '0 Files should be uploading');
-        assertTrue(
-            composebox.fileUploadsComplete,
-            'Files should be finished uploading');
-        assertFalse(
-            contextEntrypoint.uploadButtonDisabled,
-            'Context menu button should be enabled after upload');
-      });
-
   test('image upload calls handler for image', async () => {
     const contextEntrypoint =
         composebox.shadowRoot.querySelector('#contextEntrypoint');
@@ -718,9 +602,7 @@ suite('ContextualTasksComposeboxForkFilesTest', () => {
       const dataTransfer = new DataTransfer();
       dataTransfer.items.add(
           new File(['test'], 'test.jpg', {type: 'image/jpeg'}));
-      const composeboxDiv =
-          innerComposebox.shadowRoot.querySelector<HTMLElement>('#composebox');
-      assertTrue(composeboxDiv !== null);
+      const composeboxDiv = innerComposebox.$.composebox;
 
       let pasteEvent = new ClipboardEvent('paste', {
         clipboardData: dataTransfer,
@@ -1147,6 +1029,54 @@ suite('ContextualTasksComposeboxForkAutoTabTest', () => {
       await settle();
       assertTrue(innerComposebox.getHasAutomaticActiveTabChipToken());
     });
+
+    test(
+        'failed add dedupes the same url until a different url arrives',
+        async () => {
+          await mountApp();
+          const {innerComposebox} = parts;
+          await expectAddTabContext(
+              '',
+              () => pushAutoTab(
+                  createTabInfo(1, 'Auto tab', 'https://a.example.com')));
+          await settle();
+
+          const addCallCount =
+              mockSearchboxPageHandler.getCallCount(ADD_TAB_CONTEXT_FN);
+          await pushAutoTab(
+              createTabInfo(1, 'Auto tab', 'https://a.example.com'));
+          await settle();
+          assertEquals(
+              addCallCount,
+              mockSearchboxPageHandler.getCallCount(ADD_TAB_CONTEXT_FN));
+          assertEquals(0, innerComposebox.attachedContext.size);
+
+          await expectAddTabContext(
+              AUTO_TOKEN,
+              () => pushAutoTab(
+                  createTabInfo(3, 'Other tab', 'https://b.example.com')));
+          await settle();
+          assertEquals(1, innerComposebox.attachedContext.size);
+        });
+
+    test(
+        'null update without a chip does not requery or stop autocomplete',
+        async () => {
+          await mountApp();
+          const queryCallCount =
+              mockSearchboxPageHandler.getCallCount(QUERY_AUTOCOMPLETE_FN);
+          const stopCallCount =
+              mockSearchboxPageHandler.getCallCount(STOP_AUTOCOMPLETE_FN);
+          await pushAutoTab(null);
+          await settle();
+
+          assertEquals(
+              queryCallCount,
+              mockSearchboxPageHandler.getCallCount(QUERY_AUTOCOMPLETE_FN));
+          assertEquals(
+              stopCallCount,
+              mockSearchboxPageHandler.getCallCount(STOP_AUTOCOMPLETE_FN));
+        });
   });
 
   suite('DeletionSemantics', () => {
@@ -1498,6 +1428,36 @@ suite('ContextualTasksComposeboxForkAutoTabTest', () => {
                   'DeleteAutoSuggestedTab.')));
         });
 
+    test(
+        'deleting a non-tab file keeps the auto chip and does not requery',
+        async () => {
+          await mountApp();
+          const {innerComposebox} = parts;
+          await expectAddTabContext(
+              AUTO_TOKEN,
+              () => pushAutoTab(
+                  createTabInfo(1, 'Auto tab', 'https://a.example.com')));
+          await settle();
+
+          const pdfToken = {high: 0n, low: 5n} as unknown as UnguessableToken;
+          const pdfFile = new ComposeboxFile(
+              pdfToken, 'doc.pdf', 'application/pdf', InputType.kLensFile);
+          innerComposebox.addFileContextForTesting(pdfFile);
+          await settle();
+
+          const queryCallCount =
+              mockSearchboxPageHandler.getCallCount(QUERY_AUTOCOMPLETE_FN);
+          innerComposebox.deleteFile(pdfFile.uuid, /*fromUserAction=*/ true);
+          await settle();
+
+          assertFalse(innerComposebox.attachedContext.has(pdfToken));
+          assertTrue(innerComposebox.getHasAutomaticActiveTabChipToken());
+          assertTrue(hasFileWithTabId(1));
+          assertEquals(
+              queryCallCount,
+              mockSearchboxPageHandler.getCallCount(QUERY_AUTOCOMPLETE_FN));
+        });
+
     test('cancel resets the chip state for a fresh chip', async () => {
       await mountApp();
       const {innerComposebox} = parts;
@@ -1526,6 +1486,28 @@ suite('ContextualTasksComposeboxForkAutoTabTest', () => {
       await settle();
       assertTrue(innerComposebox.getHasAutomaticActiveTabChipToken());
       assertEquals(1, innerComposebox.attachedContext.size);
+    });
+
+    test('clear all resets the guard left by a failed add', async () => {
+      await mountApp();
+      const {innerComposebox} = parts;
+      await expectAddTabContext(
+          '',
+          () => pushAutoTab(
+              createTabInfo(1, 'Auto tab', 'https://a.example.com')));
+      await settle();
+
+      innerComposebox.clearAllInputs(
+          /*querySubmitted=*/ false, /*shouldBlockAutoSuggestedTabs=*/ false);
+      await settle();
+
+      await expectAddTabContext(
+          AUTO_TOKEN,
+          () => pushAutoTab(
+              createTabInfo(1, 'Auto tab', 'https://a.example.com')));
+      await settle();
+      assertEquals(1, innerComposebox.attachedContext.size);
+      assertTrue(innerComposebox.getHasAutomaticActiveTabChipToken());
     });
 
     test(

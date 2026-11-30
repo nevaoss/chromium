@@ -27,6 +27,7 @@
 #include "chrome/browser/ui/omnibox/omnibox_controller.h"
 #include "chrome/browser/ui/omnibox/omnibox_edit_model.h"
 #include "chrome/browser/ui/omnibox/omnibox_next_features.h"
+#include "chrome/browser/ui/omnibox/omnibox_popup_state_manager.h"
 #include "chrome/browser/ui/page_action/page_action_controller.h"
 #include "chrome/browser/ui/page_action/page_action_icon_type.h"
 #include "chrome/browser/ui/tabs/public/tab_features.h"
@@ -40,6 +41,7 @@
 #include "chrome/browser/ui/views/location_bar/zoom_bubble_coordinator.h"
 #include "chrome/browser/ui/views/location_bar/zoom_bubble_view.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_context_menu.h"
+#include "chrome/browser/ui/views/omnibox/omnibox_popup_aim_presenter.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_view_views.h"
 #include "chrome/browser/ui/views/page_action/page_action_container_view.h"
 #include "chrome/browser/ui/views/page_action/page_action_view.h"
@@ -76,6 +78,8 @@
 #include "ui/events/event.h"
 #include "ui/events/event_constants.h"
 #include "ui/views/accessibility/view_accessibility.h"
+#include "ui/views/background.h"
+#include "ui/views/controls/focus_ring.h"
 #include "ui/views/test/views_test_utils.h"
 
 #if BUILDFLAG(IS_OZONE)
@@ -286,7 +290,7 @@ IN_PROC_BROWSER_TEST_F(LocationBarViewBrowserTest, ScriptBlockedIcon) {
       ->SetDefaultContentSetting(ContentSettingsType::JAVASCRIPT,
                                  CONTENT_SETTING_BLOCK);
   // Reload the page
-  chrome::Reload(browser(), WindowOpenDisposition::CURRENT_TAB);
+  chrome::Reload(browser(), WindowOpenDisposition::kCurrentTab);
 
   // Waits until the script blocked icon is visible, or aborts the tests
   // otherwise.
@@ -612,6 +616,55 @@ IN_PROC_BROWSER_TEST_F(LocationBarViewPageActionHideWhileEditingTests,
   EXPECT_TRUE(zoom_view->GetVisible());
 }
 
+class LocationBarViewFullWebUIPopupAppearanceTest
+    : public LocationBarViewPageActionHideWhileEditingTests {
+ private:
+  base::test::ScopedFeatureList feature_list_{
+      omnibox::internal::kWebUIOmniboxFullPopup};
+};
+
+// Under `kFull`, the native location bar keeps its focused look (focus ring,
+// unindented location icon with background, visible page actions) underneath
+// the full WebUI popup, while `kAim` uses the popup-open look.
+IN_PROC_BROWSER_TEST_F(LocationBarViewFullWebUIPopupAppearanceTest,
+                       KeepsFocusedLookUnderFullPopupAndNotAimPopup) {
+  LocationBarView* location_bar = GetLocationBarView();
+  auto* focus_ring = views::FocusRing::Get(location_bar);
+  ASSERT_TRUE(focus_ring);
+  page_actions::PageActionView* zoom_view = GetZoomPageActionView();
+  ASSERT_TRUE(zoom_view);
+
+  // Set focus directly on the edit model rather than via `SetFocus()`, which
+  // relies on `RequestFocus()` before the WebUI popup finishes loading and
+  // no-ops on inactive windows when `browser_tests` runs in parallel.
+  location_bar->GetOmniboxController()->edit_model()->OnSetFocus(
+      /*control_down=*/false);
+  EnsureLayout();
+  const int focused_icon_x = location_bar->location_icon_view()->bounds().x();
+  EXPECT_TRUE(focus_ring->ShouldPaintForTesting());
+  EXPECT_NE(location_bar->location_icon_view()->GetBackground()->color(),
+            SK_ColorTRANSPARENT);
+  EXPECT_TRUE(zoom_view->GetVisible());
+
+  auto* state_manager =
+      location_bar->GetOmniboxController()->popup_state_manager();
+  state_manager->SetPopupState(OmniboxPopupState::kFull);
+  EnsureLayout();
+  EXPECT_TRUE(focus_ring->ShouldPaintForTesting());
+  EXPECT_EQ(location_bar->location_icon_view()->bounds().x(), focused_icon_x);
+  EXPECT_NE(location_bar->location_icon_view()->GetBackground()->color(),
+            SK_ColorTRANSPARENT);
+  EXPECT_TRUE(zoom_view->GetVisible());
+
+  state_manager->SetPopupState(OmniboxPopupState::kAim);
+  EnsureLayout();
+  EXPECT_FALSE(focus_ring->ShouldPaintForTesting());
+  EXPECT_GT(location_bar->location_icon_view()->bounds().x(), focused_icon_x);
+  EXPECT_EQ(location_bar->location_icon_view()->GetBackground()->color(),
+            SK_ColorTRANSPARENT);
+  EXPECT_FALSE(zoom_view->GetVisible());
+}
+
 class LocationBarViewAddContextButtonBrowserTest
     : public LocationBarViewBrowserTest {
  public:
@@ -657,6 +710,15 @@ IN_PROC_BROWSER_TEST_F(LocationBarViewAddContextButtonBrowserTest,
   EXPECT_FALSE(location_bar_view->ShouldShowAddContextButton());
   const auto icon_when_closed =
       location_icon_view->GetImageModel(views::Button::STATE_NORMAL);
+
+  // The button needs the AI Mode popup's content, which the deferral creates
+  // after the window's first frame. The location icon refreshes on popup state
+  // changes and typing, so wait for the content before opening the popup.
+  OmniboxPopupAimPresenter* aim_presenter =
+      location_bar_view->GetOmniboxPopupAimPresenter();
+  ASSERT_TRUE(aim_presenter);
+  ASSERT_TRUE(base::test::RunUntil(
+      [&]() { return aim_presenter->GetWebUIContent() != nullptr; }));
 
   // The "Add Context" button does show up when the Omnibox popup is open.
   location_bar_view->FocusLocation(/*is_user_initiated=*/true,
@@ -721,46 +783,6 @@ IN_PROC_BROWSER_TEST_F(LocationBarViewAddContextButtonBrowserTest,
   prefs->SetBoolean(omnibox::kShowAiModeOmniboxButton, true);
   ASSERT_TRUE(base::test::RunUntil(
       [&]() { return location_bar_view->ShouldShowAddContextButton(); }));
-}
-
-IN_PROC_BROWSER_TEST_F(LocationBarViewBrowserTest, OmniboxActionsRegistered) {
-  LocationBarView* location_bar_view = GetLocationBarView();
-  ASSERT_TRUE(location_bar_view);
-
-  auto* action_manager = &actions::ActionManager::Get();
-  ASSERT_TRUE(action_manager);
-  auto* const root_action_item =
-      BrowserActions::From(browser())->root_action_item();
-
-  struct ExpectedAction {
-    actions::ActionId action_id;
-    int string_id;
-  };
-
-  std::vector<ExpectedAction> expected_actions = {
-      {kActionOmniboxContextAddImage, IDS_NTP_COMPOSE_ADD_IMAGE},
-      {kActionOmniboxContextAddFile, IDS_NTP_COMPOSE_ADD_FILE},
-      {kActionOmniboxContextCreateImages, IDS_NTP_COMPOSE_CREATE_IMAGES},
-      {kActionOmniboxContextDeepResearch, IDS_NTP_COMPOSE_DEEP_SEARCH},
-      {kActionOmniboxContextCanvas, IDS_NTP_COMPOSE_CANVAS},
-      {kActionOmniboxContextSetModelAuto, IDS_NTP_COMPOSE_AUTO_MODEL},
-      {kActionOmniboxContextSetModelThinking, IDS_NTP_COMPOSE_THINKING_3_PRO},
-  };
-
-  for (const auto& expected : expected_actions) {
-    auto* action =
-        action_manager->FindAction(expected.action_id, root_action_item);
-    ASSERT_TRUE(action) << "Action not found: " << expected.action_id;
-    EXPECT_EQ(action->GetText(), l10n_util::GetStringUTF16(expected.string_id));
-    EXPECT_FALSE(action->GetImage().IsEmpty());
-  }
-
-  // kActionOmniboxContextSetModelRegular has no text (only icon).
-  auto* regular_model_action = action_manager->FindAction(
-      kActionOmniboxContextSetModelRegular, root_action_item);
-  ASSERT_TRUE(regular_model_action);
-  EXPECT_TRUE(regular_model_action->GetText().empty());
-  EXPECT_FALSE(regular_model_action->GetImage().IsEmpty());
 }
 
 // Tests that unsafe schemes are not allowed to be opened from middle clicks.

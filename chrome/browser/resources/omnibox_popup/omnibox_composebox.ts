@@ -2,6 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
+import '//resources/cr_components/composebox/composebox_aim_button.js';
 import '//resources/cr_components/composebox/composebox_dropdown.js';
 import '//resources/cr_components/composebox/composebox_input.js';
 import '//resources/cr_components/composebox/composebox_submit.js';
@@ -14,8 +15,9 @@ import '//resources/cr_components/localized_link/localized_link.js';
 import '//resources/cr_components/search/animated_glow.js';
 import '//resources/cr_elements/cr_icon_button/cr_icon_button.js';
 import '//resources/cr_components/composebox/composebox_lens_search.js';
+import '/strings.m.js';
 
-import {ComposeboxFile, getLoadTimeBoolean, hasOnlyAutoAddedTabAttachments, hasOnlyAutoAddedTabs, mapUploadErrorToProcessFilesError, ProcessFilesError} from '//resources/cr_components/composebox/common.js';
+import {ComposeboxFile, getLoadTimeBoolean, hasOnlyAutoAddedTabs, mapUploadErrorToProcessFilesError, ProcessFilesError, SingleTabType, SubmitButtonIconType} from '//resources/cr_components/composebox/common.js';
 import type {TabUpload} from '//resources/cr_components/composebox/common.js';
 import type {PageHandlerRemote} from '//resources/cr_components/composebox/composebox.mojom-webui.js';
 import type {ComposeboxDropdownElement} from '//resources/cr_components/composebox/composebox_dropdown.js';
@@ -24,13 +26,15 @@ import {ComposeboxEmbedderMixin} from '//resources/cr_components/composebox/comp
 import {ComposeboxProxyImpl} from '//resources/cr_components/composebox/composebox_proxy.js';
 import type {ContextUploadErrorType} from '//resources/cr_components/composebox/composebox_query.mojom-webui.js';
 import {ContextUploadStatus} from '//resources/cr_components/composebox/composebox_query.mojom-webui.js';
+import type {VoicePermissionPromptState} from '//resources/cr_components/composebox/composebox_voice_search.js';
 import type {ContextualEntrypointButtonElement} from '//resources/cr_components/composebox/contextual_entrypoint_button.js';
 import {GlowAnimationState} from '//resources/cr_components/search/constants.js';
+import {loadTimeData} from '//resources/js/load_time_data.js';
 import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
 import type {PropertyValues} from '//resources/lit/v3_0/lit.rollup.js';
 import {RenderType} from '//resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
 import type {FileAttachment, PageCallbackRouter as SearchboxPageCallbackRouter, PageHandlerRemote as SearchboxPageHandlerRemote, SearchContext, TabAttachment} from '//resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
-import {ToolMode} from '//resources/mojo/components/omnibox/composebox/composebox_query.mojom-webui.js';
+import {ModelMode, ToolMode} from '//resources/mojo/components/omnibox/composebox/composebox_query.mojom-webui.js';
 import type {UnguessableToken} from '//resources/mojo/mojo/public/mojom/base/unguessable_token.mojom-webui.js';
 
 import {getCss} from './omnibox_composebox.css.js';
@@ -77,6 +81,23 @@ export class OmniboxComposeboxElement extends ComposeboxEmbedderMixin
         type: String,
         reflect: true,
       },
+      // Mixin properties whose defaults are overridden below. Re-listed so
+      // Lit wraps this class's accessors; a bare `override accessor` would
+      // shadow the mixin's reactive ones.
+      searchboxNextEnabled: {type: Boolean, reflect: true},
+      composeboxNoFlickerSuggestionsFix: {type: Boolean},
+      disableCaretColorAnimation: {type: Boolean, reflect: true},
+      energyEffectEnabled: {type: Boolean, reflect: true},
+      showMenuOnClick: {type: Boolean},
+      shouldShowGhostFiles: {type: Boolean},
+      usePecApi: {type: Boolean, reflect: true},
+      contextManagementInComposeboxEnabled: {type: Boolean, reflect: true},
+      smartComposeEnabled: {type: Boolean, reflect: true},
+      submitButtonIconType: {type: String},
+      isOblongShape: {type: Boolean},
+      webuiOmniboxSimplificationEnabled: {type: Boolean},
+      showVoiceSearch: {type: Boolean},
+      disableVoiceSearchAnimation: {type: Boolean},
       entrypointName: {type: String, reflect: true},
       enableCarouselScrolling: {type: Boolean},
       askGComposeboxLensChipEnabled_: {type: Boolean},
@@ -86,6 +107,24 @@ export class OmniboxComposeboxElement extends ComposeboxEmbedderMixin
       isContentSharingEnabled_: {type: Boolean},
       isLensSearchEligible_: {type: Boolean},
       askGComposeboxPlaceholderEnabled_: {type: Boolean},
+      baseSearchboxLayoutMode_: {type: String},
+      isAimButtonShown_: {
+        type: Boolean,
+        reflect: true,
+      },
+      showAimButtonExitIcon_: {type: Boolean},
+      energyEffectAnimationEnabled_: {
+        type: Boolean,
+        reflect: true,
+      },
+      hasPermissionPrompt_: {
+        type: Boolean,
+        reflect: true,
+      },
+      webuiShadowEnabled: {
+        type: Boolean,
+        reflect: true,
+      },
     };
   }
 
@@ -94,6 +133,32 @@ export class OmniboxComposeboxElement extends ComposeboxEmbedderMixin
   accessor enableCarouselScrolling: boolean = false;
   override accessor animationState: GlowAnimationState =
       GlowAnimationState.NONE;
+  // Host-independent configuration; `closeOnEscape` and `webuiShadowEnabled`
+  // are set by the host page.
+  override accessor searchboxNextEnabled: boolean = true;
+  override accessor composeboxNoFlickerSuggestionsFix: boolean = true;
+  override accessor disableCaretColorAnimation: boolean =
+      !loadTimeData.getBoolean('caretAnimationEnabled');
+  override accessor energyEffectEnabled: boolean =
+      loadTimeData.getBoolean('energyEffectEnabled');
+  override accessor showMenuOnClick: boolean = false;
+  override accessor shouldShowGhostFiles: boolean = true;
+  override accessor usePecApi: boolean =
+      loadTimeData.getBoolean('contextualMenuUsePecApi');
+  override accessor contextManagementInComposeboxEnabled: boolean =
+      loadTimeData.getBoolean('contextManagementInComposeboxEnabled');
+  override accessor smartComposeEnabled: boolean =
+      loadTimeData.getBoolean('composeboxSmartComposeEnabled');
+  override accessor submitButtonIconType: SubmitButtonIconType =
+      SubmitButtonIconType.FORWARD;
+  override accessor isOblongShape: boolean =
+      loadTimeData.getBoolean('contextButtonShapeIsOblong');
+  override accessor webuiOmniboxSimplificationEnabled: boolean =
+      loadTimeData.getBoolean('webuiOmniboxSimplificationEnabled');
+  override accessor showVoiceSearch: boolean = true;
+  // Voice search animation is disabled outside of voice coherence.
+  override accessor disableVoiceSearchAnimation: boolean =
+      !loadTimeData.getBoolean('voiceSearchCoherenceComposeboxesEnabled');
   protected accessor expanding_: boolean = true;
   protected accessor askGComposeboxLensChipEnabled_: boolean =
       getLoadTimeBoolean('askGComposeboxLensChipEnabled', false);
@@ -102,6 +167,21 @@ export class OmniboxComposeboxElement extends ComposeboxEmbedderMixin
   protected accessor isLensSearchEligible_: boolean = false;
   protected accessor askGComposeboxPlaceholderEnabled_: boolean =
       getLoadTimeBoolean('askGComposeboxPlaceholderEnabled', false);
+  protected accessor baseSearchboxLayoutMode_: string =
+      loadTimeData.getString('searchboxLayoutMode');
+  protected accessor isAimButtonShown_: boolean = false;
+  protected accessor showAimButtonExitIcon_: boolean =
+      getLoadTimeBoolean('composeboxPersistentAimButtonWithX', false);
+  // The use of energyEffectEnabled to set energyEffectAnimationEnabled_ is
+  // intentional. This is to align the gating properties for energy effects
+  // across all surfaces (= Nextbox, Omnibox, and Realbox).
+  protected accessor energyEffectAnimationEnabled_: boolean =
+      loadTimeData.getBoolean('energyEffectEnabled');
+  // Set while the voice search permission prompt is showing.
+  protected accessor hasPermissionPrompt_: boolean = false;
+  // When true, this element paints the popup's background, rounded corners and
+  // drop shadow instead of the Views frame.
+  accessor webuiShadowEnabled: boolean = false;
 
   protected onLensSearchClick_(e: Event) {
     e.stopPropagation();
@@ -122,11 +202,14 @@ export class OmniboxComposeboxElement extends ComposeboxEmbedderMixin
   private searchboxHandler_: SearchboxPageHandlerRemote;
   private listenerIds_: number[] = [];
   /**
-   * Whether this session opened the composebox without suggestions and is
-   * waiting for contextual ones. Set in `addSearchContext()` and consumed
-   * exactly once, on the `showDropdown` when the results come in.
+   * Whether this session opened the composebox without suggestions and should
+   * animate the contextual suggestions when they arrive. Set in
+   * `addSearchContext()` and consumed exactly once, on the `showDropdown` when
+   * the results come in.
    */
-  private awaitingBlockedZeroStateSuggestions_: boolean = false;
+  private shouldAnimateContextualSuggestions_: boolean = false;
+  private persistentAimButtonEnabled_: boolean =
+      getLoadTimeBoolean('composeboxPersistentAimButton', false);
 
   constructor() {
     super();
@@ -134,6 +217,15 @@ export class OmniboxComposeboxElement extends ComposeboxEmbedderMixin
     this.searchboxCallbackRouter_ =
         ComposeboxProxyImpl.getInstance().searchboxCallbackRouter;
     this.searchboxHandler_ = ComposeboxProxyImpl.getInstance().searchboxHandler;
+
+    this.searchboxLayoutMode = this.computeSearchboxLayoutMode_();
+
+    this.addEventListener(
+        'composebox-submit', () => this.onComposeboxSubmit_());
+    this.addEventListener(
+        'voice-permission-prompt-changed',
+        e => this.onVoicePermissionPromptChanged_(
+            e as CustomEvent<VoicePermissionPromptState>));
   }
 
   override connectedCallback() {
@@ -193,6 +285,21 @@ export class OmniboxComposeboxElement extends ComposeboxEmbedderMixin
         changedPrivateProperties.has('askGComposeboxPlaceholderEnabled_')) {
       this.updateInputPlaceholder();
     }
+
+    if (changedPrivateProperties.has('baseSearchboxLayoutMode_') ||
+        changedPrivateProperties.has('hasAllowedInputs')) {
+      this.searchboxLayoutMode = this.computeSearchboxLayoutMode_();
+      this.isAimButtonShown_ = this.persistentAimButtonEnabled_ &&
+          this.searchboxLayoutMode === 'TallBottomContext';
+    }
+  }
+
+  private computeSearchboxLayoutMode_(): string {
+    if (this.baseSearchboxLayoutMode_.startsWith('Tall') &&
+        !this.hasAllowedInputs) {
+      return 'Compact';
+    }
+    return this.baseSearchboxLayoutMode_;
   }
 
   override updateInputPlaceholder() {
@@ -220,14 +327,14 @@ export class OmniboxComposeboxElement extends ComposeboxEmbedderMixin
     }
 
     // Animate once, when the contextual suggestions arrive. Consuming
-    // `awaitingBlockedZeroStateSuggestions_` stops later results from
+    // `shouldAnimateContextualSuggestions_` stops later results from
     // retriggering the animation.
     // `lastQueriedInput` is empty only on the zero state path. A typed query
     // can open the dropdown too and we want to make sure we are not animating
     // that.
-    if (this.awaitingBlockedZeroStateSuggestions_ && !this.lastQueriedInput &&
+    if (this.shouldAnimateContextualSuggestions_ && !this.lastQueriedInput &&
         changedPrivateProperties.has('showDropdown') && this.showDropdown) {
-      this.awaitingBlockedZeroStateSuggestions_ = false;
+      this.shouldAnimateContextualSuggestions_ = false;
       this.animateContextualSuggestions_();
     }
   }
@@ -332,6 +439,46 @@ export class OmniboxComposeboxElement extends ComposeboxEmbedderMixin
     return true;
   }
 
+  // ===========================================================================
+  // Host API
+  // ===========================================================================
+
+  // Force the button to keep its hover background visually while
+  // the menu is open, even if the mouse doesn't move out of the button
+  // area after clicking.
+  setContextMenuOpen(open: boolean) {
+    this.getContextEntrypointElement()?.classList.toggle('menu-open', open);
+  }
+
+  // ===========================================================================
+  // Common event handlers
+  // ===========================================================================
+
+  private onComposeboxSubmit_() {
+    this.clearAllInputs(
+        /* querySubmitted= */ true, /* shouldBlockAutoSuggestedTabs= */ false);
+  }
+
+  // Fired from voice search component if minimum height and width are non
+  // zero when permission prompt is displayed, or any time when permission
+  // prompt hides.
+  private onVoicePermissionPromptChanged_(
+      e: CustomEvent<VoicePermissionPromptState>) {
+    this.hasPermissionPrompt_ = e.detail.isOpened;
+    // Only #composebox reads these. The voice search overlay sets its own
+    // copy in ComposeboxMixin.onVoicePermissionChanged().
+    const composebox = this.$.composebox;
+    if (e.detail.isOpened) {  // Permission prompt opened.
+      composebox.style.setProperty(
+          '--cr_composebox_minimum_height', `${e.detail.height}px`);
+      composebox.style.setProperty(
+          '--cr_composebox_minimum_width', `${e.detail.width}px`);
+    } else {  // Permission prompt closed.
+      composebox.style.removeProperty('--cr_composebox_minimum_height');
+      composebox.style.removeProperty('--cr_composebox_minimum_width');
+    }
+  }
+
   addSearchContext(context: SearchContext|null) {
     if (context) {
       if (context.input.length > 0) {
@@ -344,20 +491,24 @@ export class OmniboxComposeboxElement extends ComposeboxEmbedderMixin
           this.addTabFromAttachment_(attachment.tabAttachment);
         }
       }
+      // A tool or model the user picked in the browser before this page could
+      // take it, e.g. from the omnibox context menu while the page loaded.
+      if (context.toolMode !== ToolMode.kUnspecified) {
+        this.selectToolMode(context.toolMode);
+      }
+      if (context.modelMode !== ModelMode.kUnspecified) {
+        this.selectModelMode(context.modelMode);
+      }
     }
 
-    const blockZeroState =
-        getLoadTimeBoolean('askGBlockAutoTabZeroStateSuggestions', false);
-    const hasOnlyAutoAdded =
-        context ? hasOnlyAutoAddedTabAttachments(context.attachments) : false;
-    const skipImmediateQuery = blockZeroState && hasOnlyAutoAdded;
+    const hasTab = !!context &&
+        context.attachments.some(attachment => !!attachment.tabAttachment);
 
-    // Query for ZPS even if there's no context.
-    // Skip immediate query if askGBlockAutoTabZeroStateSuggestions is enabled for
-    // auto added tab attachments.
-    // This is to prevent historical suggestions from being shown while waiting
-    // for contextual suggestions from the uploaded tab during zero state.
-    if (this.showZps && !skipImmediateQuery) {
+    // Query for ZPS even if there's no context. Skip it when a tab was just
+    // added: `onContextualInputStatusChanged()` queries once the tab's upload
+    // is ready for suggest, so querying now would only flash non-contextual
+    // suggestions until then.
+    if (this.showZps && !hasTab) {
       // Clear the autocomplete matches here, as failure to do so triggers a
       // DCHECK in `ZpsSection::InitMatches()` whenever the user tries to upload
       // a file after having uploaded an invalid file earlier in the session.
@@ -365,11 +516,9 @@ export class OmniboxComposeboxElement extends ComposeboxEmbedderMixin
     }
 
     // Skipping the query is what makes the composebox open empty and expand
-    // later, so it is the precondition for the animation. This requires both
-    // `askGBlockAutoTabZeroStateSuggestions` to be enabled AND the tab
-    // attachment to be auto-added (context-menu-added tabs query immediately
-    // and do not animate).
-    this.awaitingBlockedZeroStateSuggestions_ = skipImmediateQuery;
+    // later, so it is the precondition for the animation. With input the box
+    // isn't empty, so the typed query must not arm the animation.
+    this.shouldAnimateContextualSuggestions_ = hasTab && !this.input.trim();
   }
 
   playGlowAnimation() {
@@ -429,6 +578,10 @@ export class OmniboxComposeboxElement extends ComposeboxEmbedderMixin
       url: tabAttachment.url,
       delayUpload: false,
       origin: tabAttachment.source,
+      singleTabType: tabAttachment.fromSingleTabMenuItem ?
+          (tabAttachment.isActiveTab ? SingleTabType.CURRENT_TAB :
+                                       SingleTabType.RECENT_TAB) :
+          undefined,
     } as TabUpload);
   }
 
@@ -438,6 +591,10 @@ export class OmniboxComposeboxElement extends ComposeboxEmbedderMixin
              match => this.result?.suggestionGroupsMap[match.suggestionGroupId]
                           ?.renderType === RenderType.kGrid) ??
          false);
+  }
+
+  setBaseSearchboxLayoutModeForTesting(mode: string) {
+    this.baseSearchboxLayoutMode_ = mode;
   }
 }
 

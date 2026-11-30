@@ -7,10 +7,11 @@ import 'chrome://contextual-tasks/contextual_tasks_extension/tab_picker.js';
 
 import {ExtensionBrowserProxyImpl} from 'chrome://contextual-tasks/contextual_tasks_browser_proxy.js';
 import type {TabPickerAppElement} from 'chrome://contextual-tasks/contextual_tasks_extension/tab_picker.js';
-import {TabPickerBrowserProxyImpl} from 'chrome://contextual-tasks/contextual_tasks_extension/tab_picker.js';
+import {TabPickerBrowserProxyImpl, TabPickerUnboundedPresentationResult} from 'chrome://contextual-tasks/contextual_tasks_extension/tab_picker.js';
 import type {TabPickerBrowserProxy} from 'chrome://contextual-tasks/contextual_tasks_extension/tab_picker.js';
 import {assert} from 'chrome://resources/js/assert.js';
 import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
+import {PromiseResolver} from 'chrome://resources/js/promise_resolver.js';
 import type {TabInfo} from 'chrome://resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
 import {assertEquals, assertFalse, assertTrue} from 'chrome://webui-test/chai_assert.js';
 import {TestBrowserProxy} from 'chrome://webui-test/test_browser_proxy.js';
@@ -79,6 +80,8 @@ suite('TabPickerTest', () => {
   let originalRecordEnumerationValue: any;
   let recordedBooleans: Array<{metricName: string, value: boolean}> = [];
   let originalRecordBoolean: any;
+  let recordedTimes: Array<{metricName: string, value: number}> = [];
+  let originalRecordMediumTime: any;
 
   const tab0 = createTabInfo(1, 'Tab One', 'https://example.com/1');
   const tab1 = createTabInfo(2, 'Tab Two', 'https://example.com/2');
@@ -86,6 +89,15 @@ suite('TabPickerTest', () => {
   const mockTabs: TabInfo[] = [tab0, tab1, tab2];
 
   suiteSetup(() => {
+    // tab-picker-app opens and closes its menu on hover, and cr-action-menu
+    // focuses items on mouseover. The bot's real mouse cursor can rest over
+    // the test window (seen on win-rel), so Blink dispatches trusted hover
+    // events whenever the trigger or menu is laid out under it. These race
+    // with the synthetic events the tests dispatch and flip the menu state.
+    // Disable hit testing for the page so the real cursor never targets it.
+    // dispatchEvent() and click() are not affected by `pointer-events`.
+    document.body.style.pointerEvents = 'none';
+
     (window as any).chrome = (window as any).chrome || {};
     (window as any).chrome.histograms = (window as any).chrome.histograms || {};
     originalRecordEnumerationValue =
@@ -105,29 +117,53 @@ suite('TabPickerTest', () => {
             originalRecordBoolean(metricName, value);
           }
         };
+    originalRecordMediumTime =
+        (window as any).chrome.histograms.recordMediumTime;
+    (window as any).chrome.histograms.recordMediumTime =
+        (metricName: string, value: number) => {
+          recordedTimes.push({metricName, value});
+          if (originalRecordMediumTime) {
+            originalRecordMediumTime(metricName, value);
+          }
+        };
   });
 
   suiteTeardown(() => {
+    document.body.style.pointerEvents = '';
+
     if ((window as any).chrome && (window as any).chrome.histograms) {
       (window as any).chrome.histograms.recordEnumerationValue =
           originalRecordEnumerationValue;
       (window as any).chrome.histograms.recordBoolean = originalRecordBoolean;
+      (window as any).chrome.histograms.recordMediumTime =
+          originalRecordMediumTime;
     }
   });
 
   setup(async () => {
     recordedMetrics = [];
     recordedBooleans = [];
+    recordedTimes = [];
     document.body.innerHTML = window.trustedTypes!.emptyHTML;
 
-    if (!('showUnboundedElement' in HTMLElement.prototype)) {
-      (HTMLElement.prototype as unknown as
-       Record<string, unknown>)['showUnboundedElement'] = () =>
-          Promise.resolve();
-      (HTMLElement.prototype as unknown as
-       Record<string, unknown>)['hideUnboundedElement'] = () =>
-          Promise.resolve();
-    }
+    // Stub the Unbounded Element API in unit tests so opening the menu does
+    // not create an OS-level UnboundedSurfaceWindow (which can be dismissed by
+    // background window focus changes when browser_tests run in parallel),
+    // while setting visibility: visible to override the UA stylesheet rule
+    // `[unbounded]:not(:unbounded) { visibility: hidden }` so menu items remain
+    // focusable.
+    (HTMLElement.prototype as unknown as
+     Record<string, unknown>)['showUnboundedElement'] = function(
+        this: HTMLElement) {
+      this.style.visibility = 'visible';
+      return Promise.resolve();
+    };
+    (HTMLElement.prototype as unknown as
+     Record<string, unknown>)['hideUnboundedElement'] = function(
+        this: HTMLElement) {
+      this.style.visibility = '';
+      return Promise.resolve();
+    };
 
     loadTimeData.overrideValues({
       shareTabs: 'Add tabs',
@@ -157,6 +193,7 @@ suite('TabPickerTest', () => {
     assertEquals('Add tabs', label.textContent.trim());
 
     const triggerStyle = window.getComputedStyle(app.$.shareTabsTrigger);
+    assertEquals('Arial, sans-serif', triggerStyle.fontFamily);
     assertEquals('14px', triggerStyle.fontSize);
     assertEquals(
         '20px', triggerStyle.getPropertyValue('--iron-icon-height').trim());
@@ -173,13 +210,108 @@ suite('TabPickerTest', () => {
         await microtasksFinished();
         assertTrue(app.$.tabMenu.open);
 
-        app.$.shareTabsTrigger.dispatchEvent(new PointerEvent('pointerleave'));
-        // Menu remains open immediately after pointer leave due to close delay.
-        assertTrue(app.$.tabMenu.open);
+        const originalSetTimeout = window.setTimeout.bind(window);
+        const scheduledTimeouts: Array<number|undefined> = [];
+        window.setTimeout =
+            ((handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
+              scheduledTimeouts.push(timeout);
+              return originalSetTimeout(handler, timeout, ...args);
+            }) as typeof window.setTimeout;
 
-        // Cancel timer with pointerenter.
-        app.$.shareTabsTrigger.dispatchEvent(new PointerEvent('pointerenter'));
-        assertTrue(app.$.tabMenu.open);
+        try {
+          app.$.shareTabsTrigger.dispatchEvent(
+              new PointerEvent('pointerleave'));
+          assertEquals(1, scheduledTimeouts.length);
+          assertEquals(50, scheduledTimeouts[0]);
+          // Menu remains open immediately after pointer leave due to close
+          // delay.
+          assertTrue(app.$.tabMenu.open);
+
+          // Cancel timer with pointerenter on trigger.
+          app.$.shareTabsTrigger.dispatchEvent(
+              new PointerEvent('pointerenter'));
+          assertTrue(app.$.tabMenu.open);
+
+          // Handoff from trigger to menu cancels close timer, and leaving menu
+          // schedules close timer.
+          app.$.shareTabsTrigger.dispatchEvent(
+              new PointerEvent('pointerleave'));
+          assertEquals(2, scheduledTimeouts.length);
+          assertEquals(50, scheduledTimeouts[1]);
+          app.$.tabMenu.dispatchEvent(new PointerEvent('pointerenter'));
+          await new Promise(resolve => originalSetTimeout(resolve, 60));
+          assertTrue(app.$.tabMenu.open);
+
+          const closePromise = eventToPromise('close', app.$.tabMenu);
+          app.$.tabMenu.dispatchEvent(new PointerEvent('pointerleave'));
+          assertEquals(3, scheduledTimeouts.length);
+          assertEquals(50, scheduledTimeouts[2]);
+          assertTrue(app.$.tabMenu.open);
+          await closePromise;
+          assertFalse(app.$.tabMenu.open);
+        } finally {
+          window.setTimeout = originalSetTimeout;
+        }
+      });
+
+  test(
+      'Does not open unbounded menu if pointer leaves while setUnbounded ' +
+          'is pending',
+      async () => {
+        const dialog = app.$.tabMenu.getDialog();
+        dialog.removeAttribute('unbounded');
+
+        let setUnboundedResolver = new PromiseResolver<boolean>();
+        const originalSetUnbounded =
+            app.$.tabMenu.setUnbounded.bind(app.$.tabMenu);
+        const originalShowAt = app.$.tabMenu.showAt.bind(app.$.tabMenu);
+        let showAtCalls = 0;
+        app.$.tabMenu.setUnbounded = async () => {
+          const result = await setUnboundedResolver.promise;
+          dialog.setAttribute('unbounded', '');
+          return result;
+        };
+        app.$.tabMenu.showAt = (...args) => {
+          showAtCalls++;
+          originalShowAt(...args);
+        };
+
+        try {
+          // Pointer enters and then leaves while setUnbounded() is still
+          // pending.
+          app.$.shareTabsTrigger.dispatchEvent(
+              new PointerEvent('pointerenter'));
+          app.$.shareTabsTrigger.dispatchEvent(
+              new PointerEvent('pointerleave'));
+
+          // Wait for the close timer to fire while setUnbounded() is still in
+          // flight, then resolve setUnbounded().
+          await new Promise(resolve => window.setTimeout(resolve, 60));
+          setUnboundedResolver.resolve(true);
+          await microtasksFinished();
+
+          assertFalse(app.$.tabMenu.open);
+          assertFalse(app.tabMenuOpen);
+          assertEquals(0, showAtCalls);
+
+          // Concurrent pointerenter and keyboard activation after a completed
+          // close timer open the menu once when setUnbounded() resolves.
+          dialog.removeAttribute('unbounded');
+          setUnboundedResolver = new PromiseResolver<boolean>();
+          app.$.shareTabsTrigger.dispatchEvent(
+              new PointerEvent('pointerenter'));
+          app.$.shareTabsTrigger.dispatchEvent(
+              new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+          setUnboundedResolver.resolve(true);
+          await microtasksFinished();
+
+          assertTrue(app.$.tabMenu.open);
+          assertTrue(app.tabMenuOpen);
+          assertEquals(1, showAtCalls);
+        } finally {
+          app.$.tabMenu.setUnbounded = originalSetUnbounded;
+          app.$.tabMenu.showAt = originalShowAt;
+        }
       });
 
   test(
@@ -234,6 +366,48 @@ suite('TabPickerTest', () => {
         new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
     await microtasksFinished();
     assertTrue(app.$.tabMenu.open);
+  });
+
+  test('Cycles through tab menu items with Tab and Shift+Tab', async () => {
+    app.$.shareTabsTrigger.focus();
+    app.$.shareTabsTrigger.dispatchEvent(
+        new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+    await microtasksFinished();
+    assertTrue(app.$.tabMenu.open);
+
+    const items =
+        app.$.tabMenu.querySelectorAll<HTMLButtonElement>('.dropdown-item');
+    assertEquals(3, items.length);
+    assertEquals(items[0], app.shadowRoot.activeElement);
+
+    // Tab forward through items and wrap around.
+    items[0]!.dispatchEvent(
+        new KeyboardEvent('keydown', {key: 'Tab', bubbles: true}));
+    assertTrue(app.$.tabMenu.open);
+    assertEquals(items[1], app.shadowRoot.activeElement);
+
+    items[1]!.dispatchEvent(
+        new KeyboardEvent('keydown', {key: 'Tab', bubbles: true}));
+    assertTrue(app.$.tabMenu.open);
+    assertEquals(items[2], app.shadowRoot.activeElement);
+
+    items[2]!.dispatchEvent(
+        new KeyboardEvent('keydown', {key: 'Tab', bubbles: true}));
+    assertTrue(app.$.tabMenu.open);
+    assertEquals(items[0], app.shadowRoot.activeElement);
+
+    // Shift+Tab backward and wrap around.
+    items[0]!.dispatchEvent(new KeyboardEvent(
+        'keydown', {key: 'Tab', shiftKey: true, bubbles: true}));
+    assertTrue(app.$.tabMenu.open);
+    assertEquals(items[2], app.shadowRoot.activeElement);
+
+    // Escape closes the menu and restores focus to trigger.
+    items[2]!.dispatchEvent(
+        new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+    await microtasksFinished();
+    assertFalse(app.$.tabMenu.open);
+    assertEquals(app.$.shareTabsTrigger, app.shadowRoot.activeElement);
   });
 
   test('Selects tabs and updates trigger text and fires event', async () => {
@@ -378,12 +552,47 @@ suite('TabPickerTest', () => {
     await testProxy.whenCalled('getRecentTabs');
     await microtasksFinished();
 
-    app.$.shareTabsTrigger.dispatchEvent(new PointerEvent('pointerenter'));
-    await microtasksFinished();
-
-    assertTrue(app.$.tabMenu.open);
     assertFalse(app.$.tabMenu.getDialog().hasAttribute('unbounded'));
   });
+
+  test(
+      'Flips unbounded flyout menu to the left when near right screen edge',
+      async () => {
+        app.style.width = '200px';
+        const availLeft =
+            (window.screen as Screen & {availLeft?: number}).availLeft ?? 0;
+        const availTop =
+            (window.screen as Screen & {availTop?: number}).availTop ?? 0;
+        const dialog = app.$.tabMenu.getDialog();
+
+        // Simulate trigger near the left side of the screen: menu opens to the
+        // right of the trigger.
+        app.$.shareTabsTrigger.dispatchEvent(new PointerEvent('pointerenter', {
+          screenX: availLeft + 100,
+          clientX: 50,
+          screenY: availTop + 200,
+          clientY: 10,
+        }));
+        await microtasksFinished();
+        assertTrue(app.$.tabMenu.open);
+        assertTrue(parseFloat(dialog.style.left) >= 0);
+
+        app.$.tabMenu.close();
+        await microtasksFinished();
+        assertFalse(app.$.tabMenu.open);
+
+        // Simulate trigger near the right edge of the screen (side panel docked
+        // on the right): menu flips to the left of the trigger.
+        app.$.shareTabsTrigger.dispatchEvent(new PointerEvent('pointerenter', {
+          screenX: availLeft + window.screen.availWidth - 50,
+          clientX: 50,
+          screenY: availTop + 200,
+          clientY: 10,
+        }));
+        await microtasksFinished();
+        assertTrue(app.$.tabMenu.open);
+        assertTrue(parseFloat(dialog.style.left) < 0);
+      });
 
   test(
       'Tab selection remains sticky across menu close and reopen', async () => {
@@ -429,20 +638,109 @@ suite('TabPickerTest', () => {
   });
 
   test('Flyout item text color adapts in dark mode', async () => {
+    const tab3 = createTabInfo(4, 'Tab Four', 'https://example.com/4');
+    app.selectedTabs = [tab0, tab1, tab2, tab3];
+    await microtasksFinished();
+
     app.$.shareTabsTrigger.click();
     await microtasksFinished();
     assertTrue(app.$.tabMenu.open);
 
+    const dialog = app.$.tabMenu.getDialog();
     const items =
         app.$.tabMenu.querySelectorAll<HTMLButtonElement>('.dropdown-item');
     const [item0] = items;
     assert(item0);
+    const faviconGroup =
+        app.$.shareTabsTrigger.querySelector('composebox-favicon-group');
+    assert(faviconGroup);
+    const faviconItem =
+        faviconGroup.shadowRoot.querySelector<HTMLElement>('.favicon-item');
+    assert(faviconItem);
+    const moreItems =
+        faviconGroup.shadowRoot.querySelector<HTMLElement>('#more-items');
+    assert(moreItems);
+
+    assertEquals('light', window.getComputedStyle(app).colorScheme);
+    assertEquals(
+        'rgb(255, 255, 255)', window.getComputedStyle(dialog).backgroundColor);
+    assertEquals('rgb(31, 31, 31)', window.getComputedStyle(item0).color);
+    assertEquals(
+        'rgba(0, 0, 0, 0.04)',
+        window.getComputedStyle(app.$.shareTabsTrigger).backgroundColor);
+    assertEquals(
+        '#0b57d0',
+        window.getComputedStyle(app)
+            .getPropertyValue('--cr-focus-outline-color')
+            .trim());
+    assertEquals(
+        'rgb(255, 255, 255)', window.getComputedStyle(faviconItem).borderColor);
+    assertEquals('rgb(71, 71, 71)', window.getComputedStyle(moreItems).color);
 
     app.darkMode = true;
     await microtasksFinished();
 
-    const color = window.getComputedStyle(item0).color;
-    assertEquals('rgb(230, 232, 240)', color);
+    assertEquals('dark', window.getComputedStyle(app).colorScheme);
+    assertEquals(
+        'rgb(44, 46, 54)', window.getComputedStyle(dialog).backgroundColor);
+    assertEquals('rgb(230, 232, 240)', window.getComputedStyle(item0).color);
+    assertEquals(
+        'rgb(53, 53, 53)',
+        window.getComputedStyle(app.$.shareTabsTrigger).backgroundColor);
+    assertEquals(
+        '#a8c7fa',
+        window.getComputedStyle(app)
+            .getPropertyValue('--cr-focus-outline-color')
+            .trim());
+    assertEquals(
+        'rgb(44, 46, 54)', window.getComputedStyle(faviconItem).borderColor);
+    assertEquals(
+        'rgb(199, 199, 199)', window.getComputedStyle(moreItems).color);
+  });
+
+  test('Initializes darkMode from cs URL query param', async () => {
+    const originalUrl = window.location.href;
+    let lightApp: TabPickerAppElement|undefined;
+    let darkApp: TabPickerAppElement|undefined;
+    try {
+      window.history.replaceState({}, '', '?cs=0');
+      lightApp = document.createElement('tab-picker-app');
+      document.body.appendChild(lightApp);
+      await microtasksFinished();
+      assertFalse(lightApp.darkMode);
+      assertFalse(lightApp.hasAttribute('dark-mode'));
+      assertEquals('light', window.getComputedStyle(lightApp).colorScheme);
+
+      window.history.replaceState({}, '', '?cs=1');
+      darkApp = document.createElement('tab-picker-app');
+      document.body.appendChild(darkApp);
+      await microtasksFinished();
+      assertTrue(darkApp.darkMode);
+      assertTrue(darkApp.hasAttribute('dark-mode'));
+      assertEquals('dark', window.getComputedStyle(darkApp).colorScheme);
+    } finally {
+      lightApp?.remove();
+      darkApp?.remove();
+      window.history.replaceState({}, '', originalUrl);
+    }
+  });
+
+  test('Flyout items and recent suffix use Arial', async () => {
+    app.$.shareTabsTrigger.click();
+    await microtasksFinished();
+    assertTrue(app.$.tabMenu.open);
+
+    const [item0] =
+        app.$.tabMenu.querySelectorAll<HTMLButtonElement>('.dropdown-item');
+    assert(item0);
+    const recentSuffix =
+        item0.querySelector<HTMLElement>('.recent-tabs-suffix');
+    assert(recentSuffix);
+
+    assertEquals(
+        'Arial, sans-serif', window.getComputedStyle(item0).fontFamily);
+    assertEquals(
+        'Arial, sans-serif', window.getComputedStyle(recentSuffix).fontFamily);
   });
 
   test(
@@ -476,9 +774,19 @@ suite('TabPickerTest', () => {
           assertFalse(!!recordedBooleans.find(
               m => m.metricName ===
                   'ContextualSearch.TabPicker.SelectedTabIsActive.ContextualTasksExtension'));
+
+          const tabSelectedAction = recordedBooleans.find(
+              m => m.metricName ===
+                  'ContextualTasks.TabPicker.UserAction.TabSelected');
+          assertTrue(!!tabSelectedAction);
+          assertTrue(tabSelectedAction.value);
+          assertFalse(!!recordedBooleans.find(
+              m => m.metricName ===
+                  'ContextualTasks.TabPicker.UserAction.TabDeselected'));
         }
 
-        // Deselecting a tab should not record either metric.
+        // Deselecting a tab should not record ContextualSearch.TabPicker.*,
+        // and should record ContextualTasks.TabPicker.UserAction.TabDeselected.
         recordedMetrics = [];
         recordedBooleans = [];
         items[0]!.click();
@@ -488,6 +796,14 @@ suite('TabPickerTest', () => {
             m => m.metricName.startsWith('ContextualSearch.TabPicker.')));
         assertFalse(!!recordedBooleans.find(
             m => m.metricName.startsWith('ContextualSearch.TabPicker.')));
+        const tabDeselectedAction = recordedBooleans.find(
+            m => m.metricName ===
+                'ContextualTasks.TabPicker.UserAction.TabDeselected');
+        assertTrue(!!tabDeselectedAction);
+        assertTrue(tabDeselectedAction.value);
+        assertFalse(!!recordedBooleans.find(
+            m => m.metricName ===
+                'ContextualTasks.TabPicker.UserAction.TabSelected'));
       });
 
   test(
@@ -501,6 +817,7 @@ suite('TabPickerTest', () => {
 
         // Deliberately put the active tab at position 1 rather than 0, so that
         // the two axes disagree and the test would fail if they were conflated.
+        testProxy.setRecentTabs([recentTab, activeTab]);
         app.tabSuggestions = [recentTab, activeTab];
         app.recentTabId = recentTab.tabId;
         await microtasksFinished();
@@ -583,5 +900,462 @@ suite('TabPickerTest', () => {
         assertEquals(tab0.tabId, deletedTabId);
         await microtasksFinished();
         assertEquals('Sharing 1 tab', label.textContent.trim());
+      });
+
+  test(
+      'Hides focus outline on pointer hover and shows on keyboard navigation',
+      async () => {
+        // Focus outlines start hidden when the element connects.
+        assertFalse(document.documentElement.classList.contains(
+            'focus-outline-visible'));
+
+        // Focusing the trigger row without a pointer press (e.g. via Tab)
+        // enables the focus outline on the trigger button.
+        app.$.shareTabsTrigger.focus();
+        if (!document.hasFocus()) {
+          app.$.shareTabsTrigger.dispatchEvent(new FocusEvent('focus'));
+        }
+        assertEquals(app.$.shareTabsTrigger, app.shadowRoot.activeElement);
+        assertTrue(document.documentElement.classList.contains(
+            'focus-outline-visible'));
+        if (document.hasFocus()) {
+          assertEquals(
+              'solid',
+              window.getComputedStyle(app.$.shareTabsTrigger).outlineStyle);
+        }
+
+        // Opening via pointerenter clears focus outlines and does not
+        // auto-focus the first tab item.
+        app.$.shareTabsTrigger.dispatchEvent(new PointerEvent('pointerenter'));
+        await microtasksFinished();
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        assertTrue(app.$.tabMenu.open);
+        assertFalse(document.documentElement.classList.contains(
+            'focus-outline-visible'));
+        assertEquals(
+            'none',
+            window.getComputedStyle(app.$.shareTabsTrigger).outlineStyle);
+
+        const items =
+            app.$.tabMenu.querySelectorAll<HTMLButtonElement>('.dropdown-item');
+        const [item0, item1] = items;
+        assert(item0);
+        assert(item1);
+        assertFalse(app.shadowRoot.activeElement === item0);
+        assertEquals('none', window.getComputedStyle(item0).outlineStyle);
+
+        // Hovering a tab item focuses it via cr-action-menu mouseover without
+        // showing a keyboard focus outline.
+        item0.dispatchEvent(
+            new MouseEvent('mouseover', {bubbles: true, composed: true}));
+        await microtasksFinished();
+        assertEquals(item0, app.shadowRoot.activeElement);
+        assertFalse(document.documentElement.classList.contains(
+            'focus-outline-visible'));
+        assertEquals('none', window.getComputedStyle(item0).outlineStyle);
+
+        const closePromise1 = eventToPromise('close', app.$.tabMenu);
+        app.$.tabMenu.close();
+        await closePromise1;
+        await microtasksFinished();
+        assertFalse(app.$.tabMenu.open);
+        assertFalse(document.documentElement.classList.contains(
+            'focus-outline-visible'));
+
+        // Pointer press on the trigger row suppresses the focus outline when
+        // the browser focuses the button on pointerdown, and clicking clears
+        // focus-outline-visible.
+        app.$.shareTabsTrigger.focus();
+        if (!document.hasFocus()) {
+          app.$.shareTabsTrigger.dispatchEvent(new FocusEvent('focus'));
+        }
+        assertTrue(document.documentElement.classList.contains(
+            'focus-outline-visible'));
+        app.$.shareTabsTrigger.blur();
+        app.$.shareTabsTrigger.dispatchEvent(new PointerEvent('pointerdown'));
+        app.$.shareTabsTrigger.focus();
+        if (!document.hasFocus()) {
+          app.$.shareTabsTrigger.dispatchEvent(new FocusEvent('focus'));
+        }
+        assertFalse(document.documentElement.classList.contains(
+            'focus-outline-visible'));
+
+        app.$.shareTabsTrigger.dispatchEvent(
+            new KeyboardEvent('keydown', {key: 'Tab', bubbles: true}));
+        assertTrue(document.documentElement.classList.contains(
+            'focus-outline-visible'));
+        app.$.shareTabsTrigger.click();
+        await microtasksFinished();
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        assertTrue(app.$.tabMenu.open);
+        assertFalse(document.documentElement.classList.contains(
+            'focus-outline-visible'));
+        assertFalse(app.shadowRoot.activeElement === item0);
+
+        const closePromise2 = eventToPromise('close', app.$.tabMenu);
+        app.$.tabMenu.close();
+        await closePromise2;
+        await microtasksFinished();
+        assertFalse(app.$.tabMenu.open);
+
+        // Opening via keyboard enables focus outlines and focuses the first
+        // tab item.
+        app.$.shareTabsTrigger.dispatchEvent(
+            new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}));
+        await microtasksFinished();
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        assertTrue(app.$.tabMenu.open);
+        assertTrue(document.documentElement.classList.contains(
+            'focus-outline-visible'));
+        assertEquals(item0, app.shadowRoot.activeElement);
+        if (document.hasFocus()) {
+          assertEquals('solid', window.getComputedStyle(item0).outlineStyle);
+        }
+
+        // Moving the pointer over the menu clears the keyboard focus outline.
+        app.$.tabMenu.dispatchEvent(
+            new PointerEvent('pointermove', {bubbles: true}));
+        await microtasksFinished();
+        assertFalse(document.documentElement.classList.contains(
+            'focus-outline-visible'));
+        assertEquals('none', window.getComputedStyle(item0).outlineStyle);
+
+        // Pressing ArrowDown inside the menu re-enables the keyboard focus
+        // outline and advances focus to the second tab item.
+        app.$.tabMenu.dispatchEvent(
+            new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true}));
+        await microtasksFinished();
+        assertTrue(document.documentElement.classList.contains(
+            'focus-outline-visible'));
+        assertEquals(item1, app.shadowRoot.activeElement);
+        if (document.hasFocus()) {
+          assertEquals('solid', window.getComputedStyle(item1).outlineStyle);
+        }
+
+        // Pressing ArrowLeft inside the menu closes the cascading submenu and
+        // preserves keyboard focus and outline on the trigger button.
+        const arrowLeftClosePromise = eventToPromise('close', app.$.tabMenu);
+        app.$.tabMenu.dispatchEvent(
+            new KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true}));
+        await arrowLeftClosePromise;
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        await microtasksFinished();
+        assertFalse(app.$.tabMenu.open);
+        assertEquals(app.$.shareTabsTrigger, app.shadowRoot.activeElement);
+        assertTrue(document.documentElement.classList.contains(
+            'focus-outline-visible'));
+        if (document.hasFocus()) {
+          assertEquals(
+              'solid',
+              window.getComputedStyle(app.$.shareTabsTrigger).outlineStyle);
+        }
+
+        // Pressing Escape inside the menu also preserves keyboard focus and
+        // outline on the trigger button.
+        app.$.shareTabsTrigger.dispatchEvent(
+            new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+        await microtasksFinished();
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        assertTrue(app.$.tabMenu.open);
+
+        const escapeClosePromise = eventToPromise('close', app.$.tabMenu);
+        app.$.tabMenu.dispatchEvent(
+            new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+        await escapeClosePromise;
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        await microtasksFinished();
+        assertFalse(app.$.tabMenu.open);
+        assertEquals(app.$.shareTabsTrigger, app.shadowRoot.activeElement);
+        assertTrue(document.documentElement.classList.contains(
+            'focus-outline-visible'));
+
+        // Moving the pointer over the trigger row clears the keyboard focus
+        // outline.
+        app.$.shareTabsTrigger.dispatchEvent(
+            new PointerEvent('pointermove', {bubbles: true}));
+        await microtasksFinished();
+        assertFalse(document.documentElement.classList.contains(
+            'focus-outline-visible'));
+        assertEquals(
+            'none',
+            window.getComputedStyle(app.$.shareTabsTrigger).outlineStyle);
+      });
+
+  test(
+      'Refreshes tab suggestions when hovering over trigger or menu',
+      async () => {
+        const newTab = createTabInfo(4, 'Tab Four', 'https://example.com/4');
+        testProxy.resetResolver('getRecentTabs');
+        testProxy.setRecentTabs([newTab, ...mockTabs]);
+
+        app.$.shareTabsTrigger.dispatchEvent(new PointerEvent('pointerenter'));
+        await testProxy.whenCalled('getRecentTabs');
+        await microtasksFinished();
+
+        assertTrue(app.$.tabMenu.open);
+        assertEquals(newTab.tabId, app.recentTabId);
+        let items =
+            app.$.tabMenu.querySelectorAll<HTMLButtonElement>('.dropdown-item');
+        assertEquals(4, items.length);
+        assertEquals(
+            'Tab Four',
+            items[0]!.querySelector('.tab-title')!.textContent.trim());
+        assertTrue(isVisible(items[0]!.querySelector('.recent-tabs-suffix')));
+        assertFalse(isVisible(items[1]!.querySelector('.recent-tabs-suffix')));
+
+        // While the menu remains open, another tab is opened and the pointer
+        // enters the menu.
+        const newerTab = createTabInfo(5, 'Tab Five', 'https://example.com/5');
+        testProxy.resetResolver('getRecentTabs');
+        testProxy.setRecentTabs([newerTab, newTab, ...mockTabs]);
+
+        app.$.tabMenu.dispatchEvent(new PointerEvent('pointerenter'));
+        await testProxy.whenCalled('getRecentTabs');
+        await microtasksFinished();
+
+        assertEquals(newerTab.tabId, app.recentTabId);
+        items =
+            app.$.tabMenu.querySelectorAll<HTMLButtonElement>('.dropdown-item');
+        assertEquals(5, items.length);
+        assertEquals(
+            'Tab Five',
+            items[0]!.querySelector('.tab-title')!.textContent.trim());
+        assertTrue(isVisible(items[0]!.querySelector('.recent-tabs-suffix')));
+
+        // If all eligible tabs are closed before hovering the menu, the menu
+        // closes and clears recentTabId.
+        testProxy.resetResolver('getRecentTabs');
+        testProxy.setRecentTabs([]);
+
+        app.$.tabMenu.dispatchEvent(new PointerEvent('pointerenter'));
+        await testProxy.whenCalled('getRecentTabs');
+        await microtasksFinished();
+
+        assertFalse(app.$.tabMenu.open);
+        assertEquals(null, app.recentTabId);
+      });
+
+  test(
+      'Opens tab menu on hover when tabs are added after empty initial load',
+      async () => {
+        app.remove();
+        testProxy.resetResolver('getRecentTabs');
+        testProxy.setRecentTabs([]);
+
+        app = document.createElement('tab-picker-app');
+        document.body.appendChild(app);
+        await testProxy.whenCalled('getRecentTabs');
+        await microtasksFinished();
+
+        assertEquals(0, app.tabSuggestions.length);
+        assertEquals(null, app.recentTabId);
+
+        // Hovering when there are still no tabs does not open the menu.
+        testProxy.resetResolver('getRecentTabs');
+        app.$.shareTabsTrigger.dispatchEvent(new PointerEvent('pointerenter'));
+        await testProxy.whenCalled('getRecentTabs');
+        await microtasksFinished();
+        assertFalse(app.$.tabMenu.open);
+
+        // A new tab is opened while the outer menu remains mounted, and the
+        // user hovers over the trigger again.
+        const newTab = createTabInfo(10, 'New Tab', 'https://example.com/new');
+        testProxy.resetResolver('getRecentTabs');
+        testProxy.setRecentTabs([newTab]);
+
+        app.$.shareTabsTrigger.dispatchEvent(new PointerEvent('pointerenter'));
+        await testProxy.whenCalled('getRecentTabs');
+        await microtasksFinished();
+
+        assertTrue(app.$.tabMenu.open);
+        assertEquals(newTab.tabId, app.recentTabId);
+        const items =
+            app.$.tabMenu.querySelectorAll<HTMLButtonElement>('.dropdown-item');
+        assertEquals(1, items.length);
+        assertEquals(
+            'New Tab',
+            items[0]!.querySelector('.tab-title')!.textContent.trim());
+      });
+
+  test(
+      'Records SHOWN_UNBOUNDED and MenuOpenLatencyMs on successful open',
+      async () => {
+        app.tabSuggestions = mockTabs;
+        await microtasksFinished();
+
+        recordedMetrics = [];
+        recordedTimes = [];
+        const shownPromise = eventToPromise('unbounded-shown', app.$.tabMenu);
+        await app.openTabMenuForTesting();
+        await shownPromise;
+
+        const resultMetric = recordedMetrics.find(
+            m => m.metricName ===
+                'ContextualTasks.TabPicker.UnboundedPresentationResult');
+        assertTrue(!!resultMetric);
+        assertEquals(
+            TabPickerUnboundedPresentationResult.SHOWN_UNBOUNDED,
+            resultMetric.value);
+        assertEquals(3, resultMetric.enumSize);
+
+        const latencyMetric = recordedTimes.find(
+            m =>
+                m.metricName === 'ContextualTasks.TabPicker.MenuOpenLatencyMs');
+        assertTrue(!!latencyMetric);
+        assertTrue(latencyMetric.value >= 0);
+      });
+
+  test(
+      'Records FALLBACK_API_UNSUPPORTED and MenuOpenLatencyMs when API is unsupported',
+      async () => {
+        const original = (HTMLElement.prototype as any)['showUnboundedElement'];
+        delete (HTMLElement.prototype as any)['showUnboundedElement'];
+
+        try {
+          const unsuppApp = document.createElement('tab-picker-app');
+          document.body.appendChild(unsuppApp);
+          await microtasksFinished();
+
+          unsuppApp.tabSuggestions = mockTabs;
+          await microtasksFinished();
+
+          recordedMetrics = [];
+          recordedTimes = [];
+          await unsuppApp.openTabMenuForTesting();
+
+          const resultMetric = recordedMetrics.find(
+              m => m.metricName ===
+                  'ContextualTasks.TabPicker.UnboundedPresentationResult');
+          assertTrue(!!resultMetric);
+          assertEquals(
+              TabPickerUnboundedPresentationResult.FALLBACK_API_UNSUPPORTED,
+              resultMetric.value);
+          assertEquals(3, resultMetric.enumSize);
+
+          const latencyMetric = recordedTimes.find(
+              m => m.metricName ===
+                  'ContextualTasks.TabPicker.MenuOpenLatencyMs');
+          assertTrue(!!latencyMetric);
+          assertTrue(latencyMetric.value >= 0);
+
+          unsuppApp.remove();
+        } finally {
+          (HTMLElement.prototype as any)['showUnboundedElement'] = original;
+        }
+      });
+
+  test(
+      'Records SHOW_UNBOUNDED_ELEMENT_FAILED and no latency when presentation rejects',
+      async () => {
+        const failingApp = document.createElement('tab-picker-app');
+        document.body.appendChild(failingApp);
+        await microtasksFinished();
+
+        failingApp.tabSuggestions = mockTabs;
+        (failingApp.$.tabMenu.getDialog() as any).showUnboundedElement = () =>
+            Promise.reject(new Error('Internal popup failure'));
+
+        recordedMetrics = [];
+        recordedTimes = [];
+        const originalConsoleError = console.error;
+        console.error = () => {};
+        try {
+          await failingApp.openTabMenuForTesting();
+        } finally {
+          console.error = originalConsoleError;
+        }
+
+        const resultMetric = recordedMetrics.find(
+            m => m.metricName ===
+                'ContextualTasks.TabPicker.UnboundedPresentationResult');
+        assertTrue(!!resultMetric);
+        assertEquals(
+            TabPickerUnboundedPresentationResult.SHOW_UNBOUNDED_ELEMENT_FAILED,
+            resultMetric.value);
+        assertEquals(3, resultMetric.enumSize);
+
+        const latencyMetric = recordedTimes.find(
+            m =>
+                m.metricName === 'ContextualTasks.TabPicker.MenuOpenLatencyMs');
+        assertFalse(!!latencyMetric);
+
+        failingApp.remove();
+      });
+
+  test(
+      'Does not record failure or latency when showUnboundedElement rejects with AbortError',
+      async () => {
+        const abortApp = document.createElement('tab-picker-app');
+        document.body.appendChild(abortApp);
+        await microtasksFinished();
+
+        abortApp.tabSuggestions = mockTabs;
+        (abortApp.$.tabMenu.getDialog() as any).showUnboundedElement = () =>
+            Promise.reject(new DOMException('User dismissed', 'AbortError'));
+
+        recordedMetrics = [];
+        recordedTimes = [];
+        await abortApp.openTabMenuForTesting();
+
+        const resultMetric = recordedMetrics.find(
+            m => m.metricName ===
+                'ContextualTasks.TabPicker.UnboundedPresentationResult');
+        assertFalse(!!resultMetric);
+
+        const latencyMetric = recordedTimes.find(
+            m =>
+                m.metricName === 'ContextualTasks.TabPicker.MenuOpenLatencyMs');
+        assertFalse(!!latencyMetric);
+
+        abortApp.remove();
+      });
+
+  test(
+      'Records IframeRenderLatencyMs and SuggestionsLoadLatencyMs once on load',
+      async () => {
+        const renderMetrics = recordedTimes.filter(
+            m => m.metricName ===
+                'ContextualTasks.TabPicker.IframeRenderLatencyMs');
+        assertEquals(1, renderMetrics.length);
+        assertTrue(renderMetrics[0]!.value >= 0);
+
+        const suggestionsMetrics = recordedTimes.filter(
+            m => m.metricName ===
+                'ContextualTasks.TabPicker.SuggestionsLoadLatencyMs');
+        assertEquals(1, suggestionsMetrics.length);
+        assertTrue(suggestionsMetrics[0]!.value >= renderMetrics[0]!.value);
+
+        // Subsequent property updates should not re-record either load metric.
+        recordedTimes = [];
+        app.darkMode = true;
+        app.selectedTabs = [tab0];
+        await microtasksFinished();
+
+        assertEquals(0, recordedTimes.length);
+      });
+
+  test(
+      'Does not record SuggestionsLoadLatencyMs when getRecentTabs rejects',
+      async () => {
+        app.remove();
+        testProxy.getRecentTabs = () => Promise.reject(new Error('Mojo error'));
+
+        recordedTimes = [];
+        const errorApp = document.createElement('tab-picker-app');
+        document.body.appendChild(errorApp);
+        await microtasksFinished();
+
+        const renderMetric = recordedTimes.find(
+            m => m.metricName ===
+                'ContextualTasks.TabPicker.IframeRenderLatencyMs');
+        assertTrue(!!renderMetric);
+        assertTrue(renderMetric.value >= 0);
+
+        const suggestionsMetric = recordedTimes.find(
+            m => m.metricName ===
+                'ContextualTasks.TabPicker.SuggestionsLoadLatencyMs');
+        assertFalse(!!suggestionsMetric);
+
+        errorApp.remove();
       });
 });

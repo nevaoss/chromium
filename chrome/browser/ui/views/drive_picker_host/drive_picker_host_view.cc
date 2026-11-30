@@ -55,9 +55,12 @@ DrivePickerHostView::DrivePickerHostView(
   // `GetWebContents()` is guaranteed to return a valid pointer. We use a
   // `CHECK` here to assert this state and remove redundant defensive checks.
   CHECK(web_view->GetWebContents());
-  web_view->GetWebContents()->SetDelegate(this);
-  web_view->GetWebContents()->SetPageBaseBackgroundColor(SK_ColorTRANSPARENT);
 
+  web_view->GetWebContents()->SetDelegate(this);
+  SetAcceleratorHandling(views::WebContentsAcceleratorHandling::kEnabled);
+  SetOnEscCloseWidget();
+
+  web_view->GetWebContents()->SetPageBaseBackgroundColor(SK_ColorTRANSPARENT);
   web_view->LoadInitialURL(GURL(chrome::kChromeUIDrivePickerHostURL));
 
   AddAccelerator(ui::Accelerator(ui::VKEY_ESCAPE, ui::EF_NONE));
@@ -112,6 +115,19 @@ void DrivePickerHostView::OnTransitionToPicker() {
 void DrivePickerHostView::OnTransitionToError() {
   current_ui_type_ =
       drive_picker_host::DrivePickerHostRequest::RequestType::kErrorDialog;
+  PreferredSizeChanged();
+  if (GetWidget()) {
+    GetWidget()->CenterWindow(GetPreferredSize());
+  }
+}
+
+void DrivePickerHostView::OnTransitionToConsent() {
+  if (current_ui_type_ !=
+      drive_picker_host::DrivePickerHostRequest::RequestType::kErrorDialog) {
+    return;
+  }
+  current_ui_type_ =
+      drive_picker_host::DrivePickerHostRequest::RequestType::kConsentDialog;
   PreferredSizeChanged();
   if (GetWidget()) {
     GetWidget()->CenterWindow(GetPreferredSize());
@@ -226,9 +242,9 @@ content::WebContents* DrivePickerHostView::OpenURLFromTab(
     return nullptr;
   }
   content::OpenURLParams new_params(params);
-  if (new_params.disposition == WindowOpenDisposition::CURRENT_TAB ||
-      new_params.disposition == WindowOpenDisposition::NEW_FOREGROUND_TAB) {
-    new_params.disposition = WindowOpenDisposition::NEW_WINDOW;
+  if (new_params.disposition == WindowOpenDisposition::kCurrentTab ||
+      new_params.disposition == WindowOpenDisposition::kNewForegroundTab) {
+    new_params.disposition = WindowOpenDisposition::kNewWindow;
   }
   return browser_window_interface_->OpenURL(
       new_params, std::move(navigation_handle_callback));
@@ -255,38 +271,14 @@ content::WebContents* DrivePickerHostView::AddNewContents(
     return nullptr;
   }
   WindowOpenDisposition new_disposition = disposition;
-  if (new_disposition == WindowOpenDisposition::NEW_FOREGROUND_TAB ||
-      new_disposition == WindowOpenDisposition::CURRENT_TAB) {
-    new_disposition = WindowOpenDisposition::NEW_WINDOW;
+  if (new_disposition == WindowOpenDisposition::kNewForegroundTab ||
+      new_disposition == WindowOpenDisposition::kCurrentTab) {
+    new_disposition = WindowOpenDisposition::kNewWindow;
   }
   chrome::AddWebContents(browser_window_interface_, source,
                          std::move(new_contents), target_url, new_disposition,
                          window_features);
   return nullptr;
-}
-
-content::KeyboardEventProcessingResult
-DrivePickerHostView::PreHandleKeyboardEvent(
-    content::WebContents* source,
-    const input::NativeWebKeyboardEvent& event) {
-  if (event.windows_key_code == ui::VKEY_ESCAPE &&
-      event.GetType() == blink::WebInputEvent::Type::kRawKeyDown) {
-    views::Widget* widget = GetWidget();
-    if (widget) {
-      widget->CloseWithReason(views::Widget::ClosedReason::kEscKeyPressed);
-    }
-    return content::KeyboardEventProcessingResult::HANDLED;
-  }
-  return content::KeyboardEventProcessingResult::NOT_HANDLED;
-}
-bool DrivePickerHostView::HandleKeyboardEvent(
-    content::WebContents* source,
-    const input::NativeWebKeyboardEvent& event) {
-  if (!event.os_event) {
-    return false;
-  }
-  return unhandled_keyboard_event_handler_.HandleKeyboardEvent(
-      event, GetFocusManager());
 }
 
 BEGIN_METADATA(DrivePickerHostView)

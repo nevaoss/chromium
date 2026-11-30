@@ -9,6 +9,7 @@
 #include "chrome/browser/browser_actuator/internals/browser_actuator_internals_ui.h"
 #include "chrome/browser/chrome_browser_interface_binders.h"
 #include "chrome/browser/chrome_browser_interface_binders_webui_parts.h"
+#include "chrome/browser/contextual_tasks/contextual_tasks_internals.mojom.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_toolbar.mojom.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_post_rearchitecture.h"
@@ -28,9 +29,9 @@
 #include "chrome/browser/ui/webui/location_internals/location_internals.mojom.h"
 #include "chrome/browser/ui/webui/location_internals/location_internals_ui.h"
 #include "chrome/browser/ui/webui/media/media_engagement_ui.h"
-#include "chrome/browser/ui/webui/omnibox/aim_eligibility/aim_eligibility.mojom.h"
-#include "chrome/browser/ui/webui/omnibox/omnibox_internals.mojom.h"
-#include "chrome/browser/ui/webui/omnibox/omnibox_ui.h"
+#include "chrome/browser/ui/webui/omnibox_internals/aim_eligibility/aim_eligibility.mojom.h"
+#include "chrome/browser/ui/webui/omnibox_internals/omnibox_internals.mojom.h"
+#include "chrome/browser/ui/webui/omnibox_internals/omnibox_internals_ui.h"
 #include "chrome/browser/ui/webui/policy/policy_ui.h"
 #include "chrome/browser/ui/webui/segmentation_internals/segmentation_internals_ui.h"
 #include "chrome/browser/ui/webui/subresource_filter/subresource_filter_internals_ui.h"
@@ -107,6 +108,11 @@
 #include "ui/webui/resources/cr_components/composebox/composebox.mojom.h"
 #endif
 
+#if BUILDFLAG(ENABLE_WEBUI_NTP) || \
+    BUILDFLAG(ENABLE_WEBUI_CONTEXTUAL_TASKS_COMPOSEBOX)
+#include "ui/webui/resources/cr_components/search/plural_string_provider.mojom.h"
+#endif
+
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
     BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_DESKTOP_ANDROID)
 #include "chrome/browser/ui/webui/discards/discards.mojom.h"
@@ -177,6 +183,7 @@ void BindTrackedElementHandlerRestricted(
       controller->GetAs<ReadingListUI>() ||
       controller->GetAs<PasswordManagerUI>() ||
       controller->GetAs<OmniboxEverywhereUI>() ||
+      controller->GetAs<OmniboxPopupUI>() ||
 #if !BUILDFLAG(IS_CHROMEOS)
       controller->GetAs<ProfilePickerUI>() ||
 #endif  // !BUILDFLAG(IS_CHROMEOS)
@@ -221,11 +228,11 @@ void PopulateChromeWebUIFrameBindersPartsAllPlatforms(
   RegisterWebUIControllerInterfaceBinder<
       webnn_internals::mojom::PageHandlerFactory, WebNNInternalsUI>(map);
 #endif
-  RegisterWebUIControllerInterfaceBinder<::mojom::OmniboxPageHandler,
-                                         OmniboxUI>(map);
+  RegisterWebUIControllerInterfaceBinder<::mojom::OmniboxInternalsPageHandler,
+                                         OmniboxInternalsUI>(map);
 
   RegisterWebUIControllerInterfaceBinder<
-      aim_eligibility::mojom::PageHandlerFactory, OmniboxUI>(map);
+      aim_eligibility::mojom::PageHandlerFactory, OmniboxInternalsUI>(map);
 
   RegisterWebUIControllerInterfaceBinder<
       site_engagement::mojom::SiteEngagementDetailsProvider, SiteEngagementUI>(
@@ -290,7 +297,8 @@ void PopulateChromeWebUIFrameBindersPartsAllPlatforms(
     RegisterWebUIControllerInterfaceBinder<
         contextual_tasks_internals::mojom::
             ContextualTasksInternalsPageHandlerFactory,
-        ContextualTasksUI>(map);
+        ::ContextualTasksUI,
+        contextual_tasks::ContextualTasksUIPostRearchitecture>(map);
   }
 
   RegisterWebUIControllerInterfaceBinder<
@@ -372,6 +380,17 @@ void PopulateChromeWebUIFrameBindersPartsAllPlatforms(
                                          ContextualTasksUI
 #endif
                                          >(map);
+  RegisterWebUIControllerInterfaceBinder<
+      plural_string::mojom::PluralStringProvider
+#if BUILDFLAG(ENABLE_WEBUI_NTP)
+      ,
+      NewTabPageUI
+#endif
+#if BUILDFLAG(ENABLE_WEBUI_CONTEXTUAL_TASKS_COMPOSEBOX)
+      ,
+      ContextualTasksUI
+#endif
+      >(map);
 #endif  // BUILDFLAG(ENABLE_WEBUI_NTP) ||
         // BUILDFLAG(ENABLE_WEBUI_CONTEXTUAL_TASKS_COMPOSEBOX)
 

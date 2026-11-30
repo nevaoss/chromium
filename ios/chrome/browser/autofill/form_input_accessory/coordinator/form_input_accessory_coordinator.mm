@@ -26,6 +26,7 @@
 #import "components/autofill/core/browser/data_manager/autofill_ai/entity_suppression_manager.h"
 #import "components/autofill/core/browser/data_manager/personal_data_manager.h"
 #import "components/autofill/core/browser/data_model/autofill_ai/entity_instance.h"
+#import "components/autofill/core/browser/integrators/autofill_ai/metrics/personal_context_metrics.h"
 #import "components/autofill/core/browser/payments/payments_service_url.h"
 #import "components/autofill/core/common/autofill_features.h"
 #import "components/autofill/ios/browser/form_suggestion.h"
@@ -63,6 +64,7 @@
 #import "ios/chrome/browser/autofill/model/autofill_tab_helper.h"
 #import "ios/chrome/browser/autofill/model/bottom_sheet/autofill_bottom_sheet_tab_helper.h"
 #import "ios/chrome/browser/autofill/model/features.h"
+#import "ios/chrome/browser/autofill/model/ios_autofill_entity_data_manager_factory.h"
 #import "ios/chrome/browser/autofill/model/ios_autofill_entity_suppression_manager_factory.h"
 #import "ios/chrome/browser/autofill/model/personal_data_manager_factory.h"
 #import "ios/chrome/browser/autofill/ui_bundled/util/autofill_credit_card_util.h"
@@ -134,6 +136,8 @@ const base::Feature* FetchIPHFeatureFromEnum(
       return &feature_engagement::kIPHAutofillHomeWorkProfileSuggestionFeature;
     case SuggestionFeatureForIPH::kAccountNameEmailSuggestion:
       return &feature_engagement::kIPHAutofillAccountNameEmailSuggestionFeature;
+    case SuggestionFeatureForIPH::kAutofillAmbientAutofillSpiiDisclaimer:
+      return &feature_engagement::kIPH_AutofillAmbientAutofillSpiiDisclaimer;
     case SuggestionFeatureForIPH::kUnknown:
       NOTREACHED();
   }
@@ -439,7 +443,7 @@ void UndoInSessionSuppressedEntity(
       expandedManualFillCoordinator;
   [expandedManualFillCoordinator start];
 
-  if ([ManualFillUtil shouldUsePopover]) {
+  if ([ManualFillUtil shouldUsePopover:_formInputAccessoryViewController]) {
     [expandedManualFillCoordinator presentFromButton:button];
   } else {
     self.formInputViewController = expandedManualFillCoordinator.viewController;
@@ -456,7 +460,7 @@ void UndoInSessionSuppressedEntity(
 }
 
 - (void)dismissPopover {
-  if ([ManualFillUtil shouldUsePopover]) {
+  if ([ManualFillUtil shouldUsePopover:_formInputAccessoryViewController]) {
     // Close the popover view.
     [self stopChildren];
   }
@@ -481,6 +485,9 @@ void UndoInSessionSuppressedEntity(
       case SuggestionFeatureForIPH::kAccountNameEmailSuggestion:
         tracker->NotifyEvent(
             "account_name_email_create_suggestion_feature_used");
+        break;
+      case SuggestionFeatureForIPH::kAutofillAmbientAutofillSpiiDisclaimer:
+        tracker->NotifyEvent("autofill_ai_spii_disclaimer_used");
         break;
       case SuggestionFeatureForIPH::kUnknown:
         NOTREACHED();
@@ -572,7 +579,7 @@ void UndoInSessionSuppressedEntity(
   BOOL invokedOnObfuscatedField =
       [_formInputAccessoryMediator lastFocusedFieldWasObfuscated];
 
-  if (![ManualFillUtil shouldUsePopover]) {
+  if (![ManualFillUtil shouldUsePopover:formInputAccessoryViewController]) {
     [self stopChildren];
   }
 
@@ -591,6 +598,20 @@ void UndoInSessionSuppressedEntity(
 - (void)formInputAccessoryViewControllerReset:
     (FormInputAccessoryViewController*)formInputAccessoryViewController {
   CHECK_EQ(_formInputAccessoryViewController, formInputAccessoryViewController);
+  // If an expanded manual fill view is open when the size class transitions
+  // between compact (`_formInputViewController != nil`) and popover
+  // (`_formInputViewController == nil`) presentation modes, stop the manual
+  // fill coordinator and reload the first responder's input views. Otherwise
+  // (e.g., during `viewDidDisappear:`), only reset the input views.
+  BOOL isManualFillOpen =
+      _formInputAccessoryMediator.formInputInteractionDelegate != nil;
+  BOOL isPopoverMode =
+      [ManualFillUtil shouldUsePopover:formInputAccessoryViewController];
+  if (isManualFillOpen &&
+      ((_formInputViewController == nil) != isPopoverMode)) {
+    [self reset];
+    return;
+  }
   [self resetInputViews];
 }
 
@@ -937,7 +958,6 @@ void UndoInSessionSuppressedEntity(
   _atMemoryCoordinator = [[AtMemoryCoordinator alloc]
       initWithBaseViewController:self.baseViewController
                          browser:self.browser
-                 contentInjector:self.injectionHandler
                          fieldId:fieldId];
 
   [self.childCoordinators addObject:_atMemoryCoordinator];
@@ -996,8 +1016,9 @@ void UndoInSessionSuppressedEntity(
 #pragma mark - CRWResponderInputView
 
 - (UIView*)inputView {
-  return [ManualFillUtil shouldUsePopover] ? nil
-                                           : self.formInputViewController.view;
+  return [ManualFillUtil shouldUsePopover:_formInputAccessoryViewController]
+             ? nil
+             : self.formInputViewController.view;
 }
 
 - (UIView*)inputAccessoryView {
@@ -1076,17 +1097,22 @@ void UndoInSessionSuppressedEntity(
 
   __weak __typeof__(self) weakSelf = self;
 
-  [_alertCoordinator addItemWithTitle:l10n_util::GetNSString(IDS_CANCEL)
-                               action:^{
-                                 [weakSelf dismissAlertCoordinator];
-                               }
-                                style:UIAlertActionStyleCancel];
+  [_alertCoordinator
+      addItemWithTitle:l10n_util::GetNSString(IDS_CANCEL)
+                action:^{
+                  autofill::LogEntitySuppressionConfirmationDialogResult(
+                      /*accepted=*/false);
+                  [weakSelf dismissAlertCoordinator];
+                }
+                 style:UIAlertActionStyleCancel];
 
   NSString* removeActionTitle =
       l10n_util::GetNSString(IDS_IOS_AUTOFILL_AI_REMOVE_ACTION);
   [_alertCoordinator
       addItemWithTitle:removeActionTitle
                 action:^{
+                  autofill::LogEntitySuppressionConfirmationDialogResult(
+                      /*accepted=*/true);
                   [weakSelf suppressEntityForSuggestion:suggestion];
                   [weakSelf dismissAlertCoordinator];
                 }
@@ -1112,9 +1138,16 @@ void UndoInSessionSuppressedEntity(
   // Copy the entity because suppressing it evicts it from the
   // `EntityDataManager`, which owns `*entity`.
   const autofill::EntityInstance entityCopy = *entity;
-  suppressionManager->SuppressEntity(entityCopy);
+  const bool suppressed = suppressionManager->SuppressEntity(entityCopy);
   [self resetSuggestions];
-  [self showUndoSnackbarForEntity:entityCopy];
+  // Only offer an undo if this call suppressed the entity, like on the other
+  // platforms.
+  if (suppressed) {
+    autofill::LogEntitySuppressedWithSavedEntityPresent(
+        entityCopy.type(),
+        IOSAutofillEntityDataManagerFactory::GetForProfile(self.profile));
+    [self showUndoSnackbarForEntity:entityCopy];
+  }
 }
 
 // Shows a snackbar allowing the user to undo removing `entity`.
@@ -1132,6 +1165,8 @@ void UndoInSessionSuppressedEntity(
       self.profile ? self.profile->AsWeakPtr() : nullptr;
   autofill::EntityInstance::EntityId entityId = entity.guid();
   action.handler = ^{
+    base::UmaHistogramBoolean(
+        "Autofill.Snackbar.AutofillAiSuppressionUndo.ActionClicked", true);
     UndoInSessionSuppressedEntity(weakProfile, entityId);
     [weakSelf resetSuggestions];
   };
@@ -1142,6 +1177,8 @@ void UndoInSessionSuppressedEntity(
   message.action = action;
 
   [snackbarHandler showSnackbarMessageAfterDismissingKeyboard:message];
+  base::UmaHistogramBoolean("Autofill.Snackbar.AutofillAiSuppressionUndo.Shown",
+                            true);
 }
 
 // Resets suggestions in the form input accessory mediator.
@@ -1227,6 +1264,12 @@ void UndoInSessionSuppressedEntity(
           IDS_AUTOFILL_IPH_ACCOUNT_NAME_EMAIL_SUGGESTION);
       voiceOverText = l10n_util::GetNSString(
           IDS_AUTOFILL_IPH_ACCOUNT_NAME_EMAIL_SUGGESTION_SCREENREADER);
+      break;
+    case SuggestionFeatureForIPH::kAutofillAmbientAutofillSpiiDisclaimer:
+      text = l10n_util::GetNSString(
+          IDS_AUTOFILL_IPH_AMBIENT_AUTOFILL_SPII_DISCLAIMER);
+      voiceOverText = l10n_util::GetNSString(
+          IDS_AUTOFILL_IPH_AMBIENT_AUTOFILL_SPII_DISCLAIMER_SCREENREADER);
       break;
     case SuggestionFeatureForIPH::kUnknown:
       NOTREACHED();
@@ -1346,7 +1389,7 @@ void UndoInSessionSuppressedEntity(
 - (void)cardCoordinatorDidCompleteManualFill:(CardCoordinator*)cardCoordinator {
   // This is re-triggered automatically only when it is an input view (as
   // opposed to a popover anchored to a button).
-  if ([ManualFillUtil shouldUsePopover]) {
+  if ([ManualFillUtil shouldUsePopover:_formInputAccessoryViewController]) {
     return;
   }
 

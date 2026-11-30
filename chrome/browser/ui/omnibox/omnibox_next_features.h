@@ -46,8 +46,14 @@ BASE_DECLARE_FEATURE(kWebUIOmniboxAimPopup);
 // feature flag is fully rolled out.
 BASE_DECLARE_FEATURE(kWebUIOmniboxSimplification);
 BASE_DECLARE_FEATURE(kWebUIOmniboxFullPopup);
+// Safety guard on `kWebUIOmniboxFullPopup`. When enabled, the full WebUI
+// omnibox popup is not used if a screen reader is detected at startup.
+BASE_DECLARE_FEATURE(kDisableFullWebuiOmniboxForScreenreaderUsers);
 
-// Returns true if `kWebUIOmniboxFullPopup` is enabled.
+// Returns true if `kWebUIOmniboxFullPopup` is enabled, and it has not been
+// suppressed by `kDisableFullWebuiOmniboxForScreenreaderUsers` because a screen
+// reader was active the first time this was queried (i.e. at startup). The
+// screen reader state is latched on first query for the rest of the session.
 // UI and model callers must instead query:
 // - `OmniboxPopupPresenterDelegate::is_full_webui_omnibox()`
 // - `OmniboxView::IsFullWebUIOmnibox()`
@@ -68,12 +74,24 @@ extern const base::FeatureParam<AddContextButtonVariant>
 extern const base::FeatureParam<bool> kHideClassicContextButton;
 BASE_DECLARE_FEATURE(kAiModeEntryPointAlwaysNavigates);
 BASE_DECLARE_FEATURE(kOmniboxEverywhereFre);
+extern const base::FeatureParam<int>
+    kOmniboxEverywhereFreMaxIntroImpressionsParam;
+extern const base::FeatureParam<int>
+    kOmniboxEverywhereFreMaxShortcutSetupImpressionsParam;
+extern const base::FeatureParam<int>
+    kOmniboxEverywhereFreMaxShortcutReminderImpressionsParam;
 BASE_DECLARE_FEATURE(kAiModeSpaceDoesNotActivate);
 BASE_DECLARE_FEATURE(kWebUIOmniboxDisableCaretColorAnimation);
 BASE_DECLARE_FEATURE(kWebUIOmniboxAimPopupDisableAnimation);
 BASE_DECLARE_FEATURE(kWebUIOmniboxFullPopupDoubleClick);
 BASE_DECLARE_FEATURE(kOmniboxEverywhere);
 BASE_DECLARE_FEATURE(kOmniboxEverywhereScreenshotNewWindow);
+extern const base::FeatureParam<int>
+    kOmniboxEverywhereScreenshotNewWindowWidthParam;
+extern const base::FeatureParam<int>
+    kOmniboxEverywhereScreenshotNewWindowHeightParam;
+extern const base::FeatureParam<int>
+    kOmniboxEverywhereScreenshotNewWindowVerticalOffsetParam;
 BASE_DECLARE_FEATURE(kWebUIOmniboxPopupDebug);
 BASE_DECLARE_FEATURE(kWebUIOmniboxPopupSelectionControl);
 // Caret animation for omnibox
@@ -145,6 +163,9 @@ extern const base::FeatureParam<bool> kContextButtonShowSuggestionLabel;
 // BrowserView.
 extern const base::FeatureParam<bool> kWebUIOmniboxFullPopupUseBrowserView;
 extern const base::FeatureParam<bool> kWebUIOmniboxFullPopupMultiline;
+// If enabled, the Full WebUI Omnibox shows a button in the input that opens a
+// form to file dogfood feedback.
+extern const base::FeatureParam<bool> kWebUIOmniboxFullPopupDogfoodFeedback;
 // The maximum number of autocomplete result snapshots cached for stale match
 // activation.
 extern const base::FeatureParam<int> kWebUIOmniboxFullPopupSnapshotCacheSize;
@@ -161,6 +182,15 @@ bool ShouldUseWebUIOmniboxFullHandler();
 
 // Returns true if `kWebUIOmniboxInBrowserView` is enabled.
 bool IsWebUIOmniboxInBrowserViewEnabled();
+
+// Returns true if `kWebUIOmniboxDynamicAiModeButton` is enabled and its
+// `kWebUIOmniboxDynamicAnimation` param is true. Use these rather than reading
+// the params directly, since a FeatureParam returns its (true) default value
+// even when the feature is disabled.
+bool IsWebUIOmniboxDynamicAnimationEnabled();
+// Returns true if `kWebUIOmniboxDynamicAiModeButton` is enabled and its
+// `kWebUIOmniboxDynamicColorScheme` param is true.
+bool IsWebUIOmniboxDynamicColorSchemeEnabled();
 
 // Returns true if the `kWebUIOmniboxAimPopup` base::Feature is enabled.
 // This does NOT include user eligibility checks. Most UI code should use the

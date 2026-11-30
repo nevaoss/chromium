@@ -1129,7 +1129,6 @@ class CONTENT_EXPORT WebContentsImpl
   void OnStartDragging(
       DropData* drop_data,
       const GlobalRenderFrameHostToken& source_rfh_token) override;
-  void OnDragSourceEnded() override;
   void DidFinishNavigation(NavigationHandle* navigation_handle) override;
   void DidCancelNavigationBeforeStart(
       NavigationHandle* navigation_handle) override;
@@ -1282,7 +1281,7 @@ class CONTENT_EXPORT WebContentsImpl
   ui::mojom::WindowShowState GetWindowShowState() override;
   DevicePostureProviderImpl* GetDevicePostureProvider() override;
   bool GetResizable() override;
-  bool GetIsAlwaysOnTop() override;
+  bool GetIsAlwaysOnTopPopup() override;
   void LostPointerLock(RenderWidgetHostImpl* render_widget_host) override;
   bool IsPointerLockSandboxedForWidget(
       RenderWidgetHostImpl* render_widget_host) override;
@@ -2999,7 +2998,7 @@ class CONTENT_EXPORT WebContentsImpl
   // The window open disposition that was originally requested
   // when this WebContents was created.
   WindowOpenDisposition original_window_open_disposition_ =
-      WindowOpenDisposition::UNKNOWN;
+      WindowOpenDisposition::kUnknown;
 
 #if BUILDFLAG(IS_ANDROID)
   bool supports_forward_transition_animation_ = true;
@@ -3010,13 +3009,6 @@ class CONTENT_EXPORT WebContentsImpl
   // preparing to swap frames. Notably, this will be true while dispatching
   // RenderFrameHostChanged() and RenderViewHostChanged() events.
   bool is_swapping_render_frame_hosts_ = false;
-
-  void SetDragSource(const DragId& drag_id,
-                     const GlobalRenderFrameHostToken& source_rfh_token);
-
-
-  std::optional<DragId> active_drag_id_;
-
   const UniqueToken web_contents_token_;
   std::optional<base::trace_event::TrackRegistration<perfetto::StateTrack>>
       tracing_track_;

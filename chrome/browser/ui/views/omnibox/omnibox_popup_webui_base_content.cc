@@ -306,9 +306,12 @@ void OmniboxPopupWebUIBaseContent::ShowCustomContextMenu(
   // profiles.
   auto* aim_presenter =
       popup_presenter_->delegate().GetOmniboxPopupAimPresenter();
-  if (!aim_presenter || !aim_presenter->GetWebUIContent()) {
+  if (!aim_presenter) {
     return;
   }
+  // The AI Mode popup's content may not exist yet with
+  // `omnibox::kOmniboxAimPopupDeferCreation`.
+  aim_presenter->EnsureWebUIContentCreated();
   ConvertPointToScreen(this, &point);
   context_menu_ = std::make_unique<OmniboxContextMenu>(
       GetWidget(), popup_presenter_->delegate().GetOmniboxPopupFileSelector(),
@@ -464,7 +467,7 @@ void OmniboxPopupWebUIBaseContent::LoadContent() {
                    {"OmniboxPopupWebUIBaseContent::LoadContent:",
                     GetMetricPrefix()})),
                "url", content_url_.spec());
-  DCHECK(!content_url_.is_empty());
+  CHECK(!content_url_.is_empty(), base::NotFatalUntil::M162);
   contents_wrapper_ = std::make_unique<WebUIContentsWrapperT<OmniboxPopupUI>>(
       content_url_, location_bar_->GetProfile(), IDS_TASK_MANAGER_OMNIBOX,
       EscClosesUI());

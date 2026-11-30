@@ -61,6 +61,7 @@
 <translation id="2539705006853443997">{TABS_COUNT,plural, =1{<ph name="TABS_COUNT_ONE" /> தாவலைச் சுருக்கும்.}other{<ph name="TABS_COUNT_MANY" /> பக்கங்கள் உள்ள பக்கக் குழுவைச் சுருக்கும்.}}</translation>
 <translation id="2569352796411618312">பரிந்துரை: உங்களின் <ph name="NUMBER_OF_TABS" /> தாவல்கள் சமீபத்தில் பயன்படுத்தவில்லை. அவற்றை மூட வேண்டுமா?</translation>
 <translation id="257674075312929031">குழு</translation>
+<translation id="2628148780487543078">இடம் மாறாத பக்கங்களையும் மூடு</translation>
 <translation id="2660792762186871190">{NUMBER_OF_TABS,plural, =1{<ph name="COLOR_NAME" /> வண்ணத்தில், <ph name="TABS_COUNT_ONE" /> பக்கம் உள்ள பக்கக் குழுவை மீட்டெடுத்துத் திறக்கும்.}other{<ph name="COLOR_NAME" /> வண்ணத்தில், <ph name="TABS_COUNT_MANY" /> பக்கங்கள் உள்ள பக்கக் குழுவை மீட்டெடுத்துத் திறக்கும்.}}</translation>
 <translation id="2662028055331606429">ரேட்டிங்: <ph name="CURRENT_RATING" />/<ph name="RATING_BASELINE" /></translation>
 <translation id="266935134738038806">தளத்திற்குச் செல்</translation>
@@ -82,6 +83,7 @@
 <translation id="3051031624272448591">எப்போது வேண்டுமானாலும் பதிவில் இருந்து அவற்றை மீண்டும் பெறலாம்</translation>
 <translation id="3052964831964880138"><ph name="PRODUCT_NAME" /> விலை <ph name="PRICE_DROP" /> குறைந்துள்ளது</translation>
 <translation id="3078350928901129212"><ph name="COLOR_NAME" /> பக்கக் குழுவின் வண்ணத்தைக் குறிக்கும் ஐகான்</translation>
+<translation id="3096105664636633011">செங்குத்துப் பக்கப் பட்டியின் அளவை மாற்றலாம்</translation>
 <translation id="311432875115153175">பக்கக் குழுவின் பட்டியல் மூடப்பட்டது</translation>
 <translation id="3152596030350326139">பக்கங்களைக் கிடைமட்டமாகக் காட்டு</translation>
 <translation id="31806439105337256">பக்கங்களைச் செங்குத்தாகக் காட்டு</translation>

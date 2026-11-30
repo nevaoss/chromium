@@ -90,13 +90,6 @@
       var(--color-searchbox-results-background-hovered));
 }
 
-@media (forced-colors: active) {
-  :host([is-top-chrome-searchbox_]) .container:not(.actions):hover,
-  :host([is-top-chrome-searchbox_]:is(:focus-visible, [selected])) .container:not(.actions) {
-    background-color: Highlight;
-  }
-}
-
 :host([enable-csb-motion-tweaks_][is-lens-searchbox_]) .container {
   height: 48px;
   padding-bottom: 0;
@@ -238,16 +231,47 @@
   font-size: .875em;
 }
 
-:host([is-contextual-suggestion_]:not([show-contextual-description])) #secondaryText,
-:host([is-contextual-suggestion_]:not([show-contextual-description])) #separator {
+:host([show-secondary-text-only-on-selection]) #secondaryText,
+:host([show-secondary-text-only-on-selection]) #separator {
   display: none;
 }
 
-:host([is-contextual-suggestion_]) .container:not(.actions):hover #secondaryText,
-:host([is-contextual-suggestion_]) .container:not(.actions):hover #separator,
-:host-context(cr-searchbox-match:-webkit-any(:focus-within, [selected])):host([is-contextual-suggestion_]) #secondaryText,
-:host-context(cr-searchbox-match:-webkit-any(:focus-within, [selected])):host([is-contextual-suggestion_]) #separator {
+:host([show-secondary-text-only-on-selection]) .container:not(.actions):hover #secondaryText,
+:host([show-secondary-text-only-on-selection]) .container:not(.actions):hover #separator,
+:host-context(cr-searchbox-match:-webkit-any(:focus-within, [selected])):host([show-secondary-text-only-on-selection]) #secondaryText,
+:host-context(cr-searchbox-match:-webkit-any(:focus-within, [selected])):host([show-secondary-text-only-on-selection]) #separator {
   display: inline;
+}
+
+/* Lets cr-searchbox-dropdown hide a duplicate description. */
+:is(#separator, #secondaryText) {
+  visibility: var(--cr-searchbox-match-description-visibility, visible);
+}
+
+/* Icon in front of the description, e.g. the side panel icon for
+ * "Opens in side panel". */
+#secondaryText[has-icon]::before {
+  -webkit-mask-image: var(--description-icon);
+  -webkit-mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-size: 16px;
+  background-color: var(--color-searchbox-results-foreground-dimmed);
+  content: '';
+  display: inline-block;
+  height: 16px;
+  margin-inline-end: 4px;
+  vertical-align: text-bottom;
+  width: 16px;
+}
+
+:host-context(cr-searchbox-match:-webkit-any(:focus-within, [selected])) #secondaryText[has-icon]::before {
+  background-color: var(--color-searchbox-results-dim-selected);
+}
+
+/* The cobrowse side panel opens on the opposite side in RTL, so mirror the
+ * icon to match. */
+:host-context([dir=rtl]) #secondaryText[has-icon]::before {
+  transform: scaleX(-1);
 }
 
 .match {
@@ -267,25 +291,34 @@
   color: var(--color-searchbox-results-foreground);
 }
 
-/* Use dimmed color for secondary text. */
-#secondaryText,
-.dim {
+.color-on-surface {
+  color: var(--color-searchbox-results-foreground);
+}
+
+:host-context(cr-searchbox-match:-webkit-any(:focus-within, [selected])) .color-on-surface {
+  color: var(--color-searchbox-results-foreground-selected,
+      var(--color-searchbox-results-foreground));
+}
+
+/* The ellipsis of truncated secondary text gets the color of #secondaryText,
+ * not of its spans. */
+#secondaryText:has(.color-on-surface-subtle),
+.color-on-surface-subtle {
   color: var(--color-searchbox-results-foreground-dimmed);
 }
 
-/* Uses a dimmed color for secondary text for entities. */
-:host-context(cr-searchbox-match:-webkit-any(:focus-within, [selected])):host([is-entity-suggestion]) #secondaryText,
-:host-context(cr-searchbox-match:-webkit-any(:focus-within, [selected])) .dim {
+:host-context(cr-searchbox-match:-webkit-any(:focus-within, [selected])):host([is-entity-suggestion]) #secondaryText:has(.color-on-surface-subtle),
+:host-context(cr-searchbox-match:-webkit-any(:focus-within, [selected])) .color-on-surface-subtle {
   color: var(--color-searchbox-results-dim-selected);
 }
 
 /* URL ellipsis color to match the URL text color */
 #secondaryText:has(.url),
-.url {
+.color-primary {
   color: var(--color-searchbox-results-url);
 }
 
-:host-context(cr-searchbox-match:-webkit-any(:focus-within, [selected])) .url {
+:host-context(cr-searchbox-match:-webkit-any(:focus-within, [selected])) .color-primary {
   color: var(--color-searchbox-results-url-selected);
 }
 
@@ -388,4 +421,49 @@
     #secondaryText {
   font-size: 12px;
   line-height: 16px;
+}
+
+@media (forced-colors: active) {
+  .container:not(.actions):hover,
+  :host(:is(:focus-visible, :focus-within, [selected]))
+      .container:not(.actions) {
+    background-color: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  #remove {
+    forced-color-adjust: auto;
+  }
+
+  .container:not(.actions):hover cr-searchbox-action,
+  :host(:is(:focus-visible, :focus-within, [selected]))
+      .container:not(.actions) cr-searchbox-action {
+    --color-searchbox-results-action-chip: HighlightText;
+    --color-searchbox-results-action-chip-icon: HighlightText;
+    --color-searchbox-results-button-hover: transparent;
+    --color-searchbox-results-button-selected-hover: transparent;
+  }
+
+  .container:not(.actions):hover
+      :is(#primaryText, #primaryText span, #secondaryText, #secondaryText span,
+          .dim, #ellipsis, .url),
+  :host(:is(:focus-visible, :focus-within, [selected]))
+      .container:not(.actions)
+      :is(#primaryText, #primaryText span, #secondaryText, #secondaryText span,
+          .dim, #ellipsis, .url) {
+    color: HighlightText;
+  }
+
+  .container:not(.actions):hover #icon,
+  :host(:is(:focus-visible, :focus-within, [selected]))
+      .container:not(.actions) #icon {
+    --color-searchbox-search-icon-background: HighlightText;
+  }
+
+  .container:not(.actions):hover #secondaryText[has-icon]::before,
+  :host(:is(:focus-visible, :focus-within, [selected]))
+      .container:not(.actions) #secondaryText[has-icon]::before {
+    background-color: HighlightText;
+  }
 }

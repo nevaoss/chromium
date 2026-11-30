@@ -42,6 +42,9 @@
 # Recently starting failing on Linux: crbug.com/483514148
 -BrowsingDataRemoverBrowserTest.StorageRemovedFromDisk
 
+# Hits DCHECK(GetAXTreeID().token()) on Linux accessibility: crbug.com/526541651
+-ChromeMimeHandlerViewTest.EmbeddedDataUrlLong/MPArch
+
 # Flaky on multiple bots: crbug.com/479257786, crbug.com/487147580
 -ContextualTasksBrowserTest.App
 
@@ -247,6 +250,3 @@
 
 # Times out on Linux accessibility: https://crbug.com/553341288
 -TranslateManagerBrowserTest.IsReadingModeOpen
-
-# Fails or crashes: https://crbug.com/562962226
-NewTabPageAppTest.VoiceSearchCoherence

@@ -61,6 +61,7 @@
 <translation id="2539705006853443997">{TABS_COUNT,plural, =1{<ph name="TABS_COUNT_ONE" /> ट्याब संक्षिप्त गर्नुहोस्।}other{<ph name="TABS_COUNT_MANY" /> वटा ट्याब भएको ट्याब समूह संक्षिप्त गर्नुहोस्।}}</translation>
 <translation id="2569352796411618312">सुझाव: तपाईंले केही समय यता आफ्ना <ph name="NUMBER_OF_TABS" /> वटा ट्याबहरू प्रयोग गर्नुभएको छैन। तिनलाई बन्द गर्ने हो?</translation>
 <translation id="257674075312929031">समूह</translation>
+<translation id="2628148780487543078">पिन गरिएका ट्याबहरू पनि बन्द गर्नुहोस्</translation>
 <translation id="2660792762186871190">{NUMBER_OF_TABS,plural, =1{<ph name="TABS_COUNT_ONE" /> ट्याब र <ph name="COLOR_NAME" /> रङ भएको ट्याब समूह रिस्टोर गर्नुहोस् र खोल्नुहोस्।}other{<ph name="TABS_COUNT_MANY" /> वटा ट्याब र <ph name="COLOR_NAME" /> रङ भएको ट्याब समूह रिस्टोर गर्नुहोस् र खोल्नुहोस्।}}</translation>
 <translation id="2662028055331606429"><ph name="CURRENT_RATING" />/<ph name="RATING_BASELINE" /> मूल्याङ्कन</translation>
 <translation id="266935134738038806">साइटमा जानुहोस्</translation>
@@ -82,6 +83,7 @@
 <translation id="3051031624272448591">तपाईं जुनसुकै बेला हिस्ट्रीमा गई ती ट्याबहरू फेरि खोल्न सक्नुहुन्छ</translation>
 <translation id="3052964831964880138"><ph name="PRODUCT_NAME" /> को मूल्य <ph name="PRICE_DROP" /> घटेको छ</translation>
 <translation id="3078350928901129212">ट्याब समूहको आइकनको रङ <ph name="COLOR_NAME" /> छ</translation>
+<translation id="3096105664636633011">ठाडा ट्याबहरूको रेलको आकार बदल्नुहोस्</translation>
 <translation id="311432875115153175">ट्याब समूहको सूची बन्द गरियो</translation>
 <translation id="3152596030350326139">ट्याबहरू तेर्सो रूपमा देखाउनुहोस्</translation>
 <translation id="31806439105337256">ट्याबहरू ठाडो रूपमा देखाउनुहोस्</translation>

@@ -573,6 +573,28 @@ FileSystemAccessManagerImpl::FileSystemAccessManagerImpl(
 
 FileSystemAccessManagerImpl::~FileSystemAccessManagerImpl() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+
+  // Invalidate weak pointers and destroy file and directory handle receivers
+  // first so that pending lock callbacks are cancelled before releasing locks
+  // held by writers or access handle hosts.
+  weak_factory_.InvalidateWeakPtrs();
+  file_receivers_.Clear();
+  directory_receivers_.Clear();
+
+  // Move each writer and access handle host out of its `flat_set` and erase the
+  // entry before running its destructor, so releasing locks cannot re-entrantly
+  // mutate a set while it is being destroyed.
+  while (!writer_receivers_.empty()) {
+    auto iter = writer_receivers_.begin();
+    auto writer_receiver = std::move(*iter);
+    writer_receivers_.erase(iter);
+  }
+
+  while (!access_handle_host_receivers_.empty()) {
+    auto iter = access_handle_host_receivers_.begin();
+    auto access_handle_host_receiver = std::move(*iter);
+    access_handle_host_receivers_.erase(iter);
+  }
 }
 
 void FileSystemAccessManagerImpl::BindReceiver(
@@ -1146,13 +1168,15 @@ void FileSystemAccessManagerImpl::BindObserverHost(
 }
 
 void FileSystemAccessManagerImpl::SerializeHandle(
+    const blink::StorageKey& storage_key,
     mojo::PendingRemote<blink::mojom::FileSystemAccessTransferToken> token,
     SerializeHandleCallback callback) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   ResolveTransferToken(
       std::move(token),
       base::BindOnce(&FileSystemAccessManagerImpl::DidResolveForSerializeHandle,
-                     weak_factory_.GetWeakPtr(), std::move(callback)));
+                     weak_factory_.GetWeakPtr(), storage_key,
+                     std::move(callback)));
 }
 
 namespace {
@@ -1213,6 +1237,7 @@ bool IsPlainRelativePath(const base::FilePath& path) {
 }
 
 std::string SerializeURLImpl(const storage::FileSystemURL& url,
+                             const url::Origin& origin,
                              FileSystemAccessPermissionContext::HandleType type,
                              base::FilePath root_permission_path,
                              const std::string& display_name) {
@@ -1248,11 +1273,16 @@ std::string SerializeURLImpl(const storage::FileSystemURL& url,
     if (root_permission_path != url_path) {
       bool relative_path_result =
           root_permission_path.AppendRelativePath(url_path, &relative_path);
-      CHECK(relative_path_result, base::NotFatalUntil::M159);
+      // TODO(crbug.com/571653748): CHECK-exclusion: Convert to a CHECK once we
+      // are confident it won't be triggered.
+      DCHECK(relative_path_result);
     }
 
     file_data->set_relative_path(SerializePath(relative_path));
     file_data->set_display_name(display_name);
+    if (!origin.opaque()) {
+      file_data->set_origin(origin.Serialize());
+    }
   } else if (url.type() == storage::kFileSystemTypeTemporary) {
     base::FilePath virtual_path = url.virtual_path();
     data.mutable_sandboxed()->set_virtual_path(SerializePath(virtual_path));
@@ -1277,32 +1307,37 @@ std::string FileSystemAccessManagerImpl::SerializeURL(
     const storage::FileSystemURL& url,
     HandleType type) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  return SerializeURLImpl(url, type,
+  return SerializeURLImpl(url, /*origin=*/url::Origin(), type,
                           /*root_permission_path=*/base::FilePath(),
                           /*display_name=*/std::string());
 }
 
 std::string FileSystemAccessManagerImpl::SerializeURLWithPermissionRoot(
     const storage::FileSystemURL& url,
+    const url::Origin& origin,
     HandleType type,
     const base::FilePath& root_permission_path,
     const std::string& display_name) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  return SerializeURLImpl(url, type, root_permission_path, display_name);
+  return SerializeURLImpl(url, origin, type, root_permission_path,
+                          display_name);
 }
 
 void FileSystemAccessManagerImpl::DidResolveForSerializeHandle(
+    const blink::StorageKey& storage_key,
     SerializeHandleCallback callback,
     FileSystemAccessTransferTokenImpl* resolved_token) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
 
-  if (!resolved_token) {
+  if (!resolved_token || resolved_token->origin().opaque() ||
+      !IsValidTransferToken(resolved_token, storage_key,
+                            resolved_token->type())) {
     std::move(callback).Run({});
     return;
   }
 
   auto value = SerializeURLWithPermissionRoot(
-      resolved_token->url(), resolved_token->type(),
+      resolved_token->url(), resolved_token->origin(), resolved_token->type(),
       resolved_token->GetWriteGrant()->GetPath(),
       resolved_token->GetWriteGrant()->GetDisplayName());
   std::vector<uint8_t> result(value.begin(), value.end());
@@ -1394,6 +1429,12 @@ void FileSystemAccessManagerImpl::DeserializeHandle(
           data.data_case() == FileSystemAccessHandleData::kLocal
               ? data.local()
               : data.external();
+
+      if (storage_key.origin().opaque() || !file_data.has_origin() ||
+          file_data.origin() != storage_key.origin().Serialize()) {
+        // Drop `token`, and directly return.
+        return;
+      }
 
       base::FilePath root_path = DeserializePath(file_data.root_path());
       base::FilePath relative_path = DeserializePath(file_data.relative_path());
@@ -1544,8 +1585,19 @@ void FileSystemAccessManagerImpl::TakeLock(
     FileSystemAccessLockManager::LockType lock_type,
     FileSystemAccessLockManager::TakeLockCallback callback) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  lock_manager_->TakeLock(binding_context.frame_id, url, lock_type,
-                          std::move(callback));
+  lock_manager_->TakeLock(
+      binding_context.frame_id, url, lock_type,
+      base::BindOnce(
+          [](base::WeakPtr<FileSystemAccessManagerImpl> manager,
+             FileSystemAccessLockManager::TakeLockCallback callback,
+             scoped_refptr<FileSystemAccessLockManager::LockHandle> lock) {
+            if (!manager) {
+              std::move(callback).Run(nullptr);
+              return;
+            }
+            std::move(callback).Run(std::move(lock));
+          },
+          weak_factory_.GetWeakPtr(), std::move(callback)));
 }
 bool FileSystemAccessManagerImpl::IsContentious(
     const storage::FileSystemURL& url,
@@ -2145,9 +2197,19 @@ void FileSystemAccessManagerImpl::CreateTransferTokenImpl(
 void FileSystemAccessManagerImpl::RemoveFileWriter(
     FileSystemAccessFileWriterImpl* writer) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  CHECK(writer, base::NotFatalUntil::M159);
 
-  size_t count_removed = writer_receivers_.erase(writer);
-  CHECK_EQ(1u, count_removed, base::NotFatalUntil::M159);
+  // Move `writer` out of `writer_receivers_` and erase the entry before
+  // destroying it, since destroying a `FileSystemAccessFileWriterImpl`
+  // releases its locks and can synchronously trigger lock promotion callbacks.
+  auto iter = writer_receivers_.find(writer);
+  if (iter == writer_receivers_.end()) {
+    NOTREACHED(base::NotFatalUntil::M159);
+    return;
+  }
+
+  auto writer_receiver = std::move(*iter);
+  writer_receivers_.erase(iter);
 }
 
 void FileSystemAccessManagerImpl::RemoveAccessHandleHost(

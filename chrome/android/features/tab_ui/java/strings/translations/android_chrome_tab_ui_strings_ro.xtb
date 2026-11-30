@@ -61,6 +61,7 @@
 <translation id="2539705006853443997">{TABS_COUNT,plural, =1{Restrânge <ph name="TABS_COUNT_ONE" /> filă.}few{Restrânge grupul de file cu <ph name="TABS_COUNT_MANY" /> file.}other{Restrânge grupul de file cu <ph name="TABS_COUNT_MANY" /> de file.}}</translation>
 <translation id="2569352796411618312">Sugestie: <ph name="NUMBER_OF_TABS" /> dintre file nu au fost folosite în ultima vreme. Vrei să le închizi?</translation>
 <translation id="257674075312929031">Grupează</translation>
+<translation id="2628148780487543078">Închide și filele fixate</translation>
 <translation id="2660792762186871190">{NUMBER_OF_TABS,plural, =1{Restabilește și deschide grupul de file cu <ph name="TABS_COUNT_ONE" /> filă, culoarea <ph name="COLOR_NAME" />.}few{Restabilește și deschide grupul de file cu <ph name="TABS_COUNT_MANY" /> de file, culoarea <ph name="COLOR_NAME" />.}other{Restabilește și deschide grupul de file cu <ph name="TABS_COUNT_MANY" /> de file, culoarea <ph name="COLOR_NAME" />.}}</translation>
 <translation id="2662028055331606429">Evaluare: <ph name="CURRENT_RATING" />/<ph name="RATING_BASELINE" /></translation>
 <translation id="266935134738038806">Accesează site-ul</translation>
@@ -82,6 +83,7 @@
 <translation id="3051031624272448591">Le poți restabili oricând din istoric</translation>
 <translation id="3052964831964880138">Scădere de preț de <ph name="PRICE_DROP" /> pentru <ph name="PRODUCT_NAME" /></translation>
 <translation id="3078350928901129212">Pictograma de culoare pentru grupul de file <ph name="COLOR_NAME" /></translation>
+<translation id="3096105664636633011">Redimensionează bara de file verticale</translation>
 <translation id="311432875115153175">Lista de grupuri de file a fost închisă</translation>
 <translation id="3152596030350326139">Afișează filele pe orizontală</translation>
 <translation id="31806439105337256">Afișează filele pe verticală</translation>

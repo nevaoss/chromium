@@ -61,6 +61,7 @@
 <translation id="2539705006853443997">{TABS_COUNT,plural, =1{<ph name="TABS_COUNT_ONE" />ଟି ଟାବ୍ ସଙ୍କୁଚିତ କରନ୍ତୁ।}other{<ph name="TABS_COUNT_MANY" />ଟି ଟାବ୍ ଥିବା ଟାବ୍ ଗ୍ରୁପକୁ ସଙ୍କୁଚିତ କରନ୍ତୁ।}}</translation>
 <translation id="2569352796411618312">ପ୍ରସ୍ତାବ: ଆପଣଙ୍କର <ph name="NUMBER_OF_TABS" />ଟି ଟାବ୍ ନିକଟରେ ବ୍ୟବହୃତ ହୋଇନାହିଁ। ସେଗୁଡ଼ିକୁ ବନ୍ଦ କରିବେ?</translation>
 <translation id="257674075312929031">ଗୋଷ୍ଠୀ</translation>
+<translation id="2628148780487543078">ପିନ ହୋଇଥିବା ଟାବଗୁଡ଼ିକୁ ମଧ୍ୟ ବନ୍ଦ କରନ୍ତୁ</translation>
 <translation id="2660792762186871190">{NUMBER_OF_TABS,plural, =1{<ph name="TABS_COUNT_ONE" /> ଟାବ, <ph name="COLOR_NAME" /> ରଙ୍ଗ ସହ ଟାବ ଗ୍ରୁପକୁ ରିଷ୍ଟୋର କରି ଖୋଲନ୍ତୁ।}other{<ph name="TABS_COUNT_MANY" /> ଟାବ, <ph name="COLOR_NAME" /> ରଙ୍ଗ ସହ ଟାବ ଗ୍ରୁପକୁ ରିଷ୍ଟୋର କରି ଖୋଲନ୍ତୁ।}}</translation>
 <translation id="2662028055331606429"><ph name="CURRENT_RATING" />/<ph name="RATING_BASELINE" /> ରେଟିଂ</translation>
 <translation id="266935134738038806">ସାଇଟକୁ ଭିଜିଟ କରନ୍ତୁ</translation>
@@ -82,6 +83,7 @@
 <translation id="3051031624272448591">ଆପଣ ସର୍ବଦା ସେଗୁଡ଼ିକୁ ଇତିହାସରେ ପୁଣି ପାଇପାରିବେ</translation>
 <translation id="3052964831964880138"><ph name="PRODUCT_NAME" />ର ମୂଲ୍ୟ <ph name="PRICE_DROP" /> କମ୍ ହୋଇଛି</translation>
 <translation id="3078350928901129212"><ph name="COLOR_NAME" /> ଟାବ ଗ୍ରୁପ ରଙ୍ଗ ଆଇକନ</translation>
+<translation id="3096105664636633011">ଭର୍ଟିକାଲ ଟାବ ରେଲକୁ ରିସାଇଜ କରନ୍ତୁ</translation>
 <translation id="311432875115153175">ଟାବ ଗ୍ରୁପ ତାଲିକା ବନ୍ଦ କରାଯାଇଛି</translation>
 <translation id="3152596030350326139">ଟାବଗୁଡ଼ିକୁ ହରିଜୋଣ୍ଟାଲ ଭାବେ ଦେଖାନ୍ତୁ</translation>
 <translation id="31806439105337256">ଟାବଗୁଡ଼ିକୁ ଭର୍ଟିକାଲ ଭାବେ ଦେଖାନ୍ତୁ</translation>

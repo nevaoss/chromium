@@ -38,18 +38,19 @@ struct SupportedVersion {
 };
 
 #if defined(USE_NEVA_CDM)
+constexpr std::array<SupportedVersion, 4> kSupportedCdmInterfaceVersions = {{
+        {8, true},
+        {10, true},
+        {11, true},
+        {12, false},
+    }};
+#else  // !defined(USE_NEVA_CDM)
 constexpr std::array<SupportedVersion, 3> kSupportedCdmInterfaceVersions = {{
-    {8, true},
-    {10, true},
-    {11, false},
-}};
-#else
-constexpr std::array<SupportedVersion, 3> kSupportedCdmInterfaceVersions = {{
-    {10, true},
-    {11, true},
-    {12, false},
-}};
-#endif
+        {10, true},
+        {11, true},
+        {12, false},
+    }};
+#endif  // defined(USE_NEVA_CDM)
 
 // In most cases CdmInterface::kVersion == CdmInterface::Host::kVersion. However
 // this is not guaranteed. For example, a newer CDM interface may use an
@@ -58,9 +59,9 @@ constexpr std::array<SupportedVersion, 3> kSupportedCdmInterfaceVersions = {{
 // interface, CdmInterface::Host::kVersion must also be supported.
 #if defined(USE_NEVA_CDM)
 constexpr int kMinSupportedCdmHostVersion = 8;
-#else
+#else  // !defined(USE_NEVA_CDM)
 constexpr int kMinSupportedCdmHostVersion = 10;
-#endif
+#endif  // defined(USE_NEVA_CDM)
 constexpr int kMaxSupportedCdmHostVersion = 12;
 
 constexpr bool IsSupportedCdmModuleVersion(int version) {
@@ -145,7 +146,7 @@ struct CdmInterfaceTraits<8> {
   static_assert(IsSupportedCdmHostVersion(CdmInterface::Host::kVersion),
                 "Host not supported");
 };
-#endif
+#endif  // defined(USE_NEVA_CDM)
 
 // TODO(xhwang): CDM_9 support has been removed; consider to use a macro to
 // help define CdmInterfaceTraits specializations.

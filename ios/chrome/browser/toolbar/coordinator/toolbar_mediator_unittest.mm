@@ -115,7 +115,7 @@ class ToolbarMediatorTest : public PlatformTest,
     gemini_service_ptr_ = std::make_unique<GeminiServiceImpl>(
         profile_.get(), auth_service_,
         IdentityManagerFactory::GetForProfile(profile_.get()),
-        profile_->GetTestingPrefService(),
+        profile_->GetPrefs(),
         OptimizationGuideServiceFactory::GetForProfile(profile_.get()));
 
     browser_ = std::make_unique<TestBrowser>(profile_.get());
@@ -152,7 +152,7 @@ class ToolbarMediatorTest : public PlatformTest,
                         webStateList:browser_->GetWebStateList()
                        actionFactory:action_factory_
                              profile:profile_.get()
-                         prefService:profile_->GetTestingPrefService()
+                         prefService:profile_->GetPrefs()
                 fullscreenController:TestFullscreenController::FromBrowser(
                                          browser_.get())
               fullscreenBrowserAgent:FullscreenBrowserAgent::FromBrowser(
@@ -340,6 +340,28 @@ TEST_P(ToolbarMediatorTest, TestWebStateSelectionUpdatesConsumer) {
   browser_->GetWebStateList()->InsertWebState(
       CreateWebState(), WebStateList::InsertionParams::AtIndex(0).Activate());
 
+  EXPECT_OCMOCK_VERIFY(consumer_);
+}
+
+// Tests that `setShareEnabled:` is disabled on internal `chrome://` URLs except
+// for downloaded and external files.
+TEST_P(ToolbarMediatorTest, TestShareEnabledForChromeURLs) {
+  std::unique_ptr<web::FakeWebState> version_web_state = CreateWebState();
+  version_web_state->SetVisibleURL(GURL("chrome://version"));
+
+  OCMExpect([consumer_ setShareEnabled:NO]);
+  browser_->GetWebStateList()->InsertWebState(
+      std::move(version_web_state),
+      WebStateList::InsertionParams::AtIndex(0).Activate());
+  EXPECT_OCMOCK_VERIFY(consumer_);
+
+  std::unique_ptr<web::FakeWebState> downloads_web_state = CreateWebState();
+  downloads_web_state->SetVisibleURL(GURL("chrome://downloads/fileName"));
+
+  OCMExpect([consumer_ setShareEnabled:YES]);
+  browser_->GetWebStateList()->InsertWebState(
+      std::move(downloads_web_state),
+      WebStateList::InsertionParams::AtIndex(1).Activate());
   EXPECT_OCMOCK_VERIFY(consumer_);
 }
 
@@ -612,7 +634,7 @@ TEST_P(ToolbarMediatorTest, TestDisplayPromo) {
                       webStateList:browser_->GetWebStateList()
                      actionFactory:action_factory
                            profile:profile_.get()
-                       prefService:profile_->GetTestingPrefService()
+                       prefService:profile_->GetPrefs()
               fullscreenController:TestFullscreenController::FromBrowser(
                                        browser_.get())
             fullscreenBrowserAgent:nil
@@ -651,7 +673,7 @@ TEST_P(ToolbarMediatorTest, TestHidePromo) {
                       webStateList:browser_->GetWebStateList()
                      actionFactory:action_factory
                            profile:profile_.get()
-                       prefService:profile_->GetTestingPrefService()
+                       prefService:profile_->GetPrefs()
               fullscreenController:TestFullscreenController::FromBrowser(
                                        browser_.get())
             fullscreenBrowserAgent:nil
@@ -751,7 +773,7 @@ TEST_P(ToolbarMediatorTest, TestAssistantButtonTappedInIncognito) {
                       webStateList:browser_->GetWebStateList()
                      actionFactory:action_factory
                            profile:profile_.get()
-                       prefService:profile_->GetTestingPrefService()
+                       prefService:profile_->GetPrefs()
               fullscreenController:TestFullscreenController::FromBrowser(
                                        browser_.get())
             fullscreenBrowserAgent:FullscreenBrowserAgent::FromBrowser(
@@ -792,7 +814,7 @@ TEST_P(ToolbarMediatorTest, TestTabGridMenu_IncognitoDisabled) {
                       webStateList:browser_->GetWebStateList()
                      actionFactory:action_factory
                            profile:profile_.get()
-                       prefService:profile_->GetTestingPrefService()
+                       prefService:profile_->GetPrefs()
               fullscreenController:TestFullscreenController::FromBrowser(
                                        browser_.get())
             fullscreenBrowserAgent:nil
@@ -854,7 +876,7 @@ TEST_P(ToolbarMediatorTest, TestTabGridMenu_IncognitoEnabled) {
                       webStateList:browser_->GetWebStateList()
                      actionFactory:action_factory
                            profile:profile_.get()
-                       prefService:profile_->GetTestingPrefService()
+                       prefService:profile_->GetPrefs()
               fullscreenController:TestFullscreenController::FromBrowser(
                                        browser_.get())
             fullscreenBrowserAgent:nil

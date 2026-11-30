@@ -20,6 +20,7 @@
 #import "ios/chrome/browser/sync/model/test_sync_service_utils.h"
 #import "ios/chrome/browser/url_loading/model/fake_url_loading_browser_agent.h"
 #import "ios/chrome/browser/url_loading/model/url_loading_notifier_browser_agent.h"
+#import "ios/chrome/grit/ios_strings.h"
 #import "ios/chrome/test/ios_chrome_scoped_testing_local_state.h"
 #import "ios/chrome/test/scoped_key_window.h"
 #import "ios/web/public/navigation/web_state_policy_decider_bridge.h"
@@ -29,6 +30,7 @@
 #import "testing/platform_test.h"
 #import "third_party/ocmock/OCMock/OCMock.h"
 #import "third_party/ocmock/gtest_support.h"
+#import "ui/base/l10n/l10n_util_mac.h"
 #import "ui/base/page_transition_types.h"
 #import "url/gurl.h"
 
@@ -37,6 +39,8 @@ namespace {
 const char kTestURL[] = "https://gemini.google.com/quiz/123";
 const char kTestURLHost[] = "gemini.google.com";
 const char kLinkURL[] = "https://www.example.com/article";
+const char kNonGoogleURL[] = "https://www.example.com/quiz/123";
+const char kInsecureGoogleURL[] = "http://gemini.google.com/quiz/123";
 
 }  // namespace
 
@@ -155,6 +159,21 @@ TEST_F(GeminiWebModalCoordinatorTest, NavigationItemShowsDomain) {
   }
 }
 
+// Test that, while the page has no title, the close button's accessibility
+// label indicates it closes the open page.
+TEST_F(GeminiWebModalCoordinatorTest,
+       CloseButtonHasFallbackAccessibilityLabel) {
+  [coordinator_ start];
+
+  GeminiModalContentViewController* viewController = PresentedModal();
+  ASSERT_TRUE(viewController);
+  [viewController loadViewIfNeeded];
+  EXPECT_NSEQ(
+      l10n_util::GetNSString(
+          IDS_IOS_GEMINI_WEB_MODAL_CLOSE_BUTTON_FALLBACK_ACCESSIBILITY_LABEL),
+      viewController.navigationItem.rightBarButtonItem.accessibilityLabel);
+}
+
 // Test that stopping the coordinator dismisses the modal.
 TEST_F(GeminiWebModalCoordinatorTest, StopDismissesModal) {
   [coordinator_ start];
@@ -238,4 +257,41 @@ TEST_F(GeminiWebModalCoordinatorTest, InitialLoadIsAllowed) {
 
   EXPECT_TRUE(allowed);
   EXPECT_EQ(0, url_loader_->load_new_tab_call_count);
+}
+
+// Test that a URL outside Google-owned domains is never shown in the modal and
+// is opened in a new tab instead.
+TEST_F(GeminiWebModalCoordinatorTest, NonGoogleURLOpensInNewTab) {
+  OCMExpect([mock_gemini_commands_handler_ minimizeGeminiIfInvoked]);
+  coordinator_ = [[GeminiWebModalCoordinator alloc]
+      initWithBaseViewController:base_view_controller_
+                         browser:browser_.get()
+                             URL:GURL(kNonGoogleURL)];
+  coordinator_.delegate = delegate_;
+
+  [coordinator_ start];
+
+  EXPECT_FALSE(base_view_controller_.presentedViewController);
+  EXPECT_EQ(1, url_loader_->load_new_tab_call_count);
+  EXPECT_EQ(GURL(kNonGoogleURL), url_loader_->last_params.web_params.url);
+  EXPECT_EQ(1, delegate_.dismissalCount);
+  EXPECT_OCMOCK_VERIFY(mock_gemini_commands_handler_);
+}
+
+// Test that a Google-owned URL is still rejected when it is not https.
+TEST_F(GeminiWebModalCoordinatorTest, InsecureGoogleURLOpensInNewTab) {
+  OCMExpect([mock_gemini_commands_handler_ minimizeGeminiIfInvoked]);
+  coordinator_ = [[GeminiWebModalCoordinator alloc]
+      initWithBaseViewController:base_view_controller_
+                         browser:browser_.get()
+                             URL:GURL(kInsecureGoogleURL)];
+  coordinator_.delegate = delegate_;
+
+  [coordinator_ start];
+
+  EXPECT_FALSE(base_view_controller_.presentedViewController);
+  EXPECT_EQ(1, url_loader_->load_new_tab_call_count);
+  EXPECT_EQ(GURL(kInsecureGoogleURL), url_loader_->last_params.web_params.url);
+  EXPECT_EQ(1, delegate_.dismissalCount);
+  EXPECT_OCMOCK_VERIFY(mock_gemini_commands_handler_);
 }

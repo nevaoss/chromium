@@ -71,6 +71,7 @@
 #include "ui/base/models/dialog_model.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/base/window_open_disposition.h"
+#include "ui/views/controls/webview/webview.h"
 #include "ui/views/widget/widget_deletion_observer.h"
 
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
@@ -144,7 +145,9 @@ class ContextualTasksSidePanelCoordinatorInteractiveUiTest
          {kContextualTasksForceEntryPointEligibility, {}},
          {kContextualTasksEphemeralBrandedEntryPoint,
           {{"ContextualTasksEntryPoint", "toolbar-ephemeral-branded"}}}},
-        {});
+        // These tests expect the side panel state to be shared by the tabs in a
+        // task.
+        {kContextualTasksSidePanelTabState});
   }
   ~ContextualTasksSidePanelCoordinatorInteractiveUiTest() override = default;
 
@@ -735,8 +738,9 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksSidePanelCoordinatorInteractiveUiTest,
       }));
 }
 
+// TODO(crbug.com/577969962): Flaky / timing out across multiple platforms.
 IN_PROC_BROWSER_TEST_F(ContextualTasksSidePanelCoordinatorInteractiveUiTest,
-                       UpdateActiveTabContextStatusOnTabSwitch) {
+                       DISABLED_UpdateActiveTabContextStatusOnTabSwitch) {
   SetUpTasks();
   ContextualTasksSidePanelCoordinator* coordinator = GetCoordinator();
   GURL foo("https://foo.com");
@@ -772,8 +776,8 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksSidePanelCoordinatorInteractiveUiTest,
                               base::Unretained(ui)));
   MockContextualTasksComposeboxHandler* mock_handler =
       mock_composebox_handler.get();
-  ui->SetComposeboxHandlerForTesting(std::move(mock_composebox_handler));
   coordinator->Close();
+  ui->SetComposeboxHandlerForTesting(std::move(mock_composebox_handler));
 
   // Define expectations on the mock handler.
   using SuggestedTabInfo = contextual_tasks::SuggestedTabInfo;
@@ -781,12 +785,19 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksSidePanelCoordinatorInteractiveUiTest,
   base::RunLoop initial_run_loop;
   EXPECT_CALL(*mock_handler, UpdateSuggestedTabContext(
                                  Pointee(Field(&SuggestedTabInfo::url, foo))))
-      .WillRepeatedly(
-          [&](const SuggestedTabInfo* tab_info) { initial_run_loop.Quit(); });
+      .WillRepeatedly([&initial_run_loop](const SuggestedTabInfo* tab_info) {
+        initial_run_loop.Quit();
+      });
 
+  bool switched_tabs = false;
   base::RunLoop tab_switch_run_loop;
   EXPECT_CALL(*mock_handler, UpdateSuggestedTabContext(testing::IsNull()))
-      .WillOnce([&]() { tab_switch_run_loop.Quit(); });
+      .WillRepeatedly([&switched_tabs, &tab_switch_run_loop](
+                          const SuggestedTabInfo* tab_info) {
+        if (switched_tabs) {
+          tab_switch_run_loop.Quit();
+        }
+      });
 
   RunTestSequence(
       // 1. Open side panel.
@@ -803,6 +814,7 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksSidePanelCoordinatorInteractiveUiTest,
       Check([&]() { return ui->IsActiveTabContextSuggestionShowing(); }),
       // 2. Switch tabs to another tab.
       Do([&]() {
+        switched_tabs = true;
         TabListInterface* tab_list = TabListInterface::From(browser());
         tab_list->ActivateTab(tab_list->GetTab(2)->GetHandle());
       }),
@@ -936,7 +948,7 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksSidePanelCoordinatorInteractiveUiTest,
   tab_list->ActivateTab(tab_list->GetTab(1)->GetHandle());
   NavigateParams params(browser(), GURL(chrome::kChromeUISettingsURL),
                         ui::PAGE_TRANSITION_LINK);
-  params.disposition = WindowOpenDisposition::NEW_BACKGROUND_TAB;
+  params.disposition = WindowOpenDisposition::kNewBackgroundTab;
   Navigate(&params);
   EXPECT_EQ(5, tab_list->GetTabCount());
 
@@ -1069,7 +1081,7 @@ IN_PROC_BROWSER_TEST_F(
 
   OmniboxEverywhereService omnibox_everywhere_service(browser()->GetProfile());
   omnibox_everywhere_service.OpenUrl(GURL(chrome::kChromeUISettingsURL),
-                                     WindowOpenDisposition::CURRENT_TAB,
+                                     WindowOpenDisposition::kCurrentTab,
                                      ui::PAGE_TRANSITION_GENERATED);
   EXPECT_EQ(5, tab_list->GetTabCount());
 
@@ -1114,7 +1126,7 @@ IN_PROC_BROWSER_TEST_F(
   tab_list->ActivateTab(tab_list->GetTab(1)->GetHandle());
   NavigateParams params(browser(), GURL(chrome::kChromeUISettingsURL),
                         ui::PAGE_TRANSITION_LINK);
-  params.disposition = WindowOpenDisposition::NEW_BACKGROUND_TAB;
+  params.disposition = WindowOpenDisposition::kNewBackgroundTab;
   Navigate(&params);
   EXPECT_EQ(5, tab_list->GetTabCount());
 

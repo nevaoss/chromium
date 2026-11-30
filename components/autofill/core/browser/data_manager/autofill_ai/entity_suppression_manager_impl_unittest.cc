@@ -27,6 +27,7 @@ namespace {
 
 using testing::NiceMock;
 using testing::Return;
+using testing::ReturnRef;
 
 class MockEntitySuppressionManagerObserver
     : public EntitySuppressionManager::Observer {
@@ -43,6 +44,8 @@ class EntitySuppressionManagerImplTest : public testing::Test {
 
   void SetUp() override {
     ON_CALL(mock_processor_, IsTrackingMetadata()).WillByDefault(Return(true));
+    ON_CALL(mock_processor_, GetPossiblyTrimmedRemoteSpecifics)
+        .WillByDefault(ReturnRef(sync_pb::EntitySpecifics::default_instance()));
     auto bridge = std::make_unique<EntitySuppressionSyncBridge>(
         mock_processor_.CreateForwardingProcessor(),
         syncer::DataTypeStoreTestUtil::FactoryForInMemoryStoreForTest(),
@@ -161,9 +164,9 @@ TEST_F(EntitySuppressionManagerImplTest, MaskedEntitySuppression) {
 }
 
 // Tests that entities matching different attribute types with identical values
-// do not falsely match.
+// match, since suppression hashes don't cover attribute types.
 TEST_F(EntitySuppressionManagerImplTest,
-       DoesNotSuppressDifferentAttributeTypesWithSameValue) {
+       SuppressesDifferentAttributeTypesWithSameValue) {
   EntityInstance vehicle1 = test::GetVehicleEntityInstance(
       test::VehicleOptions{.plate = u"12345", .number = nullptr});
   EntityInstance vehicle2 = test::GetVehicleEntityInstance(
@@ -171,7 +174,7 @@ TEST_F(EntitySuppressionManagerImplTest,
 
   ASSERT_TRUE(manager().SuppressEntity(vehicle1));
 
-  EXPECT_FALSE(manager().IsSuppressed(vehicle2));
+  EXPECT_TRUE(manager().IsSuppressed(vehicle2));
 }
 
 // Tests that an entity is considered suppressed if any of its satisfied merge
@@ -319,6 +322,44 @@ TEST_F(EntitySuppressionManagerImplTest, ClearSuppressions_Empty) {
   EXPECT_FALSE(manager().ClearSuppressions(base::Time(), base::Time::Max()));
 }
 
+// Tests that CountSuppressionsCreatedBetween counts the suppressions created
+// within the given inclusive time range.
+TEST_F(EntitySuppressionManagerImplTest, CountSuppressionsCreatedBetween) {
+  EXPECT_EQ(manager().CountSuppressionsCreatedBetween(base::Time(),
+                                                      base::Time::Max()),
+            0u);
+
+  const base::Time suppression_time = base::Time::Now();
+  ASSERT_TRUE(manager().SuppressEntity(test::GetPassportEntityInstance()));
+
+  EXPECT_EQ(manager().CountSuppressionsCreatedBetween(base::Time(),
+                                                      base::Time::Max()),
+            1u);
+  // Both bounds are inclusive.
+  EXPECT_EQ(manager().CountSuppressionsCreatedBetween(suppression_time,
+                                                      suppression_time),
+            1u);
+  EXPECT_EQ(manager().CountSuppressionsCreatedBetween(
+                base::Time(), suppression_time - base::Seconds(1)),
+            0u);
+
+  // The vehicle satisfies two merge constraints (plate number and VIN), so
+  // suppressing it records two entries.
+  task_environment().FastForwardBy(base::Hours(2));
+  ASSERT_TRUE(manager().SuppressEntity(test::GetVehicleEntityInstance()));
+  EXPECT_EQ(manager().CountSuppressionsCreatedBetween(base::Time(),
+                                                      base::Time::Max()),
+            3u);
+  EXPECT_EQ(manager().CountSuppressionsCreatedBetween(
+                base::Time::Now() - base::Hours(1), base::Time::Max()),
+            2u);
+
+  ASSERT_TRUE(manager().ClearSuppressions(base::Time(), base::Time::Max()));
+  EXPECT_EQ(manager().CountSuppressionsCreatedBetween(base::Time(),
+                                                      base::Time::Max()),
+            0u);
+}
+
 // Tests that all operations fail gracefully if the sync bridge never loads,
 // e.g. because encryption is unavailable.
 TEST_F(EntitySuppressionManagerImplTest, BridgeNotLoaded) {
@@ -343,6 +384,9 @@ TEST_F(EntitySuppressionManagerImplTest, BridgeNotLoaded) {
   EXPECT_FALSE(manager.IsSuppressed(passport));
   EXPECT_FALSE(manager.UndoInSessionSuppressedEntity(passport.guid()));
   EXPECT_FALSE(manager.ClearSuppressions(base::Time(), base::Time::Max()));
+  EXPECT_EQ(
+      manager.CountSuppressionsCreatedBetween(base::Time(), base::Time::Max()),
+      0u);
 
   manager.RemoveObserver(&observer);
 }

@@ -9,10 +9,10 @@ import {PageHandlerRemote} from 'chrome://resources/cr_components/composebox/com
 import {BaseLayout} from 'chrome://resources/cr_components/composebox/composebox_match.js';
 import type {ComposeboxMatchElement} from 'chrome://resources/cr_components/composebox/composebox_match.js';
 import {ComposeboxProxyImpl, createAutocompleteMatch} from 'chrome://resources/cr_components/composebox/composebox_proxy.js';
-import {createSuggestTemplateInfo} from 'chrome://resources/cr_components/searchbox/searchbox_browser_proxy.js';
-import {PageCallbackRouter as SearchboxPageCallbackRouter, PageHandlerRemote as SearchboxPageHandlerRemote, SuggestStyle} from 'chrome://resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
-import {SecondaryTextPlacement} from 'chrome://resources/mojo/components/omnibox/browser/suggest_template_info.mojom-webui.js';
+import {PageCallbackRouter as SearchboxPageCallbackRouter, PageHandlerRemote as SearchboxPageHandlerRemote} from 'chrome://resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
+import {SecondaryTextPlacement, SuggestStyle} from 'chrome://resources/mojo/components/omnibox/browser/suggest_template_info.mojom-webui.js';
 import {assertEquals, assertFalse, assertTrue} from 'chrome://webui-test/chai_assert.js';
+import {createSuggestTemplateInfo} from 'chrome://webui-test/cr_components/searchbox/searchbox_test_utils.js';
 import {TestMock} from 'chrome://webui-test/test_mock.js';
 import {eventToPromise, microtasksFinished} from 'chrome://webui-test/test_util.js';
 
@@ -84,6 +84,20 @@ suite('ComposeboxMatch', () => {
     assertEquals(64, container.offsetHeight);
   });
 
+  test('renders no secondary text when the match has none', async () => {
+    matchElement.match = createAutocompleteMatch({
+      suggestTemplate: createSuggestTemplateInfo({
+        primaryText: 'test contents',
+        secondaryText: null,
+        secondaryTextPlacement: SecondaryTextPlacement.kBelowPrimaryText,
+      }),
+    });
+    await microtasksFinished();
+
+    assertEquals('test contents', getTextContent(matchElement, '#primaryText'));
+    assertEquals('', getTextContent(matchElement, '#secondaryText'));
+  });
+
   test('does not apply two-row styling to rich image matches', async () => {
     // SearchboxHandler places the secondary text below the primary text for
     // every match that has an image, which is also what makes a match
@@ -96,8 +110,8 @@ suite('ComposeboxMatch', () => {
         primaryText: 'test contents',
         secondaryTextPlacement: SecondaryTextPlacement.kBelowPrimaryText,
         image: {url: 'https://example.com/image.png', dominantColor: ''},
+        style: SuggestStyle.kRichImage,
       }),
-      suggestStyle: SuggestStyle.kRichImage,
     });
     await microtasksFinished();
 
@@ -154,8 +168,8 @@ suite('ComposeboxMatch', () => {
         matchElement.match = createAutocompleteMatch({
           suggestTemplate: createSuggestTemplateInfo({
             image: {url: 'https://example.com/image.png', dominantColor: ''},
+            style: SuggestStyle.kRichImage,
           }),
-          suggestStyle: SuggestStyle.kRichImage,
         });
         await microtasksFinished();
 
@@ -163,14 +177,14 @@ suite('ComposeboxMatch', () => {
         assertEquals('rich-image', matchElement.getAttribute('suggest-style'));
         assertEquals('image', matchElement.getAttribute('base-layout'));
         assertEquals(BaseLayout.IMAGE, matchElement.baseLayout);
-        assertTrue(!!matchElement.$.image);
         assertTrue(
             matchElement.$.image.style.backgroundImage.includes('image.png'));
 
         // Updating to a kRichImage match without an imageUrl transitions back
         // to the default text base-layout.
         matchElement.match = createAutocompleteMatch({
-          suggestStyle: SuggestStyle.kRichImage,
+          suggestTemplate:
+              createSuggestTemplateInfo({style: SuggestStyle.kRichImage}),
         });
         await microtasksFinished();
 
@@ -188,8 +202,8 @@ suite('ComposeboxMatch', () => {
         matchElement.match = createAutocompleteMatch({
           suggestTemplate: createSuggestTemplateInfo({
             image: {url: 'https://example.com/image.png', dominantColor: ''},
+            style: SuggestStyle.kDefault,
           }),
-          suggestStyle: SuggestStyle.kDefault,
         });
         await microtasksFinished();
 
@@ -197,7 +211,6 @@ suite('ComposeboxMatch', () => {
         assertEquals('default', matchElement.getAttribute('suggest-style'));
         assertEquals('text', matchElement.getAttribute('base-layout'));
         assertEquals(BaseLayout.TEXT, matchElement.baseLayout);
-        assertTrue(!!matchElement.$.image);
         assertEquals('', matchElement.$.image.style.backgroundImage);
       });
 
@@ -206,8 +219,8 @@ suite('ComposeboxMatch', () => {
     matchElement.match = createAutocompleteMatch({
       suggestTemplate: createSuggestTemplateInfo({
         image: {url: 'https://example.com/image.png', dominantColor: ''},
+        style: SuggestStyle.kRichImage,
       }),
-      suggestStyle: SuggestStyle.kRichImage,
     });
     await microtasksFinished();
 
@@ -215,7 +228,6 @@ suite('ComposeboxMatch', () => {
     assertEquals('default', matchElement.getAttribute('suggest-style'));
     assertEquals('text', matchElement.getAttribute('base-layout'));
     assertEquals(BaseLayout.TEXT, matchElement.baseLayout);
-    assertTrue(!!matchElement.$.image);
     assertEquals('', matchElement.$.image.style.backgroundImage);
   });
 
@@ -345,19 +357,17 @@ suite('ComposeboxMatch', () => {
     matchElement.richImageSuggestionsEnabled = true;
     matchElement.matchIndex = 1;
     matchElement.match = createAutocompleteMatch({
-      suggestStyle: SuggestStyle.kRichImage,
       suggestTemplate: createSuggestTemplateInfo({
         primaryText: 'test contents',
         image: {url: 'https://example.com/image.png', dominantColor: ''},
+        style: SuggestStyle.kRichImage,
       }),
     });
     matchElement.loading = true;
     await microtasksFinished();
 
     assertTrue(matchElement.hasAttribute('loading'));
-    const imageEl =
-        matchElement.shadowRoot.querySelector<HTMLElement>('#image');
-    assertTrue(!!imageEl);
+    const imageEl = matchElement.$.image;
     assertEquals('', imageEl.style.backgroundImage);
 
     // Clicks and focusin while loading should be ignored.

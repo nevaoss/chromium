@@ -24,8 +24,7 @@ import {PageCallbackRouter as SearchboxPageCallbackRouter, PageHandlerRemote as 
 // a race condition with our manual event simulation.
 async function removeThreadFrameToPreventRaceConditions() {
   const appElement = document.querySelector('contextual-tasks-app');
-  const threadFrame =
-      appElement?.shadowRoot.querySelector<HTMLElement>('#threadFrame');
+  const threadFrame = appElement?.$.threadFrame;
 
   if (threadFrame && isVisible(threadFrame)) {
     threadFrame.remove();
@@ -75,6 +74,8 @@ suite('ContextualTasksAppTest', function() {
     // <if expr="not is_android or enable_webui_contextual_tasks_composebox">
     const mockComposeboxPageHandler =
         TestMock.fromClass(ComposeboxPageHandlerRemote);
+    mockComposeboxPageHandler.setResultFor(
+        'canShowNextboxAnimation', Promise.resolve({canShow: true}));
     const mockSearchboxPageHandler =
         TestMock.fromClass(SearchboxPageHandlerRemote);
     mockSearchboxPageHandler.setResultFor(
@@ -515,6 +516,65 @@ suite('ContextualTasksAppTest', function() {
     assertEquals('some-aep', finalUrl.searchParams.get('aep'));
   });
 
+  test(
+      'new thread click when threadFrame src is empty does not throw',
+      async () => {
+        const taskId = '123';
+        window.history.replaceState({}, '', `?chrome_task_id=${taskId}`);
+
+        const {appElement, proxy} = await createContextualTasksAppElement(
+            /*url=*/ `${fixtureUrl}?source=pending-source&aep=pending-aep`,
+            /*setupProxy=*/
+            (p) => {
+              p.handler.setIsShownInTab(false);
+              p.handler.setIsPendingErrorPage({value: taskId}, true);
+            },
+            /*waitForInitialLoadStart=*/ false);
+        appElement.removeThreadFrameListenersForTesting();
+
+        const toolbar = appElement.shadowRoot.querySelector('top-toolbar');
+        assertTrue(!!toolbar, 'Toolbar should be visible');
+
+        // Because isPendingErrorPage is true, maybeLoadPendingUrl_() has not
+        // populated threadFrame.src yet, so it is empty. Also clear pendingUrl_
+        // to simulate clicking new thread before initial URL resolution.
+        appElement.setPendingUrlForTesting('');
+        assertEquals('', appElement.getThreadUrlForTesting());
+
+        const newThreadUrl = `${fixtureUrl}?new_thread=1`;
+        proxy.handler.setThreadUrl(newThreadUrl);
+
+        toolbar.fire('new-thread-click');
+        await microtasksFinished();
+
+        assertEquals(newThreadUrl, appElement.getThreadUrlForTesting());
+      });
+
+  test(
+      'new thread click keeps thread when browser moves tab to new thread',
+      async () => {
+        const {appElement, proxy} = await createContextualTasksAppElement(
+            /*url=*/ fixtureUrl,
+            /*setupProxy=*/ (p) => {
+              p.handler.setIsShownInTab(false);
+            });
+        const threadUrl = appElement.getThreadUrlForTesting();
+        proxy.handler.setMovedToNewThread(true);
+        proxy.handler.setThreadUrl(`${fixtureUrl}?new_thread=1`);
+        proxy.handler.resetResolver('getThreadUrl');
+
+        const toolbar = appElement.shadowRoot.querySelector('top-toolbar');
+        assertTrue(!!toolbar, 'Toolbar should be visible');
+        toolbar.fire('new-thread-click');
+        await proxy.handler.whenCalled('moveActiveTabToNewThreadIfShared');
+        await microtasksFinished();
+
+        // The browser shows the new thread in a new side panel, so this one
+        // keeps its thread.
+        assertEquals(0, proxy.handler.getCallCount('getThreadUrl'));
+        assertEquals(threadUrl, appElement.getThreadUrlForTesting());
+      });
+
   test('logs back button metric in full tab', async () => {
     const threadUuid = 'ab12';
     const url = new URL(window.location.href);
@@ -569,9 +629,7 @@ suite('ContextualTasksAppTest', function() {
         appElement.shadowRoot.querySelector('contextual-tasks-composebox');
     assertTrue(!!composebox);
     assertTrue(!!composebox.shadowRoot);
-    const innerComposebox =
-        composebox.shadowRoot.querySelector<HTMLElement>('#composebox');
-    assertTrue(!!innerComposebox);
+    const innerComposebox = composebox.$.composebox;
     innerComposebox.style.height = '123px';
 
     await new Promise(resolve => requestAnimationFrame(resolve));
@@ -608,7 +666,6 @@ suite('ContextualTasksAppTest', function() {
         await createContextualTasksAppElement(/*url=*/ fixtureUrl);
 
     const composebox = appElement.$.composebox;
-    assertTrue(!!composebox);
 
     const rect = {
       top: 10,
@@ -654,7 +711,6 @@ suite('ContextualTasksAppTest', function() {
         await createContextualTasksAppElement(/*url=*/ fixtureUrl);
 
     const composebox = appElement.$.composebox;
-    assertTrue(!!composebox);
 
     const rect = {
       top: 10,
@@ -829,7 +885,6 @@ suite('ContextualTasksAppTest', function() {
     await removeThreadFrameToPreventRaceConditions();
 
     const composebox = appElement.$.composebox;
-    assertTrue(!!composebox);
 
     // Initial state setup: AI page, not zero state, no forced bounds
     proxy.handler.setIsAiPage(true);
@@ -968,8 +1023,7 @@ suite('ContextualTasksAppTest', function() {
         /*waitForInitialLoadStart=*/ false);
 
     // Remove the thread frame to prevent unwanted loadstart events.
-    const threadFrame = appElement.shadowRoot.querySelector('#threadFrame');
-    assertTrue(!!threadFrame);
+    const threadFrame = appElement.$.threadFrame;
     appElement.shadowRoot.removeChild(threadFrame);
     await microtasksFinished();
 
@@ -1042,6 +1096,7 @@ suite('ContextualTasksAppTest', function() {
         await topLevelNavigationPromise;
 
         assertTrue(appElement.getHasFinishedTopLevelNavigationForTesting());
+        assertFalse((appElement as any).isInitialFrameLoad_);
       });
 
   test('sets isFrameLoading to false when load aborts', async () => {
@@ -1049,8 +1104,7 @@ suite('ContextualTasksAppTest', function() {
         await createContextualTasksAppElement(/*url=*/ fixtureUrl);
 
     // Remove the thread frame to prevent unwanted loadstart events.
-    const threadFrame = appElement.shadowRoot.querySelector('#threadFrame');
-    assertTrue(!!threadFrame);
+    const threadFrame = appElement.$.threadFrame;
     appElement.shadowRoot.removeChild(threadFrame);
     await microtasksFinished();
 
@@ -1085,8 +1139,7 @@ suite('ContextualTasksAppTest', function() {
             });
 
         // Remove the thread frame to prevent unwanted loadstart events.
-        const threadFrame = appElement.shadowRoot.querySelector('#threadFrame');
-        assertTrue(!!threadFrame);
+        const threadFrame = appElement.$.threadFrame;
         appElement.shadowRoot.removeChild(threadFrame);
         await microtasksFinished();
 
@@ -1172,8 +1225,7 @@ suite('ContextualTasksAppTest', function() {
         await microtasksFinished();
 
         // Remove the thread frame to prevent unwanted loadstart events.
-        const threadFrame = appElement.shadowRoot.querySelector('#threadFrame');
-        assertTrue(!!threadFrame);
+        const threadFrame = appElement.$.threadFrame;
         appElement.shadowRoot.removeChild(threadFrame);
         await microtasksFinished();
 
@@ -1249,7 +1301,7 @@ suite('ContextualTasksAppTest', function() {
     const {appElement} =
         await createContextualTasksAppElement(/*url=*/ fixtureUrl);
 
-    const wrapper = appElement.shadowRoot.querySelector('#composeboxHeaderWrapper')!;
+    const wrapper = appElement.$.composeboxHeaderWrapper;
     assertTrue(wrapper.hasAttribute('hidden'));
   });
 
@@ -1261,7 +1313,7 @@ suite('ContextualTasksAppTest', function() {
     await microtasksFinished();
     await appElement.updateComplete;
 
-    const wrapper = appElement.shadowRoot.querySelector('#composeboxHeaderWrapper')!;
+    const wrapper = appElement.$.composeboxHeaderWrapper;
     assertStyle(wrapper, 'display', 'none');
   });
 
@@ -1273,7 +1325,7 @@ suite('ContextualTasksAppTest', function() {
     appElement.setIsZeroStateForTesting(false);
     await microtasksFinished();
     await appElement.updateComplete;
-    const wrapper = appElement.shadowRoot.querySelector('#composeboxHeaderWrapper')!;
+    const wrapper = appElement.$.composeboxHeaderWrapper;
     assertFalse(wrapper.hasAttribute('hidden'));
 
     proxy.callbackRouterRemote.hideInput();
@@ -1320,10 +1372,11 @@ suite('ContextualTasksAppTest', function() {
         await microtasksFinished();
 
         assertFalse(appElement.$.composebox.hidden);
+        assertStyle(appElement.$.composebox, 'visibility', 'visible');
 
-        const wrapper =
-            appElement.shadowRoot.querySelector('#composeboxHeaderWrapper')!;
+        const wrapper = appElement.$.composeboxHeaderWrapper;
         assertFalse(wrapper.hasAttribute('hidden'));
+        assertStyle(wrapper, 'visibility', 'visible');
       });
 
   test('side panel navigation to zero state plays animations', async () => {

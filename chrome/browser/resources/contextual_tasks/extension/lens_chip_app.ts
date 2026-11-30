@@ -57,9 +57,7 @@ export class LensChipAppElement extends CrLitElement {
     super.connectedCallback();
 
     const params = new URLSearchParams(window.location.search);
-    if (params.has('cs')) {
-      this.darkMode = params.get('cs') === '1';
-    }
+    this.darkMode = params.get('cs') === '1';
 
     this.fetchPreview_();
 
@@ -106,9 +104,15 @@ export class LensChipAppElement extends CrLitElement {
   }
 
   private async fetchPreview_() {
+    const startTime = performance.now();
     try {
       const response = await this.getPageHandler_().getLensCropPreview();
       this.dataUri = response?.dataUri ?? '';
+      if (response?.dataUri) {
+        chrome.metricsPrivate?.recordTime(
+            'ContextualTasks.LensRegionChip.PreviewLoadLatency',
+            Math.round(performance.now() - startTime));
+      }
     } catch (e) {
       this.dataUri = '';
     }

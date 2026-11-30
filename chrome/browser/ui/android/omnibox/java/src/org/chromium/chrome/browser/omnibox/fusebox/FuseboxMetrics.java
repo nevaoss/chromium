@@ -55,8 +55,16 @@ public class FuseboxMetrics {
             "Lens.Composebox.ImageUpload.Java.C2paDetected";
 
     @VisibleForTesting
+    /* package */ static final String ATTACHMENT_READ_RESULT_HISTOGRAM =
+            "Omnibox.MobileFusebox.AttachmentReadResult";
+
+    @VisibleForTesting
     /* package */ static final String TAB_ATTACHMENT_EFFECTIVE_DURATION_HISTOGRAM =
             "Omnibox.MobileFusebox.TabAttachment.EffectiveDuration";
+
+    @VisibleForTesting
+    /* package */ static final String TAB_ATTACHMENT_START_FAILURE_REASON_HISTOGRAM =
+            "Omnibox.MobileFusebox.TabAttachment.StartFailureReason";
 
     private static final String TOKEN_SEPARATOR = ".";
 
@@ -225,6 +233,73 @@ public class FuseboxMetrics {
 
     // LINT.ThenChange(//tools/metrics/histograms/metadata/omnibox/enums.xml:MobileFuseboxDriveDocumentType)
 
+    // LINT.IfChange(FuseboxTabAttachStartFailureReason)
+    @IntDef({
+        FuseboxTabAttachStartFailureReason.SESSION_UNAVAILABLE,
+        FuseboxTabAttachStartFailureReason.ATTACHMENT_LIMIT_REACHED,
+        FuseboxTabAttachStartFailureReason.FRESH_REQUIRED_TAB_NOT_LIVE,
+        FuseboxTabAttachStartFailureReason.CACHE_UNAVAILABLE_TAB_NOT_LIVE,
+        FuseboxTabAttachStartFailureReason.UPLOAD_REJECTED,
+        FuseboxTabAttachStartFailureReason.COUNT
+    })
+    @Retention(RetentionPolicy.SOURCE)
+    @Target({ElementType.TYPE_USE})
+    @NullMarked
+    public @interface FuseboxTabAttachStartFailureReason {
+        int SESSION_UNAVAILABLE = 0;
+        int ATTACHMENT_LIMIT_REACHED = 1;
+        int FRESH_REQUIRED_TAB_NOT_LIVE = 2;
+        int CACHE_UNAVAILABLE_TAB_NOT_LIVE = 3;
+        int UPLOAD_REJECTED = 4;
+        int COUNT = 5;
+    }
+
+    // LINT.ThenChange(//tools/metrics/histograms/metadata/omnibox/enums.xml:FuseboxTabAttachStartFailureReason)
+
+    // LINT.IfChange(FuseboxAttachmentReadResult)
+    @IntDef({
+        FuseboxAttachmentReadResult.SUCCESS,
+        FuseboxAttachmentReadResult.SUCCESS_AFTER_RETRY,
+        FuseboxAttachmentReadResult.EMPTY,
+        FuseboxAttachmentReadResult.SHORT_READ,
+        FuseboxAttachmentReadResult.IO_ERROR,
+        FuseboxAttachmentReadResult.OOM,
+        FuseboxAttachmentReadResult.DECODE_FAILED,
+        FuseboxAttachmentReadResult.COUNT
+    })
+    @Retention(RetentionPolicy.SOURCE)
+    @Target({ElementType.TYPE_USE})
+    @NullMarked
+    public @interface FuseboxAttachmentReadResult {
+        /** Bytes were read in full on the first attempt. */
+        int SUCCESS = 0;
+
+        /** The first read was empty or short; the retry produced a complete payload. */
+        int SUCCESS_AFTER_RETRY = 1;
+
+        /** The content provider returned no stream or zero bytes, even after a retry. */
+        int EMPTY = 2;
+
+        /**
+         * Fewer bytes were read than the provider-reported size, even after a retry. The payload is
+         * still forwarded so that the decoder has the final say.
+         */
+        int SHORT_READ = 3;
+
+        /** Reading the stream threw an IOException. */
+        int IO_ERROR = 4;
+
+        /** Reading the stream threw an OutOfMemoryError. */
+        int OOM = 5;
+
+        /** Bytes were read, but the platform image decoder could not decode them. */
+        int DECODE_FAILED = 6;
+
+        int COUNT = 7;
+    }
+
+    // LINT.ThenChange(//tools/metrics/histograms/metadata/omnibox/enums.xml:FuseboxAttachmentReadResult)
+
     private boolean mSessionStarted;
     private boolean mAttachmentsPopupButtonUsedInSession;
     private boolean mAccordionExpandedInSession;
@@ -370,6 +445,10 @@ public class FuseboxMetrics {
             if (!mAttachmentButtonsShownInSession[attachmentType]) {
                 continue;
             }
+            // Suggested tabs are attached automatically, so their chip is never used as a button.
+            if (attachmentType == FuseboxAttachmentButtonType.SUGGESTED_TAB) {
+                continue;
+            }
             RecordHistogram.recordBooleanHistogram(
                     "Omnibox.MobileFusebox.AttachmentButtonUsedInSession."
                             + getStringForAttachmentType(attachmentType),
@@ -463,6 +542,23 @@ public class FuseboxMetrics {
         RecordHistogram.recordBooleanHistogram(ATTACHMENT_C2PA_DETECTED_HISTOGRAM, detected);
     }
 
+    static void recordAttachmentReadResult(
+            @FuseboxAttachmentReadResult int result, @MimeTypeUtils.Type int fileType) {
+        RecordHistogram.recordEnumeratedHistogram(
+                ATTACHMENT_READ_RESULT_HISTOGRAM, result, FuseboxAttachmentReadResult.COUNT);
+        RecordHistogram.recordEnumeratedHistogram(
+                getAttachmentReadResultHistogram(fileType),
+                result,
+                FuseboxAttachmentReadResult.COUNT);
+    }
+
+    @VisibleForTesting
+    /* package */ static String getAttachmentReadResultHistogram(@MimeTypeUtils.Type int fileType) {
+        return ATTACHMENT_READ_RESULT_HISTOGRAM
+                + TOKEN_SEPARATOR
+                + getHistogramExtensionForMimeType(fileType);
+    }
+
     @VisibleForTesting
     /* package */ static String getAttachmentLoadOomHistogram(@MimeTypeUtils.Type int fileType) {
         return ATTACHMENT_LOAD_OOM_HISTOGRAM
@@ -470,6 +566,7 @@ public class FuseboxMetrics {
                 + getHistogramExtensionForMimeType(fileType);
     }
 
+    // LINT.IfChange(getStringForAttachmentType)
     @SuppressLint("SwitchIntDef") // COUNT entry missing
     private static String getStringForAttachmentType(
             @FuseboxAttachmentButtonType int attachmentType) {
@@ -486,6 +583,8 @@ public class FuseboxMetrics {
             default -> "";
         };
     }
+
+    // LINT.ThenChange(//tools/metrics/histograms/metadata/omnibox/histograms.xml:FuseboxAttachmentButtonType,//tools/metrics/histograms/metadata/omnibox/histograms.xml:FuseboxTabAttachmentSource)
 
     @SuppressLint("SwitchIntDef")
     private static boolean isAttachmentButtonShown(
@@ -520,6 +619,23 @@ public class FuseboxMetrics {
     private static String typeScopedHistogram(
             String baseHistogram, @FuseboxAttachmentButtonType int type) {
         return baseHistogram + TOKEN_SEPARATOR + getStringForAttachmentType(type);
+    }
+
+    /**
+     * Records why a tab attachment attempt was rejected synchronously before capture or upload
+     * started, both overall and split by the attachment source.
+     */
+    static void recordTabAttachStartFailure(
+            @FuseboxTabAttachStartFailureReason int reason,
+            @FuseboxAttachmentButtonType int buttonType) {
+        RecordHistogram.recordEnumeratedHistogram(
+                TAB_ATTACHMENT_START_FAILURE_REASON_HISTOGRAM,
+                reason,
+                FuseboxTabAttachStartFailureReason.COUNT);
+        RecordHistogram.recordEnumeratedHistogram(
+                typeScopedHistogram(TAB_ATTACHMENT_START_FAILURE_REASON_HISTOGRAM, buttonType),
+                reason,
+                FuseboxTabAttachStartFailureReason.COUNT);
     }
 
     // LINT.IfChange(getHistogramExtensionForMimeType)

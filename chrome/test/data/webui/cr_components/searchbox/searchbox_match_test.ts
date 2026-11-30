@@ -6,12 +6,14 @@ import 'chrome://new-tab-page/new_tab_page.js';
 
 import {SearchboxBrowserProxy} from 'chrome://new-tab-page/new_tab_page.js';
 import type {SearchboxMatchElement} from 'chrome://new-tab-page/new_tab_page.js';
-import {createAutocompleteMatch, createMatchKeywordModelForTesting, createSuggestTemplateInfo} from 'chrome://resources/cr_components/searchbox/searchbox_browser_proxy.js';
+import {createAutocompleteMatch, createFormattedString, createMatchKeywordModelForTesting} from 'chrome://resources/cr_components/searchbox/searchbox_browser_proxy.js';
 import {NavigationPredictor} from 'chrome://resources/mojo/components/omnibox/browser/omnibox.mojom-webui.js';
 import {KeywordActivationMethod, KeywordType, SelectionLineState} from 'chrome://resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
+import {ColorType} from 'chrome://resources/mojo/components/omnibox/browser/suggest_template_info.mojom-webui.js';
 import {assertArrayEquals, assertDeepEquals, assertEquals, assertFalse, assertTrue} from 'chrome://webui-test/chai_assert.js';
 import {eventToPromise, microtasksFinished} from 'chrome://webui-test/test_util.js';
 
+import {createFormattedStringFragment, createSuggestTemplateInfo} from './searchbox_test_utils.js';
 import {TestSearchboxBrowserProxy} from './test_searchbox_browser_proxy.js';
 
 suite('CrComponentsRealboxMatchTest', () => {
@@ -264,68 +266,100 @@ suite('CrComponentsRealboxMatchTest', () => {
     assertTrue(!!matchEl.shadowRoot.querySelector('#remove.selected'));
   });
 
-  test('PrimaryAndSecondaryTextWithClassifications', async () => {
+  test('PrimaryAndSecondaryTextWithFragments', async () => {
     const match = createAutocompleteMatch();
-    match.suggestTemplate.primaryText = 'test content';
-    match.suggestTemplate.primaryTextClass =
-        [{offset: 0, style: 0}, {offset: 5, style: 2}];
-    match.suggestTemplate.secondaryText = 'test description';
-    match.suggestTemplate.secondaryTextClass =
-        [{offset: 0, style: 0}, {offset: 5, style: 2}];
+    match.suggestTemplate.primaryText = createFormattedString('test content', [
+      createFormattedStringFragment({startIndex: 0}),
+      createFormattedStringFragment({startIndex: 5, isBolded: true}),
+    ]);
+    match.suggestTemplate.secondaryText =
+        createFormattedString('test description', [
+          createFormattedStringFragment({startIndex: 0}),
+          createFormattedStringFragment({startIndex: 5, isBolded: true}),
+        ]);
     matchEl.match = match;
     await microtasksFinished();
 
-    const primaryTextEl = matchEl.shadowRoot.querySelector('#primaryText');
-    assertTrue(!!primaryTextEl);
+    const primaryTextEl = matchEl.$.primaryText;
     // 'test ' is rendered unstyled. 'content' is rendered as a "match".
     assertEquals(
         '<span>test </span><span class="match">content</span>',
         primaryTextEl.innerHTML);
-    const secondaryTextEl = matchEl.shadowRoot.querySelector('#secondaryText');
-    assertTrue(!!secondaryTextEl);
+    const secondaryTextEl = matchEl.$.secondaryText;
     // 'test ' is rendered unstyled. 'description' is rendered as a "match".
     assertEquals(
         '<span>test </span><span class="match">description</span>',
         secondaryTextEl.innerHTML);
   });
 
-  test('ClassificationsNotStartingAtZeroIndex', async () => {
+  test('FragmentsNotStartingAtZeroIndex', async () => {
     const match = createAutocompleteMatch();
-    match.suggestTemplate.primaryText = 'prefix content';
-    match.suggestTemplate.primaryTextClass = [{offset: 7, style: 2}];
+    match.suggestTemplate.primaryText = createFormattedString(
+        'prefix content',
+        [createFormattedStringFragment({startIndex: 7, isBolded: true})]);
     matchEl.match = match;
     await microtasksFinished();
 
-    const primaryTextEl = matchEl.shadowRoot.querySelector('#primaryText');
-    assertTrue(!!primaryTextEl);
+    const primaryTextEl = matchEl.$.primaryText;
     // 'prefix' is rendered unstyled.
     assertEquals(
         '<span>prefix </span><span class="match">content</span>',
         primaryTextEl.innerHTML);
   });
 
-
-  test('EscapesPrimaryAndSecondaryText', async () => {
+  test('FragmentColorsMapToCssClasses', async () => {
     const match = createAutocompleteMatch();
-    match.suggestTemplate.primaryText =
-        '<script>alert("xss")</script>Safe Content';
-    match.suggestTemplate.primaryTextClass = [{offset: 0, style: 0}];
-    match.suggestTemplate.secondaryText =
-        '<img src=x onerror=alert(1)>Safe Description';
-    match.suggestTemplate.secondaryTextClass = [{offset: 0, style: 0}];
+    match.suggestTemplate.primaryText = createFormattedString('abcdef', [
+      createFormattedStringFragment(
+          {startIndex: 0, color: ColorType.kSuggestQueryText}),
+      createFormattedStringFragment(
+          {startIndex: 1, color: ColorType.kSuggestHintText}),
+      createFormattedStringFragment({
+        startIndex: 2,
+        color: ColorType.kSuggestHintText,
+        isBolded: true,
+      }),
+      createFormattedStringFragment({
+        startIndex: 3,
+        color: ColorType.kSuggestActionHigh,
+        isBolded: true,
+      }),
+      createFormattedStringFragment({startIndex: 4, color: ColorType.kUnknown}),
+      // Other colors get no class and keep the default color.
+      createFormattedStringFragment({startIndex: 5, color: ColorType.kPrimary}),
+    ]);
     matchEl.match = match;
     await microtasksFinished();
 
-    const primaryTextEl = matchEl.shadowRoot.querySelector('#primaryText');
-    assertTrue(!!primaryTextEl);
+    const primaryTextEl = matchEl.$.primaryText;
+    assertEquals(
+        '<span class="color-on-surface">a</span>' +
+            '<span class="color-on-surface-subtle">b</span>' +
+            '<span class="color-on-surface-subtle match">c</span>' +
+            '<span class="color-primary url match">d</span>' +
+            '<span>e</span><span>f</span>',
+        primaryTextEl.innerHTML);
+  });
+
+  test('EscapesPrimaryAndSecondaryText', async () => {
+    const match = createAutocompleteMatch();
+    match.suggestTemplate.primaryText = createFormattedString(
+        '<script>alert("xss")</script>Safe Content',
+        [createFormattedStringFragment()]);
+    match.suggestTemplate.secondaryText = createFormattedString(
+        '<img src=x onerror=alert(1)>Safe Description',
+        [createFormattedStringFragment()]);
+    matchEl.match = match;
+    await microtasksFinished();
+
+    const primaryTextEl = matchEl.$.primaryText;
     // `<script>` HTML tag is escaped. Primary text is rendered unstyled.
     assertEquals(
         '<span>&lt;script&gt;alert("xss")&lt;/script&gt;Safe Content</span>',
         primaryTextEl.innerHTML);
     assertEquals(0, primaryTextEl.querySelectorAll('script').length);
 
-    const secondaryTextEl = matchEl.shadowRoot.querySelector('#secondaryText');
-    assertTrue(!!secondaryTextEl);
+    const secondaryTextEl = matchEl.$.secondaryText;
     // `<img>` HTML tag is escaped. Secondary text is rendered unstyled.
     assertEquals(
         '<span>&lt;img src=x onerror=alert(1)&gt;Safe Description</span>',
@@ -333,11 +367,14 @@ suite('CrComponentsRealboxMatchTest', () => {
     assertEquals(0, secondaryTextEl.querySelectorAll('img').length);
   });
 
-  test('AriaLabelUpdatingWithVirtualFocus', async () => {
+  test('AriaLabelDoesNotFollowVirtualFocusSelection', async () => {
+    // Virtual focus selection changes, including onto this match's keyword
+    // chip, action and remove button, are narrated by the hosting searchbox.
+    // The match's own label stays put so nothing else narrates them.
     matchEl.virtualFocusEnabled = true;
     const match = createAutocompleteMatch();
     match.a11yLabel = 'Search Google';
-    match.suggestTemplate.secondaryText = 'Google';
+    match.suggestTemplate.secondaryText = createFormattedString('Google');
     match.keywordModel = createMatchKeywordModelForTesting(
         {chipA11y: 'Search Google in Keyword Mode'});
     match.actions = [
@@ -353,44 +390,18 @@ suite('CrComponentsRealboxMatchTest', () => {
     matchEl.match = match;
     matchEl.matchIndex = 0;
     await microtasksFinished();
-
-    // 1. Normal state selection
-    matchEl.selection = {
-      line: 0,
-      state: SelectionLineState.kNormal,
-      actionIndex: 0,
-    };
-    await microtasksFinished();
     assertEquals('Search Google', matchEl.ariaLabel);
 
-    // 2. Keyword Mode chip selection
-    matchEl.selection = {
-      line: 0,
-      state: SelectionLineState.kKeywordMode,
-      actionIndex: 0,
-    };
-    await microtasksFinished();
-    assertEquals('Search Google in Keyword Mode', matchEl.ariaLabel);
+    for (const state
+             of [SelectionLineState.kNormal, SelectionLineState.kKeywordMode,
+                 SelectionLineState.kFocusedButtonAction,
+                 SelectionLineState.kFocusedButtonRemoveSuggestion]) {
+      matchEl.selection = {line: 0, state, actionIndex: 0};
+      await microtasksFinished();
+      assertEquals('Search Google', matchEl.ariaLabel);
+    }
 
-    // 3. Action chip selection
-    matchEl.selection = {
-      line: 0,
-      state: SelectionLineState.kFocusedButtonAction,
-      actionIndex: 0,
-    };
-    await microtasksFinished();
-    assertEquals('First Action A11y Label', matchEl.ariaLabel);
-
-    // 4. Remove button selection
-    matchEl.selection = {
-      line: 0,
-      state: SelectionLineState.kFocusedButtonRemoveSuggestion,
-      actionIndex: 0,
-    };
-    await microtasksFinished();
-    assertEquals('Remove Suggestion', matchEl.ariaLabel);
-
-    // 5. Selection index mismatch (different match line selected)
+    // Nor when another line is selected.
     matchEl.selection = {
       line: 1,
       state: SelectionLineState.kNormal,
@@ -465,14 +476,20 @@ suite('CrComponentsRealboxMatchTest', () => {
     assertEquals(0, testProxy.handler.getCallCount('openAutocompleteMatch'));
   });
 
-  test('SecondaryTextWithClassifications', async () => {
+  test('SecondaryTextWithFragments', async () => {
     matchEl.match = createAutocompleteMatch({
       suggestTemplate: createSuggestTemplateInfo({
-        secondaryText: 'MIA Basketball',
-        secondaryTextClass: [
-          {offset: 0, style: 2 | 4},  // MATCH | DIM
-          {offset: 4, style: 4},      // DIM
-        ],
+        secondaryText: createFormattedString(
+            'MIA Basketball',
+            [
+              createFormattedStringFragment({
+                startIndex: 0,
+                color: ColorType.kSuggestHintText,
+                isBolded: true,
+              }),
+              createFormattedStringFragment(
+                  {startIndex: 4, color: ColorType.kSuggestHintText}),
+            ]),
       }),
     });
     await microtasksFinished();
@@ -481,9 +498,52 @@ suite('CrComponentsRealboxMatchTest', () => {
     assertEquals(2, spans.length);
     assertEquals('MIA ', spans[0]!.textContent);
     assertTrue(spans[0]!.classList.contains('match'));
-    assertTrue(spans[0]!.classList.contains('dim'));
+    assertTrue(spans[0]!.classList.contains('color-on-surface-subtle'));
     assertEquals('Basketball', spans[1]!.textContent);
     assertFalse(spans[1]!.classList.contains('match'));
-    assertTrue(spans[1]!.classList.contains('dim'));
+    assertTrue(spans[1]!.classList.contains('color-on-surface-subtle'));
+  });
+
+  test('DescriptionIcon', async () => {
+    const iconStyle = () =>
+        getComputedStyle(matchEl.$.secondaryText, '::before');
+    assertEquals('none', iconStyle().content);
+
+    matchEl.match = createAutocompleteMatch({
+      suggestTemplate:
+          createSuggestTemplateInfo({secondaryText: 'Opens in side panel'}),
+      descriptionIconPath: 'dock_to_right.svg',
+    });
+    await microtasksFinished();
+    assertEquals('""', iconStyle().content);
+    assertTrue(iconStyle()
+                   .getPropertyValue('-webkit-mask-image')
+                   .includes('dock_to_right.svg'));
+  });
+
+  test('HideDescription', async () => {
+    matchEl.match = createAutocompleteMatch({
+      suggestTemplate:
+          createSuggestTemplateInfo({secondaryText: 'description'}),
+    });
+    await microtasksFinished();
+    assertEquals(
+        'visible', getComputedStyle(matchEl.$.secondaryText).visibility);
+
+    matchEl.style.setProperty(
+        '--cr-searchbox-match-description-visibility', 'hidden');
+    assertEquals(
+        'hidden', getComputedStyle(matchEl.$.secondaryText).visibility);
+    assertEquals('hidden', getComputedStyle(matchEl.$.separator).visibility);
+  });
+
+  test('RendersNullSecondaryTextAsEmpty', async () => {
+    const match = createAutocompleteMatch();
+    match.suggestTemplate.primaryText = createFormattedString('Content');
+    match.suggestTemplate.secondaryText = null;
+    matchEl.match = match;
+    await microtasksFinished();
+
+    assertEquals('', matchEl.$.secondaryText.textContent);
   });
 });

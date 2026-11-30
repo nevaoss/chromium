@@ -54,8 +54,8 @@ class MODULES_EXPORT AXNodeObject : public AXObject {
 
   ~AXNodeObject() override;
 
-  static std::optional<String> GetCSSAltText(const Element*);
-  static std::optional<String> GetCSSContentText(const Element*);
+  static String GetCSSAltText(const Element*);
+  static String GetCSSContentText(const Element*);
 
   void Trace(Visitor*) const override;
 
@@ -400,7 +400,6 @@ class MODULES_EXPORT AXNodeObject : public AXObject {
       AXRelatedObjectVector* related_objects) const;
 
   String TextAlternativeFromTitleAttribute(
-      const AtomicString& title,
       ax::mojom::blink::NameFrom& name_from,
       NameSources* name_sources,
       bool* found_text_alternative) const;

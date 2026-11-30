@@ -28,7 +28,6 @@
 #include "chrome/browser/android/preferences/autofill/settings_navigation_helper.h"
 #include "chrome/browser/autofill/personal_data_manager_factory.h"
 #include "chrome/browser/autofill/ui/ui_util.h"
-#include "chrome/browser/flags/android/chrome_feature_list.h"
 #include "chrome/browser/keyboard_accessory/android/manual_filling_controller.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/autofill/at_memory_suggestion_controller.h"
@@ -48,6 +47,7 @@
 #include "components/autofill/core/browser/data_model/autofill_ai/entity_type.h"
 #include "components/autofill/core/browser/filling/filling_product.h"
 #include "components/autofill/core/browser/integrators/autofill_ai/autofill_ai_labels.h"
+#include "components/autofill/core/browser/integrators/autofill_ai/metrics/personal_context_metrics.h"
 #include "components/autofill/core/browser/metrics/autofill_metrics_util.h"
 #include "components/autofill/core/browser/suggestions/suggestion_hiding_reason.h"
 #include "components/autofill/core/browser/suggestions/suggestion_type.h"
@@ -959,6 +959,7 @@ bool AutofillKeyboardAccessoryControllerImpl::ShowAutofillAiSuggestionDetails(
 void AutofillKeyboardAccessoryControllerImpl::
     OnAutofillAiSuppressionDialogClosed(const Suggestion& suggestion,
                                         bool confirmed) {
+  LogEntitySuppressionConfirmationDialogResult(confirmed);
   if (!confirmed) {
     return;
   }
@@ -991,11 +992,6 @@ void AutofillKeyboardAccessoryControllerImpl::
 void AutofillKeyboardAccessoryControllerImpl::OpenSettingsForEntityType(
     int32_t entity_type) {
   if (!web_contents_) {
-    return;
-  }
-  if (!base::FeatureList::IsEnabled(
-          chrome::android::kYourSavedInfoSettingsPageAndroid)) {
-    ShowAutofillProfileSettings(web_contents_.get());
     return;
   }
   std::optional<EntityTypeName> safe_type = ToSafeEntityTypeName(entity_type);
@@ -1122,11 +1118,7 @@ void AutofillKeyboardAccessoryControllerImpl::
     std::rotate(suggestions_.begin(), it, it + 1);
   }
 
-  labels_.clear();
-  labels_.reserve(suggestions_.size());
-  for (const Suggestion& suggestion : suggestions_) {
-    labels_.push_back(CreateLabel(suggestion));
-  }
+  labels_ = base::ToVector(suggestions_, &CreateLabel);
 }
 
 bool AutofillKeyboardAccessoryControllerImpl::HandleKeyPressEvent(

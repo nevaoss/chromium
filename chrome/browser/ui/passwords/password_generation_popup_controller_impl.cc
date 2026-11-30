@@ -39,6 +39,7 @@
 #include "components/password_manager/core/browser/password_generation_frame_helper.h"
 #include "components/password_manager/core/browser/password_manager.h"
 #include "components/password_manager/core/browser/password_manager_driver.h"
+#include "components/password_manager/core/browser/password_string.h"
 #include "components/signin/public/base/consent_level.h"
 #include "components/signin/public/identity_manager/identity_manager.h"
 #include "components/strings/grit/components_strings.h"
@@ -70,7 +71,7 @@ class PasswordGenerationPopupControllerImpl::KeyPressRegistrator {
 
   void RegisterKeyPressHandler(
       content::RenderWidgetHost::KeyPressEventCallback handler) {
-    DCHECK(callback_.is_null());
+    CHECK(callback_.is_null(), base::NotFatalUntil::M162);
     content::RenderWidgetHostView* view = GetView();
     if (!view) {
       return;
@@ -264,7 +265,7 @@ void PasswordGenerationPopupControllerImpl::PasswordAccepted() {
     // See https://crbug.com/40053471 for when `driver_` might be null due to a
     // compromised renderer.
     driver_->GeneratedPasswordAccepted(form_data_, generation_element_id_,
-                                       current_generated_password_);
+                                       current_generated_password_.value());
   }
   // |this| can be destroyed here because GeneratedPasswordAccepted pops up
   // another UI and generates some event to close the dropdown.
@@ -298,11 +299,17 @@ void PasswordGenerationPopupControllerImpl::GeneratePasswordValue(
   }
 }
 
-void PasswordGenerationPopupControllerImpl::Show(GenerationUIState state,
+bool PasswordGenerationPopupControllerImpl::Show(GenerationUIState state,
                                                  bool is_manually_triggered) {
   CHECK(!current_generated_password_.empty());
+  if (!driver_) {
+    HideImpl();
+    return false;
+  }
+
   state_ = state;
   selected_element_ = PasswordGenerationPopupElement::kNone;
+  base::WeakPtr<PasswordGenerationPopupControllerImpl> weak_this = GetWeakPtr();
 
   if (base::FeatureList::IsEnabled(
           password_manager::features::
@@ -310,22 +317,20 @@ void PasswordGenerationPopupControllerImpl::Show(GenerationUIState state,
     content::WebContents* web_contents = GetWebContents();
     if (!web_contents || autofill::IsPointerLocked(web_contents)) {
       HideImpl();
-      return;
+      return false;
     }
 
     // Block tab fullscreen to prevent UI spoofing. The block will be released
     // when `this` is destroyed.
     if (!fullscreen_blocker_) {
-      base::WeakPtr<PasswordGenerationPopupControllerImpl> weak_this =
-          GetWeakPtr();
       std::optional<base::ScopedClosureRunner> fullscreen_blocker =
           web_contents->ForSecurityDropFullscreen(display::kInvalidDisplayId);
       if (!weak_this) {
-        return;
+        return false;
       }
-      if (!fullscreen_blocker) {
+      if (!fullscreen_blocker || !driver_) {
         HideImpl();
-        return;
+        return false;
       }
       fullscreen_blocker_ = std::move(*fullscreen_blocker);
     }
@@ -337,7 +342,7 @@ void PasswordGenerationPopupControllerImpl::Show(GenerationUIState state,
     // Treat popup as being hidden if creation fails.
     if (!view_) {
       HideImpl();
-      return;
+      return false;
     }
     key_press_handler_manager_->RegisterKeyPressHandler(base::BindRepeating(
         [](base::WeakPtr<PasswordGenerationPopupControllerImpl> weak_this,
@@ -347,35 +352,51 @@ void PasswordGenerationPopupControllerImpl::Show(GenerationUIState state,
         GetWeakPtr()));
     if (!view_->Show()) {
       // The instance is deleted after this point.
-      return;
+      return false;
     }
   } else {
     view_->UpdateState();
     if (!view_->UpdateBoundsAndRedrawPopup()) {
       // The instance is deleted after this point.
-      return;
+      return false;
     }
+  }
+
+  if (!weak_this) {
+    return false;
+  }
+  if (!driver_) {
+    HideImpl();
+    return false;
   }
 
   // Preview password on show in generation state.
   if (state_ == kOfferGeneration) {
-    driver_->PreviewGenerationSuggestion(current_generated_password_);
+    driver_->PreviewGenerationSuggestion(current_generated_password_.value());
 
     // When manually triggered, e.g. via context menu, select the accept button
     // on show so that focus enters the popup immediately without requiring
     // arrow keys first.
     if (is_manually_triggered) {
       SelectElement(PasswordGenerationPopupElement::kAcceptButton);
+      if (!weak_this) {
+        return false;
+      }
+      if (!driver_) {
+        HideImpl();
+        return false;
+      }
     }
   }
 
   if (observer_) {
     observer_->OnPopupShown(state_);
   }
+  return true;
 }
 
 void PasswordGenerationPopupControllerImpl::UpdateGeneratedPassword(
-    std::u16string new_password) {
+    password_manager::PasswordString new_password) {
   current_generated_password_ = std::move(new_password);
   if (view_) {
     view_->UpdateGeneratedPasswordValue();
@@ -499,7 +520,8 @@ bool PasswordGenerationPopupControllerImpl::cancel_button_selected() const {
   return selected_element_ == PasswordGenerationPopupElement::kCancelButton;
 }
 
-const std::u16string& PasswordGenerationPopupControllerImpl::password() const {
+const password_manager::PasswordString&
+PasswordGenerationPopupControllerImpl::password() const {
   return current_generated_password_;
 }
 

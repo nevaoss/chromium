@@ -3,6 +3,7 @@
     "android_static_analysis": "off",
     "dcheck_always_on": false,
     "debuggable_apks": true,
+    "enable_jni_multiplexing": false,
     "enable_r8_tracerefs": true,
     "ffmpeg_branding": "ChromeOS",
     "is_asan": true,
@@ -15,7 +16,6 @@
     "target_cpu": "x64",
     "target_os": "android",
     "use_libfuzzer": true,
-    "use_reclient": false,
     "use_remoteexec": true,
     "use_siso": true
   }

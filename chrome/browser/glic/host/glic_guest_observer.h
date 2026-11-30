@@ -56,7 +56,8 @@ class GlicGuestObserver
     ~Metrics();
 
     void DidFinishNavigation(content::NavigationHandle* navigation_handle);
-    void DocumentOnLoadCompletedInPrimaryMainFrame();
+    void DocumentOnLoadCompletedInPrimaryMainFrame(
+        content::WebContents* web_contents);
 
    private:
     const base::TimeTicks creation_time_ = base::TimeTicks::Now();
@@ -70,6 +71,7 @@ class GlicGuestObserver
 
   void MaybeEnableMojoJsBindings(content::NavigationHandle* navigation_handle);
   void MaybeSetBackgroundColor(content::RenderFrameHost* render_frame_host);
+  void MaybeUpdateTopLevelScreenInfo();
 
   WEB_CONTENTS_USER_DATA_KEY_DECL();
 

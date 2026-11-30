@@ -10,6 +10,7 @@
 #include "chrome/browser/ui/browser_window.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/bubble_anchor_util.h"
+#include "chrome/browser/ui/location_bar/location_bar_override_data.h"
 #include "chrome/browser/ui/views/frame/app_menu_button.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/picture_in_picture_browser_frame_view.h"
@@ -21,7 +22,6 @@
 #include "chrome/browser/ui/views/toolbar/app_menu_control.h"
 #include "chrome/browser/ui/views/toolbar/toolbar_view.h"
 #include "chrome/browser/ui/webui/webui_embedding_context.h"
-#include "components/content_settings/core/common/features.h"
 #include "components/payments/core/features.h"
 #include "ui/base/interaction/element_highlighter.h"
 #include "ui/views/bubble/bubble_border.h"
@@ -39,9 +39,7 @@ AnchorConfiguration GetPageInfoAnchorConfiguration(
   auto* location_bar_view =
       browser_view ? browser_view->GetLocationBarView() : nullptr;
 
-  if (base::FeatureList::IsEnabled(
-          content_settings::features::kLeftHandSideActivityIndicators) &&
-      location_bar_view) {
+  if (location_bar_view) {
     auto* permission_dashboard_view =
         location_bar_view->permission_dashboard_view();
 
@@ -77,8 +75,7 @@ AnchorConfiguration GetPageInfoAnchorConfiguration(
     }
   }
 
-  if (anchor == Anchor::kLocationBar &&
-      browser_view->GetIsPictureInPictureType()) {
+  if (anchor == Anchor::kLocationBar && browser_view->GetIsFloatingType()) {
     auto* frame_view = static_cast<PictureInPictureBrowserFrameView*>(
         browser_view->browser_widget()->GetFrameView());
     return {views::BubbleAnchor(frame_view->GetLocationIconView()),
@@ -130,7 +127,7 @@ AnchorConfiguration GetPermissionPromptBubbleAnchorConfiguration(
           : webui::GetBrowserWindowInterface(web_contents);
   if (browser) {
     LocationBar* location_bar =
-        BrowserWindow::FromBrowser(browser)->GetLocationBar();
+        location_bar::GetLocationBarForWebContents(web_contents);
     ChipController* chip_controller =
         location_bar ? location_bar->GetChipController() : nullptr;
     if (chip_controller && chip_controller->IsPermissionPromptChipVisible()) {
@@ -138,6 +135,16 @@ AnchorConfiguration GetPermissionPromptBubbleAnchorConfiguration(
         return *chip_anchor;
       }
     }
+    if (location_bar && location_bar->IsDrawn() &&
+        location_bar::LocationBarOverrideData::FromWebContents(web_contents)) {
+      if (ui::TrackedElement* element = location_bar->GetAnchorOrNull()) {
+        return {views::BubbleAnchor(element), std::nullopt,
+                views::BubbleBorder::TOP_LEFT};
+      }
+    }
+    // TODO(crbug.com/565828687): Clean up location bar anchor resolution so
+    // there is a single source of truth between this and
+    // `GetPageInfoAnchorConfiguration()`.
     return GetPageInfoAnchorConfiguration(browser);
   }
 
@@ -180,7 +187,8 @@ AnchorConfiguration GetAppMenuAnchorConfiguration(
 gfx::Rect GetPageInfoAnchorRect(BrowserWindowInterface* browser) {
   // GetPageInfoAnchorConfiguration()'s anchor should be preferred if
   // available.
-  DCHECK(GetPageInfoAnchorConfiguration(browser).anchor.IsNull());
+  CHECK(GetPageInfoAnchorConfiguration(browser).anchor.IsNull(),
+        base::NotFatalUntil::M162);
 
   BrowserView* browser_view = BrowserView::GetBrowserViewForBrowser(browser);
   // Get position in view (taking RTL UI into account).

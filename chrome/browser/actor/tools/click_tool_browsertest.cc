@@ -13,6 +13,7 @@
 #include "base/test/test_future.h"
 #include "base/test/test_timeouts.h"
 #include "base/values.h"
+#include "chrome/browser/actor/actor_surface_handle.h"
 #include "chrome/browser/actor/actor_test_util.h"
 #include "chrome/browser/actor/tools/click_tool_request.h"
 #include "chrome/browser/actor/tools/tool_request.h"
@@ -1309,7 +1310,7 @@ IN_PROC_BROWSER_TEST_F(
   for (const PageTarget& target : invalid_targets) {
     SCOPED_TRACE(target.index());
     std::unique_ptr<ToolRequest> action = std::make_unique<ClickToolRequest>(
-        active_tab()->GetHandle(), target,
+        ActorSurfaceHandle::From(active_tab()->GetHandle()), target,
         mojom::ClickType::kLeftOnOccludedTarget, mojom::ClickCount::kSingle);
     ActResultFuture result;
     actor_task().Act(ToRequestList(action), result.GetCallback());
@@ -1497,8 +1498,8 @@ IN_PROC_BROWSER_TEST_F(ActorClickToolValidationBrowserTest,
   // the last snapshot.
   GetPageApc();
 
-  std::optional<int> button_id =
-      GetDOMNodeIdFromSubframe(*main_frame(), "#iframe", "button#clickable");
+  std::optional<int> button_id = GetDOMNodeIdFromLocalSubframe(
+      *main_frame(), "#iframe", "button#clickable");
   ASSERT_TRUE(button_id);
 
   std::unique_ptr<ToolRequest> action =
@@ -1565,7 +1566,7 @@ IN_PROC_BROWSER_TEST_F(ActorClickToolValidationBrowserTest,
   ASSERT_FALSE(subframe->IsCrossProcessSubframe());
 
   std::optional<int> target_id =
-      GetDOMNodeIdFromSubframe(*main_frame(), "#iframe", "#target");
+      GetDOMNodeIdFromLocalSubframe(*main_frame(), "#iframe", "#target");
   ASSERT_TRUE(target_id);
 
   // Subframe rejection runs before APC lookup, so no snapshot is needed.

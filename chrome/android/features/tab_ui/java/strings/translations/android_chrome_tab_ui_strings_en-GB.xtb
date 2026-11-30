@@ -61,6 +61,7 @@
 <translation id="2539705006853443997">{TABS_COUNT,plural, =1{Collapse <ph name="TABS_COUNT_ONE" /> tab.}other{Collapse tab group with <ph name="TABS_COUNT_MANY" /> tabs.}}</translation>
 <translation id="2569352796411618312">Suggestion: <ph name="NUMBER_OF_TABS" /> of your tabs haven't been used lately. Close them?</translation>
 <translation id="257674075312929031">Group</translation>
+<translation id="2628148780487543078">Also close pinned tabs</translation>
 <translation id="2660792762186871190">{NUMBER_OF_TABS,plural, =1{Restore and open tab group with <ph name="TABS_COUNT_ONE" /> tab, colour <ph name="COLOR_NAME" />.}other{Restore and open tab group with <ph name="TABS_COUNT_MANY" /> tabs, colour <ph name="COLOR_NAME" />.}}</translation>
 <translation id="2662028055331606429"><ph name="CURRENT_RATING" />/<ph name="RATING_BASELINE" /> rating</translation>
 <translation id="266935134738038806">Visit site</translation>
@@ -82,6 +83,7 @@
 <translation id="3051031624272448591">You can always get them back in history</translation>
 <translation id="3052964831964880138"><ph name="PRICE_DROP" /> price drop on <ph name="PRODUCT_NAME" /></translation>
 <translation id="3078350928901129212"><ph name="COLOR_NAME" /> tab group colour icon</translation>
+<translation id="3096105664636633011">Resize vertical tab rail</translation>
 <translation id="311432875115153175">Tab group list closed</translation>
 <translation id="3152596030350326139">Show tabs horizontally</translation>
 <translation id="31806439105337256">Show tabs vertically</translation>

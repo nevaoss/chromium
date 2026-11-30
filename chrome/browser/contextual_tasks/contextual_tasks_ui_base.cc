@@ -4,9 +4,18 @@
 
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_base.h"
 
+#include <optional>
+#include <string_view>
+
+#include "base/functional/bind.h"
+#include "base/memory/ref_counted_memory.h"
+#include "base/memory/weak_ptr.h"
 #include "base/strings/strcat.h"
+#include "base/strings/string_util.h"
 #include "chrome/browser/autocomplete/aim_eligibility_service_factory.h"
 #include "chrome/browser/contextual_search/contextual_search_web_contents_helper.h"
+#include "chrome/browser/contextual_tasks/contextual_tasks_context_service_factory.h"
+#include "chrome/browser/contextual_tasks/contextual_tasks_internals_page_handler.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_panel_controller.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_permission_controller.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_side_panel_coordinator.h"
@@ -16,14 +25,17 @@
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_service_factory.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_utils.h"
 #include "chrome/browser/contextual_tasks/entry_point_eligibility_manager.h"
+#include "chrome/browser/optimization_guide/optimization_guide_keyed_service_factory.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/profiles/profile_avatar_icon_util.h"
 #include "chrome/browser/signin/identity_manager_factory.h"
 #include "chrome/browser/tab_list/tab_list_interface.h"
+#include "chrome/browser/ui/browser_element_identifiers.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
 #include "chrome/browser/ui/webui/webui_embedding_context.h"
+#include "chrome/common/pref_names.h"
 #include "chrome/common/webui_url_constants.h"
 #include "chrome/grit/branded_strings.h"
 #include "chrome/grit/contextual_tasks_resources.h"
@@ -34,6 +46,7 @@
 #include "components/contextual_tasks/public/features.h"
 #include "components/omnibox/browser/aim_eligibility_service.h"
 #include "components/omnibox/common/composebox_features.h"
+#include "components/prefs/pref_service.h"
 #include "components/signin/public/identity_manager/account_info.h"
 #include "components/signin/public/identity_manager/identity_manager.h"
 #include "components/strings/grit/components_strings.h"
@@ -44,9 +57,11 @@
 #include "content/public/browser/web_ui_controller.h"
 #include "content/public/browser/web_ui_data_source.h"
 #include "extensions/buildflags/buildflags.h"
+#include "google_apis/gaia/gaia_id.h"
 #include "mojo/public/mojom/base/error.mojom.h"
 #include "services/network/public/mojom/content_security_policy.mojom.h"
-#include "third_party/lens_server_proto/aim_communication.pb.h"
+#include "third_party/lens_server_proto/search_communication.pb.h"
+#include "ui/base/device_form_factor.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/base/ui_base_features.h"
@@ -60,16 +75,21 @@
 #include "chrome/grit/contextual_tasks_extension_resources.h"
 #include "chrome/grit/contextual_tasks_extension_resources_map.h"
 #if !BUILDFLAG(IS_ANDROID)
-#include "chrome/browser/contextual_tasks/contextual_tasks_extension_handler.h"
+#include "chrome/browser/contextual_tasks/contextual_tasks_web_contents_user_data.h"
 #endif
 #endif
 
 #if !BUILDFLAG(IS_ANDROID)
 #include "chrome/browser/ui/actions/chrome_action_id.h"
 #include "chrome/browser/ui/toolbar/pinned_toolbar/pinned_toolbar_actions_model.h"
+#include "chrome/browser/ui/user_education/browser_user_education_interface.h"
+#include "chrome/browser/ui/views/permissions/chip/permission_chip_view.h"
+#include "chrome/browser/ui/webui/theme_source.h"
 #include "chrome/browser/ui/webui/webui_toolbar/webui_toolbar_layout_css_helper.h"
 #include "chrome/grit/webui_toolbar_shared_resources.h"
 #include "chrome/grit/webui_toolbar_shared_resources_map.h"
+#include "components/contextual_tasks/public/prefs.h"
+#include "components/feature_engagement/public/feature_constants.h"
 #endif
 
 #if !BUILDFLAG(ENABLE_EXTENSIONS_CORE)
@@ -81,6 +101,8 @@ namespace contextual_tasks {
 namespace {
 
 constexpr char kMyActivityUrl[] = "https://myactivity.google.com/myactivity";
+constexpr std::string_view kProfileAvatarPathPrefix =
+    "profile-avatar.png?gaia_id=";
 
 void OpenUrlWithDisposition(Profile* profile,
                             const GURL& url,
@@ -94,6 +116,13 @@ void OpenUrlWithDisposition(Profile* profile,
 
 GURL GetProfileAvatarUrl(Profile* profile, const GURL& url) {
   if (auto* identity_manager = IdentityManagerFactory::GetForProfile(profile)) {
+    // Check if user is signed into Chrome. If so, hide the avatar as it is
+    // duplicative with the one in top Chrome.
+    if (identity_manager->HasPrimaryAccount(signin::ConsentLevel::kSignin)) {
+      return GURL();
+    }
+    // If the user is not signed into Chrome, but signed into Google.com,
+    // return cached avatar (if available; otherwise return generic).
     std::optional<gaia::ListedAccount> account =
         contextual_tasks::GetAccountFromCookieJar(identity_manager, url);
     if (account.has_value() && !account->signed_out && account->valid) {
@@ -101,12 +130,55 @@ GURL GetProfileAvatarUrl(Profile* profile, const GURL& url) {
           identity_manager->FindExtendedAccountInfoByGaiaId(account->gaia_id);
       if (!extended_info.IsEmpty() &&
           extended_info.GetAvatarImage().has_value()) {
-        return GURL(webui::GetBitmapDataUrl(
-            extended_info.GetAvatarImage()->AsBitmap()));
+        return GURL(base::StrCat({chrome::kChromeUIContextualTasksURL,
+                                  kProfileAvatarPathPrefix,
+                                  account->gaia_id.ToString()}));
+      }
+      return GURL(profiles::GetPlaceholderAvatarIconUrl());
+    }
+  }
+  // If the user is fully signed out in Google + Chrome, do not show the
+  // avatar.
+  return GURL();
+}
+
+// `WebUIDataSource::SetRequestFilter` only supports a single filter callback
+// pair, so `ShouldHandleContextualTasksRequest` and
+// `HandleContextualTasksRequest` multiplex both `WebUIToolbarLayoutCssHelper`
+// and `kProfileAvatarPathPrefix` requests.
+bool ShouldHandleContextualTasksRequest(const std::string& path) {
+#if !BUILDFLAG(IS_ANDROID)
+  if (WebUIToolbarLayoutCssHelper::ShouldHandleRequest(path)) {
+    return true;
+  }
+#endif
+  return base::StartsWith(path, kProfileAvatarPathPrefix);
+}
+
+void HandleContextualTasksRequest(
+    const base::WeakPtr<Profile>& profile,
+    const std::string& path,
+    content::WebUIDataSource::GotDataCallback callback) {
+#if !BUILDFLAG(IS_ANDROID)
+  if (WebUIToolbarLayoutCssHelper::ShouldHandleRequest(path)) {
+    WebUIToolbarLayoutCssHelper::HandleRequest(path, std::move(callback));
+    return;
+  }
+#endif
+  scoped_refptr<base::RefCountedMemory> png_bytes;
+  if (profile) {
+    if (auto* identity_manager =
+            IdentityManagerFactory::GetForProfile(profile.get())) {
+      GaiaId gaia_id(path.substr(kProfileAvatarPathPrefix.size()));
+      AccountInfo extended_info =
+          identity_manager->FindExtendedAccountInfoByGaiaId(gaia_id);
+      if (!extended_info.IsEmpty() &&
+          extended_info.GetAvatarImage().has_value()) {
+        png_bytes = extended_info.GetAvatarImage()->As1xPNGBytes();
       }
     }
   }
-  return GURL(profiles::GetPlaceholderAvatarIconUrl());
+  std::move(callback).Run(std::move(png_bytes));
 }
 
 }  // namespace
@@ -116,13 +188,33 @@ ContextualTasksUIBase::ContextualTasksUIBase(content::WebUI* web_ui)
                               /*enable_chrome_send=*/true,
                               /*enable_chrome_histograms=*/true) {
 #if !BUILDFLAG(IS_ANDROID)
-  if (contextual_tasks::IsContextualTasksPinButtonInToolbarEnabled()) {
-    Profile* profile = GetProfile();
+  Profile* profile = GetProfile();
+  if (contextual_tasks::EntryPointEligibilityManager::IsPinningEligible(
+          profile)) {
     if (auto* model = PinnedToolbarActionsModel::Get(profile)) {
       pinned_toolbar_actions_model_observation_.Observe(model);
     }
   }
 #endif
+
+  std::vector<ui::ElementIdentifier> tracked_element_ids = {
+      ContextualTasksUI::kSmartTabSharingMenuItemElementId,
+      kContextualTasksWebUIPinButtonElementId,
+      kContextualTasksWebUIToolbarElementId,
+      kContextualTasksWebUIOverflowMenuElementId,
+      kContextualTasksWebUIOverflowMenuPinButtonElementId,
+      kContextualTasksSuperGButtonElementId,
+      // `<contextual-tasks-context-library>` also mounts directly inside
+      // `chrome://contextual-tasks` (pre-rearchitecture `app.ts` and WebUI
+      // Mocha tests), not only in the component extension subframe.
+      kContextualTasksFaviconsElementId};
+#if !BUILDFLAG(IS_ANDROID)
+  tracked_element_ids.push_back(
+      PermissionChipView::kPermissionRequestChipElementId);
+  tracked_element_ids.push_back(PermissionChipView::kIndicatorChipElementId);
+#endif
+  ui::TrackedElementHandlerDocumentSingleton::Register(
+      this, std::move(tracked_element_ids));
 }
 
 ContextualTasksUIBase::~ContextualTasksUIBase() = default;
@@ -180,8 +272,18 @@ content::WebUIDataSource* ContextualTasksUIBase::RegisterWebUIDataSource(
     Profile* profile) {
   content::WebUIDataSource* source = content::WebUIDataSource::CreateAndAdd(
       profile, chrome::kChromeUIContextualTasksHost);
-  webui::SetupWebUIDataSource(source, kContextualTasksResources,
-                              IDR_CONTEXTUAL_TASKS_CONTEXTUAL_TASKS_HTML);
+  if (contextual_tasks::IsContextualTasksSidePanelRearchitectureEnabled()) {
+    webui::SetJSModuleDefaults(source);
+    webui::EnableTrustedTypesCSP(source);
+    for (const auto& resource : kContextualTasksResources) {
+      if (std::string_view(resource.path) != "contextual_tasks.html") {
+        source->AddResourcePath(resource.path, resource.id);
+      }
+    }
+  } else {
+    webui::SetupWebUIDataSource(source, kContextualTasksResources,
+                                IDR_CONTEXTUAL_TASKS_CONTEXTUAL_TASKS_HTML);
+  }
 
   source->OverrideContentSecurityPolicy(
       network::mojom::CSPDirectiveName::ChildSrc,
@@ -203,9 +305,13 @@ content::WebUIDataSource* ContextualTasksUIBase::RegisterWebUIDataSource(
 #endif
 
 #if !BUILDFLAG(IS_ANDROID)
+  content::URLDataSource::Add(profile, std::make_unique<ThemeSource>(profile));
   source->AddResourcePaths(kWebuiToolbarSharedResources);
-  WebUIToolbarLayoutCssHelper::SetAsRequestFilter(source);
 #endif
+  source->SetRequestFilter(
+      base::BindRepeating(&ShouldHandleContextualTasksRequest),
+      base::BindRepeating(&HandleContextualTasksRequest,
+                          profile->GetWeakPtr()));
 
   source->AddResourcePath(
       "internals",
@@ -259,6 +365,9 @@ base::DictValue ContextualTasksUIBase::GetContextualTasksLoadTimeData(
       contextual_tasks::EntryPointEligibilityManager::IsPinningEligible(
           profile);
   dict.Set("enablePinButton", is_pinning_eligible);
+  dict.Set("enablePinButtonOnSrp",
+           is_pinning_eligible &&
+               contextual_tasks::IsContextualTasksPinButtonOnSrpEnabled());
   dict.Set(
       "isSidePanelPinned",
       is_pinning_eligible && contextual_tasks::GetEffectivePinState(profile));
@@ -294,6 +403,17 @@ base::DictValue ContextualTasksUIBase::GetContextualTasksLoadTimeData(
   dict.Set("expandButtonEnabled", false);
   dict.Set("profileAvatarUrl", GetProfileAvatarUrl(profile, GURL()).spec());
 
+  dict.Set("isSmallDeviceFormFactor",
+           ui::GetDeviceFormFactor() == ui::DEVICE_FORM_FACTOR_PHONE);
+#if BUILDFLAG(IS_ANDROID)
+  dict.Set("isUserFeedbackAllowed",
+           profile->GetPrefs()->GetBoolean(prefs::kUserFeedbackAllowed));
+#else
+  dict.Set("isUserFeedbackAllowed", true);
+#endif
+  dict.Set("contextualTasksUnboundedMenuEnabled",
+           contextual_tasks::IsContextualTasksUnboundedMenuEnabled());
+
   return dict;
 }
 
@@ -306,8 +426,9 @@ void ContextualTasksUIBase::CreatePageHandler(
   toolbar_page_.Bind(std::move(page));
   toolbar_page_handler_receiver_.Bind(std::move(page_handler));
 #if !BUILDFLAG(IS_ANDROID)
-  if (contextual_tasks::IsContextualTasksPinButtonInToolbarEnabled()) {
-    Profile* profile = GetProfile();
+  Profile* profile = GetProfile();
+  if (contextual_tasks::EntryPointEligibilityManager::IsPinningEligible(
+          profile)) {
     if (auto* model = PinnedToolbarActionsModel::Get(profile)) {
       if (!pinned_toolbar_actions_model_observation_.IsObserving()) {
         pinned_toolbar_actions_model_observation_.Observe(model);
@@ -330,11 +451,12 @@ void ContextualTasksUIBase::CreatePageHandler(
 }
 
 void ContextualTasksUIBase::PinSidePanel() {
-  if (!contextual_tasks::IsContextualTasksPinButtonInToolbarEnabled()) {
-    return;
-  }
 #if !BUILDFLAG(IS_ANDROID)
   Profile* profile = GetProfile();
+  if (!contextual_tasks::EntryPointEligibilityManager::IsPinningEligible(
+          profile)) {
+    return;
+  }
   if (auto* model = PinnedToolbarActionsModel::Get(profile)) {
     model->UpdatePinnedState(kActionSidePanelShowContextualTasks, true);
   }
@@ -342,11 +464,12 @@ void ContextualTasksUIBase::PinSidePanel() {
 }
 
 void ContextualTasksUIBase::UnpinSidePanel() {
-  if (!contextual_tasks::IsContextualTasksPinButtonInToolbarEnabled()) {
-    return;
-  }
 #if !BUILDFLAG(IS_ANDROID)
   Profile* profile = GetProfile();
+  if (!contextual_tasks::EntryPointEligibilityManager::IsPinningEligible(
+          profile)) {
+    return;
+  }
   if (auto* model = PinnedToolbarActionsModel::Get(profile)) {
     model->UpdatePinnedState(kActionSidePanelShowContextualTasks, false);
   }
@@ -359,7 +482,7 @@ void ContextualTasksUIBase::OpenMyActivityUi() {
     return;
   }
   OpenUrlWithDisposition(GetProfile(), GURL(kMyActivityUrl),
-                         WindowOpenDisposition::NEW_FOREGROUND_TAB, browser);
+                         WindowOpenDisposition::kNewForegroundTab, browser);
 }
 
 void ContextualTasksUIBase::OpenOverflowMenuHelpUi() {
@@ -370,7 +493,7 @@ void ContextualTasksUIBase::OpenOverflowMenuHelpUi() {
   OpenUrlWithDisposition(
       GetProfile(),
       GURL(contextual_tasks::GetContextualTasksOverflowMenuHelpUrl()),
-      WindowOpenDisposition::NEW_FOREGROUND_TAB, browser);
+      WindowOpenDisposition::kNewForegroundTab, browser);
 }
 
 void ContextualTasksUIBase::OpenFeedbackUi() {
@@ -400,15 +523,14 @@ void ContextualTasksUIBase::MoveTaskUiToNewTab() {
 
 void ContextualTasksUIBase::ShowThreadHistory() {
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE) && !BUILDFLAG(IS_ANDROID)
-  lens::ClientToAimMessage message;
-  message.mutable_open_threads_view()->mutable_payload();
+  lens::ClientToSearchMessage message;
+  message.mutable_open_threads_view();
 
   if (auto* panel_controller = GetPanelController()) {
     if (auto* active_contents = panel_controller->GetActiveWebContents()) {
-      if (auto* extension_handler =
-              ContextualTasksExtensionHandler::FromWebContents(
-                  active_contents)) {
-        extension_handler->PostAimMessage(message);
+      if (auto* user_data = ContextualTasksWebContentsUserData::FromWebContents(
+              active_contents)) {
+        user_data->PostSearchMessage(message);
       }
     }
   }
@@ -418,9 +540,11 @@ void ContextualTasksUIBase::ShowThreadHistory() {
 #if !BUILDFLAG(IS_ANDROID)
 void ContextualTasksUIBase::OnActionsChanged() {
   if (auto* toolbar_page = GetToolbarPageRemote()) {
+    Profile* profile = GetProfile();
     bool effective_pin_state =
-        contextual_tasks::IsContextualTasksPinButtonInToolbarEnabled() &&
-        contextual_tasks::GetEffectivePinState(GetProfile());
+        contextual_tasks::EntryPointEligibilityManager::IsPinningEligible(
+            profile) &&
+        contextual_tasks::GetEffectivePinState(profile);
     toolbar_page->OnSidePanelPinStateChanged(effective_pin_state);
   }
 }
@@ -483,6 +607,18 @@ void ContextualTasksUIBase::CreateNewThread() {
     return;
   }
 
+  // When scoped to the tab, start the new thread in a new task for the active
+  // tab only, so that other tabs sharing the task keep their thread.
+  if (contextual_tasks::ShouldScopeSidePanelStateToTab()) {
+    if (GetWebUIWebContents() != panel_controller->GetToolbarWebContents()) {
+      return;
+    }
+    if (panel_controller->MoveActiveTabToNewThreadIfShared()) {
+      SetThreadTitle(std::nullopt);
+      return;
+    }
+  }
+
   std::optional<base::Uuid> task_id;
   if (auto current_task = panel_controller->GetCurrentTask()) {
     task_id = current_task->GetTaskId();
@@ -509,10 +645,54 @@ void ContextualTasksUIBase::CreateNewThread() {
 }
 
 void ContextualTasksUIBase::MaybeTriggerPinningPromo() {
-  // TODO(b/560292506): The AI-Mode precondition uses
-  // ui_service_->IsAiUrl(web_ui_controller_->GetInnerFrameUrl()).
-  // GetInnerFrameUrl() is webview-specific and has no panel-controller
-  // equivalent, so the precondition cannot be evaluated post-rearchitecture.
+#if !BUILDFLAG(IS_ANDROID)
+  auto* panel_controller = GetPanelController();
+  if (!panel_controller || !panel_controller->IsPanelOpenForContextualTask()) {
+    return;
+  }
+
+  Profile* profile = GetProfile();
+  if (!profile) {
+    return;
+  }
+
+  if (!contextual_tasks::IsContextualTasksPinningV2Enabled() ||
+      !contextual_tasks::EntryPointEligibilityManager::IsPinningEligible(
+          profile)) {
+    return;
+  }
+
+  if (!IsAiPage()) {
+    return;
+  }
+
+  if (auto* active_contents = panel_controller->GetActiveWebContents()) {
+    if (auto* ui_service = GetUiService();
+        ui_service && ContextualTasksUI::IsZeroState(
+                          active_contents->GetLastCommittedURL(), ui_service)) {
+      return;
+    }
+  }
+
+  if (contextual_tasks::GetEffectivePinState(profile)) {
+    return;
+  }
+
+  int post_onboarding_sessions = profile->GetPrefs()->GetInteger(
+      contextual_tasks::kContextualTasksSessionCountPostOnboarding);
+  if (post_onboarding_sessions <
+      contextual_tasks::GetContextualTasksNumSessionsBeforeRequestPinPromo()) {
+    return;
+  }
+
+  BrowserWindowInterface* browser_window = GetBrowser();
+  if (!browser_window) {
+    return;
+  }
+  BrowserUserEducationInterface::From(browser_window)
+      ->MaybeShowFeaturePromo(
+          feature_engagement::kIPHSidePanelContextualTasksPinnableFeature);
+#endif
 }
 
 void ContextualTasksUIBase::BindInterface(
@@ -535,6 +715,34 @@ void ContextualTasksUIBase::BindInterface(
         pending_receiver) {
   help_bubble_factory_receiver_.reset();
   help_bubble_factory_receiver_.Bind(std::move(pending_receiver));
+}
+
+void ContextualTasksUIBase::BindInterface(
+    mojo::PendingReceiver<contextual_tasks_internals::mojom::
+                              ContextualTasksInternalsPageHandlerFactory>
+        pending_receiver) {
+  contextual_tasks_internals_page_handler_receiver_.reset();
+  contextual_tasks_internals_page_handler_receiver_.Bind(
+      std::move(pending_receiver));
+}
+
+void ContextualTasksUIBase::CreatePageHandler(
+    mojo::PendingRemote<
+        contextual_tasks_internals::mojom::ContextualTasksInternalsPage> page,
+    mojo::PendingReceiver<
+        contextual_tasks_internals::mojom::ContextualTasksInternalsPageHandler>
+        receiver) {
+  Profile* profile = GetProfile();
+  auto* context_service =
+      profile ? ContextualTasksContextServiceFactory::GetForProfile(profile)
+              : nullptr;
+  auto* optimization_guide_keyed_service =
+      profile ? OptimizationGuideKeyedServiceFactory::GetForProfile(profile)
+              : nullptr;
+  contextual_tasks_internals_page_handler_ =
+      std::make_unique<ContextualTasksInternalsPageHandler>(
+          profile, context_service, optimization_guide_keyed_service,
+          std::move(receiver), std::move(page));
 }
 
 void ContextualTasksUIBase::CreateHelpBubbleHandler(

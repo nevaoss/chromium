@@ -949,6 +949,59 @@ suite('Reflow Layouts', () => {
   });
 });
 
+suite('ContainerWidth', () => {
+  setup(async () => {
+    await setUpTest({singleRow: true});
+    await addTiles(8);
+  });
+
+  test('column count follows the container width', async () => {
+    // 700px fits 6 tiles of 112px, so 5 columns.
+    mostVisited.containerWidth = 700;
+    await microtasksFinished();
+    assertTileLength(8);
+    assertHiddenTileLength(3);
+
+    // 10 columns, the maximum for a single row.
+    mostVisited.containerWidth = 1300;
+    await microtasksFinished();
+    assertHiddenTileLength(0);
+
+    // 3 columns, the minimum.
+    mostVisited.containerWidth = 400;
+    await microtasksFinished();
+    assertHiddenTileLength(5);
+  });
+
+  test('switches between the container and window widths', async () => {
+    assertHiddenTileLength(0);
+
+    mostVisited.containerWidth = 400;
+    await microtasksFinished();
+    assertHiddenTileLength(5);
+
+    // The window's width is no longer listened to.
+    await wide();
+    assertHiddenTileLength(5);
+
+    mostVisited.containerWidth = null;
+    await microtasksFinished();
+    await wide();
+    assertHiddenTileLength(0);
+  });
+
+  test('keeps using the container width when singleRow changes', async () => {
+    mostVisited.containerWidth = 700;
+    await microtasksFinished();
+    assertHiddenTileLength(3);
+
+    // 5 columns in 2 rows.
+    mostVisited.singleRow = false;
+    await microtasksFinished();
+    assertHiddenTileLength(0);
+  });
+});
+
 suite('LoggingAndUpdates', () => {
   setup(async () => {
     await setUpTest();
@@ -2359,6 +2412,31 @@ suite('ShortcutsReorder', () => {
     assertTrue(reorderA11yLabel.includes('arrow keys'));
     assertEquals('', tileLink.getAttribute('href'));
     assertEquals(tileLink, mostVisited.shadowRoot?.activeElement);
+  });
+  test('tiles reorder correctly with arrow keys', async () => {
+    document.body.innerHTML = window.trustedTypes!.emptyHTML;
+    await setUpTest({shortcutsReorderEnabled: true});
+    await addTiles(3);
+    const tilesBefore = queryTiles();
+    const firstTitleBefore = tilesBefore[0]!.title;
+    const secondTitleBefore = tilesBefore[1]!.title;
+
+    // Enter reorder mode on the first tile.
+    tilesBefore[0]!.querySelector<HTMLElement>('#actionMenuButton')!.click();
+    await microtasksFinished();
+    $$<HTMLElement>(mostVisited, '#actionMenuReorder').click();
+    await microtasksFinished();
+
+    // Press Right arrow to swap the first and second tiles.
+    tilesBefore[0]!.dispatchEvent(
+        new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}));
+    await microtasksFinished();
+
+    const tilesAfter = queryTiles();
+    // The second tile should now be first, and the first tile should now be
+    // second
+    assertEquals(secondTitleBefore, tilesAfter[0]!.title);
+    assertEquals(firstTitleBefore, tilesAfter[1]!.title);
   });
 });
 

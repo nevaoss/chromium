@@ -4,12 +4,14 @@
 
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_service.h"
 
+#include <algorithm>
 #include <optional>
 
 #include "base/command_line.h"
 #include "base/containers/flat_set.h"
 #include "base/feature_list.h"
 #include "base/logging.h"
+#include "base/memory/weak_ptr.h"
 #include "base/metrics/histogram_functions.h"
 #include "base/metrics/user_metrics.h"
 #include "base/metrics/user_metrics_action.h"
@@ -240,6 +242,7 @@ EntrypointSource ConvertContextualSearchSourceToEntrypointSource(
       return EntrypointSource::kFromNewTabPage;
     case contextual_search::ContextualSearchSource::kLens:
       return EntrypointSource::kFromLens;
+    case contextual_search::ContextualSearchSource::kContextualCue:
     case contextual_search::ContextualSearchSource::kContextualTasks:
       // This shouldn't happen but is it does - just fall through to say it's
       // from web.
@@ -382,7 +385,8 @@ void ContextualTasksUiService::RemoveObserver(Observer* observer) {
 void ContextualTasksUiService::OnNavigationToAiPageIntercepted(
     const GURL& url,
     base::WeakPtr<tabs::TabInterface> source_tab,
-    bool is_to_new_tab) {
+    bool is_to_new_tab,
+    ui::PageTransition transition) {
   OMNIBOX_LOG("nav_trace") << "ContextualTasks navigation trace: "
                               "OnNavigationToAiPageIntercepted called for URL: "
                            << url;
@@ -499,8 +503,14 @@ void ContextualTasksUiService::OnNavigationToAiPageIntercepted(
       OMNIBOX_LOG("nav_trace")
           << "ContextualTasks navigation trace: "
              "OnNavigationToAiPageIntercepted loading in source tab";
-      source_tab->GetContents()->GetController().LoadURLWithParams(
-          content::NavigationController::LoadURLParams(ui_url));
+      content::NavigationController::LoadURLParams load_params(ui_url);
+      // Keep the transition of a new navigation so ActorNavigationThrottle
+      // can confirm user UI navigations. Reloads and history navigations keep
+      // the default.
+      if (ui::PageTransitionIsNewNavigation(transition)) {
+        load_params.transition_type = transition;
+      }
+      source_tab->GetContents()->GetController().LoadURLWithParams(load_params);
       contextual_task_web_contents = source_tab->GetContents();
     } else {
       OMNIBOX_LOG("nav_trace")
@@ -508,7 +518,7 @@ void ContextualTasksUiService::OnNavigationToAiPageIntercepted(
              "OnNavigationToAiPageIntercepted opening in new tab";
       NavigateParams params(profile_, ui_url,
                             ui::PAGE_TRANSITION_AUTO_TOPLEVEL);
-      params.disposition = WindowOpenDisposition::NEW_FOREGROUND_TAB;
+      params.disposition = WindowOpenDisposition::kNewForegroundTab;
 
       Navigate(&params);
       contextual_task_web_contents = params.navigated_or_inserted_contents;
@@ -795,6 +805,29 @@ static bool IsVideoCitation(const GURL& url,
 }
 #endif
 
+namespace {
+
+// Checks if the current URL is a text fragment citation on `tab` associated
+// with `task_id`.
+bool IsTextFragmentCitation(const GURL& url,
+                            tabs::TabInterface* tab,
+                            const base::Uuid& task_id,
+                            ContextualTasksService* service) {
+  if (!tab || !tab->GetContents() ||
+      shared_highlighting::ExtractTextFragments(url.GetRef()).empty()) {
+    return false;
+  }
+  content::WebContents* web_contents = tab->GetContents();
+  std::optional<ContextualTask> task = service->GetContextualTaskForTab(
+      SessionTabHelper::IdForTab(web_contents));
+  return task && task->GetTaskId() == task_id &&
+         shared_highlighting::RemoveFragmentSelectorDirectives(
+             web_contents->GetLastCommittedURL()) ==
+             shared_highlighting::RemoveFragmentSelectorDirectives(url);
+}
+
+}  // namespace
+
 // Checks if the current URL is already open in the tab list. If so, returns a
 // pointer to that tab. If there is no existing tab with the given url, returns
 // nullptr.
@@ -878,6 +911,33 @@ bool ContextualTasksUiService::MaybeHandlePdfCitation(
 #endif
 }
 
+bool ContextualTasksUiService::MaybeHandleTextFragmentCitation(
+    const GURL& url,
+    tabs::TabInterface* tab,
+    const base::Uuid& task_id,
+    BrowserWindowInterface* browser) {
+  if (!IsTextFragmentCitation(url, tab, task_id, contextual_tasks_service_)) {
+    return false;
+  }
+
+  content::WebContents* web_contents = tab->GetContents();
+  if (web_contents->GetPrimaryMainFrame() &&
+      web_contents->GetPrimaryMainFrame()->IsRenderFrameLive()) {
+    std::vector<std::string> fragments =
+        shared_highlighting::ExtractTextFragments(url.GetRef());
+    content::Page& page = web_contents->GetPrimaryPage();
+    companion::TextFinderManager* text_finder_manager =
+        companion::TextFinderManager::GetOrCreateForPage(page);
+    text_finder_manager->CreateTextFinders(
+        fragments,
+        base::BindOnce(&ContextualTasksUiService::OnTextFinderLookupComplete,
+                       weak_ptr_factory_.GetWeakPtr(), tab->GetWeakPtr(), url,
+                       task_id, browser ? browser->GetWeakPtr() : nullptr));
+    return true;
+  }
+  return false;
+}
+
 void ContextualTasksUiService::OnThreadLinkClicked(
     const GURL& url,
     base::Uuid task_id,
@@ -909,7 +969,10 @@ void ContextualTasksUiService::OnThreadLinkClicked(
   if (!tab) {
     tabs::TabInterface* active_tab = tab_list->GetActiveTab();
     if (MaybeHandleVideoCitation(url, active_tab, task_id) ||
-        MaybeHandlePdfCitation(url, active_tab, task_id)) {
+        MaybeHandlePdfCitation(url, active_tab, task_id) ||
+        (contextual_tasks::ShouldOpenNewTabOnSidePanelLinkClick() &&
+         MaybeHandleTextFragmentCitation(url, active_tab, task_id,
+                                         browser.get()))) {
       OMNIBOX_LOG("nav_trace")
           << "ContextualTasks navigation trace: OnThreadLinkClicked "
              "citation handled on active tab";
@@ -958,9 +1021,12 @@ void ContextualTasksUiService::OnThreadLinkClicked(
     OMNIBOX_LOG("nav_trace")
         << "ContextualTasks navigation trace: OnThreadLinkClicked source "
            "is panel, opening in tab";
-    // Attempt to focus an existing tab prior to creating a new one.
+    // Attempt to focus an existing tab prior to creating a new one when the
+    // new-tab-on-link-click behavior is disabled.
     tabs::TabInterface* existing_tab = nullptr;
-    existing_tab = MaybeFocusExistingOpenTab(url, tab_list, task_id);
+    if (!contextual_tasks::ShouldOpenNewTabOnSidePanelLinkClick()) {
+      existing_tab = MaybeFocusExistingOpenTab(url, tab_list, task_id);
+    }
     tabs::TabInterface* active_tab = tab_list->GetActiveTab();
     if (contextual_tasks::IsContextualTasksClobberActiveTabEnabled() &&
         active_tab && active_tab->GetContents()) {
@@ -1162,10 +1228,8 @@ bool ContextualTasksUiService::ShouldAllowNewTabOpen(
     const base::Uuid& task_id) {
   TabListInterface* tab_list =
       browser ? TabListInterface::From(browser) : nullptr;
-#if BUILDFLAG(ENABLE_PDF) || !BUILDFLAG(IS_ANDROID)
   tabs::TabInterface* active_tab =
       tab_list ? tab_list->GetActiveTab() : nullptr;
-#endif
 
 #if BUILDFLAG(ENABLE_PDF)
   if (IsPdfCitation(url, active_tab, task_id, contextual_tasks_service_)) {
@@ -1179,7 +1243,13 @@ bool ContextualTasksUiService::ShouldAllowNewTabOpen(
   }
 #endif
 
-  if (GetExistingTab(url, tab_list, task_id, contextual_tasks_service_)) {
+  if (contextual_tasks::ShouldOpenNewTabOnSidePanelLinkClick()) {
+    if (IsTextFragmentCitation(url, active_tab, task_id,
+                               contextual_tasks_service_)) {
+      return false;
+    }
+  } else if (GetExistingTab(url, tab_list, task_id,
+                            contextual_tasks_service_)) {
     return false;
   }
 
@@ -1492,8 +1562,12 @@ bool ContextualTasksUiService::ShouldAddRequiredSidePanelUrlChanges(
   auto expected_params =
       GetCommonSearchParamsMapForContextualTasks(source_contents);
 
-  // Check if any expected parameter is missing, or if 'cs' (dark mode) or
-  // 'gsc' (side panel) is out of sync.
+  // TODO(crbug.com/536100150): Sync `cs` on Android once
+  // `GetCommonSearchParamsMapForContextualTasks()` supports dark mode there.
+  constexpr bool kSyncDarkModeParam = !BUILDFLAG(IS_ANDROID);
+
+  // Check if any expected parameter is missing, or if `cs` (dark mode) or
+  // `gsc` (side panel) is out of sync.
   for (const auto& [key, value] : expected_params) {
     std::string current_val;
     bool has_key = net::GetValueForKeyInQuery(url, key, &current_val);
@@ -1502,7 +1576,9 @@ bool ContextualTasksUiService::ShouldAddRequiredSidePanelUrlChanges(
           << "ShouldAddRequiredSidePanelUrlChanges: missing param " << key;
       return true;  // Missing parameter -> needs handling.
     }
-    if (key == lens::kChromeSidePanelParameterKey && current_val != value) {
+    if ((key == lens::kChromeSidePanelParameterKey ||
+         (kSyncDarkModeParam && key == "cs")) &&
+        current_val != value) {
       OMNIBOX_LOG("nav_trace")
           << "ShouldAddRequiredSidePanelUrlChanges: " << key
           << " value mismatch";
@@ -1551,18 +1627,26 @@ bool ContextualTasksUiService::AddRequiredSidePanelUrlChanges(
 GURL ContextualTasksUiService::AddRequiredSidePanelUrlChanges(
     const GURL& url,
     content::WebContents* source_contents) {
-  if (!source_contents || !url.SchemeIsHTTPOrHTTPS()) {
+  if (!source_contents || !url.SchemeIsHTTPOrHTTPS() || IsSignInDomain(url) ||
+      GaiaUrls::GetInstance()->gaia_origin().IsSameOriginWith(url) ||
+      net::IsSubdomainOf(url.host(), "accounts.google.com") ||
+      base::StartsWith(url.path(), "/sorry/")) {
     return url;
   }
 
   auto common_params =
       GetCommonSearchParamsMapForContextualTasks(source_contents);
 
+  // TODO(crbug.com/536100150): Sync `cs` on Android once
+  // `GetCommonSearchParamsMapForContextualTasks()` supports dark mode there.
+  constexpr bool kSyncDarkModeParam = !BUILDFLAG(IS_ANDROID);
+
   GURL new_url = url;
   for (const auto& [key, value] : common_params) {
     std::string current_val;
-    // Skip existing keys except 'gsc'.
+    // Skip existing keys except `gsc` and (on desktop) `cs`.
     if (key != lens::kChromeSidePanelParameterKey &&
+        (!kSyncDarkModeParam || key != "cs") &&
         net::GetValueForKeyInQuery(new_url, key, &current_val)) {
       continue;
     }
@@ -1712,7 +1796,10 @@ bool ContextualTasksUiService::HandleCitationClick(
   if (tab_list) {
     tabs::TabInterface* active_tab = tab_list->GetActiveTab();
     if (MaybeHandleVideoCitation(url, active_tab, task_id) ||
-        MaybeHandlePdfCitation(url, active_tab, task_id)) {
+        MaybeHandlePdfCitation(url, active_tab, task_id) ||
+        (contextual_tasks::ShouldOpenNewTabOnSidePanelLinkClick() &&
+         MaybeHandleTextFragmentCitation(url, active_tab, task_id,
+                                         browser_window))) {
       OMNIBOX_LOG("nav_trace")
           << "ContextualTasks HandleCitationClick: citation handled on active "
              "tab";
@@ -1720,8 +1807,12 @@ bool ContextualTasksUiService::HandleCitationClick(
     }
   }
 
+  // TODO(crbug.com/573278089): Scope ShouldHandleCitationClick and
+  // HandleCitationClick strictly to in-place citations on the active tab and
+  // move tab-opening / existing-tab-focusing to
+  // HandleSidePanelExternalNavigation / OpenUrl.
   tabs::TabInterface* existing_tab = nullptr;
-  if (tab_list) {
+  if (tab_list && !contextual_tasks::ShouldOpenNewTabOnSidePanelLinkClick()) {
     existing_tab = MaybeFocusExistingOpenTab(url, tab_list, task_id);
   }
 
@@ -1767,8 +1858,8 @@ bool ContextualTasksUiService::HandleCitationClick(
     return true;
   }
 
-  if (url_params.disposition == WindowOpenDisposition::CURRENT_TAB) {
-    url_params.disposition = WindowOpenDisposition::NEW_FOREGROUND_TAB;
+  if (url_params.disposition == WindowOpenDisposition::kCurrentTab) {
+    url_params.disposition = WindowOpenDisposition::kNewForegroundTab;
   }
 
   OMNIBOX_LOG("nav_trace")
@@ -1836,7 +1927,7 @@ bool ContextualTasksUiService::HandleLensNavigation(
   // mode query, and not shopping mode), and the navigation was not explicitly
   // requested in a new window/tab:
   if (IsValidSearchResultsPage(url) &&
-      url_params.disposition == WindowOpenDisposition::CURRENT_TAB &&
+      url_params.disposition == WindowOpenDisposition::kCurrentTab &&
       shared_highlighting::ExtractTextFragments(url.GetRef()).empty()) {
     // If the search results URL requires side panel parameters (e.g. gsc=2,
     // theme, locale) to be added, apply them.
@@ -1849,6 +1940,9 @@ bool ContextualTasksUiService::HandleLensNavigation(
     return false;
   }
 
+  // TODO(crbug.com/573278089): Scope ShouldHandleLensNavigation strictly to
+  // in-side-panel SRP navigations and remove this fallback delegation.
+  //
   // At this point, the navigation is either:
   // 1) An organic search result link clicked from the SRP (external web page),
   // 2) An unsupported search results mode (e.g. shopping mode udm=28),
@@ -1898,8 +1992,8 @@ bool ContextualTasksUiService::HandleSidePanelExternalNavigation(
     }
   }
 
-  if (url_params.disposition == WindowOpenDisposition::CURRENT_TAB) {
-    url_params.disposition = WindowOpenDisposition::NEW_FOREGROUND_TAB;
+  if (url_params.disposition == WindowOpenDisposition::kCurrentTab) {
+    url_params.disposition = WindowOpenDisposition::kNewForegroundTab;
   }
 
   // Ensure initiator_origin is populated for renderer-initiated navigations to
@@ -2067,8 +2161,8 @@ void ContextualTasksUiService::OpenUrl(
   }
 
   if (contextual_tasks::IsContextualTasksClobberActiveTabEnabled() &&
-      (url_params.disposition == WindowOpenDisposition::NEW_FOREGROUND_TAB ||
-       url_params.disposition == WindowOpenDisposition::CURRENT_TAB)) {
+      (url_params.disposition == WindowOpenDisposition::kNewForegroundTab ||
+       url_params.disposition == WindowOpenDisposition::kCurrentTab)) {
     TabListInterface* tab_list =
         browser ? TabListInterface::From(browser) : nullptr;
     tabs::TabInterface* active_tab =
@@ -2121,6 +2215,13 @@ void ContextualTasksUiService::OpenUrl(
     nav_params.opener = message_proxy_web_contents->GetPrimaryMainFrame();
   }
 
+  // Capture the active tab before navigating, since a foreground navigation
+  // activates the new tab.
+  TabListInterface* opener_tab_list =
+      browser ? TabListInterface::From(browser) : nullptr;
+  tabs::TabInterface* opener_tab =
+      opener_tab_list ? opener_tab_list->GetActiveTab() : nullptr;
+
   // Perform the navigation
   Navigate(&nav_params);
 
@@ -2141,17 +2242,14 @@ void ContextualTasksUiService::OpenUrl(
                                      current_task->GetTaskId());
         }
       }
-      TabListInterface* tab_list_interface = TabListInterface::From(browser);
-      tabs::TabInterface* active_tab =
-          tab_list_interface ? tab_list_interface->GetActiveTab() : nullptr;
-      if (tab_list_interface && active_tab) {
-        if (tabs::TabInterface* new_tab =
-                tabs::TabInterface::MaybeGetFromContents(new_contents_ptr)) {
-          if (tab_list_interface->GetIndexOfTab(new_tab->GetHandle()) !=
-              ::tab_list::kNoTabIndex) {
-            tab_list_interface->SetOpenerForTab(new_tab->GetHandle(),
-                                                active_tab->GetHandle());
-          }
+      if (opener_tab_list && opener_tab) {
+        tabs::TabInterface* new_tab =
+            tabs::TabInterface::MaybeGetFromContents(new_contents_ptr);
+        if (new_tab && new_tab != opener_tab &&
+            opener_tab_list->GetIndexOfTab(new_tab->GetHandle()) !=
+                ::tab_list::kNoTabIndex) {
+          opener_tab_list->SetOpenerForTab(new_tab->GetHandle(),
+                                           opener_tab->GetHandle());
         }
       }
     }
@@ -2427,9 +2525,9 @@ bool ContextualTasksUiService::HandleNavigationImpl(
   // the disposition.
   bool is_to_new_tab =
       from_can_create_window || source_contents->GetOpener() != nullptr ||
-      url_params.disposition == WindowOpenDisposition::NEW_FOREGROUND_TAB ||
-      url_params.disposition == WindowOpenDisposition::NEW_BACKGROUND_TAB ||
-      url_params.disposition == WindowOpenDisposition::NEW_WINDOW ||
+      url_params.disposition == WindowOpenDisposition::kNewForegroundTab ||
+      url_params.disposition == WindowOpenDisposition::kNewBackgroundTab ||
+      url_params.disposition == WindowOpenDisposition::kNewWindow ||
       (pending_tracker != nullptr);
   OMNIBOX_LOG("nav_trace")
       << "ContextualTasks navigation trace: HandleNavigationImpl "
@@ -2490,7 +2588,7 @@ bool ContextualTasksUiService::HandleNavigationImpl(
       // sure to remove the param that makes the page render for it.
       content::OpenURLParams new_url_params = url_params;
       new_url_params.url = lens::RemoveSidePanelURLParameters(url_params.url);
-      new_url_params.disposition = WindowOpenDisposition::NEW_FOREGROUND_TAB;
+      new_url_params.disposition = WindowOpenDisposition::kNewForegroundTab;
       base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
           FROM_HERE, base::BindOnce(&ContextualTasksUiService::OpenUrl,
                                     weak_ptr_factory_.GetWeakPtr(),
@@ -2725,7 +2823,7 @@ bool ContextualTasksUiService::HandleNavigationImpl(
           // In-tab links from within the side panel shouldn't navigate the side
           // panel. Some lans cases can, but that is handled earlier in this
           // method. For this case open a new tab instead.
-          url_params.disposition = WindowOpenDisposition::NEW_FOREGROUND_TAB;
+          url_params.disposition = WindowOpenDisposition::kNewForegroundTab;
           base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
               FROM_HERE, base::BindOnce(&ContextualTasksUiService::OpenUrl,
                                         weak_ptr_factory_.GetWeakPtr(),
@@ -2796,7 +2894,8 @@ bool ContextualTasksUiService::HandleNavigationImpl(
         base::BindOnce(
             &ContextualTasksUiService::OnNavigationToAiPageIntercepted,
             weak_ptr_factory_.GetWeakPtr(), url_params.url,
-            tab ? tab->GetWeakPtr() : nullptr, is_to_new_tab));
+            tab ? tab->GetWeakPtr() : nullptr, is_to_new_tab,
+            url_params.transition));
     return true;
   }
 
@@ -2831,8 +2930,16 @@ void ContextualTasksUiService::OnBackButtonExpandsSidePanel(
         "NavigatedFromSidePanelToFullTab",
         true);
 
-    content::WebContents* side_panel_contents =
-        controller->GetActiveWebContents();
+    // `MoveTaskUiToNewTab()` may synchronously destroy the side panel
+    // `WebContents` (e.g. when the panel is not showing an AI page, the page is
+    // opened in a new tab and the panel is closed, which frees the cached
+    // `WebContents`). Hold a `base::WeakPtr` so that it is not used after being
+    // freed.
+    base::WeakPtr<content::WebContents> side_panel_contents;
+    if (content::WebContents* active_contents =
+            controller->GetActiveWebContents()) {
+      side_panel_contents = active_contents->GetWeakPtr();
+    }
     controller->MoveTaskUiToNewTab();
     auto* tab_strip_model = browser->GetTabStripModel();
     if (tab_strip_model) {
@@ -3233,6 +3340,11 @@ std::optional<GURL> ContextualTasksUiService::GetCreationUrlForTask(
   return std::nullopt;
 }
 
+void ContextualTasksUiService::SetInitialUrlForTask(const base::Uuid& task_id,
+                                                    const GURL& url) {
+  task_states_[task_id].creation_url = url;
+}
+
 void ContextualTasksUiService::AddPendingUrlCallback(
     const base::Uuid& task_id,
     base::OnceCallback<void(const GURL&)> callback) {
@@ -3325,6 +3437,22 @@ void ContextualTasksUiService::OnTaskChanged(
           contextual_tasks_service_->GetTabsAssociatedWithTask(*old_task_id);
     }
 
+    // When scoped to the tab, only the active tab, where the thread was
+    // changed, moves to the new task. Other affiliated tabs keep their thread.
+    if (contextual_tasks::ShouldScopeSidePanelStateToTab()) {
+      TabListInterface* tab_list =
+          TabListInterface::From(browser_window_interface);
+      tabs::TabInterface* active_tab =
+          tab_list ? tab_list->GetActiveTab() : nullptr;
+      if (active_tab && active_tab->GetContents()) {
+        SessionID active_id =
+            SessionTabHelper::IdForTab(active_tab->GetContents());
+        if (tab_ids.empty() || std::ranges::contains(tab_ids, active_id)) {
+          tab_ids = {active_id};
+        }
+      }
+    }
+
     // If old_task_id was unset or had no associated tabs (e.g. when opening the
     // panel for the first time without prior task affiliation), fall back to
     // associating the currently active tab.
@@ -3401,7 +3529,7 @@ void ContextualTasksUiService::MoveTaskUiToNewTab(
     NavigateParams params(browser,
                           lens::RemoveSidePanelURLParameters(inner_frame_url),
                           ui::PAGE_TRANSITION_LINK);
-    params.disposition = WindowOpenDisposition::NEW_FOREGROUND_TAB;
+    params.disposition = WindowOpenDisposition::kNewForegroundTab;
     Navigate(&params);
 
   } else {
@@ -3415,7 +3543,7 @@ void ContextualTasksUiService::MoveTaskUiToNewTab(
     // std::moving it below since it's used later in this function.
     auto* web_contents_ptr = web_contents.get();
     NavigateParams params(browser, std::move(web_contents));
-    params.disposition = WindowOpenDisposition::NEW_FOREGROUND_TAB;
+    params.disposition = WindowOpenDisposition::kNewForegroundTab;
     params.transition = ui::PAGE_TRANSITION_LINK;
     Navigate(&params);
 
@@ -3569,7 +3697,7 @@ void ContextualTasksUiService::StartTaskUiInSidePanelImpl(
     } else {
       content::OpenURLParams url_params =
           content::OpenURLParams::CreateBrowserInitiated(
-              url, WindowOpenDisposition::CURRENT_TAB,
+              url, WindowOpenDisposition::kCurrentTab,
               ui::PAGE_TRANSITION_LINK);
       web_ui_interface->TransferNavigationToEmbeddedPage(url_params);
     }
@@ -3591,7 +3719,7 @@ void ContextualTasksUiService::InitSidePanelWithGhostLoader(
   // If the side panel is already open for a task, do nothing. The ghost
   // loader will be shown whenever the URL navigation is transferred to the
   // embedded page.
-  if (panel_contents || controller->IsPanelOpenForContextualTask()) {
+  if (panel_contents && controller->IsPanelOpenForContextualTask()) {
     return;
   }
 
@@ -3782,6 +3910,10 @@ bool ContextualTasksUiService::IsValidSearchResultsPage(const GURL& url) {
           !value.empty());
 }
 
+bool ContextualTasksUiService::IsRestorableSidePanelUrl(const GURL& url) {
+  return IsAiUrl(url) || IsValidSearchResultsPage(url);
+}
+
 bool ContextualTasksUiService::IsGoogleCaptchaUrl(const GURL& url) {
   if (!url.is_valid() || !url.SchemeIsHTTPOrHTTPS() || !IsAllowedHost(url)) {
     return false;
@@ -3886,10 +4018,16 @@ void ContextualTasksUiService::OnLensOverlayStateChanged(
   }
 
 #if !BUILDFLAG(IS_ANDROID)
+  // Only notify the extension handler if the overlay is showing for the
+  // composebox.
+  const bool is_showing_for_composebox =
+      is_showing &&
+      invocation_source ==
+          lens::LensOverlayInvocationSource::kContextualTasksComposebox;
   panel_contents->ForEachRenderFrameHost([&](content::RenderFrameHost* rfh) {
     if (auto* handler =
             ContextualTasksExtensionHandler::GetForCurrentDocument(rfh)) {
-      handler->OnLensOverlayStateChanged(is_showing);
+      handler->OnLensOverlayStateChanged(is_showing_for_composebox);
     }
   });
 #endif
@@ -4020,7 +4158,7 @@ void ContextualTasksUiService::OnTabClickedFromSourcesMenu(
   // The tab wasn't found. Open a new tab with the given URL to the end of the
   // tab strip.
   NavigateParams params(browser->GetProfile(), url, ui::PAGE_TRANSITION_LINK);
-  params.disposition = WindowOpenDisposition::NEW_FOREGROUND_TAB;
+  params.disposition = WindowOpenDisposition::kNewForegroundTab;
   Navigate(&params);
 }
 
@@ -4036,7 +4174,7 @@ void ContextualTasksUiService::OnFileClickedFromSourcesMenu(
   }
 
   NavigateParams params(browser->GetProfile(), url, ui::PAGE_TRANSITION_LINK);
-  params.disposition = WindowOpenDisposition::NEW_FOREGROUND_TAB;
+  params.disposition = WindowOpenDisposition::kNewForegroundTab;
   Navigate(&params);
 }
 
@@ -4052,12 +4190,13 @@ void ContextualTasksUiService::OnImageClickedFromSourcesMenu(
   }
 
   NavigateParams params(browser->GetProfile(), url, ui::PAGE_TRANSITION_LINK);
-  params.disposition = WindowOpenDisposition::NEW_FOREGROUND_TAB;
+  params.disposition = WindowOpenDisposition::kNewForegroundTab;
   Navigate(&params);
 }
 
 bool ContextualTasksUiService::IsAllowedHost(const GURL& url) {
-  return aim_eligibility_service_->IsAimHost(url, GetForcedEmbeddedPageHost());
+  return aim_eligibility_service_ &&
+         aim_eligibility_service_->IsAimHost(url, GetForcedEmbeddedPageHost());
 }
 
 void ContextualTasksUiService::OnInitialThreadUrlAvailable(

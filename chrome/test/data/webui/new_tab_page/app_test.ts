@@ -24,13 +24,14 @@ import {PromiseResolver} from 'chrome://resources/js/promise_resolver.js';
 import {getDeepActiveElement} from 'chrome://resources/js/util.js';
 import {SuggestInventory} from 'chrome://resources/mojo/components/omnibox/browser/fusebox_action.mojom-webui.js';
 import {PageCallbackRouter as SearchboxPageCallbackRouter, PageHandlerRemote as SearchboxPageHandlerRemote, TabAttachmentSource} from 'chrome://resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
-import {assertDeepEquals, assertEquals, assertFalse, assertNotEquals, assertTrue} from 'chrome://webui-test/chai_assert.js';
+import {assertDeepEquals, assertEquals, assertFalse, assertGT, assertNear, assertNotEquals, assertTrue} from 'chrome://webui-test/chai_assert.js';
+import {createSuggestTemplateInfo} from 'chrome://webui-test/cr_components/searchbox/searchbox_test_utils.js';
 import type {MetricsTracker} from 'chrome://webui-test/metrics_test_support.js';
 import {fakeMetricsPrivate} from 'chrome://webui-test/metrics_test_support.js';
 import type {TestMock} from 'chrome://webui-test/test_mock.js';
 import {eventToPromise, microtasksFinished} from 'chrome://webui-test/test_util.js';
 
-import {assertCenterAligned, assertEffectiveBorderRadiiCloseTo, assertNotStyle, assertStyle, createBackgroundImage, createFuseboxAction, createTheme, getCenter, getEffectiveBorderRadii, getTextCenter, installMock, queryShadowPath} from './test_support.js';
+import {assertCenterAligned, assertEffectiveBorderRadiiCloseTo, assertNotStyle, assertStyle, createBackgroundImage, createFuseboxAction, createTheme, getCenter, getEffectiveBorderRadii, getTextCenter, installMock, LAYOUT_TOLERANCE_PX, queryShadowPath} from './test_support.js';
 
 const VOICE_ACTIONS_METRIC = 'NewTabPage.VoiceActions';
 
@@ -139,6 +140,7 @@ suite('NewTabPageAppTest', () => {
     searchboxHandler.setResultFor(
         'getPageClassification',
         Promise.resolve({metricSource: 'NTP_REALBOX'}));
+    // TODO(crbug.com/570702014): Smart Tab Sharing is desktop-only.
     // <if expr="not is_android">
     searchboxHandler.setResultFor(
         'getSmartTabSharingActive', Promise.resolve({active: false}));
@@ -290,6 +292,8 @@ suite('NewTabPageAppTest', () => {
     });
   });
 
+  // TODO(crbug.com/571327206): Disabled on Android, where the OneGoogleBar is
+  // disabled.
   suite('OgbThemingRemoveScrim', () => {
     test('Ogb updates on ntp load', async () => {
       // Act.
@@ -324,6 +328,8 @@ suite('NewTabPageAppTest', () => {
     });
   });
 
+  // TODO(crbug.com/571327206): Disabled on Android, where the OneGoogleBar is
+  // disabled.
   suite('OgbScrim', () => {
     test('scroll bounce', async () => {
       // Arrange.
@@ -334,21 +340,20 @@ suite('NewTabPageAppTest', () => {
       callbackRouterRemote.setTheme(theme);
       await callbackRouterRemote.$.flushForTesting();
 
-      // Make sure page is scrollable.
+      // Make sure #rhsContent, the scroll container, is scrollable.
+      const rhsContent = $$<HTMLElement>(app, '#rhsContent')!;
       const spacer = document.createElement('div');
       spacer.style.width = '100%';
       spacer.style.height = '10000px';
       spacer.style.flexShrink = '0';
-      $$(app, '#rhsContent')!.append(spacer);
+      rhsContent.append(spacer);
 
       // Simulates a vertical scroll.
       const scrollY = async (y: number) => {
-        window.scroll(0, y);
-        // `window.scroll` doesn't automatically trigger scroll event.
-        window.dispatchEvent(new Event('scroll'));
-        // Wait for position update to propagate.
-        await new Promise<void>(
-            resolve => requestAnimationFrame(() => resolve()));
+        rhsContent.scrollTop = y;
+        // Setting `scrollTop` dispatches the scroll event asynchronously.
+        rhsContent.dispatchEvent(new Event('scroll'));
+        await microtasksFinished();
       };
 
       // Act (no bounce).
@@ -497,6 +502,8 @@ suite('NewTabPageAppTest', () => {
       assertTrue(mostVisited.hasAttribute('is-dark_'));
     });
 
+    // TODO(crbug.com/571327206): The OneGoogleBar is disabled on Android.
+    // <if expr="not is_android">
     [true, false].forEach((isDark) => {
       test(
           `OGB light mode whenever background image
@@ -529,6 +536,7 @@ suite('NewTabPageAppTest', () => {
             assertEquals(true, applyLightTheme);
           });
     });
+    // </if>
 
     suite('theming metrics', () => {
       test('having no theme produces correct metrics', async () => {
@@ -1167,11 +1175,9 @@ suite('NewTabPageAppTest', () => {
             const composeButton = getComposeButton();
             assertTrue(!!composeButton);
 
-            searchboxContainer!.shadowRoot.querySelector('#input')!.shadowRoot!
-                .querySelector<HTMLInputElement>('#input')!.value = 'hello';
-            searchboxContainer!.shadowRoot.querySelector('#input')!.shadowRoot!
-                .querySelector<HTMLInputElement>('#input')!.dispatchEvent(
-                    new InputEvent('input'));
+            searchboxContainer!.$.input.inputElement.value = 'hello';
+            searchboxContainer!.$.input.inputElement.dispatchEvent(
+                new InputEvent('input'));
 
             // Dispatch the 'compose-click' event directly, which ntp-searchbox
             // listens for. This simulates the `ntp-searchbox-compose-button`
@@ -1198,8 +1204,7 @@ suite('NewTabPageAppTest', () => {
         const composeButton = getComposeButton();
         assertTrue(!!composeButton);
 
-        searchboxContainer!.shadowRoot.querySelector('#input')!.shadowRoot!
-            .querySelector<HTMLInputElement>('#input')!.value = 'hello';
+        searchboxContainer!.$.input.inputElement.value = 'hello';
 
         // Act.
         composeButton.dispatchEvent(new CustomEvent(
@@ -1265,11 +1270,9 @@ suite('NewTabPageAppTest', () => {
             const composeButton = getComposeButton();
             assertTrue(!!composeButton);
 
-            searchboxContainer!.shadowRoot.querySelector('#input')!.shadowRoot!
-                .querySelector<HTMLInputElement>('#input')!.value = 'hello';
-            searchboxContainer!.shadowRoot.querySelector('#input')!.shadowRoot!
-                .querySelector<HTMLInputElement>('#input')!.dispatchEvent(
-                    new InputEvent('input'));
+            searchboxContainer!.$.input.inputElement.value = 'hello';
+            searchboxContainer!.$.input.inputElement.dispatchEvent(
+                new InputEvent('input'));
 
             // Dispatch the 'compose-click' event directly, which cr-searchbox
             // listens for. This simulates the `cr-searchbox-compose-button`
@@ -1350,6 +1353,97 @@ suite('NewTabPageAppTest', () => {
       const state = composebox.state;
       assertTrue(!!state);
       assertEquals('latest', state.text);
+    });
+
+    test(
+        're-rendering app does not overwrite internal composebox state changes',
+        async () => {
+          // Arrange: Open composebox with initial tool mode.
+          $$(app, '#searchbox')!.dispatchEvent(
+              new CustomEvent('open-composebox', {
+                detail: {
+                  text: '',
+                  files: [],
+                  mode: ToolMode.kImageGen,
+                  model: ModelMode.kUnspecified,
+                  smartTabSharingActive: false,
+                },
+              }));
+          await microtasksFinished();
+
+          const composebox =
+              app.shadowRoot.querySelector<NtpComposeboxElement>('#composebox');
+          assertTrue(!!composebox);
+          assertEquals(ToolMode.kImageGen, composebox.state?.mode);
+
+          // Simulate composebox updating its own state (e.g. via
+          // handleFuseboxAction when selecting an image suggestion).
+          const action = createFuseboxAction({
+            queryActionOverride: QueryActionOverride.kPaste,
+            preselectedTool: ToolMode.kImageGen,
+            searchboxOverride: SearchboxOverride.kComposebox,
+          });
+          await composebox.handleFuseboxAction({
+            suggestion: 'Create an image of a birthday party invitation',
+            files: [],
+            fuseboxAction: action,
+          });
+          await microtasksFinished();
+          assertEquals(
+              'Create an image of a birthday party invitation',
+              composebox.state?.text);
+
+          searchboxHandler.resetResolver('setActiveToolMode');
+
+          // Act: Trigger an `<ntp-app>` re-render via searchboxContainer
+          // focusout/focusin (such as when the tool chip is removed).
+          const searchboxContainer = $$(app, '#searchboxContainer')!;
+          searchboxContainer.dispatchEvent(new FocusEvent('focusout'));
+          searchboxContainer.dispatchEvent(new FocusEvent('focusin'));
+          await microtasksFinished();
+
+          // Assert: `<ntp-app>` re-render does not overwrite `composebox.state`
+          // with the initial state from `open-composebox` or re-apply tool
+          // mode.
+          assertEquals(
+              'Create an image of a birthday party invitation',
+              composebox.state?.text);
+          assertEquals(0, searchboxHandler.getCallCount('setActiveToolMode'));
+        });
+
+    test('composebox waits for the lazy loaded code to load', async () => {
+      // Arrange: Simulate lazy_load.js not having finished loading yet when
+      // the user opens the composebox before waitForLazyRender resolves.
+      const lazyRenderResolver = new PromiseResolver<void>();
+      windowProxy.setResultFor('waitForLazyRender', lazyRenderResolver.promise);
+      windowProxy.resetResolver('ensureLazyLoaded');
+      const lazyLoadResolver = new PromiseResolver<void>();
+      windowProxy.setResultFor('ensureLazyLoaded', lazyLoadResolver.promise);
+      await recreateApp();
+
+      // Act.
+      const searchbox = $$(app, '#searchbox')!;
+      searchbox.dispatchEvent(new CustomEvent('open-composebox', {
+        detail: {text: '', files: []},
+      }));
+      await microtasksFinished();
+
+      // Assert: Lazy loading is requested right away, but the composebox is
+      // not shown and session start is not recorded until lazy_load.js
+      // finishes loading.
+      assertEquals(1, windowProxy.getCallCount('ensureLazyLoaded'));
+      assertEquals(
+          0, metrics.count('NewTabPage.Composebox.FromNTPLoadToSessionStart'));
+      assertFalse(!!app.shadowRoot.querySelector('#composebox'));
+
+      // Act.
+      lazyLoadResolver.resolve();
+      await microtasksFinished();
+
+      // Assert.
+      assertTrue(!!app.shadowRoot.querySelector('#composebox'));
+      assertEquals(
+          1, metrics.count('NewTabPage.Composebox.FromNTPLoadToSessionStart'));
     });
 
     test('composebox state toggles inert attribute on siblings', async () => {
@@ -1599,11 +1693,9 @@ suite('NewTabPageAppTest', () => {
           const composeButton = getComposeButton();
           assertTrue(!!composeButton);
 
-          searchboxContainer!.shadowRoot.querySelector('#input')!.shadowRoot!
-              .querySelector<HTMLInputElement>('#input')!.value = 'hello';
-          searchboxContainer!.shadowRoot.querySelector('#input')!.shadowRoot!
-              .querySelector<HTMLInputElement>('#input')!.dispatchEvent(
-                  new InputEvent('input'));
+          searchboxContainer!.$.input.inputElement.value = 'hello';
+          searchboxContainer!.$.input.inputElement.dispatchEvent(
+              new InputEvent('input'));
 
           // Simulate entrypoint click with text present.
           composeButton.dispatchEvent(new CustomEvent(
@@ -1840,7 +1932,7 @@ suite('NewTabPageAppTest', () => {
               (searchbox.dispatchEvent(new CustomEvent('open-composebox', {
                 detail: {text: '', files: []},
               })));
-              await app.updateComplete;
+              await microtasksFinished();
 
               const composeboxElement =
                   app.shadowRoot.querySelector<NtpComposeboxElement>(
@@ -1852,9 +1944,7 @@ suite('NewTabPageAppTest', () => {
               composeboxElement.setAttribute('should-remain-folded_', '');
               await composeboxElement.updateComplete;
 
-              const composeboxContainer =
-                  composeboxElement.shadowRoot.querySelector('#composebox');
-              assertTrue(!!composeboxContainer);
+              const composeboxContainer = composeboxElement.$.composebox;
 
               const searchboxWrapper =
                   searchbox.shadowRoot!.querySelector('#inputWrapper')!;
@@ -2086,15 +2176,17 @@ suite('NewTabPageAppTest', () => {
               const submitIcon = $$(submitElement, '#submitContainer');
               assertTrue(!!submitIcon);
 
-              assertEquals(
+              assertNear(
                   18,
                   toolChipButton.getBoundingClientRect().top -
                       fileCarousel.getBoundingClientRect().bottom,
+                  LAYOUT_TOLERANCE_PX,
                   'Vertical distance between carousel and tool chip should be ' +
                       '18px');
-              assertEquals(
+              assertNear(
                   toolChipButton.getBoundingClientRect().bottom,
                   submitIcon.getBoundingClientRect().bottom,
+                  LAYOUT_TOLERANCE_PX,
                   'Tool chip button and submit button should be bottom aligned');
             });
 
@@ -2139,9 +2231,10 @@ suite('NewTabPageAppTest', () => {
               const submitIcon = $$(submitElement, '#submitContainer');
               assertTrue(!!submitIcon);
 
-              assertEquals(
+              assertNear(
                   toolChipButton.getBoundingClientRect().bottom,
                   submitIcon.getBoundingClientRect().bottom,
+                  LAYOUT_TOLERANCE_PX,
                   'Tool chip button and submit button should be bottom aligned');
             });
 
@@ -2197,15 +2290,17 @@ suite('NewTabPageAppTest', () => {
               const submitIcon = $$(submitElement, '#submitContainer');
               assertTrue(!!submitIcon);
 
-              assertEquals(
+              assertNear(
                   18,
                   entrypointButton.getBoundingClientRect().top -
                       fileCarousel.getBoundingClientRect().bottom,
+                  LAYOUT_TOLERANCE_PX,
                   'Vertical distance between carousel and + button should be ' +
                       '18px');
-              assertEquals(
+              assertNear(
                   entrypointButton.getBoundingClientRect().bottom,
                   submitIcon.getBoundingClientRect().bottom,
+                  LAYOUT_TOLERANCE_PX,
                   'Entrypoint button and submit button should be bottom ' +
                       'aligned');
             });
@@ -2256,9 +2351,10 @@ suite('NewTabPageAppTest', () => {
               const submitIcon = $$(submitElement, '#submitContainer');
               assertTrue(!!submitIcon);
 
-              assertEquals(
+              assertNear(
                   entrypointButton.getBoundingClientRect().bottom,
                   submitIcon.getBoundingClientRect().bottom,
+                  LAYOUT_TOLERANCE_PX,
                   'Entrypoint button and submit button should be bottom ' +
                       'aligned');
             });
@@ -2303,11 +2399,162 @@ suite('NewTabPageAppTest', () => {
               const submitIcon = $$(submitElement, '#submitContainer');
               assertTrue(!!submitIcon, 'Submit icon should exist');
 
-              assertEquals(
+              assertNear(
                   chip.getBoundingClientRect().bottom,
                   submitIcon.getBoundingClientRect().bottom,
+                  LAYOUT_TOLERANCE_PX,
                   'Attachment chip and submit button should be bottom aligned');
             });
+
+        test(
+            'tool chip does not shift vertically when submit button appears',
+            async () => {
+              await recreateApp();
+              await microtasksFinished();
+
+              const searchbox = $$(app, '#searchbox');
+              assertTrue(!!searchbox);
+
+              searchbox.dispatchEvent(new CustomEvent('open-composebox', {
+                detail: {
+                  text: '',
+                  files: [],
+                },
+              }));
+              await microtasksFinished();
+
+              const composebox = $$(app, '#composebox') as NtpComposeboxElement;
+              assertTrue(!!composebox);
+              composebox.inToolMode = true;
+              composebox.contextMenuEnabled = false;
+              composebox.requestUpdate();
+              await composebox.updateComplete;
+
+              const toolChipsContainer = $$(composebox, '#toolChipsContainer');
+              assertTrue(!!toolChipsContainer);
+              const toolChip =
+                  toolChipsContainer.querySelector('cr-composebox-tool-chip');
+              assertTrue(!!toolChip);
+              const toolChipButton = $$(toolChip, '#toolEnabledButton');
+              assertTrue(!!toolChipButton);
+
+              const carouselContainer = $$(composebox, '#carouselContainer');
+              assertTrue(!!carouselContainer);
+              assertFalse(
+                  !!carouselContainer.querySelector('cr-composebox-submit'));
+
+              const initialTop = toolChipButton.getBoundingClientRect().top;
+              const initialBottom =
+                  toolChipButton.getBoundingClientRect().bottom;
+
+              composebox.input = 'test query';
+              composebox.requestUpdate();
+              await composebox.updateComplete;
+
+              const submitElement =
+                  carouselContainer.querySelector('cr-composebox-submit');
+              assertTrue(!!submitElement);
+              const submitIcon = $$(submitElement, '#submitContainer');
+              assertTrue(!!submitIcon);
+
+              assertNear(
+                  initialTop, toolChipButton.getBoundingClientRect().top,
+                  LAYOUT_TOLERANCE_PX,
+                  'Tool chip top should not shift when submit button appears');
+              assertNear(
+                  initialBottom, toolChipButton.getBoundingClientRect().bottom,
+                  LAYOUT_TOLERANCE_PX,
+                  'Tool chip bottom should not shift when submit button ' +
+                      'appears');
+              assertNear(
+                  toolChipButton.getBoundingClientRect().bottom,
+                  submitIcon.getBoundingClientRect().bottom,
+                  LAYOUT_TOLERANCE_PX,
+                  'Tool chip button and submit button should be bottom ' +
+                      'aligned');
+            });
+      });
+    });
+
+    suite('OutsideClickLegacy', () => {
+      let originalOutsideClick: boolean;
+      let originalRealboxNext: boolean;
+
+      suiteSetup(() => {
+        originalOutsideClick =
+            loadTimeData.getBoolean('composeboxRealboxOutsideClick');
+        originalRealboxNext = loadTimeData.getBoolean('ntpRealboxNextEnabled');
+        loadTimeData.overrideValues({
+          composeboxRealboxOutsideClick: true,
+          ntpRealboxNextEnabled: false,
+        });
+      });
+
+      suiteTeardown(() => {
+        loadTimeData.overrideValues({
+          composeboxRealboxOutsideClick: originalOutsideClick,
+          ntpRealboxNextEnabled: originalRealboxNext,
+        });
+      });
+
+      test('scrim click keeps the composebox and shows the page', async () => {
+        $$(app, '#searchbox')!.dispatchEvent(new CustomEvent(
+            'open-composebox', {detail: {text: 'draft', files: []}}));
+        await microtasksFinished();
+        const composebox =
+            app.shadowRoot.querySelector<NtpComposeboxElement>('#composebox');
+        assertTrue(!!composebox);
+        assertTrue(app.hasAttribute('page-content-hidden_'));
+        const mostVisited = $$<HTMLElement>(app, '#mostVisited')!;
+        assertEquals('none', window.getComputedStyle(mostVisited).display);
+        const blockedElements = app.shadowRoot.querySelectorAll<HTMLElement>(
+            '#rhsContent > :not(#logo):not(#searchboxContainer)');
+        assertTrue(blockedElements.length > 0);
+        blockedElements.forEach(el => assertTrue(el.hasAttribute('inert')));
+
+        getScrim()!.click();
+        await microtasksFinished();
+
+        assertEquals(composebox, app.shadowRoot.querySelector('#composebox'));
+        assertEquals('draft', composebox.input);
+        assertFalse(app.hasAttribute('page-content-hidden_'));
+        assertNotEquals('none', window.getComputedStyle(mostVisited).display);
+        assertFalse(!!getScrim());
+        blockedElements.forEach(el => assertFalse(el.hasAttribute('inert')));
+
+        app.shadowRoot.getElementById('searchboxContainer')!.dispatchEvent(
+            new Event('focusin', {bubbles: true}));
+        await microtasksFinished();
+
+        assertTrue(app.hasAttribute('page-content-hidden_'));
+        assertEquals('none', window.getComputedStyle(mostVisited).display);
+        assertTrue(!!getScrim());
+        blockedElements.forEach(el => assertTrue(el.hasAttribute('inert')));
+      });
+
+      test('page hiding uses showComposebox_ with the flag off', async () => {
+        loadTimeData.overrideValues({composeboxRealboxOutsideClick: false});
+        try {
+          await recreateApp();
+          const mostVisited = $$<HTMLElement>(app, '#mostVisited')!;
+          assertFalse(app.hasAttribute('page-content-hidden_'));
+          assertNotEquals('none', window.getComputedStyle(mostVisited).display);
+          $$(app, '#searchbox')!.dispatchEvent(new CustomEvent(
+              'open-composebox', {detail: {text: 'draft', files: []}}));
+          await microtasksFinished();
+          assertTrue(app.hasAttribute('page-content-hidden_'));
+          assertEquals('none', window.getComputedStyle(mostVisited).display);
+
+          const composebox = app.shadowRoot.querySelector<NtpComposeboxElement>(
+              '#composebox')!;
+          composebox.fire('close-composebox', {composeboxText: ''});
+          await microtasksFinished();
+          assertFalse(app.hasAttribute('page-content-hidden_'));
+          assertNotEquals('none', window.getComputedStyle(mostVisited).display);
+        } finally {
+          loadTimeData.overrideValues({composeboxRealboxOutsideClick: true});
+          await recreateApp();
+        }
       });
     });
   });
@@ -3028,6 +3275,147 @@ suite('NewTabPageAppTest', () => {
     test('Contextual entrypoint IPH', () => {
       assertTrue(app.canShowHelpBubble(CONTEXTUAL_ENTRYPOINT_ELEMENT_ID));
     });
+
+    suite('OutsideClick', () => {
+      const BLOCKED_SELECTOR =
+          '#rhsContent > :not(#logo):not(#searchboxContainer):not(#scrim)';
+      let originalOutsideClick: boolean;
+      let originalPersistentAimButton: boolean;
+
+      suiteSetup(() => {
+        originalOutsideClick =
+            loadTimeData.getBoolean('composeboxRealboxOutsideClick');
+        originalPersistentAimButton =
+            loadTimeData.getBoolean('composeboxPersistentAimButton');
+        loadTimeData.overrideValues({
+          composeboxRealboxOutsideClick: true,
+          composeboxPersistentAimButton: false,
+        });
+      });
+
+      suiteTeardown(() => {
+        loadTimeData.overrideValues({
+          composeboxRealboxOutsideClick: originalOutsideClick,
+          composeboxPersistentAimButton: originalPersistentAimButton,
+        });
+      });
+
+      function getComposebox(): NtpComposeboxElement|null {
+        return app.shadowRoot.querySelector<NtpComposeboxElement>(
+            '#composebox');
+      }
+
+      async function openComposebox(text: string = ''):
+          Promise<NtpComposeboxElement> {
+        $$(app, '#searchbox')!.dispatchEvent(
+            new CustomEvent('open-composebox', {detail: {text, files: []}}));
+        await microtasksFinished();
+        const composebox = getComposebox();
+        assertTrue(!!composebox);
+        await composebox.updateComplete;
+        return composebox;
+      }
+
+      async function clickOutside() {
+        getScrim()!.click();
+        await microtasksFinished();
+      }
+
+      function assertPageBlocked(blocked: boolean) {
+        assertEquals(!blocked, getScrim()!.hidden);
+        const elements =
+            app.shadowRoot.querySelectorAll<HTMLElement>(BLOCKED_SELECTOR);
+        assertTrue(elements.length > 0);
+        elements.forEach(el => assertEquals(blocked, el.hasAttribute('inert')));
+      }
+
+      test(
+          'page click keeps the composebox and lifts page blocking',
+          async () => {
+            const composebox = await openComposebox('draft');
+            assertPageBlocked(true);
+            composebox.getInputElement().inputElement.blur();
+            await microtasksFinished();
+            assertPageBlocked(true);
+            composebox.queryAutocomplete(/*clearMatches=*/ false);
+            const queryId = composebox.activeQueryId;
+            assertTrue(queryId >= 0);
+
+            $$<HTMLElement>(app, '#logo')!.click();
+            await microtasksFinished();
+            assertPageBlocked(true);
+            assertEquals(queryId, composebox.activeQueryId);
+
+            await clickOutside();
+            assertPageBlocked(false);
+            assertEquals(composebox, getComposebox());
+            assertEquals('draft', composebox.input);
+            assertEquals(queryId, composebox.activeQueryId);
+          });
+
+      test('focus returning to the searchbox restores blocking', async () => {
+        const composebox = await openComposebox('draft');
+        await clickOutside();
+        assertPageBlocked(false);
+
+        app.shadowRoot.getElementById('searchboxContainer')!.dispatchEvent(
+            new Event('focusin', {bubbles: true}));
+        await microtasksFinished();
+        assertPageBlocked(true);
+        assertEquals(composebox, getComposebox());
+        assertEquals('draft', composebox.input);
+      });
+
+      test('Escape is ignored while the composebox is unfocused', async () => {
+        await openComposebox();
+        const consumed = new KeyboardEvent(
+            'keydown', {key: 'Escape', bubbles: true, cancelable: true});
+        window.dispatchEvent(consumed);
+        await microtasksFinished();
+        assertTrue(consumed.defaultPrevented);
+        assertFalse(!!getComposebox());
+
+        const composebox = await openComposebox('draft');
+        await clickOutside();
+        const ignored = new KeyboardEvent(
+            'keydown', {key: 'Escape', bubbles: true, cancelable: true});
+        window.dispatchEvent(ignored);
+        await microtasksFinished();
+        assertFalse(ignored.defaultPrevented);
+        assertEquals(composebox, getComposebox());
+        assertEquals('draft', composebox.input);
+
+        const input = composebox.getInputElement().inputElement;
+        input.blur();
+        input.focus();
+        await microtasksFinished();
+        assertPageBlocked(true);
+        input.dispatchEvent(new KeyboardEvent('keydown', {
+          key: 'Escape',
+          bubbles: true,
+          composed: true,
+          cancelable: true,
+        }));
+        await microtasksFinished();
+        assertEquals(composebox, getComposebox());
+        assertEquals('', composebox.input);
+      });
+
+      test(
+          'page blocking returns when the composebox is reopened', async () => {
+            const composebox = await openComposebox('draft');
+            await clickOutside();
+            assertPageBlocked(false);
+
+            composebox.fire('close-composebox', {composeboxText: ''});
+            await microtasksFinished();
+            assertFalse(!!getComposebox());
+            assertPageBlocked(false);
+
+            await openComposebox();
+            assertPageBlocked(true);
+          });
+    });
   });
 
   suite('ActionChips', () => {
@@ -3066,41 +3454,41 @@ suite('NewTabPageAppTest', () => {
         actionChipsPageRemote.onActionChipsChanged([
           {
             suggestion: 'tab-suggestion',
-            suggestTemplateInfo: {
+            suggestTemplateInfo: createSuggestTemplateInfo({
               typeIcon: IconType.kFavicon,
-              primaryText: {text: 'TabContext', a11yText: null},
-              secondaryText: {text: 'tab-subtitle', a11yText: null},
+              primaryText: 'TabContext',
+              secondaryText: 'tab-subtitle',
               fuseboxAction: createFuseboxAction({
                 preselectedTool: ToolMode.kUnspecified,
                 preselectedModel: ModelMode.kUnspecified,
               }),
-            },
+            }),
             tab: fakeTab,
           },
           {
             suggestion: 'image-suggestion',
-            suggestTemplateInfo: {
+            suggestTemplateInfo: createSuggestTemplateInfo({
               typeIcon: IconType.kBanana,
-              primaryText: {text: 'Nano Banana', a11yText: null},
-              secondaryText: {text: 'image-subtitle', a11yText: null},
+              primaryText: 'Nano Banana',
+              secondaryText: 'image-subtitle',
               fuseboxAction: createFuseboxAction({
                 preselectedTool: ToolMode.kImageGen,
                 preselectedModel: ModelMode.kUnspecified,
               }),
-            },
+            }),
             tab: null,
           },
           {
             suggestion: 'ds-suggestion',
-            suggestTemplateInfo: {
+            suggestTemplateInfo: createSuggestTemplateInfo({
               typeIcon: IconType.kGlobeWithSearchLoop,
-              primaryText: {text: 'DeepSearch', a11yText: null},
-              secondaryText: {text: 'ds-subtitle', a11yText: null},
+              primaryText: 'DeepSearch',
+              secondaryText: 'ds-subtitle',
               fuseboxAction: createFuseboxAction({
                 preselectedTool: ToolMode.kDeepSearch,
                 preselectedModel: ModelMode.kUnspecified,
               }),
-            },
+            }),
             tab: null,
           },
         ]);
@@ -3467,15 +3855,15 @@ suite('NewTabPageAppTest', () => {
         async () => {
           actionChipsPageRemote.onActionChipsChanged([{
             suggestion: 'test suggestion',
-            suggestTemplateInfo: {
+            suggestTemplateInfo: createSuggestTemplateInfo({
               typeIcon: IconType.kSubArrowRight,
-              primaryText: {text: 'Model test', a11yText: null},
-              secondaryText: {text: 'subtitle', a11yText: null},
+              primaryText: 'Model test',
+              secondaryText: 'subtitle',
               fuseboxAction: createFuseboxAction({
                 preselectedTool: ToolMode.kUnspecified,
                 preselectedModel: ModelMode.kGeminiPro,
               }),
-            },
+            }),
             tab: null,
           }]);
           await microtasksFinished();
@@ -3724,9 +4112,46 @@ suite('NewTabPageAppTest', () => {
   });
 
   suite('LeftHandSide', () => {
+    setup(() => {
+      // Like new_tab_page.html, so that the LHS and RHS span the window, which
+      // position: fixed elements in the RHS rely on.
+      document.body.style.margin = '0';
+    });
+
+    teardown(() => {
+      document.body.style.margin = '';
+    });
+
     async function setThreadsRailEnabled(enabled: boolean) {
       loadTimeData.overrideValues({enableThreadsRail: enabled});
       await recreateApp();
+    }
+
+    // Pins the width of #rhsWrapper, then waits for the ResizeObserver to
+    // report and for the resulting re-render.
+    async function setRhsWrapperWidth(width: number) {
+      const rhsWrapper = $$<HTMLElement>(app, '#rhsWrapper');
+      assertTrue(!!rhsWrapper);
+      rhsWrapper.style.flex = 'none';
+      rhsWrapper.style.width = `${width}px`;
+      for (let i = 0; i < 2; i++) {
+        await new Promise(resolve => requestAnimationFrame(resolve));
+      }
+      await microtasksFinished();
+    }
+
+    function setLhsWidth(width: number) {
+      const leftHandSide = $$<HTMLElement>(app, '#lhsWrapper');
+      assertTrue(!!leftHandSide);
+      leftHandSide.style.width = `${width}px`;
+    }
+
+    async function showBackgroundImageAttribution() {
+      const theme = createTheme();
+      theme.backgroundImageAttribution1 = 'foo';
+      callbackRouterRemote.setTheme(theme);
+      await callbackRouterRemote.$.flushForTesting();
+      await microtasksFinished();
     }
 
     test('LHS is not rendered when feature disabled', async () => {
@@ -3740,7 +4165,181 @@ suite('NewTabPageAppTest', () => {
 
       const leftHandSide = $$(app, 'cr-left-hand-side');
       assertTrue(!!leftHandSide);
-      assertEquals('forcedLhs', leftHandSide.id);
+      assertEquals('lhsWrapper', leftHandSide.id);
+    });
+
+    test('LHS receives isDark from theme', async () => {
+      await setThreadsRailEnabled(true);
+
+      const leftHandSide = $$(app, 'cr-left-hand-side');
+      assertTrue(!!leftHandSide);
+      assertEquals(undefined, leftHandSide.isDark);
+
+      callbackRouterRemote.setTheme(createTheme({isDark: true}));
+      await callbackRouterRemote.$.flushForTesting();
+      await microtasksFinished();
+      assertEquals(true, leftHandSide.isDark);
+
+      callbackRouterRemote.setTheme(createTheme({isDark: false}));
+      await callbackRouterRemote.$.flushForTesting();
+      await microtasksFinished();
+      assertEquals(false, leftHandSide.isDark);
+    });
+
+    test('RHS content fills the RHS height', async () => {
+      await setThreadsRailEnabled(true);
+
+      const rhsWrapper = $$<HTMLElement>(app, '#rhsWrapper');
+      assertTrue(!!rhsWrapper);
+      const rhsContent = $$<HTMLElement>(app, '#rhsContent');
+      assertTrue(!!rhsContent);
+      assertEquals(rhsWrapper.clientHeight, rhsContent.offsetHeight);
+    });
+
+    test('RHS scrolls horizontally when its content is wider', async () => {
+      await setThreadsRailEnabled(true);
+      await setRhsWrapperWidth(100);
+
+      const rhsWrapper = $$<HTMLElement>(app, '#rhsWrapper');
+      assertTrue(!!rhsWrapper);
+      assertTrue(rhsWrapper.scrollWidth > rhsWrapper.clientWidth);
+      // Only sticks if #rhsWrapper is a scroll container. Not necessarily 10:
+      // scroll offsets snap to physical pixels, so with a fractional device
+      // pixel ratio, e.g. on Android, it can be off by more than
+      // LAYOUT_TOLERANCE_PX.
+      rhsWrapper.scrollLeft = 10;
+      assertGT(rhsWrapper.scrollLeft, 0);
+    });
+
+    test('shortcuts use the window width when feature disabled', async () => {
+      await setThreadsRailEnabled(false);
+      await setRhsWrapperWidth(700);
+
+      const mostVisited = app.shadowRoot.querySelector('cr-most-visited');
+      assertTrue(!!mostVisited);
+      assertEquals(null, mostVisited.containerWidth);
+    });
+
+    test('shortcuts use the RHS width when feature enabled', async () => {
+      await setThreadsRailEnabled(true);
+      await setRhsWrapperWidth(700);
+
+      const mostVisited = app.shadowRoot.querySelector('cr-most-visited');
+      assertTrue(!!mostVisited);
+      assertEquals(700, mostVisited.containerWidth);
+    });
+
+    test('LHS open-composebox event opens and focuses composebox', async () => {
+      await setThreadsRailEnabled(true);
+
+      const leftHandSide = $$(app, 'cr-left-hand-side');
+      assertTrue(!!leftHandSide);
+      assertFalse(!!app.shadowRoot.querySelector('#composebox'));
+
+      leftHandSide.dispatchEvent(new CustomEvent('open-composebox'));
+      await microtasksFinished();
+
+      const composebox =
+          app.shadowRoot.querySelector<NtpComposeboxElement>('#composebox');
+      assertTrue(!!composebox);
+      assertTrue(!!composebox.state);
+
+      let focusCalled = false;
+      composebox.focusInput = () => {
+        focusCalled = true;
+      };
+
+      leftHandSide.dispatchEvent(new CustomEvent('open-composebox'));
+      await microtasksFinished();
+
+      assertTrue(focusCalled);
+    });
+
+    test(
+        'realbox secondary side uses the window width when feature disabled',
+        async () => {
+          await setThreadsRailEnabled(false);
+          const windowIsWide = window.matchMedia('(min-width: 900px)').matches;
+
+          // Make the RHS width disagree with the window width.
+          await setRhsWrapperWidth(windowIsWide ? 899 : 900);
+
+          assertEquals(windowIsWide, app.realboxCanShowSecondarySide);
+        });
+
+    test(
+        'realbox secondary side uses the RHS width when feature enabled',
+        async () => {
+          await setThreadsRailEnabled(true);
+          const searchbox = $$<NtpSearchboxElement>(app, '#searchbox');
+          assertTrue(!!searchbox);
+          const rhsContent = $$(app, '#rhsContent');
+          assertTrue(!!rhsContent);
+
+          await setRhsWrapperWidth(900);
+          assertTrue(app.realboxCanShowSecondarySide);
+          assertTrue(searchbox.canShowSecondarySide);
+          assertStyle(rhsContent, '--ntp-search-box-width', '746px');
+
+          await setRhsWrapperWidth(899);
+          assertFalse(app.realboxCanShowSecondarySide);
+          assertFalse(searchbox.canShowSecondarySide);
+          assertStyle(rhsContent, '--ntp-search-box-width', '561px');
+        });
+
+    test(
+        'attribution starts at the window edge when feature disabled',
+        async () => {
+          await setThreadsRailEnabled(false);
+          await showBackgroundImageAttribution();
+
+          const attribution = $$(app, '#backgroundImageAttribution');
+          assertTrue(!!attribution);
+          assertNear(
+              16, parseFloat(getComputedStyle(attribution).left),
+              LAYOUT_TOLERANCE_PX);
+        });
+
+    test('attribution starts at the RHS when feature enabled', async () => {
+      await setThreadsRailEnabled(true);
+      await showBackgroundImageAttribution();
+
+      setLhsWidth(200);
+
+      const attribution = $$(app, '#backgroundImageAttribution');
+      assertTrue(!!attribution);
+      const attributionStyle = getComputedStyle(attribution);
+      assertNear(216, parseFloat(attributionStyle.left), LAYOUT_TOLERANCE_PX);
+      const rhsWrapper = $$<HTMLElement>(app, '#rhsWrapper');
+      assertTrue(!!rhsWrapper);
+      // Not offsetWidth, which is rounded to a whole px.
+      assertNear(
+          rhsWrapper.getBoundingClientRect().width / 2,
+          parseFloat(attributionStyle.maxWidth), LAYOUT_TOLERANCE_PX);
+    });
+
+    suite('Modules', () => {
+      suiteSetup(() => {
+        loadTimeData.overrideValues({modulesEnabled: true});
+      });
+
+      test('modules use the window width when feature disabled', async () => {
+        await setThreadsRailEnabled(false);
+        await setRhsWrapperWidth(700);
+
+        const modules = app.shadowRoot.querySelector('ntp-modules');
+        assertTrue(!!modules);
+        assertEquals(null, modules.containerWidth);
+      });
+
+      test('modules use the RHS width when feature enabled', async () => {
+        await setThreadsRailEnabled(true);
+        await setRhsWrapperWidth(700);
+
+        const modules = app.shadowRoot.querySelector('ntp-modules');
+        assertTrue(!!modules);
+        assertEquals(700, modules.containerWidth);
+      });
     });
   });
 
@@ -3769,913 +4368,924 @@ suite('NewTabPageAppTest', () => {
       });
     });
 
-    test(
-        'renders legacy overlay when NTP searchbox (realbox) voice search ' +
-            'coherence with live transcription is disabled',
-        async () => {
-          loadTimeData.overrideValues({
-            voiceSearchCoherenceAnySearchboxExperimentEnabled: false,
-            voiceSearchCoherenceSearchboxWithLiveTranscriptionEnabled: false,
-          });
-          await recreateApp();
-
-          // Act.
-          $$(app, '#searchbox')!.dispatchEvent(new Event('open-voice-search'));
-          await microtasksFinished();
-
-          // Assert.
-          assertTrue(
-              !!app.shadowRoot.querySelector('ntp-voice-search-overlay'));
-          assertFalse(!!app.shadowRoot.querySelector('#voiceSearchDialog'));
-        });
-
-    test(
-        'focuses dialog container so initial tab focuses stop button ' +
-            'first in voice search dialog',
-        async () => {
-          loadTimeData.overrideValues({
-            googleBaseUrl: 'chrome://new-tab-page/',
-            voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
-            voiceSearchCoherenceSearchboxWithLiveTranscriptionEnabled: true,
-            voiceSearchCoherenceRealboxAutoEndpointEnabled: false,
-          });
-          await recreateApp();
-
-          const realbox = $$(app, '#searchbox')!;
-          realbox.dispatchEvent(new Event('open-voice-search'));
-          await microtasksFinished();
-
-          const dialog = app.shadowRoot.querySelector<HTMLDialogElement>(
-              '#voiceSearchDialog');
-          assertTrue(!!dialog);
-          assertTrue(dialog.open);
-
-          // The dialog container itself is focused rather than any inner
-          // button, so pressing Tab starts sequential navigation at the first
-          // child (#stopButton).
-          assertEquals(dialog, getDeepActiveElement());
-
-          const voiceSearch =
-              app.shadowRoot.querySelector('cr-composebox-voice-search')!;
-          assertTrue(!!voiceSearch);
-          await voiceSearch.updateComplete;
-
-          const stopButton =
-              voiceSearch.shadowRoot.querySelector<HTMLElement>('#stopButton')!;
-          assertTrue(!!stopButton);
-          assertEquals(0, stopButton.tabIndex);
-          assertEquals(stopButton.title, stopButton.getAttribute('aria-label'));
-
-          const submitButton =
-              voiceSearch.shadowRoot.querySelector<HTMLElement>(
-                  '#submitButton')!;
-          assertTrue(!!submitButton);
-
-          // Verify stop button precedes submit button in DOM tab order.
-          assertTrue(Boolean(
-              stopButton.compareDocumentPosition(submitButton) &
-              Node.DOCUMENT_POSITION_FOLLOWING));
-        });
-
-
-    test(
-        'dialog handles cancel, error, and final result when NTP searchbox ' +
-            '(realbox) voice search coherence with live transcription is enabled',
-        async () => {
-          loadTimeData.overrideValues({
-            googleBaseUrl: 'chrome://new-tab-page/',
-            voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
-            voiceSearchCoherenceSearchboxWithLiveTranscriptionEnabled: true,
-          });
-          await recreateApp();
-
-          // Open voice search dialog.
-          $$(app, '#searchbox')!.dispatchEvent(new Event('open-voice-search'));
-          await microtasksFinished();
-
-          let dialog = app.shadowRoot.querySelector<HTMLDialogElement>(
-              '#voiceSearchDialog');
-          assertTrue(!!dialog);
-          assertTrue(dialog.open);
-          assertFalse(
-              !!app.shadowRoot.querySelector('ntp-voice-search-overlay'));
-
-          // Verify animation is NOT rendered.
-          const glow = app.shadowRoot.querySelector('search-animated-glow');
-          assertFalse(!!glow);
-
-          // Verify voice search element properties.
-          const voiceSearch =
-              app.shadowRoot.querySelector('cr-composebox-voice-search');
-          assertTrue(!!voiceSearch);
-          assertTrue(voiceSearch.liveTranscriptEnabled);
-          assertTrue(voiceSearch.submitStopButtonsEnabled);
-
-          // Simulate error event.
-          voiceSearch.dispatchEvent(new Event('voice-search-error'));
-          await microtasksFinished();
-
-          // Assert error state is set on app and searchbox.
-          assertTrue(app.hasVoiceSearchError);
-          const searchbox = app.shadowRoot.querySelector('ntp-searchbox');
-          assertTrue(!!searchbox);
-          assertTrue(searchbox.hasVoiceSearchError);
-
-          // Simulate cancel event.
-          voiceSearch.dispatchEvent(new Event('voice-search-cancel'));
-          await microtasksFinished();
-
-          // Assert dialog is closed (removed from DOM) and error state is
-          // reset.
-          assertFalse(!!app.shadowRoot.querySelector('#voiceSearchDialog'));
-          assertFalse(app.hasVoiceSearchError);
-
-          // Re-open dialog for final result testing.
-          $$(app, '#searchbox')!.dispatchEvent(new Event('open-voice-search'));
-          await microtasksFinished();
-          dialog = app.shadowRoot.querySelector<HTMLDialogElement>(
-              '#voiceSearchDialog');
-          assertTrue(!!dialog);
-          assertTrue(dialog.open);
-
-          // Simulate final result event.
-          voiceSearch.dispatchEvent(
-              new CustomEvent('voice-search-final-result', {
-                detail: 'hello world',
-              }));
-          await microtasksFinished();
-
-          // Assert dialog is closed (removed from DOM).
-          assertFalse(!!app.shadowRoot.querySelector('#voiceSearchDialog'));
-
-          // Assert windowProxy.navigate was called with correct URL.
-          assertEquals(1, windowProxy.getCallCount('navigate'));
-          const navigatedUrl = windowProxy.getArgs('navigate')[0];
-          assertEquals(
-              'chrome://new-tab-page/search?q=hello+world&gs_ivs=1&sourceid=chrome',
-              navigatedUrl);
-        });
-
-    test(
-        'clicking try again link restarts voice search recognition and mic animations',
-        async () => {
-          loadTimeData.overrideValues({
-            googleBaseUrl: 'chrome://new-tab-page/',
-            voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
-            voiceSearchCoherenceSearchboxWithLiveTranscriptionEnabled: true,
-          });
-          await recreateApp();
-          $$(app, '#searchbox')!.dispatchEvent(new Event('open-voice-search'));
-          await microtasksFinished();
-
-          const voiceSearch =
-              app.shadowRoot.querySelector('cr-composebox-voice-search');
-          assertTrue(!!voiceSearch);
-
-          // Simulate speech-received, transcript update, error.
-          voiceSearch.dispatchEvent(new Event('speech-received'));
-          voiceSearch.dispatchEvent(new CustomEvent('transcript-update', {
-            detail: 'partial query',
-          }));
-          voiceSearch.dispatchEvent(new Event('voice-search-error'));
-          await microtasksFinished();
-
-          // Assert error and state are set.
-          assertTrue(app.hasVoiceSearchError);
-
-          const searchbox = app.shadowRoot.querySelector('ntp-searchbox');
-          assertTrue(!!searchbox);
-          assertFalse(searchbox.isListening);
-
-          voiceSearch.hasErrorTimer = true;
-          voiceSearch.detailedError = 5; // VoiceSearchError.NO_MATCH
-          await microtasksFinished();
-          const tryAgainLink =
-              voiceSearch.shadowRoot.querySelector<HTMLElement>('#tryAgainLink');
-          assertTrue(!!tryAgainLink);
-          tryAgainLink.click();
-          await microtasksFinished();
-
-          // Assert error is cleared and states are reset.
-          assertFalse(app.hasVoiceSearchError);
-          assertTrue(searchbox.isListening);
-        });
-
-    test(
-        'navigates directly to regular search when voiceSearchCoherenceAnySearchboxExperimentEnabled is true',
-        async () => {
-          loadTimeData.overrideValues({
-            googleBaseUrl: 'https://www.google.com/',
-            voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
-          });
-          await recreateApp();
-
-          // Open voice search dialog.
-          $$(app, '#searchbox')!.dispatchEvent(new Event('open-voice-search'));
-          await microtasksFinished();
-
-          const voiceSearch =
-              app.shadowRoot.querySelector('cr-composebox-voice-search');
-          assertTrue(!!voiceSearch);
-
-          // Simulate final result event.
-          voiceSearch.dispatchEvent(
-              new CustomEvent('voice-search-final-result', {
-                detail: 'hello world',
-              }));
-          await microtasksFinished();
-
-          // Assert windowProxy.navigate was called with correct URL.
-          assertEquals(1, windowProxy.getCallCount('navigate'));
-          const navigatedUrl = windowProxy.getArgs('navigate')[0];
-          assertEquals(
-              'https://www.google.com/search?q=hello+world&gs_ivs=1&sourceid=chrome',
-              navigatedUrl);
-        });
-
-    test(
-        'dialog handles recording stopped event by setting searchbox text',
-        async () => {
-          loadTimeData.overrideValues({
-            googleBaseUrl: 'https://www.google.com/',
-            voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
-            voiceSearchCoherenceSearchboxWithLiveTranscriptionEnabled: true,
-          });
-          await recreateApp();
-
-          // Open voice search dialog.
-          $$(app, '#searchbox')!.dispatchEvent(new Event('open-voice-search'));
-          await microtasksFinished();
-
-          let dialog = app.shadowRoot.querySelector<HTMLDialogElement>(
-              '#voiceSearchDialog');
-          assertTrue(!!dialog);
-          assertTrue(dialog.open);
-
-          const voiceSearch =
-              app.shadowRoot.querySelector('cr-composebox-voice-search');
-          assertTrue(!!voiceSearch);
-
-          // Simulate recording stopped event with empty query.
-          voiceSearch.dispatchEvent(new CustomEvent('recording-stopped', {
-            detail: '   ',
-          }));
-          await microtasksFinished();
-
-          // Assert dialog is closed (removed from DOM) and query not submitted.
-          assertFalse(!!app.shadowRoot.querySelector('#voiceSearchDialog'));
-          assertEquals(0, windowProxy.getCallCount('navigate'));
-
-          // Re-open dialog for recording stopped with actual words spoken.
-          $$(app, '#searchbox')!.dispatchEvent(new Event('open-voice-search'));
-          await microtasksFinished();
-          dialog = app.shadowRoot.querySelector<HTMLDialogElement>(
-              '#voiceSearchDialog');
-          assertTrue(!!dialog);
-          assertTrue(dialog.open);
-
-          // Override setInputText to verify it is called.
-          const searchboxEl = $$(app, '#searchbox') as NtpSearchboxElement;
-          let setInputTextCalledWith = '';
-          const originalSetInputText = searchboxEl.setInputText;
-          searchboxEl.setInputText = (text: string) => {
-            setInputTextCalledWith = text;
-            originalSetInputText.call(searchboxEl, text);
-          };
-
-          // Simulate recording stopped event with valid query.
-          voiceSearch.dispatchEvent(new CustomEvent('recording-stopped', {
-            detail: 'hello world',
-          }));
-          await microtasksFinished();
-
-          // Assert dialog is closed (removed from DOM).
-          assertFalse(!!app.shadowRoot.querySelector('#voiceSearchDialog'));
-
-          // Assert windowProxy.navigate was NOT called.
-          assertEquals(0, windowProxy.getCallCount('navigate'));
-
-          // Assert setInputText was called with correct query.
-          assertEquals('hello world', setInputTextCalledWith);
-        });
-
-    test(
-        'dialog handles recording stopped event by focusing searchbox and ' +
-            'querying autocomplete',
-        async () => {
-          loadTimeData.overrideValues({
-            googleBaseUrl: 'https://www.google.com/',
-            voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
-            voiceSearchCoherenceSearchboxWithLiveTranscriptionEnabled: true,
-          });
-          await recreateApp();
-
-          // Open voice search dialog.
-          $$(app, '#searchbox')!.dispatchEvent(new Event('open-voice-search'));
-          await microtasksFinished();
-
-          const voiceSearch =
-              app.shadowRoot.querySelector('cr-composebox-voice-search');
-          assertTrue(!!voiceSearch);
-
-          const searchboxEl = $$(app, '#searchbox') as NtpSearchboxElement;
-          let setInputTextCalledWith = '';
-          const originalSetInputText = searchboxEl.setInputText;
-          searchboxEl.setInputText = (text: string) => {
-            setInputTextCalledWith = text;
-            originalSetInputText.call(searchboxEl, text);
-          };
-
-          let focusInputCalled = false;
-          const originalFocusInput = searchboxEl.focusInput;
-          searchboxEl.focusInput = () => {
-            focusInputCalled = true;
-            originalFocusInput.call(searchboxEl);
-          };
-
-          let queryAutocompleteCalledWith = '';
-          const originalQueryAutocomplete = searchboxEl.queryAutocomplete;
-          searchboxEl.queryAutocomplete =
-              (input: string, preventInlineAutocomplete: boolean,
-               isOnFocus: boolean) => {
-                queryAutocompleteCalledWith = input;
-                originalQueryAutocomplete.call(
-                    searchboxEl, input, preventInlineAutocomplete, isOnFocus);
-              };
-
-          // Simulate recording stopped event with valid query.
-          voiceSearch.dispatchEvent(new CustomEvent('recording-stopped', {
-            detail: 'hello world',
-          }));
-          await microtasksFinished();
-
-          // Assert dialog is closed (removed from DOM).
-          assertFalse(!!app.shadowRoot.querySelector('#voiceSearchDialog'));
-
-          // Assert windowProxy.navigate was NOT called.
-          assertEquals(0, windowProxy.getCallCount('navigate'));
-
-          // Assert setInputText, focusInput and queryAutocomplete were called.
-          assertEquals('hello world', setInputTextCalledWith);
-          assertTrue(focusInputCalled);
-          assertEquals('hello world', queryAutocompleteCalledWith);
-
-          // Restore original methods.
-          searchboxEl.setInputText = originalSetInputText;
-          searchboxEl.focusInput = originalFocusInput;
-          searchboxEl.queryAutocomplete = originalQueryAutocomplete;
-        });
-
-    test(
-        'scrim is shown when voice search coherence dialog is open and ' +
-            'closes dialog on click',
-        async () => {
-          loadTimeData.overrideValues({
-            ntpRealboxNextEnabled: true,
-            voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
-            voiceSearchCoherenceSearchboxWithLiveTranscriptionEnabled: true,
-          });
-          await recreateApp();
-
-          // Open voice search dialog.
-          $$(app, '#searchbox')!.dispatchEvent(new Event('open-voice-search'));
-          await microtasksFinished();
-
-          const dialog = app.shadowRoot.querySelector<HTMLDialogElement>(
-              '#voiceSearchDialog');
-          assertTrue(!!dialog);
-          assertTrue(dialog.open);
-
-          const scrim = app.shadowRoot.querySelector<HTMLElement>('#scrim');
-          assertTrue(!!scrim);
-          assertFalse(scrim.hidden);
-
-          // Click scrim to close voice search.
-          const whenClosed = eventToPromise('close', dialog);
-          scrim.click();
-          await whenClosed;
-          await microtasksFinished();
-
-          assertFalse(!!app.shadowRoot.querySelector('#voiceSearchDialog'));
-          assertTrue(scrim.hidden);
-        });
-
-    test(
-        'renders TicTac animation and stop/submit buttons when NTP searchbox ' +
-            '(realbox) voice search coherence with live transcription is disabled',
-        async () => {
-          loadTimeData.overrideValues({
-            voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
-            voiceSearchCoherenceSearchboxWithLiveTranscriptionEnabled: false,
-          });
-          await recreateApp();
-
-          // Act: Open voice search overlay.
-          $$(app, '#searchbox')!.dispatchEvent(new Event('open-voice-search'));
-          await microtasksFinished();
-
-          // Assert: Dialog is open.
-          const dialog = app.shadowRoot.querySelector('dialog');
-          assertTrue(!!dialog);
-          assertTrue(dialog.open);
-
-          // Verify TicTac animation (search-animated-glow) IS rendered.
-          const glow = app.shadowRoot.querySelector('search-animated-glow');
-          assertTrue(!!glow);
-          assertTrue(glow.coloredTicTacVoiceAnimationEnabled);
-          assertEquals('', glow.transcript);
-          assertFalse(glow.receivedSpeech);
-
-          // Verify voice search element has correct properties.
-          const voiceSearch =
-              app.shadowRoot.querySelector('cr-composebox-voice-search');
-          assertTrue(!!voiceSearch);
-          assertFalse(voiceSearch.liveTranscriptEnabled);
-          assertTrue(voiceSearch.submitStopButtonsEnabled);
-
-          // Simulate transcript update and speech received events.
-          voiceSearch.dispatchEvent(new CustomEvent('transcript-update', {
-            detail: 'listening...',
-          }));
-          voiceSearch.dispatchEvent(new Event('speech-received'));
-          await microtasksFinished();
-
-          assertEquals('listening...', glow.transcript);
-          assertTrue(glow.receivedSpeech);
-
-          // Simulate clicking Stop button and verify dialog closes.
-          $$<HTMLElement>(voiceSearch, '#stopButton')!.click();
-          await microtasksFinished();
-
-          // Verify the dialog is closed.
-          assertFalse(dialog.open);
-        });
-
-    test(
-        'renders both TicTac animation and live transcription with helper ' +
-            'text when NTP Realbox voice search coherence is enabled',
-        async () => {
-          loadTimeData.overrideValues({
-            voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
-            voiceSearchCoherenceSearchboxWithLiveTranscriptionEnabled: true,
-            voiceSearchCoherenceRealboxAutoEndpointEnabled: true,
-            voiceSearchCoherenceRealboxHelperTextEnabled: true,
-          });
-          await recreateApp();
-
-          // Act: Open voice search overlay.
-          $$(app, '#searchbox')!.dispatchEvent(new Event('open-voice-search'));
-          await microtasksFinished();
-
-          // Assert: Dialog is open.
-          const dialog = app.shadowRoot.querySelector('dialog');
-          assertTrue(!!dialog);
-          assertTrue(dialog.open);
-
-          // Verify TicTac animation (search-animated-glow) is rendered
-          // directly.
-          const glow = app.shadowRoot.querySelector('search-animated-glow');
-          assertTrue(!!glow);
-          assertTrue(glow.coloredTicTacVoiceAnimationEnabled);
-
-          // Verify voice search element has live transcript, auto endpoint,
-          // helper text, and buttons enabled.
-          const voiceSearch =
-              app.shadowRoot.querySelector('cr-composebox-voice-search');
-          assertTrue(!!voiceSearch);
-          assertTrue(voiceSearch.liveTranscriptEnabled);
-          assertTrue(voiceSearch.helperTextEnabled);
-          assertTrue(voiceSearch.autosubmitEnabled);
-          assertTrue(voiceSearch.submitStopButtonsEnabled);
-          assertTrue(voiceSearch.audioWaveEnabled);
-
-          const transcriptText = $$(voiceSearch, '#transcript-text');
-          assertTrue(!!transcriptText);
-          assertEquals(
-              loadTimeData.getString('voiceListening'),
-              transcriptText.textContent.trim());
-
-          // Simulate transcript update and speech received events.
-          voiceSearch.dispatchEvent(new CustomEvent('transcript-update', {
-            detail: 'hello world',
-          }));
-          voiceSearch.dispatchEvent(new Event('speech-received'));
-          await microtasksFinished();
-
-          // Glow animation reflects transcript.
-          assertEquals('hello world', glow.transcript);
-          assertTrue(glow.receivedSpeech);
-          const waveOverlay = glow.shadowRoot.querySelector<HTMLElement>(
-              '#fullContainerOverlay')!;
-          assertEquals('49px', window.getComputedStyle(waveOverlay).top);
-
-          // Disable transitions to test immediate computed layout.
-          dialog.style.transition = 'none';
-          waveOverlay.style.setProperty('transition', 'none', 'important');
-
-          // Simulate multiline transcript (3 lines) where voiceSearch moves
-          // wave to 102px and expands dialog height to 214px, keeping bottom
-          // actions padding at 16px.
-          voiceSearch.toggleAttribute('has-multiline-transcript', true);
-          voiceSearch.setAttribute('transcript-lines', '3');
-          assertEquals('102px', window.getComputedStyle(waveOverlay).top);
-          assertEquals(
-              '214px',
-              window.getComputedStyle(dialog)
-                  .getPropertyValue('height')
-                  .trim());
-          assertEquals(
-              '16px',
-              window.getComputedStyle(voiceSearch)
-                  .getPropertyValue('--voice-bottom-actions-bottom')
-                  .trim());
-
-          // Verify 7 lines expands dialog to 310px and wave to 198px.
-          voiceSearch.setAttribute('transcript-lines', '7');
-          assertEquals('198px', window.getComputedStyle(waveOverlay).top);
-          assertEquals(
-              '310px',
-              window.getComputedStyle(dialog)
-                  .getPropertyValue('height')
-                  .trim());
-
-          // Verify 2 lines expands dialog to 190px and wave to 78px.
-          voiceSearch.setAttribute('transcript-lines', '2');
-          assertEquals('78px', window.getComputedStyle(waveOverlay).top);
-          assertEquals(
-              '190px',
-              window.getComputedStyle(dialog)
-                  .getPropertyValue('height')
-                  .trim());
-
-          // Reverting multiline restores single-line dimensions.
-          voiceSearch.removeAttribute('transcript-lines');
-          voiceSearch.toggleAttribute('has-multiline-transcript', false);
-          assertEquals('49px', window.getComputedStyle(waveOverlay).top);
-          assertEquals(
-              '168px',
-              window.getComputedStyle(dialog)
-                  .getPropertyValue('height')
-                  .trim());
-          assertEquals(
-              '16px',
-              window.getComputedStyle(voiceSearch)
-                  .getPropertyValue('--voice-bottom-actions-bottom')
-                  .trim());
-
-          // Simulate clicking Stop button and verify dialog closes.
-          $$<HTMLElement>(voiceSearch, '#stopButton')!.click();
-          await microtasksFinished();
-
-          // Verify the dialog is closed.
-          assertFalse(dialog.open);
-        });
-
-    test(
-        'renders wave and helper text without live transcription in ' +
-            'wave-only arm',
-        async () => {
-          loadTimeData.overrideValues({
-            voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
-            voiceSearchCoherenceSearchboxWithLiveTranscriptionEnabled: false,
-            voiceSearchCoherenceRealboxAutoEndpointEnabled: false,
-            voiceSearchCoherenceRealboxHelperTextEnabled: true,
-          });
-          await recreateApp();
-
-          $$(app, '#searchbox')!.dispatchEvent(new Event('open-voice-search'));
-          await microtasksFinished();
-
-          const dialog = app.shadowRoot.querySelector('dialog');
-          assertTrue(!!dialog);
-          assertTrue(dialog.open);
-
-          // Wave is rendered.
-          const glow = app.shadowRoot.querySelector('search-animated-glow');
-          assertTrue(!!glow);
-
-          const voiceSearch =
-              app.shadowRoot.querySelector('cr-composebox-voice-search');
-          assertTrue(!!voiceSearch);
-          assertFalse(voiceSearch.liveTranscriptEnabled);
-          assertTrue(voiceSearch.helperTextEnabled);
-          assertFalse(voiceSearch.autosubmitEnabled);
-          assertTrue(voiceSearch.audioWaveEnabled);
-
-          // Helper text is rendered.
-          const transcriptText = $$(voiceSearch, '#transcript-text');
-          assertTrue(!!transcriptText);
-          assertEquals(
-              loadTimeData.getString('voiceListening'),
-              transcriptText.textContent.trim());
-        });
-
-    test(
-        'hides TicTac animation and updates searchbox state when ' +
-            'voice search error occurs',
-        async () => {
-          loadTimeData.overrideValues({
-            voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
-            voiceSearchCoherenceSearchboxWithLiveTranscriptionEnabled: false,
-          });
-          await recreateApp();
-
-          // Act: Open voice search overlay.
-          $$(app, '#searchbox')!.dispatchEvent(new Event('open-voice-search'));
-          await microtasksFinished();
-
-          // Assert: Dialog is open and glow animation IS rendered.
-          const dialog = app.shadowRoot.querySelector('dialog');
-          assertTrue(!!dialog);
-          assertTrue(dialog.open);
-          assertTrue(!!app.shadowRoot.querySelector('search-animated-glow'));
-
-          const voiceSearch =
-              app.shadowRoot.querySelector('cr-composebox-voice-search');
-          assertTrue(!!voiceSearch);
-
-          // Simulate voice-search-error event from child.
-          voiceSearch.dispatchEvent(new Event('voice-search-error'));
-          await microtasksFinished();
-
-          // Assert: error state is set.
-          assertTrue(app.hasVoiceSearchError);
-
-          // Verify TicTac animation (search-animated-glow) is REMOVED.
-          assertFalse(!!app.shadowRoot.querySelector('search-animated-glow'));
-
-          // Verify searchbox has error state and is not listening.
-          const searchbox = app.shadowRoot.querySelector('ntp-searchbox');
-          assertTrue(!!searchbox);
-          assertTrue(searchbox.hasVoiceSearchError);
-          assertFalse(searchbox.isListening);
-
-          // Verify voice search mode remains active and dialog stays open
-          // to allow the user to see the error message.
-          assertTrue(searchbox.inVoiceSearchMode);
-          assertTrue(dialog.open);
-
-          // Simulate user dismissing the error overlay.
-          voiceSearch.dispatchEvent(new Event('voice-search-cancel'));
-          await microtasksFinished();
-
-          // Verify all error states are properly reset upon closure.
-          assertFalse(app.hasVoiceSearchError);
-          assertFalse(searchbox.hasVoiceSearchError);
-          assertFalse(dialog.open);
-        });
-
-    test(
-        'handles voice-permission-changed event when NTP searchbox (realbox) ' +
-            'voice search coherence is enabled',
-        async () => {
-          loadTimeData.overrideValues({
-            voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
-            voiceSearchCoherenceSearchboxWithLiveTranscriptionEnabled: false,
-          });
-          await recreateApp();
-
-          // Act: Open voice search overlay.
-          $$(app, '#searchbox')!.dispatchEvent(new Event('open-voice-search'));
-          await microtasksFinished();
-
-          const voiceSearch =
-              app.shadowRoot.querySelector('cr-composebox-voice-search');
-          assertTrue(!!voiceSearch);
-          const glow = app.shadowRoot.querySelector('search-animated-glow');
-          assertTrue(!!glow);
-
-          // Simulate permission prompt opened.
-          voiceSearch.dispatchEvent(
-              new CustomEvent('voice-permission-changed', {
-                detail: {
-                  isOpened: true,
-                  height: 100,
-                  width: 100,
-                },
-              }));
-          await microtasksFinished();
-
-          assertFalse(glow.isListening);
-          assertTrue(
-              voiceSearch.classList.contains('permission-prompt-showing'));
-          assertTrue(glow.classList.contains('permission-prompt-showing'));
-
-          // Simulate permission prompt closed.
-          voiceSearch.dispatchEvent(
-              new CustomEvent('voice-permission-changed', {
-                detail: {
-                  isOpened: false,
-                  height: 0,
-                  width: 0,
-                },
-              }));
-          await microtasksFinished();
-
-          assertTrue(glow.isListening);
-          assertFalse(
-              voiceSearch.classList.contains('permission-prompt-showing'));
-          assertFalse(glow.classList.contains('permission-prompt-showing'));
-        });
-
-    test(
-        'renders live transcript textarea and action buttons when NTP searchbox ' +
-            '(realbox) voice search coherence with live transcription is enabled',
-        async () => {
-          loadTimeData.overrideValues({
-            voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
-            voiceSearchCoherenceSearchboxWithLiveTranscriptionEnabled: true,
-          });
-          await recreateApp();
-
-          // Act: Open voice search overlay.
-          $$(app, '#searchbox')!.dispatchEvent(new Event('open-voice-search'));
-          await microtasksFinished();
-
-          // Assert: Dialog is open.
-          const dialog = app.shadowRoot.querySelector('dialog');
-          assertTrue(!!dialog);
-          assertTrue(dialog.open);
-
-          // Verify TicTac animation (search-animated-glow) is NOT rendered.
-          const glow = app.shadowRoot.querySelector('search-animated-glow');
-          assertFalse(!!glow);
-
-          // Verify voice search element has correct properties.
-          const voiceSearch =
-              app.shadowRoot.querySelector('cr-composebox-voice-search');
-          assertTrue(!!voiceSearch);
-          assertTrue(voiceSearch.liveTranscriptEnabled);
-          assertTrue(voiceSearch.submitStopButtonsEnabled);
-          assertFalse(voiceSearch.audioWaveEnabled);
-
-          // Verify transcript text shows the listening placeholder in live
-          // transcription mode.
-          const transcriptText = $$(voiceSearch, '#transcript-text');
-          assertTrue(!!transcriptText);
-          assertEquals(
-              loadTimeData.getString('voiceListening'),
-              transcriptText.textContent.trim());
-
-          // Verify shadow DOM structure contains both live transcript textarea
-          // and bottom action buttons simultaneously.
-          const bottomActions = $$(voiceSearch, '#bottomActions');
-          assertTrue(!!bottomActions);
-          assertFalse(bottomActions.classList.contains('hidden'));
-
-          const stopButton = $$(voiceSearch, '#stopButton');
-          assertTrue(!!stopButton);
-
-          const submitButton = $$(voiceSearch, '#submitButton');
-          assertTrue(!!submitButton);
-
-          const inputArea = $$(voiceSearch, '#input');
-          assertTrue(!!inputArea);
-
-          // Standalone close button should not be rendered when action buttons
-          // are active.
-          const closeButton = $$(voiceSearch, '#closeButton');
-          assertFalse(!!closeButton);
-        });
-
-    test('voice search dialog styling matches composebox specs', async () => {
-      const FAINT_SHADOW = 'rgba(0, 0, 0, 0.1) 2px 10px 18px -5px';
-      loadTimeData.overrideValues({
-        voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
-      });
-      await recreateApp();
-
-      // Open voice search dialog.
+    function openVoiceSearch() {
       $$(app, '#searchbox')!.dispatchEvent(new Event('open-voice-search'));
-      await microtasksFinished();
+    }
 
-      const dialog =
-          app.shadowRoot.querySelector<HTMLDialogElement>('#voiceSearchDialog');
-      assertTrue(!!dialog);
-      assertTrue(dialog.open);
+    suite('Dialog', () => {
+      test(
+          'renders legacy overlay when NTP searchbox (realbox) voice search ' +
+              'coherence with live transcription is disabled',
+          async () => {
+            loadTimeData.overrideValues({
+              voiceSearchCoherenceAnySearchboxExperimentEnabled: false,
+              voiceSearchCoherenceSearchboxWithLiveTranscriptionEnabled: false,
+            });
+            await recreateApp();
 
-      // Verify dialog height and box-shadow match Composebox specs.
-      const dialogStyle = window.getComputedStyle(dialog);
-      assertEquals('128px', dialogStyle.height);
-      assertNotEquals(FAINT_SHADOW, dialogStyle.boxShadow);
+            // Act.
+            openVoiceSearch();
+            await microtasksFinished();
 
-      // Verify voice search element and bottom actions CSS variables.
-      const voiceSearch = app.shadowRoot.querySelector<HTMLElement>(
-          'cr-composebox-voice-search');
-      assertTrue(!!voiceSearch);
+            // Assert.
+            assertTrue(
+                !!app.shadowRoot.querySelector('ntp-voice-search-overlay'));
+            assertFalse(!!app.shadowRoot.querySelector('#voiceSearchDialog'));
+          });
 
-      const voiceSearchStyle = window.getComputedStyle(voiceSearch);
-      assertEquals(
-          '12px',
-          voiceSearchStyle.getPropertyValue('--voice-bottom-actions-bottom')
-              .trim());
-      assertEquals(
-          '12px',
-          voiceSearchStyle.getPropertyValue(
-              '--voice-bottom-actions-inset-inline-end')
-              .trim());
+      test(
+          'focuses dialog container so initial tab focuses stop button ' +
+              'first in voice search dialog',
+          async () => {
+            loadTimeData.overrideValues({
+              googleBaseUrl: 'chrome://new-tab-page/',
+              voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
+              voiceSearchCoherenceSearchboxWithLiveTranscriptionEnabled: true,
+              voiceSearchCoherenceRealboxAutoEndpointEnabled: false,
+            });
+            await recreateApp();
 
-      // Verify action buttons rendering and button dimensions.
-      const stopButton = $$(voiceSearch, '#stopButton');
-      assertTrue(!!stopButton);
-      const submitButton = $$(voiceSearch, '#submitButton');
-      assertTrue(!!submitButton);
+            const realbox = $$(app, '#searchbox')!;
+            realbox.dispatchEvent(new Event('open-voice-search'));
+            await microtasksFinished();
 
-      const stopButtonStyle = window.getComputedStyle(stopButton);
-      assertEquals('relative', stopButtonStyle.position);
-      assertEquals('36px', stopButtonStyle.height);
+            const dialog = app.shadowRoot.querySelector<HTMLDialogElement>(
+                '#voiceSearchDialog');
+            assertTrue(!!dialog);
+            assertTrue(dialog.open);
+
+            // The dialog container itself is focused rather than any inner
+            // button, so pressing Tab starts sequential navigation at the first
+            // child (#stopButton).
+            assertEquals(dialog, getDeepActiveElement());
+
+            const voiceSearch =
+                app.shadowRoot.querySelector('cr-composebox-voice-search')!;
+            assertTrue(!!voiceSearch);
+            await voiceSearch.updateComplete;
+
+            const stopButton =
+                voiceSearch.shadowRoot.querySelector<HTMLElement>(
+                    '#stopButton')!;
+            assertTrue(!!stopButton);
+            assertEquals(0, stopButton.tabIndex);
+            assertEquals(
+                stopButton.title, stopButton.getAttribute('aria-label'));
+
+            const submitButton =
+                voiceSearch.shadowRoot.querySelector<HTMLElement>(
+                    '#submitButton')!;
+            assertTrue(!!submitButton);
+
+            // Verify stop button precedes submit button in DOM tab order.
+            assertTrue(Boolean(
+                stopButton.compareDocumentPosition(submitButton) &
+                Node.DOCUMENT_POSITION_FOLLOWING));
+          });
+
+      test(
+          'scrim is shown when voice search coherence dialog is open and ' +
+              'closes dialog on click',
+          async () => {
+            loadTimeData.overrideValues({
+              ntpRealboxNextEnabled: true,
+              voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
+              voiceSearchCoherenceSearchboxWithLiveTranscriptionEnabled: true,
+            });
+            await recreateApp();
+
+            // Open voice search dialog.
+            openVoiceSearch();
+            await microtasksFinished();
+
+            const dialog = app.shadowRoot.querySelector<HTMLDialogElement>(
+                '#voiceSearchDialog');
+            assertTrue(!!dialog);
+            assertTrue(dialog.open);
+
+            const scrim = app.shadowRoot.querySelector<HTMLElement>('#scrim');
+            assertTrue(!!scrim);
+            assertFalse(scrim.hidden);
+
+            // Click scrim to close voice search.
+            const whenClosed = eventToPromise('close', dialog);
+            scrim.click();
+            await whenClosed;
+            await microtasksFinished();
+
+            assertFalse(!!app.shadowRoot.querySelector('#voiceSearchDialog'));
+            assertTrue(scrim.hidden);
+          });
+
+      test('voice search dialog styling matches composebox specs', async () => {
+        const FAINT_SHADOW = 'rgba(0, 0, 0, 0.1) 2px 10px 18px -5px';
+        loadTimeData.overrideValues({
+          voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
+        });
+        await recreateApp();
+
+        // Open voice search dialog.
+        openVoiceSearch();
+        await microtasksFinished();
+
+        const dialog = app.shadowRoot.querySelector<HTMLDialogElement>(
+            '#voiceSearchDialog');
+        assertTrue(!!dialog);
+        assertTrue(dialog.open);
+
+        // Verify dialog height and box-shadow match Composebox specs.
+        const dialogStyle = window.getComputedStyle(dialog);
+        assertNear(128, parseFloat(dialogStyle.height), LAYOUT_TOLERANCE_PX);
+        assertNotEquals(FAINT_SHADOW, dialogStyle.boxShadow);
+
+        // Verify voice search element and bottom actions CSS variables.
+        const voiceSearch = app.shadowRoot.querySelector<HTMLElement>(
+            'cr-composebox-voice-search');
+        assertTrue(!!voiceSearch);
+
+        const voiceSearchStyle = window.getComputedStyle(voiceSearch);
+        assertEquals(
+            '12px',
+            voiceSearchStyle.getPropertyValue('--voice-bottom-actions-bottom')
+                .trim());
+        assertEquals(
+            '12px',
+            voiceSearchStyle
+                .getPropertyValue('--voice-bottom-actions-inset-inline-end')
+                .trim());
+
+        // Verify action buttons rendering and button dimensions.
+        const stopButton = $$(voiceSearch, '#stopButton');
+        assertTrue(!!stopButton);
+        const submitButton = $$(voiceSearch, '#submitButton');
+        assertTrue(!!submitButton);
+
+        const stopButtonStyle = window.getComputedStyle(stopButton);
+        assertEquals('relative', stopButtonStyle.position);
+        assertNear(36, parseFloat(stopButtonStyle.height), LAYOUT_TOLERANCE_PX);
+      });
+
+      test(
+          'voice search pop-up shadow matches in both realbox and composebox',
+          async () => {
+            const FAINT_SHADOW = 'rgba(0, 0, 0, 0.1) 2px 10px 18px -5px';
+            loadTimeData.overrideValues({
+              composeboxEnabled: true,
+              voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
+              voiceSearchCoherenceComposeboxesEnabled: true,
+            });
+            await recreateApp();
+
+            // Open new voice search in realbox and verify its shadow.
+            openVoiceSearch();
+            await microtasksFinished();
+
+            const dialog = app.shadowRoot.querySelector<HTMLDialogElement>(
+                '#voiceSearchDialog');
+            assertTrue(!!dialog);
+            assertTrue(dialog.open);
+
+            const dialogStyle = window.getComputedStyle(dialog);
+            const realboxShadow = dialogStyle.boxShadow;
+            assertNotEquals(FAINT_SHADOW, realboxShadow);
+
+            // Open NTP Composebox in voice search mode and verify its shadow.
+            const searchbox = $$(app, '#searchbox')!;
+            searchbox.dispatchEvent(new CustomEvent(
+                'open-composebox', {detail: {text: '', files: []}}));
+            await microtasksFinished();
+
+            const composebox = app.shadowRoot.querySelector<HTMLElement>(
+                'ntp-composebox, cr-composebox');
+            assertTrue(!!composebox);
+            composebox.toggleAttribute('in-voice-search-mode', true);
+            await microtasksFinished();
+
+            const composeboxStyle = window.getComputedStyle(composebox);
+            const composeboxShadow = composeboxStyle.boxShadow;
+            assertNotEquals(FAINT_SHADOW, composeboxShadow);
+
+            // Ensure both voice search pop-up shadows match standard specs.
+            assertEquals(realboxShadow, composeboxShadow);
+          });
     });
 
-    test(
-        'voice search pop-up shadow matches in both realbox and composebox',
-        async () => {
-          const FAINT_SHADOW = 'rgba(0, 0, 0, 0.1) 2px 10px 18px -5px';
-          loadTimeData.overrideValues({
-            composeboxEnabled: true,
-            voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
-            voiceSearchCoherenceComposeboxesEnabled: true,
+    suite('Events', () => {
+      test(
+          'dialog handles cancel, error, and final result when NTP searchbox ' +
+              '(realbox) voice search coherence with live transcription is enabled',
+          async () => {
+            loadTimeData.overrideValues({
+              googleBaseUrl: 'chrome://new-tab-page/',
+              voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
+              voiceSearchCoherenceSearchboxWithLiveTranscriptionEnabled: true,
+            });
+            await recreateApp();
+
+            // Open voice search dialog.
+            openVoiceSearch();
+            await microtasksFinished();
+
+            let dialog = app.shadowRoot.querySelector<HTMLDialogElement>(
+                '#voiceSearchDialog');
+            assertTrue(!!dialog);
+            assertTrue(dialog.open);
+            assertFalse(
+                !!app.shadowRoot.querySelector('ntp-voice-search-overlay'));
+
+            // Verify animation is NOT rendered.
+            const glow = app.shadowRoot.querySelector('search-animated-glow');
+            assertFalse(!!glow);
+
+            // Verify voice search element properties.
+            const voiceSearch =
+                app.shadowRoot.querySelector('cr-composebox-voice-search');
+            assertTrue(!!voiceSearch);
+            assertTrue(voiceSearch.liveTranscriptEnabled);
+            assertTrue(voiceSearch.submitStopButtonsEnabled);
+
+            // Simulate error event.
+            voiceSearch.dispatchEvent(new Event('voice-search-error'));
+            await microtasksFinished();
+
+            // Assert error state is set on app and searchbox.
+            assertTrue(app.hasVoiceSearchError);
+            const searchbox = app.shadowRoot.querySelector('ntp-searchbox');
+            assertTrue(!!searchbox);
+            assertTrue(searchbox.hasVoiceSearchError);
+
+            // Simulate cancel event.
+            voiceSearch.dispatchEvent(new Event('voice-search-cancel'));
+            await microtasksFinished();
+
+            // Assert dialog is closed (removed from DOM) and error state is
+            // reset.
+            assertFalse(!!app.shadowRoot.querySelector('#voiceSearchDialog'));
+            assertFalse(app.hasVoiceSearchError);
+
+            // Re-open dialog for final result testing.
+            openVoiceSearch();
+            await microtasksFinished();
+            dialog = app.shadowRoot.querySelector<HTMLDialogElement>(
+                '#voiceSearchDialog');
+            assertTrue(!!dialog);
+            assertTrue(dialog.open);
+
+            // Simulate final result event.
+            voiceSearch.dispatchEvent(
+                new CustomEvent('voice-search-final-result', {
+                  detail: 'hello world',
+                }));
+            await microtasksFinished();
+
+            // Assert dialog is closed (removed from DOM).
+            assertFalse(!!app.shadowRoot.querySelector('#voiceSearchDialog'));
+
+            // Assert windowProxy.navigate was called with correct URL.
+            assertEquals(1, windowProxy.getCallCount('navigate'));
+            const navigatedUrl = windowProxy.getArgs('navigate')[0];
+            assertEquals(
+                'chrome://new-tab-page/search?q=hello+world&gs_ivs=1&sourceid=chrome',
+                navigatedUrl);
           });
-          await recreateApp();
 
-          // Open new voice search in realbox and verify its shadow.
-          $$(app, '#searchbox')!.dispatchEvent(new Event('open-voice-search'));
-          await microtasksFinished();
+      test(
+          'clicking try again link restarts voice search recognition and mic animations',
+          async () => {
+            loadTimeData.overrideValues({
+              googleBaseUrl: 'chrome://new-tab-page/',
+              voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
+              voiceSearchCoherenceSearchboxWithLiveTranscriptionEnabled: true,
+            });
+            await recreateApp();
+            openVoiceSearch();
+            await microtasksFinished();
 
-          const dialog = app.shadowRoot.querySelector<HTMLDialogElement>(
-              '#voiceSearchDialog');
-          assertTrue(!!dialog);
-          assertTrue(dialog.open);
+            const voiceSearch =
+                app.shadowRoot.querySelector('cr-composebox-voice-search');
+            assertTrue(!!voiceSearch);
 
-          const dialogStyle = window.getComputedStyle(dialog);
-          const realboxShadow = dialogStyle.boxShadow;
-          assertNotEquals(FAINT_SHADOW, realboxShadow);
+            // Simulate speech-received, transcript update, error.
+            voiceSearch.dispatchEvent(new Event('speech-received'));
+            voiceSearch.dispatchEvent(new CustomEvent('transcript-update', {
+              detail: 'partial query',
+            }));
+            voiceSearch.dispatchEvent(new Event('voice-search-error'));
+            await microtasksFinished();
 
-          // Open NTP Composebox in voice search mode and verify its shadow.
-          $$(app, '#searchbox')!.dispatchEvent(new CustomEvent(
-              'open-composebox', {detail: {text: '', files: []}}));
-          await microtasksFinished();
+            // Assert error and state are set.
+            assertTrue(app.hasVoiceSearchError);
 
-          const composebox = app.shadowRoot.querySelector<HTMLElement>(
-              'ntp-composebox, cr-composebox');
-          assertTrue(!!composebox);
-          composebox.toggleAttribute('in-voice-search-mode', true);
-          await microtasksFinished();
+            const searchbox = app.shadowRoot.querySelector('ntp-searchbox');
+            assertTrue(!!searchbox);
+            assertFalse(searchbox.isListening);
 
-          const composeboxStyle = window.getComputedStyle(composebox);
-          const composeboxShadow = composeboxStyle.boxShadow;
-          assertNotEquals(FAINT_SHADOW, composeboxShadow);
+            voiceSearch.hasErrorTimer = true;
+            voiceSearch.detailedError = 5;  // VoiceSearchError.NO_MATCH
+            await microtasksFinished();
+            const tryAgainLink =
+                voiceSearch.shadowRoot.querySelector<HTMLElement>(
+                    '#tryAgainLink');
+            assertTrue(!!tryAgainLink);
+            tryAgainLink.click();
+            await microtasksFinished();
 
-          // Ensure both voice search pop-up shadows match standard specs.
-          assertEquals(realboxShadow, composeboxShadow);
-        });
-
-    test(
-        'With Transcript: updates live transcript textarea and handles stop',
-        async () => {
-          loadTimeData.overrideValues({
-            voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
-            voiceSearchCoherenceSearchboxWithLiveTranscriptionEnabled: true,
+            // Assert error is cleared and states are reset.
+            assertFalse(app.hasVoiceSearchError);
+            assertTrue(searchbox.isListening);
           });
-          await recreateApp();
 
-          // Act: Open voice search overlay.
-          $$(app, '#searchbox')!.dispatchEvent(new Event('open-voice-search'));
-          await microtasksFinished();
+      test(
+          'navigates directly to regular search when voiceSearchCoherenceAnySearchboxExperimentEnabled is true',
+          async () => {
+            loadTimeData.overrideValues({
+              googleBaseUrl: 'https://www.google.com/',
+              voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
+            });
+            await recreateApp();
 
-          const dialog = app.shadowRoot.querySelector('dialog');
-          assertTrue(!!dialog);
-          assertTrue(dialog.open);
+            // Open voice search dialog.
+            openVoiceSearch();
+            await microtasksFinished();
 
-          const voiceSearch =
-              app.shadowRoot.querySelector('cr-composebox-voice-search');
-          assertTrue(!!voiceSearch);
+            const voiceSearch =
+                app.shadowRoot.querySelector('cr-composebox-voice-search');
+            assertTrue(!!voiceSearch);
 
-          // Simulate transcript update event from speech recognition.
-          (voiceSearch as unknown as {
-            transcript_: string,
-            finalResult_: string,
-          }).transcript_ = 'hello live voice query';
-          (voiceSearch as unknown as {
-            transcript_: string,
-            finalResult_: string,
-          }).finalResult_ = 'hello live voice query';
-          voiceSearch.dispatchEvent(new CustomEvent('transcript-update', {
-            detail: 'hello live voice query',
-          }));
-          await microtasksFinished();
+            // Simulate final result event.
+            voiceSearch.dispatchEvent(
+                new CustomEvent('voice-search-final-result', {
+                  detail: 'hello world',
+                }));
+            await microtasksFinished();
 
-          // Verify that the live transcript textarea displays the spoken text.
-          const inputArea = $$<HTMLElement>(voiceSearch, '#input');
-          assertTrue(!!inputArea);
-          assertEquals('hello live voice query', inputArea.textContent?.trim());
+            // Assert windowProxy.navigate was called with correct URL.
+            assertEquals(1, windowProxy.getCallCount('navigate'));
+            const navigatedUrl = windowProxy.getArgs('navigate')[0];
+            assertEquals(
+                'https://www.google.com/search?q=hello+world&gs_ivs=1&sourceid=chrome',
+                navigatedUrl);
+          });
 
-          // Simulate clicking Stop button and verify dialog closes.
-          $$<HTMLElement>(voiceSearch, '#stopButton')!.click();
-          await microtasksFinished();
+      test(
+          'dialog handles recording stopped event by setting searchbox text',
+          async () => {
+            loadTimeData.overrideValues({
+              googleBaseUrl: 'https://www.google.com/',
+              voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
+              voiceSearchCoherenceSearchboxWithLiveTranscriptionEnabled: true,
+            });
+            await recreateApp();
 
-          // Verify the dialog is closed.
-          assertFalse(dialog.open);
-        });
+            // Open voice search dialog.
+            openVoiceSearch();
+            await microtasksFinished();
+
+            let dialog = app.shadowRoot.querySelector<HTMLDialogElement>(
+                '#voiceSearchDialog');
+            assertTrue(!!dialog);
+            assertTrue(dialog.open);
+
+            const voiceSearch =
+                app.shadowRoot.querySelector('cr-composebox-voice-search');
+            assertTrue(!!voiceSearch);
+
+            // Simulate recording stopped event with empty query.
+            voiceSearch.dispatchEvent(new CustomEvent('recording-stopped', {
+              detail: '   ',
+            }));
+            await microtasksFinished();
+
+            // Assert dialog is closed (removed from DOM) and query not
+            // submitted.
+            assertFalse(!!app.shadowRoot.querySelector('#voiceSearchDialog'));
+            assertEquals(0, windowProxy.getCallCount('navigate'));
+
+            // Re-open dialog for recording stopped with actual words spoken.
+            openVoiceSearch();
+            await microtasksFinished();
+            dialog = app.shadowRoot.querySelector<HTMLDialogElement>(
+                '#voiceSearchDialog');
+            assertTrue(!!dialog);
+            assertTrue(dialog.open);
+
+            // Override setInputText to verify it is called.
+            const searchboxEl = $$(app, '#searchbox') as NtpSearchboxElement;
+            let setInputTextCalledWith = '';
+            const originalSetInputText = searchboxEl.setInputText;
+            searchboxEl.setInputText = (text: string) => {
+              setInputTextCalledWith = text;
+              originalSetInputText.call(searchboxEl, text);
+            };
+
+            // Simulate recording stopped event with valid query.
+            voiceSearch.dispatchEvent(new CustomEvent('recording-stopped', {
+              detail: 'hello world',
+            }));
+            await microtasksFinished();
+
+            // Assert dialog is closed (removed from DOM).
+            assertFalse(!!app.shadowRoot.querySelector('#voiceSearchDialog'));
+
+            // Assert windowProxy.navigate was NOT called.
+            assertEquals(0, windowProxy.getCallCount('navigate'));
+
+            // Assert setInputText was called with correct query.
+            assertEquals('hello world', setInputTextCalledWith);
+          });
+
+      test(
+          'dialog handles recording stopped event by focusing searchbox and ' +
+              'querying autocomplete',
+          async () => {
+            loadTimeData.overrideValues({
+              googleBaseUrl: 'https://www.google.com/',
+              voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
+              voiceSearchCoherenceSearchboxWithLiveTranscriptionEnabled: true,
+            });
+            await recreateApp();
+
+            // Open voice search dialog.
+            openVoiceSearch();
+            await microtasksFinished();
+
+            const voiceSearch =
+                app.shadowRoot.querySelector('cr-composebox-voice-search');
+            assertTrue(!!voiceSearch);
+
+            const searchboxEl = $$(app, '#searchbox') as NtpSearchboxElement;
+            let setInputTextCalledWith = '';
+            const originalSetInputText = searchboxEl.setInputText;
+            searchboxEl.setInputText = (text: string) => {
+              setInputTextCalledWith = text;
+              originalSetInputText.call(searchboxEl, text);
+            };
+
+            let focusInputCalled = false;
+            const originalFocusInput = searchboxEl.focusInput;
+            searchboxEl.focusInput = () => {
+              focusInputCalled = true;
+              originalFocusInput.call(searchboxEl);
+            };
+
+            let queryAutocompleteCalledWith = '';
+            const originalQueryAutocomplete = searchboxEl.queryAutocomplete;
+            searchboxEl.queryAutocomplete =
+                (input: string, preventInlineAutocomplete: boolean,
+                 isOnFocus: boolean) => {
+                  queryAutocompleteCalledWith = input;
+                  originalQueryAutocomplete.call(
+                      searchboxEl, input, preventInlineAutocomplete, isOnFocus);
+                };
+
+            // Simulate recording stopped event with valid query.
+            voiceSearch.dispatchEvent(new CustomEvent('recording-stopped', {
+              detail: 'hello world',
+            }));
+            await microtasksFinished();
+
+            // Assert dialog is closed (removed from DOM).
+            assertFalse(!!app.shadowRoot.querySelector('#voiceSearchDialog'));
+
+            // Assert windowProxy.navigate was NOT called.
+            assertEquals(0, windowProxy.getCallCount('navigate'));
+
+            // Assert setInputText, focusInput and queryAutocomplete were
+            // called.
+            assertEquals('hello world', setInputTextCalledWith);
+            assertTrue(focusInputCalled);
+            assertEquals('hello world', queryAutocompleteCalledWith);
+
+            // Restore original methods.
+            searchboxEl.setInputText = originalSetInputText;
+            searchboxEl.focusInput = originalFocusInput;
+            searchboxEl.queryAutocomplete = originalQueryAutocomplete;
+          });
+    });
+
+    suite('Animation', () => {
+      test(
+          'renders TicTac animation and stop/submit buttons when NTP searchbox ' +
+              '(realbox) voice search coherence with live transcription is disabled',
+          async () => {
+            loadTimeData.overrideValues({
+              voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
+              voiceSearchCoherenceSearchboxWithLiveTranscriptionEnabled: false,
+            });
+            await recreateApp();
+
+            // Act: Open voice search overlay.
+            openVoiceSearch();
+            await microtasksFinished();
+
+            // Assert: Dialog is open.
+            const dialog = app.shadowRoot.querySelector('dialog');
+            assertTrue(!!dialog);
+            assertTrue(dialog.open);
+
+            // Verify TicTac animation (search-animated-glow) IS rendered.
+            const glow = app.shadowRoot.querySelector('search-animated-glow');
+            assertTrue(!!glow);
+            assertTrue(glow.coloredTicTacVoiceAnimationEnabled);
+            assertEquals('', glow.transcript);
+            assertFalse(glow.receivedSpeech);
+
+            // Verify voice search element has correct properties.
+            const voiceSearch =
+                app.shadowRoot.querySelector('cr-composebox-voice-search');
+            assertTrue(!!voiceSearch);
+            assertFalse(voiceSearch.liveTranscriptEnabled);
+            assertTrue(voiceSearch.submitStopButtonsEnabled);
+
+            // Simulate transcript update and speech received events.
+            voiceSearch.dispatchEvent(new CustomEvent('transcript-update', {
+              detail: 'listening...',
+            }));
+            voiceSearch.dispatchEvent(new Event('speech-received'));
+            await microtasksFinished();
+
+            assertEquals('listening...', glow.transcript);
+            assertTrue(glow.receivedSpeech);
+
+            // Simulate clicking Stop button and verify dialog closes.
+            $$<HTMLElement>(voiceSearch, '#stopButton')!.click();
+            await microtasksFinished();
+
+            // Verify the dialog is closed.
+            assertFalse(dialog.open);
+          });
+
+      test(
+          'renders both TicTac animation and live transcription with helper ' +
+              'text when NTP Realbox voice search coherence is enabled',
+          async () => {
+            loadTimeData.overrideValues({
+              voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
+              voiceSearchCoherenceSearchboxWithLiveTranscriptionEnabled: true,
+              voiceSearchCoherenceRealboxAutoEndpointEnabled: true,
+              voiceSearchCoherenceRealboxHelperTextEnabled: true,
+            });
+            await recreateApp();
+
+            // Act: Open voice search overlay.
+            openVoiceSearch();
+            await microtasksFinished();
+
+            // Assert: Dialog is open.
+            const dialog = app.shadowRoot.querySelector('dialog');
+            assertTrue(!!dialog);
+            assertTrue(dialog.open);
+
+            // Verify TicTac animation (search-animated-glow) is rendered
+            // directly.
+            const glow = app.shadowRoot.querySelector('search-animated-glow');
+            assertTrue(!!glow);
+            assertTrue(glow.coloredTicTacVoiceAnimationEnabled);
+
+            // Verify voice search element has live transcript, auto endpoint,
+            // helper text, and buttons enabled.
+            const voiceSearch =
+                app.shadowRoot.querySelector('cr-composebox-voice-search');
+            assertTrue(!!voiceSearch);
+            assertTrue(voiceSearch.liveTranscriptEnabled);
+            assertTrue(voiceSearch.helperTextEnabled);
+            assertTrue(voiceSearch.autosubmitEnabled);
+            assertTrue(voiceSearch.submitStopButtonsEnabled);
+            assertTrue(voiceSearch.audioWaveEnabled);
+
+            const transcriptText = $$(voiceSearch, '#transcript-text');
+            assertTrue(!!transcriptText);
+            assertEquals(
+                loadTimeData.getString('voiceListening'),
+                transcriptText.textContent.trim());
+
+            // Simulate transcript update and speech received events.
+            voiceSearch.dispatchEvent(new CustomEvent('transcript-update', {
+              detail: 'hello world',
+            }));
+            voiceSearch.dispatchEvent(new Event('speech-received'));
+            await microtasksFinished();
+
+            // Glow animation reflects transcript.
+            assertEquals('hello world', glow.transcript);
+            assertTrue(glow.receivedSpeech);
+            const waveOverlay = glow.shadowRoot.querySelector<HTMLElement>(
+                '#fullContainerOverlay')!;
+            assertEquals('49px', window.getComputedStyle(waveOverlay).top);
+
+            // Disable transitions to test immediate computed layout.
+            dialog.style.transition = 'none';
+            waveOverlay.style.setProperty('transition', 'none', 'important');
+
+            // Simulate multiline transcript (3 lines) where voiceSearch moves
+            // wave to 102px and expands dialog height to 214px, keeping bottom
+            // actions padding at 16px.
+            voiceSearch.toggleAttribute('has-multiline-transcript', true);
+            voiceSearch.setAttribute('transcript-lines', '3');
+            assertEquals('102px', window.getComputedStyle(waveOverlay).top);
+            assertNear(
+                214, parseFloat(window.getComputedStyle(dialog).height),
+                LAYOUT_TOLERANCE_PX);
+            assertEquals(
+                '16px',
+                window.getComputedStyle(voiceSearch)
+                    .getPropertyValue('--voice-bottom-actions-bottom')
+                    .trim());
+
+            // Verify 7 lines expands dialog to 310px and wave to 198px.
+            voiceSearch.setAttribute('transcript-lines', '7');
+            assertEquals('198px', window.getComputedStyle(waveOverlay).top);
+            assertNear(
+                310, parseFloat(window.getComputedStyle(dialog).height),
+                LAYOUT_TOLERANCE_PX);
+
+            // Verify 2 lines expands dialog to 190px and wave to 78px.
+            voiceSearch.setAttribute('transcript-lines', '2');
+            assertEquals('78px', window.getComputedStyle(waveOverlay).top);
+            assertNear(
+                190, parseFloat(window.getComputedStyle(dialog).height),
+                LAYOUT_TOLERANCE_PX);
+
+            // Reverting multiline restores single-line dimensions.
+            voiceSearch.removeAttribute('transcript-lines');
+            voiceSearch.toggleAttribute('has-multiline-transcript', false);
+            assertEquals('49px', window.getComputedStyle(waveOverlay).top);
+            assertNear(
+                168, parseFloat(window.getComputedStyle(dialog).height),
+                LAYOUT_TOLERANCE_PX);
+            assertEquals(
+                '16px',
+                window.getComputedStyle(voiceSearch)
+                    .getPropertyValue('--voice-bottom-actions-bottom')
+                    .trim());
+
+            // Simulate clicking Stop button and verify dialog closes.
+            $$<HTMLElement>(voiceSearch, '#stopButton')!.click();
+            await microtasksFinished();
+
+            // Verify the dialog is closed.
+            assertFalse(dialog.open);
+          });
+
+      test(
+          'renders wave and helper text without live transcription in ' +
+              'wave-only arm',
+          async () => {
+            loadTimeData.overrideValues({
+              voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
+              voiceSearchCoherenceSearchboxWithLiveTranscriptionEnabled: false,
+              voiceSearchCoherenceRealboxAutoEndpointEnabled: false,
+              voiceSearchCoherenceRealboxHelperTextEnabled: true,
+            });
+            await recreateApp();
+
+            openVoiceSearch();
+            await microtasksFinished();
+
+            const dialog = app.shadowRoot.querySelector('dialog');
+            assertTrue(!!dialog);
+            assertTrue(dialog.open);
+
+            // Wave is rendered.
+            const glow = app.shadowRoot.querySelector('search-animated-glow');
+            assertTrue(!!glow);
+
+            const voiceSearch =
+                app.shadowRoot.querySelector('cr-composebox-voice-search');
+            assertTrue(!!voiceSearch);
+            assertFalse(voiceSearch.liveTranscriptEnabled);
+            assertTrue(voiceSearch.helperTextEnabled);
+            assertFalse(voiceSearch.autosubmitEnabled);
+            assertTrue(voiceSearch.audioWaveEnabled);
+
+            // Helper text is rendered.
+            const transcriptText = $$(voiceSearch, '#transcript-text');
+            assertTrue(!!transcriptText);
+            assertEquals(
+                loadTimeData.getString('voiceListening'),
+                transcriptText.textContent.trim());
+          });
+
+      test(
+          'hides TicTac animation and updates searchbox state when ' +
+              'voice search error occurs',
+          async () => {
+            loadTimeData.overrideValues({
+              voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
+              voiceSearchCoherenceSearchboxWithLiveTranscriptionEnabled: false,
+            });
+            await recreateApp();
+
+            // Act: Open voice search overlay.
+            openVoiceSearch();
+            await microtasksFinished();
+
+            // Assert: Dialog is open and glow animation IS rendered.
+            const dialog = app.shadowRoot.querySelector('dialog');
+            assertTrue(!!dialog);
+            assertTrue(dialog.open);
+            assertTrue(!!app.shadowRoot.querySelector('search-animated-glow'));
+
+            const voiceSearch =
+                app.shadowRoot.querySelector('cr-composebox-voice-search');
+            assertTrue(!!voiceSearch);
+
+            // Simulate voice-search-error event from child.
+            voiceSearch.dispatchEvent(new Event('voice-search-error'));
+            await microtasksFinished();
+
+            // Assert: error state is set.
+            assertTrue(app.hasVoiceSearchError);
+
+            // Verify TicTac animation (search-animated-glow) is REMOVED.
+            assertFalse(!!app.shadowRoot.querySelector('search-animated-glow'));
+
+            // Verify searchbox has error state and is not listening.
+            const searchbox = app.shadowRoot.querySelector('ntp-searchbox');
+            assertTrue(!!searchbox);
+            assertTrue(searchbox.hasVoiceSearchError);
+            assertFalse(searchbox.isListening);
+
+            // Verify voice search mode remains active and dialog stays open
+            // to allow the user to see the error message.
+            assertTrue(searchbox.inVoiceSearchMode);
+            assertTrue(dialog.open);
+
+            // Simulate user dismissing the error overlay.
+            voiceSearch.dispatchEvent(new Event('voice-search-cancel'));
+            await microtasksFinished();
+
+            // Verify all error states are properly reset upon closure.
+            assertFalse(app.hasVoiceSearchError);
+            assertFalse(searchbox.hasVoiceSearchError);
+            assertFalse(dialog.open);
+          });
+
+      test(
+          'handles voice-permission-changed event when NTP searchbox (realbox) ' +
+              'voice search coherence is enabled',
+          async () => {
+            loadTimeData.overrideValues({
+              voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
+              voiceSearchCoherenceSearchboxWithLiveTranscriptionEnabled: false,
+            });
+            await recreateApp();
+
+            // Act: Open voice search overlay.
+            openVoiceSearch();
+            await microtasksFinished();
+
+            const voiceSearch =
+                app.shadowRoot.querySelector('cr-composebox-voice-search');
+            assertTrue(!!voiceSearch);
+            const glow = app.shadowRoot.querySelector('search-animated-glow');
+            assertTrue(!!glow);
+
+            // Simulate permission prompt opened.
+            voiceSearch.dispatchEvent(
+                new CustomEvent('voice-permission-changed', {
+                  detail: {
+                    isOpened: true,
+                    height: 100,
+                    width: 100,
+                  },
+                }));
+            await microtasksFinished();
+
+            assertFalse(glow.isListening);
+            assertTrue(
+                voiceSearch.classList.contains('permission-prompt-showing'));
+            assertTrue(glow.classList.contains('permission-prompt-showing'));
+
+            // Simulate permission prompt closed.
+            voiceSearch.dispatchEvent(
+                new CustomEvent('voice-permission-changed', {
+                  detail: {
+                    isOpened: false,
+                    height: 0,
+                    width: 0,
+                  },
+                }));
+            await microtasksFinished();
+
+            assertTrue(glow.isListening);
+            assertFalse(
+                voiceSearch.classList.contains('permission-prompt-showing'));
+            assertFalse(glow.classList.contains('permission-prompt-showing'));
+          });
+    });
+
+    suite('LiveTranscript', () => {
+      test(
+          'renders live transcript textarea and action buttons when NTP searchbox ' +
+              '(realbox) voice search coherence with live transcription is enabled',
+          async () => {
+            loadTimeData.overrideValues({
+              voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
+              voiceSearchCoherenceSearchboxWithLiveTranscriptionEnabled: true,
+            });
+            await recreateApp();
+
+            // Act: Open voice search overlay.
+            openVoiceSearch();
+            await microtasksFinished();
+
+            // Assert: Dialog is open.
+            const dialog = app.shadowRoot.querySelector('dialog');
+            assertTrue(!!dialog);
+            assertTrue(dialog.open);
+
+            // Verify TicTac animation (search-animated-glow) is NOT rendered.
+            const glow = app.shadowRoot.querySelector('search-animated-glow');
+            assertFalse(!!glow);
+
+            // Verify voice search element has correct properties.
+            const voiceSearch =
+                app.shadowRoot.querySelector('cr-composebox-voice-search');
+            assertTrue(!!voiceSearch);
+            assertTrue(voiceSearch.liveTranscriptEnabled);
+            assertTrue(voiceSearch.submitStopButtonsEnabled);
+            assertFalse(voiceSearch.audioWaveEnabled);
+
+            // Verify transcript text shows the listening placeholder in live
+            // transcription mode.
+            const transcriptText = $$(voiceSearch, '#transcript-text');
+            assertTrue(!!transcriptText);
+            assertEquals(
+                loadTimeData.getString('voiceListening'),
+                transcriptText.textContent.trim());
+
+            // Verify shadow DOM structure contains both live transcript
+            // textarea and bottom action buttons simultaneously.
+            const bottomActions = $$(voiceSearch, '#bottomActions');
+            assertTrue(!!bottomActions);
+            assertFalse(bottomActions.classList.contains('hidden'));
+
+            const stopButton = $$(voiceSearch, '#stopButton');
+            assertTrue(!!stopButton);
+
+            const submitButton = $$(voiceSearch, '#submitButton');
+            assertTrue(!!submitButton);
+
+            const inputArea = $$(voiceSearch, '#input');
+            assertTrue(!!inputArea);
+
+            // Standalone close button should not be rendered when action
+            // buttons are active.
+            const closeButton = $$(voiceSearch, '#closeButton');
+            assertFalse(!!closeButton);
+          });
+
+      test(
+          'With Transcript: updates live transcript textarea and handles stop',
+          async () => {
+            loadTimeData.overrideValues({
+              voiceSearchCoherenceAnySearchboxExperimentEnabled: true,
+              voiceSearchCoherenceSearchboxWithLiveTranscriptionEnabled: true,
+            });
+            await recreateApp();
+
+            // Act: Open voice search overlay.
+            openVoiceSearch();
+            await microtasksFinished();
+
+            const dialog = app.shadowRoot.querySelector('dialog');
+            assertTrue(!!dialog);
+            assertTrue(dialog.open);
+
+            const voiceSearch =
+                app.shadowRoot.querySelector('cr-composebox-voice-search');
+            assertTrue(!!voiceSearch);
+
+            // Simulate transcript update event from speech recognition.
+            (voiceSearch as unknown as {
+              transcript_: string,
+              finalResult_: string,
+            }).transcript_ = 'hello live voice query';
+            (voiceSearch as unknown as {
+              transcript_: string,
+              finalResult_: string,
+            }).finalResult_ = 'hello live voice query';
+            voiceSearch.dispatchEvent(new CustomEvent('transcript-update', {
+              detail: 'hello live voice query',
+            }));
+            await microtasksFinished();
+
+            // Verify that the live transcript textarea displays the spoken
+            // text.
+            const inputArea = $$<HTMLElement>(voiceSearch, '#input');
+            assertTrue(!!inputArea);
+            assertEquals(
+                'hello live voice query', inputArea.textContent?.trim());
+
+            // Simulate clicking Stop button and verify dialog closes.
+            $$<HTMLElement>(voiceSearch, '#stopButton')!.click();
+            await microtasksFinished();
+
+            // Verify the dialog is closed.
+            assertFalse(dialog.open);
+          });
+    });
   });
 
   suite('VoiceSearchAndSpeechRecognition', () => {
@@ -5501,6 +6111,7 @@ suite('NewTabPageAppReducedMotionTest', () => {
     searchboxHandler.setResultFor(
         'getPageClassification',
         Promise.resolve({metricSource: 'NTP_REALBOX'}));
+    // TODO(crbug.com/570702014): Smart Tab Sharing is desktop-only.
     // <if expr="not is_android">
     searchboxHandler.setResultFor(
         'getSmartTabSharingActive', Promise.resolve({active: false}));
@@ -5678,6 +6289,7 @@ suite('NewTabPageAppContextMenuAnimationTest', () => {
     searchboxHandler.setResultFor(
         'getPageClassification',
         Promise.resolve({metricSource: 'NTP_REALBOX'}));
+    // TODO(crbug.com/570702014): Smart Tab Sharing is desktop-only.
     // <if expr="not is_android">
     searchboxHandler.setResultFor(
         'getSmartTabSharingActive', Promise.resolve({active: false}));

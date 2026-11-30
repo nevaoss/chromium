@@ -1,12 +1,14 @@
 <!-- #html_wrapper_imports_start
-import {SubmitButtonIconType} from '//resources/cr_components/composebox/composebox.js';
+import {SubmitButtonIconType} from '//resources/cr_components/composebox/common.js';
 #html_wrapper_imports_end -->
 <div id="content">
-  ${this.enableThreadsRail_ ?
-    html`<cr-left-hand-side id="forcedLhs"></cr-left-hand-side>` :
-    ''}
+  ${this.enableThreadsRail_ ? html`
+    <cr-left-hand-side id="lhsWrapper"
+        .isDark="${this.theme_?.isDark}"
+        @open-composebox="${this.onOpenComposebox_}">
+    </cr-left-hand-side>` : ''}
   <div id="rhsWrapper">
-    <div id="rhsContent">
+    <div id="rhsContent" @scroll="${this.onRhsContentScroll_}">
       ${this.lazyRender_ && this.microsoftModuleEnabled_ ? html`
         <iframe id="microsoftAuth" src="${this.microsoftAuthIframePath_}"></iframe>
       ` : ''}
@@ -49,8 +51,6 @@ import {SubmitButtonIconType} from '//resources/cr_components/composebox/compose
             @open-lens-search="${this.onOpenLensSearch_}"
             @open-voice-search="${this.onOpenVoiceSearch_}" ?shown="${this.realboxShown_}"
             @context-menu-entrypoint-click="${this.onContextMenuEntrypointClick_}"
-            ?had-secondary-side="${this.realboxHadSecondarySide}"
-            @had-secondary-side-changed="${this.onRealboxHadSecondarySideChanged_}"
             ?can-show-secondary-side="${this.realboxCanShowSecondarySide}"
             ?compose-button-enabled="${this.composeButtonEnabled}"
             ?composebox-enabled="${this.composeboxEnabled}"
@@ -72,13 +72,13 @@ import {SubmitButtonIconType} from '//resources/cr_components/composebox/compose
                   searchbox-layout-mode="Compact"
                   searchbox-next-enabled
                   ?disable-caret-color-animation="${!this.caretAnimationsEnabled_}"
-                  .state="${this.composeboxState_}"
                   .usePecApi="${this.usePecApi_}"
                   .showVoiceSearch="${true}"
                   .smartTabSharingVisible="${this.smartTabSharingVisible_}"
                   .contextManagementInComposeboxEnabled="${this.contextManagementInComposeboxEnabled_}"
                   @context-menu-opened="${this.onComposeboxContextMenuOpened_}"
                   @close-composebox="${this.onCloseComposebox_}"
+                  .focused="${this.composeboxFocused_}"
                   @voice-search-action="${this.onComposeVoiceSearchAction_}"
                   .submitButtonIconType="${SubmitButtonIconType.FORWARD}"
                   .clearAllInputsWhenSubmittingQuery="${true}"
@@ -122,12 +122,14 @@ import {SubmitButtonIconType} from '//resources/cr_components/composebox/compose
               max-most-visited-tiles-in-expanded-state="${this.maxMostVisitedTilesInExpandedState_}"
               max-enterprise-shortcuts="${this.maxEnterpriseShortcuts_}"
               ?shortcuts-reorder-enabled="${this.shortcutsReorderEnabled_}"
+              .containerWidth="${this.rhsWidth_}"
               @most-visited-auto-removed="${this.onMostVisitedAutoRemoved_}">
           </cr-most-visited>
         ` : ''}
         ${this.modulesEnabled_ ? html`
           <ntp-modules id="modules"
               ?modules-shown-to-user="${this.modulesShownToUser}"
+              .containerWidth="${this.rhsWidth_}"
               @modules-shown-to-user-changed="${this.onModulesShownToUserChanged_}"
               @customize-module="${this.onCustomizeModule_}"
               @modules-loaded="${this.onModulesLoaded_}"
@@ -243,11 +245,13 @@ ${this.showVoiceSearchOverlay_ &&
   </ntp-voice-search-overlay>
 ` : ''}
 ${!this.ntpRealboxNextEnabled_ &&
-    (this.showComposebox_ || this.showVoiceSearchScrim_) ? html`
+    ((this.composeboxOutsideClickEnabled_ ? this.composeboxFocused_ :
+                                            this.showComposebox_) ||
+     this.showVoiceSearchScrim_) ? html`
   <div id="scrim"
       @click="${this.onScrimClick_}"></div>
 ` : ''}
-<svg>
+<svg width="0" height="0">
   <defs>
     <clipPath id="oneGoogleBarClipPath">
       <!-- Set an initial non-empty clip-path so the OneGoogleBar resize events
