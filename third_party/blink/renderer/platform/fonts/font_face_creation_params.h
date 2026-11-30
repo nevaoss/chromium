@@ -79,20 +79,8 @@ class FontFaceCreationParams {
     DCHECK_EQ(creation_type_, FontFaceCreationType::kFamily);
     return family_;
   }
-// NOTE(neva): Change to blink::String from std::string on
-// FontFaceCreationParams to avoid crash
-#if defined(__GNUC__) && !defined(__clang__)
-  const blink::String& Filename() const {
-#else
   const std::string& Filename() const {
-<<<<<<< HEAD
-#endif
-    DCHECK_EQ(creation_type_, kCreateFontByFciIdAndTtcIndex);
-||||||| a8e9e32f4ab17
-    DCHECK_EQ(creation_type_, kCreateFontByFciIdAndTtcIndex);
-=======
     DCHECK_EQ(creation_type_, FontFaceCreationType::kFciIdAndTtcIndex);
->>>>>>> 159.0.8138.0~1
 #if defined(ADDRESS_SANITIZER)
     DCHECK(filename_.has_value());
     return *filename_;
