@@ -33,8 +33,8 @@ class WamDemoWindow : public neva_app_runtime::WebAppWindowBase {
   WamDemoWindow(const WamDemoWindow&) = delete;
   WamDemoWindow& operator = (const WamDemoWindow&) = delete;
 
-  void OnWindowClosing() override;
-  void CursorVisibilityChanged(bool visible) override;
+  void OnWindowClosing(void) override;
+  virtual void CursorVisibilityChanged(bool visible) override;
   bool HandleEvent(neva_app_runtime::AppRuntimeEvent* e) override;
 
  private:
