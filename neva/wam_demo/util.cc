@@ -26,7 +26,7 @@
 namespace util {
 
 const char* get_my_ip_to(const char* ip, int port) {
-  if (!ip)
+  if (ip == NULL)
     return "unknown";
 
   struct sockaddr_in sa;
