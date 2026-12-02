@@ -104,16 +104,18 @@ class ReadAnythingAppModel {
     ~AXTreeInfo();
 
     // Store AXTrees of web contents in the browser's tab strip as
-    // AXTreeManagers.
+    // AXTreeManagers. Null until the tree's first accessibility update:
+    // OnActiveAXTreeIDChanged() can add a tree's metadata (e.g. its UKM
+    // source ID and whether it's a PDF) before that.
     std::unique_ptr<ui::AXTreeManager> manager;
 
     // The UKM source ID of the main frame that sources this AXTree. This is
     // used for metrics collection. Only root AXTrees have this set.
     ukm::SourceId ukm_source_id = ukm::kInvalidSourceId;
 
-    // Used to keep track of how many selections were made for the
-    // ukm_source_id. Only recorded during the select-to-distill flow (when the
-    // empty state page is shown).
+    // Used to keep track of how many selections were made for this tree. Only
+    // recorded during the select-to-distill flow (when the empty state page is
+    // shown).
     int num_selections = 0;
 
     // Whether URL information, namely is_docs, has been set.
@@ -369,6 +371,10 @@ class ReadAnythingAppModel {
     return next_distillation_method() == DistillationMethod::kReadability;
   }
 
+  // Invalidates state from an active or in-progress Readability run so stale
+  // Readability state doesn't carry over into a new distillation or Screen2x.
+  void ResetReadabilityState();
+
   // Switches the next distillation method from Readability to Screen2x. Clears
   // Readability-only state (e.g. a pending Readability re-distillation request)
   // so it cannot be dispatched to the Screen2x distiller, and marks that a
@@ -408,6 +414,18 @@ class ReadAnythingAppModel {
   bool readability_content_drawn() const { return readability_content_drawn_; }
   void set_readability_content_drawn(bool content_drawn) {
     readability_content_drawn_ = content_drawn;
+  }
+
+  const std::string& readability_title() const { return readability_title_; }
+  void set_readability_title(std::string title) {
+    readability_title_ = std::move(title);
+  }
+
+  const std::string& readability_content_html() const {
+    return readability_content_html_;
+  }
+  void set_readability_content_html(std::string content_html) {
+    readability_content_html_ = std::move(content_html);
   }
 
   read_anything::mojom::LetterSpacing letter_spacing() const {
@@ -604,8 +622,11 @@ class ReadAnythingAppModel {
   void SetRootTreeId(ui::AXTreeID root_tree_id);
   const ui::AXTreeID& root_tree_id() const { return root_tree_id_; }
 
+  // Returns the UKM source ID that the browser reported for the active tree.
+  // If a child tree is active, or was active and has been destroyed, returns
+  // the root tree's source ID instead.
   ukm::SourceId GetUkmSourceId() const;
-  void SetUkmSourceIdForTree(const ui::AXTreeID& tree,
+  void SetUkmSourceIdForTree(const ui::AXTreeID& tree_id,
                              ukm::SourceId ukm_source_id);
 
   GURL GetActiveTreeUrl() const;
@@ -702,6 +723,8 @@ class ReadAnythingAppModel {
   // root node. Returns nullptr otherwise.
   ui::AXSerializableTree* GetValidActiveTree() const;
 
+  // Returns whether accessibility updates have created the AXTree for
+  // `tree_id`. Metadata added before the first update doesn't count.
   bool ContainsTree(const ui::AXTreeID& tree_id) const;
 
   bool ContainsActiveTree() const;
@@ -770,9 +793,10 @@ class ReadAnythingAppModel {
   }
 
   // The UKM source of the page that the active AXTree belongs to, as reported
-  // by the browser. Unlike GetUkmSourceId(), this is independent of the active
-  // tree's lifetime: it's kept when the tree is destroyed and set even before
-  // the tree's first updates arrive.
+  // by the browser. Unlike GetUkmSourceId(), this is kept when the root tree is
+  // destroyed or cleared. Don't use it to record UKM, since
+  // OnActiveAXTreeIDChanged() updates it before recording the outgoing page's
+  // session metrics; use GetUkmSourceId() instead.
   ukm::SourceId active_page_ukm_source_id() const {
     return active_page_ukm_source_id_;
   }
@@ -931,10 +955,13 @@ class ReadAnythingAppModel {
 
   void EnsureAXTreeExists(const ui::AXTreeID& tree_id);
 
+  // Returns the info for `tree_id`, adding an entry without an AXTree if
+  // there isn't one yet.
+  AXTreeInfo& EnsureTreeInfoExists(const ui::AXTreeID& tree_id);
+
   void UpdateActiveTreeIfNeeded(const ui::AXTreeID& tree_id);
 
   void SetFontSize(double font_size, int increment = 0);
-  void SetUkmSourceId(ukm::SourceId ukm_source_id);
   std::map<std::string, std::vector<AnchorData>> CollectAnchorsFromAXTree(
       ui::AXSerializableTree* tree);
 
@@ -1252,6 +1279,10 @@ class ReadAnythingAppModel {
   // When readability has content and has been drawn.
   bool readability_content_drawn_ = false;
 
+  // The distilled title and HTML content results of Readability distillation.
+  std::string readability_title_;
+  std::string readability_content_html_;
+
   // Track the URL of the last successfully distilled page on the active tree.
   GURL last_readability_distilled_url_;
 
@@ -1260,9 +1291,6 @@ class ReadAnythingAppModel {
   // selection in the main panel.
   SidePanelDistillationMode side_panel_distillation_mode_ =
       SidePanelDistillationMode::kMainContent;
-
-  std::map<ui::AXTreeID, ukm::SourceId> pending_ukm_sources_;
-  std::map<ui::AXTreeID, bool> pending_is_pdf_;
 
   // Possible child tree ids that could be used to distill content if the
   // root tree has no distillable content. This will only be used if

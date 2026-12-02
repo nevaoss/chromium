@@ -48,6 +48,7 @@ source_set("passwords") {
     "//chrome/browser/ui/views/autofill/popup",
     "//content/public/browser",
     "//ui/base",
+    "//ui/base/unowned_user_data",
     "//ui/gfx",
     "//ui/views",
     "//url",
@@ -102,8 +103,11 @@ source_set("impl") {
 
   deps = [
     ":passwords",
+    "//chrome/app/theme:theme_resources",
+    "//chrome/app/theme:webui_theme_resources",
     "//chrome/app/vector_icons",
     "//chrome/browser/favicon",
+    "//chrome/browser/glic/resources:grit",
     "//chrome/browser/password_manager/factories",
     "//chrome/browser/profiles:profile",
     "//chrome/browser/profiles:profile_util",
@@ -129,6 +133,8 @@ source_set("impl") {
     "//chrome/browser/ui/views/toolbar",
     "//chrome/browser/ui/views/webauthn",
     "//components/password_manager/core/browser/features:password_features",
+    "//components/password_manager/core/common/remote_actor",
+    "//components/tabs:public",
   ]
 
   if (is_win || is_mac || is_chromeos) {
@@ -227,6 +233,7 @@ source_set("browser_tests") {
     "//chrome/test:test_support_ui",
     "//components/affiliations/core/browser:test_support",
     "//components/password_manager/core/browser:test_support",
+    "//components/password_manager/core/common/remote_actor",
     "//components/tabs:public",
     "//ui/base/unowned_user_data",
   ]

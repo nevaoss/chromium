@@ -27,14 +27,13 @@ source_set("selection") {
     "selection_suggestion_tool.cc",
     "selection_suggestion_tool.h",
     "shake_trigger.cc",
-    "text_selection_context.cc",
-    "text_selection_context.h",
   ]
 
   public_deps = [
     ":mojo_bindings",
     ":shake_trigger",
     "//chrome/browser/glic",
+    "//chrome/browser/glic:selection_context",
     "//chrome/browser/selection",
     "//chrome/browser/ui/lens",
   ]
@@ -146,6 +145,7 @@ source_set("browser_tests") {
     "//chrome/browser/glic",
     "//chrome/browser/glic/test_support",
     "//chrome/browser/optimization_guide",
+    "//chrome/browser/optimization_guide:test_support",
     "//chrome/browser/search_engines",
     "//chrome/browser/ui:browser_element_identifiers",
     "//chrome/common:constants",

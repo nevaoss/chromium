@@ -144,8 +144,12 @@
 #pragma mark - GeminiContainerMediatorDelegate
 
 - (void)geminiContainerMediator:(GeminiContainerMediator*)mediator
-    didStartActuationTaskWithID:(actor::ActorTaskId)taskID {
-  [_actuationWorklogCoordinator startObservingTaskWithID:taskID];
+    didStartActuationTaskWithID:(actor::ActorTaskId)taskID
+                     dataSource:(id<ActorTaskDataSource>)dataSource
+                  actionHandler:(id<ActorTaskActionHandler>)actionHandler {
+  [_actuationWorklogCoordinator startObservingTaskWithID:taskID
+                                              dataSource:dataSource
+                                           actionHandler:actionHandler];
 }
 
 - (void)geminiContainerMediator:(GeminiContainerMediator*)mediator
@@ -175,7 +179,9 @@
       authenticationService:AuthenticationServiceFactory::GetForProfile(
                                 self.browser->GetProfile())
                eventHandler:geminiBrowserAgent
-         sharedTabsDelegate:geminiBrowserAgent
+          sharedTabsManager:geminiBrowserAgent
+                                ? geminiBrowserAgent->GetSharedTabsManager()
+                                : nullptr
       sessionMetricsManager:_sessionMetricsManager];
   _mediator.delegate = self;
   _mediator.startupState = _startupState;

@@ -434,6 +434,9 @@ should be able to be added at any place in this file.
   <variant name="_DesktopTabGroupsNewGroup" summary="For desktop Tab Groups."/>
   <variant name="_Dictation"
       summary="For Dictation IPH shown next to a focused text field."/>
+  <variant name="_DictationHotkey"
+      summary="For Dictation keyboard shortcut IPH shown after the user has
+               invoked Dictation a couple of times."/>
   <variant name="_DiscardRing" summary="For new tab discard ring."/>
   <variant name="_DiscoverFeedHeaderMenu"
       summary="For DiscoverFeedHeaderMenu feature."/>
@@ -870,8 +873,6 @@ should be able to be added at any place in this file.
       summary="For the RequestDesktopSiteWindowSetting feature."/>
   <variant name="_RestoreTabsOnFRE"
       summary="For the RestoreTabsOnFRE feature."/>
-  <variant name="_ResumptionRail"
-      summary="For Resumption Rail feature entrypoint."/>
   <variant name="_RtlGestureNavigation"
       summary="For the gesture navigation in RTL mode."/>
   <variant name="_SearchEngineChoicePromo"
@@ -941,6 +942,8 @@ should be able to be added at any place in this file.
   <variant name="_TabGroupShareVersionUpdate"
       summary="For notifying users that updating Chrome regains access to
                shared tab groups."/>
+  <variant name="_TabGroupsNonGroupFocusingFeature"
+      summary="For the tab groups non-group focusing IPH feature."/>
   <variant name="_TabGroupsQuicklyComparePages"
       summary="For long press links to create tab groups."/>
   <variant name="_TabGroupsRemoteGroup" summary="For a synced tab group."/>
@@ -1119,6 +1122,7 @@ should be able to be added at any place in this file.
       summary="Gemini Site Search Shortcut"/>
   <variant name=".GenerativeThemes" summary="Generative Themes"/>
   <variant name=".GenerativeTheming" summary="Generative Theming"/>
+  <variant name=".GlicWhatsNewLuminous" summary="Gemini in Chrome: Luminous"/>
   <variant name=".GoogleLens" summary="Google Lens"/>
   <variant name=".Googlepayreauth" summary="Google Pay Re-auth"/>
   <variant name=".HeadlessLiveCaption" summary="Headless Live Caption"/>
@@ -10586,17 +10590,28 @@ should be able to be added at any place in this file.
     <variant name=".OpenNewThread" summary="The user opened a new thread."/>
     <variant name=".OpenOverflowMenu"
         summary="The user opened the overflow menu."/>
+    <variant name=".OpenPageInfo"
+        summary="The user clicked the logo button to open the page info
+                 bubble."/>
     <variant name=".OpenSourcesMenu"
         summary="The user opened the sources menu."/>
     <variant name=".OpenThreadHistory"
         summary="The user opened the thread history."/>
     <variant name=".PinSidePanel" summary="The user pinned the side panel."/>
+    <variant name=".PinSidePanel.AiPage"
+        summary="The user pinned the side panel while on the AI page."/>
+    <variant name=".PinSidePanel.Srp"
+        summary="The user pinned the side panel while on the SRP."/>
     <variant name=".SignOutFromAccountMenu"
         summary="The user clicked the sign out item in the account menu."/>
     <variant name=".TabFromSourcesMenuClicked"
         summary="The user clicked on a tab from the sources menu."/>
     <variant name=".UnpinSidePanel"
         summary="The user unpinned the side panel."/>
+    <variant name=".UnpinSidePanel.AiPage"
+        summary="The user unpinned the side panel while on the AI page."/>
+    <variant name=".UnpinSidePanel.Srp"
+        summary="The user unpinned the side panel while on the SRP."/>
   </token>
 </action>
 
@@ -29333,11 +29348,107 @@ should be able to be added at any place in this file.
   <description>Settings: Users: Remove a whitelisted user</description>
 </action>
 
+<action name="OrganizerPanel.Close">
+  <owner>agale@chromium.org</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>Recorded when the organizer panel is closed.</description>
+</action>
+
+<action name="OrganizerPanel.CloseTab">
+  <owner>agale@chromium.org</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>
+    Recorded when clicking the close button on an open tab row in
+    OpenTabsDelegate.
+  </description>
+</action>
+
+<action name="OrganizerPanel.CollapseSection">
+  <owner>agale@chromium.org</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>
+    Recorded when a section in the organizer panel is manually collapsed by the
+    user.
+  </description>
+</action>
+
+<action name="OrganizerPanel.CreateTabGroup">
+  <owner>agale@chromium.org</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>
+    Recorded when clicking &quot;+ Create tab group&quot; zero state in
+    TabGroupsDelegate.
+  </description>
+</action>
+
+<action name="OrganizerPanel.ExpandSection">
+  <owner>agale@chromium.org</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>
+    Recorded when a section in the organizer panel is manually expanded by the
+    user.
+  </description>
+</action>
+
+<action name="OrganizerPanel.Open">
+  <owner>agale@chromium.org</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>Recorded when the organizer panel is opened.</description>
+</action>
+
 <action name="OrganizerPanel.OpenButtonPressed">
-  <owner>kunaldaftari@google.com</owner>
+  <owner>agale@chromium.org</owner>
   <owner>top-chrome-desktop-ui@google.com</owner>
   <description>
     The user opened the organizer panel via the tab strip entrypoint.
+  </description>
+</action>
+
+<action name="OrganizerPanel.OpenCrossDeviceTab">
+  <owner>agale@chromium.org</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>
+    Recorded when clicking a foreign tab in ForeignTabsDelegate.
+  </description>
+</action>
+
+<action name="OrganizerPanel.OpenRecentlyClosedSplitView">
+  <owner>agale@chromium.org</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>
+    Recorded when clicking a recent split view in RecentTabsDelegate.
+  </description>
+</action>
+
+<action name="OrganizerPanel.OpenRecentlyClosedTab">
+  <owner>agale@chromium.org</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>
+    Recorded when clicking a recent tab in RecentTabsDelegate.
+  </description>
+</action>
+
+<action name="OrganizerPanel.OpenRecentlyClosedTabGroup">
+  <owner>agale@chromium.org</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>
+    Recorded when clicking a recent tab group in RecentTabsDelegate.
+  </description>
+</action>
+
+<action name="OrganizerPanel.OpenTabGroup">
+  <owner>agale@chromium.org</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>
+    Recorded when clicking an existing group in TabGroupsDelegate.
+  </description>
+</action>
+
+<action name="OrganizerPanel.SwitchToTab">
+  <owner>agale@chromium.org</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>
+    Recorded when user clicks an open tab row in OpenTabsDelegate.
   </description>
 </action>
 
@@ -33181,6 +33292,24 @@ should be able to be added at any place in this file.
   <description>
     Reported when user clicks on the Password Change row in the
     chrome://settings/ai page.
+  </description>
+</action>
+
+<action name="Settings.Appearance.TabSearch.Pinned">
+  <owner>agale@google.com</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>
+    Recorded when the user pins the Tab Search button to the tabstrip from the
+    Settings appearance page.
+  </description>
+</action>
+
+<action name="Settings.Appearance.TabSearch.Unpinned">
+  <owner>agale@google.com</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>
+    Recorded when the user unpins the Tab Search button from the tabstrip from
+    the Settings appearance page.
   </description>
 </action>
 
@@ -38472,8 +38601,10 @@ should be able to be added at any place in this file.
 <action name="Suggestions.AIM.UndoUnpin">
   <owner>ericekey@google.com</owner>
   <owner>bling-pandamonium@google.com</owner>
+  <owner>yanlinghu@google.com</owner>
+  <owner>hanxi@chromium.org</owner>
   <description>
-    iOS: User tapped Undo on the snackbar to revert unpinning the AIM tile in
+    Mobile: User tapped Undo on the snackbar to revert unpinning the AIM tile in
     Most Visited Tiles.
   </description>
 </action>
@@ -38481,8 +38612,10 @@ should be able to be added at any place in this file.
 <action name="Suggestions.AIM.Unpinned">
   <owner>ericekey@google.com</owner>
   <owner>bling-pandamonium@google.com</owner>
+  <owner>yanlinghu@google.com</owner>
+  <owner>hanxi@chromium.org</owner>
   <description>
-    iOS: User unpinned the AIM tile in Most Visited Tiles.
+    Mobile: User unpinned the AIM tile in Most Visited Tiles.
   </description>
 </action>
 
@@ -40934,14 +41067,18 @@ should be able to be added at any place in this file.
 <action name="TabStripComboButton.TabSearch.Pinned">
   <owner>emshack@chromium.org</owner>
   <owner>top-chrome-desktop-ui@google.com</owner>
-  <description>User pinned the Tab Search button to the tabstrip.</description>
+  <description>
+    User pinned the Tab Search button to the tabstrip from the tab strip combo
+    button context menu.
+  </description>
 </action>
 
 <action name="TabStripComboButton.TabSearch.Unpinned">
   <owner>emshack@chromium.org</owner>
   <owner>top-chrome-desktop-ui@google.com</owner>
   <description>
-    User unpinned the Tab Search button from the tabstrip.
+    User unpinned the Tab Search button from the tabstrip from the tab strip
+    combo button context menu.
   </description>
 </action>
 
@@ -42325,6 +42462,24 @@ should be able to be added at any place in this file.
   <description>
     Recorded when the user uncollapses the vertical tab strip using the view
     menu on mac.
+  </description>
+</action>
+
+<action name="VerticalTabStripSegmentedControl.TabSearch.Pinned">
+  <owner>agale@google.com</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>
+    Recorded when the user pins the Tab Search button to the tabstrip from the
+    vertical tab strip segmented control context menu.
+  </description>
+</action>
+
+<action name="VerticalTabStripSegmentedControl.TabSearch.Unpinned">
+  <owner>agale@google.com</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>
+    Recorded when the user unpins the Tab Search button from the tabstrip from
+    the vertical tab strip segmented control context menu.
   </description>
 </action>
 

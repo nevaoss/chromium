@@ -80,9 +80,10 @@ class TabGroupView : public TabCollectionZOrderManager,
   std::unique_ptr<ExpandOnHoverLock> AcquireExpandOnHoverLock() override;
   std::unique_ptr<TabHoverCardController::ScopedHideHoverCardLock>
   AcquireHoverCardHideLock() override;
-  void ShiftGroupUp() override;
-  void ShiftGroupDown() override;
+  void ShiftGroupPrevious() override;
+  void ShiftGroupNext() override;
   bool IsGroupFocused() const override;
+  bool ShouldUseFocusedHeaderStyle() const override;
   bool IsUnfocusButtonFocused() const override;
   bool CanShowEditorBubbleButton() const override;
   HorizontalTabClosingHelper* GetTabClosingHelper() const override;
@@ -98,6 +99,12 @@ class TabGroupView : public TabCollectionZOrderManager,
 
   bool IsCollapsed() const;
 
+  // Progress of this group's focus mode layout, from 0.0 (unfocused layout) to
+  // 1.0 (focused layout). The group layouts size the Unfocus button, its gap,
+  // and (horizontally) the header chip height from this so that intermediate
+  // values produce intermediate layouts.
+  float GetFocusProgress() const;
+
   std::optional<BrowserRootView::DropIndex> GetLinkDropIndex(
       const gfx::Point& point_in_local_coords);
 
@@ -106,6 +113,7 @@ class TabGroupView : public TabCollectionZOrderManager,
   const tab_groups::TabGroupVisualData& tab_group_visual_data() const {
     return tab_group_visual_data_;
   }
+  bool is_ephemeral() const { return is_ephemeral_; }
 
   TabGroupUnfocusButton* unfocus_header() { return unfocus_header_; }
   const TabGroupUnfocusButton* unfocus_header() const {

@@ -67,7 +67,7 @@
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/desktop_browser_window_capabilities.h"
 #include "chrome/browser/ui/browser_window/public/embedder_browser_window_features.h"
-#include "chrome/browser/ui/browser_window_theme_observer.h"
+#include "chrome/browser/ui/browser_window_theme_observer/browser_window_theme_observer.h"
 #include "chrome/browser/ui/call_to_action/call_to_action_lock.h"
 #include "chrome/browser/ui/context_highlight/context_highlight_window_feature.h"
 #include "chrome/browser/ui/contextual_search/searchbox_context_data.h"
@@ -86,6 +86,7 @@
 #include "chrome/browser/ui/omnibox/ai_mode_page_action_controller.h"
 #include "chrome/browser/ui/performance_controls/memory_saver_bubble_controller.h"
 #include "chrome/browser/ui/performance_controls/memory_saver_opt_in_iph_controller.h"
+#include "chrome/browser/ui/search/instant_controller.h"
 #include "chrome/browser/ui/send_tab_to_self/send_tab_to_self_iph_controller.h"
 #include "chrome/browser/ui/sessions/session_service_browser_helper.h"
 #include "chrome/browser/ui/sharing_hub/sharing_hub_window_controller.h"
@@ -119,6 +120,7 @@
 #include "chrome/browser/ui/toolbar/chrome_labs/chrome_labs_utils.h"
 #include "chrome/browser/ui/ui_features.h"
 #include "chrome/browser/ui/unload_controller.h"
+#include "chrome/browser/ui/views/animations/focus_mode_animations.h"
 #include "chrome/browser/ui/views/animations/organizer_panel_animations.h"
 #include "chrome/browser/ui/views/animations/side_panel_animations.h"
 #include "chrome/browser/ui/views/animations/tab_strip_animations.h"
@@ -342,6 +344,8 @@ void BrowserWindowFeatures::Init(BrowserWindowInterface* browser) {
       std::make_unique<SidePanelAnimations>());
   browser_animation_controller_->AddAnimationProvider(
       std::make_unique<TabStripAnimations>());
+  browser_animation_controller_->AddAnimationProvider(
+      std::make_unique<FocusModeAnimations>());
   browser_animation_controller_->AddAnimationProvider(
       std::make_unique<OrganizerPanelAnimations>());
 
@@ -587,7 +591,10 @@ void BrowserWindowFeatures::Init(BrowserWindowInterface* browser) {
     initial_web_ui_manager_ = std::make_unique<InitialWebUIManager>(browser);
 
     if (search::IsInstantExtendedAPIEnabled()) {
-      instant_controller_ = std::make_unique<BrowserInstantController>(
+      browser_instant_controller_ =
+          GetUserDataFactory().CreateInstance<BrowserInstantController>(
+              *browser, *browser);
+      instant_controller_ = std::make_unique<InstantController>(
           profile, browser->GetTabStripModel());
     }
 
@@ -1109,7 +1116,8 @@ void BrowserWindowFeatures::InitPostWindowConstruction(
               *browser, browser);
     }
 
-    if (base::FeatureList::IsEnabled(
+    if (profile->IsRegularProfile() &&
+        base::FeatureList::IsEnabled(
             feature_engagement::kIPHSendTabToSelfTutorialFeature)) {
       send_tab_to_self_iph_controller_ =
           GetUserDataFactory()
@@ -1117,7 +1125,8 @@ void BrowserWindowFeatures::InitPostWindowConstruction(
                   *browser, browser);
     }
 
-    if (base::FeatureList::IsEnabled(features::kTabGroupsFocusing)) {
+    if (browser->GetTabStripModel()->SupportsTabGroups() &&
+        base::FeatureList::IsEnabled(features::kTabGroupsFocusing)) {
       tab_group_focus_iph_controller_ =
           GetUserDataFactory().CreateInstance<TabGroupFocusIphController>(
               *browser, browser);

@@ -39,6 +39,7 @@ import org.chromium.base.task.AsyncTask;
 import org.chromium.build.annotations.EnsuresNonNullIf;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
+import org.chromium.build.annotations.RequiresNonNull;
 import org.chromium.chrome.browser.back_press.BackPressManager;
 import org.chromium.chrome.browser.feature_engagement.TrackerFactory;
 import org.chromium.chrome.browser.flags.ChromeFeatureList;
@@ -80,6 +81,7 @@ import org.chromium.components.omnibox.AutocompleteInput.AutocompleteState;
 import org.chromium.components.omnibox.AutocompleteInput.DisplayState;
 import org.chromium.components.omnibox.AutocompleteRequestType;
 import org.chromium.components.omnibox.IconResourceIdsProtoIntDef.IconResourceIds;
+import org.chromium.components.omnibox.InputSourceProtoIntDef.InputSource;
 import org.chromium.components.omnibox.InputTypeProto.InputType;
 import org.chromium.components.omnibox.ModelConfigProto.ModelConfig;
 import org.chromium.components.omnibox.OmniboxCapabilities;
@@ -142,6 +144,7 @@ class FuseboxMediator implements BackPressHandler {
 
     private final NonNullObservableSupplier<Boolean> mUrlTextWrappingSupplier;
     private final Callback<Boolean> mOnTextWrappingChanged = _ -> updateFuseboxState();
+    private final Callback<Boolean> mOnInteractionCompletedCallback;
     private @BrandedColorScheme int mBrandedColorScheme = BrandedColorScheme.APP_DEFAULT;
     private @Nullable Profile mProfile;
     private @Nullable AutocompleteInput mInput;
@@ -150,9 +153,8 @@ class FuseboxMediator implements BackPressHandler {
     private @Nullable FuseboxMetrics mMetrics;
     private @Nullable PropertyModel mScrimModel;
     private boolean mPopupItemSelected;
-    private @Nullable Runnable mOnFirstPickerInteractionCanceledCallback;
-    private @Nullable Runnable mOnPickerInteractionSucceededCallback;
     private boolean mNeedUnfocusOnCancel;
+    private boolean mIsPickerPending;
     private @Nullable DriveConsentDialog mDriveConsentDialog;
 
     private final ListObserver<Void> mListObserver =
@@ -180,7 +182,7 @@ class FuseboxMediator implements BackPressHandler {
             ScrimManager scrimManager,
             Supplier<@Nullable View> scrimAnchorViewSupplier,
             BackPressManager backPressManager,
-            @Nullable Runnable onFirstPickerInteractionCanceledCallback,
+            Callback<Boolean> onInteractionCompletedCallback,
             SettableNonNullObservableSupplier<Boolean> hasAttachmentsSupplier,
             NonNullObservableSupplier<Boolean> urlTextWrappingSupplier) {
         mContext = context;
@@ -195,7 +197,7 @@ class FuseboxMediator implements BackPressHandler {
         mScrimManager = scrimManager;
         mScrimAnchorViewSupplier = scrimAnchorViewSupplier;
         mBackPressManager = backPressManager;
-        mOnFirstPickerInteractionCanceledCallback = onFirstPickerInteractionCanceledCallback;
+        mOnInteractionCompletedCallback = onInteractionCompletedCallback;
         mIsDesktopPlatform = OmniboxCapabilities.isDesktopPlatform();
         mHasAttachmentsSupplier = hasAttachmentsSupplier;
         mUrlTextWrappingSupplier = urlTextWrappingSupplier;
@@ -265,16 +267,25 @@ class FuseboxMediator implements BackPressHandler {
         return mPopupItemSelected;
     }
 
-    public void setOnFirstPickerInteractionCanceledCallback(Runnable callback) {
-        mOnFirstPickerInteractionCanceledCallback = callback;
+    boolean isPickerPendingForTesting() {
+        return mIsPickerPending;
+    }
+
+    private void notifyInteractionCompleted(boolean actionTaken) {
+        mOnInteractionCompletedCallback.onResult(actionTaken);
     }
 
     /**
-     * Sets a callback invoked when a picker launched directly on focus (without the popup) returns
-     * content, signaling that the Omnibox should now be focused.
+     * Starts a picker interaction launched from the popup. Must be called before the picker is
+     * launched: hidePopup() synchronously dismisses the popup, and the pending flag keeps that
+     * dismissal from completing the interaction.
      */
-    public void setOnPickerInteractionSucceededCallback(Runnable callback) {
-        mOnPickerInteractionSucceededCallback = callback;
+    @RequiresNonNull("mMetrics")
+    private void beginPickerInteraction(@FuseboxAttachmentButtonType int buttonType) {
+        mIsPickerPending = true;
+        mPopupItemSelected = true;
+        hidePopup();
+        mMetrics.notifyAttachmentButtonUsed(buttonType);
     }
 
     boolean handleKeyEvent(int keyCode, KeyEvent event) {
@@ -324,6 +335,10 @@ class FuseboxMediator implements BackPressHandler {
         mComposeboxQueryControllerBridge = controller;
         if (mComposeboxQueryControllerBridge == null) return;
 
+        mModel.set(
+                FuseboxProperties.POPUP_ATTACH_FILE_VISIBLE,
+                mComposeboxQueryControllerBridge.isPdfUploadEligible());
+
         mComposeboxQueryControllerBridge
                 .getInputStateSupplier()
                 .addSyncObserverAndCallIfNonNull(mOnInputStateChanged);
@@ -331,10 +346,6 @@ class FuseboxMediator implements BackPressHandler {
         mComposeboxQueryControllerBridge
                 .getSuggestedTabsSupplier()
                 .addSyncObserver(mOnSuggestedTabsChanged);
-
-        mModel.set(
-                FuseboxProperties.POPUP_ATTACH_FILE_VISIBLE,
-                mComposeboxQueryControllerBridge.isPdfUploadEligible());
     }
 
     private void setModelList(@Nullable FuseboxAttachmentModelList modelList) {
@@ -377,6 +388,7 @@ class FuseboxMediator implements BackPressHandler {
      */
     /* package */ void beginInput(FuseboxSessionState session) {
         mPopupItemSelected = false;
+        mIsPickerPending = false;
         mMetrics = session.getMetrics();
         mProfile = assertNonNull(session.getProfile());
         setController(session.getComposeboxQueryControllerBridge());
@@ -395,6 +407,7 @@ class FuseboxMediator implements BackPressHandler {
         setAutocompleteInput(null);
         mProfile = null;
         mMetrics = null;
+        mIsPickerPending = false;
         destroyDriveConsentDialog();
         updateFuseboxState();
     }
@@ -408,9 +421,11 @@ class FuseboxMediator implements BackPressHandler {
         mInput = input;
         if (mInput == null) {
             mNeedUnfocusOnCancel = false;
+            mIsPickerPending = false;
         }
 
         if (mInput != null) {
+            boolean shouldShowPopup = false;
             boolean shouldOpenGalleryPicker = false;
             // TODO(crbug.com/481365131): there must be a better way to do that.
             if (mInput.getRequestType() == AutocompleteRequestType.AI_MODE
@@ -422,7 +437,7 @@ class FuseboxMediator implements BackPressHandler {
                         AiModeActivationSource.NTP_CREATE_IMAGE_BUTTON);
             } else if (mInput.getFocusReason() == OmniboxFocusReason.FAKE_BOX_PLUS_BUTTON_TAP) {
                 mNeedUnfocusOnCancel = true;
-                showPopup();
+                shouldShowPopup = true;
             } else if (mInput.getFocusReason() == OmniboxFocusReason.NTP_GALLERY_CHIP_CLICKED) {
                 FuseboxMetrics.notifyAiModeActivated(AiModeActivationSource.NTP_GALLERY_BUTTON);
                 mNeedUnfocusOnCancel = true;
@@ -436,9 +451,11 @@ class FuseboxMediator implements BackPressHandler {
             mInput.getDisplayStateSupplier()
                     .addSyncObserverAndCallIfNonNull(mOnDisplayStateChanged);
 
-            // Behave as if the gallery button in the Fusebox popup was clicked. Done after
-            // observers are registered so the session state is fully set up.
-            if (shouldOpenGalleryPicker) {
+            // Open the popup or gallery picker after observers are registered so the session state
+            // is fully set up and initial callbacks run while POPUP_STATE is still HIDDEN.
+            if (shouldShowPopup) {
+                showPopup();
+            } else if (shouldOpenGalleryPicker) {
                 onImagePickerClicked();
             }
         }
@@ -650,18 +667,14 @@ class FuseboxMediator implements BackPressHandler {
         boolean shouldShowBottomSheetPopup = OmniboxFeatures.shouldShowBottomSheetPopup();
         updateModelForCurrentTab();
         updateModelForRecentTabs();
-        if (mComposeboxQueryControllerBridge != null) {
-            InputState inputState = mComposeboxQueryControllerBridge.getInputStateSupplier().get();
-            if (inputState != null) {
-                updateModelForPopupInputState(inputState);
-            }
-        }
+        InputState inputState = mComposeboxQueryControllerBridge.getInputStateSupplier().get();
+        updateModelForPopupInputState(inputState);
+        updateAttachmentConfigs(inputState);
 
         @PopupState
         int targetState = shouldShowBottomSheetPopup ? PopupState.BOTTOM : PopupState.FLOATING;
         mModel.set(FuseboxProperties.POPUP_STATE, targetState);
         mPopupStateSupplier.set(targetState);
-        FuseboxMetrics.notifyPlusMenuShown();
         if (mScrimManager != null) {
             if (mScrimModel != null) {
                 mScrimManager.hideScrim(mScrimModel, /* animate= */ false);
@@ -691,6 +704,17 @@ class FuseboxMediator implements BackPressHandler {
             scrimModel.set(ScrimProperties.BACKGROUND_COLOR, Color.TRANSPARENT);
         }
         return scrimModel;
+    }
+
+    /**
+     * Called when the context popup window is dismissed. Completes the interaction unless a picker
+     * launched from the popup is still pending.
+     */
+    void onPopupDismissed() {
+        handleHidePopup();
+        if (!mIsPickerPending) {
+            notifyInteractionCompleted(mPopupItemSelected);
+        }
     }
 
     /** Hides the popup if currently shown. */
@@ -853,7 +877,7 @@ class FuseboxMediator implements BackPressHandler {
         updateFuseboxState();
         mHasAttachmentsSupplier.set(!mModelList.isEmpty());
         updateAttachmentsVisibility();
-        if (mNeedUnfocusOnCancel && hasUserAddedAttachments()) {
+        if (!mIsPickerPending && mNeedUnfocusOnCancel && hasUserAddedAttachments()) {
             mNeedUnfocusOnCancel = false;
         }
     }
@@ -861,14 +885,12 @@ class FuseboxMediator implements BackPressHandler {
     private void onTabPickerClicked() {
         if (!isInInputSession()) return;
 
-        mPopupItemSelected = true;
-        hidePopup();
-        mMetrics.notifyAttachmentButtonUsed(FuseboxAttachmentButtonType.TAB_PICKER);
-        TabLoadingService.getInstance().checkpointLoadDurations(mModelList.getAttachedTabIds());
-
         Intent intent = ChromeItemPickerUtils.createChromeItemPickerIntent(mContext);
         if (intent == null) return;
         ProfileIntentUtils.addProfileToIntent(mProfile, intent);
+
+        beginPickerInteraction(FuseboxAttachmentButtonType.TAB_PICKER);
+        TabLoadingService.getInstance().checkpointLoadDurations(mModelList.getAttachedTabIds());
 
         ArrayList<Integer> tabIds = new ArrayList<>(mModelList.getAttachedTabIds());
         intent.putIntegerArrayListExtra(ChromeItemPickerExtras.EXTRA_PRESELECTED_TAB_IDS, tabIds);
@@ -885,22 +907,20 @@ class FuseboxMediator implements BackPressHandler {
     }
 
     private void handlePickerCanceled() {
+        mIsPickerPending = false;
         if (!isInInputSession()) return;
         if (mNeedUnfocusOnCancel) {
             mNeedUnfocusOnCancel = false;
-            if (mOnFirstPickerInteractionCanceledCallback != null) {
-                mOnFirstPickerInteractionCanceledCallback.run();
-            }
+            notifyInteractionCompleted(/* actionTaken= */ false);
         }
     }
 
     private void handlePickerSucceeded() {
+        mIsPickerPending = false;
         if (!isInInputSession()) return;
         if (mNeedUnfocusOnCancel) {
             mNeedUnfocusOnCancel = false;
-            if (mOnPickerInteractionSucceededCallback != null) {
-                mOnPickerInteractionSucceededCallback.run();
-            }
+            notifyInteractionCompleted(/* actionTaken= */ true);
         }
     }
 
@@ -931,6 +951,7 @@ class FuseboxMediator implements BackPressHandler {
         if (!mModelList.isEmpty()) {
             maybeActivateAiMode(AiModeActivationSource.IMPLICIT);
         }
+        handlePickerSucceeded();
     }
 
     @VisibleForTesting
@@ -1014,9 +1035,7 @@ class FuseboxMediator implements BackPressHandler {
     private void onCameraClicked() {
         if (!isInInputSession()) return;
 
-        mPopupItemSelected = true;
-        hidePopup();
-        mMetrics.notifyAttachmentButtonUsed(FuseboxAttachmentButtonType.CAMERA);
+        beginPickerInteraction(FuseboxAttachmentButtonType.CAMERA);
 
         if (mPermissionDelegate.hasPermission(Manifest.permission.CAMERA)) {
             launchCamera();
@@ -1027,6 +1046,8 @@ class FuseboxMediator implements BackPressHandler {
                         if (grantResults.length > 0
                                 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                             launchCamera();
+                        } else {
+                            handlePickerCanceled();
                         }
                     });
         }
@@ -1050,7 +1071,7 @@ class FuseboxMediator implements BackPressHandler {
                         ? mComposeboxQueryControllerBridge.getInputStateSupplier().get()
                         : null;
         if (inputState != null) {
-            onInputStateChange(inputState);
+            applyInputState(inputState);
         } else {
             // Client controlled mode, or an input state that never arrived. Derive the tool from
             // the request type so the chip and send button are still described correctly.
@@ -1127,6 +1148,7 @@ class FuseboxMediator implements BackPressHandler {
                                     startTime,
                                     FuseboxAttachmentButtonType.CAMERA);
                     uploadAndAddAttachment(attachment);
+                    handlePickerSucceeded();
                 },
                 R.string.low_memory_error);
     }
@@ -1134,9 +1156,7 @@ class FuseboxMediator implements BackPressHandler {
     private void onImagePickerClicked() {
         if (!isInInputSession()) return;
 
-        mPopupItemSelected = true;
-        hidePopup();
-        mMetrics.notifyAttachmentButtonUsed(FuseboxAttachmentButtonType.GALLERY);
+        beginPickerInteraction(FuseboxAttachmentButtonType.GALLERY);
 
         Intent intent;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -1186,9 +1206,7 @@ class FuseboxMediator implements BackPressHandler {
     private void onDrivePickerClicked() {
         if (!isInInputSession()) return;
 
-        mPopupItemSelected = true;
-        hidePopup();
-        mMetrics.notifyAttachmentButtonUsed(FuseboxAttachmentButtonType.DRIVE_FILES);
+        beginPickerInteraction(FuseboxAttachmentButtonType.DRIVE_FILES);
 
         Profile requestProfile = mProfile;
         DriveDisclaimerBridge.checkConsentStatus(
@@ -1199,6 +1217,7 @@ class FuseboxMediator implements BackPressHandler {
         if (!isInInputSession()
                 || mProfile != requestProfile
                 || mInput.getDisplayState() == DisplayState.DRAFTING_NO_FOCUS) {
+            handlePickerCanceled();
             return;
         }
 
@@ -1286,6 +1305,7 @@ class FuseboxMediator implements BackPressHandler {
                                                     FuseboxAttachmentButtonType.DRIVE_FILES));
                                 }
                             }
+                            handlePickerSucceeded();
                         },
                         exception -> {
                             FuseboxMetrics.recordDrivePickerOutcome(
@@ -1297,9 +1317,7 @@ class FuseboxMediator implements BackPressHandler {
     private void onFilePickerClicked() {
         if (!isInInputSession()) return;
 
-        mPopupItemSelected = true;
-        hidePopup();
-        mMetrics.notifyAttachmentButtonUsed(FuseboxAttachmentButtonType.FILES);
+        beginPickerInteraction(FuseboxAttachmentButtonType.FILES);
 
         String mimeType =
                 ChromeFeatureList.sLensSendRawFileMediaTypes.isEnabled()
@@ -1336,6 +1354,7 @@ class FuseboxMediator implements BackPressHandler {
                                     FuseboxAttachmentButtonType.FILES);
                         }
                     }
+                    handlePickerSucceeded();
                 },
                 /* errorId= */ android.R.string.cancel);
     }
@@ -1391,6 +1410,14 @@ class FuseboxMediator implements BackPressHandler {
     }
 
     private void onInputStateChange(InputState inputState) {
+        applyInputState(inputState);
+
+        if (mModel.get(FuseboxProperties.POPUP_STATE) != PopupState.HIDDEN) {
+            updateAttachmentConfigs(inputState);
+        }
+    }
+
+    private void applyInputState(InputState inputState) {
         // Note that some of the time that this method is called in the middle of beginInput(), so
         // checking avoid checking isInInputSession() or using mModelList.
 
@@ -1421,8 +1448,7 @@ class FuseboxMediator implements BackPressHandler {
                 getRequestTypeButtonText(activeTool, toolConfig));
     }
 
-    private void updateModelForPopupInputState(InputState inputState) {
-
+    private void updateModelForPopupInputState(@Nullable InputState inputState) {
         boolean disableTabsForCanvas = OmniboxFeatures.sOmniboxDisableTabsForCanvas.isEnabled();
         boolean isCanvasActive =
                 mInput != null && mInput.getRequestType() == AutocompleteRequestType.CANVAS;
@@ -1430,20 +1456,29 @@ class FuseboxMediator implements BackPressHandler {
 
         // TODO(https://crbug.com/480976526): Control visibility as well.
         boolean tabsEnabled =
-                !(disableTabsForCanvas && isCanvasActive)
-                        && !inputState.disabledInputTypes.contains(
-                                InputType.INPUT_TYPE_BROWSER_TAB_VALUE);
+                mTabModelSelectorSupplier.get() != null
+                        && !(disableTabsForCanvas && isCanvasActive)
+                        && (inputState == null
+                                || !inputState.disabledInputTypes.contains(
+                                        InputType.INPUT_TYPE_BROWSER_TAB_VALUE));
         boolean imagesEnabled =
-                !inputState.disabledInputTypes.contains(InputType.INPUT_TYPE_LENS_IMAGE_VALUE);
+                inputState == null
+                        || !inputState.disabledInputTypes.contains(
+                                InputType.INPUT_TYPE_LENS_IMAGE_VALUE);
         boolean filesEnabled =
-                !inputState.disabledInputTypes.contains(InputType.INPUT_TYPE_LENS_FILE_VALUE);
+                inputState == null
+                        || !inputState.disabledInputTypes.contains(
+                                InputType.INPUT_TYPE_LENS_FILE_VALUE);
         // Drive button is visible if native allows it (server config, feature flag, and identity
         // are checked in InputStateModel) and the Drive picker is available on device.
         boolean driveVisible =
-                inputState.allowedInputTypes.contains(InputType.INPUT_TYPE_DRIVE_VALUE)
+                inputState != null
+                        && inputState.allowedInputTypes.contains(InputType.INPUT_TYPE_DRIVE_VALUE)
                         && DriveFilePickerClient.getInstance().isAvailable(mContext, mProfile);
         boolean driveEnabled =
-                !inputState.disabledInputTypes.contains(InputType.INPUT_TYPE_DRIVE_VALUE);
+                inputState == null
+                        || !inputState.disabledInputTypes.contains(
+                                InputType.INPUT_TYPE_DRIVE_VALUE);
         mModel.set(FuseboxProperties.POPUP_ATTACH_CURRENT_TAB_ENABLED, tabsEnabled);
         mModel.set(FuseboxProperties.POPUP_ATTACH_TAB_PICKER_ENABLED, tabsEnabled);
         mModel.set(FuseboxProperties.POPUP_RECENT_TABS_ENABLED, tabsEnabled);
@@ -1453,54 +1488,56 @@ class FuseboxMediator implements BackPressHandler {
         mModel.set(FuseboxProperties.POPUP_ATTACH_DRIVE_VISIBLE, driveVisible);
         mModel.set(FuseboxProperties.POPUP_ATTACH_DRIVE_ENABLED, driveEnabled);
 
-        mModel.set(
-                FuseboxProperties.POPUP_TOOL_HEADER_TEXT,
-                inputState.getToolsSectionConfig().getHeader());
+        String toolHeaderText =
+                inputState != null ? inputState.getToolsSectionConfig().getHeader() : "";
+        mModel.set(FuseboxProperties.POPUP_TOOL_HEADER_TEXT, toolHeaderText);
 
         List<PopupButtonData> toolButtonDataList = new ArrayList<>();
         List<PopupButtonData> pinnedToolButtonDataList = new ArrayList<>();
-        if (!mIsDesktopPlatform) {
-            if (OmniboxFeatures.hasFuseboxPinnedSection()) {
-                pinnedToolButtonDataList.add(createAiModeToolButtonData());
-            } else {
-                toolButtonDataList.add(createAiModeToolButtonData());
+        if (inputState != null) {
+            if (!mIsDesktopPlatform) {
+                if (OmniboxFeatures.hasFuseboxPinnedSection()) {
+                    pinnedToolButtonDataList.add(createAiModeToolButtonData());
+                } else {
+                    toolButtonDataList.add(createAiModeToolButtonData());
+                }
             }
-        }
 
-        for (ToolConfig toolConfig : inputState.getToolConfigs()) {
-            @ToolMode int toolMode = toolConfig.getToolValue();
-            if (!inputState.isToolVisible(toolMode)) continue;
+            for (ToolConfig toolConfig : inputState.getToolConfigs()) {
+                @ToolMode int toolMode = toolConfig.getToolValue();
+                if (!inputState.isToolVisible(toolMode)) continue;
 
-            String label = toolConfig.getMenuLabel();
-            String tooltip = toolConfig.getMenuTooltip();
-            int iconId =
-                    toolConfig.hasIcon() && toolConfig.getIcon().hasIconId()
-                            ? toolConfig.getIcon().getIconIdValue()
-                            : UNSPECIFIED_ICON_RESOURCE_ID;
-            boolean selected =
-                    mInput != null
-                            && ToolModeUtils.getRequestTypeForToolMode(toolMode)
-                                    == mInput.getRequestType();
-            boolean enabled =
-                    inputState.isToolEnabled(toolMode)
-                            && (!disableTabsForCanvas
-                                    || !hasAttachedTabs
-                                    || toolMode != ToolMode.TOOL_MODE_CANVAS);
-            boolean hasColor = !shouldTintRequestTypeButtonIcon(iconId);
+                String label = toolConfig.getMenuLabel();
+                String tooltip = toolConfig.getMenuTooltip();
+                int iconId =
+                        toolConfig.hasIcon() && toolConfig.getIcon().hasIconId()
+                                ? toolConfig.getIcon().getIconIdValue()
+                                : UNSPECIFIED_ICON_RESOURCE_ID;
+                boolean selected =
+                        mInput != null
+                                && ToolModeUtils.getRequestTypeForToolMode(toolMode)
+                                        == mInput.getRequestType();
+                boolean enabled =
+                        inputState.isToolEnabled(toolMode)
+                                && (!disableTabsForCanvas
+                                        || !hasAttachedTabs
+                                        || toolMode != ToolMode.TOOL_MODE_CANVAS);
+                boolean hasColor = !shouldTintRequestTypeButtonIcon(iconId);
 
-            toolButtonDataList.add(
-                    new PopupButtonData.Builder()
-                            .setType(PopupButtonType.TOOL)
-                            .setOnClicked(this::onDynamicButtonClicked)
-                            .setText(label)
-                            .setSubtext(getToolSubtext(toolMode))
-                            .setIconId(iconId)
-                            .setEnabled(enabled)
-                            .setSelected(selected)
-                            .setProtoId(toolMode)
-                            .setHasColor(hasColor)
-                            .setTooltip(tooltip)
-                            .build());
+                toolButtonDataList.add(
+                        new PopupButtonData.Builder()
+                                .setType(PopupButtonType.TOOL)
+                                .setOnClicked(this::onDynamicButtonClicked)
+                                .setText(label)
+                                .setSubtext(getToolSubtext(toolMode))
+                                .setIconId(iconId)
+                                .setEnabled(enabled)
+                                .setSelected(selected)
+                                .setProtoId(toolMode)
+                                .setHasColor(hasColor)
+                                .setTooltip(tooltip)
+                                .build());
+            }
         }
 
         boolean showSectionHeaders = !OmniboxFeatures.hasAccordion();
@@ -1508,9 +1545,7 @@ class FuseboxMediator implements BackPressHandler {
         mModel.set(FuseboxProperties.POPUP_TOOL_DIVIDER_VISIBLE, showTools);
         mModel.set(
                 FuseboxProperties.POPUP_TOOL_HEADER_VISIBLE,
-                showTools
-                        && showSectionHeaders
-                        && !TextUtils.isEmpty(inputState.getToolsSectionConfig().getHeader()));
+                showTools && showSectionHeaders && !TextUtils.isEmpty(toolHeaderText));
         mModel.set(FuseboxProperties.POPUP_TOOL_BUTTON_DATA_LIST, toolButtonDataList);
         mModel.set(FuseboxProperties.POPUP_PINNED_TOOL_BUTTON_DATA_LIST, pinnedToolButtonDataList);
         boolean showPinnedSection = !pinnedToolButtonDataList.isEmpty();
@@ -1527,26 +1562,28 @@ class FuseboxMediator implements BackPressHandler {
                 mInput != null && ToolModeUtils.isAimRequest(mInput.getRequestType());
 
         List<PopupButtonData> modelButtonDataList = new ArrayList<>();
-        for (ModelConfig modelConfig : inputState.getModelConfigs()) {
-            int modelMode = modelConfig.getModelValue();
-            if (inputState.isModelVisible(modelMode)) {
-                boolean selected = isAimRequest && inputState.activeModel == modelMode;
-                String tooltip = modelConfig.getMenuTooltip();
-                int iconId =
-                        modelConfig.hasIcon() && modelConfig.getIcon().hasIconId()
-                                ? modelConfig.getIcon().getIconIdValue()
-                                : UNSPECIFIED_ICON_RESOURCE_ID;
-                modelButtonDataList.add(
-                        new PopupButtonData.Builder()
-                                .setType(PopupButtonType.MODEL)
-                                .setOnClicked(this::onDynamicButtonClicked)
-                                .setText(modelConfig.getMenuLabel())
-                                .setIconId(iconId)
-                                .setEnabled(inputState.isModelEnabled(modelMode))
-                                .setSelected(selected)
-                                .setProtoId(modelMode)
-                                .setTooltip(tooltip)
-                                .build());
+        if (inputState != null) {
+            for (ModelConfig modelConfig : inputState.getModelConfigs()) {
+                int modelMode = modelConfig.getModelValue();
+                if (inputState.isModelVisible(modelMode)) {
+                    boolean selected = isAimRequest && inputState.activeModel == modelMode;
+                    String tooltip = modelConfig.getMenuTooltip();
+                    int iconId =
+                            modelConfig.hasIcon() && modelConfig.getIcon().hasIconId()
+                                    ? modelConfig.getIcon().getIconIdValue()
+                                    : UNSPECIFIED_ICON_RESOURCE_ID;
+                    modelButtonDataList.add(
+                            new PopupButtonData.Builder()
+                                    .setType(PopupButtonType.MODEL)
+                                    .setOnClicked(this::onDynamicButtonClicked)
+                                    .setText(modelConfig.getMenuLabel())
+                                    .setIconId(iconId)
+                                    .setEnabled(inputState.isModelEnabled(modelMode))
+                                    .setSelected(selected)
+                                    .setProtoId(modelMode)
+                                    .setTooltip(tooltip)
+                                    .build());
+                }
             }
         }
         boolean showModelPicker = modelButtonDataList.size() >= 2;
@@ -1556,10 +1593,95 @@ class FuseboxMediator implements BackPressHandler {
                 showModelPicker && showSectionHeaders);
         mModel.set(
                 FuseboxProperties.POPUP_MODEL_HEADER_TEXT,
-                inputState.getModelSectionConfig().getHeader());
+                inputState != null ? inputState.getModelSectionConfig().getHeader() : "");
         mModel.set(
                 FuseboxProperties.POPUP_MODEL_BUTTON_DATA_LIST,
                 showModelPicker ? modelButtonDataList : List.of());
+    }
+
+    private void updateAttachmentConfigs(@Nullable InputState inputState) {
+        updateAttachmentLabels(inputState);
+        updateAttachmentIcons(inputState);
+    }
+
+    private void updateAttachmentLabels(@Nullable InputState inputState) {
+        mModel.set(
+                FuseboxProperties.POPUP_ATTACH_CAMERA_TEXT,
+                InputStateUtils.resolveInputMenuLabel(
+                        mContext,
+                        inputState,
+                        InputSource.INPUT_SOURCE_CAMERA,
+                        R.string.photo_picker_camera,
+                        /* shouldRecordFallback= */ mModel.get(
+                                FuseboxProperties.POPUP_ATTACH_CAMERA_VISIBLE)));
+        mModel.set(
+                FuseboxProperties.POPUP_ATTACH_GALLERY_TEXT,
+                InputStateUtils.resolveInputMenuLabel(
+                        mContext,
+                        inputState,
+                        InputSource.INPUT_SOURCE_GALLERY,
+                        mIsDesktopPlatform
+                                ? R.string.omnibox_navattach_add_images
+                                : R.string.omnibox_navattach_gallery,
+                        /* shouldRecordFallback= */ mModel.get(
+                                FuseboxProperties.POPUP_ATTACH_GALLERY_VISIBLE)));
+        mModel.set(
+                FuseboxProperties.POPUP_ATTACH_FILE_TEXT,
+                InputStateUtils.resolveInputMenuLabel(
+                        mContext,
+                        inputState,
+                        InputSource.INPUT_SOURCE_FILE_PICKER,
+                        mIsDesktopPlatform
+                                ? R.string.omnibox_navattach_add_files
+                                : R.string.omnibox_navattach_files,
+                        /* shouldRecordFallback= */ mModel.get(
+                                FuseboxProperties.POPUP_ATTACH_FILE_VISIBLE)));
+        mModel.set(
+                FuseboxProperties.POPUP_ATTACH_DRIVE_TEXT,
+                InputStateUtils.resolveInputMenuLabel(
+                        mContext,
+                        inputState,
+                        InputSource.INPUT_SOURCE_DRIVE,
+                        mIsDesktopPlatform
+                                ? R.string.ntp_compose_add_drive
+                                : R.string.omnibox_navattach_drive,
+                        /* shouldRecordFallback= */ mModel.get(
+                                FuseboxProperties.POPUP_ATTACH_DRIVE_VISIBLE)));
+    }
+
+    private void updateAttachmentIcons(@Nullable InputState inputState) {
+        mModel.set(
+                FuseboxProperties.POPUP_ATTACH_CAMERA_ICON,
+                InputStateUtils.resolveInputIconRes(
+                        inputState,
+                        InputSource.INPUT_SOURCE_CAMERA,
+                        R.drawable.photo_camera_24dp,
+                        /* shouldRecordFallback= */ mModel.get(
+                                FuseboxProperties.POPUP_ATTACH_CAMERA_VISIBLE)));
+        mModel.set(
+                FuseboxProperties.POPUP_ATTACH_GALLERY_ICON,
+                InputStateUtils.resolveInputIconRes(
+                        inputState,
+                        InputSource.INPUT_SOURCE_GALLERY,
+                        R.drawable.add_photo_alternate_24dp,
+                        /* shouldRecordFallback= */ mModel.get(
+                                FuseboxProperties.POPUP_ATTACH_GALLERY_VISIBLE)));
+        mModel.set(
+                FuseboxProperties.POPUP_ATTACH_FILE_ICON,
+                InputStateUtils.resolveInputIconRes(
+                        inputState,
+                        InputSource.INPUT_SOURCE_FILE_PICKER,
+                        FuseboxIconUtils.getResIdForIconId(IconResourceIds.ATTACH_FILE),
+                        /* shouldRecordFallback= */ mModel.get(
+                                FuseboxProperties.POPUP_ATTACH_FILE_VISIBLE)));
+        mModel.set(
+                FuseboxProperties.POPUP_ATTACH_DRIVE_ICON,
+                InputStateUtils.resolveInputIconRes(
+                        inputState,
+                        InputSource.INPUT_SOURCE_DRIVE,
+                        R.drawable.gs_drive_vd_theme_24,
+                        /* shouldRecordFallback= */ mModel.get(
+                                FuseboxProperties.POPUP_ATTACH_DRIVE_VISIBLE)));
     }
 
     /**

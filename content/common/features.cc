@@ -75,6 +75,10 @@ BASE_FEATURE_PARAM(base::TimeDelta,
                    "AsyncBeforeUnloadTimeout",
                    base::Milliseconds(500));
 
+// Uses drag session IDs to prevent stale Aura drag callbacks and cleanup from
+// modifying a newer drag.
+BASE_FEATURE(kAuraDragDropSessionId, base::FEATURE_DISABLED_BY_DEFAULT);
+
 // Synchronously continuing with navigation can lead to trying to start another
 // navigation synchronously while the first navigation is still being processed
 // on the stack. This results in re-entrancy which is unsafe and triggers a
@@ -424,10 +428,6 @@ BASE_FEATURE(kKeepUnassignedSiteInstanceInOriginalBrowsingInstance,
 // When enabled, the renderer process will be killed if it provides
 // invalid (non-allowlisted) headers in a navigation request.
 BASE_FEATURE(kKillOnInvalidNavigationHeaders, base::FEATURE_ENABLED_BY_DEFAULT);
-
-// Kill switch for crbug.com/424995036. When enabled, the top of a
-// PopupWidgetHost is constrained to be at or below the line of death.
-BASE_FEATURE(kLimitPopupWidgetHostPosition, base::FEATURE_ENABLED_BY_DEFAULT);
 
 // Enables Local Network Access checks for all types of web workers.
 //

@@ -67,7 +67,6 @@ class FramebustBlockTabHelper;
 class FormInteractionTabHelper;
 class FromGWSNavigationAndKeepAliveRequestObserver;
 class HatsHelper;
-class HistoryEmbeddingsTabHelper;
 class HttpAuthCacheStatus;
 class IntentPickerTabHelper;
 class IntentPickerViewPageActionController;
@@ -237,6 +236,7 @@ class GlicTabIndicatorHelper;
 class GlicSidePanelCoordinator;
 class GlicSelectionObserver;
 class GlicWebDragObserver;
+class QuickAnswersTool;
 class SelectionOverlayController;
 class SelectionSuggestionTool;
 class GlicPageFeaturesManager;
@@ -427,15 +427,6 @@ class TabFeatures {
   TabFeatures(const TabFeatures&) = delete;
   TabFeatures& operator=(const TabFeatures&) = delete;
 
-  enterprise_data_protection::DataProtectionNavigationController*
-  data_protection_controller() {
-    return data_protection_tab_controller_.get();
-  }
-
-  permissions::PermissionIndicatorsTabData* permission_indicators_tab_data() {
-    return permission_indicators_tab_data_.get();
-  }
-
   // Note: Temporary until there is a more uniform way to swap out features for
   // testing.
   customize_chrome::SidePanelController*
@@ -443,42 +434,10 @@ class TabFeatures {
       std::unique_ptr<customize_chrome::SidePanelController>
           customize_chrome_side_panel_controller);
 
-  commerce::CommerceUiTabHelper* commerce_ui_tab_helper() {
-    return commerce_ui_tab_helper_.get();
-  }
-
-  extensions::ExtensionSidePanelManager* extension_side_panel_manager() {
-    return extension_side_panel_manager_.get();
-  }
-
-  tab_groups::SavedTabGroupWebContentsListener*
-  saved_tab_group_web_contents_listener() const {
-    return saved_tab_group_web_contents_listener_.get();
-  }
-
   TabDialogManager* tab_dialog_manager() { return tab_dialog_manager_.get(); }
-
-  page_actions::PageActionController* page_action_controller() {
-    return page_action_controller_.get();
-  }
-
-  ManagePasswordsPageActionController*
-  manage_passwords_page_action_controller() {
-    return manage_passwords_page_action_controller_.get();
-  }
 
   LensOverlayController* lens_overlay_controller();
   const LensOverlayController* lens_overlay_controller() const;
-
-#if !BUILDFLAG(IS_ANDROID)
-  record_replay::RecordReplayClient* record_replay_client() {
-    return record_replay_client_.get();
-  }
-#endif
-
-  InactiveWindowMouseEventController* inactive_window_mouse_event_controller() {
-    return inactive_window_mouse_event_controller_.get();
-  }
 
   TabUIHelper* SetTabUIHelperForTesting(
       std::unique_ptr<TabUIHelper> tab_ui_helper);
@@ -490,25 +449,6 @@ class TabFeatures {
 
   TabAlertController* SetTabAlertControllerForTesting(
       std::unique_ptr<TabAlertController> tab_alert_controller);
-
-  autofill::BubbleManager* autofill_bubble_manager() {
-    return autofill_bubble_manager_.get();
-  }
-
-  autofill::BubbleManager* SetBubbleManagerForTesting(
-      std::unique_ptr<autofill::BubbleManager> bubble_manager);
-
-  BookmarkBarPreloadPipelineManager* bookmarkbar_preload_pipeline_manager() {
-    return bookmarkbar_preload_pipeline_manager_.get();
-  }
-
-  NewTabPagePreloadPipelineManager* new_tab_page_preload_pipeline_manager() {
-    return new_tab_page_preload_pipeline_manager_.get();
-  }
-
-  site_engagement::SiteEngagementService::Helper* site_engagement_helper() {
-    return site_engagement_helper_.get();
-  }
 
   // Called exactly once to initialize features.
   void Init(TabInterface& tab, Profile* profile);
@@ -666,6 +606,7 @@ class TabFeatures {
   std::unique_ptr<selection::SuggestionService> selection_suggestion_service_;
   std::unique_ptr<glic::SelectionSuggestionTool>
       glic_selection_suggestion_tool_;
+  std::unique_ptr<glic::QuickAnswersTool> glic_quick_answers_tool_;
   std::unique_ptr<lens::LensSuggestionTool> lens_suggestion_tool_;
   std::unique_ptr<glic::SelectionOverlayController>
       glic_selection_overlay_controller_;
@@ -968,8 +909,6 @@ class TabFeatures {
   std::unique_ptr<SoundContentSettingObserver> sound_content_setting_observer_;
 
   std::unique_ptr<tasks::TaskTabHelper> task_tab_helper_;
-
-  std::unique_ptr<HistoryEmbeddingsTabHelper> history_embeddings_tab_helper_;
 
   std::unique_ptr<download::DownloadNavigationObserver>
       download_navigation_observer_;

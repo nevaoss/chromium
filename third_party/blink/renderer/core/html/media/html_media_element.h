@@ -347,7 +347,6 @@ class CORE_EXPORT HTMLMediaElement
   using HTMLElement::GetExecutionContext;
 
   bool IsFullscreen() const;
-  virtual bool UsesOverlayFullscreenVideo() const { return false; }
 
   bool HasClosedCaptions() const;
   bool TextTracksVisible() const;
@@ -806,6 +805,10 @@ class CORE_EXPORT HTMLMediaElement
   void RejectPlayPromisesInternal(DOMExceptionCode, const String&);
 
   void OnRemovedFromDocumentTimerFired(TimerBase*);
+
+  // Checks whether the muted content attribute is present but muted_ is false,
+  // and triggers a use counter if that is the case.
+  void CheckMutedAttributeWouldMute();
 
   void SetError(MediaError* error);
   void ReportCurrentTimeToMediaSource();

@@ -32,13 +32,10 @@ void RecordSenderDomainMatchRejectionReason(
     bool is_cached) {
   if (is_cached) {
     base::UmaHistogramEnumeration(
-        "OneTimeTokens.GmailOtpRetriever."
-        "SenderDomainMatchRejectionReason.Cached",
-        reason);
+        "OneTimeTokens.Gmail.SenderDomainMatchRejectionReason.Cached", reason);
   } else {
     base::UmaHistogramEnumeration(
-        "OneTimeTokens.GmailOtpRetriever."
-        "SenderDomainMatchRejectionReason.Received",
+        "OneTimeTokens.Gmail.SenderDomainMatchRejectionReason.Received",
         reason);
   }
 }
@@ -48,13 +45,11 @@ void RecordSenderDomainMatchAcceptedMatchType(
     bool is_cached) {
   if (is_cached) {
     base::UmaHistogramEnumeration(
-        "OneTimeTokens.GmailOtpRetriever."
-        "SenderDomainMatchAcceptedMatchType.Cached",
+        "OneTimeTokens.Gmail.SenderDomainMatchAcceptedMatchType.Cached",
         match_type);
   } else {
     base::UmaHistogramEnumeration(
-        "OneTimeTokens.GmailOtpRetriever."
-        "SenderDomainMatchAcceptedMatchType.Received",
+        "OneTimeTokens.Gmail.SenderDomainMatchAcceptedMatchType.Received",
         match_type);
   }
 }
@@ -315,6 +310,7 @@ void GmailOtpRetriever::OnReceivedTokenMatchChecked(
     }
   } else {
     RecordSenderDomainMatchRejectionReason(match_type, /*is_cached=*/false);
+    has_sender_domain_mismatch_ = true;
   }
 
   MaybeCompleteOrWaitForPendingRequests();
@@ -360,6 +356,13 @@ void GmailOtpRetriever::MaybeCompleteOrWaitForPendingRequests() {
   }
 
   if (error_.has_value()) {
+    // Decided here rather than in `OnOneTimeTokenTimeout()` because domain
+    // checks still in flight at the timeout can reject a token afterwards.
+    // Backend errors take priority over the mismatch.
+    if (*error_ == OneTimeTokenRetrievalError::kSubscriptionExpired &&
+        has_sender_domain_mismatch_) {
+      error_ = OneTimeTokenRetrievalError::kGmailOtpSenderDomainMismatch;
+    }
     subscription_ = {};
     weak_ptr_factory_.InvalidateWeakPtrs();
     std::move(retrieve_otp_callback_).Run(base::unexpected(*error_));

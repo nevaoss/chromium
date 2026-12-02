@@ -45,6 +45,8 @@ source_set("common") {
 
 source_set("impl") {
   sources = [
+    "child_view_targeter_delegate.cc",
+    "child_view_targeter_delegate.h",
     "dragged_tabs_container.cc",
     "horizontal_tab_style_views.cc",
     "horizontal_tab_style_views.h",
@@ -246,10 +248,12 @@ source_set("unit_tests") {
     "tab_collection_z_order_manager_unittest.cc",
     "tab_group_header_view_unittest.cc",
     "tab_strip_layout_unittest.cc",
+    "tab_strip_utils_unittest.cc",
   ]
   deps = [
     ":common",
     ":impl",
+    "//base/i18n:test_support",
     "//base/test:test_support",
     "//chrome/browser/ui:ui_features",
     "//chrome/browser/ui/views/frame",

@@ -15,9 +15,9 @@
 #include "chrome/browser/actor/ui/actor_ui_state_manager.h"
 #include "chrome/browser/enterprise/data_protection/data_protection_clipboard_utils.h"
 #include "chrome/browser/glic/glic_enums.h"
-#include "chrome/browser/glic/public/glic_context_menu_invocation_helper.h"
 #include "chrome/browser/glic/public/glic_enabling.h"
 #include "chrome/browser/glic/public/glic_keyed_service.h"
+#include "chrome/browser/glic/selection/selection_context.h"
 #include "chrome/browser/glic/service/glic_instance_impl.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/common/chrome_features.h"
@@ -340,8 +340,10 @@ void WaitForClientReadyTask::CheckState(ClientLoadState state) {
       break;
 
     case ClientLoadState::kError:
-      if (host_->client_load_error_reason() == ClientLoadErrorReason::kSignIn) {
-        // The client is waiting for the user, not broken. See SignInBehavior.
+      if (host_->client_load_error_reason() == ClientLoadErrorReason::kSignIn &&
+          host_->instance().IsShowing()) {
+        // The client is waiting for the user on a visible sign-in panel, not
+        // broken. See SignInBehavior.
         if (sign_in_behavior_ == SignInBehavior::kWaits) {
           break;
         }

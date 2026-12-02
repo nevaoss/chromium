@@ -112,7 +112,7 @@ public class OmniboxFeatures {
                     FeatureState.ENABLED_IN_PROD);
 
     public static final CachedFlag sPlatformAgnosticXGeo =
-            newFlag(OmniboxFeatureList.PLATFORM_AGNOSTIC_X_GEO, FeatureState.ENABLED_IN_TEST);
+            newFlag(OmniboxFeatureList.PLATFORM_AGNOSTIC_X_GEO, FeatureState.ENABLED_IN_PROD);
 
     public static final CachedFlag sInlineLocationSignaling =
             newFlag(OmniboxFeatureList.INLINE_LOCATION_SIGNALING, FeatureState.ENABLED_IN_TEST);
@@ -150,7 +150,7 @@ public class OmniboxFeatures {
      * navigating away from the current page.
      */
     private static final CachedFlag sOmniboxAimOpenInNewTab =
-            newFlag(OmniboxFeatureList.OMNIBOX_AIM_OPEN_IN_NEW_TAB, FeatureState.DISABLED_IN_PROD);
+            newFlag(OmniboxFeatureList.OMNIBOX_AIM_OPEN_IN_NEW_TAB, FeatureState.ENABLED_IN_TEST);
 
     public static final CachedFlag sOmniboxSessionlessVoiceSearch =
             newFlag(
@@ -309,7 +309,7 @@ public class OmniboxFeatures {
      * app Voice Plate.
      */
     public static final CachedFlag sOmniboxVoicePlateIntent =
-            newFlag(OmniboxFeatureList.OMNIBOX_VOICE_PLATE_INTENT, FeatureState.DISABLED_IN_PROD);
+            newFlag(OmniboxFeatureList.OMNIBOX_VOICE_PLATE_INTENT, FeatureState.ENABLED_IN_TEST);
 
     public static final IntCachedFeatureParam sTouchDownTriggerMaxPrefetchesPerSession =
             newIntParam(

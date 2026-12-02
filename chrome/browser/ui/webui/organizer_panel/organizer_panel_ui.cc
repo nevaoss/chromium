@@ -4,7 +4,10 @@
 
 #include "chrome/browser/ui/webui/organizer_panel/organizer_panel_ui.h"
 
+#include <optional>
+
 #include "base/check.h"
+#include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/signin/identity_manager_factory.h"
 #include "chrome/browser/ui/tabs/organizer/organizer_panel_utils.h"
@@ -44,14 +47,36 @@ OrganizerPanelUIConfig::OrganizerPanelUIConfig()
     : DefaultTopChromeWebUIConfig(content::kChromeUIScheme,
                                   chrome::kChromeUIOrganizerPanelHost) {}
 
+bool OrganizerPanelUIConfig::IsWebUIEnabled(
+    content::BrowserContext* browser_context) {
+  return organizer_panel::IsOrganizerPanelFeatureEnabled();
+}
+
+bool OrganizerPanelUIConfig::IsPreloadable() {
+  return organizer_panel::IsOrganizerPanelFeatureEnabled() &&
+         !organizer_panel::IsShowExtensionsSidePanelUiInOrganizerPanelEnabled();
+}
+
+std::optional<int> OrganizerPanelUIConfig::GetCommandIdForTesting() {
+  return IDC_TAB_SEARCH;
+}
+
+std::optional<GURL> OrganizerPanelUIConfig::GetPreloadEngagementAliasURL()
+    const {
+  return GURL(chrome::kChromeUITabSearchURL);
+}
+
 OrganizerPanelUI::OrganizerPanelUI(content::WebUI* web_ui)
-    : TopChromeWebUIController(web_ui) {
+    : TopChromeWebUIController(web_ui,
+                               /*enable_chrome_send=*/false,
+                               /*enable_chrome_histograms=*/true) {
   Profile* profile = Profile::FromWebUI(web_ui);
   content::WebUIDataSource* source = content::WebUIDataSource::CreateAndAdd(
       profile, chrome::kChromeUIOrganizerPanelHost);
 
   static constexpr webui::LocalizedString kStrings[] = {
       {"clearSearch", IDS_CLEAR_SEARCH},
+      {"close", IDS_CLOSE},
       {"closeTab", IDS_TAB_SEARCH_CLOSE_TAB},
       {"collapse", IDS_ORGANIZER_PANEL_COLLAPSE},
       {"createTabGroup", IDS_ORGANIZER_PANEL_CREATE_TAB_GROUP},

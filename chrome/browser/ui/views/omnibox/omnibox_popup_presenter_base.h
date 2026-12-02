@@ -23,13 +23,16 @@
 #include "ui/views/view.h"
 #include "ui/views/view_observer.h"
 #include "ui/views/widget/widget.h"
+#include "ui/views/widget/widget_observer.h"
 
 class LocationBar;
 class OmniboxPopupUI;
 class OmniboxPopupWebUIBaseContent;
 class OmniboxPopupPresenterDelegate;
+class OmniboxPopupWebUIPoolClient;
 class RoundedOmniboxResultsFrame;
 class OmniboxController;
+enum class OmniboxPopupState;
 template <typename T>
 class WebUIContentsWrapperT;
 
@@ -74,6 +77,7 @@ class OmniboxPopupPresenterBase
     kAfterWindowPresentation,
     kShow,
     kContextMenu,
+    kOmniboxFocus,
   };
 
   // An RAII-style helper that registers itself as a blocker upon creation and
@@ -137,8 +141,12 @@ class OmniboxPopupPresenterBase
   // if it does not exist yet. Creating the content creates a WebContents and
   // starts its navigation, so call this only where the content is needed,
   // e.g. to show the popup. Use `GetWebUIContent()` to read the content
-  // without creating it. Returns null only for unit-test presenters without
-  // WebUI content.
+  // without creating it. If the popup is shared across windows, this adopts
+  // an idle popup from another browser window of the profile instead, and
+  // skips prewarming (`kEager`, `kAfterWindowPresentation`) when another
+  // window already has a popup of this kind; it then returns null.
+  // Otherwise returns null only for unit-test presenters without WebUI
+  // content.
   OmniboxPopupWebUIBaseContent* GetOrCreateWebUIContent(CreationReason reason);
 
   // Releases the loaded WebContents of the popup, which must be hidden, so
@@ -147,6 +155,19 @@ class OmniboxPopupPresenterBase
   // presenter's content; the next `GetOrCreateWebUIContent()` creates a new
   // one.
   std::unique_ptr<WebUIContentsWrapperT<OmniboxPopupUI>> ReleaseWebUIContents();
+
+  // Returns whether `ReleaseWebUIContents()` may move the popup to another
+  // browser window now. Errs toward false: the popup must have loaded content,
+  // be hidden, hold no deactivation blocker or permission prompt, and its
+  // content must hold no work for this window; see
+  // `OmniboxPopupWebUIBaseContent::CanReleaseContentsWrapper()`.
+  bool CanReleaseWebUIContents();
+
+  // Returns the kind of popup that this presenter shares with the other
+  // browser windows of its profile with
+  // `omnibox::kOmniboxWebUIPopupShareAcrossWindows`, or
+  // `OmniboxPopupState::kNone` if it does not share its popup.
+  virtual OmniboxPopupState GetSharedPopupKind() const;
 
   // Creates this presenter's content around `contents`, which another browser
   // window's presenter released, instead of loading a new WebContents. The
@@ -157,7 +178,15 @@ class OmniboxPopupPresenterBase
   // Called when the browser window that hosts this popup presents a frame
   // after `CreateWebUIContentAfterWindowPresentation()`. If the WebUI content
   // does not exist yet, posts a task that creates it. Later calls do nothing.
+  // With `kOnOmniboxFocus`, it posts the task only if the omnibox has already
+  // been focused, and otherwise leaves creation to `OnOmniboxFocused()`.
   void OnBrowserWindowPresented();
+
+  // Called when the omnibox of the window that hosts this popup gains focus.
+  // When the presenter's creation strategy is `kOnOmniboxFocus`, creates the
+  // WebUI content once the browser window has presented its first frame, so
+  // the page loads while the user types without delaying window presentation.
+  void OnOmniboxFocused();
 
   // Returns the timeout if showing should be deferred until the WebUI has
   // painted a new frame, or std::nullopt if it should not be deferred.
@@ -184,6 +213,13 @@ class OmniboxPopupPresenterBase
   // by the results frame. When true the frame paints nothing and the WebView
   // is expanded to cover the shadow margin.
   virtual bool ShouldDrawShadowInWebUI() const;
+
+  // Returns whether the popup's page has completed its first visually
+  // non-empty paint. `LocationBarView` drops its native focus ring under the
+  // full popup once this is true. The full popup's content reports the paint
+  // through the delegate's `OnPopupFirstVisuallyNonEmptyPaint()`.
+  bool CompletedFirstVisuallyNonEmptyPaint();
+  void SetCompletedFirstVisuallyNonEmptyPaintForTesting(bool completed);
 
   virtual std::string_view GetPopupMetricPrefix() const = 0;
 
@@ -236,6 +272,9 @@ class OmniboxPopupPresenterBase
     kEager,
     // After the browser window presents its first frame.
     kAfterWindowPresentation,
+    // Once the omnibox has been focused and the browser window has presented
+    // its first frame.
+    kOnOmniboxFocus,
     // Never ahead of time.
     kOnDemand,
   };
@@ -267,10 +306,22 @@ class OmniboxPopupPresenterBase
   static WebUIContentCreationStrategy GetWebUIContentCreationStrategy(
       const base::Feature& defer_creation_feature);
 
+  // Returns the strategy to use when the presenter's deferred creation feature
+  // is enabled. Presenters whose feature params defer creation further
+  // override this.
+  virtual WebUIContentCreationStrategy GetDeferredWebUIContentCreationStrategy()
+      const;
+
+  // Applies the strategy for `defer_creation_feature`: the one from
+  // `GetWebUIContentCreationStrategy()`, with
+  // `GetDeferredWebUIContentCreationStrategy()` in place of
+  // `kAfterWindowPresentation`. Called from the constructor of presenters that
+  // override `CreateWebUIContent()`.
+  void ApplyWebUIContentCreationStrategy(
+      const base::Feature& defer_creation_feature);
+
   // Creates the WebUI content now, requests its creation after the browser
   // window's first presentation, or does nothing, according to `strategy`.
-  // Called from the constructor of presenters that override
-  // `CreateWebUIContent()`.
   void ApplyWebUIContentCreationStrategy(WebUIContentCreationStrategy strategy);
 
   void EnsureWidgetCreated();
@@ -349,9 +400,33 @@ class OmniboxPopupPresenterBase
   friend class OmniboxWebUiInteractiveTest;
   friend class OmniboxPopupPresenterBaseTest;
 
-  // Requests content creation after the next frame the browser window
-  // presents. Used by `ApplyWebUIContentCreationStrategy()`.
+  // Waits until the browser window that hosts this popup presents a frame while
+  // shown and unminimized, then calls `OnBrowserWindowPresented()`. Used by
+  // `ApplyWebUIContentCreationStrategy()`.
   void CreateWebUIContentAfterWindowPresentation();
+
+  // Observes the browser window's top-level widget for
+  // `CreateWebUIContentAfterWindowPresentation()`.
+  class BrowserWidgetObserver : public views::WidgetObserver {
+   public:
+    explicit BrowserWidgetObserver(OmniboxPopupPresenterBase& presenter);
+    ~BrowserWidgetObserver() override;
+
+    // views::WidgetObserver:
+    void OnWidgetDestroying(views::Widget* widget) override;
+    void OnWidgetVisibilityChanged(views::Widget* widget,
+                                   bool visible) override;
+    void OnWidgetShowStateChanged(views::Widget* widget) override;
+
+   private:
+    const raw_ref<OmniboxPopupPresenterBase> presenter_;
+  };
+
+  // Requests a presentation callback while the browser widget is shown and
+  // unminimized, and cancels it otherwise.
+  void UpdateBrowserWidgetPresentationRequest();
+  void OnBrowserWidgetPresented();
+  void StopObservingBrowserWidget();
 
   base::ScopedObservation<permissions::PermissionRequestManager,
                           permissions::PermissionRequestManager::Observer>
@@ -399,8 +474,24 @@ class OmniboxPopupPresenterBase
   // The WebUI content WebView. Owned by the container.
   raw_ptr<OmniboxPopupWebUIBaseContent> omnibox_popup_webui_content_ = nullptr;
 
+  WebUIContentCreationStrategy content_creation_strategy_ =
+      WebUIContentCreationStrategy::kOnDemand;
+
+  // Whether the browser window that hosts this popup has presented a frame.
+  bool has_browser_window_presented_ = false;
+
+  // Whether the omnibox of the window that hosts this popup has gained focus.
+  bool omnibox_focused_ = false;
+
   // Whether `OnBrowserWindowPresented()` has posted the creation task.
   bool deferred_creation_scheduled_ = false;
+
+  BrowserWidgetObserver browser_widget_observer_{*this};
+  base::ScopedObservation<views::Widget, views::WidgetObserver>
+      browser_widget_observation_{&browser_widget_observer_};
+
+  // Set if this presenter shares its popup with the profile's other windows.
+  std::unique_ptr<OmniboxPopupWebUIPoolClient> pool_client_;
 
   // The popup widget that contains this WebView. Created, closed and owned by
   // `this`; see `ReleaseWidget()` for how it is destroyed.
@@ -436,6 +527,9 @@ class OmniboxPopupPresenterBase
   // Whether the first paint metric of the popup has been logged.
   bool has_logged_first_widget_paint_ = false;
 
+  // Overrides `CompletedFirstVisuallyNonEmptyPaint()` when set.
+  std::optional<bool> completed_first_visually_non_empty_paint_for_testing_;
+
   // Minimum size bounds of omnibox popup.
   gfx::Size minimum_size_;
 
@@ -454,6 +548,10 @@ class OmniboxPopupPresenterBase
   // Weak pointer factory for callbacks related to visual state.
   base::WeakPtrFactory<OmniboxPopupPresenterBase> visual_state_weak_factory_{
       this};
+  // Vends the outstanding browser window presentation callback, if any.
+  // Invalidated to cancel it.
+  base::WeakPtrFactory<OmniboxPopupPresenterBase>
+      browser_presentation_weak_factory_{this};
   // Weak pointer factory for general callbacks.
   base::WeakPtrFactory<OmniboxPopupPresenterBase> weak_factory_{this};
 };

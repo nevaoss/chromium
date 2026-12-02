@@ -335,7 +335,7 @@
 #include "ui/base/clipboard/clipboard_metadata.h"
 #include "ui/base/ime/mojom/text_input_state.mojom.h"
 #include "ui/base/ime/text_input_client.h"
-#include "ui/base/window_open_disposition.h"
+#include "ui/base/mojom/window_open_disposition.mojom-shared.h"
 #include "ui/display/screen.h"
 #include "ui/events/event_constants.h"
 #include "ui/gfx/geometry/point_conversions.h"
@@ -7036,21 +7036,7 @@ void RenderFrameHostImpl::DidOpenDocumentInputStream(const GURL& url) {
 }
 
 void RenderFrameHostImpl::DidCommitDocumentReplacement() {
-  // The renderer replaced its Document, so drop the replaced Document's
-  // ModelContextUserData.
-  // TODO(crbug.com/576419973): Do this for all Document scoped user data.
-  //
-  // The new Document binds `ModelContextHost` through the frame's
-  // BrowserInterfaceBroker, which isn't ordered with navigation IPCs. When a
-  // commit replaces the window, the renderer creates a new broker whose
-  // messages are only processed after the commit IPC. But a document
-  // replacement reuses the broker, so the bind can race this IPC, as it does
-  // for a commit that reuses the initial empty Document's window.
-  // TODO(crbug.com/576011705): Order the bind after the IPC that replaces its
-  // Document.
-  if (ModelContextUserData::GetForCurrentDocument(this)) {
-    ModelContextUserData::DeleteForCurrentDocument(this);
-  }
+  ResetStateForReplacedRendererDocument();
 }
 
 RenderWidgetHostImpl* RenderFrameHostImpl::GetRenderWidgetHost() {
@@ -10481,6 +10467,9 @@ void RenderFrameHostImpl::ShowContextMenu(
 
   validated_params.form_field_dom_node_id =
       GlobalDOMNodeId{GetWeakDocumentPtr(), validated_params.field_renderer_id};
+  validated_params.interest_for_dom_node_id = GlobalDOMNodeId{
+      GetWeakDocumentPtr(),
+      blink::DOMNodeIdType(validated_params.interest_for_node_id)};
 
   // Cache coordinates so actions from this menu act where the user clicked.
   context_menu_location_ = {
@@ -10830,7 +10819,7 @@ void RenderFrameHostImpl::OpenURL(blink::mojom::OpenURLParamsPtr params) {
 
     // Try recording the AdClickMainFrameNavigation use counter for navigation
     // targeting this page's main frame, or targeting a new tab.
-    if (params->disposition != WindowOpenDisposition::kCurrentTab ||
+    if (params->disposition != ui::mojom::WindowOpenDisposition::kCurrentTab ||
         IsOutermostMainFrame()) {
       MaybeRecordAdClickMainFrameNavigationMetrics(
           /*initiator_frame=*/initiator_frame, params->user_gesture,
@@ -11006,7 +10995,8 @@ void RenderFrameHostImpl::CreateNewWindow(
   }
 
   // Only top-most frames can open picture-in-picture windows.
-  if (params->disposition == WindowOpenDisposition::kNewPictureInPicture &&
+  if (params->disposition ==
+          ui::mojom::WindowOpenDisposition::kNewPictureInPicture &&
       !IsOutermostMainFrame()) {
     frame_host_associated_receiver_.ReportBadMessage(
         "Only top-most frames can open picture-in-picture windows.");
@@ -11029,14 +11019,16 @@ void RenderFrameHostImpl::CreateNewWindow(
   GetProcess()->FilterURL(false, &params->target_url);
 
   bool is_accepted_popup_disposition =
-      params->disposition == WindowOpenDisposition::kNewPopup ||
-      params->disposition == WindowOpenDisposition::kNewForegroundTab ||
-      params->disposition == WindowOpenDisposition::kNewBackgroundTab ||
-      params->disposition == WindowOpenDisposition::kNewWindow;
+      params->disposition == ui::mojom::WindowOpenDisposition::kNewPopup ||
+      params->disposition ==
+          ui::mojom::WindowOpenDisposition::kNewForegroundTab ||
+      params->disposition ==
+          ui::mojom::WindowOpenDisposition::kNewBackgroundTab ||
+      params->disposition == ui::mojom::WindowOpenDisposition::kNewWindow;
   bool effective_transient_activation_state =
       HasTransientUserActivation() ||
       (transient_allow_popup_.IsActive() &&
-       params->disposition == WindowOpenDisposition::kNewPopup) ||
+       params->disposition == ui::mojom::WindowOpenDisposition::kNewPopup) ||
       (popup_delegation_token_.IsActive() && is_accepted_popup_disposition);
 
   if (!effective_transient_activation_state && params->allow_popup) {
@@ -14111,6 +14103,8 @@ bool RenderFrameHostImpl::IsStorageAccessRestricted() {
          IsSandboxed(
              network::mojom::WebSandboxFlags::kStorageAccessByUserActivation) ||
          GetStorageKey().ForbidsUnpartitionedStorageAccess() ||
+         !IsFeatureEnabled(
+             network::mojom::PermissionsPolicyFeature::kStorageAccessAPI) ||
          !ChildProcessSecurityPolicyImpl::GetInstance()->CanAccessDataForOrigin(
              GetProcess()->GetID().GetUnsafeValue(), GetLastCommittedOrigin());
 }
@@ -17160,6 +17154,10 @@ bool RenderFrameHostImpl::DidCommitNavigationInternal(
   bool navigated_to_new_document =
       created_new_document && navigation_request->IsWaitingToCommit();
 
+  if (created_new_document && !navigated_to_new_document) {
+    ResetStateForReplacedRendererDocument();
+  }
+
   if (navigated_to_new_document) {
     TRACE_EVENT("content", "DidCommitProvisionalLoad_StateResetForNewDocument",
                 ChromeTrackEvent::kRenderFrameHost, this);
@@ -17404,6 +17402,16 @@ bool RenderFrameHostImpl::DidCommitNavigationInternal(
 bool RenderFrameHostImpl::ShouldResetDocumentAssociatedDataAtCommit() const {
   return lifecycle_state() != LifecycleStateImpl::kPendingCommit &&
          !committed_speculative_rfh_before_navigation_commit_;
+}
+
+void RenderFrameHostImpl::ResetStateForReplacedRendererDocument() {
+  // Drop the replaced Document's ModelContextUserData. `ModelContextHost` is
+  // navigation-associated, so the binds from the replaced and the new Document
+  // are processed in order with the IPC that reports the replacement.
+  // TODO(crbug.com/576419973): Do this for all Document scoped user data.
+  if (ModelContextUserData::GetForCurrentDocument(this)) {
+    ModelContextUserData::DeleteForCurrentDocument(this);
+  }
 }
 
 // TODO(arthursonzogni): Investigate what must be done when

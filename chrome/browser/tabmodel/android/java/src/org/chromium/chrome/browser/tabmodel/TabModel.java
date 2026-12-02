@@ -22,11 +22,13 @@ import org.chromium.chrome.browser.tab.TabId;
 import org.chromium.chrome.browser.tab.TabLaunchType;
 import org.chromium.chrome.browser.tab.TabSelectionType;
 import org.chromium.chrome.browser.tabmodel.NextTabPolicy.NextTabPolicySupplier;
+import org.chromium.chrome.browser.tabmodel.undo.UndoClosureSnapshot;
 import org.chromium.components.tab_groups.TabGroupColorId;
 import org.chromium.components.tabs.TabStripCollection;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -143,6 +145,21 @@ public interface TabModel extends TabList {
      * @param tabId The id of the {@link Tab} to undo.
      */
     void cancelTabClosure(@TabId int tabId);
+
+    /**
+     * Restores the closed tabs captured by {@code snapshot} when the user triggers undo.
+     *
+     * @param snapshot The closure snapshot captured at close time.
+     * @param reselect Whether to reselect a tab that was selected prior to closure.
+     * @return Restored tab IDs using the same indexing as {@code snapshot.tabs}, i.e. element
+     *     {@code i} is the restored ID of {@code snapshot.tabs.get(i)}, or {@link
+     *     Tab#INVALID_TAB_ID} if that tab could not be restored.
+     */
+    default int[] restoreClosedTabsForUndo(UndoClosureSnapshot snapshot, boolean reselect) {
+        int[] result = new int[snapshot.tabs.size()];
+        Arrays.fill(result, Tab.INVALID_TAB_ID);
+        return result;
+    }
 
     /**
      * Restores the most recent closure, bringing the tab(s) back into their original tab model or
@@ -521,10 +538,10 @@ public interface TabModel extends TabList {
     void mergeTabsToGroup(@TabId int sourceTabId, @TabId int destinationTabId);
 
     /**
-     * This method appends a list of {@link Tab}s to the destination group that contains the {@code}
-     * destinationTab. The {@link TabModel} ordering of the tabs in the given list is not preserved.
-     * After calling this method, the {@link TabModel} ordering of these tabs would become the
-     * ordering of {@code tabs}.
+     * Appends a list of {@link Tab}s to the destination group that contains the {@code
+     * destinationTab}. The {@link TabModel} ordering of the tabs in the given list is not
+     * preserved. After calling this method, the {@link TabModel} ordering of these tabs would
+     * become the ordering of {@code tabs}.
      *
      * @param tabs List of {@link Tab}s to be appended.
      * @param destinationTab The destination {@link Tab} to be append to.
@@ -536,8 +553,8 @@ public interface TabModel extends TabList {
     }
 
     /**
-     * This method merges a list of {@link Tab}s into the destination group that contains the
-     * {@code} destinationTab.
+     * Merges a list of {@link Tab}s into the destination group that contains the {@code
+     * destinationTab}.
      *
      * @param tabs List of {@link Tab}s to be merged. The ordering of this list is preserved.
      * @param destinationTab The destination {@link Tab}. If not in a group, a new group will be
@@ -638,7 +655,7 @@ public interface TabModel extends TabList {
      * exist, then GREY will be returned. This method is intended to be used by UI surfaces that
      * want to show a color, and they need the color returned to be valid.
      *
-     * @param tabGroupId The tab group ID whose related tab group color will be fetched if found.
+     * @param tabGroupId The tab group ID whose tab group color will be fetched if found.
      * @return The color that should be used for this group.
      */
     @TabGroupColorId
@@ -657,7 +674,4 @@ public interface TabModel extends TabList {
 
     /** Sets whether the tab group is expanded or collapsed, with optional animation. */
     void setTabGroupCollapsed(Token tabGroupId, boolean isCollapsed, boolean animate);
-
-    /** Deletes the record that the group is collapsed, setting it to expanded. */
-    void deleteTabGroupCollapsed(Token tabGroupId);
 }

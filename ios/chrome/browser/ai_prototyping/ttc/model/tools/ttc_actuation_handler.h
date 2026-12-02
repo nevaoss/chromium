@@ -51,6 +51,10 @@ class TtcActuationHandler {
   TTCJournal* journal() const;
   void set_journal(TTCJournal* journal);
 
+  // Registers the `callback` invoked when a `close_session` tool request is
+  // processed.
+  void SetCloseSessionCallback(base::RepeatingClosure callback);
+
   // Disconnects active references, cancels any active task with `kShutdown`,
   // and fails any pending actuation callback with `kExecutorDestroyed`.
   void Disconnect();
@@ -79,6 +83,22 @@ class TtcActuationHandler {
                     actor::ActorTaskStoppedReason::kTaskComplete);
 
  private:
+  // Lazily creates `task_id_` in `actor_service_` and attaches
+  // `intervention_delegate_` if no task is currently active. Returns `true` if
+  // `task_id_` is valid.
+  bool EnsureTaskCreated();
+
+  // Executes the `close_session` tool and invokes `callback`.
+  void CloseSession(ActuationCallback callback);
+
+  // Validates and executes an `open_url` tool call with `new_tab == true` by
+  // inserting and activating a new foreground `WebState` in the regular
+  // `Browser` owning `active_web_state`, registering it as controlled in
+  // `actor_service_`, and invoking `callback`.
+  void OpenUrlInNewTab(const ttc::ToolRequest& tool_request,
+                       web::WebState* active_web_state,
+                       ActuationCallback callback);
+
   // Handles completion of `ActorService::PerformActions`.
   void OnPerformActionsFinished(actor::ActorTaskId task_id,
                                 actor::PerformActionsResult result);
@@ -88,7 +108,7 @@ class TtcActuationHandler {
 
   // Logs an `ActuationDispatchRejected` error entry to `journal_` (using
   // `reason` if non-empty, or `base::ToString(code)` otherwise) and invokes
-  // `callback` with `code`.
+  // `callback` with `code` and `reason`.
   void FailWithError(ActuationCallback callback,
                      actor::mojom::ActionResultCode code,
                      std::string_view reason = {});
@@ -112,6 +132,9 @@ class TtcActuationHandler {
 
   // Active async journal entry for the in-flight actuation, if any.
   std::unique_ptr<TTCJournal::PendingAsyncEntry> active_async_entry_;
+
+  // Manual task hook invoked when `close_session` is requested.
+  base::RepeatingClosure close_session_callback_;
 
   // Intervention delegate used for Actor tasks created by this handler.
   TtcTaskInterventionHandler* intervention_delegate_ = nil;

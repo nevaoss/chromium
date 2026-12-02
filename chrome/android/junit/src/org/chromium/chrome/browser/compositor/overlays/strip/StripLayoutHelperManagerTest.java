@@ -134,6 +134,7 @@ import org.chromium.components.tabs.TabAlert;
 import org.chromium.components.user_prefs.UserPrefs;
 import org.chromium.components.user_prefs.UserPrefsJni;
 import org.chromium.content_public.browser.WebContents;
+import org.chromium.ui.accessibility.AccessibilityState;
 import org.chromium.ui.base.ActivityResultTracker;
 import org.chromium.ui.base.ActivityWindowAndroid;
 import org.chromium.ui.base.EventForwarder;
@@ -514,16 +515,11 @@ public class StripLayoutHelperManagerTest {
     @Config(sdk = 30)
     public void testGetUpdatedSceneOverlayTree() {
         // Setup and stub required mocks.
-        int hoveredTabId = 1;
         int selectedTabId = 2;
 
         when(mStandardTabModel.index()).thenReturn(selectedTabId);
         when(mStandardTabModel.getTabAt(selectedTabId)).thenReturn(mSelectedTab);
         when(mSelectedTab.getId()).thenReturn(selectedTabId);
-
-        when(mHoveredStripTab.getTabId()).thenReturn(hoveredTabId);
-        var activeLayoutHelper = mStripLayoutHelperManager.getActiveStripLayoutHelper();
-        activeLayoutHelper.setLastHoveredTabForTesting(mHoveredStripTab);
 
         // Update the paddings.
         int leftPadding = 10;
@@ -558,7 +554,6 @@ public class StripLayoutHelperManagerTest {
                         any(),
                         eq(0f),
                         eq(selectedTabId),
-                        eq(hoveredTabId),
                         anyInt(),
                         anyFloat(),
                         eq((float) leftPadding),
@@ -1216,7 +1211,6 @@ public class StripLayoutHelperManagerTest {
                         /* yOffset= */ eq(0f),
                         anyInt(),
                         anyInt(),
-                        anyInt(),
                         /* scrimOpacity= */ scrimOpacityCaptor.capture(),
                         anyFloat(),
                         anyFloat(),
@@ -1239,7 +1233,6 @@ public class StripLayoutHelperManagerTest {
                         any(),
                         any(),
                         /* yOffset= */ eq(0f),
-                        anyInt(),
                         anyInt(),
                         anyInt(),
                         /* scrimOpacity= */ scrimOpacityCaptor.capture(),
@@ -1576,18 +1569,18 @@ public class StripLayoutHelperManagerTest {
         IncognitoUtils.setShouldOpenIncognitoAsWindowForTesting(true);
         initializeTest();
 
-        verify(mNtbWebUiCoordinatorJniMock)
-                .init(
-                        eq(mStripLayoutHelperManager.getNtbWebUiCoordinatorForTesting()),
-                        eq(1),
-                        eq(0L));
+        NtbWebUiCoordinator coordinator =
+                mStripLayoutHelperManager.getNtbWebUiCoordinatorForTesting();
+        verify(mNtbWebUiCoordinatorJniMock).init(eq(coordinator), eq(1), eq(0L));
         assertEquals(1L, mStripLayoutHelperManager.getNtbWebUiNativePtr());
         assertEquals(1, mControlContainer.getChildCount());
+        assertTrue(AccessibilityState.getListeners().contains(coordinator));
 
         mStripLayoutHelperManager.destroy();
         verify(mNtbWebUiCoordinatorJniMock).destroy(1L);
         assertEquals(0L, mStripLayoutHelperManager.getNtbWebUiNativePtr());
         assertEquals(0, mControlContainer.getChildCount());
+        assertFalse(AccessibilityState.getListeners().contains(coordinator));
     }
 
     @Test

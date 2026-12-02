@@ -7,7 +7,6 @@
 #include <map>
 #include <memory>
 #include <optional>
-#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -45,6 +44,7 @@
 #include "chrome/browser/actor/tools/window_management_tool_request.h"
 #include "chrome/browser/bookmarks/bookmark_model_factory.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/search/search.h"
 #include "chrome/browser/search_engines/template_url_service_factory.h"
 #include "chrome/browser/tab_list/tab_list_interface.h"
 #include "chrome/browser/translate/chrome_translate_client.h"
@@ -53,6 +53,7 @@
 #include "chrome/browser/ttc/core/ttc_core_browser_test_base.h"
 #include "chrome/browser/ttc/core/ttc_keyed_service.h"
 #include "chrome/common/actor/actor_constants.h"
+#include "chrome/common/webui_url_constants.h"
 #include "chrome/test/base/search_test_utils.h"
 #include "components/actor/core/actor_features.h"
 #include "components/actor/core/safety_list_manager.h"
@@ -602,6 +603,46 @@ IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest, OpenUrlInNewTab) {
   EXPECT_EQ(source_contents->GetLastCommittedURL(), start_url);
 }
 
+// "Open a new tab" must open the New Tab Page rather than requiring the model
+// to invent a URL for `open_url`.
+IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest, CreateTabOpensNewTabPage) {
+  const GURL start_url =
+      embedded_https_test_server().GetURL("example.com", "/title1.html");
+  ASSERT_TRUE(content::NavigateToURL(web_contents(), start_url));
+  content::WebContents* source_contents = web_contents();
+  const int initial_tab_count = tab_list()->GetTabCount();
+
+  ttc_service().StartSession();
+  auto* session_controller = ttc_service().session_controller();
+  ASSERT_TRUE(session_controller);
+
+  base::test::TestFuture<ToolResponse> future;
+  ToolRequest tool_request;
+  tool_request.name =
+      std::string(actor::CreateTabToolRequest::kModelFacingName);
+
+  session_controller->ProcessToolCall(std::move(tool_request),
+                                      future.GetCallback());
+
+  ToolResponse response = future.Take();
+  EXPECT_TRUE(response.Ok());
+  ASSERT_EQ(tab_list()->GetTabCount(), initial_tab_count + 1);
+  content::WebContents* active_contents = web_contents();
+  EXPECT_NE(active_contents, source_contents);
+  // The tool responds once the new tab is opened, which can be before its NTP
+  // navigation finishes loading, so wait for it. Depending on the platform and
+  // timing, the NTP shows up as chrome://newtab/ or as its rewritten URL (e.g.
+  // chrome://new-tab-page/ on desktop Android, chrome-native://newtab/ on
+  // Android).
+  ASSERT_TRUE(content::WaitForLoadStop(active_contents));
+  auto is_ntp = [](const GURL& url) {
+    return url == GURL(chrome::kChromeUINewTabURL) || search::IsNTPURL(url);
+  };
+  EXPECT_TRUE(is_ntp(active_contents->GetLastCommittedURL()))
+      << active_contents->GetLastCommittedURL();
+  EXPECT_EQ(source_contents->GetLastCommittedURL(), start_url);
+}
+
 IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest, OpenUrlInvalidArguments) {
   ttc_service().StartSession();
   auto* session_controller = ttc_service().session_controller();
@@ -1116,6 +1157,134 @@ IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest, ClickElement) {
   EXPECT_EQ(true, content::EvalJs(web_contents(), "button_clicked"));
 }
 
+// The actor runs one action at a time, so tool calls received while another is
+// running must be queued rather than rejected.
+IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest,
+                       ConsecutiveToolCallsAreQueued) {
+  ttc_service().StartSession();
+  auto* session_controller = ttc_service().session_controller();
+  ASSERT_TRUE(session_controller);
+
+  ASSERT_TRUE(content::NavigateToURL(
+      web_contents(),
+      embedded_https_test_server().GetURL(
+          "example.com", "/actor/page_with_clickable_element.html")));
+  ASSERT_TRUE(content::ExecJs(web_contents(), R"js(
+    window.click_count = 0;
+    document.getElementById('clickable').addEventListener(
+        'click', () => ++window.click_count);
+  )js"));
+
+  std::optional<int> button_id = content::GetDOMNodeId(
+      *web_contents()->GetPrimaryMainFrame(), "button#clickable");
+  ASSERT_TRUE(button_id);
+  std::string document_id =
+      optimization_guide::DocumentIdentifierUserData::
+          GetOrCreateForCurrentDocument(web_contents()->GetPrimaryMainFrame())
+              ->serialized_token();
+
+  auto make_click_request = [&]() {
+    ToolRequest tool_request;
+    tool_request.name = "click_element";
+    tool_request.arguments.Set("node_id", base::DictValue()
+                                              .Set("document_id", document_id)
+                                              .Set("dom_node_id", *button_id));
+    return tool_request;
+  };
+
+  // Issue all calls before any has finished, including one that fails
+  // validation, and check that they all run and finish in order.
+  std::vector<int> completion_order;
+  base::test::TestFuture<ToolResponse> first_future;
+  base::test::TestFuture<ToolResponse> second_future;
+  base::test::TestFuture<ToolResponse> third_future;
+  base::test::TestFuture<ToolResponse> fourth_future;
+  auto record = [&](int index, ToolResponseCallback callback) {
+    return base::BindOnce(
+        [](std::vector<int>* order, int index, ToolResponseCallback callback,
+           ToolResponse response) {
+          order->push_back(index);
+          std::move(callback).Run(std::move(response));
+        },
+        &completion_order, index, std::move(callback));
+  };
+
+  ToolRequest unsupported_request;
+  unsupported_request.name = "unsupported_tool";
+
+  session_controller->ProcessToolCall(make_click_request(),
+                                      record(1, first_future.GetCallback()));
+  session_controller->ProcessToolCall(std::move(unsupported_request),
+                                      record(2, second_future.GetCallback()));
+  session_controller->ProcessToolCall(make_click_request(),
+                                      record(3, third_future.GetCallback()));
+  session_controller->ProcessToolCall(make_click_request(),
+                                      record(4, fourth_future.GetCallback()));
+
+  EXPECT_TRUE(first_future.Take().Ok());
+  ToolResponse second_response = second_future.Take();
+  EXPECT_TOOL_ERROR(second_response,
+                    actor::mojom::ActionResultCode::kToolUnknown);
+  EXPECT_TRUE(third_future.Take().Ok());
+  EXPECT_TRUE(fourth_future.Take().Ok());
+  EXPECT_EQ(completion_order, (std::vector<int>{1, 2, 3, 4}));
+  // Every queued click actually ran.
+  EXPECT_EQ(3, content::EvalJs(web_contents(), "window.click_count"));
+}
+
+// A queued tool call runs in a new actor task if the session's task was stopped
+// while the call was waiting.
+IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest,
+                       QueuedToolCallReplacesStoppedTask) {
+  ttc_service().StartSession();
+  auto* session_controller = ttc_service().session_controller();
+  ASSERT_TRUE(session_controller);
+
+  auto* actor_service = actor::ActorKeyedService::Get(profile());
+  ASSERT_TRUE(actor_service);
+  const std::map<actor::TaskId, const actor::ActorTask*> tasks =
+      actor_service->GetActiveTasks();
+  ASSERT_EQ(tasks.size(), 1u);
+  const actor::TaskId first_task_id = tasks.begin()->first;
+
+  auto make_open_url_request = [](const GURL& url) {
+    ToolRequest tool_request;
+    tool_request.name =
+        std::string(actor::OpenUrlToolRequest::kModelFacingName);
+    tool_request.arguments.Set(actor::OpenUrlToolRequest::kUrlParam,
+                               url.spec());
+    tool_request.arguments.Set(actor::OpenUrlToolRequest::kNewTabParam, false);
+    return tool_request;
+  };
+  const GURL first_url =
+      embedded_https_test_server().GetURL("example.com", "/title1.html");
+  const GURL second_url =
+      embedded_https_test_server().GetURL("example.com", "/title2.html");
+
+  base::test::TestFuture<ToolResponse> first_future;
+  base::test::TestFuture<ToolResponse> second_future;
+  session_controller->ProcessToolCall(make_open_url_request(first_url),
+                                      first_future.GetCallback());
+  session_controller->ProcessToolCall(make_open_url_request(second_url),
+                                      second_future.GetCallback());
+
+  // Stop the task while the first call is running and the second is queued.
+  actor_service->StopTask(first_task_id,
+                          actor::ActorTask::StoppedReason::kStoppedByUser);
+
+  // The task is stopped while the first call is acting, which fails it.
+  ToolResponse first_response = first_future.Take();
+  EXPECT_TOOL_ERROR(first_response,
+                    actor::mojom::ActionResultCode::kTaskWentAway);
+  EXPECT_TRUE(second_future.Take().Ok());
+  EXPECT_EQ(web_contents()->GetLastCommittedURL(), second_url);
+
+  const std::map<actor::TaskId, const actor::ActorTask*> new_tasks =
+      actor_service->GetActiveTasks();
+  ASSERT_EQ(new_tasks.size(), 1u);
+  EXPECT_NE(new_tasks.begin()->first, first_task_id);
+}
+
 // Runs `ToolController` with the actor's page stability and observation delay
 // timeouts effectively disabled, so that a page which never settles would block
 // tool completion indefinitely unless TTC skips the observation delay.
@@ -1514,7 +1683,8 @@ IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest, SelectOption) {
   tool_request.arguments.Set("node_id", base::DictValue()
                                             .Set("document_id", document_id)
                                             .Set("dom_node_id", *select_id));
-  tool_request.arguments.Set("value", "last");
+  // TTC matches <option> elements by text rather than value.
+  tool_request.arguments.Set("text", "omega");
   session_controller->ProcessToolCall(std::move(tool_request),
                                       future.GetCallback());
 
@@ -1522,6 +1692,9 @@ IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest, SelectOption) {
   EXPECT_EQ("last", content::EvalJs(web_contents(),
                                     "document.getElementById('plainSelect')"
                                     ".value"));
+  EXPECT_EQ("omega", content::EvalJs(web_contents(),
+                                     "document.getElementById('plainSelect')"
+                                     ".selectedOptions[0].text"));
 }
 
 IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest, SelectOptionMissingNodeId) {
@@ -1532,7 +1705,7 @@ IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest, SelectOptionMissingNodeId) {
   base::test::TestFuture<ToolResponse> future;
   ToolRequest tool_request;
   tool_request.name = "select_option";
-  tool_request.arguments.Set("value", "last");
+  tool_request.arguments.Set("text", "omega");
   session_controller->ProcessToolCall(std::move(tool_request),
                                       future.GetCallback());
 
@@ -1542,7 +1715,7 @@ IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest, SelectOptionMissingNodeId) {
             actor::mojom::ActionResultCode::kArgumentsInvalid);
 }
 
-IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest, SelectOptionMissingValue) {
+IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest, SelectOptionMissingText) {
   ttc_service().StartSession();
   auto* session_controller = ttc_service().session_controller();
   ASSERT_TRUE(session_controller);
@@ -1604,7 +1777,7 @@ IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest,
   tool_request.arguments.Set("node_id", base::DictValue()
                                             .Set("document_id", old_document_id)
                                             .Set("dom_node_id", *select_id));
-  tool_request.arguments.Set("value", "last");
+  tool_request.arguments.Set("text", "omega");
   session_controller->ProcessToolCall(std::move(tool_request),
                                       future.GetCallback());
 
@@ -1931,39 +2104,6 @@ IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest,
   EXPECT_TOOL_ERROR(response, actor::mojom::ActionResultCode::kUrlBlocked);
 }
 
-IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest,
-                       GetScreenshotThrottledWhenConcurrent) {
-  ttc_service().StartSession();
-  auto* session_controller = ttc_service().session_controller();
-  ASSERT_TRUE(session_controller);
-
-  ASSERT_TRUE(content::NavigateToURL(
-      web_contents(),
-      embedded_https_test_server().GetURL("example.com", "/title1.html")));
-  content::WaitForCopyableViewInWebContents(web_contents());
-
-  base::test::TestFuture<ToolResponse> first_future;
-  base::test::TestFuture<ToolResponse> second_future;
-
-  ToolRequest first_request;
-  first_request.name = "get_screenshot";
-  session_controller->ProcessToolCall(std::move(first_request),
-                                      first_future.GetCallback());
-
-  ToolRequest second_request;
-  second_request.name = "get_screenshot";
-  session_controller->ProcessToolCall(std::move(second_request),
-                                      second_future.GetCallback());
-
-  ToolResponse second_response = second_future.Take();
-  EXPECT_TOOL_ERROR(
-      second_response,
-      actor::mojom::ActionResultCode::kScreenshotCaptureThrottled);
-
-  ToolResponse first_response = first_future.Take();
-  EXPECT_TRUE(first_response.Ok());
-}
-
 #if !BUILDFLAG(IS_ANDROID)
 IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest,
                        GetScreenshotTabClosedDuringUrlCheck) {
@@ -2143,6 +2283,11 @@ IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest,
   session_controller->ProcessToolCall(std::move(tool_request),
                                       future.GetCallback());
 
+  // Wait for the asynchronous URL check to finish and screenshot capture to
+  // start before closing the tab.
+  ASSERT_TRUE(base::test::RunUntil(
+      [&]() { return web_contents()->IsBeingCaptured(); }));
+
   // Close the active tab while screenshot capture is in flight.
   tab_list()->CloseTab(captured_tab);
 
@@ -2260,7 +2405,7 @@ IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest, GetToolDefinitions) {
   auto* session_controller = ttc_service().session_controller();
   ASSERT_TRUE(session_controller);
 
-  const std::set<actor::ToolId> kExpectedToolIds = {
+  static constexpr actor::ToolIdSet kExpectedToolIds = {
       actor::ToolId::kOpenUrl,
       actor::ToolId::kPerformSearch,
       actor::ToolId::kGoBack,
@@ -2272,6 +2417,7 @@ IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest, GetToolDefinitions) {
       actor::ToolId::kSeekToTimestamp,
       actor::ToolId::kTranslatePage,
       actor::ToolId::kCloseTab,
+      actor::ToolId::kCreateTab,
       actor::ToolId::kSwitchTab,
       actor::ToolId::kEnterFullscreen,
       actor::ToolId::kExitFullscreen,
@@ -2368,15 +2514,15 @@ IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest, GetToolDefinitions) {
   ASSERT_TRUE(select_node_id_type);
   EXPECT_EQ(*select_node_id_type, "integer");
 
-  const std::string* select_value_type =
-      select_schema.FindStringByDottedPath("properties.value.type");
-  ASSERT_TRUE(select_value_type);
-  EXPECT_EQ(*select_value_type, "string");
+  const std::string* select_text_type =
+      select_schema.FindStringByDottedPath("properties.text.type");
+  ASSERT_TRUE(select_text_type);
+  EXPECT_EQ(*select_text_type, "string");
 
   const base::ListValue* select_required = select_schema.FindList("required");
   ASSERT_TRUE(select_required);
   EXPECT_EQ(*select_required,
-            base::ListValue().Append("node_id").Append("value"));
+            base::ListValue().Append("node_id").Append("text"));
 
   const ToolDefinition& scroll_page = tools[expected_tools.size() + 3];
   EXPECT_EQ(scroll_page.name, "scroll_page");

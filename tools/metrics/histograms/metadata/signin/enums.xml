@@ -270,7 +270,7 @@ chromium-metrics-reviews@google.com.
   <int value="4" label="ExternalAppAccountUpdated"/>
   <int value="5" label="PrimaryAccountSet"/>
   <int value="6" label="PrimaryAccountCleared"/>
-  <int value="7" label="PreferredAccountMissingForFRE"/>
+  <int value="7" label="PreferredAccountMissingForAsyncFetch"/>
 </enum>
 
 <!-- LINT.ThenChange(//components/signin/core/browser/account_preview_data_service_impl.h:FetchTriggerCause) -->
@@ -538,6 +538,32 @@ chromium-metrics-reviews@google.com.
 
 <!-- LINT.ThenChange(//components/signin/core/browser/account_reconcilor.h:CookieBindingUpgradeStatus) -->
 
+<!-- LINT.IfChange(CrossDeviceSigninPromoEntryPoint) -->
+
+<enum name="CrossDeviceSigninPromoEntryPoint">
+  <int value="0" label="ProfileMenu"/>
+  <int value="1" label="HistoryPage"/>
+  <int value="2" label="SendTabToSelf"/>
+  <int value="3" label="WhatsNewPage"/>
+  <int value="4" label="ForeignTabs"/>
+</enum>
+
+<!-- LINT.ThenChange(//chrome/browser/signin/cross_device_signin_promo_manager.h:CrossDeviceSigninPromoEntryPoint) -->
+
+<!-- LINT.IfChange(CrossDeviceSigninPromoShouldShowResult) -->
+
+<enum name="CrossDeviceSigninPromoShouldShowResult">
+  <int value="0" label="CanShow"/>
+  <int value="1" label="NotSignedIn"/>
+  <int value="2" label="HasMobileDevice"/>
+  <int value="3" label="DataTypeNotEnabled"/>
+  <int value="4" label="ShownLimitReached"/>
+  <int value="5" label="CooldownActive"/>
+  <int value="6" label="AlreadyShownAfterDismissalLimitReached"/>
+</enum>
+
+<!-- LINT.ThenChange(//chrome/browser/signin/cross_device_signin_promo_manager.h:CrossDeviceSigninPromoShouldShowResult) -->
+
 <!-- LINT.IfChange(DeviceBoundSessionCreateSessionsResult) -->
 
 <enum name="DeviceBoundSessionCreateSessionsResult">
@@ -562,6 +588,17 @@ chromium-metrics-reviews@google.com.
 </enum>
 
 <!-- LINT.ThenChange(//components/signin/core/browser/dice_header_helper.h:DiceLinkedAccountsMetaHeaderStatus) -->
+
+<!-- LINT.IfChange(DiceLinkedAccountsNewProfileOAuthMultiLoginResult) -->
+
+<enum name="DiceLinkedAccountsNewProfileOAuthMultiLoginResult">
+  <int value="0" label="Success"/>
+  <int value="1" label="TransientError"/>
+  <int value="2" label="PersistentError"/>
+  <int value="3" label="TimedOut"/>
+</enum>
+
+<!-- LINT.ThenChange(//chrome/browser/signin/dice_intercepted_session_startup_helper.h:DiceLinkedAccountsNewProfileOAuthMultiLoginResult) -->
 
 <!-- LINT.IfChange(DiceTokenBindingOutcome) -->
 
@@ -1146,6 +1183,7 @@ chromium-metrics-reviews@google.com.
   <int value="1" label="Account settings"/>
   <int value="2" label="Recent tabs"/>
   <int value="3" label="Reauth info bar"/>
+  <int value="4" label="Enterprise proxy"/>
 </enum>
 
 <!-- LINT.ThenChange(//components/signin/public/base/signin_metrics.h:ReauthAccessPoint) -->
@@ -1156,7 +1194,10 @@ chromium-metrics-reviews@google.com.
   <int value="0" label="Proceed to challenge (account in cookies)"/>
   <int value="1"
       label="Proceed to challenge without cookies (shows identifier page)"/>
-  <int value="2" label="Fallback to AddSession"/>
+  <int value="2"
+      label="(Obsolete) Fallback to AddSession. Split into 3 and 4 in 2026/11"/>
+  <int value="3" label="Fallback to AddSession (stale cookies)"/>
+  <int value="4" label="Fallback to AddSession (valid Gaia session)"/>
 </enum>
 
 <!-- LINT.ThenChange(//chrome/browser/signin/signin_promo.h:ReauthProceedToChallengeResult) -->
@@ -1314,6 +1355,7 @@ chromium-metrics-reviews@google.com.
   <int value="112" label="App Switcher AI Summarization (iOS only)"/>
   <int value="113" label="Gemini External App Store Event (iOS only)"/>
   <int value="114" label="Password Manager card (Desktop only)"/>
+  <int value="115" label="Enterprise proxy (iOS only)"/>
 </enum>
 
 <enum name="SigninAccountReconcilorState">

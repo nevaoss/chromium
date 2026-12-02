@@ -17,6 +17,7 @@ import androidx.annotation.Nullable;
 import org.junit.Assert;
 
 import org.chromium.base.ThreadUtils;
+import org.chromium.base.Token;
 import org.chromium.base.TriState;
 import org.chromium.base.supplier.MonotonicObservableSupplier;
 import org.chromium.base.test.transit.CallbackCondition;
@@ -35,6 +36,7 @@ import org.chromium.chrome.browser.tab.TabObserver;
 import org.chromium.chrome.browser.tab.TabWebContentsObserver;
 import org.chromium.chrome.browser.tabmodel.TabClosingSource;
 import org.chromium.chrome.browser.tabmodel.TabClosureParams;
+import org.chromium.chrome.browser.tabmodel.TabGroupMergeNotificationType;
 import org.chromium.chrome.browser.tabmodel.TabModel;
 import org.chromium.chrome.browser.tabmodel.TabModelSelector;
 import org.chromium.chrome.browser.tabmodel.TabModelSelectorSupplier;
@@ -44,7 +46,6 @@ import org.chromium.chrome.test.transit.page.NativePageCondition;
 import org.chromium.chrome.test.transit.page.PageHitTestDataCondition;
 import org.chromium.chrome.test.transit.page.PageInteractableOrHiddenCondition;
 import org.chromium.chrome.test.transit.page.PageLoadedCondition;
-import org.chromium.chrome.test.transit.page.PageTitleCondition;
 import org.chromium.chrome.test.transit.page.PageUrlCondition;
 import org.chromium.chrome.test.transit.tabmodel.TabAddedCondition;
 import org.chromium.chrome.test.transit.tabmodel.TabClosingCondition;
@@ -62,8 +63,6 @@ import java.util.concurrent.TimeUnit;
 
 /** A utility class that contains methods generic to all Tabs tests. */
 public class ChromeTabUtils {
-    public static final int TITLE_UPDATE_TIMEOUT_SECONDS = 3;
-
     /**
      * The required page load percentage for the page to be considered ready assuming the
      * TextureView is also ready.
@@ -90,43 +89,6 @@ public class ChromeTabUtils {
         @Override
         public void onLoadStopped(Tab tab, boolean toDifferentDocument) {
             if (mExpectedUrl == null || TextUtils.equals(tab.getUrl().getSpec(), mExpectedUrl)) {
-                notifyCalled();
-            }
-        }
-
-        @Override
-        public void onStartMonitoring() {
-            super.onStartMonitoring();
-            ThreadUtils.runOnUiThreadBlocking(() -> mTab.addObserver(this));
-        }
-
-        @Override
-        public void onStopMonitoring() {
-            super.onStopMonitoring();
-            ThreadUtils.runOnUiThreadBlocking(() -> mTab.removeObserver(this));
-        }
-    }
-
-    /**
-     * Fulfilled when the Tab calls onPageLoadStarted() for the expected URL (or any URL if null).
-     */
-    private static class TabLoadStartedCondition extends CallbackCondition implements TabObserver {
-        private final Tab mTab;
-        private final @Nullable String mExpectedUrl;
-
-        TabLoadStartedCondition(Tab tab, @Nullable String expectedUrl) {
-            super(
-                    expectedUrl == null
-                            ? "onPageLoadStarted"
-                            : "onPageLoadStarted for " + expectedUrl,
-                    /* numCallsExpected= */ 1);
-            mTab = tab;
-            mExpectedUrl = expectedUrl;
-        }
-
-        @Override
-        public void onPageLoadStarted(Tab tab, GURL url) {
-            if (mExpectedUrl == null || TextUtils.equals(url.getSpec(), mExpectedUrl)) {
                 notifyCalled();
             }
         }
@@ -248,40 +210,6 @@ public class ChromeTabUtils {
         TripBuilder trip = loadTrigger == null ? Triggers.noopTo() : Triggers.runTo(loadTrigger);
         trip.withTimeout(TimeUnit.SECONDS.toMillis(secondsToWait))
                 .waitFor(conditions.toArray(new Condition[0]));
-    }
-
-    /**
-     * Waits for the given tab to start loading its current page.
-     *
-     * @param tab The tab to wait for the page loading to be started.
-     * @param expectedUrl The expected url of the started page load. Pass in null if starting any
-     *     load is sufficient.
-     * @param loadTrigger The trigger action that will result in a page load started event to be
-     *     fired (not run on the UI thread by default).
-     */
-    public static void waitForTabPageLoadStart(
-            final Tab tab, @Nullable final String expectedUrl, Runnable loadTrigger) {
-        waitForTabPageLoadStart(tab, expectedUrl, loadTrigger, CallbackHelper.WAIT_TIMEOUT_SECONDS);
-    }
-
-    /**
-     * Waits for the given tab to start loading its current page.
-     *
-     * @param tab The tab to wait for the page loading to be started.
-     * @param expectedUrl The expected url of the started page load. Pass in null if starting any
-     *     load is sufficient.
-     * @param loadTrigger The trigger action that will result in a page load started event to be
-     *     fired (not run on the UI thread by default).
-     * @param secondsToWait The number of seconds to wait for the page to be load to be started.
-     */
-    public static void waitForTabPageLoadStart(
-            final Tab tab,
-            @Nullable final String expectedUrl,
-            Runnable loadTrigger,
-            long secondsToWait) {
-        Triggers.runTo(loadTrigger)
-                .withTimeout(TimeUnit.SECONDS.toMillis(secondsToWait))
-                .waitFor(new TabLoadStartedCondition(tab, expectedUrl));
     }
 
     /**
@@ -499,19 +427,26 @@ public class ChromeTabUtils {
     /**
      * Groups together two tabs.
      *
-     * @param tab1 First tab to group.
-     * @param tab2 Second tab to group.\
+     * @param sourceTab Source tab (or group) to merge.
+     * @param destinationTab Destination tab to merge into.
      */
-    public static void mergeTabsToGroup(Tab tab1, Tab tab2) {
+    public static void mergeTabsToGroup(Tab sourceTab, Tab destinationTab) {
         Assert.assertTrue(ThreadUtils.runningOnUiThread());
 
         // Verify that the two tabs do not belong with different models.
-        Assert.assertEquals(tab1.isIncognito(), tab2.isIncognito());
-        final TabModelSelector selector = getTabModelSelector(tab1.getWindowAndroid());
-        final TabModel tabModel = selector.getModel(tab1.isIncognito());
+        Assert.assertEquals(sourceTab.isIncognito(), destinationTab.isIncognito());
+        final TabModelSelector selector = getTabModelSelector(sourceTab.getWindowAndroid());
+        final TabModel tabModel = selector.getModel(sourceTab.isIncognito());
 
-        tabModel.mergeTabsToGroup(tab1.getId(), tab2.getId());
-        Assert.assertEquals(tab1.getTabGroupId(), tab2.getTabGroupId());
+        Token sourceTabGroupId = sourceTab.getTabGroupId();
+        List<Tab> tabsToMerge =
+                sourceTabGroupId != null
+                        ? tabModel.getTabsInGroup(sourceTabGroupId)
+                        : List.of(sourceTab);
+        tabModel.mergeListOfTabsToGroup(
+                tabsToMerge, destinationTab, TabGroupMergeNotificationType.NOTIFY_IF_NOT_NEW_GROUP);
+        Assert.assertNotNull(destinationTab.getTabGroupId());
+        Assert.assertEquals(sourceTab.getTabGroupId(), destinationTab.getTabGroupId());
     }
 
     /**
@@ -524,12 +459,6 @@ public class ChromeTabUtils {
         if (observer != null) {
             observer.simulateRendererKilledForTesting();
         }
-    }
-
-    public static void waitForTitle(Tab tab, String newTitle) {
-        Triggers.noopTo()
-                .withTimeout(TimeUnit.SECONDS.toMillis(TITLE_UPDATE_TIMEOUT_SECONDS))
-                .waitFor(new PageTitleCondition(newTitle, () -> tab));
     }
 
     /**

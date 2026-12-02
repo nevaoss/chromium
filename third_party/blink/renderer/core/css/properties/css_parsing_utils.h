@@ -135,7 +135,7 @@ CSSPrimitiveValue* ConsumeInteger(
     CSSParserTokenStream&,
     const CSSParserContext&,
     CSSParserLocalContext&,
-    double minimum_value = -std::numeric_limits<double>::max(),
+    CSSPrimitiveValue::ValueRange = CSSPrimitiveValue::ValueRange::kInteger,
     const bool is_percentage_allowed = true);
 CSSPrimitiveValue* ConsumeIntegerOrNumberCalc(
     CSSParserTokenStream&,
@@ -237,7 +237,7 @@ CORE_EXPORT CSSURLPatternValue* ConsumeUrlPattern(CSSParserTokenStream&,
 
 // Parses a comma-separated list of param() functions for the
 // link-parameters property.
-// Grammar: param(<dashed-ident>, <declaration-value>?)#
+// Grammar: param(<dashed-ident>: <declaration-value>?)#
 // Returns a CSSValueList of CSSParamValuePair, or nullptr on failure.
 // Spec: https://drafts.csswg.org/css-link-params/
 CORE_EXPORT CSSValue* ConsumeLinkParameters(CSSParserTokenStream&,

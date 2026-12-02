@@ -9,8 +9,8 @@
  * things tests need.
  */
 
-export {GlifAnimationState} from '//resources/cr_components/composebox/common.js';
 export {COLOR_PROVIDER_CHANGED, ColorChangeUpdater} from 'chrome://resources/cr_components/color_change_listener/colors_css_updater.js';
+export {GlifAnimationState} from 'chrome://resources/cr_components/composebox/common.js';
 export {PlaceholderTextCycler} from 'chrome://resources/cr_components/searchbox/placeholder_text_cycler.js';
 export {SearchboxBrowserProxy} from 'chrome://resources/cr_components/searchbox/searchbox_browser_proxy.js';
 export {SearchboxIconElement} from 'chrome://resources/cr_components/searchbox/searchbox_icon.js';
@@ -41,7 +41,7 @@ export {WindowProxy} from './window_proxy.js';
 export * from './new_tab_page.mojom-webui.js';
 export {browserProxyFactory as newTabPageProxyFactory} from './new_tab_page.mojom-webui.js';
 export type {ActionChip, PageRemote as ActionChipsPageRemote, TabInfo} from './action_chips.mojom-webui.js';
-export {ActionChipsHandlerRemote, PageCallbackRouter as ActionChipsPageCallbackRouter} from './action_chips.mojom-webui.js';
+export {ActionChipsHandlerRemote, browserProxyFactory as actionChipsProxyFactory} from './action_chips.mojom-webui.js';
 export type {CalendarEvent, Attachment} from './calendar_data.mojom-webui.js';
 export type {Promo as NtpPromo, NtpPromoHandlerInterface} from './ntp_promo.mojom-webui.js';
 export {browserProxyFactory as ntpPromoProxyFactory} from './ntp_promo.mojom-webui.js';

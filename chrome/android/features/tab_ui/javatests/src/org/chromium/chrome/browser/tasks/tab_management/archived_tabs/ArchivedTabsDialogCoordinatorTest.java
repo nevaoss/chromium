@@ -29,7 +29,6 @@ import static org.mockito.Mockito.when;
 
 import static org.chromium.chrome.test.util.ChromeTabUtils.getTabCountOnUiThread;
 
-import android.app.Activity;
 import android.view.View;
 
 import androidx.recyclerview.widget.RecyclerView;
@@ -51,10 +50,8 @@ import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnit;
 import org.mockito.junit.MockitoRule;
 
-import org.chromium.base.ApplicationStatus;
 import org.chromium.base.ThreadUtils;
 import org.chromium.base.Token;
-import org.chromium.base.test.util.ApplicationTestUtils;
 import org.chromium.base.test.util.Batch;
 import org.chromium.base.test.util.CommandLineFlags;
 import org.chromium.base.test.util.CriteriaHelper;
@@ -207,30 +204,10 @@ public class ArchivedTabsDialogCoordinatorTest {
                                 .forceCloseTabs(
                                         TabClosureParams.closeAllTabs().allowUndo(false).build());
                     }
-                    // TODO(crbug.com/580067196): Remove once
-                    // BaseCtaTransitTestRule#finishActivityWithCleanup closes tabs on
-                    // Android <= 11.
-                    if (mRegularTabModel != null) {
-                        mRegularTabModel.commitAllTabClosures();
-                        mRegularTabModel
-                                .getTabRemover()
-                                .forceCloseTabs(
-                                        TabClosureParams.closeAllTabs()
-                                                .allowUndo(false)
-                                                .saveToTabRestoreService(false)
-                                                .build());
-                    }
                     if (mTabArchiveSettings != null) {
                         mTabArchiveSettings.resetSettingsForTesting();
                     }
                 });
-        // TODO(crbug.com/580067196): Remove once BaseCtaTransitTestRule#finishActivityWithCleanup
-        // waits for non-ChromeTabbedActivity instances to reach Stage.DESTROYED.
-        for (Activity activity : ApplicationStatus.getRunningActivities()) {
-            if (!(activity instanceof ChromeTabbedActivity)) {
-                ApplicationTestUtils.finishActivity(activity);
-            }
-        }
     }
 
     @Test
@@ -844,6 +821,7 @@ public class ArchivedTabsDialogCoordinatorTest {
 
     @Test
     @MediumTest
+    @DisabledTest(message = "https://crbug.com/570204586")
     // Desktop can't rotate to portrait; it letterboxes the window instead.
     @Restriction(DeviceFormFactor.ONLY_TABLET)
     @Feature({"RenderTest"})

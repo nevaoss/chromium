@@ -44,7 +44,7 @@ class AXTree;
 }  // namespace ui
 
 namespace ukm {
-class MojoUkmRecorder;
+class UkmRecorder;
 }  // namespace ukm
 
 class AXTreeDistiller;
@@ -332,7 +332,6 @@ class ReadAnythingAppController
   bool IsTranslatePdfEnabled() const;
   bool IsReadAnythingReadAloudExperimentalPlaybackUiEnabled() const;
   bool IsReadabilityEnabled() const;
-  bool IsLineFocusEnabled() const;
   bool IsReadabilityWithLinksEnabled() const;
   bool IsPhraseHighlightingEnabled() const;
   void OnLetterSpacingChange(int value);
@@ -607,8 +606,8 @@ class ReadAnythingAppController
       std::unique_ptr<base::ScopedObservation<ui::AXTree, ui::AXTreeObserver>>>
       tree_observers_;
 
-  // For metrics logging
-  std::unique_ptr<ukm::MojoUkmRecorder> ukm_recorder_;
+  // For metrics logging. A ukm::MojoUkmRecorder, except in tests.
+  std::unique_ptr<ukm::UkmRecorder> ukm_recorder_;
 
   // The time when the renderer constructor is first triggered.
   base::TimeTicks renderer_load_triggered_time_ms_;
@@ -650,15 +649,9 @@ class ReadAnythingAppController
   // is re-triggered multiple times before completion. Used for logging.
   int distillation_attempts_;
 
-  // The distilled title result of Readability distillation.
-  std::string readability_title_;
-
   // Tracks whether the distillation status for the current active tree
   // navigation has already been recorded.
   bool has_logged_distillation_status_ = false;
-
-  // The distilled content result of Readability distillation.
-  std::string readability_content_html_;
 
   std::optional<ReadAnythingAppModel::DistillationMethod>
       forced_distillation_method_for_testing_;

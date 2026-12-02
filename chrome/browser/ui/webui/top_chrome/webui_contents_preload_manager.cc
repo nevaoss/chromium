@@ -25,6 +25,7 @@
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/profile_browser_collection.h"
 #include "chrome/browser/ui/prefs/prefs_tab_helper.h"
+#include "chrome/browser/ui/tabs/organizer/organizer_panel_utils.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/ui_features.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
@@ -306,10 +307,14 @@ WebUIContentsPreloadManager::WebUIContentsPreloadManager()
     SetPreloadCandidateSelector(
         std::make_unique<webui::ProfilePreloadCandidateSelector>(
             webui_tracker_.get()));
-  } else {
-    // Old behavior always preloads Tab Search.
-    SetPreloadCandidateSelector(std::make_unique<FixedCandidateSelector>(
-        GURL(chrome::kChromeUITabSearchURL)));
+  } else if (!organizer_panel::IsOrganizerPanelFeatureEnabled() ||
+             !organizer_panel::
+                 IsShowExtensionsSidePanelUiInOrganizerPanelEnabled()) {
+    const GURL default_url = organizer_panel::IsOrganizerPanelFeatureEnabled()
+                                 ? GURL(chrome::kChromeUIOrganizerPanelURL)
+                                 : GURL(chrome::kChromeUITabSearchURL);
+    SetPreloadCandidateSelector(
+        std::make_unique<FixedCandidateSelector>(default_url));
   }
 }
 
@@ -355,6 +360,9 @@ void WebUIContentsPreloadManager::WarmupForBrowser(
 
 std::optional<GURL> WebUIContentsPreloadManager::GetNextWebUIURLToPreload(
     content::BrowserContext* browser_context) const {
+  if (!preload_candidate_selector_) {
+    return std::nullopt;
+  }
   return preload_candidate_selector_->GetURLToPreload(
       webui::PreloadContext::From(
           Profile::FromBrowserContext(browser_context)));

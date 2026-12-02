@@ -3001,7 +3001,11 @@ bool LocalFrameView::RunStyleAndLayoutLifecyclePhases(
     frame_view.PerformScrollAnchoringAdjustments();
   });
 
-  ExecutePendingSnapUpdates();
+  {
+    SlotAssignmentRecalcForbiddenScope forbid_slot_recalc(
+        *frame_->GetDocument());
+    ExecutePendingSnapUpdates();
+  }
 
   ExecutePendingScrollMarkerSelectionUpdates();
 
@@ -3984,7 +3988,7 @@ gfx::Rect LocalFrameView::ConvertToContainingEmbeddedContentView(
 
     // Add borders and padding etc.
     PhysicalRect rect(local_rect);
-    rect.offset += layout_object->PhysicalContentBoxRect().offset;
+    rect.offset += layout_object->ReplacedContentRect().offset;
     return ToPixelSnappedRect(layout_object->LocalToAbsoluteRect(rect));
   }
 
@@ -4002,7 +4006,7 @@ gfx::Rect LocalFrameView::ConvertFromContainingEmbeddedContentView(
 
       PhysicalRect local_rect =
           layout_object->AbsoluteToLocalRect(PhysicalRect(parent_rect));
-      local_rect.offset -= layout_object->PhysicalContentBoxRect().offset;
+      local_rect.offset -= layout_object->ReplacedContentRect().offset;
       return ToEnclosingRect(local_rect);
     }
 
@@ -4022,7 +4026,7 @@ PhysicalOffset LocalFrameView::ConvertToContainingEmbeddedContentView(
 
     PhysicalOffset point(local_offset);
     // Add borders and padding etc.
-    point += layout_object->PhysicalContentBoxRect().offset;
+    point += layout_object->ReplacedContentRect().offset;
     return layout_object->LocalToAbsolutePoint(point);
   }
 
@@ -4038,7 +4042,7 @@ gfx::PointF LocalFrameView::ConvertToContainingEmbeddedContentView(
 
     PhysicalOffset point = PhysicalOffset::FromPointFRound(local_point);
     // Add borders and padding etc.
-    point += layout_object->PhysicalContentBoxRect().offset;
+    point += layout_object->ReplacedContentRect().offset;
     return static_cast<gfx::PointF>(layout_object->LocalToAbsolutePoint(point));
   }
 
@@ -4061,7 +4065,7 @@ gfx::PointF LocalFrameView::ConvertFromContainingEmbeddedContentView(
 
     gfx::PointF point = layout_object->AbsoluteToLocalPoint(parent_point);
     // Subtract borders and padding etc.
-    point -= gfx::Vector2dF(layout_object->PhysicalContentBoxRect().offset);
+    point -= gfx::Vector2dF(layout_object->ReplacedContentRect().offset);
     return point;
   }
 
@@ -5054,13 +5058,20 @@ void LocalFrameView::RenderThrottlingStatusChanged() {
     // Ensure we'll recompute viewport intersection for the frame subtree during
     // the scheduled visual update.
     SetIntersectionObservationState(kRequired);
-  } else if (GetFrame().IsLocalRoot()) {
-    DCHECK(!IsUpdatingLifecycle());
-    ForceThrottlingScope force_throttling(*this);
-    // TODO(https://crbug.com/1196853): Switch to ScriptForbiddenScope once
-    // failures are fixed.
-    BlinkLifecycleScopeWillBeScriptForbidden forbid_script;
-    RunPaintLifecyclePhase(PaintBenchmarkMode::kNormal);
+  } else {
+    if (Document* document = frame_->GetDocument()) {
+      document->GetDocumentAnimations()
+          .CancelCompositorAnimationsAndMarkForRestart();
+    }
+
+    if (GetFrame().IsLocalRoot()) {
+      DCHECK(!IsUpdatingLifecycle());
+      ForceThrottlingScope force_throttling(*this);
+      // TODO(https://crbug.com/1196853): Switch to ScriptForbiddenScope once
+      // failures are fixed.
+      BlinkLifecycleScopeWillBeScriptForbidden forbid_script;
+      RunPaintLifecyclePhase(PaintBenchmarkMode::kNormal);
+    }
   }
 
 #if DCHECK_IS_ON()
@@ -5873,38 +5884,55 @@ void LocalFrameView::RemovePendingSnapUpdate(PaintLayerScrollableArea* object) {
   if (pending_snap_updates_) {
     pending_snap_updates_->erase(object);
   }
+  if (pending_perform_snap_) {
+    pending_perform_snap_->erase(object);
+  }
 }
 
 void LocalFrameView::ExecutePendingSnapUpdates() {
-  if (pending_snap_updates_) {
-    // Some scroll containers might be mid-scroll animation. Defer snapping
-    // those containers until after the scroll animation is done.
-    HeapHashSet<Member<PaintLayerScrollableArea>> deferred_updates;
+  if (pending_snap_updates_ && !pending_snap_updates_->empty()) {
+    // Move to a local set before iterating, since updating snap container data
+    // may detach layout objects and mutate `pending_snap_updates_`.
+    HeapHashSet<Member<PaintLayerScrollableArea>> snap_updates;
+    pending_snap_updates_->swap(snap_updates);
+
     // Iteration order of the objects doesn't matter as the snap-areas are
     // contained within each scroll-container.
-    for (PaintLayerScrollableArea* scrollable_area : *pending_snap_updates_) {
+    for (PaintLayerScrollableArea* scrollable_area : snap_updates) {
       auto* snap_container = scrollable_area->GetLayoutBox();
+      if (!snap_container) {
+        continue;
+      }
       DCHECK(snap_container->IsScrollContainer());
       if (SnapCoordinator::UpdateSnapContainerData(*snap_container)) {
-        if (!pending_perform_snap_) {
-          pending_perform_snap_ = MakeGarbageCollected<
-              GCedHeapHashSet<Member<PaintLayerScrollableArea>>>();
+        if (!scrollable_area->GetLayoutBox()) {
+          continue;
         }
         if (scrollable_area->HasRunningAnimation()) {
-          deferred_updates.insert(scrollable_area);
+          // Some scroll containers might be mid-scroll animation. Defer
+          // snapping those containers until after the scroll animation is done.
+          pending_snap_updates_->insert(scrollable_area);
         } else {
+          if (!pending_perform_snap_) {
+            pending_perform_snap_ = MakeGarbageCollected<
+                GCedHeapHashSet<Member<PaintLayerScrollableArea>>>();
+          }
           pending_perform_snap_->insert(scrollable_area);
         }
       }
     }
-    pending_snap_updates_->swap(deferred_updates);
   }
 
-  if (pending_perform_snap_ && !ShouldDeferLayoutSnap()) {
-    for (PaintLayerScrollableArea* scrollable_area : *pending_perform_snap_) {
+  if (pending_perform_snap_ && !pending_perform_snap_->empty() &&
+      !ShouldDeferLayoutSnap()) {
+    HeapHashSet<Member<PaintLayerScrollableArea>> perform_snap;
+    pending_perform_snap_->swap(perform_snap);
+    for (PaintLayerScrollableArea* scrollable_area : perform_snap) {
+      if (!scrollable_area->GetLayoutBox()) {
+        continue;
+      }
       scrollable_area->SnapAfterLayout();
     }
-    pending_perform_snap_->clear();
   }
 }
 

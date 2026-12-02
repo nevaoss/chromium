@@ -19,7 +19,6 @@
 #include "components/tab_groups/tab_group_id.h"
 #include "components/tab_groups/tab_group_visual_data.h"
 #include "ui/base/metadata/metadata_header_macros.h"
-#include "ui/gfx/geometry/rounded_corners_f.h"
 #include "ui/views/context_menu_controller.h"
 #include "ui/views/focus/focus_manager.h"
 #include "ui/views/layout/flex_layout_view.h"
@@ -68,10 +67,16 @@ class TabGroupHeaderView : public views::FlexLayoutView,
     virtual std::unique_ptr<TabHoverCardController::ScopedHideHoverCardLock>
     AcquireHoverCardHideLock() = 0;
 
-    virtual void ShiftGroupUp() = 0;
-    virtual void ShiftGroupDown() = 0;
+    virtual void ShiftGroupPrevious() = 0;
+    virtual void ShiftGroupNext() = 0;
 
+    // Whether the group is focused in the model.
     virtual bool IsGroupFocused() const = 0;
+    // Whether the header should use the focused chip style (taller chip,
+    // focused insets, always-visible editor button, no collapse icon). True
+    // for focused groups and for ephemeral groups, which keep the focused
+    // style while they animate out of focus.
+    virtual bool ShouldUseFocusedHeaderStyle() const = 0;
     virtual bool IsUnfocusButtonFocused() const = 0;
     virtual bool CanShowEditorBubbleButton() const = 0;
     virtual HorizontalTabClosingHelper* GetTabClosingHelper() const = 0;
@@ -124,6 +129,14 @@ class TabGroupHeaderView : public views::FlexLayoutView,
   void OnDataChanged(const tabs::TabGroupData& tab_group_data);
   void OnTabCountChanged();
 
+  // Sets the focus transition progress, from 0.0 (unfocused appearance) to
+  // 1.0 (focused appearance), which drives the chip's corner radii and
+  // horizontal insets, and `content_opacity` in [0, 1], which scales the
+  // foreground alpha for ephemeral headers. `nullopt` restores the resting
+  // appearance for the delegate's current focused state.
+  void SetFocusAnimationProgress(std::optional<float> progress,
+                                 float content_opacity = 1.0f);
+
   tab_groups::TabGroupId group() const;
 
   views::LabelButton* editor_bubble_button() { return editor_bubble_button_; }
@@ -132,6 +145,9 @@ class TabGroupHeaderView : public views::FlexLayoutView,
     return attention_indicator_;
   }
   views::Label* title_label_for_testing() { return group_header_label_; }
+  TabGroupEditorBubbleTracker* editor_bubble_tracker_for_testing() {
+    return &editor_bubble_tracker_;
+  }
 
  private:
   void UpdateEditorBubbleButtonVisibility(
@@ -144,9 +160,13 @@ class TabGroupHeaderView : public views::FlexLayoutView,
   void UpdateAttentionState(bool needs_attention);
 
   int GetCornerRadius() const;
-  gfx::RoundedCornersF GetCornerRadii() const;
   int GetHorizontalInset() const;
+  gfx::Insets ApplyTitleVisualCenteringOffset(gfx::Insets insets) const;
+  gfx::Insets GetTargetHeaderInsets() const;
   gfx::Insets GetHeaderInsets() const;
+  // Whether the delegate's group is an ephemeral (non-group focus) group.
+  bool IsEphemeralGroup() const;
+  void UpdateBackground();
 
   SkColor GetBackgroundColor() const;
   SkColor GetForegroundColor() const;
@@ -157,6 +177,8 @@ class TabGroupHeaderView : public views::FlexLayoutView,
   tab_groups::TabGroupVisualData tab_group_visual_data_;
   bool needs_attention_ = false;
   bool is_shared_ = false;
+  std::optional<float> focus_animation_progress_;
+  float focus_content_opacity_ = 1.0f;
 
   // The sync icon that is displayed in the tab group header of saved groups in
   // the tabstrip.

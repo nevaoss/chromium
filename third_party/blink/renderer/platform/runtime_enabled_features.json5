@@ -345,7 +345,18 @@
     },
     {
       name: "AIEmbeddingsAPI",
-      status: "test",
+      status: {
+        "Win": "experimental",
+        "Mac": "experimental",
+        "Linux": "experimental",
+        "ChromeOS": "experimental",
+        "default": "",
+      },
+      origin_trial_feature_name: "AISemanticEmbedderAPI",
+      origin_trial_os: ["win", "mac", "linux", "chromeos"],
+      origin_trial_allows_third_party: true,
+      base_feature_status: "enabled",
+      copied_from_base_feature_if: "overridden",
     },
     {
       name: "AIEmbeddingsAPIForWorkers",
@@ -638,6 +649,12 @@
       // positioning adjustments to occur even in cases where there is no
       // scrollable overflow.
       name: "AnchorPositionAdjustmentWithoutOverflow",
+      status: "stable",
+    },
+    {
+      // https://crbug.com/543008837: Ensure anchor-positioned elements are
+      // consistent with a full relayout once scrolling stops.
+      name: "AnchorPositionRelayoutOnScrollEnd",
       status: "stable",
     },
     {
@@ -1666,8 +1683,9 @@
       // https://drafts.csswg.org/css-values-4/ Appendix A
       // https://drafts.csswg.org/css-backgrounds/#layering
       // https://github.com/w3c/csswg-drafts/issues/7164
+      // Ship in M159, should be removed in M161.
       name: "CSSBackgroundLayerCountIndependence",
-      status: "experimental",
+      status: "stable",
     },
     {
       name: "CSSBorderRadiusSideShorthands",
@@ -2368,6 +2386,11 @@
       name: "Database",
     },
     {
+      // Killswitch for https://crbug.com/40622827
+      name: "DateTimeFieldTypeWithoutSelection",
+      status: "stable",
+    },
+    {
       // https://crbug.com/473454959
       name: "DateTimeInputTypeEarlyAdvanceFix",
       status: "stable",
@@ -2690,6 +2713,13 @@
         "Android": "",
         "default": "stable",
       },
+    },
+    // Kill switch for letting Blink look up a document's picture-in-picture
+    // window and owner on Android, which lets the window focus its opener
+    // (crbug.com/581052751). Only checked on Android.
+    {
+      name: "DocumentPictureInPictureWindowLookupAndroid",
+      status: "stable",
     },
     // Enables the ability to use Document Policy header to control feature
     // DocumentDomain.
@@ -3123,6 +3153,13 @@
       // https://chromestatus.com/feature/5239268180754432
       name: "FetchBodyBytes",
       status: "stable",
+    },
+    {
+      // Makes fetch() fail with a network error when a redirect response has
+      // an empty Location header, in "follow" and "error" redirect modes.
+      // https://crbug.com/810288
+      name: "FetchEmptyLocationRedirectIsNetworkError",
+      status: "experimental",
     },
     {
       // The Blink runtime-enabled feature name for the API's IDL.
@@ -3703,12 +3740,6 @@
       status: "stable",
     },
     {
-      // Kill switch for making <area> display:none by default according to the
-      // HTML rendering specification. https://crbug.com/1231263
-      name: "HTMLAreaElementDisplayNone",
-      status: "stable",
-    },
-    {
       name: "HTMLAreaHreflangType",
       status: "test",
     },
@@ -3819,7 +3850,12 @@
     },
     {
       name: "ICUCapitalization",
-      status: "experimental",
+      status: "stable",
+    },
+    {
+      // crbug.com/580881866
+      name: "IcuSearchLengthLimit",
+      status: "stable",
     },
     {
       name: "IgnoreLetterSpacingInCursiveScripts",
@@ -3954,8 +3990,10 @@
       // Enables InputMultipleFieldsUI on all platforms by tweaking the inner
       // fields to be non-focusable and making the whole input element
       // focusable for coarse input devices. When this flag is removed, the
-      // InputMultipleFieldsUI flag can also be removed.
+      // InputMultipleFieldsUI flag can also be removed. Enabled in M159, safe
+      // to remove in M163.
       name: "InputMultipleFieldsUIWithPointerChecks",
+      status: "stable",
     },
     // Enables the `alpha` and `colorspace` content/IDL attributes on
     // <input type=color>, allowing alpha and Display P3 color values.
@@ -4134,6 +4172,13 @@
       // bugs for touch inputs.
       // https://issues.chromium.org/issues/408010435
       name: "LightDismissFromClick",
+      status: "stable",
+    },
+    {
+      // Kill switch for crbug.com/424995036 and crbug.com/577276073. When
+      // enabled, the top of a PopupWidgetHost is constrained to be at or below
+      // the line of death.
+      name: "LimitPopupWidgetHostPosition",
       status: "stable",
     },
     {
@@ -5873,6 +5918,12 @@
       base_feature: "none",
     },
     {
+      // Scopes SelectAll to the active editing host if it has focus but lacks
+      // an active text selection range. Shipped in M158, safe to remove in M162.
+      name: "SelectAllInFocusedEditingHost",
+      status: "stable",
+    },
+    {
       // Make select popup anchor stay within web contents to prevent
       // overlapping browser UI.
       // TODO(https://issues.chromium.org/issues/511869411): Remove this flag
@@ -6357,8 +6408,9 @@
       // Splits a qualified name on its first colon, per the DOM "validate and
       // extract" algorithm, so any later colons are part of the local name.
       // See https://crbug.com/490251709
+      // Enabled in M159, safe to remove in M163.
       name: "SplitQualifiedNameOnFirstColon",
-      status: "experimental",
+      status: "stable",
     },
     {
       name: "SplitTextNotCleanupDummySpans",
@@ -6624,6 +6676,13 @@
       // typographic character as non-addressable when consuming x/y/dx/dy/
       // rotate lists. crbug.com/41007184
       name: "SvgTextPositioningGraphemeClusters",
+      status: "stable",
+    },
+    {
+      // Instance SMIL animation elements (animate, animateTransform,
+      // animateMotion, set) into the 'use' element shadow tree, instead of
+      // dropping them. crbug.com/40853412
+      name: "SvgUseInstanceAnimations",
       status: "stable",
     },
     {
@@ -7736,8 +7795,8 @@
     },
     {
       name: "WebTransportCongestionControl",
-      status: "experimental",
-      base_feature: "none",
+      status: "stable",
+      base_feature: "WebTransportCongestionControlAPI",
     },
     {
       name: "WebTransportCreateStreamsBeforeReady",
@@ -7774,8 +7833,7 @@
     },
     {
       name: "WebTransportReceiveStream",
-      status: "experimental",
-      base_feature: "none",
+      status: "stable",
     },
     {
       name: "WebTransportReliability",

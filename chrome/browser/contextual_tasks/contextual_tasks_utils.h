@@ -20,7 +20,7 @@
 #include "mojo/public/cpp/bindings/remote.h"
 #include "third_party/omnibox_proto/model_mode.pb.h"
 #include "third_party/omnibox_proto/tool_mode.pb.h"
-#include "ui/base/window_open_disposition.h"
+#include "ui/base/mojom/window_open_disposition.mojom-forward.h"
 
 class Profile;
 class BrowserWindowInterface;
@@ -57,6 +57,7 @@ class Page;
 
 class ContextualTasksUIInterface;
 class ContextualTasksService;
+class ContextualTasksWebContentsUserData;
 class AimMessagePoster;
 struct ContextualTaskContext;
 struct SiteExclusionDetail;
@@ -139,6 +140,9 @@ void RecordTabAddedMetric(
 // async page context extraction via TabContextualizationController, underlines
 // the tab strip if enabled, and on completion checks that the token is still an
 // uploaded context token before starting the upload.
+// If `user_data` is provided, marks the created token's upload as started
+// before invoking `GetPageContext()` and notifies `user_data` with a terminal
+// validation failure if `GetPageContext()` completes without page content.
 // If `on_context_uploaded` is provided, it is invoked after the upload starts.
 // Returns the created context token on success, or an error.
 // Not used for delayed (auto-suggested chip) tabs: those are recorded via
@@ -150,7 +154,8 @@ CaptureAndUploadTabContext(
     int32_t tab_id,
     contextual_search::ContextualSearchSessionHandle* session_handle,
     base::RepeatingClosure on_context_uploaded = base::DoNothing(),
-    BrowserWindowInterface* browser_window_interface = nullptr);
+    BrowserWindowInterface* browser_window_interface = nullptr,
+    ContextualTasksWebContentsUserData* user_data = nullptr);
 
 // Removes the local tab underline for `tab_id` if context management is
 // enabled.
@@ -228,6 +233,14 @@ bool GetEffectivePinState(Profile* profile);
 #if !BUILDFLAG(IS_ANDROID)
 // Updates the visibility of the contextual tasks pinned toolbar ActionItem.
 void UpdatePinButtonVisibilityState(BrowserWindowInterface* browser_window);
+
+// Returns the localized string resource ID corresponding to
+// `default_resource_id` for the active Contextual Tasks pinning string variant.
+int GetContextualTasksPinningStringId(int default_resource_id);
+
+// Returns the localized string resource ID for the ephemeral button context
+// menu close/dismiss option.
+int GetContextualTasksEphemeralButtonContextMenuCloseTextId();
 #endif
 
 // Returns whether dark mode should be used for the given profile and URL.
@@ -315,7 +328,8 @@ enum class ContextualTasksLinkOpenDisposition {
 
 // Records side panel link click metrics, including the requested window open
 // disposition.
-void RecordSidePanelLinkClickedMetrics(WindowOpenDisposition disposition);
+void RecordSidePanelLinkClickedMetrics(
+    ui::mojom::WindowOpenDisposition disposition);
 
 }  // namespace contextual_tasks
 

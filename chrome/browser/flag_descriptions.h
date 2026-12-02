@@ -124,6 +124,11 @@ inline constexpr char kCentralizedInfoBarFrameworkName[] =
 inline constexpr char kCentralizedInfoBarFrameworkDescription[] =
     "Enables the centralized desktop infobars framework.";
 
+inline constexpr char kChroMenuSearchName[] = "ChroMenu Search";
+inline constexpr char kChroMenuSearchDescription[] =
+    "Enables search in the app Chrome menu. Only takes effect when "
+    "#app-menu-glow-up is also enabled.";
+
 inline constexpr char kCredentialManagementUnifiedUiName[] =
     "Credential Management Unified UI";
 inline constexpr char kCredentialManagementUnifiedUiDescription[] =
@@ -816,6 +821,13 @@ inline constexpr char kBookmarkBarPrefetchName[] = "BookmarkBarPrefetch";
 inline constexpr char kBookmarkBarPrefetchDescription[] =
     "If enabled, bookmarkbar can trigger prefetch";
 
+inline constexpr char kBookmarkBarAreaKeyboardNavigationName[] =
+    "Bookmark bar area keyboard navigation";
+inline constexpr char kBookmarkBarAreaKeyboardNavigationDescription[] =
+    "Splits the bookmarks bar into keyboard navigation areas (apps and managed "
+    "bookmarks, saved tab groups, bookmarks). Tab stops once per area and "
+    "Left/Right arrow keys move between buttons within the area.";
+
 inline constexpr char kNewTabPagePrefetchName[] = "NewTabPagePrefetch";
 inline constexpr char kNewTabPagePrefetchDescription[] =
     "If enabled, NewTabPage can trigger prefetch";
@@ -1127,6 +1139,15 @@ inline constexpr char kIPHDesktopRealboxContextualSearchFeatureName[] =
 inline constexpr char kIPHDesktopRealboxContextualSearchFeatureDescription[] =
     "Enables In-Product Help for Desktop Realbox Contextual Search.";
 
+inline constexpr char kContextHubName[] = "Context Hub";
+inline constexpr char kContextHubDescription[] =
+    "Enables the experimental chrome://context-hub page.";
+
+inline constexpr char kContextHubTopicsName[] = "Context Hub Topics";
+inline constexpr char kContextHubTopicsDescription[] =
+    "Enables the experimental Topics view in chrome://context-hub. Requires "
+    "#context-hub, #sync-journey and #use-sync-sandbox.";
+
 inline constexpr char kContextMenuAnimationLimitingName[] =
     "Context Menu Animation Limiting";
 inline constexpr char kContextMenuAnimationLimitingDescription[] =
@@ -1361,12 +1382,6 @@ inline constexpr char kSessionEncryptionName[] = "Session Encryption";
 inline constexpr char kSessionEncryptionDescription[] =
     "Enable encryption for sessions";
 
-inline constexpr char kBrowserLaunchMetadataReportingName[] =
-    "Browser launch metadata reporting";
-inline constexpr char kBrowserLaunchMetadataReportingDescription[] =
-    "Enables the collection and reporting of browser launch-related metadata "
-    "for Chrome Enterprise, including CLI switches and launch timestamp";
-
 inline constexpr char kBrowserActuatorName[] = "Browser Actuator";
 inline constexpr char kBrowserActuatorDescription[] =
     "Enables the Browser Actuator service for remote browser automation.";
@@ -1459,6 +1474,12 @@ inline constexpr char kAndroidTabUiRefactorName[] = "Android Tab UI Refactor";
 inline constexpr char kAndroidTabUiRefactorDescription[] =
     "Enables Tab UI refactoring on Android. For example, modeling tab group "
     "cards as first-class group items in the tab switcher.";
+
+inline constexpr char kAndroidAdaptiveUiTransitionsName[] =
+    "Android Adaptive UI Transitions";
+inline constexpr char kAndroidAdaptiveUiTransitionsDescription[] =
+    "Enables AdaptiveUiEntry transitions between bottom sheets and dialogs "
+    "on Android desktop.";
 
 inline constexpr char kAndroidVerticalTabsName[] = "Android Vertical Tabs";
 inline constexpr char kAndroidVerticalTabsDescription[] =
@@ -1653,8 +1674,8 @@ inline constexpr char kDoubleBufferCompositingDescription[] =
 inline constexpr char kMagiChromePasskeySignInName[] =
     "MagiChrome Passkey Sign-in";
 inline constexpr char kMagiChromePasskeySignInDescription[] =
-    "Enables the MagiChrome passkey sign-in experiment, enabling either the "
-    "Autofill promo flow or the native Views banner flow.";
+    "Enables the MagiChrome passkey sign-in experiment. Each variation below "
+    "matches one arm of the experiment.";
 
 inline constexpr char kCollaborationEntrepriseV2Name[] =
     "Collaboration Entreprise V2";
@@ -1899,6 +1920,10 @@ inline constexpr char kActorNotificationIntentRoutingDescription[] =
 
 inline constexpr char kTtcName[] = "TTC";
 inline constexpr char kTtcDescription[] = "Enables the TTC feature.";
+
+inline constexpr char kTtcLiveRecipeName[] = "TTC Live Recipe";
+inline constexpr char kTtcLiveRecipeDescription[] =
+    "Selects the live streaming model recipe for TTC.";
 
 inline constexpr char kTtcFreName[] = "TTC FRE";
 inline constexpr char kTtcFreDescription[] =
@@ -2805,6 +2830,13 @@ inline constexpr char kFedCmActiveModeMultipleIdentityProvidersName[] =
 inline constexpr char kFedCmActiveModeMultipleIdentityProvidersDescription[] =
     "Enables Active Mode support with multiple Identity Providers in FedCM.";
 
+inline constexpr char kFedCmIdpLinksName[] = "FedCM IdP links";
+inline constexpr char kFedCmIdpLinksDescription[] =
+    "When FedCM asks for permission to share data with a site, shows links to "
+    "the identity provider's account management page, privacy policy and "
+    "terms of service, from the account_management_url, privacy_policy_url and "
+    "terms_of_service_url keys of its config file.";
+
 inline constexpr char kFedCmIdPRegistrationName[] =
     "FedCM with IdP Registration support";
 inline constexpr char kFedCmIdPRegistrationDescription[] =
@@ -3443,12 +3475,6 @@ inline constexpr char kMediaRouterCastAllowAllIPsName[] =
 inline constexpr char kMediaRouterCastAllowAllIPsDescription[] =
     "Have the Media Router connect to Cast devices on all IP addresses, not "
     "just RFC1918/RFC4193 private addresses.";
-
-inline constexpr char kMigrateEnhancedSbUserToEnhancedBundleName[] =
-    "Migrate Enhanced Safe Browsing User to Enhanced Bundle";
-inline constexpr char kMigrateEnhancedSbUserToEnhancedBundleDescription[] =
-    "Enables the migration of enhanced Safe Browsing users to the enhanced "
-    "bundle. Requires chrome://flags#bundled-security-settings to be enabled.";
 
 inline constexpr char kMigrateSyncingUserToSignedInName[] =
     "Migrate syncing user to signed in state";
@@ -4555,10 +4581,6 @@ inline constexpr char kTestThirdPartyCookiePhaseoutDescription[] =
     "Enable to test third-party cookie phaseout. "
     "Learn more: https://goo.gle/3pcd-flags";
 
-inline constexpr char kSplitViewHorizontalName[] = "Stacked Split Views";
-inline constexpr char kSplitViewHorizontalDescription[] =
-    "Whether split views can be arranged in a stacked layout.";
-
 inline constexpr char kTabGroupColorRefreshName[] = "Tab Group Color Refresh";
 inline constexpr char kTabGroupColorRefreshDescription[] =
     "Update the color selection for tab groups.";
@@ -4754,6 +4776,10 @@ inline constexpr char kSyncWalletVehicleRegistrationsDescription[] =
 inline constexpr char kSyncGeminiThreadsName[] = "Sync Gemini Threads";
 inline constexpr char kSyncGeminiThreadsDescription[] =
     "Acquire Gemini Threads via sync.";
+
+inline constexpr char kSyncJourneyName[] = "Sync journeys";
+inline constexpr char kSyncJourneyDescription[] =
+    "Enables syncing history journeys.";
 
 inline constexpr char kSyncSandboxName[] = "Use Chrome Sync sandbox";
 inline constexpr char kSyncSandboxDescription[] =
@@ -6095,16 +6121,12 @@ inline constexpr char kClankDefaultBrowserPromoRoleManagerDescription[] =
     "Sets the Role Manager Default Browser Promo for testing the new "
     "Default Browser Promo Feature";
 
-inline constexpr char kClankMiniOmniboxName[] = "Clank Mini-Omnibox";
-inline constexpr char kClankMiniOmniboxDescription[] =
-    "Enables a compact mini-Omnibox toolbar with reduced height and dense "
-    "typography.";
-
-inline constexpr char kClankOmniboxSameOriginMinimizationName[] =
-    "Clank Omnibox Same-Origin Minimization";
-inline constexpr char kClankOmniboxSameOriginMinimizationDescription[] =
-    "Suppresses Omnibox expansion during same-origin navigations when the user "
-    "has scrolled down.";
+inline constexpr char kClankOmniboxMinimizationName[] =
+    "Clank Omnibox Minimization";
+inline constexpr char kClankOmniboxMinimizationDescription[] =
+    "Enables Omnibox minimization experiments: suppressing expansion during "
+    "same-origin navigations when scrolled down (Experiment A) or using a "
+    "compact mini-Omnibox toolbar (Experiment B).";
 
 inline constexpr char kClankStartupTabOptimizationsName[] =
     "Clank startup and tab creation optimizations";
@@ -6338,6 +6360,11 @@ inline constexpr char kFullscreenInsetsApiMigrationOnAutomotiveName[] =
 inline constexpr char kFullscreenInsetsApiMigrationOnAutomotiveDescription[] =
     "Migration from View#setSystemUiVisibility to WindowInsetsController on "
     "automotive.";
+
+inline constexpr char kFullscreenSigninMediatorStateMachineName[] =
+    "Fullscreen Signin Mediator State Machine";
+inline constexpr char kFullscreenSigninMediatorStateMachineDescription[] =
+    "Enables the state-machine implementation of FullscreenSigninMediator.";
 
 inline constexpr char kFullscreenVideoPictureInPictureName[] =
     "Fullscreen Video Picture-in-Picture";
@@ -6909,20 +6936,6 @@ inline constexpr char kCastMirroringNativeNV12Description[] =
     "If enabled, NV12 video frames will be sent to the encoder without being "
     "converted to I420 during Cast Mirroring.";
 
-inline constexpr char kCastMirroringTargetPlayoutDelayName[] =
-    "Changes the target playout delay for Cast mirroring.";
-inline constexpr char kCastMirroringTargetPlayoutDelayDescription[] =
-    "Choose a target playout delay for Cast mirroring. A lower delay will "
-    "decrease latency, but may impact other quality indicators.";
-inline constexpr char kCastMirroringTargetPlayoutDelayDefault[] =
-    "Default (200ms)";
-inline constexpr char kCastMirroringTargetPlayoutDelay100ms[] = "100ms.";
-inline constexpr char kCastMirroringTargetPlayoutDelay150ms[] = "150ms.";
-inline constexpr char kCastMirroringTargetPlayoutDelay250ms[] = "250ms.";
-inline constexpr char kCastMirroringTargetPlayoutDelay300ms[] = "300ms.";
-inline constexpr char kCastMirroringTargetPlayoutDelay350ms[] = "350ms.";
-inline constexpr char kCastMirroringTargetPlayoutDelay400ms[] = "400ms.";
-
 inline constexpr char
     kClientSideDetectionServerModelForScamDetectionDesktopName[] =
         "Client Side Detection Server Model for Scam Detection on Desktop";
@@ -7407,13 +7420,6 @@ inline constexpr char kUnexportableKeyDeletionDescription[] =
     "Enables the garbage collection and deletion of obsolete cryptographic "
     "keys used for Device Bound Session Credentials.";
 
-inline constexpr char kUseAdHocSigningForWebAppShimsName[] =
-    "Use Ad-hoc Signing for Web App Shims";
-inline constexpr char kUseAdHocSigningForWebAppShimsDescription[] =
-    "Ad-hoc code signing ensures that each PWA app shim has a unique identity. "
-    "This allows macOS subsystems to correctly distinguish between multiple "
-    "PWAs.";
-
 inline constexpr char kUseSCContentSharingPickerName[] =
     "Use ScreenCaptureKit picker for stream selection";
 inline constexpr char kUseSCContentSharingPickerDescription[] =
@@ -7735,13 +7741,6 @@ inline constexpr char kEnableLibinputToHandleTouchpadDescription[] =
     "devices. Use libinput if an input device doesn't work or is not working"
     "well.";
 
-inline constexpr char kEnableFakeKeyboardHeuristicName[] =
-    "Enable Fake Keyboard Heuristic";
-inline constexpr char kEnableFakeKeyboardHeuristicDescription[] =
-    "Enable heuristic to prevent non-keyboard devices from pretending "
-    "to be keyboards. Primarily assists in preventing the virtual keyboard "
-    "from being disabled unintentionally.";
-
 inline constexpr char kEnableFakeMouseHeuristicName[] =
     "Enable Fake Mouse Heuristic";
 inline constexpr char kEnableFakeMouseHeuristicDescription[] =
@@ -7935,10 +7934,6 @@ inline constexpr char kFilesMaterializedViewsDescription[] =
 inline constexpr char kFilesTrashAutoCleanupName[] = "Trash auto cleanup";
 inline constexpr char kFilesTrashAutoCleanupDescription[] =
     "Enable background cleanup for old files in Trash.";
-
-inline constexpr char kFilesTrashDriveName[] = "Enable Files Trash for Drive.";
-inline constexpr char kFilesTrashDriveDescription[] =
-    "Enable trash for Drive volume in Files App.";
 
 inline constexpr char kFixStaticIpForTwoManagedEthPortsName[] =
     "Fix static ip on managed device with two ethernet ports.";
@@ -8283,12 +8278,6 @@ inline constexpr char kTetheringExperimentalFunctionalityDescription[] =
 
 // Prefer keeping this section sorted to adding new definitions down here.
 
-inline constexpr char kCrOSEnforceMonoAudioCaptureName[] =
-    "Enforce mono audio capture for Chrome";
-inline constexpr char kCrOSEnforceMonoAudioCaptureDescription[] =
-    "Enforce mono audio capture instead of stereo capture for Chrome on "
-    "ChromeOS";
-
 inline constexpr char kCrOSEnforceSystemAecName[] =
     "Enforce using the system AEC in CrAS";
 inline constexpr char kCrOSEnforceSystemAecDescription[] =
@@ -8393,6 +8382,11 @@ inline constexpr char kEnableArmHwdrmDescription[] =
     "Enable HW backed Widevine L1 DRM";
 
 // Linux -----------------------------------------------------------------------
+
+inline constexpr char kMiddleClickAutoscrollName[] = "Middle-click autoscroll";
+inline constexpr char kMiddleClickAutoscrollDescription[] =
+    "Enables autoscrolling when pressing the middle mouse button on a "
+    "scrollable page.";
 
 inline constexpr char kPulseaudioLoopbackForCastName[] =
     "Linux System Audio Loopback for Cast (pulseaudio)";

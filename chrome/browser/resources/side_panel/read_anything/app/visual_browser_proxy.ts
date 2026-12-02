@@ -27,7 +27,6 @@ export interface VisualBrowserProxy {
   isReadAnythingImprovedUiEnabled(): boolean;
   isReadAnythingReadAloudExperimentalPlaybackUiEnabled(): boolean;
   isReadAnythingTranslateEntryPointEnabled(): boolean;
-  isReadAnythingSendFeedbackEnabled(): boolean;
   isImagesEnabled(): boolean;
   isLinksEnabled(): boolean;
   isPdf(): boolean;
@@ -72,7 +71,6 @@ export interface VisualBrowserProxy {
 
   requestImageData(nodeId: number): void;
 
-  isLineFocusEnabled(): boolean;
   isLineFocusOn(): boolean;
   getLastNonDisabledLineFocus(): number;
   getLineFocusOff(): number;
@@ -293,10 +291,6 @@ export class VisualBrowserProxyImpl implements VisualBrowserProxy {
     chrome.readingMode.requestImageData(nodeId);
   }
 
-  isLineFocusEnabled(): boolean {
-    return chrome.readingMode.isLineFocusEnabled;
-  }
-
   getLineFocusOff(): number {
     return chrome.readingMode.lineFocusOff;
   }
@@ -367,10 +361,6 @@ export class VisualBrowserProxyImpl implements VisualBrowserProxy {
 
   onTranslationRequested(): void {
     chrome.readingMode.onTranslationRequested();
-  }
-
-  isReadAnythingSendFeedbackEnabled(): boolean {
-    return chrome.readingMode.isReadAnythingSendFeedbackEnabled;
   }
 
   togglePresentation(): void {

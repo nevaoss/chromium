@@ -94,8 +94,6 @@ class SettingsUITestDisableSync : public SettingsUITest {
     std::vector<base::test::FeatureRef> enabled_features;
 #if !BUILDFLAG(IS_CHROMEOS)
     enabled_features.push_back(syncer::kUnoPhase2FollowUp);
-#else
-    enabled_features.push_back(syncer::kReplaceSyncPromosWithSignInPromos);
 #endif
     scoped_feature_list_.InitWithFeatures(enabled_features,
                                           /*disabled_features=*/{});
@@ -224,8 +222,11 @@ IN_PROC_BROWSER_TEST_F(SettingsUITestGlicDisabledButAnchored, DoesNotCrash) {
 class SettingsUIWalletReminderNoticeTest : public SettingsUITest {
  public:
   SettingsUIWalletReminderNoticeTest() {
-    scoped_feature_list_.InitAndEnableFeature(
-        autofill::features::kAutofillEnableWalletReminderNotice);
+    scoped_feature_list_.InitWithFeatures(
+        /*enabled_features=*/
+        {autofill::features::kAutofillEnableWalletReminderNotice},
+        /*disabled_features=*/
+        {autofill::features::kAutofillEnableWalletDirectOffers});
   }
 
  private:

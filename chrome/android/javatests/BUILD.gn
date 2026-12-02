@@ -841,20 +841,6 @@ android_library("chrome_test_java_org.chromium.chrome.browser.display_cutout") {
   deps = [ ":chrome_test_java_helper" ]
 }
 
-android_library("chrome_test_java_org.chromium.chrome.browser.dom_distiller") {
-  resources_package = "org.chromium.chrome"
-
-  sources = [
-    "src/org/chromium/chrome/browser/dom_distiller/DistillabilityServiceTest.java",
-    "src/org/chromium/chrome/browser/dom_distiller/DistilledPagePrefsTest.java",
-    "src/org/chromium/chrome/browser/dom_distiller/ReaderModeBottomSheetRenderTest.java",
-    "src/org/chromium/chrome/browser/dom_distiller/ReaderModePrefsRenderTest.java",
-    "src/org/chromium/chrome/browser/dom_distiller/ReaderModeTest.java",
-  ]
-
-  deps = [ ":chrome_test_java_helper" ]
-}
-
 android_library(
     "chrome_test_java_org.chromium.chrome.browser.chrome_item_picker") {
   resources_package = "org.chromium.chrome"
@@ -1214,6 +1200,7 @@ android_library("chrome_test_java_org.chromium.chrome.browser.payments") {
     "src/org/chromium/chrome/browser/payments/PaymentRequestShowPromiseUnsupportedTest.java",
     "src/org/chromium/chrome/browser/payments/PaymentRequestShowTwiceTest.java",
     "src/org/chromium/chrome/browser/payments/PaymentRequestTabTest.java",
+    "src/org/chromium/chrome/browser/payments/PaymentRequestTestRule.java",
     "src/org/chromium/chrome/browser/payments/PaymentRequestUpdateWithTest.java",
     "src/org/chromium/chrome/browser/payments/WebPaymentIntentHelperTest.java",
   ]
@@ -1308,6 +1295,20 @@ android_library("chrome_test_java_org.chromium.chrome.browser.provider") {
   deps = [ ":chrome_test_java_helper" ]
 }
 
+android_library("chrome_test_java_org.chromium.chrome.browser.reader_mode") {
+  resources_package = "org.chromium.chrome"
+
+  sources = [
+    "src/org/chromium/chrome/browser/reader_mode/DistillabilityServiceTest.java",
+    "src/org/chromium/chrome/browser/reader_mode/DistilledPagePrefsTest.java",
+    "src/org/chromium/chrome/browser/reader_mode/ReaderModeBottomSheetRenderTest.java",
+    "src/org/chromium/chrome/browser/reader_mode/ReaderModePrefsRenderTest.java",
+    "src/org/chromium/chrome/browser/reader_mode/ReaderModeTest.java",
+  ]
+
+  deps = [ ":chrome_test_java_helper" ]
+}
+
 android_library("chrome_test_java_org.chromium.chrome.browser.search_engines") {
   resources_package = "org.chromium.chrome"
 
@@ -1341,6 +1342,7 @@ android_library("chrome_test_java_org.chromium.chrome.browser.settings") {
   deps = [
     ":chrome_test_java_helper",
     "//chrome/browser/settings:settings_in_tab_java",
+    "//chrome/browser/subscription_eligibility:java",
     "//chrome/browser/ui/android/toolbar:optional_button_java",
     "//third_party/androidx:androidx_slidingpanelayout_slidingpanelayout_java",
   ]
@@ -1506,6 +1508,7 @@ android_library("chrome_test_java_org.chromium.chrome.browser.sync") {
     "//base:base_java_test_support",
     "//base:supplier_java",
     "//chrome/browser/settings:settings_in_tab_java",
+    "//chrome/browser/subscription_eligibility:java",
     "//chrome/browser/ui/android/extensions:java",
     "//chrome/browser/user_education:java",
     "//components/messages/android:manager_java",
@@ -1880,6 +1883,7 @@ android_library("chrome_test_java_various") {
     "src/org/chromium/chrome/browser/widget/bottomsheet/BottomSheetLargeFormFactorTest.java",
     "src/org/chromium/chrome/browser/widget/bottomsheet/BottomSheetRenderTest.java",
     "src/org/chromium/chrome/browser/widget/bottomsheet/BottomSheetTest.java",
+    "src/org/chromium/chrome/test/batch/BlankCTATabInitialStateRuleTest.java",
     "src/org/chromium/chrome/test/crash/IntentionalCrashTest.java",
     "src/org/chromium/chrome/test/memory_leaks/ChromeInstrumentationLeaks.java",
     "src/org/chromium/chrome/test/memory_leaks/LeakCanaryCheckerLeakDetectionTest.java",
@@ -2186,6 +2190,7 @@ android_library("chrome_unit_test_java_various") {
     "src/org/chromium/chrome/browser/payments/ui/CurrencyFormatterTest.java",
     "src/org/chromium/chrome/browser/search_engines/settings/SearchEngineSettingsRenderTest.java",
     "src/org/chromium/chrome/browser/share/ShareUrlTest.java",
+    "src/org/chromium/chrome/browser/shortcuts/BrowserShortcutManagerTest.java",
     "src/org/chromium/chrome/browser/tab/state/PersistedTabDataTest.java",
     "src/org/chromium/chrome/browser/tabmodel/RestoreMigrateTest.java",
     "src/org/chromium/chrome/browser/toolbar/HomeButtonTest.java",

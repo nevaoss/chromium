@@ -14,9 +14,11 @@
 #include "chrome/browser/ui/tabs/tab_group_features.h"
 #include "chrome/browser/ui/tabs/tab_group_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "chrome/browser/ui/tabs/tab_style.h"
 #include "chrome/browser/ui/ui_features.h"
 #include "chrome/browser/ui/views/frame/base_tab_strip_region_view.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
+#include "chrome/browser/ui/views/interaction/browser_elements_views.h"
 #include "chrome/browser/ui/views/tabs/common/root_tab_collection_node.h"
 #include "chrome/browser/ui/views/tabs/common/tab_collection_node.h"
 #include "chrome/browser/ui/views/tabs/common/tab_group_header_view.h"
@@ -28,6 +30,7 @@
 #include "chrome/browser/ui/views/tabs/common/tab_view.h"
 #include "chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.h"
 #include "chrome/browser/ui/views/tabs/shared/tab_strip_types.h"
+#include "chrome/browser/ui/views/tabs/tab_style_views.h"
 #include "chrome/browser/ui/views/test/vertical_tabs_browser_test_mixin.h"
 #include "chrome/test/base/in_process_browser_test.h"
 #include "components/data_sharing/public/features.h"
@@ -37,6 +40,7 @@
 #include "components/tabs/public/tab_interface.h"
 #include "components/vector_icons/vector_icons.h"
 #include "content/public/test/browser_test.h"
+#include "third_party/skia/include/core/SkPath.h"
 #include "ui/base/models/image_model.h"
 #include "ui/base/ui_base_features.h"
 #include "ui/events/base_event_utils.h"
@@ -45,6 +49,8 @@
 #include "ui/gfx/animation/animation_test_api.h"
 #include "ui/gfx/animation/slide_animation.h"
 #include "ui/gfx/canvas.h"
+#include "ui/gfx/geometry/rect_conversions.h"
+#include "ui/gfx/geometry/skia_conversions.h"
 #include "ui/gfx/scoped_animation_duration_scale_mode.h"
 #include "ui/views/controls/button/label_button.h"
 #include "ui/views/view_utils.h"
@@ -366,7 +372,7 @@ IN_PROC_BROWSER_TEST_P(TabGroupViewTest, AttentionIndicator) {
   }));
 }
 
-IN_PROC_BROWSER_TEST_P(TabGroupViewTest, ShiftGroupUp_PastSingleTab) {
+IN_PROC_BROWSER_TEST_P(TabGroupViewTest, ShiftGroupPrevious_PastSingleTab) {
   TabStripModel* model = browser()->GetTabStripModel();
 
   AppendTab();
@@ -381,8 +387,8 @@ IN_PROC_BROWSER_TEST_P(TabGroupViewTest, ShiftGroupUp_PastSingleTab) {
   EXPECT_EQ(group, model->GetTabGroupForTab(1));
   EXPECT_EQ(group, model->GetTabGroupForTab(2));
 
-  // Shift the group up past the first un-grouped tab.
-  vertical_tab_strip_controller()->ShiftGroupUp(group);
+  // Shift the group previous past the first un-grouped tab.
+  vertical_tab_strip_controller()->ShiftGroupPrevious(group);
 
   // Verify the group is now at the beginning.
   EXPECT_EQ(group, model->GetTabGroupForTab(0));
@@ -390,7 +396,7 @@ IN_PROC_BROWSER_TEST_P(TabGroupViewTest, ShiftGroupUp_PastSingleTab) {
   EXPECT_FALSE(model->GetTabGroupForTab(2).has_value());
 }
 
-IN_PROC_BROWSER_TEST_P(TabGroupViewTest, ShiftGroupDown_PastTabGroup) {
+IN_PROC_BROWSER_TEST_P(TabGroupViewTest, ShiftGroupNext_PastTabGroup) {
   TabStripModel* model = browser()->GetTabStripModel();
 
   AppendTab();
@@ -408,8 +414,8 @@ IN_PROC_BROWSER_TEST_P(TabGroupViewTest, ShiftGroupDown_PastTabGroup) {
   EXPECT_EQ(group_b, model->GetTabGroupForTab(2));
   EXPECT_EQ(group_b, model->GetTabGroupForTab(3));
 
-  // Shift Group A down, skipping group_b.
-  vertical_tab_strip_controller()->ShiftGroupDown(group_a);
+  // Shift Group A next, skipping group_b.
+  vertical_tab_strip_controller()->ShiftGroupNext(group_a);
 
   // Verify the groups swapped positions: [Group B (0, 1)], [Group A (2, 3)]
   EXPECT_EQ(group_b, model->GetTabGroupForTab(0));
@@ -418,7 +424,7 @@ IN_PROC_BROWSER_TEST_P(TabGroupViewTest, ShiftGroupDown_PastTabGroup) {
   EXPECT_EQ(group_a, model->GetTabGroupForTab(3));
 }
 
-IN_PROC_BROWSER_TEST_P(TabGroupViewTest, ShiftGroupUp_AlreadyAtTop) {
+IN_PROC_BROWSER_TEST_P(TabGroupViewTest, ShiftGroupPrevious_AlreadyAtFirst) {
   TabStripModel* model = browser()->GetTabStripModel();
 
   AppendTab();
@@ -433,8 +439,8 @@ IN_PROC_BROWSER_TEST_P(TabGroupViewTest, ShiftGroupUp_AlreadyAtTop) {
   EXPECT_EQ(group, model->GetTabGroupForTab(1));
   EXPECT_FALSE(model->GetTabGroupForTab(2).has_value());
 
-  // Attempt to shift the group up when it is already at the top.
-  vertical_tab_strip_controller()->ShiftGroupUp(group);
+  // Attempt to shift the group previous when it is already at the first index.
+  vertical_tab_strip_controller()->ShiftGroupPrevious(group);
 
   // Verify the group has not moved ([Grouped Tab 0, Grouped Tab 1], [Ungrouped
   // Tab 2]).
@@ -443,7 +449,7 @@ IN_PROC_BROWSER_TEST_P(TabGroupViewTest, ShiftGroupUp_AlreadyAtTop) {
   EXPECT_FALSE(model->GetTabGroupForTab(2).has_value());
 }
 
-IN_PROC_BROWSER_TEST_P(TabGroupViewTest, ShiftGroupDown_AlreadyAtBottom) {
+IN_PROC_BROWSER_TEST_P(TabGroupViewTest, ShiftGroupNext_AlreadyAtLast) {
   TabStripModel* model = browser()->GetTabStripModel();
 
   AppendTab();
@@ -458,8 +464,8 @@ IN_PROC_BROWSER_TEST_P(TabGroupViewTest, ShiftGroupDown_AlreadyAtBottom) {
   EXPECT_EQ(group, model->GetTabGroupForTab(1));
   EXPECT_EQ(group, model->GetTabGroupForTab(2));
 
-  // Attempt to shift the group down when it is already at the bottom.
-  vertical_tab_strip_controller()->ShiftGroupDown(group);
+  // Attempt to shift the group next when it is already at the last index.
+  vertical_tab_strip_controller()->ShiftGroupNext(group);
 
   // Verify the group has not moved ([Ungrouped Tab 0], [Grouped Tab 1, Grouped
   // Tab 2]).
@@ -598,11 +604,8 @@ IN_PROC_BROWSER_TEST_F(VerticalTabGroupViewBrowserTest,
   AppendTab();
   AppendTab();
 
-  // Create an ephemeral tab group and enter focus mode (simulating non-group
-  // focus mode).
-  tab_groups::TabGroupId ephemeral_group_id =
-      browser()->GetTabStripModel()->AddToNewGroup({1}, /*is_ephemeral=*/true);
-  browser()->GetTabStripModel()->EnterFocusMode(ephemeral_group_id);
+  // Enter non-group focus mode, which creates an ephemeral tab group.
+  browser()->GetTabStripModel()->EnterFocusMode({1});
   RunScheduledLayouts();
 
   TabCollectionNode* group_node =
@@ -688,6 +691,56 @@ class HorizontalTabGroupViewBrowserTest : public InProcessBrowserTest {
   }
 
   void ResetAnimationMode() { animation_mode_reset_.reset(); }
+
+  TabStripView* tab_strip_view() {
+    return views::AsViewClass<TabStripView>(
+        views::AsViewClass<BaseTabStripRegionView>(
+            BrowserView::GetBrowserViewForBrowser(browser())->tab_strip_view())
+            ->GetTabStripView());
+  }
+
+  TabGroupView* SetUpTrailingGroup(int ungrouped_tabs,
+                                   std::optional<int> window_width = {}) {
+    while (GetTabStripModel()->count() < ungrouped_tabs + 2) {
+      AppendTab();
+    }
+    GetTabStripModel()->ActivateTabAt(0);
+    tab_groups::TabGroupId group_id =
+        GetTabStripModel()->AddToNewGroup({ungrouped_tabs, ungrouped_tabs + 1});
+    auto* widget = tab_strip_view()->GetWidget();
+    if (window_width.has_value()) {
+      gfx::Rect bounds = widget->GetWindowBoundsInScreen();
+      bounds.set_width(*window_width);
+      widget->SetBounds(bounds);
+    }
+    widget->LayoutRootViewIfNecessary();
+    return views::AsViewClass<TabGroupView>(
+        BrowserView::GetBrowserViewForBrowser(browser())
+            ->tab_strip_view()
+            ->GetTabGroupAnchorView(group_id));
+  }
+
+  void ToggleCollapse(TabGroupView* group_view,
+                      bool expected_collapsed,
+                      ToggleTabGroupCollapsedStateOrigin origin =
+                          ToggleTabGroupCollapsedStateOrigin::kMouse) {
+    group_view->ToggleCollapsedState(origin);
+    EXPECT_EQ(group_view->IsCollapsed(), expected_collapsed);
+    tab_strip_view()->GetWidget()->LayoutRootViewIfNecessary();
+  }
+
+  void ExpectTrailingPadding(TabGroupView* group_view) {
+    const int expected_padding = TabGroupStyle::GetTrailingGroupHeaderPadding();
+    EXPECT_EQ(tab_strip_view()->GetUnpinnedTabsContainer()->width() -
+                  group_view->bounds().right(),
+              expected_padding);
+    EXPECT_EQ(BrowserElementsViews::From(browser())
+                      ->GetViewAs<views::View>(kNewTabButtonElementId)
+                      ->GetBoundsInScreen()
+                      .x() -
+                  group_view->group_header()->GetBoundsInScreen().right(),
+              expected_padding);
+  }
 
  private:
   base::test::ScopedFeatureList feature_list_;
@@ -1118,6 +1171,151 @@ IN_PROC_BROWSER_TEST_F(
   widget->LayoutRootViewIfNecessary();
   EXPECT_TRUE(group_view->group_line()->GetVisible());
   EXPECT_EQ(group_view->group_line()->width(), expanded_width);
+}
+
+IN_PROC_BROWSER_TEST_F(
+    HorizontalTabGroupViewBrowserTest,
+    CollapsedTrailingGroupHeaderHasPaddingBeforeNewTabButton) {
+  auto* group_view = SetUpTrailingGroup(/*ungrouped_tabs=*/1);
+  auto* unpinned_container = tab_strip_view()->GetUnpinnedTabsContainer();
+  ASSERT_NE(group_view, nullptr);
+  ASSERT_FALSE(group_view->IsCollapsed());
+  EXPECT_EQ(unpinned_container->width(), group_view->bounds().right());
+
+  ToggleCollapse(group_view, /*expected_collapsed=*/true);
+
+  ExpectTrailingPadding(group_view);
+
+  ToggleCollapse(group_view, /*expected_collapsed=*/false);
+
+  EXPECT_EQ(unpinned_container->width(), group_view->bounds().right());
+}
+
+IN_PROC_BROWSER_TEST_F(HorizontalTabGroupViewBrowserTest,
+                       CollapsingConstrainedGroupMaintainsPrecedingTabWidths) {
+  auto* group_view =
+      SetUpTrailingGroup(/*ungrouped_tabs=*/5, /*window_width=*/800);
+  auto* unpinned_node =
+      root_node()->GetChildNodeOfType(TabCollectionNode::Type::UNPINNED);
+  ASSERT_NE(group_view, nullptr);
+  auto* first_tab_view =
+      views::AsViewClass<TabView>(unpinned_node->children().at(0)->view());
+  EXPECT_LT(first_tab_view->width(),
+            TabStyle::Get()->GetStandardWidth(/*is_split=*/false));
+  ASSERT_FALSE(tab_strip_view()
+                   ->unpinned_tabs_scroll_view()
+                   ->GetDrawOverflowIndicator());
+  const int tab_width_before = first_tab_view->width();
+  const int group_x_before = group_view->bounds().x();
+
+  ToggleCollapse(group_view, /*expected_collapsed=*/true);
+
+  EXPECT_EQ(first_tab_view->width(), tab_width_before);
+  EXPECT_EQ(group_view->bounds().x(), group_x_before);
+  ExpectTrailingPadding(group_view);
+
+  ToggleCollapse(group_view, /*expected_collapsed=*/false);
+  chrome::AddTabAt(browser(), GURL(url::kAboutBlankURL), /*index=*/-1,
+                   /*foreground=*/false);
+  tab_strip_view()->GetWidget()->LayoutRootViewIfNecessary();
+  const int non_trailing_tab_width = first_tab_view->width();
+  const int non_trailing_group_x = group_view->bounds().x();
+
+  ToggleCollapse(group_view, /*expected_collapsed=*/true);
+
+  EXPECT_EQ(first_tab_view->width(), non_trailing_tab_width);
+  EXPECT_EQ(group_view->bounds().x(), non_trailing_group_x);
+}
+
+IN_PROC_BROWSER_TEST_F(
+    HorizontalTabGroupViewBrowserTest,
+    ClosingTabsBeforeCollapsedTrailingGroupPreservesPadding) {
+  auto* group_view =
+      SetUpTrailingGroup(/*ungrouped_tabs=*/5, /*window_width=*/800);
+  auto* unpinned_node =
+      root_node()->GetChildNodeOfType(TabCollectionNode::Type::UNPINNED);
+  ASSERT_NE(group_view, nullptr);
+  ToggleCollapse(group_view, /*expected_collapsed=*/true,
+                 ToggleTabGroupCollapsedStateOrigin::kMenuAction);
+  const std::vector<int> expected_widths = {
+      unpinned_node->children().at(0)->view()->width(),
+      unpinned_node->children().at(2)->view()->width(),
+      unpinned_node->children().at(3)->view()->width(),
+      unpinned_node->children().at(4)->view()->width(),
+  };
+
+  root_node()->GetController()->CloseTab(GetTabStripModel()->GetTabAtIndex(1),
+                                         CloseTabSource::kFromMouse);
+  tab_strip_view()->GetWidget()->LayoutRootViewIfNecessary();
+
+  ASSERT_EQ(unpinned_node->children().size(), 5u);
+  for (size_t i = 0; i < expected_widths.size(); ++i) {
+    EXPECT_EQ(unpinned_node->children().at(i)->view()->width(),
+              expected_widths[i]);
+  }
+  ExpectTrailingPadding(group_view);
+}
+
+IN_PROC_BROWSER_TEST_F(HorizontalTabGroupViewBrowserTest,
+                       TabAfterGroupIsTargetableInOverlapRegion) {
+  // Tabs layout:
+  // Tab 0, 1: Group (with Tab 1 active so the group has highest Z-order)
+  // Tab 2: Ungrouped tab immediately after the group
+  AppendTab();
+  AppendTab();
+  tab_groups::TabGroupId group_id = GetTabStripModel()->AddToNewGroup({0, 1});
+  GetTabStripModel()->ActivateTabAt(1);
+
+  auto* base_region_view = views::AsViewClass<BaseTabStripRegionView>(
+      BrowserView::GetBrowserViewForBrowser(browser())->tab_strip_view());
+  auto* tab_strip_view =
+      views::AsViewClass<TabStripView>(base_region_view->GetTabStripView());
+  auto* unpinned_container = tab_strip_view->GetUnpinnedTabsContainer();
+
+  auto* group_node = root_node()->GetNodeForHandle(GetTabStripModel()
+                                                       ->group_model()
+                                                       ->GetTabGroup(group_id)
+                                                       ->GetCollectionHandle());
+  ASSERT_EQ(group_node->children().size(), 2u);
+  auto* group_view = views::AsViewClass<TabGroupView>(group_node->view());
+
+  auto* unpinned_node =
+      root_node()->GetChildNodeOfType(TabCollectionNode::Type::UNPINNED);
+  ASSERT_EQ(unpinned_node->children().size(), 2u);
+  auto* ungrouped_tab_view =
+      views::AsViewClass<TabView>(unpinned_node->children()[1]->view());
+  auto* last_grouped_tab_view =
+      views::AsViewClass<TabView>(group_node->children()[1]->view());
+
+  tab_strip_view->GetWidget()->LayoutRootViewIfNecessary();
+
+  gfx::RectF last_grouped_tab_hit_bounds = gfx::SkRectToRectF(
+      last_grouped_tab_view->tab_styling()
+          ->GetPath(TabStyle::PathType::kHitTest, /*scale=*/1.0f,
+                    {.render_units = TabStyle::RenderUnits::kDips})
+          .getBounds());
+  views::View::ConvertRectToTarget(last_grouped_tab_view, unpinned_container,
+                                   &last_grouped_tab_hit_bounds);
+  const int hit_threshold_x =
+      gfx::ToEnclosingRect(last_grouped_tab_hit_bounds).right();
+
+  // A point 1 DIP past `last_grouped_tab_view`'s right hit-test edge still
+  // lies inside `group_view->bounds()` and inside `ungrouped_tab_view`'s
+  // hit-test mask, so it should target `ungrouped_tab_view`.
+  const gfx::Point point_in_trailing_overlap(hit_threshold_x + 1,
+                                             group_view->height() / 2);
+  ASSERT_TRUE(group_view->bounds().Contains(point_in_trailing_overlap));
+  EXPECT_EQ(
+      unpinned_container->GetEventHandlerForPoint(point_in_trailing_overlap),
+      ungrouped_tab_view);
+
+  // A point 1 DIP inside `last_grouped_tab_view`'s right hit-test edge should
+  // still target `last_grouped_tab_view`.
+  const gfx::Point point_in_last_grouped_tab(hit_threshold_x - 1,
+                                             group_view->height() / 2);
+  EXPECT_EQ(
+      unpinned_container->GetEventHandlerForPoint(point_in_last_grouped_tab),
+      last_grouped_tab_view);
 }
 
 // TODO(crbug.com/490428062): Create Tests to Verify Focus Order of Tab Group

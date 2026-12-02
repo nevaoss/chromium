@@ -125,6 +125,7 @@ enum class ChildProcessImportance;
 
 namespace mojom {
 class Renderer;
+class RendererVariationsConfiguration;
 }  // namespace mojom
 
 // Interface that represents the browser side of the browser <-> renderer
@@ -629,6 +630,12 @@ class CONTENT_EXPORT RenderProcessHost : public IPC::Listener,
   // MockRenderProcessHost usage in tests.
   virtual mojom::Renderer* GetRendererInterface() = 0;
 
+  // Acquires the `mojom::RendererVariationsConfiguration` interface to the
+  // render process. This is for internal use only, and is only exposed here to
+  // support `MockRenderProcessHost` usage in tests.
+  virtual mojom::RendererVariationsConfiguration*
+  GetRendererVariationsConfiguration() = 0;
+
   // Whether this process is locked out from ever being reused for sites other
   // than the ones it currently has.
   virtual bool MayReuseHost() = 0;
@@ -913,11 +920,6 @@ class CONTENT_EXPORT RenderProcessHost : public IPC::Listener,
   // Returns the current maximum number of renderer process hosts kept by the
   // content module.
   static size_t GetMaxRendererProcessCount();
-
-  // TODO(siggi): Remove once https://crbug.com/806661 is resolved.
-  using AnalyzeHungRendererFunction = void (*)(const base::Process& renderer);
-  static void SetHungRendererAnalysisFunction(
-      AnalyzeHungRendererFunction analyze_hung_renderer);
 
   // Counts current RenderProcessHost(s), ignoring all spare processes, and
   // optionally ignoring processes that only host prerendered frames or no

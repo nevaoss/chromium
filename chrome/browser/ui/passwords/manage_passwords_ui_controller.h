@@ -22,6 +22,7 @@
 #include "chrome/browser/ui/passwords/passwords_model_delegate.h"
 #include "chrome/common/buildflags.h"
 #include "components/password_manager/core/browser/password_manager_client.h"
+#include "components/password_manager/core/browser/password_manager_metrics_util.h"
 #include "components/password_manager/core/browser/password_store/password_store_interface.h"
 #include "components/password_manager/core/browser/password_string.h"
 #include "components/password_manager/core/browser/ui/post_save_compromised_helper.h"
@@ -229,7 +230,9 @@ class ManagePasswordsUIController
   // Ensures that the password will be saved after resolution of the trusted
   // vault error (or saves the password immediately if the trusted vault error
   // is already resolved).
-  void SavePasswordAfterTrustedVaultErrorResolution() override;
+  void SavePasswordAfterTrustedVaultErrorResolution(
+      const std::u16string& username,
+      const password_manager::PasswordString& password) override;
   // Starts the UI flow that allows to fix the trusted vault error.
   void StartTrustedVaultErrorResolutionFlow() override;
   // Skips user os level authentication during the life time of the returned
@@ -364,8 +367,20 @@ class ManagePasswordsUIController
   bool IsAutoSaveAfterErrorResolutionValid() const;
 
   // Resets the state tracking automatic password saving after trusted vault
-  // error resolution.
-  void ResetAutoSaveAfterErrorResolution();
+  // error resolution and, if `outcome` is provided and an error-resolution save
+  // was pending, records `*outcome` to
+  // `PasswordManager.SaveWithTrustedVaultError.Outcome`.
+  void ResetAutoSaveAfterErrorResolution(
+      std::optional<
+          password_manager::metrics_util::SaveWithTrustedVaultErrorOutcome>
+          outcome);
+
+  // Completes saving the password after the trusted vault error is resolved.
+  void CompleteSavePasswordAfterTrustedVaultErrorResolution();
+
+  // Saves the pending password currently held in the form manager and performs
+  // post-save actions.
+  void SavePendingPassword();
 
   // Returns the timeout for the manual save fallback.
   static base::TimeDelta GetTimeoutForSaveFallback();

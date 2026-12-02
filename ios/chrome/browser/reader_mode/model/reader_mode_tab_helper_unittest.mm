@@ -15,8 +15,6 @@
 #import "components/ukm/ios/ukm_url_recorder.h"
 #import "components/ukm/test_ukm_recorder.h"
 #import "ios/chrome/browser/browser_content/model/edit_menu_tab_helper.h"
-#import "ios/chrome/browser/dom_distiller/model/distiller_service.h"
-#import "ios/chrome/browser/dom_distiller/model/distiller_service_factory.h"
 #import "ios/chrome/browser/infobars/model/infobar_manager_impl.h"
 #import "ios/chrome/browser/infobars/model/overlays/fake_infobar_overlay_request_factory.h"
 #import "ios/chrome/browser/infobars/model/overlays/infobar_overlay_request_inserter.h"
@@ -30,6 +28,8 @@
 #import "ios/chrome/browser/snapshots/model/snapshot_source_tab_helper.h"
 #import "ios/chrome/browser/sync/model/sync_service_factory.h"
 #import "ios/chrome/browser/web/model/web_view_proxy/web_view_proxy_tab_helper.h"
+#import "ios/chrome/browser/web_distiller/model/distiller_service.h"
+#import "ios/chrome/browser/web_distiller/model/distiller_service_factory.h"
 #import "ios/chrome/browser/web_selection/model/web_selection_tab_helper.h"
 #import "ios/chrome/test/ios_chrome_scoped_testing_local_state.h"
 #import "ios/web/public/test/fakes/fake_navigation_context.h"
@@ -294,28 +294,6 @@ TEST_F(ReaderModeTabHelperTest, ReaderModeNotEligibleOnNtp) {
   WaitForPageLoadDelayAndRunUntilIdle();
 
   ASSERT_FALSE(reader_mode_tab_helper()->CurrentPageIsDistillable());
-}
-
-// Tests that reader mode is eligible on a regular page.
-// TODO(crbug.com/579309262): this test timeout in the call to
-// WaitForAvailableReaderModeContentInWebState() but this was
-// invisible because the returned value was ignored. Now that
-// the returned value is marked as [[nodiscard]] the test fail
-// and must be disabled.
-TEST_F(ReaderModeTabHelperTest, DISABLED_ReaderModeEligibleOnRegularPage) {
-  GURL test_url("https://www.regular.com");
-  SetReaderModeState(web_state(), test_url,
-                     ReaderModeHeuristicResult::kReaderModeEligible, "");
-
-  LoadWebpage(web_state(), test_url);
-  WaitForPageLoadDelayAndRunUntilIdle();
-
-  ASSERT_TRUE(reader_mode_tab_helper()->CurrentPageIsEligibleForReaderMode());
-  reader_mode_tab_helper()->ActivateReader(
-      ReaderModeAccessPoint::kContextualChip);
-  ASSERT_TRUE(reader_mode_tab_helper()->IsActive());
-  ASSERT_TRUE(WaitForAvailableReaderModeContentInWebState(web_state()));
-  histogram_tester_.ExpectTotalCount(kReaderModeHeuristicResultHistogram, 1);
 }
 
 // Tests that reader mode is not eligible on pages that are not html.

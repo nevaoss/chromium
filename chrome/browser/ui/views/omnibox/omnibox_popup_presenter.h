@@ -31,6 +31,7 @@ class OmniboxPopupPresenter : public OmniboxPopupPresenterBase {
 
   void Hide() override;
   std::string_view GetPopupMetricPrefix() const override;
+  OmniboxPopupState GetSharedPopupKind() const override;
   bool ShouldReceiveFocus() const override;
 
  protected:
@@ -48,6 +49,8 @@ class OmniboxPopupPresenter : public OmniboxPopupPresenterBase {
   bool ShouldSizeWebViewToPreferredHeight() const override;
   std::unique_ptr<OmniboxPopupWebUIBaseContent> CreateWebUIContent(
       std::unique_ptr<WebUIContentsWrapperT<OmniboxPopupUI>> contents) override;
+  WebUIContentCreationStrategy GetDeferredWebUIContentCreationStrategy()
+      const override;
 };
 
 #endif  // CHROME_BROWSER_UI_VIEWS_OMNIBOX_OMNIBOX_POPUP_PRESENTER_H_

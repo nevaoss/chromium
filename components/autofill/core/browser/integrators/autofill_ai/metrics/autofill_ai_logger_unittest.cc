@@ -23,9 +23,7 @@
 #include "components/autofill/core/browser/autofill_field.h"
 #include "components/autofill/core/browser/autofill_trigger_source.h"
 #include "components/autofill/core/browser/data_manager/autofill_ai/entity_data_manager.h"
-#include "components/autofill/core/browser/data_manager/autofill_ai/entity_suppression_manager.h"
-#include "components/autofill/core/browser/data_manager/autofill_ai/entity_suppression_sync_bridge.h"
-#include "components/autofill/core/browser/data_manager/autofill_ai/entity_suppression_sync_bridge_test_util.h"
+#include "components/autofill/core/browser/data_manager/autofill_ai/personal_context_entity_metadata_manager.h"
 #include "components/autofill/core/browser/data_model/autofill_ai/entity_instance.h"
 #include "components/autofill/core/browser/data_model/autofill_ai/entity_type.h"
 #include "components/autofill/core/browser/data_model/autofill_ai/entity_type_names.h"
@@ -45,6 +43,8 @@
 #include "components/autofill/core/browser/test_utils/entity_data_test_util.h"
 #include "components/autofill/core/browser/webdata/autofill_ai/entity_table.h"
 #include "components/autofill/core/browser/webdata/autofill_webdata_service_test_helper.h"
+#include "components/autofill/core/browser/webdata/personal_context/personal_context_entity_metadata_sync_bridge.h"
+#include "components/autofill/core/browser/webdata/personal_context/personal_context_entity_metadata_sync_bridge_test_util.h"
 #include "components/autofill/core/common/autofill_features.h"
 #include "components/autofill/core/common/autofill_test_util.h"
 #include "components/optimization_guide/core/feature_registry/enterprise_policy_registry.h"
@@ -116,8 +116,8 @@ class MockAutofillClient : public TestAutofillClient {
               GetMqlsUploadService,
               (),
               (override));
-  MOCK_METHOD(EntitySuppressionManager*,
-              GetEntitySuppressionManager,
+  MOCK_METHOD(PersonalContextEntityMetadataManager*,
+              GetPersonalContextEntityMetadataManager,
               (),
               (override));
 };
@@ -990,26 +990,28 @@ TEST_F(BaseAutofillAiTest, KeyMetrics_PerRecordType) {
 class AutofillAiPersonalContextSuppressionTest : public BaseAutofillAiTest {
  public:
   AutofillAiPersonalContextSuppressionTest() {
-    std::unique_ptr<EntitySuppressionSyncBridge> bridge =
-        CreateTestEntitySuppressionSyncBridge();
+    std::unique_ptr<PersonalContextEntityMetadataSyncBridge> bridge =
+        CreateTestPersonalContextEntityMetadataSyncBridge();
     EXPECT_TRUE(base::test::RunUntil([&]() { return bridge->IsLoaded(); }));
-    suppression_manager_ =
-        std::make_unique<EntitySuppressionManager>(std::move(bridge));
-    ON_CALL(autofill_client(), GetEntitySuppressionManager)
-        .WillByDefault(Return(suppression_manager_.get()));
+    entity_metadata_manager_ =
+        std::make_unique<PersonalContextEntityMetadataManager>(
+            std::move(bridge));
+    ON_CALL(autofill_client(), GetPersonalContextEntityMetadataManager)
+        .WillByDefault(Return(entity_metadata_manager_.get()));
 
     // Recreate `AutofillAiManager` instance because its `AutofillAiLogger`
-    // member caches the current `EntitySuppressionManager` of `AutofillClient`
-    // upon construction.
+    // member caches the current `PersonalContextEntityMetadataManager` of
+    // `AutofillClient` upon construction.
     RecreateManager();
   }
 
   ~AutofillAiPersonalContextSuppressionTest() override {
-    // `suppression_manager_` is a member of this fixture and would be destroyed
-    // before `manager_` of the base fixture without this explicit reset.
-    // `AutofillAiLogger` caches a pointer to `suppression_manager_` and may
-    // dereference it in its destructor. In production, the
-    // `EntitySuppressionManager` is a keyed service that outlives the logger.
+    // `entity_metadata_manager_` is a member of this fixture and would be
+    // destroyed before `manager_` of the base fixture without this explicit
+    // reset. `AutofillAiLogger` caches a pointer to `entity_metadata_manager_`
+    // and may dereference it in its destructor. In production, the
+    // `PersonalContextEntityMetadataManager` is a keyed service that outlives
+    // the logger.
     manager_ptr().reset();
   }
 
@@ -1042,12 +1044,13 @@ class AutofillAiPersonalContextSuppressionTest : public BaseAutofillAiTest {
         {GetSuggestion(passport1), GetSuggestion(passport2),
          GetSuggestion(drivers_license)},
         /*ukm_source_id=*/{}, /*update_suggestions_callback=*/{});
-    suppression_manager_->SuppressEntity(passport1);
+    entity_metadata_manager_->SuppressEntity(passport1);
     return form;
   }
 
  private:
-  std::unique_ptr<EntitySuppressionManager> suppression_manager_;
+  std::unique_ptr<PersonalContextEntityMetadataManager>
+      entity_metadata_manager_;
 };
 
 // Tests that, at form submission, one suppression sample is emitted per unique
@@ -1079,7 +1082,8 @@ TEST_F(AutofillAiPersonalContextSuppressionTest, Abandoned) {
   // Regression test for crbug.com/574445214: the logger is destroyed while the
   // client is being destroyed, at which point the client must not be queried
   // for keyed services anymore (enforced by `CHECK`).
-  EXPECT_CALL(autofill_client(), GetEntitySuppressionManager).Times(0);
+  EXPECT_CALL(autofill_client(), GetPersonalContextEntityMetadataManager)
+      .Times(0);
   manager_ptr().reset();
   EXPECT_THAT(histogram_tester.GetAllSamples(
                   "Autofill.Ai.Suppression.Passport.PersonalContext"),
@@ -1178,6 +1182,9 @@ TEST_P(AutofillAiPromptMetricsTest, PromptMetrics) {
 class AutofillAiMqlsMetricsTest : public BaseAutofillAiTest {
  public:
   AutofillAiMqlsMetricsTest() {
+    feature_list_.InitAndDisableFeature(features::kAutofillAiUsePrivateAi);
+    SetAutofillAiOptInStatus(autofill_client(),
+                             AutofillAiOptInStatus::kOptedIn);
     logs_uploader_ = std::make_unique<
         optimization_guide::TestModelQualityLogsUploaderService>(&local_state_);
 
@@ -1288,6 +1295,7 @@ class AutofillAiMqlsMetricsTest : public BaseAutofillAiTest {
   }
 
  private:
+  base::test::ScopedFeatureList feature_list_;
   TestingPrefServiceSimple local_state_;
   std::unique_ptr<optimization_guide::TestModelQualityLogsUploaderService>
       logs_uploader_;

@@ -5,6 +5,7 @@
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_base.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <iterator>
 #include <memory>
 #include <optional>
@@ -18,6 +19,7 @@
 #include "base/memory/raw_ref.h"
 #include "base/memory/ref_counted_memory.h"
 #include "base/memory/weak_ptr.h"
+#include "base/numerics/safe_conversions.h"
 #include "base/scoped_observation.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_util.h"
@@ -61,6 +63,7 @@
 #include "components/omnibox/common/composebox_features.h"
 #include "components/prefs/pref_service.h"
 #include "components/signin/public/identity_manager/account_info.h"
+#include "components/signin/public/identity_manager/accounts_in_cookie_jar_info.h"
 #include "components/signin/public/identity_manager/identity_manager.h"
 #include "components/strings/grit/components_strings.h"
 #include "components/tabs/public/tab_interface.h"
@@ -121,6 +124,23 @@ constexpr char kMyActivityUrl[] = "https://myactivity.google.com/myactivity";
 constexpr std::string_view kProfileAvatarPathPrefix =
     "profile-avatar.png?gaia_id=";
 
+std::u16string GetSmartTabSharingMegaplusString() {
+  switch (contextual_tasks::kSmartTabSharingMegaplusStringOption.Get()) {
+    case contextual_tasks::SmartTabSharingMegaplusStringOption::kMegaplusV1:
+      return l10n_util::GetStringUTF16(
+          IDS_STS_MEGAPLUS_SHARE_RELEVANT_OPEN_TABS);
+    case contextual_tasks::SmartTabSharingMegaplusStringOption::kMegaplusV2:
+      return l10n_util::GetStringUTF16(
+          IDS_STS_MEGAPLUS_SHARE_RELEVANT_OPEN_TABS_V2);
+    case contextual_tasks::SmartTabSharingMegaplusStringOption::kMegaplusV3:
+      return l10n_util::GetStringUTF16(
+          IDS_STS_MEGAPLUS_SHARE_RELEVANT_OPEN_TABS_V3);
+    default:
+      return l10n_util::GetStringUTF16(
+          IDS_STS_MEGAPLUS_SHARE_RELEVANT_OPEN_TABS);
+  }
+}
+
 void OpenUrlWithDisposition(Profile* profile,
                             const GURL& url,
                             ui::mojom::WindowOpenDisposition disposition,
@@ -131,50 +151,62 @@ void OpenUrlWithDisposition(Profile* profile,
   Navigate(&params);
 }
 
-// Returns the Google account to show in the toolbar, if any. This is only set
-// when the user is signed in to Google on the web but not signed in to Chrome,
-// as the account is otherwise duplicative with the one in top Chrome.
-std::optional<gaia::ListedAccount> GetWebOnlyAccount(
-    signin::IdentityManager* identity_manager,
-    const GURL& url) {
-  if (identity_manager->HasPrimaryAccount(signin::ConsentLevel::kSignin)) {
-    return std::nullopt;
+struct ProfileIndicatorInfo {
+  GURL avatar_url;
+  std::string full_name;
+  std::string email;
+  uint32_t signed_in_account_count = 0;
+};
+
+// Resolves the Google account information to show in the toolbar, if any. This
+// is only populated when the user is signed in to Google on the web but not
+// signed in to Chrome, as the account is otherwise duplicative with the one in
+// top Chrome.
+ProfileIndicatorInfo GetProfileIndicatorInfo(Profile* profile,
+                                             const GURL& url) {
+  auto* identity_manager = IdentityManagerFactory::GetForProfile(profile);
+  if (!identity_manager ||
+      identity_manager->HasPrimaryAccount(signin::ConsentLevel::kSignin)) {
+    return {};
   }
   // A stale cookie jar is the list cached from a previous session, which can
-  // still show an account whose cookies have since expired. Wait for the
-  // fresh list; `CookieJarObserver` refreshes the toolbar when it arrives.
-  if (!identity_manager->GetAccountsInCookieJar().AreAccountsFresh()) {
-    return std::nullopt;
+  // still show an account whose cookies have since expired. Wait for the fresh
+  // list; `CookieJarObserver` refreshes the toolbar when it arrives.
+  signin::AccountsInCookieJarInfo cookie_jar =
+      identity_manager->GetAccountsInCookieJar();
+  if (!cookie_jar.AreAccountsFresh()) {
+    return {};
   }
-  std::optional<gaia::ListedAccount> account =
-      contextual_tasks::GetAccountFromCookieJar(identity_manager, url);
-  if (account.has_value() && !account->signed_out && account->valid) {
-    return account;
+  const std::vector<gaia::ListedAccount>& accounts =
+      cookie_jar.GetAllAccounts();
+  size_t user_index = contextual_tasks::GetUserIndex(url).value_or(0);
+  if (user_index >= accounts.size()) {
+    return {};
   }
-  return std::nullopt;
+  const gaia::ListedAccount& account = accounts[user_index];
+  if (account.signed_out || !account.valid) {
+    return {};
+  }
+
+  AccountInfo extended_info =
+      identity_manager->FindExtendedAccountInfoByGaiaId(account.gaia_id);
+  GURL avatar_url =
+      (!extended_info.IsEmpty() && extended_info.GetAvatarImage().has_value())
+          ? GURL(base::StrCat({chrome::kChromeUIContextualTasksURL,
+                               kProfileAvatarPathPrefix,
+                               account.gaia_id.ToString()}))
+          : GURL(profiles::GetPlaceholderAvatarIconUrl());
+  return {
+      .avatar_url = std::move(avatar_url),
+      .full_name = std::string(extended_info.GetFullName().value_or("")),
+      .email = account.email,
+      .signed_in_account_count = base::checked_cast<uint32_t>(
+          cookie_jar.GetPotentiallyInvalidSignedInAccounts().size()),
+  };
 }
 
 GURL GetProfileAvatarUrl(Profile* profile, const GURL& url) {
-  if (auto* identity_manager = IdentityManagerFactory::GetForProfile(profile)) {
-    // If the user is not signed into Chrome, but signed into Google.com,
-    // return cached avatar (if available; otherwise return generic).
-    std::optional<gaia::ListedAccount> account =
-        GetWebOnlyAccount(identity_manager, url);
-    if (account.has_value()) {
-      AccountInfo extended_info =
-          identity_manager->FindExtendedAccountInfoByGaiaId(account->gaia_id);
-      if (!extended_info.IsEmpty() &&
-          extended_info.GetAvatarImage().has_value()) {
-        return GURL(base::StrCat({chrome::kChromeUIContextualTasksURL,
-                                  kProfileAvatarPathPrefix,
-                                  account->gaia_id.ToString()}));
-      }
-      return GURL(profiles::GetPlaceholderAvatarIconUrl());
-    }
-  }
-  // If the user is signed into Chrome, or fully signed out in Google + Chrome,
-  // do not show the avatar.
-  return GURL();
+  return GetProfileIndicatorInfo(profile, url).avatar_url;
 }
 
 bool IsLegacyOnlyContextualTasksResource(std::string_view path) {
@@ -207,26 +239,6 @@ bool IsLegacyOnlyContextualTasksResource(std::string_view path) {
       "window_manager.js",
   };
   return std::ranges::contains(kLegacyOnlyPaths, path);
-}
-
-// Returns the full name and email of the account returned by
-// `GetWebOnlyAccount()`, or empty strings if there is no such account.
-std::pair<std::string, std::string> GetWebOnlyAccountNameAndEmail(
-    Profile* profile,
-    const GURL& url) {
-  auto* identity_manager = IdentityManagerFactory::GetForProfile(profile);
-  if (!identity_manager) {
-    return {};
-  }
-  std::optional<gaia::ListedAccount> account =
-      GetWebOnlyAccount(identity_manager, url);
-  if (!account.has_value()) {
-    return {};
-  }
-  AccountInfo extended_info =
-      identity_manager->FindExtendedAccountInfoByGaiaId(account->gaia_id);
-  return {std::string(extended_info.GetFullName().value_or("")),
-          account->email};
 }
 
 // `WebUIDataSource::SetRequestFilter` only supports a single filter callback
@@ -326,15 +338,14 @@ ContextualTasksUIBase::ContextualTasksUIBase(content::WebUI* web_ui)
   is_contextual_tasks_eligible_on_init_ =
       contextual_tasks::EntryPointEligibilityManager::IsEligible(profile);
 #if !BUILDFLAG(IS_ANDROID)
-  is_pinning_eligible_ =
-      contextual_tasks::EntryPointEligibilityManager::IsPinningEligible(
-          profile);
-  if (is_pinning_eligible_) {
+  can_pin_or_unpin_ =
+      contextual_tasks::EntryPointEligibilityManager::CanPinOrUnpin(profile);
+  if (can_pin_or_unpin_) {
     if (auto* model = PinnedToolbarActionsModel::Get(profile)) {
       pinned_toolbar_actions_model_observation_.Observe(model);
     }
   }
-  // Pinning eligibility depends on both Contextual Tasks eligibility and AIM
+  // Pin/unpin eligibility depends on both Contextual Tasks eligibility and AIM
   // (Fusebox) eligibility. Either can change while the side panel is open, so
   // listen to both and push updates to the WebUI.
   if (auto* eligibility_manager =
@@ -343,14 +354,14 @@ ContextualTasksUIBase::ContextualTasksUIBase(content::WebUI* web_ui)
     eligibility_subscription_ =
         eligibility_manager->RegisterEligibilityChangedCallback(
             base::IgnoreArgs<bool>(base::BindRepeating(
-                &ContextualTasksUIBase::OnPinningEligibilityMaybeChanged,
+                &ContextualTasksUIBase::OnCanPinOrUnpinMaybeChanged,
                 base::Unretained(this))));
   }
   if (auto* aim_service =
           AimEligibilityServiceFactory::GetForProfile(profile)) {
     aim_eligibility_subscription_ =
         aim_service->RegisterEligibilityChangedCallback(base::BindRepeating(
-            &ContextualTasksUIBase::OnPinningEligibilityMaybeChanged,
+            &ContextualTasksUIBase::OnCanPinOrUnpinMaybeChanged,
             base::Unretained(this)));
   }
 #endif
@@ -497,7 +508,6 @@ base::DictValue ContextualTasksUIBase::GetContextualTasksLoadTimeData(
        IDS_CONTEXTUAL_TASKS_ACCOUNT_MENU_MANAGE_ACCOUNT},
       {"accountMenuNameAndEmail",
        IDS_CONTEXTUAL_TASKS_ACCOUNT_MENU_NAME_AND_EMAIL},
-      {"accountMenuSignOut", IDS_CONTEXTUAL_TASKS_ACCOUNT_MENU_SIGN_OUT},
       {"close", IDS_CLOSE},
       {"closeTooltip", IDS_CONTEXTUAL_TASKS_SIDE_PANEL_CLOSE_TOOL_TIP},
       {"contextTooltip", IDS_CONTEXTUAL_TASKS_SIDE_PANEL_CONTEXT_TOOL_TIP},
@@ -518,6 +528,10 @@ base::DictValue ContextualTasksUIBase::GetContextualTasksLoadTimeData(
        IDS_SIDE_PANEL_LENS_OVERLAY_PROTECTED_PAGE_ERROR_FIRST_LINE},
       {"reopenTab", IDS_CONTEXTUAL_TASKS_REOPEN_TABS_BUTTON_TEXT},
       {"sourcesMenuTitle", IDS_CONTEXTUAL_TASKS_SOURCES_MENU_TITLE},
+      {"stsMegaplusAutomaticallyAddTabsHeader",
+       IDS_STS_MEGAPLUS_AUTOMATICALLY_ADD_TABS_HEADER},
+      {"stsMegaplusManuallyAddTabsHeader",
+       IDS_STS_MEGAPLUS_MANUALLY_ADD_TABS_HEADER},
       {"threadHistoryTooltip",
        IDS_CONTEXTUAL_TASKS_SIDE_PANEL_HISTORY_TOOL_TIP},
       {"title", IDS_CONTEXTUAL_TASKS_AI_MODE_TITLE},
@@ -527,6 +541,8 @@ base::DictValue ContextualTasksUIBase::GetContextualTasksLoadTimeData(
   for (const auto& str : kLocalizedStrings) {
     dict.Set(str.name, l10n_util::GetStringUTF16(str.id));
   }
+  dict.Set("stsMegaplusShareRelevantOpenTabs",
+           GetSmartTabSharingMegaplusString());
 
   dict.Set("webuiRoundedIconsAttribute",
            features::IsWebUIRoundedIconsEnabled() ? "webui-rounded-icons" : "");
@@ -534,19 +550,17 @@ base::DictValue ContextualTasksUIBase::GetContextualTasksLoadTimeData(
   bool is_eligible =
       contextual_tasks::EntryPointEligibilityManager::IsEligible(profile);
   dict.Set("isCobrowseEligible", is_eligible);
-  const bool is_pinning_eligible =
-      contextual_tasks::EntryPointEligibilityManager::IsPinningEligible(
-          profile);
-  dict.Set("enablePinButton", is_pinning_eligible);
+  const bool can_pin_or_unpin =
+      contextual_tasks::EntryPointEligibilityManager::CanPinOrUnpin(profile);
+  dict.Set("enablePinButton", can_pin_or_unpin);
   // Intentionally not gated on pinning eligibility: eligibility can change
   // while the page is open and is pushed separately via
   // `OnPinButtonEligibilityChanged()`, which the WebUI already combines with
   // this flag.
   dict.Set("enablePinButtonOnSrp",
            contextual_tasks::IsContextualTasksPinButtonOnSrpEnabled());
-  dict.Set(
-      "isSidePanelPinned",
-      is_pinning_eligible && contextual_tasks::GetEffectivePinState(profile));
+  dict.Set("isSidePanelPinned",
+           contextual_tasks::GetEffectivePinState(profile));
   dict.Set("contextualTasksSidePanelRearchitectureEnabled",
            contextual_tasks::IsContextualTasksSidePanelRearchitectureEnabled());
   dict.Set("hideMenuOnAiPageEnabled",
@@ -602,6 +616,20 @@ base::DictValue ContextualTasksUIBase::GetContextualTasksLoadTimeData(
   dict.Set("contextualTasksUnboundedMenuEnabled",
            contextual_tasks::IsContextualTasksUnboundedMenuEnabled());
 
+  const bool use_google_com_sign_out_label = base::FeatureList::IsEnabled(
+      contextual_tasks::kContextualTasksAccountMenuGoogleComSignOutLabel);
+  dict.Set("accountMenuSignOut",
+           l10n_util::GetStringUTF16(
+               use_google_com_sign_out_label
+                   ? IDS_CONTEXTUAL_TASKS_ACCOUNT_MENU_SIGN_OUT_OF_GOOGLE_COM
+                   : IDS_CONTEXTUAL_TASKS_ACCOUNT_MENU_SIGN_OUT));
+  dict.Set(
+      "accountMenuSignOutOfAllAccounts",
+      l10n_util::GetStringUTF16(
+          use_google_com_sign_out_label
+              ? IDS_CONTEXTUAL_TASKS_ACCOUNT_MENU_SIGN_OUT_OF_ALL_GOOGLE_COM_ACCOUNTS
+              : IDS_CONTEXTUAL_TASKS_ACCOUNT_MENU_SIGN_OUT_OF_ALL_ACCOUNTS));
+
   return dict;
 }
 
@@ -615,13 +643,12 @@ void ContextualTasksUIBase::CreatePageHandler(
   toolbar_page_handler_receiver_.Bind(std::move(page_handler));
 #if !BUILDFLAG(IS_ANDROID)
   Profile* profile = GetProfile();
-  is_pinning_eligible_ =
-      contextual_tasks::EntryPointEligibilityManager::IsPinningEligible(
-          profile);
+  can_pin_or_unpin_ =
+      contextual_tasks::EntryPointEligibilityManager::CanPinOrUnpin(profile);
   if (auto* toolbar_page = GetToolbarPageRemote()) {
-    toolbar_page->OnPinButtonEligibilityChanged(is_pinning_eligible_);
+    toolbar_page->OnPinButtonEligibilityChanged(can_pin_or_unpin_);
   }
-  if (is_pinning_eligible_) {
+  if (can_pin_or_unpin_) {
     if (auto* model = PinnedToolbarActionsModel::Get(profile)) {
       if (!pinned_toolbar_actions_model_observation_.IsObserving()) {
         pinned_toolbar_actions_model_observation_.Observe(model);
@@ -652,8 +679,7 @@ void ContextualTasksUIBase::CreatePageHandler(
 void ContextualTasksUIBase::PinSidePanel() {
 #if !BUILDFLAG(IS_ANDROID)
   Profile* profile = GetProfile();
-  if (!contextual_tasks::EntryPointEligibilityManager::IsPinningEligible(
-          profile)) {
+  if (!contextual_tasks::EntryPointEligibilityManager::CanPinOrUnpin(profile)) {
     return;
   }
   if (auto* model = PinnedToolbarActionsModel::Get(profile)) {
@@ -665,8 +691,7 @@ void ContextualTasksUIBase::PinSidePanel() {
 void ContextualTasksUIBase::UnpinSidePanel() {
 #if !BUILDFLAG(IS_ANDROID)
   Profile* profile = GetProfile();
-  if (!contextual_tasks::EntryPointEligibilityManager::IsPinningEligible(
-          profile)) {
+  if (!contextual_tasks::EntryPointEligibilityManager::CanPinOrUnpin(profile)) {
     return;
   }
   if (auto* model = PinnedToolbarActionsModel::Get(profile)) {
@@ -707,7 +732,8 @@ void ContextualTasksUIBase::OpenUrlInNewTabFromPanelUi(const GURL& url) {
   }
   if (BrowserWindowInterface* browser = GetBrowser()) {
     OpenUrlWithDisposition(GetProfile(), url,
-                           WindowOpenDisposition::kNewForegroundTab, browser);
+                           ui::mojom::WindowOpenDisposition::kNewForegroundTab,
+                           browser);
   }
 }
 
@@ -785,26 +811,21 @@ void ContextualTasksUIBase::ShowThreadHistory() {
 #if !BUILDFLAG(IS_ANDROID)
 void ContextualTasksUIBase::OnActionsChanged() {
   if (auto* toolbar_page = GetToolbarPageRemote()) {
-    Profile* profile = GetProfile();
-    bool effective_pin_state =
-        contextual_tasks::EntryPointEligibilityManager::IsPinningEligible(
-            profile) &&
-        contextual_tasks::GetEffectivePinState(profile);
-    toolbar_page->OnSidePanelPinStateChanged(effective_pin_state);
+    toolbar_page->OnSidePanelPinStateChanged(
+        contextual_tasks::GetEffectivePinState(GetProfile()));
   }
 }
 
-void ContextualTasksUIBase::OnPinningEligibilityMaybeChanged() {
+void ContextualTasksUIBase::OnCanPinOrUnpinMaybeChanged() {
   Profile* profile = GetProfile();
-  const bool is_pinning_eligible =
-      contextual_tasks::EntryPointEligibilityManager::IsPinningEligible(
-          profile);
-  if (is_pinning_eligible == is_pinning_eligible_) {
+  const bool can_pin_or_unpin =
+      contextual_tasks::EntryPointEligibilityManager::CanPinOrUnpin(profile);
+  if (can_pin_or_unpin == can_pin_or_unpin_) {
     return;
   }
-  is_pinning_eligible_ = is_pinning_eligible;
+  can_pin_or_unpin_ = can_pin_or_unpin;
 
-  if (is_pinning_eligible_) {
+  if (can_pin_or_unpin_) {
     // The user just became eligible: start tracking the pinned state so the
     // pin/unpin label stays accurate.
     if (auto* model = PinnedToolbarActionsModel::Get(profile)) {
@@ -818,11 +839,10 @@ void ContextualTasksUIBase::OnPinningEligibilityMaybeChanged() {
   }
 
   if (auto* toolbar_page = GetToolbarPageRemote()) {
-    toolbar_page->OnPinButtonEligibilityChanged(is_pinning_eligible_);
-    // Keep the pin state in sync too; it is reported as unpinned when the
-    // user is ineligible, matching the load-time `isSidePanelPinned` value.
+    toolbar_page->OnPinButtonEligibilityChanged(can_pin_or_unpin_);
+    // Keep the pin state in sync too, since the model wasn't observed while
+    // the user was ineligible.
     toolbar_page->OnSidePanelPinStateChanged(
-        is_pinning_eligible_ &&
         contextual_tasks::GetEffectivePinState(profile));
   }
 }
@@ -986,8 +1006,7 @@ void ContextualTasksUIBase::MaybeTriggerPinningPromo() {
   }
 
   if (!contextual_tasks::IsContextualTasksPinningV2Enabled() ||
-      !contextual_tasks::EntryPointEligibilityManager::IsPinningEligible(
-          profile)) {
+      !contextual_tasks::EntryPointEligibilityManager::CanPinOrUnpin(profile)) {
     return;
   }
 
@@ -1266,9 +1285,10 @@ void ContextualTasksUIBase::UpdateProfileIndicator() {
 
 void ContextualTasksUIBase::UpdateProfileIndicator(const GURL& url) {
   if (auto* toolbar_page = GetToolbarPageRemote()) {
-    toolbar_page->SetProfileAvatarUrl(GetProfileAvatarUrl(GetProfile(), url));
-    auto [full_name, email] = GetWebOnlyAccountNameAndEmail(GetProfile(), url);
-    toolbar_page->SetAccountInfo(full_name, email);
+    ProfileIndicatorInfo info = GetProfileIndicatorInfo(GetProfile(), url);
+    toolbar_page->SetProfileAvatarUrl(info.avatar_url);
+    toolbar_page->SetAccountInfo(info.full_name, info.email);
+    toolbar_page->SetSignedInAccountCount(info.signed_in_account_count);
   }
 }
 

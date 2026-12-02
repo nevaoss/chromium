@@ -22,7 +22,7 @@ import type {BigBuffer} from '//resources/mojo/mojo/public/mojom/base/big_buffer
 import type {UnguessableToken} from '//resources/mojo/mojo/public/mojom/base/unguessable_token.mojom-webui.js';
 import type {Url} from '//resources/mojo/url/mojom/url.mojom-webui.js';
 
-import {ComposeboxFile, ComposeboxFileValidationError, ComposeboxInputModel, ContextType, ContextualSearchInputStateDeletionType, FILE_VALIDATION_ERRORS_MAP, getLoadTimeBoolean, isContextUploadStatusTerminal, isValidTabId, ProcessFilesError, recordBoolean, recordContextAdditionMethod, recordContextualElementClickedMetric, recordEnumerationValue, recordInputTypeShown, recordModelModeSelection, recordModelModeShown, recordRichImageSuggestClicked, recordSingleTabMenuItemAction, recordToolModeSelection, recordToolModeShown, recordUserAction, SingleTabMenuItemAction, SingleTabType, SubmitButtonIconType, TabSuggestionsState, VoiceSearchAction} from './common.js';
+import {ComposeboxFile, ComposeboxFileValidationError, ComposeboxInputModel, ContextType, ContextualSearchInputStateDeletionType, FILE_VALIDATION_ERRORS_MAP, getFileMimeType, getLoadTimeBoolean, isContextUploadStatusTerminal, isValidTabId, ProcessFilesError, recordBoolean, recordContextAdditionMethod, recordContextualElementClickedMetric, recordEnumerationValue, recordInputTypeShown, recordModelModeSelection, recordModelModeShown, recordRichImageSuggestClicked, recordSingleTabMenuItemAction, recordToolModeSelection, recordToolModeShown, recordUserAction, SingleTabMenuItemAction, SingleTabType, SubmitButtonIconType, TabSuggestionsState, VoiceSearchAction} from './common.js';
 import type {BrowserFileUpload, ComposeboxFuseboxActionRequest, ComposeboxState, ContextualUpload, DriveUpload, TabUpload} from './common.js';
 import type {PageHandlerRemote} from './composebox.mojom-webui.js';
 import {AimButtonMode} from './composebox_aim_button.js';
@@ -331,9 +331,9 @@ export const ComposeboxEmbedderMixin =
         accessor fileUploadsComplete: boolean = true;
         accessor hasAllowedInputs: boolean = false;
         accessor input: string = '';
-        accessor inputPlaceholder: string =
-            loadTimeData.getString('searchboxComposePlaceholder');
         accessor inputState: InputState|null = null;
+        accessor inputPlaceholder: string =
+            this.getDefaultComposePlaceholder_();
         accessor inToolMode: boolean = false;
         accessor submitButtonIconType: SubmitButtonIconType =
             SubmitButtonIconType.UPWARD;
@@ -634,6 +634,12 @@ export const ComposeboxEmbedderMixin =
             if (this.hasContent()) {
               this.suggestInventory = null;
             }
+          }
+
+          if (changedPrivateProperties.has('attachedContext') ||
+              changedPrivateProperties.has('inputState') ||
+              changedPrivateProperties.has('inputState.activeTool') ||
+              changedPrivateProperties.has('willFulfillInAim')) {
             this.updateInputPlaceholder();
           }
 
@@ -1331,6 +1337,16 @@ export const ComposeboxEmbedderMixin =
           handlers[e.key]!(e);
         }
 
+        private getDefaultComposePlaceholder_(): string {
+          if (!this.willFulfillInAim) {
+            return loadTimeData.valueExists('searchboxSrpComposePlaceholder') ?
+                loadTimeData.getString('searchboxSrpComposePlaceholder') :
+                loadTimeData.getString('searchboxComposePlaceholder');
+          }
+          return this.inputState?.hintText ||
+              loadTimeData.getString('searchboxComposePlaceholder');
+        }
+
         updateInputPlaceholder() {
           if (this.fuseboxChipHint_ !== null) {
             this.inputPlaceholder = this.fuseboxChipHint_;
@@ -1344,6 +1360,16 @@ export const ComposeboxEmbedderMixin =
                 this.inputPlaceholder = config.hintText;
                 return;
               }
+              if (this.inputState.activeTool === ToolMode.kDeepSearch) {
+                this.inputPlaceholder =
+                    loadTimeData.getString('composeDeepSearchPlaceholder');
+                return;
+              }
+              if (this.inputState.activeTool === ToolMode.kImageGen) {
+                this.inputPlaceholder =
+                    loadTimeData.getString('composeCreateImagePlaceholder');
+                return;
+              }
             }
 
             if (this.inputState.activeModel !== ModelMode.kUnspecified) {
@@ -1354,22 +1380,8 @@ export const ComposeboxEmbedderMixin =
                 return;
               }
             }
-
-            if (this.inputState.hintText) {
-              this.inputPlaceholder = this.inputState.hintText;
-              return;
-            }
           }
-          if (this.inputState?.activeTool === ToolMode.kDeepSearch) {
-            this.inputPlaceholder =
-                loadTimeData.getString('composeDeepSearchPlaceholder');
-          } else if (this.inputState?.activeTool === ToolMode.kImageGen) {
-            this.inputPlaceholder =
-                loadTimeData.getString('composeCreateImagePlaceholder');
-          } else {
-            this.inputPlaceholder =
-                loadTimeData.getString('searchboxComposePlaceholder');
-          }
+          this.inputPlaceholder = this.getDefaultComposePlaceholder_();
         }
 
         isTogglingOff(tool: ToolMode): boolean {
@@ -2761,6 +2773,7 @@ export const ComposeboxEmbedderMixin =
               new Map();
           for (const file of files) {
             let token: UnguessableToken;
+            const mimeType = getFileMimeType(file);
             try {
               const fileBuffer = await file.arrayBuffer();
               const bigBuffer: BigBuffer = {
@@ -2770,7 +2783,7 @@ export const ComposeboxEmbedderMixin =
                   {
                     fileName: file.name,
                     imageDataUrl: null,
-                    mimeType: file.type,
+                    mimeType,
                     isDeletable: true,
                     selectionTime: new Date(),
                     thumbnailUrl: null,
@@ -2785,10 +2798,11 @@ export const ComposeboxEmbedderMixin =
             }
 
             const attachment = ComposeboxFile.createFromFile(
-                token, file, ContextUploadStatus.kNotUploaded, {
+                token, {name: file.name, type: mimeType},
+                ContextUploadStatus.kNotUploaded, {
                   dataUrl: null,
-                  objectUrl: (file.type.includes('image') ||
-                              file.type.includes('video')) ?
+                  objectUrl: (mimeType.includes('image') ||
+                              mimeType.includes('video')) ?
                       URL.createObjectURL(file) :
                       null,
                   iconName: null,
@@ -2976,10 +2990,11 @@ export const ComposeboxEmbedderMixin =
           }
 
           for (const file of files) {
-            const inputType = this.getInputType(file.type);
+            const fileType = getFileMimeType(file);
+            const inputType = this.getInputType(fileType);
             const currentTypeCount = counts.get(inputType) || 0;
             const error = this.getValidationError(
-                inputType, file.type, file.size, totalCount, currentTypeCount);
+                inputType, fileType, file.size, totalCount, currentTypeCount);
 
             if (error !== ProcessFilesError.NONE) {
               errorToDisplay = Math.max(errorToDisplay, error);
@@ -3122,7 +3137,7 @@ export const ComposeboxEmbedderMixin =
             while (this.pendingTabSuggestionNeedsRefresh_) {
               this.pendingTabSuggestionNeedsRefresh_ = false;
               const {tabs} = await this.getSearchboxHandler().getRecentTabs();
-              this.recentTabId = tabs[0]?.tabId ?? null;
+              this.recentTabId = tabs.find(t => t.recentTab)?.tabId ?? null;
 
               const openTabsMap = new Map(tabs.map(t => [t.tabId, t]));
 

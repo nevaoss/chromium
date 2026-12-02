@@ -36,9 +36,10 @@
 #include "components/autofill/core/common/autofill_test_util.h"
 #include "components/autofill/core/common/form_data.h"
 #include "components/one_time_tokens/core/browser/fake_gmail_otp_backend.h"
+#include "components/one_time_tokens/core/browser/fake_gmail_otp_service.h"
 #include "components/one_time_tokens/core/browser/fake_sms_otp_service.h"
+#include "components/one_time_tokens/core/browser/gmail_otp_retriever.h"
 #include "components/one_time_tokens/core/browser/one_time_token.h"
-#include "components/one_time_tokens/core/browser/one_time_token_backend_notification.h"
 #include "components/one_time_tokens/core/browser/one_time_token_retrieval_error.h"
 #include "components/one_time_tokens/core/common/one_time_token_switches.h"
 #include "testing/gmock/include/gmock/gmock.h"
@@ -182,18 +183,23 @@ class OtpManagerImplTest
     autofill_client().set_otp_field_detector(std::move(detector));
   }
 
-  void SetUpGmailOtpRetrieval() {
+  one_time_tokens::FakeGmailOtpService& SetUpGmailOtpRetrieval() {
     prefs::SetAutofillGmailOtpFillingEnabled(autofill_client().GetPrefs(),
                                              true);
     SetUpOtpFieldDetector();
     autofill_client().set_affiliation_service(&mock_affiliation_service_);
-    autofill_client().set_gmail_otp_backend(
-        std::make_unique<one_time_tokens::FakeGmailOtpBackend>());
+    auto service = std::make_unique<one_time_tokens::FakeGmailOtpService>();
+    one_time_tokens::FakeGmailOtpService& service_ref = *service;
+    autofill_client().set_gmail_otp_service(std::move(service));
+    return service_ref;
   }
 
   void TearDown() override {
     task_environment_.RunUntilIdle();
+    detector_observation_.reset();
     autofill_client().set_affiliation_service(nullptr);
+    DestroyAutofillClient();
+    task_environment_.RunUntilIdle();
   }
 
   one_time_tokens::GmailOtpRetriever::Result CreateSampleGmailOtpResult(
@@ -829,6 +835,8 @@ TEST_F(OtpManagerImplTest,
   prefs::SetAutofillGmailOtpFillingEnabled(autofill_client().GetPrefs(), true);
   autofill_client().set_gmail_otp_backend(
       std::make_unique<one_time_tokens::FakeGmailOtpBackend>());
+  autofill_client().set_gmail_otp_service(
+      std::make_unique<one_time_tokens::FakeGmailOtpService>());
   const FormStructure* form = AddFormWithOtpField();
   ASSERT_TRUE(form);
 
@@ -1344,20 +1352,22 @@ TEST_F(OtpManagerImplTest, GmailOtpBackendTickleStartsGmailOtpRetriever) {
   auto backend = std::make_unique<one_time_tokens::FakeGmailOtpBackend>();
   one_time_tokens::FakeGmailOtpBackend* backend_ptr = backend.get();
   autofill_client().set_gmail_otp_backend(std::move(backend));
+  autofill_client().set_gmail_otp_service(
+      std::make_unique<one_time_tokens::FakeGmailOtpService>());
 
   OtpManagerImpl otp_manager(autofill_manager(), &sms_otp_service_);
   // As the user has not opted into Gmail OTP filling yet, parsing an OTP form
   // subscribes to tickles but does not start `GmailOtpRetriever`.
   AddFormWithOtpField();
   ASSERT_TRUE(test_api(otp_manager).gmail_otp_tickle_subscription().IsAlive());
-  ASSERT_EQ(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  ASSERT_FALSE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
 
   // Once the user opted in, a tickle notified by the backend starts
   // `GmailOtpRetriever`.
   prefs::SetAutofillGmailOtpFillingEnabled(autofill_client().GetPrefs(), true);
   backend_ptr->OnIncomingOneTimeTokenBackendNotification(
       one_time_tokens::OneTimeTokenBackendNotification());
-  EXPECT_NE(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_TRUE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
 
   autofill_client().set_affiliation_service(nullptr);
 }
@@ -2412,8 +2422,8 @@ TEST_F(OtpManagerImplTest,
   prefs::SetAutofillGmailOtpFillingEnabled(autofill_client().GetPrefs(), true);
   NiceMock<affiliations::MockAffiliationService> mock_affiliation_service;
   autofill_client().set_affiliation_service(&mock_affiliation_service);
-  autofill_client().set_gmail_otp_backend(
-      std::make_unique<one_time_tokens::FakeGmailOtpBackend>());
+  autofill_client().set_gmail_otp_service(
+      std::make_unique<one_time_tokens::FakeGmailOtpService>());
 
   OtpManagerImpl otp_manager(autofill_manager(), &sms_otp_service_);
   const FormStructure* form = AddFormWithOtpField();
@@ -2422,7 +2432,7 @@ TEST_F(OtpManagerImplTest,
   base::test::TestFuture<std::vector<one_time_tokens::OneTimeToken>> future;
   otp_manager.GetOtpSuggestions(*form, test_field_, future.GetCallback());
 
-  EXPECT_NE(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_TRUE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
 }
 
 // Tests that GetOtpSuggestions does not start GmailOtpRetriever when
@@ -2432,8 +2442,8 @@ TEST_F(
     GetOtpSuggestions_DoesNotStartGmailOtpRetrieverWhenAffiliationServiceMissing) {
   prefs::SetAutofillGmailOtpFillingEnabled(autofill_client().GetPrefs(), true);
   autofill_client().set_affiliation_service(nullptr);
-  autofill_client().set_gmail_otp_backend(
-      std::make_unique<one_time_tokens::FakeGmailOtpBackend>());
+  autofill_client().set_gmail_otp_service(
+      std::make_unique<one_time_tokens::FakeGmailOtpService>());
 
   OtpManagerImpl otp_manager(autofill_manager(), &sms_otp_service_);
   const FormStructure* form = AddFormWithOtpField();
@@ -2442,7 +2452,7 @@ TEST_F(
   base::test::TestFuture<std::vector<one_time_tokens::OneTimeToken>> future;
   otp_manager.GetOtpSuggestions(*form, test_field_, future.GetCallback());
 
-  EXPECT_EQ(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_FALSE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
 }
 
 // Tests that GetOtpSuggestions does not start GmailOtpRetriever when
@@ -2453,7 +2463,7 @@ TEST_F(
   prefs::SetAutofillGmailOtpFillingEnabled(autofill_client().GetPrefs(), true);
   NiceMock<affiliations::MockAffiliationService> mock_affiliation_service;
   autofill_client().set_affiliation_service(&mock_affiliation_service);
-  autofill_client().set_gmail_otp_backend(nullptr);
+  autofill_client().set_gmail_otp_service(nullptr);
 
   OtpManagerImpl otp_manager(autofill_manager(), &sms_otp_service_);
   const FormStructure* form = AddFormWithOtpField();
@@ -2462,7 +2472,7 @@ TEST_F(
   base::test::TestFuture<std::vector<one_time_tokens::OneTimeToken>> future;
   otp_manager.GetOtpSuggestions(*form, test_field_, future.GetCallback());
 
-  EXPECT_EQ(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_FALSE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
 }
 
 // Tests that GetOtpSuggestions does not start GmailOtpRetriever when the user
@@ -2472,8 +2482,8 @@ TEST_F(OtpManagerImplTest,
   prefs::SetAutofillGmailOtpFillingEnabled(autofill_client().GetPrefs(), false);
   NiceMock<affiliations::MockAffiliationService> mock_affiliation_service;
   autofill_client().set_affiliation_service(&mock_affiliation_service);
-  autofill_client().set_gmail_otp_backend(
-      std::make_unique<one_time_tokens::FakeGmailOtpBackend>());
+  autofill_client().set_gmail_otp_service(
+      std::make_unique<one_time_tokens::FakeGmailOtpService>());
 
   OtpManagerImpl otp_manager(autofill_manager(), &sms_otp_service_);
   const FormStructure* form = AddFormWithOtpField();
@@ -2482,7 +2492,7 @@ TEST_F(OtpManagerImplTest,
   base::test::TestFuture<std::vector<one_time_tokens::OneTimeToken>> future;
   otp_manager.GetOtpSuggestions(*form, test_field_, future.GetCallback());
 
-  EXPECT_EQ(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_FALSE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
 }
 
 // Tests that when a domain-verified cached Gmail token is present,
@@ -2493,8 +2503,8 @@ TEST_F(OtpManagerImplTest,
   prefs::SetAutofillGmailOtpFillingEnabled(autofill_client().GetPrefs(), true);
   NiceMock<affiliations::MockAffiliationService> mock_affiliation_service;
   autofill_client().set_affiliation_service(&mock_affiliation_service);
-  autofill_client().set_gmail_otp_backend(
-      std::make_unique<one_time_tokens::FakeGmailOtpBackend>());
+  autofill_client().set_gmail_otp_service(
+      std::make_unique<one_time_tokens::FakeGmailOtpService>());
 
   const FormStructure* form = AddFormWithOtpField();
   ASSERT_TRUE(form);
@@ -2516,7 +2526,7 @@ TEST_F(OtpManagerImplTest,
   EXPECT_THAT(
       future.Get(),
       ElementsAre(Property(&one_time_tokens::OneTimeToken::value, "654321")));
-  EXPECT_EQ(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_FALSE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
   autofill_client().set_affiliation_service(nullptr);
 }
 
@@ -2550,7 +2560,7 @@ TEST_F(OtpManagerImplTest, OnGmailOtpRetrieved_DeliversSuggestionsOnSuccess) {
   EXPECT_TRUE(autofill_manager()
                   .GetOtpFormEventLogger()
                   .HasLoggedDataToFillAvailableForTesting());
-  EXPECT_EQ(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_FALSE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
 }
 
 // Tests that OnGmailOtpRetrieved does not invoke the pending callback when
@@ -2571,7 +2581,7 @@ TEST_F(OtpManagerImplTest, OnGmailOtpRetrieved_DoesNotInvokeCallbackOnFailure) {
                                kGmailOtpBackendNetworkError));
 
   EXPECT_FALSE(future.IsReady());
-  EXPECT_EQ(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_FALSE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
 }
 
 // Tests that OnGmailOtpRetrieved does not invoke the pending callback when
@@ -2596,7 +2606,7 @@ TEST_F(OtpManagerImplTest,
       });
 
   EXPECT_FALSE(future.IsReady());
-  EXPECT_EQ(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_FALSE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
 }
 
 // Tests that Gmail OTPs returned by `SmsOtpService` are ignored, even if
@@ -2636,8 +2646,8 @@ TEST_F(OtpManagerImplOnTickleReceivedTest,
   SetUpOtpFieldDetector();
   NiceMock<affiliations::MockAffiliationService> mock_affiliation_service;
   autofill_client().set_affiliation_service(&mock_affiliation_service);
-  autofill_client().set_gmail_otp_backend(
-      std::make_unique<one_time_tokens::FakeGmailOtpBackend>());
+  autofill_client().set_gmail_otp_service(
+      std::make_unique<one_time_tokens::FakeGmailOtpService>());
 
   const FormStructure* form = AddFormWithOtpField();
   ASSERT_TRUE(form);
@@ -2649,7 +2659,7 @@ TEST_F(OtpManagerImplOnTickleReceivedTest,
 
   test_api(otp_manager).OnTickleReceived();
 
-  EXPECT_NE(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_TRUE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
 }
 
 // Tests that OnTickleReceived does not restart retrieval if GmailOtpRetriever
@@ -2660,8 +2670,8 @@ TEST_F(OtpManagerImplOnTickleReceivedTest,
   SetUpOtpFieldDetector();
   NiceMock<affiliations::MockAffiliationService> mock_affiliation_service;
   autofill_client().set_affiliation_service(&mock_affiliation_service);
-  autofill_client().set_gmail_otp_backend(
-      std::make_unique<one_time_tokens::FakeGmailOtpBackend>());
+  autofill_client().set_gmail_otp_service(
+      std::make_unique<one_time_tokens::FakeGmailOtpService>());
 
   const FormStructure* form = AddFormWithOtpField();
   ASSERT_TRUE(form);
@@ -2692,8 +2702,8 @@ TEST_F(OtpManagerImplOnTickleReceivedTest,
   // Do NOT call SetUpOtpFieldDetector(), so IsOtpFieldDetected() is false.
   NiceMock<affiliations::MockAffiliationService> mock_affiliation_service;
   autofill_client().set_affiliation_service(&mock_affiliation_service);
-  autofill_client().set_gmail_otp_backend(
-      std::make_unique<one_time_tokens::FakeGmailOtpBackend>());
+  autofill_client().set_gmail_otp_service(
+      std::make_unique<one_time_tokens::FakeGmailOtpService>());
 
   const FormStructure* form = AddFormWithOtpField();
   ASSERT_TRUE(form);
@@ -2705,7 +2715,7 @@ TEST_F(OtpManagerImplOnTickleReceivedTest,
 
   test_api(otp_manager).OnTickleReceived();
 
-  EXPECT_EQ(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_FALSE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
 }
 
 // Tests that OnTickleReceived starts GmailOtpRetriever even when no field is
@@ -2716,8 +2726,8 @@ TEST_F(OtpManagerImplOnTickleReceivedTest,
   SetUpOtpFieldDetector();
   NiceMock<affiliations::MockAffiliationService> mock_affiliation_service;
   autofill_client().set_affiliation_service(&mock_affiliation_service);
-  autofill_client().set_gmail_otp_backend(
-      std::make_unique<one_time_tokens::FakeGmailOtpBackend>());
+  autofill_client().set_gmail_otp_service(
+      std::make_unique<one_time_tokens::FakeGmailOtpService>());
 
   const FormStructure* form = AddFormWithOtpField();
   ASSERT_TRUE(form);
@@ -2726,7 +2736,7 @@ TEST_F(OtpManagerImplOnTickleReceivedTest,
 
   test_api(otp_manager).OnTickleReceived();
 
-  EXPECT_NE(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_TRUE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
 }
 
 // Tests that OnTickleReceived does not start GmailOtpRetriever when a non-OTP
@@ -2737,8 +2747,8 @@ TEST_F(OtpManagerImplOnTickleReceivedTest,
   SetUpOtpFieldDetector();
   NiceMock<affiliations::MockAffiliationService> mock_affiliation_service;
   autofill_client().set_affiliation_service(&mock_affiliation_service);
-  autofill_client().set_gmail_otp_backend(
-      std::make_unique<one_time_tokens::FakeGmailOtpBackend>());
+  autofill_client().set_gmail_otp_service(
+      std::make_unique<one_time_tokens::FakeGmailOtpService>());
 
   const FormStructure* form = AddForm({
       .fields =
@@ -2758,7 +2768,7 @@ TEST_F(OtpManagerImplOnTickleReceivedTest,
 
   test_api(otp_manager).OnTickleReceived();
 
-  EXPECT_EQ(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_FALSE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
 }
 
 // Tests that OnTickleReceived does not start GmailOtpRetriever when the OTP
@@ -2769,8 +2779,8 @@ TEST_F(OtpManagerImplOnTickleReceivedTest,
   SetUpOtpFieldDetector();
   NiceMock<affiliations::MockAffiliationService> mock_affiliation_service;
   autofill_client().set_affiliation_service(&mock_affiliation_service);
-  autofill_client().set_gmail_otp_backend(
-      std::make_unique<one_time_tokens::FakeGmailOtpBackend>());
+  autofill_client().set_gmail_otp_service(
+      std::make_unique<one_time_tokens::FakeGmailOtpService>());
 
   const FormStructure* form = AddFormWithOtpField();
   ASSERT_TRUE(form);
@@ -2787,7 +2797,7 @@ TEST_F(OtpManagerImplOnTickleReceivedTest,
 
   test_api(otp_manager).OnTickleReceived();
 
-  EXPECT_EQ(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_FALSE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
 }
 
 // Tests that OnTickleReceived does not start GmailOtpRetriever when the user
@@ -2798,8 +2808,8 @@ TEST_F(OtpManagerImplOnTickleReceivedTest,
   SetUpOtpFieldDetector();
   NiceMock<affiliations::MockAffiliationService> mock_affiliation_service;
   autofill_client().set_affiliation_service(&mock_affiliation_service);
-  autofill_client().set_gmail_otp_backend(
-      std::make_unique<one_time_tokens::FakeGmailOtpBackend>());
+  autofill_client().set_gmail_otp_service(
+      std::make_unique<one_time_tokens::FakeGmailOtpService>());
 
   const FormStructure* form = AddFormWithOtpField();
   ASSERT_TRUE(form);
@@ -2811,7 +2821,7 @@ TEST_F(OtpManagerImplOnTickleReceivedTest,
 
   test_api(otp_manager).OnTickleReceived();
 
-  EXPECT_EQ(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_FALSE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
 }
 
 // Tests that OnTickleReceived does not start GmailOtpRetriever when
@@ -2821,8 +2831,8 @@ TEST_F(OtpManagerImplOnTickleReceivedTest,
   prefs::SetAutofillGmailOtpFillingEnabled(autofill_client().GetPrefs(), true);
   SetUpOtpFieldDetector();
   autofill_client().set_affiliation_service(nullptr);
-  autofill_client().set_gmail_otp_backend(
-      std::make_unique<one_time_tokens::FakeGmailOtpBackend>());
+  autofill_client().set_gmail_otp_service(
+      std::make_unique<one_time_tokens::FakeGmailOtpService>());
 
   const FormStructure* form = AddFormWithOtpField();
   ASSERT_TRUE(form);
@@ -2834,7 +2844,7 @@ TEST_F(OtpManagerImplOnTickleReceivedTest,
 
   test_api(otp_manager).OnTickleReceived();
 
-  EXPECT_EQ(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_FALSE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
 }
 
 // Tests that OnTickleReceived does not start GmailOtpRetriever when
@@ -2845,7 +2855,7 @@ TEST_F(OtpManagerImplOnTickleReceivedTest,
   SetUpOtpFieldDetector();
   NiceMock<affiliations::MockAffiliationService> mock_affiliation_service;
   autofill_client().set_affiliation_service(&mock_affiliation_service);
-  autofill_client().set_gmail_otp_backend(nullptr);
+  autofill_client().set_gmail_otp_service(nullptr);
 
   const FormStructure* form = AddFormWithOtpField();
   ASSERT_TRUE(form);
@@ -2857,7 +2867,7 @@ TEST_F(OtpManagerImplOnTickleReceivedTest,
 
   test_api(otp_manager).OnTickleReceived();
 
-  EXPECT_EQ(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_FALSE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
 }
 
 // Tests that `OnTickleReceived` passes the target OTP field's frame origin
@@ -2870,11 +2880,11 @@ TEST_F(OtpManagerImplOnTickleReceivedTest,
   NiceMock<affiliations::MockAffiliationService> mock_affiliation_service;
   autofill_client().set_affiliation_service(&mock_affiliation_service);
 
-  auto backend = std::make_unique<one_time_tokens::FakeGmailOtpBackend>();
+  auto backend = std::make_unique<one_time_tokens::FakeGmailOtpService>();
   backend->ProcessCallbacks(one_time_tokens::OneTimeToken(
       one_time_tokens::OneTimeTokenType::kGmail, "654321",
       base::TimeTicks::Now(), "otp@sub.example.test"));
-  autofill_client().set_gmail_otp_backend(std::move(backend));
+  autofill_client().set_gmail_otp_service(std::move(backend));
 
   const FormStructure* form = AddFormWithOtpField(
       /*field_origin=*/url::Origin::Create(GURL("https://sub.example.test")),
@@ -2929,7 +2939,7 @@ TEST_F(OtpManagerImplTest,
   test_api(otp_manager).OnGmailOtpRetrieved(CreateSampleGmailOtpResult());
 
   EXPECT_EQ(test_api(otp_manager).last_triggered_otp_value(), "987654");
-  EXPECT_EQ(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_FALSE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
 }
 
 // Tests that OnGmailOtpRetrieved suppresses proactive suggestions when
@@ -2964,8 +2974,8 @@ TEST_F(OtpManagerImplTest,
   SetUpOtpFieldDetector();
   NiceMock<affiliations::MockAffiliationService> mock_affiliation_service;
   autofill_client().set_affiliation_service(&mock_affiliation_service);
-  autofill_client().set_gmail_otp_backend(
-      std::make_unique<one_time_tokens::FakeGmailOtpBackend>());
+  autofill_client().set_gmail_otp_service(
+      std::make_unique<one_time_tokens::FakeGmailOtpService>());
 
   OtpManagerImpl otp_manager(autofill_manager(), &sms_otp_service_);
   const FormStructure* form = AddFormWithOtpField();
@@ -2977,12 +2987,12 @@ TEST_F(OtpManagerImplTest,
 
   // Tickle arrives, starting GmailOtpRetriever.
   test_api(otp_manager).OnTickleReceived();
-  ASSERT_NE(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  ASSERT_TRUE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
 
   // User unfocuses the OTP field (focuses a non-form field) while retrieval is
   // in flight.
   otp_manager.OnBeforeFocusOnNonFormField(autofill_manager());
-  EXPECT_NE(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_TRUE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
 
   EXPECT_CALL(otp_phish_guard_delegate(),
               StartOtpPhishGuardCheck(form->field(0)->host_frame(), _))
@@ -2997,7 +3007,7 @@ TEST_F(OtpManagerImplTest,
 
   EXPECT_TRUE(base::test::RunUntil([&]() {
     return test_api(otp_manager).last_triggered_otp_value() == "987654" &&
-           test_api(otp_manager).gmail_otp_retriever() == nullptr;
+           !test_api(otp_manager).has_gmail_otp_retrieval_subscription();
   }));
   autofill_client().set_affiliation_service(nullptr);
 }
@@ -3098,8 +3108,8 @@ TEST_F(OtpManagerImplTest,
   SetUpOtpFieldDetector();
   NiceMock<affiliations::MockAffiliationService> mock_affiliation_service;
   autofill_client().set_affiliation_service(&mock_affiliation_service);
-  autofill_client().set_gmail_otp_backend(
-      std::make_unique<one_time_tokens::FakeGmailOtpBackend>());
+  autofill_client().set_gmail_otp_service(
+      std::make_unique<one_time_tokens::FakeGmailOtpService>());
 
   OtpManagerImpl otp_manager(autofill_manager(), &sms_otp_service_);
   const FormStructure* form = AddFormWithOtpField();
@@ -3138,7 +3148,7 @@ TEST_F(OtpManagerImplTest,
   EXPECT_EQ(future.Get()[0].value(), "123456");
 
   EXPECT_TRUE(base::test::RunUntil([&]() {
-    return test_api(otp_manager).gmail_otp_retriever() == nullptr;
+    return !test_api(otp_manager).has_gmail_otp_retrieval_subscription();
   }));
   autofill_client().set_affiliation_service(nullptr);
 }
@@ -3158,8 +3168,8 @@ TEST_F(
   SetUpOtpFieldDetector();
   NiceMock<affiliations::MockAffiliationService> mock_affiliation_service;
   autofill_client().set_affiliation_service(&mock_affiliation_service);
-  autofill_client().set_gmail_otp_backend(
-      std::make_unique<one_time_tokens::FakeGmailOtpBackend>());
+  autofill_client().set_gmail_otp_service(
+      std::make_unique<one_time_tokens::FakeGmailOtpService>());
 
   OtpManagerImpl otp_manager(autofill_manager(), &sms_otp_service_);
   const FormStructure* form = AddFormWithOtpField();
@@ -3190,7 +3200,7 @@ TEST_F(
 
   // Now a Gmail tickle arrives while the OTP field is still focused.
   test_api(otp_manager).OnTickleReceived();
-  ASSERT_NE(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  ASSERT_TRUE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
 
   EXPECT_CALL(otp_phish_guard_delegate(),
               StartOtpPhishGuardCheck(form->field(0)->host_frame(), _))
@@ -3225,7 +3235,7 @@ TEST_F(
                            Optional(std::string("sender@example.com"))))));
 
   EXPECT_TRUE(base::test::RunUntil([&]() {
-    return test_api(otp_manager).gmail_otp_retriever() == nullptr;
+    return !test_api(otp_manager).has_gmail_otp_retrieval_subscription();
   }));
   autofill_client().set_affiliation_service(nullptr);
 }
@@ -3242,8 +3252,8 @@ TEST_F(OtpManagerImplTest,
   SetUpOtpFieldDetector();
   NiceMock<affiliations::MockAffiliationService> mock_affiliation_service;
   autofill_client().set_affiliation_service(&mock_affiliation_service);
-  autofill_client().set_gmail_otp_backend(
-      std::make_unique<one_time_tokens::FakeGmailOtpBackend>());
+  autofill_client().set_gmail_otp_service(
+      std::make_unique<one_time_tokens::FakeGmailOtpService>());
 
   OtpManagerImpl otp_manager(autofill_manager(), &sms_otp_service_);
   const FormStructure* form = AddFormWithOtpField();
@@ -3286,7 +3296,7 @@ TEST_F(OtpManagerImplTest,
   // 2. Second tickle arrives later and retrieves a newer OTP "222222".
   task_environment_.FastForwardBy(base::Seconds(5));
   test_api(otp_manager).OnTickleReceived();
-  ASSERT_NE(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  ASSERT_TRUE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
 
   EXPECT_CALL(
       autofill_driver(),
@@ -3315,7 +3325,7 @@ TEST_F(OtpManagerImplTest,
                            Optional(std::string("second@example.com"))))));
 
   EXPECT_TRUE(base::test::RunUntil([&]() {
-    return test_api(otp_manager).gmail_otp_retriever() == nullptr;
+    return !test_api(otp_manager).has_gmail_otp_retrieval_subscription();
   }));
   autofill_client().set_affiliation_service(nullptr);
 }
@@ -3329,8 +3339,8 @@ TEST_F(
   prefs::SetAutofillGmailOtpFillingEnabled(autofill_client().GetPrefs(), true);
   NiceMock<affiliations::MockAffiliationService> mock_affiliation_service;
   autofill_client().set_affiliation_service(&mock_affiliation_service);
-  autofill_client().set_gmail_otp_backend(
-      std::make_unique<one_time_tokens::FakeGmailOtpBackend>());
+  autofill_client().set_gmail_otp_service(
+      std::make_unique<one_time_tokens::FakeGmailOtpService>());
 
   OtpManagerImpl otp_manager(autofill_manager(), &sms_otp_service_);
   one_time_tokens::OneTimeToken gmail_otp(
@@ -3347,7 +3357,7 @@ TEST_F(
 
   const FormStructure* form = AddFormWithOtpField();
   ASSERT_TRUE(form);
-  EXPECT_EQ(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_FALSE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
 
   autofill_client().set_affiliation_service(nullptr);
 }
@@ -3364,11 +3374,11 @@ TEST_F(
   NiceMock<affiliations::MockAffiliationService> mock_affiliation_service;
   autofill_client().set_affiliation_service(&mock_affiliation_service);
 
-  auto backend = std::make_unique<one_time_tokens::FakeGmailOtpBackend>();
+  auto backend = std::make_unique<one_time_tokens::FakeGmailOtpService>();
   backend->ProcessCallbacks(one_time_tokens::OneTimeToken(
       one_time_tokens::OneTimeTokenType::kGmail, "999888",
       base::TimeTicks::Now(), "otp@bank.test"));
-  autofill_client().set_gmail_otp_backend(std::move(backend));
+  autofill_client().set_gmail_otp_service(std::move(backend));
 
   OtpManagerImpl otp_manager(autofill_manager(), &sms_otp_service_);
 
@@ -3378,7 +3388,7 @@ TEST_F(
   // Unverified token in backend cache must not be returned by
   // SelectMostRecentToken or suppress starting GmailOtpRetriever.
   EXPECT_FALSE(test_api(otp_manager).SelectMostRecentToken().has_value());
-  EXPECT_NE(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_TRUE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
 
   autofill_client().set_affiliation_service(nullptr);
 }
@@ -3394,8 +3404,8 @@ TEST_F(
   SetUpOtpFieldDetector();
   NiceMock<affiliations::MockAffiliationService> mock_affiliation_service;
   autofill_client().set_affiliation_service(&mock_affiliation_service);
-  autofill_client().set_gmail_otp_backend(
-      std::make_unique<one_time_tokens::FakeGmailOtpBackend>());
+  autofill_client().set_gmail_otp_service(
+      std::make_unique<one_time_tokens::FakeGmailOtpService>());
 
   // Simulate a platform without SMS OTP support (as on Desktop).
   sms_otp_service_.set_platform_supported(false);
@@ -3455,8 +3465,8 @@ TEST_F(OtpManagerImplTest,
   SetUpOtpFieldDetector();
   NiceMock<affiliations::MockAffiliationService> mock_affiliation_service;
   autofill_client().set_affiliation_service(&mock_affiliation_service);
-  autofill_client().set_gmail_otp_backend(
-      std::make_unique<one_time_tokens::FakeGmailOtpBackend>());
+  autofill_client().set_gmail_otp_service(
+      std::make_unique<one_time_tokens::FakeGmailOtpService>());
 
   OtpManagerImpl otp_manager(autofill_manager(), &sms_otp_service_);
   const FormStructure* form = AddFormWithOtpField();
@@ -3499,8 +3509,8 @@ TEST_F(
   SetUpOtpFieldDetector();
   NiceMock<affiliations::MockAffiliationService> mock_affiliation_service;
   autofill_client().set_affiliation_service(&mock_affiliation_service);
-  autofill_client().set_gmail_otp_backend(
-      std::make_unique<one_time_tokens::FakeGmailOtpBackend>());
+  autofill_client().set_gmail_otp_service(
+      std::make_unique<one_time_tokens::FakeGmailOtpService>());
 
   OtpManagerImpl otp_manager(autofill_manager(), &sms_otp_service_);
   const FormStructure* form = AddFormWithOtpField();
@@ -3517,7 +3527,7 @@ TEST_F(
           .source = one_time_tokens::GmailOtpRetriever::Source::kReceived,
       });
   ASSERT_TRUE(test_api(otp_manager).SelectMostRecentToken().has_value());
-  ASSERT_FALSE(test_api(otp_manager).gmail_otp_retriever());
+  ASSERT_FALSE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
 
   // Fast-forward past `kCacheDurationForOldTokens` so the cached Gmail OTP
   // expires.
@@ -3529,7 +3539,7 @@ TEST_F(
   // of returning the expired token.
   base::test::TestFuture<std::vector<one_time_tokens::OneTimeToken>> future;
   otp_manager.GetOtpSuggestions(*form, *form->field(0), future.GetCallback());
-  EXPECT_TRUE(test_api(otp_manager).gmail_otp_retriever());
+  EXPECT_TRUE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
 
   autofill_client().set_affiliation_service(nullptr);
 }
@@ -3543,17 +3553,17 @@ TEST_F(OtpManagerImplTest,
   SetUpOtpFieldDetector();
   NiceMock<affiliations::MockAffiliationService> mock_affiliation_service;
   autofill_client().set_affiliation_service(&mock_affiliation_service);
-  autofill_client().set_gmail_otp_backend(
-      std::make_unique<one_time_tokens::FakeGmailOtpBackend>());
+  autofill_client().set_gmail_otp_service(
+      std::make_unique<one_time_tokens::FakeGmailOtpService>());
 
   OtpManagerImpl otp_manager(autofill_manager(), &sms_otp_service_);
   const FormStructure* form = AddFormWithOtpField();
   ASSERT_TRUE(form);
-  EXPECT_EQ(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_FALSE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
 
   // Enabling the pref reactive-fetches the Gmail OTP.
   prefs::SetAutofillGmailOtpFillingEnabled(autofill_client().GetPrefs(), true);
-  EXPECT_NE(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_TRUE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
   autofill_client().set_affiliation_service(nullptr);
 }
 
@@ -3565,8 +3575,8 @@ TEST_F(OtpManagerImplTest,
   SetUpOtpFieldDetector();
   NiceMock<affiliations::MockAffiliationService> mock_affiliation_service;
   autofill_client().set_affiliation_service(&mock_affiliation_service);
-  autofill_client().set_gmail_otp_backend(
-      std::make_unique<one_time_tokens::FakeGmailOtpBackend>());
+  autofill_client().set_gmail_otp_service(
+      std::make_unique<one_time_tokens::FakeGmailOtpService>());
 
   OtpManagerImpl otp_manager(autofill_manager(), &sms_otp_service_);
   const FormStructure* form = AddFormWithOtpField();
@@ -3578,7 +3588,7 @@ TEST_F(OtpManagerImplTest,
   cached_form->field(0)->AddFieldModifier(FieldModifier::kUser);
 
   prefs::SetAutofillGmailOtpFillingEnabled(autofill_client().GetPrefs(), true);
-  EXPECT_EQ(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_FALSE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
   autofill_client().set_affiliation_service(nullptr);
 }
 
@@ -3594,8 +3604,8 @@ TEST_F(
   SetUpOtpFieldDetector();
   NiceMock<affiliations::MockAffiliationService> mock_affiliation_service;
   autofill_client().set_affiliation_service(&mock_affiliation_service);
-  autofill_client().set_gmail_otp_backend(
-      std::make_unique<one_time_tokens::FakeGmailOtpBackend>());
+  autofill_client().set_gmail_otp_service(
+      std::make_unique<one_time_tokens::FakeGmailOtpService>());
 
   OtpManagerImpl otp_manager(autofill_manager(), &sms_otp_service_);
   const FormStructure* form = AddForm({
@@ -3652,7 +3662,7 @@ TEST_F(
                   Property(&one_time_tokens::OneTimeToken::sender_address,
                            Optional(std::string("sender@example.com"))))));
   EXPECT_TRUE(base::test::RunUntil([&]() {
-    return test_api(otp_manager).gmail_otp_retriever() == nullptr;
+    return !test_api(otp_manager).has_gmail_otp_retrieval_subscription();
   }));
 
   autofill_client().set_affiliation_service(nullptr);
@@ -3666,9 +3676,9 @@ TEST_F(OtpManagerImplTest,
   SetUpOtpFieldDetector();
   affiliations::FakeAffiliationService affiliation_service;
   autofill_client().set_affiliation_service(&affiliation_service);
-  auto backend = std::make_unique<one_time_tokens::FakeGmailOtpBackend>();
-  one_time_tokens::FakeGmailOtpBackend* backend_ptr = backend.get();
-  autofill_client().set_gmail_otp_backend(std::move(backend));
+  auto service = std::make_unique<one_time_tokens::FakeGmailOtpService>();
+  one_time_tokens::FakeGmailOtpService* service_ptr = service.get();
+  autofill_client().set_gmail_otp_service(std::move(service));
 
   OtpManagerImpl otp_manager(autofill_manager(), &sms_otp_service_);
   const FormStructure* form = AddFormWithOtpField();
@@ -3680,7 +3690,7 @@ TEST_F(OtpManagerImplTest,
   base::test::TestFuture<std::vector<one_time_tokens::OneTimeToken>> future;
   otp_manager.GetOtpSuggestions(*form, *form->field(0), future.GetCallback());
 
-  backend_ptr->ProcessCallbacks(one_time_tokens::OneTimeToken(
+  service_ptr->ProcessCallbacks(one_time_tokens::OneTimeToken(
       one_time_tokens::OneTimeTokenType::kGmail, "654321",
       base::TimeTicks::Now(), "otp@mail.example.test"));
   ASSERT_TRUE(base::test::RunUntil([&]() {
@@ -3752,6 +3762,197 @@ TEST_F(OtpManagerImplTest,
   EXPECT_THAT(
       future.Get(),
       ElementsAre(Property(&one_time_tokens::OneTimeToken::value, "123456")));
+}
+
+// Tests that `MaybeRetrieveGmailOtp()` matches the sender against the OTP
+// field's frame origin rather than the primary main frame origin when the OTP
+// field is in a same-TLD+1 subframe.
+TEST_F(
+    OtpManagerImplTest,
+    GetOtpSuggestions_SameTldPlusOneSubframe_UsesTargetFieldOriginForGmailOtpRetriever) {
+  OtpManagerImpl otp_manager(autofill_manager(), &sms_otp_service_);
+  const FormStructure* form = AddFormWithOtpField(
+      /*field_origin=*/url::Origin::Create(GURL("https://sub.example.test")),
+      /*main_frame_origin=*/url::Origin::Create(GURL("https://example.test")));
+  ASSERT_TRUE(form);
+  one_time_tokens::FakeGmailOtpService& service = SetUpGmailOtpRetrieval();
+
+  EXPECT_CALL(otp_phish_guard_delegate(),
+              StartOtpPhishGuardCheck(form->field(0)->host_frame(), _))
+      .WillOnce(RunOnceCallback<1>(/*is_phishing=*/false));
+  base::test::TestFuture<std::vector<one_time_tokens::OneTimeToken>> future;
+  otp_manager.GetOtpSuggestions(*form, *form->field(0), future.GetCallback());
+
+  service.ProcessCallbacks(one_time_tokens::OneTimeToken(
+      one_time_tokens::OneTimeTokenType::kGmail, "654321",
+      base::TimeTicks::Now(), "otp@sub.example.test"));
+  EXPECT_THAT(
+      future.Get(),
+      ElementsAre(Property(&one_time_tokens::OneTimeToken::value, "654321")));
+}
+
+// Tests that submitting an OTP form stops any in-flight `GmailOtpRetriever`,
+// clears the cached Gmail OTP, and resets proactive trigger deduplication state
+// so stale tokens are not served in SPA flows.
+TEST_F(OtpManagerImplTest,
+       OnAfterFormSubmitted_OtpForm_ClearsCachedGmailOtpAndStopsRetriever) {
+  SetUpGmailOtpRetrieval();
+  OtpManagerImpl otp_manager(autofill_manager(), &sms_otp_service_);
+  EXPECT_CALL(otp_phish_guard_delegate(), StartOtpPhishGuardCheck)
+      .WillRepeatedly(RunOnceCallbackRepeatedly<1>(/*is_phishing=*/false));
+
+  const FormStructure* otp_form = AddFormWithOtpField();
+  ASSERT_TRUE(otp_form);
+  ASSERT_NE(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+
+  test_api(otp_manager)
+      .set_last_retrieved_gmail_otp(CreateSampleGmailOtpResult("111222").token);
+  base::test::TestFuture<std::vector<one_time_tokens::OneTimeToken>> future;
+  otp_manager.GetOtpSuggestions(*otp_form, *otp_form->field(0),
+                                future.GetCallback());
+  ASSERT_TRUE(future.Wait());
+  ASSERT_TRUE(test_api(otp_manager).SelectMostRecentToken().has_value());
+  ASSERT_EQ(test_api(otp_manager).last_triggered_otp_value(), "111222");
+
+  autofill_manager().OnFormSubmitted(otp_form->ToFormData(),
+                                     mojom::SubmissionSource::XHR_SUCCEEDED,
+                                     AutofillManagerTestApi::pass_key());
+
+  EXPECT_EQ(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_FALSE(test_api(otp_manager).SelectMostRecentToken().has_value());
+  EXPECT_TRUE(test_api(otp_manager).last_triggered_otp_value().empty());
+}
+
+// Tests that submitting an unrelated non-OTP form (whether cached or uncached)
+// while an OTP form is present in the frame does not clear the cached Gmail OTP
+// or stop an in-flight `GmailOtpRetriever`.
+TEST_F(OtpManagerImplTest,
+       OnAfterFormSubmitted_NonOtpForm_PreservesCachedGmailOtpAndRetriever) {
+  SetUpGmailOtpRetrieval();
+  OtpManagerImpl otp_manager(autofill_manager(), &sms_otp_service_);
+
+  const FormStructure* otp_form = AddFormWithOtpField();
+  const FormStructure* non_otp_form = AddFormWithFirstNameField();
+  ASSERT_TRUE(otp_form);
+  ASSERT_TRUE(non_otp_form);
+  ASSERT_NE(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+
+  test_api(otp_manager)
+      .set_last_retrieved_gmail_otp(CreateSampleGmailOtpResult("111222").token);
+  ASSERT_TRUE(test_api(otp_manager).SelectMostRecentToken().has_value());
+
+  // Submitting a cached non-OTP form must preserve the OTP form's state.
+  autofill_manager().OnFormSubmitted(non_otp_form->ToFormData(),
+                                     mojom::SubmissionSource::XHR_SUCCEEDED,
+                                     AutofillManagerTestApi::pass_key());
+  EXPECT_NE(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_THAT(
+      test_api(otp_manager).SelectMostRecentToken(),
+      Optional(Property(&one_time_tokens::OneTimeToken::value, "111222")));
+
+  // Submitting an uncached non-OTP form (e.g. a small search form) must also
+  // preserve the OTP form's state.
+  FormData uncached_form =
+      test::GetFormData({.fields = {{.label = u"Search", .name = u"q"}}});
+  ASSERT_EQ(autofill_manager().FindCachedFormById(uncached_form.global_id()),
+            nullptr);
+  autofill_manager().OnFormSubmitted(uncached_form,
+                                     mojom::SubmissionSource::XHR_SUCCEEDED,
+                                     AutofillManagerTestApi::pass_key());
+  EXPECT_NE(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_THAT(
+      test_api(otp_manager).SelectMostRecentToken(),
+      Optional(Property(&one_time_tokens::OneTimeToken::value, "111222")));
+}
+
+// Tests that `OnAfterFormsSeen` keeps the cached Gmail OTP when an unrelated
+// non-OTP form is removed while an OTP form remains, and clears the cached
+// Gmail OTP once no OTP form remains in the frame.
+TEST_F(OtpManagerImplTest,
+       OnAfterFormsSeen_RemovedForms_ClearsOnlyWhenNoOtpFormRemains) {
+  SetUpGmailOtpRetrieval();
+  OtpManagerImpl otp_manager(autofill_manager(), &sms_otp_service_);
+
+  const FormStructure* otp_form = AddFormWithOtpField();
+  const FormStructure* non_otp_form = AddFormWithFirstNameField();
+  ASSERT_TRUE(otp_form);
+  ASSERT_TRUE(non_otp_form);
+  FormGlobalId otp_form_id = otp_form->global_id();
+  FormGlobalId non_otp_form_id = non_otp_form->global_id();
+  ASSERT_NE(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+
+  test_api(otp_manager)
+      .set_last_retrieved_gmail_otp(CreateSampleGmailOtpResult("333444").token);
+  ASSERT_TRUE(test_api(otp_manager).SelectMostRecentToken().has_value());
+
+  // Removing the non-OTP form leaves `otp_form` in the frame; state is kept.
+  autofill_manager().OnFormsSeen(/*updated_forms=*/{},
+                                 /*removed_forms=*/{non_otp_form_id},
+                                 AutofillManagerTestApi::pass_key());
+  EXPECT_NE(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_THAT(
+      test_api(otp_manager).SelectMostRecentToken(),
+      Optional(Property(&one_time_tokens::OneTimeToken::value, "333444")));
+
+  // Removing the last OTP form clears the cached Gmail OTP and stops retriever.
+  autofill_manager().OnFormsSeen(/*updated_forms=*/{},
+                                 /*removed_forms=*/{otp_form_id},
+                                 AutofillManagerTestApi::pass_key());
+  EXPECT_EQ(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_FALSE(test_api(otp_manager).SelectMostRecentToken().has_value());
+}
+
+// Tests that `OnAfterFormsSeen` clears the cached Gmail OTP and stops any
+// in-flight `GmailOtpRetriever` when a cached OTP form mutates in-place into a
+// non-OTP form (`updated_forms` non-empty, `removed_forms` empty) and no other
+// OTP forms remain in the frame.
+TEST_F(OtpManagerImplTest,
+       OnAfterFormsSeen_MutatedOtpForm_ClearsWhenNoOtpFormRemains) {
+  SetUpGmailOtpRetrieval();
+  OtpManagerImpl otp_manager(autofill_manager(), &sms_otp_service_);
+
+  const FormStructure* otp_form_1 = AddFormWithOtpField();
+  const FormStructure* otp_form_2 = AddFormWithOtpField();
+  ASSERT_TRUE(otp_form_1);
+  ASSERT_TRUE(otp_form_2);
+  ASSERT_NE(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+
+  test_api(otp_manager)
+      .set_last_retrieved_gmail_otp(CreateSampleGmailOtpResult("555666").token);
+  ASSERT_TRUE(test_api(otp_manager).SelectMostRecentToken().has_value());
+
+  auto make_non_otp_mutation = [&](const FormStructure& form) {
+    FormData mutated = form.ToFormData();
+    FormData non_otp_fields = test::GetFormData({
+        .fields =
+            {
+                {.label = u"First name", .name = u"firstname"},
+                {.label = u"Last name", .name = u"lastname"},
+                {.label = u"Email", .name = u"email"},
+            },
+        .host_frame = autofill_driver().GetFrameToken(),
+    });
+    mutated.set_fields(non_otp_fields.fields());
+    return mutated;
+  };
+
+  // Mutating `otp_form_1` into a non-OTP form while `otp_form_2` remains keeps
+  // the cached Gmail OTP and in-flight retriever.
+  autofill_manager().OnFormsSeen(
+      /*updated_forms=*/{make_non_otp_mutation(*otp_form_1)},
+      /*removed_forms=*/{}, AutofillManagerTestApi::pass_key());
+  EXPECT_NE(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_THAT(
+      test_api(otp_manager).SelectMostRecentToken(),
+      Optional(Property(&one_time_tokens::OneTimeToken::value, "555666")));
+
+  // Mutating `otp_form_2` into a non-OTP form leaves no OTP forms in the frame
+  // (`removed_forms` is empty), clearing the cached Gmail OTP and retriever.
+  autofill_manager().OnFormsSeen(
+      /*updated_forms=*/{make_non_otp_mutation(*otp_form_2)},
+      /*removed_forms=*/{}, AutofillManagerTestApi::pass_key());
+  EXPECT_EQ(test_api(otp_manager).gmail_otp_retriever(), nullptr);
+  EXPECT_FALSE(test_api(otp_manager).SelectMostRecentToken().has_value());
 }
 
 }  // namespace autofill

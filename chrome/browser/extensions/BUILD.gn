@@ -516,6 +516,7 @@ source_set("extensions") {
     "//chrome/browser/download",
     "//chrome/browser/enterprise",
     "//chrome/browser/enterprise/connectors/reporting",
+    "//chrome/browser/enterprise/isolated_mode",
     "//chrome/browser/extensions:external_loader",
     "//chrome/browser/extensions/api:api_registration",
     "//chrome/browser/favicon",
@@ -1457,7 +1458,6 @@ source_set("extensions") {
         "//chrome/browser/ash/base",
         "//chrome/browser/ash/printing/print_management",
         "//chrome/browser/chromeos/extensions/printing_metrics",
-        "//chrome/browser/chromeos/printing",
         "//chrome/browser/pdf:pdf_pref_names",
         "//chrome/browser/ui/views/extensions/dialogs:print_job_confirmation_dialog",
         "//chromeos/printing",
@@ -1707,7 +1707,7 @@ static_library("test_support") {
     deps += [
       "//chrome/browser/apps/app_service",
       "//chrome/browser/ui:browser_init_state",
-      "//chrome/test:test_support_ui",
+      "//chrome/test/base:ui_test_utils",
     ]
   }
 
@@ -1769,6 +1769,7 @@ static_library("test_support") {
       "//chrome/browser/lifetime:termination_notification",
       "//chrome/browser/profiles:profile",
       "//chrome/browser/ui/tabs:tab_strip",
+      "//chrome/browser/web_applications",
       "//components/crx_file",
       "//components/safe_browsing/core/browser/db:sb_test_util",
       "//content/public/browser",
@@ -2283,8 +2284,8 @@ source_set("unit_tests") {
         "//chrome/browser/ash/printing/history",
         "//chrome/browser/ash/printing/history:test_support",
         "//chrome/browser/ash/printing/print_management",
-        "//chrome/browser/chromeos/printing:test_support",
         "//chromeos/printing",
+        "//chromeos/printing:test_support",
       ]
     }
   }
@@ -3322,7 +3323,6 @@ source_set("interactive_ui_tests") {
       "//chrome/browser/ui/extensions:test_support",
       "//chrome/browser/ui/views/extensions:extensions_toolbar_desktop",
       "//chrome/browser/ui/views/infobars",
-      "//chrome/test:test_support_ui",
       "//chrome/test/base:browser_test_waiters",
       "//components/feed:feature_list",
       "//components/infobars/content",

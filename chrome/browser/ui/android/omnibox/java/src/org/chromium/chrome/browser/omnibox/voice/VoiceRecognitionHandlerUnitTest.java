@@ -49,6 +49,7 @@ import org.chromium.base.supplier.ObservableSuppliers;
 import org.chromium.base.supplier.SettableMonotonicObservableSupplier;
 import org.chromium.base.test.BaseRobolectricTestRunner;
 import org.chromium.base.test.RobolectricUtil;
+import org.chromium.base.test.util.HistogramWatcher;
 import org.chromium.build.annotations.Nullable;
 import org.chromium.chrome.browser.omnibox.FuseboxSessionState;
 import org.chromium.chrome.browser.omnibox.LocationBarDataProvider;
@@ -110,7 +111,7 @@ public class VoiceRecognitionHandlerUnitTest {
     @Mock private PrefChangeRegistrar.Natives mPrefChangeRegistrarJni;
     @Mock private TemplateUrlService mTemplateUrlService;
     @Mock private Runnable mOnCanceled;
-    @Mock private VoicePlateIntentFactory mVoicePlateIntentFactory;
+    @Mock private VoicePlateIntegration mVoicePlateIntegration;
     @Captor private ArgumentCaptor<List<VoiceResult>> mVoiceResults;
     @Captor private ArgumentCaptor<WindowAndroid.IntentCallback> mIntentCallback;
     @Captor private ArgumentCaptor<AutocompleteInput> mInputCaptor;
@@ -128,6 +129,7 @@ public class VoiceRecognitionHandlerUnitTest {
     @Before
     public void setUp() throws InterruptedException, ExecutionException {
         VoiceRecognitionUtil.setHasRecognitionIntentHandlerForTesting(true);
+        VoicePlateIntegration.setInstanceForTesting(mVoicePlateIntegration);
         TemplateUrlServiceFactory.setInstanceForTesting(mTemplateUrlService);
         AutocompleteControllerJni.setInstanceForTesting(mAutocompleteControllerJniMock);
         lenient()
@@ -161,8 +163,7 @@ public class VoiceRecognitionHandlerUnitTest {
                         mAutocompleteCoordinator,
                         mWindowAndroid,
                         mProfileSupplier,
-                        mIntentHandler,
-                        mVoicePlateIntentFactory);
+                        mIntentHandler);
         mHandler.addObserver(mObserver);
 
         mWindowAndroid.setAndroidPermissionDelegate(mPermissionDelegate);
@@ -230,11 +231,10 @@ public class VoiceRecognitionHandlerUnitTest {
                 .showCancelableIntent(any(Intent.class), mIntentCallback.capture(), any());
     }
 
-    /** Makes the Voice Plate intent factory report the request as eligible for the Voice Plate. */
+    /** Makes the Voice Plate integration report the request as eligible for the Voice Plate. */
     private void enableVoicePlate() {
-        doReturn(mVoicePlateIntent)
-                .when(mVoicePlateIntentFactory)
-                .createIntent(any(), any(), anyInt());
+        doReturn(true).when(mVoicePlateIntegration).isEligible(any());
+        doReturn(mVoicePlateIntent).when(mVoicePlateIntegration).createIntent(any(), any());
     }
 
     @Test
@@ -415,8 +415,9 @@ public class VoiceRecognitionHandlerUnitTest {
     }
 
     @Test
-    public void testVoicePlate_passesProfileAndSourceToFactory() {
+    public void testVoicePlate_passesProfileToIntegration() {
         mProfileSupplier.set(mProfile);
+        enableVoicePlate();
         setVoiceResult(
                 /* resultCode= */ Activity.RESULT_CANCELED,
                 /* text= */ null,
@@ -424,8 +425,8 @@ public class VoiceRecognitionHandlerUnitTest {
 
         mHandler.startVoiceRecognition(VoiceInteractionSource.NTP, mOnCanceled);
 
-        verify(mVoicePlateIntentFactory)
-                .createIntent(any(), eq(mProfile), eq(VoiceInteractionSource.NTP));
+        verify(mVoicePlateIntegration).isEligible(mProfile);
+        verify(mVoicePlateIntegration).createIntent(any(), eq(mProfile));
     }
 
     @Test
@@ -467,6 +468,52 @@ public class VoiceRecognitionHandlerUnitTest {
     }
 
     @Test
+    public void testVoicePlate_stoppedWithPartialTranscript_populatesFocusedOmnibox() {
+        mProfileSupplier.set(mProfile);
+        enableVoicePlate();
+        setVoiceResult(
+                /* resultCode= */ Activity.RESULT_OK,
+                /* text= */ "partial query",
+                /* confidence= */ 1.0f);
+        doReturn(true).when(mVoicePlateIntegration).isVoiceSearchStopped(any());
+
+        mHandler.startVoiceRecognition(VoiceInteractionSource.OMNIBOX, mOnCanceled);
+
+        verify(mOmniboxStub).beginInput(mInputCaptor.capture());
+        assertEquals("partial query", mInputCaptor.getValue().getUserText());
+        verify(mOmniboxStub, never()).loadUrlFromVoice(any());
+        verify(mOnCanceled, never()).run();
+    }
+
+    @Test
+    public void testVoicePlate_stoppedWithEmptyTranscript_treatsAsCanceled() {
+        mProfileSupplier.set(mProfile);
+        enableVoicePlate();
+        setVoiceResult(
+                /* resultCode= */ Activity.RESULT_OK, /* text= */ "", /* confidence= */ 1.0f);
+        doReturn(true).when(mVoicePlateIntegration).isVoiceSearchStopped(any());
+
+        mHandler.startVoiceRecognition(VoiceInteractionSource.OMNIBOX, mOnCanceled);
+
+        verify(mOnCanceled).run();
+        verify(mIntentHandler).recordVoiceSearchResult(false);
+        verifyNoInteractions(mOmniboxStub);
+    }
+
+    @Test
+    public void testCallback_recordsWordCountHistogram() {
+        setVoiceResult(
+                /* resultCode= */ Activity.RESULT_OK,
+                /* text= */ "  weather   in   mountain view  ",
+                /* confidence= */ 1.0f);
+
+        try (var watcher =
+                HistogramWatcher.newSingleRecordWatcher("Omnibox.VoiceSearch.WordCount", 4)) {
+            mHandler.startVoiceRecognition(VoiceInteractionSource.OMNIBOX, mOnCanceled);
+        }
+    }
+
+    @Test
     public void testParseResults_ForcedConfidence_IgnoresScores() {
         var bundle = new Bundle();
         bundle.putStringArrayList(
@@ -474,7 +521,7 @@ public class VoiceRecognitionHandlerUnitTest {
 
         List<VoiceResult> results =
                 VoiceRecognitionIntentHandler.convertBundleToVoiceResults(
-                        bundle, /* forceHighConfidence= */ true);
+                        bundle, /* forcedConfidence= */ 1.0f);
 
         RecognitionTestHelper.assertVoiceResultsAreEqual(
                 results, new String[] {"a", "b"}, new float[] {1.0f, 1.0f});
@@ -493,6 +540,35 @@ public class VoiceRecognitionHandlerUnitTest {
         verify(mOnCanceled).run();
         verify(mIntentHandler).recordVoiceSearchDismissedEvent(eq(VoiceInteractionSource.OMNIBOX));
         verifyNoInteractions(mOmniboxStub);
+    }
+
+    @Test
+    public void testVoicePlate_serviceRefused_fallsBackToSystemRecognizer() {
+        enableVoicePlate();
+        setVoiceResult(
+                /* resultCode= */ Activity.RESULT_OK, /* text= */ "testing", /* confidence= */ 0.f);
+        var refusedData = new Intent();
+        doReturn(true)
+                .when(mVoicePlateIntegration)
+                .isServiceRefused(Activity.RESULT_CANCELED, refusedData);
+        doAnswer(
+                        inv -> {
+                            WindowAndroid.IntentCallback cb = inv.getArgument(1);
+                            cb.onIntentCompleted(Activity.RESULT_CANCELED, refusedData);
+                            return 0;
+                        })
+                .when(mWindowAndroid)
+                .showCancelableIntent(eq(mVoicePlateIntent), any(), any());
+
+        mHandler.startVoiceRecognition(VoiceInteractionSource.OMNIBOX, mOnCanceled);
+
+        verify(mWindowAndroid, times(2))
+                .showCancelableIntent(mIntentCaptor.capture(), any(), any());
+        assertEquals(mVoicePlateIntent, mIntentCaptor.getAllValues().get(0));
+        assertNull(mIntentCaptor.getAllValues().get(1).getComponent());
+        verify(mIntentHandler, never()).recordVoiceSearchDismissedEvent(anyInt());
+        verify(mOmniboxStub).beginInput(any());
+        verify(mOnCanceled, never()).run();
     }
 
     @Test
@@ -656,7 +732,7 @@ public class VoiceRecognitionHandlerUnitTest {
     public void testParseResults_EmptyBundle() {
         assertNull(
                 VoiceRecognitionIntentHandler.convertBundleToVoiceResults(
-                        new Bundle(), /* forceHighConfidence= */ false));
+                        new Bundle(), /* forcedConfidence= */ null));
     }
 
     @Test
@@ -665,12 +741,12 @@ public class VoiceRecognitionHandlerUnitTest {
                 VoiceRecognitionIntentHandler.convertBundleToVoiceResults(
                         RecognitionTestHelper.createPlaceholderBundle(
                                 new String[] {"blah"}, new float[] {0f, 1f}),
-                        /* forceHighConfidence= */ false));
+                        /* forcedConfidence= */ null));
         assertNull(
                 VoiceRecognitionIntentHandler.convertBundleToVoiceResults(
                         RecognitionTestHelper.createPlaceholderBundle(
                                 new String[] {"blah", "foo"}, new float[] {7f}),
-                        /* forceHighConfidence= */ false));
+                        /* forcedConfidence= */ null));
     }
 
     @Test
@@ -681,7 +757,7 @@ public class VoiceRecognitionHandlerUnitTest {
         List<VoiceResult> results =
                 VoiceRecognitionIntentHandler.convertBundleToVoiceResults(
                         RecognitionTestHelper.createPlaceholderBundle(texts, confidences),
-                        /* forceHighConfidence= */ false);
+                        /* forcedConfidence= */ null);
         assertEquals(3, results.size());
         RecognitionTestHelper.assertVoiceResultsAreEqual(results, texts, confidences);
     }
@@ -699,7 +775,7 @@ public class VoiceRecognitionHandlerUnitTest {
         List<VoiceResult> rawResults =
                 VoiceRecognitionIntentHandler.convertBundleToVoiceResults(
                         RecognitionTestHelper.createPlaceholderBundle(texts, confidences),
-                        /* forceHighConfidence= */ false);
+                        /* forcedConfidence= */ null);
 
         mHandler.handleTranscriptionResult(rawResults);
 

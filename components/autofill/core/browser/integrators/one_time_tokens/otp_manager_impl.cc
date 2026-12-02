@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "base/command_line.h"
+#include "base/containers/span.h"
 #include "base/functional/bind.h"
 #include "base/memory/weak_ptr.h"
 #include "base/metrics/histogram_functions.h"
@@ -35,11 +36,14 @@
 #include "components/autofill/core/common/autofill_internals/log_message.h"
 #include "components/autofill/core/common/autofill_internals/logging_scope.h"
 #include "components/autofill/core/common/autofill_prefs.h"
+#include "components/autofill/core/common/form_data.h"
 #include "components/autofill/core/common/form_field_data.h"
 #include "components/autofill/core/common/logging/log_buffer.h"
 #include "components/autofill/core/common/logging/log_macros.h"
 #include "components/autofill/core/common/unique_ids.h"
 #include "components/one_time_tokens/core/browser/gmail_otp_backend.h"
+#include "components/one_time_tokens/core/browser/gmail_otp_retriever.h"
+#include "components/one_time_tokens/core/browser/gmail_otp_service.h"
 #include "components/one_time_tokens/core/browser/one_time_token.h"
 #include "components/one_time_tokens/core/browser/one_time_token_retrieval_error.h"
 #include "components/one_time_tokens/core/browser/one_time_token_type.h"
@@ -146,7 +150,7 @@ void OtpManagerImpl::GetRecentOtpsAndRenewSubscription() {
     }
   }
 
-  // Gmail OTPs are retrieved from the `GmailOtpBackend` via
+  // Gmail OTPs are retrieved from the `GmailOtpService` via
   // `GmailOtpRetriever` (verifying domain affiliation against the frame
   // origin). Therefore, only SMS OTPs are taken from the `SmsOtpService`
   // and any unverified Gmail OTPs returned by it are dropped.
@@ -196,28 +200,43 @@ void OtpManagerImpl::MaybeRetrieveGmailOtp() {
 
   affiliations::AffiliationService* affiliation_service =
       owner_->client().GetAffiliationService();
-  one_time_tokens::GmailOtpBackend* gmail_otp_backend =
-      owner_->client().GetGmailOtpBackend();
+  one_time_tokens::GmailOtpService* gmail_otp_service =
+      owner_->client().GetGmailOtpService();
   if (std::optional<OneTimeToken> token = SelectMostRecentToken();
-      affiliation_service && gmail_otp_backend &&
-      (!token || token->value().empty()) && UserOptedIntoGmailOtpFilling()) {
+      affiliation_service && gmail_otp_service &&
+      gmail_otp_service->GetBackend() && (!token || token->value().empty()) &&
+      UserOptedIntoGmailOtpFilling()) {
     auto checker = std::make_unique<affiliations::DomainRelationChecker>(
         *affiliation_service);
+    // On form detection or opt-in, this fetch can start while a non-OTP field
+    // (e.g. the email field) has focus. `GetTargetOtpField()` returns null
+    // then, so fall back to the first OTP field and match senders against its
+    // origin. The OTP is cached and offered once the user focuses that field.
+    const AutofillField* target_field = GetTargetOtpField();
+    if (!target_field) {
+      target_field = FirstEligibleOtpField(*owner_).autofill_field;
+    }
     const url::Origin frame_origin =
-        owner_->client().GetLastCommittedPrimaryMainFrameOrigin();
+        (target_field && !target_field->origin().opaque())
+            ? target_field->origin()
+            : owner_->client().GetLastCommittedPrimaryMainFrameOrigin();
     gmail_otp_retriever_ = one_time_tokens::GmailOtpRetriever::CreateAndStart(
-        *gmail_otp_backend, std::move(checker), frame_origin,
+        *gmail_otp_service->GetBackend(), std::move(checker), frame_origin,
         /*allow_psl_matching=*/true,
         base::BindOnce(&OtpManagerImpl::OnGmailOtpRetrieved,
                        weak_ptr_factory_.GetWeakPtr()));
   }
 }
 
+void OtpManagerImpl::ClearGmailOtpState() {
+  gmail_otp_retriever_.reset();
+  last_retrieved_gmail_otp_.reset();
+  last_triggered_otp_value_.clear();
+}
+
 void OtpManagerImpl::OnGmailOtpFillingEnabledPrefChanged() {
   if (!UserOptedIntoGmailOtpFilling()) {
-    gmail_otp_retriever_.reset();
-    last_retrieved_gmail_otp_.reset();
-    last_triggered_otp_value_.clear();
+    ClearGmailOtpState();
     return;
   }
   if (!sms_otp_service_ || owner_->driver().IsEmbedded() ||
@@ -316,6 +335,27 @@ void OtpManagerImpl::OnBeforeFocusOnNonFormField(AutofillManager& manager) {
   }
 }
 
+void OtpManagerImpl::OnAfterFormsSeen(
+    AutofillManager& manager,
+    base::span<const FormGlobalId> updated_forms,
+    base::span<const FormGlobalId> removed_forms) {
+  if (removed_forms.empty() && updated_forms.empty()) {
+    return;
+  }
+  if (!HasOtpForm(manager)) {
+    ClearGmailOtpState();
+  }
+}
+
+void OtpManagerImpl::OnAfterFormSubmitted(AutofillManager& manager,
+                                          const FormData& form) {
+  const FormStructure* form_structure =
+      manager.FindCachedFormById(form.global_id());
+  if (form_structure && OtpFieldDetector::IsOtpForm(*form_structure)) {
+    ClearGmailOtpState();
+  }
+}
+
 // Verifies preconditions (OTP field presence, user consent, no existing input,
 // etc.) and starts an asynchronous Gmail OTP retrieval for the target field's
 // origin.
@@ -361,12 +401,13 @@ void OtpManagerImpl::OnTickleReceived() {
 
   affiliations::AffiliationService* affiliation_service =
       owner_->client().GetAffiliationService();
-  one_time_tokens::GmailOtpBackend* gmail_otp_backend =
-      owner_->client().GetGmailOtpBackend();
-  if (!affiliation_service || !gmail_otp_backend) {
+  one_time_tokens::GmailOtpService* gmail_otp_service =
+      owner_->client().GetGmailOtpService();
+  if (!affiliation_service || !gmail_otp_service ||
+      !gmail_otp_service->GetBackend()) {
     LOG_AF(owner_->client().GetCurrentLogManager())
         << LoggingScope::kOneTimeTokens
-        << "OTP tickle received but AffiliationService or GmailOtpBackend is "
+        << "OTP tickle received but AffiliationService or GmailOtpService is "
            "missing. Skipping payload fetch.";
     return;
   }
@@ -381,7 +422,7 @@ void OtpManagerImpl::OnTickleReceived() {
           ? owner_->client().GetLastCommittedPrimaryMainFrameOrigin()
           : target_field->origin();
   gmail_otp_retriever_ = one_time_tokens::GmailOtpRetriever::CreateAndStart(
-      *gmail_otp_backend, std::move(checker), frame_origin,
+      *gmail_otp_service->GetBackend(), std::move(checker), frame_origin,
       /*allow_psl_matching=*/true,
       base::BindOnce(&OtpManagerImpl::OnGmailOtpRetrieved,
                      weak_ptr_factory_.GetWeakPtr()));
@@ -390,15 +431,8 @@ void OtpManagerImpl::OnTickleReceived() {
 void OtpManagerImpl::OnGmailOtpRetrieved(
     base::expected<one_time_tokens::GmailOtpRetriever::Result,
                    OneTimeTokenRetrievalError> result) {
-  if (gmail_otp_retriever_) {
-    // OnGmailOtpRetrieved is invoked as a callback by gmail_otp_retriever_
-    // which means that gmail_otp_retriever_ is still on call stack at this
-    // point.
-    // Its deletion has to happen later, so we have to post a task instead of
-    // deleting it right here.
-    base::SequencedTaskRunner::GetCurrentDefault()->DeleteSoon(
-        FROM_HERE, std::move(gmail_otp_retriever_));
-  }
+  base::SequencedTaskRunner::GetCurrentDefault()->DeleteSoon(
+      FROM_HERE, std::move(gmail_otp_retriever_));
   // TODO(crbug.com/556170395): figure out correct behaviour for cases when OTP
   // values are absent, or fetching resulted in an error. Running the callback
   // right here has a potential of breaking the case when the page is actually

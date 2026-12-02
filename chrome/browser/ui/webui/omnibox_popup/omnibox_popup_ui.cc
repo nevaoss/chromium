@@ -295,7 +295,7 @@ OmniboxPopupUI::OmniboxPopupUI(content::WebUI* web_ui)
 
   int default_resource = IDR_OMNIBOX_POPUP_OMNIBOX_POPUP_HTML;
   if (omnibox::internal::IsWebUIOmniboxFullPopupEnabled()) {
-    default_resource = IDR_OMNIBOX_POPUP_OMNIBOX_POPUP_FULL_HTML;
+    default_resource = IDR_OMNIBOX_POPUP_FULL_OMNIBOX_POPUP_FULL_HTML;
     // Serves layout_constants_v<N>.css, which the full popup links from its
     // <head>.
     WebUIToolbarLayoutCssHelper::SetAsRequestFilter(source);
@@ -511,6 +511,9 @@ void OmniboxPopupUI::CreatePageHandler(
                           base::Unretained(this)),
       base::BindRepeating(&OmniboxPopupUI::ClearContextualSessionHandle,
                           base::Unretained(this)));
+  if (omnibox::IsDynamicAimFulfillmentEnabledForOmnibox()) {
+    composebox_handler_->OptInToDynamicAimFulfillment();
+  }
 
   // If presenter delegate is connected, set the delegate in the handler so the
   // handler can notify the delegate when there are embedded permissions prompt
@@ -638,4 +641,14 @@ void OmniboxPopupUI::AttachToWindow(OmniboxController* omnibox_controller) {
     static_cast<OmniboxComposeboxHandler*>(composebox_handler_.get())
         ->AttachToOmniboxController(omnibox_controller);
   }
+}
+
+bool OmniboxPopupUI::CanMoveToAnotherWindow() const {
+  if (popup_aim_handler_ && popup_aim_handler_->preserve_context_on_close()) {
+    return false;
+  }
+  if (omnibox_handler_ && omnibox_handler_->IsDriveUploadPending()) {
+    return false;
+  }
+  return !composebox_handler_ || !composebox_handler_->IsDriveUploadPending();
 }

@@ -54,6 +54,71 @@ crbug.com/523267238 SmokeTestCase/testFlakyCrashMethod [ Pass Crash ]
 crbug.com/523267238 SmokeTestCase/testFlakyPassingMethod [ Pass Failure ]
 crbug.com/523267238 SmokeTestCase/testFlakyCrashPassingMethod [ Pass Crash ]
 
+# Migrated from in-source test disable annotations: bookmarks, browser_view,
+# dialogs, history.
+crbug.com/40210654 BookmarksEntriesTestCase/testBookmarksSyncInMultiwindow [ Pass Failure ]
+crbug.com/40210654 [ iPad Simulator ] BookmarksEntriesTestCase/testBookmarksSyncInMultiwindow [ Failure ]
+crbug.com/362621166 BrowserViewControllerTestCase/testJavaScriptInOmnibox [ Pass Failure ]
+crbug.com/362621166 [ Simulator ] BrowserViewControllerTestCase/testJavaScriptInOmnibox [ Failure ]
+crbug.com/40182086 JavaScriptDialogTestCase/testShowJavaScriptBehindSettings [ Pass Failure ]
+crbug.com/40182086 [ Simulator ] JavaScriptDialogTestCase/testShowJavaScriptBehindSettings [ Failure ]
+crbug.com/493894843 HistorySystemTestCase/testEmptyState [ Pass Failure ]
+crbug.com/446382453 HistorySystemTestCase/testHistorySyncInMultiwindow [ Pass Failure ]
+crbug.com/446382453 [ iPad Simulator ] HistorySystemTestCase/testHistorySyncInMultiwindow [ Failure ]
+
+# Migrated from in-source test disable annotations: manage_sync.
+crbug.com/512422445 ManageSyncSettingsTestCase/testShowingUnifiedAccountSettings [ Pass Failure ]
+crbug.com/512422445 ManageSyncSettingsTestCase/testUnsyncedDataDialogShowsInCaseOfUnsyncedPasswords [ Pass Failure ]
+# Fails on iPhone devices and simulators.
+crbug.com/41494658 [ iPhone ] ManageSyncSettingsTestCase/testUnsyncedDataDialogShowsInCaseOfUnsyncedReadingListEntry [ Skip ]
+crbug.com/512422445 ManageSyncSettingsTestCase/testCancelSigningOutFromUnsyncedDataDialogInCaseOfUnsyncedBookmarks [ Pass Failure ]
+crbug.com/512422445 ManageSyncSettingsTestCase/testDeleteAndSignOutFromUnsyncedDataDialogInCaseOfUnsyncedBookmarks [ Pass Failure ]
+crbug.com/512422445 ManageSyncSettingsTestCase/testDataTypeSettingsDoNotCarryOverDifferentAccounts [ Pass Failure ]
+crbug.com/512422445 ManageSyncSettingsTestCase/testDataTypeSettingsAreClearedOnAccountRemoval [ Pass Failure ]
+crbug.com/512421615 ManageSyncSettingsTestCase/testAccountSettingsWithSyncTypesListDisabled [ Pass Failure ]
+crbug.com/512422445 ManageSyncSettingsTestCase/testAccountSettingsWithSyncTypesListDisabledLifted [ Pass Failure ]
+crbug.com/512422367 ManageSyncSettingsTestCase/testAccountSettingsWithSyncTypesListDisabledAppliedDynamically [ Pass Failure ]
+crbug.com/512422445 ManageSyncSettingsTestCase/testAccountSettingsWithSyncDisabled [ Pass Failure ]
+crbug.com/512422445 ManageSyncSettingsTestCase/testAccountSettingsWithSyncDisabledLifted [ Pass Failure ]
+crbug.com/512422445 ManageSyncSettingsTestCase/testAccountSettingsWithSyncDisabledAppliedDynamically [ Pass Failure ]
+crbug.com/512422367 ManageSyncSettingsTestCase/testAccountSettingsWithError [ Pass Failure ]
+crbug.com/512422367 ManageSyncSettingsTestCase/testAccountSettingsWithHistoryAndTabsDisabledByPolicy [ Pass Failure ]
+crbug.com/512422445 ManageSyncSettingsTestCase/testAccountSettingsWithHistoryDisabledByPolicy [ Pass Failure ]
+crbug.com/512420798 ManageSyncSettingsTestCase/testAccountSettingsWithTabsDisabledByPolicy [ Pass Failure ]
+crbug.com/512422445 ManageSyncSettingsTestCase/testAccountSettingsWithRemoteSignout [ Pass Failure ]
+crbug.com/512424244 ManageSyncSettingsTestCase/testBulkUploadDescriptionTextForPasswords [ Pass Failure ]
+crbug.com/512422445 ManageSyncSettingsTestCase/testBulkUploadDescriptionTextForBookmarks [ Pass Failure ]
+crbug.com/512422445 ManageSyncSettingsTestCase/testBulkUploadDescriptionTextForReadingList [ Pass Failure ]
+crbug.com/512422445 ManageSyncSettingsTestCase/testDeCouplingOfAddressAndPaymentToggles [ Pass Failure ]
+crbug.com/512422445 ManageSyncSettingsTestCase/testAccountSettingsWithErrorDismissed [ Pass Failure ]
+crbug.com/512422445 ManageSyncSettingsTestCase/testErrorViewFromAccountSettingsDismissed [ Pass Failure ]
+crbug.com/512422445 ManageSyncSettingsTestCase/testAccountSettingsAndEncryptionDismissed [ Pass Failure ]
+crbug.com/512422445 ManageSyncSettingsTestCase/testRememberCustomPassphraseAfterSignout [ Pass Failure ]
+crbug.com/512422445 ManageSyncSettingsTestCase/testPersonalizeGoogleServicesSettingsDismissedOnSignOut [ Pass Failure ]
+crbug.com/512422367 ManageSyncSettingsTestCase/testSwitchAccountFromAccountMenu [ Pass Failure ]
+crbug.com/512422445 ManageSyncSettingsTestCase/testSignOutFromAccountFromAccountMenu [ Pass Failure ]
+crbug.com/512422445 ManageSyncSettingsTestCase/testManageAccountsRemoveManagedAccount [ Pass Failure ]
+crbug.com/512422445 ManageSyncSettingsTestCase/testSwitchToManagedAccountFromAccountMenu [ Pass Failure ]
+
+# Migrated from in-source test disable annotations: reader_mode.
+crbug.com/481633359 [ Device ] ReaderModeTestCase/testUpdateReaderModeFont [ Pass Failure ]
+crbug.com/481633359 [ Device ] ReaderModeTestCase/testTapReaderModeChipShowsOptionsView [ Pass Failure ]
+crbug.com/481633359 [ Device ] ReaderModeTestCase/testChangeReaderModeFontSizeFromOptionsView [ Pass Failure ]
+crbug.com/481633359 [ Device ] ReaderModeTestCase/testChangeReaderModeThemeFromOptionsView [ Pass Failure ]
+crbug.com/481633359 [ Device ] ReaderModeTestCase/testTapCloseButtonInOptionsView [ Pass Failure ]
+crbug.com/481633359 [ Device ] ReaderModeTestCase/testTapTurnOffButtonInOptionsView [ Pass Failure ]
+crbug.com/481633359 [ Device ] ReaderModeTestCase/testTapOutsideOptionsViewDismissesIt [ Pass Failure ]
+crbug.com/481633359 [ Device ] ReaderModeTestCase/testSampleContextualChipVisibleInReaderMode [ Pass Failure ]
+
+# Migrated from in-source test disable annotations: supervised_user.
+crbug.com/476358542 SupervisedUserWithParentalControlsTestCase/testSupervisedUserSignedOutOnPolicyChange [ Pass Failure ]
+crbug.com/435140688 [ Device ] SupervisedUserWithParentalControlsTestCase/testSupervisedUserInterstitialOnBackButton [ Pass Failure ]
+crbug.com/435140688 [ Device ] SupervisedUserWithParentalControlsTestCase/testSupervisedUserURLFilteringReloadsOnlyRealizedExistingWebStates [ Pass Failure ]
+crbug.com/435140688 [ Device ] SupervisedUserWithParentalControlsTestCase/testSupervisedUserWithAllowAllFilteringIsBlockedOnURLBlockListing [ Pass Failure ]
+crbug.com/435140688 [ Device ] SupervisedUserWithParentalControlsTestCase/testSupervisedUserWithOnlyAllowCertainSitesFilteringIsBlockedOnFilterChange [ Pass Failure ]
+crbug.com/435140688 [ Device ] SupervisedUserWithParentalControlsTestCase/testSupervisedUserWithAllowAllSitesFilteringIsUnblockedOnFilterChange [ Pass Failure ]
+crbug.com/435140688 [ Device ] SupervisedUserWithParentalControlsTestCase/testSupervisedUserInterstitialOnLocalApprovalRequestFromWaitingScreen [ Pass Failure ]
+
 # Gardening surpression 2026-07-09
 crbug.com/533057223 [ iPad ] SigninCoordinatorTestCase/testSyncOnWhenPassphraseIntroducedAfterSignIn [ Pass Failure ]
 crbug.com/533075931 [ iOS18 iOS26 iPad Simulator ] GeminiCopresenceTestCase/testConversationPersistenceOnSignOut [ Pass Failure ]
@@ -148,7 +213,6 @@ crbug.com/497637049 [ iPad Device ] PictureInPictureTestCase/testDefaultBrowserS
 crbug.com/565776423 [ Device ] DownloadManagerTestCase/testDownloadWarnProceedWhenDownloadProtectionEnabled [ Pass Failure ]
 crbug.com/565777195 [ iPad ] TabGroupsTestCase/testCreateGroupFromTabInAnotherWindow [ Pass Failure ]
 crbug.com/565792499 PasswordControllerEGTest/testLoginEventReported [ Pass Failure Skip Crash ]
-crbug.com/565748739 [ iOS27 iPad ] GeminiFirstRunTestCase/testVisualRichFRECarouselNavigation [ Pass Failure ]
 crbug.com/565749273 GeminiAppSwitchingTestCase/testAppSwitchingAISummarizationFloatyNotInvoked [ Pass Failure ]
 crbug.com/565749273 [ iOS26 iPad Device ] GeminiCopresenceTestCase/testConversationPersistenceOnSignOut [ Pass Failure ]
 crbug.com/565749273 GeminiCopresenceTestCase/testOpenAppsActivityFromToolbar [ Pass Failure ]
@@ -176,7 +240,6 @@ crbug.com/567546565 [ Device ] WindowOpenByDOMTestCase/testLinkWithBlankTargetMu
 crbug.com/538053103 SendTabToSelfCoordinatorAutoOpenTestCase/testTabCardLabelPersistsAcrossRelaunch [ Pass Failure ]
 crbug.com/557196796 [ Simulator ] FileUploadPanelTestCase/testDriveFilePickerFromContextMenu [ Pass Failure ]
 crbug.com/556653764 [ Simulator ] HistoryUITestCase/testContextMenuRepeatedShare [ Pass Failure ]
-crbug.com/568359121 [ iPhone Simulator ] AccountMenuTestCase/testSwitch [ Pass Failure ]
 crbug.com/568359962 [ iPhone Simulator ] AdaptiveToolbarBottomOmniboxTestCase/testTapLocationBarAboveTheKeyboardForVoiceOver [ Pass Failure ]
 crbug.com/568360510 [ iPad Simulator ] ContentSuggestionsTestCase/testMagicStackCompactedSetUpListCompleteAllItems [ Pass Failure ]
 crbug.com/568360452 [ iPad Simulator ] PasswordManagerDetailsTestCase/testShowHidePassword [ Pass Failure ]
@@ -219,11 +282,6 @@ crbug.com/565749273 GeminiAppSwitchingTestCase/testAppSwitchingAISummarizationFl
 crbug.com/573145552 [ Simulator ] AutofillEditCreditCardCvcMetricTestCase/testMetricCvcLeftBlank [ Pass Failure ]
 crbug.com/573145112 [ Simulator ] AutofillCreditCardSettingsTestCase/testToolbarDeleteButtonWithAddPaymentMethodFeatureEnabled [ Pass Failure ]
 
-# Gardening suppression 2026-10-14
-crbug.com/573630697 GeminiFirstRunTestCase/testAcceptPromoAndConsent [ Skip ]
-crbug.com/573630697 GeminiFirstRunTestCase/testLightweightConvenienceFREAcceptConsent [ Skip ]
-crbug.com/573630697 GeminiFirstRunTestCase/testVisualRichFREAcceptConsent [ Skip ]
-
 # Gardening suppression 2026-10-15
 crbug.com/573994066 [ Device ] TracingTestCase/testStartupTracing [ Skip ]
 crbug.com/573995191 TabGridTestCase/testHistorySuggestedActionInRegularTabsSearch [ Pass Failure ]
@@ -239,7 +297,7 @@ crbug.com/575489612 [ iPhone Simulator ] AutofillAIEGTest/testSavePassportForm [
 crbug.com/575489890 AutofillProfileSettingsTestCase/testDoneButtonByRequirementsOfCountries [ Pass Failure ]
 
 # Gardening suppression 2026-10-26
-crbug.com/556601479 [ iPhone Simulator ] PolicyUIMojoEnabledTestCase/testPolicyPageManagedWithCBCM [ Pass Failure ]
+crbug.com/556601479 [ Simulator ] PolicyUIMojoEnabledTestCase/testPolicyPageManagedWithCBCM [ Pass Failure ]
 crbug.com/578110413 SaveCardInfobarEGTest/testSaveCardBottomSheetShowsLoadingAndConfirmationAfterAcceptPushed [ Pass Failure ]
 
 # Gardening suppression 2026-10-28
@@ -257,4 +315,18 @@ crbug.com/579112740 [ Simulator ] BrowserEditMenuHandlerTestCase/testUnitMenu [ 
 crbug.com/579253465 [ Simulator ] BrowserEditMenuHandlerTestCase/testBasicMenu [ Pass Failure ]
 crbug.com/579499405 [ iPhone Simulator ] BrowserEditMenuHandlerTestCase/testPhoneMenu [ Pass Failure ]
 crbug.com/579570304 GeminiExplainWithGeminiTestCase/testExplainWithGeminiSignedOut [ Pass Failure ]
-crbug.com/572662973 [ Device ] GeminiAppSwitchingTestCase/testAppSwitchingAISummarizationMismatchedAccountSnackbar [ Pass Failure ]
+
+# Gardening suppression 2026-11-02
+crbug.com/578500873 GeminiCopresenceTestCase/testFloatyHiddenWhenOmniboxFocused [ Pass Failure ]
+crbug.com/579456339 [ Simulator ] BrowserEditMenuHandlerTestCase/testEmailMenu [ Pass Failure ]
+
+# Gardening suppression 2026-11-03
+crbug.com/581352992 [ Device ] KeyboardCommandsTestCase/testKeyboardCommandsRegistered_MultiWindow [ Pass Failure ]
+crbug.com/581352992 [ Device ] KeyboardCommandsTestCase/testWebViewIsFirstResponderUponKeyPress [ Pass Failure ]
+crbug.com/581349540 [ Device ] PageInfoTestCase/testShowTwoAccessiblePermissionsInPageInfo [ Pass Failure ]
+crbug.com/573762988 [ Simulator ] PolicyUIMojoDisabledTestCase/testPolicyPageManagedWithCBCM [ Pass Failure ]
+
+# Gardening suppression 2026-11-04
+crbug.com/581806739 [ Simulator ] FileUploadPanelTestCase/testPhotoPickerMultipleSelection [ Pass Failure ]
+crbug.com/581840364 [ Simulator ] FormInputAccessoryEGTest/testFillCreditCardFieldsOnForm_UserEdited [ Pass Failure ]
+crbug.com/447098101 BlockPopupsTestCase/testSettingsPageWithExceptions [ Pass Failure ]

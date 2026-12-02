@@ -139,7 +139,6 @@ mojom("mojom_platform") {
     "forms/form_control_type.mojom",
     "frame/policy_container.mojom",
     "geolocation/geolocation_service.mojom",
-    "haptics/haptics.mojom",
     "hid/hid.mojom",
     "hyphenation/hyphenation.mojom",
     "idle/idle_manager.mojom",
@@ -919,16 +918,6 @@ mojom("mojom_platform") {
 
   # Don't scramble message IDs so they are redistributable to external tests.
   scramble_message_ids = false
-}
-
-if (is_android) {
-  # "mojom_platform" no longer generates Java bindings; the mojom files that are
-  # needed from Java live in "android_mojo_bindings" instead.
-  # TODO(crbug.com/579031069): Remove this alias once //clank depends on
-  # :android_mojo_bindings_java instead of :mojom_platform_java.
-  java_group("mojom_platform_java") {
-    deps = [ ":android_mojo_bindings_java" ]
-  }
 }
 
 # Kept separate from "mojom_platform" because the Java bindings are

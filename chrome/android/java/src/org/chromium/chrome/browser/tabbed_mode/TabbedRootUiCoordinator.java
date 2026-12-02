@@ -108,7 +108,6 @@ import org.chromium.chrome.browser.data_sharing.DataSharingTabManager;
 import org.chromium.chrome.browser.data_sharing.InstantMessageDelegateFactory;
 import org.chromium.chrome.browser.data_sharing.InstantMessageDelegateImpl;
 import org.chromium.chrome.browser.desktop_site.DesktopSiteSettingsIphController;
-import org.chromium.chrome.browser.dom_distiller.ReaderModeIphController;
 import org.chromium.chrome.browser.dragdrop.ChromeTabbedOnDragListener;
 import org.chromium.chrome.browser.ephemeraltab.EphemeralTabCoordinator;
 import org.chromium.chrome.browser.extensions.ExtensionsUrlOverrideRegistryManagerFactory;
@@ -186,6 +185,7 @@ import org.chromium.chrome.browser.read_later.ReadLaterIphController;
 import org.chromium.chrome.browser.readaloud.ReadAloudController;
 import org.chromium.chrome.browser.readaloud.ReadAloudIphController;
 import org.chromium.chrome.browser.readaloud.ReadAloudMetrics.ReasonForStoppingPlayback;
+import org.chromium.chrome.browser.reader_mode.ReaderModeIphController;
 import org.chromium.chrome.browser.safe_browsing.AdvancedProtectionCoordinator;
 import org.chromium.chrome.browser.search_engines.choice_screen.ChoiceDialogCoordinator;
 import org.chromium.chrome.browser.selection.ChromeSelectionDropdownMenuDelegate;
@@ -203,6 +203,7 @@ import org.chromium.chrome.browser.tab.RequestDesktopUtils;
 import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.chrome.browser.tab.TabAssociatedApp;
 import org.chromium.chrome.browser.tab.TabFavicon;
+import org.chromium.chrome.browser.tab.TabLaunchType;
 import org.chromium.chrome.browser.tab.TabSelectionType;
 import org.chromium.chrome.browser.tab_bottom_sheet.CoBrowseViewFactory;
 import org.chromium.chrome.browser.tab_bottom_sheet.TabBottomSheetManager;
@@ -218,6 +219,7 @@ import org.chromium.chrome.browser.tab_ui.TabListFaviconProvider;
 import org.chromium.chrome.browser.tab_ui.TabListMode;
 import org.chromium.chrome.browser.tab_ui.TabSwitcher;
 import org.chromium.chrome.browser.tab_ui.TabSwitcherUtils;
+import org.chromium.chrome.browser.tabmodel.StubTabModel;
 import org.chromium.chrome.browser.tabmodel.TabClosureParams;
 import org.chromium.chrome.browser.tabmodel.TabCreatorManager;
 import org.chromium.chrome.browser.tabmodel.TabGroupUtils;
@@ -1371,12 +1373,7 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
                                         && DeviceInfo.isDesktop()) {
                                     return ActionType.NONE;
                                 }
-                                if (TabAssociatedApp.isOpenedFromExternalApp(tab)) {
-                                    return ActionType.EXIT_APP_AND_CLOSE_TAB;
-                                }
-                                return mBackButtonShouldCloseTabFn.apply(tab)
-                                        ? ActionType.CLOSE_TAB
-                                        : ActionType.EXIT_APP_ONLY;
+                                return getBackActionTypeForNonNavigableTab(tab);
                             }
 
                             @Override
@@ -1547,6 +1544,19 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
         }
     }
 
+    @VisibleForTesting
+    @BackActionDelegate.ActionType
+    int getBackActionTypeForNonNavigableTab(Tab tab) {
+        if (!mBackButtonShouldCloseTabFn.apply(tab)) {
+            return BackActionDelegate.ActionType.EXIT_APP_ONLY;
+        }
+        if (TabAssociatedApp.isOpenedFromExternalApp(tab)
+                || tab.getLaunchType() == TabLaunchType.FROM_LAUNCHER_SHORTCUT) {
+            return BackActionDelegate.ActionType.EXIT_APP_AND_CLOSE_TAB;
+        }
+        return BackActionDelegate.ActionType.CLOSE_TAB;
+    }
+
     @Override
     protected AdaptiveToolbarBehavior createAdaptiveToolbarBehavior(
             Supplier<@Nullable Tracker> trackerSupplier) {
@@ -1594,12 +1604,14 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
             ExtensionsUrlOverrideRegistryManagerFactory.getForProfile(originalProfile);
         }
 
-        if (TabGroupSyncFeatures.isTabGroupSyncEnabled(originalProfile)) {
+        TabModelSelector tabModelSelector = mTabModelSelectorSupplier.asNonNull().get();
+        if (!(tabModelSelector.getModel(false) instanceof StubTabModel)
+                && TabGroupSyncFeatures.isTabGroupSyncEnabled(originalProfile)) {
             var tabGroupSyncService = TabGroupSyncServiceFactory.getForProfile(originalProfile);
             assert tabGroupSyncService != null;
             mTabGroupSyncController =
                     new TabGroupSyncControllerImpl(
-                            mTabModelSelectorSupplier.asNonNull().get(),
+                            tabModelSelector,
                             tabGroupSyncService,
                             UserPrefs.get(originalProfile),
                             () -> {
@@ -2036,8 +2048,7 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
                 mProfileSupplier);
     }
 
-    @VisibleForTesting
-    void initInAppUpdateObservers() {
+    private void initInAppUpdateObservers() {
         // Observers are registered early during pre-inflation startup so they are present when
         // AsyncInitializationActivity replays queued activity results and resume events during
         // finishNativeInitialization(). Because these observers only fire once native is ready,
@@ -2382,9 +2393,10 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
         TabModelUtils.onInitializedTabModelSelector(mTabModelSelectorSupplier)
                 .runSyncOrOnAvailable(
                         selector -> {
+                            TabModel tabModel = selector.getModel(/* incognito= */ false);
+                            if (tabModel instanceof StubTabModel) return;
                             mInstantMessageDelegateImpl =
                                     InstantMessageDelegateFactory.getForProfile(originalProfile);
-                            TabModel tabModel = selector.getModel(/* incognito= */ false);
                             DataSharingNotificationManager dataSharingNotificationManager =
                                     new DataSharingNotificationManager(mActivity);
                             mInstantMessageDelegateImpl.attachWindow(
@@ -3310,16 +3322,16 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
     }
 
     public static void setDisableTopControlsAnimationsForTesting(boolean disable) {
+        boolean oldValue = sDisableTopControlsAnimationForTesting;
         sDisableTopControlsAnimationForTesting = disable;
-        ResettersForTesting.register(() -> sDisableTopControlsAnimationForTesting = false);
+        ResettersForTesting.register(() -> sDisableTopControlsAnimationForTesting = oldValue);
     }
 
     /* package */ void initializeBookmarkBarCoordinatorForTesting() {
         createBookmarkBarIfNecessary();
     }
 
-    @VisibleForTesting
-    void destroyInAppUpdate() {
+    private void destroyInAppUpdate() {
         if (mInAppUpdateActivityResultObserver != null) {
             mActivityLifecycleDispatcher.unregister(mInAppUpdateActivityResultObserver);
             mInAppUpdateActivityResultObserver = null;
@@ -3616,9 +3628,5 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
 
     @Nullable PauseResumeWithNativeObserver getResumeObserverForTesting() {
         return mInAppUpdateResumeObserver;
-    }
-
-    void setActivityForTesting(AppCompatActivity activity) {
-        mActivity = activity;
     }
 }

@@ -387,6 +387,10 @@ class MockTabStripModelObserver : public TabStripModelObserver {
               (std::optional<tab_groups::TabGroupId> new_focused_group_id,
                std::optional<tab_groups::TabGroupId> old_focused_group_id),
               (override));
+  MOCK_METHOD(void,
+              OnTabGroupAdded,
+              (const tab_groups::TabGroupId& group_id),
+              (override));
 
   ObservedSelectionChange GetLatestSelectionChange() {
     return latest_selection_change_;
@@ -1624,6 +1628,8 @@ TEST_F(TabStripModelTest,
       "TabGroups.Focus.PinnedTabActivatedInSession", true, 1);
   histogram_tester.ExpectUniqueSample(
       "TabGroups.Focus.PinnedTabExistedInSession", true, 1);
+  histogram_tester.ExpectUniqueSample("TabGroups.Focus.PinnedTabCountOnEntry",
+                                      1, 1);
 }
 
 TEST_F(TabStripModelTest,
@@ -1654,6 +1660,8 @@ TEST_F(TabStripModelTest,
       "TabGroups.Focus.PinnedTabActivatedInSession", false, 1);
   histogram_tester.ExpectUniqueSample(
       "TabGroups.Focus.PinnedTabExistedInSession", true, 1);
+  histogram_tester.ExpectUniqueSample("TabGroups.Focus.PinnedTabCountOnEntry",
+                                      1, 1);
 }
 
 TEST_F(TabStripModelTest,
@@ -1682,6 +1690,8 @@ TEST_F(TabStripModelTest,
       "TabGroups.Focus.PinnedTabActivatedInSession", false, 1);
   histogram_tester.ExpectUniqueSample(
       "TabGroups.Focus.PinnedTabExistedInSession", false, 1);
+  histogram_tester.ExpectUniqueSample("TabGroups.Focus.PinnedTabCountOnEntry",
+                                      0, 1);
 }
 
 TEST_F(TabStripModelTest,
@@ -1713,6 +1723,44 @@ TEST_F(TabStripModelTest,
       "TabGroups.Focus.PinnedTabActivatedInSession", true, 1);
   histogram_tester.ExpectUniqueSample(
       "TabGroups.Focus.PinnedTabExistedInSession", true, 1);
+  histogram_tester.ExpectUniqueSample("TabGroups.Focus.PinnedTabCountOnEntry",
+                                      0, 1);
+}
+
+TEST_F(TabStripModelTest, FocusModePinnedTabCountOnEntryHistogram) {
+  TestTabStripModelDelegate delegate;
+  TabStripModel model(&delegate, profile());
+  base::HistogramTester histogram_tester;
+
+  for (int i = 0; i < 6; ++i) {
+    model.AppendWebContents(CreateWebContents(), i == 0);
+  }
+
+  const tab_groups::TabGroupId group1 = model.AddToNewGroup({3, 4});
+  const tab_groups::TabGroupId group2 = model.AddToNewGroup({5});
+
+  // Enter focus mode with 0 pinned tabs.
+  model.EnterFocusMode(group1);
+  histogram_tester.ExpectUniqueSample("TabGroups.Focus.PinnedTabCountOnEntry",
+                                      0, 1);
+  model.ExitFocusMode();
+
+  // Pin 3 tabs and enter focus mode again.
+  model.SetTabPinned(0, true);
+  model.SetTabPinned(1, true);
+  model.SetTabPinned(2, true);
+
+  model.EnterFocusMode(group1);
+  histogram_tester.ExpectBucketCount("TabGroups.Focus.PinnedTabCountOnEntry", 3,
+                                     1);
+  histogram_tester.ExpectTotalCount("TabGroups.Focus.PinnedTabCountOnEntry", 2);
+
+  // Switching directly to another focused group starts a new focus session and
+  // records the current pinned tab count again.
+  model.EnterFocusMode(group2);
+  histogram_tester.ExpectBucketCount("TabGroups.Focus.PinnedTabCountOnEntry", 3,
+                                     2);
+  histogram_tester.ExpectTotalCount("TabGroups.Focus.PinnedTabCountOnEntry", 3);
 }
 
 TEST_F(TabStripModelTest, RemovingLastTabOfFocusedGroupUnsetsFocus) {
@@ -3325,12 +3373,10 @@ TEST_F(TabStripModelTest, RotateFocusedGroup_EphemeralGroup) {
 
   PrepareTabs(tabstrip(), 3);
   tabstrip()->AddToNewGroup({0});
-  tab_groups::TabGroupId ephemeral_group =
-      tabstrip()->AddToNewGroup({1}, /*is_ephemeral=*/true);
 
   // When focused on an ephemeral group, rotating forward or backward should not
   // switch focus away from the ephemeral group.
-  tabstrip()->EnterFocusMode(ephemeral_group);
+  tab_groups::TabGroupId ephemeral_group = tabstrip()->EnterFocusMode({1});
   EXPECT_EQ(ephemeral_group, tabstrip()->GetFocusedGroup());
 
   tabstrip()->RotateFocusedGroup(/*forward=*/true);
@@ -3346,9 +3392,7 @@ TEST_F(TabStripModelTest, CloseAllTabsInGroup_EphemeralGroup) {
       {features::kTabGroupsFocusing, features::kNonGroupFocus}, {});
 
   PrepareTabs(tabstrip(), 2);
-  tab_groups::TabGroupId ephemeral_group =
-      tabstrip()->AddToNewGroup({0, 1}, /*is_ephemeral=*/true);
-  tabstrip()->EnterFocusMode(ephemeral_group);
+  tab_groups::TabGroupId ephemeral_group = tabstrip()->EnterFocusMode({0, 1});
   ASSERT_EQ(ephemeral_group, tabstrip()->GetFocusedGroup());
 
   // Closing a tab group should be a no-op for an ephemeral group in non-group
@@ -3369,9 +3413,7 @@ TEST_F(TabStripModelTest, MovingEphemeralGroupToAnotherWindowDissolvesIt) {
 
   PrepareTabs(tabstrip(), 3);
   tabstrip()->ForgetAllOpeners();
-  tab_groups::TabGroupId ephemeral_group =
-      tabstrip()->AddToNewGroup({1, 2}, /*is_ephemeral=*/true);
-  tabstrip()->EnterFocusMode(ephemeral_group);
+  tab_groups::TabGroupId ephemeral_group = tabstrip()->EnterFocusMode({1, 2});
   ASSERT_EQ(ephemeral_group, tabstrip()->GetFocusedGroup());
 
   base::HistogramTester histogram_tester;
@@ -3388,6 +3430,249 @@ TEST_F(TabStripModelTest, MovingEphemeralGroupToAnotherWindowDissolvesIt) {
   histogram_tester.ExpectUniqueSample(
       "TabGroups.Focus.ExitReason",
       TabGroupFocusExitReason::kActiveTabGroupOperation, 1);
+}
+
+TEST_F(TabStripModelTest, EnterFocusModeWithIndices_CreatesEphemeralGroup) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {features::kTabGroupsFocusing, features::kNonGroupFocus}, {});
+
+  PrepareTabs(tabstrip(), 3);
+  tabstrip()->ForgetAllOpeners();
+
+  MockTabStripModelObserver observer;
+  tabstrip()->AddObserver(&observer);
+  std::optional<tab_groups::TabGroupId> focused_group;
+  // Ephemeral groups do not fire OnTabGroupAdded() until promoted.
+  EXPECT_CALL(observer, OnTabGroupAdded(testing::_)).Times(0);
+  EXPECT_CALL(observer, OnTabGroupFocusChanged(testing::_, testing::_))
+      .WillOnce([&](std::optional<tab_groups::TabGroupId> new_group,
+                    std::optional<tab_groups::TabGroupId> old_group) {
+        focused_group = new_group;
+        EXPECT_EQ(std::nullopt, old_group);
+      });
+
+  const tab_groups::TabGroupId group = tabstrip()->EnterFocusMode({1, 2});
+  tabstrip()->RemoveObserver(&observer);
+
+  EXPECT_EQ(focused_group, group);
+  EXPECT_EQ(group, tabstrip()->GetFocusedGroup());
+  EXPECT_TRUE(tabstrip()->IsEphemeralTabGroup(group));
+  EXPECT_EQ(group, tabstrip()->GetTabGroupForTab(1));
+  EXPECT_EQ(group, tabstrip()->GetTabGroupForTab(2));
+  EXPECT_EQ(std::nullopt, tabstrip()->GetTabGroupForTab(0));
+}
+
+TEST_F(TabStripModelTest, EphemeralGroupRemovalLock_KeepsGroupUntilReleased) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {features::kTabGroupsFocusing, features::kNonGroupFocus}, {});
+
+  PrepareTabs(tabstrip(), 3);
+  tabstrip()->ForgetAllOpeners();
+  tab_groups::TabGroupId ephemeral_group = tabstrip()->EnterFocusMode({1, 2});
+  ASSERT_EQ(ephemeral_group, tabstrip()->GetFocusedGroup());
+
+  base::ScopedClosureRunner lock;
+  MockTabStripModelObserver observer;
+  tabstrip()->AddObserver(&observer);
+  EXPECT_CALL(observer,
+              OnTabGroupFocusChanged(
+                  std::optional<tab_groups::TabGroupId>(std::nullopt),
+                  std::optional<tab_groups::TabGroupId>(ephemeral_group)))
+      .WillOnce([&]() {
+        lock = tabstrip()->TakeEphemeralGroupRemovalLock(ephemeral_group);
+        EXPECT_TRUE(lock);
+      });
+
+  tabstrip()->ExitFocusMode(TabGroupFocusExitReason::kHeaderUnfocusButton);
+  testing::Mock::VerifyAndClearExpectations(&observer);
+  tabstrip()->RemoveObserver(&observer);
+
+  // Focus mode has exited, but the ephemeral group remains in the model while
+  // the lock is held so the UI can animate its collapse.
+  EXPECT_EQ(std::nullopt, tabstrip()->GetFocusedGroup());
+  EXPECT_TRUE(tabstrip()->group_model()->ContainsTabGroup(ephemeral_group));
+  EXPECT_EQ(ephemeral_group, tabstrip()->GetTabGroupForTab(1));
+  EXPECT_EQ(ephemeral_group, tabstrip()->GetTabGroupForTab(2));
+
+  // Releasing the lock dissolves the group.
+  lock.RunAndReset();
+  EXPECT_FALSE(tabstrip()->group_model()->ContainsTabGroup(ephemeral_group));
+  EXPECT_EQ(std::nullopt, tabstrip()->GetTabGroupForTab(1));
+  EXPECT_EQ(std::nullopt, tabstrip()->GetTabGroupForTab(2));
+}
+
+TEST_F(TabStripModelTest,
+       EphemeralGroupRemovalLock_UnavailableForStructuralExits) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {features::kTabGroupsFocusing, features::kNonGroupFocus}, {});
+
+  PrepareTabs(tabstrip(), 3);
+  tabstrip()->ForgetAllOpeners();
+  tab_groups::TabGroupId ephemeral_group = tabstrip()->EnterFocusMode({1, 2});
+
+  MockTabStripModelObserver observer;
+  tabstrip()->AddObserver(&observer);
+  EXPECT_CALL(observer,
+              OnTabGroupFocusChanged(
+                  std::optional<tab_groups::TabGroupId>(std::nullopt),
+                  std::optional<tab_groups::TabGroupId>(ephemeral_group)))
+      .WillOnce([&]() {
+        // Structural exits need the tabs ungrouped as soon as `ExitFocusMode()`
+        // returns, so the lock is refused.
+        EXPECT_FALSE(
+            tabstrip()->TakeEphemeralGroupRemovalLock(ephemeral_group));
+      });
+
+  tabstrip()->ExitFocusMode(TabGroupFocusExitReason::kActiveTabGroupOperation);
+  testing::Mock::VerifyAndClearExpectations(&observer);
+  tabstrip()->RemoveObserver(&observer);
+
+  EXPECT_FALSE(tabstrip()->group_model()->ContainsTabGroup(ephemeral_group));
+}
+
+TEST_F(TabStripModelTest,
+       EphemeralGroupRemovalLock_ReleaseIsNoOpIfGroupNoLongerEphemeral) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {features::kTabGroupsFocusing, features::kNonGroupFocus}, {});
+
+  PrepareTabs(tabstrip(), 3);
+  tabstrip()->ForgetAllOpeners();
+  tab_groups::TabGroupId ephemeral_group = tabstrip()->EnterFocusMode({1, 2});
+
+  base::ScopedClosureRunner lock;
+  MockTabStripModelObserver observer;
+  tabstrip()->AddObserver(&observer);
+  EXPECT_CALL(observer, OnTabGroupFocusChanged(testing::_, testing::_))
+      .WillOnce([&]() {
+        lock = tabstrip()->TakeEphemeralGroupRemovalLock(ephemeral_group);
+      });
+  tabstrip()->ExitFocusMode(TabGroupFocusExitReason::kHeaderUnfocusButton);
+  tabstrip()->RemoveObserver(&observer);
+  ASSERT_TRUE(lock);
+  ASSERT_TRUE(tabstrip()->group_model()->ContainsTabGroup(ephemeral_group));
+
+  // Promoting the group while the lock is held turns it into a regular group,
+  // which releasing the lock must leave intact.
+  tabstrip()->PromoteEphemeralTabGroup(ephemeral_group);
+  lock.RunAndReset();
+  EXPECT_TRUE(tabstrip()->group_model()->ContainsTabGroup(ephemeral_group));
+  EXPECT_FALSE(tabstrip()->IsEphemeralTabGroup(ephemeral_group));
+  EXPECT_EQ(ephemeral_group, tabstrip()->GetTabGroupForTab(1));
+  EXPECT_EQ(ephemeral_group, tabstrip()->GetTabGroupForTab(2));
+}
+
+TEST_F(TabStripModelTest,
+       EphemeralGroupRemovalLock_GroupMembershipMayChangeWhileLocked) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {features::kTabGroupsFocusing, features::kNonGroupFocus}, {});
+
+  PrepareTabs(tabstrip(), 3);
+  tabstrip()->ForgetAllOpeners();
+  tab_groups::TabGroupId ephemeral_group = tabstrip()->EnterFocusMode({1, 2});
+
+  base::ScopedClosureRunner lock;
+  MockTabStripModelObserver observer;
+  tabstrip()->AddObserver(&observer);
+  EXPECT_CALL(observer, OnTabGroupFocusChanged(testing::_, testing::_))
+      .WillOnce([&]() {
+        lock = tabstrip()->TakeEphemeralGroupRemovalLock(ephemeral_group);
+      });
+  tabstrip()->ExitFocusMode(TabGroupFocusExitReason::kHeaderUnfocusButton);
+  tabstrip()->RemoveObserver(&observer);
+  ASSERT_TRUE(lock);
+
+  // Grouping one of the locked group's tabs elsewhere simply removes it from
+  // the ephemeral group; the rest stays until the lock is released.
+  tab_groups::TabGroupId new_group = tabstrip()->AddToNewGroup({0, 1});
+  EXPECT_EQ(new_group, tabstrip()->GetTabGroupForTab(0));
+  EXPECT_EQ(new_group, tabstrip()->GetTabGroupForTab(1));
+  EXPECT_EQ(ephemeral_group, tabstrip()->GetTabGroupForTab(2));
+
+  lock.RunAndReset();
+  EXPECT_FALSE(tabstrip()->group_model()->ContainsTabGroup(ephemeral_group));
+  EXPECT_EQ(std::nullopt, tabstrip()->GetTabGroupForTab(2));
+}
+
+// Ephemeral groups must never be persisted to session storage; regular and
+// promoted groups may be.
+TEST_F(TabStripModelTest, PersistableTabGroup) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {features::kTabGroupsFocusing, features::kNonGroupFocus}, {});
+
+  PrepareTabs(tabstrip(), 3);
+  tabstrip()->ForgetAllOpeners();
+  const tab_groups::TabGroupId regular_group = tabstrip()->AddToNewGroup({0});
+  const tab_groups::TabGroupId ephemeral_group =
+      tabstrip()->EnterFocusMode({1});
+
+  EXPECT_TRUE(tabstrip()->IsPersistableTabGroup(regular_group));
+  EXPECT_FALSE(tabstrip()->IsPersistableTabGroup(ephemeral_group));
+  // A group that is not in the model cannot be persisted.
+  EXPECT_FALSE(
+      tabstrip()->IsPersistableTabGroup(tab_groups::TabGroupId::GenerateNew()));
+  EXPECT_EQ(std::nullopt, tabstrip()->GetPersistableFocusedGroup());
+
+  EXPECT_EQ(regular_group, tabstrip()->GetPersistableTabGroupForTab(0));
+  EXPECT_EQ(std::nullopt, tabstrip()->GetPersistableTabGroupForTab(1));
+  EXPECT_EQ(std::nullopt, tabstrip()->GetPersistableTabGroupForTab(2));
+
+  tabstrip()->PromoteEphemeralTabGroup(ephemeral_group);
+  EXPECT_TRUE(tabstrip()->IsPersistableTabGroup(ephemeral_group));
+  EXPECT_EQ(ephemeral_group, tabstrip()->GetPersistableFocusedGroup());
+  EXPECT_EQ(ephemeral_group, tabstrip()->GetPersistableTabGroupForTab(1));
+}
+
+// OnTabGroupPromoted() is sent only when an ephemeral group is promoted, not
+// for ordinary group creation (which only sends OnTabGroupAdded()).
+TEST_F(TabStripModelTest, OnTabGroupPromotedOnlyForPromotion) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {features::kTabGroupsFocusing, features::kNonGroupFocus}, {});
+
+  class PromotionObserver : public TabStripModelObserver {
+   public:
+    void OnTabGroupAdded(const tab_groups::TabGroupId& group_id) override {
+      added.push_back(group_id);
+    }
+    void OnTabGroupPromoted(const tab_groups::TabGroupId& group_id) override {
+      // OnTabGroupAdded() is sent for `group_id` immediately before this.
+      EXPECT_EQ(1, std::ranges::count(added, group_id));
+      promoted.push_back(group_id);
+    }
+    std::vector<tab_groups::TabGroupId> added;
+    std::vector<tab_groups::TabGroupId> promoted;
+  } observer;
+
+  PrepareTabs(tabstrip(), 2);
+  tabstrip()->ForgetAllOpeners();
+  tabstrip()->AddObserver(&observer);
+
+  const tab_groups::TabGroupId regular_group = tabstrip()->AddToNewGroup({0});
+  const tab_groups::TabGroupId ephemeral_group =
+      tabstrip()->EnterFocusMode({1});
+  EXPECT_THAT(observer.added, testing::ElementsAre(regular_group));
+  EXPECT_TRUE(observer.promoted.empty());
+
+  tabstrip()->PromoteEphemeralTabGroup(ephemeral_group);
+  EXPECT_THAT(observer.added,
+              testing::ElementsAre(regular_group, ephemeral_group));
+  EXPECT_THAT(observer.promoted, testing::ElementsAre(ephemeral_group));
+
+  // Promoting a group that is not ephemeral is a no-op: neither notification
+  // is sent again.
+  tabstrip()->PromoteEphemeralTabGroup(regular_group);
+  tabstrip()->PromoteEphemeralTabGroup(ephemeral_group);
+  EXPECT_THAT(observer.promoted, testing::ElementsAre(ephemeral_group));
+  EXPECT_THAT(observer.added,
+              testing::ElementsAre(regular_group, ephemeral_group));
+
+  tabstrip()->RemoveObserver(&observer);
 }
 
 TEST_F(TabStripModelTest, AddToNewSplit_MultipleIndices_Active) {
@@ -4466,7 +4751,10 @@ TEST_F(TabStripModelTest, WillContextMenuGroup) {
   EXPECT_TRUE(tabstrip()->WillContextMenuGroup(tab1));
 
   // Put both tabs into an ephemeral group: will still group into a real group.
-  tabstrip()->AddToNewGroup({0, 1}, /*is_ephemeral=*/true);
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {features::kTabGroupsFocusing, features::kNonGroupFocus}, {});
+  tabstrip()->EnterFocusMode({0, 1});
   tabstrip()->SelectTabAt(0);
   tabstrip()->SelectTabAt(1);
   EXPECT_TRUE(tabstrip()->WillContextMenuGroup(tab0));
@@ -8912,8 +9200,7 @@ TEST_F(TabStripModelTest, ContextMenuCommandWindowActivation) {
 
   ON_CALL(base_window, IsActive()).WillByDefault(::testing::Return(false));
   EXPECT_CALL(base_window, Activate()).Times(1);
-  tabstrip()->ExecuteAddToNewSplitCommand(
-      1, split_tabs::SplitTabLayout::kSideBySide);
+  tabstrip()->ExecuteContextMenuCommand(1, TabStripModel::CommandAddToSplit);
   testing::Mock::VerifyAndClearExpectations(&base_window);
 
   // Close commands should not activate an inactive window.

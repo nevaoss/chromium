@@ -73,11 +73,7 @@ void DisplayScheduler::BeginFrameObserver::OnBeginFrameSourcePausedChanged(
 
 bool DisplayScheduler::BeginFrameObserver::OnBeginFrameDerivedImpl(
     const BeginFrameArgs& args) {
-  if (base::FeatureList::IsEnabled(features::kDisplaySchedulerAsClient)) {
-    return true;
-  } else {
-    return scheduler_->OnBeginFrame(args);
-  }
+  return true;
 }
 
 DisplayScheduler::DisplayScheduler(BeginFrameSource* begin_frame_source,
@@ -110,9 +106,7 @@ DisplayScheduler::DisplayScheduler(BeginFrameSource* begin_frame_source,
       hint_session_factory_(hint_session_factory),
       tick_clock_(base::DefaultTickClock::GetInstance()),
       decider_(use_platform_preferred_deadlines_) {
-  if (base::FeatureList::IsEnabled(features::kDisplaySchedulerAsClient)) {
-    begin_frame_source_->SetSchedulerClient(this);
-  }
+  begin_frame_source_->SetSchedulerClient(this);
   begin_frame_deadline_timer_.SetTaskRunner(task_runner);
   begin_frame_deadline_closure_ = base::BindRepeating(
       &DisplayScheduler::OnBeginFrameDeadline, weak_ptr_factory_.GetWeakPtr());
@@ -124,9 +118,7 @@ DisplayScheduler::DisplayScheduler(BeginFrameSource* begin_frame_source,
 }
 
 DisplayScheduler::~DisplayScheduler() {
-  if (base::FeatureList::IsEnabled(features::kDisplaySchedulerAsClient)) {
-    begin_frame_source_->SetSchedulerClient(nullptr);
-  }
+  begin_frame_source_->SetSchedulerClient(nullptr);
   // It is possible for DisplayScheduler to be destroyed while there's an
   // in-flight swap. So always mark the gpu as not busy during destruction.
   begin_frame_source_->SetIsGpuBusy(false);
@@ -445,15 +437,15 @@ bool DisplayScheduler::OnBeginFrame(const BeginFrameArgs& args) {
   // missed frame. Also if this was the missed frame, drop the Callback inside
   // it.
   missed_begin_frame_task_.Cancel();
-  swap_for_previous_frame_task_.Cancel();
 
   // Although this always runs "in sequence" with the VizCompositorThread, it
   // may run on another thread (see use of `RunOrPostTask` in
   // `ExternalBeginFrameSourceWin`). To keep that other thread responsive, run
   // the continuation on the VizCompositorThread if a potentially expensive call
-  // to `OnBeginFrameDeadline()` is needed.
+  // to `OnBeginFrameDeadline()` or `AttemptSwapForPreviousFrame()` is needed.
   CHECK(task_runner_->RunsTasksInCurrentSequence());
-  if (inside_begin_frame_deadline_interval_ &&
+  if ((inside_begin_frame_deadline_interval_ ||
+       !swap_for_previous_frame_task_.IsCancelled()) &&
       !task_runner_->BelongsToCurrentThread()) {
     task_runner_->PostTask(
         FROM_HERE, base::BindOnce(&DisplayScheduler::OnBeginFrameContinuation,
@@ -470,6 +462,8 @@ void DisplayScheduler::OnBeginFrameContinuation(const BeginFrameArgs& args) {
   // synchronously trigger the previous deadline before progressing.
   if (inside_begin_frame_deadline_interval_) {
     OnBeginFrameDeadline();
+  } else if (!swap_for_previous_frame_task_.IsCancelled()) {
+    AttemptSwapForPreviousFrame();
   }
 
   // Schedule the deadline.
@@ -584,12 +578,10 @@ void DisplayScheduler::StartObservingBeginFrames() {
     begin_frame_source_->AddObserver(&begin_frame_observer_);
     // TODO(crbug.com/40900977): Some tests still have reliance on Missed
     // begin frames. We should update the test helpers.
-    if (base::FeatureList::IsEnabled(features::kDisplaySchedulerAsClient)) {
-      auto args = begin_frame_observer_.LastUsedBeginFrameArgs();
-      if (args.IsValid() && args.type == BeginFrameArgs::MISSED &&
-          args.frame_time > current_begin_frame_args_.frame_time) {
-        OnBeginFrame(begin_frame_observer_.LastUsedBeginFrameArgs());
-      }
+    auto args = begin_frame_observer_.LastUsedBeginFrameArgs();
+    if (args.IsValid() && args.type == BeginFrameArgs::MISSED &&
+        args.frame_time > current_begin_frame_args_.frame_time) {
+      OnBeginFrame(begin_frame_observer_.LastUsedBeginFrameArgs());
     }
     observing_begin_frame_source_ = true;
   }
@@ -673,7 +665,7 @@ bool DisplayScheduler::CanDrawForPreviousFrame(
 }
 
 void DisplayScheduler::AttemptSwapForPreviousFrame() {
-  TRACE_EVENT0("viz", "DisplayScheduler::ForceImmediateSwapForPreviousFrame");
+  TRACE_EVENT("viz", "DisplayScheduler::AttemptSwapForPreviousFrame");
   swap_for_previous_frame_task_.Cancel();
 
   if (!last_undrawn_begin_frame_args_.has_value() ||

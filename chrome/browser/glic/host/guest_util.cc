@@ -42,6 +42,7 @@
 #include "chrome/browser/glic/host/host.h"
 #include "chrome/browser/glic/public/features.h"
 #include "chrome/browser/glic/public/glic_enabling.h"
+#include "chrome/browser/glic/public/glic_feature.h"
 #include "chrome/browser/glic/public/glic_keyed_service.h"
 #include "chrome/browser/glic/public/glic_keyed_service_factory.h"
 #include "chrome/browser/glic/public/glic_provider_spec.h"
@@ -109,6 +110,8 @@
 
 #if BUILDFLAG(IS_ANDROID)
 #include "base/android/device_info.h"
+#include "ui/android/event_forwarder.h"
+#include "ui/android/view_android.h"
 #endif
 
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
@@ -305,6 +308,9 @@ void PrepareGlicGuestWebContents(content::WebContents& guest_contents,
 
   PrefsTabHelper::CreateForWebContents(&guest_contents);
   ConfigureGuestZoom(guest_contents);
+#if BUILDFLAG(IS_ANDROID)
+  ConfigureGlicDragAndDropForWebContents(&guest_contents);
+#endif
 
 #if BUILDFLAG(ENABLE_PRINTING)
   // In <webview> mode, WebViewGuest attaches printing helpers via
@@ -655,7 +661,7 @@ GURL MaybeApplyPresetGuestUrl(GURL guest_url) {
   }
 }
 
-// The GEiC FRE pref key strips `hl` (see geic_fre.cc).
+// The guest URL key strips `hl` (see `GlicProviderSpec::GetGuestUrlKey()`).
 GURL GetLocalizedGuestURL(const GURL& guest_url) {
   std::string unused_output;
   if (net::GetValueForKeyInQuery(guest_url, "hl", &unused_output)) {
@@ -763,6 +769,30 @@ bool OnGuestAdded(content::WebContents* guest_contents) {
   }
   return true;
 }
+
+#if BUILDFLAG(IS_ANDROID)
+void ConfigureGlicDragAndDropForWebContents(
+    content::WebContents* web_contents) {
+  if (!web_contents ||
+      !base::FeatureList::IsEnabled(features::kGlicDragAndDropFileUpload) ||
+      !base::FeatureList::IsEnabled(
+          features::kGlicDragAndDropFileUploadAndroid)) {
+    return;
+  }
+  if (IsGlicWebUI(web_contents) || IsGlicGuest(web_contents)) {
+    if (auto* view = web_contents->GetNativeView()) {
+      // Enable regardless of `kGlicWebDragAndDropFileUpload` (checked in
+      // `CanDragEnter` and `StartDragAndDropInvoke`) so `DropDataProvider` URIs
+      // never fall back to `DropData::filenames` as unvalidated OS file drops.
+      // `ViewAndroid` creates its `EventForwarder` lazily;
+      // `GetEventForwarder()` creates it if needed so there is a forwarder to
+      // configure.
+      view->GetEventForwarder();
+      view->event_forwarder()->SetAllowIntraAppImageDrops(true);
+    }
+  }
+}
+#endif
 
 bool IsMediaRequestFromGlic(content::BrowserContext* browser_context,
                             const std::string& request_id) {
@@ -941,7 +971,7 @@ void PopulateGlobalClientInitialState(mojom::WebClientInitialState* state,
         mojom::HostCapability::kGetModelQualityClientId);
   }
   state->enable_capture_region =
-      base::FeatureList::IsEnabled(features::kGlicCaptureRegion);
+      GetGlicProviderSpec(profile).SupportsFeature(GlicFeature::kCaptureRegion);
   state->can_act_on_web = false;
   if (base::FeatureList::IsEnabled(features::kGlicActor)) {
     state->can_act_on_web =

@@ -4,14 +4,20 @@
 
 #import "ios/chrome/browser/passwords/bottom_sheet/coordinator/remote_actor_credential_bottom_sheet_coordinator.h"
 
+#import <optional>
+#import <utility>
+
 #import "base/check.h"
 #import "base/memory/scoped_refptr.h"
 #import "components/password_manager/core/browser/password_store/password_store_interface.h"
 #import "ios/chrome/browser/favicon/model/ios_chrome_favicon_loader_factory.h"
 #import "ios/chrome/browser/passwords/bottom_sheet/coordinator/remote_actor_credential_bottom_sheet_mediator.h"
+#import "ios/chrome/browser/passwords/bottom_sheet/ui/remote_actor_credential_bottom_sheet_view_controller.h"
 #import "ios/chrome/browser/passwords/model/ios_chrome_account_password_store_factory.h"
 #import "ios/chrome/browser/passwords/model/ios_chrome_profile_password_store_factory.h"
 #import "ios/chrome/browser/passwords/model/password_tab_helper.h"
+#import "ios/chrome/browser/passwords/model/remote_actor/ios_chrome_remote_actor_credential_sharing_service_factory.h"
+#import "ios/chrome/browser/passwords/model/remote_actor/proto/remote_actor_password_upload_request.pb.h"
 #import "ios/chrome/browser/shared/model/browser/browser.h"
 #import "ios/chrome/browser/shared/model/profile/profile_ios.h"
 #import "ios/chrome/browser/shared/model/web_state_list/web_state_list.h"
@@ -24,36 +30,31 @@
 @end
 
 @implementation RemoteActorCredentialBottomSheetCoordinator {
-  // Domain for which credentials were requested.
-  NSString* _domain;
-
-  // GAIA ID of the requesting user.
-  NSString* _gaiaID;
-
-  // Task ID associated with the remote actor request.
-  NSString* _taskID;
+  // Remote actor request forwarded to the mediator on start. Reset after being
+  // moved so it is not left in a moved-from state.
+  std::optional<remote_actor::proto::RemoteActorPasswordUploadRequest> _request;
 
   // Completion block called with the result of the flow.
   RemoteActorCredentialBottomSheetCompletion _completion;
 
   // Mediator for the remote actor credential bottom sheet.
   RemoteActorCredentialBottomSheetMediator* _mediator;
+
+  // View controller for the remote actor credential bottom sheet.
+  RemoteActorCredentialBottomSheetViewController* _viewController;
 }
 
-- (instancetype)initWithBaseViewController:(UIViewController*)viewController
-                                   browser:(Browser*)browser
-                                    domain:(NSString*)domain
-                                    gaiaID:(NSString*)gaiaID
-                                    taskID:(NSString*)taskID
-                                completion:
-                                    (RemoteActorCredentialBottomSheetCompletion)
-                                        completion {
+- (instancetype)
+    initWithBaseViewController:(UIViewController*)viewController
+                       browser:(Browser*)browser
+                       request:(remote_actor::proto::
+                                    RemoteActorPasswordUploadRequest)request
+                    completion:
+                        (RemoteActorCredentialBottomSheetCompletion)completion {
   CHECK(completion);
   self = [super initWithBaseViewController:viewController browser:browser];
   if (self) {
-    _domain = [domain copy];
-    _gaiaID = [gaiaID copy];
-    _taskID = [taskID copy];
+    _request = std::move(request);
     _completion = [completion copy];
   }
   return self;
@@ -62,6 +63,7 @@
 #pragma mark - ChromeCoordinator
 
 - (void)start {
+  CHECK(_request);
   ProfileIOS* profile = self.profile;
   CHECK(profile);
 
@@ -74,9 +76,6 @@
       passwordTabHelper ? passwordTabHelper->GetPasswordManagerClient()
                         : nullptr;
 
-  // Unlike the other dependencies, the favicon loader isn't null-checked by
-  // `RemoteActorCredentialSharingController`, and is always created for a
-  // profile.
   FaviconLoader* faviconLoader =
       IOSChromeFaviconLoaderFactory::GetForProfile(profile);
   CHECK(faviconLoader);
@@ -90,22 +89,35 @@
   scoped_refptr<password_manager::PasswordStoreInterface> accountPasswordStore =
       IOSChromeAccountPasswordStoreFactory::GetForProfile(
           profile, ServiceAccessType::EXPLICIT_ACCESS);
+  password_manager::RemoteActorCredentialSharingService* sharingService =
+      IOSChromeRemoteActorCredentialSharingServiceFactory::GetForProfile(
+          profile);
 
   _mediator = [[RemoteActorCredentialBottomSheetMediator alloc]
       initWithIdentityManager:identityManager
                   syncService:syncService
          profilePasswordStore:profilePasswordStore.get()
          accountPasswordStore:accountPasswordStore.get()
+               sharingService:sharingService
         passwordManagerClient:passwordManagerClient
                 faviconLoader:faviconLoader
-                       domain:_domain
-                       gaiaID:_gaiaID
-                       taskID:_taskID];
+                      request:std::move(*_request)];
+  _request.reset();
   _mediator.delegate = self;
   [_mediator start];
+
+  _viewController =
+      [[RemoteActorCredentialBottomSheetViewController alloc] init];
+  [self.baseViewController presentViewController:_viewController
+                                        animated:YES
+                                      completion:nil];
 }
 
 - (void)stop {
+  [_viewController.presentingViewController dismissViewControllerAnimated:YES
+                                                               completion:nil];
+  _viewController = nil;
+
   [_mediator disconnect];
   _mediator = nil;
 
@@ -117,6 +129,11 @@
 }
 
 #pragma mark - RemoteActorCredentialBottomSheetMediatorDelegate
+
+- (void)mediatorDidRequestPresentation:
+    (RemoteActorCredentialBottomSheetMediator*)mediator {
+  // TODO(crbug.com/579010739): Present the bottom sheet view controller.
+}
 
 - (void)mediator:(RemoteActorCredentialBottomSheetMediator*)mediator
     didFinishWithSuccess:(BOOL)success {

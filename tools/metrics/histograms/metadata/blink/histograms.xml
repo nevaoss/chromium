@@ -691,13 +691,17 @@ chromium-metrics-reviews@google.com.
   </token>
 </histogram>
 
-<histogram name="Blink.Canvas.WebGLANGLEImplementation"
-    enum="WebGLANGLEImplementation" expires_after="2026-02-22">
+<histogram name="Blink.Canvas.WebGLANGLEImplementation2"
+    enum="WebGLANGLEImplementation" expires_after="2027-04-11">
+  <owner>arthursonzogni@chromium.org</owner>
+  <owner>cwallez@chromium.org</owner>
   <owner>zmo@chromium.org</owner>
   <owner>webgl-team@google.com</owner>
   <summary>
     Distribution of WebGL1 and WebGL2 contexts and their ANGLE implementation.
-    Recorded at first draw call time for each context.
+    Recorded at first draw call time for each context. Replaces
+    Blink.Canvas.WebGLANGLEImplementation, which had an off-by-one enum mapping
+    after D3D9 removal.
   </summary>
 </histogram>
 
@@ -1776,7 +1780,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.FedCm.AccountsRequestSent" enum="BooleanHit"
-    expires_after="2027-02-28">
+    expires_after="2027-05-02">
   <owner>yigu@chromium.org</owner>
   <owner>web-identity-eng@google.com</owner>
   <summary>
@@ -1921,7 +1925,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.FedCm.AutoReauthn.Succeeded" enum="Boolean"
-    expires_after="2027-02-28">
+    expires_after="2027-05-02">
   <owner>yigu@chromium.org</owner>
   <owner>web-identity-eng@google.com</owner>
   <summary>
@@ -1936,7 +1940,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.FedCm.Button.AccountChooserResult"
-    enum="FedCmAccountChooserResult" expires_after="2027-02-28">
+    enum="FedCmAccountChooserResult" expires_after="2027-05-02">
   <owner>yigu@chromium.org</owner>
   <owner>web-identity-eng@google.com</owner>
   <summary>
@@ -2175,7 +2179,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.FedCm.HasSigninAccount" enum="BooleanYesNo"
-    expires_after="2027-02-28">
+    expires_after="2027-05-02">
   <owner>yigu@chromium.org</owner>
   <owner>web-identity-eng@google.com</owner>
   <summary>
@@ -2273,7 +2277,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.FedCm.MismatchDialogShown" enum="BooleanHit"
-    expires_after="2027-02-28">
+    expires_after="2027-05-02">
   <owner>yigu@chromium.org</owner>
   <owner>web-identity-eng@google.com</owner>
   <summary>Records a 1 each time a mismatch dialog is shown.</summary>
@@ -2348,7 +2352,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.FedCm.RpMode" enum="FedCmRpMode"
-    expires_after="2027-02-28">
+    expires_after="2027-05-02">
   <owner>yigu@chromium.org</owner>
   <owner>web-identity-eng@google.com</owner>
   <summary>
@@ -2371,7 +2375,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.FedCm.SegmentationPlatform.UserAction"
-    enum="FedCmUserAction" expires_after="2027-02-28">
+    enum="FedCmUserAction" expires_after="2027-05-02">
   <owner>yigu@chromium.org</owner>
   <owner>web-identity-eng@google.com</owner>
   <summary>
@@ -2396,7 +2400,7 @@ chromium-metrics-reviews@google.com.
   <owner>yigu@chromium.org</owner>
   <owner>web-identity-eng@google.com</owner>
   <summary>
-    Recorded each time that the privacy-policy link in the FedCM prompt is
+    Recorded each time that the RP's privacy-policy link in the FedCM prompt is
     clicked.
   </summary>
 </histogram>
@@ -2406,8 +2410,8 @@ chromium-metrics-reviews@google.com.
   <owner>yigu@chromium.org</owner>
   <owner>web-identity-eng@google.com</owner>
   <summary>
-    Recorded each time that the terms-of-service link in the FedCM prompt is
-    clicked.
+    Recorded each time that the RP's terms-of-service link in the FedCM prompt
+    is clicked.
   </summary>
 </histogram>
 
@@ -2463,7 +2467,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.FedCm.Status.RequestIdToken"
-    enum="FedCmRequestIdTokenStatus" expires_after="2027-02-28">
+    enum="FedCmRequestIdTokenStatus" expires_after="2027-05-02">
   <owner>yigu@chromium.org</owner>
   <owner>web-identity-eng@google.com</owner>
   <summary>
@@ -2482,7 +2486,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.FedCm.Timing.AccountsDialogShownDuration2" units="ms"
-    expires_after="2027-02-28">
+    expires_after="2027-05-02">
   <owner>yigu@chromium.org</owner>
   <owner>web-identity-eng@google.com</owner>
   <summary>
@@ -2536,7 +2540,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.FedCm.Timing.ContinueOnDialog" units="ms"
-    expires_after="2027-02-28">
+    expires_after="2027-05-02">
   <owner>yigu@chromium.org</owner>
   <owner>web-identity-eng@google.com</owner>
   <summary>
@@ -2605,7 +2609,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Blink.FedCm.Timing.ShowAccountsDialogBreakdown.ClientMetadataFetch"
-    units="ms" expires_after="2027-02-28">
+    units="ms" expires_after="2027-05-02">
   <owner>yigu@chromium.org</owner>
   <owner>web-identity-eng@google.com</owner>
   <summary>
@@ -2763,7 +2767,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.FencedFrame.CreationOrNavigationOutcome"
-    enum="FencedFrameCreationOutcome" expires_after="2027-02-28">
+    enum="FencedFrameCreationOutcome" expires_after="2027-05-02">
   <owner>shivanisha@chromium.org</owner>
   <owner>dom@chromium.org</owner>
   <owner>averge@chromium.org</owner>
@@ -3666,6 +3670,27 @@ chromium-metrics-reviews@google.com.
     image decodeded by only one client with the difference between two buckets.
     This helps us to know how often images get duplicated decoding in real life.
   </summary>
+</histogram>
+
+<histogram name="Blink.ImageLoader.LoadEventQueueWaitTime{SourceType}"
+    units="ms" expires_after="2027-04-29">
+  <owner>gjc@google.com</owner>
+  <owner>chrome-loading@google.com</owner>
+  <improvement direction="LOWER_IS_BETTER"/>
+  <summary>
+    Measures the main-thread task queue wait time between when an image resource
+    finishes loading in ImageLoader::ImageNotifyFinished (when the load event
+    task is posted) and when ImageLoader::DispatchPendingLoadEvent starts
+    executing on the main thread, for {SourceType}. Recorded each time an image
+    load event is about to be dispatched.
+  </summary>
+  <token key="SourceType">
+    <variant name="" summary="all images"/>
+    <variant name=".DataUrl" summary="data: URL images"/>
+    <variant name=".Network"
+        summary="non-data: URL images (including network, cache hits, blob:,
+                 etc.)"/>
+  </token>
 </histogram>
 
 <histogram
@@ -4907,7 +4932,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.ResourceRequest.CodeFetchLatency" units="ms"
-    expires_after="2027-02-28">
+    expires_after="2027-05-02">
   <owner>olivierli@chromium.org</owner>
   <owner>leszeks@chromium.org</owner>
   <summary>
@@ -4972,7 +4997,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.ResourceRequest.ResponseDelay2" units="ms"
-    expires_after="2027-02-28">
+    expires_after="2027-05-02">
   <owner>horo@chromium.org</owner>
   <owner>net-dev@chromium.org</owner>
   <summary>
@@ -6065,7 +6090,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.UseCounter.PermissionsPolicy.Header2"
-    enum="FeaturePolicyFeature" expires_after="2027-02-28">
+    enum="FeaturePolicyFeature" expires_after="2027-05-02">
   <owner>iclelland@chromium.org</owner>
   <owner>feature-control@chromium.org</owner>
   <summary>

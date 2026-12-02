@@ -6,6 +6,7 @@
 
 #include <memory>
 
+#include "base/auto_reset.h"
 #include "base/functional/callback_helpers.h"
 #include "base/i18n/number_formatting.h"
 #include "base/memory/raw_ptr.h"
@@ -49,6 +50,7 @@
 #include "chrome/browser/ui/side_panel/side_panel_action_callback.h"
 #include "chrome/browser/ui/side_panel/side_panel_enums.h"
 #include "chrome/browser/ui/tabs/features.h"
+#include "chrome/browser/ui/tabs/saved_tab_groups/saved_tab_group_metrics.h"
 #include "chrome/browser/ui/toolbar/app_menu_model.h"
 #include "chrome/browser/ui/ui_features.h"
 #include "chrome/browser/ui/views/app_menu/action_app_menu_manager.h"
@@ -1918,6 +1920,11 @@ class ActionAppMenuWithSearchTest : public ActionAppMenuTest {
   }
   ~ActionAppMenuWithSearchTest() override = default;
 
+  void SetUp() override {
+    ActionAppMenuTest::SetUp();
+    widget_->Show();
+  }
+
  protected:
   // Finds the search bar's child views by their element identifiers.
   views::Textfield* GetSearchField(AppMenuSearchBarView* search_bar) {
@@ -2195,14 +2202,19 @@ TEST_F(ActionAppMenuWithSearchTest, SearchQueryShowsOnlyResults) {
   // The search row is pinned in the header container, outside the SubmenuView.
   views::View* const search_row = search_bar->parent();
   views::View* const search_row_parent = search_row->parent();
+  views::Textfield* search_field = GetSearchField(search_bar);
+  ASSERT_NE(search_field, nullptr);
   const std::optional<size_t> search_row_index =
       search_row_parent->GetIndexOf(search_row);
   ASSERT_TRUE(search_row_index.has_value());
   ASSERT_NE(root->GetMenuItemByID(kActionPrint), nullptr);
 
+  search_field->RequestFocus();
+  ASSERT_TRUE(search_field->HasFocus());
   search_bar->SetText(u"Downloads");
 
   EXPECT_EQ(menu.search_bar_for_testing(), search_bar);
+  EXPECT_TRUE(search_field->HasFocus());
   EXPECT_EQ(search_row->parent(), search_row_parent);
   EXPECT_EQ(search_row_parent->GetIndexOf(search_row), search_row_index);
   EXPECT_NE(root->GetMenuItemByID(kActionShowDownloadsPage), nullptr);
@@ -2264,6 +2276,192 @@ TEST_F(ActionAppMenuWithSearchTest, ZoomSearchResultPersistsMenu) {
   views::test::WaitForMenuClosureAnimation();
   EXPECT_FALSE(menu.IsShowing());
 }
+
+TEST_F(ActionAppMenuWithSearchTest, SearchBarArrowNavigation) {
+  // These steps cover wrapping between the top and bottom items, which macOS
+  // turns off by default.
+  base::AutoReset<bool> enable_wrap(
+      &const_cast<views::MenuConfig&>(views::MenuConfig::instance())
+           .arrow_key_selection_wraps,
+      true);
+  base::MockCallback<base::RepeatingClosure> on_menu_closed;
+  ActionAppMenu menu(&mock_window_interface_, on_menu_closed.Get());
+
+  menu.RunMenu(button_->button_controller(), views::MenuRunner::NO_FLAGS);
+  ASSERT_TRUE(menu.IsShowing());
+
+  AppMenuSearchBarView* search_bar = menu.search_bar_for_testing();
+  ASSERT_NE(search_bar, nullptr);
+  views::Textfield* search_field = GetSearchField(search_bar);
+  ASSERT_NE(search_field, nullptr);
+
+  views::MenuItemView* root = menu.root_menu_item_for_testing();
+  ASSERT_TRUE(root);
+  views::MenuController* controller = root->GetMenuController();
+  ASSERT_TRUE(controller);
+  views::SubmenuView* submenu = root->GetSubmenu();
+  ASSERT_TRUE(submenu);
+  views::MenuItemView* search_item = submenu->GetMenuItemAt(0);
+  ASSERT_NE(search_item, nullptr);
+
+  // When the menu opens, the search field is not focused and no child menu item
+  // is selected.
+  EXPECT_FALSE(search_field->HasFocus());
+  EXPECT_FALSE(controller->HasFocusedTextfield());
+  EXPECT_EQ(controller->GetSelectedMenuItem(), root);
+
+  // Pressing Down arrow focuses the search field first.
+  ui::KeyEvent down_event1(ui::EventType::kKeyPressed, ui::VKEY_DOWN,
+                           ui::EF_NONE);
+  controller->OnWillDispatchKeyEvent(&down_event1);
+  EXPECT_TRUE(search_field->HasFocus());
+  EXPECT_TRUE(controller->HasFocusedTextfield());
+  EXPECT_EQ(controller->GetSelectedMenuItem(), search_item);
+
+  // Pressing Down arrow again blurs the search field and selects the first menu
+  // item below the search bar (the block section item).
+  views::MenuItemView* block_item = submenu->GetMenuItemAt(1);
+  ASSERT_NE(block_item, nullptr);
+  ui::KeyEvent down_event2(ui::EventType::kKeyPressed, ui::VKEY_DOWN,
+                           ui::EF_NONE);
+  controller->OnWillDispatchKeyEvent(&down_event2);
+  EXPECT_FALSE(search_field->HasFocus());
+  EXPECT_FALSE(controller->HasFocusedTextfield());
+  EXPECT_EQ(controller->GetSelectedMenuItem(), block_item);
+
+  // Pressing Up arrow from the first menu item below the search bar re-focuses
+  // the search field.
+  ui::KeyEvent up_event1(ui::EventType::kKeyPressed, ui::VKEY_UP, ui::EF_NONE);
+  controller->OnWillDispatchKeyEvent(&up_event1);
+  EXPECT_TRUE(search_field->HasFocus());
+  EXPECT_TRUE(controller->HasFocusedTextfield());
+  EXPECT_EQ(controller->GetSelectedMenuItem(), search_item);
+
+  // Pressing Up arrow again from the search field wraps around to the bottom
+  // menu item (the footer item).
+  views::MenuItemView* footer_item =
+      submenu->GetMenuItemAt(submenu->GetMenuItems().size() - 1);
+  ASSERT_NE(footer_item, nullptr);
+  ui::KeyEvent up_event2(ui::EventType::kKeyPressed, ui::VKEY_UP, ui::EF_NONE);
+  controller->OnWillDispatchKeyEvent(&up_event2);
+  EXPECT_FALSE(search_field->HasFocus());
+  EXPECT_FALSE(controller->HasFocusedTextfield());
+  EXPECT_EQ(controller->GetSelectedMenuItem(), footer_item);
+
+  // Pressing Down arrow from the bottom menu item wraps back to the top and
+  // focuses the search field.
+  ui::KeyEvent down_event3(ui::EventType::kKeyPressed, ui::VKEY_DOWN,
+                           ui::EF_NONE);
+  controller->OnWillDispatchKeyEvent(&down_event3);
+  EXPECT_TRUE(search_field->HasFocus());
+  EXPECT_TRUE(controller->HasFocusedTextfield());
+  EXPECT_EQ(controller->GetSelectedMenuItem(), search_item);
+
+  EXPECT_CALL(on_menu_closed, Run()).Times(1);
+  menu.CloseMenu();
+}
+
+#if !BUILDFLAG(IS_CHROMEOS)
+TEST_F(ActionAppMenuWithSearchTest,
+       SearchBarUpArrowNavigationThroughNotificationWrapsToBottom) {
+  if (!browser_defaults::kShowUpgradeMenuItem) {
+    GTEST_SKIP() << "Upgrade menu item is not supported on this platform.";
+  }
+  // These steps cover wrapping between the top and bottom items, which macOS
+  // turns off by default.
+  base::AutoReset<bool> enable_wrap(
+      &const_cast<views::MenuConfig&>(views::MenuConfig::instance())
+           .arrow_key_selection_wraps,
+      true);
+
+  actions::ActionItem* upgrade_action =
+      actions::ActionManager::Get().FindAction(
+          kActionUpgradeDialog, browser_actions_->root_action_item());
+  ASSERT_NE(upgrade_action, nullptr);
+  upgrade_action->SetVisible(true);
+
+  base::MockCallback<base::RepeatingClosure> on_menu_closed;
+  ActionAppMenu menu(&mock_window_interface_, on_menu_closed.Get());
+
+  menu.RunMenu(button_->button_controller(), views::MenuRunner::NO_FLAGS);
+  ASSERT_TRUE(menu.IsShowing());
+
+  AppMenuSearchBarView* search_bar = menu.search_bar_for_testing();
+  ASSERT_NE(search_bar, nullptr);
+  views::Textfield* search_field = GetSearchField(search_bar);
+  ASSERT_NE(search_field, nullptr);
+
+  views::MenuItemView* root = menu.root_menu_item_for_testing();
+  ASSERT_TRUE(root);
+  views::MenuController* controller = root->GetMenuController();
+  ASSERT_TRUE(controller);
+  views::SubmenuView* submenu = root->GetSubmenu();
+  ASSERT_TRUE(submenu);
+
+  views::MenuItemView* upgrade_item = submenu->GetMenuItemAt(0);
+  views::MenuItemView* search_item = submenu->GetMenuItemAt(1);
+  views::MenuItemView* block_item = submenu->GetMenuItemAt(2);
+  views::MenuItemView* footer_item =
+      submenu->GetMenuItemAt(submenu->GetMenuItems().size() - 1);
+  ASSERT_NE(upgrade_item, nullptr);
+  ASSERT_NE(search_item, nullptr);
+  ASSERT_NE(block_item, nullptr);
+  ASSERT_NE(footer_item, nullptr);
+
+  // First Down arrow selects the top notification item (index 0).
+  ui::KeyEvent down_event1(ui::EventType::kKeyPressed, ui::VKEY_DOWN,
+                           ui::EF_NONE);
+  controller->OnWillDispatchKeyEvent(&down_event1);
+  EXPECT_FALSE(search_field->HasFocus());
+  EXPECT_EQ(controller->GetSelectedMenuItem(), upgrade_item);
+
+  // Second Down arrow focuses the search field (index 1).
+  ui::KeyEvent down_event2(ui::EventType::kKeyPressed, ui::VKEY_DOWN,
+                           ui::EF_NONE);
+  controller->OnWillDispatchKeyEvent(&down_event2);
+  EXPECT_TRUE(search_field->HasFocus());
+  EXPECT_TRUE(controller->HasFocusedTextfield());
+  EXPECT_EQ(controller->GetSelectedMenuItem(), search_item);
+
+  // Third Down arrow selects the block item below the search bar (index 2).
+  ui::KeyEvent down_event3(ui::EventType::kKeyPressed, ui::VKEY_DOWN,
+                           ui::EF_NONE);
+  controller->OnWillDispatchKeyEvent(&down_event3);
+  EXPECT_FALSE(search_field->HasFocus());
+  EXPECT_FALSE(controller->HasFocusedTextfield());
+  EXPECT_EQ(controller->GetSelectedMenuItem(), block_item);
+
+  // Up arrow from the block item moves back to the search field.
+  ui::KeyEvent up_event1(ui::EventType::kKeyPressed, ui::VKEY_UP, ui::EF_NONE);
+  controller->OnWillDispatchKeyEvent(&up_event1);
+  EXPECT_TRUE(search_field->HasFocus());
+  EXPECT_TRUE(controller->HasFocusedTextfield());
+  EXPECT_EQ(controller->GetSelectedMenuItem(), search_item);
+
+  // Up arrow from the search field selects the notification item above it.
+  ui::KeyEvent up_event2(ui::EventType::kKeyPressed, ui::VKEY_UP, ui::EF_NONE);
+  controller->OnWillDispatchKeyEvent(&up_event2);
+  EXPECT_FALSE(search_field->HasFocus());
+  EXPECT_FALSE(controller->HasFocusedTextfield());
+  EXPECT_EQ(controller->GetSelectedMenuItem(), upgrade_item);
+
+  // Up arrow from the top notification item wraps around to the bottom footer.
+  ui::KeyEvent up_event3(ui::EventType::kKeyPressed, ui::VKEY_UP, ui::EF_NONE);
+  controller->OnWillDispatchKeyEvent(&up_event3);
+  EXPECT_FALSE(search_field->HasFocus());
+  EXPECT_EQ(controller->GetSelectedMenuItem(), footer_item);
+
+  // Down arrow from the bottom footer wraps back to the top notification item.
+  ui::KeyEvent down_event4(ui::EventType::kKeyPressed, ui::VKEY_DOWN,
+                           ui::EF_NONE);
+  controller->OnWillDispatchKeyEvent(&down_event4);
+  EXPECT_FALSE(search_field->HasFocus());
+  EXPECT_EQ(controller->GetSelectedMenuItem(), upgrade_item);
+
+  EXPECT_CALL(on_menu_closed, Run()).Times(1);
+  menu.CloseMenu();
+}
+#endif
 
 TEST_F(ActionAppMenuWithSearchTest, SearchQueryWithoutMatchesShowsBackButton) {
   base::MockCallback<base::RepeatingClosure> on_menu_closed;
@@ -2397,16 +2595,22 @@ TEST_F(ActionAppMenuWithSearchTest, BackButtonRestoresNormalMenu) {
   views::SubmenuView* submenu = root->GetSubmenu();
   AppMenuSearchBarView* search_bar = menu.search_bar_for_testing();
   ASSERT_NE(search_bar, nullptr);
+  views::Textfield* search_field = GetSearchField(search_bar);
+  ASSERT_NE(search_field, nullptr);
   const size_t row_count_at_open = submenu->children().size();
 
+  search_field->RequestFocus();
+  ASSERT_TRUE(search_field->HasFocus());
   search_bar->SetText(u"Downloads");
   ASSERT_TRUE(GetBackButton(search_bar)->GetVisible());
   ASSERT_FALSE(search_bar->GetText().empty());
   ASSERT_EQ(root->GetMenuItemByID(kActionPrint), nullptr);
+  EXPECT_TRUE(search_field->HasFocus());
 
   views::test::ButtonTestApi(GetBackButton(search_bar))
       .NotifyDefaultMouseClick();
 
+  EXPECT_TRUE(search_field->HasFocus());
   EXPECT_FALSE(GetBackButton(search_bar)->GetVisible());
   EXPECT_TRUE(GetSearchIcon(search_bar)->GetVisible());
   EXPECT_TRUE(search_bar->GetText().empty());
@@ -4664,13 +4868,26 @@ TEST_F(ActionAppMenuTest, CreateOtherDeviceTabsActionsWithDevices) {
   dynamic_menu.CreateRecentTabsActionForTesting(
       other_device_tabs_submenu.get(),
       {std::move(header_item), std::move(tab_item)});
-
   const auto& children = other_device_tabs_submenu->GetChildren().children();
   ASSERT_EQ(children.size(), 2u);
   EXPECT_EQ(children[0]->GetProperty(AppMenuActionItem::kDisplayTypeKey),
             AppMenuActionItem::DisplayType::kHeader);
   EXPECT_EQ(children[0]->GetActionItem()->GetText(), u"Pixel 9");
   EXPECT_EQ(children[1]->GetActionItem()->GetText(), u"Remote Tab");
+
+  // Verify invoking tab action does not crash when session sync is not
+  // available.
+  children[1]->GetActionItem()->InvokeAction();
+
+  // Verify metric logging via ActionAppMenuMetrics.
+  base::HistogramTester histogram_tester;
+  ActionAppMenuMetrics metrics;
+  metrics.OnMenuOpened();
+  metrics.LogMenuAction(children[1].get());
+  histogram_tester.ExpectBucketCount("WrenchMenu.MenuAction",
+                                     MENU_ACTION_OTHER_DEVICE_TAB, 1);
+  histogram_tester.ExpectTotalCount(
+      "WrenchMenu.TimeToAction.OpenOtherDeviceTab", 1);
 }
 
 #if BUILDFLAG(GOOGLE_CHROME_BRANDING) && !BUILDFLAG(IS_CHROMEOS)
@@ -5083,6 +5300,94 @@ TEST_F(ActionAppMenuTest, ActionAppMenuMetricsRecordMenuHeightPercentage) {
   metrics.RecordMenuHeightPercentage(500, 0);
   metrics.RecordMenuHeightPercentage(500, -100);
   histogram_tester.ExpectTotalCount("WrenchMenu.MenuHeightPercentage", 2);
+}
+
+TEST_F(ActionAppMenuTest, TabGroupSubmenuAccessedMetrics) {
+  FaviconServiceFactory::GetInstance()->SetTestingFactory(
+      profile_.get(), base::BindRepeating([](content::BrowserContext* context)
+                                              -> std::unique_ptr<KeyedService> {
+        return std::make_unique<
+            testing::NiceMock<favicon::MockFaviconService>>();
+      }));
+
+  base::HistogramTester histogram_tester;
+  auto* sync_service = static_cast<tab_groups::FakeTabGroupSyncService*>(
+      tab_groups::TabGroupSyncServiceFactory::GetForProfile(profile_.get()));
+  ASSERT_TRUE(sync_service);
+
+  base::Uuid group1_guid = base::Uuid::GenerateRandomV4();
+  tab_groups::SavedTabGroupTab tab1(GURL("https://example.com/1"), u"Tab 1",
+                                    group1_guid, /*position=*/0);
+  sync_service->AddGroup(tab_groups::SavedTabGroup(
+      u"Group 1", tab_groups::TabGroupColorId::kBlue, {tab1},
+      /*position=*/std::nullopt, group1_guid));
+
+  base::Uuid group2_guid = base::Uuid::GenerateRandomV4();
+  tab_groups::SavedTabGroupTab tab2(GURL("https://example.com/2"), u"Tab 2",
+                                    group2_guid, /*position=*/0);
+  sync_service->AddGroup(tab_groups::SavedTabGroup(
+      u"Group 2", tab_groups::TabGroupColorId::kRed, {tab2},
+      /*position=*/std::nullopt, group2_guid));
+
+  base::MockCallback<base::RepeatingClosure> on_menu_closed;
+  ActionAppMenu menu(&mock_window_interface_, on_menu_closed.Get());
+  menu.RunMenu(button_->button_controller(), views::MenuRunner::NO_FLAGS);
+  ASSERT_TRUE(menu.IsShowing());
+
+  views::MenuItemView* root = menu.root_menu_item_for_testing();
+  ASSERT_TRUE(root);
+
+  views::MenuItemView* tab_groups_item =
+      root->GetMenuItemByID(kActionSavedTabGroupsSubmenu);
+  ASSERT_TRUE(tab_groups_item);
+
+  // Opening the top-level "Tab groups" submenu should not record a per-group
+  // context menu access.
+  menu.WillShowMenu(tab_groups_item);
+  histogram_tester.ExpectTotalCount("TabGroups.ContextMenu.Accessed", 0);
+
+  views::SubmenuView* tab_groups_submenu = tab_groups_item->GetSubmenu();
+  ASSERT_TRUE(tab_groups_submenu);
+
+  views::MenuItemView* group1_item = nullptr;
+  views::MenuItemView* group2_item = nullptr;
+  for (views::MenuItemView* item : tab_groups_submenu->GetMenuItems()) {
+    if (item->title() == u"Group 1") {
+      group1_item = item;
+    } else if (item->title() == u"Group 2") {
+      group2_item = item;
+    }
+  }
+  ASSERT_NE(group1_item, nullptr);
+  ASSERT_NE(group2_item, nullptr);
+
+  // Opening Group 1's submenu records an access.
+  menu.WillShowMenu(group1_item);
+  histogram_tester.ExpectUniqueSample(
+      "TabGroups.ContextMenu.Accessed",
+      tab_groups::saved_tab_groups::metrics::SavedTabGroupOpenedSubmenuDesktop::
+          kAppMenu,
+      1);
+
+  // Opening Group 2's submenu records a second access.
+  menu.WillShowMenu(group2_item);
+  histogram_tester.ExpectUniqueSample(
+      "TabGroups.ContextMenu.Accessed",
+      tab_groups::saved_tab_groups::metrics::SavedTabGroupOpenedSubmenuDesktop::
+          kAppMenu,
+      2);
+
+  // Re-opening Group 1's submenu in the same menu session records a third
+  // access.
+  menu.WillShowMenu(group1_item);
+  histogram_tester.ExpectUniqueSample(
+      "TabGroups.ContextMenu.Accessed",
+      tab_groups::saved_tab_groups::metrics::SavedTabGroupOpenedSubmenuDesktop::
+          kAppMenu,
+      3);
+
+  EXPECT_CALL(on_menu_closed, Run()).Times(1);
+  menu.CloseMenu();
 }
 
 }  // namespace

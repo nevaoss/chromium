@@ -177,7 +177,7 @@ static_library("renderer") {
     "//components/page_load_metrics/renderer",
     "//components/paint_preview/buildflags",
     "//components/password_manager/core/common",
-    "//components/password_manager/core/common:features",
+    "//components/password_manager/core/common/remote_actor:features",
     "//components/pdf/common:constants",
     "//components/pdf/common:util",
     "//components/permissions:permissions_common",
@@ -390,6 +390,7 @@ static_library("renderer") {
     deps += [
       "//chrome/common/read_anything:mojo_bindings",
       "//chrome/renderer/webui_browser",
+      "//components/password_manager/core/common/remote_actor",
       "//components/record_replay/content/renderer",
       "//components/trusted_vault",
       "//services/screen_ai/buildflags",
@@ -489,7 +490,8 @@ if (!is_android) {
     ]
 
     if (safe_browsing_mode == 1) {
-      sources += [ "safe_browsing/threat_dom_details_browsertest.cc" ]
+      sources +=
+          [ "safe_browsing/threat_details/threat_dom_details_browsertest.cc" ]
       deps += [
         "//components/safe_browsing/content/common:interfaces",
         "//components/safe_browsing/content/renderer",
@@ -652,6 +654,8 @@ source_set("unit_tests") {
       "searchbox/searchbox_unittest.cc",
     ]
     deps += [
+      "//components/ukm:test_support",
+      "//services/metrics/public/cpp:ukm_builders",
       "//services/strings",
       "//third_party/fuzztest",
     ]

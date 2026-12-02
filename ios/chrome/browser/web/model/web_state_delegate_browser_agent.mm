@@ -33,9 +33,9 @@
 #import "ios/chrome/browser/overlays/model/public/overlay_request.h"
 #import "ios/chrome/browser/overlays/model/public/overlay_request_queue.h"
 #import "ios/chrome/browser/overlays/model/public/overlay_response.h"
-#import "ios/chrome/browser/overlays/model/public/web_content_area/geolocation_prompt_dialog_overlay.h"
 #import "ios/chrome/browser/overlays/model/public/web_content_area/http_auth_overlay.h"
 #import "ios/chrome/browser/overlays/model/public/web_content_area/insecure_form_overlay.h"
+#import "ios/chrome/browser/permissions/model/geolocation_system_permission_infobar_delegate.h"
 #import "ios/chrome/browser/permissions/model/permissions_metrics.h"
 #import "ios/chrome/browser/permissions/model/permissions_tab_helper.h"
 #import "ios/chrome/browser/shared/model/application_context/application_context.h"
@@ -57,6 +57,7 @@
 #import "ios/web/public/permissions/permissions.h"
 #import "ios/web/public/ui/context_menu_params.h"
 #import "ios/web/public/ui/crw_web_view_proxy.h"
+#import "ui/base/mojom/window_open_disposition.mojom-shared.h"
 
 namespace {
 // Callback for HTTP authentication dialogs. This callback is a standalone
@@ -189,22 +190,6 @@ void PostPermissionDecision(web::WebStatePermissionDecisionHandler handler,
       FROM_HERE, base::BindOnce(handler, decision));
 }
 
-void OnRequestGeolocationPermissionResponse(
-    web::WebStatePermissionDecisionHandler handler,
-    OverlayResponse* response) {
-  if (response) {
-    auto* info = response->GetInfo<GeolocationPromptDialogResponse>();
-    if (info && info->tapped_settings()) {
-      [[UIApplication sharedApplication]
-                    openURL:
-                        [NSURL URLWithString:UIApplicationOpenSettingsURLString]
-                    options:@{}
-          completionHandler:nil];
-    }
-
-    handler(web::PermissionDecisionDeny);
-  }
-}
 
 }  // namespace
 
@@ -342,9 +327,9 @@ web::WebState* WebStateDelegateBrowserAgent::OpenURLFromWebState(
   insertion_params.parent = source;
 
   switch (params.disposition) {
-    case WindowOpenDisposition::kNewForegroundTab:
-    case WindowOpenDisposition::kNewBackgroundTab:
-    case WindowOpenDisposition::kNewPopup: {
+    case ui::mojom::WindowOpenDisposition::kNewForegroundTab:
+    case ui::mojom::WindowOpenDisposition::kNewBackgroundTab:
+    case ui::mojom::WindowOpenDisposition::kNewPopup: {
       // Under some circumstances, this callback may be triggered from WebKit
       // synchronously as part of handling some other WebStateList mutation
       // (typically deleting a WebState and then activating another as a side
@@ -364,16 +349,17 @@ web::WebState* WebStateDelegateBrowserAgent::OpenURLFromWebState(
         return nullptr;
       }
 
-      if (params.disposition == WindowOpenDisposition::kNewPopup) {
+      if (params.disposition == ui::mojom::WindowOpenDisposition::kNewPopup) {
         insertion_params.opened_by_dom = true;
       } else {
         insertion_params.in_background =
-            params.disposition == WindowOpenDisposition::kNewBackgroundTab;
+            params.disposition ==
+            ui::mojom::WindowOpenDisposition::kNewBackgroundTab;
       }
       return tab_insertion_agent()->InsertWebState(load_params,
                                                    insertion_params);
     }
-    case WindowOpenDisposition::kCurrentTab: {
+    case ui::mojom::WindowOpenDisposition::kCurrentTab: {
       source->GetNavigationManager()->LoadURLWithParams(load_params);
       return source;
     }
@@ -504,14 +490,7 @@ void WebStateDelegateBrowserAgent::RequestGeolocationPermission(
   local_state->SetTime(prefs::kIosGeolocationSystemPromptLastShownTime,
                        base::Time::Now());
 
-  std::unique_ptr<OverlayRequest> request =
-      OverlayRequest::CreateWithConfig<GeolocationPromptDialogRequest>();
-
-  request->GetCallbackManager()->AddCompletionCallback(base::BindOnce(
-      &OnRequestGeolocationPermissionResponse, std::move(handler)));
-
-  OverlayRequestQueue::FromWebState(source, OverlayModality::kWebContentArea)
-      ->AddRequest(std::move(request));
+  GeolocationSystemPermissionInfoBarDelegate::Create(source, handler);
 }
 
 void WebStateDelegateBrowserAgent::OnProxyAuthChallenge(

@@ -24,6 +24,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.notNull;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -1273,8 +1274,7 @@ public class StripLayoutHelperTest {
     private void selectTabAtDrawX(StripLayoutTab[] tabs, int index, float drawX) {
         when(tabs[index].getDrawX()).thenReturn(drawX);
         when(tabs[index].getIsSelected()).thenReturn(true);
-        mStripLayoutHelper.tabSelected(
-                TIMESTAMP, index, Tab.INVALID_TAB_ID, TabSelectionType.FROM_USER);
+        mStripLayoutHelper.tabSelected(TIMESTAMP, index, Tab.INVALID_TAB_ID);
     }
 
     /**
@@ -3974,7 +3974,7 @@ public class StripLayoutHelperTest {
         when(mTab.getId()).thenReturn(tabId);
         mStripLayoutHelper.setTabModel(mModel, mTabCreator, true);
         verify(mStripLayoutHelper, times(1))
-                .tabSelected(anyLong(), eq(tabId), eq(Tab.INVALID_TAB_ID), anyInt());
+                .tabSelected(anyLong(), eq(tabId), eq(Tab.INVALID_TAB_ID));
     }
 
     @Test
@@ -3986,10 +3986,10 @@ public class StripLayoutHelperTest {
         when(mTab.getId()).thenReturn(tabId);
         mStripLayoutHelper.setTabModel(mModel, mTabCreator, true);
         verify(mStripLayoutHelper, times(1))
-                .tabSelected(anyLong(), eq(tabId), eq(Tab.INVALID_TAB_ID), anyInt());
+                .tabSelected(anyLong(), eq(tabId), eq(Tab.INVALID_TAB_ID));
         mStripLayoutHelper.onTabStateInitialized();
         verify(mStripLayoutHelper, times(2))
-                .tabSelected(anyLong(), eq(tabId), eq(Tab.INVALID_TAB_ID), anyInt());
+                .tabSelected(anyLong(), eq(tabId), eq(Tab.INVALID_TAB_ID));
     }
 
     private SavedTabGroup setupTabGroupSync(Token tabGroupId) {
@@ -4817,7 +4817,7 @@ public class StripLayoutHelperTest {
         when(mController.wouldTriggerIph(anyInt())).thenReturn(true);
         mStripLayoutHelper.setLayerTitleCache(mLayerTitleCache);
         mStripLayoutHelper.setTabModel(mModel, mTabCreator, true);
-        mStripLayoutHelper.tabSelected(0, tabIndex, 0, TabSelectionType.FROM_USER);
+        mStripLayoutHelper.tabSelected(0, tabIndex, 0);
         // Flush UI updated
     }
 
@@ -5018,7 +5018,7 @@ public class StripLayoutHelperTest {
         initializeTest(/* tabIndex= */ 5, /* numTabs= */ 10);
         StripLayoutTab[] tabs = getMockedStripLayoutTabs(TAB_WIDTH_1, 150f, 10);
         mStripLayoutHelper.setStripLayoutTabsForTesting(tabs);
-        mStripLayoutHelper.tabSelected(1, 5, 0, TabSelectionType.FROM_USER);
+        mStripLayoutHelper.tabSelected(1, 5, 0);
         // Trigger update to set foreground container visibility.
         mStripLayoutHelper.updateLayout(TIMESTAMP);
         StripLayoutTab theClickedTab = tabs[5];
@@ -5669,36 +5669,6 @@ public class StripLayoutHelperTest {
         verify(mTabCreator).launchNtp(anyInt());
     }
 
-    @Test
-    public void testTabSelected_ExpandsGroup() {
-        // Group first two tabs and collapse.
-        int startIndex = 3;
-        initializeTest(startIndex);
-        groupTabs(0, 2, TAB_GROUP_ID_1);
-        when(mModel.getTabGroupCollapsed(TAB_GROUP_ID_1)).thenReturn(true);
-
-        // Select the first tab.
-        mStripLayoutHelper.tabSelected(TIMESTAMP, 0, startIndex, TabSelectionType.FROM_USER);
-
-        // Verify we auto-expand.
-        verify(mModel).deleteTabGroupCollapsed(TAB_GROUP_ID_1);
-    }
-
-    @Test
-    public void testTabSelected_FromDrag_DoesNotExpandGroup() {
-        // Group first two tabs and collapse.
-        int startIndex = 3;
-        initializeTest(startIndex);
-        groupTabs(0, 2, TAB_GROUP_ID_1);
-        when(mModel.getTabGroupCollapsed(TAB_GROUP_ID_1)).thenReturn(true);
-
-        // Select the first tab via drag.
-        mStripLayoutHelper.tabSelected(TIMESTAMP, 0, startIndex, TabSelectionType.FROM_DRAG);
-
-        // Verify we do NOT auto-expand.
-        verify(mModel, never()).deleteTabGroupCollapsed(TAB_GROUP_ID_1);
-    }
-
     private void testTabCreated_InCollapsedGroup(boolean selected) {
         // Group first two tabs and collapse.
         initializeTest(/* tabIndex= */ 3);
@@ -5710,7 +5680,8 @@ public class StripLayoutHelperTest {
                             return null;
                         })
                 .when(mModel)
-                .deleteTabGroupCollapsed(TAB_GROUP_ID_1);
+                .setTabGroupCollapsed(
+                        TAB_GROUP_ID_1, /* isCollapsed= */ false, /* animate= */ false);
 
         // Create a tab in the collapsed group.
         int tabId = 5;
@@ -5721,7 +5692,9 @@ public class StripLayoutHelperTest {
                 TIMESTAMP, tabId, selected, /* closureCancelled= */ false, /* onStartup= */ false);
 
         // Verify we only auto-expand if selected.
-        verify(mModel, times(selected ? 1 : 0)).deleteTabGroupCollapsed(TAB_GROUP_ID_1);
+        verify(mModel, times(selected ? 1 : 0))
+                .setTabGroupCollapsed(
+                        TAB_GROUP_ID_1, /* isCollapsed= */ false, /* animate= */ false);
     }
 
     @Test
@@ -5756,7 +5729,8 @@ public class StripLayoutHelperTest {
                             return null;
                         })
                 .when(mModel)
-                .deleteTabGroupCollapsed(TAB_GROUP_ID_1);
+                .setTabGroupCollapsed(
+                        TAB_GROUP_ID_1, /* isCollapsed= */ false, /* animate= */ false);
 
         // Scroll strip to start so the collapsed group is towards or past the right edge.
         mStripLayoutHelper.setScrollOffsetForTesting(0f);
@@ -5982,7 +5956,7 @@ public class StripLayoutHelperTest {
         when(mController.wouldTriggerIph(eq(IphType.VERTICAL_TABS_PROMO))).thenReturn(true);
 
         // Select tab to queue Vertical Tabs IPH.
-        mStripLayoutHelper.tabSelected(TIMESTAMP, 1, 0, TabSelectionType.FROM_USER);
+        mStripLayoutHelper.tabSelected(TIMESTAMP, 1, 0);
 
         // Run layout pass (completes animations/scroll and runs queue).
         mStripLayoutHelper.finishAnimations();
@@ -7756,6 +7730,199 @@ public class StripLayoutHelperTest {
         verifyLinkDropInsertsAt(
                 getLinkDropTrailingEdge(views[views.length - 1]) + 20f,
                 /* expectedIndex= */ mModel.getCount());
+    }
+
+    /** Returns the expected drop indicator position for the gap between two adjacent views. */
+    private static float getLinkDropGapX(StripLayoutView prev, StripLayoutView next) {
+        return (getLinkDropTrailingEdge(prev) + getLinkDropLeadingEdge(next)) / 2f;
+    }
+
+    /**
+     * Verifies that the drop indicator for a link dragged to {@code xDp} is at {@code expected}.
+     */
+    private void assertLinkDropIndicatorAt(float expectedXDp, float xDp) {
+        mStripLayoutHelper.handleLinkDragWithin(xDp);
+        assertTrue(mStripLayoutHelper.isLinkDropIndicatorVisible());
+        assertEquals(expectedXDp, mStripLayoutHelper.getLinkDropIndicatorXDp(), EPSILON);
+    }
+
+    @Test
+    public void testHandleLinkDragWithin_IndicatorPosition() {
+        doTestHandleLinkDragWithinIndicatorPosition(/* rtl= */ false);
+    }
+
+    @Test
+    public void testHandleLinkDragWithin_IndicatorPosition_Rtl() {
+        doTestHandleLinkDragWithinIndicatorPosition(/* rtl= */ true);
+    }
+
+    private void doTestHandleLinkDragWithinIndicatorPosition(boolean rtl) {
+        initializeTest(rtl, /* incognito= */ false, /* tabIndex= */ 0, /* numTabs= */ 5);
+        resizeStripAndUpdateLayout(STRIP_WIDTH);
+        StripLayoutView[] views = mStripLayoutHelper.getStripLayoutViewsForTesting();
+        StripLayoutView lastView = views[views.length - 1];
+        float towardEnd = rtl ? -1f : 1f;
+
+        // Inserting a new tab points at the gap it goes into.
+        assertLinkDropIndicatorAt(
+                getLinkDropGapX(views[1], views[2]), getLinkDropX(views[2], 0.1f));
+        assertLinkDropIndicatorAt(
+                getLinkDropGapX(views[2], views[3]), getLinkDropX(views[2], 0.9f));
+
+        // Loading into a tab points at the middle of the tab.
+        assertLinkDropIndicatorAt(getLinkDropX(views[2], 0.5f), getLinkDropX(views[2], 0.3f));
+
+        // Inserting at the start or the end points at the edge of the first or last view.
+        assertLinkDropIndicatorAt(
+                getLinkDropLeadingEdge(views[0]),
+                getLinkDropLeadingEdge(views[0]) - towardEnd * 5f);
+        assertLinkDropIndicatorAt(
+                getLinkDropTrailingEdge(lastView),
+                getLinkDropTrailingEdge(lastView) + towardEnd * 20f);
+    }
+
+    @Test
+    public void testHandleLinkDragWithin_IndicatorAtExpandedGroupTitle() {
+        initializeTest(/* tabIndex= */ 0);
+        groupTabs(1, 3, TAB_GROUP_ID_1);
+        resizeStripAndUpdateLayout(STRIP_WIDTH);
+        // Views: tab 0, group title, tab 1, tab 2, tab 3, tab 4.
+        StripLayoutView[] views = mStripLayoutHelper.getStripLayoutViewsForTesting();
+
+        // Before the group, or as the group's first tab.
+        assertLinkDropIndicatorAt(
+                getLinkDropGapX(views[0], views[1]), getLinkDropX(views[1], 0.25f));
+        assertLinkDropIndicatorAt(
+                getLinkDropGapX(views[1], views[2]), getLinkDropX(views[1], 0.75f));
+    }
+
+    @Test
+    public void testHandleLinkDragWithin_IndicatorAtCollapsedGroupTitle() {
+        initializeTest(/* tabIndex= */ 0);
+        groupTabs(1, 3, TAB_GROUP_ID_1);
+        StripLayoutView[] views = mStripLayoutHelper.getStripLayoutViewsForTesting();
+        mStripLayoutHelper.collapseTabGroupForTesting(
+                (StripLayoutGroupTitle) views[1], /* isCollapsed= */ true);
+        resizeStripAndUpdateLayout(STRIP_WIDTH);
+        // Views: tab 0, group title, collapsed tab 1, collapsed tab 2, tab 3, tab 4.
+        views = mStripLayoutHelper.getStripLayoutViewsForTesting();
+
+        // Before or after the collapsed group.
+        assertLinkDropIndicatorAt(
+                getLinkDropGapX(views[0], views[1]), getLinkDropX(views[1], 0.25f));
+        assertLinkDropIndicatorAt(
+                getLinkDropGapX(views[1], views[4]), getLinkDropX(views[1], 0.75f));
+    }
+
+    @Test
+    public void testHandleLinkDragWithin_IndicatorWithTabsScrolledUnderPinnedTabs() {
+        doTestHandleLinkDragWithinIndicatorWithTabsScrolledUnderPinnedTabs(/* rtl= */ false);
+    }
+
+    @Test
+    public void testHandleLinkDragWithin_IndicatorWithTabsScrolledUnderPinnedTabs_Rtl() {
+        doTestHandleLinkDragWithinIndicatorWithTabsScrolledUnderPinnedTabs(/* rtl= */ true);
+    }
+
+    private void doTestHandleLinkDragWithinIndicatorWithTabsScrolledUnderPinnedTabs(boolean rtl) {
+        // Use enough tabs for the strip to scroll.
+        initializeTest(rtl, /* incognito= */ false, /* tabIndex= */ 0, /* numTabs= */ 20);
+        resizeStripAndUpdateLayout(STRIP_WIDTH);
+        StripLayoutTab[] tabs = mStripLayoutHelper.getStripLayoutTabsForTesting();
+        tabs[0].setIsPinned(true);
+        // Resize to apply the pinned tab width.
+        resizeStripAndUpdateLayout(STRIP_WIDTH_LANDSCAPE);
+        float towardEnd = rtl ? -1f : 1f;
+
+        // Scroll the unpinned tabs so that tab 1 is fully hidden under the pinned tab, and only the
+        // trailing 40% of tab 2 is visible past it. In RTL, the scroll offset moves tabs left.
+        float pinnedTabEnd = getLinkDropTrailingEdge(tabs[0]);
+        float tab2Width =
+                Math.abs(getLinkDropTrailingEdge(tabs[2]) - getLinkDropLeadingEdge(tabs[2]));
+        float desiredTab2Leading = pinnedTabEnd - towardEnd * 0.6f * tab2Width;
+        mStripLayoutHelper.setScrollOffsetForTesting(
+                towardEnd * (desiredTab2Leading - getLinkDropLeadingEdge(tabs[2])));
+        assertTrue(
+                "Tab 1 should be fully hidden under the pinned tab.",
+                towardEnd * (pinnedTabEnd - getLinkDropTrailingEdge(tabs[1])) >= 0f);
+
+        // A drop at the end of the pinned tab inserts before tab 2. The indicator points at the end
+        // of the pinned tab, rather than at the hidden gap between tab 1 and tab 2.
+        assertLinkDropIndicatorAt(pinnedTabEnd, getLinkDropX(tabs[0], 0.9f));
+
+        // Only the visible part of tab 2, which starts at the end of the pinned tab, is used to
+        // find its middle half.
+        float visibleTab2Width = Math.abs(getLinkDropTrailingEdge(tabs[2]) - pinnedTabEnd);
+
+        // A drop over the leading quarter of the visible part inserts before tab 2.
+        float xDp = pinnedTabEnd + towardEnd * 0.1f * visibleTab2Width;
+        assertNull(mStripLayoutHelper.getLinkDropTabToLoadInto(xDp));
+        assertLinkDropIndicatorAt(pinnedTabEnd, xDp);
+
+        // A drop over the middle half of the visible part loads into tab 2, and the indicator
+        // points at the center of the visible part.
+        float visibleTab2Center = pinnedTabEnd + towardEnd * 0.5f * visibleTab2Width;
+        for (float fraction : new float[] {0.3f, 0.5f, 0.7f}) {
+            xDp = pinnedTabEnd + towardEnd * fraction * visibleTab2Width;
+            assertEquals(tabs[2], mStripLayoutHelper.getLinkDropTabToLoadInto(xDp));
+            assertLinkDropIndicatorAt(visibleTab2Center, xDp);
+        }
+    }
+
+    @Test
+    public void testHandleLinkDragEvents_UpdatesIndicator() {
+        initializeTest(/* tabIndex= */ 0);
+        resizeStripAndUpdateLayout(STRIP_WIDTH);
+        StripLayoutView[] views = mStripLayoutHelper.getStripLayoutViewsForTesting();
+        assertFalse(mStripLayoutHelper.isLinkDropIndicatorVisible());
+        clearInvocations(mRenderHost);
+
+        // Entering shows the indicator.
+        mStripLayoutHelper.handleLinkDragEnter(getLinkDropX(views[2], 0.1f));
+        assertTrue(mStripLayoutHelper.isLinkDropIndicatorVisible());
+        assertEquals(
+                getLinkDropGapX(views[1], views[2]),
+                mStripLayoutHelper.getLinkDropIndicatorXDp(),
+                EPSILON);
+        verify(mRenderHost).requestRender();
+
+        // Moving to a new target moves the indicator.
+        assertLinkDropIndicatorAt(getLinkDropX(views[2], 0.5f), getLinkDropX(views[2], 0.5f));
+        verify(mRenderHost, times(2)).requestRender();
+
+        // Moving within the same target doesn't request another render.
+        mStripLayoutHelper.handleLinkDragWithin(getLinkDropX(views[2], 0.6f));
+        verify(mRenderHost, times(2)).requestRender();
+
+        // Exiting hides the indicator.
+        mStripLayoutHelper.handleLinkDragExit();
+        assertFalse(mStripLayoutHelper.isLinkDropIndicatorVisible());
+        verify(mRenderHost, times(3)).requestRender();
+    }
+
+    @Test
+    public void testHandleLinkDrop_HidesIndicator() {
+        initializeTest(/* tabIndex= */ 0);
+        resizeStripAndUpdateLayout(STRIP_WIDTH);
+        StripLayoutView[] views = mStripLayoutHelper.getStripLayoutViewsForTesting();
+        float xDp = getLinkDropX(views[2], 0.5f);
+        mStripLayoutHelper.handleLinkDragEnter(xDp);
+        assertTrue(mStripLayoutHelper.isLinkDropIndicatorVisible());
+
+        mStripLayoutHelper.handleLinkDrop(xDp, JUnitTestGURLs.EXAMPLE_URL);
+        assertFalse(mStripLayoutHelper.isLinkDropIndicatorVisible());
+    }
+
+    @Test
+    public void testTabModelSelected_HidesLinkDropIndicator() {
+        initializeTest(/* tabIndex= */ 0);
+        resizeStripAndUpdateLayout(STRIP_WIDTH);
+        StripLayoutView[] views = mStripLayoutHelper.getStripLayoutViewsForTesting();
+        mStripLayoutHelper.handleLinkDragEnter(getLinkDropX(views[2], 0.5f));
+        assertTrue(mStripLayoutHelper.isLinkDropIndicatorVisible());
+
+        mStripLayoutHelper.tabModelSelected(false);
+        assertFalse(mStripLayoutHelper.isLinkDropIndicatorVisible());
     }
 
     private class TestTabRemover implements TabRemover {

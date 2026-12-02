@@ -151,8 +151,6 @@ std::string GetPermissionRequestString(RequestTypeForUma type) {
       return "HandTracking";
     case RequestTypeForUma::PERMISSION_STORAGE_ACCESS:
       return "StorageAccess";
-    case RequestTypeForUma::PERMISSION_TOP_LEVEL_STORAGE_ACCESS:
-      return "TopLevelStorageAccess";
     case RequestTypeForUma::PERMISSION_CAMERA_PAN_TILT_ZOOM:
       return "CameraPanTiltZoom";
     case RequestTypeForUma::PERMISSION_WINDOW_MANAGEMENT:
@@ -674,8 +672,6 @@ std::string GetPermissionStringForUma(
       return "HandTracking";
     case ContentSettingsType::STORAGE_ACCESS:
       return "StorageAccess";
-    case ContentSettingsType::TOP_LEVEL_STORAGE_ACCESS:
-      return "TopLevelStorageAccess";
     case ContentSettingsType::CAMERA_PAN_TILT_ZOOM:
       return "CameraPanTiltZoom";
     case ContentSettingsType::WINDOW_MANAGEMENT:
@@ -1126,7 +1122,7 @@ void PermissionUmaUtil::PermissionPromptResolved(
   base::UmaHistogramEnumeration(
       base::StrCat({"Permissions.Action.WithDisposition.",
                     GetPromptDispositionString(ui_disposition)}),
-      permission_action, PermissionAction::NUM);
+      permission_action);
 
   RequestTypeForUma type = PermissionUtil::GetUmaValueForRequests(requests);
 
@@ -1137,7 +1133,7 @@ void PermissionUmaUtil::PermissionPromptResolved(
   base::UmaHistogramEnumeration(
       base::StrCat({"Permissions.Prompt.", permission_type, ".",
                     permission_disposition, ".Action"}),
-      permission_action, PermissionAction::NUM);
+      permission_action);
 
   if (!time_to_action.is_zero()) {
     base::UmaHistogramLongTimes(
@@ -1207,8 +1203,7 @@ void PermissionUmaUtil::PermissionPromptResolved(
         {"Permissions.PredictionService.Action.", permission_type, ".",
          GetPredictionGrantLikelihoodString(predicted_grant_likelihood.value()),
          ".", prominence_string});
-    base::UmaHistogramEnumeration(histogram_name, permission_action,
-                                  PermissionAction::NUM);
+    base::UmaHistogramEnumeration(histogram_name, permission_action);
   }
 
   if (predicted_grant_likelihood.has_value() &&
@@ -1265,8 +1260,7 @@ void PermissionUmaUtil::PermissionPromptResolved(
       std::string histogram_name = base::StrCat(
           {"Permissions.PredictionService.Action.", permission_type,
            gesture_suffix, ".", prominence_string});
-      base::UmaHistogramEnumeration(histogram_name, permission_action,
-                                    PermissionAction::NUM);
+      base::UmaHistogramEnumeration(histogram_name, permission_action);
     }
   }
 }  // namespace permissions
@@ -1318,7 +1312,7 @@ void PermissionUmaUtil::RecordMissingPermissionInfobarAction(
     base::UmaHistogramEnumeration(
         "Permissions.MissingOSLevelPermission.Action." +
             PermissionUtil::GetPermissionString(content_settings_type),
-        action, PermissionAction::NUM);
+        action);
   }
 }
 
@@ -1560,7 +1554,7 @@ void PermissionUmaUtil::RecordPermissionAction(
   base::UmaHistogramEnumeration(
       base::StrCat(
           {"Permissions.Action.", GetPermissionStringForUma(permission)}),
-      action, PermissionAction::NUM);
+      action);
 }
 
 // static
@@ -1801,7 +1795,6 @@ void PermissionUmaUtil::RecordPageInfoPermissionChangeWithin1m(
     case PermissionAction::IGNORED:    // ignoring has no effect on content
                                        // settings
     case PermissionAction::REVOKED:  // not a relevant use case for this metric
-    case PermissionAction::NUM:      // placeholder
       break;                         // NOP
   }
 }
@@ -2130,7 +2123,7 @@ void PermissionUmaUtil::RecordCrossOriginFrameActionAndPolicyConfiguration(
       base::StrCat({kPermissionsActionPrefix,
                     PermissionUtil::GetPermissionString(content_settings_type),
                     ".CrossOriginFrame"});
-  base::UmaHistogramEnumeration(histogram, action, PermissionAction::NUM);
+  base::UmaHistogramEnumeration(histogram, action);
   RecordTopLevelPermissionsHeaderPolicy(
       content_settings_type, base::StrCat({histogram, ".TopLevelHeaderPolicy"}),
       render_frame_host);

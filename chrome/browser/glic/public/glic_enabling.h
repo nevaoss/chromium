@@ -28,6 +28,7 @@
 #include "chrome/browser/glic/host/glic_webui.mojom.h"
 #include "chrome/browser/glic/public/features.h"
 #include "chrome/browser/glic/public/glic_provider.h"
+#include "chrome/browser/glic/public/glic_provider_change.h"
 #include "components/optimization_guide/core/optimization_guide_features.h"
 #include "components/prefs/pref_change_registrar.h"
 #include "components/signin/public/identity_manager/identity_manager.h"
@@ -368,6 +369,17 @@ class GlicEnabling final : public signin::IdentityManager::Observer,
   // Same as IsReadyForProfile, but returns a more detailed state.
   static mojom::ProfileReadyState GetProfileReadyState(Profile* profile);
 
+  // Returns the provider change that a relaunch would apply to `profile`. Can
+  // change at runtime. Always `kNone` unless `kGeicProviderChangePrompt` is
+  // enabled.
+  //
+  // Doesn't consider whether `profile` is eligible for Glic, before or after
+  // the relaunch: the provider is latched regardless of eligibility, and
+  // enablement is computed for the latched provider, so it can't tell whether
+  // the profile would be eligible under the new one. Callers decide whether to
+  // act on the change.
+  static GlicProviderChange GetPendingProviderChange(Profile* profile);
+
   // If Glic has recovered to a ready state since the last check, logs the
   // previous unhealthy state as a recovery outcome on user interaction.
   void MaybeRecordRecoveryOnInteraction();
@@ -393,6 +405,10 @@ class GlicEnabling final : public signin::IdentityManager::Observer,
   // Whether the auto open for pdf flow is enabled.
   static bool IsAutoOpenForPdfEnabled(Profile* profile);
 
+  // Whether the PDF viewer's summarize button and its API are enabled for the
+  // profile. This includes the kPdfGlicSummarize flag.
+  static bool IsPdfSummarizeEnabled(Profile* profile);
+
   // Whether the tab web contents contextual menu item is enabled.
   static bool IsContextualMenuItemEnabled(Profile* profile,
                                           const std::u16string& selection_text);
@@ -403,6 +419,13 @@ class GlicEnabling final : public signin::IdentityManager::Observer,
   // Returns true if Glic is enabled for the profile, the feature is enabled,
   // and the account is non-enterprise (or for Glic dev).
   static bool IsShareImageEnabledForProfile(Profile* profile);
+
+  // Returns true if the profile can be launched from OS-level entry points
+  // (the OS launcher and the OS-global hotkey): Glic is enabled and consented
+  // for the profile (see IsEnabledAndConsentForProfile()), and its provider
+  // supports `GlicFeature::kOsEntryPoints` (e.g. not Gemini Enterprise). This
+  // value can change at runtime.
+  static bool IsOsEntryPointEnabledForProfile(Profile* profile);
 
   // Whether the live mode and floaty window are enabled by flags.
   static bool IsLiveAndFloatyEnabledByFlags();

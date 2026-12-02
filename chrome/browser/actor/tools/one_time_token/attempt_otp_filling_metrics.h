@@ -19,7 +19,7 @@ namespace actor {
 // These values are persisted to logs. Entries should not be renumbered and
 // numeric values should never be reused.
 enum class AttemptOtpFillingToolEvent {
-  kStartFillingAttempt = 0,
+  // kStartFillingAttempt = 0,  // Obsolete.
   kWithinOptInCoolOffPeriod = 1,
   kOptInNullResponse = 2,
   kOptInErrorResponse = 3,
@@ -42,7 +42,21 @@ enum class AttemptOtpFillingToolEvent {
   kGmailSmartFeaturesConsentRequired = 19,
   kGoogleSmartFeaturesConsentRequired = 20,
   kUnableToRetrieveGmailAndGoogleSmartFeaturesConsent = 21,
-  kMaxValue = kUnableToRetrieveGmailAndGoogleSmartFeaturesConsent
+  // Recorded when the tool is destroyed (e.g. the task is stopped, paused or
+  // cancelled, or the tab is closed) before the callback of the named
+  // asynchronous step runs.
+  kCancelledDuringConsentFetch = 22,
+  kCancelledDuringOptInCard = 23,
+  kCancelledDuringLoginFlowVerification = 24,
+  kCancelledDuringOtpRetrieval = 25,
+  kCancelledDuringConfirmationDialog = 26,
+  kCancelledDuringFillOtp = 27,
+  // OTP retrieval timed out after a received token was rejected for its sender
+  // domain.
+  kGmailOtpSenderDomainMismatch = 30,
+  // OTP retrieval timed out without a sender-domain rejection.
+  kOtpRetrievalTimeout = 31,
+  kMaxValue = kOtpRetrievalTimeout
 };
 // LINT.ThenChange(//tools/metrics/histograms/metadata/one_time_tokens/enums.xml:AttemptOtpFillingEvent)
 
@@ -52,11 +66,14 @@ enum class AttemptOtpFillingToolEvent {
 // These values are persisted to logs. Entries should not be renumbered and
 // numeric values should never be reused.
 enum class GmailOtpOptInCardInteraction {
-  kShowCard = 0,
+  // kShowCard = 0,  // Obsolete.
   kErrorResponse = 1,
   kPermissionDenied = 2,
   kPermissionGranted = 3,
-  kMaxValue = kPermissionGranted
+  // The tool was destroyed after the opt-in card was requested and before a
+  // response was received.
+  kCancelled = 4,
+  kMaxValue = kCancelled
 };
 // LINT.ThenChange(//tools/metrics/histograms/metadata/one_time_tokens/enums.xml:GmailOtpOptInCardInteraction)
 
@@ -66,11 +83,14 @@ enum class GmailOtpOptInCardInteraction {
 // These values are persisted to logs. Entries should not be renumbered and
 // numeric values should never be reused.
 enum class GmailOtpConfirmationDialogInteraction {
-  kShowDialog = 0,
+  // kShowDialog = 0,  // Obsolete.
   kErrorResponse = 1,
   kPermissionDenied = 2,
   kPermissionGranted = 3,
-  kMaxValue = kPermissionGranted
+  // The tool was destroyed after the confirmation dialog was requested and
+  // before a response was received.
+  kCancelled = 4,
+  kMaxValue = kCancelled
 };
 // LINT.ThenChange(//tools/metrics/histograms/metadata/one_time_tokens/enums.xml:GmailOtpConfirmationDialogInteraction)
 

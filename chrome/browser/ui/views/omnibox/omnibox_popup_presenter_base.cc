@@ -22,11 +22,13 @@
 #include "base/trace_event/trace_event.h"
 #include "chrome/browser/ui/omnibox/omnibox_controller.h"
 #include "chrome/browser/ui/omnibox/omnibox_next_features.h"
+#include "chrome/browser/ui/omnibox/omnibox_popup_state_manager.h"
 #include "chrome/browser/ui/omnibox/omnibox_popup_webui_creation.h"
 #include "chrome/browser/ui/views/location_bar/location_bar_view.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_presenter_delegate.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_webui_base_content.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_webui_content.h"
+#include "chrome/browser/ui/views/omnibox/omnibox_popup_webui_pool_client.h"
 #include "chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.h"
 #include "chrome/browser/ui/views/theme_copying_widget.h"
 #include "chrome/browser/ui/webui/omnibox_popup/omnibox_popup_ui.h"
@@ -34,8 +36,11 @@
 #include "chrome/browser/ui/webui/top_chrome/webui_contents_wrapper.h"
 #include "components/omnibox/common/omnibox_features.h"
 #include "components/omnibox/common/omnibox_metrics_utils.h"
+#include "components/viz/common/frame_timing_details.h"
 #include "content/public/browser/render_frame_host.h"
+#include "content/public/browser/web_contents.h"
 #include "ui/compositor/compositor.h"
+#include "ui/gfx/geometry/rect.h"
 #include "ui/views/metadata/view_factory.h"
 #include "ui/views/view_class_properties.h"
 #include "ui/views/view_utils.h"
@@ -60,8 +65,24 @@ std::string_view CreationReasonToString(
       return "Show";
     case OmniboxPopupPresenterBase::CreationReason::kContextMenu:
       return "ContextMenu";
+    case OmniboxPopupPresenterBase::CreationReason::kOmniboxFocus:
+      return "OmniboxFocus";
     case OmniboxPopupPresenterBase::CreationReason::kAfterWindowPresentation:
       return "AfterWindowPresentation";
+  }
+}
+
+// Whether the content is created to prewarm the popup, before anything needs
+// it.
+bool IsPrewarm(OmniboxPopupPresenterBase::CreationReason reason) {
+  switch (reason) {
+    case OmniboxPopupPresenterBase::CreationReason::kEager:
+    case OmniboxPopupPresenterBase::CreationReason::kAfterWindowPresentation:
+    case OmniboxPopupPresenterBase::CreationReason::kOmniboxFocus:
+      return true;
+    case OmniboxPopupPresenterBase::CreationReason::kShow:
+    case OmniboxPopupPresenterBase::CreationReason::kContextMenu:
+      return false;
   }
 }
 
@@ -82,6 +103,7 @@ OmniboxPopupPresenterBase::OmniboxPopupPresenterBase(
 }
 
 OmniboxPopupPresenterBase::~OmniboxPopupPresenterBase() {
+  pool_client_.reset();
   ReleaseWidget();
   // `ReleaseWidget()` only queues the widget for deferred destruction, so drain
   // the queue here: this destroys both the widget just closed above and any
@@ -452,8 +474,19 @@ OmniboxPopupPresenterBase::GetOrCreateWebUIContent(CreationReason reason) {
   if (auto* content = GetWebUIContent()) {
     return content;
   }
+  if (pool_client_) {
+    if (IsPrewarm(reason)) {
+      if (pool_client_->HasSharedWebUIContent()) {
+        return nullptr;
+      }
+    } else if (auto contents = pool_client_->TakeIdleWebUIContents()) {
+      return AdoptWebUIContents(std::move(contents));
+    }
+  }
   // Covers `CreateWebUIContent()`, which creates the WebContents and starts
   // its navigation.
+  // TODO(crbug.com/570224989): Record an enum histogram of `CreationReason` for
+  // presenters using the deferred creation strategy.
   TRACE_EVENT("omnibox", "OmniboxPopupPresenterBase::GetOrCreateWebUIContent",
               "prefix", GetPopupMetricPrefix(), "reason",
               CreationReasonToString(reason));
@@ -486,6 +519,17 @@ OmniboxPopupPresenterBase::ReleaseWebUIContents() {
   return contents;
 }
 
+bool OmniboxPopupPresenterBase::CanReleaseWebUIContents() {
+  OmniboxPopupWebUIBaseContent* content = GetWebUIContent();
+  return content && !IsShown() && !is_open_ && !has_active_blockers() &&
+         !IsPermissionPromptPreventingClose() &&
+         content->CanReleaseContentsWrapper();
+}
+
+OmniboxPopupState OmniboxPopupPresenterBase::GetSharedPopupKind() const {
+  return OmniboxPopupState::kNone;
+}
+
 OmniboxPopupWebUIBaseContent* OmniboxPopupPresenterBase::AdoptWebUIContents(
     std::unique_ptr<WebUIContentsWrapperT<OmniboxPopupUI>> contents) {
   CHECK(contents);
@@ -512,13 +556,36 @@ OmniboxPopupPresenterBase::GetWebUIContentCreationStrategy(
   return WebUIContentCreationStrategy::kEager;
 }
 
+OmniboxPopupPresenterBase::WebUIContentCreationStrategy
+OmniboxPopupPresenterBase::GetDeferredWebUIContentCreationStrategy() const {
+  return WebUIContentCreationStrategy::kAfterWindowPresentation;
+}
+
+void OmniboxPopupPresenterBase::ApplyWebUIContentCreationStrategy(
+    const base::Feature& defer_creation_feature) {
+  WebUIContentCreationStrategy strategy =
+      GetWebUIContentCreationStrategy(defer_creation_feature);
+  if (strategy == WebUIContentCreationStrategy::kAfterWindowPresentation) {
+    strategy = GetDeferredWebUIContentCreationStrategy();
+  }
+  ApplyWebUIContentCreationStrategy(strategy);
+}
+
 void OmniboxPopupPresenterBase::ApplyWebUIContentCreationStrategy(
     WebUIContentCreationStrategy strategy) {
+  content_creation_strategy_ = strategy;
+  // Joins the profile's pool before prewarming, so that prewarming can see the
+  // other windows' popups. `location_bar_` is null in unit tests.
+  if (location_bar_) {
+    pool_client_ = OmniboxPopupWebUIPoolClient::CreateIfSharingEnabled(
+        *this, location_bar_->GetProfile());
+  }
   switch (strategy) {
     case WebUIContentCreationStrategy::kEager:
       GetOrCreateWebUIContent(CreationReason::kEager);
       return;
     case WebUIContentCreationStrategy::kAfterWindowPresentation:
+    case WebUIContentCreationStrategy::kOnOmniboxFocus:
       CreateWebUIContentAfterWindowPresentation();
       return;
     case WebUIContentCreationStrategy::kOnDemand:
@@ -533,41 +600,125 @@ OmniboxPopupPresenterBase::CreateWebUIContent(
 }
 
 void OmniboxPopupPresenterBase::CreateWebUIContentAfterWindowPresentation() {
-  // Presenters are built with the browser window, before its first paint, so
-  // the next frame the location bar's widget presents is the window's first
-  // frame. A presenter built later, e.g. when the profile becomes eligible for
-  // AI Mode, gets the next frame instead.
   views::Widget* widget = delegate().GetLocationBarWidget();
-  ui::Compositor* compositor = widget ? widget->GetCompositor() : nullptr;
-  if (!compositor) {
+  // Key on the browser window's widget rather than the macOS immersive
+  // fullscreen overlay that may host the location bar.
+  views::Widget* browser_widget =
+      widget ? widget->GetTopLevelWidget() : nullptr;
+  if (!browser_widget) {
     // `Show()` and the other callers of `GetOrCreateWebUIContent()` still
     // create the content when they need it.
     return;
   }
-  // A successful-presentation callback is kept across failed presentations
-  // until a frame is presented (see
-  // `cc::PresentationTimeCallbackBuffer::PopPendingCallbacks()`), so it runs
-  // once the window is shown. A window that is created hidden or minimized
-  // runs it when it is first shown.
-  compositor->RequestSuccessfulPresentationTimeForNextFrame(
-      base::IgnoreArgs<const viz::FrameTimingDetails&>(
-          base::BindOnce(&OmniboxPopupPresenterBase::OnBrowserWindowPresented,
-                         weak_factory_.GetWeakPtr())));
+  browser_widget_observation_.Observe(browser_widget);
+  UpdateBrowserWidgetPresentationRequest();
 }
 
 void OmniboxPopupPresenterBase::OnBrowserWindowPresented() {
+  has_browser_window_presented_ = true;
+  // With `kOnOmniboxFocus`, wait for the omnibox to be focused. If it was
+  // focused before this first frame, e.g. in a new window opened on the New Tab
+  // page, `OnOmniboxFocused()` skipped creation so as not to delay the window,
+  // and the content is created here instead.
+  if (content_creation_strategy_ ==
+          WebUIContentCreationStrategy::kOnOmniboxFocus &&
+      !omnibox_focused_) {
+    return;
+  }
   if (deferred_creation_scheduled_ || GetWebUIContent()) {
     return;
   }
   deferred_creation_scheduled_ = true;
+  CreationReason reason = content_creation_strategy_ ==
+                                  WebUIContentCreationStrategy::kOnOmniboxFocus
+                              ? CreationReason::kOmniboxFocus
+                              : CreationReason::kAfterWindowPresentation;
   // Post rather than create inline, so that the WebContents is not created
   // inside the presentation feedback callback.
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE,
       base::BindOnce(base::IgnoreResult(
                          &OmniboxPopupPresenterBase::GetOrCreateWebUIContent),
-                     weak_factory_.GetWeakPtr(),
-                     CreationReason::kAfterWindowPresentation));
+                     weak_factory_.GetWeakPtr(), reason));
+}
+
+void OmniboxPopupPresenterBase::OnOmniboxFocused() {
+  omnibox_focused_ = true;
+  // A window that opens with its omnibox focused gets here before its first
+  // frame. Creating the content then would put the popup's WebContents back on
+  // the window's critical path, so `OnBrowserWindowPresented()` creates it.
+  if (content_creation_strategy_ !=
+          WebUIContentCreationStrategy::kOnOmniboxFocus ||
+      !has_browser_window_presented_) {
+    return;
+  }
+  GetOrCreateWebUIContent(CreationReason::kOmniboxFocus);
+}
+
+OmniboxPopupPresenterBase::BrowserWidgetObserver::BrowserWidgetObserver(
+    OmniboxPopupPresenterBase& presenter)
+    : presenter_(presenter) {}
+
+OmniboxPopupPresenterBase::BrowserWidgetObserver::~BrowserWidgetObserver() =
+    default;
+
+void OmniboxPopupPresenterBase::BrowserWidgetObserver::OnWidgetDestroying(
+    views::Widget* widget) {
+  presenter_->StopObservingBrowserWidget();
+}
+
+void OmniboxPopupPresenterBase::BrowserWidgetObserver::
+    OnWidgetVisibilityChanged(views::Widget* widget, bool visible) {
+  presenter_->UpdateBrowserWidgetPresentationRequest();
+}
+
+void OmniboxPopupPresenterBase::BrowserWidgetObserver::OnWidgetShowStateChanged(
+    views::Widget* widget) {
+  presenter_->UpdateBrowserWidgetPresentationRequest();
+}
+
+void OmniboxPopupPresenterBase::UpdateBrowserWidgetPresentationRequest() {
+  views::Widget* widget = browser_widget_observation_.GetSource();
+  // On ChromeOS Ash all windows on a display share one `ui::Compositor`, so a
+  // callback requested while this window is hidden or minimized would run when
+  // another window presents a frame. `Widget::IsVisible()` also checks ancestor
+  // visibility, so a window shown on an inactive Ash desk stays false here.
+  // Activating the desk doesn't notify this widget, so such a window creates
+  // its popup content on demand unless it is later hidden or minimized and
+  // shown again.
+  // TODO(crbug.com/570224989): On Aura, also observe the native window, whose
+  // visibility changes propagate from its ancestors, to re-arm on desk
+  // activation.
+  if (!widget || !widget->IsVisible() || widget->IsMinimized()) {
+    browser_presentation_weak_factory_.InvalidateWeakPtrs();
+    return;
+  }
+  // A live weak pointer means a request is outstanding. If the compositor
+  // drops it unrun (e.g. the display is removed or the window moves to another
+  // display), the next visibility change requests another.
+  ui::Compositor* compositor = widget->GetCompositor();
+  if (browser_presentation_weak_factory_.HasWeakPtrs() || !compositor) {
+    return;
+  }
+  compositor->RequestSuccessfulPresentationTimeForNextFrame(
+      base::IgnoreArgs<const viz::FrameTimingDetails&>(
+          base::BindOnce(&OmniboxPopupPresenterBase::OnBrowserWidgetPresented,
+                         browser_presentation_weak_factory_.GetWeakPtr())));
+  // Views does not record whether a widget has already presented, so an idle
+  // compositor presents no frame for a presenter built later (e.g. when AI Mode
+  // eligibility arrives). A window still being built paints this as part of its
+  // first frame.
+  widget->GetRootView()->SchedulePaintInRect(gfx::Rect(1, 1));
+}
+
+void OmniboxPopupPresenterBase::OnBrowserWidgetPresented() {
+  StopObservingBrowserWidget();
+  OnBrowserWindowPresented();
+}
+
+void OmniboxPopupPresenterBase::StopObservingBrowserWidget() {
+  browser_widget_observation_.Reset();
+  browser_presentation_weak_factory_.InvalidateWeakPtrs();
 }
 
 bool OmniboxPopupPresenterBase::ShouldDestroyWidgetOnHide() const {
@@ -632,6 +783,25 @@ bool OmniboxPopupPresenterBase::ShouldShowLocationBarCutout() const {
 
 bool OmniboxPopupPresenterBase::ShouldDrawShadowInWebUI() const {
   return false;
+}
+
+bool OmniboxPopupPresenterBase::CompletedFirstVisuallyNonEmptyPaint() {
+  if (completed_first_visually_non_empty_paint_for_testing_.has_value()) {
+    return *completed_first_visually_non_empty_paint_for_testing_;
+  }
+  // The popup keeps its page across shows, so this stays true once the page
+  // first paints. Read the wrapped contents, since `GetWebContents()` creates
+  // new contents while the popup is hidden and its contents are detached.
+  OmniboxPopupWebUIBaseContent* content = GetWebUIContent();
+  content::WebContents* web_contents =
+      content ? content->GetWrappedWebContents() : nullptr;
+  return web_contents && web_contents->CompletedFirstVisuallyNonEmptyPaint();
+}
+
+void OmniboxPopupPresenterBase::
+    SetCompletedFirstVisuallyNonEmptyPaintForTesting(bool completed) {
+  completed_first_visually_non_empty_paint_for_testing_ = completed;
+  delegate().OnPopupFirstVisuallyNonEmptyPaint();
 }
 
 bool OmniboxPopupPresenterBase::ShouldReceiveFocus() const {

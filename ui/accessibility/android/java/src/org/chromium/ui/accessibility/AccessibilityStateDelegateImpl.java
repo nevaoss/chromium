@@ -712,7 +712,6 @@ class AccessibilityStateDelegateImpl
                         isSamsungTalkBackEnabled));
         if (recordHistograms) {
             AccessibilityStateJni.get().recordAccessibilityServiceInfoHistograms();
-            AccessibilityStateJni.get().onSamsungTalkBackStateChanged(isSamsungTalkBackEnabled);
         }
     }
 
@@ -826,7 +825,7 @@ class AccessibilityStateDelegateImpl
                 false,
                 mAccessibilityServicesObserver);
         contentResolver.registerContentObserver(
-                Settings.System.getUriFor(Settings.Secure.TOUCH_EXPLORATION_ENABLED),
+                Settings.Secure.getUriFor(Settings.Secure.TOUCH_EXPLORATION_ENABLED),
                 false,
                 mAccessibilityServicesObserver);
 

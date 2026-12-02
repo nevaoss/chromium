@@ -1142,16 +1142,6 @@ ApiRequestType variants; see go/geic-metrics-split. -->
   </summary>
 </histogram>
 
-<histogram name="Glic.Instance.MemoryUsageAtThreshold" units="MB"
-    expires_after="2026-12-16">
-  <owner>birnie@google.com</owner>
-  <owner>bryantchandler@google.com</owner>
-  <summary>
-    Records the private memory footprint of the Glic instance (sum of WebUI +
-    WebClient) when the hibernation memory threshold is exceeded.
-  </summary>
-</histogram>
-
 <histogram name="Glic.Instance.Session.UninterruptedActiveDuration" units="ms"
     expires_after="2026-12-27">
   <owner>birnie@google.com</owner>
@@ -1612,7 +1602,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic.PanelWebUiState.Error" enum="PanelWebUiStateErrorReason"
-    expires_after="2027-02-28">
+    expires_after="2027-05-02">
   <owner>birnie@google.com</owner>
   <owner>perrier@google.com</owner>
   <summary>
@@ -2147,6 +2137,10 @@ ApiRequestType variants; see go/geic-metrics-split. -->
     invocation. This metric is split by {TabContext} to distinguish whether the
     user was on the New Tab Page or another tab when they clicked the entry
     point. Scope: {GlicProvider}.
+
+    From M158, the text selection menu records Context menu text selection
+    instead of Context menu, and the context menu's Ask Gemini items are also
+    recorded (Context menu link, Context menu page and User shared an image).
   </summary>
   <token key="GlicProvider" variants="GlicProvider"/>
   <token key="TabContext">
@@ -2164,9 +2158,10 @@ ApiRequestType variants; see go/geic-metrics-split. -->
     selection menu and Chrome attempts to send the selected text to Glic.
     Records true if Glic was successfully invoked with the selected text, and
     false if the target tab or the Glic service was unavailable, or if Glic
-    could not be opened. Pairs with Glic.EntryPoint.Click.{{TabContext}}
-    (WebContentsContextMenu bucket) to form a click to successful-send funnel
-    for the text selection entry point. Scope: {GlicProvider}.
+    could not be opened. Pairs with
+    Glic{GlicProvider}.EntryPoint.Click.{{TabContext}} (Context menu text
+    selection bucket) to form a click to successful-send funnel for the text
+    selection entry point. Scope: {GlicProvider}.
   </summary>
   <token key="GlicProvider" variants="GlicProvider"/>
 </histogram>
@@ -2627,7 +2622,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.Instance.Session.Duration" units="ms"
-    expires_after="2027-02-28">
+    expires_after="2027-05-02">
   <owner>birnie@google.com</owner>
   <owner>carlosk@chromium.org</owner>
   <summary>
@@ -2643,7 +2638,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.Instance.Session.EndReason"
-    enum="GlicMultiInstanceSessionEndReason" expires_after="2027-02-28">
+    enum="GlicMultiInstanceSessionEndReason" expires_after="2027-05-02">
   <owner>birnie@google.com</owner>
   <owner>carlosk@chromium.org</owner>
   <summary>
@@ -2667,7 +2662,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.Instance.Session.InputModesUsed"
-    enum="GlicInputModesUsed" expires_after="2027-02-28">
+    enum="GlicInputModesUsed" expires_after="2027-05-02">
   <owner>birnie@google.com</owner>
   <owner>perrier@chromium.org</owner>
   <summary>
@@ -2703,7 +2698,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.Instance.Session.ToggleCount" units="count"
-    expires_after="2027-02-28">
+    expires_after="2027-05-02">
   <owner>birnie@google.com</owner>
   <owner>perrier@google.com</owner>
   <summary>
@@ -2714,7 +2709,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.Instance.Session.TotalActiveDuration"
-    units="ms" expires_after="2027-02-28">
+    units="ms" expires_after="2027-05-02">
   <owner>birnie@google.com</owner>
   <owner>perrier@google.com</owner>
   <summary>
@@ -2726,7 +2721,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.Instance.Session.TotalHiddenDuration"
-    units="ms" expires_after="2027-02-28">
+    units="ms" expires_after="2027-05-02">
   <owner>birnie@google.com</owner>
   <owner>perrier@google.com</owner>
   <summary>
@@ -2750,7 +2745,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.Instance.Session.TotalVisibleDuration"
-    units="ms" expires_after="2027-02-28">
+    units="ms" expires_after="2027-05-02">
   <owner>birnie@google.com</owner>
   <owner>perrier@google.com</owner>
   <summary>
@@ -2762,7 +2757,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.Instance.Session.TurnCount" units="count"
-    expires_after="2027-02-28">
+    expires_after="2027-05-02">
   <owner>birnie@google.com</owner>
   <owner>carlosk@chromium.org</owner>
   <summary>
@@ -2791,7 +2786,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.Instance.SessionCount" units="count"
-    expires_after="2027-02-28">
+    expires_after="2027-05-02">
   <owner>birnie@google.com</owner>
   <owner>carlosk@chromium.org</owner>
   <summary>
@@ -3204,7 +3199,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 
 <histogram
     name="Glic{GlicProvider}.InvocationSource.{InvocationSource}.SidePanelFirstOpenDuration.{PromptStatus}"
-    units="ms" expires_after="2027-02-28">
+    units="ms" expires_after="2027-05-02">
   <owner>sanaakbani@google.com</owner>
   <owner>basiaz@google.com</owner>
   <summary>
@@ -3225,7 +3220,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 
 <histogram
     name="Glic{GlicProvider}.InvocationSource.{InvocationSource}.SidePanelFirstOpenPromptCount"
-    units="prompts" expires_after="2027-02-28">
+    units="prompts" expires_after="2027-05-02">
   <owner>sanaakbani@google.com</owner>
   <owner>basiaz@google.com</owner>
   <summary>
@@ -3333,7 +3328,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.PanelWebUiState.FinishState3"
-    enum="WebUiState" expires_after="2027-02-28">
+    enum="WebUiState" expires_after="2027-05-02">
   <owner>birnie@google.com</owner>
   <owner>perrier@google.com</owner>
   <summary>
@@ -3796,7 +3791,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.Turn.PromptType" enum="GlicPromptType"
-    expires_after="2027-03-01">
+    expires_after="2027-05-02">
   <owner>basiaz@google.com</owner>
   <owner>birnie@google.com</owner>
   <summary>
@@ -3899,7 +3894,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.WarmingPool.ContainerCreationReason"
-    enum="GlicContainerCreationReason" expires_after="2027-03-01">
+    enum="GlicContainerCreationReason" expires_after="2027-05-02">
   <owner>acondor@chromium.org</owner>
   <owner>bryantchandler@chromium.org</owner>
   <owner>glic-dev@google.com</owner>
@@ -3912,7 +3907,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.WarmingPool.HitStatus"
-    enum="GlicWarmingPoolStatus" expires_after="2027-03-01">
+    enum="GlicWarmingPoolStatus" expires_after="2027-05-02">
   <owner>harringtond@chromium.org</owner>
   <owner>glic-dev@google.com</owner>
   <summary>
@@ -3942,7 +3937,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.WarmingPool.ReloadAfterExpiry"
-    enum="GlicReloadAfterExpiryStatus" expires_after="2027-03-01">
+    enum="GlicReloadAfterExpiryStatus" expires_after="2027-05-02">
   <owner>harringtond@chromium.org</owner>
   <owner>glic-dev@google.com</owner>
   <summary>
@@ -3953,7 +3948,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.WarmingPool.TimeSinceCreatedAtHit"
-    units="ms" expires_after="2027-03-01">
+    units="ms" expires_after="2027-05-02">
   <owner>harringtond@chromium.org</owner>
   <owner>glic-dev@google.com</owner>
   <summary>
@@ -3965,7 +3960,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.WarmingPool.TimeSinceCreatedAtMiss"
-    units="ms" expires_after="2027-03-01">
+    units="ms" expires_after="2027-05-02">
   <owner>harringtond@chromium.org</owner>
   <owner>glic-dev@google.com</owner>
   <summary>
@@ -3978,7 +3973,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.WarmingPool.WarmedContainerFate"
-    enum="GlicWarmedContainerFate" expires_after="2027-03-01">
+    enum="GlicWarmedContainerFate" expires_after="2027-05-02">
   <owner>harringtond@chromium.org</owner>
   <owner>glic-dev@google.com</owner>
   <summary>

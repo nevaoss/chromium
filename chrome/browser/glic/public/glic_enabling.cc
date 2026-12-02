@@ -43,6 +43,8 @@
 #include "chrome/browser/glic/public/glic_fre_store.h"
 #include "chrome/browser/glic/public/glic_keyed_service.h"
 #include "chrome/browser/glic/public/glic_keyed_service_factory.h"
+#include "chrome/browser/glic/public/glic_provider_change.h"
+#include "chrome/browser/glic/public/glic_provider_latch_factory.h"
 #include "chrome/browser/glic/public/glic_provider_metrics.h"
 #include "chrome/browser/glic/public/glic_provider_spec.h"
 #include "chrome/browser/global_features.h"
@@ -1212,6 +1214,19 @@ mojom::ProfileReadyState GlicEnabling::GetProfileReadyState(Profile* profile) {
 }
 
 // static
+GlicProviderChange GlicEnabling::GetPendingProviderChange(Profile* profile) {
+  // GEiC being disabled (`kGeic` or its `enabled` param) needs no check here:
+  // `geic::ResolveGeicGuestUrl()` then resolves to Gemini, as it did when the
+  // provider was latched, so the result is `kNone`.
+  if (!profile ||
+      !base::FeatureList::IsEnabled(features::kGeicProviderChangePrompt)) {
+    return GlicProviderChange::kNone;
+  }
+  return GlicProviderLatchFactory::GetPendingProviderChange(
+      base::PassKey<GlicEnabling>(), profile);
+}
+
+// static
 bool GlicEnabling::IsEligibleForGlicTieredRollout(Profile* profile) {
   if (base::FeatureList::IsEnabled(features::kGlicTieredRollout) &&
       profile->GetPrefs()->GetBoolean(prefs::kGlicRolloutEligibility)) {
@@ -1367,7 +1382,8 @@ bool GlicEnabling::IsChromeOSProfileEligible(Profile* profile) {
 
 // static
 bool GlicEnabling::IsAutoOpenForPdfEnabled(Profile* profile) {
-  if (!base::FeatureList::IsEnabled(features::kAutoOpenGlicForPdf)) {
+  if (!GetGlicProviderSpec(profile).SupportsFeature(
+          GlicFeature::kPdfAutoOpen)) {
     return false;
   }
 
@@ -1376,6 +1392,13 @@ bool GlicEnabling::IsAutoOpenForPdfEnabled(Profile* profile) {
   }
 
   return features::kAutoOpenGlicForPdfWithOnboarding.Get();
+}
+
+// static
+bool GlicEnabling::IsPdfSummarizeEnabled(Profile* profile) {
+  return IsEnabledForProfile(profile) &&
+         GetGlicProviderSpec(profile).SupportsFeature(
+             GlicFeature::kPdfSummarize);
 }
 
 // static
@@ -1398,7 +1421,8 @@ bool GlicEnabling::IsContextualMenuItemEnabled(
 // static
 bool GlicEnabling::IsInlineCueEnabledForProfile(Profile* profile) {
   return IsEnabledForProfile(profile) &&
-         base::FeatureList::IsEnabled(features::kGlicSelectionPrompt);
+         GetGlicProviderSpec(profile).SupportsFeature(
+             GlicFeature::kSelectionInlineCue);
 }
 
 // static
@@ -1412,6 +1436,13 @@ bool GlicEnabling::IsShareImageEnabledForProfile(Profile* profile) {
   auto enablement = EnablementForProfile(profile);
   return enablement.IsEnabled() && enablement.EligibleForShareImage() &&
          base::FeatureList::IsEnabled(features::kGlicShareImage);
+}
+
+// static
+bool GlicEnabling::IsOsEntryPointEnabledForProfile(Profile* profile) {
+  return GetGlicProviderSpec(profile).SupportsFeature(
+             GlicFeature::kOsEntryPoints) &&
+         IsEnabledAndConsentForProfile(profile);
 }
 
 // static

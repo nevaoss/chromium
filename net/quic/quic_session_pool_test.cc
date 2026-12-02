@@ -17,10 +17,10 @@
 #include "base/containers/flat_set.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
+#include "base/functional/callback_helpers.h"
 #include "base/logging.h"
-#include "base/memory/memory_pressure_listener.h"
-#include "base/memory/memory_pressure_listener_registry.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory_coordinator/memory_limit.h"
 #include "base/run_loop.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
@@ -37,6 +37,7 @@
 #include "base/test/test_mock_time_task_runner.h"
 #include "base/time/time.h"
 #include "build/build_config.h"
+#include "build/buildflag.h"
 #include "net/base/features.h"
 #include "net/base/host_port_pair.h"
 #include "net/base/http_user_agent_settings.h"
@@ -66,6 +67,7 @@
 #include "net/http/transport_security_state_test_util.h"
 #include "net/log/test_net_log.h"
 #include "net/log/test_net_log_util.h"
+#include "net/net_buildflags.h"
 #include "net/quic/address_utils.h"
 #include "net/quic/crypto/proof_verifier_chromium.h"
 #include "net/quic/mock_crypto_client_stream_factory.h"
@@ -1626,6 +1628,7 @@ TEST_P(QuicSessionPoolTest, ServerNetworkStatsWithNetworkAnonymizationKey) {
   }
 }
 
+#if BUILDFLAG(ENABLE_QUIC_PROXY_SUPPORT)
 // QUIC sessions tunneled through a proxy chain do not share ServerNetworkStats
 // with direct sessions to the same destination, since the observed RTT depends
 // on the path.
@@ -1634,7 +1637,7 @@ TEST_P(QuicSessionPoolTest, ServerNetworkStatsProxyChain) {
 
   GURL proxy(kProxy1Url);
   auto proxy_origin = url::SchemeHostPort(proxy);
-  auto proxy_chain = ProxyChain::ForIpProtection({
+  auto proxy_chain = ProxyChain({
       ProxyServer::FromSchemeHostAndPort(ProxyServer::SCHEME_QUIC,
                                          proxy_origin.host(), 443),
   });
@@ -1719,9 +1722,9 @@ TEST_P(QuicSessionPoolTest, ServerNetworkStatsProxyChain) {
   socket_data.ExpectAllReadDataConsumed();
   socket_data.ExpectAllWriteDataConsumed();
 }
+#endif  // BUILDFLAG(ENABLE_QUIC_PROXY_SUPPORT)
 
 TEST_P(QuicSessionPoolTest, MemoryPressureGlobalExclusion) {
-  base::MemoryPressureListenerRegistry memory_pressure_listener_registry;
   base::test::ScopedFeatureList scoped_feature_list;
   scoped_feature_list.InitWithFeatures(
       {features::kPartitionConnectionsByNetworkIsolationKey,
@@ -1777,8 +1780,9 @@ TEST_P(QuicSessionPoolTest, MemoryPressureGlobalExclusion) {
 
   // 3. Trigger memory pressure.
   base::test::TestFuture<void> memory_pressure_future;
-  base::MemoryPressureListener::SimulatePressureNotificationAsync(
-      base::MemoryPressureLevel::MEMORY_PRESSURE_LEVEL_CRITICAL,
+  test_memory_consumer_registry_.NotifyUpdateMemoryLimitAsync(
+      base::MemoryLimit::CriticalPressureThreshold(), base::DoNothing());
+  test_memory_consumer_registry_.NotifyReleaseMemoryAsync(
       memory_pressure_future.GetCallback());
   ASSERT_TRUE(memory_pressure_future.Wait());
 
@@ -1793,8 +1797,9 @@ TEST_P(QuicSessionPoolTest, MemoryPressureGlobalExclusion) {
 
   // 6. Trigger memory pressure again.
   base::test::TestFuture<void> memory_pressure_future2;
-  base::MemoryPressureListener::SimulatePressureNotificationAsync(
-      base::MemoryPressureLevel::MEMORY_PRESSURE_LEVEL_CRITICAL,
+  test_memory_consumer_registry_.NotifyUpdateMemoryLimitAsync(
+      base::MemoryLimit::CriticalPressureThreshold(), base::DoNothing());
+  test_memory_consumer_registry_.NotifyReleaseMemoryAsync(
       memory_pressure_future2.GetCallback());
   ASSERT_TRUE(memory_pressure_future2.Wait());
 
@@ -1806,7 +1811,6 @@ TEST_P(QuicSessionPoolTest, MemoryPressureGlobalExclusion) {
 }
 
 TEST_P(QuicSessionPoolTest, MemoryPressureDohExclusion) {
-  base::MemoryPressureListenerRegistry memory_pressure_listener_registry;
   base::test::ScopedFeatureList scoped_feature_list;
   scoped_feature_list.InitWithFeatures(
       {features::kPartitionConnectionsByNetworkIsolationKey,
@@ -1857,8 +1861,9 @@ TEST_P(QuicSessionPoolTest, MemoryPressureDohExclusion) {
 
   // 3. Trigger memory pressure.
   base::test::TestFuture<void> memory_pressure_future;
-  base::MemoryPressureListener::SimulatePressureNotificationAsync(
-      base::MemoryPressureLevel::MEMORY_PRESSURE_LEVEL_CRITICAL,
+  test_memory_consumer_registry_.NotifyUpdateMemoryLimitAsync(
+      base::MemoryLimit::CriticalPressureThreshold(), base::DoNothing());
+  test_memory_consumer_registry_.NotifyReleaseMemoryAsync(
       memory_pressure_future.GetCallback());
   ASSERT_TRUE(memory_pressure_future.Wait());
 
@@ -1870,7 +1875,6 @@ TEST_P(QuicSessionPoolTest, MemoryPressureDohExclusion) {
 }
 
 TEST_P(QuicSessionPoolTest, MemoryPressureWithFeatureDisabled) {
-  base::MemoryPressureListenerRegistry memory_pressure_listener_registry;
   base::test::ScopedFeatureList scoped_feature_list;
   scoped_feature_list.InitWithFeatures(
       {features::kPartitionConnectionsByNetworkIsolationKey},
@@ -1899,8 +1903,9 @@ TEST_P(QuicSessionPoolTest, MemoryPressureWithFeatureDisabled) {
                                                                     doh_key));
 
   base::test::TestFuture<void> memory_pressure_future;
-  base::MemoryPressureListener::SimulatePressureNotificationAsync(
-      base::MemoryPressureLevel::MEMORY_PRESSURE_LEVEL_CRITICAL,
+  test_memory_consumer_registry_.NotifyUpdateMemoryLimitAsync(
+      base::MemoryLimit::CriticalPressureThreshold(), base::DoNothing());
+  test_memory_consumer_registry_.NotifyReleaseMemoryAsync(
       memory_pressure_future.GetCallback());
   ASSERT_TRUE(memory_pressure_future.Wait());
 
@@ -5685,6 +5690,7 @@ void QuicSessionPoolTest::TestMigrationOnNetworkDisconnected(
   socket_data1.ExpectAllWriteDataConsumed();
 }
 
+#if BUILDFLAG(ENABLE_QUIC_PROXY_SUPPORT)
 // This test verifies a direct session carrying a proxied session migrates when
 // the default network disconnects, but the proxied session does not migrate.
 TEST_P(QuicSessionPoolTest,
@@ -5702,7 +5708,7 @@ TEST_P(QuicSessionPoolTest,
 
   GURL proxy(kProxy1Url);
   auto proxy_origin = url::SchemeHostPort(proxy);
-  auto proxy_chain = ProxyChain::ForIpProtection({
+  auto proxy_chain = ProxyChain({
       ProxyServer::FromSchemeHostAndPort(ProxyServer::SCHEME_QUIC,
                                          proxy_origin.host(), 443),
   });
@@ -5801,7 +5807,7 @@ TEST_P(QuicSessionPoolTest,
   // Ensure that the session to the proxy is alive and active.
   QuicChromiumClientSession* proxy_session = GetActiveSession(
       proxy_origin, PRIVACY_MODE_DISABLED, NetworkAnonymizationKey(),
-      ProxyChain::ForIpProtection({}), SessionUsage::kProxy,
+      ProxyChain::Direct(), SessionUsage::kProxy,
       /*require_dns_https_alpn=*/false,
       /*disable_cert_verification_network_fetches=*/true);
   EXPECT_TRUE(QuicSessionPoolPeer::IsLiveSession(pool_.get(), proxy_session));
@@ -5923,7 +5929,7 @@ TEST_P(QuicSessionPoolTest, MigrateOnPathDegradingWithProxiedSession) {
 
   GURL proxy(kProxy1Url);
   auto proxy_origin = url::SchemeHostPort(proxy);
-  auto proxy_chain = ProxyChain::ForIpProtection({
+  auto proxy_chain = ProxyChain({
       ProxyServer::FromSchemeHostAndPort(ProxyServer::SCHEME_QUIC,
                                          proxy_origin.host(), 443),
   });
@@ -6019,7 +6025,7 @@ TEST_P(QuicSessionPoolTest, MigrateOnPathDegradingWithProxiedSession) {
   // Ensure that the session to the proxy is alive and active.
   QuicChromiumClientSession* proxy_session = GetActiveSession(
       proxy_origin, PRIVACY_MODE_DISABLED, NetworkAnonymizationKey(),
-      ProxyChain::ForIpProtection({}), SessionUsage::kProxy,
+      ProxyChain::Direct(), SessionUsage::kProxy,
       /*require_dns_https_alpn=*/false,
       /*disable_cert_verification_network_fetches=*/true);
   EXPECT_TRUE(QuicSessionPoolPeer::IsLiveSession(pool_.get(), proxy_session));
@@ -6132,6 +6138,7 @@ TEST_P(QuicSessionPoolTest, MigrateOnPathDegradingWithProxiedSession) {
   EXPECT_TRUE(socket_data.AllDataConsumed());
   EXPECT_TRUE(socket_data1.AllDataConsumed());
 }
+#endif  // BUILDFLAG(ENABLE_QUIC_PROXY_SUPPORT)
 
 // This test receives NCN signals in the following order:
 // - default network disconnected
@@ -17020,6 +17027,7 @@ TEST_P(QuicSessionPoolWithDestinationTest,
   socket_data2.ExpectAllWriteDataConsumed();
 }
 
+#if BUILDFLAG(ENABLE_QUIC_PROXY_SUPPORT)
 // `QuicSessionRequest` is not pooled if the `proxy_chain` field differs.
 TEST_P(QuicSessionPoolWithDestinationTest, DifferentProxyChain) {
   Initialize();
@@ -17105,13 +17113,13 @@ TEST_P(QuicSessionPoolWithDestinationTest, DifferentProxyChain) {
                             endpoint_maker2.MakeInitialSettingsPacket(1)));
   socket_data2.AddSocketDataToFactory(socket_factory_.get());
 
-  auto proxy_chain1 = ProxyChain::ForIpProtection({
+  auto proxy_chain1 = ProxyChain({
       ProxyServer::FromSchemeHostAndPort(ProxyServer::SCHEME_QUIC,
                                          proxy1_origin.host(), 443),
   });
   EXPECT_TRUE(proxy_chain1.IsValid());
 
-  auto proxy_chain2 = ProxyChain::ForIpProtection({
+  auto proxy_chain2 = ProxyChain({
       ProxyServer::FromSchemeHostAndPort(ProxyServer::SCHEME_QUIC,
                                          proxy2_origin.host(), 443),
   });
@@ -17162,6 +17170,7 @@ TEST_P(QuicSessionPoolWithDestinationTest, DifferentProxyChain) {
   socket_data2.ExpectAllReadDataConsumed();
   socket_data2.ExpectAllWriteDataConsumed();
 }
+#endif  // BUILDFLAG(ENABLE_QUIC_PROXY_SUPPORT)
 
 // `QuicSessionRequest` is not pooled if the `session_usage` field differs.
 TEST_P(QuicSessionPoolWithDestinationTest, DifferentSessionUsage) {

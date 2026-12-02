@@ -151,6 +151,22 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram
+    name="ContextualTasks.Composebox.UserAction.LensButtonClicked.PageState"
+    enum="ContextualTasksPageState" expires_after="2027-06-18">
+  <owner>hujasonx@google.com</owner>
+  <owner>chrome-contextual-tasks-eng@google.com</owner>
+  <summary>
+    Recorded when the user clicks the Lens button inside the contextual tasks
+    composebox embedded in the side panel. Records whether the AI Mode page was
+    in the zero state (no query submitted in the current thread yet) or
+    mid-thread at the time of the click. Records Unknown if the page had not yet
+    reported its state since it loaded or since the input was last cleared (e.g.
+    on a task change). Recorded on every click, including clicks that close a
+    Lens overlay that was previously opened from the composebox.
+  </summary>
+</histogram>
+
 <histogram name="ContextualTasks.Context.CandidateTabHasEmbeddings"
     enum="Boolean" expires_after="2027-04-18">
   <owner>sophiechang@chromium.org</owner>
@@ -206,7 +222,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="ContextualTasks.Context.ExplicitTabsCount" units="count"
-    expires_after="2027-01-24">
+    expires_after="2027-05-02">
   <owner>sophiechang@chromium.org</owner>
   <owner>abhayprakash@google.com</owner>
   <summary>
@@ -229,7 +245,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="ContextualTasks.Context.QueryEmbeddingLatency" units="ms"
-    expires_after="2027-02-28">
+    expires_after="2027-05-02">
   <owner>sophiechang@chromium.org</owner>
   <owner>abhayprakash@google.com</owner>
   <summary>
@@ -303,7 +319,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="ContextualTasks.Context.TabExcessCount" units="count"
-    expires_after="2027-01-17">
+    expires_after="2027-05-02">
   <owner>sophiechang@chromium.org</owner>
   <owner>abhayprakash@google.com</owner>
   <summary>
@@ -315,7 +331,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="ContextualTasks.Context.TabOverlapCount" units="count"
-    expires_after="2027-01-17">
+    expires_after="2027-05-02">
   <owner>sophiechang@chromium.org</owner>
   <owner>abhayprakash@google.com</owner>
   <summary>
@@ -327,7 +343,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="ContextualTasks.Context.TabOverlapPercentage" units="%"
-    expires_after="2027-01-17">
+    expires_after="2027-05-02">
   <owner>sophiechang@chromium.org</owner>
   <owner>abhayprakash@google.com</owner>
   <summary>
@@ -802,6 +818,33 @@ chromium-metrics-reviews@google.com.
     toolbar button to open the side panel under Pinning v2. Records whether
     clicking the button continues an existing thread associated with the active
     tab or starts a new thread.
+  </summary>
+</histogram>
+
+<histogram name="ContextualTasks.PermissionChip.Click"
+    enum="ContextualTasksPermissionChipType" expires_after="2027-04-15">
+  <owner>hujasonx@google.com</owner>
+  <owner>chrome-contextual-tasks-eng@google.com</owner>
+  <summary>
+    Recorded when the user clicks on a permission request chip or activity
+    indicator chip in the Contextual Tasks side panel toolbar (and the click is
+    accepted as current). Records the type of permission chip clicked.
+  </summary>
+</histogram>
+
+<histogram name="ContextualTasks.PermissionChip.Impression"
+    enum="ContextualTasksPermissionChipType" expires_after="2027-04-15">
+  <owner>hujasonx@google.com</owner>
+  <owner>chrome-contextual-tasks-eng@google.com</owner>
+  <summary>
+    Recorded when a coalesced permission dashboard state push for an open
+    Contextual Tasks side panel has a newly visible permission request chip or
+    activity indicator chip (or changes its displayed chip type). State updates
+    within the same task turn are coalesced (so a chip shown and hidden between
+    two pushes is not recorded), and impression tracking resets when switching
+    the active task WebContents or when the side panel is closed (so a chip
+    visible on the newly active task is recorded). Records the type of
+    permission chip shown.
   </summary>
 </histogram>
 
@@ -1316,17 +1359,28 @@ chromium-metrics-reviews@google.com.
     <variant name=".OpenNewThread" summary="The user opened a new thread."/>
     <variant name=".OpenOverflowMenu"
         summary="The user opened the overflow menu."/>
+    <variant name=".OpenPageInfo"
+        summary="The user clicked the logo button to open the page info
+                 bubble."/>
     <variant name=".OpenSourcesMenu"
         summary="The user opened the sources menu."/>
     <variant name=".OpenThreadHistory"
         summary="The user opened the thread history."/>
     <variant name=".PinSidePanel" summary="The user pinned the side panel."/>
+    <variant name=".PinSidePanel.AiPage"
+        summary="The user pinned the side panel while on the AI page."/>
+    <variant name=".PinSidePanel.Srp"
+        summary="The user pinned the side panel while on the SRP."/>
     <variant name=".SignOutFromAccountMenu"
         summary="The user clicked the sign out item in the account menu."/>
     <variant name=".TabFromSourcesMenuClicked"
         summary="The user clicked on a tab from the sources menu."/>
     <variant name=".UnpinSidePanel"
         summary="The user unpinned the side panel."/>
+    <variant name=".UnpinSidePanel.AiPage"
+        summary="The user unpinned the side panel while on the AI page."/>
+    <variant name=".UnpinSidePanel.Srp"
+        summary="The user unpinned the side panel while on the SRP."/>
   </token>
 </histogram>
 

@@ -19,6 +19,7 @@
 #include "chrome/browser/glic/host/context/glic_page_context_fetcher.h"
 #include "chrome/browser/glic/host/glic.mojom.h"
 #include "chrome/browser/glic/public/glic_side_panel_coordinator.h"
+#include "chrome/browser/glic/selection/selection_context.h"
 #include "chrome/browser/glic/selection/selection_overlay.mojom.h"
 #include "chrome/browser/selection/feedback_zip_builder.h"
 #include "chrome/browser/selection/metrics_logger.h"
@@ -132,6 +133,9 @@ class SelectionOverlayController
   using SuggestedActionsCallback = base::RepeatingCallback<void(
       const std::vector<selection::SuggestedActionPtr>&)>;
   void GetSuggestedActionsForTesting(SuggestedActionsCallback callback);
+  bool HasPageContextForTesting() const {
+    return session_->tab_context && !session_->redacted_screenshot.empty();
+  }
 
  private:
   void WillDiscardContents(tabs::TabInterface* tab,
@@ -226,8 +230,6 @@ class SelectionOverlayController
   // The selected regions that fit in the redacted screenshot, in canvas
   // pixels, in the form the Glic web client takes. Needs the redacted
   // screenshot.
-  using CapturedRegions = std::vector<
-      std::pair<base::UnguessableToken, glic::mojom::CapturedRegionPtr>>;
   CapturedRegions GetCapturedRegions() const;
   // Sends the selected regions to the overlay WebUI and to the tab's Glic
   // instance. Nothing goes out until the redacted screenshot is here, and
@@ -239,6 +241,16 @@ class SelectionOverlayController
   void SyncRegionsToPanelIfPending();
   void SendRegionsToPanel(CapturedRegions captured_regions,
                           bool should_focus_panel);
+
+  // Whether the regions go in the invoke with the overlay's prompt.
+  bool ShouldSendRegionsWithPrompt() const;
+  // Whether the page context and the redacted screenshot are both here.
+  bool IsPageContextReady() const;
+  // Sends `prompt` to glic, with the selected regions for a session started
+  // from the page, and closes such a session.
+  void SendPrompt(const std::string& prompt);
+  void SendPendingPromptIfReady();
+  void InvokeWithPrompt(const std::string& prompt, CapturedRegions regions);
 
   struct SelectedRegionData {
     explicit SelectedRegionData(selection::SelectedRegionPtr region);
@@ -276,14 +288,19 @@ class SelectionOverlayController
   void SetRegionFromBounds(content::RenderFrameHost* selected_frame,
                            const gfx::Rect& selection_bounds);
   void RequestNewSuggestions(SelectedRegionData& region_data);
+  // Whether the session has what a suggestions request needs: the redacted
+  // screenshot, and the page content if the server request includes it.
+  bool AreSuggestionInputsReady() const;
+  // Requests suggestions for the active region once its surrounding text, the
+  // inputs above and a listener are all here. Called by each of them, so the
+  // last one to arrive makes the request.
+  void MaybeRequestSuggestions();
   void OnSuggestionsReceived(
       const base::UnguessableToken& region_id,
       uint64_t generation,
       bool complete,
       std::vector<std::unique_ptr<::selection::Suggestion>> suggestions,
       ::selection::FeedbackZipBuilder feedback_zip_builder);
-  glic::mojom::AdditionalContextPtr CreateAdditionalContext(
-      CapturedRegions regions);
 
   // Everything that belongs to one overlay session. Staged by the entry points
   // before the session starts, and replaced with a fresh one by `Reset()` when
@@ -324,6 +341,9 @@ class SelectionOverlayController
     // Whether `SyncRegions()` ran before the page context and the redacted
     // screenshot were here, and the panel still has to get the regions.
     bool panel_sync_pending = false;
+    // A prompt submitted before the page context was here. It's sent with the
+    // regions once the context arrives.
+    std::optional<std::string> pending_prompt;
     SkBitmap initial_rgb_screenshot;
     SkBitmap redacted_screenshot;
     mojom::TabContextResultPtr tab_context;
@@ -331,6 +351,10 @@ class SelectionOverlayController
     // Caches the user-selected regions and their associated suggestions. To be
     // rendered on top of `initial_rgb_screenshot`.
     base::flat_map<base::UnguessableToken, SelectedRegionData> selected_regions;
+    // The region is still the text selection the session started on. Such a
+    // session sends no region with its prompt: GlicSelectionObserver sends
+    // the text.
+    bool region_is_text_selection = false;
     std::optional<base::UnguessableToken> active_region_id;
     ::selection::FeedbackZipBuilder feedback_zip_builder;
     base::OneShotTimer surrounding_text_timer;
@@ -342,6 +366,8 @@ class SelectionOverlayController
     base::CallbackListSubscription overlay_web_view_focus_subscription;
     // The entry point that started this Smart Selection session.
     std::optional<::selection::EntryPoint> entry_point;
+    // Records Smart Selection UMA metrics for prompt-enabled sessions.
+    std::optional<::selection::MetricsLogger> metrics_logger;
     std::optional<CloseReason> close_reason;
     // Subscription to the active tab changes of the window that hosts `tab_`.
     base::CallbackListSubscription active_tab_subscription;
@@ -351,8 +377,6 @@ class SelectionOverlayController
   };
   // Never null.
   std::unique_ptr<Session> session_ = std::make_unique<Session>(this);
-
-  std::unique_ptr<::selection::SuggestionTool> quick_answers_tool_;
 
   base::OnceCallbackList<void(CloseReason)> overlay_closed_callbacks_;
 

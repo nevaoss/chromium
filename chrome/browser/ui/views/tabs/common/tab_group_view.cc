@@ -12,12 +12,14 @@
 #include "chrome/browser/ui/tabs/tab_style.h"
 #include "chrome/browser/ui/tabs/vertical_tab_strip_state_controller.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
+#include "chrome/browser/ui/views/tabs/common/child_view_targeter_delegate.h"
 #include "chrome/browser/ui/views/tabs/common/dragged_tabs_container.h"
 #include "chrome/browser/ui/views/tabs/common/split_tab_view.h"
 #include "chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.h"
 #include "chrome/browser/ui/views/tabs/common/tab_collection_node.h"
 #include "chrome/browser/ui/views/tabs/common/tab_group_header_view.h"
 #include "chrome/browser/ui/views/tabs/common/tab_group_line_view.h"
+#include "chrome/browser/ui/views/tabs/common/tab_group_style.h"
 #include "chrome/browser/ui/views/tabs/common/tab_group_unfocus_button.h"
 #include "chrome/browser/ui/views/tabs/common/tab_group_view_horizontal_layout.h"
 #include "chrome/browser/ui/views/tabs/common/tab_group_view_vertical_layout.h"
@@ -44,6 +46,7 @@
 #include "ui/views/layout/proposed_layout.h"
 #include "ui/views/view.h"
 #include "ui/views/view_class_properties.h"
+#include "ui/views/view_targeter.h"
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
 
@@ -101,6 +104,11 @@ TabGroupView::TabGroupView(TabCollectionNode* collection_node)
               ? TabCollectionAnimatingLayoutManager::AnimationAxis::kHorizontal
               : TabCollectionAnimatingLayoutManager::AnimationAxis::kVertical,
           /*animate_host_size=*/false))) {
+  if (orientation_ == TabStripOrientation::kHorizontal) {
+    SetEventTargeter(std::make_unique<views::ViewTargeter>(
+        std::make_unique<ChildViewTargeterDelegate>()));
+  }
+
   collection_node->set_remove_child_from_node(base::BindRepeating(
       &TabCollectionAnimatingLayoutManager::AnimateAndDestroyChildView,
       base::Unretained(&layout_manager_.get())));
@@ -196,8 +204,17 @@ void TabGroupView::ToggleCollapsedState(
       int current_override =
           closing_helper->override_available_width_for_tabs().value_or(
               closing_helper->GetUnpinnedContainerWidth());
+      // Collapsing a trailing group adds trailing header padding; otherwise it
+      // reduces trailing overlap from `GetTabOverlap()` to header overlap.
+      const int collapsed_trailing_space =
+          IsGroupFocused() ||
+                  closing_helper->IsLastVisibleUnpinnedChild(collection_node_)
+              ? TabGroupStyle::GetTrailingGroupHeaderPadding()
+              : TabStyle::Get()->GetTabOverlap() -
+                    TabGroupStyle::GetTabGroupOverlapAdjustment();
       new_override = current_override - width() +
-                     group_header_->GetPreferredSize({}).width();
+                     group_header_->GetPreferredSize({}).width() +
+                     collapsed_trailing_space;
     } else {
       closing_helper->ExitTabClosingMode();
     }
@@ -574,31 +591,38 @@ TabGroupView::AcquireHoverCardHideLock() {
   return nullptr;
 }
 
-void TabGroupView::ShiftGroupUp() {
+void TabGroupView::ShiftGroupPrevious() {
   if (!collection_node_) {
     return;
   }
   const TabGroup* group = GetTabGroupFromNode(collection_node_);
-  collection_node_->GetController()->ShiftGroupUp(group->id());
+  collection_node_->GetController()->ShiftGroupPrevious(group->id());
 }
 
-void TabGroupView::ShiftGroupDown() {
+void TabGroupView::ShiftGroupNext() {
   if (!collection_node_) {
     return;
   }
   const TabGroup* group = GetTabGroupFromNode(collection_node_);
-  collection_node_->GetController()->ShiftGroupDown(group->id());
+  collection_node_->GetController()->ShiftGroupNext(group->id());
 }
 
 bool TabGroupView::IsGroupFocused() const {
-  if (is_ephemeral_) {
-    return true;
-  }
   if (!collection_node_ || !collection_node_->GetController()) {
     return false;
   }
   return collection_node_->GetController()->GetFocusedGroup() ==
          GetTabGroup().id();
+}
+
+bool TabGroupView::ShouldUseFocusedHeaderStyle() const {
+  // Ephemeral groups only exist focused, or briefly while animating out of
+  // focus, so their headers keep the focused style for their whole lifetime.
+  return is_ephemeral_ || IsGroupFocused();
+}
+
+float TabGroupView::GetFocusProgress() const {
+  return IsGroupFocused() ? 1.0f : 0.0f;
 }
 
 bool TabGroupView::IsUnfocusButtonFocused() const {

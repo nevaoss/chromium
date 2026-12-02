@@ -4982,7 +4982,8 @@ Called by update_use_counter_feature_enum.py.-->
   <int value="4348" label="OBSOLETE_DeferredShaping2ReshapedByLastResort"/>
   <int value="4349" label="AudioContextSinkId"/>
   <int value="4350" label="AudioContextSetSinkId"/>
-  <int value="4351" label="ViewportDependentLazyLoadedImageWithSizesAttribute"/>
+  <int value="4351"
+      label="OBSOLETE_ViewportDependentLazyLoadedImageWithSizesAttribute"/>
   <int value="4352" label="XRWebGLBindingGetCameraImage"/>
   <int value="4353" label="OBSOLETE_SelectiveInOrderScript"/>
   <int value="4354" label="V8AsyncStackTaggingCreateTaskCall"/>
@@ -5015,7 +5016,7 @@ Called by update_use_counter_feature_enum.py.-->
   <int value="4379" label="OBSOLETE_PerformanceEntryBufferSwaps"/>
   <int value="4380" label="ClearPerformanceEntries"/>
   <int value="4381"
-      label="ViewportDependentLazyLoadedImageWithoutSizesAttribute"/>
+      label="OBSOLETE_ViewportDependentLazyLoadedImageWithoutSizesAttribute"/>
   <int value="4382" label="V8MediaStreamTrack_ApplyConstraints_Method"/>
   <int value="4383" label="ViewTransition"/>
   <int value="4384" label="ElementTogglePopover"/>
@@ -6900,6 +6901,10 @@ Called by update_use_counter_feature_enum.py.-->
       label="BeforeUnloadDialogBlockedUnloadWithSameSiteFormEdit"/>
   <int value="6072"
       label="BeforeUnloadDialogBlockedUnloadWithCrossSiteFormEdit"/>
+  <int value="6073" label="HTMLMediaElementMutedAttributeWouldMute"/>
+  <int value="6074" label="CookieReadInvalidHost"/>
+  <int value="6075" label="CookieWriteInvalidHost"/>
+  <int value="6076" label="OverlayPrestitialAd"/>
 </enum>
 
 <!-- LINT.ThenChange(//third_party/blink/public/mojom/use_counter/metrics/web_feature.mojom:WebFeature) -->
@@ -7007,8 +7012,8 @@ Called by update_permissions_policy_enum.py.-->
   <int value="94" label="ClientHintUAFull"/>
   <int value="95" label="ClientHintUAWoW64"/>
   <int value="96" label="Deprecated: ClientHintPartitionedCookies"/>
-  <int value="97" label="BrowsingTopics"/>
-  <int value="98" label="BrowsingTopicsBackwardCompatible"/>
+  <int value="97" label="Deprecated: BrowsingTopics"/>
+  <int value="98" label="Deprecated: BrowsingTopicsBackwardCompatible"/>
   <int value="99" label="ClientHintSaveData"/>
   <int value="100" label="LocalFonts"/>
   <int value="101" label="Bluetooth"/>
@@ -7061,6 +7066,7 @@ Called by update_permissions_policy_enum.py.-->
   <int value="148" label="Haptics"/>
   <int value="149" label="PublicKeyCredentialsRemoteClientDataJson"/>
   <int value="150" label="UnboundedElement"/>
+  <int value="151" label="SemanticEmbedder"/>
 </enum>
 
 <!-- LINT.IfChange(FedCmAccountChooserResult) -->
@@ -9445,6 +9451,8 @@ Called by update_use_counter_feature_enum.py.-->
   <int value="8" label="Success Avar2 font"/>
 </enum>
 
+<!-- LINT.IfChange(WebGLANGLEImplementation) -->
+
 <enum name="WebGLANGLEImplementation">
   <int value="0" label="WebGL1, None"/>
   <int value="1" label="WebGL1, D3D9"/>
@@ -9469,6 +9477,8 @@ Called by update_use_counter_feature_enum.py.-->
   <int value="29" label="WebGL2, Default"/>
   <int value="30" label="WebGL2, D3D11Warp"/>
 </enum>
+
+<!-- LINT.ThenChange(//third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc:WebGLANGLEImplementation) -->
 
 <enum name="WebOTPBackendAvailability">
   <int value="0" label="Available"/>

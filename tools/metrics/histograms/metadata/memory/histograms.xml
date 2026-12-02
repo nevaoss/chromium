@@ -1405,7 +1405,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Memory.Dump.Type.{DetailLevel}" enum="MemoryDumpType"
-    expires_after="2027-02-28">
+    expires_after="2027-05-02">
   <owner>joenotcharles@google.com</owner>
   <owner>chrome-catan@google.com</owner>
   <summary>
@@ -2339,7 +2339,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Memory.Gpu.SharedMemoryFootprint" units="MB"
-    expires_after="2027-02-28">
+    expires_after="2027-05-02">
   <owner>erikchen@chromium.org</owner>
   <owner>ssid@chromium.org</owner>
   <summary>
@@ -2406,7 +2406,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Memory.MemoryDumpOutcome" enum="RequestOutcome"
-    expires_after="2027-02-28">
+    expires_after="2027-05-02">
   <owner>fdoray@chromium.org</owner>
   <owner>catan-team@chromium.org</owner>
   <summary>
@@ -2898,6 +2898,31 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram name="Memory.PressureVoter.{Level}" enum="MemoryPressureVoter"
+    expires_after="2027-03-01">
+  <owner>andresrperez@chromium.org</owner>
+  <owner>catan-team@chromium.org</owner>
+  <summary>
+    Time attributed to each voter while Chrome was at {Level} memory pressure.
+    One sample is one second spent at {Level} with that voter voting at {Level}.
+
+    Recorded on macOS only. Emitted whenever a voter's vote changes, whenever
+    the aggregated pressure level changes, and by a periodic 5-minute timer.
+
+    Voters are co-attributed, not split: if N voters are simultaneously at
+    {Level} for T seconds, each receives the full T seconds. The total across
+    all buckets therefore exceeds the wall-clock time spent at {Level}, and the
+    buckets must be read as per-voter shares of that time rather than as
+    percentages of a whole.
+
+    Voters created without an explicit type are recorded as Unknown/Other.
+  </summary>
+  <token key="Level">
+    <variant name="Critical"/>
+    <variant name="Moderate"/>
+  </token>
+</histogram>
+
 <histogram name="Memory.PressureWindowDuration2.{Type}" units="ms"
     expires_after="2027-04-18">
   <owner>fdoray@chromium.org</owner>
@@ -2933,7 +2958,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Memory.Renderer.EvictedLockedResources.{Source}" units="KB"
-    expires_after="2027-03-01">
+    expires_after="2027-05-02">
   <owner>jonross@chromium.org</owner>
   <owner>chrome-gpu-memory@google.com</owner>
   <summary>
@@ -3138,7 +3163,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Memory.RenderProcessHost.Count2.InitializedAndNotDead"
-    units="processes" expires_after="2027-02-28">
+    units="processes" expires_after="2027-05-02">
   <owner>alexmos@chromium.org</owner>
   <owner>creis@chromium.org</owner>
   <owner>lukasza@chromium.org</owner>
@@ -3258,6 +3283,95 @@ chromium-metrics-reviews@google.com.
   <summary>
     System-wide estimate of memory used in ChromeOS, calculated as the
     difference between the amount of total and available memory.
+  </summary>
+</histogram>
+
+<histogram name="Memory.SystemMemoryLists.IntervalsBelow{Threshold}"
+    units="intervals" expires_after="2027-04-11">
+  <owner>fdoray@chromium.org</owner>
+  <owner>catan-team@chromium.org</owner>
+  <summary>
+    Recorded on Windows only. The number of system memory list samples over the
+    course of 30s in which total Available physical memory (the sum of the Zero,
+    Free, and Standby lists) was strictly below {Threshold}. Based on samples
+    collected every 100ms, and emitted every 30s in the browser process after
+    main message loop start.
+  </summary>
+  <token key="Threshold">
+    <variant name="5Pct" summary="5% of total OS-visible physical memory"/>
+    <variant name="10Pct" summary="10% of total OS-visible physical memory"/>
+    <variant name="15Pct" summary="15% of total OS-visible physical memory"/>
+    <variant name="150MB" summary="150 MiB"/>
+    <variant name="250MB" summary="250 MiB"/>
+    <variant name="350MB" summary="350 MiB"/>
+  </token>
+</histogram>
+
+<histogram name="Memory.SystemMemoryLists.MaxAvailableMemoryAfterMinMB"
+    units="MB" expires_after="2027-04-11">
+  <owner>fdoray@chromium.org</owner>
+  <owner>catan-team@chromium.org</owner>
+  <summary>
+    Recorded on Windows only. The maximum Available physical memory (Zero, Free,
+    and Standby lists) observed at or after the sample that recorded the minimum
+    Available physical memory within a 30s recording window. Note that if a
+    rebound is still in progress when the 30s window closes, this only captures
+    the level reached by the end of the window. Based on system memory list
+    samples collected every 100ms, and emitted every 30s in the browser process
+    after main message loop start.
+  </summary>
+</histogram>
+
+<histogram name="Memory.SystemMemoryLists.MaxAvailableMemoryAfterMinPercent"
+    units="%" expires_after="2027-04-11">
+  <owner>fdoray@chromium.org</owner>
+  <owner>catan-team@chromium.org</owner>
+  <summary>
+    Recorded on Windows only. The maximum Available physical memory (Zero, Free,
+    and Standby lists) as a percentage of total OS-visible physical memory
+    observed at or after the sample that recorded the minimum Available physical
+    memory within a 30s recording window. Note that if a rebound is still in
+    progress when the 30s window closes, this only captures the level reached by
+    the end of the window. Based on system memory list samples collected every
+    100ms, and emitted every 30s in the browser process after main message loop
+    start.
+  </summary>
+</histogram>
+
+<histogram name="Memory.SystemMemoryLists.MaxModifiedPageCount" units="pages"
+    expires_after="2027-04-11">
+  <owner>fdoray@chromium.org</owner>
+  <owner>catan-team@chromium.org</owner>
+  <summary>
+    Recorded on Windows only. The maximum number of pages observed in the
+    Modified page list over a 30s recording window. Based on system memory list
+    samples collected every 100ms, and emitted every 30s in the browser process
+    after main message loop start.
+  </summary>
+</histogram>
+
+<histogram name="Memory.SystemMemoryLists.MinAvailableMemoryMB" units="MB"
+    expires_after="2027-04-11">
+  <owner>fdoray@chromium.org</owner>
+  <owner>catan-team@chromium.org</owner>
+  <summary>
+    Recorded on Windows only. The minimum Available physical memory (Zero, Free,
+    and Standby lists) observed over a 30s recording window. Based on system
+    memory list samples collected every 100ms, and emitted every 30s in the
+    browser process after main message loop start.
+  </summary>
+</histogram>
+
+<histogram name="Memory.SystemMemoryLists.MinAvailableMemoryPercent" units="%"
+    expires_after="2027-04-11">
+  <owner>fdoray@chromium.org</owner>
+  <owner>catan-team@chromium.org</owner>
+  <summary>
+    Recorded on Windows only. The minimum Available physical memory (Zero, Free,
+    and Standby lists) as a percentage of total OS-visible physical memory
+    observed over a 30s recording window. Based on system memory list samples
+    collected every 100ms, and emitted every 30s in the browser process after
+    main message loop start.
   </summary>
 </histogram>
 
@@ -3582,7 +3696,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Memory.Total.SharedMemoryFootprint" units="MB"
-    expires_after="2027-02-28">
+    expires_after="2027-05-02">
   <owner>erikchen@chromium.org</owner>
   <owner>ssid@chromium.org</owner>
   <summary>

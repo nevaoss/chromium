@@ -670,6 +670,17 @@ chromium-metrics-reviews@google.com.
   <int value="3" label="Low Engagement User with No Recent Icon Launches"/>
 </enum>
 
+<!-- LINT.IfChange(IOSDownloadWebViewExtractionSource) -->
+
+<enum name="IOSDownloadWebViewExtractionSource">
+  <int value="0" label="Blob URL">Downloaded using in-memory blob URL.</int>
+  <int value="1" label="WKDownload">
+    Downloaded via WKDownload using the original URL.
+  </int>
+</enum>
+
+<!-- LINT.ThenChange(/ios/web/download/crw_web_view_download.h:IOSDownloadWebViewExtractionSource) -->
+
 <!-- LINT.IfChange(IOSDownloadWebViewResult) -->
 
 <enum name="IOSDownloadWebViewResult">
@@ -1875,7 +1886,7 @@ chromium-metrics-reviews@google.com.
   <int value="15" label="Stay Safe default browser promo"/>
   <int value="16" label="Post-default browser abandonment alert."/>
   <int value="17" label="Fullscreen sign-in promo."/>
-  <int value="18" label="Welcome Back promo"/>
+  <int value="18" label="(Obsolete) Welcome Back promo"/>
   <int value="19" label="(Obsolete) BWG promo"/>
   <int value="20" label="Safari Import (Remind Me Later)"/>
   <int value="21" label="Default Browser off cycle promo"/>
@@ -2615,6 +2626,16 @@ chromium-metrics-reviews@google.com.
   <int value="5"
       label="Bottom Sheet couldn't be presented for various reasons"/>
 </enum>
+
+<!-- LINT.IfChange(PaymentsBottomSheetUserGestureStatus) -->
+
+<enum name="PaymentsBottomSheetUserGestureStatus">
+  <int value="0" label="Valid user gesture"/>
+  <int value="1" label="No user gesture"/>
+  <int value="2" label="User not interacting"/>
+</enum>
+
+<!-- LINT.ThenChange(//ios/chrome/browser/autofill/model/bottom_sheet/autofill_bottom_sheet_tab_helper.h:PaymentsBottomSheetUserGestureStatus) -->
 
 <enum name="PaymentsSuggestionBottomSheetExitReason">
   <int value="0" label="Bottom Sheet dismissed"/>

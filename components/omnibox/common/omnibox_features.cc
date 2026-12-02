@@ -244,7 +244,8 @@ BASE_FEATURE(kOmniboxAimPopupDeferCreation, DISABLED);
 // When enabled, the WebUI omnibox popup that shows suggestions does not create
 // its WebUI content (and so its WebContents and renderer) while the browser
 // window is built. It creates it after the browser window's first
-// presentation, or earlier if the popup is shown. See `OmniboxPopupPresenter`.
+// presentation, or earlier if the popup is shown. See `OmniboxPopupPresenter`
+// and `kOmniboxWebUIPopupCreateOnFocus`.
 BASE_FEATURE(kOmniboxWebUIPopupDeferCreation, DISABLED);
 // When enabled, the Omnibox WebUI popup will defer showing until the WebUI has
 // painted a clean frame, avoiding the issue of the popup being shown with a
@@ -348,6 +349,12 @@ BASE_FEATURE(kOmniboxFullWebUIDestroyWidgetOnHide, ENABLED);
 // take effect regardless of whether the full WebUI omnibox is enabled.
 BASE_FEATURE(kOmniboxAimDestroyWidgetOnHide, ENABLED);
 BASE_FEATURE(kOmniboxWebUIDestroyWidgetOnHide, DISABLED);
+
+// When enabled, the browser windows of a profile share their classic and AI
+// Mode WebUI popups. A window that needs a popup takes an idle one of the same
+// kind from another window instead of loading a new WebContents, and skips
+// prewarming one if another window already has one.
+BASE_FEATURE(kOmniboxWebUIPopupShareAcrossWindows, DISABLED);
 
 // When enabled, a location bar creates its AI Mode popup (and the WebContents
 // behind it) only once the profile is eligible for it, instead of at window
@@ -767,7 +774,7 @@ static int64_t JNI_OmniboxFeatureMap_GetNativeMap(JNIEnv* env) {
 // If enabled, X-Geo headers are sent using the platform-agnostic C++
 // implementation. On Android, enabling this flag will disable the legacy Java
 // implementation.
-BASE_FEATURE(kPlatformAgnosticXGeo, DISABLED);
+BASE_FEATURE(kPlatformAgnosticXGeo, ENABLED);
 
 // If enabled, URL-what-you-typed matches are made the default match instead of
 // matches for the same URL with different casing, so verbatim input casing is

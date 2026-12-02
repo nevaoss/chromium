@@ -509,6 +509,50 @@ public class FuseboxViewBinderUnitTest {
     }
 
     @Test
+    public void attachmentButtonsText_setsText() {
+        mModel.set(FuseboxProperties.POPUP_ATTACH_CAMERA_TEXT, "Snap photo");
+        mModel.set(FuseboxProperties.POPUP_ATTACH_GALLERY_TEXT, "Photos");
+        mModel.set(FuseboxProperties.POPUP_ATTACH_FILE_TEXT, "Documents");
+        mModel.set(FuseboxProperties.POPUP_ATTACH_DRIVE_TEXT, "Cloud Drive");
+
+        TextView cameraText = mPopup.mCameraButton.findViewById(R.id.action_text);
+        TextView galleryText = mPopup.mGalleryButton.findViewById(R.id.action_text);
+        TextView fileText = mPopup.mFileButton.findViewById(R.id.action_text);
+        TextView driveText = mPopup.mDriveButton.findViewById(R.id.action_text);
+
+        assertEquals("Snap photo", cameraText.getText());
+        assertEquals("Photos", galleryText.getText());
+        assertEquals("Documents", fileText.getText());
+        assertEquals("Cloud Drive", driveText.getText());
+    }
+
+    @Test
+    public void attachmentButtonsIcon_setsImageResource() {
+        mModel.set(FuseboxProperties.POPUP_ATTACH_CAMERA_ICON, R.drawable.photo_camera_24dp);
+        mModel.set(
+                FuseboxProperties.POPUP_ATTACH_GALLERY_ICON, R.drawable.add_photo_alternate_24dp);
+        mModel.set(FuseboxProperties.POPUP_ATTACH_FILE_ICON, R.drawable.ic_folder_24dp);
+        mModel.set(FuseboxProperties.POPUP_ATTACH_DRIVE_ICON, R.drawable.gs_drive_vd_theme_24);
+
+        ImageView cameraIcon = mPopup.mCameraButton.findViewById(R.id.start_icon);
+        ImageView galleryIcon = mPopup.mGalleryButton.findViewById(R.id.start_icon);
+        ImageView fileIcon = mPopup.mFileButton.findViewById(R.id.start_icon);
+        ImageView driveIcon = mPopup.mDriveButton.findViewById(R.id.start_icon);
+
+        assertEquals(
+                R.drawable.photo_camera_24dp,
+                shadowOf(cameraIcon.getDrawable()).getCreatedFromResId());
+        assertEquals(
+                R.drawable.add_photo_alternate_24dp,
+                shadowOf(galleryIcon.getDrawable()).getCreatedFromResId());
+        assertEquals(
+                R.drawable.ic_folder_24dp, shadowOf(fileIcon.getDrawable()).getCreatedFromResId());
+        assertEquals(
+                R.drawable.gs_drive_vd_theme_24,
+                shadowOf(driveIcon.getDrawable()).getCreatedFromResId());
+    }
+
+    @Test
     public void addCurrentTabButton() {
         mModel.set(FuseboxProperties.POPUP_ATTACH_CURRENT_TAB_VISIBLE, false);
         assertEquals(View.GONE, mPopup.mAddCurrentTab.getVisibility());

@@ -11,6 +11,7 @@
 
 #include "base/functional/callback.h"
 #include "base/functional/callback_helpers.h"
+#include "base/memory/raw_ptr.h"
 #include "components/permissions/permission_request.h"
 #include "ui/base/models/image_model.h"
 #include "url/gurl.h"
@@ -32,11 +33,19 @@ struct PasskeyOrPasswordCredential {
   std::u16string provider_name;
   CredentialType type = CredentialType::kPasskey;
   std::u16string display_name;
+  // Icon of the provider that stores the credential, e.g. Google Password
+  // Manager. The prompt shows it as a badge on the credential's monogram. If
+  // null, the prompt uses the generic passkey or password icon instead.
+  raw_ptr<const gfx::VectorIcon> provider_icon = nullptr;
 };
 
 // The size of account pictures in the prompt, in DIPs. Callers should crop
 // pictures to this size so that they aren't scaled.
 inline constexpr int kAccountPictureSize = 40;
+
+// The size of the image in a badge on an account picture or a monogram, in
+// DIPs.
+inline constexpr int kBadgeImageSize = 16;
 
 // Represents a federated sign-in credential option (e.g. from FedCM).
 struct FederatedCredential {
@@ -72,10 +81,18 @@ class AmbientLoginPermissionRequest : public permissions::PermissionRequest {
   using FederatedCredentialSelectedCallback =
       base::OnceCallback<void(size_t index)>;
 
+  // A set of optional callbacks and values configured at creation time.
+  struct Options {
+    // When present, if a user selected a credential then this is called after
+    // the credential selection callback.
+    PermissionDecidedCallback permission_decided_callback = base::DoNothing();
+    // Whether the bubble opens automatically along with the chip. Otherwise,
+    // only the chip is shown, and the bubble opens when the user clicks it.
+    bool bubble_starts_open = true;
+  };
+
   // Constructor supporting both WebAuthn/password credentials and FedCM
-  // federated credentials. `bubble_starts_open` is whether the bubble opens
-  // automatically along with the chip. Otherwise, only the chip is shown, and
-  // the bubble opens when the user clicks it.
+  // federated credentials.
   AmbientLoginPermissionRequest(
       const GURL& requesting_origin,
       const GURL& embedding_origin,
@@ -83,8 +100,7 @@ class AmbientLoginPermissionRequest : public permissions::PermissionRequest {
       PasskeyOrPasswordSelectedCallback credential_selected_callback,
       std::vector<FederatedCredential> federated_credentials,
       FederatedCredentialSelectedCallback federated_selected_callback,
-      PermissionDecidedCallback permission_decided_callback = base::DoNothing(),
-      bool bubble_starts_open = true);
+      Options options);
 
   // Convenience constructor for passkey/password-only requests.
   AmbientLoginPermissionRequest(
@@ -92,8 +108,7 @@ class AmbientLoginPermissionRequest : public permissions::PermissionRequest {
       const GURL& embedding_origin,
       std::vector<PasskeyOrPasswordCredential> credentials,
       PasskeyOrPasswordSelectedCallback credential_selected_callback,
-      PermissionDecidedCallback permission_decided_callback =
-          base::DoNothing());
+      Options options);
 
   ~AmbientLoginPermissionRequest() override;
 

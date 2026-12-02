@@ -249,8 +249,6 @@ const base::Feature* const kAllFeatures[] = {
     &kIPHWhatsNewFeature,
     &kIPHWhatsNewUpdatedFeature,
 // keep-sorted end
-#else
-    &kIPHResumptionRailFeature,
 #endif  // BUILDFLAG(IS_IOS)
 
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_APPLE) || BUILDFLAG(IS_LINUX) || \
@@ -281,6 +279,7 @@ const base::Feature* const kAllFeatures[] = {
     &kIPHDesktopRealboxContextualSearchFeature,
     &kIPHDesktopSharedHighlightingFeature,
     &kIPHDictationFeature,
+    &kIPHDictationHotkeyFeature,
     &kIPHDiscardRingFeature,
     &kIPHDownloadEsbPromoFeature,
     &kIPHExplicitBrowserSigninPreferenceRememberedFeature,
@@ -293,7 +292,6 @@ const base::Feature* const kAllFeatures[] = {
     &kIPHGMCCastStartStopFeature,
     &kIPHGMCLocalMediaCastingFeature,
     &kIPHGMCSaveVideoFrameFeature,
-    &kIPHHistorySearchFeature,
     &kIPHIndigoContextMenuToastFeature,
     &kIPHLensOverlayFeature,
     &kIPHMemorySaverModeFeature,
@@ -345,6 +343,7 @@ const base::Feature* const kAllFeatures[] = {
     &kIPHSplitViewHorizontalIndirectAccessFeature,
     &kIPHTabAudioMutingFeature,
     &kIPHTabGroupsFocusingFeature,
+    &kIPHTabGroupsNonGroupFocusingFeature,
     &kIPHTabGroupsSaveV2CloseGroupFeature,
     &kIPHTabGroupsSaveV2IntroFeature,
     &kIPHTabGroupsSharedTabChangedFeature,

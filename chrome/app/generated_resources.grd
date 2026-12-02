@@ -280,6 +280,11 @@ are declared in tools/grit/grit_args.gni.
       <!-- Access Code Cast specific strings -->
       <part file="access_code_cast_strings.grdp" />
 
+      <!-- Action search synonym strings -->
+      <if expr="not is_android">
+        <part file="action_synonym_strings.grdp" />
+      </if>
+
       <!-- Actor specific strings -->
       <part file="actor_strings.grdp" />
 
@@ -6903,17 +6908,6 @@ Keep your key file in a safe place. You will need it to create new versions of y
         Sign in as
       </message>
 
-      <!-- Remote Actor Credential Sharing Dialog -->
-      <message name="IDS_REMOTE_ACTOR_SHARING_DIALOG_TITLE" desc="Title of the dialog asking the user to share credentials with a remote actor.">
-        Allow <ph name="ACTOR_NAME">$1<ex>Gemini</ex></ph> to sign in to <ph name="DOMAIN">$2<ex>example.com</ex></ph> for you?
-      </message>
-      <message name="IDS_REMOTE_ACTOR_SHARING_DIALOG_SUBTITLE" desc="Subtitle of the dialog asking the user to share credentials with a remote actor.">
-        <ph name="ACTOR_NAME">$3<ex>Gemini</ex></ph> can use Google Password Manager to sign in for you. <ph name="BEGIN_LINK">$1</ph>Learn how <ph name="ACTOR_NAME">$3<ex>Gemini</ex></ph> handles your data<ph name="END_LINK">$2</ph>
-      </message>
-      <message name="IDS_REMOTE_ACTOR_SHARING_DIALOG_ALLOW_BUTTON" desc="Button label to allow password sharing for the remote actor this time.">
-        Allow this time
-      </message>
-
       <if expr="not use_titlecase">
         <message name="IDS_PASSWORD_GENERATION_SUGGESTION_GPM" desc="Text shown next to a generated password describing it as a suggestion.">
           Use strong password
@@ -11564,6 +11558,12 @@ Keep your key file in a safe place. You will need it to create new versions of y
       <message name="IDS_TAB_GROUPS_UNFOCUSING_IPH_BODY_SCREENREADER" is_accessibility_with_no_ui="true" desc="The screen reader text of the IPH pointing to the Unfocus button">
         Click the Unfocus button to bring your other tabs back
       </message>
+      <message name="IDS_TAB_GROUPS_NON_GROUP_FOCUSING_IPH_BODY" desc="The body text of the IPH suggesting that the user group related tabs while in non-group focus mode">
+        Right-click to group related tabs
+      </message>
+      <message name="IDS_TAB_GROUPS_NON_GROUP_FOCUSING_IPH_BODY_SCREENREADER" is_accessibility_with_no_ui="true" desc="The screen reader text of the IPH suggesting that the user group related tabs while in non-group focus mode">
+        Right-click the focus selection header in the tab strip to group related tabs
+      </message>
 
       <!-- Customize Chrome Tutorial Strings -->
       <message name="IDS_TUTORIAL_CUSTOMIZE_CHROME_START_TUTORIAL_IPH" desc="The description of the IPH to start the customize chrome tutorial">
@@ -12680,12 +12680,6 @@ Check your passwords anytime in <ph name="GOOGLE_PASSWORD_MANAGER">$1<ex>Google 
         <message name="IDS_SPLIT_TAB_SWAP_BOTTOM_VIEW" desc="The label for a menu item that swaps the bottom view in the active split with the selected tab.">
           Swap with bottom view
         </message>
-        <message name="IDS_SPLIT_TAB_NEW_VERTICAL" desc="The label for a menu item for creating a new split view with a vertical divider.">
-          Side by side
-        </message>
-        <message name="IDS_SPLIT_TAB_NEW_HORIZONTAL" desc="The label for a menu item for creating a new split view with a horizontal divider.">
-          Stacked
-        </message>
         <message name="IDS_SPLIT_TAB_SHOW_STACKED" desc="The label for a menu item that switches the layout of the split tabs to stacked when clicked.">
           Show stacked
         </message>
@@ -12756,12 +12750,6 @@ Check your passwords anytime in <ph name="GOOGLE_PASSWORD_MANAGER">$1<ex>Google 
         </message>
         <message name="IDS_SPLIT_TAB_SWAP_BOTTOM_VIEW" desc="In title case: The label for a menu item that swaps the bottom view in the active split with the selected tab.">
           Swap with Bottom View
-        </message>
-        <message name="IDS_SPLIT_TAB_NEW_VERTICAL" desc="In title case: The label for a menu item for creating a new split view with a vertical divider.">
-          Side by Side
-        </message>
-        <message name="IDS_SPLIT_TAB_NEW_HORIZONTAL" desc="In title case: The label for a menu item for creating a new split view with a horizontal divider.">
-          Stacked
         </message>
         <message name="IDS_SPLIT_TAB_SHOW_STACKED" desc="In title case: The label for a menu item that switches the layout of the split tabs to stacked when clicked.">
           Show Stacked
@@ -12954,61 +12942,6 @@ Check your passwords anytime in <ph name="GOOGLE_PASSWORD_MANAGER">$1<ex>Google 
         <message name="IDS_SAVED_TAB_GROUPS_V2_INTRO_IPH_BOOKMARKS_BAR_NOT_SYNCED_BODY" desc="The text of an IPH that shows up when the browser is started with tab groups defaulted to saved, sync is off, and there is a bookmarks bar.">
           Your tab groups now automatically save
         </message>
-
-        <message name="IDS_RESUMPTION_RAIL_IPH_TITLE" desc="The title text of an IPH that shows up to educate users about the Resumption Rail feature entrypoint.">
-          Tab groups have moved
-        </message>
-
-        <message name="IDS_RESUMPTION_RAIL_IPH_BODY" desc="The body text of an IPH that shows up to educate users about the Resumption Rail feature entrypoint.">
-          You can now manage your tab groups, Gemini chats, and AI Mode threads in one place. Unpin this at any time.
-        </message>
-
-        <message name="IDS_RESUMPTION_RAIL_IPH_BODY_ONLY_GEMINI" desc="The body text of an IPH that shows up to educate users about the Resumption Rail feature entrypoint, excluding language about AI Mode.">
-          You can now manage your tab groups and Gemini chats in one place. Unpin this at any time.
-        </message>
-
-        <message name="IDS_RESUMPTION_RAIL_IPH_BODY_ONLY_AI_MODE" desc="The body text of an IPH that shows up to educate users about the Resumption Rail feature entrypoint, excluding language about Gemini.">
-          You can now manage your tab groups and AI Mode threads in one place. Unpin this at any time.
-        </message>
-
-        <message name="IDS_RESUMPTION_RAIL_IPH_BODY_NO_THREADS" desc="The body text of an IPH that shows up to educate users about the Resumption Rail feature entrypoint, including only language about tab groups.">
-          You can now manage your tab groups here. Unpin this at any time.
-        </message>
-
-        <message name="IDS_RESUMPTION_RAIL_THREADS_IPH_TITLE" desc="The title text of an IPH that educates users about accessing Gemini and AI Mode threads via the Resumption Rail entrypoint.">
-          Pick up where you left off on Gemini and AI Mode
-        </message>
-
-        <message name="IDS_RESUMPTION_RAIL_THREADS_IPH_TITLE_ONLY_GEMINI" desc="The title text of an IPH that educates users about accessing Gemini chats via the Resumption Rail entrypoint.">
-          Pick up where you left off on Gemini
-        </message>
-
-        <message name="IDS_RESUMPTION_RAIL_THREADS_IPH_TITLE_ONLY_AI_MODE" desc="The title text of an IPH that educates users about accessing AI Mode threads via the Resumption Rail entrypoint.">
-          Pick up where you left off on AI Mode
-        </message>
-
-        <message name="IDS_RESUMPTION_RAIL_THREADS_IPH_BODY" desc="The body text of an IPH that educates users about accessing Gemini and AI Mode threads via the Resumption Rail entrypoint.">
-          You can now directly resume Gemini chats and AI Mode threads here. Unpin this at any time.
-        </message>
-
-        <message name="IDS_RESUMPTION_RAIL_THREADS_IPH_BODY_ONLY_GEMINI" desc="The body text of an IPH that educates users about accessing Gemini threads via the Resumption Rail entrypoint.">
-          You can now directly resume Gemini chats here. Unpin this at any time.
-        </message>
-
-        <message name="IDS_RESUMPTION_RAIL_THREADS_IPH_BODY_ONLY_AI_MODE" desc="The body text of an IPH that educates users about accessing AI Mode threads via the Resumption Rail entrypoint.">
-          You can now directly resume AI Mode threads here. Unpin this at any time.
-        </message>
-
-        <if expr="use_titlecase">
-          <message name="IDS_RESUMPTION_RAIL_IPH_OK_BUTTON" desc="In Title Case: The acknowledgement button text of an IPH that shows up to educate users about the Resumption Rail feature entrypoint.">
-            Got It
-          </message>
-        </if>
-        <if expr="not use_titlecase">
-          <message name="IDS_RESUMPTION_RAIL_IPH_OK_BUTTON" desc="The acknowledgement button text of an IPH that shows up to educate users about the Resumption Rail feature entrypoint.">
-            Got it
-          </message>
-        </if>
 
       <!-- Saved Tab Group Error -->
       <message name="IDS_SAVED_TAB_GROUPS_UNSUPPORTED_ERROR" desc="The text on an error page showing that the URL from the remote device is not supported by the saved tab griups feature and cannot be synced.">
@@ -15100,12 +15033,6 @@ This can include information about installed software, files, your browser, the 
         <!-- Dice Web Signin Interception Bubble-->
         <message name="IDS_SIGNIN_DICE_WEB_INTERCEPT_BUBBLE_NEW_PROFILE_BUTTON_LABEL" desc="Label of the confirmation button in the web signin interception bubble">
           Ok
-        </message>
-        <message name="IDS_SIGNIN_QRCODE_BANNER_TITLE" desc="Title of the C++ Views banner on the Chrome Sign-in page encouraging the user to sign in using a QR code and their phone.">
-          Sign in faster with a QR code
-        </message>
-        <message name="IDS_SIGNIN_QRCODE_BANNER_DESCRIPTION" desc="Description of the C++ Views banner on the Chrome Sign-in page explaining how the user can scan the QR code with their phone camera to sign in using their passkey for google.com.">
-          Scan this QR code with the camera on the device that has your passkey for google.com
         </message>
 
         <if expr="use_titlecase">
@@ -19368,6 +19295,28 @@ Please help our engineers fix this problem. Tell us what happened right before y
     <message name="IDS_ACCOUNT_SELECTION_DATA_SHARING_CONSENT" desc="The consent text shown to the user before sign up.">
       To continue, <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE">$1<ex>idp.com</ex></ph> will share your <ph name="FIELDS_STRING">$2<ex>name and email address</ex></ph> with this site. See this site's <ph name="BEGIN_LINK1">$3</ph>privacy policy<ph name="END_LINK1">$4</ph> and <ph name="BEGIN_LINK2">$5</ph>terms of service<ph name="END_LINK2">$6</ph>.
     </message>
+    <!-- TODO(crbug.com/571147733): Make the IDS_ACCOUNT_SELECTION_IDP_LINKS* strings translateable before launch. -->
+    <message name="IDS_ACCOUNT_SELECTION_IDP_LINKS_NO_PP" translateable="false" desc="Text shown to the user before sign up, below the consent text, when the identity provider has no privacy policy. The first link opens the user's account page on the identity provider's website. The second link opens the identity provider's terms of service.">
+      You can make changes in your <ph name="BEGIN_LINK1">$2</ph><ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE">$1<ex>idp.com</ex></ph> account<ph name="END_LINK1">$3</ph>. See <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE">$1<ex>idp.com</ex></ph> <ph name="BEGIN_LINK2">$4</ph>terms of service<ph name="END_LINK2">$5</ph>.
+    </message>
+    <message name="IDS_ACCOUNT_SELECTION_IDP_LINKS_NO_TOS" translateable="false" desc="Text shown to the user before sign up, below the consent text, when the identity provider has no terms of service. The first link opens the user's account page on the identity provider's website. The second link opens the identity provider's privacy policy.">
+      You can make changes in your <ph name="BEGIN_LINK1">$2</ph><ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE">$1<ex>idp.com</ex></ph> account<ph name="END_LINK1">$3</ph>. See <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE">$1<ex>idp.com</ex></ph> <ph name="BEGIN_LINK2">$4</ph>privacy policy<ph name="END_LINK2">$5</ph>.
+    </message>
+    <message name="IDS_ACCOUNT_SELECTION_IDP_LINKS" translateable="false" desc="Text shown to the user before sign up, below the consent text. The first link opens the user's account page on the identity provider's website. The other links open the identity provider's privacy policy and terms of service.">
+      You can make changes in your <ph name="BEGIN_LINK1">$2</ph><ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE">$1<ex>idp.com</ex></ph> account<ph name="END_LINK1">$3</ph>. See <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE">$1<ex>idp.com</ex></ph> <ph name="BEGIN_LINK2">$4</ph>privacy policy<ph name="END_LINK2">$5</ph> and <ph name="BEGIN_LINK3">$6</ph>terms of service<ph name="END_LINK3">$7</ph>.
+    </message>
+    <message name="IDS_ACCOUNT_SELECTION_IDP_LINKS_NO_PP_OR_TOS" translateable="false" desc="Text shown to the user before sign up, below the consent text, when the identity provider has no privacy policy or terms of service. The link opens the user's account page on the identity provider's website.">
+      You can make changes in your <ph name="BEGIN_LINK">$2</ph><ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE">$1<ex>idp.com</ex></ph> account<ph name="END_LINK">$3</ph>.
+    </message>
+    <message name="IDS_ACCOUNT_SELECTION_IDP_LINKS_NO_ACCOUNT_MANAGEMENT_OR_PP" translateable="false" desc="Text shown to the user before sign up, below the consent text, when the identity provider has no account page or privacy policy. The link opens the identity provider's terms of service.">
+      See <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE">$1<ex>idp.com</ex></ph> <ph name="BEGIN_LINK">$2</ph>terms of service<ph name="END_LINK">$3</ph>.
+    </message>
+    <message name="IDS_ACCOUNT_SELECTION_IDP_LINKS_NO_ACCOUNT_MANAGEMENT_OR_TOS" translateable="false" desc="Text shown to the user before sign up, below the consent text, when the identity provider has no account page or terms of service. The link opens the identity provider's privacy policy.">
+      See <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE">$1<ex>idp.com</ex></ph> <ph name="BEGIN_LINK">$2</ph>privacy policy<ph name="END_LINK">$3</ph>.
+    </message>
+    <message name="IDS_ACCOUNT_SELECTION_IDP_LINKS_NO_ACCOUNT_MANAGEMENT" translateable="false" desc="Text shown to the user before sign up, below the consent text, when the identity provider has no account page. The links open the identity provider's privacy policy and terms of service.">
+      See <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE">$1<ex>idp.com</ex></ph> <ph name="BEGIN_LINK1">$2</ph>privacy policy<ph name="END_LINK1">$3</ph> and <ph name="BEGIN_LINK2">$4</ph>terms of service<ph name="END_LINK2">$5</ph>.
+    </message>
     <message name="IDS_ACCOUNT_SELECTION_USE_OTHER_ACCOUNT" desc="Title of the button that lets the user log in to a different account.">
       Use a different account
     </message>
@@ -19871,6 +19820,12 @@ Please help our engineers fix this problem. Tell us what happened right before y
       <message name="IDS_DICTATION_IPH_BODY" desc="Body text of the in-product help bubble shown next to a focused text field, introducing the dictation feature. The placeholder is the name of the dictation item in the right-click context menu." translateable="false">
         Right click and select “<ph name="MENU_ITEM_NAME">$1<ex>Talk to type</ex></ph>” to turn your spoken thoughts into polished text.
       </message>
+      <message name="IDS_DICTATION_HOTKEY_IPH_TITLE" desc="Title of the in-product help bubble shown next to a text field after the user has used dictation a couple of times, introducing the dictation keyboard shortcut." translateable="false">
+        Talk to type with a shortcut
+      </message>
+      <message name="IDS_DICTATION_HOTKEY_IPH_BODY" desc="Body text of the in-product help bubble that introduces the dictation keyboard shortcut. The placeholder is the keyboard shortcut that starts and stops dictation." translateable="false">
+        Press <ph name="SHORTCUT">$1<ex>Ctrl+Space</ex></ph> to start talking, and again when you’re done to insert polished text.
+      </message>
     </if>
 
     <if expr="is_android">
@@ -20192,7 +20147,7 @@ Please help our engineers fix this problem. Tell us what happened right before y
     </message>
 
     <!-- Smart Card Readers -->
-    <if expr="is_chromeos">
+    <if expr="enable_smart_card">
       <message name="IDS_SMART_CARD_POLICY_DESCRIPTION_FOR_ANY_DEVICE" desc="String describing a smart card reader permission granted by permission policy to a site for all devices.">
         Any smart card reader
       </message>

@@ -6,6 +6,7 @@
 #define CHROME_BROWSER_GLIC_PUBLIC_GLIC_PROVIDER_SPEC_H_
 
 #include <memory>
+#include <string>
 #include <string_view>
 
 #include "chrome/browser/glic/public/glic_feature.h"
@@ -20,6 +21,11 @@ namespace glic {
 inline constexpr char kGeminiSettingsSectionId[] = "gemini";
 inline constexpr char kGeminiEnterpriseSettingsSectionId[] = "geminiEnterprise";
 // LINT.ThenChange(//chrome/browser/resources/settings/route.ts:AiSettingsSection)
+
+// Guest URL key (`GlicProviderSpec::GetGuestUrlKey()`) of prod consumer Gemini:
+// its guest URL host. Gemini falls back to it if its guest URL has no host, and
+// v1 client data storage items are migrated to it. Persisted; must not change.
+inline constexpr char kGeminiGuestUrlKey[] = "gemini.google.com";
 
 struct GeicProviderInitOptions {
   GURL guest_url;
@@ -56,6 +62,8 @@ class GlicProviderSpec {
   virtual std::string_view GetSettingsSubpage() const = 0;
   // Resource ID of the entry-point (Glic button) icon.
   virtual int GetEntryPointIconId() const = 0;
+  // Resource ID of the Glic IPH promo body string.
+  virtual int GetPromoBodyStringId() const = 0;
   // The synthetic field trial group name for this provider.
   virtual std::string_view GetSyntheticTrialGroupName() const = 0;
   // Infix for per-provider metric names: Glic.<Infix>.X.
@@ -77,6 +85,15 @@ class GlicProviderSpec {
   // `GlicProviderLatch`, but `CreateGlicProviderSpec()` doesn't take the
   // profile, and unlatched profiles share a fallback spec.
   virtual const GlicFreStore& GetFreStore() const = 0;
+  // Key for prefs that are kept per guest URL, e.g. the web client's client
+  // data storage. Gemini: the guest URL host, or `kGeminiGuestUrlKey` if it has
+  // none. Gemini Enterprise: the latched guest URL without `hl`.
+  // Persisted; must not change.
+  virtual std::string GetGuestUrlKey() const = 0;
+  // Whether the web client's data in the webview partition's localStorage is
+  // copied into `GlicClientDataStorage` (see `MaybeMigrateGlicLocalStorage()`).
+  // Only true for providers whose web client was ever loaded in the webview.
+  virtual bool MigratesWebviewLocalStorage() const = 0;
   // Whether enablement applies the Gemini account eligibility checks, i.e.
   // whether the profile's consumer Google account may use Gemini in Chrome:
   // the rollout (including subscription tiers), the primary account's
@@ -93,8 +110,10 @@ class GlicProviderSpec {
   // checks shared by all providers (the Glic feature, country, locale,
   // system and OS requirements and FRE consent) still apply.
   virtual bool RequiresGeminiAccountEligibility() const = 0;
-  // Whether this provider supports `feature`. This only reports provider
-  // support; callers still apply the feature's other requirements.
+  // Returns whether `feature` is enabled for the profile if the provider
+  // supports it, otherwise false. For the consumer provider, this checks the
+  // feature's flag(s), if it has any. Callers still apply profile requirements
+  // (e.g. Glic enablement or FRE consent).
   virtual bool SupportsFeature(GlicFeature feature) const = 0;
   // Whether this provider's guest supports server-side rendering.
   virtual bool SupportsSsr() const = 0;

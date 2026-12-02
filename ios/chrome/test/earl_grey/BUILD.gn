@@ -28,6 +28,7 @@ source_set("eg2_tests") {
     ":switches",
     "//ios/testing/earl_grey:eg_test_support+eg2",
     "//ios/testing/earl_grey:launch_configuration",
+    "//net:test_support",
   ]
   frameworks = [ "UIKit.framework" ]
 }
@@ -262,6 +263,7 @@ source_set("eg_app_support+eg2") {
     "//ios/chrome/browser/send_tab_to_self/model",
     "//ios/chrome/browser/sessions/model:session_restoration_service",
     "//ios/chrome/browser/sessions/model:session_restoration_service_factory",
+    "//ios/chrome/browser/settings/autofill/autofill_and_passwords/ui:autofill_and_passwords",
     "//ios/chrome/browser/settings/autofill/payments/ui",
     "//ios/chrome/browser/settings/clear_browsing_data/coordinator",
     "//ios/chrome/browser/settings/clear_browsing_data/public:constants",

@@ -103,8 +103,8 @@ import org.chromium.chrome.browser.signin.services.DisplayableProfileData;
 import org.chromium.chrome.browser.signin.services.IdentityServicesProvider;
 import org.chromium.chrome.browser.signin.services.SigninManager;
 import org.chromium.chrome.browser.signin.services.SigninManager.SignInCallback;
+import org.chromium.chrome.browser.ui.signin.fullscreen_signin.FullscreenSigninCoordinator;
 import org.chromium.chrome.browser.ui.signin.fullscreen_signin.FullscreenSigninLoadPoint;
-import org.chromium.chrome.browser.ui.signin.fullscreen_signin.FullscreenSigninMediator;
 import org.chromium.chrome.test.ChromeJUnit4RunnerDelegate;
 import org.chromium.chrome.test.util.ActivityTestUtils;
 import org.chromium.chrome.test.util.browser.signin.SigninTestRule;
@@ -237,7 +237,7 @@ public class SigninFirstRunFragmentTest {
         mFragment.setPageDelegate(mFirstRunPageDelegateMock);
 
         // Disable animations by default.
-        FullscreenSigninMediator.disableAnimationsForTesting();
+        FullscreenSigninCoordinator.disableAnimationsForTesting();
     }
 
     @After
@@ -1580,6 +1580,72 @@ public class SigninFirstRunFragmentTest {
 
     @Test
     @MediumTest
+    @Restriction({DeviceRestriction.RESTRICTION_TYPE_NON_AUTO})
+    @EnableFeatures(
+            ChromeFeatureList.FRE_STRING_CHANGES
+                    + ":"
+                    + ChromeFeatureList.FRE_STRING_CHANGES_PERSONALIZED
+                    + "/true")
+    public void testShowsPersonalizedTitleAndSubtitleWhenEnabled() {
+        ThreadUtils.runOnUiThreadBlocking(
+                () -> {
+                    mNativeInitializationPromise = new Promise<>();
+                });
+        launchActivityWithFragment();
+        ThreadUtils.runOnUiThreadBlocking(() -> mNativeInitializationPromise.fulfill(null));
+
+        onView(allOf(withId(R.id.title), withText(R.string.signin_fre_personalized_title)))
+                .check(matches(isDisplayed()));
+        onView(allOf(withId(R.id.subtitle), withText(R.string.signin_fre_personalized_subtitle)))
+                .check(matches(isDisplayed()));
+    }
+
+    @Test
+    @MediumTest
+    @Restriction({DeviceRestriction.RESTRICTION_TYPE_NON_AUTO})
+    @EnableFeatures(
+            ChromeFeatureList.FRE_STRING_CHANGES
+                    + ":"
+                    + ChromeFeatureList.FRE_STRING_CHANGES_SAFETY
+                    + "/true")
+    public void testShowsSafetyTitleAndSubtitleWhenEnabled() {
+        ThreadUtils.runOnUiThreadBlocking(
+                () -> {
+                    mNativeInitializationPromise = new Promise<>();
+                });
+        launchActivityWithFragment();
+        ThreadUtils.runOnUiThreadBlocking(() -> mNativeInitializationPromise.fulfill(null));
+
+        onView(allOf(withId(R.id.title), withText(R.string.signin_fre_safety_title)))
+                .check(matches(isDisplayed()));
+        onView(allOf(withId(R.id.subtitle), withText(R.string.signin_fre_safety_subtitle)))
+                .check(matches(isDisplayed()));
+    }
+
+    @Test
+    @MediumTest
+    @Restriction({DeviceRestriction.RESTRICTION_TYPE_NON_AUTO})
+    @EnableFeatures(
+            ChromeFeatureList.FRE_STRING_CHANGES
+                    + ":"
+                    + ChromeFeatureList.FRE_STRING_CHANGES_SEAMLESSNESS
+                    + "/true")
+    public void testShowsSeamlessnessTitleAndSubtitleWhenEnabled() {
+        ThreadUtils.runOnUiThreadBlocking(
+                () -> {
+                    mNativeInitializationPromise = new Promise<>();
+                });
+        launchActivityWithFragment();
+        ThreadUtils.runOnUiThreadBlocking(() -> mNativeInitializationPromise.fulfill(null));
+
+        onView(allOf(withId(R.id.title), withText(R.string.signin_fre_seamlessness_title)))
+                .check(matches(isDisplayed()));
+        onView(allOf(withId(R.id.subtitle), withText(R.string.signin_fre_seamlessness_subtitle)))
+                .check(matches(isDisplayed()));
+    }
+
+    @Test
+    @MediumTest
     public void testDismissWithTosDialogBehaviorPolicy() throws Exception {
         reset(mPolicyLoadListenerMock);
         when(mPolicyLoadListenerMock.onAvailable(any())).thenReturn(null);
@@ -1634,7 +1700,8 @@ public class SigninFirstRunFragmentTest {
                         accountInfo.getFullName(),
                         accountInfo.getGivenName(),
                         /* hasDisplayableEmailAddress= */ true,
-                        /* hasAiTierRing= */ false);
+                        /* hasAiTierRing= */ false,
+                        /* aiSubscriptionTier= */ 0);
         onScrollToView(allOf(withId(R.id.title), withText(R.string.signin_fre_title)))
                 .check(matches(isDisplayed()));
         if (shouldShowSubtitle) {
@@ -1738,7 +1805,8 @@ public class SigninFirstRunFragmentTest {
                         accountInfo.getFullName(),
                         accountInfo.getGivenName(),
                         accountInfo.canHaveEmailAddressDisplayed(),
-                        /* hasAiTierRing= */ false);
+                        /* hasAiTierRing= */ false,
+                        /* aiSubscriptionTier= */ 0);
         final String expectedTitle =
                 mActivityTestRule
                         .getActivity()

@@ -109,6 +109,13 @@ _signflinger_jar_path =
     "//third_party/android_build_tools/signflinger/cipd/signflinger.jar"
 _signflinger_binary_path =
     "//third_party/android_build_tools/signflinger/cipd/signflinger"
+
+# zipbuilder.py falls back to the .jar on hosts (including some remote workers)
+# that lack the CPU features the native-image requires.
+_signflinger_inputs = java_paths_for_inputs + [
+                        _signflinger_binary_path,
+                        _signflinger_jar_path,
+                      ]
 _global_synthetics_dex_path =
     "//third_party/r8/cipd/lib/global_synthetics.dex.jar"
 _default_lint_jar_path = "//third_party/android_build_tools/lint/cipd/lint.jar"
@@ -490,6 +497,10 @@ template("write_build_config") {
       if (defined(invoker.unprocessed_jar_path)) {
         unprocessed_jar_path =
             rebase_path(invoker.unprocessed_jar_path, root_build_dir)
+      }
+      if (defined(invoker.api_database_path)) {
+        api_database_path =
+            rebase_path(invoker.api_database_path, root_build_dir)
       }
       if (defined(invoker.ijar_path)) {
         interface_jar_path = rebase_path(invoker.ijar_path, root_build_dir)
@@ -1269,6 +1280,8 @@ if (enable_java_templates) {
       rebase_path(_keep_radius_path, root_build_dir),
       "--sdk-jars",
       "@FileArg($_rebased_build_config:sdk_jars)",
+      "--sdk-api-databases",
+      "@FileArg($_rebased_build_config:sdk_api_databases)",
       "--sdk-extension-jars",
       "@FileArg($_rebased_build_config:proguard_classpath_jars)",
       "--r8-path",
@@ -1625,6 +1638,7 @@ if (enable_java_templates) {
     }
 
     if (_proguard_enabled) {
+      not_needed(invoker, [ "allow_chrome_r8" ])
       _proguard_target_name = target_name
 
       proguard(_proguard_target_name) {
@@ -1662,6 +1676,12 @@ if (enable_java_templates) {
       }
     } else {  # !_proguard_enabled
       _is_library = defined(invoker.is_library) && invoker.is_library
+      if (defined(invoker.allow_chrome_r8)) {
+        _allow_chrome_r8 = invoker.allow_chrome_r8
+      } else {
+        # Enable by default for dex merging.
+        _allow_chrome_r8 = !_is_library
+      }
       assert(!(defined(invoker.input_classes_filearg) && _is_library))
       assert(_is_library == defined(invoker.extra_classpath_jars))
       _input_class_jars = []
@@ -1699,13 +1719,19 @@ if (enable_java_templates) {
         deps = _deps
         depfile = "$target_gen_dir/$target_name.d"
         outputs = [ invoker.output ]
-        inputs = [
-                   _chrome_d8_binary_path,
-                   _custom_d8_path,
-                   _r8_path,
-                   _signflinger_binary_path,
-                   _signflinger_jar_path,
-                 ] + java_paths_for_inputs
+        inputs = native_image_java_paths_for_inputs +
+                 [ _chrome_d8_binary_path ] + _signflinger_inputs
+        if (_allow_chrome_r8) {
+          inputs += [ _chrome_r8_binary_path ]
+        }
+        if (!use_native_image_inputs) {
+          # Local actions on other hosts run D8 on the JVM. _signflinger_inputs
+          # already includes java_paths_for_inputs.
+          inputs += [
+            _custom_d8_path,
+            _r8_path,
+          ]
+        }
         if (defined(invoker.inputs)) {
           inputs += invoker.inputs
         }
@@ -1742,6 +1768,9 @@ if (enable_java_templates) {
 
         if (_is_library) {
           args += [ "--intermediate" ]
+        }
+        if (_allow_chrome_r8) {
+          args += [ "--allow-chrome-r8" ]
         }
 
         if (defined(invoker.input_dex_filearg)) {
@@ -2724,11 +2753,7 @@ if (enable_java_templates) {
 
     _script = "//build/android/gyp/apkbuilder.py"
 
-    _inputs = [
-      invoker.packaged_resources_path,
-      _signflinger_jar_path,
-      _signflinger_binary_path,
-    ]
+    _inputs = [ invoker.packaged_resources_path ] + _signflinger_inputs
 
     _outputs = [ invoker.output_apk_path ]
     _data = [ invoker.output_apk_path ]
@@ -2815,8 +2840,6 @@ if (enable_java_templates) {
     }
     if (defined(android_app_secondary_abi)) {
       _args += [ "--secondary-android-abi=$android_app_secondary_abi" ]
-    } else if (_secondary_native_lib_placeholders != []) {
-      _args += [ "--secondary-android-abi=$android_app_64bit_placeholder_abi" ]
     }
     if (defined(invoker.loadable_modules) && invoker.loadable_modules != []) {
       _inputs += invoker.loadable_modules
@@ -2894,7 +2917,7 @@ if (enable_java_templates) {
 
     action_with_pydeps(target_name) {
       depfile = "$target_gen_dir/$target_name.d"
-      inputs = java_paths_for_inputs + _inputs
+      inputs = _inputs
       deps = _deps
       data = _data
       outputs = _outputs
@@ -2998,10 +3021,20 @@ if (enable_java_templates) {
 
       if (invoker.use_turbine) {
         script = "//build/android/gyp/turbine.py"
-        inputs = java_paths_for_inputs + [ android_sdk_jar ]
+        inputs = [ android_sdk_jar ]
       } else if (invoker.enable_errorprone) {
         script = "//build/android/gyp/errorprone.py"
-        inputs = javac_paths_for_inputs
+        inputs = []
+
+        # errorprone.py uses the native-image only with Chromium's plugin.
+        if (build_with_chromium) {
+          inputs +=
+              native_image_java_paths_for_inputs + [ _error_prone_native_image ]
+        }
+        if (!use_native_image_inputs || !build_with_chromium) {
+          # Local actions on other hosts run Error Prone on the JVM.
+          inputs += java_paths_for_inputs
+        }
       } else {
         script = "//build/android/gyp/compile_java.py"
         inputs = javac_paths_for_inputs
@@ -3048,7 +3081,7 @@ if (enable_java_templates) {
         inputs += _java_srcjars
       }
 
-      inputs += invoker.source_files + [ _build_config ] + java_paths_for_inputs
+      inputs += invoker.source_files + [ _build_config ]
 
       if (invoker.source_files != []) {
         inputs += [ invoker.target_sources_file ]
@@ -3101,10 +3134,12 @@ if (enable_java_templates) {
                               !_has_annotation_processors
         outputs += [ invoker.generated_jar_path ]
         if (_use_turbine_binary) {
-          # Still requires java_paths_for_inputs for lib/ct.sym.
+          # The native-image needs no JRE.
+          inputs += native_image_java_paths_for_inputs
           _turbine_path = "//third_party/turbine/cipd/turbine"
           _turbine_flag = "--turbine-binary-path"
         } else {
+          inputs += java_paths_for_inputs
           _turbine_path = "//third_party/turbine/cipd/turbine.jar"
           _turbine_flag = "--turbine-jar-path"
           args += [
@@ -3132,6 +3167,9 @@ if (enable_java_templates) {
         # checkout_android_prebuilts_build_tools=True in .gclient.
         if (enable_kythe_annotations && !invoker.enable_errorprone) {
           args += [ "--enable-kythe-annotations" ]
+
+          # The kythe extractor runs on the JVM.
+          inputs += java_paths_for_inputs
         }
       }
       if (treat_warnings_as_errors) {
@@ -3181,9 +3219,6 @@ if (enable_java_templates) {
           # https://source.chromium.org/chromium/chromium/src/+/main:tools/android/errorprone_plugin/src/org/chromium/tools/errorprone/plugin/UseNetworkAnnotations.java;l=84;drc=dfd88085261b662a5c0a1abea1a3b120b08e8e48
           inputs += [ "//tools/android/errorprone_plugin/OWNERS" ]
           args += [ "--has-chromium-plugin" ]
-          if (host_os == "linux" && host_cpu == "x64") {
-            inputs += [ _error_prone_native_image ]
-          }
         }
         if (defined(testonly) && testonly) {
           args += [ "--testonly" ]
@@ -3252,10 +3287,22 @@ if (enable_java_templates) {
       _java_srcjars += invoker.srcjars
     }
 
+    _kotlin_srcjar_deps = []
+    if (defined(invoker.kotlin_srcjar_deps)) {
+      _kotlin_srcjar_deps = invoker.kotlin_srcjar_deps
+    }
+
+    _kotlin_srcjars = []
+    foreach(dep, _kotlin_srcjar_deps) {
+      _dep_gen_dir = get_label_info(dep, "target_gen_dir")
+      _dep_name = get_label_info(dep, "name")
+      _kotlin_srcjars += [ "$_dep_gen_dir/$_dep_name.srcjar" ]
+    }
+
     action_with_pydeps(target_name) {
       script = "//build/android/gyp/compile_kt.py"
       depfile = "$target_gen_dir/$target_name.d"
-      deps = _srcjar_deps
+      deps = _srcjar_deps + _kotlin_srcjar_deps
       if (defined(invoker.deps)) {
         deps += invoker.deps
       }
@@ -3264,11 +3311,11 @@ if (enable_java_templates) {
         invoker.output_jar_path,
         invoker.output_interface_jar_path,
       ]
-      inputs =
-          kotlinc_paths_for_inputs + invoker.source_files + _java_srcjars + [
-            _build_config,
-            invoker.target_sources_file,
-          ]
+      inputs = kotlinc_paths_for_inputs + invoker.source_files + _java_srcjars +
+               _kotlin_srcjars + [ _build_config ]
+      if (defined(invoker.target_sources_file)) {
+        inputs += [ invoker.target_sources_file ]
+      }
 
       _rebased_build_config = rebase_path(_build_config, root_build_dir)
       _rebased_output_jar_path =
@@ -3276,6 +3323,7 @@ if (enable_java_templates) {
       _rebased_output_interface_jar_path =
           rebase_path(invoker.output_interface_jar_path, root_build_dir)
       _rebased_java_srcjars = rebase_path(_java_srcjars, root_build_dir)
+      _rebased_kotlin_srcjars = rebase_path(_kotlin_srcjars, root_build_dir)
       _rebased_depfile = rebase_path(depfile, root_build_dir)
       _rebased_generated_dir = rebase_path(
               "$target_gen_dir/${invoker.main_target_name}/generated_java",
@@ -3286,6 +3334,7 @@ if (enable_java_templates) {
         "--jar-path=$_rebased_output_jar_path",
         "--interface-jar-path=$_rebased_output_interface_jar_path",
         "--java-srcjars=$_rebased_java_srcjars",
+        "--kotlin-srcjars=$_rebased_kotlin_srcjars",
       ]
 
       if (defined(invoker.enable_compose) && invoker.enable_compose) {
@@ -3296,6 +3345,18 @@ if (enable_java_templates) {
           "--compiler-plugin-jar",
           rebase_path(_compose_plugin_jar, root_build_dir),
         ]
+      }
+
+      if (defined(invoker.kotlin_friend_deps)) {
+        _friend_paths = []
+        foreach(_friend_dep, invoker.kotlin_friend_deps) {
+          _friend_out_dir = get_label_info(_friend_dep, "target_out_dir")
+          _friend_name = get_label_info(_friend_dep, "name")
+          _friend_paths +=
+              [ rebase_path("$_friend_out_dir/$_friend_name.turbine.jar",
+                            root_build_dir) ]
+        }
+        args += [ "--friend-paths=$_friend_paths" ]
       }
 
       # SDK jar must be first on classpath.
@@ -3314,7 +3375,10 @@ if (enable_java_templates) {
         }
       }
 
-      args += [ "@" + rebase_path(invoker.target_sources_file, root_build_dir) ]
+      if (defined(invoker.target_sources_file)) {
+        args +=
+            [ "@" + rebase_path(invoker.target_sources_file, root_build_dir) ]
+      }
     }
   }
 
@@ -3503,11 +3567,16 @@ if (enable_java_templates) {
     if (defined(invoker.srcjar_deps)) {
       _srcjar_deps = invoker.srcjar_deps
     }
+    _kotlin_srcjar_deps = []
+    if (defined(invoker.kotlin_srcjar_deps)) {
+      _kotlin_srcjar_deps = invoker.kotlin_srcjar_deps
+    }
     _srcjars = []
     if (defined(invoker.srcjars)) {
       _srcjars = invoker.srcjars
     }
-    _has_sources = _source_files != [] || _srcjar_deps != [] || _srcjars != []
+    _has_sources = _source_files != [] || _srcjar_deps != [] ||
+                   _kotlin_srcjar_deps != [] || _srcjars != []
 
     if (defined(invoker.chromium_code)) {
       _chromium_code = invoker.chromium_code
@@ -3909,6 +3978,9 @@ if (enable_java_templates) {
         }
         unprocessed_jar_path = _unprocessed_jar_path
       }
+      if (defined(invoker.api_database_path)) {
+        api_database_path = invoker.api_database_path
+      }
       if (_build_host_jar || _build_device_jar) {
         processed_jar_path = _processed_jar_path
       }
@@ -3920,10 +3992,13 @@ if (enable_java_templates) {
       }
 
       bundled_srcjars = []
-      foreach(d, _srcjar_deps) {
+      foreach(d, _srcjar_deps + _kotlin_srcjar_deps) {
         _dep_gen_dir = get_label_info(d, "target_gen_dir")
         _dep_name = get_label_info(d, "name")
-        bundled_srcjars += [ "$_dep_gen_dir/$_dep_name.srcjar" ]
+        _srcjar = "$_dep_gen_dir/$_dep_name.srcjar"
+        if (filter_include(bundled_srcjars, [ _srcjar ]) == []) {
+          bundled_srcjars += [ _srcjar ]
+        }
       }
       bundled_srcjars += _srcjars
       if (defined(invoker.include_java_resources) &&
@@ -4005,6 +4080,8 @@ if (enable_java_templates) {
                                              ".build_config.json",
                                              ".turbine.build_config.json")
 
+      _has_kt_files = _kt_files != [] || _kotlin_srcjar_deps != []
+
       if (_kt_files != []) {
         _abs_kt_files = get_path_info(_kt_files, "abspath")
         _kt_allowlist = [
@@ -4013,12 +4090,14 @@ if (enable_java_templates) {
           "//chrome/browser/ui/android/bricks/internal/*",
           "//android_webview/javatests/*",
           "//third_party/jni_zero/test/*",
-          "$root_gen_dir/jni_headers/*Jni.kt",  # Generated by jni_zero.
         ]
         _found_kt = filter_exclude(_abs_kt_files, _kt_allowlist)
         assert(
             _found_kt == [],
             "Only the files in the allowlist can be included for now. Feel free to remove this assert when experimenting locally. Found: $_found_kt")
+      }
+
+      if (_has_kt_files) {
         _compile_kt_target_name = "${_main_target_name}__compile_kt"
         _kotlinc_jar_path = "$target_out_dir/$_output_name.kotlinc.jar"
         _kotlin_interface_jar_path =
@@ -4033,14 +4112,20 @@ if (enable_java_templates) {
           main_target_name = _main_target_name
           build_config = _javac_build_config
           srcjar_deps = _srcjar_deps
+          kotlin_srcjar_deps = _kotlin_srcjar_deps
           srcjars = _srcjars
           source_files = _source_files
-          target_sources_file = _target_sources_file
+          if (_source_files != []) {
+            target_sources_file = _target_sources_file
+          }
           chromium_code = _chromium_code
           include_android_sdk = _requires_robolectric || _requires_android
 
           if (defined(invoker.enable_compose)) {
             enable_compose = invoker.enable_compose
+          }
+          if (defined(invoker.kotlin_friend_deps)) {
+            kotlin_friend_deps = invoker.kotlin_friend_deps
           }
         }
       }
@@ -4053,7 +4138,6 @@ if (enable_java_templates) {
           forward_variables_from(invoker,
                                  "*",
                                  TESTONLY_AND_VISIBILITY + [ "deps" ])
-          forward_variables_from(invoker, [ "visibility" ])
           deps = _header_classpath_deps
           if (defined(invoker.deps)) {
             deps += invoker.deps
@@ -4072,12 +4156,7 @@ if (enable_java_templates) {
           }
 
           if (_enable_errorprone) {
-            # Sharded ErrorProne targets pass their own subset of
-            # `source_files`. Fall back to `_errorprone_source_files` for
-            # non-sharded targets.
-            if (!defined(source_files)) {
-              source_files = _errorprone_source_files
-            }
+            source_files = _errorprone_source_files
           } else {
             source_files = _source_files
             srcjar_deps = _srcjar_deps
@@ -4085,12 +4164,7 @@ if (enable_java_templates) {
           }
 
           if (source_files != []) {
-            # Sharded ErrorProne targets pass a shard-specific
-            # `target_sources_file`. Fall back to `_target_sources_file` for
-            # non-sharded targets.
-            if (!defined(target_sources_file)) {
-              target_sources_file = _target_sources_file
-            }
+            target_sources_file = _target_sources_file
           }
           if (!use_turbine) {
             chromium_code = _chromium_code
@@ -4135,7 +4209,7 @@ if (enable_java_templates) {
           output_jar_path = _header_jar_path
           generated_jar_path = _generated_jar_path
           deps = _annotation_processor_deps
-          if (_kt_files != []) {
+          if (_has_kt_files) {
             kotlin_jar_path = _kotlin_interface_jar_path
           }
         }
@@ -4163,7 +4237,7 @@ if (enable_java_templates) {
         if (defined(_filtered_classes_jar_path)) {
           filtered_classes_jar_path = _filtered_classes_jar_path
         }
-        if (_kt_files != []) {
+        if (_has_kt_files) {
           kotlin_jar_path = _kotlinc_jar_path
         }
         validations = []
@@ -4176,84 +4250,21 @@ if (enable_java_templates) {
       }
 
       if (_enable_errorprone) {
-        # Large Java targets (e.g. chrome_java with ~1,750 files) take over
-        # 150 seconds of CPU time when ErrorProne runs as a single monolithic
-        # action. To allow Ninja/Siso to schedule ErrorProne checks with fine-
-        # grained parallelism (and distribute them across remote RBE workers)
-        # while keeping enough files per shard to amortize JVM startup overhead,
-        # dynamically scale the shard count based on target size.
-        # `!_skip_header_jar` is required so each shard can resolve intra-target
-        # symbols compiled in other shards via the turbine header jar.
-        _num_ep_shards = 1
-        if (!_skip_header_jar) {
-          _num_ep_files = len(_errorprone_source_files)
-          if (_num_ep_files > 1600) {
-            _num_ep_shards = 8
-          } else if (_num_ep_files > 800) {
-            _num_ep_shards = 4
-          } else if (_num_ep_files > 200) {
-            _num_ep_shards = 2
+        compile_java_helper(_errorprone_target_name) {
+          forward_variables_from(invoker, _compile_java_forward_variables)
+          enable_errorprone = true
+          if (defined(invoker.errorprone_args)) {
+            if (!defined(xep_args)) {
+              xep_args = []
+            }
+            xep_args += invoker.errorprone_args
           }
-        }
-        _ep_use_sharding = _num_ep_shards > 1
-        if (_ep_use_sharding) {
-          # Generate independent compile_java_helper targets
-          # (__errorprone_shard0..N), each writing its own .sources file and
-          # running as a single-process javac action. Note that srcjar_deps are
-          # intentionally omitted for ErrorProne (generated types are resolved
-          # via header_jar_path/turbine, and warnings in generated code are
-          # disabled via -XepDisableWarningsInGeneratedCode), so sharding does
-          # not duplicate any srcjar extraction or compilation.
-          _ep_shards = split_list(_errorprone_source_files, _num_ep_shards)
-          _ep_shard_targets = []
-        } else {
-          _ep_shards = [ _errorprone_source_files ]
-        }
-
-        _s_idx = 0
-        foreach(_s_files, _ep_shards) {
-          if (_ep_use_sharding) {
-            _s_target = "${_errorprone_target_name}_shard${_s_idx}"
-            _ep_shard_targets += [ ":$_s_target" ]
-            _s_sources_file = "$target_gen_dir/${_s_target}.sources"
-            write_file(_s_sources_file, rebase_path(_s_files, root_build_dir))
-          } else {
-            not_needed([ "_s_files" ])
-            _s_target = _errorprone_target_name
+          if (_has_kt_files) {
+            kotlin_jar_path = _kotlinc_jar_path
           }
-
-          compile_java_helper(_s_target) {
-            forward_variables_from(invoker, _compile_java_forward_variables)
-            enable_errorprone = true
-            if (_ep_use_sharding) {
-              visibility = [ ":$_errorprone_target_name" ]
-              source_files = _s_files
-              target_sources_file = _s_sources_file
-            }
-            if (defined(invoker.errorprone_args)) {
-              if (!defined(xep_args)) {
-                xep_args = []
-              }
-              xep_args += invoker.errorprone_args
-            }
-            if (_kt_files != []) {
-              kotlin_jar_path = _kotlinc_jar_path
-            }
-            if (!_skip_header_jar) {
-              deps = [ ":$_header_target_name" ]
-              header_jar_path = _header_jar_path
-            }
-          }
-          _s_idx += 1
-        }
-
-        if (_ep_use_sharding) {
-          # Keep a group target under the original
-          # `${_main_target_name}__errorprone` name so Ninja validation edges
-          # transitively depend on all shards and external dependents continue
-          # to work.
-          group(_errorprone_target_name) {
-            deps = _ep_shard_targets
+          if (!_skip_header_jar) {
+            deps = [ ":$_header_target_name" ]
+            header_jar_path = _header_jar_path
           }
         }
       }
@@ -4435,6 +4446,11 @@ if (enable_java_templates) {
           }
 
           is_library = true
+
+          # For large targets (~1 MiB of .class files), it's faster to use D8
+          # with G1 GC (chrome_r8 --d8), while avoiding staging the larger
+          # binary for small targets.
+          allow_chrome_r8 = len(_source_files) >= 100
 
           # proguard_configs listed on java_library targets need to be marked as
           # inputs to at least one target so that "gn analyze" will know about
@@ -4677,11 +4693,9 @@ template("create_android_app_bundle_module") {
   #       through @FileArg() references (see below) and will be listed in the
   #       generated depfile instead.
   _inputs = [
-    invoker.build_config,
-    invoker.app_bundle_build_config,
-    _signflinger_jar_path,
-    _signflinger_binary_path,
-  ]
+              invoker.build_config,
+              invoker.app_bundle_build_config,
+            ] + _signflinger_inputs
   _outputs = [ invoker.module_zip_path ]
   _args = [
     "--format=bundle-module",
@@ -4713,11 +4727,6 @@ template("create_android_app_bundle_module") {
       "--secondary-android-abi=$android_app_secondary_abi",
       "--secondary-native-libs=@FileArg($_rebased_build_config:native:secondary_abi_libraries)",
       "--secondary-native-libs=@FileArg($_rebased_build_config:native:secondary_abi_loadable_modules)",
-      "--secondary-native-lib-placeholders=@FileArg($_rebased_build_config:native:secondary_abi_placeholders)",
-    ]
-  } else if (defined(android_app_64bit_placeholder_abi)) {
-    _args += [
-      "--secondary-android-abi=$android_app_64bit_placeholder_abi",
       "--secondary-native-lib-placeholders=@FileArg($_rebased_build_config:native:secondary_abi_placeholders)",
     ]
   }
@@ -4789,7 +4798,7 @@ template("create_android_app_bundle_module") {
 
   action_with_pydeps(target_name) {
     deps = _deps
-    inputs = java_paths_for_inputs + _inputs
+    inputs = _inputs
     outputs = _outputs
     script = _script
     depfile = "$target_gen_dir/$target_name.d"

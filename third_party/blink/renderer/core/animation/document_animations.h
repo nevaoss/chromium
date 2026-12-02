@@ -101,6 +101,9 @@ class CORE_EXPORT DocumentAnimations final
 
   void MarkAnimationsCompositorPending();
 
+  // Stops active compositor animations and marks them for a future restart.
+  void CancelCompositorAnimationsAndMarkForRestart();
+
   HeapVector<Member<Animation>> getAnimations(const TreeScope&);
   void PrepareAnimationsForSVGImageReset(
       SVGImageAnimationsToReset& animations_to_reset);
@@ -139,6 +142,9 @@ class CORE_EXPORT DocumentAnimations final
   // declared in the animation-trigger property.
   void UpdateAnimationTriggerAttachments();
   void AddCSSAnimationNeedingTriggerAttachment(CSSAnimation* animation);
+  void RemoveCSSAnimationNeedingTriggerAttachment(CSSAnimation* animation) {
+    css_animations_needing_trigger_attachment_.erase(animation);
+  }
 
   const HeapHashSet<WeakMember<CSSAnimation>>&
   CSSAnimationsNeedingTriggerAttachmentForTesting() const {

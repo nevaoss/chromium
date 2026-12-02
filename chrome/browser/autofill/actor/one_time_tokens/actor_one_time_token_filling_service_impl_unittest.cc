@@ -6,11 +6,14 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "base/containers/adapters.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
+#include "base/functional/callback_helpers.h"
+#include "base/strings/strcat.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/test/gmock_callback_support.h"
 #include "base/test/gmock_expected_support.h"
@@ -23,6 +26,7 @@
 #include "chrome/browser/autofill/actor/one_time_tokens/actor_login_context.h"
 #include "chrome/browser/autofill/actor/one_time_tokens/actor_one_time_token_filling_service_metrics.h"
 #include "chrome/browser/autofill/gmail_otp_backend_factory.h"
+#include "chrome/browser/autofill/gmail_otp_service_factory.h"
 #include "chrome/browser/ssl/chrome_security_state_util.h"
 #include "chrome/test/base/chrome_render_view_host_test_harness.h"
 #include "chrome/test/base/testing_profile.h"
@@ -41,6 +45,7 @@
 #include "components/autofill/core/common/autofill_test_util.h"
 #include "components/keyed_service/core/keyed_service.h"
 #include "components/one_time_tokens/core/browser/fake_gmail_otp_backend.h"
+#include "components/one_time_tokens/core/browser/fake_gmail_otp_service.h"
 #include "components/one_time_tokens/core/browser/one_time_token.h"
 #include "components/one_time_tokens/core/browser/one_time_token_log_sink.h"
 #include "components/one_time_tokens/core/browser/one_time_token_retrieval_error.h"
@@ -69,13 +74,21 @@ namespace {
 constexpr base::TimeDelta kSubscriptionTimeout = base::Minutes(1);
 
 using ::one_time_tokens::OneTimeTokenRetrievalError;
+using PredictedOtpType = ActorOneTimeTokenFillingService::PredictedOtpType;
 
 using ::affiliations::AffiliatedFacets;
 using ::affiliations::Facet;
 using ::affiliations::FacetURI;
 using ::testing::_;
+using ::testing::ElementsAre;
 using ::testing::NiceMock;
+using ::testing::Pair;
 using ::testing::Return;
+
+std::string RetrieveOtpSliceHistogram(std::string_view predicted_otp_type) {
+  return base::StrCat({kActorOneTimeTokenFillingServiceRetrieveOtpHistogram,
+                       ".", predicted_otp_type});
+}
 
 class TestActorContentAutofillDriver : public TestContentAutofillDriver {
  public:
@@ -171,6 +184,11 @@ class ActorOneTimeTokenFillingServiceImplTest
                                            -> std::unique_ptr<KeyedService> {
           return std::make_unique<one_time_tokens::FakeGmailOtpBackend>();
         }));
+    GmailOtpServiceFactory::GetInstance()->SetTestingFactory(
+        profile(), base::BindRepeating([](content::BrowserContext* context)
+                                           -> std::unique_ptr<KeyedService> {
+          return std::make_unique<one_time_tokens::FakeGmailOtpService>();
+        }));
 
     service_ = std::make_unique<ActorOneTimeTokenFillingServiceImpl>(
         profile(), journal_.GetSafeRef(), ::actor::TaskId(1));
@@ -184,6 +202,11 @@ class ActorOneTimeTokenFillingServiceImplTest
   one_time_tokens::FakeGmailOtpBackend& gmail_otp_backend() {
     return *static_cast<one_time_tokens::FakeGmailOtpBackend*>(
         GmailOtpBackendFactory::GetForProfile(profile()));
+  }
+
+  one_time_tokens::FakeGmailOtpService& gmail_otp_service() {
+    return *static_cast<one_time_tokens::FakeGmailOtpService*>(
+        GmailOtpServiceFactory::GetForProfile(profile()));
   }
 
   affiliations::FakeAffiliationService* affiliation_service() {
@@ -279,13 +302,11 @@ TEST_F(ActorOneTimeTokenFillingServiceImplTest, RetrieveOtp_MockOtpSwitchSet) {
       future;
   service().RetrieveOtp(tab().GetHandle(), main_rfh_origin(),
                         /*trigger_field_ids=*/{},
-                        /*is_login_flow=*/false, future.GetCallback());
+                        /*is_login_flow=*/false, PredictedOtpType::kUnknown,
+                        future.GetCallback());
   EXPECT_EQ(future.Get().value(), kMockOtp);
-  EXPECT_EQ(gmail_otp_backend().num_callbacks(), 0u);
-  histogram_tester_.ExpectBucketCount(
-      kActorOneTimeTokenFillingServiceRetrieveOtpHistogram,
-      ActorOneTimeTokenFillingServiceRetrieveOtp::kStart, 1);
-  histogram_tester_.ExpectBucketCount(
+  EXPECT_EQ(gmail_otp_service().num_callbacks(), 0u);
+  histogram_tester_.ExpectUniqueSample(
       kActorOneTimeTokenFillingServiceRetrieveOtpHistogram,
       ActorOneTimeTokenFillingServiceRetrieveOtp::kMockOtp, 1);
 }
@@ -295,7 +316,7 @@ TEST_F(ActorOneTimeTokenFillingServiceImplTest, RetrieveOtp_MockOtpSwitchSet) {
 TEST_F(ActorOneTimeTokenFillingServiceImplTest, RetrieveOtp_SuccessFromCache) {
   NavigateAndCommit(GURL("https://example.com"));
   const std::string kOtp = "123456";
-  gmail_otp_backend().ProcessCallbacks(one_time_tokens::OneTimeToken(
+  gmail_otp_service().ProcessCallbacks(one_time_tokens::OneTimeToken(
       one_time_tokens::OneTimeTokenType::kGmail, kOtp, base::TimeTicks::Now(),
       "sender@example.com"));
 
@@ -304,13 +325,14 @@ TEST_F(ActorOneTimeTokenFillingServiceImplTest, RetrieveOtp_SuccessFromCache) {
       future;
   service().RetrieveOtp(tab().GetHandle(), main_rfh_origin(),
                         /*trigger_field_ids=*/{},
-                        /*is_login_flow=*/false, future.GetCallback());
+                        /*is_login_flow=*/false, PredictedOtpType::kEmail,
+                        future.GetCallback());
   EXPECT_EQ(future.Get().value(), kOtp);
-  histogram_tester_.ExpectBucketCount(
+  histogram_tester_.ExpectUniqueSample(
       kActorOneTimeTokenFillingServiceRetrieveOtpHistogram,
-      ActorOneTimeTokenFillingServiceRetrieveOtp::kStart, 1);
-  histogram_tester_.ExpectBucketCount(
-      kActorOneTimeTokenFillingServiceRetrieveOtpHistogram,
+      ActorOneTimeTokenFillingServiceRetrieveOtp::kSuccessCacheMatchFound, 1);
+  histogram_tester_.ExpectUniqueSample(
+      RetrieveOtpSliceHistogram("Email"),
       ActorOneTimeTokenFillingServiceRetrieveOtp::kSuccessCacheMatchFound, 1);
   histogram_tester_.ExpectBucketCount(
       kActorOtpRetrieveOtpCallbackSupersededHistogram,
@@ -318,6 +340,12 @@ TEST_F(ActorOneTimeTokenFillingServiceImplTest, RetrieveOtp_SuccessFromCache) {
   histogram_tester_.ExpectBucketCount(
       kActorOtpRetrieveOtpCallbackSupersededHistogram,
       ActorOtpRetrieveOtpCallbackSuperseded::kCallbackSuperseded, 0);
+
+  // A completed retrieval is not reported as cancelled on destruction.
+  service_.reset();
+  histogram_tester_.ExpectBucketCount(
+      kActorOneTimeTokenFillingServiceRetrieveOtpHistogram,
+      ActorOneTimeTokenFillingServiceRetrieveOtp::kCancelled, 0);
 }
 
 // Tests that `RetrieveOtp` waits for pending backend requests to complete
@@ -326,32 +354,30 @@ TEST_F(ActorOneTimeTokenFillingServiceImplTest,
        RetrieveOtp_WaitsForPendingRequestsBeforeReturningCache) {
   NavigateAndCommit(GURL("https://example.com"));
   const std::string kCachedOtp = "123456";
-  gmail_otp_backend().ProcessCallbacks(one_time_tokens::OneTimeToken(
+  gmail_otp_service().ProcessCallbacks(one_time_tokens::OneTimeToken(
       one_time_tokens::OneTimeTokenType::kGmail, kCachedOtp,
       base::TimeTicks::Now(), "sender@example.com"));
-  gmail_otp_backend().SetHasPendingRequests(true);
+  gmail_otp_service().SetHasPendingRequests(true);
 
   base::test::TestFuture<
       base::expected<std::string, OneTimeTokenRetrievalError>>
       future;
   service().RetrieveOtp(tab().GetHandle(), main_rfh_origin(),
                         /*trigger_field_ids=*/{},
-                        /*is_login_flow=*/false, future.GetCallback());
+                        /*is_login_flow=*/false, PredictedOtpType::kUnknown,
+                        future.GetCallback());
 
   // Cached OTP should not resolve the future immediately while requests are
   // pending.
   EXPECT_FALSE(future.IsReady());
 
   // Pending requests complete with no newer OTP. Cached OTP is returned.
-  gmail_otp_backend().SetHasPendingRequests(false);
-  gmail_otp_backend().ProcessCallbacks(base::unexpected(
+  gmail_otp_service().SetHasPendingRequests(false);
+  gmail_otp_service().ProcessCallbacks(base::unexpected(
       one_time_tokens::OneTimeTokenRetrievalError::kGmailOtpUnknown));
 
   EXPECT_EQ(future.Get().value(), kCachedOtp);
-  histogram_tester_.ExpectBucketCount(
-      kActorOneTimeTokenFillingServiceRetrieveOtpHistogram,
-      ActorOneTimeTokenFillingServiceRetrieveOtp::kStart, 1);
-  histogram_tester_.ExpectBucketCount(
+  histogram_tester_.ExpectUniqueSample(
       kActorOneTimeTokenFillingServiceRetrieveOtpHistogram,
       ActorOneTimeTokenFillingServiceRetrieveOtp::kSuccessCacheMatchFound, 1);
 }
@@ -369,19 +395,17 @@ TEST_F(ActorOneTimeTokenFillingServiceImplTest,
       future;
   service().RetrieveOtp(tab().GetHandle(), main_rfh_origin(),
                         /*trigger_field_ids=*/{},
-                        /*is_login_flow=*/false, future.GetCallback());
+                        /*is_login_flow=*/false, PredictedOtpType::kUnknown,
+                        future.GetCallback());
 
   ASSERT_FALSE(future.IsReady());
 
-  gmail_otp_backend().ProcessCallbacks(one_time_tokens::OneTimeToken(
+  gmail_otp_service().ProcessCallbacks(one_time_tokens::OneTimeToken(
       one_time_tokens::OneTimeTokenType::kGmail, kOtp, base::TimeTicks::Now(),
       "sender@example.com"));
 
   EXPECT_EQ(future.Get().value(), kOtp);
-  histogram_tester_.ExpectBucketCount(
-      kActorOneTimeTokenFillingServiceRetrieveOtpHistogram,
-      ActorOneTimeTokenFillingServiceRetrieveOtp::kStart, 1);
-  histogram_tester_.ExpectBucketCount(
+  histogram_tester_.ExpectUniqueSample(
       kActorOneTimeTokenFillingServiceRetrieveOtpHistogram,
       ActorOneTimeTokenFillingServiceRetrieveOtp::kSuccessReceivedMatchFound,
       1);
@@ -402,16 +426,13 @@ TEST_F(ActorOneTimeTokenFillingServiceImplTest,
       future;
   service().RetrieveOtp(tab().GetHandle(), main_rfh_origin(),
                         /*trigger_field_ids=*/{}, /*is_login_flow=*/false,
-                        future.GetCallback());
+                        PredictedOtpType::kUnknown, future.GetCallback());
 
-  gmail_otp_backend().ProcessCallbacks(
+  gmail_otp_service().ProcessCallbacks(
       base::unexpected(OneTimeTokenRetrievalError::kGmailOtpBackendAuthError));
   EXPECT_EQ(future.Get().error(),
             OneTimeTokenRetrievalError::kGmailOtpBackendAuthError);
-  histogram_tester_.ExpectBucketCount(
-      kActorOneTimeTokenFillingServiceRetrieveOtpHistogram,
-      ActorOneTimeTokenFillingServiceRetrieveOtp::kStart, 1);
-  histogram_tester_.ExpectBucketCount(
+  histogram_tester_.ExpectUniqueSample(
       kActorOneTimeTokenFillingServiceRetrieveOtpHistogram,
       ActorOneTimeTokenFillingServiceRetrieveOtp::kGmailOtpBackendAuthError, 1);
   histogram_tester_.ExpectBucketCount(
@@ -432,15 +453,12 @@ TEST_F(ActorOneTimeTokenFillingServiceImplTest,
       future;
   service().RetrieveOtp(tab().GetHandle(), main_rfh_origin(),
                         /*trigger_field_ids=*/{}, /*is_login_flow=*/false,
-                        future.GetCallback());
+                        PredictedOtpType::kUnknown, future.GetCallback());
 
-  gmail_otp_backend().ProcessCallbacks(
+  gmail_otp_service().ProcessCallbacks(
       base::unexpected(OneTimeTokenRetrievalError::kUnknown));
   EXPECT_EQ(future.Get().error(), OneTimeTokenRetrievalError::kUnknown);
-  histogram_tester_.ExpectBucketCount(
-      kActorOneTimeTokenFillingServiceRetrieveOtpHistogram,
-      ActorOneTimeTokenFillingServiceRetrieveOtp::kStart, 1);
-  histogram_tester_.ExpectBucketCount(
+  histogram_tester_.ExpectUniqueSample(
       kActorOneTimeTokenFillingServiceRetrieveOtpHistogram,
       ActorOneTimeTokenFillingServiceRetrieveOtp::kUnknownError, 1);
   histogram_tester_.ExpectBucketCount(
@@ -461,22 +479,110 @@ TEST_F(ActorOneTimeTokenFillingServiceImplTest, RetrieveOtp_Timeout) {
       future;
   service().RetrieveOtp(tab().GetHandle(), main_rfh_origin(),
                         /*trigger_field_ids=*/{}, /*is_login_flow=*/false,
-                        future.GetCallback());
+                        PredictedOtpType::kSms, future.GetCallback());
   task_environment()->FastForwardBy(kSubscriptionTimeout + base::Seconds(1));
   EXPECT_EQ(future.Get().error(),
             OneTimeTokenRetrievalError::kSubscriptionExpired);
-  histogram_tester_.ExpectBucketCount(
-      kActorOneTimeTokenFillingServiceRetrieveOtpHistogram,
-      ActorOneTimeTokenFillingServiceRetrieveOtp::kStart, 1);
-  histogram_tester_.ExpectBucketCount(
+  histogram_tester_.ExpectUniqueSample(
       kActorOneTimeTokenFillingServiceRetrieveOtpHistogram,
       ActorOneTimeTokenFillingServiceRetrieveOtp::kRetrievalTimeout, 1);
+  histogram_tester_.ExpectUniqueSample(
+      RetrieveOtpSliceHistogram("Sms"),
+      ActorOneTimeTokenFillingServiceRetrieveOtp::kRetrievalTimeout, 1);
+  EXPECT_THAT(histogram_tester_.GetTotalCountsForPrefix(base::StrCat(
+                  {kActorOneTimeTokenFillingServiceRetrieveOtpHistogram, "."})),
+              ElementsAre(Pair(RetrieveOtpSliceHistogram("Sms"), 1)));
   histogram_tester_.ExpectBucketCount(
       kActorOtpRetrieveOtpCallbackSupersededHistogram,
       ActorOtpRetrieveOtpCallbackSuperseded::kRetrieveOtpStarted, 1);
   histogram_tester_.ExpectBucketCount(
       kActorOtpRetrieveOtpCallbackSupersededHistogram,
       ActorOtpRetrieveOtpCallbackSuperseded::kCallbackSuperseded, 0);
+}
+
+// Tests that `RetrieveOtp` logs `kGmailOtpSenderDomainMismatch` when the
+// retriever reports a sender-domain mismatch.
+TEST_F(ActorOneTimeTokenFillingServiceImplTest,
+       RetrieveOtp_GmailOtpSenderDomainMismatchRecordsMetric) {
+  NavigateAndCommit(GURL("https://example.com"));
+  base::test::TestFuture<
+      base::expected<std::string, OneTimeTokenRetrievalError>>
+      future;
+  service().RetrieveOtp(tab().GetHandle(), main_rfh_origin(),
+                        /*trigger_field_ids=*/{}, /*is_login_flow=*/false,
+                        PredictedOtpType::kUnknown, future.GetCallback());
+
+  gmail_otp_service().ProcessCallbacks(base::unexpected(
+      OneTimeTokenRetrievalError::kGmailOtpSenderDomainMismatch));
+  EXPECT_EQ(future.Get().error(),
+            OneTimeTokenRetrievalError::kGmailOtpSenderDomainMismatch);
+  histogram_tester_.ExpectBucketCount(
+      kActorOneTimeTokenFillingServiceRetrieveOtpHistogram,
+      ActorOneTimeTokenFillingServiceRetrieveOtp::kGmailOtpSenderDomainMismatch,
+      1);
+}
+
+// Tests that destroying the service while a retrieval is pending records
+// `kCancelled`.
+TEST_F(ActorOneTimeTokenFillingServiceImplTest,
+       RetrieveOtp_ServiceDestroyedMidRetrieval_RecordsCancelled) {
+  NavigateAndCommit(GURL("https://example.com"));
+
+  service().RetrieveOtp(tab().GetHandle(), main_rfh_origin(),
+                        /*trigger_field_ids=*/{}, /*is_login_flow=*/false,
+                        PredictedOtpType::kAuthenticatorApp, base::DoNothing());
+  service_.reset();
+
+  histogram_tester_.ExpectBucketCount(
+      kActorOneTimeTokenFillingServiceRetrieveOtpHistogram,
+      ActorOneTimeTokenFillingServiceRetrieveOtp::kCancelled, 1);
+  histogram_tester_.ExpectUniqueSample(
+      RetrieveOtpSliceHistogram("AuthenticatorApp"),
+      ActorOneTimeTokenFillingServiceRetrieveOtp::kCancelled, 1);
+}
+
+// Tests that a superseded request records nothing in its slice and that the
+// newer request's outcome is recorded in the slice for its own type.
+TEST_F(ActorOneTimeTokenFillingServiceImplTest,
+       RetrieveOtp_Superseded_RecordsOnlyNewerRequestSlice) {
+  NavigateAndCommit(GURL("https://example.com"));
+
+  service().RetrieveOtp(tab().GetHandle(), main_rfh_origin(),
+                        /*trigger_field_ids=*/{}, /*is_login_flow=*/false,
+                        PredictedOtpType::kSms, base::DoNothing());
+  service().RetrieveOtp(tab().GetHandle(), main_rfh_origin(),
+                        /*trigger_field_ids=*/{}, /*is_login_flow=*/false,
+                        PredictedOtpType::kEmail, base::DoNothing());
+  task_environment()->FastForwardBy(kSubscriptionTimeout + base::Seconds(1));
+
+  histogram_tester_.ExpectTotalCount(RetrieveOtpSliceHistogram("Sms"), 0);
+  histogram_tester_.ExpectUniqueSample(
+      RetrieveOtpSliceHistogram("Email"),
+      ActorOneTimeTokenFillingServiceRetrieveOtp::kRetrievalTimeout, 1);
+}
+
+// Tests that a newer call that fails early (null tab) is recorded in its own
+// slice and doesn't change the slice of the request that is pending.
+TEST_F(ActorOneTimeTokenFillingServiceImplTest,
+       RetrieveOtp_NullTabWhilePending_KeepsPendingRequestSlice) {
+  NavigateAndCommit(GURL("https://example.com"));
+
+  service().RetrieveOtp(tab().GetHandle(), main_rfh_origin(),
+                        /*trigger_field_ids=*/{}, /*is_login_flow=*/false,
+                        PredictedOtpType::kSms, base::DoNothing());
+  // A null tab makes this call fail before it can supersede the pending
+  // request.
+  service().RetrieveOtp(tabs::TabHandle(), main_rfh_origin(),
+                        /*trigger_field_ids=*/{}, /*is_login_flow=*/false,
+                        PredictedOtpType::kEmail, base::DoNothing());
+  task_environment()->FastForwardBy(kSubscriptionTimeout + base::Seconds(1));
+
+  histogram_tester_.ExpectUniqueSample(
+      RetrieveOtpSliceHistogram("Email"),
+      ActorOneTimeTokenFillingServiceRetrieveOtp::kNullTab, 1);
+  histogram_tester_.ExpectUniqueSample(
+      RetrieveOtpSliceHistogram("Sms"),
+      ActorOneTimeTokenFillingServiceRetrieveOtp::kRetrievalTimeout, 1);
 }
 
 // Tests that `RetrieveOtp` fails gracefully when the tab is null.
@@ -486,20 +592,21 @@ TEST_F(ActorOneTimeTokenFillingServiceImplTest, RetrieveOtp_TabNull) {
       future;
   service().RetrieveOtp(tabs::TabHandle(), main_rfh_origin(),
                         /*trigger_field_ids=*/{},
-                        /*is_login_flow=*/false, future.GetCallback());
+                        /*is_login_flow=*/false, PredictedOtpType::kUnknown,
+                        future.GetCallback());
   EXPECT_EQ(future.Get().error(), OneTimeTokenRetrievalError::kGmailOtpUnknown);
-  histogram_tester_.ExpectBucketCount(
+  histogram_tester_.ExpectUniqueSample(
       kActorOneTimeTokenFillingServiceRetrieveOtpHistogram,
-      ActorOneTimeTokenFillingServiceRetrieveOtp::kStart, 1);
-  histogram_tester_.ExpectBucketCount(
-      kActorOneTimeTokenFillingServiceRetrieveOtpHistogram,
+      ActorOneTimeTokenFillingServiceRetrieveOtp::kNullTab, 1);
+  histogram_tester_.ExpectUniqueSample(
+      RetrieveOtpSliceHistogram("Unknown"),
       ActorOneTimeTokenFillingServiceRetrieveOtp::kNullTab, 1);
 }
 
 // Tests that `RetrieveOtp` fails gracefully when the OTP service is null.
 TEST_F(ActorOneTimeTokenFillingServiceImplTest, RetrieveOtp_ServiceNull) {
   NavigateAndCommit(GURL("https://example.com"));
-  GmailOtpBackendFactory::GetInstance()->SetTestingFactory(
+  GmailOtpServiceFactory::GetInstance()->SetTestingFactory(
       profile(), BrowserContextKeyedServiceFactory::TestingFactory());
 
   base::test::TestFuture<
@@ -507,13 +614,11 @@ TEST_F(ActorOneTimeTokenFillingServiceImplTest, RetrieveOtp_ServiceNull) {
       future;
   service().RetrieveOtp(tab().GetHandle(), main_rfh_origin(),
                         /*trigger_field_ids=*/{},
-                        /*is_login_flow=*/false, future.GetCallback());
+                        /*is_login_flow=*/false, PredictedOtpType::kUnknown,
+                        future.GetCallback());
   EXPECT_EQ(future.Get().error(),
             OneTimeTokenRetrievalError::kGmailOtpBackendApiNotAvailable);
-  histogram_tester_.ExpectBucketCount(
-      kActorOneTimeTokenFillingServiceRetrieveOtpHistogram,
-      ActorOneTimeTokenFillingServiceRetrieveOtp::kStart, 1);
-  histogram_tester_.ExpectBucketCount(
+  histogram_tester_.ExpectUniqueSample(
       kActorOneTimeTokenFillingServiceRetrieveOtpHistogram,
       ActorOneTimeTokenFillingServiceRetrieveOtp::kNoService, 1);
 }
@@ -532,22 +637,33 @@ TEST_F(ActorOneTimeTokenFillingServiceImplTest, RetrieveOtp_Superseded) {
 
   service().RetrieveOtp(tab().GetHandle(), main_rfh_origin(),
                         /*trigger_field_ids=*/{},
-                        /*is_login_flow=*/false, future1.GetCallback());
+                        /*is_login_flow=*/false, PredictedOtpType::kUnknown,
+                        future1.GetCallback());
   service().RetrieveOtp(tab().GetHandle(), main_rfh_origin(),
                         /*trigger_field_ids=*/{},
-                        /*is_login_flow=*/false, future2.GetCallback());
+                        /*is_login_flow=*/false, PredictedOtpType::kUnknown,
+                        future2.GetCallback());
 
   EXPECT_EQ(future1.Get().error(),
             OneTimeTokenRetrievalError::kGmailOtpUnknown);
-  histogram_tester_.ExpectBucketCount(
-      kActorOneTimeTokenFillingServiceRetrieveOtpHistogram,
-      ActorOneTimeTokenFillingServiceRetrieveOtp::kStart, 2);
+  histogram_tester_.ExpectTotalCount(
+      kActorOneTimeTokenFillingServiceRetrieveOtpHistogram, 0);
   histogram_tester_.ExpectBucketCount(
       kActorOtpRetrieveOtpCallbackSupersededHistogram,
       ActorOtpRetrieveOtpCallbackSuperseded::kRetrieveOtpStarted, 2);
   histogram_tester_.ExpectBucketCount(
       kActorOtpRetrieveOtpCallbackSupersededHistogram,
       ActorOtpRetrieveOtpCallbackSuperseded::kCallbackSuperseded, 1);
+
+  // The superseded first request records no outcome. The second request gets
+  // no backend response, so it ends with a timeout once the subscription
+  // expires.
+  task_environment()->FastForwardBy(kSubscriptionTimeout + base::Seconds(1));
+  EXPECT_EQ(future2.Get().error(),
+            OneTimeTokenRetrievalError::kSubscriptionExpired);
+  histogram_tester_.ExpectUniqueSample(
+      kActorOneTimeTokenFillingServiceRetrieveOtpHistogram,
+      ActorOneTimeTokenFillingServiceRetrieveOtp::kRetrievalTimeout, 1);
 }
 
 // Tests that multiple sequential `RetrieveOtp` calls supersede previous ones,
@@ -567,24 +683,21 @@ TEST_F(ActorOneTimeTokenFillingServiceImplTest,
 
   service().RetrieveOtp(tab().GetHandle(), main_rfh_origin(),
                         /*trigger_field_ids=*/{}, /*is_login_flow=*/false,
-                        future1.GetCallback());
+                        PredictedOtpType::kUnknown, future1.GetCallback());
 
-  gmail_otp_backend().ProcessCallbacks(one_time_tokens::OneTimeToken(
+  gmail_otp_service().ProcessCallbacks(one_time_tokens::OneTimeToken(
       one_time_tokens::OneTimeTokenType::kGmail, kOtp, base::TimeTicks::Now(),
       "sender@example.com"));
 
   service().RetrieveOtp(tab().GetHandle(), main_rfh_origin(),
                         /*trigger_field_ids=*/{}, /*is_login_flow=*/false,
-                        future2.GetCallback());
+                        PredictedOtpType::kUnknown, future2.GetCallback());
 
   EXPECT_EQ(future1.Get().error(),
             OneTimeTokenRetrievalError::kGmailOtpUnknown);
   EXPECT_EQ(future2.Get().value(), kOtp);
 
-  histogram_tester_.ExpectBucketCount(
-      kActorOneTimeTokenFillingServiceRetrieveOtpHistogram,
-      ActorOneTimeTokenFillingServiceRetrieveOtp::kStart, 2);
-  histogram_tester_.ExpectBucketCount(
+  histogram_tester_.ExpectUniqueSample(
       kActorOneTimeTokenFillingServiceRetrieveOtpHistogram,
       ActorOneTimeTokenFillingServiceRetrieveOtp::kSuccessCacheMatchFound, 1);
 }
@@ -599,7 +712,7 @@ TEST_F(ActorOneTimeTokenFillingServiceImplTest,
   const std::string kSecondOtp = "222222";
 
   // The first call returns a matching token in the cache.
-  gmail_otp_backend().ProcessCallbacks(one_time_tokens::OneTimeToken(
+  gmail_otp_service().ProcessCallbacks(one_time_tokens::OneTimeToken(
       one_time_tokens::OneTimeTokenType::kGmail, kFirstOtp,
       base::TimeTicks::Now(), "sender@first.com"));
 
@@ -612,22 +725,24 @@ TEST_F(ActorOneTimeTokenFillingServiceImplTest,
 
   // Start the first retrieve call. This will post a task to check the matching
   // token.
-  service().RetrieveOtp(
-      tab().GetHandle(), url::Origin::Create(GURL("https://first.com")),
-      /*trigger_field_ids=*/{}, /*is_login_flow=*/false, future1.GetCallback());
+  service().RetrieveOtp(tab().GetHandle(),
+                        url::Origin::Create(GURL("https://first.com")),
+                        /*trigger_field_ids=*/{}, /*is_login_flow=*/false,
+                        PredictedOtpType::kUnknown, future1.GetCallback());
 
   // Before running the message loop, start the second retrieve call for a
   // different origin so it does not match the cached token.
   // This should cancel the ongoing check from the first call.
-  service().RetrieveOtp(
-      tab().GetHandle(), url::Origin::Create(GURL("https://second.com")),
-      /*trigger_field_ids=*/{}, /*is_login_flow=*/false, future2.GetCallback());
+  service().RetrieveOtp(tab().GetHandle(),
+                        url::Origin::Create(GURL("https://second.com")),
+                        /*trigger_field_ids=*/{}, /*is_login_flow=*/false,
+                        PredictedOtpType::kUnknown, future2.GetCallback());
 
   // The first call should immediately be rejected as superseded.
   EXPECT_EQ(future1.Get().error(),
             OneTimeTokenRetrievalError::kGmailOtpUnknown);
 
-  gmail_otp_backend().ProcessCallbacks(one_time_tokens::OneTimeToken(
+  gmail_otp_service().ProcessCallbacks(one_time_tokens::OneTimeToken(
       one_time_tokens::OneTimeTokenType::kGmail, kSecondOtp,
       base::TimeTicks::Now(), "sender@second.com"));
 
@@ -640,10 +755,7 @@ TEST_F(ActorOneTimeTokenFillingServiceImplTest, FillOtp_TabNull) {
   service().FillOtp(tabs::TabHandle(), {test::MakeFieldGlobalId()}, "123456",
                     future.GetCallback());
   EXPECT_FALSE(future.Get());
-  histogram_tester_.ExpectBucketCount(
-      kActorOneTimeTokenFillingServiceFillOtpHistogram,
-      ActorOneTimeTokenFillingServiceFillOtp::kStart, 1);
-  histogram_tester_.ExpectBucketCount(
+  histogram_tester_.ExpectUniqueSample(
       kActorOneTimeTokenFillingServiceFillOtpHistogram,
       ActorOneTimeTokenFillingServiceFillOtp::kNullTab, 1);
 }
@@ -667,10 +779,7 @@ TEST_F(ActorOneTimeTokenFillingServiceImplTest, FillOtp_AutofillManagerNull) {
                     "123456", future.GetCallback());
 
   EXPECT_FALSE(future.Get());
-  histogram_tester_.ExpectBucketCount(
-      kActorOneTimeTokenFillingServiceFillOtpHistogram,
-      ActorOneTimeTokenFillingServiceFillOtp::kStart, 1);
-  histogram_tester_.ExpectBucketCount(
+  histogram_tester_.ExpectUniqueSample(
       kActorOneTimeTokenFillingServiceFillOtpHistogram,
       ActorOneTimeTokenFillingServiceFillOtp::kNoAutofillManager, 1);
 }
@@ -692,12 +801,39 @@ TEST_F(ActorOneTimeTokenFillingServiceImplTest, FillOtp_Success) {
   // field.
   EXPECT_THAT(last_filled_values(),
               testing::Contains(testing::Pair(field_id, u"123456")));
-  histogram_tester_.ExpectBucketCount(
-      kActorOneTimeTokenFillingServiceFillOtpHistogram,
-      ActorOneTimeTokenFillingServiceFillOtp::kStart, 1);
-  histogram_tester_.ExpectBucketCount(
+  histogram_tester_.ExpectUniqueSample(
       kActorOneTimeTokenFillingServiceFillOtpHistogram,
       ActorOneTimeTokenFillingServiceFillOtp::kSuccess, 1);
+
+  // A completed fill is not reported as cancelled on destruction.
+  service_.reset();
+  histogram_tester_.ExpectBucketCount(
+      kActorOneTimeTokenFillingServiceFillOtpHistogram,
+      ActorOneTimeTokenFillingServiceFillOtp::kCancelled, 0);
+}
+
+// Tests that destroying the service while a fill is pending records
+// `kCancelled` and not `kError`.
+TEST_F(ActorOneTimeTokenFillingServiceImplTest,
+       FillOtp_ServiceDestroyedMidFill_RecordsCancelled) {
+  FormData form = SeeForm({.fields = {{.server_type = ONE_TIME_CODE}}});
+  FieldGlobalId field_id = form.fields()[0].global_id();
+  // Fill no fields so that the observer keeps waiting.
+  EXPECT_CALL(driver(), ApplyFormAction)
+      .WillOnce(Return(base::flat_set<FieldGlobalId>()));
+
+  base::test::TestFuture<bool> future;
+  service().FillOtp(tab().GetHandle(), {field_id}, "123456",
+                    future.GetCallback());
+  service_.reset();
+
+  EXPECT_FALSE(future.Get());
+  histogram_tester_.ExpectBucketCount(
+      kActorOneTimeTokenFillingServiceFillOtpHistogram,
+      ActorOneTimeTokenFillingServiceFillOtp::kCancelled, 1);
+  histogram_tester_.ExpectBucketCount(
+      kActorOneTimeTokenFillingServiceFillOtpHistogram,
+      ActorOneTimeTokenFillingServiceFillOtp::kError, 0);
 }
 
 // Tests that concurrent calls to `FillOtp` are handled gracefully and the
@@ -716,9 +852,8 @@ TEST_F(ActorOneTimeTokenFillingServiceImplTest, FillOtp_ConcurrentCalls) {
 
   EXPECT_FALSE(future2.Get());
   EXPECT_TRUE(future1.Get());
-  histogram_tester_.ExpectBucketCount(
-      kActorOneTimeTokenFillingServiceFillOtpHistogram,
-      ActorOneTimeTokenFillingServiceFillOtp::kStart, 2);
+  histogram_tester_.ExpectTotalCount(
+      kActorOneTimeTokenFillingServiceFillOtpHistogram, 2);
   histogram_tester_.ExpectBucketCount(
       kActorOneTimeTokenFillingServiceFillOtpHistogram,
       ActorOneTimeTokenFillingServiceFillOtp::kConcurrentCall, 1);
@@ -735,10 +870,7 @@ TEST_F(ActorOneTimeTokenFillingServiceImplTest, FillOtp_EmptyTriggerFields) {
                     future.GetCallback());
 
   EXPECT_FALSE(future.Get());
-  histogram_tester_.ExpectBucketCount(
-      kActorOneTimeTokenFillingServiceFillOtpHistogram,
-      ActorOneTimeTokenFillingServiceFillOtp::kStart, 1);
-  histogram_tester_.ExpectBucketCount(
+  histogram_tester_.ExpectUniqueSample(
       kActorOneTimeTokenFillingServiceFillOtpHistogram,
       ActorOneTimeTokenFillingServiceFillOtp::kEmptyTriggerFieldIds, 1);
 }
@@ -751,10 +883,7 @@ TEST_F(ActorOneTimeTokenFillingServiceImplTest, FillOtp_FieldNotInCache) {
                     future.GetCallback());
 
   EXPECT_FALSE(future.Get());
-  histogram_tester_.ExpectBucketCount(
-      kActorOneTimeTokenFillingServiceFillOtpHistogram,
-      ActorOneTimeTokenFillingServiceFillOtp::kStart, 1);
-  histogram_tester_.ExpectBucketCount(
+  histogram_tester_.ExpectUniqueSample(
       kActorOneTimeTokenFillingServiceFillOtpHistogram,
       ActorOneTimeTokenFillingServiceFillOtp::kFormStructureNotFound, 1);
 }
@@ -770,10 +899,7 @@ TEST_F(ActorOneTimeTokenFillingServiceImplTest, FillOtp_NoOtpFieldsInForm) {
                     future.GetCallback());
 
   EXPECT_TRUE(future.Get());
-  histogram_tester_.ExpectBucketCount(
-      kActorOneTimeTokenFillingServiceFillOtpHistogram,
-      ActorOneTimeTokenFillingServiceFillOtp::kStart, 1);
-  histogram_tester_.ExpectBucketCount(
+  histogram_tester_.ExpectUniqueSample(
       kActorOneTimeTokenFillingServiceFillOtpHistogram,
       ActorOneTimeTokenFillingServiceFillOtp::kSuccess, 1);
 }
@@ -1180,14 +1306,15 @@ TEST_F(ActorOneTimeTokenFillingServiceImplTest,
   NavigateAndCommit(GURL("data:text/html,<html></html>"));
   ASSERT_TRUE(main_rfh()->GetLastCommittedOrigin().opaque());
 
-  EXPECT_EQ(gmail_otp_backend().num_callbacks(), 0u);
+  EXPECT_EQ(gmail_otp_service().num_callbacks(), 0u);
 
   base::test::TestFuture<
       base::expected<std::string, OneTimeTokenRetrievalError>>
       future;
   service().RetrieveOtp(tab().GetHandle(), main_rfh_origin(),
                         /*trigger_field_ids=*/{},
-                        /*is_login_flow=*/false, future.GetCallback());
+                        /*is_login_flow=*/false, PredictedOtpType::kUnknown,
+                        future.GetCallback());
 
   EXPECT_EQ(future.Get(),
             base::unexpected(OneTimeTokenRetrievalError::kGmailOtpUnknown));
@@ -1240,7 +1367,7 @@ TEST_F(ActorOneTimeTokenFillingServiceImplTest,
                       testing::Field(&::actor::mojom::JournalDetails::value,
                                      "test log message"))))))))));
 
-  LOG_OTT(gmail_otp_backend().GetLogSink()) << "test log message";
+  LOG_OTT(gmail_otp_service().GetLogSink()) << "test log message";
 }
 
 }  // namespace

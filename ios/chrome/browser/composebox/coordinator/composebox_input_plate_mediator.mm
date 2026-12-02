@@ -62,6 +62,7 @@
 #import "ios/chrome/browser/cobrowse/shared/metrics/assistant_aim_metrics_constants.h"
 #import "ios/chrome/browser/cobrowse/shared/metrics/assistant_aim_metrics_recorder.h"
 #import "ios/chrome/browser/composebox/coordinator/composebox_constants.h"
+#import "ios/chrome/browser/composebox/coordinator/composebox_input_plate_mediator+testing.h"
 #import "ios/chrome/browser/composebox/coordinator/composebox_query_contextualizer_delegate_bridge.h"
 #import "ios/chrome/browser/composebox/coordinator/composebox_url_loader.h"
 #import "ios/chrome/browser/composebox/debugger/composebox_debugger_logger.h"
@@ -81,8 +82,10 @@
 #import "ios/chrome/browser/composebox/ui/composebox_ui_input_state.h"
 #import "ios/chrome/browser/favicon/model/favicon_loader.h"
 #import "ios/chrome/browser/intelligence/persist_tab_context/model/persist_tab_context_browser_agent.h"
+#import "ios/chrome/browser/intelligence/proto_wrappers/default_page_context_wrapper_factory.h"
 #import "ios/chrome/browser/intelligence/proto_wrappers/page_context_wrapper.h"
 #import "ios/chrome/browser/intelligence/proto_wrappers/page_context_wrapper_config.h"
+#import "ios/chrome/browser/intelligence/proto_wrappers/page_context_wrapper_factory.h"
 #import "ios/chrome/browser/lens/ui_bundled/lens_availability.h"
 #import "ios/chrome/browser/lens/ui_bundled/lens_entrypoint.h"
 #import "ios/chrome/browser/ntp/model/new_tab_page_tab_helper.h"
@@ -121,6 +124,7 @@
 #import "third_party/omnibox_proto/searchbox_config.pb.h"
 #import "third_party/omnibox_proto/tool_config.pb.h"
 #import "third_party/omnibox_proto/tool_mode.pb.h"
+#import "ui/base/mojom/window_open_disposition.mojom-shared.h"
 #import "ui/base/page_transition_types.h"
 #import "ui/gfx/favicon_size.h"
 #import "url/gurl.h"
@@ -274,6 +278,8 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
                      PageContextWrapper*,
                      base::UnguessableTokenHash>
       _pageContextWrappers;
+  // Factory used to create `PageContextWrapper` instances.
+  raw_ptr<PageContextWrapperFactory> _pageContextWrapperFactory;
   std::unordered_map<base::UnguessableToken,
                      web::WebStateID,
                      base::UnguessableTokenHash>
@@ -363,6 +369,8 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   self = [super init];
   if (self) {
     _entrypoint = entrypoint;
+    _pageContextWrapperFactory =
+        &DefaultPageContextWrapperFactory::GetInstance();
     _browserCoordinatorHandler = browserCoordinatorHandler;
     _sceneHandler = sceneHandler;
     _prefService = prefService;
@@ -1257,15 +1265,21 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
                                         .SetDefaultRichExtraction(use_apc_v2)
                                         .Build();
 
-  PageContextWrapper* pageContextWrapper = [[PageContextWrapper alloc]
-        initWithWebState:webState
-                  config:config
-      completionCallback:base::BindOnce(^(
-                             PageContextWrapperCallbackResponse response) {
-        [weakSelf didExtractPageContext:std::move(response)
-                               webState:weakWebState.get()
-                             identifier:identifier];
-      })];
+  PageContextWrapper* pageContextWrapper = [self
+      newPageContextWrapperForWebState:webState
+                                config:config
+                    completionCallback:
+                        base::BindOnce(
+                            [](__typeof(self) strongSelf,
+                               base::WeakPtr<web::WebState> weakWebState,
+                               base::UnguessableToken identifier,
+                               PageContextWrapperCallbackResponse response) {
+                              [strongSelf
+                                  didExtractPageContext:std::move(response)
+                                               webState:weakWebState.get()
+                                             identifier:identifier];
+                            },
+                            weakSelf, weakWebState, identifier)];
 
   pageContextWrapper.shouldGetAnnotatedPageContent = YES;
   pageContextWrapper.shouldGetSnapshot = YES;
@@ -1276,6 +1290,25 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   // devices or bots.
   [pageContextWrapper
       populatePageContextFieldsAsyncWithTimeout:kPageContextTimeout];
+}
+
+// Creates a `PageContextWrapper` for `webState` using
+// `_pageContextWrapperFactory`. Named with the `new` prefix
+// (`NS_RETURNS_RETAINED`) so ARC returns a +1 owned reference without placing
+// the wrapper in the caller's autorelease pool.
+- (PageContextWrapper*)
+    newPageContextWrapperForWebState:(web::WebState*)webState
+                              config:(PageContextWrapperConfig)config
+                  completionCallback:(base::OnceCallback<void(
+                                          PageContextWrapperCallbackResponse)>)
+                                         completionCallback {
+  // `PageContextWrapperFactory::Create` returns an autoreleased Objective-C
+  // pointer. Drain the pool so `_pageContextWrappers` is the sole owner of the
+  // wrapper and erasing its entry immediately cancels extraction.
+  @autoreleasepool {
+    return _pageContextWrapperFactory->Create(webState, config,
+                                              std::move(completionCallback));
+  }
 }
 
 // Handles the result of fetching cached page context for `webState`.
@@ -2006,7 +2039,8 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   }
 
   UrlLoadParams params = CreateOmniboxUrlLoadParams(
-      URL, /*post_content=*/nullptr, WindowOpenDisposition::kCurrentTab,
+      URL, /*post_content=*/nullptr,
+      ui::mojom::WindowOpenDisposition::kCurrentTab,
       ui::PAGE_TRANSITION_GENERATED,
       /*destination_url_entered_without_scheme=*/false, _isIncognito);
 
@@ -2039,6 +2073,24 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
     return;
   }
   _inNavigation = YES;
+
+  // Only record `kOmnibox` when Composebox was opened from the Fakebox
+  // (`kNTPFakebox`) or the omnibox (`kOther`). Other NTP entrypoints (such as
+  // `kNTPAIMButton` and `kNTPPlusButton`) already record their own
+  // `IOSHomeActionType` when tapped, so recording `kOmnibox` on submission
+  // would double-count the NTP interaction.
+  if (_entrypoint == ComposeboxEntrypoint::kNTPFakebox ||
+      _entrypoint == ComposeboxEntrypoint::kOther) {
+    if (web::WebState* webState =
+            _webStateList ? _webStateList->GetActiveWebState() : nullptr) {
+      if (IsVisibleURLNewTabPage(webState)) {
+        NewTabPageTabHelper* NTPHelper =
+            NewTabPageTabHelper::FromWebState(webState);
+        RecordHomeAction(IOSHomeActionType::kOmnibox,
+                         NTPHelper && NTPHelper->ShouldShowStartSurface());
+      }
+    }
+  }
 
   [self.metricsRecorder recordAutocompleteRequestTypeAtNavigation:
                             [self currentAutocompleteRequestType]];
@@ -2429,14 +2481,6 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   switch (_modeHolder.mode) {
     case ComposeboxMode::kRegularSearch:
       [self recordNavigationInitiated];
-      if (web::WebState* web_state = _webStateList->GetActiveWebState()) {
-        if (IsVisibleURLNewTabPage(web_state)) {
-          NewTabPageTabHelper* NTPHelper =
-              NewTabPageTabHelper::FromWebState(web_state);
-          RecordHomeAction(IOSHomeActionType::kOmnibox,
-                           NTPHelper && NTPHelper->ShouldShowStartSurface());
-        }
-      }
       [self.URLLoader loadURLParams:URLLoadParams];
       break;
     case ComposeboxMode::kAIM:
@@ -2895,6 +2939,12 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 }
 
 #pragma mark - Testing
+
+- (void)setPageContextWrapperFactoryForTesting:
+    (PageContextWrapperFactory*)factory {
+  _pageContextWrapperFactory =
+      factory ? factory : &DefaultPageContextWrapperFactory::GetInstance();
+}
 
 - (BOOL)isWebStateIDRemoved:(web::WebStateID)webStateID {
   return _removedWebStateIDs.contains(webStateID);

@@ -9,7 +9,7 @@ import type {TemplateResult} from '//resources/lit/v3_0/lit.rollup.js';
 import {html} from '//resources/lit/v3_0/lit.rollup.js';
 import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
 
-import type {OrganizerListSectionClient, OrganizerListSectionDelegate} from '../organizer_list_section_delegate.js';
+import type {OrganizerAction, OrganizerListSectionClient, OrganizerListSectionDelegate, OrganizerSection} from '../organizer_list_section_delegate.js';
 import type {OrganizerListSectionItem} from '../organizer_list_section_item.js';
 import type {OrganizerListSectionItemDescriptionPart} from '../organizer_list_section_item_description.js';
 import type {BrowserProxy, ProfileData, RecentlyClosedSplitView, RecentlyClosedTab, RecentlyClosedTabGroup, TabsRemovedInfo} from '../tab_search.mojom-webui.js';
@@ -62,6 +62,10 @@ export class RecentTabsDelegate implements
     return loadTimeData.getString('recentlyClosed');
   }
 
+  getHistogramSectionName(): OrganizerSection {
+    return 'RecentlyClosed';
+  }
+
   async getItems():
       Promise<Array<OrganizerListSectionItem<RecentlyClosedItem>>> {
     await this.updateItems_();
@@ -77,9 +81,23 @@ export class RecentTabsDelegate implements
   onItemClick(item: OrganizerListSectionItem<RecentlyClosedItem>) {
     const data = item.data;
     assert(data);
+    if (isTabGroup(data)) {
+      chrome.histograms?.recordUserAction?.(
+          'OrganizerPanel.OpenRecentlyClosedTabGroup');
+    } else if (isSplitView(data)) {
+      chrome.histograms?.recordUserAction?.(
+          'OrganizerPanel.OpenRecentlyClosedSplitView');
+    } else {
+      chrome.histograms?.recordUserAction?.(
+          'OrganizerPanel.OpenRecentlyClosedTab');
+    }
     const id =
         isTabGroup(data) || isSplitView(data) ? data.sessionId : data.tabId;
     this.browserProxy_.handler.openRecentlyClosedEntry(id);
+  }
+
+  getItemClickAction(): OrganizerAction {
+    return 'OpenRecentlyClosedEntry';
   }
 
   private async updateItems_() {

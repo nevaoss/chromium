@@ -92,6 +92,17 @@ inline constexpr char kGlicWebContinuityOriginatingHostUrlPreset[] =
 // ************* PROFILE PREFS ***************
 // Prefs below are tied to a user profile.
 
+// Per-profile assistant selection preference. Evaluated once at profile
+// initialization by `geic::ShouldLatchToGeminiEnterprise()` (via
+// `GlicProviderLatchFactory`); changing it requires a browser restart.
+enum class AssistantSelection {
+  kAuto = 0,
+  kConsumer = 1,
+  kEnterprise = 2,
+  kMaxValue = kEnterprise,
+};
+inline constexpr char kGlicAssistantSelection[] = "glic.assistant_selection";
+
 // Values for the "glic.actuation_on_web" pref.
 enum class GlicActuationOnWebPolicyState {
   kMinValue = 0,
@@ -219,6 +230,9 @@ inline constexpr char kGlicLocalStorageCopiedToPrefs[] =
     "glic.local_storage_copied_to_prefs";
 
 // Dict pref that stores key-value pairs for the Glic web client's storage.
+// Each provider's items are a nested dict at its guest URL key
+// (`GlicProviderSpec::GetGuestUrlKey()`). `glic::kClientDataStorageVersionKey`
+// holds the layout version.
 inline constexpr char kGlicClientDataStorage[] = "glic.client_data_storage";
 
 // Boolean pref that tracks if the Glic profile was previously ineligible.

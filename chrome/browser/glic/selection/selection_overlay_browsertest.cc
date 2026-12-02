@@ -5,6 +5,7 @@
 #include "base/files/file_util.h"
 #include "base/files/scoped_temp_dir.h"
 #include "base/strings/strcat.h"
+#include "base/test/bind.h"
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
@@ -23,6 +24,7 @@
 #include "chrome/browser/glic/selection/selection_suggestion.h"
 #include "chrome/browser/glic/test_support/glic_browser_test.h"
 #include "chrome/browser/glic/test_support/glic_test_util.h"
+#include "chrome/browser/optimization_guide/mock_optimization_guide_keyed_service.h"
 #include "chrome/browser/optimization_guide/optimization_guide_keyed_service.h"
 #include "chrome/browser/optimization_guide/optimization_guide_keyed_service_factory.h"
 #include "chrome/browser/profiles/profile.h"
@@ -30,13 +32,18 @@
 #include "chrome/browser/selection/features.h"
 #include "chrome/browser/selection/mojom/action.mojom.h"
 #include "chrome/browser/selection/suggestion_service.h"
+#include "chrome/browser/ui/tabs/public/tab_features.h"
 #include "chrome/common/chrome_features.h"
 #include "chrome/grit/generated_resources.h"
 #include "chrome/test/base/search_test_utils.h"
 #include "chrome/test/mojom/echo.test-mojom.h"
 #include "components/optimization_guide/core/feature_registry/feature_keys.h"
+#include "components/optimization_guide/core/hints/optimization_metadata.h"
+#include "components/optimization_guide/core/optimization_guide_proto_util.h"
 #include "components/optimization_guide/proto/features/quick_answers.pb.h"
 #include "components/optimization_guide/proto/features/smart_selection_suggestions.pb.h"
+#include "components/optimization_guide/proto/hints.pb.h"
+#include "components/optimization_guide/proto/quick_answers_metadata.pb.h"
 #include "components/prefs/pref_service.h"
 #include "components/search_engines/template_url.h"
 #include "components/search_engines/template_url_data.h"
@@ -52,9 +59,11 @@
 #include "mojo/public/cpp/test_support/fake_message_dispatch_context.h"
 #include "mojo/public/cpp/test_support/test_utils.h"
 #include "net/base/network_change_notifier.h"
+#include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/base/mojom/ui_base_types.mojom-shared.h"
+#include "ui/base/unowned_user_data/user_data_factory.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/views/widget/any_widget_observer.h"
 #include "ui/views/widget/widget.h"
@@ -62,6 +71,8 @@
 #include "ui/views/window/dialog_delegate.h"
 
 namespace glic {
+
+using ::testing::NiceMock;
 
 class SelectionOverlayBrowserTest : public GlicBrowserTest {
  public:
@@ -413,6 +424,32 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayStaticSuggestionsBrowserTest,
   EXPECT_TRUE(actions[0]->action->is_handoff());
 }
 
+// Suggestions are asked for right away, so the surrounding text arrives before
+// the redacted screenshot. Requesting them on the text alone hit the CHECK in
+// `RequestNewSuggestions()`; they must wait for the screenshot too, and no
+// empty list is sent before they're requested.
+IN_PROC_BROWSER_TEST_F(SelectionOverlayStaticSuggestionsBrowserTest,
+                       RequestsSuggestionsOnceInputsAreReady) {
+  tabs::TabInterface* tab = CreateAndActivateTab(GetSimpleTestUrl());
+  auto* controller =
+      SelectionOverlayController::FromTabWebContents(tab->GetContents());
+  ASSERT_TRUE(controller);
+  gfx::Rect bounds = tab->GetContents()->GetViewBounds();
+  bounds.Inset(20);
+  controller->ShowWithSelection(
+      tab->GetContents()->GetPrimaryMainFrame(), bounds,
+      selection::InteractionOptions::New(/*hide_handles=*/true,
+                                         /*disable_multi_select=*/true,
+                                         /*skip_intro_animation=*/true),
+      ::selection::EntryPoint::kInlineCue);
+
+  TestSuggestedActionsListener listener;
+  controller->GetSuggestedActionsForTesting(listener.GetCallback());
+  listener.WaitForBatches(1);
+  ASSERT_FALSE(listener.actions().empty());
+  EXPECT_EQ(listener.actions()[0]->title, "Ask Gemini");
+}
+
 class SelectionOverlayStaticSuggestionsWithPromptBoxBrowserTest
     : public GlicBrowserTest {
  public:
@@ -470,12 +507,25 @@ class SelectionOverlayQuickAnswersSuggestionsBrowserTest
   }
   ~SelectionOverlayQuickAnswersSuggestionsBrowserTest() override = default;
 
+ protected:
+  void AddQuickAnswersHint(const GURL& url, bool is_eligible) {
+    optimization_guide::proto::QuickAnswersMetadata qa_metadata;
+    qa_metadata.set_is_eligible(is_eligible);
+    optimization_guide::OptimizationMetadata metadata;
+    metadata.set_any_metadata(optimization_guide::AnyWrapProto(qa_metadata));
+    OptimizationGuideKeyedServiceFactory::GetForProfile(GetProfile())
+        ->AddHintForTesting(
+            url, optimization_guide::proto::OptimizationType::QUICK_ANSWERS,
+            metadata);
+  }
+
  private:
   base::test::ScopedFeatureList scoped_feature_list_;
 };
 
 IN_PROC_BROWSER_TEST_F(SelectionOverlayQuickAnswersSuggestionsBrowserTest,
                        QuickAnswersSuggestionsInjectedWhenFeatureEnabled) {
+  AddQuickAnswersHint(GetSimpleTestUrl(), /*is_eligible=*/true);
   tabs::TabInterface* tab = CreateAndActivateTab(GetSimpleTestUrl());
   content::WebContents* web_contents = tab->GetContents();
 
@@ -534,6 +584,210 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayQuickAnswersSuggestionsBrowserTest,
   ASSERT_EQ(adjusted_listener.actions().size(), 1u);
   EXPECT_EQ(adjusted_listener.actions()[0]->title, "Ask Gemini");
 }
+
+IN_PROC_BROWSER_TEST_F(SelectionOverlayQuickAnswersSuggestionsBrowserTest,
+                       QuickAnswersSuggestionsNotInjectedWhenIneligible) {
+  AddQuickAnswersHint(GetSimpleTestUrl(), /*is_eligible=*/false);
+  tabs::TabInterface* tab = CreateAndActivateTab(GetSimpleTestUrl());
+  content::WebContents* web_contents = tab->GetContents();
+
+  ASSERT_TRUE(content::ExecJs(web_contents, R"(
+    document.body.innerText = 'Before text Selected target After text';
+    const textNode = document.body.firstChild;
+    const range = document.createRange();
+    range.setStart(textNode, 12);
+    range.setEnd(textNode, 27);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  )"));
+
+  auto* controller =
+      SelectionOverlayController::FromTabWebContents(web_contents);
+  ASSERT_TRUE(controller);
+  gfx::Rect view_bounds = web_contents->GetViewBounds();
+  gfx::Rect selection_bounds(view_bounds.x() + 10, view_bounds.y() + 10, 100,
+                             50);
+  controller->ShowWithSelection(web_contents->GetPrimaryMainFrame(),
+                                selection_bounds,
+                                selection::InteractionOptions::New(),
+                                ::selection::EntryPoint::kContextMenuText);
+  ASSERT_OK(RunUntilEqual(
+      [&]() { return controller->state(); },
+      SelectionOverlayController::State::kOverlay,
+      "Timeout waiting for SelectionOverlayController state to be kOverlay"));
+
+  TestSuggestedActionsListener listener;
+  controller->GetSuggestedActionsForTesting(listener.GetCallback());
+  listener.WaitForBatches(1);
+  const auto& actions = listener.actions();
+  ASSERT_EQ(actions.size(), 1u);
+  EXPECT_EQ(actions[0]->title, "Ask Gemini");
+}
+
+class SelectionOverlayQuickAnswersServerSuggestionsBrowserTest
+    : public SelectionOverlayQuickAnswersSuggestionsBrowserTest {
+ public:
+  SelectionOverlayQuickAnswersServerSuggestionsBrowserTest() {
+    scoped_feature_list_.InitAndEnableFeature(
+        ::selection::kSmartSelectionServerSuggestions);
+  }
+  ~SelectionOverlayQuickAnswersServerSuggestionsBrowserTest() override =
+      default;
+
+ private:
+  base::test::ScopedFeatureList scoped_feature_list_;
+};
+
+IN_PROC_BROWSER_TEST_F(
+    SelectionOverlayQuickAnswersServerSuggestionsBrowserTest,
+    QuickAnswersToolOnlyRegisteredWithSuggestionServiceWhenEligible) {
+  AddQuickAnswersHint(GetSimpleTestUrl(), /*is_eligible=*/false);
+  tabs::TabInterface* tab = CreateAndActivateTab(GetSimpleTestUrl());
+  content::WebContents* web_contents = tab->GetContents();
+
+  ASSERT_TRUE(content::ExecJs(web_contents, R"(
+    document.body.innerText = 'Before text Selected target After text';
+    const textNode = document.body.firstChild;
+    const range = document.createRange();
+    range.setStart(textNode, 12);
+    range.setEnd(textNode, 27);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  )"));
+
+  AddServerSuggestionsForTesting(
+      tab, {{optimization_guide::proto::SMART_SELECTION_TOOL_QUICK_ANSWERS,
+             "Explain"}});
+
+  auto* controller =
+      SelectionOverlayController::FromTabWebContents(web_contents);
+  ASSERT_TRUE(controller);
+  gfx::Rect view_bounds = web_contents->GetViewBounds();
+  gfx::Rect selection_bounds(view_bounds.x() + 10, view_bounds.y() + 10, 100,
+                             50);
+  controller->ShowWithSelection(web_contents->GetPrimaryMainFrame(),
+                                selection_bounds,
+                                selection::InteractionOptions::New(),
+                                ::selection::EntryPoint::kContextMenuText);
+  ASSERT_OK(RunUntilEqual(
+      [&]() { return controller->state(); },
+      SelectionOverlayController::State::kOverlay,
+      "Timeout waiting for SelectionOverlayController state to be kOverlay"));
+
+  // Since Quick Answers is ineligible, the QuickAnswersTool is not registered
+  // with SuggestionService, so only the static "Ask Gemini" action is returned.
+  TestSuggestedActionsListener ineligible_listener;
+  controller->GetSuggestedActionsForTesting(ineligible_listener.GetCallback());
+  ineligible_listener.WaitForBatches(1);
+  ASSERT_EQ(ineligible_listener.actions().size(), 1u);
+  EXPECT_EQ(ineligible_listener.actions()[0]->title, "Ask Gemini");
+
+  controller->Close();
+  ASSERT_OK(RunUntilEqual(
+      [&]() { return controller->state(); },
+      SelectionOverlayController::State::kOff,
+      "Timeout waiting for SelectionOverlayController state to be kOff"));
+
+  // Now mark the URL as eligible and navigate so QuickAnswersTool updates
+  // eligibility and registers itself with SuggestionService.
+  const GURL eligible_url = GetTestUrl("page.html");
+  AddQuickAnswersHint(eligible_url, /*is_eligible=*/true);
+  ASSERT_TRUE(content::NavigateToURL(web_contents, eligible_url));
+
+  ASSERT_TRUE(content::ExecJs(web_contents, R"(
+    document.body.innerText = 'Before text Selected target After text';
+    const textNode = document.body.firstChild;
+    const range = document.createRange();
+    range.setStart(textNode, 12);
+    range.setEnd(textNode, 27);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  )"));
+
+  AddServerSuggestionsForTesting(
+      tab, {{optimization_guide::proto::SMART_SELECTION_TOOL_QUICK_ANSWERS,
+             "Explain"}});
+
+  controller->ShowWithSelection(web_contents->GetPrimaryMainFrame(),
+                                selection_bounds,
+                                selection::InteractionOptions::New(),
+                                ::selection::EntryPoint::kContextMenuText);
+  ASSERT_OK(RunUntilEqual(
+      [&]() { return controller->state(); },
+      SelectionOverlayController::State::kOverlay,
+      "Timeout waiting for SelectionOverlayController state to be kOverlay"));
+
+  TestSuggestedActionsListener eligible_listener;
+  controller->GetSuggestedActionsForTesting(eligible_listener.GetCallback());
+  eligible_listener.WaitForBatches(2);
+  ASSERT_EQ(eligible_listener.actions().size(), 2u);
+  EXPECT_EQ(eligible_listener.actions()[0]->title, "Ask Gemini");
+  EXPECT_EQ(eligible_listener.actions()[1]->title, "Explain");
+  EXPECT_EQ(eligible_listener.actions()[1]->icon,
+            selection::SuggestedActionIcon::kExplain);
+}
+
+class SelectionOverlayQuickAnswersPrewarmBrowserTest
+    : public SelectionOverlayQuickAnswersSuggestionsBrowserTest,
+      public testing::WithParamInterface<bool> {
+ public:
+  SelectionOverlayQuickAnswersPrewarmBrowserTest() {
+    if (GetParam()) {
+      scoped_feature_list_.InitAndEnableFeature(
+          ::selection::kSmartSelectionServerSuggestions);
+    }
+  }
+
+  void SetUpBrowserContextKeyedServices(
+      content::BrowserContext* context) override {
+    SelectionOverlayQuickAnswersSuggestionsBrowserTest::
+        SetUpBrowserContextKeyedServices(context);
+    OptimizationGuideKeyedServiceFactory::GetInstance()->SetTestingFactory(
+        context, base::BindRepeating([](content::BrowserContext* context)
+                                         -> std::unique_ptr<KeyedService> {
+          return std::make_unique<
+              NiceMock<MockOptimizationGuideKeyedService>>();
+        }));
+  }
+
+  NiceMock<MockOptimizationGuideKeyedService>& mock_opt_guide() {
+    return *static_cast<NiceMock<MockOptimizationGuideKeyedService>*>(
+        OptimizationGuideKeyedServiceFactory::GetForProfile(GetProfile()));
+  }
+
+ private:
+  base::test::ScopedFeatureList scoped_feature_list_;
+};
+
+IN_PROC_BROWSER_TEST_P(SelectionOverlayQuickAnswersPrewarmBrowserTest,
+                       PrewarmsQuickAnswersOnlyWhenServerSuggestionsDisabled) {
+  const bool server_suggestions_enabled = GetParam();
+  EXPECT_CALL(mock_opt_guide(),
+              PrewarmModelExecution(
+                  optimization_guide::ModelBasedCapabilityKey::kQuickAnswers))
+      .Times(server_suggestions_enabled ? 0 : 1);
+
+  tabs::TabInterface* const tab = CreateAndActivateTab(GetSimpleTestUrl());
+  content::WebContents* const web_contents = tab->GetContents();
+
+  SelectionOverlayController* const controller =
+      SelectionOverlayController::FromTabWebContents(web_contents);
+  ASSERT_TRUE(controller);
+
+  controller->Show(/*options=*/nullptr,
+                   ::selection::EntryPoint::kKeyboardShortcut);
+  ASSERT_OK(RunUntilEqual(
+      [&]() { return controller->state(); },
+      SelectionOverlayController::State::kOverlay,
+      "Timeout waiting for SelectionOverlayController state to be kOverlay"));
+}
+
+INSTANTIATE_TEST_SUITE_P(All,
+                         SelectionOverlayQuickAnswersPrewarmBrowserTest,
+                         testing::Bool());
 
 IN_PROC_BROWSER_TEST_F(SelectionOverlayPromptBrowserTest,
                        ShowWithSelectionPopulatesSelection) {
@@ -649,6 +903,7 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayPromptBrowserTest,
                        SubmitPromptWithSelectedRegion) {
   // The panel stays closed: a page session started with the panel open is
   // handed to the panel and then outlives a prompt.
+  base::HistogramTester histogram_tester;
   tabs::TabInterface* tab = CreateAndActivateTab(GetSimpleTestUrl());
   content::WebContents* web_contents = tab->GetContents();
   auto* controller =
@@ -668,11 +923,24 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayPromptBrowserTest,
   static_cast<selection::SelectionOverlayPageHandler*>(controller)
       ->SubmitPrompt("Explain this selection");
 
-  // The browser started this session, so it dismisses the overlay itself.
+  // The browser started this session, so it dismisses the overlay itself once
+  // the prompt goes out.
+  EXPECT_TRUE(base::test::RunUntil([&]() {
+    return controller->state() == SelectionOverlayController::State::kOff;
+  }));
   EXPECT_EQ(controller->GetSelectedRegionCount(), 0u);
-
-  controller->Close();
-  EXPECT_EQ(controller->GetSelectedRegionCount(), 0u);
+  histogram_tester.ExpectUniqueSample("SmartSelection.Invocation.ByEntryPoint",
+                                      ::selection::EntryPoint::kContextMenuText,
+                                      1);
+  histogram_tester.ExpectUniqueSample(
+      "SmartSelection.Invocation.ByDocumentMimeType",
+      ::selection::DocumentMimeType::kHtml, 1);
+  histogram_tester.ExpectUniqueSample(
+      "SmartSelection.Selection.Outcome",
+      ::selection::SelectionOutcome::kPreselectedText, 1);
+  histogram_tester.ExpectUniqueSample(
+      "SmartSelection.Submission.Outcome",
+      ::selection::SubmissionOutcome::kPromptSubmitted, 1);
 }
 
 class SelectionOverlayTextSelectionBrowserTest : public GlicBrowserTest {
@@ -1004,6 +1272,68 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayPromptBrowserTest,
             u"Before text Selected target After text");
 }
 
+// TODO(b/581296466): Reenable this
+#if BUILDFLAG(IS_LINUX)
+#define MAYBE_ShowWithSelectionForImageSkipsPaddingAndSurroundingText \
+  DISABLED_ShowWithSelectionForImageSkipsPaddingAndSurroundingText
+#else
+#define MAYBE_ShowWithSelectionForImageSkipsPaddingAndSurroundingText \
+  ShowWithSelectionForImageSkipsPaddingAndSurroundingText
+#endif
+IN_PROC_BROWSER_TEST_F(
+    SelectionOverlayPromptBrowserTest,
+    MAYBE_ShowWithSelectionForImageSkipsPaddingAndSurroundingText) {
+  tabs::TabInterface* tab = CreateAndActivateTab(GetSimpleTestUrl());
+  content::WebContents* web_contents = tab->GetContents();
+
+  auto* suggestion_service = ::selection::SuggestionService::From(tab);
+  ASSERT_TRUE(suggestion_service);
+  CountingSelectionSuggestionTool counting_tool(tab);
+  ScopedToolRegistration registration(suggestion_service, &counting_tool);
+
+  ASSERT_TRUE(content::ExecJs(web_contents, R"(
+    document.body.innerText = 'Before text Selected target After text';
+    const textNode = document.body.firstChild;
+    const range = document.createRange();
+    range.setStart(textNode, 12);
+    range.setEnd(textNode, 27);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  )"));
+
+  auto* controller =
+      SelectionOverlayController::FromTabWebContents(web_contents);
+  ASSERT_TRUE(controller);
+
+  gfx::Rect view_bounds = web_contents->GetViewBounds();
+  gfx::Rect selection_bounds(view_bounds.x() + 10, view_bounds.y() + 10, 100,
+                             50);
+  controller->ShowWithSelection(web_contents->GetPrimaryMainFrame(),
+                                selection_bounds,
+                                selection::InteractionOptions::New(),
+                                ::selection::EntryPoint::kContextMenuImage);
+  ASSERT_OK(RunUntilEqual(
+      [&]() { return controller->state(); },
+      SelectionOverlayController::State::kOverlay,
+      "Timeout waiting for SelectionOverlayController state to be kOverlay"));
+
+  TestSuggestedActionsListener listener;
+  controller->GetSuggestedActionsForTesting(listener.GetCallback());
+  listener.WaitForBatches(1);
+
+  EXPECT_EQ(counting_tool.request_count(), 1);
+  EXPECT_FALSE(counting_tool.last_selected_text().has_value());
+  EXPECT_FALSE(counting_tool.last_text_surrounding_selection().has_value());
+  float scale = web_contents->GetRenderWidgetHostView()->GetDeviceScaleFactor();
+  gfx::Rect expected_rect =
+      gfx::ScaleToEnclosedRect(gfx::Rect(10, 10, 100, 50), scale);
+  EXPECT_NEAR(counting_tool.last_rect().x(), expected_rect.x(), 1);
+  EXPECT_NEAR(counting_tool.last_rect().y(), expected_rect.y(), 1);
+  EXPECT_NEAR(counting_tool.last_rect().width(), expected_rect.width(), 1);
+  EXPECT_NEAR(counting_tool.last_rect().height(), expected_rect.height(), 1);
+}
+
 IN_PROC_BROWSER_TEST_F(SelectionOverlayPromptBrowserTest,
                        SuggestionsCachedPerRegionAndRefetchedOnAdjust) {
   tabs::TabInterface* tab = CreateAndActivateTab(GetSimpleTestUrl());
@@ -1115,6 +1445,95 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayPromptBrowserTest,
     EXPECT_NE(listener.actions()[0]->id, region1_action_id);
     EXPECT_EQ(counting_tool.request_count(), 3);
   }
+}
+
+namespace {
+
+class FakeSuggestionService : public ::selection::SuggestionService {
+ public:
+  explicit FakeSuggestionService(tabs::TabInterface* tab)
+      : ::selection::SuggestionService(tab,
+                                       /*remote_model_executor=*/nullptr,
+                                       /*google_groups_manager=*/nullptr) {}
+  ~FakeSuggestionService() override = default;
+
+  void RequestSuggestions(::selection::AreaOfInterest processed_area,
+                          ::selection::SuggestionsCallback callback) override {
+    pending_callbacks_.push_back(std::move(callback));
+  }
+
+  size_t pending_request_count() const { return pending_callbacks_.size(); }
+
+  void CompleteRequest(
+      size_t index,
+      std::vector<std::unique_ptr<::selection::Suggestion>> suggestions) {
+    std::move(pending_callbacks_[index])
+        .Run(std::move(suggestions), ::selection::FeedbackZipBuilder());
+  }
+
+ private:
+  std::vector<::selection::SuggestionsCallback> pending_callbacks_;
+};
+
+}  // namespace
+
+IN_PROC_BROWSER_TEST_F(SelectionOverlayPromptBrowserTest,
+                       SuggestionsShownMetricNotRecordedForInactiveRegion) {
+  base::HistogramTester histogram_tester;
+  FakeSuggestionService* fake_service = nullptr;
+  ui::UserDataFactory::ScopedOverride override_subscription =
+      tabs::TabFeatures::GetUserDataFactoryForTesting().AddOverrideForTesting(
+          base::BindLambdaForTesting([&](tabs::TabInterface& tab) {
+            auto service = std::make_unique<FakeSuggestionService>(&tab);
+            fake_service = service.get();
+            return service;
+          }));
+
+  tabs::TabInterface* const tab = CreateAndActivateTab(GetSimpleTestUrl());
+  ASSERT_TRUE(fake_service);
+
+  SelectionOverlayController* const controller =
+      SelectionOverlayController::FromTabWebContents(tab->GetContents());
+  ASSERT_TRUE(controller);
+  controller->Show(/*options=*/nullptr,
+                   ::selection::EntryPoint::kKeyboardShortcut);
+  ASSERT_OK(RunUntilEqual(
+      [&]() { return controller->state(); },
+      SelectionOverlayController::State::kOverlay,
+      "Timeout waiting for SelectionOverlayController state to be kOverlay"));
+
+  selection::SelectionOverlayPageHandler* const handler =
+      static_cast<selection::SelectionOverlayPageHandler*>(controller);
+
+  // Select Region 1 and wait for the overlay WebUI to request suggestions;
+  // FakeSuggestionService holds the request in flight.
+  const base::UnguessableToken region1_id = base::UnguessableToken::Create();
+  handler->AdjustRegion(
+      selection::SelectedRegion::New(
+          region1_id,
+          selection::RegionShape::NewRect(gfx::RectF(0.2f, 0.2f, 0.2f, 0.2f))),
+      /*is_using_keyboard=*/false);
+  ASSERT_TRUE(base::test::RunUntil(
+      [&]() { return fake_service->pending_request_count() == 1u; }));
+
+  // Select a different Region 2 before Region 1's suggestions arrive.
+  const base::UnguessableToken region2_id = base::UnguessableToken::Create();
+  handler->AdjustRegion(
+      selection::SelectedRegion::New(
+          region2_id,
+          selection::RegionShape::NewRect(gfx::RectF(0.5f, 0.5f, 0.2f, 0.2f))),
+      /*is_using_keyboard=*/false);
+
+  // Now Region 1's suggestions arrive while Region 2 is active.
+  std::vector<std::unique_ptr<::selection::Suggestion>> suggestions;
+  suggestions.push_back(
+      std::make_unique<SelectionSuggestion>(*tab, u"Action 1", "Prompt"));
+  fake_service->CompleteRequest(0, std::move(suggestions));
+
+  histogram_tester.ExpectTotalCount(
+      "SmartSelection.Suggestions.TotalShownCount", 0);
+  histogram_tester.ExpectTotalCount(
+      "SmartSelection.Suggestions.GeminiInChromeShownCount", 0);
 }
 
 namespace {
@@ -1238,6 +1657,7 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayPromptBrowserTest,
                        HandoffDismissesOverlay) {
   // The panel stays closed: a page session started with the panel open is
   // handed to the panel and then outlives a hand-off.
+  base::HistogramTester histogram_tester;
   tabs::TabInterface* tab = CreateAndActivateTab(GetSimpleTestUrl());
 
   auto* suggestion_service = ::selection::SuggestionService::From(tab);
@@ -1265,6 +1685,19 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayPromptBrowserTest,
       ->ExecuteSuggestedAction(action_id,
                                mojo::GenericPendingAssociatedReceiver());
   EXPECT_EQ(controller->GetSelectedRegionCount(), 0u);
+  histogram_tester.ExpectUniqueSample(
+      "SmartSelection.Selection.Outcome",
+      ::selection::SelectionOutcome::kSpatialSelectionCompleted, 1);
+  histogram_tester.ExpectUniqueSample(
+      "SmartSelection.Suggestions.TotalShownCount", 1, 1);
+  histogram_tester.ExpectUniqueSample(
+      "SmartSelection.Suggestions.GeminiInChromeShownCount", 1, 1);
+  histogram_tester.ExpectUniqueSample(
+      "SmartSelection.Suggestions.AcceptedSuggestionType",
+      optimization_guide::proto::SMART_SELECTION_TOOL_GEMINI_IN_CHROME, 1);
+  histogram_tester.ExpectUniqueSample(
+      "SmartSelection.Submission.Outcome",
+      ::selection::SubmissionOutcome::kSuggestionAccepted, 1);
 }
 
 IN_PROC_BROWSER_TEST_F(SelectionOverlayPromptBrowserTest,
@@ -1623,6 +2056,42 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayBrowserTest,
 
   EXPECT_EQ(controller->state(), SelectionOverlayController::State::kOverlay);
   EXPECT_EQ(tabs->GetTabCount(), initial_tab_count);
+}
+
+// Backgrounding the tab while the overlay WebUI is starting must not crash
+// when the WebUI binds, and the overlay initialized in the background (with its
+// blur) must show again when the tab comes back.
+IN_PROC_BROWSER_TEST_F(SelectionOverlayBrowserTest,
+                       BackgroundedWhileStartingWebUI) {
+  tabs::TabInterface* other_tab = CreateAndActivateTab(GetSimpleTestUrl());
+  tabs::TabInterface* tab = CreateAndActivateTab(GetSimpleTestUrl());
+  auto* controller =
+      SelectionOverlayController::FromTabWebContents(tab->GetContents());
+  ASSERT_TRUE(controller);
+
+  controller->Show(/*options=*/nullptr,
+                   ::selection::EntryPoint::kKeyboardShortcut);
+  ASSERT_OK(RunUntilEqual([&]() { return controller->state(); },
+                          SelectionOverlayController::State::kStartingWebUI,
+                          "Timeout waiting for kStartingWebUI"));
+
+  // The WebUI binds and initializes while the tab is in the background.
+  GetTabListInterface()->ActivateTab(other_tab->GetHandle());
+  ASSERT_OK(RunUntilEqual([&]() { return controller->state(); },
+                          SelectionOverlayController::State::kBackground,
+                          "Timeout waiting for kBackground"));
+  ASSERT_OK(RunUntilEqual(
+      [&]() { return controller->backgrounded_state_for_testing(); },
+      SelectionOverlayController::State::kOverlay,
+      "Timeout waiting for the overlay to initialize in the background"));
+
+  GetTabListInterface()->ActivateTab(tab->GetHandle());
+  ASSERT_OK(RunUntilEqual([&]() { return controller->state(); },
+                          SelectionOverlayController::State::kOverlay,
+                          "Timeout waiting for kOverlay"));
+  ASSERT_TRUE(controller->GetOverlayViewForTesting());
+  EXPECT_TRUE(controller->GetOverlayViewForTesting()->GetVisible());
+  EXPECT_TRUE(controller->GetLensOverlayBlurLayerDelegateForTesting());
 }
 
 }  // namespace glic

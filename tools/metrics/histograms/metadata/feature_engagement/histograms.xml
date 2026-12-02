@@ -249,6 +249,9 @@ chromium-metrics-reviews@google.com.
       summary="Sharing links with highlighted text"/>
   <variant name="IPH_Dictation"
       summary="Dictation IPH shown next to a focused text field"/>
+  <variant name="IPH_DictationHotkey"
+      summary="Dictation keyboard shortcut IPH shown after the user has
+               invoked Dictation a couple of times"/>
   <variant name="IPH_DiscardRing" summary="Discard ring for tabs"/>
   <variant name="IPH_DownloadEsbPromo" summary="download ESB promo"/>
   <variant name="IPH_DownloadHome" summary="download home"/>
@@ -357,8 +360,6 @@ chromium-metrics-reviews@google.com.
   <variant name="IPH_HighEfficiencyInfoMode" summary="High efficiency info"/>
   <variant name="IPH_HighEfficiencyMode"
       summary="encourages users to turn on high efficiency mode"/>
-  <variant name="IPH_HistorySearch"
-      summary="Prompting users to try history search powered by AI."/>
   <variant name="IPH_HomeCustomizationMenu"
       summary="Home customization menu entrypoint on the NTP"/>
   <variant name="IPH_IdentityDisc" summary="Identity Disc"/>
@@ -722,8 +723,6 @@ chromium-metrics-reviews@google.com.
   <variant name="IPH_RestoreTabsOnFRE"
       summary="the in product help sheet to let users know they can restore
                tabs from other synced devices on a fresh Chrome install"/>
-  <variant name="IPH_ResumptionRail"
-      summary="educating users about the Resumption Rail feature entrypoint"/>
   <variant name="IPH_RtlGestureNavigation"
       summary="the in product help dialog to educate users on how to do
                gesture navigation in RTL mode."/>
@@ -799,6 +798,9 @@ chromium-metrics-reviews@google.com.
   <variant name="IPH_TabGroupShareVersionUpdate"
       summary="notifying users that updating Chrome regains access to shared
                tab groups"/>
+  <variant name="IPH_TabGroupsNonGroupFocusingFeature"
+      summary="suggesting that the user group related tabs while in non-group
+               focus mode"/>
   <variant name="IPH_TabGroupsQuicklyComparePages"
       summary="(obsolete) long pressing a link to open in a tab group"/>
   <variant name="IPH_TabGroupsRemoteGroup"

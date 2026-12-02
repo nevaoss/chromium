@@ -16,6 +16,7 @@
 #include "base/android/jni_weak_ref.h"
 #include "base/android/token_android.h"
 #include "base/check.h"
+#include "base/check_is_test.h"
 #include "base/check_op.h"
 #include "base/feature.h"
 #include "base/feature_list.h"
@@ -171,10 +172,6 @@ void TabModelJniBridge::TabAddedToModel(TabAndroid* tab) {
   } else if (GetProfile()->IsEnterpriseIsolatedModeProfile()) {
     UMA_HISTOGRAM_COUNTS_100("Tab.Count.Isolated", GetTabCount());
   }
-}
-
-TabAndroid* TabModelJniBridge::DuplicateTab(JNIEnv* env, TabAndroid* tab) {
-  return static_cast<TabAndroid*>(DuplicateTab(tab));
 }
 
 void TabModelJniBridge::MoveTabToWindowForTesting(
@@ -480,6 +477,15 @@ void TabModelJniBridge::BroadcastSessionRestoreComplete() {
     return;
   }
 
+  if (has_scheduled_restored_tabs_) {
+    // Browser tests that manually call BroadcastSessionRestoreComplete() can
+    // race with DeferredStartupHandler running
+    // ChromeTabbedActivity.onDeferredStartup(), which invokes
+    // BroadcastSessionRestoreComplete() a second time.
+    CHECK_IS_TEST();
+    return;
+  }
+
   TabModel::BroadcastSessionRestoreComplete();
 
   // On Desktop platforms, SessionRestoreDelegate explicitly schedules
@@ -516,6 +522,7 @@ void TabModelJniBridge::BroadcastSessionRestoreComplete() {
     }
 
     if (!background_tabs.empty()) {
+      has_scheduled_restored_tabs_ = true;
       performance_manager::policies::ScheduleLoadForRestoredTabs(
           std::move(background_tabs));
     }
@@ -650,15 +657,16 @@ tabs::TabInterface* TabModelJniBridge::DuplicateTab(tabs::TabHandle tab) {
   return DuplicateTab(tab_android);
 }
 
-tabs::TabInterface* TabModelJniBridge::DuplicateTab(TabAndroid* tab) {
+TabAndroid* TabModelJniBridge::DuplicateTab(TabAndroid* tab) {
   WebContents* web_contents = tab ? tab->web_contents() : nullptr;
   if (!web_contents) {
     return nullptr;
   }
 
   std::unique_ptr<WebContents> cloned_web_contents = web_contents->Clone();
-  return CreateTab(tab, std::move(cloned_web_contents), /* index= */ -1,
-                   TabLaunchType::FROM_TAB_LIST_INTERFACE, tab->IsPinned());
+  return static_cast<TabAndroid*>(
+      CreateTab(tab, std::move(cloned_web_contents), /* index= */ -1,
+                TabLaunchType::FROM_TAB_LIST_INTERFACE, tab->IsPinned()));
 }
 
 tabs::TabInterface* TabModelJniBridge::GetTab(int index) {
@@ -666,18 +674,13 @@ tabs::TabInterface* TabModelJniBridge::GetTab(int index) {
 }
 
 int TabModelJniBridge::GetIndexOfTab(tabs::TabHandle tab) {
-  tabs::TabInterface* tab_interface = tab.Get();
-  if (!tab_interface) {
+  TabAndroid* tab_android = TabAndroid::FromTabHandle(tab);
+  if (!tab_android) {
     return tab_list::kNoTabIndex;
   }
-  int count = GetTabCount();
-  for (int i = 0; i < count; ++i) {
-    if (GetTabAt(i) == tab_interface) {
-      return i;
-    }
-  }
-
-  return tab_list::kNoTabIndex;
+  JNIEnv* env = AttachCurrentThread();
+  return Java_TabModelJniBridge_getIndexOfTab(env, java_object_.get(env),
+                                              tab_android);
 }
 
 void TabModelJniBridge::HighlightTabs(tabs::TabHandle tab_to_activate,

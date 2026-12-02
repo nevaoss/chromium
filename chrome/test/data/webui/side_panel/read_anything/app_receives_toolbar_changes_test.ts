@@ -423,28 +423,6 @@ suite('AppReceivesToolbarChanges', () => {
         assertEquals('', app.$.container.style.paddingTop);
       });
 
-  suite('with line focus disabled', () => {
-    setup(async () => {
-      const result = await setupAppTestEnvironment({lineFocusEnabled: false});
-      app = result.app;
-      visualBrowserProxy = result.visualBrowserProxy;
-    });
-
-    test('line focus change does nothing', async () => {
-      const lineFocus = app.$.lineFocus;
-      assertTrue(!!lineFocus);
-
-      emitEvent(
-          app, ToolbarEvent.LINE_FOCUS_STYLE,
-          {detail: {data: LineFocusStyle.UNDERLINE}});
-      await microtasksFinished();
-      assertEquals(
-          '',
-          window.getComputedStyle(lineFocus).getPropertyValue(
-              '--line-focus-display'));
-    });
-  });
-
   test('font size change updates line focus line height', async () => {
     app.updateContent();
     emitEvent(app, ToolbarEvent.LINE_FOCUS_TOGGLE, {detail: {data: true}});
@@ -1112,6 +1090,20 @@ suite('AppReceivesToolbarChanges', () => {
 
       assertEquals(
           1, visualBrowserProxy.getCallCount('onTranslationRequested'));
+    });
+
+    test('send feedback requested', () => {
+      contentBrowserProxy.sendFeedbackEnabled = true;
+      emitEvent(app, ToolbarEvent.SEND_FEEDBACK);
+
+      assertEquals(1, contentBrowserProxy.getCallCount('onSendFeedback'));
+    });
+
+    test('send feedback ignored when flag disabled', () => {
+      contentBrowserProxy.sendFeedbackEnabled = false;
+      emitEvent(app, ToolbarEvent.SEND_FEEDBACK);
+
+      assertEquals(0, contentBrowserProxy.getCallCount('onSendFeedback'));
     });
   });
 });

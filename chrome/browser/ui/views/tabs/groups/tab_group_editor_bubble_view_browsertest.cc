@@ -44,7 +44,6 @@
 #include "content/public/browser/web_contents.h"
 #include "content/public/test/browser_test.h"
 #include "ui/base/l10n/l10n_util.h"
-#include "ui/base/window_open_disposition.h"
 #include "ui/events/event.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/views/bubble/bubble_border.h"
@@ -78,8 +77,9 @@ class TabGroupEditorBubbleViewDialogBrowserTest : public DialogBrowserTest {
  public:
   TabGroupEditorBubbleViewDialogBrowserTest() {
     scoped_feature_list_.InitWithFeatures(
-        {}, {data_sharing::features::kDataSharingFeature,
-             data_sharing::features::kDataSharingJoinOnly});
+        {features::kTabGroupsFocusing, features::kNonGroupFocus},
+        {data_sharing::features::kDataSharingFeature,
+         data_sharing::features::kDataSharingJoinOnly});
   }
 
  protected:
@@ -815,7 +815,7 @@ IN_PROC_BROWSER_TEST_F(TabGroupEditorBubbleViewDialogBrowserTest,
 IN_PROC_BROWSER_TEST_F(TabGroupEditorBubbleViewDialogBrowserTest,
                        EphemeralGroup_ShowsOnlyNameColorAndButtons) {
   tab_groups::TabGroupId ephemeral_group =
-      browser()->GetTabStripModel()->AddToNewGroup({0}, /*is_ephemeral=*/true);
+      browser()->GetTabStripModel()->EnterFocusMode({0});
   browser()->GetTabStripModel()->OpenTabGroupEditor(ephemeral_group);
 
   views::Widget* editor_bubble = WaitForAndGetEditorBubbleWidget();
@@ -864,7 +864,7 @@ IN_PROC_BROWSER_TEST_F(TabGroupEditorBubbleViewDialogBrowserTest,
 IN_PROC_BROWSER_TEST_F(TabGroupEditorBubbleViewDialogBrowserTest,
                        EphemeralGroup_CancelDiscardsChanges) {
   tab_groups::TabGroupId ephemeral_group =
-      browser()->GetTabStripModel()->AddToNewGroup({0}, /*is_ephemeral=*/true);
+      browser()->GetTabStripModel()->EnterFocusMode({0});
   browser()->GetTabStripModel()->OpenTabGroupEditor(ephemeral_group);
 
   views::Widget* editor_bubble = WaitForAndGetEditorBubbleWidget();
@@ -904,7 +904,7 @@ IN_PROC_BROWSER_TEST_F(TabGroupEditorBubbleViewDialogBrowserTest,
 IN_PROC_BROWSER_TEST_F(TabGroupEditorBubbleViewDialogBrowserTest,
                        EphemeralGroup_CreatePromotesGroupAndAppliesChanges) {
   tab_groups::TabGroupId ephemeral_group =
-      browser()->GetTabStripModel()->AddToNewGroup({0}, /*is_ephemeral=*/true);
+      browser()->GetTabStripModel()->EnterFocusMode({0});
   browser()->GetTabStripModel()->OpenTabGroupEditor(ephemeral_group);
 
   views::Widget* editor_bubble = WaitForAndGetEditorBubbleWidget();
@@ -917,6 +917,18 @@ IN_PROC_BROWSER_TEST_F(TabGroupEditorBubbleViewDialogBrowserTest,
   ASSERT_NE(nullptr, title_field);
 
   title_field->InsertOrReplaceText(u"Promoted Title");
+
+  class PromotionTitleObserver : public TabStripModelObserver {
+   public:
+    explicit PromotionTitleObserver(TabGroupModel* model) : model_(model) {}
+    void OnTabGroupPromoted(const tab_groups::TabGroupId& group_id) override {
+      title_at_promotion =
+          model_->GetTabGroup(group_id)->visual_data()->title();
+    }
+    raw_ptr<TabGroupModel> model_;
+    std::optional<std::u16string> title_at_promotion;
+  } observer(group_model());
+  browser()->GetTabStripModel()->AddObserver(&observer);
 
   views::View* contents_view = editor_bubble->widget_delegate()
                                    ->AsBubbleDialogDelegate()
@@ -932,8 +944,11 @@ IN_PROC_BROWSER_TEST_F(TabGroupEditorBubbleViewDialogBrowserTest,
                                 gfx::PointF(), base::TimeTicks(), 0, 0);
   views::test::ButtonTestApi(create_button).NotifyClick(released_event);
 
+  browser()->GetTabStripModel()->RemoveObserver(&observer);
+
   EXPECT_FALSE(
       browser()->GetTabStripModel()->IsEphemeralTabGroup(ephemeral_group));
+  EXPECT_EQ(observer.title_at_promotion, u"Promoted Title");
   EXPECT_EQ(group_model()->GetTabGroup(ephemeral_group)->visual_data()->title(),
             u"Promoted Title");
 }

@@ -86,8 +86,8 @@
 #include "third_party/blink/public/common/features.h"
 #include "third_party/blink/public/common/renderer_preferences/renderer_preferences.h"
 #include "third_party/blink/public/common/web_preferences/web_preferences.h"
+#include "ui/base/mojom/window_open_disposition.mojom.h"
 #include "ui/base/mojom/window_show_state.mojom.h"
-#include "ui/base/window_open_disposition.h"
 #include "url/gurl.h"
 #include "url/url_constants.h"
 
@@ -641,7 +641,7 @@ IN_PROC_BROWSER_TEST_F(InitialWebUINavigationBrowserTest,
 
     base::TimeTicks t1 = base::TimeTicks::Now();
     manager->OnBrowserWindowFirstPresentation(t1);
-    manager->GetMetricsDispatcher()->OnFirstPaint(t1 + base::Milliseconds(50));
+    manager->GetMetricsDispatcher().OnFirstPaint(t1 + base::Milliseconds(50));
   }
 
   AddBlankTabAndShow(new_browser);
@@ -705,7 +705,7 @@ IN_PROC_BROWSER_TEST_F(InitialWebUIWindowCreationSourceBrowserTest,
                        MoveTabsToNewWindow) {
   ASSERT_TRUE(ui_test_utils::NavigateToURLWithDisposition(
       browser(), GURL(url::kAboutBlankURL),
-      WindowOpenDisposition::kNewForegroundTab,
+      ui::mojom::WindowOpenDisposition::kNewForegroundTab,
       ui_test_utils::BROWSER_TEST_WAIT_FOR_LOAD_STOP));
   ASSERT_EQ(browser()->tab_strip_model()->count(), 2);
 
@@ -755,7 +755,8 @@ IN_PROC_BROWSER_TEST_F(InitialWebUIWindowCreationSourceBrowserTest,
 IN_PROC_BROWSER_TEST_F(InitialWebUIWindowCreationSourceBrowserTest,
                        Navigation) {
   ASSERT_TRUE(ui_test_utils::NavigateToURLWithDisposition(
-      browser(), GURL(url::kAboutBlankURL), WindowOpenDisposition::kNewWindow,
+      browser(), GURL(url::kAboutBlankURL),
+      ui::mojom::WindowOpenDisposition::kNewWindow,
       ui_test_utils::BROWSER_TEST_WAIT_FOR_BROWSER |
           ui_test_utils::BROWSER_TEST_WAIT_FOR_LOAD_STOP));
 
@@ -1095,7 +1096,7 @@ IN_PROC_BROWSER_TEST_F(InitialWebUIMinimizedWindowBrowserTest,
   if (auto* manager = InitialWebUIWindowMetricsManager::From(new_browser)) {
     base::TimeTicks t1 = base::TimeTicks::Now();
     manager->OnBrowserWindowFirstPresentation(t1);
-    manager->GetMetricsDispatcher()->OnFirstPaint(t1 + base::Milliseconds(50));
+    manager->GetMetricsDispatcher().OnFirstPaint(t1 + base::Milliseconds(50));
   }
 
   // Verify ShowRequestedToFirstPaint was not recorded.
@@ -1156,7 +1157,7 @@ IN_PROC_BROWSER_TEST_F(InitialWebUIMinimizedWindowBrowserTest,
           InitialWebUIWindowMetricsManager::From(restored_browser)) {
     base::TimeTicks t1 = base::TimeTicks::Now();
     manager->OnBrowserWindowFirstPresentation(t1);
-    manager->GetMetricsDispatcher()->OnFirstPaint(t1 + base::Milliseconds(50));
+    manager->GetMetricsDispatcher().OnFirstPaint(t1 + base::Milliseconds(50));
   }
 
   // Verify no metrics were recorded, since it is treated as startup as we
@@ -1249,8 +1250,8 @@ IN_PROC_BROWSER_TEST_F(InitialWebUISameStartupPopupBrowserTest,
   normal_manager->OnBrowserWindowShowRequested(t0);
   normal_manager->OnBrowserWindowFirstPresentation(t0 +
                                                    base::Milliseconds(100));
-  normal_manager->GetMetricsDispatcher()->OnFirstPaint(t0 +
-                                                       base::Milliseconds(150));
+  normal_manager->GetMetricsDispatcher().OnFirstPaint(t0 +
+                                                      base::Milliseconds(150));
 
   // Verify histograms.
   // We expect all startup metrics to be recorded from the normal window.

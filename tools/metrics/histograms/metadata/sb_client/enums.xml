@@ -289,7 +289,7 @@ chromium-metrics-reviews@google.com.
   <int value="4" label="Referring app found, referring WebAPK found"/>
 </enum>
 
-<!-- LINT.ThenChange(//components/safe_browsing/core/browser/referring_app_info.h:GetReferringAppInfoResult) -->
+<!-- LINT.ThenChange(//components/safe_browsing/core/browser/referring_app_info/referring_app_info.h:GetReferringAppInfoResult) -->
 
 <enum name="SBClientDetectionClassifyThresholdsResult">
   <int value="0" label="Success"/>
@@ -461,6 +461,27 @@ chromium-metrics-reviews@google.com.
 </enum>
 
 <!-- LINT.ThenChange(//components/safe_browsing/content/browser/client_side_detection_host.h:ClassificationVisibility) -->
+
+<!-- LINT.IfChange(SBClientPhishingDelayedForceRequestPingEvent) -->
+
+<enum name="SBClientPhishingDelayedForceRequestPingEvent">
+  <int value="0" label="Scheduled"/>
+  <int value="1" label="Started"/>
+  <int value="2" label="Cancelled"/>
+  <int value="3" label="Sent"/>
+  <int value="4" label="Skipped (URL changed since the first ping)"/>
+</enum>
+
+<!-- LINT.ThenChange(//components/safe_browsing/core/common/client_side_detection_enums.h:DelayedForceRequestPingEvent) -->
+
+<!-- LINT.IfChange(SBClientPhishingForceRequestPingOrder) -->
+
+<enum name="SBClientPhishingForceRequestPingOrder">
+  <int value="0" label="First ping (immediate)"/>
+  <int value="1" label="Second ping (delayed)"/>
+</enum>
+
+<!-- LINT.ThenChange(//components/safe_browsing/core/common/client_side_detection_enums.h:ForceRequestPingOrder) -->
 
 <enum name="SBClientPhishingScorerCreationStatus">
   <int value="0" label="SUCCESS"/>

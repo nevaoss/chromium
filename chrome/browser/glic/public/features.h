@@ -67,6 +67,7 @@ BASE_DECLARE_FEATURE_PARAM(std::string,
                            kGlicSelectionOverlayDogfoodFeedbackUrl);
 BASE_DECLARE_FEATURE(kGlicSelectionSuggestions);
 BASE_DECLARE_FEATURE_PARAM(std::string, kGlicSelectionSuggestionsCapabilities);
+BASE_DECLARE_FEATURE(kQuickAnswersSelectionSuggestions);
 
 BASE_DECLARE_FEATURE(kGlicSelectionSmallChip);
 extern const base::FeatureParam<bool> kGlicSelectionSmallChipOnTop;
@@ -212,6 +213,11 @@ BASE_DECLARE_FEATURE(kGeicActuation);
 // can be rolled out separately.
 BASE_DECLARE_FEATURE(kGeicSsr);
 
+// Prompts the user to relaunch Chrome when the Glic provider configuration
+// (e.g. the `GeminiEnterpriseUrl` policy) changes mid-session. Requires
+// `kGeic`.
+BASE_DECLARE_FEATURE(kGeicProviderChangePrompt);
+
 BASE_DECLARE_FEATURE(kGlicMarketingAutoOpen);
 extern const base::FeatureParam<std::string> kGlicMarketingUrlAllowlist;
 extern const base::FeatureParam<int> kGlicMarketingAutoOpenMaxCount;
@@ -276,6 +282,8 @@ BASE_DECLARE_FEATURE(kGlicActivityHub);
 // Uses the updated copy and title layout for the Glic experimental triggering
 // OS notification. Kill switch: when disabled, the original strings are shown.
 BASE_DECLARE_FEATURE(kGlicExperimentalTriggeringOsNotificationUpdatedStrings);
+
+BASE_DECLARE_FEATURE(kGlicWhatsNewLuminous);
 }  // namespace features
 
 #endif  // CHROME_BROWSER_GLIC_PUBLIC_FEATURES_H_

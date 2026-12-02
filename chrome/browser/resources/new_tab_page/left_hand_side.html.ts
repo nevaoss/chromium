@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-import {html} from '//resources/lit/v3_0/lit.rollup.js';
+import {html} from 'chrome://resources/lit/v3_0/lit.rollup.js';
 
 import type {LeftHandSideElement} from './left_hand_side.js';
 
@@ -18,7 +18,7 @@ export function getHtml(this: LeftHandSideElement) {
       : ''}
   <ntp-iframe id="expanded"
       class="${this.isExpandedReady_ ? 'ready' : ''}"
-      allow="unbounded-element"
+      allow="clipboard-write; unbounded-element"
       style="${this.enableThreadsRailHybrid_
                  ? `width: ${this.expandedWidth_}px;`
                  : ''}"

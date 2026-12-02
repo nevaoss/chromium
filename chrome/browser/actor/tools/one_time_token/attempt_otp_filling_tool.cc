@@ -71,6 +71,22 @@ const char* PredictedOtpTypeToString(
   NOTREACHED();
 }
 
+autofill::ActorOneTimeTokenFillingService::PredictedOtpType
+ToServicePredictedOtpType(AttemptOtpFillingToolRequest::OtpType type) {
+  using enum autofill::ActorOneTimeTokenFillingService::PredictedOtpType;
+  switch (type) {
+    case AttemptOtpFillingToolRequest::OtpType::kUnknown:
+      return kUnknown;
+    case AttemptOtpFillingToolRequest::OtpType::kSms:
+      return kSms;
+    case AttemptOtpFillingToolRequest::OtpType::kEmail:
+      return kEmail;
+    case AttemptOtpFillingToolRequest::OtpType::kAuthenticatorApp:
+      return kAuthenticatorApp;
+  }
+  NOTREACHED();
+}
+
 const char* ConsentStateToString(one_time_tokens::ConsentState state) {
   switch (state) {
     case one_time_tokens::ConsentState::kUndefined:
@@ -154,12 +170,23 @@ AttemptOtpFillingTool::AttemptOtpFillingTool(
   CHECK(actor_login_flow_verifier_);
 }
 
-AttemptOtpFillingTool::~AttemptOtpFillingTool() = default;
+AttemptOtpFillingTool::~AttemptOtpFillingTool() {
+  if (!pending_cancellation_event_) {
+    return;
+  }
+  RecordAttemptOtpFillingEvent(*pending_cancellation_event_);
+  if (*pending_cancellation_event_ ==
+      AttemptOtpFillingToolEvent::kCancelledDuringOptInCard) {
+    RecordGmailOtpOptInCardInteraction(
+        GmailOtpOptInCardInteraction::kCancelled);
+  } else if (*pending_cancellation_event_ ==
+             AttemptOtpFillingToolEvent::kCancelledDuringConfirmationDialog) {
+    RecordGmailOtpConfirmationDialogInteraction(
+        GmailOtpConfirmationDialogInteraction::kCancelled);
+  }
+}
 
 void AttemptOtpFillingTool::Validate(ToolCallback callback) {
-  RecordAttemptOtpFillingEvent(
-      AttemptOtpFillingToolEvent::kStartFillingAttempt);
-
   if (!GetMockOtpValue().empty()) {
     LogJournalEvent("AttemptOtpFillingTool::Validate",
                     JournalDetailsBuilder()
@@ -191,6 +218,8 @@ void AttemptOtpFillingTool::Validate(ToolCallback callback) {
           .Add("within_cool_off_period", within_cool_off_period)
           .Build());
 
+  pending_cancellation_event_ =
+      AttemptOtpFillingToolEvent::kCancelledDuringConsentFetch;
   tool_delegate()
       .GetActorOneTimeTokenFillingService()
       .FetchUserDataProcessingConsent(base::BindOnce(
@@ -205,6 +234,9 @@ void AttemptOtpFillingTool::OnUserDataProcessingConsentFetched(
     bool within_cool_off_period,
     std::optional<one_time_tokens::UserDataProcessingConsentStates>
         consent_states) {
+  // The awaited step has finished; see `pending_cancellation_event_` for more
+  // details.
+  pending_cancellation_event_.reset();
   if (!consent_states.has_value()) {
     RecordAttemptOtpFillingEvent(
         AttemptOtpFillingToolEvent::
@@ -265,7 +297,8 @@ void AttemptOtpFillingTool::OnUserDataProcessingConsentFetched(
     return;
   }
 
-  RecordGmailOtpOptInCardInteraction(GmailOtpOptInCardInteraction::kShowCard);
+  pending_cancellation_event_ =
+      AttemptOtpFillingToolEvent::kCancelledDuringOptInCard;
   tool_delegate().RequestToShowGmailOtpOptInDialog(
       base::BindOnce(&AttemptOtpFillingTool::OnGmailOtpOptInResponse,
                      weak_factory_.GetWeakPtr(), std::move(callback)));
@@ -274,6 +307,9 @@ void AttemptOtpFillingTool::OnUserDataProcessingConsentFetched(
 void AttemptOtpFillingTool::OnGmailOtpOptInResponse(
     ToolCallback callback,
     webui::mojom::GmailOtpOptInResultPtr response) {
+  // The awaited step has finished; see `pending_cancellation_event_` for more
+  // details.
+  pending_cancellation_event_.reset();
   if (!response || response.is_null()) {
     RecordAttemptOtpFillingEvent(
         AttemptOtpFillingToolEvent::kOptInNullResponse);
@@ -428,6 +464,9 @@ void AttemptOtpFillingTool::Invoke(ToolCallback callback) {
     LogJournalEvent(
         "AttemptOtpFillingTool::Invoke",
         JournalDetailsBuilder().Add("status", "Using mock OTP").Build());
+    // The mock path records ToolInvocation events like a real run.
+    pending_cancellation_event_ =
+        AttemptOtpFillingToolEvent::kCancelledDuringFillOtp;
     tool_delegate().GetActorOneTimeTokenFillingService().FillOtp(
         actor_surface_handle_.GetTabHandle(), trigger_field_ids_,
         std::move(mock_otp),
@@ -462,6 +501,8 @@ void AttemptOtpFillingTool::Invoke(ToolCallback callback) {
           .Add("should_use_strong_matching", should_use_strong_matching)
           .Build());
 
+  pending_cancellation_event_ =
+      AttemptOtpFillingToolEvent::kCancelledDuringLoginFlowVerification;
   actor_login_flow_verifier_->VerifyIsActorLoginFlow(
       otp_frame->GetFrameTreeNodeId(), otp_frame->GetLastCommittedOrigin(),
       main_frame_origin, context_origin, should_use_strong_matching,
@@ -478,6 +519,9 @@ void AttemptOtpFillingTool::Invoke(ToolCallback callback) {
 void AttemptOtpFillingTool::OnActorLoginFlowChecked(
     ToolCallback callback,
     ActorLoginFlowVerifier::Result result) {
+  // The awaited step has finished; see `pending_cancellation_event_` for more
+  // details.
+  pending_cancellation_event_.reset();
   RecordActorLoginFlowVerification(result);
 
   bool is_actor_login = ActorLoginFlowVerifier::IsSuccess(result);
@@ -513,9 +557,12 @@ void AttemptOtpFillingTool::OnActorLoginFlowChecked(
   LogJournalEvent(
       "AttemptOtpFillingTool::OnActorLoginFlowChecked",
       JournalDetailsBuilder().Add("status", "Calling RetrieveOtp").Build());
+  pending_cancellation_event_ =
+      AttemptOtpFillingToolEvent::kCancelledDuringOtpRetrieval;
   tool_delegate().GetActorOneTimeTokenFillingService().RetrieveOtp(
       actor_surface_handle_.GetTabHandle(), otp_frame->GetLastCommittedOrigin(),
       trigger_field_ids_, is_actor_login,
+      ToServicePredictedOtpType(predicted_otp_type_),
       base::BindOnce(&AttemptOtpFillingTool::OnOtpRetrieved,
                      weak_factory_.GetWeakPtr(), std::move(callback)));
 }
@@ -524,13 +571,16 @@ void AttemptOtpFillingTool::OnOtpRetrieved(
     ToolCallback callback,
     base::expected<std::string, one_time_tokens::OneTimeTokenRetrievalError>
         result) {
+  // The awaited step has finished; see `pending_cancellation_event_` for more
+  // details.
+  pending_cancellation_event_.reset();
   LogJournalEvent(
       "AttemptOtpFillingTool::OnOtpRetrieved",
       JournalDetailsBuilder().Add("otp_received", result.has_value()).Build());
 
   if (!result.has_value()) {
-    RecordAttemptOtpFillingEvent(
-        AttemptOtpFillingToolEvent::kOtpRetrievalError);
+    AttemptOtpFillingToolEvent event =
+        AttemptOtpFillingToolEvent::kOtpRetrievalError;
     mojom::ActionResultCode code = mojom::ActionResultCode::kOtpRetrievalError;
     std::string message =
         base::StringPrintf("An error occurred during OTP retrieval: %d",
@@ -569,13 +619,22 @@ void AttemptOtpFillingTool::OnOtpRetrieved(
         code = mojom::ActionResultCode::kOtpServiceUnavailable;
         message = "OTP filling service is not available.";
         break;
+      // A sender-domain mismatch is still a timeout for the model: no OTP from
+      // an allowed sender arrived in time. Only the metric tells them apart.
+      case kGmailOtpSenderDomainMismatch:
+        event = AttemptOtpFillingToolEvent::kGmailOtpSenderDomainMismatch;
+        code = mojom::ActionResultCode::kOtpRetrievalTimeout;
+        message = "OTP retrieval timed out.";
+        break;
       case kSubscriptionExpired:
+        event = AttemptOtpFillingToolEvent::kOtpRetrievalTimeout;
         code = mojom::ActionResultCode::kOtpRetrievalTimeout;
         message = "OTP retrieval timed out.";
         break;
       default:
         break;
     }
+    RecordAttemptOtpFillingEvent(event);
     std::move(callback).Run(
         MakeResult(code, /*requires_page_stabilization=*/false, message));
     return;
@@ -605,9 +664,9 @@ void AttemptOtpFillingTool::OnOtpRetrieved(
         JournalDetailsBuilder()
             .Add("status", "Requesting to show the confirmation dialog")
             .Build());
-    RecordGmailOtpConfirmationDialogInteraction(
-        GmailOtpConfirmationDialogInteraction::kShowDialog);
     std::string otp_code = retrieved_otp;
+    pending_cancellation_event_ =
+        AttemptOtpFillingToolEvent::kCancelledDuringConfirmationDialog;
     tool_delegate().RequestToShowGmailOtpConfirmationDialog(
         otp_code,
         base::BindOnce(&AttemptOtpFillingTool::OnGmailOtpConfirmationResponse,
@@ -622,6 +681,8 @@ void AttemptOtpFillingTool::OnOtpRetrieved(
           .Add("status",
                "Calling FillOtp without showing the confirmation dialog")
           .Build());
+  pending_cancellation_event_ =
+      AttemptOtpFillingToolEvent::kCancelledDuringFillOtp;
   tool_delegate().GetActorOneTimeTokenFillingService().FillOtp(
       actor_surface_handle_.GetTabHandle(), trigger_field_ids_,
       std::move(retrieved_otp),
@@ -630,6 +691,9 @@ void AttemptOtpFillingTool::OnOtpRetrieved(
 }
 
 void AttemptOtpFillingTool::OnOtpFilled(ToolCallback callback, bool success) {
+  // The awaited step has finished; see `pending_cancellation_event_` for more
+  // details.
+  pending_cancellation_event_.reset();
   LogJournalEvent("AttemptOtpFillingTool::OnOtpFilled",
                   JournalDetailsBuilder().Add("success", success).Build());
 
@@ -687,6 +751,9 @@ void AttemptOtpFillingTool::OnGmailOtpConfirmationResponse(
     ToolCallback callback,
     std::string otp,
     webui::mojom::GmailOtpConfirmationResultPtr response) {
+  // The awaited step has finished; see `pending_cancellation_event_` for more
+  // details.
+  pending_cancellation_event_.reset();
   if (!response || response.is_null()) {
     LogJournalEvent("AttemptOtpFillingTool::OnGmailOtpConfirmationResponse",
                     JournalDetailsBuilder()
@@ -777,6 +844,8 @@ void AttemptOtpFillingTool::OnGmailOtpConfirmationResponse(
                   JournalDetailsBuilder()
                       .Add("status", "Calling FillOtp after confirmation")
                       .Build());
+  pending_cancellation_event_ =
+      AttemptOtpFillingToolEvent::kCancelledDuringFillOtp;
   tool_delegate().GetActorOneTimeTokenFillingService().FillOtp(
       actor_surface_handle_.GetTabHandle(), trigger_field_ids_, std::move(otp),
       base::BindOnce(&AttemptOtpFillingTool::OnOtpFilled,

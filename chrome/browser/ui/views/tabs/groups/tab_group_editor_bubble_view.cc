@@ -92,7 +92,6 @@
 #include "ui/base/page_transition_types.h"
 #include "ui/base/pointer/touch_ui_controller.h"
 #include "ui/base/ui_base_features.h"
-#include "ui/base/window_open_disposition.h"
 #include "ui/events/types/event_type.h"
 #include "ui/gfx/geometry/insets.h"
 #include "ui/gfx/geometry/size.h"
@@ -462,6 +461,10 @@ void TabGroupEditorBubbleView::UpdateGroup() {
   if (IsEphemeralTabGroup()) {
     return;
   }
+  UpdateGroupVisuals();
+}
+
+void TabGroupEditorBubbleView::UpdateGroupVisuals() {
   const std::optional<int> selected_element =
       color_selector_->GetSelectedElement();
   TabGroup* const tab_group =
@@ -597,8 +600,8 @@ bool TabGroupEditorBubbleView::OwnsGroup() const {
 }
 
 void TabGroupEditorBubbleView::OnEphemeralGroupPromoted() {
+  UpdateGroupVisuals();
   browser_->GetTabStripModel()->PromoteEphemeralTabGroup(group_);
-  UpdateGroup();
   OnBubbleClose();
   if (GetWidget()) {
     GetWidget()->CloseWithReason(

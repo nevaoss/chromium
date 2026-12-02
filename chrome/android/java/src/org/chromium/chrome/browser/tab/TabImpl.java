@@ -156,7 +156,9 @@ class TabImpl implements Tab, TabInternal {
     private static final LongSparseArray<TabImpl> sTabMap = new LongSparseArray<>();
 
     private static final String UMA_AUTOFILL_THIRD_PARTY_MODE_DISABLED_PROVIDER =
-            "Autofill.ThirdPartyModeDisabled.Provider";
+            "Autofill.ThirdPartyModeDisabled.Provider2";
+
+    private static boolean sLoggedAutofillProviderDoesntUseVirtualStructureMetric;
 
     /**
      * A pref from //components/autofill/core/common/autofill_prefs.h which allows the use of
@@ -2537,6 +2539,7 @@ class TabImpl implements Tab, TabInternal {
 
     @CalledByNative
     void clearNativePtr() {
+        ThreadUtils.assertOnUiThread();
         assert mNativeTabAndroid != 0;
         var oldValue = sTabMap.get(mNativeTabAndroid);
         sTabMap.remove(mNativeTabAndroid);
@@ -2546,6 +2549,7 @@ class TabImpl implements Tab, TabInternal {
 
     @CalledByNative
     private void setNativePtr(long nativePtr) {
+        ThreadUtils.assertOnUiThread();
         assert nativePtr != 0;
         assert mNativeTabAndroid == 0;
         assert sTabMap.get(nativePtr) == null;
@@ -2568,6 +2572,7 @@ class TabImpl implements Tab, TabInternal {
      */
     @CalledByNative
     private static @Nullable TabImpl getJavaObject(long nativePtr) {
+        ThreadUtils.assertOnUiThread();
         return sTabMap.get(nativePtr);
     }
 
@@ -3038,6 +3043,10 @@ class TabImpl implements Tab, TabInternal {
     }
 
     private void maybeLogAutofillProviderDoesntUseVirtualStructureMetric() {
+        if (sLoggedAutofillProviderDoesntUseVirtualStructureMetric || providesAutofillStructure()) {
+            return;
+        }
+        sLoggedAutofillProviderDoesntUseVirtualStructureMetric = true;
 
         AutofillManager manager =
                 ContextUtils.getApplicationContext().getSystemService(AutofillManager.class);
@@ -3162,7 +3171,6 @@ class TabImpl implements Tab, TabInternal {
     }
 
     @Override
-    @CalledByNative
     public void setTabGroupId(@Nullable Token tabGroupId) {
         assert tabGroupId == null || !tabGroupId.isZero() : "A TabGroupId token must be non-zero.";
         if (Objects.equals(mTabGroupId, tabGroupId) || isDestroyed()) return;
@@ -3174,6 +3182,13 @@ class TabImpl implements Tab, TabInternal {
         if (mNativeTabAndroid != 0) {
             TabImplJni.get().notifyTabGroupChanged(mNativeTabAndroid, tabGroupId);
         }
+    }
+
+    @CalledByNative
+    private void updateParentCollectionProperties(
+            boolean isPinned, @Nullable @JniType("std::optional<base::Token>") Token tabGroupId) {
+        setIsPinned(isPinned);
+        setTabGroupId(tabGroupId);
     }
 
     @Override
@@ -3461,7 +3476,6 @@ class TabImpl implements Tab, TabInternal {
     }
 
     @Override
-    @CalledByNative
     public void setIsPinned(boolean isPinned) {
         if (mIsPinned == isPinned || isDestroyed()) return;
         mIsPinned = isPinned;
@@ -3691,6 +3705,10 @@ class TabImpl implements Tab, TabInternal {
 
     boolean isContentViewDeferredForTesting() {
         return mIsContentViewDeferred;
+    }
+
+    static void resetAutofillProviderMetricForTesting() {
+        sLoggedAutofillProviderDoesntUseVirtualStructureMetric = false;
     }
 
     OnAttachStateChangeListener getAttachStateChangeListenerForTesting() {

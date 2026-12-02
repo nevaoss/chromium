@@ -30,6 +30,7 @@ import static org.mockito.Mockito.when;
 import android.animation.ObjectAnimator;
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.content.res.Resources;
@@ -69,6 +70,8 @@ import org.robolectric.config.ConfigurationRegistry;
 import org.robolectric.shadows.ShadowLooper;
 
 import org.chromium.base.Callback;
+import org.chromium.base.IntentUtils;
+import org.chromium.base.UnownedUserDataHost;
 import org.chromium.base.UserDataHost;
 import org.chromium.base.supplier.ObservableSuppliers;
 import org.chromium.base.supplier.OneshotSupplierImpl;
@@ -261,7 +264,6 @@ public class LocationBarMediatorUnitTest {
 
     @Captor private ArgumentCaptor<OmniboxLoadUrlParams> mOmniboxLoadUrlParamsCaptor;
     @Captor private ArgumentCaptor<Callback<Boolean>> mOnInteractionCompletedCallbackCaptor;
-    @Captor private ArgumentCaptor<Runnable> mOnPickerInteractionSucceededCallbackCaptor;
     @Captor private ArgumentCaptor<UrlBarData> mUrlBarDataCaptor;
     @Captor private ArgumentCaptor<FuseboxSessionState> mFuseboxSessionStateCaptor;
     @Captor private ArgumentCaptor<Boolean> mBooleanCaptor;
@@ -926,26 +928,6 @@ public class LocationBarMediatorUnitTest {
         mOnInteractionCompletedCallback.onResult(false);
 
         assertFalse(mSessionState.isSessionActive());
-    }
-
-    @Test
-    public void testOnPickerInteractionSucceeded_StandbyNoFocus_focusesOmnibox() {
-        verify(mFuseboxCoordinator, atLeastOnce())
-                .setOnPickerInteractionSucceededCallback(
-                        mOnPickerInteractionSucceededCallbackCaptor.capture());
-
-        var input = mSessionState.getAutocompleteInput();
-        input.setFocusReason(OmniboxFocusReason.NTP_GALLERY_CHIP_CLICKED);
-        input.setAutocompleteState(AutocompleteState.STANDBY_NO_FOCUS);
-        mMediator.beginInput(input);
-        clearInvocations(mUrlCoordinator);
-
-        // The first captured callback belongs to mMediator; setUp() also creates a tablet mediator.
-        mOnPickerInteractionSucceededCallbackCaptor.getAllValues().get(0).run();
-
-        assertAutocompleteState(AutocompleteState.ENABLED);
-        assertEquals(OmniboxFocusReason.FAKE_BOX_TAP, input.getFocusReason());
-        verify(mUrlCoordinator).requestFocus();
     }
 
     @Test
@@ -6398,5 +6380,33 @@ public class LocationBarMediatorUnitTest {
         doReturn("").when(mUrlCoordinator).getTextWithAutocomplete();
         mMediator.onUrlFocusChange(/* hasFocus= */ true);
         clearInvocations(mLocationBarLayout, mUrlCoordinator);
+    }
+
+    @Test
+    public void testShareText_plainTextPopulatesExtraText() {
+        Intent sendIntent = shareTextAndCaptureSendIntent("search query");
+
+        assertEquals(Intent.ACTION_SEND, sendIntent.getAction());
+        assertEquals("search query", sendIntent.getStringExtra(Intent.EXTRA_TEXT));
+    }
+
+    @Test
+    public void testShareText_urlTextIsForwardedVerbatim() {
+        Intent sendIntent = shareTextAndCaptureSendIntent("https://www.example.com/path");
+
+        assertEquals("https://www.example.com/path", sendIntent.getStringExtra(Intent.EXTRA_TEXT));
+    }
+
+    /** Invokes {@link LocationBarMediator#shareText} and returns the ACTION_SEND intent. */
+    private Intent shareTextAndCaptureSendIntent(String text) {
+        when(mWindowAndroid.getUnownedUserDataHost()).thenReturn(new UnownedUserDataHost());
+        mMediator.shareText(text);
+
+        ArgumentCaptor<Intent> chooserCaptor = ArgumentCaptor.forClass(Intent.class);
+        verify(mWindowAndroid).showIntent(chooserCaptor.capture(), any(), any());
+        Intent sendIntent =
+                IntentUtils.safeGetParcelableExtra(chooserCaptor.getValue(), Intent.EXTRA_INTENT);
+        assertNotNull(sendIntent);
+        return sendIntent;
     }
 }

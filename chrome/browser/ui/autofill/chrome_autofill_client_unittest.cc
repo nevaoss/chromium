@@ -19,6 +19,7 @@
 #include "base/values.h"
 #include "build/build_config.h"
 #include "chrome/browser/affiliations/affiliation_service_factory.h"
+#include "chrome/browser/autofill/autofill_entity_data_manager_factory.h"
 #include "chrome/browser/autofill/cross_tab_copy_paste_tracker_factory.h"
 #include "chrome/browser/autofill/mock_autofill_agent.h"
 #include "chrome/browser/autofill/personal_data_manager_factory.h"
@@ -39,8 +40,8 @@
 #include "components/autofill/content/browser/autofill_test_util.h"
 #include "components/autofill/content/browser/test_autofill_client_injector.h"
 #include "components/autofill/content/browser/test_autofill_driver_injector.h"
-#include "components/autofill/content/browser/test_autofill_manager_injector.h"
 #include "components/autofill/content/browser/test_content_autofill_driver.h"
+#include "components/autofill/core/browser/data_manager/autofill_ai/entity_data_manager.h"
 #include "components/autofill/core/browser/data_manager/test_personal_data_manager.h"
 #include "components/autofill/core/browser/data_model/addresses/autofill_profile.h"
 #include "components/autofill/core/browser/data_model/addresses/autofill_profile_test_api.h"
@@ -58,13 +59,17 @@
 #include "components/autofill/core/browser/test_utils/autofill_test_util.h"
 #include "components/autofill/core/browser/test_utils/entity_data_test_util.h"
 #include "components/autofill/core/browser/ui/mock_autofill_suggestion_delegate.h"
+#include "components/autofill/core/browser/webdata/autofill_ai/entity_table.h"
+#include "components/autofill/core/browser/webdata/autofill_webdata_service_test_helper.h"
 #include "components/autofill/core/common/autofill_features.h"
 #include "components/autofill/core/common/autofill_payments_features.h"
 #include "components/autofill/core/common/autofill_prefs.h"
 #include "components/autofill/core/common/autofill_test_util.h"
 #include "components/autofill/core/common/form_field_data.h"
 #include "components/autofill/core/common/unique_ids.h"
+#include "components/device_reauth/mock_device_auth_availability_checker.h"
 #include "components/feature_engagement/public/feature_constants.h"
+#include "components/password_manager/core/browser/features/password_features.h"
 #include "components/personal_context/core/personal_context_eligibility_service.h"
 #include "components/personal_context/core/personal_context_prefs.h"
 #include "components/personal_context/core/personal_context_types.h"
@@ -87,16 +92,16 @@
 #include "testing/gtest/include/gtest/gtest.h"
 #include "third_party/blink/public/common/associated_interfaces/associated_interface_provider.h"
 #include "ui/base/l10n/l10n_util.h"
-#include "ui/base/window_open_disposition.h"
+#include "ui/base/mojom/window_open_disposition.mojom.h"
 #include "url/gurl.h"
 
 #if BUILDFLAG(IS_ANDROID)
 #include "chrome/browser/ui/android/autofill/autofill_cvc_save_message_delegate.h"
 #include "chrome/browser/ui/android/autofill/autofill_save_card_bottom_sheet_bridge.h"
 #include "chrome/browser/ui/android/autofill/autofill_save_card_delegate_android.h"
+#include "chrome/browser/ui/android/autofill/autofill_snackbar_controller_impl.h"
+#include "chrome/browser/ui/android/autofill/autofill_snackbar_type.h"
 #include "chrome/browser/ui/android/autofill/email_verification_bottom_sheet_bridge.h"
-#include "chrome/browser/ui/autofill/autofill_snackbar_controller_impl.h"
-#include "chrome/browser/ui/autofill/autofill_snackbar_type.h"
 #include "chrome/browser/ui/autofill/email_verifier/email_verification_controller_test_api.h"
 #include "components/autofill/core/browser/payments/autofill_save_card_ui_info.h"
 #include "components/autofill/core/browser/ui/autofill_tapjacking_protector.h"
@@ -125,7 +130,6 @@
 #include "chrome/browser/ui/hats/mock_hats_service.h"
 #include "chrome/test/base/testing_browser_process.h"
 #include "chrome/test/base/testing_profile_manager.h"
-#include "components/autofill/core/browser/foundations/mock_autofill_manager.h"
 #include "components/tabs/public/mock_tab_interface.h"
 #include "components/tabs/public/tab_interface.h"
 #endif  //   BUILDFLAG(IS_ANDROID)
@@ -144,12 +148,13 @@ using ::testing::Field;
 using ::testing::Ge;
 using ::testing::InSequence;
 using ::testing::Le;
+using ::testing::MockFunction;
+using ::testing::NiceMock;
 using ::testing::Pair;
 using ::testing::Property;
 using ::testing::Ref;
 using ::testing::Return;
 using ::testing::ReturnRef;
-using ::testing::UnorderedElementsAre;
 
 class MockPersonalContextEligibilityService
     : public personal_context::PersonalContextEligibilityService {
@@ -589,6 +594,17 @@ TEST_F(ChromeAutofillClientTest,
   }
 }
 
+class MockContentAutofillDriver : public TestContentAutofillDriver {
+ public:
+  using TestContentAutofillDriver::TestContentAutofillDriver;
+  ~MockContentAutofillDriver() override = default;
+
+  MOCK_METHOD(void,
+              TriggerFormExtractionInAllFrames,
+              (bool, base::OnceCallback<void(bool)>),
+              (override));
+};
+
 class ChromeAutofillClientTestWithMockWindow : public ChromeAutofillClientTest {
  public:
   ChromeAutofillClientTestWithMockWindow() {
@@ -596,8 +612,8 @@ class ChromeAutofillClientTestWithMockWindow : public ChromeAutofillClientTest {
         {features::kAutofillActorMode,
          ::features::kLazyKeyedServiceInstantiation},
         {});
-    manager_injector_ =
-        std::make_unique<TestAutofillManagerInjector<MockAutofillManager>>();
+    driver_injector_ = std::make_unique<
+        TestAutofillDriverInjector<MockContentAutofillDriver>>();
   }
 
   TestingProfile::TestingFactories GetTestingFactories() const override {
@@ -638,7 +654,7 @@ class ChromeAutofillClientTestWithMockWindow : public ChromeAutofillClientTest {
   }
 
   void TearDown() override {
-    manager_injector_.reset();
+    driver_injector_.reset();
     ChromeAutofillClientTest::TearDown();
     profile_manager_.reset();
   }
@@ -714,8 +730,8 @@ class ChromeAutofillClientTestWithMockWindow : public ChromeAutofillClientTest {
                             web_contents),
         profile, mocks);
   }
-  std::unique_ptr<TestAutofillManagerInjector<MockAutofillManager>>
-      manager_injector_;
+  std::unique_ptr<TestAutofillDriverInjector<MockContentAutofillDriver>>
+      driver_injector_;
 
  private:
   TabAndWindowMocks main_mocks_;
@@ -772,7 +788,7 @@ TEST_F(ChromeAutofillClientTestWithMockWindow, OpenGeminiInSidebar) {
   client()->OpenGeminiInSidebar(u"test prompt");
 }
 
-// Tests that `OnActorTaskStateChange` calls `ReparseKnownForms` on all drivers
+// Tests that `OnActorTaskStateChange` calls `TriggerFormExtractionInAllFrames`
 // when a new task gets assigned.
 TEST_F(ChromeAutofillClientTestWithMockWindow,
        OnActorTaskStateChange_ReparseForms) {
@@ -781,8 +797,8 @@ TEST_F(ChromeAutofillClientTestWithMockWindow,
           actor::ActorKeyedService::Get(profile()));
   ASSERT_TRUE(actor_service);
 
-  MockAutofillManager* mock_manager = (*manager_injector_)[web_contents()];
-  ASSERT_TRUE(mock_manager);
+  MockContentAutofillDriver* mock_driver = (*driver_injector_)[web_contents()];
+  ASSERT_TRUE(mock_driver);
 
   actor::TaskId task_id = actor_service->CreateTaskForTesting();
   actor::ActorTask* task = actor_service->GetTask(task_id);
@@ -795,19 +811,24 @@ TEST_F(ChromeAutofillClientTestWithMockWindow,
 
   EXPECT_FALSE(client()->IsTabInActorMode());
 
-  // Verify first call (assignment) triggers `ReparseKnownForms` with actor mode
-  // already enabled.
-  EXPECT_CALL(*mock_manager, ReparseKnownForms()).WillOnce([this]() {
-    EXPECT_TRUE(client()->IsTabInActorMode());
-  });
-  actor_service->NotifyTaskStateChanged(*task);
-  testing::Mock::VerifyAndClearExpectations(mock_manager);
-  EXPECT_TRUE(client()->IsTabInActorMode());
+  MockFunction<void()> check;
+  {
+    InSequence s;
+    // First call (assignment) triggers `TriggerFormExtractionInAllFrames()`
+    // with actor mode already enabled.
+    EXPECT_CALL(*mock_driver,
+                TriggerFormExtractionInAllFrames(/*force=*/true, _))
+        .WillOnce([this]() { EXPECT_TRUE(client()->IsTabInActorMode()); });
+    EXPECT_CALL(check, Call);
+    // Second call (no new task) does not trigger
+    // `TriggerFormExtractionInAllFrames()`.
+    EXPECT_CALL(*mock_driver, TriggerFormExtractionInAllFrames).Times(0);
+  }
 
-  // Verify second call (no new task) does NOT trigger ReparseKnownForms
-  EXPECT_CALL(*mock_manager, ReparseKnownForms()).Times(0);
   actor_service->NotifyTaskStateChanged(*task);
-  testing::Mock::VerifyAndClearExpectations(mock_manager);
+  EXPECT_TRUE(client()->IsTabInActorMode());
+  check.Call();
+  actor_service->NotifyTaskStateChanged(*task);
 }
 
 #endif  //  !BUILDFLAG(IS_ANDROID)
@@ -1404,7 +1425,7 @@ TEST_F(ChromeAutofillClientTest, OpenGmailForOtps) {
   ASSERT_TRUE(delegate.last_params().has_value());
   EXPECT_EQ(delegate.last_params()->url, GURL("https://mail.google.com"));
   EXPECT_EQ(delegate.last_params()->disposition,
-            WindowOpenDisposition::kNewForegroundTab);
+            ui::mojom::WindowOpenDisposition::kNewForegroundTab);
 }
 
 TEST_F(ChromeAutofillClientTest,
@@ -1413,6 +1434,134 @@ TEST_F(ChromeAutofillClientTest,
   client()->ShowGmailOtpOptInBubble(u"user@gmail.com", future.GetCallback());
   EXPECT_FALSE(future.IsReady());
   EXPECT_EQ(future.Get(), GmailOtpOptInResult::kDiscarded);
+}
+
+class ChromeAutofillClientReauthAvailabilityTest : public testing::Test {
+ protected:
+  using CheckerFactory =
+      ChromeAutofillClient::DeviceAuthAvailabilityCheckerFactoryForTesting;
+
+  std::unique_ptr<TestingProfile> BuildProfileWithEntityDataManager() {
+    return TestingProfile::Builder()
+        .AddTestingFactory(
+            AutofillEntityDataManagerFactory::GetInstance(),
+            base::BindRepeating(
+                [](AutofillWebDataServiceTestHelper* helper,
+                   content::BrowserContext* context)
+                    -> std::unique_ptr<KeyedService> {
+                  return std::make_unique<EntityDataManager>(
+                      Profile::FromBrowserContext(context)->GetPrefs(), nullptr,
+                      nullptr, helper->autofill_webdata_service(), nullptr,
+                      nullptr, nullptr, GeoIpCountryCode("US"));
+                },
+                base::Unretained(&webdata_helper_)))
+        .Build();
+  }
+
+  void SetCanAuthenticate(bool can_authenticate) {
+    ON_CALL(checker_factory_, Run).WillByDefault([can_authenticate]() {
+      auto checker = std::make_unique<
+          NiceMock<device_reauth::MockDeviceAuthAvailabilityChecker>>();
+      ON_CALL(*checker, CanAuthenticateWithBiometricOrScreenLock)
+          .WillByDefault(Return(can_authenticate));
+      return checker;
+    });
+  }
+
+  std::unique_ptr<content::WebContents> CreateWebContentsAndVerifyReauth(
+      Profile* profile,
+      int expected_queries,
+      bool expected_reauth) {
+    EXPECT_CALL(checker_factory_, Run).Times(expected_queries);
+    auto web_contents =
+        content::WebContentsTester::CreateTestWebContents(profile, nullptr);
+    EXPECT_EQ(AutofillEntityDataManagerFactory::GetForProfile(profile)
+                  ->GetReauthAvailability(),
+              expected_reauth);
+    testing::Mock::VerifyAndClearExpectations(&checker_factory_);
+    return web_contents;
+  }
+
+  content::BrowserTaskEnvironment task_environment_{
+      base::test::TaskEnvironment::TimeSource::MOCK_TIME};
+  content::RenderViewHostTestEnabler test_render_host_factories_;
+  test::AutofillUnitTestEnvironment autofill_environment_{
+      {.disable_server_communication = true}};
+  AutofillWebDataServiceTestHelper webdata_helper_{
+      std::make_unique<EntityTable>()};
+  TestAutofillClientInjector<TestChromeAutofillClient>
+      test_autofill_client_injector_;
+  base::test::ScopedFeatureList scoped_feature_list_{
+      {features::kAutofillAiWalletPrivatePasses,
+       password_manager::features::kDeviceReauthRefactor},
+      {}};
+  base::MockCallback<CheckerFactory> checker_factory_;
+  base::AutoReset<CheckerFactory> reset_checker_factory_{
+      ChromeAutofillClient::SetDeviceAuthAvailabilityCheckerFactoryForTesting(
+          checker_factory_.Get())};
+};
+
+TEST_F(ChromeAutofillClientReauthAvailabilityTest,
+       QueriesReauthAvailabilityOncePerProfileWithinCacheDuration) {
+  auto profile1 = BuildProfileWithEntityDataManager();
+  auto profile2 = BuildProfileWithEntityDataManager();
+  EntityDataManager* edm1 =
+      AutofillEntityDataManagerFactory::GetForProfile(profile1.get());
+  EntityDataManager* edm2 =
+      AutofillEntityDataManagerFactory::GetForProfile(profile2.get());
+  ASSERT_TRUE(edm1);
+  ASSERT_TRUE(edm2);
+  ASSERT_NE(edm1, edm2);
+  EXPECT_EQ(edm1->GetReauthAvailability(), std::nullopt);
+  EXPECT_EQ(edm2->GetReauthAvailability(), std::nullopt);
+
+  SetCanAuthenticate(true);
+  auto wc1 = CreateWebContentsAndVerifyReauth(profile1.get(), 1, true);
+  auto wc2 = CreateWebContentsAndVerifyReauth(profile1.get(), 0, true);
+  // Incognito profiles share the original profile's `EntityDataManager`.
+  auto incognito_wc = CreateWebContentsAndVerifyReauth(
+      profile1->GetPrimaryOTRProfile(/*create_if_needed=*/true), 0, true);
+
+  SetCanAuthenticate(false);
+  auto p2_wc1 = CreateWebContentsAndVerifyReauth(profile2.get(), 1, false);
+  auto p2_wc2 = CreateWebContentsAndVerifyReauth(profile2.get(), 0, false);
+}
+
+TEST_F(ChromeAutofillClientReauthAvailabilityTest,
+       RequeriesReauthAvailabilityAfterCacheDurationExpires) {
+  auto profile = BuildProfileWithEntityDataManager();
+
+  SetCanAuthenticate(true);
+  auto wc1 = CreateWebContentsAndVerifyReauth(profile.get(), 1, true);
+
+  // Throttled before `kReauthAvailabilityCacheDuration` elapses.
+  SetCanAuthenticate(false);
+  task_environment_.FastForwardBy(
+      EntityDataManager::kReauthAvailabilityCacheDuration / 2);
+  auto wc2 = CreateWebContentsAndVerifyReauth(profile.get(), 0, true);
+
+  // Refreshed once the cache duration expires.
+  task_environment_.FastForwardBy(
+      EntityDataManager::kReauthAvailabilityCacheDuration / 2);
+  auto wc3 = CreateWebContentsAndVerifyReauth(profile.get(), 1, false);
+}
+
+TEST_F(ChromeAutofillClientReauthAvailabilityTest,
+       QueriesReauthAvailabilityWithAmbientAutofillEnabled) {
+  scoped_feature_list_.Reset();
+  scoped_feature_list_.InitWithFeatures(
+      {features::kAutofillAmbientAutofill,
+       password_manager::features::kDeviceReauthRefactor},
+      {features::kAutofillAiWalletPrivatePasses});
+
+  auto profile = BuildProfileWithEntityDataManager();
+  EXPECT_EQ(AutofillEntityDataManagerFactory::GetForProfile(profile.get())
+                ->GetReauthAvailability(),
+            std::nullopt);
+
+  SetCanAuthenticate(true);
+  auto wc1 = CreateWebContentsAndVerifyReauth(profile.get(), 1, true);
+  auto wc2 = CreateWebContentsAndVerifyReauth(profile.get(), 0, true);
 }
 }  // namespace
 }  // namespace autofill

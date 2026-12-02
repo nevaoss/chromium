@@ -541,6 +541,8 @@ if (_is_default_toolchain) {
       "//chrome/browser/ui/android/bars_common:java",
       "//chrome/browser/ui/android/bottombar:java",
       "//chrome/browser/ui/android/bricks:bricks_page_java",
+      "//chrome/browser/ui/android/browser_instant_controller:factory_java",
+      "//chrome/browser/ui/android/browser_instant_controller:java",
       "//chrome/browser/ui/android/cars:java",
       "//chrome/browser/ui/android/default_browser_promo:java",
       "//chrome/browser/ui/android/desktop_site:java",
@@ -728,6 +730,7 @@ if (_is_default_toolchain) {
       "//components/paint_preview/common/mojom:mojom_java",
       "//components/paint_preview/player/android:java",
       "//components/password_manager/core/browser:password_manager_java_enums",
+      "//components/password_manager/core/browser/ode:java",
       "//components/payments/content/android:java",
       "//components/payments/content/android:service_impl_java",
       "//components/payments/content/android:service_java",
@@ -932,6 +935,10 @@ if (_is_default_toolchain) {
     }
 
     public_deps = [
+      # TODO(b/565320394): Temporary until tab_ui Java sources are decoupled
+      # from chrome_java.
+      "//chrome/android/features/tab_ui:java",
+
       # TODO(crbug.com/40167648): This is temporary to not break downstream
       # targets.
       "//chrome/browser/notifications:java",
@@ -1044,6 +1051,15 @@ if (_is_default_toolchain) {
         "//chrome/browser/ui/android/extensions/side_panel/stub:java",
         "//chrome/browser/ui/android/extensions/windowing/stub:java",
       ]
+    }
+
+    if (enable_webui_ntp) {
+      deps += [
+        "//chrome/browser/ui/android/browser_instant_controller/internal:java",
+      ]
+    } else {
+      deps +=
+          [ "//chrome/browser/ui/android/browser_instant_controller/stub:java" ]
     }
   }
 
@@ -1401,7 +1417,6 @@ if (_is_default_toolchain) {
       "javatests/src/org/chromium/chrome/browser/customtabs/CustomTabActivityTestRule.java",
       "javatests/src/org/chromium/chrome/browser/customtabs/CustomTabsTestUtils.java",
       "javatests/src/org/chromium/chrome/browser/modaldialog/ChromeModalDialogTestUtils.java",
-      "javatests/src/org/chromium/chrome/browser/payments/PaymentRequestTestRule.java",
       "javatests/src/org/chromium/chrome/browser/webapps/TestFetchStorageCallback.java",
       "javatests/src/org/chromium/chrome/browser/webapps/WebappActivityTestRule.java",
     ]
@@ -1418,7 +1433,6 @@ if (_is_default_toolchain) {
       "//chrome/android:chrome_java",
       "//chrome/browser/android/browserservices/intents:java",
       "//chrome/browser/android/intents:java",
-      "//chrome/browser/autofill/android:java",
       "//chrome/browser/browser_controls/android:java",
       "//chrome/browser/feature_engagement:java",
       "//chrome/browser/flags:java",
@@ -1427,13 +1441,6 @@ if (_is_default_toolchain) {
       "//chrome/browser/ui/android/appmenu:java",
       "//chrome/test/android:chrome_java_integration_test_support",
       "//components/feature_engagement/public:public_java",
-      "//components/payments/content/android:java",
-      "//components/payments/content/android:java_resources",
-      "//components/payments/content/android:service_impl_java",
-      "//components/payments/content/android:service_java",
-      "//components/payments/content/android/ui:java",
-      "//components/payments/content/android/ui:payments_java_test_support",
-      "//components/payments/mojom:mojom_java",
       "//content/public/android:content_java",
       "//content/public/test/android:content_java_test_support",
       "//net/android:net_java_test_support",
@@ -1499,7 +1506,6 @@ if (_is_default_toolchain) {
       "javatests:chrome_test_java_org.chromium.chrome.browser.device_dialog",
       "javatests:chrome_test_java_org.chromium.chrome.browser.devtools",
       "javatests:chrome_test_java_org.chromium.chrome.browser.display_cutout",
-      "javatests:chrome_test_java_org.chromium.chrome.browser.dom_distiller",
       "javatests:chrome_test_java_org.chromium.chrome.browser.download",
       "javatests:chrome_test_java_org.chromium.chrome.browser.feedback",
       "javatests:chrome_test_java_org.chromium.chrome.browser.firstrun",
@@ -1522,6 +1528,7 @@ if (_is_default_toolchain) {
       "javatests:chrome_test_java_org.chromium.chrome.browser.privacy",
       "javatests:chrome_test_java_org.chromium.chrome.browser.profiles",
       "javatests:chrome_test_java_org.chromium.chrome.browser.provider",
+      "javatests:chrome_test_java_org.chromium.chrome.browser.reader_mode",
       "javatests:chrome_test_java_org.chromium.chrome.browser.search_engines",
       "javatests:chrome_test_java_org.chromium.chrome.browser.settings",
       "javatests:chrome_test_java_org.chromium.chrome.browser.share",
@@ -1594,7 +1601,6 @@ if (_is_default_toolchain) {
       "//chrome/test/data/autofill/",
       "//chrome/test/data/background_sync/",
       "//chrome/test/data/banners/",
-      "//chrome/test/data/dom_distiller/",
       "//chrome/test/data/browsing_data/",
       "//chrome/test/data/encoding_tests/auto_detect/Big5_with_no_encoding_specified.html",
       "//chrome/test/data/geolocation/",
@@ -1607,6 +1613,7 @@ if (_is_default_toolchain) {
       "//chrome/test/data/password/",
       "//chrome/test/data/popup_blocker/",
       "//chrome/test/data/push_messaging/",
+      "//chrome/test/data/reader_mode/",
       "//chrome/test/data/translate/",
       "//chrome/test/data/webauthn/",
       "//chrome/test/media_router/resources/",
@@ -2766,6 +2773,7 @@ if (_is_default_toolchain) {
       "java/src/org/chromium/chrome/browser/PlayServicesVersionInfo.java",
       "java/src/org/chromium/chrome/browser/ServiceTabLauncher.java",
       "java/src/org/chromium/chrome/browser/ShortcutHelper.java",
+      "java/src/org/chromium/chrome/browser/TabDiscardState.java",
       "java/src/org/chromium/chrome/browser/WarmupManager.java",
       "java/src/org/chromium/chrome/browser/about_settings/AboutSettingsBridge.java",
       "java/src/org/chromium/chrome/browser/accessibility/settings/AccessibilitySettingsBridge.java",
@@ -2835,9 +2843,6 @@ if (_is_default_toolchain) {
       "java/src/org/chromium/chrome/browser/device_dialog/SerialChooserDialog.java",
       "java/src/org/chromium/chrome/browser/device_dialog/UsbChooserDialog.java",
       "java/src/org/chromium/chrome/browser/devtools/DevToolsActivity.java",
-      "java/src/org/chromium/chrome/browser/dom_distiller/DomDistillerServiceFactory.java",
-      "java/src/org/chromium/chrome/browser/dom_distiller/DomDistillerTabUtils.java",
-      "java/src/org/chromium/chrome/browser/dom_distiller/DomDistillerUiUtils.java",
       "java/src/org/chromium/chrome/browser/download/DownloadController.java",
       "java/src/org/chromium/chrome/browser/download/DownloadItem.java",
       "java/src/org/chromium/chrome/browser/download/DownloadManagerService.java",
@@ -2908,6 +2913,9 @@ if (_is_default_toolchain) {
       "java/src/org/chromium/chrome/browser/policy/PolicyAuditorBridge.java",
       "java/src/org/chromium/chrome/browser/privacy/settings/PrivacyPreferencesManagerImpl.java",
       "java/src/org/chromium/chrome/browser/push_messaging/PushMessagingServiceObserver.java",
+      "java/src/org/chromium/chrome/browser/reader_mode/ReaderModeServiceFactory.java",
+      "java/src/org/chromium/chrome/browser/reader_mode/ReaderModeTabUtils.java",
+      "java/src/org/chromium/chrome/browser/reader_mode/ReaderModeUiUtils.java",
       "java/src/org/chromium/chrome/browser/recent_tabs/RecentTabsPagePrefs.java",
       "java/src/org/chromium/chrome/browser/recent_tabs/RecentlyClosedEntriesManager.java",
       "java/src/org/chromium/chrome/browser/recent_tabs/RecentlyClosedWindowMetadata.java",
@@ -2922,6 +2930,7 @@ if (_is_default_toolchain) {
       "java/src/org/chromium/chrome/browser/segmentation_platform/ContextualPageActionController.java",
       "java/src/org/chromium/chrome/browser/sharing/sms_fetcher/SmsFetcherMessageHandler.java",
       "java/src/org/chromium/chrome/browser/shortcuts/BrowserCommandDelegate.java",
+      "java/src/org/chromium/chrome/browser/shortcuts/BrowserShortcutManager.java",
       "java/src/org/chromium/chrome/browser/signin/SigninBridge.java",
       "java/src/org/chromium/chrome/browser/site_settings/ChromeSiteSettingsDelegate.java",
       "java/src/org/chromium/chrome/browser/status_indicator/StatusIndicatorSceneLayer.java",

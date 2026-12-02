@@ -11,15 +11,20 @@
 #include "base/test/bind.h"
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/run_until.h"
+#include "mojo/public/cpp/bindings/associated_receiver.h"
+#include "mojo/public/cpp/bindings/associated_remote.h"
+#include "mojo/public/cpp/bindings/pending_associated_receiver.h"
+#include "mojo/public/cpp/bindings/pending_associated_remote.h"
 #include "mojo/public/cpp/bindings/receiver.h"
-#include "mojo/public/cpp/bindings/remote.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "third_party/blink/public/common/associated_interfaces/associated_interface_provider.h"
 #include "third_party/blink/public/mojom/content_extraction/script_tools.mojom-blink.h"
 #include "third_party/blink/public/platform/web_string.h"
 #include "third_party/blink/public/web/web_script_source.h"
 #include "third_party/blink/renderer/bindings/core/v8/v8_binding_for_core.h"
 #include "third_party/blink/renderer/core/dom/events/native_event_listener.h"
 #include "third_party/blink/renderer/core/frame/local_dom_window.h"
+#include "third_party/blink/renderer/core/frame/local_frame.h"
 #include "third_party/blink/renderer/core/frame/settings.h"
 #include "third_party/blink/renderer/core/frame/web_local_frame_impl.h"
 #include "third_party/blink/renderer/core/page/validation_message_client.h"
@@ -39,8 +44,7 @@ namespace blink {
 // Tools are keyed by their (non-web-exposed) id rather than by name, but it's
 // much more readable for tests to refer to them by name. Resolves a registered
 // tool's name to the id that `ModelContext::ExecuteTool()` expects.
-base::UnguessableToken ToolIdFor(ModelContext* model_context,
-                                 const String& name) {
+ScriptToolToken ToolIdFor(ModelContext* model_context, const String& name) {
   ToolData* tool_data = model_context->FindToolDataByName(name);
   CHECK(tool_data) << "No registered tool named " << name;
   return tool_data->Id();
@@ -76,19 +80,21 @@ class MockModelContextHost : public mojom::blink::ModelContextHost {
  public:
   explicit MockModelContextHost() = default;
 
-  void Bind(mojo::ScopedMessagePipeHandle pipe) {
+  void Bind(mojo::ScopedInterfaceEndpointHandle handle) {
     receiver_.Bind(
-        mojo::PendingReceiver<mojom::blink::ModelContextHost>(std::move(pipe)));
+        mojo::PendingAssociatedReceiver<mojom::blink::ModelContextHost>(
+            std::move(handle)));
   }
 
   void BindModelContext(
-      mojo::PendingRemote<mojom::blink::ModelContext> model_context) override {
+      mojo::PendingAssociatedRemote<mojom::blink::ModelContext> model_context)
+      override {
     model_context_.Bind(std::move(model_context));
   }
 
   void RegisterScriptTool(mojom::blink::ScriptToolPtr tool,
                           RegisterScriptToolCallback callback) override {
-    tool_names_by_id_.insert(tool->tool_id.value(), tool->name);
+    tool_names_by_id_.insert(*tool->tool_id, tool->name);
     registered_tools_.push_back(tool->name);
     if (model_context_.is_bound()) {
       model_context_->NotifyToolChange();
@@ -96,7 +102,7 @@ class MockModelContextHost : public mojom::blink::ModelContextHost {
     std::move(callback).Run();
   }
 
-  void UnregisterScriptTool(const base::UnguessableToken& tool_id) override {
+  void UnregisterScriptTool(const ScriptToolToken& tool_id) override {
     auto it = tool_names_by_id_.find(tool_id);
     if (it == tool_names_by_id_.end()) {
       return;
@@ -119,7 +125,7 @@ class MockModelContextHost : public mojom::blink::ModelContextHost {
 
   void ExecuteRemoteScriptTool(
       const ToolInvocationToken& invocation_id,
-      const base::UnguessableToken& tool_id,
+      const ScriptToolToken& tool_id,
       const ::blink::FrameToken& tool_owner_frame_token,
       const ::scoped_refptr<const ::blink::SecurityOrigin>&
           expected_target_origin,
@@ -134,10 +140,10 @@ class MockModelContextHost : public mojom::blink::ModelContextHost {
   const Vector<String>& registered_tools() const { return registered_tools_; }
 
  private:
-  mojo::Receiver<mojom::blink::ModelContextHost> receiver_{this};
-  mojo::Remote<mojom::blink::ModelContext> model_context_;
+  mojo::AssociatedReceiver<mojom::blink::ModelContextHost> receiver_{this};
+  mojo::AssociatedRemote<mojom::blink::ModelContext> model_context_;
   Vector<String> registered_tools_;
-  HashMap<base::UnguessableToken, String> tool_names_by_id_;
+  HashMap<ScriptToolToken, String> tool_names_by_id_;
 };
 
 class ModelContextTestBase : public SimTest {
@@ -177,9 +183,9 @@ class ModelContextTestBase : public SimTest {
     GetDocument().GetSettings()->SetAllowUniversalAccessFromFileURLs(false);
     GetDocument().GetSettings()->SetAllowFileAccessFromFileURLs(false);
     GetDocument()
-        .GetExecutionContext()
-        ->GetBrowserInterfaceBroker()
-        .SetBinderForTesting(
+        .GetFrame()
+        ->GetRemoteNavigationAssociatedInterfaces()
+        ->OverrideBinderForTesting(
             mojom::blink::ModelContextHost::Name_,
             base::BindRepeating(&MockModelContextHost::Bind,
                                 base::Unretained(&mock_model_context_host_)));
@@ -187,10 +193,10 @@ class ModelContextTestBase : public SimTest {
 
   void TearDown() override {
     GetDocument()
-        .GetExecutionContext()
-        ->GetBrowserInterfaceBroker()
-        .SetBinderForTesting(mojom::blink::ModelContextHost::Name_,
-                             base::NullCallback());
+        .GetFrame()
+        ->GetRemoteNavigationAssociatedInterfaces()
+        ->OverrideBinderForTesting(mojom::blink::ModelContextHost::Name_,
+                                   base::NullCallback());
     SimTest::TearDown();
   }
 
@@ -881,7 +887,7 @@ class MockDeclarativeTool : public GarbageCollected<MockDeclarativeTool>,
   void CancelTool() override {}
 
   String ToolName() const override { return "test_tool"; }
-  const base::UnguessableToken& ToolId() const override { return tool_id_; }
+  const ScriptToolToken& ToolId() const override { return tool_id_; }
   String ToolDescription() const override { return "description"; }
   String ToolTitle() const override { return "title"; }
   String ComputeInputSchema() override { return "{}"; }
@@ -889,7 +895,7 @@ class MockDeclarativeTool : public GarbageCollected<MockDeclarativeTool>,
   void Trace(Visitor* visitor) const override {}
 
  private:
-  const base::UnguessableToken tool_id_ = base::UnguessableToken::Create();
+  const ScriptToolToken tool_id_;
 };
 
 TEST_F(ModelContextTest, ForEachScriptToolGC) {
@@ -899,7 +905,7 @@ TEST_F(ModelContextTest, ForEachScriptToolGC) {
 
   auto* model_context = ModelContextSupplement::modelContext(GetDocument());
 
-  base::UnguessableToken tool_id;
+  ScriptToolToken tool_id;
   {
     auto* mock_tool = MakeGarbageCollected<MockDeclarativeTool>();
     tool_id = mock_tool->ToolId();

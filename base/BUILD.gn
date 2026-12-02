@@ -812,6 +812,13 @@ component("base") {
     "task/post_job.cc",
     "task/post_job.h",
     "task/post_task_and_reply_with_result_internal.h",
+    "task/responsiveness/calculator.cc",
+    "task/responsiveness/calculator.h",
+    "task/responsiveness/message_loop_observer.cc",
+    "task/responsiveness/message_loop_observer.h",
+    "task/responsiveness/responsiveness_calculator_delegate.h",
+    "task/responsiveness/watcher.cc",
+    "task/responsiveness/watcher.h",
     "task/scoped_set_task_priority_for_current_thread.cc",
     "task/scoped_set_task_priority_for_current_thread.h",
     "task/sequence_manager/associated_thread_id.cc",
@@ -2676,7 +2683,8 @@ if (enable_rust_api_from_cpp) {
     # the "Caveats" section in `//docs/rust/crubit/README.md`.
     #
     # TODO(https://crbug.com/576651451): Make publicly visible after Cronet
-    # supports both Crubit directions.
+    # supports both Crubit directions.  Expand visibility as needed for
+    # Crubit adopters outside of Cronet (e.g. `//content`).
     visibility = [ "//build/rust/tests/test_rust_api_from_cpp:*" ]
   }
 }
@@ -3964,6 +3972,7 @@ test("base_unittests") {
     "memory_coordinator/async_memory_consumer_registration_unittest.cc",
     "memory_coordinator/memory_consumer_registry_unittest.cc",
     "memory_coordinator/memory_consumer_unittest.cc",
+    "memory_coordinator/memory_coordinator_features_unittest.cc",
     "memory_coordinator/memory_limit_unittest.cc",
     "memory_coordinator/multi_memory_consumer_unittest.cc",
     "message_loop/message_pump_glib_unittest.cc",
@@ -4089,6 +4098,8 @@ test("base_unittests") {
     "task/execution_fence_unittest.cc",
     "task/lazy_thread_pool_task_runner_unittest.cc",
     "task/post_job_unittest.cc",
+    "task/responsiveness/calculator_unittest.cc",
+    "task/responsiveness/watcher_unittest.cc",
     "task/scoped_set_task_priority_for_current_thread_unittest.cc",
     "task/sequence_manager/atomic_flag_set_unittest.cc",
     "task/sequence_manager/sequence_manager_impl_unittest.cc",

@@ -78,8 +78,10 @@ import java.util.List;
 import java.util.Objects;
 
 @NullMarked
-public class FullscreenSigninMediator
-        implements AccountPickerCoordinator.Listener, UMADialogCoordinator.Listener {
+class FullscreenSigninMediator
+        implements FullscreenSigninCoordinator.Mediator,
+                AccountPickerCoordinator.Listener,
+                UMADialogCoordinator.Listener {
     private static final String TAG = "SigninFRMediator";
 
     private static final int SIGNIN_ANIMATION_DELAY_MS = 600;
@@ -95,7 +97,7 @@ public class FullscreenSigninMediator
     private final Delegate mDelegate;
     private final PrivacyPreferencesManager mPrivacyPreferencesManager;
     private final @SigninAccessPoint int mAccessPoint;
-    private final FullscreenSigninConfig mConfig;
+    private FullscreenSigninConfig mConfig;
     private final PropertyModel mModel;
 
     // Two separate caches are necessary because scaling the large (110dp) animation image down
@@ -182,31 +184,51 @@ public class FullscreenSigninMediator
         SigninMetricsUtils.logSigninStarted(accessPoint);
     }
 
-    PropertyModel getModel() {
+    @Override
+    public PropertyModel getModel() {
         return mModel;
     }
 
-    Drawable getProfilePictureForTesting() {
+    // TODO(crbug.com/486190792): Remove once FREStringChanges feature is launched.
+    @Override
+    public void setConfig(FullscreenSigninConfig config) {
+        String oldSubtitle = mConfig.subtitle;
+        mConfig = config;
+        if (mInitialLoadCompleted) {
+            mModel.set(FullscreenSigninProperties.TITLE_STRING, getTitleText());
+            if (TextUtils.equals(
+                    mModel.get(FullscreenSigninProperties.SUBTITLE_STRING), oldSubtitle)) {
+                mModel.set(FullscreenSigninProperties.SUBTITLE_STRING, mConfig.subtitle);
+            }
+        }
+    }
+
+    @Override
+    public Drawable getProfilePictureForTesting() {
         return mModel.get(FullscreenSigninProperties.PROFILE_PICTURE);
     }
 
-    void setStartAnimationForTesting(boolean start) {
+    @Override
+    public void setStartAnimationForTesting(boolean start) {
         mModel.set(FullscreenSigninProperties.START_ANIMATION, start);
     }
 
-    @Nullable BadgeConfig getSigninAnimationBadgeConfigForTesting() {
+    @Override
+    public @Nullable BadgeConfig getSigninAnimationBadgeConfigForTesting() {
         if (mSigninAnimationProfileDataCache == null || mSelectedAccount == null) return null;
         return mSigninAnimationProfileDataCache.getBadgeConfigForTesting( // IN-TEST
                 mSelectedAccount.getId());
     }
 
-    @Nullable BadgeConfig getContinueButtonBadgeConfigForTesting() {
+    @Override
+    public @Nullable BadgeConfig getContinueButtonBadgeConfigForTesting() {
         if (mContinueButtonProfileDataCache == null || mSelectedAccount == null) return null;
         return mContinueButtonProfileDataCache.getBadgeConfigForTesting( // IN-TEST
                 mSelectedAccount.getId());
     }
 
-    void destroy() {
+    @Override
+    public void destroy() {
         assert !mDestroyed;
         if (mContinueButtonProfileDataCache != null) {
             mContinueButtonProfileDataCache.removeObserver(mContinueButtonObserver);
@@ -229,7 +251,8 @@ public class FullscreenSigninMediator
      * delegate that the promo is shown again (see {@link
      * FullscreenSigninCoordinator.Delegate#logPromoShownFunnelEventOnBackPress}).
      */
-    void reset() {
+    @Override
+    public void reset() {
         mModel.set(FullscreenSigninProperties.SHOW_SIGNIN_PROGRESS_SPINNER_WITH_TEXT, false);
         mModel.set(FullscreenSigninProperties.SHOW_SIGNIN_PROGRESS_SPINNER, false);
         mModel.set(FullscreenSigninProperties.ANIMATOR_LISTENER, null);
@@ -297,7 +320,7 @@ public class FullscreenSigninMediator
     void onInitialLoadCompleted(boolean hasPolicies) {
         if (mDestroyed) return;
 
-        Log.i(TAG, "#onInitialLoadCompleted() hasPolicies:" + hasPolicies);
+        Log.i(TAG, "#onInitialLoadCompleted() hasPolicies:%s", hasPolicies);
         Profile profile = getProfile();
         List<AccountInfo> accounts = getAccounts();
         updateAccounts(accounts);
@@ -407,14 +430,14 @@ public class FullscreenSigninMediator
         IdentityManager identityManager = getIdentityManager();
 
         mContinueButtonProfileDataCache =
-                ProfileDataCache.createWithDefaultImageSizeAndNoBadge(mContext, identityManager);
+                ProfileDataCache.createWithDefaultImageSize(mContext, identityManager);
         mContinueButtonProfileDataCache.addObserver(mContinueButtonObserver);
         // Create a separate cache for the sign-in animation. We use the logo height (110dp)
         // to ensure the profile picture is high-resolution when it replaces the Chrome logo.
         // A separate cache is used because scaling a 110dp image back down to 40dp for the
         // "Continue" button would make the child account badge nearly invisible.
         mSigninAnimationProfileDataCache =
-                ProfileDataCache.createWithoutBadge(
+                ProfileDataCache.create(
                         mContext, identityManager, R.dimen.fullscreen_signin_logo_default_height);
         mSigninAnimationProfileDataCache.addObserver(mSigninAnimationObserver);
         updateSelectedAccountData();
@@ -505,7 +528,8 @@ public class FullscreenSigninMediator
         mDelegate.addAccount(mConfig.selectedAccountEmail);
     }
 
-    void onAccountAdded(String accountEmail) {
+    @Override
+    public void onAccountAdded(String accountEmail) {
         if (mDestroyed) return;
         SigninMetricsUtils.logSigninFunnelEvent(mAccessPoint, SigninFunnelEvent.ACCOUNT_ADDED);
         var accounts = getAccountsIfLoadedOrEmpty();
@@ -519,11 +543,18 @@ public class FullscreenSigninMediator
         if (mDialogCoordinator != null) mDialogCoordinator.dismissDialog();
     }
 
-    void onAddAccountCanceled() {
+    @Override
+    public void onAddAccountCanceled() {
         if (mConfig.selectedAccountEmail == null) {
             return;
         }
         mDelegate.abortFlow();
+    }
+
+    @Override
+    public void onDeviceLockCanceled() {
+        // No-op: onContinueAsClicked() launches device lock without disabling the screen, so it is
+        // still interactive.
     }
 
     /** Observes the continue button cache for both account list and profile data changes. */
@@ -667,7 +698,8 @@ public class FullscreenSigninMediator
     }
 
     /** Accepts ToS and completes the account sign-in with the selected account. */
-    void proceedWithSignIn() {
+    @Override
+    public void proceedWithSignIn() {
         // This is needed to get metrics/crash reports from the sign-in flow itself.
         mDelegate.acceptTermsOfService(mAllowMetricsAndCrashUploading);
         mDelegate.recordUserSignInHistograms(getSigninPromoAction());
@@ -817,7 +849,7 @@ public class FullscreenSigninMediator
                 mModel.set(FullscreenSigninProperties.SHOW_SIGNIN_PROGRESS_SPINNER, false);
                 mModel.set(FullscreenSigninProperties.LOGO_DRAWABLE_ID, mConfig.logoId);
                 mModel.set(FullscreenSigninProperties.SHOW_ANIMATION, mConfig.logoId == 0);
-                mModel.set(FullscreenSigninProperties.TITLE_STRING, mConfig.title);
+                mModel.set(FullscreenSigninProperties.TITLE_STRING, getTitleText());
                 mModel.set(FullscreenSigninProperties.ANIMATOR_LISTENER, null);
                 mModel.set(FullscreenSigninProperties.START_ANIMATION, false);
                 mModel.set(FullscreenSigninProperties.PROFILE_PICTURE, null);
@@ -893,7 +925,8 @@ public class FullscreenSigninMediator
     }
 
     /** Dismisses the sign-in page and continues without a signed-in account. */
-    void dismiss() {
+    @Override
+    public void dismiss() {
         mDelegate.recordSigninDismissedHistograms();
         mDelegate.acceptTermsOfService(mAllowMetricsAndCrashUploading);
         SigninPreferencesManager.getInstance().temporarilySuppressNewTabPagePromos();
@@ -923,7 +956,8 @@ public class FullscreenSigninMediator
      * pressed either of the two buttons consecutive taps are ignored. See crbug.com/40214140 for
      * details.
      */
-    boolean isContinueOrDismissClicked() {
+    @Override
+    public boolean isContinueOrDismissClicked() {
         // These property keys are set when continue or dismiss button is clicked respectively.
         return mModel.get(FullscreenSigninProperties.SHOW_SIGNIN_PROGRESS_SPINNER_WITH_TEXT)
                 || mModel.get(FullscreenSigninProperties.SHOW_SIGNIN_PROGRESS_SPINNER);
@@ -1125,7 +1159,7 @@ public class FullscreenSigninMediator
         return mAccountManagerFacade.getAccounts().getResult();
     }
 
-    public static void disableAnimationsForTesting() {
+    static void disableAnimationsForTesting() {
         boolean oldValue = sAnimationsEnabled;
         sAnimationsEnabled = false;
         ResettersForTesting.register(() -> sAnimationsEnabled = oldValue);

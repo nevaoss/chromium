@@ -8,9 +8,11 @@
 #include <vector>
 
 #include "base/files/file_path.h"
+#include "base/functional/callback_helpers.h"
 #include "base/memory/raw_ptr.h"
 #include "base/task/current_thread.h"
 #include "base/test/mock_callback.h"
+#include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/test/test_future.h"
 #include "chrome/browser/ai/ai_language_model.h"
@@ -34,8 +36,10 @@
 #include "components/prefs/pref_service.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/test/test_renderer_host.h"
+#include "mojo/public/cpp/bindings/pending_remote.h"
 #include "mojo/public/cpp/test_support/test_utils.h"
 #include "mojo/public/mojom/base/work_in_progress.mojom.h"
+#include "services/network/public/mojom/permissions_policy/permissions_policy_feature.mojom.h"
 #include "services/on_device_model/public/cpp/features.h"
 #include "services/on_device_model/public/mojom/download_observer.mojom.h"
 #include "testing/gtest/include/gtest/gtest.h"
@@ -407,6 +411,74 @@ TEST_F(AIManagerTest, CanCreateSemanticEmbedderCrashLimit) {
   // Cleanup
   service_launcher->RecordSuccessfulUse();
   service_launcher->controller()->MaybeUpdateModelInfo(std::nullopt);
+}
+
+// Sign-in, lock-screen and System profiles have no
+// OptimizationGuideKeyedService.
+TEST_F(AIManagerTest, CanCreateSemanticEmbedderWithoutOptimizationGuide) {
+  SetupNullOptimizationGuideKeyedService();
+
+  base::test::TestFuture<blink::mojom::ModelAvailabilityCheckResult> future;
+  ai_manager_->CanCreateSemanticEmbedder(future.GetCallback());
+  EXPECT_EQ(future.Get(), blink::mojom::ModelAvailabilityCheckResult::
+                              kUnavailableServiceNotRunning);
+}
+
+TEST_F(AIManagerTest, CreateSemanticEmbedderWithoutOptimizationGuide) {
+  SetupNullOptimizationGuideKeyedService();
+  // The model is browser-global and installed, so only the missing service can
+  // make create() fail.
+  auto* service_launcher = AISemanticEmbedderServiceLauncher::Get();
+  ASSERT_TRUE(service_launcher->controller()->MaybeUpdateModelInfo(
+      optimization_guide::ModelInfo{
+          .model_file_path = base::FilePath(FILE_PATH_LITERAL("embeddings")),
+          .additional_files = {base::FilePath(FILE_PATH_LITERAL("sp"))},
+          .version = 1,
+          .model_metadata = optimization_guide::AnyWrapProto(
+              optimization_guide::proto::PassageEmbeddingsModelMetadata()),
+      }));
+
+  TestCreateSemanticEmbedderClient client;
+  ai_manager_->CreateSemanticEmbedder(client.BindNewPipeAndPassRemote(),
+                                      /*monitor=*/mojo::NullRemote());
+
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return client.future().IsReady() || client.error_future().IsReady();
+  }));
+  ASSERT_TRUE(client.error_future().IsReady());
+  EXPECT_EQ(client.error_future().Get(),
+            blink::mojom::AIManagerCreateClientError::kUnableToCreateSession);
+}
+
+TEST_F(AIManagerTest, CanCreateSemanticEmbedderPermissionsPolicyDisabled) {
+  DisablePolicy(network::mojom::PermissionsPolicyFeature::kSemanticEmbedder);
+  mojo::test::BadMessageObserver observer;
+  GetAIManagerRemote()->CanCreateSemanticEmbedder(base::DoNothing());
+  EXPECT_EQ(observer.WaitForBadMessage(), "Permissions policy disabled");
+}
+
+TEST_F(AIManagerTest, CreateSemanticEmbedderPermissionsPolicyDisabled) {
+  DisablePolicy(network::mojom::PermissionsPolicyFeature::kSemanticEmbedder);
+  mojo::test::BadMessageObserver observer;
+  TestCreateSemanticEmbedderClient client;
+  GetAIManagerRemote()->CreateSemanticEmbedder(
+      client.BindNewPipeAndPassRemote(), /*monitor=*/mojo::NullRemote());
+  EXPECT_EQ(observer.WaitForBadMessage(), "Policy or user setting disabled");
+}
+
+// The Semantic Embedder has its own policy, so blocking "language-model" does
+// not block it.
+TEST_F(AIManagerTest, SemanticEmbedderIgnoresLanguageModelPolicy) {
+  DisablePolicy(network::mojom::PermissionsPolicyFeature::kLanguageModel);
+  mojo::test::BadMessageObserver observer;
+  mojo::Remote<blink::mojom::AIManager> ai_manager = GetAIManagerRemote();
+  base::test::TestFuture<blink::mojom::ModelAvailabilityCheckResult> future;
+  ai_manager->CanCreateSemanticEmbedder(future.GetCallback());
+  ai_manager.FlushForTesting();
+  EXPECT_FALSE(observer.got_bad_message());
+  ASSERT_TRUE(future.IsReady());
+  EXPECT_EQ(future.Get(),
+            blink::mojom::ModelAvailabilityCheckResult::kDownloadable);
 }
 
 TEST_F(AIManagerTest, CanCreateFeatureDisabled) {

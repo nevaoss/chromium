@@ -24,8 +24,8 @@
 #import "components/segmentation_platform/embedder/default_model/device_switcher_result_dispatcher.h"
 #import "components/segmentation_platform/public/result.h"
 #import "components/sync/service/sync_service.h"
-#import "ios/chrome/browser/default_browser/model/features.h"
 #import "ios/chrome/browser/default_browser/model/utils.h"
+#import "ios/chrome/browser/first_run/public/features.h"
 #import "ios/chrome/browser/segmentation_platform/model/segmentation_platform_service_factory.h"
 #import "ios/chrome/browser/shared/model/application_context/application_context.h"
 #import "ios/chrome/browser/shared/model/profile/profile_ios.h"
@@ -218,8 +218,9 @@ void OnSwitcherInfoResults(
                          ResolveSwitcherInfoSignalStatus(results), samples);
 }
 
-// Queries `ios::provider::GetSwitcherInfo` across signed-in loaded profiles and
-// emits `.SwitcherInfo.{SignalStatus}` histograms upon completion.
+// Queries `ios::provider::GetSwitcherInfo` across on-device identities in
+// loaded profiles and emits `.SwitcherInfo.{SignalStatus}` histograms upon
+// completion.
 void RecordSwitcherInfoSignalHistograms(
     const DefaultBrowserHistogramSamples& samples) {
   std::vector<id<SystemIdentity>> identities;
@@ -227,12 +228,9 @@ void RecordSwitcherInfoSignalHistograms(
   if (application_context && application_context->GetProfileManager()) {
     for (ProfileIOS* profile :
          application_context->GetProfileManager()->GetLoadedProfiles()) {
-      AuthenticationService* authentication_service =
-          AuthenticationServiceFactory::GetForProfile(profile);
       ChromeAccountManagerService* account_manager_service =
           ChromeAccountManagerServiceFactory::GetForProfile(profile);
-      if (!authentication_service || !account_manager_service ||
-          !authentication_service->HasPrimaryIdentity()) {
+      if (!account_manager_service) {
         continue;
       }
       for (id<SystemIdentity> identity in account_manager_service
@@ -276,7 +274,9 @@ void ProvideUmaHistograms() {
 
   RecordSignalHistograms(kSegmentationPlatformSignalName,
                          GetDeviceSwitcherSignalStatus(), samples);
-  if (IsQuerySwitcherInfoSignalForDefaultBrowserMetricsEnabled()) {
+  if (first_run::GetAndroidSwitcherDefaultBrowserPromoInFREVariationType() ==
+      first_run::AndroidSwitcherDefaultBrowserPromoInFREVariationType::
+          kSwitcherInfoSignal) {
     RecordSwitcherInfoSignalHistograms(samples);
   }
 
