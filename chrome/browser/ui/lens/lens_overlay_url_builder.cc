@@ -76,16 +76,7 @@ inline constexpr char kXSRFTokenQueryParamKey[] = "sxsrf";
 inline constexpr char kSecActQueryParamKey[] = "sec_act";
 
 // The list of query parameters to ignore when comparing search URLs.
-<<<<<<< HEAD
-// TODO(neva): Remove this when Neva GCC version upgraded to 12+.
-#if defined(__GNUC__) && __GNUC__ < 12 && !defined(__clang__)
-inline const std::string kIgnoredSearchUrlQueryParameters[] = {
-#else
-inline constexpr std::string kIgnoredSearchUrlQueryParameters[] = {
-#endif
-=======
 inline constexpr std::string_view kIgnoredSearchUrlQueryParameters[] = {
->>>>>>> 159.0.8144.0~1
     kViewportWidthQueryParamKey, kViewportHeightQueryParamKey,
     kXSRFTokenQueryParamKey,     kSecActQueryParamKey,
     kModeParameterKey,           kToolbeltModeParameterKey};

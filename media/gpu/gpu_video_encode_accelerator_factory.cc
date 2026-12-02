@@ -183,26 +183,16 @@ std::unique_ptr<VideoEncodeAccelerator> CreateFuchsiaVEA(
 }
 #endif
 
-<<<<<<< HEAD
 #if defined(USE_WEBOS_CODEC)
-std::unique_ptr<VideoEncodeAccelerator> CreateWebOSVEA() {
+std::unique_ptr<VideoEncodeAccelerator> CreateWebOSVEA(
+    const gpu::GpuPreferences&,
+    const gpu::GpuDriverBugWorkarounds&,
+    const gpu::GPUInfo::GPUDevice&) {
   return base::WrapUnique<VideoEncodeAccelerator>(
       new WebOSVideoEncodeAccelerator());
 }
 #endif
 
-using VEAFactoryFunction =
-    base::RepeatingCallback<std::unique_ptr<VideoEncodeAccelerator>()>;
-
-std::vector<VEAFactoryFunction> CreateVEAFactoryFunctions(
-    const gpu::GpuPreferences& gpu_preferences,
-    const gpu::GpuDriverBugWorkarounds& gpu_workarounds,
-    const gpu::GPUInfo::GPUDevice& gpu_device) {
-  std::vector<VEAFactoryFunction> funcs;
-#if defined(USE_WEBOS_CODEC)
-  funcs.push_back(base::BindRepeating(&CreateWebOSVEA));
-#endif
-=======
 using VEAFactoryFunction = std::unique_ptr<VideoEncodeAccelerator> (*)(
     const gpu::GpuPreferences&,
     const gpu::GpuDriverBugWorkarounds&,
@@ -216,7 +206,10 @@ base::span<const VEAFactoryFunction> GetVEAFactoryFunctions(
     return {};
   }
 
->>>>>>> 159.0.8144.0~1
+#if defined(USE_WEBOS_CODEC)
+  static constexpr VEAFactoryFunction kFactories[] = {&CreateWebOSVEA};
+  return kFactories;
+#else
 #if BUILDFLAG(USE_VAAPI) || BUILDFLAG(USE_V4L2_CODEC)
   // Mirror the decoder's runtime selection so encode and decode share a
   // consistent hardware backend.
@@ -253,6 +246,7 @@ base::span<const VEAFactoryFunction> GetVEAFactoryFunctions(
   return kFactories;
 #else
   return {};
+#endif
 #endif
 }
 
@@ -369,15 +363,7 @@ GpuVideoEncodeAcceleratorFactory::GetSupportedProfiles(
   // Cache the supported profiles so that they will not be computed more than
   // once per GPU process. It is assumed that |gpu_preferences| do not change
   // between calls.
-<<<<<<< HEAD
-  static base::NoDestructor<VideoEncodeAccelerator::SupportedProfiles> profiles(
-      GetSupportedProfilesInternal(gpu_preferences, gpu_workarounds,
-                                   gpu_device));
-
 #if BUILDFLAG(USE_V4L2_CODEC) || defined(USE_WEBOS_CODEC)
-=======
-#if BUILDFLAG(USE_V4L2_CODEC)
->>>>>>> 159.0.8144.0~1
   // V4L2-only: the encoder devices may not be visible at the time the GPU
   // process is starting. If the capabilities vector is empty, try to query the
   // devices again in the hope that they will have appeared in the meantime.

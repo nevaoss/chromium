@@ -3228,14 +3228,6 @@ mojom::Renderer* RenderProcessHostImpl::GetRendererInterface() {
   return renderer_interface_.get();
 }
 
-<<<<<<< HEAD
-#if BUILDFLAG(IS_NEVA_APPRUNTIME)
-void RenderProcessHostImpl::SetV8SnapshotPath(
-    const std::string& v8_snapshot_path) {
-  v8_snapshot_path_ = v8_snapshot_path;
-}
-#endif  // BUILDFLAG(IS_NEVA_APPRUNTIME)
-=======
 mojom::RendererVariationsConfiguration*
 RenderProcessHostImpl::GetRendererVariationsConfiguration() {
   if (!channel_) {
@@ -3246,7 +3238,13 @@ RenderProcessHostImpl::GetRendererVariationsConfiguration() {
   }
   return renderer_variations_configuration_.get();
 }
->>>>>>> 159.0.8144.0~1
+
+#if BUILDFLAG(IS_NEVA_APPRUNTIME)
+void RenderProcessHostImpl::SetV8SnapshotPath(
+    const std::string& v8_snapshot_path) {
+  v8_snapshot_path_ = v8_snapshot_path;
+}
+#endif  // BUILDFLAG(IS_NEVA_APPRUNTIME)
 
 blink::mojom::CallStackGenerator*
 RenderProcessHostImpl::GetJavaScriptCallStackGeneratorInterface() {
