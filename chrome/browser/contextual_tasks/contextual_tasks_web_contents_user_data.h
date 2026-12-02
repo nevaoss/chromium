@@ -84,6 +84,21 @@ class ContextualTasksWebContentsUserData
   };
   // LINT.ThenChange(//tools/metrics/histograms/metadata/contextual_tasks/enums.xml:ContextualTasksThreadContextLibraryUpdateOutcome)
 
+  enum class ContextState {
+    kNone,
+    kUploading,
+    kReady,
+  };
+
+  struct PageSearchDebugState {
+    std::string connected_document_id;
+    bool is_handshake_complete = false;
+    size_t pending_search_messages_count = 0;
+    bool is_lens_crop_mounted = false;
+    bool context_library_is_active = false;
+    ContextState last_sent_context_state = ContextState::kNone;
+  };
+
   struct ExtensionFrameInfo {
     ExtensionFrameInfo();
     ExtensionFrameInfo(const ExtensionFrameInfo&);
@@ -94,16 +109,17 @@ class ContextualTasksWebContentsUserData
 
     raw_ptr<const void> handler_id = nullptr;
     bool is_page_bound = false;
-    bool is_handshake_complete = false;
-    base::RepeatingCallback<void(const lens::ClientToSearchMessage&)>
-        post_search_message_cb;
-    base::RepeatingClosure on_handshake_complete_cb;
     base::RepeatingCallback<void(const GURL&)> on_lens_crop_updated_cb;
+    base::RepeatingClosure on_tab_context_updated_cb;
   };
 
   ~ContextualTasksWebContentsUserData() override;
 
   base::WeakPtr<contextual_search::InputStateModel> input_state_model() {
+    return last_active_model_;
+  }
+  base::WeakPtr<const contextual_search::InputStateModel> input_state_model()
+      const {
     return last_active_model_;
   }
   void set_input_state_model(
@@ -143,12 +159,13 @@ class ContextualTasksWebContentsUserData
   void UpdateExtensionFrameBound(
       const void* handler_id,
       bool is_page_bound,
-      base::RepeatingCallback<void(const lens::ClientToSearchMessage&)>
-          post_search_message_cb,
-      base::RepeatingClosure on_handshake_complete_cb,
-      base::RepeatingCallback<void(const GURL&)> on_lens_crop_updated_cb);
+      base::RepeatingCallback<void(const GURL&)> on_lens_crop_updated_cb,
+      base::RepeatingClosure on_tab_context_updated_cb = base::NullCallback());
   void UnregisterExtensionFrame(const void* handler_id);
   bool HasBoundExtensionFrame() const;
+  const std::vector<ExtensionFrameInfo>& extension_frames() const {
+    return extension_frames_;
+  }
 
   // Service Worker Port connection and search communication lifecycle.
   using ServiceWorkerPostMessageCallback =
@@ -159,17 +176,16 @@ class ContextualTasksWebContentsUserData
   bool IsServiceWorkerPortConnected() const;
   bool IsHandshakeCompleteForTesting() const;
   const std::string& GetConnectedDocumentIdForTesting() const;
+  PageSearchDebugState GetPageSearchDebugState() const;
 
   // Parses and handles an incoming SearchToClientMessage. Returns true if the
   // message was a valid SearchToClientMessage with a recognized payload, or
   // false if the caller should fall back to legacy AimToClientMessage parsing.
-  bool OnSearchMessageReceived(base::span<const uint8_t> message,
-                               const void* source_handler_id = nullptr);
-  void OnHandshakeComplete(const void* source_handler_id = nullptr);
+  bool OnSearchMessageReceived(base::span<const uint8_t> message);
+  void OnHandshakeComplete();
 
-  // Sends a ClientToSearchMessage to the AIM page via the Service Worker Port
-  // (if connected), queuing if the handshake is not yet complete, or falling
-  // back to the primary bound extension iframe.
+  // Sends a `ClientToSearchMessage` to the AIM page via the Service Worker
+  // Port, queuing if the handshake is not yet complete.
   void PostSearchMessage(const lens::ClientToSearchMessage& message);
 
   void OnTabContextUploadStarted(const base::UnguessableToken& context_token);
@@ -194,12 +210,24 @@ class ContextualTasksWebContentsUserData
                               content::RenderFrameHost* new_host) override;
   void RenderFrameDeleted(content::RenderFrameHost* render_frame_host) override;
 
-  void HandleOnSubmitQueryRequest();
+  void HandleOnSubmitQueryRequest(std::string_view query_text = {});
   void HandleOpenLinkInSidePanelMode(std::string_view url);
   // Syncs this thread's context library from AIM Search Web's tab history
   // into the `ContextualTasksService` for the current task.
   void HandleThreadContextLibraryUpdateFromAim(
       const lens::SearchToClientMessage_UpdateThreadContextLibrary& message);
+
+  // Returns true if Smart Tab Sharing is enabled by feature flags and profile
+  // policy.
+  bool IsSmartTabSharingEnabled();
+  // Returns true if Smart Tab Sharing is currently active for this thread.
+  bool IsSmartTabSharingActive();
+  // Enables or disables Smart Tab Sharing for this thread, clearing conflicting
+  // manual/restored tab contexts and notifying bound extension frames.
+  void SetSmartTabSharingActive(bool active);
+  // Clears any per-thread Smart Tab Sharing override and returns whether Smart
+  // Tab Sharing is active by default.
+  bool ResetSmartTabSharing();
 
   void OnLensThumbnailCreated(const std::string& thumbnail_uri);
   void RemoveLensCrop();
@@ -208,6 +236,8 @@ class ContextualTasksWebContentsUserData
   GetExistingContextualSessionHandle();
   contextual_search::ContextualSearchSessionHandle*
   GetOrCreateContextualSessionHandle();
+  const contextual_search::ContextualSearchSessionHandle*
+  GetExistingContextualSessionHandle() const;
   std::optional<base::UnguessableToken> GetLensOverlayToken();
 #if !BUILDFLAG(IS_ANDROID)
   LensSearchController* GetLensSearchController() const;
@@ -219,16 +249,37 @@ class ContextualTasksWebContentsUserData
   // that are delayed tabs pending upload or whose context token is still
   // pending submission (in `GetUploadedContextTokens()`).
   std::vector<contextual_search::TabInfo> GetSelectedTabs();
+  std::vector<contextual_search::TabInfo> GetSelectedTabsSnapshot() const;
+  const base::flat_set<base::UnguessableToken>& pending_context_uploads()
+      const {
+    return pending_context_uploads_;
+  }
+  const base::flat_set<base::UnguessableToken>& failed_context_uploads() const {
+    return failed_context_uploads_;
+  }
+  bool submit_pending() const { return submit_pending_; }
   void DeleteContext(const base::UnguessableToken& file_token);
   void DeleteTabContext(int32_t tab_id);
   bool OnBrowserTabClosedOrNavigated(SessionID tab_session_id,
                                      std::optional<GURL> current_url,
                                      std::optional<std::string> current_title);
+  // Removes a closed or navigated tab from the task: detaches each of
+  // `tab_urls` that `session_handle` no longer references from the task, and
+  // drops the committed URL resources owned by `tab_session_id` (or, for
+  // resources without a tab ID, matching one of `tab_urls`).
+  void RemoveTabFromTaskState(
+      const contextual_search::ContextualSearchSessionHandle& session_handle,
+      SessionID tab_session_id,
+      const std::vector<GURL>& tab_urls);
   void ClearFiles(bool should_block_auto_suggested_tabs = false);
   void ClearInputPlateState();
 
   // Syncs the zero-state active-tab delayed attachment with panel/tab state.
   void UpdateImplicitTabContext();
+  // Injects `TAB_PICKER` (`is_active = true`) when eligible tabs exist, or
+  // sends `INJECT_INPUT` (`is_active = false`) to hide the tab picker when no
+  // eligible tabs exist.
+  void UpdateTabPickerVisibility();
   // Unblocks `url` and clears `implicit_tab_` when manually attaching a tab.
   void OnManualTabContextAdded(const GURL& url, SessionID tab_session_id);
   std::optional<tabs::TabHandle> GetAutoSuggestedTabHandle() const;
@@ -268,6 +319,9 @@ class ContextualTasksWebContentsUserData
   // matching tab handle exists.
   std::optional<int32_t> ResolveAndRecordTabHandleForSessionTabId(
       int32_t session_tab_id);
+  const base::flat_map<int32_t, int32_t>& tab_handle_to_session_id() const {
+    return tab_handle_to_session_id_;
+  }
 
   void AppendTabContextsToOnSubmitQueryResponseForTesting(
       lens::ClientToSearchMessage* response_message,
@@ -278,11 +332,7 @@ class ContextualTasksWebContentsUserData
   enum class InjectedInputType {
     kContextLibrary,
     kLensChip,
-  };
-  enum class ContextState {
-    kNone,
-    kUploading,
-    kReady,
+    kTabPicker,
   };
   struct PageSearchState;
 
@@ -303,7 +353,7 @@ class ContextualTasksWebContentsUserData
   void ObserveContextController(
       contextual_search::ContextualSearchContextController* controller);
   ContextState ComputeContextState();
-  void UpdateContextState(bool force_send = false);
+  void UpdateContextState();
   std::vector<lens::AddedContext> ComputeSuggestInputContexts();
   void UpdateSuggestInputs();
   void RecordTimeToHandshakeComplete();
@@ -319,15 +369,19 @@ class ContextualTasksWebContentsUserData
   // Posts the `on_submit_query_response` once `query_contextualizer_` has
   // uploaded the tabs for the submitted query.
   void OnSubmitQueryContextualized(
-      std::optional<lens::AddedContext> lens_added_context,
+      std::string query_text,
+      std::vector<lens::AddedContext> lens_added_contexts,
       std::optional<base::UnguessableToken> overlay_token);
+  void OnPageContextIneligible();
   void OnPageChanged(bool is_zero_state);
+  // Runs `on_tab_context_updated_cb` on every bound extension frame.
+  void NotifyExtensionFramesTabContextUpdated();
   void AppendTabContextsToOnSubmitQueryResponse(
       lens::ClientToSearchMessage* response_message,
       contextual_search::ContextualSearchSessionHandle* session_handle,
       const std::optional<base::UnguessableToken>& overlay_token);
-  std::optional<lens::AddedContext> GetLensAddedContext();
-  const ExtensionFrameInfo* FindTargetExtensionFrame() const;
+  std::vector<lens::AddedContext> GetLensAddedContexts(
+      std::optional<base::UnguessableToken>& overlay_token);
   void DispatchSerializedSearchMessage(
       const std::vector<uint8_t>& message_bytes);
   PageSearchState& GetPrimaryPageSearchState();
@@ -337,6 +391,13 @@ class ContextualTasksWebContentsUserData
   // thread. Keep in sync with
   // `ContextualTasksExtensionHandler::SendTabContextToExtensionPage()`.
   bool HasContextLibraryTabs();
+  // Returns true if `CONTEXT_LIBRARY` should be mounted in the AIM input plate
+  // (either because the session has tabs to show or Smart Tab Sharing is
+  // active).
+  bool ShouldMountContextLibrary();
+  // Returns true if any open tab in the browser window is eligible to be shown
+  // in the tab picker.
+  bool HasEligibleTabsForTabPicker() const;
 
   struct ImplicitTab {
     base::UnguessableToken token;
@@ -365,9 +426,6 @@ class ContextualTasksWebContentsUserData
   std::optional<base::Uuid> task_id_;
 
   std::vector<ExtensionFrameInfo> extension_frames_;
-  // TODO(crbug.com/573125119): Clean up per-frame handshake tracking and
-  // routing fallback once Service Worker communication lands.
-  raw_ptr<const void> last_active_search_handler_id_ = nullptr;
   base::flat_set<base::UnguessableToken> pending_context_uploads_;
   base::flat_set<base::UnguessableToken> failed_context_uploads_;
 

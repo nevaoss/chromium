@@ -207,6 +207,11 @@ BASE_DECLARE_FEATURE(kGeicFre);
 // actuation).
 BASE_DECLARE_FEATURE(kGeicActuation);
 
+// Lets the Gemini Enterprise (GEiC) guest use server-side rendering. This is
+// independent of `kGlicSsr`, which only applies to consumer Gemini, so the two
+// can be rolled out separately.
+BASE_DECLARE_FEATURE(kGeicSsr);
+
 BASE_DECLARE_FEATURE(kGlicMarketingAutoOpen);
 extern const base::FeatureParam<std::string> kGlicMarketingUrlAllowlist;
 extern const base::FeatureParam<int> kGlicMarketingAutoOpenMaxCount;
@@ -252,6 +257,8 @@ BASE_DECLARE_FEATURE(kGlicWarmOnNudge);
 
 BASE_DECLARE_FEATURE(kGlicWarmOnIph);
 
+BASE_DECLARE_FEATURE(kGlicWarmOnGeminiWeb);
+
 BASE_DECLARE_FEATURE(kGlicBackfillWarmingUsePerformanceManager);
 
 BASE_DECLARE_FEATURE(kGlicColdWarmingUsePerformanceManager);
@@ -265,6 +272,10 @@ BASE_DECLARE_FEATURE(kGlicShowNotTellTutorials);
 extern const base::FeatureParam<int> kGlicShowNotTellTutorialsArm;
 
 BASE_DECLARE_FEATURE(kGlicActivityHub);
+
+// Uses the updated copy and title layout for the Glic experimental triggering
+// OS notification. Kill switch: when disabled, the original strings are shown.
+BASE_DECLARE_FEATURE(kGlicExperimentalTriggeringOsNotificationUpdatedStrings);
 }  // namespace features
 
 #endif  // CHROME_BROWSER_GLIC_PUBLIC_FEATURES_H_

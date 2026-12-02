@@ -676,7 +676,9 @@ std::vector<hats::SurveyConfig> GetAllSurveyConfigs() {
       DownloadWarningHatsProductSpecificData::GetStringDataFields(
           DownloadWarningHatsType::kDownloadsPageIgnore));
 
-  std::vector<std::string> cuj_string_psd_fields{metrics::kCujTerminalStateKey};
+  std::vector<std::string> cuj_string_psd_fields{
+      metrics::kCujJourneyOutcomeKey, metrics::kCujJourneyNameKey,
+      metrics::kCujEntryStepKey, metrics::kCujJourneyDurationKey};
   survey_configs.emplace_back(
       &metrics::kHappinessTrackingSurveysForDownloadJourney,
       metrics::kHatsSurveyTriggerDownloadJourney,
@@ -922,6 +924,18 @@ std::vector<hats::SurveyConfig> GetAllSurveyConfigs() {
           // Number of results that were found for the last query.
           "Query results count",
       }));
+  survey_configs.emplace_back(
+      &::autofill::features::kAutofillPersonalizationAndTrustFedCmSurvey,
+      kHatsSurveyTriggerAutofillPersonalizationAndTrustFedCmAccepted,
+      /*presupplied_trigger_id=*/std::nullopt,
+      /*product_specific_bits_data_fields=*/std::vector<std::string>{},
+      /*product_specific_string_data_fields=*/std::vector<std::string>{});
+  survey_configs.emplace_back(
+      &::autofill::features::kAutofillPersonalizationAndTrustFedCmSurvey,
+      kHatsSurveyTriggerAutofillPersonalizationAndTrustFedCmDismissed,
+      /*presupplied_trigger_id=*/std::nullopt,
+      /*product_specific_bits_data_fields=*/std::vector<std::string>{},
+      /*product_specific_string_data_fields=*/std::vector<std::string>{});
 
   survey_configs.emplace_back(
       &omnibox_feature_configs::HappinessTrackingSurveyForOmniboxOnFocusZps::

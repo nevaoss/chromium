@@ -65,7 +65,6 @@
 #include "extensions/buildflags/buildflags.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/base/ui_base_features.h"
-#include "ui/base/window_open_disposition.h"
 #include "ui/views/vector_icons.h"
 
 #if BUILDFLAG(ENABLE_EXTENSIONS)
@@ -566,7 +565,8 @@ void TabMenuModel::Build(int index) {
   const int num_mute_tabs =
       is_single_split ? tab_strip_->GetSplitData(*split)->ListTabs().size()
                       : num_tabs;
-  const bool will_mute = tab_strip_->WillContextMenuMuteSites(index);
+  const bool will_mute = tab_strip_->WillContextMenuMuteSites(
+      tab_strip_->GetTabAtIndex(index)->GetHandle());
   const std::u16string mute_label = l10n_util::GetPluralStringFUTF16(
       will_mute ? IDS_TAB_CXMENU_SOUND_MUTE_SITE
                 : IDS_TAB_CXMENU_SOUND_UNMUTE_SITE,
@@ -633,7 +633,7 @@ void TabMenuModel::Build(int index) {
                                              ui::kColorMenuIcon,
                                              kTabMenuIconSize));
     SetEnabledAt(GetItemCount() - 1,
-                 tab_strip_->IsReadLaterSupportedForAny(indices));
+                 tab_strip_->IsReadLaterSupportedForAny(tab_handles));
   }
 
   if (show_glic_items && !glic_displayed) {

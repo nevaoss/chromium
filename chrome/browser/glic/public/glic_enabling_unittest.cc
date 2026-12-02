@@ -8,6 +8,7 @@
 #include <iterator>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -22,9 +23,12 @@
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/metrics/user_action_tester.h"
 #include "base/test/mock_log.h"
+#include "base/test/run_until.h"
 #include "base/test/scoped_command_line.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/values.h"
+#include "chrome/browser/actor/actor_keyed_service.h"
+#include "chrome/browser/actor/actor_test_util.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/enterprise/browser_management/management_service_factory.h"
 #include "chrome/browser/glic/actor/glic_actor_policy_checker.h"
@@ -58,6 +62,7 @@
 #include "chrome/test/base/testing_browser_process.h"
 #include "chrome/test/base/testing_profile.h"
 #include "chrome/test/base/testing_profile_manager.h"
+#include "components/actor/core/aggregated_journal.h"
 #include "components/metrics/metrics_state_manager.h"
 #include "components/metrics/startup_visibility.h"
 #include "components/metrics/test/test_enabled_state_provider.h"
@@ -86,6 +91,8 @@
 
 #if BUILDFLAG(IS_ANDROID)
 #include "base/android/android_info.h"
+#include "base/android/application_status_listener.h"
+#include "chrome/browser/glic/android/background_actuation_capability.h"
 #else
 #include "chrome/browser/sync/device_info_sync_service_factory.h"
 #include "chrome/test/base/scoped_metrics_service_for_synthetic_trials.h"  // nogncheck
@@ -229,8 +236,10 @@ TEST_F(GlicEnablingTest, IneligibleProfileDoesNotLogIsConsentedMetrics) {
 
   EXPECT_FALSE(enablement.IsEnabled());
 
-  enablement.RecordStartupMetrics();
-  enablement.RecordSteadyStateMetrics();
+  GlicEnabling::RecordProfileEnablementMetricsForTesting(
+      nullptr, GlicEnabling::EnablementMetricsPhase::kStartup, enablement);
+  GlicEnabling::RecordProfileEnablementMetricsForTesting(
+      nullptr, GlicEnabling::EnablementMetricsPhase::kSteadyState, enablement);
 
   histogram_tester_->ExpectTotalCount(
       "Glic.ProfileEnablement.IsConsented.Startup", 0);
@@ -1054,8 +1063,11 @@ TEST_F(GlicEnablingAnchorEntryPointTestBase,
   // kGlic is disabled.
   EXPECT_FALSE(enablement.ShouldShowGlicButton());
 
-  enablement.RecordStartupMetrics();
-  enablement.RecordSteadyStateMetrics();
+  GlicEnabling::RecordProfileEnablementMetricsForTesting(
+      profile(), GlicEnabling::EnablementMetricsPhase::kStartup, enablement);
+  GlicEnabling::RecordProfileEnablementMetricsForTesting(
+      profile(), GlicEnabling::EnablementMetricsPhase::kSteadyState,
+      enablement);
 
   // Since ShouldShowGlicButton() is false, no anchored reasons should be
   // logged.
@@ -1081,7 +1093,8 @@ TEST_F(GlicEnablingAnchorEntryPointTestBase, FeatureFlagDisablesAnchoring) {
 
   GlicEnabling::ProfileEnablement enablement =
       GlicEnabling::EnablementForProfile(profile());
-  enablement.RecordStartupMetrics();
+  GlicEnabling::RecordProfileEnablementMetricsForTesting(
+      profile(), GlicEnabling::EnablementMetricsPhase::kStartup, enablement);
 
   EXPECT_THAT(histogram_tester.GetAllSamplesForPrefix(
                   "Glic.ProfileEnablement.AnchoredDespiteEligibilityReason"),
@@ -1119,8 +1132,11 @@ TEST_F(GlicEnablingAnchorEntryPointTestBase,
   EXPECT_TRUE(enablement.ShouldShowGlicButton());
   EXPECT_EQ(GlicEnabling::GetProfileReadyState(profile()),
             mojom::ProfileReadyState::kIneligibleAccount);
-  enablement.RecordStartupMetrics();
-  enablement.RecordSteadyStateMetrics();
+  GlicEnabling::RecordProfileEnablementMetricsForTesting(
+      profile(), GlicEnabling::EnablementMetricsPhase::kStartup, enablement);
+  GlicEnabling::RecordProfileEnablementMetricsForTesting(
+      profile(), GlicEnabling::EnablementMetricsPhase::kSteadyState,
+      enablement);
 
   // It should log the account ineligible reason to the new consolidated metric.
   using Reason =
@@ -1822,7 +1838,6 @@ class GlicEnablingGeicWithoutGeicFreTest : public GlicEnablingGeicTestBase {
 
 TEST_F(GlicEnablingProfileEligibilityTest, FreStoreIsGemini) {
   const GlicFreStore& store = GetGlicProviderSpec(profile()).GetFreStore();
-  EXPECT_FALSE(store.HidesSettingsUntilCompleted());
   EXPECT_EQ(store.GetStatusPrefName(), prefs::kGlicCompletedFre);
   EXPECT_EQ(GetGlicProviderSpec(nullptr).GetFreStore().GetStatusPrefName(),
             prefs::kGlicCompletedFre);
@@ -1830,8 +1845,6 @@ TEST_F(GlicEnablingProfileEligibilityTest, FreStoreIsGemini) {
 
 TEST_F(GlicEnablingGeicFreTest, FreStoreIsGeminiEnterprise) {
   const GlicFreStore& store = GetGlicProviderSpec(profile()).GetFreStore();
-  // The GEiC settings section stays hidden until the GEiC FRE is completed.
-  EXPECT_TRUE(store.HidesSettingsUntilCompleted());
   EXPECT_EQ(store.GetStatusPrefName(), geic::prefs::kGeicCompletedFre);
 }
 
@@ -1841,13 +1854,15 @@ TEST_F(GlicEnablingGeicWithoutGeicFreTest, FreStoreIsGeminiEnterprise) {
             geic::prefs::kGeicCompletedFre);
 }
 
-TEST_F(GlicEnablingGeicFreTest, ResetSwitchClearsGeicFre) {
+TEST_F(GlicEnablingGeicFreTest, ResetSwitchResetsCurrentGeicFre) {
   base::test::ScopedCommandLine scoped_command_line;
   const GlicFreStore& store = GetGlicProviderSpec(profile()).GetFreStore();
   geic::CompleteFre(profile());
   // An entry for another GE instance.
+  constexpr char kOtherInstanceKey[] =
+      "https://business.gemini.google/side-panel?configId=other";
   ScopedDictPrefUpdate(profile()->GetPrefs(), geic::prefs::kGeicCompletedFre)
-      ->Set("https://business.gemini.google/side-panel?configId=other",
+      ->Set(kOtherInstanceKey,
             base::DictValue().Set(
                 "status",
                 std::to_underlying(geic::prefs::GeicFreStatus::kCompleted)));
@@ -1857,12 +1872,15 @@ TEST_F(GlicEnablingGeicFreTest, ResetSwitchClearsGeicFre) {
   store.ApplyDevSwitches(profile());
   EXPECT_TRUE(GlicEnabling::HasConsentedForProfile(profile()));
 
+  // Like `ResetForDebugging()`, only the current GE instance is reset.
   scoped_command_line.GetProcessCommandLine()->AppendSwitch(
       switches::kGeicResetFre);
   store.ApplyDevSwitches(profile());
   EXPECT_FALSE(GlicEnabling::HasConsentedForProfile(profile()));
-  EXPECT_TRUE(
-      profile()->GetPrefs()->GetDict(geic::prefs::kGeicCompletedFre).empty());
+  const base::DictValue& completed_fre =
+      profile()->GetPrefs()->GetDict(geic::prefs::kGeicCompletedFre);
+  EXPECT_EQ(completed_fre.size(), 1u);
+  EXPECT_TRUE(completed_fre.contains(kOtherInstanceKey));
 }
 
 TEST_F(GlicEnablingGeicFreTest, ResetAndSkipSwitchesLeaveGeicFreCompleted) {
@@ -1943,6 +1961,59 @@ TEST_F(GlicEnablingGeicFreTest, SetCompletedFreIgnoresOtherGeicStatuses) {
   // The consumer FRE is untouched.
   EXPECT_EQ(profile()->GetPrefs()->GetInteger(prefs::kGlicCompletedFre),
             std::to_underlying(prefs::FreStatus::kNotStarted));
+}
+
+TEST_F(GlicEnablingGeicFreTest, ResetForDebuggingResetsGeicFre) {
+  bool consent_changed = false;
+  auto subscription =
+      GlicKeyedService::Get(profile())->enabling().RegisterOnConsentChanged(
+          base::BindLambdaForTesting([&]() { consent_changed = true; }));
+  const GlicFreStore& store = GetGlicProviderSpec(profile()).GetFreStore();
+  store.SetStatus(profile(), prefs::FreStatus::kCompleted);
+  profile()->GetPrefs()->SetInteger(
+      prefs::kGlicCompletedFre,
+      std::to_underlying(prefs::FreStatus::kCompleted));
+  PrefService* local_state = TestingBrowserProcess::GetGlobal()->local_state();
+  local_state->SetBoolean(prefs::kGlicLauncherEnabled, true);
+  local_state->SetInteger(
+      prefs::kGlicDefaultHotkeyScope,
+      std::to_underlying(prefs::DefaultHotkeyScope::kGlobal));
+  ASSERT_TRUE(GlicEnabling::HasConsentedForProfile(profile()));
+  consent_changed = false;
+
+  store.ResetForDebugging(profile());
+
+  EXPECT_EQ(GlicEnabling::GetCompletedFre(profile()),
+            prefs::FreStatus::kNotStarted);
+  EXPECT_FALSE(GlicEnabling::HasConsentedForProfile(profile()));
+  EXPECT_TRUE(consent_changed);
+  // Only the GEiC FRE is reset.
+  EXPECT_EQ(profile()->GetPrefs()->GetInteger(prefs::kGlicCompletedFre),
+            std::to_underlying(prefs::FreStatus::kCompleted));
+  EXPECT_TRUE(local_state->GetBoolean(prefs::kGlicLauncherEnabled));
+  EXPECT_EQ(local_state->GetInteger(prefs::kGlicDefaultHotkeyScope),
+            std::to_underlying(prefs::DefaultHotkeyScope::kGlobal));
+}
+
+TEST_F(GlicEnablingProfileEligibilityTest,
+       ResetForDebuggingResetsConsumerFreAndLocalState) {
+  const GlicFreStore& store = GetGlicProviderSpec(profile()).GetFreStore();
+  store.SetStatus(profile(), prefs::FreStatus::kCompleted);
+  PrefService* local_state = TestingBrowserProcess::GetGlobal()->local_state();
+  local_state->SetBoolean(prefs::kGlicLauncherEnabled, true);
+  local_state->SetBoolean(prefs::kGlicHotkeyGlobalScopeEnabled, true);
+  local_state->SetInteger(
+      prefs::kGlicDefaultHotkeyScope,
+      std::to_underlying(prefs::DefaultHotkeyScope::kGlobal));
+
+  store.ResetForDebugging(profile());
+
+  EXPECT_EQ(profile()->GetPrefs()->GetInteger(prefs::kGlicCompletedFre),
+            std::to_underlying(prefs::FreStatus::kNotStarted));
+  EXPECT_FALSE(local_state->HasPrefPath(prefs::kGlicLauncherEnabled));
+  EXPECT_FALSE(local_state->HasPrefPath(prefs::kGlicHotkeyGlobalScopeEnabled));
+  EXPECT_EQ(local_state->GetInteger(prefs::kGlicDefaultHotkeyScope),
+            std::to_underlying(prefs::DefaultHotkeyScope::kNotMigrated));
 }
 
 TEST_F(GlicEnablingProfileEligibilityTest,
@@ -2353,110 +2424,209 @@ TEST_F(GlicEnablingProfileReadyStateTestBase,
   EXPECT_TRUE(enabling.GetExperimentalTriggeringEnabled());
 }
 
-TEST_F(GlicEnablingProfileReadyStateTestBase,
-       GetExperimentalTriggeringCapabilities_UnavailableReturnsEmpty) {
-  auto& enabling = glic::GlicKeyedService::Get(profile())->enabling();
-  // Fully opt in and enable the screenshot feature. kGlicExperimentalTriggering
-  // is disabled by default in this fixture, so experimental triggering is
-  // still unavailable and no capability (including screenshot) may leak.
-  enabling.SetCompletedFre(prefs::FreStatus::kCompleted);
-  profile()->GetPrefs()->SetBoolean(prefs::kGlicUserEnabledActuationOnWeb,
-                                    true);
-  profile()->GetPrefs()->SetBoolean(prefs::kGlicExperimentalTriggeringEnabled,
-                                    true);
-  base::test::ScopedFeatureList features;
-  features.InitAndEnableFeature(
-      features::kGlicExperimentalTriggeringScreenshot);
+#if BUILDFLAG(IS_ANDROID)
+class ScopedCanActuateInBackgroundForTesting {
+ public:
+  explicit ScopedCanActuateInBackgroundForTesting(bool can) { Set(can); }
+  ~ScopedCanActuateInBackgroundForTesting() {
+    BackgroundActuationCapability::SetCanActuateInBackgroundForTesting(
+        std::nullopt);
+  }
+  void Set(bool can) {
+    BackgroundActuationCapability::SetCanActuateInBackgroundForTesting(can);
+  }
+};
 
+// Sets up `enabling` so that `GetExperimentalTriggeringState()` returns
+// `kReady`.
+void SetUpExperimentalTriggeringReady(Profile* profile,
+                                      GlicEnabling& enabling) {
+  enabling.SetCompletedFre(prefs::FreStatus::kCompleted);
+  profile->GetPrefs()->SetBoolean(prefs::kGlicUserEnabledActuationOnWeb, true);
+  profile->GetPrefs()->SetBoolean(prefs::kGlicExperimentalTriggeringEnabled,
+                                  true);
+}
+
+// `kGlicExperimentalTriggering` and `kGlicBackgroundActuation` are enabled
+// before `GlicEnabling` is created, so it creates a working
+// `BackgroundActuationCapability`.
+class GlicEnablingBackgroundActuationTest
+    : public GlicEnablingProfileReadyStateTestBase {
+ public:
+  GlicEnablingBackgroundActuationTest()
+      : GlicEnablingProfileReadyStateTestBase(
+            {features::kGlicExperimentalTriggering,
+             features::kGlicBackgroundActuation}) {}
+
+ protected:
+  // Set before GlicEnabling is created.
+  ScopedCanActuateInBackgroundForTesting can_actuate_in_background_{true};
+};
+
+TEST_F(GlicEnablingBackgroundActuationTest,
+       CapabilityChangeNotifiesStateObservers) {
+  auto& enabling = glic::GlicKeyedService::Get(profile())->enabling();
+  SetUpExperimentalTriggeringReady(profile(), enabling);
+  // Waits for the read posted at construction.
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return enabling.GetExperimentalTriggeringCapabilities().contains(
+        kGlicCapabilityBackgroundActuation);
+  }));
+
+  int state_changed_count = 0;
+  auto subscription = enabling.RegisterOnExperimentalTriggeringStateChanged(
+      base::BindLambdaForTesting(
+          [&state_changed_count]() { ++state_changed_count; }));
+
+  // Notifications turned off: the cached value isn't re-read until a refresh.
+  can_actuate_in_background_.Set(false);
+  EXPECT_TRUE(enabling.GetExperimentalTriggeringCapabilities().contains(
+      kGlicCapabilityBackgroundActuation));
+  // Returning to the foreground re-reads the value.
+  base::android::ApplicationStatusListener::NotifyApplicationStateChange(
+      base::android::APPLICATION_STATE_HAS_RUNNING_ACTIVITIES);
+  EXPECT_TRUE(base::test::RunUntil([&]() {
+    return !enabling.GetExperimentalTriggeringCapabilities().contains(
+        kGlicCapabilityBackgroundActuation);
+  }));
+  // The state stays kReady, but the capabilities changed, so observers (which
+  // re-upload DeviceInfo) are notified.
+  EXPECT_EQ(state_changed_count, 1);
   EXPECT_EQ(enabling.GetExperimentalTriggeringState(),
-            syncer::DeviceInfo::GlicExperimentalTriggeringState::kUnavailable);
-  EXPECT_TRUE(enabling.GetExperimentalTriggeringCapabilities().empty());
+            syncer::DeviceInfo::GlicExperimentalTriggeringState::kReady);
+  EXPECT_FALSE(enabling.GetExperimentalTriggeringCapabilities().contains(
+      kGlicCapabilityBackgroundActuation));
 }
 
-TEST_F(GlicEnablingProfileReadyStateTestBase,
-       GetExperimentalTriggeringCapabilities_ScreenshotFlag) {
-  auto& enabling = glic::GlicKeyedService::Get(profile())->enabling();
-  enabling.SetCompletedFre(prefs::FreStatus::kCompleted);
-  profile()->GetPrefs()->SetBoolean(prefs::kGlicUserEnabledActuationOnWeb,
-                                    true);
-  profile()->GetPrefs()->SetBoolean(prefs::kGlicExperimentalTriggeringEnabled,
-                                    true);
+#endif  // BUILDFLAG(IS_ANDROID)
 
-  {
-    base::test::ScopedFeatureList features;
-    features.InitWithFeatures(
-        /*enabled_features=*/{features::kGlicExperimentalTriggering},
-        /*disabled_features=*/{
-            features::kGlicExperimentalTriggeringScreenshot});
+// Checks the experimental triggering capabilities for every combination of
+// experimental triggering state, kGlicExperimentalTriggeringScreenshot, and (on
+// Android only) whether the device can run a triggered task in the background.
+class GlicEnablingExperimentalTriggeringCapabilitiesTest
+    : public GlicEnablingProfileReadyStateTestBase,
+      public testing::WithParamInterface<
+          std::tuple<syncer::DeviceInfo::GlicExperimentalTriggeringState,
+                     /*screenshot_enabled=*/bool,
+                     /*can_actuate_in_background=*/bool>> {
+ public:
+  using State = syncer::DeviceInfo::GlicExperimentalTriggeringState;
 
-    EXPECT_EQ(enabling.GetExperimentalTriggeringState(),
-              syncer::DeviceInfo::GlicExperimentalTriggeringState::kReady);
-    EXPECT_EQ(enabling.GetExperimentalTriggeringCapabilities(),
-              (base::flat_set<std::string>{kGlicCapabilityStructuredYields,
-                                           kGlicCapabilityPaymentMetadata}));
+  GlicEnablingExperimentalTriggeringCapabilitiesTest()
+      : GlicEnablingProfileReadyStateTestBase(EnabledFeatures(),
+                                              DisabledFeatures()) {}
+
+  static State GetState() { return std::get<0>(GetParam()); }
+  static bool IsScreenshotEnabled() { return std::get<1>(GetParam()); }
+  static bool CanActuateInBackground() { return std::get<2>(GetParam()); }
+
+  // E.g. "Ready_Screenshot_CanActuateInBackground".
+  static std::string ParamName(const testing::TestParamInfo<ParamType>& info) {
+    const auto& [param_state, screenshot, background] = info.param;
+    std::string name;
+    switch (param_state) {
+      case State::kUnavailable:
+        name = "Unavailable";
+        break;
+      case State::kNeedsOptIn:
+        name = "NeedsOptIn";
+        break;
+      case State::kReady:
+        name = "Ready";
+        break;
+    }
+    name += screenshot ? "_Screenshot" : "_NoScreenshot";
+    name +=
+        background ? "_CanActuateInBackground" : "_CannotActuateInBackground";
+    return name;
   }
 
-  {
-    base::test::ScopedFeatureList features;
-    features.InitWithFeatures(
-        /*enabled_features=*/{features::kGlicExperimentalTriggering,
-                              features::kGlicExperimentalTriggeringScreenshot},
-        /*disabled_features=*/{});
-
-    EXPECT_EQ(enabling.GetExperimentalTriggeringState(),
-              syncer::DeviceInfo::GlicExperimentalTriggeringState::kReady);
-    EXPECT_EQ(enabling.GetExperimentalTriggeringCapabilities(),
-              (base::flat_set<std::string>{kGlicCapabilityScreenshot,
-                                           kGlicCapabilityStructuredYields,
-                                           kGlicCapabilityPaymentMetadata}));
+ private:
+  static std::vector<base::test::FeatureRef> EnabledFeatures() {
+    std::vector<base::test::FeatureRef> enabled = {
+        features::kGlic, features::kGlicBackgroundActuation};
+    if (GetState() != State::kUnavailable) {
+      enabled.push_back(features::kGlicExperimentalTriggering);
+    }
+    if (IsScreenshotEnabled()) {
+      enabled.push_back(features::kGlicExperimentalTriggeringScreenshot);
+    }
+    return enabled;
   }
-}
 
-TEST_F(GlicEnablingProfileReadyStateTestBase,
-       GetExperimentalTriggeringCapabilities_NeedsOptIn) {
+  static std::vector<base::test::FeatureRef> DisabledFeatures() {
+    std::vector<base::test::FeatureRef> disabled = {
+        features::kGlicExperimentalTriggeringOptInBypass};
+    if (GetState() == State::kUnavailable) {
+      disabled.push_back(features::kGlicExperimentalTriggering);
+    }
+    if (!IsScreenshotEnabled()) {
+      disabled.push_back(features::kGlicExperimentalTriggeringScreenshot);
+    }
+    return disabled;
+  }
+
+#if BUILDFLAG(IS_ANDROID)
+  // Set before GlicEnabling is created, because GlicEnabling caches it.
+  ScopedCanActuateInBackgroundForTesting can_actuate_in_background_override_{
+      CanActuateInBackground()};
+#endif  // BUILDFLAG(IS_ANDROID)
+};
+
+TEST_P(GlicEnablingExperimentalTriggeringCapabilitiesTest,
+       GetExperimentalTriggeringCapabilities) {
   auto& enabling = glic::GlicKeyedService::Get(profile())->enabling();
-  // Leave the opt-in incomplete.
-  enabling.SetCompletedFre(prefs::FreStatus::kIncomplete);
-  enabling.SetUserEnabledActuationOnWeb(false);
-  enabling.SetExperimentalTriggeringEnabled(false);
   // Bypass the enterprise policy check which defaults to disabled.
   profile()->GetPrefs()->SetInteger(
       prefs::kGlicSparkPolicySettings,
       std::to_underlying(glic::prefs::GlicSparkPolicyState::kEnabled));
+  // Leave the opt-in incomplete for `kNeedsOptIn`. Otherwise opt in fully, so
+  // that for `kUnavailable` only the disabled `kGlicExperimentalTriggering`
+  // feature keeps capabilities from being reported.
+  const bool opted_in = GetState() != State::kNeedsOptIn;
+  enabling.SetCompletedFre(opted_in ? prefs::FreStatus::kCompleted
+                                    : prefs::FreStatus::kIncomplete);
+  enabling.SetUserEnabledActuationOnWeb(opted_in);
+  enabling.SetExperimentalTriggeringEnabled(opted_in);
+  ASSERT_EQ(enabling.GetExperimentalTriggeringState(), GetState());
 
-  {
-    base::test::ScopedFeatureList features;
-    features.InitWithFeatures(
-        /*enabled_features=*/{features::kGlic,
-                              features::kGlicExperimentalTriggering},
-        /*disabled_features=*/{
-            features::kGlicExperimentalTriggeringOptInBypass,
-            features::kGlicExperimentalTriggeringScreenshot});
-
-    EXPECT_EQ(enabling.GetExperimentalTriggeringState(),
-              syncer::DeviceInfo::GlicExperimentalTriggeringState::kNeedsOptIn);
-    EXPECT_EQ(enabling.GetExperimentalTriggeringCapabilities(),
-              (base::flat_set<std::string>{kGlicCapabilityStructuredYields,
-                                           kGlicCapabilityPaymentMetadata}));
+  base::flat_set<std::string> expected;
+  if (GetState() != State::kUnavailable) {
+    expected = {kGlicCapabilityStructuredYields,
+                kGlicCapabilityPaymentMetadata};
+    if (IsScreenshotEnabled()) {
+      expected.insert(kGlicCapabilityScreenshot);
+    }
+#if BUILDFLAG(IS_ANDROID)
+    if (CanActuateInBackground()) {
+      expected.insert(kGlicCapabilityBackgroundActuation);
+      // The value is read by a deferred task posted at construction.
+      ASSERT_TRUE(base::test::RunUntil([&]() {
+        return enabling.GetExperimentalTriggeringCapabilities().contains(
+            kGlicCapabilityBackgroundActuation);
+      }));
+    }
+#endif  // BUILDFLAG(IS_ANDROID)
   }
-
-  {
-    base::test::ScopedFeatureList features;
-    features.InitWithFeatures(
-        /*enabled_features=*/{features::kGlic,
-                              features::kGlicExperimentalTriggering,
-                              features::kGlicExperimentalTriggeringScreenshot},
-        /*disabled_features=*/{
-            features::kGlicExperimentalTriggeringOptInBypass});
-
-    EXPECT_EQ(enabling.GetExperimentalTriggeringState(),
-              syncer::DeviceInfo::GlicExperimentalTriggeringState::kNeedsOptIn);
-    EXPECT_EQ(enabling.GetExperimentalTriggeringCapabilities(),
-              (base::flat_set<std::string>{kGlicCapabilityScreenshot,
-                                           kGlicCapabilityStructuredYields,
-                                           kGlicCapabilityPaymentMetadata}));
-  }
+  EXPECT_EQ(enabling.GetExperimentalTriggeringCapabilities(), expected);
 }
+
+INSTANTIATE_TEST_SUITE_P(
+    All,
+    GlicEnablingExperimentalTriggeringCapabilitiesTest,
+    testing::Combine(
+        testing::Values(
+            syncer::DeviceInfo::GlicExperimentalTriggeringState::kUnavailable,
+            syncer::DeviceInfo::GlicExperimentalTriggeringState::kNeedsOptIn,
+            syncer::DeviceInfo::GlicExperimentalTriggeringState::kReady),
+        /*screenshot_enabled=*/testing::Bool(),
+#if BUILDFLAG(IS_ANDROID)
+        /*can_actuate_in_background=*/testing::Bool()),
+#else
+        // Background actuation is only reported on Android.
+        /*can_actuate_in_background=*/testing::Values(false)),
+#endif  // BUILDFLAG(IS_ANDROID)
+    &GlicEnablingExperimentalTriggeringCapabilitiesTest::ParamName);
 
 // Fixture without the actor policy control exemption, so that the experimental
 // triggering state reflects whether the profile can actually act on the web.
@@ -2610,6 +2780,90 @@ TEST_F(GlicEnablingCombinedObserverTest,
   callback_called = false;
   enabling.SetCompletedFre(prefs::FreStatus::kCompleted);
   EXPECT_TRUE(callback_called);
+}
+
+constexpr char kStateChangedEvent[] =
+    "GlicEnabling::ExperimentalTriggeringStateChanged";
+
+// Matches a journal entry for the given experimental triggering state.
+auto LoggedState(std::string_view outcome, std::string_view reasons) {
+  return testing::Field(
+      &actor::ActorJournalRecorder::Entry::details,
+      testing::ElementsAre(testing::Pair("outcome", std::string(outcome)),
+                           testing::Pair("reasons", std::string(reasons))));
+}
+
+class GlicEnablingExperimentalTriggeringJournalTest
+    : public GlicEnablingProfileReadyStateTestBase {
+ public:
+  GlicEnablingExperimentalTriggeringJournalTest()
+      : GlicEnablingProfileReadyStateTestBase(
+            /*extra_enabled_features=*/{
+                features::kGlicExperimentalTriggering}) {}
+
+ protected:
+  GlicEnabling& enabling() {
+    return GlicKeyedService::Get(profile())->enabling();
+  }
+
+  actor::AggregatedJournal& journal() {
+    return actor::ActorKeyedService::Get(profile())->GetJournal();
+  }
+};
+
+TEST_F(GlicEnablingExperimentalTriggeringJournalTest,
+       LogsInitialStateOnConstruction) {
+  actor::ActorJournalRecorder recorder(journal());
+
+  // Without a GlicActorPolicyChecker, the profile can't act on the web.
+  auto new_enabling = GlicEnabling::CreateForTesting(
+      profile(), /*profile_attributes_storage=*/nullptr);
+
+  EXPECT_THAT(
+      recorder.GetEntries(kStateChangedEvent),
+      testing::ElementsAre(LoggedState("kUnavailable", "kCannotActOnWeb")));
+}
+
+TEST_F(GlicEnablingExperimentalTriggeringJournalTest,
+       LogsReasonOnlyChangesWithoutNotifying) {
+  actor::ActorJournalRecorder recorder(journal());
+  int callback_count = 0;
+  auto subscription = enabling().RegisterOnExperimentalTriggeringStateChanged(
+      base::BindLambdaForTesting([&]() { ++callback_count; }));
+
+  // The Glic opt-in is still missing, so this changes neither the state nor
+  // the reason.
+  enabling().SetUserEnabledActuationOnWeb(true);
+
+  enabling().SetCompletedFre(prefs::FreStatus::kCompleted);
+  enabling().SetUserEnabledActuationOnWeb(false);
+
+  EXPECT_THAT(recorder.GetEntries(kStateChangedEvent),
+              testing::ElementsAre(
+                  LoggedState("kNeedsOptIn", "kMissingExperimentalOptIn"),
+                  LoggedState("kNeedsOptIn", "kMissingActuationOptIn")));
+  EXPECT_EQ(callback_count, 0);
+}
+
+TEST_F(GlicEnablingExperimentalTriggeringJournalTest,
+       LogsStateChangesAndNotifies) {
+  enabling().SetCompletedFre(prefs::FreStatus::kCompleted);
+  enabling().SetUserEnabledActuationOnWeb(true);
+  actor::ActorJournalRecorder recorder(journal());
+  int callback_count = 0;
+  auto subscription = enabling().RegisterOnExperimentalTriggeringStateChanged(
+      base::BindLambdaForTesting([&]() { ++callback_count; }));
+
+  enabling().SetExperimentalTriggeringEnabled(true);
+  SetGlicCapability(profile(), false);
+  SetGlicCapability(profile(), true);
+
+  EXPECT_THAT(
+      recorder.GetEntries(kStateChangedEvent),
+      testing::ElementsAre(LoggedState("kReady", "kNone"),
+                           LoggedState("kUnavailable", "kGlicNotEnabled"),
+                           LoggedState("kReady", "kNone")));
+  EXPECT_EQ(callback_count, 3);
 }
 
 class GlicEnablingWebActuationToggleTest
@@ -3137,8 +3391,11 @@ TEST_F(GlicEnablingAnchorEntryPointCountryTest,
   EXPECT_TRUE(enablement.ShouldShowGlicButton());
   EXPECT_EQ(GlicEnabling::GetProfileReadyState(profile()),
             mojom::ProfileReadyState::kLocationMismatch);
-  enablement.RecordStartupMetrics();
-  enablement.RecordSteadyStateMetrics();
+  GlicEnabling::RecordProfileEnablementMetricsForTesting(
+      profile(), GlicEnabling::EnablementMetricsPhase::kStartup, enablement);
+  GlicEnabling::RecordProfileEnablementMetricsForTesting(
+      profile(), GlicEnabling::EnablementMetricsPhase::kSteadyState,
+      enablement);
 
   // It should log the country disabled reason to the consolidated metric.
   using Reason =
@@ -3189,8 +3446,11 @@ TEST_F(GlicEnablingAnchorEntryPointCountryTest,
   EXPECT_EQ(GlicEnabling::GetProfileReadyState(profile()),
             mojom::ProfileReadyState::kIneligibleAccount);
 
-  enablement.RecordStartupMetrics();
-  enablement.RecordSteadyStateMetrics();
+  GlicEnabling::RecordProfileEnablementMetricsForTesting(
+      profile(), GlicEnabling::EnablementMetricsPhase::kStartup, enablement);
+  GlicEnabling::RecordProfileEnablementMetricsForTesting(
+      profile(), GlicEnabling::EnablementMetricsPhase::kSteadyState,
+      enablement);
 
   // Both ineligibility reasons should be logged to the consolidated metric.
   using Reason =
@@ -4304,6 +4564,78 @@ TEST(GlicAndroidFormFactorTest, UnsupportedFormFactorsNotAllowed) {
       ui::DEVICE_FORM_FACTOR_XR, /*is_foldable=*/false));
 }
 #endif  // BUILDFLAG(IS_ANDROID)
+
+TEST_F(GlicEnablingProfileEligibilityTest, StartupMetricsProviderSplit) {
+  base::HistogramTester histogram_tester;
+  GlicEnabling::ProfileEnablement enablement;
+  enablement.is_regular_profile = true;
+  enablement.feature_enabled = false;
+  enablement.feature_flag_enabled = false;  // Trigger FeatureDisabledReason
+
+  GlicEnabling::RecordProfileEnablementMetricsForTesting(
+      profile(), GlicEnabling::EnablementMetricsPhase::kStartup, enablement);
+  GlicEnabling::RecordProfileEnablementMetricsForTesting(
+      profile(), GlicEnabling::EnablementMetricsPhase::kSteadyState,
+      enablement);
+  GlicEnabling::IsContextualMenuItemEnabled(profile(), u"");
+
+  histogram_tester.ExpectTotalCount("Glic.ProfileEnablement.IsEnabled.Startup",
+                                    1);
+  histogram_tester.ExpectTotalCount(
+      "Glic.Consumer.ProfileEnablement.IsEnabled.Startup", 1);
+  histogram_tester.ExpectTotalCount(
+      "Glic.Enterprise.ProfileEnablement.IsEnabled.Startup", 0);
+
+  histogram_tester.ExpectTotalCount(
+      "Glic.ProfileEnablement.IsEnabled.SteadyState", 1);
+  histogram_tester.ExpectTotalCount(
+      "Glic.Consumer.ProfileEnablement.IsEnabled.SteadyState", 1);
+
+  histogram_tester.ExpectTotalCount(
+      "Glic.GlobalEnabling.FeatureDisabledReason.Startup", 1);
+  histogram_tester.ExpectTotalCount(
+      "Glic.Consumer.GlobalEnabling.FeatureDisabledReason.Startup", 1);
+
+  histogram_tester.ExpectTotalCount("Glic.WebContentContextMenu.Enabled", 1);
+  histogram_tester.ExpectTotalCount(
+      "Glic.Consumer.WebContentContextMenu.Enabled", 1);
+}
+
+TEST_F(GlicEnablingGeicFreTest, StartupMetricsProviderSplit) {
+  base::HistogramTester histogram_tester;
+  GlicEnabling::ProfileEnablement enablement;
+  enablement.is_regular_profile = true;
+  enablement.feature_enabled = false;
+  enablement.feature_flag_enabled = false;
+
+  GlicEnabling::RecordProfileEnablementMetricsForTesting(
+      profile(), GlicEnabling::EnablementMetricsPhase::kStartup, enablement);
+  GlicEnabling::RecordProfileEnablementMetricsForTesting(
+      profile(), GlicEnabling::EnablementMetricsPhase::kSteadyState,
+      enablement);
+  GlicEnabling::IsContextualMenuItemEnabled(profile(), u"");
+
+  histogram_tester.ExpectTotalCount("Glic.ProfileEnablement.IsEnabled.Startup",
+                                    1);
+  histogram_tester.ExpectTotalCount(
+      "Glic.Enterprise.ProfileEnablement.IsEnabled.Startup", 1);
+  histogram_tester.ExpectTotalCount(
+      "Glic.Consumer.ProfileEnablement.IsEnabled.Startup", 0);
+
+  histogram_tester.ExpectTotalCount(
+      "Glic.ProfileEnablement.IsEnabled.SteadyState", 1);
+  histogram_tester.ExpectTotalCount(
+      "Glic.Enterprise.ProfileEnablement.IsEnabled.SteadyState", 1);
+
+  histogram_tester.ExpectTotalCount(
+      "Glic.GlobalEnabling.FeatureDisabledReason.Startup", 1);
+  histogram_tester.ExpectTotalCount(
+      "Glic.Enterprise.GlobalEnabling.FeatureDisabledReason.Startup", 1);
+
+  histogram_tester.ExpectTotalCount("Glic.WebContentContextMenu.Enabled", 1);
+  histogram_tester.ExpectTotalCount(
+      "Glic.Enterprise.WebContentContextMenu.Enabled", 1);
+}
 
 }  // namespace
 }  // namespace glic

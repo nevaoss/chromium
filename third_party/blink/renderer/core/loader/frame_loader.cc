@@ -447,6 +447,7 @@ void FrameLoader::DispatchUnloadEventAndFillOldDocumentInfoIfNeeded(
   frame_->GetDocument()->DispatchUnloadEvents(
       &old_document_info->unload_timing_info,
       will_commit_new_document_in_this_frame);
+  old_document_info->unreported_ad_task_time = frame_->UnreportedAdTaskTime();
   old_document_info->total_lifecycle_events_processing_time_on_commit =
       std::max(
           old_document_info->total_lifecycle_events_processing_time_on_commit,
@@ -1241,16 +1242,14 @@ void FrameLoader::CommitNavigation(
   // is being unloaded/swapped out.
   auto url_origin = SecurityOrigin::Create(navigation_params->url);
   auto* info = MakeGarbageCollected<OldDocumentInfoForCommit>(url_origin);
-  if (RuntimeEnabledFeatures::ResponsiveIframesEnabled()) {
-    if (frame_->IsProvisional()) {
-      if (const Frame* prev_frame = frame_->GetProvisionalOwnerFrame()) {
-        info->old_document_origin =
-            prev_frame->GetSecurityContext()->GetSecurityOrigin();
-      }
-    } else {
+  if (frame_->IsProvisional()) {
+    if (const Frame* prev_frame = frame_->GetProvisionalOwnerFrame()) {
       info->old_document_origin =
-          frame_->GetSecurityContext()->GetSecurityOrigin();
+          prev_frame->GetSecurityContext()->GetSecurityOrigin();
     }
+  } else {
+    info->old_document_origin =
+        frame_->GetSecurityContext()->GetSecurityOrigin();
   }
   ScopedOldDocumentInfoForCommitCapturer scoped_old_document_info(info);
   scoped_old_document_info.CurrentInfo()

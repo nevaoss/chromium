@@ -89,12 +89,14 @@ source_set("bubble_anchor_util_views_impl") {
   public_deps = [ ":bubble_anchor_util_views" ]
   deps = [
     "//base",
+    "//base:i18n",
     "//build:buildflag_header_h",
     "//chrome/browser/ui:browser_element_identifiers",
     "//chrome/browser/ui:browser_window_header",
     "//chrome/browser/ui:bubble_anchor_util",
     "//chrome/browser/ui/browser_window",
     "//chrome/browser/ui/immersive:immersive_mode_controller",
+    "//chrome/browser/ui/location_bar",
     "//chrome/browser/ui/views/frame:browser_view_header",
     "//chrome/browser/ui/views/frame:picture_in_picture_browser_frame_view",
     "//chrome/browser/ui/views/location_bar",
@@ -987,6 +989,12 @@ source_set("screen_capture_notification_ui_views") {
   if (is_chromeos) {
     deps += [ "//ash" ]
   }
+  if (is_win) {
+    sources += [
+      "screen_capture_notification_virtual_desktop_helper_win.cc",
+      "screen_capture_notification_virtual_desktop_helper_win.h",
+    ]
+  }
 }
 
 if (use_aura && !is_chromeos) {
@@ -1762,6 +1770,7 @@ source_set("browser_tests") {
     "//chrome/browser/ui/browser_window:create_browser_window",
     "//chrome/browser/ui/dialogs:browser_dialogs",
     "//chrome/browser/ui/login",
+    "//chrome/browser/ui/tabs/organizer",
     "//chrome/browser/ui/test:dialog",
     "//chrome/browser/ui/views/extensions:extensions_views_utils",
     "//chrome/browser/ui/views/frame:browser_view_header",
@@ -2064,9 +2073,14 @@ source_set("unit_tests") {
     "//base/test:test_support",
     "//chrome/browser/apps/link_capturing:test_support",
     "//chrome/browser/ui:confirm_bubble",
+    "//chrome/browser/ui/browser_window/test:test_support",
+    "//chrome/browser/ui/location_bar",
     "//chrome/browser/ui/test:confirm_bubble",
     "//chrome/browser/ui/views/controls",
+    "//chrome/browser/ui/views/permissions/chip",
+    "//chrome/browser/ui/webui",
     "//chrome/browser/web_applications:features",
+    "//chrome/test/base:chrome_render_view_host_test_harness",
     "//chrome/test/base:testing_profile",
     "//chrome/test/views",
     "//components/permissions:test_support",
@@ -2074,6 +2088,7 @@ source_set("unit_tests") {
     "//content/test:test_support",
     "//testing/gmock",
     "//testing/gtest",
+    "//ui/base/interaction:test_support",
     "//ui/events:test_support",
     "//ui/views:test_support",
   ]
@@ -2096,8 +2111,12 @@ source_set("unit_tests") {
     deps += [ ":crypto_module_password_dialog_view" ]
   }
   if (is_win) {
-    sources += [ "uninstall_view_unittest.cc" ]
+    sources += [
+      "screen_capture_notification_virtual_desktop_helper_win_unittest.cc",
+      "uninstall_view_unittest.cc",
+    ]
     deps += [
+      ":screen_capture_notification_ui_views",
       ":uninstall_browser_prompt",
       "//chrome/common:constants",
     ]

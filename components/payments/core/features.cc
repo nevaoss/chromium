@@ -32,8 +32,7 @@ BASE_FEATURE(kAppStoreBillingDebug, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kAllowJITInstallationWhenAppIconIsMissing,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
-BASE_FEATURE(kDelayNativePaymentAppScrimShow,
-             base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kDelayNativePaymentAppScrimShow, base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kEnforceFullDelegation, base::FEATURE_DISABLED_BY_DEFAULT);
 
@@ -74,12 +73,7 @@ BASE_FEATURE(kPaymentRequestRejectTooSmallWindows,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
 BASE_FEATURE(kPaymentHandlerDialogUseInitiatorInUrlLoad,
-#if BUILDFLAG(IS_ANDROID)
-             base::FEATURE_DISABLED_BY_DEFAULT
-#else
-             base::FEATURE_ENABLED_BY_DEFAULT
-#endif
-);
+             base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kPaymentHandlerHtmlHeadThemeColor,
              base::FEATURE_ENABLED_BY_DEFAULT);
@@ -92,7 +86,7 @@ BASE_FEATURE(kPaymentHandlerCameraAccessUx, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kPaymentHandlerDynamicCustomSize,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
-BASE_FEATURE(kSPCLocaleValidation, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kSPCLocaleValidation, base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kThreeDSecureTelemetry, base::FEATURE_ENABLED_BY_DEFAULT);
 

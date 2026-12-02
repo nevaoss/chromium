@@ -174,7 +174,7 @@ DEFINE_FEATURE_WITH_MOBILE_COUNTRY_RESTRICTION(kAutofillAiDedupeEntities);
 // When enabled, the entity save/update prompt displays an edit button that
 // opens the entity editor on click.
 BASE_FEATURE(kAutofillAiEditEntitiesFromSaveUpdatePrompt,
-             base::FEATURE_DISABLED_BY_DEFAULT);
+             base::FEATURE_ENABLED_BY_DEFAULT);
 #endif  // BUILDFLAG(IS_ANDROID)
 
 // If enabled, no GeoIp requirements are imposed for AutofillAi.
@@ -203,12 +203,6 @@ BASE_FEATURE_PARAM(std::string,
                    &kAutofillAiIgnoreGeoIp,
                    "autofill_ai_geo_ip_blocklist",
                    "");
-
-// When enabled, the entity-specific import constraints are enforced for data
-// received through AUTOFILL_VALUABLE.
-// TODO(crbug.com/542468992): Clean up when launched.
-BASE_FEATURE(kAutofillAiImportConstraintsForSync,
-             base::FEATURE_ENABLED_BY_DEFAULT);
 
 // If enabled, Autofill AI suggestion width can be limited.
 BASE_FEATURE(kAutofillAiLimitSuggestionWidth,
@@ -608,6 +602,11 @@ BASE_FEATURE(kAutofillCheckTriggeringFieldDoesNotChangeDuringFilling,
 BASE_FEATURE(kAutofillComplementCountryUsingPhoneNumber,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
+// If enabled, Autofill runs site-specific scripts to detect and fill custom
+// form controls (e.g. select-like widgets that aren't <select>).
+BASE_FEATURE(kAutofillCustomFormControlScripts,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+
 // If enabled, `FormPredictionsTracker` will wait up to 1 second
 // for Autofill to finish parsing forms pesent on a given tab before capturing
 // APC. For more context see: go/autofill-actor-mode-implementation
@@ -817,7 +816,7 @@ BASE_FEATURE(kAutofillExtractOnlyNonAdFrames,
 // (analogous to form control ownership) rather than the closest ancestor form
 // (analogous to form control association).
 // TODO(crbug.com/536963555): Clean up when launched.
-BASE_FEATURE(kAutofillFixIframeOwnership, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kAutofillFixIframeOwnership, base::FEATURE_ENABLED_BY_DEFAULT);
 
 // Prioritizes ADDRESS_HOME_STREET_ADDRESS over postal code in inferred labels.
 // See crbug.com/540151895.
@@ -964,6 +963,8 @@ BASE_FEATURE(kAutofillPersonalizationAndTrustAutofillAiSurvey,
              base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kAutofillPersonalizationAndTrustCreditCardSurvey,
              base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kAutofillPersonalizationAndTrustFedCmSurvey,
+             base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kAutofillPersonalizationAndTrustOneTimePasswordSurvey,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
@@ -1085,7 +1086,9 @@ BASE_FEATURE(kAutofillSupportStandaloneZipCodeGlobally,
 
 // Kill switch: When enabled, AskForValuesToFill() throttling is skipped for
 // browser-initiated and explicit user triggers.
-// TODO(crbug.com/547562303): Clean up after September 15, 2026.
+// TODO(crbug.com/547562303): Clean up once crrev.com/c/8256627 (unthrottled
+// trigger source in TouchToFillAutofillDelegateAndroidImpl) has landed and
+// rolled out.
 BASE_FEATURE(kAutofillThrottleAskForValuesToFillByTriggerSource,
              base::FEATURE_ENABLED_BY_DEFAULT);
 

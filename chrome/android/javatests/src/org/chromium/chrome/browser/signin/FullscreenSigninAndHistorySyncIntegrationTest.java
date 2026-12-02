@@ -52,9 +52,9 @@ import org.mockito.quality.Strictness;
 import org.chromium.base.ThreadUtils;
 import org.chromium.base.test.BaseActivityTestRule;
 import org.chromium.base.test.util.ApplicationTestUtils;
+import org.chromium.base.test.util.Batch;
 import org.chromium.base.test.util.CommandLineFlags;
 import org.chromium.base.test.util.DisableIf;
-import org.chromium.base.test.util.DoNotBatch;
 import org.chromium.base.test.util.Feature;
 import org.chromium.base.test.util.Features;
 import org.chromium.base.test.util.Features.DisableFeatures;
@@ -102,7 +102,7 @@ import org.chromium.ui.test.util.ViewUtils;
 
 /** Integration tests for the re-FRE. */
 @RunWith(ChromeJUnit4ClassRunner.class)
-@DoNotBatch(reason = "This test relies on native initialization")
+@Batch(Batch.PER_CLASS)
 @CommandLineFlags.Add({ChromeSwitches.DISABLE_FIRST_RUN_EXPERIENCE})
 @Restriction({GmsCoreVersionRestriction.RESTRICTION_TYPE_VERSION_GE_20W02})
 public class FullscreenSigninAndHistorySyncIntegrationTest {
@@ -117,7 +117,7 @@ public class FullscreenSigninAndHistorySyncIntegrationTest {
                     .build();
 
     @Rule(order = 0)
-    public final SigninTestRule mSigninTestRule = new SigninTestRule();
+    public final SigninTestRule mSigninTestRule = SigninTestRule.createWithCleanups();
 
     @Rule(order = 1)
     public final BaseActivityTestRule<BlankUiTestActivity> mBlankUiActivityTestRule =
@@ -229,12 +229,117 @@ public class FullscreenSigninAndHistorySyncIntegrationTest {
 
     @Test
     @MediumTest
+    public void testSigninFunnelHistogram_nonDefaultAccountSelected() {
+        mSigninTestRule.addAccount(TestAccounts.ACCOUNT2);
+        HistogramWatcher signinFunnelWatcher =
+                HistogramWatcher.newBuilder()
+                        .expectIntRecords(
+                                "Signin.SigninFunnel.FullscreenSigninPromo",
+                                SigninFunnelEvent.PROMO_SHOWN_WITH_ACCOUNT,
+                                SigninFunnelEvent.CHOOSE_OTHER_ACCOUNT_CLICKED,
+                                SigninFunnelEvent.ACCOUNT_PICKER_SHOWN,
+                                SigninFunnelEvent.NON_DEFAULT_ACCOUNT_SELECTED)
+                        .build();
+
+        launchActivity();
+
+        // Open the account picker and select the non-default account.
+        onViewWaiting(withText(TestAccounts.AADC_ADULT_ACCOUNT.getFullName())).perform(click());
+        onViewWaiting(withText(TestAccounts.ACCOUNT2.getFullName())).perform(click());
+
+        // Verify that the fullscreen sign-in promo is shown with the newly selected account.
+        onViewWaiting(withText(TestAccounts.ACCOUNT2.getFullName())).check(matches(isDisplayed()));
+        signinFunnelWatcher.assertExpected();
+    }
+
+    @Test
+    @MediumTest
+    public void testSigninFunnelHistogram_defaultAccountSelected() {
+        mSigninTestRule.addAccount(TestAccounts.ACCOUNT2);
+        HistogramWatcher signinFunnelWatcher =
+                HistogramWatcher.newBuilder()
+                        .expectIntRecords(
+                                "Signin.SigninFunnel.FullscreenSigninPromo",
+                                SigninFunnelEvent.PROMO_SHOWN_WITH_ACCOUNT,
+                                SigninFunnelEvent.CHOOSE_OTHER_ACCOUNT_CLICKED,
+                                SigninFunnelEvent.ACCOUNT_PICKER_SHOWN,
+                                SigninFunnelEvent.DEFAULT_ACCOUNT_SELECTED)
+                        .build();
+
+        launchActivity();
+
+        // Open the account picker and re-select the default account.
+        onViewWaiting(withText(TestAccounts.AADC_ADULT_ACCOUNT.getFullName())).perform(click());
+        onViewWaiting(withText(TestAccounts.AADC_ADULT_ACCOUNT.getFullName())).perform(click());
+
+        // Verify that the fullscreen sign-in promo is shown with the default account.
+        onViewWaiting(withText(TestAccounts.AADC_ADULT_ACCOUNT.getFullName()))
+                .check(matches(isDisplayed()));
+        signinFunnelWatcher.assertExpected();
+    }
+
+    @Test
+    @MediumTest
+    public void testSigninFunnelHistogram_accountPickerDismissed() {
+        HistogramWatcher signinFunnelWatcher =
+                HistogramWatcher.newBuilder()
+                        .expectIntRecords(
+                                "Signin.SigninFunnel.FullscreenSigninPromo",
+                                SigninFunnelEvent.PROMO_SHOWN_WITH_ACCOUNT,
+                                SigninFunnelEvent.CHOOSE_OTHER_ACCOUNT_CLICKED,
+                                SigninFunnelEvent.ACCOUNT_PICKER_SHOWN,
+                                SigninFunnelEvent.ACCOUNT_PICKER_DISMISSED)
+                        .build();
+
+        launchActivity();
+
+        // Open the account picker and dismiss it.
+        onViewWaiting(withText(TestAccounts.AADC_ADULT_ACCOUNT.getFullName())).perform(click());
+        onView(withText(R.string.signin_add_account_to_device)).check(matches(isDisplayed()));
+        Espresso.pressBack();
+
+        signinFunnelWatcher.assertExpected();
+    }
+
+    @Test
+    @MediumTest
+    // TODO(crbug.com/579453374): Fails on Desktop form factor.
+    @DisableIf.Device(DeviceFormFactor.DESKTOP_FREEFORM)
+    public void testSigninFunnelHistogram_addAccountClicked_noAccount() {
+        mSigninTestRule.removeAccount(TestAccounts.AADC_ADULT_ACCOUNT.getId());
+        HistogramWatcher signinFunnelWatcher =
+                HistogramWatcher.newBuilder()
+                        .expectIntRecords(
+                                "Signin.SigninFunnel.FullscreenSigninPromo",
+                                SigninFunnelEvent.PROMO_SHOWN_NO_ACCOUNT,
+                                SigninFunnelEvent.ADD_ACCOUNT_CLICKED,
+                                SigninFunnelEvent.ACCOUNT_ADDED)
+                        .build();
+
+        launchActivity();
+
+        // Without an account, the continue button starts the add account flow.
+        onView(withId(R.id.fullscreen_signin)).check(matches(isDisplayed()));
+        mSigninTestRule.setAddAccountFlowResult(TestAccounts.ACCOUNT2);
+        onView(withId(R.id.signin_fre_continue_button)).perform(scrollTo(), click());
+        onViewWaiting(SigninTestRule.ADD_ACCOUNT_BUTTON_MATCHER).perform(click());
+
+        // Verify that the fullscreen sign-in promo is shown with the newly added account.
+        onViewWaiting(withText(TestAccounts.ACCOUNT2.getFullName())).check(matches(isDisplayed()));
+        signinFunnelWatcher.assertExpected();
+    }
+
+    @Test
+    @MediumTest
     @DisableFeatures(SigninFeatures.SUPPORT_FORCED_SIGNIN_POLICY)
     @DisableIf.Device(DeviceFormFactor.DESKTOP_FREEFORM) // crbug.com/511288677
     public void testSigninFunnelHistogram_promoShownRecordedAgainOnBackFromHistorySync() {
         when(mHistorySyncHelperMock.shouldDisplayHistorySync()).thenReturn(true);
         HistogramWatcher signinFunnelWatcher =
                 HistogramWatcher.newBuilder()
+                        .expectIntRecord(
+                                "Signin.SigninFunnel.FullscreenSigninPromo",
+                                SigninFunnelEvent.SIGNIN_BUTTON_CLICKED)
                         .expectIntRecordTimes(
                                 "Signin.SigninFunnel.FullscreenSigninPromo",
                                 SigninFunnelEvent.PROMO_SHOWN_WITH_ACCOUNT,
@@ -633,6 +738,16 @@ public class FullscreenSigninAndHistorySyncIntegrationTest {
     // TODO(crbug.com/557319722): Fails on Desktop form factor.
     @DisableIf.Device(DeviceFormFactor.DESKTOP_FREEFORM)
     public void testAddAccount() {
+        HistogramWatcher signinFunnelWatcher =
+                HistogramWatcher.newBuilder()
+                        .expectIntRecords(
+                                "Signin.SigninFunnel.FullscreenSigninPromo",
+                                SigninFunnelEvent.PROMO_SHOWN_WITH_ACCOUNT,
+                                SigninFunnelEvent.CHOOSE_OTHER_ACCOUNT_CLICKED,
+                                SigninFunnelEvent.ACCOUNT_PICKER_SHOWN,
+                                SigninFunnelEvent.ACCOUNT_PICKER_ADD_ACCOUNT_CLICKED,
+                                SigninFunnelEvent.ACCOUNT_ADDED)
+                        .build();
         launchActivity();
 
         // Verify that the fullscreen sign-in promo is shown with the default account.
@@ -649,6 +764,7 @@ public class FullscreenSigninAndHistorySyncIntegrationTest {
         // Verify that the fullscreen sign-in promo is shown with the newly added account.
         onViewWaiting(withId(R.id.fullscreen_signin)).check(matches(isDisplayed()));
         onViewWaiting(withText(TestAccounts.ACCOUNT2.getFullName())).check(matches(isDisplayed()));
+        signinFunnelWatcher.assertExpected();
     }
 
     @Test

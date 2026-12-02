@@ -101,6 +101,11 @@ public class OmniboxFeatures {
     public static final CachedFlag sUrlBarWithoutLigatures =
             newFlag(OmniboxFeatureList.URL_BAR_WITHOUT_LIGATURES, FeatureState.ENABLED_IN_PROD);
 
+    public static final CachedFlag sUrlBarNoHandwritingBoundsAbove =
+            newFlag(
+                    OmniboxFeatureList.URL_BAR_NO_HANDWRITING_BOUNDS_ABOVE,
+                    FeatureState.ENABLED_IN_PROD);
+
     public static final CachedFlag sXGeoFailClosedOnPreciseLeak =
             newFlag(
                     OmniboxFeatureList.OMNIBOX_X_GEO_FAIL_CLOSED_ON_PRECISE_LEAK,
@@ -139,6 +144,13 @@ public class OmniboxFeatures {
 
     public static final CachedFlag sStarterPackExpansion =
             newFlag(OmniboxFeatureList.STARTER_PACK_EXPANSION, FeatureState.ENABLED_IN_PROD);
+
+    /**
+     * Opens AI Mode queries submitted from the Omnibox while on a web page in a new tab, instead of
+     * navigating away from the current page.
+     */
+    private static final CachedFlag sOmniboxAimOpenInNewTab =
+            newFlag(OmniboxFeatureList.OMNIBOX_AIM_OPEN_IN_NEW_TAB, FeatureState.DISABLED_IN_PROD);
 
     public static final CachedFlag sOmniboxSessionlessVoiceSearch =
             newFlag(
@@ -272,6 +284,15 @@ public class OmniboxFeatures {
     public static final CachedFlag sResetSuggestionsScroll =
             newFlag(OmniboxFeatureList.RESET_SUGGESTIONS_SCROLL, FeatureState.DISABLED_IN_PROD);
 
+    /**
+     * Starts the typed-text autocomplete request right after the next frame is drawn rather than
+     * after a fixed delay. See b/578525544.
+     */
+    private static final CachedFlag sOmniboxPostFrameAutocompleteStart =
+            newFlag(
+                    OmniboxFeatureList.OMNIBOX_POST_FRAME_AUTOCOMPLETE_START,
+                    FeatureState.ENABLED_IN_TEST);
+
     public static final CachedFlag sOmniboxDisableTabsForCanvas =
             newFlag(
                     OmniboxFeatureList.OMNIBOX_DISABLE_TABS_FOR_CANVAS,
@@ -402,6 +423,11 @@ public class OmniboxFeatures {
         return sAim3pEntrypoint.isEnabled();
     }
 
+    /** Returns whether AI Mode queries submitted from a web page should open in a new tab. */
+    public static boolean isAimOpenInNewTabEnabled() {
+        return sOmniboxAimOpenInNewTab.isEnabled();
+    }
+
     private static @Nullable Boolean sDebounceKeyboardVisibilityForTesting;
 
     /** Returns whether keyboard visibility transitions should be debounced. */
@@ -424,6 +450,14 @@ public class OmniboxFeatures {
      */
     public static boolean isZeroSuggestPrefetchOnPageLoadAndTabSwitchEnabled() {
         return sZeroSuggestPrefetchOnPageLoadAndTabSwitch.isEnabled();
+    }
+
+    /**
+     * Returns whether the typed-text autocomplete request should be started right after the next
+     * frame is drawn, rather than after a fixed delay.
+     */
+    public static boolean isPostFrameAutocompleteStartEnabled() {
+        return sOmniboxPostFrameAutocompleteStart.isEnabled();
     }
 
     /**

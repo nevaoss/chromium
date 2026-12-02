@@ -86,7 +86,6 @@
 #include "third_party/blink/public/common/associated_interfaces/associated_interface_provider.h"
 #include "third_party/blink/public/common/renderer_preferences/renderer_preferences.h"
 #include "ui/android/view_android.h"
-#include "ui/base/window_open_disposition.h"
 #include "url/android/gurl_android.h"
 #include "url/gurl.h"
 
@@ -303,8 +302,7 @@ bool TabAndroid::IsOffscreenRendering() const {
 
 sync_sessions::SyncedTabDelegate* TabAndroid::GetSyncedTabDelegate() {
   if (!synced_tab_delegate_) {
-    synced_tab_delegate_ =
-        std::make_unique<browser_sync::SyncedTabDelegateAndroid>(this);
+    synced_tab_delegate_ = std::make_unique<SyncedTabDelegateAndroid>(this);
     if (web_contents_) {
       synced_tab_delegate_->SetWebContents(
           web_contents_.get(),

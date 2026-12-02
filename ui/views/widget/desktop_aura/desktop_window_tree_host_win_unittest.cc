@@ -11,13 +11,19 @@
 
 #include <memory>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
+#include "base/check_op.h"
+#include "base/functional/callback.h"
+#include "base/functional/callback_helpers.h"
 #include "base/functional/function_ref.h"
+#include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/run_loop.h"
 #include "base/scoped_observation.h"
+#include "base/strings/strcat.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/test/bind.h"
 #include "base/test/metrics/histogram_tester.h"
@@ -29,19 +35,32 @@
 #include "ui/accessibility/platform/ax_platform_node_win.h"
 #include "ui/accessibility/platform/ax_system_caret_win.h"
 #include "ui/aura/client/cursor_client.h"
+#include "ui/aura/client/drag_drop_client.h"
 #include "ui/aura/window.h"
 #include "ui/aura/window_event_dispatcher.h"
 #include "ui/aura/window_tree_host.h"
+#include "ui/aura/window_tree_host_observer.h"
+#include "ui/base/dragdrop/drag_drop_types.h"
+#include "ui/base/dragdrop/mojom/drag_drop_types.mojom-shared.h"
+#include "ui/base/dragdrop/os_exchange_data.h"
 #include "ui/base/ui_base_features.h"
+#include "ui/compositor/compositor.h"
+#include "ui/display/screen.h"
 #include "ui/events/test/event_generator.h"
+#include "ui/gfx/color_space.h"
+#include "ui/gfx/display_color_spaces.h"
+#include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size.h"
 #include "ui/gfx/geometry/vector2d.h"
 #include "ui/views/focus/focus_manager.h"
 #include "ui/views/test/desktop_window_tree_host_win_test_api.h"
+#include "ui/views/test/test_views_delegate.h"
 #include "ui/views/test/widget_test.h"
 #include "ui/views/view.h"
+#include "ui/views/views_delegate.h"
 #include "ui/views/views_features.h"
+#include "ui/views/widget/desktop_aura/desktop_drag_drop_client_win.h"
 #include "ui/views/widget/desktop_aura/desktop_native_widget_aura.h"
 #include "ui/views/widget/widget.h"
 #include "ui/views/widget/widget_observer.h"
@@ -597,6 +616,72 @@ TEST_F(DesktopWindowTreeHostWinTest, IsInNativeMoveResizeLoopOnEnterSizeMove) {
 
   ::SendMessage(hwnd, WM_EXITSIZEMOVE, 0, 0);
   EXPECT_FALSE(host->IsInNativeMoveResizeLoop());
+}
+
+namespace {
+
+bool IsDataDragSuppressed() {
+  return DesktopDragDropClientWin::IsDragInProgressOrSuppressedForTesting();
+}
+
+}  // namespace
+
+// A renderer-initiated data drag must be rejected, without ever reaching
+// ::DoDragDrop, while a ScopedSuppressForWindowMove() scope is alive (e.g.
+// while the user holds the mouse on a draggable region that has not yet crossed
+// the window-drag threshold).
+TEST_F(DesktopWindowTreeHostWinTest, RejectDragDuringWindowMoveSuppression) {
+  Widget widget;
+  widget.Init(CreateParams(Widget::InitParams::CLIENT_OWNS_WIDGET,
+                           Widget::InitParams::TYPE_WINDOW));
+  widget.Show();
+
+  aura::Window* root_window = widget.GetNativeWindow()->GetRootWindow();
+  aura::client::DragDropClient* client =
+      aura::client::GetDragDropClient(root_window);
+  ASSERT_TRUE(client);
+
+  bool drag_started = false;
+  DesktopDragDropClientWin::SetOnDragStartedCallbackForTesting(
+      base::BindLambdaForTesting([&] { drag_started = true; }));
+
+  EXPECT_FALSE(IsDataDragSuppressed());
+  {
+    auto suppression = DesktopDragDropClientWin::ScopedSuppressForWindowMove();
+    EXPECT_TRUE(IsDataDragSuppressed());
+
+    auto data = std::make_unique<ui::OSExchangeData>();
+    data->SetString(u"payload");
+    EXPECT_EQ(ui::mojom::DragOperation::kNone,
+              client->StartDragAndDrop(
+                  std::move(data), root_window, widget.GetNativeWindow(),
+                  gfx::Point(10, 10), ui::DragDropTypes::DRAG_COPY,
+                  ui::mojom::DragEventSource::kMouse));
+    EXPECT_FALSE(drag_started);
+    EXPECT_FALSE(client->IsDragDropInProgress());
+  }
+  EXPECT_FALSE(IsDataDragSuppressed());
+
+  DesktopDragDropClientWin::SetOnDragStartedCallbackForTesting(
+      base::RepeatingClosure());
+}
+
+// Overlapping suppression scopes (e.g. a click-hold and a move loop) may be
+// released in any order. Drags must stay suppressed until all scopes are gone,
+// and must not remain suppressed afterwards.
+TEST_F(DesktopWindowTreeHostWinTest, OverlappingWindowMoveSuppression) {
+  EXPECT_FALSE(IsDataDragSuppressed());
+
+  auto first = DesktopDragDropClientWin::ScopedSuppressForWindowMove();
+  auto second = DesktopDragDropClientWin::ScopedSuppressForWindowMove();
+  EXPECT_TRUE(IsDataDragSuppressed());
+
+  // Release the outer scope first.
+  first.RunAndReset();
+  EXPECT_TRUE(IsDataDragSuppressed());
+
+  second.RunAndReset();
+  EXPECT_FALSE(IsDataDragSuppressed());
 }
 
 namespace {
@@ -1273,6 +1358,71 @@ TEST_F(DesktopWindowTreeHostWinTest,
 
 namespace {
 
+// Subclasses `hwnd`'s window procedure for the lifetime of this object to
+// count how many times `target_message` is received.
+class ScopedWndProcMessageCounter {
+ public:
+  ScopedWndProcMessageCounter(HWND hwnd, UINT target_message)
+      : hwnd_(hwnd), target_message_(target_message) {
+    CHECK_EQ(instance_, nullptr);
+    instance_ = this;
+    original_wndproc_ = reinterpret_cast<WNDPROC>(::SetWindowLongPtr(
+        hwnd_, GWLP_WNDPROC,
+        reinterpret_cast<LONG_PTR>(&ScopedWndProcMessageCounter::WndProc)));
+  }
+
+  ScopedWndProcMessageCounter(const ScopedWndProcMessageCounter&) = delete;
+  ScopedWndProcMessageCounter& operator=(const ScopedWndProcMessageCounter&) =
+      delete;
+
+  ~ScopedWndProcMessageCounter() {
+    if (::IsWindow(hwnd_) && original_wndproc_) {
+      ::SetWindowLongPtr(hwnd_, GWLP_WNDPROC,
+                         reinterpret_cast<LONG_PTR>(original_wndproc_));
+    }
+    instance_ = nullptr;
+  }
+
+  int count() const { return count_; }
+  void reset() { count_ = 0; }
+
+ private:
+  static LRESULT CALLBACK WndProc(HWND hwnd,
+                                  UINT message,
+                                  WPARAM w_param,
+                                  LPARAM l_param) {
+    if (instance_ && hwnd == instance_->hwnd_ &&
+        message == instance_->target_message_) {
+      ++instance_->count_;
+    }
+    return ::CallWindowProc(instance_->original_wndproc_, hwnd, message,
+                            w_param, l_param);
+  }
+
+  static inline ScopedWndProcMessageCounter* instance_ = nullptr;
+  const HWND hwnd_;
+  const UINT target_message_;
+  WNDPROC original_wndproc_ = nullptr;
+  int count_ = 0;
+};
+
+class HostResizeCounter : public aura::WindowTreeHostObserver {
+ public:
+  explicit HostResizeCounter(aura::WindowTreeHost* host) {
+    observation_.Observe(host);
+  }
+
+  void OnHostResized(aura::WindowTreeHost* host) override { ++count_; }
+
+  int count() const { return count_; }
+  void reset() { count_ = 0; }
+
+ private:
+  int count_ = 0;
+  base::ScopedObservation<aura::WindowTreeHost, aura::WindowTreeHostObserver>
+      observation_{this};
+};
+
 class ShowStateChangeCounter : public WidgetObserver {
  public:
   explicit ShowStateChangeCounter(Widget* widget) {
@@ -1291,11 +1441,48 @@ class ShowStateChangeCounter : public WidgetObserver {
 
 }  // namespace
 
+class DesktopWindowTreeHostWinSkipRedundantSendFrameChangedTest
+    : public DesktopWindowTreeHostWinTest,
+      public testing::WithParamInterface<std::tuple<bool, bool>> {
+ protected:
+  DesktopWindowTreeHostWinSkipRedundantSendFrameChangedTest() {
+    feature_list_.InitWithFeatureStates(
+        {{features::kSkipRedundantSendFrameChanged,
+          skip_redundant_send_frame_changed()},
+         {features::kSkipRedundantMaximizedFrameChange,
+          skip_redundant_maximized_frame_change()}});
+  }
+
+  static bool skip_redundant_send_frame_changed() {
+    return std::get<0>(GetParam());
+  }
+
+  static bool skip_redundant_maximized_frame_change() {
+    return std::get<1>(GetParam());
+  }
+
+ private:
+  base::test::ScopedFeatureList feature_list_;
+};
+
+INSTANTIATE_TEST_SUITE_P(
+    ,
+    DesktopWindowTreeHostWinSkipRedundantSendFrameChangedTest,
+    testing::Combine(testing::Bool(), testing::Bool()),
+    [](const auto& info) {
+      return base::StrCat(
+          {std::get<0>(info.param) ? "SkipRedundantSendFrameChanged_"
+                                   : "NoSkipRedundantSendFrameChanged_",
+           std::get<1>(info.param) ? "SkipRedundantMaximizedFrameChange"
+                                   : "NoSkipRedundantMaximizedFrameChange"});
+    });
+
 // Verifies that observers are notified of a show state change that doesn't
 // change the client area size, e.g. when maximizing a window whose client area
 // already has the maximized size. Widget detects show state changes when it is
 // notified of a client area size change.
-TEST_F(DesktopWindowTreeHostWinTest, ShowStateChangeWithoutClientSizeChange) {
+TEST_P(DesktopWindowTreeHostWinSkipRedundantSendFrameChangedTest,
+       ShowStateChangeWithoutClientSizeChange) {
   Widget widget;
   Widget::InitParams params = CreateParams(
       Widget::InitParams::CLIENT_OWNS_WIDGET, Widget::InitParams::TYPE_WINDOW);
@@ -1354,6 +1541,325 @@ TEST_F(DesktopWindowTreeHostWinTest, ShowStateChangeWithoutClientSizeChange) {
   frameless_widget.Restore();
   ASSERT_FALSE(frameless_widget.IsMinimized());
   EXPECT_EQ(frameless_show_state_counter.count(), 2);
+}
+
+// Verifies that WM_DISPLAYCHANGE and WM_SETTINGCHANGE(SPI_SETWORKAREA) only
+// cause a frame change and client size notification for maximized windows when
+// kSkipRedundantSendFrameChanged is enabled (unless
+// kSkipRedundantMaximizedFrameChange is also enabled), and for all windows
+// otherwise.
+TEST_P(DesktopWindowTreeHostWinSkipRedundantSendFrameChangedTest,
+       SkipRedundantSendFrameChangedOnDisplayAndSettingChange) {
+  Widget widget;
+  Widget::InitParams params = CreateParams(
+      Widget::InitParams::CLIENT_OWNS_WIDGET, Widget::InitParams::TYPE_WINDOW);
+  params.bounds = gfx::Rect(100, 100, 200, 200);
+  HWND hwnd = InitTestWidget(widget, std::move(params));
+  ASSERT_FALSE(widget.IsMaximized());
+
+  ScopedWndProcMessageCounter nc_calc_counter(hwnd, WM_NCCALCSIZE);
+  HostResizeCounter resize_counter(widget.GetNativeWindow()->GetHost());
+
+  // OnDisplayChange() (which ignores WM_DISPLAYCHANGE's parameters) and
+  // OnSettingChange(SPI_SETWORKAREA) only call SendFrameChanged() to update
+  // auto-hide taskbar adjustments, which never apply to non-maximized windows.
+  // So SendFrameChanged() is redundant on any such message, and skipped when
+  // kSkipRedundantSendFrameChanged is enabled.
+  ::SendMessage(hwnd, WM_DISPLAYCHANGE, 32, MAKELPARAM(1920, 1080));
+  EXPECT_EQ(nc_calc_counter.count(),
+            skip_redundant_send_frame_changed() ? 0 : 1);
+  EXPECT_EQ(resize_counter.count(),
+            skip_redundant_send_frame_changed() ? 0 : 1);
+
+  nc_calc_counter.reset();
+  resize_counter.reset();
+  ::SendMessage(hwnd, WM_SETTINGCHANGE, SPI_SETWORKAREA, 0);
+  EXPECT_EQ(nc_calc_counter.count(),
+            skip_redundant_send_frame_changed() ? 0 : 1);
+  EXPECT_EQ(resize_counter.count(),
+            skip_redundant_send_frame_changed() ? 0 : 1);
+
+  // For a maximized window with a system-drawn frame, OnNCCalcSize() lets
+  // Windows compute the client area instead of applying auto-hide taskbar
+  // adjustments, so SendFrameChanged() is skipped when
+  // kSkipRedundantMaximizedFrameChange is enabled.
+  widget.Maximize();
+  ASSERT_TRUE(widget.IsMaximized());
+
+  nc_calc_counter.reset();
+  ::SendMessage(hwnd, WM_DISPLAYCHANGE, 32, MAKELPARAM(1920, 1080));
+  EXPECT_EQ(nc_calc_counter.count(),
+            skip_redundant_maximized_frame_change() ? 0 : 1);
+
+  nc_calc_counter.reset();
+  ::SendMessage(hwnd, WM_SETTINGCHANGE, SPI_SETWORKAREA, 0);
+  EXPECT_EQ(nc_calc_counter.count(),
+            skip_redundant_maximized_frame_change() ? 0 : 1);
+}
+
+// Verifies that a size constraints change that doesn't change GWL_STYLE only
+// causes a frame change when kSkipRedundantSendFrameChanged is disabled, and
+// that GWL_STYLE changes are always applied.
+TEST_P(DesktopWindowTreeHostWinSkipRedundantSendFrameChangedTest,
+       SkipRedundantSendFrameChangedOnSizeConstraintsChanged) {
+  Widget widget;
+  Widget::InitParams params = CreateParams(
+      Widget::InitParams::CLIENT_OWNS_WIDGET, Widget::InitParams::TYPE_WINDOW);
+  params.bounds = gfx::Rect(100, 100, 200, 200);
+  HWND hwnd = InitTestWidget(widget, std::move(params));
+  widget.widget_delegate()->SetCanResize(true);
+  widget.OnSizeConstraintsChanged();
+
+  ScopedWndProcMessageCounter nc_calc_counter(hwnd, WM_NCCALCSIZE);
+  HostResizeCounter resize_counter(widget.GetNativeWindow()->GetHost());
+
+  // OnSizeConstraintsChanged() calls SendFrameChanged() when GWL_STYLE doesn't
+  // change, unless the feature is enabled.
+  widget.OnSizeConstraintsChanged();
+  EXPECT_EQ(nc_calc_counter.count(),
+            skip_redundant_send_frame_changed() ? 0 : 1);
+  EXPECT_EQ(resize_counter.count(),
+            skip_redundant_send_frame_changed() ? 0 : 1);
+
+  // Changes to GWL_STYLE are always applied.
+  nc_calc_counter.reset();
+  widget.widget_delegate()->SetCanResize(false);
+  EXPECT_EQ(nc_calc_counter.count(), 1);
+  EXPECT_EQ(::GetWindowLong(hwnd, GWL_STYLE) & WS_THICKFRAME, 0);
+}
+
+// Verifies that a frame change that doesn't change the client area size only
+// notifies the delegate when kSkipRedundantSendFrameChanged is disabled, and
+// that actual client area size changes are always notified.
+TEST_P(DesktopWindowTreeHostWinSkipRedundantSendFrameChangedTest,
+       SkipRedundantClientSizeChanged) {
+  Widget widget;
+  Widget::InitParams params = CreateParams(
+      Widget::InitParams::CLIENT_OWNS_WIDGET, Widget::InitParams::TYPE_WINDOW);
+  params.bounds = gfx::Rect(100, 100, 200, 200);
+  InitTestWidget(widget, std::move(params));
+
+  HWNDMessageHandler* handler =
+      DesktopWindowTreeHostWinTestApi(static_cast<DesktopWindowTreeHostWin*>(
+                                          widget.GetNativeWindow()->GetHost()))
+          .GetHwndMessageHandler();
+  HostResizeCounter resize_counter(widget.GetNativeWindow()->GetHost());
+
+  // SendFrameChanged() notifies the delegate of a client size change even when
+  // the client area size is unchanged, unless the feature is enabled.
+  handler->SendFrameChanged();
+  EXPECT_EQ(resize_counter.count(),
+            skip_redundant_send_frame_changed() ? 0 : 1);
+
+  // Actual client area size changes are always notified.
+  resize_counter.reset();
+  widget.SetBounds(gfx::Rect(100, 100, 300, 300));
+  EXPECT_EQ(resize_counter.count(), 1);
+}
+
+namespace {
+
+// Returns cached auto-hide taskbar edges, and lets tests simulate the
+// asynchronous refresh of the cache.
+class AutohideEdgesTestViewsDelegate : public TestViewsDelegate {
+ public:
+  // TestViewsDelegate:
+  int GetAppbarAutohideEdges(HMONITOR monitor,
+                             base::OnceClosure callback) override {
+    callback_ = std::move(callback);
+    return edges_;
+  }
+
+  // Changes the cached edges, without running the callback.
+  void set_edges(int edges) { edges_ = edges; }
+
+  // Simulates a refresh of the cache that returns `edges`. Like
+  // ChromeViewsDelegate, runs the callback if the edges changed.
+  void RefreshEdges(int edges) {
+    const bool changed = edges != edges_;
+    edges_ = edges;
+    if (changed && callback_) {
+      std::move(callback_).Run();
+    }
+  }
+
+ private:
+  int edges_ = EDGE_BOTTOM;
+  base::OnceClosure callback_;
+};
+
+}  // namespace
+
+class DesktopWindowTreeHostWinSkipRedundantMaximizedFrameChangeTest
+    : public DesktopWindowTreeHostWinTest,
+      public testing::WithParamInterface<bool> {
+ protected:
+  DesktopWindowTreeHostWinSkipRedundantMaximizedFrameChangeTest() {
+    feature_list_.InitWithFeatureState(
+        features::kSkipRedundantMaximizedFrameChange,
+        skip_redundant_maximized_frame_change());
+  }
+
+  // DesktopWindowTreeHostWinTest:
+  void SetUp() override {
+    views_delegate_ =
+        set_views_delegate(std::make_unique<AutohideEdgesTestViewsDelegate>());
+    DesktopWindowTreeHostWinTest::SetUp();
+  }
+  void TearDown() override {
+    // The views delegate is destroyed in TearDown().
+    views_delegate_ = nullptr;
+    DesktopWindowTreeHostWinTest::TearDown();
+  }
+
+  static bool skip_redundant_maximized_frame_change() { return GetParam(); }
+
+  AutohideEdgesTestViewsDelegate* views_delegate() { return views_delegate_; }
+
+  // Initializes `widget` as a maximized window with a custom frame, to which
+  // OnNCCalcSize() applies auto-hide taskbar adjustments.
+  HWND InitMaximizedWidget(Widget& widget) {
+    Widget::InitParams params =
+        CreateParams(Widget::InitParams::CLIENT_OWNS_WIDGET,
+                     Widget::InitParams::TYPE_WINDOW);
+    params.bounds = gfx::Rect(100, 100, 200, 200);
+    widget.set_frame_type(Widget::FrameType::kForceCustom);
+    HWND hwnd = InitTestWidget(widget, std::move(params));
+    widget.Maximize();
+    return hwnd;
+  }
+
+ private:
+  base::test::ScopedFeatureList feature_list_;
+  raw_ptr<AutohideEdgesTestViewsDelegate> views_delegate_ = nullptr;
+};
+
+INSTANTIATE_TEST_SUITE_P(
+    ,
+    DesktopWindowTreeHostWinSkipRedundantMaximizedFrameChangeTest,
+    testing::Bool(),
+    [](const auto& info) { return info.param ? "Enabled" : "Disabled"; });
+
+// Verifies that WM_DISPLAYCHANGE and WM_SETTINGCHANGE(SPI_SETWORKAREA) only
+// cause a frame change for a maximized window when
+// kSkipRedundantMaximizedFrameChange is disabled, if the auto-hide taskbar
+// edges match those already applied on Maximize().
+TEST_P(DesktopWindowTreeHostWinSkipRedundantMaximizedFrameChangeTest,
+       UnchangedAutohideEdges) {
+  Widget widget;
+  HWND hwnd = InitMaximizedWidget(widget);
+  ASSERT_TRUE(widget.IsMaximized());
+
+  // InitMaximizedWidget() already applied the initial EDGE_BOTTOM adjustments.
+  ScopedWndProcMessageCounter nc_calc_counter(hwnd, WM_NCCALCSIZE);
+  ::SendMessage(hwnd, WM_DISPLAYCHANGE, 32, MAKELPARAM(1920, 1080));
+  EXPECT_EQ(nc_calc_counter.count(),
+            skip_redundant_maximized_frame_change() ? 0 : 1);
+
+  nc_calc_counter.reset();
+  ::SendMessage(hwnd, WM_SETTINGCHANGE, SPI_SETWORKAREA, 0);
+  EXPECT_EQ(nc_calc_counter.count(),
+            skip_redundant_maximized_frame_change() ? 0 : 1);
+}
+
+// Verifies that WM_DISPLAYCHANGE and WM_SETTINGCHANGE(SPI_SETWORKAREA) cause a
+// frame change for a maximized window when the cached auto-hide taskbar edges
+// differ from the applied ones.
+TEST_P(DesktopWindowTreeHostWinSkipRedundantMaximizedFrameChangeTest,
+       ChangedCachedAutohideEdges) {
+  Widget widget;
+  HWND hwnd = InitMaximizedWidget(widget);
+  ASSERT_TRUE(widget.IsMaximized());
+
+  ScopedWndProcMessageCounter nc_calc_counter(hwnd, WM_NCCALCSIZE);
+  HostResizeCounter resize_counter(widget.GetNativeWindow()->GetHost());
+  views_delegate()->set_edges(ViewsDelegate::EDGE_LEFT);
+  ::SendMessage(hwnd, WM_DISPLAYCHANGE, 32, MAKELPARAM(1920, 1080));
+  EXPECT_EQ(nc_calc_counter.count(), 1);
+  EXPECT_EQ(resize_counter.count(), 1);
+
+  // Test an identical WM_DISPLAYCHANGE without any change to the edges.
+  nc_calc_counter.reset();
+  ::SendMessage(hwnd, WM_DISPLAYCHANGE, 32, MAKELPARAM(1920, 1080));
+  EXPECT_EQ(nc_calc_counter.count(),
+            skip_redundant_maximized_frame_change() ? 0 : 1);
+
+  nc_calc_counter.reset();
+  resize_counter.reset();
+  views_delegate()->set_edges(ViewsDelegate::EDGE_TOP);
+  ::SendMessage(hwnd, WM_SETTINGCHANGE, SPI_SETWORKAREA, 0);
+  EXPECT_EQ(nc_calc_counter.count(), 1);
+  EXPECT_EQ(resize_counter.count(), 1);
+
+  // Test an identical WM_SETTINGCHANGE without any change to the edges.
+  nc_calc_counter.reset();
+  ::SendMessage(hwnd, WM_SETTINGCHANGE, SPI_SETWORKAREA, 0);
+  EXPECT_EQ(nc_calc_counter.count(),
+            skip_redundant_maximized_frame_change() ? 0 : 1);
+}
+
+// Verifies that a maximized window gets a frame change when the auto-hide
+// taskbar edges change after WM_DISPLAYCHANGE or
+// WM_SETTINGCHANGE(SPI_SETWORKAREA), once the cache is refreshed.
+TEST_P(DesktopWindowTreeHostWinSkipRedundantMaximizedFrameChangeTest,
+       RefreshedAutohideEdges) {
+  Widget widget;
+  HWND hwnd = InitMaximizedWidget(widget);
+  ASSERT_TRUE(widget.IsMaximized());
+
+  ScopedWndProcMessageCounter nc_calc_counter(hwnd, WM_NCCALCSIZE);
+  HostResizeCounter resize_counter(widget.GetNativeWindow()->GetHost());
+  ::SendMessage(hwnd, WM_DISPLAYCHANGE, 32, MAKELPARAM(1920, 1080));
+  EXPECT_EQ(nc_calc_counter.count(),
+            skip_redundant_maximized_frame_change() ? 0 : 1);
+
+  nc_calc_counter.reset();
+  resize_counter.reset();
+  views_delegate()->RefreshEdges(ViewsDelegate::EDGE_LEFT);
+  EXPECT_EQ(nc_calc_counter.count(), 1);
+  EXPECT_EQ(resize_counter.count(), 1);
+
+  nc_calc_counter.reset();
+  ::SendMessage(hwnd, WM_SETTINGCHANGE, SPI_SETWORKAREA, 0);
+  EXPECT_EQ(nc_calc_counter.count(),
+            skip_redundant_maximized_frame_change() ? 0 : 1);
+
+  nc_calc_counter.reset();
+  resize_counter.reset();
+  views_delegate()->RefreshEdges(ViewsDelegate::EDGE_TOP);
+  EXPECT_EQ(nc_calc_counter.count(), 1);
+  EXPECT_EQ(resize_counter.count(), 1);
+}
+
+// Verifies that WM_DISPLAYCHANGE runs CheckForMonitorChange() for a maximized
+// window, updating the compositor's display color spaces if the nearest display
+// changed.
+TEST_P(DesktopWindowTreeHostWinSkipRedundantSendFrameChangedTest,
+       DisplayChangeChecksForMonitorChangeWhenMaximized) {
+  Widget widget;
+  Widget::InitParams params = CreateParams(
+      Widget::InitParams::CLIENT_OWNS_WIDGET, Widget::InitParams::TYPE_WINDOW);
+  params.bounds = gfx::Rect(100, 100, 200, 200);
+  HWND hwnd = InitTestWidget(widget, std::move(params));
+  widget.Maximize();
+  ASSERT_TRUE(widget.IsMaximized());
+
+  aura::WindowTreeHost* host = widget.GetNativeWindow()->GetHost();
+  ui::Compositor* compositor = host->compositor();
+  const gfx::DisplayColorSpaces display_color_spaces =
+      display::Screen::Get()
+          ->GetDisplayNearestWindow(host->window())
+          .GetColorSpaces();
+  const gfx::DisplayColorSpaces stale_color_spaces(
+      gfx::ColorSpace::CreateDisplayP3D65());
+  ASSERT_NE(stale_color_spaces, display_color_spaces);
+  compositor->SetDisplayColorSpaces(stale_color_spaces);
+  // Simulate a change of the nearest display.
+  DesktopWindowTreeHostWinTestApi(static_cast<DesktopWindowTreeHostWin*>(host))
+      .ResetLastNearestDisplayForTesting();
+
+  ::SendMessage(hwnd, WM_DISPLAYCHANGE, 32, MAKELPARAM(1920, 1080));
+  EXPECT_EQ(compositor->display_color_spaces(), display_color_spaces);
 }
 
 }  // namespace test

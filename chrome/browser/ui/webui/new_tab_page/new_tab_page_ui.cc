@@ -83,6 +83,8 @@
 #include "chrome/grit/generated_resources.h"
 #include "chrome/grit/new_tab_page_resources.h"
 #include "chrome/grit/new_tab_page_resources_map.h"
+#include "chrome/grit/new_tab_shared_resources.h"
+#include "chrome/grit/new_tab_shared_resources_map.h"
 #include "chrome/grit/theme_resources.h"
 #include "components/commerce/core/commerce_feature_list.h"
 #include "components/content_settings/core/common/content_settings_pattern.h"
@@ -126,6 +128,7 @@
 #include "services/network/public/mojom/content_security_policy.mojom.h"
 #include "skia/ext/skia_utils_base.h"
 #include "third_party/omnibox_proto/chrome_aim_entry_point.pb.h"
+#include "third_party/omnibox_proto/lhs_rail_config.pb.h"
 #include "ui/base/accelerators/accelerator.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/base/resource/resource_bundle.h"
@@ -149,11 +152,6 @@
 #include "chrome/browser/ui/views/side_panel/customize_chrome/customize_chrome_utils.h"
 #include "chrome/browser/ui/webui/new_tab_page/ntp_promo/ntp_promo_handler.h"
 #endif  // !BUILDFLAG(IS_ANDROID)
-
-#if !BUILDFLAG(OPTIMIZE_WEBUI)
-#include "chrome/grit/new_tab_shared_resources.h"
-#include "chrome/grit/new_tab_shared_resources_map.h"
-#endif  // !BUILDFLAG(OPTIMIZE_WEBUI)
 
 #if !defined(OFFICIAL_BUILD)
 #include "chrome/browser/ui/webui/new_tab_page/foo/foo_handler.h"
@@ -253,11 +251,15 @@ bool UseGoogleLogo26() {
 
 // Returns whether the left-hand side (LHS) threads rail is shown on the NTP.
 // The rail embeds Google Search AI Mode content, so it is only available on
-// Google Chrome branded builds.
-bool IsThreadsRailEnabled(bool aim_eligible) {
+// Google Chrome branded builds. In hybrid mode, the local rail renders items
+// from `LhsRailConfig`, so a non-null config is required.
+bool IsThreadsRailEnabled(bool aim_eligible, bool has_lhs_rail_config) {
 #if BUILDFLAG(GOOGLE_CHROME_BRANDING)
-  return aim_eligible &&
-         base::FeatureList::IsEnabled(ntp_features::kNtpThreadsRail);
+  if (!aim_eligible ||
+      !base::FeatureList::IsEnabled(ntp_features::kNtpThreadsRail)) {
+    return false;
+  }
+  return !ntp_features::kNtpThreadsRailHybridParam.Get() || has_lhs_rail_config;
 #else
   return false;
 #endif  // BUILDFLAG(GOOGLE_CHROME_BRANDING)
@@ -298,16 +300,11 @@ base::DictValue NewTabPageUI::GetLoadTimeData(
       /*is_contextual_tasks=*/true);
   dict.Set("threadsUrl", threads_url.spec());
 
-  const auto* theme_service = ThemeServiceFactory::GetForProfile(profile);
-  const bool is_dark_mode =
-      theme_service && theme_service->BrowserUsesDarkColors();
   GURL expanded_lhs_url = google_base_url.Resolve(kLhsRelativeUrl);
   if (ntp_features::kNtpThreadsRailHybridParam.Get()) {
     expanded_lhs_url = net::AppendQueryParameter(expanded_lhs_url, "atvm",
                                                  kAIMThreadsVisibilityMode);
   }
-  expanded_lhs_url =
-      lens::AppendDarkModeParamToURL(expanded_lhs_url, is_dark_mode);
   expanded_lhs_url = net::AppendQueryParameter(expanded_lhs_url, "csui",
                                                kAIMConversationalSearchUI);
   expanded_lhs_url = net::AppendQueryParameter(
@@ -818,9 +815,45 @@ base::DictValue NewTabPageUI::GetLoadTimeData(
 
   // The left-hand side (LHS) threads rail embeds AI Mode content, so it is only
   // shown to AIM eligible users.
-  dict.Set("enableThreadsRail", IsThreadsRailEnabled(aim_eligible));
+  const omnibox::LhsRailConfig* lhs_rail_config =
+      service ? service->GetLhsRailConfig() : nullptr;
+  const bool enable_threads_rail =
+      IsThreadsRailEnabled(aim_eligible, lhs_rail_config != nullptr);
+  dict.Set("enableThreadsRail", enable_threads_rail);
   dict.Set("enableThreadsRailHybrid",
            ntp_features::kNtpThreadsRailHybridParam.Get());
+  if (enable_threads_rail && lhs_rail_config) {
+    base::DictValue lhs_rail_config_dict;
+    base::ListValue items_list;
+    const url::Origin google_base_origin = url::Origin::Create(google_base_url);
+    for (const auto& item : lhs_rail_config->lhs_items()) {
+      base::DictValue item_dict;
+      // `icon_svg` is untrusted server-supplied markup; WebUI consumers must
+      // render it in a non-script-executing context (e.g., CSS `mask-image`
+      // `data:image/svg+xml` URI) rather than injecting raw markup into the
+      // DOM.
+      item_dict.Set("iconSvg", item.icon_svg());
+      item_dict.Set("name", item.name());
+      item_dict.Set("clientAction",
+                    static_cast<int>(item.click_action().client_action()));
+      const std::string& relative_url =
+          item.click_action().link().relative_url();
+      // Ensure `relative_url` is a root-relative path (not an absolute URL or
+      // a scheme-relative `"//"` / `"/\\"` authority override) and resolves
+      // to the same origin as `google_base_url`.
+      if (relative_url.starts_with("/") && !relative_url.starts_with("//") &&
+          !relative_url.starts_with("/\\")) {
+        GURL target_url = google_base_url.Resolve(relative_url);
+        if (target_url.is_valid() && target_url.SchemeIsHTTPOrHTTPS() &&
+            google_base_origin.IsSameOriginWith(target_url)) {
+          item_dict.Set("targetUrl", target_url.spec());
+        }
+      }
+      items_list.Append(std::move(item_dict));
+    }
+    lhs_rail_config_dict.Set("items", std::move(items_list));
+    dict.Set("lhsRailConfig", std::move(lhs_rail_config_dict));
+  }
 
   // Action Chips LoadTimeData
   bool add_tab_upload_delay_on_action_chip_click =
@@ -930,9 +963,7 @@ content::WebUIDataSource* CreateAndAddNewTabPageUiHtmlSource(
   }
 #endif
 
-#if !BUILDFLAG(OPTIMIZE_WEBUI)
   source->AddResourcePaths(kNewTabSharedResources);
-#endif  // BUILDFLAG(OPTIMIZE_WEBUI)
 
   // Allow embedding of iframes for the doodle and
   // chrome-untrusted://new-tab-page for other external content and resources.

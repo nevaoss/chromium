@@ -189,10 +189,6 @@ BASE_FEATURE(kDynamicAimSubmit, DISABLED);
 const base::FeatureParam<bool> kShowRhsAimHint{&kDynamicAimSubmit,
                                                "Omnibox_ShowRhsAimHint", false};
 
-// Hides the AIM entrypoint in the Omnibox when the default suggestion is a URL.
-// Only used on desktop platforms.
-BASE_FEATURE(kHideAimEntrypointForUrlSuggestions, ENABLED);
-
 // When enabled, the multimodal input button is shown in the Omnibox.
 BASE_FEATURE(kOmniboxMultimodalInput, ENABLED);
 
@@ -218,6 +214,10 @@ BASE_FEATURE(kOmniboxFuseboxUserEdGuidedTour, DISABLED);
 // attached.
 BASE_FEATURE(kOmniboxDisableTabsForCanvas, ENABLED);
 
+// When enabled, AIM queries submitted from the Omnibox while on a web page open
+// in a new tab instead of navigating away from the current page.
+BASE_FEATURE(kOmniboxAimOpenInNewTab, DISABLED);
+
 // Enables the AIM entrypoint for third party search engines.
 BASE_FEATURE(kAim3pEntrypoint, ENABLED);
 const base::FeatureParam<bool> kAim3pEntrypointDebug{
@@ -239,7 +239,7 @@ BASE_FEATURE(kOmniboxAimDeferShowUntilVisualStateReadyWithFullWebUI, DISABLED);
 // its WebContents and renderer) while the browser window is built. It creates
 // it after the browser window's first presentation, or earlier if the popup is
 // shown or another caller needs the AIM WebContents. See
-// `OmniboxPopupAimPresenter`.
+// `OmniboxPopupAimPresenter` and `kOmniboxAimPopupCreateOnFirstPresentation`.
 BASE_FEATURE(kOmniboxAimPopupDeferCreation, DISABLED);
 // When enabled, the WebUI omnibox popup that shows suggestions does not create
 // its WebUI content (and so its WebContents and renderer) while the browser
@@ -364,6 +364,12 @@ BASE_FEATURE(kWebUISearchboxWithoutModelController, DISABLED);
 // keyboard right after showing it. See crbug.com/534375541.
 // Enabled by default; retained as a kill switch.
 BASE_FEATURE(kOmniboxDebounceKeyboardVisibility, ENABLED);
+
+// When enabled, skips redundant pre-tab omnibox/location-bar updates during
+// `LocationBarView::Init()`, coalesces redundant `LocationBarView::OnChanged()`
+// and `LocationIconView::Update()` calls during `LocationBarView::Update()`,
+// and avoids the duplicate `TextChanged()` call in `OmniboxView::RevertAll()`.
+BASE_FEATURE(kOmniboxSkipRedundantLocationBarUpdates, ENABLED);
 
 // Feature used to default typed navigations to use HTTPS instead of HTTP.
 // This only applies to navigations that don't have a scheme such as
@@ -670,6 +676,13 @@ BASE_FEATURE(kForceAndroidRealbox, DISABLED);
 // If enabled, disables ligatures in the URL bar on Android.
 BASE_FEATURE(kUrlBarWithoutLigatures, ENABLED);
 
+// Kill switch: when enabled, the URL bar's stylus handwriting bounds do not
+// extend above the URL bar. The Android platform default extends the
+// handwriting-initiation area 40dp above an editable TextView, which overlaps
+// the tablet tab strip and causes stylus drags on tabs to start handwriting in
+// the omnibox instead (b/514550853).
+BASE_FEATURE(kUrlBarNoHandwritingBoundsAbove, ENABLED);
+
 // If enabled, Java-cached ZPS will be served.
 // The cached ZPS made sense on sub-4GB Android Go devices
 BASE_FEATURE(kServeJavaCachedZeroSuggest, ENABLED);
@@ -677,6 +690,13 @@ BASE_FEATURE(kServeJavaCachedZeroSuggest, ENABLED);
 // If enabled, OmniboxSuggestionsDropdown will force reset the scroll position
 // of the Omnibox suggestion list to the top during any re-layout.
 BASE_FEATURE(kResetSuggestionsScroll, DISABLED);
+
+// If enabled, the typed-text autocomplete request is started right after the
+// next frame is drawn (i.e. once the location bar has repainted with the new
+// character), rather than after a fixed 30ms delay. The fixed delay is the
+// single largest component of keystroke-to-suggestions latency
+// (b/578525544).
+BASE_FEATURE(kOmniboxPostFrameAutocompleteStart, DISABLED);
 
 // Kill switch for special handling for session-less voice search queries
 // (e.g. from NTP fakebox). This special case was added to address b/541295247.
@@ -706,6 +726,7 @@ static int64_t JNI_OmniboxFeatureMap_GetNativeMap(JNIEnv* env) {
       &kOmniboxEarlyInflation,
       &kRichAutocompletion,
       &kUrlBarWithoutLigatures,
+      &kUrlBarNoHandwritingBoundsAbove,
       &kPostDelayedTaskFocusTab,
       &kOmniboxMobileParityUpdateV2,
       &kOmniboxXGeoFailClosedOnPreciseLeak,
@@ -723,12 +744,14 @@ static int64_t JNI_OmniboxFeatureMap_GetNativeMap(JNIEnv* env) {
       &kAIMSuppressVerbatimMatch,
       &kAim3pEntrypoint,
       &kResetSuggestionsScroll,
+      &kOmniboxPostFrameAutocompleteStart,
       &kExactMatchFavicons,
       &kStarterPackExpansion,
       &kOmniboxSearchPrefetchOnEnterKeyDown,
       &kOmniboxAimImageDownscaling,
       &kOmniboxDebounceKeyboardVisibility,
       &kOmniboxDisableTabsForCanvas,
+      &kOmniboxAimOpenInNewTab,
       &kOmniboxSessionlessVoiceSearch,
       &kSuppressStatusIconDuringHttpNavigation,
       &kZeroSuggestPrefetchOnPageLoadAndTabSwitch,
@@ -745,6 +768,11 @@ static int64_t JNI_OmniboxFeatureMap_GetNativeMap(JNIEnv* env) {
 // implementation. On Android, enabling this flag will disable the legacy Java
 // implementation.
 BASE_FEATURE(kPlatformAgnosticXGeo, DISABLED);
+
+// If enabled, URL-what-you-typed matches are made the default match instead of
+// matches for the same URL with different casing, so verbatim input casing is
+// preserved for URL paths, which may be case sensitive.
+BASE_FEATURE(kOmniboxPreserveVerbatimUrlCase, ENABLED);
 
 // If enabled, Inline Location Signaling is enabled gating all development
 // and experimentation for the feature.

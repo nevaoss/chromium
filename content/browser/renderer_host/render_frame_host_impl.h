@@ -195,6 +195,7 @@
 #include "third_party/blink/public/mojom/websockets/websocket_connector.mojom-forward.h"
 #include "third_party/blink/public/mojom/webtransport/web_transport_connector.mojom-forward.h"
 #include "third_party/blink/public/mojom/worker/dedicated_worker_host_factory.mojom-forward.h"
+#include "third_party/blink/public/public_buildflags.h"
 #include "third_party/perfetto/include/perfetto/tracing/track.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/accessibility/ax_action_handler_base.h"
@@ -222,7 +223,7 @@
 #include "services/device/public/mojom/nfc.mojom.h"
 #endif
 
-#if BUILDFLAG(IS_CHROMEOS)
+#if BUILDFLAG(ENABLE_SMART_CARD)
 #include "third_party/blink/public/mojom/smart_card/smart_card.mojom-forward.h"
 #endif
 
@@ -1998,7 +1999,7 @@ class CONTENT_EXPORT RenderFrameHostImpl
   void BindSerialService(
       mojo::PendingReceiver<blink::mojom::SerialService> receiver);
 
-#if BUILDFLAG(IS_CHROMEOS)
+#if BUILDFLAG(ENABLE_SMART_CARD)
   void GetSmartCardService(
       mojo::PendingReceiver<blink::mojom::SmartCardService> receiver);
 #endif
@@ -2524,6 +2525,8 @@ class CONTENT_EXPORT RenderFrameHostImpl
       mojo::PendingAssociatedRemote<blink::mojom::UnboundedSurfaceClient>
           client,
       const gfx::Rect& bounds) override;
+  void DidHaveFormEdit() override;
+  void DidHaveUserEdit() override;
   enum class UnboundedElementAuth {
     kDenied,
     kAllowedOpenWeb,
@@ -4241,6 +4244,23 @@ class CONTENT_EXPORT RenderFrameHostImpl
           receiver);
 
   void LogWebFeatureForCurrentPage(blink::mojom::WebFeature feature);
+
+  enum class BeforeUnloadDialogEvent {
+    // Recorded whenever a beforeunload dialog is shown to the user, regardless
+    // of whether the user chooses to proceed or stay on the page.
+    kShown,
+    // Recorded when the user cancels the beforeunload dialog to stay on the
+    // page, blocking the unload.
+    kBlockedUnload,
+  };
+
+  // Records UseCounters for whether a form edit or general user edit has
+  // occurred in the page when a beforeunload dialog is shown or when it blocks
+  // unload.
+  void RecordBeforeUnloadUserEditMetrics(
+      PageImpl::UserEditScope form_edit_scope,
+      PageImpl::UserEditScope user_edit_scope,
+      BeforeUnloadDialogEvent event);
 
   // This runs when the storage_key check fails
   // in `BlobURLStoreImpl::ResolveAsURLLoaderFactory` and increments the use

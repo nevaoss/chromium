@@ -152,9 +152,9 @@
 #include "ui/base/interaction/element_identifier.h"
 #include "ui/base/interaction/element_tracker.h"
 #include "ui/base/l10n/l10n_util.h"
+#include "ui/base/mojom/window_open_disposition.mojom-shared.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/base/ui_base_features.h"
-#include "ui/base/window_open_disposition.h"
 #include "ui/gfx/vector_icon_types.h"
 #include "ui/views/interaction/element_tracker_views.h"
 #include "ui/views/vector_icons.h"
@@ -395,7 +395,8 @@ CreateNavigationAction(GURL target) {
          user_education::FeaturePromoHandle promo_handle) {
         auto* browser = GetBrowser(ctx);
         NavigateParams params(browser, url, ui::PAGE_TRANSITION_LINK);
-        params.disposition = WindowOpenDisposition::kNewForegroundTab;
+        params.disposition =
+            ui::mojom::WindowOpenDisposition::kNewForegroundTab;
         Navigate(&params);
       },
       std::move(target));
@@ -793,7 +794,7 @@ void MaybeRegisterChromeFeaturePromos(
                                           chrome::ChromeUINewTabPageURLAsGURL(),
                                           ui::PAGE_TRANSITION_LINK);
                     params.disposition =
-                        WindowOpenDisposition::kNewForegroundTab;
+                        ui::mojom::WindowOpenDisposition::kNewForegroundTab;
                     Navigate(&params);
                   }
                 }
@@ -1727,49 +1728,6 @@ void MaybeRegisterChromeFeaturePromos(
           .SetMetadata(128, "anthie@google.com",
                        "Triggered on signin-in a supervised user to "
                        "a new profile or an existing local profile")));
-
-  // kIPHSignInBenefitsFeature:
-  registry.RegisterFeature(std::move(
-      FeaturePromoSpecification::CreateForCustomAction(
-          feature_engagement::kIPHSignInBenefitsFeature,
-          kToolbarAvatarButtonElementId, IDS_SIGN_IN_BENEFITS_IPH_TEXT,
-          IDS_PROMO_MANAGE_BUTTON,
-          base::BindRepeating(
-              [](ContextPtr ctx,
-                 user_education::FeaturePromoHandle promo_handle) {
-                // Open account settings page.
-                ShowSingletonTab(GetBrowser(ctx),
-                                 GURL(chrome::kChromeUIAccountSettingsURL));
-              }))
-          .SetPromoSubtype(
-              FeaturePromoSpecification::PromoSubtype::kActionableAlert)
-          .SetBubbleArrow(HelpBubbleArrow::kTopRight)
-          .SetCustomActionIsDefault(false)
-          .SetMetadata(142, "ddac@google.com",
-                       "Triggered for a signed-in user who hasn't turned on "
-                       "sync yet, after the sync-to-signin migration.")));
-
-  // kIPHSignInBenefitsNewSigninFeature:
-  registry.RegisterFeature(std::move(
-      FeaturePromoSpecification::CreateForCustomAction(
-          feature_engagement::kIPHSignInBenefitsNewSigninFeature,
-          kToolbarAvatarButtonElementId,
-          IDS_SIGN_IN_BENEFITS_WITHOUT_BOOKMARKS_AND_EXTENSIONS_IPH_TEXT,
-          IDS_PROMO_MANAGE_BUTTON,
-          base::BindRepeating(
-              [](ContextPtr ctx,
-                 user_education::FeaturePromoHandle promo_handle) {
-                // Open account settings page.
-                ShowSingletonTab(GetBrowser(ctx),
-                                 GURL(chrome::kChromeUIAccountSettingsURL));
-              }))
-          .SetPromoSubtype(
-              FeaturePromoSpecification::PromoSubtype::kActionableAlert)
-          .SetBubbleArrow(HelpBubbleArrow::kTopRight)
-          .SetCustomActionIsDefault(false)
-          .SetMetadata(142, "ddac@google.com",
-                       "Triggered for a signed-in user who hasn't turned on "
-                       "sync yet, after the sync-to-signin migration.")));
 #endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 
   // kIPHDesktopSharedHighlightingFeature:
@@ -2228,10 +2186,15 @@ void MaybeRegisterChromeFeaturePromos(
               "Triggered the first time a user focuses on a tab group or "
               "tabs to point out the Unfocus button.")));
 
+  const ui::ElementIdentifier contextual_tasks_ephemeral_element_id =
+      contextual_tasks::IsContextualTasksEphemeralPinButtonRefactorEnabled()
+          ? kPinnedToolbarActionShowSidePanelContextualTasksElementId
+          : kContextualTasksEphemeralToolbarButtonElementId;
+
   registry.RegisterFeature(std::move(
       FeaturePromoSpecification::CreateForCustomAction(
           feature_engagement::kIPHSidePanelContextualTasksPinnableFeature,
-          kContextualTasksEphemeralToolbarButtonElementId,
+          contextual_tasks_ephemeral_element_id,
           IDS_SIDE_PANEL_CONTEXTUAL_TASKS_PINNABLE_IPH,
           IDS_SIDE_PANEL_CONTEXTUAL_TASKS_PINNABLE_IPH_PIN_SHORTCUT,
           base::BindRepeating(
@@ -2276,7 +2239,7 @@ void MaybeRegisterChromeFeaturePromos(
   registry.RegisterFeature(std::move(
       FeaturePromoSpecification::CreateForToastPromo(
           feature_engagement::kIPHContextualTasksEphemeralToolbarButtonFeature,
-          kContextualTasksEphemeralToolbarButtonElementId,
+          contextual_tasks_ephemeral_element_id,
           IDS_CONTEXTUAL_TASKS_EPHEMERAL_TOOLBAR_BUTTON_IPH,
           IDS_CONTEXTUAL_TASKS_EPHEMERAL_TOOLBAR_BUTTON_IPH_SCREENREADER,
           FeaturePromoSpecification::AcceleratorInfo())

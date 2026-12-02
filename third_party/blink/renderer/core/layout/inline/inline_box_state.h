@@ -83,7 +83,7 @@ struct InlineBoxState {
   LayoutUnit text_height;
 
   // SVG alignment-baseline presentation property resolved to a FontBaseline.
-  FontBaseline alignment_type = FontBaseline::kAlphabeticBaseline;
+  FontBaseline alignment_type = FontBaseline::kAlphabetic;
 
   // These values are to create a box fragment. Set only when needs_box_fragment
   // is set.
@@ -143,11 +143,6 @@ struct InlineBoxState {
 
   // 'text-top' offset for 'vertical-align'.
   LayoutUnit TextTop(FontBaseline baseline_type) const;
-
-  // Returns if the text style can be added without open-tag.
-  // Text with different font or vertical-align needs to be wrapped with an
-  // inline box.
-  bool CanAddTextOfStyle(const ComputedStyle&) const;
 
   // Adjust `metrics` for `text-box-trim` and `text-box-edge` properties.
   static void AdjustEdges(const ComputedStyle& style,

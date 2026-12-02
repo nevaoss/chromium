@@ -518,10 +518,10 @@ class FragmentPaintPropertyTreeBuilder {
 static bool NeedsScrollAndScrollTranslation(
     const LayoutObject& object,
     CompositingReasons direct_compositing_reasons) {
-  if (object.IsOverscrollContainer()) {
-    // Overscroll containing boxes require a scroll node in order to chain
-    // overscroll to their respective ::-internal-overscroll-area-parent
-    // pseudo-elements.
+  if (object.IsOverscrollContainer() || object.IsOverscrollAreaParent()) {
+    // Overscroll containing boxes and overscroll area parents require a scroll
+    // node in order to chain overscroll to their respective
+    // ::-internal-overscroll-area-parent pseudo-elements.
     return true;
   }
   if (!object.IsScrollContainer()) {
@@ -2078,8 +2078,11 @@ static void PopulateCanvasDrawablePaintState(
   const LayoutReplaced* replaced = To<LayoutReplaced>(canvas->GetLayoutBox());
   const ComputedStyle& style = replaced->Style();
 
-  paint_state.canvas_content_size =
-      gfx::SizeF(replaced->ReplacedContentRect().size);
+  PhysicalRect replaced_content_rect = replaced->ReplacedContentRect();
+  paint_state.canvas_content_offset =
+      gfx::Vector2dF(replaced_content_rect.offset.left.ToFloat(),
+                     replaced_content_rect.offset.top.ToFloat());
+  paint_state.canvas_content_size = gfx::SizeF(replaced_content_rect.size);
   paint_state.canvas_device_pixel_content_box =
       ResizeObserverUtilities::ComputeSnappedDevicePixelContentBox(
           ToLogicalSize(replaced->PhysicalContentBoxRect().size,
@@ -3581,14 +3584,15 @@ FragmentPaintPropertyTreeBuilder::GetMainThreadRepaintReasonsForScroll(
 void FragmentPaintPropertyTreeBuilder::UpdateContentTranslation() {
   const LayoutBox* box = DynamicTo<LayoutBox>(object_);
   if (NeedsPaintPropertyUpdate()) {
-    if (!box || !box->IsOverscrollContainer()) {
+    if (!box ||
+        (!box->IsOverscrollContainer() && !box->IsOverscrollAreaParent())) {
       OnClearTransform(properties_->ClearContentTranslation());
       return;
     }
     DCHECK(NeedsScrollAndScrollTranslation(
         object_, full_context_.direct_compositing_reasons));
 
-    Element* overscroll_container = box->IsPseudoElement()
+    Element* overscroll_container = box->IsOverscrollAreaParent()
                                         ? To<PseudoElement>(box->GetNode())
                                               ->UltimateOriginatingElement()
                                               .GetOverscrollContainer()
@@ -3603,7 +3607,7 @@ void FragmentPaintPropertyTreeBuilder::UpdateContentTranslation() {
     }
 
     wtf_size_t index =
-        box->IsPseudoElement()
+        box->IsOverscrollAreaParent()
             ? overscroll_area_tracker->DOMSortedElements().Find(
                   To<PseudoElement>(box->GetNode())
                       ->UltimateOriginatingElement())
@@ -4133,12 +4137,12 @@ void FragmentPaintPropertyTreeBuilder::UpdatePaintOffset() {
               DynamicTo<ViewTransitionTransitionElement>(object_.GetNode())) {
         auto* scope = DynamicTo<LayoutBox>(
             transition_element->UltimateOriginatingElement().GetLayoutObject());
-        LayoutBox* containing_block = object_.ContainingBlock();
-        if (scope && containing_block == scope) {
+        LayoutBox* container = object_.ContainingBox();
+        if (scope && container == scope) {
           // Undo the scroll origin offset that was applied during
           // UpdateScrollAndScrollTranslation().
           context_.current.paint_offset -=
-              PhysicalOffset(containing_block->ScrollOrigin());
+              PhysicalOffset(container->ScrollOrigin());
         }
       }
     }
@@ -4185,9 +4189,7 @@ void FragmentPaintPropertyTreeBuilder::SetNeedsPaintPropertyUpdateIfNeeded() {
 
   const LayoutBox& box = To<LayoutBox>(object_);
 
-  if (box.IsLayoutReplaced() &&
-      (!RuntimeEnabledFeatures::PrePaintBoxInvalidatorUsesFragmentsEnabled() ||
-       box.HavePhysicalFragmentsChanged()) &&
+  if (box.IsLayoutReplaced() && box.HavePhysicalFragmentsChanged() &&
       box.PreviousPhysicalContentBoxRect() != box.PhysicalContentBoxRect()) {
     box.GetMutableForPainting().SetOnlyThisNeedsPaintPropertyUpdate();
     if (box.IsLayoutEmbeddedContent()) {

@@ -21,7 +21,6 @@
 #include "components/autofill/content/browser/content_autofill_driver.h"
 #include "components/autofill/content/browser/test_autofill_client_injector.h"
 #include "components/autofill/content/browser/test_content_autofill_client.h"
-#include "components/autofill/core/browser/form_predictions_tracker.h"
 #include "components/autofill/core/browser/form_predictions_tracker_test_api.h"
 #include "components/autofill/core/browser/mock_form_predictions_tracker.h"
 #include "components/autofill/core/common/form_data.h"
@@ -34,7 +33,7 @@
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "third_party/abseil-cpp/absl/strings/str_format.h"
-#include "ui/base/window_open_disposition.h"
+#include "ui/base/mojom/window_open_disposition.mojom.h"
 #include "url/gurl.h"
 
 namespace actor {
@@ -265,7 +264,8 @@ IN_PROC_BROWSER_TEST_F(ObservationDelayControllerTest,
   // Now open a new tab, putting the tab waiting on page stability in the
   // background.
   ui_test_utils::NavigateToURLWithDisposition(
-      browser(), GURL("about:blank"), WindowOpenDisposition::kNewForegroundTab,
+      browser(), GURL("about:blank"),
+      ::ui::mojom::WindowOpenDisposition::kNewForegroundTab,
       ui_test_utils::BROWSER_TEST_WAIT_FOR_LOAD_STOP);
   ASSERT_FALSE(observed_tab->IsActivated());
   ASSERT_NE(active_tab(), observed_tab);
@@ -457,21 +457,14 @@ INSTANTIATE_FEATURE_OVERRIDE_TEST_SUITE(
 
 class ObservationAutofillClient : public autofill::TestContentAutofillClient {
  public:
-  explicit ObservationAutofillClient(content::WebContents* web_contents)
-      : autofill::TestContentAutofillClient(web_contents) {
-    auto tracker = std::make_unique<
-        testing::StrictMock<autofill::MockFormPredictionsTracker>>(this);
-    mock_tracker_ptr_ = tracker.get();
-    set_form_predictions_tracker(std::move(tracker));
-  }
+  using autofill::TestContentAutofillClient::TestContentAutofillClient;
 
-  autofill::MockFormPredictionsTracker& mock_tracker() {
-    return *mock_tracker_ptr_;
+  autofill::MockFormPredictionsTracker* GetFormPredictionsTracker() override {
+    return &mock_tracker_;
   }
 
  private:
-  // Owned by the base class.
-  raw_ptr<autofill::MockFormPredictionsTracker> mock_tracker_ptr_ = nullptr;
+  testing::StrictMock<autofill::MockFormPredictionsTracker> mock_tracker_{this};
 };
 
 class ObservationDelayControllerAutofillTest
@@ -515,9 +508,7 @@ class ObservationDelayControllerAutofillTest
 // `kWaitForAutofillPredictions` and then to `kDone` once the tracker completes.
 IN_PROC_BROWSER_TEST_P(ObservationDelayControllerAutofillTest,
                        FormPredictionsTrackerCallsBack) {
-  autofill::MockFormPredictionsTracker& tracker =
-      autofill_client()->mock_tracker();
-  EXPECT_CALL(tracker, Wait)
+  EXPECT_CALL(*autofill_client()->GetFormPredictionsTracker(), Wait)
       .WillOnce(testing::WithArgs<0, 1>(
           [](base::OnceClosure callback, base::TimeDelta timeout) {
             base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(

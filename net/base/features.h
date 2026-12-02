@@ -22,11 +22,6 @@
 
 namespace net::features {
 
-// Enables ALPS extension of TLS 1.3 for HTTP/2, see
-// https://vasilvv.github.io/tls-alps/draft-vvv-tls-alps.html and
-// https://vasilvv.github.io/httpbis-alps/draft-vvv-httpbis-alps.html.
-NET_EXPORT BASE_DECLARE_FEATURE(kAlpsForHttp2);
-
 // If enabled, HttpNetworkTransaction will use a hybrid retry strategy for
 // connection errors: retrying synchronously initially, and switching to
 // asynchronous (yielding to the message loop) after many attempts.
@@ -377,9 +372,6 @@ NET_EXPORT BASE_DECLARE_FEATURE(kThirdPartyStoragePartitioning);
 
 // Whether ALPS parsing is on for any type of frame.
 NET_EXPORT BASE_DECLARE_FEATURE(kAlpsParsing);
-
-// Whether ALPS parsing is on for client hint parsing specifically.
-NET_EXPORT BASE_DECLARE_FEATURE(kAlpsClientHintParsing);
 
 NET_EXPORT BASE_DECLARE_FEATURE(kEnableWebsocketsOverHttp3);
 
@@ -747,10 +739,6 @@ NET_EXPORT BASE_DECLARE_FEATURE_PARAM(size_t,
 NET_EXPORT BASE_DECLARE_FEATURE_PARAM(bool,
                                       kHttpCacheNoVarySearchPersistenceEnabled);
 
-// Whether to use the new implementation of
-// HttpNoVarySearchData::AreEquivalent().
-NET_EXPORT BASE_DECLARE_FEATURE(kHttpNoVarySearchDataUseNewAreEquivalent);
-
 // Whether to skip opening the http cache entry which was marked as "unusable"
 // from the "Cache-Control" header point of view.
 NET_EXPORT BASE_DECLARE_FEATURE(kHttpCacheSkipUnusableEntry);
@@ -885,6 +873,10 @@ NET_EXPORT BASE_DECLARE_FEATURE(kQuicLongerIdleConnectionTimeout);
 // committing a migration.
 NET_EXPORT BASE_DECLARE_FEATURE(
     kQuicAlwaysCancelPreExistingProbingOnMigration);
+
+// If enabled, allows QUIC sessions to migrate to a different port when the
+// current path is degrading.
+NET_EXPORT BASE_DECLARE_FEATURE(kQuicEnablePortMigration);
 
 // Controls the timeout for waiting for a new network to connect before giving
 // up on connection migration.
@@ -1104,6 +1096,13 @@ NET_EXPORT BASE_DECLARE_FEATURE_PARAM(DiskCacheBackend,
 // so they do not set `seen_global_task_` and block concurrent navigations on
 // the full SQLite cookie store load.
 NET_EXPORT BASE_DECLARE_FEATURE(kCookieMonsterPerKeyDelete);
+
+// When enabled, CanonicalCookie only encrypts cookie values in memory (via
+// crypto::ProcessBoundString) for important cookies. Cookies marked Secure are
+// always important. Cookies marked HttpOnly are considered important if the
+// kCookieProcessBoundEncryptHttpOnly param is true.
+NET_EXPORT BASE_DECLARE_FEATURE(kCookieProcessBoundEncryptOnlyImportant);
+NET_EXPORT BASE_DECLARE_FEATURE_PARAM(bool, kCookieProcessBoundEncryptHttpOnly);
 
 // Enables the Rust implementation of the HTTP chunked decoder, called via FFI.
 NET_EXPORT BASE_DECLARE_FEATURE(kHttpChunkedDecoderInRust);

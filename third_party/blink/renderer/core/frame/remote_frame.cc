@@ -777,14 +777,11 @@ void RemoteFrame::ScrollRectToVisible(
 void RemoteFrame::IntrinsicSizingInfoOfChildChanged(
     mojom::blink::IntrinsicSizingInfoPtr info) {
   FrameOwner* owner = Owner();
-  // Only communication from HTMLPluginElement-owned subframes is allowed
-  // at present. This includes <embed> and <object> tags.
-  if (!owner || (!owner->IsPlugin() &&
-                 !RuntimeEnabledFeatures::ResponsiveIframesEnabled())) {
+  if (!owner) {
     return;
   }
 
-  if (info->is_cleared && RuntimeEnabledFeatures::ResponsiveIframesEnabled()) {
+  if (info->is_cleared) {
     View()->ClearNaturalDimensions();
     owner->NaturalSizingInfoChanged();
     return;
@@ -1065,10 +1062,9 @@ void RemoteFrame::ResendVisualPropertiesInternal(
   SynchronizeVisualProperties(/*propagate=*/true, allow_paint_holding);
 }
 
-void RemoteFrame::DidUpdateVisualProperties(
-    const cc::RenderFrameMetadata& metadata) {
-  if (!parent_local_surface_id_allocator_->UpdateFromChild(
-          metadata.local_surface_id.value_or(viz::LocalSurfaceId()))) {
+void RemoteFrame::DidUpdateChildLocalSurfaceId(
+    const viz::LocalSurfaceId& local_surface_id) {
+  if (!parent_local_surface_id_allocator_->UpdateFromChild(local_surface_id)) {
     return;
   }
 

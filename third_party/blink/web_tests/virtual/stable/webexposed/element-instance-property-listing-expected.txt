@@ -231,6 +231,7 @@ namespace http://www.w3.org/1999/xhtml
     property onfullscreenerror
     property ongotpointercapture
     property oninput
+    property oninstallresult
     property oninvalid
     property onkeydown
     property onkeypress
@@ -740,7 +741,6 @@ html element html
     property version
 html element i
 html element iframe
-    property adAuctionHeaders
     property align
     property allow
     property allowFullscreen
@@ -857,6 +857,12 @@ html element input
 html element ins
     property cite
     property dateTime
+html element install
+    property invalidReason
+    property isValid
+    property manifest
+    property manifestId
+    property onvalidationstatuschange
 html element kbd
 html element label
     property control
@@ -1529,6 +1535,7 @@ namespace http://www.w3.org/2000/svg
     property onfullscreenerror
     property ongotpointercapture
     property oninput
+    property oninstallresult
     property oninvalid
     property onkeydown
     property onkeypress

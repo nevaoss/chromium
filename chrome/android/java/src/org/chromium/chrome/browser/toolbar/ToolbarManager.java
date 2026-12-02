@@ -279,6 +279,7 @@ import org.chromium.components.search_engines.TemplateUrl;
 import org.chromium.components.search_engines.TemplateUrlService;
 import org.chromium.components.search_engines.TemplateUrlService.TemplateUrlServiceObserver;
 import org.chromium.components.tab_group_sync.TabGroupSyncService;
+import org.chromium.content_public.browser.BackForwardTransitionAnimationManager;
 import org.chromium.content_public.browser.LoadUrlParams;
 import org.chromium.content_public.browser.NavigationController;
 import org.chromium.content_public.browser.NavigationEntry;
@@ -613,7 +614,7 @@ public class ToolbarManager
 
             if (mHandler != null) {
                 assert mIsGestureMode : "Must be in gesture mode if transition handler is alive";
-                mHandler.onBackInvoked(mIsGestureMode);
+                mHandler.onBackInvoked();
             } else {
                 res = ToolbarManager.this.handleBackPress();
             }
@@ -638,7 +639,7 @@ public class ToolbarManager
                         mHandler != null, PredictiveGestureNavPhase.CANCELLED);
             }
             if (mHandler != null) {
-                mHandler.onBackCancelled(mIsGestureMode);
+                mHandler.onBackCancelled();
             }
             mBackGestureInProgress = false;
             mIsGestureMode = false;
@@ -670,8 +671,7 @@ public class ToolbarManager
                     backEvent.getSwipeEdge() == BackEventCompat.EDGE_LEFT
                             ? BackGestureEventSwipeEdge.LEFT
                             : BackGestureEventSwipeEdge.RIGHT,
-                    isForward(),
-                    mIsGestureMode)) {
+                    isForward())) {
                 // The gesture is ours again, so handleBackPress() must fall back to the
                 // regular back handling instead of waiting for a transition.
                 mHandler = null;
@@ -724,8 +724,7 @@ public class ToolbarManager
                         backEvent.getSwipeEdge() == BackEventCompat.EDGE_LEFT
                                 ? BackGestureEventSwipeEdge.LEFT
                                 : BackGestureEventSwipeEdge.RIGHT,
-                        isForward(),
-                        mIsGestureMode);
+                        isForward());
             }
             if (mIsGestureMode) {
                 BackPressMetrics.recordPredictiveGestureNav(
@@ -743,7 +742,7 @@ public class ToolbarManager
             final boolean navigateForward = isForward();
             final boolean navigable = navigateForward ? tab.canGoForward() : tab.canGoBack();
             return navigable
-                    && TabOnBackGestureHandler.shouldAnimateNavigationTransition(
+                    && BackForwardTransitionAnimationManager.shouldAnimateNavigationTransition(
                             navigateForward, backEvent.getSwipeEdge());
         }
     }
@@ -1277,6 +1276,14 @@ public class ToolbarManager
                         mBrowserControlsSizer,
                         mControlContainer,
                         lockTopControlsTokenJar);
+        mResourceProvider =
+                new OmniboxResourceProvider(
+                        mActivity,
+                        OmniboxResourceProvider.getBrandedColorScheme(
+                                mActivity,
+                                mLocationBarModel.isIncognitoBranded(),
+                                mLocationBarModel.getPrimaryColor()),
+                        TabFavicon::getBitmap);
         mToolbar =
                 createTopToolbarCoordinator(
                         controlContainer,
@@ -1304,15 +1311,6 @@ public class ToolbarManager
 
         tabObscuringHandler.addObserver(this);
 
-        mResourceProvider =
-                new OmniboxResourceProvider(
-                        mActivity,
-                        OmniboxResourceProvider.getBrandedColorScheme(
-                                mActivity,
-                                mLocationBarModel.isIncognitoBranded(),
-                                mLocationBarModel.getPrimaryColor()),
-                        TabFavicon::getBitmap);
-
         Runnable scrimClickAction = this::onScrimClicked;
         View scrimTarget = mCompositorViewHolder;
         mLocationBarFocusHandler =
@@ -1320,7 +1318,7 @@ public class ToolbarManager
                         scrimManager,
                         new TabObscuringCallback(tabObscuringHandler),
                         /* context= */ activity,
-                        mLocationBarModel,
+                        mResourceProvider,
                         scrimClickAction,
                         scrimTarget,
                         mTabStripTopControlLayer.getSupplier(),
@@ -2281,7 +2279,8 @@ public class ToolbarManager
                         this::endFuseboxInput,
                         mDownloadButtonStateSupplier,
                         this::onDownloadButtonClicked,
-                        suppressTabStripAtStart);
+                        suppressTabStripAtStart,
+                        mResourceProvider);
 
         mHomepageStateListener =
                 () -> {
@@ -2569,8 +2568,7 @@ public class ToolbarManager
         BottomBarMetrics.maybeRecordEnabledState(mActivity);
         if (BottomBarConfigUtils.isBottomBarEnabled(mActivity)) {
             enableBottomBar();
-        } else if (BottomBarConfigUtils.isBottomBarEligible(mActivity)
-                && BottomBarConfigUtils.isEducationEnabled()) {
+        } else if (BottomBarConfigUtils.isEligibleForEducationDialog(mActivity)) {
             mBottomBarEducationDialogCoordinator =
                     new BottomBarEducationDialogCoordinator(
                             mActivity, mModalDialogManagerSupplier.get(), mActivityTabProvider);
@@ -2587,7 +2585,7 @@ public class ToolbarManager
     public boolean maybeShowBottomBarPromo(Profile profile) {
         // The host manager is only created when the bottom bar is on.
         if (mBottomBarHostManager != null) {
-            return mBottomBarHostManager.maybeShowBottomBarPromo(profile);
+            return mBottomBarHostManager.maybeClaimPromoSlotForEducation(profile);
         }
         return mBottomBarEducationDialogCoordinator != null
                 && mBottomBarEducationDialogCoordinator.maybeShow(profile);
@@ -3964,10 +3962,13 @@ public class ToolbarManager
 
     private void onBackForwardTransitionAnimationChange() {
         Tab tab = mActivityTabProvider.get();
+        var manager =
+                tab == null || tab.getWebContents() == null
+                        ? null
+                        : tab.getWebContents().getBackForwardTransitionAnimationManager();
         final boolean nativeDrawsProgressBar =
-                tab != null
-                        && tab.getWebContents() != null
-                        && tab.getWebContents().getCurrentBackForwardTransitionStage()
+                manager != null
+                        && manager.getCurrentAnimationStage()
                                 == AnimationStage.INVOKE_ANIMATION_WITH_PROGRESS_BAR;
         mToolbar.setShowingProgressBarForBackForwardTransition(nativeDrawsProgressBar);
     }

@@ -31,7 +31,6 @@
 #include "chrome/browser/ui/views/permissions/chip/permission_chip_view.h"
 #include "chrome/browser/ui/views/toolbar/avatar_toolbar_button_interface.h"
 #include "chrome/browser/ui/webui/favicon_source.h"
-#include "chrome/browser/ui/webui/metrics_handler.h"
 #include "chrome/browser/ui/webui/metrics_reporter/metrics_reporter_service.h"
 #include "chrome/browser/ui/webui/searchbox/webui_omnibox_handler.h"
 #include "chrome/browser/ui/webui/theme_colors_source_manager.h"
@@ -196,9 +195,9 @@ void AddURLDataSources(Profile* profile) {
 }  // namespace
 
 WebUIToolbarUI::WebUIToolbarUI(content::WebUI* web_ui)
-    // Sets `enable_chrome_send` to true to allow chrome.send() to be called in
-    // TypeScript to record non-timestamp histograms, which can't be done by
-    // MetricsReporter.
+    // Sets `enable_chrome_send` to true to enable
+    // `BindingsPolicyValue::kWebUi`, which is required for `SetWebUIProperty` /
+    // `chrome.getVariableValue('initialState')`.
     : TopChromeWebUIController(web_ui,
                                /*enable_chrome_send=*/true,
                                /*enable_chrome_histograms=*/true),
@@ -323,9 +322,6 @@ WebUIToolbarUI::WebUIToolbarUI(content::WebUI* web_ui)
   // Referenced by `chrome/browser/resources/webui_toolbar/glic_button.html.ts`.
   source->AddResourcePath("images/glic_button_alt_icon.png",
                           IDR_GLIC_BUTTON_ALT_ICON);
-
-  // Handles chrome.send() calls that records non-timestamp histograms.
-  web_ui->AddMessageHandler(std::make_unique<MetricsHandler>());
 }
 
 WEB_UI_CONTROLLER_TYPE_IMPL(WebUIToolbarUI)
@@ -521,7 +517,7 @@ void WebUIToolbarUI::WebUIRenderFrameCreated(content::RenderFrameHost* rfh) {
   // instead of in the WebUIDataSource, which is shared by the toolbars in the
   // same BrowserContext. With features::kTopChromeWebUISharedRenderer, those
   // toolbars can be for windows of different profiles.
-  Profile* user_profile = webui::GetUserProfile(web_ui()->GetWebContents());
+  Profile* user_profile = GetUserProfile();
   values.Set(kIsProfileEligibleForGlic,
              glic::GlicEnabling::IsProfileEligible(user_profile));
   values.Set(kCanShowAvatarForProfile,
@@ -551,8 +547,8 @@ void WebUIToolbarUI::DidFinishNavigation(
 void WebUIToolbarUI::PopulateLocalResourceLoaderConfig(
     blink::mojom::LocalResourceLoaderConfig* config,
     const url::Origin& requesting_origin) {
-  auto* theme_colors_manager = ThemeColorsSourceManagerFactory::GetForProfile(
-      Profile::FromWebUI(web_ui()));
+  auto* theme_colors_manager =
+      ThemeColorsSourceManagerFactory::GetForProfile(GetUserProfile());
   CHECK(theme_colors_manager);
   theme_colors_manager->PopulateLocalResourceLoaderConfig(
       config, requesting_origin, web_ui()->GetWebContents());
@@ -598,16 +594,22 @@ void WebUIToolbarUI::CreatePageHandler(
   omnibox_handler_ = std::make_unique<WebuiOmniboxHandler>(
       std::move(receiver), std::move(page),
       metrics_reporter_service->metrics_reporter(), omnibox_controller_,
-      Profile::FromWebUI(web_ui()), web_ui()->GetWebContents(),
+      GetUserProfile(), web_ui()->GetWebContents(),
       base::BindRepeating(&WebUIToolbarUI::GetOrCreateContextualSessionHandle,
                           base::Unretained(this)));
+}
+
+Profile* WebUIToolbarUI::GetUserProfile() const {
+  Profile* user_profile = webui::GetUserProfile(web_ui()->GetWebContents());
+  CHECK(user_profile);
+  return user_profile;
 }
 
 contextual_search::ContextualSearchSessionHandle*
 WebUIToolbarUI::GetOrCreateContextualSessionHandle() {
   if (!session_handle_) {
-    auto* service = ContextualSearchServiceFactory::GetForProfile(
-        Profile::FromWebUI(web_ui()));
+    Profile* profile = GetUserProfile();
+    auto* service = ContextualSearchServiceFactory::GetForProfile(profile);
     if (service) {
       // TODO(http://crbug.com/529689765): This is based on what webui_browser
       // does, and that in turn has a bunch of TODOs on its own.
@@ -615,8 +617,7 @@ WebUIToolbarUI::GetOrCreateContextualSessionHandle() {
           omnibox::CreateQueryControllerConfigParams(),
           contextual_search::ContextualSearchSource::kOmnibox,
           lens::LensOverlayInvocationSource::kOmniboxContextualQuery);
-      session_handle_->CheckSearchContentSharingSettings(
-          Profile::FromWebUI(web_ui())->GetPrefs());
+      session_handle_->CheckSearchContentSharingSettings(profile->GetPrefs());
     }
   }
   return session_handle_.get();

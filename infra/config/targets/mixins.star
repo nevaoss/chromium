@@ -80,7 +80,8 @@ android_emulator_mixin("15-tablet-x64-emulator", "android_35_google_apis_x64_tab
 android_emulator_mixin("15-tablet-landscape-x64-emulator", "android_35_google_apis_x64_tablet_landscape.textpb")
 android_emulator_mixin("15-x64-emulator", "android_35_google_apis_x64.textpb")
 android_emulator_mixin("16-x64-emulator", "android_36_google_apis_x64.textpb")
-android_emulator_mixin("17-beta-x64-emulator", "android_37_google_apis_ps16k_x64.textpb")
+android_emulator_mixin("17-desktop-x64-emulator", "android_37_desktop_x64.textpb")
+android_emulator_mixin("17-x64-emulator", "android_37_google_apis_ps16k_x64.textpb")
 android_emulator_mixin("canary-x64-emulator", "android_canary_google_apis_x64.textpb")
 
 # The following emulator mixins are deprecated on the chromium side. But they
@@ -454,6 +455,17 @@ targets.mixin(
     swarming = targets.swarming(
         dimensions = {
             "inside_docker": "1",
+        },
+    ),
+)
+
+# Used to pin tests that exhibit timing sensitivities on faster machine types
+# (e.g. e4-standard-8) to e2-standard-8.
+targets.mixin(
+    name = "e2-standard-8",
+    swarming = targets.swarming(
+        dimensions = {
+            "machine_type": "e2-standard-8",
         },
     ),
 )
@@ -1438,6 +1450,7 @@ targets.mixin(
     name = "linux_nvidia_rtx_4070_super_wayland_stable",
     swarming = targets.swarming(
         dimensions = {
+            "display_attached": "1",
             "display_server": "wayland",
             "gpu": "10de:2783-595.91.07",
             "os": "Ubuntu-26.04",
@@ -1828,6 +1841,17 @@ targets.mixin(
     swarming = targets.swarming(
         dimensions = {
             "gpu": "none",
+        },
+    ),
+)
+
+# Used to pin tests with large CAS inputs to non-SSD GCE bots (which have
+# 300 GB disks) rather than SSD-backed e4 bots (which have 50 GB disks).
+targets.mixin(
+    name = "no_ssd",
+    swarming = targets.swarming(
+        dimensions = {
+            "ssd": "0",
         },
     ),
 )

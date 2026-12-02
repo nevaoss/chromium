@@ -36,6 +36,8 @@ BASE_DECLARE_FEATURE(kLegacySearchIntegrityCheck);
 
 BASE_DECLARE_FEATURE(kFedCmPermissionUiWithContainer);
 
+BASE_DECLARE_FEATURE(kFindInPageMatchCase);
+
 BASE_DECLARE_FEATURE(kImportExportFlags);
 
 // Shows a "+N" count pill in the bottom-most infobar while lower-priority
@@ -299,9 +301,6 @@ BASE_DECLARE_FEATURE(kMacDeferInputContextUntilFirstPaint);
 // Controls whether the site-specific data dialog shows a related installed
 // applications section.
 BASE_DECLARE_FEATURE(kPageSpecificDataDialogRelatedInstalledAppsSection);
-
-// Feature for the promotion banner on the top of chrome://management page
-BASE_DECLARE_FEATURE(kEnableManagementPromotionBanner);
 
 // Gates the optimization to cache LocationBarView in
 // LensOverlayHomeworkPageActionController.

@@ -26,7 +26,7 @@
 #include "content/public/common/url_constants.h"
 #include "third_party/jni_zero/jni_zero.h"
 #include "ui/android/window_android.h"
-#include "ui/base/window_open_disposition.h"
+#include "ui/base/mojom/window_open_disposition.mojom.h"
 #include "url/gurl.h"
 
 // JNI headers must be included after standard headers.
@@ -134,6 +134,7 @@ void GlicExperimentalOptInUIHostAndroid::Show(
   }
 
   java_dialog_.Reset(java_obj);
+  OnDialogOpened();
 }
 
 void GlicExperimentalOptInUIHostAndroid::Close(bool accepted) {
@@ -148,6 +149,7 @@ void GlicExperimentalOptInUIHostAndroid::Close(bool accepted) {
 }
 
 void GlicExperimentalOptInUIHostAndroid::OnDismissed() {
+  RecordShowDurationOnClose();
   java_dialog_.Reset();
   dialog_tab_ = tabs::TabHandle();
   if (opt_in_web_contents_) {
@@ -164,7 +166,7 @@ void GlicExperimentalOptInUIHostAndroid::OpenLinkInNewTab(const GURL& url) {
   }
   std::unique_ptr<NavigateParams> params =
       std::make_unique<NavigateParams>(profile_, url, ui::PAGE_TRANSITION_LINK);
-  params->disposition = WindowOpenDisposition::kNewPopup;
+  params->disposition = ui::mojom::WindowOpenDisposition::kNewPopup;
   params->opened_by_another_window = true;
   glic::NavigateAsync(std::move(params), base::DoNothing());
 }

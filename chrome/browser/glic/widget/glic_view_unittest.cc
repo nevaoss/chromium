@@ -22,6 +22,8 @@
 #include "chrome/common/chrome_features.h"
 #include "chrome/test/base/testing_profile.h"
 #include "chrome/test/views/chrome_views_test_base.h"
+#include "components/glic/glic_pref_names.h"
+#include "components/prefs/pref_service.h"
 #include "components/viz/common/frame_sinks/copy_output_request.h"
 #include "components/viz/common/frame_sinks/copy_output_result.h"
 #include "content/public/browser/file_select_listener.h"
@@ -38,7 +40,7 @@
 #include "third_party/blink/public/mojom/page/draggable_region.mojom.h"
 #include "third_party/blink/public/mojom/window_features/window_features.mojom.h"
 #include "third_party/skia/include/core/SkBitmap.h"
-#include "ui/base/window_open_disposition.h"
+#include "ui/base/mojom/window_open_disposition.mojom.h"
 #include "ui/color/color_provider.h"
 #include "ui/compositor/compositor.h"
 #include "ui/compositor/compositor_switches.h"
@@ -241,10 +243,18 @@ class GlicViewNoWebviewTest : public ChromeViewsTestBase {
 
   void SetUp() override {
     ChromeViewsTestBase::SetUp();
+    SetFreCompleted(true);
     glic_view_ =
         std::make_unique<GlicView>(profile(), gfx::Size(800, 600), nullptr);
     pwc_ = CreatePwc();
     glic_view_->SetWebContents(pwc_->web_contents());
+  }
+
+  void SetFreCompleted(bool completed) {
+    profile()->GetPrefs()->SetInteger(
+        prefs::kGlicCompletedFre,
+        static_cast<int>(completed ? prefs::FreStatus::kCompleted
+                                   : prefs::FreStatus::kNotStarted));
   }
 
   void TearDown() override {
@@ -472,6 +482,21 @@ TEST_F(GlicViewNoWebviewTest, CanDragEnter_ForwardsFromPwc) {
       pwc()->web_contents(), empty_drop_data, ops));
 }
 
+TEST_F(GlicViewNoWebviewTest, CanDragEnter_RejectedBeforeFreCompleted) {
+  content::DropData drop_data;
+  drop_data.filenames.emplace_back(
+      base::FilePath(FILE_PATH_LITERAL("test.txt")),
+      base::FilePath(FILE_PATH_LITERAL("test.txt")));
+  blink::DragOperationsMask ops = blink::kDragOperationCopy;
+
+  SetFreCompleted(false);
+  EXPECT_FALSE(
+      glic_view()->CanDragEnter(pwc()->web_contents(), drop_data, ops));
+
+  SetFreCompleted(true);
+  EXPECT_TRUE(glic_view()->CanDragEnter(pwc()->web_contents(), drop_data, ops));
+}
+
 TEST_F(GlicViewNoWebviewTest, DraggableRegionsChanged_ForwardsFromPwc) {
   std::vector<blink::mojom::DraggableRegionPtr> regions;
   auto region = blink::mojom::DraggableRegion::New();
@@ -496,7 +521,7 @@ class TestGlicViewForWindowCreation : public GlicView {
   bool HandleWindowCreation(
       content::RenderFrameHost* opener,
       const GURL& target_url,
-      WindowOpenDisposition disposition,
+      ui::mojom::WindowOpenDisposition disposition,
       const blink::mojom::WindowFeatures& features) override {
     last_opener_ = opener;
     last_url_ = target_url;
@@ -507,7 +532,8 @@ class TestGlicViewForWindowCreation : public GlicView {
 
   raw_ptr<content::RenderFrameHost> last_opener_ = nullptr;
   GURL last_url_;
-  WindowOpenDisposition last_disposition_ = WindowOpenDisposition::kUnknown;
+  ui::mojom::WindowOpenDisposition last_disposition_ =
+      ui::mojom::WindowOpenDisposition::kUnknown;
   bool window_creation_called_ = false;
 };
 
@@ -523,12 +549,13 @@ TEST_F(GlicViewNoWebviewTest, HandleWindowCreation_ForwardsFromPwc) {
   blink::mojom::WindowFeatures features;
 
   EXPECT_TRUE(pwc()->HandleWindowCreation(
-      rfh, target_url, WindowOpenDisposition::kNewForegroundTab, features));
+      rfh, target_url, ui::mojom::WindowOpenDisposition::kNewForegroundTab,
+      features));
   EXPECT_TRUE(test_view->window_creation_called_);
   EXPECT_EQ(test_view->last_opener_, rfh);
   EXPECT_EQ(test_view->last_url_, target_url);
   EXPECT_EQ(test_view->last_disposition_,
-            WindowOpenDisposition::kNewForegroundTab);
+            ui::mojom::WindowOpenDisposition::kNewForegroundTab);
 }
 
 TEST_F(GlicViewNoWebviewTest, SetWebContents_InformsSize) {

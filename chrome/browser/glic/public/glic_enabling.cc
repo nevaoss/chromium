@@ -13,7 +13,6 @@
 #include "base/command_line.h"
 #include "base/containers/flat_set.h"
 #include "base/feature_list.h"
-#include "base/functional/function_ref.h"
 #include "base/logging.h"
 #include "base/memory/ptr_util.h"
 #include "base/metrics/histogram_functions.h"
@@ -44,6 +43,7 @@
 #include "chrome/browser/glic/public/glic_fre_store.h"
 #include "chrome/browser/glic/public/glic_keyed_service.h"
 #include "chrome/browser/glic/public/glic_keyed_service_factory.h"
+#include "chrome/browser/glic/public/glic_provider_metrics.h"
 #include "chrome/browser/glic/public/glic_provider_spec.h"
 #include "chrome/browser/global_features.h"
 #include "chrome/browser/metrics/chrome_feature_list_creator.h"
@@ -56,6 +56,9 @@
 #include "chrome/browser/subscription_eligibility/subscription_eligibility_service_factory.h"
 #include "chrome/common/chrome_features.h"
 #include "chrome/common/chrome_switches.h"
+#include "components/actor/core/aggregated_journal.h"
+#include "components/actor/core/journal_details_builder.h"
+#include "components/actor/core/task_id.h"
 #include "components/optimization_guide/core/feature_registry/feature_registration.h"
 #include "components/optimization_guide/core/optimization_guide_features.h"
 #include "components/pdf/common/constants.h"
@@ -71,6 +74,7 @@
 #include "components/variations/synthetic_trials.h"
 #include "content/public/common/content_switches.h"
 #include "ui/base/device_form_factor.h"
+#include "url/gurl.h"
 
 #if BUILDFLAG(IS_CHROMEOS)
 #include "chromeos/ash/components/browser_context_helper/browser_context_helper.h"  // nogncheck
@@ -83,6 +87,7 @@
 #if BUILDFLAG(IS_ANDROID)
 #include "base/android/android_info.h"
 #include "base/android/device_info.h"
+#include "chrome/browser/glic/android/background_actuation_capability.h"
 #endif
 
 namespace glic {
@@ -142,6 +147,39 @@ bool IsAnchorable(Profile* profile, bool consented) {
 }
 
 constexpr int kExperimentalTriggeringVersion = 1;
+
+std::string_view ToString(
+    syncer::DeviceInfo::GlicExperimentalTriggeringState state) {
+  switch (state) {
+    case syncer::DeviceInfo::GlicExperimentalTriggeringState::kUnavailable:
+      return "kUnavailable";
+    case syncer::DeviceInfo::GlicExperimentalTriggeringState::kNeedsOptIn:
+      return "kNeedsOptIn";
+    case syncer::DeviceInfo::GlicExperimentalTriggeringState::kReady:
+      return "kReady";
+  }
+}
+
+std::string_view ToString(ExperimentalTriggeringNotReadyReason reason) {
+  switch (reason) {
+    case ExperimentalTriggeringNotReadyReason::kNone:
+      return "kNone";
+    case ExperimentalTriggeringNotReadyReason::kGlicNotEnabled:
+      return "kGlicNotEnabled";
+    case ExperimentalTriggeringNotReadyReason::kFeatureDisabled:
+      return "kFeatureDisabled";
+    case ExperimentalTriggeringNotReadyReason::kDisabledBySparkPolicy:
+      return "kDisabledBySparkPolicy";
+    case ExperimentalTriggeringNotReadyReason::kCannotActOnWeb:
+      return "kCannotActOnWeb";
+    case ExperimentalTriggeringNotReadyReason::kMissingGlicOptIn:
+      return "kMissingGlicOptIn";
+    case ExperimentalTriggeringNotReadyReason::kMissingActuationOptIn:
+      return "kMissingActuationOptIn";
+    case ExperimentalTriggeringNotReadyReason::kMissingExperimentalOptIn:
+      return "kMissingExperimentalOptIn";
+  }
+}
 
 std::vector<std::string> GetFieldTrialParamAsSplitString(
     const base::Feature& feature,
@@ -304,96 +342,122 @@ using AnchoredDespiteEligibilityReason =
 
 void RecordDisabledReasonsWith(
     const GlicEnabling::ProfileEnablement& enablement,
-    base::FunctionRef<void(DisabledReason)> record_reason) {
+    const GlicMetricReporter& reporter,
+    std::string_view suffix) {
+  const std::string histogram_name =
+      base::StrCat({"ProfileEnablement.DisabledReason.", suffix});
   if (!enablement.feature_enabled) {
-    record_reason(DisabledReason::kFeatureDisabled);
+    reporter.RecordEnumeration(histogram_name,
+                               DisabledReason::kFeatureDisabled);
   }
   if (!enablement.is_regular_profile) {
-    record_reason(DisabledReason::kNotRegularProfile);
+    reporter.RecordEnumeration(histogram_name,
+                               DisabledReason::kNotRegularProfile);
   }
   if (!enablement.is_rolled_out) {
-    record_reason(DisabledReason::kNotRolledOut);
+    reporter.RecordEnumeration(histogram_name, DisabledReason::kNotRolledOut);
   }
   if (!enablement.primary_account_is_capable) {
-    record_reason(DisabledReason::kPrimaryAccountNotCapable);
+    reporter.RecordEnumeration(histogram_name,
+                               DisabledReason::kPrimaryAccountNotCapable);
   }
   if (!enablement.allowed_by_chrome_policy) {
-    record_reason(DisabledReason::kDisallowedByChromePolicy);
+    reporter.RecordEnumeration(histogram_name,
+                               DisabledReason::kDisallowedByChromePolicy);
   }
   if (!enablement.allowed_by_remote_admin) {
-    record_reason(DisabledReason::kDisallowedByRemoteAdmin);
+    reporter.RecordEnumeration(histogram_name,
+                               DisabledReason::kDisallowedByRemoteAdmin);
   }
   if (!enablement.allowed_by_remote_other) {
-    record_reason(DisabledReason::kDisallowedByRemoteOther);
+    reporter.RecordEnumeration(histogram_name,
+                               DisabledReason::kDisallowedByRemoteOther);
   }
 }
 
 void RecordFeatureDisabledReasonsWith(
     const GlicEnabling::ProfileEnablement& enablement,
-    base::FunctionRef<void(FeatureDisabledReason)> record_reason) {
+    const GlicMetricReporter& reporter,
+    std::string_view suffix) {
+  const std::string histogram_name =
+      base::StrCat({"GlobalEnabling.FeatureDisabledReason.", suffix});
   if (!enablement.feature_flag_enabled) {
-    record_reason(FeatureDisabledReason::kFeatureFlagDisabled);
+    reporter.RecordEnumeration(histogram_name,
+                               FeatureDisabledReason::kFeatureFlagDisabled);
   }
   if (!enablement.allowed_by_country_filter) {
-    record_reason(FeatureDisabledReason::kCountryDisabled);
+    reporter.RecordEnumeration(histogram_name,
+                               FeatureDisabledReason::kCountryDisabled);
   }
   if (!enablement.allowed_by_locale_filter) {
-    record_reason(FeatureDisabledReason::kLocaleDisabled);
+    reporter.RecordEnumeration(histogram_name,
+                               FeatureDisabledReason::kLocaleDisabled);
   }
   if (!enablement.system_requirement_met) {
-    record_reason(FeatureDisabledReason::kSystemRequirementNotMet);
+    reporter.RecordEnumeration(histogram_name,
+                               FeatureDisabledReason::kSystemRequirementNotMet);
   }
   if (!enablement.os_version_supported) {
-    record_reason(FeatureDisabledReason::kOsVersionNotSupported);
+    reporter.RecordEnumeration(histogram_name,
+                               FeatureDisabledReason::kOsVersionNotSupported);
   }
 }
 
 void RecordAnchoredDespiteEligibilityReasonsWith(
     const GlicEnabling::ProfileEnablement& enablement,
-    std::string_view name) {
+    const GlicMetricReporter& reporter,
+    std::string_view suffix) {
+  const std::string histogram_name = base::StrCat(
+      {"ProfileEnablement.AnchoredDespiteEligibilityReason.", suffix});
   if (!enablement.feature_flag_enabled) {
-    base::UmaHistogramEnumeration(
-        name, AnchoredDespiteEligibilityReason::kFeatureFlagDisabled);
+    reporter.RecordEnumeration(
+        histogram_name, AnchoredDespiteEligibilityReason::kFeatureFlagDisabled);
   }
   if (!enablement.allowed_by_country_filter) {
-    base::UmaHistogramEnumeration(
-        name, AnchoredDespiteEligibilityReason::kCountryDisabled);
+    reporter.RecordEnumeration(
+        histogram_name, AnchoredDespiteEligibilityReason::kCountryDisabled);
   }
   if (!enablement.allowed_by_locale_filter) {
-    base::UmaHistogramEnumeration(
-        name, AnchoredDespiteEligibilityReason::kLocaleDisabled);
+    reporter.RecordEnumeration(
+        histogram_name, AnchoredDespiteEligibilityReason::kLocaleDisabled);
   }
   if (!enablement.system_requirement_met) {
-    base::UmaHistogramEnumeration(
-        name, AnchoredDespiteEligibilityReason::kSystemRequirementNotMet);
+    reporter.RecordEnumeration(
+        histogram_name,
+        AnchoredDespiteEligibilityReason::kSystemRequirementNotMet);
   }
   if (!enablement.os_version_supported) {
-    base::UmaHistogramEnumeration(
-        name, AnchoredDespiteEligibilityReason::kOsVersionNotSupported);
+    reporter.RecordEnumeration(
+        histogram_name,
+        AnchoredDespiteEligibilityReason::kOsVersionNotSupported);
   }
   if (!enablement.primary_account_is_capable) {
-    base::UmaHistogramEnumeration(
-        name, AnchoredDespiteEligibilityReason::kPrimaryAccountNotCapable);
+    reporter.RecordEnumeration(
+        histogram_name,
+        AnchoredDespiteEligibilityReason::kPrimaryAccountNotCapable);
   }
   if (!enablement.allowed_by_chrome_policy) {
-    base::UmaHistogramEnumeration(
-        name, AnchoredDespiteEligibilityReason::kDisallowedByChromePolicy);
+    reporter.RecordEnumeration(
+        histogram_name,
+        AnchoredDespiteEligibilityReason::kDisallowedByChromePolicy);
   }
   if (!enablement.allowed_by_remote_admin) {
-    base::UmaHistogramEnumeration(
-        name, AnchoredDespiteEligibilityReason::kDisallowedByRemoteAdmin);
+    reporter.RecordEnumeration(
+        histogram_name,
+        AnchoredDespiteEligibilityReason::kDisallowedByRemoteAdmin);
   }
   if (!enablement.allowed_by_remote_other) {
-    base::UmaHistogramEnumeration(
-        name, AnchoredDespiteEligibilityReason::kDisallowedByRemoteOther);
+    reporter.RecordEnumeration(
+        histogram_name,
+        AnchoredDespiteEligibilityReason::kDisallowedByRemoteOther);
   }
   if (!enablement.is_regular_profile) {
-    base::UmaHistogramEnumeration(
-        name, AnchoredDespiteEligibilityReason::kNotRegularProfile);
+    reporter.RecordEnumeration(
+        histogram_name, AnchoredDespiteEligibilityReason::kNotRegularProfile);
   }
   if (!enablement.is_rolled_out) {
-    base::UmaHistogramEnumeration(
-        name, AnchoredDespiteEligibilityReason::kNotRolledOut);
+    reporter.RecordEnumeration(histogram_name,
+                               AnchoredDespiteEligibilityReason::kNotRolledOut);
   }
 }
 
@@ -661,65 +725,44 @@ GlicEnabling::ProfileEnablement::ProfileEnablement(ProfileEnablement&&) =
     default;
 GlicEnabling::ProfileEnablement::~ProfileEnablement() = default;
 
-void GlicEnabling::ProfileEnablement::RecordMetrics(
-    const std::string& suffix) const {
-  bool is_enabled = IsEnabled();
-  base::UmaHistogramBoolean(
-      base::StrCat({"Glic.ProfileEnablement.IsEnabled.", suffix}), is_enabled);
+// static
+void GlicEnabling::RecordProfileEnablementMetrics(
+    Profile* profile,
+    EnablementMetricsPhase phase,
+    const ProfileEnablement& enablement) {
+  std::string_view suffix =
+      phase == EnablementMetricsPhase::kStartup ? "Startup" : "SteadyState";
+  GlicMetricReporter reporter(profile);
+  bool is_enabled = enablement.IsEnabled();
+  reporter.RecordBoolean(base::StrCat({"ProfileEnablement.IsEnabled.", suffix}),
+                         is_enabled);
 
-  auto record_reason = [&](DisabledReason reason) {
-    base::UmaHistogramEnumeration(
-        base::StrCat({"Glic.ProfileEnablement.DisabledReason.", suffix}),
-        reason);
-  };
-
-  RecordDisabledReasonsWith(*this, record_reason);
-  if (!feature_enabled) {
-    RecordFeatureDisabledReason(suffix);
+  RecordDisabledReasonsWith(enablement, reporter, suffix);
+  if (!enablement.feature_enabled) {
+    RecordFeatureDisabledReasonsWith(enablement, reporter, suffix);
   }
 
   if (is_enabled) {
-    base::UmaHistogramBoolean(
-        base::StrCat({"Glic.ProfileEnablement.IsConsented.", suffix}),
-        fre_is_consented);
+    reporter.RecordBoolean(
+        base::StrCat({"ProfileEnablement.IsConsented.", suffix}),
+        enablement.fre_is_consented);
   }
-  base::UmaHistogramBoolean(
-      base::StrCat({"Glic.ProfileEnablement.EligibleForLive.", suffix}),
-      EligibleForLive());
-  base::UmaHistogramBoolean(
+  reporter.RecordBoolean(
+      base::StrCat({"ProfileEnablement.EligibleForLive.", suffix}),
+      enablement.EligibleForLive());
+  reporter.RecordBoolean(
       base::StrCat(
-          {"Glic.ProfileEnablement.IsPrimaryAccountFullySignedIn.", suffix}),
-      primary_account_is_fully_signed_in);
-  if (anchor_entrypoint_override_active && ShouldShowGlicButton()) {
-    RecordAnchoredDespiteEligibilityReasonsWith(
-        *this, base::StrCat({"Glic.ProfileEnablement."
-                             "AnchoredDespiteEligibilityReason.",
-                             suffix}));
+          {"ProfileEnablement.IsPrimaryAccountFullySignedIn.", suffix}),
+      enablement.primary_account_is_fully_signed_in);
+  if (enablement.anchor_entrypoint_override_active &&
+      enablement.ShouldShowGlicButton()) {
+    RecordAnchoredDespiteEligibilityReasonsWith(enablement, reporter, suffix);
   }
 
-  base::UmaHistogramBoolean(
+  reporter.RecordBoolean(
       base::StrCat(
-          {"Glic.ProfileEnablement.IsPrimaryAccountNeedsSignedIn.", suffix}),
-      primary_account_needs_signed_in);
-}
-
-void GlicEnabling::ProfileEnablement::RecordFeatureDisabledReason(
-    const std::string& suffix) const {
-  auto record_reason = [&](FeatureDisabledReason reason) {
-    base::UmaHistogramEnumeration(
-        base::StrCat({"Glic.GlobalEnabling.FeatureDisabledReason.", suffix}),
-        reason);
-  };
-
-  RecordFeatureDisabledReasonsWith(*this, record_reason);
-}
-
-void GlicEnabling::ProfileEnablement::RecordStartupMetrics() const {
-  RecordMetrics("Startup");
-}
-
-void GlicEnabling::ProfileEnablement::RecordSteadyStateMetrics() const {
-  RecordMetrics("SteadyState");
+          {"ProfileEnablement.IsPrimaryAccountNeedsSignedIn.", suffix}),
+      enablement.primary_account_needs_signed_in);
 }
 
 bool GlicEnabling::ProfileEnablement::IsProfileEligible() const {
@@ -998,13 +1041,13 @@ void GlicEnabling::RecordProfileIneligibilityMetricsAtStartup(
     return;
   }
 
-  base::UmaHistogramBoolean("Glic.ProfileEnablement.IsEnabled.Startup", false);
+  GlicMetricReporter reporter(profile);
+  reporter.RecordBoolean("ProfileEnablement.IsEnabled.Startup", false);
 
   // Log specific causes of ineligibility.
   if (!IsEnabledByGlobalCriteria()) {
-    base::UmaHistogramEnumeration(
-        "Glic.ProfileEnablement.DisabledReason.Startup",
-        DisabledReason::kFeatureDisabled);
+    reporter.RecordEnumeration("ProfileEnablement.DisabledReason.Startup",
+                               DisabledReason::kFeatureDisabled);
   }
   // Aside from flag enablement, `profile` can also be ineligible if it is not
   // a regular profile, or it fails ChromeOS-specific checks in
@@ -1020,9 +1063,8 @@ void GlicEnabling::RecordProfileIneligibilityMetricsAtStartup(
 #endif  // BUILDFLAG(IS_CHROMEOS)
 
   if (not_regular_profile) {
-    base::UmaHistogramEnumeration(
-        "Glic.ProfileEnablement.DisabledReason.Startup",
-        DisabledReason::kNotRegularProfile);
+    reporter.RecordEnumeration("ProfileEnablement.DisabledReason.Startup",
+                               DisabledReason::kNotRegularProfile);
   }
 }
 
@@ -1348,7 +1390,8 @@ bool GlicEnabling::IsContextualMenuItemEnabled(
       IsEnabledForProfile(profile) &&
       (base::FeatureList::IsEnabled(features::kGlicContextMenu) ||
        text_selection_menu_enabled);
-  base::UmaHistogramBoolean("Glic.WebContentContextMenu.Enabled", enabled);
+  GlicMetricReporter(profile).RecordBoolean("WebContentContextMenu.Enabled",
+                                            enabled);
   return enabled;
 }
 
@@ -1455,7 +1498,19 @@ GlicEnabling::GlicEnabling(
                 "If you want to inherit from GlicEnabling, ensure this "
                 "function call does not violate the 'no virtual functions in "
                 "constructors' style guide rule. Consider a 2-phase setup");
-  last_experimental_triggering_state_ = GetExperimentalTriggeringState();
+#if BUILDFLAG(IS_ANDROID)
+  if (base::FeatureList::IsEnabled(features::kGlicExperimentalTriggering) &&
+      base::FeatureList::IsEnabled(features::kGlicBackgroundActuation)) {
+    background_actuation_capability_ =
+        std::make_unique<BackgroundActuationCapability>(
+            profile_->GetPrefs(),
+            IdentityManagerFactory::GetForProfile(profile_),
+            base::BindRepeating(
+                &GlicEnabling::MaybeNotifyExperimentalTriggeringStateChanged,
+                base::Unretained(this)));
+  }
+#endif  // BUILDFLAG(IS_ANDROID)
+  MaybeNotifyExperimentalTriggeringStateChanged();
   int pref_state =
       profile_->GetPrefs()->GetInteger(prefs::kGlicLastProfileReadyState);
   last_profile_ready_state_ = GetSanitizedProfileReadyState(pref_state);
@@ -1626,12 +1681,21 @@ bool GlicEnabling::CanUseAdultFeatures(
 
 syncer::DeviceInfo::GlicExperimentalTriggeringState
 GlicEnabling::GetExperimentalTriggeringState() const {
+  return ComputeExperimentalTriggeringState().first;
+}
+
+std::pair<syncer::DeviceInfo::GlicExperimentalTriggeringState,
+          ExperimentalTriggeringNotReadyReason>
+GlicEnabling::ComputeExperimentalTriggeringState() const {
+  using State = syncer::DeviceInfo::GlicExperimentalTriggeringState;
+  using Reason = ExperimentalTriggeringNotReadyReason;
+
   if (!IsEnabledForProfile(profile_)) {
-    return syncer::DeviceInfo::GlicExperimentalTriggeringState::kUnavailable;
+    return {State::kUnavailable, Reason::kGlicNotEnabled};
   }
 
   if (!base::FeatureList::IsEnabled(features::kGlicExperimentalTriggering)) {
-    return syncer::DeviceInfo::GlicExperimentalTriggeringState::kUnavailable;
+    return {State::kUnavailable, Reason::kFeatureDisabled};
   }
 
   bool is_managed = IsBrowserManaged(profile_) || IsDeviceManaged() ||
@@ -1644,7 +1708,7 @@ GlicEnabling::GetExperimentalTriggeringState() const {
     auto policy_state = static_cast<glic::prefs::GlicSparkPolicyState>(
         pref_service->GetInteger(glic::prefs::kGlicSparkPolicySettings));
     if (policy_state != glic::prefs::GlicSparkPolicyState::kEnabled) {
-      return syncer::DeviceInfo::GlicExperimentalTriggeringState::kUnavailable;
+      return {State::kUnavailable, Reason::kDisabledBySparkPolicy};
     }
   }
 
@@ -1654,14 +1718,19 @@ GlicEnabling::GetExperimentalTriggeringState() const {
   // may route requests here that can never succeed. Note that a policy URL
   // allowlist leaves CanActOnWeb() true, deferring to per-URL evaluation.
   if (!actor_policy_checker_ || !actor_policy_checker_->CanActOnWeb()) {
-    return syncer::DeviceInfo::GlicExperimentalTriggeringState::kUnavailable;
+    return {State::kUnavailable, Reason::kCannotActOnWeb};
   }
 
-  if (HasConsented() && GetUserEnabledActuationOnWeb() &&
-      GetExperimentalTriggeringEnabled()) {
-    return syncer::DeviceInfo::GlicExperimentalTriggeringState::kReady;
+  switch (GetRequiredExperimentalOptIn()) {
+    case RequiredExperimentalOptIn::kGlic:
+      return {State::kNeedsOptIn, Reason::kMissingGlicOptIn};
+    case RequiredExperimentalOptIn::kActuation:
+      return {State::kNeedsOptIn, Reason::kMissingActuationOptIn};
+    case RequiredExperimentalOptIn::kExperimental:
+      return {State::kNeedsOptIn, Reason::kMissingExperimentalOptIn};
+    case RequiredExperimentalOptIn::kNotNeeded:
+      return {State::kReady, Reason::kNone};
   }
-  return syncer::DeviceInfo::GlicExperimentalTriggeringState::kNeedsOptIn;
 }
 
 std::optional<int> GlicEnabling::GetExperimentalTriggeringVersion() const {
@@ -1684,6 +1753,12 @@ GlicEnabling::GetExperimentalTriggeringCapabilities() const {
           features::kGlicExperimentalTriggeringScreenshot)) {
     capabilities.insert(kGlicCapabilityScreenshot);
   }
+#if BUILDFLAG(IS_ANDROID)
+  if (background_actuation_capability_ &&
+      background_actuation_capability_->can_actuate_in_background()) {
+    capabilities.insert(kGlicCapabilityBackgroundActuation);
+  }
+#endif  // BUILDFLAG(IS_ANDROID)
   return capabilities;
 }
 
@@ -1711,7 +1786,22 @@ void GlicEnabling::MaybeRecordStartupMetrics() {
   }
 
   recorded_startup_metrics_ = true;
-  EnablementForProfile(profile_).RecordStartupMetrics();
+  RecordProfileEnablementMetrics(profile_, EnablementMetricsPhase::kStartup,
+                                 EnablementForProfile(profile_));
+}
+
+// static
+void GlicEnabling::RecordSteadyStateMetrics(Profile* profile) {
+  RecordProfileEnablementMetrics(profile, EnablementMetricsPhase::kSteadyState,
+                                 EnablementForProfile(profile));
+}
+
+// static
+void GlicEnabling::RecordProfileEnablementMetricsForTesting(
+    Profile* profile,
+    EnablementMetricsPhase phase,
+    const ProfileEnablement& enablement) {
+  RecordProfileEnablementMetrics(profile, phase, enablement);
 }
 
 base::CallbackListSubscription GlicEnabling::RegisterAllowedChanged(
@@ -1869,9 +1959,30 @@ void GlicEnabling::UpdateConsentStatus() {
 }
 
 void GlicEnabling::MaybeNotifyExperimentalTriggeringStateChanged() {
-  auto new_state = GetExperimentalTriggeringState();
-  if (new_state != last_experimental_triggering_state_) {
-    last_experimental_triggering_state_ = new_state;
+  const auto [state, reason] = ComputeExperimentalTriggeringState();
+  if (last_experimental_triggering_state_ != std::pair(state, reason)) {
+    if (auto* actor_service = actor::ActorKeyedService::Get(profile_)) {
+      actor_service->GetJournal().Log(
+          GURL(), actor::TaskId(),
+          "GlicEnabling::ExperimentalTriggeringStateChanged",
+          actor::JournalDetailsBuilder()
+              .Add("outcome", ToString(state))
+              .Add("reasons", ToString(reason))
+              .Build());
+    }
+  }
+
+  // Observers (e.g. the Sync DeviceInfo refresh) only depend on the state and
+  // the capabilities, so don't notify them when only the reason changed.
+  base::flat_set<std::string> capabilities =
+      GetExperimentalTriggeringCapabilities();
+  const bool changed =
+      !last_experimental_triggering_state_ ||
+      last_experimental_triggering_state_->first != state ||
+      capabilities != last_experimental_triggering_capabilities_;
+  last_experimental_triggering_state_.emplace(state, reason);
+  last_experimental_triggering_capabilities_ = std::move(capabilities);
+  if (changed) {
     experimental_triggering_state_changed_callback_list_.Notify();
   }
 }
@@ -1904,8 +2015,9 @@ void GlicEnabling::MaybeRecordRecoveryOnInteraction() {
       GetSanitizedProfileReadyState(last_state_val);
 
   if (last_state != mojom::ProfileReadyState::kReady) {
-    base::UmaHistogramEnumeration("Glic.ProfileEnablement.RecoveredFromState",
-                                  last_state);
+    GlicMetricReporter reporter(profile_);
+    reporter.RecordEnumeration("ProfileEnablement.RecoveredFromState",
+                               last_state);
 
     // Clear/reset the persisted preference so we don't log it again on next
     // clicks.

@@ -57,6 +57,11 @@ enum class ContextUploadStatus {
 // Returns true if the upload status is considered terminal.
 bool IsTerminalContextStatus(ContextUploadStatus status);
 
+// Returns true if the context upload status is valid to include in the
+// multimodal request.
+bool IsValidContextUploadStatusForMultimodalRequest(
+    ContextUploadStatus upload_status);
+
 // LINT.IfChange(ContextUploadErrorType)
 // For upload error notifications and metrics.
 // GENERATED_JAVA_ENUM_PACKAGE: org.chromium.components.contextual_search
@@ -171,6 +176,10 @@ struct FileInfo {
   // The request ID for this request. Updated by the context
   // controller when the file upload is started.
   std::optional<lens::LensOverlayRequestId> request_id;
+
+  // The request ID for the viewport image associated with this request, if
+  // separate viewport request IDs are enabled.
+  std::optional<lens::LensOverlayRequestId> viewport_request_id;
 
   // The raw response bodies from the upload requests.
   std::vector<std::string> response_bodies;

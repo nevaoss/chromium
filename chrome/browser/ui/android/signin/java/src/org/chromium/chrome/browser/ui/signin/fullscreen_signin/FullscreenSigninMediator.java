@@ -14,7 +14,6 @@ import android.graphics.drawable.Drawable;
 import android.text.SpannableString;
 import android.text.TextUtils;
 
-import androidx.annotation.IntDef;
 import androidx.annotation.VisibleForTesting;
 
 import org.chromium.base.DeviceInfo;
@@ -73,8 +72,6 @@ import org.chromium.ui.text.SpanApplier;
 import org.chromium.ui.util.ColorUtils;
 import org.chromium.ui.util.TokenHolder;
 
-import java.lang.annotation.Retention;
-import java.lang.annotation.RetentionPolicy;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -87,27 +84,6 @@ public class FullscreenSigninMediator
 
     private static final int SIGNIN_ANIMATION_DELAY_MS = 600;
     private static boolean sAnimationsEnabled = true;
-
-    // LINT.IfChange(LoadPoint)
-    /** Used for MobileFre.SlowestLoadPoint histogram. Should be treated as append-only. */
-    @VisibleForTesting
-    @IntDef({
-        LoadPoint.NATIVE_INITIALIZATION,
-        LoadPoint.POLICY_LOAD,
-        LoadPoint.CHILD_STATUS_LOAD,
-        LoadPoint.ACCOUNT_FETCHING,
-        LoadPoint.MAX
-    })
-    @Retention(RetentionPolicy.SOURCE)
-    public @interface LoadPoint {
-        int NATIVE_INITIALIZATION = 0;
-        int POLICY_LOAD = 1;
-        int CHILD_STATUS_LOAD = 2;
-        int ACCOUNT_FETCHING = 3;
-        int MAX = 4;
-    }
-
-    // LINT.ThenChange(//tools/metrics/histograms/metadata/mobile/enums.xml:LoadPoint)
 
     private final Context mContext;
     private final ModalDialogManager mModalDialogManager;
@@ -270,19 +246,19 @@ public class FullscreenSigninMediator
         if (mContinueButtonProfileDataCache == null) {
             initializeProfileDataCache();
         }
-        checkWhetherInitialLoadCompleted(LoadPoint.NATIVE_INITIALIZATION);
+        checkWhetherInitialLoadCompleted(FullscreenSigninLoadPoint.NATIVE_INITIALIZATION);
     }
 
     private void onChildAccountStatusAvailable() {
-        checkWhetherInitialLoadCompleted(LoadPoint.CHILD_STATUS_LOAD);
+        checkWhetherInitialLoadCompleted(FullscreenSigninLoadPoint.CHILD_STATUS_LOAD);
     }
 
     private void onPolicyLoad() {
-        checkWhetherInitialLoadCompleted(LoadPoint.POLICY_LOAD);
+        checkWhetherInitialLoadCompleted(FullscreenSigninLoadPoint.POLICY_LOAD);
     }
 
     /** Checks the initial load status. See {@link #onInitialLoadCompleted} for details. */
-    private void checkWhetherInitialLoadCompleted(@LoadPoint int slowestLoadPoint) {
+    private void checkWhetherInitialLoadCompleted(@FullscreenSigninLoadPoint int slowestLoadPoint) {
         // This happens asynchronously, so this check is necessary to ensure we don't interact with
         // the delegate after the mediator is destroyed. See https://crbug.com/40214143.
         if (mDestroyed) return;
@@ -530,6 +506,8 @@ public class FullscreenSigninMediator
     }
 
     void onAccountAdded(String accountEmail) {
+        if (mDestroyed) return;
+        SigninMetricsUtils.logSigninFunnelEvent(mAccessPoint, SigninFunnelEvent.ACCOUNT_ADDED);
         var accounts = getAccountsIfLoadedOrEmpty();
         mAddedAccount = AccountUtils.findAccountByEmail(accounts, accountEmail);
         if (mAddedAccount == null) {
@@ -580,11 +558,24 @@ public class FullscreenSigninMediator
 
     private void updateAccountsAndCheck(List<AccountInfo> accounts) {
         updateAccounts(accounts);
-        checkWhetherInitialLoadCompleted(LoadPoint.ACCOUNT_FETCHING);
+        checkWhetherInitialLoadCompleted(FullscreenSigninLoadPoint.ACCOUNT_FETCHING);
     }
 
     @Override
     public void onAccountSelected(CoreAccountInfo account) {
+        // An account was selected in the account picker.
+        if (mDefaultAccount != null && account.getId().equals(mDefaultAccount.getId())) {
+            SigninMetricsUtils.logSigninFunnelEvent(
+                    mAccessPoint, SigninFunnelEvent.DEFAULT_ACCOUNT_SELECTED);
+        } else {
+            SigninMetricsUtils.logSigninFunnelEvent(
+                    mAccessPoint, SigninFunnelEvent.NON_DEFAULT_ACCOUNT_SELECTED);
+        }
+        selectAccount(account);
+    }
+
+    /** Selects {@code account} and closes the account picker if it is open. */
+    private void selectAccount(CoreAccountInfo account) {
         if (mPendingSelectedAccountEmail != null) {
             // If the user manually selects an account before the pending selection is available in
             // the account list, clear the pending email to prevent it from overriding the user's
@@ -595,8 +586,19 @@ public class FullscreenSigninMediator
         if (mDialogCoordinator != null) mDialogCoordinator.dismissDialog();
     }
 
+    /** Called when the account picker dialog is dismissed without selecting an account. */
+    @VisibleForTesting
+    void onAccountPickerDismissed() {
+        if (mDestroyed) return;
+        SigninMetricsUtils.logSigninFunnelEvent(
+                mAccessPoint, SigninFunnelEvent.ACCOUNT_PICKER_DISMISSED);
+    }
+
     @Override
     public void addAccount() {
+        // "Add account to device" was clicked in the account picker.
+        SigninMetricsUtils.logSigninFunnelEvent(
+                mAccessPoint, SigninFunnelEvent.ACCOUNT_PICKER_ADD_ACCOUNT_CLICKED);
         mDelegate.addAccount(mConfig.selectedAccountEmail);
     }
 
@@ -616,6 +618,8 @@ public class FullscreenSigninMediator
      */
     private void onSelectedAccountClicked() {
         if (isContinueOrDismissClicked()) return;
+        SigninMetricsUtils.logSigninFunnelEvent(
+                mAccessPoint, SigninFunnelEvent.CHOOSE_OTHER_ACCOUNT_CLICKED);
 
         IdentityManager identityManager =
                 IdentityServicesProvider.get()
@@ -624,7 +628,13 @@ public class FullscreenSigninMediator
                                         .getOriginalProfile());
         mDialogCoordinator =
                 new AccountPickerDialogCoordinator(
-                        mContext, this, mModalDialogManager, assertNonNull(identityManager));
+                        mContext,
+                        this,
+                        this::onAccountPickerDismissed,
+                        mModalDialogManager,
+                        assertNonNull(identityManager));
+        SigninMetricsUtils.logSigninFunnelEvent(
+                mAccessPoint, SigninFunnelEvent.ACCOUNT_PICKER_SHOWN);
     }
 
     /** Callback for the PropertyKey {@link FullscreenSigninProperties#ON_CONTINUE_AS_CLICKED}. */
@@ -640,10 +650,15 @@ public class FullscreenSigninMediator
             return;
         }
         if (mSelectedAccount == null) {
+            // Without an account, the button starts the add account flow instead of signing in.
+            SigninMetricsUtils.logSigninFunnelEvent(
+                    mAccessPoint, SigninFunnelEvent.ADD_ACCOUNT_CLICKED);
             mDelegate.addAccount(mConfig.selectedAccountEmail);
             return;
         }
 
+        SigninMetricsUtils.logSigninFunnelEvent(
+                mAccessPoint, SigninFunnelEvent.SIGNIN_BUTTON_CLICKED);
         if (DeviceInfo.isAutomotive()) {
             mDelegate.displayDeviceLockPage(mSelectedAccount.getId());
             return;
@@ -872,6 +887,8 @@ public class FullscreenSigninMediator
 
         assert mDelegate.getNativeInitializationPromise().isFulfilled();
 
+        SigninMetricsUtils.logSigninFunnelEvent(
+                mAccessPoint, SigninFunnelEvent.SIGNIN_DECLINED_BUTTON_CLICKED);
         dismiss();
     }
 
@@ -960,7 +977,7 @@ public class FullscreenSigninMediator
                 mAddedAccount = pendingSelectedAccount;
             }
             mPendingSelectedAccountEmail = null;
-            onAccountSelected(pendingSelectedAccount);
+            selectAccount(pendingSelectedAccount);
         } else if (accounts.isEmpty()) {
             mDefaultAccount = null;
             mSelectedAccount = null;

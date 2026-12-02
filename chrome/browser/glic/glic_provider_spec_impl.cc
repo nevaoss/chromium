@@ -78,8 +78,8 @@ GURL MaybeAppendAuthUser(const GURL& guest_url, Profile* profile) {
 class GeminiGlicProviderSpec final : public GlicProviderSpec {
  public:
   ~GeminiGlicProviderSpec() override = default;
-  GlicSettingsSection GetSettingsSection() const override {
-    return GlicSettingsSection::kGemini;
+  std::string_view GetSettingsSectionId() const override {
+    return kGeminiSettingsSectionId;
   }
   std::string_view GetSettingsSubpage() const override {
     return chrome::kGlicSettingsSubpage;
@@ -110,6 +110,9 @@ class GeminiGlicProviderSpec final : public GlicProviderSpec {
   const GlicFreStore& GetFreStore() const override { return *fre_store_; }
   bool RequiresGeminiAccountEligibility() const override { return true; }
   bool SupportsFeature(GlicFeature feature) const override { return true; }
+  bool SupportsSsr() const override {
+    return base::FeatureList::IsEnabled(features::kGlicSsr);
+  }
 
  private:
   const std::unique_ptr<GlicFreStore> fre_store_ = CreateGeminiFreStore();
@@ -120,8 +123,8 @@ class GeminiEnterpriseGlicProviderSpec final : public GlicProviderSpec {
   explicit GeminiEnterpriseGlicProviderSpec(GeicProviderInitOptions options)
       : guest_url_(std::move(options.guest_url)) {}
   ~GeminiEnterpriseGlicProviderSpec() override = default;
-  GlicSettingsSection GetSettingsSection() const override {
-    return GlicSettingsSection::kGeminiEnterprise;
+  std::string_view GetSettingsSectionId() const override {
+    return kGeminiEnterpriseSettingsSectionId;
   }
   std::string_view GetSettingsSubpage() const override {
     return chrome::kGlicEnterpriseSettingsSubpage;
@@ -154,6 +157,10 @@ class GeminiEnterpriseGlicProviderSpec final : public GlicProviderSpec {
         return false;
     }
     NOTREACHED();
+  }
+  // TODO(b/576365433): Enable `kGeicSsr` once the webapp supports it.
+  bool SupportsSsr() const override {
+    return base::FeatureList::IsEnabled(features::kGeicSsr);
   }
 
  private:

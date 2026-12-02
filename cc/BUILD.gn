@@ -57,6 +57,8 @@ cc_component("cc") {
     "benchmarks/unittest_only_benchmark_impl.cc",
     "benchmarks/unittest_only_benchmark_impl.h",
     "input/actively_scrolling_type.h",
+    "input/browser_controls_animation.cc",
+    "input/browser_controls_animation.h",
     "input/browser_controls_offset_manager.cc",
     "input/browser_controls_offset_manager.h",
     "input/browser_controls_offset_manager_client.h",
@@ -800,6 +802,7 @@ cc_test("cc_unittests") {
     "base/tiling_data_unittest.cc",
     "base/unique_notifier_unittest.cc",
     "benchmarks/micro_benchmark_controller_unittest.cc",
+    "input/browser_controls_animation_unittest.cc",
     "input/browser_controls_offset_manager_unittest.cc",
     "input/browser_controls_snap_animation_controller_unittest.cc",
     "input/hit_test_opaqueness_unittest.cc",
@@ -870,6 +873,7 @@ cc_test("cc_unittests") {
     "metrics/video_playback_roughness_reporter_unittest.cc",
     "mojo_embedder/async_layer_tree_frame_sink_unittest.cc",
     "paint/clear_for_opaque_raster_unittest.cc",
+    "paint/deferred_values_unittest.cc",
     "paint/discardable_image_map_unittest.cc",
     "paint/display_item_list_unittest.cc",
     "paint/filter_operations_unittest.cc",
@@ -1071,6 +1075,10 @@ cc_test("cc_unittests") {
       "//components/test:viz_test_bundle_data",
     ]
   }
+
+  # TODO(crbug.com/40031409): Fix code that adds exit-time destructors and
+  # enable the diagnostic by removing this line.
+  configs = [ "//build/config/compiler:no_exit_time_destructors" ]
 }
 
 cc_test("cc_perftests") {

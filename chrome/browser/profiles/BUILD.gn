@@ -12,6 +12,7 @@ import("//components/on_device_translation/buildflags/features.gni")
 import("//components/signin/features.gni")
 import("//components/spellcheck/spellcheck_build_features.gni")
 import("//extensions/buildflags/buildflags.gni")
+import("//third_party/blink/public/public_features.gni")
 
 # This target should be the default place for adding public interface things
 # (ie, non-factory, non-impl). There will likely need to be a :factory or :impl
@@ -78,7 +79,6 @@ source_set("misc") {
     "//chrome/browser:startup_data",
     "//chrome/browser/accessibility",
     "//chrome/browser/app_mode",
-    "//chrome/browser/autocomplete",
     "//chrome/browser/background",
     "//chrome/browser/background_fetch",
     "//chrome/browser/background_sync",
@@ -443,6 +443,7 @@ source_set("profile") {
   # Cannot depend on //chrome/browser:browser.
   deps = [
     "//build:chromeos_buildflags",
+    "//chrome/browser:after_startup_task_utils",
     "//chrome/browser/browsing_data:constants",
     "//chrome/common:buildflags",
     "//chrome/common:constants",
@@ -933,6 +934,7 @@ source_set("profiles_extra_parts_impl") {
     "//components/sync/base:features",
     "//media",
     "//services/network/public/cpp",
+    "//third_party/blink/public:buildflags",
     "//ui/webui:buildflags",
   ]
 
@@ -1024,8 +1026,11 @@ source_set("profiles_extra_parts_impl") {
       "//chrome/browser/media_galleries",
       "//chrome/browser/nearby_sharing",
       "//chrome/browser/policy:onc",
-      "//chrome/browser/smart_card",
     ]
+  }
+
+  if (enable_smart_card) {
+    deps += [ "//chrome/browser/smart_card" ]
   }
 
   if (!is_chromeos) {
@@ -1309,6 +1314,7 @@ if (!is_android) {
       "//chrome/browser/ui/browser_window:create_browser_window",
       "//chrome/browser/ui/find_bar",
       "//chrome/browser/ui/startup",
+      "//chrome/browser/ui/tabs/organizer",
       "//chrome/browser/ui/webui/top_chrome",
       "//chrome/browser/ui/zoom",
       "//chrome/test:test_support",
@@ -1323,6 +1329,7 @@ if (!is_android) {
       "//components/universal_optout:features",
       "//components/user_manager",
       "//content/test:test_support",
+      "//crypto:test_support",
       "//testing/gmock",
       "//testing/gtest",
     ]

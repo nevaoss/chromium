@@ -576,8 +576,26 @@ TEST_F(FormInputAccessoryViewControllerTest,
   EXPECT_OCMOCK_VERIFY(context_menu_handler);
 }
 
-// Tests that FormInputAccessoryViewController forwards
-// isPersonalContextSuggestion: to the context menu handler.
+// Tests that `FormInputAccessoryViewController` forwards
+// `openSettingsForSuggestion:` to the context menu handler.
+TEST_F(FormInputAccessoryViewControllerTest, OpenSettingsForSuggestion) {
+  id context_menu_handler =
+      OCMProtocolMock(@protocol(AutofillSuggestionContextMenuHandler));
+  view_controller_.contextMenuHandler = context_menu_handler;
+
+  FormSuggestion* suggestion = SimpleFormSuggestion(
+      u"Test Suggestion", autofill::SuggestionType::kFillAutofillAi);
+
+  OCMExpect([context_menu_handler openSettingsForSuggestion:suggestion]);
+
+  [(id<FormSuggestionViewDelegate>)view_controller_
+      openSettingsForSuggestion:suggestion];
+
+  EXPECT_OCMOCK_VERIFY(context_menu_handler);
+}
+
+// Tests that `FormInputAccessoryViewController` forwards
+// `isPersonalContextSuggestion:` to the context menu handler.
 TEST_F(FormInputAccessoryViewControllerTest, IsPersonalContextSuggestion) {
   id context_menu_handler =
       OCMProtocolMock(@protocol(AutofillSuggestionContextMenuHandler));
@@ -624,4 +642,31 @@ TEST_F(FormInputAccessoryViewControllerTest,
       IDS_IOS_AUTOFILL_ACCNAME_SUGGESTION, base_label,
       l10n_util::GetStringUTF16(IDS_AUTOFILL_AI_SUGGESTED_BY_GEMINI));
   EXPECT_NSEQ(expected_label, label.accessibilityLabel);
+}
+
+// Tests that `formSuggestionContainerView`'s layer mask frame matches its
+// bounds after layout changes.
+TEST_F(FormInputAccessoryViewControllerTest,
+       SuggestionContainerMaskFrameMatchesBoundsAfterLayout) {
+  NSArray<FormSuggestion*>* suggestions = @[ SimpleFormSuggestion(
+      u"value", autofill::SuggestionType::kAutocompleteEntry) ];
+  [view_controller_ showAccessorySuggestions:suggestions];
+
+  UIStackView* container_view = view_controller_.formSuggestionContainerView;
+  ASSERT_NE(container_view, nil);
+  ASSERT_NE(container_view.layer.mask, nil);
+
+  container_view.frame = CGRectMake(0, 0, 200, 44);
+  container_view.layer.mask.frame = CGRectZero;
+  [container_view setNeedsLayout];
+  [container_view layoutIfNeeded];
+  EXPECT_TRUE(CGRectEqualToRect(container_view.layer.mask.frame,
+                                container_view.bounds));
+
+  container_view.frame = CGRectMake(0, 0, 350, 44);
+  container_view.layer.mask.frame = CGRectZero;
+  [container_view setNeedsLayout];
+  [container_view layoutIfNeeded];
+  EXPECT_TRUE(CGRectEqualToRect(container_view.layer.mask.frame,
+                                container_view.bounds));
 }

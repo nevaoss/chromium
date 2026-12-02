@@ -671,13 +671,13 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Profile.ProfilesOrderChanged" enum="BooleanHit"
-    expires_after="2026-07-29">
+<histogram name="Profile.ProfilesOrderChanged" enum="ProfileOrderUpdateType"
+    expires_after="2027-04-29">
   <owner>rsult@google.com</owner>
-  <owner>chrome-signin-team@google.com</owner>
+  <owner>chrome-signin-desktop-team@google.com</owner>
   <summary>
-    Counts the number of times the user reorders profiles by drag and drop in
-    the profile picker. Recorded every time the profile ordering changes.
+    Records the action type that triggered a profile order change. Recorded
+    every time the profile ordering changes.
   </summary>
 </histogram>
 
@@ -1010,6 +1010,19 @@ chromium-metrics-reviews@google.com.
     aims at tracking how often policies or some pre-existing state suppresses
     the first run experience. It is tracked by the first run service itself,
     when the flow completes (or is suppressed).
+  </summary>
+</histogram>
+
+<histogram name="ProfilePicker.FirstRun.FinishWithoutResumeTaskPickerOpen"
+    enum="Boolean" expires_after="2027-03-28">
+  <owner>rsult@google.com</owner>
+  <owner>ydago@chromium.org</owner>
+  <owner>chrome-signin-desktop-team@google.com</owner>
+  <summary>
+    Recorded on macOS when FinishFirstRunWithoutResumeTask is called. Records
+    true if the profile picker was open at the time, and false if it was not
+    open (e.g., during early termination before the window is displayed or after
+    the window has already begun closing).
   </summary>
 </histogram>
 

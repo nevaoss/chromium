@@ -306,6 +306,8 @@ chromium-metrics-reviews@google.com.
       summary="tabs opened from Tips Notifications"/>
   <variant name="TypeUnknown"
       summary="tabs opened from a different case than one's listed"/>
+  <variant name="UndoClosure"
+      summary="tabs restored in the background by undoing their closure"/>
   <variant name="Unset" summary="pre-warmed tabs without creation reason"/>
 </variants>
 
@@ -4422,6 +4424,55 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram name="Android.Omnibox.SuggestionList.KeystrokeToUiModel.First"
+    units="ms" expires_after="2027-10-01">
+  <owner>pnoland@chromium.org</owner>
+  <owner>ender@google.com</owner>
+  <summary>
+    Records time elapsed between the keystroke that triggered a typed-text
+    suggestions request and converting the first (synchronous) set of received
+    suggestions to the UI model.
+
+    Unlike Android.Omnibox.SuggestionList.RequestToUiModel.First, whose clock
+    starts when the autocomplete request is issued, this metric includes the
+    deferral between the keystroke and the start of the request, and therefore
+    reflects the latency perceived by the user.
+
+    For the complete, asynchronous iteration see the
+    Android.Omnibox.SuggestionList.KeystrokeToUiModel.Last metric.
+
+    This metric is recorded at most once per typed-text autocomplete request,
+    timed from the most recent edit before the request started: edits arriving
+    while a request is still deferred are coalesced into that request, so the
+    sample count depends on the deferral duration. It is not recorded for
+    zero-prefix suggestions requests.
+  </summary>
+</histogram>
+
+<histogram name="Android.Omnibox.SuggestionList.KeystrokeToUiModel.Last"
+    units="ms" expires_after="2027-10-01">
+  <owner>pnoland@chromium.org</owner>
+  <owner>ender@google.com</owner>
+  <summary>
+    Records time elapsed between the keystroke that triggered a typed-text
+    suggestions request and converting the final (asynchronous) set of received
+    suggestions to the UI model.
+
+    Unlike Android.Omnibox.SuggestionList.RequestToUiModel.Last, whose clock
+    starts when the autocomplete request is issued, this metric includes the
+    deferral between the keystroke and the start of the request, and therefore
+    reflects the latency perceived by the user.
+
+    For the short, synchronous iteration see the
+    Android.Omnibox.SuggestionList.KeystrokeToUiModel.First metric.
+
+    This metric is recorded at most once per typed-text request (on the first
+    reply if that reply is already final). It is not recorded for zero-prefix
+    suggestions requests, and is dropped if the request is canceled before its
+    final reply, e.g. by further input or by ending the Omnibox interaction.
+  </summary>
+</histogram>
+
 <histogram name="Android.Omnibox.SuggestionList.LayoutTime2" units="ms"
     expires_after="2027-10-01">
   <owner>ender@google.com</owner>
@@ -7073,6 +7124,35 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram name="Android.WebView.AndroidX.Web.ApiCall"
+    enum="AndroidXWebApiCall" expires_after="never">
+<!-- expires-never: used in server pipeline to monitor WebView API usage -->
+
+  <owner>bewise@chromium.org</owner>
+  <owner>src/android_webview/OWNERS</owner>
+  <summary>
+    Records calls to WebView APIs backing the AndroidX androidx.web library
+    (e.g. WebContent). Logged each time a tracked method in
+    org.chromium.support_lib_boundary.web is called. Note that
+    androidx.web:web-compose also uses WebContent in addition to the WebSurface
+    APIs tracked by &quot;Android.WebView.AndroidX.WebCompose.ApiCall&quot;.
+  </summary>
+</histogram>
+
+<histogram name="Android.WebView.AndroidX.WebCompose.ApiCall"
+    enum="AndroidXWebComposeApiCall" expires_after="never">
+<!-- expires-never: used in server pipeline to monitor WebView API usage -->
+
+  <owner>bewise@chromium.org</owner>
+  <owner>src/android_webview/OWNERS</owner>
+  <summary>
+    Records calls to WebSurface WebView APIs backing the AndroidX
+    androidx.web:web-compose library. Logged each time a tracked
+    WebSurface-related method in org.chromium.support_lib_boundary.web is
+    called.
+  </summary>
+</histogram>
+
 <histogram name="Android.WebView.ApiCall" enum="WebViewApiCall"
     expires_after="never">
 <!-- expires-never: used in server pipeline to monitor WebView API usage -->
@@ -8220,19 +8300,6 @@ chromium-metrics-reviews@google.com.
     This is emitted once during WebView global initialization.
 
     Only emitted for AndroidWebView.
-  </summary>
-</histogram>
-
-<histogram name="Android.WebView.InputStreamTime" units="ms"
-    expires_after="2025-06-01">
-  <owner>jam@chromium.org</owner>
-  <owner>cduvall@chromium.org</owner>
-  <owner>stefanoduo@google.com</owner>
-  <summary>
-    Measures how long InputStreams take from creation to completion. This is
-    emitted for all streams whether they succeed or fail. This metric was
-    expired between December 2023 and May 2024. Data from that period will be
-    incomplete.
   </summary>
 </histogram>
 

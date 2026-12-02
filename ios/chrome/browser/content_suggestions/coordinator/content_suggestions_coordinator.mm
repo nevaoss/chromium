@@ -4,6 +4,7 @@
 
 #import "ios/chrome/browser/content_suggestions/coordinator/content_suggestions_coordinator.h"
 
+#import <algorithm>
 #import <optional>
 #import <string_view>
 #import <vector>
@@ -471,7 +472,9 @@ using segmentation_platform::TipIdentifier;
                                            image_fetcher::ImageDataFetcher>(
                                            profile->GetSharedURLLoaderFactory())
         backgroundCustomizationService:
-            HomeBackgroundCustomizationServiceFactory::GetForProfile(profile)];
+            HomeBackgroundCustomizationServiceFactory::GetForProfile(profile)
+                 localStatePrefService:GetApplicationContext()
+                                           ->GetLocalState()];
     _tipsMediator.presentationAudience = self;
     [moduleMediators addObject:_tipsMediator];
 
@@ -623,9 +626,27 @@ using segmentation_platform::TipIdentifier;
 
 #pragma mark - Public methods
 
+- (void)didOpenMainCustomizationMenu {
+  if (!_tipsMediator ||
+      _tipsMediator.config.identifier != TipIdentifier::kNTPTheme) {
+    return;
+  }
+  segmentation_platform::home_modules::HomeModulesCardRegistry* registry =
+      segmentation_platform::SegmentationPlatformServiceFactory::
+          GetHomeCardRegistryForProfile(self.profile);
+  if (registry) {
+    registry->NotifyCardInteracted(
+        segmentation_platform::kNTPThemeEphemeralModule);
+  }
+  [_tipsMediator removeModuleWithCompletion:nil];
+}
+
 - (void)setWebState:(web::WebState*)webState {
   if (_webState == webState) {
     return;
+  }
+  if (_webState) {
+    [_tipsMediator completeInPlaceInteractionIfNeeded];
   }
   _webState = webState;
   _deferredEphemeralCard = std::nullopt;
@@ -1433,6 +1454,11 @@ using segmentation_platform::TipIdentifier;
   CHECK_EQ(_notificationsOptInAlertCoordinator, alertCoordinator);
   std::vector<PushNotificationClientId> clientIDs =
       alertCoordinator.clientIds.value();
+  if (std::ranges::contains(clientIDs, PushNotificationClientId::kTips)) {
+    [_tipsMediator
+        setTipsNotificationsSwitchEnabled:
+            (result == NotificationsOptInAlertResult::kPermissionGranted)];
+  }
   if (result != NotificationsOptInAlertResult::kOpenedSettings) {
     [_notificationsOptInAlertCoordinator stop];
     _notificationsOptInAlertCoordinator = nil;

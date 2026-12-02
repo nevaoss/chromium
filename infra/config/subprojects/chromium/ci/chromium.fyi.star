@@ -1719,8 +1719,8 @@ fyi_ios_builder(
 )
 
 fyi_ios_builder(
-    name = "ios26-beta-simulator",
-    description_html = "Builds iOS debug simulator targets with Xcode n-1 and runs tests on iOS 26 beta simulator with Xcode n.",
+    name = "ios27-duo-beta-simulator",
+    description_html = "Builds iOS debug simulator targets with Xcode 27.0 and runs tests on the latest iOS 27 beta simulator.",
     schedule = "0 0,4,8,12,16,20 * * *",
     triggered_by = [],
     builder_spec = builder_config.builder_spec(
@@ -1747,11 +1747,11 @@ fyi_ios_builder(
             "xctest",
         ],
     ),
-    # ios26-beta-sim compiles with xcode version n-1, but
-    # runs testers with xcode n during an xcode roll.
+    # ios27-duo-beta-sim compiles with Xcode 27.0, but runs tests on the latest
+    # iOS 27 beta simulator.
     targets = targets.bundle(
         targets = [
-            "ios26_beta_simulator_tests",
+            "ios27_duo_beta_simulator_tests",
         ],
         additional_compile_targets = [
             "all",
@@ -1773,8 +1773,8 @@ fyi_ios_builder(
     os = os.MAC_BETA,
     cpu = cpu.ARM64,
     console_view_entry = consoles.console_view_entry(
-        category = "iOS|iOS26",
-        short_name = "ios26",
+        category = "iOS|iOS27",
+        short_name = "duobeta",
     ),
 )
 
@@ -1960,6 +1960,10 @@ fyi_mac_builder(
         category = "mac",
         short_name = "bld",
     ),
+    experiments = {
+        "luci.buildbucket.run_in_turboci": 100,
+        "luci.buildbucket.run_in_turboci.grpc_client": 100,
+    },
 )
 
 fyi_mac_builder(
@@ -2680,10 +2684,16 @@ ci.builder(
     schedule = "triggered",
     triggered_by = [],
     builder_spec = builder_config.copy_from("ci/Linux Builder"),
-    gn_args = "ci/Linux Builder",
+    gn_args = gn_args.config(
+        configs = [
+            "ci/Linux Builder",
+            "no_devtools_bundled_chromium_deps",
+        ],
+    ),
     targets = targets.bundle(
         targets = [
             "devtools_api_tests",
+            "devtools_e2e_tests",
             "devtools_node_unit_tests",
             "devtools_unit_tests",
         ],
@@ -2691,6 +2701,11 @@ ci.builder(
             "linux-jammy",
         ],
         per_test_modifications = {
+            "devtools_e2e_tests": targets.mixin(
+                swarming = targets.swarming(
+                    shards = 8,
+                ),
+            ),
             "devtools_unit_tests": targets.mixin(
                 swarming = targets.swarming(
                     shards = 4,
@@ -2699,6 +2714,7 @@ ci.builder(
         },
     ),
     os = os.LINUX_DEFAULT,
+    ssd = None,
     # TODO(crbug.com/563186272): Enable when verified.
     gardener_rotations = args.ignore_default(None),
     tree_closing = False,
@@ -2714,10 +2730,16 @@ ci.builder(
     schedule = "triggered",
     triggered_by = [],
     builder_spec = builder_config.copy_from("ci/mac-arm64-rel"),
-    gn_args = "ci/mac-arm64-rel",
+    gn_args = gn_args.config(
+        configs = [
+            "ci/mac-arm64-rel",
+            "no_devtools_bundled_chromium_deps",
+        ],
+    ),
     targets = targets.bundle(
         targets = [
             "devtools_api_tests",
+            "devtools_e2e_tests",
             "devtools_node_unit_tests",
             "devtools_unit_tests",
         ],
@@ -2725,6 +2747,11 @@ ci.builder(
             "mac_default_arm64",
         ],
         per_test_modifications = {
+            "devtools_e2e_tests": targets.mixin(
+                swarming = targets.swarming(
+                    shards = 8,
+                ),
+            ),
             "devtools_unit_tests": targets.mixin(
                 swarming = targets.swarming(
                     shards = 4,
@@ -2732,6 +2759,7 @@ ci.builder(
             ),
         },
     ),
+    builderless = True,
     cores = None,
     os = os.MAC_DEFAULT,
     cpu = cpu.ARM64,
@@ -2750,10 +2778,16 @@ ci.builder(
     schedule = "triggered",
     triggered_by = [],
     builder_spec = builder_config.copy_from("ci/Win x64 Builder"),
-    gn_args = "ci/Win x64 Builder",
+    gn_args = gn_args.config(
+        configs = [
+            "ci/Win x64 Builder",
+            "no_devtools_bundled_chromium_deps",
+        ],
+    ),
     targets = targets.bundle(
         targets = [
             "devtools_api_tests",
+            "devtools_e2e_tests",
             "devtools_node_unit_tests",
             "devtools_unit_tests",
         ],
@@ -2762,6 +2796,11 @@ ci.builder(
             "win10",
         ],
         per_test_modifications = {
+            "devtools_e2e_tests": targets.mixin(
+                swarming = targets.swarming(
+                    shards = 8,
+                ),
+            ),
             "devtools_unit_tests": targets.mixin(
                 swarming = targets.swarming(
                     shards = 4,

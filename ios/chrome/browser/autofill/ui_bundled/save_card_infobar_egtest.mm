@@ -19,6 +19,7 @@
 #import "components/autofill/core/common/autofill_payments_features.h"
 #import "components/autofill/ios/common/features.h"
 #import "components/strings/grit/components_strings.h"
+#import "ios/chrome/browser/authentication/test/signin_earl_grey.h"
 #import "ios/chrome/browser/autofill/ui_bundled/autofill_app_interface.h"
 #import "ios/chrome/browser/autofill/ui_bundled/bottom_sheet/bottom_sheet_constants.h"
 #import "ios/chrome/browser/badges/model/features.h"
@@ -26,6 +27,7 @@
 #import "ios/chrome/browser/infobars/ui_bundled/banners/infobar_banner_constants.h"
 #import "ios/chrome/browser/infobars/ui_bundled/modals/infobar_save_card_modal_constants.h"
 #import "ios/chrome/browser/metrics/model/metrics_app_interface.h"
+#import "ios/chrome/browser/signin/model/fake_system_identity.h"
 #import "ios/chrome/grit/ios_strings.h"
 #import "ios/chrome/test/earl_grey/chrome_earl_grey.h"
 #import "ios/chrome/test/earl_grey/chrome_matchers.h"
@@ -287,6 +289,9 @@ void FillAndSubmitXframeCreditCardForm() {
 - (void)setUp {
   [super setUp];
 
+  [SigninEarlGrey
+      signinWithFakeIdentity:[FakeSystemIdentity fakeIdentityWithMissingNames]];
+
   net::test_server::RegisterDefaultHandlers(self.testServer);
 
   self.testServer->ServeFilesFromDirectory(
@@ -317,6 +322,16 @@ void FillAndSubmitXframeCreditCardForm() {
 }
 
 #pragma mark - Page interaction helper methods
+
+// Loads the credit card upload form and waits for Autofill to parse it.
+// `BrowserAutofillManager::ValidateSubmittedForm()` drops submissions of forms
+// that are not yet in the Autofill form cache, so filling and submitting right
+// after the page load is racy.
+- (void)loadCreditCardUploadForm {
+  [ChromeEarlGrey loadURL:self.testServer->GetURL(kCreditCardUploadForm)];
+  GREYAssertTrue([AutofillAppInterface waitForFormToBeCachedInMainFrame],
+                 @"Forms were not parsed and cached.");
+}
 
 - (void)fillAndSubmitFormWithID:(NSString*)formID {
   [ChromeEarlGrey tapWebStateElementWithID:formID];
@@ -378,7 +393,7 @@ void FillAndSubmitXframeCreditCardForm() {
                       errorCode:(int)errorCode
                    forLocalSave:(BOOL)localSave
                      numStrikes:(std::optional<int>)numStrikes {
-  [ChromeEarlGrey loadURL:self.testServer->GetURL(kCreditCardUploadForm)];
+  [self loadCreditCardUploadForm];
 
   // Set up the Google Payments server response.
   [AutofillAppInterface setPaymentsResponse:fakeResponse
@@ -1102,7 +1117,7 @@ void FillAndSubmitXframeCreditCardForm() {
 - (void)testStickySavePromptJourney {
   const GURL testPageURL = self.testServer->GetURL(kCreditCardUploadForm);
 
-  [ChromeEarlGrey loadURL:testPageURL];
+  [self loadCreditCardUploadForm];
 
   // Set up the Google Payments server response.
   [AutofillAppInterface setPaymentsResponse:kResponseGetUploadDetailsFailure
@@ -1344,7 +1359,7 @@ void FillAndSubmitXframeCreditCardForm() {
   GREYAssertEqual(0U, [AutofillAppInterface localCreditCount],
                   @"There should be no saved credit card.");
 
-  [ChromeEarlGrey loadURL:self.testServer->GetURL(kCreditCardUploadForm)];
+  [self loadCreditCardUploadForm];
 
   // Set up the Google Payments server response.
   [AutofillAppInterface setPaymentsResponse:kResponseGetUploadDetailsFailure
@@ -1403,7 +1418,7 @@ void FillAndSubmitXframeCreditCardForm() {
   GREYAssertEqual(0U, [AutofillAppInterface localCreditCount],
                   @"There should be no saved credit card.");
 
-  [ChromeEarlGrey loadURL:self.testServer->GetURL(kCreditCardUploadForm)];
+  [self loadCreditCardUploadForm];
 
   // Set up the Google Payments server response.
   [AutofillAppInterface setPaymentsResponse:kResponseGetUploadDetailsFailure

@@ -97,7 +97,6 @@
 #include "ui/base/device_form_factor.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/base/ui_base_features.h"
-#include "ui/base/window_open_disposition.h"
 #include "ui/color/color_provider_key.h"
 #include "ui/webui/buildflags.h"
 #include "ui/webui/tracked_element/tracked_element_handler_document_singleton.h"
@@ -249,6 +248,12 @@ std::string EntryPointToString(omnibox::ChromeAimEntryPoint entry_point) {
       return "omnibox_popup_button";
     case omnibox::DESKTOP_CHROME_CONTEXTUAL_CUE:
       return "contextual_cue";
+    case omnibox::DESKTOP_CHROME_PAGE_CONTEXT_MENU_ASK_GOOGLE:
+      return "page_context_menu";
+    case omnibox::DESKTOP_CHROME_APP_MENU_ASK_GOOGLE:
+      return "app_menu";
+    case omnibox::DESKTOP_CHROME_CHROMNIENT_HOMEWORK_ACTION_CHIP:
+      return "homework_action_chip";
     default:
       return "unknown";
   }
@@ -563,8 +568,12 @@ base::DictValue ContextualTasksUI::GetContextualTasksLoadTimeData(
   dict.Set(
       "webUIOmniboxAskGAboutThisPageEnabled",
       base::FeatureList::IsEnabled(omnibox::kWebUIOmniboxAskGAboutThisPage));
+  dict.Set(
+      "contextualTasksUpdatedEntryPointsEnabled",
+      contextual_tasks::AreContextualTasksUpdatedEntryPointsEnabled(profile));
 #else
   dict.Set("webUIOmniboxAskGAboutThisPageEnabled", false);
+  dict.Set("contextualTasksUpdatedEntryPointsEnabled", false);
 #endif
 
   dict.Set("composeboxFileMaxSize",
@@ -587,9 +596,12 @@ base::DictValue ContextualTasksUI::GetContextualTasksLoadTimeData(
       contextual_tasks::EntryPointEligibilityManager::IsPinningEligible(
           profile);
   dict.Set("enablePinButton", is_pinning_eligible);
+  // Intentionally not gated on pinning eligibility: eligibility can change
+  // while the page is open and is pushed separately via
+  // `OnPinButtonEligibilityChanged()`, which the WebUI already combines with
+  // this flag.
   dict.Set("enablePinButtonOnSrp",
-           is_pinning_eligible &&
-               contextual_tasks::IsContextualTasksPinButtonOnSrpEnabled());
+           contextual_tasks::IsContextualTasksPinButtonOnSrpEnabled());
   dict.Set("isSidePanelPinned",
            is_pinning_eligible &&
                contextual_tasks::GetEffectivePinState(profile));
@@ -1018,10 +1030,12 @@ void ContextualTasksUI::BindInterface(
 
 bool ContextualTasksUIConfig::IsWebUIEnabled(
     content::BrowserContext* browser_context) {
-  // Keep Contextual Tasks disabled for incognito profiles unless
-  // Lens Side Panel Unification is enabled.
+  // Keep Contextual Tasks disabled for incognito profiles unless Lens Side
+  // Panel Unification is enabled or signed-out users are allowed on Desktop
+  // Android.
   if (browser_context->IsOffTheRecord() &&
-      !lens::features::IsLensSidePanelUnificationEnabled()) {
+      !lens::features::IsLensSidePanelUnificationEnabled() &&
+      !contextual_tasks::IsAllowSignedOutUserInDesktopAndroidEnabled()) {
     return false;
   }
   return contextual_tasks::IsContextualTasksUIEnabled();

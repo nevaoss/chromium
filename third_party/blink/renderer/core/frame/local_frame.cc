@@ -997,12 +997,6 @@ void LocalFrame::PrintNavigationErrorMessage(const Frame& target_frame,
   DomWindow()->PrintErrorMessage(message);
 }
 
-void LocalFrame::PrintNavigationWarning(const String& message) {
-  console_->AddMessage(MakeGarbageCollected<ConsoleMessage>(
-      mojom::ConsoleMessageSource::kJavaScript,
-      mojom::ConsoleMessageLevel::kWarning, message));
-}
-
 bool LocalFrame::ShouldClose() {
   // TODO(crbug.com/1407078): This should be fixed to dispatch beforeunload
   // events to both local and remote frames.
@@ -2975,8 +2969,19 @@ void LocalFrame::ResumeSubresourceLoading() {
   pause_handle_receivers_.Clear();
 }
 
+void LocalFrame::AddAdTaskTime(base::TimeDelta time) {
+  unreported_ad_task_time_ += time;
+}
+
 void LocalFrame::UpdateTaskTime(base::TimeDelta time) {
-  Client()->DidChangeCpuTiming(time);
+  // Note: `ad_time` can occasionally exceed `time` in non-ad frames because
+  // `AdTracker` measures all ad script execution in the frame (including tasks
+  // on queues without a `FrameScheduler`, such as the shared main-thread input
+  // queue), whereas `time` only includes tasks attributed to the frame's
+  // `FrameScheduler`.
+  base::TimeDelta ad_time =
+      std::exchange(unreported_ad_task_time_, base::TimeDelta());
+  Client()->DidChangeCpuTiming(time, IsAdFrame() ? time : ad_time);
 }
 
 void LocalFrame::UpdateBackForwardCacheDisablingFeatures(
@@ -3160,11 +3165,6 @@ class FrameColorOverlay final : public FrameOverlay::Delegate {
 
 }  // namespace
 
-void LocalFrame::SetReducedAcceptLanguage(
-    const AtomicString& reduced_accept_language) {
-  reduced_accept_language_ = reduced_accept_language;
-}
-
 template <>
 struct DowncastTraits<FrameColorOverlay> {
   static bool AllowFrom(const FrameOverlay::Delegate& frame_overlay) {
@@ -3280,15 +3280,6 @@ void LocalFrame::SetContextPaused(bool is_paused) {
   // TODO(altimin): Move this to PageScheduler level.
   GetFrameScheduler()->SetPaused(is_paused);
 #endif
-}
-
-LocalFrame* LocalFrame::GetPreviousLocalFrameForLocalSwap() {
-  CHECK(IsProvisional());
-  if (auto* previous_main_frame =
-          GetPage()->GetPreviousMainFrameForLocalSwap()) {
-    return previous_main_frame;
-  }
-  return DynamicTo<LocalFrame>(GetProvisionalOwnerFrame());
 }
 
 bool LocalFrame::SwapIn() {

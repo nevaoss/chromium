@@ -316,13 +316,6 @@
       status: "experimental",
       implied_by: ["CorsRFC1918"],
     },
-    {
-      // Interest Group JS API/runtimeflag.
-      name: "AdInterestGroupAPI",
-      origin_trial_feature_name: "AdInterestGroupAPI",
-      implied_by: ["Fledge", "Parakeet"],
-      public: true,
-    },
     // Adjust the end of the next paragraph if the end position for the
     // paragraph is updated while moving the paragraph. See
     // https://crbug.com/329121649
@@ -798,6 +791,10 @@
     {
       name: "AudioVideoTracks",
       status: "experimental",
+    },
+    {
+      name: "AudioWorkletProcessorErrorEventType",
+      status: "stable",
     },
     {
       // Shared MessagePort between AudioWorklet and AudioWorkletGlobalScope.
@@ -2260,6 +2257,14 @@
       status: "experimental",
     },
     {
+      // Enable Unicode uppercasing to Mtavruli. Disable to restore the legacy
+      // mapping if font regressions are reported in the field.
+      // TODO(crbug.com/40127672): Remove this kill switch and the legacy mapping
+      // two milestones after the Stable launch, if rollback is no longer needed.
+      name: "CSSTextTransformGeorgianUppercase",
+      status: "stable",
+    },
+    {
       // crbug.com/41297237: Support multi-keyword values in CSS `text-transform`.
       name: "CSSTextTransformMultiKeyword",
       depends_on: ["CSSTextTransformFullWidth", "CSSTextTransformFullSizeKana"],
@@ -2887,10 +2892,6 @@
       name: "EndpointInclusiveCommitStyles",
       status: "stable",
     },
-    {
-      name: "EnforceAnonymityExposure",
-      status: "stable",
-    },
     // When enabled, the LCP algorithm ignores image entropy for the first
     // video frame. See crbug.com/434659232.
     {
@@ -2928,6 +2929,11 @@
       // https://drafts.csswg.org/web-animations-2/#triggers
       name: "EventTrigger",
       status: "experimental",
+    },
+    {
+      // https://crbug.com/578672563
+      name: "ExclusionSpaceCopyOnWrite",
+      status: "stable",
     },
     {
       name: "ExperimentalContentSecurityPolicyFeatures",
@@ -3317,95 +3323,6 @@
     // OOPIFs.
     {
       name: "FixVisualRectRemoteViewportTransform",
-      status: "stable",
-    },
-    {
-      name: "Fledge",
-      public: true,
-    },
-    {
-      // Enables deal support within auctions.
-      name: "FledgeAuctionDealSupport",
-      status: "test",
-    },
-    {
-      name: "FledgeBiddingAndAuctionServerAPI",
-      origin_trial_feature_name: "FledgeBiddingAndAuctionServer",
-      origin_trial_allows_third_party: true,
-      base_feature: "none",
-      status: "stable",
-    },
-    {
-      name: "FledgeBiddingAndAuctionServerAPIMultiSeller",
-      status: "stable",
-    },
-    {
-      name: "FledgeClickiness",
-      status: "test",
-    },
-    {
-      name: "FledgeCustomMaxAuctionAdComponents",
-      status: "stable",
-    },
-    {
-      // Enables using a 'deprecatedRenderURLReplacements' field within the
-      // Protected Audience ad auction config.
-      name: "FledgeDeprecatedRenderURLReplacements",
-      public: true,
-      status: "stable",
-    },
-    {
-      name: "FledgeDirectFromSellerSignalsHeaderAdSlot",
-      status: "stable",
-    },
-    {
-      // Feature flag to control removal, in case we run into unexpected
-      // breakage.
-      //
-      // TODO(crbug.com/384481095): Remove in a few milestones, along with the
-      // implementation code.
-      name: "FledgeDirectFromSellerSignalsWebBundles",
-    },
-    {
-      name: "FledgeMultiBid",
-      public: true,
-      status: "stable",
-    },
-    {
-      // Enables the private model training API in Protected Audience.
-      // https://github.com/WICG/turtledove/blob/main/PA_private_model_training.md
-      name: "FledgePrivateModelTraining",
-      status: "test",
-    },
-    {
-      // Enables real time reporting API in Protected Audience.
-      // https://github.com/WICG/turtledove/blob/main/PA_real_time_monitoring.md
-      name: "FledgeRealTimeReporting",
-      public: true,
-      status: "stable",
-    },
-    {
-      // Enables the ability to set seller nonces on the header response and
-      // use bidNonce in bids.
-      name: "FledgeSellerNonce",
-      status: "stable",
-    },
-    {
-      // Enables having `executionMode` in the auctionConfig to use for seller scripts.
-      name: "FledgeSellerScriptExecutionMode",
-      status: "test",
-    },
-    {
-      name: "FledgeTrustedSignalsKVv1CreativeScanning",
-      status: "test",
-    },
-    {
-      name: "FledgeTrustedSignalsKVv2ContextualData",
-      depends_on: ["FledgeTrustedSignalsKVv2Support"],
-      status: "test",
-    },
-    {
-      name: "FledgeTrustedSignalsKVv2Support",
       status: "stable",
     },
     {
@@ -3979,7 +3896,12 @@
     {
       // See crbug.com/40910996 crbug.com/569803503
       name: "InlineContainingBlockSkipOpaque",
-      status: "test",
+      status: "stable",
+    },
+    {
+      // crbug.com/576888320
+      name: "InlineCursorMoveToEarlierFragmentainer",
+      status: "stable",
     },
     {
       name: "InlineCursorSkipNonIfc",
@@ -4060,12 +3982,13 @@
     {
       // https://chromestatus.com/feature/5152834368700416
       name: "InstallElement",
-      status: {"Android": "", "default": "test"},
-      origin_trial_feature_name: "InstallElement",
-      origin_trial_os: ["win", "mac", "linux", "chromeos"],
+      status: {
+        "Android": "",
+        "iOS": "",
+        "Fuchsia": "",
+        "default": "stable",
+      },
       public: true,
-      base_feature_status: "enabled",
-      copied_from_base_feature_if: "overridden",
     },
     {
       name: "InstallOnDeviceSpeechRecognition",
@@ -4123,6 +4046,11 @@
       base_feature: "none",
     },
     {
+      // Skips keyboard activation when focus is on a descendant. Shipped in M158.
+      name: "KeyboardActivationFocusCheck",
+      status: "stable",
+    },
+    {
       // Checks interactive content using EventPath captured at
       // dispatch start instead of current DOM state. This was
       // added in M145 and can be removed after M147.
@@ -4150,14 +4078,6 @@
     {
       name: "LanguageDetectionAPIForWorkers",
       public: true,
-    },
-    {
-      name: "LayoutCloneForScrollableOverflowChange",
-      status: "stable",
-    },
-    {
-      name: "LayoutContainingBlockReturnsBox",
-      status: "stable",
     },
     {
       name: "LayoutIgnoreMarginsForSticky",
@@ -4382,7 +4302,7 @@
     {
       // Enables MathMLAnchorElement
       name: "MathMLAnchorElement",
-      status: "test",
+      status: "experimental",
     },
     {
       // Enables mirroring for stretchy and large MathML operators when
@@ -4586,7 +4506,7 @@
     // Optimization for monospace text.
     {
       name: "MonospaceGlyphCompaction",
-      status: "test",
+      status: "stable",
     },
     // Move the selection to the last position in the list item. See
     // https://crbug.com/331841851
@@ -5060,11 +4980,6 @@
       settable_from_internals: true,
     },
     {
-      // PARAKEET ad serving runtime flag/JS API.
-      name: "Parakeet",
-      origin_trial_feature_name: "Parakeet",
-    },
-    {
       name: "PartitionVisitedLinkDatabaseWithSelfLinks",
       status: {"iOS": "", "default": "stable"},
     },
@@ -5139,6 +5054,7 @@
     {
       name: "PermissionsPolicyForSharedWorkers",
       status: "experimental",
+      public: true,
     },
     {
       name: "PermissionsRequestRevoke",
@@ -5201,6 +5117,13 @@
     },
     {
       name: "PositionOutsideTabSpanCheckSiblingNode",
+      status: "stable",
+    },
+    {
+      // Kill switch for https://crbug.com/382679385 which recomputes the
+      // dimensions of an out-of-flow positioned box when computing dimensions
+      // changes its scrollbars.
+      name: "PositionTryFreezeScrollbars",
       status: "stable",
     },
     {
@@ -5269,10 +5192,6 @@
       // foreign content in the HTML preload scanner. Ships in M155 and can be
       // removed in M158. https://crbug.com/40728681
       name: "PreloadScannerImprovements",
-      status: "stable",
-    },
-    {
-      name: "PrePaintBoxInvalidatorUsesFragments",
       status: "stable",
     },
     {
@@ -5478,12 +5397,6 @@
       name: "RecheckParentDuringNodeVectorInsertion",
       status: "stable",
     },
-    // If enabled, both Accept-Language HTTP header and JavaScript getter will
-    // be reduced.
-    {
-      name: "ReduceAcceptLanguage",
-      base_feature: "none",
-    },
     // If enabled, the minor version of the User-Agent string will be reduced.
     // This User-Agent Reduction feature has been enabled starting from M101,
     // but we still keep this flag for future phase tests.
@@ -5624,10 +5537,6 @@
     },
     {
       name: "RespectOverscrollBehaviorForScrollBubbling",
-      status: "stable",
-    },
-    {
-      name: "ResponsiveIframes",
       status: "stable",
     },
     {
@@ -6726,6 +6635,10 @@
       status: "stable",
     },
     {
+      name: "SyncCrossDocumentAnimationTiming",
+      status: "stable",
+    },
+    {
       name: "SynthesizedKeyboardEventsForAccessibilityActions",
       status: "experimental",
     },
@@ -6866,6 +6779,11 @@
       // crbug.com/368657256
       name: "TextEmphasisPositionAuto",
       status: "experimental",
+    },
+    {
+      // https://crbug.com/578671521
+      name: "TextEncodingDetectorTldHint",
+      status: "stable",
     },
     {
       name: "TextFragmentAPI",
@@ -7191,6 +7109,10 @@
       },
     },
     {
+      name: "UsedPositionRelativeInsets",
+      status: "stable",
+    },
+    {
       // Android currently uses low-quality interpolation, while other platforms
       // default to medium-quality. This flag is for experimenting with changing
       // the value on Android. See: https://crbug.com/374315986.
@@ -7369,12 +7291,13 @@
     {
       // https://chromestatus.com/feature/5183481574850560
       name: "WebAppInstallation",
-      status: {"Android": "", "default": "test"},
-      origin_trial_feature_name: "WebAppInstallation",
-      origin_trial_os: ["win", "mac", "linux", "chromeos"],
+      status: {
+        "Android": "",
+        "iOS": "",
+        "Fuchsia": "",
+        "default": "stable",
+      },
       public: true,
-      base_feature_status: "enabled",
-      copied_from_base_feature_if: "overridden",
     },
     {
       // This needs to be kept as a runtime flag
@@ -7842,7 +7765,7 @@
     },
     {
       name: "WebTransportExportKeyingMaterial",
-      status: "experimental",
+      status: "stable",
     },
     {
       name: "WebTransportHeaders",
@@ -8064,12 +7987,12 @@
       //
       // The base::Feature is enabled by default, and serves as a kill switch
       // for the browser-side implementation. The Blink side follows the
-      // "test" status unless the base::Feature is overridden, in which case
-      // both sides follow the override. This keeps the renderer and browser
-      // consistent, so that the browser can reject split requests from a
-      // renderer when the base::Feature is disabled.
+      // RuntimeEnabledFeature status unless the base::Feature is overridden,
+      // in which case both sides follow the override. This keeps the renderer
+      // and browser consistent, so that the browser can reject split requests
+      // from a renderer when the base::Feature is disabled.
       name: "WindowOpenSplitTab",
-      status: "test",
+      status: "experimental",
       base_feature_status: "enabled",
       copied_from_base_feature_if: "overridden",
     },
@@ -8110,7 +8033,7 @@
       // with its responseXML document.
       // https://crbug.com/466303347
       name: "XMLRustForNonXslt",
-      status: "stable",
+      status: "experimental",
     },
     {
       name: "XMLSerializerConsistentDefaultNsDeclMatching",

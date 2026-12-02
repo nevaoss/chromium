@@ -17,6 +17,8 @@ import threading
 from devil import base_error
 from devil.android import crash_handler
 from devil.android import device_errors
+from devil.android import device_utils
+from devil.android.sdk import adb_wrapper
 from devil.android.sdk import version_codes
 from devil.android.tools import device_recovery
 from devil.utils import signal_handler
@@ -61,6 +63,29 @@ SHARDING_STRATEGY_BOUNDED_LOAD = 'bounded-load'
 SHARDING_STRATEGIES = (SHARDING_STRATEGY_HASH, SHARDING_STRATEGY_BOUNDED_LOAD)
 
 
+def _IsEmulator(dev):
+    """Returns whether |dev| is an emulator.
+
+    Checks AdbWrapper.is_emulator before DeviceUtils.is_emulator despite
+    AdbWrapper.is_emulator's deprecation note: AdbWrapper.is_emulator matches
+    emulator-* serials on the host with zero adb I/O even when the emulator is
+    already offline and DeviceUtils._cache is cold or cleared, while
+    dev.is_emulator covers TCP-connected Cuttlefish (vsoc_*) instances via
+    cached ro.product.device.
+    """
+    if (
+        isinstance(getattr(dev, 'adb', None), adb_wrapper.AdbWrapper)
+        and dev.adb.is_emulator
+    ):
+        return True
+    if isinstance(dev, device_utils.DeviceUtils):
+        try:
+            return bool(dev.is_emulator)
+        except base_error.BaseError:
+            return False
+    return False
+
+
 class LocalDeviceTestRun(test_run.TestRun):
     def __init__(self, env, test_instance):
         super().__init__(env, test_instance)
@@ -68,13 +93,17 @@ class LocalDeviceTestRun(test_run.TestRun):
         self._installed_packages = []
         env.SetPreferredAbis(test_instance.GetPreferredAbis())
 
+    def _RetryOnSystemCrash(self, fn, dev):
+        return crash_handler.RetryOnSystemCrash(
+            fn, device=dev, retries=0 if _IsEmulator(dev) else 3
+        )
+
     @local_device_environment.handle_shard_failures
-    def _RunTestsOnDevice(self, dev, tests, results, exit_now, num_tests=0):
+    def _RunTestsOnDevice(self, dev, tests, results, exit_now):
         # This is performed here instead of during setup because restarting the
         # device clears app compatibility flags, which will happen if a device
         # needs to be recovered.
         SetAppCompatibilityFlagsIfNecessary(self._installed_packages, dev)
-        CompilePackages(self._installed_packages, dev, num_tests)
         consecutive_device_errors = 0
         for test in tests:
             if not test:
@@ -87,8 +116,8 @@ class LocalDeviceTestRun(test_run.TestRun):
             result = None
             rerun = None
             try:
-                result, rerun = crash_handler.RetryOnSystemCrash(
-                    lambda d, t=test: self._RunTest(d, t), device=dev
+                result, rerun = self._RetryOnSystemCrash(
+                    lambda d, t=test: self._RunTest(d, t), dev
                 )
                 consecutive_device_errors = 0
                 if isinstance(result, base_test_result.BaseTestResult):
@@ -103,6 +132,20 @@ class LocalDeviceTestRun(test_run.TestRun):
                 exception_recorder.register(e)
                 raise
             except device_errors.CommandTimeoutError as e:
+                try:
+                    is_online = dev.IsOnline(timeout=10, retries=0)
+                except device_errors.CommandTimeoutError:
+                    is_online = False
+                if not is_online:
+                    try:
+                        raise device_errors.DeviceUnreachableError(
+                            str(dev)
+                        ) from e
+                    except (
+                        device_errors.DeviceUnreachableError
+                    ) as unreachable_e:
+                        exception_recorder.register(unreachable_e)
+                        raise
                 exception_recorder.register(e)
                 # Test timeouts don't count as device errors for the purpose
                 # of bad device detection.
@@ -267,7 +310,6 @@ class LocalDeviceTestRun(test_run.TestRun):
                                 tc,
                                 try_results,
                                 exit_now,
-                                len(flatten_tests),
                             ).pGet(None)
                         else:
                             self._env.parallel_devices.pMap(
@@ -275,7 +317,6 @@ class LocalDeviceTestRun(test_run.TestRun):
                                 tests,
                                 try_results,
                                 exit_now,
-                                len(flatten_tests),
                             ).pGet(None)
                     except TestsTerminated:
                         for unknown_result in try_results.GetUnknown():
@@ -634,19 +675,6 @@ def SetAppCompatibilityFlagsIfNecessary(packages, device):
         # See crbug.com/1173699 for more information.
         set_flag_for_packages('DEFAULT_SCOPED_STORAGE', False)
         set_flag_for_packages('FORCE_ENABLE_SCOPED_STORAGE', False)
-
-
-def CompilePackages(packages, device, num_tests):
-    """Ahead-of-time compiles test APKs with ART when worthwhile."""
-    if num_tests <= 20:
-        return
-    for p in dict.fromkeys(packages):
-        device.RunShellCommand(
-            ['cmd', 'package', 'compile', '-m', 'speed', p],
-            check_return=False,
-            timeout=180,
-            retries=0,
-        )
 
 
 class NoTestsError(Exception):

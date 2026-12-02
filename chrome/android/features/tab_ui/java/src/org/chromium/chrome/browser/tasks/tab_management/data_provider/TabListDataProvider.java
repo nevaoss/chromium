@@ -106,11 +106,11 @@ public abstract class TabListDataProvider {
      *
      * @param tabModelObserver The {@link TabModelObserver} to register on the active {@link
      *     TabModel}.
-     * @param tabGroupObserver The optional {@link TabGroupObserver} to register on the active
-     *     {@link TabModel}.
+     * @param tabGroupObserver The {@link TabGroupObserver} to register on the active {@link
+     *     TabModel}.
      */
     protected void initObservers(
-            TabModelObserver tabModelObserver, @Nullable TabGroupObserver tabGroupObserver) {
+            TabModelObserver tabModelObserver, TabGroupObserver tabGroupObserver) {
         mTabModelObserver = tabModelObserver;
         mTabGroupObserver = tabGroupObserver;
         mTabModelSupplier.addSyncObserver(mOnTabModelChanged);
@@ -143,6 +143,28 @@ public abstract class TabListDataProvider {
      * @param tab The {@link Tab} to evaluate.
      */
     protected abstract boolean shouldShowTab(Tab tab);
+
+    /**
+     * Returns whether the {@link TabGroupItem} for {@code tabGroupId} is about to be removed, so
+     * insertions skip past it. Subclasses that show {@link TabGroupItem}s override this.
+     *
+     * @param tabGroupId The ID of the tab group to check.
+     */
+    protected boolean isGroupRemoving(Token tabGroupId) {
+        return false;
+    }
+
+    /**
+     * Resolves the index in {@link #mItems} of the item representing {@code tabId}, or {@link
+     * TabList#INVALID_TAB_INDEX} if absent. Subclasses can override to map grouped tabs to their
+     * containing {@link TabGroupItem}.
+     *
+     * @param model The active {@link TabModel}.
+     * @param tabId The ID of the tab to resolve.
+     */
+    protected int indexOfItemForTab(TabModel model, @TabId int tabId) {
+        return indexOfTabId(tabId);
+    }
 
     /**
      * Creates a {@link TabItem} from the given {@link Tab}.
@@ -180,37 +202,6 @@ public abstract class TabListDataProvider {
     }
 
     /**
-     * Removes the {@link TabItem} for {@code tabId} from {@link #mItems} and notifies observers via
-     * {@link TabListDataObserver#onItemsRemoved}.
-     *
-     * @param tabId The ID of the tab to remove.
-     */
-    protected void removeTabItem(@TabId int tabId) {
-        int index = indexOfTabId(tabId);
-        if (index == TabList.INVALID_TAB_INDEX) return;
-
-        removeItemsAt(index, /* count= */ 1);
-    }
-
-    /**
-     * Moves the {@link TabItem} for {@code tab} to its updated {@link TabModel} position and
-     * notifies observers via {@link TabListDataObserver#onItemsMoved}. No-ops if the tab should not
-     * have a visible {@link TabItem} or is not present in {@link #mItems}.
-     *
-     * @param tab The {@link Tab} to move.
-     */
-    protected void moveTabItem(Tab tab) {
-        // Ignore tabs moving out of scope; dedicated lifecycle events handle removal.
-        if (!shouldShowTab(tab)) return;
-
-        @TabId int tabId = tab.getId();
-        int fromIndex = indexOfTabId(tabId);
-        if (fromIndex == TabList.INVALID_TAB_INDEX) return;
-
-        moveItemsAt(fromIndex, /* count= */ 1);
-    }
-
-    /**
      * Synchronizes {@code tab}'s {@link TabItem} in {@link #mItems} against {@link
      * #shouldShowTab(Tab)}. Removes the item if hidden, inserts it if newly visible, or repositions
      * and returns the existing {@link TabItem} if already present.
@@ -232,8 +223,32 @@ public abstract class TabListDataProvider {
         }
 
         TabItem existingItem = (TabItem) mItems.get(fromIndex);
-        moveTabItem(tab);
+        moveItemsAt(fromIndex, /* count= */ 1);
         return existingItem;
+    }
+
+    /**
+     * Removes the {@link TabItem} for {@code tabId} from {@link #mItems} and notifies observers via
+     * {@link TabListDataObserver#onItemsRemoved}.
+     *
+     * @param tabId The ID of the tab to remove.
+     */
+    protected void removeTabItem(@TabId int tabId) {
+        removeItemsAt(indexOfTabId(tabId), /* count= */ 1);
+    }
+
+    /**
+     * Moves the {@link TabItem} for {@code tab} to its updated {@link TabModel} position and
+     * notifies observers via {@link TabListDataObserver#onItemsMoved}. No-ops if the tab should not
+     * have a visible {@link TabItem} or is not present in {@link #mItems}.
+     *
+     * @param tab The {@link Tab} to move.
+     */
+    protected void moveTabItem(Tab tab) {
+        // Ignore tabs moving out of scope; dedicated lifecycle events handle removal.
+        if (!shouldShowTab(tab)) return;
+
+        moveItemsAt(indexOfTabId(tab.getId()), /* count= */ 1);
     }
 
     /**
@@ -246,18 +261,6 @@ public abstract class TabListDataProvider {
     protected void updateTabItem(@Nullable TabItem item, @PayloadType int payload) {
         if (item == null) return;
         notifyObservers(obs -> obs.onItemUpdated(item, payload));
-    }
-
-    /**
-     * Resolves the index in {@link #mItems} of the item representing {@code tabId}, or {@link
-     * TabList#INVALID_TAB_INDEX} if absent. Subclasses can override to map grouped tabs to their
-     * containing {@link TabGroupItem}.
-     *
-     * @param model The active {@link TabModel}.
-     * @param tabId The ID of the tab to resolve.
-     */
-    protected int indexOfItemForTab(TabModel model, @TabId int tabId) {
-        return indexOfTabId(tabId);
     }
 
     /**
@@ -317,11 +320,12 @@ public abstract class TabListDataProvider {
             return;
         }
 
-        if (mItems.get(index) instanceof TabItem tabItem) {
-            boolean isPinned = tab.getIsPinned();
-            if (tabItem.isPinned() != isPinned) {
-                updateItemAt(index, tabItem.withPinned(isPinned), PayloadType.PIN_STATE);
-            }
+        // Only TabItems carry pin state: pinned tabs are never grouped, and indexOfTabId only
+        // matches TabItems.
+        TabItem tabItem = (TabItem) mItems.get(index);
+        boolean isPinned = tab.getIsPinned();
+        if (tabItem.isPinned() != isPinned) {
+            updateItemAt(index, tabItem.withPinned(isPinned), PayloadType.PIN_STATE);
         }
     }
 
@@ -398,21 +402,6 @@ public abstract class TabListDataProvider {
     }
 
     /**
-     * Replaces the {@link TabListItem} at {@code index} in {@link #mItems} with {@code updatedItem}
-     * and notifies observers via {@link TabListDataObserver#onItemUpdated}.
-     *
-     * @param index The index in {@link #mItems} to update.
-     * @param updatedItem The updated {@link TabListItem} to store at {@code index}.
-     * @param payload The {@link PayloadType} indicating which property changed.
-     */
-    protected void updateItemAt(int index, TabListItem updatedItem, @PayloadType int payload) {
-        if (!isValidIndex(index)) return;
-
-        mItems.set(index, updatedItem);
-        notifyObservers(obs -> obs.onItemUpdated(updatedItem, payload));
-    }
-
-    /**
      * Removes {@code count} {@link TabListItem} entries starting at {@code startIndex} and notifies
      * observers via {@link TabListDataObserver#onItemsRemoved}.
      *
@@ -456,39 +445,38 @@ public abstract class TabListDataProvider {
         mItems.addAll(insertIndex, movedItems);
 
         // Skip observer notification if the items were restored at startIndex or did not move.
-        if (toIndex == TabList.INVALID_TAB_INDEX || startIndex == toIndex) return;
+        if (insertIndex == startIndex) return;
 
         TabListItem previousItem = getPreviousItem(insertIndex);
         notifyObservers(obs -> obs.onItemsMoved(movedItems, previousItem));
     }
 
-    /** Returns whether {@code index} is a valid index in {@link #mItems}. */
-    private boolean isValidIndex(int index) {
-        return index >= 0 && index < mItems.size();
-    }
+    /**
+     * Replaces the {@link TabListItem} at {@code index} in {@link #mItems} with {@code updatedItem}
+     * and notifies observers via {@link TabListDataObserver#onItemUpdated}.
+     *
+     * @param index The index in {@link #mItems} to update.
+     * @param updatedItem The updated {@link TabListItem} to store at {@code index}.
+     * @param payload The {@link PayloadType} indicating which property changed.
+     */
+    protected void updateItemAt(int index, TabListItem updatedItem, @PayloadType int payload) {
+        if (!isValidIndex(index)) return;
 
-    /** Returns whether {@code index} is a valid insertion position in {@link #mItems}. */
-    private boolean isValidInsertionIndex(int index) {
-        return isValidIndex(index) || index == mItems.size();
+        mItems.set(index, updatedItem);
+        notifyObservers(obs -> obs.onItemUpdated(updatedItem, payload));
     }
 
     /**
-     * Returns whether {@code item} is a {@link TabGroupItem} matching {@code tabGroupId}.
+     * Returns the index in {@link #mItems} of the {@link TabGroupItem} for {@code tabGroupId}, or
+     * {@link TabList#INVALID_TAB_INDEX} if absent.
      *
-     * @param item The {@link TabListItem} to check.
-     * @param tabGroupId The tab group {@link Token} to match against, or null.
+     * @param tabGroupId The ID of the tab group to find.
      */
-    protected static boolean matchesTabGroupId(TabListItem item, @Nullable Token tabGroupId) {
-        return tabGroupId != null
-                && item instanceof TabGroupItem groupItem
-                && groupItem.getTabGroupId().equals(tabGroupId);
-    }
-
-    private void updateSelection(int index, boolean isSelected) {
-        TabListItem currentItem = mItems.get(index);
-        if (currentItem.isSelected() == isSelected) return;
-
-        updateItemAt(index, currentItem.withSelected(isSelected), PayloadType.SELECTION);
+    protected int indexOfTabGroupId(Token tabGroupId) {
+        for (int i = 0; i < mItems.size(); i++) {
+            if (matchesTabGroupId(mItems.get(i), tabGroupId)) return i;
+        }
+        return TabList.INVALID_TAB_INDEX;
     }
 
     private int indexOfTabId(@TabId int tabId) {
@@ -504,6 +492,14 @@ public abstract class TabListDataProvider {
         for (Tab tab : model) {
             int tabId = tab.getId();
             Token tabGroupId = tab.getTabGroupId();
+            // Skip headers of groups being removed. When a group's last tab merges into a later
+            // group, its empty header stays in mItems until didRemoveTabGroup, and no TabModel
+            // tab would ever step past it.
+            while (itemIndex < mItems.size()
+                    && mItems.get(itemIndex) instanceof TabGroupItem groupItem
+                    && isGroupRemoving(groupItem.getTabGroupId())) {
+                itemIndex++;
+            }
             // A TabGroupItem is placed at the position of its first member tab in TabModel.
             if (matchesTabGroupId(targetItem, tabGroupId)) return itemIndex;
             // Advance past an existing group header so its child tabs land after the header.
@@ -527,8 +523,37 @@ public abstract class TabListDataProvider {
         return index > 0 && index <= mItems.size() ? mItems.get(index - 1) : null;
     }
 
+    /** Returns whether {@code index} is a valid index in {@link #mItems}. */
+    private boolean isValidIndex(int index) {
+        return index >= 0 && index < mItems.size();
+    }
+
+    /** Returns whether {@code index} is a valid insertion position in {@link #mItems}. */
+    private boolean isValidInsertionIndex(int index) {
+        return isValidIndex(index) || index == mItems.size();
+    }
+
     private static boolean matchesTabId(TabListItem item, @TabId int tabId) {
         return item instanceof TabItem tabItem && tabItem.getTabId() == tabId;
+    }
+
+    /**
+     * Returns whether {@code item} is a {@link TabGroupItem} matching {@code tabGroupId}.
+     *
+     * @param item The {@link TabListItem} to check.
+     * @param tabGroupId The tab group {@link Token} to match against, or null.
+     */
+    private static boolean matchesTabGroupId(TabListItem item, @Nullable Token tabGroupId) {
+        return tabGroupId != null
+                && item instanceof TabGroupItem groupItem
+                && groupItem.getTabGroupId().equals(tabGroupId);
+    }
+
+    private void updateSelection(int index, boolean isSelected) {
+        TabListItem currentItem = mItems.get(index);
+        if (currentItem.isSelected() == isSelected) return;
+
+        updateItemAt(index, currentItem.withSelected(isSelected), PayloadType.SELECTION);
     }
 
     /**

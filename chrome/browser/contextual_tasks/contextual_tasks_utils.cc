@@ -8,6 +8,8 @@
 
 #include "base/feature_list.h"
 #include "base/metrics/histogram_functions.h"
+#include "base/metrics/user_metrics.h"
+#include "base/metrics/user_metrics_action.h"
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/timer/elapsed_timer.h"
@@ -41,17 +43,21 @@
 #include "chrome/browser/ui/browser_actions.h"
 #include "chrome/browser/ui/contextual_search/tab_contextualization_controller.h"
 #include "chrome/browser/ui/toolbar/pinned_toolbar/pinned_toolbar_actions_model.h"
+#include "chrome/browser/ui/views/contextual_tasks/contextual_tasks_ephemeral_button_controller.h"
+#include "components/contextual_tasks/public/features.h"
 #include "components/lens/contextual_input.h"
 #include "components/omnibox/common/composebox_features.h"
 #include "components/omnibox/common/omnibox_features.h"
 #include "components/sessions/content/session_tab_helper.h"
 #include "components/sessions/core/session_id.h"
+#include "ui/actions/actions.h"
 #endif
 #include "chrome/common/webui_url_constants.h"
 #include "components/contextual_search/contextual_search_metrics_recorder.h"
 #include "components/contextual_search/contextual_search_service.h"
 #include "components/contextual_search/contextual_search_session_handle.h"
 #include "components/contextual_tasks/public/contextual_task.h"
+#include "components/contextual_tasks/public/contextual_task_context.h"
 #include "components/contextual_tasks/public/contextual_tasks_service.h"
 #include "components/contextual_tasks/public/features.h"
 #include "components/contextual_tasks/public/prefs.h"
@@ -63,7 +69,9 @@
 #include "content/public/common/url_constants.h"
 #include "net/base/url_util.h"
 #include "third_party/lens_server_proto/aim_communication.pb.h"
+#include "third_party/lens_server_proto/search_communication.pb.h"
 #include "ui/base/device_form_factor.h"
+#include "ui/base/window_open_disposition.h"
 #include "url/gurl.h"
 
 #if BUILDFLAG(IS_ANDROID)
@@ -80,6 +88,38 @@
 #endif
 
 namespace contextual_tasks {
+
+std::vector<contextual_search::TabInfo> ToRestoredTabInfos(
+    const ContextualTaskContext* context) {
+  if (!context) {
+    return {};
+  }
+  std::vector<contextual_search::TabInfo> restored_tabs;
+  for (const auto& attachment : context->GetUrlAttachments()) {
+    if (attachment.GetResourceType() != ResourceType::kWebpage ||
+        !attachment.HasChromeTabData()) {
+      continue;
+    }
+    // Skip entries with invalid URLs or empty titles.
+    GURL url = attachment.GetURL();
+    if (!url.is_valid()) {
+      continue;
+    }
+    std::string title = base::UTF16ToUTF8(attachment.GetTitle());
+    if (title.empty()) {
+      continue;
+    }
+    contextual_search::TabInfo tab;
+    if (attachment.GetTabSessionId().is_valid()) {
+      tab.tab_id = attachment.GetTabSessionId().id();
+    }
+    tab.url = std::move(url);
+    tab.title = std::move(title);
+    tab.submitted = true;
+    restored_tabs.push_back(std::move(tab));
+  }
+  return restored_tabs;
+}
 
 bool IsContextualTasksUrl(const GURL& url) {
   return url.scheme() == content::kChromeUIScheme &&
@@ -216,7 +256,12 @@ bool IsTabSharingEligible(Profile* profile) {
           kContextualTasksForceEntryPointEligibility)) {
     return true;
   }
-  if (!profile || profile->IsOffTheRecord()) {
+  if (!profile || (profile->IsOffTheRecord() &&
+                   !IsContextualTasksRearchitectureEnabled())) {
+    return false;
+  }
+  if (!contextual_search::ContextualSearchService::IsContextSharingEnabled(
+          profile->GetPrefs())) {
     return false;
   }
   auto* aim_service = AimEligibilityServiceFactory::GetForProfile(profile);
@@ -228,14 +273,12 @@ bool AreContextualTasksUpdatedEntryPointsEnabled(Profile* profile) {
   if (!base::FeatureList::IsEnabled(kContextualTasksUpdatedEntryPoints)) {
     return false;
   }
-  if (!profile) {
+  if (!CanShareTabContext(profile)) {
     return false;
   }
   auto* eligibility_manager =
       ContextualTasksEligibilityManager::GetForProfile(profile);
-  auto* aim_service = AimEligibilityServiceFactory::GetForProfile(profile);
-  return eligibility_manager && eligibility_manager->IsSidePanelAvailable() &&
-         aim_service && aim_service->IsAimEligible();
+  return eligibility_manager && eligibility_manager->IsSidePanelAvailable();
 }
 
 bool ShouldShowAskGoogleContextMenu(Profile* profile) {
@@ -256,7 +299,10 @@ bool ShouldUseContextualTasksContextMenuSubmenu(Profile* profile) {
 }
 
 bool CanShareTabContext(Profile* profile) {
-  if (!profile || profile->IsOffTheRecord() || !IsTabSharingEligible(profile)) {
+  if (!profile ||
+      (profile->IsOffTheRecord() &&
+       !IsContextualTasksRearchitectureEnabled()) ||
+      !IsTabSharingEligible(profile)) {
     return false;
   }
   return contextual_search::ContextualSearchService::IsContextSharingEnabled(
@@ -667,20 +713,39 @@ void UpdatePinButtonVisibilityState(BrowserWindowInterface* browser_window) {
       actions::ActionManager::Get().FindAction(
           kActionSidePanelShowContextualTasks, scope_action);
 
-  if (action_item) {
-      // If it's not eligible, actively pull it out of the pinned model space.
-      // Do not pull it out if the user is currently in an incognito window, as
-      // this would unpin it for the parent profile.
-      if (!browser_window->GetProfile()->IsOffTheRecord()) {
-        if (auto* model =
-                PinnedToolbarActionsModel::Get(browser_window->GetProfile())) {
-          if (model->Contains(kActionSidePanelShowContextualTasks)) {
-            action_item->SetVisible(
-                contextual_tasks::EntryPointEligibilityManager::
-                    IsPinningEligible(browser_window->GetProfile()));
-          }
-        }
+  if (!action_item) {
+    return;
+  }
+
+  const bool is_pinning_eligible =
+      contextual_tasks::EntryPointEligibilityManager::IsPinningEligible(
+          browser_window->GetProfile());
+  if (IsContextualTasksEphemeralPinButtonRefactorEnabled()) {
+    action_item->SetProperty(
+        actions::kActionItemPinnableKey,
+        static_cast<std::underlying_type_t<actions::ActionPinnableState>>(
+            is_pinning_eligible ? actions::ActionPinnableState::kPinnable
+                                : actions::ActionPinnableState::kNotPinnable));
+
+    bool should_show_ephemeral = false;
+    if (auto* ephemeral_controller =
+            ContextualTasksEphemeralButtonController::From(browser_window)) {
+      should_show_ephemeral = ephemeral_controller->ShouldShowEphemeralButton();
+    }
+    action_item->SetVisible(is_pinning_eligible || should_show_ephemeral);
+    return;
+  }
+
+  // If it's not eligible, actively pull it out of the pinned model space.
+  // Do not pull it out if the user is currently in an incognito window, as
+  // this would unpin it for the parent profile.
+  if (!browser_window->GetProfile()->IsOffTheRecord()) {
+    if (auto* model =
+            PinnedToolbarActionsModel::Get(browser_window->GetProfile())) {
+      if (model->Contains(kActionSidePanelShowContextualTasks)) {
+        action_item->SetVisible(is_pinning_eligible);
       }
+    }
   }
 }
 #endif
@@ -701,6 +766,17 @@ lens::ClientToAimMessage GetHandshakeMessageProto() {
     ping->add_capabilities(lens::FeatureCapability::UNLOCK_INPUT);
     ping->add_capabilities(lens::FeatureCapability::LOCK_INPUT);
   }
+  return message;
+}
+
+lens::ClientToSearchMessage GetSearchHandshakeMessageProto(Profile* profile) {
+  lens::ClientToSearchMessage message;
+  lens::ClientToSearchMessage::HandshakePing* ping =
+      message.mutable_handshake_ping();
+  if (CanShareTabContext(profile)) {
+    ping->add_capabilities(lens::ClientToSearchMessage::HandshakePing::TABS);
+  }
+  ping->add_capabilities(lens::ClientToSearchMessage::HandshakePing::LENS);
   return message;
 }
 
@@ -731,6 +807,38 @@ void RecordExtensionQueuedSearchMessagesDropped(size_t count) {
   base::UmaHistogramCounts100(
       "ContextualTasks.ExtensionPostMessage.QueuedSearchMessagesDropped",
       count);
+}
+
+void RecordSidePanelLinkClickedMetrics(WindowOpenDisposition disposition) {
+  ContextualTasksLinkOpenDisposition open_disposition =
+      ContextualTasksLinkOpenDisposition::kOther;
+  switch (disposition) {
+    case WindowOpenDisposition::kCurrentTab:
+      open_disposition = ContextualTasksLinkOpenDisposition::kCurrentTab;
+      break;
+    case WindowOpenDisposition::kNewForegroundTab:
+      open_disposition = ContextualTasksLinkOpenDisposition::kNewForegroundTab;
+      break;
+    case WindowOpenDisposition::kNewBackgroundTab:
+      open_disposition = ContextualTasksLinkOpenDisposition::kNewBackgroundTab;
+      break;
+    case WindowOpenDisposition::kNewWindow:
+      open_disposition = ContextualTasksLinkOpenDisposition::kNewWindow;
+      break;
+    case WindowOpenDisposition::kOffTheRecord:
+      open_disposition = ContextualTasksLinkOpenDisposition::kOffTheRecord;
+      break;
+    default:
+      open_disposition = ContextualTasksLinkOpenDisposition::kOther;
+      break;
+  }
+  base::UmaHistogramBoolean(
+      "ContextualTasks.AiResponse.UserAction.LinkClicked.Panel", true);
+  base::RecordAction(base::UserMetricsAction(
+      "ContextualTasks.AiResponse.UserAction.LinkClicked.Panel"));
+  base::UmaHistogramEnumeration(
+      "ContextualTasks.AiResponse.UserAction.LinkClicked.Panel.OpenDisposition",
+      open_disposition);
 }
 
 bool ShouldUseDarkMode(Profile* profile, const GURL& url) {

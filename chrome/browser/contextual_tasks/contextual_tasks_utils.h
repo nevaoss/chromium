@@ -20,6 +20,7 @@
 #include "mojo/public/cpp/bindings/remote.h"
 #include "third_party/omnibox_proto/model_mode.pb.h"
 #include "third_party/omnibox_proto/tool_mode.pb.h"
+#include "ui/base/window_open_disposition.h"
 
 class Profile;
 class BrowserWindowInterface;
@@ -41,10 +42,12 @@ namespace contextual_search {
 enum class ContextualSearchSource;
 class ContextualSearchMetricsRecorder;
 class ContextualSearchSessionHandle;
+struct TabInfo;
 }  // namespace contextual_search
 
 namespace lens {
 class ClientToAimMessage;
+class ClientToSearchMessage;
 }  // namespace lens
 
 namespace contextual_tasks {
@@ -55,7 +58,16 @@ class Page;
 class ContextualTasksUIInterface;
 class ContextualTasksService;
 class AimMessagePoster;
+struct ContextualTaskContext;
 struct SiteExclusionDetail;
+
+// Converts the chrome-tab entries of `context` into submitted
+// `contextual_search::TabInfo` records suitable for
+// `ContextualSearchSessionHandle::SetRestoredTabs()`. Returns an empty vector
+// if `context` is null. Non-webpage / non-tab entries and entries with empty
+// titles or invalid URLs are skipped.
+std::vector<contextual_search::TabInfo> ToRestoredTabInfos(
+    const ContextualTaskContext* context);
 
 // Utility method to create config params for the
 // ContextualSearchContextController.
@@ -87,12 +99,13 @@ void RecordContextualTasksNavigationMetrics(
     bool is_zero_state);
 
 // Returns true if tab sharing and tab input capabilities are supported
-// for the given profile (checking AIM and Fusebox eligibility).
+// for the given profile (checking context sharing policy, AIM, and Fusebox
+// eligibility).
 bool IsTabSharingEligible(Profile* profile);
 
 // Returns true if contextual tasks updated entry points are enabled for the
 // given profile. Checks the feature flag, whether the contextual tasks side
-// panel is available, and AIM eligibility.
+// panel is available, and whether tab context can be shared.
 bool AreContextualTasksUpdatedEntryPointsEnabled(Profile* profile);
 
 // Returns true if the "Ask Google..." context menu item should be shown.
@@ -232,6 +245,11 @@ bool ShouldUseDarkMode(Profile* profile);
 // with supported capabilities.
 lens::ClientToAimMessage GetHandshakeMessageProto();
 
+// Returns the `ClientToSearchMessage` containing the `HandshakePing`
+// with supported capabilities for `profile` (may be `nullptr`, in which case
+// tab-sharing capabilities are omitted).
+lens::ClientToSearchMessage GetSearchHandshakeMessageProto(Profile* profile);
+
 // Returns the serialized ClientToAimMessage containing the HandshakePing
 // with supported capabilities.
 std::vector<uint8_t> GetSerializedHandshakeMessage();
@@ -277,6 +295,27 @@ void RecordExtensionHandshakeStatus(ExtensionHandshakeStatus status);
 void RecordExtensionHandshakeLatency(base::TimeDelta latency);
 void RecordExtensionPostMessageError(ExtensionPostMessageError error);
 void RecordExtensionQueuedSearchMessagesDropped(size_t count);
+
+// The requested open disposition when a user clicks a link in the contextual
+// tasks side panel. Recorded in
+// `ContextualTasks.AiResponse.UserAction.LinkClicked.Panel.OpenDisposition`.
+// These values are persisted to logs. Entries should not be renumbered and
+// numeric values should never be reused.
+// LINT.IfChange(ContextualTasksLinkOpenDisposition)
+enum class ContextualTasksLinkOpenDisposition {
+  kCurrentTab = 0,
+  kNewForegroundTab = 1,
+  kNewBackgroundTab = 2,
+  kNewWindow = 3,
+  kOffTheRecord = 4,
+  kOther = 5,
+  kMaxValue = kOther,
+};
+// LINT.ThenChange(//tools/metrics/histograms/metadata/contextual_tasks/enums.xml:ContextualTasksLinkOpenDisposition)
+
+// Records side panel link click metrics, including the requested window open
+// disposition.
+void RecordSidePanelLinkClickedMetrics(WindowOpenDisposition disposition);
 
 }  // namespace contextual_tasks
 

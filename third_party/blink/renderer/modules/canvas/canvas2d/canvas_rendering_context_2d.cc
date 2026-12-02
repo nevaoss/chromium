@@ -704,14 +704,6 @@ void CanvasRenderingContext2D::ResourceContentChanged(SVGResource*) {
   GetState().ClearResolvedFilter();
 }
 
-bool CanvasRenderingContext2D::OriginClean() const {
-  return Host()->OriginClean();
-}
-
-void CanvasRenderingContext2D::SetOriginTainted() {
-  Host()->SetOriginTainted();
-}
-
 int CanvasRenderingContext2D::Width() const {
   return Host()->Size().width();
 }
@@ -1119,9 +1111,7 @@ void CanvasRenderingContext2D::CreateBacking() {
     CreateSoftwareSurface();
   }
   if (HasBacking()) {
-    ConfigureRecorder(
-        canvas()->Size(),
-        GetSharedImageProvider() && GetSharedImageProvider()->IsGraphite());
+    ConfigureRecorder(canvas()->Size(), IsGraphite());
   }
 }
 

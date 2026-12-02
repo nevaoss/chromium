@@ -1,5 +1,3 @@
-per-file *_messages*.h=set noparent
-per-file *_messages*.h=file://ipc/SECURITY_OWNERS
 per-file *.mojom=set noparent
 per-file *.mojom=file://ipc/SECURITY_OWNERS
 
@@ -14,3 +12,6 @@ per-file proto/client_model.proto=nwokedi@chromium.org
 per-file proto/client_model.proto=jdh@chromium.org
 per-file visual_utils*=nwokedi@chromium.org
 per-file visual_utils*=jdh@chromium.org
+
+per-file safe_browsing_policy_handler*=jacastro@chromium.org
+per-file safe_browsing_settings_metrics*=jacastro@chromium.org

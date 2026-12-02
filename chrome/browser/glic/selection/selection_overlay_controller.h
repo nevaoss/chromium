@@ -20,6 +20,8 @@
 #include "chrome/browser/glic/host/glic.mojom.h"
 #include "chrome/browser/glic/public/glic_side_panel_coordinator.h"
 #include "chrome/browser/glic/selection/selection_overlay.mojom.h"
+#include "chrome/browser/selection/feedback_zip_builder.h"
+#include "chrome/browser/selection/metrics_logger.h"
 #include "chrome/browser/selection/mojom/action.mojom-forward.h"
 #include "chrome/browser/selection/suggestion_service.h"
 #include "chrome/browser/ui/lens/overlay_base_controller.h"
@@ -59,6 +61,7 @@ class SelectionOverlayController
     kOther,
     kCloseButton,
     kEscapeKeyPress,
+    kBackgroundClick,
   };
 
   SelectionOverlayController(tabs::TabInterface* tab,
@@ -97,26 +100,25 @@ class SelectionOverlayController
       mojo::PendingReceiver<selection::SelectionOverlayPageHandler> receiver,
       mojo::PendingRemote<selection::SelectionOverlayPage> page);
 
-  // Bind the legacy IPC endpoint. See the comment on
-  // `Session::capture_region_observer`.
-  void BindCaptureRegionObserver(
-      mojo::PendingRemote<mojom::CaptureRegionObserver> observer);
   static void CaptureRegion(
       tabs::TabInterface* tab,
       GlicSharingManagerInternal& sharing_manager,
       mojo::PendingRemote<mojom::CaptureRegionObserver> observer,
-      mojom::TabContextOptionsPtr options);
+      mojom::TabContextOptionsPtr options,
+      bool capture_region_handoff = false);
 
   // Returns whether a new overlay session can start on the current tab,
   // applying to every entry point.
   bool CanStartSession();
 
-  void Show(mojom::TabContextOptionsPtr options);
+  void Show(mojom::TabContextOptionsPtr options,
+            ::selection::EntryPoint entry_point);
   // Shows the overlay with a region pre-selected around `selection_bounds`,
   // which is in screen coordinates.
   void ShowWithSelection(content::RenderFrameHost* selected_frame,
                          const gfx::Rect& selection_bounds,
-                         selection::InteractionOptionsPtr interaction_options);
+                         selection::InteractionOptionsPtr interaction_options,
+                         ::selection::EntryPoint entry_point);
   void Close(CloseReason reason = CloseReason::kOther);
 
   using OverlayClosedCallback = base::OnceCallback<void(CloseReason)>;
@@ -148,6 +150,17 @@ class SelectionOverlayController
   // session, and forwards changes to the overlay.
   void ObserveSidePanelState();
   void OnSidePanelStateChanged(GlicSidePanelCoordinator::State state);
+  // Binds the web client's end of the session. See
+  // `Session::capture_region_observer`.
+  void BindCaptureRegionObserver(
+      mojo::PendingRemote<mojom::CaptureRegionObserver> observer);
+  // Asks the panel's web client to take over a session started from the
+  // page, when the panel is open: from `ShowImpl()` if it already is, from
+  // `OnSidePanelStateChanged()` if it opens mid-session. The client answers
+  // with `CaptureRegion()`, which calls `AdoptSession()`.
+  void PostHandSessionToPanel();
+  void HandSessionToPanel();
+  void AdoptSession(mojo::PendingRemote<mojom::CaptureRegionObserver> observer);
   // What `SelectionOverlayPage::SetSidePanelOpen()` sends: the panel is
   // showing, or backgrounded and comes back with `tab_`.
   bool IsSidePanelOpen() const;
@@ -221,6 +234,8 @@ class SelectionOverlayController
   // nothing goes to the panel until the page context is; until then the panel
   // send is pending and `SyncRegionsToPanelIfPending()` finishes it.
   void SyncRegions(bool should_focus_panel);
+  // The panel half of `SyncRegions()`, for when only the panel is behind.
+  void SyncRegionsToPanel(bool should_focus_panel);
   void SyncRegionsToPanelIfPending();
   void SendRegionsToPanel(CapturedRegions captured_regions,
                           bool should_focus_panel);
@@ -265,7 +280,8 @@ class SelectionOverlayController
       const base::UnguessableToken& region_id,
       uint64_t generation,
       bool complete,
-      std::vector<std::unique_ptr<::selection::Suggestion>> suggestions);
+      std::vector<std::unique_ptr<::selection::Suggestion>> suggestions,
+      ::selection::FeedbackZipBuilder feedback_zip_builder);
   glic::mojom::AdditionalContextPtr CreateAdditionalContext(
       CapturedRegions regions);
 
@@ -282,12 +298,10 @@ class SelectionOverlayController
     mojo::Receiver<selection::SelectionOverlayPageHandler> receiver;
     mojo::Remote<selection::SelectionOverlayPage> page;
 
-    // Legacy IPC that's used to signal the web client any browser side errors,
-    // and used to dismiss the overlay from the web client. Only bound if the
-    // overlay is invoked from the web client (web client UI, keyboard
-    // shortcut). There are other invocations from outside the web client.
-    // Don't use it to tell who started the session; that's `owner`.
-    // TODO(b/452032491): Remove this once the old codepath is no longer used.
+    // The web client's end of a session it owns (`owner == kPanel`): errors
+    // go to it, and the overlay closes when the client drops it. Not bound
+    // for a session the page started, until the panel takes that session
+    // over. Use `owner`, not this, to tell the two apart.
     mojo::Remote<mojom::CaptureRegionObserver> capture_region_observer;
 
     // Who started the session. Set by the entry point; a session the panel
@@ -297,8 +311,9 @@ class SelectionOverlayController
       // from the hotkey, context menu or selection chip while the side panel
       // is closed. Handing off to Glic closes the overlay.
       kDirect,
-      // Started by the side panel's web client through `CaptureRegion()`.
-      // The overlay stays up after a hand-off, next to the panel.
+      // Started by the side panel's web client through `CaptureRegion()`, or
+      // handed to it when the panel opened mid-session. The overlay stays up
+      // after a hand-off, next to the panel.
       kPanel,
     };
     Owner owner = Owner::kDirect;
@@ -317,6 +332,7 @@ class SelectionOverlayController
     // rendered on top of `initial_rgb_screenshot`.
     base::flat_map<base::UnguessableToken, SelectedRegionData> selected_regions;
     std::optional<base::UnguessableToken> active_region_id;
+    ::selection::FeedbackZipBuilder feedback_zip_builder;
     base::OneShotTimer surrounding_text_timer;
     mojo::Remote<selection::SuggestedActionsListener>
         suggested_actions_listener;
@@ -324,6 +340,8 @@ class SelectionOverlayController
     // Subscription for `OverlayBaseController::overlay_web_view_` taking focus.
     // Scoped to the lifetime of that WebView.
     base::CallbackListSubscription overlay_web_view_focus_subscription;
+    // The entry point that started this Smart Selection session.
+    std::optional<::selection::EntryPoint> entry_point;
     std::optional<CloseReason> close_reason;
     // Subscription to the active tab changes of the window that hosts `tab_`.
     base::CallbackListSubscription active_tab_subscription;

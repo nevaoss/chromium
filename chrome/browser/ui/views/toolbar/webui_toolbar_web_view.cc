@@ -63,6 +63,7 @@
 #include "chrome/browser/ui/waap/initial_web_ui_manager.h"
 #include "chrome/browser/ui/waap/initial_webui_metrics_dispatcher.h"
 #include "chrome/browser/ui/waap/initial_webui_window_metrics_manager.h"
+#include "chrome/browser/ui/webui/top_chrome/top_chrome_webui_profile.h"
 #include "chrome/browser/ui/webui/webui_embedding_context.h"
 #include "chrome/browser/ui/webui/webui_toolbar/adapters/browser_controls_adapter_impl.h"
 #include "chrome/browser/ui/webui/webui_toolbar/adapters/toolbar_state_fetcher_impl.h"
@@ -101,7 +102,7 @@
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/base/mojom/menu_source_type.mojom.h"
-#include "ui/base/window_open_disposition.h"
+#include "ui/base/mojom/window_open_disposition.mojom-shared.h"
 #include "ui/display/screen.h"
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/rect_conversions.h"
@@ -218,6 +219,10 @@ class WebUIToolbarInternalWebView : public views::WebView {
             web_contents());
     drag_state->set_drag_originated_from_renderer(did_originate_from_renderer);
     drag_state->set_drag_has_javascript_url(has_javascript_url);
+    drag_state->set_drag_url(
+        drop_data.url_infos.empty()
+            ? std::nullopt
+            : std::make_optional(drop_data.url_infos.front().url));
   }
 
   void PreHandleDragExit() override { ClearCachedDraggedFile(); }
@@ -415,7 +420,7 @@ WebUIToolbarWebView::WebUIToolbarWebView(
   SetLayoutManager(std::make_unique<views::FillLayout>());
 
   auto web_view = std::make_unique<WebUIToolbarInternalWebView>(
-      browser->GetProfile(), this);
+      &webui::GetProfileForTopChromeWebUIContents(browser->GetProfile()), this);
   std::unique_ptr<content::WebContents> pre_created_contents;
 
   if (auto* manager = InitialWebUIManager::From(browser)) {
@@ -625,6 +630,9 @@ void WebUIToolbarWebView::OnThemeChanged() {
   }
   extensions_container_.OnThemeChanged();
   icon_table_.OnThemeChanged();
+  if (icon_table_.HasPendingUpdates()) {
+    PostPushToolbarState();
+  }
 }
 
 gfx::Size WebUIToolbarWebView::GetMinimumSize() const {
@@ -655,6 +663,10 @@ void WebUIToolbarWebView::OnBlur() {
   // restored around widget activation, or around native focus changes on
   // Mac), so whether the request is stale is decided in `OnWillChangeFocus()`
   // and `MaybeFlushPendingFocusRequest()`.
+
+  // Clear C++-cached sub-control focus state synchronously when the hosting
+  // View loses focus rather than waiting for an async WebUI focusout IPC.
+  app_menu_control_.SetFocused(false);
   if (location_bar_) {
     location_bar_->OnBlur();
   }
@@ -943,6 +955,9 @@ void WebUIToolbarWebView::SetAvatarButtonIPHPromoShowing(bool showing) {
 }
 
 void WebUIToolbarWebView::OnAppMenuFocusChanged(bool focused) {
+  if (focused && (!web_view_ || !web_view_->HasFocus())) {
+    return;
+  }
   app_menu_control_.SetFocused(focused);
 }
 
@@ -1323,10 +1338,12 @@ void WebUIToolbarWebView::OverflowButtonClicked(
   // For better or for worse, ignoring modifiers and instead doing everything in
   // the current tab matches the Views overflow menu behavior.
   if (identifier == kToolbarForwardButtonElementId) {
-    browser_controls_adapter_->Forward(WindowOpenDisposition::kCurrentTab);
+    browser_controls_adapter_->Forward(
+        ui::mojom::WindowOpenDisposition::kCurrentTab);
     return;
   } else if (identifier == kToolbarHomeButtonElementId) {
-    browser_controls_adapter_->NavigateHome(WindowOpenDisposition::kCurrentTab);
+    browser_controls_adapter_->NavigateHome(
+        ui::mojom::WindowOpenDisposition::kCurrentTab);
     return;
   } else if (identifier == kToolbarSplitTabsToolbarButtonElementId) {
     split_tabs_control_.HandleContextMenuOverflowClick();
@@ -1548,7 +1565,7 @@ void WebUIToolbarWebView::OnHomeButtonDropText(const std::string& text) {
 
 void WebUIToolbarWebView::OnToolbarDropFile(const gfx::PointF& drop_position) {
   if (std::optional<GURL> url = web_view_->ConsumeDroppedUrl(drop_position)) {
-    browser_->OpenGURL(*url, WindowOpenDisposition::kCurrentTab);
+    browser_->OpenGURL(*url, ui::mojom::WindowOpenDisposition::kCurrentTab);
   }
 }
 

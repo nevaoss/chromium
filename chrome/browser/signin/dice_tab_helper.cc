@@ -21,10 +21,9 @@
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
 #include "chrome/browser/ui/browser_window/public/profile_browser_collection.h"
+#include "chrome/browser/ui/signin/signin_view_controller.h"
 #include "chrome/browser/ui/webui/signin/history_sync_optin_service.h"
 #include "chrome/browser/ui/webui/signin/history_sync_optin_service_factory.h"
-#include "chrome/browser/ui/webui/signin/login_ui_service.h"
-#include "chrome/browser/ui/webui/signin/login_ui_service_factory.h"
 #include "components/signin/public/base/signin_metrics.h"
 #include "components/signin/public/base/signin_switches.h"
 #include "components/signin/public/identity_manager/account_info.h"
@@ -111,8 +110,7 @@ DiceTabHelper::GetShowSigninErrorCallbackForBrowser() {
     if (!browser) {
       return;
     }
-    LoginUIServiceFactory::GetForProfile(profile)->DisplayLoginResult(*browser,
-                                                                      error);
+    SigninViewController::From(browser)->ShowModalSigninErrorDialog(error);
   });
 }
 
@@ -152,8 +150,9 @@ void DiceTabHelper::InitializeSigninFlow(
     OnSigninHeaderReceived on_signin_header_received_callback,
     ShowSigninErrorCallback show_signin_error_callback) {
   CHECK(signin_url.is_valid(), base::NotFatalUntil::M162);
-  CHECK(state_->signin_url.is_empty() || state_->signin_url == signin_url,
-        base::NotFatalUntil::M162);
+  // TODO(crbug.com/578357164): CHECK-exclusion: Convert to a CHECK once we are
+  // confident it won't be triggered.
+  DCHECK(state_->signin_url.is_empty() || state_->signin_url == signin_url);
 
   Reset();
   state_->redirect_url = redirect_url;

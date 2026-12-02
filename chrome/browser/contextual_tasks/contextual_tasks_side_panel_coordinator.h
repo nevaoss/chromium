@@ -6,6 +6,7 @@
 #define CHROME_BROWSER_CONTEXTUAL_TASKS_CONTEXTUAL_TASKS_SIDE_PANEL_COORDINATOR_H_
 
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 
@@ -13,11 +14,13 @@
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/observer_list.h"
+#include "base/scoped_observation.h"
 #include "build/build_config.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_panel_controller.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_panel_host.h"
 #include "chrome/browser/tab_list/tab_list_interface_observer.h"
 #include "components/sessions/core/session_id.h"
+#include "components/signin/public/identity_manager/identity_manager.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/web_contents_observer.h"
 #include "extensions/buildflags/buildflags.h"
@@ -26,7 +29,6 @@
 #include "url/gurl.h"
 
 #if !BUILDFLAG(IS_ANDROID)
-#include "base/scoped_observation.h"
 #include "chrome/browser/themes/theme_service_observer.h"
 #include "chrome/browser/ui/views/bubble/webui_bubble_reopen_suppressor.h"
 #include "ui/native_theme/native_theme_observer.h"
@@ -84,6 +86,7 @@ class ContextualTasksSidePanelCoordinator
     : public ContextualTasksPanelController,
       public ContextualTasksPanelHost::Observer,
       public TabListInterfaceObserver,
+      public signin::IdentityManager::Observer,
       content::WebContentsObserver
 #if !BUILDFLAG(IS_ANDROID)
     ,
@@ -112,6 +115,10 @@ class ContextualTasksSidePanelCoordinator
     // Whether the panel is open.
     bool is_open;
 
+    // Whether this cache item has an active open session whose link click count
+    // has not yet been recorded.
+    bool has_open_session = false;
+
     // The time when the WebContents becomes inactive.
     base::TimeTicks last_active_time_ticks;
 
@@ -133,6 +140,10 @@ class ContextualTasksSidePanelCoordinator
     // Whether the time to handshake complete metric has been recorded for this
     // open session.
     bool time_to_handshake_complete_recorded = false;
+
+    // Number of links clicked in this task's panel during the current open
+    // session.
+    size_t link_click_count = 0;
 
     // Observer for the embedded WebContents in the side panel.
     std::unique_ptr<SidePanelWebContentsObserver> web_contents_observer;
@@ -173,10 +184,11 @@ class ContextualTasksSidePanelCoordinator
                 std::nullopt) override;
   void Close() override;
   void OpenInZeroState() override;
+  void OpenUrlInNewTab(const GURL& url) override;
   bool MoveActiveTabToNewThreadIfShared() override;
   std::map<std::string, std::string> GetTabRestoreData(
       tabs::TabInterface* tab) const override;
-  void ShareTabsWithActiveOrNewThread(
+  void ShareTabsWithNewThread(
       const std::vector<tabs::TabHandle>& tab_handles) override;
   void ShareTabsWithExistingThread(
       const base::Uuid& task_id,
@@ -190,10 +202,13 @@ class ContextualTasksSidePanelCoordinator
   ContextualTasksPanelController::EntrySource GetActiveEntrySource()
       const override;
   bool IsOnboardingTooltipVisible() const override;
+  void SetErrorPageVisible(bool visible) override;
+  bool IsErrorPageVisible() const override;
   std::optional<tabs::TabHandle> GetAutoSuggestedTabHandle() override;
   void OnTaskChanged(content::WebContents* web_contents,
                      base::Uuid task_id) override;
   void OnAiInteraction() override;
+  void OnLinkClicked() override;
   void SetPendingTaskForTab(tabs::TabInterface* tab,
                             const base::Uuid& task_id) override;
   content::WebContents* GetActiveWebContents() const override;
@@ -259,6 +274,13 @@ class ContextualTasksSidePanelCoordinator
                     tabs::TabInterface* tab,
                     TabRemovedReason removed_reason) override;
 
+  // signin::IdentityManager::Observer:
+  void OnAccountsInCookieUpdated(
+      const signin::AccountsInCookieJarInfo& accounts_in_cookie_jar_info,
+      const GoogleServiceAuthError& error) override;
+  void OnIdentityManagerShutdown(
+      signin::IdentityManager* identity_manager) override;
+
 #if !BUILDFLAG(IS_ANDROID)
   // ThemeServiceObserver:
   void OnThemeChanged() override;
@@ -290,6 +312,10 @@ class ContextualTasksSidePanelCoordinator
   // Returns the task associated with the active side panel without
   // mutating pending task state.
   std::optional<ContextualTask> GetCurrentTask() const;
+
+  // Returns whether `task` is a new UI service task waiting to display the
+  // protected page error scrim.
+  bool IsPendingErrorPageTask(const ContextualTask* task) const;
 
   // Clean up unused WebContents.
   void CleanUpUnusedWebContents() override;
@@ -474,6 +500,10 @@ class ContextualTasksSidePanelCoordinator
   bool in_cobrowsing_session_ = false;
   bool is_opening_in_zero_state_ = false;
 
+  // Whether `OpenUrlInNewTab()` is opening a tab for the panel's own UI, so
+  // `OnTabAdded()` doesn't treat it as a link opened from the active tab.
+  bool is_opening_tab_from_panel_ui_ = false;
+
   // When true, PrimaryPageChanged() will not auto-hide the panel on a
   // contextual tasks URL navigation. Set only by interactive tests that drive
   // in-panel webview navigation.
@@ -483,6 +513,10 @@ class ContextualTasksSidePanelCoordinator
   // is being closed so that it can be logged.
   std::optional<ContextualTasksPanelController::EntrySource>
       closing_entry_source_;
+
+  // Used to save whether a link was clicked in the task's panel during the open
+  // session when the panel is being closed so that it can be logged.
+  std::optional<bool> closing_had_link_click_;
 
   // Tabs on which the panel was closed while the tab stays associated with its
   // task, so that the panel stays open on other tabs of the same task. Only
@@ -520,6 +554,18 @@ class ContextualTasksSidePanelCoordinator
   void OnSeeExtensionsClicked();
   std::unique_ptr<ContextualTasksExtensionsContainer> extensions_container_;
 #endif
+
+  // Moves cached side panel `WebContents` to new tasks in zero state after the
+  // user signs out of Google on the web, so they no longer show or restore
+  // content from the signed-out account.
+  void ResetWebContentsToZeroStateAfterWebSignOut();
+
+  // Whether the user was signed in to at least one Google account on the web
+  // the last time the cookie jar was observed.
+  bool is_signed_in_to_web_ = false;
+  base::ScopedObservation<signin::IdentityManager,
+                          signin::IdentityManager::Observer>
+      identity_manager_observation_{this};
 
 #if !BUILDFLAG(IS_ANDROID)
   // Refreshes cached side panel `WebContents` when the profile's effective dark

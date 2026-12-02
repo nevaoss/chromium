@@ -316,7 +316,7 @@ if (_is_default_toolchain) {
       "//base:virtual_document_path_java",
       "//base/version_info/android:version_constants_java",
       "//cc:cc_java",
-      "//cc/mojom:mojom_java",
+      "//cc/mojom:android_mojo_bindings_java",
       "//chrome/android/features/keyboard_accessory:public_java",
       "//chrome/android/features/tab_ui:java_resources",
       "//chrome/android/features/tab_ui/public:java",
@@ -471,6 +471,7 @@ if (_is_default_toolchain) {
       "//chrome/browser/preferences:pref_service_java",
       "//chrome/browser/prefetch/android:java",
       "//chrome/browser/preloading/android:java",
+      "//chrome/browser/printing/android:java",
       "//chrome/browser/privacy:java",
       "//chrome/browser/privacy:privacy_settings_java",
       "//chrome/browser/privacy_guide/android:java",
@@ -835,12 +836,11 @@ if (_is_default_toolchain) {
       "//third_party/androidx:androidx_viewpager2_viewpager2_java",
       "//third_party/androidx:androidx_viewpager_viewpager_java",
       "//third_party/androidx:androidx_window_window_java",
+      "//third_party/androidx/local_modifications/window:window_util_java",
       "//third_party/blink/public:blink_headers_java",
       "//third_party/blink/public/common:common_java",
       "//third_party/blink/public/mojom:android_mojo_bindings_java",
       "//third_party/blink/public/mojom:authenticator_mojo_bindings_java",
-      "//third_party/blink/public/mojom:mojom_core_java",
-      "//third_party/blink/public/mojom:mojom_platform_java",
       "//third_party/jni_zero:jni_zero_java",
       "//third_party/metrics_proto:metrics_proto_java",
       "//ui/accessibility:ax_base_java",
@@ -921,11 +921,11 @@ if (_is_default_toolchain) {
       sources += [
         "java/src/org/chromium/chrome/browser/printing/ChromeThinWebViewPrintingController.java",
         "java/src/org/chromium/chrome/browser/printing/PrintHelper.java",
+        "java/src/org/chromium/chrome/browser/printing/PrintingDelegateImpl.java",
         "java/src/org/chromium/chrome/browser/printing/TabPrinter.java",
         "java/src/org/chromium/chrome/browser/printing/WebContentsPrinter.java",
       ]
       deps += [
-        "//base:supplier_java",
         "//components/thin_webview/internal:internal_java",
         "//printing:printing_java",
       ]
@@ -1069,10 +1069,6 @@ if (_is_default_toolchain) {
       "//chrome/browser/notifications/notification_platform_bridge_android.cc",
       "//chrome/browser/prefs/session_startup_pref.h",
     ]
-  }
-
-  java_cpp_enum("chrome_vr_android_java_enums_srcjar") {
-    sources = [ "//chrome/browser/vr/ui_test_input.h" ]
   }
 
   proto_java_library("usage_stats_proto_java") {
@@ -2650,8 +2646,8 @@ if (_is_default_toolchain) {
       webview_basename = "SystemWebView64.minimal.apks"
     }
 
-    # Used by android-desktop-*-binary-size and diagnose_bloat.py.
-    # android-binary-size builds only chrome_public_minimal_apks for 64-bit.
+    # For use with "diagnose_bloat.py --target". The binary size trybots build
+    # only chrome_public_minimal_apks for 64-bit.
     group("chrome_and_webview_64_minimal_apks") {
       deps = [
         ":chrome_public_minimal_apks",
@@ -2678,13 +2674,6 @@ if (_is_default_toolchain) {
         ":chrome_public_32_minimal_apks",
         "//android_webview:system_webview_32_minimal_apks",
       ]
-    }
-
-    android_resource_sizes_test("resource_sizes_chrome_and_webview") {
-      apk_name = "ChromeAndWebView"
-      chrome_path = "$root_build_dir/apks/$_chrome_32_basename"
-      webview_path = "$root_build_dir/apks/$_webview_32_basename"
-      data_deps = [ ":chrome_and_webview_32_minimal_apks" ]
     }
 
     android_size_bot_config("resource_size_config") {
@@ -2731,6 +2720,31 @@ if (_is_default_toolchain) {
         "lib.unstripped/libchrome.so",
       ]
       supersize_input_file = "apks/Chrome64.ssargs"
+    }
+  }
+
+  if (is_official_build && is_desktop_android) {
+    # Desktop devices are 64-bit only, so android-desktop-*-binary-size
+    # measures only 64-bit Chrome (including Java).
+    write_ssargs("ssargs_chrome_desktop") {
+      ssargs_path = "$root_build_dir/apks/ChromeDesktop.ssargs"
+      abi_filter = android_app_abi
+      chrome_basename = "ChromePublic.minimal.apks"
+    }
+
+    android_size_bot_config("desktop_resource_size_config") {
+      name = "ChromeDesktop"
+      mapping_files = [ "apks/ChromePublic.aab.mapping" ]
+      archive_files = mapping_files + [
+                        "apks/ChromePublic.minimal.apks",
+                        "apks/ChromePublic.aab.R.txt",
+                        "lib.unstripped/libchrome.so",
+                      ]
+      to_resource_sizes_py = {
+        apk_name = "apks/ChromeDesktop"
+        chrome = "apks/ChromePublic.minimal.apks"
+      }
+      supersize_input_file = "apks/ChromeDesktop.ssargs"
     }
   }
 
@@ -2839,7 +2853,6 @@ if (_is_default_toolchain) {
       "java/src/org/chromium/chrome/browser/feedback/ScreenshotTask.java",
       "java/src/org/chromium/chrome/browser/firstrun/FirstRunUtils.java",
       "java/src/org/chromium/chrome/browser/flags/BadFlagsSnackbarManager.java",
-      "java/src/org/chromium/chrome/browser/gesturenav/GestureNavigationUtils.java",
       "java/src/org/chromium/chrome/browser/gesturenav/OverscrollSceneLayer.java",
       "java/src/org/chromium/chrome/browser/history/BrowsingHistoryBridge.java",
       "java/src/org/chromium/chrome/browser/history/HistoryDeletionBridge.java",
@@ -2893,8 +2906,6 @@ if (_is_default_toolchain) {
       "java/src/org/chromium/chrome/browser/permissions/PermissionUpdateRequester.java",
       "java/src/org/chromium/chrome/browser/policy/PolicyAuditor.java",
       "java/src/org/chromium/chrome/browser/policy/PolicyAuditorBridge.java",
-      "java/src/org/chromium/chrome/browser/printing/TabPrinter.java",
-      "java/src/org/chromium/chrome/browser/printing/WebContentsPrinter.java",
       "java/src/org/chromium/chrome/browser/privacy/settings/PrivacyPreferencesManagerImpl.java",
       "java/src/org/chromium/chrome/browser/push_messaging/PushMessagingServiceObserver.java",
       "java/src/org/chromium/chrome/browser/recent_tabs/RecentTabsPagePrefs.java",
@@ -2910,6 +2921,7 @@ if (_is_default_toolchain) {
       "java/src/org/chromium/chrome/browser/safe_browsing/SafeBrowsingSuspiciousSiteDialogBridge.java",
       "java/src/org/chromium/chrome/browser/segmentation_platform/ContextualPageActionController.java",
       "java/src/org/chromium/chrome/browser/sharing/sms_fetcher/SmsFetcherMessageHandler.java",
+      "java/src/org/chromium/chrome/browser/shortcuts/BrowserCommandDelegate.java",
       "java/src/org/chromium/chrome/browser/signin/SigninBridge.java",
       "java/src/org/chromium/chrome/browser/site_settings/ChromeSiteSettingsDelegate.java",
       "java/src/org/chromium/chrome/browser/status_indicator/StatusIndicatorSceneLayer.java",
@@ -2942,6 +2954,13 @@ if (_is_default_toolchain) {
       "java/src/org/chromium/chrome/browser/webapps/WebappRegistry.java",
       "java/src/org/chromium/chrome/browser/xr/scenecore/XrModuleBridge.java",
     ]
+
+    if (enable_printing) {
+      sources += [
+        "java/src/org/chromium/chrome/browser/printing/TabPrinter.java",
+        "java/src/org/chromium/chrome/browser/printing/WebContentsPrinter.java",
+      ]
+    }
 
     if (enable_screen_capture) {
       sources += [
