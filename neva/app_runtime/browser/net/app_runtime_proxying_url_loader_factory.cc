@@ -343,6 +343,14 @@ void AppRuntimeProxyingURLLoaderFactory::InProgressRequest::OnLoaderCreated(
   }
 }
 
+void AppRuntimeProxyingURLLoaderFactory::InProgressRequest::
+    OnLoaderFailedWithRemoteEndpoint(const net::IPEndPoint& remote_endpoint) {
+  if (info_.has_value() && info_->response_ip.empty() &&
+      !remote_endpoint.address().empty()) {
+    info_->response_ip = remote_endpoint.ToStringWithoutPort();
+  }
+}
+
 void AppRuntimeProxyingURLLoaderFactory::InProgressRequest::OnBeforeSendHeaders(
     const GURL& request_url,
     const net::HttpRequestHeaders& headers,
@@ -870,6 +878,19 @@ void AppRuntimeProxyingURLLoaderFactory::OnLoaderForCorsPreflightCreated(
 
   result.first->second->OnLoaderCreated(std::move(receiver));
   result.first->second->Restart();
+}
+
+void AppRuntimeProxyingURLLoaderFactory::OnLoaderFailedWithRemoteEndpoint(
+    int32_t request_id,
+    const net::IPEndPoint& remote_endpoint) {
+  auto it = network_request_id_to_web_request_id_.find(request_id);
+  if (it == network_request_id_to_web_request_id_.end())
+    return;
+
+  auto request_it = requests_.find(it->second);
+  if (request_it != requests_.end()) {
+    request_it->second->OnLoaderFailedWithRemoteEndpoint(remote_endpoint);
+  }
 }
 
 AppRuntimeProxyingURLLoaderFactory::~AppRuntimeProxyingURLLoaderFactory()
