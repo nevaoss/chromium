@@ -78,7 +78,9 @@ void ExtensionActionAPI::DispatchExtensionActionClicked(
   extensions::events::HistogramValue histogram_value =
       extensions::events::UNKNOWN;
   auto event = std::make_unique<extensions::Event>(
-      histogram_value, "action.onClicked", std::move(args), browser_context_);
+      histogram_value, "action.onClicked",
+      base::MakeRefCounted<extensions::EventArgs>(std::move(args)),
+      browser_context_);
   event->user_gesture = extensions::EventRouter::UserGestureState::kEnabled;
   extensions::EventRouter::Get(browser_context_)
       ->DispatchEventToExtension(extension_id, std::move(event));
