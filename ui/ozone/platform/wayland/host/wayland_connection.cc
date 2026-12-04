@@ -535,12 +535,8 @@ void WaylandConnection::CreateDataObjectsIfReady() {
   if (data_device_manager_ && seat()) {
 #else   // BUILDFLAG(IS_NEVA_APPRUNTIME)
   if (data_device_manager_ && seat_) {
-<<<<<<< HEAD
 #endif  // !BUILDFLAG(IS_NEVA_APPRUNTIME)
-    DCHECK(!data_drag_controller_);
-=======
     CHECK(!data_drag_controller_, base::NotFatalUntil::M163);
->>>>>>> 159.0.8144.0~1
     data_drag_controller_ = std::make_unique<WaylandDataDragController>(
         this, data_device_manager_.get(), event_source(), event_source());
 
