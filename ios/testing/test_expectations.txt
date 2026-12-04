@@ -30,9 +30,25 @@
 #   - Sanitizer: ASan
 #   - Platform: Catalyst
 #
-# Expectations: Failure, Pass, Skip, Crash
-# (Multiple expectations can be combined, e.g., [ Pass Failure ] denotes a flaky
-# test that sometimes passes and sometimes fails.)
+# Expectations: Failure, Pass, Crash, Skip
+#
+# - [ Failure ]: The test runs and fails 100% of the time. This is a strict
+#   expectation: if the test ever passes, the run is reported as a failure
+#   ("unmet test expectation"), which prompts the gardener to remove the entry.
+#   Because of this, scoped [ Failure ] entries are self-cleaning and preferred
+#   over [ Pass Failure ] whenever the failure is deterministic.
+# - [ Pass Failure ]: The test is flaky; it passes and fails intermittently on
+#   the SAME configuration. Do not use this for a test that fails reliably on
+#   one configuration and passes reliably on others. Always scope flaky
+#   expectations with tags to the configurations where the flakiness was
+#   actually observed (e.g. [ iPad Simulator ] ... [ Pass Failure ]) to keep
+#   the other configurations reporting.
+# - [ Crash ]: The test crashes 100% of the time (uncaught exception or app
+#   crash). Combine with Pass and/or Failure for intermittent crashes
+#   (e.g. [ Pass Crash ], [ Pass Failure Crash ]).
+# - [ Skip ]: The test is not run at all. Reserve this for tests that hang,
+#   time out, or consume excessive resources. Skip takes precedence over any
+#   other expectation on the same line.
 #
 # Examples:
 # crbug.com/123456 [ iOS26 Simulator Debug ] MyTestCase/testAppStoreSearch [ Failure ]
@@ -44,6 +60,9 @@
 # crbug.com/234567 [ iPhone16,1 ASan ] CrashingTestCase/testMethod [ Crash ]
 #     -> Expects CrashingTestCase/testMethod to crash every time on ASAN builds running on
 #        iPhone16,1 (iPhone 15 Pro) devices and simulators.
+# crbug.com/345678 [ Device ] HangingTestCase/testMethod [ Skip ]
+#     -> Never runs HangingTestCase/testMethod on physical devices (e.g. because it hangs
+#        until the test runner times out).
 #
 
 # Smoke test to verify expectations functionality. Do not remove.
@@ -118,6 +137,40 @@ crbug.com/435140688 [ Device ] SupervisedUserWithParentalControlsTestCase/testSu
 crbug.com/435140688 [ Device ] SupervisedUserWithParentalControlsTestCase/testSupervisedUserWithOnlyAllowCertainSitesFilteringIsBlockedOnFilterChange [ Pass Failure ]
 crbug.com/435140688 [ Device ] SupervisedUserWithParentalControlsTestCase/testSupervisedUserWithAllowAllSitesFilteringIsUnblockedOnFilterChange [ Pass Failure ]
 crbug.com/435140688 [ Device ] SupervisedUserWithParentalControlsTestCase/testSupervisedUserInterstitialOnLocalApprovalRequestFromWaitingScreen [ Pass Failure ]
+
+# Migrated from in-source test disable annotations: autofill.
+crbug.com/427699033 [ iOS26 iOS27 iPad Device ] FormInputAccessoryEGTest/testManualFillButtonTitleIsHiddenInCompactMode [ Pass Failure ]
+crbug.com/427699033 [ iOS26 iOS27 iPad Simulator ] FormInputAccessoryEGTest/testManualFillButtonTitleIsHiddenInCompactMode [ Failure ]
+# Can't be tested until HTTPS tests are possible.
+crbug.com/41428751 [ Device ] CreditCardViewControllerTestCase/testCreditCardServerNumberRequiresCVC [ Pass Failure ]
+crbug.com/41428751 [ Simulator ] CreditCardViewControllerTestCase/testCreditCardServerNumberRequiresCVC [ Failure ]
+crbug.com/40250530 CreditCardViewControllerTestCase/testTappingKeyboardDismissCreditCardControllerPopOver [ Pass Failure ]
+crbug.com/40776865 [ Simulator ] FallbackCoordinatorTestCase/testOpeningIncognitoTabsDoNotLeak [ Pass Failure ]
+crbug.com/41428686 [ iPad Device ] PasswordViewControllerTestCase/testTappingKeyboardDismissPasswordControllerPopOver [ Pass Failure ]
+crbug.com/41428686 [ iPad Simulator ] PasswordViewControllerTestCase/testTappingKeyboardDismissPasswordControllerPopOver [ Failure ]
+crbug.com/371189341 [ Device ] PasswordViewControllerTestCase/testPasswordGenerationFallbackSignedInPasswordsDisabled [ Pass Failure ]
+crbug.com/371189341 [ Device ] PasswordViewControllerTestCase/testPasswordGenerationFallbackSignedInEncryptionError [ Pass Failure ]
+crbug.com/444085918 PaymentsSuggestionBottomSheetEGTest/testOpenPaymentsBottomSheetUseCreditCard [ Pass Failure ]
+crbug.com/444085918 PaymentsSuggestionBottomSheetWithNewBlurEGTest/testOpenPaymentsBottomSheetUseCreditCard [ Pass Failure ]
+crbug.com/444033658 PaymentsSuggestionBottomSheetEGTest/testOpenPaymentsBottomSheetUseCreditCardWithNewBlur [ Pass Failure ]
+crbug.com/444033658 PaymentsSuggestionBottomSheetWithNewBlurEGTest/testOpenPaymentsBottomSheetUseCreditCardWithNewBlur [ Pass Failure ]
+crbug.com/415030578 PaymentsSuggestionBottomSheetEGTest/testAcceptedSuggestionIndexLogged [ Pass Failure ]
+crbug.com/415030578 PaymentsSuggestionBottomSheetWithNewBlurEGTest/testAcceptedSuggestionIndexLogged [ Pass Failure ]
+crbug.com/483995503 PaymentsSuggestionBottomSheetEGTest/testPaymentsBottomSheetNotShownAfterFieldTypeChanges [ Pass Failure ]
+crbug.com/483995503 PaymentsSuggestionBottomSheetWithNewBlurEGTest/testPaymentsBottomSheetNotShownAfterFieldTypeChanges [ Pass Failure ]
+crbug.com/553394296 PaymentsSuggestionBottomSheetEGTest/testPaymentsBottomSheetDismissesOnCrossDocumentNavigation [ Pass Failure ]
+crbug.com/553394296 PaymentsSuggestionBottomSheetWithNewBlurEGTest/testPaymentsBottomSheetDismissesOnCrossDocumentNavigation [ Pass Failure ]
+# Crashes the test runner: registers the default handlers a second time.
+crbug.com/477508948 SaveCardInfobarEGTest/testOfferUpstream_FullData_PaymentsAccepts_Xframe [ Skip ]
+crbug.com/477508948 SaveCardInfobarEGTest/testUserData_LocalSave_UserAccepts_Xframe [ Skip ]
+crbug.com/507579591 SaveCardInfobarEGTest/testNotOfferLocalSave_MaxStrikesReached [ Pass Failure ]
+crbug.com/440644620 SaveCardInfobarEGTest/testInfobarWithoutBadge [ Pass Failure ]
+crbug.com/428189566 SaveProfileEGTest/testSubmissionCountReporting_ScheduledTask [ Skip ]
+crbug.com/40157443 [ iPad ] AutofillAddCreditCardTestCase/testCancelButtonDismissesScreen [ Pass Failure ]
+crbug.com/40157443 [ iPad ] AutofillAddCreditCardTestCase/testAddButtonOnValidNumber [ Pass Failure ]
+crbug.com/451607065 [ Device ] AutofillCvcStorageSettingsTestCase/testDeleteActionsAreRecorded [ Pass Failure ]
+crbug.com/576277206 [ iOS26 iPad Simulator ] AutofillCvcStorageSettingsTestCase/testDeleteActionsAreRecorded [ Pass Failure ]
+crbug.com/485239638 [ Device ] AutofillCreditCardSettingsTestCase/testServerCardViewSkipsMandatoryReauth [ Pass Failure ]
 
 # Gardening surpression 2026-07-09
 crbug.com/533057223 [ iPad ] SigninCoordinatorTestCase/testSyncOnWhenPassphraseIntroducedAfterSignIn [ Pass Failure ]
@@ -198,7 +251,7 @@ crbug.com/493866369 [ Device ] SendTabToSelfCoordinatorTestCase/testShareTabViaD
 crbug.com/493866369 [ Device ] SendTabToSelfCoordinatorTestCase/testShareTabViaDirectTargetInShareSheetAndVerifySuccessSnackbar [ Pass Failure ]
 
 # Gardening suppression 2026-09-21
-crbug.com/564394196 GeminiContainerTestCase/testOpenAppsActivityFromToolbar [ Failure ]
+crbug.com/564394196 GeminiContainerTestCase/testOpenAppsActivityFromToolbar [ Pass Failure ]
 
 # Gardening suppression 2026-09-22
 crbug.com/564394196 GeminiCopresenceTestCase/testOpenSettingsFromToolbar [ Pass Failure ]
@@ -239,7 +292,6 @@ crbug.com/567546565 [ Device ] WindowOpenByDOMTestCase/testLinkWithBlankTargetMu
 # Gardening suppression 2026-10-01
 crbug.com/538053103 SendTabToSelfCoordinatorAutoOpenTestCase/testTabCardLabelPersistsAcrossRelaunch [ Pass Failure ]
 crbug.com/557196796 [ Simulator ] FileUploadPanelTestCase/testDriveFilePickerFromContextMenu [ Pass Failure ]
-crbug.com/556653764 [ Simulator ] HistoryUITestCase/testContextMenuRepeatedShare [ Pass Failure ]
 crbug.com/568359962 [ iPhone Simulator ] AdaptiveToolbarBottomOmniboxTestCase/testTapLocationBarAboveTheKeyboardForVoiceOver [ Pass Failure ]
 crbug.com/568360510 [ iPad Simulator ] ContentSuggestionsTestCase/testMagicStackCompactedSetUpListCompleteAllItems [ Pass Failure ]
 crbug.com/568360452 [ iPad Simulator ] PasswordManagerDetailsTestCase/testShowHidePassword [ Pass Failure ]
@@ -275,7 +327,6 @@ crbug.com/572663884 [ Device ] FullscreenNoBroadcasterTestCase/testShowHeaderOnR
 crbug.com/572663884 [ Device ] FullscreenNoBroadcasterTestCase/testShowHeaderWhenChildTabCloses [ Pass Failure ]
 crbug.com/572663468 [ Device ] PopupMenuTestCase/testTabHistoryMenu [ Pass Failure ]
 crbug.com/572664294 [ Simulator ] AutofillCreditCardSettingsTestCase/testDisableReauthToggle [ Pass Failure ]
-crbug.com/572663823 [ Simulator ] BubblePresenterTestCase/testSendTabToSelfOmniboxIPH [ Pass Failure ]
 
 # Gardening suppression 2026-10-13
 crbug.com/565749273 GeminiAppSwitchingTestCase/testAppSwitchingAISummarizationFloatyInvoked [ Pass Failure ]
@@ -330,3 +381,13 @@ crbug.com/573762988 [ Simulator ] PolicyUIMojoDisabledTestCase/testPolicyPageMan
 crbug.com/581806739 [ Simulator ] FileUploadPanelTestCase/testPhotoPickerMultipleSelection [ Pass Failure ]
 crbug.com/581840364 [ Simulator ] FormInputAccessoryEGTest/testFillCreditCardFieldsOnForm_UserEdited [ Pass Failure ]
 crbug.com/447098101 BlockPopupsTestCase/testSettingsPageWithExceptions [ Pass Failure ]
+crbug.com/572662973 [ iPad Device ] GeminiAppSwitchingTestCase/testAppSwitchingAISummarizationMismatchedAccountSnackbar [ Pass Failure ]
+
+# Gardening suppression 2026-11-05
+crbug.com/582335504 QuickDeleteOtherDataTestCase/testPasswordsAndPasskeysCellRedirection [ Pass Failure Crash ]
+
+crbug.com/441761691 [ iOS27 Simulator ] ContextMenuTestCase/testOpenLinkInNewWindow [ Skip ]
+crbug.com/441761691 [ iOS27 Simulator ] ContextMenuTestCase/testOpenIncognitoLinkInNewWindow [ Skip ]
+
+# Gardening suppression 2026-11-06
+crbug.com/582739898 [ iOS27 iPad Simulator ] RecentTabsTestCase/testContextMenuRepeatedShare [ Skip ]

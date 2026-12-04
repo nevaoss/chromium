@@ -21,6 +21,7 @@
 #include "chrome/common/read_anything/read_anything.mojom-shared.h"
 #include "chrome/common/read_anything/read_anything.mojom.h"
 #include "chrome/common/read_anything/read_anything_util.h"
+#include "chrome/renderer/accessibility/read_anything/read_anything_text_aligner.h"
 #include "services/metrics/public/cpp/ukm_source_id.h"
 #include "ui/accessibility/accessibility_features.h"
 #include "ui/accessibility/ax_event_generator.h"
@@ -88,6 +89,24 @@ class ReadAnythingAppModel {
     kMaxValue = kMainPanelSelection,
   };
   // LINT.ThenChange(//tools/metrics/histograms/metadata/accessibility/enums.xml:ReadAnythingEarlySelection)
+
+  // Whether the WebUI shows something other than the content because of a
+  // translation of the content. Passed to the WebUI as an int.
+  // TODO(crbug.com/564944081): Add a translated state to replace
+  // is_content_translated_, so that this describes the whole translation of the
+  // content.
+  //
+  // LINT.IfChange(ReadAnythingTranslationState)
+  enum class TranslationState {
+    // The content is shown as usual.
+    kNone = 0,
+    // The content is kept behind the loading screen until it's translated.
+    kAwaiting = 1,
+    // The translation failed, so the translation empty state is shown instead
+    // of the untranslated content.
+    kFailed = 2,
+  };
+  // LINT.ThenChange(//chrome/browser/resources/side_panel/read_anything/content/content_controller.ts:ReadAnythingTranslationState)
 
   // Information about content on the original page, used for capturing
   // differences in types of content on the original page and on the distilled
@@ -169,20 +188,6 @@ class ReadAnythingAppModel {
     std::string title;
 
     ui::AXNodeID id;
-  };
-
-  // Represents a segment of text within an AXNode. A distilled Readability
-  // block may be mapped to multiple AXNodes (e.g., a paragraph with a link
-  // inside); each part of that mapping is a MappingSegment.
-  struct MappingSegment {
-    ui::AXNodeID id;
-    // The 0-based start and end character offsets within the *Readability
-    // block's* text content that correspond to this AXNode.
-    int start;
-    int end;
-    // The 0-based character offset within the *AXNode's* own text content where
-    // this segment begins.
-    int ax_node_offset;
   };
 
   // Represents a segment of the flattened |global_ax_tree_text_| and the AXNode
@@ -531,7 +536,7 @@ class ReadAnythingAppModel {
         should_map_rendered_text_to_tree_for_readability;
   }
 
-  const std::vector<std::vector<MappingSegment>>& text_to_ax_map() const {
+  const ReadAnythingTextAligner::TextToAXMap& text_to_ax_map() const {
     return text_to_ax_map_;
   }
 
@@ -544,7 +549,8 @@ class ReadAnythingAppModel {
   // for the WebUI to consume the results of the mapping algorithm. The index
   // corresponds to the index of the block in readability_text_blocks_ and
   // text_to_ax_map_.
-  std::vector<MappingSegment> GetAXMapping(size_t index) const;
+  std::vector<ReadAnythingTextAligner::MappingSegment> GetAXMapping(
+      size_t index) const;
 
   const std::u16string& global_ax_tree_text() const {
     return global_ax_tree_text_;
@@ -785,11 +791,11 @@ class ReadAnythingAppModel {
     is_content_translated_ = is_content_translated;
   }
 
-  // Whether the WebUI should keep content hidden behind the loading screen
-  // until translation completes.
-  bool is_awaiting_translation() const { return is_awaiting_translation_; }
-  void set_is_awaiting_translation(bool is_awaiting_translation) {
-    is_awaiting_translation_ = is_awaiting_translation;
+  // Whether the WebUI keeps the content behind the loading screen or shows the
+  // translation empty state instead of it, because of a translation.
+  TranslationState translation_state() const { return translation_state_; }
+  void set_translation_state(TranslationState translation_state) {
+    translation_state_ = translation_state;
   }
 
   // The UKM source of the page that the active AXTree belongs to, as reported
@@ -867,6 +873,8 @@ class ReadAnythingAppModel {
  private:
   // TODO(crbug.com/513618559): Move text selection mapping algorithm logic
   // into static utility methods / class.
+  using MappingSegment = ReadAnythingTextAligner::MappingSegment;
+
   // An index for searching substrings within the flattened
   // |global_ax_tree_text_|. It uses a Suffix Array to find any string in O(log
   // N) time, where N is the length of the article.
@@ -1084,13 +1092,16 @@ class ReadAnythingAppModel {
   // ReadAnythingUntrustedPageHandler::SendTranslationState()).
   bool is_content_translated_ = false;
 
-  // Whether the WebUI should keep content hidden behind the loading screen
-  // until translation completes. Set when reading mode is opened to translate a
-  // PDF, and cleared once the tab is translated, the translation fails, or
-  // reading mode is hidden. Only changed through
-  // ReadAnythingAppController::SetAwaitingTranslation(), which also notifies
-  // the WebUI.
-  bool is_awaiting_translation_ = false;
+  // kAwaiting when reading mode is opened to translate a PDF, until the tab is
+  // translated or the translation fails. kFailed when the browser reports that
+  // the awaited translation failed, until the content is translated, the user
+  // makes a selection on the page, or a new translation is requested. Reset to
+  // kNone when the page changes or reading mode is closed. Only changed through
+  // ReadAnythingAppController::SetTranslationState(), which also notifies the
+  // WebUI, except in ReadAnythingAppController::OnTranslationStateChanged(),
+  // which sets it directly so that it notifies the WebUI only once, after both
+  // this and `is_content_translated_` are updated.
+  TranslationState translation_state_ = TranslationState::kNone;
 
   // The UKM source of the page that the active AXTree belongs to, as reported
   // by the browser with each new active tree. Several trees can belong to the
@@ -1232,7 +1243,7 @@ class ReadAnythingAppModel {
   //     containing a link).
   //   - If a block fails to map, the entry at that index will be an empty
   //     vector.
-  std::vector<std::vector<MappingSegment>> text_to_ax_map_;
+  ReadAnythingTextAligner::TextToAXMap text_to_ax_map_;
 
   // A contiguous string representation of all leaf text nodes in the original
   // page's AXTree, in reading order. This serves as the global "search space"

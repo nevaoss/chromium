@@ -82,7 +82,6 @@ source_set("impl") {
     "//chrome/browser/affiliations",
     "//chrome/browser/password_manager",
     "//chrome/browser/profiles:profile",
-    "//chrome/browser/sync",
     "//chrome/browser/sync:factories",
     "//chrome/browser/ui:simple_message_box_headers",
     "//chrome/browser/ui/browser_window",
@@ -170,8 +169,8 @@ source_set("impl") {
       "//components/constrained_window",
       "//components/desktop_to_mobile_promos",
       "//components/password_manager/core/browser/features:password_features",
-      "//components/password_manager/core/common/remote_actor:features",
       "//components/tabs:public",
+      "//components/trusted_vault",
     ]
   }
 
@@ -321,12 +320,12 @@ source_set("unit_tests") {
       "//components/password_manager/core/browser/password_store:password_store_interface",
       "//components/password_manager/core/browser/password_store:test_support",
       "//components/password_manager/core/common:features",
-      "//components/password_manager/core/common/remote_actor:features",
       "//components/prefs",
       "//components/signin/public/identity_manager",
       "//components/strings:components_strings",
       "//components/tabs:public",
       "//components/tabs:test_support",
+      "//components/trusted_vault",
       "//components/ukm:test_support",
       "//components/variations:test_support",
       "//content/public/browser",

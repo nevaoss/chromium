@@ -4,12 +4,13 @@
 
 #include "chrome/browser/ui/views/frame/base_tab_strip_region_view.h"
 
+#include <algorithm>
 #include <memory>
 #include <variant>
 
 #include "base/callback_list.h"
 #include "base/metrics/histogram_functions.h"
-#include "base/metrics/user_metrics.h"
+#include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_actions.h"
 #include "chrome/browser/ui/browser_element_identifiers.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_features.h"
@@ -37,6 +38,7 @@
 #include "ui/base/dragdrop/os_exchange_data.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/display/screen.h"
+#include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/view_class_properties.h"
 #include "ui/views/view_utils.h"
 
@@ -95,7 +97,9 @@ void BaseTabStripRegionView::InitializeTabStrip() {
   TabStripModel* tab_strip_model = browser_view_->browser()->GetTabStripModel();
   CHECK(tab_strip_model);
   auto drag_handler = std::make_unique<TabDragHandler>(
-      *tab_strip_model, *root_node_.get(), *this);
+      *tab_strip_model, *root_node_.get(), *this,
+      base::BindRepeating(&BaseTabStripRegionView::GetTabStripDraggableBounds,
+                          base::Unretained(this)));
   drag_handler->SetProperty(views::kViewIgnoredByLayoutKey, true);
   drag_handler_ = drag_handler.get();
 
@@ -468,8 +472,6 @@ std::unique_ptr<views::View> BaseTabStripRegionView::RemoveTabStripView(
 
 void BaseTabStripRegionView::RecordNewTabButtonPressed() {
   new_tab_button_pressed_start_time_ = base::TimeTicks::Now();
-
-  base::RecordAction(base::UserMetricsAction("NewTab_Button"));
 }
 
 void BaseTabStripRegionView::Layout(PassKey) {
@@ -482,13 +484,43 @@ void BaseTabStripRegionView::Layout(PassKey) {
   }
 }
 
+views::View* BaseTabStripRegionView::GetDefaultFocusableChild() {
+  if (tabs::TabInterface* active_tab = tab_strip_model_->GetActiveTab()) {
+    if (views::View* view = GetTabAnchorView(active_tab->GetHandle());
+        view && view->GetViewAccessibility().IsAccessibilityFocusable()) {
+      return view;
+    }
+  }
+  return AccessiblePaneView::GetDefaultFocusableChild();
+}
+
 void BaseTabStripRegionView::OnChildrenAdded(
     const tabs::TabCollectionNodes& handles) {
-  if (new_tab_button_pressed_start_time_.has_value()) {
-    base::UmaHistogramTimes(
-        "TabStrip.TimeToCreateNewTabFromPress",
-        base::TimeTicks::Now() - new_tab_button_pressed_start_time_.value());
-    new_tab_button_pressed_start_time_.reset();
+  const bool has_tab = std::ranges::any_of(handles, [](const auto& handle) {
+    return std::holds_alternative<tabs::TabHandle>(handle);
+  });
+  if (has_tab) {
+    Profile* const profile =
+        browser_view_ ? browser_view_->GetProfile() : nullptr;
+    if (profile) {
+      if (profile->IsGuestSession()) {
+        base::UmaHistogramCounts100("Tab.Count.Guest",
+                                    tab_strip_model_->count());
+      } else if (profile->IsIncognitoProfile()) {
+        base::UmaHistogramCounts100("Tab.Count.Incognito",
+                                    tab_strip_model_->count());
+      } else if (profile->IsEnterpriseIsolatedModeProfile()) {
+        base::UmaHistogramCounts100("Tab.Count.Isolated",
+                                    tab_strip_model_->count());
+      }
+    }
+
+    if (new_tab_button_pressed_start_time_.has_value()) {
+      base::UmaHistogramTimes(
+          "TabStrip.TimeToCreateNewTabFromPress",
+          base::TimeTicks::Now() - new_tab_button_pressed_start_time_.value());
+      new_tab_button_pressed_start_time_.reset();
+    }
   }
   hover_tab_selector_->CancelTabTransition();
   tab_strip_view_->OnChildrenAdded(handles);

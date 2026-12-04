@@ -5,6 +5,7 @@
 #include "third_party/blink/public/common/page_state/page_state_serialization.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <limits>
 #include <optional>
 #include <string>
@@ -12,14 +13,15 @@
 #include <utility>
 
 #include "base/check.h"
-#include "base/check_op.h"
 #include "base/compiler_specific.h"
+#include "base/containers/flat_set.h"
 #include "base/containers/span.h"
 #include "base/containers/to_vector.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/stack_allocated.h"
 #include "base/metrics/histogram_functions.h"
 #include "base/notimplemented.h"
+#include "base/numerics/safe_conversions.h"
 #include "base/pickle.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
@@ -269,7 +271,7 @@ std::optional<base::span<const uint8_t>> ReadData(
   return result;
 }
 
-void WriteInteger(int data, SerializeObject* obj) {
+void WriteInteger(base::StrictNumeric<int> data, SerializeObject* obj) {
   obj->pickle.WriteInt(data);
 }
 
@@ -386,39 +388,36 @@ std::optional<std::u16string_view> ReadU16StringView(
   return std::optional<std::u16string>(ReadU16StringView(obj));
 }
 
-template <typename T>
-void WriteAndValidateVectorSize(const std::vector<T>& v, SerializeObject* obj) {
-  // TODO(crbug.com/579475491): Revisit dividing by `sizeof(T)` here; the
-  // in-memory size of `T` does not correspond to its serialized size, and `v`
-  // is already allocated in memory.
-  CHECK_LT(v.size(), std::numeric_limits<int>::max() / sizeof(T));
-  WriteInteger(static_cast<int>(v.size()), obj);
-}
-
 size_t ReadAndValidateVectorSize(DeserializeObject* obj, size_t element_size) {
-  size_t num_elements = static_cast<size_t>(ReadInteger(obj));
+  size_t num_elements;
+  if (!obj->iter.ReadLength(&num_elements)) {
+    obj->parse_error = true;
+    return 0;
+  }
 
-  // Ensure that resizing a vector to size num_elements makes sense.
+  // Ensure that pre-allocating a vector to `num_elements` via `reserve()`
+  // before reading its elements won't attempt an in-memory allocation of
+  // >= 2 GiB (which would trigger an immediate OOM crash in PartitionAlloc or
+  // overflow 32-bit size calculations).
   if (std::numeric_limits<int>::max() / element_size <= num_elements) {
     obj->parse_error = true;
     return 0;
   }
 
-  // Ensure that it is plausible for the pickle to contain num_elements worth
-  // of data, accounting for at least one byte per element in serialized form.
-  if (obj->iter.RemainingBytes() < num_elements) {
+  // Ensure that it is plausible for the pickle to contain `num_elements` worth
+  // of data, accounting for at least one 4-byte-aligned field per element in
+  // serialized form.
+  if (obj->iter.RemainingBytes() / sizeof(uint32_t) < num_elements) {
     obj->parse_error = true;
     return 0;
   }
-
   return num_elements;
 }
 
 // Writes a Vector of strings into a SerializeObject for serialization.
-void WriteU16StringVector(
-    const std::vector<std::optional<std::u16string>>& data,
-    SerializeObject* obj) {
-  WriteAndValidateVectorSize(data, obj);
+void WriteU16StringVector(base::span<const std::optional<std::u16string>> data,
+                          SerializeObject* obj) {
+  WriteInteger(base::checked_cast<int>(data.size()), obj);
   for (const auto& str : data) {
     WriteU16String(str, obj);
   }
@@ -431,7 +430,7 @@ std::vector<std::optional<std::u16string>> ReadU16StringVector(
 
   std::vector<std::optional<std::u16string>> result;
   result.reserve(num_elements);
-  for (size_t i = 0; i < num_elements; ++i) {
+  for (size_t i = 0; i < num_elements && !obj->parse_error; ++i) {
     result.push_back(ReadU16String(obj));
   }
   return result;
@@ -439,7 +438,7 @@ std::vector<std::optional<std::u16string>> ReadU16StringVector(
 
 void WriteResourceRequestBody(const network::ResourceRequestBody& request_body,
                               SerializeObject* obj) {
-  WriteAndValidateVectorSize(*request_body.elements(), obj);
+  WriteInteger(base::checked_cast<int>(request_body.elements()->size()), obj);
   for (const auto& element : *request_body.elements()) {
     switch (element.type()) {
       case network::DataElement::Tag::kBytes: {
@@ -468,8 +467,9 @@ void WriteResourceRequestBody(const network::ResourceRequestBody& request_body,
 scoped_refptr<network::ResourceRequestBody> ReadResourceRequestBody(
     DeserializeObject* obj) {
   auto request_body = base::MakeRefCounted<network::ResourceRequestBody>();
-  int num_elements = ReadInteger(obj);
-  for (int i = 0; i < num_elements; ++i) {
+  size_t num_elements =
+      ReadAndValidateVectorSize(obj, sizeof(network::DataElement));
+  for (size_t i = 0; i < num_elements && !obj->parse_error; ++i) {
     HTTPBodyElementType type =
         static_cast<HTTPBodyElementType>(ReadInteger(obj));
     if (type == HTTPBodyElementType::kTypeData) {
@@ -642,7 +642,7 @@ ExplodedFrameState ReadLegacyFrameState(
   size_t num_children =
       ReadAndValidateVectorSize(obj, sizeof(ExplodedFrameState));
   state.children.reserve(num_children);
-  for (size_t i = 0; i < num_children; ++i) {
+  for (size_t i = 0; i < num_children && !obj->parse_error; ++i) {
     state.children.push_back(
         ReadLegacyFrameState(obj, /*is_top=*/false, unique_name_replacements));
   }
@@ -701,7 +701,7 @@ void WriteLegacyFrameState(const ExplodedFrameState& state,
   WriteU16String(state.http_body.http_content_type, obj);
 
   // Subitems
-  WriteAndValidateVectorSize(state.children, obj);
+  WriteInteger(base::checked_cast<int>(state.children.size()), obj);
   for (const auto& child : state.children) {
     WriteLegacyFrameState(child, obj);
   }
@@ -911,14 +911,9 @@ ExplodedPageState ReadMojoPageState(DeserializeObject* obj) {
     return state;
   }
 
+  // De-dupe by converting to a set.
   state.referenced_files = std::move(page->referenced_files);
   state.top = ReadMojoFrameState(std::move(page->top));
-
-  // TODO(crbug.com/579030935): De-dupe properly; std::unique only removes
-  // consecutive duplicates.
-  state.referenced_files.erase(
-      std::unique(state.referenced_files.begin(), state.referenced_files.end()),
-      state.referenced_files.end());
 
   return state;
 }
@@ -935,7 +930,7 @@ void WriteMojoPageState(const ExplodedPageState& state, SerializeObject* obj) {
   // `.value()`.
   CHECK(std::ranges::all_of(state.referenced_files,
                             &std::optional<std::u16string>::has_value));
-  page->referenced_files = state.referenced_files;
+  page->referenced_files = base::ToVector(state.referenced_files);
   page->top = WriteMojoFrameState(state.top);
 
   std::vector<uint8_t> page_bytes = mojom::PageState::Serialize(&page);
@@ -962,24 +957,22 @@ ExplodedPageState ReadPageState(DeserializeObject* obj) {
     return ReadMojoPageState(obj);
   }
 
-  ExplodedPageState state;
+  std::vector<std::optional<std::u16string>> referenced_files;
   if (obj->version >= 14) {
-    state.referenced_files = ReadU16StringVector(obj);
+    referenced_files = ReadU16StringVector(obj);
   }
 
+  ExplodedPageState state;
   std::vector<UniqueNameHelper::Replacement> unique_name_replacements;
   state.top =
       ReadLegacyFrameState(obj, /*is_top=*/true, &unique_name_replacements);
 
   if (obj->version < 14) {
-    RecursivelyAppendReferencedFiles(state.top, &state.referenced_files);
+    RecursivelyAppendReferencedFiles(state.top, &referenced_files);
   }
 
-  // TODO(crbug.com/579030935): De-dupe properly; std::unique only removes
-  // consecutive duplicates.
-  state.referenced_files.erase(
-      std::unique(state.referenced_files.begin(), state.referenced_files.end()),
-      state.referenced_files.end());
+  // De-dupe by converting to a set.
+  state.referenced_files = std::move(referenced_files);
 
   return state;
 }
@@ -1097,15 +1090,12 @@ bool VerifyReferencedFilesInPageState(const ExplodedPageState& exploded) {
     return false;
   }
 
-  // Convert the referenced files list to a set to confirm that `all_files` is a
-  // subset of `referenced_files`.
+  // Confirm that `all_files` is a subset of `referenced_files`.
   // TODO(crbug.com/499019935): Check if all_files and exploded.referenced_files
   // are equal, rather than the former being a subset of the latter.
-  std::set<std::optional<std::u16string>> referenced_file_set(
-      exploded.referenced_files.begin(), exploded.referenced_files.end());
   for (const std::optional<std::u16string>& file : all_files) {
-    if (file && !referenced_file_set.contains(file)) {
-      // Found a file that was not in the list to be validated, so the renderer
+    if (file && !exploded.referenced_files.contains(file)) {
+      // Found a file that was not in the set to be validated, so the renderer
       // should be killed.
       return false;
     }

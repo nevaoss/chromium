@@ -217,7 +217,10 @@ public class ChromeTabUtils {
      * have completed.
      *
      * @param tab The tab to wait for interactability on.
+     * @deprecated Page Stations (e.g. {@code WebPageStation}, {@code CctPageStation}) wait for the
+     *     same Conditions when entered. Hop on to or travel to one instead.
      */
+    @Deprecated
     public static void waitForInteractable(final Tab tab) {
         Assert.assertFalse(ThreadUtils.runningOnUiThread());
 
@@ -226,32 +229,6 @@ public class ChromeTabUtils {
                 .waitFor(
                         new PageInteractableOrHiddenCondition(() -> tab),
                         new PageHitTestDataCondition(() -> tab));
-    }
-
-    /**
-     * Switch to the given TabIndex in the current tabModel.
-     *
-     * @deprecated From a page Station, use {@code CtaPageStation#selectTabFast()} instead.
-     */
-    @Deprecated
-    public static void switchTabInCurrentTabModel(
-            final ChromeActivity activity, final int tabIndex) {
-        // Selecting a tab before tabs are restored (e.g. after Activity recreation) does nothing.
-        TabModelSelector selector = activity.getTabModelSelector();
-        Triggers.noopTo()
-                .waitFor(
-                        SimpleConditions.uiThreadCondition(
-                                "Tab state initialized",
-                                () -> whether(selector.isTabStateInitialized())));
-        TabModel tabModel = ThreadUtils.runOnUiThreadBlocking(activity::getCurrentTabModel);
-        // Already selected, nothing to do.
-        if (ThreadUtils.runOnUiThreadBlocking(tabModel::index) == tabIndex) return;
-        TabSelectedCondition tabSelected =
-                new TabSelectedCondition(/* numTabsBeingSelected= */ 1, () -> tabModel);
-        Triggers.runOnUiThreadTo(() -> TabModelUtils.setIndex(tabModel, tabIndex))
-                .waitFor(tabSelected);
-        Tab expected = ThreadUtils.runOnUiThreadBlocking(() -> tabModel.getTabAt(tabIndex));
-        Assert.assertEquals(expected, tabSelected.get());
     }
 
     /**
@@ -429,7 +406,9 @@ public class ChromeTabUtils {
      *
      * @param sourceTab Source tab (or group) to merge.
      * @param destinationTab Destination tab to merge into.
+     * @deprecated Use {@code Journeys#mergeTabsToGroupProgrammatically()} with a Station instead.
      */
+    @Deprecated
     public static void mergeTabsToGroup(Tab sourceTab, Tab destinationTab) {
         Assert.assertTrue(ThreadUtils.runningOnUiThread());
 

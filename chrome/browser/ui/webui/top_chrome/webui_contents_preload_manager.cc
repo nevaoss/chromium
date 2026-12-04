@@ -19,6 +19,8 @@
 #include "base/scoped_observation.h"
 #include "base/strings/strcat.h"
 #include "base/timer/timer.h"
+#include "chrome/browser/browser_process.h"
+#include "chrome/browser/lifetime/browser_shutdown.h"
 #include "chrome/browser/page_load_metrics/page_load_metrics_initialize.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/task_manager/web_contents_tags.h"
@@ -307,9 +309,7 @@ WebUIContentsPreloadManager::WebUIContentsPreloadManager()
     SetPreloadCandidateSelector(
         std::make_unique<webui::ProfilePreloadCandidateSelector>(
             webui_tracker_.get()));
-  } else if (!organizer_panel::IsOrganizerPanelFeatureEnabled() ||
-             !organizer_panel::
-                 IsShowExtensionsSidePanelUiInOrganizerPanelEnabled()) {
+  } else {
     const GURL default_url = organizer_panel::IsOrganizerPanelFeatureEnabled()
                                  ? GURL(chrome::kChromeUIOrganizerPanelURL)
                                  : GURL(chrome::kChromeUITabSearchURL);
@@ -360,9 +360,6 @@ void WebUIContentsPreloadManager::WarmupForBrowser(
 
 std::optional<GURL> WebUIContentsPreloadManager::GetNextWebUIURLToPreload(
     content::BrowserContext* browser_context) const {
-  if (!preload_candidate_selector_) {
-    return std::nullopt;
-  }
   return preload_candidate_selector_->GetURLToPreload(
       webui::PreloadContext::From(
           Profile::FromBrowserContext(browser_context)));
@@ -435,6 +432,10 @@ void WebUIContentsPreloadManager::MaybePreloadForBrowserContextLater(
   // Usually destroying a WebContents may trigger preload, but if the
   // destroy is caused by setting new preload contents, ignore it.
   if (is_setting_preloaded_web_contents_) {
+    return;
+  }
+
+  if (!ShouldPreloadForBrowserContext(browser_context)) {
     return;
   }
 
@@ -620,7 +621,9 @@ bool WebUIContentsPreloadManager::ShouldPreloadForBrowserContext(
     return false;
   }
 
-  if (browser_context->ShutdownStarted()) {
+  if (browser_context->ShutdownStarted() || !g_browser_process ||
+      g_browser_process->IsShuttingDown() ||
+      browser_shutdown::HasShutdownStarted()) {
     return false;
   }
 

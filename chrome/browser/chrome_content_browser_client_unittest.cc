@@ -101,9 +101,11 @@
 #include "content/public/browser/browsing_data_filter_builder.h"
 #include "content/public/browser/browsing_data_remover.h"
 #include "content/public/browser/child_process_security_policy.h"
+#include "content/public/browser/commit_deferring_condition.h"
 #include "content/public/browser/frame_tree_node_id.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_entry.h"
+#include "content/public/browser/prefetch_service_delegate.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/security_principal.h"
 #include "content/public/browser/site_instance.h"
@@ -120,6 +122,7 @@
 #include "content/public/test/browser_task_environment.h"
 #include "content/public/test/browser_test_utils.h"
 #include "content/public/test/mock_navigation_handle.h"
+#include "content/public/test/mock_navigation_throttle_registry.h"
 #include "content/public/test/mock_render_process_host.h"
 #include "content/public/test/navigation_simulator.h"
 #include "content/public/test/test_web_ui.h"
@@ -865,8 +868,7 @@ TEST_F(ChromeContentBrowserClientTestWithWebContents,
   const GURL app_url("http://foo.com");
   const GURL out_of_scope_frame_url("http://foo-out.com");
 
-  auto app_id =
-      web_app::test::InstallDummyWebApp(profile(), "dummyapp", app_url);
+  web_app::test::InstallDummyWebApp(profile(), "dummyapp", app_url);
   base::test::TestFuture<std::optional<blink::mojom::RelatedApplication>>
       future;
 
@@ -1290,7 +1292,8 @@ TEST_F(ChromeContentSettingsRedirectTest, RedirectGuestExploreURL) {
       std::make_unique<ash::HelpAppUntrustedUIConfig>(
           TestingBrowserProcess::GetGlobal()
               ->GetFeatures()
-              ->application_locale_storage()));
+              ->application_locale_storage(),
+          TestingBrowserProcess::GetGlobal()->variations_service()));
 
   TestChromeContentBrowserClient test_content_browser_client;
   const GURL help_url(ash::kChromeUIHelpAppUntrustedURL);
@@ -2402,21 +2405,70 @@ TEST_F(ChromeContentBrowserClientTest,
   content::TestWebContentsFactory web_contents_factory;
   content::WebContents* web_contents =
       web_contents_factory.CreateWebContents(top_chrome_webui_profile);
-  content::RenderFrameHost& rfh = *web_contents->GetPrimaryMainFrame();
   ChromeContentBrowserClient client;
 
-  // Without a user profile, the BrowserContext of the frame is used.
-  EXPECT_EQ(top_chrome_webui_profile, client.GetUserBrowserContext(rfh));
+  // Without a user profile, the BrowserContext of the WebContents is used.
+  EXPECT_EQ(top_chrome_webui_profile,
+            client.GetUserBrowserContext(*web_contents));
 
   // With a user profile, the user profile is used.
   webui::SetUserProfile(web_contents, profile());
-  EXPECT_EQ(profile(), client.GetUserBrowserContext(rfh));
+  EXPECT_EQ(profile(), client.GetUserBrowserContext(*web_contents));
 
-  // A frame in another profile uses its own BrowserContext.
+  // A WebContents in another profile uses its own BrowserContext.
   content::WebContents* other_web_contents =
       web_contents_factory.CreateWebContents(profile());
-  EXPECT_EQ(profile(), client.GetUserBrowserContext(
-                           *other_web_contents->GetPrimaryMainFrame()));
+  EXPECT_EQ(profile(), client.GetUserBrowserContext(*other_web_contents));
+}
+
+// Tests that Chrome's NavigationThrottles, CommitDeferringConditions,
+// URLLoaderThrottles and PrefetchServiceDelegate aren't created for
+// TopChromeWebUIProfile, which doesn't have the prefs and keyed services they
+// depend on.
+TEST_F(ChromeContentBrowserClientTest,
+       TopChromeWebUIProfileSkipsChromeNavigationThrottles) {
+  webui::ScopedTopChromeWebUIProfileForTesting scoped_profile;
+  Profile* top_chrome_webui_profile = webui::GetTopChromeWebUIProfile();
+  ASSERT_TRUE(top_chrome_webui_profile);
+
+  content::TestWebContentsFactory web_contents_factory;
+  content::WebContents* web_contents =
+      web_contents_factory.CreateWebContents(top_chrome_webui_profile);
+  ChromeContentBrowserClient client;
+  const GURL url("chrome://webui-toolbar/");
+
+  // Navigation throttles.
+  content::MockNavigationHandle navigation_handle(
+      url, web_contents->GetPrimaryMainFrame());
+  content::MockNavigationThrottleRegistry registry(
+      &navigation_handle,
+      content::MockNavigationThrottleRegistry::RegistrationMode::kHold);
+  client.CreateThrottlesForNavigation(registry);
+  EXPECT_TRUE(registry.throttles().empty());
+
+  // Commit deferring conditions.
+  EXPECT_TRUE(client
+                  .CreateCommitDeferringConditionsForNavigation(
+                      &navigation_handle,
+                      content::CommitDeferringCondition::NavigationType::kOther)
+                  .empty());
+
+  // URL loader throttles.
+  network::ResourceRequest request;
+  request.url = url;
+  request.destination = network::mojom::RequestDestination::kDocument;
+  EXPECT_TRUE(client
+                  .CreateURLLoaderThrottles(
+                      request, top_chrome_webui_profile,
+                      base::BindRepeating(
+                          []() -> content::WebContents* { return nullptr; }),
+                      /*navigation_ui_data=*/nullptr,
+                      web_contents->GetPrimaryMainFrame()->GetFrameTreeNodeId(),
+                      /*navigation_id=*/std::optional<int64_t>(1))
+                  .empty());
+
+  // Prefetch service delegate.
+  EXPECT_FALSE(client.CreatePrefetchServiceDelegate(top_chrome_webui_profile));
 }
 #endif  // !BUILDFLAG(IS_ANDROID)
 
@@ -3636,6 +3688,23 @@ class ChromeContentBrowserClientDiskCacheDirTest
     return client.GetNetworkContextsParentDirectory();
   }
 
+  // Configures `prefs::kDiskCacheDir` as a managed preference (or removes it
+  // when `pref_cache_dir` is empty), initializes a `ChromeContentBrowserClient`
+  // on the UI thread, and returns its `GetNetworkContextsCacheDirectory()`.
+  std::optional<base::FilePath> GetNetworkContextsCacheDirForManagedPref(
+      const base::FilePath& pref_cache_dir) {
+    testing_local_state()->ClearPref(prefs::kDiskCacheDir);
+    if (pref_cache_dir.empty()) {
+      testing_local_state()->RemoveManagedPref(prefs::kDiskCacheDir);
+    } else {
+      testing_local_state()->SetManagedPref(
+          prefs::kDiskCacheDir, base::FilePathToValue(pref_cache_dir));
+    }
+    ChromeContentBrowserClient client;
+    client.InitOnUIThread();
+    return client.GetNetworkContextsCacheDirectory();
+  }
+
   base::ScopedTempDir dedicated_temp_dir_;
   std::unique_ptr<base::ScopedPathOverride> home_override_;
   base::FilePath home_dir_;
@@ -3751,4 +3820,16 @@ TEST_F(ChromeContentBrowserClientDiskCacheDirTest,
   ChromeContentBrowserClient client;
   EXPECT_EQ(client.GetGeneratedCodeCacheSettings(&profile_).path(),
             default_code_cache_path_);
+}
+
+TEST_F(ChromeContentBrowserClientDiskCacheDirTest,
+       GetNetworkContextsCacheDirectoryAcceptsSubdirectory) {
+  EXPECT_EQ(GetNetworkContextsCacheDirForManagedPref(base::FilePath()),
+            cache_dir_);
+  const base::FilePath sub_cache = cache_dir_.AppendASCII("SubCache");
+  EXPECT_EQ(GetNetworkContextsCacheDirForManagedPref(sub_cache), sub_cache);
+  const base::FilePath user_data_sub_cache =
+      user_data_dir_.AppendASCII("SubCache");
+  EXPECT_EQ(GetNetworkContextsCacheDirForManagedPref(user_data_sub_cache),
+            user_data_sub_cache);
 }

@@ -251,14 +251,19 @@ chromium-metrics-reviews@google.com.
   <variant name="VideoCapture"/>
 </variants>
 
+<!-- LINT.IfChange(PermissionTypes) -->
+
 <variants name="PermissionTypes">
   <variant name=".AR" summary="AR permission actions"/>
   <variant name=".AudioCapture" summary="Microphone permission actions"/>
   <variant name=".CameraPanTiltZoom"
       summary="Camera movements permission actions"/>
+  <variant name=".CapturedSurfaceControl"
+      summary="Captured Surface Control permission actions"/>
   <variant name=".ClipboardReadWrite" summary="Clipboard permission actions"/>
   <variant name=".DisplayCapture" summary="Display capture permission actions"/>
   <variant name=".Geolocation" summary="Geolocation permission actions"/>
+  <variant name=".HandTracking" summary="Hand tracking permission actions"/>
   <variant name=".IdleDetection" summary="Idle detection permission actions"/>
   <variant name=".KeyboardAndPointerLock"
       summary="Keyboard and pointer lock permission"/>
@@ -277,15 +282,19 @@ chromium-metrics-reviews@google.com.
   <variant name=".ProtectedMedia" summary="Protected media permission actions"/>
   <variant name=".PushMessaging" summary="Push messaging permission actions"/>
   <variant name=".Sensors" summary="Sensors permission actions"/>
+  <variant name=".SmartCard" summary="Smart card permission actions"/>
   <variant name=".StorageAccess"
       summary="Storage Access API permission actions"/>
   <variant name=".VideoCapture" summary="Camera permission actions"/>
   <variant name=".VR" summary="VR permission actions"/>
   <variant name=".WebAppInstallation"
       summary="Web app installation permission actions"/>
+  <variant name=".WebPrinting" summary="Web Printing permission actions"/>
   <variant name=".WindowPlacement"
       summary="Window Management permission actions"/>
 </variants>
+
+<!-- LINT.ThenChange(//components/permissions/permission_uma_util.cc:PermissionTypes) -->
 
 <variants name="PermissionTypesSupportPermissionsPolicy">
   <variant name="AR"/>
@@ -456,9 +465,6 @@ chromium-metrics-reviews@google.com.
     The suffix of the histogram indicates which particular permission.
     {PermissionTypes}
   </summary>
-  <token key="PermissionTypes" variants="PermissionTypes">
-    <variant name=""/>
-  </token>
 </histogram>
 
 <histogram
@@ -851,9 +857,6 @@ chromium-metrics-reviews@google.com.
     recorded for Android as that is the only platform where the DSE permissions
     were enabled. {PermissionTypes}
   </summary>
-  <token key="PermissionTypes" variants="PermissionTypes">
-    <variant name=""/>
-  </token>
 </histogram>
 
 <histogram
@@ -942,9 +945,6 @@ chromium-metrics-reviews@google.com.
     `PermissionTypes` to provide information per permission type.
     {PermissionTypes}
   </summary>
-  <token key="PermissionTypes" variants="PermissionTypes">
-    <variant name=""/>
-  </token>
 </histogram>
 
 <histogram
@@ -963,9 +963,6 @@ chromium-metrics-reviews@google.com.
     made. Suffixed by `PermissionTypes` to provide information per permission
     type. {PermissionTypes}
   </summary>
-  <token key="PermissionTypes" variants="PermissionTypes">
-    <variant name=""/>
-  </token>
 </histogram>
 
 <histogram
@@ -1363,9 +1360,6 @@ chromium-metrics-reviews@google.com.
     Warning: this histogram was expired from 2025-01-25 to 2025-06-27; data may
     be missing.
   </summary>
-  <token key="PermissionTypes" variants="PermissionTypes">
-    <variant name=""/>
-  </token>
 </histogram>
 
 <histogram
@@ -1383,9 +1377,6 @@ chromium-metrics-reviews@google.com.
     Warning: this histogram was expired from 2024-10-31 to 2024-11-22; data may
     be missing. {PermissionTypes}
   </summary>
-  <token key="PermissionTypes" variants="PermissionTypes">
-    <variant name=""/>
-  </token>
 </histogram>
 
 <histogram
@@ -1403,9 +1394,6 @@ chromium-metrics-reviews@google.com.
     Warning: this histogram was expired from 2024-10-31 to 2024-11-22; data may
     be missing. {PermissionTypes}
   </summary>
-  <token key="PermissionTypes" variants="PermissionTypes">
-    <variant name=""/>
-  </token>
 </histogram>
 
 <histogram
@@ -1423,9 +1411,6 @@ chromium-metrics-reviews@google.com.
     Warning: this histogram was expired from 2024-10-31 to 2024-11-22 and from
     2026-04-20 to 2026-04-21; data may be missing. {PermissionTypes}
   </summary>
-  <token key="PermissionTypes" variants="PermissionTypes">
-    <variant name=""/>
-  </token>
 </histogram>
 
 <histogram name="Permissions.Prompt.AcceptedOnce{PermissionRequestGesture}"
@@ -1474,9 +1459,6 @@ chromium-metrics-reviews@google.com.
     Warning: this histogram was expired from 2024-10-31 to 2024-11-22; data may
     be missing. {PermissionTypes}
   </summary>
-  <token key="PermissionTypes" variants="PermissionTypes">
-    <variant name=""/>
-  </token>
 </histogram>
 
 <histogram name="Permissions.Prompt.Denied.PriorIgnoreCount2{PermissionTypes}"
@@ -1493,9 +1475,6 @@ chromium-metrics-reviews@google.com.
     Warning: this histogram was expired from 2024-10-31 to 2024-11-22; data may
     be missing. {PermissionTypes}
   </summary>
-  <token key="PermissionTypes" variants="PermissionTypes">
-    <variant name=""/>
-  </token>
 </histogram>
 
 <histogram name="Permissions.Prompt.Denied{PermissionRequestGesture}"
@@ -1527,9 +1506,6 @@ chromium-metrics-reviews@google.com.
     Warning: this histogram was expired from 2024-07-09 to 2024-11-22; data may
     be missing. {PermissionTypes}
   </summary>
-  <token key="PermissionTypes" variants="PermissionTypes">
-    <variant name=""/>
-  </token>
 </histogram>
 
 <histogram
@@ -1547,9 +1523,6 @@ chromium-metrics-reviews@google.com.
     Warning: this histogram was expired from 2024-10-31 to 2024-11-22; data may
     be missing. {PermissionTypes}
   </summary>
-  <token key="PermissionTypes" variants="PermissionTypes">
-    <variant name=""/>
-  </token>
 </histogram>
 
 <histogram name="Permissions.Prompt.Geolocation.{Action}.Accuracy"
@@ -1597,9 +1570,6 @@ chromium-metrics-reviews@google.com.
     Warning: this histogram was expired from 2024-10-31 to 2024-11-22; data may
     be missing. {PermissionTypes}
   </summary>
-  <token key="PermissionTypes" variants="PermissionTypes">
-    <variant name=""/>
-  </token>
 </histogram>
 
 <histogram name="Permissions.Prompt.Ignored.PriorIgnoreCount2{PermissionTypes}"
@@ -1616,9 +1586,6 @@ chromium-metrics-reviews@google.com.
     Warning: this histogram was expired from 2024-10-31 to 2024-11-22; data may
     be missing. {PermissionTypes}
   </summary>
-  <token key="PermissionTypes" variants="PermissionTypes">
-    <variant name=""/>
-  </token>
 </histogram>
 
 <histogram name="Permissions.Prompt.Notifications.EnabledAppLevel"

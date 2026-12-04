@@ -79,6 +79,16 @@ chromium-metrics-reviews@google.com.
   <int value="1" label="Protected"/>
 </enum>
 
+<enum name="BooleanSectionExpanded">
+  <int value="0" label="Collapsed"/>
+  <int value="1" label="Expanded"/>
+</enum>
+
+<enum name="BooleanSectionShowAll">
+  <int value="0" label="ShowSome"/>
+  <int value="1" label="ShowAll"/>
+</enum>
+
 <!-- LINT.IfChange(DeviceType) -->
 
 <enum name="DeviceType">
@@ -231,6 +241,22 @@ chromium-metrics-reviews@google.com.
   <int value="4" label="New tab button in the WebUI tab strip"/>
   <int value="5" label="No user action taken"/>
 </enum>
+
+<!-- LINT.IfChange(OrganizerPanelCloseAction) -->
+
+<enum name="OrganizerPanelCloseAction">
+  <int value="0" label="NoAction"/>
+  <int value="1" label="ClosedTab"/>
+  <int value="2" label="OpenRecentlyClosed"/>
+  <int value="3" label="SwitchToTab"/>
+  <int value="4" label="OpenCrossDeviceTab"/>
+  <int value="5" label="CreateTabGroup"/>
+  <int value="6" label="OpenTabGroup"/>
+  <int value="7" label="OpenTabGroupMenu"/>
+  <int value="8" label="OpenCrossDevicePromo"/>
+</enum>
+
+<!-- LINT.ThenChange(//chrome/browser/resources/organizer_panel/organizer_list_section_delegate.ts:OrganizerPanelCloseAction) -->
 
 <!-- LINT.IfChange(OrganizerSectionMenuOption) -->
 

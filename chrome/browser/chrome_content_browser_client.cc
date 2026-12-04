@@ -143,6 +143,7 @@
 #include "chrome/browser/payments/payment_request_display_manager_factory.h"
 #include "chrome/browser/performance_manager/public/chrome_browser_main_extra_parts_performance_manager.h"
 #include "chrome/browser/performance_manager/public/chrome_content_browser_client_performance_manager_part.h"
+#include "chrome/browser/permissions/system/system_permission_settings.h"
 #include "chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.h"
 #include "chrome/browser/picture_in_picture/picture_in_picture_window_manager.h"
 #include "chrome/browser/picture_in_picture/scoped_tuck_picture_in_picture.h"
@@ -948,8 +949,7 @@ bool IsIsolatedWebAppUrl(const GURL& url) {
 bool HandleNewTabPageLocationOverride(
     GURL* url,
     content::BrowserContext* browser_context) {
-  if (!url->SchemeIs(content::kChromeUIScheme) ||
-      url->host() != chrome::kChromeUINewTabHost) {
+  if (!search::IsNewTabOrigin(*url)) {
     return false;
   }
 
@@ -1980,12 +1980,9 @@ bool ChromeContentBrowserClient::ShouldUseProcessPerSite(
 
   // NTP should use process-per-site.  This is a performance optimization to
   // reduce process count associated with NTP tabs.
-  if (security_principal.SchemeIs(content::kChromeUIScheme)) {
-    const std::string_view host = security_principal.GetHost();
-    if (host == chrome::kChromeUINewTabHost ||
-        host == chrome::kChromeUINewTabPageHost) {
-      return true;
-    }
+  if (search::IsNewTabSecurityPrincipal(security_principal) ||
+      search::IsNewTabPageSecurityPrincipal(security_principal)) {
+    return true;
   }
 
 #if BUILDFLAG(ENABLE_WEBUI_NTP)
@@ -3900,6 +3897,18 @@ ChromeContentBrowserClient::GetGeolocationSystemPermissionManager() {
 }
 #endif
 
+#if BUILDFLAG(IS_WIN)
+bool ChromeContentBrowserClient::SystemMayPromptForVideoCapture() {
+  // CanPrompt() is hard-coded to false for camera permission on Windows. So we
+  // check both the allowed and denied states to determine if the system may
+  // prompt.
+  return !system_permission_settings::IsAllowed(
+             ContentSettingsType::MEDIASTREAM_CAMERA) &&
+         !system_permission_settings::IsDenied(
+             ContentSettingsType::MEDIASTREAM_CAMERA);
+}
+#endif
+
 #if BUILDFLAG(IS_ANDROID)
 bool ChromeContentBrowserClient::ShouldUseGmsCoreGeolocationProvider() {
   // Indicate that Chrome uses the GMS core location provider.
@@ -4477,7 +4486,7 @@ bool ChromeContentBrowserClient::IsUnboundedElementAllowedForSubframesOf(
   // Allowlist of outermost main frames whose subframes may use the Unbounded
   // Element API.
   // TODO(crbug.com/571879162): Remove this temporary allowlist.
-  return origin.IsSameOriginWith(GURL(chrome::kChromeUINewTabPageURL));
+  return search::IsNewTabPageOrigin(origin);
 }
 
 bool ChromeContentBrowserClient::CanCreateWindow(
@@ -5796,6 +5805,14 @@ ChromeContentBrowserClient::CreateCommitDeferringConditionsForNavigation(
     content::CommitDeferringCondition::NavigationType navigation_type) {
   std::vector<std::unique_ptr<content::CommitDeferringCondition>> conditions;
 
+  // TopChromeWebUIProfile only hosts Top Chrome WebUIs, and does not have the
+  // keyed services and prefs that the conditions below depend on.
+  if (Profile::FromBrowserContext(
+          navigation_handle->GetWebContents()->GetBrowserContext())
+          ->IsTopChromeWebUIProfile()) {
+    return conditions;
+  }
+
 #if BUILDFLAG(SAFE_BROWSING_AVAILABLE)
   MaybeAddCondition(
       safe_browsing::MaybeCreateCommitDeferringCondition(*navigation_handle),
@@ -5971,18 +5988,21 @@ void ChromeContentBrowserClient::InitOnUIThread() {
     network_contexts_parent_directory_.push_back(*cache_dir);
   }
 
-  // If the cache location has been overridden by a switch or policy to a
-  // directory outside `user_data_dir` and `cache_dir`, include that as well.
+  // If the cache location has been overridden by a switch or policy, record it
+  // in `network_contexts_cache_directory_`. Also include it in
+  // `network_contexts_parent_directory_` if it is outside `user_data_dir` and
+  // `cache_dir`.
   const base::FilePath pref_cache_dir =
       chrome_browser_net::GetDiskCacheDir(g_browser_process->local_state());
   if (!pref_cache_dir.empty()) {
+    network_contexts_cache_directory_ = pref_cache_dir;
+
     const bool is_inside_existing_dirs =
         pref_cache_dir == network_contexts_data_directory_ ||
         network_contexts_data_directory_.IsParent(pref_cache_dir) ||
         (cache_dir.has_value() &&
          (pref_cache_dir == *cache_dir || cache_dir->IsParent(pref_cache_dir)));
     if (!is_inside_existing_dirs) {
-      network_contexts_cache_directory_ = pref_cache_dir;
       network_contexts_parent_directory_.push_back(pref_cache_dir);
     }
   }
@@ -6238,6 +6258,12 @@ ChromeContentBrowserClient::CreateURLLoaderThrottles(
   CHECK(browser_context, base::NotFatalUntil::M163);
   Profile* profile = Profile::FromBrowserContext(browser_context);
   CHECK(profile, base::NotFatalUntil::M163);
+
+  // TopChromeWebUIProfile only hosts Top Chrome WebUIs, and does not have the
+  // keyed services and prefs that the throttles below depend on.
+  if (profile->IsTopChromeWebUIProfile()) {
+    return result;
+  }
 
   ChromeNavigationUIData* chrome_navigation_ui_data =
       static_cast<ChromeNavigationUIData*>(navigation_ui_data);
@@ -8234,17 +8260,16 @@ ChromeContentBrowserClient::MaybeOverrideSourceURLForClipboardAccess(
 }
 
 content::BrowserContext* ChromeContentBrowserClient::GetUserBrowserContext(
-    content::RenderFrameHost& render_frame_host) {
+    content::WebContents& web_contents) {
 #if !BUILDFLAG(IS_ANDROID)
   // When the WebContents of a Top Chrome WebUI is in TopChromeWebUIProfile,
   // which is shared by the windows of all profiles, return its user profile.
   // Otherwise, this is the profile of the WebContents.
-  if (Profile* user_profile = webui::GetUserProfile(
-          content::WebContents::FromRenderFrameHost(&render_frame_host))) {
+  if (Profile* user_profile = webui::GetUserProfile(&web_contents)) {
     return user_profile;
   }
 #endif  // !BUILDFLAG(IS_ANDROID)
-  return render_frame_host.GetBrowserContext();
+  return web_contents.GetBrowserContext();
 }
 
 bool ChromeContentBrowserClient::IsClipboardPasteAllowed(
@@ -8892,6 +8917,11 @@ ChromeContentBrowserClient::CreateAnchorElementPreconnectDelegate(
 std::unique_ptr<content::PrefetchServiceDelegate>
 ChromeContentBrowserClient::CreatePrefetchServiceDelegate(
     content::BrowserContext* browser_context) {
+  // TopChromeWebUIProfile only hosts Top Chrome WebUIs, which do not prefetch,
+  // and does not have the prefs that the delegate depends on.
+  if (Profile::FromBrowserContext(browser_context)->IsTopChromeWebUIProfile()) {
+    return nullptr;
+  }
   return std::make_unique<ChromePrefetchServiceDelegate>(browser_context);
 }
 

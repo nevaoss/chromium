@@ -1126,6 +1126,7 @@ source_set("core") {
     "//chrome/browser/glic",
     "//chrome/browser/glic/navigation_capture",
     "//chrome/browser/glic/public:features",
+    "//chrome/browser/glic/public:provider_features",
     "//chrome/browser/google",
     "//chrome/browser/gpu",
     "//chrome/browser/headless",
@@ -1478,6 +1479,7 @@ source_set("core") {
       "composeplate/android/composeplate_utils.cc",
       "icon_loader_android.cc",
       "incognito/android/incognito_utils_android.cc",
+      "incognito/android/incognito_utils_android.h",
       "memory_details_android.cc",
       "platform_util_android.cc",
       "shell_integration_android.cc",
@@ -1529,6 +1531,7 @@ source_set("core") {
       "//components/thin_webview",
       "//components/translate/content/android",
       "//components/user_prefs",
+      "//components/webauthn:features",
       "//services/webnn/public/mojom:features",
       "//ui/compositor",
     ]
@@ -4658,6 +4661,7 @@ source_set("primitives") {
   ]
   public_deps = [
     "//base",
+    "//build/config/linux/dbus:buildflags",
     "//chrome/common:buildflags",
     "//ui/actions:actions_headers",
     "//ui/base",
@@ -5175,7 +5179,10 @@ source_set("core_unit_tests") {
     ]
 
     if (use_dbus) {
-      sources += [ "dbus_memory_pressure_evaluator_linux_unittest.cc" ]
+      sources += [
+        "dbus_memory_pressure_evaluator_linux_unittest.cc",
+        "platform_util_linux_unittest.cc",
+      ]
       deps += [
         ":core",
         "//components/dbus",

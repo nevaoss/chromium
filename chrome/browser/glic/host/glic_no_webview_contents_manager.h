@@ -144,6 +144,7 @@ class GlicNoWebviewContentsManager : public GlicWebContentsManager,
     void OnDisabledByAdminLinkClicked() override;
     void OnClosePanelClicked() override;
     void OnShowErrorClicked() override;
+    void OnRelaunchClicked() override;
 
     void OpenUrlAndClosePanel(const GURL& url);
 
@@ -366,6 +367,9 @@ class GlicNoWebviewContentsManager : public GlicWebContentsManager,
   void OnZoomLevelChange();
   void OnProfileReadyStateChanged();
   void UpdateForProfileReadyState(bool is_initial);
+  // Shows the relaunch panel if the attached host's instance was created with
+  // a pending provider change. Returns whether it did.
+  bool MaybeSetPendingProviderChangeError();
   void OnHibernationTimerExpired();
   void ResolvePendingWaitForLoadCallbacks();
 

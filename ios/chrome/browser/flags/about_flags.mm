@@ -60,6 +60,7 @@
 #import "components/optimization_guide/core/optimization_guide_logger.h"
 #import "components/password_manager/core/browser/features/password_features.h"
 #import "components/password_manager/core/common/password_manager_features.h"
+#import "components/password_manager/core/common/remote_actor/remote_actor_features.h"
 #import "components/password_manager/ios/features.h"
 #import "components/payments/core/features.h"
 #import "components/policy/core/common/policy_loader_ios_constants.h"
@@ -2518,6 +2519,10 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
     {"sync-contextual-task", flag_descriptions::kSyncContextualTaskName,
      flag_descriptions::kSyncContextualTaskDescription, flags_ui::kOsIos,
      FEATURE_VALUE_TYPE(syncer::kSyncContextualTask)},
+    {"sync-encrypted-tab-context",
+     flag_descriptions::kSyncEncryptedTabContextName,
+     flag_descriptions::kSyncEncryptedTabContextDescription, flags_ui::kOsIos,
+     FEATURE_VALUE_TYPE(syncer::kSyncEncryptedTabContext)},
     {"sync-autofill-valuable", flag_descriptions::kSyncAutofillValuableName,
      flag_descriptions::kSyncAutofillValuableDescription, flags_ui::kOsIos,
      FEATURE_VALUE_TYPE(syncer::kSyncAutofillValuable)},
@@ -3121,6 +3126,16 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
     {"suspicious-site-warnings", flag_descriptions::kSuspiciousSiteWarningsName,
      flag_descriptions::kSuspiciousSiteWarningsDescription, flags_ui::kOsIos,
      FEATURE_VALUE_TYPE(safe_browsing::kSuspiciousSiteWarnings)},
+    {"remote-actor-credential-sharing",
+     flag_descriptions::kRemoteActorCredentialSharingName,
+     flag_descriptions::kRemoteActorCredentialSharingDescription,
+     flags_ui::kOsIos,
+     FEATURE_VALUE_TYPE(
+         password_manager::features::kRemoteActorCredentialSharing)},
+    {"lens-hide-loading-web-results-panel",
+     flag_descriptions::kLensHideLoadingWebResultsPanelName,
+     flag_descriptions::kLensHideLoadingWebResultsPanelDescription,
+     flags_ui::kOsIos, FEATURE_VALUE_TYPE(kLensHideLoadingWebResultsPanel)},
 });
 
 bool SkipConditionalFeatureEntry(const flags_ui::FeatureEntry& entry) {

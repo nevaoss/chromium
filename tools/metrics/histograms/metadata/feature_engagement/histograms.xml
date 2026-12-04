@@ -367,6 +367,10 @@ chromium-metrics-reviews@google.com.
       summary="educate users that they can close all Incognito windows by
                tapping the Incognito indicator"/>
   <variant name="IPH_IncognitoWindow" summary="incognito window"/>
+  <variant name="IPH_IndigoContextMenuSnooze"
+      summary="snooze promo educating users who are not shown Try it on via
+               contextual cues on an eligible product page that Try it on is
+               available in the right-click context menu"/>
   <variant name="IPH_IndigoContextMenuToast"
       summary="toast educating users after a transformation that Try it on is
                available in the right-click context menu"/>
@@ -386,8 +390,6 @@ chromium-metrics-reviews@google.com.
   <variant name="IPH_iOSBWGPromo" summary="shows users a promo for BWG"/>
   <variant name="IPH_iOSChoiceScreenFeature"
       summary="(obsolete) showing the Choice screen on iOS"/>
-  <variant name="IPH_iOSContextualPanelPriceInsights"
-      summary="contextual panel price insights IPH impression tracking"/>
   <variant name="IPH_iOSContextualPanelSampleModel"
       summary="contextual panel sample model IPH impression tracking"/>
   <variant name="IPH_iOSDefaultBrowserBadgeEligibility"
@@ -862,6 +864,8 @@ chromium-metrics-reviews@google.com.
       summary="updated omnibox connection security indicators"/>
   <variant name="IPH_VerticalTabsExpandOnHoverFeature"
       summary="The vertical tabstrip expand on hover IPH"/>
+  <variant name="IPH_VerticalTabsTabGroupsInOrganizerFeature"
+      summary="tab groups moved into organizer panel in vertical tabs"/>
   <variant name="IPH_VerticalTabstripTutorialFeature"
       summary="The vertical tabstrip IPH"/>
   <variant name="IPH_WebUiHelpBubbleTest"

@@ -2,9 +2,12 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
+#include "base/callback_list.h"
 #include "base/check_deref.h"
 #include "base/files/file_util.h"
 #include "base/files/scoped_temp_dir.h"
+#include "base/json/string_escape.h"
+#include "base/memory/weak_ptr.h"
 #include "base/strings/strcat.h"
 #include "base/test/bind.h"
 #include "base/test/metrics/histogram_tester.h"
@@ -25,6 +28,7 @@
 #include "chrome/browser/glic/host/glic.mojom.h"
 #include "chrome/browser/glic/public/features.h"
 #include "chrome/browser/glic/public/glic_invoke_options.h"
+#include "chrome/browser/glic/public/provider_features.h"
 #include "chrome/browser/glic/selection/explain_suggestion_fre.h"
 #include "chrome/browser/glic/selection/selection_overlay_controller.h"
 #include "chrome/browser/glic/selection/selection_suggestion.h"
@@ -51,8 +55,10 @@
 #include "chrome/browser/ui/views/test/split_view_interactive_test_mixin.h"
 #include "chrome/common/chrome_features.h"
 #include "chrome/common/webui_url_constants.h"
+#include "chrome/grit/generated_resources.h"
 #include "chrome/test/interaction/interactive_browser_test.h"
 #include "components/actor/public/mojom/actor_types.mojom.h"
+#include "components/optimization_guide/content/browser/no_response_ai_page_content_agent.h"
 #include "components/optimization_guide/core/feature_registry/feature_keys.h"
 #include "components/optimization_guide/core/hints/optimization_metadata.h"
 #include "components/optimization_guide/core/optimization_guide_proto_util.h"
@@ -70,6 +76,7 @@
 #include "content/public/test/browser_test_utils.h"
 #include "ui/base/accelerators/global_accelerator_listener/global_accelerator_listener.h"
 #include "ui/base/interaction/element_identifier.h"
+#include "ui/base/l10n/l10n_util.h"
 #include "ui/base/ozone_buildflags.h"
 #include "ui/base/ui_base_features.h"
 #include "ui/gfx/geometry/point.h"
@@ -367,6 +374,14 @@ class SelectionOverlayInteractiveTestWithPrompt
     }
     fake_tool_.reset();
     SelectionOverlayInteractiveTest::TearDownOnMainThread();
+  }
+
+ protected:
+  // The overlay only submits a prompt once the browser has the page context.
+  auto WaitForPageContext(ui::ElementIdentifier overlay_contents) {
+    return WaitForJsResultAt(
+        overlay_contents, {"selection-overlay-app", "glic-selection-overlay"},
+        "el => el.pageContextReceived");
   }
 
  private:
@@ -2012,7 +2027,9 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTestWithSplitView,
       Do([this]() {
         auto* tab_0 = browser()->tab_strip_model()->GetTabAtIndex(0);
         browser()->tab_strip_model()->UpdateTabInSplit(
-            tab_0, 2, TabStripModel::SplitUpdateType::kSwap);
+            tab_0->GetHandle(),
+            browser()->tab_strip_model()->GetTabAtIndex(2)->GetHandle(),
+            TabStripModel::SplitUpdateType::kSwap);
       }),
       WaitForState(kActiveTabChanged, true),
       CheckResult(GetOverlayVisibilityAt(2), false),
@@ -2046,7 +2063,9 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTestWithSplitView,
       Do([this]() {
         auto* tab_1 = browser()->tab_strip_model()->GetTabAtIndex(1);
         browser()->tab_strip_model()->UpdateTabInSplit(
-            tab_1, 2, TabStripModel::SplitUpdateType::kSwap);
+            tab_1->GetHandle(),
+            browser()->tab_strip_model()->GetTabAtIndex(2)->GetHandle(),
+            TabStripModel::SplitUpdateType::kSwap);
       }),
       CheckResult(GetOverlayVisibilityAt(0), true),
       CheckOverlayBoundsMatchContents(0));
@@ -2257,6 +2276,7 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTestWithPrompt,
             return instance && instance->HasFocus();
           },
           false),
+      WaitForPageContext(kOverlayWebContentsId),
       ExecuteJsAt(
           kOverlayWebContentsId, kSelectionOverlay,
           "el => {"
@@ -2292,7 +2312,7 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTestWithPrompt,
       WaitForJsResultAt(
           kOverlayWebContentsId, kSelectionOverlay,
           "el => el.shadowRoot.querySelector('#promptInput') !== null"),
-      Do([this]() {
+      WaitForPageContext(kOverlayWebContentsId), Do([this]() {
         static_cast<selection::SelectionOverlayPageHandler*>(GetController())
             ->SubmitPrompt("Explain this region");
       }),
@@ -2395,7 +2415,7 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTestWithPrompt,
                               OverlayBaseController::kOverlayId),
       WaitForJsResultAt(kOverlayWebContentsId, kRenderer,
                         "el => el.selectedRegions.length === 1"),
-      Do([this]() {
+      WaitForPageContext(kOverlayWebContentsId), Do([this]() {
         static_cast<selection::SelectionOverlayPageHandler*>(GetController())
             ->SubmitPrompt("Explain this region");
       }),
@@ -2417,55 +2437,68 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTestWithPrompt,
       WaitForShow(OverlayBaseController::kOverlayId));
 }
 
-// A prompt submitted before the page context is here still goes out with the
-// region. ShowWithImageSelection() starts the fetch, which is async, so
-// submitting in the same step guarantees the context isn't here yet.
+// The submit button stays disabled, with a tooltip, until the page context is
+// in. The page's content is held back so the overlay shows without it.
 IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTestWithPrompt,
-                       SubmitPromptBeforePageContextSendsRegion) {
+                       SubmitDisabledUntilPageContext) {
   DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kActiveTab);
+  DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kOverlayWebContentsId);
+  const DeepQuery kRenderer = {"selection-overlay-app",
+                               "glic-selection-overlay",
+                               "post-selection-renderer"};
+  const DeepQuery kSelectionOverlay = {"selection-overlay-app",
+                                       "glic-selection-overlay"};
+  std::unique_ptr<optimization_guide::NoResponseAIPageContentAgent> apc_agent;
+  auto check_submit_button = [](bool disabled, int title_id) {
+    return base::StrCat(
+        {"el => { const button = "
+         "el.shadowRoot.querySelector('#submitPromptButton'); "
+         "return !button.hidden && button.disabled === ",
+         disabled ? "true" : "false", " && button.title === ",
+         base::GetQuotedJSONString(l10n_util::GetStringUTF8(title_id)), "; }"});
+  };
 
   RunTestSequence(
-      LoadPageAndWaitForPaint(kActiveTab), Do([this]() {
+      LoadPageAndWaitForPaint(kActiveTab), Do([this, &apc_agent]() {
+        apc_agent =
+            std::make_unique<optimization_guide::NoResponseAIPageContentAgent>(
+                browser()
+                    ->tab_strip_model()
+                    ->GetActiveWebContents()
+                    ->GetPrimaryMainFrame());
         ShowWithImageSelection(selection::InteractionOptions::New(
             /*hide_handles=*/true, /*disable_multi_select=*/true,
             /*skip_intro_animation=*/true));
-        static_cast<selection::SelectionOverlayPageHandler*>(GetController())
-            ->SubmitPrompt("Explain this region");
       }),
+      WaitForShow(OverlayBaseController::kOverlayId),
+      InstrumentNonTabWebView(kOverlayWebContentsId,
+                              OverlayBaseController::kOverlayId),
+      WaitForJsResultAt(kOverlayWebContentsId, kRenderer,
+                        "el => el.selectedRegions.length === 1"),
+      Do([&apc_agent]() { apc_agent->WaitForRequest(); }),
+      ExecuteJsAt(kOverlayWebContentsId, kSelectionOverlay,
+                  "el => {"
+                  "  const input = el.shadowRoot.querySelector('#promptInput');"
+                  "  input.value = 'Explain this region';"
+                  "  input.dispatchEvent(new Event('input'));"
+                  "}"),
+      WaitForJsResultAt(
+          kOverlayWebContentsId, kSelectionOverlay,
+          check_submit_button(true, IDS_GLIC_SELECTION_FETCHING_PAGE_CONTENT)),
+      Do([&apc_agent]() { apc_agent->Respond(); }),
+      WaitForJsResultAt(
+          kOverlayWebContentsId, kSelectionOverlay,
+          check_submit_button(false, IDS_GLIC_SELECTION_SUBMIT_PROMPT)),
+      ExecuteJsAt(kOverlayWebContentsId, kSelectionOverlay,
+                  "el => el.shadowRoot.querySelector('#submitPromptButton')"
+                  "    .click()",
+                  ExecuteJsMode::kFireAndForget),
+      WaitForHide(OverlayBaseController::kOverlayId),
       WaitForAndInstrumentGlic(GlicInstrumentMode::kHostAndContents),
       WaitForJsResultAt(kGlicContentsElementId, {"#invocationLog"},
                         "el => el.textContent.includes('Explain this region')"),
       CheckJsResultAt(kGlicContentsElementId, DeepQuery{"#invocationLog"},
-                      "el => el.textContent.includes('pendingRegion')"),
-      CheckResult([this]() { return GetController()->state(); },
-                  OverlayBaseController::State::kOff));
-}
-
-// With the panel already open, a page session is handed to the panel, but not
-// once a prompt is waiting for the page context: the prompt goes out with the
-// region and closes the overlay, and the panel doesn't take over.
-IN_PROC_BROWSER_TEST_F(
-    SelectionOverlayInteractiveTestWithPrompt,
-    SubmitPromptBeforePageContextWithPanelOpenDoesNotHandOff) {
-  DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kActiveTab);
-  const DeepQuery kCaptureButton = {"#captureRegionBtn"};
-
-  RunTestSequence(
-      LoadPageAndWaitForPaint(kActiveTab), OpenGlic(), Do([this]() {
-        ShowWithImageSelection(selection::InteractionOptions::New(
-            /*hide_handles=*/true, /*disable_multi_select=*/true,
-            /*skip_intro_animation=*/true));
-        static_cast<selection::SelectionOverlayPageHandler*>(GetController())
-            ->SubmitPrompt("Explain this region");
-      }),
-      WaitForJsResultAt(kGlicContentsElementId, {"#invocationLog"},
-                        "el => el.textContent.includes('Explain this region')"),
-      CheckJsResultAt(kGlicContentsElementId, DeepQuery{"#invocationLog"},
-                      "el => el.textContent.includes('pendingRegion')"),
-      CheckResult([this]() { return GetController()->state(); },
-                  OverlayBaseController::State::kOff),
-      CheckJsResultAt(kGlicContentsElementId, kCaptureButton,
-                      "el => !el.hasAttribute('pressed')"));
+                      "el => el.textContent.includes('pendingRegion')"));
 }
 
 // A session that started on a text selection sends its prompt without the
@@ -2490,7 +2523,7 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTestWithPrompt,
                               OverlayBaseController::kOverlayId),
       WaitForJsResultAt(kOverlayWebContentsId, kRenderer,
                         "el => el.selectedRegions.length === 1"),
-      Do([this]() {
+      WaitForPageContext(kOverlayWebContentsId), Do([this]() {
         static_cast<selection::SelectionOverlayPageHandler*>(GetController())
             ->SubmitPrompt("Explain this region");
       }),
@@ -2523,7 +2556,7 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTestWithPrompt,
                               OverlayBaseController::kOverlayId),
       WaitForJsResultAt(kOverlayWebContentsId, kRenderer,
                         "el => el.selectedRegions.length === 1"),
-      Do([this]() {
+      WaitForPageContext(kOverlayWebContentsId), Do([this]() {
         static_cast<selection::SelectionOverlayPageHandler*>(GetController())
             ->AdjustRegion(selection::SelectedRegion::New(
                                base::UnguessableToken::Create(),
@@ -2579,7 +2612,7 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTestWithPromptNoRegion,
                               OverlayBaseController::kOverlayId),
       WaitForJsResultAt(kOverlayWebContentsId, kRenderer,
                         "el => el.selectedRegions.length === 1"),
-      Do([this]() {
+      WaitForPageContext(kOverlayWebContentsId), Do([this]() {
         static_cast<selection::SelectionOverlayPageHandler*>(GetController())
             ->SubmitPrompt("Explain this region");
       }),
@@ -2623,10 +2656,8 @@ class SelectionOverlayInteractiveTestWithInlineFulfillment
                 std::move(any), nullptr));
   }
 
-  auto OpenOverlayFromSmallChip(ui::ElementIdentifier tab,
-                                ui::ElementIdentifier overlay) {
-    const DeepQuery kOverlayApp = {"selection-overlay-app"};
-
+  // Selects text on a new page and waits for the small chip to show on it.
+  auto ShowSmallChip(ui::ElementIdentifier tab) {
     // Text for the user to select. `width/height: fit-content` on `html`,
     // `body`, and `p` ensures `SelectAll()`'s range bounding box wraps the
     // paragraph rather than the full quirks-mode viewport.
@@ -2665,10 +2696,17 @@ class SelectionOverlayInteractiveTestWithInlineFulfillment
           browser()->tab_strip_model()->GetActiveWebContents()->SelectAll();
         }),
         // The chip is its own widget, outside the browser's context.
-        InAnyContext(
-            WaitForShow(GlicSelectionWidgetDelegate::kAskGeminiButtonElementId),
-            PressButton(
-                GlicSelectionWidgetDelegate::kAskGeminiButtonElementId)),
+        InAnyContext(WaitForShow(
+            GlicSelectionWidgetDelegate::kAskGeminiButtonElementId)));
+  }
+
+  auto OpenOverlayFromSmallChip(ui::ElementIdentifier tab,
+                                ui::ElementIdentifier overlay) {
+    const DeepQuery kOverlayApp = {"selection-overlay-app"};
+    return Steps(
+        ShowSmallChip(tab),
+        InAnyContext(PressButton(
+            GlicSelectionWidgetDelegate::kAskGeminiButtonElementId)),
         // The overlay opens on the selected text.
         WaitForShow(OverlayBaseController::kOverlayId),
         InstrumentNonTabWebView(overlay, OverlayBaseController::kOverlayId),
@@ -2937,6 +2975,112 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTestWithDogfoodFeedback,
           },
           true));
 }
+
+namespace {
+
+class SelectionOverlayInteractiveTestWithHoverPrewarm
+    : public SelectionOverlayInteractiveTestWithInlineFulfillment {
+ public:
+  SelectionOverlayInteractiveTestWithHoverPrewarm() {
+    // The feature is only declared in selection_overlay_controller.cc.
+    feature_list_.InitFromCommandLine(
+        /*enable_features=*/"GlicSelectionOverlayHoverPrewarm",
+        /*disable_features=*/"");
+  }
+
+  void SetUpOnMainThread() override {
+    SelectionOverlayInteractiveTestWithInlineFulfillment::SetUpOnMainThread();
+    creation_subscription_ = content::RegisterWebContentsCreationCallback(
+        base::BindLambdaForTesting([this](content::WebContents* contents) {
+          created_contents_.push_back(contents->GetWeakPtr());
+        }));
+  }
+
+  void TearDownOnMainThread() override {
+    creation_subscription_ = {};
+    SelectionOverlayInteractiveTestWithInlineFulfillment::
+        TearDownOnMainThread();
+  }
+
+ protected:
+  content::WebContents* GetPrewarmedContents() {
+    for (const auto& contents : created_contents_) {
+      if (contents && GetController()->IsPrewarmedOverlay(contents.get())) {
+        return contents.get();
+      }
+    }
+    return nullptr;
+  }
+
+  bool HasPrewarm() { return GetPrewarmedContents() != nullptr; }
+
+ private:
+  base::test::ScopedFeatureList feature_list_;
+  base::CallbackListSubscription creation_subscription_;
+  std::vector<base::WeakPtr<content::WebContents>> created_contents_;
+};
+
+// Hovering the chip prewarms the overlay, and Ask Gemini shows the prewarmed
+// overlay instead of loading a new one.
+IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTestWithHoverPrewarm,
+                       HoverPrewarmsAndAskGeminiAdoptsIt) {
+  DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kActiveTab);
+  DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kOverlayWebContentsId);
+  DEFINE_LOCAL_STATE_IDENTIFIER_VALUE(ui::test::PollingStateObserver<bool>,
+                                      kHasPrewarm);
+  base::WeakPtr<content::WebContents> prewarmed;
+
+  RunTestSequence(
+      ShowSmallChip(kActiveTab),
+      InAnyContext(
+          MoveMouseTo(GlicSelectionWidgetDelegate::kAskGeminiButtonElementId)),
+      PollState(kHasPrewarm, [this]() { return HasPrewarm(); }),
+      WaitForState(kHasPrewarm, true), Do([this, &prewarmed]() {
+        prewarmed = GetPrewarmedContents()->GetWeakPtr();
+      }),
+      InAnyContext(
+          PressButton(GlicSelectionWidgetDelegate::kAskGeminiButtonElementId)),
+      WaitForShow(OverlayBaseController::kOverlayId),
+      CheckResult(
+          [this, &prewarmed]() {
+            return prewarmed && GetController()
+                                        ->GetOverlayWebViewForTesting()
+                                        ->GetWebContents() == prewarmed.get();
+          },
+          true),
+      // The adopted overlay still gets its screenshot.
+      InstrumentNonTabWebView(kOverlayWebContentsId,
+                              OverlayBaseController::kOverlayId),
+      WaitForJsResultAt(kOverlayWebContentsId, {"selection-overlay-app"},
+                        "el => Boolean(el.screenshot_)"));
+}
+
+// Dismissing the chip, here with Esc on the page, drops the prewarm.
+IN_PROC_BROWSER_TEST_F(SelectionOverlayInteractiveTestWithHoverPrewarm,
+                       DismissingChipDropsPrewarm) {
+  DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kActiveTab);
+  DEFINE_LOCAL_STATE_IDENTIFIER_VALUE(ui::test::PollingStateObserver<bool>,
+                                      kHasPrewarm);
+  base::WeakPtr<content::WebContents> prewarmed;
+
+  RunTestSequence(
+      ShowSmallChip(kActiveTab),
+      InAnyContext(
+          MoveMouseTo(GlicSelectionWidgetDelegate::kAskGeminiButtonElementId)),
+      PollState(kHasPrewarm, [this]() { return HasPrewarm(); }),
+      WaitForState(kHasPrewarm, true), Do([this, &prewarmed]() {
+        prewarmed = GetPrewarmedContents()->GetWeakPtr();
+      }),
+      SendKeyPress(kActiveTab, ui::VKEY_ESCAPE),
+      InAnyContext(
+          WaitForHide(GlicSelectionWidgetDelegate::kAskGeminiButtonElementId)),
+      // Dropped and destroyed with the chip, not later by the prewarm's own
+      // timeout.
+      CheckResult([this, &prewarmed]() { return !prewarmed && !HasPrewarm(); },
+                  true));
+}
+
+}  // namespace
 
 class SelectionOverlayInteractiveTestWithPromptBoxAndDogfoodFeedback
     : public SelectionOverlayInteractiveTestWithPrompt {

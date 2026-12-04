@@ -29,6 +29,7 @@
 #include "chrome/browser/glic/public/glic_passkeys.h"
 #include "chrome/browser/glic/public/glic_side_panel_coordinator.h"
 #include "chrome/browser/glic/selection/quick_answers_tool.h"
+#include "chrome/browser/glic/selection/selection_overlay_untrusted_ui.h"
 #include "chrome/browser/glic/selection/selection_suggestion.h"
 #include "chrome/browser/optimization_guide/optimization_guide_keyed_service.h"
 #include "chrome/browser/optimization_guide/optimization_guide_keyed_service_factory.h"
@@ -39,12 +40,14 @@
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/chrome_pages.h"
 #include "chrome/browser/ui/color/chrome_color_id.h"
+#include "chrome/browser/ui/tabs/page_context_eligibility_helper.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/webui/webui_embedding_context.h"
 #include "chrome/common/chrome_features.h"
 #include "chrome/common/webui_url_constants.h"
 #include "chrome/grit/generated_resources.h"
 #include "components/content_settings/core/common/content_settings_types.h"
+#include "components/optimization_guide/content/browser/page_context_eligibility_observer.h"
 #include "components/optimization_guide/core/feature_registry/feature_keys.h"
 #include "components/optimization_guide/proto/features/smart_selection_suggestions.pb.h"
 #include "components/page_content_annotations/content/page_context_fetcher_options.h"
@@ -55,6 +58,7 @@
 #include "content/public/browser/render_view_host.h"
 #include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/web_contents.h"
+#include "content/public/browser/web_ui.h"
 #include "third_party/blink/public/mojom/content_extraction/ai_page_content.mojom.h"
 #include "third_party/skia/include/core/SkPaint.h"
 #include "ui/base/mojom/window_open_disposition.mojom.h"
@@ -101,6 +105,11 @@ namespace {
 // the selection overlay. https://crbug.com/512915349
 BASE_FEATURE(kGlicSelectionOverlayFullSizeScreenshot,
              base::FEATURE_ENABLED_BY_DEFAULT);
+
+// Kill switch for loading the overlay WebUI while the selection chip is
+// hovered, so a click can show it without waiting for the WebUI to boot.
+BASE_FEATURE(kGlicSelectionOverlayHoverPrewarm,
+             FEATURE_ENABLED_BY_DEFAULT_ALL_PLATFORMS);
 
 BASE_FEATURE(kStaticSelectionSuggestions, base::FEATURE_DISABLED_BY_DEFAULT);
 
@@ -275,6 +284,11 @@ SelectionOverlayController::SelectionOverlayController(
                           weak_factory_.GetWeakPtr())));
   tab_subscriptions_.push_back(tab_->RegisterWillDetach(base::BindRepeating(
       &SelectionOverlayController::WillDetach, weak_factory_.GetWeakPtr())));
+  // Unlike the session's active-tab subscription, this also fires while idle,
+  // so an unused prewarm is only kept for the active tab.
+  tab_subscriptions_.push_back(tab_->RegisterWillDeactivate(
+      base::BindRepeating(&SelectionOverlayController::WillDeactivate,
+                          weak_factory_.GetWeakPtr())));
   GlicKeyedService* service = GlicKeyedService::Get(tab_->GetProfile());
   CHECK(service);
   tab_subscriptions_.push_back(
@@ -288,7 +302,7 @@ SelectionOverlayController::SelectionOverlayController(
   tab_strip_model->AddObserver(this);
   SetOnEscCallback(base::BindRepeating(
       [](base::WeakPtr<SelectionOverlayController> controller) {
-        if (controller && controller->state() == State::kOverlay) {
+        if (controller && controller->IsOverlayShowing()) {
           controller->Close(CloseReason::kEscapeKeyPress);
           return true;
         }
@@ -319,6 +333,12 @@ void SelectionOverlayController::WillDetach(
   CloseUI();
 }
 
+void SelectionOverlayController::WillDeactivate(tabs::TabInterface* tab) {
+  if (state() == State::kOff) {
+    prewarmer_.Cancel();
+  }
+}
+
 void SelectionOverlayController::ObserveActiveTabChanges() {
   BrowserWindowInterface* window = tab_->GetBrowserWindowInterface();
   if (!window) {
@@ -347,6 +367,18 @@ void SelectionOverlayController::ObserveSidePanelState() {
                           session_weak_factory_.GetWeakPtr()));
 }
 
+void SelectionOverlayController::ObservePageContextEligibility() {
+  auto* helper = tabs::PageContextEligibilityHelper::From(tab_);
+  if (!helper) {
+    session_->eligibility_subscription = base::CallbackListSubscription();
+    return;
+  }
+  session_->eligibility_subscription =
+      helper->RegisterEligibilityChangeCallback(base::BindRepeating(
+          &SelectionOverlayController::OnPageContextEligibilityChanged,
+          session_weak_factory_.GetWeakPtr()));
+}
+
 void SelectionOverlayController::OnSidePanelStateChanged(
     GlicSidePanelCoordinator::State state) {
   if (session_->page) {
@@ -360,11 +392,11 @@ void SelectionOverlayController::OnSidePanelStateChanged(
 void SelectionOverlayController::PostHandSessionToPanel() {
   // Don't hand off a text selection: `GlicSelectionObserver` already sends the
   // text to the panel, and adopting the session would add a duplicate
-  // screenshot chip. A pending prompt closes the session once it's sent.
+  // screenshot chip.
   // TODO(b:579078690): Clean this up once text and region selections use one
   // path.
   if (session_->owner != Session::Owner::kDirect ||
-      session_->region_is_text_selection || session_->pending_prompt) {
+      session_->region_is_text_selection) {
     return;
   }
   // Not right away: the panel may be opening for this session's own
@@ -376,7 +408,7 @@ void SelectionOverlayController::PostHandSessionToPanel() {
 }
 
 void SelectionOverlayController::HandSessionToPanel() {
-  if (session_->owner != Session::Owner::kDirect || session_->pending_prompt ||
+  if (session_->owner != Session::Owner::kDirect ||
       !GlicSidePanelCoordinator::IsShowing(tab_)) {
     return;
   }
@@ -462,6 +494,83 @@ std::vector<int> SelectionOverlayController::GetPolylineCounts() const {
   return polyline_counts;
 }
 
+void SelectionOverlayController::MaybePrewarmOverlay(
+    selection::InteractionOptionsPtr interaction_options) {
+  if (!base::FeatureList::IsEnabled(kGlicSelectionOverlayHoverPrewarm) ||
+      state() != State::kOff || !tab_->IsActivated() || !CanStartSession()) {
+    return;
+  }
+  if (prewarmer_.IsUsable(interaction_options)) {
+    prewarmer_.Extend();
+    return;
+  }
+  views::View* host_view = GetHostView();
+  if (!host_view || !host_view->GetWidget()) {
+    return;
+  }
+  prewarmer_.Start(CreateOverlayWebContents(), *host_view->GetWidget(),
+                   std::move(interaction_options));
+}
+
+void SelectionOverlayController::CancelPrewarm() {
+  prewarmer_.Cancel();
+}
+
+selection::InteractionOptionsPtr
+SelectionOverlayController::GetPrewarmInteractionOptions() const {
+  return prewarmer_.GetInteractionOptions();
+}
+
+bool SelectionOverlayController::CanBindOverlay(
+    content::WebContents* overlay_contents) {
+  views::WebView* active_web_view = GetOverlayWebView();
+  return !overlay_page_bound_ &&
+         (state() == State::kStartingWebUI || state() == State::kBackground) &&
+         active_web_view &&
+         active_web_view->GetWebContents() == overlay_contents;
+}
+
+bool SelectionOverlayController::IsPrewarmedOverlay(
+    content::WebContents* overlay_contents) const {
+  return prewarmer_.Contains(overlay_contents);
+}
+
+std::unique_ptr<content::WebContents>
+SelectionOverlayController::TakePrewarmedOverlayWebContents() {
+  if (!prewarmer_.IsUsable(session_->interaction_options)) {
+    prewarmer_.Cancel();
+    return nullptr;
+  }
+  return prewarmer_.Take();
+}
+
+void SelectionOverlayController::MaybeAdoptPrewarmedOverlay() {
+  if (state() != State::kScreenshot) {
+    return;
+  }
+  if (!prewarmer_.IsUsable(session_->interaction_options)) {
+    prewarmer_.Cancel();
+    return;
+  }
+  MaybeStartOverlayWebUI();
+  BindPendingPageHandler();
+}
+
+void SelectionOverlayController::BindPendingPageHandler() {
+  views::WebView* web_view = GetOverlayWebView();
+  if (!web_view || !web_view->GetWebContents()) {
+    return;
+  }
+  content::WebUI* web_ui = web_view->GetWebContents()->GetWebUI();
+  if (!web_ui || !web_ui->GetController()) {
+    return;
+  }
+  if (auto* untrusted_ui =
+          web_ui->GetController()->GetAs<SelectionOverlayUntrustedUI>()) {
+    untrusted_ui->BindPendingPageHandler();
+  }
+}
+
 void SelectionOverlayController::BindOverlay(
     mojo::PendingReceiver<selection::SelectionOverlayPageHandler> receiver,
     mojo::PendingRemote<selection::SelectionOverlayPage> page) {
@@ -469,10 +578,12 @@ void SelectionOverlayController::BindOverlay(
   CHECK(state() == State::kStartingWebUI || state() == State::kBackground)
       << base::ToString(state());
 
+  overlay_page_bound_ = true;
   session_->receiver.Bind(std::move(receiver));
   session_->receiver.set_disconnect_handler(base::BindOnce(
       &SelectionOverlayController::Reset, session_weak_factory_.GetWeakPtr()));
   session_->page.Bind(std::move(page));
+  session_->page->SetInteractionOptions(session_->interaction_options.Clone());
 
   if (views::WebView* web_view = GetOverlayWebView()) {
     session_->overlay_web_view_focus_subscription =
@@ -545,11 +656,9 @@ void SelectionOverlayController::CaptureRegion(
     return;
   }
   if (selection_overlay_controller->state() != State::kOff) {
-    // The web client already has this session, or a prompt is about to close
-    // it.
     if (selection_overlay_controller->session_->capture_region_observer
-            .is_bound() ||
-        selection_overlay_controller->session_->pending_prompt) {
+            .is_bound()) {
+      // The web client already has this session.
       mojo::Remote<mojom::CaptureRegionObserver> remote(std::move(observer));
       remote->OnUpdate(mojom::CaptureRegionResultPtr(),
                        mojom::CaptureRegionErrorReason::kUnknown);
@@ -622,6 +731,10 @@ bool SelectionOverlayController::CanStartSession() {
     LOG(ERROR) << "Tab has active actuation task: " << web_contents->GetURL();
     return false;
   }
+  if (!IsPageContextEligible()) {
+    LOG(ERROR) << "Page context is not eligible for " << web_contents->GetURL();
+    return false;
+  }
   // `ShowModalUI()` silently returns when this fails, which would leave the
   // state staged by the caller behind while the controller is still `kOff`.
   if (!CanShowModalUI()) {
@@ -667,12 +780,14 @@ void SelectionOverlayController::ShowImpl(mojom::TabContextOptionsPtr options) {
   }
   ObserveActiveTabChanges();
   ObserveSidePanelState();
+  ObservePageContextEligibility();
   if (GlicSidePanelCoordinator::IsShowing(tab_)) {
     // The panel is already open (e.g. the context menu doesn't check), so it
     // won't open mid-session. Hand the session to it now.
     PostHandSessionToPanel();
   }
   ShowModalUI();
+  MaybeAdoptPrewarmedOverlay();
 }
 
 // TODO(b/556786015): After requirement is finalized, reconsider if we should
@@ -793,9 +908,11 @@ void SelectionOverlayController::OnSplitTabChanged(
 }
 
 void SelectionOverlayController::CloseUI() {
+  prewarmer_.Cancel();
   if (state() == State::kOff) {
     return;
   }
+  overlay_page_bound_ = false;
   const bool had_focus =
       (overlay_web_view_ && overlay_web_view_->HasFocus()) ||
       (preselection_widget_ && preselection_widget_->IsActive());
@@ -835,7 +952,6 @@ void SelectionOverlayController::InitializeOverlay() {
   InitializeOverlayImpl();
 
   CHECK(session_->page);
-  session_->page->SetInteractionOptions(session_->interaction_options.Clone());
   session_->page->SetSidePanelOpen(IsSidePanelOpen());
   session_->page->ScreenshotReceived(session_->initial_rgb_screenshot);
 
@@ -851,6 +967,7 @@ void SelectionOverlayController::InitializeOverlay() {
     }
     session_->page->SetPostRegionSelections(std::move(regions));
   }
+  SendPageContextReceivedIfReady();
 }
 
 void SelectionOverlayController::StartScreenshotFlow() {
@@ -895,7 +1012,7 @@ void SelectionOverlayController::OnScreenshotTaken(const SkBitmap& bitmap) {
 void SelectionOverlayController::OnScreenshotRedacted(const SkBitmap& bitmap) {
   session_->redacted_screenshot = bitmap;
   SyncRegionsToPanelIfPending();
-  SendPendingPromptIfReady();
+  SendPageContextReceivedIfReady();
   MaybeRequestSuggestions();
 }
 
@@ -934,7 +1051,7 @@ void SelectionOverlayController::PageContextReady(
   }
 
   SyncRegionsToPanelIfPending();
-  SendPendingPromptIfReady();
+  SendPageContextReceivedIfReady();
   MaybeRequestSuggestions();
 }
 
@@ -943,6 +1060,23 @@ void SelectionOverlayController::SetScreenshot(const SkBitmap& screenshot,
   session_->initial_rgb_screenshot = std::move(rgb_screenshot);
   session_->screenshot_available = true;
   InitializeOverlay();
+}
+
+bool SelectionOverlayController::IsPageContextEligible() const {
+  auto* helper = tabs::PageContextEligibilityHelper::From(tab_);
+  return helper &&
+         helper->IsPageContextEligible() ==
+             optimization_guide::PageContextEligibilityStatus::kEligible;
+}
+
+void SelectionOverlayController::OnPageContextEligibilityChanged(
+    optimization_guide::PageContextEligibilityStatus status) {
+  // `kUnknown` comes from tab switches and navigations, which
+  // `TabDeactivated()` and `NotifyPageNavigated()` already handle.
+  if (status ==
+      optimization_guide::PageContextEligibilityStatus::kNotEligible) {
+    Close();
+  }
 }
 
 bool SelectionOverlayController::IsResultsSidePanelShowing() {
@@ -1104,11 +1238,20 @@ void SelectionOverlayController::SubmitPrompt(const std::string& prompt) {
   if (!GlicKeyedService::Get(tab_->GetProfile())) {
     return;
   }
-  if (ShouldSendRegionsWithPrompt() && !IsPageContextReady()) {
-    session_->pending_prompt = prompt;
+  if (!IsPageContextReady()) {
+    // The overlay doesn't allow submitting until `PageContextReceived()`.
+    session_->receiver.ReportBadMessage(
+        "Prompt submitted before the page context.");
     return;
   }
-  SendPrompt(prompt);
+  CapturedRegions regions;
+  if (ShouldSendRegionsWithPrompt()) {
+    regions = GetCapturedRegions();
+  }
+  InvokeWithPrompt(prompt, std::move(regions));
+  if (session_->owner == Session::Owner::kDirect) {
+    Close();
+  }
 }
 
 bool SelectionOverlayController::ShouldSendRegionsWithPrompt() const {
@@ -1129,20 +1272,10 @@ bool SelectionOverlayController::IsPageContextReady() const {
   return session_->tab_context && !session_->redacted_screenshot.empty();
 }
 
-void SelectionOverlayController::SendPrompt(const std::string& prompt) {
-  CapturedRegions regions;
-  if (ShouldSendRegionsWithPrompt() && IsPageContextReady()) {
-    regions = GetCapturedRegions();
-  }
-  InvokeWithPrompt(prompt, std::move(regions));
-  if (session_->owner == Session::Owner::kDirect) {
-    Close();
-  }
-}
-
-void SelectionOverlayController::SendPendingPromptIfReady() {
-  if (session_->pending_prompt && IsPageContextReady()) {
-    SendPrompt(*std::exchange(session_->pending_prompt, std::nullopt));
+void SelectionOverlayController::SendPageContextReceivedIfReady() {
+  if (session_->page && session_->screenshot_available &&
+      IsPageContextReady()) {
+    session_->page->PageContextReceived();
   }
 }
 

@@ -226,6 +226,7 @@
 #include "content/public/browser/storage_partition.h"
 #include "content/public/browser/surface_embed_connector.h"
 #include "content/public/browser/tracing_support.h"
+#include "content/public/browser/user_browser_context.h"
 #include "content/public/browser/weak_document_ptr.h"
 #include "content/public/browser/web_ui_url_loader_factory.h"
 #include "content/public/common/alternative_error_page_override_info.mojom.h"
@@ -279,6 +280,7 @@
 #include "services/network/public/cpp/web_sandbox_flags.h"
 #include "services/network/public/cpp/wrapper_shared_url_loader_factory.h"
 #include "services/network/public/mojom/cookie_access_observer.mojom.h"
+#include "services/network/public/mojom/network_context.mojom-shared.h"
 #include "services/network/public/mojom/permissions_policy/permissions_policy_feature.mojom-shared.h"
 #include "services/network/public/mojom/url_loader_factory.mojom.h"
 #include "services/network/public/mojom/web_sandbox_flags.mojom-shared.h"
@@ -290,6 +292,7 @@
 #include "third_party/blink/public/common/associated_interfaces/associated_interface_registry.h"
 #include "third_party/blink/public/common/chrome_debug_urls.h"
 #include "third_party/blink/public/common/features.h"
+#include "third_party/blink/public/common/features_generated.h"
 #include "third_party/blink/public/common/frame/frame_owner_element_type.h"
 #include "third_party/blink/public/common/frame/frame_policy.h"
 #include "third_party/blink/public/common/loader/inter_process_time_ticks_converter.h"
@@ -726,66 +729,16 @@ void StartDownload(
 // information sources say that the policy is enabled.
 network::mojom::TrustTokenOperationPolicyVerdict
 DetermineWhetherToForbidTrustTokenOperation(
-    const RenderFrameHostImpl* frame,
-    const blink::mojom::CommitNavigationParams& commit_params,
-    const url::Origin& subframe_origin,
-    const network::mojom::TrustTokenOperationType& operation) {
-  std::unique_ptr<network::PermissionsPolicy> subframe_policy;
-  // TODO(crbug.com/40263106): Add WPT to test how TrustTokens behave in
-  // a FencedFrame's subframe.
-  if (frame->IsFencedFrameRoot()) {
-    const std::optional<FencedFrameProperties>& fenced_frame_properties =
-        frame->frame_tree_node()->GetFencedFrameProperties();
-    if (!fenced_frame_properties) {
-      // Without fenced frame properties, there won't be a list of
-      // effective enabled permissions or information about the embedder's
-      // permissions policies, so we create a permissions policy with every
-      // permission disabled.
-      subframe_policy = network::PermissionsPolicy::CreateFixedForFencedFrame(
-          subframe_origin, /*header_policy=*/{}, {});
-    } else if (fenced_frame_properties->parent_permissions_info().has_value()) {
-      // Fenced frames with flexible permissions are allowed to inherit certain
-      // permissions from their parent's permissions policy.
-      const network::PermissionsPolicy* parent_policy =
-          frame->GetParentOrOuterDocument()->GetPermissionsPolicy();
-      network::ParsedPermissionsPolicy container_policy =
-          commit_params.frame_policy.container_policy;
-      subframe_policy =
-          network::PermissionsPolicy::CreateFlexibleForFencedFrame(
-              parent_policy, /*header_policy=*/{}, container_policy,
-              subframe_origin);
-    } else {
-      // Fenced frames with fixed permissions have a list of required permission
-      // policies to load and can't be granted extra policies, so use the
-      // required policies instead of inheriting from its parent. Note that the
-      // parent policies must allow the required policies, which is checked
-      // separately in
-      // NavigationRequest::CheckPermissionsPoliciesForFencedFrames.
-      subframe_policy = network::PermissionsPolicy::CreateFixedForFencedFrame(
-          subframe_origin, /*header_policy=*/{},
-          fenced_frame_properties->effective_enabled_permissions());
-    }
-  } else {
-    // For main frame loads, the frame's permissions policy is determined
-    // entirely by response headers, which are provided by the renderer.
-    if (!frame->GetParent()) {
-      return network::mojom::TrustTokenOperationPolicyVerdict::
-          kPotentiallyPermit;
-    }
-
-    const network::PermissionsPolicy* parent_policy =
-        frame->GetParent()->GetPermissionsPolicy();
-    network::ParsedPermissionsPolicy container_policy =
-        commit_params.frame_policy.container_policy;
-
-    subframe_policy = network::PermissionsPolicy::CreateFromParentPolicy(
-        parent_policy, /*header_policy=*/{}, container_policy, subframe_origin);
+    const network::PermissionsPolicy* permissions_policy,
+    network::mojom::TrustTokenOperationType operation) {
+  if (!permissions_policy) {
+    return network::mojom::TrustTokenOperationPolicyVerdict::kForbid;
   }
 
   switch (operation) {
     case network::mojom::TrustTokenOperationType::kRedemption:
     case network::mojom::TrustTokenOperationType::kSigning:
-      if (subframe_policy->IsFeatureEnabled(
+      if (permissions_policy->IsFeatureEnabled(
               network::mojom::PermissionsPolicyFeature::
                   kTrustTokenRedemption)) {
         return network::mojom::TrustTokenOperationPolicyVerdict::
@@ -793,7 +746,7 @@ DetermineWhetherToForbidTrustTokenOperation(
       }
       return network::mojom::TrustTokenOperationPolicyVerdict::kForbid;
     case network::mojom::TrustTokenOperationType::kIssuance:
-      if (subframe_policy->IsFeatureEnabled(
+      if (permissions_policy->IsFeatureEnabled(
               network::mojom::PermissionsPolicyFeature::
                   kPrivateStateTokenIssuance)) {
         return network::mojom::TrustTokenOperationPolicyVerdict::
@@ -2174,46 +2127,64 @@ class RenderFrameHostImpl::SubresourceLoaderFactoriesConfig {
           network::mojom::TrustTokenOperationPolicyVerdict::kForbid;
       result.trust_token_issuance_policy_ =
           network::mojom::TrustTokenOperationPolicyVerdict::kForbid;
-    } else {
-      result.isolation_info_ =
-          navigation_request.isolation_info_for_subresources();
-      if (navigation_request.coep_reporter()) {
-        navigation_request.coep_reporter()->Clone(
-            result.coep_reporter_.BindNewPipeAndPassReceiver());
-      }
-      if (navigation_request.dip_reporter()) {
-        navigation_request.dip_reporter()->Clone(
-            result.dip_reporter_.BindNewPipeAndPassReceiver());
-      }
-      result.trust_token_redemption_policy_ =
-          DetermineWhetherToForbidTrustTokenOperation(
-              navigation_request.GetRenderFrameHost(),
-              navigation_request.commit_params(), result.origin(),
-              network::mojom::TrustTokenOperationType::kRedemption);
-      result.trust_token_issuance_policy_ =
-          DetermineWhetherToForbidTrustTokenOperation(
-              navigation_request.GetRenderFrameHost(),
-              navigation_request.commit_params(), result.origin(),
-              network::mojom::TrustTokenOperationType::kIssuance);
-
-      // Determine if the frame's sandboxing policy contains the
-      // `allow-same-site-none-cookies` value and a CookieSettingOverride should
-      // be applied so SameSite=None cookies are included in requests from this
-      // context. See
-      // https://github.com/explainers-by-googlers/csp-sandbox-allow-same-site-none-cookies
-      if (!navigation_request.IsSameDocument() &&
-          IsOriginSandboxedWithAllowSameSiteNoneCookiesValue(
-              navigation_request.SandboxFlagsToCommit()) &&
-          navigation_request.GetRenderFrameHost()
-              ->AncestorsAllowSameSiteNoneCookiesOverride(result.origin())) {
-        result.cookie_setting_overrides_.Put(
-            net::CookieSettingOverride::kAllowSameSiteNoneCookiesInSandbox);
-      }
-
-      result.renderer_accessible_http_cache_write_enabled_ =
-          !!navigation_request
-                .GetNetworkIsolationKeyForRendererAccessibleHttpCache();
+      return result;
     }
+
+    result.isolation_info_ =
+        navigation_request.isolation_info_for_subresources();
+    if (navigation_request.coep_reporter()) {
+      navigation_request.coep_reporter()->Clone(
+          result.coep_reporter_.BindNewPipeAndPassReceiver());
+    }
+    if (navigation_request.dip_reporter()) {
+      navigation_request.dip_reporter()->Clone(
+          result.dip_reporter_.BindNewPipeAndPassReceiver());
+    }
+    std::unique_ptr<network::PermissionsPolicy> pending_permissions_policy;
+    const network::PermissionsPolicy* permissions_policy = nullptr;
+    if (navigation_request.IsSameDocument()) {
+      permissions_policy =
+          navigation_request.GetRenderFrameHost()->GetPermissionsPolicy();
+    } else {
+      RenderFrameHostImpl* parent_frame_host =
+          navigation_request.GetParentFrame();
+      const network::PermissionsPolicy* parent_policy =
+          parent_frame_host ? parent_frame_host->GetPermissionsPolicy()
+                            : nullptr;
+
+      pending_permissions_policy =
+          network::PermissionsPolicy::CreateFromParentPolicy(
+              parent_policy, /*header_policy=*/{},
+              navigation_request.commit_params().frame_policy.container_policy,
+              result.origin());
+      permissions_policy = pending_permissions_policy.get();
+    }
+    result.trust_token_redemption_policy_ =
+        DetermineWhetherToForbidTrustTokenOperation(
+            permissions_policy,
+            network::mojom::TrustTokenOperationType::kRedemption);
+    result.trust_token_issuance_policy_ =
+        DetermineWhetherToForbidTrustTokenOperation(
+            permissions_policy,
+            network::mojom::TrustTokenOperationType::kIssuance);
+
+    // Determine if the frame's sandboxing policy contains the
+    // `allow-same-site-none-cookies` value and a CookieSettingOverride should
+    // be applied so SameSite=None cookies are included in requests from this
+    // context. See
+    // https://github.com/explainers-by-googlers/csp-sandbox-allow-same-site-none-cookies
+    if (!navigation_request.IsSameDocument() &&
+        IsOriginSandboxedWithAllowSameSiteNoneCookiesValue(
+            navigation_request.SandboxFlagsToCommit()) &&
+        navigation_request.GetRenderFrameHost()
+            ->AncestorsAllowSameSiteNoneCookiesOverride(result.origin())) {
+      result.cookie_setting_overrides_.Put(
+          net::CookieSettingOverride::kAllowSameSiteNoneCookiesInSandbox);
+    }
+
+    result.renderer_accessible_http_cache_write_enabled_ =
+        !!navigation_request
+              .GetNetworkIsolationKeyForRendererAccessibleHttpCache();
 
     return result;
   }
@@ -7237,6 +7208,9 @@ void RenderFrameHostImpl::MaybeDispatchDOMContentLoadedOnPrerenderActivation() {
   }
 
   delegate_->DOMContentLoaded(this);
+  if (base::FeatureList::IsEnabled(blink::features::kWebMCPWaitForToolsUntil)) {
+    delegate_->ScriptToolsReadyStateChanged(this);
+  }
   if (last_committed_url_.SchemeIsHTTPOrHTTPS() && IsOutermostMainFrame()) {
     RecordIsProcessBackgrounded("OnDOMContentLoaded",
                                 GetProcess()->GetPriority());
@@ -10082,6 +10056,7 @@ bool RenderFrameHostImpl::GetSuddenTerminationDisablerState(
 }
 
 void RenderFrameHostImpl::DidDispatchDOMContentLoadedEvent() {
+  const auto previous_script_tools_ready_state = GetScriptToolsReadyState();
   document_associated_data_->MarkDomContentLoaded();
 
   // In case of prerendering, we dispatch DOMContentLoaded on activation. This
@@ -10093,6 +10068,9 @@ void RenderFrameHostImpl::DidDispatchDOMContentLoadedEvent() {
   }
 
   delegate_->DOMContentLoaded(this);
+  if (previous_script_tools_ready_state != GetScriptToolsReadyState()) {
+    delegate_->ScriptToolsReadyStateChanged(this);
+  }
   if (last_committed_url_.SchemeIsHTTPOrHTTPS() && IsOutermostMainFrame()) {
     RecordIsProcessBackgrounded("OnDOMContentLoaded",
                                 GetProcess()->GetPriority());
@@ -13305,10 +13283,6 @@ void RenderFrameHostImpl::CommitNavigation(
 
   bool is_srcdoc = common_params->url.IsAboutSrcdoc();
   if (is_srcdoc) {
-    // TODO(wjmaclean): initialize this in NavigationRequest's constructor
-    // instead.
-    commit_params->srcdoc_value =
-        navigation_request->frame_tree_node()->srcdoc_value();
     // Main frame srcdoc navigation are meaningless. They are blocked whenever a
     // navigation attempt is made. It shouldn't reach CommitNavigation.
     CHECK(!is_main_frame());
@@ -13604,10 +13578,27 @@ void RenderFrameHostImpl::CommitNavigation(
         subresource_proxying_factory_bundle;
     if (subresource_loader_factories) {
       base::ElapsedTimer subresource_proxying_timer;
+      // `PendingURLLoaderFactoryBundle::CreateFactory()` ignores
+      // `local_resource_loader_config`, so
+      // `subresource_proxying_factory_bundle` does not use it. Move
+      // `local_resource_loader_config` out before constructing and cloning
+      // `bundle` so we do not deep-clone the entire WebUI resource map and
+      // generated CSS strings twice here.
+      const bool optimize_local_resource_config = base::FeatureList::IsEnabled(
+          features::kWebUIOptimizeLocalResourceLoaderConfig);
+      blink::mojom::LocalResourceLoaderConfigPtr local_resource_loader_config;
+      if (optimize_local_resource_config) {
+        local_resource_loader_config = std::move(
+            subresource_loader_factories->local_resource_loader_config());
+      }
       // Clone the factory bundle for prefetch.
       auto bundle = base::MakeRefCounted<blink::URLLoaderFactoryBundle>(
           std::move(subresource_loader_factories));
       subresource_loader_factories = CloneFactoryBundle(bundle);
+      if (optimize_local_resource_config) {
+        subresource_loader_factories->set_local_resource_loader_config(
+            std::move(local_resource_loader_config));
+      }
 
       if (base::FeatureList::IsEnabled(
               features::kReduceMojoURLLoaderFactoryCloning) &&
@@ -14306,6 +14297,15 @@ RenderFrameHostImpl::GetAssociatedLocalFrame() {
     GetRemoteAssociatedInterfaces()->GetInterface(&local_frame_);
   }
   return local_frame_;
+}
+
+const mojo::AssociatedRemote<blink::mojom::OutsideContextCSPViolationReporter>&
+RenderFrameHostImpl::GetAssociatedOutsideContextCSPViolationReporter() {
+  if (!outside_context_csp_violation_reporter_) {
+    GetRemoteAssociatedInterfaces()->GetInterface(
+        &outside_context_csp_violation_reporter_);
+  }
+  return outside_context_csp_violation_reporter_;
 }
 
 blink::mojom::LocalMainFrame*
@@ -15173,43 +15173,7 @@ void RenderFrameHostImpl::CreateWebUsbService(
 
 void RenderFrameHostImpl::ResetPermissionsPolicy(
     const network::ParsedPermissionsPolicy& header_policy) {
-  if (IsFencedFrameRoot()) {
-    const std::optional<FencedFrameProperties>& fenced_frame_properties =
-        frame_tree_node()->GetFencedFrameProperties();
-    if (!fenced_frame_properties) {
-      // Without fenced frame properties, there won't be a list of
-      // effective enabled permissions or information about the embedder's
-      // permissions policies, so we create a permissions policy with every
-      // permission disabled.
-      permissions_policy_ =
-          network::PermissionsPolicy::CreateFixedForFencedFrame(
-              last_committed_origin_, header_policy, {});
-    } else if (fenced_frame_properties->parent_permissions_info().has_value()) {
-      // Fenced frames with flexible permissions are allowed to inherit certain
-      // permissions from their parent's permissions policy.
-      const network::PermissionsPolicy* parent_policy =
-          GetParentOrOuterDocument()->GetPermissionsPolicy();
-      network::ParsedPermissionsPolicy container_policy =
-          browsing_context_state_->effective_frame_policy().container_policy;
-      permissions_policy_ =
-          network::PermissionsPolicy::CreateFlexibleForFencedFrame(
-              parent_policy, header_policy, container_policy,
-              last_committed_origin_);
-    } else {
-      // Fenced frames with fixed permissions have a list of required permission
-      // policies to load and can't be granted extra policies, so use the
-      // required policies instead of inheriting from its parent. Note that the
-      // parent policies must allow the required policies, which is checked
-      // separately in
-      // NavigationRequest::CheckPermissionsPoliciesForFencedFrames.
-      permissions_policy_ =
-          network::PermissionsPolicy::CreateFixedForFencedFrame(
-              last_committed_origin_, header_policy,
-              fenced_frame_properties->effective_enabled_permissions());
-    }
-    return;
-  }
-
+  CHECK(!IsFencedFrameRoot());
   if (IsOutermostMainFrame() && GetSiteInstance()
                                     ->GetWebExposedIsolationInfo()
                                     .is_isolated_application()) {
@@ -15448,8 +15412,10 @@ void RenderFrameHostImpl::BindMediaMetricsProviderReceiver(
       },
       weak_ptr_factory_.GetWeakPtr());
 
+  // Use the off-the-record state of the user that this frame is shown for,
+  // which can differ from that of its BrowserContext.
   media::MediaMetricsProvider::Create(
-      GetProcess()->GetBrowserContext()->IsOffTheRecord()
+      GetUserBrowserContext(*this)->IsOffTheRecord()
           ? media::MediaMetricsProvider::BrowsingMode::kIncognito
           : media::MediaMetricsProvider::BrowsingMode::kNormal,
       IsOutermostMainFrame()
@@ -16995,37 +16961,52 @@ bool RenderFrameHostImpl::DidCommitNavigationInternal(
     // Guest views currently don't appear to set the origin correctly for
     // synchronous new window commits under MPArch.
     //
-    // TODO(https://crbug.com/511083727): Re-enable this check for file origins
-    // once issues around Origin dropping UNC hosts are resolved.
-    if (is_synchronous_about_blank_commit &&
-        params->origin.scheme() != url::kFileScheme &&
+    // TODO(crbug.com/582733579): Re-enable this check for file origins once
+    // issues around Origin dropping UNC hosts are resolved. Until then, only
+    // skip it when the browser also expects a file origin, so that other
+    // frames can't claim one (see https://crbug.com/580853808).
+    const bool is_file_origin_commit =
+        params->origin.scheme() == url::kFileScheme &&
+        last_committed_origin_.scheme() == url::kFileScheme;
+    if (is_synchronous_about_blank_commit && !is_file_origin_commit &&
         (!frame_tree_->is_guest() ||
          !base::FeatureList::IsEnabled(features::kGuestViewMPArch))) {
-      bool origin_matches = false;
-      if (last_committed_origin_.opaque()) {
-        // When the browser-derived origin is opaque, the renderer-reported
-        // origin must also be opaque with a matching precursor.
-        // TODO(crbug.com/486082219): Compare origin nonces as well once nonces
-        // are synchronized for popups opened from CSP-sandboxed documents with
-        // allow-popups-to-escape-sandbox.
+      // The renderer-reported origin should match the browser-derived one
+      // exactly, including the nonce: it's either inherited from the creator,
+      // or derived from a sandbox origin token that the browser also sends to
+      // the renderer.
+      bool origin_matches = params->origin == last_committed_origin_;
+      if (!origin_matches &&
+          !base::FeatureList::IsEnabled(
+              blink::features::kUseSandboxTokenForOriginDerivation)) {
+        // Without sandbox origin tokens, the browser and the renderer derive
+        // opaque origins with different nonces, so only compare precursors.
+        // TODO(crbug.com/402272788): Remove along with the feature.
         origin_matches =
-            params->origin.opaque() &&
+            params->origin.opaque() && last_committed_origin_.opaque() &&
             params->origin.GetTupleOrPrecursorTupleIfOpaque() ==
                 last_committed_origin_.GetTupleOrPrecursorTupleIfOpaque();
-      } else if (params->origin.opaque()) {
-        // The browser-derived origin is not opaque but the renderer-reported
-        // one is. This can legitimately (but incorrectly) happen for popups
-        // opened from CSP-sandboxed documents with
-        // allow-popups-to-escape-sandbox, where the browser sees no sandbox
-        // flags on the frame but the renderer still inherits CSP sandbox flags
-        // for the document.
-        // TODO(crbug.com/486082219): Remove this handling once the incorrect
-        // case above can no longer happen and browser & renderer origins are
-        // always consistent.
-        origin_matches = true;
-      } else {
+      }
+      if (!origin_matches && params->origin.opaque() &&
+          !params->origin.GetTupleOrPrecursorTupleIfOpaque().IsValid()) {
+        // Temporarily allow nonces to differ for opaque origins without a
+        // precursor. The renderer creates these itself for the initial empty
+        // document of a main frame that has no creator or was reused after a
+        // crash, and for frames created under it.
+        //
+        // In the crash case, the difference can be more than the nonce, since
+        // the browser may still have the previous document's non-opaque
+        // origin.
+        //
+        // In all of these cases, `params->origin` becomes the new committed
+        // origin, which is opaque, has no precursor, and isn't tied to any
+        // site.
+        // TODO(crbug.com/582296961): Remove once the browser picks these
+        // origins.
         origin_matches =
-            params->origin.CanBeDerivedFrom(last_committed_origin_.GetURL());
+            !last_committed_origin_.opaque() ||
+            !last_committed_origin_.GetTupleOrPrecursorTupleIfOpaque()
+                 .IsValid();
       }
       if (!origin_matches) {
         bad_message::ReceivedBadMessage(
@@ -17363,6 +17344,12 @@ bool RenderFrameHostImpl::DidCommitNavigationInternal(
     return false;
   }
 
+  if (navigated_to_new_document &&
+      lifecycle_state() != LifecycleStateImpl::kPrerendering &&
+      base::FeatureList::IsEnabled(blink::features::kWebMCPWaitForToolsUntil)) {
+    delegate_->ScriptToolsReadyStateChanged(this);
+  }
+
   // Reset back the state to false after navigation commits.
   // TODO(crbug.com/40052076): Undo this plumbing after removing the
   // early post-crash CommitPending() call.
@@ -17410,7 +17397,11 @@ void RenderFrameHostImpl::ResetStateForReplacedRendererDocument() {
   // are processed in order with the IPC that reports the replacement.
   // TODO(crbug.com/576419973): Do this for all Document scoped user data.
   if (ModelContextUserData::GetForCurrentDocument(this)) {
+    const auto previous_state = GetScriptToolsReadyState();
     ModelContextUserData::DeleteForCurrentDocument(this);
+    if (previous_state != GetScriptToolsReadyState()) {
+      delegate_->ScriptToolsReadyStateChanged(this);
+    }
   }
 }
 
@@ -17611,6 +17602,9 @@ void RenderFrameHostImpl::TakeNewDocumentPropertiesFromNavigation(
   dip_reporter_ = navigation_request->TakeDipReporter();
 
   if (dip_reporter_) {
+    // Set dip reporter to the document reporting source; until commit it
+    // holds the frame token, not where Reporting-Endpoints are registered.
+    dip_reporter_->set_reporting_source(GetReportingSource());
     mojo::PendingRemote<blink::mojom::ReportingObserver> remote;
     mojo::PendingReceiver<blink::mojom::ReportingObserver> receiver =
         remote.InitWithNewPipeAndPassReceiver();
@@ -19748,6 +19742,25 @@ bool RenderFrameHostImpl::IsBackForwardCacheDisabled() const {
 
 bool RenderFrameHostImpl::IsDOMContentLoaded() {
   return document_associated_data_->dom_content_loaded();
+}
+
+RenderFrameHost::ScriptToolsReadyState
+RenderFrameHostImpl::GetScriptToolsReadyState() {
+  if (!base::FeatureList::IsEnabled(
+          blink::features::kWebMCPWaitForToolsUntil)) {
+    return ScriptToolsReadyState::kReady;
+  }
+  if (!IsRenderFrameLive()) {
+    return ScriptToolsReadyState::kNoRenderer;
+  }
+  if (!IsDOMContentLoaded()) {
+    return ScriptToolsReadyState::kLoading;
+  }
+  auto* user_data = ModelContextUserData::GetForCurrentDocument(this);
+  if (user_data && user_data->script_tools_waiting()) {
+    return ScriptToolsReadyState::kWaiting;
+  }
+  return ScriptToolsReadyState::kReady;
 }
 
 void RenderFrameHostImpl::UpdateToAdFrame() {

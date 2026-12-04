@@ -86,7 +86,6 @@
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
 #include "chrome/browser/ui/startup/startup_tab.h"
 #include "chrome/browser/ui/startup/startup_types.h"
-#include "chrome/browser/ui/tabs/organizer/organizer_panel_utils.h"
 #include "chrome/browser/ui/tabs/split_tab_metrics.h"
 #include "chrome/browser/ui/tabs/tab_enums.h"
 #include "chrome/browser/ui/tabs/tab_group_model.h"
@@ -290,9 +289,6 @@ BrowserWindowInterface* FindBrowserWithType(BrowserWindowInterface::Type type) {
 class SessionRestoreTest : public InProcessBrowserTest {
  public:
   SessionRestoreTest() {
-    // TODO(crbug.com/579030694): Investigate lazy loading OrganizerPanel.
-    scoped_feature_list_.InitAndDisableFeature(
-        organizer_panel::kOrganizerPanel);
     dependency_manager_subscription_ =
         BrowserContextDependencyManager::GetInstance()
             ->RegisterCreateServicesCallbackForTesting(
@@ -503,7 +499,9 @@ class SessionRestoreTest : public InProcessBrowserTest {
   // existing tests run with the prewarm feature enabled.
   test::ScopedPrewarmFeatureList scoped_prewarm_feature_list_{
       test::ScopedPrewarmFeatureList::PrewarmState::kDisabled};
+#if !BUILDFLAG(GOOGLE_CHROME_BRANDING)
   base::test::ScopedFeatureList scoped_feature_list_;
+#endif  // !BUILDFLAG(GOOGLE_CHROME_BRANDING)
 
   base::CallbackListSubscription dependency_manager_subscription_;
 };
@@ -1472,7 +1470,6 @@ IN_PROC_BROWSER_TEST_F(SessionRestoreTabGroupsTest, TabsWithGroups) {
   CreateTabGroups(browser()->tab_strip_model(), group_spec);
   ASSERT_NO_FATAL_FAILURE(
       CheckTabGrouping(browser()->tab_strip_model(), group_spec));
-  const auto groups = GetTabGroups(browser()->tab_strip_model());
 
   BrowserWindowInterface* new_browser = QuitBrowserAndRestore(browser());
   ASSERT_EQ(kNumTabs, new_browser->GetTabStripModel()->count());
@@ -1702,8 +1699,6 @@ IN_PROC_BROWSER_TEST_F(SessionRestoreTest, TabsWithSplits) {
           {5}, split_tabs::SplitTabVisualData(),
           split_tabs::SplitTabCreatedSource::kTabContextMenu);
 
-  const auto groups = GetTabGroups(browser()->tab_strip_model());
-
   BrowserWindowInterface* new_browser = QuitBrowserAndRestore(browser());
   EXPECT_EQ(kNumTabs, new_browser->GetTabStripModel()->count());
   EXPECT_EQ(new_browser->GetTabStripModel()->IndexOfFirstNonPinnedTab(), 2);
@@ -1786,8 +1781,6 @@ IN_PROC_BROWSER_TEST_F(SessionRestoreTest, SplitVisualDataRestored) {
           split_tabs::SplitTabVisualData(
               split_tabs::SplitTabLayout::kSideBySide, 0.3),
           split_tabs::SplitTabCreatedSource::kTabContextMenu);
-
-  const auto groups = GetTabGroups(browser()->tab_strip_model());
 
   // Update a some of the split visual data.
   browser()->tab_strip_model()->UpdateSplitLayout(

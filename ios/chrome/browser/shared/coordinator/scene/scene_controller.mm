@@ -4,6 +4,9 @@
 
 #import "ios/chrome/browser/shared/coordinator/scene/scene_controller.h"
 
+#import <optional>
+#import <utility>
+
 #import "base/check.h"
 #import "base/feature_list.h"
 #import "base/functional/callback_helpers.h"
@@ -15,6 +18,7 @@
 #import "base/strings/sys_string_conversions.h"
 #import "base/time/time.h"
 #import "base/trace_event/trace_event.h"
+#import "base/types/expected_macros.h"
 #import "components/breadcrumbs/core/breadcrumbs_status.h"
 #import "components/data_sharing/public/data_sharing_utils.h"
 #import "components/feature_engagement/public/event_constants.h"
@@ -31,6 +35,7 @@
 #import "components/version_info/version_info.h"
 #import "components/web_resource/web_resource_pref_names.h"
 #import "google_apis/gaia/gaia_id.h"
+#import "ios/chrome/app/actor_request.h"
 #import "ios/chrome/app/app_startup_parameters.h"
 #import "ios/chrome/app/application_delegate/app_state.h"
 #import "ios/chrome/app/application_delegate/startup_information.h"
@@ -90,6 +95,9 @@
 #import "ios/chrome/browser/menu/public/menu_histograms.h"
 #import "ios/chrome/browser/metrics/model/tab_usage_recorder_browser_agent.h"
 #import "ios/chrome/browser/ntp/model/new_tab_page_tab_helper.h"
+#import "ios/chrome/browser/passwords/model/remote_actor/proto/remote_actor_password_upload_request.pb.h"
+#import "ios/chrome/browser/passwords/model/remote_actor/remote_actor_callback_util.h"
+#import "ios/chrome/browser/passwords/model/remote_actor/remote_actor_precondition_checker.h"
 #import "ios/chrome/browser/picture_in_picture/model/picture_in_picture_scene_agent.h"
 #import "ios/chrome/browser/policy/model/browser_management_service.h"
 #import "ios/chrome/browser/policy/model/browser_management_service_factory.h"
@@ -349,6 +357,10 @@ UrlLoadParams UpdateParamsForDinoGame(UrlLoadParams params) {
   // This is used to ensure that the image search is only triggered when the BVC
   // is active.
   NSData* _imageSearchData;
+  // A property to track a pending Remote Actor credential sharing request
+  // across tab switcher dismissal.
+  std::optional<remote_actor::proto::RemoteActorPasswordUploadRequest>
+      _remoteActorRequest;
   BOOL _handleExternalIntentsInProgress;
 }
 
@@ -462,8 +474,7 @@ UrlLoadParams UpdateParamsForDinoGame(UrlLoadParams params) {
         agentFromScene:self.sceneState] logUserEnteredAppViaFirstPartyScheme];
   }
 
-  Browser* mainBrowser =
-      self.sceneState.browserProviderInterface.mainBrowserProvider.browser;
+  Browser* mainBrowser = self.sceneState.browserProviderInterface.mainBrowser;
   if (!mainBrowser) {
     return;
   }
@@ -971,7 +982,13 @@ UrlLoadParams UpdateParamsForDinoGame(UrlLoadParams params) {
   WrangledBrowser* targetInterface = targetMode == ApplicationMode::NORMAL
                                          ? self.mainInterface
                                          : self.incognitoInterface;
-  _imageSearchData = [self.startupParameters imageSearchData];
+  AppStartupParameters* startupParameters = self.startupParameters;
+  _imageSearchData = [startupParameters imageSearchData];
+  if (startupParameters && startupParameters.remoteActorRequest) {
+    _remoteActorRequest = startupParameters.remoteActorRequest->request;
+  } else {
+    _remoteActorRequest.reset();
+  }
   ProceduralBlock startupCompletion =
       [self completionBlockForTriggeringAction:[self.startupParameters
                                                        postOpeningAction]];
@@ -2717,9 +2734,48 @@ UrlLoadParams UpdateParamsForDinoGame(UrlLoadParams params) {
                                 completion:nil];
 }
 
+// Consumes and returns the pending Remote Actor request if one is available.
+- (std::optional<remote_actor::proto::RemoteActorPasswordUploadRequest>)
+    getPendingRemoteActorRequest {
+  if (_remoteActorRequest) {
+    return std::exchange(_remoteActorRequest, std::nullopt);
+  }
+  AppStartupParameters* startupParameters = self.startupParameters;
+  if (startupParameters && startupParameters.remoteActorRequest) {
+    return startupParameters.remoteActorRequest->request;
+  }
+  return std::nullopt;
+}
+
 // Handles a Remote Actor credential sharing request from an external app.
 - (void)handleRemoteActorCredentialSharing {
-  // TODO(crbug.com/577152706): Wire up to RemoteActorCoordinator.
+  ASSIGN_OR_RETURN(
+      remote_actor::proto::RemoteActorPasswordUploadRequest request,
+      [self getPendingRemoteActorRequest], [] {});
+
+  base::expected<void, RemoteActorPreconditionError> preconditionResult =
+      CheckRemoteActorPreconditions(self.currentInterface.profile,
+                                    request.gaia_id());
+  if (!preconditionResult.has_value()) {
+    RemoteActorPreconditionCallbackParams callbackParams =
+        GetPreconditionFailureCallbackParams(preconditionResult.error());
+    OpenGeminiCallbackURL(request.task_id(), callbackParams.status,
+                          callbackParams.reason, base::DoNothing());
+    return;
+  }
+
+  CommandDispatcher* dispatcher =
+      self.currentInterface.browser
+          ? self.currentInterface.browser->GetCommandDispatcher()
+          : nil;
+  if (![dispatcher dispatchingForProtocol:@protocol(SceneCommands)]) {
+    OpenGeminiCallbackURL(request.task_id(), RemoteActorCallbackStatus::kFailed,
+                          RemoteActorCallbackReason::kUploadFailed,
+                          base::DoNothing());
+    return;
+  }
+  [HandlerForProtocol(dispatcher, SceneCommands)
+      showRemoteActorCredentialBottomSheetWithRequest:request];
 }
 
 // Returns the condition to check in order to show the `IncognitoIntertitial`

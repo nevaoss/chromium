@@ -14,6 +14,7 @@ source_set("ui") {
     "passkey_creation_bottom_sheet_view_controller.h",
     "passkey_creation_bottom_sheet_view_controller.mm",
     "remote_actor_credential_bottom_sheet_consumer.h",
+    "remote_actor_credential_bottom_sheet_mutator.h",
     "remote_actor_credential_bottom_sheet_view_controller.h",
     "remote_actor_credential_bottom_sheet_view_controller.mm",
   ]
@@ -23,6 +24,7 @@ source_set("ui") {
     "//components/password_manager/core/browser",
     "//components/password_manager/core/browser/features:password_features",
     "//components/password_manager/ios",
+    "//components/strings",
     "//components/webauthn/ios",
     "//components/webauthn/ios:features",
     "//ios/chrome/app/strings",
@@ -56,6 +58,7 @@ source_set("unit_tests") {
   sources = [
     "credential_suggestion_bottom_sheet_view_controller_unittest.mm",
     "passkey_creation_bottom_sheet_view_controller_unittest.mm",
+    "remote_actor_credential_bottom_sheet_view_controller_unittest.mm",
   ]
   deps = [
     ":ui",
@@ -63,6 +66,7 @@ source_set("unit_tests") {
     "//base/test:test_support",
     "//components/autofill/ios/browser",
     "//components/password_manager/core/browser/features:password_features",
+    "//components/strings",
     "//components/webauthn/ios",
     "//components/webauthn/ios:features",
     "//ios/chrome/app/strings",
@@ -70,8 +74,11 @@ source_set("unit_tests") {
     "//ios/chrome/browser/shared/public/commands",
     "//ios/chrome/browser/shared/ui/bottom_sheet:table_view_bottom_sheet_view_controller",
     "//ios/chrome/browser/shared/ui/table_view/content_configuration",
+    "//ios/chrome/common:string_util",
     "//ios/chrome/common/ui/button_stack",
     "//ios/chrome/common/ui/confirmation_alert",
+    "//ios/chrome/common/ui/favicon",
+    "//ios/chrome/test/app:test_support",
     "//testing/gtest",
     "//third_party/ocmock",
     "//ui/base",

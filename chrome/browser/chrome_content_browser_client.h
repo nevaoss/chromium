@@ -469,6 +469,10 @@ class ChromeContentBrowserClient : public content::ContentBrowserClient {
   GetGeolocationSystemPermissionManager() override;
 #endif
 
+#if BUILDFLAG(IS_WIN)
+  bool SystemMayPromptForVideoCapture() override;
+#endif
+
 #if BUILDFLAG(IS_ANDROID)
   bool ShouldUseGmsCoreGeolocationProvider() override;
 #endif
@@ -959,7 +963,7 @@ class ChromeContentBrowserClient : public content::ContentBrowserClient {
       const GURL& original_url) override;
 
   content::BrowserContext* GetUserBrowserContext(
-      content::RenderFrameHost& render_frame_host) override;
+      content::WebContents& web_contents) override;
 
   void IsClipboardPasteAllowedByPolicy(
       const content::ClipboardEndpoint& source,

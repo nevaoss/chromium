@@ -151,6 +151,10 @@ BASE_FEATURE(kIPHGlicTrustFirstOnboardingShortcutSnoozePromoFeature,
 BASE_FEATURE(kIPHGlicTryItFeature,
              "IPH_GlicTryIt",
              base::FEATURE_DISABLED_BY_DEFAULT);
+// TODO(b:575858329): Enable by default once the triggering details are final.
+BASE_FEATURE(kIPHIndigoContextMenuSnoozeFeature,
+             "IPH_IndigoContextMenuSnooze",
+             base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kIPHIndigoContextMenuToastFeature,
              "IPH_IndigoContextMenuToast",
              base::FEATURE_ENABLED_BY_DEFAULT);
@@ -289,6 +293,8 @@ BASE_FEATURE(kIPHSplitViewHorizontalIndirectAccessFeature,
              base::FEATURE_ENABLED_BY_DEFAULT);
 BASE_FEATURE(kIPHVerticalTabsExpandOnHoverFeature,
              "IPH_VerticalTabsExpandOnHoverFeature",
+             base::FEATURE_ENABLED_BY_DEFAULT);
+BASE_FEATURE(kIPH_VerticalTabsTabGroupsInOrganizerFeature,
              base::FEATURE_ENABLED_BY_DEFAULT);
 BASE_FEATURE(kIPHVerticalTabstripTutorialFeature,
              "IPH_VerticalTabstripTutorialFeature",
@@ -911,9 +917,6 @@ BASE_FEATURE(kIPHiOSSavedTabGroupClosed,
              base::FEATURE_ENABLED_BY_DEFAULT);
 BASE_FEATURE(kIPHiOSContextualPanelSampleModelFeature,
              "IPH_iOSContextualPanelSampleModel",
-             base::FEATURE_ENABLED_BY_DEFAULT);
-BASE_FEATURE(kIPHiOSContextualPanelPriceInsightsFeature,
-             "IPH_iOSContextualPanelPriceInsights",
              base::FEATURE_ENABLED_BY_DEFAULT);
 BASE_FEATURE(kIPHHomeCustomizationMenuFeature,
              "IPH_HomeCustomizationMenu",

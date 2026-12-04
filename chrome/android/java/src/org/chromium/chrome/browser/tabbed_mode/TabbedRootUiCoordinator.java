@@ -303,8 +303,6 @@ import org.chromium.components.feature_engagement.FeatureConstants;
 import org.chromium.components.feature_engagement.Tracker;
 import org.chromium.components.prefs.PrefChangeRegistrar;
 import org.chromium.components.signin.AccountManagerFacadeProvider;
-import org.chromium.components.signin.SigninFeatureMap;
-import org.chromium.components.signin.SigninFeatures;
 import org.chromium.components.signin.base.AccountInfo;
 import org.chromium.components.signin.identitymanager.IdentityManager;
 import org.chromium.components.tab_group_sync.SavedTabGroup;
@@ -743,7 +741,8 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
                         multiInstanceManager),
                 bottomBarHostManager);
 
-        if (BottomBarConfigUtils.isBottomBarEnabled(activity)) {
+        // Match ToolbarManager, which builds the bottom bar only when the host manager exists.
+        if (bottomBarHostManager != null) {
             if (BottomBarConfigUtils.shouldShowOnGts()) {
                 Function<HubManager, NonNullObservableSupplier<Integer>> supplierGetter =
                         hubManager -> assumeNonNull(hubManager.getHubBottomOverviewColorSupplier());
@@ -1506,6 +1505,7 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
             mGlicUiCoordinator =
                     new GlicUiCoordinator(
                             mActivity,
+                            mWindowAndroid,
                             mTabBottomSheetManager,
                             mProfileSupplier,
                             mActivityTabProvider.asObservable(),
@@ -1929,10 +1929,7 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
 
         if (!didTriggerPromo && PageZoomUtils.shouldShowZoomMenuItem(mActivity)) {
             // Page Zoom IPH should only show if the menu item is visible, and not on NTP or CCT.
-            if (!BuildConfig.IS_FOR_TEST
-                    && tab != null
-                    && tab.getWebContents() != null
-                    && !tab.isNativePage()) {
+            if (!BuildConfig.IS_FOR_TEST && PageZoomIphController.shouldShowForTab(tab)) {
                 PageZoomIphController pageZoomIphController =
                         new PageZoomIphController(
                                 mActivity,
@@ -3089,19 +3086,17 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
             return true;
         }
 
-        // The controller is created whenever the policy is supported, even if no prompt is
-        // displayed now, since it observes sign-out events for the lifetime of the activity.
-        if (SigninFeatureMap.isEnabled(SigninFeatures.SUPPORT_FORCED_SIGNIN_POLICY)) {
-            assert mForcedSigninController == null;
-            mForcedSigninController =
-                    new ForcedSigninController(
-                            mActivity,
-                            mProfileSupplier.asNonNull().get().getOriginalProfile(),
-                            SigninAndHistorySyncActivityLauncherImpl.get(),
-                            mActivityLifecycleDispatcher);
-            if (mForcedSigninController.showFullscreenSigninPromptIfRequired()) {
-                return true;
-            }
+        // The controller is always created, even if no prompt is displayed now, since it observes
+        // sign-out events for the lifetime of the activity.
+        assert mForcedSigninController == null;
+        mForcedSigninController =
+                new ForcedSigninController(
+                        mActivity,
+                        mProfileSupplier.asNonNull().get().getOriginalProfile(),
+                        SigninAndHistorySyncActivityLauncherImpl.get(),
+                        mActivityLifecycleDispatcher);
+        if (mForcedSigninController.showFullscreenSigninPromptIfRequired()) {
+            return true;
         }
 
         final Supplier<RationaleDelegate> rationaleUIDelegateSupplier =
@@ -3179,6 +3174,7 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
         // NOTE: Only one promo can be shown in one run to avoid nagging users too much.
 
         if (mToolbarManager != null && mToolbarManager.maybeShowBottomBarPromo(profile)) {
+            UserEducationUtils.recordOptionalPromoType(OptionalPromoType.BOTTOM_BAR_PROMO);
             return true;
         }
         if (FullscreenSigninPromoLauncher.launchPromoIfNeeded(

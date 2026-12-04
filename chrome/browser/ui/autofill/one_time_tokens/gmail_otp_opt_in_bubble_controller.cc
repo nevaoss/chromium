@@ -8,6 +8,7 @@
 #include <optional>
 #include <utility>
 
+#include "base/check_deref.h"
 #include "base/functional/bind.h"
 #include "base/metrics/histogram_functions.h"
 #include "chrome/browser/ui/actions/chrome_action_id.h"
@@ -66,20 +67,19 @@ AutofillBubbleBase* CreateGmailOtpOptInBubbleView(
 DEFINE_USER_DATA(GmailOtpOptInBubbleController);
 
 GmailOtpOptInBubbleController::GmailOtpOptInBubbleController(
-    tabs::TabInterface& tab,
-    content::WebContents* web_contents)
-    : AutofillBubbleControllerBase(web_contents),
-      tab_(tab),
-      scoped_unowned_user_data_(tab.GetUnownedUserDataHost(), *this),
+    tabs::TabInterface* tab)
+    : AutofillBubbleControllerBase(tab),
+      scoped_unowned_user_data_(CHECK_DEREF(tab).GetUnownedUserDataHost(),
+                                *this),
       bubble_view_factory_(
           base::BindRepeating(&CreateGmailOtpOptInBubbleView)) {}
 
 GmailOtpOptInBubbleController::~GmailOtpOptInBubbleController() {
+  FinishWithResult(std::move(callback_), GmailOtpOptInResult::kDiscarded);
   if (IsShowingBubble()) {
     DoNotShowNextQueuedBubbleGuard guard = DoNotShowNextQueuedBubble();
     HideBubble(/*initiated_by_bubble_manager=*/false);
   }
-  FinishWithResult(std::move(callback_), GmailOtpOptInResult::kDiscarded);
 }
 
 // static
@@ -114,6 +114,10 @@ void GmailOtpOptInBubbleController::OnBubbleClosed(GmailOtpOptInResult result) {
   FinishWithResult(std::move(callback_), result);
 }
 
+void GmailOtpOptInBubbleController::OnLearnMoreLinkClicked() {
+  base::UmaHistogramBoolean("OneTimeTokens.Gmail.OptIn.LearnMoreClicked", true);
+}
+
 void GmailOtpOptInBubbleController::SetBubbleViewFactoryForTesting(
     BubbleViewFactory factory) {
   bubble_view_factory_ = std::move(factory);
@@ -127,12 +131,6 @@ void GmailOtpOptInBubbleController::SetAccountEmailForTesting(
 base::WeakPtr<GmailOtpOptInBubbleController>
 GmailOtpOptInBubbleController::GetWeakPtr() {
   return weak_ptr_factory_.GetWeakPtr();
-}
-
-void GmailOtpOptInBubbleController::HideBubble(
-    bool initiated_by_bubble_manager) {
-  AutofillBubbleControllerBase::HideBubble(initiated_by_bubble_manager);
-  UpdatePageActionIcon();
 }
 
 void GmailOtpOptInBubbleController::OnBubbleDiscarded() {

@@ -23,6 +23,7 @@
 #include "chrome/browser/glic/host/glic_webui.mojom.h"
 #include "chrome/browser/glic/public/glic_instance.h"
 #include "chrome/browser/glic/public/glic_passkeys.h"
+#include "chrome/browser/glic/public/glic_provider_change.h"
 #include "components/autofill/core/browser/integrators/actor/actor_form_filling_types.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/visibility.h"
@@ -71,7 +72,6 @@ class Host : public GlicSharingManagerProvider {
     virtual void Attach() = 0;
     virtual void Detach() = 0;
     virtual void ClosePanel() = 0;
-    virtual void OnReload() = 0;
     // Sets the minimum widget size that the widget will allow the user to
     // resize to.
     virtual void SetMinimumWidgetSize(const gfx::Size& size);
@@ -159,6 +159,12 @@ class Host : public GlicSharingManagerProvider {
     // Called when the active WebContents in the host changes (e.g. in
     // NoWebview mode when swapping between the overlay WebUI and guest).
     virtual void ActiveWebContentsChanged(content::WebContents* new_contents) {}
+    // Called after the host creates new contents in `Awaken()` (when waking
+    // from hibernation or reloading). Note that active UI embedders
+    // (`GlicFloatingUi`, `GlicSidePanelUi`) are constructed after `Awaken()`
+    // when waking from hibernation, so they handle initial setup in their
+    // constructors and only observe `ContentsCreated()` during `Reload()`.
+    virtual void ContentsCreated() {}
 
     // Called when the WebUI state changes in the glic WebUI.
     // If the glic WebUI is destroyed, the webUI state is returned to
@@ -240,13 +246,17 @@ class Host : public GlicSharingManagerProvider {
   // Returns true if the host should maintain the web client.
   bool IsAwake() const;
 
+  // The provider change that was pending when this host was created. It's
+  // fixed for the host's lifetime, so a provider change never affects an
+  // existing instance, even across hibernation or reloads.
+  GlicProviderChange pending_provider_change() const {
+    return pending_provider_change_;
+  }
+
   // Request panel closing.
   void Close();
   // Reload the web contents.
   void Reload();
-
-  // Called when the WebUI web contents has navigated.
-  void OnWebContentsNavigated();
 
   // Signals the glic WebUI that the glic window will be shown soon.
   void NotifyWindowIntentToShow();
@@ -384,7 +394,9 @@ class Host : public GlicSharingManagerProvider {
   // `page_handler` is the current page handler: the glic window supports
   // right-click->Reload, during which two page handlers briefly coexist, and a
   // late report from the outgoing one must not overwrite the new load's state.
-  void SetClientLoadFailed(GlicPageHandler* page_handler, bool failed);
+  void SetClientLoadFailed(GlicPageHandler* page_handler,
+                           ClientLoadErrorReason error_reason);
+  void ClearClientLoadFailed(GlicPageHandler* page_handler);
 
   void NotifyInstanceActivationChanged(bool is_active);
   void OnActuatingChanged(bool actuating);
@@ -518,6 +530,8 @@ class Host : public GlicSharingManagerProvider {
 
   raw_ptr<Profile> profile_;
 
+  const GlicProviderChange pending_provider_change_;
+
   // The instance that owns this host.
   raw_ptr<InstanceDelegate> instance_delegate_;
   // Never null, GlicInstance owns this.
@@ -580,7 +594,6 @@ class EmptyEmbedderDelegate : public Host::EmbedderDelegate {
   void Attach() override {}
   void Detach() override {}
   void ClosePanel() override {}
-  void OnReload() override {}
   void SetMinimumWidgetSize(const gfx::Size& size) override {}
   bool IsShowing() const override;
   void SwitchConversation(

@@ -112,6 +112,8 @@ source_set("tasks_handling") {
     "task_request_url_context_private.h",
     "task_request_user_activity.h",
     "task_request_user_activity.mm",
+    "task_request_utils.h",
+    "task_request_utils.mm",
   ]
 
   public_deps = [ ":tasks_handling_header" ]
@@ -614,6 +616,7 @@ source_set("app_internal") {
     "//components/metrics",
     "//components/optimization_guide/core:features",
     "//components/password_manager/core/common",
+    "//components/password_manager/core/common/remote_actor:features",
     "//components/policy/core/common",
     "//components/prefs",
     "//components/prefs/ios",
@@ -680,6 +683,7 @@ source_set("app_internal") {
     "//ios/chrome/browser/ntp/ui_bundled:feature_flags",
     "//ios/chrome/browser/omaha/model",
     "//ios/chrome/browser/passwords/model",
+    "//ios/chrome/browser/passwords/model/remote_actor:app_agent",
     "//ios/chrome/browser/policy/model",
     "//ios/chrome/browser/promos_manager/model:factory",
     "//ios/chrome/browser/push_notification/model:push_notification_delegate",

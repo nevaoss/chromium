@@ -46,6 +46,11 @@ chromium-metrics-reviews@google.com.
 
 <!-- LINT.ThenChange(//chrome/browser/resources/organizer_panel/organizer_list_section_delegate.ts:OrganizerAction) -->
 
+<variants name="OrganizerListState">
+  <variant name="Filtered" summary="Filtered by user search query."/>
+  <variant name="Unfiltered" summary="Unfiltered by user search query."/>
+</variants>
+
 <!-- LINT.IfChange(OrganizerSection) -->
 
 <variants name="OrganizerSection">
@@ -55,7 +60,7 @@ chromium-metrics-reviews@google.com.
   <variant name="TabGroups" summary="Tab groups"/>
 </variants>
 
-<!-- LINT.ThenChange(//chrome/browser/resources/organizer_panel/organizer_list_section_delegate.ts:OrganizerSection) -->
+<!-- LINT.ThenChange(//chrome/browser/resources/organizer_panel/organizer_list_section_delegate.ts:OrganizerSection, //chrome/browser/ui/tabs/organizer/organizer_panel_controller.cc:OrganizerSection) -->
 
 <variants name="RecentlyClosedType">
   <variant name="Bulk" summary="RecentlyClosedBulkEvent"/>
@@ -2596,6 +2601,40 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram name="Tabs.Organizer.CloseAction" enum="OrganizerPanelCloseAction"
+    expires_after="2027-05-02">
+  <owner>agale@chromium.org</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <summary>
+    Tracks the action taken by the user within the Organizer panel. Recorded
+    when the Organizer panel UI is closed. If multiple actions are taken (for
+    example closing a tab and switching to a tab), only the last action is
+    logged.
+  </summary>
+</histogram>
+
+<histogram name="Tabs.Organizer.NumTabsClosedPerInstance" units="tabs"
+    expires_after="2027-05-02">
+  <owner>agale@chromium.org</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <summary>
+    Records the number of tabs closed from within the Organizer panel during a
+    single session (between when the panel is opened and when it is closed).
+    Emitted when the Organizer panel UI is closed.
+  </summary>
+</histogram>
+
+<histogram name="Tabs.Organizer.Section.{Section}.ExpandedStateOnOpen"
+    enum="BooleanSectionExpanded" expires_after="2027-05-02">
+  <owner>agale@chromium.org</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <summary>
+    Records when the Organizer Panel opens whether the {Section} section is
+    expanded or collapsed.
+  </summary>
+  <token key="Section" variants="OrganizerSection"/>
+</histogram>
+
 <histogram name="Tabs.Organizer.Section.{Section}.MenuAction"
     enum="OrganizerSectionMenuOption" expires_after="2027-05-02">
   <owner>agale@chromium.org</owner>
@@ -2603,6 +2642,18 @@ chromium-metrics-reviews@google.com.
   <summary>
     Records the option selected by the user from the 3-dot action menu in the
     {Section} section header of the Organizer panel.
+  </summary>
+  <token key="Section" variants="OrganizerSection"/>
+</histogram>
+
+<histogram name="Tabs.Organizer.Section.{Section}.ShowAllStateOnOpen"
+    enum="BooleanSectionShowAll" expires_after="2027-05-02">
+  <owner>agale@chromium.org</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <summary>
+    Records when the Organizer Panel opens whether the {Section} section
+    preference is set to show all items (ShowAll) or only the initial subset
+    (ShowSome), regardless of whether the section is currently collapsed.
   </summary>
   <token key="Section" variants="OrganizerSection"/>
 </histogram>
@@ -2627,10 +2678,19 @@ chromium-metrics-reviews@google.com.
     its section list in the Organizer panel in a {State} state.
   </summary>
   <token key="Action" variants="OrganizerAction"/>
-  <token key="State">
-    <variant name="Filtered" summary="Filtered by user search query."/>
-    <variant name="Unfiltered" summary="Unfiltered by user search query."/>
-  </token>
+  <token key="State" variants="OrganizerListState"/>
+</histogram>
+
+<histogram name="Tabs.Organizer.WebUI.TimeTo{Action}In{State}List" units="ms"
+    expires_after="2027-05-02">
+  <owner>agale@chromium.org</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <summary>
+    Records the time taken between when the Organizer panel is shown and when
+    {Action} is performed on an item in its section list in a {State} state.
+  </summary>
+  <token key="Action" variants="OrganizerAction"/>
+  <token key="State" variants="OrganizerListState"/>
 </histogram>
 
 <histogram name="Tabs.PageLoad.TimeSinceActive2" units="ms"
@@ -3220,7 +3280,8 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Tabs.TabSearch.BubbleWidgetInitializationTime" units="ms"
-    expires_after="2026-09-09">
+    expires_after="2027-11-05">
+  <owner>agale@chromium.org</owner>
   <owner>tluk@chromium.org</owner>
   <owner>robliao@chromium.org</owner>
   <summary>
@@ -3234,7 +3295,8 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Tabs.TabSearch.ButtonPressedToNextFramePresented" units="ms"
-    expires_after="2026-09-09">
+    expires_after="2027-11-05">
+  <owner>agale@chromium.org</owner>
   <owner>tluk@chromium.org</owner>
   <owner>robliao@chromium.org</owner>
   <summary>
@@ -3327,7 +3389,8 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Tabs.TabSearch.NumTabsClosedPerInstance" units="tabs"
-    expires_after="2026-09-09">
+    expires_after="2027-11-05">
+  <owner>agale@chromium.org</owner>
   <owner>tluk@chromium.org</owner>
   <owner>robliao@chromium.org</owner>
   <summary>
@@ -3378,7 +3441,8 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Tabs.TabSearch.PageHandlerConstructionDelay" units="ms"
-    expires_after="2026-09-09">
+    expires_after="2027-11-05">
+  <owner>agale@chromium.org</owner>
   <owner>tluk@chromium.org</owner>
   <owner>robliao@chromium.org</owner>
   <owner>yuhengh@chromium.org</owner>
@@ -3397,7 +3461,8 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Tabs.TabSearch.RecentlyClosedSectionToggleAction"
-    enum="TabSearchRecentlyClosedToggleActions" expires_after="2026-09-09">
+    enum="TabSearchRecentlyClosedToggleActions" expires_after="2027-11-05">
+  <owner>agale@chromium.org</owner>
   <owner>romanarora@chromium.org</owner>
   <owner>robliao@chromium.org</owner>
   <owner>tluk@chromium.org</owner>
@@ -3414,7 +3479,8 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Tabs.TabSearch.RecentlyClosedSectionToggleStateOnOpen"
-    enum="TabSearchRecentlyClosedToggleActions" expires_after="2026-09-09">
+    enum="TabSearchRecentlyClosedToggleActions" expires_after="2027-11-05">
+  <owner>agale@chromium.org</owner>
   <owner>romanarora@chromium.org</owner>
   <owner>robliao@chromium.org</owner>
   <owner>tluk@chromium.org</owner>
@@ -3644,7 +3710,8 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Tabs.TabSearch.WindowTimeToShowCachedWebView2" units="ms"
-    expires_after="2026-09-09">
+    expires_after="2027-11-05">
+  <owner>agale@chromium.org</owner>
   <owner>tluk@chromium.org</owner>
   <owner>robliao@chromium.org</owner>
   <owner>yuhengh@chromium.org</owner>

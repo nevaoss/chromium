@@ -23,6 +23,8 @@ enum class GlicFeature {
   // `InstanceIndependentHotkeyManager`), unless another profile has the
   // OS-global hotkey registered, in which case that profile is launched.
   kOsEntryPoints,
+  // Experimental triggering ("Spark").
+  kExperimentalTriggering,
   // Auto-opening Glic for PDFs.
   kPdfAutoOpen,
   // The PDF viewer's summarize button and its API.
@@ -33,8 +35,32 @@ enum class GlicFeature {
   kCaptureRegion,
   // The Gemini step of the first run feature showcase.
   kFirstRunShowcase,
+  // Contextual cueing: page-based suggestions to open Glic.
+  kContextualCueing,
+  // Zero-state suggestions shown in the Glic panel.
+  kZeroStateSuggestions,
+  // Chrome Skills (chrome://skills and skill invocation from Glic).
+  kSkills,
+  // Google pages (Universal Cart, promotion page, web continuity) invoking Glic
+  // via the glicPrivate component extension.
+  kGooglePageInvocation,
+  // Auto-opening Glic on allowlisted marketing pages.
+  kMarketingAutoOpen,
+  // Opening Glic for web continuity navigations.
+  kWebContinuity,
+  // Opening Glic from the Indigo page action (chrome/browser/indigo).
+  kIndigoOpenGlic,
+  // Autofill entry points that open Glic.
+  kAutofill,
+  // The AI overlay dialog.
+  kAiOverlay,
+  // Dynamic Chrome tools offered to the web client (the AI overlay tools).
+  kDynamicChromeTools,
+  // Personal Context eligibility (Ambient Autofill, @memory and their notices).
+  // Read by `PersonalContextEligibilityServiceFactory`.
+  kPersonalContext,
 
-  kMaxValue = kFirstRunShowcase,
+  kMaxValue = kPersonalContext,
 };
 
 }  // namespace glic

@@ -254,6 +254,13 @@ source_set("unit_tests") {
       "//chrome/browser/ui/android/tab_model:test_support",
     ]
   }
+
+  if (is_chromeos) {
+    deps += [
+      "//ui/aura",
+      "//ui/wm",
+    ]
+  }
 }
 
 if (!is_android) {
@@ -324,6 +331,7 @@ if (!is_android) {
       "//ui/display",
       "//ui/events:test_support",
       "//ui/gfx/codec",
+      "//ui/shell_dialogs:test_support",
       "//ui/views:test_support",
       "//url",
     ]

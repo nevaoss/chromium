@@ -26,7 +26,6 @@
 #include "chrome/browser/ui/page_action/page_action_controller.h"
 #include "chrome/browser/ui/tabs/inactive_window_mouse_event_controller.h"
 #include "chrome/browser/ui/tabs/public/tab_dialog_manager.h"
-#include "chrome/browser/ui/tabs/public/tab_features.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_delegate.h"
 #include "chrome/browser/ui/views/extensions/security_dialog_tracker.h"
@@ -57,6 +56,7 @@
 #include "third_party/blink/public/mojom/webid/federated_request.mojom.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/base/models/image_model.h"
+#include "ui/gfx/image/image_skia.h"
 #include "ui/gfx/image/image_skia_operations.h"
 #include "ui/gfx/native_ui_types.h"
 #include "ui/views/bubble/bubble_dialog_delegate_view.h"
@@ -1110,8 +1110,8 @@ bool FedCmAccountSelectionView::CanFitInWebContents() {
 
 void FedCmAccountSelectionView::UpdateDialogPosition() {
   // Features may not be available under some unit tests. Check first.
-  if (auto* features = tab_->GetTabFeatures()) {
-    features->tab_dialog_manager()->UpdateModalDialogBounds();
+  if (auto* tab_dialog_manager = tabs::TabDialogManager::From(tab_)) {
+    tab_dialog_manager->UpdateModalDialogBounds();
   }
 }
 
@@ -1320,21 +1320,19 @@ FedCmAccountSelectionView::CreatePopupWindow() {
 void FedCmAccountSelectionView::ShowDialog(
     views::Widget* widget,
     std::unique_ptr<tabs::TabDialogManager::Params> params) {
-  tab_->GetTabFeatures()->tab_dialog_manager()->ShowDialog(widget,
-                                                           std::move(params));
+  tabs::TabDialogManager::From(tab_)->ShowDialog(widget, std::move(params));
 }
 
 void FedCmAccountSelectionView::UpdateDialogVisibility(
     bool requested_visibility) {
-  if (auto* features = tab_->GetTabFeatures()) {
-    features->tab_dialog_manager()->UpdateDialogVisibility(
-        requested_visibility);
+  if (auto* tab_dialog_manager = tabs::TabDialogManager::From(tab_)) {
+    tab_dialog_manager->UpdateDialogVisibility(requested_visibility);
   }
 }
 
 bool FedCmAccountSelectionView::IsDialogManaged(views::Widget* widget) {
-  if (auto* features = tab_->GetTabFeatures()) {
-    return features->tab_dialog_manager()->IsDialogManaged(widget);
+  if (auto* tab_dialog_manager = tabs::TabDialogManager::From(tab_)) {
+    return tab_dialog_manager->IsDialogManaged(widget);
   }
   return false;
 }
@@ -1786,6 +1784,18 @@ bool FedCmAccountSelectionView::ShowAmbientBubble(
             *account, ambient_signin::kAccountPictureSize,
             /*idp_image=*/std::nullopt,
             /*device_scale_factor=*/1.0f));
+    // Like in the regular FedCM UI with multiple IdPs, the IdP's icon is a
+    // badge on the account picture. There is no badge if the icon is missing,
+    // isn't square, or is so small that its safe zone would be scaled up.
+    const gfx::ImageSkia idp_icon = account->identity_provider->idp_metadata
+                                        .brand_decoded_icon.AsImageSkia();
+    if (idp_icon.width() == idp_icon.height() &&
+        idp_icon.width() >= ambient_signin::kBadgeImageSize /
+                                webid::kMaskableWebIconSafeZoneRatio) {
+      federated_credential.badge =
+          ui::ImageModel::FromImageSkia(webid::CreateCircleCroppedImage(
+              idp_icon, ambient_signin::kBadgeImageSize));
+    }
     // Accounts with fields to share show the disclosure text in the modal
     // dialog after the bubble. Other accounts are signed in right away, which
     // the chip shows. These include all sign-in accounts, whose fields content
@@ -1806,8 +1816,7 @@ bool FedCmAccountSelectionView::ShowAmbientBubble(
       });
   auto request =
       std::make_unique<ambient_signin::AmbientLoginPermissionRequest>(
-          origin, origin,
-          std::vector<ambient_signin::PasskeyOrPasswordCredential>(),
+          origin, std::vector<ambient_signin::PasskeyOrPasswordCredential>(),
           /*credential_selected_callback=*/base::NullCallback(),
           std::move(federated_credentials),
           base::BindOnce(

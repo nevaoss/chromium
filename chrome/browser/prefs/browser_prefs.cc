@@ -12,7 +12,9 @@
 #include "ash/constants/ash_login_pref_names.h"
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
+#include "base/functional/bind.h"
 #include "base/json/values_util.h"
+#include "base/task/thread_pool.h"
 #include "base/time/time.h"
 #include "base/trace_event/trace_event.h"
 #include "build/android_buildflags.h"
@@ -1213,6 +1215,16 @@ inline constexpr char kTabsFromOtherDevicesAutoPinnedMigration[] =
 inline constexpr char kBundledSettingsCheckedMigrateUserToEnhancedBundle[] =
     "safebrowsing.bundled_settings.checked_migrate_user_to_enhanced_bundle";
 
+// Deprecated 11/2026.
+inline constexpr char kGlicPromotionSourceCohort[] =
+    "glic.promotion_source_cohort";
+
+#if BUILDFLAG(IS_CHROMEOS)
+// Deprecated 11/2026.
+inline constexpr char kSuggestedContentEnabled[] =
+    "settings.suggested_content_enabled";
+#endif  // BUILDFLAG(IS_CHROMEOS)
+
 // Register local state used only for migration (clearing or moving to a new
 // key).
 void RegisterLocalStatePrefsForMigration(PrefRegistrySimple* registry) {
@@ -1744,11 +1756,16 @@ void RegisterProfilePrefsForMigration(
   registry->RegisterBooleanPref(kFingerprintUnlockFeatureNotificationShown,
                                 false);
   registry->RegisterBooleanPref(kShowArcSettingsOnSessionStart, false);
+  // Deprecated 11/2026.
+  registry->RegisterBooleanPref(kSuggestedContentEnabled, true);
 #endif  // BUILDFLAG(IS_CHROMEOS)
 
   // Deprecated 11/2026.
   registry->RegisterBooleanPref(
       kBundledSettingsCheckedMigrateUserToEnhancedBundle, false);
+
+  // Deprecated 11/2026.
+  registry->RegisterStringPref(kGlicPromotionSourceCohort, std::string());
 }
 
 }  // namespace
@@ -2847,13 +2864,25 @@ void MigrateObsoleteProfilePrefs(PrefService* profile_prefs,
   profile_prefs->ClearPref(kObsoletePasswordsUseUPMLocalAndSeparateStores);
   profile_prefs->ClearPref(kObsoleteEmptyProfileStoreLoginDatabase);
   profile_prefs->ClearPref(kObsoleteUpmAutoExportCsvNeedsDeletion);
-  base::DeleteFile(profile_path.Append(FILE_PATH_LITERAL("Login Data")));
-  base::DeleteFile(
-      profile_path.Append(FILE_PATH_LITERAL("Login Data For Account")));
-  base::DeleteFile(
-      profile_path.Append(FILE_PATH_LITERAL("Login Data-journal")));
-  base::DeleteFile(
-      profile_path.Append(FILE_PATH_LITERAL("Login Data For Account-journal")));
+  // Blocking is disallowed on the UI thread after browser startup, and a
+  // profile can be loaded after that (e.g. a second profile), so delete the
+  // obsolete files in the background.
+  base::ThreadPool::PostTask(
+      FROM_HERE,
+      {base::MayBlock(), base::TaskPriority::BEST_EFFORT,
+       base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN},
+      base::BindOnce(
+          [](const base::FilePath& profile_path) {
+            base::DeleteFile(
+                profile_path.Append(FILE_PATH_LITERAL("Login Data")));
+            base::DeleteFile(profile_path.Append(
+                FILE_PATH_LITERAL("Login Data For Account")));
+            base::DeleteFile(
+                profile_path.Append(FILE_PATH_LITERAL("Login Data-journal")));
+            base::DeleteFile(profile_path.Append(
+                FILE_PATH_LITERAL("Login Data For Account-journal")));
+          },
+          profile_path));
 #endif  // BUILDFLAG(IS_ANDROID)
 
   // Added 09/2025.
@@ -3222,10 +3251,15 @@ void MigrateObsoleteProfilePrefs(PrefService* profile_prefs,
   profile_prefs->ClearPref(kPinUnlockFeatureNotificationShown);
   profile_prefs->ClearPref(kFingerprintUnlockFeatureNotificationShown);
   profile_prefs->ClearPref(kShowArcSettingsOnSessionStart);
+  // Added 11/2026.
+  profile_prefs->ClearPref(kSuggestedContentEnabled);
 #endif  // BUILDFLAG(IS_CHROMEOS)
 
   // Added 11/2026.
   profile_prefs->ClearPref(kBundledSettingsCheckedMigrateUserToEnhancedBundle);
+
+  // Added 11/2026.
+  profile_prefs->ClearPref(kGlicPromotionSourceCohort);
 
   // Please don't delete the following line. It is used by PRESUBMIT.py.
   // END_MIGRATE_OBSOLETE_PROFILE_PREFS
