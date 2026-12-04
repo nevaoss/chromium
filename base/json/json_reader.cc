@@ -10,11 +10,6 @@
 #include "base/check_op.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
-<<<<<<< HEAD
-#include "build/build_config.h"
-
-=======
->>>>>>> 159.0.8148.0~1
 #include "base/strings/string_view_rust.h"
 #include "third_party/rust/serde_json_lenient/v0_2/wrapper/functions.h"
 #include "third_party/rust/serde_json_lenient/v0_2/wrapper/lib.rs.h"
