@@ -91,7 +91,8 @@ void DispatchOnBeforeNavigate(content::NavigationHandle* navigation_handle) {
   auto event = std::make_unique<extensions::Event>(
       extensions::events::WEB_NAVIGATION_ON_BEFORE_NAVIGATE,
       web_navigation::OnBeforeNavigate::kEventName,
-      web_navigation::OnBeforeNavigate::Create(details),
+      base::MakeRefCounted<extensions::EventArgs>(
+          web_navigation::OnBeforeNavigate::Create(details)),
       navigation_handle->GetWebContents()->GetBrowserContext());
 
   extensions::mojom::EventFilteringInfoPtr info =
@@ -182,7 +183,9 @@ void DispatchOnCommitted(extensions::events::HistogramValue histogram_value,
   content::BrowserContext* browser_context =
       navigation_handle->GetWebContents()->GetBrowserContext();
   auto event = std::make_unique<extensions::Event>(
-      histogram_value, event_name, std::move(args), browser_context);
+      histogram_value, event_name,
+      base::MakeRefCounted<extensions::EventArgs>(std::move(args)),
+      browser_context);
   DispatchEvent(browser_context, std::move(event), url);
 }
 
@@ -218,7 +221,9 @@ void DispatchOnDOMContentLoaded(content::WebContents* web_contents,
   auto event = std::make_unique<extensions::Event>(
       extensions::events::WEB_NAVIGATION_ON_DOM_CONTENT_LOADED,
       web_navigation::OnDOMContentLoaded::kEventName,
-      web_navigation::OnDOMContentLoaded::Create(details), browser_context);
+      base::MakeRefCounted<extensions::EventArgs>(
+          web_navigation::OnDOMContentLoaded::Create(details)),
+      browser_context);
   DispatchEvent(browser_context, std::move(event), url);
 }
 
@@ -254,7 +259,9 @@ void DispatchOnCompleted(content::WebContents* web_contents,
   auto event = std::make_unique<extensions::Event>(
       extensions::events::WEB_NAVIGATION_ON_COMPLETED,
       web_navigation::OnCompleted::kEventName,
-      web_navigation::OnCompleted::Create(details), browser_context);
+      base::MakeRefCounted<extensions::EventArgs>(
+          web_navigation::OnCompleted::Create(details)),
+      browser_context);
   DispatchEvent(browser_context, std::move(event), url);
 }
 
@@ -279,7 +286,8 @@ void DispatchOnCreatedNavigationTarget(
   auto event = std::make_unique<extensions::Event>(
       extensions::events::WEB_NAVIGATION_ON_CREATED_NAVIGATION_TARGET,
       web_navigation::OnCreatedNavigationTarget::kEventName,
-      web_navigation::OnCreatedNavigationTarget::Create(details),
+      base::MakeRefCounted<extensions::EventArgs>(
+          web_navigation::OnCreatedNavigationTarget::Create(details)),
       browser_context);
   DispatchEvent(browser_context, std::move(event), target_url);
 }
@@ -318,7 +326,9 @@ void DispatchOnErrorOccurred(content::WebContents* web_contents,
   auto event = std::make_unique<extensions::Event>(
       extensions::events::WEB_NAVIGATION_ON_ERROR_OCCURRED,
       web_navigation::OnErrorOccurred::kEventName,
-      web_navigation::OnErrorOccurred::Create(details), browser_context);
+      base::MakeRefCounted<extensions::EventArgs>(
+          web_navigation::OnErrorOccurred::Create(details)),
+      browser_context);
   DispatchEvent(browser_context, std::move(event), url);
 }
 
@@ -359,7 +369,9 @@ void DispatchOnErrorOccurred(content::NavigationHandle* navigation_handle) {
   auto event = std::make_unique<extensions::Event>(
       extensions::events::WEB_NAVIGATION_ON_ERROR_OCCURRED,
       web_navigation::OnErrorOccurred::kEventName,
-      web_navigation::OnErrorOccurred::Create(details), browser_context);
+      base::MakeRefCounted<extensions::EventArgs>(
+          web_navigation::OnErrorOccurred::Create(details)),
+      browser_context);
   DispatchEvent(browser_context, std::move(event), navigation_handle->GetURL());
 }
 

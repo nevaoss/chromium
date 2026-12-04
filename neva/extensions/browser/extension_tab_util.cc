@@ -279,7 +279,8 @@ void ExtensionTabUtil::DispatchTabsOnCreated(content::BrowserContext* context,
   if (extensions::EventRouter::Get(context)->HasEventListener(event_name)) {
     auto event = std::make_unique<extensions::Event>(
         extensions::events::TABS_ON_CREATED, event_name,
-        std::move(on_created_args), context);
+        base::MakeRefCounted<extensions::EventArgs>(std::move(on_created_args)),
+        context);
     extensions::EventRouter::Get(context)->BroadcastEvent(std::move(event));
   }
 }
@@ -301,7 +302,8 @@ void ExtensionTabUtil::DispatchTabsOnActivated(content::BrowserContext* context,
   if (extensions::EventRouter::Get(context)->HasEventListener(event_name)) {
     auto event = std::make_unique<extensions::Event>(
         extensions::events::TABS_ON_ACTIVATED, event_name,
-        std::move(on_activated_args), context);
+        base::MakeRefCounted<extensions::EventArgs>(std::move(on_activated_args)),
+        context);
     extensions::EventRouter::Get(context)->BroadcastEvent(std::move(event));
   }
 }
@@ -353,7 +355,8 @@ void ExtensionTabUtil::DispatchTabsOnUpdated(content::BrowserContext* context,
   if (extensions::EventRouter::Get(context)->HasEventListener(event_name)) {
     auto event = std::make_unique<extensions::Event>(
         extensions::events::TABS_ON_UPDATED, event_name,
-        std::move(on_updated_args), context);
+        base::MakeRefCounted<extensions::EventArgs>(std::move(on_updated_args)),
+        context);
     extensions::EventRouter::Get(context)->BroadcastEvent(std::move(event));
   }
 }
@@ -376,7 +379,8 @@ void ExtensionTabUtil::DispatchTabsOnRemoved(content::BrowserContext* context,
   if (extensions::EventRouter::Get(context)->HasEventListener(event_name)) {
     auto event = std::make_unique<extensions::Event>(
         extensions::events::TABS_ON_REMOVED, event_name,
-        std::move(on_removed_args), context);
+        base::MakeRefCounted<extensions::EventArgs>(std::move(on_removed_args)),
+        context);
     extensions::EventRouter::Get(context)->BroadcastEvent(std::move(event));
   }
 }
@@ -394,8 +398,8 @@ void ExtensionTabUtil::DispatchWindowsOnCreated(
   const std::string event_name = windows::OnCreated::kEventName;
   if (extensions::EventRouter::Get(context)->HasEventListener(event_name)) {
     auto event = std::make_unique<extensions::Event>(
-        extensions::events::WINDOWS_ON_CREATED, event_name, std::move(args),
-        context);
+        extensions::events::WINDOWS_ON_CREATED, event_name,
+        base::MakeRefCounted<extensions::EventArgs>(std::move(args)), context);
     extensions::EventRouter::Get(context)->BroadcastEvent(std::move(event));
   }
 }
@@ -414,7 +418,7 @@ void ExtensionTabUtil::DispatchWindowsOnFocusChanged(
   if (extensions::EventRouter::Get(context)->HasEventListener(event_name)) {
     auto event = std::make_unique<extensions::Event>(
         extensions::events::WINDOWS_ON_FOCUS_CHANGED, event_name,
-        std::move(args), context);
+        base::MakeRefCounted<extensions::EventArgs>(std::move(args)), context);
     extensions::EventRouter::Get(context)->BroadcastEvent(std::move(event));
   }
 }
@@ -432,8 +436,8 @@ void ExtensionTabUtil::DispatchWindowsOnRemoved(
   const std::string event_name = windows::OnRemoved::kEventName;
   if (extensions::EventRouter::Get(context)->HasEventListener(event_name)) {
     auto event = std::make_unique<extensions::Event>(
-        extensions::events::WINDOWS_ON_REMOVED, event_name, std::move(args),
-        context);
+        extensions::events::WINDOWS_ON_REMOVED, event_name,
+        base::MakeRefCounted<extensions::EventArgs>(std::move(args)), context);
     extensions::EventRouter::Get(context)->BroadcastEvent(std::move(event));
   }
 }
