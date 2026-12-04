@@ -308,7 +308,9 @@ class WaylandWindow : public PlatformWindow,
   // and sends the appropriate acks back to the wayland server.
   virtual void OnSequencePoint(int64_t seq) = 0;
 
-<<<<<<< HEAD
+  // Called after `root_surface_` commits a frame for `seq`.
+  virtual void OnFrameCommitted(int64_t seq) {}
+
   ///@name IS_NEVA_APPRUNTIME
   ///@{
   virtual void HandleActivationChanged(bool is_activated);
@@ -324,10 +326,6 @@ class WaylandWindow : public PlatformWindow,
                        bool allowed_cursor_overriding) override;
   void OnInputPanelVisibilityChanged(bool state) override;
   ///@}
-=======
-  // Called after `root_surface_` commits a frame for `seq`.
-  virtual void OnFrameCommitted(int64_t seq) {}
->>>>>>> 159.0.8154.0~1
 
   // Called by shell surfaces to indicate that this window can start submitting
   // frames. Updating state based on configure is handled separately to this.
