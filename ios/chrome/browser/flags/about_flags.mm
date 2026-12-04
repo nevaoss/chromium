@@ -36,7 +36,6 @@
 #import "components/data_sharing/public/features.h"
 #import "components/data_sharing/public/switches.h"
 #import "components/desktop_to_mobile_promos/features.h"
-#import "components/dom_distiller/core/dom_distiller_switches.h"
 #import "components/download/public/background_service/features.h"
 #import "components/enterprise/browser/enterprise_switches.h"
 #import "components/enterprise/browser/reporting/reporting_features.h"
@@ -92,6 +91,7 @@
 #import "components/variations/net/variations_command_line.h"
 #import "components/variations/variations_switches.h"
 #import "components/wallet/core/common/wallet_features.h"
+#import "components/web_distiller/core/web_distiller_switches.h"
 #import "components/webauthn/core/browser/device_authorization/device_authorization_features.h"
 #import "components/webauthn/ios/features.h"
 #import "components/webui/flags/feature_entry.h"
@@ -2671,10 +2671,6 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
     {"assistant-side-panel", flag_descriptions::kAssistantSidePanelName,
      flag_descriptions::kAssistantSidePanelDescription, flags_ui::kOsIos,
      FEATURE_VALUE_TYPE(kAssistantSidePanel)},
-    {"your-saved-info-settings-page-ios",
-     flag_descriptions::kYourSavedInfoSettingsPageIosName,
-     flag_descriptions::kYourSavedInfoSettingsPageIosDescription,
-     flags_ui::kOsIos, FEATURE_VALUE_TYPE(kYourSavedInfoSettingsPageIos)},
     {"ios-actor-tools", flag_descriptions::kIOSActorToolsName,
      flag_descriptions::kIOSActorToolsDescription, flags_ui::kOsIos,
      FEATURE_WITH_PARAMS_VALUE_TYPE(kActorTools,
@@ -2737,9 +2733,6 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
     {"actor-service-logging", flag_descriptions::kActorServiceLoggingName,
      flag_descriptions::kActorServiceLoggingDescription, flags_ui::kOsIos,
      FEATURE_VALUE_TYPE(kActorServiceLogging)},
-    {"identity-awareness", flag_descriptions::kIdentityAwarenessName,
-     flag_descriptions::kIdentityAwarenessDescription, flags_ui::kOsIos,
-     FEATURE_VALUE_TYPE(kIdentityAwareness)},
     {"autofill-enable-gradient-google-logos",
      flag_descriptions::kAutofillEnableGradientGoogleLogosName,
      flag_descriptions::kAutofillEnableGradientGoogleLogosDescription,
@@ -3136,6 +3129,14 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
      flag_descriptions::kLensHideLoadingWebResultsPanelName,
      flag_descriptions::kLensHideLoadingWebResultsPanelDescription,
      flags_ui::kOsIos, FEATURE_VALUE_TYPE(kLensHideLoadingWebResultsPanel)},
+    {"autofill-reshow-save-prompt-on-tab-return",
+     flag_descriptions::kAutofillReshowSavePromptOnTabReturnName,
+     flag_descriptions::kAutofillReshowSavePromptOnTabReturnDescription,
+     flags_ui::kOsIos,
+     FEATURE_VALUE_TYPE(kAutofillReshowSavePromptOnTabReturn)},
+    {"ephemeral-bottom-sheet", flag_descriptions::kEphemeralBottomSheetName,
+     flag_descriptions::kEphemeralBottomSheetDescription, flags_ui::kOsIos,
+     FEATURE_VALUE_TYPE(kEphemeralBottomSheet)},
 });
 
 bool SkipConditionalFeatureEntry(const flags_ui::FeatureEntry& entry) {

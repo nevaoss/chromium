@@ -40,6 +40,7 @@
 #include "base/strings/string_util.h"
 #include "base/strings/stringprintf.h"
 #include "base/system/sys_info.h"
+#include "base/task/deferred_sequenced_task_runner.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/time/time.h"
 #include "base/timer/elapsed_timer.h"
@@ -2452,6 +2453,9 @@ NavigationRequest::~NavigationRequest() {
 
   if (IsNavigationStarted()) {
     GetDelegate()->DidFinishNavigation(this);
+    if (subresource_loader_proxy_task_runner_) {
+      subresource_loader_proxy_task_runner_->Start();
+    }
     ProcessOriginAgentClusterEndResult();
     if (IsInMainFrame()) {
       MaybeRecordTraceEventsAndHistograms();
@@ -2499,6 +2503,9 @@ NavigationRequest::~NavigationRequest() {
     }
   } else {
     GetDelegate()->DidCancelNavigationBeforeStart(this);
+    if (subresource_loader_proxy_task_runner_) {
+      subresource_loader_proxy_task_runner_->Start();
+    }
   }
 
   if (!navigation_start_to_commit_ended_) {
@@ -3269,10 +3276,6 @@ void NavigationRequest::
             &NavigationRequest::
                 SelectFrameHostForCrossDocumentNavigationWithNoUrlLoader,
             weak_factory_.GetWeakPtr());
-        frame_tree_node_->render_manager()
-            ->speculative_frame_host()
-            ->RecordMetricsForBlockedGetFrameHostAttempt(
-                /* commit_attempt=*/true);
         return;
     }
   }
@@ -3560,6 +3563,10 @@ void NavigationRequest::ResetForCrossDocumentRestart() {
                     common_params_->url.spec(), "Net Error Code",
                     net_error_);  // Navigation StartToCommit
     navigation_start_to_commit_ended_ = true;
+  }
+  if (subresource_loader_proxy_task_runner_) {
+    subresource_loader_proxy_task_runner_->Start();
+    subresource_loader_proxy_task_runner_.reset();
   }
 
   // Reset the state of the NavigationRequest, and the navigation_handle_id.
@@ -4949,6 +4956,16 @@ UrlInfo NavigationRequest::GetUrlInfo() {
     // about:blank and about:srcdoc inherit the origin per spec
     // (https://html.spec.whatwg.org/multipage/document-sequences.html#determining-the-origin).
     url_info_init.WithOrigin(*GetInitiatorOrigin());
+    // about:blank also takes the unique-instance isolation of the initiator's
+    // SiteInstance. Without it, about:blank can be placed in a process that is
+    // not allowed to commit the inherited origin.
+    if (source_site_instance_) {
+      const EmbedderIsolationInfo& source_info =
+          source_site_instance_->GetSiteInfo().embedder_isolation_info();
+      if (source_info.is_unique_instance()) {
+        url_info_init.WithEmbedderIsolationInfo(source_info);
+      }
+    }
   } else {
     // Overriding the origin for a URL is dangerous and only allowed in very
     // narrow cases which are handled explicitly above.  Please think very
@@ -5642,10 +5659,6 @@ void NavigationRequest::SelectFrameHostForOnResponseStarted(
               weak_factory_.GetWeakPtr(),
               std::move(url_loader_client_endpoints), is_download,
               std::move(subresource_loader_params));
-          frame_tree_node_->render_manager()
-              ->speculative_frame_host()
-              ->RecordMetricsForBlockedGetFrameHostAttempt(
-                  /* commit_attempt=*/true);
           return;
       }
     }
@@ -6179,10 +6192,6 @@ void NavigationRequest::SelectFrameHostForOnRequestFailedInternal(
             &NavigationRequest::SelectFrameHostForOnRequestFailedInternal,
             weak_factory_.GetWeakPtr(), exists_in_cache, skip_throttles,
             error_page_content);
-        frame_tree_node_->render_manager()
-            ->speculative_frame_host()
-            ->RecordMetricsForBlockedGetFrameHostAttempt(
-                /* commit_attempt=*/true);
         return;
     }
   }
@@ -9900,24 +9909,6 @@ void NavigationRequest::DidCommitNavigation(
         is_for_mhtml ? "Navigation.PendingCommit.Duration.MHTML"
                      : "Navigation.PendingCommit.Duration.Regular",
         base::TimeTicks::Now() - pending_commit_metrics_.start_time);
-    const bool did_block_get_frame_host_for_navigation =
-        pending_commit_metrics_.blocked_count > 0;
-    base::UmaHistogramBoolean(
-        is_for_mhtml
-            ? "Navigation.PendingCommit.DidBlockGetFrameHostForNavigation.MHTML"
-            : "Navigation.PendingCommit.DidBlockGetFrameHostForNavigation."
-              "Regular",
-        did_block_get_frame_host_for_navigation);
-    if (did_block_get_frame_host_for_navigation) {
-      base::UmaHistogramCounts100(
-          is_for_mhtml ? "Navigation.PendingCommit.BlockedCount.MHTML"
-                       : "Navigation.PendingCommit.BlockedCount.Regular",
-          pending_commit_metrics_.blocked_count);
-      base::UmaHistogramCounts100(
-          is_for_mhtml ? "Navigation.PendingCommit.BlockedCommitCount.MHTML"
-                       : "Navigation.PendingCommit.BlockedCommitCount.Regular",
-          pending_commit_metrics_.blocked_commit_count);
-    }
   }
   if (ignored_duplicate_navigation_count_ > 0) {
     base::UmaHistogramCounts100(
@@ -10161,6 +10152,16 @@ void NavigationRequest::SetFetchLaterLoaderFactoryContextForTesting(
   did_set_fetch_later_url_loader_factory_context_for_testing_ = true;
   fetch_later_loader_factory_context_ = factory_context;
   CHECK(fetch_later_loader_factory_context_);
+}
+
+scoped_refptr<base::DeferredSequencedTaskRunner>
+NavigationRequest::GetOrCreateSubresourceLoaderProxyTaskRunner() {
+  if (!subresource_loader_proxy_task_runner_) {
+    subresource_loader_proxy_task_runner_ =
+        base::MakeRefCounted<base::DeferredSequencedTaskRunner>(
+            GetUIThreadTaskRunner({BrowserTaskType::kSubresourceLoaderProxy}));
+  }
+  return subresource_loader_proxy_task_runner_;
 }
 
 void NavigationRequest::ReadyToCommitNavigation(bool is_error) {
@@ -13018,15 +13019,6 @@ bool NavigationRequest::ShouldQueueDueToExistingPendingCommitRFH() const {
     return speculative_rfh->HasPendingCommitForCrossDocumentNavigation();
   }
   return false;
-}
-
-void NavigationRequest::RecordMetricsForBlockedGetFrameHostAttempt(
-    bool commit_attempt) {
-  CHECK(!pending_commit_metrics_.start_time.is_null());
-  ++pending_commit_metrics_.blocked_count;
-  if (commit_attempt) {
-    ++pending_commit_metrics_.blocked_commit_count;
-  }
 }
 
 void NavigationRequest::PostResumeCommitTask() {

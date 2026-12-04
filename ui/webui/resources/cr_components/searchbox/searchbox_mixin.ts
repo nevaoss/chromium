@@ -178,11 +178,16 @@ export const SearchboxMixin = <T extends Constructor<CrLitElement>>(
     private searchboxEventTracker_: EventTracker = new EventTracker();
     private callbackRouter_: PageCallbackRouter =
         SearchboxBrowserProxy.getInstance().callbackRouter;
+    private inputTextChangedListenerId_: number|null = null;
     private keywordSpaceTriggeringListenerId_: number|null = null;
     private availableKeywordModelsListenerId_: number|null = null;
 
     override connectedCallback() {
       super.connectedCallback();
+      this.inputTextChangedListenerId_ =
+          this.callbackRouter_.setInputText.addListener((text: string) => {
+            this.getInputElement().setInput({text, inline: ''});
+          });
 
       this.keywordSpaceTriggeringListenerId_ =
           this.callbackRouter_.setKeywordSpaceTriggeringEnabled.addListener(
@@ -236,6 +241,10 @@ export const SearchboxMixin = <T extends Constructor<CrLitElement>>(
     override disconnectedCallback() {
       super.disconnectedCallback();
       this.searchboxEventTracker_.removeAll();
+      if (this.inputTextChangedListenerId_ !== null) {
+        this.callbackRouter_.removeListener(this.inputTextChangedListenerId_);
+        this.inputTextChangedListenerId_ = null;
+      }
       if (this.keywordSpaceTriggeringListenerId_ !== null) {
         this.callbackRouter_.removeListener(
             this.keywordSpaceTriggeringListenerId_);
@@ -780,6 +789,19 @@ export const SearchboxMixin = <T extends Constructor<CrLitElement>>(
 
       if (this.selection.state === SelectionLineState.kKeywordMode) {
         e.preventDefault();
+        // In the unusual case where a user typed a keyword and query, then
+        // tabbed onto a keyword chip and pressed enter, we need to navigate to
+        // their keyword search even though there is no corresponding match or
+        // URL (because keyword chips don't have an associated URL since they're
+        // generally not navigable).
+        if (this.getInputElement().getInputValue().trim()) {
+          // TODO(b/582480164): Pass modifier keys to let cc handler compute the
+          //   disposition instead of hardcoding 1 (i.e. `kCurrentTab`).
+          this.pageHandler().openPopupSelection(
+              this.result!.sequenceId, this.selection,
+              /*disposition=*/ 1);
+          return true;
+        }
         this.getInputElement().focus();
         return true;
       }

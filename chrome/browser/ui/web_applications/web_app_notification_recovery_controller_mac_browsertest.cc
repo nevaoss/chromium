@@ -13,6 +13,7 @@
 #include "base/functional/callback_helpers.h"
 #include "base/memory/raw_ptr.h"
 #include "base/test/bind.h"
+#include "base/test/metrics/histogram_tester.h"
 #include "chrome/browser/apps/app_shim/app_shim_host_mac.h"
 #include "chrome/browser/apps/app_shim/app_shim_manager_mac.h"
 #include "chrome/browser/content_settings/host_content_settings_map_factory.h"
@@ -34,6 +35,7 @@
 #include "chrome/browser/ui/views/web_apps/frame_toolbar/web_app_frame_toolbar_view.h"
 #include "chrome/browser/ui/views/web_apps/frame_toolbar/web_app_toolbar_button_container.h"
 #include "chrome/browser/ui/web_applications/web_app_browsertest_base.h"
+#include "chrome/browser/web_applications/os_integration/mac/app_shim_registry.h"
 #include "chrome/browser/web_applications/web_app_helpers.h"
 #include "chrome/common/chrome_features.h"
 #include "chrome/services/mac_notifications/public/mojom/mac_notifications.mojom.h"
@@ -54,6 +56,7 @@
 #include "testing/gtest/include/gtest/gtest.h"
 #include "ui/gfx/animation/slide_animation.h"
 #include "ui/gfx/geometry/rect.h"
+#include "ui/views/bubble/bubble_dialog_delegate_view.h"
 #include "ui/views/test/widget_test.h"
 #include "ui/views/widget/widget.h"
 #include "url/gurl.h"
@@ -74,6 +77,7 @@ class WebAppNotificationRecoveryControllerBrowserTestBase
     WebAppBrowserTestBase::SetUpOnMainThread();
     WebAppToolbarButtonContainer::DisableAnimationForTesting(true);
     start_url_ = embedded_https_test_server().GetURL("/web_apps/basic.html");
+    out_of_scope_url_ = embedded_https_test_server().GetURL("/title1.html");
     app_id_ = InstallPWA(start_url_);
   }
 
@@ -103,6 +107,7 @@ class WebAppNotificationRecoveryControllerBrowserTestBase
 
  protected:
   GURL start_url_;
+  GURL out_of_scope_url_;
   webapps::AppId app_id_;
   raw_ptr<BrowserWindowInterface> target_browser_ = nullptr;
   std::unique_ptr<views::Widget::PaintAsActiveLock> paint_as_active_lock_;
@@ -118,10 +123,15 @@ class WebAppNotificationRecoveryControllerBrowserTest
     // Bounds can exceed the display work area on bots when the bubble is
     // anchored to the top-right PWA titlebar.
     set_should_verify_dialog_bounds(false);
-    ASSERT_EQ(name, "NotificationSystemPermissionDenied");
     AllowNotificationsInChrome();
-    SetSystemNotificationPermissionStatus(
-        mac_notifications::mojom::PermissionStatus::kDenied);
+    if (name == "NotificationSystemPermissionDenied") {
+      SetSystemNotificationPermissionStatus(
+          mac_notifications::mojom::PermissionStatus::kDenied);
+    } else {
+      ASSERT_EQ(name, "NotificationSystemPermissionNotDetermined");
+      SetSystemNotificationPermissionStatus(
+          mac_notifications::mojom::PermissionStatus::kNotDetermined);
+    }
     OpenTargetWebApp();
 
     ContentSettingImageView* view = GetNotificationImageView();
@@ -152,6 +162,15 @@ class WebAppNotificationRecoveryControllerBrowserTest
     }
   }
 
+  void NavigateInTargetBrowser(const GURL& url) {
+    if (!target_browser_) {
+      ASSERT_EQ(url, start_url_);
+      OpenTargetWebApp();
+      return;
+    }
+    ASSERT_TRUE(ui_test_utils::NavigateToURL(target_browser_, url));
+  }
+
   ContentSettingImageView* GetNotificationImageView() {
     BrowserView* browser_view =
         BrowserView::GetBrowserViewForBrowser(target_browser_);
@@ -168,6 +187,91 @@ class WebAppNotificationRecoveryControllerBrowserTest
     return it != views.end() ? *it : nullptr;
   }
 };
+
+IN_PROC_BROWSER_TEST_P(WebAppNotificationRecoveryControllerBrowserTest,
+                       InvokeUi_NotificationSystemPermissionNotDetermined) {
+  ShowAndVerifyUi();
+}
+
+IN_PROC_BROWSER_TEST_P(WebAppNotificationRecoveryControllerBrowserTest,
+                       PrepromptBubbleAllowRequestsOsPermission) {
+  AllowNotificationsInChrome();
+  SetSystemNotificationPermissionStatus(
+      mac_notifications::mojom::PermissionStatus::kNotDetermined);
+
+  base::HistogramTester histogram_tester;
+  bool os_permission_requested = false;
+  apps::AppShimManager::Get()
+      ->SetNotificationPermissionRequestHandlerForTesting(
+          base::BindLambdaForTesting(
+              [&](const webapps::AppId& app_id,
+                  apps::AppShimManager::RequestNotificationPermissionCallback
+                      callback) {
+                EXPECT_EQ(app_id_, app_id);
+                os_permission_requested = true;
+                SetSystemNotificationPermissionStatus(
+                    mac_notifications::mojom::PermissionStatus::kPromptPending);
+                std::move(callback).Run(
+                    mac_notifications::mojom::RequestPermissionResult::
+                        kPermissionGranted);
+              }));
+  base::ScopedClosureRunner reset_handler(base::BindOnce([]() {
+    apps::AppShimManager::Get()
+        ->SetNotificationPermissionRequestHandlerForTesting({});
+  }));
+
+  OpenTargetWebApp();
+  ContentSettingImageView* view = GetNotificationImageView();
+  ASSERT_TRUE(view);
+  EXPECT_TRUE(view->GetVisible());
+  EXPECT_TRUE(view->ShouldShowLabel());
+  ASSERT_TRUE(view->IsBubbleShowing());
+  ASSERT_TRUE(view->GetBubbleViewForTesting());
+
+  views::test::WidgetDestroyedWaiter bubble_destroyed_waiter(
+      view->GetBubbleWidget());
+  view->GetBubbleViewForTesting()->AcceptDialog();
+  bubble_destroyed_waiter.Wait();
+  view->slide_animation_for_testing().End();
+
+  EXPECT_TRUE(os_permission_requested);
+  histogram_tester.ExpectUniqueSample(
+      "Notifications.Permissions.AppShim.OSPermissionRequestResult."
+      "FromNotificationsBubble",
+      mac_notifications::mojom::RequestPermissionResult::kPermissionGranted, 1);
+  EXPECT_FALSE(view->IsBubbleShowing());
+  EXPECT_TRUE(view->GetVisible());
+  EXPECT_FALSE(view->ShouldShowLabel());
+
+  SetSystemNotificationPermissionStatus(
+      mac_notifications::mojom::PermissionStatus::kGranted);
+  EXPECT_FALSE(view->GetVisible());
+}
+
+IN_PROC_BROWSER_TEST_P(WebAppNotificationRecoveryControllerBrowserTest,
+                       PrepromptBubbleDontAllowBlocksInChromeAndHidesIcon) {
+  AllowNotificationsInChrome();
+  SetSystemNotificationPermissionStatus(
+      mac_notifications::mojom::PermissionStatus::kNotDetermined);
+  OpenTargetWebApp();
+  ContentSettingImageView* view = GetNotificationImageView();
+  ASSERT_TRUE(view);
+  EXPECT_TRUE(view->GetVisible());
+  ASSERT_TRUE(view->IsBubbleShowing());
+  ASSERT_TRUE(view->GetBubbleViewForTesting());
+
+  views::test::WidgetDestroyedWaiter bubble_destroyed_waiter(
+      view->GetBubbleWidget());
+  view->GetBubbleViewForTesting()->CancelDialog();
+  bubble_destroyed_waiter.Wait();
+
+  EXPECT_EQ(CONTENT_SETTING_BLOCK,
+            HostContentSettingsMapFactory::GetForProfile(profile())
+                ->GetContentSetting(start_url_, start_url_,
+                                    ContentSettingsType::NOTIFICATIONS));
+  EXPECT_FALSE(view->IsBubbleShowing());
+  EXPECT_FALSE(view->GetVisible());
+}
 
 IN_PROC_BROWSER_TEST_P(WebAppNotificationRecoveryControllerBrowserTest,
                        InvokeUi_NotificationSystemPermissionDenied) {
@@ -454,6 +558,73 @@ IN_PROC_BROWSER_TEST_F(WebAppNotificationRecoveryControllerBrowserTestBase,
   views::test::WidgetVisibleWaiter(app_widget).Wait();
   EXPECT_TRUE(app_widget->IsVisible());
   EXPECT_TRUE(view->IsBubbleShowing());
+}
+
+IN_PROC_BROWSER_TEST_P(WebAppNotificationRecoveryControllerBrowserTest,
+                       FrequencyLimitForAutoOpenBubble) {
+  AllowNotificationsInChrome();
+  SetSystemNotificationPermissionStatus(
+      mac_notifications::mojom::PermissionStatus::kDenied);
+
+  const int max_auto_open_count =
+      features::kAppShimNotificationAttributionMaxAutoOpenBubbleCount.Get();
+
+  // First `max_auto_open_count` occurrences: the recovery bubble auto-opens.
+  for (int i = 1; i <= max_auto_open_count; ++i) {
+    NavigateInTargetBrowser(start_url_);
+    ContentSettingImageView* view = GetNotificationImageView();
+    ASSERT_TRUE(view);
+    EXPECT_TRUE(view->GetVisible());
+    ASSERT_TRUE(view->IsBubbleShowing());
+    view->slide_animation_for_testing().End();
+    EXPECT_TRUE(view->ShouldShowLabel());
+    EXPECT_EQ(i,
+              AppShimRegistry::Get()->GetNotificationBubbleAutoOpenCountForApp(
+                  app_id_));
+
+    ASSERT_TRUE(view->GetBubbleWidget());
+    views::test::WidgetDestroyedWaiter bubble_destroyed_waiter(
+        view->GetBubbleWidget());
+    NavigateInTargetBrowser(out_of_scope_url_);
+    bubble_destroyed_waiter.Wait();
+    EXPECT_FALSE(view->GetVisible());
+    EXPECT_FALSE(view->IsBubbleShowing());
+  }
+
+  // Subsequent occurrences: the bubble no longer auto-opens, while the
+  // "Notifications off" label still expands.
+  NavigateInTargetBrowser(start_url_);
+  ContentSettingImageView* view = GetNotificationImageView();
+  ASSERT_TRUE(view);
+  EXPECT_TRUE(view->GetVisible());
+  EXPECT_FALSE(view->IsBubbleShowing());
+  EXPECT_TRUE(view->is_animating_label());
+  EXPECT_TRUE(view->ShouldShowLabel());
+  view->slide_animation_for_testing().End();
+  EXPECT_TRUE(view->ShouldShowLabel());
+  EXPECT_EQ(max_auto_open_count,
+            AppShimRegistry::Get()->GetNotificationBubbleAutoOpenCountForApp(
+                app_id_));
+
+  // Granting OS notification permission resets the counter.
+  NavigateInTargetBrowser(out_of_scope_url_);
+  EXPECT_FALSE(view->GetVisible());
+  SetSystemNotificationPermissionStatus(
+      mac_notifications::mojom::PermissionStatus::kGranted);
+  EXPECT_EQ(0, AppShimRegistry::Get()->GetNotificationBubbleAutoOpenCountForApp(
+                   app_id_));
+
+  SetSystemNotificationPermissionStatus(
+      mac_notifications::mojom::PermissionStatus::kNotDetermined);
+  SetSystemNotificationPermissionStatus(
+      mac_notifications::mojom::PermissionStatus::kDenied);
+  NavigateInTargetBrowser(start_url_);
+  EXPECT_TRUE(view->GetVisible());
+  EXPECT_TRUE(view->IsBubbleShowing());
+  view->slide_animation_for_testing().End();
+  EXPECT_TRUE(view->ShouldShowLabel());
+  EXPECT_EQ(1, AppShimRegistry::Get()->GetNotificationBubbleAutoOpenCountForApp(
+                   app_id_));
 }
 
 }  // namespace

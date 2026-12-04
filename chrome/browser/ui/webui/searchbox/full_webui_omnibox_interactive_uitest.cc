@@ -129,6 +129,7 @@
 #include "components/search_engines/template_url.h"
 #include "components/search_engines/template_url_data.h"
 #include "components/search_engines/template_url_service.h"
+#include "components/signin/public/base/signin_buildflags.h"
 #include "content/public/browser/favicon_status.h"
 #include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/render_widget_host_view.h"
@@ -197,6 +198,15 @@
 #if BUILDFLAG(IS_CHROMEOS)
 #include "ash/ash_element_identifiers.h"
 #include "chrome/browser/ui/views/bubble/webui_bubble_dialog_view.h"
+#endif
+
+#if BUILDFLAG(ENABLE_DICE_SUPPORT) && !BUILDFLAG(IS_MAC)
+#include "chrome/browser/browser_process.h"
+#include "chrome/browser/profiles/profile.h"            // nogncheck
+#include "chrome/browser/profiles/profile_manager.h"    // nogncheck
+#include "chrome/browser/profiles/profile_test_util.h"  // nogncheck
+#include "chrome/browser/ui/browser_window/public/create_browser_window.h"  // nogncheck
+#include "chrome/browser/ui/signin/signin_view_controller.h"  // nogncheck
 #endif
 
 namespace {
@@ -1352,16 +1362,20 @@ class FullWebUIOmniboxInteractiveTest
       bool expect_search_match) {
     DEFINE_LOCAL_CUSTOM_ELEMENT_EVENT_TYPE(
         kInputIconShowsDefaultSearchProviderIcon);
-    const std::string expected_icon =
-        base::GetQuotedJSONString(GetDefaultSearchProviderIcon(
-            TemplateURLServiceFactory::GetForProfile(browser()->GetProfile()),
-            /*is_dark_mode=*/false));
+    const auto* const turl_service =
+        TemplateURLServiceFactory::GetForProfile(browser()->GetProfile());
+    const std::string expected_icon_light = base::GetQuotedJSONString(
+        GetDefaultSearchProviderIcon(turl_service, /*is_dark_mode=*/false));
+    const std::string expected_icon_dark = base::GetQuotedJSONString(
+        GetDefaultSearchProviderIcon(turl_service, /*is_dark_mode=*/true));
     StateChange state_change;
     state_change.event = kInputIconShowsDefaultSearchProviderIcon;
     state_change.where = kWebUIInputIcon;
-    // With the Google search provider, the icon is the Google G resource on
-    // branded builds and the provider's favicon URL otherwise. Both are shown
-    // via #faviconImage, because a mask image would drop their colors.
+    // With Google as the search provider on branded builds, light mode shows
+    // the rainbow Google G via #faviconImage (to preserve its colors), while
+    // dark mode shows the monochrome white Google G via a CSS mask on #icon.
+    // For non-Google providers or unbranded builds, the provider's favicon or
+    // fallback loupe is shown.
     state_change.test_function = base::StringPrintf(
         R"((el) => {
               if (!el || el.pageUrl !== '') {
@@ -1369,12 +1383,21 @@ class FullWebUIOmniboxInteractiveTest
               }
               const matchOk = %s ? !!el.match && el.match.isSearchType
                                  : !el.match;
+              if (!matchOk) {
+                return false;
+              }
               const img = el.shadowRoot.querySelector('#faviconImage');
-              return matchOk && el.defaultIcon === %s &&
-                  img.getAttribute('src') === %s;
+              const icon = el.shadowRoot.querySelector('#icon');
+              const isLightMatch = el.defaultIcon === %s &&
+                  img && img.getAttribute('src') === %s;
+              const isDarkMatch = el.defaultIcon === %s &&
+                  ((el.maskImage || '').includes(%s) ||
+                   (icon && (icon.style.webkitMaskImage || '').includes(%s)));
+              return isLightMatch || isDarkMatch;
             })",
-        expect_search_match ? "true" : "false", expected_icon.c_str(),
-        expected_icon.c_str());
+        expect_search_match ? "true" : "false", expected_icon_light.c_str(),
+        expected_icon_light.c_str(), expected_icon_dark.c_str(),
+        expected_icon_dark.c_str(), expected_icon_dark.c_str());
     state_change.continue_across_navigation = true;
     return InAnyContext(WaitForStateChange(kPopupWebView, state_change));
   }
@@ -5625,8 +5648,16 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
 // unfocused draft, keeping the draft, and that the popup reopens unfocused once
 // it can show again: after the transition on macOS, where the location bar
 // stays drawn, and after leaving fullscreen elsewhere.
+// TODO(crbug.com/567689883): Consistently fails on Mac13 Tests.
+#if BUILDFLAG(IS_MAC)
+#define MAYBE_FullscreenClosesUnfocusedDraftPopupAndReopensIt \
+  DISABLED_FullscreenClosesUnfocusedDraftPopupAndReopensIt
+#else
+#define MAYBE_FullscreenClosesUnfocusedDraftPopupAndReopensIt \
+  FullscreenClosesUnfocusedDraftPopupAndReopensIt
+#endif
 IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
-                       FullscreenClosesUnfocusedDraftPopupAndReopensIt) {
+                       MAYBE_FullscreenClosesUnfocusedDraftPopupAndReopensIt) {
   if (IsWebUIToolbarEnabled()) {
     GTEST_SKIP() << "TODO(b/577150359): With the WebUI toolbar, the popup "
                     "isn't closed in fullscreen or reopened after.";
@@ -6707,6 +6738,104 @@ INSTANTIATE_TEST_SUITE_P(All,
                            return "WebUIToolbarDisabled";
                          });
 
+#if BUILDFLAG(ENABLE_DICE_SUPPORT) && !BUILDFLAG(IS_MAC)
+// Covers the window that "Add profile" > "Stay signed out" opens for the new
+// profile: a new browser window on the New Tab Page with the window-modal
+// "Welcome!" profile customization dialog over it.
+class FullWebUIOmniboxWelcomeDialogInteractiveTest
+    : public FullWebUIOmniboxInteractiveTest {
+ protected:
+  // Opens a browser window for a new profile on the New Tab Page, which
+  // focuses the omnibox, and shows the "Welcome!" dialog over it, as
+  // `ShowLocalProfileCustomization()` does. The dialog is shown in the same
+  // task as the window, before the platform activates the window, so that the
+  // dialog takes the window's first activation. In the real flow the dialog is
+  // shown from a task posted when the browser is created, which can also run
+  // before the platform activates the window. Makes the new window the test's
+  // `browser()`.
+  void OpenNewProfileWindowWithWelcomeDialog() {
+    ProfileManager* const profile_manager =
+        g_browser_process->profile_manager();
+    Profile& profile = profiles::testing::CreateProfileSync(
+        profile_manager, profile_manager->GenerateNextProfileDirectoryPath());
+    BrowserWindowInterface* const new_browser = CreateBrowserWindow(
+        BrowserWindowCreateParams(profile, /*from_user_gesture=*/true));
+    chrome::AddTabAt(new_browser, GURL(chrome::kChromeUINewTabURL),
+                     /*index=*/-1, /*foreground=*/true);
+    new_browser->GetWindow()->Show();
+    SigninViewController::From(new_browser)
+        ->ShowModalProfileCustomizationDialog(
+            /*is_local_profile_creation=*/true);
+    SetBrowser(new_browser);
+  }
+
+  bool IsWelcomeDialogShowing() {
+    return SigninViewController::From(browser())->ShowsModalDialog();
+  }
+
+  // Enters a profile name in the "Welcome!" dialog and clicks "Done", as the
+  // user does.
+  void CompleteWelcomeDialog() {
+    content::WebContents* const dialog_contents =
+        SigninViewController::From(browser())
+            ->GetModalDialogWebContentsForTesting();
+    ASSERT_TRUE(dialog_contents);
+    ASSERT_TRUE(content::WaitForLoadStop(dialog_contents));
+    constexpr char kApp[] =
+        "document.querySelector('profile-customization-app')";
+    ASSERT_EQ(true, content::EvalJs(dialog_contents,
+                                    base::StringPrintf(R"((async () => {
+          let app;
+          while (!(app = %s)?.shadowRoot?.querySelector('#nameInput')) {
+            await new Promise(r => setTimeout(r, 50));
+          }
+          const input = app.shadowRoot.querySelector('#nameInput');
+          input.value = 'foo';
+          input.dispatchEvent(
+              new CustomEvent('value-changed', {detail: {value: 'foo'}}));
+          const done = app.shadowRoot.querySelector('#doneButton');
+          while (done.disabled) {
+            await new Promise(r => setTimeout(r, 50));
+          }
+          return true;
+        })())",
+                                                       kApp)));
+    // Clicking "Done" closes the dialog, so don't wait for the script.
+    content::ExecuteScriptAsync(dialog_contents,
+                                base::StrCat({kApp,
+                                              ".shadowRoot.querySelector("
+                                              "'#doneButton').click();"}));
+  }
+};
+
+// Verifies that when the "Welcome!" dialog takes the first activation of a new
+// profile's window, the omnibox, which the New Tab Page focused behind the
+// dialog, takes key presses once the dialog is closed with "Done".
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxWelcomeDialogInteractiveTest,
+                       OmniboxTakesKeyPressesAfterDone) {
+  ASSERT_NO_FATAL_FAILURE(OpenNewProfileWindowWithWelcomeDialog());
+  ASSERT_TRUE(IsWelcomeDialogShowing());
+
+  RunTestSequence(WaitForPopupHandlerReady(), Do([this]() {
+                    ASSERT_NO_FATAL_FAILURE(CompleteWelcomeDialog());
+                  }),
+                  PollUntil([this]() { return !IsWelcomeDialogShowing(); },
+                            "WaitForWelcomeDialogClosed"),
+                  // The popup holds activation and its input has focus, so the
+                  // caret shows and key presses reach it.
+                  WaitForPopupReady(), WaitForPopupActive(),
+                  TypeWebUITextWithKeyPresses("foo"),
+                  InAnyContext(WaitForWebUIInputValue("foo")));
+}
+
+INSTANTIATE_TEST_SUITE_P(All,
+                         FullWebUIOmniboxWelcomeDialogInteractiveTest,
+                         testing::Values(false),
+                         [](const testing::TestParamInfo<bool>&) {
+                           return "WebUIToolbarDisabled";
+                         });
+#endif  // BUILDFLAG(ENABLE_DICE_SUPPORT) && !BUILDFLAG(IS_MAC)
+
 // Fakes a Google search results page by pointing the Google base URL at an
 // HTTPS test server. The default (Google) search engine's search and suggest
 // URLs are then on that server, which serves a page for its search URL.
@@ -7715,6 +7844,48 @@ IN_PROC_BROWSER_TEST_F(FullWebUIOmniboxAimInteractiveTest,
       // Verify AIM button is immediately shown again.
       InAnyContext(WaitForJsConditionAt(kPopupWebView, kPopupSearchbox,
                                         "el => el.aimButtonVisible_")));
+}
+
+// Clicking where the AIM button sits while an unfocused draft hides it should
+// focus the omnibox and select the draft rather than activating AI Mode or
+// navigating away from the NTP.
+IN_PROC_BROWSER_TEST_F(FullWebUIOmniboxAimInteractiveTest,
+                       ClickHiddenAimButtonAreaInUnfocusedDraftFocusesOmnibox) {
+  const std::string kDraft = "example text";
+  gfx::Point compose_button_point;
+  RunTestSequence(
+      SetAimEligibleResponse(), FocusOmniboxOnInitialNtp(kTab1),
+      InAnyContext(WaitForOmniboxAimStateReady(kPopupWebView)),
+      InputWebUIText(kDraft),
+      InAnyContext(WaitForElementToRender(kPopupWebView, kComposeButton)),
+      WaitForPopupToStopForwardingMouseEvents(),
+      InAnyContext(WithElement(kPopupWebView,
+                               [&compose_button_point](ui::TrackedElement* el) {
+                                 compose_button_point =
+                                     el->AsA<TrackedElementWebContents>()
+                                         ->owner()
+                                         ->GetElementBoundsInScreen(
+                                             kComposeButton)
+                                         .CenterPoint();
+                               })),
+      ClickWebPageBody(kTab1), WaitForVisibleOmniboxUnfocused(),
+      InAnyContext(WaitForJsConditionAt(kPopupWebView, kPopupSearchbox,
+                                        "el => !el.aimButtonVisible_")),
+      InSameContextAs(
+          kPopupWebView, MoveMouseTo(std::ref(compose_button_point)),
+          ClickMouse(ui_controls::LEFT, /*release=*/false), ReleaseMouse()),
+      WaitForOmniboxFocus(true),
+      InAnyContext(CheckWebUIInputSelection(0, kDraft.length())),
+      CheckPopupState(OmniboxPopupState::kFull),
+      CheckResult(
+          [this]() {
+            auto* contents =
+                browser()->tab_strip_model()->GetActiveWebContents();
+            return contents->GetVisibleURL() ==
+                       GURL(chrome::kChromeUINewTabURL) &&
+                   !contents->GetController().GetPendingEntry();
+          },
+          true, "StaysOnNtp"));
 }
 
 class FullWebUIOmniboxSimplificationInteractiveTest

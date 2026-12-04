@@ -532,10 +532,6 @@ public abstract class ChromeFeatureList {
     public static final String CCT_RESIZABLE_FOR_THIRD_PARTIES = "CCTResizableForThirdParties";
     public static final String CCT_TAB_MODAL_DIALOG = "CCTTabModalDialog";
     public static final String CCT_TAB_RESUMPTION = "CctTabResumption";
-    public static final String CCT_TAB_SWITCHER_ENABLED_FOR_CHROME_EXPERIMENT =
-            "CCTTabSwitcherEnabledForChromeExperiment";
-    public static final String CCT_TAB_SWITCHER_ENABLED_FOR_EMBEDDER_EXPERIMENT =
-            "CCTTabSwitcherEnabledForEmbedderExperiment";
     public static final String CHANGE_UNFOCUSED_PRIORITY = "ChangeUnfocusedPriority";
     public static final String CHOICE_ENGINE_STATUS_REPORTING = "ChoiceEngineStatusReporting";
     public static final String CHROME_NATIVE_URL_OVERRIDING = "ChromeNativeUrlOverriding";
@@ -883,6 +879,8 @@ public abstract class ChromeFeatureList {
     public static final String SYNC_RESTORE_ON_STARTUP_PREF = "SyncRestoreOnStartupPref";
     public static final String SYNC_TRUSTED_VAULT_ERROR_MESSAGE_DURATION =
             "SyncTrustedVaultErrorMessageDuration";
+    public static final String TABBED_CCT_IF_ALLOWED_BY_EMBEDDER = "TabbedCctIfAllowedByEmbedder";
+    public static final String TABBED_CCT_IF_ENABLED_BY_EMBEDDER = "TabbedCctIfEnabledByEmbedder";
     public static final String TAB_ANDROID_GRACEFUL_SHUTDOWN = "TabAndroidGracefulShutdown";
     public static final String TAB_BOTTOM_SHEET = "TabBottomSheet";
     public static final String TAB_BOTTOM_SHEET_EDGE_TO_EDGE = "TabBottomSheetEdgeToEdge";
@@ -1194,10 +1192,6 @@ public abstract class ChromeFeatureList {
             newCachedFlag(CCT_RESIZABLE_FOR_THIRD_PARTIES, true);
     public static final CachedFlag sCctTabModalDialog = newCachedFlag(CCT_TAB_MODAL_DIALOG, true);
     public static final CachedFlag sCctTabResumption = newCachedFlag(CCT_TAB_RESUMPTION, false);
-    public static final CachedFlag sCctTabSwitcherEnabledForChromeExperiment =
-            newCachedFlag(CCT_TAB_SWITCHER_ENABLED_FOR_CHROME_EXPERIMENT, false);
-    public static final CachedFlag sCctTabSwitcherEnabledForEmbedderExperiment =
-            newCachedFlag(CCT_TAB_SWITCHER_ENABLED_FOR_EMBEDDER_EXPERIMENT, true);
     public static final CachedFlag sChromeNativeUrlOverriding =
             newCachedFlag(CHROME_NATIVE_URL_OVERRIDING, BuildConfig.IS_DESKTOP_ANDROID);
     public static final CachedFlag sClampAutomotiveScaling =
@@ -1414,7 +1408,7 @@ public abstract class ChromeFeatureList {
     public static final CachedFlag sNtpVision =
             newCachedFlag(NTP_VISION, /* defaultValue= */ false);
     public static final CachedFlag sOnStartupSettingsUi =
-            newCachedFlag(ON_STARTUP_SETTINGS_UI, /* defaultValue= */ false);
+            newCachedFlag(ON_STARTUP_SETTINGS_UI, /* defaultValue= */ true);
     public static final CachedFlag sOnStartupWindowPolicy =
             newCachedFlag(ON_STARTUP_WINDOW_POLICY, /* defaultValue= */ true);
     public static final CachedFlag sOneStepAimAccess =
@@ -1491,6 +1485,10 @@ public abstract class ChromeFeatureList {
                     /* defaultValue= */ true);
     public static final CachedFlag sTabWindowManagerReportIndicesMismatch =
             newCachedFlag(TAB_WINDOW_MANAGER_REPORT_INDICES_MISMATCH, true);
+    public static final CachedFlag sTabbedCctIfAllowedByEmbedder =
+            newCachedFlag(TABBED_CCT_IF_ALLOWED_BY_EMBEDDER, false);
+    public static final CachedFlag sTabbedCctIfEnabledByEmbedder =
+            newCachedFlag(TABBED_CCT_IF_ENABLED_BY_EMBEDDER, true);
     public static final CachedFlag sTestDefaultDisabled =
             newCachedFlag(TEST_DEFAULT_DISABLED, false);
     public static final CachedFlag sTestDefaultEnabled = newCachedFlag(TEST_DEFAULT_ENABLED, true);
@@ -1634,8 +1632,6 @@ public abstract class ChromeFeatureList {
                     sCctResizableForThirdParties,
                     sCctTabModalDialog,
                     sCctTabResumption,
-                    sCctTabSwitcherEnabledForChromeExperiment,
-                    sCctTabSwitcherEnabledForEmbedderExperiment,
                     sChromeNativeUrlOverriding,
                     sClampAutomotiveScaling,
                     sClankOmniboxMinimization,
@@ -1739,6 +1735,8 @@ public abstract class ChromeFeatureList {
                     sTabStripLayoutTransitionDebounceFix,
                     sTabSwitcherMessagesOnDesktopWindowingKillSwitch,
                     sTabWindowManagerReportIndicesMismatch,
+                    sTabbedCctIfAllowedByEmbedder,
+                    sTabbedCctIfEnabledByEmbedder,
                     sThreeDotMenuBackButton,
                     sToolbarCaptureFixForSPAs,
                     sToolbarPhoneAnimationRefactor,
@@ -1940,14 +1938,20 @@ public abstract class ChromeFeatureList {
             newMutableFlagWithSafeDefault(TRIM_MEMORY_BACKGROUND_IS_SEVERE, false);
     public static final MutableFlagWithSafeDefault sUndoableTabClosureRework =
             newMutableFlagWithSafeDefault(UNDOABLE_TAB_CLOSURE_REWORK, false);
+    // Only takes effect while sUserEducationFramework is also enabled.
     public static final MutableFlagWithSafeDefault sUserEducationAggressivelyCooldownIphs =
             newMutableFlagWithSafeDefault(USER_EDUCATION_AGGRESSIVELY_COOLDOWN_IPHS, false);
+    // Only takes effect while sUserEducationFramework is also enabled.
     public static final MutableFlagWithSafeDefault sUserEducationBlueBubbleCooldownGroup =
             newMutableFlagWithSafeDefault(USER_EDUCATION_BLUE_BUBBLE_COOLDOWN_GROUP, false);
+    // Only takes effect while sUserEducationFramework is also enabled.
     public static final MutableFlagWithSafeDefault sUserEducationEnterprisePolicy =
             newMutableFlagWithSafeDefault(USER_EDUCATION_ENTERPRISE_POLICY, false);
+    // Top-level flag for the Android User Education framework. The sUserEducation* sub-flags are
+    // only honored while this flag is also enabled, so every caller checks both.
     public static final MutableFlagWithSafeDefault sUserEducationFramework =
             newMutableFlagWithSafeDefault(USER_EDUCATION_FRAMEWORK, false);
+    // Only takes effect while sUserEducationFramework is also enabled.
     public static final MutableFlagWithSafeDefault sUserEducationInterruptiveCooldownGroup =
             newMutableFlagWithSafeDefault(USER_EDUCATION_INTERRUPTIVE_COOLDOWN_GROUP, false);
     public static final MutableFlagWithSafeDefault sXplatSyncedSetupThemes =
@@ -2128,6 +2132,9 @@ public abstract class ChromeFeatureList {
             newBooleanCachedFeatureParam(ANDROID_BOTTOM_BAR, "education_gemini_focused", false);
     public static final BooleanCachedFeatureParam sAndroidBottomBarKeepAppMenuInToolbar =
             newBooleanCachedFeatureParam(ANDROID_BOTTOM_BAR, "keep_app_menu_in_toolbar", false);
+    // Kill switch for the menu opened by long-pressing empty space on the bottom bar.
+    public static final BooleanCachedFeatureParam sAndroidBottomBarLongPressMenuEnabled =
+            newBooleanCachedFeatureParam(ANDROID_BOTTOM_BAR, "long_press_menu_enabled", true);
     // Whether the Address bar and Homepage settings rows are moved from MainSettings into
     // Appearance settings on phones and foldables.
     public static final BooleanCachedFeatureParam sAndroidBottomBarMoveToolbarSettingsToAppearance =
@@ -2135,6 +2142,15 @@ public abstract class ChromeFeatureList {
                     ANDROID_BOTTOM_BAR, "move_toolbar_settings_to_appearance", true);
     public static final BooleanCachedFeatureParam sAndroidBottomBarNtpScrollOffEnabled =
             newBooleanCachedFeatureParam(ANDROID_BOTTOM_BAR, "ntp_scroll_off_enabled", true);
+    // Saves each experiment user's initial default_user_enabled value so a later launch with the
+    // opposite default does not flip the bottom bar for users who already saw education. Defaults
+    // to true so the first start on an updated build saves the default before this param is cached.
+    // The Finch launch config sets this param to false and keeps both education_enabled and
+    // IPH_AndroidBottomBarEducation enabled so pending users who never saw education can be
+    // released.
+    // TODO(crbug.com/582747594): Remove once AndroidBottomBar is enabled by default.
+    public static final BooleanCachedFeatureParam sAndroidBottomBarPinDefaultUserEnabled =
+            newBooleanCachedFeatureParam(ANDROID_BOTTOM_BAR, "pin_default_user_enabled", true);
     public static final BooleanCachedFeatureParam
             sAndroidBottomBarRemoveTopPaddingForBottomOmnibox =
                     newBooleanCachedFeatureParam(
@@ -2150,6 +2166,13 @@ public abstract class ChromeFeatureList {
             newBooleanCachedFeatureParam(ANDROID_BOTTOM_BAR, "show_settings_toggle", true);
     public static final BooleanCachedFeatureParam sAndroidBottomBarShowUpdateBadge =
             newBooleanCachedFeatureParam(ANDROID_BOTTOM_BAR, "show_update_badge", true);
+    // Kill switch for saved bottom bar defaults (see sAndroidBottomBarPinDefaultUserEnabled). When
+    // false, saved defaults are ignored and users without an explicit setting follow
+    // default_user_enabled.
+    // TODO(crbug.com/582747594): Remove along with the BottomBarConfigUtils.DefaultPinState reader.
+    public static final BooleanCachedFeatureParam sAndroidBottomBarUsePinnedDefaultUserEnabled =
+            newBooleanCachedFeatureParam(
+                    ANDROID_BOTTOM_BAR, "use_pinned_default_user_enabled", true);
     public static final IntCachedFeatureParam sAndroidBottomBarHeightDp =
             newIntCachedFeatureParam(ANDROID_BOTTOM_BAR, "bottom_bar_height_dp", 56);
     // go/keep-sorted end
@@ -2533,13 +2556,16 @@ public abstract class ChromeFeatureList {
                     sAndroidBottomBarEducationGeminiFocused,
                     sAndroidBottomBarHeightDp,
                     sAndroidBottomBarKeepAppMenuInToolbar,
+                    sAndroidBottomBarLongPressMenuEnabled,
                     sAndroidBottomBarMoveToolbarSettingsToAppearance,
                     sAndroidBottomBarNtpScrollOffEnabled,
+                    sAndroidBottomBarPinDefaultUserEnabled,
                     sAndroidBottomBarRemoveTopPaddingForBottomOmnibox,
                     sAndroidBottomBarShowBottomBarOnGts,
                     sAndroidBottomBarShowGlicSettingToggle,
                     sAndroidBottomBarShowSettingsToggle,
                     sAndroidBottomBarShowUpdateBadge,
+                    sAndroidBottomBarUsePinnedDefaultUserEnabled,
                     sAndroidTipsNotificationsV2CooldownDays,
                     sAndroidTipsNotificationsV2MaxShowCount,
                     sAndroidVerticalTabsBlockDrawOnColdStart,

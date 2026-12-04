@@ -39,6 +39,7 @@
 #include "base/sequence_checker.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/current_thread.h"
@@ -246,6 +247,70 @@
 namespace network {
 
 namespace {
+
+// Validates and normalizes `rules_str` from `kDnsHostMappingExperimentRules`.
+// Only comma-separated `MAP <source_host> <target_host>` clauses where both
+// hosts canonicalize to compliant, non-IP, non-localhost hostnames within the
+// `google.com` registrable domain (without wildcards, ports, or trailing dots)
+// are accepted. Fails closed (`std::nullopt`) if `rules_str` is empty or if any
+// clause is malformed or out of scope.
+std::optional<std::string> ValidateAndNormalizeExperimentHostMappingRules(
+    std::string_view rules_str) {
+  std::string_view trimmed =
+      base::TrimWhitespaceASCII(rules_str, base::TRIM_ALL);
+  if (trimmed.empty()) {
+    return std::nullopt;
+  }
+
+  auto canonicalize_and_validate_host =
+      [](std::string_view raw_host) -> std::optional<std::string> {
+    if (raw_host.empty() ||
+        raw_host.find_first_of("*?\\:[]") != std::string_view::npos) {
+      return std::nullopt;
+    }
+
+    url::CanonHostInfo host_info;
+    std::string canonical_host = net::CanonicalizeHost(raw_host, &host_info);
+    if (canonical_host.empty() || canonical_host.ends_with('.') ||
+        host_info.IsIPAddress() ||
+        !net::IsCanonicalizedHostCompliant(canonical_host) ||
+        net::registry_controlled_domains::GetDomainAndRegistry(
+            canonical_host,
+            net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES) !=
+            "google.com") {
+      return std::nullopt;
+    }
+
+    return canonical_host;
+  };
+
+  std::vector<std::string> normalized_clauses;
+  for (std::string_view clause : base::SplitStringPiece(
+           trimmed, ",", base::TRIM_WHITESPACE, base::SPLIT_WANT_ALL)) {
+    if (clause.empty()) {
+      return std::nullopt;
+    }
+    std::vector<std::string_view> tokens = base::SplitStringPiece(
+        clause, " \t", base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY);
+    if (tokens.size() != 3 ||
+        !base::EqualsCaseInsensitiveASCII(tokens[0], "MAP")) {
+      return std::nullopt;
+    }
+
+    std::optional<std::string> source_host =
+        canonicalize_and_validate_host(tokens[1]);
+    std::optional<std::string> target_host =
+        canonicalize_and_validate_host(tokens[2]);
+    if (!source_host || !target_host) {
+      return std::nullopt;
+    }
+
+    normalized_clauses.push_back(
+        base::StrCat({"MAP ", *source_host, " ", *target_host}));
+  }
+
+  return base::JoinString(normalized_clauses, ", ");
+}
 
 net::CertVerifier* g_cert_verifier_for_testing = nullptr;
 
@@ -780,8 +845,7 @@ NetworkContext::NetworkContext(
       http_auth_merged_preferences_(network_service),
       ohttp_handler_(this),
       prefetch_enabled_(
-          base::FeatureList::IsEnabled(features::kNetworkContextPrefetch) &&
-          (params_->bound_network == net::handles::kInvalidNetworkHandle)),
+          base::FeatureList::IsEnabled(features::kNetworkContextPrefetch)),
       cors_non_wildcard_request_headers_support_(base::FeatureList::IsEnabled(
           features::kCorsNonWildcardRequestHeadersSupport)),
       prefetch_cache_(prefetch_enabled_ ? std::make_unique<PrefetchCache>()
@@ -861,8 +925,7 @@ NetworkContext::NetworkContext(
   url_request_context_owner_ = MakeURLRequestContext(
       std::move(url_loader_factory_for_cert_net_fetcher),
       session_cleanup_cookie_store,
-      std::move(on_url_request_context_builder_configured),
-      params_->bound_network);
+      std::move(on_url_request_context_builder_configured));
   url_request_context_ = url_request_context_owner_.url_request_context.get();
 
   cookie_manager_ = std::make_unique<CookieManager>(
@@ -993,9 +1056,7 @@ NetworkContext::NetworkContext(
       http_auth_merged_preferences_(network_service),
       ohttp_handler_(this),
       prefetch_enabled_(
-          base::FeatureList::IsEnabled(features::kNetworkContextPrefetch) &&
-          (url_request_context_->bound_network() ==
-           net::handles::kInvalidNetworkHandle)),
+          base::FeatureList::IsEnabled(features::kNetworkContextPrefetch)),
       prefetch_cache_(prefetch_enabled_ ? std::make_unique<PrefetchCache>()
                                         : nullptr) {
   TRACE_EVENT0("loading", "NetworkContext::NetworkContext");
@@ -1185,14 +1246,6 @@ void NetworkContext::CreateURLLoaderFactoryForCertNetFetcher(
   url_loader_factory_params->process_id = OriginatingProcessId::browser();
   url_loader_factory_params->automatically_assign_isolation_info = true;
   url_loader_factory_params->is_orb_enabled = false;
-  if (url_request_context()->bound_network() !=
-      net::handles::kInvalidNetworkHandle) {
-    // This is done to maintain consistency with network-bound
-    // URLLoaderFactories used by multi-network CCT. See
-    // CorsURLLoaderFactory::IsCorsPreflighLoadOptionAllowed
-    // http://crrev.com/c/5899528.
-    url_loader_factory_params->disable_web_security = true;
-  }
   CreateURLLoaderFactory(std::move(factory_receiver),
                          std::move(url_loader_factory_params));
 }
@@ -3282,14 +3335,6 @@ WebTransport* NetworkContext::GetWebTransportForTesting() {
   return web_transports_.begin()->get();
 }
 
-size_t NetworkContext::CountURLLoaderFactoriesBoundToNetworkForTesting(
-    net::handles::NetworkHandle target_network) const {
-  return std::ranges::count_if(
-      url_loader_factories_, [target_network](const auto& factory) {
-        return factory->GetBoundNetworkForTesting() == target_network;
-      });
-}
-
 void NetworkContext::OnHttpAuthDynamicParamsChanged(
     const mojom::HttpAuthDynamicParams*
         http_auth_dynamic_network_service_params) {
@@ -3346,16 +3391,10 @@ URLRequestContextOwner NetworkContext::MakeURLRequestContext(
         url_loader_factory_for_cert_net_fetcher,
     scoped_refptr<SessionCleanupCookieStore> session_cleanup_cookie_store,
     OnURLRequestContextBuilderConfiguredCallback
-        on_url_request_context_builder_configured,
-    net::handles::NetworkHandle bound_network) {
+        on_url_request_context_builder_configured) {
   URLRequestContextBuilderMojo builder;
   const base::CommandLine* command_line =
       base::CommandLine::ForCurrentProcess();
-
-  bool is_network_bound = bound_network != net::handles::kInvalidNetworkHandle;
-  if (is_network_bound) {
-    builder.BindToNetwork(bound_network);
-  }
 
   std::unique_ptr<net::CertVerifier> cert_verifier;
   if (g_cert_verifier_for_testing) {
@@ -3420,15 +3459,10 @@ URLRequestContextOwner NetworkContext::MakeURLRequestContext(
   if (network_service_) {
     net_log = network_service_->net_log();
     builder.set_net_log(net_log);
-    if (!is_network_bound) {
-      // Network bound URLRequestContexts build and configure their own special
-      // HostResolverManager and HostResolver. So, don't inject the
-      // NetworkService one even if NetworkService is enabled.
-      builder.set_host_resolver_manager(
-          network_service_->host_resolver_manager());
-      builder.set_host_resolver_factory(
-          network_service_->host_resolver_factory());
-    }
+    builder.set_host_resolver_manager(
+        network_service_->host_resolver_manager());
+    builder.set_host_resolver_factory(
+        network_service_->host_resolver_factory());
     builder.SetHttpAuthHandlerFactory(
         network_service_->CreateHttpAuthHandlerFactory(this));
     builder.set_network_quality_estimator(
@@ -3492,9 +3526,6 @@ URLRequestContextOwner NetworkContext::MakeURLRequestContext(
       cache_params.type =
           net::URLRequestContextBuilder::HttpCacheParams::IN_MEMORY;
     } else {
-      // Network-bound NetworkContexts should not persist state on disk.
-      CHECK(!is_network_bound);
-
       cache_params.path = params_->file_paths->http_cache_directory->path();
       if (params_->file_paths->no_vary_search_directory) {
         cache_params.no_vary_search_path =
@@ -3585,8 +3616,6 @@ URLRequestContextOwner NetworkContext::MakeURLRequestContext(
                           &network::mojom::NetworkContextFilePaths::
                               http_server_properties_file_name,
                           http_server_properties_file_name)) {
-    // Network-bound NetworkContexts should not persist state on disk.
-    CHECK(!is_network_bound);
     scoped_refptr<JsonPrefStore> json_pref_store(new JsonPrefStore(
         http_server_properties_file_name, nullptr,
         base::ThreadPool::CreateSequencedTaskRunner(
@@ -3632,8 +3661,6 @@ URLRequestContextOwner NetworkContext::MakeURLRequestContext(
                           &network::mojom::NetworkContextFilePaths::
                               transport_security_persister_file_name,
                           transport_security_persister_file_name)) {
-    // Network-bound NetworkContexts should not persist state on disk.
-    CHECK(!is_network_bound);
     builder.set_transport_security_persister_file_path(
         transport_security_persister_file_name);
   }
@@ -3664,8 +3691,6 @@ URLRequestContextOwner NetworkContext::MakeURLRequestContext(
                               reporting_and_nel_store_database_name,
                           reporting_and_nel_store_database_name) &&
       (reporting_enabled || nel_enabled)) {
-    // Network-bound NetworkContexts should not persist state on disk.
-    CHECK(!is_network_bound);
     scoped_refptr<base::SequencedTaskRunner> client_task_runner =
         base::SingleThreadTaskRunner::GetCurrentDefault();
     scoped_refptr<base::SequencedTaskRunner> background_task_runner =
@@ -3746,6 +3771,24 @@ URLRequestContextOwner NetworkContext::MakeURLRequestContext(
            "hostname.";
     builder.set_host_mapping_rules(
         command_line->GetSwitchValueASCII(switches::kHostRules));
+  } else if (base::FeatureList::IsEnabled(
+                 features::kDnsHostMappingExperiment)) {
+    std::optional<std::string> validated_rules =
+        ValidateAndNormalizeExperimentHostMappingRules(
+            features::kDnsHostMappingExperimentRules.Get());
+    const bool rules_applied = validated_rules.has_value();
+    if (rules_applied) {
+      // Note: MappedHostResolver rewrites the hostname before
+      // ContextHostResolver, so HostCache::Key stores the mapped subdomain
+      // (recording into unsuffixed Net.DNS.HostCache.* rather than
+      // Net.DNS.HostCache.*.GoogleHost, unlike upper-layer .GoogleHost metrics
+      // which inspect the unmapped URL host). Experiments comparing HostCache
+      // or recursive cache behavior should also map the control arm to a
+      // dedicated control subdomain.
+      builder.set_host_mapping_rules(*validated_rules);
+    }
+    base::UmaHistogramBoolean("Net.DNS.HostMappingExperiment.RulesApplied",
+                              rules_applied);
   }
 
 #if BUILDFLAG(IS_WIN)
@@ -3810,8 +3853,6 @@ URLRequestContextOwner NetworkContext::MakeURLRequestContext(
                             &network::mojom::NetworkContextFilePaths::
                                 device_bound_sessions_database_name,
                             device_bound_sessions_file_path)) {
-      // Network-bound NetworkContexts should not persist state on disk.
-      CHECK(!is_network_bound);
       builder.set_device_bound_sessions_file_path(
           device_bound_sessions_file_path);
     }

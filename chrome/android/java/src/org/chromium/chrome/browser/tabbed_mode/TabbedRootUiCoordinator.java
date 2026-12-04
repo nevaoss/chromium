@@ -189,6 +189,7 @@ import org.chromium.chrome.browser.reader_mode.ReaderModeIphController;
 import org.chromium.chrome.browser.safe_browsing.AdvancedProtectionCoordinator;
 import org.chromium.chrome.browser.search_engines.choice_screen.ChoiceDialogCoordinator;
 import org.chromium.chrome.browser.selection.ChromeSelectionDropdownMenuDelegate;
+import org.chromium.chrome.browser.settings.SettingsCustomTabLauncherImpl;
 import org.chromium.chrome.browser.share.ShareDelegate;
 import org.chromium.chrome.browser.share.link_to_text.LinkToTextIphController;
 import org.chromium.chrome.browser.share.send_tab_to_self.SendTabToSelfOmniboxIphController;
@@ -1496,11 +1497,16 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
             mBookmarkBarVisibilityProvider.addObserver(mBookmarkBarVisibilityObserver);
         }
 
+        boolean isGlicEnabledByFlags = GlicEnabling.isEnabledByFlags();
+        if (isGlicEnabledByFlags) {
+            GlicNavigationUtils.setLauncher(SigninAndHistorySyncActivityLauncherImpl::get);
+            GlicNavigationUtils.setCustomTabLauncher(SettingsCustomTabLauncherImpl::new);
+        }
+
         initializeTabBottomSheetManagers();
 
-        if (GlicEnabling.isEnabledByFlags()
+        if (isGlicEnabledByFlags
                 && (mTabBottomSheetManager != null || GlicUtils.isSidePanelFormFactor(mActivity))) {
-            GlicNavigationUtils.setLauncher(SigninAndHistorySyncActivityLauncherImpl::get);
             ViewStub actorOverlayStub = mActivity.findViewById(R.id.actor_overlay_stub);
             mGlicUiCoordinator =
                     new GlicUiCoordinator(
@@ -1801,12 +1807,6 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
                         profile,
                         menuButtonView,
                         mAppMenuCoordinator.getAppMenuHandler());
-        mSendTabToSelfOmniboxIphController =
-                new SendTabToSelfOmniboxIphController(
-                        mActivity,
-                        profile,
-                        mActivityTabProvider,
-                        toolbarManager.getLocationBar().getContainerView());
         mReaderModeIphControllerSupplier.set(
                 new ReaderModeIphController(
                         mActivity,
@@ -1829,7 +1829,6 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
         } else {
             mToolbarButtonInProductHelpController.showColdStartIph();
             mReadLaterIphController.showColdStartIph();
-            mSendTabToSelfOmniboxIphController.maybeShowIph();
             String featureName = null;
             int stringId = 0;
             int menuId = 0;
@@ -1875,6 +1874,12 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
                             menuButtonView,
                             mAppMenuCoordinator.getAppMenuHandler(),
                             /* isBrowserApp= */ true);
+            mSendTabToSelfOmniboxIphController =
+                    SendTabToSelfOmniboxIphController.create(
+                            mActivity,
+                            profile,
+                            mActivityTabProvider.asObservable(),
+                            toolbarManager.getLocationBar().getContainerView());
             if (ChromeFeatureList.sGestureUserEducationBackSwipe.isEnabled()
                     && !DeviceInfo.isAutomotive()
                     && !DeviceFormFactor.isNonMultiDisplayContextOnTablet(mActivity)
@@ -2276,7 +2281,7 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
                             mActivityLifecycleDispatcher,
                             mSnackbarManagerSupplier.asNonNull().get(),
                             contextMenuPopulatorFactory,
-                            new ChromeSelectionDropdownMenuDelegate(),
+                            new ChromeSelectionDropdownMenuDelegate(mActivity),
                             mActivityTabProvider.asObservable(),
                             mTabModelSelectorSupplier,
                             PriceDropNotificationManagerFactory.create(

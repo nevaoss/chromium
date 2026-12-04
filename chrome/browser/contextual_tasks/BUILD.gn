@@ -734,7 +734,6 @@ if (!is_android) {
       "//chrome/browser/ui:browser_tabstrip",
       "//chrome/browser/ui/actions:actions_headers",
       "//chrome/browser/ui/browser_window:create_browser_window",
-      "//chrome/browser/ui/browser_window/test:test_support",
       "//chrome/browser/ui/hats:test_support",
       "//chrome/browser/ui/interaction",
       "//chrome/browser/ui/lens",
@@ -1054,6 +1053,7 @@ source_set("interactive_ui_tests") {
       ":ui",
       ":user_data",
       "//chrome/browser/extensions",
+      "//chrome/browser/infobars",
       "//chrome/browser/ui/omnibox",
       "//chrome/browser/ui/tabs:tab_menu",
 

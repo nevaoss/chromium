@@ -121,6 +121,15 @@ void QuicSessionPool::EndpointConnector::OnSuperseded() {
   attempt_->Cancel();
 }
 
+void QuicSessionPool::EndpointConnector::CancelForPooling() {
+  if (!attempt_in_flight_) {
+    return;
+  }
+  RecordAttemptTime("IpPooled");
+  attempt_in_flight_ = false;
+  attempt_->CancelForProactiveIpPooling();
+}
+
 QuicSessionPool* QuicSessionPool::EndpointConnector::GetQuicSessionPool() {
   return job_->pool();
 }
@@ -136,6 +145,11 @@ const NetLogWithSource& QuicSessionPool::EndpointConnector::GetNetLog() {
 std::vector<IPEndPoint>
 QuicSessionPool::EndpointConnector::GetResolvedIpEndpoints() const {
   return job_->GetResolvedIpEndpoints();
+}
+
+const base::flat_set<std::string>*
+QuicSessionPool::EndpointConnector::GetDnsAliases() const {
+  return job_->GetDnsAliases();
 }
 
 void QuicSessionPool::EndpointConnector::OnConnectionFailedOnDefaultNetwork() {

@@ -467,6 +467,8 @@ uploading your change for review.  These are checked by presubmit scripts.
   <int value="15" label="Document destruction"/>
 </enum>
 
+<!-- LINT.IfChange(AudioCodec) -->
+
 <enum name="AudioCodec">
   <int value="0" label="kUnknownAudioCodec"/>
   <int value="1" label="kCodecAAC"/>
@@ -493,12 +495,18 @@ uploading your change for review.  These are checked by presubmit scripts.
   <int value="22" label="kCodecIAMF"/>
 </enum>
 
+<!-- LINT.ThenChange(//media/base/audio_codecs.h:AudioCodec) -->
+
+<!-- LINT.IfChange(AudioCodecProfile) -->
+
 <enum name="AudioCodecProfile">
   <int value="0" label="kUnknown"/>
   <int value="1" label="kXHE_AAC"/>
   <int value="2" label="kIAMF_SIMPLE"/>
   <int value="3" label="kIAMF_BASE"/>
 </enum>
+
+<!-- LINT.ThenChange(//media/base/audio_codecs.h:AudioCodecProfile) -->
 
 <!-- LINT.IfChange(AudioDecoderType) -->
 
@@ -528,6 +536,8 @@ uploading your change for review.  These are checked by presubmit scripts.
   <int value="2097152" label="Deep Noise Suppression (DNS)"/>
 </enum>
 
+<!-- LINT.IfChange(AudioSampleRate) -->
+
 <enum name="AudioSampleRate">
   <int value="0" label="8 kHz"/>
   <int value="1" label="16 kHz"/>
@@ -544,6 +554,8 @@ uploading your change for review.  These are checked by presubmit scripts.
   <int value="12" label="384 kHz"/>
   <int value="13" label="768 kHz"/>
 </enum>
+
+<!-- LINT.ThenChange(//media/base/sample_rates.h:AudioSampleRate) -->
 
 <enum name="AutocompleteHtmlFieldMode">
   <int value="0" label="None"/>
@@ -1381,6 +1393,17 @@ uploading your change for review.  These are checked by presubmit scripts.
 
 <!-- LINT.ThenChange(//components/browser_actuator/internal/transport/metrics_utils.h:DownstreamPayloadDropReason) -->
 
+<!-- LINT.IfChange(BrowserActuatorSessionInitIngressSource) -->
+
+<enum name="BrowserActuatorSessionInitIngressSource">
+  <int value="0" label="Unspecified"/>
+  <int value="1" label="FcmPush"/>
+  <int value="2" label="WatchSessionsStream"/>
+  <int value="3" label="LocalChromeIngest"/>
+</enum>
+
+<!-- LINT.ThenChange(//components/browser_actuator/public/transport/common.h:InitIngressSource) -->
+
 <!-- LINT.IfChange(BrowserProfileType) -->
 
 <enum name="BrowserProfileType">
@@ -1537,6 +1560,8 @@ media/base/android/media_drm_bridge.h. -->
   <int value="1100013" label="ILLEGAL_STATE"/>
 </enum>
 
+<!-- LINT.IfChange(ChannelLayout) -->
+
 <enum name="ChannelLayout">
   <int value="0" label="CHANNEL_LAYOUT_NONE"/>
   <int value="1" label="CHANNEL_LAYOUT_UNSUPPORTED"/>
@@ -1574,7 +1599,11 @@ media/base/android/media_drm_bridge.h. -->
   <int value="33" label="CHANNEL_LAYOUT_5_1_4_DOWNMIX"/>
   <int value="34" label="CHANNEL_LAYOUT_1_1"/>
   <int value="35" label="CHANNEL_LAYOUT_3_1_BACK"/>
+  <int value="36" label="CHANNEL_LAYOUT_5_1_4"/>
+  <int value="37" label="CHANNEL_LAYOUT_7_1_4"/>
 </enum>
+
+<!-- LINT.ThenChange(//media/base/channel_layout.h:ChannelLayout) -->
 
 <enum name="ChromeOSHiddenUserPodsOfflineLogin">
   <summary>Tracks if offline user login is allowed.</summary>
@@ -2379,6 +2408,7 @@ Called by update_net_error_codes.py.-->
   <int value="145" label="Add Sub Apps without prompts"/>
   <int value="146" label="Inline cue menu"/>
   <int value="147" label="Suspicious site warning data"/>
+  <int value="148" label="WebAuthn ambient sign-in data"/>
 </enum>
 
 <!-- LINT.ThenChange(//components/content_settings/core/common/content_settings_uma_constants.h:kContentSettingsTypeToHistogramValue) -->
@@ -3498,6 +3528,8 @@ shown properly on the user-facing crash UI.
   <int value="8" label="MediaKeySession.remove()"/>
 </enum>
 
+<!-- LINT.IfChange(EncoderStatus) -->
+
 <enum name="EncoderStatus">
   <int value="0" label="kOk"/>
   <int value="1" label="kEncoderInitializeNeverCompleted"/>
@@ -3544,11 +3576,17 @@ shown properly on the user-facing crash UI.
   <int value="42" label="kSharedImageResolveFailed"/>
 </enum>
 
+<!-- LINT.ThenChange(//media/base/encoder_status.h:Codes) -->
+
+<!-- LINT.IfChange(EncryptionScheme) -->
+
 <enum name="EncryptionScheme">
   <int value="0" label="kUnencrypted"/>
   <int value="1" label="kCenc"/>
   <int value="2" label="kCbcs"/>
 </enum>
+
+<!-- LINT.ThenChange(//media/base/encryption_scheme.h:EncryptionScheme) -->
 
 <!-- LINT.IfChange(EnhancedCalendarResponseStatus) -->
 
@@ -4772,6 +4810,8 @@ shown properly on the user-facing crash UI.
       label="Last time the survey was attempted to be shown too recent"/>
 </enum>
 
+<!-- LINT.IfChange(HdcpVersion) -->
+
 <enum name="HdcpVersion">
   <int value="0" label="HdcpVersionNone"/>
   <int value="1" label="HdcpVersion1_0"/>
@@ -4784,6 +4824,8 @@ shown properly on the user-facing crash UI.
   <int value="8" label="HdcpVersion2_2"/>
   <int value="9" label="HdcpVersion2_3"/>
 </enum>
+
+<!-- LINT.ThenChange(//media/base/content_decryption_module.h:HdcpVersion) -->
 
 <enum name="HelpAppSearchConceptReadStatus">
   <int value="0" label="Ok"/>
@@ -4807,6 +4849,8 @@ shown properly on the user-facing crash UI.
   <int value="4" label="Ready, other status (not success, not empty index)"/>
 </enum>
 
+<!-- LINT.IfChange(HlsDemuxerStatus) -->
+
 <enum name="HlsDemuxerStatus">
   <int value="0" label="kOk"/>
   <int value="1" label="kNoSegmentData"/>
@@ -4829,6 +4873,8 @@ shown properly on the user-facing crash UI.
   <int value="18" label="kNoDataEverAppended"/>
   <int value="19" label="kInvalidContentScheme"/>
 </enum>
+
+<!-- LINT.ThenChange(//media/filters/hls_demuxer_status.h:Codes) -->
 
 <enum name="HpsTurnOnResult">
   <int value="0" label="Success"/>
@@ -8183,6 +8229,7 @@ from previous Chrome versions.
   <int value="-2033950090" label="AutofillNoLocalSaveOnUploadSuccess:disabled"/>
   <int value="-2033908928" label="NightLight:enabled"/>
   <int value="-2033853607" label="ShimlessRMAFlow:disabled"/>
+  <int value="-2033820137" label="TabbedCctIfAllowedByEmbedder:disabled"/>
   <int value="-2033678085"
       label="HappinessTrackingSurveysForDesktopPrivacySandbox:enabled"/>
   <int value="-2033225430" label="NTPMostLikelyFaviconsFromServer:disabled"/>
@@ -10866,6 +10913,7 @@ from previous Chrome versions.
   <int value="-1246125067" label="SearchInSettings:enabled"/>
   <int value="-1245855621" label="TabFaviconChipsToCoins:disabled"/>
   <int value="-1245617305" label="NewProfilePicker:enabled"/>
+  <int value="-1244982309" label="HistoryPageRefresh:enabled"/>
   <int value="-1244772303" label="NtpRealboxMatchOmniboxTheme:enabled"/>
   <int value="-1244267485" label="TabbedBrowserUseNewLayout:disabled"/>
   <int value="-1243870410" label="CrOSLateBootCrasProcessorWavDump:disabled"/>
@@ -12191,8 +12239,6 @@ from previous Chrome versions.
   <int value="-853404233"
       label="ServiceWorkerSkipIgnorableFetchHandler:enabled"/>
   <int value="-853035945" label="SafeBrowsingLocalListsUseSBv5:disabled"/>
-  <int value="-852910698"
-      label="CCTTabSwitcherEnabledForEmbedderExperiment:enabled"/>
   <int value="-852882930"
       label="NewTabPageAndroidTriggerForPrerender2:enabled"/>
   <int value="-852804781"
@@ -12440,6 +12486,7 @@ from previous Chrome versions.
   <int value="-775143624" label="DomStorageSqlite:disabled"/>
   <int value="-774946576" label="PasswordSaveInContextErrorResolution:enabled"/>
   <int value="-774940991" label="CrOSLateBootCrasProcessorWavDump:enabled"/>
+  <int value="-774636084" label="DnsHostMappingExperiment:enabled"/>
   <int value="-774513654" label="ShareSheetCustomActionsPolish:disabled"/>
   <int value="-773238824" label="AutoplayWhitelistSettings:disabled"/>
   <int value="-772806796" label="AutofillUpstreamUpdatedUi:enabled"/>
@@ -13670,6 +13717,7 @@ from previous Chrome versions.
   <int value="-413286115"
       label="DisruptiveNotificationPermissionRevocation:disabled"/>
   <int value="-412736561" label="EnableZeroStateMixedTypesRanker:enabled"/>
+  <int value="-412459268" label="DnsHostMappingExperiment:disabled"/>
   <int value="-411616193" label="TabStripGroupReorderAndroid:enabled"/>
   <int value="-411134435" label="GlicBackgroundActuation:enabled"/>
   <int value="-410906702" label="SPCLocaleValidation:disabled"/>
@@ -13954,6 +14002,7 @@ from previous Chrome versions.
   <int value="-325020026" label="SidePanelFlyoverAnimation:disabled"/>
   <int value="-324786035"
       label="EnableAmbientAuthenticationInGuestSession:enabled"/>
+  <int value="-324687937" label="TabbedCctIfAllowedByEmbedder:enabled"/>
   <int value="-324429921" label="HttpsFirstModeV2ForEngagedSites:disabled"/>
   <int value="-324291988" label="EnableNearbyMdns:enabled"/>
   <int value="-324239279" label="DiscardedTabTreatment:disabled"/>
@@ -14209,8 +14258,6 @@ from previous Chrome versions.
   <int value="-255157394" label="ButtonARCNetworkDiagnostics:enabled"/>
   <int value="-254887599" label="google-profile-info"/>
   <int value="-254375567" label="OpenDownloadInPreferredApp:disabled"/>
-  <int value="-254371436"
-      label="CCTTabSwitcherEnabledForEmbedderExperiment:disabled"/>
   <int value="-254183580" label="AccessibilityLabeledBy:disabled"/>
   <int value="-254158542" label="SubresourceRedirectPreviews:enabled"/>
   <int value="-253685023" label="PrivacyGuideAndroid3:enabled"/>
@@ -15313,8 +15360,6 @@ from previous Chrome versions.
       label="ChromeHomePersonalizedOmniboxSuggestions:enabled"/>
   <int value="83893372" label="SigninInterceptBubbleV2:disabled"/>
   <int value="84092881" label="ComposeProactiveNudge:enabled"/>
-  <int value="84146097"
-      label="CCTTabSwitcherEnabledForChromeExperiment:enabled"/>
   <int value="84911198" label="ScanCardsInWebPayments:disabled"/>
   <int value="86386196"
       label="SafeBrowsingExtensionTelemetryForEnterprise:enabled"/>
@@ -16503,10 +16548,12 @@ from previous Chrome versions.
   <int value="432920820" label="OmniboxActionsInSuggest:enabled"/>
   <int value="433084321" label="WebPrinting:enabled"/>
   <int value="433272479" label="AndroidPdfAssistContent:disabled"/>
+  <int value="433518714" label="variations-seed-corpus"/>
   <int value="434033638" label="PwaPersistentNotification:disabled"/>
   <int value="434333410" label="DefaultMeetWebApp:disabled"/>
   <int value="434530296"
       label="HappinessTrackingSurveysForDesktopMigration:disabled"/>
+  <int value="435112062" label="UseDnsHttpsSvcbAddressHints:disabled"/>
   <int value="436249288" label="ImeMojoDecoder:disabled"/>
   <int value="436682243" label="TabGroupsAndroid:disabled"/>
   <int value="436923755" label="CCTResizableAlwaysShowNavBarButtons:disabled"/>
@@ -16666,6 +16713,7 @@ from previous Chrome versions.
   <int value="484581911" label="ServiceWorkerSubresourceFilter:disabled"/>
   <int value="484596410" label="EnterpriseRealtimeExtensionRequest:disabled"/>
   <int value="484611531" label="AccessibilityGameFaceIntegration:enabled"/>
+  <int value="484882958" label="HistoryPageRefresh:disabled"/>
   <int value="485957747" label="finch-seed-ignore-pending-download"/>
   <int value="486667213" label="TabstripComboButton:disabled"/>
   <int value="487542146" label="Bruschetta:enabled"/>
@@ -18393,6 +18441,7 @@ from previous Chrome versions.
   <int value="1009713313" label="NtpChromeCartHistoryClusterCoexist:disabled"/>
   <int value="1009837378" label="OverscrollEffectOnNonRootScrollers:disabled"/>
   <int value="1009976778" label="SidePanel:disabled"/>
+  <int value="1010447580" label="TabbedCctIfEnabledByEmbedder:disabled"/>
   <int value="1010832751" label="VideoToolboxAv1Decoding:disabled"/>
   <int value="1011491959" label="PageInfoCookiesSubpage:enabled"/>
   <int value="1012449492" label="StarterPackIPH:disabled"/>
@@ -19595,8 +19644,6 @@ from previous Chrome versions.
       label="DesktopPWAsMigrationUserDisplayModeCleanUp:disabled"/>
   <int value="1355923367" label="CrOSContainer:disabled"/>
   <int value="1356161410" label="VizHitTestSurfaceLayer:enabled"/>
-  <int value="1357337799"
-      label="CCTTabSwitcherEnabledForChromeExperiment:disabled"/>
   <int value="1357722794" label="TextClassifierTimeout:enabled"/>
   <int value="1357749568" label="EnableLazyLoadImageForInvisiblePage:enabled"/>
   <int value="1357785514" label="AndroidNativePagesInNewTab:disabled"/>
@@ -19652,6 +19699,7 @@ from previous Chrome versions.
   <int value="1371344350" label="MediaSessionWebRTC:disabled"/>
   <int value="1371902905" label="MerchantTrust:enabled"/>
   <int value="1371907429" label="enable-wallet-card-import"/>
+  <int value="1372040358" label="UseDnsHttpsSvcbAddressHints:enabled"/>
   <int value="1372680885" label="enable-mtp-write-support"/>
   <int value="1373777956" label="disable-threaded-gpu-rasterization"/>
   <int value="1374350431" label="WebViewEmptyComponentLoaderPolicy:enabled"/>
@@ -21923,6 +21971,7 @@ from previous Chrome versions.
   <int value="2053479012" label="PersistDeviceBoundSessions:disabled"/>
   <int value="2054616439" label="OmniboxMobileParityUpdate:enabled"/>
   <int value="2055184887" label="LocalHistoryZeroSuggestBeyondNTP:enabled"/>
+  <int value="2056482440" label="TabbedCctIfEnabledByEmbedder:enabled"/>
   <int value="2056572020" label="EnableUsernameCorrection:disabled"/>
   <int value="2057084644" label="AndroidTabDeclutterArchiveTabGroups:disabled"/>
   <int value="2057560522"
@@ -22520,6 +22569,8 @@ from previous Chrome versions.
   <int value="1" label="Widevine"/>
 </enum>
 
+<!-- LINT.IfChange(MediaRendererType) -->
+
 <enum name="MediaRendererType">
   <int value="0" label="kRendererImpl"/>
   <int value="1" label="kMojo"/>
@@ -22534,6 +22585,8 @@ from previous Chrome versions.
   <int value="10" label="kContentEmbedderDefined"/>
   <int value="11" label="kTest"/>
 </enum>
+
+<!-- LINT.ThenChange(//media/base/renderer.h:RendererType) -->
 
 <!-- LINT.IfChange(MediaSessionAction) -->
 
@@ -24432,6 +24485,8 @@ Called by update_net_error_codes.py.-->
   <int value="19" label="Bluetooth HID device name"/>
 </enum>
 
+<!-- LINT.IfChange(PipelineStatus) -->
+
 <enum name="PipelineStatus">
   <int value="0" label="PIPELINE_OK"/>
   <int value="1" label="(Deprecated) PIPELINE_ERROR_URL_NOT_FOUND"/>
@@ -24461,6 +24516,8 @@ Called by update_net_error_codes.py.-->
   <int value="26" label="PIPELINE_ERROR_OUT_OF_MEMORY"/>
   <int value="27" label="DEMUXER_ERROR_PROGRESSIVE_DISABLED"/>
 </enum>
+
+<!-- LINT.ThenChange(//media/base/pipeline_status.h:PipelineStatusCodes) -->
 
 <enum name="PlatformFileError">
   <summary>Errors from base::File::Error</summary>
@@ -25952,7 +26009,7 @@ Called by update_net_error_codes.py.-->
   <int value="24" label="DICTIONARY"/>
   <int value="25" label="SPECULATION_RULES"/>
   <int value="26" label="JSON"/>
-  <int value="27" label="SHAREDSTORAGEWORKLET"/>
+  <int value="27" label="(Obsolete) SHAREDSTORAGEWORKLET"/>
 </enum>
 
 <enum name="ResourceType">
@@ -27971,6 +28028,8 @@ Called by update_net_error_codes.py.-->
   <int value="3" label="Canceled (after writing wakeup count)"/>
 </enum>
 
+<!-- LINT.IfChange(SVCScalabilityMode) -->
+
 <enum name="SVCScalabilityMode">
   <int value="0" label="L1T1"/>
   <int value="1" label="L1T2"/>
@@ -28010,6 +28069,8 @@ Called by update_net_error_codes.py.-->
   <int value="35" label="L3T2h"/>
   <int value="36" label="L3T3h"/>
 </enum>
+
+<!-- LINT.ThenChange(//media/base/svc_scalability_mode.h:SVCScalabilityMode) -->
 
 <enum name="TabForegroundState">
   <int value="0" label="Foreground (app in foreground)"/>
@@ -28671,10 +28732,14 @@ Called by update_net_error_codes.py.-->
   <int value="505" label="505: HTTP Version Not Supported"/>
 </enum>
 
+<!-- LINT.IfChange(VEAInitSuccessRate) -->
+
 <enum name="VEAInitSuccessRate">
   <int value="0" label="kInit"/>
   <int value="1" label="kSuccess"/>
 </enum>
+
+<!-- LINT.ThenChange(//media/gpu/windows/d3d12_video_encode_accelerator.cc:VEAInitSuccessRate) -->
 
 <!-- LINT.IfChange(VideoCodec) -->
 
@@ -28748,6 +28813,8 @@ Called by update_net_error_codes.py.-->
 
 <!-- LINT.ThenChange(//gpu/config/gpu_info.h:VideoCodecProfile, //media/base/video_codecs.h:VideoCodecProfile) -->
 
+<!-- LINT.IfChange(VideoDecoderType) -->
+
 <enum name="VideoDecoderType">
   <int value="0" label="None"/>
   <int value="2" label="FFmpeg Video Decoder"/>
@@ -28763,10 +28830,13 @@ Called by update_net_error_codes.py.-->
   <int value="13" label="Broker Video Decoder"/>
   <int value="14" label="VDA Video Decoder"/>
   <int value="16" label="V4l2 Video Decoder"/>
+  <int value="17" label="Testing Video Decoder"/>
   <int value="18" label="OOP Video Decoder"/>
   <int value="19" label="VideoToolbox Video Decoder"/>
   <int value="20" label="Dav2d Video Decoder"/>
 </enum>
+
+<!-- LINT.ThenChange(//media/base/decoder.h:VideoDecoderType) -->
 
 <enum name="VideoEncoderUseCase">
   <int value="0" label="CastMirroring"/>

@@ -6,11 +6,20 @@
 #define CHROME_BROWSER_UI_VIEWS_OMNIBOX_OMNIBOX_POPUP_WEBUI_POOL_H_
 
 #include <memory>
+#include <optional>
 #include <vector>
 
+#include "base/containers/flat_set.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
+#include "base/memory_coordinator/memory_consumer.h"
+#include "base/memory_coordinator/memory_limit.h"
+#include "chrome/browser/ui/omnibox/omnibox_popup_state_manager.h"
 #include "components/keyed_service/core/keyed_service.h"
+
+namespace views {
+class Widget;
+}  // namespace views
 
 class OmniboxPopupPresenterBase;
 class OmniboxPopupUI;
@@ -22,8 +31,10 @@ class WebUIContentsWrapperT;
 // idle popup of the same kind from another window instead of loading a new
 // WebContents. Each popup in use stays owned by its window's presenter. Used
 // only with `omnibox::kOmniboxWebUIPopupShareAcrossWindows`. Created by
-// `OmniboxPopupWebUIPoolFactory`.
-class OmniboxPopupWebUIPool : public KeyedService {
+// `OmniboxPopupWebUIPoolFactory`. With
+// `omnibox::kOmniboxWebUIPopupShareDropIdleOnMemoryPressure`, it destroys the
+// idle popups under memory pressure.
+class OmniboxPopupWebUIPool : public KeyedService, public base::MemoryConsumer {
  public:
   OmniboxPopupWebUIPool();
   OmniboxPopupWebUIPool(const OmniboxPopupWebUIPool&) = delete;
@@ -34,7 +45,10 @@ class OmniboxPopupWebUIPool : public KeyedService {
 
   // `presenter` must be removed before it is destroyed.
   void AddPresenter(OmniboxPopupPresenterBase* presenter);
-  void RemovePresenter(OmniboxPopupPresenterBase* presenter);
+  // `kind` is the presenter's `GetSharedPopupKind()`, which can't be read
+  // while the presenter is being destroyed.
+  void RemovePresenter(OmniboxPopupPresenterBase* presenter,
+                       OmniboxPopupState kind);
 
   // Returns whether a presenter other than `presenter`, of the same popup
   // kind, has WebUI content.
@@ -46,11 +60,36 @@ class OmniboxPopupWebUIPool : public KeyedService {
       const OmniboxPopupPresenterBase& presenter);
 
   // Destroys the idle popups of the same kind as `presenter` in other browser
-  // windows.
-  void DropOtherIdleWebUIContents(const OmniboxPopupPresenterBase& presenter);
+  // windows. Returns how many it destroyed.
+  size_t DropOtherIdleWebUIContents(const OmniboxPopupPresenterBase& presenter);
+
+  // Returns whether the last popup of `kind` was destroyed with its browser
+  // window since the last call for `kind`.
+  bool ConsumeHolderClosed(OmniboxPopupState kind);
+
+  // Records the browser window of the profile that was activated last.
+  void OnBrowserWindowActivated(views::Widget* browser_widget);
+
+  // Destroys the idle popups. A classic or full popup in the browser window
+  // that was activated last is kept until it has been hidden for
+  // `omnibox::kOmniboxWebUIPopupShareActiveWindowPopupIdleTimeout`: the user is
+  // likely to open it again soon, and memory pressure that persists would
+  // otherwise reload it on every use. AI Mode popups are opened less often, so
+  // they are always dropped.
+  void DropIdleWebUIContents();
+
+  // Returns whether memory pressure at `limit` drops the idle popups.
+  static bool ShouldDropIdleWebUIContents(base::MemoryLimit limit);
+
+  // base::MemoryConsumer:
+  void OnReleaseMemory() override;
+  void OnUpdateMemoryLimit() override;
 
  private:
   std::vector<raw_ptr<OmniboxPopupPresenterBase>> presenters_;
+  base::flat_set<OmniboxPopupState> holder_closed_kinds_;
+  base::WeakPtr<views::Widget> last_active_browser_widget_;
+  std::optional<base::MemoryConsumerRegistration> memory_consumer_registration_;
   base::WeakPtrFactory<OmniboxPopupWebUIPool> weak_factory_{this};
 };
 

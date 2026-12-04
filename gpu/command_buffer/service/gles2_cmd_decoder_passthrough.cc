@@ -62,6 +62,8 @@ BASE_FEATURE(kEnforceSharedImageAccessForGLReads,
              base::FEATURE_ENABLED_BY_DEFAULT);
 BASE_FEATURE(kRestrictSharedImageAttachmentsToColorAttachments,
              base::FEATURE_ENABLED_BY_DEFAULT);
+BASE_FEATURE(kRejectUnclearedSharedImageOnClearFailure,
+             base::FEATURE_ENABLED_BY_DEFAULT);
 
 namespace {
 
@@ -755,18 +757,54 @@ void PassthroughResources::SharedImageData::EnsureClear(
   // To avoid unnessary overhead we don't enable robust initialization on shared
   // gl context where all shared images are created, so we clear image here if
   // necessary.
-  if (!representation_->IsCleared()) {
-    // Move any pending errors into the decoder's error state so that only
-    // errors raised while clearing are checked below.
-    impl->FlushErrors();
-    if (impl->WasContextLost()) {
+  if (representation_->IsCleared() && representation_->IsBackingCleared()) {
+    return;
+  }
+
+  // Beginning access can make another context current, e.g. while creating or
+  // syncing a GPU backing, and restoring the decoder's context can fail. Lose
+  // the context instead of making GL calls on the wrong one.
+  auto ensure_decoder_context_current = [impl]() {
+    if (impl->IsDecoderContextCurrent()) {
+      return true;
+    }
+    impl->MarkContextLost(error::kMakeCurrentFailed);
+    return false;
+  };
+  if (!ensure_decoder_context_current()) {
+    return;
+  }
+
+  // Move any pending errors into the decoder's error state so that only
+  // errors raised while clearing are checked below.
+  impl->FlushErrors();
+  if (impl->WasContextLost()) {
+    return;
+  }
+
+  if (representation_->IsCleared()) {
+    // The CompoundImageBacking is logically cleared (e.g., via a
+    // SharedMemoryImageBacking), but its underlying GPU backing has not yet had
+    // the initial pixels uploaded. Trigger a read access to perform the upload.
+    auto scoped_access = representation_->BeginScopedAccess(
+        GL_SHARED_IMAGE_ACCESS_MODE_READ_CHROMIUM,
+        SharedImageRepresentation::AllowUnclearedAccess::kYes);
+    if (!ensure_decoder_context_current()) {
       return;
     }
+    impl->FlushErrors();
+    return;
+  }
 
+  bool all_layers_cleared = true;
+  {
     // Allow uncleared access as we're going to clear the image.
     auto scoped_access = representation_->BeginScopedAccess(
         GL_SHARED_IMAGE_ACCESS_MODE_READWRITE_CHROMIUM,
         SharedImageRepresentation::AllowUnclearedAccess::kYes);
+    if (!ensure_decoder_context_current()) {
+      return;
+    }
 
     if (!scoped_access) {
       impl->FlushErrors();
@@ -793,8 +831,8 @@ void PassthroughResources::SharedImageData::EnsureClear(
     ScopedRasterizerDiscardReset rasterizer_discard_reset(
         api, has_rasterizer_discard);
 
-    // Generate a new framebuffer and bind the shared image's uncleared texture
-    // to it.
+    // Generate a new framebuffer and bind the shared image's uncleared
+    // texture to it.
     GLuint fbo = 0;
     api->glGenFramebuffersEXTFn(1, &fbo);
     api->glBindFramebufferEXTFn(GL_FRAMEBUFFER, fbo);
@@ -802,55 +840,57 @@ void PassthroughResources::SharedImageData::EnsureClear(
 
     // Clear the bound framebuffer.
     api->glClearColorFn(0, 0, 0, 0);
-    if (use_oes_draw_buffers_indexed)
+    if (use_oes_draw_buffers_indexed) {
       api->glColorMaskiOESFn(0, true, true, true, true);
-    else
+    } else {
       api->glColorMaskFn(true, true, true, true);
+    }
     api->glDisableFn(GL_SCISSOR_TEST);
     if (has_rasterizer_discard) {
       api->glDisableFn(GL_RASTERIZER_DISCARD);
     }
 
-    bool all_layers_cleared = true;
     if (texture->target() == GL_TEXTURE_2D_ARRAY) {
       const uint32_t layers = representation_->array_layers();
       for (uint32_t layer = 0; layer < layers; ++layer) {
         api->glFramebufferTextureLayerFn(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                                          texture->service_id(), 0, layer);
-        api->glClearFn(GL_COLOR_BUFFER_BIT);
         if (api->glCheckFramebufferStatusEXTFn(GL_FRAMEBUFFER) !=
             GL_FRAMEBUFFER_COMPLETE) {
           all_layers_cleared = false;
+          break;
         }
+        api->glClearFn(GL_COLOR_BUFFER_BIT);
       }
-      api->glFramebufferTextureLayerFn(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, 0,
-                                       0, 0);
+      api->glFramebufferTextureLayerFn(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                                       0, 0, 0);
     } else {
       api->glFramebufferTexture2DEXTFn(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                                       texture->target(), texture->service_id(),
-                                       0);
-      api->glClearFn(GL_COLOR_BUFFER_BIT);
+                                       texture->target(),
+                                       texture->service_id(), 0);
       if (api->glCheckFramebufferStatusEXTFn(GL_FRAMEBUFFER) !=
           GL_FRAMEBUFFER_COMPLETE) {
         all_layers_cleared = false;
+      } else {
+        api->glClearFn(GL_COLOR_BUFFER_BIT);
       }
       api->glFramebufferTexture2DEXTFn(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                                        texture->target(), 0, 0);
     }
 
-    // Don't mark the image cleared if the driver reported an error. Errors
-    // remain in the decoder's error state for the client.
-    if (impl->FlushErrors() || impl->WasContextLost()) {
-      all_layers_cleared = false;
-    }
-
-    if (all_layers_cleared) {
-      // Mark the shared image as cleared.
-      representation_->SetCleared();
-    }
-
-    // Delete the generated framebuffer.
+    // Delete the generated framebuffer before restoring bindings.
     api->glDeleteFramebuffersEXTFn(1, &fbo);
+  }
+
+  // Don't mark the image cleared if the driver reported an error. Errors
+  // remain in the decoder's error state for the client.
+  if (impl->FlushErrors() || impl->WasContextLost()) {
+    all_layers_cleared = false;
+  }
+
+  if (all_layers_cleared) {
+    // Mark the shared image as cleared.
+    representation_->SetCleared();
   }
 }
 
@@ -1614,8 +1654,7 @@ gpu::Capabilities GLES2DecoderPassthroughImpl::GetCapabilities() {
   caps.disable_mac_swangle_rgbx =
       feature_info_->feature_flags().disable_mac_swangle_rgbx;
   caps.texture_format_etc1_npot =
-      feature_info_->feature_flags().oes_compressed_etc1_rgb8_texture &&
-      !feature_info_->workarounds().etc1_power_of_two_only;
+      feature_info_->feature_flags().oes_compressed_etc1_rgb8_texture;
   caps.sync_query = feature_info_->feature_flags().chromium_sync_query;
   caps.texture_rg = feature_info_->feature_flags().ext_texture_rg;
   caps.texture_norm16 = feature_info_->feature_flags().ext_texture_norm16;

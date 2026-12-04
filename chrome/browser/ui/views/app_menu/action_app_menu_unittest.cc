@@ -1219,7 +1219,8 @@ TEST_F(ActionAppMenuTest, PopulatesTabGroupsSubmenu) {
 }
 
 TEST_F(ActionAppMenuTest, RecentTabsMinorIcon) {
-  RecentTabsDynamicMenu dynamic_menu(&mock_window_interface_);
+  RecentTabsDynamicMenu dynamic_menu(&mock_window_interface_,
+                                     &mock_drag_and_drop_host_);
   auto parent = actions::ActionItem::Builder().Build();
 
   RecentTabItem tab_with_group(RecentTabItem::Type::kTab, u"Grouped Tab");
@@ -2818,6 +2819,13 @@ TEST_F(ActionAppMenuWithSearchTest, ShortSearchQueryKeepsNormalMenu) {
 }
 
 TEST_F(ActionAppMenuWithSearchTest, SearchQueryShowsOnlyResults) {
+  actions::ActionItem* downloads_action =
+      actions::ActionManager::Get().FindAction(
+          kActionShowDownloadsPage, browser_actions_->root_action_item());
+  ASSERT_NE(downloads_action, nullptr);
+  downloads_action->SetImage(
+      ui::ImageModel::FromVectorIcon(kRocketLaunchIcon, ui::kColorIcon));
+
   base::MockCallback<base::RepeatingClosure> on_menu_closed;
   ActionAppMenu menu(&mock_window_interface_, on_menu_closed.Get());
 
@@ -2845,10 +2853,16 @@ TEST_F(ActionAppMenuWithSearchTest, SearchQueryShowsOnlyResults) {
   EXPECT_TRUE(search_field->HasFocus());
   EXPECT_EQ(search_row->parent(), search_row_parent);
   EXPECT_EQ(search_row_parent->GetIndexOf(search_row), search_row_index);
-  EXPECT_NE(root->GetMenuItemByID(kActionShowDownloadsPage), nullptr);
+  views::MenuItemView* result = root->GetMenuItemByID(kActionShowDownloadsPage);
+  ASSERT_NE(result, nullptr);
   EXPECT_EQ(root->GetMenuItemByID(kActionPrint), nullptr);
   EXPECT_TRUE(GetBackButton(search_bar)->GetVisible());
   EXPECT_FALSE(GetSearchIcon(search_bar)->GetVisible());
+
+  // Results are flat, full-width rows: no card insets, one line is kMedium.
+  EXPECT_EQ(result->GetHighlightInsets(), gfx::Insets());
+  EXPECT_EQ(result->height(), ChromeLayoutProvider::Get()->GetDistanceMetric(
+                                  DISTANCE_ACTION_APP_MENU_MEDIUM_ITEM_HEIGHT));
 
   // Clicking a result runs its action.
   EXPECT_CALL(mock_action_invoked_,
@@ -3245,6 +3259,13 @@ TEST_F(ActionAppMenuWithSearchTest, SearchResultsPreserveCheckableItems) {
   EXPECT_EQ(always_show->GetViewAccessibility().GetCheckedState(),
             ax::mojom::CheckedState::kTrue);
 
+  // The row carries a breadcrumb, so it is a two-line, kExpanded flat row.
+  ASSERT_FALSE(always_show->secondary_title().empty());
+  EXPECT_EQ(always_show->GetHighlightInsets(), gfx::Insets());
+  EXPECT_EQ(always_show->height(),
+            ChromeLayoutProvider::Get()->GetDistanceMetric(
+                DISTANCE_ACTION_APP_MENU_EXPANDED_ITEM_HEIGHT));
+
   views::MenuItemView* always_hide =
       root->GetMenuItemByID(kActionBookmarkBarSubmenuAlwaysHide);
   ASSERT_NE(always_hide, nullptr);
@@ -3301,7 +3322,14 @@ TEST_F(ActionAppMenuWithSearchTest, BackButtonRestoresNormalMenu) {
   EXPECT_TRUE(GetSearchIcon(search_bar)->GetVisible());
   EXPECT_TRUE(search_bar->GetText().empty());
   EXPECT_EQ(submenu->children().size(), row_count_at_open);
-  EXPECT_NE(root->GetMenuItemByID(kActionPrint), nullptr);
+  views::MenuItemView* print_item = root->GetMenuItemByID(kActionPrint);
+  ASSERT_NE(print_item, nullptr);
+
+  // Rows are card-styled again, not flat search rows.
+  ASSERT_TRUE(print_item->GetMenuItemBackground().has_value());
+  EXPECT_EQ(print_item->GetMenuItemBackground()->horizontal_margin,
+            ChromeLayoutProvider::Get()->GetDistanceMetric(
+                DISTANCE_ACTION_APP_MENU_CONTAINER_MARGIN));
 
   views::Separator* separator = GetSeparator(search_bar);
   ASSERT_TRUE(separator);
@@ -3571,6 +3599,59 @@ TEST_F(ActionAppMenuWithSearchTest, CloseMenuDuringLiveRebuildIsDeferred) {
     EXPECT_TRUE(closed_callback_ran);
     run_loop.Run();
   }
+}
+
+// Flat (search) headers all keep the default top margin: only card headers
+// after the first get the doubled margin that separates card groups. After the
+// normal menu is restored, its headers get 8dp / 16dp again.
+TEST_F(ActionAppMenuWithSearchTest, FlatHeadersKeepDefaultMargin) {
+  base::MockCallback<base::RepeatingClosure> on_menu_closed;
+  ActionAppMenu menu(&mock_window_interface_, on_menu_closed.Get());
+  menu.RunMenu(button_->button_controller(), views::MenuRunner::NO_FLAGS);
+  ASSERT_TRUE(menu.IsShowing());
+
+  views::MenuItemView* root = menu.root_menu_item_for_testing();
+  views::SubmenuView* submenu = root->GetSubmenu();
+  const int header_margin = ChromeLayoutProvider::Get()->GetDistanceMetric(
+      DISTANCE_ACTION_APP_MENU_HEADER_VERTICAL_MARGIN);
+
+  auto root_titles = [submenu]() {
+    std::vector<views::MenuItemView*> titles;
+    for (views::MenuItemView* item : submenu->GetMenuItems()) {
+      if (item->GetType() == views::MenuItemView::Type::kTitle) {
+        titles.push_back(item);
+      }
+    }
+    return titles;
+  };
+
+  // Two sections, each with a flat header and one row, like search results.
+  auto results = actions::ActionItem::Builder().Build();
+  for (const char16_t* title : {u"Bookmarks", u"Tab groups"}) {
+    auto section = actions::ActionItem::Builder().Build();
+    section->SetProperty(AppMenuActionItem::kDisplayTypeKey,
+                         AppMenuActionItem::DisplayType::kSection);
+    section->AddChild(AppMenuActionItem::CreateHeader(title));
+    section->AddChild(actions::ActionItem::Builder().SetText(title).Build());
+    results->AddChild(std::move(section));
+  }
+  menu.ShowSearchResults(results.get(), /*old_results=*/nullptr);
+
+  std::vector<views::MenuItemView*> flat_titles = root_titles();
+  ASSERT_EQ(flat_titles.size(), 2u);
+  EXPECT_EQ(flat_titles[0]->GetTopMargin(), header_margin);
+  EXPECT_EQ(flat_titles[1]->GetTopMargin(), header_margin);
+
+  // Restoring the normal menu (the results were injected directly, so call the
+  // delegate method) brings back the card header spacing.
+  menu.RestoreMenu(/*old_results=*/nullptr);
+  std::vector<views::MenuItemView*> card_titles = root_titles();
+  ASSERT_GE(card_titles.size(), 2u);
+  EXPECT_EQ(card_titles[0]->GetTopMargin(), header_margin);
+  EXPECT_EQ(card_titles[1]->GetTopMargin(), header_margin * 2);
+
+  EXPECT_CALL(on_menu_closed, Run()).Times(1);
+  menu.CloseMenu();
 }
 
 TEST_F(ActionAppMenuTest, PopupAndComponentLayoutInsets) {
@@ -4962,7 +5043,8 @@ TEST_F(ActionAppMenuTest, SafetyHubNotificationMetrics) {
 
 TEST_F(ActionAppMenuTest, RecentTabsDynamicMenuMetrics) {
   base::UserActionTester user_action_tester;
-  RecentTabsDynamicMenu dynamic_menu(&mock_window_interface_);
+  RecentTabsDynamicMenu dynamic_menu(&mock_window_interface_,
+                                     &mock_drag_and_drop_host_);
   auto parent = actions::ActionItem::Builder().Build();
 
   RecentTabItem local_tab(RecentTabItem::Type::kTab, u"Local Tab");
@@ -5292,6 +5374,100 @@ TEST_F(ActionAppMenuTest, UpdateMenuItem) {
   menu.CloseMenu();
 }
 
+TEST_F(ActionAppMenuTest, RebuildSubmenu) {
+  base::MockCallback<base::RepeatingClosure> on_menu_closed;
+
+  ActionAppMenu menu(&mock_window_interface_, on_menu_closed.Get());
+  actions::ActionItem* app_menu_root = actions::ActionManager::Get().FindAction(
+      kActionAppMenuRoot,
+      BrowserActions::From(&mock_window_interface_)->root_action_item());
+  ASSERT_TRUE(app_menu_root);
+
+  // Past the last real action ID, so it's unused and needs no registration.
+  constexpr actions::ActionId submenu_id = kChromeActionsEnd;
+  std::vector<std::u16string> labels = {u"Item A"};
+  std::u16string invoked;
+  auto submenu_action =
+      actions::ActionItem::Builder()
+          .SetActionId(submenu_id)
+          .SetText(u"Test Rebuild Submenu")
+          .SetProperty(AppMenuActionItem::kIsSubmenuKey, true)
+          .SetPopulateChildrenCallback(
+              base::BindLambdaForTesting([&](actions::BaseAction* parent) {
+                parent->ResetActionList();
+                for (const std::u16string& label : labels) {
+                  parent->AddChild(
+                      actions::ActionItem::Builder()
+                          .SetText(label)
+                          .SetInvokeActionCallback(base::BindLambdaForTesting(
+                              [&invoked, label](
+                                  actions::ActionItem*,
+                                  actions::ActionInvocationContext) {
+                                invoked = label;
+                              }))
+                          .Build());
+                }
+              }))
+          .Build();
+  actions::BaseAction* submenu_action_ptr =
+      AddChildBeforeFooter(app_menu_root, std::move(submenu_action));
+  submenu_action_ptr->PopulateChildItems();
+
+  // No-op while the menu isn't showing.
+  labels = {u"Item B"};
+  menu.RebuildSubmenu(submenu_id);
+  ASSERT_EQ(submenu_action_ptr->GetChildren().children().size(), 1u);
+  EXPECT_EQ(submenu_action_ptr->GetChildren()
+                .children()[0]
+                ->GetActionItem()
+                ->GetText(),
+            u"Item A");
+
+  menu.RunMenu(button_->button_controller(), views::MenuRunner::NO_FLAGS);
+  ASSERT_TRUE(menu.IsShowing());
+
+  views::MenuItemView* root = menu.root_menu_item_for_testing();
+  ASSERT_TRUE(root);
+
+  views::MenuItemView* submenu_item = nullptr;
+  for (views::MenuItemView* item : root->GetSubmenu()->GetMenuItems()) {
+    if (item->title() == u"Test Rebuild Submenu") {
+      submenu_item = item;
+      break;
+    }
+  }
+  ASSERT_TRUE(submenu_item);
+  ASSERT_TRUE(submenu_item->HasSubmenu());
+
+  // Rows not built yet: only the actions are rebuilt.
+  menu.RebuildSubmenu(submenu_id);
+  EXPECT_TRUE(submenu_item->GetSubmenu()->GetMenuItems().empty());
+  menu.WillShowMenu(submenu_item);
+  ASSERT_EQ(submenu_item->GetSubmenu()->GetMenuItems().size(), 1u);
+  EXPECT_EQ(submenu_item->GetSubmenu()->GetMenuItemAt(0)->title(), u"Item B");
+
+  // Built rows are replaced in place.
+  const int old_command =
+      submenu_item->GetSubmenu()->GetMenuItemAt(0)->GetCommand();
+  labels = {u"Item C", u"Item D"};
+  menu.RebuildSubmenu(submenu_id);
+  ASSERT_EQ(submenu_item->GetSubmenu()->GetMenuItems().size(), 2u);
+  EXPECT_EQ(submenu_item->GetSubmenu()->GetMenuItemAt(0)->title(), u"Item C");
+  EXPECT_EQ(submenu_item->GetSubmenu()->GetMenuItemAt(1)->title(), u"Item D");
+  EXPECT_FALSE(menu.command_to_action_map_for_testing().contains(old_command));
+
+  menu.ExecuteCommand(
+      submenu_item->GetSubmenu()->GetMenuItemAt(1)->GetCommand(), ui::EF_NONE);
+  EXPECT_EQ(invoked, u"Item D");
+
+  // IDs that aren't in the showing menu are ignored.
+  menu.RebuildSubmenu(submenu_id + 1);
+  EXPECT_EQ(submenu_item->GetSubmenu()->GetMenuItems().size(), 2u);
+
+  EXPECT_CALL(on_menu_closed, Run()).Times(1);
+  menu.CloseMenu();
+}
+
 TEST_F(ActionAppMenuTest, BookmarksDynamicMenuUpdatesOnModelChange) {
   BookmarkModelFactory::GetInstance()->SetTestingFactory(
       profile_.get(), BookmarkModelFactory::GetDefaultFactory());
@@ -5614,7 +5790,8 @@ TEST_F(ActionAppMenuTest, RecentTabsByDateHistoryInSidePanel) {
   testing::NiceMock<MockSidePanelUI> mock_side_panel_ui(
       mock_window_interface_.GetUnownedUserDataHost());
 
-  RecentTabsDynamicMenu dynamic_menu(&mock_window_interface_);
+  RecentTabsDynamicMenu dynamic_menu(&mock_window_interface_,
+                                     &mock_drag_and_drop_host_);
   auto parent = actions::ActionItem::Builder().Build();
   dynamic_menu.BuildRecentTabsActions(parent.get());
 
@@ -5637,7 +5814,8 @@ TEST_F(ActionAppMenuTest, RecentTabsByDateHistoryInSidePanel) {
 }
 
 TEST_F(ActionAppMenuTest, CreateOtherDeviceTabsActionsWithDevices) {
-  RecentTabsDynamicMenu dynamic_menu(&mock_window_interface_);
+  RecentTabsDynamicMenu dynamic_menu(&mock_window_interface_,
+                                     &mock_drag_and_drop_host_);
   auto other_device_tabs_submenu =
       actions::ActionItem::Builder()
           .SetActionId(kActionOtherDeviceTabsSubmenu)
@@ -5901,7 +6079,8 @@ TEST_F(ActionAppMenuTest, UserGeneratedBookmarkTitlesEscapeAmpersands) {
 
 TEST_F(ActionAppMenuTest,
        RecentTabsDynamicMenu_UserGeneratedItemsEscapeAmpersands) {
-  RecentTabsDynamicMenu dynamic_menu(&mock_window_interface_);
+  RecentTabsDynamicMenu dynamic_menu(&mock_window_interface_,
+                                     &mock_drag_and_drop_host_);
   auto parent = actions::ActionItem::Builder().Build();
 
   RecentTabItem tab_item(RecentTabItem::Type::kTab, u"A&B Tab");

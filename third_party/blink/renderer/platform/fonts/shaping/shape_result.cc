@@ -2282,7 +2282,7 @@ void ShapeResult::ToString(StringBuilder* output) const {
 String ShapeResult::ToString() const {
   StringBuilder output;
   ToString(&output);
-  return output.ToString();
+  return output.ReleaseString();
 }
 
 std::ostream& operator<<(std::ostream& ostream,
@@ -2768,6 +2768,7 @@ void ShapeResult::AddRunInfoRanges(const GlyphDataRange& range,
 
 Vector<CharacterRange> ShapeResult::IndividualCharacterRanges() const {
   Vector<CharacterRange> ranges;
+  ranges.reserve(NumCharacters());
   float current_x = 0u;
 
   if (IsRtl()) {

@@ -75,9 +75,6 @@ tast.bruschetta.Toolkit.qt6_x11@betty
 # https://crbug.com/432304431
 tast.featured.FieldTrialEarlyBoot.active_trial
 
-# https://crbug.com/460052469
-tast.apps.LaunchHelpAppFromShortcut.stable_guest
-
 # https://crbug.com/460054243
 tast.inputs.VirtualKeyboardTypingUserMode.guest
 
@@ -86,9 +83,6 @@ tast.secagentd.NetworkEvents.relaxed_udp@chromeos-betty-cfi-thin-lto-chrome
 
 # b/488388275
 tast.health.RunCameraFrameAnalysisRoutine
-
-# b/559243046: Consistent failures with no obvious cause
-tast.crostini.AudioPlaybackConfigurations.bookworm_stable@brya
 
 # b/568738156
 # TODO(b/568738156): Re-enable tast.arc.Print.vm_t.
@@ -99,13 +93,5 @@ tast.arc.Print.vm_t
 # tast.camera.CCAUISmoke.vivid.
 tast.camera.CCAUISmoke.fake_hal
 tast.camera.CCAUISmoke.vivid
-
-# b/574345073: GAIA rejects the connectivity_fwdump_policytest*@managedchrome.com
-# test accounts due to the domain's 2-Step Verification policy.
-# TODO(b/574345073): Re-enable once the test accounts are fixed.
-tast.crash.ValidateFirmwareDumpGeneration.multi_session_policy_all
-tast.crash.ValidateFirmwareDumpGeneration.policy_all
-tast.crash.ValidateFirmwareDumpGeneration.policy_none
-tast.crash.ValidateFirmwareDumpGeneration.policy_wifi
 
 # READ COMMENT AT TOP BEFORE ADDING NEW TESTS HERE.

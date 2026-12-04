@@ -954,6 +954,10 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
             // For saving non-incognito tab closures for Recent Tabs.
             TabModel regularTabModel = mTabModelSelector.getModel(/* incognito= */ false);
             mHistoricalTabModelObserver = new HistoricalTabModelObserver(regularTabModel);
+            if (mUndoBarPopupController != null) {
+                mHistoricalTabModelObserver.setUndoClosureCallback(
+                        mUndoBarPopupController::onUndoableClosure);
+            }
             Profile profile = regularTabModel.getProfile();
             mHistoricalTabModelObserver.addSecondaryTabModelSupplier(
                     () -> {
@@ -1204,7 +1208,8 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
                     getContentView().findViewById(R.id.coordinator),
                     toolbarManager,
                     mRootUiCoordinator.getScrimManager().getScrimVisibilitySupplier(),
-                    mTransitiveTopInsetProvider);
+                    mTransitiveTopInsetProvider,
+                    mEdgeToEdgeControllerSupplier);
         }
     }
 
@@ -1548,7 +1553,7 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
                     mTabModelNotificationDotManager.getNotificationDotObservableSupplier(),
                     mUndoBarPopupController,
                     contextMenuPopulatorFactory,
-                    new ChromeSelectionDropdownMenuDelegate());
+                    new ChromeSelectionDropdownMenuDelegate(this));
 
             // TODO(crbug.com/40828084): Fix this assert which is tripping on unrelated
             // tests.
@@ -4267,6 +4272,7 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
         if (NtpCustomizationUtils.isNtpThemeCustomizationEnabled()) {
             NtpThemeDailyRefreshManager.getInstance()
                     .maybeSaveDailyRefreshAndReset(
+                            this,
                             ((TabbedRootUiCoordinator) mRootUiCoordinator)
                                     ::onDailyRefreshThemeCollectionApplied);
         }

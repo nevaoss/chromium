@@ -79,7 +79,7 @@ void ToolbarUIService::OnToolbarStateChanged(const mojom::ToolbarState& state) {
   }
 }
 
-void ToolbarUIService::Bind(BindCallback callback) {
+void ToolbarUIService::GetInitialState(GetInitialStateCallback callback) {
   auto result = toolbar_ui_api::mojom::InitialState::New();
   result->state = state_fetcher_->GetToolbarState();
   result->icons = icon_table_fetcher_->GetFullState();
@@ -304,9 +304,9 @@ void ToolbarUIService::OnLhsChipDrag(
   }
 }
 
-void ToolbarUIService::OnHomeButtonDropUrl(const GURL& url) {
+void ToolbarUIService::OnHomeButtonDropUrl() {
   if (delegate_) {
-    delegate_->OnHomeButtonDropUrl(url);
+    delegate_->OnHomeButtonDropUrl();
   }
 }
 
@@ -322,9 +322,9 @@ void ToolbarUIService::OnHomeButtonDropText(const std::string& text) {
   }
 }
 
-void ToolbarUIService::OnToolbarDropUrl(const GURL& url) {
+void ToolbarUIService::OnToolbarDropUrl() {
   if (delegate_) {
-    delegate_->OnToolbarDropUrl(url);
+    delegate_->OnToolbarDropUrl();
   }
 }
 

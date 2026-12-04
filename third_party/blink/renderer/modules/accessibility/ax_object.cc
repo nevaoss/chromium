@@ -115,6 +115,7 @@
 #include "third_party/blink/renderer/core/keywords.h"
 #include "third_party/blink/renderer/core/layout/layout_box.h"
 #include "third_party/blink/renderer/core/layout/layout_box_model_object.h"
+#include "third_party/blink/renderer/core/layout/layout_embedded_content.h"
 #include "third_party/blink/renderer/core/layout/layout_image.h"
 #include "third_party/blink/renderer/core/layout/layout_view.h"
 #include "third_party/blink/renderer/core/mathml_names.h"
@@ -335,7 +336,8 @@ const QualifiedName& DeprecatedAriaRowtextAttrName() {
 
 const AtomicString& AriaTokenAttributeFromValue(const QualifiedName& attribute,
                                                 const AtomicString& value) {
-  DEFINE_STATIC_LOCAL(const AtomicString, undefined_value, ("undefined"));
+  DEFINE_STATIC_LOCAL(const AtomicString, undefined_value,
+                      (AtomicString::FromLiteral<"undefined">()));
   if (IsAriaTokenAttribute(attribute) || IsAriaTokenListAttribute(attribute)) {
     // These properties support a list of tokens, and "undefined"/"" is
     // equivalent to not setting the attribute.
@@ -6085,11 +6087,11 @@ bool AXObject::IsActiveLiveRegionRoot() const {
 
 const AtomicString& AXObject::LiveRegionStatus() const {
   DEFINE_STATIC_LOCAL(const AtomicString, live_region_status_assertive,
-                      ("assertive"));
+                      (AtomicString::FromLiteral<"assertive">()));
   DEFINE_STATIC_LOCAL(const AtomicString, live_region_status_polite,
-                      ("polite"));
+                      (AtomicString::FromLiteral<"polite">()));
   DEFINE_STATIC_LOCAL(const AtomicString, live_region_status_undefined,
-                      ("undefined"));
+                      (AtomicString::FromLiteral<"undefined">()));
 
   const AtomicString& live_region_status =
       AriaTokenAttribute(html_names::kAriaLiveAttr);
@@ -6118,7 +6120,7 @@ const AtomicString& AXObject::LiveRegionStatus() const {
 
 const AtomicString& AXObject::LiveRegionRelevant() const {
   DEFINE_STATIC_LOCAL(const AtomicString, default_live_region_relevant,
-                      ("additions text"));
+                      (AtomicString::FromLiteral<"additions text">()));
   const AtomicString& relevant =
       AriaTokenAttribute(html_names::kAriaRelevantAttr);
 
@@ -8009,8 +8011,14 @@ void AXObject::GetRelativeBounds(AXObject** out_container,
 
   // Frames need to take their border and padding into account so the
   // child element's computed position will be correct.
-  if (layout_object->IsBox() && layout_object->GetNode() &&
-      layout_object->GetNode()->IsFrameOwnerElement()) {
+  if (const auto* embedded_content =
+          DynamicTo<LayoutEmbeddedContent>(layout_object)) {
+    // ReplacedContentRect() can differ from the physical content box,
+    // for example with object-fit and object-position.
+    out_bounds_in_container =
+        gfx::RectF(embedded_content->ReplacedContentRect());
+  } else if (layout_object->IsBox() && layout_object->GetNode() &&
+             layout_object->GetNode()->IsFrameOwnerElement()) {
     out_bounds_in_container =
         gfx::RectF(To<LayoutBox>(layout_object)->PhysicalContentBoxRect());
   }

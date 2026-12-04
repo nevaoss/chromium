@@ -4,14 +4,19 @@
 
 #include "chrome/browser/glic/service/glic_invoke_handler.h"
 
+#include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include "base/barrier_closure.h"
 #include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
 #include "base/notreached.h"
+#include "base/strings/strcat.h"
+#include "base/strings/string_util.h"
 #include "base/task/sequenced_task_runner.h"
 #include "build/build_config.h"
 #include "chrome/browser/glic/host/host.h"
@@ -100,7 +105,84 @@ mojom::ActuationTarget GetMojoActuationTarget(const Target& target) {
       target.actuation_target);
 }
 
+// LINT.IfChange(ClientLoadStateToDiagnosticString)
+std::string_view ClientLoadStateToDiagnosticString(ClientLoadState state) {
+  switch (state) {
+    case ClientLoadState::kLoading:
+      return "LOADING";
+    case ClientLoadState::kReady:
+      return "READY";
+    case ClientLoadState::kError:
+      return "ERROR";
+  }
+  NOTREACHED();
+}
+// LINT.ThenChange(//chrome/browser/glic/glic_enums.h:ClientLoadState)
+
+// LINT.IfChange(ClientLoadErrorReasonToDiagnosticString)
+std::string_view ClientLoadErrorReasonToDiagnosticString(
+    ClientLoadErrorReason reason) {
+  switch (reason) {
+    case ClientLoadErrorReason::kUnknown:
+      return "UNKNOWN";
+    case ClientLoadErrorReason::kUnavailable:
+      return "UNAVAILABLE";
+    case ClientLoadErrorReason::kIneligibleAccount:
+      return "INELIGIBLE_ACCOUNT";
+    case ClientLoadErrorReason::kLocationMismatch:
+      return "LOCATION_MISMATCH";
+    case ClientLoadErrorReason::kDisabledByAdmin:
+      return "DISABLED_BY_ADMIN";
+    case ClientLoadErrorReason::kOffline:
+      return "OFFLINE";
+    case ClientLoadErrorReason::kSignIn:
+      return "SIGN_IN";
+    case ClientLoadErrorReason::kCookieSyncFailed:
+      return "COOKIE_SYNC_FAILED";
+    case ClientLoadErrorReason::kGuestLoadFailed:
+      return "GUEST_LOAD_FAILED";
+    case ClientLoadErrorReason::kGuestProcessGone:
+      return "GUEST_PROCESS_GONE";
+    case ClientLoadErrorReason::kClientError:
+      return "CLIENT_ERROR";
+    case ClientLoadErrorReason::kClientLoadTimeout:
+      return "CLIENT_LOAD_TIMEOUT";
+    case ClientLoadErrorReason::kWarmedTimeout:
+      return "WARMED_TIMEOUT";
+    case ClientLoadErrorReason::kGuestOriginBlocked:
+      return "GUEST_ORIGIN_BLOCKED";
+    case ClientLoadErrorReason::kGuestApiNotAllowed:
+      return "GUEST_API_NOT_ALLOWED";
+    case ClientLoadErrorReason::kPendingProviderChange:
+      return "PENDING_PROVIDER_CHANGE";
+  }
+  NOTREACHED();
+}
+// LINT.ThenChange(//chrome/browser/glic/glic_enums.h:ClientLoadErrorReason)
+
 }  // namespace
+
+std::string FormatInvokeDiagnosticInfo(
+    std::optional<GlicTaskType> last_active_task,
+    std::optional<ClientLoadState> client_load_state_at_start,
+    std::optional<ClientLoadErrorReason> client_load_error_reason) {
+  std::vector<std::string> parts;
+  if (last_active_task.has_value()) {
+    parts.push_back(base::StrCat(
+        {"stage=", GlicTaskTypeToDiagnosticString(*last_active_task)}));
+  }
+  if (client_load_state_at_start.has_value()) {
+    parts.push_back(base::StrCat(
+        {"load_state_at_start=",
+         ClientLoadStateToDiagnosticString(*client_load_state_at_start)}));
+  }
+  if (client_load_error_reason.has_value()) {
+    parts.push_back(base::StrCat(
+        {"load_error=",
+         ClientLoadErrorReasonToDiagnosticString(*client_load_error_reason)}));
+  }
+  return base::JoinString(parts, ";");
+}
 
 #if !BUILDFLAG(IS_ANDROID)
 static tabs::TabInterface* CreateBrowserAndGetActiveTab(Profile* profile) {
@@ -370,9 +452,37 @@ void GlicInvokeHandler::Invoke() {
     show_options.fre_override = options_.fre_override;
   }
 
-  if (!auto_submit_passkey_.has_value() || auto_submit_options_.show_panel) {
-    tasks.push_back(
-        std::make_unique<ShowInstanceTask>(*instance_, show_options));
+  const bool should_show_panel =
+      !auto_submit_passkey_.has_value() || auto_submit_options_.show_panel;
+  const bool wait_for_panel_stabilization =
+      should_show_panel && options_.wait_for_panel_open && IsTabTarget();
+  auto maybe_enqueue_on_panel_opened = [&]() {
+    if (!options_.on_panel_opened) {
+      return;
+    }
+    tasks.push_back(std::make_unique<PostCallbackTask>(
+        base::BindOnce(
+            [](base::WeakPtr<GlicInstanceImpl> instance, base::OnceClosure cb) {
+              if (instance) {
+                std::move(cb).Run();
+              }
+            },
+            instance_->GetWeakPtr(), std::move(options_.on_panel_opened)),
+        base::BindOnce(
+            [](base::WeakPtr<GlicInvokeHandler> self) {
+              return self && self->WasPanelOpened();
+            },
+            weak_ptr_factory_.GetWeakPtr())));
+  };
+
+  if (should_show_panel) {
+    tasks.push_back(std::make_unique<ShowInstanceTask>(
+        *instance_, show_options,
+        base::BindOnce(&GlicInvokeHandler::OnShowInstanceCompleted,
+                       weak_ptr_factory_.GetWeakPtr())));
+    if (!wait_for_panel_stabilization) {
+      maybe_enqueue_on_panel_opened();
+    }
   } else if (IsTabTarget()) {
     tasks.push_back(
         std::make_unique<SetupHiddenPanelTask>(*instance_, GetTab()));
@@ -386,7 +496,8 @@ void GlicInvokeHandler::Invoke() {
   //
   // A client stopped on the sign-in panel is the exception: an invocation
   // that only shows the panel is done at that point, while one that needs the
-  // client waits for the user to sign in (see SignInBehavior and OnTimeout()).
+  // client waits for the user to sign in while the panel is visible (see
+  // SignInBehavior and OnTimeout()).
   tasks.push_back(std::make_unique<WaitForClientReadyTask>(
       instance_->host(),
       requires_client_invoke_ ? SignInBehavior::kWaits
@@ -405,14 +516,10 @@ void GlicInvokeHandler::Invoke() {
   }
   // TODO(b/505086089): Handle client disconnects.
 
-  if (options_.wait_for_panel_open && IsTabTarget()) {
+  if (wait_for_panel_stabilization) {
     tasks.push_back(
         std::make_unique<StabilizationTask>(GetTab().GetContents()));
-  }
-
-  if (options_.on_panel_opened) {
-    tasks.push_back(std::make_unique<PostCallbackTask>(
-        std::move(options_.on_panel_opened)));
+    maybe_enqueue_on_panel_opened();
   }
 
   if (needs_clipboard_policy_check) {
@@ -466,7 +573,8 @@ void GlicInvokeHandler::Invoke() {
   // coordinator while resolving this invocation. The client load state is
   // captured here, before any task has run, so it reflects what the
   // invocation inherited rather than what it caused.
-  metrics_->SetClientLoadStateAtStart(instance_->host().client_load_state());
+  client_load_state_at_start_ = instance_->host().client_load_state();
+  metrics_->SetClientLoadStateAtStart(*client_load_state_at_start_);
   metrics_->RecordStarted();
   instance_->instance_metrics().SetActiveInvocationId(
       metrics_->GetInvocationId());
@@ -510,6 +618,14 @@ void GlicInvokeHandler::OnConversationInfoChanged(
   conversation_subscription_ = {};
 }
 
+void GlicInvokeHandler::OnShowInstanceCompleted(bool panel_opened) {
+  panel_opened_by_show_ = panel_opened;
+}
+
+bool GlicInvokeHandler::WasPanelOpened() const {
+  return panel_opened_by_show_ || instance_->IsShowing();
+}
+
 void GlicInvokeHandler::OnSuccess() {
   timeout_timer_.Stop();
   if (main_task_) {
@@ -549,12 +665,25 @@ void GlicInvokeHandler::OnError(GlicInvokeError error) {
     main_task_->NotifySequenceCompleted(/*success=*/false);
   }
 
-  metrics_->RecordError(error, GetLastActiveTaskType());
+  const std::optional<GlicTaskType> last_active_task = GetLastActiveTaskType();
+  metrics_->RecordError(error, last_active_task);
   instance_->instance_metrics().SetActiveInvocationId(std::nullopt);
 
   if (options_.on_error) {
     base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE, base::BindOnce(std::move(options_.on_error), error));
+  }
+  if (options_.on_error_with_diagnostics_) {
+    const std::optional<ClientLoadErrorReason> client_load_error_reason =
+        instance_->host().client_load_state() == ClientLoadState::kError
+            ? instance_->host().client_load_error_reason()
+            : std::nullopt;
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE,
+        base::BindOnce(std::move(options_.on_error_with_diagnostics_), error,
+                       FormatInvokeDiagnosticInfo(last_active_task,
+                                                  client_load_state_at_start_,
+                                                  client_load_error_reason)));
   }
 
   // The completion callback deletes `this`.

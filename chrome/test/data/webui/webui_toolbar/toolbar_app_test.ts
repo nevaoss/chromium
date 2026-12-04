@@ -10,10 +10,8 @@ import type {HelpBubbleHandlerInterface} from 'chrome://resources/cr_components/
 import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
 import type {TrackedElementIdentifier} from 'chrome://resources/mojo/ui/webui/resources/js/tracked_element/tracked_element.mojom-webui.js';
 import {assertDeepEquals, assertEquals, assertFalse, assertTrue} from 'chrome://webui-test/chai_assert.js';
-import {TestSearchboxBrowserProxy} from 'chrome://webui-test/cr_components/searchbox/test_searchbox_browser_proxy.js';
 import {TestBrowserProxy} from 'chrome://webui-test/test_browser_proxy.js';
 import {microtasksFinished} from 'chrome://webui-test/test_util.js';
-import {SearchboxBrowserProxy} from 'chrome://webui-toolbar.top-chrome/lazy_load.js';
 import {AppMenuIconType, AppMenuSeverity, AvatarToolbarButtonState, BrowserProxyImpl, ContentSettingImageType, createDefaultLocationBarState, INVALID_FOCUS_REQUEST_HANDLE, PageActionAnimationStyle, PageActionId, TrackedElementManager} from 'chrome://webui-toolbar.top-chrome/webui_toolbar.js';
 import type {FocusRequestListener, ToolbarAppElement, ToolbarStateListener} from 'chrome://webui-toolbar.top-chrome/webui_toolbar.js';
 
@@ -179,7 +177,6 @@ suite('ToolbarAppTest', () => {
 
     browserProxy = new TestToolbarBrowserProxy();
     BrowserProxyImpl.setInstance(browserProxy);
-    SearchboxBrowserProxy.setInstance(new TestSearchboxBrowserProxy());
 
     loadTimeData.overrideValues({
       enableReloadButton: true,
@@ -802,7 +799,7 @@ suite('ToolbarAppTest', () => {
     await microtasksFinished();
 
     const avatarButton = app.shadowRoot.querySelector('avatar-button')!;
-    const textSpan = avatarButton.shadowRoot.querySelector('#text')!;
+    const textSpan = avatarButton.$.text;
 
     assertTrue(avatarButton.classList.contains('initial-load'));
 
@@ -852,7 +849,7 @@ suite('ToolbarAppTest', () => {
     await microtasksFinished();
 
     const avatarButton = app.shadowRoot.querySelector('avatar-button')!;
-    const textSpan = avatarButton.shadowRoot.querySelector('#text')!;
+    const textSpan = avatarButton.$.text;
 
     assertTrue(avatarButton.classList.contains('initial-load'));
 
@@ -920,7 +917,7 @@ suite('ToolbarAppTest', () => {
     browserProxy.fireToolbarStateListener([], navState);
     await microtasksFinished();
 
-    assertFalse(avatarButton.hasAttribute('has-label'));
+    assertEquals('no-text', avatarButton.getAttribute('label-mode'));
     assertFalse(appMenuButton.hasAttribute('has-label'));
     assertEquals(
         '0px', window.getComputedStyle(appMenuButton).marginInlineStart);
@@ -933,7 +930,7 @@ suite('ToolbarAppTest', () => {
     browserProxy.fireToolbarStateListener([], appMenuExpandedState);
     await microtasksFinished();
 
-    assertFalse(avatarButton.hasAttribute('has-label'));
+    assertEquals('no-text', avatarButton.getAttribute('label-mode'));
     assertTrue(appMenuButton.hasAttribute('has-label'));
     assertEquals(
         '3px', window.getComputedStyle(appMenuButton).marginInlineStart);
@@ -948,15 +945,47 @@ suite('ToolbarAppTest', () => {
     browserProxy.fireToolbarStateListener([], bothExpandedState);
     await microtasksFinished();
 
-    assertTrue(avatarButton.hasAttribute('has-label'));
+    assertEquals('text', avatarButton.getAttribute('label-mode'));
     assertTrue(appMenuButton.hasAttribute('has-label'));
     assertEquals(
         '0px', window.getComputedStyle(appMenuButton).marginInlineStart);
 
-    // 4. If avatar button is overflowed/hidden, appMenuButton's leading margin
-    // uncollapses to 3px.
-    avatarButton.classList.add('overflow-display-none');
+    // 4. Avatar label collapsed due to lack of space, but the avatar button is
+    // still visible, since overflow is prevented. The avatar button keeps its
+    // 3px trailing margin, so appMenuButton's leading margin stays collapsed to
+    // 0px.
+    const avatarCollapsedState = createMockToolbarState();
+    avatarCollapsedState.avatarControlState.text = 'Paused';
+    avatarCollapsedState.appMenuControlState.labelText = 'Update';
+    browserProxy.fireToolbarStateListener([], {
+      ...avatarCollapsedState,
+      avatarControlState: {
+        ...avatarCollapsedState.avatarControlState,
+        preventOverflow: true,
+      },
+    });
     await microtasksFinished();
+    avatarButton.setToMinWidth();
+
+    assertEquals('collapsed', avatarButton.getAttribute('label-mode'));
+    assertFalse(avatarButton.classList.contains('overflow-display-none'));
+    assertTrue(appMenuButton.hasAttribute('has-label'));
+    assertEquals(
+        '3px', window.getComputedStyle(avatarButton.$.button).marginInlineEnd);
+    assertEquals(
+        '0px', window.getComputedStyle(appMenuButton).marginInlineStart);
+
+    // 5. If avatar button is overflowed/hidden, appMenuButton's leading margin
+    // uncollapses to 3px.
+    const avatarHiddenState = createMockToolbarState();
+    avatarHiddenState.avatarControlState.text = 'Paused';
+    avatarHiddenState.appMenuControlState.labelText = 'Update';
+    browserProxy.fireToolbarStateListener([], avatarHiddenState);
+    await microtasksFinished();
+    avatarButton.setToMinWidth();
+
+    assertEquals('collapsed', avatarButton.getAttribute('label-mode'));
+    assertTrue(avatarButton.classList.contains('overflow-display-none'));
     assertEquals(
         '3px', window.getComputedStyle(appMenuButton).marginInlineStart);
   });
@@ -1181,7 +1210,7 @@ suite('ToolbarAppTest', () => {
     const root = app.shadowRoot;
     const locationBar = root.querySelector('location-bar')!.shadowRoot;
     const labels = [
-      root.querySelector('avatar-button')!.shadowRoot.querySelector('#text')!,
+      root.querySelector('avatar-button')!.$.text,
       root.querySelector('app-menu-button')!.shadowRoot.querySelector('#text')!,
       locationBar.querySelector('selected-keyword')!.shadowRoot.querySelector(
           '#text-wrap')!,
@@ -1260,35 +1289,13 @@ suite('ToolbarAppTest', () => {
     dataTransfer.setData('text/plain', 'some text');
     await dropOnToolbar(dataTransfer);
 
+    await browserProxy.toolbarUIHandler.whenCalled('onToolbarDropUrl');
     assertEquals(
-        'https://example.com/',
-        await browserProxy.toolbarUIHandler.whenCalled('onToolbarDropUrl'));
+        0, browserProxy.toolbarUIHandler.getCallCount('onToolbarDropText'));
   });
 
-  // A type can be present with empty data, e.g. a leading newline.
-  test('DropEmptyUrlOnToolbar', async () => {
-    const dataTransfer = new DataTransfer();
-    dataTransfer.setData('text/uri-list', '\nhttps://example.com/');
-    await dropOnToolbar(dataTransfer);
-    await microtasksFinished();
-
-    assertEquals(
-        0, browserProxy.toolbarUIHandler.getCallCount('onToolbarDropUrl'));
-  });
-
-  // `text/uri-list` separates URLs with CRLF.
-  test('DropUrlListWithCrlfOnToolbar', async () => {
-    const dataTransfer = new DataTransfer();
-    dataTransfer.setData(
-        'text/uri-list', 'https://example.com/\r\nhttps://other.com/');
-    await dropOnToolbar(dataTransfer);
-
-    assertEquals(
-        'https://example.com/',
-        await browserProxy.toolbarUIHandler.whenCalled('onToolbarDropUrl'));
-  });
-
-  test('DropUrlListWithCrlfOnHomeButton', async () => {
+  // Dispatches a drop of `dataTransfer` on the home button.
+  async function dropOnHomeButton(dataTransfer: DataTransfer) {
     app = document.createElement('toolbar-app');
     document.body.appendChild(app);
     browserProxy.fireToolbarStateListener([], createMockToolbarState());
@@ -1298,19 +1305,70 @@ suite('ToolbarAppTest', () => {
     assertTrue(!!homeButton);
     const button = homeButton.shadowRoot!.querySelector('#button');
     assertTrue(!!button);
-    const dataTransfer = new DataTransfer();
-    dataTransfer.setData(
-        'text/uri-list', 'https://example.com/\r\nhttps://other.com/');
     button.dispatchEvent(new DragEvent('drop', {
       bubbles: true,
       cancelable: true,
       composed: true,
       dataTransfer,
     }));
+    await microtasksFinished();
+  }
+
+  // The browser uses the first valid URL of the list, which skips empty lines,
+  // so a leading line break does not make the URL empty.
+  test('DropUrlListWithLeadingCrlfOnToolbar', async () => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.setData('text/uri-list', '\r\nhttps://example.com/');
+    await dropOnToolbar(dataTransfer);
+    await microtasksFinished();
 
     assertEquals(
-        'https://example.com/',
-        await browserProxy.toolbarUIHandler.whenCalled('onHomeButtonDropUrl'));
+        1, browserProxy.toolbarUIHandler.getCallCount('onToolbarDropUrl'));
+  });
+
+  // A type can be present with empty data, e.g. setData(type, ''). Like native
+  // Views, which ignores a drop's empty URLs, the drop then falls back to its
+  // plain text.
+  test('DropEmptyUrlAndTextOnToolbar', async () => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.setData('text/uri-list', '');
+    dataTransfer.setData('text/plain', 'some text');
+    await dropOnToolbar(dataTransfer);
+    await microtasksFinished();
+
+    assertEquals(
+        0, browserProxy.toolbarUIHandler.getCallCount('onToolbarDropUrl'));
+    assertEquals(
+        1, browserProxy.toolbarUIHandler.getCallCount('onToolbarDropText'));
+    assertEquals(
+        'some text',
+        browserProxy.toolbarUIHandler.getArgs('onToolbarDropText')[0]);
+  });
+
+  // See DropUrlListWithLeadingCrlfOnToolbar.
+  test('DropUrlListWithLeadingCrlfOnHomeButton', async () => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.setData('text/uri-list', '\r\nhttps://example.com/');
+    await dropOnHomeButton(dataTransfer);
+
+    assertEquals(
+        1, browserProxy.toolbarUIHandler.getCallCount('onHomeButtonDropUrl'));
+  });
+
+  // See DropEmptyUrlAndTextOnToolbar.
+  test('DropEmptyUrlAndTextOnHomeButton', async () => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.setData('text/uri-list', '');
+    dataTransfer.setData('text/plain', 'some text');
+    await dropOnHomeButton(dataTransfer);
+
+    assertEquals(
+        0, browserProxy.toolbarUIHandler.getCallCount('onHomeButtonDropUrl'));
+    assertEquals(
+        1, browserProxy.toolbarUIHandler.getCallCount('onHomeButtonDropText'));
+    assertEquals(
+        'some text',
+        browserProxy.toolbarUIHandler.getArgs('onHomeButtonDropText')[0]);
   });
 
   test('DropTextOnToolbar', async () => {

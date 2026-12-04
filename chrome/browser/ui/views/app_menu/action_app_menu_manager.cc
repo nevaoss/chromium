@@ -450,7 +450,8 @@ ActionAppMenuManager::ActionAppMenuManager(
     AppMenuDragAndDropDelegate::Host* drag_and_drop_host)
     : browser_window_interface_(browser_window_interface),
       recent_tabs_menu_(
-          std::make_unique<RecentTabsDynamicMenu>(browser_window_interface)),
+          std::make_unique<RecentTabsDynamicMenu>(browser_window_interface,
+                                                  drag_and_drop_host)),
       bookmarks_menu_(
           std::make_unique<BookmarksDynamicMenu>(browser_window_interface,
                                                  drag_and_drop_host)),

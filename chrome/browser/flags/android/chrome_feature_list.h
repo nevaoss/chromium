@@ -151,8 +151,6 @@ BASE_DECLARE_FEATURE(kCCTResetTimeoutSkipConfigurationChanges);
 BASE_DECLARE_FEATURE(kCCTResizableForThirdParties);
 BASE_DECLARE_FEATURE(kCCTRetainingStateInMemory);
 BASE_DECLARE_FEATURE(kCCTTabModalDialog);
-BASE_DECLARE_FEATURE(kCCTTabSwitcherEnabledForChromeExperiment);
-BASE_DECLARE_FEATURE(kCCTTabSwitcherEnabledForEmbedderExperiment);
 BASE_DECLARE_FEATURE(kCacheIsGoogleSigned);
 BASE_DECLARE_FEATURE(kCacheIsMultiInstanceApi31Enabled);
 BASE_DECLARE_FEATURE(kCctTabResumption);
@@ -337,6 +335,8 @@ BASE_DECLARE_FEATURE(kTabSwitcherGroupSuggestionsTestModeAndroid);
 BASE_DECLARE_FEATURE(kTabSwitcherMessagesOnDesktopWindowingKillSwitch);
 BASE_DECLARE_FEATURE(kTabUiDataVirtualization);
 BASE_DECLARE_FEATURE(kTabWindowManagerReportIndicesMismatch);
+BASE_DECLARE_FEATURE(kTabbedCctIfAllowedByEmbedder);
+BASE_DECLARE_FEATURE(kTabbedCctIfEnabledByEmbedder);
 BASE_DECLARE_FEATURE(kTestDefaultDisabled);
 BASE_DECLARE_FEATURE(kTestDefaultEnabled);
 BASE_DECLARE_FEATURE(kTextHighlightFullLink);
@@ -360,10 +360,18 @@ BASE_DECLARE_FEATURE(kUsePLinkInHelp);
 BASE_DECLARE_FEATURE(kUseWebUiBookmarksAndroid);
 BASE_DECLARE_FEATURE(kUseWebUiNtp3PDSE);
 BASE_DECLARE_FEATURE(kUseWebUiNtpAndroid);
+// Only takes effect while kUserEducationFramework is also enabled.
 BASE_DECLARE_FEATURE(kUserEducationAggressivelyCooldownIphs);
+// Only takes effect while kUserEducationFramework is also enabled.
 BASE_DECLARE_FEATURE(kUserEducationBlueBubbleCooldownGroup);
+// Only takes effect while kUserEducationFramework is also enabled.
 BASE_DECLARE_FEATURE(kUserEducationEnterprisePolicy);
+// Top-level flag for the Android User Education framework. The four
+// kUserEducation* sub-flags (aggressive IPH cooldown, blue bubble cooldown
+// group, enterprise policy, interruptive IPH cooldown group) are only honored
+// while this flag is also enabled, so every caller checks both.
 BASE_DECLARE_FEATURE(kUserEducationFramework);
+// Only takes effect while kUserEducationFramework is also enabled.
 BASE_DECLARE_FEATURE(kUserEducationInterruptiveCooldownGroup);
 BASE_DECLARE_FEATURE(kVerifyStartupSigninState);
 BASE_DECLARE_FEATURE(kVirtualKeyboardResizesContentTransientOvershootFix);

@@ -930,10 +930,9 @@ chromium-metrics-reviews@google.com.
   <owner>xiaochenzh@chromium.org</owner>
   <owner>shivanisha@chromium.org</owner>
   <summary>
-    For navigation requests with FLEDGE or SharedStorage generated urn:uuid,
-    record whether it is rendered in a fenced frame or iframe. Recorded when
-    navigation requests begin (i.e. during
-    NavigationRequest::BeginNavigation()).
+    For navigation requests with browser-mapped urn:uuid, record whether it is
+    rendered in a fenced frame or iframe. Recorded when navigation requests
+    begin (i.e. during NavigationRequest::BeginNavigation()).
   </summary>
 </histogram>
 
@@ -2025,46 +2024,6 @@ chromium-metrics-reviews@google.com.
     as pagehide and visibilitychange when the new page's navigation is
     committed.
   </summary>
-</histogram>
-
-<histogram
-    name="Navigation.PendingCommit.BlockedCommitCount.{RegularOrMHTMLType}"
-    units="count" expires_after="2023-12-31">
-  <owner>dcheng@chromium.org</owner>
-  <owner>rakina@chromium.org</owner>
-  <summary>
-    Records how many attempts to assign a final RenderFrameHost for a navigation
-    were blocked due to a pre-existing speculative RenderFrameHost being in the
-    kPendingCommit state. Collected when the navigation commits in
-    DidCommitNavigation().
-  </summary>
-  <token key="RegularOrMHTMLType" variants="RegularOrMHTMLType"/>
-</histogram>
-
-<histogram name="Navigation.PendingCommit.BlockedCount.{RegularOrMHTMLType}"
-    units="count" expires_after="2023-12-31">
-  <owner>dcheng@chromium.org</owner>
-  <owner>rakina@chromium.org</owner>
-  <summary>
-    Records how many attempts to assign RenderFrameHost (initial or final) for a
-    navigation were blocked due to a pre-existing speculative RenderFrameHost
-    being in the kPendingCommit state. Collected when the navigation commits in
-    DidCommitNavigation().
-  </summary>
-  <token key="RegularOrMHTMLType" variants="RegularOrMHTMLType"/>
-</histogram>
-
-<histogram
-    name="Navigation.PendingCommit.DidBlockGetFrameHostForNavigation.{RegularOrMHTMLType}"
-    enum="Boolean" expires_after="2023-12-31">
-  <owner>dcheng@chromium.org</owner>
-  <owner>rakina@chromium.org</owner>
-  <summary>
-    Records whether any calls to `GetFrameHostForNavigation()` that failed due
-    to a pre-existing speculative RenderFrameHost being in the kPendingCommit
-    state. Collected when the navigation commits in DidCommitNavigation().
-  </summary>
-  <token key="RegularOrMHTMLType" variants="RegularOrMHTMLType"/>
 </histogram>
 
 <histogram name="Navigation.PendingCommit.Duration.{RegularOrMHTMLType}"
@@ -3584,6 +3543,30 @@ chromium-metrics-reviews@google.com.
     preconnect attempt from the timing when preconnect-emitting event has been
     issued. This is recorded when receiving the preconnect-emitting event and
     when the delay has been calculated.
+  </summary>
+</histogram>
+
+<histogram
+    name="NavigationPredictor.SearchEnginePreconnector.PrewarmDictionary.Event"
+    enum="SearchEnginePrewarmDictionaryEvent" expires_after="2027-09-01">
+  <owner>suzukikeita@google.com</owner>
+  <owner>chrome-loading@google.com</owner>
+  <summary>
+    Records events during the Prewarm Shared Brotli Dictionary lifecycle on
+    Default Search Engine Preconnect in SearchEngineDictionaryPrewarmer (via
+    SearchEnginePreconnector), including initial prewarming, timer refreshes,
+    fallback timer expirations, socket-driven closures, Mojo disconnections, and
+    prewarmer destruction while a handle is still pinned.
+
+    Note that when prewarming is initiated, SearchEngineDictionaryPrewarmer
+    speculatively requests and pins a dictionary handle in NetworkContext before
+    knowing whether a matching dictionary actually exists on disk. Therefore,
+    kPrewarmed is recorded regardless of whether a dictionary is found.
+
+    Prewarming and its associated metrics are only emitted when the
+    kSearchEnginePrewarmDictionaryOnPreconnect feature is enabled. The emitted
+    closure event types depend on the SearchEnginePrewarmDictionaryCleanupMode
+    feature parameter (events_only, timer_only, or hybrid).
   </summary>
 </histogram>
 

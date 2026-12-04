@@ -92,6 +92,9 @@ BASE_FEATURE(kQuicMigrationIgnoreDisconnectSignalDuringProbing,
              "kQuicMigrationIgnoreDisconnectSignalDuringProbing",
              base::FEATURE_DISABLED_BY_DEFAULT);
 
+BASE_FEATURE(kQuicRegisterConnectionClosePayload,
+             base::FEATURE_ENABLED_BY_DEFAULT);
+
 }  // namespace features
 
 namespace {
@@ -1499,8 +1502,13 @@ bool QuicChromiumClientSession::was_ever_used_to_create_streams() const {
 }
 
 bool QuicChromiumClientSession::WasClosedByLocalCancellation() const {
-  return source_ == quic::ConnectionCloseSource::FROM_SELF &&
-         connection_close_error_ == quic::QUIC_CONNECTION_CANCELLED;
+  return (source_ == quic::ConnectionCloseSource::FROM_SELF &&
+          connection_close_error_ == quic::QUIC_CONNECTION_CANCELLED) ||
+         closed_by_proactive_ip_pooling_;
+}
+
+bool QuicChromiumClientSession::ShouldSkipUnconfirmedHandshakeMetrics() const {
+  return closed_by_proactive_ip_pooling_;
 }
 
 QuicChromiumClientStream*
@@ -1864,6 +1872,10 @@ void QuicChromiumClientSession::OnTlsHandshakeComplete() {
 }
 
 void QuicChromiumClientSession::RegisterQuicConnectionClosePayload() {
+  if (!base::FeatureList::IsEnabled(
+          features::kQuicRegisterConnectionClosePayload)) {
+    return;
+  }
   // Cannot serialize ConnectionClosePacket before handshake is confirmed.
   if (!connection()->IsHandshakeConfirmed()) {
     return;
@@ -1880,6 +1892,10 @@ void QuicChromiumClientSession::RegisterQuicConnectionClosePayload() {
 }
 
 void QuicChromiumClientSession::UnregisterQuicConnectionClosePayload() {
+  if (!base::FeatureList::IsEnabled(
+          features::kQuicRegisterConnectionClosePayload)) {
+    return;
+  }
   static_cast<QuicChromiumPacketWriter*>(connection()->writer())
       ->UnregisterQuicConnectionClosePayload();
 }
@@ -2290,7 +2306,7 @@ void QuicChromiumClientSession::OnConnectionClosed(
       base::UmaHistogramEnumeration(
           "Net.QuicSession.KeyUpdate.Success." + suffix, value);
     }
-  } else {
+  } else if (!ShouldSkipUnconfirmedHandshakeMetrics()) {
     if (error == quic::QUIC_PUBLIC_RESET) {
       RecordHandshakeFailureReason(HANDSHAKE_FAILURE_PUBLIC_RESET);
     } else if (connection()->GetStats().packets_received == 0) {

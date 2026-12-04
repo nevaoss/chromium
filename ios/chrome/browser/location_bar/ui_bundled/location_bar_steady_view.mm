@@ -854,8 +854,7 @@ const CGFloat kCustomLeadingViewAnimationDuration = 0.3;
         [NSString stringWithFormat:@"%@ %@", self.locationLabel.text,
                                    self.securityLevelAccessibilityString];
   } else {
-    self.locationButton.accessibilityValue =
-        [NSString stringWithFormat:@"%@", self.locationLabel.text];
+    self.locationButton.accessibilityValue = self.locationLabel.text;
   }
 
   if (self.trailingButton && self.trailingButton.enabled) {
@@ -865,7 +864,7 @@ const CGFloat kCustomLeadingViewAnimationDuration = 0.3;
   }
 }
 
-// Propagates the incognito state to the badges container view.
+// Updates the incognito state and constraints.
 - (void)setIncognito:(BOOL)incognito {
   _incognito = incognito;
   if (_incognito && !_incognitoImageView) {
@@ -887,7 +886,6 @@ const CGFloat kCustomLeadingViewAnimationDuration = 0.3;
     _incognitoImageView.tintColor = self.colorScheme.fontColor;
   }
 
-  self.badgesContainerView.incognito = incognito;
   [self updateContainerConstraints];
 }
 

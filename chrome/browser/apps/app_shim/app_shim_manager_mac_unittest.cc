@@ -395,9 +395,10 @@ class TestHost : public AppShimHost {
 
 class MockAppBrowserController : public web_app::AppBrowserController {
  public:
-  MockAppBrowserController(BrowserWindowInterface* browser,
+  MockAppBrowserController(MockBrowserWindowInterface* browser,
                            webapps::AppId app_id)
-      : web_app::AppBrowserController(browser, std::move(app_id)) {
+      : web_app::AppBrowserController(ConfigureAppBrowser(browser),
+                                      std::move(app_id)) {
     ON_CALL(*this, HasMinimalUiButtons).WillByDefault(testing::Return(false));
     ON_CALL(*this, GetAppShortName).WillByDefault(testing::Return(u""));
     ON_CALL(*this, GetAppStartUrl)
@@ -416,6 +417,14 @@ class MockAppBrowserController : public web_app::AppBrowserController {
   MOCK_METHOD(bool, IsUrlInAppScope, (const GURL& url), (const, override));
   MOCK_METHOD(bool, CanUserUninstall, (), (const, override));
   MOCK_METHOD(bool, IsInstalled, (), (const, override));
+
+ private:
+  static MockBrowserWindowInterface* ConfigureAppBrowser(
+      MockBrowserWindowInterface* browser) {
+    ON_CALL(*browser, GetType())
+        .WillByDefault(testing::Return(BrowserWindowInterface::TYPE_APP));
+    return browser;
+  }
 };
 
 class AppShimManagerTest : public testing::Test {
@@ -730,6 +739,20 @@ TEST_F(AppShimManagerTest, LaunchProfileIsLocked) {
   NormalLaunch(bootstrap_aa_, nullptr);
   EXPECT_EQ(chrome::mojom::AppShimLaunchResult::kProfileLocked,
             *bootstrap_aa_result_);
+}
+
+TEST_F(AppShimManagerTest, LaunchInvalidAppIdRejected) {
+  std::optional<chrome::mojom::AppShimLaunchResult> launch_result;
+  base::WeakPtr<TestingAppShimHostBootstrap> bootstrap =
+      (new TestingAppShimHostBootstrap(profile_path_a_, "not_a_valid_crx_id",
+                                       /*is_from_bookmark=*/true,
+                                       &launch_result))
+          ->GetWeakPtr();
+  EXPECT_CALL(*delegate_, LaunchApp(_, _, _, _, _, _, _)).Times(0);
+  NormalLaunch(bootstrap, nullptr);
+  EXPECT_EQ(chrome::mojom::AppShimLaunchResult::kFailedValidation,
+            launch_result);
+  EXPECT_FALSE(bootstrap);
 }
 
 TEST_F(AppShimManagerTest, LaunchAppNotFound) {

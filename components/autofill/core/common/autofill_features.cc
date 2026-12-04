@@ -784,13 +784,6 @@ BASE_FEATURE(kAutofillEnableSecurityTouchEventFilteringAndroid,
 BASE_FEATURE(kAutofillEnableSkippingUnrecognizedAttribute,
              base::FEATURE_ENABLED_BY_DEFAULT);
 
-// If enabled, the missing merge modes will be re-enabled on nodes. To do that,
-// MergeMode::kMergeChildrenAndReformatIfNeeded will be also added to all the
-// nodes where required.
-// TODO(crbug.com/447111009): Remove when launched.
-BASE_FEATURE(kAutofillEnableStreetAddressMergeModes,
-             base::FEATURE_DISABLED_BY_DEFAULT);
-
 // When enabled, shows the Wallet Disclosure Notice after submitting a form with
 // a public pass.
 BASE_FEATURE(kAutofillEnableWalletDisclosureNoticePublicPass,
@@ -957,6 +950,10 @@ BASE_FEATURE(kAutofillOnlyConsiderSingleFieldFormsAsSearchForms,
 // TODO(crbug.com/479905438) Remove once launched.
 BASE_FEATURE(kAutofillOptimizeIsNormalizedNameVariantOf,
              base::FEATURE_ENABLED_BY_DEFAULT);
+
+// When enabled, uses the tab-scoped `OtpCoordinator` and per-frame
+// `OtpTabToFrameOrchestrator` instead of `OtpManagerImpl`.
+BASE_FEATURE(kAutofillOtpCoordinator, base::FEATURE_DISABLED_BY_DEFAULT);
 
 // Enables detection of language from Translate.
 // TODO(crbug.com/40158074): Cleanup when launched.

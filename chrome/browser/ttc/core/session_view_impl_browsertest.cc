@@ -4,6 +4,7 @@
 
 #include "chrome/browser/ttc/core/session_view_impl.h"
 
+#include "base/test/run_until.h"
 #include "build/build_config.h"
 #include "chrome/browser/ttc/core/session_controller.h"
 #include "chrome/browser/ttc/core/states.h"
@@ -216,6 +217,54 @@ IN_PROC_BROWSER_TEST_F(SessionViewImplBrowserTest, DetachedTabMovesUI) {
   // clang-format on
 }
 
+IN_PROC_BROWSER_TEST_F(SessionViewImplBrowserTest, ClosingWindowKeepsUIState) {
+#if BUILDFLAG(IS_LINUX)
+  if (views::test::InteractionTestUtilSimulatorViews::IsWayland()) {
+    GTEST_SKIP()
+        << "Programmatic window activation is not supported in the Weston "
+           "reference implementation of Wayland used by test bots.";
+  }
+#endif
+
+  BrowserWindowInterface* const second_browser = CreateBrowser(profile());
+
+  // clang-format off
+  RunTestSequence(
+    InContext(BrowserElements::From(second_browser)->GetContext(),
+              ActivateSurface(kBrowserViewElementId)),
+
+    StartSession(),
+    InContext(BrowserElements::From(second_browser)->GetContext(),
+              WaitForShow(TtcVoicePlate::kViewElementId)),
+
+    Do([this]() {
+      session_controller().SetSessionLifecycle(SessionLifecycle::kLive);
+    }),
+    InContext(BrowserElements::From(second_browser)->GetContext(),
+              CheckViewProperty(TtcVoicePlate::kWaveformElementId,
+                                &voice::WaveformView::mode,
+                                voice::WaveformMode::kLive))
+  );
+  // clang-format on
+
+  ui_test_utils::BrowserDestroyedObserver browser_destroyed_observer(
+      second_browser);
+  second_browser->GetTabStripModel()->CloseAllTabs();
+  browser_destroyed_observer.Wait();
+
+  // clang-format off
+  RunTestSequence(
+    InContext(BrowserElements::From(browser())->GetContext(),
+              ActivateSurface(kBrowserViewElementId),
+              WaitForShow(TtcVoicePlate::kViewElementId),
+              CheckViewProperty(TtcVoicePlate::kWaveformElementId,
+                                &voice::WaveformView::mode,
+                                voice::WaveformMode::kLive)),
+    CheckHasSession(true)
+  );
+  // clang-format on
+}
+
 IN_PROC_BROWSER_TEST_F(SessionViewImplBrowserTest, ToastShowsOnError) {
   // clang-format off
   RunTestSequence(
@@ -301,6 +350,30 @@ IN_PROC_BROWSER_TEST_F(SessionViewImplBrowserTest,
     CheckHasSession(true)
   );
   // clang-format on
+}
+
+// Closing the last tabbed window ends the session, even with a popup still
+// open: no window is left to show the plate in or to supply page context.
+IN_PROC_BROWSER_TEST_F(SessionViewImplBrowserTest,
+                       ClosingLastTabbedWindowEndsSession) {
+  // clang-format off
+  RunTestSequence(
+    StartSession(),
+    WaitForShow(TtcVoicePlate::kViewElementId)
+  );
+  // clang-format on
+
+  BrowserWindowInterface* const popup_browser =
+      CreateBrowserForPopup(profile());
+  ui_test_utils::WaitForBrowserSetLastActive(popup_browser);
+
+  TtcKeyedService& service = ttc_service();
+  CloseBrowserSynchronously(browser());
+  // `browser()` is gone; point the fixture at the popup.
+  SetBrowser(popup_browser);
+
+  EXPECT_TRUE(base::test::RunUntil(
+      [&service]() { return !service.is_session_active(); }));
 }
 
 }  // namespace

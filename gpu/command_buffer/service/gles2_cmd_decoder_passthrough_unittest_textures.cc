@@ -16,6 +16,10 @@
 #include "gpu/command_buffer/common/shared_image_usage.h"
 #include "gpu/command_buffer/service/gles2_cmd_decoder.h"
 #include "gpu/command_buffer/service/gles2_cmd_decoder_unittest.h"
+#include "gpu/command_buffer/service/shared_image/compound_image_backing.h"
+#include "gpu/command_buffer/service/shared_image/cpu_readback_upload_copy_strategy.h"
+#include "gpu/command_buffer/service/shared_image/shared_image_backing_factory.h"
+#include "gpu/command_buffer/service/shared_image/shared_image_copy_manager.h"
 #include "gpu/command_buffer/service/shared_image/shared_image_format_service_utils.h"
 #include "gpu/command_buffer/service/shared_image/shared_image_representation.h"
 #include "gpu/command_buffer/service/shared_image/test_image_backing.h"
@@ -38,15 +42,21 @@ std::unique_ptr<BackingType> AllocateTextureAndCreateSharedImage(
     const gfx::ColorSpace& color_space,
     GrSurfaceOrigin surface_origin,
     SkAlphaType alpha_type,
-    SharedImageUsageSet usage) {
+    SharedImageUsageSet usage,
+    bool use_immutable_storage = false) {
   GLuint service_id;
   glGenTextures(1, &service_id);
   glBindTexture(GL_TEXTURE_2D, service_id);
   GLFormatDesc format_desc =
       GLFormatCaps().ToGLFormatDesc(format, /*plane_index=*/0);
-  glTexImage2D(GL_TEXTURE_2D, 0, format_desc.image_internal_format,
-               size.width(), size.height(), 0, format_desc.data_format,
-               format_desc.data_type, nullptr /* data */);
+  if (use_immutable_storage) {
+    glTexStorage2DEXT(GL_TEXTURE_2D, 1, format_desc.storage_internal_format,
+                      size.width(), size.height());
+  } else {
+    glTexImage2D(GL_TEXTURE_2D, 0, format_desc.image_internal_format,
+                 size.width(), size.height(), 0, format_desc.data_format,
+                 format_desc.data_type, nullptr /* data */);
+  }
   return std::make_unique<BackingType>(
       mailbox,
       SharedImageInfo(format, size, color_space, surface_origin, alpha_type,
@@ -99,6 +109,106 @@ class GLErrorOnAccessTestImageBacking : public TestImageBacking {
         manager, this, tracker,
         TestImageBacking::ProduceGLTexturePassthrough(manager, tracker));
   }
+};
+
+// Representation whose outer container reports cleared while its underlying
+// GL texture backing remains uncleared until first access syncs it.
+class DeferredSyncPassthroughRepresentation
+    : public GLTexturePassthroughImageRepresentation {
+ public:
+  DeferredSyncPassthroughRepresentation(
+      SharedImageManager* manager,
+      SharedImageBacking* backing,
+      MemoryTypeTracker* tracker,
+      std::unique_ptr<GLTexturePassthroughImageRepresentation> inner)
+      : GLTexturePassthroughImageRepresentation(manager, backing, tracker),
+        inner_(std::move(inner)) {}
+
+  const scoped_refptr<TexturePassthrough>& GetTexturePassthrough(
+      size_t plane_index) override {
+    return inner_->GetTexturePassthrough(plane_index);
+  }
+  gfx::Rect ClearedRect() const override { return gfx::Rect(size()); }
+  bool IsBackingCleared() const override { return inner_->IsBackingCleared(); }
+  bool BeginAccess(GLenum mode) override {
+    inner_access_ = inner_->BeginScopedAccess(
+        mode, SharedImageRepresentation::AllowUnclearedAccess::kYes);
+    if (!inner_access_) {
+      return false;
+    }
+    inner_->SetCleared();
+    return true;
+  }
+  void EndAccess() override { inner_access_.reset(); }
+
+ private:
+  std::unique_ptr<GLTexturePassthroughImageRepresentation> inner_;
+  std::unique_ptr<GLTexturePassthroughImageRepresentation::ScopedAccess>
+      inner_access_;
+};
+
+class DeferredSyncTestImageBacking : public TestImageBacking {
+ public:
+  using TestImageBacking::TestImageBacking;
+
+ protected:
+  std::unique_ptr<GLTexturePassthroughImageRepresentation>
+  ProduceGLTexturePassthrough(SharedImageManager* manager,
+                              MemoryTypeTracker* tracker) override {
+    return std::make_unique<DeferredSyncPassthroughRepresentation>(
+        manager, this, tracker,
+        TestImageBacking::ProduceGLTexturePassthrough(manager, tracker));
+  }
+};
+
+class TestPassthroughBackingFactory : public SharedImageBackingFactory {
+ public:
+  TestPassthroughBackingFactory() : SharedImageBackingFactory(kUsageAll) {}
+
+  std::unique_ptr<SharedImageBacking> CreateSharedImage(
+      const Mailbox& mailbox,
+      const SharedImageInfo& si_info,
+      SurfaceHandle surface_handle,
+      bool is_thread_safe) override {
+    auto backing = AllocateTextureAndCreateSharedImage(
+        mailbox, si_info.format, si_info.size, si_info.color_space,
+        si_info.surface_origin, si_info.alpha_type, si_info.usage);
+    last_created_backing_ = backing.get();
+    return backing;
+  }
+  std::unique_ptr<SharedImageBacking> CreateSharedImage(
+      const Mailbox& mailbox,
+      const SharedImageInfo& si_info,
+      bool is_thread_safe,
+      base::span<const uint8_t> pixel_data) override {
+    return nullptr;
+  }
+  std::unique_ptr<SharedImageBacking> CreateSharedImage(
+      const Mailbox& mailbox,
+      const SharedImageInfo& si_info,
+      bool is_thread_safe,
+      gfx::GpuMemoryBufferHandle handle) override {
+    return nullptr;
+  }
+  bool IsSupported(SharedImageUsageSet usage,
+                   viz::SharedImageFormat format,
+                   const gfx::Size& size,
+                   bool thread_safe,
+                   gfx::GpuMemoryBufferType gmb_type,
+                   GrContextType gr_context_type,
+                   base::span<const uint8_t> pixel_data) override {
+    return true;
+  }
+  SharedImageBackingType GetBackingType() override {
+    return SharedImageBackingType::kTest;
+  }
+
+  TestImageBacking* TakeLastCreatedBacking() {
+    return std::exchange(last_created_backing_, nullptr);
+  }
+
+ private:
+  raw_ptr<TestImageBacking> last_created_backing_ = nullptr;
 };
 
 }  // namespace
@@ -171,14 +281,16 @@ TEST_F(GLES2DecoderPassthroughTest,
   shared_image.reset();
 }
 
-// A GL error raised during the lazy clear of a shared image must leave the
-// image uncleared, and the error must still be reported to the client.
+// When a representation's container is logically cleared (e.g. a compound
+// backing with shared memory) but its underlying GL texture backing is not yet
+// cleared, CreateAndTexStorage2DSharedImageCHROMIUM must synchronize and
+// initialize the underlying backing.
 TEST_F(GLES2DecoderPassthroughTest,
-       CreateAndTexStorage2DSharedImageCHROMIUMClearError) {
+       CreateAndTexStorage2DSharedImageCHROMIUMSyncsUnclearedBacking) {
   MemoryTypeTracker memory_tracker(nullptr);
   Mailbox mailbox = Mailbox::Generate();
   auto backing =
-      AllocateTextureAndCreateSharedImage<GLErrorOnAccessTestImageBacking>(
+      AllocateTextureAndCreateSharedImage<DeferredSyncTestImageBacking>(
           mailbox, viz::SinglePlaneFormat::kRGBA_8888, gfx::Size(10, 10),
           gfx::ColorSpace(), kTopLeft_GrSurfaceOrigin, kPremul_SkAlphaType,
           {SHARED_IMAGE_USAGE_GLES2_READ, SHARED_IMAGE_USAGE_GLES2_WRITE});
@@ -191,10 +303,252 @@ TEST_F(GLES2DecoderPassthroughTest,
       cmds::CreateAndTexStorage2DSharedImageINTERNALImmediate>();
   cmd.Init(kNewClientId, mailbox.name);
   EXPECT_EQ(error::kNoError, ExecuteImmediateCmd(cmd, sizeof(mailbox.name)));
-  EXPECT_EQ(GL_INVALID_ENUM, GetGLError());
-  EXPECT_FALSE(backing_ptr->IsCleared());
+  EXPECT_EQ(GL_NO_ERROR, GetGLError());
+  EXPECT_TRUE(backing_ptr->IsCleared());
 
   DoDeleteTexture(kNewClientId);
+  shared_image.reset();
+
+  // If read synchronization fails during EnsureClear, the underlying backing
+  // remains uncleared and the client ID must not map to its uninitialized
+  // service_id.
+  Mailbox failing_mailbox = Mailbox::Generate();
+  auto failing_backing =
+      AllocateTextureAndCreateSharedImage<DeferredSyncTestImageBacking>(
+          failing_mailbox, viz::SinglePlaneFormat::kRGBA_8888,
+          gfx::Size(10, 10), gfx::ColorSpace(), kTopLeft_GrSurfaceOrigin,
+          kPremul_SkAlphaType,
+          {SHARED_IMAGE_USAGE_GLES2_READ, SHARED_IMAGE_USAGE_GLES2_WRITE});
+  failing_backing->set_can_access(false);
+  GLuint failing_service_id = failing_backing->service_id();
+  TestImageBacking* failing_backing_ptr = failing_backing.get();
+  EXPECT_FALSE(failing_backing_ptr->IsCleared());
+  std::unique_ptr<SharedImageRepresentationFactoryRef> failing_shared_image =
+      GetSharedImageManager()->Register(std::move(failing_backing),
+                                        &memory_tracker);
+
+  cmd.Init(kNewClientId, failing_mailbox.name);
+  EXPECT_EQ(error::kNoError,
+            ExecuteImmediateCmd(cmd, sizeof(failing_mailbox.name)));
+  EXPECT_EQ(GL_INVALID_OPERATION, GetGLError());
+  EXPECT_EQ(GL_NO_ERROR, GetGLError());
+  EXPECT_FALSE(failing_backing_ptr->IsCleared());
+  uint32_t mapped_service_id = 0;
+  EXPECT_TRUE(GetPassthroughResources()->texture_id_map.GetServiceID(
+      kNewClientId, &mapped_service_id));
+  EXPECT_NE(mapped_service_id, failing_service_id);
+
+  DoDeleteTexture(kNewClientId);
+  failing_shared_image.reset();
+}
+
+// Friend of CompoundImageBacking, for access to its test-only factory.
+class GLES2DecoderPassthroughCompoundImageTest
+    : public GLES2DecoderPassthroughTest {
+ protected:
+  static std::unique_ptr<SharedImageBacking> CreateSharedMemoryCompoundBacking(
+      SharedImageBackingFactory* gpu_backing_factory,
+      scoped_refptr<SharedImageCopyManager> copy_manager,
+      const Mailbox& mailbox,
+      const SharedImageInfo& si_info,
+      gfx::BufferUsage buffer_usage) {
+    return CompoundImageBacking::CreateSharedMemoryForTesting(
+        gpu_backing_factory, std::move(copy_manager), mailbox, si_info,
+        buffer_usage);
+  }
+};
+
+// Importing a shared-memory-backed CompoundImageBacking into the passthrough
+// decoder must synchronize the lazily created GPU backing from shared memory
+// during CreateAndTexStorage2DSharedImageINTERNAL so the texture is initialized
+// even if the client does not call BeginSharedImageAccessDirectCHROMIUM.
+TEST_F(
+    GLES2DecoderPassthroughCompoundImageTest,
+    CreateAndTexStorage2DSharedImageCHROMIUMCompoundImageSynchronizesOnImport) {
+  MemoryTypeTracker memory_tracker(nullptr);
+  TestPassthroughBackingFactory test_factory;
+  auto copy_manager = base::MakeRefCounted<SharedImageCopyManager>();
+  copy_manager->AddStrategy(std::make_unique<CPUReadbackUploadCopyStrategy>());
+
+  Mailbox mailbox = Mailbox::Generate();
+  SharedImageInfo si_info(
+      viz::SinglePlaneFormat::kRGBA_8888, gfx::Size(10, 10), gfx::ColorSpace(),
+      kTopLeft_GrSurfaceOrigin, kPremul_SkAlphaType,
+      {SHARED_IMAGE_USAGE_GLES2_READ, SHARED_IMAGE_USAGE_GLES2_WRITE},
+      "TestLabel");
+  auto compound_backing = CreateSharedMemoryCompoundBacking(
+      &test_factory, std::move(copy_manager), mailbox, si_info,
+      gfx::BufferUsage::SCANOUT_CPU_READ_WRITE);
+  ASSERT_TRUE(compound_backing);
+  EXPECT_TRUE(compound_backing->IsCleared());
+
+  std::unique_ptr<SharedImageRepresentationFactoryRef> shared_image =
+      GetSharedImageManager()->Register(std::move(compound_backing),
+                                        &memory_tracker);
+
+  auto& cmd = *GetImmediateAs<
+      cmds::CreateAndTexStorage2DSharedImageINTERNALImmediate>();
+  cmd.Init(kNewClientId, mailbox.name);
+  EXPECT_EQ(error::kNoError, ExecuteImmediateCmd(cmd, sizeof(mailbox.name)));
+  EXPECT_EQ(GL_NO_ERROR, GetGLError());
+
+  TestImageBacking* gpu_backing = test_factory.TakeLastCreatedBacking();
+  ASSERT_TRUE(gpu_backing);
+  EXPECT_TRUE(gpu_backing->GetUploadFromMemoryCalledAndReset());
+  EXPECT_TRUE(gpu_backing->IsCleared());
+
+  DoDeleteTexture(kNewClientId);
+  shared_image.reset();
+}
+
+// A GL error raised during the lazy clear of a shared image must leave the
+// image uncleared, must not bind the uncleared texture to the client ID, and
+// must report both the clear error and GL_INVALID_OPERATION to the client.
+TEST_F(GLES2DecoderPassthroughTest,
+       CreateAndTexStorage2DSharedImageCHROMIUMClearError) {
+  MemoryTypeTracker memory_tracker(nullptr);
+  Mailbox mailbox = Mailbox::Generate();
+  auto backing =
+      AllocateTextureAndCreateSharedImage<GLErrorOnAccessTestImageBacking>(
+          mailbox, viz::SinglePlaneFormat::kRGBA_8888, gfx::Size(10, 10),
+          gfx::ColorSpace(), kTopLeft_GrSurfaceOrigin, kPremul_SkAlphaType,
+          {SHARED_IMAGE_USAGE_GLES2_READ, SHARED_IMAGE_USAGE_GLES2_WRITE});
+  GLuint service_id = backing->service_id();
+  TestImageBacking* backing_ptr = backing.get();
+  EXPECT_FALSE(backing_ptr->IsCleared());
+  std::unique_ptr<SharedImageRepresentationFactoryRef> shared_image =
+      GetSharedImageManager()->Register(std::move(backing), &memory_tracker);
+
+  auto& cmd = *GetImmediateAs<
+      cmds::CreateAndTexStorage2DSharedImageINTERNALImmediate>();
+  cmd.Init(kNewClientId, mailbox.name);
+  EXPECT_EQ(error::kNoError, ExecuteImmediateCmd(cmd, sizeof(mailbox.name)));
+  EXPECT_EQ(GL_INVALID_ENUM, GetGLError());
+  EXPECT_EQ(GL_INVALID_OPERATION, GetGLError());
+  EXPECT_EQ(GL_NO_ERROR, GetGLError());
+  EXPECT_FALSE(backing_ptr->IsCleared());
+
+  // The client ID should be mapped to a placeholder texture, not the uncleared
+  // shared image.
+  uint32_t found_service_id = 0;
+  EXPECT_TRUE(GetPassthroughResources()->texture_id_map.GetServiceID(
+      kNewClientId, &found_service_id));
+  EXPECT_NE(0u, found_service_id);
+  EXPECT_NE(service_id, found_service_id);
+  scoped_refptr<TexturePassthrough> found_texture_passthrough;
+  EXPECT_FALSE(GetPassthroughResources()->texture_object_map.GetServiceID(
+      kNewClientId, &found_texture_passthrough));
+  EXPECT_EQ(0u, GetPassthroughResources()->texture_shared_image_map.count(
+                    kNewClientId));
+  EXPECT_FALSE(
+      GetPassthroughResources()->shared_image_client_ids_by_service_id.contains(
+          service_id));
+
+  DoDeleteTexture(kNewClientId);
+  shared_image.reset();
+}
+
+class GLES3WebGLDecoderPassthroughTest
+    : public GLES2DecoderPassthroughTestBase {
+ public:
+  GLES3WebGLDecoderPassthroughTest()
+      : GLES2DecoderPassthroughTestBase(CONTEXT_TYPE_WEBGL2) {}
+};
+
+// In a WebGL2 context where GL_RGBA16F is not color-renderable until
+// GL_EXT_color_buffer_float is enabled, the lazy clear of an uncleared
+// half-float shared image fails with an incomplete framebuffer. The import
+// must fail with GL_INVALID_OPERATION and leave a placeholder texture instead
+// of exposing the uncleared shared image; once the extension is enabled (or if
+// the shared image is already cleared), the import succeeds.
+TEST_F(GLES3WebGLDecoderPassthroughTest,
+       CreateAndTexStorage2DSharedImageCHROMIUMHalfFloatRequiresRenderableExt) {
+  MemoryTypeTracker memory_tracker(nullptr);
+  Mailbox mailbox = Mailbox::Generate();
+  auto backing = AllocateTextureAndCreateSharedImage(
+      mailbox, viz::SinglePlaneFormat::kRGBA_F16, gfx::Size(10, 10),
+      gfx::ColorSpace(), kTopLeft_GrSurfaceOrigin, kPremul_SkAlphaType,
+      {SHARED_IMAGE_USAGE_GLES2_READ, SHARED_IMAGE_USAGE_GLES2_WRITE},
+      /*use_immutable_storage=*/true);
+  GLuint service_id = backing->service_id();
+  TestImageBacking* backing_ptr = backing.get();
+  EXPECT_FALSE(backing_ptr->IsCleared());
+  std::unique_ptr<SharedImageRepresentationFactoryRef> shared_image =
+      GetSharedImageManager()->Register(std::move(backing), &memory_tracker);
+
+  // Without GL_EXT_color_buffer_float, the FBO attachment is incomplete and the
+  // lazy clear cannot run.
+  {
+    auto& cmd = *GetImmediateAs<
+        cmds::CreateAndTexStorage2DSharedImageINTERNALImmediate>();
+    cmd.Init(kNewClientId, mailbox.name);
+    EXPECT_EQ(error::kNoError, ExecuteImmediateCmd(cmd, sizeof(mailbox.name)));
+    EXPECT_EQ(GL_INVALID_OPERATION, GetGLError());
+    EXPECT_EQ(GL_NO_ERROR, GetGLError());
+    EXPECT_FALSE(backing_ptr->IsCleared());
+
+    uint32_t found_service_id = 0;
+    EXPECT_TRUE(GetPassthroughResources()->texture_id_map.GetServiceID(
+        kNewClientId, &found_service_id));
+    EXPECT_NE(0u, found_service_id);
+    EXPECT_NE(service_id, found_service_id);
+    scoped_refptr<TexturePassthrough> found_texture_passthrough;
+    EXPECT_FALSE(GetPassthroughResources()->texture_object_map.GetServiceID(
+        kNewClientId, &found_texture_passthrough));
+    EXPECT_EQ(0u, GetPassthroughResources()->texture_shared_image_map.count(
+                      kNewClientId));
+    EXPECT_FALSE(
+        GetPassthroughResources()
+            ->shared_image_client_ids_by_service_id.contains(service_id));
+    DoDeleteTexture(kNewClientId);
+  }
+
+  // A pre-cleared half-float shared image does not need to be rendered to on
+  // import and succeeds without the extension.
+  {
+    Mailbox cleared_mailbox = Mailbox::Generate();
+    auto cleared_backing = AllocateTextureAndCreateSharedImage(
+        cleared_mailbox, viz::SinglePlaneFormat::kRGBA_F16, gfx::Size(10, 10),
+        gfx::ColorSpace(), kTopLeft_GrSurfaceOrigin, kPremul_SkAlphaType,
+        {SHARED_IMAGE_USAGE_GLES2_READ}, /*use_immutable_storage=*/true);
+    cleared_backing->SetCleared();
+    GLuint cleared_service_id = cleared_backing->service_id();
+    std::unique_ptr<SharedImageRepresentationFactoryRef> cleared_shared_image =
+        GetSharedImageManager()->Register(std::move(cleared_backing),
+                                          &memory_tracker);
+
+    auto& cmd = *GetImmediateAs<
+        cmds::CreateAndTexStorage2DSharedImageINTERNALImmediate>();
+    cmd.Init(kNewClientId, cleared_mailbox.name);
+    EXPECT_EQ(error::kNoError,
+              ExecuteImmediateCmd(cmd, sizeof(cleared_mailbox.name)));
+    EXPECT_EQ(GL_NO_ERROR, GetGLError());
+    uint32_t found_service_id = 0;
+    EXPECT_TRUE(GetPassthroughResources()->texture_id_map.GetServiceID(
+        kNewClientId, &found_service_id));
+    EXPECT_EQ(cleared_service_id, found_service_id);
+    DoDeleteTexture(kNewClientId);
+  }
+
+  // After enabling GL_EXT_color_buffer_float, importing the uncleared
+  // half-float shared image clears it and succeeds.
+  DoRequestExtension("GL_EXT_color_buffer_float");
+  EXPECT_EQ(GL_NO_ERROR, GetGLError());
+  {
+    auto& cmd = *GetImmediateAs<
+        cmds::CreateAndTexStorage2DSharedImageINTERNALImmediate>();
+    cmd.Init(kNewClientId, mailbox.name);
+    EXPECT_EQ(error::kNoError, ExecuteImmediateCmd(cmd, sizeof(mailbox.name)));
+    EXPECT_EQ(GL_NO_ERROR, GetGLError());
+    EXPECT_TRUE(backing_ptr->IsCleared());
+
+    uint32_t found_service_id = 0;
+    EXPECT_TRUE(GetPassthroughResources()->texture_id_map.GetServiceID(
+        kNewClientId, &found_service_id));
+    EXPECT_EQ(service_id, found_service_id);
+    DoDeleteTexture(kNewClientId);
+  }
+
   shared_image.reset();
 }
 
@@ -327,7 +681,8 @@ TEST_F(GLES2DecoderPassthroughTest,
 
 TEST_F(GLES2DecoderPassthroughTest,
        BeginSharedImageAccessDirectCHROMIUMCantBeginAccess) {
-  // Create a shared image.
+  // Create a pre-cleared shared image so CreateAndTexStorage2DSharedImage
+  // does not need to begin access to clear it.
   MemoryTypeTracker memory_tracker(nullptr);
   Mailbox mailbox = Mailbox::Generate();
   auto format = viz::SinglePlaneFormat::kRGBA_8888;
@@ -335,6 +690,7 @@ TEST_F(GLES2DecoderPassthroughTest,
       mailbox, format, gfx::Size(10, 10), gfx::ColorSpace(),
       kTopLeft_GrSurfaceOrigin, kPremul_SkAlphaType,
       {SHARED_IMAGE_USAGE_GLES2_READ});
+  shared_image_backing->SetCleared();
   // Set the shared image to fail BeginAccess.
   shared_image_backing->set_can_access(false);
   std::unique_ptr<SharedImageRepresentationFactoryRef> shared_image =
@@ -353,6 +709,90 @@ TEST_F(GLES2DecoderPassthroughTest,
   read_access_cmd.Init(kNewClientId, GL_SHARED_IMAGE_ACCESS_MODE_READ_CHROMIUM);
   EXPECT_EQ(error::kNoError, ExecuteCmd(read_access_cmd));
   EXPECT_EQ(GL_INVALID_OPERATION, GetGLError());
+
+  // Cleanup
+  DoDeleteTexture(kNewClientId);
+  shared_image.reset();
+}
+
+TEST_F(GLES2DecoderPassthroughTest,
+       CreateAndTexStorage2DSharedImageCHROMIUMCantClearUncleared) {
+  // Create an uncleared shared image that fails BeginAccess during the lazy
+  // clear in CreateAndTexStorage2DSharedImage.
+  MemoryTypeTracker memory_tracker(nullptr);
+  Mailbox mailbox = Mailbox::Generate();
+  auto format = viz::SinglePlaneFormat::kRGBA_8888;
+  auto shared_image_backing = AllocateTextureAndCreateSharedImage(
+      mailbox, format, gfx::Size(10, 10), gfx::ColorSpace(),
+      kTopLeft_GrSurfaceOrigin, kPremul_SkAlphaType,
+      {SHARED_IMAGE_USAGE_GLES2_READ});
+  GLuint service_id = shared_image_backing->service_id();
+  TestImageBacking* backing_ptr = shared_image_backing.get();
+  shared_image_backing->set_can_access(false);
+  std::unique_ptr<SharedImageRepresentationFactoryRef> shared_image =
+      GetSharedImageManager()->Register(std::move(shared_image_backing),
+                                        &memory_tracker);
+
+  auto& cmd = *GetImmediateAs<
+      cmds::CreateAndTexStorage2DSharedImageINTERNALImmediate>();
+  cmd.Init(kNewClientId, mailbox.name);
+  EXPECT_EQ(error::kNoError, ExecuteImmediateCmd(cmd, sizeof(mailbox.name)));
+  EXPECT_EQ(GL_INVALID_OPERATION, GetGLError());
+  EXPECT_FALSE(backing_ptr->IsCleared());
+
+  // The client ID should be mapped to a placeholder texture, not the uncleared
+  // shared image.
+  uint32_t found_service_id = 0;
+  EXPECT_TRUE(GetPassthroughResources()->texture_id_map.GetServiceID(
+      kNewClientId, &found_service_id));
+  EXPECT_NE(0u, found_service_id);
+  EXPECT_NE(service_id, found_service_id);
+  scoped_refptr<TexturePassthrough> found_texture_passthrough;
+  EXPECT_FALSE(GetPassthroughResources()->texture_object_map.GetServiceID(
+      kNewClientId, &found_texture_passthrough));
+  EXPECT_EQ(0u, GetPassthroughResources()->texture_shared_image_map.count(
+                    kNewClientId));
+  EXPECT_FALSE(
+      GetPassthroughResources()->shared_image_client_ids_by_service_id.contains(
+          service_id));
+
+  // Cleanup
+  DoDeleteTexture(kNewClientId);
+  shared_image.reset();
+}
+
+TEST_F(GLES2DecoderPassthroughTest,
+       CreateAndTexStorage2DSharedImageCHROMIUMCantClearUnclearedKillSwitch) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndDisableFeature(kRejectUnclearedSharedImageOnClearFailure);
+
+  MemoryTypeTracker memory_tracker(nullptr);
+  Mailbox mailbox = Mailbox::Generate();
+  auto format = viz::SinglePlaneFormat::kRGBA_8888;
+  auto shared_image_backing = AllocateTextureAndCreateSharedImage(
+      mailbox, format, gfx::Size(10, 10), gfx::ColorSpace(),
+      kTopLeft_GrSurfaceOrigin, kPremul_SkAlphaType,
+      {SHARED_IMAGE_USAGE_GLES2_READ});
+  GLuint service_id = shared_image_backing->service_id();
+  TestImageBacking* backing_ptr = shared_image_backing.get();
+  shared_image_backing->set_can_access(false);
+  std::unique_ptr<SharedImageRepresentationFactoryRef> shared_image =
+      GetSharedImageManager()->Register(std::move(shared_image_backing),
+                                        &memory_tracker);
+
+  auto& cmd = *GetImmediateAs<
+      cmds::CreateAndTexStorage2DSharedImageINTERNALImmediate>();
+  cmd.Init(kNewClientId, mailbox.name);
+  EXPECT_EQ(error::kNoError, ExecuteImmediateCmd(cmd, sizeof(mailbox.name)));
+  EXPECT_EQ(GL_NO_ERROR, GetGLError());
+  EXPECT_FALSE(backing_ptr->IsCleared());
+
+  uint32_t found_service_id = 0;
+  EXPECT_TRUE(GetPassthroughResources()->texture_id_map.GetServiceID(
+      kNewClientId, &found_service_id));
+  EXPECT_EQ(service_id, found_service_id);
+  EXPECT_EQ(1u, GetPassthroughResources()->texture_shared_image_map.count(
+                    kNewClientId));
 
   // Cleanup
   DoDeleteTexture(kNewClientId);

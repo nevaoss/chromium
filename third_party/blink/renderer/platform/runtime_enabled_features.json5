@@ -434,6 +434,12 @@
       name: "AIPageContentPaidContentAnnotation",
       status: "stable"
     },
+    // Do not force content-visibility: auto display locks during AIPageContent
+    // extraction, skipping locked off-screen content-visibility: auto subtrees.
+    {
+      name: "AIPageContentSkipContentVisibilityAuto",
+      status: "stable",
+    },
     // Let fixed wrappers with pointer-events: none use normal APC container
     // skipping instead of preserving them automatically.
     {
@@ -1651,6 +1657,11 @@
       status: "experimental",
     },
     {
+      name: "CSSAnimationNavigationBehavior",
+      depends_on: ["NavigateEventDeferCrossDocumentCommit"],
+      status: "experimental",
+    },
+    {
       // https://drafts.csswg.org/css-values-5/#early-resolution
       name: "CSSArgumentGrammar",
       status: "test",
@@ -1784,6 +1795,12 @@
       // Unprefixed cross-fade() (in addition to the existing -webkit-cross-fade()).
       // https://drafts.csswg.org/css-images-4/#cross-fade-function
       name: "CSSCrossFade",
+      status: "experimental",
+    },
+    {
+      // Custom Highlight API Extensions.
+      // https://issues.chromium.org/issues/579833788
+      name: "CSSCustomHighlightExtensions",
       status: "experimental",
     },
     {
@@ -2108,12 +2125,6 @@
       status: "stable",
     },
     {
-      // https://drafts.csswg.org/css-ruby/#ruby-overhang
-      // ChromeStatus: https://chromestatus.com/feature/6560118298771456
-      name: "CSSRubyOverhang",
-      status: "stable",
-    },
-    {
       name: "CSSSafePrintableInset",
       status: "stable",
     },
@@ -2414,7 +2425,6 @@
     {
       name: "DeclarativeFragment",
       status: "experimental",
-      depends_on: ["DocumentPatching"],
     },
     {
       name: "DeclarativePerformanceObserver",
@@ -2687,12 +2697,6 @@
       name: "DocumentOpenSandboxInheritanceRemoval",
       status: "stable",
       copied_from_base_feature_if: "overridden",
-    },
-    // https://chromestatus.com/feature/5111042975465472
-    // <template patchfor> etc.
-    {
-      name: "DocumentPatching",
-      status: "stable",
     },
     {
       name: "DocumentPictureInPictureAPI",
@@ -3930,7 +3934,7 @@
       // Support for https://www.w3.org/TR/IFT/. Tracked at
       // https://chromestatus.com/feature/5135917565214720.
       name: "IncrementalFontTransfer",
-      status: "test",
+      status: "experimental",
     },
     {
       name: "InertElementNonEditable",
@@ -4157,6 +4161,10 @@
     },
     {
       name: "LayoutOOFCollectInlinesFix",
+      status: "stable",
+    },
+    {
+      name: "LayoutSegmentationFastPathForLatinAndPunctuation",
       status: "stable",
     },
     {
@@ -4549,6 +4557,14 @@
       name: "ModifyParagraphCrossEditingoundary",
       status: "stable",
     },
+    // Enables <link rel="stylesheet" import="..."> where the "import"
+    // attribute's value is resolved as a module specifier and fetched as
+    // a CSS module.
+    // https://crbug.com/448174611
+    {
+      name: "ModuleLinkStyleSheet",
+      status: "experimental",
+    },
     // Stops caching failed module fetches (network error, non-ok status, or
     // MIME type mismatch), so a later import re-fetches instead of reusing the
     // failure.
@@ -4582,6 +4598,11 @@
       status: "test",
       base_feature: "none",
       custom_enable_check: "CanEnableMojoJSTest",
+    },
+    // Web Monetization. https://webmonetization.org/specification/
+    {
+      name: "Monetization",
+      status: "test",
     },
     // Optimization for monospace text.
     {
@@ -5436,6 +5457,12 @@
       status: "stable",
     },
     {
+      // Enables the <rangegroup> element, which combines descendant range
+      // inputs on a shared track while preserving each input's semantics.
+      // https://open-ui.org/components/enhanced-range-input.explainer/
+      name: "RangeGroup",
+    },
+    {
       name: "RasterInducingScroll",
       status: "stable",
     },
@@ -5476,6 +5503,8 @@
       // Enables caret visibility and keyboard selection/navigation for
       // readonly text controls (input and textarea).
       // https://issues.chromium.org/issues/40801366
+      // Behavior changed to exclude disabled text controls, which should not
+      // show a caret: https://issues.chromium.org/issues/581932200
       name: "ReadOnlyTextControlSelection",
       status: "stable",
     },
@@ -5768,6 +5797,14 @@
     // Spec: https://w3c.github.io/webrtc-svc/
     {
       name: "RTCSvcScalabilityMode",
+      status: "stable",
+    },
+    {
+      // Allows a soft wrap after a preserved space (e.g. `white-space:
+      // pre-wrap`) that is followed by a <ruby>, by ignoring the bidi
+      // controls of ruby columns when checking break opportunities.
+      // https://crbug.com/580840306
+      name: "RubySoftWrapAfterPreservedSpace",
       status: "stable",
     },
     {

@@ -281,6 +281,7 @@ class WaylandWindow : public PlatformWindow,
     bool is_activated = false;
     bool is_minimized = false;
     bool is_suspended = false;
+    bool is_resizing = false;
     WindowTiledEdges tiled_edges;
 
     // Dumps the values of the states into a string.
@@ -307,6 +308,7 @@ class WaylandWindow : public PlatformWindow,
   // and sends the appropriate acks back to the wayland server.
   virtual void OnSequencePoint(int64_t seq) = 0;
 
+<<<<<<< HEAD
   ///@name IS_NEVA_APPRUNTIME
   ///@{
   virtual void HandleActivationChanged(bool is_activated);
@@ -322,6 +324,10 @@ class WaylandWindow : public PlatformWindow,
                        bool allowed_cursor_overriding) override;
   void OnInputPanelVisibilityChanged(bool state) override;
   ///@}
+=======
+  // Called after `root_surface_` commits a frame for `seq`.
+  virtual void OnFrameCommitted(int64_t seq) {}
+>>>>>>> 159.0.8154.0~1
 
   // Called by shell surfaces to indicate that this window can start submitting
   // frames. Updating state based on configure is handled separately to this.
@@ -339,7 +345,12 @@ class WaylandWindow : public PlatformWindow,
 
   // Returns the size of the root surface in Wayland DIP (i.e. not scaled by
   // `ui_scale`) for `state`: its window geometry plus decoration insets.
-  virtual gfx::Size GetSurfaceSizeInWaylandDIP(
+  gfx::Size GetSurfaceSizeInWaylandDIP(
+      const PlatformWindowDelegate::State& state) const;
+
+  // Returns the origin of the window geometry in Wayland DIP for `state`, i.e.
+  // the top-left decoration insets scaled by `ui_scale`.
+  gfx::Point GetWindowGeometryOriginInWaylandDIP(
       const PlatformWindowDelegate::State& state) const;
 
   // Tells if the surface has already been configured. This will be true after
@@ -473,10 +484,9 @@ class WaylandWindow : public PlatformWindow,
   // Convert between the window geometry size in Wayland DIP (see
   // `PlatformWindowDelegate::State::geometry_size_dip`) and the size of
   // `bounds_dip` in UI DIP, which includes decoration insets.
-  virtual gfx::Size GeometrySizeToBoundsSizeDIP(
-      const gfx::Size& geometry_size_dip,
-      PlatformWindowState window_state,
-      float ui_scale) const;
+  gfx::Size GeometrySizeToBoundsSizeDIP(const gfx::Size& geometry_size_dip,
+                                        PlatformWindowState window_state,
+                                        float ui_scale) const;
   gfx::Size BoundsSizeToGeometrySizeDIP(const gfx::Size& bounds_size_dip,
                                         PlatformWindowState window_state,
                                         float ui_scale) const;
@@ -552,6 +562,14 @@ class WaylandWindow : public PlatformWindow,
   // When surface roles are destroyed with in-flight requests, these serials
   // become invalid. Clear them so we do not get "wrong configure serial" error.
   void ClearInFlightRequestsSerial();
+
+  // Notifies subclasses after a state request has been applied and assigned its
+  // `viz_seq`, before any immediate sequence-point latching runs.
+  virtual void OnStateRequestApplied(
+      const PlatformWindowDelegate::State& old_state,
+      const PlatformWindowDelegate::State& new_state,
+      int64_t viz_seq,
+      bool from_client) {}
 
   // PendingConfigureState describes the content of a configure sent from the
   // wayland server.
@@ -633,6 +651,10 @@ class WaylandWindow : public PlatformWindow,
 
     // Whether this request has been applied.
     bool applied = false;
+
+    // True if this request originated from the client rather than a server
+    // configure event.
+    bool from_client = false;
   };
 
   // Latches the given request. This must be called after the frame

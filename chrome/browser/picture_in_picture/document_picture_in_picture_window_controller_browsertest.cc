@@ -910,6 +910,28 @@ IN_PROC_BROWSER_TEST_F(DocumentPictureInPictureWindowControllerBrowserTest,
             pip_frame_view->browser_widget()->IsMenuRunnerRunningForTesting());
 }
 
+class DocumentPictureInPictureWindowControllerStandaloneTest
+    : public DocumentPictureInPictureWindowControllerBrowserTest {
+ protected:
+  bool UseStandaloneDocumentPip() const override { return true; }
+};
+
+// Standalone counterpart of ContextMenuIsDisabled, which needs a BrowserWidget.
+// Checks controller installation only, without simulating a native caption
+// click.
+IN_PROC_BROWSER_TEST_F(DocumentPictureInPictureWindowControllerStandaloneTest,
+                       ContextMenuIsDisabled) {
+  LoadTabAndEnterPictureInPicture(browser());
+  auto* pip_web_contents = window_controller()->GetChildWebContents();
+  ASSERT_NE(nullptr, pip_web_contents);
+  WaitForPageLoad(pip_web_contents);
+
+  auto* host = DocumentPipHost::FromChildWebContents(pip_web_contents);
+  ASSERT_TRUE(host);
+  views::View* const contents_view = host->GetWidget()->GetContentsView();
+  ASSERT_TRUE(contents_view->context_menu_controller());
+}
+
 IN_PROC_BROWSER_TEST_P(DocumentPictureInPictureWindowControllerFrameViewTest,
                        WindowClosesEvenIfDisconnectedFromWindowManager) {
   // Rarely, `PictureInPictureWindowManager` fails to close the PiP window.
@@ -1023,7 +1045,7 @@ IN_PROC_BROWSER_TEST_P(DocumentPictureInPictureWindowControllerFrameViewTest,
 #if BUILDFLAG(IS_CHROMEOS)
 // Verify that it is possible to resize a document picture in picture window
 // using the resize outside bound in ChromeOS ASH.
-IN_PROC_BROWSER_TEST_F(DocumentPictureInPictureWindowControllerBrowserTest,
+IN_PROC_BROWSER_TEST_P(DocumentPictureInPictureWindowControllerBackendTest,
                        CanResizeUsingOutsideBounds) {
   // Attempt to create a Document PiP window with the minimum window size.
   LoadTabAndEnterPictureInPicture(
@@ -1033,9 +1055,10 @@ IN_PROC_BROWSER_TEST_F(DocumentPictureInPictureWindowControllerBrowserTest,
   WaitForPageLoad(pip_web_contents);
 
   // Get a point within the resize outside bounds.
-  auto* browser_view = static_cast<BrowserView*>(
-      BrowserWindow::FindBrowserWindowWithWebContents(pip_web_contents));
-  const auto left_center_point = browser_view->GetBounds().left_center();
+  views::Widget* pip_widget = GetPipWidget();
+  ASSERT_TRUE(pip_widget);
+  const auto left_center_point =
+      pip_widget->GetWindowBoundsInScreen().left_center();
   const auto resize_outside_bound_point =
       gfx::Point(left_center_point.x() - chromeos::kResizeInsideBoundsSize -
                      chromeos::kResizeOutsideBoundsSize / 2,
@@ -1043,7 +1066,7 @@ IN_PROC_BROWSER_TEST_F(DocumentPictureInPictureWindowControllerBrowserTest,
 
   // Perform a click on the left resize outside bound, followed by a drag to the
   // left.
-  aura::Window* window = browser_view->GetNativeWindow();
+  aura::Window* window = pip_widget->GetNativeWindow();
   const auto initial_window_size = window->GetBoundsInScreen().size();
   ui::test::EventGenerator event_generator(window->GetRootWindow());
   event_generator.set_current_screen_location(resize_outside_bound_point);
@@ -1272,18 +1295,21 @@ IN_PROC_BROWSER_TEST_P(DocumentPictureInPictureWindowControllerBackendTest,
 
 IN_PROC_BROWSER_TEST_P(DocumentPictureInPictureWindowControllerBackendTest,
                        MatchMediaQuery) {
-  LoadTabAndEnterPictureInPicture(browser());
-  auto* opener_web_contents = window_controller()->GetWebContents();
-  auto* web_contents = window_controller()->GetChildWebContents();
+  ASSERT_TRUE(ui_test_utils::NavigateToURL(
+      browser(), chrome_test_utils::GetTestUrl(
+                     base::FilePath(base::FilePath::kCurrentDirectory),
+                     base::FilePath(kPictureInPictureDocumentPipPage))));
+  auto* opener_web_contents =
+      browser()->GetTabStripModel()->GetActiveWebContents();
   ASSERT_TRUE(opener_web_contents);
-  ASSERT_TRUE(web_contents);
-
-  std::string match_media_picture_in_picture =
-      "window.matchMedia('(display-mode: picture-in-picture)').matches;";
-  ASSERT_FALSE(EvalJs(opener_web_contents, match_media_picture_in_picture)
-                   .ExtractBool());
-  ASSERT_TRUE(
-      EvalJs(web_contents, match_media_picture_in_picture).ExtractBool());
+  // The display mode must be correct as soon as requestWindow() resolves.
+  ASSERT_EQ(true, EvalJs(opener_web_contents, R"(
+    (async () => {
+      const pipWindow = await documentPictureInPicture.requestWindow(
+          {width: 400, height: 300});
+      return pipWindow.matchMedia('(display-mode: picture-in-picture)').matches;
+    })()
+  )"));
 }
 
 // Make sure that inner bounds of document PiP windows match the requested size.
@@ -1305,7 +1331,7 @@ IN_PROC_BROWSER_TEST_P(
 // When `window.open()` is called from a picture-in-picture window, it must lose
 // focus to the newly opened window to prevent multiple popunders from opening
 // when a user types multiple keys in a picture-in-picture window.
-IN_PROC_BROWSER_TEST_F(DocumentPictureInPictureWindowControllerBrowserTest,
+IN_PROC_BROWSER_TEST_P(DocumentPictureInPictureWindowControllerBackendTest,
                        WindowOpenLosesFocus) {
   LoadTabAndEnterPictureInPicture(browser());
   auto* web_contents = window_controller()->GetChildWebContents();

@@ -378,20 +378,8 @@
     <message name="IDS_SETTINGS_SIDE_PANEL_ALIGNMENT_GLIC" desc="Label for configuring Gemini side panel alignment.">
       Gemini
     </message>
-    <message name="IDS_SETTINGS_SIDE_PANEL_ALIGNMENT_CONTEXTUAL_TASKS" desc="Label for configuring Google Search AI Mode side panel alignment.">
-      Google Search AI Mode
-    </message>
     <message name="IDS_SETTINGS_SIDE_PANEL_ALIGNMENT_CONTEXTUAL_TASKS_GOOGLE_SEARCH" desc="Label for configuring Google Search side panel alignment.">
       Google Search
-    </message>
-    <message name="IDS_SETTINGS_SIDE_PANEL_ALIGNMENT_CONTEXTUAL_TASKS_SIDE_PANEL" desc="Label for configuring Google Search side panel alignment.">
-      Google Search side panel
-    </message>
-    <message name="IDS_SETTINGS_SIDE_PANEL_ALIGNMENT_CONTEXTUAL_TASKS_IN_SIDE_PANEL" desc="Label for configuring Google Search side panel alignment.">
-      Google Search in side panel
-    </message>
-    <message name="IDS_SETTINGS_SIDE_PANEL_ALIGNMENT_CONTEXTUAL_TASKS_PANEL" desc="Label for configuring Google Search side panel alignment.">
-      Google Search panel
     </message>
     <message name="IDS_SETTINGS_SIDE_PANEL_ALIGNMENT_CHROME_PANELS" desc="Label for the default Chrome Panels alignment setting.">
       Chrome Panels
@@ -589,6 +577,21 @@
     </message>
     <message name="IDS_SETTINGS_RELATED_SERVICES_TITLE" desc="Title of the section allowing the user to access any related google services from the 'Your saved info' page.">
       Related Google services
+    </message>
+    <message name="IDS_SETTINGS_YOUR_SAVED_INFO_PASSWORD_MANAGER_SUBLABEL" desc="Sublabel for the Google Password Manager link row on the 'Your saved info' page.">
+      View in Google Password Manager
+    </message>
+    <message name="IDS_SETTINGS_YOUR_SAVED_INFO_PAYMENTS_SUBLABEL" desc="Sublabel for the Payments link row on the 'Your saved info' page.">
+      Credit and debit cards, IBANs, and loyalty cards
+    </message>
+    <message name="IDS_SETTINGS_YOUR_SAVED_INFO_CONTACT_INFO_SUBLABEL" desc="Sublabel for the Contact info link row on the 'Your saved info' page.">
+      Home, work, and more
+    </message>
+    <message name="IDS_SETTINGS_YOUR_SAVED_INFO_IDENTITY_DOCS_SUBLABEL" desc="Sublabel for the Identity docs link row on the 'Your saved info' page.">
+      IDs, passports, and driver’s licenses
+    </message>
+    <message name="IDS_SETTINGS_YOUR_SAVED_INFO_TRAVEL_SUBLABEL" desc="Sublabel for the Travel link row on the 'Your saved info' page.">
+      Flight info, known traveller and redress numbers, vehicles
     </message>
     <message name="IDS_PASSWORDS_PAGE_IMPORT_AUTHENTICATION_PROMPT_BIOMETRIC_SUFFIX" desc="Shown after 'Google Chrome is trying to ' (or in some languages, 'Google Chrome wants to ') in a dialog message. Text for the dialog box that prompts the user for the biometric authentication before replacing passwords during Import.">
       replace existing passwords
@@ -1656,11 +1659,6 @@
       {NUM_SITES, plural,
        =1 {Permissions removed from 1 site}
        other {Permissions removed from {NUM_SITES} sites}}
-    </message>
-    <message name="IDS_SETTINGS_SAFETY_CHECK_UNUSED_SITE_PERMISSIONS_SECONDARY_LABEL" desc="'Unused Site Permissions' shows unused websites for which permissions have been revoked. This label is the description of the module in the site settings page.">
-      {NUM_SITES, plural,
-       =1 {To protect your data, permissions were removed from a site you haven't visited recently}
-       other {To protect your data, permissions were removed from sites you haven't visited recently}}
     </message>
     <message name="IDS_SETTINGS_SAFETY_HUB_REVOKED_PERMISSIONS_SECONDARY_LABEL" desc="'Revoked Permissions' shows websites for which permissions have been revoked. This label is the description of the module in the site settings page.">
       {NUM_SITES, plural,
@@ -3645,6 +3643,19 @@
     <message name="IDS_SETTINGS_PASSPHRASE_RECOVER" desc="Message about how to recover from a lost passphrase.">
       If you forgot your passphrase or want to change this setting, <ph name="BEGIN_LINK">&lt;a href="$1" target=&quot;_blank&quot;&gt;<ex>&lt;a href="$1" target=&quot;_blank&quot;&gt;</ex></ph>reset sync<ph name="END_LINK">&lt;/a&gt;<ex>&lt;/a&gt;</ex></ph>.
     </message>
+    <!-- TODO(crbug.com/570417844): Remove translateable="false" once the strings are finalized. -->
+    <message name="IDS_SETTINGS_DEVICE_TAB_VISIBILITY_TITLE" translateable="false" desc="Title of the Device tab visibility setting row and subpage in Chrome Settings.">
+      Device tab visibility
+    </message>
+    <message name="IDS_SETTINGS_DEVICE_TAB_VISIBILITY_SUBLABEL" translateable="false" desc="Sublabel for the Device tab visibility setting row in Chrome Settings.">
+      Choose which device tabs appear in your tab list
+    </message>
+    <message name="IDS_SETTINGS_DEVICE_TAB_VISIBILITY_DESCRIPTION" translateable="false" desc="Description text on the Device tab visibility subpage in Chrome Settings, explaining how to choose which devices appear in the tab list and linking to Google Account device activity to remotely sign out of a device.">
+      Choose which devices appear in your tab list. To remotely sign out of a device, manage them <ph name="BEGIN_LINK">&lt;a href="$1" target=&quot;_blank&quot;&gt;<ex>&lt;a href="$1" target=&quot;_blank&quot;&gt;</ex></ph>here<ph name="END_LINK">&lt;/a&gt;<ex>&lt;/a&gt;</ex></ph>.
+    </message>
+    <message name="IDS_SETTINGS_DEVICE_TAB_VISIBILITY_NO_DEVICES" translateable="false" desc="Message shown on the Device tab visibility subpage when no synced devices are available.">
+      No synced devices found
+    </message>
     <message name="IDS_SETTINGS_PERSONALIZE_GOOGLE_SERVICES_TITLE" desc="Title of the personalize Google services section. When clicked, takes the user to the Google Activity Controls.">
       Control how your browsing history is used to personalize Search and more
     </message>
@@ -4169,11 +4180,6 @@
         =1 {Removed permissions for 1 site}
         other {Removed permissions for {NUM_SITES} sites}}
     </message>
-    <message name="IDS_SETTINGS_SAFETY_HUB_REVIEW_NOTIFICATION_PERMISSIONS_MENU_NOTIFICATION" desc="The review notification permissions module of Safety Hub marks sites that send a lot of notifications for review by the user. This label is for the notification in Chrome's three-dot menu indicating how many sites should be reviewed.">
-      {NUM_SITES, plural,
-        =1 {Found 1 site with lots of notifications}
-        other {Found {NUM_SITES} sites with lots of notifications}}
-    </message>
     <message name="IDS_SETTINGS_SAFETY_HUB_COMPROMISED_PASSWORDS_MENU_NOTIFICATION" desc="The password check module of Safety Hub warns users if there is any insecure credential. This label is for the notification in Chrome's three-dot menu indicating how many passwords are compromised.">
       {NUM_SITES, plural,
         =1 {Found 1 compromised password}
@@ -4198,12 +4204,6 @@
     </message>
     <message name="IDS_SETTINGS_SAFETY_HUB_EXTENSIONS_MODULE_LOWERCASE_NAME" desc="The entry point shown on the screenshot leads to Safety Check settings page (chrome://settings/safetyCheck) when at least on of the Safety Check modules have recommendations. The subheader of the entry point lists the modules with recommendations. This string is the lower case version (i.e. version that comes in the middle of the sentence) for the name of extensions module.">
       extensions
-    </message>
-    <message name="IDS_SETTINGS_SAFETY_HUB_NOTIFICATIONS_MODULE_UPPERCASE_NAME" desc="The entry point shown on the screenshot leads to Safety Check settings page (chrome://settings/safetyCheck) when at least on of the Safety Check modules have recommendations. The subheader of the entry point lists the modules with recommendations. This string is the upper case version (i.e. version that comes first in the sentence) for the name of notifications module.">
-      Notifications
-    </message>
-    <message name="IDS_SETTINGS_SAFETY_HUB_NOTIFICATIONS_MODULE_LOWERCASE_NAME" desc="The entry point shown on the screenshot leads to Safety Check settings page (chrome://settings/safetyCheck) when at least on of the Safety Check modules have recommendations. The subheader of the entry point lists the modules with recommendations. This string is the lower case version (i.e. version that comes in the middle of the sentence) for the name of notifications module.">
-      notifications
     </message>
     <message name="IDS_SETTINGS_SAFETY_HUB_PERMISSIONS_MODULE_UPPERCASE_NAME" desc="The entry point shown on the screenshot leads to Safety Check settings page (chrome://settings/safetyCheck) when at least on of the Safety Check modules have recommendations. The subheader of the entry point lists the modules with recommendations. This string is the upper case version (i.e. version that comes first in the sentence) for the name of permissions module.">
       Permissions
@@ -4347,9 +4347,6 @@
   </message>
   <message name="IDS_SETTINGS_SKILLS_GALLERY_LABEL" desc="Label for the link row that opens the Skills Gallery.">
     View and manage your skills
-  </message>
-  <message name="IDS_SETTINGS_SYNC_GO_TO_SKILLS_BUTTON" desc="Label for the button on the Sync page that redirects the user to the Skills settings page.">
-    Go to AI Innovations
   </message>
   <message name="IDS_SETTINGS_SKILLS_WHEN_ON_BULLET_ONE" desc="First bullet point under the 'When on' column in the Skills settings page.">
     Build your own or add from the skills library

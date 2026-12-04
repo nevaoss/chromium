@@ -200,7 +200,7 @@ class ManifestSilentUpdateCommandTest : public WebAppTest {
 
 TEST_F(ManifestSilentUpdateCommandTest, VerifyAppUpToDate) {
   SetupBasicInstallablePageState();
-  webapps::AppId app_id = test::InstallForWebContents(
+  test::InstallForWebContents(
       profile(), web_contents(),
       webapps::WebappInstallSource::OMNIBOX_INSTALL_ICON);
 
@@ -330,11 +330,12 @@ TEST_F(ManifestSilentUpdateCommandTest,
 
   ApplicationLocaleStorage* locale_storage =
       g_browser_process->GetFeatures()->application_locale_storage();
-  base::ScopedClosureRunner restore_locale(
-      base::BindOnce([](ApplicationLocaleStorage* storage,
-                        std::string locale) { storage->Set(locale); },
-                     locale_storage, locale_storage->Get()));
-  locale_storage->Set("en-US");
+  base::ScopedClosureRunner restore_locale(base::BindOnce(
+      [](ApplicationLocaleStorage* storage, base::i18n::LanguageTag locale) {
+        storage->SetTag(std::move(locale));
+      },
+      locale_storage, locale_storage->GetTag()));
+  locale_storage->SetTag(base::i18n::GetKnownLanguageTag("en-US"));
 
   // `manifest.icons` still contains the valid square icon from
   // SetupBasicInstallablePageState(), but the localized icons for the current
@@ -1559,8 +1560,7 @@ TEST_F(ManifestSilentUpdateCommandTest, NoIconToIcons) {
   web_app_install_info->display_mode = DisplayMode::kStandalone;
   web_app_install_info->user_display_mode = mojom::UserDisplayMode::kStandalone;
   web_app_install_info->is_generated_icon = true;
-  webapps::AppId app_id =
-      test::InstallWebApp(profile(), std::move(web_app_install_info));
+  test::InstallWebApp(profile(), std::move(web_app_install_info));
 
   SetupBasicInstallablePageState();
   ManifestSilentUpdateCheckResult result = RunManifestUpdateAndGetResult();
@@ -1573,8 +1573,7 @@ TEST_F(ManifestSilentUpdateCommandTest, OpenInBrowserTabUpdate) {
   web_app_install_info->title = u"A Basic Web App";
   web_app_install_info->display_mode = DisplayMode::kBrowser;
   web_app_install_info->user_display_mode = mojom::UserDisplayMode::kBrowser;
-  webapps::AppId app_id =
-      test::InstallWebApp(profile(), std::move(web_app_install_info));
+  test::InstallWebApp(profile(), std::move(web_app_install_info));
 
   SetupBasicInstallablePageState();
   ManifestSilentUpdateCheckResult result = RunManifestUpdateAndGetResult();
@@ -1782,7 +1781,7 @@ class ManifestSilentUpdateCommandExternalAppsTest
 
 TEST_P(ManifestSilentUpdateCommandExternalAppsTest, AppUpToDate) {
   SetupBasicInstallablePageState();
-  webapps::AppId app_id = InstallExternallyManagedAppFromSource();
+  InstallExternallyManagedAppFromSource();
 
   EXPECT_EQ(RunManifestUpdateAndGetResult(),
             ManifestSilentUpdateCheckResult::kAppUpToDate);
