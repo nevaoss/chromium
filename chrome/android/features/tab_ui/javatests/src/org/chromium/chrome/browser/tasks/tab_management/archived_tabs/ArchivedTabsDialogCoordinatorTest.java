@@ -53,7 +53,6 @@ import org.mockito.junit.MockitoRule;
 import org.chromium.base.ThreadUtils;
 import org.chromium.base.Token;
 import org.chromium.base.test.util.Batch;
-import org.chromium.base.test.util.CommandLineFlags;
 import org.chromium.base.test.util.CriteriaHelper;
 import org.chromium.base.test.util.DisableIf;
 import org.chromium.base.test.util.DisabledTest;
@@ -66,20 +65,19 @@ import org.chromium.chrome.R;
 import org.chromium.chrome.browser.ChromeTabbedActivity;
 import org.chromium.chrome.browser.app.tabmodel.ArchivedTabModelOrchestrator;
 import org.chromium.chrome.browser.flags.ChromeFeatureList;
-import org.chromium.chrome.browser.flags.ChromeSwitches;
 import org.chromium.chrome.browser.layouts.LayoutTestUtils;
 import org.chromium.chrome.browser.profiles.Profile;
 import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.chrome.browser.tab.TabArchiveSettings;
 import org.chromium.chrome.browser.tab.TabLaunchType;
 import org.chromium.chrome.browser.tab_group_sync.TabGroupSyncServiceFactory;
+import org.chromium.chrome.browser.tab_ui.undo_tab_close_snackbar.SavedTabGroupUndoBarController;
 import org.chromium.chrome.browser.tabmodel.TabClosureParams;
 import org.chromium.chrome.browser.tabmodel.TabCreator;
 import org.chromium.chrome.browser.tabmodel.TabModel;
 import org.chromium.chrome.browser.tasks.tab_management.TabListEditorTestingRobot;
 import org.chromium.chrome.browser.tasks.tab_management.TabUiTestHelper;
 import org.chromium.chrome.browser.ui.messages.snackbar.SnackbarManager;
-import org.chromium.chrome.browser.undo_tab_close_snackbar.SavedTabGroupUndoBarController;
 import org.chromium.chrome.test.ChromeJUnit4ClassRunner;
 import org.chromium.chrome.test.transit.ChromeTransitTestRules;
 import org.chromium.chrome.test.transit.FreshCtaTransitTestRule;
@@ -108,7 +106,6 @@ import java.util.List;
 /** End-to-end test for ArchivedTabsDialogCoordinator. */
 @RunWith(ChromeJUnit4ClassRunner.class)
 @Batch(Batch.PER_CLASS)
-@CommandLineFlags.Add({ChromeSwitches.DISABLE_FIRST_RUN_EXPERIENCE})
 @DisableFeatures({"IPH_AndroidTabDeclutter", ChromeFeatureList.EDGE_TO_EDGE_BOTTOM_CHIN})
 @DisableIf.Device(DeviceFormFactor.DESKTOP_FREEFORM) // crbug.com/511287024
 public class ArchivedTabsDialogCoordinatorTest {
@@ -193,6 +190,7 @@ public class ArchivedTabsDialogCoordinatorTest {
 
     @After
     public void tearDown() throws Exception {
+        ActivityTestUtils.clearActivityOrientation(mCtaTestRule.getActivity());
         if (mUserActionTester != null) {
             mUserActionTester.tearDown();
         }
@@ -821,24 +819,24 @@ public class ArchivedTabsDialogCoordinatorTest {
 
     @Test
     @MediumTest
-    @DisabledTest(message = "https://crbug.com/570204586")
     // Desktop can't rotate to portrait; it letterboxes the window instead.
-    @Restriction(DeviceFormFactor.ONLY_TABLET)
+    @Restriction({DeviceFormFactor.ONLY_TABLET, DeviceRestriction.RESTRICTION_TYPE_NON_AUTO})
     @Feature({"RenderTest"})
     public void testMessageResizedOnTablet() throws IOException {
-        ChromeTabbedActivity cta = mCtaTestRule.getActivity();
-        ActivityTestUtils.rotateActivityToOrientation(cta, ORIENTATION_PORTRAIT);
         addArchivedTab(new GURL("https://www.google.com/"), "test 2");
 
-        mInitialPage.openRegularTabSwitcher();
-        mRenderTestRule.render(
-                cta.findViewById(R.id.pane_frame), "archived_tabs_message_tablet_portrait");
+        RegularTabSwitcherStation tabSwitcherStation = mInitialPage.openRegularTabSwitcher();
+        tabSwitcherStation.expectArchiveMessageCard();
 
-        ActivityTestUtils.rotateActivityToOrientation(cta, ORIENTATION_LANDSCAPE);
+        tabSwitcherStation.rotateTo(ORIENTATION_PORTRAIT);
         mRenderTestRule.render(
-                cta.findViewById(R.id.pane_frame), "archived_tabs_message_tablet_landscape");
+                tabSwitcherStation.paneFrameElement.value(),
+                "archived_tabs_message_tablet_portrait");
 
-        ActivityTestUtils.clearActivityOrientation(cta);
+        tabSwitcherStation.rotateTo(ORIENTATION_LANDSCAPE);
+        mRenderTestRule.render(
+                tabSwitcherStation.paneFrameElement.value(),
+                "archived_tabs_message_tablet_landscape");
     }
 
     @Test

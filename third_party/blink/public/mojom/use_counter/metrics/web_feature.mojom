@@ -5393,6 +5393,19 @@ enum WebFeature {
   kCookieReadInvalidHost = 6074,
   kCookieWriteInvalidHost = 6075,
   kOverlayPrestitialAd = 6076,
+  kWebTransportErrorLegacyConstructor = 6077,
+  kCustomizableSelectBadContentModel = 6078,
+  kV8PerformanceResourceTiming_WorkerMatchedRouterSource_AttributeGetter = 6079,
+  kV8PerformanceResourceTiming_WorkerFinalRouterSource_AttributeGetter = 6080,
+  kPerformanceResourceTimingWorkerMatchedSourceTypeNonEmpty = 6081,
+  kPerformanceResourceTimingWorkerFinalSourceTypeNonEmpty = 6082,
+  kPerformanceResourceTimingWorkerMatchedRouterSourceNonEmpty = 6083,
+  kPerformanceResourceTimingWorkerFinalRouterSourceNonEmpty = 6084,
+  kPerformanceResourceTimingWorkerMatchedBothGettersNonEmpty = 6085,
+  kPerformanceResourceTimingWorkerFinalBothGettersNonEmpty = 6086,
+  kSemanticEmbedder_EmbeddingSpace = 6087,
+  kWindowAlwaysOnTopPopup = 6088,
+  kWindowOpenAlwaysOnTop = 6089,
 
   // Add new features immediately above this line. Don't change the existing
   // numbers of any item, and don't reuse removed slots. Also don't add extra

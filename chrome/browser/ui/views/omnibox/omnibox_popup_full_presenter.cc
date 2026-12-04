@@ -6,9 +6,11 @@
 
 #include <algorithm>
 #include <memory>
+#include <utility>
 
 #include "base/feature_list.h"
 #include "base/metrics/histogram_functions.h"
+#include "base/scoped_multi_source_observation.h"
 #include "base/scoped_observation.h"
 #include "base/strings/strcat.h"
 #include "base/task/sequenced_task_runner.h"
@@ -22,6 +24,7 @@
 #include "chrome/browser/ui/omnibox/omnibox_next_features.h"
 #include "chrome/browser/ui/omnibox/omnibox_popup_state_manager.h"
 #include "chrome/browser/ui/omnibox/omnibox_popup_view.h"
+#include "chrome/browser/ui/tabs/organizer/organizer_panel_controller.h"
 #include "chrome/browser/ui/ui_features.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/contents_web_view.h"
@@ -36,15 +39,17 @@
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_webui_base_content.h"
 #include "chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.h"
 #include "chrome/browser/ui/views/tab_contents/chrome_web_contents_view_focus_helper.h"
+#include "chrome/browser/ui/views/tabs/organizer/organizer_panel_host.h"
+#include "chrome/browser/ui/views/tabs/organizer/organizer_tray_view.h"
 #include "chrome/browser/ui/views/toolbar/app_menu_control.h"
 #include "chrome/browser/ui/webui/omnibox_popup/omnibox_popup_handler.h"
 #include "chrome/browser/ui/webui/omnibox_popup/omnibox_popup_ui.h"
 #include "chrome/browser/ui/webui/searchbox/webui_omnibox_handler.h"
 #include "chrome/browser/ui/webui/top_chrome/webui_contents_preload_manager.h"
 #include "chrome/browser/ui/webui/top_chrome/webui_contents_wrapper.h"
-#include "components/omnibox/common/omnibox_features.h"
 #include "components/permissions/permission_request_manager.h"
 #include "content/public/browser/render_widget_host_view.h"
+#include "ui/base/interaction/element_tracker.h"
 #include "ui/compositor/layer.h"
 #include "ui/display/screen.h"
 #include "ui/events/event.h"
@@ -54,15 +59,21 @@
 #include "ui/views/view_class_properties.h"
 #include "ui/views/view_utils.h"
 
+#if BUILDFLAG(IS_CHROMEOS)
+#include "ash/ash_element_identifiers.h"
+#endif
+
 OmniboxPopupFullPresenter::OmniboxPopupFullPresenter(
     LocationBar* location_bar,
     OmniboxPopupPresenterDelegate& presenter_delegate,
     OmniboxController* controller)
-    : OmniboxPopupPresenterBase(location_bar, presenter_delegate, controller) {
-  // `location_bar` may be null in unit tests.
+    : OmniboxPopupPresenterBase(location_bar,
+                                presenter_delegate,
+                                controller,
+                                OmniboxPopupContentConfig::ForFull()) {
+  // `location_bar` may be null in unit tests, which run without content.
   if (location_bar) {
-    SetWebUIContent(std::make_unique<OmniboxFullPopupWebUIContent>(
-        this, this->location_bar(), controller));
+    ApplyWebUIContentCreationStrategy(WebUIContentCreationStrategy::kEager);
   }
 }
 
@@ -145,15 +156,24 @@ void OmniboxPopupFullPresenter::Show() {
         app_menu_control_observation_.Observe(
             browser_view->toolbar_button_provider()->GetAppMenuControl());
       }
-      auto* elements = BrowserElementsViews::From(browser_view->browser());
-      if (views::View* strip =
-              elements
-                  ? elements->RetrieveView(kVerticalTabStripRegionRetrievalId)
-                  : nullptr;
-          strip && !vertical_tab_strip_observation_.IsObserving()) {
-        vertical_tab_strip_observation_.Observe(strip);
+#if BUILDFLAG(IS_CHROMEOS)
+      if (browser_view->top_container() &&
+          !top_container_observation_.IsObserving()) {
+        top_container_observation_.Observe(browser_view->top_container());
       }
-      UpdateVerticalTabStripOcclusion();
+#endif
+      if (auto* elements =
+              BrowserElementsViews::From(browser_view->browser())) {
+        for (views::View* view :
+             {elements->RetrieveView(kVerticalTabStripRegionRetrievalId),
+              elements->GetView(OrganizerTrayView::kTrayElementId,
+                                /*require_visible=*/false)}) {
+          if (view && !occluding_view_observations_.IsObservingSource(view)) {
+            occluding_view_observations_.AddObservation(view);
+          }
+        }
+      }
+      UpdatePopupOcclusion();
     }
   }
 }
@@ -172,8 +192,11 @@ void OmniboxPopupFullPresenter::Hide() {
     content->CancelPendingContextMenuRequest();
   }
   app_menu_control_observation_.Reset();
-  vertical_tab_strip_observation_.Reset();
-  UpdateVerticalTabStripOcclusion();
+  occluding_view_observations_.RemoveAllObservations();
+#if BUILDFLAG(IS_CHROMEOS)
+  top_container_observation_.Reset();
+#endif
+  UpdatePopupOcclusion();
 
   event_monitor_.reset();
   forward_events_timer_.Stop();
@@ -187,11 +210,30 @@ void OmniboxPopupFullPresenter::Hide() {
     }
   }
   OmniboxPopupPresenterBase::Hide();
-  if (ShouldApplyHeightWorkarounds()) {
+  if (config().height_workarounds) {
     // Reset the cached height to force a layout update when the popup is
     // reshown. This prevents the popup from temporarily using a stale size
     // from its previous state.
     content_height_ = 1;
+  }
+}
+
+void OmniboxPopupFullPresenter::OnOmniboxFocused() {
+  OmniboxPopupPresenterBase::OnOmniboxFocused();
+
+  // The popup is its own widget, so its focus never reaches the tray's focus
+  // listener. The panel embedded in the vertical tab strip has no such
+  // listener and stays open, as it does for the Views omnibox.
+  if (views::Widget* browser_widget = GetBrowserWidget()) {
+    if (auto* browser_view = BrowserView::GetBrowserViewForNativeWindow(
+            browser_widget->GetNativeWindow())) {
+      if (auto* controller =
+              OrganizerPanelController::From(browser_view->browser());
+          controller && controller->GetCurrentOrganizerPanelLocation() ==
+                            OrganizerPanelLocation::kOrganizerTray) {
+        controller->SetOrganizerVisible(false);
+      }
+    }
   }
 }
 
@@ -277,42 +319,6 @@ std::string_view OmniboxPopupFullPresenter::GetPopupMetricPrefix() const {
   return OmniboxPopupPresenterBase::kFullWebUIPopupMetricPrefix;
 }
 
-std::optional<base::TimeDelta>
-OmniboxPopupFullPresenter::ShouldDeferUntilVisualStateReady() const {
-  if (!base::FeatureList::IsEnabled(
-          omnibox::kOmniboxFullWebUIDeferShowUntilVisualStateReady)) {
-    return std::nullopt;
-  }
-  return base::Milliseconds(
-      omnibox::kOmniboxFullWebUIDeferShowUntilVisualStateReadyTimeoutMs.Get());
-}
-
-bool OmniboxPopupFullPresenter::ShouldDebounceResize() const {
-  return base::FeatureList::IsEnabled(omnibox::kOmniboxFullWebUIDebounceResize);
-}
-
-bool OmniboxPopupFullPresenter::ShouldApplyHeightWorkarounds() const {
-  return base::FeatureList::IsEnabled(omnibox::kOmniboxFullWebUIHeightWorkarounds);
-}
-
-bool OmniboxPopupFullPresenter::ShouldDetachWebContentsOnHide() const {
-  return base::FeatureList::IsEnabled(
-      omnibox::kOmniboxFullWebUIDetachWebContentsOnHide);
-}
-
-bool OmniboxPopupFullPresenter::ShouldEvictOnHide() const {
-  return base::FeatureList::IsEnabled(omnibox::kOmniboxFullWebUIEvictOnHide);
-}
-
-bool OmniboxPopupFullPresenter::ShouldSizeWebViewToPreferredHeight() const {
-  return base::FeatureList::IsEnabled(
-      omnibox::kOmniboxFullWebUISizeWebViewToPreferredHeight);
-}
-
-bool OmniboxPopupFullPresenter::ShouldDrawShadowInWebUI() const {
-  return omnibox::ShouldDrawFullPopupShadowInWebUI();
-}
-
 std::unique_ptr<RoundedOmniboxResultsFrame>
 OmniboxPopupFullPresenter::CreateResultsFrame(
     std::unique_ptr<views::View> contents,
@@ -380,7 +386,7 @@ void OmniboxPopupFullPresenter::SynchronizePopupBounds() {
   CHECK(results_frame);
   const gfx::Insets shadow_margin = GetShadowMargin();
   results_frame->SetShadowMargin(shadow_margin);
-  const bool shadow_in_webui = ShouldDrawShadowInWebUI();
+  const bool shadow_in_webui = config().draw_shadow_in_webui;
   if (!shadow_in_webui) {
     const bool has_results = content_height_ > default_height;
     results_frame->SetElevation(
@@ -409,7 +415,7 @@ void OmniboxPopupFullPresenter::SynchronizePopupBounds() {
       -(shadow_in_webui ? shadow_margin : results_frame->GetInsets()));
   GetWidget()->SetBounds(widget_bounds);
 
-  UpdateVerticalTabStripOcclusion();
+  UpdatePopupOcclusion();
 }
 
 void OmniboxPopupFullPresenter::NotifyEscapeKeyPressed() {
@@ -582,10 +588,54 @@ void OmniboxPopupFullPresenter::RefocusAfterActivation() {
 }
 
 void OmniboxPopupFullPresenter::BlurIfBrowserOrPopupInactive() {
-  if (!IsBrowserOrPopupActive()) {
-    BlurForWindowDeactivation();
+  if (IsBrowserOrPopupActive()) {
+    return;
   }
+#if BUILDFLAG(IS_CHROMEOS)
+  // The system emoji picker took activation, e.g. from the Emoji item of the
+  // omnibox's context menu. Once an emoji is picked, it closes and inserts the
+  // emoji into the text input that is focused when its window is reactivated,
+  // as the Views omnibox's `FocusManager` restores focus to it. Keep the
+  // omnibox focused with the popup open, hand focus back to the popup once
+  // the browser window or popup is reactivated, and check again once the
+  // picker closes, in case the user left the browser window instead.
+  if (IsEmojiPickerShown() &&
+      controller()->popup_state_manager()->popup_state() ==
+          OmniboxPopupState::kFull &&
+      controller()->edit_model()->has_focus()) {
+    refocus_on_activation_ = true;
+    if (!emoji_picker_hidden_subscription_) {
+      emoji_picker_hidden_subscription_ =
+          ui::ElementTracker::GetElementTracker()
+              ->AddElementHiddenInAnyContextCallback(
+                  ash::kEmojiPickerElementId,
+                  base::BindRepeating(
+                      &OmniboxPopupFullPresenter::OnEmojiPickerHidden,
+                      base::Unretained(this)));
+    }
+    return;
+  }
+#endif  // BUILDFLAG(IS_CHROMEOS)
+  BlurForWindowDeactivation();
 }
+
+#if BUILDFLAG(IS_CHROMEOS)
+// static
+bool OmniboxPopupFullPresenter::IsEmojiPickerShown() {
+  return !!ui::ElementTracker::GetElementTracker()->GetElementInAnyContext(
+      ash::kEmojiPickerElementId);
+}
+
+void OmniboxPopupFullPresenter::OnEmojiPickerHidden(
+    ui::TrackedElement* element) {
+  emoji_picker_hidden_subscription_ = {};
+  // Check once activation has moved to the next window.
+  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE,
+      base::BindOnce(&OmniboxPopupFullPresenter::BlurIfBrowserOrPopupInactive,
+                     weak_factory_.GetWeakPtr()));
+}
+#endif  // BUILDFLAG(IS_CHROMEOS)
 
 void OmniboxPopupFullPresenter::BlurForWindowDeactivation() {
   if (controller()->popup_state_manager()->popup_state() !=
@@ -807,6 +857,14 @@ void OmniboxPopupFullPresenter::OnWidgetPresentedChanged(bool presented) {
   }
 }
 
+std::unique_ptr<OmniboxPopupWebUIBaseContent>
+OmniboxPopupFullPresenter::CreateWebUIContent(
+    std::unique_ptr<WebUIContentsWrapperT<OmniboxPopupUI>> contents) {
+  return std::make_unique<OmniboxFullPopupWebUIContent>(
+      /*content_delegate=*/this, /*sizer=*/this, /*config=*/config(),
+      location_bar(), controller(), std::move(contents));
+}
+
 void OmniboxPopupFullPresenter::WidgetDestroyed() {
   event_monitor_.reset();
   forward_events_timer_.Stop();
@@ -882,13 +940,16 @@ void OmniboxPopupFullPresenter::OnEvent(const ui::Event& event) {
         event_screen_point.y() < top_container_bounds.bottom();
   }
 
-  // Treat vertical tabs, outside the top container, like horizontal tabs.
-  // Otherwise clicking a tab blurs the omnibox before the tab switch saves its
-  // state. See crbug.com/580059964.
-  if (views::View* strip = vertical_tab_strip_observation_.GetSource();
-      strip && strip->IsDrawn() &&
-      strip->GetBoundsInScreen().Contains(event_screen_point)) {
-    contains_top_container = true;
+  // Treat vertical tabs and the organizer tray, outside the top container,
+  // like horizontal tabs. Otherwise clicking a tab blurs the omnibox before
+  // the tab switch saves its state (see crbug.com/580059964), and clicking
+  // the tray focuses the web contents and closes the tray.
+  for (views::View* view : occluding_view_observations_.sources()) {
+    if (view->IsDrawn() &&
+        view->GetBoundsInScreen().Contains(event_screen_point)) {
+      contains_top_container = true;
+      break;
+    }
   }
 
   bool contains_popup = false;
@@ -972,33 +1033,56 @@ void OmniboxPopupFullPresenter::OnViewVisibilityChanged(
     views::View* observed_view,
     views::View* starting_view,
     bool visible) {
-  UpdateVerticalTabStripOcclusion();
+  UpdatePopupOcclusion();
 }
 
 void OmniboxPopupFullPresenter::OnViewBoundsChanged(
     views::View* observed_view) {
-  UpdateVerticalTabStripOcclusion();
+#if BUILDFLAG(IS_CHROMEOS)
+  // Keep the popup over the location bar as the immersive fullscreen reveal
+  // slides top chrome in or out.
+  if (top_container_observation_.IsObservingSource(observed_view) &&
+      IsShown()) {
+    SynchronizePopupBounds();
+  }
+#endif
+  UpdatePopupOcclusion();
 }
 
 void OmniboxPopupFullPresenter::OnViewIsDeleting(views::View* observed_view) {
-  vertical_tab_strip_observation_.Reset();
+#if BUILDFLAG(IS_CHROMEOS)
+  if (top_container_observation_.IsObservingSource(observed_view)) {
+    top_container_observation_.Reset();
+  }
+#endif
+  if (occluding_view_observations_.IsObservingSource(observed_view)) {
+    occluding_view_observations_.RemoveObservation(observed_view);
+  }
+  UpdatePopupOcclusion();
 }
 
-void OmniboxPopupFullPresenter::UpdateVerticalTabStripOcclusion() {
-#if defined(USE_AURA)
+void OmniboxPopupFullPresenter::UpdatePopupOcclusion() {
   // `GetLayer()` is null if the native window is already closing.
   ui::Layer* layer = GetWidget() ? GetWidget()->GetLayer() : nullptr;
   if (!layer) {
     return;
   }
   gfx::Rect clip;
-  views::View* strip = vertical_tab_strip_observation_.GetSource();
   // Only clip while the popup is collapsed. Once suggestions open, the strip
-  // collapses and the popup should paint in full.
-  if (strip && strip->IsDrawn() && IsPopupCollapsed()) {
+  // collapses and the popup should paint in full. The widget comparison skips
+  // macOS immersive fullscreen, where the location bar sits in an overlay
+  // widget above the strip and tray.
+  if (IsPopupCollapsed()) {
     const gfx::Rect popup_bounds = GetWidget()->GetWindowBoundsInScreen();
-    gfx::Rect covered = strip->GetBoundsInScreen();
-    covered.Intersect(popup_bounds);
+    views::Widget* location_bar_widget = delegate().GetLocationBarWidget();
+    gfx::Rect covered;
+    for (views::View* view : occluding_view_observations_.sources()) {
+      if (view->IsDrawn() && view->GetWidget() == location_bar_widget) {
+        gfx::Rect intersection = view->GetBoundsInScreen();
+        intersection.Intersect(popup_bounds);
+        covered.Union(intersection);
+      }
+    }
     if (!covered.IsEmpty()) {
       // `clip` is the uncovered portion of the popup.
       clip = gfx::Rect(popup_bounds.size());
@@ -1013,9 +1097,10 @@ void OmniboxPopupFullPresenter::UpdateVerticalTabStripOcclusion() {
       }
     }
   }
-  // Ensure events in the covered part reach the strip.
+  // Ensure events in the covered part reach the view beneath (via
+  // `aura::WindowTargeter::GetHitTestRects()` on Aura and
+  // `ResultsViewTargeterDelegate::TargetForRect()` on macOS).
   layer->SetClipRect(clip);
-#endif  // USE_AURA
 }
 
 void OmniboxPopupFullPresenter::KeepBrowserPaintingAsActiveAcrossHandoff() {

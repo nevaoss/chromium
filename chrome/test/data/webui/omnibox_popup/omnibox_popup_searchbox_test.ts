@@ -114,6 +114,14 @@ function assertTextOffsetVisible(
           input.scrollLeft}px to ${input.scrollLeft + visibleWidth}px`);
 }
 
+// Returns where `element` is painted relative to the #mirror `mirror`.
+function getOffsetInMirror(
+    mirror: HTMLElement, element: Element): {x: number, y: number} {
+  const mirrorRect = mirror.getBoundingClientRect();
+  const rect = element.getBoundingClientRect();
+  return {x: rect.left - mirrorRect.left, y: rect.top - mirrorRect.top};
+}
+
 const kDefaultSelection = {
   line: -1,
   state: SelectionLineState.kNormal,
@@ -633,6 +641,155 @@ suite('OmniboxPopupSearchboxTest', function() {
 
     assertDeepEquals([], textsOnBlur);
     assertEquals(searchbox.$.input, searchbox.shadowRoot.activeElement);
+  });
+
+  // Composes `composedText` at the end of the input's text, like an IME.
+  function compose(composedText: string) {
+    const input = searchbox.$.input.inputElement;
+    input.dispatchEvent(new CompositionEvent(
+        'compositionstart', {bubbles: true, composed: true}));
+    input.value += composedText;
+    input.dispatchEvent(new InputEvent('input', {
+      inputType: 'insertCompositionText',
+      data: composedText,
+      isComposing: true,
+    }));
+  }
+
+  // Commits the composition of `composedText`, like an IME.
+  function commitComposition(composedText: string) {
+    searchbox.$.input.inputElement.dispatchEvent(new CompositionEvent(
+        'compositionend', {data: composedText, bubbles: true, composed: true}));
+  }
+
+  function undo() {
+    searchbox.$.input.inputElement.dispatchEvent(new InputEvent('beforeinput', {
+      inputType: 'historyUndo',
+      bubbles: true,
+      composed: true,
+      cancelable: true,
+    }));
+  }
+
+  // Types `text` into the focused, empty input as one edit.
+  async function typeIntoEmptyInput(text: string) {
+    callbackRouter.setInputState(createDefaultOmniboxInputState({
+      text: '',
+      isFocused: true,
+    }));
+    await microtasksFinished();
+    const input = searchbox.$.input.inputElement;
+    input.value = text;
+    input.dispatchEvent(new InputEvent('input', {inputType: 'insertText'}));
+    await microtasksFinished();
+  }
+
+  test('RecordsCommittedCompositionAsOneEdit', async () => {
+    await typeIntoEmptyInput('abc');
+    compose('にほん');
+    await microtasksFinished();
+    commitComposition('にほん');
+    await microtasksFinished();
+
+    // Text typed after it is a separate edit.
+    const input = searchbox.$.input.inputElement;
+    input.value = 'abcにほんx';
+    input.dispatchEvent(
+        new InputEvent('input', {inputType: 'insertText', data: 'x'}));
+    await microtasksFinished();
+
+    undo();
+    await microtasksFinished();
+    assertEquals('abcにほん', input.value);
+    undo();
+    await microtasksFinished();
+    assertEquals('abc', input.value);
+  });
+
+  test('RecordsCompositionEndedByLosingFocus', async () => {
+    await typeIntoEmptyInput('abc');
+    compose('にほん');
+    await microtasksFinished();
+    testProxy.handler.reset();
+
+    // E.g. deactivating the window blurs the input, then ends the composition.
+    const input = searchbox.$.input.inputElement;
+    input.dispatchEvent(new FocusEvent('blur'));
+    commitComposition('にほん');
+    await microtasksFinished();
+
+    // The user is no longer typing, so the committed text isn't queried, but
+    // it's still undone as one edit.
+    assertEquals(0, testProxy.handler.getCallCount('queryAutocomplete'));
+    undo();
+    await microtasksFinished();
+    assertEquals('abc', input.value);
+  });
+
+  test('RecordsCompositionAfterStateUpdateWhileComposing', async () => {
+    await typeIntoEmptyInput('abc');
+    compose('にほん');
+    await microtasksFinished();
+
+    // E.g. the browser sends the state of the same tab mid-composition.
+    callbackRouter.setInputState(createDefaultOmniboxInputState({
+      text: 'abcにほん',
+      selection: {start: 6, end: 6},
+      userInputInProgress: true,
+      isFocused: true,
+    }));
+    await microtasksFinished();
+    commitComposition('にほん');
+    await microtasksFinished();
+
+    // Undo still goes back to the text from before the composition.
+    undo();
+    await microtasksFinished();
+    assertEquals('abc', searchbox.$.input.inputElement.value);
+  });
+
+  test('SendsCaretToOldTabOnTabSwitch', async () => {
+    callbackRouter.setInputState(createDefaultOmniboxInputState({
+      tabId: 1,
+      text: 'abc',
+      selection: {start: 3, end: 3},
+      userInputInProgress: true,
+      isFocused: true,
+    }));
+    await microtasksFinished();
+    compose('def');
+    await microtasksFinished();
+    testProxy.handler.reset();
+
+    // Switching to tab 2 ends the composition, whose text is already in tab 1's
+    // draft, so only the caret after it needs to be sent.
+    const tab2State = createDefaultOmniboxInputState({
+      sequenceNumber: 2,
+      tabId: 2,
+      text: 'tab 2 draft',
+      userInputInProgress: true,
+      isFocused: true,
+      isTabSwitch: true,
+    });
+    callbackRouter.setInputState(tab2State);
+    await microtasksFinished();
+    assertEquals(1, testProxy.handler.getCallCount('queryAutocomplete'));
+    const [, tabId, queryText, , cursorPosition] =
+        testProxy.handler.getArgs('queryAutocomplete')[0];
+    assertEquals(1, tabId);
+    assertEquals('abcdef', queryText);
+    assertEquals(6, cursorPosition);
+
+    // After the popup is cleared, the tab it showed is stale, so nothing is
+    // sent to it.
+    callbackRouter.clearPopup();
+    await microtasksFinished();
+    compose('ghi');
+    await microtasksFinished();
+    testProxy.handler.reset();
+    callbackRouter.setInputState({...tab2State, sequenceNumber: 3, tabId: 3});
+    await microtasksFinished();
+    assertEquals(0, testProxy.handler.getCallCount('queryAutocomplete'));
   });
 
   test('DoubleClickingShowsFullUrl', async () => {
@@ -4058,6 +4215,168 @@ suite('OmniboxPopupSearchboxTest', function() {
            'world.com', searchbox.getInputElement().lastInput()?.inline);
      });
 
+ // Like the native omnibox, when the default match inline autocompletes the
+ // title of a page, the input row shows the page's URL after the title, until
+ // the dropdown closes.
+ test('ShowsDefaultMatchAdditionalTextInInputRow', async () => {
+   const additionalText = ' - en.wikipedia.org/wiki/King_Arthur';
+   const mirror =
+       searchbox.$.input.shadowRoot.querySelector<HTMLElement>('#mirror');
+   assertTrue(!!mirror);
+   function getShownAdditionalText(): string|null {
+     return mirror!.querySelector('#additionalText')?.textContent ?? null;
+   }
+
+   for (const virtualFocus of [false, true]) {
+     searchbox.virtualFocusEnabled = virtualFocus;
+     handler.reset();
+
+     searchbox.getInputElement().inputElement.value = 'king';
+     searchbox.lastQueriedInput = 'king';
+     searchbox.activeQueryId = 0;
+     testProxy.page.autocompleteResultChanged(
+         createAutocompleteResultForTesting({
+           queryId: 0,
+           input: 'king',
+           matches: [
+             createSearchMatchForTesting({
+               allowedToBeDefaultMatch: true,
+               isSearchType: false,
+               destinationUrl: 'https://en.wikipedia.org/wiki/King_Arthur',
+               fillIntoEdit: 'en.wikipedia.org/wiki/King_Arthur',
+               inlineAutocompletion: ' Arthur - Wikipedia',
+               additionalText: additionalText,
+             }),
+             createSearchMatchForTesting({
+               fillIntoEdit: 'king',
+             }),
+           ],
+         }));
+     await microtasksFinished();
+
+     assertTrue(searchbox.dropdownIsVisible);
+     const input = searchbox.getInputElement();
+     assertEquals('king Arthur - Wikipedia', input.inputElement.value);
+     assertEquals(additionalText, getShownAdditionalText());
+     assertEquals(
+         'king Arthur - Wikipedia' + additionalText, mirror.textContent);
+     // The text is laid out next to the additional text (see
+     // searchbox_input.css), but must stay where the input's own text is.
+     const textOffset =
+         getOffsetInMirror(mirror, mirror.querySelector('#mirrorText span')!);
+
+     // Selecting another match shows its text without the additional text.
+     await searchbox.handleKeyNavigation(new KeyboardEvent('keydown', {
+       bubbles: true,
+       cancelable: true,
+       key: 'ArrowDown',
+     }));
+     await microtasksFinished();
+     assertEquals('king', input.inputElement.value);
+     assertEquals(null, getShownAdditionalText());
+
+     // Selecting the default match again shows it again.
+     await searchbox.handleKeyNavigation(new KeyboardEvent('keydown', {
+       bubbles: true,
+       cancelable: true,
+       key: 'ArrowUp',
+     }));
+     await microtasksFinished();
+     assertEquals('king Arthur - Wikipedia', input.inputElement.value);
+     assertEquals(additionalText, getShownAdditionalText());
+
+     // Reverting the temporary text of another match with Escape restores
+     // the default match, along with its additional text.
+     await searchbox.handleKeyNavigation(new KeyboardEvent('keydown', {
+       bubbles: true,
+       cancelable: true,
+       key: 'ArrowDown',
+     }));
+     await microtasksFinished();
+     assertEquals(null, getShownAdditionalText());
+     await searchbox.handleKeyNavigation(new KeyboardEvent('keydown', {
+       key: 'Escape',
+       cancelable: true,
+     }));
+     await microtasksFinished();
+     assertEquals(
+         OmniboxEscapeAction.kRevertTemporaryText,
+         handler.getArgs('logEscapeAction')[0]);
+     assertEquals('king Arthur - Wikipedia', input.inputElement.value);
+     assertEquals(additionalText, getShownAdditionalText());
+
+     // Closing the dropdown, e.g. when the omnibox loses focus, clears it,
+     // since that can change the default match.
+     callbackRouter.setFocus(
+         false, /*queryZps=*/ false, /*selectAll=*/ false,
+         /*showFullUrl=*/ false);
+     await microtasksFinished();
+     assertFalse(searchbox.dropdownIsVisible);
+     assertEquals('king Arthur - Wikipedia', input.inputElement.value);
+     assertEquals(null, getShownAdditionalText());
+     assertEquals('king Arthur - Wikipedia', mirror.textContent);
+     const clearedTextOffset =
+         getOffsetInMirror(mirror, mirror.querySelector('span')!);
+     assertTrue(Math.abs(textOffset.x - clearedTextOffset.x) < 0.5);
+     assertTrue(Math.abs(textOffset.y - clearedTextOffset.y) < 0.5);
+   }
+ });
+
+ // Like the native omnibox's additional text label, the additional text is
+ // elided with an ellipsis if it doesn't fit in the input row.
+ test('ElidesDefaultMatchAdditionalTextThatDoesNotFit', async () => {
+   const additionalText = ' - en.wikipedia.org/wiki/King_Arthur' +
+       '/a/very/long/path'.repeat(20);
+   searchbox.getInputElement().inputElement.value = 'king';
+   searchbox.lastQueriedInput = 'king';
+   searchbox.activeQueryId = 0;
+   testProxy.page.autocompleteResultChanged(createAutocompleteResultForTesting({
+     queryId: 0,
+     input: 'king',
+     matches: [
+       createSearchMatchForTesting({
+         allowedToBeDefaultMatch: true,
+         isSearchType: false,
+         destinationUrl: 'https://en.wikipedia.org/wiki/King_Arthur',
+         fillIntoEdit: 'en.wikipedia.org/wiki/King_Arthur',
+         inlineAutocompletion: ' Arthur - Wikipedia',
+         additionalText: additionalText,
+       }),
+     ],
+   }));
+   await microtasksFinished();
+
+   const input = searchbox.$.input.inputElement;
+   assertEquals('king Arthur - Wikipedia', input.value);
+   const mirror = $$<HTMLElement>(searchbox.$.input, '#mirror');
+   assertTrue(!!mirror);
+   const additionalTextEl =
+       $$<HTMLElement>(searchbox.$.input, '#additionalText');
+   assertTrue(!!additionalTextEl);
+   assertTrue(isVisible(additionalTextEl));
+   assertEquals(additionalText, additionalTextEl.textContent);
+
+   // The text is shown in full, and the additional text is elided to end
+   // where the input's text area ends.
+   const mirrorText = $$<HTMLElement>(searchbox.$.input, '#mirrorText');
+   assertTrue(!!mirrorText);
+   assertTrue(mirrorText.scrollWidth <= mirrorText.clientWidth);
+   assertEquals('ellipsis', getComputedStyle(additionalTextEl).textOverflow);
+   assertTrue(
+       additionalTextEl.scrollWidth > additionalTextEl.clientWidth,
+       'additional text should be truncated');
+   const inputStyle = getComputedStyle(input);
+   const textAreaRight = input.getBoundingClientRect().right -
+       parseFloat(inputStyle.paddingRight) -
+       parseFloat(inputStyle.borderRightWidth);
+   assertTrue(
+       Math.abs(
+           additionalTextEl.getBoundingClientRect().right - textAreaRight) < 1,
+       `additional text ends at ${
+           additionalTextEl.getBoundingClientRect().right}px, not at the ` +
+           `end of the input's text area at ${textAreaRight}px`);
+ });
+
  suite('ContextEntrypoint', () => {
    test('CurrentTabChipShown', async () => {
      loadTimeData.overrideValues({
@@ -4687,6 +5006,17 @@ suite('OmniboxPopupSearchboxTest', function() {
      }));
      await microtasksFinished();
      assertEquals('', searchbox.$.input.pageUrl);
+     assertEquals(null, searchbox.$.input.selectedMatch);
+
+     // On about:blank, pageUrl should be preserved to show generic globe icon
+     // instead of Super G default icon.
+     callbackRouter.setInputState(createDefaultOmniboxInputState({
+       userInputInProgress: false,
+       permanentDisplayText: 'about:blank',
+       fullUrl: 'about:blank',
+     }));
+     await microtasksFinished();
+     assertEquals('about:blank', searchbox.$.input.pageUrl);
      assertEquals(null, searchbox.$.input.selectedMatch);
 
      // When the user starts typing (userInputInProgress becomes true), pageUrl

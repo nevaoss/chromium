@@ -19,6 +19,7 @@
 #include "base/memory/weak_ptr.h"
 #include "base/process/process_handle.h"
 #include "base/test/bind.h"
+#include "base/test/metrics/histogram_tester.h"
 #include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/test/task_environment.h"
@@ -446,7 +447,7 @@ TEST_F(CdpActorSessionTrackerTest,
                    .has_value());
 
   // First handled command records `TRANSPORT_TYPE_PIPE`; subsequent commands on
-  // the same channel are idempotent.
+  // the same channel refresh `last_command_at` without re-extracting.
   tracker_->OnCommandHandled(&pipe_channel);
   tracker_->OnCommandHandled(&pipe_channel);
   ASSERT_TRUE(base::test::RunUntil([&]() {
@@ -472,7 +473,7 @@ TEST_F(CdpActorSessionTrackerTest,
                 .process_id(),
             7001);
 
-  // Detaching keeps the pipe actor within the 30s post-detach TTL and evicts it
+  // Detaching keeps the pipe actor within the 30s command TTL and evicts it
   // once the TTL expires.
   tracker_->OnClientDetached(&pipe_channel);
   task_environment()->FastForwardBy(base::Seconds(20));
@@ -650,7 +651,7 @@ TEST_F(CdpActorSessionTrackerTest,
   // Attach a queue-shed Pipe session on a second tab while queue is full, then
   // let the first 16 finish and trigger a Pipe extraction on `web_contents()`
   // to verify both Pipe tabs receive the resolved ProcessTree and detach
-  // cleanly without leaking `active_sessions`.
+  // cleanly.
   std::unique_ptr<content::WebContents> second_tab = CreateTestWebContents();
   auto second_host =
       base::MakeRefCounted<FakeDevToolsAgentHost>(second_tab.get(), profile());
@@ -681,8 +682,7 @@ TEST_F(CdpActorSessionTrackerTest,
     tracker_->OnClientDetached(channel.get());
   }
 
-  // After the 30s detached TTL expires, both tabs must evict cleanly (proving
-  // `pipe_channel_shed` matched `resolved_leaf_pid` on `second_tab`).
+  // After the 30s command TTL expires, both tabs must evict cleanly.
   task_environment()->FastForwardBy(base::Seconds(31));
   EXPECT_FALSE(CdpActorSessionTracker::GetEventInitiatorInfo(second_tab.get())
                    .has_value());
@@ -720,6 +720,12 @@ TEST_F(CdpActorSessionTrackerTest,
   ASSERT_TRUE(base::test::RunUntil([&]() {
     return tracker_->GetPendingExtractionsCountForTesting() == 0u;
   }));
+
+  // Because `TaskEnvironment` uses `MOCK_TIME`, waiting in `RunUntil()` for the
+  // real background OS extractor thread can auto-advance mock time past the 30s
+  // command TTL. Issue a command at the current mock timestamp before querying.
+  tracker_->OnCommandHandled(&pipe_channel);
+  tracker_->OnCommandHandled(&ws_channel);
 
   EXPECT_EQ(tracker_->GetPendingExtractionsCountForTesting(), 0u);
   EXPECT_TRUE(tracker_->HasCachedPipeProcessTreeForTesting());
@@ -821,7 +827,7 @@ TEST_F(CdpActorSessionTrackerTest,
   // Detaching all channels for `ws_ep` immediately evicts the endpoint cache so
   // a new connection reusing the same ip:port cannot pick up the previous
   // connection's process tree, while `TabCdpActorTracker` still retains the
-  // detached actor on the tab for the 30s post-detach window.
+  // actor on the tab for the 30s command TTL window.
   tracker_->OnClientDetached(&ws_reattach_channel);
   tracker_->OnClientDetached(&ws_root_channel);
   EXPECT_FALSE(tracker_->HasCachedWebSocketProcessTreeForTesting(ws_ep));
@@ -837,8 +843,8 @@ TEST_F(CdpActorSessionTrackerTest,
   task_environment()->FastForwardBy(base::Seconds(31));
 
   // If the last WebSocket channel detaches while background extraction is still
-  // in flight, `OnExtractionCompleted` still populates the detached actor's
-  // `ProcessTree` on the tab for the 30s post-detach grace window and then
+  // in flight, `OnExtractionCompleted` still populates the actor's
+  // `ProcessTree` on the tab for the 30s command TTL window and then
   // immediately evicts the endpoint from `websocket_cache_`.
   FakeDevToolsChannel ws_inflight_detach_channel(tab_host.get(),
                                                  &ws_root_client);
@@ -966,6 +972,232 @@ TEST_F(CdpActorSessionTrackerTest,
             8700);
 
   tracker_->OnClientDetached(&ws_channel);
+}
+
+TEST_F(CdpActorSessionTrackerTest,
+       RecordsUmaHistogramsForWalksCollisionsAndCommandTtlLookups) {
+  base::HistogramTester histograms;
+  auto manual_runner = base::MakeRefCounted<base::TestSimpleTaskRunner>();
+  bool return_empty_ws_tree = false;
+  tracker_->SetExtractorsForTesting(
+      base::BindLambdaForTesting([&]() {
+        ++pipe_extractor_calls_;
+        task_environment()->AdvanceClock(base::Milliseconds(15));
+        ProcessTree tree;
+        tree.process_nodes.emplace_back(
+            /*process_id=*/7001, /*parent_process_id=*/100, "/usr/bin/node",
+            "--pipe-runner");
+        return tree;
+      }),
+      base::BindLambdaForTesting([&](const net::IPEndPoint& endpoint) {
+        ++websocket_extractor_calls_;
+        task_environment()->AdvanceClock(base::Milliseconds(30));
+        ProcessTree tree;
+        if (!return_empty_ws_tree) {
+          tree.process_nodes.emplace_back(
+              /*process_id=*/8000 + endpoint.port(),
+              /*parent_process_id=*/100, "/usr/bin/python3", "--ws-runner");
+        }
+        return tree;
+      }),
+      manual_runner);
+
+  auto tab_host =
+      base::MakeRefCounted<FakeDevToolsAgentHost>(web_contents(), profile());
+
+  // 1. Attach a Pipe actor, query `EventInitiatorInfo` while the walk is still
+  // in flight (`HasEmptyProcessTree` = true), advance mock queue time by 10ms,
+  // and run the 15ms walk task (`ProcessTreeWalk.Latency` = 15ms excluding
+  // queue time; `DeferredHoldTime` = 25ms total).
+  const PeerMetadata pipe_meta = {.transport_type =
+                                      PeerMetadata::TransportType::kPipe};
+  FakeDevToolsAgentHostClient pipe_client("Pipe", pipe_meta);
+  FakeDevToolsChannel pipe_channel(tab_host.get(), &pipe_client);
+  tracker_->OnClientAttached(&pipe_channel);
+  tracker_->OnCommandHandled(&pipe_channel);
+
+  std::optional<EventInitiatorInfo> inflight_info =
+      CdpActorSessionTracker::GetEventInitiatorInfo(web_contents());
+  ASSERT_TRUE(inflight_info.has_value());
+  histograms.ExpectUniqueSample(
+      "Enterprise.CdpAttribution.UploadSecurityEvent.HasEmptyProcessTree", true,
+      1);
+
+  task_environment()->FastForwardBy(base::Milliseconds(10));
+  manual_runner->RunPendingTasks();
+  task_environment()->FastForwardBy(base::TimeDelta());
+  EXPECT_EQ(tracker_->GetPendingExtractionsCountForTesting(), 0u);
+
+  histograms.ExpectUniqueTimeSample(
+      "Enterprise.CdpAttribution.ProcessTreeWalk.Latency",
+      base::Milliseconds(15), 1);
+  histograms.ExpectUniqueSample(
+      "Enterprise.CdpAttribution.ProcessTreeWalk.IsEmpty", false, 1);
+  histograms.ExpectUniqueTimeSample(
+      "Enterprise.CdpAttribution.UploadSecurityEvent.DeferredHoldTime",
+      base::Milliseconds(25), 1);
+
+  // 2. Attach a second Pipe session that hits the cache immediately (0ms hold
+  // time) without spawning a new process tree walk.
+  FakeDevToolsAgentHostClient pipe_child_client("DevTools", pipe_meta);
+  FakeDevToolsChannel pipe_child_channel(tab_host.get(), &pipe_child_client);
+  tracker_->OnClientAttached(&pipe_child_channel);
+  tracker_->OnCommandHandled(&pipe_child_channel);
+
+  histograms.ExpectTotalCount(
+      "Enterprise.CdpAttribution.ProcessTreeWalk.Latency", 1);
+  histograms.ExpectTotalCount(
+      "Enterprise.CdpAttribution.UploadSecurityEvent.DeferredHoldTime", 2);
+  histograms.ExpectBucketCount(
+      "Enterprise.CdpAttribution.UploadSecurityEvent.DeferredHoldTime", 0, 1);
+
+  // 3. Attach a concurrent WebSocket actor on the same tab (2 external actors)
+  // after 10ms queue wait + 30ms walk execution.
+  const net::IPEndPoint ws_ep = MakeLoopbackEndpoint(3100);
+  const PeerMetadata ws_meta = {
+      .transport_type = PeerMetadata::TransportType::kWebSocket,
+      .peer_address = ws_ep};
+  FakeDevToolsAgentHostClient ws_client("RemoteDebugger", ws_meta);
+  FakeDevToolsChannel ws_channel(tab_host.get(), &ws_client);
+  tracker_->OnClientAttached(&ws_channel);
+  tracker_->OnCommandHandled(&ws_channel);
+
+  task_environment()->FastForwardBy(base::Milliseconds(10));
+  manual_runner->RunPendingTasks();
+  task_environment()->FastForwardBy(base::TimeDelta());
+  EXPECT_EQ(tracker_->GetPendingExtractionsCountForTesting(), 0u);
+
+  histograms.ExpectTotalCount(
+      "Enterprise.CdpAttribution.ProcessTreeWalk.Latency", 2);
+  histograms.ExpectBucketCount(
+      "Enterprise.CdpAttribution.ProcessTreeWalk.Latency", 30, 1);
+  histograms.ExpectUniqueSample(
+      "Enterprise.CdpAttribution.ProcessTreeWalk.IsEmpty", false, 2);
+  histograms.ExpectTotalCount(
+      "Enterprise.CdpAttribution.UploadSecurityEvent.DeferredHoldTime", 3);
+
+  // Querying `EventInitiatorInfo` with 2 resolved active external actors
+  // records `BuildLatency`, `ActorCollisionCount` (sample = 2), and
+  // `HasEmptyProcessTree` (false).
+  std::optional<EventInitiatorInfo> active_info =
+      CdpActorSessionTracker::GetEventInitiatorInfo(web_contents());
+  ASSERT_TRUE(active_info.has_value());
+  histograms.ExpectTotalCount(
+      "Enterprise.CdpAttribution.UploadSecurityEvent.BuildLatency", 2);
+  histograms.ExpectBucketCount("Enterprise.CdpAttribution.ActorCollisionCount",
+                               2, 1);
+  histograms.ExpectBucketCount(
+      "Enterprise.CdpAttribution.UploadSecurityEvent.HasEmptyProcessTree",
+      false, 1);
+
+  // 4. Detach the WebSocket actor, advance mock time by 5 seconds (within the
+  // 30s command TTL window), and query `EventInitiatorInfo` again.
+  tracker_->OnClientDetached(&ws_channel);
+  task_environment()->FastForwardBy(base::Seconds(5));
+
+  std::optional<EventInitiatorInfo> ttl_info =
+      CdpActorSessionTracker::GetEventInitiatorInfo(web_contents());
+  ASSERT_TRUE(ttl_info.has_value());
+  histograms.ExpectTotalCount(
+      "Enterprise.CdpAttribution.UploadSecurityEvent.BuildLatency", 3);
+  histograms.ExpectBucketCount("Enterprise.CdpAttribution.ActorCollisionCount",
+                               2, 2);
+
+  // 5. Attach a WebSocket actor whose walk returns an empty ProcessTree and
+  // verify `ProcessTreeWalk.IsEmpty` (true) and `HasEmptyProcessTree` (true).
+  return_empty_ws_tree = true;
+  const net::IPEndPoint empty_ws_ep = MakeLoopbackEndpoint(3200);
+  const PeerMetadata empty_ws_meta = {
+      .transport_type = PeerMetadata::TransportType::kWebSocket,
+      .peer_address = empty_ws_ep};
+  FakeDevToolsAgentHostClient empty_ws_client("RemoteDebugger", empty_ws_meta);
+  FakeDevToolsChannel empty_ws_channel(tab_host.get(), &empty_ws_client);
+  tracker_->OnClientAttached(&empty_ws_channel);
+  tracker_->OnCommandHandled(&empty_ws_channel);
+  manual_runner->RunPendingTasks();
+  task_environment()->FastForwardBy(base::TimeDelta());
+
+  histograms.ExpectBucketCount(
+      "Enterprise.CdpAttribution.ProcessTreeWalk.IsEmpty", true, 1);
+  ASSERT_TRUE(CdpActorSessionTracker::GetEventInitiatorInfo(web_contents())
+                  .has_value());
+  histograms.ExpectBucketCount(
+      "Enterprise.CdpAttribution.UploadSecurityEvent.HasEmptyProcessTree", true,
+      2);
+
+  tracker_->OnClientDetached(&empty_ws_channel);
+  tracker_->OnClientDetached(&pipe_child_channel);
+  tracker_->OnClientDetached(&pipe_channel);
+}
+
+TEST_F(CdpActorSessionTrackerTest,
+       IdleAttachedExternalSessionExpiresAfterTtlAndReactivatesOnCommand) {
+  auto tab_host =
+      base::MakeRefCounted<FakeDevToolsAgentHost>(web_contents(), profile());
+  const net::IPEndPoint endpoint = MakeLoopbackEndpoint(55000);
+  const PeerMetadata ws_meta = {
+      .transport_type = PeerMetadata::TransportType::kWebSocket,
+      .peer_address = endpoint};
+  FakeDevToolsAgentHostClient ws_client("RemoteDebugger", ws_meta);
+  FakeDevToolsChannel ws_channel(tab_host.get(), &ws_client);
+  FakeDevToolsChannel ws_channel_2(tab_host.get(), &ws_client);
+
+  // 1. Attach -> handle command -> attributes.
+  tracker_->OnClientAttached(&ws_channel);
+  tracker_->OnClientAttached(&ws_channel_2);
+  tracker_->OnCommandHandled(&ws_channel);
+  ASSERT_TRUE(base::test::RunUntil([this, &endpoint]() {
+    return tracker_->HasCachedWebSocketProcessTreeForTesting(endpoint);
+  }));
+  EXPECT_EQ(websocket_extractor_calls_, 1);
+  TabCdpActorTracker* tab_tracker =
+      TabCdpActorTracker::FromWebContents(web_contents());
+  ASSERT_NE(nullptr, tab_tracker);
+  EXPECT_EQ(1u, tab_tracker->buffer().GetExternalActorsForTesting().size());
+  EXPECT_TRUE(CdpActorSessionTracker::GetEventInitiatorInfo(web_contents())
+                  .has_value());
+
+  // 2. While the channel remains attached and idle, attribution remains active
+  // at t=29s and is pruned at t=30s.
+  task_environment()->FastForwardBy(base::Seconds(29));
+  EXPECT_TRUE(CdpActorSessionTracker::GetEventInitiatorInfo(web_contents())
+                  .has_value());
+
+  task_environment()->FastForwardBy(base::Seconds(1));
+  EXPECT_FALSE(CdpActorSessionTracker::GetEventInitiatorInfo(web_contents())
+                   .has_value());
+  EXPECT_TRUE(tab_tracker->buffer().GetExternalActorsForTesting().empty());
+
+  // 3. Handling another command on the same channel after inactivity
+  // re-inserts the actor from the endpoint cache and attributes again without
+  // a second OS walk.
+  task_environment()->FastForwardBy(base::Seconds(90));
+  tracker_->OnCommandHandled(&ws_channel);
+  EXPECT_EQ(websocket_extractor_calls_, 1);
+  EXPECT_EQ(1u, tab_tracker->buffer().GetExternalActorsForTesting().size());
+  EXPECT_TRUE(CdpActorSessionTracker::GetEventInitiatorInfo(web_contents())
+                  .has_value());
+
+  // 4. Detach `ws_channel` -> wait 30s so the entry is pruned -> handle
+  // command on `ws_channel_2` -> re-inserted and attributed again.
+  task_environment()->FastForwardBy(base::Seconds(20));
+  tracker_->OnCommandHandled(&ws_channel);
+  tracker_->OnClientDetached(&ws_channel);
+
+  task_environment()->FastForwardBy(base::Seconds(29));
+  EXPECT_TRUE(CdpActorSessionTracker::GetEventInitiatorInfo(web_contents())
+                  .has_value());
+  task_environment()->FastForwardBy(base::Seconds(1));
+  EXPECT_FALSE(CdpActorSessionTracker::GetEventInitiatorInfo(web_contents())
+                   .has_value());
+  EXPECT_TRUE(tab_tracker->buffer().GetExternalActorsForTesting().empty());
+
+  tracker_->OnCommandHandled(&ws_channel_2);
+  EXPECT_EQ(websocket_extractor_calls_, 1);
+  EXPECT_EQ(1u, tab_tracker->buffer().GetExternalActorsForTesting().size());
+  EXPECT_TRUE(CdpActorSessionTracker::GetEventInitiatorInfo(web_contents())
+                  .has_value());
+  tracker_->OnClientDetached(&ws_channel_2);
 }
 
 }  // namespace

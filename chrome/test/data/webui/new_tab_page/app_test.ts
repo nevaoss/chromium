@@ -48,6 +48,11 @@ suite('NewTabPageAppTest', () => {
 
   suiteSetup(() => {
     Object.assign(window, {webkitSpeechRecognition: MockSpeechRecognition});
+    loadTimeData.overrideValues({
+      composeboxPersistentAimButton: false,
+      composeboxPersistentAimButtonWithX: false,
+      composeboxRealboxOutsideClick: false,
+    });
   });
   let app: AppElement;
   let customizeButtons: CustomizeButtonsElement;
@@ -875,7 +880,6 @@ suite('NewTabPageAppTest', () => {
   function modulesCommonTests(modulesElementTag: string) {
     test('modules loaded', async () => {
       // Arrange.
-      loadTimeData.overrideValues({navigationStartTime: 0.0});
       windowProxy.setResultFor('now', 123.0);
       const modules = $$(app, modulesElementTag)!;
       assertTrue(!!modules);
@@ -4616,8 +4620,8 @@ suite('NewTabPageAppTest', () => {
                 'open-composebox', {detail: {text: '', files: []}}));
             await microtasksFinished();
 
-            const composebox = app.shadowRoot.querySelector<HTMLElement>(
-                'ntp-composebox, cr-composebox');
+            const composebox =
+                app.shadowRoot.querySelector<HTMLElement>('ntp-composebox');
             assertTrue(!!composebox);
             composebox.toggleAttribute('in-voice-search-mode', true);
             await microtasksFinished();
@@ -6006,8 +6010,7 @@ suite('NewTabPageAppTest', () => {
           }));
           await microtasksFinished();
 
-          const composebox =
-              app.shadowRoot.querySelector('ntp-composebox, cr-composebox');
+          const composebox = app.shadowRoot.querySelector('ntp-composebox');
           assertTrue(!!composebox);
           composebox.dispatchEvent(new CustomEvent(
               'voice-search-action',
@@ -6042,8 +6045,7 @@ suite('NewTabPageAppTest', () => {
           }));
           await microtasksFinished();
 
-          const composebox =
-              app.shadowRoot.querySelector('ntp-composebox, cr-composebox');
+          const composebox = app.shadowRoot.querySelector('ntp-composebox');
           assertTrue(!!composebox);
           composebox.dispatchEvent(new CustomEvent(
               'voice-search-action',
@@ -6112,7 +6114,7 @@ suite('NewTabPageAppReducedMotionTest', () => {
     windowProxy.setResultFor('waitForLazyRender', Promise.resolve());
     windowProxy.setResultFor('ensureLazyLoaded', Promise.resolve());
     windowProxy.setResultFor('createIframeSrc', '');
-    windowProxy.setResultFor('now', new Date());
+    windowProxy.setResultFor('now', 0);
     windowProxy.setResultFor('url', url);
     windowProxy.setResultFor('matchMedia', {
       matches: false,
@@ -6295,7 +6297,7 @@ suite('NewTabPageAppContextMenuAnimationTest', () => {
     windowProxy.setResultFor('waitForLazyRender', Promise.resolve());
     windowProxy.setResultFor('ensureLazyLoaded', Promise.resolve());
     windowProxy.setResultFor('createIframeSrc', '');
-    windowProxy.setResultFor('now', new Date());
+    windowProxy.setResultFor('now', 0);
     windowProxy.setResultFor('url', new URL(location.href));
     windowProxy.setResultFor('matchMedia', {
       matches: false,

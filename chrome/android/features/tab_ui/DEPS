@@ -16,6 +16,7 @@ include_rules = [
   "+chrome/browser/browser_controls/android",
   "+chrome/browser/collaboration",
   "+chrome/browser/commerce/price_tracking/android",
+  "+chrome/browser/context_sharing/tab_bottom_sheet",
   "+chrome/browser/contextual_tasks/android",
   "+chrome/browser/data_sharing",
   "+chrome/browser/feature_engagement",
@@ -81,15 +82,10 @@ specific_include_rules = {
   "ArchivedTabsDialogCoordinator.*\\.java": [
     "+chrome/android/java/src/org/chromium/chrome/browser/app/tabmodel/ArchivedTabModelOrchestrator.java",
     "+chrome/android/java/src/org/chromium/chrome/browser/tab/TabArchiveSettings.java",
-    "+chrome/android/java/src/org/chromium/chrome/browser/undo_tab_close_snackbar/SavedTabGroupUndoBarController.java",
   ],
   "ArchivedTabsMessageService.*\\.java": [
     "+chrome/android/java/src/org/chromium/chrome/browser/app/tabmodel/ArchivedTabModelOrchestrator.java",
     "+chrome/android/java/src/org/chromium/chrome/browser/tab/TabArchiveSettings.java",
-  ],
-  "CloseAllTabsHelper.*\\.java": [
-    "+chrome/android/java/src/org/chromium/chrome/browser/app/tabmodel/ArchivedTabModelOrchestrator.java",
-    "+chrome/android/java/src/org/chromium/chrome/browser/tab/TabArchiver.java",
   ],
   "GroupWindowChecker.*\\.java": [
     "+chrome/android/java/src/org/chromium/chrome/browser/app/tabwindow/TabWindowManagerSingleton.java",
@@ -115,12 +111,6 @@ specific_include_rules = {
   "TabGridContextMenuCoordinator\\.java": [
     "+chrome/android/java/src/org/chromium/chrome/browser/share/ShareUtils.java",
   ],
-  "TabGridDialogCoordinator\\.java": [
-    "+chrome/android/java/src/org/chromium/chrome/browser/undo_tab_close_snackbar/UndoBarThrottle.java",
-  ],
-  "TabGridDialogMediator\\.java": [
-    "+chrome/android/java/src/org/chromium/chrome/browser/undo_tab_close_snackbar/UndoClosureRestorer.java",
-  ],
   "TabGridDialogViewBinder\\.java": [
     "+chrome/android/java/src/org/chromium/chrome/browser/tab/TabUtils.java",
   ],
@@ -133,12 +123,8 @@ specific_include_rules = {
   "TabGroupSuggestionMessageService\\.java": [
     "+chrome/android/java/src/org/chromium/chrome/browser/app/tabwindow/TabWindowManagerSingleton.java",
   ],
-  "TabGroupUi(Coordinator.*|Factory)\\.java": [
-    "+chrome/android/java/src/org/chromium/chrome/browser/undo_tab_close_snackbar/UndoBarThrottle.java",
-  ],
   "TabGroupUiOneshotSupplier.*\\.java": [
     "+chrome/android/java/src/org/chromium/chrome/browser/ActivityTabProvider.java",
-    "+chrome/android/java/src/org/chromium/chrome/browser/undo_tab_close_snackbar/UndoBarThrottle.java",
   ],
   "TabGroupUiUtils.*\\.java": [
     "+chrome/android/java/src/org/chromium/chrome/browser/IntentHandler.java",
@@ -158,21 +144,18 @@ specific_include_rules = {
     "+chrome/android/java/src/org/chromium/chrome/browser/multiwindow/MultiWindowUtils.java",
     "+chrome/android/java/src/org/chromium/chrome/browser/tab/TabFavicon.java",
     "+chrome/android/java/src/org/chromium/chrome/browser/tab/TabUtils.java",
-    "+chrome/android/java/src/org/chromium/chrome/browser/undo_tab_close_snackbar/UndoBarExplicitTrigger.java",
   ],
   "TabListEditorBookmarkAction\\.java": [
     "+chrome/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkManagerOpenerImpl.java",
   ],
   "TabListEditorCoordinator\\.java": [
     "+chrome/android/java/src/org/chromium/chrome/browser/tab/TabFavicon.java",
-    "+chrome/android/java/src/org/chromium/chrome/browser/undo_tab_close_snackbar/UndoBarExplicitTrigger.java",
   ],
   "TabListLayoutDelegate\\.java": [
     "+chrome/android/java/src/org/chromium/chrome/browser/tab/TabUtils.java",
   ],
   "TabListMediator.*\\.java": [
     "+chrome/android/java/src/org/chromium/chrome/browser/compositor/overlays/strip/TabUnderlineManager.java",
-    "+chrome/android/java/src/org/chromium/chrome/browser/undo_tab_close_snackbar/UndoBarExplicitTrigger.java",
   ],
   "TabOverflowMenuCoordinator\\.java": [
     "+chrome/android/java/src/org/chromium/chrome/browser/compositor/overlays/strip/TabGroupContextMenuCoordinator.java",
@@ -202,20 +185,15 @@ specific_include_rules = {
   ],
   "TabSwitcherPaneCoordinator.*\\.java": [
     "+chrome/android/java/src/org/chromium/chrome/browser/tab/TabFavicon.java",
-    "+chrome/android/java/src/org/chromium/chrome/browser/undo_tab_close_snackbar/UndoBarThrottle.java",
   ],
   "TabSwitcherPaneFactory\\.java": [
     "+chrome/android/java/src/org/chromium/chrome/browser/compositor/CompositorViewHolder.java",
-    "+chrome/android/java/src/org/chromium/chrome/browser/undo_tab_close_snackbar/UndoBarThrottle.java",
   ],
   "TabVerticalViewBinder\\.java": [
     "+chrome/android/java/src/org/chromium/chrome/browser/tab/TabUtils.java",
   ],
   "TabsSettings.*\\.java": [
     "+chrome/android/java/src/org/chromium/chrome/browser/tab/TabArchiveSettings.java",
-  ],
-  "UndoGroupSnackbarController\\.java": [
-    "+chrome/android/java/src/org/chromium/chrome/browser/undo_tab_close_snackbar/UndoBarThrottle.java",
   ],
   "VerticalExternalViewDragDropReorderStrategy.*\\.java": [
     "+chrome/android/java/src/org/chromium/chrome/browser/dragdrop/ChromeTabDropDataAndroid.java",
@@ -238,10 +216,6 @@ specific_include_rules = {
     "+chrome/android/java/src/org/chromium/chrome/browser/dragdrop/ChromeTabGroupDropDataAndroid.java",
     "+chrome/android/java/src/org/chromium/chrome/browser/tab/TabFavicon.java",
     "+chrome/android/java/src/org/chromium/chrome/browser/tabmodel/NextTabSelectionUtil.java",
-    "+chrome/android/java/src/org/chromium/chrome/browser/undo_tab_close_snackbar/UndoBarThrottle.java",
-  ],
-  "VerticalTabListItemTouchHelperCallback.*\\.java": [
-    "+chrome/android/java/src/org/chromium/chrome/browser/undo_tab_close_snackbar/UndoBarThrottle.java",
   ],
 
   # TODO(b/565320394): Test-only dependencies
@@ -250,9 +224,6 @@ specific_include_rules = {
   ],
   "ArchivedTabsMessageServiceUnitTest\\.java": [
     "+chrome/android/java/src/org/chromium/chrome/browser/tab/TabArchiver.java",
-  ],
-  "CloseAllTabsDialogTest\\.java": [
-    "+chrome/browser/ui/android/appmenu/test",
   ],
   "IncognitoReauthPromoMessageServiceUnitTest\\.java": [
     "+chrome/browser/device_reauth/android",
@@ -324,7 +295,6 @@ specific_include_rules = {
     "+chrome/browser/ui/android/signin",
   ],
   "TabSwitcherLayoutTest\\.java": [
-    "+chrome/android/java/src/org/chromium/chrome/browser/undo_tab_close_snackbar/UndoBarController.java",
     "+chrome/browser/ui/android/night_mode",
   ],
   "TabSwitcherMessageManagerUnitTest\\.java": [

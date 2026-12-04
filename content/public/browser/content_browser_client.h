@@ -1206,6 +1206,12 @@ class CONTENT_EXPORT ContentBrowserClient {
   virtual device::GeolocationSystemPermissionManager*
   GetGeolocationSystemPermissionManager();
 
+#if BUILDFLAG(IS_WIN)
+  // Returns true if activating the camera might show a system
+  // permission prompt.
+  virtual bool SystemMayPromptForVideoCapture();
+#endif
+
 #if BUILDFLAG(IS_ANDROID)
   // Allows an embedder to decide whether to use the GmsCoreLocationProvider.
   virtual bool ShouldUseGmsCoreGeolocationProvider();
@@ -2734,15 +2740,14 @@ class CONTENT_EXPORT ContentBrowserClient {
       RenderFrameHost* render_frame_host,
       const GURL& original_url);
 
-  // Returns the BrowserContext of the user that `render_frame_host` is shown
-  // for. Its policies and off-the-record state apply to user data in the frame,
-  // e.g. clipboard and drag-and-drop data. By default, this is the
-  // BrowserContext of `render_frame_host`. Chrome returns the user profile for
+  // Returns the BrowserContext of the user that `web_contents` is shown for.
+  // Its policies and off-the-record state apply to user data in the frames of
+  // `web_contents`, e.g. clipboard and drag-and-drop data. By default, this is
+  // the BrowserContext of `web_contents`. Chrome returns the user profile for
   // a Top Chrome WebUI in TopChromeWebUIProfile, which is shared by the windows
   // of all profiles. Storage and processes still use the BrowserContext of the
-  // frame.
-  virtual BrowserContext* GetUserBrowserContext(
-      RenderFrameHost& render_frame_host);
+  // WebContents.
+  virtual BrowserContext* GetUserBrowserContext(WebContents& web_contents);
 
   // Check whether paste is allowed. To paste, an implementation may require
   // a `render_frame_host` to have user activation or various permissions.

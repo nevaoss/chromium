@@ -95,6 +95,7 @@ Host::Host(Profile* profile,
            GlicInstance* glic_instance,
            InstanceDelegate* instance_delegate)
     : profile_(profile),
+      pending_provider_change_(GlicEnabling::GetPendingProviderChange(profile)),
       instance_delegate_(instance_delegate),
       glic_instance_(glic_instance),
       sharing_manager_provider_(sharing_manager_provider) {
@@ -205,13 +206,6 @@ void Host::Reload() {
   UnsetWebClient();
   Hibernate();
   Awaken();
-  delegate_->OnReload();
-}
-
-void Host::OnWebContentsNavigated() {
-  if (delegate_) {
-    delegate_->OnReload();
-  }
 }
 
 void Host::Awaken() {
@@ -233,6 +227,7 @@ void Host::Awaken() {
   contents_->AttachToHost(this);
   UpdateVisibility();
   UpdateNativeLoadingState();
+  observers_.Notify(&Observer::ContentsCreated);
 }
 
 void Host::OnActiveWebContentsChanged(content::WebContents* new_contents) {
@@ -697,18 +692,21 @@ void Host::ClearClientLoadFailed() {
   UpdateClientLoadState();
 }
 
-void Host::SetClientLoadFailed(GlicPageHandler* page_handler, bool failed) {
+void Host::SetClientLoadFailed(GlicPageHandler* page_handler,
+                               ClientLoadErrorReason error_reason) {
   if (page_handler != page_handler_) {
     // A page handler that is no longer current is on its way out; its report
     // describes the load being replaced, not the one in progress.
     return;
   }
-  if (!failed) {
-    ClearClientLoadFailed();
+  SetClientLoadFailed(error_reason);
+}
+
+void Host::ClearClientLoadFailed(GlicPageHandler* page_handler) {
+  if (page_handler != page_handler_) {
     return;
   }
-  client_load_failed_ = true;
-  UpdateClientLoadState();
+  ClearClientLoadFailed();
 }
 
 void Host::UpdateClientLoadState() {
@@ -816,6 +814,7 @@ bool Host::ComputeIsShowingNativeLoading() const {
     case mojom::WebUiState::kLocationMismatch:
     case mojom::WebUiState::kIneligibleAccount:
     case mojom::WebUiState::kGuestLoaded:
+    case mojom::WebUiState::kPendingProviderChangeGeminiToGeic:
       return false;
   }
 }

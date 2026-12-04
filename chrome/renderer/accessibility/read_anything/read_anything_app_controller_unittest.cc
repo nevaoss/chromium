@@ -424,6 +424,27 @@ class ReadAnythingAppControllerTest : public testing::Test {
     AccessibilityEventReceived({std::move(update)});
   }
 
+  // Simulates the user selecting text from node 2 to node 3 on the main page.
+  // Unlike SetMainPageSelection(), this updates the tree's selection, so the
+  // selection is processed as a non-collapsed selection on the page.
+  void SelectTextOnPage() {
+    ui::AXTreeUpdate update;
+    test::SetUpdateTreeID(&update, tree_id_);
+    update.has_tree_data = true;
+    update.tree_data.sel_anchor_object_id = 2;
+    update.tree_data.sel_anchor_offset = 0;
+    update.tree_data.sel_focus_object_id = 3;
+    update.tree_data.sel_focus_offset = 1;
+    AccessibilityEventReceived({std::move(update)});
+  }
+
+  // Opens reading mode to translate a PDF, and then fails the translation.
+  void FailAwaitedTranslation() {
+    controller().OnReadingModeShown(
+        read_anything::mojom::ReadAnythingOpenTrigger::kPdfTranslation);
+    controller().OnTranslationFailed();
+  }
+
   void ProcessDisplayNodes(const std::vector<ui::AXNodeID>& content_node_ids) {
     model().Reset(content_node_ids);
     model().ComputeDisplayNodeIdsForDistilledTree();
@@ -2570,6 +2591,75 @@ TEST_F(ReadAnythingAppControllerTest,
   Mock::VerifyAndClearExpectations(distiller_);
 }
 
+TEST_F(ReadAnythingAppControllerTest,
+       OnSelectionChange_SameSelectionInFlightIsNotResent) {
+  SendUpdateWithNodes(
+      {test::TextNode(/* id= */ 2), test::TextNode(/* id= */ 3)});
+
+  EXPECT_CALL(page_handler_,
+              OnSelectionChange(tree_id_, 2, 0, 3, 1, testing::_))
+      .Times(1);
+  controller().OnSelectionChange(2, 0, 3, 1);
+  controller().OnSelectionChange(2, 0, 3, 1);
+
+  // The main page reports one selection change for the request, so only one
+  // selection is unprocessed.
+  EXPECT_EQ(1, model().unprocessed_selections_from_reading_mode());
+}
+
+TEST_F(ReadAnythingAppControllerTest,
+       OnSelectionChange_SameSelectionResentAfterUserSelection) {
+  SendUpdateWithNodes(
+      {test::TextNode(/* id= */ 2), test::TextNode(/* id= */ 3)});
+
+  EXPECT_CALL(page_handler_,
+              OnSelectionChange(tree_id_, 2, 0, 3, 1, testing::_))
+      .Times(2);
+  controller().OnSelectionChange(2, 0, 3, 1);
+  // A user selection on the main page supersedes the request.
+  SetMainPageSelection(2, 0, 3, 2, ax::mojom::EventFrom::kUser);
+  ASSERT_EQ(0, model().unprocessed_selections_from_reading_mode());
+
+  controller().OnSelectionChange(2, 0, 3, 1);
+
+  EXPECT_EQ(1, model().unprocessed_selections_from_reading_mode());
+}
+
+TEST_F(ReadAnythingAppControllerTest,
+       OnSelectionChange_SameSelectionResentAfterCollapse) {
+  SendUpdateWithNodes(
+      {test::TextNode(/* id= */ 2), test::TextNode(/* id= */ 3)});
+  SetMainPageSelection(2, 0, 3, 2);
+
+  EXPECT_CALL(page_handler_,
+              OnSelectionChange(tree_id_, 2, 0, 3, 1, testing::_))
+      .Times(2);
+  EXPECT_CALL(page_handler_, OnCollapseSelection).Times(1);
+  controller().OnSelectionChange(2, 0, 3, 1);
+  controller().OnCollapseSelection();
+  controller().OnSelectionChange(2, 0, 3, 1);
+
+  EXPECT_EQ(3, model().unprocessed_selections_from_reading_mode());
+}
+
+TEST_F(ReadAnythingAppControllerTest,
+       OnSelectionChange_SameSelectionResentAfterRejected) {
+  SendUpdateWithNodes(
+      {test::TextNode(/* id= */ 2), test::TextNode(/* id= */ 3)});
+
+  EXPECT_CALL(page_handler_,
+              OnSelectionChange(tree_id_, 2, 0, 3, 1, testing::_))
+      .WillOnce(base::test::RunOnceCallback<5>(false))
+      .WillOnce(base::test::RunOnceCallback<5>(true));
+  controller().OnSelectionChange(2, 0, 3, 1);
+  FlushPageHandlerReplies();
+  ASSERT_EQ(0, model().unprocessed_selections_from_reading_mode());
+
+  controller().OnSelectionChange(2, 0, 3, 1);
+
+  EXPECT_EQ(1, model().unprocessed_selections_from_reading_mode());
+}
+
 TEST_F(ReadAnythingAppControllerTest, OnSelectionChange_ThenPostProcess) {
   ui::AXNodeData node1 = test::TextNode(/* id= */ 2);
   ui::AXNodeData node2 = test::TextNode(/* id= */ 3);
@@ -2823,8 +2913,11 @@ TEST_F(ReadAnythingAppControllerTest,
   EXPECT_FALSE(controller().IsContentTranslated());
 }
 
-TEST_F(ReadAnythingAppControllerTest, IsAwaitingTranslation_DefaultsToFalse) {
-  EXPECT_FALSE(controller().IsAwaitingTranslation());
+TEST_F(ReadAnythingAppControllerTest, TranslationState_DefaultsToNone) {
+  EXPECT_EQ(ReadAnythingAppModel::TranslationState::kNone,
+            model().translation_state());
+  EXPECT_EQ(static_cast<int>(ReadAnythingAppModel::TranslationState::kNone),
+            controller().GetTranslationState());
 }
 
 TEST_F(ReadAnythingAppControllerTest,
@@ -2832,14 +2925,17 @@ TEST_F(ReadAnythingAppControllerTest,
   base::test::ScopedFeatureList feature_list(translate::kEnableTranslatePdf);
   controller().OnReadingModeShown(
       read_anything::mojom::ReadAnythingOpenTrigger::kPdfTranslation);
-  EXPECT_TRUE(controller().IsAwaitingTranslation());
+  EXPECT_EQ(ReadAnythingAppModel::TranslationState::kAwaiting,
+            model().translation_state());
 
   // A report that the tab isn't translated (yet) doesn't stop awaiting.
   controller().OnTranslationStateChanged(/*is_translated=*/false);
-  EXPECT_TRUE(controller().IsAwaitingTranslation());
+  EXPECT_EQ(ReadAnythingAppModel::TranslationState::kAwaiting,
+            model().translation_state());
 
   controller().OnTranslationStateChanged(/*is_translated=*/true);
-  EXPECT_FALSE(controller().IsAwaitingTranslation());
+  EXPECT_EQ(ReadAnythingAppModel::TranslationState::kNone,
+            model().translation_state());
 }
 
 TEST_F(ReadAnythingAppControllerTest,
@@ -2848,7 +2944,8 @@ TEST_F(ReadAnythingAppControllerTest,
   controller().OnTranslationStateChanged(/*is_translated=*/true);
   controller().OnReadingModeShown(
       read_anything::mojom::ReadAnythingOpenTrigger::kPdfTranslation);
-  EXPECT_FALSE(controller().IsAwaitingTranslation());
+  EXPECT_EQ(ReadAnythingAppModel::TranslationState::kNone,
+            model().translation_state());
 }
 
 TEST_F(ReadAnythingAppControllerTest,
@@ -2857,7 +2954,8 @@ TEST_F(ReadAnythingAppControllerTest,
   feature_list.InitAndDisableFeature(translate::kEnableTranslatePdf);
   controller().OnReadingModeShown(
       read_anything::mojom::ReadAnythingOpenTrigger::kPdfTranslation);
-  EXPECT_FALSE(controller().IsAwaitingTranslation());
+  EXPECT_EQ(ReadAnythingAppModel::TranslationState::kNone,
+            model().translation_state());
 }
 
 TEST_F(ReadAnythingAppControllerTest,
@@ -2865,18 +2963,21 @@ TEST_F(ReadAnythingAppControllerTest,
   base::test::ScopedFeatureList feature_list(translate::kEnableTranslatePdf);
   controller().OnReadingModeShown(
       read_anything::mojom::ReadAnythingOpenTrigger::kReadAnythingContextMenu);
-  EXPECT_FALSE(controller().IsAwaitingTranslation());
+  EXPECT_EQ(ReadAnythingAppModel::TranslationState::kNone,
+            model().translation_state());
 }
 
 TEST_F(ReadAnythingAppControllerTest, OnReadingModeHidden_StopsAwaiting) {
   base::test::ScopedFeatureList feature_list(translate::kEnableTranslatePdf);
   controller().OnReadingModeShown(
       read_anything::mojom::ReadAnythingOpenTrigger::kPdfTranslation);
-  ASSERT_TRUE(controller().IsAwaitingTranslation());
+  ASSERT_EQ(ReadAnythingAppModel::TranslationState::kAwaiting,
+            model().translation_state());
 
   EXPECT_CALL(page_handler_, AckReadingModeHidden());
   controller().OnReadingModeHidden(/*tab_active=*/true);
-  EXPECT_FALSE(controller().IsAwaitingTranslation());
+  EXPECT_EQ(ReadAnythingAppModel::TranslationState::kNone,
+            model().translation_state());
 }
 
 TEST_F(ReadAnythingAppControllerTest,
@@ -2884,19 +2985,23 @@ TEST_F(ReadAnythingAppControllerTest,
   base::test::ScopedFeatureList feature_list(translate::kEnableTranslatePdf);
   controller().OnReadingModeShown(
       read_anything::mojom::ReadAnythingOpenTrigger::kPdfTranslation);
-  ASSERT_TRUE(controller().IsAwaitingTranslation());
+  ASSERT_EQ(ReadAnythingAppModel::TranslationState::kAwaiting,
+            model().translation_state());
 
   EXPECT_CALL(page_handler_, AckReadingModeHidden());
   controller().OnReadingModeHidden(/*tab_active=*/false);
-  EXPECT_TRUE(controller().IsAwaitingTranslation());
+  EXPECT_EQ(ReadAnythingAppModel::TranslationState::kAwaiting,
+            model().translation_state());
 
   // Returning to the tab keeps awaiting the pending translation.
   controller().OnReadingModeShown(
       read_anything::mojom::ReadAnythingOpenTrigger::kTabSwitch);
-  EXPECT_TRUE(controller().IsAwaitingTranslation());
+  EXPECT_EQ(ReadAnythingAppModel::TranslationState::kAwaiting,
+            model().translation_state());
 
   controller().OnTranslationStateChanged(/*is_translated=*/true);
-  EXPECT_FALSE(controller().IsAwaitingTranslation());
+  EXPECT_EQ(ReadAnythingAppModel::TranslationState::kNone,
+            model().translation_state());
 }
 
 TEST_F(ReadAnythingAppControllerTest,
@@ -2908,12 +3013,14 @@ TEST_F(ReadAnythingAppControllerTest,
                                        kFirstPage, /*is_pdf=*/true);
   controller().OnReadingModeShown(
       read_anything::mojom::ReadAnythingOpenTrigger::kPdfTranslation);
-  ASSERT_TRUE(controller().IsAwaitingTranslation());
+  ASSERT_EQ(ReadAnythingAppModel::TranslationState::kAwaiting,
+            model().translation_state());
 
   // Navigating to another page cancels the pending translation.
   controller().OnActiveAXTreeIDChanged(ui::AXTreeID::CreateNewAXTreeID(),
                                        kSecondPage, /*is_pdf=*/false);
-  EXPECT_FALSE(controller().IsAwaitingTranslation());
+  EXPECT_EQ(ReadAnythingAppModel::TranslationState::kNone,
+            model().translation_state());
 }
 
 TEST_F(ReadAnythingAppControllerTest,
@@ -2924,17 +3031,20 @@ TEST_F(ReadAnythingAppControllerTest,
                                        /*is_pdf=*/true);
   controller().OnReadingModeShown(
       read_anything::mojom::ReadAnythingOpenTrigger::kPdfTranslation);
-  ASSERT_TRUE(controller().IsAwaitingTranslation());
+  ASSERT_EQ(ReadAnythingAppModel::TranslationState::kAwaiting,
+            model().translation_state());
 
   // The PDF's tree can change without the page changing.
   controller().OnActiveAXTreeIDChanged(ui::AXTreeID::CreateNewAXTreeID(), kPage,
                                        /*is_pdf=*/true);
-  EXPECT_TRUE(controller().IsAwaitingTranslation());
+  EXPECT_EQ(ReadAnythingAppModel::TranslationState::kAwaiting,
+            model().translation_state());
 
   // An unknown tree doesn't mean that the page changed.
   controller().OnActiveAXTreeIDChanged(ui::AXTreeIDUnknown(),
                                        ukm::kInvalidSourceId, /*is_pdf=*/false);
-  EXPECT_TRUE(controller().IsAwaitingTranslation());
+  EXPECT_EQ(ReadAnythingAppModel::TranslationState::kAwaiting,
+            model().translation_state());
 }
 
 TEST_F(ReadAnythingAppControllerTest,
@@ -2947,26 +3057,197 @@ TEST_F(ReadAnythingAppControllerTest,
                                        /*is_pdf=*/true);
   controller().OnReadingModeShown(
       read_anything::mojom::ReadAnythingOpenTrigger::kPdfTranslation);
-  ASSERT_TRUE(controller().IsAwaitingTranslation());
+  ASSERT_EQ(ReadAnythingAppModel::TranslationState::kAwaiting,
+            model().translation_state());
 
   // On a navigation, the previous page's tree can be destroyed before the new
   // page's tree becomes active. The page change is still detected.
   controller().OnAXTreeDestroyed(first_tree);
   controller().OnActiveAXTreeIDChanged(ui::AXTreeID::CreateNewAXTreeID(),
                                        kSecondPage, /*is_pdf=*/false);
-  EXPECT_FALSE(controller().IsAwaitingTranslation());
+  EXPECT_EQ(ReadAnythingAppModel::TranslationState::kNone,
+            model().translation_state());
 }
 
 TEST_F(ReadAnythingAppControllerTest, OnTranslationFailed_StopsAwaiting) {
   base::test::ScopedFeatureList feature_list(translate::kEnableTranslatePdf);
   controller().OnReadingModeShown(
       read_anything::mojom::ReadAnythingOpenTrigger::kPdfTranslation);
-  ASSERT_TRUE(controller().IsAwaitingTranslation());
+  ASSERT_EQ(ReadAnythingAppModel::TranslationState::kAwaiting,
+            model().translation_state());
 
   controller().OnTranslationFailed();
-  EXPECT_FALSE(controller().IsAwaitingTranslation());
+  EXPECT_EQ(ReadAnythingAppModel::TranslationState::kFailed,
+            model().translation_state());
   // The content is still not translated.
   EXPECT_FALSE(model().is_content_translated());
+}
+
+TEST_F(ReadAnythingAppControllerTest, OnTranslationFailed_SetsFailed) {
+  base::test::ScopedFeatureList feature_list(translate::kEnableTranslatePdf);
+  FailAwaitedTranslation();
+  EXPECT_EQ(ReadAnythingAppModel::TranslationState::kFailed,
+            model().translation_state());
+
+  // Other translation state changes keep showing the failure.
+  controller().OnTranslationStateChanged(/*is_translated=*/false);
+  EXPECT_EQ(ReadAnythingAppModel::TranslationState::kFailed,
+            model().translation_state());
+}
+
+TEST_F(ReadAnythingAppControllerTest,
+       OnTranslationFailed_NotAwaiting_DoesNotSetFailed) {
+  base::test::ScopedFeatureList feature_list(translate::kEnableTranslatePdf);
+  // Reading mode wasn't opened for the translation, so the untranslated content
+  // is still shown.
+  controller().OnTranslationFailed();
+  EXPECT_EQ(ReadAnythingAppModel::TranslationState::kNone,
+            model().translation_state());
+}
+
+TEST_F(ReadAnythingAppControllerTest,
+       OnTranslationFailed_AfterReadingModeClosed_DoesNotSetFailed) {
+  base::test::ScopedFeatureList feature_list(translate::kEnableTranslatePdf);
+  controller().OnReadingModeShown(
+      read_anything::mojom::ReadAnythingOpenTrigger::kPdfTranslation);
+  EXPECT_CALL(page_handler_, AckReadingModeHidden());
+  controller().OnReadingModeHidden(/*tab_active=*/true);
+
+  controller().OnTranslationFailed();
+  EXPECT_EQ(ReadAnythingAppModel::TranslationState::kNone,
+            model().translation_state());
+}
+
+TEST_F(ReadAnythingAppControllerTest, TranslationFailed_ClearedWhenTranslated) {
+  base::test::ScopedFeatureList feature_list(translate::kEnableTranslatePdf);
+  FailAwaitedTranslation();
+
+  controller().OnTranslationStateChanged(/*is_translated=*/true);
+  EXPECT_EQ(ReadAnythingAppModel::TranslationState::kNone,
+            model().translation_state());
+}
+
+TEST_F(ReadAnythingAppControllerTest,
+       TranslationFailed_ClearedByNewTranslationRequest) {
+  base::test::ScopedFeatureList feature_list(translate::kEnableTranslatePdf);
+  FailAwaitedTranslation();
+
+  controller().OnReadingModeShown(
+      read_anything::mojom::ReadAnythingOpenTrigger::kPdfTranslation);
+  EXPECT_EQ(ReadAnythingAppModel::TranslationState::kAwaiting,
+            model().translation_state());
+}
+
+TEST_F(ReadAnythingAppControllerTest, TranslationFailed_KeptOnTabSwitch) {
+  base::test::ScopedFeatureList feature_list(translate::kEnableTranslatePdf);
+  FailAwaitedTranslation();
+
+  // Switching tabs only hides reading mode.
+  EXPECT_CALL(page_handler_, AckReadingModeHidden());
+  controller().OnReadingModeHidden(/*tab_active=*/false);
+  controller().OnReadingModeShown(
+      read_anything::mojom::ReadAnythingOpenTrigger::kTabSwitch);
+  EXPECT_EQ(ReadAnythingAppModel::TranslationState::kFailed,
+            model().translation_state());
+}
+
+TEST_F(ReadAnythingAppControllerTest,
+       TranslationFailed_ClearedWhenReadingModeClosed) {
+  base::test::ScopedFeatureList feature_list(translate::kEnableTranslatePdf);
+  FailAwaitedTranslation();
+
+  EXPECT_CALL(page_handler_, AckReadingModeHidden());
+  controller().OnReadingModeHidden(/*tab_active=*/true);
+  EXPECT_EQ(ReadAnythingAppModel::TranslationState::kNone,
+            model().translation_state());
+}
+
+TEST_F(ReadAnythingAppControllerTest,
+       TranslationFailed_ClearedBySelectionOnPage) {
+  base::test::ScopedFeatureList feature_list(translate::kEnableTranslatePdf);
+  // PDFs are distilled with Screen2x.
+  model().set_next_distillation_method(
+      ReadAnythingAppModel::DistillationMethod::kScreen2x);
+  SendUpdateWithNodes(
+      {test::TextNode(/* id= */ 2), test::TextNode(/* id= */ 3)});
+  // Only node 2 is distilled, so a selection that ends in node 3 is outside the
+  // distilled content.
+  OnAXTreeDistilled(tree_id_, {2});
+  FailAwaitedTranslation();
+  ASSERT_EQ(ReadAnythingAppModel::TranslationState::kFailed,
+            model().translation_state());
+
+  // A selection on the page replaces the translation failure message with the
+  // selected content.
+  SelectTextOnPage();
+  EXPECT_EQ(ReadAnythingAppModel::TranslationState::kNone,
+            model().translation_state());
+}
+
+TEST_F(ReadAnythingAppControllerTest,
+       TranslationFailed_KeptBySelectionFromReadingMode) {
+  base::test::ScopedFeatureList feature_list(translate::kEnableTranslatePdf);
+  // PDFs are distilled with Screen2x.
+  model().set_next_distillation_method(
+      ReadAnythingAppModel::DistillationMethod::kScreen2x);
+  SendUpdateWithNodes(
+      {test::TextNode(/* id= */ 2), test::TextNode(/* id= */ 3)});
+  // Only node 2 is distilled, so a selection that ends in node 3 is outside the
+  // distilled content.
+  OnAXTreeDistilled(tree_id_, {2});
+  FailAwaitedTranslation();
+
+  // A selection made in reading mode is reflected on the page, but isn't a
+  // selection the user made on the page.
+  EXPECT_CALL(page_handler_, OnSelectionChange).Times(1);
+  controller().OnSelectionChange(2, 0, 3, 1);
+  FlushPageHandlerReplies();
+  SelectTextOnPage();
+  EXPECT_EQ(ReadAnythingAppModel::TranslationState::kFailed,
+            model().translation_state());
+}
+
+TEST_F(ReadAnythingAppControllerTest,
+       AwaitingTranslation_KeptBySelectionOnPage) {
+  base::test::ScopedFeatureList feature_list(translate::kEnableTranslatePdf);
+  // PDFs are distilled with Screen2x.
+  model().set_next_distillation_method(
+      ReadAnythingAppModel::DistillationMethod::kScreen2x);
+  SendUpdateWithNodes(
+      {test::TextNode(/* id= */ 2), test::TextNode(/* id= */ 3)});
+  // Only node 2 is distilled, so a selection that ends in node 3 is outside the
+  // distilled content.
+  OnAXTreeDistilled(tree_id_, {2});
+  controller().OnReadingModeShown(
+      read_anything::mojom::ReadAnythingOpenTrigger::kPdfTranslation);
+  ASSERT_EQ(ReadAnythingAppModel::TranslationState::kAwaiting,
+            model().translation_state());
+
+  // Only a failure is replaced by the selection. The selected content is still
+  // kept behind the loading screen until it's translated.
+  SelectTextOnPage();
+  EXPECT_EQ(ReadAnythingAppModel::TranslationState::kAwaiting,
+            model().translation_state());
+}
+
+TEST_F(ReadAnythingAppControllerTest, TranslationFailed_ClearedOnNewPage) {
+  base::test::ScopedFeatureList feature_list(translate::kEnableTranslatePdf);
+  constexpr ukm::SourceId kFirstPage = 1;
+  constexpr ukm::SourceId kSecondPage = 2;
+  controller().OnActiveAXTreeIDChanged(ui::AXTreeID::CreateNewAXTreeID(),
+                                       kFirstPage, /*is_pdf=*/true);
+  FailAwaitedTranslation();
+
+  // A tree change within the same page keeps the failure.
+  controller().OnActiveAXTreeIDChanged(ui::AXTreeID::CreateNewAXTreeID(),
+                                       kFirstPage, /*is_pdf=*/true);
+  EXPECT_EQ(ReadAnythingAppModel::TranslationState::kFailed,
+            model().translation_state());
+
+  controller().OnActiveAXTreeIDChanged(ui::AXTreeID::CreateNewAXTreeID(),
+                                       kSecondPage, /*is_pdf=*/false);
+  EXPECT_EQ(ReadAnythingAppModel::TranslationState::kNone,
+            model().translation_state());
 }
 
 TEST_F(ReadAnythingAppControllerTest,
@@ -6166,6 +6447,74 @@ TEST_F(ReadAnythingAppControllerTest,
 
   // Verify that node ID 2 WAS added to displayed_nodes_pending_deletion_.
   EXPECT_TRUE(IsNodePendingDeletion(2));
+}
+
+TEST_F(ReadAnythingAppControllerTest, OnNodeWillBeDeleted_Pdf_Ignored) {
+  // Same setup as OnNodeWillBeDeleted_ActiveTree_Processed, but for a PDF.
+  model().set_next_distillation_method(
+      ReadAnythingAppModel::DistillationMethod::kScreen2x);
+  model().SetIsPdf(true);
+  ui::AXTreeUpdate update;
+  test::SetUpdateTreeID(&update, tree_id_);
+  update.nodes = {test::TextNode(/* id= */ 2)};
+  AccessibilityEventReceived({std::move(update)});
+
+  model().Reset({2});
+  model().ComputeDisplayNodeIdsForDistilledTree();
+  ASSERT_TRUE(model().GetCurrentlyVisibleNodes()->contains(2));
+
+  const auto& tree_infos = model().tree_infos_for_testing();
+  auto it = tree_infos.find(tree_id_);
+  ASSERT_NE(it, tree_infos.end());
+  ui::AXTree* active_tree = it->second->manager->ax_tree();
+  ui::AXNode* active_node = active_tree->GetFromId(2);
+  ASSERT_NE(active_node, nullptr);
+
+  // PDF nodes can be temporarily removed from the tree, e.g. while the PDF
+  // viewer shows a modal menu. The displayed node should not be marked for
+  // deletion, which would remove it from the side panel.
+  controller().OnNodeWillBeDeleted(active_tree, active_node);
+
+  EXPECT_FALSE(IsNodePendingDeletion(2));
+  EXPECT_TRUE(model().GetCurrentlyVisibleNodes()->contains(2));
+}
+
+TEST_F(ReadAnythingAppControllerTest,
+       Pdf_DisplayedNodesTemporarilyRemoved_KeepsContentAndRedistills) {
+  SendUpdateWithNodes({test::TextNode(kId1, u"First page."),
+                       test::TextNode(kId2, u"Second page."),
+                       test::TextNode(kId3, u"Third page.")});
+
+  // Set up a PDF and display its content once the debouncer finishes.
+  controller().OnActiveAXTreeIDChanged(tree_id_, ukm::kInvalidSourceId,
+                                       /*is_pdf=*/true);
+  OnAXTreeDistilled(tree_id_, {kId1, kId2, kId3});
+  task_environment_.FastForwardBy(base::Milliseconds(500));
+  ASSERT_THAT(model().display_node_ids(),
+              testing::IsSupersetOf({kId1, kId2, kId3}));
+
+  // Simulate the PDF viewer opening a modal menu, which removes the PDF
+  // content from the tree. The displayed content is kept, and no distillation
+  // is triggered because the tree shrank.
+  ExpectDistill(0);
+  ui::AXNodeData empty_root;
+  empty_root.id = 1;
+  SendUpdateWithNodes({std::move(empty_root)});
+  EXPECT_THAT(model().display_node_ids(),
+              testing::IsSupersetOf({kId1, kId2, kId3}));
+  Mock::VerifyAndClearExpectations(distiller_);
+
+  // Simulate the menu closing, which restores the PDF content. The tree grew,
+  // so the content is redistilled.
+  ExpectDistill(1);
+  ui::AXNodeData restored_root;
+  restored_root.id = 1;
+  restored_root.child_ids = {kId1, kId2, kId3};
+  SendUpdateWithNodes({std::move(restored_root),
+                       test::TextNode(kId1, u"First page."),
+                       test::TextNode(kId2, u"Second page."),
+                       test::TextNode(kId3, u"Third page.")});
+  Mock::VerifyAndClearExpectations(distiller_);
 }
 
 TEST_F(ReadAnythingAppControllerTest, OnNodeDeleted_InactiveTree_Ignored) {

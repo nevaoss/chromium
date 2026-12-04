@@ -130,10 +130,12 @@ class AIManager : public base::SupportsUserData::Data,
       mojo::PendingRemote<on_device_model::mojom::DownloadObserver> monitor)
       override;
   void CanCreateSemanticEmbedder(
+      blink::mojom::AISemanticEmbedderCreateOptionsPtr options,
       CanCreateSemanticEmbedderCallback callback) override;
   void CreateSemanticEmbedder(
       mojo::PendingRemote<blink::mojom::AIManagerCreateSemanticEmbedderClient>
           client,
+      blink::mojom::AISemanticEmbedderCreateOptionsPtr options,
       mojo::PendingRemote<on_device_model::mojom::DownloadObserver> monitor)
       override;
   void CanCreateDecisionModel(
@@ -229,11 +231,33 @@ class AIManager : public base::SupportsUserData::Data,
           client,
       DecisionModelSchemaCompiler::CompiledSchema schema,
       base::WeakPtr<optimization_guide::ModelClient> model_client);
-
+  // Creates an `AIEmbeddingGemmaV1DecisionModel` on the semantic embedder
+  // service, once its model is ready.
+  void CreateEmbeddingGemmaV1DecisionModel(
+      mojo::PendingRemote<blink::mojom::AIManagerCreateDecisionModelClient>
+          client,
+      DecisionModelSchemaCompiler::CompiledSchema schema,
+      mojo::PendingRemote<on_device_model::mojom::DownloadObserver> monitor);
   void OnDecisionModelEmbedderReady(
       mojo::PendingRemote<blink::mojom::AIManagerCreateDecisionModelClient>
           client,
       DecisionModelSchemaCompiler::CompiledSchema schema);
+
+  // Requests Laya model assets for `backend` and creates the decision model
+  // once its assets are ready.
+  void CreateLayaDecisionModel(
+      DecisionModelBackend backend,
+      mojo::PendingRemote<blink::mojom::AIManagerCreateDecisionModelClient>
+          client,
+      blink::mojom::AIDecisionModelCreateOptionsPtr options,
+      mojo::PendingRemote<on_device_model::mojom::DownloadObserver> monitor);
+  // Creates the Laya model on `model_client`, or replies with an error if the
+  // model isn't available.
+  void OnDecisionModelLayaReady(
+      mojo::PendingRemote<blink::mojom::AIManagerCreateDecisionModelClient>
+          client,
+      blink::mojom::AIDecisionModelCreateOptionsPtr options,
+      base::WeakPtr<optimization_guide::ModelClient> model_client);
 #endif
 
   // Creates an `AILanguageModel`, as a new session. Clones are created
@@ -276,16 +300,19 @@ class AIManager : public base::SupportsUserData::Data,
       mojo::PendingRemote<ClientRemoteInterface> client,
       std::unique_ptr<optimization_guide::OnDeviceSession> session);
 
+  // Checks the total initial input size (the input context prefilled via
+  // SetInput() plus the execution input) against the context window before
+  // prefilling the input context.
   template <typename ContextBoundObjectType,
             typename ContextBoundObjectReceiverInterface,
             typename ClientRemoteInterface,
             typename CreateOptionsPtrType>
-  void OnGotExecutionInputSizeInTokens(
+  void OnGotInitialInputSizeInTokens(
       CreateOptionsPtrType options,
       optimization_guide::MultimodalMessage initial_request,
       mojo::Remote<ClientRemoteInterface> client_remote,
       std::unique_ptr<optimization_guide::OnDeviceSession> session,
-      std::optional<uint32_t> result);
+      std::optional<optimization_guide::InputSizeInTokens> initial_input_size);
 
   template <typename ContextBoundObjectType,
             typename ContextBoundObjectReceiverInterface,

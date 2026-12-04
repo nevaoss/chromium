@@ -101,6 +101,7 @@ android_library("java") {
     "java/src/org/chromium/chrome/browser/omnibox/fusebox/FuseboxAttachmentRecyclerView.java",
     "java/src/org/chromium/chrome/browser/omnibox/fusebox/FuseboxAttachmentRecyclerViewAdapter.java",
     "java/src/org/chromium/chrome/browser/omnibox/fusebox/FuseboxAttachmentViewBinder.java",
+    "java/src/org/chromium/chrome/browser/omnibox/fusebox/FuseboxAttachmentView.java",
     "java/src/org/chromium/chrome/browser/omnibox/fusebox/FuseboxControls.java",
     "java/src/org/chromium/chrome/browser/omnibox/fusebox/FuseboxCoordinator.java",
     "java/src/org/chromium/chrome/browser/omnibox/fusebox/FuseboxFeatureUtils.java",
@@ -360,6 +361,7 @@ android_library("java") {
     "//ui/android:ui_no_recycler_view_java",
     "//ui/android:ui_utils_java",
     "//ui/base/mojom:mojom_java",
+    "//ui/edge_to_edge:java",
     "//url:gurl_java",
   ]
 
@@ -437,6 +439,7 @@ android_resources("java_resources") {
     "java/res/drawable/ic_ink_pen_24dp.xml",
     "java/res/drawable/ic_keyboard_tab.xml",
     "java/res/drawable/ic_photo_spark_24dp.xml",
+    "java/res/drawable/ic_prompt_suggestion_24dp.xml",
     "java/res/drawable/ic_school_24dp.xml",
     "java/res/drawable/ic_search_24dp_rtl.xml",
     "java/res/drawable/inset_navattach_item_background.xml",
@@ -802,6 +805,7 @@ robolectric_library("junit") {
     "//ui/android:ui_recycler_view_java",
     "//ui/android:ui_utils_java",
     "//ui/base/mojom:mojom_java",
+    "//ui/edge_to_edge:java",
     "//url:gurl_java",
     "//url:gurl_junit_test_support",
   ]

@@ -1744,8 +1744,6 @@ void RenderWidgetHostImpl::ForwardMouseEventWithLatencyInfo(
     return;
   }
 
-  AddExpectedUserActivationNotification(mouse_event);
-
   input::MouseEventWithLatencyInfo mouse_with_latency(mouse_event, latency);
   GetRenderInputRouter()->DispatchInputEventWithLatencyInfo(
       mouse_with_latency.event, &mouse_with_latency.latency,
@@ -1944,8 +1942,6 @@ void RenderWidgetHostImpl::ForwardKeyboardEventWithCommands(
   if (touch_emulator && touch_emulator->HandleKeyboardEvent(key_event)) {
     return;
   }
-
-  AddExpectedUserActivationNotification(key_event);
 
   input::NativeWebKeyboardEventWithLatencyInfo key_event_with_latency(key_event,
                                                                       latency);
@@ -2523,7 +2519,7 @@ void RenderWidgetHostImpl::ImeSetComposition(
   GetWidgetInputHandler()->ImeSetComposition(
       text, ime_text_spans, replacement_range, selection_start, selection_end,
       ime_state, /*target_dom_node_id=*/blink::DOMNodeIdType(),
-      base::OnceClosure());
+      blink::mojom::WidgetInputHandler::ImeSetCompositionCallback());
 #if BUILDFLAG(IS_ANDROID)
   for (auto& observer : ime_input_event_observers_) {
     observer.OnImeSetComposingTextEvent(text);
@@ -2561,27 +2557,30 @@ void RenderWidgetHostImpl::ImeCancelComposition() {
   GetWidgetInputHandler()->ImeSetComposition(
       std::u16string(), std::vector<ui::ImeTextSpan>(),
       gfx::Range::InvalidRange(), 0, 0, blink::mojom::ImeState::kNone,
-      /*target_dom_node_id=*/blink::DOMNodeIdType(), base::OnceClosure());
+      /*target_dom_node_id=*/blink::DOMNodeIdType(),
+      blink::mojom::WidgetInputHandler::ImeSetCompositionCallback());
 }
 
 void RenderWidgetHostImpl::SetExternallySourcedComposition(
     const std::u16string& text,
     const std::vector<ui::ImeTextSpan>& ime_text_spans,
+    const gfx::Range& replacement_range,
     const GlobalDOMNodeId& target_dom_node_id,
-    base::OnceClosure on_complete) {
+    base::OnceCallback<void(const gfx::Range&)> on_complete) {
   int length = text.length();
   GetWidgetInputHandler()->ImeSetComposition(
-      text, ime_text_spans, gfx::Range::InvalidRange(), length, length,
+      text, ime_text_spans, replacement_range, length, length,
       blink::mojom::ImeState::kNone, target_dom_node_id.target_element_dom_id,
       std::move(on_complete));
 }
 
 void RenderWidgetHostImpl::CommitExternallySourcedComposition(
     const std::u16string& text,
+    const gfx::Range& replacement_range,
     const GlobalDOMNodeId& target_dom_node_id,
     base::OnceClosure on_complete) {
   GetWidgetInputHandler()->ImeCommitText(
-      text, std::vector<ui::ImeTextSpan>(), gfx::Range::InvalidRange(), 0,
+      text, std::vector<ui::ImeTextSpan>(), replacement_range, 0,
       target_dom_node_id.target_element_dom_id, std::move(on_complete));
 }
 
@@ -2966,6 +2965,10 @@ void RenderWidgetHostImpl::NotifyObserversOfInputEventWithSource(
   for (auto& observer : input_event_observers_) {
     observer.OnInputEvent(*this, event, source);
   }
+
+  // This call includes non-dispatched events, see the header file comment.
+  AddExpectedUserActivationNotification(event);
+
   if (dispatched_to_renderer) {
     delegate_->DidReceiveInputEvent(this, event);
   }
@@ -4710,19 +4713,14 @@ void RenderWidgetHostImpl::CompositorMetricRecorder::TryToRecordMetrics() {
   }
 }
 
-// TODO(https://crbug.com/40091540): WebContentsImpl has a "parallel" user
-// activation tracker through HandleUserInteractionForInputEvent which is
-// primarily used for OS clipboard messages. We need to consolidate that tracker
-// into RenderWidgetHostImpl. Not sure why gesture scroll begin events are
-// included there, this is incompatible with the web exposed user activation
-// state here.
 void RenderWidgetHostImpl::AddExpectedUserActivationNotification(
     const blink::WebInputEvent& event) {
   if (base::FeatureList::IsEnabled(
           blink::features::kTrustedUserActivationTriggers) &&
       (event.GetType() == blink::WebInputEvent::Type::kMouseDown ||
        event.GetType() == blink::WebInputEvent::Type::kKeyDown ||
-       event.GetType() == blink::WebInputEvent::Type::kRawKeyDown)) {
+       event.GetType() == blink::WebInputEvent::Type::kRawKeyDown ||
+       event.GetType() == blink::WebInputEvent::Type::kTouchStart)) {
     expected_user_activation_notification_timer_.Start(
         FROM_HERE, kUserActivationVerificationTimeout,
         base::BindOnce(

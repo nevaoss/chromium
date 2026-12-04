@@ -21,6 +21,7 @@ import org.chromium.components.contextual_search.ContextUploadErrorType;
 import org.chromium.components.contextual_search.ContextUploadStatus;
 import org.chromium.components.feature_engagement.EventConstants;
 import org.chromium.components.feature_engagement.Tracker;
+import org.chromium.components.metrics.OmniboxEventProtosIntDef.PageClassification;
 import org.chromium.components.omnibox.AimModelsProtoIntDef.ModelMode;
 import org.chromium.components.omnibox.AutocompleteRequestType;
 import org.chromium.components.omnibox.InputSourceProtoIntDef.InputSource;
@@ -88,11 +89,17 @@ public class FuseboxMetrics {
     /* package */ static final String REANCHOR_VIEWS_DURATION_HISTOGRAM =
             "Android.Omnibox.MobileFusebox.ReanchorViews.Duration";
 
-    private static final String PICKER_OUTCOME_HISTOGRAM = "Omnibox.MobileFusebox.PickerOutcome";
+    @VisibleForTesting
+    static final String PICKER_OUTCOME_HISTOGRAM = "Omnibox.MobileFusebox.PickerOutcome";
+
     private static final String DRIVE_DOCUMENT_TYPE_HISTOGRAM =
             "Omnibox.MobileFusebox.Drive.DocumentType";
     private static final String ATTACHMENT_TYPE_AT_SUBMISSION_HISTOGRAM =
             "Omnibox.MobileFusebox.AttachmentTypeAtSubmission";
+
+    @VisibleForTesting
+    static final String TAB_ATTACHMENT_COUNT_AT_SUBMISSION_HISTOGRAM =
+            "Omnibox.MobileFusebox.AttachmentCountAtSubmission.Tab";
 
     @VisibleForTesting
     static final String ATTACHMENT_ICON_FALLBACK_HISTOGRAM =
@@ -226,6 +233,19 @@ public class FuseboxMetrics {
     }
 
     // LINT.ThenChange(//tools/metrics/histograms/metadata/omnibox/enums.xml:MobileFuseboxPickerOutcome)
+
+    /** Slices for {@code Omnibox.MobileFusebox.PickerOutcome{AttachmentType}} in histograms.xml. */
+    @IntDef({
+        MobileFuseboxPickerAttachmentType.DRIVE,
+        MobileFuseboxPickerAttachmentType.TABS,
+    })
+    @Retention(RetentionPolicy.SOURCE)
+    @Target({ElementType.TYPE_USE})
+    @NullMarked
+    public @interface MobileFuseboxPickerAttachmentType {
+        int DRIVE = 0;
+        int TABS = 1;
+    }
 
     // LINT.IfChange(MobileFuseboxDriveDocumentType)
     @IntDef({
@@ -446,13 +466,17 @@ public class FuseboxMetrics {
 
     void notifyOmniboxSessionEnded(
             boolean userDidNavigate,
+            @PageClassification int pageClassification,
             @AutocompleteRequestType int autocompleteRequestType,
             @ModelMode int modelMode,
             @Nullable FuseboxAttachmentModelList modelList) {
         if (!mSessionStarted) return;
         if (userDidNavigate && modelList != null) {
+            RecordHistogram.recordCount100Histogram(
+                    TAB_ATTACHMENT_COUNT_AT_SUBMISSION_HISTOGRAM,
+                    modelList.getAttachedTabIds().size());
             for (FuseboxAttachment attachment : modelList) {
-                recordAttachmentTypeAtSubmission(attachment.buttonType);
+                recordAttachmentTypeAtSubmission(attachment.buttonType, pageClassification);
             }
         }
         RecordHistogram.recordBooleanHistogram(
@@ -489,6 +513,10 @@ public class FuseboxMetrics {
                         : "Omnibox.MobileFusebox.ModelAtAbandon";
         RecordHistogram.recordEnumeratedHistogram(
                 requestTypeHistogram, autocompleteRequestType, AutocompleteRequestType.COUNT);
+        RecordHistogram.recordEnumeratedHistogram(
+                requestTypeHistogram + TOKEN_SEPARATOR + getStringForSurface(pageClassification),
+                autocompleteRequestType,
+                AutocompleteRequestType.COUNT);
         if (ToolModeUtils.isAimRequest(autocompleteRequestType)) {
             RecordHistogram.recordEnumeratedHistogram(
                     modelHistogram, modelMode, MODEL_MODE_HISTOGRAM_BOUND);
@@ -694,13 +722,38 @@ public class FuseboxMetrics {
                 + getHistogramExtensionForMimeType(fileType);
     }
 
+    private static String getHistogramExtensionForPickerAttachmentType(
+            @MobileFuseboxPickerAttachmentType int type) {
+        return switch (type) {
+            case MobileFuseboxPickerAttachmentType.DRIVE -> "Drive";
+            case MobileFuseboxPickerAttachmentType.TABS -> "Tabs";
+            default ->
+                    throw new IllegalArgumentException(
+                            "Unsupported picker attachment type: " + type);
+        };
+    }
+
+    @VisibleForTesting
+    static String getPickerOutcomeHistogram(@MobileFuseboxPickerAttachmentType int type) {
+        return PICKER_OUTCOME_HISTOGRAM
+                + TOKEN_SEPARATOR
+                + getHistogramExtensionForPickerAttachmentType(type);
+    }
+
     static void recordDrivePickerOutcome(@MobileFuseboxPickerOutcome int outcome) {
+        recordPickerOutcome(MobileFuseboxPickerAttachmentType.DRIVE, outcome);
+    }
+
+    static void recordTabPickerOutcome(@MobileFuseboxPickerOutcome int outcome) {
+        recordPickerOutcome(MobileFuseboxPickerAttachmentType.TABS, outcome);
+    }
+
+    private static void recordPickerOutcome(
+            @MobileFuseboxPickerAttachmentType int type, @MobileFuseboxPickerOutcome int outcome) {
         RecordHistogram.recordEnumeratedHistogram(
                 PICKER_OUTCOME_HISTOGRAM, outcome, MobileFuseboxPickerOutcome.COUNT);
         RecordHistogram.recordEnumeratedHistogram(
-                PICKER_OUTCOME_HISTOGRAM + TOKEN_SEPARATOR + "Drive",
-                outcome,
-                MobileFuseboxPickerOutcome.COUNT);
+                getPickerOutcomeHistogram(type), outcome, MobileFuseboxPickerOutcome.COUNT);
     }
 
     static void recordDriveDocumentType(@Nullable String mimeType, @Nullable String fileName) {
@@ -710,8 +763,28 @@ public class FuseboxMetrics {
                 DriveDocumentType.COUNT);
     }
 
-    static void recordAttachmentTypeAtSubmission(@FuseboxAttachmentButtonType int type) {
+    static void recordAttachmentTypeAtSubmission(
+            @FuseboxAttachmentButtonType int type, @PageClassification int pageClassification) {
         RecordHistogram.recordEnumeratedHistogram(
                 ATTACHMENT_TYPE_AT_SUBMISSION_HISTOGRAM, type, FuseboxAttachmentButtonType.COUNT);
+        RecordHistogram.recordEnumeratedHistogram(
+                ATTACHMENT_TYPE_AT_SUBMISSION_HISTOGRAM
+                        + TOKEN_SEPARATOR
+                        + getStringForSurface(pageClassification),
+                type,
+                FuseboxAttachmentButtonType.COUNT);
     }
+
+    // LINT.IfChange(getStringForSurface)
+    @SuppressLint("SwitchIntDef") // Non-Fusebox surfaces fall back to "Other".
+    private static String getStringForSurface(@PageClassification int pageClassification) {
+        return switch (pageClassification) {
+            case PageClassification.INSTANT_NTP_WITH_OMNIBOX_AS_STARTING_FOCUS -> "NTP";
+            case PageClassification.SEARCH_RESULT_PAGE_NO_SEARCH_TERM_REPLACEMENT -> "SRP";
+            case PageClassification.ANDROID_SHORTCUTS_WIDGET -> "ShortcutsWidget";
+            default -> "Other";
+        };
+    }
+
+    // LINT.ThenChange(//tools/metrics/histograms/metadata/omnibox/histograms.xml:MobileFuseboxSurface)
 }

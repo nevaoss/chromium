@@ -394,6 +394,7 @@ String ComputeBaseComputedStyleDiff(const ComputedStyle* base_computed_style,
   exclusions.insert(DebugField::is_css_inert_is_inherited_);
   exclusions.insert(DebugField::is_html_inert_);
   exclusions.insert(DebugField::is_html_inert_is_inherited_);
+  exclusions.insert(DebugField::can_escape_overscroll_inertness_);
 
   Vector<DebugDiff> diff = base_computed_style->DebugDiffFields(computed_style);
 
@@ -2664,11 +2665,6 @@ const ComputedStyle* StyleResolver::StyleForText(Text* text_node) {
   return nullptr;
 }
 
-void StyleResolver::AddMatchedRulesToTracker(
-    const ElementRuleCollector& collector) {
-  collector.AddMatchedRulesToTracker(tracker_);
-}
-
 StyleRuleList* StyleResolver::StyleRulesForElement(Element* element,
                                                    unsigned rules_to_include) {
   DCHECK(element);
@@ -2735,10 +2731,6 @@ RuleIndexList* StyleResolver::PseudoCSSRulesForElement(
   collector.SetMode(SelectorChecker::kCollectingCSSRules);
   CollectPseudoRulesForElement(*element, collector, pseudo_id, pseudo_argument,
                                rules_to_include);
-
-  if (tracker_) {
-    AddMatchedRulesToTracker(collector);
-  }
   return collector.MatchedCSSRuleList();
 }
 
@@ -3257,10 +3249,18 @@ const CSSValue* StyleResolver::ComputeValue(
     CSSToLengthConversionData::Flags& flags,
     bool& has_random,
     bool& has_attr) {
+  if (!element || !element->GetComputedStyle()) {
+    return nullptr;
+  }
   Document& document = element->GetDocument();
   document.GetStyleEngine().UpdateViewportSize();
-  const ComputedStyle* base_style = element->GetComputedStyle();
   StyleResolverState state(document, *element);
+  // Constructing StyleResolverState resolves flat tree ancestors and may
+  // recalculate slot assignments, detaching unslotted elements.
+  const ComputedStyle* base_style = element->GetComputedStyle();
+  if (!base_style) {
+    return nullptr;
+  }
   state.EnsureParentStyle();
   STACK_UNINITIALIZED StyleCascade cascade(state);
   state.CreateNewClonedStyle(*base_style);

@@ -870,7 +870,9 @@ void PopulateGlobalClientInitialState(mojom::WebClientInitialState* state,
   state->hotkey = GetHotkeyString();
 #endif
 
-  state->enable_zero_state_suggestions = IsZeroStateSuggestionsEnabled();
+  // LINT.IfChange(GlicZeroStateSuggestionsEnabled)
+  state->enable_zero_state_suggestions = IsZeroStateSuggestionsEnabled(profile);
+  // LINT.ThenChange(//chrome/browser/glic/host/glic_web_client_handler.cc:GlicZeroStateSuggestionsEnabled)
   state->enable_cached_get_user_profile_info = base::FeatureList::IsEnabled(
       features::kGlicEnableCachedGetUserProfileInfo);
   state->enable_act_in_focused_tab =
@@ -954,7 +956,8 @@ void PopulateGlobalClientInitialState(mojom::WebClientInitialState* state,
     state->host_capabilities.push_back(
         mojom::HostCapability::kAttemptOtpFilling);
   }
-  if (base::FeatureList::IsEnabled(features::kGlicDynamicChromeTools)) {
+  if (GetGlicProviderSpec(profile).SupportsFeature(
+          GlicFeature::kDynamicChromeTools)) {
     state->host_capabilities.push_back(mojom::HostCapability::kChromeTools);
   }
   if (base::FeatureList::IsEnabled(features::kSkillsWebViewV2Enabled)) {

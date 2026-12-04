@@ -13,6 +13,7 @@
 #include "base/functional/bind.h"
 #include "base/metrics/histogram_functions.h"
 #include "base/time/time.h"
+#include "base/trace_event/trace_event.h"
 #include "cc/slim/layer.h"
 #include "cc/slim/layer_tree.h"
 #include "cc/slim/nine_patch_layer.h"
@@ -80,6 +81,8 @@ class TabStripRootLayer : public cc::slim::Layer {
           base::TimeTicks presentation_time =
               details.presentation_feedback.timestamp;
           if (presentation_time >= activity_creation_time) {
+            TRACE_EVENT_INSTANT("ui", "TabStripNewTabButtonFirstPaint",
+                                presentation_time);
             base::UmaHistogramMediumTimes(
                 "Android.TabStrip.NewTabButton.ActivityCreationToFirstPaint",
                 presentation_time - activity_creation_time);
@@ -430,7 +433,7 @@ void TabStripSceneLayer::UpdateNewTabButton(
   }
 }
 
-void TabStripSceneLayer::UpdateNtbWebUi(int64_t native_host,
+void TabStripSceneLayer::UpdateNtbWebUi(TabStripNtbWebUiHost* host,
                                         float x,
                                         float y,
                                         float width,
@@ -440,8 +443,6 @@ void TabStripSceneLayer::UpdateNtbWebUi(int64_t native_host,
   new_tab_button_background_->SetHideLayerAndSubtree(true);
   new_tab_button_keyboard_focus_ring_->SetIsDrawable(false);
 
-  TabStripNtbWebUiHost* host =
-      reinterpret_cast<TabStripNtbWebUiHost*>(native_host);
   scoped_refptr<cc::slim::Layer> webui_layer =
       host ? host->GetLayer() : nullptr;
   if (!webui_layer) {

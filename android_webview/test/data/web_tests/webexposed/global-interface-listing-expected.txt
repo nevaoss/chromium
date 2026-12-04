@@ -5256,7 +5256,6 @@ interface HTMLTableSectionElement : HTMLElement
     setter vAlign
 interface HTMLTemplateElement : HTMLElement
     attribute @@toStringTag
-    getter buffer
     getter content
     getter crossOrigin
     getter htmlFor
@@ -5273,7 +5272,6 @@ interface HTMLTemplateElement : HTMLElement
     getter shadowRootSlotAssignment
     getter src
     method constructor
-    setter buffer
     setter crossOrigin
     setter htmlFor
     setter integrity
@@ -6517,6 +6515,7 @@ interface ModelContext : EventTarget
     method getTools
     method registerTool
     method resumeTool
+    method waitForToolsUntil
     setter ontoolactivated
     setter ontoolcancel
     setter ontoolchange
@@ -7476,7 +7475,9 @@ interface PerformanceResourceTiming : PerformanceEntry
     getter serverTiming
     getter transferSize
     getter workerCacheLookupStart
+    getter workerFinalRouterSource
     getter workerFinalSourceType
+    getter workerMatchedRouterSource
     getter workerMatchedSourceType
     getter workerRouterEvaluationStart
     getter workerStart
@@ -9423,6 +9424,7 @@ interface Sanitizer
     method replaceElementWithChildren
     method setComments
     method setDataAttributes
+    method setJavascriptURLs
 interface Scheduler
     attribute @@toStringTag
     method constructor

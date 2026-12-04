@@ -18,6 +18,7 @@ import {TestSearchApiProxy} from './test_search_api_proxy.js';
 import {TestSectionDelegate} from './test_section_delegate.js';
 
 suite('OrganizerListSectionTest', () => {
+  const originalMatchMedia = window.matchMedia;
   let listSection: OrganizerListSectionElement;
   let mockHandler: TestMock<OrganizerPanelPageHandlerRemote>&
       OrganizerPanelPageHandlerRemote;
@@ -40,6 +41,11 @@ suite('OrganizerListSectionTest', () => {
     listSection = document.createElement('organizer-list-section');
     document.body.appendChild(listSection);
     await microtasksFinished();
+  });
+
+  teardown(() => {
+    document.body.innerHTML = window.trustedTypes!.emptyHTML;
+    window.matchMedia = originalMatchMedia;
   });
 
   test('renders header and items from delegate', async () => {
@@ -1045,7 +1051,7 @@ suite('OrganizerListSectionTest', () => {
   });
 
   test(
-      'records IndexOf histograms on item and action button clicks',
+      'records IndexOf and TimeTo histograms on item and action button clicks',
       async () => {
         const items: Array<OrganizerListSectionItem<unknown>> = [
           {
@@ -1089,6 +1095,14 @@ suite('OrganizerListSectionTest', () => {
             0,
             metrics.count(
                 'Tabs.Organizer.WebUI.IndexOfSwitchTabInFilteredList'));
+        assertEquals(
+            1,
+            metrics.count(
+                'Tabs.Organizer.WebUI.TimeToSwitchTabInUnfilteredList'));
+        assertEquals(
+            0,
+            metrics.count(
+                'Tabs.Organizer.WebUI.TimeToSwitchTabInFilteredList'));
 
         listItems[2]!.shadowRoot.querySelector<HTMLElement>(
                                     '#actionButton')!.click();
@@ -1101,8 +1115,15 @@ suite('OrganizerListSectionTest', () => {
             0,
             metrics.count(
                 'Tabs.Organizer.WebUI.IndexOfCloseTabInFilteredList'));
+        assertEquals(
+            1,
+            metrics.count(
+                'Tabs.Organizer.WebUI.TimeToCloseTabInUnfilteredList'));
+        assertEquals(
+            0,
+            metrics.count('Tabs.Organizer.WebUI.TimeToCloseTabInFilteredList'));
 
-        // Filter items and verify filtered index is recorded.
+        // Filter items and verify filtered index and time are recorded.
         listSection.searchQuery = 'YouTube';
         await microtasksFinished();
 
@@ -1115,6 +1136,10 @@ suite('OrganizerListSectionTest', () => {
             1,
             metrics.count(
                 'Tabs.Organizer.WebUI.IndexOfSwitchTabInFilteredList', 1));
+        assertEquals(
+            1,
+            metrics.count(
+                'Tabs.Organizer.WebUI.TimeToSwitchTabInFilteredList'));
 
         listItems[0]!.shadowRoot.querySelector<HTMLElement>(
                                     '#actionButton')!.click();
@@ -1123,10 +1148,13 @@ suite('OrganizerListSectionTest', () => {
             1,
             metrics.count(
                 'Tabs.Organizer.WebUI.IndexOfCloseTabInFilteredList', 0));
+        assertEquals(
+            1,
+            metrics.count('Tabs.Organizer.WebUI.TimeToCloseTabInFilteredList'));
       });
 
   test(
-      'does not record action button IndexOf histogram when action is undefined',
+      'does not record action button histograms when action is undefined',
       async () => {
         const items: Array<OrganizerListSectionItem<unknown>> = [
           {
@@ -1157,11 +1185,53 @@ suite('OrganizerListSectionTest', () => {
             0,
             metrics.count(
                 'Tabs.Organizer.WebUI.IndexOfSwitchTabInUnfilteredList'));
+        assertEquals(
+            0,
+            metrics.count(
+                'Tabs.Organizer.WebUI.TimeToCloseTabInUnfilteredList'));
+        assertEquals(
+            0,
+            metrics.count(
+                'Tabs.Organizer.WebUI.TimeToSwitchTabInUnfilteredList'));
 
         listItems[0]!.click();
         assertEquals(
             1,
             metrics.count(
                 'Tabs.Organizer.WebUI.IndexOfSwitchTabInUnfilteredList', 0));
+        assertEquals(
+            1,
+            metrics.count(
+                'Tabs.Organizer.WebUI.TimeToSwitchTabInUnfilteredList'));
       });
+
+  test('sets no-animation on cr-collapse for reduced motion', async () => {
+    const reducedMotionQuery =
+        Object.assign(new EventTarget(), {matches: true});
+    window.matchMedia = (query: string) => {
+      if (query === '(prefers-reduced-motion: reduce)') {
+        return reducedMotionQuery as unknown as MediaQueryList;
+      }
+      return originalMatchMedia.call(window, query);
+    };
+
+    document.body.innerHTML = window.trustedTypes!.emptyHTML;
+    const section = document.createElement('organizer-list-section');
+    document.body.appendChild(section);
+    await microtasksFinished();
+
+    const itemsContainer =
+        section.shadowRoot.querySelector<CrCollapseElement>('#items')!;
+    assertTrue(itemsContainer.noAnimation);
+
+    reducedMotionQuery.matches = false;
+    reducedMotionQuery.dispatchEvent(new Event('change'));
+    await microtasksFinished();
+    assertFalse(itemsContainer.noAnimation);
+
+    reducedMotionQuery.matches = true;
+    reducedMotionQuery.dispatchEvent(new Event('change'));
+    await microtasksFinished();
+    assertTrue(itemsContainer.noAnimation);
+  });
 });

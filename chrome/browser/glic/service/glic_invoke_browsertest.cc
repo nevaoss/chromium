@@ -4,6 +4,7 @@
 
 #include "base/json/json_reader.h"
 #include "base/run_loop.h"
+#include "base/test/bind.h"
 #include "base/test/metrics/user_action_tester.h"
 #include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
@@ -11,6 +12,9 @@
 #include "base/test/values_test_util.h"
 #include "base/timer/elapsed_timer.h"
 #include "build/build_config.h"
+#include "chrome/browser/actor/actor_keyed_service.h"
+#include "chrome/browser/actor/actor_surface_handle.h"
+#include "chrome/browser/actor/ui/actor_ui_state_manager.h"
 #include "chrome/browser/actor/ui/actor_ui_tab_controller_interface.h"
 #include "chrome/browser/actor/ui/states/tab_indicator_state.h"
 #include "chrome/browser/glic/glic_enums.h"
@@ -47,6 +51,7 @@
 #include "content/public/test/browser_test_utils.h"
 #include "content/public/test/no_renderer_crashes_assertion.h"
 #include "mojo/public/cpp/base/big_buffer.h"
+#include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
 #if !BUILDFLAG(IS_ANDROID)
@@ -597,13 +602,84 @@ content::WebContents* GetOffscreenRenderingContents(
                                       : instance.host().webui_contents();
 }
 
+// Invokes Glic with auto-submit on `tab` without showing the panel, and returns
+// the instance. The client stays in hidden initialization, so offscreen
+// rendering is active.
+GlicInstanceImpl* InvokeHidden(GlicInstanceCoordinatorImpl& coordinator,
+                               tabs::TabInterface& tab,
+                               InvokeWithAutoSubmitPasskey passkey) {
+  GlicInvokeOptions options(glic::Target(tab),
+                            mojom::InvocationSource::kOsButton);
+  GlicInvokeWithAutoSubmitOptions auto_submit_options;
+  auto_submit_options.show_panel = false;
+  coordinator.InvokeWithAutoSubmit(passkey, std::move(options),
+                                   std::move(auto_submit_options));
+  return coordinator.GetInstanceImplForTab(&tab);
+}
+
+// Reloads the host while offscreen rendering is active and checks that the new
+// contents, not the destroyed ones, are attached to the offscreen window. Then
+// stops hidden initialization and checks that the new contents are detached
+// from the offscreen window before showing the panel.
+void ExpectReloadMovesOffscreenRenderingToNewContents(
+    GlicKeyedService& service,
+    GlicInstanceImpl& instance,
+    tabs::TabInterface& tab) {
+  ASSERT_TRUE(instance.is_offscreen_rendering_active_for_testing());
+  content::WebContents* old_contents =
+      GetOffscreenRenderingContents(service, instance);
+  ASSERT_TRUE(old_contents);
+  content::WebContentsDestroyedWatcher old_contents_watcher(old_contents);
+
+  instance.host().Reload();
+  EXPECT_TRUE(old_contents_watcher.IsDestroyed());
+
+  EXPECT_TRUE(instance.is_offscreen_rendering_active_for_testing());
+  content::WebContents* new_contents =
+      GetOffscreenRenderingContents(service, instance);
+  ASSERT_TRUE(new_contents);
+  gfx::NativeWindow offscreen_window = new_contents->GetTopLevelNativeWindow();
+  ASSERT_TRUE(offscreen_window);
+  EXPECT_NE(offscreen_window, tab.GetContents()->GetTopLevelNativeWindow());
+
+  instance.SetHiddenInitializing(false);
+  EXPECT_FALSE(instance.is_offscreen_rendering_active_for_testing());
+  EXPECT_FALSE(new_contents->GetTopLevelNativeWindow());
+
+  instance.Show(ShowOptions::ForSidePanel(tab));
+  EXPECT_TRUE(instance.IsShowing());
+}
+
+// Destroys the host contents while offscreen rendering is active, then shows
+// the panel. Offscreen rendering must stop with the destroyed contents and
+// must not stay attached to the contents created for the panel.
+void ExpectHibernateThenShowStopsOffscreenRendering(GlicKeyedService& service,
+                                                    GlicInstanceImpl& instance,
+                                                    tabs::TabInterface& tab) {
+  ASSERT_TRUE(instance.is_offscreen_rendering_active_for_testing());
+  content::WebContents* old_contents =
+      GetOffscreenRenderingContents(service, instance);
+  ASSERT_TRUE(old_contents);
+  content::WebContentsDestroyedWatcher old_contents_watcher(old_contents);
+
+  instance.Hibernate();
+  EXPECT_TRUE(old_contents_watcher.IsDestroyed());
+  EXPECT_FALSE(instance.is_offscreen_rendering_active_for_testing());
+
+  instance.Show(ShowOptions::ForSidePanel(tab));
+  EXPECT_FALSE(instance.is_offscreen_rendering_active_for_testing());
+  EXPECT_TRUE(instance.IsShowing());
+  ASSERT_TRUE(GetOffscreenRenderingContents(service, instance));
+}
+
 }  // namespace
 
 class GlicInvokeOffscreenRenderingBrowserTest : public GlicInvokeBrowserTest {
  public:
   GlicInvokeOffscreenRenderingBrowserTest() {
-    scoped_feature_list_.InitAndEnableFeature(
-        features::kGlicAndroidOffscreenRendering);
+    scoped_feature_list_.InitWithFeatures(
+        /*enabled_features=*/{features::kGlicAndroidOffscreenRendering},
+        /*disabled_features=*/{features::kGlicNoWebview});
   }
 
  private:
@@ -643,6 +719,22 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeOffscreenRenderingBrowserTest,
   instance->Show(ShowOptions::ForSidePanel(*tab));
   EXPECT_FALSE(instance->is_offscreen_rendering_active_for_testing());
   EXPECT_TRUE(instance->IsShowing());
+}
+
+IN_PROC_BROWSER_TEST_F(GlicInvokeOffscreenRenderingBrowserTest,
+                       ReloadMovesOffscreenRenderingToNewContents) {
+  tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
+  GlicInstanceImpl* instance = InvokeHidden(coordinator(), *tab, GetPassKey());
+  ASSERT_TRUE(instance);
+  ExpectReloadMovesOffscreenRenderingToNewContents(*service(), *instance, *tab);
+}
+
+IN_PROC_BROWSER_TEST_F(GlicInvokeOffscreenRenderingBrowserTest,
+                       HibernateThenShowStopsOffscreenRendering) {
+  tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
+  GlicInstanceImpl* instance = InvokeHidden(coordinator(), *tab, GetPassKey());
+  ASSERT_TRUE(instance);
+  ExpectHibernateThenShowStopsOffscreenRendering(*service(), *instance, *tab);
 }
 
 class GlicInvokeOffscreenRenderingDisabledBrowserTest
@@ -733,6 +825,22 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeNoWebviewOffscreenRenderingBrowserTest,
   instance->Show(ShowOptions::ForSidePanel(*tab));
   EXPECT_FALSE(instance->is_offscreen_rendering_active_for_testing());
   EXPECT_TRUE(instance->IsShowing());
+}
+
+IN_PROC_BROWSER_TEST_F(GlicInvokeNoWebviewOffscreenRenderingBrowserTest,
+                       ReloadMovesOffscreenRenderingToNewGuestContents) {
+  tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
+  GlicInstanceImpl* instance = InvokeHidden(coordinator(), *tab, GetPassKey());
+  ASSERT_TRUE(instance);
+  ExpectReloadMovesOffscreenRenderingToNewContents(*service(), *instance, *tab);
+}
+
+IN_PROC_BROWSER_TEST_F(GlicInvokeNoWebviewOffscreenRenderingBrowserTest,
+                       HibernateThenShowStopsOffscreenRendering) {
+  tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
+  GlicInstanceImpl* instance = InvokeHidden(coordinator(), *tab, GetPassKey());
+  ASSERT_TRUE(instance);
+  ExpectHibernateThenShowStopsOffscreenRendering(*service(), *instance, *tab);
 }
 #endif
 
@@ -1218,6 +1326,33 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeNeverReadyClientBrowserTest,
 
   EXPECT_EQ(error_future.Get(), GlicInvokeError::kPanelClosed);
   ASSERT_OK(WaitForInstanceDeletion(weak_instance));
+}
+
+// Regression test for crbug.com/575088540: synchronously closing the panel
+// from inside `Show()` while the client is not ready destroys the running
+// show-only `GlicInvokeHandler` (and `ShowInstanceTask`) before `Show()`
+// returns to `ShowInstanceTask::Start()`.
+IN_PROC_BROWSER_TEST_F(GlicInvokeNeverReadyClientBrowserTest,
+                       SynchronousCloseDuringShowCancelsInvokeWithoutUaf) {
+  tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
+
+  base::CallbackListSubscription show_hide_subscription =
+      coordinator().AddGlobalShowHideCallback(base::BindLambdaForTesting([&]() {
+        if (GlicInstanceImpl* instance = GetInstanceForTab(tab);
+            instance && instance->IsShowing()) {
+          instance->DidCloseFor(SidePanelEmbedderKey(*tab),
+                                EmbedderCloseReason::kExplicitlyClosed);
+        }
+      }));
+
+  base::test::TestFuture<GlicInvokeError> error_future;
+  GlicInvokeOptions options(glic::Target(*tab),
+                            mojom::InvocationSource::kOsButton);
+  options.on_error = error_future.GetCallback();
+
+  coordinator().Invoke(std::move(options));
+
+  EXPECT_EQ(error_future.Get(), GlicInvokeError::kPanelClosed);
 }
 
 // Backgrounding the panel (e.g. switching tabs) is not a close: the
@@ -2808,6 +2943,50 @@ IN_PROC_BROWSER_TEST_F(
   EXPECT_TRUE(success_future.Wait());
 }
 
+IN_PROC_BROWSER_TEST_F(
+    GlicInvokeBrowserTest,
+    InvokeWaitsForFreCompletion_NativeFreDefaultWaitModeWithClientInvoke) {
+  tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
+  SetFRECompletion(GetProfile(), prefs::FreStatus::kNotStarted);
+
+  base::test::TestFuture<void> success_future;
+  // kNativeFre blocks a client invoke on FRE completion, like kUnspecified.
+  GlicInvokeOptions options(Target(*tab),
+                            mojom::InvocationSource::kCaptureRegionHotkey);
+  options.fre_override = mojom::FreOverride::kNativeFre;
+  options.fre_completion_wait_mode = FreCompletionWaitMode::kDefault;
+  options.on_success = success_future.GetCallback();
+
+  coordinator().Invoke(std::move(options));
+  ASSERT_OK_AND_ASSIGN(GlicInstanceImpl * instance, WaitForGlicOpen(tab));
+  ASSERT_OK(WaitForClientLoadState(instance, ClientLoadState::kReady));
+
+  EXPECT_FALSE(success_future.IsReady());
+
+  SetFRECompletion(GetProfile(), prefs::FreStatus::kCompleted);
+
+  EXPECT_TRUE(success_future.Wait());
+}
+
+IN_PROC_BROWSER_TEST_F(
+    GlicInvokeBrowserTest,
+    InvokeDoesNotWaitForFreCompletion_NativeFreNoClientInvoke) {
+  tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
+  SetFRECompletion(GetProfile(), prefs::FreStatus::kNotStarted);
+
+  base::test::TestFuture<void> success_future;
+  // Without a client invoke, opening the panel in kNativeFre mode does not
+  // wait; the native FRE card is shown instead.
+  GlicInvokeOptions options(Target(*tab), mojom::InvocationSource::kOsButton);
+  options.fre_override = mojom::FreOverride::kNativeFre;
+  options.fre_completion_wait_mode = FreCompletionWaitMode::kDefault;
+  options.on_success = success_future.GetCallback();
+
+  coordinator().Invoke(std::move(options));
+
+  EXPECT_TRUE(success_future.Wait());
+}
+
 IN_PROC_BROWSER_TEST_F(GlicInvokeBrowserTest,
                        InvokeWaitingForFreCompletionEndsWithPanelClosed) {
   tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
@@ -2826,9 +3005,7 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeBrowserTest,
 
   // Wait for the client to finish loading so the invocation is blocked in
   // WaitForFreCompletionTask.
-  ASSERT_TRUE(base::test::RunUntil([&]() {
-    return instance->host().client_load_state() == ClientLoadState::kReady;
-  }));
+  ASSERT_OK(WaitForClientLoadState(instance, ClientLoadState::kReady));
   EXPECT_FALSE(error_future.IsReady());
 
   instance->CloseAllEmbedders();
@@ -2836,6 +3013,129 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeBrowserTest,
   EXPECT_EQ(error_future.Get(), GlicInvokeError::kPanelClosed);
   ASSERT_OK(WaitForInstanceDeletion(weak_instance));
 }
+
+IN_PROC_BROWSER_TEST_F(
+    GlicInvokeBrowserTest,
+    InvokeWaitingForFreCompletionEndsWithPanelClosed_NativeFre) {
+  tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
+  SetFRECompletion(GetProfile(), prefs::FreStatus::kNotStarted);
+
+  base::test::TestFuture<GlicInvokeError> error_future;
+  GlicInvokeOptions options(Target(*tab),
+                            mojom::InvocationSource::kCaptureRegionHotkey);
+  options.fre_override = mojom::FreOverride::kNativeFre;
+  options.fre_completion_wait_mode = FreCompletionWaitMode::kDefault;
+  options.on_error = error_future.GetCallback();
+
+  coordinator().Invoke(std::move(options));
+  ASSERT_OK_AND_ASSIGN(GlicInstanceImpl * instance, WaitForGlicOpen(tab));
+  base::WeakPtr<GlicInstanceImpl> weak_instance = instance->GetWeakPtr();
+
+  // Wait for the client to finish loading so the invocation is blocked in
+  // WaitForFreCompletionTask.
+  ASSERT_OK(WaitForClientLoadState(instance, ClientLoadState::kReady));
+  EXPECT_FALSE(error_future.IsReady());
+
+  instance->CloseAllEmbedders();
+
+  EXPECT_EQ(error_future.Get(), GlicInvokeError::kPanelClosed);
+  ASSERT_OK(WaitForInstanceDeletion(weak_instance));
+}
+
+#if BUILDFLAG(IS_ANDROID)
+class GlicInvokeNativeFreAndroidBrowserTest : public GlicInvokeBrowserTest {
+ public:
+  GlicInvokeNativeFreAndroidBrowserTest() {
+    SetGlicPagePath("/glic/test_client/index.html");
+    feature_list_.InitWithFeaturesAndParameters(
+        /*enabled_features=*/{{features::kGlicNativeFreAndroid,
+                               {{"enabled_countries", "*"}}}},
+        /*disabled_features=*/{features::kGlicMessageFirstFre,
+                               features::kGlicActionFirstFRE});
+  }
+
+ private:
+  base::test::ScopedFeatureList feature_list_;
+};
+
+IN_PROC_BROWSER_TEST_F(GlicInvokeNativeFreAndroidBrowserTest,
+                       EligibleUnconsentedInvokeResolvesToNativeFre) {
+  tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
+  SetFRECompletion(GetProfile(), prefs::FreStatus::kNotStarted);
+  ASSERT_TRUE(GlicEnabling::IsProfileEligibleForNativeFre(GetProfile()));
+
+  base::test::TestFuture<void> success_future;
+  GlicInvokeOptions options(Target(*tab), mojom::InvocationSource::kOsButton);
+  options.on_success = success_future.GetCallback();
+
+  coordinator().Invoke(std::move(options));
+
+  EXPECT_TRUE(success_future.Wait());
+  GlicInstanceImpl* instance = GetInstanceForTab(tab);
+  ASSERT_TRUE(instance);
+  ASSERT_OK(WaitForPanelWillOpenComplete(instance));
+
+  std::string invocation_log =
+      content::EvalJs(instance->host().web_client_contents(),
+                      "document.getElementById('invocationLog').textContent")
+          .ExtractString();
+  EXPECT_NE(invocation_log.find("\"freOverride\": 4"), std::string::npos)
+      << invocation_log;
+}
+
+IN_PROC_BROWSER_TEST_F(GlicInvokeNativeFreAndroidBrowserTest,
+                       ExplicitFreOverrideIsPreserved) {
+  tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
+  SetFRECompletion(GetProfile(), prefs::FreStatus::kNotStarted);
+  ASSERT_TRUE(GlicEnabling::IsProfileEligibleForNativeFre(GetProfile()));
+
+  base::test::TestFuture<void> success_future;
+  GlicInvokeOptions options(Target(*tab),
+                            mojom::InvocationSource::kAnchoredContextualCue);
+  options.fre_override = mojom::FreOverride::kTrustFirstInline;
+  options.on_success = success_future.GetCallback();
+
+  coordinator().Invoke(std::move(options));
+
+  EXPECT_TRUE(success_future.Wait());
+  GlicInstanceImpl* instance = GetInstanceForTab(tab);
+  ASSERT_TRUE(instance);
+  ASSERT_OK(WaitForPanelWillOpenComplete(instance));
+
+  std::string invocation_log =
+      content::EvalJs(instance->host().web_client_contents(),
+                      "document.getElementById('invocationLog').textContent")
+          .ExtractString();
+  EXPECT_NE(invocation_log.find("\"freOverride\": 3"), std::string::npos)
+      << invocation_log;
+}
+
+IN_PROC_BROWSER_TEST_F(GlicInvokeNativeFreAndroidBrowserTest,
+                       SpecialCaseWebFreSourceStaysUnspecified) {
+  tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
+  SetFRECompletion(GetProfile(), prefs::FreStatus::kNotStarted);
+  ASSERT_TRUE(GlicEnabling::IsProfileEligibleForNativeFre(GetProfile()));
+
+  base::test::TestFuture<void> success_future;
+  GlicInvokeOptions options(Target(*tab),
+                            mojom::InvocationSource::kNavigationCapture);
+  options.on_success = success_future.GetCallback();
+
+  coordinator().Invoke(std::move(options));
+
+  EXPECT_TRUE(success_future.Wait());
+  GlicInstanceImpl* instance = GetInstanceForTab(tab);
+  ASSERT_TRUE(instance);
+  ASSERT_OK(WaitForPanelWillOpenComplete(instance));
+
+  std::string invocation_log =
+      content::EvalJs(instance->host().web_client_contents(),
+                      "document.getElementById('invocationLog').textContent")
+          .ExtractString();
+  EXPECT_NE(invocation_log.find("\"freOverride\": 0"), std::string::npos)
+      << invocation_log;
+}
+#endif  // BUILDFLAG(IS_ANDROID)
 
 IN_PROC_BROWSER_TEST_F(GlicInvokeBrowserTest,
                        InvokeDoesNotWaitForFreCompletion_TrustFirstInline) {
@@ -2950,6 +3250,57 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeActuationBrowserTest,
     EXPECT_EQ(tab_controller->GetCurrentUiTabState().tab_indicator,
               actor::ui::TabIndicatorStatus::kNone);
   }
+}
+
+// Verifies that targeting a headless surface does not mark the invoked
+// tab as pending actuation.
+IN_PROC_BROWSER_TEST_F(
+    GlicInvokeActuationBrowserTest,
+    InvokeWithActuationSurfaceDoesNotSetTabPendingActuation) {
+  tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
+  actor::ActorKeyedService* actor_service =
+      actor::ActorKeyedService::Get(GetProfile());
+  ASSERT_TRUE(actor_service);
+  actor::ui::ActorUiStateManager* ui_state_manager =
+      actor::ui::ActorUiStateManager::Get(GetProfile());
+  ASSERT_TRUE(ui_state_manager);
+  actor::ScopedHeadlessActorSurface headless_surface =
+      actor_service->CreateHeadlessActorSurface();
+
+  GlicInvokeOptions options(Target(*tab), mojom::InvocationSource::kOsButton);
+  options.feature_mode = mojom::FeatureMode::kActuation;
+  options.target.actuation_target = headless_surface.actor_surface_handle();
+  coordinator().Invoke(std::move(options));
+
+  GlicInstanceImpl* instance = GetInstanceForTab(tab);
+  ASSERT_TRUE(instance);
+  ASSERT_OK(WaitForGlicClient(instance));
+
+  EXPECT_FALSE(ui_state_manager->ClearTabPendingActuation(tab->GetHandle()));
+}
+
+// Verifies that explicitly targeting the invoked tab's surface preserves
+// its pending-actuation indicator.
+IN_PROC_BROWSER_TEST_F(GlicInvokeActuationBrowserTest,
+                       InvokeWithInvokedTabSurfaceSetsTabPendingActuation) {
+  tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
+  actor::ui::ActorUiStateManager* ui_state_manager =
+      actor::ui::ActorUiStateManager::Get(GetProfile());
+  ASSERT_TRUE(ui_state_manager);
+  const actor::ActorSurfaceHandle tab_surface =
+      actor::ActorSurfaceHandle::From(tab->GetHandle());
+  ASSERT_FALSE(tab_surface.is_null());
+
+  GlicInvokeOptions options(Target(*tab), mojom::InvocationSource::kOsButton);
+  options.feature_mode = mojom::FeatureMode::kActuation;
+  options.target.actuation_target = tab_surface;
+  coordinator().Invoke(std::move(options));
+
+  GlicInstanceImpl* instance = GetInstanceForTab(tab);
+  ASSERT_TRUE(instance);
+  ASSERT_OK(WaitForGlicClient(instance));
+
+  EXPECT_TRUE(ui_state_manager->ClearTabPendingActuation(tab->GetHandle()));
 }
 
 // TODO(b/477918640): Tests habe been failing consistently on ChromeOS, Linux
@@ -3162,6 +3513,11 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeBrowserTest,
   if (IsNoWebviewEnabled()) {
     ASSERT_EQ(instance->host().client_load_error_reason(),
               ClientLoadErrorReason::kGuestProcessGone);
+  } else {
+    ASSERT_THAT(instance->host().client_load_error_reason(),
+                testing::Optional(
+                    testing::AnyOf(ClientLoadErrorReason::kGuestProcessGone,
+                                   ClientLoadErrorReason::kClientError)));
   }
 
   GlicHistogramTester histogram_tester;
@@ -3216,7 +3572,7 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeWebUiBrowserTest,
     process_gone.Wait();
   }
   // Ensure the WebUI renderer has processed the guest crash and buffered
-  // OnClientLoadFailed(true) on the unbound PageHandler pipe.
+  // OnClientLoadFailed(kGuestProcessGone) on the unbound PageHandler pipe.
   ASSERT_TRUE(base::test::RunUntil([warmed]() {
     return content::EvalJs(warmed->active_web_contents(),
                            "!document.getElementById('errorPanel').hidden") ==
@@ -3273,7 +3629,7 @@ IN_PROC_BROWSER_TEST_F(
     process_gone.Wait();
   }
   // Ensure the WebUI renderer has processed the guest crash and buffered
-  // OnClientLoadFailed(true) on the unbound PageHandler pipe.
+  // OnClientLoadFailed(kGuestProcessGone) on the unbound PageHandler pipe.
   ASSERT_TRUE(base::test::RunUntil([warmed]() {
     return content::EvalJs(warmed->active_web_contents(),
                            "!document.getElementById('errorPanel').hidden") ==
@@ -3366,6 +3722,11 @@ IN_PROC_BROWSER_TEST_F(
   if (IsNoWebviewEnabled()) {
     EXPECT_EQ(instance->host().client_load_error_reason(),
               ClientLoadErrorReason::kGuestProcessGone);
+  } else {
+    EXPECT_THAT(instance->host().client_load_error_reason(),
+                testing::Optional(
+                    testing::AnyOf(ClientLoadErrorReason::kGuestProcessGone,
+                                   ClientLoadErrorReason::kClientError)));
   }
 
   GlicHistogramTester histogram_tester;
@@ -3493,41 +3854,23 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeBrowserTest,
             ClientLoadErrorReason::kSignIn);
 }
 
-// The sign-in tests below put the host on the sign-in panel by hand, on top of
-// the failure `DisconnectWebClient()` leaves behind: the cause first, then the
-// failure, as glic_app_controller.ts and GlicNoWebviewContentsManager report
-// them. Two things about the real hosts shape how they do it:
-//
-// - The state is set up before the invocation starts. Under GlicNoWebview the
-//   contents manager answers `Host::WaitForLoad()` synchronously from its own
-//   (failed) state, so `WaitForClientReadyTask` reads the host's reason in the
-//   same call stack as `Invoke()`; a reason set afterwards comes too late.
-// - The invocations use kReshowInactive. Showing an already-open panel from
-//   any other source asks the host to retry a failed load
-//   (GlicInstanceImpl::Show -> NotifyWindowIntentToShow), which withdraws the
-//   failure, forgets its cause, and reloads the perfectly healthy client, so
-//   the invocation would succeed for the wrong reason.
-
 // A client that stops on the sign-in panel has not failed; it is waiting for
 // the user. An invocation that only shows the panel is done at that point:
 // the panel is up and shows what it should.
 IN_PROC_BROWSER_TEST_F(GlicInvokeBrowserTest,
                        ShowOnlyInvokeSucceedsWhenClientNeedsSignIn) {
+  InvalidateAccount(GetProfile());
+  ASSERT_EQ(GlicEnabling::GetProfileReadyState(GetProfile()),
+            mojom::ProfileReadyState::kSignInRequired);
+
   tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
-  ASSERT_OK_AND_ASSIGN(auto* instance, OpenGlicForActiveTabAndWaitIdle());
-  ASSERT_OK(DisconnectWebClient(instance));
-  instance->host().ClientLoadErrorOccurred(ClientLoadErrorReason::kSignIn);
-  instance->host().SetClientLoadFailed(ClientLoadErrorReason::kSignIn);
-  ASSERT_EQ(instance->host().client_load_state(), ClientLoadState::kError);
-  ASSERT_EQ(instance->host().client_load_error_reason(),
-            ClientLoadErrorReason::kSignIn);
 
   GlicHistogramTester histogram_tester;
   base::test::TestFuture<void> success_future;
   base::test::TestFuture<GlicInvokeError> error_future;
 
   GlicInvokeOptions options(glic::Target(*tab),
-                            mojom::InvocationSource::kReshowInactive);
+                            mojom::InvocationSource::kOsButton);
   options.on_success = success_future.GetCallback();
   options.on_error = error_future.GetCallback();
 
@@ -3535,13 +3878,16 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeBrowserTest,
 
   EXPECT_TRUE(success_future.Wait());
   EXPECT_FALSE(error_future.IsReady());
+  GlicInstanceImpl* instance = GetInstanceForTab(tab);
+  ASSERT_TRUE(instance);
+  EXPECT_TRUE(instance->IsShowing());
   // It succeeded on the sign-in panel, not because the client came back.
   EXPECT_EQ(instance->host().client_load_state(), ClientLoadState::kError);
   EXPECT_EQ(instance->host().client_load_error_reason(),
             ClientLoadErrorReason::kSignIn);
   histogram_tester.ExpectUniqueSample("Glic.InvokeResult2",
                                       GlicInvokeResult::kSuccess, 1);
-  histogram_tester.ExpectUniqueSample("Glic.InvokeResult2.ReshowInactive",
+  histogram_tester.ExpectUniqueSample("Glic.InvokeResult2.OsButton",
                                       GlicInvokeResult::kSuccess, 1);
 }
 
@@ -3551,11 +3897,22 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeBrowserTest,
 // CUI 1 maps to ABANDONED), not a kTimeout.
 IN_PROC_BROWSER_TEST_F(GlicInvokeBrowserTest,
                        InvokeWithPromptWaitsForSignInUntilTimeout) {
+  InvalidateAccount(GetProfile());
+  ASSERT_EQ(GlicEnabling::GetProfileReadyState(GetProfile()),
+            mojom::ProfileReadyState::kSignInRequired);
+
   tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
-  ASSERT_OK_AND_ASSIGN(auto* instance, OpenGlicForActiveTabAndWaitIdle());
-  ASSERT_OK(DisconnectWebClient(instance));
-  instance->host().ClientLoadErrorOccurred(ClientLoadErrorReason::kSignIn);
-  instance->host().SetClientLoadFailed(ClientLoadErrorReason::kSignIn);
+  {
+    base::test::TestFuture<void> open_future;
+    GlicInvokeOptions open_options(glic::Target(*tab),
+                                   mojom::InvocationSource::kTopChromeButton);
+    open_options.on_success = open_future.GetCallback();
+    coordinator().Invoke(std::move(open_options));
+    ASSERT_TRUE(open_future.Wait());
+  }
+  GlicInstanceImpl* instance = GetInstanceForTab(tab);
+  ASSERT_TRUE(instance);
+  ASSERT_TRUE(instance->IsShowing());
   ASSERT_EQ(instance->host().client_load_state(), ClientLoadState::kError);
   ASSERT_EQ(instance->host().client_load_error_reason(),
             ClientLoadErrorReason::kSignIn);
@@ -3582,6 +3939,11 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeBrowserTest,
   histogram_tester.ExpectUniqueSample("Glic.InvokeResult2.ReshowInactive",
                                       GlicInvokeError::kSignInRequired, 1);
 }
+
+// The `Host` state-transition tests below exercise `SetClientLoadFailed()` and
+// `ClearClientLoadFailed()` directly on top of the failure
+// `DisconnectWebClient()` leaves behind, using `kReshowInactive` so showing an
+// already-open panel does not trigger `NotifyWindowIntentToShow` reload.
 
 // Withdrawing the failure (a reload, or the retry on show) also forgets its
 // cause: a later `kUnknown` failure is a plain load error, not a stale
@@ -3770,10 +4132,14 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeOfflineBrowserTest,
   ASSERT_TRUE(instance);
   ASSERT_EQ(instance->host().GetPrimaryWebUiState(),
             mojom::WebUiState::kOffline);
+  EXPECT_EQ(instance->host().client_load_error_reason(),
+            ClientLoadErrorReason::kOffline);
   PreventDeletionOnClose(instance);
   instance->CloseAllEmbedders();
   ASSERT_OK(WaitForGlicClose(instance));
   ASSERT_EQ(instance->host().client_load_state(), ClientLoadState::kError);
+  EXPECT_EQ(instance->host().client_load_error_reason(),
+            ClientLoadErrorReason::kOffline);
 
   GlicHistogramTester histogram_tester;
   EXPECT_EQ(invoke(GlicInvokeOptions(glic::Target(*tab, instance->id()),
@@ -3781,8 +4147,159 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeOfflineBrowserTest,
             GlicInvokeError::kClientLoadError);
   EXPECT_EQ(instance->host().GetPrimaryWebUiState(),
             mojom::WebUiState::kOffline);
+  EXPECT_EQ(instance->host().client_load_error_reason(),
+            ClientLoadErrorReason::kOffline);
   histogram_tester.ExpectUniqueSample("Glic.InvokeResult2.OsButton",
                                       GlicInvokeError::kClientLoadError, 1);
+}
+
+// In <webview> mode, `NotifyClientLoadError()` is held back while the panel is
+// hidden so warming failures are not recorded as user-visible errors. A
+// background-tab invocation that never shows the panel must still populate
+// `Host::client_load_error_reason()` via `OnClientLoadFailed()` /
+// `WaitForLoad()`.
+IN_PROC_BROWSER_TEST_F(
+    GlicInvokeOfflineBrowserTest,
+    BackgroundInvokeWhileHiddenPopulatesClientLoadErrorReason) {
+  auto* tab_list = GetTabListInterface();
+  const int initial_tab_count = tab_list->GetTabCount();
+  BrowserWindowInterface* browser =
+      tab_list->GetActiveTab()->GetBrowserWindowInterface();
+
+  base::test::TestFuture<std::optional<GlicInvokeError>> outcome;
+  GlicInvokeOptions options(mojom::InvocationSource::kExperimentalTriggering);
+  options.timeout = base::Seconds(10);
+  options.target.conversation = glic::NewConversation{};
+  options.target.surface =
+      glic::LastActiveOrNew{browser, /*open_in_foreground=*/false};
+  options.prompts = {"test prompt"};
+  options.on_success = base::BindOnce(outcome.GetCallback(), std::nullopt);
+  options.on_error = outcome.GetCallback<GlicInvokeError>();
+
+  GlicInvokeWithAutoSubmitOptions auto_submit_options;
+  auto_submit_options.show_panel = false;
+
+  coordinator().InvokeWithAutoSubmit(GetPassKey(), std::move(options),
+                                     std::move(auto_submit_options));
+
+  EXPECT_EQ(outcome.Get(), GlicInvokeError::kClientLoadError);
+  ASSERT_EQ(tab_list->GetTabCount(), initial_tab_count + 1);
+  tabs::TabInterface* background_tab = tab_list->GetTab(initial_tab_count);
+  ASSERT_TRUE(background_tab);
+  GlicInstanceImpl* instance = GetInstanceForTab(background_tab);
+  ASSERT_TRUE(instance);
+  EXPECT_FALSE(instance->HasActiveEmbedder());
+  EXPECT_EQ(instance->GetPanelState()->kind, mojom::PanelStateKind::kHidden);
+  EXPECT_EQ(instance->host().client_load_state(), ClientLoadState::kError);
+  EXPECT_EQ(instance->host().client_load_error_reason(),
+            ClientLoadErrorReason::kOffline);
+}
+
+// Errors that happen while the WebUI is still hidden (e.g. during warming,
+// before the panel is shown) must populate `Host::client_load_error_reason()`
+// atomically with transitioning `Host::client_load_state()` to `kError`.
+IN_PROC_BROWSER_TEST_F(GlicInvokeOfflineBrowserTest,
+                       ErrorBeforePanelShownPopulatesReasonBeforeErrorState) {
+  GlicWebContentsWarmingPool& pool =
+      coordinator().GetWebContentsWarmingPoolForTesting();
+  ASSERT_TRUE(pool.MaybeStartWarming(GlicWarmingTrigger::kStartup));
+  GlicWebContentsManager* warmed = pool.GetWarmedContainerForTesting();
+  ASSERT_TRUE(warmed);
+  ASSERT_TRUE(content::WaitForLoadStop(warmed->active_web_contents()));
+  ASSERT_TRUE(base::test::RunUntil([&pool]() {
+    GlicWebContentsManager* container = pool.GetWarmedContainerForTesting();
+    return container &&
+           content::EvalJs(
+               container->active_web_contents(),
+               "document.getElementById('offlinePanel')?.hidden === false") ==
+               true;
+  }));
+
+  class ErrorReasonAtTransitionObserver : public Host::Observer {
+   public:
+    explicit ErrorReasonAtTransitionObserver(Host& host) : host_(host) {
+      observation_.Observe(&host);
+    }
+    void ClientLoadStateChanged(ClientLoadState state) override {
+      if (state == ClientLoadState::kError && !reasons_at_error_.has_value()) {
+        reasons_at_error_ = host_->client_load_error_reason();
+      }
+    }
+    const std::optional<std::optional<ClientLoadErrorReason>>&
+    reason_at_first_error() const {
+      return reasons_at_error_;
+    }
+
+   private:
+    const raw_ref<Host> host_;
+    std::optional<std::optional<ClientLoadErrorReason>> reasons_at_error_;
+    base::ScopedObservation<Host, Host::Observer> observation_{this};
+  };
+
+  tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
+  base::test::TestFuture<std::optional<GlicInvokeError>> outcome;
+  GlicInvokeOptions options(glic::Target(*tab),
+                            mojom::InvocationSource::kOsButton);
+  options.timeout = base::Seconds(10);
+  options.on_success = base::BindOnce(outcome.GetCallback(), std::nullopt);
+  options.on_error = outcome.GetCallback<GlicInvokeError>();
+
+  coordinator().Invoke(std::move(options));
+  GlicInstanceImpl* instance = GetInstanceForTab(tab);
+  ASSERT_TRUE(instance);
+  ErrorReasonAtTransitionObserver observer(instance->host());
+
+  EXPECT_EQ(outcome.Get(), GlicInvokeError::kClientLoadError);
+  EXPECT_EQ(
+      observer.reason_at_first_error(),
+      std::optional<ClientLoadErrorReason>(ClientLoadErrorReason::kOffline));
+  EXPECT_EQ(instance->host().client_load_error_reason(),
+            ClientLoadErrorReason::kOffline);
+}
+
+// `Host::SetClientLoadFailed(page_handler, ...)` and
+// `Host::ClearClientLoadFailed(page_handler)` must update the active failure
+// cause (including overwriting a prior specific cause with `kUnknown`),
+// withdraw the failure, and ignore non-primary page handlers.
+IN_PROC_BROWSER_TEST_F(
+    GlicInvokeOfflineBrowserTest,
+    SetClientLoadFailedUpdatesReasonAndIgnoresNonPrimaryPageHandler) {
+  tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
+  base::test::TestFuture<GlicInvokeError> error_future;
+  GlicInvokeOptions options(glic::Target(*tab),
+                            mojom::InvocationSource::kOsButton);
+  options.timeout = base::Seconds(10);
+  options.on_error = error_future.GetCallback();
+  coordinator().Invoke(std::move(options));
+  ASSERT_EQ(error_future.Get(), GlicInvokeError::kClientLoadError);
+
+  GlicInstanceImpl* instance = GetInstanceForTab(tab);
+  ASSERT_TRUE(instance);
+  Host& host = instance->host();
+  GlicPageHandler* page_handler = host.GetPrimaryPageHandlerForTesting();
+  ASSERT_TRUE(page_handler);
+  ASSERT_EQ(host.client_load_state(), ClientLoadState::kError);
+  ASSERT_EQ(host.client_load_error_reason(), ClientLoadErrorReason::kOffline);
+
+  // Non-primary page handler (`nullptr`) is ignored.
+  host.ClearClientLoadFailed(/*page_handler=*/nullptr);
+  host.SetClientLoadFailed(/*page_handler=*/nullptr,
+                           ClientLoadErrorReason::kUnknown);
+  EXPECT_EQ(host.client_load_state(), ClientLoadState::kError);
+  EXPECT_EQ(host.client_load_error_reason(), ClientLoadErrorReason::kOffline);
+
+  // Transitioning to a `kUnknown` failure cause (e.g. `kSignIn` ->
+  // `kGuestError`) overwrites the previous reason rather than leaving it stale.
+  host.SetClientLoadFailed(page_handler, ClientLoadErrorReason::kSignIn);
+  ASSERT_EQ(host.client_load_error_reason(), ClientLoadErrorReason::kSignIn);
+  host.SetClientLoadFailed(page_handler, ClientLoadErrorReason::kUnknown);
+  EXPECT_EQ(host.client_load_state(), ClientLoadState::kError);
+  EXPECT_EQ(host.client_load_error_reason(), ClientLoadErrorReason::kUnknown);
+
+  // `ClearClientLoadFailed()` withdraws the failure and clears the cause.
+  host.ClearClientLoadFailed(page_handler);
+  EXPECT_EQ(host.client_load_state(), ClientLoadState::kLoading);
+  EXPECT_EQ(host.client_load_error_reason(), std::nullopt);
 }
 
 }  // namespace glic

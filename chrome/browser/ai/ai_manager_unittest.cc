@@ -5,6 +5,8 @@
 #include "chrome/browser/ai/ai_manager.h"
 
 #include <memory>
+#include <optional>
+#include <string>
 #include <vector>
 
 #include "base/files/file_path.h"
@@ -18,6 +20,7 @@
 #include "chrome/browser/ai/ai_language_model.h"
 #include "chrome/browser/ai/ai_semantic_embedder_service_launcher.h"
 #include "chrome/browser/ai/ai_test_utils.h"
+#include "chrome/browser/ai/semantic_embedder_spaces.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/optimization_guide/mock_optimization_guide_keyed_service.h"
 #include "chrome/browser/optimization_guide/model_execution/optimization_guide_global_state.h"
@@ -49,6 +52,7 @@
 #include "third_party/blink/public/mojom/ai/ai_language_model.mojom.h"
 #include "third_party/blink/public/mojom/ai/ai_manager.mojom.h"
 #include "third_party/blink/public/mojom/ai/ai_rewriter.mojom.h"
+#include "third_party/blink/public/mojom/ai/ai_semantic_embedder.mojom.h"
 #include "third_party/blink/public/mojom/ai/ai_summarizer.mojom.h"
 #include "third_party/blink/public/mojom/ai/ai_writer.mojom.h"
 
@@ -78,6 +82,14 @@ std::vector<blink::mojom::AILanguageCodePtr> MakeLanguageCodeVector(
     result.push_back(blink::mojom::AILanguageCode::New(language));
   }
   return result;
+}
+
+// Options for CanCreateSemanticEmbedder() and CreateSemanticEmbedder() that
+// ask for `embedding_space`.
+blink::mojom::AISemanticEmbedderCreateOptionsPtr MakeSemanticEmbedderOptions(
+    const std::string& embedding_space =
+        semantic_embedder::kEmbeddingGemmaV1Space) {
+  return blink::mojom::AISemanticEmbedderCreateOptions::New(embedding_space);
 }
 
 class TestCreateSemanticEmbedderClient
@@ -221,6 +233,10 @@ class AIManagerTest : public AITestUtils::AITestBase {
         .AddUnsafeSolution("prompt_api", "base", CreateSolution())
         .AddUnsafeSolution("writing_assistance_api", "base", CreateSolution())
         .AddUnsafeSolution("summarizer_api", "base", CreateSolution())
+        .AddBaseModel("laya_en_wint8")
+        .AddBaseModel("laya_ml_wint8")
+        .AddUnsafeSolution("laya_en_wint8", "laya_en_wint8")
+        .AddUnsafeSolution("laya_ml_wint8", "laya_ml_wint8")
         .SetFeatureConfig("prompt_api",
                           optimization_guide::AnyWrapProto(prompt_api_cfg))
         .SetFeatureConfig("writing_assistance_api",
@@ -390,7 +406,8 @@ TEST_F(AIManagerTest, CanCreateSemanticEmbedderCrashLimit) {
   // Check it is available
   {
     base::test::TestFuture<blink::mojom::ModelAvailabilityCheckResult> future;
-    ai_manager_->CanCreateSemanticEmbedder(future.GetCallback());
+    ai_manager_->CanCreateSemanticEmbedder(MakeSemanticEmbedderOptions(),
+                                           future.GetCallback());
     EXPECT_EQ(future.Get(),
               blink::mojom::ModelAvailabilityCheckResult::kAvailable);
   }
@@ -403,7 +420,8 @@ TEST_F(AIManagerTest, CanCreateSemanticEmbedderCrashLimit) {
   // Check it is unavailable.
   {
     base::test::TestFuture<blink::mojom::ModelAvailabilityCheckResult> future;
-    ai_manager_->CanCreateSemanticEmbedder(future.GetCallback());
+    ai_manager_->CanCreateSemanticEmbedder(MakeSemanticEmbedderOptions(),
+                                           future.GetCallback());
     EXPECT_EQ(future.Get(), blink::mojom::ModelAvailabilityCheckResult::
                                 kUnavailableTooManyRecentCrashes);
   }
@@ -413,13 +431,41 @@ TEST_F(AIManagerTest, CanCreateSemanticEmbedderCrashLimit) {
   service_launcher->controller()->MaybeUpdateModelInfo(std::nullopt);
 }
 
+TEST_F(AIManagerTest, CanCreateSemanticEmbedderRejectsUnknownSpace) {
+  {
+    base::test::TestFuture<blink::mojom::ModelAvailabilityCheckResult> future;
+    ai_manager_->CanCreateSemanticEmbedder(MakeSemanticEmbedderOptions(),
+                                           future.GetCallback());
+    EXPECT_EQ(future.Get(),
+              blink::mojom::ModelAvailabilityCheckResult::kDownloadable);
+  }
+  {
+    base::test::TestFuture<blink::mojom::ModelAvailabilityCheckResult> future;
+    ai_manager_->CanCreateSemanticEmbedder(
+        MakeSemanticEmbedderOptions("some-other-space"), future.GetCallback());
+    EXPECT_EQ(future.Get(), blink::mojom::ModelAvailabilityCheckResult::
+                                kUnavailableUnsupportedEmbeddingSpace);
+  }
+}
+
+TEST_F(AIManagerTest, CreateSemanticEmbedderRejectsUnknownSpace) {
+  mojo::test::BadMessageObserver observer;
+  TestCreateSemanticEmbedderClient client;
+  GetAIManagerRemote()->CreateSemanticEmbedder(
+      client.BindNewPipeAndPassRemote(),
+      MakeSemanticEmbedderOptions("some-other-space"),
+      /*monitor=*/mojo::NullRemote());
+  EXPECT_EQ(observer.WaitForBadMessage(), "Unsupported embedding space");
+}
+
 // Sign-in, lock-screen and System profiles have no
 // OptimizationGuideKeyedService.
 TEST_F(AIManagerTest, CanCreateSemanticEmbedderWithoutOptimizationGuide) {
   SetupNullOptimizationGuideKeyedService();
 
   base::test::TestFuture<blink::mojom::ModelAvailabilityCheckResult> future;
-  ai_manager_->CanCreateSemanticEmbedder(future.GetCallback());
+  ai_manager_->CanCreateSemanticEmbedder(MakeSemanticEmbedderOptions(),
+                                         future.GetCallback());
   EXPECT_EQ(future.Get(), blink::mojom::ModelAvailabilityCheckResult::
                               kUnavailableServiceNotRunning);
 }
@@ -440,6 +486,7 @@ TEST_F(AIManagerTest, CreateSemanticEmbedderWithoutOptimizationGuide) {
 
   TestCreateSemanticEmbedderClient client;
   ai_manager_->CreateSemanticEmbedder(client.BindNewPipeAndPassRemote(),
+                                      MakeSemanticEmbedderOptions(),
                                       /*monitor=*/mojo::NullRemote());
 
   ASSERT_TRUE(base::test::RunUntil([&] {
@@ -453,7 +500,8 @@ TEST_F(AIManagerTest, CreateSemanticEmbedderWithoutOptimizationGuide) {
 TEST_F(AIManagerTest, CanCreateSemanticEmbedderPermissionsPolicyDisabled) {
   DisablePolicy(network::mojom::PermissionsPolicyFeature::kSemanticEmbedder);
   mojo::test::BadMessageObserver observer;
-  GetAIManagerRemote()->CanCreateSemanticEmbedder(base::DoNothing());
+  GetAIManagerRemote()->CanCreateSemanticEmbedder(MakeSemanticEmbedderOptions(),
+                                                  base::DoNothing());
   EXPECT_EQ(observer.WaitForBadMessage(), "Permissions policy disabled");
 }
 
@@ -462,7 +510,8 @@ TEST_F(AIManagerTest, CreateSemanticEmbedderPermissionsPolicyDisabled) {
   mojo::test::BadMessageObserver observer;
   TestCreateSemanticEmbedderClient client;
   GetAIManagerRemote()->CreateSemanticEmbedder(
-      client.BindNewPipeAndPassRemote(), /*monitor=*/mojo::NullRemote());
+      client.BindNewPipeAndPassRemote(), MakeSemanticEmbedderOptions(),
+      /*monitor=*/mojo::NullRemote());
   EXPECT_EQ(observer.WaitForBadMessage(), "Policy or user setting disabled");
 }
 
@@ -473,7 +522,8 @@ TEST_F(AIManagerTest, SemanticEmbedderIgnoresLanguageModelPolicy) {
   mojo::test::BadMessageObserver observer;
   mojo::Remote<blink::mojom::AIManager> ai_manager = GetAIManagerRemote();
   base::test::TestFuture<blink::mojom::ModelAvailabilityCheckResult> future;
-  ai_manager->CanCreateSemanticEmbedder(future.GetCallback());
+  ai_manager->CanCreateSemanticEmbedder(MakeSemanticEmbedderOptions(),
+                                        future.GetCallback());
   ai_manager.FlushForTesting();
   EXPECT_FALSE(observer.got_bad_message());
   ASSERT_TRUE(future.IsReady());
@@ -553,18 +603,32 @@ MakeBooleanDecisionModelOptions() {
 // Enables the specified Decisions API backend and any required dependencies.
 void EnableDecisionModel(base::test::ScopedFeatureList& feature_list,
                          AIManager::DecisionModelBackend backend) {
-  if (backend == AIManager::DecisionModelBackend::kEmbeddingGemmaV1) {
-    feature_list.InitWithFeaturesAndParameters(
-        {{blink::features::kAIDecisionModelAPI,
-          {{"backend", "embedding_gemma_v1"}}}},
-        {});
-    return;
+  switch (backend) {
+    case AIManager::DecisionModelBackend::kEmbeddingGemmaV1:
+      feature_list.InitWithFeaturesAndParameters(
+          {{blink::features::kAIDecisionModelAPI,
+            {{"backend", "embedding_gemma_v1"}}}},
+          {});
+      return;
+    case AIManager::DecisionModelBackend::kLanguageModel:
+      feature_list.InitWithFeaturesAndParameters(
+          {{blink::features::kAIDecisionModelAPI,
+            {{"backend", "language_model"}}},
+           {on_device_model::features::kOnDeviceModelForceCpuBackend, {}},
+           {optimization_guide::kOptimizationGuideManifestBroker, {}}},
+          {});
+      return;
+    case AIManager::DecisionModelBackend::kLayaEnWint8:
+      feature_list.InitAndEnableFeatureWithParameters(
+          blink::features::kAIDecisionModelAPI,
+          {{"backend", "laya_en_wint8"}});
+      return;
+    case AIManager::DecisionModelBackend::kLayaMlWint8:
+      feature_list.InitAndEnableFeatureWithParameters(
+          blink::features::kAIDecisionModelAPI,
+          {{"backend", "laya_ml_wint8"}});
+      return;
   }
-  feature_list.InitWithFeaturesAndParameters(
-      {{blink::features::kAIDecisionModelAPI, {{"backend", "language_model"}}},
-       {on_device_model::features::kOnDeviceModelForceCpuBackend, {}},
-       {optimization_guide::kOptimizationGuideManifestBroker, {}}},
-      {});
 }
 
 TEST_F(AIManagerTest, CanCreateDecisionModel) {
@@ -585,6 +649,8 @@ TEST_F(AIManagerTest, CanCreateDecisionModel) {
 
   for (AIManager::DecisionModelBackend backend :
        {AIManager::DecisionModelBackend::kEmbeddingGemmaV1,
+        AIManager::DecisionModelBackend::kLayaEnWint8,
+        AIManager::DecisionModelBackend::kLayaMlWint8,
         AIManager::DecisionModelBackend::kLanguageModel}) {
     SCOPED_TRACE(static_cast<int>(backend));
     base::test::ScopedFeatureList feature_list;
@@ -699,6 +765,41 @@ TEST_F(AIManagerTest, CanCreateDecisionModelWithEmbeddingGemmaV1Backend) {
   }
   service_launcher->RecordSuccessfulUse();
   service_launcher->controller()->MaybeUpdateModelInfo(std::nullopt);
+}
+
+TEST_F(AIManagerTest, CanCreateDecisionModelWithLayaBackend) {
+  for (const char* variant : {"laya_en_wint8", "laya_ml_wint8"}) {
+    base::test::ScopedFeatureList variant_feature_list;
+    variant_feature_list.InitAndEnableFeatureWithParameters(
+        blink::features::kAIDecisionModelAPI, {{"backend", variant}});
+
+    std::string component_key = std::string(variant) + "_key";
+    EXPECT_FALSE(fake_broker_->component_state().IsRegistered(component_key));
+
+    base::test::TestFuture<blink::mojom::ModelAvailabilityCheckResult>
+        before_future;
+    ai_manager_->CanCreateDecisionModel(MakeBooleanDecisionModelOptions(),
+                                        before_future.GetCallback());
+    EXPECT_EQ(before_future.Get(),
+              blink::mojom::ModelAvailabilityCheckResult::kDownloadable);
+
+    mojo::PendingRemote<blink::mojom::AIManagerCreateDecisionModelClient>
+        client;
+    std::ignore = client.InitWithNewPipeAndPassReceiver();
+    ai_manager_->CreateDecisionModel(std::move(client),
+                                     MakeBooleanDecisionModelOptions(),
+                                     mojo::NullRemote());
+
+    EXPECT_TRUE(base::test::RunUntil([&]() {
+      base::test::TestFuture<blink::mojom::ModelAvailabilityCheckResult>
+          after_future;
+      ai_manager_->CanCreateDecisionModel(MakeBooleanDecisionModelOptions(),
+                                          after_future.GetCallback());
+      return after_future.Get() ==
+             blink::mojom::ModelAvailabilityCheckResult::kAvailable;
+    }));
+    EXPECT_TRUE(fake_broker_->component_state().IsRegistered(component_key));
+  }
 }
 
 TEST_F(AIManagerTest, CanCreateDecisionModelWithLanguageModelBackend) {
@@ -938,7 +1039,8 @@ TEST_F(AIManagerTest, CanCreateEnterprisePolicyDisabled) {
   ai_manager_->CanCreateSummarizer(/*options=*/{}, callback.Get());
   ai_manager_->CanCreateRewriter(/*options=*/{}, callback.Get());
   ai_manager_->CanCreateProofreader(/*options=*/{}, callback.Get());
-  ai_manager_->CanCreateSemanticEmbedder(callback.Get());
+  ai_manager_->CanCreateSemanticEmbedder(MakeSemanticEmbedderOptions(),
+                                         callback.Get());
   SetBuiltInAIAPIsEnterprisePolicy(true);
 }
 
@@ -956,7 +1058,8 @@ TEST_F(AIManagerTest, CanCreateLocalStateEnterprisePolicyDisabled) {
   ai_manager_->CanCreateSummarizer(/*options=*/{}, callback.Get());
   ai_manager_->CanCreateRewriter(/*options=*/{}, callback.Get());
   ai_manager_->CanCreateProofreader(/*options=*/{}, callback.Get());
-  ai_manager_->CanCreateSemanticEmbedder(callback.Get());
+  ai_manager_->CanCreateSemanticEmbedder(MakeSemanticEmbedderOptions(),
+                                         callback.Get());
   SetGenAILocalEnterprisePolicy(true);
 }
 
@@ -977,7 +1080,8 @@ TEST_F(AIManagerTest, CanCreateLocalStateUserSettingsDisabled) {
   ai_manager_->CanCreateSummarizer(/*options=*/{}, callback.Get());
   ai_manager_->CanCreateRewriter(/*options=*/{}, callback.Get());
   ai_manager_->CanCreateProofreader(/*options=*/{}, callback.Get());
-  ai_manager_->CanCreateSemanticEmbedder(callback.Get());
+  ai_manager_->CanCreateSemanticEmbedder(MakeSemanticEmbedderOptions(),
+                                         callback.Get());
 
   const auto& messages = tester->GetConsoleMessages();
   ASSERT_EQ(messages.size(), baseline_count + 1);
@@ -1164,6 +1268,7 @@ TEST_F(AIManagerTest, CreateSemanticEmbedderWaitsForModel) {
   MockDownloadObserver monitor;
 
   ai_manager_->CreateSemanticEmbedder(client.BindNewPipeAndPassRemote(),
+                                      MakeSemanticEmbedderOptions(),
                                       monitor.BindNewPipeAndPassRemote());
 
   // Wait a bit and verify it hasn't resolved.
@@ -1210,6 +1315,7 @@ TEST_F(AIManagerTest, CreateSemanticEmbedderDownloadProgress) {
                            optimization_guide::kNormalizedDownloadProgressMax));
 
   ai_manager_->CreateSemanticEmbedder(client.BindNewPipeAndPassRemote(),
+                                      MakeSemanticEmbedderOptions(),
                                       monitor.BindNewPipeAndPassRemote());
 
   task_environment()->RunUntilIdle();  // nocheck
@@ -1261,6 +1367,7 @@ TEST_F(AIManagerTest, CreateSemanticEmbedderCrashLimit) {
   MockDownloadObserver monitor;
 
   ai_manager_->CreateSemanticEmbedder(client.BindNewPipeAndPassRemote(),
+                                      MakeSemanticEmbedderOptions(),
                                       monitor.BindNewPipeAndPassRemote());
 
   EXPECT_TRUE(client.error_future().Wait());
@@ -1293,6 +1400,7 @@ TEST_F(AIManagerTest, CreateSemanticEmbedderComponentUpdateFailed) {
           });
 
   ai_manager_->CreateSemanticEmbedder(client.BindNewPipeAndPassRemote(),
+                                      MakeSemanticEmbedderOptions(),
                                       monitor.BindNewPipeAndPassRemote());
 
   task_environment()->RunUntilIdle();  // nocheck

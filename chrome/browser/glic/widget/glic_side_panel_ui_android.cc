@@ -104,6 +104,8 @@ GlicSidePanelUi::GlicSidePanelUi(Profile* profile,
   ConfigureGlicDragAndDropForWebContents(web_contents);
 
   glic_side_panel_coordinator->SetWebContents(web_contents);
+  glic_side_panel_coordinator->SetNativeFreAcceptedCallback(base::BindRepeating(
+      &GlicSidePanelUi::OnNativeFreAccepted, weak_ptr_factory_.GetWeakPtr()));
 
   host_observation_.Observe(&delegate_->host());
   panel_state_.kind = mojom::PanelStateKind::kAttached;
@@ -217,11 +219,12 @@ void GlicSidePanelUi::ClosePanel() {
   Close(CloseOptions());
 }
 
-void GlicSidePanelUi::OnReload() {
-  auto* glic_side_panel_coordinator = GetGlicSidePanelCoordinator();
-  if (glic_side_panel_coordinator) {
-    glic_side_panel_coordinator->SetWebContents(
-        delegate_->host().webui_contents());
+void GlicSidePanelUi::ContentsCreated() {
+  if (auto* glic_side_panel_coordinator = GetGlicSidePanelCoordinator()) {
+    content::WebContents* web_contents = delegate_->host().webui_contents();
+    SetWebContentsDelegate(web_contents, /*delegate=*/this);
+    ConfigureGlicDragAndDropForWebContents(web_contents);
+    glic_side_panel_coordinator->SetWebContents(web_contents);
   }
 }
 
@@ -524,6 +527,10 @@ void GlicSidePanelUi::SyncEmbedderWindowActivation() {
   if (browser_window && !browser_window->GetWindow()->IsActive()) {
     delegate_->OnEmbedderWindowActivationChanged(false);
   }
+}
+
+void GlicSidePanelUi::OnNativeFreAccepted() {
+  delegate_->AcceptNativeFre();
 }
 
 bool GlicSidePanelUi::CheckMediaAccessPermission(

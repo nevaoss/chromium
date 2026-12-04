@@ -94,10 +94,12 @@ DEFINE_CLASS_ELEMENT_IDENTIFIER_VALUE(OmniboxPopupPresenterBase,
 OmniboxPopupPresenterBase::OmniboxPopupPresenterBase(
     LocationBar* location_bar,
     OmniboxPopupPresenterDelegate& presenter_delegate,
-    OmniboxController* controller)
+    OmniboxController* controller,
+    OmniboxPopupContentConfig config)
     : location_bar_(location_bar),
       presenter_delegate_(presenter_delegate),
-      controller_(controller) {
+      controller_(controller),
+      config_(config) {
   owned_omnibox_popup_webui_container_ =
       views::Builder<views::View>().SetUseDefaultFillLayout(true).Build();
 }
@@ -159,7 +161,7 @@ void OmniboxPopupPresenterBase::Show() {
     content->GetWebContents()->WasShown();
 
     auto show_request_time = base::TimeTicks::Now();
-    auto timeout = ShouldDeferUntilVisualStateReady();
+    auto timeout = config_.defer_until_visual_state;
     base::TimeTicks result_ready_time =
         controller()->autocomplete_controller()->result().result_ready_time();
     is_deferred_ = timeout.has_value();
@@ -332,7 +334,8 @@ void OmniboxPopupPresenterBase::Hide() {
     // If external code already hid the widget (e.g. ash on a user switch), then
     // we need to destroy the widget to prevent the external code from
     // re-showing the widget.
-    const bool hidden_externally = is_open_ && !widget_->IsVisible();
+    const bool was_open = is_open_;
+    const bool hidden_externally = was_open && !widget_->IsVisible();
     is_open_ = false;
     widget_->Hide();
     if (auto* content = GetWebUIContent()) {
@@ -357,6 +360,10 @@ void OmniboxPopupPresenterBase::Hide() {
       base::AutoReset<bool> destroying(&is_destroying_widget_, true);
       ReleaseWidget();
     }
+
+    if (was_open && pool_client_) {
+      pool_client_->OnPopupHidden();
+    }
   }
 }
 
@@ -365,7 +372,7 @@ bool OmniboxPopupPresenterBase::IsShown() const {
 }
 
 void OmniboxPopupPresenterBase::OnContentHeightChanged(int content_height) {
-  if (ShouldDrawShadowInWebUI()) {
+  if (config_.draw_shadow_in_webui) {
     // The WebUI reserves the shadow margin inside its own document, so the
     // reported height includes it. Strip it back out so `content_height_`
     // keeps meaning "height of the popup content"; `SynchronizePopupBounds()`
@@ -577,8 +584,10 @@ void OmniboxPopupPresenterBase::ApplyWebUIContentCreationStrategy(
   // Joins the profile's pool before prewarming, so that prewarming can see the
   // other windows' popups. `location_bar_` is null in unit tests.
   if (location_bar_) {
+    views::Widget* widget = presenter_delegate_->GetLocationBarWidget();
     pool_client_ = OmniboxPopupWebUIPoolClient::CreateIfSharingEnabled(
-        *this, location_bar_->GetProfile());
+        *this, location_bar_->GetProfile(),
+        widget ? widget->GetTopLevelWidget() : nullptr);
   }
   switch (strategy) {
     case WebUIContentCreationStrategy::kEager:
@@ -781,10 +790,6 @@ bool OmniboxPopupPresenterBase::ShouldShowLocationBarCutout() const {
   return false;
 }
 
-bool OmniboxPopupPresenterBase::ShouldDrawShadowInWebUI() const {
-  return false;
-}
-
 bool OmniboxPopupPresenterBase::CompletedFirstVisuallyNonEmptyPaint() {
   if (completed_first_visually_non_empty_paint_for_testing_.has_value()) {
     return *completed_first_visually_non_empty_paint_for_testing_;
@@ -882,7 +887,7 @@ void OmniboxPopupPresenterBase::PrimaryPageChanged(content::Page& page) {
     auto* webui_controller = wrapper ? wrapper->GetWebUIController() : nullptr;
 
     if (webui_controller) {
-      webui_controller->SetPresenterDelegate(this);
+      webui_controller->SetSearchboxHandlerDelegate(this);
     }
   }
 }
@@ -925,6 +930,10 @@ void OmniboxPopupPresenterBase::OnEmbeddedPermissionDialogChanged(
 
 OmniboxController* OmniboxPopupPresenterBase::GetOmniboxController() {
   return controller();
+}
+
+const gfx::Size& OmniboxPopupPresenterBase::GetPopupMinimumSize() const {
+  return minimum_size_;
 }
 
 OmniboxPopupPresenterBase::ScopedDeactivationBlocker::ScopedDeactivationBlocker(

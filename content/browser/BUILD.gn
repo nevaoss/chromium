@@ -47,8 +47,8 @@ if (is_android) {
     deps = [
       "//components/vrp_flags:buildflags",
       "//third_party/rust/font_types/v0_12:lib",
-      "//third_party/rust/read_fonts/v0_45:lib",
-      "//third_party/rust/skrifa/v0_48:lib",
+      "//third_party/rust/read_fonts/v0_46:lib",
+      "//third_party/rust/skrifa/v0_49:lib",
     ]
   }
 }
@@ -1393,6 +1393,8 @@ source_set("browser") {
     "notifications/platform_notification_context_impl.h",
     "notifications/platform_notification_service_proxy.cc",
     "notifications/platform_notification_service_proxy.h",
+    "notifications/platform_notification_service_routing.cc",
+    "notifications/platform_notification_service_routing.h",
     "origin_agent_cluster_isolation_state.cc",
     "origin_agent_cluster_isolation_state.h",
     "origin_agent_cluster_isolation_state_bridge.cc",
@@ -3499,10 +3501,7 @@ source_set("browser") {
       "devtools/devtools_frontend_host_impl.h",
     ]
 
-    deps += [
-      "//content/browser/devtools:devtools_resources",
-      "//content/browser/devtools:devtools_resources_extern",
-    ]
+    deps += [ "//content/browser/devtools:devtools_resources_extern" ]
   }
 
   if (!is_android && !is_ios && !is_fuchsia) {

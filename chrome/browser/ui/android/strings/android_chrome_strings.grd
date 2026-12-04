@@ -653,6 +653,18 @@ For more settings that use data to improve your Chrome experience, go to <ph nam
       <message name="IDS_BLOCKING_CHOICE_DIALOG_SECOND_MESSAGE" desc="This is the body text of a dialog that confirms to the user that Android has saved their choices for the search engine and web browser that they want to use by default. It’s possible that the user has chosen a default app that wasn’t previously on their device: if so, that app is now being downloaded in the background. This dialog appears after the user finishes the flow to choose their default apps; now, the user can continue to use Chrome (regardless of whether it was chosen as the default browser). The headline for this dialog is “Choices saved”. The user can tap “Done” to close the dialog and continue to use Chrome (regardless of whether it was chosen as the default browser).">
         The apps you chose will be used by default. If an app isn’t already on this device, it’ll be downloaded shortly.
       </message>
+      <message name="IDS_BLOCKING_CHOICE_DIALOG_FIRST_TITLE_CHROME_SEARCH_ONLY" desc="This string is the heading of a dialog that prompts the user to select the search engine that they want to use by default in Chrome. (A search engine provides answers to search queries; this is different from a browser, which displays web pages. A search engine powers many experiences within a browser.) This dialog appears when the user opens Chrome and needs to choose their default search engine. This string is before the “Based on a law in your region, you need to choose your search engine for Chrome” string. We want users to read this dialog and understand that they can use the search engine of their choice in Chrome. The user can tap “Next” to start the selection flow.">
+        Choose your default search engine
+      </message>
+      <message name="IDS_BLOCKING_CHOICE_DIALOG_FIRST_MESSAGE_CHROME_SEARCH_ONLY" desc="This is the body text of a dialog that explains why users are being prompted to choose a search engine for Chrome. This dialog appears when the user opens Chrome and needs to choose their default search engine. The headline for this dialog is “Choose your default search engine”. We want users to read this dialog and understand that they can use the search engine of their choice in Chrome. The user can tap “Next” to start the selection flow.">
+        Based on a law in your region, you need to choose your search engine for Chrome
+      </message>
+      <message name="IDS_BLOCKING_CHOICE_DIALOG_SECOND_TITLE_CHROME_SEARCH_ONLY" desc="This string is the heading of a dialog that confirms to the user that their choice for the search engine that they want to use by default in Chrome has been saved. This dialog appears after the user finishes the flow to choose their default search engine. This string is before the “The search engine you chose will be used by default in Chrome” string. The user can tap “Done” to close the dialog and continue to use Chrome.">
+        Choice saved
+      </message>
+      <message name="IDS_BLOCKING_CHOICE_DIALOG_SECOND_MESSAGE_CHROME_SEARCH_ONLY" desc="This is the body text of a dialog that confirms to the user that their choice for the search engine that they want to use by default in Chrome has been saved. This dialog appears after the user finishes the flow to choose their default search engine; now, the user can continue to use Chrome. The headline for this dialog is “Choice saved”. The user can tap “Done” to close the dialog and continue to use Chrome.">
+        The search engine you chose will be used by default in Chrome
+      </message>
       <message name="IDS_SEARCH_ENGINE_CHOICE_NOTIFICATION_SNACKBAR" desc="This confirmation message is intended to help users understand that their default search engine choice is now saved. (A search engine provides answers to search queries; this is different from a browser, which displays web pages. A search engine powers many experiences within a browser.) The confirmation message appears after: the user receives an Android notification to choose their default search engine and browser; they ignore the notification; they open Chrome; they are forced to complete the mandatory default app selection flow. The user can now continue to use Chrome (regardless of whether it was chosen as the default browser). This message appears to confirm that they will now use their chosen default search engine in Chrome.">
         <ph name="SEARCH_ENGINE">%1$s<ex>Engine</ex></ph> is your default search engine
       </message>
@@ -1876,6 +1888,12 @@ Your Google account may have other forms of browsing history like searches and a
       </message>
       <message name="IDS_HISTORY_ACTOR_FILTER_ACTOR" desc="Label of the item in the actor filter sheet, when selected restricts the history results to entries in Chrome history that are the result of Gemini in Chrome browsing while performing an auto browse task for the user.">
         Gemini
+      </message>
+      <message name="IDS_HISTORY_TIME_PERIOD_FILTER_CHIP_TEXT" desc="Text used in the time period filter chip when no option is selected. Selecting an option restricts the history results to entries visited within that time period, e.g. 'Yesterday' or 'Last week'.">
+        Time period
+      </message>
+      <message name="IDS_HISTORY_FILTER_BY_TIME_PERIOD" desc="Text used in the header of the time period filter sheet, which lists time periods such as 'Yesterday' or 'Last week' to restrict the history results to.">
+        Filter by time period
       </message>
       <message name="IDS_HISTORY_RESET_FILTERS" desc="Text used in the button to reset all applied history filters.">
         Clear all
@@ -4290,8 +4308,7 @@ To change this setting, <ph name="BEGIN_LINK">BEGIN_LINK</ph>delete the Chrome d
       <message name="IDS_TOOLBAR_SHORTCUT" desc="Title for toolbar shortcut toggle button in adaptive toolbar button preference page.">
         Toolbar shortcut
       </message>
-      <!-- TODO(crbug.com/556961273): Make translateable once the copy is final. -->
-      <message name="IDS_ADDRESS_BAR_SHORTCUT" desc="Title for the address bar shortcut setting and toggle button in the adaptive toolbar button preference page." translateable="false">
+      <message name="IDS_ADDRESS_BAR_SHORTCUT" desc="Title for the address bar shortcut setting and toggle button in the adaptive toolbar button preference page.">
         Address bar shortcut
       </message>
       <message name="IDS_TOOLBAR_LONG_PRESS_OPTIONS_IPH" desc="The in-product-help message shown to inform the user they can change placement of the address bar from a long-press menu.">
@@ -5277,6 +5294,9 @@ To change this setting, <ph name="BEGIN_LINK">BEGIN_LINK</ph>delete the Chrome d
       </message>
       <message name="IDS_TABPICKER_NO_TABS_EMPTY_STATE_DESCRIPTION" desc="Text appearing on an empty tab picker that indicates that users can open tabs to add to search query.">
         Open a new tab to add it to your question
+      </message>
+      <message name="IDS_TABPICKER_SELECT_TABS_IPH" desc="In-product help callout text displayed inside the Chrome Item Picker prompting the user to select tabs to attach to their multimodal search." formatter_data="android_java">
+        Select one or more tabs to add to your search
       </message>
       <message name="IDS_ACCESSIBILITY_TOOLBAR_BTN_TABSWITCHER_TOGGLE_DEFAULT" desc="Placeholder content description for the button that enters or leaves the tab switcher. NUMBER_OF_TABS is the number of tabs within the tab switcher.">
         {NUMBER_OF_TABS, plural,
@@ -7186,8 +7206,20 @@ To change this setting, <ph name="BEGIN_LINK">BEGIN_LINK</ph>delete the Chrome d
       <message name="IDS_SETTINGS_SHOW_GEMINI_IN_BOTTOM_BAR_TITLE" desc="Title for the settings toggle to show or hide Gemini in the bottom bar. [CHAR_LIMIT=32]">
         Show Gemini in the bottom toolbar
       </message>
+      <message name="IDS_SETTINGS_SHOW_GEMINI_IN_TOOLBAR_TITLE" desc="Title for the switch in the Appearance settings page that shows or hides the Gemini button in the toolbar at the bottom of the screen. [CHAR_LIMIT=32]">
+        Show Gemini in the toolbar
+      </message>
       <message name="IDS_SETTINGS_SHOW_GEMINI_IN_BOTTOM_BAR_SUMMARY" desc="Summary description for the settings toggle to show Gemini in the bottom bar.">
         Quickly open Gemini when you need it
+      </message>
+      <message name="IDS_SETTINGS_SHOW_GEMINI_SHORTCUT_TITLE" desc="Title for the row in Gemini in Chrome settings that shows where the Gemini shortcut button appears. Tapping it opens the settings page that controls the shortcut. [CHAR_LIMIT=32]">
+        Show Gemini shortcut
+      </message>
+      <message name="IDS_SETTINGS_SHOW_GEMINI_SHORTCUT_IN_TOOLBAR" desc="Summary under the 'Show Gemini shortcut' setting when the Gemini button is shown in the toolbar at the bottom of the screen. [CHAR_LIMIT=32]">
+        In toolbar
+      </message>
+      <message name="IDS_SETTINGS_SHOW_GEMINI_SHORTCUT_IN_ADDRESS_BAR" desc="Summary under the 'Show Gemini shortcut' setting when the Gemini button is shown as the shortcut next to the address bar. [CHAR_LIMIT=32]">
+        In address bar
       </message>
 
       <!-- HTTPS-First Mode settings strings -->
@@ -8140,6 +8172,15 @@ To change this setting, <ph name="BEGIN_LINK">BEGIN_LINK</ph>delete the Chrome d
       </message>
       <message name="IDS_TTC_SESSION_END_DESCRIPTION" desc="Accessibility description of the TTC session pill. Tapping it ends the session." translateable="false">
         End TTC session
+      </message>
+      <message name="IDS_TTC_VOICE_PLATE_PAUSE" desc="Accessibility label and tooltip of the button that pauses (mutes) the microphone, on the floating bar shown below the toolbar on large screens while the user talks to Chrome by voice." translateable="false">
+        Pause microphone
+      </message>
+      <message name="IDS_TTC_VOICE_PLATE_RESUME" desc="Accessibility label and tooltip of the button that resumes (unmutes) the microphone, on the floating bar shown below the toolbar on large screens while the user talks to Chrome by voice." translateable="false">
+        Resume microphone
+      </message>
+      <message name="IDS_TTC_VOICE_PLATE_TITLE" desc="Placeholder accessibility pane title and label of the floating bar shown below the toolbar on large screens while the user talks to Chrome by voice." translateable="false">
+        TTC
       </message>
       <message name="IDS_TTC_FRE_DIALOG_TITLE" desc="Placeholder title of the TTC first run dialog that asks for the user's consent." translateable="false">
         Placeholder

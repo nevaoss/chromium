@@ -104,7 +104,7 @@ class FontFaceCreationParams {
       // encoding and endianness. However, since the hash is not transferred
       // over a network or permanently stored and only used for the runtime of
       // Chromium, this is not a concern.
-      struct HashData {
+      struct {
         int index;
         int id;
         uint64_t filename_hash;
@@ -129,6 +129,7 @@ class FontFaceCreationParams {
   FontFaceCreationType creation_type_ = FontFaceCreationType::kFamily;
   AtomicString family_;
 
+<<<<<<< HEAD
 // NOTE(neva): Change to blink::String from std::string on
 // FontFaceCreationParams to avoid crash
 #if defined(__GNUC__) && !defined(__clang__)
@@ -143,6 +144,8 @@ class FontFaceCreationParams {
 #endif
   }
 
+=======
+>>>>>>> 159.0.8148.0~1
   bool FilenameEqual(const FontFaceCreationParams& other) const {
 #if defined(ADDRESS_SANITIZER)
     if (!filename_.has_value() || !other.filename_.has_value()) {

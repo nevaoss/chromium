@@ -68,6 +68,7 @@ public class TabStateBrowserControlsVisibilityDelegateTest {
     private static final String SAME_ORIGIN_MINIMIZATION_NOT_IMPLEMENTED =
             "Same-origin Omnibox minimization is not implemented yet, crbug.com/578150286";
     private static final int HIDDEN_TOP_CONTROLS_OFFSET = -56;
+    private static final int FALLBACK_SHOW_AFTER_MS = 1500;
 
     @Rule public MockitoRule mMockitoRule = MockitoJUnit.rule();
 
@@ -639,6 +640,34 @@ public class TabStateBrowserControlsVisibilityDelegateTest {
         return navigation;
     }
 
+    private NavigationHandle startHistoryNavigation(
+            GURL targetUrl, boolean isBack, long navigationId) {
+        NavigationHandle navigation =
+                new NavigationHandleTestBuilder(targetUrl)
+                        .setIsRendererInitiated(false)
+                        .setTransition(PageTransition.LINK | PageTransition.FORWARD_BACK)
+                        .setHasUserGesture(true)
+                        .setIsBack(isBack)
+                        .setIsForward(!isBack)
+                        .setNavigationId(navigationId)
+                        .build();
+        mWebContentsObserver.didStartNavigationInPrimaryMainFrame(navigation);
+        return navigation;
+    }
+
+    private NavigationHandle startReloadNavigation(GURL targetUrl, long navigationId) {
+        NavigationHandle navigation =
+                new NavigationHandleTestBuilder(targetUrl)
+                        .setIsRendererInitiated(false)
+                        .setTransition(PageTransition.RELOAD)
+                        .setHasUserGesture(true)
+                        .setIsReload(true)
+                        .setNavigationId(navigationId)
+                        .build();
+        mWebContentsObserver.didStartNavigationInPrimaryMainFrame(navigation);
+        return navigation;
+    }
+
     private void redirectNavigation(NavigationHandle navigation, GURL redirectUrl) {
         navigation.callDidRedirectForTesting(redirectUrl);
         mWebContentsObserver.didRedirectNavigation(navigation);
@@ -673,6 +702,16 @@ public class TabStateBrowserControlsVisibilityDelegateTest {
                 .updateState(
                         same(mWebContents),
                         eq(BrowserControlsState.SHOWN),
+                        eq(BrowserControlsState.BOTH),
+                        eq(true),
+                        any());
+    }
+
+    private void verifyControlsUnlockedPushed() {
+        verify(mConstraintsHelperJniMock)
+                .updateState(
+                        same(mWebContents),
+                        eq(BrowserControlsState.BOTH),
                         eq(BrowserControlsState.BOTH),
                         eq(true),
                         any());
@@ -718,13 +757,47 @@ public class TabStateBrowserControlsVisibilityDelegateTest {
 
         assertEquals(BrowserControlsState.BOTH, delegate.calculateVisibilityConstraints());
         // The new page already starts hidden, so the commit push only syncs BOTH constraints.
-        verify(mConstraintsHelperJniMock)
-                .updateState(
-                        same(mWebContents),
-                        eq(BrowserControlsState.BOTH),
-                        eq(BrowserControlsState.BOTH),
-                        eq(true),
-                        any());
+        verifyControlsUnlockedPushed();
+
+        // The slow-load fallback does not fire after the commit.
+        ShadowSystemClock.advanceBy(1, TimeUnit.SECONDS);
+        ShadowLooper.runUiThreadTasks();
+        assertEquals(BrowserControlsState.BOTH, delegate.calculateVisibilityConstraints());
+        verifyControlsNeverLockedShown();
+    }
+
+    @Test
+    @DisabledTest(message = "crbug.com/579544759")
+    @EnableFeatures(ChromeFeatureList.CLANK_OMNIBOX_MINIMIZATION)
+    public void testSameOriginMinimization_SameOriginBackNavigationKeepsControlsHidden() {
+        assertSameOriginHistoryNavigationKeepsControlsHidden(/* isBack= */ true);
+    }
+
+    @Test
+    @DisabledTest(message = "crbug.com/579544759")
+    @EnableFeatures(ChromeFeatureList.CLANK_OMNIBOX_MINIMIZATION)
+    public void testSameOriginMinimization_SameOriginForwardNavigationKeepsControlsHidden() {
+        assertSameOriginHistoryNavigationKeepsControlsHidden(/* isBack= */ false);
+    }
+
+    private void assertSameOriginHistoryNavigationKeepsControlsHidden(boolean isBack) {
+        GURL page1 = JUnitTestGURLs.BLUE_1;
+        GURL page2 = JUnitTestGURLs.BLUE_2;
+        TabStateBrowserControlsVisibilityDelegate delegate =
+                createWiredHiddenControlsDelegate(page1);
+
+        // History navigations are browser-initiated but still eligible, so no lock on start.
+        NavigationHandle navigation =
+                startHistoryNavigation(page2, isBack, /* navigationId= */ 1L);
+        assertEquals(BrowserControlsState.BOTH, delegate.calculateVisibilityConstraints());
+        verify(mConstraintsHelperJniMock, never())
+                .updateState(any(), anyInt(), anyInt(), anyBoolean(), any());
+
+        finishNavigation(navigation, page2, /* isSameOrigin= */ true);
+
+        assertEquals(BrowserControlsState.BOTH, delegate.calculateVisibilityConstraints());
+        // The new page already starts hidden, so the commit push only syncs BOTH constraints.
+        verifyControlsUnlockedPushed();
 
         // The slow-load fallback does not fire after the commit.
         ShadowSystemClock.advanceBy(1, TimeUnit.SECONDS);
@@ -906,6 +979,197 @@ public class TabStateBrowserControlsVisibilityDelegateTest {
     }
 
     @Test
+    @DisabledTest(message = "crbug.com/579544014")
+    @EnableFeatures(
+            ChromeFeatureList.CLANK_OMNIBOX_MINIMIZATION
+                    + ":fallback_show_after_ms/"
+                    + FALLBACK_SHOW_AFTER_MS)
+    public void testSameOriginMinimization_SlowLoadFallbackLocksBeforeCommit() {
+        GURL sourceUrl = JUnitTestGURLs.BLUE_1;
+        GURL destinationUrl = JUnitTestGURLs.BLUE_2;
+        TabStateBrowserControlsVisibilityDelegate delegate =
+                createWiredHiddenControlsDelegate(sourceUrl);
+
+        NavigationHandle navigation = startNavigation(destinationUrl);
+        assertEquals(BrowserControlsState.BOTH, delegate.calculateVisibilityConstraints());
+
+        ShadowSystemClock.advanceBy(FALLBACK_SHOW_AFTER_MS - 1, TimeUnit.MILLISECONDS);
+        ShadowLooper.runUiThreadTasks();
+        assertEquals(BrowserControlsState.BOTH, delegate.calculateVisibilityConstraints());
+        verifyControlsNeverLockedShown();
+
+        // Reach fallback_show_after_ms while the navigation is still in flight.
+        ShadowSystemClock.advanceBy(1, TimeUnit.MILLISECONDS);
+        ShadowLooper.runUiThreadTasks();
+        assertEquals(BrowserControlsState.SHOWN, delegate.calculateVisibilityConstraints());
+        verifyControlsLockedShown();
+
+        // Time spent waiting after fallback fires does not eat into the post-commit lock window.
+        ShadowSystemClock.advanceBy(500, TimeUnit.MILLISECONDS);
+        ShadowLooper.runUiThreadTasks();
+        assertEquals(BrowserControlsState.SHOWN, delegate.calculateVisibilityConstraints());
+
+        finishNavigation(navigation, destinationUrl, /* isSameOrigin= */ true);
+        assertEquals(BrowserControlsState.SHOWN, delegate.calculateVisibilityConstraints());
+
+        long loadDelayMs = TabStateBrowserControlsVisibilityDelegate.getLoadDelayMs();
+        ShadowSystemClock.advanceBy(loadDelayMs - 1, TimeUnit.MILLISECONDS);
+        ShadowLooper.runUiThreadTasks();
+        assertEquals(BrowserControlsState.SHOWN, delegate.calculateVisibilityConstraints());
+
+        ShadowSystemClock.advanceBy(1, TimeUnit.MILLISECONDS);
+        ShadowLooper.runUiThreadTasks();
+        assertEquals(BrowserControlsState.BOTH, delegate.calculateVisibilityConstraints());
+    }
+
+    @Test
+    @DisabledTest(message = "crbug.com/579544014")
+    @EnableFeatures(
+            ChromeFeatureList.CLANK_OMNIBOX_MINIMIZATION
+                    + ":fallback_show_after_ms/"
+                    + FALLBACK_SHOW_AFTER_MS)
+    public void testSameOriginMinimization_SlowLoadFallbackCountsFromFirstOverlappingNavigation() {
+        GURL sourceUrl = JUnitTestGURLs.BLUE_1;
+        GURL firstDestinationUrl = JUnitTestGURLs.BLUE_2;
+        GURL secondDestinationUrl = JUnitTestGURLs.BLUE_3;
+        TabStateBrowserControlsVisibilityDelegate delegate =
+                createWiredHiddenControlsDelegate(sourceUrl);
+
+        NavigationHandle firstNav = startNavigation(firstDestinationUrl, /* navigationId= */ 1L);
+        ShadowSystemClock.advanceBy(FALLBACK_SHOW_AFTER_MS - 100, TimeUnit.MILLISECONDS);
+        ShadowLooper.runUiThreadTasks();
+        NavigationHandle secondNav = startNavigation(secondDestinationUrl, /* navigationId= */ 2L);
+        finishNavigation(
+                firstNav,
+                firstDestinationUrl,
+                /* hasCommitted= */ false,
+                /* isSameOrigin= */ false,
+                /* isErrorPage= */ false);
+        ShadowSystemClock.advanceBy(99, TimeUnit.MILLISECONDS);
+        ShadowLooper.runUiThreadTasks();
+        assertEquals(BrowserControlsState.BOTH, delegate.calculateVisibilityConstraints());
+        verifyControlsNeverLockedShown();
+
+        // The user has waited fallback_show_after_ms since navigation 1 started, and aborting
+        // navigation 1 did not cancel the timer while navigation 2 remained in flight.
+        ShadowSystemClock.advanceBy(1, TimeUnit.MILLISECONDS);
+        ShadowLooper.runUiThreadTasks();
+        assertEquals(BrowserControlsState.SHOWN, delegate.calculateVisibilityConstraints());
+        verifyControlsLockedShown();
+
+        ShadowSystemClock.advanceBy(500, TimeUnit.MILLISECONDS);
+        ShadowLooper.runUiThreadTasks();
+        assertEquals(BrowserControlsState.SHOWN, delegate.calculateVisibilityConstraints());
+
+        finishNavigation(secondNav, secondDestinationUrl, /* isSameOrigin= */ true);
+        assertEquals(BrowserControlsState.SHOWN, delegate.calculateVisibilityConstraints());
+
+        long loadDelayMs = TabStateBrowserControlsVisibilityDelegate.getLoadDelayMs();
+        ShadowSystemClock.advanceBy(loadDelayMs - 1, TimeUnit.MILLISECONDS);
+        ShadowLooper.runUiThreadTasks();
+        assertEquals(BrowserControlsState.SHOWN, delegate.calculateVisibilityConstraints());
+
+        ShadowSystemClock.advanceBy(1, TimeUnit.MILLISECONDS);
+        ShadowLooper.runUiThreadTasks();
+        assertEquals(BrowserControlsState.BOTH, delegate.calculateVisibilityConstraints());
+    }
+
+    @Test
+    @EnableFeatures(
+            ChromeFeatureList.CLANK_OMNIBOX_MINIMIZATION
+                    + ":fallback_show_after_ms/"
+                    + FALLBACK_SHOW_AFTER_MS)
+    public void testSameOriginMinimization_AbortedNavigationCancelsSlowLoadFallback() {
+        GURL sourceUrl = JUnitTestGURLs.BLUE_1;
+        GURL destinationUrl = JUnitTestGURLs.BLUE_2;
+        TabStateBrowserControlsVisibilityDelegate delegate =
+                createWiredHiddenControlsDelegate(sourceUrl);
+
+        NavigationHandle navigation = startNavigation(destinationUrl);
+        finishNavigation(
+                navigation,
+                destinationUrl,
+                /* hasCommitted= */ false,
+                /* isSameOrigin= */ false,
+                /* isErrorPage= */ false);
+
+        ShadowSystemClock.advanceBy(FALLBACK_SHOW_AFTER_MS, TimeUnit.MILLISECONDS);
+        ShadowLooper.runUiThreadTasks();
+        assertEquals(BrowserControlsState.BOTH, delegate.calculateVisibilityConstraints());
+        verifyControlsNeverLockedShown();
+    }
+
+    @Test
+    @DisabledTest(message = "crbug.com/579544014")
+    @EnableFeatures(ChromeFeatureList.CLANK_OMNIBOX_MINIMIZATION)
+    public void testSameOriginMinimization_TabHiddenMidNavigationLocksControls() {
+        GURL sourceUrl = JUnitTestGURLs.BLUE_1;
+        GURL destinationUrl = JUnitTestGURLs.BLUE_2;
+        TabStateBrowserControlsVisibilityDelegate delegate =
+                createWiredHiddenControlsDelegate(sourceUrl);
+
+        NavigationHandle navigation = startNavigation(destinationUrl);
+        assertEquals(BrowserControlsState.BOTH, delegate.calculateVisibilityConstraints());
+
+        // Hide and re-show the tab while the navigation is still in flight. Clear the pushes from
+        // the TAB_HIDDEN lock so the check below only sees the push made on return.
+        hideTab(TabHidingType.ACTIVITY_HIDDEN);
+        clearInvocations(mConstraintsHelperJniMock);
+        mTab.show(TabSelectionType.FROM_USER);
+
+        // On return the in-flight navigation holds the load lock until commit, even past
+        // getLoadDelayMs().
+        assertEquals(BrowserControlsState.SHOWN, delegate.calculateVisibilityConstraints());
+        verifyControlsLockedShown();
+
+        long loadDelayMs = TabStateBrowserControlsVisibilityDelegate.getLoadDelayMs();
+        ShadowSystemClock.advanceBy(loadDelayMs, TimeUnit.MILLISECONDS);
+        ShadowLooper.runUiThreadTasks();
+        assertEquals(BrowserControlsState.SHOWN, delegate.calculateVisibilityConstraints());
+
+        finishNavigation(navigation, destinationUrl, /* isSameOrigin= */ true);
+        assertEquals(BrowserControlsState.SHOWN, delegate.calculateVisibilityConstraints());
+
+        ShadowSystemClock.advanceBy(loadDelayMs - 1, TimeUnit.MILLISECONDS);
+        ShadowLooper.runUiThreadTasks();
+        assertEquals(BrowserControlsState.SHOWN, delegate.calculateVisibilityConstraints());
+
+        ShadowSystemClock.advanceBy(1, TimeUnit.MILLISECONDS);
+        ShadowLooper.runUiThreadTasks();
+        assertEquals(BrowserControlsState.BOTH, delegate.calculateVisibilityConstraints());
+    }
+
+    @Test
+    @DisabledTest(message = "crbug.com/579544435")
+    @EnableFeatures(ChromeFeatureList.CLANK_OMNIBOX_MINIMIZATION)
+    public void testSameOriginMinimization_EditableFocusAtNavigationStartLocksControls() {
+        GURL sourceUrl = JUnitTestGURLs.BLUE_1;
+        GURL destinationUrl = JUnitTestGURLs.BLUE_2;
+        TabStateBrowserControlsVisibilityDelegate delegate =
+                createWiredHiddenControlsDelegate(sourceUrl);
+
+        // Focus an editable node before navigation starts, then blur it before commit so only the
+        // navigation load lock keeps the controls SHOWN.
+        delegate.onNodeAttributeUpdated(/* editable= */ true, /* password= */ false);
+
+        NavigationHandle navigation = startNavigation(destinationUrl);
+        delegate.onNodeAttributeUpdated(/* editable= */ false, /* password= */ false);
+        assertEquals(BrowserControlsState.SHOWN, delegate.calculateVisibilityConstraints());
+
+        finishNavigation(navigation, destinationUrl, /* isSameOrigin= */ true);
+        assertEquals(BrowserControlsState.SHOWN, delegate.calculateVisibilityConstraints());
+
+        long loadDelayMs = TabStateBrowserControlsVisibilityDelegate.getLoadDelayMs();
+        ShadowSystemClock.advanceBy(loadDelayMs - 1, TimeUnit.MILLISECONDS);
+        ShadowLooper.runUiThreadTasks();
+        assertEquals(BrowserControlsState.SHOWN, delegate.calculateVisibilityConstraints());
+
+        ShadowSystemClock.advanceBy(1, TimeUnit.MILLISECONDS);
+        ShadowLooper.runUiThreadTasks();
+        assertEquals(BrowserControlsState.BOTH, delegate.calculateVisibilityConstraints());
+    }
+
+    @Test
     @DisabledTest(message = SAME_ORIGIN_MINIMIZATION_NOT_IMPLEMENTED)
     @EnableFeatures(ChromeFeatureList.CLANK_OMNIBOX_MINIMIZATION)
     public void testSameOriginMinimization_OverlappingEligibleNavigationsCheckedAtEachCommit() {
@@ -972,13 +1236,7 @@ public class TabStateBrowserControlsVisibilityDelegateTest {
         ShadowSystemClock.advanceBy(3, TimeUnit.SECONDS);
         ShadowLooper.runUiThreadTasks();
         assertEquals(BrowserControlsState.BOTH, delegate.calculateVisibilityConstraints());
-        verify(mConstraintsHelperJniMock)
-                .updateState(
-                        same(mWebContents),
-                        eq(BrowserControlsState.BOTH),
-                        eq(BrowserControlsState.BOTH),
-                        eq(true),
-                        any());
+        verifyControlsUnlockedPushed();
     }
 
     private void assertSameOriginNavigationLocksControls(
@@ -1098,6 +1356,110 @@ public class TabStateBrowserControlsVisibilityDelegateTest {
         verifyControlsLockedShown();
         finishNavigation(schemeNav, httpsRoot, /* isSameOrigin= */ false);
         assertEquals(BrowserControlsState.SHOWN, delegate.calculateVisibilityConstraints());
+    }
+
+    @Test
+    @DisabledTest(message = "crbug.com/579544759")
+    @EnableFeatures(ChromeFeatureList.CLANK_OMNIBOX_MINIMIZATION)
+    public void testSameOriginMinimization_BrowserInitiatedSameOriginLocksControls() {
+        GURL page1 = JUnitTestGURLs.BLUE_1;
+        GURL page2 = JUnitTestGURLs.BLUE_2;
+        TabStateBrowserControlsVisibilityDelegate delegate =
+                createWiredHiddenControlsDelegate(page1);
+        NavigationHandle navigation =
+                new NavigationHandleTestBuilder(page2)
+                        .setIsRendererInitiated(false)
+                        .setTransition(PageTransition.TYPED)
+                        .setHasUserGesture(true)
+                        .build();
+
+        mWebContentsObserver.didStartNavigationInPrimaryMainFrame(navigation);
+        assertEquals(BrowserControlsState.SHOWN, delegate.calculateVisibilityConstraints());
+        verifyControlsLockedShown();
+
+        finishNavigation(navigation, page2, /* isSameOrigin= */ true);
+        assertEquals(BrowserControlsState.SHOWN, delegate.calculateVisibilityConstraints());
+    }
+
+    @Test
+    @DisabledTest(message = "crbug.com/579544759")
+    @EnableFeatures(ChromeFeatureList.CLANK_OMNIBOX_MINIMIZATION)
+    public void testSameOriginMinimization_ReloadLocksControls() {
+        GURL page1 = JUnitTestGURLs.BLUE_1;
+        TabStateBrowserControlsVisibilityDelegate delegate =
+                createWiredHiddenControlsDelegate(page1);
+
+        NavigationHandle navigation = startReloadNavigation(page1, /* navigationId= */ 1L);
+        assertEquals(BrowserControlsState.SHOWN, delegate.calculateVisibilityConstraints());
+        verifyControlsLockedShown();
+
+        finishNavigation(navigation, page1, /* isSameOrigin= */ true);
+        assertEquals(BrowserControlsState.SHOWN, delegate.calculateVisibilityConstraints());
+    }
+
+    @Test
+    @EnableFeatures(ChromeFeatureList.CLANK_OMNIBOX_MINIMIZATION)
+    public void testSameOriginMinimization_CrossOriginHistoryNavigationLocksControls() {
+        GURL page1 = JUnitTestGURLs.BLUE_1;
+        GURL crossOrigin = JUnitTestGURLs.RED_1;
+        TabStateBrowserControlsVisibilityDelegate delegate =
+                createWiredHiddenControlsDelegate(page1);
+        // A browser-initiated history pending entry updates getVisibleUrl() before navigation
+        // start while getLastCommittedUrl() still reflects page1.
+        when(mWebContents.getVisibleUrl()).thenReturn(crossOrigin);
+
+        NavigationHandle navigation =
+                startHistoryNavigation(crossOrigin, /* isBack= */ true, /* navigationId= */ 1L);
+        assertEquals(BrowserControlsState.SHOWN, delegate.calculateVisibilityConstraints());
+        verifyControlsLockedShown();
+
+        finishNavigation(navigation, crossOrigin, /* isSameOrigin= */ false);
+        assertEquals(BrowserControlsState.SHOWN, delegate.calculateVisibilityConstraints());
+    }
+
+    @Test
+    @DisabledTest(message = "crbug.com/579544759")
+    @EnableFeatures(ChromeFeatureList.CLANK_OMNIBOX_MINIMIZATION)
+    public void testSameOriginMinimization_EligibleNavigationKeepsLockOfSupersededNavigation() {
+        GURL page1 = JUnitTestGURLs.BLUE_1;
+        GURL page2 = JUnitTestGURLs.BLUE_2;
+        TabStateBrowserControlsVisibilityDelegate delegate =
+                createWiredHiddenControlsDelegate(page1);
+
+        // Navigation 1 is a keyboard reload: same-origin but browser-initiated, so not eligible.
+        NavigationHandle navigation1 = startReloadNavigation(page1, /* navigationId= */ 1L);
+        assertEquals(BrowserControlsState.SHOWN, delegate.calculateVisibilityConstraints());
+        verifyControlsLockedShown();
+
+        // Navigation 2 is an eligible same-origin navigation, e.g. location.href, that supersedes
+        // navigation 1, so navigation 1 finishes without committing.
+        NavigationHandle navigation2 = startNavigation(page2, /* navigationId= */ 2L);
+        assertEquals(BrowserControlsState.SHOWN, delegate.calculateVisibilityConstraints());
+        finishNavigation(
+                navigation1,
+                page1,
+                /* hasCommitted= */ false,
+                /* isSameOrigin= */ false,
+                /* isErrorPage= */ false);
+
+        // Stay inside the 1s slow-load fallback window so navigation 2 commits before it fires.
+        ShadowSystemClock.advanceBy(500, TimeUnit.MILLISECONDS);
+        ShadowLooper.runUiThreadTasks();
+        assertEquals(BrowserControlsState.SHOWN, delegate.calculateVisibilityConstraints());
+
+        // Navigation 2 keeps the lock acquired by navigation 1 until the post-load delay, which
+        // starts at navigation 2's finish, expires.
+        finishNavigation(navigation2, page2, /* isSameOrigin= */ true);
+        assertEquals(BrowserControlsState.SHOWN, delegate.calculateVisibilityConstraints());
+
+        long loadDelayMs = TabStateBrowserControlsVisibilityDelegate.getLoadDelayMs();
+        ShadowSystemClock.advanceBy(loadDelayMs - 1, TimeUnit.MILLISECONDS);
+        ShadowLooper.runUiThreadTasks();
+        assertEquals(BrowserControlsState.SHOWN, delegate.calculateVisibilityConstraints());
+
+        ShadowSystemClock.advanceBy(1, TimeUnit.MILLISECONDS);
+        ShadowLooper.runUiThreadTasks();
+        assertEquals(BrowserControlsState.BOTH, delegate.calculateVisibilityConstraints());
     }
 
     @Test

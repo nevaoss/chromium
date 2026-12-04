@@ -93,7 +93,7 @@
 #include "chrome/browser/ui/hats/trust_safety_sentiment_service.h"
 #include "chrome/browser/ui/hats/trust_safety_sentiment_service_factory.h"
 #include "chrome/browser/ui/page_info/page_info_infobar_delegate.h"
-#include "chrome/browser/ui/tab_dialogs.h"
+#include "chrome/browser/ui/views/site_data/page_specific_site_data_dialog_controller.h"
 #include "chrome/browser/ui/web_applications/app_browser_controller.h"
 #include "chrome/browser/ui/web_applications/web_app_ui_utils.h"
 #include "chrome/browser/web_applications/web_app_provider.h"
@@ -291,17 +291,18 @@ void ChromePageInfoDelegate::RegisterPageInfoInfoBar(
 bool ChromePageInfoDelegate::CreateInfoBarDelegate() {
   if (infobars::IsInfoBarMigrated(
           infobars::InfoBarDelegate::PAGE_INFO_INFOBAR_DELEGATE)) {
-    auto* browser_infobar_manager =
-        infobars::BrowserInfoBarManager::From(g_browser_process);
-    if (browser_infobar_manager) {
-      auto* tab = tabs::TabInterface::MaybeGetFromContents(web_contents_);
-      if (tab) {
+    if (auto* tab = tabs::TabInterface::MaybeGetFromContents(web_contents_)) {
+      auto* browser_infobar_manager =
+          infobars::BrowserInfoBarManager::From(g_browser_process);
+      if (browser_infobar_manager) {
         browser_infobar_manager->Show(
             tab, infobars::InfoBarDelegate::PAGE_INFO_INFOBAR_DELEGATE);
         return true;
       }
+      return false;
     }
-    return false;
+    // TODO(crbug.com/582324173): Support non-tab WebContents in
+    // BrowserInfoBarManager.
   }
 
   infobars::ContentInfoBarManager* infobar_manager =
@@ -396,7 +397,8 @@ void ChromePageInfoDelegate::ShowSyncSettings() {
 
 void ChromePageInfoDelegate::OpenCookiesDialog() {
   FocusWebContents();
-  TabDialogs::FromWebContents(web_contents_)->ShowCollectedCookies();
+  PageSpecificSiteDataDialogController::CreateAndShowForWebContents(
+      web_contents_);
 }
 
 void ChromePageInfoDelegate::OpenCertificateDialog(

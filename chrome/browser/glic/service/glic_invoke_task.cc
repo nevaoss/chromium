@@ -4,6 +4,8 @@
 
 #include "chrome/browser/glic/service/glic_invoke_task.h"
 
+#include <utility>
+
 #include "base/barrier_closure.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
@@ -214,8 +216,10 @@ ShowInstanceTask::~ShowInstanceTask() = default;
 
 void ShowInstanceTask::Start(base::OnceClosure done_callback) {
   if (options_) {
-    instance_->Show(*options_);
-    options_.reset();
+    // Move `options_` out before `Show()`, as `Show()` can synchronously close
+    // the embedder and cancel/destroy the owning `GlicInvokeHandler` (and
+    // `this`).
+    instance_->Show(*std::exchange(options_, std::nullopt));
   }
   std::move(done_callback).Run();
 }
@@ -400,16 +404,14 @@ void StabilizationTask::OnStabilized() {
   std::move(done_callback_).Run();
 }
 
-WaitForFreCompletionTask::WaitForFreCompletionTask(
-    ::Profile* profile,
-    mojom::FreOverride fre_override)
-    : profile_(profile), fre_override_(fre_override) {}
+WaitForFreCompletionTask::WaitForFreCompletionTask(::Profile* profile)
+    : profile_(profile) {}
 
 WaitForFreCompletionTask::~WaitForFreCompletionTask() = default;
 
 void WaitForFreCompletionTask::Start(base::OnceClosure done_callback) {
   done_callback_ = std::move(done_callback);
-  if (!ShouldWaitForFreCompletion()) {
+  if (GlicEnabling::HasConsentedForProfile(profile_)) {
     std::move(done_callback_).Run();
     return;
   }
@@ -426,14 +428,6 @@ void WaitForFreCompletionTask::OnProfileReadyStateChanged() {
     subscription_ = {};
     std::move(done_callback_).Run();
   }
-}
-
-bool WaitForFreCompletionTask::ShouldWaitForFreCompletion() const {
-  if (GlicEnabling::HasConsentedForProfile(profile_)) {
-    return false;
-  }
-  return fre_override_ == mojom::FreOverride::kTrustFirstClick ||
-         fre_override_ == mojom::FreOverride::kUnspecified;
 }
 
 SendToClientTask::SendToClientTask(

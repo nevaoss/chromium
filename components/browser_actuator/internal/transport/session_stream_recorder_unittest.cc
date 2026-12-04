@@ -968,7 +968,9 @@ TEST(SessionStreamRecorderFactoryTest, GetAllSessionsReportsPayloadTypes) {
   auto* p3 = downstream.add_typed_payloads();
   p3->set_payload_type(ACTUATOR_DOWNSTREAM_PAYLOAD_TYPE_ACTUATION);
   auto* p4 = downstream.add_typed_payloads();
-  p4->set_payload_type(ACTUATOR_DOWNSTREAM_PAYLOAD_TYPE_UNSPECIFIED);
+  p4->set_payload_type(ACTUATOR_DOWNSTREAM_PAYLOAD_TYPE_TASK_INGRESS);
+  auto* p5 = downstream.add_typed_payloads();
+  p5->set_payload_type(ACTUATOR_DOWNSTREAM_PAYLOAD_TYPE_UNSPECIFIED);
   recorder->RecordDownstreamMessage(std::move(downstream),
                                     DownstreamDeliveryStatus::kSuccess);
 
@@ -981,7 +983,9 @@ TEST(SessionStreamRecorderFactoryTest, GetAllSessionsReportsPayloadTypes) {
   auto* up3 = upstream.add_typed_payloads();
   up3->set_payload_type(ACTUATOR_UPSTREAM_PAYLOAD_TYPE_ACTUATION);
   auto* up4 = upstream.add_typed_payloads();
-  up4->set_payload_type(ACTUATOR_UPSTREAM_PAYLOAD_TYPE_UNSPECIFIED);
+  up4->set_payload_type(ACTUATOR_UPSTREAM_PAYLOAD_TYPE_TASK_INGRESS);
+  auto* up5 = upstream.add_typed_payloads();
+  up5->set_payload_type(ACTUATOR_UPSTREAM_PAYLOAD_TYPE_UNSPECIFIED);
   recorder->RecordUpstreamMessage(std::move(upstream), 200);
 
   std::vector<SessionSnapshot> sessions =
@@ -992,12 +996,14 @@ TEST(SessionStreamRecorderFactoryTest, GetAllSessionsReportsPayloadTypes) {
   EXPECT_TRUE(sessions[0].events[0].is_downstream);
   EXPECT_THAT(sessions[0].events[0].payload_types,
               ::testing::ElementsAre("Control", "ExperimentalTriggering",
-                                     "Actuation", "Unspecified"));
+                                     "Actuation", "TaskIngress",
+                                     "Unspecified"));
 
   EXPECT_FALSE(sessions[0].events[1].is_downstream);
-  EXPECT_THAT(sessions[0].events[1].payload_types,
-              ::testing::ElementsAre("Control", "ExperimentalTriggering",
-                                     "Actuation", "Unspecified"));
+  EXPECT_THAT(
+      sessions[0].events[1].payload_types,
+      ::testing::ElementsAre("Control", "ExperimentalTriggering", "Actuation",
+                             "TaskIngress", "Unspecified"));
 }
 
 TEST(SessionStreamRecorderFactoryTest, GetAllSessionsIncludesUpstreamEvents) {
@@ -1018,6 +1024,103 @@ TEST(SessionStreamRecorderFactoryTest, GetAllSessionsIncludesUpstreamEvents) {
   ASSERT_EQ(sessions[0].events.size(), 1u);
   EXPECT_FALSE(sessions[0].events[0].is_downstream);
   EXPECT_EQ(sessions[0].events[0].http_response_code, 200);
+}
+
+TEST(SessionStreamRecorderTest,
+     PopulatesMissingCanonicalTypeUrlOnDownstreamPayloads) {
+  SessionStreamRecorder recorder("session_123");
+
+  ActuatorDownstreamMessage downstream;
+  downstream.set_session_id("session_123");
+  downstream.set_sequence_number(7);
+  ActuatorDownstreamTypedPayload* control_payload =
+      downstream.add_typed_payloads();
+  control_payload->set_payload_type(
+      ACTUATOR_DOWNSTREAM_PAYLOAD_TYPE_CONTROL_COMMAND);
+  control_payload->mutable_proto_payload()->set_value("cmd");
+  ActuatorDownstreamTypedPayload* unspecified_payload =
+      downstream.add_typed_payloads();
+  unspecified_payload->set_payload_type(
+      ACTUATOR_DOWNSTREAM_PAYLOAD_TYPE_UNSPECIFIED);
+  unspecified_payload->mutable_proto_payload()->set_value("unknown");
+  ActuatorDownstreamTypedPayload* missing_proto_payload =
+      downstream.add_typed_payloads();
+  missing_proto_payload->set_payload_type(
+      ACTUATOR_DOWNSTREAM_PAYLOAD_TYPE_CONTROL_COMMAND);
+
+  recorder.RecordDownstreamMessage(std::move(downstream),
+                                   DownstreamDeliveryStatus::kSuccess);
+
+  ASSERT_EQ(recorder.entries().size(), 1u);
+  const auto& recorded =
+      std::get<ActuatorDownstreamMessage>(recorder.entries()[0].message);
+  ASSERT_EQ(recorded.typed_payloads_size(), 3);
+  EXPECT_EQ(recorded.typed_payloads(0).proto_payload().type_url(),
+            "type.googleapis.com/browser_actuator.ControlCommand");
+  EXPECT_TRUE(recorded.typed_payloads(1).proto_payload().type_url().empty());
+  EXPECT_FALSE(recorded.typed_payloads(2).has_proto_payload());
+}
+
+TEST(SessionStreamRecorderTest,
+     CapsEntriesPerSessionWhilePreservingTotalMessageCounts) {
+  SessionStreamRecorderFactory factory;
+  FakeTransportSession session("session_bounded");
+  factory.OnSessionRegistered(&session);
+  SessionStreamRecorder* recorder =
+      factory.GetActiveRecorderForTesting(session.GetSessionId());
+  ASSERT_NE(recorder, nullptr);
+
+  for (size_t i = 0; i < SessionStreamRecorder::kMaxEntriesPerSession + 10;
+       ++i) {
+    ActuatorDownstreamMessage msg;
+    msg.set_session_id("session_bounded");
+    msg.set_sequence_number(static_cast<int64_t>(i + 1));
+    recorder->RecordDownstreamMessage(std::move(msg),
+                                      DownstreamDeliveryStatus::kSuccess);
+  }
+
+  EXPECT_EQ(recorder->metadata().total_downstream_messages,
+            SessionStreamRecorder::kMaxEntriesPerSession + 10);
+  ASSERT_EQ(recorder->entries().size(),
+            SessionStreamRecorder::kMaxEntriesPerSession);
+  EXPECT_EQ(
+      std::get<ActuatorDownstreamMessage>(recorder->entries().front().message)
+          .sequence_number(),
+      11);
+  EXPECT_EQ(
+      std::get<ActuatorDownstreamMessage>(recorder->entries().back().message)
+          .sequence_number(),
+      static_cast<int64_t>(SessionStreamRecorder::kMaxEntriesPerSession + 10));
+
+  for (size_t i = 0; i < 5; ++i) {
+    ActuatorUpstreamMessage upstream;
+    upstream.set_session_id("session_bounded");
+    upstream.set_client_sequence_number(static_cast<int64_t>(i + 1));
+    recorder->RecordUpstreamMessage(std::move(upstream), 200);
+  }
+
+  EXPECT_EQ(recorder->metadata().total_upstream_messages, 5u);
+  ASSERT_EQ(recorder->entries().size(),
+            SessionStreamRecorder::kMaxEntriesPerSession);
+  EXPECT_EQ(
+      std::get<ActuatorDownstreamMessage>(recorder->entries().front().message)
+          .sequence_number(),
+      16);
+  EXPECT_EQ(
+      std::get<ActuatorUpstreamMessage>(recorder->entries().back().message)
+          .client_sequence_number(),
+      5);
+
+  std::vector<SessionSnapshot> sessions =
+      factory.GetAllSessions(/*max_events=*/500, /*max_message_bytes=*/1024);
+  ASSERT_EQ(sessions.size(), 1u);
+  EXPECT_EQ(sessions[0].events.size(),
+            SessionStreamRecorder::kMaxEntriesPerSession);
+  EXPECT_EQ(sessions[0].total_downstream_messages,
+            SessionStreamRecorder::kMaxEntriesPerSession + 10);
+  EXPECT_EQ(sessions[0].total_upstream_messages, 5u);
+  EXPECT_EQ(sessions[0].total_events, sessions[0].total_downstream_messages +
+                                          sessions[0].total_upstream_messages);
 }
 
 }  // namespace

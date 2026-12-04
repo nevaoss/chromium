@@ -287,6 +287,9 @@ class GlicEnabling final : public signin::IdentityManager::Observer,
   // available only to adult users.
   static bool CanUseAdultFeatures(const AccountCapabilities& capabilities);
 
+  // Returns whether `profile` is eligible for the Android native FRE.
+  static bool IsProfileEligibleForNativeFre(Profile* profile);
+
   // Returns whether the OS version is supported.
   static bool IsOsVersionSupported();
   // Returns whether system requirements (like RAM and Chromebook hardware) are
@@ -295,6 +298,13 @@ class GlicEnabling final : public signin::IdentityManager::Observer,
   // Checks whether this client is likely a dogfooder, taking the ignore dogfood
   // feature into account.
   static bool IsLikelyDogfoodClient();
+
+#if BUILDFLAG(IS_CHROMEOS)
+  // Returns whether `profile` belongs to a ChromeOS regular or child user
+  // session. Returns false if `profile` is null, belongs to a guest, managed
+  // guest or kiosk session, or has no signed-in user.
+  static bool IsChromeOSProfileEligible(Profile* profile);
+#endif  // BUILDFLAG(IS_CHROMEOS)
 
   // Returns true if a profile is eligible for Glic. Some profiles - such as
   // incognito, guest, system profile, etc. - are never eligible. An eligible
@@ -795,10 +805,6 @@ class GlicEnabling final : public signin::IdentityManager::Observer,
       EnablementMetricsPhase phase,
       const ProfileEnablement& enablement);
 
-#if BUILDFLAG(IS_CHROMEOS)
-  static bool IsChromeOSProfileEligible(Profile* profile);
-#endif  // BUILDFLAG(IS_CHROMEOS)
-
   bool recorded_startup_metrics_ = false;
 
   raw_ptr<Profile> profile_;
@@ -849,7 +855,8 @@ class GlicEnabling final : public signin::IdentityManager::Observer,
   mojom::ProfileReadyState last_profile_ready_state_;
 #if BUILDFLAG(IS_ANDROID)
   // Tracks the "background_actuation" capability. Only created while
-  // `kGlicExperimentalTriggering` and `kGlicBackgroundActuation` are enabled.
+  // `GlicFeature::kExperimentalTriggering` is supported and
+  // `kGlicBackgroundActuation` is enabled.
   std::unique_ptr<BackgroundActuationCapability>
       background_actuation_capability_;
 #endif  // BUILDFLAG(IS_ANDROID)

@@ -9,9 +9,13 @@
 #import <vector>
 
 #import "base/check.h"
+#import "base/check_op.h"
 #import "base/functional/bind.h"
+#import "base/functional/callback.h"
 #import "base/memory/raw_ptr.h"
+#import "base/strings/strcat.h"
 #import "base/strings/sys_string_conversions.h"
+#import "base/types/expected.h"
 #import "components/autofill/core/browser/suggestions/suggestion.h"
 #import "components/autofill/core/browser/suggestions/suggestion_type.h"
 #import "components/autofill/ios/browser/form_suggestion.h"
@@ -27,6 +31,7 @@
 #import "ios/chrome/common/ui/favicon/favicon_constants.h"
 #import "url/gurl.h"
 #import "url/origin.h"
+#import "url/url_constants.h"
 
 namespace {
 
@@ -56,6 +61,10 @@ using password_manager::RemoteActorCredentialSharingResult;
   // Controller coordinating the sharing flow with password stores and backend.
   std::unique_ptr<password_manager::RemoteActorCredentialSharingController>
       _controller;
+
+  // Pending callback to return the chosen credential or error to the
+  // controller.
+  RemoteActorCredentialSelectionCallback _credentialSelectedCallback;
 
   // Stored password forms matching `_origin`.
   std::vector<std::unique_ptr<password_manager::PasswordForm>> _credentials;
@@ -119,6 +128,12 @@ using password_manager::RemoteActorCredentialSharingResult;
 }
 
 - (void)disconnect {
+  if (_credentialSelectedCallback) {
+    std::move(_credentialSelectedCallback)
+        .Run(base::unexpected(
+            RemoteActorCredentialSharingResult::kUserCancelledDialog));
+  }
+
   _controller.reset();
   _delegateBridge.reset();
   _identityManager = nullptr;
@@ -142,6 +157,7 @@ using password_manager::RemoteActorCredentialSharingResult;
     return;
   }
   _consumer = consumer;
+  [_consumer setDomain:[self shownDomain]];
   [self pushStateToConsumer];
 }
 
@@ -155,20 +171,55 @@ using password_manager::RemoteActorCredentialSharingResult;
                                   callback:
                                       (RemoteActorCredentialSelectionCallback)
                                           callback {
-  // TODO(crbug.com/579011876): Resolve `callback` from the mutator once added.
   // The controller resolves the flow itself when no credentials are found.
   CHECK(!credentials.empty());
   _origin = origin;
+  _credentialSelectedCallback = std::move(callback);
   _credentials = std::move(credentials);
   [self pushStateToConsumer];
-  [self.delegate mediatorDidRequestPresentation:self];
+}
+
+#pragma mark - RemoteActorCredentialBottomSheetMutator
+
+- (void)didSelectCredentialAtIndex:(NSInteger)index {
+  if (!_credentialSelectedCallback) {
+    return;
+  }
+  CHECK_GE(index, 0);
+  CHECK_LT(static_cast<size_t>(index), _credentials.size());
+  std::move(_credentialSelectedCallback).Run(*_credentials[index]);
+}
+
+- (void)didCancel {
+  if (_credentialSelectedCallback) {
+    // The controller reports the final result through `handleSharingResult:`.
+    std::move(_credentialSelectedCallback)
+        .Run(base::unexpected(
+            RemoteActorCredentialSharingResult::kUserCancelledDialog));
+    return;
+  }
+  [self.delegate mediator:self
+      didFinishWithResult:RemoteActorCredentialSharingResult::
+                              kUserCancelledDialog];
 }
 
 #pragma mark - Private
 
-// Pushes the suggestions, domain and favicon to `_consumer`. The consumer may
-// be set before the credentials arrive asynchronously, so this is a no-op
-// until both are available.
+// Returns the requested domain formatted for display. `GetShownOrigin()` is
+// needed to handle look-alike domains, and it requires an origin, so the
+// `https://` scheme is prepended only to make origin construction work; it is
+// stripped before display. The origin is discarded immediately and is never
+// used for a programmatic security decision.
+- (NSString*)shownDomain {
+  return base::SysUTF8ToNSString(
+      password_manager::GetShownOrigin(url::Origin::Create(
+          GURL(base::StrCat({url::kHttpsScheme, url::kStandardSchemeSeparator,
+                             _request.domain()})))));
+}
+
+// Pushes the suggestions and favicon to `_consumer`. The consumer may be set
+// before the credentials arrive asynchronously, so this is a no-op until both
+// are available.
 - (void)pushStateToConsumer {
   if (!_consumer || _credentials.empty()) {
     return;
@@ -187,17 +238,13 @@ using password_manager::RemoteActorCredentialSharingResult;
                             payload:autofill::Suggestion::Payload()
                      requiresReauth:YES]];
   }
-  [_consumer setSuggestions:suggestions
-                  andDomain:base::SysUTF8ToNSString(
-                                password_manager::GetShownOrigin(_origin))];
+  [_consumer setSuggestions:suggestions];
   [self fetchFavicon];
 }
 
 // Handles the final sharing `result` from the controller.
 - (void)handleSharingResult:(RemoteActorCredentialSharingResult)result {
-  [self.delegate mediator:self
-      didFinishWithSuccess:(result ==
-                            RemoteActorCredentialSharingResult::kSuccess)];
+  [self.delegate mediator:self didFinishWithResult:result];
 }
 
 // Fetches the favicon for `_origin` and forwards the attributes to the

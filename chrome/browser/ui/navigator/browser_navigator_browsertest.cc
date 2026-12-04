@@ -9,6 +9,7 @@
 #include "base/compiler_specific.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/test/metrics/histogram_tester.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/test/test_future.h"
 #include "build/build_config.h"
@@ -86,6 +87,7 @@
 #include "third_party/blink/public/common/features.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
 #include "third_party/blink/public/common/input/web_mouse_event.h"
+#include "third_party/blink/public/mojom/use_counter/metrics/web_feature.mojom.h"
 #include "ui/base/interaction/element_identifier.h"
 #include "ui/base/mojom/window_open_disposition.mojom.h"
 #include "ui/base/page_transition_types.h"
@@ -1514,9 +1516,9 @@ IN_PROC_BROWSER_TEST_F(BrowserNavigatorTest,
                         ui::PAGE_TRANSITION_AUTO_BOOKMARK);
   params.disposition = ui::mojom::WindowOpenDisposition::kOffTheRecord;
   {
-    content::CreateAndLoadWebContentsObserver observer;
+    ui_test_utils::AllBrowserTabAddedWaiter observer(1);
     Navigate(&params);
-    observer.Wait();
+    content::WaitForLoadStopWithoutSuccessCheck(observer.Wait());
   }
 
   EXPECT_EQ(1u, GlobalBrowserCollection::GetInstance()->GetSize());
@@ -1670,9 +1672,9 @@ IN_PROC_BROWSER_TEST_F(BrowserNavigatorTest,
   EXPECT_EQ(1, browser()->GetTabStripModel()->count());
 
   {
-    content::CreateAndLoadWebContentsObserver observer;
+    ui_test_utils::AllBrowserTabAddedWaiter observer(1);
     ShowSettings(browser());
-    observer.Wait();
+    content::WaitForLoadStopWithoutSuccessCheck(observer.Wait());
   }
   EXPECT_EQ(2, browser()->GetTabStripModel()->count());
   EXPECT_EQ(GetSettingsURL(),
@@ -1790,10 +1792,10 @@ IN_PROC_BROWSER_TEST_F(BrowserNavigatorTest,
     observer.Wait();
   }
   {
-    content::CreateAndLoadWebContentsObserver observer;
+    ui_test_utils::AllBrowserTabAddedWaiter observer(1);
     chrome::AddSelectedTabWithURL(browser(), GetGoogleURL(),
                                   ui::PAGE_TRANSITION_LINK);
-    observer.Wait();
+    content::WaitForLoadStopWithoutSuccessCheck(observer.Wait());
   }
 
   // This load should simply cause a tab switch.
@@ -1813,10 +1815,10 @@ IN_PROC_BROWSER_TEST_F(BrowserNavigatorTest,
     observer.Wait();
   }
   {
-    content::CreateAndLoadWebContentsObserver observer;
+    ui_test_utils::AllBrowserTabAddedWaiter observer(1);
     chrome::AddSelectedTabWithURL(browser(), GetGoogleURL(),
                                   ui::PAGE_TRANSITION_LINK);
-    observer.Wait();
+    content::WaitForLoadStopWithoutSuccessCheck(observer.Wait());
   }
   BrowserWindowInterface* app_browser =
       CreateBrowserForApp("TestApp", browser()->GetProfile());
@@ -1837,10 +1839,10 @@ IN_PROC_BROWSER_TEST_F(BrowserNavigatorTest,
 #endif
 IN_PROC_BROWSER_TEST_F(BrowserNavigatorTest, MAYBE_CloseSingletonTab) {
   for (int i = 0; i < 2; ++i) {
-    content::CreateAndLoadWebContentsObserver observer;
+    ui_test_utils::AllBrowserTabAddedWaiter observer(1);
     chrome::AddSelectedTabWithURL(browser(), GetGoogleURL(),
                                   ui::PAGE_TRANSITION_TYPED);
-    observer.Wait();
+    content::WaitForLoadStopWithoutSuccessCheck(observer.Wait());
   }
 
   browser()->GetTabStripModel()->ActivateTabAt(
@@ -3122,6 +3124,34 @@ IN_PROC_BROWSER_TEST_F(BrowserNavigatorTestAlwaysOnTop,
     ASSERT_TRUE(new_contents);
     EXPECT_EQ(true, content::EvalJs(new_contents, "window.alwaysOnTopPopup"));
   }
+}
+
+IN_PROC_BROWSER_TEST_F(BrowserNavigatorTestAlwaysOnTop,
+                       AlwaysOnTopUseCounters) {
+  base::HistogramTester histogram_tester;
+  ASSERT_TRUE(embedded_test_server()->Start());
+  GURL opener_url(embedded_test_server()->GetURL("/title1.html"));
+  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), opener_url));
+
+  content::WebContents* active_contents =
+      browser()->tab_strip_model()->GetActiveWebContents();
+  EXPECT_EQ(false, content::EvalJs(active_contents, "window.alwaysOnTopPopup"));
+
+  ui_test_utils::BrowserCreatedObserver observer;
+  EXPECT_TRUE(content::ExecJs(
+      active_contents,
+      "window.open('about:blank', 'popup1', 'alwaysontop=true')"));
+  ASSERT_TRUE(observer.Wait());
+
+  // Navigate away to flush UseCounters from the opener page.
+  ASSERT_TRUE(
+      ui_test_utils::NavigateToURL(browser(), GURL(url::kAboutBlankURL)));
+  histogram_tester.ExpectBucketCount(
+      "Blink.UseCounter.Features",
+      blink::mojom::WebFeature::kWindowAlwaysOnTopPopup, 1);
+  histogram_tester.ExpectBucketCount(
+      "Blink.UseCounter.Features",
+      blink::mojom::WebFeature::kWindowOpenAlwaysOnTop, 1);
 }
 
 }  // namespace

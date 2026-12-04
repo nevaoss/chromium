@@ -32,6 +32,7 @@
 #import "base/task/bind_post_task.h"
 #import "base/task/thread_pool.h"
 #import "base/time/time.h"
+#import "base/timer/timer.h"
 #import "base/unguessable_token.h"
 #import "components/contextual_search/contextual_search_context_controller.h"
 #import "components/contextual_search/contextual_search_metrics_recorder.h"
@@ -107,6 +108,7 @@
 #import "ios/chrome/browser/tab_switcher/ui_bundled/tab_utils.h"
 #import "ios/chrome/browser/url_loading/model/url_loading_params.h"
 #import "ios/chrome/browser/url_loading/model/url_loading_util.h"
+#import "ios/chrome/browser/voice/model/voice_search_navigations_tab_helper.h"
 #import "ios/chrome/common/NSString+Chromium.h"
 #import "ios/chrome/common/ui/favicon/favicon_attributes.h"
 #import "ios/chrome/common/ui/util/image_util.h"
@@ -133,6 +135,10 @@ namespace {
 
 // The timeout for Page Context execution.
 constexpr base::TimeDelta kPageContextTimeout = base::Seconds(10);
+
+// How long a send waits for the lazy extraction and upload of an auto-added
+// tab before dropping the tab and sending without it.
+constexpr base::TimeDelta kLazyTabUploadTimeout = base::Seconds(10);
 
 // Reads data from a file URL. Runs on a background thread.
 NSData* ReadDataFromURL(GURL url) {
@@ -292,6 +298,14 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   // Holds a pending send callback while attachments are being extracted or
   // uploaded.
   base::OnceClosure _pendingSendCallback;
+
+  // Identifiers of the auto-added tabs whose extraction and upload were started
+  // by a send (see `-promoteAutoAddedItems`).
+  std::set<base::UnguessableToken> _lazilyUploadingItemIdentifiers;
+
+  // Drops the tabs in `_lazilyUploadingItemIdentifiers` that are still not
+  // uploaded `kLazyTabUploadTimeout` after a send started waiting for them.
+  base::OneShotTimer _lazyTabUploadTimer;
 
   // Delegate for the query contextualizer.
   std::unique_ptr<QueryContextualizerDelegateBridge>
@@ -475,6 +489,8 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   _stateManager = nil;
   _aimEligibilityService = nullptr;
   _cobrowseBrowserAgent = nullptr;
+  _lazyTabUploadTimer.Stop();
+  _lazilyUploadingItemIdentifiers.clear();
   // Reset the pending send callback before `_queryContextualizer`, since
   // `_pendingSendCallback` may hold an unretained pointer to it.
   _pendingSendCallback.Reset();
@@ -817,14 +833,18 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
                                   title:[self
                                             attachmentEventTitleForItem:item]]];
 
+  // Delete the item's server-side file before removing the item, as removing it
+  // can synchronously send a pending query (see
+  // `-composeboxInputItemCollectionDidUpdateItems:`), which must not reference
+  // the file. Attachments removed before their server upload starts have no
+  // server token, and so no server-side file to delete.
+  if (_contextualSearchSession && !item.serverToken.is_empty()) {
+    _contextualSearchSession->DeleteFile(item.serverToken);
+  }
+
   [_items removeItem:item];
 
   if (_contextualSearchSession) {
-    // Attachments removed before their server upload starts have no server
-    // token, and so no server-side file to delete.
-    if (!item.serverToken.is_empty()) {
-      _contextualSearchSession->DeleteFile(item.serverToken);
-    }
     [self reloadSuggestions];
   }
 
@@ -839,6 +859,22 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 - (void)sendText:(NSString*)text
     additionalParams:(std::map<std::string, std::string>)additionalParams {
   DCHECK_CALLED_ON_VALID_SEQUENCE(_sequenceChecker);
+  [self sendText:text
+      additionalParams:std::move(additionalParams)
+       fromVoiceSearch:NO];
+}
+
+- (void)sendVoiceSearchQuery:(NSString*)query {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(_sequenceChecker);
+  [self sendText:query additionalParams:{} fromVoiceSearch:YES];
+}
+
+// Sends `text` with `additionalParams`. `fromVoiceSearch` indicates whether
+// `text` was recognized by Voice Search.
+- (void)sendText:(NSString*)text
+    additionalParams:(std::map<std::string, std::string>)additionalParams
+     fromVoiceSearch:(BOOL)fromVoiceSearch {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(_sequenceChecker);
   // If the session is null, or if this is a regular search with no attachments,
   // the contextual session is bypassed and a standard search URL is generated.
   BOOL isRegularSearchWithoutContext =
@@ -847,7 +883,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
     if (_templateURLService) {
       GURL URL = GetDefaultSearchURLForSearchTerms(_templateURLService,
                                                    [text cr_UTF16String]);
-      [self didCreateSearchURL:URL];
+      [self didCreateSearchURL:URL fromVoiceSearch:fromVoiceSearch];
     }
     return;
   }
@@ -882,7 +918,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   __weak __typeof(self) weakSelf = self;
   auto callback =
       base::BindPostTaskToCurrentDefault(base::BindOnce(^(GURL URL) {
-        [weakSelf didCreateSearchURL:URL];
+        [weakSelf didCreateSearchURL:URL fromVoiceSearch:fromVoiceSearch];
       }));
 
   auto createSearchUrlCallback = base::BindOnce(
@@ -1036,6 +1072,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
                                           kComposeboxInputItemTypeImage
                               assetID:assetID
                                source:source];
+  item.title = itemProvider.suggestedName;
   item.uploadIndex = _imageUploadCount++;
   [self addItem:item];
   item.imageProvider = itemProvider;
@@ -1642,6 +1679,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
         [self setState:ComposeboxInputItemState::kLoading onItem:item];
         [self.consumer updateState:item.state
              forItemWithIdentifier:item.identifier];
+        _lazilyUploadingItemIdentifiers.insert(item.identifier);
         [self attachWebState:webState identifier:item.identifier isCached:NO];
       } else {
         [self handleFailedAttachment:item.identifier];
@@ -1652,10 +1690,26 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 
 // Runs `callback` immediately if no attachment is awaiting extraction or
 // upload, or holds it in `_pendingSendCallback` until all attachments
-// settle.
+// settle. While held, the send is shown as pending, and auto-added tabs that
+// are lazily uploaded are dropped if they don't upload within
+// `kLazyTabUploadTimeout`.
 - (void)runOrWaitForPendingAttachments:(base::OnceClosure)callback {
   _pendingSendCallback = std::move(callback);
   [self maybeRunPendingSendCallback];
+  if (!_pendingSendCallback) {
+    return;
+  }
+  // TODO(crbug.com/582333512): Keep the typed text while the send is pending.
+  [self.consumer setSendPending:YES];
+  if (!_lazilyUploadingItemIdentifiers.empty()) {
+    __weak __typeof(self) weakSelf = self;
+    _lazyTabUploadTimer.Start(FROM_HERE, kLazyTabUploadTimeout,
+                              base::BindOnce(
+                                  [](__typeof(self) strongSelf) {
+                                    [strongSelf lazyTabUploadDidTimeOut];
+                                  },
+                                  weakSelf));
+  }
 }
 
 // Runs `_pendingSendCallback` if one is waiting and all attachments are ready
@@ -1669,7 +1723,26 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
       return;
     }
   }
+  _lazyTabUploadTimer.Stop();
+  _lazilyUploadingItemIdentifiers.clear();
+  [self.consumer setSendPending:NO];
   std::move(_pendingSendCallback).Run();
+}
+
+// Drops the auto-added tabs whose lazy extraction and upload did not complete
+// within `kLazyTabUploadTimeout`, so that the pending send proceeds without
+// them.
+- (void)lazyTabUploadDidTimeOut {
+  std::set<base::UnguessableToken> identifiers;
+  std::swap(identifiers, _lazilyUploadingItemIdentifiers);
+  for (const base::UnguessableToken& identifier : identifiers) {
+    ComposeboxInputItem* item = [_items itemForIdentifier:identifier];
+    if (item && !item.readyForSend) {
+      // TODO(crbug.com/582333512): Show a clearer message than the generic
+      // attachment upload error.
+      [self handleFailedAttachment:identifier];
+    }
+  }
 }
 
 // Whether the current instance is associated with cobrowse.
@@ -2014,8 +2087,9 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 }
 
 // Loads the aim query once the URL is generated by the Contextual search
-// session.
-- (void)didCreateSearchURL:(GURL)URL {
+// session. `fromVoiceSearch` indicates whether the query was recognized by
+// Voice Search.
+- (void)didCreateSearchURL:(GURL)URL fromVoiceSearch:(BOOL)fromVoiceSearch {
   DCHECK_CALLED_ON_VALID_SEQUENCE(_sequenceChecker);
   [self recordNavigationInitiated];
 
@@ -2044,6 +2118,12 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
       ui::PAGE_TRANSITION_GENERATED,
       /*destination_url_entered_without_scheme=*/false, _isIncognito);
 
+  if (fromVoiceSearch && _webStateList) {
+    if (web::WebState* activeWebState = _webStateList->GetActiveWebState()) {
+      VoiceSearchNavigationTabHelper::FromWebState(activeWebState)
+          ->WillLoadVoiceSearchResult();
+    }
+  }
   [self.URLLoader loadURLParams:params];
 }
 
@@ -2053,6 +2133,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
     case ComposeboxMode::kRegularSearch:
       return AutocompleteRequestType::kSearch;
     case ComposeboxMode::kAIM:
+    case ComposeboxMode::kPTM:
       return AutocompleteRequestType::kAIMode;
     case ComposeboxMode::kImageGeneration:
       return AutocompleteRequestType::kImageGeneration;
@@ -2495,6 +2576,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
     case ComposeboxMode::kImageGeneration:
     case ComposeboxMode::kCanvas:
     case ComposeboxMode::kDeepSearch:
+    case ComposeboxMode::kPTM:
       [self sendText:[NSString cr_fromString16:text]];
       break;
   }
@@ -2631,6 +2713,9 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
       break;
     case ComposeboxMode::kDeepSearch:
       modeSwitchButton = kDeepSearch;
+      break;
+    case ComposeboxMode::kPTM:
+      modeSwitchButton = kPTM;
       break;
   }
 

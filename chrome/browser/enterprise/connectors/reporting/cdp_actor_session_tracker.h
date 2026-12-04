@@ -8,14 +8,15 @@
 #include <cstddef>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "base/containers/flat_map.h"
 #include "base/functional/callback.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/weak_ptr.h"
-#include "base/process/process_handle.h"
 #include "base/sequence_checker.h"
+#include "base/time/time.h"
 #include "components/enterprise/common/proto/synced/browser_events.pb.h"
 #include "components/enterprise/connectors/core/process_extractor.h"
 #include "net/base/ip_endpoint.h"
@@ -32,11 +33,10 @@ class WebContents;
 
 namespace enterprise_connectors {
 
-// Tracks DevTools session attachments, first CDP command dispatches, and
-// detachments across the browser, owns serialized background OS process tree
-// extractions with bounded queue shedding, caches resolved `ProcessTree`s for
-// Pipe and WebSocket connections, and updates per-tab `TabCdpActorTracker`
-// buffers.
+// Tracks DevTools session attachments, CDP command dispatches, and detachments
+// across the browser, owns serialized background OS process tree extractions
+// with bounded queue shedding, caches resolved `ProcessTree`s for Pipe and
+// WebSocket connections, and updates per-tab `TabCdpActorTracker` buffers.
 //
 // Instances are sequence-affine (`SEQUENCE_CHECKER`) and must be constructed,
 // called, and destroyed on the same sequence (the browser UI thread).
@@ -100,15 +100,16 @@ class CdpActorSessionTracker {
   // `OnClientDetached(channel)`.
   void OnClientAttached(content::DevToolsAgentHostClientChannel* channel);
 
-  // Records an attached external Pipe or WebSocket session on its target tab
-  // upon its first handled CDP command. Does nothing if `channel` is null, not
-  // tracked in `active_channels_`, or has already handled a command. `channel`
-  // is used only as an opaque map key and is not dereferenced.
+  // Records or refreshes an attached external Pipe or WebSocket session on its
+  // target tab upon handling a CDP command. Does nothing if `channel` is null
+  // or not tracked in `active_channels_`. `channel` is used only as an opaque
+  // map key and is not dereferenced.
   void OnCommandHandled(content::DevToolsAgentHostClientChannel* channel);
 
-  // Removes `channel` from `active_channels_` and detaches any recorded actor
-  // state from its target tab. Does nothing if `channel` is null or untracked.
-  // `channel` is used only as an opaque map key and is not dereferenced.
+  // Removes `channel` from `active_channels_`, detaching built-in DevTools UI
+  // state from its target tab or cleaning up unused WebSocket endpoint cache
+  // entries. Does nothing if `channel` is null or untracked. `channel` is used
+  // only as an opaque map key and is not dereferenced.
   void OnClientDetached(content::DevToolsAgentHostClientChannel* channel);
 
   // Test hooks for injecting custom OS process tree extractors, a custom task
@@ -140,8 +141,10 @@ class CdpActorSessionTracker {
     std::optional<net::IPEndPoint> remote_endpoint;
     base::WeakPtr<content::WebContents> web_contents;
     bool has_handled_command = false;
-    base::ProcessId resolved_leaf_pid = base::kNullProcessId;
   };
+
+  using WaitingTab =
+      std::pair<base::WeakPtr<content::WebContents>, base::TimeTicks>;
 
   struct ProcessTreeCacheEntry {
     ProcessTreeCacheEntry();
@@ -153,11 +156,11 @@ class CdpActorSessionTracker {
 
     std::optional<ProcessTree> cached_tree;
     bool extraction_in_flight = false;
-    std::vector<base::WeakPtr<content::WebContents>> waiting_tabs;
+    std::vector<WaitingTab> waiting_tabs;
   };
 
-  void ActivateExternalSession(TrackedChannel& tracked,
-                               content::WebContents* web_contents);
+  void RecordExternalSessionCommand(TrackedChannel& tracked,
+                                    content::WebContents* web_contents);
 
   void StartExtraction(std::optional<net::IPEndPoint> remote_endpoint);
   void OnExtractionCompleted(std::optional<net::IPEndPoint> remote_endpoint,

@@ -236,7 +236,6 @@ found in the LICENSE file.
     <dimen name="improved_bookmark_row_horizontal_margin">10dp</dimen>
     <dimen name="improved_bookmark_row_horizontal_padding">6dp</dimen>
     <dimen name="improved_bookmark_row_padding_desktop">12dp</dimen>
-    <dimen name="improved_bookmark_row_horizontal_negative_margin">-10dp</dimen>
     <dimen name="improved_bookmark_row_vertical_margin">1dp</dimen>
     <dimen name="shopping_chip_padding">8dp</dimen>
 
@@ -419,6 +418,8 @@ found in the LICENSE file.
     <dimen name="settings_search_ui_bottom_margin">12dp</dimen>
     <dimen name="settings_search_icon_padding">8dp</dimen>
     <dimen name="settings_search_icon_margin">8dp</dimen>
+    <dimen name="settings_row_icon_size">40dp</dimen>
+    <dimen name="settings_row_icon_glyph_size">24dp</dimen>
     <dimen name="settings_detailed_title_padding">10dp</dimen>
     <dimen name="settings_detailed_title_height">48dp</dimen>
     <dimen name="settings_detailed_title_start_margin">16dp</dimen>

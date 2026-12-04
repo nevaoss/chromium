@@ -612,6 +612,9 @@ BASE_FEATURE(kPreloadActivationReportWithExtensionInterception,
 // feature.
 BASE_FEATURE(kPreloadingConfig, base::FEATURE_ENABLED_BY_DEFAULT);
 
+BASE_FEATURE(kPrioritizeCompositorTaskRunnerOnStartup,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+
 BASE_FEATURE(kPrioritizeResizeTaskRunnerOnStartup,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
@@ -926,6 +929,11 @@ BASE_FEATURE(kWebUIInProcessResourceLoading,
              base::FEATURE_ENABLED_BY_DEFAULT
 #endif
 );
+
+// Optimizes WebUI `LocalResourceLoaderConfig` generation and avoids redundant
+// deep-clones during navigation commit.
+BASE_FEATURE(kWebUIOptimizeLocalResourceLoaderConfig,
+             base::FEATURE_ENABLED_BY_DEFAULT);
 
 // Enables WebOTP calls in cross-origin iframes if allowed by Permissions
 // Policy.

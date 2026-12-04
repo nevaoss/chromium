@@ -390,6 +390,34 @@ source_set("glic_metrics") {
   }
 }
 
+# Kept in its own target so only glic_provider_spec_impl.cc (and not the rest of
+# :impl) has visibility to //chrome/browser/glic/public:provider_features.
+source_set("provider_spec_impl") {
+  visibility = [ ":impl" ]
+  sources = [
+    "glic_fre_store_impl.h",
+    "glic_provider_spec_impl.cc",
+  ]
+  deps = [
+    ":glic",
+    "//base",
+    "//chrome/app:generated_resources",
+    "//chrome/browser/glic/public:features",
+    "//chrome/browser/glic/public:provider",
+    "//chrome/browser/glic/public:provider_features",
+    "//chrome/browser/glic/resources:browser_resources",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/signin",
+    "//chrome/common",
+    "//components/signin/public/base",
+    "//components/signin/public/identity_manager",
+    "//components/skills:features",
+    "//net",
+    "//pdf:buildflags",
+    "//url",
+  ]
+}
+
 # TODO(b/430371855): This is the better target for resources only needed
 # by the Glic implementation. Prefer adding to this target any new sources or
 # dependencies that are only needed internally.
@@ -424,7 +452,6 @@ source_set("impl") {
     "gemini_act_on_web_settings_policy_handler.cc",
     "gemini_spark_settings_policy_handler.cc",
     "glic_fre_store_impl.cc",
-    "glic_fre_store_impl.h",
     "glic_gemini_web_warming_observer.cc",
     "glic_hotkey.cc",
     "glic_metrics.cc",
@@ -432,7 +459,6 @@ source_set("impl") {
     "glic_net_log.cc",
     "glic_pref_names.cc",
     "glic_profile_manager.cc",
-    "glic_provider_spec_impl.cc",
     "glic_settings_util.cc",
     "glic_tab_restore_data.cc",
     "glic_tab_restore_helper.cc",
@@ -492,6 +518,8 @@ source_set("impl") {
     "host/glic_no_webview_contents_manager.h",
     "host/glic_overlay_ui.cc",
     "host/glic_page_handler.cc",
+    "host/glic_provider_change_relaunch.cc",
+    "host/glic_provider_change_relaunch.h",
     "host/glic_pwc_permission_delegate.cc",
     "host/glic_pwc_permission_delegate.h",
     "host/glic_pwc_policy_delegate.cc",
@@ -575,6 +603,7 @@ source_set("impl") {
   deps = [
     ":glic",
     ":glic_metrics",
+    ":provider_spec_impl",
     ":selection_context",
     "//chrome/app:generated_resources",
     "//chrome/app/vector_icons",
@@ -598,7 +627,6 @@ source_set("impl") {
     "//chrome/browser/glic/gemini_enterprise:geic_fre",
     "//chrome/browser/glic/gemini_enterprise:geic_pref_names",
     "//chrome/browser/glic/media",
-    "//chrome/browser/glic/navigation_capture:synthetic_trial_constants",
     "//chrome/browser/glic/public:request_headers",
     "//chrome/browser/glic/suggestions",
     "//chrome/browser/lifetime",
@@ -950,12 +978,12 @@ source_set("unit_tests") {
     "//chrome/browser/actor/ui",
     "//chrome/browser/actor/ui:test_support",
     "//chrome/browser/background/glic",
+    "//chrome/browser/browser_actuator/transport",
     "//chrome/browser/content_settings:content_settings_factory",
     "//chrome/browser/glic/actor",
     "//chrome/browser/glic/browser_ui:unit_tests",
     "//chrome/browser/glic/gemini_enterprise:geic_fre",
     "//chrome/browser/glic/gemini_enterprise:unit_tests",
-    "//chrome/browser/glic/navigation_capture:synthetic_trial_constants",
     "//chrome/browser/glic/suggestions:test_support",
     "//chrome/browser/glic/suggestions:unit_tests",
     "//chrome/browser/glic/test_support",
@@ -968,7 +996,9 @@ source_set("unit_tests") {
     "//chrome/test/base:chrome_render_view_host_test_harness",
     "//chrome/test/base:chrome_test_scoped_utils",
     "//chrome/test/base:testing_browser_process",
+    "//components/browser_actuator/public:feature_list",
     "//components/browser_actuator/public/transport:payload_type_mapping",
+    "//components/browser_actuator/public/transport:service",
     "//components/content_settings/core/browser",
     "//components/content_settings/core/common",
     "//components/keyed_service/content",
@@ -976,6 +1006,9 @@ source_set("unit_tests") {
     "//components/optimization_guide/proto:optimization_guide_proto",
     "//components/page_content_annotations/content",
     "//components/performance_manager/scenario_api:test_support",
+    "//components/policy:generated",
+    "//components/policy/core/common",
+    "//components/policy/core/common:test_support",
     "//components/prefs",
     "//components/prefs:test_support",
     "//components/services/storage:test_support",
@@ -1019,7 +1052,10 @@ source_set("unit_tests") {
     deps += [
       "//chrome/browser/background",
       "//chrome/browser/glic/media:unit_tests",
+      "//chrome/browser/notifications",
       "//chrome/browser/status_icons",
+      "//chrome/browser/ui:browser_manager_service",
+      "//chrome/browser/ui/browser_window/test:test_support",
       "//chrome/common:chrome_features",
       "//chrome/test/base:scoped_metrics_service",
       "//components/live_caption",
@@ -1041,6 +1077,7 @@ source_set("unit_tests") {
     sources += [
       "android/background_actuation_capability_unittest.cc",
       "common/glic_tab_observer_android_unittest.cc",
+      "public/glic_enabling_native_fre_unittest.cc",
       "widget/glic_side_panel_ui_android_unittest.cc",
     ]
 
@@ -1050,6 +1087,7 @@ source_set("unit_tests") {
       "//chrome/browser/ui/android/tab_model",
       "//chrome/browser/ui/android/tab_model:test_support",
       "//chrome/browser/ui/browser_window/test:test_support",
+      "//chrome/common:chrome_features",
       "//chrome/test:test_support",
       "//components/prefs:test_support",
       "//components/signin/public/identity_manager:test_support",
@@ -1187,13 +1225,16 @@ source_set("browser_tests") {
       "host/glic_focus_browsertest.cc",
       "host/glic_guest_navigation_throttle_browsertest.cc",
       "host/glic_paste_policy_browsertest.cc",
+      "host/glic_relaunch_panel_browsertest.cc",
       "host/glic_visibility_browsertest.cc",
       "host/glic_webui_browsertest.cc",
       "host/guest_util_browsertest.cc",
       "public/glic_enabling_browsertest.cc",
+      "public/glic_provider_change_browsertest.cc",
       "public/glic_provider_latch_browsertest.cc",
       "suggestions/contextual_cueing_service_browsertest.cc",
       "suggestions/glic_cue_target_browsertest.cc",
+      "suggestions/recent_pages_collector_browsertest.cc",
       "suggestions/zero_state_suggestions_browsertest.cc",
       "widget/glic_loading_placeholder_browsertest.cc",
       "widget/glic_side_panel_coordinator_browsertest.cc",
@@ -1259,7 +1300,6 @@ source_set("browser_tests") {
       "//components/skills/public",
       "//components/sync/service",
       "//components/tabs:test_support",
-      "//components/variations",
       "//components/variations/service",
       "//content/test:browsertest_support",
       "//content/test:test_support",
@@ -1289,7 +1329,6 @@ source_set("browser_tests") {
       "//chrome/browser/glic/android",
       "//chrome/browser/glic/browser_ui",
       "//chrome/browser/glic/browser_ui:impl",
-      "//chrome/browser/ui/omnibox",
       "//chrome/browser/ui/side_panel",
       "//chrome/browser/ui/side_panel/android",
       "//chrome/test:test_support_ui_android",

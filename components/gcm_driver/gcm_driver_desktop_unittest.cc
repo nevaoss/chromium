@@ -1126,13 +1126,10 @@ TEST_F(GCMDriverInstanceIDTest, StopClearsPendingTokenCallbacks) {
   PumpUILoop();
   ASSERT_TRUE(registration_id().empty());
 
-  // Removing all app handlers stops GCMDriverDesktop and calls
-  // pending token callbacks with GCM_DISABLED so subsequent requests do not
+  // Removing all app handlers stops GCMDriverDesktop and clears
+  // pending token callbacks so subsequent requests do not
   // fail with ASYNC_OPERATION_PENDING.
   RemoveAppHandlers();
-  EXPECT_TRUE(registration_id().empty());
-  EXPECT_EQ(GCMClient::GCM_DISABLED, registration_result());
-  EXPECT_EQ(GCMClient::GCM_DISABLED, unregistration_result());
   PumpIOLoop();
   PumpUILoop();
 

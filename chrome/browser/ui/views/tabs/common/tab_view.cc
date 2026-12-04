@@ -436,9 +436,10 @@ const TabView& TabView::LayoutManager::TabView() const {
 }
 
 void TabView::StepLoadingAnimation(const base::TimeDelta& elapsed_time) {
-  // TODO(crbug.com/467710547): Paint favicon to a layer when tab strip isn't
-  // animating or when dragging isn't in progress or in full screen mode.
   icon_->StepLoadingAnimation(elapsed_time);
+  icon_->SetCanPaintToLayer(
+      collection_node_ &&
+      collection_node_->GetController()->CanPaintThrobberToLayer());
 }
 
 void TabView::CreateFreezingVote(FreezingVoteReason reason) {
@@ -857,11 +858,15 @@ void TabView::AddedToWidget() {
       GetWidget()->RegisterPaintAsActiveChangedCallback(base::BindRepeating(
           &TabView::OnFrameActiveStateChanged, base::Unretained(this)));
 
-  OnTabStateChanged();
+  if (collection_node_) {
+    OnTabStateChanged();
+  }
   UpdateClipPathAndRoundedCorners();
 
   // Recompute accessible name when the structure changes.
-  UpdateAccessibleName();
+  if (collection_node_) {
+    UpdateAccessibleName();
+  }
 
   // Recompute the hovered state as mouse events are not processed if a view
   // removed from the widget and added.
@@ -888,7 +893,9 @@ void TabView::OnFocus() {
   // Update the accessible label before showing the hover card to ensure that
   // the displayed memory usage is in sync with what will be read to screen
   // readers.
-  UpdateAccessibleName();
+  if (collection_node_) {
+    UpdateAccessibleName();
+  }
   UpdateHoverCard(this, TabSlotController::HoverCardUpdateType::kFocus);
   InvalidateLayout();
 }
@@ -1213,7 +1220,10 @@ void TabView::UpdateTabData(const tabs::TabData& data) {
     UpdateAccessibleName();
   }
 
-  icon_->SetData(tab_data_);
+  icon_->SetData(
+      tab_data_,
+      collection_node_ &&
+          collection_node_->GetController()->CanPaintThrobberToLayer());
   icon_->SetActiveState(tab->IsActivated());
   icon_->SetAttention(TabIcon::AttentionType::kBlockedWebContents,
                       !tab->IsActivated() && tab->IsBlocked());

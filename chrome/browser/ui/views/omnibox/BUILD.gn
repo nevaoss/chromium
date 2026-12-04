@@ -21,6 +21,8 @@ source_set("omnibox") {
     "omnibox_placeholder_util.h",
     "omnibox_popup_aim_presenter.h",
     "omnibox_popup_closer.h",
+    "omnibox_popup_content_config.h",
+    "omnibox_popup_content_delegate.h",
     "omnibox_popup_full_presenter.h",
     "omnibox_popup_presenter.h",
     "omnibox_popup_presenter_base.h",
@@ -101,6 +103,7 @@ source_set("impl") {
     "omnibox_placeholder_util.cc",
     "omnibox_popup_aim_presenter.cc",
     "omnibox_popup_closer.cc",
+    "omnibox_popup_content_config.cc",
     "omnibox_popup_full_presenter.cc",
     "omnibox_popup_presenter.cc",
     "omnibox_popup_presenter_base.cc",
@@ -161,6 +164,7 @@ source_set("impl") {
     "//chrome/browser/ui/views/page_action",
     "//chrome/browser/ui/views/send_tab_to_self",
     "//chrome/browser/ui/views/tab_contents",
+    "//chrome/browser/ui/views/tabs/organizer",
     "//chrome/browser/ui/views/toolbar",
     "//chrome/browser/ui/webui:webui_util",
     "//chrome/browser/ui/webui/omnibox_popup",
@@ -190,6 +194,10 @@ source_set("impl") {
     "//ui/content_accelerators",
     "//ui/strings:ui_strings_grit",
   ]
+
+  if (is_chromeos) {
+    deps += [ "//ash" ]
+  }
 
   if (is_mac) {
     deps += [ ":native_widget_mac" ]
@@ -308,6 +316,7 @@ source_set("browser_tests") {
 
   sources = [
     "omnibox_aim_popup_browsertest.cc",
+    "omnibox_aim_popup_share_across_windows_browsertest.cc",
     "omnibox_full_popup_webui_content_browsertest.cc",
     "omnibox_popup_presenter_move_browsertest.cc",
     "omnibox_popup_resource_budget_browsertest.cc",
@@ -346,7 +355,6 @@ source_set("browser_tests") {
     "//chrome/common",
     "//chrome/common:chrome_features",
     "//chrome/test:test_support",
-    "//chrome/test:test_support_ui",
     "//chrome/test/base:test_switches",
     "//chrome/test/interaction",
     "//components/content_settings/core/browser",
@@ -421,7 +429,6 @@ if (!is_chromeos_device) {
       "//chrome/browser/ui/webui/searchbox",
       "//chrome/common:chrome_features",
       "//chrome/test:test_support",
-      "//chrome/test:test_support_ui",
       "//chrome/test/base:browser_test_waiters",
       "//chrome/test/interaction",
       "//components/content_settings/core/browser",

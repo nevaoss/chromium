@@ -140,8 +140,6 @@
 #include "content/public/browser/network_service_util.h"
 #include "content/public/browser/origin_trials_controller_delegate.h"
 #include "content/public/browser/peak_gpu_memory_tracker_factory.h"
-#include "content/public/browser/reduce_accept_language_controller_delegate.h"
-#include "content/public/browser/reduce_accept_language_utils.h"
 #include "content/public/browser/render_view_host.h"
 #include "content/public/browser/runtime_feature_state/runtime_feature_state_document_data.h"
 #include "content/public/browser/security_principal.h"
@@ -1963,6 +1961,10 @@ NavigationRequest::NavigationRequest(
         blink::kFencedFrameForcedSandboxFlags;
   }
 
+  if (common_params_->url.IsAboutSrcdoc()) {
+    commit_params_->srcdoc_value = frame_tree_node_->srcdoc_value();
+  }
+
   if (from_begin_navigation_) {
     // This is needed to commit data: and about: URLs in the same SiteInstance
     // as the initiator frame. Note that this may not necessarily match the
@@ -2149,21 +2151,6 @@ NavigationRequest::NavigationRequest(
           frame_tree_node_, commit_params_->frame_policy.container_policy,
           common_params_->url);
       headers.MergeFrom(client_hints_headers);
-    }
-
-    // Add reduced accept language header.
-    if (auto reduce_accept_lang_utils =
-            ReduceAcceptLanguageUtils::Create(browser_context);
-        reduce_accept_lang_utils && !devtools_accept_language_override_) {
-      // Add the Accept-Language header with the reduce accept language value.
-      // Chromium network stack won't overwrite the value if Accept-Language
-      // header was already added in the request header.
-      net::HttpRequestHeaders accept_language_headers;
-      reduce_accept_lang_utils.value()
-          .AddNavigationRequestAcceptLanguageHeaders(
-              url::Origin::Create(common_params_->url), frame_tree_node_,
-              &accept_language_headers);
-      headers.MergeFrom(accept_language_headers);
     }
 
     headers.AddHeadersFromString(begin_params_->headers);
@@ -6382,7 +6369,7 @@ void NavigationRequest::OnStartChecksComplete(
   // for this frame. PDF content frames run in a restricted PDF renderer process
   // that must not receive service worker capabilities for the hosting origin.
   bool can_create_service_worker =
-      !IsPdf() && (frame_tree_node_->pending_frame_policy().sandbox_flags &
+      !IsPdf() && (commit_params_->frame_policy.sandbox_flags &
                    network::mojom::WebSandboxFlags::kOrigin) !=
                       network::mojom::WebSandboxFlags::kOrigin;
   if (can_create_service_worker) {
@@ -6870,19 +6857,6 @@ void NavigationRequest::OnRedirectChecksComplete(
     }
   }
 
-  // Add reduced accept language header to the current request.
-  // If devtools has overridden the Accept-Language header, skip reduce
-  // Accept-Language header.
-  if (auto reduce_accept_lang_utils =
-          ReduceAcceptLanguageUtils::Create(browser_context);
-      reduce_accept_lang_utils && !devtools_accept_language_override_) {
-    net::HttpRequestHeaders accept_language_headers;
-    reduce_accept_lang_utils.value().AddNavigationRequestAcceptLanguageHeaders(
-        url::Origin::Create(common_params_->url), frame_tree_node_,
-        &accept_language_headers);
-    headers_update_params.modified_headers.MergeFrom(accept_language_headers);
-  }
-
   loader_->FollowRedirect(std::move(headers_update_params));
 }
 
@@ -7216,7 +7190,7 @@ void NavigationRequest::InheritServiceWorkerControllerFromParentIfNeeded() {
   // PDF content frame or has an opaque sandboxed origin. PDF content frames run
   // in a restricted PDF renderer process that must not receive service worker
   // capabilities for the hosting origin.
-  if (IsPdf() || (frame_tree_node_->pending_frame_policy().sandbox_flags &
+  if (IsPdf() || (commit_params_->frame_policy.sandbox_flags &
                   network::mojom::WebSandboxFlags::kOrigin) ==
                      network::mojom::WebSandboxFlags::kOrigin) {
     return;
@@ -10295,7 +10269,11 @@ void NavigationRequest::ReadyToCommitNavigation(bool is_error) {
   }
 
 #if !BUILDFLAG(IS_ANDROID)
-  if (IsIsolatedContext(GetRenderFrameHost()->GetProcess()) ||
+  // Documents with an opaque origin (e.g. sandboxed iframes that weren't moved
+  // to their own process) can share an isolated process, but are not isolated
+  // contexts. See `blink::LocalDOMWindow::IsIsolatedContext()`.
+  if ((IsIsolatedContext(GetRenderFrameHost()->GetProcess()) &&
+       origin_to_commit && !origin_to_commit->opaque()) ||
       (origin_to_commit &&
        GetContentClient()->browser()->GetDirectSocketsDelegate() &&
        GetContentClient()

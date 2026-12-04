@@ -158,6 +158,16 @@ const base::FeatureParam<bool> kCsdEnforceIos{&kClientSideDetectionEnabledIos,
 BASE_FEATURE(kClientSideDetectionForcedLlamaRedirectChainKillswitch,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
+BASE_FEATURE(kClientSideDetectionIframeInnerText,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+constexpr base::FeatureParam<int> kClientSideDetectionMaxIframesToExtract{
+    &kClientSideDetectionIframeInnerText, "MaxIframesToExtract",
+    /*default_value=*/10};
+constexpr base::FeatureParam<base::TimeDelta>
+    kClientSideDetectionIframeInnerTextTimeout{
+        &kClientSideDetectionIframeInnerText, "Timeout",
+        /*default_value=*/base::Milliseconds(100)};
+
 BASE_FEATURE(kClientSideDetectionImageEmbeddingMatch,
 #if BUILDFLAG(IS_ANDROID)
              base::FEATURE_ENABLED_BY_DEFAULT);
@@ -167,6 +177,21 @@ BASE_FEATURE(kClientSideDetectionImageEmbeddingMatch,
 const base::FeatureParam<bool> kCsdImageEmbeddingMatchWithIntelligentScan{
     &kClientSideDetectionImageEmbeddingMatch,
     "CsdImageEmbeddingMatchWithIntelligentScan", /*default_value=*/true};
+
+BASE_FEATURE(kClientSideDetectionIncludeTitleInInnerText,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+
+BASE_FEATURE(kClientSideDetectionKeyboardLockUniformPageDelay,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+constexpr base::FeatureParam<int> kCsdKeyboardLockUniformPageDelayDurationMs{
+    &kClientSideDetectionKeyboardLockUniformPageDelay, "DelayDurationMs",
+    /*default_value=*/500};
+constexpr base::FeatureParam<int> kCsdKeyboardLockUniformPageMaxRetries{
+    &kClientSideDetectionKeyboardLockUniformPageDelay, "MaxRetries",
+    /*default_value=*/3};
+constexpr base::FeatureParam<int> kCsdKeyboardLockUniformPageMaxColorRange{
+    &kClientSideDetectionKeyboardLockUniformPageDelay, "MaxColorRange",
+    /*default_value=*/10};
 
 BASE_FEATURE(kClientSideDetectionKillswitch, base::FEATURE_DISABLED_BY_DEFAULT);
 
@@ -608,7 +633,10 @@ base::ListValue GetFeatureStatusList() {
       &kClientSideDetectionCopyFromSurface,
       &kClientSideDetectionEnabledIos,
       &kClientSideDetectionForcedLlamaRedirectChainKillswitch,
+      &kClientSideDetectionIframeInnerText,
       &kClientSideDetectionImageEmbeddingMatch,
+      &kClientSideDetectionIncludeTitleInInnerText,
+      &kClientSideDetectionKeyboardLockUniformPageDelay,
       &kClientSideDetectionKillswitch,
       &kClientSideDetectionLocalResourceCheckFix,
       &kClientSideDetectionRedirectChainKillswitch,

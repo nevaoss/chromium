@@ -374,12 +374,12 @@ class VirtualDocumentPath {
             }
         }
 
-        try (OutputStream out = mResolver.openOutputStream(targetUri)) {
+        try (OutputStream out = mResolver.openOutputStream(targetUri, "wt")) {
             if (out == null) return false;
             out.write(data);
             return true;
         } catch (Exception e) {
-            Log.w(TAG, "Failed to write to " + targetUri);
+            Log.w(TAG, "Failed to write document");
             return false;
         }
     }
@@ -391,7 +391,7 @@ class VirtualDocumentPath {
      * path.
      */
     @CalledByNative
-    CreateDocumentResult createDocument(@JniType("std::string") String mimeType) {
+    CreateDocumentResult createDocument(@JniType("std::string_view") String mimeType) {
         Pair<VirtualDocumentPath, String> pair = splitPath();
         if (pair == null) {
             return new CreateDocumentResult(FileError.FILE_ERROR_INVALID_OPERATION, null);

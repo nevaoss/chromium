@@ -559,6 +559,9 @@ should be able to be added at any place in this file.
   <variant name="_IncognitoIndicatorCloseAllWindows"
       summary="For the Incognito indicator close all windows IPH."/>
   <variant name="_IncognitoWindow" summary="For IncognitoWindow feature."/>
+  <variant name="_IndigoContextMenuSnooze"
+      summary="For Indigo context menu discovery snooze promo on eligible
+               product pages."/>
   <variant name="_IndigoContextMenuToast"
       summary="For Indigo context menu discovery toast after transformation."/>
   <variant name="_InstanceSwitcher" summary="For Instance switcher feature."/>
@@ -577,8 +580,6 @@ should be able to be added at any place in this file.
   <variant name="_IOSBWGPromoFeature" summary="For IOSBWGPromoFeature feature"/>
   <variant name="_iOSChoiceScreen"
       summary="(obsolete) For iOSChoiceScreen feature"/>
-  <variant name="_iOSContextualPanelPriceInsights"
-      summary="For iOSContextualPanelPriceInsights feature"/>
   <variant name="_iOSContextualPanelSampleModel"
       summary="For iOSContextualPanelSampleModel feature"/>
   <variant name="_iOSDefaultBrowserBadgeEligibility"
@@ -1006,6 +1007,9 @@ should be able to be added at any place in this file.
   <variant name="_VerticalTabsExpandOnHoverFeature"
       summary="For showing the vertical tabs expand on hover feature when in
                vertical tabs mode."/>
+  <variant name="_VerticalTabsTabGroupsInOrganizerFeature"
+      summary="For showing the tab groups moved to organizer IPH feature when
+               in vertical tabs mode."/>
   <variant name="_VerticalTabstripTutorialFeature"
       summary="For showing the vertical tabs feature when the horizontal
                tabstrip is crowded."/>
@@ -1096,6 +1100,7 @@ should be able to be added at any place in this file.
   <variant name=".DiceUserMigrated" summary="DICe user migrated"/>
   <variant name=".EnhancedBundledSecuritySettings"
       summary="Enhanced protection user migrated"/>
+  <variant name=".Glic" summary="Glic toast"/>
   <variant name=".GlicSelectionHiddenForSite"
       summary="Glic selection hidden for site"/>
   <variant name=".MultistepFilterSuggestion" summary="Filter suggested"/>
@@ -10459,6 +10464,111 @@ should be able to be added at any place in this file.
   </description>
 </action>
 
+<action
+    name="ContextualTasks.PermanentToolbarButton.UserAction.RemoveByContextMenu">
+  <owner>dianaou@chromium.org</owner>
+  <owner>chrome-contextual-tasks-eng@google.com</owner>
+  <description>
+    Recorded when the user removes the current task via the
+    &quot;Close/Remove&quot; item in the permanently pinned contextual tasks
+    toolbar button's context menu.
+  </description>
+</action>
+
+<action name="ContextualTasks.SearchJourney.Armed">
+  <owner>juanmojica@google.com</owner>
+  <owner>chrome-contextual-tasks-eng@google.com</owner>
+  <description>
+    Recorded when an ABA search journey is armed because a Google search
+    committed in the search tab after the user left an eligible source tab.
+  </description>
+</action>
+
+<action name="ContextualTasks.SearchJourney.Cue.Clicked">
+  <owner>juanmojica@google.com</owner>
+  <owner>chrome-contextual-tasks-eng@google.com</owner>
+  <description>
+    Recorded when the user clicks the ABA search journey contextual cue on the
+    source tab to restore the journey in the Contextual Tasks side panel.
+  </description>
+</action>
+
+<action name="ContextualTasks.SearchJourney.Cue.Shown"
+    not_user_triggered="true">
+  <owner>juanmojica@google.com</owner>
+  <owner>chrome-contextual-tasks-eng@google.com</owner>
+  <description>
+    Recorded when the ABA search journey contextual cue is shown on the source
+    tab.
+  </description>
+</action>
+
+<action name="ContextualTasks.SearchJourney.Cue.Shown.AnchoredMessage"
+    not_user_triggered="true">
+  <owner>juanmojica@google.com</owner>
+  <owner>chrome-contextual-tasks-eng@google.com</owner>
+  <description>
+    Recorded when the ABA search journey contextual cue is first shown on the
+    source tab as the expanded anchored message.
+  </description>
+</action>
+
+<action name="ContextualTasks.SearchJourney.Cue.Shown.Chip"
+    not_user_triggered="true">
+  <owner>juanmojica@google.com</owner>
+  <owner>chrome-contextual-tasks-eng@google.com</owner>
+  <description>
+    Recorded when the ABA search journey contextual cue is first shown on the
+    source tab as the collapsed omnibox chip.
+  </description>
+</action>
+
+<action name="ContextualTasks.SearchJourney.Eligible" not_user_triggered="true">
+  <owner>juanmojica@google.com</owner>
+  <owner>chrome-contextual-tasks-eng@google.com</owner>
+  <description>
+    Recorded once per ABA search journey on the first return to the source tab
+    when the journey has a restorable AI Overview and passes eligibility gates.
+  </description>
+</action>
+
+<action name="ContextualTasks.SearchJourney.PromoParamsReceived"
+    not_user_triggered="true">
+  <owner>juanmojica@google.com</owner>
+  <owner>chrome-contextual-tasks-eng@google.com</owner>
+  <description>
+    Recorded when the search results page registers AI Overview restore
+    parameters for an active ABA search journey.
+  </description>
+</action>
+
+<action name="ContextualTasks.SearchJourney.Restored">
+  <owner>juanmojica@google.com</owner>
+  <owner>chrome-contextual-tasks-eng@google.com</owner>
+  <description>
+    Recorded when an ABA search journey's AI Overview is restored in the
+    Contextual Tasks side panel.
+  </description>
+</action>
+
+<action name="ContextualTasks.SearchJourney.ReturnedToSourceTab">
+  <owner>juanmojica@google.com</owner>
+  <owner>chrome-contextual-tasks-eng@google.com</owner>
+  <description>
+    Recorded when the user returns to the source tab of an active ABA search
+    journey while the tab is still on the navigation entry they left.
+  </description>
+</action>
+
+<action name="ContextualTasks.SidePanel.UserAction.Close.AbaOnRamp">
+  <owner>juanmojica@google.com</owner>
+  <owner>chrome-contextual-tasks-eng@google.com</owner>
+  <description>
+    Recorded when the user closes the side panel for a session entered via the
+    ABA search journey contextual cue.
+  </description>
+</action>
+
 <action name="ContextualTasks.SidePanel.UserAction.Close.AiModeLinkClick">
   <owner>nguyenbryan@chromium.org</owner>
   <owner>chrome-contextual-tasks-eng@google.com</owner>
@@ -12074,25 +12184,6 @@ should be able to be added at any place in this file.
   <description>
     Action indicating that the user navigated to the search engines settings
     page.
-  </description>
-</action>
-
-<action name="EnhancedAutofillSettingsBack">
-  <owner>sugoi@google.com</owner>
-  <owner>leozhao@google.com</owner>
-  <owner>bling-transactions@google.com</owner>
-  <description>
-    Reported when user goes back from Enhanced Autofill Settings UI to root
-    Settings screen. iOS only.
-  </description>
-</action>
-
-<action name="EnhancedAutofillSettingsClose">
-  <owner>sugoi@google.com</owner>
-  <owner>leozhao@google.com</owner>
-  <owner>bling-transactions@google.com</owner>
-  <description>
-    Reported when Enhanced Autofill Settings UI was dismissed. iOS only.
   </description>
 </action>
 
@@ -14159,6 +14250,16 @@ should be able to be added at any place in this file.
   <description>The Glic instance WebUI is offline.</description>
 </action>
 
+<action
+    name="Glic.Instance.WebUiStateChanged.PendingProviderChangeGeminiToGeic">
+  <owner>alexwchen@google.com</owner>
+  <owner>glic+metrics@google.com</owner>
+  <description>
+    The Glic instance WebUI is showing the pending Gemini to GEiC provider
+    change panel.
+  </description>
+</action>
+
 <action name="Glic.Instance.WebUiStateChanged.Ready">
   <owner>birnie@google.com</owner>
   <owner>perrier@google.com</owner>
@@ -14332,6 +14433,15 @@ should be able to be added at any place in this file.
   <description>
     Logged any time a pinned tab is navigated to a new origin and the tab is
     unpinned as a result.
+  </description>
+</action>
+
+<action name="Glic.ProviderChange.RelaunchClicked">
+  <owner>alexwchen@google.com</owner>
+  <owner>glic+metrics@google.com</owner>
+  <description>
+    Recorded when the user clicks the relaunch button on the Glic
+    relaunch-required panel to apply a pending provider change.
   </description>
 </action>
 
@@ -27046,6 +27156,36 @@ should be able to be added at any place in this file.
   </description>
 </action>
 
+<action name="Notifications.NonPersistent.Clicked">
+  <owner>mek@chromium.org</owner>
+  <owner>pwa-team@google.com</owner>
+  <description>
+    Logged when a non-persistent notification is clicked.
+  </description>
+</action>
+
+<action name="Notifications.NonPersistent.ClosedByUser">
+  <owner>mek@chromium.org</owner>
+  <owner>pwa-team@google.com</owner>
+  <description>
+    Logged when a non-persistent notification is closed by the user.
+  </description>
+</action>
+
+<action name="Notifications.NonPersistent.ClosedProgrammatically">
+  <owner>mek@chromium.org</owner>
+  <owner>pwa-team@google.com</owner>
+  <description>
+    Logged when a non-persistent notification is closed not by the user.
+  </description>
+</action>
+
+<action name="Notifications.NonPersistent.Shown">
+  <owner>mek@chromium.org</owner>
+  <owner>pwa-team@google.com</owner>
+  <description>Logged when a non-persistent notification is shown.</description>
+</action>
+
 <action name="Notifications.Persistent.Clicked">
   <owner>peter@chromium.org</owner>
   <description>
@@ -33459,15 +33599,6 @@ should be able to be added at any place in this file.
   </description>
 </action>
 
-<action name="Settings.EnhancedAutofill">
-  <owner>sugoi@google.com</owner>
-  <owner>leozhao@google.com</owner>
-  <owner>bling-transactions@google.com</owner>
-  <description>
-    Reported when user navigates to Enhanced Autofill Settings. iOS only.
-  </description>
-</action>
-
 <action name="Settings.GeminiSettings">
   <owner>joemerramos@google.com</owner>
   <owner>bling-alchemy@google.com</owner>
@@ -34516,6 +34647,13 @@ should be able to be added at any place in this file.
   <owner>mickeyburks@google.com</owner>
   <description>
     The user clicked the &quot;General&quot; item in the settings menu.
+  </description>
+</action>
+
+<action name="SettingsMenu_HomeClicked">
+  <owner>mickeyburks@google.com</owner>
+  <description>
+    The user clicked the &quot;Home&quot; item in the settings menu.
   </description>
 </action>
 

@@ -212,11 +212,12 @@ class BrowsingHistoryHandlerTest : public ChromeRenderViewHostTestHarness {
 
   mojom::QueryResultPtr RunQueryHistory(
       const std::string& query,
-      std::optional<double> begin_timestamp = std::nullopt) {
+      std::optional<base::Time> begin_time = std::nullopt,
+      std::optional<base::Time> end_time = std::nullopt) {
     mojom::QueryResultPtr history_query_results;
     base::RunLoop run_loop;
     handler_->QueryHistory(
-        query, 150, begin_timestamp, true, true, {},
+        query, 150, begin_time, end_time, true, true, {},
         base::BindLambdaForTesting([&](history::mojom::QueryResultPtr result) {
           history_query_results = std::move(result);
           run_loop.Quit();
@@ -347,11 +348,12 @@ TEST_F(BrowsingHistoryHandlerTest,
 TEST_F(BrowsingHistoryHandlerTest, BeginTimestamp) {
   {
     std::u16string query = u"query";
-    double timestamp = 1713546406359L;
+    base::Time begin_time =
+        base::Time::FromMillisecondsSinceUnixEpoch(1713546406359L);
     QueryOptions options;
-    options.begin_time = base::Time::FromMillisecondsSinceUnixEpoch(timestamp);
+    options.begin_time = begin_time;
     MockHistoryServiceCall(query, options);
-    RunQueryHistory("query", timestamp);
+    RunQueryHistory("query", begin_time);
   }
 
   {
@@ -359,6 +361,33 @@ TEST_F(BrowsingHistoryHandlerTest, BeginTimestamp) {
     QueryOptions options;
     MockHistoryServiceCall(query, options);
     RunQueryHistory("www.chromium.orghost:");
+  }
+}
+
+TEST_F(BrowsingHistoryHandlerTest, BeginAndEndTimestamp) {
+  {
+    // Both bounds set, e.g. a selected time period option.
+    std::u16string query = u"query";
+    base::Time begin_time =
+        base::Time::FromMillisecondsSinceUnixEpoch(1713456000000L);
+    base::Time end_time =
+        base::Time::FromMillisecondsSinceUnixEpoch(1713542400000L);
+    QueryOptions options;
+    options.begin_time = begin_time;
+    options.end_time = end_time;
+    MockHistoryServiceCall(query, options);
+    RunQueryHistory("query", begin_time, end_time);
+  }
+
+  {
+    // Only the end bound set.
+    std::u16string query = u"query";
+    base::Time end_time =
+        base::Time::FromMillisecondsSinceUnixEpoch(1713542400000L);
+    QueryOptions options;
+    options.end_time = end_time;
+    MockHistoryServiceCall(query, options);
+    RunQueryHistory("query", std::nullopt, end_time);
   }
 }
 
@@ -472,7 +501,7 @@ TEST_F(BrowsingHistoryHandlerTest, QueryHistoryMojoOptionMapping) {
           testing::Field(&history::QueryOptions::include_user_visits, false)))
       .Times(1);
 
-  handler()->QueryHistory("query", 150, std::nullopt,
+  handler()->QueryHistory("query", 150, std::nullopt, std::nullopt,
                           /*include_user_visits=*/false,
                           /*include_actor_visits=*/true,
                           /*client_ids=*/{}, base::DoNothing());
@@ -490,7 +519,7 @@ TEST_F(BrowsingHistoryHandlerTest, QueryHistoryWithActorOnly) {
                           &history::QueryOptions::include_actor_visits, true))))
       .Times(1);
 
-  handler()->QueryHistory("test_query", 150, std::nullopt,
+  handler()->QueryHistory("test_query", 150, std::nullopt, std::nullopt,
                           /*include_user_visits=*/false,
                           /*include_actor_visits=*/true,
                           /*client_ids=*/{}, base::DoNothing());
@@ -507,7 +536,7 @@ TEST_F(BrowsingHistoryHandlerTest, QueryHistoryWithUserOnly) {
                              false))))
       .Times(1);
 
-  handler()->QueryHistory("test_query", 150, std::nullopt,
+  handler()->QueryHistory("test_query", 150, std::nullopt, std::nullopt,
                           /*include_user_visits=*/true,
                           /*include_actor_visits=*/false,
                           /*client_ids=*/{}, base::DoNothing());
@@ -524,7 +553,7 @@ TEST_F(BrowsingHistoryHandlerTest, QueryHistoryWithBothVisits) {
                              true))))
       .Times(1);
 
-  handler()->QueryHistory("test_query", 150, std::nullopt,
+  handler()->QueryHistory("test_query", 150, std::nullopt, std::nullopt,
                           /*include_user_visits=*/true,
                           /*include_actor_visits=*/true,
                           /*client_ids=*/{}, base::DoNothing());
@@ -540,7 +569,7 @@ TEST_F(BrowsingHistoryHandlerTest, QueryHistoryWithClientIds) {
                                  testing::ElementsAre("client_1", "client_2"))))
       .Times(1);
 
-  handler()->QueryHistory("test_query", 150, std::nullopt,
+  handler()->QueryHistory("test_query", 150, std::nullopt, std::nullopt,
                           /*include_user_visits=*/true,
                           /*include_actor_visits=*/true, kClientIds,
                           base::DoNothing());

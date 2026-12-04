@@ -1115,10 +1115,6 @@ const base::FeatureParam<base::TimeDelta> kEcheScanningCycleOffTime{
 // Enables a limit on the number of notifications that can show.
 BASE_FEATURE(kNotificationLimit, base::FEATURE_ENABLED_BY_DEFAULT);
 
-// Extracts controller logic from child views of `NotificationCenterView` to
-// place it in a new `NotificationCenterController` class.
-BASE_FEATURE(kNotificationCenterController, base::FEATURE_DISABLED_BY_DEFAULT);
-
 // Enabled notification expansion animation.
 BASE_FEATURE(kNotificationExpansionAnimation,
              base::FEATURE_DISABLED_BY_DEFAULT);
@@ -1152,12 +1148,6 @@ BASE_FEATURE(kOsSyncAccessibilitySettingsBatch3,
 // Whether the OneDrive upload flow should immediately prompt the user to
 // re-authenticate without first showing a notification.
 BASE_FEATURE(kOneDriveUploadImmediateReauth, base::FEATURE_ENABLED_BY_DEFAULT);
-
-// Whether the new UI for pinned notifications will be enabled.
-// go/ongoing-ui
-// TODO(crbug.com/563193206): Remove once c/b/device_notifications is cleaned
-// up.
-BASE_FEATURE(kOngoingProcesses, base::FEATURE_ENABLED_BY_DEFAULT);
 
 // If enabled, CHOOBE Screen will be shown during the new user onboarding flow.
 BASE_FEATURE(kOobeChoobe, base::FEATURE_ENABLED_BY_DEFAULT);
@@ -1324,6 +1314,13 @@ BASE_FEATURE(kOrcaSupportDemoMode, base::FEATURE_ENABLED_BY_DEFAULT);
 // if jelly-colors is also enabled.
 BASE_FEATURE(kParentAccessJelly, base::FEATURE_DISABLED_BY_DEFAULT);
 
+// During online re-authentication, routes users whose PinWeaver-backed
+// password auth factor is locked out (too many wrong attempts) to cryptohome
+// recovery if they have a recovery factor, instead of failing with a generic
+// error until the lockout expires. See b/578979328.
+BASE_FEATURE(kPasswordLockoutRecoveryRouting,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+
 // Limits the items on the shelf to the ones associated with windows the
 // currently active desk.
 BASE_FEATURE(kPerDeskShelf, base::FEATURE_DISABLED_BY_DEFAULT);
@@ -1381,12 +1378,6 @@ BASE_FEATURE(kQuickDim, base::FEATURE_ENABLED_BY_DEFAULT);
 // Note, that this feature is set from session manager via
 // command-line flag.
 BASE_FEATURE(kQuickUnlockFingerprint, base::FEATURE_DISABLED_BY_DEFAULT);
-
-// TODO(crbug.com/1104164) - Remove this once most
-// users have their preferences backfilled.
-// Controls whether the PIN auto submit backfill operation should be performed.
-BASE_FEATURE(kQuickUnlockPinAutosubmitBackfill,
-             base::FEATURE_ENABLED_BY_DEFAULT);
 
 // Enables reordering of screens in the recovery flow.
 BASE_FEATURE(kRecoveryFlowReorder, base::FEATURE_ENABLED_BY_DEFAULT);
@@ -2417,10 +2408,6 @@ bool IsOAuthIppEnabled() {
   return base::FeatureList::IsEnabled(kEnableOAuthIpp);
 }
 
-bool IsNotificationCenterControllerEnabled() {
-  return true;
-}
-
 bool IsNotificationExpansionAnimationEnabled() {
   return base::FeatureList::IsEnabled(kNotificationExpansionAnimation);
 }
@@ -2431,12 +2418,6 @@ bool IsNotificationsInContextMenuEnabled() {
 
 bool IsNssDbClientCertsRollbackEnabled() {
   return base::FeatureList::IsEnabled(kEnableNssDbClientCertsRollback);
-}
-
-// TODO(crbug.com/563193206): Remove once c/b/device_notifications is cleaned
-// up.
-bool AreOngoingProcessesEnabled() {
-  return base::FeatureList::IsEnabled(kOngoingProcesses);
 }
 
 bool IsModifierSplitEnabled() {
@@ -2520,6 +2501,10 @@ bool IsParentAccessJellyEnabled() {
   return base::FeatureList::IsEnabled(kParentAccessJelly);
 }
 
+bool IsPasswordLockoutRecoveryRoutingEnabled() {
+  return base::FeatureList::IsEnabled(kPasswordLockoutRecoveryRouting);
+}
+
 bool IsPerDeskShelfEnabled() {
   return base::FeatureList::IsEnabled(kPerDeskShelf);
 }
@@ -2538,10 +2523,6 @@ bool IsPhoneHubCallNotificationEnabled() {
 
 bool IsPhoneHubShortQuickActionPodsTitlesEnabled() {
   return base::FeatureList::IsEnabled(kPhoneHubShortQuickActionPodsTitles);
-}
-
-bool IsPinAutosubmitBackfillFeatureEnabled() {
-  return base::FeatureList::IsEnabled(kQuickUnlockPinAutosubmitBackfill);
 }
 
 bool IsProjectorAppDebugMode() {

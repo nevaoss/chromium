@@ -814,6 +814,12 @@ ContentBrowserClient::GetGeolocationSystemPermissionManager() {
   return nullptr;
 }
 
+#if BUILDFLAG(IS_WIN)
+bool ContentBrowserClient::SystemMayPromptForVideoCapture() {
+  return false;
+}
+#endif
+
 #if BUILDFLAG(IS_ANDROID)
 bool ContentBrowserClient::ShouldUseGmsCoreGeolocationProvider() {
   return false;
@@ -1611,8 +1617,8 @@ ContentBrowserClient::MaybeOverrideSourceURLForClipboardAccess(
 }
 
 BrowserContext* ContentBrowserClient::GetUserBrowserContext(
-    RenderFrameHost& render_frame_host) {
-  return render_frame_host.GetBrowserContext();
+    WebContents& web_contents) {
+  return web_contents.GetBrowserContext();
 }
 
 bool ContentBrowserClient::IsClipboardPasteAllowed(
