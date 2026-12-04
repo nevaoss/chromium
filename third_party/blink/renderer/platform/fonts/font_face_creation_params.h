@@ -129,23 +129,6 @@ class FontFaceCreationParams {
   FontFaceCreationType creation_type_ = FontFaceCreationType::kFamily;
   AtomicString family_;
 
-<<<<<<< HEAD
-// NOTE(neva): Change to blink::String from std::string on
-// FontFaceCreationParams to avoid crash
-#if defined(__GNUC__) && !defined(__clang__)
-  void SetFilename(blink::String& filename) {
-#else
-  void SetFilename(std::string& filename) {
-#endif
-#if defined(ADDRESS_SANITIZER)
-    *filename_ = filename;
-#else
-    filename_ = filename;
-#endif
-  }
-
-=======
->>>>>>> 159.0.8148.0~1
   bool FilenameEqual(const FontFaceCreationParams& other) const {
 #if defined(ADDRESS_SANITIZER)
     if (!filename_.has_value() || !other.filename_.has_value()) {
