@@ -26,12 +26,13 @@
 namespace util {
 
 const char* get_my_ip_to(const char* ip, int port) {
-  if (!ip)
+  if (ip == NULL)
     return "unknown";
 
   struct sockaddr_in sa;
   sa.sin_family  = AF_INET;
-  sa.sin_port = htons(port);
+  uint16_t p = (uint16_t)port;
+  sa.sin_port = htons(p);
 
   if (inet_aton(ip, &sa.sin_addr) == 0)
     return "invalid";
