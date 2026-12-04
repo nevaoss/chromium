@@ -4636,13 +4636,6 @@ hooks = [
     'action': ['git', '-C', 'src/v8', 'am',
               '../neva/patches/0001-webos-build-157.0.8085.0-1-V8-Revert-upstream-metage.patch']
   },
-  # Apply 'V8: Change gn desc call for metagen tool' patch
-  {
-    'name': 'V8-Change-gn-desc-call-for-metagen-tool',
-    'pattern': '.',
-    'action': ['git', '-C', 'src/v8', 'am',
-              '../neva/patches/0001-155.0.8041.0-1-V8-Change-gn-desc-call-for-metagen-to.patch']
-  },
   # Apply 'V8: Add webOS targets to :v8_snapshot visibility list' patch
   {
     'name': 'V8-Add-webOS-targets-to-v8_snapshot-visibility-list',
