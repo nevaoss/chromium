@@ -4650,6 +4650,13 @@ hooks = [
     'action': ['git', '-C', 'src/v8', 'am',
               '../neva/patches/0001-build-webos-V8-Add-webOS-targets-to-v8_snapshot-vis-list.patch']
   },
+  # Apply 'V8: Add run_torque dep to v8_initializers' patch
+  {
+    'name': 'V8-Add-run_torque-dep-to-v8_initializers',
+    'pattern': '.',
+    'action': ['git', '-C', 'src/v8', 'am',
+              '../neva/patches/0001-build-webos-V8-Add-run_torque-dep-to-v8_initializers.patch']
+  },
   #@}
   # Download Telemetry's binary dependencies via conditionals
   {

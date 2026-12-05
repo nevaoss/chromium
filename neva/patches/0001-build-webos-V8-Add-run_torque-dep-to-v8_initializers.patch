@@ -1,0 +1,26 @@
+From: Code Fix Agent <code-fix-agent@example.com>
+Subject: [PATCH] build-webos: V8: Add run_torque dep to v8_initializers
+
+v8_initializers sets allow_circular_includes_from on
+:torque_generated_initializers, which removes the build-order edge to
+that target. Without V8 clustering, no other edge orders v8_initializers
+after run_torque, so ninja can compile its sources before the
+torque-generated headers (e.g. torque-generated/exported-macros-assembler.h
+included via code-stub-assembler.h) are produced, causing a "file not
+found" fatal error. Add an explicit :run_torque dependency to guarantee
+the generated headers exist before v8_initializers is compiled.
+
+diff --git a/BUILD.gn b/BUILD.gn
+--- a/BUILD.gn
++++ b/BUILD.gn
+@@ -3779,6 +3779,7 @@ v8_cluster_source_set("v8_initializers") {
+   allow_circular_includes_from = [ ":torque_generated_initializers" ]
+ 
+   deps = [
++    ":run_torque",
+     ":torque_generated_initializers",
+     ":v8_base_without_compiler",
+     ":v8_internal_headers",
+-- 
+2.39.0
+
