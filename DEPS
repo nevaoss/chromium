@@ -4601,6 +4601,13 @@ hooks = [
     'action': ['git', '-C', 'src/third_party/perfetto', 'am',
               '../../neva/patches/0001-136.0.7081.0-1-GCC-Change-PERFETTO_HAS_NO_DESTROY-to.patch']
   },
+  # Apply 'Perfetto: expose proto deps of packet_sequence_state_generation_hdr via public_deps' patch
+  {
+    'name': 'Perfetto-expose-proto-deps-of-packet_sequence_state_generation_hdr',
+    'pattern': '.',
+    'action': ['git', '-C', 'src/third_party/perfetto', 'am',
+              '../../neva/patches/0002-158-PERFETTO-make-packet_sequence_state_generation_hdr-expose-proto-deps.patch']
+  },
   # Apply 'GCC: Explicitely specify span template type in PDFium' patch
   {
     'name': 'GCC-Explicitely-specify-span-template-type-in-PDFium',

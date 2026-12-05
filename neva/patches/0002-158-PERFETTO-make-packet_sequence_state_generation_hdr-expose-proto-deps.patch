@@ -1,0 +1,51 @@
+From: "Code Fix Agent" <code-fix-agent@lge.com>
+Date: Mon, 1 Jan 2024 00:00:00 +0000
+Subject: [PATCH] Perfetto: expose proto deps of
+ packet_sequence_state_generation_hdr via public_deps
+
+The headers in the packet_sequence_state_generation_hdr source_set
+(e.g. track_event_thread_descriptor.h) transitively include generated
+protozero headers such as thread_descriptor.pbzero.h. Consumers like the
+trace_processor sorter include these headers directly, but the proto
+libraries were listed under `deps`, which does not propagate include
+paths or build-order edges to consumers. This breaks compilation of
+third_party/perfetto/src/trace_processor/sorter/trace_token_buffer.cc
+with:
+
+  fatal error: 'protos/perfetto/trace/track_event/thread_descriptor.pbzero.h' file not found
+
+Move the proto libraries to `public_deps` so the generated headers are
+available to consumers.
+
+---
+ src/trace_processor/importers/proto/BUILD.gn | 12 ++++++++++--
+ 1 file changed, 10 insertions(+), 2 deletions(-)
+
+diff --git a/src/trace_processor/importers/proto/BUILD.gn b/src/trace_processor/importers/proto/BUILD.gn
+--- a/src/trace_processor/importers/proto/BUILD.gn
++++ b/src/trace_processor/importers/proto/BUILD.gn
+@@ -296,11 +296,19 @@ source_set("packet_sequence_state_generation_hdr") {
+     "track_event_sequence_state.h",
+     "track_event_thread_descriptor.h",
+   ]
++  # The headers in this source_set transitively include generated protozero
++  # headers (e.g. track_event_thread_descriptor.h includes
++  # thread_descriptor.pbzero.h). Consumers such as the trace_processor sorter
++  # include these headers directly, so the proto libraries must be exposed via
++  # public_deps to provide both the include paths and the build-order edges
++  # that generate the .pbzero.h files before those consumers compile.
++  public_deps = [
++    "../../../../protos/perfetto/trace:non_minimal_zero",
++    "../../../../protos/perfetto/trace/track_event:zero",
++  ]
+   deps = [
+     "../../../../gn:default_deps",
+     "../../../../include/perfetto/ext/base",
+-    "../../../../protos/perfetto/trace:non_minimal_zero",
+-    "../../../../protos/perfetto/trace/track_event:zero",
+     "../../containers",
+     "../../types",
+     "../../util:interned_message_view",
+-- 
+2.39.0
+
