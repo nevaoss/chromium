@@ -1,0 +1,34 @@
+From: Code Fix Agent <code-fix-agent@localhost>
+Subject: [PATCH] Export packet sequence generated proto dependencies
+
+The packet sequence headers include generated protozero headers. Export
+those dependencies so consumers such as the sorter wait for generation
+and inherit the required proto include configuration.
+
+---
+diff --git a/src/trace_processor/importers/proto/BUILD.gn b/src/trace_processor/importers/proto/BUILD.gn
+index f281757e7b..f5c668a440 100644
+--- a/src/trace_processor/importers/proto/BUILD.gn
++++ b/src/trace_processor/importers/proto/BUILD.gn
+@@ -296,11 +296,19 @@ source_set("packet_sequence_state_generation_hdr") {
+     "track_event_sequence_state.h",
+     "track_event_thread_descriptor.h",
+   ]
++  # The headers in this source_set transitively include generated protozero
++  # headers (e.g. track_event_thread_descriptor.h includes
++  # thread_descriptor.pbzero.h). Consumers such as the trace_processor sorter
++  # include these headers directly, so the proto libraries must be exposed via
++  # public_deps to provide both the include paths and the build-order edges
++  # that generate the .pbzero.h files before those consumers compile.
++  public_deps = [
++    "../../../../protos/perfetto/trace:non_minimal_zero",
++    "../../../../protos/perfetto/trace/track_event:zero",
++  ]
+   deps = [
+     "../../../../gn:default_deps",
+     "../../../../include/perfetto/ext/base",
+-    "../../../../protos/perfetto/trace:non_minimal_zero",
+-    "../../../../protos/perfetto/trace/track_event:zero",
+     "../../containers",
+     "../../types",
+     "../../util:interned_message_view",

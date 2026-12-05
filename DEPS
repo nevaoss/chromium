@@ -4594,12 +4594,12 @@ hooks = [
     'action': ['git', '-C', 'src/third_party/ink/src', 'am',
               '../../../neva/patches/0002-136.0.7075.0-1-GCC-Replace-std-fmodf-with-std-fmod-i.patch']
   },
-  # Apply 'GCC: Change 'PERFETTO_HAS_NO_DESTROY()' to 1 to fix renderer crash as workaround' patch
+  # Export generated proto dependencies included by Perfetto packet sequence headers.
   {
-    'name': 'GCC-Change-PERFETTO_HAS_NO_DESTROY-to-1-to-fix-renderer-crash-as-workaround',
+    'name': 'perfetto-export-packet-sequence-proto-dependencies',
     'pattern': '.',
     'action': ['git', '-C', 'src/third_party/perfetto', 'am',
-              '../../neva/patches/0001-136.0.7081.0-1-GCC-Change-PERFETTO_HAS_NO_DESTROY-to.patch']
+              '../../neva/patches/0001-perfetto-Export-packet-sequence-proto-dependencies.patch']
   },
   # Apply 'GCC: Explicitely specify span template type in PDFium' patch
   {
