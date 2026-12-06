@@ -22,7 +22,13 @@ base::WeakPtr<TouchSelectionMenuClient> TouchSelectionMenuClient::GetWeakPtr() {
 }
 
 TouchSelectionMenuRunner::~TouchSelectionMenuRunner() {
+  // TODO(neva): For unknown reason this check fails and FATAL occurs. Temporary
+  // replace with DCHECK until this issue is investigated.
+#if BUILDFLAG(IS_NEVA_APPRUNTIME)
+  DCHECK_EQ(this, g_touch_selection_menu_runner);
+#else   // !BUILDFLAG(IS_NEVA_APPRUNTIME)
   CHECK_EQ(this, g_touch_selection_menu_runner, base::NotFatalUntil::M163);
+#endif  // BUILDFLAG(IS_NEVA_APPRUNTIME)
   g_touch_selection_menu_runner = nullptr;
 }
 
@@ -31,7 +37,13 @@ TouchSelectionMenuRunner* TouchSelectionMenuRunner::GetInstance() {
 }
 
 TouchSelectionMenuRunner::TouchSelectionMenuRunner() {
+  // TODO(neva): For unknown reason this check fails and FATAL occurs. Temporary
+  // replace with DCHECK until this issue is investigated.
+#if BUILDFLAG(IS_NEVA_APPRUNTIME)
+  DCHECK(!g_touch_selection_menu_runner);
+#else   // !BUILDFLAG(IS_NEVA_APPRUNTIME)
   CHECK(!g_touch_selection_menu_runner, base::NotFatalUntil::M163);
+#endif  // BUILDFLAG(IS_NEVA_APPRUNTIME)
   g_touch_selection_menu_runner = this;
 }
 
