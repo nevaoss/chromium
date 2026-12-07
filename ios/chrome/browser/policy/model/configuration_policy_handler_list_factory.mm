@@ -93,6 +93,9 @@ constexpr auto kSimplePolicyMap = std::to_array<PolicyToPreferenceMapEntry>({
   { policy::key::kChromeVariations,
     variations::prefs::kVariationsRestrictionsByPolicy,
     base::Value::Type::INTEGER },
+  { policy::key::kVariationsRestrictParameter,
+    variations::prefs::kVariationsRestrictParameter,
+    base::Value::Type::STRING },
   { policy::key::kCredentialProviderPromoEnabled,
     prefs::kIosCredentialProviderPromoPolicyEnabled,
     base::Value::Type::BOOLEAN },
@@ -212,6 +215,9 @@ constexpr auto kSimplePolicyMap = std::to_array<PolicyToPreferenceMapEntry>({
     base::Value::Type::INTEGER },
   { policy::key::kEnableProxyOverrideRulesForAllUsers,
     proxy_config::prefs::kEnableProxyOverrideRulesForAllUsers,
+    base::Value::Type::INTEGER },
+  { policy::key::kSafeSitesFilterBehavior,
+    policy::policy_prefs::kSafeSitesFilterBehavior,
     base::Value::Type::INTEGER },
 });
 // clang-format on

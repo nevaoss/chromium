@@ -112,6 +112,8 @@ chromium-metrics-reviews@google.com.
       summary="Software secure Widevine key system"/>
 </variants>
 
+<!-- LINT.IfChange(MediaFoundationCodecPackage) -->
+
 <variants name="MediaFoundationCodecPackage">
   <variant name="AC4"/>
   <variant name="AV1"/>
@@ -123,6 +125,8 @@ chromium-metrics-reviews@google.com.
   <variant name="HEVC"/>
   <variant name="VP9"/>
 </variants>
+
+<!-- LINT.ThenChange(//media/base/win/media_foundation_package_locator_helper.h:MediaFoundationCodecPackage) -->
 
 <variants name="MediaRebufferingCategories">
   <variant name=".Audio.EME"
@@ -2326,6 +2330,32 @@ chromium-metrics-reviews@google.com.
     The variance of the total delay in milliseconds (see
     Media.Audio.Processing.TotalDelayMs). Logged once every second and
     calculated over the past second of data.
+  </summary>
+</histogram>
+
+<histogram name="Media.Audio.Pulse.ReconnectDuration" units="ms"
+    expires_after="2027-04-30">
+  <owner>olka@chromium.org</owner>
+  <owner>mikhail.v.gavrilov@gmail.com</owner>
+  <owner>webrtc-audio-uma@google.com</owner>
+  <summary>
+    How long one attempt to reconnect to the PulseAudio server blocked the audio
+    thread. Recorded on Linux for every attempt AudioManagerPulse makes after
+    the connection to the server has been lost, e.g. because the server was
+    restarted. Attempts time out after 1 second.
+  </summary>
+</histogram>
+
+<histogram name="Media.Audio.Pulse.ReconnectResult" enum="BooleanSuccess"
+    expires_after="2027-04-30">
+  <owner>olka@chromium.org</owner>
+  <owner>mikhail.v.gavrilov@gmail.com</owner>
+  <owner>webrtc-audio-uma@google.com</owner>
+  <summary>
+    Whether one attempt to reconnect to the PulseAudio server succeeded.
+    Recorded on Linux for every attempt AudioManagerPulse makes after the
+    connection to the server has been lost, e.g. because the server was
+    restarted.
   </summary>
 </histogram>
 
@@ -7784,6 +7814,20 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram name="Media.SRC.AudioCodec.Ogg" enum="AudioCodec"
+    expires_after="2027-06-01">
+  <owner>jophba@chromium.org</owner>
+  <owner>dalecurtis@chromium.org</owner>
+  <owner>media-dev-uma@chromium.org</owner>
+  <summary>
+    Audio codec used in plain src= (not MSE) HTML5 media if the media container
+    is Ogg. Recorded once for each supported audio track when FFmpegDemuxer
+    initializes. Ogg normally carries Vorbis, Opus, or FLAC; other codecs come
+    from legacy OGM streams. Used to decide which Ogg audio mappings the
+    Symphonia-based replacement for FFmpegDemuxer needs to support.
+  </summary>
+</histogram>
+
 <histogram name="Media.SRC.VideoCodec.MP4" enum="VideoCodec"
     expires_after="never">
 <!-- expires-never: Codec and container support planning metric. -->
@@ -7793,6 +7837,20 @@ chromium-metrics-reviews@google.com.
   <summary>
     Video codec used in plain src= (not MSE) HTML5 media if the media container
     is MP4.
+  </summary>
+</histogram>
+
+<histogram name="Media.SRC.VideoCodec.Ogg" enum="VideoCodec"
+    expires_after="2027-06-01">
+  <owner>jophba@chromium.org</owner>
+  <owner>dalecurtis@chromium.org</owner>
+  <owner>media-dev-uma@chromium.org</owner>
+  <summary>
+    Video codec used in plain src= (not MSE) HTML5 media if the media container
+    is Ogg. Recorded once for each supported video track when FFmpegDemuxer
+    initializes, so tracks with codecs Chrome can't decode (such as Theora) are
+    not counted. Used to decide whether video in Ogg (in practice, VP8) needs to
+    be supported by the Symphonia-based replacement for FFmpegDemuxer.
   </summary>
 </histogram>
 

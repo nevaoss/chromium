@@ -6,6 +6,8 @@
 #define CHROME_BROWSER_GLIC_SERVICE_GLIC_INVOKE_HANDLER_H_
 
 #include <memory>
+#include <optional>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -32,6 +34,13 @@ class GlicInstanceImpl;
 
 class SequentialTaskGroup;
 enum class GlicTaskType;
+
+// Formats best-effort internal diagnostic context for invocation error
+// callbacks (carries no stability guarantee).
+std::string FormatInvokeDiagnosticInfo(
+    std::optional<GlicTaskType> last_active_task,
+    std::optional<ClientLoadState> client_load_state_at_start,
+    std::optional<ClientLoadErrorReason> client_load_error_reason);
 
 // Handles an invocation of Glic, parsing options and communicating with the
 // instance's host.
@@ -135,6 +144,8 @@ class GlicInvokeHandler {
                        tabs::TabInterface::DetachReason reason);
   void OnConversationInfoChanged(const mojom::ConversationInfo& info);
   void OnActuatingChanged(bool actuating);
+  void OnShowInstanceCompleted(bool panel_opened);
+  bool WasPanelOpened() const;
   // The coordinator cancels `this` before destroying the instance.
   const base::raw_ref<GlicInstanceImpl> instance_;
   ResolvedTarget resolved_target_;
@@ -146,6 +157,8 @@ class GlicInvokeHandler {
   const bool requires_client_invoke_;
 
   bool should_wait_for_load_ = false;
+  bool panel_opened_by_show_ = false;
+  std::optional<ClientLoadState> client_load_state_at_start_;
   base::CallbackListSubscription tab_destruction_subscription_;
   base::CallbackListSubscription conversation_subscription_;
   base::CallbackListSubscription actuating_subscription_;

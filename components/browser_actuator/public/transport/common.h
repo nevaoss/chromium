@@ -18,6 +18,7 @@ enum class PayloadType {
   kExperimentalTriggering = 2,
   kActuation = 3,
   kTaskIngress = 4,
+  kProbe = 5,
 };
 // LINT.ThenChange(
 //     //components/browser_actuator/internal/transport/metrics_utils.h:PayloadTypeToMetricSuffix,
@@ -34,11 +35,26 @@ enum class FactoryId {
   kSessionStreamRecorder = 3,
   kActuation = 4,
   kTaskIngress = 5,
+  kProbe = 6,
 };
 
 enum class SendUpstreamMessageError {
   kChannelDisconnected,
 };
+
+// Identifies the downstream ingress channel that initialized a transport
+// session.
+// These values are persisted to logs. Entries should not be renumbered and
+// numeric values should never be reused.
+// LINT.IfChange(InitIngressSource)
+enum class InitIngressSource {
+  kUnspecified = 0,
+  kFcmPush = 1,
+  kWatchSessionsStream = 2,
+  kLocalChromeIngest = 3,
+  kMaxValue = kLocalChromeIngest,
+};
+// LINT.ThenChange(//tools/metrics/histograms/enums.xml:BrowserActuatorSessionInitIngressSource)
 
 }  // namespace browser_actuator::transport
 

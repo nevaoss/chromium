@@ -403,6 +403,30 @@ void ActionAppMenu::UpdateMenuItem(actions::BaseAction* action,
   new_parent_menu->ChildrenChanged();
 }
 
+void ActionAppMenu::RebuildSubmenu(actions::ActionId submenu_id) {
+  auto it = command_to_action_map_.find(submenu_id);
+  if (it == command_to_action_map_.end()) {
+    return;
+  }
+  actions::BaseAction* const submenu_action = it->second;
+  CHECK(submenu_action->HasPopulateChildActionsCallback());
+  views::MenuItemView* const menu_item = root_->GetMenuItemByID(submenu_id);
+  CHECK(menu_item && menu_item->HasSubmenu());
+
+  ScopedCloseGuard close_guard(this);
+  views::SubmenuView* const submenu = menu_item->GetSubmenu();
+  // Rows not built yet; WillShowMenu() builds them from the new actions.
+  if (submenu->GetMenuItems().empty() && !submenu->IsShowing()) {
+    submenu_action->PopulateChildItems();
+  } else {
+    RemoveSubmenuActionsFromMap(menu_item);
+    menu_item->RemoveAllMenuItems();
+    submenu_action->PopulateChildItems();
+    PopulateMenu(menu_item, submenu_action);
+    menu_item->ChildrenChanged();
+  }
+}
+
 void ActionAppMenu::CloseMenu() {
   if (menu_runner_) {
     menu_runner_->Cancel();
@@ -472,6 +496,7 @@ void ActionAppMenu::OnMenuClosed(views::MenuItemView* menu) {
   search_bar_ = nullptr;
   menu_width_lock_.RunAndReset();
   has_notification_header_ = false;
+  showing_search_results_ = false;
   action_to_execute_on_close_.reset();
   command_to_action_map_.clear();
   section_header_count_ = 0;
@@ -664,6 +689,7 @@ void ActionAppMenu::ShowSearchResults(
       focus_controller_ ? focus_controller_->PreserveSearchBarFocus()
                         : base::ScopedClosureRunner();
   ClearItemsBelowSearchBar();
+  showing_search_results_ = true;
   PopulateMenu(root_, results);
   root_->ChildrenChanged();
   old_search_results_.reset();
@@ -677,6 +703,7 @@ void ActionAppMenu::RestoreMenu(
       focus_controller_ ? focus_controller_->PreserveSearchBarFocus()
                         : base::ScopedClosureRunner();
   ClearItemsBelowSearchBar();
+  showing_search_results_ = false;
   PopulateItemsBelowSearchBar();
   menu_width_lock_.RunAndReset();
   root_->ChildrenChanged();
@@ -860,8 +887,8 @@ void ActionAppMenu::PopulateItemsBelowSearchBar() {
   actions::ActionItem* const app_menu_root = menu_manager_->GetAppMenuRoot();
   const auto& children = app_menu_root->GetChildren().children();
   for (size_t i = 0; i < children.size(); ++i) {
-    const auto display_type = children[i]->GetProperty(
-        AppMenuActionItem::kDisplayTypeKey);
+    const auto display_type =
+        children[i]->GetProperty(AppMenuActionItem::kDisplayTypeKey);
     if (display_type == AppMenuActionItem::DisplayType::kSearch) {
       PopulateMenu(root_, app_menu_root, i + 1);
       return;
@@ -900,7 +927,6 @@ views::MenuItemView* ActionAppMenu::AppendMenuItem(
       has_submenu ? views::MenuItemView::Type::kSubMenu
                   : (is_checkable ? views::MenuItemView::Type::kCheckbox
                                   : views::MenuItemView::Type::kNormal);
-
 
   views::MenuItemView* menu_item = parent_menu_item->AddMenuItemView(
       std::make_unique<AppMenuItemView>(parent_menu_item, command_id,
@@ -947,8 +973,14 @@ void ActionAppMenu::ConfigureMenuItem(views::MenuItemView* menu_item,
     AppMenuChipView::AttachTo(menu_item, *chip_text);
   }
 
+  const AppMenuActionItem::ItemHeight item_height =
+      showing_search_results_
+          ? (menu_item->secondary_title().empty()
+                 ? AppMenuActionItem::ItemHeight::kMedium
+                 : AppMenuActionItem::ItemHeight::kExpanded)
+          : child_base->GetProperty(AppMenuActionItem::kItemHeightKey);
   int target_item_height = 0;
-  switch (child_base->GetProperty(AppMenuActionItem::kItemHeightKey)) {
+  switch (item_height) {
     case AppMenuActionItem::ItemHeight::kCompact:
       target_item_height = provider->GetDistanceMetric(
           DISTANCE_ACTION_APP_MENU_FULL_ITEM_HEIGHT);
@@ -967,8 +999,15 @@ void ActionAppMenu::ConfigureMenuItem(views::MenuItemView* menu_item,
       break;
   }
 
-  const int content_height =
+  int content_height =
       std::max(default_icon_size, menu_item->GetIconPreferredSize().height());
+  if (!menu_item->secondary_title().empty()) {
+    // Two-line rows stack the title and secondary title in the label font.
+    if (const gfx::FontList* font_list =
+            GetLabelFontList(menu_item->GetCommand())) {
+      content_height = std::max(content_height, font_list->GetHeight() * 2);
+    }
+  }
 
   const int vertical_padding = (target_item_height - content_height) / 2;
 
@@ -979,15 +1018,22 @@ void ActionAppMenu::ConfigureMenuItem(views::MenuItemView* menu_item,
     const ui::ColorId container_color =
         child_base->GetProperty(AppMenuActionItem::kContainerColorKey);
 
-    views::MenuItemView::MenuItemBackground background(
-        container_color, top_radius, bottom_radius,
-        /*horizontal_margin=*/
-        provider->GetDistanceMetric(DISTANCE_ACTION_APP_MENU_CONTAINER_MARGIN));
-    const int padding = provider->GetDistanceMetric(
-        DISTANCE_ACTION_APP_MENU_CONTAINER_VERTICAL_PADDING);
-    background.top_padding = add_top_padding ? padding : 0;
-    background.bottom_padding = add_bottom_padding ? padding : 0;
-    menu_item->SetMenuItemBackground(background);
+    if (showing_search_results_) {
+      menu_item->SetMenuItemBackground(views::MenuItemView::MenuItemBackground(
+          container_color, /*top_radius=*/0, /*bottom_radius=*/0,
+          /*horizontal_margin=*/0));
+    } else {
+      views::MenuItemView::MenuItemBackground background(
+          container_color, top_radius, bottom_radius,
+          /*horizontal_margin=*/
+          provider->GetDistanceMetric(
+              DISTANCE_ACTION_APP_MENU_CONTAINER_MARGIN));
+      const int padding = provider->GetDistanceMetric(
+          DISTANCE_ACTION_APP_MENU_CONTAINER_VERTICAL_PADDING);
+      background.top_padding = add_top_padding ? padding : 0;
+      background.bottom_padding = add_bottom_padding ? padding : 0;
+      menu_item->SetMenuItemBackground(background);
+    }
 
     // Apply darker hover selection states matching section theme.
     menu_item->SetSelectedColorId(ui::kColorAppMenuRowBackgroundHovered);
@@ -1072,7 +1118,9 @@ void ActionAppMenu::PopulateHeader(views::MenuItemView* view_parent,
     header_menu_item->SetBorder(
         views::CreateEmptyBorder(ChromeLayoutProvider::Get()->GetInsetsMetric(
             INSETS_ACTION_APP_MENU_HEADER)));
-    if (section_header_count_++ > 0) {
+    // Card headers after the first get extra space above them to separate
+    // the card groups; search result headers keep the default margin.
+    if (!showing_search_results_ && section_header_count_++ > 0) {
       header_menu_item->set_top_margin(default_margin * 2);
     }
   }

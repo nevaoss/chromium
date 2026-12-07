@@ -2787,8 +2787,14 @@ void SkiaRenderer::DrawTextureQuad(const TextureDrawQuad* quad,
   const float targeted_hdr_headroom =
       quad->dynamic_range_limit.ComputeEffectiveHdrHeadroom(
           current_frame()->display_color_spaces.GetHdrHeadroom());
-  const bool needs_tone_map = gfx::ToneMapUtil::UseGlobalToneMapFilter(
-      src_color_space, hdr_metadata, targeted_hdr_headroom);
+  // When passing through HDR metadata, the system compositor tone maps the
+  // content using its metadata, so don't tone map it here.
+  const bool hdr_passthrough =
+      quad == current_frame()->hdr_passthrough_quad.get();
+  const bool needs_tone_map =
+      !hdr_passthrough &&
+      gfx::ToneMapUtil::UseGlobalToneMapFilter(src_color_space, hdr_metadata,
+                                               targeted_hdr_headroom);
 
   sk_sp<SkColorSpace> override_color_space;
   if (overlay_color_space) {
@@ -4157,6 +4163,14 @@ void SkiaRenderer::PrepareRenderPassOverlay(
   if (filter_bounds.IsEmpty()) {
     return;
   }
+
+  // When a RenderPassDrawQuad with a backdrop filter is promoted to an overlay
+  // (e.g., CABackdropLayer on macOS), the OS compositor applies the backdrop
+  // filter. Clear `backdrop_filter` and `backdrop_filter_bounds` so Skia does
+  // not redundantly execute a backdrop filter pass on the transparent overlay
+  // backing.
+  rpdq_params.backdrop_filter = nullptr;
+  rpdq_params.backdrop_filter_bounds.reset();
 
   SharedImageFormat si_format;
   gfx::ColorSpace color_space;

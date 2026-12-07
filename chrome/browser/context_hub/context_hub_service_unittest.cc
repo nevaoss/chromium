@@ -4,6 +4,7 @@
 
 #include "chrome/browser/context_hub/context_hub_service.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -38,6 +39,7 @@
 #include "chrome/browser/context_hub/features.h"
 #include "chrome/browser/context_hub/memory_bank/database_memory_bank.h"
 #include "chrome/browser/context_hub/memory_bank/in_memory_memory_bank.h"
+#include "chrome/browser/context_hub/memory_bank/memory_bank_entry.h"
 #include "chrome/browser/context_hub/prefs.h"
 #include "chrome/browser/context_hub/storage/context_hub_backend.h"
 #include "chrome/browser/context_hub/storage/context_hub_backend_impl.h"
@@ -344,7 +346,8 @@ class ContextHubServiceTest : public testing::Test {
             *captured_request = *request;
           }
           PostModelExecutionResult(std::move(callback), std::move(result));
-        });
+        })
+        .RetiresOnSaturation();
   }
 
   void ExpectModelExecution(
@@ -1969,6 +1972,14 @@ class ContextHubServiceEmbeddingsTest : public ContextHubServiceTest {
     }
   }
 
+  static MemoryBankEntry MakeImageEntry(
+      std::string tab_title = "",
+      const GURL& image_url = GURL("https://example.com/photo.png")) {
+    return MemoryBankEntry(MemoryBankType::kImage, GURL("https://example.com"),
+                           std::move(tab_title), /*selected_text=*/std::nullopt,
+                           image_url);
+  }
+
   // Saves `entry` and returns its ID.
   int64_t SaveEntry(
       MemoryBankEntry entry,
@@ -2109,6 +2120,94 @@ TEST_F(ContextHubServiceEmbeddingsTest,
   mock_embedder_.CompleteHeldJob(
       passage_embeddings::ComputeEmbeddingsStatus::kSuccess);
 
+  EXPECT_FALSE(store_embeddings_future_.IsReady());
+}
+
+TEST_F(ContextHubServiceEmbeddingsTest,
+       SaveImage_StoresMetadataPassageEmbedding) {
+  CreateDatabaseService();
+  EXPECT_CALL(mock_embedder_,
+              ComputePassagesEmbeddings(
+                  _, ElementsAre("Page Title My note Recipes food ramen"), _));
+
+  MemoryBankEntry entry = MakeImageEntry("  Page Title  ");
+  entry.note = "  My note\n";
+  entry.collection = " Recipes ";
+  entry.tags = {" food ", "   ", "ramen"};
+  const int64_t id = SaveEntry(std::move(entry));
+
+  EXPECT_EQ(std::make_tuple(id, size_t{1}), store_embeddings_future_.Take());
+}
+
+TEST_F(ContextHubServiceEmbeddingsTest,
+       SaveImage_EmptyTitleAndAnnotations_DoesNotStoreEmbedding) {
+  CreateDatabaseService();
+  EXPECT_CALL(mock_embedder_, ComputePassagesEmbeddings).Times(0);
+
+  MemoryBankEntry entry = MakeImageEntry("   ");
+  entry.note = " \t ";
+  entry.tags = {"  "};
+  SaveEntry(std::move(entry));
+
+  EXPECT_FALSE(store_embeddings_future_.IsReady());
+}
+
+TEST_F(ContextHubServiceEmbeddingsTest,
+       UpdateImageAnnotations_RecomputesEmbedding) {
+  CreateDatabaseService();
+  EXPECT_CALL(mock_embedder_,
+              ComputePassagesEmbeddings(_, ElementsAre("Page Title"), _));
+  const int64_t id = SaveEntry(MakeImageEntry("Page Title"));
+  EXPECT_EQ(std::make_tuple(id, size_t{1}), store_embeddings_future_.Take());
+
+  EXPECT_CALL(
+      mock_embedder_,
+      ComputePassagesEmbeddings(
+          _,
+          ElementsAre("Page Title System overview Design diagram architecture"),
+          _));
+  base::test::TestFuture<bool> update_future;
+  database_service_->UpdateMemoryBankEntryAnnotations(
+      id, /*tags=*/{"diagram", "architecture"}, /*note=*/"System overview",
+      /*collection=*/"Design", update_future.GetCallback());
+  ASSERT_TRUE(update_future.Get());
+
+  EXPECT_EQ(std::make_tuple(id, size_t{1}), store_embeddings_future_.Take());
+}
+
+TEST_F(ContextHubServiceEmbeddingsTest,
+       UpdateImageAnnotations_ClearedToEmpty_DropsInFlightEmbeddingJob) {
+  CreateDatabaseService();
+  EXPECT_CALL(mock_embedder_,
+              ComputePassagesEmbeddings(_, ElementsAre("Initial note"), _))
+      .WillOnce(mock_embedder_.HoldJob());
+  MemoryBankEntry entry = MakeImageEntry();
+  entry.note = "Initial note";
+  const int64_t id = SaveEntry(std::move(entry));
+
+  // Start an annotation update with non-empty text, then immediately clear all
+  // annotations so the resulting empty passage drops the in-flight embedding
+  // job without starting an intermediate embedding job.
+  EXPECT_CALL(mock_embedder_, ComputePassagesEmbeddings).Times(0);
+  base::test::TestFuture<bool> first_update_future;
+  database_service_->UpdateMemoryBankEntryAnnotations(
+      id, /*tags=*/{"tag"}, /*note=*/"Updated note",
+      /*collection=*/std::nullopt, first_update_future.GetCallback());
+  base::test::TestFuture<bool> clear_update_future;
+  database_service_->UpdateMemoryBankEntryAnnotations(
+      id, /*tags=*/{}, /*note=*/std::nullopt, /*collection=*/std::nullopt,
+      clear_update_future.GetCallback());
+  ASSERT_TRUE(first_update_future.Get());
+  ASSERT_TRUE(clear_update_future.Get());
+
+  // Ensure the second `GetMemoryBankEntriesByIds()` callback has run by
+  // executing another backend round-trip.
+  base::test::TestFuture<std::vector<MemoryBankEntry>> entries_future;
+  database_service_->GetEntriesByIds({id}, entries_future.GetCallback());
+  ASSERT_EQ(entries_future.Take().size(), 1u);
+
+  mock_embedder_.CompleteHeldJob(
+      passage_embeddings::ComputeEmbeddingsStatus::kSuccess);
   EXPECT_FALSE(store_embeddings_future_.IsReady());
 }
 #endif
@@ -2619,6 +2718,70 @@ TEST_F(ContextHubServiceTest,
   EXPECT_EQ(prefs->GetString(prefs::kContextHubAutoTabGroupsPreferences),
             kStored);
   EXPECT_EQ(service.GetEffectiveAutoTabGroupsPreferences(), kStored);
+}
+
+TEST_F(ContextHubServiceTest, GroupTabs_SendsRawUserCommandOnly) {
+  ASSERT_TRUE(
+      service_.SetAutoTabGroupsPreferences("- Keep shopping tabs together."));
+
+  optimization_guide::proto::ContextHubRequest captured_request;
+  ExpectModelExecution(CreateSingleGroupResponse("Work", {1, 2}),
+                       &captured_request);
+
+  std::vector<TabData> input_tabs = {
+      {1, "Tab 1", GURL("https://example1.com")},
+      {2, "Tab 2", GURL("https://example2.com")}};
+  base::test::TestFuture<std::vector<TabGroupEntry>, std::vector<TabData>,
+                         std::string>
+      future;
+  service_.GroupTabs(std::move(input_tabs), "  regroup  ",
+                     future.GetCallback<std::vector<TabGroupEntry>,
+                                        std::vector<TabData>, std::string>());
+  ASSERT_TRUE(future.Wait());
+
+  // Preferences never leak into the command; they travel in their own field.
+  EXPECT_EQ(captured_request.user_command(), "regroup");
+  EXPECT_EQ(captured_request.auto_tab_groups_preferences(),
+            "- Keep shopping tabs together.");
+  const std::vector<optimization_guide::proto::ChatHistoryTurn> history =
+      service_.GetTabGroupChatHistory();
+  ASSERT_FALSE(history.empty());
+  EXPECT_EQ(history[0].message_content(), "regroup");
+}
+
+TEST_F(ContextHubServiceTest, GroupTabs_SendsPreferencesOnlyWhenStored) {
+  // Nothing stored: the defaults are shown to the user but never sent.
+  optimization_guide::proto::ContextHubRequest first_request;
+  ExpectModelExecution(CreateSingleGroupResponse("Work", {1, 2}),
+                       &first_request);
+  base::test::TestFuture<std::vector<TabGroupEntry>, std::vector<TabData>,
+                         std::string>
+      first;
+  service_.GroupTabs({{1, "Tab 1", GURL("https://example1.com")},
+                      {2, "Tab 2", GURL("https://example2.com")}},
+                     "",
+                     first.GetCallback<std::vector<TabGroupEntry>,
+                                       std::vector<TabData>, std::string>());
+  ASSERT_TRUE(first.Wait());
+  EXPECT_FALSE(first_request.has_auto_tab_groups_preferences());
+
+  ASSERT_TRUE(
+      service_.SetAutoTabGroupsPreferences("- Keep groups to at most 5 tabs."));
+
+  optimization_guide::proto::ContextHubRequest second_request;
+  ExpectModelExecution(CreateSingleGroupResponse("Work", {1, 2}),
+                       &second_request);
+  base::test::TestFuture<std::vector<TabGroupEntry>, std::vector<TabData>,
+                         std::string>
+      second;
+  service_.GroupTabs({{1, "Tab 1", GURL("https://example1.com")},
+                      {2, "Tab 2", GURL("https://example2.com")}},
+                     "",
+                     second.GetCallback<std::vector<TabGroupEntry>,
+                                        std::vector<TabData>, std::string>());
+  ASSERT_TRUE(second.Wait());
+  EXPECT_EQ(second_request.auto_tab_groups_preferences(),
+            "- Keep groups to at most 5 tabs.");
 }
 
 TEST_F(ContextHubServiceTest, DeleteAllTabGroups) {

@@ -955,12 +955,7 @@ TEST_F(AppStartupParametersTest, RemoteActorURL_Success) {
   ASSERT_TRUE(params.remoteActorRequest.has_value());
   EXPECT_EQ(test_data.expectation.payload, params.remoteActorRequest->payload);
   EXPECT_EQ(test_data.expectation.nonce, params.remoteActorRequest->nonce);
-  EXPECT_EQ(test_data.expectation.request.gaia_id(),
-            params.remoteActorRequest->request.gaia_id());
-  EXPECT_EQ(test_data.expectation.request.domain(),
-            params.remoteActorRequest->request.domain());
-  EXPECT_EQ(test_data.expectation.request.task_id(),
-            params.remoteActorRequest->request.task_id());
+  EXPECT_FALSE(params.remoteActorRequest->request.has_value());
 }
 
 // Tests that a Remote Actor URL with a different scheme is also recognized when
@@ -982,8 +977,9 @@ TEST_F(AppStartupParametersTest, RemoteActorURL_DifferentScheme) {
   EXPECT_TRUE([params externalURL].is_empty());
   EXPECT_EQ(REMOTE_ACTOR_CREDENTIAL_SHARING, [params postOpeningAction]);
   ASSERT_TRUE(params.remoteActorRequest.has_value());
-  EXPECT_EQ(test_data.expectation.request.gaia_id(),
-            params.remoteActorRequest->request.gaia_id());
+  EXPECT_EQ(test_data.expectation.payload, params.remoteActorRequest->payload);
+  EXPECT_EQ(test_data.expectation.nonce, params.remoteActorRequest->nonce);
+  EXPECT_FALSE(params.remoteActorRequest->request.has_value());
 }
 
 // Tests that Remote Actor URLs are ignored when the feature flag is disabled.
@@ -1000,6 +996,25 @@ TEST_F(AppStartupParametersTest, RemoteActorURL_FeatureDisabled) {
 
   ChromeAppStartupParameters* params = [ChromeAppStartupParameters
       startupParametersWithURL:url
+             sourceApplication:@"com.google.gemini"
+               applicationMode:ApplicationModeForTabOpening::UNDETERMINED
+          forceApplicationMode:NO];
+
+  EXPECT_EQ(nil, params);
+}
+
+// Tests that Remote Actor URLs are ignored when only the Search feature flag is
+// enabled and the Gemini feature flag is disabled.
+TEST_F(AppStartupParametersTest, RemoteActorURL_OnlySearchFeatureEnabled) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures(
+      {password_manager::features::kRemoteActorCredentialSharingSearch},
+      {password_manager::features::kRemoteActorCredentialSharing});
+
+  RemoteActorTestData test_data = CreateRemoteActorTestData(@"chromium");
+
+  ChromeAppStartupParameters* params = [ChromeAppStartupParameters
+      startupParametersWithURL:test_data.url
              sourceApplication:@"com.google.gemini"
                applicationMode:ApplicationModeForTabOpening::UNDETERMINED
           forceApplicationMode:NO];
@@ -1036,9 +1051,9 @@ TEST_F(AppStartupParametersTest, RemoteActorURL_MissingPayloadOrNonce) {
   EXPECT_EQ(nil, params2);
 }
 
-// Tests that Remote Actor URLs with invalid or un-decryptable payload return
-// nil.
-TEST_F(AppStartupParametersTest, RemoteActorURL_InvalidPayload) {
+// Tests that Remote Actor URLs with an un-decryptable payload do not access the
+// Keychain synchronously during startup parameter parsing.
+TEST_F(AppStartupParametersTest, RemoteActorURL_DefersPayloadDecryption) {
   base::test::ScopedFeatureList scoped_feature_list;
   scoped_feature_list.InitAndEnableFeature(
       password_manager::features::kRemoteActorCredentialSharing);
@@ -1054,7 +1069,12 @@ TEST_F(AppStartupParametersTest, RemoteActorURL_InvalidPayload) {
                applicationMode:ApplicationModeForTabOpening::UNDETERMINED
           forceApplicationMode:NO];
 
-  EXPECT_EQ(nil, params);
+  ASSERT_TRUE(params);
+  EXPECT_EQ(REMOTE_ACTOR_CREDENTIAL_SHARING, [params postOpeningAction]);
+  ASSERT_TRUE(params.remoteActorRequest.has_value());
+  EXPECT_EQ("invalid_payload", params.remoteActorRequest->payload);
+  EXPECT_EQ("invalid_nonce", params.remoteActorRequest->nonce);
+  EXPECT_FALSE(params.remoteActorRequest->request.has_value());
 }
 
 // Tests that `SaveFieldTrialValuesForGroupApp()` sets
@@ -1094,6 +1114,28 @@ TEST_F(AppStartupParametersTest, SaveFieldTrialValues_RemoteActorDisabled) {
 
   NSDictionary* capabilities =
       [defaults dictionaryForKey:app_group::kChromeCapabilitiesPreference];
+  EXPECT_NSEQ(
+      nil,
+      capabilities
+          [app_group::kChromeSupportsRemoteActorCredentialSharingCapability]);
+}
+
+// Tests that `SaveFieldTrialValuesForGroupApp()` leaves
+// `kChromeSupportsRemoteActorCredentialSharingCapability` absent when only the
+// Search feature is enabled and the Gemini feature is disabled.
+TEST_F(AppStartupParametersTest,
+       SaveFieldTrialValues_RemoteActorOnlySearchFeatureEnabled) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures(
+      {password_manager::features::kRemoteActorCredentialSharingSearch},
+      {password_manager::features::kRemoteActorCredentialSharing});
+
+  SaveFieldTrialValuesForGroupApp();
+
+  NSUserDefaults* defaults = app_group::GetCommonGroupUserDefaults();
+  NSDictionary* capabilities =
+      [defaults dictionaryForKey:app_group::kChromeCapabilitiesPreference];
+  EXPECT_NE(nil, capabilities);
   EXPECT_NSEQ(
       nil,
       capabilities

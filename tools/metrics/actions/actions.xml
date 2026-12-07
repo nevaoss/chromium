@@ -760,6 +760,9 @@ should be able to be added at any place in this file.
       summary="For NewTabPageHomeButton feature. (obsolete)"/>
   <variant name="_NewTabPageThemeCustomization"
       summary="In product help for NewTabPage theme customization feature."/>
+  <variant name="_NewTabPageThemeCustomizationMagicStack"
+      summary="For NewTabPage theme customization promo card in the Magic
+               Stack."/>
   <variant name="_NewTabTip" summary="For NewTabTip feature."/>
   <variant name="_NotificationPermissionPromo"
       summary="For the OS notification permission prompt on Android."/>
@@ -9555,6 +9558,16 @@ should be able to be added at any place in this file.
   </description>
 </action>
 
+<action name="ContentSettings.NotificationsDialog.AllowClicked">
+  <owner>mek@chromium.org</owner>
+  <owner>pwa-team@google.com</owner>
+  <description>
+    The user clicked 'Allow' from the content settings notifications bubble to
+    request macOS system notification permission for the web app (which triggers
+    the OS permission prompt and opens macOS System Settings).
+  </description>
+</action>
+
 <action name="ContentSettings.NotificationsDialog.Closed">
   <owner>mek@chromium.org</owner>
   <owner>pwa-team@google.com</owner>
@@ -10441,6 +10454,28 @@ should be able to be added at any place in this file.
   <description>
     Recorded when the Lens region chip is shown in the Contextual Tasks
     composebox plate.
+  </description>
+</action>
+
+<action name="ContextualTasks.OnboardingTooltip.Accepted">
+  <owner>juanmojica@google.com</owner>
+  <owner>chrome-contextual-tasks-eng@google.com</owner>
+  <description>
+    Recorded when the user clicks the accept button of the contextual tasks
+    onboarding tooltip, which explains that the active tab is auto-suggested as
+    context. This is the only way to explicitly dismiss the tooltip.
+  </description>
+</action>
+
+<action name="ContextualTasks.OnboardingTooltip.Shown"
+    not_user_triggered="true">
+  <owner>juanmojica@google.com</owner>
+  <owner>chrome-contextual-tasks-eng@google.com</owner>
+  <description>
+    Recorded when the contextual tasks onboarding tooltip, which explains that
+    the active tab is auto-suggested as context, has been shown for at least the
+    impression delay, or when the user accepts it before the delay elapses.
+    Recorded at most once per time the tooltip is shown.
   </description>
 </action>
 
@@ -40389,6 +40424,44 @@ should be able to be added at any place in this file.
   </description>
 </action>
 
+<action name="TabGroups_SavedTabGroups_AppMenu_FocusGroup">
+  <owner>kunaldaftari@google.com</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>
+    User focused a tab group by choosing 'Focus group' from the tab group
+    submenu in the app menu.
+  </description>
+</action>
+
+<action name="TabGroups_SavedTabGroups_AppMenu_UnfocusGroup">
+  <owner>kunaldaftari@google.com</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>
+    User unfocused the focused tab group by choosing 'Unfocus group' from the
+    tab group submenu in the app menu.
+  </description>
+</action>
+
+<action name="TabGroups_SavedTabGroups_BookmarksBar_FocusGroup">
+  <owner>kunaldaftari@google.com</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>
+    User focused a tab group by choosing 'Focus group' from a saved tab group
+    context menu on the bookmarks bar (either the group button's context menu or
+    the Everything menu).
+  </description>
+</action>
+
+<action name="TabGroups_SavedTabGroups_BookmarksBar_UnfocusGroup">
+  <owner>kunaldaftari@google.com</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>
+    User unfocused the focused tab group by choosing 'Unfocus group' from a
+    saved tab group context menu on the bookmarks bar (either the group button's
+    context menu or the Everything menu).
+  </description>
+</action>
+
 <action name="TabGroups_SavedTabGroups_Closed">
   <owner>dljames@chromium.org</owner>
   <owner>top-chrome-desktop-ui@google.com</owner>
@@ -40528,6 +40601,24 @@ should be able to be added at any place in this file.
   </description>
 </action>
 
+<action name="TabGroups_SavedTabGroups_OrganizerPanel_FocusGroup">
+  <owner>kunaldaftari@google.com</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>
+    User focused a tab group by choosing 'Focus group' from a tab group context
+    menu in the organizer panel.
+  </description>
+</action>
+
+<action name="TabGroups_SavedTabGroups_OrganizerPanel_UnfocusGroup">
+  <owner>kunaldaftari@google.com</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>
+    User unfocused the focused tab group by choosing 'Unfocus group' from a tab
+    group context menu in the organizer panel.
+  </description>
+</action>
+
 <action name="TabGroups_SavedTabGroups_Pinned">
   <owner>dljames@chromium.org</owner>
   <owner>top-chrome-desktop-ui@google.com</owner>
@@ -40627,6 +40718,15 @@ should be able to be added at any place in this file.
   </description>
 </action>
 
+<action name="TabGroups_TabGroupBubble_FocusGroup">
+  <owner>kunaldaftari@google.com</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>
+    User focused a tab group by choosing 'Focus group' from the tab group editor
+    bubble (tab group header context menu).
+  </description>
+</action>
+
 <action name="TabGroups_TabGroupBubble_GroupSaved">
   <owner>dpenning@chromium.org</owner>
   <owner>top-chrome-desktop-ui@google.com</owner>
@@ -40671,6 +40771,15 @@ should be able to be added at any place in this file.
   </description>
 </action>
 
+<action name="TabGroups_TabGroupBubble_UnfocusGroup">
+  <owner>kunaldaftari@google.com</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>
+    User unfocused the focused tab group by choosing 'Unfocus group' from the
+    tab group editor bubble (tab group header context menu).
+  </description>
+</action>
+
 <action name="TabGroups_TabGroupBubble_Ungroup">
   <owner>dpenning@chromium.org</owner>
   <owner>top-chrome-desktop-ui@google.com</owner>
@@ -40695,6 +40804,24 @@ should be able to be added at any place in this file.
   <description>
     User clicked on the tab group header of a collapsed tab group to expand the
     group.
+  </description>
+</action>
+
+<action name="TabGroups_TabGroupHeader_UnfocusGroupButton">
+  <owner>kunaldaftari@google.com</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>
+    User clicked the unfocus button on the header of a focused tab group to exit
+    focus mode.
+  </description>
+</action>
+
+<action name="TabGroups_TabGroupHeader_UnfocusNonGroupTabsButton">
+  <owner>kunaldaftari@google.com</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>
+    User clicked the unfocus button on the header of a focused non-group
+    (ephemeral) tab group to exit focus mode and restore the loose tabs.
   </description>
 </action>
 
@@ -42600,24 +42727,6 @@ should be able to be added at any place in this file.
   <description>
     Recorded when the user uncollapses the vertical tab strip using the view
     menu on mac.
-  </description>
-</action>
-
-<action name="VerticalTabStripSegmentedControl.TabSearch.Pinned">
-  <owner>agale@google.com</owner>
-  <owner>top-chrome-desktop-ui@google.com</owner>
-  <description>
-    Recorded when the user pins the Tab Search button to the tabstrip from the
-    vertical tab strip segmented control context menu.
-  </description>
-</action>
-
-<action name="VerticalTabStripSegmentedControl.TabSearch.Unpinned">
-  <owner>agale@google.com</owner>
-  <owner>top-chrome-desktop-ui@google.com</owner>
-  <description>
-    Recorded when the user unpins the Tab Search button from the tabstrip from
-    the vertical tab strip segmented control context menu.
   </description>
 </action>
 

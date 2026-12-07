@@ -70,6 +70,7 @@ class ActionAppMenu : public views::MenuDelegate,
   void UpdateMenuItem(actions::BaseAction* action,
                       actions::BaseAction* target_parent_action,
                       actions::BaseAction* insert_after = nullptr) override;
+  void RebuildSubmenu(actions::ActionId submenu_id) override;
   void CloseMenu() override;
 
   // views::MenuDelegate:
@@ -234,6 +235,7 @@ class ActionAppMenu : public views::MenuDelegate,
 
   // The states associated with the populated app menu.
   bool has_notification_header_ = false;
+  bool showing_search_results_ = false;
   size_t section_header_count_ = 0;
 
   struct ActionExecutionParams {

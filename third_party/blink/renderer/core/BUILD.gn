@@ -742,15 +742,18 @@ group("generated_testing_idls") {
 blink_python_runner("make_core_generated_settings") {
   script = "../build/scripts/make_settings.py"
 
-  inputs = scripts_for_json5_files + [
-             "../build/scripts/make_settings.py",
-             "../build/scripts/templates/settings_base.cc.tmpl",
-             "../build/scripts/templates/settings_base.h.tmpl",
-             "frame/settings.json5",
-           ]
+  inputs =
+      scripts_for_json5_files + [
+        "../build/scripts/make_settings.py",
+        "../build/scripts/templates/settings_base.cc.tmpl",
+        "../build/scripts/templates/settings_base.h.tmpl",
+        "../build/scripts/templates/web_settings_impl_set_from_strings.cc.tmpl",
+        "frame/settings.json5",
+      ]
   outputs = [
     "$blink_core_output_dir/settings_base.cc",
     "$blink_core_output_dir/settings_base.h",
+    "$blink_core_output_dir/web_settings_impl_set_from_strings.cc",
   ]
 
   args = [
@@ -1715,11 +1718,23 @@ group("unit_tests_data") {
 
     # Used by core/css/ift_custom_font_data_test.cc.
     "//third_party/blink/renderer/platform/testing/data/04.1.ift_gk",
+    "//third_party/blink/renderer/platform/testing/data/04.2.ift_gk",
     "//third_party/blink/renderer/platform/testing/data/08.1.ift_gk",
-    "//third_party/blink/renderer/platform/testing/data/0C.ift_tk",
+    "//third_party/blink/renderer/platform/testing/data/08.2.ift_gk",
+    "//third_party/blink/renderer/platform/testing/data/0C.1.ift_gk",
+    "//third_party/blink/renderer/platform/testing/data/0C.2.ift_gk",
     "//third_party/blink/renderer/platform/testing/data/0G.ift_tk",
     "//third_party/blink/renderer/platform/testing/data/0K.ift_tk",
     "//third_party/blink/renderer/platform/testing/data/0O.ift_tk",
+    "//third_party/blink/renderer/platform/testing/data/0S.ift_tk",
+    "//third_party/blink/renderer/platform/testing/data/10.ift_tk",
+    "//third_party/blink/renderer/platform/testing/data/14.ift_tk",
+    "//third_party/blink/renderer/platform/testing/data/18.ift_tk",
+    "//third_party/blink/renderer/platform/testing/data/1C.ift_tk",
+    "//third_party/blink/renderer/platform/testing/data/1G.ift_tk",
+    "//third_party/blink/renderer/platform/testing/data/1K.ift_tk",
+    "//third_party/blink/renderer/platform/testing/data/1O.ift_tk",
+    "//third_party/blink/renderer/platform/testing/data/1S.ift_tk",
     "//third_party/blink/renderer/platform/testing/data/roboto-ift.ttf",
     "//third_party/blink/web_tests/svg/animations/path-animation.svg",
     "//third_party/blink/web_tests/svg/stroke/zero-length-path-linecap-rendering.svg",

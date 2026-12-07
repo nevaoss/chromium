@@ -1525,6 +1525,17 @@ _CONFIG = [
     },
     {
         'paths': [
+            'third_party/blink/common/manifest/',
+        ],
+        'allowed': [
+            'base::CompareCase',
+            'base::StartsWith',
+            'net::IsValidTopLevelMimeType',
+            'net::ParseMimeTypeWithoutParameter',
+        ],
+    },
+    {
+        'paths': [
             'third_party/blink/public/common/safe_url_pattern.h',
             'third_party/blink/public/common/safe_url_pattern_mojom_traits.h',
         ],
@@ -3147,7 +3158,7 @@ _CONFIG = [
         'allowed': [
             'rust::(Str(ing)?|Box|Vec)',
             'xml_ffi::.*',
-            'base::(StringViewToRustSlice|RustStrToStringView)',
+            'base::(SpanToRustSlice|StringViewToRustSlice|RustStrToStringView)',
             're2::StringPiece',
         ],
     },
@@ -3203,9 +3214,8 @@ _CONFIG = [
     {
         'paths': [
             'third_party/blink/common/use_counter/webdx_feature_maps.cc',
-            'third_party/blink/public/common/use_counter/webdx_feature_maps.h',
         ],
-        'allowed': ['base::NoDestructor', 'base::flat_map'],
+        'allowed': ['base::MakeFixedFlatMap'],
     },
     {
         'paths': [

@@ -983,6 +983,8 @@ source_set("unit_tests") {
       "//chrome/browser/ui/hats:test_support",
       "//components/enterprise/common/proto:connectors_proto",
       "//components/enterprise/connectors/core",
+      "//components/enterprise/isolated_mode",
+      "//components/enterprise/isolated_mode:test_support",
       "//components/enterprise/obfuscation/core:enterprise_obfuscation",
       "//components/history/content/browser",
       "//components/history/core/browser",
@@ -1094,6 +1096,7 @@ source_set("unit_tests") {
       "//chrome/browser/sync",
       "//chrome/browser/ui/tabs:test_support",
       "//chrome/browser/ui/toasts",
+      "//chrome/browser/ui/toasts:test_support",
       "//testing/gmock",
     ]
   }
@@ -1431,6 +1434,7 @@ source_set("browser_tests") {
       "//chrome/browser/ui/exclusive_access:test_support",
       "//chrome/browser/ui/hats",
       "//chrome/browser/ui/hats:test_support",
+      "//chrome/browser/ui/toasts:test_support",
       "//chrome/browser/ui/views/page_info",
       "//chrome/common:constants",
       "//chrome/test:test_support",

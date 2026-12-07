@@ -59,9 +59,9 @@
 #include "content/public/browser/manifest_icon_downloader.h"
 #include "content/public/common/content_features.h"
 #include "mojo/public/cpp/bindings/struct_ptr.h"
-#include "net/base/mime_util.h"
 #include "net/http/http_util.h"
 #include "third_party/blink/public/common/manifest/manifest.h"
+#include "third_party/blink/public/common/manifest/manifest_util.h"
 #include "third_party/blink/public/mojom/manifest/manifest.mojom.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "third_party/skia/include/core/SkColor.h"
@@ -327,10 +327,7 @@ void PopulateFileHandlerInfoFromManifest(
 
     for (const auto& it : manifest_file_handler.accept) {
       std::string mime_type = base::UTF16ToUTF8(it.first);
-      std::string top_level_mime_type;
-      if (!net::ParseMimeTypeWithoutParameter(mime_type, &top_level_mime_type,
-                                              nullptr) ||
-          !net::IsValidTopLevelMimeType(top_level_mime_type)) {
+      if (!blink::IsValidFileHandlerMimeType(mime_type)) {
         continue;
       }
       apps::FileHandler::AcceptEntry web_app_accept_entry;
@@ -664,7 +661,9 @@ void SetWebAppManifestFields(const WebAppInstallInfo& web_app_info,
   // WebApp.
   CHECK_EQ(web_app_info.manifest_id(), web_app.manifest_id());
 
-  CHECK(!web_app_info.title.empty(), base::NotFatalUntil::M162);
+  // TODO(crbug.com/579501075): CHECK-exclusion: Convert to a CHECK once we are
+  // confident it won't be triggered.
+  DCHECK(!web_app_info.title.empty());
   web_app.SetName(base::UTF16ToUTF8(web_app_info.title.value()));
 
   const GURL& start_url = web_app_info.start_url();

@@ -261,9 +261,10 @@ export class ToolbarAppElement extends AppElementBase {
   private iconTable_: IconTable;
   private isPageInitialized_: boolean = false;
   private hasReadState_ = false;
-  // Set when the browser's first ToolbarState (the ToolbarUIService.bind()
-  // answer) arrives, and reset when this element is disconnected. Reactive
-  // because the template derives the location bar's waitForState from it.
+  // Set when the browser's first ToolbarState (the
+  // ToolbarUIService.getInitialState() answer) arrives, and reset when this
+  // element is disconnected. Reactive because the template derives the location
+  // bar's waitForState from it.
   protected accessor hasReceivedToolbarState_: boolean = false;
   private initializeSessionId_: number = 0;
   private resizeObserver_?: ResizeObserver;
@@ -787,6 +788,17 @@ export class ToolbarAppElement extends AppElementBase {
   }
 
   /**
+   * Like getAvailableWidth(), but uses the toolbar's fractional width, rather
+   * than its `clientWidth`, which is rounded to an integer. Useful for
+   * controls that size themselves to fill the available width, as using the
+   * rounded value may leave them up to a pixel narrower or wider than they
+   * should be.
+   */
+  getExactAvailableWidth(): number {
+    return window.innerWidth - this.getBoundingClientRect().width;
+  }
+
+  /**
    * Resizes / shows / hides responsive controls based on available space in the
    * toolbar. Returns true if all controls were successfully laid out; returns
    * false if `failOnOverflow` is true and any control overflowed.
@@ -981,13 +993,11 @@ export class ToolbarAppElement extends AppElementBase {
       return;
     }
 
-    if (e.dataTransfer.types.includes('text/uri-list')) {
-      // A type can be present with empty data, e.g. setData(type, '').
-      const url =
-          e.dataTransfer.getData('text/uri-list').split('\n')[0]?.trim();
-      if (url) {
-        this.browserProxy_.toolbarUIHandler.onToolbarDropUrl(url);
-      }
+    // A type can be present with empty data, e.g. setData(type, ''). Fall
+    // through to the other types then, like the native toolbar.
+    if (e.dataTransfer.types.includes('text/uri-list') &&
+        e.dataTransfer.getData('text/uri-list')) {
+      this.browserProxy_.toolbarUIHandler.onToolbarDropUrl();
     } else if (e.dataTransfer.types.includes('Files')) {
       this.browserProxy_.toolbarUIHandler.onToolbarDropFile(
           {x: e.clientX, y: e.clientY});

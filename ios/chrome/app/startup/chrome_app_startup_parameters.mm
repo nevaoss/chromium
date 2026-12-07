@@ -364,12 +364,13 @@ TabOpeningPostOpeningAction XCallbackPoaToPostOpeningAction(
                                              completeURL:(NSURL*)completeURL
                                     forceApplicationMode:
                                         (BOOL)forceApplicationMode {
-  if (!password_manager::features::RemoteActorCredentialSharingEnabled()) {
+  if (!password_manager::features::
+          RemoteActorCredentialSharingGeminiEnabled()) {
     return nil;
   }
 
   std::optional<RemoteActorRequest> request =
-      ParseRemoteActorRequestFromURL(net::GURLWithNSURL(completeURL));
+      ExtractRemoteActorRequestFromURL(net::GURLWithNSURL(completeURL));
   if (!request.has_value()) {
     return nil;
   }
@@ -546,6 +547,7 @@ TabOpeningPostOpeningAction XCallbackPoaToPostOpeningAction(
   ExtensionAction action = ACTION_NO_ACTION;
   ChromeAppStartupParameters* params = nil;
 
+  // LINT.IfChange
   if ([command
           isEqualToString:base::SysUTF8ToNSString(
                               app_group::kChromeAppGroupVoiceSearchCommand)]) {
@@ -758,6 +760,7 @@ TabOpeningPostOpeningAction XCallbackPoaToPostOpeningAction(
     [params setPostOpeningAction:SEARCH_PASSWORDS];
     action = ACTION_NO_ACTION;
   }
+  // LINT.ThenChange(//ios/chrome/app/task_request_for_xcallback_url_context.mm)
 
   // LINT.IfChange
   // TODO(crbug.com/462018636): This code will be soon migrated to

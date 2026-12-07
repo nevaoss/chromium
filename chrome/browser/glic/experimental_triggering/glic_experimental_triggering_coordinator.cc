@@ -4,11 +4,16 @@
 
 #include "chrome/browser/glic/experimental_triggering/glic_experimental_triggering_coordinator.h"
 
+#include <functional>
+#include <map>
 #include <memory>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include "base/atomic_sequence_num.h"
 #include "base/check.h"
@@ -17,12 +22,13 @@
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
 #include "base/logging.h"
+#include "base/metrics/histogram_functions.h"
 #include "base/strings/strcat.h"
-#include "base/strings/string_number_conversions.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/time/time.h"
 #include "base/timer/timer.h"
 #include "base/types/expected.h"
+#include "build/build_config.h"
 #include "chrome/browser/actor/actor_actions_runner.h"
 #include "chrome/browser/actor/actor_keyed_service.h"
 #include "chrome/browser/actor/actor_proto_conversion.h"
@@ -33,6 +39,7 @@
 #include "chrome/browser/glic/experimental_triggering/glic_experimental_triggering_converters.h"
 #include "chrome/browser/glic/experimental_triggering/glic_experimental_triggering_manager.h"
 #include "chrome/browser/glic/experimental_triggering/glic_experimental_triggering_metrics.h"
+#include "chrome/browser/glic/experimental_triggering/glic_experimental_triggering_types.h"
 #include "chrome/browser/glic/host/glic.mojom.h"
 #include "chrome/browser/glic/public/features.h"
 #include "chrome/browser/glic/public/glic_api_metrics.h"
@@ -52,6 +59,7 @@
 #include "components/actor/core/actor_features.h"
 #include "components/actor/core/task_source_info.h"
 #include "components/actor/public/mojom/actor_types.mojom.h"
+#include "components/sharing_message/proto/glic_experimental_triggering.pb.h"
 #include "components/sync_device_info/device_info.h"
 #include "components/tabs/public/tab_interface.h"
 #include "mojo/public/cpp/bindings/pending_receiver.h"
@@ -176,7 +184,8 @@ ExperimentalTriggeringResponse CreateResponseMessage(
     std::optional<TaskUpdate::DataType> data_type,
     const std::string& message,
     const TaskMetadata* request_task_metadata,
-    int64_t sender_sequence_number) {
+    int64_t sender_sequence_number,
+    std::map<std::string, std::string> task_update_metadata) {
   if (data_type == TaskUpdate::DataType::kErrorMessage) {
     DLOG(WARNING) << message;
   }
@@ -186,8 +195,50 @@ ExperimentalTriggeringResponse CreateResponseMessage(
   task_update.state = state;
   task_update.data_type = data_type;
   task_update.data = message;
+  task_update.metadata = std::move(task_update_metadata);
   response.task_update = std::move(task_update);
   return response;
+}
+
+ExperimentalTriggeringResponse CreateResponseMessage(
+    const std::string& context_id,
+    TaskUpdate::State state,
+    std::optional<TaskUpdate::DataType> data_type,
+    const std::string& message,
+    const TaskMetadata* request_task_metadata,
+    int64_t sender_sequence_number) {
+  return CreateResponseMessage(context_id, state, data_type, message,
+                               request_task_metadata, sender_sequence_number,
+                               /*task_update_metadata=*/{});
+}
+
+void RejectProtoMessage(
+    const std::string& context_id,
+    const components_sharing_message::GlicExperimentalTriggering& proto,
+    ScopedIncomingMessageResultLogger& result_logger,
+    GlicExperimentalTriggeringIncomingMessageResult result,
+    const std::string& error_message,
+    GlicExperimentalTriggeringResponseCallback response_callback,
+    std::map<std::string, std::string> task_update_metadata) {
+  result_logger.set_result(result);
+  std::optional<TaskMetadata> request_metadata = ProtoToTaskMetadata(proto);
+  std::move(response_callback)
+      .Run(CreateResponseMessage(
+          context_id, TaskUpdate::State::kFailed,
+          TaskUpdate::DataType::kErrorMessage, error_message,
+          request_metadata.has_value() ? &*request_metadata : nullptr,
+          /*sender_sequence_number=*/0, std::move(task_update_metadata)));
+}
+
+void RejectProtoMessage(
+    const std::string& context_id,
+    const components_sharing_message::GlicExperimentalTriggering& proto,
+    ScopedIncomingMessageResultLogger& result_logger,
+    GlicExperimentalTriggeringIncomingMessageResult result,
+    const std::string& error_message,
+    GlicExperimentalTriggeringResponseCallback response_callback) {
+  RejectProtoMessage(context_id, proto, result_logger, result, error_message,
+                     std::move(response_callback), /*task_update_metadata=*/{});
 }
 
 // Builds a device opt-in response for synchronous request replies.
@@ -298,6 +349,22 @@ GlicExperimentalTriggeringExecutionOutcome GlicInvokeErrorToOutcome(
   }
 }
 
+bool IsChromeDiagnosticMetadataKey(std::string_view key) {
+  static_assert(kMetadataTimeToPanelOpenMsKey.starts_with("t_to_"));
+  static_assert(kMetadataTimeToClientConnectedMsKey.starts_with("t_to_"));
+  static_assert(kMetadataTimeToFirstResponseMsKey.starts_with("t_to_"));
+  static_assert(kMetadataTimeToTerminalMsKey.starts_with("t_to_"));
+  return key == kMetadataChromeErrorCodeKey ||
+         key == kMetadataChromeInvokeDiagnosticsKey ||
+         key == kMetadataPanelOpenedKey || key == kMetadataClientConnectedKey ||
+         key.starts_with("t_to_");
+}
+
+bool CanActOnWeb(GlicKeyedService& glic_service) {
+  return glic_service.HasActorPolicyChecker() &&
+         glic_service.actor_policy_checker().CanActOnWeb();
+}
+
 }  // namespace
 
 // Handles every request for one context id, and owns the session that those
@@ -330,9 +397,11 @@ class ExperimentalTriggeringUpdatesHandler
       Profile* profile,
       const std::string& context_id,
       InvokeWithAutoSubmitPasskey passkey,
+      InvokeErrorDiagnosticsPasskey error_diagnostics_passkey,
       base::WeakPtr<GlicExperimentalTriggeringCoordinator> coordinator)
       : context_id_(context_id),
         passkey_(std::move(passkey)),
+        error_diagnostics_passkey_(std::move(error_diagnostics_passkey)),
         coordinator_(std::move(coordinator)),
         receiver_(this),
         metric_reporter_(profile) {}
@@ -346,7 +415,8 @@ class ExperimentalTriggeringUpdatesHandler
             TaskUpdate::State::kFailed, TaskUpdate::DataType::kErrorMessage,
             GlicExperimentalTriggeringExecutionOutcome::
                 kDestroyedBeforeCompletion,
-            "Experimental triggering handler destroyed before completion.");
+            "Experimental triggering handler destroyed before completion.",
+            BuildChromeErrorMetadata(kErrorCodeGlicDestroyedBeforeCompletion));
       } else if (!outcome_recorded_) {
         RecordOutcome(GlicExperimentalTriggeringExecutionOutcome::
                           kDestroyedBeforeCompletion);
@@ -534,15 +604,21 @@ class ExperimentalTriggeringUpdatesHandler
                 features::kGlicStructuredYieldMetadata) &&
             update->metadata.has_value()) {
           for (auto& [key, val] : *update->metadata) {
-            metadata[key] = std::move(val);
+            if (!IsChromeDiagnosticMetadataKey(key)) {
+              metadata[key] = std::move(val);
+            }
           }
         }
         if (!first_response_received_ && is_actuation_started_) {
           first_response_received_ = true;
           CancelReconnectGrace();
+          const base::TimeTicks now = base::TimeTicks::Now();
+          if (!time_to_first_response_.has_value()) {
+            time_to_first_response_ = now - task_start_time_;
+          }
           metric_reporter_.RecordMediumTimes(
               "ExperimentalTriggering.Latency.ToFirstResponse",
-              base::TimeTicks::Now() - turn_start_time_);
+              now - turn_start_time_);
         }
         switch (update->type) {
           case mojom::ExperimentalTriggeringUpdateType::kWorklog:
@@ -650,8 +726,6 @@ class ExperimentalTriggeringUpdatesHandler
     return false;
 #endif
   }
-
- private:
   void SubscribeForTriggeringUpdates(base::WeakPtr<GlicInstance> instance) {
     instance_ = std::move(instance);
     if (!instance_ || receiver_.is_bound()) {
@@ -696,6 +770,37 @@ class ExperimentalTriggeringUpdatesHandler
         "Failed to register experimental triggering updates handler.");
   }
 
+  std::map<std::string, std::string> WithActuationDiagnosticMetadata(
+      std::map<std::string, std::string> metadata) const {
+    if (!is_actuation_started_) {
+      return metadata;
+    }
+    metadata.insert_or_assign(std::string(kMetadataPanelOpenedKey),
+                              panel_opened_ ? "1" : "0");
+    metadata.insert_or_assign(std::string(kMetadataClientConnectedKey),
+                              client_connected_ ? "1" : "0");
+    if (time_to_panel_open_.has_value()) {
+      metadata.insert_or_assign(std::string(kMetadataTimeToPanelOpenMsKey),
+                                FormatMetadataDurationMs(*time_to_panel_open_));
+    }
+    if (time_to_client_connected_.has_value()) {
+      metadata.insert_or_assign(
+          std::string(kMetadataTimeToClientConnectedMsKey),
+          FormatMetadataDurationMs(*time_to_client_connected_));
+    }
+    if (time_to_first_response_.has_value()) {
+      metadata.insert_or_assign(
+          std::string(kMetadataTimeToFirstResponseMsKey),
+          FormatMetadataDurationMs(*time_to_first_response_));
+    }
+    if (!task_start_time_.is_null()) {
+      metadata.insert_or_assign(
+          std::string(kMetadataTimeToTerminalMsKey),
+          FormatMetadataDurationMs(base::TimeTicks::Now() - task_start_time_));
+    }
+    return metadata;
+  }
+
   // Sends the terminal update for the current turn, then ends the session.
   // COMPLETE, STOPPED and FAILED are terminal: after one, the task is over for
   // the server too, and nothing more arrives for it. So Chrome must not keep
@@ -726,7 +831,7 @@ class ExperimentalTriggeringUpdatesHandler
     CleanupAsync();
     // Send last: the update callback may end this session synchronously.
     SendTaskUpdateMessage(state, data_type, std::move(data),
-                          std::move(metadata));
+                          WithActuationDiagnosticMetadata(std::move(metadata)));
   }
 
   // Stops the work that this handler started and that may still be running:
@@ -754,9 +859,10 @@ class ExperimentalTriggeringUpdatesHandler
     }
     panel_opened_ = true;
     if (is_actuation_started_) {
+      const base::TimeDelta elapsed = base::TimeTicks::Now() - task_start_time_;
+      time_to_panel_open_ = elapsed;
       metric_reporter_.RecordMediumTimes(
-          "ExperimentalTriggering.Latency.ToSidePanelOpened",
-          base::TimeTicks::Now() - task_start_time_);
+          "ExperimentalTriggering.Latency.ToSidePanelOpened", elapsed);
     }
   }
 
@@ -764,9 +870,11 @@ class ExperimentalTriggeringUpdatesHandler
     if (!client_connected_) {
       client_connected_ = true;
       if (is_actuation_started_) {
+        const base::TimeDelta elapsed =
+            base::TimeTicks::Now() - task_start_time_;
+        time_to_client_connected_ = elapsed;
         metric_reporter_.RecordMediumTimes(
-            "ExperimentalTriggering.Latency.ToClientConnected",
-            base::TimeTicks::Now() - task_start_time_);
+            "ExperimentalTriggering.Latency.ToClientConnected", elapsed);
       }
     }
     SubscribeForTriggeringUpdates(std::move(instance));
@@ -774,7 +882,9 @@ class ExperimentalTriggeringUpdatesHandler
 
   void OnInvokeSuccess(int invoke_id) { pending_invoke_ids_.erase(invoke_id); }
 
-  void OnInvokeError(int invoke_id, GlicInvokeError error) {
+  void OnInvokeError(int invoke_id,
+                     GlicInvokeError error,
+                     std::string diagnostic_info) {
     pending_invoke_ids_.erase(invoke_id);
     if (error == GlicInvokeError::kSuperseded) {
       // Handlers are shared per context id, so a continuation or reconnect
@@ -793,7 +903,8 @@ class ExperimentalTriggeringUpdatesHandler
                            TaskUpdate::DataType::kErrorMessage,
                            GlicInvokeErrorToOutcome(error, client_connected_),
                            base::StrCat({"Glic invocation failed: ",
-                                         GlicInvokeErrorToString(error)}));
+                                         GlicInvokeErrorToString(error)}),
+                           BuildInvokeErrorMetadata(error, diagnostic_info));
       return;
     }
     DLOG(WARNING) << "Glic invocation failed with error: "
@@ -802,7 +913,8 @@ class ExperimentalTriggeringUpdatesHandler
                          TaskUpdate::DataType::kErrorMessage,
                          GlicInvokeErrorToOutcome(error, client_connected_),
                          base::StrCat({"Glic invocation failed: ",
-                                       GlicInvokeErrorToString(error)}));
+                                       GlicInvokeErrorToString(error)}),
+                         BuildInvokeErrorMetadata(error, diagnostic_info));
   }
 
   void OnDisconnect() {
@@ -866,9 +978,10 @@ class ExperimentalTriggeringUpdatesHandler
     options.on_success =
         base::BindOnce(&ExperimentalTriggeringUpdatesHandler::OnInvokeSuccess,
                        weak_ptr_factory_.GetWeakPtr(), invoke_id);
-    options.on_error =
+    options.SetOnErrorWithDiagnostics(
+        error_diagnostics_passkey_,
         base::BindOnce(&ExperimentalTriggeringUpdatesHandler::OnInvokeError,
-                       weak_ptr_factory_.GetWeakPtr(), invoke_id);
+                       weak_ptr_factory_.GetWeakPtr(), invoke_id));
 
     GlicInvokeWithAutoSubmitOptions auto_submit_options;
 #if BUILDFLAG(IS_ANDROID)
@@ -953,11 +1066,12 @@ class ExperimentalTriggeringUpdatesHandler
 
   void FailClientDisconnected() {
     CancelReconnectGrace();
-    HandleTerminalUpdate(TaskUpdate::State::kFailed,
-                         TaskUpdate::DataType::kErrorMessage,
-                         GlicExperimentalTriggeringExecutionOutcome::
-                             kClientDisconnectedBeforeResponse,
-                         "Client disconnected unexpectedly.");
+    HandleTerminalUpdate(
+        TaskUpdate::State::kFailed, TaskUpdate::DataType::kErrorMessage,
+        GlicExperimentalTriggeringExecutionOutcome::
+            kClientDisconnectedBeforeResponse,
+        "Client disconnected unexpectedly.",
+        BuildChromeErrorMetadata(kErrorCodeGlicClientDisconnected));
   }
 
   // The prepared target tab closed while waiting for the reloaded guest to
@@ -969,7 +1083,7 @@ class ExperimentalTriggeringUpdatesHandler
         TaskUpdate::State::kFailed, TaskUpdate::DataType::kErrorMessage,
         GlicExperimentalTriggeringExecutionOutcome::kInvokeErrorTabClosed,
         "Target tab closed before completion.",
-        {{"chrome_error_code", "GLIC_TAB_CLOSED"}});
+        BuildChromeErrorMetadata(kErrorCodeGlicTabClosed));
   }
 
   void CleanupAsync() {
@@ -1052,7 +1166,8 @@ class ExperimentalTriggeringUpdatesHandler
           TaskUpdate::DataType::kErrorMessage,
           "User is not opted in to experimental triggering.",
           request.task_metadata.has_value() ? &*request.task_metadata : nullptr,
-          sequence_generator_.GetNext());
+          sequence_generator_.GetNext(),
+          BuildUnavailableTriggeringMetadata(glic_service->enabling()));
     }
 
     // Mirrors the guard in ProcessExecuteActionsRequest. Handlers are shared
@@ -1098,14 +1213,22 @@ class ExperimentalTriggeringUpdatesHandler
               "No browser window found for current profile.",
               request.task_metadata.has_value() ? &*request.task_metadata
                                                 : nullptr,
-              sequence_generator_.GetNext());
+              sequence_generator_.GetNext(),
+              BuildChromeErrorMetadata(kErrorCodeEtNoBrowserWindow));
         }
       }
     }
 
     GlicInvokeOptions options =
         CreateInvokeOptions(request, browser_window, prepared_tab);
-    if (!is_continuation || task_start_time_.is_null()) {
+    if (!is_continuation && pending_invoke_ids_.empty()) {
+      panel_opened_ = false;
+      client_connected_ = false;
+      time_to_panel_open_.reset();
+      time_to_client_connected_.reset();
+      time_to_first_response_.reset();
+      task_start_time_ = base::TimeTicks::Now();
+    } else if (task_start_time_.is_null()) {
       task_start_time_ = base::TimeTicks::Now();
     }
     CancelReconnectGrace();
@@ -1398,14 +1521,15 @@ class ExperimentalTriggeringUpdatesHandler
           context_id_, TaskUpdate::State::kFailed,
           TaskUpdate::DataType::kErrorMessage,
           "Failed to stop task due to missing glic instance.", request_metadata,
-          sequence_generator_.GetNext());
+          sequence_generator_.GetNext(), WithActuationDiagnosticMetadata({}));
     } else {
       instance_->GetActorTaskManager()->CancelTask();
       result_logger.set_result(
           GlicExperimentalTriggeringIncomingMessageResult::kSuccess);
       response = CreateResponseMessage(context_id_, TaskUpdate::State::kStopped,
                                        std::nullopt, "", request_metadata,
-                                       sequence_generator_.GetNext());
+                                       sequence_generator_.GetNext(),
+                                       WithActuationDiagnosticMetadata({}));
     }
 
     // If task is not yet started by glic session or is in a pending state,
@@ -1467,7 +1591,8 @@ class ExperimentalTriggeringUpdatesHandler
           context_id_, TaskUpdate::State::kFailed,
           TaskUpdate::DataType::kErrorMessage,
           "User is not opted in to experimental triggering.", task_metadata,
-          sequence_generator_.GetNext());
+          sequence_generator_.GetNext(),
+          BuildUnavailableTriggeringMetadata(glic_service->enabling()));
     }
 
     if (actions_runner_ || instance_) {
@@ -1498,15 +1623,15 @@ class ExperimentalTriggeringUpdatesHandler
     // with a URL allowlist leaves CanActOnWeb() true precisely so that
     // per-URL evaluation gets to make the decision. A profile without a policy
     // checker has no actor service backing it, so it cannot act either.
-    if (!glic_service->HasActorPolicyChecker() ||
-        !glic_service->actor_policy_checker().CanActOnWeb()) {
+    if (!CanActOnWeb(*glic_service)) {
       result_logger.set_result(
           GlicExperimentalTriggeringIncomingMessageResult::kCannotActOnWeb);
       return CreateResponseMessage(
           context_id_, TaskUpdate::State::kFailed,
           TaskUpdate::DataType::kErrorMessage,
           "Acting on the web is not allowed for this profile.", task_metadata,
-          sequence_generator_.GetNext());
+          sequence_generator_.GetNext(),
+          BuildChromeErrorMetadata(kErrorCodeEtCannotActOnWeb));
     }
 
     actor::TaskSourceInfo source_info(actor::TaskSourceInfo::Client::kGlic,
@@ -1772,8 +1897,10 @@ class ExperimentalTriggeringUpdatesHandler
       update_callback_.Run(std::move(response));
     }
   }
+
   std::string context_id_;
   InvokeWithAutoSubmitPasskey passkey_;
+  InvokeErrorDiagnosticsPasskey error_diagnostics_passkey_;
   base::WeakPtr<GlicExperimentalTriggeringCoordinator> coordinator_;
   base::WeakPtr<GlicInstance> instance_;
   base::CallbackListSubscription actuating_subscription_;
@@ -1809,11 +1936,35 @@ class ExperimentalTriggeringUpdatesHandler
   int next_invoke_id_ = 0;
   base::TimeTicks task_start_time_;
   base::TimeTicks turn_start_time_;
+  std::optional<base::TimeDelta> time_to_panel_open_;
+  std::optional<base::TimeDelta> time_to_client_connected_;
+  std::optional<base::TimeDelta> time_to_first_response_;
 
   GlicMetricReporter metric_reporter_;
 
   base::WeakPtrFactory<ExperimentalTriggeringUpdatesHandler> weak_ptr_factory_{
       this};
+};
+
+struct GlicExperimentalTriggeringCoordinator::PendingMessageData {
+  components_sharing_message::GlicExperimentalTriggering proto;
+  ScopedIncomingMessageResultLogger result_logger;
+  GlicExperimentalTriggeringUpdateCallback update_callback;
+  GlicExperimentalTriggeringResponseCallback response_callback;
+  base::TimeTicks queued_time = base::TimeTicks::Now();
+
+  PendingMessageData(
+      components_sharing_message::GlicExperimentalTriggering proto,
+      ScopedIncomingMessageResultLogger result_logger,
+      GlicExperimentalTriggeringUpdateCallback update_callback,
+      GlicExperimentalTriggeringResponseCallback response_callback)
+      : proto(std::move(proto)),
+        result_logger(std::move(result_logger)),
+        update_callback(std::move(update_callback)),
+        response_callback(std::move(response_callback)) {}
+  PendingMessageData(PendingMessageData&&) = default;
+  PendingMessageData& operator=(PendingMessageData&&) = default;
+  ~PendingMessageData() = default;
 };
 
 GlicExperimentalTriggeringCoordinator::GlicExperimentalTriggeringCoordinator(
@@ -1823,7 +1974,12 @@ GlicExperimentalTriggeringCoordinator::GlicExperimentalTriggeringCoordinator(
 }
 
 GlicExperimentalTriggeringCoordinator::
-    ~GlicExperimentalTriggeringCoordinator() = default;
+    ~GlicExperimentalTriggeringCoordinator() {
+  CancelAllPendingMessages();
+  // Clear handlers before `weak_ptr_factory_` is destroyed so their destructors
+  // can still access `coordinator_` to remove pending tasks.
+  context_id_to_updates_handler_map_.clear();
+}
 
 BrowserWindowInterface*
 GlicExperimentalTriggeringCoordinator::GetBrowserWindow() const {
@@ -1855,42 +2011,37 @@ bool GlicExperimentalTriggeringCoordinator::IsChromeInBackground() const {
 #endif
 }
 
-std::optional<ExperimentalTriggeringResponse>
-GlicExperimentalTriggeringCoordinator::OnProtoMessage(
+void GlicExperimentalTriggeringCoordinator::OnProtoMessage(
     const std::string& context_id,
     const components_sharing_message::GlicExperimentalTriggering& proto,
     ScopedIncomingMessageResultLogger result_logger,
     GlicExperimentalTriggeringUpdateCallback update_callback,
-    tabs::TabInterface* prepared_tab) {
+    GlicExperimentalTriggeringResponseCallback response_callback) {
   actor::ActorKeyedService* actor_service =
       actor::ActorKeyedService::Get(profile_);
   LogGlicExperimentalTriggeringProto(
       actor_service, "GlicExperimentalTriggering", context_id, proto);
 
-  if (!HasUpdatesHandler(context_id)) {
-    GlicMetricReporter reporter(profile_);
-    MaybeRecordInitialSharingMessageDeliveryLatency(reporter, proto);
-  }
-
-  auto request_metadata = ProtoToTaskMetadata(proto);
-  const TaskMetadata* request_metadata_ptr =
-      request_metadata.has_value() ? &*request_metadata : nullptr;
-
   GlicKeyedService* glic_service =
       GlicKeyedServiceFactory::GetGlicKeyedService(profile_, /*create=*/false);
-  auto local_version =
+  std::optional<int> local_version =
       glic_service ? glic_service->enabling().GetExperimentalTriggeringVersion()
                    : std::nullopt;
   if (proto.has_glic_experimental_triggering_version() &&
       (!local_version.has_value() ||
        proto.glic_experimental_triggering_version() > *local_version)) {
-    result_logger.set_result(GlicExperimentalTriggeringIncomingMessageResult::
-                                 kVersionMismatchOrUnavailable);
-    return CreateResponseMessage(context_id, TaskUpdate::State::kFailed,
-                                 TaskUpdate::DataType::kErrorMessage,
-                                 "Rejected: version mismatch or unavailable.",
-                                 request_metadata_ptr,
-                                 /*sender_sequence_number=*/0);
+    std::map<std::string, std::string> metadata;
+    if (!local_version.has_value() && glic_service &&
+        proto.glic_experimental_triggering_version() <=
+            GlicEnabling::kExperimentalTriggeringProtocolVersion) {
+      metadata = BuildUnavailableTriggeringMetadata(glic_service->enabling());
+    }
+    RejectProtoMessage(context_id, proto, result_logger,
+                       GlicExperimentalTriggeringIncomingMessageResult::
+                           kVersionMismatchOrUnavailable,
+                       "Rejected: version mismatch or unavailable.",
+                       std::move(response_callback), std::move(metadata));
+    return;
   }
 
   const bool has_valid_request =
@@ -1899,21 +2050,177 @@ GlicExperimentalTriggeringCoordinator::OnProtoMessage(
           components_sharing_message::GlicExperimentalTriggering::
               ExperimentalTriggeringRequest::PAYLOAD_NOT_SET;
   if (!has_valid_request && !proto.has_task_metadata_updated()) {
-    result_logger.set_result(
-        GlicExperimentalTriggeringIncomingMessageResult::kMissingPayload);
-    return CreateResponseMessage(
-        context_id, TaskUpdate::State::kFailed,
-        TaskUpdate::DataType::kErrorMessage,
-        "Received GlicExperimentalTriggering message with no request payload.",
-        request_metadata_ptr,
-        /*sender_sequence_number=*/0);
+    RejectProtoMessage(
+        context_id, proto, result_logger,
+        GlicExperimentalTriggeringIncomingMessageResult::kMissingPayload,
+        "Received GlicExperimentalTriggering message with no request "
+        "payload.",
+        std::move(response_callback));
+    return;
   }
 
+  if (!HasUpdatesHandler(context_id) &&
+      !pending_messages_.contains(context_id)) {
+    GlicMetricReporter reporter(profile_);
+    MaybeRecordInitialSharingMessageDeliveryLatency(reporter, proto);
+  }
+
+#if BUILDFLAG(IS_ANDROID)
+  if (base::FeatureList::IsEnabled(features::kGlicBackgroundTriggering)) {
+    if (proto.has_request() && proto.request().has_stop_actuation_request()) {
+      if (actor_service) {
+        actor_service->RemovePendingTask(context_id);
+      }
+      FailPendingMessages(
+          context_id, TakePendingMessages(context_id),
+          GlicExperimentalTriggeringIncomingMessageResult::kNoBrowserWindow,
+          "Glic.ExperimentalTriggering.Android.BackgroundSetupLatency."
+          "Cancelled",
+          "Message cancelled by stop actuation request.");
+    } else if (auto it = pending_messages_.find(context_id);
+               it != pending_messages_.end()) {
+      it->second.emplace_back(proto, std::move(result_logger),
+                              std::move(update_callback),
+                              std::move(response_callback));
+      return;
+    } else if (!HasUpdatesHandler(context_id) && proto.has_request() &&
+               proto.request().has_trigger_actuation_request() &&
+               actor_service && glic_service &&
+               glic_service->enabling().GetExperimentalTriggeringState() ==
+                   syncer::DeviceInfo::GlicExperimentalTriggeringState::
+                       kReady) {
+      if (!actor_service_observation_.IsObserving()) {
+        actor_service_observation_.Observe(actor_service);
+      }
+      pending_messages_[context_id].emplace_back(
+          proto, std::move(result_logger), std::move(update_callback),
+          std::move(response_callback));
+      actor_service->AddPendingTask(context_id);
+      return;
+    }
+  }
+#endif  // BUILDFLAG(IS_ANDROID)
+
+  std::move(response_callback)
+      .Run(ProcessValidatedProtoMessage(
+          context_id, proto, std::move(result_logger),
+          std::move(update_callback), /*prepared_tab=*/nullptr));
+}
+
+std::optional<ExperimentalTriggeringResponse>
+GlicExperimentalTriggeringCoordinator::ProcessValidatedProtoMessage(
+    const std::string& context_id,
+    const components_sharing_message::GlicExperimentalTriggering& proto,
+    ScopedIncomingMessageResultLogger result_logger,
+    GlicExperimentalTriggeringUpdateCallback update_callback,
+    tabs::TabInterface* prepared_tab) {
   ExperimentalTriggeringRequest domain_request = ProtoToRequest(proto);
   domain_request.context_id = context_id;
 
   return OnRequest(context_id, domain_request, std::move(result_logger),
                    std::move(update_callback), prepared_tab);
+}
+
+void GlicExperimentalTriggeringCoordinator::OnBackgroundTabPrepared(
+    tabs::TabInterface* tab,
+    const std::string& context_id) {
+  std::vector<PendingMessageData> messages = TakePendingMessages(context_id);
+  base::WeakPtr<GlicExperimentalTriggeringCoordinator> weak_this =
+      weak_ptr_factory_.GetWeakPtr();
+  base::WeakPtr<tabs::TabInterface> weak_tab =
+      tab ? tab->GetWeakPtr() : nullptr;
+  for (PendingMessageData& message_data : messages) {
+    if (!weak_this) {
+      return;
+    }
+    // Justification: Experimental triggering background setup latency is
+    // profile-scoped and recorded outside a GlicInstance session.
+    base::UmaHistogramMediumTimes(
+        "Glic.ExperimentalTriggering.Android.BackgroundSetupLatency.Success",
+        base::TimeTicks::Now() - message_data.queued_time);
+    const bool is_trigger =
+        message_data.proto.has_request() &&
+        message_data.proto.request().has_trigger_actuation_request();
+    std::move(message_data.response_callback)
+        .Run(ProcessValidatedProtoMessage(
+            context_id, message_data.proto,
+            std::move(message_data.result_logger),
+            std::move(message_data.update_callback),
+            is_trigger ? weak_tab.get() : nullptr));
+  }
+}
+
+void GlicExperimentalTriggeringCoordinator::OnBackgroundSetupFailed(
+    const std::string& context_id) {
+  std::vector<PendingMessageData> messages = TakePendingMessages(context_id);
+  if (messages.empty()) {
+    return;
+  }
+  if (actor::ActorKeyedService* actor_service =
+          actor::ActorKeyedService::Get(profile_)) {
+    actor_service->RemovePendingTask(context_id);
+  }
+  FailPendingMessages(
+      context_id, std::move(messages),
+      GlicExperimentalTriggeringIncomingMessageResult::kNoBrowserWindow,
+      "Glic.ExperimentalTriggering.Android.BackgroundSetupLatency.Failed",
+      "Background setup failed.");
+}
+
+std::vector<GlicExperimentalTriggeringCoordinator::PendingMessageData>
+GlicExperimentalTriggeringCoordinator::TakePendingMessages(
+    const std::string& context_id) {
+  auto it = pending_messages_.find(context_id);
+  if (it == pending_messages_.end()) {
+    return {};
+  }
+  std::vector<PendingMessageData> messages = std::move(it->second);
+  pending_messages_.erase(it);
+  if (pending_messages_.empty()) {
+    actor_service_observation_.Reset();
+  }
+  return messages;
+}
+
+void GlicExperimentalTriggeringCoordinator::FailPendingMessages(
+    const std::string& context_id,
+    std::vector<PendingMessageData> messages,
+    GlicExperimentalTriggeringIncomingMessageResult result,
+    std::string_view latency_histogram_name,
+    const std::string& error_message) {
+  for (PendingMessageData& message_data : messages) {
+    // Justification: Experimental triggering background setup latency is
+    // profile-scoped and recorded outside a GlicInstance session.
+    base::UmaHistogramMediumTimes(
+        latency_histogram_name,
+        base::TimeTicks::Now() - message_data.queued_time);
+    RejectProtoMessage(context_id, message_data.proto,
+                       message_data.result_logger, result, error_message,
+                       std::move(message_data.response_callback));
+  }
+}
+
+void GlicExperimentalTriggeringCoordinator::CancelAllPendingMessages() {
+  if (pending_messages_.empty()) {
+    return;
+  }
+  actor::ActorKeyedService* actor_service =
+      actor::ActorKeyedService::Get(profile_);
+  std::map<std::string, std::vector<PendingMessageData>, std::less<>>
+      pending_messages = std::move(pending_messages_);
+  pending_messages_.clear();
+  actor_service_observation_.Reset();
+  for (auto& [context_id, messages] : pending_messages) {
+    if (actor_service) {
+      actor_service->RemovePendingTask(context_id);
+    }
+    FailPendingMessages(
+        context_id, std::move(messages),
+        GlicExperimentalTriggeringIncomingMessageResult::
+            kCoordinatorUnavailable,
+        "Glic.ExperimentalTriggering.Android.BackgroundSetupLatency.Shutdown",
+        "Message cancelled: Coordinator being destroyed.");
+  }
 }
 
 std::optional<ExperimentalTriggeringResponse>
@@ -1934,6 +2241,7 @@ GlicExperimentalTriggeringCoordinator::OnRequest(
                      std::make_unique<ExperimentalTriggeringUpdatesHandler>(
                          profile_, context_id,
                          InvokeWithAutoSubmitPasskeyProvider::GetPassKey(),
+                         InvokeErrorDiagnosticsPasskeyProvider::GetPassKey(),
                          weak_ptr_factory_.GetWeakPtr()))
             .first->second.get();
   }

@@ -62,8 +62,7 @@ class NodeRemovalScope {
 Patch* Patch::Prepare(ContainerNode* scope,
                       const AtomicString& marker_name,
                       HTMLTemplateElement* template_element) {
-  if (!RuntimeEnabledFeatures::DocumentPatchingEnabled() ||
-      marker_name.IsNull()) {
+  if (marker_name.IsNull()) {
     return nullptr;
   }
 
@@ -92,10 +91,14 @@ Patch* Patch::Prepare(ContainerNode* scope,
       scope = scope->GetDocument().documentElement();
     }
 
-    DEFINE_STATIC_LOCAL(AtomicString, kNamePseudoAttr, ("name"));
-    DEFINE_STATIC_LOCAL(AtomicString, kMarkerTarget, ("marker"));
-    DEFINE_STATIC_LOCAL(AtomicString, kStartTarget, ("start"));
-    DEFINE_STATIC_LOCAL(AtomicString, kEndTarget, ("end"));
+    DEFINE_STATIC_LOCAL(AtomicString, kNamePseudoAttr,
+                        (AtomicString::FromLiteral<"name">()));
+    DEFINE_STATIC_LOCAL(AtomicString, kMarkerTarget,
+                        (AtomicString::FromLiteral<"marker">()));
+    DEFINE_STATIC_LOCAL(AtomicString, kStartTarget,
+                        (AtomicString::FromLiteral<"start">()));
+    DEFINE_STATIC_LOCAL(AtomicString, kEndTarget,
+                        (AtomicString::FromLiteral<"end">()));
 
     for (Node& descendant : NodeTraversal::DescendantsOf(*scope)) {
       auto* processing_instruction =
@@ -197,8 +200,6 @@ Patch::Patch(base::PassKey<Patch> key,
 }
 
 void Patch::Finalize(HTMLTemplateElement* template_element) {
-  CHECK(RuntimeEnabledFeatures::DocumentPatchingEnabled());
-
   if (ContainerNode* start_parent = start_marker_->parentNode()) {
     start_parent->ParserRemoveChild(*start_marker_);
   }

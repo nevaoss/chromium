@@ -199,6 +199,10 @@ IN_PROC_BROWSER_TEST_F(SettingsTest, DefaultBrowser) {
 }
 #endif
 
+IN_PROC_BROWSER_TEST_F(SettingsTest, DeviceTabVisibilityPage) {
+  RunTest("settings/device_tab_visibility_page_test.js", "mocha.run()");
+}
+
 IN_PROC_BROWSER_TEST_F(SettingsTest, DoNotTrackToggle) {
   RunTest("settings/do_not_track_toggle_test.js", "mocha.run()");
 }
@@ -1740,10 +1744,27 @@ IN_PROC_BROWSER_TEST_F(SettingsGeolocationPageTest, GeolocationPage) {
           "runMochaSuite('GeolocationPage')");
 }
 
-class JavascriptOptimizerPageTest : public SettingsBrowserTest {};
+class JavascriptOptimizerPageTest : public SettingsBrowserTest {
+ public:
+  JavascriptOptimizerPageTest() {
+    scoped_feature_list_.InitAndDisableFeature(
+        content_settings::features::kBlockV8OptimizerOnUnfamiliarSites);
+  }
+
+ private:
+  base::test::ScopedFeatureList scoped_feature_list_;
+};
 
 IN_PROC_BROWSER_TEST_F(JavascriptOptimizerPageTest, JavascriptOptimizerPage) {
   RunTest("settings/v8_page_test.js", "runMochaSuite('V8Page')");
+}
+
+// TODO(crbug.com/570186404): Remove once kBlockV8OptimizerOnUnfamiliarSites is
+// removed.
+IN_PROC_BROWSER_TEST_F(JavascriptOptimizerPageTest,
+                       BlockOnUnfamiliarSitesFeatureEnabled) {
+  RunTest("settings/v8_page_test.js",
+          "runMochaSuite('V8Page_BlockOnUnfamiliarSitesFeatureEnabled')");
 }
 
 using SettingsRouteTest = SettingsBrowserTest;
@@ -2020,6 +2041,10 @@ IN_PROC_BROWSER_TEST_F(YourSavedInfoTest, CollapsibleAutofillSettingsCard) {
 
 IN_PROC_BROWSER_TEST_F(YourSavedInfoTest, AutofillPage) {
   RunTest("settings/autofill_page_test.js", "mocha.run()");
+}
+
+IN_PROC_BROWSER_TEST_F(YourSavedInfoTest, AutofillPageV2) {
+  RunTest("settings/autofill_page_v2_test.js", "mocha.run()");
 }
 
 // TODO(crbug.com/545478765): Flaky on Windows.

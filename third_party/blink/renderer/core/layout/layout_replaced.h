@@ -116,6 +116,8 @@ class CORE_EXPORT LayoutReplaced : public LayoutBox {
   // content box.
   bool ClipsToContentBox() const;
 
+  virtual PhysicalRect ComputeContentsVisualOverflow() const;
+
  protected:
   virtual bool ShouldApplyObjectViewBox() const {
     NOT_DESTROYED();
@@ -173,11 +175,7 @@ class CORE_EXPORT LayoutReplaced : public LayoutBox {
   // ImageResourceObserver
   gfx::Size ComputeSpeculativeDecodeSize() const override;
 
-  virtual PhysicalRect ComputeContentsVisualOverflow() const;
-
  private:
-  PhysicalRect ComputeSelfVisualOverflow() const;
-
   // Computes a rect, relative to the element's content's natural size, that
   // should be used as the content source when rendering this element. This
   // value is used as the input for object-fit/object-position during painting.
