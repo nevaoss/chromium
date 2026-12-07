@@ -23,6 +23,9 @@ inline constexpr char kDrawViewBoundsRects[] = "draw-view-bounds-rects";
 // Captures stack traces on View construction to provide better debug info.
 inline constexpr char kViewStackTraces[] = "view-stack-traces";
 
+// Demo for clang-tidy header diagnostics. Do not merge.
+inline constexpr const char* kViewSwitchesTidyDemo = 0;
+
 }  // namespace views::switches
 
 #endif  // UI_VIEWS_VIEWS_SWITCHES_H_
