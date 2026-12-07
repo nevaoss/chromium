@@ -111,7 +111,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: nevaoss/ci
-          ref: main
+          ref: infra/NEVA-11613/include-not-analyzed
           persist-credentials: false
 
       - name: Run clang-tidy script
