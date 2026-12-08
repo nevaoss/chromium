@@ -26,7 +26,7 @@ Issue: NEVA-11578
  1 file changed, 4 insertions(+), 2 deletions(-)
 
 diff --git a/src/trace_processor/importers/proto/BUILD.gn b/src/trace_processor/importers/proto/BUILD.gn
-index 5fadd27f9a..78fc107fcd 100644
+index 5fadd27f9a384ca4f6550c22c20bb9f3a5fcec0e..d661e657cd22c9d1d854e008c96483d1d8483694 100644
 --- a/src/trace_processor/importers/proto/BUILD.gn
 +++ b/src/trace_processor/importers/proto/BUILD.gn
 @@ -296,6 +296,10 @@ source_set("proto_to_args_parser") {
@@ -40,7 +40,14 @@ index 5fadd27f9a..78fc107fcd 100644
  }
  
  source_set("proto_importer_module") {
-@@ -329,8 +333,6 @@ source_set("packet_sequence_state_generation_hdr") {
+@@ -326,11 +330,13 @@ source_set("packet_sequence_state_generation_hdr") {
+     "track_event_sequence_state.h",
+     "track_event_thread_descriptor.h",
+   ]
++  public_deps = [
++    "../../../../protos/perfetto/trace:non_minimal_zero",
++    "../../../../protos/perfetto/trace/track_event:zero",
++  ]
    deps = [
      "../../../../gn:default_deps",
      "../../../../include/perfetto/ext/base",
@@ -49,6 +56,3 @@ index 5fadd27f9a..78fc107fcd 100644
      "../../containers",
      "../../types",
      "../../util:interned_message_view",
--- 
-2.34.1
-
