@@ -1,15 +1,16 @@
 name: copy-statuses
 
-# Copies the build and test statuses of one PR head (e.g. an adaptation PR)
-# to another PR head with the same tree (e.g. its upgrade PR), so that a
-# rebase merge does not force every Jenkins job to run again.
+# Copies the build and test statuses of one PR head (e.g. an adaptation PR),
+# or of a commit given by SHA, to another PR head with the same tree (e.g.
+# its upgrade PR), so that a rebase merge does not force every Jenkins job to
+# run again.
 # See nevaoss/ci tools/copy-statuses.py for the rules.
 
 on:
   workflow_dispatch:
     inputs:
-      SourcePullRequest:
-        description: "Source Pull Request number (verified, e.g. the adaptation PR)"
+      Source:
+        description: "Source Pull Request number (e.g. the adaptation PR) or source commit SHA (7 to 40 hex digits)"
         required: true
         type: string
       TargetPullRequest:
@@ -32,16 +33,26 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Validate PR numbers
+      - name: Validate inputs
+        id: source
         shell: bash
         env:
-          SOURCE_PR: ${{ inputs.SourcePullRequest }}
+          SOURCE: ${{ inputs.Source }}
           TARGET_PR: ${{ inputs.TargetPullRequest }}
         run: |
           set -euo pipefail
 
-          if [[ ! "${SOURCE_PR}" =~ ^[0-9]+$ || ! "${TARGET_PR}" =~ ^[0-9]+$ ]]; then
-            echo "::error::Wrong input in the Pull Request fields"
+          # Tell by length, since a short SHA can be all decimal digits.
+          if [[ "${SOURCE}" =~ ^[0-9]{1,6}$ ]]; then
+            echo "source-pr=${SOURCE}" >> "${GITHUB_OUTPUT}"
+          elif [[ "${SOURCE}" =~ ^[0-9a-fA-F]{7,40}$ ]]; then
+            echo "source-sha=${SOURCE}" >> "${GITHUB_OUTPUT}"
+          else
+            echo "::error::Wrong input in the Source field"
+            exit 1
+          fi
+          if [[ ! "${TARGET_PR}" =~ ^[0-9]+$ ]]; then
+            echo "::error::Wrong input in the Target Pull Request field"
             exit 1
           fi
 
@@ -52,10 +63,11 @@ jobs:
           ref: main
           persist-credentials: false
 
-      - name: Copy statuses from the source PR head
+      - name: Copy statuses from the source
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_PR: ${{ inputs.SourcePullRequest }}
+          SOURCE_PR: ${{ steps.source.outputs.source-pr }}
+          SOURCE_SHA: ${{ steps.source.outputs.source-sha }}
           TARGET_PR: ${{ inputs.TargetPullRequest }}
         run: python3 ./tools/copy-statuses.py
