@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-import {getFaviconUrl, isFaviconUrl} from '//resources/js/icon.js';
+import {getFaviconUrl, isFaviconUrl, resolveSchemeRelativeUrl} from '//resources/js/icon.js';
 import {loadTimeData} from '//resources/js/load_time_data.js';
 import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
 import type {PropertyValues} from '//resources/lit/v3_0/lit.rollup.js';
@@ -32,20 +32,20 @@ const NON_FAVICON_MATCH_TYPES: Set<string> = new Set([
 // "chrome/browser/ui/webui/searchbox/searchbox_handler.cc".
 const THEMED_ICONS: Set<string> = new Set([
   '//resources/cr_components/searchbox/icons/calendar.svg',
-  '//resources/cr_components/searchbox/icons/drive_docs.svg',
-  '//resources/cr_components/searchbox/icons/drive_folder.svg',
-  '//resources/cr_components/searchbox/icons/drive_form.svg',
-  '//resources/cr_components/searchbox/icons/drive_image.svg',
+  '//resources/cr_components/searchbox/icons/drive_docs_custom.svg',
+  '//resources/cr_components/searchbox/icons/drive_folder_custom.svg',
+  '//resources/cr_components/searchbox/icons/drive_form_custom.svg',
+  '//resources/cr_components/searchbox/icons/drive_image_custom.svg',
   '//resources/cr_components/searchbox/icons/drive_logo.svg',
-  '//resources/cr_components/searchbox/icons/drive_pdf.svg',
-  '//resources/cr_components/searchbox/icons/drive_sheets.svg',
-  '//resources/cr_components/searchbox/icons/drive_slides.svg',
-  '//resources/cr_components/searchbox/icons/drive_video.svg',
+  '//resources/cr_components/searchbox/icons/drive_pdf_custom.svg',
+  '//resources/cr_components/searchbox/icons/drive_sheets_custom.svg',
+  '//resources/cr_components/searchbox/icons/drive_slides_custom.svg',
+  '//resources/cr_components/searchbox/icons/drive_video_custom.svg',
   '//resources/cr_components/searchbox/icons/google_agentspace_logo.svg',
   '//resources/cr_components/searchbox/icons/google_agentspace_logo_25.svg',
   '//resources/cr_components/searchbox/icons/google_g.svg',
   '//resources/cr_components/searchbox/icons/google_g_gradient.svg',
-  '//resources/cr_components/searchbox/icons/note.svg',
+  '//resources/cr_components/searchbox/icons/note_custom.svg',
   '//resources/cr_components/searchbox/icons/sites.svg',
 ]);
 
@@ -354,13 +354,31 @@ export class SearchboxIconElement extends CrLitElement {
     return `${this.faviconImage_} 1x, ${url2x.toString()} 2x`;
   }
 
+  /**
+   * Returns true if this icon should display the DSE icon (rather than a page
+   * favicon, navigation match favicon, or fallback icon).
+   */
+  private shouldShowDseIcon_(): boolean {
+    // Only the searchbox input displays the DSE icon, not dropdown suggestion
+    // rows or keyword mode.
+    if (!this.inSearchbox || this.inKeywordMode) {
+      return false;
+    }
+
+    // Display the DSE icon for empty input (no match selected and not focused
+    // on an existing page URL), or when typing/selecting a search query.
+    return (!this.match && !this.pageUrl) ||
+        (!!this.match && this.match.isSearchType);
+  }
+
   private computeFaviconImage_(): string {
     if (this.inSearchbox && this.inKeywordMode) {
       return '';
     }
 
     if (this.match && !this.match.isSearchType) {
-      if (THEMED_ICONS.has(this.match.iconPath)) {
+      if (THEMED_ICONS.has(this.match.iconPath) ||
+          THEMED_ICONS.has(this.match.iconPath.replace('_old.svg', '.svg'))) {
         return this.match.iconPath;
       }
 
@@ -383,7 +401,9 @@ export class SearchboxIconElement extends CrLitElement {
       return this.computeFaviconUrl_(/* scaleFactor= */ 1);
     }
 
-    if (THEMED_ICONS.has(this.defaultIcon) ||
+    if ((this.shouldShowDseIcon_() &&
+         (THEMED_ICONS.has(this.defaultIcon) ||
+          THEMED_ICONS.has(this.defaultIcon.replace('_old.svg', '.svg')))) ||
         (this.inSearchbox && isFaviconUrl(this.defaultIcon))) {
       // Colored icons (Google G, DSE favicons) must render as an <img>; a CSS
       // mask would strip their colors.
@@ -404,19 +424,32 @@ export class SearchboxIconElement extends CrLitElement {
   }
 
   private computeMaskImage_(): string {
+    return `url(${resolveSchemeRelativeUrl(this.computeMaskImageUrl_())})`;
+  }
+
+  private computeMaskImageUrl_(): string {
     // In keyword mode, show the custom keyword vector icon if present,
     // otherwise fall back to search_cr23.svg in the searchbox.
     if (this.inSearchbox && this.inKeywordMode) {
       if (this.defaultIcon) {
-        return `url(${this.defaultIcon})`;
+        return this.defaultIcon;
       }
-      return 'url(//resources/cr_components/searchbox/icons/search_cr23.svg)';
+      return '//resources/cr_components/searchbox/icons/search_cr23.svg';
     }
 
     // Lens searchboxes should always have the Google G in the searchbox.
     if (this.isLensSearchbox_ && this.inSearchbox) {
-      return `url(${this.defaultIcon})`;
+      return this.defaultIcon;
     }
+
+    // In dark mode WebUI Omnibox with Google as the DSE, display the
+    // monochrome Google G icon instead of the search loupe icon.
+    if (this.shouldShowDseIcon_() &&
+        this.defaultIcon ===
+            '//resources/cr_components/searchbox/icons/google_g_cr23.svg') {
+      return this.defaultIcon;
+    }
+
     // Enterprise search aggregator people, top-chrome searchbox (WebUI
     // Omnibox), and suggestions whose secondary text isn't placed below the
     // primary text should show icon even in searchbox.
@@ -425,22 +458,24 @@ export class SearchboxIconElement extends CrLitElement {
              SecondaryTextPlacement.kBelowPrimaryText ||
          this.match.isEnterpriseSearchAggregatorPeopleType ||
          this.isTopChromeSearchbox_ || !this.inSearchbox)) {
-      return `url(${this.match.iconPath})`;
+      if (this.match.iconPath) {
+        return this.match.iconPath;
+      }
     }
 
     if (this.inSearchbox) {
       // When focused on an unedited webpage URL without an active match,
       // fall back to the generic globe icon (page_cr23.svg).
       if (this.isTopChromeSearchbox_ && this.pageUrl && !this.match) {
-        return 'url(//resources/cr_components/searchbox/icons/page_cr23.svg)';
+        return '//resources/cr_components/searchbox/icons/page_cr23.svg';
       }
       // A non-Google DSE favicon can't be drawn as a mask, so fall back to the
       // search loupe while it loads or if it fails to load.
       if (isFaviconUrl(this.defaultIcon)) {
-        return 'url(//resources/cr_components/searchbox/icons/search_cr23.svg)';
+        return '//resources/cr_components/searchbox/icons/search_cr23.svg';
       }
     }
-    return `url(${this.defaultIcon})`;
+    return this.defaultIcon;
   }
 
   // Controls whether the favicon image should be rendered instead of the mask

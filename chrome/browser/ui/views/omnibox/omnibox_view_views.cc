@@ -121,8 +121,8 @@
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/base/models/image_model.h"
+#include "ui/base/mojom/window_open_disposition.mojom-shared.h"
 #include "ui/base/ui_base_features.h"
-#include "ui/base/window_open_disposition.h"
 #include "ui/compositor/layer.h"
 #include "ui/display/screen.h"
 #include "ui/events/event.h"
@@ -451,6 +451,7 @@ void OmniboxViewViews::Update() {
     // If the text is unchanged, we still need to re-emphasize the text, as the
     // security state may be different from before the Update.
     EmphasizeURLComponents();
+    InstallPlaceholderText();
   }
 }
 
@@ -803,6 +804,7 @@ bool OmniboxViewViews::HandOffContextMenuToWebUI(
     select_all_on_mouse_release_ = false;
     is_mouse_pressed_ = false;
     filter_drag_events_for_unelision_ = false;
+    ElideAfterPress();
     if (GetWidget() && GetWidget()->GetRootView()) {
       GetWidget()->GetRootView()->SetMouseAndGestureHandler(nullptr);
     }
@@ -1388,7 +1390,7 @@ void OmniboxViewViews::HideImeIfNeeded() {
 
 int OmniboxViewViews::GetOmniboxTextLength() const {
   // TODO(oshima): Support IME.
-  return static_cast<int>(GetText().length());
+  return static_cast<int>(Textfield::GetText().length());
 }
 
 void OmniboxViewViews::SetEmphasis(bool emphasize, const gfx::Range& range) {
@@ -1438,6 +1440,18 @@ bool OmniboxViewViews::OnMousePressed(const ui::MouseEvent& event) {
 
   is_mouse_pressed_ = true;
   is_user_initiated_focus_ = true;
+
+  // In Full WebUI mode the textfield never takes focus, so `OnFocus()` never
+  // stops eliding its text, and tail-elided text can't scroll: a drag past the
+  // ellipsis would select to the end of the URL without showing where. Stop
+  // eliding for the duration of the press, as `OnFocus()` does in classic
+  // mode, so the text scrolls to follow the drag. `ElideAfterPress()` elides
+  // it again once the press is over. This must precede
+  // `views::Textfield::OnMousePressed()`, which places the caret, so that the
+  // press lands on the unelided layout.
+  if (IsFullWebUIOmniboxReady() && event.IsOnlyLeftMouseButton()) {
+    StopEliding();
+  }
 
   // A single click starts a new click gesture. Later clicks of a multi-click
   // gesture (e.g. a double-click) inherit whether the first click requested
@@ -1631,6 +1645,12 @@ void OmniboxViewViews::OnMouseReleased(const ui::MouseEvent& event) {
     TextChanged();
   }
 
+  // The press is over, so the text no longer needs to scroll to follow a drag
+  // (see `OnMousePressed()`). In Full WebUI mode the WebUI popup opens over the
+  // textfield below and takes over the selection, so elide the text again,
+  // back to how the textfield shows it while the popup is closed.
+  ElideAfterPress();
+
   if (IsFullWebUIOmniboxReady()) {
     // In Full WebUI mode, the native textfield maintains `FocusBehavior::NEVER`
     // so `views::Textfield::OnMouseReleased()` does not acquire Views focus.
@@ -1670,11 +1690,13 @@ void OmniboxViewViews::OnMouseCaptureLost() {
   // popup presenter is held open. If mouse capture is interrupted mid-drag
   // (e.g. by an OS window switch, Alt+Tab, or modal dialog),
   // `OnMouseReleased()` is never dispatched. Reset transient mouse drag state
-  // here to prevent staying stuck in drag-selection painting mode.
+  // here to prevent staying stuck in drag-selection painting mode, or with the
+  // text unelided and scrolled.
   if (IsFullWebUIOmnibox()) {
     is_mouse_pressed_ = false;
     select_all_on_mouse_release_ = false;
     filter_drag_events_for_unelision_ = false;
+    ElideAfterPress();
   }
 
   views::Textfield::OnMouseCaptureLost();
@@ -1825,14 +1847,7 @@ void OmniboxViewViews::OnFocus() {
     UpdateAccessibleTextSelection();
   }
 
-  GetRenderText()->SetElideBehavior(gfx::NO_ELIDE);
-
-#if BUILDFLAG(SUPPORTS_AX_TEXT_OFFSETS)
-  // The text offsets are no longer valid when the elide behavior changes, even
-  // if the accessible value is technically still the same. Therefore we are
-  // forcing the update.
-  UpdateAccessibleTextOffsetsIfNeeded();
-#endif  // BUILDFLAG(SUPPORTS_AX_TEXT_OFFSETS)
+  StopEliding();
 
   if (location_bar_view_) {
     location_bar_view_->OnOmniboxFocused();
@@ -1974,6 +1989,29 @@ void OmniboxViewViews::OnBlur() {
 
   ClearAccessibilityLabel();
   InstallPlaceholderText();
+}
+
+void OmniboxViewViews::StopEliding() {
+  GetRenderText()->SetElideBehavior(gfx::NO_ELIDE);
+
+#if BUILDFLAG(SUPPORTS_AX_TEXT_OFFSETS)
+  // The text offsets are no longer valid when the elide behavior changes, even
+  // if the accessible value is technically still the same. Therefore we are
+  // forcing the update.
+  UpdateAccessibleTextOffsetsIfNeeded();
+#endif  // BUILDFLAG(SUPPORTS_AX_TEXT_OFFSETS)
+}
+
+void OmniboxViewViews::ElideAfterPress() {
+  // A focused textfield stays unelided, as `OnFocus()` left it. An unfocused
+  // one should show the elided URL, whether a press unelided it or `OnBlur()`
+  // skipped eliding it because a WebUI popup was open.
+  if (HasFocus() || GetRenderText()->elide_behavior() != gfx::NO_ELIDE) {
+    return;
+  }
+  ElideAndResetScrollPosition();
+  // `gfx::RenderText` changes don't repaint the view by themselves.
+  SchedulePaint();
 }
 
 void OmniboxViewViews::ElideAndResetScrollPosition() {
@@ -2197,7 +2235,7 @@ bool OmniboxViewViews::HandleKeyEvent(views::Textfield* textfield,
         }
       }
 
-      WindowOpenDisposition disposition =
+      ui::mojom::WindowOpenDisposition disposition =
           searchbox::ComputeOpenDispositionFromModifiersAndLogToUma(
               shift, control, alt, command);
       if (controller()->IsPopupOpen() && !control) {
@@ -2327,22 +2365,11 @@ bool OmniboxViewViews::HandleKeyEvent(views::Textfield* textfield,
 
     case ui::VKEY_SPACE: {
       if (aim_page_action_icon_has_fake_focus_) {
-        if (base::FeatureList::IsEnabled(
-                omnibox::kAiModeSpaceDoesNotActivate)) {
-          // Pressing space should add a space to user input, cause AIM button
-          // to lose focus, and move focus back to first suggestion.
-          ApplyFocusRingToAimButton(false);
-          controller()->edit_model()->SetCaretVisibility(true);
-          return false;  // Fallthrough to insert space
-        } else {
-          controller()->edit_model()->OpenSelection(
-              OmniboxPopupSelection(
-                  OmniboxPopupSelection::kNoMatch,
-                  OmniboxPopupSelection::LineState::kFocusedButtonAim),
-              event.time_stamp(), WindowOpenDisposition::kCurrentTab,
-              /*via_keyboard=*/true);
-          return true;
-        }
+        // Pressing space should add a space to user input, cause AIM button
+        // to lose focus, and move focus back to first suggestion.
+        ApplyFocusRingToAimButton(false);
+        controller()->edit_model()->SetCaretVisibility(true);
+        return false;  // Fallthrough to insert space
       }
 
       if (controller()->IsPopupOpen() && !control && !alt && !shift) {
@@ -2353,7 +2380,8 @@ bool OmniboxViewViews::HandleKeyEvent(views::Textfield* textfield,
             controller()->edit_model()->GetPopupSelection();
         if (selection.IsButtonFocused()) {
           controller()->edit_model()->OpenSelection(
-              selection, event.time_stamp(), WindowOpenDisposition::kCurrentTab,
+              selection, event.time_stamp(),
+              ui::mojom::WindowOpenDisposition::kCurrentTab,
               /*via_keyboard=*/true);
           return true;
         }
@@ -2641,10 +2669,24 @@ void OmniboxViewViews::PerformDrop(
   }
 
   SetUserText(text);
-  if (!HasFocus()) {
-    RequestFocus();
+  if (IsFullWebUIOmniboxReady()) {
+    // Once the Full WebUI omnibox is ready, the native textfield can't take
+    // focus (see `LocationBarView::UpdateFocusBehavior()`), so
+    // `RequestFocus()` would do nothing and leave the dropped text unfocused
+    // in the native view, with the popup closed. Focus the location bar like a
+    // non-user-initiated `FocusLocation()` instead, which opens and focuses the
+    // WebUI popup without querying zero-prefix suggestions. Opening the popup
+    // hands off the dropped text with the native selection, so select it
+    // first.
+    SelectAll(false);
+    location_bar_view_->FocusLocation(/*is_user_initiated=*/false,
+                                      /*clear_focus_if_failed=*/false);
+  } else {
+    if (!HasFocus()) {
+      RequestFocus();
+    }
+    SelectAll(false);
   }
-  SelectAll(false);
   output_drag_op = DragOperation::kCopy;
 }
 

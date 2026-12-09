@@ -5,16 +5,22 @@
 #include "chrome/browser/contextual_tasks/contextual_tasks_side_panel_coordinator.h"
 
 #include "base/check_deref.h"
+#include "base/command_line.h"
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/metrics/user_action_tester.h"
+#include "base/test/scoped_feature_list.h"
 #include "base/time/time.h"
 #include "chrome/browser/autocomplete/aim_eligibility_service_factory.h"
 #include "chrome/browser/contextual_tasks/active_task_context_provider.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_composebox_handler.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_eligibility_manager.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_interactive_test_base.h"
+#include "chrome/browser/contextual_tasks/contextual_tasks_location_bar.h"
+#include "chrome/browser/contextual_tasks/contextual_tasks_onboarding_tooltip_controller.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_panel_controller.h"
+#include "chrome/browser/contextual_tasks/contextual_tasks_permission_controller.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_service_factory.h"
+#include "chrome/browser/contextual_tasks/contextual_tasks_test_user_variation.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_service.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_service_factory.h"
@@ -22,6 +28,7 @@
 #include "chrome/browser/contextual_tasks/entry_point_eligibility_manager.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/signin/identity_manager_factory.h"
+#include "chrome/browser/signin/identity_test_environment_profile_adaptor.h"
 #include "chrome/browser/tab_list/tab_list_interface.h"
 #include "chrome/browser/ui/browser_actions.h"
 #include "chrome/browser/ui/browser_commands.h"
@@ -37,26 +44,37 @@
 #include "chrome/browser/ui/side_panel/side_panel_entry_id.h"
 #include "chrome/browser/ui/side_panel/side_panel_enums.h"
 #include "chrome/browser/ui/side_panel/side_panel_ui.h"
+#include "chrome/browser/ui/tabs/alert/tab_alert_controller.h"
+#include "chrome/browser/ui/tabs/contextual_tasks_tab_sub_menu_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_delegate.h"
 #include "chrome/browser/ui/toolbar/app_menu_model.h"
+#include "chrome/browser/ui/views/contextual_tasks/contextual_tasks_onboarding_bubble_view.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/page_info/page_info_main_view.h"
+#include "chrome/browser/ui/views/permissions/chip/permission_dashboard_controller.h"
+#include "chrome/browser/ui/views/permissions/chip/webui_permission_chip.h"
+#include "chrome/browser/ui/views/permissions/chip/webui_permission_dashboard.h"
 #include "chrome/browser/ui/views/side_panel/side_panel.h"
+#include "chrome/common/chrome_switches.h"
 #include "chrome/common/pref_names.h"
 #include "chrome/common/webui_url_constants.h"
+#include "chrome/grit/generated_resources.h"
 #include "chrome/test/base/in_process_browser_test.h"
 #include "chrome/test/base/interactive_test_utils.h"
 #include "chrome/test/base/ui_test_utils.h"
 #include "chrome/test/interaction/interactive_browser_test.h"
 #include "components/constrained_window/constrained_window_views.h"
+#include "components/content_settings/browser/page_specific_content_settings.h"
 #include "components/contextual_search/mock_contextual_search_session_handle.h"
 #include "components/contextual_tasks/public/contextual_tasks_service.h"
 #include "components/contextual_tasks/public/features.h"
-#include "components/lens/lens_features.h"
+#include "components/contextual_tasks/public/prefs.h"
 #include "components/omnibox/browser/mock_aim_eligibility_service.h"
+#include "components/omnibox/common/omnibox_features.h"
 #include "components/prefs/pref_service.h"
 #include "components/sessions/content/session_tab_helper.h"
 #include "components/sessions/core/session_id.h"
+#include "components/tabs/public/tab_alert.h"
 #include "components/tabs/public/tab_interface.h"
 #include "components/web_modal/web_contents_modal_dialog_manager.h"
 #include "content/public/browser/navigation_controller.h"
@@ -68,10 +86,15 @@
 #include "extensions/buildflags/buildflags.h"
 #include "net/dns/mock_host_resolver.h"
 #include "ui/actions/actions.h"
+#include "ui/base/interaction/element_test_util.h"
+#include "ui/base/interaction/polling_state_observer.h"
+#include "ui/base/l10n/l10n_util.h"
 #include "ui/base/models/dialog_model.h"
+#include "ui/base/mojom/window_open_disposition.mojom.h"
 #include "ui/base/page_transition_types.h"
-#include "ui/base/window_open_disposition.h"
+#include "ui/views/controls/styled_label.h"
 #include "ui/views/controls/webview/webview.h"
+#include "ui/views/interaction/element_tracker_views.h"
 #include "ui/views/widget/widget_deletion_observer.h"
 
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
@@ -147,7 +170,9 @@ class ContextualTasksSidePanelCoordinatorInteractiveUiTest
           {{"ContextualTasksEntryPoint", "toolbar-ephemeral-branded"}}}},
         // These tests expect the side panel state to be shared by the tabs in a
         // task.
-        {kContextualTasksSidePanelTabState});
+        {kContextualTasksRearchitecture,
+         kContextualTasksSidePanelRearchitecture,
+         kContextualTasksSidePanelTabState});
   }
   ~ContextualTasksSidePanelCoordinatorInteractiveUiTest() override = default;
 
@@ -156,6 +181,17 @@ class ContextualTasksSidePanelCoordinatorInteractiveUiTest
   }
 
   void HidePanel() { GetCoordinator()->Hide(); }
+
+  void CreateCachedWebContentsForTesting(base::Uuid task_id, bool is_open) {
+    GetCoordinator()->CreateCachedWebContentsForTesting(task_id, is_open);
+  }
+
+  content::WebContents* GetCachedWebContentsForTask(const base::Uuid& task_id) {
+    auto it = GetCoordinator()->task_id_to_web_contents_cache_.find(task_id);
+    return it != GetCoordinator()->task_id_to_web_contents_cache_.end()
+               ? it->second->web_contents.get()
+               : nullptr;
+  }
 
   void SetUpTasks() {
     ActiveTaskContextProvider::From(browser())->AddObserver(
@@ -219,7 +255,9 @@ class ContextualTasksSidePanelCoordinatorInteractiveUiTest
               const GURL& url = params->url_request.url;
               LOG(INFO) << "URLLoaderInterceptor intercepted URL: "
                         << url.spec();
-              if (url.host() == "www.google.com") {
+              if (url.host() == "www.google.com" ||
+                  url.host() == "support.google.com" ||
+                  url.host() == "www.g.ai" || url.host() == "g.ai") {
                 content::URLLoaderInterceptor::WriteResponse(
                     "chrome/test/data/mock_aim_page.html",
                     params->client.get());
@@ -300,6 +338,182 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksSidePanelCoordinatorInteractiveUiTest,
         ASSERT_EQ(side_panel_web_contents1,
                   coordinator->GetActiveWebContents());
       }));
+}
+
+class ContextualTasksSidePanelPermissionDashboardInteractiveUiTest
+    : public ContextualTasksSidePanelCoordinatorInteractiveUiTest {
+ public:
+  ContextualTasksSidePanelPermissionDashboardInteractiveUiTest() {
+    scoped_feature_list_.Reset();
+    scoped_feature_list_.InitWithFeatures(
+        /*enabled_features=*/{kContextualTasks,
+                              kContextualTasksForceEntryPointEligibility,
+                              kContextualTasksEphemeralBrandedEntryPoint,
+                              kContextualTasksSidePanelRearchitecture},
+        /*disabled_features=*/{kContextualTasksRearchitecture,
+                               kContextualTasksSidePanelTabState});
+  }
+};
+
+IN_PROC_BROWSER_TEST_F(
+    ContextualTasksSidePanelPermissionDashboardInteractiveUiTest,
+    SwitchTabUpdatesPermissionDashboard) {
+  DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kToolbarWebContentsId);
+  DEFINE_LOCAL_CUSTOM_ELEMENT_EVENT_TYPE(kPermissionDashboardHiddenEvent);
+  DEFINE_LOCAL_CUSTOM_ELEMENT_EVENT_TYPE(kCameraIndicatorShownEvent);
+  DEFINE_LOCAL_CUSTOM_ELEMENT_EVENT_TYPE(kMicrophoneIndicatorShownEvent);
+
+  SetUpTasks();
+  EXPECT_CALL(mock_active_task_context_provider_observer_,
+              OnContextTabsChanged(testing::_))
+      .Times(AtLeast(1));
+
+  ContextualTasksSidePanelCoordinator* coordinator = GetCoordinator();
+  ContextualTasksLocationBar* location_bar =
+      coordinator->permission_controller()->GetLocationBarForTesting();
+  ASSERT_NE(nullptr, location_bar);
+
+  PermissionDashboardController* dashboard_controller =
+      location_bar->GetPermissionDashboardController();
+  ASSERT_NE(nullptr, dashboard_controller);
+  dashboard_controller->DoNotCollapseForTesting();
+
+  WebUIPermissionChip* indicator_chip =
+      location_bar->permission_dashboard()->indicator_chip();
+  ASSERT_NE(nullptr, indicator_chip);
+
+  const DeepQuery kPathToPermissionDashboard = {
+      "contextual-tasks-toolbar-app",
+      "#toolbar",
+      "permission-dashboard",
+  };
+  const DeepQuery kPathToIndicatorChip = {
+      "contextual-tasks-toolbar-app",
+      "#toolbar",
+      "permission-dashboard",
+      "#indicator-chip",
+  };
+
+  StateChange permission_dashboard_hidden;
+  permission_dashboard_hidden.type = StateChange::Type::kExistsAndConditionTrue;
+  permission_dashboard_hidden.event = kPermissionDashboardHiddenEvent;
+  permission_dashboard_hidden.where = kPathToPermissionDashboard;
+  permission_dashboard_hidden.test_function = "el => el.hidden";
+
+  StateChange camera_indicator_shown;
+  camera_indicator_shown.type = StateChange::Type::kExistsAndConditionTrue;
+  camera_indicator_shown.event = kCameraIndicatorShownEvent;
+  camera_indicator_shown.where = kPathToIndicatorChip;
+  camera_indicator_shown.test_function = content::JsReplace(
+      "el => el.hasAttribute('visible') && "
+      "el.shadowRoot.querySelector('#chip').title === $1",
+      l10n_util::GetStringUTF8(IDS_CAMERA_ACCESSED));
+
+  StateChange microphone_indicator_shown;
+  microphone_indicator_shown.type = StateChange::Type::kExistsAndConditionTrue;
+  microphone_indicator_shown.event = kMicrophoneIndicatorShownEvent;
+  microphone_indicator_shown.where = kPathToIndicatorChip;
+  microphone_indicator_shown.test_function = content::JsReplace(
+      "el => el.hasAttribute('visible') && "
+      "el.shadowRoot.querySelector('#chip').title === $1",
+      l10n_util::GetStringUTF8(IDS_MICROPHONE_ACCESSED));
+
+  content::WebContents* side_panel_web_contents1 = nullptr;
+  content::WebContents* side_panel_web_contents2 = nullptr;
+
+  RunTestSequence(
+      // Open side panel on Tab 0 (associated with Task 1).
+      Do([&]() {
+        coordinator->Show(
+            false, omnibox::ChromeAimEntryPoint::UNKNOWN_AIM_ENTRY_POINT);
+      }),
+      WaitForShow(kContextualTasksSidePanelWebViewElementId),
+      NameViewRelative(kContextualTasksSidePanelWebViewElementId,
+                       "SidePanelToolbarWebView",
+                       [](ContextualTasksWebView* web_view) -> views::View* {
+                         return web_view->toolbar_web_view();
+                       }),
+      InstrumentNonTabWebView(kToolbarWebContentsId, "SidePanelToolbarWebView"),
+      WaitForStateChange(kToolbarWebContentsId, permission_dashboard_hidden),
+      Check([&]() {
+        side_panel_web_contents1 = coordinator->GetActiveWebContents();
+        return side_panel_web_contents1 != nullptr &&
+               content_settings::PageSpecificContentSettings::GetForFrame(
+                   side_panel_web_contents1->GetPrimaryMainFrame()) != nullptr;
+      }),
+      CheckResult(
+          [&]() {
+            return location_bar->GetWebContents() == side_panel_web_contents1;
+          },
+          true),
+      CheckResult([&]() { return indicator_chip->GetVisible(); }, false),
+
+      // Trigger camera access on Task 1's side panel `WebContents`.
+      Do([&]() {
+        content_settings::PageSpecificContentSettings::GetForFrame(
+            side_panel_web_contents1->GetPrimaryMainFrame())
+            ->OnMediaStreamPermissionSet(
+                GURL("https://www.google.com"),
+                {content_settings::PageSpecificContentSettings::
+                     kCameraAccessed});
+      }),
+      WaitForStateChange(kToolbarWebContentsId, camera_indicator_shown),
+      CheckResult([&]() { return indicator_chip->GetVisible(); }, true),
+      CheckResult([&]() { return indicator_chip->GetTextForTesting(); },
+                  l10n_util::GetStringUTF16(IDS_CAMERA_IN_USE)),
+
+      // Switch to Tab 1 (associated with Task 2, which has no active media
+      // permissions). Verify the permission dashboard updates to reflect
+      // Tab 1's contextual task `WebContents` and hides the indicator chip.
+      SelectTab(kTabStripElementId, 1),
+      WaitForStateChange(kToolbarWebContentsId, permission_dashboard_hidden),
+      Check([&]() {
+        side_panel_web_contents2 = coordinator->GetActiveWebContents();
+        return side_panel_web_contents2 != nullptr &&
+               side_panel_web_contents2 != side_panel_web_contents1 &&
+               content_settings::PageSpecificContentSettings::GetForFrame(
+                   side_panel_web_contents2->GetPrimaryMainFrame()) != nullptr;
+      }),
+      CheckResult(
+          [&]() {
+            return location_bar->GetWebContents() == side_panel_web_contents2;
+          },
+          true),
+      CheckResult([&]() { return indicator_chip->GetVisible(); }, false),
+
+      // Trigger microphone access on Task 2's side panel `WebContents`. Verify
+      // the permission dashboard displays the microphone indicator for Tab 1.
+      Do([&]() {
+        content_settings::PageSpecificContentSettings::GetForFrame(
+            side_panel_web_contents2->GetPrimaryMainFrame())
+            ->OnMediaStreamPermissionSet(
+                GURL("https://www.google.com"),
+                {content_settings::PageSpecificContentSettings::
+                     kMicrophoneAccessed});
+      }),
+      WaitForStateChange(kToolbarWebContentsId, microphone_indicator_shown),
+      CheckResult([&]() { return indicator_chip->GetVisible(); }, true),
+      CheckResult([&]() { return indicator_chip->GetTextForTesting(); },
+                  l10n_util::GetStringUTF16(IDS_MICROPHONE_IN_USE)),
+
+      // Switch back to Tab 0 (Task 1). Verify the permission dashboard
+      // switches back to showing Task 1's camera indicator.
+      SelectTab(kTabStripElementId, 0),
+      WaitForStateChange(kToolbarWebContentsId, camera_indicator_shown),
+      CheckResult(
+          [&]() {
+            return coordinator->GetActiveWebContents() ==
+                   side_panel_web_contents1;
+          },
+          true),
+      CheckResult(
+          [&]() {
+            return location_bar->GetWebContents() == side_panel_web_contents1;
+          },
+          true),
+      CheckResult([&]() { return indicator_chip->GetVisible(); }, true),
+      CheckResult([&]() { return indicator_chip->GetTextForTesting(); },
+                  l10n_util::GetStringUTF16(IDS_CAMERA_IN_USE)));
 }
 
 IN_PROC_BROWSER_TEST_F(ContextualTasksSidePanelCoordinatorInteractiveUiTest,
@@ -738,9 +952,15 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksSidePanelCoordinatorInteractiveUiTest,
       }));
 }
 
-// TODO(crbug.com/577969962): Flaky / timing out across multiple platforms.
+// This tests the following CUJ:
+// 1. Navigate the active tab associated with a task to https://foo.com.
+// 2. Open the Contextual Tasks side panel and verify the active tab context
+//    suggestion is populated for https://foo.com.
+// 3. Switch to another tab associated with the same task that is ineligible
+//    for auto-suggestion (chrome://settings) and verify the active tab context
+//    suggestion is cleared.
 IN_PROC_BROWSER_TEST_F(ContextualTasksSidePanelCoordinatorInteractiveUiTest,
-                       DISABLED_UpdateActiveTabContextStatusOnTabSwitch) {
+                       UpdateActiveTabContextStatusOnTabSwitch) {
   SetUpTasks();
   ContextualTasksSidePanelCoordinator* coordinator = GetCoordinator();
   GURL foo("https://foo.com");
@@ -748,6 +968,7 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksSidePanelCoordinatorInteractiveUiTest,
   ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), foo));
   coordinator->Show(false,
                     omnibox::ChromeAimEntryPoint::UNKNOWN_AIM_ENTRY_POINT);
+  ASSERT_TRUE(content::WaitForLoadStop(coordinator->GetActiveWebContents()));
   ContextualTasksUI* ui = GetContextualTasksUI();
   mojo::PendingRemote<composebox::mojom::PageHandler> composebox_handler_remote;
   mojo::PendingReceiver<composebox::mojom::PageHandler>
@@ -948,7 +1169,7 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksSidePanelCoordinatorInteractiveUiTest,
   tab_list->ActivateTab(tab_list->GetTab(1)->GetHandle());
   NavigateParams params(browser(), GURL(chrome::kChromeUISettingsURL),
                         ui::PAGE_TRANSITION_LINK);
-  params.disposition = WindowOpenDisposition::kNewBackgroundTab;
+  params.disposition = ui::mojom::WindowOpenDisposition::kNewBackgroundTab;
   Navigate(&params);
   EXPECT_EQ(5, tab_list->GetTabCount());
 
@@ -971,6 +1192,28 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksSidePanelCoordinatorInteractiveUiTest,
   tab_list->ActivateTab(tab_list->GetTab(2)->GetHandle());
   ContextualTasksSidePanelCoordinator* coordinator = GetCoordinator();
   EXPECT_TRUE(coordinator->IsPanelOpenForContextualTask());
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksSidePanelCoordinatorInteractiveUiTest,
+                       OpenUrlInNewTab_DoesNotInheritOpenerTask) {
+  SetUpTasks();
+  // Set tab1 as active tab and open a new tab from the panel's own UI.
+  TabListInterface* tab_list = TabListInterface::From(browser());
+  tab_list->ActivateTab(tab_list->GetTab(1)->GetHandle());
+  GetCoordinator()->OpenUrlInNewTab(GURL(chrome::kChromeUISettingsURL));
+  EXPECT_EQ(5, tab_list->GetTabCount());
+
+  // The new tab is a link from the tab strip's perspective, but it was not
+  // opened from tab1's page, so it does not inherit task1.
+  content::WebContents* new_contents = tab_list->GetActiveTab()->GetContents();
+  ASSERT_NE(new_contents, tab_list->GetTab(1)->GetContents());
+  ContextualTasksService* contextual_tasks_service =
+      ContextualTasksServiceFactory::GetForProfile(browser()->GetProfile());
+  EXPECT_TRUE(contextual_tasks_service->GetContextualTaskForTab(
+      sessions::SessionTabHelper::IdForTab(
+          tab_list->GetTab(1)->GetContents())));
+  EXPECT_FALSE(contextual_tasks_service->GetContextualTaskForTab(
+      sessions::SessionTabHelper::IdForTab(new_contents)));
 }
 
 IN_PROC_BROWSER_TEST_F(ContextualTasksSidePanelCoordinatorInteractiveUiTest,
@@ -1080,9 +1323,10 @@ IN_PROC_BROWSER_TEST_F(
   ASSERT_EQ(4, tab_list->GetTabCount());
 
   OmniboxEverywhereService omnibox_everywhere_service(browser()->GetProfile());
-  omnibox_everywhere_service.OpenUrl(GURL(chrome::kChromeUISettingsURL),
-                                     WindowOpenDisposition::kCurrentTab,
-                                     ui::PAGE_TRANSITION_GENERATED);
+  omnibox_everywhere_service.OpenUrl(
+      GURL(chrome::kChromeUISettingsURL),
+      ui::mojom::WindowOpenDisposition::kCurrentTab,
+      ui::PAGE_TRANSITION_GENERATED);
   EXPECT_EQ(5, tab_list->GetTabCount());
 
   tabs::TabInterface* new_tab = tab_list->GetActiveTab();
@@ -1112,8 +1356,22 @@ class ContextualTasksSidePanelCoordinatorFeatureDisabledInteractiveUiTest
   ContextualTasksSidePanelCoordinatorFeatureDisabledInteractiveUiTest() {
     scoped_feature_list_.Reset();
     scoped_feature_list_.InitWithFeatures(
-        /*enabled_features=*/{kContextualTasksSidePanel},
-        /*disabled_features=*/{kContextualTasks});
+        /*enabled_features=*/{},
+        /*disabled_features=*/{kContextualTasks, kContextualTasksRearchitecture,
+                               kContextualTasksSidePanelRearchitecture,
+                               kContextualTasksClobberActiveTab});
+  }
+};
+
+class ContextualTasksSidePanelCoordinatorFeatureDisabledClobberInteractiveUiTest
+    : public ContextualTasksSidePanelCoordinatorInteractiveUiTest {
+ public:
+  ContextualTasksSidePanelCoordinatorFeatureDisabledClobberInteractiveUiTest() {
+    scoped_feature_list_.Reset();
+    scoped_feature_list_.InitWithFeatures(
+        /*enabled_features=*/{kContextualTasksClobberActiveTab},
+        /*disabled_features=*/{kContextualTasks, kContextualTasksRearchitecture,
+                               kContextualTasksSidePanelRearchitecture});
   }
 };
 
@@ -1126,7 +1384,7 @@ IN_PROC_BROWSER_TEST_F(
   tab_list->ActivateTab(tab_list->GetTab(1)->GetHandle());
   NavigateParams params(browser(), GURL(chrome::kChromeUISettingsURL),
                         ui::PAGE_TRANSITION_LINK);
-  params.disposition = WindowOpenDisposition::kNewBackgroundTab;
+  params.disposition = ui::mojom::WindowOpenDisposition::kNewBackgroundTab;
   Navigate(&params);
   EXPECT_EQ(5, tab_list->GetTabCount());
 
@@ -1213,6 +1471,39 @@ IN_PROC_BROWSER_TEST_F(
   EXPECT_EQ(task_id2_, active_task->GetTaskId());
 
   // Verify the side panel is open for the new tab.
+  ContextualTasksSidePanelCoordinator* coordinator = GetCoordinator();
+  EXPECT_TRUE(coordinator->IsPanelOpenForContextualTask());
+}
+
+IN_PROC_BROWSER_TEST_F(
+    ContextualTasksSidePanelCoordinatorFeatureDisabledClobberInteractiveUiTest,
+    OnThreadLinkClicked_ContextualTasksDisabled_ClobbersActiveTabAndAssociatesTask) {
+  SetUpTasks();
+  TabListInterface* tab_list = TabListInterface::From(browser());
+  tab_list->ActivateTab(tab_list->GetTab(1)->GetHandle());
+
+  ContextualTasksUiService* ui_service =
+      ContextualTasksUiServiceFactory::GetForBrowserContext(
+          browser()->GetProfile());
+  ASSERT_TRUE(ui_service);
+
+  ui_service->OnThreadLinkClicked(GURL(chrome::kChromeUISettingsURL), task_id2_,
+                                  /*tab=*/nullptr, browser()->GetWeakPtr(),
+                                  url::Origin());
+  EXPECT_EQ(4, tab_list->GetTabCount());
+
+  // Verify the clobbered active tab is associated with the task.
+  ContextualTasksService* contextual_tasks_service =
+      ContextualTasksServiceFactory::GetForProfile(browser()->GetProfile());
+  content::WebContents* active_contents =
+      tab_list->GetActiveTab()->GetContents();
+  std::optional<ContextualTask> active_task =
+      contextual_tasks_service->GetContextualTaskForTab(
+          sessions::SessionTabHelper::IdForTab(active_contents));
+  ASSERT_TRUE(active_task.has_value());
+  EXPECT_EQ(task_id2_, active_task->GetTaskId());
+
+  // Verify the side panel is open for the active tab.
   ContextualTasksSidePanelCoordinator* coordinator = GetCoordinator();
   EXPECT_TRUE(coordinator->IsPanelOpenForContextualTask());
 }
@@ -1327,6 +1618,311 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksSidePanelCoordinatorInteractiveUiTest,
   EXPECT_EQ(content::Visibility::HIDDEN, web_contents1->GetVisibility());
   EXPECT_EQ(content::Visibility::HIDDEN, web_contents2->GetVisibility());
 }
+
+// This tests the following CUJ:
+//  (1) Open a tab and open the Contextual Tasks side panel with an ongoing
+//      thread.
+//  (2) Share another tab into the side panel using
+//      `ShareTabsWithNewThread()`.
+//  (3) Because the panel is showing results, a fresh zero-state thread is
+//      started instead of attaching the shared tab to the existing thread.
+//  (4) With the panel in zero state, sharing an additional tab stages it
+//      directly into the existing zero-state task.
+IN_PROC_BROWSER_TEST_F(
+    ContextualTasksSidePanelCoordinatorInteractiveUiTest,
+    ShareTabsWithNewThreadStartsNewThreadWhenShowingResults) {
+  ASSERT_TRUE(ui_test_utils::NavigateToURL(
+      browser(), embedded_test_server()->GetURL("/title1.html")));
+  ASSERT_TRUE(ui_test_utils::NavigateToURLWithDisposition(
+      browser(), embedded_test_server()->GetURL("/title2.html"),
+      ui::mojom::WindowOpenDisposition::kNewBackgroundTab,
+      ui_test_utils::BROWSER_TEST_WAIT_FOR_LOAD_STOP));
+  ASSERT_TRUE(ui_test_utils::NavigateToURLWithDisposition(
+      browser(), embedded_test_server()->GetURL("/title3.html"),
+      ui::mojom::WindowOpenDisposition::kNewBackgroundTab,
+      ui_test_utils::BROWSER_TEST_WAIT_FOR_LOAD_STOP));
+
+  ContextualTasksService* contextual_tasks_service =
+      ContextualTasksServiceFactory::GetForProfile(browser()->GetProfile());
+  ContextualTask task1 = contextual_tasks_service->CreateTask();
+  contextual_tasks_service->AssociateTabWithTask(
+      task1.GetTaskId(),
+      sessions::SessionTabHelper::IdForTab(
+          TabListInterface::From(browser())->GetTab(0)->GetContents()));
+  contextual_tasks_service->UpdateThreadForTask(task1.GetTaskId(),
+                                                ThreadType::kAiMode, "thread1",
+                                                std::nullopt, "Title 1");
+
+  ContextualTasksSidePanelCoordinator* coordinator = GetCoordinator();
+  CreateCachedWebContentsForTesting(task1.GetTaskId(),
+                                    /*is_open=*/true);
+
+  TabListInterface* tab_list = TabListInterface::From(browser());
+  tabs::TabHandle tab1_handle = tab_list->GetTab(1)->GetHandle();
+  tabs::TabHandle tab2_handle = tab_list->GetTab(2)->GetHandle();
+
+  RunTestSequence(
+      Do([&]() {
+        coordinator->Show(
+            false, omnibox::ChromeAimEntryPoint::UNKNOWN_AIM_ENTRY_POINT);
+      }),
+      WaitForShow(kContextualTasksSidePanelWebViewElementId), Do([&]() {
+        EXPECT_TRUE(coordinator->IsPanelOpenForContextualTask());
+        EXPECT_TRUE(coordinator->IsShowingResults());
+        const base::Uuid initial_task_id =
+            coordinator->GetCurrentTask()->GetTaskId();
+        EXPECT_EQ(initial_task_id, task1.GetTaskId());
+
+        // Sharing Tab 1 when showing results opens a fresh zero-state thread.
+        coordinator->ShareTabsWithNewThread({tab1_handle});
+
+        std::optional<ContextualTask> current_task =
+            coordinator->GetCurrentTask();
+        ASSERT_TRUE(current_task.has_value());
+        const base::Uuid new_task_id = current_task->GetTaskId();
+        EXPECT_NE(new_task_id, initial_task_id);
+        EXPECT_FALSE(coordinator->IsShowingResults());
+
+        // Sharing Tab 2 when already in zero state attaches directly to the
+        // current zero-state task rather than starting another new thread.
+        coordinator->ShareTabsWithNewThread({tab2_handle});
+        EXPECT_EQ(coordinator->GetCurrentTask()->GetTaskId(), new_task_id);
+      }));
+}
+
+// This tests the following CUJ:
+//  (1) Browser has multiple tabs with cached side panel tasks.
+//  (2) One cached task has a valid non-empty thread title, while another cached
+//      task has a whitespace query and whitespace fallback title.
+//  (3) User opens the tab context submenu (`ContextualTasksTabSubMenuModel`) on
+//      an eligible tab.
+//  (4) Verify only the valid titled thread is listed in the submenu, and the
+//      blank/whitespace thread is omitted.
+IN_PROC_BROWSER_TEST_F(ContextualTasksSidePanelCoordinatorInteractiveUiTest,
+                       TabSubMenuSkipsBlankTitleThreads) {
+  ASSERT_TRUE(ui_test_utils::NavigateToURL(
+      browser(), embedded_test_server()->GetURL("/title1.html")));
+  ASSERT_TRUE(ui_test_utils::NavigateToURLWithDisposition(
+      browser(), embedded_test_server()->GetURL("/title2.html"),
+      ui::mojom::WindowOpenDisposition::kNewBackgroundTab,
+      ui_test_utils::BROWSER_TEST_WAIT_FOR_LOAD_STOP));
+
+  ContextualTasksService* contextual_tasks_service =
+      ContextualTasksServiceFactory::GetForProfile(browser()->GetProfile());
+
+  // Task 1: Valid thread title.
+  ContextualTask task1 = contextual_tasks_service->CreateTask();
+  contextual_tasks_service->AssociateTabWithTask(
+      task1.GetTaskId(),
+      sessions::SessionTabHelper::IdForTab(
+          TabListInterface::From(browser())->GetTab(0)->GetContents()));
+  contextual_tasks_service->UpdateThreadForTask(task1.GetTaskId(),
+                                                ThreadType::kAiMode, "thread1",
+                                                std::nullopt, "Valid Thread");
+  CreateCachedWebContentsForTesting(task1.GetTaskId(), /*is_open=*/true);
+
+  // Navigate cached `WebContents` for `task1` to an AI Mode URL.
+  content::WebContents* task1_wc =
+      GetCachedWebContentsForTask(task1.GetTaskId());
+  ASSERT_NE(task1_wc, nullptr);
+  task1_wc->GetController().LoadURL(
+      GURL("https://www.g.ai/search?udm=50&mtid=1"), content::Referrer(),
+      ui::PAGE_TRANSITION_AUTO_TOPLEVEL, std::string());
+  ASSERT_TRUE(content::WaitForLoadStop(task1_wc));
+
+  // Task 2: Whitespace-only thread query and fallback title.
+  ContextualTask task2 = contextual_tasks_service->CreateTask();
+  contextual_tasks_service->AssociateTabWithTask(
+      task2.GetTaskId(),
+      sessions::SessionTabHelper::IdForTab(
+          TabListInterface::From(browser())->GetTab(1)->GetContents()));
+  contextual_tasks_service->UpdateThreadForTask(
+      task2.GetTaskId(), ThreadType::kAiMode, "thread2", std::nullopt, "   ");
+  CreateCachedWebContentsForTesting(task2.GetTaskId(), /*is_open=*/false);
+
+  // Navigate cached `WebContents` for `task2` to a URL with whitespace query
+  // param `q=+`.
+  content::WebContents* task2_wc =
+      GetCachedWebContentsForTask(task2.GetTaskId());
+  ASSERT_NE(task2_wc, nullptr);
+  task2_wc->GetController().LoadURL(
+      GURL("https://www.g.ai/search?udm=50&mtid=5&q=+"), content::Referrer(),
+      ui::PAGE_TRANSITION_AUTO_TOPLEVEL, std::string());
+  ASSERT_TRUE(content::WaitForLoadStop(task2_wc));
+
+  RunTestSequence(Do([&]() {
+    // Open the tab context submenu model for Tab 0.
+    ContextualTasksTabSubMenuModel submenu(browser()->tab_strip_model(), 0);
+
+    // Submenu must contain:
+    //  - Index 0: `CommandAiModeCreateNewThread` ("Start new thread")
+    //  - Index 1: Separator
+    //  - Index 2: `kMinRecentThreadCommandId` with label "Valid Thread"
+    // Total items must be exactly 3. The whitespace thread must be omitted.
+    ASSERT_EQ(submenu.GetItemCount(), 3u);
+    EXPECT_EQ(submenu.GetCommandIdAt(0),
+              TabStripModel::CommandAiModeCreateNewThread);
+    EXPECT_EQ(submenu.GetTypeAt(1), ui::MenuModel::TYPE_SEPARATOR);
+    EXPECT_EQ(submenu.GetCommandIdAt(2),
+              ContextualTasksTabSubMenuModel::kMinRecentThreadCommandId);
+    EXPECT_EQ(submenu.GetLabelAt(2), u"Valid Thread");
+  }));
+}
+
+// Runs `ContextualTasksSidePanelCoordinatorInteractiveUiTest` across all
+// `UserVariation`s with the side panel rearchitecture enabled, which gates the
+// AI Mode share submenu in the tab context menu.
+class ContextualTasksTabSubMenuInteractiveUiTest
+    : public ContextualTasksSidePanelCoordinatorInteractiveUiTest,
+      public testing::WithParamInterface<UserVariation> {
+ public:
+  ContextualTasksTabSubMenuInteractiveUiTest() {
+    rearchitecture_feature_list_.InitWithFeatures(
+        {kContextualTasksRearchitecture,
+         kContextualTasksSidePanelRearchitecture},
+        {});
+  }
+  ~ContextualTasksTabSubMenuInteractiveUiTest() override = default;
+
+  UserVariation GetUserVariation() const { return GetParam(); }
+
+  void SetUpCommandLine(base::CommandLine* command_line) override {
+    ContextualTasksSidePanelCoordinatorInteractiveUiTest::SetUpCommandLine(
+        command_line);
+    if (GetUserVariation() == UserVariation::kIncognito) {
+      command_line->AppendSwitch(::switches::kIncognito);
+    }
+  }
+
+  void SetUpBrowserContextKeyedServices(
+      content::BrowserContext* context) override {
+    ContextualTasksSidePanelCoordinatorInteractiveUiTest::
+        SetUpBrowserContextKeyedServices(context);
+    IdentityTestEnvironmentProfileAdaptor::
+        SetIdentityTestEnvironmentFactoriesOnBrowserContext(context);
+  }
+
+  void SetUpOnMainThread() override {
+    ContextualTasksSidePanelCoordinatorInteractiveUiTest::SetUpOnMainThread();
+    if (GetUserVariation() == UserVariation::kSignedIn) {
+      identity_test_env_adaptor_ =
+          std::make_unique<IdentityTestEnvironmentProfileAdaptor>(
+              browser()->GetProfile());
+      identity_test_env_adaptor_->identity_test_env()
+          ->MakePrimaryAccountAvailable("user@example.com",
+                                        signin::ConsentLevel::kSignin);
+    }
+  }
+
+  void TearDownOnMainThread() override {
+    identity_test_env_adaptor_.reset();
+    ContextualTasksSidePanelCoordinatorInteractiveUiTest::
+        TearDownOnMainThread();
+  }
+
+ private:
+  base::test::ScopedFeatureList rearchitecture_feature_list_;
+  std::unique_ptr<IdentityTestEnvironmentProfileAdaptor>
+      identity_test_env_adaptor_;
+};
+
+// This tests the following CUJ:
+//  (1) User has an AI Mode thread titled "Valid Thread" that was started from
+//      Tab 0.
+//  (2) User switches to Tab 1, which has no AI Mode thread.
+//  (3) User opens the tab context menu on Tab 1 and opens the AI Mode share
+//      submenu (`ContextualTasksTabSubMenuModel`).
+//  (4) User selects the "Valid Thread" recent thread item.
+//  (5) The Contextual Tasks side panel opens showing the existing thread, and
+//      Tab 1 is associated with that thread.
+//  (6) Tab 1 shows the AI Mode sharing tab alert.
+IN_PROC_BROWSER_TEST_P(ContextualTasksTabSubMenuInteractiveUiTest,
+                       TabSubMenuShareTabWithExistingThread) {
+  SkipIfIncognito("Sharing tabs with AI Mode is disabled in Incognito");
+
+  DEFINE_LOCAL_STATE_IDENTIFIER_VALUE(ui::test::PollingStateObserver<bool>,
+                                      kSharedTabAiModeSharingAlertState);
+
+  ASSERT_TRUE(ui_test_utils::NavigateToURL(
+      browser(), embedded_test_server()->GetURL("/title1.html")));
+  ASSERT_TRUE(ui_test_utils::NavigateToURLWithDisposition(
+      browser(), embedded_test_server()->GetURL("/title2.html"),
+      ui::mojom::WindowOpenDisposition::kNewForegroundTab,
+      ui_test_utils::BROWSER_TEST_WAIT_FOR_LOAD_STOP));
+
+  TabListInterface* tab_list = TabListInterface::From(browser());
+  ASSERT_EQ(tab_list->GetActiveIndex(), 1);
+  tabs::TabInterface* shared_tab = tab_list->GetTab(1);
+  const SessionID shared_tab_id =
+      sessions::SessionTabHelper::IdForTab(shared_tab->GetContents());
+
+  // Start an AI Mode thread titled "Valid Thread" from Tab 0.
+  ContextualTasksService* contextual_tasks_service =
+      ContextualTasksServiceFactory::GetForProfile(browser()->GetProfile());
+  ContextualTask existing_task = contextual_tasks_service->CreateTask();
+  const base::Uuid existing_task_id = existing_task.GetTaskId();
+  contextual_tasks_service->AssociateTabWithTask(
+      existing_task_id,
+      sessions::SessionTabHelper::IdForTab(tab_list->GetTab(0)->GetContents()));
+  contextual_tasks_service->UpdateThreadForTask(existing_task_id,
+                                                ThreadType::kAiMode, "thread1",
+                                                std::nullopt, "Valid Thread");
+  CreateCachedWebContentsForTesting(existing_task_id, /*is_open=*/true);
+  content::WebContents* existing_thread_contents =
+      GetCachedWebContentsForTask(existing_task_id);
+  ASSERT_NE(existing_thread_contents, nullptr);
+  existing_thread_contents->GetController().LoadURL(
+      GURL("https://www.g.ai/search?udm=50&mtid=1"), content::Referrer(),
+      ui::PAGE_TRANSITION_AUTO_TOPLEVEL, std::string());
+  ASSERT_TRUE(content::WaitForLoadStop(existing_thread_contents));
+
+  ContextualTasksSidePanelCoordinator* coordinator = GetCoordinator();
+  ASSERT_FALSE(coordinator->IsPanelOpenForContextualTask());
+  ASSERT_FALSE(
+      contextual_tasks_service->GetContextualTaskForTab(shared_tab_id));
+
+  RunTestSequence(
+      Do([&]() {
+        // Open the AI Mode share submenu for Tab 1 and select the recent
+        // thread.
+        ContextualTasksTabSubMenuModel submenu(browser()->tab_strip_model(),
+                                               /*context_index=*/1);
+        ASSERT_EQ(submenu.GetItemCount(), 3u);
+        ASSERT_EQ(submenu.GetCommandIdAt(2),
+                  ContextualTasksTabSubMenuModel::kMinRecentThreadCommandId);
+        EXPECT_EQ(submenu.GetLabelAt(2), u"Valid Thread");
+        ASSERT_TRUE(submenu.IsCommandIdEnabled(
+            ContextualTasksTabSubMenuModel::kMinRecentThreadCommandId));
+        submenu.ExecuteCommand(
+            ContextualTasksTabSubMenuModel::kMinRecentThreadCommandId,
+            /*event_flags=*/0);
+      }),
+      WaitForShow(kContextualTasksSidePanelWebViewElementId),
+      CheckResult([&]() { return coordinator->GetActiveWebContents(); },
+                  existing_thread_contents,
+                  "Side panel shows the existing thread's WebContents"),
+      Check(
+          [&]() {
+            std::optional<ContextualTask> task =
+                contextual_tasks_service->GetContextualTaskForTab(
+                    shared_tab_id);
+            return task && task->GetTaskId() == existing_task_id;
+          },
+          "Tab 1 is associated with the existing thread"),
+      PollState(kSharedTabAiModeSharingAlertState,
+                [shared_tab]() {
+                  return tabs::TabAlertController::From(shared_tab)
+                      ->IsAlertActive(tabs::TabAlert::kAiModeSharing);
+                }),
+      WaitForState(kSharedTabAiModeSharingAlertState, true));
+}
+
+INSTANTIATE_TEST_SUITE_P(All,
+                         ContextualTasksTabSubMenuInteractiveUiTest,
+                         testing::Values(UserVariation::kSignedIn,
+                                         UserVariation::kSignedOut,
+                                         UserVariation::kIncognito),
+                         UserVariationToString);
 
 // Regression test for crbug.com/517906613: On a buggy build, trying to show the
 // pending dialog during SetWebContents when the view's web_contents() is stale
@@ -1545,17 +2141,8 @@ class ContextualTasksSignedOutAlignmentInteractiveUiTest
   ~ContextualTasksSignedOutAlignmentInteractiveUiTest() override = default;
 
   void SetUpFeatureList() override {
-    std::vector<base::test::FeatureRefAndParams> enabled_features;
-    for (const auto& feature : GetDefaultEnabledFeatures()) {
-      if (feature.feature == lens::features::kLensSidePanelUnification) {
-        base::FieldTrialParams params = feature.params;
-        params["allow-signed-out"] = "true";
-        enabled_features.emplace_back(lens::features::kLensSidePanelUnification,
-                                      params);
-      } else {
-        enabled_features.push_back(feature);
-      }
-    }
+    std::vector<base::test::FeatureRefAndParams> enabled_features =
+        GetDefaultEnabledFeatures();
     std::vector<base::test::FeatureRef> disabled_features =
         GetDefaultDisabledFeatures();
     disabled_features.push_back(kContextualTasksForceEntryPointEligibility);
@@ -1642,17 +2229,8 @@ class ContextualTasksSignedOutPinnedButtonInteractiveUiTest
     : public ContextualTasksSignedOutAlignmentInteractiveUiTest {
  public:
   void SetUpFeatureList() override {
-    std::vector<base::test::FeatureRefAndParams> enabled_features;
-    for (const auto& feature : GetDefaultEnabledFeatures()) {
-      if (feature.feature == lens::features::kLensSidePanelUnification) {
-        base::FieldTrialParams params = feature.params;
-        params["allow-signed-out"] = "true";
-        enabled_features.emplace_back(lens::features::kLensSidePanelUnification,
-                                      params);
-      } else {
-        enabled_features.push_back(feature);
-      }
-    }
+    std::vector<base::test::FeatureRefAndParams> enabled_features =
+        GetDefaultEnabledFeatures();
     enabled_features.push_back({kEnableContextualTasksPinButtonInToolbar, {}});
     std::vector<base::test::FeatureRef> disabled_features =
         GetDefaultDisabledFeatures();
@@ -1671,7 +2249,7 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksSignedOutPinnedButtonInteractiveUiTest,
   Profile* profile = browser()->GetProfile();
   EXPECT_TRUE(EntryPointEligibilityManager::IsPinningEligible(profile));
 
-  auto* coordinator = ContextualTasksSidePanelCoordinator::From(browser());
+  auto* coordinator = ContextualTasksPanelController::From(browser());
   ASSERT_NE(coordinator, nullptr);
   RunTestSequence(
       Do([&]() { coordinator->OpenInZeroState(); }),
@@ -1706,8 +2284,10 @@ class ContextualTasksExtensionsInteractiveUiTest
     enabled.push_back({kContextualTasksRearchitecture, {}});
     enabled.push_back({kContextualTasksSidePanelRearchitecture, {}});
     enabled.push_back({extensions_features::kExtensionsMenuAccessControl, {}});
-    feature_list_.InitWithFeaturesAndParameters(enabled,
-                                                GetDefaultDisabledFeatures());
+    std::vector<base::test::FeatureRef> disabled = GetDefaultDisabledFeatures();
+    std::erase(disabled, kContextualTasksRearchitecture);
+    std::erase(disabled, kContextualTasksSidePanelRearchitecture);
+    feature_list_.InitWithFeaturesAndParameters(enabled, disabled);
   }
 
   void SetUpCommandLine(base::CommandLine* command_line) override {
@@ -1774,7 +2354,6 @@ IN_PROC_BROWSER_TEST_P(ContextualTasksExtensionsInteractiveUiTest,
   DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kOverlayId);
   DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kSidePanelToolbarWebContentsId);
   DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kSidePanelContentWebContentsId);
-  DEFINE_LOCAL_CUSTOM_ELEMENT_EVENT_TYPE(kSuperGButtonReadyEvent);
   DEFINE_LOCAL_CUSTOM_ELEMENT_EVENT_TYPE(kSidePanelContentLoadedEvent);
 
   constexpr char kExtensionSiteAccessToggle[] = "extension_site_access_toggle";
@@ -1793,14 +2372,6 @@ IN_PROC_BROWSER_TEST_P(ContextualTasksExtensionsInteractiveUiTest,
       "#toolbar",
       ".top-toolbar-logo-button",
   };
-
-  StateChange super_g_button_ready;
-  super_g_button_ready.type = StateChange::Type::kExistsAndConditionTrue;
-  super_g_button_ready.where = kPathToSuperGButton;
-  super_g_button_ready.test_function =
-      "(el) => el.getBoundingClientRect().width > 0 && "
-      "el.getBoundingClientRect().height > 0";
-  super_g_button_ready.event = kSuperGButtonReadyEvent;
 
   StateChange side_panel_content_loaded;
   side_panel_content_loaded.type = StateChange::Type::kExistsAndConditionTrue;
@@ -1867,6 +2438,10 @@ IN_PROC_BROWSER_TEST_P(ContextualTasksExtensionsInteractiveUiTest,
       // Wait for the Contextual Tasks side panel to show and instrument both
       // its toolbar and content WebViews.
       WaitForShow(kContextualTasksSidePanelWebViewElementId),
+      WithView(kContextualTasksSidePanelWebViewElementId,
+               [](views::View* view) {
+                 view->GetWidget()->LayoutRootViewIfNecessary();
+               }),
       NameViewRelative(kContextualTasksSidePanelWebViewElementId,
                        "SidePanelToolbarWebViewName",
                        [](ContextualTasksWebView* web_view) -> views::View* {
@@ -1893,7 +2468,8 @@ IN_PROC_BROWSER_TEST_P(ContextualTasksExtensionsInteractiveUiTest,
       // Click the Super G button in the side panel toolbar to open Page Info,
       // then click "Extensions" to open the side panel extensions menu.
       InAnyContext(WaitForShow(kContextualTasksSuperGButtonElementId)),
-      WaitForStateChange(kSidePanelToolbarWebContentsId, super_g_button_ready),
+      WaitForElementVisible(kSidePanelToolbarWebContentsId,
+                            kPathToSuperGButton),
       ClickElement(kSidePanelToolbarWebContentsId, kPathToSuperGButton),
       WaitForShow(PageInfoMainView::kSeeExtensionsButtonElementId),
       PressButton(PageInfoMainView::kSeeExtensionsButtonElementId),
@@ -1955,5 +2531,219 @@ INSTANTIATE_TEST_SUITE_P(All,
                          UserVariationToString);
 #endif  // BUILDFLAG(ENABLE_EXTENSIONS_CORE)
 
-}  // namespace contextual_tasks
+class ContextualTasksOnboardingBubbleInteractiveUiTest
+    : public ContextualTasksSidePanelCoordinatorInteractiveUiTest {
+ public:
+  ContextualTasksOnboardingBubbleInteractiveUiTest() {
+    onboarding_feature_list_.InitWithFeatures(
+        /*enabled_features=*/{kContextualTasks, kContextualTasksContext,
+                              kContextualTasksRearchitecture,
+                              kContextualTasksSidePanelRearchitecture,
+                              kContextualTasksShowOnboardingTooltip,
+                              omnibox::kWebUIOmniboxAskGAboutThisPage},
+        /*disabled_features=*/{});
+  }
 
+  ~ContextualTasksOnboardingBubbleInteractiveUiTest() override = default;
+
+  void SetUpBrowserContextKeyedServices(
+      content::BrowserContext* context) override {
+    ContextualTasksSidePanelCoordinatorInteractiveUiTest::
+        SetUpBrowserContextKeyedServices(context);
+    AimEligibilityServiceFactory::GetInstance()->SetTestingFactory(
+        context, base::BindRepeating([](content::BrowserContext* context)
+                                         -> std::unique_ptr<KeyedService> {
+          Profile* profile = Profile::FromBrowserContext(context);
+          return std::make_unique<testing::NiceMock<MockAimEligibilityService>>(
+              CHECK_DEREF(profile->GetPrefs()),
+              /*template_url_service=*/nullptr,
+              /*url_loader_factory=*/nullptr,
+              IdentityManagerFactory::GetForProfile(profile));
+        }));
+  }
+
+  void ShowFaviconsElement() {
+    ui::ElementContext context = BrowserElements::From(browser())->GetContext();
+    views::Widget* browser_widget =
+        BrowserView::GetBrowserViewForBrowser(browser())->GetWidget();
+    test_element_ = std::make_unique<ui::test::TestElement>(
+        kContextualTasksFaviconsElementId, context);
+    test_element_->SetNativeView(browser_widget->GetNativeView());
+    test_element_->SetScreenBounds(gfx::Rect(100, 100, 50, 50));
+    test_element_->Show();
+  }
+
+  void AddAutomaticActiveTabToPanelSession() {
+    auto* session_handle =
+        GetCoordinator()->GetContextualSearchSessionHandleForPanel();
+    ASSERT_NE(session_handle, nullptr);
+    session_handle->AddPendingDelayedTab(1, GURL("https://example.com"),
+                                         "Example");
+  }
+
+  void TearDownOnMainThread() override {
+    test_element_.reset();
+    ContextualTasksSidePanelCoordinatorInteractiveUiTest::
+        TearDownOnMainThread();
+  }
+
+ private:
+  base::test::ScopedFeatureList onboarding_feature_list_;
+  std::unique_ptr<ui::test::TestElement> test_element_;
+};
+
+// This tests the following CUJ:
+//  (1) User opens the Contextual Tasks side panel from the toolbar button.
+//  (2) Tab favicons appear without an auto-suggested active tab, and the
+//      onboarding bubble remains hidden until an auto-suggested active tab is
+//      added.
+//  (3) User clicks Got it, dismissing the bubble and incrementing the pref.
+IN_PROC_BROWSER_TEST_F(
+    ContextualTasksOnboardingBubbleInteractiveUiTest,
+    ShowsOnboardingBubbleAnchoredToFaviconsAndDismissesOnGotIt) {
+  ContextualTasksSidePanelCoordinator* coordinator = GetCoordinator();
+
+  RunTestSequence(
+      Do([coordinator]() {
+        coordinator->Show(
+            /*transition_from_tab=*/false,
+            omnibox::ChromeAimEntryPoint::
+                DESKTOP_CHROME_COBROWSE_TOOLBAR_BUTTON);
+      }),
+      WaitForShow(kContextualTasksSidePanelWebViewElementId),
+      Do([this]() { ShowFaviconsElement(); }),
+      CheckResult(
+          [coordinator]() {
+            return coordinator->onboarding_controller_for_testing()
+                ->IsBubbleShowing();
+          },
+          false),
+      Do([this]() { AddAutomaticActiveTabToPanelSession(); }),
+      WaitForShow(ContextualTasksOnboardingBubbleView::kBubbleElementId),
+      CheckResult(
+          [coordinator]() {
+            return coordinator->onboarding_controller_for_testing()
+                ->IsBubbleShowing();
+          },
+          true),
+      CheckResult(
+          [coordinator]() {
+            return coordinator->onboarding_controller_for_testing()
+                ->active_variant_for_testing();
+          },
+          ContextualTasksOnboardingBubbleView::Variant::kOnboarding),
+      PressButton(ContextualTasksOnboardingBubbleView::kAcceptButtonElementId),
+      WaitForHide(ContextualTasksOnboardingBubbleView::kBubbleElementId),
+      CheckResult(
+          [this]() {
+            return browser()->GetProfile()->GetPrefs()->GetInteger(
+                kContextualTasksOnboardingTooltipDismissedCount);
+          },
+          1));
+}
+
+// This tests the following CUJ:
+//  (1) User opens the Contextual Tasks side panel via the omnibox Ask Google
+//      action and tab favicons appear, showing the Ask Google privacy notice.
+//  (2) User clicks the Learn more link in the bubble, opening the help tab
+//      without incrementing the dismissed count pref.
+//  (3) User clicks Got it, dismissing the bubble and incrementing the Ask
+//      Google pref.
+IN_PROC_BROWSER_TEST_F(
+    ContextualTasksOnboardingBubbleInteractiveUiTest,
+    ShowsAskGoogleBubbleForOmniboxActionAndLearnMoreOpensHelpTab) {
+  ContextualTasksSidePanelCoordinator* coordinator = GetCoordinator();
+
+  RunTestSequence(
+      Do([coordinator]() {
+        coordinator->Show(
+            /*transition_from_tab=*/false,
+            omnibox::ChromeAimEntryPoint::
+                DESKTOP_CHROME_COBROWSE_OMNIBOX_ACTION);
+      }),
+      WaitForShow(kContextualTasksSidePanelWebViewElementId),
+      Do([this]() { ShowFaviconsElement(); }),
+      WaitForShow(ContextualTasksOnboardingBubbleView::kBubbleElementId),
+      CheckResult(
+          [coordinator]() {
+            return coordinator->onboarding_controller_for_testing()
+                ->IsBubbleShowing();
+          },
+          true),
+      CheckResult(
+          [coordinator]() {
+            return coordinator->onboarding_controller_for_testing()
+                ->active_variant_for_testing();
+          },
+          ContextualTasksOnboardingBubbleView::Variant::kAskGoogle),
+      WithElement(ContextualTasksOnboardingBubbleView::kBodyElementId,
+                  [](ui::TrackedElement* el) {
+                    auto* tracked_views = el->AsA<views::TrackedElementViews>();
+                    ASSERT_NE(tracked_views, nullptr);
+                    auto* label = views::AsViewClass<views::StyledLabel>(
+                        tracked_views->view());
+                    ASSERT_NE(label, nullptr);
+                    label->ClickFirstLinkForTesting();
+                  }),
+      CheckResult(
+          [this]() {
+            return browser()
+                ->tab_strip_model()
+                ->GetActiveWebContents()
+                ->GetVisibleURL();
+          },
+          GURL(GetContextualTasksTabHelpUrl())),
+      CheckResult(
+          [this]() {
+            return browser()->GetProfile()->GetPrefs()->GetInteger(
+                kContextualTasksAskGTooltipDismissedCount);
+          },
+          0),
+      PressButton(ContextualTasksOnboardingBubbleView::kAcceptButtonElementId),
+      WaitForHide(ContextualTasksOnboardingBubbleView::kBubbleElementId),
+      CheckResult(
+          [this]() {
+            return browser()->GetProfile()->GetPrefs()->GetInteger(
+                kContextualTasksAskGTooltipDismissedCount);
+          },
+          1));
+}
+
+// This tests the following CUJ:
+//  (1) User opens the Contextual Tasks side panel and the onboarding bubble
+//      appears anchored to the tab favicons element.
+//  (2) User closes the Contextual Tasks side panel, automatically closing the
+//      onboarding bubble.
+IN_PROC_BROWSER_TEST_F(ContextualTasksOnboardingBubbleInteractiveUiTest,
+                       ClosesOnboardingBubbleWhenSidePanelCloses) {
+  ContextualTasksSidePanelCoordinator* coordinator = GetCoordinator();
+
+  RunTestSequence(
+      Do([coordinator]() {
+        coordinator->Show(
+            /*transition_from_tab=*/false,
+            omnibox::ChromeAimEntryPoint::
+                DESKTOP_CHROME_COBROWSE_TOOLBAR_BUTTON);
+      }),
+      WaitForShow(kContextualTasksSidePanelWebViewElementId), Do([this]() {
+        AddAutomaticActiveTabToPanelSession();
+        ShowFaviconsElement();
+      }),
+      WaitForShow(ContextualTasksOnboardingBubbleView::kBubbleElementId),
+      CheckResult(
+          [coordinator]() {
+            return coordinator->onboarding_controller_for_testing()
+                ->IsBubbleShowing();
+          },
+          true),
+      Do([coordinator]() { coordinator->Close(); }),
+      WaitForHide(ContextualTasksOnboardingBubbleView::kBubbleElementId),
+      CheckResult(
+          [coordinator]() {
+            return coordinator->onboarding_controller_for_testing()
+                ->IsBubbleShowing();
+          },
+          false));
+}
+
+}  // namespace contextual_tasks

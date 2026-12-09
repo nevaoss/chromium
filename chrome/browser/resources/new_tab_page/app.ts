@@ -6,22 +6,18 @@ import './logo.js';
 import './ntp_searchbox.js';
 import './left_hand_side.js';
 import '/strings.m.js';
-import 'chrome://new-tab-page/shared/customize_buttons/customize_buttons.js';
-import 'chrome://resources/cr_components/composebox/composebox_voice_search.js';
-import 'chrome://resources/cr_components/search/animated_glow.js';
 
-import {SearchboxBrowserProxy} from '//resources/cr_components/searchbox/searchbox_browser_proxy.js';
 import {ColorChangeUpdater} from 'chrome://resources/cr_components/color_change_listener/colors_css_updater.js';
 import {GlifAnimationState, VoiceSearchAction as ComposeVoiceSearchAction} from 'chrome://resources/cr_components/composebox/common.js';
 import type {ComposeboxState} from 'chrome://resources/cr_components/composebox/common.js';
 import type {ComposeboxVoiceSearchElement, VoicePermissionPromptState} from 'chrome://resources/cr_components/composebox/composebox_voice_search.js';
 import {HelpBubbleMixinLit} from 'chrome://resources/cr_components/help_bubble/help_bubble_mixin_lit.js';
 import type {SearchAnimatedGlowElement} from 'chrome://resources/cr_components/search/animated_glow.js';
+import {SearchboxBrowserProxy} from 'chrome://resources/cr_components/searchbox/searchbox_browser_proxy.js';
 import type {CrToastElement} from 'chrome://resources/cr_elements/cr_toast/cr_toast.js';
 import {assert, assertNotReached} from 'chrome://resources/js/assert.js';
 import type {ClickInfo} from 'chrome://resources/js/browser_command.mojom-webui.js';
-import {Command} from 'chrome://resources/js/browser_command.mojom-webui.js';
-import {BrowserCommandProxy} from 'chrome://resources/js/browser_command/browser_command_proxy.js';
+import {browserProxyFactory as browserCommandProxyFactory, Command} from 'chrome://resources/js/browser_command.mojom-webui.js';
 import {hexColorToSkColor, skColorToRgba} from 'chrome://resources/js/color_utils.js';
 import {EventTracker} from 'chrome://resources/js/event_tracker.js';
 import {FocusOutlineManager} from 'chrome://resources/js/focus_outline_manager.js';
@@ -35,27 +31,23 @@ import {ModelMode, ToolMode} from 'chrome://resources/mojo/components/omnibox/co
 import type {SkColor} from 'chrome://resources/mojo/skia/public/mojom/skcolor.mojom-webui.js';
 
 import type {ActionChipClickDetail} from './action_chips/action_chips.js';
-import {ActionChipsRetrievalState} from './action_chips/action_chips.js';
 import {getCss} from './app.css.js';
 import {getHtml} from './app.html.js';
 import {BackgroundManager} from './background_manager.js';
-import type {CustomizeButtonsDocumentCallbackRouter, CustomizeButtonsHandlerRemote} from './customize_buttons.mojom-webui.js';
-import {SidePanelOpenTrigger} from './customize_buttons.mojom-webui.js';
-import {CustomizeButtonsProxy} from './customize_buttons_proxy.js';
+import type {CustomizeButtonsDocumentCallbackRouter, CustomizeButtonsHandlerInterface} from './customize_buttons.mojom-webui.js';
+import {browserProxyFactory as customizeButtonsProxyFactory, SidePanelOpenTrigger} from './customize_buttons.mojom-webui.js';
 import {CustomizeChromeSection} from './customize_chrome.mojom-webui.js';
 import {CustomizeDialogPage} from './customize_dialog_types.js';
 import type {IframeElement} from './iframe.js';
 import type {LogoElement} from './logo.js';
-import {recordBoolean, recordDuration, recordEnumeration, recordLinearValue, recordLoadDuration, recordSparseValueWithPersistentHash} from './metrics_utils.js';
+import {recordBoolean, recordDuration, recordEnumeration, recordLinearValue, recordSparseValueWithPersistentHash, recordVoiceAction, VoiceAction} from './metrics_utils.js';
 import {ParentTrustedDocumentProxy} from './modules/microsoft_auth_frame_connector.js';
-import type {PageCallbackRouter, PageHandlerRemote, Theme} from './new_tab_page.mojom-webui.js';
-import {NtpBackgroundImageSource} from './new_tab_page.mojom-webui.js';
-import {NewTabPageProxy} from './new_tab_page_proxy.js';
+import type {PageCallbackRouter, PageHandlerInterface, Theme} from './new_tab_page.mojom-webui.js';
+import {browserProxyFactory as newTabPageProxyFactory, NtpBackgroundImageSource} from './new_tab_page.mojom-webui.js';
 import type {NtpComposeboxElement} from './ntp_composebox.js';
 import {ShowNtpPromosResult} from './ntp_promo.mojom-webui.js';
 import type {NtpSearchboxElement} from './ntp_searchbox.js';
-import {$$} from './utils.js';
-import {Action as VoiceAction, recordVoiceAction} from './voice_search_overlay.js';
+import {$$, ActionChipsRetrievalState} from './utils.js';
 import {WindowProxy} from './window_proxy.js';
 
 enum ModuleLoadStatus {
@@ -274,8 +266,6 @@ export class AppElement extends AppElementBase {
       modulesEnabled_: {type: Boolean},
 
       browserPromoType_: {type: String},
-      browserPromoLimit_: {type: Number},
-      browserPromoCompletedLimit_: {type: Number},
       showBrowserPromo_: {type: Boolean},
       caretAnimationsEnabled_: {type: Boolean},
       usePecApi_: {type: Boolean},
@@ -348,7 +338,10 @@ export class AppElement extends AppElementBase {
       /**
        * Whether to show the AIM threads rail when composebox is open.
        */
-      enableThreadsRail_: {type: Boolean},
+      enableThreadsRail_: {
+        type: Boolean,
+        reflect: true,
+      },
 
       rhsWidth_: {type: Number},
 
@@ -414,10 +407,10 @@ export class AppElement extends AppElementBase {
   protected accessor backgroundImageAttribution2_: string = '';
   protected accessor backgroundImageAttributionUrl_: string = '';
   protected accessor colorSourceIsBaseline: boolean = false;
-  protected accessor logoColor_: SkColor|null = null;
+  private accessor logoColor_: SkColor|null = null;
   protected accessor singleColoredLogo_: boolean = false;
   protected accessor realboxShown_: boolean = false;
-  protected accessor wasComposeboxOpened_: boolean = false;
+  private accessor wasComposeboxOpened_: boolean = false;
   protected accessor showLensUploadDialog_: boolean = false;
   protected accessor showComposebox_: boolean = false;
   protected accessor caretAnimationsEnabled_: boolean =
@@ -440,10 +433,6 @@ export class AppElement extends AppElementBase {
       loadTimeData.getBoolean('modulesEnabled');
   protected accessor browserPromoType_: string =
       loadTimeData.getString('browserPromoType');
-  protected accessor browserPromoLimit_: number =
-      loadTimeData.getInteger('browserPromoLimit');
-  protected accessor browserPromoCompletedLimit_: number =
-      loadTimeData.getInteger('browserPromoCompletedLimit');
   protected accessor showBrowserPromo_: boolean = false;
   protected accessor modulesShownToUser: boolean = false;
   protected accessor microsoftModuleEnabled_: boolean =
@@ -456,7 +445,7 @@ export class AppElement extends AppElementBase {
   protected accessor scrolledToTop_: boolean = true;
   protected accessor wallpaperSearchButtonAnimationEnabled_: boolean =
       loadTimeData.getBoolean('wallpaperSearchButtonAnimationEnabled');
-  protected accessor wallpaperSearchButtonEnabled_: boolean =
+  private accessor wallpaperSearchButtonEnabled_: boolean =
       loadTimeData.getBoolean('wallpaperSearchButtonEnabled');
   protected accessor showWallpaperSearchButton_: boolean = false;
   protected accessor isActionChipsVisible_: boolean =
@@ -476,16 +465,16 @@ export class AppElement extends AppElementBase {
       loadTimeData.getInteger('maxMostVisitedTilesInExpandedState');
   protected accessor maxEnterpriseShortcuts_: number =
       loadTimeData.getInteger('maxEnterpriseShortcuts');
-  protected accessor containerFocused_: boolean = false;
+  private accessor containerFocused_: boolean = false;
   protected accessor composeboxFocused_: boolean = false;
   protected accessor pageContentHidden_: boolean = false;
   protected accessor composeboxOutsideClickEnabled_: boolean =
       loadTimeData.getBoolean('composeboxRealboxOutsideClick');
   protected accessor showScrim_: boolean = false;
-  protected realboxContextMenuAnimationAllowed_: boolean = false;
+  private realboxContextMenuAnimationAllowed_: boolean = false;
   protected accessor contextMenuGlifAnimationState_: GlifAnimationState =
       GlifAnimationState.INELIGIBLE;
-  protected accessor undoToastCallback_: (() => void)|null = null;
+  private accessor undoToastCallback_: (() => void)|null = null;
   protected accessor undoToastMessage_: string|null = null;
   protected accessor enableThreadsRail_: boolean =
       loadTimeData.getBoolean('enableThreadsRail');
@@ -497,7 +486,7 @@ export class AppElement extends AppElementBase {
       loadTimeData.getString('energyEffectVariant');
   protected accessor showCustomizeButton_: boolean =
       loadTimeData.getBoolean('showCustomizeButton');
-  protected contextMenuAnimationLimitingEnabled_: boolean =
+  private contextMenuAnimationLimitingEnabled_: boolean =
       loadTimeData.getBoolean('contextMenuAnimationLimitingEnabled');
   protected accessor searchboxCallbackRouter_: SearchboxPageCallbackRouter;
   protected accessor rhsWidth_: number|null = null;
@@ -507,10 +496,10 @@ export class AppElement extends AppElementBase {
   private accessor modulesLoadedStatus_: ModuleLoadStatus =
       ModuleLoadStatus.MODULE_LOAD_IN_PROGRESS;
   private callbackRouter_: PageCallbackRouter;
-  private pageHandler_: PageHandlerRemote;
+  private pageHandler_: PageHandlerInterface;
   private customizeButtonsCallbackRouter_:
       CustomizeButtonsDocumentCallbackRouter;
-  private customizeButtonsHandler_: CustomizeButtonsHandlerRemote;
+  private customizeButtonsHandler_: CustomizeButtonsHandlerInterface;
   private backgroundManager_: BackgroundManager;
   private connectMicrosoftAuthToParentDocumentListenerId_: number|null = null;
   private setThemeListenerId_: number|null = null;
@@ -529,13 +518,14 @@ export class AppElement extends AppElementBase {
   constructor() {
     performance.mark('app-creation-start');
     super();
-    this.callbackRouter_ = NewTabPageProxy.getInstance().callbackRouter;
+    this.callbackRouter_ = newTabPageProxyFactory.getInstance().callbackRouter;
     this.searchboxCallbackRouter_ =
         SearchboxBrowserProxy.getInstance().callbackRouter;
-    this.pageHandler_ = NewTabPageProxy.getInstance().handler;
+    this.pageHandler_ = newTabPageProxyFactory.getInstance().handler;
     this.customizeButtonsCallbackRouter_ =
-        CustomizeButtonsProxy.getInstance().callbackRouter;
-    this.customizeButtonsHandler_ = CustomizeButtonsProxy.getInstance().handler;
+        customizeButtonsProxyFactory.getInstance().callbackRouter;
+    this.customizeButtonsHandler_ =
+        customizeButtonsProxyFactory.getInstance().handler;
     this.backgroundManager_ = BackgroundManager.getInstance();
     this.shouldPrintPerformance_ =
         new URLSearchParams(location.search).has('print_perf');
@@ -827,8 +817,12 @@ export class AppElement extends AppElementBase {
   override firstUpdated() {
     this.pageHandler_.onAppRendered(WindowProxy.getInstance().now());
     // Let the browser breathe and then render remaining elements.
-    WindowProxy.getInstance().waitForLazyRender().then(() => {
-      WindowProxy.getInstance().ensureLazyLoaded();
+    WindowProxy.getInstance().waitForLazyRender().then(async () => {
+      // Wait for lazy_load.js to execute so that custom elements inside
+      // `this.lazyRender_` (<ntp-customize-buttons>, <ntp-action-chips>,
+      // <cr-most-visited>, <ntp-modules>, etc.) are registered and upgrade
+      // synchronously when inserted into the DOM.
+      await WindowProxy.getInstance().ensureLazyLoaded();
       this.lazyRender_ = true;
     });
     this.printPerformance_();
@@ -1092,7 +1086,7 @@ export class AppElement extends AppElementBase {
           ?.focusInput();
     }
     if (!this.wasComposeboxOpened_) {
-      recordLoadDuration(
+      recordDuration(
           'NewTabPage.Composebox.FromNTPLoadToSessionStart',
           WindowProxy.getInstance().now());
       this.wasComposeboxOpened_ = true;
@@ -1144,12 +1138,19 @@ export class AppElement extends AppElementBase {
     this.$.searchbox.closeContextMenu();
   }
 
-  protected onCloseComposebox_(e: CustomEvent<{composeboxText?: string}>) {
+  protected onCloseComposebox_(
+      e: CustomEvent<{composeboxText?: string, afterSubmit?: boolean}>) {
     if (!this.showComposebox_) {
       return;
     }
     this.$.searchbox.closeContextMenu();
     const composeboxText = e.detail.composeboxText;
+
+    if (!e.detail.afterSubmit) {
+      // Composebox initiates the backend reset on close via ComposeboxProxy;
+      // this only updates the searchbox's local UI state.
+      this.$.searchbox.resetSmartTabSharing();
+    }
 
     if (composeboxText && composeboxText.trim()) {
       this.$.searchbox.setInputText(composeboxText);
@@ -1169,13 +1170,21 @@ export class AppElement extends AppElementBase {
   }
 
   protected onOpenVoiceSearch_() {
-    this.showVoiceSearchOverlay_ = true;
-    this.voiceSearchActivatedByKeyboard_ = false;
+    this.openVoiceSearch_(/*activatedByKeyboard=*/ false);
     // When the experiment is enabled, voice search metrics are logged directly
     // by the shared component instead of NTP to prevent duplicate emissions.
     if (!this.voiceSearchCoherenceAnySearchboxExperimentEnabled_) {
       recordVoiceAction(VoiceAction.ACTIVATE);
     }
+  }
+
+  private async openVoiceSearch_(activatedByKeyboard: boolean) {
+    // <ntp-voice-search-overlay> and <cr-composebox-voice-search> may be
+    // defined in lazy_load.js, which may not have been loaded yet if voice
+    // search is opened right after the NTP loads.
+    await WindowProxy.getInstance().ensureLazyLoaded();
+    this.voiceSearchActivatedByKeyboard_ = activatedByKeyboard;
+    this.showVoiceSearchOverlay_ = true;
   }
 
   protected onComposeVoiceSearchAction_(
@@ -1195,7 +1204,10 @@ export class AppElement extends AppElementBase {
     }
   }
 
-  protected onOpenLensSearch_() {
+  protected async onOpenLensSearch_() {
+    // <ntp-lens-upload-dialog> is defined in lazy_load.js, which may not have
+    // been loaded yet if Lens search is opened right after the NTP loads.
+    await WindowProxy.getInstance().ensureLazyLoaded();
     this.showLensUploadDialog_ = true;
   }
 
@@ -1263,6 +1275,7 @@ export class AppElement extends AppElementBase {
 
   protected onVoicePermissionChanged_(
       e: CustomEvent<VoicePermissionPromptState>) {
+    e.preventDefault();
     if (e.detail.isOpened) {
       this.voiceSearchListening_ = false;
     } else {
@@ -1385,8 +1398,7 @@ export class AppElement extends AppElementBase {
       }
     }
     if (ctrlKeyPressed && e.code === 'Period' && e.shiftKey) {
-      this.showVoiceSearchOverlay_ = true;
-      this.voiceSearchActivatedByKeyboard_ = true;
+      this.openVoiceSearch_(/*activatedByKeyboard=*/ true);
       if (!this.voiceSearchCoherenceAnySearchboxExperimentEnabled_) {
         recordVoiceAction(VoiceAction.ACTIVATE_KEYBOARD);
       }
@@ -1437,7 +1449,7 @@ export class AppElement extends AppElementBase {
   private onModulesLoadedChange_() {
     if (this.modulesLoaded_ &&
         loadTimeData.getBoolean('modulesEnabled')) {
-      recordLoadDuration(
+      recordDuration(
           'NewTabPage.Modules.ShownTime', WindowProxy.getInstance().now());
     }
   }
@@ -1503,8 +1515,9 @@ export class AppElement extends AppElementBase {
         messageData.commandId :
         Command.kUnknownCommand;
 
-    BrowserCommandProxy.getInstance().handler.canExecuteCommand(commandId).then(
-        ({canExecute}) => {
+    browserCommandProxyFactory.getInstance()
+        .handler.canExecuteCommand(commandId)
+        .then(({canExecute}) => {
           const response = {
             messageType: messageData.messageType,
             [messageData.commandId]: canExecute,
@@ -1532,7 +1545,7 @@ export class AppElement extends AppElementBase {
         commandData.commandId :
         Command.kUnknownCommand;
 
-    BrowserCommandProxy.getInstance()
+    browserCommandProxyFactory.getInstance()
         .handler.executeCommand(commandId, commandData.clickInfo)
         .then(({commandExecuted}) => {
           WindowProxy.getInstance().postMessage(

@@ -21,7 +21,6 @@
 #include "chrome/browser/search_engines/template_url_service_factory.h"
 #include "chrome/browser/signin/identity_manager_factory.h"
 #include "chrome/browser/signin/identity_test_environment_profile_adaptor.h"
-#include "chrome/browser/ui/omnibox/omnibox_next_features.h"
 #include "chrome/browser/ui/tabs/public/tab_features.h"
 #include "chrome/common/chrome_features.h"
 #include "chrome/common/chrome_switches.h"
@@ -172,8 +171,6 @@ ContextualTasksInteractiveTestBase::GetDefaultEnabledFeatures() {
   return {
       {kContextualTasks, {}},
       {lens::features::kLensOverlay, {}},
-      {lens::features::kLensSidePanelUnification,
-       {{"allow-signed-out", "true"}}},
       {lens::features::kLensOverlayContextualSearchbox,
        {{"use-pdfs-as-context", "true"}, {"auto-focus-searchbox", "false"}}},
       {lens::features::kLensOverlayTranslateButton, {}},
@@ -185,9 +182,9 @@ ContextualTasksInteractiveTestBase::GetDefaultEnabledFeatures() {
 std::vector<base::test::FeatureRef>
 ContextualTasksInteractiveTestBase::GetDefaultDisabledFeatures() {
   return {
+      kContextualTasksRearchitecture,
+      kContextualTasksSidePanelRearchitecture,
       lens::features::kLensSendRawFileMediaTypes,
-      omnibox::internal::kWebUIOmniboxPopup,
-      omnibox::internal::kWebUIOmniboxAimPopup,
       features::kNonBlockingOsClipboardReads,
   };
 }

@@ -11,6 +11,8 @@
 #include <utility>
 
 #include "base/strings/string_number_conversions.h"
+#include "base/test/metrics/histogram_tester.h"
+#include "base/test/metrics/user_action_tester.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/test/task_environment.h"
 #include "base/time/time.h"
@@ -148,6 +150,74 @@ TEST_F(SearchJourneyTrackerTest, NormalizeForJourneyMatchShortStrings) {
       SearchJourneyTracker::NormalizeForJourneyMatch(u"abcdefgh").has_value());
 }
 
+TEST_F(SearchJourneyTrackerTest, GetSearchTerms) {
+  EXPECT_EQ(tracker_.GetSearchTerms(
+                GURL("https://www.google.com/search?q=how+do+tides+work")),
+            u"how do tides work");
+}
+
+TEST_F(SearchJourneyTrackerTest, GetSearchTermsForOtherPagesIsEmpty) {
+  EXPECT_EQ(tracker_.GetSearchTerms(GURL(kSourceUrl)), u"");
+  EXPECT_EQ(tracker_.GetSearchTerms(GURL("https://www.google.com/maps")), u"");
+  EXPECT_EQ(tracker_.GetSearchTerms(GURL("https://www.google.com/search")),
+            u"");
+}
+
+TEST_F(SearchJourneyTrackerTest, GetSearchTermsWithNonGoogleDseIsEmpty) {
+  SetNonGoogleDefaultSearchProvider(
+      search_engines_test_environment_.template_url_service());
+
+  EXPECT_EQ(tracker_.GetSearchTerms(
+                GURL("https://www.google.com/search?q=how+do+tides+work")),
+            u"");
+  EXPECT_EQ(tracker_.GetSearchTerms(
+                GURL("https://www.nongoogle.com/search?q=how+do+tides+work")),
+            u"");
+}
+
+TEST_F(SearchJourneyTrackerTest, MaybeAppendCopyMatchParamForCopiedQuery) {
+  tracker_.OnCopyRecorded(kOtherTab, kNavEntryId, u"How Do  Tides Work");
+
+  EXPECT_EQ(tracker_.MaybeAppendCopyMatchParam(
+                GURL("https://www.google.com/search?q=how+do+tides+work")),
+            GURL("https://www.google.com/search?q=how+do+tides+work&ictfc=1"));
+}
+
+TEST_F(SearchJourneyTrackerTest, MaybeAppendCopyMatchParamWithoutMatchingCopy) {
+  const GURL search_url("https://www.google.com/search?q=how+do+tides+work");
+  EXPECT_EQ(tracker_.MaybeAppendCopyMatchParam(search_url), search_url);
+
+  tracker_.OnCopyRecorded(kOtherTab, kNavEntryId, u"why is the sky blue");
+  EXPECT_EQ(tracker_.MaybeAppendCopyMatchParam(search_url), search_url);
+}
+
+TEST_F(SearchJourneyTrackerTest, MaybeAppendCopyMatchParamForOtherPages) {
+  tracker_.OnCopyRecorded(kOtherTab, kNavEntryId, u"how do tides work");
+
+  const GURL other_url("https://example.com/search?q=how+do+tides+work");
+  EXPECT_EQ(tracker_.MaybeAppendCopyMatchParam(other_url), other_url);
+}
+
+TEST_F(SearchJourneyTrackerTest, MaybeAppendCopyMatchParamAfterTtl) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndEnableFeatureWithParameters(
+      kABASearchJourneys, {{"aba_search_journeys_ttl", "5m"}});
+  tracker_.OnCopyRecorded(kOtherTab, kNavEntryId, u"how do tides work");
+
+  task_environment_.AdvanceClock(base::Minutes(6));
+  const GURL search_url("https://www.google.com/search?q=how+do+tides+work");
+  EXPECT_EQ(tracker_.MaybeAppendCopyMatchParam(search_url), search_url);
+}
+
+TEST_F(SearchJourneyTrackerTest,
+       MaybeAppendCopyMatchParamIgnoresContextMenuSearch) {
+  tracker_.OnContextMenuSearchRecorded(kOtherTab, kNavEntryId,
+                                       u"how do tides work");
+
+  const GURL search_url("https://www.google.com/search?q=how+do+tides+work");
+  EXPECT_EQ(tracker_.MaybeAppendCopyMatchParam(search_url), search_url);
+}
+
 TEST_F(SearchJourneyTrackerTest, ArmsJourneyForCrossTabSearch) {
   StartJourney(kSourceTab1, kSearchTab1, u"how do plants make food");
 
@@ -174,6 +244,18 @@ TEST_F(SearchJourneyTrackerTest, ShortQueryArmsJourney) {
 TEST_F(SearchJourneyTrackerTest, CopyFromSourceTabLabelsJourney) {
   const std::u16string kQuery = u"quantum computing basics";
   tracker_.OnCopyRecorded(kSourceTab1, kNavEntryId, kQuery);
+  EXPECT_EQ(tracker_.GetRingBufferSizeForTesting(), 1u);
+
+  StartJourney(kSourceTab1, kSearchTab1, kQuery);
+
+  const JourneyState* journey = GetJourney(kSourceTab1);
+  ASSERT_TRUE(journey);
+  EXPECT_TRUE(journey->matched_copy);
+}
+
+TEST_F(SearchJourneyTrackerTest, ContextMenuSearchFromSourceTabLabelsJourney) {
+  const std::u16string kQuery = u"quantum computing basics";
+  tracker_.OnContextMenuSearchRecorded(kSourceTab1, kNavEntryId, kQuery);
   EXPECT_EQ(tracker_.GetRingBufferSizeForTesting(), 1u);
 
   StartJourney(kSourceTab1, kSearchTab1, kQuery);
@@ -505,6 +587,181 @@ TEST_F(SearchJourneyTrackerTest, OnJourneyRestoredDropsJourney) {
   EXPECT_FALSE(tracker_.GetRestorableJourney(kSourceTab1, kNavEntryId));
 }
 
+TEST_F(SearchJourneyTrackerTest, OnJourneyCueShownMarksJourney) {
+  StartJourney(kSourceTab1, kSearchTab1, u"quantum computing");
+  ASSERT_TRUE(GetJourney(kSourceTab1));
+  EXPECT_FALSE(GetJourney(kSourceTab1)->cue_shown);
+
+  tracker_.OnJourneyCueShown(kSourceTab1, /*is_anchored_message=*/true);
+
+  ASSERT_TRUE(GetJourney(kSourceTab1));
+  EXPECT_TRUE(GetJourney(kSourceTab1)->cue_shown);
+}
+
+TEST_F(SearchJourneyTrackerTest, NewSearchInSearchTabResetsCueShown) {
+  StartJourney(kSourceTab1, kSearchTab1, u"first query");
+  tracker_.OnJourneyCueShown(kSourceTab1, /*is_anchored_message=*/true);
+
+  tracker_.OnSearchNavigationCommitted(kSearchTab1, u"second query");
+
+  const JourneyState* journey = GetJourney(kSourceTab1);
+  ASSERT_TRUE(journey);
+  EXPECT_FALSE(journey->cue_shown);
+}
+
+TEST_F(SearchJourneyTrackerTest, OnJourneyCueShownWithoutJourneyIsIgnored) {
+  tracker_.OnJourneyCueShown(kSourceTab1, /*is_anchored_message=*/true);
+  EXPECT_TRUE(tracker_.GetActiveJourneysForTesting().empty());
+}
+
+TEST_F(SearchJourneyTrackerTest, MinWordsWithoutHintGate) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndEnableFeatureWithParameters(
+      kABASearchJourneys,
+      {{"aba_search_journeys_min_words_without_hint", "5"}});
+  EXPECT_EQ(GetABASearchJourneysMinWordsWithoutHint(), 5u);
+
+  // A 4-word query without hints is blocked.
+  StartJourney(kSourceTab1, kSearchTab1, u"how do tides work");
+  ASSERT_TRUE(tracker_.OnAimPromoParamsReceived(
+      kSearchTab1, u"how do tides work", CreatePromoParams(), {}));
+  EXPECT_FALSE(tracker_.GetRestorableJourney(kSourceTab1, kNavEntryId));
+
+  // Registering a hint allows the same 4-word query.
+  ASSERT_TRUE(tracker_.OnAimPromoParamsReceived(
+      kSearchTab1, u"how do tides work", CreatePromoParams(),
+      {AimPromoQueryHint::kEduConceptual}));
+  EXPECT_TRUE(tracker_.GetRestorableJourney(kSourceTab1, kNavEntryId));
+
+  // A 5-word query is allowed even without hints.
+  StartJourney(kSourceTab1, kSearchTab1, u"how do ocean tides work");
+  ASSERT_TRUE(tracker_.OnAimPromoParamsReceived(
+      kSearchTab1, u"how do ocean tides work", CreatePromoParams(), {}));
+  EXPECT_TRUE(tracker_.GetRestorableJourney(kSourceTab1, kNavEntryId));
+}
+
+TEST_F(SearchJourneyTrackerTest, RecordsFunnelAndCueSliceMetrics) {
+  base::HistogramTester histogram_tester;
+  base::UserActionTester user_action_tester;
+
+  const std::u16string kQuery = u"how do ocean tides work";
+  tracker_.OnContextMenuSearchRecorded(kSourceTab1, kNavEntryId, kQuery);
+  StartJourney(kSourceTab1, kSearchTab1, kQuery);
+  EXPECT_EQ(
+      user_action_tester.GetActionCount("ContextualTasks.SearchJourney.Armed"),
+      1);
+
+  ASSERT_TRUE(tracker_.OnAimPromoParamsReceived(
+      kSearchTab1, kQuery, CreatePromoParams(),
+      {AimPromoQueryHint::kEduHomework, AimPromoQueryHint::kHowToWebApp}));
+  EXPECT_EQ(user_action_tester.GetActionCount(
+                "ContextualTasks.SearchJourney.PromoParamsReceived"),
+            1);
+
+  task_environment_.AdvanceClock(base::Minutes(12));
+  tracker_.OnTabDestroyed(kSearchTab1);
+  EXPECT_TRUE(tracker_.OnTabActivated(kSourceTab1, kNavEntryId));
+  tracker_.OnJourneyCueEligible(kSourceTab1);
+  // A second OnJourneyCueEligible for the same journey does not double-count.
+  tracker_.OnJourneyCueEligible(kSourceTab1);
+  EXPECT_EQ(user_action_tester.GetActionCount(
+                "ContextualTasks.SearchJourney.ReturnedToSourceTab"),
+            1);
+  EXPECT_EQ(user_action_tester.GetActionCount(
+                "ContextualTasks.SearchJourney.Eligible"),
+            1);
+  histogram_tester.ExpectUniqueSample(
+      "ContextualTasks.SearchJourney.Cue.Eligible.CopyMatch", true, 1);
+  histogram_tester.ExpectUniqueSample(
+      "ContextualTasks.SearchJourney.Cue.Eligible.ContextMenuSearch", true, 1);
+  histogram_tester.ExpectUniqueSample(
+      "ContextualTasks.SearchJourney.Cue.Eligible.SearchTabClosed", true, 1);
+  histogram_tester.ExpectUniqueSample(
+      "ContextualTasks.SearchJourney.Cue.Eligible.WordCount", 5, 1);
+  histogram_tester.ExpectUniqueTimeSample(
+      "ContextualTasks.SearchJourney.Cue.Eligible.SearchDwellTime",
+      base::Minutes(12), 1);
+  histogram_tester.ExpectTotalCount(
+      "ContextualTasks.SearchJourney.Cue.Eligible.QueryHint", 2);
+
+  tracker_.OnJourneyCueShown(kSourceTab1, /*is_anchored_message=*/true);
+  // A second OnJourneyCueShown for the same journey does not double-count.
+  tracker_.OnJourneyCueShown(kSourceTab1, /*is_anchored_message=*/false);
+  EXPECT_EQ(user_action_tester.GetActionCount(
+                "ContextualTasks.SearchJourney.Cue.Shown"),
+            1);
+  EXPECT_EQ(user_action_tester.GetActionCount(
+                "ContextualTasks.SearchJourney.Cue.Shown.AnchoredMessage"),
+            1);
+  EXPECT_EQ(user_action_tester.GetActionCount(
+                "ContextualTasks.SearchJourney.Cue.Shown.Chip"),
+            0);
+  histogram_tester.ExpectUniqueSample(
+      "ContextualTasks.SearchJourney.Cue.Shown.CopyMatch", true, 1);
+  histogram_tester.ExpectUniqueSample(
+      "ContextualTasks.SearchJourney.Cue.Shown.ContextMenuSearch", true, 1);
+  histogram_tester.ExpectUniqueSample(
+      "ContextualTasks.SearchJourney.Cue.Shown.SearchTabClosed", true, 1);
+  histogram_tester.ExpectUniqueSample(
+      "ContextualTasks.SearchJourney.Cue.Shown.WordCount", 5, 1);
+  histogram_tester.ExpectUniqueTimeSample(
+      "ContextualTasks.SearchJourney.Cue.Shown.SearchDwellTime",
+      base::Minutes(12), 1);
+  histogram_tester.ExpectTotalCount(
+      "ContextualTasks.SearchJourney.Cue.Shown.QueryHint", 2);
+  histogram_tester.ExpectBucketCount(
+      "ContextualTasks.SearchJourney.Cue.Shown.QueryHint",
+      AimPromoQueryHint::kEduHomework, 1);
+  histogram_tester.ExpectBucketCount(
+      "ContextualTasks.SearchJourney.Cue.Shown.QueryHint",
+      AimPromoQueryHint::kHowToWebApp, 1);
+
+  task_environment_.AdvanceClock(base::Minutes(3));
+  tracker_.OnJourneyRestored(kSourceTab1);
+  EXPECT_EQ(user_action_tester.GetActionCount(
+                "ContextualTasks.SearchJourney.Cue.Clicked"),
+            1);
+  EXPECT_EQ(user_action_tester.GetActionCount(
+                "ContextualTasks.SearchJourney.Restored"),
+            1);
+  histogram_tester.ExpectUniqueSample(
+      "ContextualTasks.SearchJourney.Cue.Clicked.CopyMatch", true, 1);
+  histogram_tester.ExpectUniqueSample(
+      "ContextualTasks.SearchJourney.Cue.Clicked.ContextMenuSearch", true, 1);
+  histogram_tester.ExpectUniqueSample(
+      "ContextualTasks.SearchJourney.Cue.Clicked.SearchTabClosed", true, 1);
+  histogram_tester.ExpectUniqueSample(
+      "ContextualTasks.SearchJourney.Cue.Clicked.WordCount", 5, 1);
+  histogram_tester.ExpectUniqueTimeSample(
+      "ContextualTasks.SearchJourney.Cue.Clicked.SearchDwellTime",
+      base::Minutes(15), 1);
+  histogram_tester.ExpectTotalCount(
+      "ContextualTasks.SearchJourney.Cue.Clicked.QueryHint", 2);
+}
+
+TEST_F(SearchJourneyTrackerTest,
+       CopyMatchDistinguishesClipboardCopyFromContextMenuSearch) {
+  base::HistogramTester histogram_tester;
+  const std::u16string kQuery = u"how do ocean tides work";
+
+  // A context-menu search followed by a regular clipboard copy of the same text
+  // should use the most recent record (the regular copy).
+  tracker_.OnContextMenuSearchRecorded(kSourceTab1, kNavEntryId, kQuery);
+  tracker_.OnCopyRecorded(kSourceTab1, kNavEntryId, kQuery);
+  StartJourney(kSourceTab1, kSearchTab1, kQuery);
+  ASSERT_TRUE(tracker_.OnAimPromoParamsReceived(kSearchTab1, kQuery,
+                                                CreatePromoParams(), {}));
+
+  tracker_.OnJourneyCueEligible(kSourceTab1);
+  histogram_tester.ExpectUniqueSample(
+      "ContextualTasks.SearchJourney.Cue.Eligible.CopyMatch", true, 1);
+  histogram_tester.ExpectUniqueSample(
+      "ContextualTasks.SearchJourney.Cue.Eligible.ContextMenuSearch", false, 1);
+  histogram_tester.ExpectUniqueSample(
+      "ContextualTasks.SearchJourney.Cue.Eligible.QueryHint",
+      AimPromoQueryHint::kNone, 1);
+}
+
 TEST_F(SearchJourneyTrackerTest, JourneyTtlExpiry) {
   base::test::ScopedFeatureList feature_list;
   feature_list.InitAndEnableFeatureWithParameters(
@@ -577,6 +834,7 @@ TEST_F(SearchJourneyTrackerTest, FeatureParamsZeroWhenFeatureDisabled) {
   EXPECT_EQ(GetABASearchJourneysTtl(), base::TimeDelta());
   EXPECT_EQ(GetABASearchJourneysMaxRingBufferSize(), 0u);
   EXPECT_EQ(GetABASearchJourneysMinQueryMatchLength(), 0u);
+  EXPECT_EQ(GetABASearchJourneysMinWordsWithoutHint(), 0u);
   EXPECT_FALSE(ShouldAllowABASearchJourneysIntermediateTabs());
   EXPECT_FALSE(SearchJourneyTracker::NormalizeForJourneyMatch(u"valid query")
                    .has_value());

@@ -24,7 +24,6 @@ Some features may be unavailable and changes to preferences won't be saved.</tra
 <translation id="1185134272377778587">About Chromium</translation>
 <translation id="1186645291482254714">Get price tracking alerts with Chromium on your phone</translation>
 <translation id="1203500561924088507">Thanks for installing. You must restart your browser before using <ph name="BUNDLE_NAME" />.</translation>
-<translation id="1222365723190436821">An <ph name="IMPORTANT_UPDATE" /> is pending. To keep your browsing safe, Chromium will update the next time you're inactive for <ph name="IDLE_DURATION" />.</translation>
 <translation id="1232234696885483911">When you open Image Search, the page title, URL and content, including PDFs, will be sent to the server automatically. <ph name="LEARN_MORE" /></translation>
 <translation id="123265588161106468">While you're signed in, you can use your passwords and more from your Google Account in Chromium. To change this, go to 'Your account in Chromium'.</translation>
 <translation id="1244381985120794049">Show Gemini in Chromium in Mac menu bar</translation>
@@ -61,6 +60,7 @@ Some features may be unavailable and changes to preferences won't be saved.</tra
 <translation id="1623563412065267963">Get the best of Google with the Chromium app on your phone</translation>
 <translation id="1625909126243026060">Review key privacy and security controls in Chromium</translation>
 <translation id="1640672724030957280">Downloading ...</translation>
+<translation id="1648201623125974721">New icon, same shortcut: Click to ask questions as you browse with contextual tasks.</translation>
 <translation id="1665602916345474427">Signed in as <ph name="USER_NAME" />, <ph name="USER_EMAIL" />, membership. Open the account menu</translation>
 <translation id="1708414395296835197">You can use Chromium any time that you click links in messages, documents and other apps. It will also be pinned to your taskbar.</translation>
 <translation id="1709772298389099340">Provides elevated privileges for <ph name="BROWSER_NAME" />.</translation>
@@ -178,6 +178,7 @@ Some features may be unavailable and changes to preferences won't be saved.</tra
 <translation id="2799223571221894425">Relaunch</translation>
 <translation id="2803971713792056305">Your Chromium</translation>
 <translation id="2816462166102338036">Search this video with image search</translation>
+<translation id="2819844767470613567">Warning: Chromium cannot prevent extensions from recording your browsing history. To disable this extension in Isolated mode, unselect this option.</translation>
 <translation id="282591729717417030">Discover products with your camera, track price drops and more on the go with Chromium on iOS.</translation>
 <translation id="2841525013647267359">Translate from</translation>
 <translation id="2846251086934905009">Install error: The installer did not complete. The installation has been aborted.</translation>
@@ -236,7 +237,6 @@ Some features may be unavailable and changes to preferences won't be saved.</tra
 <translation id="3286538390144397061">Restart Now</translation>
 <translation id="328888136576916638">Google API keys are missing. Some functionality of Chromium will be disabled.</translation>
 <translation id="3296368748942286671">Continue running background apps when Chromium is closed</translation>
-<translation id="3300632735252839402">Chromium will update when you're away</translation>
 <translation id="3313189106987092621">Chromium will warn you before loading any site using an insecure connection</translation>
 <translation id="3316771292331273802">You'll be signed out of most sites when you close all Chromium windows, except your Google Account if you're signed in to Chromium. To let sites remember you, <ph name="SETTINGS_LINK" />.</translation>
 <translation id="3352986031709923790">top-right corner of search area: right <ph name="RIGHT" />%, top <ph name="TOP" />%</translation>
@@ -245,7 +245,6 @@ Some features may be unavailable and changes to preferences won't be saved.</tra
 <translation id="3387527074123400161">Chromium OS</translation>
 <translation id="3406848076815591792">Switch to existing Chromium profile?</translation>
 <translation id="3412460710772753638">In Password Manager on this device</translation>
-<translation id="3425452599984451640">Chromium wants to update</translation>
 <translation id="3427159664004296878">To get your bookmarks and more from <ph name="DEVICE" />, sign in to Chromium</translation>
 <translation id="3438772217992559640">Search this tab with image search</translation>
 <translation id="3455907671758333080">Extend Enhanced Safe Browsing with Chromium on your phone</translation>
@@ -296,6 +295,7 @@ Some features may be unavailable and changes to preferences won't be saved.</tra
 <translation id="3971865010372729242">When you type in the address bar or search box, Chromium sends what you type to your organisation's search, AI and agent tools to get suggestions.</translation>
 <translation id="3975724895399328945">About Google Chrome for testing</translation>
 <translation id="3997429360543082038">About Chromium OS</translation>
+<translation id="399788104667917863">Pin to toolbar</translation>
 <translation id="4016217212818346953">Stay safe with Password Manager</translation>
 <translation id="4019629340646866719">Chromium OS is made possible by additional <ph name="BEGIN_LINK_CROS_OSS" />open-source software<ph name="END_LINK_CROS_OSS" />, as is <ph name="BEGIN_LINK_LINUX_OSS" />Linux development environment<ph name="END_LINK_LINUX_OSS" />.</translation>
 <translation id="4022972681110646219">Translate screen</translation>
@@ -310,6 +310,7 @@ Some features may be unavailable and changes to preferences won't be saved.</tra
 <translation id="4135244987012252068">Customise Chromium to give your browser a new look</translation>
 <translation id="4147856324248078748">Customise your Chromium</translation>
 <translation id="4148957013307229264">Installing...</translation>
+<translation id="4197500750628721662">Update Chromium to stay secure</translation>
 <translation id="419998258129752635"><ph name="PAGE_TITLE" /> – Network sign-in – Chromium</translation>
 <translation id="4208652172235621272"><ph name="EXISTING_USER" /> is already signed in. To keep your browsing separate, sign in to Chromium in your own profile as <ph name="USER_EMAIL_ADDRESS" />. You'll also get your reading list and more on all your devices.</translation>
 <translation id="421369550622382712">Discover great apps, games, extensions and themes for Chromium.</translation>
@@ -441,10 +442,12 @@ If this page isn't working as expected, try allowing optimisation.</translation>
 <translation id="5596063723521813107">{COUNT,plural, =1{Your administrator requires that you relaunch Chromium to apply an update. Your Isolated Window won't reopen.}other{Your administrator requires that you relaunch Chromium to apply an update. Your # Isolated Windows won't reopen.}}</translation>
 <translation id="5596627076506792578">More options</translation>
 <translation id="5605834417512968703">Select anything to search with image search or press escape to exit image search</translation>
+<translation id="5614149501995591823">An <ph name="IMPORTANT_UPDATE" /> is ready. You can relaunch now, or set Chromium to update the next time your screen remains on and unused for <ph name="IDLE_DURATION" />.</translation>
 <translation id="5618818588972826921">Select any text or image to search with image search or press Escape to exit image search</translation>
 <translation id="5623402015214259806">{0,plural, =0{A Chromium update is available}=1{A Chromium update is available}other{A Chromium update has been available for # days}}</translation>
 <translation id="5643865575100044307">Always delete site data from your device when you close Chromium</translation>
 <translation id="5653831366781983928">Please restart Chromium now</translation>
+<translation id="565409517765894456">To get future Chromium updates, you'll need Windows 10 version 1809 or later. This computer is using an older version of Windows 10.</translation>
 <translation id="5690427481109656848">Google LLC</translation>
 <translation id="5698481217667032250">Display Chromium in this language</translation>
 <translation id="569897634095159764">Unable to connect to the Internet. Proxy server requires authentication.</translation>
@@ -462,6 +465,7 @@ If this page isn't working as expected, try allowing optimisation.</translation>
 <translation id="5889361821821684993">Chromium regularly checks to make sure your browser has the safest settings. We'll let you know if anything needs your review.</translation>
 <translation id="5895138241574237353">Restart</translation>
 <translation id="5896077214220653386">Gemini Enterprise in Chromium</translation>
+<translation id="5900507321340749588">To power features like scam detection, Chromium can use AI models that run directly on your device. When this is off, these features might not work. <ph name="BEGIN_LINK" />Learn more about on-device AI<ph name="END_LINK" /></translation>
 <translation id="5903106910045431592"><ph name="PAGE_TITLE" /> – Network sign-in</translation>
 <translation id="5924017743176219022">Connecting to the Internet…</translation>
 <translation id="5941711191222866238">Minimise</translation>
@@ -490,11 +494,13 @@ If this page isn't working as expected, try allowing optimisation.</translation>
 <translation id="6165508094623778733">Learn more</translation>
 <translation id="6173308241973263798">Clear the Chromium data in your account</translation>
 <translation id="6174920971222007286">This file may be dangerous<ph name="LINE_BREAK" />Chromium can check this download for you if you provide the password. Info about the file gets sent to Google Safe Browsing, but the file content and password stay on your device.</translation>
+<translation id="6177442314419606057">Search in Chrome</translation>
 <translation id="6182736845697986886">Installation failed because of an update server internal error.</translation>
 <translation id="6183079672144801177">Make sure that you are signed in to Chromium on your <ph name="TARGET_DEVICE_NAME" /> and then try sending again.</translation>
 <translation id="6192070012454216182">Search and ask questions from anywhere, even if Chromium is minimised. Allows Chromium to run in the background.</translation>
 <translation id="6212496753309875659">This computer already has a more recent version of Chromium. If the software is not working, please uninstall Chromium and try again.</translation>
 <translation id="6219195342503754812">{0,plural, =0{Chromium will relaunch now}=1{Chromium will relaunch in 1 second}other{Chromium will relaunch in # seconds}}</translation>
+<translation id="6232046770428574552">Chromium will update when your screen is unused</translation>
 <translation id="6241367896540709610">Chromium needs storage access permission to download files</translation>
 <translation id="6245734527075554892">Checks URLs with a list of unsafe sites stored in Chromium</translation>
 <translation id="6248213926982192922">Make Chromium the default browser</translation>
@@ -559,10 +565,12 @@ Some features may be unavailable. Please specify a different profile directory o
 <translation id="6729124504294600478">To get personalisation and other features, include Chromium in Web &amp; App Activity and linked Google services</translation>
 <translation id="6734291798041940871">Chromium is already installed for all users on your computer.</translation>
 <translation id="6742093177587589736">To get your bookmarks and more on all your devices, sign in to Chromium. This bookmark will be saved in your Google Account after you sign in.</translation>
+<translation id="674891594898436429">Dismiss active search in this tab</translation>
 <translation id="6751374565094704799">Speeds up sites with Chromium's V8 engine but makes Chromium slightly less resistant to attacks. This setting is on.</translation>
 <translation id="6754665438209053659">{count,plural, =1{Some of your Chromium data hasn't been saved in your Google Account yet. Try waiting a few minutes before signing out. If you sign out now, this data (1 item) will be deleted.}other{Some of your Chromium data hasn't been saved in your Google Account yet. Try waiting a few minutes before signing out. If you sign out now, this data ({count} items) will be deleted.}}</translation>
 <translation id="67706546131546258">Chromium recommends scanning this file because it may be dangerous.</translation>
 <translation id="6779406956731413166">Chromium OS is made possible by additional <ph name="BEGIN_LINK_CROS_OSS" />open-source software<ph name="END_LINK_CROS_OSS" />.</translation>
+<translation id="6804256634866838775">Dismiss active search</translation>
 <translation id="6831043979455480757">Translate</translation>
 <translation id="6847869444787758381">Chromium lets you know if your passwords are ever compromised</translation>
 <translation id="684888714667046800">Unable to connect to the Internet. If you use a firewall, please ensure that <ph name="PRODUCT_EXE_NAME" /> is in the allowlist.</translation>
@@ -612,6 +620,7 @@ New bookmarks can't be saved in your account until you delete some. If you sign 
 <translation id="7204669035546236137">Ask anything, right where you are, with Gemini in Chromium</translation>
 <translation id="7213008767289637091">Keep Chromium in your Dock to get to it quickly at any time</translation>
 <translation id="7213407614656404070">Use Chromium any time that you click links in messages, documents and other apps</translation>
+<translation id="7213435258745128111">Google Search in Chromium</translation>
 <translation id="7216228761061470870">When you use image search on desktop, the page title, URL and content, including PDFs, are sent to the server</translation>
 <translation id="7223968959479464213">Task Manager - Chromium</translation>
 <translation id="7226331818892775989">Ask about content outside of Chromium, like other apps or files</translation>
@@ -749,7 +758,6 @@ Google Chrome is unable to recover your settings.</translation>
 <translation id="8438543370129609977">When you use image search, the page title, URL and content, including PDFs, are sent to the server. <ph name="LEARN_MORE" /></translation>
 <translation id="8447525028100794994">Learn more about searching with image search in Chromium</translation>
 <translation id="8453117565092476964">The installer archive is corrupted or invalid. Please download Chromium again.</translation>
-<translation id="8458614432758743027">Chromium requires Windows 10 or higher.</translation>
 <translation id="8463672209299734063">Optional: Help improve Chromium OS features and performance by automatically sending diagnostic and usage data to Google.</translation>
 <translation id="8471947159125090285">To use and save Chromium data in your Google Account, verify that it's you.</translation>
 <translation id="8482493977473846331">Shows prompts to sign in to Chromium</translation>
@@ -764,7 +772,6 @@ Google Chrome is unable to recover your settings.</translation>
 <translation id="856656450041460113">Search language list</translation>
 <translation id="8576826849825683917">Multiple organisations manage Chromium</translation>
 <translation id="8586442755830160949">Copyright <ph name="YEAR" /> The Chromium Authors. All rights reserved.</translation>
-<translation id="8590782867495422699">Reopen Google Search AI Mode</translation>
 <translation id="8619360774459241877">Launching Chromium...</translation>
 <translation id="8624541899164515475">Settings, opens in new tab.</translation>
 <translation id="8648201657708811153">Google Chrome for testing cannot be made your default browser.</translation>
@@ -787,6 +794,7 @@ Google Chrome is unable to recover your settings.</translation>
 <translation id="8876044221123442390">Add Chromium profile</translation>
 <translation id="8890569919834781711">ChromiumOS could not save Chromium data in your Google Account due to an error signing in</translation>
 <translation id="8891709362986793894">Your organisation requires you to sign in to Chromium</translation>
+<translation id="8906384069222226849">Chromium requires Windows 10 version 1809 or higher.</translation>
 <translation id="8907580949721785412">Chromium is trying to show passwords. Type your Windows password to allow this.</translation>
 <translation id="8932992523185907506">Chromium is no longer your default browser. Make Chromium the default browser?</translation>
 <translation id="8941642502866065432">Can't update Chromium</translation>
@@ -815,7 +823,6 @@ Google Chrome is unable to recover your settings.</translation>
 <translation id="9056398481763999048">Use Google's best AI tools with the Chromium app on your phone</translation>
 <translation id="9057625473949801035">To get your passwords and more from <ph name="DEVICE" />, sign in to Chromium</translation>
 <translation id="9062666675513499497">Sign in to Chromium when you sign in to other Google services</translation>
-<translation id="9074041031320636790">Success! You can now easily ask questions as you browse with Google Search AI Mode</translation>
 <translation id="9078733879136747090">Chromium was automatically closed</translation>
 <translation id="9089354809943900324">Chromium is out of date</translation>
 <translation id="9093206154853821181">{0,plural, =1{Chromium will relaunch in an hour}other{Chromium will relaunch in # hours}}</translation>
@@ -823,6 +830,7 @@ Google Chrome is unable to recover your settings.</translation>
 <translation id="9106612006984859720">To get future Chromium updates, you'll need Windows 10 or later. This computer is using Windows 8.1.</translation>
 <translation id="91086099826398415">Open Link in New Chromium &amp;tab</translation>
 <translation id="911206726377975832">Also delete your browsing data?</translation>
+<translation id="9118146721060781133">The 'Contextual tasks' button on the toolbar has a new icon. Click it to ask questions as you browse with Contextual tasks.</translation>
 <translation id="9134482777260927479">Homework help</translation>
 <translation id="9148058034647219655">Exit</translation>
 <translation id="9155105544013854680">Continue where you left off: Chromium can restore your tabs every time you restart. To turn this on, go to</translation>

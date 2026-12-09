@@ -4055,7 +4055,6 @@ public class WebContentsAccessibilityTest {
         // Set hover state to true so handleHover can process events.
         ThreadUtils.runOnUiThreadBlocking(
                 () -> {
-                    AccessibilityStateTestHelper.setIsTouchExplorationEnabledForTesting(true);
                     mActivityTestRule.mWcax.onHoverEventNoRenderer(
                             android.view.MotionEvent.obtain(
                                     0, 0, android.view.MotionEvent.ACTION_HOVER_ENTER, 0, 0, 0));
@@ -4540,6 +4539,50 @@ public class WebContentsAccessibilityTest {
                             i + 1,
                             OFFSET_TYPE_CHILD));
         }
+    }
+
+    /**
+     * Test that attempting to set extended selection on an ignored node does not crash and safely
+     * returns false.
+     */
+    @Test
+    @SmallTest
+    public void testPerformAction_setExtendedSelection_ignoredNodes() throws Throwable {
+        setupTestWithHTML("<p id=\"target\">Selectable text</p>");
+
+        int rootVvid = waitForNodeMatching(sClassNameMatcher, "android.webkit.WebView");
+        int targetVvid = waitForNodeMatching(sViewIdResourceNameMatcher, "target");
+
+        // Dynamically hide the element so it becomes ignored in the accessibility tree while
+        // retaining its unique virtual view ID.
+        mTestData.setTypeWindowContentChangedCount(0);
+        executeJS("document.getElementById('target').setAttribute('aria-hidden', 'true');");
+
+        // Wait for the window content changed event to ensure the browser has received
+        // and processed the accessibility update marking the node as ignored.
+        CriteriaHelper.pollUiThread(
+                () -> mTestData.getTypeWindowContentChangedCount() > 0,
+                "TYPE_WINDOW_CONTENT_CHANGED event not received before timeout.");
+
+        // Verify that setting extended selection on an ignored node safely returns false.
+        Assert.assertFalse(
+                mActivityTestRule.setSelectionOnUiThread(
+                        rootVvid,
+                        targetVvid,
+                        0,
+                        OFFSET_TYPE_TEXT,
+                        targetVvid,
+                        5,
+                        OFFSET_TYPE_TEXT));
+        Assert.assertFalse(
+                mActivityTestRule.setSelectionOnUiThread(
+                        rootVvid, targetVvid, 0, OFFSET_TYPE_TEXT, rootVvid, 1, OFFSET_TYPE_CHILD));
+        Assert.assertFalse(
+                mActivityTestRule.setSelectionOnUiThread(
+                        rootVvid, rootVvid, 0, OFFSET_TYPE_CHILD, targetVvid, 0, OFFSET_TYPE_TEXT));
+        Assert.assertFalse(
+                mActivityTestRule.setSelectionOnUiThread(
+                        rootVvid, rootVvid, 0, OFFSET_TYPE_CHILD, rootVvid, 1, OFFSET_TYPE_CHILD));
     }
 
     /** Test extended selection on editable node. */
@@ -7613,29 +7656,5 @@ public class WebContentsAccessibilityTest {
                             + " ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY.",
                     nodeInfo.getActionList().contains(ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY));
         }
-    }
-
-    /**
-     * Test that hover events are not consumed by accessibility when an accessibility service is
-     * enabled without touch exploration (e.g. Select to Speak), so standard mouse/trackpad hover
-     * events still reach the renderer.
-     */
-    @Test
-    @SmallTest
-    public void testOnHoverEvent_requiresTouchExplorationEnabled() throws Throwable {
-        setupTestWithHTMLForBasicMode("<button id=\"button1\">Button 1</button>", true);
-
-        ThreadUtils.runOnUiThreadBlocking(
-                () -> {
-                    AccessibilityStateTestHelper.setIsTouchExplorationEnabledForTesting(false);
-                    android.view.MotionEvent hoverEnter =
-                            android.view.MotionEvent.obtain(
-                                    0, 0, android.view.MotionEvent.ACTION_HOVER_ENTER, 0, 0, 0);
-                    Assert.assertFalse(
-                            "Hover events should not be consumed when touch exploration is"
-                                    + " disabled.",
-                            mActivityTestRule.mWcax.onHoverEventNoRenderer(hoverEnter));
-                    hoverEnter.recycle();
-                });
     }
 }

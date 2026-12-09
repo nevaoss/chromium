@@ -33,6 +33,7 @@ export function createAutocompleteMatch(
     destinationUrl: '',
     inlineAutocompletion: '',
     fillIntoEdit: '',
+    additionalText: '',
     iconPath: '',
     iconUrl: '',
     removeButtonA11yLabel: '',
@@ -40,6 +41,7 @@ export function createAutocompleteMatch(
     tailSuggestCommonPrefix: null,
     keywordModel: null,
     suggestTemplate: createSuggestTemplateInfo(),
+    secondaryTextIsUrl: false,
     urlEmphasis: null,
   };
 

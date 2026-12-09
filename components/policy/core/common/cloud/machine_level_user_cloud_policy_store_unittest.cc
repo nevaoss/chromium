@@ -12,6 +12,7 @@
 #include "base/run_loop.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/test/gmock_callback_support.h"
+#include "base/test/metrics/histogram_tester.h"
 #include "base/test/run_until.h"
 #include "base/test/task_environment.h"
 #include "build/build_config.h"
@@ -214,8 +215,12 @@ TEST_F(MachineLevelUserCloudPolicyStoreTest, StorePolicy) {
   base::RunLoop().RunUntilIdle();
 
   ASSERT_TRUE(store_->policy());
-  EXPECT_EQ(policy_.policy_data().SerializeAsString(),
+  enterprise_management::PolicyData expected_policy_data =
+      policy_.policy_data();
+  expected_policy_data.clear_policy_value();
+  EXPECT_EQ(expected_policy_data.SerializeAsString(),
             store_->policy()->SerializeAsString());
+  EXPECT_FALSE(store_->policy()->has_policy_value());
   EXPECT_EQ(CloudPolicyStore::STATUS_OK, store_->status());
   EXPECT_TRUE(base::PathExists(policy_path));
   EXPECT_TRUE(base::PathExists(signing_key_path));
@@ -224,6 +229,7 @@ TEST_F(MachineLevelUserCloudPolicyStoreTest, StorePolicy) {
 }
 
 TEST_F(MachineLevelUserCloudPolicyStoreTest, StoreThenLoadPolicy) {
+  base::HistogramTester histogram_tester;
   EXPECT_CALL(observer_, OnStoreLoaded(store_.get()));
   store_->Store(policy_.policy());
   base::RunLoop().RunUntilIdle();
@@ -237,13 +243,38 @@ TEST_F(MachineLevelUserCloudPolicyStoreTest, StoreThenLoadPolicy) {
 
   SetExpectedPolicyMap(POLICY_SOURCE_CLOUD);
   ASSERT_TRUE(loader->policy());
-  EXPECT_EQ(policy_.policy_data().SerializeAsString(),
+  enterprise_management::PolicyData expected_policy_data =
+      policy_.policy_data();
+  expected_policy_data.clear_policy_value();
+  EXPECT_EQ(expected_policy_data.SerializeAsString(),
             loader->policy()->SerializeAsString());
+  EXPECT_FALSE(loader->policy()->has_policy_value());
   EXPECT_TRUE(expected_policy_map_.Equals(loader->policy_map()));
   EXPECT_EQ(CloudPolicyStore::STATUS_OK, loader->status());
   loader->RemoveObserver(&observer_);
 
+  histogram_tester.ExpectTotalCount(
+      "Enterprise.CloudPolicy.LocalCacheSize.Machine", 1);
+  histogram_tester.ExpectTotalCount(
+      "Enterprise.CloudPolicy.LocalCacheSize.User", 0);
+
   ::testing::Mock::VerifyAndClearExpectations(&observer_);
+}
+
+TEST_F(MachineLevelUserCloudPolicyStoreTest,
+       LoadExternalCachedPoliciesMetrics) {
+  base::HistogramTester histogram_tester;
+  policy_.policy_data().set_timestamp(2000);
+  policy_.Build();
+  WritePolicyToUpdaterPath(policy_.policy());
+
+  MachineLevelUserCloudPolicyStore::LoadExternalCachedPolicies(
+      updater_policy_cache_path(), updater_policy_info_path());
+
+  histogram_tester.ExpectTotalCount(
+      "Enterprise.CloudPolicy.LocalCacheSize.Machine", 1);
+  histogram_tester.ExpectTotalCount(
+      "Enterprise.CloudPolicy.LocalCacheSize.User", 0);
 }
 
 TEST_F(MachineLevelUserCloudPolicyStoreTest, LoadOlderExternalPolicies) {

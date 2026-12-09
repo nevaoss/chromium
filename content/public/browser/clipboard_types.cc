@@ -12,6 +12,7 @@
 #include "content/public/browser/content_browser_client.h"
 #include "content/public/browser/global_routing_id.h"
 #include "content/public/browser/render_frame_host.h"
+#include "content/public/browser/user_browser_context.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/common/content_client.h"
 #include "ui/base/clipboard/clipboard.h"
@@ -195,7 +196,7 @@ void OnReadSourceRFHToken(ui::ClipboardBuffer clipboard_buffer,
                     *clipboard_source_dte->GetURL(),
                     ui::DataTransferEndpointOptions{
                         .off_the_record =
-                            rfh->GetBrowserContext()->IsOffTheRecord()});
+                            GetUserBrowserContext(*rfh)->IsOffTheRecord()});
               } else {
                 source_dte = std::move(clipboard_source_dte);
               }
@@ -210,7 +211,7 @@ void OnReadSourceRFHToken(ui::ClipboardBuffer clipboard_buffer,
                       if (!rfh) {
                         return nullptr;
                       }
-                      return rfh->GetBrowserContext();
+                      return GetUserBrowserContext(*rfh);
                     },
                     rfh->GetGlobalFrameToken()),
                 *rfh));
@@ -255,7 +256,7 @@ std::optional<ui::DataTransferEndpoint> CreateDataEndpoint(
       source_url,
       ui::DataTransferEndpointOptions{
           .notify_if_restricted = rfh.HasTransientUserActivation(),
-          .off_the_record = rfh.GetBrowserContext()->IsOffTheRecord(),
+          .off_the_record = GetUserBrowserContext(rfh)->IsOffTheRecord(),
       });
 }
 
@@ -268,7 +269,7 @@ ClipboardEndpoint CreateClipboardEndpoint(RenderFrameHost& rfh) {
             if (!rfh) {
               return nullptr;
             }
-            return rfh->GetBrowserContext();
+            return GetUserBrowserContext(*rfh);
           },
           rfh.GetGlobalId()),
       rfh);

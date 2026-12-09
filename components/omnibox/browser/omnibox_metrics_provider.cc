@@ -30,6 +30,7 @@
 #include "third_party/metrics_proto/omnibox_event.pb.h"
 #include "third_party/metrics_proto/omnibox_input_type.pb.h"
 #include "third_party/metrics_proto/omnibox_scoring_signals.pb.h"
+#include "ui/base/mojom/window_open_disposition.mojom.h"
 
 using metrics::OmniboxEventProto;
 
@@ -263,6 +264,7 @@ void OmniboxMetricsProvider::OnURLOpenedFromOmnibox(OmniboxLog* log) {
     RecordMetrics(*log);
     RecordZeroPrefixPrecisionRecallUsage(*log);
     RecordContextualSearchPrecisionRecallUsage(*log);
+    RecordAgenticUpdatePrecisionRecallUsage(*log);
   }
 }
 
@@ -281,8 +283,8 @@ void OmniboxMetricsProvider::RecordOmniboxEvent(const OmniboxLog& log) {
   omnibox_event->set_just_deleted_text(log.just_deleted_text);
   omnibox_event->set_num_typed_terms(static_cast<int>(terms.size()));
   omnibox_event->set_selected_index(log.selection.line);
-  omnibox_event->set_selected_tab_match(log.disposition ==
-                                        WindowOpenDisposition::kSwitchToTab);
+  omnibox_event->set_selected_tab_match(
+      log.disposition == ui::mojom::WindowOpenDisposition::kSwitchToTab);
   if (log.completed_length != std::u16string::npos)
     omnibox_event->set_completed_length(log.completed_length);
   // Set the typing duration only if set/valid.
@@ -619,4 +621,26 @@ void OmniboxMetricsProvider::RecordContextualSearchPrecisionRecallUsage(
   }
   base::UmaHistogramBoolean("Omnibox.LensAction.Recall", lens_action_shown);
   base::UmaHistogramBoolean("Omnibox.LensAction.Usage", lens_action_selected);
+}
+
+void OmniboxMetricsProvider::RecordAgenticUpdatePrecisionRecallUsage(
+    const OmniboxLog& log) {
+  if (log.selection.line < 0 || log.selection.line >= log.result->size() ||
+      !log.session) {
+    return;
+  }
+
+  bool agentic_update_selected =
+      log.result->match_at(log.selection.line).IsAgenticUpdateSuggestion();
+  bool agentic_update_shown =
+      log.session->agentic_update_suggestions_shown_in_session;
+
+  if (agentic_update_shown) {
+    base::UmaHistogramBoolean("Omnibox.AgenticUpdateSuggestion.Precision",
+                              agentic_update_selected);
+  }
+  base::UmaHistogramBoolean("Omnibox.AgenticUpdateSuggestion.Recall",
+                            agentic_update_shown);
+  base::UmaHistogramBoolean("Omnibox.AgenticUpdateSuggestion.Usage",
+                            agentic_update_selected);
 }

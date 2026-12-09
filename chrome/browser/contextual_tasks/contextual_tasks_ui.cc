@@ -6,6 +6,7 @@
 
 #include "base/base64.h"
 #include "base/check_deref.h"
+#include "base/check_is_test.h"
 #include "base/feature_list.h"
 #include "base/functional/callback_helpers.h"
 #include "base/logging.h"
@@ -97,8 +98,6 @@
 #include "ui/base/device_form_factor.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/base/ui_base_features.h"
-#include "ui/base/window_open_disposition.h"
-#include "ui/color/color_provider_key.h"
 #include "ui/webui/buildflags.h"
 #include "ui/webui/tracked_element/tracked_element_handler_document_singleton.h"
 #include "ui/webui/webui_util.h"
@@ -133,16 +132,8 @@
 
 namespace {
 
-void UpdateDarkModePreferenceFromUrl(content::WebContents* wc,
-                                     const GURL& url,
-                                     Profile* profile) {
-#if !BUILDFLAG(IS_ANDROID)
-  bool use_dark = contextual_tasks::ShouldUseDarkMode(profile, url);
-#else
-  std::optional<bool> is_dark_mode = contextual_tasks::GetDarkModeFromUrl(url);
-  bool use_dark = is_dark_mode.value_or(wc->GetColorMode() ==
-                                        ui::ColorProviderKey::ColorMode::kDark);
-#endif
+void UpdateDarkModePreferenceForWebContents(content::WebContents* wc,
+                                            bool use_dark) {
   blink::web_pref::WebPreferences prefs = wc->GetOrCreateWebPreferences();
   prefs.preferred_color_scheme =
       use_dark ? blink::mojom::PreferredColorScheme::kDark
@@ -249,6 +240,12 @@ std::string EntryPointToString(omnibox::ChromeAimEntryPoint entry_point) {
       return "omnibox_popup_button";
     case omnibox::DESKTOP_CHROME_CONTEXTUAL_CUE:
       return "contextual_cue";
+    case omnibox::DESKTOP_CHROME_PAGE_CONTEXT_MENU_ASK_GOOGLE:
+      return "page_context_menu";
+    case omnibox::DESKTOP_CHROME_APP_MENU_ASK_GOOGLE:
+      return "app_menu";
+    case omnibox::DESKTOP_CHROME_CHROMNIENT_HOMEWORK_ACTION_CHIP:
+      return "homework_action_chip";
     default:
       return "unknown";
   }
@@ -366,15 +363,11 @@ ContextualTasksUI::ContextualTasksUI(content::WebUI* web_ui)
   }
 
   const GURL& url = web_ui->GetWebContents()->GetVisibleURL();
-#if !BUILDFLAG(IS_ANDROID)
-  bool is_dark_mode = contextual_tasks::ShouldUseDarkMode(profile, url);
+  const bool is_dark_mode =
+      contextual_tasks::ShouldUseDarkMode(web_ui->GetWebContents(), url);
   source->AddBoolean("darkMode", is_dark_mode);
-#else
-  bool is_dark_mode = web_ui->GetWebContents()->GetColorMode() ==
-                      ui::ColorProviderKey::ColorMode::kDark;
-  source->AddBoolean("darkMode", is_dark_mode);
-#endif
-  UpdateDarkModePreferenceFromUrl(web_ui->GetWebContents(), url, profile);
+  UpdateDarkModePreferenceForWebContents(web_ui->GetWebContents(),
+                                         is_dark_mode);
 
   // Overwrite searchbox strings with actual session state if composebox is
   // enabled.
@@ -563,8 +556,12 @@ base::DictValue ContextualTasksUI::GetContextualTasksLoadTimeData(
   dict.Set(
       "webUIOmniboxAskGAboutThisPageEnabled",
       base::FeatureList::IsEnabled(omnibox::kWebUIOmniboxAskGAboutThisPage));
+  dict.Set(
+      "contextualTasksUpdatedEntryPointsEnabled",
+      contextual_tasks::AreContextualTasksUpdatedEntryPointsEnabled(profile));
 #else
   dict.Set("webUIOmniboxAskGAboutThisPageEnabled", false);
+  dict.Set("contextualTasksUpdatedEntryPointsEnabled", false);
 #endif
 
   dict.Set("composeboxFileMaxSize",
@@ -583,16 +580,17 @@ base::DictValue ContextualTasksUI::GetContextualTasksLoadTimeData(
   dict.Set(
       "composeboxSkillsEnabled",
       base::FeatureList::IsEnabled(omnibox::kComposeboxSkillsContextualTasks));
-  const bool is_pinning_eligible =
-      contextual_tasks::EntryPointEligibilityManager::IsPinningEligible(
-          profile);
-  dict.Set("enablePinButton", is_pinning_eligible);
+  const bool can_pin_or_unpin =
+      contextual_tasks::EntryPointEligibilityManager::CanPinOrUnpin(profile);
+  dict.Set("enablePinButton", can_pin_or_unpin);
+  // Intentionally not gated on pinning eligibility: eligibility can change
+  // while the page is open and is pushed separately via
+  // `OnPinButtonEligibilityChanged()`, which the WebUI already combines with
+  // this flag.
   dict.Set("enablePinButtonOnSrp",
-           is_pinning_eligible &&
-               contextual_tasks::IsContextualTasksPinButtonOnSrpEnabled());
+           contextual_tasks::IsContextualTasksPinButtonOnSrpEnabled());
   dict.Set("isSidePanelPinned",
-           is_pinning_eligible &&
-               contextual_tasks::GetEffectivePinState(profile));
+           contextual_tasks::GetEffectivePinState(profile));
   dict.Set("showOnboardingTooltip",
            base::FeatureList::IsEnabled(
                contextual_tasks::kContextualTasksShowOnboardingTooltip));
@@ -644,6 +642,8 @@ base::DictValue ContextualTasksUI::GetContextualTasksLoadTimeData(
            omnibox::IsTabDeselectionInComposeboxEnabled());
   dict.Set("composeboxContextMenuTooltipsEnabled",
            omnibox::IsContextMenuTooltipsInComposeboxEnabled());
+  dict.Set("contextualTasksSingleTabMenuItemEnabled",
+           contextual_tasks::IsContextualTasksSingleTabMenuItemEnabled());
   dict.Set("enableGhostLoader", contextual_tasks::GetIsGhostLoaderEnabled());
   dict.Set("forceBasicModeIfOpeningThreadHistory",
            contextual_tasks::ShouldForceBasicModeIfOpeningThreadHistory());
@@ -695,12 +695,7 @@ base::DictValue ContextualTasksUI::GetContextualTasksLoadTimeData(
       contextual_search::ContextualSearchMetricsRecorder::
           ContextualSearchSourceToString(
               contextual_search::ContextualSearchSource::kContextualTasks));
-#if !BUILDFLAG(IS_ANDROID)
-  bool is_dark_mode = contextual_tasks::ShouldUseDarkMode(profile);
-#else
-  bool is_dark_mode = false;
-#endif
-  dict.Set("darkMode", is_dark_mode);
+  dict.Set("darkMode", contextual_tasks::ShouldUseDarkModeForProfile(profile));
   dict.Set("protectedErrorPageTopLine",
            l10n_util::GetStringUTF16(
                IDS_SIDE_PANEL_LENS_OVERLAY_PROTECTED_PAGE_ERROR_FIRST_LINE));
@@ -1018,10 +1013,12 @@ void ContextualTasksUI::BindInterface(
 
 bool ContextualTasksUIConfig::IsWebUIEnabled(
     content::BrowserContext* browser_context) {
-  // Keep Contextual Tasks disabled for incognito profiles unless
-  // Lens Side Panel Unification is enabled.
+  // Keep Contextual Tasks disabled for incognito profiles unless Lens Side
+  // Panel Unification is enabled or signed-out users are allowed on Desktop
+  // Android.
   if (browser_context->IsOffTheRecord() &&
-      !lens::features::IsLensSidePanelUnificationEnabled()) {
+      !lens::features::IsLensSidePanelUnificationEnabled() &&
+      !contextual_tasks::IsAllowSignedOutUserInDesktopAndroidEnabled()) {
     return false;
   }
   return contextual_tasks::IsContextualTasksUIEnabled();
@@ -1075,11 +1072,17 @@ void ContextualTasksUI::CreatePageHandler(
                           base::Unretained(this)),
       base::BindRepeating(&ContextualTasksUI::TakeInputStateModel,
                           base::Unretained(this)));
+  SetComposeboxHandler(nullptr);
   owned_composebox_handler_ = std::move(handler);
-  SetComposeboxHandler(owned_composebox_handler_.get());
+  if (composebox_handler_for_testing_) {
+    CHECK_IS_TEST();
+    SetComposeboxHandler(composebox_handler_for_testing_.get());
+  } else {
+    SetComposeboxHandler(owned_composebox_handler_.get());
+  }
 
   // Sync the initial auto-suggestion state.
-  if (auto_suggestion_manager_->GetCurrentSuggestion()) {
+  if (composebox_handler_ && auto_suggestion_manager_->GetCurrentSuggestion()) {
     composebox_handler_->UpdateSuggestedTabContext(
         auto_suggestion_manager_->GetCurrentSuggestion());
   }
@@ -1184,8 +1187,12 @@ void ContextualTasksUI::SetComposeboxHandler(
 void ContextualTasksUI::SetComposeboxHandlerForTesting(  // IN-TEST
     std::unique_ptr<contextual_tasks::ContextualTasksComposeboxHandlerInterface>
         handler) {
-  owned_composebox_handler_ = std::move(handler);
-  SetComposeboxHandler(owned_composebox_handler_.get());
+  CHECK_IS_TEST();
+  SetComposeboxHandler(nullptr);
+  composebox_handler_for_testing_ = std::move(handler);
+  SetComposeboxHandler(composebox_handler_for_testing_
+                           ? composebox_handler_for_testing_.get()
+                           : owned_composebox_handler_.get());
 }
 
 void ContextualTasksUI::MoveTaskUiToNewTab() {
@@ -1213,8 +1220,10 @@ void ContextualTasksUI::MaybeTriggerPinningPromo() {
 #if BUILDFLAG(IS_ANDROID)
   return;
 #else
+  // Side panel is open & pinning/ephemeral button eligibility is active.
   auto* panel_controller = GetPanelController();
-  if (!panel_controller || !panel_controller->IsPanelOpenForContextualTask()) {
+  if (!panel_controller || !panel_controller->IsPanelOpenForContextualTask() ||
+      panel_controller->IsOnboardingTooltipVisible()) {
     return;
   }
 
@@ -1224,14 +1233,12 @@ void ContextualTasksUI::MaybeTriggerPinningPromo() {
   }
 
   if (!contextual_tasks::IsContextualTasksPinningV2Enabled() ||
-      !contextual_tasks::EntryPointEligibilityManager::IsPinningEligible(
-          profile)) {
+      !contextual_tasks::EntryPointEligibilityManager::CanPinOrUnpin(profile)) {
     return;
   }
 
-  // 1. Verify we are still in AI Mode (or on the SRP when pinning on SRP is
-  // enabled), and not in zero state (at least a first-turn query has been
-  // submitted).
+  // Results have fully loaded for a contextual query about a tab or PDF (or
+  // on SRP when enabled), with no active Lens overlay.
   const GURL& inner_frame_url = GetInnerFrameUrl();
   bool is_ai_page = ui_service_ && ui_service_->IsAiUrl(inner_frame_url);
   bool is_srp = contextual_tasks::IsContextualTasksPinButtonOnSrpEnabled() &&
@@ -1240,18 +1247,17 @@ void ContextualTasksUI::MaybeTriggerPinningPromo() {
     return;
   }
   if (is_ai_page &&
-      ContextualTasksUI::IsZeroState(inner_frame_url, ui_service_)) {
+      (IsLensOverlayShowing() ||
+       !CanTriggerPinningPromoForAiPage(inner_frame_url, panel_controller))) {
     return;
   }
 
-  // 2. Verify the button is not already pinned.
+  // User hasn't yet pinned the side panel.
   bool is_pinned = contextual_tasks::GetEffectivePinState(profile);
   if (is_pinned) {
     return;
   }
 
-  // 3. Verify we have reached the session count threshold after onboarding
-  // tooltip was dismissed.
   int post_onboarding_sessions = profile->GetPrefs()->GetInteger(
       contextual_tasks::kContextualTasksSessionCountPostOnboarding);
   if (post_onboarding_sessions <
@@ -1259,7 +1265,8 @@ void ContextualTasksUI::MaybeTriggerPinningPromo() {
     return;
   }
 
-  // 4. Attempt to show the IPH!
+  // Anchored to `kContextualTasksEphemeralToolbarButtonElementId`,
+  // so it only shows if the ephemeral button is visible.
   BrowserWindowInterface* browser_window = GetBrowser();
   if (!browser_window) {
     return;
@@ -1838,9 +1845,9 @@ void ContextualTasksUI::FrameNavObserver::DidFinishNavigation(
   // settings.
   if (navigation_handle->IsInPrimaryMainFrame() &&
       navigation_handle->IsSameDocument()) {
-    Profile* profile =
-        Profile::FromBrowserContext(web_contents()->GetBrowserContext());
-    UpdateDarkModePreferenceFromUrl(web_contents(), url, profile);
+    UpdateDarkModePreferenceForWebContents(
+        web_contents(),
+        contextual_tasks::ShouldUseDarkMode(web_contents(), url));
   }
   bool is_url_changed = false;
   bool last_committed_url_was_empty = last_committed_url_.is_empty();
@@ -1942,6 +1949,7 @@ void ContextualTasksUI::FrameNavObserver::DidFinishNavigation(
 
   std::string url_thread_id;
   if (!net::GetValueForKeyInQuery(url, "mtid", &url_thread_id)) {
+    task_info_delegate_->MaybeTriggerPinningPromo();
     OMNIBOX_LOG("nav_trace")
         << "ContextualTasks navigation trace: "
            "FrameNavObserver::DidFinishNavigation returning early, no "
@@ -2073,6 +2081,8 @@ void ContextualTasksUI::FrameNavObserver::DidFinishNavigation(
                                task_info_delegate_->IsShownInTab());
     task_info_delegate_->OnTaskChanged();
   }
+
+  task_info_delegate_->MaybeTriggerPinningPromo();
 }
 
 bool ContextualTasksUI::IsZeroState(

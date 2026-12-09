@@ -2,21 +2,31 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
+#include <algorithm>
 #include <optional>
+#include <vector>
 
 #include "base/scoped_observation.h"
 #include "base/strings/stringprintf.h"
+#include "base/test/metrics/histogram_tester.h"
 #include "base/test/scoped_feature_list.h"
+#include "base/version_info/version_info.h"
 #include "chrome/browser/autocomplete/aim_eligibility_service_factory.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_eligibility_manager.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_service.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_service_factory.h"
+#include "chrome/browser/contextual_tasks/contextual_tasks_utils.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_web_contents_user_data.h"
 #include "chrome/browser/contextual_tasks/mock_contextual_tasks_ui_service.h"
+#include "chrome/browser/contextual_tasks/search_journey_tracker.h"
+#include "chrome/browser/contextual_tasks/search_journey_tracker_factory.h"
 #include "chrome/browser/extensions/component_loader.h"
 #include "chrome/browser/extensions/extension_apitest.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/search_engines/template_url_service_factory.h"
 #include "chrome/common/extensions/extension_constants.h"
+#include "chrome/test/base/search_test_utils.h"
+#include "chrome/test/base/ui_test_utils.h"
 #include "components/contextual_tasks/public/features.h"
 #include "components/omnibox/browser/mock_aim_eligibility_service.h"
 #include "components/omnibox/common/logger.h"
@@ -24,12 +34,15 @@
 #include "content/public/test/browser_test_utils.h"
 #include "extensions/browser/extension_registry.h"
 #include "extensions/common/extension_features.h"
+#include "net/base/filename_util.h"
 #include "net/test/embedded_test_server/embedded_test_server.h"
 #include "net/test/embedded_test_server/http_request.h"
 #include "net/test/embedded_test_server/http_response.h"
 #include "services/network/public/cpp/network_switches.h"
 #include "services/network/public/cpp/shared_url_loader_factory.h"
 #include "testing/gmock/include/gmock/gmock.h"
+#include "ui/base/window_open_disposition.h"
+#include "url/gurl.h"
 
 using ::testing::NiceMock;
 using ::testing::Return;
@@ -69,6 +82,12 @@ class ContextualTasksExtensionMessagingTest : public ExtensionApiTest {
         extensions_features::kApiContextualTasksPrivate,
         contextual_tasks::kContextualTasks,
         contextual_tasks::kContextualTasksRearchitecture};
+    std::erase_if(enabled, [&](const base::test::FeatureRef& feature) {
+      return std::ranges::any_of(disabled_features,
+                                 [&](const base::test::FeatureRef& disabled) {
+                                   return &*disabled == &*feature;
+                                 });
+    });
     enabled.insert(enabled.end(), enabled_features.begin(),
                    enabled_features.end());
     feature_list_.InitWithFeatures(enabled, disabled_features);
@@ -76,7 +95,8 @@ class ContextualTasksExtensionMessagingTest : public ExtensionApiTest {
     UseHttpsTestServer();
 
     net::EmbeddedTestServer::ServerCertificateConfig cert_config;
-    cert_config.dns_names = {"google.com", "www.google.com", "example.com"};
+    cert_config.dns_names = {"google.com", "www.google.com", "sub.google.com",
+                             "test.c.googlers.com", "example.com"};
     embedded_test_server()->SetSSLConfig(cert_config);
     embedded_test_server()->RegisterRequestHandler(base::BindRepeating(
         [](const net::test_server::HttpRequest& request)
@@ -101,7 +121,7 @@ class ContextualTasksExtensionMessagingTest : public ExtensionApiTest {
     int port = embedded_test_server()->port();
     command_line->AppendSwitchASCII(
         network::switches::kHostResolverRules,
-        base::StringPrintf("MAP * 127.0.0.1:%d", port));
+        base::StringPrintf("MAP * 127.0.0.1:%d, EXCLUDE localhost", port));
     ExtensionApiTest::SetUpCommandLine(command_line);
   }
 
@@ -178,8 +198,8 @@ class ContextualTasksExtensionMessagingTest : public ExtensionApiTest {
 };
 
 // Tests that the Contextual Tasks component extension's background script
-// correctly allows external messages from allowed origins (google.com) and
-// blocks unauthorized origins (example.com).
+// correctly allows external messages from allowed origins and blocks
+// unauthorized origins.
 IN_PROC_BROWSER_TEST_F(ContextualTasksExtensionMessagingTest,
                        ExternalConnectableAllowlist) {
   // Verify that the component extension is loaded.
@@ -188,17 +208,34 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksExtensionMessagingTest,
           extension_misc::kContextualTasksExtensionId);
   ASSERT_TRUE(extension);
 
+  net::EmbeddedTestServer http_server;
+  http_server.ServeFilesFromSourceDirectory("chrome/test/data");
+  ASSERT_TRUE(http_server.Start());
+
+  constexpr bool kAllowDebugOrigins = !version_info::IsOfficialBuild();
+
   struct {
     const std::string host_and_path;
     bool expected_to_connect;
   } test_cases[] = {
       // example.com is not allowed.
       {"https://example.com/search?q=foo", false},
-      // google.com/search matches manifest and allowlist.
+      // google.com/search and *.google.com/search match manifest and allowlist.
       {"https://google.com/search?q=foo", true},
+      {"https://sub.google.com/search?q=foo", true},
+      // *.googlers.com/search matches manifest and allowlist.
+      {"https://test.c.googlers.com/search?q=foo", true},
+      // http://localhost and file:/// are allowed only in non-official builds.
+      {http_server.GetURL("localhost", "/title1.html").spec(),
+       kAllowDebugOrigins},
+      {net::FilePathToFileURL(
+           test_data_dir_.DirName().DirName().AppendASCII("title1.html"))
+           .spec(),
+       kAllowDebugOrigins},
   };
 
   for (const auto& test_case : test_cases) {
+    SCOPED_TRACE(test_case.host_and_path);
     ASSERT_TRUE(
         NavigateToURL(GetActiveWebContents(), GURL(test_case.host_and_path)));
 
@@ -214,6 +251,8 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksExtensionMessagingTest,
                 '%s', {type: 'contextualTasksPrivate.getState'}, (response) => {
                   if (chrome.runtime.lastError) {
                     resolve(chrome.runtime.lastError.message);
+                  } else if (response && response.error) {
+                    resolve('error: ' + response.error);
                   } else {
                     resolve('success');
                   }
@@ -227,9 +266,8 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksExtensionMessagingTest,
         content::EvalJs(GetActiveWebContents(), script);
     std::string result_string = result.ExtractString();
 
-    // This test is only verifying that the correct pages have access to
-    // extension functions rather than the actual result of
-    // `contextualTasksPrivate.getState`.
+    // This test verifies that only allowlisted pages have access to external
+    // messaging and pass the origin check in `background.ts`.
     if (test_case.expected_to_connect) {
       EXPECT_EQ("success", result_string);
     } else {
@@ -430,6 +468,7 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksExtensionMessagingOnlyApiPrivateTest,
 IN_PROC_BROWSER_TEST_F(
     ContextualTasksExtensionMessagingTest,
     ServiceWorkerPortHandshakeAndBidirectionalSearchMessage) {
+  base::HistogramTester histogram_tester;
   const Extension* extension =
       ExtensionRegistry::Get(profile())->enabled_extensions().GetByID(
           extension_misc::kContextualTasksExtensionId);
@@ -494,6 +533,25 @@ IN_PROC_BROWSER_TEST_F(
   ASSERT_NE(user_data->GetOrCreateContextualSessionHandle(), nullptr);
   EXPECT_EQ(2u,
             user_data->GetOrCreateContextualSessionHandle()->auth_user_index());
+  histogram_tester.ExpectUniqueSample(
+      "ContextualTasks.ExtensionHandshake.Status",
+      contextual_tasks::ExtensionHandshakeStatus::kSuccess, 1);
+  histogram_tester.ExpectTotalCount(
+      "ContextualTasks.ExtensionHandshake.Latency", 1);
+
+  // Send a malformed message over the Service Worker Port and verify that the
+  // Service Worker records kUnexpectedDataType via chrome.metricsPrivate.
+  std::string invalid_message_script = R"(
+    (() => {
+      window.__aimSearchPort.postMessage({
+        type: 'chrome-search-channel',
+        payload: 'not-an-array'
+      });
+      return 'sent_invalid';
+    })()
+  )";
+  EXPECT_EQ("sent_invalid",
+            content::EvalJs(GetActiveWebContents(), invalid_message_script));
 
   // Verify AIM -> Chrome SearchToClientMessage.OnSubmitQueryRequest over the
   // Service Worker Port returns ClientToSearchMessage.OnSubmitQueryResponse
@@ -523,6 +581,9 @@ IN_PROC_BROWSER_TEST_F(
                               blink::WebMouseEvent::Button::kLeft);
   EXPECT_EQ("got_submit_response",
             content::EvalJs(GetActiveWebContents(), submit_query_script));
+  histogram_tester.ExpectBucketCount(
+      "ContextualTasks.ExtensionPostMessage.Error",
+      contextual_tasks::ExtensionPostMessageError::kUnexpectedDataType, 1);
 }
 
 IN_PROC_BROWSER_TEST_F(ContextualTasksExtensionMessagingTest,
@@ -771,7 +832,7 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksExtensionMessagingTest,
   };
 
   EXPECT_TRUE(has_log("PostServiceWorkerMessage", "HandshakePing",
-                      "lens.chrome.ClientToAimMessage"));
+                      "lens.chrome.ClientToSearchMessage"));
   EXPECT_TRUE(has_log("OnServiceWorkerMessage", "HandshakeResponse",
                       "lens.chrome.SearchToClientMessage"));
   EXPECT_TRUE(has_log("PostServiceWorkerMessage", "InjectChromeInput",
@@ -787,6 +848,108 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksExtensionMessagingTest,
     EXPECT_NE(entry.tag, "OnWebviewMessage");
     EXPECT_NE(entry.tag, "PostAimMessage");
   }
+}
+
+class ContextualTasksExtensionMessagingAbaSearchJourneysTest
+    : public ContextualTasksExtensionMessagingTest {
+ public:
+  ContextualTasksExtensionMessagingAbaSearchJourneysTest()
+      : ContextualTasksExtensionMessagingTest(
+            /*enabled_features=*/{extensions_features::
+                                      kApiContextualTasksPrivateAba,
+                                  contextual_tasks::kABASearchJourneys},
+            /*disabled_features=*/{
+                extensions_features::kApiContextualTasksPrivate,
+                contextual_tasks::kContextualTasksRearchitecture}) {}
+
+ protected:
+  // Registers restore parameters for the active tab's results page through the
+  // component extension, along with a hint Chrome doesn't know. Returns
+  // "success" or the error.
+  content::EvalJsResult RegisterAimThreadForPromo() {
+    const std::string script = base::StringPrintf(
+        R"(
+      (async () => {
+        return new Promise((resolve) => {
+          chrome.runtime.sendMessage(
+              '%s', {
+                type: 'contextualTasksPrivate.registerAimThreadForPromo',
+                args: {
+                  aimPromoParams: {
+                    mstk: 'token',
+                    aioh: '3',
+                    csuir: '1',
+                    sxsrf: 'xsrf'
+                  },
+                  queryHints: ['edu_homework', 'not_a_hint']
+                }
+              }, (response) => {
+                if (chrome.runtime.lastError) {
+                  resolve(chrome.runtime.lastError.message);
+                } else if (response && response.error) {
+                  resolve(response.error);
+                } else {
+                  resolve('success');
+                }
+              });
+        });
+      })()
+      )",
+        extension_misc::kContextualTasksExtensionId);
+    return content::EvalJs(GetActiveWebContents(), script);
+  }
+};
+
+// Tests that a results page can register restore parameters for its AI Overview
+// through the component extension, which drops hints Chrome doesn't know.
+IN_PROC_BROWSER_TEST_F(ContextualTasksExtensionMessagingAbaSearchJourneysTest,
+                       RegisterAimThreadForPromo) {
+  search_test_utils::WaitForTemplateURLServiceToLoad(
+      TemplateURLServiceFactory::GetForProfile(profile()));
+
+  // Leaving a page for a Google search in a new tab arms a journey.
+  ASSERT_TRUE(NavigateToURL(GetActiveWebContents(),
+                            GURL("https://example.com/simple.html")));
+  ASSERT_TRUE(ui_test_utils::NavigateToURLWithDisposition(
+      browser(), GURL("https://www.google.com/search?q=how+do+tides+work"),
+      WindowOpenDisposition::kNewForegroundTab,
+      ui_test_utils::BROWSER_TEST_WAIT_FOR_LOAD_STOP));
+  contextual_tasks::SearchJourneyTracker* tracker =
+      contextual_tasks::SearchJourneyTrackerFactory::GetForProfile(profile());
+  ASSERT_EQ(tracker->GetActiveJourneysForTesting().size(), 1u);
+
+  EXPECT_EQ("success", RegisterAimThreadForPromo());
+
+  const contextual_tasks::JourneyState& journey =
+      tracker->GetActiveJourneysForTesting().begin()->second;
+  ASSERT_TRUE(journey.promo_params.has_value());
+  EXPECT_EQ(journey.promo_params->mstk, "token");
+  EXPECT_EQ(journey.promo_params->aioh, "3");
+  EXPECT_EQ(journey.promo_params->csuir, "1");
+  EXPECT_EQ(journey.promo_params->sxsrf, "xsrf");
+  EXPECT_EQ(journey.query_hints,
+            contextual_tasks::AimPromoQueryHints(
+                {contextual_tasks::AimPromoQueryHint::kEduHomework}));
+}
+
+// Tests that registering restore parameters that match no journey still
+// succeeds, so the results page can't tell whether the user came from another
+// tab.
+IN_PROC_BROWSER_TEST_F(ContextualTasksExtensionMessagingAbaSearchJourneysTest,
+                       RegisterAimThreadForPromoWithoutJourney) {
+  search_test_utils::WaitForTemplateURLServiceToLoad(
+      TemplateURLServiceFactory::GetForProfile(profile()));
+
+  // A search in the same tab doesn't arm a journey.
+  ASSERT_TRUE(
+      NavigateToURL(GetActiveWebContents(),
+                    GURL("https://www.google.com/search?q=how+do+tides+work")));
+  contextual_tasks::SearchJourneyTracker* tracker =
+      contextual_tasks::SearchJourneyTrackerFactory::GetForProfile(profile());
+  ASSERT_TRUE(tracker->GetActiveJourneysForTesting().empty());
+
+  EXPECT_EQ("success", RegisterAimThreadForPromo());
+  EXPECT_TRUE(tracker->GetActiveJourneysForTesting().empty());
 }
 
 }  // namespace extensions

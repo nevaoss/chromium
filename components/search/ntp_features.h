@@ -63,7 +63,6 @@ BASE_DECLARE_FEATURE(kNtpLogo);
 BASE_DECLARE_FEATURE(kNtpMiddleSlotPromo);
 BASE_DECLARE_FEATURE(kNtpModulesLoadTimeoutMilliseconds);
 BASE_DECLARE_FEATURE(kNtpModulesOrder);
-BASE_DECLARE_FEATURE(kNtpModulesLoad);
 BASE_DECLARE_FEATURE(kNtpModuleSignInRequirement);
 BASE_DECLARE_FEATURE(kNtpOutlookCalendarModule);
 BASE_DECLARE_FEATURE(kNtpOneGoogleBar);
@@ -80,7 +79,6 @@ enum class NtpSharepointModuleDataType {
 };
 BASE_DECLARE_FEATURE(kNtpShortcuts);
 BASE_DECLARE_FEATURE(kNtpMostVisitedHighDpiFavicons);
-BASE_DECLARE_FEATURE(kNtpHandleMostVisitedNavigationExplicitly);
 BASE_DECLARE_FEATURE(kNtpMostRelevantTabResumptionModule);
 BASE_DECLARE_FEATURE(kNtpMostRelevantTabResumptionAllowFaviconServerFallback);
 BASE_DECLARE_FEATURE(kNtpMostRelevantTabResumptionModuleFallbackToHost);
@@ -323,6 +321,10 @@ extern const base::FeatureParam<base::TimeDelta>
 // folded state is rendered natively by Chrome, while the expanded state is
 // rendered by GWS.
 extern const base::FeatureParam<bool> kNtpThreadsRailHybridParam;
+
+// Parameter determining the debounce duration before preloading the expanded
+// Threads Rail iframe on hover or focus, in milliseconds.
+extern const base::FeatureParam<int> kNtpThreadsRailPreloadDebounceMsParam;
 
 // Returns the timeout after which the load of a module should be aborted.
 base::TimeDelta GetModulesLoadTimeout();

@@ -6,6 +6,7 @@ import 'chrome://contextual-tasks/app.js';
 
 import type {ContextualTasksAppElement} from 'chrome://contextual-tasks/app.js';
 import {BrowserProxyImpl} from 'chrome://contextual-tasks/contextual_tasks_browser_proxy.js';
+import {ToolbarBrowserProxyImpl} from 'chrome://contextual-tasks/contextual_tasks_toolbar_browser_proxy.js';
 import {ComposeboxFile, GlifAnimationState, SubmitButtonIconType} from 'chrome://resources/cr_components/composebox/common.js';
 import {PageHandlerRemote as ComposeboxPageHandlerRemote} from 'chrome://resources/cr_components/composebox/composebox.mojom-webui.js';
 import type {ComposeboxDropdownElement} from 'chrome://resources/cr_components/composebox/composebox_dropdown.js';
@@ -19,14 +20,14 @@ import {createAutocompleteMatch, createAutocompleteResultForTesting} from 'chrom
 import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
 import {SuggestInventory} from 'chrome://resources/mojo/components/omnibox/browser/fusebox_action.mojom-webui.js';
 /* clang-format off */
-import {PageCallbackRouter as SearchboxPageCallbackRouter, PageHandlerRemote as SearchboxPageHandlerRemote} from 'chrome://resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
+import {PageCallbackRouter as SearchboxPageCallbackRouter, PageHandlerRemote as SearchboxPageHandlerRemote, RenderType, SideType} from 'chrome://resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
 // <if expr="not is_android">
 import {TabAttachmentSource} from 'chrome://resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
 // </if>
 /* clang-format on */
 import type {AutocompleteResult, PageRemote as SearchboxPageRemote, SelectedFileInfo} from 'chrome://resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
 import type {UnguessableToken} from 'chrome://resources/mojo/mojo/public/mojom/base/unguessable_token.mojom-webui.js';
-import {assertEquals, assertFalse, assertNotEquals, assertTrue} from 'chrome://webui-test/chai_assert.js';
+import {assertDeepEquals, assertEquals, assertFalse, assertNotEquals, assertTrue} from 'chrome://webui-test/chai_assert.js';
 import {createSuggestTemplateInfo, MockInputState} from 'chrome://webui-test/cr_components/searchbox/searchbox_test_utils.js';
 import type {MetricsTracker} from 'chrome://webui-test/metrics_test_support.js';
 import {fakeMetricsPrivate} from 'chrome://webui-test/metrics_test_support.js';
@@ -36,7 +37,7 @@ import {$$, eventToPromise, isVisible, microtasksFinished} from 'chrome://webui-
 
 import {createCtComposeboxApp, fixtureUrl, getInputValue, getSubmitButton, getSubmitContainer, simulateUserInput} from './contextual_tasks_test_utils.js';
 import type {CtComposeboxAppParts} from './contextual_tasks_test_utils.js';
-import {TestContextualTasksBrowserProxy} from './test_contextual_tasks_browser_proxy.js';
+import {TestContextualTasksBrowserProxy, TestToolbarBrowserProxy} from './test_contextual_tasks_browser_proxy.js';
 import {setupAutocompleteResults} from './test_searchbox_utils.js';
 
 declare global {
@@ -58,6 +59,25 @@ function pressEnter(element: HTMLElement) {
     bubbles: true,
     composed: true,
   }));
+}
+
+function disableAnimationsRecursively(element: Element) {
+  const noAnimation = document.createElement('style');
+  noAnimation.textContent = `
+    :host, * {
+      transition: none !important;
+      animation: none !important;
+      transition-duration: 0s !important;
+      animation-duration: 0s !important;
+    }
+  `;
+
+  if (element.shadowRoot) {
+    element.shadowRoot.appendChild(noAnimation);
+
+    const children = element.shadowRoot.querySelectorAll('*');
+    children.forEach(child => disableAnimationsRecursively(child));
+  }
 }
 
 suite('ContextualTasksComposeboxTest', () => {
@@ -1031,6 +1051,7 @@ suite('ContextualTasksComposeboxTest', () => {
       showInCurrentTabChip: true,
       showInPreviousTabChip: false,
       isLoading: false,
+      recentTab: false,
     };
     searchboxCallbackRouterRemote.updateAutoSuggestedTabContext(tabInfo, null);
     await searchboxCallbackRouterRemote.$.flushForTesting();
@@ -1106,6 +1127,7 @@ suite('ContextualTasksComposeboxTest', () => {
       showInCurrentTabChip: true,
       showInPreviousTabChip: false,
       isLoading: false,
+      recentTab: false,
     };
     innerComposebox.aimThreadRestoredTabs = [restoredTab];
 
@@ -1134,6 +1156,7 @@ suite('ContextualTasksComposeboxTest', () => {
       showInCurrentTabChip: true,
       showInPreviousTabChip: false,
       isLoading: false,
+      recentTab: false,
     };
     searchboxCallbackRouterRemote.updateAutoSuggestedTabContext(newTab, null);
     await searchboxCallbackRouterRemote.$.flushForTesting();
@@ -1154,6 +1177,7 @@ suite('ContextualTasksComposeboxTest', () => {
       showInCurrentTabChip: true,
       showInPreviousTabChip: false,
       isLoading: false,
+      recentTab: false,
     };
     searchboxCallbackRouterRemote.updateAutoSuggestedTabContext(tabInfo, null);
     await searchboxCallbackRouterRemote.$.flushForTesting();
@@ -1202,6 +1226,7 @@ suite('ContextualTasksComposeboxTest', () => {
       showInCurrentTabChip: true,
       showInPreviousTabChip: false,
       isLoading: false,
+      recentTab: false,
     };
     searchboxCallbackRouterRemote.updateAutoSuggestedTabContext(autoTab, null);
     await searchboxCallbackRouterRemote.$.flushForTesting();
@@ -1218,6 +1243,7 @@ suite('ContextualTasksComposeboxTest', () => {
         showInCurrentTabChip: false,
         showInPreviousTabChip: false,
         isLoading: false,
+        recentTab: false,
       },
       {
         tabId: 3,
@@ -1227,6 +1253,7 @@ suite('ContextualTasksComposeboxTest', () => {
         showInCurrentTabChip: false,
         showInPreviousTabChip: false,
         isLoading: false,
+        recentTab: false,
       },
     ];
     await innerComposebox.updateComplete;
@@ -1256,6 +1283,7 @@ suite('ContextualTasksComposeboxTest', () => {
       showInCurrentTabChip: false,
       showInPreviousTabChip: false,
       isLoading: false,
+      recentTab: false,
     };
     searchboxCallbackRouterRemote.updateAutoSuggestedTabContext(tabInfo, null);
     await searchboxCallbackRouterRemote.$.flushForTesting();
@@ -1273,6 +1301,7 @@ suite('ContextualTasksComposeboxTest', () => {
       showInCurrentTabChip: true,
       showInPreviousTabChip: false,
       isLoading: false,
+      recentTab: false,
       lastActive: {internalValue: BigInt(1)},
     };
 
@@ -1358,7 +1387,7 @@ suite('ContextualTasksComposeboxTest', () => {
       });
 
       searchboxCallbackRouterRemote.updateAutoSuggestedTabContext(
-          tabInfo, 'AppMenu');
+          tabInfo, 'FindInPage');
       await searchboxCallbackRouterRemote.$.flushForTesting();
       await microtasksFinished();
 
@@ -1367,6 +1396,55 @@ suite('ContextualTasksComposeboxTest', () => {
       const args = mockSearchboxPageHandler.getArgs('addTabContext')[0];
       assertEquals(1, args[0]);  // tabId
       assertTrue(args[1]);       // delayUpload
+    });
+
+    for (const source
+             of ['ContentAreaContextMenuPageAskGoogle',
+                 'AppMenuAskGoogle',
+    ]) {
+      test(`ImmediateUploadWhen${source}`, async () => {
+        loadTimeData.overrideValues({
+          webUIOmniboxAskGAboutThisPageEnabled: true,
+          contextualTasksUpdatedEntryPointsEnabled: true,
+        });
+
+        searchboxCallbackRouterRemote.updateAutoSuggestedTabContext(
+            tabInfo, source);
+        await searchboxCallbackRouterRemote.$.flushForTesting();
+        await microtasksFinished();
+
+        // Verify addTabContext was called with delay_upload = false
+        assertEquals(1, mockSearchboxPageHandler.getCallCount('addTabContext'));
+        const args = mockSearchboxPageHandler.getArgs('addTabContext')[0];
+        assertEquals(1, args[0]);  // tabId
+        assertFalse(args[1]);      // delayUpload
+
+        const innerComposebox = contextualTasksApp.$.composebox.$.composebox;
+        await innerComposebox.updateComplete;
+        assertEquals(1, innerComposebox.attachedContext.size);
+      });
+    }
+
+    test('DelayedUploadWhenHomeworkActionChip', async () => {
+      loadTimeData.overrideValues({
+        webUIOmniboxAskGAboutThisPageEnabled: true,
+        contextualTasksUpdatedEntryPointsEnabled: true,
+      });
+
+      searchboxCallbackRouterRemote.updateAutoSuggestedTabContext(
+          tabInfo, 'HomeworkActionChip');
+      await searchboxCallbackRouterRemote.$.flushForTesting();
+      await microtasksFinished();
+
+      // Verify addTabContext was called with delay_upload = true
+      assertEquals(1, mockSearchboxPageHandler.getCallCount('addTabContext'));
+      const args = mockSearchboxPageHandler.getArgs('addTabContext')[0];
+      assertEquals(1, args[0]);  // tabId
+      assertTrue(args[1]);       // delayUpload
+
+      const innerComposebox = contextualTasksApp.$.composebox.$.composebox;
+      await innerComposebox.updateComplete;
+      assertEquals(1, innerComposebox.attachedContext.size);
     });
   });
 });
@@ -1464,6 +1542,20 @@ suite('ContextualTasksComposeboxForkSmokeTest', () => {
     innerComposebox.dispatchEvent(new CustomEvent('composebox-focus-out'));
     await microtasksFinished();
     assertFalse(wrapper.isComposeboxFocusedForTesting);
+  });
+
+  test('applies contextual tasks padding to the input', () => {
+    const composeboxInput = parts.innerComposebox.getInputElement();
+    disableAnimationsRecursively(composeboxInput);
+    const textContainer =
+        composeboxInput.shadowRoot.querySelector('#textContainer');
+    const input = composeboxInput.shadowRoot.querySelector('#input');
+    assertTrue(!!textContainer);
+    assertTrue(!!input);
+    assertEquals(
+        '80px', window.getComputedStyle(textContainer).paddingInlineEnd);
+    assertEquals('12px', window.getComputedStyle(input).paddingBlock);
+    assertEquals('0px', window.getComputedStyle(input).paddingInline);
   });
 });
 
@@ -2052,6 +2144,70 @@ suite('ContextualTasksComposeboxForkDropdownTest', () => {
         assertEquals(0, mockSearchboxPageHandler.getCallCount('submitQuery'));
         assertEquals(
             0, mockSearchboxPageHandler.getCallCount('openAutocompleteMatch'));
+      });
+
+  test(
+      'delegates sync match carry-over and smart compose gating to mixin',
+      async () => {
+        const {innerComposebox} = parts;
+        innerComposebox.composeboxNoFlickerSuggestionsFix = true;
+        innerComposebox.smartComposeEnabled = true;
+
+        const zpsGroupMap = {
+          40000: {
+            header: 'Explore ideas',
+            renderType: RenderType.kGrid,
+            sideType: SideType.kDefaultPrimary,
+          },
+        };
+        searchboxCallbackRouterRemote.autocompleteResultChanged(
+            createAutocompleteResultForTesting({
+              queryId: innerComposebox.activeQueryId,
+              input: '',
+              matches: [
+                createAutocompleteMatch({
+                  fillIntoEdit: 'idea 1',
+                  type: 'search-suggest',
+                  suggestionGroupId: 40000,
+                }),
+              ],
+              suggestionGroupsMap: zpsGroupMap,
+            }));
+        await searchboxCallbackRouterRemote.$.flushForTesting();
+        await innerComposebox.updateComplete;
+
+        mockTimer.install();
+        const inputElement =
+            innerComposebox.getInputElement()
+                .shadowRoot.querySelector<HTMLElement>('#input')!;
+        simulateUserInput(inputElement, 'a');
+        mockTimer.tick(300);
+        await mockSearchboxPageHandler.whenCalled('queryAutocomplete');
+
+        // Synchronous verbatim-only pass should carry over non-verbatim matches
+        // and suggestionGroupsMap, and must not apply smartComposeInlineHint.
+        searchboxCallbackRouterRemote.autocompleteResultChanged(
+            createAutocompleteResultForTesting({
+              queryId: innerComposebox.activeQueryId,
+              input: 'a',
+              matches: [
+                createAutocompleteMatch({
+                  fillIntoEdit: 'a',
+                  type: 'search-what-you-typed',
+                  allowedToBeDefaultMatch: true,
+                }),
+              ],
+              suggestionGroupsMap: {},
+              smartComposeInlineHint: 'sync hint',
+            }));
+        await searchboxCallbackRouterRemote.$.flushForTesting();
+        mockTimer.tick(0);
+        await innerComposebox.updateComplete;
+
+        assertEquals(2, innerComposebox.result!.matches.length);
+        assertDeepEquals(
+            zpsGroupMap, innerComposebox.result!.suggestionGroupsMap);
+        assertEquals('', innerComposebox.smartComposeInlineHint);
       });
 });
 
@@ -2934,6 +3090,7 @@ function createVoiceResults(transcripts: string[]): SpeechRecognitionEvent {
 
           testProxy = new TestContextualTasksBrowserProxy(fixtureUrl);
           BrowserProxyImpl.setInstance(testProxy);
+          ToolbarBrowserProxyImpl.setInstance(new TestToolbarBrowserProxy());
 
           mockRecognition = null;
           windowProxy = TestMock.fromClass(WindowProxy);
@@ -2975,6 +3132,7 @@ function createVoiceResults(transcripts: string[]): SpeechRecognitionEvent {
           parts = await createCtComposeboxApp();
           searchboxCallbackRouterRemote.onInputStateChanged(
               new MockInputState());
+          await searchboxCallbackRouterRemote.$.flushForTesting();
           await microtasksFinished();
         });
 
@@ -2991,6 +3149,11 @@ function createVoiceResults(transcripts: string[]): SpeechRecognitionEvent {
           if (mockRecognition) {
             mockRecognition.flushEnd();
           }
+          // Unmount the app so active voice animation loops (<recording-wave>,
+          // <audio-wave>, and <search-animated-glow>) run disconnectedCallback
+          // and cancel requestAnimationFrame callbacks before JS coverage
+          // collection begins.
+          document.body.innerHTML = window.trustedTypes!.emptyHTML;
         });
 
         function getVoiceSearch() {
@@ -3685,7 +3848,9 @@ function createVoiceResults(transcripts: string[]): SpeechRecognitionEvent {
                   assertTrue(animatedGlow.hasAttribute(
                       'showing-only-carousel-on-top-of-input'));
                 });
+          });
 
+          suite('CoherenceCarouselAndToolChips', () => {
             test(
                 'toolchip and image added, then removed in voice search',
                 async () => {

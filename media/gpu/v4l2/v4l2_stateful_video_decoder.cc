@@ -82,6 +82,11 @@ void WaitOnceForEvents(int device_fd,
   // At least Qualcomm Venus likes to bundle events.
   const auto pollin_or_pollpri_event = events_from_device & (POLLIN | POLLPRI);
   if (pollin_or_pollpri_event) {
+    // "POLLIN There is data to read."
+    //  https://man7.org/linux/man-pages/man2/poll.2.html
+    if (events_from_device & POLLIN) {
+      std::move(dequeue_callback).Run();
+    }
     // "If an event occurred (see ioctl VIDIOC_DQEVENT) then POLLPRI will be set
     //  in the revents field and poll() will return."
     // https://www.kernel.org/doc/html/v5.15/userspace-api/media/v4l/func-poll.html
@@ -102,13 +107,6 @@ void WaitOnceForEvents(int device_fd,
 
       std::move(resolution_change_callback).Run();
     }
-
-    // "POLLIN There is data to read."
-    //  https://man7.org/linux/man-pages/man2/poll.2.html
-    if (events_from_device & POLLIN) {
-      std::move(dequeue_callback).Run();
-    }
-
     return;
   }
   if (other_events & POLLIN) {
@@ -1237,8 +1235,15 @@ int V4L2StatefulVideoDecoder::GetMaxNumDecoderInstances() {
     PLOG(ERROR) << "Failed querying caps";
     return std::numeric_limits<int>::max();
   }
-  const bool is_mtk8173 =
-      std::string(reinterpret_cast<const char*>(caps.card)).contains("8173");
+  const std::string card(reinterpret_cast<const char*>(caps.card));
+
+  // bcm2835-codec decodes from a small pool of VPU firmware memory that runs
+  // out quickly, so allow far fewer decoders than other drivers.
+  if (card.contains("bcm2835")) {
+    return 2;
+  }
+
+  const bool is_mtk8173 = card.contains("8173");
   // Experimentally MTK8173 (e.g. Hana) can initialize the driver  up to 30
   // times simultaneously, however legacy code limits this to 10 [1] . All other
   // drivers used to limit this to 32 [2] but in practice I could only open up

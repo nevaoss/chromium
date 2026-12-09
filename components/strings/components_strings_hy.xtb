@@ -3,6 +3,7 @@
 <translationbundle lang="hy">
 <translation id="1008557486741366299">Հիմա չէ</translation>
 <translation id="100957008357583611">Օգտագործե՞լ ձեր տեղադրության տվյալները</translation>
+<translation id="1010148478459329879">Ձեր Google հաշվում կարող են լինել այցելությունների պատմության այլ ձևեր ևս, օրինակ՝ <ph name="BEGIN_LINK_GAA" />Gemini-ի պատմությունը<ph name="END_LINK_GAA" />։ Դրանք կգտնեք <ph name="BEGIN_LINK_GMA" />myactivity.google.com<ph name="END_LINK_GMA" /> էջում։</translation>
 <translation id="1010200102790553230">Էջը բեռնել ավելի ուշ</translation>
 <translation id="1010225406377140704">Կապվեք ուղարկողի հետ՝ խնդրելով նոր հղում ուղարկել</translation>
 <translation id="1011206368273183593">Ֆայլերի նախապատրաստում</translation>
@@ -96,7 +97,6 @@
 <translation id="1165174597379888365">Բացվել է էջ</translation>
 <translation id="1165813024716836071">{COUNT,plural, =0{Ոչ մի}=1{1 կայքից (դուք կմնաք ձեր Google հաշվում)}one{# կայքից (դուք կմնաք ձեր Google հաշվում)}other{# կայքից (դուք կմնաք ձեր Google հաշվում)}}</translation>
 <translation id="1167877250265821930">Չհաջողվեց ներբեռնել <ph name="LANGUAGE" /> լեզվի փաթեթը</translation>
-<translation id="1171306609584863516">Հաստատված է <ph name="IDP_ORIGIN" />-ի կողմից</translation>
 <translation id="1174644974616730562">Envelope Chinese #1</translation>
 <translation id="1174723505405632867">Թույլատրե՞լ <ph name="EMBEDDED_URL" /> կայքին օգտագործել <ph name="TOP_LEVEL_URL" /> կայքի քուքիներն ու տվյալները։
 
@@ -151,7 +151,6 @@
 <translation id="1247030632403369975">Ալյումին</translation>
 <translation id="1249643768796040660">Հեռացնել այս տեղեկությունները</translation>
 <translation id="1253846494229886276">Սքրինշոթը պահվում է</translation>
-<translation id="1253921432148366685"><ph name="TYPE_1" />, <ph name="TYPE_2" /> (համաժամացված)</translation>
 <translation id="1255931290436977164">Անձնագիր</translation>
 <translation id="1256368399071562588">&lt;p&gt;Երբ դուք փորձում եք որևէ կայք բացել, իսկ այն չի բացվում, նախ փորձեք վերացնել անսարքությունները հետևյալ քայլերի միջոցով.&lt;/p&gt;
     &lt;ol&gt;
@@ -458,6 +457,7 @@
 <translation id="1746531169546376413">0 աստիճան</translation>
 <translation id="1747777564644667857">Չվերթ</translation>
 <translation id="1748225549612934682">Կրճատեք ձեր տեքստը՝ գրելու հետ կապված օգնություն ստանալու համար</translation>
+<translation id="1748985883817578907"><ph name="FULL_NAME" /> – <ph name="EMAIL" /></translation>
 <translation id="1752021286346845558">Փոստարկղ 8</translation>
 <translation id="1753706481035618306">Էջի համարը</translation>
 <translation id="1756026472674246267">Բացել հղումը նոր ներդիրում</translation>
@@ -581,10 +581,10 @@
 <translation id="1978555033938440688">Ներկառուցված ծրագրի տարբերակը</translation>
 <translation id="1979156660928743046">Մուլտիմեդիա տվյալներ</translation>
 <translation id="1980625250417123895">Գեներացրու գաղափարներ</translation>
-<translation id="1987486584747170374">Ձեր որոնումները, լավագույն համընկնումները և դրանց էջերի բովանդակությունը ուղարկված են Google-ին: Այն չի օգտագործվի մասնագետների կողմից՝ ԱԲ-ն բարելավելու համար: Ձեր կազմակերպությունը ցանկացած ժամանակ կարող է փոխել այս կարգավորումները։</translation>
 <translation id="1988881251331415125">Եթե տառասխալ չկա, <ph name="BEGIN_LINK" />գործարկեք կապի դիագնոստիկան<ph name="END_LINK" />։</translation>
 <translation id="1991370806334788445">Փորձեք թույլատրել երրորդ կողմի քուքիները։ Դիտարկման պաշտպանությունը կթուլանա, սակայն կայքի գործառույթները, ամենայն հավանականությամբ, պատշաճ կերպով կաշխատեն։</translation>
 <translation id="1992331125980284532">JIS B3</translation>
+<translation id="1996557034791506430">Հեռացնե՞լ թույլտվությունը</translation>
 <translation id="1997484222658892567"><ph name="URL" /> կայքն ուզում է ձեր համակարգչում մեծ ծավալով տվյալներ մշտապես պահել</translation>
 <translation id="1997774360448418989">Թուղթ (ցածր խտությամբ)</translation>
 <translation id="2001146170449793414">{COUNT,plural, =1{ու ևս 1 հավելված}one{ու ևս # հավելված}other{ու ևս # հավելված}}</translation>
@@ -649,7 +649,6 @@
 <translation id="2102134110707549001">Ստեղծել հուսալի գաղտնաբառ…</translation>
 <translation id="2102495993840063010">Android հավելվածներ</translation>
 <translation id="2103210856015238101">Մշտական հաճախորդի քարտերի ցուցակը, որոնց տվյալները կարող են լրացվել մեկ կոճակի սեղմումով, ցուցադրված է ամբողջ էկրանով։</translation>
-<translation id="2104739941682874393">Ընդլայնված ինքնալրացման գործառույթն ավելի լավ է ճանաչում ձևերը և ավելի արագ ավտոմատ լրացնում դրանք</translation>
 <translation id="2105237910269166838">Հարցրեք էջի մասին</translation>
 <translation id="2107021941795971877">Տպման աջակցում</translation>
 <translation id="2108755909498034140">Վերագործարկեք համակարգիչը</translation>
@@ -661,6 +660,7 @@
 <translation id="2118132148597630479">Envelope C5</translation>
 <translation id="2119505898009119320">Ում է տրված՝ <ph name="ORGANIZATION" /> [<ph name="JURISDICTION" />]</translation>
 <translation id="2119867082804433120">Անցք ներքևի աջ կողմում</translation>
+<translation id="2121418473709291357">Անտեսվում է, քանի որ Chrome դիտարկիչի ամպային կառավարումն անջատված է։</translation>
 <translation id="2122214041802369259">Գինը բարձր է</translation>
 <translation id="2122719317867821810">Այս կանոնը պատշաճ կերպով աշխատում է, սակայն անտեսում է հակասական արժեքը, որը սահմանված է մեկ այլ տեղ։</translation>
 <translation id="2124081665399116863">Թարմացրեք մեքենայի տվյալները Google Wallet-ում</translation>
@@ -690,6 +690,7 @@
 <translation id="2155260325161282517">5 x 7 դյույմ</translation>
 <translation id="2156467141257470387">Դուք կարող եք օգտագործել պահված հասցեները Google-ի պրոդուկտներում։ Ձեր ներկայիս աշխատավայրի հասցեն չի փոխվի։ Այն կպահվի ձեր <ph name="ACCOUNT" /> Google հաշվում։</translation>
 <translation id="2157640075051554492">Գների հետագծման մասին ծանուցումներ</translation>
+<translation id="2158964559178498011">Ինքնալրացումն աշխատում է ավելի շատ վայրերում․ երկու անգամ սեղմեք Ctrl ստեղնը՝ տեղեկություններ գտնելու և լրացնելու համար</translation>
 <translation id="2161656808144014275">Տեքստ</translation>
 <translation id="2162435186600002085">Հիմնական վերնագրի լոգո</translation>
 <translation id="2162535140284745414">Ստացեք իրական ժամանակում հուշումներ, որոնք կօգնեն ձեզ գտնել ԱԲ-ի միջոցով դիտարկելու նոր եղանակներ։</translation>
@@ -745,6 +746,7 @@
 <translation id="2236949375853147973">Իմ գործողությունները</translation>
 <translation id="2239100178324503013">Ուղարկել</translation>
 <translation id="223921069122391343">Ձեր պահված առաջարկը հասանելի կլինի վճարման ժամանակ՝ ինքնալրացման միջոցով։ <ph name="BEGIN_LINK" />Դիտել օգտագործման պայմանները<ph name="END_LINK" /></translation>
+<translation id="2241152885794021133">Դուրս գալ Google հաշվից</translation>
 <translation id="224130779555573777">Ավելացրեք անձնական համար</translation>
 <translation id="2241693394036365668">Ֆայլի ներբեռնում</translation>
 <translation id="2242389809734574253">IBAN-ը պահելու պատուհանը փակվեց։</translation>
@@ -832,7 +834,6 @@
 <translation id="2367025302166767427">Չհաջողվեց լրացնել ձեր տեղեկությունները</translation>
 <translation id="2367567093518048410">Մակարդակ</translation>
 <translation id="2370368710215137370">Ֆայլերի վերբեռնում</translation>
-<translation id="2370739752330685659">Գուցե ավելի ուշ</translation>
 <translation id="2371084566192454134">Ներդիրներ և ներդիրների խմբեր</translation>
 <translation id="237379235388498999">Տեսանյութը պահվեց OneDrive-ում</translation>
 <translation id="2374629208601905275">Ձեր տարածաշրջանում գործող օրենքների համաձայն՝ Chrome-ը խնդրում է ձեզ ընտրել կանխադրված որոնողական համակարգ։ Այս որոնողական համակարգերը տարածված են ձեր տարածաշրջանում և ցուցադրվում են պատահական հերթականությամբ։</translation>
@@ -918,7 +919,6 @@
 <translation id="251033673027346551">Այցելեք Google Wallet՝ <ph name="BEGIN_LINK" />տվյալների և գաղտնիության կարգավորումները<ph name="END_LINK" /> կառավարելու համար։</translation>
 <translation id="2512101340618156538">Արգելված է (կանխադրված)</translation>
 <translation id="2512413427717747692">«Դարձնել Chrome-ը կանխադրված դիտարկիչ» կոճակ։ Սեղմեք Enter՝ iOS-ի կարգավորումներում Chrome-ը համակարգի կանխադրված դիտարկիչը դարձնելու համար։</translation>
-<translation id="2513217232843681817">Ձեր Google հաշվում կարող են լինել այցելությունների պատմության այլ ձևեր ևս, օրինակ՝ ավտոմատ դիտարկման այցելությունները <ph name="BEGIN_LINK_GAA" />Gemini հավելվածների օգտագործման պատմության<ph name="END_LINK_GAA" /> մեջ։ Դրանք կգտնեք <ph name="BEGIN_LINK_GMA" />myactivity.google.com<ph name="END_LINK_GMA" /> էջում։</translation>
 <translation id="2515629240566999685">Ստուգել ազդանշանը ձեր տարածքում</translation>
 <translation id="2518584823165598232">Այս քարտն անհասանելի է։ Դիմեք ձեր քարտի մատակարարին։</translation>
 <translation id="2521385132275182522">Ամրակ ներքևի աջ կողմում</translation>
@@ -933,6 +933,7 @@
 <translation id="2535585790302968248">Բացեք նոր ինկոգնիտո ներդիր, որպեսզի այցելությունների պատմությունը չպահվի</translation>
 <translation id="2535659140340599600">{COUNT,plural, =1{ու ևս 1 տիրույթ}one{ու ևս # տիրույթ}other{ու ևս # տիրույթ}}</translation>
 <translation id="2536110899380797252">Ավելացնել հասցե</translation>
+<translation id="2536852576044236667">Նախորդը դիտման դաշտից դուրս</translation>
 <translation id="2537931901612099523">Այս սարքի մյուս օգտատերերը չեն տեսնի ձեր գործողությունները, այնպես որ կարող եք ավելի ապահով դիտարկել։ Սա չի ազդի ձեր այցելած կայքերի և դրանց օգտագործած ծառայությունների (այդ թվում՝ Google-ի) կողմից տվյալների հավաքման եղանակի վրա։ Ներբեռնումներն ու էջանիշները կպահվեն։</translation>
 <translation id="2541219929084442027">Բոլոր ինկոգնիտո ներդիրները փակելուց հետո դիտված էջերը չեն պահվում ձեր դիտարկիչի պատմության, քուքիների պահոցի կամ որոնման պատմության մեջ։ Ներբեռնումները կամ ստեղծած էջանիշները կպահպանվեն։</translation>
 <translation id="2541474152868747095">Ձեր մյուս սարքերի պատմությունն օգտագործելու համար հաստատեք ձեր ինքնությունը։ Ցանկացած ժամանակ կարգավորումներում կարող եք կանգնեցնել համաժամացումը։ Google-ը կարող է ձեր պատմության հիման վրա անհատականացնել Որոնումը և այլ ծառայություններ։</translation>
@@ -1023,7 +1024,6 @@
 <translation id="2687555958734450033">Լավագույն տարբերակ</translation>
 <translation id="2688186765492306706">500 x 760 մմ</translation>
 <translation id="2688969097326701645">Այո, շարունակել</translation>
-<translation id="2690699652723742414">Վերջին 30 օրը</translation>
 <translation id="2691385045260836588">Մոդել</translation>
 <translation id="2691924980723297736">Զգուշացում</translation>
 <translation id="2696385693639654606">Chrome Enterprise Core-ը թույլ է տալիս ձեզ ամպից կառավարել դիտարկիչի կանոնները, հավելվածները և ընդլայնումները</translation>
@@ -1090,12 +1090,14 @@
 <translation id="2826760142808435982">Կապակցումը գաղտնագրված և ստուգված է <ph name="CIPHER" />-ի միջոցով: Որպես բանալիների փոխանակման մեխանիզմ օգտագործվում է <ph name="KX" />-ը:</translation>
 <translation id="2828797285817981634">Շարժման սենսորներն այժմ թույլատրված են</translation>
 <translation id="2835907903001172712">Դիտարկիչի մասին ընդհանուր տեղեկությունները</translation>
+<translation id="2836653778330912701">Հաջորդը դիտման դաշտից դուրս</translation>
 <translation id="2837891525090413132">Կարող է խնդրել ձեր ստեղնաշարը կողպելու և օգտագործելու թույլտվություն</translation>
 <translation id="2839032553903800133">Ծանուցումներն արգելափակված են</translation>
 <translation id="2839501879576190149">Կայքը, որը պատրաստվում եք այցելել, կեղծ է</translation>
 <translation id="2840680829170913626">Վճարման էջի բովանդակությունը փոխանցվում է Google-ին՝ այս տարբերակներն առաջարկելու համար։ Վճարային պլանները հասանելի են միայն պահանջները բավարարելու դեպքում։ Տարաժամկետ վճարման տարբերակները ավտոմատ լրացման ժամանակ թաքցնելու համար անցեք <ph name="IDS_AUTOFILL_CARD_BNPL_SELECT_PROVIDER_FOOTNOTE_HIDE_OPTION_PAYMENT_SETTINGS_LINK_TEXT" />։</translation>
 <translation id="2843623755398178332">Ոլորումով փոխե՞լ ընդհանուր ներդիրի մասշտաբը</translation>
 <translation id="2849936225196189499">Վճռական</translation>
+<translation id="2850376380414956858">Դուրս գալ բոլոր հաշիվներից</translation>
 <translation id="2851291081585704741">Դուք օֆլայն եք</translation>
 <translation id="2854163610915391726">Ընտրել, թե Chrome-ի ինչ տվյալներ պահել Google հաշվում</translation>
 <translation id="2858134430383535011">200 x 300 մմ</translation>
@@ -1174,6 +1176,7 @@
 <translation id="2980742331521553164">Այս քարտի CVC կոդը կգաղտնագրվի և կպահվի ձեր Google հաշվում՝ ավելի արագ վճարման համար</translation>
 <translation id="2983666748527428214">Բացել ինկոգնիտո ներդիր</translation>
 <translation id="2985398929374701810">Մուտքագրեք վավեր հասցե</translation>
+<translation id="2985848978986605722">Օգտագործեք ձախ կամ աջ սլաքների ստեղները՝ աղբյուրների հղումներով նավիգացիայի համար։</translation>
 <translation id="2986485254770343131">Տեսախցիկի ֆայլերը պահվում են</translation>
 <translation id="2987034854559945715">Համընկնող գործառույթներ չկան</translation>
 <translation id="2989742184762224133">Երկու ամրակ վերևում</translation>
@@ -1204,6 +1207,7 @@
 <translation id="3030331669969285614">Այս դրոշակները կանխում են կամ չեղարկում են վտանգավոր փոփոխությունները և հասանելի կլինեն միայն սահմանափակ ժամանակով։</translation>
 <translation id="3033200136993730761">Երբ ձեր տան հասցեն նշված է, Google-ի ծառայություններից օգտվելն ավելի հեշտ է․ դուք ստանում եք ավելի ճշգրիտ երթուղիներ Google Քարտեզներում, որոնման ավելի համապատասխան արդյունքներ և այլն։ Դուք կարող եք փոփոխել կամ ջնջել ձեր հասցեն <ph name="BEGIN_LINK" /><ph name="ACCOUNT" /> Google հաշվում<ph name="END_LINK" />։</translation>
 <translation id="3033777742142108756">Շարժման և լուսավորության սենսորները ներկայումս թույլատրված են</translation>
+<translation id="3034219227076811559">Google Որոնումը Chrome-ում</translation>
 <translation id="3034526003882782781">Ոլորումով մասշտաբի փոփոխում թույլատրվում է</translation>
 <translation id="3037177537145227281">Դուք հետևում եք այս ապրանքի գնին</translation>
 <translation id="3037605927509011580">Վա՛յ</translation>
@@ -1259,7 +1263,6 @@
 <translation id="31207688938192855"><ph name="BEGIN_LINK" />Գործարկեք կապակցման ախտորոշումը<ph name="END_LINK" />:</translation>
 <translation id="3120807611504813890">Ծրար (ցածր խտությամբ)</translation>
 <translation id="3121994479408824897">Անցնել <ph name="DOMAIN" /></translation>
-<translation id="3122696783148405307">Ցույց տալ վերջին 30 օրվա համար արդյունքները</translation>
 <translation id="3126023634486644099">Պիտակներ (պերմանենտ)</translation>
 <translation id="3131746543143948171">Այս կայքը նման է ֆիշինգի, վնասագրերի և խարդախությունների հետ կապված այլ կայքերի։ <ph name="BEGIN_LEARN_MORE_LINK" />Իմանալ ավելին<ph name="END_LEARN_MORE_LINK" /></translation>
 <translation id="3132345256151444894">Պահել Redress Number-ը</translation>
@@ -1272,6 +1275,7 @@
 <translation id="3141337053413339205">Անցնել այս ներդիրին:</translation>
 <translation id="3144458715650412431">Փորձնական կանոնները կիրառվել են։ Դիտեք և փոփոխեք դրանք chrome://policy/test էջում։ Ադմինիստրատորի կանոնները չեն կիրառվի։</translation>
 <translation id="3145945101586104090">Չհաջողվեց ապակոդավորել պատասխանը</translation>
+<translation id="3149865382039202168">Պահեք ձեր տեղեկությունները <ph name="GOOGLE_WALLET_TITLE" />-ում, որպեսզի ավելի արագ կատարեք տարբեր գործողություններ, օրինակ՝ ձևեր լրացնեք Google-ի պրոդուկտներում։ Կառավարեք, թե <ph name="HOW_INFO_IS_USED_LINK" />, <ph name="ACCOUNT" /> հաշվի մասնավոր քարտերի կարգավորումներում։ <ph name="PRIVACY_POLICY_LINK" /></translation>
 <translation id="3150653042067488994">Սերվերի ժամանակավոր խնդիր</translation>
 <translation id="3150889484970506196">«Ստեղծել աղյուսակ» կոճակ․ ակտիվացրեք՝ Google աղյուսակ արագ ստեղծելու համար</translation>
 <translation id="3154506275960390542">Այս էջը պարունակում է չպաշտպանված ձև: Տվյալների փոխանցման ժամանակ բովանդակությունը կարող է տեսանելի լինել այլ մարդկանց, իսկ նենգորդները կարող են փոփոխել այն:</translation>
@@ -1591,6 +1595,7 @@
 <translation id="3671540257457995106">Թույլատրե՞լ չափի փոփոխումը</translation>
 <translation id="3672568546897166916">Սխալ <ph name="ERROR_PATH" />. <ph name="ERROR_MESSAGE" /></translation>
 <translation id="3675563144891642599">Երրորդ գլանափաթեթ</translation>
+<translation id="3675778643732456976"><ph name="SUGGESTION_TEXT" />, բացվում է կողային վահանակում</translation>
 <translation id="3676592649209844519">Սարքի ID-ն՝</translation>
 <translation id="3677008721441257057">Գուցե նկատի ունեիք &lt;a href="#" id="dont-proceed-link"&gt;<ph name="DOMAIN" />&lt;/a&gt;:</translation>
 <translation id="3678029195006412963">Չհաջողվեց ստորագրել հարցումը</translation>
@@ -1648,6 +1653,7 @@
 <translation id="3749600200023337912">Ավտոմատ վճարման ձեր պահված եղանակը կարող է օգտագործվել այս վճարման համար։ Էլեկտրոնային դրամապանակները կամ վճարային հավելվածը Chrome-ում անջատելու համար բացեք <ph name="BEGIN_LINK1" />վճարման կարգավորումները<ph name="END_LINK1" /></translation>
 <translation id="3752181611900535304">Պահե՞լ հասցեն հաշվում</translation>
 <translation id="3752543821772132562">Անտեսվում է, քանի որ <ph name="POLICY_NAME" /> կանոնը կարգավորված չէ։</translation>
+<translation id="3753412199586870466">Բացել կողային վահանակը</translation>
 <translation id="3754210790023674521">Դուրս գալ «նկար նկարի մեջ» ռեժիմից</translation>
 <translation id="3757511311058373406">Ավտոմատ դիտարկման զտիչներ</translation>
 <translation id="3759461132968374835">Վերջերս հաղորդված խափանումներ չկան: Խափանումների մասին հաղորդումն անջատված ժամանակ տեղի ունեցած խափանումները չեն ցուցադրվի այստեղ:</translation>
@@ -1665,7 +1671,6 @@
 <translation id="3783418713923659662">Mastercard</translation>
 <translation id="3784372983762739446">Bluetooth սարքեր</translation>
 <translation id="3785246317262748285">Սովորաբար դուք անվտանգ եղանակով եք միանում այս կայքերին, սակայն այս անգամ Chrome-ին չհաջողվեց ապահով միացում օգտագործել։ Հաքերները կարող են փորձել լրտեսել ձեր կապը կամ փոփոխել այն։ <ph name="LEARN_MORE" /></translation>
-<translation id="378611282717571199">Լավագույն համընկնումները «<ph name="SEARCH_QUERY" />» հարցման համար</translation>
 <translation id="3787429331139352881">Վերաշարադրիր հետևյալ տեքստը՝ այն դարձնելով պրոֆեսիոնալ, քաղաքավարի և հստակ՝ գործնական ոճով։ Պահպանիր տեքստի հիմնական իմաստը, սակայն փոխիր տոնը՝ այն դարձնելով ավելի պաշտոնական․ [տեղադրեք տեքստն այստեղ]</translation>
 <translation id="3787887386289385215"><ph name="ISSUER_1_NAME" />, <ph name="ISSUER_2_NAME" /> կամ <ph name="ISSUER_3_NAME" /></translation>
 <translation id="3789841737615482174">Տեղադրել</translation>
@@ -1707,8 +1712,6 @@
 <translation id="3831915413245941253"><ph name="ENROLLMENT_DOMAIN" /> կայքը լրացուցիչ գործառույթների համար ընդլայնումներ է տեղադրել: Ձեր տվյալների մի մասը հասանելի է այդ ընդլայնումներին:</translation>
 <translation id="3832522519263485449">Մի քանի անցք ձախ կողմում</translation>
 <translation id="3835233591525155343">Սարքի օգտագործում</translation>
-<translation id="383710924053593293">Ավելի արագ լրացրեք դաշտերը</translation>
-<translation id="3841356782900714251">Խելացի քարտերի ընթերցման սարքեր</translation>
 <translation id="3843447501960446468">Կառավարեք մշտական հաճախորդի քարտերը…</translation>
 <translation id="3844725157150297127">RA1</translation>
 <translation id="3848487483475744267"><ph name="CREATE_GOOGLE_DOC_FOCUSED_FRIENDLY_MATCH_TEXT" />։ Արագ Google փաստաթուղթ ստեղծելու համար սեղմեք Tab, ապա՝ Enter։</translation>
@@ -1865,7 +1868,6 @@
 <translation id="4116701314593212016">JIS B7</translation>
 <translation id="4116798170070772848">RA2</translation>
 <translation id="4117700440116928470">Կանոնների գործողության շրջանակը չի աջակցվում:</translation>
-<translation id="411918202192379658">Ինքնալրացումն ավելի հարմար է դարձել</translation>
 <translation id="4121428309786185360">Ժամկետը լրանում է`</translation>
 <translation id="4123572138124678573">Երեք անցք ներքևում</translation>
 <translation id="412601465078863288">Վերբեռնման ժամանակը սպառվել է</translation>
@@ -1992,6 +1994,7 @@
 <translation id="4297937944457164390"><ph name="ATTRIBUTE_NAME" />․ տեղեկությունները թարմացվել են</translation>
 <translation id="4298148761711700950">Ակնթարթորեն վճարեք՝ առանց QR կոդ վերբեռնելու</translation>
 <translation id="4298925811540301889">Այս կայքի համար քուքիները համաժամացվում են ChromeOS սարքերում։ Անցեք <ph name="SYNC_SETTINGS" />՝ տվյալների համաժամացումը կառավարելու համար։</translation>
+<translation id="4299360487321267760"><ph name="APP_NAME" /> աղբյուր <ph name="SOURCE_INDEX" /></translation>
 <translation id="4299919199185766032">Դյուրանցման անվանումը գերազանցում է նիշերի առավելագույն թույլատրելի քանակը (<ph name="MAX_LENGTH" />)։</translation>
 <translation id="4300272766492248925">Բացել հավելվածը</translation>
 <translation id="4300675098767811073">Մի քանի անցք աջ կողմում</translation>
@@ -2052,6 +2055,7 @@
 <translation id="4387362115623213806">Օգնիր ինձ քաղաքավարի հրաժարվել հանդիպումից</translation>
 <translation id="4387692837058041921">Ֆայլի վերբեռնումը Microsoft OneDrive դադարեցվել է</translation>
 <translation id="4390472908992056574">Լուսանցք</translation>
+<translation id="4394980935660306080">Այս շաբաթվա սկզբին</translation>
 <translation id="4395550503472021297">Այս կանոնը վերահսկում է հետևյալ կանոնների կանխադրված գործողությունները՝ <ph name="POLICIES" /></translation>
 <translation id="4396554829965096368">Վարորդական վկայական</translation>
 <translation id="4397978002248035985">Բացում է ելնող պատուհան՝ բանկի էջով, որում կարող եք հաստատել ձեր ինքնությունը</translation>
@@ -2066,6 +2070,7 @@
 <translation id="4412377069090572315">Օգտատերերի կարծիքները</translation>
 <translation id="4414515549596849729">քուքիներ և կայքի տվյալներ</translation>
 <translation id="4415156962929755728">Պլաստիկ (գերփայլուն)</translation>
+<translation id="4415276339145661267">Կառավարել Google հաշիվը</translation>
 <translation id="4415426530740016218">Ստացման հասցեն</translation>
 <translation id="4415748029120993980">SECG օվալաձև կոր secp384r1 (հայտնի է նաև որպես NIST P-384)</translation>
 <translation id="4418150423720608641">ML-DSA-87</translation>
@@ -2083,7 +2088,6 @@
 <translation id="4439665841041786039">Կարո՞ղ ես օգնել ինձ գաղափարներ գեներացնել՝ խնդիրը լուծելու համար</translation>
 <translation id="4441832193888514600">Անտեսվում է, քանի որ այս կանոնը կարելի է կարգավորել միայն ամպի մակարդակում։</translation>
 <translation id="4444062564459679679">Արդեն ուղարկվել է Chrome-ին ձեր <ph name="DEVICE_NAME" /> սարքում</translation>
-<translation id="4445964943162061557">Սա փորձնական գործառույթ է և երբեմն կարող է սխալներով աշխատել։</translation>
 <translation id="4449116177348980384">«Կառավարել կայքի կարգավորումները» կոճակ․ ակտիվացրեք՝ թույլտվությունները և կայքերում պահված տվյալները Chrome-ի կարգավորումներում կառավարելու համար</translation>
 <translation id="4451135742916150903">Կարող է հայցել HID սարքերին միանալու թույլտվություն</translation>
 <translation id="4452328064229197696">Գաղտնաբառը, որ հենց նոր օգտագործեցիք, կոտրվել է տվյալների արտահոսքի պատճառով։ Ձեր հաշիվները պաշտպանելու համար Google Գաղտնաբառերի կառավարիչը խորհուրդ է տալիս ստուգել պահված գաղտնաբառերը։</translation>
@@ -2106,6 +2110,7 @@
 <translation id="4497843134750481377">Կառավարել առաջարկները</translation>
 <translation id="4500587658229086076">վտանգավոր բովանդակություն</translation>
 <translation id="4501939680615452918">Փնտրիր ազատ սեղաններ հայտնի ռեստորաններում</translation>
+<translation id="4503437956670248875">Սարքը միացած է աշխատանքային տարածքին</translation>
 <translation id="4503459574136856756">Նորից գրիր իմ կենսագրությունը՝ այն դարձնելով ավելի պրոֆեսիոնալ</translation>
 <translation id="4504850595255879616"><ph name="ENGINE" /> հոգի</translation>
 <translation id="4506176782989081258">Վավերացման սխալ՝ <ph name="VALIDATION_ERROR" /></translation>
@@ -2172,7 +2177,6 @@
 <translation id="462989688138616749">Ֆայլի վերբեռնումը <ph name="CLOUD_PROVIDER" /> կսկսվի <ph name="HOURS" /> ժամից</translation>
 <translation id="4635278307999235413">Տվյալներն ուղարկվում են ադմինիստրատորի վահանակին</translation>
 <translation id="4636930964841734540">Տեղեկություններ</translation>
-<translation id="4640225694041297329">Ցույց տալ վերջին 7 օրվա համար արդյունքները</translation>
 <translation id="4642296966515958616">Ներդիրների այս խմբին միանալու համար թարմացրեք Chrome-ը</translation>
 <translation id="464342062220857295">Որոնման գործառույթներ</translation>
 <translation id="4644567637638438744">Ֆայլեր կարող եք վերբեռնել, եթե մուտք եք գործել Microsoft OneDrive հաշիվ</translation>
@@ -2198,6 +2202,7 @@
 <translation id="4678379207584374453"><ph name="BEGIN_LINK" />Մանրամասն<ph name="END_LINK" /></translation>
 <translation id="4682496302933121474">Թարգմանե՞լ էջը</translation>
 <translation id="468314109939257734">Դիտել ձեր վիրտուալ քարտի համարը</translation>
+<translation id="4684818564800397688">Ինքնալրացումն աշխատում է ավելի շատ վայրերում․ երկու անգամ սեղմեք ⌘ ստեղնը՝ տեղեկություններ գտնելու և լրացնելու համար</translation>
 <translation id="4686942373615810936">Ստեղծվել է քիչ առաջ</translation>
 <translation id="4690205240253392065">Ընտրեք տարաժամկետ վճարման մատակարարի</translation>
 <translation id="469028408546145398">«Փակել ինկոգնիտո պատուհանները» կոճակ․ ակտիվացրեք՝ ընթացիկ բացված բոլոր ինկոգնիտո պատուհանները փակելու համար</translation>
@@ -2229,6 +2234,7 @@
 <translation id="4732860731866514038"><ph name="LANGUAGE" /> լեզվի փաթեթը ներբեռնվում է... <ph name="PERCENT" />%</translation>
 <translation id="4733082559415072992"><ph name="URL" /> կայքն ուզում է օգտագործել ձեր սարքի տեղադրությունը</translation>
 <translation id="473414950835101501">Օգտագործել ձեր տեսախցիկները</translation>
+<translation id="4735688073239574197">Անցնել վերջ</translation>
 <translation id="4736089601076994090">Գործողության ժամկետը՝ <ph name="EXPIRATION_DATE" /></translation>
 <translation id="4736825316280949806">Վերագործարկեք Chromium-ը</translation>
 <translation id="4736934858538408121">Վիրտուալ քարտ</translation>
@@ -2268,7 +2274,6 @@
 <translation id="4785273477715803444">Զտեք մատյանները</translation>
 <translation id="4785376858512657294">Կառավարել Google հաշիվը</translation>
 <translation id="4785689107224900852">Անցնել այս ներդիրին</translation>
-<translation id="4785998536350006000">Որոնում «<ph name="SEARCH_QUERY" />» հարցումով</translation>
 <translation id="4787182171088676626">Ծրար (բարակ)</translation>
 <translation id="4791134497475588553">Լինուքսի տեղադրված հավելվածները և դրանց վերջին օգտագործման ամսաթվերը</translation>
 <translation id="4792686369684665359">Ձևը, որի միջոցով պատրաստվում եք ուղարկել տեղեկությունները, ապահով չէ</translation>
@@ -2304,7 +2309,6 @@
 <translation id="484462545196658690">Ավտոմատ</translation>
 <translation id="4844937814014739139">Ոլորել և խոշորացնել ընդհանուր ներդիրները</translation>
 <translation id="484988093836683706">Օգտագործել սարքի ապակողպումը</translation>
-<translation id="4850669014075537160">Ոլորում</translation>
 <translation id="4850886885716139402">Տեսք</translation>
 <translation id="4854853140771946034">Արագ ստեղծել նշում Google Keep-ում</translation>
 <translation id="4855395119669662878">Ադմինիստրատորը կսկսի ձեր ֆայլերը վերբեռնել <ph name="CLOUD_PROVIDER" /> <ph name="DATE_TIME" />։ Մի անջատեք սարքը, մինչև ֆայլերի վերբեռնումը չավարտվի։ Վերբեռնման ընթացքում հնարավոր կլինի դիտել միայն լոկալ ֆայլերը։</translation>
@@ -2316,6 +2320,7 @@
 <translation id="486459320933704969">Ծնողը կամ խնամակալը պետք է թույլատրի ձեզ այցելել այս կայք</translation>
 <translation id="4865063548323785458">Պահեք և ավտոմատ լրացրեք ձեր գաղտնաբառերը՝ հեշտությամբ մուտք գործելով կայքեր և հավելվածներ</translation>
 <translation id="4866506163384898554">Նշորդը ցույց տալու համար սեղմեք |<ph name="ACCELERATOR1" />| + |<ph name="ACCELERATOR2" />|</translation>
+<translation id="4867297348137739678">Անցած շաբաթ</translation>
 <translation id="4868277513442568587">Թարմացրեք Chrome-ը, որպեսզի շարունակեք օգտագործել ներդիրների ընդհանուր խմբերը</translation>
 <translation id="4873312501243535625">Մեդիա ֆայլի ստուգիչ</translation>
 <translation id="4873807733347502026">Կողպել և օգտագործել ձեր մկնիկը</translation>
@@ -2428,6 +2433,7 @@
 <translation id="5026121202864677765">Գրիր ուղեկցող նամակ ինձ համար</translation>
 <translation id="5030338702439866405">Թողարկող`</translation>
 <translation id="503069730517007720">Անհրաժեշտ է «<ph name="SOFTWARE_NAME" />» ծրագրի արմատային հավաստագիրը, որը տեղադրված չէ: Խնդիրը լուծելու համար ՏՏ ադմինիստրատորը պետք է հետևի «<ph name="SOFTWARE_NAME" />» ծրագրի կազմաձևման ցուցումներին։ <ph name="FURTHER_EXPLANATION" /></translation>
+<translation id="5034158480345261097"><ph name="ACTOR_NAME" />-ը կարող է օգտագործել Google գաղտնաբառերի կառավարիչը՝ ձեր փոխարեն մուտք գործելու համար։ <ph name="BEGIN_LINK" />Իմացեք, թե ինչպես է <ph name="ACTOR_NAME" />-ը մշակում ձեր տվյալները<ph name="END_LINK" /></translation>
 <translation id="5034488401832901795">Ապահով կերպով պահեք KTN-ը Google Wallet-ում</translation>
 <translation id="503498442187459473"><ph name="HOST" /> կայքն ուզում է օգտագործել տեսախցիկն ու խոսափողը</translation>
 <translation id="503574301575803523">SRA3</translation>
@@ -2442,8 +2448,8 @@
 <translation id="5053116470141135293">Ձեր իրական տվյալները պաշտպանելու համար կլրացվի վիրտուալ քարտի համարը, երբ վճարում կատարեք այս քարտով։ Կառավարեք Google Wallet-ում։ <ph name="IDS_AUTOFILL_VIRTUAL_CARD_ENROLLMENT_LEARN_MORE_LINK_LABEL" /></translation>
 <translation id="5056425809654826431">{NUM_FILES,plural, =1{Այս ֆայլը «Փոխանակում մոտակա սարքերի հետ» գործառույթի միջոցով ուղարկելու համար ձեր սարքում տարածք ազատեք (<ph name="DISK_SPACE_SIZE" />)}one{Այս ֆայլը «Փոխանակում մոտակա սարքերի հետ» գործառույթի միջոցով ուղարկելու համար ձեր սարքում տարածք ազատեք (<ph name="DISK_SPACE_SIZE" />)}other{Այս ֆայլերը «Փոխանակում մոտակա սարքերի հետ» գործառույթի միջոցով ուղարկելու համար ձեր սարքում տարածք ազատեք (<ph name="DISK_SPACE_SIZE" />)}}</translation>
 <translation id="5056587122125565772">Ստեղծել պատկեր</translation>
+<translation id="5056908537436373373">Բացել պատուհան <ph name="WINDOW_INDEX" />-ը (1 ներդիր) նոր պատուհանում</translation>
 <translation id="505757197798929356">Նշեք բացման պատճառը (պարտադիր է)</translation>
-<translation id="5058282932481719070">իմանալ ավելին ընդլայնված ինքնալրացման մասին կարգավորումներում</translation>
 <translation id="5061227663725596739">Արդյո՞ք նկատի ունեիք «<ph name="LOOKALIKE_DOMAIN" />»</translation>
 <translation id="5066056036849835175">Տպման պատմություն</translation>
 <translation id="5068524481479508725">A10</translation>
@@ -2479,6 +2485,7 @@
 <translation id="5115232566827194440">Հյուրի կառավարվող աշխատաշրջան սահմանափակ հասանելիությամբ (փոխարինում)</translation>
 <translation id="5115563688576182185">(64 բիթանոց)</translation>
 <translation id="5116015291385561204">Հաստատեք ձեր ինքնությունը՝ զգայուն տեղեկություններն ավտոմատ լրացնելու համար</translation>
+<translation id="5121592697493894155">Google Որոնումը կողային վահանակում</translation>
 <translation id="5122786942953798871">Ծրար (բամբակյա)</translation>
 <translation id="5123063207673082822">Հանգստյան օրեր</translation>
 <translation id="5124797626438336458">Ապառիկ գնման սխալի էկրանը բացված է կիսով չափ։</translation>
@@ -2501,7 +2508,6 @@
 <translation id="5147633291963801297">Դիտեք գնիջեցումները կողային վահանակում</translation>
 <translation id="5148809049217731050">Երեսի կողմով վերև</translation>
 <translation id="5148889558173091794">Ձեր կազմակերպությունն արգելափակել է <ph name="BEGIN_BOLD" /><ph name="DOMAIN" /><ph name="END_BOLD" /> կայքը, քանի որ այն կանոն է խախտում։ <ph name="BEGIN_LEARN_MORE_LINK" />Իմանալ ավելին այս նախազգուշացման մասին<ph name="END_LEARN_MORE_LINK" /></translation>
-<translation id="5153907427821264830"><ph name="STATUS" /> • <ph name="MESSAGE" /></translation>
 <translation id="5154702632169343078">Սուբյեկտ</translation>
 <translation id="5156995531130738884">Կազմիր դասապլանի սևագիր, որպեսզի հետաքիքիր դաս անցկացնեմ իմ դասարանի հետ</translation>
 <translation id="5158275234811857234">Շապիկ</translation>
@@ -2537,6 +2543,7 @@
 <translation id="5216942107514965959">Վերջին այցելությունը՝ այսօր</translation>
 <translation id="5217759126664161410">Հաղորդակարգի սխալ ձևաչափ։</translation>
 <translation id="5221377878828867877">Գաղտնաբառի կրկնօգտագործումը վերահսկվում է ձեր կազմակերպության կողմից</translation>
+<translation id="5222676887888702881">Դուրս գրվել</translation>
 <translation id="5222812217790122047">Էլ․ հասցեն պարտադիր է</translation>
 <translation id="5226979307236834587">Ինչպե՞ս կարող եմ քաղաքավարի կերպով մերժել պլանները</translation>
 <translation id="5229844812197559338"><ph name="SELECT_PROVIDER_TITLE" />։ <ph name="LOGO_DESCRIPTION" /></translation>
@@ -2709,6 +2716,7 @@
     Փորձեք կապվել ձեր համակարգի ադմինիստրատորի հետ:</translation>
 <translation id="5496804587179176046">Պահել անվտանգության կոդերը․ այս պահին անվտանգության ոչ մի կոդ պահված չէ</translation>
 <translation id="5499229993630251170">Շարունակե՞լ այս նամակագրությունը</translation>
+<translation id="5500759546320582211">Հաստատման կոդ՝ <ph name="OTP" />, ուղարկող՝ <ph name="EMAIL" /></translation>
 <translation id="5506286895894263601">Ցանկում վավեր դյուրանցումներ չկան։</translation>
 <translation id="5507756662695126555">Առանց մերժման</translation>
 <translation id="5508515366054931524">Էլ․ հասցեի հաստատման հարցումը բացված է ամբողջությամբ</translation>
@@ -2807,7 +2815,6 @@
 <translation id="5644128326840674462">Գովազդային ազդերիզ</translation>
 <translation id="5645132789250840550">Պլաստիկ (կիսափայլուն)</translation>
 <translation id="5645854190134202180">Մինչև երկրորդ հերթափոխը</translation>
-<translation id="5648166631817621825">Վերջին 7 օրվա</translation>
 <translation id="5649053991847567735">Ավտոմատ ներբեռնումներ</translation>
 <translation id="5651323159439184939">Պերֆորացված թուղթ</translation>
 <translation id="5653681867130739344">Ապահով կերպով թարմացրեք նույնականացման քարտը Google Wallet-ում</translation>
@@ -2818,7 +2825,6 @@
 <translation id="5663955426505430495">Այս սարքի ադմինիստրատորը լրացուցիչ գործառույթների համար ընդլայնումներ է տեղադրել: Ձեր տվյալների մի մասը հասանելի է այդ ընդլայնումներին:</translation>
 <translation id="5664075349639500330">Իմանալ ավելին մեկուսացված ռեժիմում դիտարկման մասին։</translation>
 <translation id="5675650730144413517">Այս էջը չի աշխատում</translation>
-<translation id="5675959228867414813">Ցույց տալ ըստ ամսաթվի</translation>
 <translation id="567604591393105935">Ներքևի առևտրային էկրանը բացված է կիսով չափ</translation>
 <translation id="5676124785522323481">Կառավարել կապված հավելվածները</translation>
 <translation id="5676641328629468296">Google Pay, Pix</translation>
@@ -2906,7 +2912,6 @@
 <translation id="5826507051599432481">Ընդհանուր անուն (CN)</translation>
 <translation id="5830698870816298009">տեսախցիկի օգտագործում և տեղաշարժում</translation>
 <translation id="5831217499016131155">Google Wallet</translation>
-<translation id="5832976493438355584">Կողպված է</translation>
 <translation id="5837220895135257862">Նախքան նորից փորձելը, տարածք ազատեք <ph name="CLOUD_PROVIDER" />-ում</translation>
 <translation id="5838278095973806738">Մի մուտքագրեք գաղտնի տվյալներ այս կայքում (օր.` գաղտնաբառերը կամ վարկային քարտի տվյալները), քանի որ դրանք կարող են հայտնի դառնալ հարձակվողներին։</translation>
 <translation id="5838732667866024867">Սեղմեք ձախ կամ աջ սլաքը՝ դիտելու տրամագրում, թե ինչպես են փոխվում գները</translation>
@@ -2915,6 +2920,7 @@
 <translation id="5843987376989109187">Այս լեզուն դեռ չի աջակցվում։
     <ph name="BEGIN_LINK" />Իմանալ ավելին<ph name="END_LINK" /></translation>
 <translation id="5848445080378515710">Ձեր պատվերը ստուգելուց հետո դուք պետք է մուտք գործեք <ph name="BNPL_ISSUER_NAME" /> հաշիվ կամ ստեղծեք նորը։ Այս հաշիվն ավտոմատ կկապվի Google Wallet-ում։</translation>
+<translation id="5848916806551637625">Pix հաշիվը կկապվի <ph name="ACCOUNT_EMAIL" /> հաշվի հետ։ Pix կոդի հայտնաբերումն անջատելու համար անցեք <ph name="BEGIN_LINK1" />Chrome-ի կարգավորումներ<ph name="END_LINK1" />։</translation>
 <translation id="5851548754964597211">Ներդիրների ցանկ</translation>
 <translation id="5851868085455377790">Թողարկող</translation>
 <translation id="5852909432155870672">RA4</translation>
@@ -2946,7 +2952,6 @@
 <translation id="5902204772823742902">Ապահով կերպով ավելացրեք վարորդական վկայական Google Wallet-ում</translation>
 <translation id="5903264686717710770">Անվանում՝</translation>
 <translation id="5905671155741555195">Երբ ձեր աշխատավայրի հասցեն նշված է, Google-ի ծառայություններից օգտվելն ավելի հեշտ է․ դուք ստանում եք ավելի ճշգրիտ երթուղիներ Google Քարտեզներում, որոնման ավելի համապատասխան արդյունքներ և այլն։ Դուք կարող եք փոփոխել կամ ջնջել ձեր հասցեն <ph name="BEGIN_LINK" /><ph name="ACCOUNT" /> Google հաշվում<ph name="END_LINK" />։</translation>
-<translation id="5908541034548427511"><ph name="TYPE_1" /> (համաժամացված)</translation>
 <translation id="5910140988253729859">Հետարկել ինքնալրացումը</translation>
 <translation id="5911110632211230665">Արգելվում է բացել</translation>
 <translation id="5912796581727968237">Բացել Google Wallet-ը</translation>
@@ -3016,7 +3021,6 @@
 <translation id="6018650639991193045">Ջնջել այցելությունների պատմությունը, քուքիները, քեշը և այլ տվյալներ Chrome-ի կարգավորումներում</translation>
 <translation id="6019118530636932154">Google Apps Script</translation>
 <translation id="6023960830218262456">Չհաջողվեց պահել տեսանյութը OneDrive-ում</translation>
-<translation id="6025416945513303461"><ph name="TYPE_1" />, <ph name="TYPE_2" />, <ph name="TYPE_3" /> (համաժամացված)</translation>
 <translation id="6025471531651464742">Ավելացնել ֆայլեր</translation>
 <translation id="6028591542479806248">Կառավարեք բջջային և փոստային ծանուցումները</translation>
 <translation id="6029805223627823735"><ph name="LAUNCH_ISOLATED_FOCUSED_FRIENDLY_MATCH_TEXT" />։ Նոր մեկուսացված պատուհան բացելու համար սեղմեք Tab, ապա՝ Enter։</translation>
@@ -3068,6 +3072,7 @@
 <translation id="6097297436119286254">Հաստատեք ձեր ինքնությունը՝ վճարային տվյալները լրացնելու համար</translation>
 <translation id="6099269767116481177">22 x 29,5 դյույմ</translation>
 <translation id="6104072995492677441">JIS B6</translation>
+<translation id="6104418023125705346">Այս կանոնը նախատեսված է սարքի մակարդակում կիրառվելու համար։ Դրա վարքագիծը, երբ այն կիրառվում է որպես օգտատիրոջ կանոն, պաշտոնապես չի աջակցվում և չի աջակցվելու։</translation>
 <translation id="6105460996796456817">Ստեղծել կայք</translation>
 <translation id="6105511947520166941">Հաջորդ անգամ վճարեք Pix-ով անմիջապես Chrome-ում</translation>
 <translation id="6105745639559695088">Բացել/փակել կողագոտին</translation>
@@ -3077,7 +3082,6 @@
 <translation id="6107924765192360631">Պարզապես գրեք մի քանի բառ կամ ստեղծեք սևագիր, որպեսզի ստանաք գրելու առաջարկներ։</translation>
 <translation id="6108580855199168381">Վկայականի մանրամասները</translation>
 <translation id="6108702513636120202">Ձեր որոնողական համակարգը Chromium-ում</translation>
-<translation id="611018310643025551">Ձեր որոնման հարցումները, լավագույն համընկնումները և գտնված էջերի բովանդակությունը կուղարկվեն Google-ին և կարող են դիտվել մասնագետների կողմից՝ գործառույթը բարելավելու համար։</translation>
 <translation id="6111759749003439722">Կարող է այս սարքի մյուս հավելվածների և ծառայությունների հասանելիություն խնդրել</translation>
 <translation id="6116338172782435947">Տեսնել սեղմատախտակին պատճենված տեքստը և պատկերները</translation>
 <translation id="6116500665626559298">«Կառավարել հաշվի տվյալները» կոճակ․ սեղմեք, որպեսզի ընտրեք, թե Chrome-ի ինչ տվյալներ պահել ձեր Google հաշվում</translation>
@@ -3154,6 +3158,7 @@
 <translation id="6246316216123107851"><ph name="NUM_DAYS" /> օր առաջ</translation>
 <translation id="6246382863801034910">Փոխադրամիջոց</translation>
 <translation id="6246868321321344665">Ձեր կազմակերպությունը կարող է տեսնել այցելությունների պատմությունը, օրինակ՝ գաղտնաբառերն ու գործողությունները ինչպես աշխատանքային, այնպես էլ անձնական պրոֆիլներում</translation>
+<translation id="6247135136978128662">Սարքը միացած է</translation>
 <translation id="6248479108671123143"><ph name="MEMBER_FIRST_NAME" />-ն այս ներդիրը փոփոխել է՝ <ph name="TAB_TITLE" /></translation>
 <translation id="6248988683584659830">Որոնման կարգավորումներ</translation>
 <translation id="6251906504834538140">{0,plural, =1{Ֆայլի տեղափոխումն արգելափակված է}one{<ph name="FILE_COUNT" /> ֆայլի տեղափոխումն արգելափակված է}other{<ph name="FILE_COUNT" /> ֆայլի տեղափոխումն արգելափակված է}}</translation>
@@ -3179,6 +3184,7 @@
 <translation id="6284292079994426700">26 x 38 դյույմ</translation>
 <translation id="6284517535531159884">Տարբերակների նախնական տեսակ</translation>
 <translation id="6287197303017372967">Գծել երթուղիներ դեպի նպատակակետ քայլ առ քայլ ցուցումների միջոցով՝ օգտագործելով նավիգացիան։</translation>
+<translation id="6287497864845330943">Պատուհան <ph name="WINDOW_NUMBER" /> · <ph name="NUM_TABS" /> ներդիր</translation>
 <translation id="628877850550444614">Գտնվել է զեղչ</translation>
 <translation id="6289939620939689042">Էջի գույնը</translation>
 <translation id="6292819926564202163">Ձեր որոնողական համակարգը Chrome-ում</translation>
@@ -3203,6 +3209,7 @@
 <translation id="6322182122604171028">Չհաջողվեց օգտագործել Windows Hello-ն</translation>
 <translation id="6326175484149238433">Հեռացնել Chrome-ից</translation>
 <translation id="6326947323444967009">Դարձրեք Chrome-ը համակարգի կանխադրված դիտարկիչ iOS-ի կարգավորումներում</translation>
+<translation id="6327434859517217259">ինչպես են այս տեղեկություններն օգտագործվում Google-ի ծառայություններում</translation>
 <translation id="6328639280570009161">Անջատեք ցանցի գործողությունների կանխատեսումը</translation>
 <translation id="6329742260390895689">Ձեր տեղեկություններն ավտոմատ լրացնելու համար Wallet-ի կարգավորումներում միացրեք «Օգտագործել անցաքարտերը Google-ում» կարգավորումը</translation>
 <translation id="6329815962353376655">&lt;Մուտքագրեք հարց&gt;</translation>
@@ -3217,6 +3224,7 @@
 <translation id="6342069812937806050">Հենց նոր</translation>
 <translation id="6342171901363060580">Դուք տեսնում եք այս նախազգուշացումը, քանի որ այս կայքը չի աջակցում HTTPS-ը, իսկ դուք ինկոգնիտո ռեժիմում եք։ <ph name="LEARN_MORE" /></translation>
 <translation id="634500758737709758">Երթուղիներ</translation>
+<translation id="6345664705388712774">Ավելացրեք պատկերներ ձեր որոնմանը</translation>
 <translation id="6348220984832452017">Ընթացիկ տարբերակներ</translation>
 <translation id="6349101878882523185">Տեղադրել <ph name="APP_NAME" /> հավելվածը</translation>
 <translation id="6350739641326887427">Վճարեք առանց Pix կոդը պատճենելու և տեղադրելու։ <ph name="BEGIN_LINK1" />Ինչպես է դա աշխատում<ph name="END_LINK1" /></translation>
@@ -3361,7 +3369,6 @@
 <translation id="6587923378399804057">Ձեր պատճենած հղումը</translation>
 <translation id="6591833882275308647">Ձեր <ph name="DEVICE_TYPE" /> սարքը չի կառավարվում</translation>
 <translation id="6595495738567740002">Google-ի քուքիներն այս սարքից հեռացնելու համար <ph name="BEGIN_LINK" />դուրս եկեք Chrome-ից<ph name="END_LINK" />։</translation>
-<translation id="6596573334527383067">Ցույց տալ երեկվա համար արդյունքները</translation>
 <translation id="6596816719288285829">IP հասցե</translation>
 <translation id="6597665340361269064">90 աստիճան</translation>
 <translation id="6599642189720630047">Ապրանքներ, որոնց հետևում եք</translation>
@@ -3421,6 +3428,7 @@
 <translation id="6698381487523150993">Ստեղծվել է`</translation>
 <translation id="6698769547327354196">Pix-ը Chrome-ում անջատելու համար բացեք ձեր <ph name="BEGIN_LINK1" />վճարման կարգավորումները<ph name="END_LINK1" /></translation>
 <translation id="67007264085648978">Ժամանակի սահիչ</translation>
+<translation id="67008498521868073">Դուրս գալ բոլոր Google հաշիվներից</translation>
 <translation id="6702919718839027939">Ներկայացում</translation>
 <translation id="6704458454638854812">Կարգավորված է «custom_size» հատկությունը։ Անվանումը պետք է լինի «custom»։</translation>
 <translation id="670477556876354552">Պահանջվում է վերագործարկում</translation>
@@ -3498,6 +3506,7 @@
 <translation id="6834757537110528125">Այս կայքը չի աջակցում ապահով միացում</translation>
 <translation id="6841864657731852591">Գրավյուրային գլան</translation>
 <translation id="6842196666980060516">184 x 260 մմ</translation>
+<translation id="6843919992766261684">Այսուհետ <ph name="ISSUER" /> ծառայությունը չի հաստատի այս էլ․ հասցեն ավտոմատ կերպով</translation>
 <translation id="6844746916504777213">Երբեք չկիսվել այս կայքերով</translation>
 <translation id="6844998850832008753">Ձեռքերի շարժումների հետագծումն այս պահին թույլատրված է</translation>
 <translation id="6849023911358004088">«Կառավարել անվտանգության կարգավորումները» կոճակ․ ակտիվացրեք՝ ապահով դիտարկումը և այլ պարամետրեր Chrome-ի կարգավորումներում կառավարելու համար</translation>
@@ -3567,7 +3576,6 @@
 <translation id="695140971690006676">Զրոյացնել բոլորը</translation>
 <translation id="6954269228996542693">Լեզվի փաթեթները ներբեռնվում են… <ph name="PERCENT" />%</translation>
 <translation id="695582302419398462">Ստվարաթուղթ (երկշերտ)</translation>
-<translation id="6957153644870901611">Միացրեք ընդլայնված ինքնալրացման գործառույթը՝ ավելի շատ դաշտեր ինքնալրացնելու համար</translation>
 <translation id="6957887021205513506">Սերվերի վկայագիրը կեղծ է:</translation>
 <translation id="6958564499836457428">Կառավարել Google-ի գաղտնիության կարգավորումները Google հաշվում</translation>
 <translation id="6961161369573226336">Google գաղտնաբառերի կառավարիչը կարող է վերցնել այս կոդերը ձեր Gmail-ից (<ph name="EMAIL" />)։ Դուք կարող եք փոխել ձեր որոշումը և <ph name="IDS_AUTOFILL_GMAIL_OTP_OPT_IN_LEARN_MORE_LINK" />։</translation>
@@ -3590,6 +3598,7 @@
 <translation id="6978236010531171013">Կիսվել</translation>
 <translation id="6979158407327259162">Google Drive</translation>
 <translation id="6979440798594660689">Անձայն (կանխադրված)</translation>
+<translation id="6979737339423435258">Ամբողջ ժամանակաշրջանի</translation>
 <translation id="6983783921975806247">Գրանցված OID</translation>
 <translation id="6984095691972094111">Ես փորձում եմ նոր լեզու սովորել։ Ստեղծիր թեստ, որը կօգնի ինձ աշխատել բառապաշարի և քերականության վրա</translation>
 <translation id="698450079873764780">Օգնիր ինձ պատրաստվել բարդ զրույցի՝ խաղալով զրուցակցի դեր, որպեսզի կարողանամ նախապատրաստել իմ պատասխանները</translation>
@@ -3608,6 +3617,7 @@
 <translation id="7013835112918108252">Կարող է խնդրել ձեր մկնիկը կողպելու և օգտագործելու թույլտվություն</translation>
 <translation id="7013844825046560088">Chrome-ը գրանցում է, թե ինչպես եք օգտագործում գործառույթը, օրինակ՝ ձեր հարցումները և ձեր գործողությունները, երբ ընդունում կամ անտեսում եք առաջարկները</translation>
 <translation id="7014741021609395734">Մասշտաբ</translation>
+<translation id="7016016144157344115">Պատուհան <ph name="WINDOW_NUMBER" /> · 1 ներդիր</translation>
 <translation id="7016992613359344582">Այս գանձումները կարող են մեկանգամյա կամ պարբերական լինել և հնարավոր է ակնհայտ չերևան:</translation>
 <translation id="7020464868401003526">Դյուրանցման URL-ը գերազանցում է նիշերի առավելագույն թույլատրելի քանակը (<ph name="MAX_LENGTH" />)։</translation>
 <translation id="7020581144940000377">Օգտագործել մոտավոր տեղադրությունը</translation>
@@ -3628,7 +3638,6 @@
 <translation id="7053983685419859001">Արգելափակել</translation>
 <translation id="7054563057916451424"><ph name="DESTINATION" />, բացվում է նոր ներդիրում</translation>
 <translation id="7054717457611655239">Այսուհետ ձեր ֆայլերը պահեք <ph name="CLOUD_PROVIDER" />-ում։</translation>
-<translation id="7057567173736333354">Նկարագրեք պատկերը</translation>
 <translation id="7058163556978339998"><ph name="BROWSER" /> դիտարկիչը հաստատել է, որ այս կայքի հավաստագիրը թողարկել է <ph name="ISSUER" /> ընկերությունը:</translation>
 <translation id="7058774143982824355">CSV ֆայլերում գաղտնաբառերի վերլուծիչի ծառայություն</translation>
 <translation id="7059913660448028407">Այս պահին անհասանելի է</translation>
@@ -3648,6 +3657,7 @@
 <translation id="7083258188081898530">Դարակ 9</translation>
 <translation id="70846382339153529">OpenDocument տեքստ</translation>
 <translation id="7086090958708083563">Օգտատերը վերբեռնման հայտ է ուղարկել</translation>
+<translation id="7087807086191250928">Gemini-ը կարող է սխալներ թույլ տալ։ Երկար սեղմեք առաջարկի վրա՝ սկզբնաղբյուրը դիտելու և համոզվելու համար, որ այս տեղեկությունները ճշգրիտ են։</translation>
 <translation id="7089745480771070611">Բացվում է կողային վահանակում</translation>
 <translation id="7090698782953528257">Օգնիր ինձ ստեղծել ֆունկցիայի գրաֆիկ՝ մաթեմատիկական հավասարումը ակնառու ձևով ներկայացնելու և կորի ձևը տեսնելու համար</translation>
 <translation id="7092087596499105699">Ադմինիստրատորը կարգավորել է անվտանգ դարպասի միակցիչը՝ ձեր կազմակերպության մասնավոր վեբ ծրագրերի հասանելիությունը պաշտպանելու համար։ Այն կարող է օգտագործել ձեր աշխատանքային պրոֆիլի տվյալները՝ հասանելիությունը ստուգելու համար։</translation>
@@ -3735,7 +3745,6 @@
 <translation id="7240120331469437312">Վկայագրի սուբյեկտի այլընտրանքային անունը</translation>
 <translation id="7243010569062352439"><ph name="PASSWORDS" />, <ph name="SIGNIN_DATA" /></translation>
 <translation id="7243771829620208687">RA0</translation>
-<translation id="7244061187185055290">Մի քանի բառով նկարագրեք, թե ինչ եք որոնում</translation>
 <translation id="7247459554233215758">Հպեք քարտի մանրամասներին՝ դրանք վճարման էջում ավելացնելու համար։</translation>
 <translation id="7250174481516136841"><ph name="BEGIN_LINK" />Իմանալ ավելին<ph name="END_LINK" /> քարտերի առավելությունների մասին</translation>
 <translation id="7251437084390964440">Ցանցի կազմաձևումը չի համապատասխանում ONC ստանդարտին: Կազմաձևման որոշ մասեր չեն ներմուծվի:
@@ -3894,7 +3903,7 @@
 <translation id="7490622939531327327">Ձևերի ավելի խելացի ընկալում</translation>
 <translation id="7495528107193238112">Այս բովանդակությունն արգելափակված է։ Խնդիրը վերացնելու համար դիմեք կայքի սեփականատիրոջը։</translation>
 <translation id="7499188644237027195">Chrome-ում գնումներ կատարելիս որպես տարբերակ դիտարկեք էլեկտրոնային դրամապանակն ու Pix-ը որպես վճարման եղանակ</translation>
-<translation id="7500917112031739411">Ցույց տալ ըստ խմբի</translation>
+<translation id="7499684925421947861">Թույլատրե՞լ <ph name="ACTOR_NAME" />-ին մուտք գործել <ph name="DOMAIN" /> ձեր փոխարեն</translation>
 <translation id="7501663406926337752">Այս կայքը ձեր կազմակերպության կողմից նշվել է որպես կանոններին չհամապատասխանող կայք</translation>
 <translation id="7502044688973049724">կառավարել ձեր տեղեկությունները</translation>
 <translation id="7506748477220312995">Առաջարկի աղբյուրներ</translation>
@@ -3954,7 +3963,6 @@
 <translation id="7584287158780898016">Միացրեք գների հետագծման ծանուցումները</translation>
 <translation id="7586676035079382730">Ծանուցումների ուղարկումն արգելված է</translation>
 <translation id="7588707273764747927">Փոխանցում</translation>
-<translation id="7589062909165841767">Ձեր Google հաշվում կարող է նաև պահվել <ph name="BEGIN_LINK_GAA" />Gemini հավելվածներում ձեր գործողությունների պատմությունը<ph name="END_LINK_GAA" /></translation>
 <translation id="7591288787774558753">Կիսվե՞լ կոնֆիդենցիալ բովանդակությամբ</translation>
 <translation id="7591636454931265313"><ph name="EMBEDDED_URL" /> կայքն ուզում է օգտագործել <ph name="TOP_LEVEL_URL" /> կայքի քուքիներն ու տվյալները</translation>
 <translation id="7592362899630581445">Սերվերի վկայագիրը խախտում է անունների սահմանափակումները:</translation>
@@ -4049,6 +4057,7 @@
 <translation id="7716147886133743102">Արգելափակվել է ձեր ադմինիստրատորի կողմից</translation>
 <translation id="7716375162095500223">Անտեսվել է կամ դեռ չի վերբեռնվել</translation>
 <translation id="7716424297397655342">Այս կայքը չի կարող բեռնվել հիշապահեստից</translation>
+<translation id="7717821180424994530">Սարքը միացած չէ</translation>
 <translation id="7718626066800460799">Չհաջողվեց պահել սկանավորված փաստաթուղթը</translation>
 <translation id="772128550427553158">CVC կոդը նշված է քարտի դիմերեսին։</translation>
 <translation id="7724603315864178912">Կտրել</translation>
@@ -4078,6 +4087,7 @@
 <translation id="7765158879357617694">Տեղափոխել</translation>
 <translation id="7766518757692125295">Կիսաշրջազգեստ</translation>
 <translation id="776749070095465053">Գործվածք</translation>
+<translation id="7770247511810814330">Հեռացրեք թույլտվությունը</translation>
 <translation id="7772659560036894129">Ապրանքների անվանումներ</translation>
 <translation id="7773005668374414287">Նույն հերթականությամբ՝ երեսի կողմով վերև</translation>
 <translation id="7779418012194492374">Չեղարկել <ph name="DEVICE_NAME" /> սարքի հասանելիությունը</translation>
@@ -4156,6 +4166,7 @@
 <translation id="7911651285409665023">Փակել և վերադառնալ «<ph name="TAB_TITLE" />»</translation>
 <translation id="7912924955815015552">Safari-ից ներմուծված</translation>
 <translation id="7916162853251942238">Ֆլեքսոգրաֆիկ հիմք</translation>
+<translation id="7916802424606434188">Բացել պատուհան <ph name="WINDOW_INDEX" />-ը (<ph name="NUM_TABS" /> ներդիր) նոր պատուհանում</translation>
 <translation id="791698251820376781">Ձեր կազմակերպությունը թույլ չի տալիս ձեզ մուտք գործել</translation>
 <translation id="7927046851848613453">Պահեք տոմսեր, միջոցառումների մասին տեղեկություններ և այլ տվյալներ ոչ միայն ձեր լրացրած ձևերից, այլ նաև ձեր դիտած էջերից։ Այնուհետև արագ բացեք ձեր անցաքարտերը, օրինակ՝ միջոցառման տոմսերը և մշտական հաճախորդի քարտերը։ Պահված տեղեկությունները կարող են հայտնվել ձեր սարքերում և Google-ի պրոդուկտներում։</translation>
 <translation id="7930282586031445870">Ապառիկ գնման պայմանների էկրանը փակված է։</translation>
@@ -4189,7 +4200,6 @@
 <translation id="7961015016161918242">Երբեք</translation>
 <translation id="7961493403319780137">Իմանալ ավելին այս գործառույթի մասին – Ավտոմատ լրացնել հաստատման կոդերը Gmail-ից</translation>
 <translation id="7962467575542381659">Հարթակի սարք</translation>
-<translation id="796439090588610411">Chrome-ը այլևս ավտոմատ կերպով չի հաստատի այս էլ․ հասցեն աջակցվող կայքերում։</translation>
 <translation id="7966803981046576691">Առաջադրանքի հաշվի տեսակը</translation>
 <translation id="7967973398323409409">Ձեր ինքնալրացվող տեղեկությունները երբեք տեսանելի չեն որևէ մեկի</translation>
 <translation id="79682505114836835">«<ph name="VALUE" />» արժեքը անվավեր HEX գույն է։</translation>
@@ -4246,7 +4256,6 @@
 <translation id="8075736640322370409">Արագ ստեղծել Google աղյուսակ</translation>
 <translation id="8075898834294118863">Կառավարել կայքի կարգավորումները</translation>
 <translation id="8076492880354921740">Ներդիրներ</translation>
-<translation id="8076880883123051368">Ձեր Google հաշվում կարող են լինել այցելությունների պատմության այլ ձևեր ևս, օրինակ՝ <ph name="BEGIN_LINK_GAA" />Gemini հավելվածներում գործողությունների պատմությունը<ph name="END_LINK_GAA" />։ Դրանք կգտնեք <ph name="BEGIN_LINK_GMA" />myactivity.google.com<ph name="END_LINK_GMA" /> էջում։</translation>
 <translation id="8077465698530018904">Հեռացնել ընտրված տարածաշրջանը</translation>
 <translation id="8077669823243888800">Envelope Chinese #8</translation>
 <translation id="8078006011486731853">{0,plural, =1{Վերբեռնե՞լ կոնֆիդենցիալ ֆայլը}one{Վերբեռնե՞լ կոնֆիդենցիալ ֆայլը}other{Վերբեռնե՞լ կոնֆիդենցիալ ֆայլերը}}</translation>
@@ -4298,6 +4307,7 @@
 <translation id="8163468049564974856">Միացրեք ինքնալրացումը՝ առցանց վճարումներն անվտանգ կատարելու համար։ Քարտի տվյալները գաղտնագրվում են Google Wallet-ում։</translation>
 <translation id="8163866351304776260">Չորս անցք ձախ կողմում</translation>
 <translation id="8164078261547504572">Ուզո՞ւմ եք գնիջեցումների մասին նամակներ ստանալ</translation>
+<translation id="8166435925529495192">Ձեր Google հաշվում կարող է նաև պահվել <ph name="BEGIN_LINK_GAA" />Gemini-ի պատմությունը<ph name="END_LINK_GAA" /></translation>
 <translation id="8169175551046720804">«<ph name="DATA_CONTROLS_KEYS" />» բանալիները հնարավոր չէ ավելացնել նույն բառարանում</translation>
 <translation id="8172809706700703589">Կազմիր ինձ համար իրերի ցուցակ</translation>
 <translation id="8174047975335711832">Սարքի մասին տեղեկություններ</translation>
@@ -4315,6 +4325,7 @@
 <translation id="8199437620497683918">Օպտիկական սկավառակ (փայլուն)</translation>
 <translation id="8202097416529803614">Պատվերի ամփոփագիրը</translation>
 <translation id="8202370299023114387">Հակասություն</translation>
+<translation id="8203105157044679380">Google Որոնման վահանակ</translation>
 <translation id="8208363704094329105">300 x 400 մմ</translation>
 <translation id="8208629719488976364">Ձեր տպած էջերի բովանդակությունը և ձեր տպիչի մասին տեղեկությունները վերլուծության նպատակով ուղարկվում են Google Cloud կամ երրորդ կողմերի։ Օրինակ՝ դրանցում կարող է ստուգվել զգայուն տվյալների առկայությունը, և դրանք կարող են պահվել կազմակերպության կանոններին համաձայն ու տեսանելի լինել ձեր ադմինիստրատորին։</translation>
 <translation id="8210490490377416373">Ընտրեք կանոնի անվանում</translation>
@@ -4405,6 +4416,7 @@
 <translation id="833935588477667012"><ph name="FIELD_LABEL" />, պարտադիր է</translation>
 <translation id="8339463238135163999"><ph name="DESCRIPTION" /><ph name="SEPARATOR" /><ph name="TIMESTMAP" /></translation>
 <translation id="8340095855084055290"><ph name="EXPIRATION_MONTH" />/<ph name="EXPIRATION_YEAR" /></translation>
+<translation id="8340798050747465939">Սարքը միացած է, մանրամասներն անհասանելի են</translation>
 <translation id="8344776605855290140">Վիրտուալ քարտի գրանցման պատուհանը բացված է ամբողջությամբ</translation>
 <translation id="834805203690963649">Հաքերները կարող են տեսնել և փոխել տեղեկությունները, որոնք դուք ուղարկում կամ ստանում եք կայքից։</translation>
 <translation id="8349305172487531364">Էջանիշների գոտի</translation>
@@ -4425,6 +4437,7 @@
 <translation id="8371841335382565017">Ցույց տալ հեռարձակման համար սարքերի ցանկը</translation>
 <translation id="8371889962595521444">Հատուկ արմատային հավաստագրեր</translation>
 <translation id="8374636051559112948">Տարբեր</translation>
+<translation id="8376752431516546391">Google Որոնման կողային վահանակ</translation>
 <translation id="8377507422902936905">Պատվերներ</translation>
 <translation id="837840316697671463">Եթե դրանցից որևէ մեկը չեք գտնում, փնտրեք այն <ph name="CLOUD_PROVIDER" />-ում։</translation>
 <translation id="8378714024927312812">Կառավարվում է ձեր կազմակերպության կողմից</translation>
@@ -4444,6 +4457,7 @@
 <translation id="8405579342203358118">Կառավարեք համաժամացվող տեղեկությունները Chrome-ի կարգավորումներում</translation>
 <translation id="8405621913275228683">Անհայտ սխալի պատճառով սկանավորված փաստաթուղթը կորել է</translation>
 <translation id="8406071103346257942">այլևս չօգտագործել էկրանի կողպումը՝ գաղտնաբառեր լրացնելու համար</translation>
+<translation id="8407618705357144341">Միացում Microsoft Entra-ին՝</translation>
 <translation id="8409413588194360210">վճարումների մշակիչներ</translation>
 <translation id="8410956920192583322">Ամենամսյա կամ 4 հավասար վճարումներ</translation>
 <translation id="8412145213513410671">Խափանումներ (<ph name="CRASH_COUNT" />)</translation>
@@ -4471,7 +4485,6 @@
 <translation id="8446884382197647889">Մանրամասն</translation>
 <translation id="8449036207308062757">Կառավարել հիշողությունը</translation>
 <translation id="8449155699563577224">17 x 24 դյույմ</translation>
-<translation id="8449513475775663994">Հեռացնե՞լ հաստատված էլ․ հասցեն</translation>
 <translation id="8449836157089738489">Բացել բոլորը նոր ներդիրների խմբում</translation>
 <translation id="8451518040456311377">Պահել և ինքնալրացնել անձը հաստատող փաստաթղթերը</translation>
 <translation id="84561192812921051">Ձեր ադմինիստրատորը կարող է հեռակա կարգով փոխել ձեր պրոֆիլի և դիտարկիչի կարգավորումները, վերլուծել դիտարկիչի մասին տեղեկությունները հաշվետվությունների միջոցով և կատարել այլ անհրաժեշտ առաջադրանքներ։ Սարքում արվող գործողությունները նույնպես կարող են կառավարվել Chrome-ից դուրս։  <ph name="BEGIN_LINK" />Իմանալ ավելին<ph name="END_LINK" /></translation>
@@ -4657,6 +4670,7 @@
 <translation id="8800034312320686233">Կայքը չի՞ աշխատում</translation>
 <translation id="8803251172194676606">Ստեղծիր մարզումների հատուկ ծրագիր</translation>
 <translation id="8803526663383843427">Երբ գործառույթը միացված է</translation>
+<translation id="8804164990146287819">Գաղտնիության քաղաքականություն</translation>
 <translation id="8805819170075074995">«<ph name="LANGUAGE_ID" />» ցանկի տարր․ անտեսված է, քանի որ այն արդեն ներառված է SpellcheckLanguage կանոնում։</translation>
 <translation id="8806696968588872703">Պլաստիկ (ատլաս)</translation>
 <translation id="8807160976559152894">Կտրել յուրաքանչյուր էջից հետո</translation>
@@ -4720,6 +4734,7 @@
 <translation id="8903998444169664879">Հաստատեք ձեր ինքնությունը՝ վճարման կարգավորումները փոխելու համար</translation>
 <translation id="890493561996401738">Հուշումը հեռացնելու կոճակ։ Սեղմեք Enter՝ հեռացնելու համար։ <ph name="REMOVE_BUTTON_FOCUSED_FRIENDLY_MATCH_TEXT" /></translation>
 <translation id="8910898109640902752">8 x 10 դյմ</translation>
+<translation id="8912362522468806198">Google հաշիվ</translation>
 <translation id="8914504000324227558">Chrome-ի վերագործարկում</translation>
 <translation id="8918062451146297192">Վիրտուալ քարտի CVC կոդ</translation>
 <translation id="8919895429178014996">Թաքցնել բոլոր տարրերը</translation>
@@ -4811,14 +4826,12 @@
 <translation id="9073799351042754113">Դուք անջատել եք անվտանգության զգուշացումներն այս կայքի համար։</translation>
 <translation id="907426083053157749"><ph name="MANUFACTURER" /> հեռախոս</translation>
 <translation id="9075717835386447447">Դեղնաշագանակագույն 1</translation>
-<translation id="9078170656887151974">Առաջարկներ տրամադրելու և այս գործառույթը բարելավելու նպատակով էջի URL-ն ու բովանդակությունը տրամադրվում են Google-ին։ Ցանկացած ժամանակ կարգավորումներում կարող եք փոխել սա և <ph name="LEARN_MORE" />։</translation>
 <translation id="9078964945751709336">Անհրաժեշտ են այլ տեղեկություններ</translation>
 <translation id="9080712759204168376">Պատվերի ամփոփագիրը</translation>
 <translation id="908365381820697818">Այժմ կարող եք գտնել և լրացնել տեղեկություններ Gmail-ից և այլ ծառայություններից</translation>
 <translation id="9084304544887760521">Ստացեք նամակներ <ph name="EMAIL" /> հասցեին, երբ որևէ կայքում ձեր կողմից հետագծվող ապրանքի համար գնիջեցում լինի։</translation>
 <translation id="9089260154716455634">Ոչ աշխատանքային ժամանակին վերաբերող կանոն՝</translation>
 <translation id="9090243919347147717">Առդիրներ</translation>
-<translation id="9090548458280093580">Որոնեք այցելությունների պատմությունում ԱԲ-ի միջոցով</translation>
 <translation id="9094424186948667194">Այս սարքի մյուս հավելվածների և ծառայությունների հասանելիություն ունենալ</translation>
 <translation id="9094544726794842788">«Վատն է» կոճակը բացում է ձև, որտեղ կարող եք մանրամասն հայտնել ձեր կարծիքը</translation>
 <translation id="9094809883254050729">Հաջորդ անգամ ավտոմատ լրացրեք։ Երբ քարտը պահվում է, այն գաղտնագրվում է։</translation>
@@ -4961,6 +4974,7 @@
     &lt;li&gt;ապատեղադրեք կամ անջատեք «<ph name="SOFTWARE_NAME" />» ծրագիրը,&lt;/li&gt;
     &lt;li&gt;միացեք այլ ցանցի։&lt;/li&gt;
     &lt;/ul&gt;</translation>
+<translation id="992501626255096403">Ձեր Google հաշվում կարող են լինել այցելությունների պատմության այլ ձևեր ևս, օրինակ՝ ավտոմատ դիտարկման այցելությունները <ph name="BEGIN_LINK_GAA" />Gemini-ի պատմության<ph name="END_LINK_GAA" /> մեջ։ Դրանք կգտնեք <ph name="BEGIN_LINK_GMA" />myactivity.google.com<ph name="END_LINK_GMA" /> էջում։</translation>
 <translation id="994346157028146140">JIS B1</translation>
 <translation id="995755448277384931">IBAN-ի ավելացում</translation>
 <translation id="995782501881226248">YouTube</translation>

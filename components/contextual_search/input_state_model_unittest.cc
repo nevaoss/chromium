@@ -11,9 +11,12 @@
 #include "base/test/mock_callback.h"
 #include "base/test/scoped_feature_list.h"
 #include "components/contextual_search/contextual_search_session_handle.h"
+#include "components/contextual_search/contextual_search_types.h"
 #include "components/contextual_search/mock_contextual_search_context_controller.h"
 #include "components/contextual_search/mock_contextual_search_session_handle.h"
 #include "components/contextual_search/pref_names.h"
+#include "components/lens/lens_overlay_mime_type.h"
+#include "components/omnibox/common/input_state.h"
 #include "components/omnibox/common/omnibox_features.h"
 #include "components/prefs/pref_registry_simple.h"
 #include "components/prefs/testing_pref_service.h"
@@ -241,6 +244,7 @@ TEST_F(InputStateModelTest, TestInitialization) {
   EXPECT_TRUE(state.disabled_tools.empty());
   EXPECT_TRUE(state.disabled_models.empty());
   EXPECT_TRUE(state.disabled_input_types.empty());
+  EXPECT_EQ(state.max_total_inputs, 0);
 }
 
 TEST_F(InputStateModelTest,
@@ -395,6 +399,46 @@ TEST_F(InputStateModelTest, ParsesActiveToolFromUrl) {
 
   // Defaults to ToolMode::TOOL_MODE_UNSPECIFIED if not in the URL.
   EXPECT_EQ(state_model_unknown->get_state_for_testing().active_tool,
+            omnibox::ToolMode::TOOL_MODE_UNSPECIFIED);
+}
+
+// A tool's `udm` dropped for `nem` doesn't stop it being recognized.
+TEST_F(InputStateModelTest, ParsesActiveToolFromUrl_NemStandsInForUdm) {
+  omnibox::SearchboxConfig config;
+
+  auto* canvas_config = config.add_tool_configs();
+  canvas_config->set_tool(omnibox::ToolMode::TOOL_MODE_CANVAS);
+  auto* canvas_rc_param = canvas_config->add_aim_url_params();
+  canvas_rc_param->set_param_key("rc");
+  canvas_rc_param->set_param_value("1");
+  auto* canvas_udm_param = canvas_config->add_aim_url_params();
+  canvas_udm_param->set_param_key("udm");
+  canvas_udm_param->set_param_value("50");
+
+  // A tool identified by `udm` alone.
+  auto* aim_config = config.add_tool_configs();
+  aim_config->set_tool(omnibox::ToolMode::TOOL_MODE_AIM);
+  auto* aim_param = aim_config->add_aim_url_params();
+  aim_param->set_param_key("udm");
+  aim_param->set_param_value("50");
+
+  auto tool_for_url = [&](const char* url) {
+    return InputStateModel(session_handle_, config, GURL(url),
+                           /*is_off_the_record=*/false,
+                           /*is_signed_in=*/false,
+                           /*browser_identity_matches_aim_identity=*/false)
+        .get_state_for_testing()
+        .active_tool;
+  };
+
+  // Canvas's `udm` was dropped for `nem`.
+  EXPECT_EQ(tool_for_url("https://example.com/?rc=1&nem=143"),
+            omnibox::ToolMode::TOOL_MODE_CANVAS);
+  // Without `nem`, Canvas still needs its `udm`.
+  EXPECT_EQ(tool_for_url("https://example.com/?rc=1"),
+            omnibox::ToolMode::TOOL_MODE_UNSPECIFIED);
+  // A `udm`-only tool doesn't match a `nem` URL.
+  EXPECT_EQ(tool_for_url("https://example.com/?nem=143"),
             omnibox::ToolMode::TOOL_MODE_UNSPECIFIED);
 }
 
@@ -1049,6 +1093,86 @@ TEST_F(InputStateModelTest, GetAdditionalQueryParams) {
                                             testing::Pair("nem", "143")));
 }
 
+// `udm` (e.g. from a tool) is dropped when a model adds `nem`.
+TEST_F(InputStateModelTest, GetAdditionalQueryParams_NemDropsUdm) {
+  auto* canvas_config = config_.add_tool_configs();
+  canvas_config->set_tool(omnibox::ToolMode::TOOL_MODE_CANVAS);
+  auto* canvas_rc_param = canvas_config->add_aim_url_params();
+  canvas_rc_param->set_param_key("rc");
+  canvas_rc_param->set_param_value("1");
+  auto* canvas_udm_param = canvas_config->add_aim_url_params();
+  canvas_udm_param->set_param_key("udm");
+  canvas_udm_param->set_param_value("50");
+
+  auto* gemini_pro_config = config_.add_model_configs();
+  gemini_pro_config->set_model(omnibox::ModelMode::MODEL_MODE_GEMINI_PRO);
+  auto* gp_param = gemini_pro_config->add_aim_url_params();
+  gp_param->set_param_key("nem");
+  gp_param->set_param_value("143");
+
+  // Recreate the model with the new config.
+  input_state_model_ = std::make_unique<InputStateModel>(
+      session_handle_, config_, active_url_, /*is_off_the_record=*/false,
+      /*is_signed_in=*/false,
+      /*browser_identity_matches_aim_identity=*/false);
+  input_state_model_->SetPrefService(&pref_service_);
+
+  // Canvas, no model: `udm` is kept.
+  input_state_model_->SetActiveTool(omnibox::ToolMode::TOOL_MODE_CANVAS);
+  input_state_model_->SetActiveModel(
+      omnibox::ModelMode::MODEL_MODE_UNSPECIFIED);
+  EXPECT_THAT(input_state_model_->GetAdditionalQueryParams(),
+              testing::UnorderedElementsAre(testing::Pair("rc", "1"),
+                                            testing::Pair("udm", "50")));
+
+  // Canvas + a `nem` model: `udm` is dropped.
+  input_state_model_->SetActiveModel(omnibox::ModelMode::MODEL_MODE_GEMINI_PRO);
+  EXPECT_THAT(input_state_model_->GetAdditionalQueryParams(),
+              testing::UnorderedElementsAre(testing::Pair("rc", "1"),
+                                            testing::Pair("nem", "143")));
+}
+
+// A tool and the model (or the no-model default) can both set `udm=50`; the
+// params keep a single `udm`.
+TEST_F(InputStateModelTest, GetAdditionalQueryParams_DuplicateUdmMerges) {
+  auto* canvas_config = config_.add_tool_configs();
+  canvas_config->set_tool(omnibox::ToolMode::TOOL_MODE_CANVAS);
+  auto* canvas_rc_param = canvas_config->add_aim_url_params();
+  canvas_rc_param->set_param_key("rc");
+  canvas_rc_param->set_param_value("1");
+  auto* canvas_udm_param = canvas_config->add_aim_url_params();
+  canvas_udm_param->set_param_key("udm");
+  canvas_udm_param->set_param_value("50");
+
+  auto* regular_config = config_.add_model_configs();
+  regular_config->set_model(omnibox::ModelMode::MODEL_MODE_GEMINI_REGULAR);
+  auto* regular_param = regular_config->add_aim_url_params();
+  regular_param->set_param_key("udm");
+  regular_param->set_param_value("50");
+
+  // Recreate the model with the new config.
+  input_state_model_ = std::make_unique<InputStateModel>(
+      session_handle_, config_, active_url_, /*is_off_the_record=*/false,
+      /*is_signed_in=*/false,
+      /*browser_identity_matches_aim_identity=*/false);
+  input_state_model_->SetPrefService(&pref_service_);
+
+  // Canvas's `udm=50` and the no-model default `udm=50`.
+  input_state_model_->SetActiveTool(omnibox::ToolMode::TOOL_MODE_CANVAS);
+  input_state_model_->SetActiveModel(
+      omnibox::ModelMode::MODEL_MODE_UNSPECIFIED);
+  EXPECT_THAT(input_state_model_->GetAdditionalQueryParams(),
+              testing::UnorderedElementsAre(testing::Pair("rc", "1"),
+                                            testing::Pair("udm", "50")));
+
+  // Canvas's `udm=50` and the model's `udm=50`.
+  input_state_model_->SetActiveModel(
+      omnibox::ModelMode::MODEL_MODE_GEMINI_REGULAR);
+  EXPECT_THAT(input_state_model_->GetAdditionalQueryParams(),
+              testing::UnorderedElementsAre(testing::Pair("rc", "1"),
+                                            testing::Pair("udm", "50")));
+}
+
 TEST_F(InputStateModelCompatibilityTest, PolicyDisablesInputs) {
   base::test::ScopedFeatureList feature_list;
   feature_list.InitWithFeatures({omnibox::kComposeboxDriveContextMenuOption},
@@ -1171,6 +1295,57 @@ TEST_F(InputStateModelCompatibilityTest, MaxTotalInputsDisablesInputs) {
   // Image input should still be disabled due to max_instance.
   EXPECT_THAT(final_state.disabled_input_types,
               UnorderedElementsAre(omnibox::InputType::INPUT_TYPE_LENS_IMAGE));
+}
+
+TEST_F(InputStateModelCompatibilityTest,
+       DefaultMaxTotalInputsWhenUnsetInRuleSet) {
+  config_.mutable_rule_set()->clear_max_total_inputs();
+  input_state_model_ = std::make_unique<InputStateModel>(
+      session_handle_, config_, active_url_, /*is_off_the_record=*/false,
+      /*is_signed_in=*/false,
+      /*browser_identity_matches_aim_identity=*/false);
+  input_state_model_->SetPrefService(&pref_service_);
+  input_state_model_->SetActiveModel(
+      omnibox::ModelMode::MODEL_MODE_UNSPECIFIED);
+
+  const auto& initial_state = input_state_model_->get_state_for_testing();
+  EXPECT_EQ(initial_state.max_total_inputs, omnibox::kDefaultMaxTotalInputs);
+  EXPECT_TRUE(initial_state.disabled_input_types.empty());
+
+  // Simulate adding `kDefaultMaxTotalInputs - 1` files.
+  std::vector<FileInfo> file_infos(omnibox::kDefaultMaxTotalInputs - 1);
+  for (auto& file_info : file_infos) {
+    file_info.mime_type = lens::MimeType::kPdf;
+  }
+  ON_CALL(session_handle_, GetUploadedContextFileInfos())
+      .WillByDefault(testing::Return(file_infos));
+
+  input_state_model_->OnContextChanged();
+  EXPECT_TRUE(
+      input_state_model_->get_state_for_testing().disabled_input_types.empty());
+
+  // Adding one more file reaches `kDefaultMaxTotalInputs` and disables all
+  // allowed input types.
+  file_infos.emplace_back();
+  file_infos.back().mime_type = lens::MimeType::kPdf;
+  ON_CALL(session_handle_, GetUploadedContextFileInfos())
+      .WillByDefault(testing::Return(file_infos));
+
+  input_state_model_->OnContextChanged();
+  EXPECT_THAT(input_state_model_->get_state_for_testing().disabled_input_types,
+              UnorderedElementsAre(omnibox::InputType::INPUT_TYPE_LENS_IMAGE,
+                                   omnibox::InputType::INPUT_TYPE_LENS_FILE,
+                                   omnibox::InputType::INPUT_TYPE_BROWSER_TAB));
+
+  // If no inputs are allowed, `max_total_inputs` should be 0.
+  config_.clear_input_type_configs();
+  auto model_without_inputs = std::make_unique<InputStateModel>(
+      session_handle_, config_, active_url_, /*is_off_the_record=*/false,
+      /*is_signed_in=*/false,
+      /*browser_identity_matches_aim_identity=*/false);
+  EXPECT_TRUE(model_without_inputs->get_state_for_testing()
+                  .allowed_input_types.empty());
+  EXPECT_EQ(model_without_inputs->get_state_for_testing().max_total_inputs, 0);
 }
 
 TEST_F(InputStateModelCompatibilityTest,
@@ -1941,6 +2116,190 @@ TEST_F(InputStateModelTest, UpdatesSessionHandleCurrentUrl) {
 
   InputStateModel copy(*model, new_session_handle);
   EXPECT_EQ(new_session_handle.current_url(), updated_url);
+}
+
+TEST_F(InputStateModelTest, WillFulfillInAimDefaultsToTrue) {
+  EXPECT_TRUE(input_state_model_->GetInputState().will_fulfill_in_aim);
+}
+
+class InputStateModelDynamicAimTest : public InputStateModelTest {
+ protected:
+  void SetUp() override {
+    InputStateModelTest::SetUp();
+    config_.mutable_rule_set();
+    AddModel(omnibox::ModelMode::MODEL_MODE_GEMINI_REGULAR, "udm", "50");
+    AddTool(omnibox::ToolMode::TOOL_MODE_IMAGE_GEN, "imgn", "1");
+    AddTool(omnibox::ToolMode::TOOL_MODE_CANVAS, "udm", "50");
+    input_state_model_ = std::make_unique<InputStateModel>(
+        session_handle_, config_, active_url_, /*is_off_the_record=*/false,
+        /*is_signed_in=*/false,
+        /*browser_identity_matches_aim_identity=*/false);
+  }
+
+  void AddModel(omnibox::ModelMode model, const char* key, const char* value) {
+    auto* config = config_.add_model_configs();
+    config->set_model(model);
+    auto* param = config->add_aim_url_params();
+    param->set_param_key(key);
+    param->set_param_value(value);
+  }
+
+  void AddTool(omnibox::ToolMode tool, const char* key, const char* value) {
+    auto* config = config_.add_tool_configs();
+    config->set_tool(tool);
+    auto* param = config->add_aim_url_params();
+    param->set_param_key(key);
+    param->set_param_value(value);
+  }
+
+  // Attaches `images` images and `tabs` tabs.
+  void SetInputs(int images, int tabs = 0) {
+    std::vector<FileInfo> files;
+    for (int i = 0; i < images; ++i) {
+      FileInfo info;
+      info.mime_type = lens::MimeType::kImage;
+      info.mime_type_string = "image/png";
+      files.push_back(std::move(info));
+    }
+    for (int i = 0; i < tabs; ++i) {
+      FileInfo info;
+      info.tab_url = GURL("https://example.com");
+      files.push_back(std::move(info));
+    }
+    ON_CALL(session_handle_, GetUploadedContextFileInfos())
+        .WillByDefault(testing::Return(files));
+    input_state_model_->OnContextChanged();
+  }
+
+  bool WillFulfillInAim() {
+    return input_state_model_->GetInputState().will_fulfill_in_aim;
+  }
+  omnibox::ModelMode ActiveModel() {
+    return input_state_model_->GetInputState().active_model;
+  }
+};
+
+TEST_F(InputStateModelDynamicAimTest, DisabledKeepsAimBehavior) {
+  EXPECT_TRUE(WillFulfillInAim());
+  input_state_model_->SetActiveTool(omnibox::ToolMode::TOOL_MODE_IMAGE_GEN);
+  SetInputs(/*images=*/1);
+  EXPECT_TRUE(WillFulfillInAim());
+}
+
+TEST_F(InputStateModelDynamicAimTest, EnableRoutesToSrpWithoutModel) {
+  // A model set before opting in doesn't count as entering AI Mode.
+  input_state_model_->SetActiveModel(
+      omnibox::ModelMode::MODEL_MODE_GEMINI_REGULAR);
+
+  base::MockCallback<InputStateModel::Subscriber> subscriber;
+  auto subscription = input_state_model_->Subscribe(subscriber.Get());
+  EXPECT_CALL(subscriber,
+              Run(testing::Field(&InputState::will_fulfill_in_aim, false)));
+  input_state_model_->EnableDynamicAimFulfillment();
+  EXPECT_FALSE(WillFulfillInAim());
+  EXPECT_EQ(ActiveModel(), omnibox::ModelMode::MODEL_MODE_UNSPECIFIED);
+
+  // A config refresh keeps "no model".
+  AddModel(omnibox::ModelMode::MODEL_MODE_GEMINI_PRO, "nem", "143");
+  EXPECT_CALL(subscriber, Run).Times(testing::AnyNumber());
+  input_state_model_->UpdateConfig(config_);
+  EXPECT_EQ(ActiveModel(), omnibox::ModelMode::MODEL_MODE_UNSPECIFIED);
+}
+
+TEST_F(InputStateModelDynamicAimTest, AimModeStaysOnUntilModelCleared) {
+  input_state_model_->EnableDynamicAimFulfillment();
+
+  input_state_model_->SetActiveTool(omnibox::ToolMode::TOOL_MODE_IMAGE_GEN);
+  EXPECT_FALSE(WillFulfillInAim());
+
+  // Canvas goes to AIM and shows the default model...
+  input_state_model_->SetActiveTool(omnibox::ToolMode::TOOL_MODE_CANVAS);
+  EXPECT_TRUE(WillFulfillInAim());
+  EXPECT_EQ(ActiveModel(), omnibox::ModelMode::MODEL_MODE_GEMINI_REGULAR);
+  // ...and stays in AIM after Canvas is removed and through a config refresh.
+  input_state_model_->SetActiveTool(omnibox::ToolMode::TOOL_MODE_UNSPECIFIED);
+  EXPECT_TRUE(WillFulfillInAim());
+  AddModel(omnibox::ModelMode::MODEL_MODE_GEMINI_PRO, "nem", "143");
+  input_state_model_->UpdateConfig(config_);
+  EXPECT_TRUE(WillFulfillInAim());
+  EXPECT_EQ(ActiveModel(), omnibox::ModelMode::MODEL_MODE_GEMINI_REGULAR);
+
+  // Clearing the model (e.g. on close) leaves AI Mode.
+  input_state_model_->SetActiveModel(
+      omnibox::ModelMode::MODEL_MODE_UNSPECIFIED);
+  EXPECT_FALSE(WillFulfillInAim());
+  EXPECT_EQ(ActiveModel(), omnibox::ModelMode::MODEL_MODE_UNSPECIFIED);
+
+  // Picking a model enters AI Mode too.
+  input_state_model_->SetActiveModel(
+      omnibox::ModelMode::MODEL_MODE_GEMINI_REGULAR);
+  EXPECT_TRUE(WillFulfillInAim());
+}
+
+TEST_F(InputStateModelDynamicAimTest, AttachmentsRouteByMode) {
+  input_state_model_->EnableDynamicAimFulfillment();
+
+  // Default mode (single image).
+  SetInputs(/*images=*/1);
+  EXPECT_FALSE(WillFulfillInAim());
+  EXPECT_EQ(ActiveModel(), omnibox::ModelMode::MODEL_MODE_UNSPECIFIED);
+
+  // Two images go to AIM and show the default model; removing one stays in
+  // AIM.
+  SetInputs(/*images=*/2);
+  EXPECT_TRUE(WillFulfillInAim());
+  EXPECT_EQ(ActiveModel(), omnibox::ModelMode::MODEL_MODE_GEMINI_REGULAR);
+  SetInputs(/*images=*/1);
+  EXPECT_TRUE(WillFulfillInAim());
+
+  // Tabs always go to AIM, even right after the model is cleared.
+  SetInputs(/*images=*/0, /*tabs=*/1);
+  input_state_model_->SetActiveModel(
+      omnibox::ModelMode::MODEL_MODE_UNSPECIFIED);
+  EXPECT_TRUE(WillFulfillInAim());
+}
+
+// Before the first server config, queries go to AI Mode without entering it.
+TEST_F(InputStateModelDynamicAimTest, ColdStartDoesNotEnterAimMode) {
+  input_state_model_ = std::make_unique<InputStateModel>(
+      session_handle_, omnibox::SearchboxConfig(), active_url_,
+      /*is_off_the_record=*/false, /*is_signed_in=*/false,
+      /*browser_identity_matches_aim_identity=*/false);
+  input_state_model_->EnableDynamicAimFulfillment();
+  EXPECT_TRUE(WillFulfillInAim());
+
+  input_state_model_->UpdateConfig(config_);
+  EXPECT_FALSE(WillFulfillInAim());
+  EXPECT_EQ(ActiveModel(), omnibox::ModelMode::MODEL_MODE_UNSPECIFIED);
+}
+
+// With no model shown, the default model's rule limits tools, since routing
+// picks that model if a tool switches the query to AI Mode.
+TEST_F(InputStateModelDynamicAimTest, DefaultModelRuleLimitsToolsWithoutModel) {
+  auto* model_rule = config_.mutable_model_configs(0)->mutable_rule();
+  model_rule->set_model(omnibox::ModelMode::MODEL_MODE_GEMINI_REGULAR);
+  model_rule->add_allowed_tools(omnibox::ToolMode::TOOL_MODE_IMAGE_GEN);
+  model_rule->set_allow_all_input_types(true);
+  for (auto& tool_config : *config_.mutable_tool_configs()) {
+    tool_config.mutable_rule()->set_tool(tool_config.tool());
+    tool_config.mutable_rule()->set_allow_all_input_types(true);
+  }
+  input_state_model_->UpdateConfig(config_);
+  input_state_model_->EnableDynamicAimFulfillment();
+
+  ASSERT_EQ(ActiveModel(), omnibox::ModelMode::MODEL_MODE_UNSPECIFIED);
+  EXPECT_THAT(input_state_model_->GetInputState().disabled_tools,
+              testing::ElementsAre(omnibox::ToolMode::TOOL_MODE_CANVAS));
+}
+
+// The copy made for the next surface doesn't keep the opt-in.
+TEST_F(InputStateModelDynamicAimTest, CopyDoesNotKeepOptIn) {
+  input_state_model_->EnableDynamicAimFulfillment();
+  ASSERT_FALSE(WillFulfillInAim());
+
+  InputStateModel copy(*input_state_model_, session_handle_);
+  EXPECT_FALSE(copy.dynamic_aim_fulfillment_enabled());
+  EXPECT_TRUE(copy.GetInputState().will_fulfill_in_aim);
 }
 
 }  // namespace contextual_search

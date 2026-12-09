@@ -154,6 +154,7 @@ suite('NewTabPageComposeboxContextMenuTest', () => {
           title: 'Sample Tab 1',
           url: 'https://example.com/1',
           showInRecentTabChip: true,
+          recentTab: true,
           lastActive: {internalValue: BigInt(1)},
         },
         {
@@ -161,6 +162,7 @@ suite('NewTabPageComposeboxContextMenuTest', () => {
           title: 'Sample Tab 2',
           url: 'https://example.com/2',
           showInRecentTabChip: true,
+          recentTab: false,
           lastActive: {internalValue: BigInt(2)},
         },
       ];
@@ -213,6 +215,7 @@ suite('NewTabPageComposeboxContextMenuTest', () => {
               title: 'Sample Tab 42',
               url: 'about:blank/42',
               showInRecentTabChip: true,
+              recentTab: true,
               lastActive: {internalValue: BigInt(1)},
             },
             {
@@ -220,6 +223,7 @@ suite('NewTabPageComposeboxContextMenuTest', () => {
               title: 'Sample Tab 43',
               url: 'about:blank/43',
               showInRecentTabChip: true,
+              recentTab: false,
               lastActive: {internalValue: BigInt(2)},
             },
           ];
@@ -839,6 +843,7 @@ suite('NewTabPageComposeboxContextMenuTest', () => {
             showInCurrentTabChip: true,
             showInPreviousTabChip: false,
             isLoading: false,
+            recentTab: false,
             lastActive: {internalValue: BigInt(1)},
           }];
           testProxy.searchboxHandler.setResultFor(
@@ -908,6 +913,7 @@ suite('NewTabPageComposeboxContextMenuTest', () => {
             showInCurrentTabChip: true,
             showInPreviousTabChip: false,
             isLoading: false,
+            recentTab: false,
             lastActive: {internalValue: BigInt(1)},
           }];
           testProxy.searchboxHandler.setResultFor(
@@ -993,6 +999,7 @@ suite('NewTabPageComposeboxContextMenuTest', () => {
             showInCurrentTabChip: true,
             showInPreviousTabChip: false,
             isLoading: false,
+            recentTab: false,
             lastActive: {internalValue: BigInt(1)},
           }];
           testProxy.searchboxHandler.setResultFor(
@@ -1050,6 +1057,30 @@ suite('NewTabPageComposeboxContextMenuTest', () => {
               smartTabSharingItemFlyout.disabled,
               'smartTabSharingItemFlyout should be disabled');
         });
+
+    // TODO(crbug.com/570702014): Smart Tab Sharing is desktop-only.
+    // <if expr="not is_android">
+    test(
+        'smartTabSharingActive causes hasTabs true and input has has-tabs ' +
+            'class',
+        async () => {
+          testProxy.searchboxHandler.setPromiseResolveFor(
+              'getSmartTabSharingActive', {active: true});
+          createComposeboxElement(testProxy, {
+            searchboxNextEnabled: true,
+            smartTabSharingActive: true,
+            smartTabSharingVisible: true,
+          });
+          await microtasksFinished();
+          await testProxy.element.updateComplete;
+
+          assertTrue(testProxy.element.hasTabs());
+          assertFalse(testProxy.element.hasAttribute('should-remain-folded_'));
+
+          const inputElement = testProxy.element.getInputElement();
+          assertTrue(inputElement.classList.contains('has-tabs'));
+        });
+    // </if>
   });
 
   suite('Context menu mouse events', () => {

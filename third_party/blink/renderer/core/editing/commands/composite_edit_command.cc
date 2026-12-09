@@ -236,10 +236,6 @@ bool CompositeEditCommand::IsDragAndDropCommand() const {
   return false;
 }
 
-bool CompositeEditCommand::IsReplaceSelectionCommand() const {
-  return false;
-}
-
 //
 // sugary-sweet convenience functions to help create and apply edit commands in
 // composite commands
@@ -2540,6 +2536,8 @@ void CompositeEditCommand::AppliedEditing() {
         .DidUserChangeContentEditableContent(*element);
   }
   editor.RespondToChangedContents(new_selection.Anchor());
+
+  GetDocument().DidHaveUserEdit();
 
   if (auto* rc = GetDocument().GetResourceCoordinator()) {
     rc->SetHadUserEdits();

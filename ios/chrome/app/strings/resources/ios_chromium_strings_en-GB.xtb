@@ -58,7 +58,6 @@ New bookmarks can't be saved in your account until you delete some. If you sign 
 <translation id="2027881372245801507">Turning off suggestions doesn't control Chromium's processing of page titles and URLs for other features. You can manage access to this data in your <ph name="BEGIN_LINK" />sync settings<ph name="END_LINK" />.</translation>
 <translation id="2036929290919363111">Sign in to this site and Chromium to get your passwords and more on all your devices</translation>
 <translation id="2042889939382983733">View Your Chromium History</translation>
-<translation id="2052320862053429062">Chromium periodically checks your passwords against lists that have been published online. When doing this, your passwords and usernames are encrypted, so they can’t be read by anyone, including Google.</translation>
 <translation id="2059365270911640413">Finish setting up Chromium</translation>
 <translation id="2168108852149185974">Some add-ons cause Chromium to crash. Please uninstall:</translation>
 <translation id="2168593389981132306">Make Chromium better</translation>
@@ -69,7 +68,6 @@ New bookmarks can't be saved in your account until you delete some. If you sign 
 <translation id="2236584955986023187">This means that Chromium will request the desktop site every time.</translation>
 <translation id="2245694534483711162">Gemini may use your precise location, depending on the permission that you've already given Chromium</translation>
 <translation id="2270466829363945454">Shop</translation>
-<translation id="2313870531055795960">Checks URLs with a list of unsafe sites stored in Chromium. If a site tries to steal your password, or when you download a harmful file, Chromium may also send URLs, including bits of page content, to Safe Browsing.</translation>
 <translation id="2314220608288760290">Chromium automatically opens YouTube Incognito links in Incognito.</translation>
 <translation id="231828342043114302">To receive personalised content based on your interests, sign in to Chromium.</translation>
 <translation id="2334943301233020675">The following passkeys were not imported to Password Manager because they don't match with the requirements.</translation>
@@ -199,6 +197,7 @@ To change this setting, <ph name="BEGIN_LINK" />delete the Chromium data in your
 <translation id="5124429847818367226">You can now use Chromium any time that you browse or tap links in messages, documents and other apps.</translation>
 <translation id="5131565040785979529">Your organisation, <ph name="DOMAIN" />, manages the account you're signed in to and how Chromium is used.</translation>
 <translation id="5134464247000681876">Open links from Gmail, Maps, YouTube and other apps in Chromium</translation>
+<translation id="5190583032791290546">Get Chromium tips</translation>
 <translation id="5203244847421322551">Save and autofill passwords in Chromium</translation>
 <translation id="5224391634244552924">No saved passwords. Chromium can check your passwords when you save them.</translation>
 <translation id="5259423875997548710">Search visuals in Chromium.</translation>
@@ -341,6 +340,7 @@ Only someone with your passphrase can read your encrypted data. The passphrase i
 <translation id="8013573822802650211">To see your tabs from wherever you use Chromium, sign in on all your devices</translation>
 <translation id="8014091604604659473">Chromium is signed out</translation>
 <translation id="8104697640054703121">Get Chromium's strongest security from dangerous sites</translation>
+<translation id="8105840573057009683">Chromium needs location permission for this site</translation>
 <translation id="8119542592987737574">Access Chromium faster from your iPhone's Home Screen Dock.</translation>
 <translation id="8119553494985516751">Open links faster when you set Chromium as default</translation>
 <translation id="8164086860209325020">Go to Chromium settings</translation>

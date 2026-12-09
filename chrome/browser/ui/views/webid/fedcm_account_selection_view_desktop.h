@@ -205,7 +205,8 @@ class FedCmAccountSelectionView : public AccountSelectionView,
   bool OnAccountSelected(const IdentityRequestAccountPtr& account,
                          const ui::Event& event);
 
-  // Called when the user clicks "privacy policy" or "terms of service" link.
+  // Called when the user clicks the RP's "privacy policy" or "terms of service"
+  // link, or one of the identity provider's links (`LinkType::IDP_LINK`).
   void OnLinkClicked(
       content::IdentityRequestDialogController::LinkType link_type,
       const GURL& url,
@@ -430,10 +431,10 @@ class FedCmAccountSelectionView : public AccountSelectionView,
   // the background, becomes foregrounded.
   void BackgroundTaskTabForegrounded(tabs::TabInterface* tab);
 
-  // Calls a delegate method while guarding against `this` being deleted.
-  // Returns false if `this` got deleted. In that case, the caller must early
-  // return.
-  [[nodiscard]] bool NotifyDelegate(base::FunctionRef<void()> notify_callback);
+  // Runs `callback` while guarding against `this` being deleted, e.g. by
+  // a delegate method or by closing the pop-up window. Returns false if `this`
+  // got deleted. In that case, the caller must early return.
+  [[nodiscard]] bool RunAndCheckAlive(base::FunctionRef<void()> callback);
 
   // Shows the verifying sheet.
   void ShowVerifyingSheet(const IdentityRequestAccountPtr& account);
@@ -530,11 +531,16 @@ class FedCmAccountSelectionView : public AccountSelectionView,
                    views::Widget::ClosedReason reason,
                    bool hide_widget);
 
-  // Called when the user closes the dialog. This is called by
-  // OnCloseButtonClicked() if the user clicks the close button, and directly
-  // called by views toolkit if the user dismisses with another mechanism such
-  // as pressing "esc".
+  // Called when the user closes the dialog. This is called (in a separate task)
+  // by `OnCloseButtonClicked()` if the user clicks the close button, and
+  // directly called by views toolkit if the user dismisses with another
+  // mechanism such as pressing "esc".
   void OnUserClosedDialog(views::Widget::ClosedReason reason);
+
+  // Closes the dialog for a click on the close button, unless `closing_widget`
+  // was destroyed or replaced since the click. Posted by
+  // `OnCloseButtonClicked()`.
+  void CloseDialogForCloseButton(base::WeakPtr<views::Widget> closing_widget);
 
   // This method calculates whether the dialog should be visible. This method
   // always updates the dialog position if the dialog should be visible. If the

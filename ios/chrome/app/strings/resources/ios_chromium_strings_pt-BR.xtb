@@ -56,7 +56,6 @@
 <translation id="2027881372245801507">Desativar as sugestões não controla o processamento de títulos de páginas e URLs do Chromium para outros recursos. Você pode gerenciar o acesso a esses dados nas <ph name="BEGIN_LINK" />configurações de sincronização<ph name="END_LINK" />.</translation>
 <translation id="2036929290919363111">Faça login neste site e no Chromium para acessar suas senhas e muito mais em todos os seus dispositivos</translation>
 <translation id="2042889939382983733">Abrir histórico do Chromium</translation>
-<translation id="2052320862053429062">O Chromium verifica periodicamente se as suas senhas estão em listas que foram publicadas on-line. Quando isso é feito, as senhas e os nomes de usuário são criptografados para que não possam ser lidos por ninguém, nem o Google.</translation>
 <translation id="2059365270911640413">Terminar a configuração do Chromium</translation>
 <translation id="2168108852149185974">Alguns complementos causam falhas no Chromium. Desinstale-os:</translation>
 <translation id="2168593389981132306">Melhorar o Chromium</translation>
@@ -67,7 +66,6 @@
 <translation id="2236584955986023187">Isso significa que o Chromium vai solicitar sempre o site para computador.</translation>
 <translation id="2245694534483711162">O Gemini pode usar seu local exato, dependendo da permissão que você já deu ao Chromium</translation>
 <translation id="2270466829363945454">Compras</translation>
-<translation id="2313870531055795960">Confere se os URLs estão em uma lista de sites não seguros armazenada no Chromium. Se um site tentar roubar sua senha ou se você fizer o download de um arquivo nocivo, o Chromium também poderá enviar os URLs, incluindo partes do conteúdo da página, para o Navegação segura.</translation>
 <translation id="2314220608288760290">O Chromium abre automaticamente os links anônimos do YouTube na navegação anônima.</translation>
 <translation id="231828342043114302">Para receber conteúdo personalizado com base nos seus interesses, faça login no Chromium.</translation>
 <translation id="2334943301233020675">As chaves de acesso a seguir não foram importadas para o Gerenciador de Senhas porque não atendem aos requisitos.</translation>
@@ -197,6 +195,7 @@ Para mudar essa configuração, <ph name="BEGIN_LINK" />exclua os dados do Chrom
 <translation id="5124429847818367226">Agora você pode usar o Chromium sempre que navegar ou tocar em links em mensagens, documentos e outros apps.</translation>
 <translation id="5131565040785979529">Sua organização, <ph name="DOMAIN" />, gerencia a conta em que você fez login e como o Chromium é usado.</translation>
 <translation id="5134464247000681876">Abrir links do Gmail, Maps, YouTube e outros apps no Chromium</translation>
+<translation id="5190583032791290546">Receba dicas do Chromium</translation>
 <translation id="5203244847421322551">Salvar e preencher automaticamente senhas no Chromium</translation>
 <translation id="5224391634244552924">Nenhuma senha salva. O Chromium poderá verificar suas senhas quando elas forem salvas.</translation>
 <translation id="5259423875997548710">Pesquise recursos visuais no Chromium.</translation>
@@ -339,6 +338,7 @@ Só uma pessoa com sua senha longa pode ler seus dados criptografados. Essa senh
 <translation id="8013573822802650211">Para acessar suas guias em qualquer lugar onde você usar o Chromium, faça login em todos os seus dispositivos</translation>
 <translation id="8014091604604659473">A conta foi desconectada do Chromium</translation>
 <translation id="8104697640054703121">Aproveite a segurança mais avançada do Chromium em sites perigosos</translation>
+<translation id="8105840573057009683">O Chromium precisa da permissão de localização para este site</translation>
 <translation id="8119542592987737574">Acesse o Chromium com mais rapidez no Dock da tela inicial do iPhone.</translation>
 <translation id="8119553494985516751">Abrir links mais rápido definindo o Chromium como padrão</translation>
 <translation id="8164086860209325020">Acesse as Configurações do Chromium</translation>

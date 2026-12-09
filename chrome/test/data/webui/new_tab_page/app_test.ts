@@ -2,18 +2,17 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-import {ActionChipsApiProxyImpl, VoiceSearchAction} from 'chrome://new-tab-page/lazy_load.js';
-import type {ActionChipClickDetail, ComposeboxFuseboxActionRequest, Module} from 'chrome://new-tab-page/lazy_load.js';
-import {ActionChipsRetrievalState, ComposeboxProxyImpl, counterfactualLoad, ModuleDescriptor, ModuleRegistry, NtpComposeboxElement} from 'chrome://new-tab-page/lazy_load.js';
-import {ActionChipsHandlerRemote, ActionChipsPageCallbackRouter, IconType, InputSource, QueryActionOverride, SearchboxOverride} from 'chrome://new-tab-page/new_tab_page.js';
+import {VoiceSearchAction} from 'chrome://new-tab-page/lazy_load.js';
+import type {ActionChipClickDetail, ComposeboxFuseboxActionRequest, ComposeboxVoiceSearchElement, CustomizeButtonsElement, Module} from 'chrome://new-tab-page/lazy_load.js';
+import {ActionChipsRetrievalState, ComposeboxProxyImpl, ModuleRegistry, NtpComposeboxElement} from 'chrome://new-tab-page/lazy_load.js';
+import {ActionChipsHandlerRemote, actionChipsProxyFactory, IconType, InputSource, QueryActionOverride, SearchboxOverride} from 'chrome://new-tab-page/new_tab_page.js';
 import type {ActionChipsPageRemote, CustomizeButtonsDocumentRemote, FuseboxAction, TabInfo} from 'chrome://new-tab-page/new_tab_page.js';
-import {$$, BackgroundManager, BrowserCommandProxy, CONTEXTUAL_ENTRYPOINT_ELEMENT_ID, CUSTOMIZE_CHROME_BUTTON_ELEMENT_ID, CustomizeButtonsDocumentCallbackRouter, CustomizeButtonsHandlerRemote, CustomizeButtonsProxy, CustomizeChromeSection, CustomizeDialogPage, GlifAnimationState, NewTabPageProxy, NtpCustomizeChromeEntryPoint, NtpElement, SearchboxBrowserProxy, SidePanelOpenTrigger, VoiceAction, WindowProxy} from 'chrome://new-tab-page/new_tab_page.js';
-import type {AppElement, CustomizeButtonsElement, NtpSearchboxElement, PageRemote} from 'chrome://new-tab-page/new_tab_page.js';
-import {NtpBackgroundImageSource, PageCallbackRouter, PageHandlerRemote} from 'chrome://new-tab-page/new_tab_page.js';
+import {$$, BackgroundManager, browserCommandProxyFactory, CONTEXTUAL_ENTRYPOINT_ELEMENT_ID, CUSTOMIZE_CHROME_BUTTON_ELEMENT_ID, CustomizeButtonsHandlerRemote, customizeButtonsProxyFactory, CustomizeChromeSection, CustomizeDialogPage, GlifAnimationState, newTabPageProxyFactory, NtpCustomizeChromeEntryPoint, NtpElement, SearchboxBrowserProxy, SidePanelOpenTrigger, VoiceAction, WindowProxy} from 'chrome://new-tab-page/new_tab_page.js';
+import type {AppElement, NtpSearchboxElement, PageRemote} from 'chrome://new-tab-page/new_tab_page.js';
+import {NtpBackgroundImageSource, PageHandlerRemote} from 'chrome://new-tab-page/new_tab_page.js';
 import {ComposeboxFile} from 'chrome://resources/cr_components/composebox/common.js';
 import {PageHandlerRemote as ComposeboxPageHandlerRemote} from 'chrome://resources/cr_components/composebox/composebox.mojom-webui.js';
 import {ContextUploadStatus, ModelMode, ToolMode} from 'chrome://resources/cr_components/composebox/composebox_query.mojom-webui.js';
-import type {ComposeboxVoiceSearchElement} from 'chrome://resources/cr_components/composebox/composebox_voice_search.js';
 import {WindowProxy as ComposeboxWindowProxy} from 'chrome://resources/cr_components/composebox/window_proxy.js';
 import type {CrButtonElement} from 'chrome://resources/cr_elements/cr_button/cr_button.js';
 import type {CrToastElement} from 'chrome://resources/cr_elements/cr_toast/cr_toast.js';
@@ -49,6 +48,11 @@ suite('NewTabPageAppTest', () => {
 
   suiteSetup(() => {
     Object.assign(window, {webkitSpeechRecognition: MockSpeechRecognition});
+    loadTimeData.overrideValues({
+      composeboxPersistentAimButton: false,
+      composeboxPersistentAimButtonWithX: false,
+      composeboxRealboxOutsideClick: false,
+    });
   });
   let app: AppElement;
   let customizeButtons: CustomizeButtonsElement;
@@ -70,13 +74,18 @@ suite('NewTabPageAppTest', () => {
     document.body.innerHTML = window.trustedTypes!.emptyHTML;
 
     windowProxy = installMock(WindowProxy);
-    handler = installMock(
-        PageHandlerRemote,
-        mock => NewTabPageProxy.setInstance(mock, new PageCallbackRouter()));
-    customizeButtonsHandler = installMock(
-        CustomizeButtonsHandlerRemote,
-        mock => CustomizeButtonsProxy.setInstance(
-            mock, new CustomizeButtonsDocumentCallbackRouter()));
+    handler = installMock(PageHandlerRemote, mock => {
+      const {instance, remote} = newTabPageProxyFactory.createForTest(mock);
+      newTabPageProxyFactory.setInstance(instance);
+      callbackRouterRemote = remote;
+    });
+    customizeButtonsHandler =
+        installMock(CustomizeButtonsHandlerRemote, mock => {
+          const {instance, remote} =
+              customizeButtonsProxyFactory.createForTest(mock);
+          customizeButtonsProxyFactory.setInstance(instance);
+          customizeButtonsCallbackRouterRemote = remote;
+        });
     handler.setPromiseResolveFor('getMostVisitedSettings', {
       customLinksEnabled: false,
       shortcutsVisible: false,
@@ -100,13 +109,9 @@ suite('NewTabPageAppTest', () => {
                         removeEventListener: () => {},
                       }));
     windowProxy.setPromiseResolveFor('waitForLazyRender');
+    windowProxy.setPromiseResolveFor('ensureLazyLoaded');
     windowProxy.setResultFor('createIframeSrc', '');
     windowProxy.setResultFor('url', url);
-    callbackRouterRemote = NewTabPageProxy.getInstance()
-                               .callbackRouter.$.bindNewPipeAndPassRemote();
-    customizeButtonsCallbackRouterRemote =
-        CustomizeButtonsProxy.getInstance()
-            .callbackRouter.$.bindNewPipeAndPassRemote();
     backgroundManager = installMock(BackgroundManager);
     backgroundManager.setPromiseResolveFor(
         'getBackgroundImageLoadTime', backgroundImageLoadTime);
@@ -144,6 +149,8 @@ suite('NewTabPageAppTest', () => {
     // <if expr="not is_android">
     searchboxHandler.setResultFor(
         'getSmartTabSharingActive', Promise.resolve({active: false}));
+    searchboxHandler.setResultFor(
+        'resetSmartTabSharing', Promise.resolve({active: false}));
     // </if>
     app = document.createElement('ntp-app');
     document.body.appendChild(app);
@@ -214,6 +221,36 @@ suite('NewTabPageAppTest', () => {
       assertEquals(
           1, metrics.count(VOICE_ACTIONS_METRIC, VoiceAction.ACTIVATE));
     });
+
+    test(
+        'voice search overlay waits for the lazy loaded code to load',
+        async () => {
+          const lazyRenderResolver = new PromiseResolver<void>();
+          windowProxy.setResultFor(
+              'waitForLazyRender', lazyRenderResolver.promise);
+          const lazyLoadResolver = new PromiseResolver<void>();
+          windowProxy.resetResolver('ensureLazyLoaded');
+          windowProxy.setResultFor(
+              'ensureLazyLoaded', lazyLoadResolver.promise);
+          await recreateApp();
+
+          // Act.
+          $$(app, '#searchbox')!.dispatchEvent(new Event('open-voice-search'));
+          await microtasksFinished();
+
+          // Assert.
+          assertEquals(1, windowProxy.getCallCount('ensureLazyLoaded'));
+          assertFalse(
+              !!app.shadowRoot.querySelector('ntp-voice-search-overlay'));
+
+          // Act.
+          lazyLoadResolver.resolve();
+          await microtasksFinished();
+
+          // Assert.
+          assertTrue(
+              !!app.shadowRoot.querySelector('ntp-voice-search-overlay'));
+        });
 
     test('voice search keyboard shortcut', async () => {
       // Test correct shortcut opens voice search.
@@ -372,6 +409,10 @@ suite('NewTabPageAppTest', () => {
 
   suite('Theming', () => {
     test('setting theme updates ntp', async () => {
+      // Arrange.
+      app.style.setProperty(
+          '--color-new-tab-page-background', 'rgb(255, 0, 0)');
+
       // Act.
       callbackRouterRemote.setTheme(createTheme());
       await callbackRouterRemote.$.flushForTesting();
@@ -382,6 +423,8 @@ suite('NewTabPageAppTest', () => {
       assertEquals(
           0xffff0000 /* red */,
           (await backgroundManager.whenCalled('setBackgroundColor')).value);
+      assertStyle(
+          $$(app, '#rhsContent')!, 'background-color', 'rgb(255, 0, 0)');
       assertStyle(
           $$(app, '#content')!, '--color-new-tab-page-attribution-foreground',
           'rgba(0, 0, 255, 1.00)');
@@ -414,6 +457,8 @@ suite('NewTabPageAppTest', () => {
 
     test('setting background image shows image', async () => {
       // Arrange.
+      app.style.setProperty(
+          '--color-new-tab-page-background', 'rgb(255, 0, 0)');
       const theme = createTheme();
       theme.backgroundImage = createBackgroundImage('https://img.png');
 
@@ -421,10 +466,13 @@ suite('NewTabPageAppTest', () => {
       backgroundManager.resetResolver('setShowBackgroundImage');
       callbackRouterRemote.setTheme(theme);
       await callbackRouterRemote.$.flushForTesting();
+      await microtasksFinished();
 
       // Assert.
       assertEquals(1, backgroundManager.getCallCount('setShowBackgroundImage'));
       assertTrue(await backgroundManager.whenCalled('setShowBackgroundImage'));
+      assertStyle(
+          $$(app, '#rhsContent')!, 'background-color', 'rgba(0, 0, 0, 0)');
 
       // Scrim removal will remove text shadows as background protection is
       // applied to the background element instead.
@@ -705,7 +753,7 @@ suite('NewTabPageAppTest', () => {
     test('can show promo with browser command', async () => {
       const promoBrowserCommandHandler = installMock(
           CommandHandlerRemote,
-          mock => BrowserCommandProxy.getInstance().handler = mock);
+          mock => browserCommandProxyFactory.setInstance({handler: mock}));
       promoBrowserCommandHandler.setPromiseResolveFor(
           'canExecuteCommand', {canExecute: true});
 
@@ -740,7 +788,7 @@ suite('NewTabPageAppTest', () => {
     test('executes promo browser command', async () => {
       const promoBrowserCommandHandler = installMock(
           CommandHandlerRemote,
-          mock => BrowserCommandProxy.getInstance().handler = mock);
+          mock => browserCommandProxyFactory.setInstance({handler: mock}));
       promoBrowserCommandHandler.setPromiseResolveFor(
           'executeCommand', {commandExecuted: true});
 
@@ -832,7 +880,6 @@ suite('NewTabPageAppTest', () => {
   function modulesCommonTests(modulesElementTag: string) {
     test('modules loaded', async () => {
       // Arrange.
-      loadTimeData.overrideValues({navigationStartTime: 0.0});
       windowProxy.setResultFor('now', 123.0);
       const modules = $$(app, modulesElementTag)!;
       assertTrue(!!modules);
@@ -874,41 +921,6 @@ suite('NewTabPageAppTest', () => {
     });
 
     modulesCommonTests('ntp-modules');
-  });
-
-  suite('CounterfactualModules', () => {
-    suiteSetup(() => {
-      loadTimeData.overrideValues({
-        modulesEnabled: false,
-        modulesLoadEnabled: true,
-      });
-    });
-
-    test('modules loaded but not rendered if counterfactual', async () => {
-      // Act.
-      const fooElement = document.createElement('div');
-      const barElement = document.createElement('div');
-      moduleResolver.resolve([
-        {
-          descriptor:
-              new ModuleDescriptor('foo', () => Promise.resolve(fooElement)),
-          elements: [fooElement],
-        },
-        {
-          descriptor:
-              new ModuleDescriptor('bar', () => Promise.resolve(barElement)),
-          elements: [barElement],
-        },
-      ]);
-      await counterfactualLoad();
-      await microtasksFinished();
-
-      // Assert.
-      assertTrue(moduleRegistry.getCallCount('initializeModules') > 0);
-      assertEquals(1, handler.getCallCount('onModulesLoadedWithData'));
-      assertEquals(
-          0, app.shadowRoot.querySelectorAll('ntp-module-wrapper').length);
-    });
   });
 
   suite('CustomizeChromeSidePanel', () => {
@@ -1093,6 +1105,31 @@ suite('NewTabPageAppTest', () => {
       // Assert.
       assertTrue(scrim.hidden);
       assertFalse(!!app.shadowRoot.querySelector('ntp-lens-upload-dialog'));
+    });
+
+    test('lens upload dialog waits for lazy loaded code to load', async () => {
+      // Arrange.
+      const ensureLazyLoadedResolver = new PromiseResolver<void>();
+      windowProxy.resetResolver('ensureLazyLoaded');
+      windowProxy.setResultFor(
+          'ensureLazyLoaded', ensureLazyLoadedResolver.promise);
+      callbackRouterRemote.setTheme(createTheme());
+      await callbackRouterRemote.$.flushForTesting();
+
+      // Act.
+      $$(app, '#searchbox')!.dispatchEvent(new Event('open-lens-search'));
+      await microtasksFinished();
+
+      // Assert: dialog is not stamped until ensureLazyLoaded resolves.
+      assertEquals(1, windowProxy.getCallCount('ensureLazyLoaded'));
+      assertFalse(!!app.shadowRoot.querySelector('ntp-lens-upload-dialog'));
+
+      // Act: resolve lazy load.
+      ensureLazyLoadedResolver.resolve();
+      await microtasksFinished();
+
+      // Assert.
+      assertTrue(!!app.shadowRoot.querySelector('ntp-lens-upload-dialog'));
     });
   });
 
@@ -1610,6 +1647,39 @@ suite('NewTabPageAppTest', () => {
           !!app.shadowRoot.querySelector<NtpComposeboxElement>('#composebox'));
       assertEquals(1, setInputTextCallCount);
       assertEquals('kept', setInputTextCalledWith);
+    });
+
+    test('closing composebox resets STS unless afterSubmit', async () => {
+      const searchbox = $$(app, '#searchbox') as NtpSearchboxElement;
+      assertTrue(!!searchbox);
+      let resetStsCallCount = 0;
+      searchbox.resetSmartTabSharing = () => {
+        resetStsCallCount++;
+      };
+
+      searchbox.dispatchEvent(new CustomEvent('open-composebox', {
+        detail: {text: '', files: []},
+      }));
+      await microtasksFinished();
+      const composebox =
+          app.shadowRoot.querySelector<NtpComposeboxElement>('#composebox');
+      assertTrue(!!composebox);
+
+      // Dismissing without submit should reset STS.
+      composebox.fire('close-composebox', {composeboxText: '', afterSubmit: false});
+      await microtasksFinished();
+      assertEquals(1, resetStsCallCount);
+
+      // Open again.
+      searchbox.dispatchEvent(new CustomEvent('open-composebox', {
+        detail: {text: '', files: []},
+      }));
+      await microtasksFinished();
+
+      // Submitting should NOT reset STS here (handled elsewhere).
+      composebox.fire('close-composebox', {composeboxText: '', afterSubmit: true});
+      await microtasksFinished();
+      assertEquals(1, resetStsCallCount);
     });
 
     test(
@@ -3420,7 +3490,6 @@ suite('NewTabPageAppTest', () => {
 
   suite('ActionChips', () => {
     let actionChipsPageRemote: ActionChipsPageRemote;
-    let actionChipsCallbackRouter: ActionChipsPageCallbackRouter;
 
     setup(async () => {
       loadTimeData.overrideValues({
@@ -3435,21 +3504,17 @@ suite('NewTabPageAppTest', () => {
       await actionChipsPageRemote.$.flushForTesting();
     });
     suiteSetup(() => {
-      actionChipsCallbackRouter = new ActionChipsPageCallbackRouter();
-      const actionChipshandler = installMock(
-          ActionChipsHandlerRemote,
-          mock => ActionChipsApiProxyImpl.setInstance({
-            getHandler: () => mock,
-            getCallbackRouter: () => actionChipsCallbackRouter,
-          }));
+      const actionChipshandler = installMock(ActionChipsHandlerRemote, mock => {
+        const {instance, remote} = actionChipsProxyFactory.createForTest(mock);
+        actionChipsProxyFactory.setInstance(instance);
+        actionChipsPageRemote = remote;
+      });
       const fakeTab: TabInfo = {
         tabId: 1,
         title: 'Test Title',
         url: 'https://example.com/test',
         lastActiveTime: {internalValue: BigInt(12345)},
       };
-      actionChipsPageRemote =
-          actionChipsCallbackRouter.$.bindNewPipeAndPassRemote();
       actionChipshandler.setResultMapperFor('startActionChipsRetrieval', () => {
         actionChipsPageRemote.onActionChipsChanged([
           {
@@ -4116,14 +4181,21 @@ suite('NewTabPageAppTest', () => {
       // Like new_tab_page.html, so that the LHS and RHS span the window, which
       // position: fixed elements in the RHS rely on.
       document.body.style.margin = '0';
+      // So that LHS width changes apply immediately instead of transitioning.
+      document.documentElement.style.setProperty(
+          '--cr-animations-disabled', '1');
     });
 
     teardown(() => {
       document.body.style.margin = '';
+      document.documentElement.style.removeProperty('--cr-animations-disabled');
     });
 
     async function setThreadsRailEnabled(enabled: boolean) {
-      loadTimeData.overrideValues({enableThreadsRail: enabled});
+      // In hybrid mode, the browser only enables the rail with an
+      // lhsRailConfig, which <cr-threads-rail> reads.
+      loadTimeData.overrideValues(
+          {enableThreadsRail: enabled, lhsRailConfig: {items: []}});
       await recreateApp();
     }
 
@@ -4555,8 +4627,8 @@ suite('NewTabPageAppTest', () => {
                 'open-composebox', {detail: {text: '', files: []}}));
             await microtasksFinished();
 
-            const composebox = app.shadowRoot.querySelector<HTMLElement>(
-                'ntp-composebox, cr-composebox');
+            const composebox =
+                app.shadowRoot.querySelector<HTMLElement>('ntp-composebox');
             assertTrue(!!composebox);
             composebox.toggleAttribute('in-voice-search-mode', true);
             await microtasksFinished();
@@ -5664,7 +5736,7 @@ suite('NewTabPageAppTest', () => {
           const searchbox = $$(app, '#searchbox');
           assertTrue(!!searchbox);
           searchbox.dispatchEvent(new Event('open-voice-search'));
-          await app.updateComplete;
+          await microtasksFinished();
 
           const voiceSearch =
               app.shadowRoot.querySelector<ComposeboxVoiceSearchElement>(
@@ -5738,7 +5810,7 @@ suite('NewTabPageAppTest', () => {
           const searchbox = $$(app, '#searchbox');
           assertTrue(!!searchbox);
           searchbox.dispatchEvent(new Event('open-voice-search'));
-          await app.updateComplete;
+          await microtasksFinished();
 
           const voiceSearch =
               app.shadowRoot.querySelector<ComposeboxVoiceSearchElement>(
@@ -5808,7 +5880,7 @@ suite('NewTabPageAppTest', () => {
 
       // Act: Open voice search dialog.
       $$(app, '#searchbox')!.dispatchEvent(new Event('open-voice-search'));
-      await app.updateComplete;
+      await microtasksFinished();
 
       const voiceSearch =
           app.shadowRoot.querySelector<ComposeboxVoiceSearchElement>(
@@ -5848,7 +5920,7 @@ suite('NewTabPageAppTest', () => {
             shiftKey: true,
             code: 'Period',
           }));
-          await app.updateComplete;
+          await microtasksFinished();
 
           const voiceSearch =
               app.shadowRoot.querySelector<ComposeboxVoiceSearchElement>(
@@ -5945,8 +6017,7 @@ suite('NewTabPageAppTest', () => {
           }));
           await microtasksFinished();
 
-          const composebox =
-              app.shadowRoot.querySelector('ntp-composebox, cr-composebox');
+          const composebox = app.shadowRoot.querySelector('ntp-composebox');
           assertTrue(!!composebox);
           composebox.dispatchEvent(new CustomEvent(
               'voice-search-action',
@@ -5981,8 +6052,7 @@ suite('NewTabPageAppTest', () => {
           }));
           await microtasksFinished();
 
-          const composebox =
-              app.shadowRoot.querySelector('ntp-composebox, cr-composebox');
+          const composebox = app.shadowRoot.querySelector('ntp-composebox');
           assertTrue(!!composebox);
           composebox.dispatchEvent(new CustomEvent(
               'voice-search-action',
@@ -6049,8 +6119,9 @@ suite('NewTabPageAppReducedMotionTest', () => {
     windowProxy =
         installMock(WindowProxy, (mock) => WindowProxy.setInstance(mock));
     windowProxy.setResultFor('waitForLazyRender', Promise.resolve());
+    windowProxy.setResultFor('ensureLazyLoaded', Promise.resolve());
     windowProxy.setResultFor('createIframeSrc', '');
-    windowProxy.setResultFor('now', new Date());
+    windowProxy.setResultFor('now', 0);
     windowProxy.setResultFor('url', url);
     windowProxy.setResultFor('matchMedia', {
       matches: false,
@@ -6061,7 +6132,8 @@ suite('NewTabPageAppReducedMotionTest', () => {
     });
     handler = installMock(
         PageHandlerRemote,
-        mock => NewTabPageProxy.setInstance(mock, new PageCallbackRouter()));
+        mock => newTabPageProxyFactory.setInstance(
+            newTabPageProxyFactory.createForTest(mock).instance));
     handler.setResultFor('getMostVisitedSettings', Promise.resolve({
       customLinksEnabled: false,
       shortcutsVisible: false,
@@ -6115,12 +6187,13 @@ suite('NewTabPageAppReducedMotionTest', () => {
     // <if expr="not is_android">
     searchboxHandler.setResultFor(
         'getSmartTabSharingActive', Promise.resolve({active: false}));
+    searchboxHandler.setResultFor(
+        'resetSmartTabSharing', Promise.resolve({active: false}));
     // </if>
     installMock(
-        ActionChipsHandlerRemote, mock => ActionChipsApiProxyImpl.setInstance({
-          getHandler: () => mock,
-          getCallbackRouter: () => new ActionChipsPageCallbackRouter(),
-        }));
+        ActionChipsHandlerRemote,
+        mock => actionChipsProxyFactory.setInstance(
+            actionChipsProxyFactory.createForTest(mock).instance));
   }
 
   async function createAndAppendApp() {
@@ -6229,8 +6302,9 @@ suite('NewTabPageAppContextMenuAnimationTest', () => {
     windowProxy =
         installMock(WindowProxy, (mock) => WindowProxy.setInstance(mock));
     windowProxy.setResultFor('waitForLazyRender', Promise.resolve());
+    windowProxy.setResultFor('ensureLazyLoaded', Promise.resolve());
     windowProxy.setResultFor('createIframeSrc', '');
-    windowProxy.setResultFor('now', new Date());
+    windowProxy.setResultFor('now', 0);
     windowProxy.setResultFor('url', new URL(location.href));
     windowProxy.setResultFor('matchMedia', {
       matches: false,
@@ -6241,7 +6315,8 @@ suite('NewTabPageAppContextMenuAnimationTest', () => {
     });
     handler = installMock(
         PageHandlerRemote,
-        mock => NewTabPageProxy.setInstance(mock, new PageCallbackRouter()));
+        mock => newTabPageProxyFactory.setInstance(
+            newTabPageProxyFactory.createForTest(mock).instance));
     handler.setResultFor('getMostVisitedSettings', Promise.resolve({
       customLinksEnabled: false,
       shortcutsVisible: false,
@@ -6293,12 +6368,13 @@ suite('NewTabPageAppContextMenuAnimationTest', () => {
     // <if expr="not is_android">
     searchboxHandler.setResultFor(
         'getSmartTabSharingActive', Promise.resolve({active: false}));
+    searchboxHandler.setResultFor(
+        'resetSmartTabSharing', Promise.resolve({active: false}));
     // </if>
     installMock(
-        ActionChipsHandlerRemote, mock => ActionChipsApiProxyImpl.setInstance({
-          getHandler: () => mock,
-          getCallbackRouter: () => new ActionChipsPageCallbackRouter(),
-        }));
+        ActionChipsHandlerRemote,
+        mock => actionChipsProxyFactory.setInstance(
+            actionChipsProxyFactory.createForTest(mock).instance));
   }
 
   async function createAndAppendApp() {

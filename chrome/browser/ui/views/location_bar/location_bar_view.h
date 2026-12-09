@@ -263,6 +263,7 @@ class LocationBarView
   views::Widget* GetLocationBarWidget() override;
   OmniboxPopupFileSelector* GetOmniboxPopupFileSelector() const override;
   OmniboxPopupAimPresenter* GetOmniboxPopupAimPresenter() const override;
+  void OnPopupFirstVisuallyNonEmptyPaint() override;
   views::View* GetLocationBarFocusRestoreView() override;
   bool is_full_webui_omnibox() const override;
 
@@ -481,6 +482,8 @@ class LocationBarView
   void AnimationCanceled(const gfx::Animation* animation) override;
   void OnChildViewRemoved(View* observed_view, View* child) override;
 
+  void OnChangedImpl(bool suppress_animations);
+
   void OnTouchUiChanged();
 
   // Determines whether the location icon should be overridden while a chip is
@@ -506,7 +509,7 @@ class LocationBarView
   bool GetPopupMode() const;
 
   // Returns the `PageActionController` for the currently active tab, or nullptr
-  // if there is no valid active tab or the tab is in the process of being
+  // if there is no valid active tab or its `PageActionController` has been
   // destroyed.
   page_actions::PageActionController* GetPageActionController();
 
@@ -627,6 +630,10 @@ class LocationBarView
   const bool is_full_webui_omnibox_;
 
   bool is_initialized_ = false;
+
+  // True while `Update()` is updating the omnibox view, used to suppress
+  // intermediate `OnChanged()` calls before the final `OnChangedImpl()` call.
+  bool in_update_ = false;
 
   SkColor background_color_ = gfx::kPlaceholderColor;
 

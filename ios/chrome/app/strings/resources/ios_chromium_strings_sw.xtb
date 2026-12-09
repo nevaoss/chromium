@@ -58,7 +58,6 @@ Huwezi kuhifadhi alamisho mpya kwenye akaunti yako hadi ufute baadhi ya alamisho
 <translation id="2027881372245801507">Kuzima mapendekezo hakudhibiti uchakataji wa Chromium wa URL na majina ya kurasa katika vipengele vingine. Unaweza kudhibiti ufikiaji wa data hii katika <ph name="BEGIN_LINK" />mipangilio yako ya usawazishaji<ph name="END_LINK" />.</translation>
 <translation id="2036929290919363111">Ingia katika tovuti hii na kwenye Chromium ili upate manenosiri yako na zaidi kwenye vifaa vyako vyote</translation>
 <translation id="2042889939382983733">Kuangalia Historia Yako ya Chromium</translation>
-<translation id="2052320862053429062">Chromium hukagua mara kwa mara manenosiri yako ikilinganisha na orodha ambazo zimechapishwa mtandaoni. Wakati inafanya hivyo, manenosiri na majina yako ya mtumiaji huwa yamesimbwa kwa njia fiche, kwa hivyo hayawezi kusomwa na mtu mwingine, ikiwemo Google.</translation>
 <translation id="2059365270911640413">Maliza kuweka mipangilio ya Chromium</translation>
 <translation id="2168108852149185974">Baadhi ya programu jalizi husababisha Chromium iache kufanya kazi. Tafadhali ondoa:</translation>
 <translation id="2168593389981132306">Boresha Chromium</translation>
@@ -69,7 +68,6 @@ Huwezi kuhifadhi alamisho mpya kwenye akaunti yako hadi ufute baadhi ya alamisho
 <translation id="2236584955986023187">Hii inamaanisha kwamba Chromium itahitaji tovuti ya kompyuta kila wakati.</translation>
 <translation id="2245694534483711162">Gemini inaweza kutumia eneo mahususi uliko, kulingana na ruhusa ambazo tayari umeipa Chromium</translation>
 <translation id="2270466829363945454">Kununua</translation>
-<translation id="2313870531055795960">Hukagua URL ili kuona iwapo zipo kwenye orodha ya tovuti zisizo salama zilizohifadhiwa katika Chromium. Ikiwa tovuti inajaribu kuiba nenosiri lako au unapopakua faili hatari, Chromium inaweza pia kutuma URL, ikiwa ni pamoja na sehemu za maudhui ya ukurasa, kwa kipengele cha Kuvinjari Salama.</translation>
 <translation id="2314220608288760290">Chromium hufungua kiotomatiki viungo vya Faraghani vya YouTube katika hali ya Faraghani.</translation>
 <translation id="231828342043114302">Ili upokee maudhui yaliyowekewa mapendeleo kulingana na mambo yanayokuvutia, ingia katika akaunti kwenye Chromium.</translation>
 <translation id="2334943301233020675">Funguo zifuatazo za siri hazikuhamishiwa kwenye Kidhibiti cha Manenosiri, kwa sababu hazitimizi masharti.</translation>
@@ -199,6 +197,7 @@ Ili ubadilishe mipangilio hii, <ph name="BEGIN_LINK" />futa data ya Chromium kwe
 <translation id="5124429847818367226">Sasa unaweza kutumia Chromium wakati wowote unapovinjari au kugusa viungo kwenye ujumbe, hati na programu nyingine.</translation>
 <translation id="5131565040785979529">Shirika lako, <ph name="DOMAIN" />, hudhibiti akaunti uliyotumia kuingia na jinsi Chromium inavyotumika.</translation>
 <translation id="5134464247000681876">Fungua viungo kwenye Gmail, Ramani, YouTube na programu nyingine katika Chromium</translation>
+<translation id="5190583032791290546">Pata Vidokezo vya Chromium</translation>
 <translation id="5203244847421322551">Hifadhi na ujaze manenosiri kiotomatiki kwenye Chromium</translation>
 <translation id="5224391634244552924">Hakuna manenosiri yaliyohifadhiwa. Chromium inaweza kukagua manenosiri yako ukiyahifadhi.</translation>
 <translation id="5259423875997548710">Tafuta vipengele vinavyoonekana kwenye Chromium.</translation>
@@ -341,6 +340,7 @@ Mtu aliye na kauli yako ya siri pekee ndiye anaweza kusoma data yako iliyosimbwa
 <translation id="8013573822802650211">Ili uone vichupo vyako kwenye kifaa chochote unakotumia Chromium, ingia katika akaunti ukitumia vifaa vyako vyote</translation>
 <translation id="8014091604604659473">Umeondoka katika akaunti kwenye Chromium</translation>
 <translation id="8104697640054703121">Pata usalama thabiti wa Chromium dhidi ya tovuti hatari</translation>
+<translation id="8105840573057009683">Chromium inahitaji ruhusa ya kufikia maelezo ya mahali kwa ajili ya tovuti hii</translation>
 <translation id="8119542592987737574">Fikia Chromium kwa haraka zaidi katika sehemu iliyopachikwa kwenye skrini ya kwanza ya iPhone yako.</translation>
 <translation id="8119553494985516751">Fungua viungo kwa haraka zaidi unapoweka Chromium kuwa kivinjari chaguomsingi</translation>
 <translation id="8164086860209325020">Nenda kwenye Mipangilio ya Chromium</translation>

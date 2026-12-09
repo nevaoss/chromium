@@ -74,7 +74,7 @@
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_observer.h"
 #include "third_party/abseil-cpp/absl/strings/str_format.h"
-#include "ui/base/window_open_disposition.h"
+#include "ui/base/mojom/window_open_disposition.mojom.h"
 
 namespace {
 
@@ -144,7 +144,7 @@ bool IsEmptyTabUrl(const GURL& url) {
 
 BASE_FEATURE(kGlicActorFixPageObservationCrash,
              base::FEATURE_ENABLED_BY_DEFAULT);
-}
+}  // namespace
 
 std::optional<page_content_annotations::PaintPreviewOptions>
 CreateOptionalPaintPreviewOptions() {
@@ -160,6 +160,21 @@ CreateOptionalPaintPreviewOptions() {
 }
 
 using ui::ActorUiStateManagerInterface;
+
+ScopedHeadlessActorSurface::ScopedHeadlessActorSurface(
+    base::PassKey<ActorKeyedService>,
+    ActorSurfaceHandle actor_surface_handle,
+    base::OnceClosure destroyer)
+    : actor_surface_handle_(actor_surface_handle),
+      destroyer_(std::move(destroyer)) {}
+
+ScopedHeadlessActorSurface::ScopedHeadlessActorSurface(
+    ScopedHeadlessActorSurface&& other)
+    : actor_surface_handle_(std::exchange(other.actor_surface_handle_,
+                                          ActorSurfaceHandle::Null())),
+      destroyer_(std::move(other.destroyer_)) {}
+
+ScopedHeadlessActorSurface::~ScopedHeadlessActorSurface() = default;
 
 ActorKeyedService::ActorKeyedService(Profile* profile) : profile_(profile) {
   actor_ui_state_manager_ = std::make_unique<ui::ActorUiStateManager>(*this);
@@ -231,6 +246,57 @@ void ActorKeyedService::OnProfileInitializationComplete(Profile* profile) {
       profile_->GetDownloadManager(), this);
 }
 
+ScopedHeadlessActorSurface ActorKeyedService::CreateHeadlessActorSurface() {
+  CHECK(surface_registry_);
+  const ActorSurfaceHandle actor_surface_handle =
+      surface_registry_
+          ->CreateHeadlessWebContents(base::PassKey<ActorKeyedService>())
+          ->GetHandle();
+  return ScopedHeadlessActorSurface(
+      base::PassKey<ActorKeyedService>(), actor_surface_handle,
+      base::BindOnce(&ActorKeyedService::DestroyHeadlessActorSurface,
+                     weak_ptr_factory_.GetWeakPtr(), actor_surface_handle));
+}
+
+void ActorKeyedService::DestroyHeadlessActorSurface(
+    ActorSurfaceHandle actor_surface_handle) {
+  if (!surface_registry_) {
+    // The registry is gone after Shutdown(), and with it every headless
+    // surface.
+    return;
+  }
+  ActorSurface* actor_surface = surface_registry_->Get(actor_surface_handle);
+  if (!actor_surface) {
+    // Already destroyed, e.g. destroyed explicitly before the scoper was
+    // dropped.
+    return;
+  }
+  // Only headless surfaces can be destroyed here.
+  CHECK(!actor_surface->IsTab());
+  if (!headless_actor_surfaces_being_destroyed_.insert(actor_surface_handle)
+           .second) {
+    // We probably reached here via reentrancy. Ignore it.
+    return;
+  }
+
+  // Tell tasks first, while the surface and its page are still alive. This may
+  // stop tasks.
+  std::vector<TaskId> tasks_to_notify =
+      FindTaskIdsInActive([actor_surface_handle](const ActorTask& task) {
+        return task.HasActorSurface(actor_surface_handle) ||
+               task.GetLastActedActorSurfaces().contains(actor_surface_handle);
+      });
+  for (TaskId id : tasks_to_notify) {
+    if (ActorTask* task = GetTask(id)) {
+      task->OnActorSurfaceWillDetach(actor_surface_handle);
+    }
+  }
+
+  surface_registry_->DestroyHeadlessActorSurface(
+      actor_surface_handle, base::PassKey<ActorKeyedService>());
+  headless_actor_surfaces_being_destroyed_.erase(actor_surface_handle);
+}
+
 ActorKeyedService::~ActorKeyedService() = default;
 
 void ActorKeyedService::Shutdown() {
@@ -241,6 +307,7 @@ void ActorKeyedService::Shutdown() {
     StopTask(task_id, ActorTask::StoppedReason::kShutdown);
   }
 
+  external_trigger_expiry_.Stop();
   if (!pending_tasks_.empty()) {
     pending_tasks_.clear();
     NotifyPendingTaskCountChanged();
@@ -431,9 +498,10 @@ void ActorKeyedService::CreateActorTab(TaskId task_id,
                         ::ui::PAGE_TRANSITION_AUTO_TOPLEVEL);
 
   if (window_for_new_tab) {
-    params.disposition = open_in_background
-                             ? WindowOpenDisposition::kNewBackgroundTab
-                             : WindowOpenDisposition::kNewForegroundTab;
+    params.disposition =
+        open_in_background
+            ? ::ui::mojom::WindowOpenDisposition::kNewBackgroundTab
+            : ::ui::mojom::WindowOpenDisposition::kNewForegroundTab;
     params.browser = window_for_new_tab;
     params.window_action = NavigateParams::WindowAction::kNoAction;
 
@@ -451,8 +519,8 @@ void ActorKeyedService::CreateActorTab(TaskId task_id,
 #if BUILDFLAG(IS_ANDROID)
     if (open_in_background) {
       // Workaround for b/489440503. On Android we ignore
-      // WindowOpenDisposition::kNewBackgroundTab when a tabstrip_index is set,
-      // so revert the index to its default value.
+      // `::ui::mojom::WindowOpenDisposition::kNewBackgroundTab` when a
+      // tabstrip_index is set, so revert the index to its default value.
       params.tabstrip_index = -1;
     }
 #endif
@@ -463,7 +531,7 @@ void ActorKeyedService::CreateActorTab(TaskId task_id,
     // If window_for_new_tab is still null (e.g. the initiating window was
     // closed) the tab will be created in a new window.
     // TODO(b/454046200): Reconsider what should happen in this case.
-    params.disposition = WindowOpenDisposition::kNewWindow;
+    params.disposition = ::ui::mojom::WindowOpenDisposition::kNewWindow;
     params.window_action = NavigateParams::WindowAction::kShowWindow;
   }
 
@@ -521,6 +589,8 @@ void ActorKeyedService::ResetForTesting() {
     }
   }
   active_tasks_.clear();
+  external_trigger_expiry_.Stop();
+  pending_tasks_.clear();
 }
 
 TaskId ActorKeyedService::CreateTask(
@@ -575,9 +645,10 @@ TaskId ActorKeyedService::CreateTaskImpl(
   GetJournal().Log(GURL(), TaskId(), "ActorKeyedService::CreateTask", {});
 
   const TaskId task_id = next_task_id_.GenerateNextId();
-  tabs::TabHandle initial_tab_handle = tabs::TabHandle::Null();
+  ActorSurfaceHandle initial_actor_surface;
   if (options && options->actuation_tab_id.has_value()) {
-    initial_tab_handle = tabs::TabHandle(options->actuation_tab_id.value());
+    initial_actor_surface =
+        ActorSurfaceHandle::FromRawValue(options->actuation_tab_id.value());
   }
 
   CHECK(ui_state_manager);
@@ -587,8 +658,8 @@ TaskId ActorKeyedService::CreateTaskImpl(
       policy_checker, std::move(delegate), initial_invocation_source,
       allowed_schemes);
 
-  if (initial_tab_handle != tabs::TabHandle::Null()) {
-    actor_task->AddActorSurface(ActorSurfaceHandle::From(initial_tab_handle),
+  if (!initial_actor_surface.is_null()) {
+    actor_task->AddActorSurface(initial_actor_surface,
                                 /*stop_task_on_detach=*/true,
                                 base::DoNothing());
   }
@@ -602,6 +673,8 @@ TaskId ActorKeyedService::CreateTaskImpl(
       ui_state_manager->GetNavigationDelegate());
 
   NotifyTaskStateChanged(*active_tasks_[task_id]);
+
+  RemoveExternalTriggerPendingTask();
 
   return task_id;
 }
@@ -783,10 +856,9 @@ void ActorKeyedService::RequestActorSurfaceObservation(
               }
 
               if (ActorSurface* actor_surface = actor_surface_handle.Get()) {
-                // Null for headless surfaces.
                 if (ActorTabData* tab_data = actor_surface->GetActorTabData()) {
                   tab_data->DidObserveContent(
-                      fetch_result.annotated_page_content_result->proto,
+                      *fetch_result.annotated_page_content_result,
                       actor::ApcSource::kActor);
                 }
               }
@@ -834,7 +906,6 @@ void ActorKeyedService::PerformActions(
     ActorTaskMetadata task_metadata,
     PerformActionsCallback callback) {
   TRACE_EVENT0("actor", "ActorKeyedService::PerformActions");
-  std::vector<ActionResultWithLatencyInfo> empty_results;
   auto* task = GetTask(task_id);
   if (!task) {
     GetJournal().Log(GURL(), task_id, "ActorKeyedService::PerformActions",
@@ -1045,20 +1116,44 @@ void ActorKeyedService::OnMessageTriggerTaskStopped(
   message_trigger_task_stopped_callbacks_.Notify(message_id);
 }
 
+// static
+ActorKeyedService::PendingTaskKey ActorKeyedService::ExternalTriggerKey() {
+  return PendingTaskKey(ExternalTriggerToken());
+}
+
+void ActorKeyedService::AddExternalTriggerPendingTask(base::TimeDelta timeout) {
+  external_trigger_expiry_.Start(
+      FROM_HERE, timeout,
+      base::BindOnce(&ActorKeyedService::RemoveExternalTriggerPendingTask,
+                     base::Unretained(this)));
+  if (pending_tasks_.insert(ExternalTriggerKey()).second) {
+    NotifyPendingTaskCountChanged();
+  }
+}
+
+bool ActorKeyedService::HasExternalTriggerPendingTaskForTesting() const {
+  return pending_tasks_.contains(ExternalTriggerKey());
+}
+
 void ActorKeyedService::AddPendingTask(
     const std::string& triggering_context_id) {
   CHECK(!triggering_context_id.empty());
-  auto [it, inserted] = pending_tasks_.try_emplace(
-      triggering_context_id, PendingTask{triggering_context_id});
+  auto [_, inserted] =
+      pending_tasks_.insert(PendingTaskKey(triggering_context_id));
   if (inserted) {
-    NotifyPendingTaskCountChanged();
+    // The FCM pending task replaces the external trigger pending task, so the
+    // pending count does not drop to zero during the handoff.
+    external_trigger_expiry_.Stop();
+    if (pending_tasks_.erase(ExternalTriggerKey()) == 0) {
+      NotifyPendingTaskCountChanged();
+    }
     pending_task_added_callback_list_.Notify(triggering_context_id);
   }
 }
 
 void ActorKeyedService::RemovePendingTask(
     const std::string& triggering_context_id) {
-  if (pending_tasks_.erase(triggering_context_id) > 0) {
+  if (pending_tasks_.erase(PendingTaskKey(triggering_context_id)) > 0) {
     NotifyPendingTaskCountChanged();
   }
 }
@@ -1069,7 +1164,7 @@ size_t ActorKeyedService::GetPendingTasksCount() const {
 
 bool ActorKeyedService::HasPendingTask(
     const std::string& triggering_context_id) const {
-  return pending_tasks_.contains(triggering_context_id);
+  return pending_tasks_.contains(PendingTaskKey(triggering_context_id));
 }
 
 base::CallbackListSubscription
@@ -1084,7 +1179,7 @@ base::CallbackListSubscription ActorKeyedService::AddPendingTaskAddedCallback(
 }
 
 void ActorKeyedService::NotifyPendingTaskCountChanged() {
-  pending_task_count_change_callback_list_.Notify(pending_tasks_.size());
+  pending_task_count_change_callback_list_.Notify(GetPendingTasksCount());
 }
 
 #if BUILDFLAG(IS_ANDROID)
@@ -1099,5 +1194,12 @@ void ActorKeyedService::EnsureForegroundServiceStarted(
   ensure_foreground_service_started_callbacks_.Notify(glic_trigger_message_id);
 }
 #endif
+
+void ActorKeyedService::RemoveExternalTriggerPendingTask() {
+  external_trigger_expiry_.Stop();
+  if (pending_tasks_.erase(ExternalTriggerKey()) > 0) {
+    NotifyPendingTaskCountChanged();
+  }
+}
 
 }  // namespace actor

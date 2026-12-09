@@ -11,7 +11,7 @@ export function getHtml(this: OmniboxEverywhereOmniboxElement) {
     <div id="inputWrapper" @focusout="${this.onInputWrapperFocusout}"
         @keydown="${this.onInputWrapperKeydown}"
         @dragenter="${this.dragAndDropHandler.handleDragEnter}"
-        @dragover="${this.dragAndDropHandler.handleDragOver}"
+        @dragover="${this.onInputWrapperDragover_}"
         @dragleave="${this.dragAndDropHandler.handleDragLeave}"
         @drop="${this.dragAndDropHandler.handleDrop}">
       <search-animated-glow
@@ -33,13 +33,19 @@ export function getHtml(this: OmniboxEverywhereOmniboxElement) {
           ?input-has-matches="${this.hasMatches()}"
           ?allow-file-paste="${this.canAddFileContext_()}"
           @focusin="${this.onInputFocusin_}"
+          @searchbox-input-empty-changed="${this.onSearchboxInputEmptyChanged_}"
           @searchbox-input-files-pasted="${this.onSearchboxInputFilesPasted_}"
           @searchbox-input-text-updated="${this.onSearchboxInputTextUpdated_}"
           @input-focus-changed="${this.onInputFocusChanged}">
+        <div id="lensPlaceholder" slot="placeholder-overlay" aria-hidden="true"
+            ?hidden="${!this.showLensPlaceholder_}">
+        </div>
         ${
       this.composeButtonEnabled ? html`
           <cr-searchbox-compose-button id="composeButton" slot="compose-button"
               ?dynamic="${this.ntpRealboxDynamicAiModeButtonEnabled_}"
+              ?inherit-visibility="${
+                  this.ntpRealboxDynamicAiModeButtonPreventEarlyPaint_}"
               ?has-user-input="${this.hasUserInput_}"
               ?virtual-focus-enabled="${this.virtualFocusEnabled}"
               ?has-virtual-focus="${this.isAiModeVirtualFocused()}"
@@ -49,7 +55,6 @@ export function getHtml(this: OmniboxEverywhereOmniboxElement) {
         ` :
                                   ''}
       </cr-searchbox-input>
-      <omnibox-everywhere-profile-icon id="profileIcon"></omnibox-everywhere-profile-icon>
       <div class="dropdownContainer">
         <cr-searchbox-dropdown id="matches" part="searchbox-dropdown"
             exportparts="dropdown-content"
@@ -65,7 +70,9 @@ export function getHtml(this: OmniboxEverywhereOmniboxElement) {
             ?hidden="${!this.dropdownIsVisible}">
         </cr-searchbox-dropdown>
       </div>
-      <div id="bottomControls">
+      <div id="bottomControls"
+          @animationend="${this.onBottomControlsAnimationEnd_}"
+          @animationcancel="${this.onBottomControlsAnimationEnd_}">
         ${this.isFuseboxEnabled ? html`
         <div class="contextualEntrypointContainer
                     contextualEntrypointContainerCompact">
@@ -117,8 +124,26 @@ export function getHtml(this: OmniboxEverywhereOmniboxElement) {
           </div>
           ` :
               ''}
+          <div class="searchbox-icon-button-container overflow ${
+              this.isOverflowMenuOpen ? 'menu-open' : ''}">
+            <button id="overflowMenuButton" class="searchbox-icon-button"
+                tabindex="${this.virtualFocusEnabled &&
+                    this.dropdownIsVisible ? -1 : 0}"
+                aria-haspopup="menu"
+                aria-expanded="${this.isOverflowMenuOpen}"
+                aria-label="${this.i18n('overflowMenuButtonLabel')}"
+                title="${this.i18n('overflowMenuButtonLabel')}"
+                @pointerdown="${this.onOverflowMenuPointerdown_}"
+                @pointercancel="${this.onOverflowMenuPointercancel_}"
+                @click="${this.onOverflowMenuClick_}">
+            </button>
+          </div>
         </div>
       </div>
+      <!-- Keep last so Tab reaches it after the action buttons, which render
+           before it in the 1-line pill. -->
+      <omnibox-everywhere-profile-icon id="profileIcon">
+      </omnibox-everywhere-profile-icon>
     </div>
   `;
 }

@@ -10,6 +10,7 @@
 #include "chrome/browser/themes/theme_service.h"
 #include "chrome/browser/themes/theme_service_factory.h"
 #include "chrome/browser/ui/browser_window/test/mock_browser_window_interface.h"
+#include "chrome/browser/ui/lens/lens_overlay_controller.h"
 #include "chrome/browser/ui/lens/test_lens_search_controller.h"
 #include "chrome/browser/ui/side_panel/side_panel_registry.h"
 #include "chrome/test/base/testing_profile.h"
@@ -40,7 +41,7 @@ class LensSearchControllerTest : public testing::Test {
     feature_list_.InitWithFeatures(
         {lens::features::kLensOverlayNonBlockingPrivacyNotice,
          lens::features::kLensOverlayNonBlockingPrivacyNoticeForImageSearch},
-        {lens::features::kLensSidePanelUnification});
+        {});
     profile_ = std::make_unique<TestingProfile>();
     web_contents_ = content::WebContentsTester::CreateTestWebContents(
         profile_.get(), content::SiteInstance::Create(profile_.get()));
@@ -113,6 +114,42 @@ TEST_F(LensSearchControllerTest,
       std::move(region), bitmap);
 
   EXPECT_FALSE(controller_->IsOff());
+}
+
+TEST_F(LensSearchControllerTest,
+       OpenLensOverlay_AllowsReinvokingFromContextualTasksComposebox) {
+  ASSERT_TRUE(controller_->IsOff());
+
+  // Start an initial Lens session so the controller is no longer off.
+  controller_->OpenLensOverlay(lens::LensOverlayInvocationSource::kToolbar);
+  EXPECT_FALSE(controller_->IsOff());
+  EXPECT_EQ(controller_->invocation_source(),
+            lens::LensOverlayInvocationSource::kToolbar);
+
+  // With kLensSearchReinvocationAffordance disabled by default, reinvoking from
+  // a standard entrypoint should be blocked while a session is active.
+  controller_->OpenLensOverlay(lens::LensOverlayInvocationSource::kAppMenu);
+  EXPECT_EQ(controller_->invocation_source(),
+            lens::LensOverlayInvocationSource::kToolbar);
+
+  // Reinvoking from the Contextual Tasks composebox should be permitted.
+  controller_->OpenLensOverlay(
+      lens::LensOverlayInvocationSource::kContextualTasksComposebox);
+  EXPECT_EQ(controller_->invocation_source(),
+            lens::LensOverlayInvocationSource::kContextualTasksComposebox);
+}
+
+TEST_F(LensSearchControllerTest, LensOverlayControllerFromTabInterface) {
+  EXPECT_EQ(LensOverlayController::From(nullptr), nullptr);
+  EXPECT_NE(controller_->lens_overlay_controller(), nullptr);
+  EXPECT_EQ(LensOverlayController::From(&mock_tab_interface_),
+            controller_->lens_overlay_controller());
+
+  ui::UnownedUserDataHost empty_user_data_host;
+  tabs::MockTabInterface tab_without_lens;
+  ON_CALL(tab_without_lens, GetUnownedUserDataHost())
+      .WillByDefault(ReturnRef(empty_user_data_host));
+  EXPECT_EQ(LensOverlayController::From(&tab_without_lens), nullptr);
 }
 
 }  // namespace lens

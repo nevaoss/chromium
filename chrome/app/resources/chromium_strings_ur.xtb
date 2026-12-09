@@ -24,7 +24,6 @@
 <translation id="1185134272377778587">‏Chromium کے بارے میں</translation>
 <translation id="1186645291482254714">‏اپنے فون پر Chromium کے ساتھ قیمت کی ٹریکنگ کے الرٹس حاصل کریں</translation>
 <translation id="1203500561924088507">انسٹال کرنے کا شکریہ۔ آپ کو <ph name="BUNDLE_NAME" /> استعمال کرنے سے پہلے اپنا براؤزر لازمی طور سے ری اسٹارٹ کرنا چاہیے۔</translation>
-<translation id="1222365723190436821">‏ایک <ph name="IMPORTANT_UPDATE" /> زیر التواء ہے۔ اپنی براؤزنگ کو محفوظ رکھنے کے لیے، Chromium اگلی بار اپ ڈیٹ کرے گا جب آپ <ph name="IDLE_DURATION" /> کے لیے غیر فعال ہوں گے۔</translation>
 <translation id="1232234696885483911">‏جب آپ تصاویر کا استعمال کر کے تلاش کھولتے ہیں تو صفحہ کا عنوان، URL اور مواد بشمول PDFs خودکار طور پر سرور کو بھیجے جائیں گے۔ <ph name="LEARN_MORE" /></translation>
 <translation id="123265588161106468">‏جب آپ سائن ان ہوتے ہیں، آپ Chromium میں اپنے Google اکاؤنٹ سے اپنے پاس ورڈز وغیرہ استعمال کر سکتے ہیں۔ اسے تبدیل کرنے کے لیے، "Chromium میں آپ کا اکاؤنٹ" پر جائیں۔</translation>
 <translation id="1244381985120794049">‏‫Mac مینیو بار میں Chromium میں Gemini دکھائیں</translation>
@@ -60,6 +59,7 @@
 <translation id="1623563412065267963">‏اپنے فون پر Chromium ایپ کے ساتھ Google سے زیادہ سے زیادہ فائدہ اٹھائیں</translation>
 <translation id="1625909126243026060">‏Chromium میں کلیدی رازداری اور سیکیورٹی کنٹرولز کا جائزہ لیں</translation>
 <translation id="1640672724030957280">ڈاؤن لوڈ ہو رہی ہے…</translation>
+<translation id="1648201623125974721">نیا آئیکن، وہی شارٹ کٹ: سیاق و سباق سے متعلق ٹاسکس کے ساتھ براؤز کرتے وقت سوالات پوچھنے کے لیے کلک کریں۔</translation>
 <translation id="1665602916345474427">بطور <ph name="USER_NAME" />، <ph name="USER_EMAIL" />، رکنیت سائن ان ہے۔ اکاؤنٹ مینیو کھولیں</translation>
 <translation id="1708414395296835197">‏آپ ہر بار پیغامات، دستاویزات اور دیگر ایپس میں موجود لنکس پر کلک کرتے وقت Chromium کا استعمال کر سکتے ہیں۔ اسے آپ کے ٹاسک بار میں بھی پن کر دیا جائے گا۔</translation>
 <translation id="1709772298389099340"><ph name="BROWSER_NAME" /> کے لیے زیادہ مراعات فراہم کرتا ہے۔</translation>
@@ -177,6 +177,7 @@
 <translation id="2799223571221894425">دوبارہ شروع کریں</translation>
 <translation id="2803971713792056305">‏آپ کا Chromium</translation>
 <translation id="2816462166102338036">اس ویڈیو کو تصاویر کا استعمال کر کے تلاش کے ساتھ تلاش کریں</translation>
+<translation id="2819844767470613567">‏وارننگ: Chromium ایکسٹینشنز کو آپ کی براؤزنگ کی سرگزشت ریکارڈ کرنے سے نہیں روک سکتا۔ اس ایکسٹینشن کو 'علیحدہ موڈ' خصوصیت میں غیر فعال کرنے کے لیے، اس اختیار کو غیر منتخب کریں۔</translation>
 <translation id="282591729717417030">‏اپنے کیمرے سے پروڈکٹس دریافت کریں، قیمتوں میں کمی کو ٹریک کریں اور iOS پر Chromium کے ساتھ چلتے پھرتے بہت کچھ کریں۔</translation>
 <translation id="2841525013647267359">اس سے ترجمہ کریں</translation>
 <translation id="2846251086934905009">انسٹالر سے متعلق خرابی: انسٹالر مکممل نہیں ہوا۔ انسٹالر کو منسوخ کر دیا گیا۔</translation>
@@ -235,7 +236,6 @@
 <translation id="3286538390144397061">ابھی ری اسٹارٹ کریں</translation>
 <translation id="328888136576916638">‏Google API کلیدیں دستیاب نہیں ہیں۔ Chromium کی کچھ فعالیت غیر فعال ہو جائے گی۔</translation>
 <translation id="3296368748942286671">‏Chromium بند ہو جانے پر پس منظر کی ایپس چلانا جاری رکھیں</translation>
-<translation id="3300632735252839402">‏آپ کے دور ہونے پر Chromium اپ ڈیٹ ہو جائے گا</translation>
 <translation id="3313189106987092621">‏غیر محفوظ کنکشن کا استعمال کر کے کسی بھی سائٹ کو لوڈ کرنے سے پہلے Chromium آپ کو متنبہ کرے گا</translation>
 <translation id="3316771292331273802">‏اگر آپ Chromium میں سائن ان ہیں تو اپنے Google اکاؤنٹ کے علاوہ، سبھی Chromium ونڈوز بند کرنے پر آپ بیشتر سائٹس سے سائن آؤٹ ہو جائیں گے۔ سائٹس کو آپ کی معلومات یاد رکھنے کی اجازت دینے کے لیے، <ph name="SETTINGS_LINK" /> پر جائیں۔</translation>
 <translation id="3352986031709923790">تلاش کے حلقے کا اوپری بایاں کونا: <ph name="RIGHT" /> فیصد بائیں، <ph name="TOP" /> فیصد اوپر</translation>
@@ -244,7 +244,6 @@
 <translation id="3387527074123400161">ChromiumOS</translation>
 <translation id="3406848076815591792">‏موجودہ Chromium پروفائل پر سوئچ کریں؟</translation>
 <translation id="3412460710772753638">اس آلہ پر پاس ورڈ مینیجر میں</translation>
-<translation id="3425452599984451640">‏‫Chromium اپ ڈیٹ کرنا چاہتا ہے</translation>
 <translation id="3427159664004296878">‏‫<ph name="DEVICE" /> سے اپنے بُک مارکس اور مزید حاصل کرنے کے لیے، Chromium میں سائن ان کریں</translation>
 <translation id="3438772217992559640">تصاویر کا استعمال کر کے تلاش کے ساتھ اس ٹیب کو تلاش کریں</translation>
 <translation id="3455907671758333080">‏اپنے فون پر Chromium کے ساتھ بہتر کردہ محفوظ براؤزنگ کو بڑھائیں</translation>
@@ -295,6 +294,7 @@
 <translation id="3971865010372729242">‏جب آپ ایڈریس بار یا تلاش کے خانے میں ٹائپ کرتے ہیں تو Chromium آپ کی تنظیم کی تلاش، AI اور ایجنٹ ٹولز کو تجاویز حاصل کرنے کے لیے بھیجتا ہے۔</translation>
 <translation id="3975724895399328945">‏&amp;Google Chrome for Testing کے بارے میں</translation>
 <translation id="3997429360543082038">‏ChromiumOS کے بارے میں</translation>
+<translation id="399788104667917863">ٹول بار پر پن کریں</translation>
 <translation id="4016217212818346953">پاس ورڈ مینیجر کے ساتھ محفوظ رہیں</translation>
 <translation id="4019629340646866719">‏ChromiumOS کو اضافی <ph name="BEGIN_LINK_CROS_OSS" />اوپن سورس سافٹ ویئر<ph name="END_LINK_CROS_OSS" /> کے ذریعے ممکن بنایا گیا ہے، جیسے کہ <ph name="BEGIN_LINK_LINUX_OSS" />Linux ڈیولپمنٹ انوائرنمنٹ<ph name="END_LINK_LINUX_OSS" />۔</translation>
 <translation id="4022972681110646219">اسکرین پر موجود مواد کا ترجمہ کریں</translation>
@@ -309,6 +309,7 @@
 <translation id="4135244987012252068">‏اپنے براؤزر کو نئی شکل دینے کے لیے Chromium کو حسب ضرورت بنائیں</translation>
 <translation id="4147856324248078748">‏اپنے Chromium کو حسب ضرورت بنائیں</translation>
 <translation id="4148957013307229264">انسٹال جاری…</translation>
+<translation id="4197500750628721662">‏محفوظ رہنے کے لیے Chromium کو اپ ڈیٹ کریں</translation>
 <translation id="419998258129752635">‏<ph name="PAGE_TITLE" /> - نیٹ ورک سائن ان - Chromium</translation>
 <translation id="4208652172235621272">‏‫<ph name="EXISTING_USER" /> پہلے سے ہی سائن ان ہے۔ اپنی براؤزنگ کو الگ رکھنے کے لیے، اپنی پروفائل میں Chromium میں بطور <ph name="USER_EMAIL_ADDRESS" /> سائن ان کریں۔ آپ کو اپنے تمام آلات پر اپنی پڑھنے کی فہرست اور مزید چیزیں بھی مل جائیں گی۔</translation>
 <translation id="421369550622382712">‏Chromium کیلئے زبردست ایپس، گیمز، ایکسٹینشنز اور تھیمز دریافت کریں۔</translation>
@@ -440,10 +441,12 @@
 <translation id="5596063723521813107">{COUNT,plural, =1{‏آپ کے منتظم کا مطالبہ ہے کہ آپ اپ ڈیٹ کو لاگو کرنے کیلئے Chromium کو بند کر کے دوبارہ چلائیں۔ آپ کی پوشیدگی ونڈو دوبارہ نہیں کھلے گی۔}other{‏آپ کے منتظم کا مطالبہ ہے کہ آپ اپ ڈیٹ کو لاگو کرنے کیلئے Chromium کو بند کر کے دوبارہ چلائیں۔ آپ کی # الگ تھلگ ونڈوز دوبارہ نہیں کھلیں گی۔}}</translation>
 <translation id="5596627076506792578">مزید اختیارات</translation>
 <translation id="5605834417512968703">‏تصاویر کا استعمال کر کے تلاش کے ساتھ تلاش کرنے کے لیے کچھ بھی منتخب کریں یا تصاویر کا استعمال کر کے تلاش سے باہر نکلنے کے لیے Escape کو دبائیں</translation>
+<translation id="5614149501995591823">‏ایک <ph name="IMPORTANT_UPDATE" /> تیار ہے۔ آپ ابھی بند کر کے دوبارہ چلا سکتے ہیں یا Chromium کو اگلی بار اپ ڈیٹ کرنے کے لیے سیٹ کر سکتے ہیں جب آپ کی اسکرین آن رہے اور <ph name="IDLE_DURATION" /> کے لیے غیر استعمال شدہ رہے۔</translation>
 <translation id="5618818588972826921">‏تصاویر کا استعمال کر کے تلاش کے ساتھ تلاش کرنے کیلئے کوئی بھی ٹیکسٹ یا تصویر منتخب کریں یا تصاویر کا استعمال کر کے تلاش سے باہر نکلنے کیلئے Escape کو دبائیں</translation>
 <translation id="5623402015214259806">{0,plural, =0{‏Chromium کا اپ ڈیٹ دستیاب ہے}=1{‏Chromium کا اپ ڈیٹ دستیاب ہے}other{‏Chromium کا اپ ڈیٹ # دن سے دستیاب ہے}}</translation>
 <translation id="5643865575100044307">‏جب آپ Chromium کو بند کرتے ہیں تو ہمیشہ اپنے آلے سے سائٹ کا ڈیٹا حذف کریں</translation>
 <translation id="5653831366781983928">‏براہ کرم ابھی Chromium کو ری اسٹارٹ کریں</translation>
+<translation id="565409517765894456">‏مستقبل کے Chromium اپ ڈیٹس حاصل کرنے کے لیے، آپ کو Windows 10 ورژن 1809 یا اس کے بعد کے ورژن کی ضرورت ہوگی۔ یہ کمپیوٹر Windows 10 کا پرانا ورژن استعمال کر رہا ہے۔</translation>
 <translation id="5690427481109656848">Google LLC</translation>
 <translation id="5698481217667032250">‏Chromium کو اس زبان میں ڈسپلے کریں</translation>
 <translation id="569897634095159764">انٹرنیٹ سے منسلک ہونے سے قاصر۔ پراکسی سرور کیلئے تصدیق درکار ہے۔</translation>
@@ -461,6 +464,7 @@
 <translation id="5889361821821684993">‏Chromium باقاعدگی سے یہ یقینی بنانے کے لیے چیک کرتا ہے کہ آپ کے براؤزر میں سب سے محفوظ ترتیبات موجود ہیں۔ اگر کسی چیز کو آپ کے جائزے کی ضرورت ہے تو ہم آپ کو مطلع کریں گے۔</translation>
 <translation id="5895138241574237353">دوبارہ شروع کریں</translation>
 <translation id="5896077214220653386">‏‫Chromium میں Gemini Enterprise</translation>
+<translation id="5900507321340749588">‏فراڈ کا پتہ لگانے جیسی خصوصیات کو تقویت دینے کے لیے، Chromium ایسے AI ماڈلز کا استعمال کر سکتا ہے جو براہ راست آپ کے آلے پر چلتے ہیں۔ اس کے آف ہونے پر، ہو سکتا ہے یہ خصوصیات کام نہ کریں۔ <ph name="BEGIN_LINK" />آلہ پر AI کے بارے میں مزید جانیں<ph name="END_LINK" /></translation>
 <translation id="5903106910045431592"><ph name="PAGE_TITLE" /> - نیٹ ورک سائن ان</translation>
 <translation id="5924017743176219022">انٹرنیٹ سے منسلک کیا جا رہا ہے…</translation>
 <translation id="5941711191222866238">چھوٹا کریں</translation>
@@ -489,11 +493,13 @@
 <translation id="6165508094623778733">مزید جانیں</translation>
 <translation id="6173308241973263798">‏اپنے اکاؤنٹ میں Chromium کا ڈیٹا صاف کریں</translation>
 <translation id="6174920971222007286">‏یہ فائل خطرناک ہو سکتی ہے<ph name="LINE_BREAK" />اگر آپ پاس ورڈ فراہم کرتے ہیں تو Chromium آپ کے لیے اس ڈاؤن لوڈ کو چیک کر سکتا ہے۔ فائل کے بارے میں معلومات Google محفوظ براؤزنگ کو بھیجی جاتی ہے، لیکن فائل کا مواد اور پاس ورڈ آپ کے آلے پر رہتا ہے۔</translation>
+<translation id="6177442314419606057">‏Chrome میں تلاش کریں</translation>
 <translation id="6182736845697986886">اپ ڈیٹ سرور کی اندرونی خرابی کی وجہ سے انسٹالیشن ناکام ہو گئی۔</translation>
 <translation id="6183079672144801177">‏یقینی بنائیں کہ آپ اپنے <ph name="TARGET_DEVICE_NAME" /> پر Chromium میں سائن ان ہیں اور پھر دوبارہ بھیج کر دیکھیں۔</translation>
 <translation id="6192070012454216182">‏‫Chromium کے چھوٹا کیے جانے پر بھی کہیں سے بھی تلاش کریں اور سوالات پوچھیں۔ ‫Chromium کو پس منظر میں چلنے کی اجازت دیتا ہے۔</translation>
 <translation id="6212496753309875659">‏اس کمپیوٹر پر Chromium کا ایک مزید حالیہ ورژن پہلے سے ہے۔ اگر سافٹ ویئر کام نہیں کر رہا ہے تو براہ کرم Chromium کو ان انسٹال کریں اور دوبارہ کوشش کریں۔</translation>
 <translation id="6219195342503754812">{0,plural, =0{‏ابھی Chromium دوبارہ لانچ ہوگا}=1{‏1 سیکنڈ میں Chromium دوبارہ لانچ ہوگا}other{‏# سیکنڈ میں Chromium دوبارہ لانچ ہوگا}}</translation>
+<translation id="6232046770428574552">‏آپ کی اسکرین کے غیر استعمال شدہ ہونے پر Chromium اپ ڈیٹ ہو جائے گا</translation>
 <translation id="6241367896540709610">‏Chromium کو فائلز ڈاؤن لوڈ کرنے کیلئے اسٹوریج تک رسائی کی اجازت درکار ہے</translation>
 <translation id="6245734527075554892">‏Chromium میں اسٹور کردہ غیر محفوظ سائٹس کی فہرست کے URLs چیک کرتا ہے</translation>
 <translation id="6248213926982192922">‏Chromium کو ڈیفالٹ براؤزر بنائیں</translation>
@@ -558,10 +564,12 @@
 <translation id="6729124504294600478">‏ذاتی نوعیت سازی اور دیگر خصوصیات حاصل کرنے کے لیے، ویب اور ایپ سرگرمی اور لنک کردہ Google سروسز میں Chromium شامل کریں</translation>
 <translation id="6734291798041940871">‏Chromium پہلے سے آپ کے کمپیوٹر پر سبھی صارفین کیلئے انسٹال ہے۔</translation>
 <translation id="6742093177587589736">‏اپنے تمام آلات پر اپنے بُک مارکس اور مزید حاصل کرنے کے لیے، Chromium میں سائن ان کریں۔ آپ کے سائن ان کرنے کے بعد یہ بُک مارک آپ کے Google اکاؤنٹ میں محفوظ ہو جائے گا۔</translation>
+<translation id="674891594898436429">اس ٹیب میں فعال تلاش کو برخاست کریں</translation>
 <translation id="6751374565094704799">‏‫Chromium کے V8 انجن کے ساتھ سائٹس کو تیز رفتار بناتا ہے لیکن Chromium کو حملوں کے خلاف قدرے کم مزاحم بناتا ہے۔ یہ ترتیب آن ہے۔</translation>
 <translation id="6754665438209053659">{count,plural, =1{‏آپ کا کچھ Chromium ڈیٹا ابھی تک آپ کے Google اکاؤنٹ میں محفوظ نہیں ہوا ہے۔ سائن آؤٹ کرنے سے پہلے چند منٹ انتظار کرنے کی کوشش کریں۔ اگر آپ ابھی سائن آؤٹ کرتے ہیں تو یہ ڈیٹا (1 آئٹم) حذف ہو جائے گا۔}other{‏آپ کا کچھ Chromium ڈیٹا ابھی تک آپ کے Google اکاؤنٹ میں محفوظ نہیں ہوا ہے۔ سائن آؤٹ کرنے سے پہلے چند منٹ انتظار کرنے کی کوشش کریں۔ اگر آپ ابھی سائن آؤٹ کرتے ہیں تو یہ ڈیٹا ({count} آئٹمز) حذف ہو جائے گا۔}}</translation>
 <translation id="67706546131546258">‏Chromium اس فائل کو اسکین کرنے کی تجویز کرتا ہے کیونکہ یہ خطرناک ہو سکتی ہے۔</translation>
 <translation id="6779406956731413166">‏ChromeOS اضافی <ph name="BEGIN_LINK_CROS_OSS" />اوپن سورس سافٹ ویئر<ph name="END_LINK_CROS_OSS" /> کے ذریعے ممکن ہو پایا ہے۔</translation>
+<translation id="6804256634866838775">فعال تلاش کو برخاست کریں</translation>
 <translation id="6831043979455480757">ترجمہ کریں</translation>
 <translation id="6847869444787758381">‏Chromium آپ کو بتاتا ہے کہ آیا آپ کے پاس ورڈز کے ساتھ کبھی چھیڑ چھاڑ کی گئی ہے</translation>
 <translation id="684888714667046800">انٹرنیٹ سے منسلک ہونے سے قاصر ہے۔ اگر آپ فائر وال استعمال کرتے ہیں، تو براہ کرم یقینی بنائیں کہ <ph name="PRODUCT_EXE_NAME" /> ااجازت یافتہ کی فہرست میں ہے۔</translation>
@@ -611,6 +619,7 @@
 <translation id="7204669035546236137">‏‫Chromium میں Gemini کے ساتھ، آپ جہاں ہیں وہیں سے کچھ بھی پوچھیں</translation>
 <translation id="7213008767289637091">‏کسی بھی وقت تیزی سے پہنچنے کے لیے Chromium کو اپنے ڈاک میں رکھیں</translation>
 <translation id="7213407614656404070">‏جب بھی آپ پیغامات، دستاویزات اور دیگر ایپس میں لنکس پر کلک کرتے وقت Chromium استعمال کریں</translation>
+<translation id="7213435258745128111">‏‫Chromium میں Google تلاش</translation>
 <translation id="7216228761061470870">‏جب آپ ڈیسک ٹاپ پر تصاویر کا استعمال کر کے تلاش کا استعمال کرتے ہیں، تو صفحہ کا عنوان، URL اور مواد بشمول PDFs سرور کو بھیجے جاتے ہیں</translation>
 <translation id="7223968959479464213">‏ٹاسک مینیجر - Chromium</translation>
 <translation id="7226331818892775989">‏‫Chromium سے باہر کے مواد کے بارے میں پوچھیں، جیسے دیگر ایپس یا فائلز</translation>
@@ -748,7 +757,6 @@ Chromium آپ کی ترتیبات کو بازیافت کرنے سے قاصر ہ�
 <translation id="8438543370129609977">‏جب آپ تصاویر کا استعمال کر کے تلاش کا استعمال کرتے ہیں، تو صفحہ کا عنوان، URL اور مواد بشمول PDFs سرور کو بھیجے جاتے ہیں۔ <ph name="LEARN_MORE" /></translation>
 <translation id="8447525028100794994">‏‫Chromium میں تصاویر کا استعمال کر کے تلاش کے ساتھ تلاش کرنے کے بارے میں مزید جانیں</translation>
 <translation id="8453117565092476964">‏انسٹالر آرکائیو خراب یا غلط ہے۔ براہ کرم Chromium کو دوبارہ ڈاؤن لوڈ کریں۔</translation>
-<translation id="8458614432758743027">‏Chromium کے لیے Windows 10 یا اس کے بعد کا ورژن درکار ہے۔</translation>
 <translation id="8463672209299734063">‏اختیاری: Google کو ڈائیگناسٹک اور استعمال کا ڈیٹا خودکار طور پر بھیج کر ChromiumOS کی خصوصیات اور کارکردگی کو بہتر بنانے میں مدد کریں۔</translation>
 <translation id="8471947159125090285">‏اپنے Google اکاؤنٹ میں Chromium ڈیٹا کا استعمال کرنے اور اسے محفوظ کرنے کیلئے، توثیق کریں کہ یہ آپ ہی ہیں</translation>
 <translation id="8482493977473846331">‏‫Chromium میں سائن ان کرنے کے لیے پرامپٹس دکھاتا ہے</translation>
@@ -763,7 +771,6 @@ Chromium آپ کی ترتیبات کو بازیافت کرنے سے قاصر ہ�
 <translation id="856656450041460113">زبان کی فہرست تلاش کریں</translation>
 <translation id="8576826849825683917">‏متعدد تنظیمیں Chromium کا نظم کرتی ہیں</translation>
 <translation id="8586442755830160949">‏کاپی رائٹ ‎<ph name="YEAR" /> The Chromium Authors۔ جملہ حقوق محفوظ۔</translation>
-<translation id="8590782867495422699">‏‫Google تلاش AI وضع کو دوبارہ کھولیں</translation>
 <translation id="8619360774459241877">‏Chromium شروع ہو رہا ہے…</translation>
 <translation id="8624541899164515475">ترتیبات، نئے ٹیب میں کھلتی ہیں۔</translation>
 <translation id="8648201657708811153">‏Google Chrome for Testing کو آپ کا ڈیفالٹ براؤزر نہیں بنایا جا سکتا۔</translation>
@@ -786,6 +793,7 @@ Chromium آپ کی ترتیبات کو بازیافت کرنے سے قاصر ہ�
 <translation id="8876044221123442390">‏‫Chromium پروفائل شامل کریں</translation>
 <translation id="8890569919834781711">‏سائن ان میں ایک خرابی کی وجہ سے ChromiumOS آپ کے Google اکاؤنٹ میں Chromium ڈیٹا کو محفوظ نہیں کر سکا</translation>
 <translation id="8891709362986793894">‏آپ کی تنظیم چاہتی ہے کہ آپ Chromium میں سائن ان کریں</translation>
+<translation id="8906384069222226849">‏‫Chromium کے لیے Windows 10 ورژن 1809 یا اس سے اعلیٰ درکار ہے۔</translation>
 <translation id="8907580949721785412">‏Chromium پاس ورڈز دکھانے کی کوشش کر رہا ہے۔ اس کی اجازت دینے کیلئے اپنا Windows کا پاس ورڈ ٹائپ کریں۔</translation>
 <translation id="8932992523185907506">‏‫Chromium اب آپ کا ڈیفالٹ براؤزر نہیں ہے۔ ‫Chromium کو ڈیفالٹ براؤزر بنائیں؟</translation>
 <translation id="8941642502866065432">‏Chromium اپ ڈیٹ نہیں ہو سکتا</translation>
@@ -814,7 +822,6 @@ Chromium آپ کی ترتیبات کو بازیافت کرنے سے قاصر ہ�
 <translation id="9056398481763999048">‏اپنے فون پر Chromium ایپ کے ساتھ Google کے بہترین AI ٹولز کا استعمال کریں</translation>
 <translation id="9057625473949801035">‏‫<ph name="DEVICE" /> سے اپنے پاس ورڈز وغیرہ حاصل کرنے کے لیے، Chromium میں سائن ان کریں</translation>
 <translation id="9062666675513499497">‏دیگر Google سروسز میں سائن ان کرتے وقت Chromium میں سائن ان کریں</translation>
-<translation id="9074041031320636790">‏کامیاب! اب آپ Google تلاش AI وضع کے ساتھ براؤز کرتے وقت آسانی سے سوالات پوچھ سکتے ہیں</translation>
 <translation id="9078733879136747090">‏Chromium خودکار طور پر بند ہو گیا</translation>
 <translation id="9089354809943900324">‏Chromium پرانا ہے</translation>
 <translation id="9093206154853821181">{0,plural, =1{‏ایک گھنٹے میں Chromium دوبارہ لانچ ہوگا}other{‏# گھنٹے میں Chromium دوبارہ لانچ ہوگا}}</translation>
@@ -822,6 +829,7 @@ Chromium آپ کی ترتیبات کو بازیافت کرنے سے قاصر ہ�
 <translation id="9106612006984859720">‏مستقبل کے Chromium اپ ڈیٹس حاصل کرنے کے لیے، آپ کو Windows 10 یا اس کے بعد کے ورژن کی ضرورت ہوگی۔ یہ کمپیوٹر Windows 8.1 استعمال کر رہا ہے۔</translation>
 <translation id="91086099826398415">‏لنک کو نئے Chromium &amp;ٹیب میں کھولیں</translation>
 <translation id="911206726377975832">نیز آپ کا براؤزنگ ڈیٹا حذف کریں؟</translation>
+<translation id="9118146721060781133">ٹول بار پر موجود "سیاق و سباق سے متعلق ٹاسکس" بٹن اب ایک نئے آئیکن کے ساتھ دستیاب ہے۔ سیاق و سباق سے متعلق ٹاسکس کے ذریعے براؤزنگ کے دوران سوالات پوچھنے کے لیے اس پر کلک کریں۔</translation>
 <translation id="9134482777260927479">ہوم ورک میں مدد</translation>
 <translation id="9148058034647219655">خارج ہوں</translation>
 <translation id="9155105544013854680">‏جہاں آپ نے چھوڑا تھا وہیں سے جاری رکھیں: جب بھی آپ ری سٹارٹ کریں گے Chromium آپ کے ٹیبز کو بحال کر سکتا ہے۔ اسے آن کرنے کے لیے، اس پر جائیں</translation>

@@ -43,6 +43,8 @@ import org.chromium.components.browser_ui.widget.MenuOrKeyboardActionController;
 import org.chromium.content_public.browser.ContentFeatureMap;
 import org.chromium.device.gamepad.GamepadList;
 import org.chromium.ui.accessibility.AccessibilityState;
+import org.chromium.ui.base.DeviceFormFactor;
+import org.chromium.ui.base.DeviceInput;
 import org.chromium.ui.util.KeyEventUtils;
 
 import java.lang.annotation.Retention;
@@ -471,7 +473,6 @@ public class KeyboardShortcuts {
                 R.string.keyboard_shortcut_reload_page,
                 R.string.keyboard_shortcut_tab_group_header,
                 new KeyCombo[] {
-                    new KeyCombo(KeyEvent.KEYCODE_F5, KeyEvent.META_SHIFT_ON),
                     new KeyCombo(KeyEvent.KEYCODE_F5, NO_MODIFIER),
                     new KeyCombo(KeyEvent.KEYCODE_REFRESH, NO_MODIFIER)
                 });
@@ -482,6 +483,7 @@ public class KeyboardShortcuts {
                 R.string.keyboard_shortcut_tab_group_header,
                 new KeyCombo[] {
                     new KeyCombo(KeyEvent.KEYCODE_F5, KeyEvent.META_CTRL_ON),
+                    new KeyCombo(KeyEvent.KEYCODE_F5, KeyEvent.META_SHIFT_ON),
                     new KeyCombo(KeyEvent.KEYCODE_REFRESH, KeyEvent.META_CTRL_ON),
                     new KeyCombo(KeyEvent.KEYCODE_REFRESH, KeyEvent.META_SHIFT_ON)
                 });
@@ -657,7 +659,12 @@ public class KeyboardShortcuts {
                 new KeyCombo(
                         KeyEvent.KEYCODE_DEL, (KeyEvent.META_CTRL_ON | KeyEvent.META_SHIFT_ON)),
                 R.string.keyboard_shortcut_clear_browsing_data,
-                R.string.keyboard_shortcut_chrome_feature_group_header);
+                R.string.keyboard_shortcut_chrome_feature_group_header,
+                new KeyCombo[] {
+                    new KeyCombo(
+                            KeyEvent.KEYCODE_FORWARD_DEL,
+                            (KeyEvent.META_CTRL_ON | KeyEvent.META_SHIFT_ON))
+                });
 
         // Top controls.
         new KeyboardShortcutDefinition(
@@ -1142,6 +1149,7 @@ public class KeyboardShortcuts {
                 semanticMeaning,
                 KeyboardShortcuts.KeyboardShortcutsSemanticMeaning.MAX_VALUE + 1);
 
+        // LINT.IfChange(KeyboardShortcutsOnKeyDown)
         switch (semanticMeaning) {
             case KeyboardShortcutsSemanticMeaning.OPEN_RECENTLY_CLOSED_TAB:
                 menuOrKeyboardActionController.onMenuOrKeyboardAction(
@@ -1359,20 +1367,22 @@ public class KeyboardShortcuts {
                             R.id.toggle_tab_strip_multiselect, /* fromMenu= */ false);
             }
         }
+        // LINT.ThenChange(//chrome/android/java/src/org/chromium/chrome/browser/shortcuts/BrowserCommandDelegate.java:BrowserCommandDelegateCommands)
 
         return false;
     }
 
     /**
      * Returns the localized keyboard shortcut text (e.g., "Ctrl+T") for the given menu item ID, or
-     * {@code null} if keyboard shortcut hints are disabled or the menu item has no associated
-     * keyboard shortcut.
+     * {@code null} if keyboard shortcut hints should not be shown or the menu item has no
+     * associated keyboard shortcut.
      *
+     * @param context The {@link Context} of the window displaying the menu.
      * @param menuItemId The {@code R.id.*} resource ID of the menu item.
      * @return The formatted shortcut text, or {@code null}.
      */
-    public static @Nullable String getShortcutText(@IdRes int menuItemId) {
-        if (!ChromeFeatureList.sAndroidKeyboardShortcutHints.isEnabled()) {
+    public static @Nullable String getShortcutText(Context context, @IdRes int menuItemId) {
+        if (!shouldShowShortcutHints(context)) {
             return null;
         }
 
@@ -1446,6 +1456,12 @@ public class KeyboardShortcuts {
 
         String shortcutText = KeyboardShortcutsJni.get().getShortcutTextForCommandId(commandId);
         return shortcutText.isEmpty() ? null : shortcutText;
+    }
+
+    private static boolean shouldShowShortcutHints(Context context) {
+        return ChromeFeatureList.sAndroidKeyboardShortcutHints.isEnabled()
+                && DeviceInput.supportsAlphabeticKeyboard()
+                && DeviceFormFactor.isNonMultiDisplayContextOnTablet(context);
     }
 
     @CalledByNative

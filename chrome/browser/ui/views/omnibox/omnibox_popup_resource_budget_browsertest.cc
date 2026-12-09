@@ -11,18 +11,26 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string_view>
 #include <tuple>
 #include <vector>
 
+#include "base/auto_reset.h"
 #include "base/callback_list.h"
+#include "base/command_line.h"
+#include "base/containers/span.h"
+#include "base/feature_list.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/logging.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/process/process.h"
 #include "base/process/process_handle.h"
+#include "base/run_loop.h"
+#include "base/task/single_thread_task_runner.h"
 #include "base/test/bind.h"
 #include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
@@ -32,18 +40,23 @@
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
 #include "chrome/browser/ui/omnibox/omnibox_next_features.h"
+#include "chrome/browser/ui/omnibox/omnibox_popup_state_manager.h"
 #include "chrome/browser/ui/omnibox/omnibox_popup_view.h"
+#include "chrome/browser/ui/omnibox/omnibox_popup_webui_creation.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/location_bar/location_bar_view.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_aim_presenter.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_presenter_base.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_webui_base_content.h"
 #include "chrome/browser/ui/views/toolbar/toolbar_view.h"
+#include "chrome/browser/ui/webui/top_chrome/top_chrome_webui_user_profile.h"
 #include "chrome/common/chrome_features.h"
 #include "chrome/common/webui_url_constants.h"
 #include "chrome/test/base/in_process_browser_test.h"
+#include "chrome/test/base/test_switches.h"
 #include "components/keyed_service/content/browser_context_dependency_manager.h"
 #include "components/omnibox/browser/mock_aim_eligibility_service.h"
+#include "components/omnibox/common/omnibox_features.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/render_process_host.h"
 #include "content/public/browser/web_contents.h"
@@ -53,6 +66,7 @@
 #include "services/resource_coordinator/public/cpp/memory_instrumentation/global_memory_dump.h"
 #include "services/resource_coordinator/public/cpp/memory_instrumentation/memory_instrumentation.h"
 #include "testing/gmock/include/gmock/gmock.h"
+#include "ui/compositor/compositor.h"
 #include "ui/views/widget/widget.h"
 
 namespace {
@@ -90,11 +104,14 @@ bool IsOmniboxPopup(content::WebContents* contents) {
   return contents->GetVisibleURL().host() == chrome::kChromeUIOmniboxPopupHost;
 }
 
-// Counts popup resources owned by `profile`, across all browser windows.
+// Counts popup resources for `profile`, across all browser windows. With
+// kTopChromeWebUISharedRenderer, the popups are in TopChromeWebUIProfile, so
+// they are counted by their user profile.
 PopupResources CountPopupResources(Profile* profile) {
   PopupResources resources;
   for (content::WebContents* contents : content::GetAllWebContents()) {
-    if (contents->GetBrowserContext() != profile || !IsOmniboxPopup(contents)) {
+    if (webui::GetUserProfile(contents) != profile ||
+        !IsOmniboxPopup(contents)) {
       continue;
     }
     resources.web_contents.push_back(contents);
@@ -202,12 +219,28 @@ std::vector<OmniboxPopupPresenterBase*> GetPopupPresenters(Profile* profile) {
 // (`omnibox::kOmniboxWebUIPopupDeferCreation` and
 // `omnibox::kOmniboxAimPopupDeferCreation`, on by default on ChromeOS) create
 // it after the window's first presented frame, and the budget is the state
-// after that.
+// after that. With `omnibox::kOmniboxWebUIPopupShareAcrossWindows`, a window
+// skips creating a popup of a kind that another window has, so it waits until
+// one presenter of each kind has its content.
 void WaitForPopupContentsToBeCreated(Profile* profile) {
+  const bool shared = base::FeatureList::IsEnabled(
+      omnibox::kOmniboxWebUIPopupShareAcrossWindows);
   EXPECT_TRUE(base::test::RunUntil([&]() {
-    return std::ranges::all_of(
-        GetPopupPresenters(profile),
-        [](OmniboxPopupPresenterBase* p) { return !!p->GetWebUIContent(); });
+    std::vector<OmniboxPopupPresenterBase*> presenters =
+        GetPopupPresenters(profile);
+    auto kind_has_content = [&](const OmniboxPopupPresenterBase* presenter) {
+      return std::ranges::any_of(presenters,
+                                 [&](const OmniboxPopupPresenterBase* other) {
+                                   return other->GetSharedPopupKind() ==
+                                              presenter->GetSharedPopupKind() &&
+                                          other->GetWebUIContent();
+                                 });
+    };
+    return std::ranges::all_of(presenters,
+                               [&](const OmniboxPopupPresenterBase* presenter) {
+                                 return presenter->GetWebUIContent() ||
+                                        (shared && kind_has_content(presenter));
+                               });
   }));
 }
 
@@ -219,6 +252,24 @@ void WaitForPopupsToLoad(Profile* profile) {
   }
 }
 
+void ExpectPopupLoadsOnlyApp(
+    content::WebContents* contents,
+    std::string_view expected_app,
+    base::span<const std::string_view> forbidden_apps) {
+  ASSERT_TRUE(content::WaitForLoadStop(contents));
+  EXPECT_EQ(true, content::EvalJs(
+                      contents, content::JsReplace(
+                                    "customElements.whenDefined($1).then(() => "
+                                    "!!document.querySelector($1).shadowRoot)",
+                                    expected_app)));
+  for (std::string_view forbidden_app : forbidden_apps) {
+    EXPECT_EQ(false, content::EvalJs(contents, content::JsReplace(
+                                                   "!!customElements.get($1)",
+                                                   forbidden_app)))
+        << forbidden_app << " should not be registered in " << expected_app;
+  }
+}
+
 }  // namespace
 
 // Parameterized on whether the full WebUI omnibox popup replaces the classic
@@ -227,8 +278,16 @@ class OmniboxPopupResourceBudgetBrowserTest
     : public InProcessBrowserTest,
       public testing::WithParamInterface<bool> {
  public:
-  explicit OmniboxPopupResourceBudgetBrowserTest(bool aim_eligible = true)
+  // With `measure_production`, measures the popups that production creates
+  // for each window, rather than the on-demand creation that
+  // `InProcessBrowserTest` sets up.
+  explicit OmniboxPopupResourceBudgetBrowserTest(bool aim_eligible = true,
+                                                 bool measure_production = true)
       : aim_eligible_(aim_eligible) {
+    if (measure_production) {
+      create_popup_webui_on_demand_.emplace(
+          omnibox::SetCreatePopupWebUIOnDemandForTesting(false));
+    }
     std::vector<base::test::FeatureRef> enabled = {
         omnibox::internal::kWebUIOmniboxPopup,
         omnibox::internal::kWebUIOmniboxAimPopup};
@@ -258,16 +317,24 @@ class OmniboxPopupResourceBudgetBrowserTest
   }
 
   // Waits for `profile`'s popups to load, logs them and checks the budgets.
+  void CheckProfileBudget(std::string_view label,
+                          Profile* profile,
+                          size_t windows,
+                          size_t max_web_contents) {
+    WaitForPopupsToLoad(profile);
+    PopupResources resources = CountPopupResources(profile);
+    LogPopupResources(label, windows, resources);
+    EXPECT_LE(resources.web_contents.size(), max_web_contents);
+    EXPECT_LE(resources.hidden_widgets, kMaxHiddenPopupWidgets);
+    EXPECT_LE(resources.processes.size(), kPopupRenderProcessesPerProfile);
+  }
+
   void CheckBudget(std::string_view label,
                    Profile* profile,
                    size_t windows,
                    size_t web_contents_per_window) {
-    WaitForPopupsToLoad(profile);
-    PopupResources resources = CountPopupResources(profile);
-    LogPopupResources(label, windows, resources);
-    EXPECT_LE(resources.web_contents.size(), windows * web_contents_per_window);
-    EXPECT_LE(resources.hidden_widgets, kMaxHiddenPopupWidgets);
-    EXPECT_LE(resources.processes.size(), kPopupRenderProcessesPerProfile);
+    CheckProfileBudget(label, profile, windows,
+                       windows * web_contents_per_window);
   }
 
  private:
@@ -302,6 +369,7 @@ class OmniboxPopupResourceBudgetBrowserTest
   base::RepeatingClosureList eligibility_changed_callbacks_;
   base::test::ScopedFeatureList feature_list_;
   base::CallbackListSubscription create_services_subscription_;
+  std::optional<base::AutoReset<bool>> create_popup_webui_on_demand_;
 };
 
 INSTANTIATE_TEST_SUITE_P(All,
@@ -356,14 +424,42 @@ IN_PROC_BROWSER_TEST_P(OmniboxPopupResourceBudgetBrowserTest,
                                        ->presenter()
                                        ->GetWebUIContent()
                                        ->GetWrappedWebContents();
-  ASSERT_TRUE(content::WaitForLoadStop(contents));
+  ExpectPopupLoadsOnlyApp(contents, "omnibox-popup-app",
+                          {"omnibox-aim-app", "omnibox-full-app"});
+}
 
-  EXPECT_EQ(true, content::EvalJs(contents, R"(
-      customElements.whenDefined('omnibox-popup-app').then(
-          () => !!document.querySelector('omnibox-popup-app').shadowRoot))"));
-  EXPECT_EQ(false, content::EvalJs(contents,
-                                   "!!customElements.get('omnibox-aim-app') || "
-                                   "!!customElements.get('omnibox-full-app')"));
+// The full popup is preloaded for every browser window, so its entry point
+// must register its app without pulling in the classic and AI Mode popup apps,
+// which it never renders.
+IN_PROC_BROWSER_TEST_P(OmniboxPopupResourceBudgetBrowserTest,
+                       FullPopupLoadsOnlyFullApp) {
+  if (!IsFullWebUI()) {
+    GTEST_SKIP() << "Only the full popup loads omnibox_popup_full.html.";
+  }
+  LocationBarView* location_bar = GetLocationBarView(browser());
+  ASSERT_TRUE(location_bar);
+  WaitForPopupContentsToBeCreated(browser()->GetProfile());
+  content::WebContents* contents = location_bar->GetOmniboxPopupView()
+                                       ->presenter()
+                                       ->GetWebUIContent()
+                                       ->GetWrappedWebContents();
+  ExpectPopupLoadsOnlyApp(contents, "omnibox-full-app",
+                          {"omnibox-popup-app", "omnibox-aim-app"});
+}
+
+// The AIM popup is preloaded for every browser window, so its entry point
+// must register its app without pulling in the classic and full popup apps,
+// which it never renders.
+IN_PROC_BROWSER_TEST_P(OmniboxPopupResourceBudgetBrowserTest,
+                       AimPopupLoadsOnlyAimApp) {
+  LocationBarView* location_bar = GetLocationBarView(browser());
+  ASSERT_TRUE(location_bar);
+  WaitForPopupContentsToBeCreated(browser()->GetProfile());
+  content::WebContents* contents = location_bar->GetOmniboxPopupAimPresenter()
+                                       ->GetWebUIContent()
+                                       ->GetWrappedWebContents();
+  ExpectPopupLoadsOnlyApp(contents, "omnibox-aim-app",
+                          {"omnibox-popup-app", "omnibox-full-app"});
 }
 
 // Each popup must load its WebUI once; a WebContents that is created and then
@@ -419,4 +515,128 @@ IN_PROC_BROWSER_TEST_P(OmniboxPopupResourceBudgetAimIneligibleBrowserTest,
   EXPECT_TRUE(location_bar->GetOmniboxPopupAimPresenter());
   CheckBudget("aim_eligible_later", browser()->GetProfile(), 1,
               kPopupWebContentsPerWindow);
+}
+
+// Browser tests create the hidden popups only when they are needed (see
+// `omnibox::ShouldCreatePopupWebUIOnDemand()`, which `InProcessBrowserTest`
+// turns on). Creating them for every window made browser tests much slower
+// and caused shard timeouts (crbug.com/542347163). Fails if a change makes the
+// popups load at startup in browser tests again.
+//
+// Only the classic popup: the full popup's presenter still creates its content
+// eagerly.
+class OmniboxPopupResourceBudgetInBrowserTestsTest
+    : public OmniboxPopupResourceBudgetBrowserTest {
+ public:
+  // Keeps the browser test default.
+  OmniboxPopupResourceBudgetInBrowserTestsTest()
+      : OmniboxPopupResourceBudgetBrowserTest(/*aim_eligible=*/true,
+                                              /*measure_production=*/false) {}
+
+ protected:
+  // Paints `browser`'s window and waits until it presents a frame, after which
+  // a deferred popup would create its content.
+  [[nodiscard]] bool PaintAndWaitForPresentation(
+      BrowserWindowInterface* browser) {
+    views::Widget* widget =
+        BrowserView::GetBrowserViewForBrowser(browser)->GetWidget();
+    base::test::TestFuture<void> presented;
+    widget->GetCompositor()->RequestSuccessfulPresentationTimeForNextFrame(
+        base::IgnoreArgs<const viz::FrameTimingDetails&>(
+            presented.GetCallback()));
+    widget->GetRootView()->SchedulePaint();
+    if (!presented.Wait()) {
+      return false;
+    }
+    // Run the tasks posted so far, such as a deferred popup's creation task.
+    base::RunLoop run_loop;
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, run_loop.QuitClosure());
+    run_loop.Run();
+    return true;
+  }
+};
+
+INSTANTIATE_TEST_SUITE_P(All,
+                         OmniboxPopupResourceBudgetInBrowserTestsTest,
+                         testing::Values(false),
+                         [](const testing::TestParamInfo<bool>& info) {
+                           return "Classic";
+                         });
+
+IN_PROC_BROWSER_TEST_P(OmniboxPopupResourceBudgetInBrowserTestsTest,
+                       NoPopupWebContentsAtStartup) {
+  if (base::CommandLine::ForCurrentProcess()->HasSwitch(
+          switches::kDisableOmniboxPopupOnDemandCreation)) {
+    GTEST_SKIP() << "On-demand creation is turned off by --"
+                 << switches::kDisableOmniboxPopupOnDemandCreation;
+  }
+  Profile* profile = browser()->GetProfile();
+  ASSERT_TRUE(PaintAndWaitForPresentation(browser()));
+  for (size_t i = 0; i < kExtraWindows; ++i) {
+    ASSERT_TRUE(PaintAndWaitForPresentation(CreateBrowser(profile)));
+  }
+  PopupResources resources = CountPopupResources(profile);
+  LogPopupResources("browser_tests_startup", 1 + kExtraWindows, resources);
+  EXPECT_EQ(resources.web_contents.size(), 0u);
+  EXPECT_EQ(resources.widgets, 0u);
+
+  // The popups still create their content when it is needed.
+  LocationBarView* location_bar = GetLocationBarView(browser());
+  ASSERT_TRUE(location_bar);
+  OmniboxPopupPresenterBase* presenter =
+      location_bar->GetOmniboxPopupView()->presenter();
+  ASSERT_TRUE(presenter);
+  EXPECT_FALSE(presenter->GetWebUIContent());
+  EXPECT_TRUE(presenter->GetOrCreateWebUIContent(
+      OmniboxPopupPresenterBase::CreationReason::kShow));
+  EXPECT_EQ(CountPopupResources(profile).web_contents.size(), 1u);
+}
+
+// With `kOmniboxWebUIPopupShareAcrossWindows`, a profile's windows share one
+// classic and one AI Mode popup, so total popup WebContents stay bounded by
+// `kPopupWebContentsPerWindow` regardless of how many windows are open.
+//
+// Only the classic popup: the full popup is not shared yet.
+class OmniboxPopupResourceBudgetShareAcrossWindowsBrowserTest
+    : public OmniboxPopupResourceBudgetBrowserTest {
+ public:
+  OmniboxPopupResourceBudgetShareAcrossWindowsBrowserTest() = default;
+
+ private:
+  base::test::ScopedFeatureList share_feature_list_{
+      omnibox::kOmniboxWebUIPopupShareAcrossWindows};
+};
+
+INSTANTIATE_TEST_SUITE_P(
+    All,
+    OmniboxPopupResourceBudgetShareAcrossWindowsBrowserTest,
+    testing::Values(false),
+    [](const testing::TestParamInfo<bool>& info) { return "Classic"; });
+
+IN_PROC_BROWSER_TEST_P(OmniboxPopupResourceBudgetShareAcrossWindowsBrowserTest,
+                       DoesNotScaleWithWindowCount) {
+  Profile* profile = browser()->GetProfile();
+  CheckProfileBudget("shared_one_window", profile, 1,
+                     kPopupWebContentsPerWindow);
+
+  BrowserWindowInterface* last_browser = nullptr;
+  for (size_t i = 0; i < kExtraWindows; ++i) {
+    last_browser = CreateBrowser(profile);
+  }
+  CheckProfileBudget("shared_many_windows", profile, 1 + kExtraWindows,
+                     kPopupWebContentsPerWindow);
+
+  // Using both popups in another window moves the existing WebContents
+  // instead of creating new ones.
+  LocationBarView* location_bar = GetLocationBarView(last_browser);
+  ASSERT_TRUE(location_bar);
+  EXPECT_TRUE(
+      location_bar->GetOmniboxPopupView()->presenter()->GetOrCreateWebUIContent(
+          OmniboxPopupPresenterBase::CreationReason::kShow));
+  EXPECT_TRUE(
+      location_bar->GetOmniboxPopupAimPresenter()->GetOrCreateWebUIContent(
+          OmniboxPopupPresenterBase::CreationReason::kShow));
+  CheckProfileBudget("shared_after_move", profile, 1 + kExtraWindows,
+                     kPopupWebContentsPerWindow);
 }

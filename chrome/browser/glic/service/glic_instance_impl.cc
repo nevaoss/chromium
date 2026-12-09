@@ -44,8 +44,10 @@
 #include "chrome/browser/glic/public/context/glic_sharing_manager.h"
 #include "chrome/browser/glic/public/features.h"
 #include "chrome/browser/glic/public/glic_enabling.h"
+#include "chrome/browser/glic/public/glic_fre_store.h"
 #include "chrome/browser/glic/public/glic_keyed_service.h"
 #include "chrome/browser/glic/public/glic_keyed_service_factory.h"
+#include "chrome/browser/glic/public/glic_provider_spec.h"
 #include "chrome/browser/glic/public/glic_side_panel_coordinator.h"
 #include "chrome/browser/glic/service/glic_instance_helper.h"
 #include "chrome/browser/glic/service/glic_tab_group_utils.h"
@@ -76,7 +78,6 @@
 #include "components/user_education/common/feature_promo/feature_promo_controller.h"
 #include "components/user_education/common/user_education_features.h"
 #include "content/public/browser/browser_thread.h"
-#include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/visibility.h"
 #include "content/public/browser/web_contents_delegate.h"
 #include "mojo/public/cpp/bindings/callback_helpers.h"
@@ -90,7 +91,6 @@
 #endif
 
 #if BUILDFLAG(IS_ANDROID)
-#include "chrome/browser/actor/android/background_tabs/offscreen_rendering_manager_android.h"
 #include "chrome/browser/glic/host/context/glic_empty_pinned_tab_manager.h"
 #include "chrome/browser/glic/widget/conversions.h"
 #include "chrome/browser/glic/widget/glic_floating_ui_android.h"
@@ -185,6 +185,8 @@ void GlicInstanceImpl::MaybeDaisyChainToTab(tabs::TabInterface* source_tab,
     side_panel_options.suppress_opening_animation = true;
     side_panel_options.pin_trigger = GlicPinTrigger::kDaisyChain;
     side_panel_options.prefer_peek = true;
+    side_panel_options.pin_on_bind =
+        service_->provider_spec().PinOnBindEnabled();
 
     auto show_options = ShowOptions{side_panel_options};
     switch (source) {
@@ -333,7 +335,7 @@ GlicInstanceImpl::~GlicInstanceImpl() {
   // the coordinator while this instance is being destroyed.
   coordinator_delegate_ = nullptr;
   tab_group_binding_.reset();
-  StopOffscreenRendering();
+  offscreen_rendering_controller_.Stop();
   // Destroying the web contents may result in calls back here, so do it first.
   host_.Hibernate();
 
@@ -433,22 +435,26 @@ bool GlicInstanceImpl::IsActuating() const {
   return actor_task_manager_ && actor_task_manager_->IsActuating();
 }
 
+bool GlicInstanceImpl::HasLiveSurface() const {
+  return GetLastActiveSurface().has_value();
+}
+
 bool GlicInstanceImpl::IsLiveMode() const {
   return interaction_mode_ == mojom::WebClientMode::kAudio;
 }
 
 bool GlicInstanceImpl::ShouldShowInactiveSidePanel(
     const SidePanelShowOptions& options) const {
+  EmbedderKey key = SidePanelEmbedderKey(options.tab);
+  if (IsActiveEmbedder(key)) {
+    return false;
+  }
+
   if (!options.tab->IsActivated()) {
     return true;
   }
 
   if (!options.prefer_peek) {
-    return false;
-  }
-
-  EmbedderKey key = SidePanelEmbedderKey(options.tab);
-  if (IsActiveEmbedder(key)) {
     return false;
   }
 
@@ -485,25 +491,26 @@ void GlicInstanceImpl::Show(ShowOptions options) {
 
   EmbedderKey new_key = GetEmbedderKey(options);
 
-  if (IsActiveEmbedder(new_key)) {
-    if (!options.reinitialize_if_already_active) {
-      // The panel is already up, so there is nothing to re-show. Unless this
-      // is an automatic reshow (such as OnBrowserActivated() when focusing a
-      // window whose panel is already open), the page still gets told: a show
-      // is also what makes it retry a client that failed to load, and someone
-      // invoking Glic again at a failed panel should get that retry rather than
-      // the stale failure. This is a no-op for a page whose client is up.
-      if (options.invocation_source !=
-          mojom::InvocationSource::kReshowInactive) {
-        host_.NotifyWindowIntentToShow();
-      }
-      return;
+  if (IsActiveEmbedder(new_key) && !options.reinitialize_if_already_active) {
+    // The panel is already up, so there is nothing to re-show. Unless this
+    // is an automatic reshow (such as OnBrowserActivated() when focusing a
+    // window whose panel is already open), the page still gets told: a show
+    // is also what makes it retry a client that failed to load, and someone
+    // invoking Glic again at a failed panel should get that retry rather than
+    // the stale failure. This is a no-op for a page whose client is up.
+    if (options.invocation_source != mojom::InvocationSource::kReshowInactive) {
+      host_.NotifyWindowIntentToShow();
     }
-  } else {
+    return;
+  }
+
+  instance_metrics().OnWillShow(options, conversation_id().has_value());
+
+  if (!IsActiveEmbedder(new_key)) {
     DeactivateCurrentEmbedder();
     // Ensure that there is a WebContents for the embedder to use.
     EnsureHostAwake();
-    StopOffscreenRendering();
+    offscreen_rendering_controller_.Stop();
     GlicUiEmbedder* embedder = CreateActiveEmbedder(options);
     CHECK(embedder);
     host_.SetDelegate(embedder->GetHostEmbedderDelegate());
@@ -594,6 +601,11 @@ void GlicInstanceImpl::Attach(tabs::TabHandle tab) {
   auto show_options = ShowOptions::ForSidePanel(*tab_to_attach_to);
   show_options.invocation_source = mojom::InvocationSource::kDetachAttachButton;
   Show(show_options);
+}
+
+void GlicInstanceImpl::AcceptNativeFre() {
+  instance_metrics_.OnNativeFreAccepted();
+  service_->provider_spec().GetFreStore().CompleteOnboarding(profile_);
 }
 
 void GlicInstanceImpl::Close(EmbedderKey key, const CloseOptions& options) {
@@ -734,15 +746,17 @@ void GlicInstanceImpl::CreateTab(
     return;
   }
 
+  const bool pin_on_bind = service_->provider_spec().PinOnBindEnabled();
+
   // If showing the side panel is not requested, we only bind the tab.
   if (!show_side_panel) {
-    BindTab(created_tab, GlicPinTrigger::kDaisyChain, /*pin_on_bind=*/true);
+    BindTab(created_tab, GlicPinTrigger::kDaisyChain, pin_on_bind);
   } else if (base::FeatureList::IsEnabled(
                  kGlicBindOnlyForDaisyChainingFromFloatingUi) &&
              IsDetached()) {
     // If the floating UI is active and the feature flag is enabled, bind the
     // tab and keep focus on the floating UI.
-    BindTab(created_tab, GlicPinTrigger::kDaisyChain, /*pin_on_bind=*/true);
+    BindTab(created_tab, GlicPinTrigger::kDaisyChain, pin_on_bind);
     if (embedder_has_focus) {
       GetActiveEmbedder()->Focus();
     }
@@ -750,6 +764,7 @@ void GlicInstanceImpl::CreateTab(
     SidePanelShowOptions side_panel_options{*created_tab};
     side_panel_options.suppress_opening_animation = true;
     side_panel_options.prefer_peek = true;
+    side_panel_options.pin_on_bind = pin_on_bind;
     auto show_options = ShowOptions{side_panel_options};
     show_options.invocation_source =
         mojom::InvocationSource::kDaisyChainOnFollowLink;
@@ -884,11 +899,9 @@ void GlicInstanceImpl::FocusIfActive() {
   if (!IsActive()) {
     return;
   }
-  content::WebContents* web_contents = host_.webui_contents();
-  if (!web_contents) {
-    return;
+  if (auto* embedder = GetActiveEmbedder()) {
+    embedder->Focus();
   }
-  web_contents->Focus();
 }
 
 void GlicInstanceImpl::NotifyActorTaskListRowClicked(int32_t task_id) {
@@ -951,48 +964,13 @@ void GlicInstanceImpl::UpdateSkillPreviews(
   skills_manager().UpdateSkillPreviews(updated_tab);
 }
 
-// TODO(b/572001459): Extract Android offscreen rendering management out of
-// GlicInstanceImpl into a dedicated helper class owned by this instance.
 void GlicInstanceImpl::SetHiddenInitializing(bool initializing) {
-  if (is_hidden_initializing_ == initializing) {
-    return;
-  }
-  is_hidden_initializing_ = initializing;
-  UpdateOffscreenRenderingState();
+  offscreen_rendering_controller_.SetHiddenInitializing(initializing);
 }
 
 void GlicInstanceImpl::OnActuatingChanged(bool actuating) {
   host_.OnActuatingChanged(actuating);
-  UpdateOffscreenRenderingState();
-}
-
-void GlicInstanceImpl::UpdateOffscreenRenderingState() {
-#if BUILDFLAG(IS_ANDROID)
-  if (!base::FeatureList::IsEnabled(features::kGlicAndroidOffscreenRendering)) {
-    return;
-  }
-
-  const bool should_render_offscreen =
-      !HasActiveEmbedder() &&
-      (is_hidden_initializing_ ||
-       (actor_task_manager_ && actor_task_manager_->IsActuating()));
-
-  if (should_render_offscreen == is_offscreen_rendering_active_) {
-    return;
-  }
-
-  if (should_render_offscreen) {
-    EnsureHostAwake();
-    // TODO(b/572001459): Re-attach offscreen rendering when the host contents
-    // are recreated (e.g. Host::Reload()) while offscreen rendering is active.
-    if (content::WebContents* contents = GetOffscreenRenderingContents()) {
-      actor::StartOffscreenRenderingForWebContents(contents);
-      is_offscreen_rendering_active_ = true;
-    }
-  } else {
-    StopOffscreenRendering();
-  }
-#endif
+  offscreen_rendering_controller_.UpdateState();
 }
 
 // Returns the WebContents to render offscreen: the WebUI contents in webview
@@ -1002,17 +980,6 @@ void GlicInstanceImpl::UpdateOffscreenRenderingState() {
 content::WebContents* GlicInstanceImpl::GetOffscreenRenderingContents() const {
   return service_->IsNoWebviewEnabled() ? host_.web_client_contents()
                                         : host_.webui_contents();
-}
-
-void GlicInstanceImpl::StopOffscreenRendering() {
-#if BUILDFLAG(IS_ANDROID)
-  if (is_offscreen_rendering_active_) {
-    if (content::WebContents* contents = GetOffscreenRenderingContents()) {
-      actor::StopOffscreenRenderingForWebContents(contents);
-    }
-    is_offscreen_rendering_active_ = false;
-  }
-#endif
 }
 
 void GlicInstanceImpl::FetchZeroStateSuggestions(
@@ -1467,7 +1434,7 @@ void GlicInstanceImpl::MaybeWarmZeroStateSuggestions(
     mojom::InvocationSource invocation_source) {
   if (conversation_id() ||
       !GlicEnabling::IsEnabledAndConsentForProfile(profile_) ||
-      !IsZeroStateSuggestionsEnabled()) {
+      !IsZeroStateSuggestionsEnabled(profile_)) {
     return;
   }
 
@@ -1650,18 +1617,17 @@ void GlicInstanceImpl::DidCloseFor(EmbedderKey key,
   // Must be called early to avoid use-after-free if instance is deleted.
   if (reason == EmbedderCloseReason::kExplicitlyClosed) {
     OnEmbedderClosed(key);
-    // The user dismissed the UI this instance was showing before the client
-    // became usable, so an invocation that only came to show that UI is
-    // abandoned rather than left to time out. Only the active embedder
-    // counts: closing an inactive one, or the old embedder while moving the
-    // conversation to another surface (detach/attach), does not take the UI
-    // away. Invocations that will send something to the client keep running,
-    // as the client may still act on them (and keep the instance alive, see
-    // MaybeRemoveBlankInstanceOnClose()).
-    if (IsActiveEmbedder(key) &&
-        host_.client_load_state() != ClientLoadState::kReady &&
-        coordinator_delegate_) {
-      coordinator_delegate_->CancelShowOnlyInvokes(
+    // The user dismissed the UI this instance was showing before the
+    // invocation could finish, so an invocation that only came to show that UI
+    // before the client became usable, or any invocation still waiting on FRE
+    // completion in that UI, is abandoned rather than left to time out. Only
+    // the active embedder counts: closing an inactive one, or the old embedder
+    // while moving the conversation to another surface (detach/attach), does
+    // not take the UI away. Invocations that will send something to a
+    // consented client keep running, as the client may still act on them (and
+    // keep the instance alive, see MaybeRemoveBlankInstanceOnClose()).
+    if (IsActiveEmbedder(key) && coordinator_delegate_) {
+      coordinator_delegate_->CancelInvokesOnPanelClose(
           this, GlicInvokeError::kPanelClosed);
     }
   }
@@ -1677,6 +1643,11 @@ void GlicInstanceImpl::ClientReadyToShow(
   TRACE_EVENT("glic", "GlicInstanceImpl::ClientReadyToShow",
               perfetto::Flow::FromPointer(this));
   instance_metrics_.OnClientReady();
+}
+
+void GlicInstanceImpl::ContentsCreated() {
+  // Offscreen rendering must follow the new contents, e.g. after a reload.
+  offscreen_rendering_controller_.UpdateState();
 }
 
 void GlicInstanceImpl::WebUiStateChanged(mojom::WebUiState state) {
@@ -1756,7 +1727,7 @@ void GlicInstanceImpl::OnAllEmbeddersInactive() {
 
   NotifyInstanceActivationChanged(false);
   host_.SetDebouncedVisibility(false);
-  UpdateOffscreenRenderingState();
+  offscreen_rendering_controller_.UpdateState();
   if (actor_task_manager_) {
     // Attempt to show toast on UI deactivated (and not replaced by anything
     // else).
@@ -1867,12 +1838,7 @@ bool GlicInstanceImpl::IsHibernated() const {
 }
 
 void GlicInstanceImpl::EnsureHostAwake() {
-  if (IsHibernated()) {
-    if (coordinator_delegate_) {
-      coordinator_delegate_->OnInstanceWillAwaken();
-    }
-    host_.Awaken();
-  }
+  host_.Awaken();
 }
 
 void GlicInstanceImpl::Hibernate() {
@@ -2037,12 +2003,8 @@ void GlicInstanceImpl::OnTaskIdChanged(std::optional<int> task_id) {
 }
 
 bool GlicInstanceImpl::HasFocus() {
-  if (auto* web_contents = host().webui_contents()) {
-    content::RenderWidgetHostView* rwhv =
-        web_contents->GetRenderWidgetHostView();
-    return rwhv->HasFocus();
-  }
-  return false;
+  auto* embedder = GetActiveEmbedder();
+  return embedder && embedder->HasFocus();
 }
 
 tabs::TabInterface* GlicInstanceImpl::GetActiveEmbedderTabForTesting() {

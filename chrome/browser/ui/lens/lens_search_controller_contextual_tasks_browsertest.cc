@@ -83,8 +83,8 @@
 #include "third_party/lens_server_proto/lens_overlay_server.pb.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "third_party/skia/include/core/SkColor.h"
+#include "ui/base/mojom/window_open_disposition.mojom-shared.h"
 #include "ui/base/page_transition_types.h"
-#include "ui/base/window_open_disposition.h"
 #include "ui/views/controls/webview/webview.h"
 #include "ui/views/view_utils.h"
 
@@ -159,6 +159,15 @@ class TestingContextualTasksUiService
   }
 
   content::WebContents* stub_web_contents() { return stub_web_contents_.get(); }
+
+  bool IsWebContentsInSidePanel(
+      content::WebContents* web_contents) const override {
+    if (stub_web_contents_ && web_contents == stub_web_contents_) {
+      return true;
+    }
+    return contextual_tasks::ContextualTasksUiService::IsWebContentsInSidePanel(
+        web_contents);
+  }
 
   void InitSidePanelWithGhostLoader(
       BrowserWindowInterface* browser_window_interface,
@@ -472,6 +481,11 @@ class ContextualTasksLensInteractionBrowserTestBase
 
   ui::UserDataFactory::ScopedOverride controller_override_;
 
+  void SetUp() override {
+    ASSERT_TRUE(embedded_test_server()->InitializeAndListen());
+    InProcessBrowserTest::SetUp();
+  }
+
   void SetUpInProcessBrowserTestFixture() override {
     InProcessBrowserTest::SetUpInProcessBrowserTestFixture();
     create_services_subscription_ =
@@ -646,6 +660,12 @@ class ContextualTasksLensInteractionBrowserTestBase
   }
 
   bool IsContextualTasksErrorPageOpen() {
+    if (auto* panel_controller =
+            contextual_tasks::ContextualTasksPanelController::From(browser());
+        panel_controller && panel_controller->IsErrorPageVisible()) {
+      return true;
+    }
+
     auto* ui_service = static_cast<TestingContextualTasksUiService*>(
         contextual_tasks::ContextualTasksUiServiceFactory::GetForBrowserContext(
             browser()->GetProfile()));
@@ -669,7 +689,8 @@ class ContextualTasksLensInteractionBrowserTestBase
   // the current tab.
   void WaitForPaint(
       std::string_view relative_url = kDocumentWithNamedElement,
-      WindowOpenDisposition disposition = WindowOpenDisposition::kCurrentTab,
+      ui::mojom::WindowOpenDisposition disposition =
+          ui::mojom::WindowOpenDisposition::kCurrentTab,
       int browser_test_flags = ui_test_utils::BROWSER_TEST_WAIT_FOR_LOAD_STOP) {
     const GURL url = embedded_test_server()->GetURL(relative_url);
     lens::WaitForPaint(browser(), url, disposition, browser_test_flags);
@@ -752,7 +773,6 @@ class ContextualTasksLensInteractionBrowserTest
     ASSERT_TRUE(embedded_test_server()->InitializeAndListen());
     std::vector<base::test::FeatureRefAndParams> enabled_features;
     enabled_features.reserve(10);
-    enabled_features.push_back({contextual_tasks::kContextualTasks, {}});
     enabled_features.push_back(
         {lens::features::kLensOverlay,
          {{"endpoint-url",
@@ -767,18 +787,21 @@ class ContextualTasksLensInteractionBrowserTest
            embedded_test_server()->GetURL("/v1/clusterinfo").spec()},
           {"lens-composebox-endpoint-url",
            embedded_test_server()->GetURL("/v1/crupload").spec()}}});
-    enabled_features.push_back(
-        {contextual_tasks::kContextualTasksForceEntryPointEligibility, {}});
     for (auto& feature : GetAdditionalEnabledFeatures()) {
       enabled_features.push_back(std::move(feature));
     }
-    feature_list_.InitWithFeaturesAndParameters(enabled_features, {});
+    feature_list_.InitWithFeaturesAndParameters(
+        enabled_features, GetAdditionalDisabledFeatures());
     InProcessBrowserTest::SetUp();
   }
 
  protected:
   virtual std::vector<base::test::FeatureRefAndParams>
   GetAdditionalEnabledFeatures() {
+    return {};
+  }
+
+  virtual std::vector<base::test::FeatureRef> GetAdditionalDisabledFeatures() {
     return {};
   }
 
@@ -818,6 +841,14 @@ class ContextualTasksLensInteractionSeparateViewportRequestIdsBrowserTest
   std::vector<base::test::FeatureRefAndParams> GetAdditionalEnabledFeatures()
       override {
     return {{lens::features::kLensUseSeparateRequestIdForViewportImages, {}}};
+  }
+
+  std::vector<base::test::FeatureRef> GetAdditionalDisabledFeatures() override {
+    // Disable kContextualTasksUpdatedEntryPoints because this test verifies the
+    // upload flow that sends both the viewport image and page content when
+    // invoked from the app menu, whereas kContextualTasksUpdatedEntryPoints
+    // treats the app menu invocation as region-only.
+    return {contextual_tasks::kContextualTasksUpdatedEntryPoints};
   }
 
   lens::LensOverlayContextualInputs GetContextualInputsFromUrl(
@@ -1018,6 +1049,40 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksLensInteractionBrowserTest,
   // Wait for the first navigation to finish.
   ASSERT_TRUE(
       base::test::RunUntil([&]() { return !inner_contents->IsLoading(); }));
+}
+
+IN_PROC_BROWSER_TEST_F(
+    ContextualTasksLensInteractionBrowserTest,
+    OmniboxContextualSuggestionClosesSessionAndAllowsComposeboxOverlay) {
+  WaitForPaint();
+
+  auto* controller = GetLensSearchController();
+  ASSERT_TRUE(controller);
+  ASSERT_TRUE(controller->IsOff());
+
+  // Issue a headless contextual text query via Omnibox contextual suggestion
+  // (which starts a Lens session without showing the overlay).
+  controller->IssueContextualSearchRequest(
+      lens::LensOverlayInvocationSource::kOmniboxContextualSuggestion,
+      GURL("https://www.google.com/search?q=test+query"),
+      omnibox::AutocompleteMatchType::kSearchSuggest,
+      /*is_zero_prefix_suggestion=*/true,
+      /*grant_session_permission=*/true);
+  EXPECT_FALSE(controller->IsOff());
+  EXPECT_FALSE(controller->lens_overlay_controller()->IsOverlayShowing());
+
+  // Wait for the side panel to open and the posted CloseLensSync task to reset
+  // the controller back to kOff.
+  ASSERT_TRUE(
+      base::test::RunUntil([&]() { return IsContextualTasksSidePanelOpen(); }));
+  ASSERT_TRUE(base::test::RunUntil([&]() { return controller->IsOff(); }));
+
+  // Clicking the Lens icon in the Contextual Tasks composebox should now
+  // open the Lens Overlay.
+  controller->OpenLensOverlay(
+      lens::LensOverlayInvocationSource::kContextualTasksComposebox);
+  WaitForOverlayToOpen(controller);
+  EXPECT_TRUE(controller->IsShowingUI());
 }
 
 #if BUILDFLAG(IS_CHROMEOS)
@@ -1269,47 +1334,7 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksLensInteractionBrowserTest,
   histogram_tester.ExpectTotalCount("ContextualSearch.ErrorPageShown.Lens", 0);
 }
 
-class ContextualTasksRoutingEnabledTest
-    : public ContextualTasksLensInteractionBrowserTestBase {
- public:
-  void SetUp() override {
-    ASSERT_TRUE(embedded_test_server()->InitializeAndListen());
-    feature_list_.InitWithFeaturesAndParameters(
-        {{contextual_tasks::kContextualTasks,
-          {{"ContextualTasksEnableLensInContextualTasks", "false"}}},
-         {contextual_tasks::kContextualTasksForceEntryPointEligibility, {}},
-         {lens::features::kLensOverlay, {}},
-         {lens::features::kLensOverlayContextualSearchbox, {}}},
-        {lens::features::kLensSidePanelUnification});
-    InProcessBrowserTest::SetUp();
-  }
-
- private:
-  base::test::ScopedFeatureList feature_list_;
-};
-
-IN_PROC_BROWSER_TEST_F(ContextualTasksRoutingEnabledTest,
-                       RoutingEnabledIfEligibleAndInvocationIsComposeBox) {
-  auto* controller = GetLensSearchController();
-  ASSERT_TRUE(controller);
-
-  controller->OpenLensOverlay(
-      lens::LensOverlayInvocationSource::kContextualTasksComposebox);
-
-  EXPECT_TRUE(controller->should_route_to_contextual_tasks());
-}
-
-IN_PROC_BROWSER_TEST_F(ContextualTasksRoutingEnabledTest,
-                       RoutingDisabledIfInvocationIsNotComposeBox) {
-  auto* controller = GetLensSearchController();
-  ASSERT_TRUE(controller);
-
-  controller->OpenLensOverlay(lens::LensOverlayInvocationSource::kAppMenu);
-
-  EXPECT_FALSE(controller->should_route_to_contextual_tasks());
-}
-
-IN_PROC_BROWSER_TEST_F(ContextualTasksRoutingEnabledTest,
+IN_PROC_BROWSER_TEST_F(ContextualTasksLensInteractionBrowserTestBase,
                        UpdatePageContextDoesNotCrashWhenQueryControllerIsOff) {
   WaitForPaint();
 
@@ -1330,51 +1355,19 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksRoutingEnabledTest,
   run_loop.Run();
 }
 
-class ContextualTasksRoutingIneligibleTest
-    : public ContextualTasksLensInteractionBrowserTestBase {
- public:
-  void SetUp() override {
-    ASSERT_TRUE(embedded_test_server()->InitializeAndListen());
-    feature_list_.InitWithFeatures(
-        {contextual_tasks::kContextualTasks, lens::features::kLensOverlay,
-         lens::features::kLensOverlayContextualSearchbox},
-        {contextual_tasks::kContextualTasksForceEntryPointEligibility,
-         lens::features::kLensSidePanelUnification});
-    InProcessBrowserTest::SetUp();
-  }
-
- private:
-  base::test::ScopedFeatureList feature_list_;
-};
-
-IN_PROC_BROWSER_TEST_F(ContextualTasksRoutingIneligibleTest,
-                       RoutingDisabledIfIneligibleEvenIfComposeBox) {
-  auto* controller = GetLensSearchController();
-  ASSERT_TRUE(controller);
-
-  controller->OpenLensOverlay(
-      lens::LensOverlayInvocationSource::kContextualTasksComposebox);
-
-  EXPECT_FALSE(controller->should_route_to_contextual_tasks());
-}
-
 class OmniboxContextualSuggestionPrivacyNoticeBypassBrowserTest
     : public ContextualTasksLensInteractionBrowserTestBase {
  public:
   void SetUp() override {
     ASSERT_TRUE(embedded_test_server()->InitializeAndListen());
     feature_list_.InitWithFeaturesAndParameters(
-        /*enabled_features=*/{{contextual_tasks::kContextualTasks, {}},
-                              {contextual_tasks::kContextualTasksContext, {}},
-                              {contextual_tasks::
-                                   kContextualTasksForceEntryPointEligibility,
-                               {}},
+        /*enabled_features=*/{{contextual_tasks::kContextualTasksContext, {}},
                               {lens::features::kLensOverlay, {}},
                               {lens::features::kLensOverlayContextualSearchbox,
                                {}},
                               {omnibox::kWebUIOmniboxAskGAboutThisPage,
                                {{"Omnibox_AskGBypassPrivacyNotice", "true"}}}},
-        /*disabled_features=*/{lens::features::kLensSidePanelUnification});
+        /*disabled_features=*/{});
     InProcessBrowserTest::SetUp();
   }
 
@@ -1442,12 +1435,23 @@ class LensSearchControllerStartZeroStateSessionTest
     : public InProcessBrowserTest {
  public:
   LensSearchControllerStartZeroStateSessionTest() {
-    feature_list_.InitWithFeatures(
-        /*enabled_features=*/{contextual_tasks::kContextualTasks,
-                              contextual_tasks::
-                                  kContextualTasksForceEntryPointEligibility,
-                              lens::features::kLensSidePanelUnification},
-        /*disabled_features=*/{omnibox::kAimServerEligibilityEnabled});
+    feature_list_.InitAndDisableFeature(omnibox::kAimServerEligibilityEnabled);
+  }
+
+  void SetUpInProcessBrowserTestFixture() override {
+    InProcessBrowserTest::SetUpInProcessBrowserTestFixture();
+    create_services_subscription_ =
+        BrowserContextDependencyManager::GetInstance()
+            ->RegisterCreateServicesCallbackForTesting(base::BindRepeating(
+                &LensSearchControllerStartZeroStateSessionTest::
+                    OnWillCreateBrowserContextServices,
+                base::Unretained(this)));
+  }
+
+  void OnWillCreateBrowserContextServices(content::BrowserContext* context) {
+    AimEligibilityServiceFactory::GetInstance()->SetTestingFactory(
+        context,
+        base::BindOnce(&BuildMockAimServiceEligibilityServiceInstance));
   }
 
   bool IsContextualTasksSidePanelOpen() {
@@ -1469,6 +1473,7 @@ class LensSearchControllerStartZeroStateSessionTest
   }
 
  private:
+  base::CallbackListSubscription create_services_subscription_;
   base::test::ScopedFeatureList feature_list_;
 };
 
@@ -1567,13 +1572,14 @@ IN_PROC_BROWSER_TEST_F(LensSearchControllerStartZeroStateSessionTest,
   ASSERT_TRUE(browser()->tab_strip_model()->GetActiveWebContents());
   chrome::ExecAskGoogleAboutThisPage(
       browser()->GetActiveTabInterface()->GetBrowserWindowInterface(),
-      lens::LensOverlayInvocationSource::kContentAreaContextMenuPage,
+      lens::LensOverlayInvocationSource::kContentAreaContextMenuPageAskGoogle,
       omnibox::ChromeAimEntryPoint::
           DESKTOP_CHROME_PAGE_CONTEXT_MENU_ASK_GOOGLE);
 
   histogram_tester.ExpectUniqueSample(
       "ContextualTasks.AskGoogle.Invoked",
-      lens::LensOverlayInvocationSource::kContentAreaContextMenuPage, 1);
+      lens::LensOverlayInvocationSource::kContentAreaContextMenuPageAskGoogle,
+      1);
 
   ASSERT_TRUE(
       base::test::RunUntil([&]() { return IsContextualTasksSidePanelOpen(); }));
@@ -1587,8 +1593,9 @@ IN_PROC_BROWSER_TEST_F(LensSearchControllerStartZeroStateSessionTest,
   auto* session_handle =
       panel_controller->GetContextualSearchSessionHandleForPanel();
   ASSERT_TRUE(session_handle);
-  EXPECT_EQ(session_handle->invocation_source(),
-            lens::LensOverlayInvocationSource::kContentAreaContextMenuPage);
+  EXPECT_EQ(
+      session_handle->invocation_source(),
+      lens::LensOverlayInvocationSource::kContentAreaContextMenuPageAskGoogle);
 
   auto* ui_service =
       contextual_tasks::ContextualTasksUiServiceFactory::GetForBrowserContext(
@@ -1608,12 +1615,12 @@ IN_PROC_BROWSER_TEST_F(LensSearchControllerStartZeroStateSessionTest,
   ASSERT_TRUE(browser()->tab_strip_model()->GetActiveWebContents());
   chrome::ExecAskGoogleAboutThisPage(
       browser()->GetActiveTabInterface()->GetBrowserWindowInterface(),
-      lens::LensOverlayInvocationSource::kAppMenu,
+      lens::LensOverlayInvocationSource::kAppMenuAskGoogle,
       omnibox::ChromeAimEntryPoint::DESKTOP_CHROME_APP_MENU_ASK_GOOGLE);
 
   histogram_tester.ExpectUniqueSample(
       "ContextualTasks.AskGoogle.Invoked",
-      lens::LensOverlayInvocationSource::kAppMenu, 1);
+      lens::LensOverlayInvocationSource::kAppMenuAskGoogle, 1);
 
   ASSERT_TRUE(
       base::test::RunUntil([&]() { return IsContextualTasksSidePanelOpen(); }));
@@ -1628,7 +1635,7 @@ IN_PROC_BROWSER_TEST_F(LensSearchControllerStartZeroStateSessionTest,
       panel_controller->GetContextualSearchSessionHandleForPanel();
   ASSERT_TRUE(session_handle);
   EXPECT_EQ(session_handle->invocation_source(),
-            lens::LensOverlayInvocationSource::kAppMenu);
+            lens::LensOverlayInvocationSource::kAppMenuAskGoogle);
 
   auto* ui_service =
       contextual_tasks::ContextualTasksUiServiceFactory::GetForBrowserContext(
@@ -1745,7 +1752,7 @@ IN_PROC_BROWSER_TEST_F(LensSearchControllerAskGoogleOmniboxRoutingTest,
   ASSERT_TRUE(browser()->tab_strip_model()->GetActiveWebContents());
   chrome::ExecAskGoogleAboutThisPage(
       browser()->GetActiveTabInterface()->GetBrowserWindowInterface(),
-      lens::LensOverlayInvocationSource::kContentAreaContextMenuPage,
+      lens::LensOverlayInvocationSource::kContentAreaContextMenuPageAskGoogle,
       omnibox::ChromeAimEntryPoint::
           DESKTOP_CHROME_PAGE_CONTEXT_MENU_ASK_GOOGLE);
 
@@ -1796,7 +1803,7 @@ IN_PROC_BROWSER_TEST_F(LensSearchControllerAskGoogleNoAimPopupTest,
   ASSERT_TRUE(browser()->tab_strip_model()->GetActiveWebContents());
   chrome::ExecAskGoogleAboutThisPage(
       browser()->GetActiveTabInterface()->GetBrowserWindowInterface(),
-      lens::LensOverlayInvocationSource::kContentAreaContextMenuPage,
+      lens::LensOverlayInvocationSource::kContentAreaContextMenuPageAskGoogle,
       omnibox::ChromeAimEntryPoint::
           DESKTOP_CHROME_PAGE_CONTEXT_MENU_ASK_GOOGLE);
 

@@ -15,7 +15,6 @@
 #include "base/no_destructor.h"
 #include "base/strings/strcat.h"
 #include "base/values.h"
-#include "chrome/browser/contextual_search/contextual_search_service_factory.h"
 #include "chrome/browser/glic/public/glic_enabling.h"
 #include "chrome/browser/glic/resources/grit/glic_browser_resources.h"
 #include "chrome/browser/profiles/profile.h"
@@ -24,19 +23,18 @@
 #include "chrome/browser/ui/content_settings/content_setting_image_model.h"
 #include "chrome/browser/ui/extensions/extensions_container.h"
 #include "chrome/browser/ui/interaction/browser_elements.h"
-#include "chrome/browser/ui/omnibox/omnibox_next_features.h"
 #include "chrome/browser/ui/page_action/page_action_properties_provider.h"
 #include "chrome/browser/ui/ui_features.h"
 #include "chrome/browser/ui/views/frame/browser_widget.h"
 #include "chrome/browser/ui/views/permissions/chip/permission_chip_view.h"
 #include "chrome/browser/ui/views/toolbar/avatar_toolbar_button_interface.h"
+#include "chrome/browser/ui/webui/cr_components/searchbox/searchbox_handler.h"
 #include "chrome/browser/ui/webui/favicon_source.h"
-#include "chrome/browser/ui/webui/metrics_handler.h"
 #include "chrome/browser/ui/webui/metrics_reporter/metrics_reporter_service.h"
-#include "chrome/browser/ui/webui/searchbox/webui_omnibox_handler.h"
 #include "chrome/browser/ui/webui/theme_colors_source_manager.h"
 #include "chrome/browser/ui/webui/theme_colors_source_manager_factory.h"
 #include "chrome/browser/ui/webui/theme_source.h"
+#include "chrome/browser/ui/webui/top_chrome/top_chrome_webui_user_profile.h"
 #include "chrome/browser/ui/webui/webui_embedding_context.h"
 #include "chrome/browser/ui/webui/webui_toolbar/adapters/browser_controls_adapter_impl.h"
 #include "chrome/browser/ui/webui/webui_toolbar/adapters/toolbar_state_fetcher_impl.h"
@@ -47,6 +45,7 @@
 #include "chrome/browser/ui/webui/webui_toolbar/webui_toolbar_extensions_container.h"
 #include "chrome/browser/ui/webui/webui_toolbar/webui_toolbar_layout_css_helper.h"
 #include "chrome/common/chrome_features.h"
+#include "chrome/common/pref_names.h"
 #include "chrome/common/webui_url_constants.h"
 #include "chrome/grit/branded_strings.h"
 #include "chrome/grit/generated_resources.h"
@@ -57,9 +56,8 @@
 #include "components/browser_apis/browser_controls/browser_controls_api.mojom.h"
 #include "components/browser_apis/ui_controllers/toolbar/toolbar_ui_api.mojom.h"
 #include "components/browser_apis/ui_controllers/toolbar/toolbar_ui_api_data_model.mojom.h"
-#include "components/contextual_search/contextual_search_service.h"
-#include "components/contextual_search/contextual_search_session_handle.h"
 #include "components/favicon_base/favicon_url_parser.h"
+#include "components/prefs/pref_service.h"
 #include "components/strings/grit/components_strings.h"
 #include "components/user_education/webui/help_bubble_handler.h"
 #include "content/public/browser/navigation_handle.h"
@@ -70,6 +68,7 @@
 #include "content/public/browser/web_ui.h"
 #include "content/public/browser/web_ui_data_source.h"
 #include "third_party/blink/public/common/features.h"
+#include "ui/base/pointer/touch_ui_controller.h"
 #include "ui/base/ui_base_features.h"
 #include "ui/views/widget/widget.h"
 #include "ui/webui/tracked_element/tracked_element_handler_document_singleton.h"
@@ -101,6 +100,8 @@ constexpr char kTouchUi[] = "touchUi";
 constexpr char kInitialWebUISurfaceSyncEnabled[] =
     "initialWebUISurfaceSyncEnabled";
 constexpr char kIsFallbackPrewarming[] = "isFallbackPrewarming";
+constexpr char kIsProfileEligibleForGlic[] = "isProfileEligibleForGlic";
+constexpr char kCanShowAvatarForProfile[] = "canShowAvatarForProfile";
 
 // Retrieves the current toolbar state from the provider's fetcher
 // and populates a nested dictionary `initialState`.
@@ -120,10 +121,12 @@ constexpr char kIsFallbackPrewarming[] = "isFallbackPrewarming";
 //
 // If provider is null, such as during background prewarming when the actual
 // browser window view is not yet created, it directly populates default
-// dictionary values.
+// dictionary values, except that it reads the profile's home button pref and
+// current touch mode.
 // TODO(crbug.com/530370659): Replaced with mojom struct for type safety.
 void PopulateInitialState(base::DictValue& dict,
-                          WebUIToolbarUI::DependencyProvider* provider) {
+                          WebUIToolbarUI::DependencyProvider* provider,
+                          Profile* profile) {
   dict.Set(
       kInitialWebUISurfaceSyncEnabled,
       base::FeatureList::IsEnabled(blink::features::kInitialWebUISurfaceSync));
@@ -136,10 +139,13 @@ void PopulateInitialState(base::DictValue& dict,
     dict.Set(kReloadCanShowMenu, false);
     dict.Set(kBackButtonEnabled, false);
     dict.Set(kForwardButtonEnabled, false);
-    dict.Set(kHomeButtonShouldBeShown, false);
+    // A prewarmed toolbar then shows the home button and the touch layout from
+    // its first frame, rather than after its window sends the toolbar state.
+    dict.Set(kHomeButtonShouldBeShown,
+             profile->GetPrefs()->GetBoolean(prefs::kShowHomeButton));
     dict.Set(kBatterySaverButtonVisible, false);
     dict.Set(kLayoutConstantsVersion, 0);
-    dict.Set(kTouchUi, false);
+    dict.Set(kTouchUi, ui::TouchUiController::Get()->touch_ui());
     return;
   }
 
@@ -179,12 +185,23 @@ void PopulateInitialState(base::DictValue& dict,
   dict.Set(kTouchUi, state->touch_ui);
 }
 
+// Adds the URL data sources of the toolbar to `profile`, the profile of the
+// WebUI. In TopChromeWebUIProfile, it is shared by the windows of all profiles.
+void AddURLDataSources(Profile* profile) {
+  content::URLDataSource::Add(profile, std::make_unique<ThemeSource>(profile));
+  if (features::IsWebUILocationBarEnabled()) {
+    content::URLDataSource::Add(
+        profile, std::make_unique<FaviconSource>(
+                     profile, chrome::FaviconUrlFormat::kFavicon2));
+  }
+}
+
 }  // namespace
 
 WebUIToolbarUI::WebUIToolbarUI(content::WebUI* web_ui)
-    // Sets `enable_chrome_send` to true to allow chrome.send() to be called in
-    // TypeScript to record non-timestamp histograms, which can't be done by
-    // MetricsReporter.
+    // Sets `enable_chrome_send` to true to enable
+    // `BindingsPolicyValue::kWebUi`, which is required for `SetWebUIProperty` /
+    // `chrome.getVariableValue('initialState')`.
     : TopChromeWebUIController(web_ui,
                                /*enable_chrome_send=*/true,
                                /*enable_chrome_histograms=*/true),
@@ -198,8 +215,7 @@ WebUIToolbarUI::WebUIToolbarUI(content::WebUI* web_ui)
       web_ui->GetWebContents()->GetBrowserContext(),
       chrome::kChromeUIWebUIToolbarHost);
 
-  Profile* profile = Profile::FromWebUI(web_ui);
-  content::URLDataSource::Add(profile, std::make_unique<ThemeSource>(profile));
+  AddURLDataSources(Profile::FromWebUI(web_ui));
 
   static constexpr webui::LocalizedString kStrings[] = {
       // go/keep-sorted start
@@ -258,15 +274,12 @@ WebUIToolbarUI::WebUIToolbarUI(content::WebUI* web_ui)
   source->AddBoolean("enableAppMenuButton",
                      features::IsWebUIAppMenuButtonEnabled());
 
-  // Glic button is enabled only when both the WebUI Glic flag is active and
-  // the current profile is eligible for Glic.
-  source->AddBoolean("enableGlicButton",
-                     features::IsWebUIGlicButtonEnabled() &&
-                         glic::GlicEnabling::IsProfileEligible(profile));
-  source->AddBoolean(
-      "enableAvatarButton",
-      features::IsWebUIAvatarButtonEnabled() &&
-          AvatarToolbarButtonInterface::CanShowForProfile(profile));
+  // Whether the Glic and avatar buttons are shown also depends on the profile
+  // of the window, which is set in the initial state of each frame in
+  // WebUIRenderFrameCreated().
+  source->AddBoolean("enableGlicButton", features::IsWebUIGlicButtonEnabled());
+  source->AddBoolean("enableAvatarButton",
+                     features::IsWebUIAvatarButtonEnabled());
   source->AddBoolean("enableMediaButton",
                      features::IsWebUIMediaButtonEnabled());
   source->AddBoolean("enableExtensionsContainer",
@@ -290,10 +303,6 @@ WebUIToolbarUI::WebUIToolbarUI(content::WebUI* web_ui)
     // names, e.g. charTypedToPaintMetricName, and has no dropdown, which
     // reports them.
     source->AddBoolean("reportMetrics", false);
-
-    content::URLDataSource::Add(
-        profile, std::make_unique<FaviconSource>(
-                     profile, chrome::FaviconUrlFormat::kFavicon2));
   }
 
   source->AddBoolean(
@@ -317,14 +326,23 @@ WebUIToolbarUI::WebUIToolbarUI(content::WebUI* web_ui)
   // Referenced by `chrome/browser/resources/webui_toolbar/glic_button.html.ts`.
   source->AddResourcePath("images/glic_button_alt_icon.png",
                           IDR_GLIC_BUTTON_ALT_ICON);
-
-  // Handles chrome.send() calls that records non-timestamp histograms.
-  web_ui->AddMessageHandler(std::make_unique<MetricsHandler>());
 }
 
 WEB_UI_CONTROLLER_TYPE_IMPL(WebUIToolbarUI)
 
 WebUIToolbarUI::~WebUIToolbarUI() = default;
+
+// static
+WebUIToolbarUI::ProfileButtonEligibility
+WebUIToolbarUI::GetProfileButtonEligibility(Profile* profile) {
+  CHECK(profile);
+  return {
+      .is_profile_eligible_for_glic =
+          glic::GlicEnabling::IsProfileEligible(profile),
+      .can_show_avatar_for_profile =
+          AvatarToolbarButtonInterface::CanShowForProfile(profile),
+  };
+}
 
 WebUIToolbarConfig::WebUIToolbarConfig()
     : DefaultTopChromeWebUIConfig(content::kChromeUIScheme,
@@ -360,12 +378,6 @@ void WebUIToolbarUI::BindInterface(
         receiver) {
   help_bubble_service_.reset();
   help_bubble_service_.Bind(std::move(receiver));
-}
-
-void WebUIToolbarUI::BindInterface(
-    mojo::PendingReceiver<searchbox::mojom::PageHandlerFactory> receiver) {
-  searchbox_page_factory_receiver_.reset();
-  searchbox_page_factory_receiver_.Bind(std::move(receiver));
 }
 
 void WebUIToolbarUI::OnToolbarStateChanged(
@@ -424,20 +436,10 @@ void WebUIToolbarUI::Init(DependencyProvider* dependency_provider) {
   InitToolbarUIService(*dependency_provider);
 
   omnibox_controller_ = dependency_provider->GetOmniboxController();
-  // The omnibox controller must be ready before Init() whenever the WebUI
-  // location bar is enabled, otherwise the searchbox handler is never bound.
-  // TODO(crbug.com/563226016): Convert to CHECK once no dumps are reported.
-  DUMP_WILL_BE_CHECK(omnibox_controller_ ||
-                     !features::IsWebUILocationBarEnabled());
-  if (delayed_searchbox_receiver_.is_valid()) {
-    CreatePageHandler(std::move(delayed_searchbox_page_),
-                      std::move(delayed_searchbox_receiver_));
-  }
 }
 
 void WebUIToolbarUI::DependenciesDestroying() {
   omnibox_controller_ = nullptr;
-  omnibox_handler_.reset();
 }
 
 void WebUIToolbarUI::InitBrowserControlsService(
@@ -453,7 +455,7 @@ void WebUIToolbarUI::InitBrowserControlsService(
           std::move(browser_controls_channel_service_end_),
           std::make_unique<browser_controls_api::BrowserControlsAdapterImpl>(
               webui::GetBrowserWindowInterface(web_contents),
-              dependency_provider.GetCommandUpdater(), web_contents),
+              dependency_provider.GetCommandUpdater()),
           dependency_provider.GetBrowserControlsDelegate(),
           web_ui()->GetRenderFrameHost());
 }
@@ -495,22 +497,33 @@ void WebUIToolbarUI::WebUIRenderFrameCreated(content::RenderFrameHost* rfh) {
   //
   // During Pre-Navigate prewarming, the window View does not exist yet when the
   // page starts loading in the background, so the UserData is missing. In this
-  // case, we instantiate a local FallbackDependencyProvider to inject a safe,
-  // default-valued initial state.
+  // case, PopulateInitialState() injects a mostly default-valued initial state
+  // that reads only the profile's home button pref and the current touch mode.
   //
   // Otherwise (normal load or Renderer-Only prewarming), we retrieve the actual
   // window View's provider from UserData.
   auto* user_data = WebUIToolbarUIDependencyProviderUserData::FromWebContents(
       web_ui()->GetWebContents());
   base::DictValue values;
+  Profile* user_profile = GetUserProfile();
   if (user_data) {
     auto* provider_user_data = user_data->provider();
-    PopulateInitialState(values, provider_user_data);
+    PopulateInitialState(values, provider_user_data, user_profile);
     values.Set(kIsFallbackPrewarming, false);
   } else {
-    PopulateInitialState(values, nullptr);
+    PopulateInitialState(values, nullptr, user_profile);
     values.Set(kIsFallbackPrewarming, true);
   }
+  // These depend on the profile of the window, so they are set for each frame
+  // instead of in the WebUIDataSource, which is shared by the toolbars in the
+  // same BrowserContext. With features::kTopChromeWebUISharedRenderer, those
+  // toolbars can be for windows of different profiles.
+  const ProfileButtonEligibility eligibility =
+      GetProfileButtonEligibility(user_profile);
+  values.Set(kIsProfileEligibleForGlic,
+             eligibility.is_profile_eligible_for_glic);
+  values.Set(kCanShowAvatarForProfile, eligibility.can_show_avatar_for_profile);
+
   std::string json_string;
   base::JSONWriter::Write(values, &json_string);
   rfh->SetWebUIProperty("initialState", json_string);
@@ -535,8 +548,8 @@ void WebUIToolbarUI::DidFinishNavigation(
 void WebUIToolbarUI::PopulateLocalResourceLoaderConfig(
     blink::mojom::LocalResourceLoaderConfig* config,
     const url::Origin& requesting_origin) {
-  auto* theme_colors_manager = ThemeColorsSourceManagerFactory::GetForProfile(
-      Profile::FromWebUI(web_ui()));
+  auto* theme_colors_manager =
+      ThemeColorsSourceManagerFactory::GetForProfile(GetUserProfile());
   CHECK(theme_colors_manager);
   theme_colors_manager->PopulateLocalResourceLoaderConfig(
       config, requesting_origin, web_ui()->GetWebContents());
@@ -564,46 +577,10 @@ void WebUIToolbarUI::FinishCreateHelpBubbleHandler(
       std::move(tracked_element_handler));
 }
 
-void WebUIToolbarUI::CreatePageHandler(
-    mojo::PendingRemote<searchbox::mojom::Page> page,
-    mojo::PendingReceiver<searchbox::mojom::PageHandler> receiver) {
-  if (!is_initialized_) {
-    // Init() hasn't been called yet, save the params so it can call us again.
-    delayed_searchbox_page_ = std::move(page);
-    delayed_searchbox_receiver_ = std::move(receiver);
-    return;
-  }
-  if (!omnibox_controller_) {
-    return;
-  }
-
-  MetricsReporterService* metrics_reporter_service =
-      MetricsReporterService::GetFromWebContents(web_ui()->GetWebContents());
-  omnibox_handler_ = std::make_unique<WebuiOmniboxHandler>(
-      std::move(receiver), std::move(page),
-      metrics_reporter_service->metrics_reporter(), omnibox_controller_,
-      Profile::FromWebUI(web_ui()), web_ui()->GetWebContents(),
-      base::BindRepeating(&WebUIToolbarUI::GetOrCreateContextualSessionHandle,
-                          base::Unretained(this)));
-}
-
-contextual_search::ContextualSearchSessionHandle*
-WebUIToolbarUI::GetOrCreateContextualSessionHandle() {
-  if (!session_handle_) {
-    auto* service = ContextualSearchServiceFactory::GetForProfile(
-        Profile::FromWebUI(web_ui()));
-    if (service) {
-      // TODO(http://crbug.com/529689765): This is based on what webui_browser
-      // does, and that in turn has a bunch of TODOs on its own.
-      session_handle_ = service->CreateSession(
-          omnibox::CreateQueryControllerConfigParams(),
-          contextual_search::ContextualSearchSource::kOmnibox,
-          lens::LensOverlayInvocationSource::kOmniboxContextualQuery);
-      session_handle_->CheckSearchContentSharingSettings(
-          Profile::FromWebUI(web_ui())->GetPrefs());
-    }
-  }
-  return session_handle_.get();
+Profile* WebUIToolbarUI::GetUserProfile() const {
+  Profile* user_profile = webui::GetUserProfile(web_ui()->GetWebContents());
+  CHECK(user_profile);
+  return user_profile;
 }
 
 // static
@@ -631,6 +608,7 @@ WebUIToolbarUI::GetKnownElementIdentifiers() {
             kPinnedToolbarActionTtcElementId,
             kToolbarAvatarButtonElementId,
             kGlicButtonElementId,
+            kGlicActorTaskIconElementId,
             kToolbarPerformanceInterventionButtonElementId,
             PermissionChipView::kPermissionRequestChipElementId,
             PermissionChipView::kIndicatorChipElementId,
@@ -638,6 +616,7 @@ WebUIToolbarUI::GetKnownElementIdentifiers() {
             kExtensionsMenuButtonElementId,
             kToolbarActionViewElementId,
             kExtensionsPinnedByDefaultElementId,
+            kExtensionsRequestAccessButtonElementId,
             kToolbarMediaButtonElementId,
         });
         base::span<const ui::ElementIdentifier>

@@ -91,6 +91,11 @@ public abstract class TabBottomSheetContent implements BottomSheetContent {
     }
 
     @Override
+    public boolean showHandlebar() {
+        return true;
+    }
+
+    @Override
     public int getVerticalScrollOffset() {
         return 0;
     }
@@ -139,6 +144,12 @@ public abstract class TabBottomSheetContent implements BottomSheetContent {
     public boolean swipeToDismissEnabled() {
         return false;
     }
+
+    /**
+     * Called with the sheet container's bottom margin when the content is shown and when it
+     * changes.
+     */
+    public void onBottomMarginChanged(@Px int bottomMargin) {}
 
     @Override
     public int getPeekHeight() {

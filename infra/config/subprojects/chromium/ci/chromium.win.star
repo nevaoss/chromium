@@ -210,6 +210,7 @@ ci.builder(
             "chromium_win_dbg_isolated_scripts",
         ],
         mixins = [
+            "no_ssd",
             "x86-64",
             "win10",
         ],
@@ -489,6 +490,8 @@ ci.builder(
             "telemetry_unittests": targets.remove(
                 reason = "Some test cases fail on win-rel (crbug/40622135).",
             ),
+            "telemetry_desktop_minidump_unittests": "no_ssd",
+            "webui_resources_tools_python_unittests": "no_ssd",
         },
     ),
     builderless = False,
@@ -1131,11 +1134,15 @@ ci.builder(
             "win10",
         ],
         per_test_modifications = {
-            "webdriver_bidi_e2e_tests": targets.mixin(
-                swarming = targets.swarming(
-                    shards = 8,
+            "webdriver_bidi_e2e_tests": [
+                targets.mixin(
+                    swarming = targets.swarming(
+                        shards = 8,
+                    ),
                 ),
-            ),
+                # TODO(crbug.com/579036421): Remove once e4 failures are fixed.
+                "e2-standard-8",
+            ],
         },
     ),
     ssd = None,

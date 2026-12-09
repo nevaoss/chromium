@@ -135,6 +135,7 @@ source_set("coordinator") {
     ":constants",
     ":feature_flags",
     ":ntp_internal",
+    ":shortcuts_handler",
     ":theme",
     ":ui_bundled",
     "//base",
@@ -258,6 +259,11 @@ source_set("coordinator") {
   ]
 }
 
+source_set("shortcuts_handler") {
+  sources = [ "new_tab_page_shortcuts_handler.h" ]
+  frameworks = [ "UIKit.framework" ]
+}
+
 source_set("ntp_internal") {
   sources = [
     "fake_location_bar_view.h",
@@ -283,7 +289,6 @@ source_set("ntp_internal") {
     "new_tab_page_quick_actions_view_controller.mm",
     "new_tab_page_redesign_view_controller.h",
     "new_tab_page_redesign_view_controller.mm",
-    "new_tab_page_shortcuts_handler.h",
     "new_tab_page_view_controller.h",
     "new_tab_page_view_controller.mm",
     "ntp_identity_disc_button.h",
@@ -296,6 +301,7 @@ source_set("ntp_internal") {
   deps = [
     ":constants",
     ":feature_flags",
+    ":shortcuts_handler",
     ":theme",
     ":ui_bundled",
     ":utils",
@@ -311,6 +317,7 @@ source_set("ntp_internal") {
     "//components/signin/public/identity_manager/objc",
     "//components/strings",
     "//components/subscription_eligibility",
+    "//components/subscription_eligibility:tier_names",
     "//components/subscription_eligibility/objc",
     "//ios/chrome/app/strings",
     "//ios/chrome/browser/aim/model:aim_availability",
@@ -318,6 +325,10 @@ source_set("ntp_internal") {
     "//ios/chrome/browser/alert_view/ui_bundled",
     "//ios/chrome/browser/browser_view/model",
     "//ios/chrome/browser/bubble/ui_bundled",
+    "//ios/chrome/browser/composebox/coordinator:input_state_manager",
+    "//ios/chrome/browser/composebox/public:attachment_options",
+    "//ios/chrome/browser/composebox/public:composebox_mode",
+    "//ios/chrome/browser/composebox/ui:state",
     "//ios/chrome/browser/content_suggestions/coordinator",
     "//ios/chrome/browser/content_suggestions/magic_stack/public:constants",
     "//ios/chrome/browser/content_suggestions/magic_stack/public:utils",
@@ -408,6 +419,7 @@ source_set("ntp_internal") {
     "//ios/web/public",
     "//ios/web/public/navigation",
     "//ui/base",
+    "//ui/gfx",
     "//url",
   ]
   frameworks = [
@@ -422,6 +434,7 @@ source_set("unit_tests") {
   sources = [
     "new_tab_page_bottom_sheet_view_controller_unittest.mm",
     "new_tab_page_coordinator_unittest.mm",
+    "new_tab_page_header_view_unittest.mm",
     "new_tab_page_mediator_unittest.mm",
     "new_tab_page_redesign_view_controller_unittest.mm",
     "new_tab_page_trait_unittest.mm",
@@ -432,6 +445,7 @@ source_set("unit_tests") {
     ":coordinator",
     ":feature_flags",
     ":ntp_internal",
+    ":shortcuts_handler",
     ":theme",
     ":ui_bundled",
     ":utils",
@@ -583,7 +597,6 @@ source_set("feature_flags") {
     "new_tab_page_feature.mm",
   ]
   deps = [
-    "//components/ntp_tiles",
     "//components/prefs",
     "//components/variations/service",
     "//ios/chrome/browser/authentication/ui_bundled/cells:constants",

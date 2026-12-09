@@ -4,10 +4,9 @@
 
 /* #css_wrapper_metadata_start
  * #type=style-lit
- * #import=//resources/cr_elements/cr_icons_lit.css.js
- * #import=//resources/cr_components/composebox/composebox.css.js
- * #import=//resources/cr_components/composebox/composebox_shared_style.css.js
- * #scheme=relative
+ * #import=chrome://resources/cr_elements/cr_icons_lit.css.js
+ * #import=chrome://resources/cr_components/composebox/composebox.css.js
+ * #import=chrome://resources/cr_components/composebox/composebox_shared_style.css.js
  * #include=cr-icons-lit composebox composebox-shared-style
  * #css_wrapper_metadata_end */
 
@@ -93,10 +92,6 @@ cr-composebox-submit::part(submit) {
   padding-top: 4px;
 }
 
-:host([searchbox-next-enabled]) #composebox {
-  padding-bottom: 10px;
-}
-
 #contextEntrypoint {
   color: var(--color-searchbox-results-foreground);
   inset-inline-start: 0;
@@ -168,6 +163,18 @@ cr-composebox-submit::part(submit) {
   margin-inline: 6px 10px;
 }
 
+:host([persistent-aim-button-enabled_]) #composebox {
+  --cr-composebox-padding-bottom: 4px;
+  /* TODO(crbug.com/581985743): Remove once the shared input no longer adds
+   * a font-dependent gap below the textarea. */
+  min-height: var(--cr-searchbox-height);
+}
+
+:host([persistent-aim-button-enabled_][has-context-row_]) #composebox,
+:host([persistent-aim-button-enabled_][show-dropdown]) #composebox {
+  --cr-composebox-padding-bottom: unset;
+}
+
 #composebox[inert] {
   pointer-events: none;
 }
@@ -183,7 +190,7 @@ cr-composebox-submit::part(submit) {
 }
 
 :host([show-file-carousel]) #carouselContainer,
-:host([submit-enabled]) #carouselContainer,
+:host([submit-enabled]:not([persistent-aim-button-enabled_])) #carouselContainer,
 :host([in-tool-mode]) #carouselContainer,
 #inputContainer:has(.has-tabs) #carouselContainer {
   --contextual-entrypoint-and-carousel-context-menu-container-padding-inline-start:
@@ -206,6 +213,13 @@ cr-composebox-submit::part(submit) {
 
 .carousel-container-inner {
   margin-block-end: var(--ntp-composebox-carousel-inner-margin-block-end);
+}
+
+/* Override so NTP keeps the tile behind document icons, which image/video
+ * thumbnails do not show by default.
+ */
+cr-composebox-file-carousel::part(thumbnail) {
+  background-color: var(--color-composebox-file-chip-favicon-background);
 }
 
 #toolChipsContainer,

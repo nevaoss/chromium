@@ -14,6 +14,7 @@
 #include "base/metrics/histogram_functions.h"
 #include "base/metrics/user_metrics.h"
 #include "base/metrics/user_metrics_action.h"
+#include "base/strings/strcat.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/time/time.h"
 #include "chrome/browser/autocomplete/aim_eligibility_service_factory.h"
@@ -22,6 +23,7 @@
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_service.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_service_factory.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_utils.h"
+#include "chrome/browser/contextual_tasks/entry_point_eligibility_manager.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/actions/chrome_action_id.h"
 #include "chrome/browser/ui/browser_actions.h"
@@ -35,8 +37,13 @@
 #include "chrome/browser/ui/side_panel/side_panel_ui.h"
 #include "chrome/browser/ui/tabs/public/tab_features.h"
 #include "chrome/browser/ui/toolbar/pinned_toolbar/pinned_toolbar_actions_model.h"
+#include "chrome/browser/ui/user_education/browser_user_education_interface.h"
 #include "chrome/browser/ui/views/contextual_tasks/contextual_tasks_ephemeral_button_menu_model.h"
 #include "chrome/browser/ui/views/contextual_tasks/contextual_tasks_ephemeral_button_utils.h"
+#include "chrome/browser/ui/views/contextual_tasks/contextual_tasks_pinned_action_toolbar_button.h"
+#include "chrome/browser/ui/views/frame/toolbar_button_provider.h"
+#include "chrome/browser/ui/views/toolbar/pinned_action_toolbar_button.h"
+#include "chrome/browser/ui/views/toolbar/pinned_toolbar_actions.h"
 #include "chrome/browser/ui/views/toolbar/toolbar_view.h"
 #include "chrome/common/pref_names.h"
 #include "chrome/common/webui_url_constants.h"
@@ -44,10 +51,12 @@
 #include "components/contextual_tasks/public/contextual_task.h"
 #include "components/contextual_tasks/public/contextual_tasks_service.h"
 #include "components/contextual_tasks/public/features.h"
+#include "components/feature_engagement/public/feature_constants.h"
 #include "components/omnibox/browser/aim_eligibility_service.h"
 #include "components/prefs/pref_service.h"
 #include "components/sessions/content/session_tab_helper.h"
 #include "components/sessions/core/session_id.h"
+#include "components/strings/grit/components_strings.h"
 #include "components/tabs/public/tab_interface.h"
 #include "components/vector_icons/vector_icons.h"
 #include "content/public/browser/page.h"
@@ -62,6 +71,8 @@
 #include "ui/views/view_class_properties.h"
 
 namespace {
+constexpr base::TimeDelta kRapidOpenCloseThreshold = base::Seconds(3);
+
 bool IsContextualTasksPage(const GURL& url) {
   return url.SchemeIs(content::kChromeUIScheme) &&
          url.host() == chrome::kChromeUIContextualTasksHost;
@@ -103,6 +114,17 @@ ContextualTasksEphemeralButtonController::
   if (auto* pinned_model = PinnedToolbarActionsModel::Get(profile)) {
     pinned_toolbar_observation_.Observe(pinned_model);
   }
+  if (contextual_tasks::IsContextualTasksPinningV2Enabled()) {
+    if (auto* const eligibility_manager =
+            contextual_tasks::EntryPointEligibilityManager::From(
+                browser_window_interface_)) {
+      entry_point_eligibility_subscription_ =
+          eligibility_manager->RegisterOnEntryPointEligibilityChanged(
+              base::BindRepeating(&ContextualTasksEphemeralButtonController::
+                                      OnEntryPointEligibilityChanged,
+                                  base::Unretained(this)));
+    }
+  }
   pref_change_registrar_.Init(profile->GetPrefs());
   pref_change_registrar_.Add(
       prefs::kSidePanelHorizontalAlignment,
@@ -114,19 +136,30 @@ ContextualTasksEphemeralButtonController::
       base::BindRepeating(&ContextualTasksEphemeralButtonController::
                               OnSidePanelAlignmentChanged,
                           base::Unretained(this)));
-  if (contextual_tasks::ShouldShowCloseSidePanelInPinnedButtonContextMenu()) {
-    if (BrowserActions* const browser_actions =
-            BrowserActions::From(browser_window_interface_);
-        browser_actions && browser_actions->root_action_item()) {
-      if (actions::ActionItem* const action_item =
-              actions::ActionManager::Get().FindAction(
-                  kActionSidePanelShowContextualTasks,
-                  browser_actions->root_action_item())) {
-        const int close_label_id =
+  if (BrowserActions* const browser_actions =
+          BrowserActions::From(browser_window_interface_);
+      browser_actions && browser_actions->root_action_item()) {
+    if (actions::ActionItem* const action_item =
+            actions::ActionManager::Get().FindAction(
+                kActionSidePanelShowContextualTasks,
+                browser_actions->root_action_item())) {
+      if (contextual_tasks::
+              IsContextualTasksPinnedButtonActiveIndicatorEnabled()) {
+        action_item->SetProperty(
+            kActionItemEngagedIndicatorStyleKey,
             contextual_tasks::
-                    ShouldUseCloseSidePanelForEphemeralButtonContextMenu()
-                ? IDS_CONTEXTUAL_TASKS_EPHEMERAL_BUTTON_CONTEXT_MENU_CLOSE
-                : IDS_CONTEXTUAL_TASKS_EPHEMERAL_BUTTON_CONTEXT_MENU_REMOVE;
+                    IsContextualTasksPinnedButtonActiveIndicatorCircleHighlightEnabled()
+                ? ActionItemEngagedIndicatorStyle::kCircleHighlight
+                : ActionItemEngagedIndicatorStyle::kUnderline);
+      }
+      if (contextual_tasks::
+              ShouldShowCloseSidePanelInPinnedButtonContextMenu() ||
+          (contextual_tasks::
+               IsContextualTasksEphemeralPinButtonRefactorEnabled() &&
+           base::FeatureList::IsEnabled(
+               contextual_tasks::kContextualTasksEphemeralButtonContextMenu))) {
+        const int close_label_id = contextual_tasks::
+            GetContextualTasksEphemeralButtonContextMenuCloseTextId();
         close_side_panel_action_item_ = action_item->AddChild(
             actions::ActionItem::Builder(
                 base::BindRepeating(
@@ -150,17 +183,31 @@ ContextualTasksEphemeralButtonController::
                     views::kElementIdentifierKey,
                     ContextualTasksEphemeralButtonMenuModel::
                         kRemoveForTaskMenuItem)
+                .SetVisible(false)
                 .SetEnabled(false)
                 .Build());
+      }
+      if (contextual_tasks::
+              IsContextualTasksEphemeralPinButtonRefactorEnabled()) {
+        // Under the refactor, the unpinned button is a popped-out pinned
+        // toolbar button. Use a Contextual Tasks subclass so that its context
+        // menu records the ephemeral button metrics.
+        action_item->SetProperty(
+            kCustomPinnedActionToolbarButtonFactoryKey,
+            std::make_unique<CreateCustomPinnedActionToolbarButtonCallback>(
+                base::BindRepeating(
+                    &ContextualTasksPinnedActionToolbarButton::Create)));
       }
     }
   }
   UpdateActiveTabObservation();
   UpdatePinnedButtonActiveIndicator();
+  UpdatePinButtonTooltip();
 }
 
 ContextualTasksEphemeralButtonController::
     ~ContextualTasksEphemeralButtonController() {
+  FlushOpenClickCounts(/*flush_all=*/true);
   if (actions::ActionItem* const item =
           std::exchange(close_side_panel_action_item_, nullptr)) {
     if (actions::BaseAction* const parent = item->GetParent()) {
@@ -199,6 +246,12 @@ void ContextualTasksEphemeralButtonController::OnTaskRemoved(
 }
 
 void ContextualTasksEphemeralButtonController::OnWillBeDestroyed() {
+  FlushOpenClickCounts(/*flush_all=*/true);
+  if (contextual_tasks::IsContextualTasksEphemeralPinButtonRefactorEnabled() &&
+      was_ephemeral_button_visible_) {
+    UpdateEphemeralStateInToolbar(false);
+    was_ephemeral_button_visible_ = false;
+  }
   should_update_visibility_callbacks_.Notify(false);
   ephemeral_button_auto_dismiss_timers_.clear();
   contextual_task_observation_.Reset();
@@ -207,15 +260,12 @@ void ContextualTasksEphemeralButtonController::OnWillBeDestroyed() {
   tab_discard_subscription_ = base::CallbackListSubscription();
   Observe(nullptr);
   UpdatePinnedButtonActiveIndicator();
+  UpdatePinButtonTooltip();
 }
 
 void ContextualTasksEphemeralButtonController::OnTaskAssociatedToTab(
     const base::Uuid& task_id,
     SessionID tab_id) {
-  if (contextual_tasks::IsContextualTasksPinningV2Enabled() && IsPanelOpen() &&
-      GetCurrentTabSessionId() == tab_id) {
-    MarkActiveTaskTabsEligible();
-  }
   MaybeNotifyVisibilityShouldChange();
 }
 
@@ -235,17 +285,38 @@ void ContextualTasksEphemeralButtonController::
   MaybeNotifyVisibilityShouldChange();
 }
 
+void ContextualTasksEphemeralButtonController::OnEntryPointEligibilityChanged(
+    bool is_eligible) {
+  if (is_eligible) {
+    MaybeNotifyVisibilityShouldChange();
+    return;
+  }
+
+  // The side panel coordinator closes the panel when eligibility is lost, which
+  // would otherwise mark the active task's tabs eligible for the ephemeral
+  // button. Clear every tab so no thread-state button is left behind. Tasks are
+  // intentionally not disassociated: a pinned icon comes back if the user
+  // becomes eligible again, and the thread can still be resumed from it.
+  ephemeral_button_eligible_tabs_.clear();
+  ephemeral_button_auto_dismiss_timers_.clear();
+  std::optional<base::AutoReset<std::optional<RemovalReason>>> reset_reason;
+  if (!removal_reason_.has_value()) {
+    reset_reason.emplace(&removal_reason_, RemovalReason::kTaskDisassociated);
+  }
+  MaybeNotifyVisibilityShouldChange();
+}
+
 void ContextualTasksEphemeralButtonController::OnEntryShown(
     SidePanelEntry* entry) {
-  if (contextual_tasks::kShowEntryPoint.Get() ==
-      contextual_tasks::EntryPointOption::kToolbarEphemeralBranded) {
-    is_contextual_tasks_panel_open_ = true;
-    is_hiding_contextual_tasks_panel_ = false;
-    if (contextual_tasks::IsContextualTasksPinningV2Enabled()) {
-      MarkActiveTaskTabsEligible();
-    }
+  is_contextual_tasks_panel_open_ = true;
+  is_hiding_contextual_tasks_panel_ = false;
+  if (contextual_tasks::IsContextualTasksEphemeralEntryPointEnabled() ||
+      contextual_tasks::IsContextualTasksPinningV2Enabled()) {
     CancelAutoDismissTimersForActiveTask();
     MaybeNotifyVisibilityShouldChange();
+  } else {
+    UpdatePinnedButtonActiveIndicator();
+    UpdatePinButtonTooltip();
   }
 }
 
@@ -253,23 +324,45 @@ void ContextualTasksEphemeralButtonController::OnEntryWillHide(
     SidePanelEntry* entry,
     SidePanelEntryHideReason reason) {
   is_hiding_contextual_tasks_panel_ = true;
-  if (!IsActiveTabAssociatedToTask() ||
+
+  // The pinning promo is only meaningful while the Contextual Tasks panel is
+  // showing. Dismiss it explicitly when the panel is hidden.
+  if (auto* user_education =
+          BrowserUserEducationInterface::From(browser_window_interface_)) {
+    user_education->AbortFeaturePromo(
+        feature_engagement::kIPHSidePanelContextualTasksPinnableFeature);
+  }
+
+  std::optional<base::Uuid> task_id = GetActiveTaskId();
+  if (!task_id.has_value() ||
       reason == SidePanelEntryHideReason::kBackgrounded) {
     if (contextual_tasks::IsContextualTasksPinningV2Enabled()) {
       MaybeNotifyVisibilityShouldChange();
+    } else {
+      UpdatePinnedButtonActiveIndicator();
     }
     return;
   }
 
+  if (auto it = open_side_panel_session_counts_.find(*task_id);
+      it != open_side_panel_session_counts_.end()) {
+    SettlePendingOpenClick(
+        it->second, reason == SidePanelEntryHideReason::kSidePanelClosed);
+  }
+
   contextual_tasks::ContextualTasksService* service =
       GetContextualTasksService();
-  std::optional<contextual_tasks::ContextualTask> current_task =
-      service->GetContextualTaskForTab(GetCurrentTabSessionId().value());
+  if (!HasPanelResults()) {
+    for (SessionID tab_id : service->GetTabsAssociatedWithTask(*task_id)) {
+      ClearTabEligibility(tab_id);
+    }
+    MaybeNotifyVisibilityShouldChange();
+    return;
+  }
 
   // Mark every tab associated to the task, not just the active one, so the
   // remaining tabs keep the button if the dismissing tab goes away.
-  for (SessionID tab_id :
-       service->GetTabsAssociatedWithTask(current_task->GetTaskId())) {
+  for (SessionID tab_id : service->GetTabsAssociatedWithTask(*task_id)) {
     if (!std::ranges::contains(ephemeral_button_eligible_tabs_, tab_id)) {
       ephemeral_button_eligible_tabs_.emplace_back(tab_id);
     }
@@ -280,22 +373,28 @@ void ContextualTasksEphemeralButtonController::OnEntryWillHide(
 
 void ContextualTasksEphemeralButtonController::OnEntryHideCancelled(
     SidePanelEntry* entry) {
-  if (contextual_tasks::kShowEntryPoint.Get() ==
-      contextual_tasks::EntryPointOption::kToolbarEphemeralBranded) {
-    is_hiding_contextual_tasks_panel_ = false;
-    is_contextual_tasks_panel_open_ = true;
+  is_hiding_contextual_tasks_panel_ = false;
+  is_contextual_tasks_panel_open_ = true;
+  if (contextual_tasks::IsContextualTasksEphemeralEntryPointEnabled() ||
+      contextual_tasks::IsContextualTasksPinningV2Enabled()) {
     CancelAutoDismissTimersForActiveTask();
     MaybeNotifyVisibilityShouldChange();
+  } else {
+    UpdatePinnedButtonActiveIndicator();
+    UpdatePinButtonTooltip();
   }
 }
 
 void ContextualTasksEphemeralButtonController::OnEntryHidden(
     SidePanelEntry* entry) {
-  if (contextual_tasks::kShowEntryPoint.Get() ==
-      contextual_tasks::EntryPointOption::kToolbarEphemeralBranded) {
-    is_hiding_contextual_tasks_panel_ = false;
-    is_contextual_tasks_panel_open_ = false;
+  is_hiding_contextual_tasks_panel_ = false;
+  is_contextual_tasks_panel_open_ = false;
+  if (contextual_tasks::IsContextualTasksEphemeralEntryPointEnabled() ||
+      contextual_tasks::IsContextualTasksPinningV2Enabled()) {
     MaybeNotifyVisibilityShouldChange();
+  } else {
+    UpdatePinnedButtonActiveIndicator();
+    UpdatePinButtonTooltip();
   }
 }
 
@@ -321,6 +420,11 @@ void ContextualTasksEphemeralButtonController::OnSidePanelAlignmentChanged() {
 }
 
 bool ContextualTasksEphemeralButtonController::ShouldShowEphemeralButton() {
+  Profile* const profile = browser_window_interface_->GetProfile();
+  if (!profile || profile->IsOffTheRecord()) {
+    return false;
+  }
+
   // TabInterface can be null on browser shutdown.
   tabs::TabInterface* const tab_interface =
       browser_window_interface_->GetActiveTabInterface();
@@ -337,22 +441,8 @@ bool ContextualTasksEphemeralButtonController::ShouldShowEphemeralButton() {
     return false;
   }
 
-  if (contextual_tasks::kShowEntryPoint.Get() ==
-          contextual_tasks::EntryPointOption::kToolbarEphemeralBranded &&
+  if (contextual_tasks::IsContextualTasksEphemeralEntryPointEnabled() &&
       IsContextualTasksPage(tab_interface->GetURL())) {
-    return false;
-  }
-
-  std::optional<SessionID> current_tab_session_id = GetCurrentTabSessionId();
-  if (!current_tab_session_id.has_value()) {
-    return false;
-  }
-
-  std::optional<contextual_tasks::ContextualTask> current_task =
-      GetContextualTasksService()->GetContextualTaskForTab(
-          current_tab_session_id.value());
-
-  if (!current_task.has_value()) {
     return false;
   }
 
@@ -371,12 +461,12 @@ bool ContextualTasksEphemeralButtonController::ShouldShowEphemeralButton() {
 
   // The ephemeral toolbar button should show if the contextual task side panel
   // was shown or closed on this tab, or on any other tab sharing its task.
-  bool should_show_button =
-      IsTaskEligibleForEphemeralButton(current_task->GetTaskId());
+  bool should_show_button = IsActiveTabEligible();
 
-  if (contextual_tasks::kShowEntryPoint.Get() ==
-          contextual_tasks::EntryPointOption::kToolbarEphemeralBranded &&
-      (!contextual_tasks::IsContextualTasksPinningV2Enabled() || is_pinned)) {
+  if (contextual_tasks::IsContextualTasksPinningV2Enabled() && !is_pinned) {
+    should_show_button |= IsPanelOpen();
+  } else if (contextual_tasks::IsContextualTasksEphemeralEntryPointEnabled() ||
+             is_pinned) {
     should_show_button &= !IsPanelOpen();
   }
 
@@ -392,8 +482,18 @@ bool ContextualTasksEphemeralButtonController::
     return false;
   }
 
-  if (!contextual_tasks::GetEffectivePinState(
-          browser_window_interface_->GetProfile())) {
+  const bool is_pinned = contextual_tasks::GetEffectivePinState(
+      browser_window_interface_->GetProfile());
+  if (!is_pinned &&
+      (!contextual_tasks::
+           IsContextualTasksEphemeralPinButtonRefactorEnabled() ||
+       !ShouldShowEphemeralButton())) {
+    return false;
+  }
+
+  if (contextual_tasks::
+          IsContextualTasksPinnedButtonActiveIndicatorCircleHighlightEnabled() &&
+      IsPanelOpen()) {
     return false;
   }
 
@@ -403,7 +503,7 @@ bool ContextualTasksEphemeralButtonController::
     return false;
   }
 
-  return IsActiveTabAssociatedToTask();
+  return IsActiveTabEligible();
 }
 
 void ContextualTasksEphemeralButtonController::
@@ -412,6 +512,29 @@ void ContextualTasksEphemeralButtonController::
           contextual_tasks::kContextualTasksEphemeralButtonContextMenu) &&
       !contextual_tasks::ShouldShowCloseSidePanelInPinnedButtonContextMenu()) {
     return;
+  }
+
+  // The "Close/Remove" item is shown in the ephemeral (unpinned) button's
+  // context menu, and in the permanently pinned button's context menu when
+  // `ShouldShowCloseSidePanelInPinnedButtonContextMenu()` is on. Attribute the
+  // removal to the button the user actually interacted with.
+  if (contextual_tasks::GetEffectivePinState(
+          browser_window_interface_->GetProfile())) {
+    base::RecordAction(base::UserMetricsAction(
+        "ContextualTasks.PermanentToolbarButton.UserAction."
+        "RemoveByContextMenu"));
+    base::UmaHistogramBoolean(
+        "ContextualTasks.PermanentToolbarButton.UserAction."
+        "RemoveByContextMenu",
+        true);
+  } else {
+    base::RecordAction(base::UserMetricsAction(
+        "ContextualTasks.EphemeralToolbarButton.UserAction."
+        "RemoveByContextMenu"));
+    base::UmaHistogramBoolean(
+        "ContextualTasks.EphemeralToolbarButton.UserAction."
+        "RemoveByContextMenu",
+        true);
   }
 
   base::AutoReset<std::optional<RemovalReason>> reset_reason(
@@ -427,6 +550,31 @@ void ContextualTasksEphemeralButtonController::
   MaybeNotifyVisibilityShouldChange();
 }
 
+void ContextualTasksEphemeralButtonController::RecordToolbarButtonOpenClick(
+    bool is_permanent_button) {
+  if (is_permanent_button &&
+      !contextual_tasks::IsContextualTasksPinningV2Enabled() &&
+      contextual_tasks::IsContextualTasksPinButtonInToolbarEnabled() &&
+      browser_window_interface_->GetProfile() &&
+      contextual_tasks::GetEffectivePinState(
+          browser_window_interface_->GetProfile())) {
+    return;
+  }
+  std::optional<base::Uuid> task_id = GetActiveTaskId();
+  if (!task_id.has_value() || !IsTaskEligibleForEphemeralButton(*task_id)) {
+    return;
+  }
+  OpenSidePanelSessionCounts& counts =
+      open_side_panel_session_counts_[*task_id];
+  SettlePendingOpenClick(counts, /*closed_by_user=*/false);
+  ClickCounts& target =
+      is_permanent_button ? counts.permanent : counts.ephemeral;
+  target.collapsed_shown = true;
+  ++target.open_clicks;
+  counts.last_open_click_time = NowTicks();
+  counts.last_open_was_permanent = is_permanent_button;
+}
+
 bool ContextualTasksEphemeralButtonController::HasAutoDismissTimerForTesting(
     SessionID tab_id) const {
   auto it = ephemeral_button_auto_dismiss_timers_.find(tab_id);
@@ -437,6 +585,34 @@ bool ContextualTasksEphemeralButtonController::HasAutoDismissTimerForTesting(
 void ContextualTasksEphemeralButtonController::SetTaskRunnerForTesting(
     scoped_refptr<base::SequencedTaskRunner> task_runner) {
   task_runner_for_testing_ = std::move(task_runner);
+}
+
+void ContextualTasksEphemeralButtonController::SetTickClockForTesting(
+    const base::TickClock* tick_clock) {
+  tick_clock_for_testing_ = tick_clock;
+}
+
+base::TimeTicks ContextualTasksEphemeralButtonController::NowTicks() const {
+  return tick_clock_for_testing_ ? tick_clock_for_testing_->NowTicks()
+                                 : base::TimeTicks::Now();
+}
+
+void ContextualTasksEphemeralButtonController::SettlePendingOpenClick(
+    OpenSidePanelSessionCounts& counts,
+    bool closed_by_user) {
+  if (!counts.last_open_click_time.has_value()) {
+    return;
+  }
+  const base::TimeDelta open_duration =
+      NowTicks() - *counts.last_open_click_time;
+  counts.last_open_click_time.reset();
+  ClickCounts& target =
+      counts.last_open_was_permanent ? counts.permanent : counts.ephemeral;
+  if (closed_by_user && open_duration < kRapidOpenCloseThreshold) {
+    ++target.rapid_open_clicks;
+  } else {
+    ++target.sustained_open_clicks;
+  }
 }
 
 base::TimeDelta
@@ -489,10 +665,19 @@ bool ContextualTasksEphemeralButtonController::IsTaskEligibleForEphemeralButton(
   if (!service) {
     return false;
   }
+  if (contextual_tasks::IsContextualTasksPinningV2Enabled() && IsPanelOpen() &&
+      GetActiveTaskId() == task_id) {
+    return true;
+  }
   return std::ranges::any_of(
       service->GetTabsAssociatedWithTask(task_id), [this](SessionID tab_id) {
         return std::ranges::contains(ephemeral_button_eligible_tabs_, tab_id);
       });
+}
+
+bool ContextualTasksEphemeralButtonController::IsActiveTabEligible() {
+  std::optional<base::Uuid> task_id = GetActiveTaskId();
+  return task_id.has_value() && IsTaskEligibleForEphemeralButton(*task_id);
 }
 
 void ContextualTasksEphemeralButtonController::HideTaskSidePanel() {
@@ -556,39 +741,12 @@ void ContextualTasksEphemeralButtonController::
   }
   ephemeral_button_auto_dismiss_timers_.erase(current_tab_session_id.value());
 
-  contextual_tasks::ContextualTasksService* service =
-      GetContextualTasksService();
-  if (!service) {
-    return;
-  }
-  std::optional<contextual_tasks::ContextualTask> current_task =
-      service->GetContextualTaskForTab(current_tab_session_id.value());
-  if (!current_task.has_value()) {
-    return;
-  }
-  for (SessionID tab_id :
-       service->GetTabsAssociatedWithTask(current_task->GetTaskId())) {
-    ephemeral_button_auto_dismiss_timers_.erase(tab_id);
-  }
-}
-
-void ContextualTasksEphemeralButtonController::MarkActiveTaskTabsEligible() {
-  if (!IsActiveTabAssociatedToTask()) {
-    return;
-  }
-
-  contextual_tasks::ContextualTasksService* service =
-      GetContextualTasksService();
-  std::optional<contextual_tasks::ContextualTask> current_task =
-      service->GetContextualTaskForTab(GetCurrentTabSessionId().value());
-  if (!current_task.has_value()) {
-    return;
-  }
-
-  for (SessionID tab_id :
-       service->GetTabsAssociatedWithTask(current_task->GetTaskId())) {
-    if (!std::ranges::contains(ephemeral_button_eligible_tabs_, tab_id)) {
-      ephemeral_button_eligible_tabs_.emplace_back(tab_id);
+  if (std::optional<base::Uuid> task_id = GetActiveTaskId()) {
+    if (contextual_tasks::ContextualTasksService* service =
+            GetContextualTasksService()) {
+      for (SessionID tab_id : service->GetTabsAssociatedWithTask(*task_id)) {
+        ephemeral_button_auto_dismiss_timers_.erase(tab_id);
+      }
     }
   }
 }
@@ -610,16 +768,28 @@ ContextualTasksEphemeralButtonController::GetCurrentTabSessionId() {
   }
 }
 
-bool ContextualTasksEphemeralButtonController::IsActiveTabAssociatedToTask() {
-  std::optional<SessionID> current_tab_session_id = GetCurrentTabSessionId();
-  if (!current_tab_session_id.has_value()) {
-    return false;
+std::optional<base::Uuid>
+ContextualTasksEphemeralButtonController::GetActiveTaskId() {
+  std::optional<SessionID> tab_id = GetCurrentTabSessionId();
+  contextual_tasks::ContextualTasksService* service =
+      GetContextualTasksService();
+  if (!tab_id || !service) {
+    return std::nullopt;
   }
+  std::optional<contextual_tasks::ContextualTask> task =
+      service->GetContextualTaskForTab(*tab_id);
+  return task ? std::optional(task->GetTaskId()) : std::nullopt;
+}
 
-  std::optional<contextual_tasks::ContextualTask> current_task =
-      GetContextualTasksService()->GetContextualTaskForTab(
-          current_tab_session_id.value());
-  return current_task.has_value();
+bool ContextualTasksEphemeralButtonController::IsActiveTabAssociatedToTask() {
+  return GetActiveTaskId().has_value();
+}
+
+bool ContextualTasksEphemeralButtonController::HasPanelResults() const {
+  auto* const panel_controller =
+      contextual_tasks::ContextualTasksPanelController::From(
+          browser_window_interface_);
+  return panel_controller && panel_controller->HasResults();
 }
 
 void ContextualTasksEphemeralButtonController::OnActiveTabChange(
@@ -630,20 +800,182 @@ void ContextualTasksEphemeralButtonController::OnActiveTabChange(
 
 void ContextualTasksEphemeralButtonController::
     MaybeNotifyVisibilityShouldChange() {
+  const bool should_show = ShouldShowEphemeralButton();
+  if (contextual_tasks::IsContextualTasksEphemeralPinButtonRefactorEnabled()) {
+    contextual_tasks::UpdatePinButtonVisibilityState(browser_window_interface_);
+    if (should_show || was_ephemeral_button_visible_) {
+      UpdateEphemeralStateInToolbar(should_show);
+    }
+    const bool is_panel_open = IsPanelOpen();
+    const bool was_active_panel_open =
+        was_ephemeral_button_visible_ && was_ephemeral_panel_open_;
+    const bool will_be_active_panel_open = should_show && is_panel_open;
+    const bool was_active_panel_collapsed =
+        was_ephemeral_button_visible_ && !was_ephemeral_panel_open_;
+    const bool will_be_active_panel_collapsed = should_show && !is_panel_open;
+
+    if (!was_active_panel_open && will_be_active_panel_open) {
+      ephemeral_button_shown_time_ticks_.reset();
+      contextual_tasks::RecordEphemeralButtonShown(/*is_panel_open=*/true);
+      if (was_active_panel_collapsed) {
+        // The panel was reopened while the collapsed button's toast could be
+        // showing (e.g. from the Omnibox or a context menu). Match the legacy
+        // ContextualTasksButton, which aborts the toast whenever the panel
+        // opens; a click on the button itself already marks the promo as
+        // used before reaching here.
+        if (auto* user_education = BrowserUserEducationInterface::From(
+                browser_window_interface_)) {
+          user_education->AbortFeaturePromo(
+              feature_engagement::
+                  kIPHContextualTasksEphemeralToolbarButtonFeature);
+        }
+      }
+    } else if (!was_active_panel_collapsed && will_be_active_panel_collapsed) {
+      ephemeral_button_shown_time_ticks_ = NowTicks();
+      contextual_tasks::RecordEphemeralButtonShown(/*is_panel_open=*/false);
+      // The popped-out pinned action was just added to the toolbar and has
+      // not been laid out yet. Request the toast once the current task has
+      // finished, mirroring the legacy button, which waited for its show
+      // animation; the request is dropped if the button changes state first.
+      base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+          FROM_HERE, base::BindOnce(&ContextualTasksEphemeralButtonController::
+                                        MaybeShowEphemeralButtonPromo,
+                                    weak_ptr_factory_.GetWeakPtr()));
+    }
+    if (!should_show && was_ephemeral_button_visible_) {
+      if (removal_reason_.has_value()) {
+        switch (*removal_reason_) {
+          case RemovalReason::kContextMenu:
+            RecordShownDuration("RemovedByContextMenu");
+            break;
+          case RemovalReason::kAutoDismissed:
+            RecordShownDuration("AutoDismissed");
+            break;
+          case RemovalReason::kTaskDisassociated:
+            RecordShownDuration("TaskDisassociated");
+            break;
+        }
+      }
+      ephemeral_button_shown_time_ticks_.reset();
+      if (auto* user_education = BrowserUserEducationInterface::From(
+              browser_window_interface_)) {
+        user_education->AbortFeaturePromo(
+            feature_engagement::
+                kIPHContextualTasksEphemeralToolbarButtonFeature);
+      }
+    }
+    was_ephemeral_button_visible_ = should_show;
+    was_ephemeral_panel_open_ = is_panel_open;
+  }
   UpdatePinnedButtonActiveIndicator();
-  should_update_visibility_callbacks_.Notify(ShouldShowEphemeralButton());
+  UpdatePinButtonTooltip();
+  if (!IsPanelOpen()) {
+    if (std::optional<base::Uuid> task_id = GetActiveTaskId()) {
+      if (contextual_tasks::IsContextualTasksEphemeralEntryPointEnabled() &&
+          should_show) {
+        open_side_panel_session_counts_[*task_id].ephemeral.collapsed_shown =
+            true;
+      }
+      if (IsTaskEligibleForEphemeralButton(*task_id) &&
+          browser_window_interface_->GetProfile() &&
+          contextual_tasks::GetEffectivePinState(
+              browser_window_interface_->GetProfile()) &&
+          (contextual_tasks::IsContextualTasksPinningV2Enabled() ||
+           !contextual_tasks::IsContextualTasksPinButtonInToolbarEnabled())) {
+        open_side_panel_session_counts_[*task_id].permanent.collapsed_shown =
+            true;
+      }
+    }
+  }
+  should_update_visibility_callbacks_.Notify(should_show);
+  FlushOpenClickCounts(/*flush_all=*/false);
+}
+
+void ContextualTasksEphemeralButtonController::MaybeShowEphemeralButtonPromo() {
+  // Only show the toast if the button is still visible in its collapsed state;
+  // the panel may have reopened or the task ended since the request was
+  // posted.
+  if (!was_ephemeral_button_visible_ || was_ephemeral_panel_open_) {
+    return;
+  }
+  if (auto* user_education =
+          BrowserUserEducationInterface::From(browser_window_interface_)) {
+    user_education->MaybeShowFeaturePromo(
+        feature_engagement::kIPHContextualTasksEphemeralToolbarButtonFeature);
+  }
+}
+
+void ContextualTasksEphemeralButtonController::RecordTaskOpenClickCounts(
+    const OpenSidePanelSessionCounts& counts) {
+  auto record = [](std::string_view entrypoint, const ClickCounts& c) {
+    const std::string base_name = base::StrCat(
+        {"ContextualTasks.", entrypoint, ".OpenSidePanelCountPerSession"});
+    base::UmaHistogramCounts100(base_name, c.open_clicks);
+    base::UmaHistogramCounts100(base::StrCat({base_name, ".RapidToggle"}),
+                                c.rapid_open_clicks);
+    base::UmaHistogramCounts100(base::StrCat({base_name, ".SustainedOpen"}),
+                                c.sustained_open_clicks);
+  };
+  if (counts.ephemeral.collapsed_shown) {
+    record("EphemeralToolbarButton", counts.ephemeral);
+  }
+  if (counts.permanent.collapsed_shown) {
+    record("PermanentToolbarButton", counts.permanent);
+  }
+  if (counts.ephemeral.collapsed_shown || counts.permanent.collapsed_shown) {
+    record(
+        "ToolbarButton",
+        {.open_clicks =
+             counts.ephemeral.open_clicks + counts.permanent.open_clicks,
+         .rapid_open_clicks = counts.ephemeral.rapid_open_clicks +
+                              counts.permanent.rapid_open_clicks,
+         .sustained_open_clicks = counts.ephemeral.sustained_open_clicks +
+                                  counts.permanent.sustained_open_clicks});
+  }
+}
+
+void ContextualTasksEphemeralButtonController::FlushOpenClickCounts(
+    bool flush_all) {
+  std::erase_if(open_side_panel_session_counts_, [this, flush_all](auto& entry) {
+    if (!flush_all && IsTaskEligibleForEphemeralButton(entry.first)) {
+      return false;
+    }
+    SettlePendingOpenClick(entry.second, /*closed_by_user=*/false);
+    RecordTaskOpenClickCounts(entry.second);
+    return true;
+  });
 }
 
 void ContextualTasksEphemeralButtonController::
     UpdatePinnedButtonActiveIndicator() {
-  if (!contextual_tasks::
-          IsContextualTasksPinnedButtonActiveIndicatorEnabled() ||
-      !browser_window_interface_) {
+  if (!browser_window_interface_ ||
+      (!contextual_tasks::
+           IsContextualTasksPinnedButtonActiveIndicatorEnabled() &&
+       !contextual_tasks::
+           IsContextualTasksEphemeralPinButtonRefactorEnabled())) {
     return;
   }
+  const bool is_pinned = contextual_tasks::GetEffectivePinState(
+      browser_window_interface_->GetProfile());
   const bool should_show = ShouldShowPinnedButtonActiveIndicator();
   if (close_side_panel_action_item_) {
-    close_side_panel_action_item_->SetEnabled(should_show);
+    // The ephemeral (unpinned) button offers "Close/Hide side panel" whenever
+    // it is shown for an ongoing task. The permanently pinned button offers it
+    // only when the active indicator is showing and the corresponding
+    // `ContextualTasksPinnedButtonContextMenuCloseSidePanel` param is on.
+    const bool ephemeral_button_eligible =
+        !is_pinned &&
+        (should_show ||
+         (contextual_tasks::
+              IsContextualTasksEphemeralPinButtonRefactorEnabled() &&
+          ShouldShowEphemeralButton()));
+    const bool pinned_button_eligible =
+        is_pinned && should_show &&
+        contextual_tasks::ShouldShowCloseSidePanelInPinnedButtonContextMenu();
+    const bool should_show_close_side_panel =
+        (ephemeral_button_eligible || pinned_button_eligible) && !IsPanelOpen();
+    close_side_panel_action_item_->SetVisible(should_show_close_side_panel);
+    close_side_panel_action_item_->SetEnabled(should_show_close_side_panel);
   }
   BrowserActions* const browser_actions =
       BrowserActions::From(browser_window_interface_);
@@ -659,18 +991,72 @@ void ContextualTasksEphemeralButtonController::
   }
 }
 
-void ContextualTasksEphemeralButtonController::DisassociateNavigatedTab() {
-  // Only disassociate the navigated tab when the ephemeral button is eligible
-  // to show (e.g., not permanently pinned without
-  // `kEphemeralPinningVisibleWhenPermanentlyPinned`), so navigation only
-  // dismisses an active ephemeral entry point.
-  if (!base::FeatureList::IsEnabled(
-          contextual_tasks::kEphemeralPinningVisibleWhenPermanentlyPinned) &&
-      contextual_tasks::GetEffectivePinState(
-          browser_window_interface_->GetProfile())) {
+void ContextualTasksEphemeralButtonController::UpdatePinButtonTooltip() {
+  if (!contextual_tasks::
+          IsContextualTasksEphemeralPinButtonRefactorEnabled() ||
+      !browser_window_interface_) {
+    return;
+  }
+  BrowserActions* const browser_actions =
+      BrowserActions::From(browser_window_interface_);
+  if (!browser_actions || !browser_actions->root_action_item()) {
+    return;
+  }
+  actions::ActionItem* const action_item =
+      actions::ActionManager::Get().FindAction(
+          kActionSidePanelShowContextualTasks,
+          browser_actions->root_action_item());
+  if (!action_item) {
     return;
   }
 
+  const bool is_pinned = contextual_tasks::GetEffectivePinState(
+      browser_window_interface_->GetProfile());
+  int tooltip_id = IDS_CONTEXTUAL_TASKS_CUSTOMIZE_CHROME_LABEL;
+  if (!is_pinned) {
+    tooltip_id = IsPanelOpen()
+                     ? IDS_CONTEXTUAL_TASKS_EPHEMERAL_BUTTON_CLOSE_TOOL_TIP
+                     : IDS_CONTEXTUAL_TASKS_SIDE_PANEL_REOPEN_TOOL_TIP;
+  }
+  const std::u16string tooltip_text = l10n_util::GetStringUTF16(
+      contextual_tasks::GetContextualTasksPinningStringId(tooltip_id));
+  action_item->SetTooltipText(tooltip_text);
+  action_item->SetAccessibleName(tooltip_text);
+}
+
+void ContextualTasksEphemeralButtonController::UpdateEphemeralStateInToolbar(
+    bool show) {
+  if (auto* toolbar_button_provider =
+          ToolbarButtonProvider::From(browser_window_interface_)) {
+    if (auto* pinned_toolbar_actions =
+            toolbar_button_provider->GetPinnedToolbarActions()) {
+      pinned_toolbar_actions->ShowActionEphemerallyInToolbar(
+          kActionSidePanelShowContextualTasks, show);
+    }
+  }
+}
+
+void ContextualTasksEphemeralButtonController::RecordShownDuration(
+    std::string_view end_reason) {
+  if (!ephemeral_button_shown_time_ticks_.has_value()) {
+    return;
+  }
+  const base::TimeDelta duration =
+      NowTicks() -
+      std::exchange(ephemeral_button_shown_time_ticks_, std::nullopt).value();
+  base::UmaHistogramLongTimes(
+      "ContextualTasks.EphemeralToolbarButton.ShownDuration", duration);
+  base::UmaHistogramLongTimes(
+      base::StrCat({"ContextualTasks.EphemeralToolbarButton.ShownDuration.",
+                    end_reason}),
+      duration);
+}
+
+void ContextualTasksEphemeralButtonController::RecordEphemeralButtonClicked() {
+  RecordShownDuration("Clicked");
+}
+
+void ContextualTasksEphemeralButtonController::DisassociateNavigatedTab() {
   std::optional<SessionID> current_tab_session_id = GetCurrentTabSessionId();
   contextual_tasks::ContextualTasksService* service =
       GetContextualTasksService();
@@ -703,26 +1089,26 @@ void ContextualTasksEphemeralButtonController::DisassociateNavigatedTab() {
 
 void ContextualTasksEphemeralButtonController::PrimaryPageChanged(
     content::Page& page) {
-  if (contextual_tasks::kShowEntryPoint.Get() ==
-      contextual_tasks::EntryPointOption::kToolbarEphemeralBranded) {
-    std::optional<base::AutoReset<std::optional<RemovalReason>>> reset_reason;
-    if (!IsPanelOpen()) {
-      DisassociateNavigatedTab();
-      if (!removal_reason_.has_value()) {
-        reset_reason.emplace(&removal_reason_,
-                             RemovalReason::kTaskDisassociated);
-      }
-    }
-    MaybeNotifyVisibilityShouldChange();
-  } else if (contextual_tasks::
-                 IsContextualTasksPinnedButtonActiveIndicatorEnabled()) {
-    MaybeNotifyVisibilityShouldChange();
+  if (!contextual_tasks::IsContextualTasksEphemeralEntryPointEnabled() &&
+      !contextual_tasks::IsContextualTasksPinningV2Enabled() &&
+      !contextual_tasks::
+          IsContextualTasksPinnedButtonActiveIndicatorEnabled()) {
+    return;
   }
+  std::optional<base::AutoReset<std::optional<RemovalReason>>> reset_reason;
+  if (!IsPanelOpen()) {
+    DisassociateNavigatedTab();
+    if (!removal_reason_.has_value()) {
+      reset_reason.emplace(&removal_reason_,
+                           RemovalReason::kTaskDisassociated);
+    }
+  }
+  MaybeNotifyVisibilityShouldChange();
 }
 
 void ContextualTasksEphemeralButtonController::UpdateActiveTabObservation() {
-  if (contextual_tasks::kShowEntryPoint.Get() !=
-          contextual_tasks::EntryPointOption::kToolbarEphemeralBranded &&
+  if (!contextual_tasks::IsContextualTasksEphemeralEntryPointEnabled() &&
+      !contextual_tasks::IsContextualTasksPinningV2Enabled() &&
       !contextual_tasks::
           IsContextualTasksPinnedButtonActiveIndicatorEnabled()) {
     return;

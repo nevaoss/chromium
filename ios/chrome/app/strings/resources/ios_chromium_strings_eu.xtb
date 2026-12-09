@@ -58,7 +58,6 @@ Laster-marka batzuk ezabatu arte, ezingo da beste laster-markarik gorde kontuan.
 <translation id="2027881372245801507">Iradokizunak desaktibatuta ere, ez da kontrolatuko Chromium-ek beste eginbide batzuen orrien izenak eta URLak nola prozesatzen dituen. Datu horietarako sarbidea kudeatzeko, joan <ph name="BEGIN_LINK" />sinkronizazio-ezarpenetara<ph name="END_LINK" />.</translation>
 <translation id="2036929290919363111">Hasi saioa webgune honetan eta Chromium-en, zure pasahitzak eta bestelako elementuak gailu guztietan eduki ditzazun</translation>
 <translation id="2042889939382983733">Ikusi Chromium-eko historia</translation>
-<translation id="2052320862053429062">Sarean argitaratu diren zerrendetan ea zure pasahitzak dauden egiaztatzen du noizean behin Chromium-ek. Horretarako, pasahitzak eta erabiltzaile-izenak enkriptatzen ditu inork irakurri ezin ditzan, ezta Google-k ere.</translation>
 <translation id="2059365270911640413">Amaitu Chromium konfiguratzen</translation>
 <translation id="2168108852149185974">Gehigarri batzuek huts eginarazten diote Chromium-i. Desinstala itzazu.</translation>
 <translation id="2168593389981132306">Hobetu Chromium</translation>
@@ -69,7 +68,6 @@ Laster-marka batzuk ezabatu arte, ezingo da beste laster-markarik gorde kontuan.
 <translation id="2236584955986023187">Ondorioz, Chromium-ek beti eskatuko du ordenagailuetarako webgunea.</translation>
 <translation id="2245694534483711162">Baliteke Gemini-k kokapen zehatza erabiltzea, Chromium-i jadanik eman diozun baimenaren arabera</translation>
 <translation id="2270466829363945454">Arakatu produktuak</translation>
-<translation id="2313870531055795960">URLak Chromium-en gordetako webgune ez-seguruen zerrendan dauden ala ez egiaztatzen du. Webguneren bat pasahitza lapurtzen saiatzen bada, edo fitxategi kaltegarriren bat deskargatzen baduzu, baliteke Chromium-ek URLak ere bidaltzea (orriko edukiaren zati batzuk barne) Arakatze segurua eginbideari.</translation>
 <translation id="2314220608288760290">Chromium-ek ezkutuko moduan irekitzen ditu automatikoki YouTube-ko ezkutuko moduko estekak.</translation>
 <translation id="231828342043114302">Zure interesetan oinarritutako eduki pertsonalizatua jasotzeko, hasi saioa Chromium-en.</translation>
 <translation id="2334943301233020675">Sarbide-gako hauek ez dira inportatu Pasahitz-kudeatzailea zerbitzura, eskakizunak betetzen ez dituztelako.</translation>
@@ -199,6 +197,7 @@ Ezarpen hori aldatzeko, <ph name="BEGIN_LINK" />ezabatu kontuko Chromium-eko dat
 <translation id="5124429847818367226">Orain, Chromium erabili ahalko duzu arakatzen duzunean, edo mezuetako, dokumentuetako eta aplikazioetako estekak sakatzen dituzunean.</translation>
 <translation id="5131565040785979529"><ph name="DOMAIN" /> erakundeak kudeatzen du saioa hasteko erabili duzun kontua eta Chromium erabiltzeko modua.</translation>
 <translation id="5134464247000681876">Ireki Gmail-eko, Maps-eko, YouTube-ko eta beste aplikazio batzuetako estekak Chromium-en</translation>
+<translation id="5190583032791290546">Jaso Chromium-i buruzko aholkuak</translation>
 <translation id="5203244847421322551">Gorde eta bete automatikoki pasahitzak Chromium-en</translation>
 <translation id="5224391634244552924">Ez dago pasahitzik gordeta. Gordeta dituzun pasahitzak egiaztatu egin ditzake Chromium-ek.</translation>
 <translation id="5259423875997548710">Bilatu irudi bidez Chromium-en.</translation>
@@ -341,6 +340,7 @@ Zure pasaesaldia dakitenek soilik irakur ditzakete zure datu enkriptatuak. Googl
 <translation id="8013573822802650211">Chromium erabiltzen duzun gailu guztietan zure fitxak eskura izateko, hasi saioa gailu guztietan</translation>
 <translation id="8014091604604659473">Amaitu egin da Chromium-eko saioa</translation>
 <translation id="8104697640054703121">Lortu Chromium-en segurtasunik sendoena webgune arriskutsuetatik babesteko</translation>
+<translation id="8105840573057009683">Chromium-ek kokapena erabiltzeko baimena behar du webgune honetan</translation>
 <translation id="8119542592987737574">Sartu Chromium-en bizkorrago iPhone-ko orri nagusiko zintaren bidez.</translation>
 <translation id="8119553494985516751">Ireki estekak bizkorrago Chromium arakatzaile lehenetsi gisa ezarrita</translation>
 <translation id="8164086860209325020">Joan Chromium-en ezarpenetara</translation>

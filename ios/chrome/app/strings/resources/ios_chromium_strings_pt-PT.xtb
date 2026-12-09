@@ -58,7 +58,6 @@ Não é possível guardar novos marcadores na sua conta até eliminar alguns. Se
 <translation id="2027881372245801507">A desativação das sugestões não controla o processamento de títulos de páginas e URLs do Chromium para outras funcionalidades. Pode gerir o acesso a estes dados nas suas <ph name="BEGIN_LINK" />definições de sincronização<ph name="END_LINK" />.</translation>
 <translation id="2036929290919363111">Inicie sessão neste site e no Chromium para ter acesso às suas palavras-passe e muito mais em todos os seus dispositivos</translation>
 <translation id="2042889939382983733">Veja o histórico do Chromium</translation>
-<translation id="2052320862053429062">O Chromium verifica periodicamente se as suas palavras-passe fazem parte das listas publicadas online. Ao fazê-lo, as suas palavras-passe e nomes de utilizador estão encriptados, pelo que não podem ser lidos por ninguém, incluindo a Google.</translation>
 <translation id="2059365270911640413">Conclua a configuração do Chromium</translation>
 <translation id="2168108852149185974">Alguns suplementos provocam falhas no sistema do Chromium. Desinstale:</translation>
 <translation id="2168593389981132306">Melhore o Chromium</translation>
@@ -69,7 +68,6 @@ Não é possível guardar novos marcadores na sua conta até eliminar alguns. Se
 <translation id="2236584955986023187">Isto significa que o Chromium irá pedir sempre o site para computador.</translation>
 <translation id="2245694534483711162">O Gemini pode usar a sua localização exata, consoante a autorização que já deu ao Chromium</translation>
 <translation id="2270466829363945454">Faça compras</translation>
-<translation id="2313870531055795960">Verifica os URLs com base numa lista de sites inseguros armazenada no Chromium. Se um site tentar roubar a sua palavra-passe, ou quando transferir um ficheiro prejudicial, o Chromium também pode enviar URLs, incluindo bits de conteúdo das páginas, para a Navegação segura.</translation>
 <translation id="2314220608288760290">O Chromium abre automaticamente links de Navegação anónima do YouTube na Navegação anónima.</translation>
 <translation id="231828342043114302">Para receber conteúdo personalizado com base nos seus interesses, inicie sessão no Chromium.</translation>
 <translation id="2334943301233020675">As seguintes chaves de acesso não foram importadas para o Gestor de Palavras-passe porque não correspondem aos requisitos.</translation>
@@ -199,6 +197,7 @@ Para alterar esta definição, <ph name="BEGIN_LINK" />elimine os dados do Chrom
 <translation id="5124429847818367226">Agora, pode usar o Chromium sempre que navegar ou tocar em links de mensagens, documentos e outras apps.</translation>
 <translation id="5131565040785979529">A sua organização, <ph name="DOMAIN" />, gere a conta na qual tem sessão iniciada e como o Chromium é usado.</translation>
 <translation id="5134464247000681876">Abra links do Gmail, do Maps, do YouTube e de outras apps no Chromium</translation>
+<translation id="5190583032791290546">Receba dicas do Chromium</translation>
 <translation id="5203244847421322551">Guarde e preencha automaticamente palavras-passe no Chromium</translation>
 <translation id="5224391634244552924">Não existem palavras-passe guardadas. O Chromium consegue verificar as suas palavras-passe quando as guarda.</translation>
 <translation id="5259423875997548710">Pesquise imagens no Chromium.</translation>
@@ -341,6 +340,7 @@ Só alguém com a sua frase de acesso pode ler os dados encriptados. A Google n�
 <translation id="8013573822802650211">Para ver os seus separadores onde quer que esteja a utilizar o Chromium, inicie sessão em todos os seus dispositivos.</translation>
 <translation id="8014091604604659473">Sessão terminada no Chromium</translation>
 <translation id="8104697640054703121">Usufrua da segurança mais avançada do Chromium contra sites perigosos</translation>
+<translation id="8105840573057009683">O Chromium necessita da autorização de acesso à localização para este site</translation>
 <translation id="8119542592987737574">Aceda ao Chromium mais rapidamente a partir da dock do ecrã principal do iPhone.</translation>
 <translation id="8119553494985516751">Abra links mais rapidamente escolhendo o Chromium como predefinição</translation>
 <translation id="8164086860209325020">Aceda às definições do Chromium</translation>

@@ -4,6 +4,7 @@
 
 #import "ios/chrome/browser/content_suggestions/coordinator/content_suggestions_coordinator.h"
 
+#import <algorithm>
 #import <optional>
 #import <string_view>
 #import <vector>
@@ -22,7 +23,6 @@
 #import "components/commerce/core/shopping_service.h"
 #import "components/feed/core/v2/public/ios/pref_names.h"
 #import "components/image_fetcher/core/image_data_fetcher.h"
-#import "components/ntp_tiles/features.h"
 #import "components/ntp_tiles/most_visited_sites.h"
 #import "components/ntp_tiles/pref_names.h"
 #import "components/password_manager/core/browser/ui/credential_ui_entry.h"
@@ -40,7 +40,8 @@
 #import "ios/chrome/app/application_delegate/app_state.h"
 #import "ios/chrome/app/profile/profile_state.h"
 #import "ios/chrome/app/tests_hook.h"
-#import "ios/chrome/browser/aim/model/ios_chrome_aim_eligibility_service_factory.h"
+#import "ios/chrome/browser/aim/model/ai_mode_button_service_ios.h"
+#import "ios/chrome/browser/aim/model/ai_mode_button_service_ios_factory.h"
 #import "ios/chrome/browser/app_store_bundle/model/app_store_bundle_service_factory.h"
 #import "ios/chrome/browser/authentication/ui_bundled/signin/signin_constants.h"
 #import "ios/chrome/browser/authentication/ui_bundled/signin/signin_coordinator.h"
@@ -273,6 +274,10 @@ using segmentation_platform::TipIdentifier;
   // Ephemeral card whose visibility logging was deferred because the NTP was
   // bypassed when the card was initially shown.
   std::optional<ContentSuggestionsModuleType> _deferredEphemeralCard;
+
+  // YES when a tap or inline interaction has already been recorded for the
+  // current Tips card impression.
+  BOOL _hasRecordedTipInteraction;
 }
 
 - (void)start {
@@ -338,12 +343,10 @@ using segmentation_platform::TipIdentifier;
   NSMutableArray* moduleMediators = [NSMutableArray array];
 
   if (!IsNTPRedesignEnabled()) {
-    AimEligibilityService* aimEligibilityService =
-        ntp_tiles::GetAimButtonRefactorArm() ==
-                ntp_tiles::AimButtonRefactorArm::kAimAsMvt
-            ? IOSChromeAimEligibilityServiceFactory::GetForProfile(profile)
-            : nullptr;
-
+    AIModeButtonServiceIOS* aimButtonService =
+        GetAimButtonRefactorArm() == AimButtonRefactorArm::kAimAsMvt
+            ? AIModeButtonServiceIOSFactory::GetForProfile(profile)
+            : nil;
     _mostVisitedTilesMediator = [[MostVisitedTilesMediator alloc]
         initWithMostVisitedSite:std::move(mostVisitedFactory)
                  historyService:historyService
@@ -355,7 +358,7 @@ using segmentation_platform::TipIdentifier;
           accountManagerService:accountManagerService
               engagementTracker:engagementTracker
               layoutGuideCenter:LayoutGuideCenterForBrowser(self.browser)
-          aimEligibilityService:aimEligibilityService];
+            aiModeButtonService:aimButtonService];
     _mostVisitedTilesMediator.contentSuggestionsDelegate = self.delegate;
     _mostVisitedTilesMediator.actionFactory = [[BrowserActionFactory alloc]
         initWithBrowser:self.browser
@@ -473,7 +476,9 @@ using segmentation_platform::TipIdentifier;
                                            image_fetcher::ImageDataFetcher>(
                                            profile->GetSharedURLLoaderFactory())
         backgroundCustomizationService:
-            HomeBackgroundCustomizationServiceFactory::GetForProfile(profile)];
+            HomeBackgroundCustomizationServiceFactory::GetForProfile(profile)
+                 localStatePrefService:GetApplicationContext()
+                                           ->GetLocalState()];
     _tipsMediator.presentationAudience = self;
     [moduleMediators addObject:_tipsMediator];
 
@@ -572,6 +577,7 @@ using segmentation_platform::TipIdentifier;
 
 - (void)stop {
   _deferredEphemeralCard = std::nullopt;
+  _hasRecordedTipInteraction = NO;
   _segmentationService = nullptr;
   [_shortcutsMediator disconnect];
   _shortcutsMediator = nil;
@@ -625,9 +631,27 @@ using segmentation_platform::TipIdentifier;
 
 #pragma mark - Public methods
 
+- (void)didOpenMainCustomizationMenu {
+  if (!_tipsMediator ||
+      _tipsMediator.config.identifier != TipIdentifier::kNTPTheme) {
+    return;
+  }
+  segmentation_platform::home_modules::HomeModulesCardRegistry* registry =
+      segmentation_platform::SegmentationPlatformServiceFactory::
+          GetHomeCardRegistryForProfile(self.profile);
+  if (registry) {
+    registry->NotifyCardInteracted(
+        segmentation_platform::kNTPThemeEphemeralModule);
+  }
+  [_tipsMediator removeModuleWithCompletion:nil];
+}
+
 - (void)setWebState:(web::WebState*)webState {
   if (_webState == webState) {
     return;
+  }
+  if (_webState) {
+    [_tipsMediator completeInPlaceInteractionIfNeeded];
   }
   _webState = webState;
   _deferredEphemeralCard = std::nullopt;
@@ -635,6 +659,7 @@ using segmentation_platform::TipIdentifier;
 
 - (void)refresh {
   _deferredEphemeralCard = std::nullopt;
+  _hasRecordedTipInteraction = NO;
   [_magicStackCollectionView reset];
   // Refresh in case there are new MVT to show.
   if (!IsNTPRedesignEnabled()) {
@@ -745,8 +770,7 @@ using segmentation_platform::TipIdentifier;
 }
 
 - (void)didTapAIMModule {
-  CHECK_EQ(ntp_tiles::GetAimButtonRefactorArm(),
-           ntp_tiles::AimButtonRefactorArm::kAimAsModule);
+  CHECK_EQ(GetAimButtonRefactorArm(), AimButtonRefactorArm::kAimAsModule);
   [self.NTPActionsDelegate standaloneAIMModuleOpened];
 }
 
@@ -756,17 +780,7 @@ using segmentation_platform::TipIdentifier;
   // Log the Tips (Magic Stack) Module tap immediately before starting the
   // removal animation so click metrics are not dropped if the animation is
   // interrupted.
-  base::UmaHistogramEnumeration(kTipsMagicStackModuleTappedTypeHistogram, tip);
-  [self.NTPActionsDelegate tipsOpened];
-
-  std::optional<std::string_view> name = OutputLabelForTipIdentifier(tip);
-  if (name.has_value()) {
-    segmentation_platform::home_modules::HomeModulesCardRegistry* registry =
-        segmentation_platform::SegmentationPlatformServiceFactory::
-            GetHomeCardRegistryForProfile(self.profile);
-    CHECK(registry);
-    registry->NotifyCardInteracted(std::string(name.value()).c_str());
-  }
+  [self recordTipInteractionIfNeeded:tip];
 
   __weak __typeof(self) weakSelf = self;
 
@@ -902,20 +916,15 @@ using segmentation_platform::TipIdentifier;
 }
 
 - (void)didSelectNTPThemePhotoPicker {
-  [self didSelectNTPThemeOption];
+  base::UmaHistogramEnumeration(
+      kTipsNTPThemeActionHistogram,
+      IOSTipsNTPThemeActionableAction::kPhotoPickerOpened);
+  [self recordTipInteractionIfNeeded:TipIdentifier::kNTPTheme];
   [self.delegate openNTPBackgroundPhotoPicker];
 }
 
 - (void)didSelectNTPThemeOption {
-  base::UmaHistogramEnumeration(kTipsMagicStackModuleTappedTypeHistogram,
-                                TipIdentifier::kNTPTheme);
-  [self.NTPActionsDelegate tipsOpened];
-  segmentation_platform::home_modules::HomeModulesCardRegistry* registry =
-      segmentation_platform::SegmentationPlatformServiceFactory::
-          GetHomeCardRegistryForProfile(self.profile);
-  CHECK(registry);
-  registry->NotifyCardInteracted(
-      segmentation_platform::kNTPThemeEphemeralModule);
+  [self recordTipInteractionIfNeeded:TipIdentifier::kNTPTheme];
 }
 
 - (void)didSaveNTPThemeBackgroundPhoto {
@@ -923,15 +932,8 @@ using segmentation_platform::TipIdentifier;
 }
 
 - (void)didToggleTipsNotificationsSwitch:(BOOL)enabled {
-  base::UmaHistogramEnumeration(kTipsMagicStackModuleTappedTypeHistogram,
-                                TipIdentifier::kTipsNotifications);
-  [self.NTPActionsDelegate tipsOpened];
-  segmentation_platform::home_modules::HomeModulesCardRegistry* registry =
-      segmentation_platform::SegmentationPlatformServiceFactory::
-          GetHomeCardRegistryForProfile(self.profile);
-  CHECK(registry);
-  registry->NotifyCardInteracted(
-      segmentation_platform::kTipsNotificationsEphemeralModule);
+  base::UmaHistogramBoolean(kTipsNotificationsActionHistogram, enabled);
+  [self recordTipInteractionIfNeeded:TipIdentifier::kTipsNotifications];
   if (enabled) {
     [self enableNotifications:ContentSuggestionsModuleType::kTips
                viaContextMenu:NO];
@@ -1028,9 +1030,11 @@ using segmentation_platform::TipIdentifier;
       break;
     }
     case ContentSuggestionsModuleType::kTipsNTPThemeActionable:
-      [_magicStackRankingModel
-          logMagicStackEngagementForType:ContentSuggestionsModuleType::
-                                             kTipsNTPThemeActionable];
+      base::UmaHistogramEnumeration(
+          kTipsNTPThemeActionHistogram,
+          IOSTipsNTPThemeActionableAction::kSeeMoreTapped);
+      [_tipsMediator logEngagementIfNeededForType:ContentSuggestionsModuleType::
+                                                      kTipsNTPThemeActionable];
       [self didSelectTip:segmentation_platform::TipIdentifier::kNTPTheme];
       break;
     default:
@@ -1436,6 +1440,11 @@ using segmentation_platform::TipIdentifier;
   CHECK_EQ(_notificationsOptInAlertCoordinator, alertCoordinator);
   std::vector<PushNotificationClientId> clientIDs =
       alertCoordinator.clientIds.value();
+  if (std::ranges::contains(clientIDs, PushNotificationClientId::kTips)) {
+    [_tipsMediator
+        setTipsNotificationsSwitchEnabled:
+            (result == NotificationsOptInAlertResult::kPermissionGranted)];
+  }
   if (result != NotificationsOptInAlertResult::kOpenedSettings) {
     [_notificationsOptInAlertCoordinator stop];
     _notificationsOptInAlertCoordinator = nil;
@@ -1601,6 +1610,26 @@ using segmentation_platform::TipIdentifier;
 - (void)disableTipsModules {
   PrefService* prefs = self.profile->GetPrefs();
   prefs->SetBoolean(ntp_tiles::prefs::kTipsHomeModuleEnabled, false);
+}
+
+// Records the common Tips card interaction metrics and notifies the card
+// registry at most once per card impression.
+- (void)recordTipInteractionIfNeeded:(segmentation_platform::TipIdentifier)tip {
+  if (_hasRecordedTipInteraction) {
+    return;
+  }
+  _hasRecordedTipInteraction = YES;
+  base::UmaHistogramEnumeration(kTipsMagicStackModuleTappedTypeHistogram, tip);
+  [self.NTPActionsDelegate tipsOpened];
+
+  std::optional<std::string_view> name = OutputLabelForTipIdentifier(tip);
+  if (name.has_value()) {
+    segmentation_platform::home_modules::HomeModulesCardRegistry* registry =
+        segmentation_platform::SegmentationPlatformServiceFactory::
+            GetHomeCardRegistryForProfile(self.profile);
+    CHECK(registry);
+    registry->NotifyCardInteracted(std::string(name.value()).c_str());
+  }
 }
 
 @end

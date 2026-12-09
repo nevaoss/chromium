@@ -58,7 +58,6 @@ Vous ne pourrez pas enregistrer de nouveaux favoris dans votre compte tant que v
 <translation id="2027881372245801507">La désactivation des suggestions ne contrôle pas le traitement des titres des pages ni des URL par Chromium pour d'autres fonctionnalités. Vous pouvez gérer l'accès à ces données dans vos <ph name="BEGIN_LINK" />paramètres de synchronisation<ph name="END_LINK" />.</translation>
 <translation id="2036929290919363111">Connectez-vous à ce site et à Chromium pour accéder à vos mots de passe et bien plus sur tous vos appareils</translation>
 <translation id="2042889939382983733">Afficher votre historique Chromium</translation>
-<translation id="2052320862053429062">Chromium vérifie régulièrement que vos mots de passe ne figurent pas dans les listes qui ont été publiées en ligne. Lors de cette opération, vos mots de passe et vos noms d'utilisateur sont chiffrés afin que personne ne puisse les consulter, y compris Google.</translation>
 <translation id="2059365270911640413">Terminer la configuration de Chromium</translation>
 <translation id="2168108852149185974">Certains modules complémentaires entraînent le plantage de Chromium. Veuillez désinstaller les modules suivants :</translation>
 <translation id="2168593389981132306">Améliorer Chromium</translation>
@@ -69,7 +68,6 @@ Vous ne pourrez pas enregistrer de nouveaux favoris dans votre compte tant que v
 <translation id="2236584955986023187">Cela signifie que Chromium demandera la version pour ordinateur à chaque fois.</translation>
 <translation id="2245694534483711162">Gemini peut utiliser votre position exacte, selon l'autorisation que vous avez déjà accordée à Chromium</translation>
 <translation id="2270466829363945454">Acheter</translation>
-<translation id="2313870531055795960">Il vérifie les URL d'après une liste de sites dangereux stockée dans Chromium. Si un site tente de voler votre mot de passe ou si vous téléchargez un fichier dangereux, Chromium peut également envoyer les URL concernées, y compris des extraits du contenu de pages, à la fonctionnalité de navigation sécurisée.</translation>
 <translation id="2314220608288760290">Chromium ouvre automatiquement les liens YouTube en navigation privée en mode navigation privée.</translation>
 <translation id="231828342043114302">Pour recevoir des contenus personnalisés en fonction de vos centres d'intérêt, connectez-vous à Chromium.</translation>
 <translation id="2334943301233020675">Les clés d'accès suivantes n'ont pas été importées dans le Gestionnaire de mots de passe, car elles ne répondent pas aux exigences.</translation>
@@ -199,6 +197,7 @@ Pour modifier ce paramètre, <ph name="BEGIN_LINK" />supprimez les données Chro
 <translation id="5124429847818367226">Vous pouvez désormais utiliser Chromium chaque fois que vous naviguez ou appuyez sur des liens dans des messages, des documents et d'autres applis.</translation>
 <translation id="5131565040785979529">Votre organisation (<ph name="DOMAIN" />) gère le compte auquel vous êtes connecté et la manière dont Chromium est utilisé.</translation>
 <translation id="5134464247000681876">Ouvrez les liens de Gmail, Maps, YouTube et d'autres applis dans Chromium</translation>
+<translation id="5190583032791290546">Recevez des astuces Chromium</translation>
 <translation id="5203244847421322551">Enregistrez et saisissez automatiquement les mots de passe dans Chromium</translation>
 <translation id="5224391634244552924">Aucun mot de passe enregistré. Chromium ne peut vérifier vos mots de passe que si vous les enregistrez.</translation>
 <translation id="5259423875997548710">Recherchez des images dans Chromium.</translation>
@@ -341,6 +340,7 @@ Seule une personne connaissant votre phrase secrète peut lire vos données chif
 <translation id="8013573822802650211">Pour retrouver vos onglets Chromium quel que soit l'appareil utilisé, connectez-vous à votre compte</translation>
 <translation id="8014091604604659473">Chromium est déconnecté</translation>
 <translation id="8104697640054703121">Profitez de la protection renforcée de Chromium contre les sites dangereux</translation>
+<translation id="8105840573057009683">Chromium a besoin de l'autorisation d'accéder à votre position pour ce site</translation>
 <translation id="8119542592987737574">Accédez plus rapidement à Chromium depuis le dock de l'écran d'accueil de votre iPhone.</translation>
 <translation id="8119553494985516751">Ouvrez les liens plus vite en définissant Chromium comme navigateur par défaut</translation>
 <translation id="8164086860209325020">Accéder aux paramètres Chromium</translation>

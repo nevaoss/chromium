@@ -11,37 +11,24 @@
  * #css_wrapper_metadata_end */
 
 :host {
-  --slide-in-start-x: -100%;
   background-color: var(--color-new-tab-page-threads-rail-background);
   display: block;
   height: 100%;
-  inset-inline-start: 0;
-  position: fixed;
-  top: 0;
-  z-index: 1001; /* Above the one google bar (1000) z-index. */
-  transform: translateX(0);
-  transition: transform 300ms cubic-bezier(0.2, 0.0, 0, 1.0);
-  animation: slide-in 300ms cubic-bezier(0.2, 0.0, 0, 1.0);
-}
-
-/* The slide-in animation is from the opposite side for RTL languages. */
-:host-context([dir='rtl']) {
-  --slide-in-start-x: 100%;
-}
-
-@keyframes slide-in {
-  from { transform: translateX(var(--slide-in-start-x)); }
-  to { transform: translateX(0); }
 }
 
 #rail {
   align-items: center;
   box-sizing: border-box;
+  cursor: e-resize;
   display: inline-flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 18px;
   height: 100%;
-  padding: 24px 12px 20px 12px;
+  padding: 30px 12px 20px 12px;
+}
+
+:host-context([dir='rtl']) #rail {
+  cursor: w-resize;
 }
 
 #iconsContainer {
@@ -50,11 +37,13 @@
 }
 
 cr-icon-button {
-  --cr-icon-button-icon-size: 24px;
+  --cr-icon-button-icon-size: 22px;
   --cr-icon-button-size: 40px;
   --cr-icon-button-focus-outline-color: var(--threads-rail-focus-outline-color);
   --cr-icon-button-fill-color:
-    var(--color-new-tab-page-threads-rail-icon-button);
+    var(--color-new-tab-page-threads-rail-primary-font);
+  --cr-icon-button-hover-background-color:
+    var(--color-new-tab-page-threads-rail-hover-background);
   align-items: center;
   border-radius: 12px;
   display: flex;
@@ -85,16 +74,17 @@ cr-tooltip::part(tooltip) {
 
 #logoButton {
   --cr-icon-button-fill-color: transparent;
+  --cr-icon-button-icon-size: 26px;
   background-image:
-      url('//resources/cr_components/searchbox/icons/google_g_gradient.svg');
+      url(chrome://resources/cr_components/searchbox/icons/google_g_gradient.svg);
   background-position: center;
   background-repeat: no-repeat;
-  background-size: 24px;
+  background-size: 26px;
 }
 
 @media (forced-colors: active) {
   #logoButton {
     --cr-icon-image:
-        url('//resources/cr_components/searchbox/icons/google_g_gradient.svg');
+        url(chrome://resources/cr_components/searchbox/icons/google_g_gradient.svg);
   }
 }

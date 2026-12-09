@@ -28,7 +28,6 @@
 
 #include <utility>
 
-#include "base/metrics/histogram_macros.h"
 #include "base/notreached.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/types/expected.h"
@@ -192,9 +191,6 @@ ScriptResource::ScriptResource(
 
   if (!consume_code_cache_off_thread_enabled) {
     DisableOffThreadConsumeCache();
-  } else if (initial_request_script_type == mojom::blink::ScriptType::kModule) {
-    // TODO(leszeks): Enable off-thread cache consumption for modules.
-    DisableOffThreadConsumeCache();
   } else if (!isolate_if_main_thread_) {
     // If we have a null isolate disable off thread cache consumption.
     DisableOffThreadConsumeCache();
@@ -232,7 +228,6 @@ const ParkableString& ScriptResource::GetSourceText() {
   CHECK(IsLoaded());
 
   if (source_text_.IsNull() && Data()) {
-    SCOPED_UMA_HISTOGRAM_TIMER_MICROS("Blink.Script.SourceTextTime");
     String source_text = DecodedText();
     if (!(base::FeatureList::IsEnabled(
               blink::features::kJavaScriptSourcePhaseImports) &&
@@ -335,7 +330,8 @@ void ScriptResource::SetSerializedCachedMetadata(mojo_base::BigBuffer data) {
     }
 
     // If `cached_metadata_handler_` has a valid code cache, use the code cache.
-    // Note that ClassicPendingScript::NotifyFinished runs
+    // Note that ClassicPendingScript::NotifyFinished and
+    // ModuleScriptLoader::NotifyFetchFinishedSuccess run
     // CachedMetadataHandler::Check() before calling
     // ScriptCacheConsumer::NotifyClientWaiting(), ensuring that
     // SourceTextAvailable() and MergeWithExistingScript() only run after the

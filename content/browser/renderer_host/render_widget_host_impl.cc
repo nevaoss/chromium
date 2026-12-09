@@ -133,6 +133,7 @@
 #include "skia/ext/skia_utils_base.h"
 #include "storage/browser/file_system/isolated_context.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
+#include "third_party/blink/public/common/features.h"
 #include "third_party/blink/public/common/input/synthetic_web_input_event_builders.h"
 #include "third_party/blink/public/common/storage_key/storage_key.h"
 #include "third_party/blink/public/common/widget/constants.h"
@@ -382,36 +383,14 @@ bool ShouldProcessKeyEventForListeners(
   return false;
 }
 
-gfx::Rect ClampPopupBoundsToDisplay(const gfx::Rect& bounds,
-                                    RenderWidgetHostViewBase* view) {
-  // More than twice the width of an 8K display, so it never constrains a
-  // real popup, while keeping the area (2^28) well inside int.
-  constexpr int kMaxPopupWidthOrHeight = 16384;
-  static_assert(kMaxPopupWidthOrHeight <= std::numeric_limits<int>::max() / 4 /
-                                              kMaxPopupWidthOrHeight,
-                "kMaxPopupWidthOrHeight squared must stay well inside int");
-
-  // Ozone headless reports a 1x1 display unless --ozone-override-screen-size
-  // overrides it, which describes no real estate to clamp against. Fall back
-  // to a fixed maximum there, and likewise with no screen or an empty work
-  // area.
-  gfx::Size max_size(kMaxPopupWidthOrHeight, kMaxPopupWidthOrHeight);
-  display::Screen* screen = display::Screen::Get();
-  if (screen && !screen->IsHeadless()) {
-    // The view does not exist yet when the popup is first shown, in which
-    // case fall back to whichever display the requested bounds land on.
-    const display::Display display =
-        view ? screen->GetDisplayNearestView(view->GetNativeView())
-             : screen->GetDisplayMatching(bounds);
-    if (!display.work_area().IsEmpty()) {
-      max_size = display.work_area().size();
-    }
+void DismissUnboundedSurfaceOnKeyDown(
+    base::WeakPtr<RenderWidgetHostImpl> host,
+    const input::NativeWebKeyboardEvent& key_event) {
+  if (host && host->GetView() &&
+      (key_event.GetType() == WebInputEvent::Type::kRawKeyDown ||
+       key_event.GetType() == WebInputEvent::Type::kKeyDown)) {
+    host->GetView()->DismissUnboundedSurface();
   }
-
-  gfx::Rect clamped(bounds);
-  clamped.set_width(std::clamp(clamped.width(), 0, max_size.width()));
-  clamped.set_height(std::clamp(clamped.height(), 0, max_size.height()));
-  return clamped;
 }
 
 }  // namespace
@@ -941,6 +920,12 @@ void RenderWidgetHostImpl::WasHidden() {
 
   // Tell the RenderProcessHost we were hidden.
   GetProcess()->UpdateClientPriority(this);
+
+  if (view_) {
+    // Synchronously tear down the floating window since a hidden widget will
+    // not present a post-dismissal frame.
+    view_->DestroyUnboundedSurfaceForThisView();
+  }
 
   NotifyVizOfPageVisibilityUpdates();
 
@@ -1669,6 +1654,8 @@ void RenderWidgetHostImpl::DidNavigate() {
     // script, which already reports the access over the renderer's own IPC.
     CancelNonEmptyCompositorFrameNotification();
   }
+
+  ClearExpectedUserActivationNotifications();
 }
 
 void RenderWidgetHostImpl::InitializePaintHolding(bool active) {
@@ -1924,13 +1911,16 @@ void RenderWidgetHostImpl::ForwardKeyboardEventWithCommands(
       suppress_events_until_keydown_ = true;
     }
 
+    const auto weak_this = weak_factory_.GetWeakPtr();
     // Tab switching/closing accelerators aren't sent to the renderer to avoid
     // a hung/malicious renderer from interfering.
     switch (delegate_->PreHandleKeyboardEvent(key_event)) {
       case KeyboardEventProcessingResult::HANDLED:
+        DismissUnboundedSurfaceOnKeyDown(weak_this, key_event);
         return;
 #if defined(USE_AURA)
       case KeyboardEventProcessingResult::HANDLED_DONT_UPDATE_EVENT:
+        DismissUnboundedSurfaceOnKeyDown(weak_this, key_event);
         if (update_event) {
           *update_event = false;
         }
@@ -1952,6 +1942,7 @@ void RenderWidgetHostImpl::ForwardKeyboardEventWithCommands(
   if (touch_emulator && touch_emulator->HandleKeyboardEvent(key_event)) {
     return;
   }
+
   input::NativeWebKeyboardEventWithLatencyInfo key_event_with_latency(key_event,
                                                                       latency);
   key_event_with_latency.event.is_browser_shortcut = is_shortcut;
@@ -2154,11 +2145,12 @@ void RenderWidgetHostImpl::DragTargetDragEnterWithMetaData(
     DragOperationsMask operations_allowed,
     int key_modifiers,
     DragOperationCallback callback) {
+  const uint64_t drag_target_session_id = ++drag_target_session_id_;
   // TODO(crbug.com/40138933): Replace with a for_frame() check.
   if (blink_frame_widget_) {
-    DragOperationCallback callback_wrapper =
-        base::BindOnce(&RenderWidgetHostImpl::OnUpdateDragOperation,
-                       base::Unretained(this), std::move(callback));
+    DragOperationCallback callback_wrapper = base::BindOnce(
+        &RenderWidgetHostImpl::OnUpdateDragOperation, base::Unretained(this),
+        drag_target_session_id, std::move(callback));
     blink_frame_widget_->DragTargetDragEnter(
         DropMetaDataToDragData(metadata),
         ConvertWindowPointToViewport(client_pt), screen_pt, operations_allowed,
@@ -2178,13 +2170,15 @@ void RenderWidgetHostImpl::DragTargetDragOver(
         ConvertWindowPointToViewport(client_point), screen_point,
         operations_allowed, key_modifiers,
         base::BindOnce(&RenderWidgetHostImpl::OnUpdateDragOperation,
-                       base::Unretained(this), std::move(callback)));
+                       base::Unretained(this), drag_target_session_id_,
+                       std::move(callback)));
   }
 }
 
 void RenderWidgetHostImpl::DragTargetDragLeave(
     const gfx::PointF& client_point,
     const gfx::PointF& screen_point) {
+  ++drag_target_session_id_;
   // TODO(crbug.com/40138933): Replace with a for_frame() check.
   if (blink_frame_widget_) {
     blink_frame_widget_->DragTargetDragLeave(
@@ -2197,6 +2191,7 @@ void RenderWidgetHostImpl::DragTargetDrop(const DropData& drop_data,
                                           const gfx::PointF& screen_point,
                                           int key_modifiers,
                                           base::OnceClosure callback) {
+  ++drag_target_session_id_;
   // TODO(crbug.com/40138933): Replace with a for_frame() check.
   if (blink_frame_widget_) {
     DropData drop_data_with_permissions(drop_data);
@@ -2424,12 +2419,16 @@ void RenderWidgetHostImpl::SelectionBoundsChanged(
 }
 
 void RenderWidgetHostImpl::OnUpdateDragOperation(
+    uint64_t drag_target_session_id,
     DragOperationCallback callback,
     ui::mojom::DragOperation current_op,
     bool document_is_handling_drag) {
-  RenderViewHostDelegateView* view = delegate_->GetDelegateView();
-  if (view) {
-    view->UpdateDragOperation(current_op, document_is_handling_drag, this);
+  if (!base::FeatureList::IsEnabled(features::kAuraDragDropSessionId) ||
+      drag_target_session_id == drag_target_session_id_) {
+    RenderViewHostDelegateView* view = delegate_->GetDelegateView();
+    if (view) {
+      view->UpdateDragOperation(current_op, document_is_handling_drag, this);
+    }
   }
   std::move(callback).Run(current_op, document_is_handling_drag);
 }
@@ -2528,7 +2527,7 @@ void RenderWidgetHostImpl::ImeSetComposition(
   GetWidgetInputHandler()->ImeSetComposition(
       text, ime_text_spans, replacement_range, selection_start, selection_end,
       ime_state, /*target_dom_node_id=*/blink::DOMNodeIdType(),
-      base::OnceClosure());
+      blink::mojom::WidgetInputHandler::ImeSetCompositionCallback());
 #if BUILDFLAG(IS_ANDROID)
   for (auto& observer : ime_input_event_observers_) {
     observer.OnImeSetComposingTextEvent(text);
@@ -2566,27 +2565,30 @@ void RenderWidgetHostImpl::ImeCancelComposition() {
   GetWidgetInputHandler()->ImeSetComposition(
       std::u16string(), std::vector<ui::ImeTextSpan>(),
       gfx::Range::InvalidRange(), 0, 0, blink::mojom::ImeState::kNone,
-      /*target_dom_node_id=*/blink::DOMNodeIdType(), base::OnceClosure());
+      /*target_dom_node_id=*/blink::DOMNodeIdType(),
+      blink::mojom::WidgetInputHandler::ImeSetCompositionCallback());
 }
 
 void RenderWidgetHostImpl::SetExternallySourcedComposition(
     const std::u16string& text,
     const std::vector<ui::ImeTextSpan>& ime_text_spans,
+    const gfx::Range& replacement_range,
     const GlobalDOMNodeId& target_dom_node_id,
-    base::OnceClosure on_complete) {
+    base::OnceCallback<void(const gfx::Range&)> on_complete) {
   int length = text.length();
   GetWidgetInputHandler()->ImeSetComposition(
-      text, ime_text_spans, gfx::Range::InvalidRange(), length, length,
+      text, ime_text_spans, replacement_range, length, length,
       blink::mojom::ImeState::kNone, target_dom_node_id.target_element_dom_id,
       std::move(on_complete));
 }
 
 void RenderWidgetHostImpl::CommitExternallySourcedComposition(
     const std::u16string& text,
+    const gfx::Range& replacement_range,
     const GlobalDOMNodeId& target_dom_node_id,
     base::OnceClosure on_complete) {
   GetWidgetInputHandler()->ImeCommitText(
-      text, std::vector<ui::ImeTextSpan>(), gfx::Range::InvalidRange(), 0,
+      text, std::vector<ui::ImeTextSpan>(), replacement_range, 0,
       target_dom_node_id.target_element_dom_id, std::move(on_complete));
 }
 
@@ -2832,7 +2834,12 @@ void RenderWidgetHostImpl::OnKeyboardEventAck(
   // of this key event.
   if (delegate_ && !processed && !IsHidden() &&
       !event.event.skip_if_unhandled) {
-    delegate_->HandleKeyboardEvent(event.event);
+    const auto weak_this = weak_factory_.GetWeakPtr();
+    if (delegate_->HandleKeyboardEvent(event.event)) {
+      if (event.event.is_browser_shortcut) {
+        DismissUnboundedSurfaceOnKeyDown(weak_this, event.event);
+      }
+    }
   }
   // WARNING: This RenderWidgetHostImpl can be deallocated at this point
   // (i.e.  in the case of Ctrl+W, where the call to
@@ -2852,8 +2859,7 @@ void RenderWidgetHostImpl::SetPopupBounds(const gfx::Rect& bounds,
   if (view_ && !waiting_for_screen_rects_ack_) {
     gfx::Rect constrained_bounds =
         delegate_ ? delegate_->ConstrainPopupBounds(bounds) : bounds;
-    view_->SetBounds(
-        ClampPopupBoundsToDisplay(constrained_bounds, view_.get()));
+    view_->SetBounds(constrained_bounds);
   }
   std::move(callback).Run();
 }
@@ -2967,6 +2973,10 @@ void RenderWidgetHostImpl::NotifyObserversOfInputEventWithSource(
   for (auto& observer : input_event_observers_) {
     observer.OnInputEvent(*this, event, source);
   }
+
+  // This call includes non-dispatched events, see the header file comment.
+  AddExpectedUserActivationNotification(event);
+
   if (dispatched_to_renderer) {
     delegate_->DidReceiveInputEvent(this, event);
   }
@@ -3036,10 +3046,8 @@ void RenderWidgetHostImpl::ShowPopup(const gfx::Rect& initial_screen_rect,
   // `delegate_` may be null since this message may be received from when
   // the delegate shutdown but this widget is not yet destroyed.
   if (delegate_) {
-    delegate_->ShowCreatedWidget(
-        GetProcess()->GetID(), GetRoutingID(),
-        ClampPopupBoundsToDisplay(initial_screen_rect, view_.get()),
-        anchor_screen_rect);
+    delegate_->ShowCreatedWidget(GetProcess()->GetID(), GetRoutingID(),
+                                 initial_screen_rect, anchor_screen_rect);
   }
   std::move(callback).Run();
 }
@@ -4711,6 +4719,37 @@ void RenderWidgetHostImpl::CompositorMetricRecorder::TryToRecordMetrics() {
         create_frame_sink_timestamp_ - swap_rfh_timestamp_,
         base::Milliseconds(1), base::Minutes(10), 50);
   }
+}
+
+void RenderWidgetHostImpl::AddExpectedUserActivationNotification(
+    const blink::WebInputEvent& event) {
+  if (base::FeatureList::IsEnabled(
+          blink::features::kTrustedUserActivationTriggers) &&
+      (event.GetType() == blink::WebInputEvent::Type::kMouseDown ||
+       event.GetType() == blink::WebInputEvent::Type::kKeyDown ||
+       event.GetType() == blink::WebInputEvent::Type::kRawKeyDown ||
+       event.GetType() == blink::WebInputEvent::Type::kTouchStart)) {
+    expected_user_activation_notification_timer_.Start(
+        FROM_HERE, kUserActivationVerificationTimeout,
+        base::BindOnce(
+            &RenderWidgetHostImpl::ClearExpectedUserActivationNotifications,
+            base::Unretained(this)));
+    expected_user_activation_notifications_++;
+  }
+}
+
+void RenderWidgetHostImpl::ClearExpectedUserActivationNotifications() {
+  expected_user_activation_notifications_ = 0;
+  expected_user_activation_notification_timer_.Stop();
+}
+
+bool RenderWidgetHostImpl::
+    RemoveExpectedUserActivationNotificationIfAvailable() {
+  if (expected_user_activation_notifications_ > 0) {
+    expected_user_activation_notifications_--;
+    return true;
+  }
+  return false;
 }
 
 }  // namespace content

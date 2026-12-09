@@ -11,6 +11,7 @@
 #include <variant>
 #include <vector>
 
+#include "base/auto_reset.h"
 #include "base/check_deref.h"
 #include "base/command_line.h"
 #include "base/feature_list.h"
@@ -34,7 +35,6 @@
 #include "components/signin/public/base/signin_prefs.h"
 #include "components/signin/public/base/signin_switches.h"
 #include "components/signin/public/identity_manager/account_info.h"
-#include "components/sync/base/features.h"
 #include "google_apis/gaia/core_account_id.h"
 #include "google_apis/gaia/gaia_id.h"
 
@@ -120,55 +120,6 @@ void LogPrimaryAccountPrefsOnInitialize(const std::string& pref_account_id,
             : InitializePrefState::kWithPrimaryAccountId_NotConsentedForSync);
   }
 }
-
-// Enabling bookmarks, reading lists and extensions of non-desktop platforms are
-// gated behind `syncer::kReplaceSyncPromosWithSignInPromos` and require no
-// changes to bookmarks/extensions explicit signin pref.
-#if BUILDFLAG(ENABLE_DICE_SUPPORT)
-bool ShouldEnableExtensionsExplicitBrowserSigninPrefForSignedInUser() {
-  // Returns true if extensions should be enabled for existing signed-in users
-  // with `syncer::kReplaceSyncPromosWithSignInPromos` enabled.
-  //
-  // Background: Originally (when syncer::kExplicitSigninForExtensions is OFF),
-  // all data types were enabled in transport mode for existing sessions during
-  // sync-to-signin migration. In the new behavior (when
-  // syncer::kExplicitSigninForExtensions is ON), extensions are disabled for
-  // existing sessions (requiring a new sign-in to be enabled). This function
-  // identifies users from the original migration group to ensure they maintain
-  // their existing behavior.
-  return base::FeatureList::IsEnabled(
-      syncer::kReplaceSyncPromosWithSignInPromos);
-}
-
-bool ShouldEnableBookmarksExplicitBrowserSigninPrefForSignedInUser() {
-  // Returns true if bookmarks should be enabled for existing signed-in users
-  // with `syncer::kReplaceSyncPromosWithSignInPromos` enabled.
-  //
-  // Background: Originally (when syncer::kExplicitSigninForBookmarks is OFF),
-  // all data types were enabled in transport mode for existing sessions during
-  // sync-to-signin migration. In the new behavior (when
-  // syncer::kExplicitSigninForBookmarks is ON), bookmarks are disabled for
-  // existing sessions (requiring a new sign-in to be enabled). This function
-  // identifies users from the original migration group to ensure they maintain
-  // their existing behavior.
-  return base::FeatureList::IsEnabled(
-      syncer::kReplaceSyncPromosWithSignInPromos);
-}
-
-bool ShouldEnableExtensionExplicitBrowserSigninPrefOnSignIn(
-    signin_metrics::AccessPoint access_point) {
-  // For all user groups, for new sign-in enable extensions.
-  return access_point == signin_metrics::AccessPoint::kExtensionInstallBubble ||
-         syncer::IsReplaceSyncPromosWithSignInPromosEnabled();
-}
-
-bool ShouldEnableBookmarksExplicitBrowserSigninPrefOnSignIn(
-    signin_metrics::AccessPoint access_point) {
-  // For all user groups, for new sign-in enable bookmarks.
-  return access_point == signin_metrics::AccessPoint::kBookmarkBubble ||
-         syncer::IsReplaceSyncPromosWithSignInPromosEnabled();
-}
-#endif  // BUILDFLAG(ENABLE_DICE_SUPPORT)
 
 }  // namespace
 
@@ -335,16 +286,6 @@ PrimaryAccountManager::PrimaryAccountManager(
   if (HasPrimaryAccount(signin::ConsentLevel::kSignin) &&
       !HasPrimaryAccount(signin::ConsentLevel::kSync)) {
     SigninPrefs signin_prefs(*prefs);
-    if (ShouldEnableExtensionsExplicitBrowserSigninPrefForSignedInUser()) {
-      signin_prefs.SetExtensionsExplicitBrowserSignin(
-          GetPrimaryAccount().account_info.gaia, true);
-    }
-
-    if (ShouldEnableBookmarksExplicitBrowserSigninPrefForSignedInUser()) {
-      signin_prefs.SetBookmarksExplicitBrowserSignin(
-          GetPrimaryAccount().account_info.gaia, true);
-    }
-
     base::UmaHistogramEnumeration(
         kExplicitSigninDatatypeMigrationHistogram,
         ExplicitSigninDatatypeMigrationState::kSignedIn);
@@ -692,6 +633,10 @@ void PrimaryAccountManager::RevokeSyncConsent(
   StartSignOut(signout_source_metric, RemoveAccountsOption::kKeepAllAccounts);
 }
 
+bool PrimaryAccountManager::IsCallingPrimaryAccountObservers() const {
+  return is_calling_primary_account_observers_;
+}
+
 #if BUILDFLAG(IS_IOS)
 bool PrimaryAccountManager::IsBatchOfPrimaryAccountChangesInProgress() const {
   return batch_of_primary_account_changes_in_progress_;
@@ -816,10 +761,8 @@ void PrimaryAccountManager::SetExplicitBrowserSigninPrefs(
       return;
     case PrimaryAccountChangeEvent::Type::kSet:
       CHECK(event_details.GetSetPrimaryAccountAccessPoint().has_value());
-      if (syncer::IsReplaceSyncPromosWithSignInPromosEnabled()) {
-        scoped_pref_commit.SetBoolean(
-            prefs::kPrimaryAccountSetAfterSigninMigration, true);
-      }
+      scoped_pref_commit.SetBoolean(
+          prefs::kPrimaryAccountSetAfterSigninMigration, true);
 
 #if BUILDFLAG(ENABLE_DICE_SUPPORT)
       signin_metrics::AccessPoint access_point =
@@ -851,36 +794,28 @@ void PrimaryAccountManager::SetExplicitBrowserSigninPrefs(
       }
 
 #if BUILDFLAG(ENABLE_DICE_SUPPORT)
-      if (ShouldEnableExtensionExplicitBrowserSigninPrefOnSignIn(
-              access_point)) {
-        // Record an opt in for the extensions explicit signin feature and use
-        // the existing pref to determine if it's a new or existing opt in.
-        bool is_new_opt_in =
-            !SigninPrefs(*client_->GetPrefs())
-                 .GetExtensionsExplicitBrowserSignin(current_gaia_id);
+      // Record an opt in for the extensions explicit signin feature and use
+      // the existing pref to determine if it's a new or existing opt in.
+      bool is_new_opt_in =
+          !SigninPrefs(*client_->GetPrefs())
+               .GetExtensionsExplicitBrowserSignin(current_gaia_id);
 
-        if (access_point ==
-            signin_metrics::AccessPoint::kExtensionInstallBubble) {
-          base::UmaHistogramBoolean(
-              "Signin.Extensions.ExplicitSigninFromExtensionInstallBubble",
-              is_new_opt_in);
-        }
+      if (access_point ==
+          signin_metrics::AccessPoint::kExtensionInstallBubble) {
         base::UmaHistogramBoolean(
-            "Signin.Extensions.ExplicitSigninFromAnyAccessPoint",
+            "Signin.Extensions.ExplicitSigninFromExtensionInstallBubble",
             is_new_opt_in);
-        SigninPrefs(*client_->GetPrefs())
-            .SetExtensionsExplicitBrowserSignin(current_gaia_id, true);
       }
+      base::UmaHistogramBoolean(
+          "Signin.Extensions.ExplicitSigninFromAnyAccessPoint", is_new_opt_in);
+      SigninPrefs(*client_->GetPrefs())
+          .SetExtensionsExplicitBrowserSignin(current_gaia_id, true);
 
-      if (ShouldEnableBookmarksExplicitBrowserSigninPrefOnSignIn(
-              access_point)) {
-        // Record an explicit signin for bookmarks for this account only. This
-        // should happen for every new sign in if `kExplicitSigninForBookmarks`
-        // is enabled, as this pref will be used to determine whether users are
-        // eligible for account storage or not.
-        SigninPrefs(*client_->GetPrefs())
-            .SetBookmarksExplicitBrowserSignin(current_gaia_id, true);
-      }
+      // Record an explicit signin for bookmarks for this account only. This
+      // should happen for every new sign in, as this pref will be used to
+      // determine whether users are eligible for account storage or not.
+      SigninPrefs(*client_->GetPrefs())
+          .SetBookmarksExplicitBrowserSignin(current_gaia_id, true);
 #endif  //  BUILDFLAG(ENABLE_DICE_SUPPORT)
   }
 
@@ -934,10 +869,15 @@ void PrimaryAccountManager::FirePrimaryAccountChanged(
   }
 #endif
 
-  client_->OnPrimaryAccountChanged(event_details);
+  {
+    base::AutoReset<bool> calling_primary_account_observers(
+        &is_calling_primary_account_observers_, true);
 
-  for (Observer& observer : observers_) {
-    observer.OnPrimaryAccountChanged(event_details);
+    client_->OnPrimaryAccountChanged(event_details);
+
+    for (Observer& observer : observers_) {
+      observer.OnPrimaryAccountChanged(event_details);
+    }
   }
 #if BUILDFLAG(IS_IOS)
   if (!batch_of_primary_account_changes_in_progress_) {

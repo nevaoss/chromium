@@ -392,6 +392,7 @@ source_set("testing_profile_impl") {
   }
   if (is_chromeos) {
     deps += [
+      "//ash/constants",
       "//chrome/browser/ash/arc/session:service_launcher",
       "//chrome/browser/ash/login/users:test_support",
       "//chrome/browser/ash/net",
@@ -849,6 +850,7 @@ if (!is_android) {
       ":chrome_test_path_utils",
       ":chrome_test_suite",
       ":test_launcher_utils",
+      ":test_switches",
       ":ui_test_utils",
       "//chrome/browser",
       "//chrome/browser:after_startup_task_utils",
@@ -875,6 +877,7 @@ if (!is_android) {
       "//chrome/browser/ui:ui_features",
       "//chrome/browser/ui/browser_window:create_browser_window",
       "//chrome/browser/ui/navigator",
+      "//chrome/browser/ui/omnibox",
       "//chrome/browser/ui/views/frame:browser_view_header",
       "//chrome/browser/ui/views/tabs:tab",
       "//chrome/browser/ui/views/toolbar:test_support",

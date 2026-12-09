@@ -4,6 +4,7 @@
 
 #include "chrome/browser/ui/views/location_bar/webui_location_bar.h"
 
+#include "base/auto_reset.h"
 #include "base/memory/weak_ptr.h"
 #include "base/run_loop.h"
 #include "base/strings/stringprintf.h"
@@ -19,6 +20,7 @@
 #include "chrome/browser/ui/browser_window.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/omnibox/omnibox_next_features.h"
+#include "chrome/browser/ui/omnibox/omnibox_popup_webui_creation.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/toolbar_button_provider.h"
@@ -100,6 +102,9 @@ const WebContentsInteractionTestUtil::DeepQuery kAimPopupInputDeepQuery = {
     "omnibox-aim-app", "#composebox", "#composeboxInput", "#input"};
 const WebContentsInteractionTestUtil::DeepQuery kOmniboxAdditionalText = {
     "toolbar-app", "location-bar", "readonly-omnibox", "#additionalText"};
+const WebContentsInteractionTestUtil::DeepQuery kFullPopupAdditionalText = {
+    "omnibox-full-app", "omnibox-popup-searchbox", "cr-searchbox-input",
+    "#additionalText"};
 const WebContentsInteractionTestUtil::DeepQuery kOmniboxInlineAutocomplete = {
     "toolbar-app", "location-bar", "readonly-omnibox", "#inlineAutocomplete"};
 const WebContentsInteractionTestUtil::DeepQuery kSearchKeywordText = {
@@ -349,6 +354,14 @@ class WebUILocationBarInteractiveUiTest
       return kFullPopupAIMButtonOuter;
     } else {
       return kAIMButtonOuter;
+    }
+  }
+
+  const WebContentsInteractionTestUtil::DeepQuery& AdditionalText() {
+    if (mode() == Mode::kFull) {
+      return kFullPopupAdditionalText;
+    } else {
+      return kOmniboxAdditionalText;
     }
   }
 
@@ -718,9 +731,15 @@ class WebUILocationBarInteractiveUiTest
 
     WebContentsInteractionTestUtil::StateChange text_matches;
     text_matches.event = kAdditionalTextOK;
-    text_matches.where = kOmniboxAdditionalText;
-    text_matches.test_function = content::JsReplace(kTemplate, expected_text);
-    return WaitForStateChange(kWebUIToolbarId, text_matches);
+    text_matches.where = AdditionalText();
+    if (mode() == Mode::kFull && expected_text.empty()) {
+      // With full, empty additional text just doesn't get an element.
+      text_matches.type =
+          WebContentsInteractionTestUtil::StateChange::Type::kDoesNotExist;
+    } else {
+      text_matches.test_function = content::JsReplace(kTemplate, expected_text);
+    }
+    return WaitForStateChange(InputWebContents(), text_matches);
   }
 
   // This checks for inline completion rendered as selection.
@@ -960,6 +979,21 @@ class WebUILocationBarInteractiveUiTest
   raw_ptr<views::View> popup_frame_ = nullptr;
 };
 
+// Creates the omnibox popups' WebContents before they are shown, as production
+// does, rather than only when shown, which is the default in browser tests (see
+// `InProcessBrowserTest`).
+// TODO(crbug.com/542347163): The tests using this fixture fail otherwise, which
+// indicates the WebUI location bar has a hidden dependency on a popup's
+// WebContents existing before it is shown. Either create the WebContents
+// explicitly where it is needed or remove the dependency, and move these tests
+// back to `WebUILocationBarInteractiveUiTest`.
+class WebUILocationBarEagerPopupInteractiveUiTest
+    : public WebUILocationBarInteractiveUiTest {
+ private:
+  base::AutoReset<bool> create_popup_webui_on_demand_ =
+      omnibox::SetCreatePopupWebUIOnDemandForTesting(false);
+};
+
 class WebUILocationBarIMEInteractiveUiTest
     : public WebUILocationBarInteractiveUiTest {
  public:
@@ -1014,7 +1048,7 @@ IN_PROC_BROWSER_TEST_P(WebUILocationBarInteractiveUiTest, ShowHidePopup) {
 #endif
 
 // Show and hide the omnibox AI mode popup.
-IN_PROC_BROWSER_TEST_P(WebUILocationBarInteractiveUiTest,
+IN_PROC_BROWSER_TEST_P(WebUILocationBarEagerPopupInteractiveUiTest,
                        MAYBE_ShowHideAIPopup) {
   RunTestSequence(
       InstrumentTab(kTabId), WaitForWebContentsReady(kTabId),
@@ -1042,7 +1076,7 @@ IN_PROC_BROWSER_TEST_P(WebUILocationBarInteractiveUiTest,
 }
 
 // Show and hide the omnibox AI mode popup, with no user text
-IN_PROC_BROWSER_TEST_P(WebUILocationBarInteractiveUiTest,
+IN_PROC_BROWSER_TEST_P(WebUILocationBarEagerPopupInteractiveUiTest,
                        MAYBE_ShowHideAIPopup2) {
   RunTestSequence(
       InstrumentTab(kTabId), WaitForWebContentsReady(kTabId),
@@ -1111,7 +1145,7 @@ IN_PROC_BROWSER_TEST_P(WebUILocationBarInteractiveUiTest, TabAIButton) {
 }
 
 // Test that the popup shrinks when the browser window does.
-IN_PROC_BROWSER_TEST_P(WebUILocationBarInteractiveUiTest, Resize) {
+IN_PROC_BROWSER_TEST_P(WebUILocationBarEagerPopupInteractiveUiTest, Resize) {
   auto* browser_view = BrowserView::GetBrowserViewForBrowser(browser());
   RunTestSequence(InstrumentTab(kTabId), WaitForWebContentsReady(kTabId),
                   InstrumentNonTabWebView(kWebUIToolbarId, GetToolbarWebView()),
@@ -1136,7 +1170,8 @@ IN_PROC_BROWSER_TEST_P(WebUILocationBarInteractiveUiTest, Resize) {
 }
 
 // Use arrow keys to select between various suggestions.
-IN_PROC_BROWSER_TEST_P(WebUILocationBarInteractiveUiTest, NavigateSuggestions) {
+IN_PROC_BROWSER_TEST_P(WebUILocationBarEagerPopupInteractiveUiTest,
+                       NavigateSuggestions) {
   RunTestSequence(
       InstrumentTab(kTabId), WaitForWebContentsReady(kTabId),
       InstrumentNonTabWebView(kWebUIToolbarId, GetToolbarWebView()),
@@ -1206,7 +1241,7 @@ IN_PROC_BROWSER_TEST_P(WebUILocationBarInteractiveUiTest, NavigateSuggestions) {
 // Use tab key to navigate suggestions, including the delete buttons, and
 // pressing space on one to delete an entry, as well as deleting an entry
 // via Shift-Delete.
-IN_PROC_BROWSER_TEST_P(WebUILocationBarInteractiveUiTest,
+IN_PROC_BROWSER_TEST_P(WebUILocationBarEagerPopupInteractiveUiTest,
                        NavigateSuggestionsTab) {
   history::HistoryService* history_service =
       HistoryServiceFactory::GetForProfile(this->browser()->GetProfile(),
@@ -1288,6 +1323,34 @@ IN_PROC_BROWSER_TEST_P(WebUILocationBarInteractiveUiTest, InlineSuggestion) {
       WaitTillOmniboxViewText("local.test", View::kStatic));
 }
 
+// See crbug.com/579050376
+IN_PROC_BROWSER_TEST_P(WebUILocationBarInteractiveUiTest,
+                       InlineSuggestionDelete) {
+  history::HistoryService* history_service =
+      HistoryServiceFactory::GetForProfile(this->browser()->GetProfile(),
+                                           ServiceAccessType::EXPLICIT_ACCESS);
+  GURL url("https://local.test/");
+  history_service->AddPage(url, base::Time::Now(), history::SOURCE_BROWSED);
+  ui_test_utils::WaitForHistoryToLoad(history_service);
+
+  RunTestSequence(InstrumentTab(kTabId), WaitForWebContentsReady(kTabId),
+                  InstrumentNonTabWebView(kWebUIToolbarId, GetToolbarWebView()),
+                  EnsureNoPopup(), FocusOmnibox(),
+                  // Shouldn't have a popup visible yet.
+                  EnsureNoPopup(),
+                  // Type some text, it should show up.
+                  EnterText(u"https://local"), WaitForPopupShow(),
+                  WaitTillInlineComplete("https://local", ".test"),
+
+                  // Delete the suggestion with backspace
+                  InAnyContext(SendKeyPress(InputWebContents(), ui::VKEY_BACK)),
+                  WaitTillOmniboxViewText("https://local"),
+
+                  // Accept the input.
+                  SendEnter(),
+                  WaitForWebContentsNavigation(kTabId, GURL("https://local")));
+}
+
 // An inline suggestion where the case of one of the characters doesn't match.
 // See crbug.com/571658273
 IN_PROC_BROWSER_TEST_P(WebUILocationBarInteractiveUiTest,
@@ -1326,10 +1389,6 @@ IN_PROC_BROWSER_TEST_P(WebUILocationBarInteractiveUiTest,
 
 IN_PROC_BROWSER_TEST_P(WebUILocationBarInteractiveUiTest,
                        FocusLocationNoDefaultSuggestion) {
-  FAILS_IN_MODE(Mode::kFull,
-                "Relies on additional text as a source for sync suggestions;"
-                "see crbug.com/525540275");
-
   auto shortcuts_backend =
       ShortcutsBackendFactory::GetForProfile(browser()->GetProfile());
   if (!shortcuts_backend->initialized()) {
@@ -1358,9 +1417,8 @@ IN_PROC_BROWSER_TEST_P(WebUILocationBarInteractiveUiTest,
   RunTestSequence(
       InstrumentTab(kTabId), WaitForWebContentsReady(kTabId),
       InstrumentNonTabWebView(kWebUIToolbarId, GetToolbarWebView()),
-      WaitTillOmniboxViewText("about:blank", View::kStatic),
-      WaitTillOmniboxViewSelection("about:blank", gfx::Range(11, 0),
-                                   View::kStatic),
+      HandleAutofocus(), WaitTillOmniboxViewText("about:blank"),
+      WaitTillOmniboxViewSelection("about:blank", gfx::Range(11, 0)),
       // Unfocus, since we want to test us focusing.
       FocusTab(), NavigateWebContents(kTabId, GURL("https://www.cnn.com/")),
       WaitTillOmniboxViewText("cnn.com", View::kStatic),
@@ -1368,9 +1426,7 @@ IN_PROC_BROWSER_TEST_P(WebUILocationBarInteractiveUiTest,
       // this case).
       SendAccelerator(kBrowserViewElementId, accelerator),
       // Since we are checking for a negative, delay before checking.
-      DoWaitForTime(base::Milliseconds(500)),
-      CheckJsResultAt(kWebUIToolbarId, kOmniboxAdditionalText,
-                      "el => el.textContent === ''"));
+      DoWaitForTime(base::Milliseconds(500)), WaitTillAdditionalText(""));
 }
 
 // Faking composing the way PretendComposeInputMethod does doesn't appear to
@@ -1422,9 +1478,6 @@ IN_PROC_BROWSER_TEST_P(WebUILocationBarIMEInteractiveUiTest,
 }
 
 IN_PROC_BROWSER_TEST_P(WebUILocationBarInteractiveUiTest, AdditionalText) {
-  FAILS_IN_MODE(Mode::kFull,
-                "No additional text in full, it seems."
-                "See crbug.com/525540275");
   auto shortcuts_backend =
       ShortcutsBackendFactory::GetForProfile(browser()->GetProfile());
   if (!shortcuts_backend->initialized()) {
@@ -1796,7 +1849,8 @@ IN_PROC_BROWSER_TEST_P(WebUILocationBarInteractiveUiTest, UnelideCaretMove) {
 }
 
 // Test of Ctrl-K focus omnibox + activates default search shortcut.
-IN_PROC_BROWSER_TEST_P(WebUILocationBarInteractiveUiTest, FocusSearch) {
+IN_PROC_BROWSER_TEST_P(WebUILocationBarEagerPopupInteractiveUiTest,
+                       FocusSearch) {
   FAILS_IN_MODE(Mode::kFull,
                 "SearchboxHandler::QueryAutocomplete overwrites "
                 "KEYBOARD_SHORTCUT KeywordModeEntryMethod, breaking clearing "
@@ -1832,7 +1886,8 @@ IN_PROC_BROWSER_TEST_P(WebUILocationBarInteractiveUiTest, FocusSearch) {
 }
 
 // Test of Ctrl-K focus omnibox when the user has edited the text.
-IN_PROC_BROWSER_TEST_P(WebUILocationBarInteractiveUiTest, FocusSearch2) {
+IN_PROC_BROWSER_TEST_P(WebUILocationBarEagerPopupInteractiveUiTest,
+                       FocusSearch2) {
   ui::Accelerator accelerator;
   EXPECT_TRUE(
       AcceleratorProviderForBrowser(browser())->GetAcceleratorForCommandId(
@@ -2273,6 +2328,14 @@ IN_PROC_BROWSER_TEST_P(WebUILocationBarInteractiveUiTest,
 INSTANTIATE_TEST_SUITE_P(
     /* no prefix */,
     WebUILocationBarInteractiveUiTest,
+    ::testing::Values(MODES_TO_TEST),
+    [](const testing::TestParamInfo<Mode>& info) {
+      return ModeToString(info.param);
+    });
+
+INSTANTIATE_TEST_SUITE_P(
+    /* no prefix */,
+    WebUILocationBarEagerPopupInteractiveUiTest,
     ::testing::Values(MODES_TO_TEST),
     [](const testing::TestParamInfo<Mode>& info) {
       return ModeToString(info.param);

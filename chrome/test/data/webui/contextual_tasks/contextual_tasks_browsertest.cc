@@ -62,7 +62,8 @@ class ContextualTasksBrowserTest : public WebUIMochaBrowserTest {
     scoped_feature_list_.InitWithFeatures(
         {contextual_tasks::kContextualTasks,
          contextual_tasks::kContextualTasksForceEntryPointEligibility},
-        {});
+        {contextual_tasks::kContextualTasksRearchitecture,
+         contextual_tasks::kContextualTasksSidePanelRearchitecture});
     set_test_loader_host(chrome::kChromeUIContextualTasksHost);
   }
 
@@ -157,8 +158,41 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
           "thread')");
 }
 
-IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, App_Composebox_BasicMode) {
-  RunTest("contextual_tasks/app_composebox_basic_mode_test.js", "mocha.run();");
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
+                       App_DarkModeUpdatesToolbarButtonIconColor) {
+  RunTest("contextual_tasks/app_test.js",
+          "runMochaTest('ContextualTasksAppTest', "
+          "'dark mode updates toolbar button icon color token')");
+}
+
+// Run each BasicMode nested suite as a separate test so each group has its own
+// per-test time budget.
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
+                       App_Composebox_BasicMode_ZOrderAndHistory) {
+  RunTest("contextual_tasks/app_composebox_basic_mode_test.js",
+          "runMochaSuite('ContextualTasksAppComposeboxBasicModeTest "
+          "ZOrderAndHistory')");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
+                       App_Composebox_BasicMode_NavigationFromAiPage) {
+  RunTest("contextual_tasks/app_composebox_basic_mode_test.js",
+          "runMochaSuite('ContextualTasksAppComposeboxBasicModeTest "
+          "NavigationFromAiPage')");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
+                       App_Composebox_BasicMode_PendingBasicMode) {
+  RunTest("contextual_tasks/app_composebox_basic_mode_test.js",
+          "runMochaSuite('ContextualTasksAppComposeboxBasicModeTest "
+          "PendingBasicMode')");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
+                       App_Composebox_BasicMode_NlmAndOnboardingTooltip) {
+  RunTest("contextual_tasks/app_composebox_basic_mode_test.js",
+          "runMochaSuite('ContextualTasksAppComposeboxBasicModeTest "
+          "NlmAndOnboardingTooltip')");
 }
 
 // TODO(crbug.com/480689282): Re-enable the test.
@@ -230,19 +264,18 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
           "ChipCreationAndMismatch')");
 }
 
-// TODO(crbug.com/556296442): Flaky on Linux.
-#if BUILDFLAG(IS_LINUX)
-#define MAYBE_Composebox_AutoTab_DeletionSemantics \
-  DISABLED_Composebox_AutoTab_DeletionSemantics
-#else
-#define MAYBE_Composebox_AutoTab_DeletionSemantics \
-  Composebox_AutoTab_DeletionSemantics
-#endif
 IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
-                       MAYBE_Composebox_AutoTab_DeletionSemantics) {
+                       Composebox_AutoTab_DeletionSemantics) {
   RunTest("contextual_tasks/composebox_files_test.js",
           "runMochaSuite('ContextualTasksComposeboxForkAutoTabTest "
           "DeletionSemantics')");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
+                       Composebox_AutoTab_AskGDeletionSemantics) {
+  RunTest("contextual_tasks/composebox_files_test.js",
+          "runMochaSuite('ContextualTasksComposeboxForkAutoTabTest "
+          "AskGDeletionSemantics')");
 }
 
 IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
@@ -282,12 +315,6 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, Composebox_ErrorScrim) {
 }
 
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
-IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
-                       ExtensionPostMessageHandler) {
-  RunTest("contextual_tasks/extension_post_message_handler_test.js",
-          "mocha.run();");
-}
-
 IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, LensButton) {
   RunTest("contextual_tasks/lens_button_test.js", "mocha.run();");
 }
@@ -600,29 +627,15 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, UnboundedMenu) {
   RunTest("contextual_tasks/unbounded_menu_test.js", "mocha.run();");
 }
 
-// TODO(crbug.com/564474841): Flaky on Linux-js coverage.
-// Disabled on Linux after timing out during JS coverage collection, after all
-// Mocha assertions passed.
-#if BUILDFLAG(IS_LINUX)
-#define MAYBE_Composebox_Voice_SurfaceAndStartup_CoherenceTrue \
-  DISABLED_Composebox_Voice_SurfaceAndStartup_CoherenceTrue
-#define MAYBE_Composebox_Voice_SurfaceAndStartup_CoherenceFalse \
-  DISABLED_Composebox_Voice_SurfaceAndStartup_CoherenceFalse
-#else
-#define MAYBE_Composebox_Voice_SurfaceAndStartup_CoherenceTrue \
-  Composebox_Voice_SurfaceAndStartup_CoherenceTrue
-#define MAYBE_Composebox_Voice_SurfaceAndStartup_CoherenceFalse \
-  Composebox_Voice_SurfaceAndStartup_CoherenceFalse
-#endif
 IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
-                       MAYBE_Composebox_Voice_SurfaceAndStartup_CoherenceTrue) {
+                       Composebox_Voice_SurfaceAndStartup_CoherenceTrue) {
   RunTest("contextual_tasks/composebox_test.js",
           "runMochaSuite('ContextualTasksComposeboxForkVoiceTest "
           "\\\\(coherence = true\\\\) SurfaceAndStartup')");
 }
 
 IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
-                       MAYBE_Composebox_Voice_SurfaceAndStartup_CoherenceFalse) {
+                       Composebox_Voice_SurfaceAndStartup_CoherenceFalse) {
   RunTest("contextual_tasks/composebox_test.js",
           "runMochaSuite('ContextualTasksComposeboxForkVoiceTest "
           "\\\\(coherence = false\\\\) SurfaceAndStartup')");
@@ -673,18 +686,23 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
           "runMochaSuite('ContextualTasksComposeboxForkVoiceTest "
           "\\\\(coherence = true\\\\) CoherenceControlsFilesAndLifecycle')");
 }
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
+                       Composebox_Voice_CoherenceCarouselAndToolChips) {
+  RunTest("contextual_tasks/composebox_test.js",
+          "runMochaSuite('ContextualTasksComposeboxForkVoiceTest "
+          "\\\\(coherence = true\\\\) CoherenceCarouselAndToolChips')");
+}
 #endif  // !BUILDFLAG(IS_ANDROID)
 
 // TODO(crbug.com/565086795): Flaky on Android.
 #if BUILDFLAG(IS_ANDROID)
 #define MAYBE_PostMessageHandler DISABLED_PostMessageHandler
-#define MAYBE_TopToolbarTest DISABLED_TopToolbarTest
 #define MAYBE_OverflowMenu DISABLED_OverflowMenu
 #define MAYBE_Toolbar DISABLED_Toolbar
 #define MAYBE_OnboardingTooltip DISABLED_OnboardingTooltip
 #else
 #define MAYBE_PostMessageHandler PostMessageHandler
-#define MAYBE_TopToolbarTest TopToolbarTest
 #define MAYBE_OverflowMenu OverflowMenu
 #define MAYBE_Toolbar Toolbar
 #define MAYBE_OnboardingTooltip OnboardingTooltip
@@ -693,8 +711,12 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, MAYBE_PostMessageHandler) {
   RunTest("contextual_tasks/post_message_handler_test.js", "mocha.run();");
 }
 
-IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, MAYBE_TopToolbarTest) {
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, TopToolbarTest) {
   RunTest("contextual_tasks/top_toolbar_test.js", "mocha.run();");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, ProfileTooltip) {
+  RunTest("contextual_tasks/profile_tooltip_test.js", "mocha.run();");
 }
 
 IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, MAYBE_OverflowMenu) {

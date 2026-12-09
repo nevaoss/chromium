@@ -58,7 +58,6 @@ No podrás guardar marcadores nuevos en tu cuenta hasta que elimines algunos. Si
 <translation id="2027881372245801507">Desactivar las sugerencias no afecta a cómo procesa Chromium los títulos de las páginas y las URL para otras funciones. Puedes gestionar el acceso a estos datos en tu <ph name="BEGIN_LINK" />configuración de sincronización<ph name="END_LINK" />.</translation>
 <translation id="2036929290919363111">Inicia sesión en este sitio y en Chromium para acceder a tus contraseñas y a otros datos en todos tus dispositivos</translation>
 <translation id="2042889939382983733">Ver el historial de Chromium</translation>
-<translation id="2052320862053429062">Chromium comprueba de forma periódica si tus contraseñas se encuentran en alguna lista publicada en Internet. Al hacerlo, tus contraseñas y nombres de usuario se cifran para que nadie pueda leerlos, ni siquiera Google.</translation>
 <translation id="2059365270911640413">Termina de configurar Chromium</translation>
 <translation id="2168108852149185974">Algunos complementos hacen que Chromium falle. Desinstala los que se indican a continuación:</translation>
 <translation id="2168593389981132306">Mejora Chromium</translation>
@@ -69,7 +68,6 @@ No podrás guardar marcadores nuevos en tu cuenta hasta que elimines algunos. Si
 <translation id="2236584955986023187">Esto significa que Chromium siempre solicitará la vista del sitio web como ordenador.</translation>
 <translation id="2245694534483711162">Gemini puede usar tu ubicación precisa, según el permiso que ya hayas dado a Chromium</translation>
 <translation id="2270466829363945454">Compra</translation>
-<translation id="2313870531055795960">Comprueba las URLs guardadas en Chromium con una lista de sitios que no son seguros. Si un sitio intenta robarte tu contraseña o si te descargas un archivo dañino, puede que Chromium también envíe URLs, así como fragmentos de contenido de la página, a Navegación segura.</translation>
 <translation id="2314220608288760290">Chromium abre automáticamente los enlaces de Incógnito de YouTube en el modo Incógnito.</translation>
 <translation id="231828342043114302">Para recibir contenido personalizado según tus intereses, inicia sesión en Chromium.</translation>
 <translation id="2334943301233020675">Las siguientes llaves de acceso no se han importado al Gestor de contraseñas porque no cumplen los requisitos.</translation>
@@ -199,6 +197,7 @@ Para cambiar este ajuste, <ph name="BEGIN_LINK" />elimina los datos de Chromium 
 <translation id="5124429847818367226">Ahora puedes usar Chromium cada vez que navegues o toques enlaces de mensajes, documentos y otras aplicaciones.</translation>
 <translation id="5131565040785979529">Tu organización, <ph name="DOMAIN" />, gestiona la cuenta en la que has iniciado sesión y el modo en que se usa Chromium.</translation>
 <translation id="5134464247000681876">Abre enlaces de Gmail, Maps, YouTube y otras aplicaciones en Chromium</translation>
+<translation id="5190583032791290546">Recibe consejos de Chromium</translation>
 <translation id="5203244847421322551">Guarda y autocompleta contraseñas en Chromium</translation>
 <translation id="5224391634244552924">No hay ninguna contraseña guardada. Chromium puede comprobar tus contraseñas si las guardas.</translation>
 <translation id="5259423875997548710">Busca elementos visuales en Chromium.</translation>
@@ -341,6 +340,7 @@ Solo las personas que tengan tu frase de contraseña podrán leer tus datos cifr
 <translation id="8013573822802650211">Inicia sesión en todos tus dispositivos para ver tus pestañas dondequiera que uses Chromium</translation>
 <translation id="8014091604604659473">Se ha cerrado sesión en Chromium</translation>
 <translation id="8104697640054703121">Consigue la seguridad más potente de Chromium frente a sitios peligrosos</translation>
+<translation id="8105840573057009683">Chromium necesita el permiso de ubicación para este sitio</translation>
 <translation id="8119542592987737574">Accede más rápido a Chromium desde el Dock de la pantalla de inicio de tu iPhone.</translation>
 <translation id="8119553494985516751">Abre enlaces más rápido al establecer Chromium como predeterminado</translation>
 <translation id="8164086860209325020">Ve a la configuración de Chromium</translation>

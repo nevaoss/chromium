@@ -200,9 +200,7 @@ void ReadAnythingAppModel::ResetLineFocusSession() {
 }
 
 bool ReadAnythingAppModel::PostProcessSelection() {
-  CHECK_NE(active_tree_id_, ui::AXTreeIDUnknown());
-  const auto it = tree_infos_.find(active_tree_id_);
-  CHECK(it != tree_infos_.end());
+  CHECK(ContainsActiveTree());
 
   requires_post_process_selection_ = false;
   const bool was_empty = is_empty();
@@ -260,7 +258,7 @@ bool ReadAnythingAppModel::PostProcessSelection() {
   if (was_empty) {
     base::UmaHistogramEnumeration(kEmptyStateHistogramName,
                                   EmptyState::kShownWithSelectionAfter);
-    ++it->second->num_selections;
+    SetNumSelections(GetNumSelections() + 1);
   }
 
   if (IsSelectionInDistilledContent()) {
@@ -551,7 +549,8 @@ void ReadAnythingAppModel::ComputeDisplayNodeIdsForDistilledTree() {
 
 void ReadAnythingAppModel::ComputeReadabilityDisplayNodeIds() {
   for (const auto& block_segments : text_to_ax_map_) {
-    for (const MappingSegment& segment : block_segments) {
+    for (const ReadAnythingTextAligner::MappingSegment& segment :
+         block_segments) {
       const ui::AXNode* node = GetAXNode(segment.id);
       if (!node) {
         continue;
@@ -593,7 +592,8 @@ ui::AXSerializableTree* ReadAnythingAppModel::GetTreeFromId(
 }
 
 bool ReadAnythingAppModel::ContainsTree(const ui::AXTreeID& tree_id) const {
-  return tree_infos_.contains(tree_id);
+  const auto it = tree_infos_.find(tree_id);
+  return it != tree_infos_.end() && it->second->manager;
 }
 
 bool ReadAnythingAppModel::ContainsActiveTree() const {
@@ -672,23 +672,26 @@ void ReadAnythingAppModel::UpdateDistillationForDocsIfNeeded() {
   }
 }
 
+void ReadAnythingAppModel::ResetReadabilityState() {
+  readability_title_.clear();
+  readability_content_html_.clear();
+  set_requires_readability_distillation(false);
+  set_readability_content_drawn(false);
+  set_is_readability_mapping_in_progress(false);
+  set_should_extract_anchors_from_tree_for_readability(false);
+  set_should_map_rendered_text_to_tree_for_readability(false);
+  ResetAXTreeAnchors();
+}
+
 void ReadAnythingAppModel::FallbackToScreen2x() {
   set_next_distillation_method(DistillationMethod::kScreen2x);
-  set_requires_readability_distillation(false);
+  ResetReadabilityState();
   set_requires_distillation(true);
 }
 
 bool ReadAnythingAppModel::IsPdf() const {
-  if (tree_infos_.contains(active_tree_id_)) {
-    return tree_infos_.at(active_tree_id_)->is_pdf;
-  }
-
-  auto it = pending_is_pdf_.find(active_tree_id_);
-  if (it != pending_is_pdf_.end()) {
-    return it->second;
-  }
-
-  return false;
+  const auto it = tree_infos_.find(active_tree_id_);
+  return it != tree_infos_.end() && it->second->is_pdf;
 }
 
 void ReadAnythingAppModel::SetIsPdf(bool is_pdf) {
@@ -696,11 +699,7 @@ void ReadAnythingAppModel::SetIsPdf(bool is_pdf) {
     return;
   }
 
-  if (tree_infos_.contains(active_tree_id_)) {
-    tree_infos_.at(active_tree_id_)->is_pdf = is_pdf;
-  } else {
-    pending_is_pdf_[active_tree_id_] = is_pdf;
-  }
+  EnsureTreeInfoExists(active_tree_id_).is_pdf = is_pdf;
 }
 
 bool ReadAnythingAppModel::IsDocs() const {
@@ -768,7 +767,7 @@ void ReadAnythingAppModel::ClearPendingUpdates() {
   has_pending_selection_ = false;
 }
 
-void ReadAnythingAppModel::UnserializePendingUpdates(
+bool ReadAnythingAppModel::UnserializePendingUpdates(
     const ui::AXTreeID& tree_id) {
   // PDF updates use EventFrom::kNone, so ProcessGeneratedEvents() won't reset a
   // stale reading mode selection count that would hide the pending selection.
@@ -785,7 +784,7 @@ void ReadAnythingAppModel::UnserializePendingUpdates(
     VLOG(1) << "Returning early in UnserializePendingUpdates because it "
                "doesn't contain tree id "
             << tree_id;
-    return;
+    return true;
   }
   // TODO(crbug.com/40802192): Ensure there are no crashes/unexpected behavior
   // if an accessibility event is received on the same tree after
@@ -795,28 +794,29 @@ void ReadAnythingAppModel::UnserializePendingUpdates(
     // Unserialize the updates in batches in the groupings in which they were
     // received by QueueAccessibilityUpdates.
     DCHECK(update.empty() || tree_id == active_tree_id_);
-    UnserializeUpdates(update, tree_id);
+    if (!UnserializeUpdates(update, tree_id)) {
+      return false;
+    }
   }
+  return true;
 }
 
-void ReadAnythingAppModel::UnserializeUpdates(const Updates& updates,
+bool ReadAnythingAppModel::UnserializeUpdates(const Updates& updates,
                                               const ui::AXTreeID& tree_id) {
   VLOG(1) << "Unserializing updates for " << tree_id;
   if (updates.empty()) {
     VLOG(1) << "Unable to unserialize updates for " << tree_id
             << " because the updates are empty";
-    return;
+    return true;
   }
 
   DCHECK_NE(tree_id, ui::AXTreeIDUnknown());
   const auto it = tree_infos_.find(tree_id);
   DCHECK(it != tree_infos_.end());
+  CHECK(it->second->manager);
   auto* const tree =
       static_cast<ui::AXSerializableTree*>(it->second->manager->ax_tree());
   CHECK(tree);
-
-  // Build an event generator prior to any unserializations.
-  ui::AXEventGenerator event_generator(tree);
 
   // Unserialize the updates.
   const size_t prev_tree_size = tree->size();
@@ -830,7 +830,7 @@ void ReadAnythingAppModel::UnserializeUpdates(const Updates& updates,
     if (!tree->root() && update.root_id == ui::kInvalidAXNodeID) {
       VLOG(1) << "Skipping unserialize because the tree has no root and the "
                  "update has an invalid root";
-      return;
+      return true;
     }
     if (update.tree_data.tree_id == ui::AXTreeIDUnknown()) {
       VLOG(1) << "unserializing an update with an unknown tree ID";
@@ -844,7 +844,7 @@ void ReadAnythingAppModel::UnserializeUpdates(const Updates& updates,
     DUMP_WILL_BE_CHECK(unserialized);
     if (!unserialized) {
       OnAXTreeDestroyed(tree_id);
-      return;
+      return false;
     }
   }
 
@@ -854,12 +854,19 @@ void ReadAnythingAppModel::UnserializeUpdates(const Updates& updates,
   // Reset cached original page metrics since tree structure changed.
   it->second->original_page_metrics.reset();
 
+  // `AXTreeManager::event_generator()` already observes `tree` during
+  // `Unserialize()`. Clear its events after processing so they aren't
+  // re-processed on subsequent `UnserializeUpdates()` calls.
+  ui::AXEventGenerator& event_generator =
+      it->second->manager->event_generator();
   ProcessGeneratedEvents(tree_id, event_generator, prev_tree_size,
                          tree->size());
+  event_generator.ClearEvents();
 
   if (tree_id == active_tree_id_) {
     UpdateDistillationForDocsIfNeeded();
   }
+  return true;
 }
 
 void ReadAnythingAppModel::PrepareForAXTreeUpdates(
@@ -869,30 +876,27 @@ void ReadAnythingAppModel::PrepareForAXTreeUpdates(
 }
 
 void ReadAnythingAppModel::EnsureAXTreeExists(const ui::AXTreeID& tree_id) {
-  // Create a new tree if an event is received for a tree that is not yet in
-  // the tree list.
+  // Create the tree when its first accessibility update arrives, keeping any
+  // metadata that OnActiveAXTreeIDChanged() already added for it.
   if (ContainsTree(tree_id)) {
     return;
   }
   auto new_tree = std::make_unique<ui::AXSerializableTree>();
-
   for (auto& observer : observers_) {
     observer.OnTreeAdded(new_tree.get());
   }
-  auto tree_info = std::make_unique<AXTreeInfo>(
-      std::make_unique<ui::AXTreeManager>(std::move(new_tree)));
-  if (pending_is_pdf_.contains(tree_id)) {
-    tree_info->is_pdf = pending_is_pdf_[tree_id];
-    pending_is_pdf_.erase(tree_id);
+  EnsureTreeInfoExists(tree_id).manager =
+      std::make_unique<ui::AXTreeManager>(std::move(new_tree));
+}
+
+ReadAnythingAppModel::AXTreeInfo& ReadAnythingAppModel::EnsureTreeInfoExists(
+    const ui::AXTreeID& tree_id) {
+  CHECK_NE(tree_id, ui::AXTreeIDUnknown());
+  std::unique_ptr<AXTreeInfo>& tree_info = tree_infos_[tree_id];
+  if (!tree_info) {
+    tree_info = std::make_unique<AXTreeInfo>(/*manager=*/nullptr);
   }
-  tree_infos_.emplace(tree_id, std::move(tree_info));
-  // If we previously received UKM source info for this tree_id, set the
-  // UKM source now that the tree information has been added to tree_infos_.
-  if (tree_id == active_tree_id_ && pending_ukm_sources_.count(tree_id) > 0) {
-    ukm::SourceId ukm_source_id = pending_ukm_sources_[tree_id];
-    pending_ukm_sources_.erase(tree_id);
-    SetUkmSourceId(ukm_source_id);
-  }
+  return *tree_info;
 }
 
 void ReadAnythingAppModel::UpdateActiveTreeIfNeeded(
@@ -943,8 +947,10 @@ void ReadAnythingAppModel::ApplyAccessibilityUpdates(
     // We need to unserialize old updates before we can unserialize the new
     // ones.
     VLOG(1) << "ApplyAccessibilityUpdates- tree ID is the active tree";
-    UnserializePendingUpdates(tree_id);
-    UnserializeUpdates(updates, tree_id);
+    if (!UnserializePendingUpdates(tree_id) ||
+        !UnserializeUpdates(updates, tree_id)) {
+      return;
+    }
     ProcessNonGeneratedEvents(events);
 
     // has_pending_selection_ is used to process updates that would not have
@@ -979,8 +985,6 @@ void ReadAnythingAppModel::QueueAccessibilityUpdates(
 }
 
 void ReadAnythingAppModel::OnAXTreeDestroyed(const ui::AXTreeID& tree_id) {
-  pending_is_pdf_.erase(tree_id);
-
   // `OnAXTreeDestroyed()` is called whenever the `AXActionHandler` in the
   // browser learns that an `AXTree` was destroyed. This could be from any tab,
   // not just the active one; therefore many `tree_id`s will not be found in
@@ -998,57 +1002,44 @@ void ReadAnythingAppModel::OnAXTreeDestroyed(const ui::AXTreeID& tree_id) {
     displayed_nodes_pending_deletion_.clear();
   }
 
-  for (ui::AXTree* const ax_tree = it->second->manager->ax_tree();
-       auto& observer : observers_) {
-    observer.OnTreeRemoved(ax_tree);
+  // Observers are only notified of trees once their AXTree is created (see
+  // EnsureAXTreeExists()), and queuing updates creates the AXTree first.
+  if (it->second->manager) {
+    for (ui::AXTree* const ax_tree = it->second->manager->ax_tree();
+         auto& observer : observers_) {
+      observer.OnTreeRemoved(ax_tree);
+    }
+    pending_updates_.erase(tree_id);
   }
 
   tree_infos_.erase(it);
-
-  // Any pending updates associated with the erased tree should also be dropped.
-  pending_updates_.erase(tree_id);
 }
 
 ukm::SourceId ReadAnythingAppModel::GetUkmSourceId() const {
-  if (tree_infos_.contains(active_tree_id_)) {
-    ReadAnythingAppModel::AXTreeInfo* tree_info =
-        tree_infos_.at(active_tree_id_).get();
-    if (tree_info) {
-      return tree_info->ukm_source_id;
+  if (const auto it = tree_infos_.find(active_tree_id_);
+      it != tree_infos_.end() &&
+      it->second->ukm_source_id != ukm::kInvalidSourceId) {
+    return it->second->ukm_source_id;
+  }
+  // Only root trees have a UKM source ID, and Screen2x can make a child tree
+  // (e.g. an iframe) the active tree. See UpdateActiveTreeIfNeeded().
+  if (root_tree_id_ != active_tree_id_ &&
+      root_tree_id_ != ui::AXTreeIDUnknown()) {
+    if (const auto it = tree_infos_.find(root_tree_id_);
+        it != tree_infos_.end()) {
+      return it->second->ukm_source_id;
     }
   }
   return ukm::kInvalidSourceId;
 }
 
-void ReadAnythingAppModel::SetUkmSourceIdForTree(const ui::AXTreeID& tree,
+void ReadAnythingAppModel::SetUkmSourceIdForTree(const ui::AXTreeID& tree_id,
                                                  ukm::SourceId ukm_source_id) {
-  // We may receive an OnActiveAXTreeIDChanged event on a tree before we've
-  // received an ApplyAccessibilityUpdates event adding the tree to
-  // tree_infos_. When this happens, we should keep track of the ukm_source_id,
-  // and later, if the tree is added to tree_infos_ while it's still active,
-  // we can try again to set the ukm source.
-  if (!tree_infos_.contains(active_tree_id_)) {
-    pending_ukm_sources_[tree] = ukm_source_id;
+  if (tree_id == ui::AXTreeIDUnknown() ||
+      ukm_source_id == ukm::kInvalidSourceId) {
     return;
   }
-
-  SetUkmSourceId(ukm_source_id);
-}
-
-void ReadAnythingAppModel::SetUkmSourceId(ukm::SourceId ukm_source_id) {
-  if (!tree_infos_.contains(active_tree_id_)) {
-    return;
-  }
-  ReadAnythingAppModel::AXTreeInfo* tree_info =
-      tree_infos_.at(active_tree_id_).get();
-  if (!tree_info) {
-    return;
-  }
-  if (tree_info->ukm_source_id == ukm::kInvalidSourceId) {
-    tree_info->ukm_source_id = ukm_source_id;
-  } else {
-    DCHECK_EQ(tree_info->ukm_source_id, ukm_source_id);
-  }
+  EnsureTreeInfoExists(tree_id).ukm_source_id = ukm_source_id;
 }
 
 int ReadAnythingAppModel::GetNumSelections() const {
@@ -1105,8 +1096,7 @@ void ReadAnythingAppModel::ResetTextSize() {
 }
 
 void ReadAnythingAppModel::SetDefaultDistillationMethod() {
-  if (features::IsReadAnythingWithReadabilityEnabled() &&
-      !features::IsReadAnythingReadAloudPhraseHighlightingEnabled()) {
+  if (features::IsReadAnythingWithReadabilityEnabled()) {
     next_distillation_method_ = DistillationMethod::kReadability;
     current_content_distillation_method_ = DistillationMethod::kReadability;
   } else {
@@ -2334,7 +2324,7 @@ void ReadAnythingAppModel::RecordReadabilityMappingMetrics(
       total_duration);
 }
 
-std::vector<ReadAnythingAppModel::MappingSegment>
+std::vector<ReadAnythingTextAligner::MappingSegment>
 ReadAnythingAppModel::GetAXMapping(size_t index) const {
   // TODO: crbug.com/507447796 - 10. Implement getter for frontend to receive
   // mapped segments from a block. Done in ReadAnythingAppController.

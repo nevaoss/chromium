@@ -63,6 +63,12 @@ const base::FeatureParam<bool> kContextManagementInComposeboxSingleTabMenuItem(
     "enable_single_tab_menu_item",
     false);
 
+const base::FeatureParam<bool>
+    kContextManagementInComposeboxTabStateUnification(
+        &kContextManagementInComposebox,
+        "enable_tab_state_unification",
+        true);
+
 const base::FeatureParam<int> kContextMenuAnimationDailyLimit(
     &kContextMenuAnimationLimiting,
     "ContextMenuAnimationDailyLimit",
@@ -73,9 +79,9 @@ const base::FeatureParam<int> kContextMenuAnimationLifetimeLimit(
     "ContextMenuAnimationLifetimeLimit",
     20);
 
-const base::FeatureParam<std::string> kDynamicAimFulfillmentSrpInputPhase(
+const base::FeatureParam<std::string> kDynamicAimFulfillmentSrpInputMode(
     &kDynamicAimFulfillment,
-    "srp_input_phase",
+    "srp_input_mode",
     "single_image");
 
 const base::FeatureParam<bool> kDynamicAimFulfillmentUseServerInputRules(
@@ -106,6 +112,11 @@ bool IsContextMenuTooltipsInComposeboxEnabled() {
 bool IsSingleTabMenuItemInComposeboxEnabled() {
   return base::FeatureList::IsEnabled(kContextManagementInComposebox) &&
          kContextManagementInComposeboxSingleTabMenuItem.Get();
+}
+
+bool IsTabStateUnificationInComposeboxEnabled() {
+  return base::FeatureList::IsEnabled(kContextManagementInComposebox) &&
+         kContextManagementInComposeboxTabStateUnification.Get();
 }
 
 }  // namespace omnibox

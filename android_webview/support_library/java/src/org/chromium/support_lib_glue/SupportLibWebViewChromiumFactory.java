@@ -43,6 +43,8 @@ import org.chromium.support_lib_boundary.web.WebContentConfig;
 import org.chromium.support_lib_boundary.web.WebProviderFactoryBoundaryInterface;
 import org.chromium.support_lib_boundary.web.WebSurfaceEvent;
 import org.chromium.support_lib_boundary.web.util.WebFeatures;
+import org.chromium.support_lib_glue.WebApiCallLogger.WebApiCall;
+import org.chromium.support_lib_glue.WebApiCallLogger.WebComposeApiCall;
 
 import java.lang.reflect.InvocationHandler;
 import java.util.ArrayList;
@@ -161,13 +163,14 @@ public class SupportLibWebViewChromiumFactory
                 WebFeatures.WEB_CONTENT,
                 Features.WEBVIEW_NAVIGATE_DRAIN_PREFETCH,
                 Features.NAVIGATION_GET_NAVIGATION_START_UPTIME_MILLIS,
-                Features.WEB_MESSAGE_SHARED_ARRAY_BUFFER + Features.DEV_SUFFIX,
+                Features.WEB_MESSAGE_SHARED_ARRAY_BUFFER,
                 WebFeatures.WEB_SURFACE,
                 Features.ADD_QUIC_HINTS_WILDCARDS,
                 Features.THEME_COLOR_CALLBACK + Features.DEV_SUFFIX,
                 Features.NAVIGATION_LISTENER_NAVIGATION_STATE,
                 Features.HEADER_INTERCEPTOR + Features.DEV_SUFFIX,
                 Features.GOOGLE_ACCOUNTS_CALLBACK,
+                Features.PROFILE_SELECTED_SITE_ISOLATION_V1,
                 // Add new features above. New features must include `+ Features.DEV_SUFFIX`
                 // when they're initially added (this can be removed in a future CL). The one
                 // exception is when adding a new method to an interface that extends from
@@ -400,11 +403,9 @@ public class SupportLibWebViewChromiumFactory
         ApiCall.SET_CROSS_ORIGIN_ISOLATED_ALLOW_LIST,
         ApiCall.GET_CROSS_ORIGIN_ISOLATED_ALLOW_LIST,
         ApiCall.NAVIGATION_GET_RESPONSE_HEADERS,
-        ApiCall.BUILD_WEB_CONTENT,
         ApiCall.NAVIGATION_GET_NAVIGATION_START_UPTIME_MILLIS,
         ApiCall.CREATE_SHARED_ARRAY_BUFFER,
         ApiCall.WEB_MESSAGE_PAYLOAD_GET_AS_SHARED_ARRAY_BUFFER,
-        ApiCall.CREATE_WEB_SURFACE,
         ApiCall.REDIRECT_PARAMETERS_GET_RESPONSE_HEADERS,
         ApiCall.REDIRECT_PARAMETERS_GET_STATUS_CODE,
         ApiCall.NAVIGATION_STATE_GET_URL,
@@ -435,6 +436,8 @@ public class SupportLibWebViewChromiumFactory
         ApiCall.GOOGLE_ACCOUNTS_EVENT_GET_CONTINUE_URL,
         ApiCall.GOOGLE_ACCOUNTS_EVENT_IS_OUTERMOST_MAIN_FRAME,
         ApiCall.GOOGLE_ACCOUNTS_EVENT_IS_NAVIGATION_REQUEST,
+        ApiCall.CONFIGURE_ISOLATED_SITES,
+        ApiCall.CAN_CONFIGURE_ISOLATED_SITES,
         // Add new constants above. The final constant should have a trailing comma for cleaner
         // diffs.
         ApiCall.COUNT, // Added to suppress WrongConstant in #recordApiCall
@@ -649,11 +652,13 @@ public class SupportLibWebViewChromiumFactory
         int SET_CROSS_ORIGIN_ISOLATED_ALLOW_LIST = 204;
         int GET_CROSS_ORIGIN_ISOLATED_ALLOW_LIST = 205;
         int NAVIGATION_GET_RESPONSE_HEADERS = 206;
-        int BUILD_WEB_CONTENT = 207;
+        // Moved to WebApiCallLogger.WebApiCall.BUILD_WEB_CONTENT.
+        @Deprecated int BUILD_WEB_CONTENT = 207;
         int NAVIGATION_GET_NAVIGATION_START_UPTIME_MILLIS = 208;
         int CREATE_SHARED_ARRAY_BUFFER = 209;
         int WEB_MESSAGE_PAYLOAD_GET_AS_SHARED_ARRAY_BUFFER = 210;
-        int CREATE_WEB_SURFACE = 211;
+        // Moved to WebApiCallLogger.WebComposeApiCall.CREATE_WEB_SURFACE.
+        @Deprecated int CREATE_WEB_SURFACE = 211;
         int REDIRECT_PARAMETERS_GET_RESPONSE_HEADERS = 212;
         int REDIRECT_PARAMETERS_GET_STATUS_CODE = 213;
         int NAVIGATION_STATE_GET_URL = 214;
@@ -684,8 +689,10 @@ public class SupportLibWebViewChromiumFactory
         int GOOGLE_ACCOUNTS_EVENT_GET_CONTINUE_URL = 239;
         int GOOGLE_ACCOUNTS_EVENT_IS_OUTERMOST_MAIN_FRAME = 240;
         int GOOGLE_ACCOUNTS_EVENT_IS_NAVIGATION_REQUEST = 241;
+        int CONFIGURE_ISOLATED_SITES = 242;
+        int CAN_CONFIGURE_ISOLATED_SITES = 243;
         // Remember to update AndroidXWebkitApiCall in enums.xml when adding new values here
-        int COUNT = 242;
+        int COUNT = 244;
     }
 
     // LINT.ThenChange(/tools/metrics/histograms/metadata/android/enums.xml:AndroidXWebkitApiCall)
@@ -734,8 +741,9 @@ public class SupportLibWebViewChromiumFactory
     @Override
     public /* WebContentBoundaryInterface */ InvocationHandler buildWebContent(
             Consumer<BiConsumer<@WebContentConfig Integer, Object>> buildConfig) {
-        try (TraceEvent event = TraceEvent.scoped("WebView.APICall.AndroidX.BUILD_WEB_CONTENT")) {
-            recordApiCall(ApiCall.BUILD_WEB_CONTENT);
+        try (TraceEvent event =
+                TraceEvent.scoped("WebView.APICall.AndroidX.Web.BUILD_WEB_CONTENT")) {
+            WebApiCallLogger.recordWebApiCall(WebApiCall.BUILD_WEB_CONTENT);
             WebContentBuilder builder = new WebContentBuilder();
             buildConfig.accept(builder);
             AwWebContent webContent = builder.build();
@@ -747,8 +755,9 @@ public class SupportLibWebViewChromiumFactory
     @Override
     public /* WebSurfaceBoundaryInterface */ InvocationHandler createWebSurface(
             BiConsumer<@WebSurfaceEvent Integer, @Nullable Object> eventListener) {
-        try (TraceEvent event = TraceEvent.scoped("WebView.APICall.AndroidX.CREATE_WEB_SURFACE")) {
-            recordApiCall(ApiCall.CREATE_WEB_SURFACE);
+        try (TraceEvent event =
+                TraceEvent.scoped("WebView.APICall.AndroidX.WebCompose.CREATE_WEB_SURFACE")) {
+            WebApiCallLogger.recordWebComposeApiCall(WebComposeApiCall.CREATE_WEB_SURFACE);
             return BoundaryInterfaceReflectionUtil.createInvocationHandlerFor(
                     new SupportLibWebSurfaceAdapter(eventListener));
         }

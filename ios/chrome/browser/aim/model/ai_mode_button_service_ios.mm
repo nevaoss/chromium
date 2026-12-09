@@ -26,6 +26,7 @@
 #import "components/search_engines/search_engine_type.h"
 #import "components/search_engines/template_url_service.h"
 #import "components/search_engines/util.h"
+#import "ios/chrome/browser/content_suggestions/most_visited_tiles/public/most_visited_tiles_constants.h"
 #import "ios/chrome/browser/favicon/model/favicon_loader.h"
 #import "ios/chrome/browser/ntp/ui_bundled/new_tab_page_constants.h"
 #import "ios/chrome/browser/ntp/ui_bundled/new_tab_page_feature.h"
@@ -55,10 +56,24 @@ void RecordIconSource(AIModeButtonServiceIOS::IconSource source) {
   base::UmaHistogramEnumeration(kIconSourceHistogram, source);
 }
 
-// Returns the point size for the AIM quick action button icon.
+// Returns the point size for the AIM button icon.
+// TODO(crbug.com/581353733) Migrate this helper to a public, shared, UI-layer
+// header in `ios/chrome/browser/ntp/`.
 CGFloat GetAimButtonIconPointSize() {
-  return IsNewTabPageUICleanupEnabled() ? kQuickActionsSymbolPointSizeUICleanup
-                                        : kQuickActionsSymbolPointSize;
+  switch (GetAimButtonRefactorArm()) {
+    case AimButtonRefactorArm::kNoChips:
+      // No AIM Button should be surfaced in this arm.
+    case AimButtonRefactorArm::kFocusComposeboxAimQuickAction:
+    case AimButtonRefactorArm::kImageGenerationQuickAction:
+    case AimButtonRefactorArm::kAttachImageQuickAction:
+    case AimButtonRefactorArm::kDisabled:
+      return IsNewTabPageUICleanupEnabled()
+                 ? kQuickActionsSymbolPointSizeUICleanup
+                 : kQuickActionsSymbolPointSize;
+    case AimButtonRefactorArm::kAimAsModule:
+    case AimButtonRefactorArm::kAimAsMvt:
+      return kMostVisitedAimIconSize;
+  }
 }
 
 }  // namespace
@@ -313,6 +328,13 @@ UIImage* AIModeButtonServiceIOS::GetIcon() const {
     return current_favicon_;
   }
   Symbol symbol = is_google ? SymbolMagnifyingglassSpark : SymbolSearch;
+
+  AimButtonRefactorArm arm = GetAimButtonRefactorArm();
+  if (arm == AimButtonRefactorArm::kAimAsMvt ||
+      arm == AimButtonRefactorArm::kAimAsModule) {
+    return MakeSymbolMonochrome(
+        SymbolWithPointSize(symbol, kMostVisitedAimIconSize));
+  }
   if (IsNewTabPageUICleanupEnabled()) {
     UIImageSymbolConfiguration* symbol_configuration =
         [UIImageSymbolConfiguration

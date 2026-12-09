@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "base/functional/callback.h"
+#include "build/build_config.h"
 #include "components/optimization_guide/proto/features/actions_data.pb.h"
 
 namespace glic {
@@ -26,6 +27,13 @@ inline constexpr char kGlicCapabilityStructuredYields[] = "structured_yields";
 // `TriggerActuationRequest` through to the Glic web client in the invocation
 // payload.
 inline constexpr char kGlicCapabilityPaymentMetadata[] = "payment_metadata";
+// Android only. The device can run a triggered task in the background:
+// background actuation is enabled and Actor notifications are allowed, so the
+// task can start without the user bringing Chrome to the foreground.
+#if BUILDFLAG(IS_ANDROID)
+inline constexpr char kGlicCapabilityBackgroundActuation[] =
+    "background_actuation";
+#endif  // BUILDFLAG(IS_ANDROID)
 
 // Outcome of a device opt-in request for experimental triggering.
 enum class DeviceOptInResult {
@@ -78,6 +86,27 @@ struct TaskUpdate {
   std::optional<DataType> data_type;
   std::string data;
   std::map<std::string, std::string> metadata;
+
+  // Returns true if `state` ends the task: COMPLETE, STOPPED or FAILED. The
+  // server stops waiting for a task once it gets one of these.
+  static bool IsTerminalState(State state) {
+    switch (state) {
+      case State::kComplete:
+      case State::kStopped:
+      case State::kFailed:
+        return true;
+      case State::kUnknown:
+      case State::kStarting:
+      case State::kRunning:
+      case State::kPaused:
+      case State::kYield:
+      case State::kResumed:
+        return false;
+    }
+  }
+
+  // Returns true if this update ends the task. See IsTerminalState().
+  bool IsTerminal() const { return IsTerminalState(state); }
 };
 
 // Payload for triggering a new actuation session.
@@ -204,7 +233,7 @@ struct ExperimentalTriggeringResponse {
 };
 
 using GlicExperimentalTriggeringResponseCallback =
-    base::OnceCallback<void(ExperimentalTriggeringResponse)>;
+    base::OnceCallback<void(std::optional<ExperimentalTriggeringResponse>)>;
 using GlicExperimentalTriggeringUpdateCallback =
     base::RepeatingCallback<void(ExperimentalTriggeringResponse)>;
 

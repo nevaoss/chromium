@@ -27,13 +27,11 @@
   --cr-searchbox-voice-search-button-width: 0px;
   --cr-compose-button-width: 104px;
   --cr-searchbox-icon-spacing: 11px;
-  --color-searchbox-foreground: #1f1f1f;
-  --color-searchbox-border: #dadce0;
-  --color-searchbox-results-typed-prefix: var(
-      --color-searchbox-results-foreground, #1f1f1f);
-  --color-searchbox-selection-background: rgba(26, 115, 232, 0.2);
-  --color-searchbox-selection-foreground: #1f1f1f;
   --cr-composebox-background-color: var(--color-searchbox-background);
+  /* Easing and duration tokens for expand/collapse animations (300ms
+   * when expanded, overridden to 220ms when collapsed). */
+  --loomnibox-animation-duration: 300ms;
+  --loomnibox-animation-easing: cubic-bezier(0.2, 0, 0, 1);
   border: var(--cr-searchbox-border, 2px solid transparent);
   box-sizing: border-box;
 
@@ -41,6 +39,8 @@
   font-size: var(--cr-searchbox-font-size, 16px);
   height: auto;
   min-height: var(--cr-searchbox-height);
+  transition: border-radius var(--loomnibox-animation-duration)
+      var(--loomnibox-animation-easing);
   width: var(--cr-searchbox-width);
   z-index: 99;
 }
@@ -67,13 +67,6 @@
   --cr-searchbox-secondary-side-display: block;
 }
 
-:host([is-dark]) {
-  --color-searchbox-foreground: #fff;
-  --color-searchbox-border: #3c4043;
-  --color-searchbox-selection-foreground: #fff;
-  --cr-searchbox-shadow: 0 2px 6px 0 var(--color-searchbox-shadow);
-}
-
 :host-context([energy-effect-enabled_]) {
   --cr-searchbox-shadow: 0 4px 18px -2px rgba(60, 64, 67, 0.12);
 }
@@ -88,6 +81,9 @@
 
 @media (forced-colors: active) {
   :host {
+    border: 1px solid ActiveBorder;
+  }
+  #inputWrapper {
     border: 1px solid ActiveBorder;
   }
 }
@@ -109,6 +105,8 @@
   min-height: var(--cr-searchbox-height);
   padding-top: 6px;
   position: relative;
+  transition: border-radius var(--loomnibox-animation-duration)
+      var(--loomnibox-animation-easing);
   width: 100%;
 }
 
@@ -151,16 +149,26 @@ cr-searchbox-input {
   padding-inline-end: 0;
 }
 
+cr-searchbox-input::part(searchbox-input),
+#lensPlaceholder {
+  padding-inline: 7px;
+}
+
 cr-searchbox-input::part(searchbox-input) {
   align-self: center;
-  padding-inline: 7px;
   padding-top: 2px;
 }
 
 :host([multi-line-enabled])
-    cr-searchbox-input::part(searchbox-input) {
+    cr-searchbox-input::part(searchbox-input),
+:host([multi-line-enabled]) #lensPlaceholder {
   padding-bottom: 10px;
   padding-top: 12px;
+}
+
+:host([multi-line-enabled]) #lensPlaceholder {
+  align-content: start;
+  line-height: 24px;
 }
 
 cr-searchbox-input::part(searchbox-input)::selection {
@@ -189,7 +197,8 @@ cr-searchbox-input::part(searchbox-input)::selection {
       var(--cr-searchbox-icon-width) + var(--cr-compose-button-width));
 }
 
-cr-searchbox-input::part(searchbox-input)::placeholder {
+cr-searchbox-input::part(searchbox-input)::placeholder,
+#lensPlaceholder {
   color: var(--cr-composebox-input-placeholder-color,
       var(--color-composebox-type-ahead));
   font-weight: 400;
@@ -198,6 +207,48 @@ cr-searchbox-input::part(searchbox-input)::placeholder {
 /* cr-searchbox-input hides placeholder on focus by default; override here. */
 cr-searchbox-input::part(searchbox-input):focus::placeholder {
   visibility: visible;
+}
+
+/* Visually hide the native input/textarea placeholder text while the rich Lens
+ * placeholder overlay (with inline Google Lens icon) is displayed. Using
+ * visibility: hidden (matching searchbox_input.css) keeps inputEl.placeholder
+ * in the accessibility tree for screen readers without Forced Colors Mode
+ * overriding color: transparent back to GrayText. */
+cr-searchbox-input:has(#lensPlaceholder:not([hidden]))::part(
+    searchbox-input)::placeholder {
+  visibility: hidden;
+}
+
+#lensPlaceholder:not([hidden]) {
+  align-content: center;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#lensPlaceholder span {
+  -webkit-mask-image: url(//resources/cr_components/searchbox/icons/camera.svg);
+  -webkit-mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-size: 18px 18px;
+  background-color: currentColor;
+  display: inline-block;
+  height: 16px;
+  margin-inline-end: 4px;
+  vertical-align: -3px;
+  width: 16px;
+}
+
+@media (forced-colors: active) {
+  #lensPlaceholder {
+    color: GrayText;
+  }
+
+  #lensPlaceholder span {
+    background-color: GrayText;
+    forced-color-adjust: none;
+  }
 }
 
 :host([is-fusebox-enabled]) {
@@ -300,10 +351,17 @@ cr-composebox-contextual-entrypoint-and-menu,
     cr-searchbox-input::part(searchbox-input),
 :host([is-fusebox-enabled][is-dragging-file])
     cr-searchbox-input::part(icon),
+:host([is-fusebox-enabled][is-dragging-file]) #lensPlaceholder,
 :host([is-fusebox-enabled][is-dragging-file])
     .searchbox-icon-button-container,
 :host([is-fusebox-enabled][is-dragging-file]) .searchbox-icon-button {
   opacity: 0;
+}
+
+#composeButton::part(compose-button) {
+  --cr-hover-background-color: transparent;
+  background-color: var(--color-sys-surface-container-high);
+  color: var(--color-sys-on-surface);
 }
 
 :host([is-fusebox-enabled]) #composeButton {
@@ -347,6 +405,10 @@ cr-composebox-contextual-entrypoint-and-menu,
   top: 0;
 }
 
+#overflowMenuButton {
+  -webkit-mask-image: url(//resources/images/icon_more_vert.svg);
+}
+
 /* TODO(crbug.com/532200145): Refine the selectors. New interactive elements
  * must be added to this list because the root container has
  * '-webkit-app-region: drag' enabled; otherwise, clicks will be swallowed by
@@ -386,6 +448,7 @@ cr-searchbox-input::part(icon),
 :host(:not([dropdown-is-visible]):not([has-user-input])) {
   --cr-searchbox-border-radius: calc(var(--cr-searchbox-height, 48px) / 2);
   --enterprise-profile-clearance: 24px;
+  --loomnibox-animation-duration: 220ms;
   --omnibox-everywhere-top-actions-top: 10px;
 }
 
@@ -394,13 +457,14 @@ cr-searchbox-input::part(icon),
   padding-top: 0;
 }
 
+/* 48px profile offset + 3x28px buttons + 2x4px gaps + 8px clearance. */
 :host(:not([dropdown-is-visible]):not([has-user-input])) cr-searchbox-input {
-  padding-inline-end: 116px;
+  padding-inline-end: 148px;
 }
 
 :host(:not([dropdown-is-visible]):not([has-user-input]))
     #inputWrapper:has(#profileIcon[is-enterprise-profile]) cr-searchbox-input {
-  padding-inline-end: calc(116px + var(--enterprise-profile-clearance));
+  padding-inline-end: calc(148px + var(--enterprise-profile-clearance));
 }
 
 :host(:not([dropdown-is-visible]):not([has-user-input]))
@@ -414,6 +478,12 @@ cr-searchbox-input::part(icon),
 :host(:not([dropdown-is-visible]):not([has-user-input])) #composeButton,
 :host(:not([dropdown-is-visible]):not([has-user-input]))
     .contextualEntrypointContainer {
+  display: none;
+}
+
+/* Pill-only; a focused button stays so ArrowDown on it doesn't drop focus. */
+:host(:is([dropdown-is-visible], [has-user-input]))
+    .searchbox-icon-button-container.overflow:not(:focus-within) {
   display: none;
 }
 
@@ -434,4 +504,56 @@ cr-searchbox-input::part(icon),
     #bottomControls .searchbox-icon-button-container {
   height: 28px;
   width: 28px;
+}
+
+:host([dropdown-is-visible]) cr-searchbox-dropdown {
+  animation: loomniboxDropdownExpand var(--loomnibox-animation-duration)
+      var(--loomnibox-animation-easing);
+  /* Custom elements default to display: inline, which ignores CSS
+   * transforms. */
+  display: block;
+}
+
+:host([has-expanded]:not([dropdown-is-visible]):not([has-user-input]))
+    #bottomControls,
+:host(:is([dropdown-is-visible], [has-user-input])) #composeButton {
+  animation: loomniboxTopControlsEnter var(--loomnibox-animation-duration)
+      var(--loomnibox-animation-easing);
+}
+
+:host(:is([dropdown-is-visible], [has-user-input])) #bottomControls {
+  animation: loomniboxBottomControlsExpand var(--loomnibox-animation-duration)
+      var(--loomnibox-animation-easing);
+}
+
+@keyframes loomniboxDropdownExpand {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+/* Fades and slides controls up into the top row (#composeButton when expanding,
+ * #bottomControls when collapsing back to the 1-line pill). */
+@keyframes loomniboxTopControlsEnter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+/* Counter-animates the vertical shift when #bottomControls moves from the
+ * inline 1-line pill position to the 2-line expanded bottom row. */
+@keyframes loomniboxBottomControlsExpand {
+  from {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :host,
+  :host(:not([dropdown-is-visible]):not([has-user-input])) {
+    --loomnibox-animation-duration: 0ms;
+  }
 }

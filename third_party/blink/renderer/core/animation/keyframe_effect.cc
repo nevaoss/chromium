@@ -46,9 +46,12 @@
 #include "third_party/blink/renderer/core/css/properties/css_property_ref.h"
 #include "third_party/blink/renderer/core/css/properties/longhands.h"
 #include "third_party/blink/renderer/core/css/resolver/style_resolver.h"
+#include "third_party/blink/renderer/core/css/style_engine.h"
 #include "third_party/blink/renderer/core/dom/element.h"
 #include "third_party/blink/renderer/core/dom/pseudo_element.h"
 #include "third_party/blink/renderer/core/dom/shadow_root.h"
+#include "third_party/blink/renderer/core/execution_context/agent.h"
+#include "third_party/blink/renderer/core/frame/local_frame.h"
 #include "third_party/blink/renderer/core/frame/web_feature.h"
 #include "third_party/blink/renderer/core/paint/paint_layer.h"
 #include "third_party/blink/renderer/core/style/computed_style.h"
@@ -57,7 +60,10 @@
 #include "third_party/blink/renderer/platform/animation/compositor_animation.h"
 #include "third_party/blink/renderer/platform/bindings/exception_state.h"
 #include "third_party/blink/renderer/platform/heap/garbage_collected.h"
+#include "third_party/blink/renderer/platform/heap/persistent.h"
 #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
+#include "third_party/blink/renderer/platform/scheduler/public/event_loop.h"
+#include "third_party/blink/renderer/platform/wtf/functional.h"
 #include "third_party/blink/renderer/platform/wtf/text/atomic_string.h"
 
 namespace blink {
@@ -738,7 +744,7 @@ void KeyframeEffect::ApplyEffects() {
   }
 
   if (changed) {
-    effect_target_->SetNeedsAnimationStyleRecalc();
+    InvalidateEffectTargetStyle();
   }
 }
 
@@ -750,10 +756,65 @@ void KeyframeEffect::ClearEffects() {
   sampled_effect_ = nullptr;
   if (GetAnimation())
     GetAnimation()->RestartAnimationOnCompositor();
-  if (!effect_target_->GetDocument().Lifecycle().InDetach()) {
-    effect_target_->SetNeedsAnimationStyleRecalc();
-  }
+  InvalidateEffectTargetStyle();
   Invalidate();
+}
+
+void KeyframeEffect::InvalidateEffectTargetStyle() {
+  if (!effect_target_) {
+    return;
+  }
+  Document& target_document = effect_target_->GetDocument();
+  if (target_document.Lifecycle().InDetach()) {
+    return;
+  }
+  if (!RuntimeEnabledFeatures::SyncCrossDocumentAnimationTimingEnabled()) {
+    effect_target_->SetNeedsAnimationStyleRecalc();
+    return;
+  }
+
+  // Guard against a change in a cross-document animation synchronously
+  // invalidating the style of a document that has already completed style
+  // recalculation, as it would create a lifecycle violation. If the target
+  // document is already marked as having a clean style (or is rebuilding its
+  // layout tree), defer dirtying the style bit until the next update cycle.
+  bool should_defer = target_document.GetStyleEngine().InRebuildLayoutTree();
+  if (!should_defer && target_document.Lifecycle().GetState() >=
+                           DocumentLifecycle::kStyleClean) {
+    auto should_defer_for_doc = [&target_document](const Document* doc) {
+      if (!doc || doc == &target_document) {
+        return false;
+      }
+      if (doc->Lifecycle().InDetach() || doc->InStyleRecalc() ||
+          !doc->Lifecycle().StateAllowsTreeMutations() ||
+          !doc->GetStyleEngine().MarkStyleDirtyAllowed()) {
+        return true;
+      }
+      return doc->GetFrame() && target_document.GetFrame() &&
+             doc->GetFrame()->Tree().IsDescendantOf(target_document.GetFrame());
+    };
+    Animation* animation = GetAnimation();
+    const Document* animation_document =
+        animation ? animation->GetDocument() : nullptr;
+    const Document* owning_document =
+        (animation && animation->OwningElement())
+            ? &animation->OwningElement()->GetDocument()
+            : nullptr;
+    const Document* timeline_document =
+        (animation && animation->TimelineInternal())
+            ? animation->TimelineInternal()->GetDocument()
+            : nullptr;
+    should_defer = should_defer_for_doc(animation_document) ||
+                   should_defer_for_doc(owning_document) ||
+                   should_defer_for_doc(timeline_document);
+  }
+  if (should_defer) {
+    target_document.GetAgent().event_loop()->EnqueueMicrotask(
+        BindOnce(&Element::SetNeedsAnimationStyleRecalc,
+                 WrapWeakPersistent(effect_target_.Get())));
+    return;
+  }
+  effect_target_->SetNeedsAnimationStyleRecalc();
 }
 
 void KeyframeEffect::UpdateChildrenAndEffects() const {
@@ -782,12 +843,22 @@ void KeyframeEffect::AttachTarget(Animation* animation) {
   if (!effect_target_ || !animation)
     return;
   effect_target_->EnsureElementAnimations().Animations().insert(animation);
-  effect_target_->SetNeedsAnimationStyleRecalc();
+  InvalidateEffectTargetStyle();
 }
 
 void KeyframeEffect::DetachTarget(Animation* animation) {
-  if (effect_target_ && animation)
-    effect_target_->GetElementAnimations()->Animations().erase(animation);
+  if (effect_target_ && animation) {
+    ElementAnimations* element_animations =
+        effect_target_->GetElementAnimations();
+    element_animations->Animations().erase(animation);
+    if (RuntimeEnabledFeatures::SyncCrossDocumentAnimationTimingEnabled() &&
+        animation->GetNativePaintWorkletReasons() !=
+            Animation::kNoPaintWorklet) {
+      element_animations->RecalcCompositedStatus(
+          effect_target_,
+          Animation::CompositorPendingReason::kPendingEffectChange);
+    }
+  }
   // If we have sampled this effect previously, we need to purge that state.
   // ClearEffects takes care of clearing the cached sampled effect, informing
   // the target that it needs to refresh its style, and doing any necessary

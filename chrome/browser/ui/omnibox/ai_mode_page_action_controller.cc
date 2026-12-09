@@ -29,7 +29,6 @@
 #include "chrome/browser/ui/page_action/page_action_icon_type.h"
 #include "chrome/browser/ui/page_action/page_action_observer.h"
 #include "chrome/browser/ui/search/omnibox_utils.h"
-#include "chrome/browser/ui/tabs/public/tab_features.h"
 #include "chrome/browser/ui/ui_features.h"
 #include "components/favicon/core/favicon_service.h"
 #include "components/favicon_base/favicon_types.h"
@@ -42,7 +41,6 @@
 #include "components/omnibox/browser/omnibox_triggered_feature_service.h"
 #include "components/omnibox/browser/page_classification_functions.h"
 #include "components/omnibox/browser/vector_icons.h"
-#include "components/omnibox/common/omnibox_features.h"
 #include "components/search_engines/ai_mode_button_service.h"
 #include "components/search_engines/search_engine_type.h"
 #include "components/tabs/public/tab_interface.h"
@@ -69,11 +67,11 @@ const char kIconSourceHistogram[] = "Omnibox.AiModePageAction.IconSource";
 page_actions::PageActionController* GetPageActionController(
     BrowserWindowInterface& bwi) {
   tabs::TabInterface* tab_interface = bwi.GetActiveTabInterface();
-  if (!tab_interface || !tab_interface->GetTabFeatures()) {
+  if (!tab_interface) {
     return nullptr;
   }
 
-  return tab_interface->GetTabFeatures()->page_action_controller();
+  return page_actions::PageActionController::From(tab_interface);
 }
 
 // Converts an `Image` of arbitrary size to an `ImageModel` of
@@ -215,26 +213,21 @@ bool AiModePageActionController::ShouldShowPageAction(
     return false;
   }
 
-  // If the feature is enabled to hide the AIM entrypoint for URL suggestions,
-  // don't show the AIM entrypoint if the current selected match or typed input
+  // Don't show the AIM entrypoint if the current selected match or typed input
   // is a URL suggestion.
-  if (base::FeatureList::IsEnabled(
-          omnibox::kHideAimEntrypointForUrlSuggestions) ||
-      base::FeatureList::IsEnabled(omnibox::kWebUIOmniboxDynamicAiModeButton)) {
-    const AutocompleteResult& result =
-        omnibox_controller->autocomplete_controller()->result();
-    const OmniboxPopupSelection selection = edit_model->GetPopupSelection();
-    if (selection.line != OmniboxPopupSelection::kNoMatch &&
-        selection.line < result.size()) {
-      if (!AutocompleteMatch::IsSearchType(
-              result.match_at(selection.line).type)) {
-        return false;
-      }
-    } else if (edit_model->user_input_in_progress() &&
-               !AutocompleteMatch::IsSearchType(
-                   edit_model->CurrentMatch().type)) {
+  const AutocompleteResult& result =
+      omnibox_controller->autocomplete_controller()->result();
+  const OmniboxPopupSelection selection = edit_model->GetPopupSelection();
+  if (selection.line != OmniboxPopupSelection::kNoMatch &&
+      selection.line < result.size()) {
+    if (!AutocompleteMatch::IsSearchType(
+            result.match_at(selection.line).type)) {
       return false;
     }
+  } else if (edit_model->user_input_in_progress() &&
+             !AutocompleteMatch::IsSearchType(
+                 edit_model->CurrentMatch().type)) {
+    return false;
   }
 
   // Otherwise, we should show the AIM view if the focus is within any view in

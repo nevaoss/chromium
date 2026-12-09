@@ -15,6 +15,7 @@
 #include "base/memory/ptr_util.h"
 #include "base/run_loop.h"
 #include "base/task/sequenced_task_runner.h"
+#include "base/test/bind.h"
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
@@ -40,9 +41,13 @@
 #include "content/public/test/web_contents_tester.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "third_party/skia/include/core/SkBitmap.h"
+#include "third_party/skia/include/core/SkColor.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/gfx/geometry/size.h"
+#include "ui/gfx/image/image_skia.h"
+#include "ui/gfx/image/image_unittest_util.h"
 #include "ui/views/test/mock_input_event_activation_protector.h"
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
@@ -152,11 +157,21 @@ class TestAccountSelectionView : public AccountSelectionViewBase,
     }
   }
 
+  void UpdateTitleAndSubtitle(
+      const content::RelyingPartyData& rp_data) override {
+    AccountSelectionViewBase::UpdateTitleAndSubtitle(rp_data);
+    if (on_update_title_and_subtitle_) {
+      std::move(on_update_title_and_subtitle_).Run();
+    }
+  }
+
   std::string GetDialogTitle() const override { return std::string(); }
   std::optional<std::string> GetDialogSubtitle() const override {
     return std::nullopt;
   }
 
+  // Run once while the title and subtitle are being updated.
+  base::OnceClosure on_update_title_and_subtitle_;
   bool show_back_button_{false};
   std::optional<SheetType> sheet_type_{SheetType::kLoading};
   // The sheet that the verifying sheet was shown over.
@@ -532,6 +547,16 @@ class FedCmAccountSelectionViewDesktopTest : public ChromeViewsTestBase {
       accounts.back()->identity_provider = idp_data;
     }
     return accounts;
+  }
+
+  // Runs the tasks that have already been posted to the current sequence, such
+  // as the task that handles an ambient bubble decision, or the task that
+  // closes the dialog after `OnCloseButtonClicked()`.
+  void RunPostedTasks() {
+    base::RunLoop run_loop;
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, run_loop.QuitClosure());
+    run_loop.Run();
   }
 
   std::unique_ptr<TestFedCmAccountSelectionView> CreateAndShow(
@@ -992,6 +1017,7 @@ TEST_F(FedCmAccountSelectionViewDesktopTest, CloseAutoReauthnSheetMetric) {
   histogram_tester_->ExpectTotalCount("Blink.FedCm.ClosedSheetType.Desktop", 0);
 
   controller->OnCloseButtonClicked(CreateMouseEvent());
+  RunPostedTasks();
   histogram_tester_->ExpectUniqueSample(
       "Blink.FedCm.ClosedSheetType.Desktop",
       static_cast<int>(webid::SheetType::kAutoReauthn), 1);
@@ -1695,6 +1721,7 @@ TEST_F(FedCmAccountSelectionViewDesktopTest, UseAnotherAccountThenCancel) {
 
   // Emulate the user clicking "cancel" button. This should close the widget.
   controller->OnCloseButtonClicked(CreateMouseEvent());
+  RunPostedTasks();
   EXPECT_FALSE(controller->GetDialogWidget());
 }
 
@@ -1844,6 +1871,7 @@ TEST_F(FedCmAccountSelectionViewDesktopTest,
 
   // Simulate the dialog being closed.
   controller->OnCloseButtonClicked(CreateMouseEvent());
+  RunPostedTasks();
 }
 
 // Tests that if a pop-up window is opened in active mode, closing the
@@ -2416,6 +2444,81 @@ TEST_F(FedCmAccountSelectionViewDesktopTest, DismissLoadingModal) {
   std::unique_ptr<TestFedCmAccountSelectionView> controller =
       CreateAndShowLoadingDialog();
   controller->OnCloseButtonClicked(CreateMouseEvent());
+  RunPostedTasks();
+}
+
+// Tests that clicking the close button closes the dialog in a separate task,
+// so that the dialog is not destroyed while a dialog view may still be running.
+TEST_F(FedCmAccountSelectionViewDesktopTest, CloseButtonClosesDialogAsync) {
+  std::unique_ptr<TestFedCmAccountSelectionView> controller =
+      CreateAndShow(accounts_, blink::mojom::RpMode::kActive);
+  ASSERT_TRUE(controller->GetDialogWidget());
+
+  controller->OnCloseButtonClicked(CreateMouseEvent());
+  EXPECT_TRUE(controller->GetDialogWidget());
+  EXPECT_FALSE(delegate_->GetDismissReason());
+
+  RunPostedTasks();
+  EXPECT_FALSE(controller->GetDialogWidget());
+  EXPECT_EQ(delegate_->GetDismissReason(), DismissReason::kCloseButton);
+}
+
+// Tests that clicking the close button while a dialog view is still running
+// does not destroy the dialog or `this` until that view returns.
+TEST_F(FedCmAccountSelectionViewDesktopTest,
+       CloseButtonClickedWhileDialogViewRunning) {
+  std::unique_ptr<TestFedCmAccountSelectionView> controller =
+      CreateAndShowLoadingDialog();
+  TestFedCmAccountSelectionView* controller_ptr = controller.get();
+
+  // Destroy the controller on dismissal, as RequestService does.
+  delegate_->SetOnDismissClosure(
+      base::BindLambdaForTesting([&controller]() { controller.reset(); }));
+
+  // Showing the accounts updates the title of the existing dialog view, which
+  // clicks the close button while it is running.
+  controller->GetTestView()->on_update_title_and_subtitle_ =
+      base::BindLambdaForTesting([this, controller_ptr]() {
+        controller_ptr->OnCloseButtonClicked(CreateMouseEvent());
+      });
+  Show(*controller, accounts_, blink::mojom::RpMode::kActive);
+  ASSERT_TRUE(controller);
+  EXPECT_TRUE(controller->GetDialogWidget());
+  EXPECT_FALSE(delegate_->GetDismissReason());
+
+  RunPostedTasks();
+  EXPECT_FALSE(controller);
+  EXPECT_EQ(delegate_->GetDismissReason(), DismissReason::kCloseButton);
+}
+
+// Tests that clicking the close button does nothing more if the dialog is
+// closed in another way before the posted close runs.
+TEST_F(FedCmAccountSelectionViewDesktopTest,
+       CloseButtonClickedThenDialogClosedOtherwise) {
+  std::unique_ptr<TestFedCmAccountSelectionView> controller =
+      CreateAndShow(accounts_, blink::mojom::RpMode::kActive);
+
+  controller->OnCloseButtonClicked(CreateMouseEvent());
+  controller->GetDialogWidget()->CloseWithReason(
+      views::Widget::ClosedReason::kEscKeyPressed);
+  EXPECT_FALSE(controller->GetDialogWidget());
+  EXPECT_EQ(delegate_->GetDismissReason(), DismissReason::kOther);
+
+  RunPostedTasks();
+  EXPECT_EQ(delegate_->GetDismissReason(), DismissReason::kOther);
+}
+
+// Tests that the posted close does nothing if the view is destroyed before it
+// runs.
+TEST_F(FedCmAccountSelectionViewDesktopTest,
+       CloseButtonClickedThenViewDestroyed) {
+  std::unique_ptr<TestFedCmAccountSelectionView> controller =
+      CreateAndShow(accounts_, blink::mojom::RpMode::kActive);
+
+  controller->OnCloseButtonClicked(CreateMouseEvent());
+  controller.reset();
+  RunPostedTasks();
+  EXPECT_FALSE(delegate_->GetDismissReason());
 }
 
 // Tests that the loading modal is not hidden when a pop-up window is displayed.
@@ -2448,6 +2551,37 @@ TEST_F(FedCmAccountSelectionViewDesktopTest,
   CreateAndShowPopupWindow(*controller);
   // This should not crash.
   controller->CloseModalDialog();
+}
+
+// Tests that closing the pop-up window does not use the view if that destroys
+// it, e.g. if closing the pop-up activates another tab. Regression test for
+// crbug.com/574762567.
+TEST_F(FedCmAccountSelectionViewDesktopTest, ClosePopupWindowDestroysView) {
+  std::unique_ptr<TestFedCmAccountSelectionView> controller =
+      CreateAndShow(accounts_);
+  CreateAndShowPopupWindow(*controller);
+  EXPECT_CALL(*controller->GetPopupWindow(), ClosePopupWindow)
+      .WillOnce([&controller]() { controller.reset(); });
+
+  // This should not crash.
+  controller->CloseModalDialog();
+}
+
+// Tests that showing a pop-up window while one is open does not use the view if
+// resizing and focusing the open pop-up window destroys it.
+TEST_F(FedCmAccountSelectionViewDesktopTest,
+       ResizeAndFocusPopupWindowDestroysView) {
+  std::unique_ptr<TestFedCmAccountSelectionView> controller =
+      CreateAndShow(accounts_);
+  CreateAndShowPopupWindow(*controller);
+  EXPECT_CALL(*controller->GetPopupWindow(), ResizeAndFocusPopupWindow)
+      .WillOnce([&controller]() { controller.reset(); });
+
+  // This should not crash.
+  EXPECT_FALSE(controller->ShowModalDialog(GURL(u"https://example.com"),
+                                           blink::mojom::RpMode::kActive,
+                                           base::DoNothing()));
+  EXPECT_FALSE(controller);
 }
 
 // Tests that opening a popup after a verifying sheet, then closing the popup,
@@ -2579,6 +2713,7 @@ TEST_F(FedCmAccountSelectionViewDesktopTest, AccountChooserResultMetric) {
     std::unique_ptr<TestFedCmAccountSelectionView> controller =
         CreateAndShow(accounts_, blink::mojom::RpMode::kActive);
     controller->OnCloseButtonClicked(CreateMouseEvent());
+    RunPostedTasks();
   }
   CheckForSampleAndReset(webid::AccountChooserResult::kCancelButton);
 
@@ -2774,14 +2909,10 @@ TEST_F(FedCmAccountSelectionViewDesktopTest,
   EXPECT_TRUE(controller->IsDialogWidgetVisible());
 }
 
-// Tests that changing visibility from hidden to visible, also updates the
-// dialog position. This is needed in case the web contents was resized while
-// hidden.
-// TODO(https://crbug.com/441908440): Is this test really valid here since
-// visibility is controlled by the TabDialogManager rather than it the
-// controller handling all that work.
+// Tests that transitioning tab visibility updates the dialog position and
+// restores dialog visibility on `FedCmAccountSelectionView`.
 TEST_F(FedCmAccountSelectionViewDesktopTest,
-       DISABLED_VisibilityChangesUpdatesDialogPosition) {
+       VisibilityChangesUpdatesDialogPosition) {
   std::unique_ptr<TestFedCmAccountSelectionView> controller =
       CreateAndShow(accounts_);
   controller->dialog_position_updated_ = false;
@@ -3003,6 +3134,7 @@ TEST_F(FedCmAccountSelectionViewDesktopTest, LoadingDialogResultMetric) {
     std::unique_ptr<TestFedCmAccountSelectionView> controller =
         CreateAndShowLoadingDialog();
     controller->OnCloseButtonClicked(CreateMouseEvent());
+    RunPostedTasks();
   }
   CheckForSampleAndReset(webid::LoadingDialogResult::kCancel);
 
@@ -3040,6 +3172,7 @@ TEST_F(FedCmAccountSelectionViewDesktopTest, DisclosureDialogResultMetric) {
     EXPECT_TRUE(
         controller->OnAccountSelected(accounts_[0], CreateMouseEvent()));
     controller->OnCloseButtonClicked(CreateMouseEvent());
+    RunPostedTasks();
   }
   CheckForSampleAndReset(webid::DisclosureDialogResult::kCancel);
 
@@ -3238,15 +3371,6 @@ class FedCmAccountSelectionViewAmbientBubbleTest
     return GetShownAmbientRequest();
   }
 
-  // Runs the tasks that have already been posted to the current sequence, such
-  // as the task that handles an ambient bubble decision.
-  void RunPostedTasks() {
-    base::RunLoop run_loop;
-    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
-        FROM_HERE, run_loop.QuitClosure());
-    run_loop.Run();
-  }
-
  protected:
   base::test::ScopedFeatureList feature_list_;
   std::unique_ptr<permissions::MockPermissionPromptFactory> prompt_factory_;
@@ -3278,10 +3402,73 @@ TEST_F(FedCmAccountSelectionViewAmbientBubbleTest,
   EXPECT_EQ(credential.email, u"user@example.com");
   EXPECT_EQ(credential.idp_name, u"idp.example");
   // The picture is cropped at the size shown in the bubble, so it isn't
-  // scaled.
+  // scaled. The IdP has no icon, so the picture has no badge.
   EXPECT_EQ(credential.icon.Size(),
             gfx::Size(ambient_signin::kAccountPictureSize,
                       ambient_signin::kAccountPictureSize));
+  EXPECT_TRUE(credential.badge.IsEmpty());
+}
+
+TEST_F(FedCmAccountSelectionViewAmbientBubbleTest,
+       AmbientBubbleBadgesPictureWithIdpIcon) {
+  idp_data_->idp_metadata.brand_decoded_icon =
+      gfx::test::CreateImage(/*size=*/32, SK_ColorBLUE);
+  std::unique_ptr<TestFedCmAccountSelectionView> controller =
+      CreateAndShow(accounts_);
+
+  ambient_signin::AmbientLoginPermissionRequest* request =
+      WaitForAmbientBubble();
+  ASSERT_TRUE(request);
+  ASSERT_EQ(request->federated_credentials().size(), 1u);
+  const ambient_signin::FederatedCredential& credential =
+      request->federated_credentials()[0];
+  // The picture is unchanged, since the bubble draws the badge.
+  EXPECT_EQ(credential.icon.Size(),
+            gfx::Size(ambient_signin::kAccountPictureSize,
+                      ambient_signin::kAccountPictureSize));
+  // The IdP's icon is cropped into a circle at the size of the badge's image,
+  // so it isn't scaled.
+  ASSERT_EQ(credential.badge.Size(),
+            gfx::Size(ambient_signin::kBadgeImageSize,
+                      ambient_signin::kBadgeImageSize));
+  const SkBitmap* badge =
+      credential.badge.Rasterize(/*color_provider=*/nullptr).bitmap();
+  ASSERT_TRUE(badge);
+  EXPECT_EQ(badge->getColor(ambient_signin::kBadgeImageSize / 2,
+                            ambient_signin::kBadgeImageSize / 2),
+            SK_ColorBLUE);
+  EXPECT_EQ(SkColorGetA(badge->getColor(0, 0)), SK_AlphaTRANSPARENT);
+}
+
+TEST_F(FedCmAccountSelectionViewAmbientBubbleTest,
+       AmbientBubbleDoesNotBadgePictureWithSmallIdpIcon) {
+  // The badge needs an icon of at least 20 pixels, so that the icon's safe
+  // zone isn't scaled up to fill the 16 DIP badge.
+  idp_data_->idp_metadata.brand_decoded_icon =
+      gfx::test::CreateImage(/*size=*/16);
+  std::unique_ptr<TestFedCmAccountSelectionView> controller =
+      CreateAndShow(accounts_);
+
+  ambient_signin::AmbientLoginPermissionRequest* request =
+      WaitForAmbientBubble();
+  ASSERT_TRUE(request);
+  ASSERT_EQ(request->federated_credentials().size(), 1u);
+  EXPECT_TRUE(request->federated_credentials()[0].badge.IsEmpty());
+}
+
+TEST_F(FedCmAccountSelectionViewAmbientBubbleTest,
+       AmbientBubbleDoesNotBadgePictureWithNonSquareIdpIcon) {
+  // Like in the regular FedCM UI, the badge needs a square icon.
+  idp_data_->idp_metadata.brand_decoded_icon =
+      gfx::test::CreateImage(/*width=*/32, /*height=*/24);
+  std::unique_ptr<TestFedCmAccountSelectionView> controller =
+      CreateAndShow(accounts_);
+
+  ambient_signin::AmbientLoginPermissionRequest* request =
+      WaitForAmbientBubble();
+  ASSERT_TRUE(request);
+  ASSERT_EQ(request->federated_credentials().size(), 1u);
+  EXPECT_TRUE(request->federated_credentials()[0].badge.IsEmpty());
 }
 
 TEST_F(FedCmAccountSelectionViewAmbientBubbleTest,
@@ -3782,10 +3969,10 @@ TEST_F(FedCmAccountSelectionViewAmbientBubbleTest,
       ->RequestPermission(
           main_frame,
           std::make_unique<ambient_signin::AmbientLoginPermissionRequest>(
-              GURL("https://rp.example"), GURL("https://rp.example"),
+              GURL("https://rp.example"),
               std::vector<ambient_signin::PasskeyOrPasswordCredential>(),
               /*credential_selected_callback=*/base::DoNothing(),
-              /*permission_decided_callback=*/base::DoNothing()));
+              ambient_signin::AmbientLoginPermissionRequest::Options{}));
   ASSERT_TRUE(WaitForAmbientBubble());
 
   std::unique_ptr<TestFedCmAccountSelectionView> controller =

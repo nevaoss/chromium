@@ -69,10 +69,9 @@ BASE_DECLARE_FEATURE(kDynamicAimFulfillmentOmnibox);
 BASE_DECLARE_FEATURE(kDynamicAimFulfillment);
 // Which attached inputs may go to the Search results page: "none",
 // "single_image", "multi_image" or "any_combination".
-extern const base::FeatureParam<std::string>
-    kDynamicAimFulfillmentSrpInputPhase;
-// Whether to use the phase sent by the server, when present, instead of
-// `srp_input_phase`.
+extern const base::FeatureParam<std::string> kDynamicAimFulfillmentSrpInputMode;
+// Whether to use the mode sent by the server, when present, instead of
+// `srp_input_mode`.
 extern const base::FeatureParam<bool> kDynamicAimFulfillmentUseServerInputRules;
 // Whether dynamic AIM fulfillment is enabled for the Realbox / Omnibox
 // Composebox: `kDynamicAimFulfillment` and the surface's feature are both
@@ -131,6 +130,17 @@ extern const base::FeatureParam<bool>
 // parent feature kContextManagementInComposebox to be enabled and the param to
 // be true.
 bool IsSingleTabMenuItemInComposeboxEnabled();
+
+// If enabled, tab context state in the composebox is driven by the backend
+// session handle (`OnTabContextUpdated`) rather than tracked separately on the
+// frontend.
+extern const base::FeatureParam<bool>
+    kContextManagementInComposeboxTabStateUnification;
+
+// Helper to check if tab state unification is enabled, which requires the
+// parent feature kContextManagementInComposebox to be enabled and the param to
+// be true.
+bool IsTabStateUnificationInComposeboxEnabled();
 
 }  // namespace omnibox
 

@@ -6,6 +6,7 @@
 #define CHROME_BROWSER_DICTATION_DICTATION_KEYED_SERVICE_H_
 
 #include <memory>
+#include <optional>
 
 #include "base/callback_list.h"
 #include "base/memory/raw_ptr.h"
@@ -23,12 +24,21 @@
 #include "chrome/browser/dictation/target.h"
 #include "components/keyed_service/core/keyed_service.h"
 #include "components/prefs/pref_change_registrar.h"
+#include "mojo/public/cpp/bindings/pending_receiver.h"
+#include "services/device/public/mojom/wake_lock_provider.mojom-forward.h"
 
+class GURL;
 class Profile;
 
 namespace content {
 class BrowserContext;
+struct GlobalDOMNodeId;
 }
+
+namespace optimization_guide {
+class OptimizationGuideDecider;
+enum class PageContextEligibilityStatus;
+}  // namespace optimization_guide
 
 namespace tabs {
 class TabInterface;
@@ -60,6 +70,10 @@ class DictationKeyedService : public KeyedService,
       SessionController& controller) const override;
   std::unique_ptr<SessionUi> CreateUi(
       SessionController& controller) const override;
+  void BindWakeLockProvider(
+      mojo::PendingReceiver<device::mojom::WakeLockProvider> receiver) override;
+  // Destroys the session. Only called by
+  // `SessionController::EndSessionSynchronously()`, once it is `kEnded`.
   void EndSession() override;
 
   // Returns true if the reviewing page status UI should be shown, and consumes
@@ -116,6 +130,15 @@ class DictationKeyedService : public KeyedService,
 
   bool IsEnabledAndReady() const;
 
+  // Checks the Optimization Guide's cached DICTATION_ELIGIBLE hint for `url`.
+  // Returns `kEligible` if the hint is present and its DictationMetadata marks
+  // the page eligible, `kUnknown` if the hint is not yet in the cache (e.g. a
+  // navigation fetch is still in flight), or `kNotEligible` if the Optimization
+  // Guide is unavailable, the hint is absent, or the metadata is missing or
+  // marks the page ineligible.
+  optimization_guide::PageContextEligibilityStatus CheckOptimizationGuideHint(
+      const GURL& url) const;
+
   HotkeyManager* hotkey_manager_for_testing() { return hotkey_manager_.get(); }
 
   DictationLogBuffer& log_buffer() { return log_buffer_; }
@@ -130,6 +153,13 @@ class DictationKeyedService : public KeyedService,
   // Returns the tab currently displaying the Dictation session UI
   tabs::TabInterface* GetActiveDictationTab() const;
 
+  // Registers a callback invoked whenever a session ends, right before it and
+  // its UI are destroyed. `target` is the field the session's latest stream was
+  // started on; its page may be gone.
+  base::CallbackListSubscription AddSessionEndedCallback(
+      base::RepeatingCallback<void(const content::GlobalDOMNodeId& target)>
+          callback);
+
  private:
   // Starts a new session from the given target. It's the caller's
   // responsibility to ensure this never called while an existing session in
@@ -142,8 +172,23 @@ class DictationKeyedService : public KeyedService,
   void OnPrefChanged();
   void UpdateHotkeyManager();
 
-  // Forwards session state changes to `hotkey_manager_`.
+  // Ends the session, if any, through its controller, so that it enters
+  // `kEnded` like any other session end.
+  void EndActiveSession();
+
+  bool IsDisabledByPolicy() const;
+  void MaybeRegisterOptimizationTypes();
+
+  // Forwards session state changes to `hotkey_manager_`, and notifies
+  // `session_ended_callbacks_` when the session ends.
   void OnSessionStateChanged(dictation::SessionState state);
+
+  // Tells User Education in `tab` that a session started from `entry_point`:
+  // closes the IPH the user no longer needs, and records the invocation that
+  // counts towards showing the hotkey IPH.
+  void UpdateUserEducationForStartSession(
+      tabs::TabInterface& tab,
+      DictationSessionEntryPoint entry_point);
 
   // Handles triggering a session, either starting a new one
   // or updating an existing session to start a new stream, possibly in a new
@@ -152,6 +197,10 @@ class DictationKeyedService : public KeyedService,
                       DictationSessionEntryPoint entry_point);
 
   raw_ptr<Profile> profile_;
+
+  // Null if the Optimization Guide is not available for `profile_`.
+  raw_ptr<optimization_guide::OptimizationGuideDecider>
+      optimization_guide_decider_;
 
   PrefChangeRegistrar pref_change_registrar_;
 
@@ -174,14 +223,17 @@ class DictationKeyedService : public KeyedService,
     SessionController controller_;
     base::WeakPtr<tabs::TabInterface> tab_;
     // Subscription to `controller_`'s SessionState changes, used to register
-    // the global hotkey only while listening. Declared after `controller_` so
-    // that it is destroyed first.
+    // the global hotkey only while listening and to report the session ending.
+    // Declared after `controller_` so that it is destroyed first.
     base::CallbackListSubscription session_state_subscription_;
   };
   std::optional<SessionState> session_;
 
   base::RepeatingCallbackList<void(tabs::TabInterface*)>
       dictation_tab_changed_callbacks_;
+
+  base::RepeatingCallbackList<void(const content::GlobalDOMNodeId&)>
+      session_ended_callbacks_;
 };
 
 }  // namespace dictation

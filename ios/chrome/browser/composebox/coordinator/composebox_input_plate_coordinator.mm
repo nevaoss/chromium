@@ -18,7 +18,6 @@
 #import "components/contextual_search/internal/ios/composebox_query_controller_ios.h"
 #import "components/lens/lens_features.h"
 #import "components/lens/lens_overlay_invocation_source.h"
-#import "components/ntp_tiles/features.h"
 #import "components/omnibox/browser/aim_eligibility_service.h"
 #import "components/omnibox/browser/location_bar_model_impl.h"
 #import "components/search_engines/template_url_service.h"
@@ -55,6 +54,7 @@
 #import "ios/chrome/browser/location_bar/model/web_location_bar_impl.h"
 #import "ios/chrome/browser/location_bar/ui_bundled/location_bar_model_delegate_ios.h"
 #import "ios/chrome/browser/location_bar/ui_bundled/location_bar_url_loader.h"
+#import "ios/chrome/browser/ntp/ui_bundled/new_tab_page_feature.h"
 #import "ios/chrome/browser/omnibox/coordinator/omnibox_coordinator.h"
 #import "ios/chrome/browser/omnibox/public/omnibox_presentation_context.h"
 #import "ios/chrome/browser/omnibox/ui/omnibox_focus_delegate.h"
@@ -85,10 +85,12 @@
 #import "ios/chrome/browser/web/model/web_navigation_util.h"
 #import "ios/chrome/common/channel_info.h"
 #import "ios/public/provider/chrome/browser/voice_search/voice_search_api.h"
+#import "ios/public/provider/chrome/browser/voice_search/voice_search_coordinator_delegate.h"
 #import "ios/web/public/web_state.h"
 #import "net/base/apple/url_conversions.h"
 #import "services/network/public/cpp/shared_url_loader_factory.h"
 #import "third_party/omnibox_proto/searchbox_config.pb.h"
+#import "ui/base/mojom/window_open_disposition.mojom-shared.h"
 
 namespace {
 const size_t kMaxURLDisplayChars = 32 * 1024;
@@ -99,11 +101,9 @@ contextual_search::ContextualSearchSource ContextualSearchSourceFromEntrypoint(
     ComposeboxEntrypoint entrypoint) {
   switch (entrypoint) {
     case ComposeboxEntrypoint::kNTPAttachImageButton: {
-      ntp_tiles::AimButtonRefactorArm arm =
-          ntp_tiles::GetAimButtonRefactorArm();
-      CHECK(arm == ntp_tiles::AimButtonRefactorArm::kAttachImageQuickAction ||
-            arm ==
-                ntp_tiles::AimButtonRefactorArm::kImageGenerationQuickAction);
+      AimButtonRefactorArm arm = GetAimButtonRefactorArm();
+      CHECK(arm == AimButtonRefactorArm::kAttachImageQuickAction ||
+            arm == AimButtonRefactorArm::kImageGenerationQuickAction);
       return contextual_search::ContextualSearchSource::kNewTabPage;
     }
     case ComposeboxEntrypoint::kNTPAIMButton:
@@ -132,6 +132,7 @@ contextual_search::ContextualSearchSource ContextualSearchSourceFromEntrypoint(
     OmniboxFocusDelegate,
     UINavigationControllerDelegate,
     UIViewControllerTransitioningDelegate,
+    VoiceSearchCoordinatorDelegate,
     WebLocationBarDelegate>
 @end
 
@@ -402,12 +403,6 @@ contextual_search::ContextualSearchSource ContextualSearchSourceFromEntrypoint(
   [_omniboxCoordinator focusOmnibox];
 }
 
-- (void)processContextLibraryWebpageSignalWithURL:(const GURL&)url
-                                            title:(NSString*)title {
-  CHECK(_entrypoint == ComposeboxEntrypoint::kCobrowse);
-  [_mediator processContextLibraryWebpageSignalWithURL:url title:title];
-}
-
 - (void)updateTheme:(ComposeboxTheme*)theme {
   _theme = theme;
   [_viewController updateTheme:theme];
@@ -422,10 +417,8 @@ contextual_search::ContextualSearchSource ContextualSearchSourceFromEntrypoint(
 
   if (IsVoiceSearchEvolutionPhase1Enabled()) {
     [self stopVoiceSearchCoordinator];
-    // TODO(crbug.com/571184218): Implement `VoiceSearchCoordinatorDelegate` to
-    // submit recognized queries and stop the coordinator on dismissal.
     _voiceSearchCoordinator = ios::provider::CreateVoiceSearchCoordinator(
-        _viewController, self.browser, /*delegate=*/nil);
+        _viewController, self.browser, self);
     [_voiceSearchCoordinator start];
     return;
   }
@@ -564,6 +557,7 @@ contextual_search::ContextualSearchSource ContextualSearchSourceFromEntrypoint(
     case ComposeboxMode::kAIM:
     case ComposeboxMode::kCanvas:
     case ComposeboxMode::kDeepSearch:
+    case ComposeboxMode::kPTM:
       [self showMaxAttachmentSnackbarError];
       return;
     case ComposeboxMode::kImageGeneration:
@@ -645,7 +639,8 @@ contextual_search::ContextualSearchSource ContextualSearchSourceFromEntrypoint(
                                postContent:
                                    (TemplateURLRef::PostContent*)postContent
                                 transition:(ui::PageTransition)transition
-                               disposition:(WindowOpenDisposition)disposition
+                               disposition:
+                                   (ui::mojom::WindowOpenDisposition)disposition
     destination_url_entered_without_scheme:
         (bool)destination_url_entered_without_scheme {
   if (url.SchemeIs(url::kJavaScriptScheme)) {
@@ -667,8 +662,8 @@ contextual_search::ContextualSearchSource ContextualSearchSourceFromEntrypoint(
     UrlLoadParams params = UrlLoadParams::InNewTab(web_params);
     params.disposition = disposition;
     params.in_incognito = isIncognito;
-    if (params.disposition == WindowOpenDisposition::kCurrentTab) {
-      params.disposition = WindowOpenDisposition::kNewForegroundTab;
+    if (params.disposition == ui::mojom::WindowOpenDisposition::kCurrentTab) {
+      params.disposition = ui::mojom::WindowOpenDisposition::kNewForegroundTab;
     }
     UrlLoadingBrowserAgent::FromBrowser(self.browser)->Load(params);
   }
@@ -711,6 +706,30 @@ contextual_search::ContextualSearchSource ContextualSearchSourceFromEntrypoint(
 }
 
 - (void)omniboxDidEndEditing {
+}
+
+#pragma mark - VoiceSearchCoordinatorDelegate
+
+- (void)voiceSearchCoordinator:(ChromeCoordinator*)coordinator
+             didRecognizeQuery:(NSString*)query {
+  CHECK_EQ(coordinator, _voiceSearchCoordinator);
+  [self stopVoiceSearchCoordinator];
+  [_mediator sendVoiceSearchQuery:query];
+}
+
+- (void)voiceSearchCoordinator:(ChromeCoordinator*)coordinator
+        didRequestEditingQuery:(NSString*)query {
+  CHECK_EQ(coordinator, _voiceSearchCoordinator);
+  [self stopVoiceSearchCoordinator];
+  [self focusComposebox];
+  if ([_omniboxCoordinator isOmniboxFirstResponder]) {
+    [_omniboxCoordinator insertTextToOmnibox:query];
+  }
+}
+
+- (void)voiceSearchCoordinatorDidFinish:(ChromeCoordinator*)coordinator {
+  CHECK_EQ(coordinator, _voiceSearchCoordinator);
+  [self stopVoiceSearchCoordinator];
 }
 
 #pragma mark - Private helpers

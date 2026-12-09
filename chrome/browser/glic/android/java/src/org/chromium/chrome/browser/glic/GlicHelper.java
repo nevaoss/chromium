@@ -25,6 +25,7 @@ import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
 import org.chromium.chrome.browser.actor.ActorKeyedService;
 import org.chromium.chrome.browser.actor.ActorKeyedServiceFactory;
+import org.chromium.chrome.browser.actor.ActorUtils;
 import org.chromium.chrome.browser.glic.ui.GlicMicPermissionDialogCoordinator;
 import org.chromium.chrome.browser.glic.ui.GlicUiUtils;
 import org.chromium.chrome.browser.profiles.Profile;
@@ -55,6 +56,16 @@ public class GlicHelper {
             new WeakHashMap<>();
 
     /**
+     * Returns whether this device can run a Glic task in the background, i.e. {@link
+     * ActorUtils#isBackgroundActuationEnabled()}. That also requires Actor notifications while the
+     * require-notifications feature param is set, which is the default.
+     */
+    @CalledByNative
+    static boolean canActuateInBackground() {
+        return ActorUtils.isBackgroundActuationEnabled();
+    }
+
+    /**
      * Shows a snackbar indicating the microphone is disabled, with a settings action button.
      *
      * @param windowAndroid The window hosting the activity.
@@ -65,10 +76,10 @@ public class GlicHelper {
             return;
         }
         Activity activity = windowAndroid.getActivity().get();
-        if (activity == null || !(activity instanceof SnackbarManageable)) {
+        if (activity == null || !(activity instanceof SnackbarManageable snackbarManageable)) {
             return;
         }
-        SnackbarManager snackbarManager = ((SnackbarManageable) activity).getSnackbarManager();
+        SnackbarManager snackbarManager = snackbarManageable.getSnackbarManager();
         if (snackbarManager == null) {
             return;
         }
@@ -181,8 +192,8 @@ public class GlicHelper {
      * @param activity The Android activity.
      */
     public static void showNotAvailableInIncognitoSnackbar(Activity activity) {
-        if (activity instanceof SnackbarManageable) {
-            SnackbarManager snackbarManager = ((SnackbarManageable) activity).getSnackbarManager();
+        if (activity instanceof SnackbarManageable snackbarManageable) {
+            SnackbarManager snackbarManager = snackbarManageable.getSnackbarManager();
             if (snackbarManager != null) {
                 snackbarManager.showSnackbar(
                         Snackbar.make(
@@ -200,8 +211,8 @@ public class GlicHelper {
      * @param activity The Android activity.
      */
     public static void showUnavailableSnackbar(Activity activity) {
-        if (activity instanceof SnackbarManageable) {
-            SnackbarManager snackbarManager = ((SnackbarManageable) activity).getSnackbarManager();
+        if (activity instanceof SnackbarManageable snackbarManageable) {
+            SnackbarManager snackbarManager = snackbarManageable.getSnackbarManager();
             if (snackbarManager != null) {
                 snackbarManager.showSnackbar(
                         Snackbar.make(
@@ -221,8 +232,8 @@ public class GlicHelper {
      * @param profile The current {@link Profile}.
      */
     public static void showUnpinnedSnackbar(Activity activity, Profile profile) {
-        if (activity instanceof SnackbarManageable) {
-            SnackbarManager snackbarManager = ((SnackbarManageable) activity).getSnackbarManager();
+        if (activity instanceof SnackbarManageable snackbarManageable) {
+            SnackbarManager snackbarManager = snackbarManageable.getSnackbarManager();
             if (snackbarManager != null) {
                 showUnpinnedSnackbar(snackbarManager, activity, profile);
             }

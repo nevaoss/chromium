@@ -58,7 +58,6 @@
 <translation id="2027881372245801507">提案をオフにしても、他の機能での Chromium によるページのタイトルと URL の処理は制御されません。このデータへのアクセスは、<ph name="BEGIN_LINK" />同期設定<ph name="END_LINK" />で管理できます。</translation>
 <translation id="2036929290919363111">このサイトと Chromium にログインすると、すべてのデバイスで同じパスワードなどを使用できます</translation>
 <translation id="2042889939382983733">Chromium 履歴を表示する</translation>
-<translation id="2052320862053429062">Chromium では、定期的にパスワードをオンライン上の公開リストと照合し、確認しています。その際、パスワードとユーザー名は Google を含め誰も読み取ることができないよう暗号化されます。</translation>
 <translation id="2059365270911640413">Chromium の設定を完了しましょう</translation>
 <translation id="2168108852149185974">アドオンが原因で Chromium がクラッシュしました。次をアンインストールしてください:</translation>
 <translation id="2168593389981132306">Chromium の品質を向上</translation>
@@ -69,7 +68,6 @@
 <translation id="2236584955986023187">Chromium は毎回 PC 版サイトをリクエストします。</translation>
 <translation id="2245694534483711162">Gemini は、Chromium にすでに付与されている権限に応じて、正確な位置情報を使用することがあります</translation>
 <translation id="2270466829363945454">購入</translation>
-<translation id="2313870531055795960">Chromium に保存されている安全でないサイトのリストと URL を照合します。サイトがパスワードを不正に取得しようとしている場合や、ユーザーが安全でないファイルをダウンロードしようとした場合は、URL とページ コンテンツの一部をセーフ ブラウジングに送信することがあります。</translation>
 <translation id="2314220608288760290">YouTube のシークレット リンクが Chromium のシークレット モードで自動的に開きます。</translation>
 <translation id="231828342043114302">興味や関心に基づいてパーソナライズされたコンテンツを受け取るには、Chromium にログインします。</translation>
 <translation id="2334943301233020675">次のパスキーは要件を満たしていないため、パスワード マネージャーにインポートされませんでした。</translation>
@@ -199,6 +197,7 @@ Chromium を使いやすくするためにデータを使用するその他の�
 <translation id="5124429847818367226">ブラウジングするときや、メッセージ、ドキュメント、他のアプリのリンクをタップしたときに、常に Chromium が使えるようになります。</translation>
 <translation id="5131565040785979529">組織（<ph name="DOMAIN" />）が、ログインしているアカウントと Chromium の使用方法を管理しています。</translation>
 <translation id="5134464247000681876">Gmail、マップ、YouTube などのアプリで選択したリンクを Chromium で開きます</translation>
+<translation id="5190583032791290546">Chromium のヒントを受け取る</translation>
 <translation id="5203244847421322551">Chromium でパスワードを保存して自動入力</translation>
 <translation id="5224391634244552924">保存されているパスワードがありません。パスワードを保存すると、Chromium で確認できるようになります。</translation>
 <translation id="5259423875997548710">Chromium で画像を検索します。</translation>
@@ -341,6 +340,7 @@ Chromium を使いやすくするためにデータを使用するその他の�
 <translation id="8013573822802650211">どのデバイスからでも Chromium で自分のタブにアクセスするには、すべてのデバイスでログインしてください</translation>
 <translation id="8014091604604659473">Chromium はログアウト状態です</translation>
 <translation id="8104697640054703121">Chromium の最高水準のセキュリティで危険なサイトから身を守りましょう</translation>
+<translation id="8105840573057009683">このサイトを利用するには、Chromium で位置情報の使用を許可する必要があります</translation>
 <translation id="8119542592987737574">iPhone のホーム画面ドックから Chromium にすばやくアクセス。</translation>
 <translation id="8119553494985516751">Chromium をデフォルトに設定すると、リンクをすばやく開けます</translation>
 <translation id="8164086860209325020">Chromium 設定に移動します</translation>

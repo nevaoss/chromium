@@ -2,8 +2,9 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-import {ToolMode} from '//resources/cr_components/composebox/composebox_query.mojom-webui.js';
-import {html} from '//resources/lit/v3_0/lit.rollup.js';
+import {ToolMode} from 'chrome://resources/cr_components/composebox/composebox_query.mojom-webui.js';
+import {GlowMode} from 'chrome://resources/cr_components/search/constants.js';
+import {html} from 'chrome://resources/lit/v3_0/lit.rollup.js';
 
 import type {NtpComposeboxElement} from './ntp_composebox.js';
 import {getHtml as getContextMenuHtml} from './ntp_composebox_context_menu.html.js';
@@ -14,6 +15,7 @@ export function getHtml(this: NtpComposeboxElement) {
   return html`<!--_html_template_start_-->
     <search-animated-glow id="animatedSearchElement"
         animation-state="${this.animationState}"
+        .glowMode="${this.willFulfillInAim ? GlowMode.OUTER_GLOW : GlowMode.NONE}"
         .coloredTicTacVoiceAnimationEnabled="${this.voiceSearchCoherenceEnabled}"
         .requiresVoice="${this.shouldShowVoiceSearchAnimation()}"
         .transcript="${this.transcript}"
@@ -48,8 +50,8 @@ export function getHtml(this: NtpComposeboxElement) {
                   <cr-composebox-tool-chip
                     exportparts="tool-chip-label"
                     .inputState="${this.inputState}"
-                    .isCanvasQuerySubmitted="
-                        ${this.isCanvasQuerySubmitted}"
+                    .isCanvasQuerySubmitted="${
+                        this.isCanvasQuerySubmitted}"
                     @tool-click="${this.onToolClick}"
                     part="tool-chip">
                   </cr-composebox-tool-chip>
@@ -76,7 +78,8 @@ export function getHtml(this: NtpComposeboxElement) {
             class="${this.hasTabs() ? 'has-tabs' : ''}"
             exportparts="text-container, icon-container, mirror, input, smart-compose, cancel, action-icon, cancel-icon"
             .composeboxSkillsEnabled="${this.composeboxSkillsEnabled}"
-            .disableCaretColorAnimation="${this.disableCaretColorAnimation}"
+            .disableCaretColorAnimation="${
+                this.disableCaretColorAnimation || !this.willFulfillInAim}"
             .showDropdown="${this.showDropdown}"
             .inputPlaceholder="${this.inputPlaceholder}"
             .input="${this.input}"
@@ -85,6 +88,7 @@ export function getHtml(this: NtpComposeboxElement) {
             .submitEnabled="${this.submitEnabled}"
             .cancelButtonTitle="${this.computeCancelButtonTitle()}"
             .hideCancel="${this.persistentAimButtonEnabled_}"
+            .skipEmptyHeightLock="${this.persistentAimButtonEnabled_}"
             @input-input="${this.onInputInput}"
             @input-focusin="${this.onInputFocusin}"
             @cancel-click="${this.onCancelClick}"

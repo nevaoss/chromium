@@ -99,12 +99,10 @@
 #include "third_party/blink/public/mojom/credentialmanagement/credential_type_flags.mojom.h"
 #include "third_party/icu/source/common/unicode/locid.h"
 #include "ui/base/page_transition_types.h"
-#include "ui/base/window_open_disposition.h"
 #include "ui/gfx/native_ui_types.h"
 
 #if BUILDFLAG(ENABLE_DICE_SUPPORT)
 #include "chrome/browser/signin/dice_tab_helper.h"
-#include "chrome/browser/ui/signin/signin_qrcode_model.h"
 #endif
 
 #if BUILDFLAG(IS_MAC)
@@ -191,7 +189,7 @@ class CableLinkingEventHandler : public ProfileObserver {
 
   // ProfileObserver:
   void OnProfileWillBeDestroyed(Profile* profile) override {
-    DCHECK_EQ(profile, profile_);
+    CHECK_EQ(profile, profile_, base::NotFatalUntil::M163);
     profile_->RemoveObserver(this);
     profile_ = nullptr;
   }
@@ -446,17 +444,6 @@ ChromeAuthenticatorRequestDelegate::~ChromeAuthenticatorRequestDelegate() {
   dialog_model_->OnRequestComplete();
   dialog_model_->observers.RemoveObserver(this);
 
-#if BUILDFLAG(ENABLE_DICE_SUPPORT)
-  content::WebContents* web_contents =
-      content::WebContents::FromRenderFrameHost(
-          content::RenderFrameHost::FromID(render_frame_host_id_));
-  if (web_contents) {
-    auto* model = SigninQRCodeModel::FromWebContents(web_contents);
-    if (model) {
-      model->Reset();
-    }
-  }
-#endif
   MaybeRecordHybridPasskeyOutcome(
       HybridPasskeyTerminationReason::kOtherFailure);
   MaybeRecordHybridPasskeyEngagement();
@@ -687,8 +674,9 @@ void ChromeAuthenticatorRequestDelegate::ConfigureDiscoveries(
     std::optional<std::string_view> user_name,
     bool browser_provided_passkeys_available,
     device::FidoDiscoveryFactory* discovery_factory) {
-  DCHECK(request_type == device::FidoRequestType::kGetAssertion ||
-         resident_key_requirement.has_value());
+  CHECK(request_type == device::FidoRequestType::kGetAssertion ||
+            resident_key_requirement.has_value(),
+        base::NotFatalUntil::M163);
   request_source_ = request_source;
 
   // Without the UI enabled, discoveries like caBLE, Android AOA, iCloud
@@ -766,22 +754,14 @@ void ChromeAuthenticatorRequestDelegate::ConfigureDiscoveries(
   dialog_controller_->set_cable_transport_info(qr_string);
 
 #if BUILDFLAG(ENABLE_DICE_SUPPORT)
-  if (IsChromeSigninPage(GetRenderFrameHost())) {
-    if (switches::IsMagiChromePasskeyAutofillEnabled()) {
-      is_chrome_signin_request_ = true;
+  if (IsChromeSigninPage(GetRenderFrameHost()) &&
+      switches::IsMagiChromePasskeyAutofillEnabled()) {
+    is_chrome_signin_request_ = true;
 #if BUILDFLAG(IS_WIN)
-      discovery_factory->set_force_hybrid_discovery(true);
+    discovery_factory->set_force_hybrid_discovery(true);
 #endif  // BUILDFLAG(IS_WIN)
-    }
-    content::WebContents* web_contents =
-        content::WebContents::FromRenderFrameHost(
-            content::RenderFrameHost::FromID(render_frame_host_id_));
-    if (web_contents) {
-      SigninQRCodeModel::GetOrCreateForWebContents(web_contents)
-          ->SetQrCode(qr_string);
-    }
   }
-#endif
+#endif  // BUILDFLAG(ENABLE_DICE_SUPPORT)
 
   discovery_factory->set_cable_data(request_type, qr_generator_key);
 
@@ -862,7 +842,7 @@ void ChromeAuthenticatorRequestDelegate::SelectAccount(
         callback) {
   if (!webauthn_ui_enabled()) {
     // Requests with UI disabled should never reach account selection.
-    DCHECK(IsVirtualEnvironmentEnabled());
+    CHECK(IsVirtualEnvironmentEnabled(), base::NotFatalUntil::M163);
 
     // The browser is being automated. Select the first credential to support
     // automation of discoverable credentials.
@@ -952,8 +932,7 @@ bool ChromeAuthenticatorRequestDelegate::EmbedderControlsAuthenticatorDispatch(
     // popup, while avoiding unnecessary Bluetooth advertising on other pages.
 #if BUILDFLAG(ENABLE_DICE_SUPPORT)
     if (IsChromeSigninPage(GetRenderFrameHost()) &&
-        (switches::IsMagiChromePasskeyAutofillEnabled() ||
-         switches::IsMagiChromePasskeyBannerEnabled()) &&
+        switches::IsMagiChromePasskeyAutofillEnabled() &&
         authenticator.AuthenticatorTransport() ==
             device::FidoTransportProtocol::kHybrid) {
       return false;
@@ -1023,7 +1002,7 @@ void ChromeAuthenticatorRequestDelegate::OnRetryUserVerification(int attempts) {
 }
 
 void ChromeAuthenticatorRequestDelegate::OnStartOver() {
-  DCHECK(start_over_callback_);
+  CHECK(start_over_callback_, base::NotFatalUntil::M163);
   // If the request is restarted within the same delegate, record the
   // outcome for the prior attempt before resetting for the new attempt.
   MaybeRecordHybridPasskeyOutcome(
@@ -1038,7 +1017,7 @@ void ChromeAuthenticatorRequestDelegate::OnStartOver() {
 
 void ChromeAuthenticatorRequestDelegate::OnModelDestroyed(
     AuthenticatorRequestDialogModel* model) {
-  DCHECK_EQ(model, dialog_model_.get());
+  CHECK_EQ(model, dialog_model_.get(), base::NotFatalUntil::M163);
 }
 
 void ChromeAuthenticatorRequestDelegate::OnStepTransition() {
@@ -1061,7 +1040,7 @@ void ChromeAuthenticatorRequestDelegate::OnCancelRequest() {
 
   // |cancel_callback_| must be invoked at most once as invocation of
   // |cancel_callback_| will destroy |this|.
-  DCHECK(cancel_callback_);
+  CHECK(cancel_callback_, base::NotFatalUntil::M163);
   std::move(cancel_callback_).Run();
 }
 
@@ -1079,7 +1058,7 @@ content::RenderFrameHost*
 ChromeAuthenticatorRequestDelegate::GetRenderFrameHost() const {
   content::RenderFrameHost* ret =
       content::RenderFrameHost::FromID(render_frame_host_id_);
-  DCHECK(ret);
+  CHECK(ret, base::NotFatalUntil::M163);
   return ret;
 }
 

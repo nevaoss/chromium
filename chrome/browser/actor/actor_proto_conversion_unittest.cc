@@ -16,6 +16,7 @@
 #include "chrome/browser/actor/tools/click_tool_request.h"
 #include "chrome/browser/actor/tools/file_upload_tool_request.h"
 #include "chrome/browser/actor/tools/history_tool_request.h"
+#include "chrome/browser/actor/tools/navigate_tool_request.h"
 #include "chrome/browser/actor/tools/password_manager/change_password/change_password_tool_request.h"
 #include "chrome/browser/actor/tools/script_tool_request.h"
 #include "chrome/browser/actor/tools/tab_management_tool_request.h"
@@ -23,15 +24,18 @@
 #include "chrome/browser/actor/tools/wait_tool_request.h"
 #include "components/actor/core/actor_features.h"
 #include "components/actor/core/shared_types.h"
+#include "components/optimization_guide/content/browser/page_content_proto_provider.h"
 #include "components/optimization_guide/proto/features/actions_data.pb.h"
 #include "components/optimization_guide/proto/features/common_quality_data.pb.h"
 #include "components/optimization_guide/proto/features/common_quality_data_fuzzable.pb.h"
 #include "components/origin_gating/core/task_policy_config.h"
+#include "components/page_content_annotations/content/page_context_fetcher_metrics.h"
 #include "components/password_manager/core/browser/features/password_features.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 #include "third_party/fuzztest/src/fuzztest/fuzztest.h"
+#include "ui/base/mojom/window_open_disposition.mojom.h"
 #include "ui/gfx/geometry/point.h"
 #include "url/gurl.h"
 #include "url/origin.h"
@@ -745,7 +749,7 @@ TEST_F(ActorProtoConversionTest, GetClientToolForRequest) {
             ClientTool(RuleMetadata::CAPABILITY_FORWARD));
 
   CreateTabToolRequest create_tab_req(
-      /*window_id=*/1, WindowOpenDisposition::kNewForegroundTab);
+      /*window_id=*/1, ::ui::mojom::WindowOpenDisposition::kNewForegroundTab);
   EXPECT_EQ(GetClientToolForRequest(create_tab_req),
             ClientTool(RuleMetadata::CAPABILITY_CREATE_TAB));
 
@@ -756,6 +760,15 @@ TEST_F(ActorProtoConversionTest, GetClientToolForRequest) {
   CloseTabToolRequest close_tab_req(ActorSurfaceHandle::FromRawValue(1));
   EXPECT_EQ(GetClientToolForRequest(close_tab_req),
             ClientTool(RuleMetadata::CAPABILITY_CLOSE_TAB));
+
+  ChangePasswordToolRequest change_password_req(
+      ActorSurfaceHandle::CreateForTesting(),
+      /*current_password_field=*/std::nullopt,
+      /*new_password_field=*/PageTarget(gfx::Point(0, 0)),
+      /*confirm_new_password_field=*/std::nullopt,
+      /*confirm_button=*/std::nullopt);
+  EXPECT_EQ(GetClientToolForRequest(change_password_req),
+            ClientTool(RuleMetadata::CAPABILITY_CHANGE_PASSWORD));
 }
 
 TEST_F(ActorProtoConversionTest, GetClientToolForRequest_NoCapability) {
@@ -960,6 +973,111 @@ TEST_F(
   EXPECT_THAT(BuildToolRequest(actions),
               base::test::ErrorIs(testing::Pair(
                   0u, mojom::ActionResultCode::kArgumentsInvalid)));
+}
+
+TEST_F(ActorProtoConversionTest, ToAnnotatedPageContentResult) {
+  using optimization_guide::AIPageContentExtractionStatus;
+  using optimization_guide::proto::TabObservation;
+
+  EXPECT_EQ(
+      ToAnnotatedPageContentResult(AIPageContentExtractionStatus::kSuccess),
+      TabObservation::ANNOTATED_PAGE_CONTENT_OK);
+  EXPECT_EQ(ToAnnotatedPageContentResult(
+                AIPageContentExtractionStatus::kMainFrameTimeout),
+            TabObservation::ANNOTATED_PAGE_CONTENT_TIMEOUT);
+  EXPECT_EQ(
+      ToAnnotatedPageContentResult(AIPageContentExtractionStatus::kUnknown),
+      TabObservation::ANNOTATED_PAGE_CONTENT_ERROR);
+  EXPECT_EQ(ToAnnotatedPageContentResult(
+                AIPageContentExtractionStatus::kMainFrameNotLive),
+            TabObservation::ANNOTATED_PAGE_CONTENT_ERROR);
+  EXPECT_EQ(ToAnnotatedPageContentResult(
+                AIPageContentExtractionStatus::
+                    kMainFrameEmptyOrDisconnectedRendererResponse),
+            TabObservation::ANNOTATED_PAGE_CONTENT_ERROR);
+}
+
+TEST_F(ActorProtoConversionTest, ToScreenshotResult) {
+  using optimization_guide::proto::TabObservation;
+  using page_content_annotations::ScreenshotCaptureStatus;
+
+  EXPECT_EQ(ToScreenshotResult(ScreenshotCaptureStatus::kSuccess),
+            TabObservation::SCREENSHOT_OK);
+  EXPECT_EQ(ToScreenshotResult(ScreenshotCaptureStatus::kTimeout),
+            TabObservation::SCREENSHOT_TIMEOUT);
+  EXPECT_EQ(ToScreenshotResult(ScreenshotCaptureStatus::kUnknown),
+            TabObservation::SCREENSHOT_ERROR);
+  EXPECT_EQ(ToScreenshotResult(ScreenshotCaptureStatus::kNoViewOrSurface),
+            TabObservation::SCREENSHOT_ERROR);
+  EXPECT_EQ(ToScreenshotResult(ScreenshotCaptureStatus::kCopyFromSurfaceError),
+            TabObservation::SCREENSHOT_ERROR);
+  EXPECT_EQ(ToScreenshotResult(ScreenshotCaptureStatus::kEncodingError),
+            TabObservation::SCREENSHOT_ERROR);
+}
+
+TEST_F(ActorProtoConversionTest, BuildToolRequest_Navigate_WithTabId) {
+  optimization_guide::proto::Actions actions;
+  optimization_guide::proto::NavigateAction* navigate_action =
+      actions.add_actions()->mutable_navigate();
+  navigate_action->set_tab_id(42);
+  navigate_action->set_url("https://example.com");
+
+  ASSERT_OK_AND_ASSIGN(std::vector<std::unique_ptr<ToolRequest>> requests,
+                       BuildToolRequest(actions));
+  ASSERT_EQ(requests.size(), 1u);
+  EXPECT_EQ(NavigateToolRequest::kName, requests.front()->Name());
+  EXPECT_EQ(42, requests.front()->GetActorSurfaceHandle().raw_value());
+}
+
+TEST_F(ActorProtoConversionTest, BuildToolRequest_Navigate_NoTabFails) {
+  optimization_guide::proto::Actions zero_tab_actions;
+  optimization_guide::proto::NavigateAction* zero_tab_navigate =
+      zero_tab_actions.add_actions()->mutable_navigate();
+  zero_tab_navigate->set_tab_id(0);
+  zero_tab_navigate->set_url("https://example.com");
+
+  optimization_guide::proto::Actions unset_tab_actions;
+  unset_tab_actions.add_actions()->mutable_navigate()->set_url(
+      "https://example.com");
+
+  for (const auto* actions : {&zero_tab_actions, &unset_tab_actions}) {
+    auto result = BuildToolRequest(*actions);
+    ASSERT_FALSE(result.has_value());
+    EXPECT_EQ(result.error().first, 0u);
+    EXPECT_EQ(result.error().second,
+              mojom::ActionResultCode::kArgumentsInvalid);
+  }
+}
+
+TEST_F(ActorProtoConversionTest, BuildToolRequest_Navigate_NewSurface) {
+  optimization_guide::proto::Actions actions;
+  optimization_guide::proto::NavigateAction* navigate_action =
+      actions.add_actions()->mutable_navigate();
+  navigate_action->set_url("https://example.com");
+  navigate_action->mutable_new_surface();
+
+  ASSERT_OK_AND_ASSIGN(std::vector<std::unique_ptr<ToolRequest>> requests,
+                       BuildToolRequest(actions));
+  ASSERT_EQ(requests.size(), 1u);
+  ASSERT_EQ(NavigateToolRequest::kName, requests.front()->Name());
+  const auto& request = static_cast<const NavigateToolRequest&>(*requests[0]);
+  EXPECT_TRUE(request.GetActorSurfaceHandle().is_null());
+  EXPECT_TRUE(request.open_in_new_tab());
+}
+
+TEST_F(ActorProtoConversionTest, BuildToolRequest_Navigate_MissingUrlFails) {
+  optimization_guide::proto::Actions tab_actions;
+  tab_actions.add_actions()->mutable_navigate()->set_tab_id(42);
+
+  optimization_guide::proto::Actions new_surface_actions;
+  new_surface_actions.add_actions()->mutable_navigate()->mutable_new_surface();
+
+  for (const auto* actions : {&tab_actions, &new_surface_actions}) {
+    auto result = BuildToolRequest(*actions);
+    ASSERT_FALSE(result.has_value());
+    EXPECT_EQ(result.error().second,
+              mojom::ActionResultCode::kArgumentsInvalid);
+  }
 }
 
 void CanConvertAnyProto(

@@ -6,6 +6,7 @@
 #define CHROME_BROWSER_CONTEXTUAL_TASKS_CONTEXTUAL_TASKS_UTILS_H_
 
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "base/functional/callback.h"
@@ -19,11 +20,17 @@
 #include "mojo/public/cpp/bindings/remote.h"
 #include "third_party/omnibox_proto/model_mode.pb.h"
 #include "third_party/omnibox_proto/tool_mode.pb.h"
+#include "ui/base/mojom/window_open_disposition.mojom-forward.h"
 
 class Profile;
 class BrowserWindowInterface;
 
+namespace base {
+class Uuid;
+}  // namespace base
+
 namespace content {
+class NavigationHandle;
 class WebContents;
 }  // namespace content
 
@@ -35,10 +42,12 @@ namespace contextual_search {
 enum class ContextualSearchSource;
 class ContextualSearchMetricsRecorder;
 class ContextualSearchSessionHandle;
+struct TabInfo;
 }  // namespace contextual_search
 
 namespace lens {
 class ClientToAimMessage;
+class ClientToSearchMessage;
 }  // namespace lens
 
 namespace contextual_tasks {
@@ -47,8 +56,19 @@ class Page;
 }  // namespace mojom
 
 class ContextualTasksUIInterface;
+class ContextualTasksService;
+class ContextualTasksWebContentsUserData;
 class AimMessagePoster;
+struct ContextualTaskContext;
 struct SiteExclusionDetail;
+
+// Converts the chrome-tab entries of `context` into submitted
+// `contextual_search::TabInfo` records suitable for
+// `ContextualSearchSessionHandle::SetRestoredTabs()`. Returns an empty vector
+// if `context` is null. Non-webpage / non-tab entries and entries with empty
+// titles or invalid URLs are skipped.
+std::vector<contextual_search::TabInfo> ToRestoredTabInfos(
+    const ContextualTaskContext* context);
 
 // Utility method to create config params for the
 // ContextualSearchContextController.
@@ -73,13 +93,20 @@ void RecordErrorPageShown(contextual_search::ContextualSearchSource source);
 void RecordInnerFrameContentsHttpResponseCode(int http_status_code,
                                               bool is_zero_state);
 
+// Records navigation HTTP response code and net error code metrics for
+// Contextual Tasks side panel navigations.
+void RecordContextualTasksNavigationMetrics(
+    content::NavigationHandle* navigation_handle,
+    bool is_zero_state);
+
 // Returns true if tab sharing and tab input capabilities are supported
-// for the given profile (checking AIM and Fusebox eligibility).
+// for the given profile (checking context sharing policy, AIM, and Fusebox
+// eligibility).
 bool IsTabSharingEligible(Profile* profile);
 
 // Returns true if contextual tasks updated entry points are enabled for the
 // given profile. Checks the feature flag, whether the contextual tasks side
-// panel is available, and AIM eligibility.
+// panel is available, and whether tab context can be shared.
 bool AreContextualTasksUpdatedEntryPointsEnabled(Profile* profile);
 
 // Returns true if the "Ask Google..." context menu item should be shown.
@@ -113,6 +140,9 @@ void RecordTabAddedMetric(
 // async page context extraction via TabContextualizationController, underlines
 // the tab strip if enabled, and on completion checks that the token is still an
 // uploaded context token before starting the upload.
+// If `user_data` is provided, marks the created token's upload as started
+// before invoking `GetPageContext()` and notifies `user_data` with a terminal
+// validation failure if `GetPageContext()` completes without page content.
 // If `on_context_uploaded` is provided, it is invoked after the upload starts.
 // Returns the created context token on success, or an error.
 // Not used for delayed (auto-suggested chip) tabs: those are recorded via
@@ -124,7 +154,8 @@ CaptureAndUploadTabContext(
     int32_t tab_id,
     contextual_search::ContextualSearchSessionHandle* session_handle,
     base::RepeatingClosure on_context_uploaded = base::DoNothing(),
-    BrowserWindowInterface* browser_window_interface = nullptr);
+    BrowserWindowInterface* browser_window_interface = nullptr,
+    ContextualTasksWebContentsUserData* user_data = nullptr);
 
 // Removes the local tab underline for `tab_id` if context management is
 // enabled.
@@ -181,6 +212,17 @@ bool IsAndroidDesktopFormFactor();
 // Returns whether the provided URL is to a contextual tasks WebUI page.
 bool IsContextualTasksUrl(const GURL& url);
 
+// Returns the AI Mode thread id of `url` (its `mtid` param), or `std::nullopt`
+// if `url` has none.
+std::optional<std::string> GetAiModeThreadId(const GURL& url);
+
+// Adds the AI Mode thread `thread_id` to `task_id`, along with the thread's
+// latest turn (`mstk`) and title (`q`) from `url`, the thread's AI Mode URL.
+void UpdateAiModeThreadForTask(ContextualTasksService& service,
+                               const base::Uuid& task_id,
+                               const std::string& thread_id,
+                               const GURL& url);
+
 // Returns true if the given URL is valid for sharing as tab context with AI
 // Mode (matches the composebox '+' menu tab picker eligibility).
 bool IsUrlValidForContextSharing(const GURL& url);
@@ -191,26 +233,106 @@ bool GetEffectivePinState(Profile* profile);
 #if !BUILDFLAG(IS_ANDROID)
 // Updates the visibility of the contextual tasks pinned toolbar ActionItem.
 void UpdatePinButtonVisibilityState(BrowserWindowInterface* browser_window);
+
+// Returns the localized string resource ID corresponding to
+// `default_resource_id` for the active Contextual Tasks pinning string variant.
+int GetContextualTasksPinningStringId(int default_resource_id);
+
+// Returns the localized string resource ID for the ephemeral button context
+// menu close/dismiss option.
+int GetContextualTasksEphemeralButtonContextMenuCloseTextId();
 #endif
 
-// Returns whether dark mode should be used for the given profile and URL.
-// If the URL contains a 'cs' parameter, that takes precedence. Otherwise,
-// returns true if ThemeService uses dark colors or if the profile is
-// off-the-record (Incognito).
-bool ShouldUseDarkMode(Profile* profile, const GURL& url);
+// Returns whether dark mode should be used for `web_contents` showing `url`,
+// checking in order of priority:
+// 1. The 'cs' parameter of `url`, if present.
+// 2. ShouldUseDarkModeForProfile() for the profile of `web_contents`.
+// 3. On Android, which has no ThemeService, the color mode of `web_contents`.
+// `web_contents` must not be null.
+bool ShouldUseDarkMode(content::WebContents* web_contents, const GURL& url);
 
 // Returns whether dark mode should be used for the given profile. Returns true
 // if ThemeService uses dark colors or if the profile is off-the-record
-// (Incognito).
-bool ShouldUseDarkMode(Profile* profile);
+// (Incognito). On Android, which has no ThemeService, returns true only for
+// off-the-record profiles.
+bool ShouldUseDarkModeForProfile(Profile* profile);
 
 // Returns the ClientToAimMessage containing the HandshakePing
 // with supported capabilities.
 lens::ClientToAimMessage GetHandshakeMessageProto();
 
+// Returns the `ClientToSearchMessage` containing the `HandshakePing`
+// with supported capabilities for `profile` (may be `nullptr`, in which case
+// tab-sharing capabilities are omitted).
+lens::ClientToSearchMessage GetSearchHandshakeMessageProto(Profile* profile);
+
 // Returns the serialized ClientToAimMessage containing the HandshakePing
 // with supported capabilities.
 std::vector<uint8_t> GetSerializedHandshakeMessage();
+
+// LINT.IfChange(ContextualTasksExtensionHandshakeStatus)
+// Terminal outcome of one Contextual Tasks extension Service Worker port
+// handshake with the Search Web page.
+// These values are persisted to logs. Entries should not be renumbered and
+// numeric values should never be reused.
+enum class ExtensionHandshakeStatus {
+  kSuccess = 0,
+  kHostOriginRejected = 1,
+  kFrameDetached = 2,
+  kMojoRequestFailed = 3,
+  kInvalidDocumentId = 4,
+  kMaxValue = kInvalidDocumentId,
+};
+// LINT.ThenChange(
+//   //chrome/browser/resources/contextual_tasks/extension/background.ts:ContextualTasksExtensionHandshakeStatus,
+//   //tools/metrics/histograms/metadata/contextual_tasks/enums.xml:ContextualTasksExtensionHandshakeStatus
+// )
+
+// LINT.IfChange(ContextualTasksExtensionPostMessageError)
+// Reason a message between the Contextual Tasks extension and Search Web was
+// dropped.
+// These values are persisted to logs. Entries should not be renumbered and
+// numeric values should never be reused.
+enum class ExtensionPostMessageError {
+  kUntrustedOrigin = 0,
+  kUnexpectedDataType = 1,
+  kMessageTooLarge = 2,
+  kInvalidDocumentId = 3,
+  kProtoParseFailed = 4,
+  kMojoPipeClosed = 5,
+  kMaxValue = kMojoPipeClosed,
+};
+// LINT.ThenChange(
+//   //chrome/browser/resources/contextual_tasks/extension/background.ts:ContextualTasksExtensionPostMessageError,
+//   //tools/metrics/histograms/metadata/contextual_tasks/enums.xml:ContextualTasksExtensionPostMessageError
+// )
+
+void RecordExtensionHandshakeStatus(ExtensionHandshakeStatus status);
+void RecordExtensionHandshakeLatency(base::TimeDelta latency);
+void RecordExtensionPostMessageError(ExtensionPostMessageError error);
+void RecordExtensionQueuedSearchMessagesDropped(size_t count);
+
+// The requested open disposition when a user clicks a link in the contextual
+// tasks side panel. Recorded in
+// `ContextualTasks.AiResponse.UserAction.LinkClicked.Panel.OpenDisposition`.
+// These values are persisted to logs. Entries should not be renumbered and
+// numeric values should never be reused.
+// LINT.IfChange(ContextualTasksLinkOpenDisposition)
+enum class ContextualTasksLinkOpenDisposition {
+  kCurrentTab = 0,
+  kNewForegroundTab = 1,
+  kNewBackgroundTab = 2,
+  kNewWindow = 3,
+  kOffTheRecord = 4,
+  kOther = 5,
+  kMaxValue = kOther,
+};
+// LINT.ThenChange(//tools/metrics/histograms/metadata/contextual_tasks/enums.xml:ContextualTasksLinkOpenDisposition)
+
+// Records side panel link click metrics, including the requested window open
+// disposition.
+void RecordSidePanelLinkClickedMetrics(
+    ui::mojom::WindowOpenDisposition disposition);
 
 }  // namespace contextual_tasks
 

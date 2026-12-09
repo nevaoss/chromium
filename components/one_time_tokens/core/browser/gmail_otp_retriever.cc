@@ -30,33 +30,23 @@ namespace {
 void RecordSenderDomainMatchRejectionReason(
     GmailOtpSenderDomainMatchType reason,
     bool is_cached) {
-  if (is_cached) {
-    base::UmaHistogramEnumeration(
-        "OneTimeTokens.GmailOtpRetriever."
-        "SenderDomainMatchRejectionReason.Cached",
-        reason);
-  } else {
-    base::UmaHistogramEnumeration(
-        "OneTimeTokens.GmailOtpRetriever."
-        "SenderDomainMatchRejectionReason.Received",
-        reason);
-  }
+  base::UmaHistogramEnumeration(
+      is_cached ? "OneTimeTokens.GmailAgentic."
+                  "SenderDomainMatchRejectionReason.Cached"
+                : "OneTimeTokens.GmailAgentic."
+                  "SenderDomainMatchRejectionReason.Received",
+      reason);
 }
 
 void RecordSenderDomainMatchAcceptedMatchType(
     GmailOtpSenderDomainMatchType match_type,
     bool is_cached) {
-  if (is_cached) {
-    base::UmaHistogramEnumeration(
-        "OneTimeTokens.GmailOtpRetriever."
-        "SenderDomainMatchAcceptedMatchType.Cached",
-        match_type);
-  } else {
-    base::UmaHistogramEnumeration(
-        "OneTimeTokens.GmailOtpRetriever."
-        "SenderDomainMatchAcceptedMatchType.Received",
-        match_type);
-  }
+  base::UmaHistogramEnumeration(
+      is_cached ? "OneTimeTokens.GmailAgentic."
+                  "SenderDomainMatchAcceptedMatchType.Cached"
+                : "OneTimeTokens.GmailAgentic."
+                  "SenderDomainMatchAcceptedMatchType.Received",
+      match_type);
 }
 
 }  // namespace
@@ -67,11 +57,11 @@ std::unique_ptr<GmailOtpRetriever> GmailOtpRetriever::CreateAndStart(
     std::unique_ptr<affiliations::DomainRelationChecker>
         domain_relation_checker,
     const url::Origin& otp_frame_origin,
-    bool is_login_flow,
+    bool allow_psl_matching,
     ResultCallback callback) {
   auto retriever = base::WrapUnique(new GmailOtpRetriever(
       backend, std::move(domain_relation_checker), otp_frame_origin,
-      is_login_flow, std::move(callback)));
+      allow_psl_matching, std::move(callback)));
   retriever->Start();
   return retriever;
 }
@@ -81,11 +71,11 @@ GmailOtpRetriever::GmailOtpRetriever(
     std::unique_ptr<affiliations::DomainRelationChecker>
         domain_relation_checker,
     const url::Origin& otp_frame_origin,
-    bool is_login_flow,
+    bool allow_psl_matching,
     ResultCallback callback)
     : gmail_otp_backend_(backend),
       otp_frame_origin_(otp_frame_origin),
-      is_login_flow_(is_login_flow),
+      allow_psl_matching_(allow_psl_matching),
       sender_domain_matcher_(std::move(domain_relation_checker),
                              otp_frame_origin),
       retrieve_otp_callback_(std::move(callback)) {}
@@ -196,14 +186,11 @@ bool GmailOtpRetriever::IsMatchTypeAllowed(
       return true;
     case GmailOtpSenderDomainMatchType::kPsl:
     case GmailOtpSenderDomainMatchType::kGroupedAndPsl:
-      // PSL matches are allowed for login flows because the user already
-      // expressed the intention to fill the target frame, by approving the
-      // login flow.
-      if (is_login_flow_) {
+      if (allow_psl_matching_) {
         LOG_OTT(gmail_otp_backend_->GetLogSink())
-            << "GmailOtpRetriever PSL match during login flow";
+            << "GmailOtpRetriever PSL match";
       }
-      return is_login_flow_;
+      return allow_psl_matching_;
     case GmailOtpSenderDomainMatchType::kUnknown:
     case GmailOtpSenderDomainMatchType::kNoMatch:
     case GmailOtpSenderDomainMatchType::kGrouped:
@@ -226,7 +213,8 @@ void GmailOtpRetriever::OnCachedTokenMatchChecked(
   bool allowed = IsMatchTypeAllowed(match_type);
   LOG_OTT(gmail_otp_backend_->GetLogSink())
       << "GmailOtpRetriever cached token match checked: allowed=" << allowed
-      << ", match_type=" << match_type << ", is_login_flow=" << is_login_flow_;
+      << ", match_type=" << match_type
+      << ", allow_psl_matching=" << allow_psl_matching_;
   if (allowed) {
     RecordSenderDomainMatchAcceptedMatchType(match_type, /*is_cached=*/true);
     const OneTimeToken& matched_token = cached_tokens.at(index);
@@ -302,7 +290,8 @@ void GmailOtpRetriever::OnReceivedTokenMatchChecked(
   bool allowed = IsMatchTypeAllowed(match_type);
   LOG_OTT(gmail_otp_backend_->GetLogSink())
       << "GmailOtpRetriever received token match checked: allowed=" << allowed
-      << ", match_type=" << match_type << ", is_login_flow=" << is_login_flow_;
+      << ", match_type=" << match_type
+      << ", allow_psl_matching=" << allow_psl_matching_;
   if (allowed) {
     RecordSenderDomainMatchAcceptedMatchType(match_type, /*is_cached=*/false);
     if (!best_candidate_.has_value() ||
@@ -316,6 +305,7 @@ void GmailOtpRetriever::OnReceivedTokenMatchChecked(
     }
   } else {
     RecordSenderDomainMatchRejectionReason(match_type, /*is_cached=*/false);
+    has_sender_domain_mismatch_ = true;
   }
 
   MaybeCompleteOrWaitForPendingRequests();
@@ -361,6 +351,13 @@ void GmailOtpRetriever::MaybeCompleteOrWaitForPendingRequests() {
   }
 
   if (error_.has_value()) {
+    // Decided here rather than in `OnOneTimeTokenTimeout()` because domain
+    // checks still in flight at the timeout can reject a token afterwards.
+    // Backend errors take priority over the mismatch.
+    if (*error_ == OneTimeTokenRetrievalError::kSubscriptionExpired &&
+        has_sender_domain_mismatch_) {
+      error_ = OneTimeTokenRetrievalError::kGmailOtpSenderDomainMismatch;
+    }
     subscription_ = {};
     weak_ptr_factory_.InvalidateWeakPtrs();
     std::move(retrieve_otp_callback_).Run(base::unexpected(*error_));

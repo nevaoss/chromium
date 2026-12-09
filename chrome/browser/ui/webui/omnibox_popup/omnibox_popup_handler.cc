@@ -14,7 +14,9 @@
 #include "build/buildflag.h"
 #include "chrome/browser/devtools/devtools_window.h"
 #include "chrome/browser/history_clusters/history_clusters_tab_helper.h"
+#include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/color/chrome_color_id.h"
 #include "chrome/browser/ui/omnibox/chrome_omnibox_client.h"
 #include "chrome/browser/ui/omnibox/omnibox_controller.h"
 #include "chrome/browser/ui/omnibox/omnibox_edit_model.h"
@@ -26,6 +28,8 @@
 #include "chrome/browser/ui/webui/cr_components/searchbox/searchbox_handler.h"
 #include "chrome/browser/ui/webui/omnibox_popup/omnibox_dogfood_feedback.h"
 #include "chrome/browser/ui/webui/omnibox_popup/omnibox_popup_web_contents_helper.h"
+#include "chrome/browser/ui/webui/top_chrome/top_chrome_webui_user_profile.h"
+#include "components/bookmarks/browser/bookmark_model.h"
 #include "components/omnibox/browser/omnibox_logging_utils.h"
 #include "components/omnibox/browser/omnibox_popup_selection.h"
 #include "components/omnibox/browser/suggest_template_info_mojo_utils.h"
@@ -37,6 +41,8 @@
 #include "ui/base/clipboard/scoped_clipboard_writer.h"
 #include "ui/base/models/menu_model.h"
 #include "ui/base/ui_base_features.h"
+#include "ui/color/color_provider.h"
+#include "ui/gfx/color_utils.h"
 
 OmniboxPopupHandler::OmniboxPopupHandler(
     mojo::PendingReceiver<omnibox_popup::mojom::PageHandler> receiver,
@@ -56,6 +62,22 @@ OmniboxPopupHandler::OmniboxPopupHandler(
 }
 
 OmniboxPopupHandler::~OmniboxPopupHandler() = default;
+
+void OmniboxPopupHandler::DetachFromOmniboxController() {
+  controller_ = nullptr;
+  // These describe the text in the old window's omnibox. The page reports new
+  // values on its next edit in the new window.
+  latest_selection_ = gfx::Range();
+  show_full_url_ = false;
+  can_undo_ = false;
+  can_redo_ = false;
+}
+
+void OmniboxPopupHandler::AttachToOmniboxController(
+    OmniboxController* controller) {
+  CHECK(controller);
+  controller_ = controller;
+}
 
 void OmniboxPopupHandler::ShowContextMenu(const gfx::Point& point) {
   if (embedder_) {
@@ -245,6 +267,20 @@ void OmniboxPopupHandler::SetInputState(
     mojom_match->allowed_to_be_default_match =
         current_match.allowed_to_be_default_match;
     mojom_match->icon_url = current_match.icon_url;
+    const bookmarks::BookmarkModel* bookmark_model =
+        controller_->client()->GetBookmarkModel();
+    const bool is_bookmarked =
+        bookmark_model &&
+        bookmark_model->IsBookmarked(current_match.destination_url);
+    const TemplateURLService* turl_service =
+        controller_->client()->GetTemplateURLService();
+    const TemplateURL* associated_keyword_turl =
+        (turl_service && !current_match.associated_keyword.empty())
+            ? turl_service->GetTemplateURLForKeyword(
+                  current_match.associated_keyword)
+            : nullptr;
+    mojom_match->icon_path = SearchboxHandler::VectorIconToResourceName(
+        current_match.GetVectorIcon(is_bookmarked, associated_keyword_turl));
     state->current_match = std::move(mojom_match);
   }
   // Extract active tab ID if in a Chrome browser window context.
@@ -291,7 +327,8 @@ void OmniboxPopupHandler::OnTemplateURLServiceShuttingDown() {
 }
 
 std::string GetDefaultSearchProviderIcon(
-    const TemplateURLService* template_url_service) {
+    const TemplateURLService* template_url_service,
+    bool is_dark_mode) {
   std::string default_icon_path =
       features::IsRoundedIconsEnabled()
           ? "//resources/cr_components/searchbox/icons/search_cr23.svg"
@@ -302,8 +339,14 @@ std::string GetDefaultSearchProviderIcon(
     is_google = search::DefaultSearchProviderIsGoogle(template_url_service);
 #endif
     if (is_google) {
+      // In dark mode, match steady-state omnibox
+      // (`OmniboxEditModel::GetSuperGIcon()`) by using the monochrome Super G
+      // icon rather than the 4-color gradient icon.
       default_icon_path =
-          "//resources/cr_components/searchbox/icons/google_g_gradient.svg";
+          is_dark_mode
+              ? "//resources/cr_components/searchbox/icons/google_g_cr23.svg"
+              : "//resources/cr_components/searchbox/icons/"
+                "google_g_gradient.svg";
     } else if (const auto* default_provider =
                    template_url_service->GetDefaultSearchProvider();
                default_provider &&
@@ -322,8 +365,12 @@ void OmniboxPopupHandler::NotifyDefaultSearchProviderChanged() {
   if (!page_.is_bound()) {
     return;
   }
+  const bool is_dark_mode =
+      web_contents_ &&
+      color_utils::IsDark(web_contents_->GetColorProvider().GetColor(
+          kColorOmniboxIconBackground));
   page_->SetDefaultSearchProvider(GetDefaultSearchProviderIcon(
-      template_url_service_observation_.GetSource()));
+      template_url_service_observation_.GetSource(), is_dark_mode));
 }
 
 void OmniboxPopupHandler::LogEscapeAction(
@@ -398,7 +445,10 @@ void OmniboxPopupHandler::OnCutOrCopy(uint32_t sequence_number,
   bool is_cut_or_copy_allowed = !selection.is_empty();
   if (is_cut_or_copy_allowed) {
     ui::ScopedClipboardWriter writer(ui::ClipboardBuffer::kCopyPaste);
-    if (web_contents_ && web_contents_->GetBrowserContext()->IsOffTheRecord()) {
+    // Use the user profile, since the popup can be in TopChromeWebUIProfile,
+    // which is shared by the windows of all profiles.
+    if (web_contents_ &&
+        webui::GetUserProfile(web_contents_)->IsOffTheRecord()) {
       writer.MarkAsOffTheRecord();
     }
     writer.WriteText(u16_selected_text);

@@ -23,11 +23,13 @@
 #include "chrome/browser/profiles/profile_avatar_icon_util.h"
 #include "chrome/browser/profiles/profile_manager.h"
 #include "chrome/browser/ui/browser_element_identifiers.h"
+#include "chrome/browser/ui/omnibox/omnibox_everywhere/omnibox_everywhere_fre_controller.h"
 #include "chrome/browser/ui/omnibox/omnibox_everywhere/omnibox_everywhere_prefs.h"
 #include "chrome/browser/ui/omnibox/omnibox_everywhere_service.h"
 #include "chrome/browser/ui/omnibox/omnibox_everywhere_service_factory.h"
 #include "chrome/browser/ui/omnibox/omnibox_next_features.h"
 #include "chrome/browser/ui/search/most_visited_metrics_logger.h"
+#include "chrome/browser/ui/user_education/browser_user_education_interface.h"
 #include "chrome/browser/ui/views/location_bar/omnibox_popup_file_selector.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_context_menu.h"
 #include "chrome/browser/ui/views/user_education/browser_help_bubble.h"
@@ -41,6 +43,7 @@
 #include "chrome/browser/ui/webui/omnibox_everywhere/composebox_everywhere_handler.h"
 #include "chrome/browser/ui/webui/omnibox_everywhere/debug/omnibox_everywhere_debug_page_handler.h"
 #include "chrome/browser/ui/webui/omnibox_everywhere/omnibox_everywhere_handler.h"
+#include "chrome/browser/ui/webui/omnibox_everywhere/omnibox_everywhere_hotkey_bubble_view.h"
 #include "chrome/browser/ui/webui/omnibox_everywhere/omnibox_everywhere_page_handler.h"
 #include "chrome/browser/ui/webui/sanitized_image/sanitized_image_source.h"
 #include "chrome/common/webui_url_constants.h"
@@ -103,25 +106,6 @@ bool IsScreenshotCommand(int command_id) {
 // and the previous dropdown implementation (320px).
 constexpr int kScreenshotMenuWidth = 320;
 
-bool IsFuseboxEligible(Profile* profile) {
-  if (!profile) {
-    return false;
-  }
-  auto* aim_eligibility_service =
-      AimEligibilityServiceFactory::GetForProfile(profile);
-  return aim_eligibility_service &&
-         aim_eligibility_service->IsFuseboxEligible();
-}
-
-bool IsFuseboxEnabled(Profile* profile) {
-  if (!IsFuseboxEligible(profile)) {
-    return false;
-  }
-  return !profile || !profile->GetPrefs() ||
-         profile->GetPrefs()->GetBoolean(
-             omnibox_everywhere::prefs::kOmniboxEverywhereShowAiMode);
-}
-
 class OmniboxEverywhereMostVisitedPrefObserver
     : public MostVisitedPrefObserver {
  public:
@@ -159,6 +143,7 @@ void AddMostVisitedSourceStrings(content::WebUIDataSource* source) {
 
   static constexpr webui::LocalizedString kMostVisitedStrings[] = {
       {"addLinkTitle", IDS_NTP_CUSTOM_LINKS_ADD_SHORTCUT_TITLE},
+      {"close", IDS_ACCNAME_CLOSE},
       {"editLinkTitle", IDS_NTP_CUSTOM_LINKS_EDIT_SHORTCUT},
       {"viewLinkTitle", IDS_NTP_CUSTOM_LINKS_SHORTCUT_DETAILS_TITLE},
       {"invalidUrl", IDS_NTP_CUSTOM_LINKS_INVALID_URL},
@@ -298,22 +283,30 @@ OmniboxEverywhereUI::OmniboxEverywhereUI(content::WebUI* web_ui)
       {"loomniboxFreWhereToFindPrimary",
        IDS_LOOMNIBOX_FRE_WHERE_TO_FIND_PRIMARY},
       {"managedByYourOrganization", IDS_MANAGED},
+      // Reuses the standard "More options" accessible label for the overflow
+      // (three-dot) button.
+      {"overflowMenuButtonLabel", IDS_FUSEBOX_MORE_OPTIONS},
       {"profileButtonLabel", IDS_OVERFLOW_MENU_ITEM_TEXT_PROFILE},
       {"profileTooltipHeader", IDS_OMNIBOX_EVERYWHERE_PROFILE_TOOLTIP},
       {"screenshotEntireScreenLabel", IDS_OMNIBOX_EVERYWHERE_ENTIRE_SCREEN},
       {"screenshotRegionLabel", IDS_OMNIBOX_EVERYWHERE_REGION},
       {"screenshotWindowLabel", IDS_OMNIBOX_EVERYWHERE_WINDOW},
       {"searchBoxHintAskOrType", IDS_NTP_SEARCH_BOX_PLACEHOLDER_ASK_OR_TYPE},
+      {"searchBoxHintDragAndDrop",
+       IDS_OMNIBOX_EVERYWHERE_PLACEHOLDER_DRAG_AND_DROP},
+      {"searchBoxHintFileOrImage",
+       IDS_OMNIBOX_EVERYWHERE_PLACEHOLDER_FILE_OR_IMAGE},
+      {"searchBoxHintLens", IDS_OMNIBOX_EVERYWHERE_PLACEHOLDER_LENS},
       {"shareScreenshotLabel", IDS_OMNIBOX_EVERYWHERE_SHARE_SCREENSHOT},
       {"switchProfileLabel", IDS_OMNIBOX_EVERYWHERE_SWITCH_PROFILE},
   };
   source->AddLocalizedStrings(kStrings);
 
-  bool fre_enabled =
-      base::FeatureList::IsEnabled(omnibox::kOmniboxEverywhereFre);
-  omnibox_everywhere::prefs::FreStage current_stage =
-      fre_enabled ? omnibox_everywhere::prefs::GetCurrentFreStage(profile_)
-                  : omnibox_everywhere::prefs::FreStage::kNone;
+  auto* service = OmniboxEverywhereServiceFactory::GetForProfile(profile_);
+  omnibox_everywhere::FreStage current_stage =
+      (service && service->fre_controller())
+          ? service->fre_controller()->GetCurrentStage()
+          : omnibox_everywhere::FreStage::kNone;
   source->AddInteger("initialFreStage", static_cast<int>(current_stage));
 
   base::ListValue initial_tokens;
@@ -420,6 +413,10 @@ OmniboxEverywhereUI::OmniboxEverywhereUI(content::WebUI* web_ui)
       "ntpRealboxDynamicAiModeButton",
       is_fusebox_enabled && base::FeatureList::IsEnabled(
                                 ntp_realbox::kNtpRealboxDynamicAiModeButton));
+  source->AddBoolean(
+      "ntpRealboxDynamicAiModeButtonPreventEarlyPaint",
+      base::FeatureList::IsEnabled(
+          ntp_realbox::kNtpRealboxDynamicAiModeButtonPreventEarlyPaint));
   source->AddBoolean("composeboxShowTypedSuggest",
                      omnibox::kShowComposeboxTypedSuggest.Get());
   source->AddBoolean("composeboxShowZps", omnibox::kShowComposeboxZps.Get());
@@ -476,6 +473,24 @@ OmniboxEverywhereUI::OmniboxEverywhereUI(content::WebUI* web_ui)
 }
 
 OmniboxEverywhereUI::~OmniboxEverywhereUI() = default;
+
+// static
+bool OmniboxEverywhereUI::IsFuseboxEligible(Profile* profile) {
+  if (!profile) {
+    return false;
+  }
+  auto* aim_eligibility_service =
+      AimEligibilityServiceFactory::GetForProfile(profile);
+  return aim_eligibility_service &&
+         aim_eligibility_service->IsFuseboxEligible();
+}
+
+// static
+bool OmniboxEverywhereUI::IsFuseboxEnabled(Profile* profile) {
+  return IsFuseboxEligible(profile) && profile->GetPrefs() &&
+         profile->GetPrefs()->GetBoolean(
+             omnibox_everywhere::prefs::kOmniboxEverywhereShowAiMode);
+}
 
 void OmniboxEverywhereUI::BindInterface(
     mojo::PendingReceiver<plural_string::mojom::PluralStringProvider>
@@ -620,6 +635,14 @@ bool OmniboxEverywhereUI::CancelChromeDefaultPicker() {
 void OmniboxEverywhereUI::BindInterface(
     mojo::PendingReceiver<omnibox_everywhere_debug::mojom::PageHandlerFactory>
         receiver) {
+  // The debug page is only meant to be opened in a browser tab, never inside
+  // the floating Omnibox Everywhere popup's WebContents.
+  if (!omnibox::IsOmniboxEverywhereEnabled(profile_) ||
+      !web_ui()->GetWebContents() ||
+      !BrowserUserEducationInterface::MaybeGetForWebContentsInTab(
+          web_ui()->GetWebContents())) {
+    return;
+  }
   if (debug_page_factory_receiver_.is_bound()) {
     debug_page_factory_receiver_.reset();
   }
@@ -711,6 +734,15 @@ void OmniboxEverywhereUI::SetIsComposebox(bool is_composebox) {
     is_composebox_mode_ = true;
   } else {
     ClearContextualSessionHandle();
+  }
+}
+
+void OmniboxEverywhereUI::OnDismissMostVisited() {
+  if (profile_ && profile_->GetPrefs()) {
+    profile_->GetPrefs()->SetInteger(
+        omnibox_everywhere::prefs::kOmniboxEverywhereShowShortcuts,
+        static_cast<int>(
+            omnibox_everywhere::prefs::ShowShortcutsPrefValue::kDisabled));
   }
 }
 
@@ -924,6 +956,14 @@ void OmniboxEverywhereUI::ExecuteScreenshotCommand(
     return;
   }
 
+  // Re-check AI Mode availability: this may run after the asynchronous
+  // screenshot disclosure dialog, during which eligibility can change. Reset
+  // the page as for a cancelled capture.
+  if (!IsFuseboxEnabled(profile_)) {
+    OnScreenshotCaptureDone(std::nullopt);
+    return;
+  }
+
   screenshot_origin_was_searchbox_ = !is_composebox_mode_;
 
   // Open Composebox immediately from the Lens entry point with a pending
@@ -1014,7 +1054,11 @@ bool OmniboxEverywhereUI::IsCommandIdEnabled(int command_id) const {
     case kScreenshotEntireScreen:
     case kScreenshotWindow:
     case kScreenshotRegion:
-      return IsScreenshotCommandEnabled(GetContextualSearchboxHandler());
+      // Screenshots are shared with AI Mode, so refuse them when AI Mode is
+      // unavailable. `ExecuteCommand()` checks this before showing the
+      // screenshot disclosure dialog.
+      return IsFuseboxEnabled(profile_) &&
+             IsScreenshotCommandEnabled(GetContextualSearchboxHandler());
   }
   return true;
 }
@@ -1025,6 +1069,10 @@ bool OmniboxEverywhereUI::IsCommandIdVisible(int command_id) const {
 
 void OmniboxEverywhereUI::OpenComposebox(
     omnibox_everywhere::mojom::ComposeboxInitialStatePtr initial_state) {
+  // AI Mode eligibility can change while a native menu or file chooser is open.
+  if (!IsFuseboxEnabled(profile_)) {
+    return;
+  }
   // Clear any active autocomplete suggestions on the omnibox searchbox before
   // transitioning into Composebox mode so that stale searchbox results do not
   // linger or flash during the mode switch.
@@ -1086,6 +1134,35 @@ void OmniboxEverywhereUI::OnContextMenuClosed() {
   SynthesizeMouseMoveEvent();
 }
 
+void OmniboxEverywhereUI::OnOverflowMenuClosed() {
+  if (page_handler_) {
+    page_handler_->OnOverflowMenuClosed();
+  }
+  // Clear stale hover state on the overflow button after the menu closes.
+  SynthesizeMouseMoveEvent();
+}
+
+void OmniboxEverywhereUI::CancelTransientUi() {
+  if (context_menu_) {
+    context_menu_->Cancel();
+    context_menu_.reset();
+  }
+  if (screenshot_menu_runner_ && screenshot_menu_runner_->IsRunning()) {
+    screenshot_menu_runner_->Cancel();
+  }
+  ResetScreenshotMenu();
+  if (file_selector_) {
+    file_selector_->CancelFileSelection();
+  }
+  if (omnibox_handler_) {
+    omnibox_handler_->CleanupDrivePicker();
+  }
+  if (composebox_handler_) {
+    composebox_handler_->CleanupDrivePicker();
+  }
+  omnibox_everywhere::OmniboxEverywhereHotkeyBubbleView::CloseIfOpen();
+}
+
 void OmniboxEverywhereUI::OnFileChooserOpened() {
   if (auto* service =
           OmniboxEverywhereServiceFactory::GetForProfile(profile_)) {
@@ -1101,6 +1178,12 @@ void OmniboxEverywhereUI::OnFileChooserClosed() {
 }
 
 void OmniboxEverywhereUI::ShowContextActionMenu(const gfx::Rect& anchor_rect) {
+  // The "+" menu's actions all open the AI Mode composebox, so don't show the
+  // menu when AI Mode is unavailable.
+  if (!IsFuseboxEnabled(profile_)) {
+    OnContextMenuClosed();
+    return;
+  }
   if (context_menu_) {
     context_menu_->Cancel();
   }
@@ -1136,6 +1219,27 @@ void OmniboxEverywhereUI::ShowContextActionMenu(const gfx::Rect& anchor_rect) {
       base::BindRepeating(&OmniboxEverywhereUI::OnContextMenuClosed,
                           weak_factory_.GetWeakPtr()));
   context_menu_->RunMenuAt(screen_point, ui::mojom::MenuSourceType::kNone);
+}
+
+// The overflow menu is hosted by `OmniboxEverywhereUIManager` (via the service)
+// so it shares the right-click menu's model, command handling, and dismissal
+// suppression (the popup must stay open while the native menu has activation).
+void OmniboxEverywhereUI::ShowOverflowMenu(
+    const gfx::Rect& anchor_rect,
+    ui::mojom::MenuSourceType source_type) {
+  content::WebContents* web_contents = web_ui()->GetWebContents();
+  auto* service = OmniboxEverywhereServiceFactory::GetForProfile(profile_);
+  if (!web_contents || !service) {
+    OnOverflowMenuClosed();
+    return;
+  }
+  // `anchor_rect` is in WebUI viewport coordinates; offset it by the
+  // WebContents' screen position to get screen DIP coordinates.
+  service->ShowOverflowMenu(
+      anchor_rect + web_contents->GetContainerBounds().OffsetFromOrigin(),
+      source_type,
+      base::BindOnce(&OmniboxEverywhereUI::OnOverflowMenuClosed,
+                     weak_factory_.GetWeakPtr()));
 }
 
 // static

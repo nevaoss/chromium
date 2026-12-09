@@ -58,7 +58,6 @@ Naujų žymių negalima išsaugoti paskyroje, kol ištrinsite kai kurias žymes.
 <translation id="2027881372245801507">Išjungus pasiūlymus, „Chromium“ puslapių pavadinimų ir URL apdorojimas kitoms funkcijoms nevaldomas. Prieigą prie šių duomenų galite tvarkyti <ph name="BEGIN_LINK" />sinchronizavimo nustatymuose<ph name="END_LINK" />.</translation>
 <translation id="2036929290919363111">Prisijunkite prie šios svetainės ir „Chromium“, kad gautumėte slaptažodžius ir kt. visuose savo įrenginiuose</translation>
 <translation id="2042889939382983733">„Chromium“ istorijos peržiūra</translation>
-<translation id="2052320862053429062">„Chromium“ periodiškai tikrina, ar jūsų slaptažodžiai nebuvo įtraukti į internete paskelbtus sąrašus. Tai atliekant, slaptažodžiai ir naudotojų vardai užšifruojami, kad niekas negalėtų jų perskaityti, įskaitant „Google“.</translation>
 <translation id="2059365270911640413">Užbaikite „Chromium“ sąranką</translation>
 <translation id="2168108852149185974">Naudojant kai kuriuos priedus „Chromium“ užstringa. Pašalinkite:</translation>
 <translation id="2168593389981132306">„Chromium“ tobulinimas</translation>
@@ -69,7 +68,6 @@ Naujų žymių negalima išsaugoti paskyroje, kol ištrinsite kai kurias žymes.
 <translation id="2236584955986023187">Tai reiškia, kad kiekvieną kartą „Chromium“ teiks staliniams kompiuteriams skirtos svetainės užklausą.</translation>
 <translation id="2245694534483711162">„Gemini“ gali naudoti tikslią jūsų vietovę, atsižvelgiant į leidimą, kurį jau suteikėte „Chromium“</translation>
 <translation id="2270466829363945454">Apsipirkimas</translation>
-<translation id="2313870531055795960">Tikrinami URL pagal nesaugių svetainių sąrašą, saugomą naršyklėje „Chromium“. Jei svetainė bando pavogti slaptažodį ar atsisiuntėte žalingą failą, „Chromium“ taip pat gali siųsti URL, įskaitant puslapio turinio dalis, Saugaus naršymo funkcijai.</translation>
 <translation id="2314220608288760290">„Chromium“ automatiškai atidaro „YouTube“ inkognito nuorodas inkognito režimu.</translation>
 <translation id="231828342043114302">Jei norite gauti pagal pomėgius suasmeninto turinio, prisijunkite prie „Chromium“.</translation>
 <translation id="2334943301233020675">Toliau nurodyti prieigos raktai nebuvo importuoti į slaptažodžių tvarkyklę, nes jie neatitinka reikalavimų.</translation>
@@ -199,6 +197,7 @@ Jei norite pakeisti šį nustatymą, <ph name="BEGIN_LINK" />ištrinkite „Chro
 <translation id="5124429847818367226">Dabar galite naudoti „Chromium“ bet kada naršydami ar paliesdami nuorodas pranešimuose, dokumentuose ir kitose programose.</translation>
 <translation id="5131565040785979529">Jūsų organizacija (<ph name="DOMAIN" />) tvarko paskyrą, prie kurios esate prisijungę, ir tai, kaip naudojama „Chromium“.</translation>
 <translation id="5134464247000681876">Atidarykite nuorodas iš „Gmail“, Žemėlapių, „YouTube“ ir kitų programų naršyklėje „Chromium“</translation>
+<translation id="5190583032791290546">Gaukite „Chromium“ patarimų</translation>
 <translation id="5203244847421322551">Slaptažodžių išsaugojimas ir automatinis pildymas naršyklėje „Chromium“</translation>
 <translation id="5224391634244552924">Nėra išsaugotų slaptažodžių. „Chromium“ gali tikrinti jūsų slaptažodžius, kai juos išsaugote.</translation>
 <translation id="5259423875997548710">Ieškokite vaizdo medžiagos naršyklėje „Chromium“.</translation>
@@ -341,6 +340,7 @@ Tik jūsų slaptafrazę turintis asmuo galės perskaityti šifruotus duomenis. S
 <translation id="8013573822802650211">Kad matytumėte skirtukus iš visų įrenginių, kuriuose naudojate „Chromium“, prisijunkite visuose įrenginiuose</translation>
 <translation id="8014091604604659473">Atsijungta nuo „Chromium“</translation>
 <translation id="8104697640054703121">Patikimiausios „Chromium“ apsaugos nuo pavojingų svetainių užtikrinimas</translation>
+<translation id="8105840573057009683">„Chromium“ reikalingas leidimas pasiekti vietovės duomenis šioje svetainėje</translation>
 <translation id="8119542592987737574">Greičiau pasiekite „Chromium“ naudodami „iPhone“ pagrindinio ekrano doką</translation>
 <translation id="8119553494985516751">Greičiau atidarykite nuorodas nustatę „Chromium“ kaip numatytąją naršyklę</translation>
 <translation id="8164086860209325020">Eikite į „Chromium“ nustatymus</translation>

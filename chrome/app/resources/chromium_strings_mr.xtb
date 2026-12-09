@@ -23,7 +23,6 @@
 <translation id="1185134272377778587">Chromium बद्दल</translation>
 <translation id="1186645291482254714">तुमच्या फोनवर Chromium सह किमतीचा माग ठेवण्याशी संबंधित अलर्ट मिळवा</translation>
 <translation id="1203500561924088507">इंस्टॉल केल्याबद्दल धन्यवाद. तुम्ही <ph name="BUNDLE_NAME" /> वापरण्यापूर्वी तुमचा ब्राउझर रीस्टार्ट करणे आवश्यक आहे.</translation>
-<translation id="1222365723190436821"><ph name="IMPORTANT_UPDATE" /> प्रलंबित आहे. तुमचे ब्राउझिंग सुरक्षित ठेवण्यासाठी, तुम्ही पुढील वेळी <ph name="IDLE_DURATION" /> साठी इनॅक्टिव्ह असाल, तेव्हा Chromium अपडेट होईल.</translation>
 <translation id="1232234696885483911">तुम्ही इमेज शोध उघडता, तेव्हा PDFs सह पेजचे शीर्षक, URL आणि आशय आपोआप सर्व्हरला पाठवला जाईल. <ph name="LEARN_MORE" /></translation>
 <translation id="123265588161106468">तुम्ही साइन इन केलेले असताना, Chromium मध्ये तुमच्या Google खाते मधून तुमचे पासवर्ड आणि आणखी बऱ्याच गोष्टी वापरू शकता. हे बदलण्यासाठी, “Chromium मधील तुमचे खाते” वर जा.</translation>
 <translation id="1244381985120794049">Mac मेनू बारमधील Chromium मधील Gemini दाखवा</translation>
@@ -60,6 +59,7 @@
 <translation id="1623563412065267963">तुमच्या फोनवरील Chromium अ‍ॅपसह Google चा सर्वोत्तम अनुभव मिळवा</translation>
 <translation id="1625909126243026060">Chromium मधील महत्त्वाच्या गोपनीयता आणि सुरक्षा नियंत्रणांचे पुनरावलोकन करा</translation>
 <translation id="1640672724030957280">डाऊनलोड करीत आहे...</translation>
+<translation id="1648201623125974721">नवीन आयकन, तोच शॉर्टकट: संदर्भानुसार टास्क वापरून ब्राउझ करताना प्रश्न विचारण्यासाठी क्लिक करा.</translation>
 <translation id="1665602916345474427"><ph name="USER_NAME" />, <ph name="USER_EMAIL" />, सदस्यत्व म्हणून साइन इन केले आहे. खाते मेनू उघडा</translation>
 <translation id="1708414395296835197">तुम्ही मेसेज, दस्तऐवज आणि इतर अ‍ॅप्स यांमधील लिंकवर कधीही क्लिक कराल, तेव्हा Chromium वापरू शकता. ते तुमच्या टास्कबारवरदेखील पिन केले जाईल.</translation>
 <translation id="1709772298389099340"><ph name="BROWSER_NAME" /> साठी वाढीव विशेषाधिकार देते.</translation>
@@ -177,6 +177,7 @@
 <translation id="2799223571221894425">पुन्हा लाँच करा</translation>
 <translation id="2803971713792056305">तुमचा Chromium</translation>
 <translation id="2816462166102338036">इमेज शोध वापरून हा व्हिडिओ शोधा</translation>
+<translation id="2819844767470613567">चेतावणी: Chromium हे एक्स्टेंशनना तुमचा ब्राउझिंग इतिहास रेकॉर्ड करण्यापासून रोखू शकत नाही. हे एक्स्टेंशन आयसोलेटेड मोडमध्ये बंद करण्यासाठी या पर्यायाची निवड रद्द करा.</translation>
 <translation id="282591729717417030">iOS वरील Chromium वापरून फिरतीवर असताना तुमच्या कॅमेराने उत्पादने शोधा, किमतीतील घटीवर लक्ष ठेवा आणि आणखी बरेच काही करा.</translation>
 <translation id="2841525013647267359">यामधून भाषांतर करा</translation>
 <translation id="2846251086934905009">इंस्टॉलसंबंधित एरर: इंस्टॉलर पूर्ण झाले नाही. इंस्टॉलेशन रद्द केले गेले आहे.</translation>
@@ -235,7 +236,6 @@
 <translation id="3286538390144397061">त्वरित रीस्टार्ट करा</translation>
 <translation id="328888136576916638">Google API की गहाळ आहेत. Chromium ची काही कार्यक्षमता अक्षम केली जाईल.</translation>
 <translation id="3296368748942286671">Chromium बंद असताना पार्श्वभूमी ॲप्लिकेशन चालवणे सुरू ठेवा</translation>
-<translation id="3300632735252839402">तुम्ही इनॅक्टिव्ह असताना Chromium अपडेट होईल</translation>
 <translation id="3313189106987092621">असुरक्षित कनेक्शन वापरून कोणतीही साइट लोड करण्यापूर्वी Chromium तुम्हाला चेतावणी देईल</translation>
 <translation id="3316771292331273802">तुम्ही Chromium वर साइन इन केले असल्यास, सर्व Chromium विंडो बंद केल्यावर तुमचे Google खाते वगळता तुम्हाला बहुतांश साइटवरून साइन आउट केले जाईल. साइटना तुम्हाला लक्षात ठेवू देण्यासाठी, <ph name="SETTINGS_LINK" />.</translation>
 <translation id="3352986031709923790">शोध क्षेत्राचा सर्वात वरचा उजवा कोपरा: उजवीकडे <ph name="RIGHT" />%, सर्वात वरती <ph name="TOP" />%</translation>
@@ -244,7 +244,6 @@
 <translation id="3387527074123400161">ChromiumOS</translation>
 <translation id="3406848076815591792">सध्याच्या Chromium प्रोफाइलवर स्विच करायचे आहे का?</translation>
 <translation id="3412460710772753638">या डिव्हाइसवरील पासवर्ड मॅनेजर मध्ये</translation>
-<translation id="3425452599984451640">Chromium ला अपडेट करायचे आहे</translation>
 <translation id="3427159664004296878"><ph name="DEVICE" /> वरून तुमचे बुकमार्क आणि आणखी बरेच काही मिळवण्यासाठी, Chromium मध्ये साइन इन करा</translation>
 <translation id="3438772217992559640">इमेज शोध वापरून हा टॅब शोधा</translation>
 <translation id="3455907671758333080">तुमच्या फोनवर Chromium वापरून वर्धित सुरक्षित ब्राउझिंगचा विस्तार करा</translation>
@@ -295,6 +294,7 @@
 <translation id="3971865010372729242">तुम्ही अ‍ॅड्रेस बार किंवा सर्च बॉक्समध्ये टाइप करता, तेव्हा सूचना मिळवण्यासाठी Chromium तुम्ही जे टाइप करता ते तुमच्या संस्थेचा शोध, AI आणि एजंट टूल यांना पाठवते.</translation>
 <translation id="3975724895399328945">&amp;Google Chrome for Testing विषयी</translation>
 <translation id="3997429360543082038">ChromiumOS बद्दल</translation>
+<translation id="399788104667917863">टूलबारवर पिन करा</translation>
 <translation id="4016217212818346953">Password Manager सह सुरक्षित रहा</translation>
 <translation id="4019629340646866719">ChromiumOS हे <ph name="BEGIN_LINK_LINUX_OSS" />Linux डेव्हलपमेंट पद्धत<ph name="END_LINK_LINUX_OSS" /> यासारखे अतिरिक्त <ph name="BEGIN_LINK_CROS_OSS" />मुक्त स्रोत सॉफ्टवेअर<ph name="END_LINK_CROS_OSS" /> याद्वारे तयार करण्यात आले आहे.</translation>
 <translation id="4022972681110646219">स्क्रीनचे भाषांतर करा</translation>
@@ -309,6 +309,7 @@
 <translation id="4135244987012252068">तुमच्या ब्राउझरला नवीन लुक देण्यासाठी Chromium कस्टमाइझ करा</translation>
 <translation id="4147856324248078748">तुमचे Chromium कस्टमाइझ करा</translation>
 <translation id="4148957013307229264">स्थापना करत आहे...</translation>
+<translation id="4197500750628721662">सुरक्षित राहण्यासाठी Chromium अपडेट करा</translation>
 <translation id="419998258129752635"><ph name="PAGE_TITLE" /> - नेटवर्क साइन इन - Chromium</translation>
 <translation id="4208652172235621272"><ph name="EXISTING_USER" /> यांनी आधीच साइन इन केले आहे. तुमचे ब्राउझिंग स्वतंत्र ठेवण्यासाठी, तुमच्या स्वतःच्या प्रोफाइलमधील Chromium मध्ये <ph name="USER_EMAIL_ADDRESS" /> म्हणून साइन इन करा. तुम्हाला तुमच्या सर्व डिव्हाइसवर तुमची वाचन सूची आणि आणखी बऱ्याच गोष्टीदेखील मिळतील.</translation>
 <translation id="421369550622382712">Chromium साठी उत्कृष्ट ॲप्स, गेम, विस्तार आणि थीम शोधा</translation>
@@ -440,10 +441,12 @@
 <translation id="5596063723521813107">{COUNT,plural, =1{अपडेट लागू करता यावे यासाठी तुम्ही Chromium पुन्हा लाँच करण्याची तुमच्या ॲडमिनिस्ट्रेटरला गरज आहे. तुमची अलिप्त विंडो पुन्हा उघडणार नाही.}other{अपडेट लागू करता यावे यासाठी तुम्ही Chromium पुन्हा लाँच करण्याची तुमच्या ॲडमिनिस्ट्रेटरला गरज आहे. तुमच्या # अलिप्त विंडो पुन्हा उघडणार नाहीत.}}</translation>
 <translation id="5596627076506792578">अधिक पर्याय</translation>
 <translation id="5605834417512968703">इमेज शोध वापरून शोधण्यासाठी काहीही निवडा किंवा इमेज शोध मधून बाहेर पडण्यासाठी एस्केप प्रेस करा</translation>
+<translation id="5614149501995591823"><ph name="IMPORTANT_UPDATE" /> तयार आहे. तुम्ही आता पुन्हा लाँच करू शकता किंवा तुमची स्क्रीन सुरू राहिल्यास आणि <ph name="IDLE_DURATION" /> साठी न वापरल्यास, पुढील वेळी अपडेट करण्यासाठी Chromium सेट करू शकता.</translation>
 <translation id="5618818588972826921">इमेज शोध वापरून शोधण्यासाठी कोणताही मजकूर किंवा इमेज निवडा अथवा इमेज शोध मधून बाहेर पडण्यासाठी एस्केप प्रेस करा</translation>
 <translation id="5623402015214259806">{0,plural, =0{Chromium अपडेट उपलब्ध आहे}=1{Chromium अपडेट उपलब्ध आहे}other{Chromium अपडेट # दिवसांसाठी उपलब्ध आहे}}</translation>
 <translation id="5643865575100044307">तुम्ही Chromium बंद करता, तेव्हा नेहमी तुमच्या डिव्हाइसवरून साइट डेटा हटवा</translation>
 <translation id="5653831366781983928">कृपया आता Chromium रीस्टार्ट करा</translation>
+<translation id="565409517765894456">भविष्यातील Chromium अपडेट मिळवण्यासाठी, तुमच्याकडे Windows 10 आवृत्ती 1809 किंवा त्यापुढील आवृत्ती असणे आवश्यक आहे. हा काँप्युटर Windows 10 ची जुनी आवृत्ती वापरत आहे.</translation>
 <translation id="5690427481109656848">Google LLC</translation>
 <translation id="5698481217667032250">Chromium या भाषेत डिस्प्ले करा</translation>
 <translation id="569897634095159764">इंटरनेटशी कनेक्ट करता आले नाही. प्रॉक्सी सर्व्हरसाठी ऑथेंटिकेशन आवश्यक आहे.</translation>
@@ -461,6 +464,7 @@
 <translation id="5889361821821684993">तुमच्या ब्राउझरमध्ये सर्वात सुरक्षित सेटिंग्ज असल्याची खात्री करण्यासाठी Chromium नियमितपणे तपासते. तुम्ही एखाद्या गोष्टीचे पुनरावलोकन करणे आवश्यक असल्यास, आम्ही तुम्हाला कळवू.</translation>
 <translation id="5895138241574237353">रीस्टार्ट करा</translation>
 <translation id="5896077214220653386">Chromium मधील Gemini Enterprise</translation>
+<translation id="5900507321340749588">घोटाळ्यासंबंधित डिटेक्शनसारखी वैशिष्ट्ये सक्षम करण्यासाठी, Chromium थेट तुमच्या डिव्हाइसवर रन होणारी AI मॉडेल वापरू शकते. हे बंद असताना, ही वैशिष्ट्ये कदाचित काम करणार नाहीत. <ph name="BEGIN_LINK" />डिव्हाइसवरील AI बद्दल अधिक जाणून घ्या<ph name="END_LINK" /></translation>
 <translation id="5903106910045431592"><ph name="PAGE_TITLE" /> - नेटवर्क साइन इन</translation>
 <translation id="5924017743176219022">इंटरनेटशी कनेक्ट करत आहे...</translation>
 <translation id="5941711191222866238">कमी करा</translation>
@@ -489,11 +493,13 @@
 <translation id="6165508094623778733">अधिक जाणून घ्या</translation>
 <translation id="6173308241973263798">तुमच्या खात्यामधील Chromium डेटा साफ करा</translation>
 <translation id="6174920971222007286">ही फाइल धोकादायक असू शकते<ph name="LINE_BREAK" />तुम्ही पासवर्ड दिल्यास, Chromium हे डाउनलोड तुमच्यासाठी तपासू शकते. फाइलविषयीची माहिती Google सुरक्षित ब्राउझिंग ला पाठवली जाते, पण फाइलचा आशय आणि पासवर्ड तुमच्या डिव्हाइसवर राहतो.</translation>
+<translation id="6177442314419606057">Chrome मध्ये शोधा</translation>
 <translation id="6182736845697986886">अपडेट सर्व्हरच्या अंतर्गत एररमुळे इंस्टॉलेशन यशस्वी झाले नाही.</translation>
 <translation id="6183079672144801177">तुम्ही तुमच्या <ph name="TARGET_DEVICE_NAME" /> वर Chromium मध्ये साइन इन केले असल्याची खात्री करा आणि त्यानंतर पुन्हा पाठवून पहा.</translation>
 <translation id="6192070012454216182">Chromium लहान केलेले असतानादेखील, कुठूनही शोधा आणि प्रश्न विचारा. Chromium ला बॅकग्राउंडमध्ये रन होऊ देते.</translation>
 <translation id="6212496753309875659">या कॉंप्युटरवर आधीपासून Chromium ची अगदी अलीकडील आवृत्ती आहे. सॉफ्‍टवेअर काम करत नसल्‍यास, कृपया Chromium अनइंस्टॉल करा आणि पुन्‍हा प्रयत्‍न करा.</translation>
 <translation id="6219195342503754812">{0,plural, =0{Chromium आता पुन्हा लाँच होईल}=1{Chromium एका सेकंदामध्ये पुन्हा लाँच होईल}other{Chromium # सेकंदांमध्ये पुन्हा लाँच होईल}}</translation>
+<translation id="6232046770428574552">तुमची स्क्रीन वापरली जात नसताना Chromium अपडेट होईल</translation>
 <translation id="6241367896540709610">Chromium ला फाइल डाउनलोड करण्यासाठी स्टोरेज अ‍ॅक्सेस करण्याची परवानगी आवश्यक आहे</translation>
 <translation id="6245734527075554892">Chromium मध्ये स्टोअर केलेल्या असुरक्षित साइटच्या सूचीसह URLs तपासते</translation>
 <translation id="6248213926982192922">Chromium ला डीफॉल्‍ट ब्राउझर बनवा</translation>
@@ -558,10 +564,12 @@
 <translation id="6729124504294600478">पर्सनलायझेशन व इतर वैशिष्ट्ये मिळवण्यासाठी, वेब आणि अ‍ॅप अ‍ॅक्टिव्हिटी व लिंक केलेल्या Google सेवांमध्ये Chromium चा समावेश करा</translation>
 <translation id="6734291798041940871">तुमच्या कॉंप्युटरवर सर्व वापरकर्त्यांसाठी आधीच Chromium इंस्टॉल केले आहे.</translation>
 <translation id="6742093177587589736">तुमच्या सर्व डिव्हाइसवर तुमचे बुकमार्क आणि आणखी बरेच काही मिळवण्यासाठी, Chromium मध्ये साइन इन करा. तुम्ही साइन इन केल्यावर हा बुकमार्क तुमच्या Google खाते मध्ये सेव्ह केला जाईल.</translation>
+<translation id="674891594898436429">या टॅबमधील अ‍ॅक्टिव्ह शोध डिसमिस करा</translation>
 <translation id="6751374565094704799">Chromium चे V8 इंजीन साइटचा वेग वाढवते, पण त्यामुळे Chromium ची हल्ले रोखण्याची क्षमता किंचित कमी होते. हे सेटिंग सुरू आहे.</translation>
 <translation id="6754665438209053659">{count,plural, =1{तुमचा काही Chromium डेटा अद्याप तुमच्या Google खाते मध्ये सेव्ह केला गेलेला नाही. साइन आउट करण्यापूर्वी काही मिनिटे प्रतीक्षा करून पहा. तुम्ही आताच साइन आउट केल्यास, हा डेटा (१ आयटम) हटवला जाईल.}other{तुमचा काही Chromium डेटा अद्याप तुमच्या Google खाते मध्ये सेव्ह केला गेलेला नाही. साइन आउट करण्यापूर्वी काही मिनिटे प्रतीक्षा करून पहा. तुम्ही आता साइन आउट केल्यास, हा डेटा ({count} आयटम) हटवला जाईल.}}</translation>
 <translation id="67706546131546258">Chromium हे ही फाइल स्कॅन करण्याची शिफारस करते, कारण ती धोकादायक असू शकते.</translation>
 <translation id="6779406956731413166">ChromiumOS हे अतिरिक्त <ph name="BEGIN_LINK_CROS_OSS" />मुक्त स्रोत सॉफ्टवेअर<ph name="END_LINK_CROS_OSS" /> याद्वारे तयार करण्यात आले आहे.</translation>
+<translation id="6804256634866838775">अ‍ॅक्टिव्ह शोध डिसमिस करा</translation>
 <translation id="6831043979455480757">भाषांतर करा</translation>
 <translation id="6847869444787758381">तुमचे पासवर्ड कधीही धोक्यात असल्यास, Chromium तुम्हाला कळवते</translation>
 <translation id="684888714667046800">इंटरनेटशी कनेक्ट करता आले नाही. तुम्ही फायरवॉल वापरल्यास, कृपया <ph name="PRODUCT_EXE_NAME" /> अनुमती सूचीमध्ये असल्याची खात्री करा.</translation>
@@ -611,6 +619,7 @@
 <translation id="7204669035546236137">Chromium मधील Gemini वापरून तुम्ही जिथे आहात तिथेच काहीही विचारा</translation>
 <translation id="7213008767289637091">Chromium कधीही झटपट मिळवण्यासाठी ते तुमच्या डॉक मध्ये ठेवा</translation>
 <translation id="7213407614656404070">तुम्ही मेसेज, दस्तऐवज आणि इतर अ‍ॅप्समधील लिंकवर क्लिक करता, तेव्हा Chromium कधीही वापरा</translation>
+<translation id="7213435258745128111">Chromium मधील Google Search</translation>
 <translation id="7216228761061470870">तुम्ही डेस्कटॉपवर इमेज शोध वापरता, तेव्हा PDFs सह पेजचे शीर्षक, URL आणि आशय सर्व्हरला पाठवला जातो</translation>
 <translation id="7223968959479464213">टास्क मॅनेजर- Chromium</translation>
 <translation id="7226331818892775989">इतर अ‍ॅप्स किंवा फाइल यांसारख्या Chromium च्या बाहेरील आशयाबद्दल विचारा</translation>
@@ -748,7 +757,6 @@ Chromium तुमची सेटिंग्ज रिकव्हर कर�
 <translation id="8438543370129609977">तुम्ही इमेज शोध वापरता, तेव्हा PDFs सह पेजचे शीर्षक, URL आणि आशय सर्व्हरला पाठवला जातो. <ph name="LEARN_MORE" /></translation>
 <translation id="8447525028100794994">Chromium मध्ये इमेज शोध सह शोधण्याविषयी अधिक जाणून घ्या</translation>
 <translation id="8453117565092476964">इन्स्टॉलर संग्रहण दूषित किंवा चुकीचे आहे. कृपया Chromium पुन्हा डाउनलोड करा.</translation>
-<translation id="8458614432758743027">Chromium साठी Windows 10 किंवा त्यावरील आवृत्ती आवश्यक आहे.</translation>
 <translation id="8463672209299734063">पर्यायी: Google ला निदान आणि वापर डेटा आपोआप पाठवून, ChromiumOS च्या वैशिष्‍ट्यांमध्ये व परफॉर्मन्समध्ये सुधारणा करण्यात मदत करा.</translation>
 <translation id="8471947159125090285">तुमच्या Google खाते मधील Chromium डेटा वापरण्यासाठी आणि तो सेव्ह करण्यासाठी, हे तुम्हीच आहात याची पडताळणी करा</translation>
 <translation id="8482493977473846331">Chromium मध्ये साइन इन करण्यासाठी प्रॉम्प्ट दाखवते</translation>
@@ -763,7 +771,6 @@ Chromium तुमची सेटिंग्ज रिकव्हर कर�
 <translation id="856656450041460113">भाषा सूचीमध्ये शोधा</translation>
 <translation id="8576826849825683917">एकाहून अधिक संस्था Chromium व्यवस्थापित करतात</translation>
 <translation id="8586442755830160949">Copyright <ph name="YEAR" /> The Chromium लेखक. सर्व हक्क राखीव.</translation>
-<translation id="8590782867495422699">Google Search AI मोड पुन्हा उघडा</translation>
 <translation id="8619360774459241877">Chromium लाँच करत आहे...</translation>
 <translation id="8624541899164515475">सेटिंग्ज, नवीन टॅबमध्ये उघडते.</translation>
 <translation id="8648201657708811153">Google Chrome for Testing ला तुमचा डीफॉल्ट ब्राउझर बनवू शकत नाही.</translation>
@@ -786,6 +793,7 @@ Chromium तुमची सेटिंग्ज रिकव्हर कर�
 <translation id="8876044221123442390">Chromium प्रोफाइल जोडा</translation>
 <translation id="8890569919834781711">साइन इन करताना आलेल्या एररमुळे, ChromiumOS ला तुमच्या Google खात्यामध्ये Chromium डेटा सेव्ह करता आला नाही</translation>
 <translation id="8891709362986793894">तुमच्या संस्थेनुसार तुम्ही Chromium मध्ये साइन इन करणे आवश्यक आहे</translation>
+<translation id="8906384069222226849">Chromium साठी Windows 10 ची 1809 किंवा त्यावरील आवृत्ती आवश्यक आहे.</translation>
 <translation id="8907580949721785412">Chromium पासवर्ड दर्शविण्‍याचा प्रयत्‍न करत आहे. यास अनुमती देण्‍यासाठी तुमचा Windows पासवर्ड टाइप करा.</translation>
 <translation id="8932992523185907506">Chromium आता तुमचा डीफॉल्ट ब्राउझर नाही. Chromium ला डीफॉल्‍ट ब्राउझर बनवायचे आहे का?</translation>
 <translation id="8941642502866065432">Chromium अपडेट करू शकत नाही</translation>
@@ -814,7 +822,6 @@ Chromium तुमची सेटिंग्ज रिकव्हर कर�
 <translation id="9056398481763999048">तुमच्या फोनवरील Chromium अ‍ॅपसह Google ची सर्वोत्तम AI टूल वापरा</translation>
 <translation id="9057625473949801035"><ph name="DEVICE" /> वरून तुमचे पासवर्ड आणि आणखी बरेच काही मिळवण्यासाठी, Chromium मध्ये साइन इन करा</translation>
 <translation id="9062666675513499497">तुम्ही इतर Google सेवांमध्ये साइन इन करता, तेव्हा Chromium मध्ये साइन इन करा</translation>
-<translation id="9074041031320636790">यशस्वी! तुम्ही आता Google Search AI मोड वापरून ब्राउझ करत असताना सहजपणे प्रश्न विचारू शकता</translation>
 <translation id="9078733879136747090">Chromium आपोआप बंद झाले</translation>
 <translation id="9089354809943900324">Chromium कालबाह्य आहे</translation>
 <translation id="9093206154853821181">{0,plural, =1{Chromium एका तासामध्ये पुन्हा लाँच होईल}other{Chromium # तासांमध्ये पुन्हा लाँच होईल}}</translation>
@@ -822,6 +829,7 @@ Chromium तुमची सेटिंग्ज रिकव्हर कर�
 <translation id="9106612006984859720">भविष्यातील Chromium अपडेट मिळवण्यासाठी, तुमच्याकडे Windows 10 किंवा त्यापुढील आवृत्ती असणे आवश्यक आहे. हा कॉंप्युटर Windows 8.1 वापरत आहे.</translation>
 <translation id="91086099826398415">लिंक नवीन Chromium &amp;टॅबमध्ये उघडा</translation>
 <translation id="911206726377975832">तुमचा ब्राउझिंग डेटा देखील हटवायचा?</translation>
+<translation id="9118146721060781133">टूलबारवरील "संदर्भानुसार टास्क" बटणामध्ये नवीन आयकन आहे. तुम्ही संदर्भानुसार टास्क वापरून ब्राउझ करत असताना प्रश्न विचारण्यासाठी त्यावर क्लिक करा.</translation>
 <translation id="9134482777260927479">गृहपाठासंबंधित मदत</translation>
 <translation id="9148058034647219655">निर्गमन</translation>
 <translation id="9155105544013854680">तुम्ही सोडले होते तिथून पुढे सुरू ठेवा: तुम्ही रीस्टार्ट करता, तेव्हा प्रत्येक वेळी Chromium तुमचे टॅब रिस्टोअर करू शकते. हे सुरू करण्यासाठी, यावर जा</translation>

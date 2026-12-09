@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-import 'chrome://contextual-tasks/strings.m.js';
+import 'chrome://webui-test/strings.m.js';
 import './test_composebox_mixin.js';
 
 import {ComposeboxFile, ComposeboxInputModel, ContextType, ContextualSearchInputStateDeletionType, isValidTabId} from 'chrome://resources/cr_components/composebox/common.js';
@@ -150,6 +150,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         };
         const tab2Restored = {
@@ -159,6 +160,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         };
         const tab2Recent = {
@@ -168,6 +170,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         };
         const tab3 = {
@@ -177,6 +180,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         };
 
@@ -218,6 +222,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         };
         const tab2Restored = {
@@ -227,6 +232,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         };
         const tab2Recent = {
@@ -236,6 +242,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         };
         const tab3 = {
@@ -245,6 +252,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         };
 
@@ -272,6 +280,37 @@ suite('ComposeboxMixinTest', () => {
       });
 
   test(
+      'refreshTabSuggestions() sets recentTabId from recentTab signal',
+      async () => {
+        const tab1 = {
+          tabId: 10,
+          title: 'Tab 1',
+          url: 'about:blank?1',
+          showInCurrentTabChip: false,
+          showInPreviousTabChip: false,
+          isLoading: false,
+          recentTab: false,
+          lastActive: {internalValue: 0n},
+        };
+        const tab2 = {
+          tabId: 20,
+          title: 'Tab 2',
+          url: 'about:blank?2',
+          showInCurrentTabChip: false,
+          showInPreviousTabChip: false,
+          isLoading: false,
+          recentTab: true,
+          lastActive: {internalValue: 0n},
+        };
+        searchboxHandler.setResultFor(
+            'getRecentTabs', Promise.resolve({tabs: [tab1, tab2]}));
+
+        await element.refreshTabSuggestions();
+
+        assertEquals(20, element.recentTabId);
+      });
+
+  test(
       'Suggestions are sorted by most recently selected shown first.',
       async () => {
         loadTimeData.overrideValues({
@@ -293,6 +332,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         };
         const tab2 = {
@@ -302,6 +342,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         };
         const tab3 = {
@@ -311,6 +352,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         };
         const tab4 = {
@@ -320,6 +362,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         };
 
@@ -368,6 +411,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         };
         const tab2Closed = {
@@ -377,6 +421,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         };
 
@@ -413,6 +458,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         };
         const historicalTab1 = {
@@ -422,6 +468,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         };
         const historicalTab2 = {
@@ -431,6 +478,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         };
 
@@ -472,6 +520,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         }];
 
@@ -492,6 +541,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         };
         const tab1Navigated = {
@@ -501,6 +551,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         };
 
@@ -546,6 +597,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         };
         searchboxHandler.setResultFor(
@@ -610,6 +662,7 @@ suite('ComposeboxMixinTest', () => {
             showInCurrentTabChip: false,
             showInPreviousTabChip: false,
             isLoading: false,
+            recentTab: false,
             lastActive: {internalValue: 0n},
           },
         ];
@@ -638,6 +691,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         };
 
@@ -1332,10 +1386,18 @@ suite('ComposeboxMixinTest', () => {
       maxInputsByType: {},
       maxTotalInputs: 5,
       isCanvasQuerySubmitted: false,
+      willFulfillInAim: true,
     } as unknown as InputState;
     element.onInputStateChanged(inputState);
     await microtasksFinished();
     assertDeepEquals(element.inputState, inputState);
+    assertTrue(element.willFulfillInAim);
+    assertTrue(element.hasAttribute('will-fulfill-in-aim'));
+
+    element.onInputStateChanged({...inputState, willFulfillInAim: false});
+    await microtasksFinished();
+    assertFalse(element.willFulfillInAim);
+    assertFalse(element.hasAttribute('will-fulfill-in-aim'));
   });
 
   test('NotifySessionStarted called on connectedCallback', () => {
@@ -1387,6 +1449,26 @@ suite('ComposeboxMixinTest', () => {
             ModelMode.kGeminiRegular,
             searchboxHandler.getArgs('setActiveModelMode')[0][0]);
         assertFalse(searchboxHandler.getArgs('setActiveModelMode')[0][1]);
+      });
+
+  test(
+      'processFiles infers HEIC MIME type when file type is empty',
+      async () => {
+        // Some platforms report an empty type for uppercase `.HEIC` files.
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(new File(['test'], 'IMG_1234.HEIC', {type: ''}));
+
+        element.processFiles(dataTransfer.files);
+        await searchboxHandler.whenCalled('addFileContext');
+        await element.updateComplete;
+
+        assertEquals(
+            'image/heic',
+            searchboxHandler.getArgs('addFileContext')[0][0].mimeType);
+        assertEquals(1, element.attachedContext.size);
+        const attachment = [...element.attachedContext.values()][0]!;
+        assertEquals('image/heic', attachment.type);
+        assertEquals(InputType.kLensImage, attachment.inputType);
       });
 
   test(
@@ -1722,6 +1804,85 @@ suite('ComposeboxMixinTest', () => {
     assertFalse(searchboxHandler.getArgs('setActiveModelMode')[0][1]);
   });
 
+  test(
+      'setDefaultModel skips the default model with dynamic AIM fulfillment',
+      async () => {
+        const inputState = new MockInputState({
+          allowedModels: [ModelMode.kGeminiRegular, ModelMode.kGeminiPro],
+          activeModel: ModelMode.kUnspecified,
+        });
+        element.onInputStateChanged(inputState);
+        await element.updateComplete;
+
+        element.dynamicAimFulfillmentEnabled = false;
+        element.setDefaultModel();
+
+        assertEquals(1, searchboxHandler.getCallCount('setActiveModelMode'));
+        assertEquals(
+            ModelMode.kGeminiRegular,
+            searchboxHandler.getArgs('setActiveModelMode')[0][0]);
+        assertFalse(searchboxHandler.getArgs('setActiveModelMode')[0][1]);
+
+        searchboxHandler.resetResolver('setActiveModelMode');
+        element.dynamicAimFulfillmentEnabled = true;
+        element.setDefaultModel();
+
+        assertEquals(0, searchboxHandler.getCallCount('setActiveModelMode'));
+      });
+
+  test(
+      'updateState skips the default model with dynamic AIM fulfillment',
+      async () => {
+        const inputState = new MockInputState({
+          allowedModels: [ModelMode.kGeminiRegular, ModelMode.kGeminiPro],
+          activeModel: ModelMode.kUnspecified,
+        });
+        element.onInputStateChanged(inputState);
+        await element.updateComplete;
+
+        element.dynamicAimFulfillmentEnabled = true;
+        element.state = {
+          text: 'query',
+          files: [],
+          mode: ToolMode.kUnspecified,
+          model: ModelMode.kUnspecified,
+          // <if expr="not is_android">
+          smartTabSharingActive: false,
+          // </if>
+        };
+        await element.updateComplete;
+        await microtasksFinished();
+
+        assertEquals(1, searchboxHandler.getCallCount('setActiveModelMode'));
+        assertEquals(
+            ModelMode.kUnspecified,
+            searchboxHandler.getArgs('setActiveModelMode')[0][0]);
+        assertFalse(searchboxHandler.getArgs('setActiveModelMode')[0][1]);
+      });
+
+  test('updateState selects the default model to enter AI Mode', async () => {
+    element.onInputStateChanged(new MockInputState({
+      allowedModels: [ModelMode.kGeminiRegular, ModelMode.kGeminiPro],
+      activeModel: ModelMode.kUnspecified,
+    }));
+    await element.updateComplete;
+    element.dynamicAimFulfillmentEnabled = true;
+
+    await element.updateState({
+      text: '',
+      files: [],
+      mode: ToolMode.kUnspecified,
+      model: ModelMode.kUnspecified,
+      enterAimMode: true,
+      // <if expr="not is_android">
+      smartTabSharingActive: false,
+      // </if>
+    });
+    assertEquals(
+        ModelMode.kGeminiRegular,
+        searchboxHandler.getArgs('setActiveModelMode')[0][0]);
+  });
+
   test('empty input computes canSubmitFilesAndInput as false', async () => {
     await simulateUserTextInput(element.getInputElement(), '');
     assertFalse(element.canSubmitFilesAndInput);
@@ -1899,6 +2060,38 @@ suite('ComposeboxMixinTest', () => {
     assertFalse((await whenCloseComposebox).detail.afterSubmit);
   });
 
+  // <if expr="not is_android">
+  test('STS reset on dismiss', async () => {
+    // Enable STS.
+    element.smartTabSharingVisible = true;
+    element.smartTabSharingActive = true;
+    await element.updateComplete;
+
+    // Dismissing without submit should reset.
+    searchboxHandler.resetResolver('resetSmartTabSharing');
+    searchboxHandler.setResultFor(
+        'resetSmartTabSharing', Promise.resolve({active: false}));
+    element.closeComposebox(/*afterSubmit=*/ false);
+    // Cleared synchronously to prevent flashing.
+    assertFalse(element.smartTabSharingActive);
+
+    await searchboxHandler.whenCalled('resetSmartTabSharing');
+    await microtasksFinished();
+    assertFalse(element.smartTabSharingActive);
+
+    // Set it active again.
+    element.smartTabSharingActive = true;
+    await element.updateComplete;
+
+    // Submitting should NOT reset.
+    searchboxHandler.resetResolver('resetSmartTabSharing');
+    element.closeComposebox(/*afterSubmit=*/ true);
+    await microtasksFinished();
+    assertEquals(0, searchboxHandler.getCallCount('resetSmartTabSharing'));
+    assertTrue(element.smartTabSharingActive);
+  });
+  // </if>
+
   test(
       'esc clears input instead of closing when closeOnEscape is false and has content',
       async () => {
@@ -1930,6 +2123,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         }];
         element.hasCachedSubmittedTabsThisTurn = true;
@@ -1954,6 +2148,29 @@ suite('ComposeboxMixinTest', () => {
         assertEquals(0, element.aimThreadRestoredTabs.length);
         assertFalse(element.hasCachedSubmittedTabsThisTurn);
       });
+
+  // With dynamic AIM fulfillment, clearing the model leaves AI Mode, so
+  // clearing the inputs must keep the model and closing must clear it.
+  test('clearing keeps the model and closing clears it', async () => {
+    element.onInputStateChanged(new MockInputState({
+      allowedModels: [ModelMode.kGeminiRegular],
+      activeModel: ModelMode.kGeminiRegular,
+    }));
+    await element.updateComplete;
+
+    element.clearAllInputs(
+        /* querySubmitted= */ false,
+        /* shouldBlockAutoSuggestedTabs= */ false);
+    await microtasksFinished();
+    assertEquals(0, searchboxHandler.getCallCount('setActiveModelMode'));
+
+    element.closeComposebox();
+    await microtasksFinished();
+    assertEquals(1, searchboxHandler.getCallCount('setActiveModelMode'));
+    assertEquals(
+        ModelMode.kUnspecified,
+        searchboxHandler.getArgs('setActiveModelMode')[0][0]);
+  });
 
   test('Omnibox keepMenuOpenOnTabSelect returns false by default', () => {
     assertFalse(element.keepMenuOpenOnTabSelect);
@@ -2049,6 +2266,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         }];
 
@@ -2077,6 +2295,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         }];
 
@@ -2094,6 +2313,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         }];
 
@@ -2128,6 +2348,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         }];
 
@@ -2154,6 +2375,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         }];
         element.hasCachedSubmittedTabsThisTurn = true;
@@ -2508,6 +2730,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         };
         const tabFile = ComposeboxFile.createFromTab(
@@ -2546,6 +2769,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         };
         const tabFile = ComposeboxFile.createFromTab(
@@ -2582,6 +2806,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         };
 
@@ -2644,6 +2869,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         };
 
@@ -2925,6 +3151,7 @@ suite('ComposeboxMixinTest', () => {
           showInCurrentTabChip: false,
           showInPreviousTabChip: false,
           isLoading: false,
+          recentTab: false,
           lastActive: {internalValue: 0n},
         }];
         await microtasksFinished();

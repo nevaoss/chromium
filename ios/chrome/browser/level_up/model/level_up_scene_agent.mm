@@ -15,13 +15,13 @@
 #import "base/strings/sys_string_conversions.h"
 #import "base/time/time.h"
 #import "ios/chrome/app/profile/profile_state.h"
+#import "ios/chrome/browser/level_up/model/level_up_metrics.h"
 #import "ios/chrome/browser/level_up/model/level_up_service.h"
 #import "ios/chrome/browser/level_up/model/level_up_service_factory.h"
 #import "ios/chrome/browser/ntp/model/new_tab_page_util.h"
 #import "ios/chrome/browser/shared/coordinator/scene/scene_state.h"
 #import "ios/chrome/browser/shared/coordinator/scene/state/tab_grid_state.h"
 #import "ios/chrome/browser/shared/model/browser/browser.h"
-#import "ios/chrome/browser/shared/model/browser/browser_provider.h"
 #import "ios/chrome/browser/shared/model/browser/browser_provider_interface.h"
 #import "ios/chrome/browser/shared/model/web_state_list/web_state_list.h"
 #import "ios/chrome/browser/shared/public/commands/command_dispatcher.h"
@@ -46,18 +46,30 @@
 
 - (void)setSceneState:(SceneState*)sceneState {
   [super setSceneState:sceneState];
-  if (sceneState.activationLevel >= SceneActivationLevelForegroundActive) {
-    [self startListening];
-  }
+  [self handleActivationLevel:sceneState.activationLevel];
 }
 
 - (void)sceneState:(SceneState*)sceneState
     transitionedToActivationLevel:(SceneActivationLevel)level {
+  [self handleActivationLevel:level];
+}
+
+// Handles scene activation level changes.
+- (void)handleActivationLevel:(SceneActivationLevel)level {
   if (level >= SceneActivationLevelForegroundActive) {
     [self startListening];
+    [self recordForegroundMetrics];
   } else {
     [self stopListening];
   }
+}
+
+// Records Level Up metrics when the scene becomes active in the foreground.
+- (void)recordForegroundMetrics {
+  if (!_levelUpService || !_levelUpService->IsOptedIn()) {
+    return;
+  }
+  RecordLevelUpCurrentLevel(_levelUpService->GetCurrentLevel());
 }
 
 - (void)startListening {
@@ -167,8 +179,7 @@
 
 // Returns the current active browser for the associated scene.
 - (Browser*)currentBrowser {
-  return self.sceneState.browserProviderInterface.currentBrowserProvider
-      .browser;
+  return self.sceneState.browserProviderInterface.currentBrowser;
 }
 
 // Called when the user taps the action button in the completion snackbar.

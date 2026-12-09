@@ -11,8 +11,10 @@
 #include "base/functional/bind.h"
 #include "base/metrics/histogram_functions.h"
 #include "base/strings/strcat.h"
+#include "build/branding_buildflags.h"
 #include "chrome/app/vector_icons/vector_icons.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_panel_controller.h"
+#include "chrome/browser/contextual_tasks/contextual_tasks_utils.h"
 #include "chrome/browser/contextual_tasks/entry_point_eligibility_manager.h"
 #include "chrome/browser/ui/browser_actions.h"
 #include "chrome/browser/ui/browser_element_identifiers.h"
@@ -50,8 +52,10 @@
 #include "ui/compositor/layer_animator.h"
 #include "ui/compositor/layer_owner.h"
 #include "ui/gfx/canvas.h"
+#include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/skia_conversions.h"
 #include "ui/gfx/image/image_skia.h"
+#include "ui/gfx/image/image_skia_operations.h"
 #include "ui/gfx/scoped_canvas.h"
 #include "ui/gfx/skia_paint_util.h"
 #include "ui/gfx/vector_icon_types.h"
@@ -72,7 +76,6 @@ const int kCircleShadowInset = 0;
 // is 34.
 const int kPillShapeShadowInset = 1;
 
-const int kGLogoCircularShapeIconSize = 16;
 const int kGLogoPillShapeIconSize = 15;
 
 // The flat edge's top corner radius is needed to avoid the toolbar upper
@@ -233,6 +236,10 @@ ContextualTasksButton::ContextualTasksButton(
   SetVisible(false);
   SetProperty(views::kElementIdentifierKey,
               kContextualTasksEphemeralToolbarButtonElementId);
+  // The "side panel open" highlight is the ink drop's ACTIVATED state. Keep it
+  // when the context menu opens; otherwise Button::ShowContextMenu() hides the
+  // ink drop and the highlight is lost for as long as the panel stays open.
+  SetHideInkDropWhenShowingContextMenu(false);
   status_indicator_ =
       PinnedToolbarButtonStatusIndicator::Install(image_container_view());
   status_indicator_->SetColorId(kColorToolbarActionItemEngaged,
@@ -372,6 +379,13 @@ void ContextualTasksButton::OnShouldUpdatePosition() {
                         : omnibox::kSearchSparkOldIcon);
     } else if (contextual_tasks::ShouldUseSuperGIconForPinButtons()) {
       SetImageModel(views::Button::STATE_NORMAL, GetButtonImage());
+    } else if (contextual_tasks::ShouldUseGraySuperGIconForPinButtons()) {
+#if BUILDFLAG(GOOGLE_CHROME_BRANDING)
+      SetVectorIcon(vector_icons::kGoogleGLogoMonochromeIcon);
+#else
+      SetVectorIcon(features::IsRoundedIconsEnabled() ? kChromeProductIcon
+                                                      : kBrowserLogoOldIcon);
+#endif
     } else {
       const gfx::VectorIcon& contextual_tasks_icon =
           contextual_tasks::IsContextualTasksSidePanelRightAligned(
@@ -385,10 +399,28 @@ void ContextualTasksButton::OnShouldUpdatePosition() {
 
 bool ContextualTasksButton::ShouldShowMenu() {
   UpdateContextMenu();
-  return ToolbarButton::ShouldShowMenu();
+  return menu_model() && menu_model()->GetItemCount() > 0 &&
+         ToolbarButton::ShouldShowMenu();
+}
+
+void ContextualTasksButton::ShowContextMenu(
+    const gfx::Point& p,
+    ui::mojom::MenuSourceType source_type) {
+  // With nothing to show (e.g. the side panel is open and the user is not
+  // pinning eligible), a right-click must be a no-op. Bail out before
+  // Button::ShowContextMenu() resets the button state and ink drop.
+  if (!ShouldShowMenu()) {
+    return;
+  }
+  ToolbarButton::ShowContextMenu(p, source_type);
 }
 
 void ContextualTasksButton::UpdateColorsAndInsets() {
+  if (contextual_tasks::IsContextualTasksPinningV2Enabled()) {
+    SetDefaultBackgroundColorId(ShouldShowCircleHighlight()
+                                    ? kColorAvatarButtonHighlightDefault
+                                    : kChromeColorsStart);
+  }
   ToolbarButton::UpdateColorsAndInsets();
 
   if (contextual_tasks::kShowEntryPoint.Get() !=
@@ -463,7 +495,9 @@ void ContextualTasksButton::UpdateIcon() {
                                     ? icons->touch_icon
                                     : icons->icon;
   if (contextual_tasks::
-          IsContextualTasksPinnedButtonActiveIndicatorEnabled()) {
+          IsContextualTasksPinnedButtonActiveIndicatorEnabled() &&
+      !contextual_tasks::
+          IsContextualTasksPinnedButtonActiveIndicatorCircleHighlightEnabled()) {
     const SkColor engaged_color =
         GetColorProvider()->GetColor(kColorToolbarActionItemEngaged);
     UpdateIconsWithColors(icon, engaged_color, engaged_color, engaged_color,
@@ -471,6 +505,32 @@ void ContextualTasksButton::UpdateIcon() {
   } else {
     ToolbarButton::UpdateIcon();
   }
+}
+
+int ContextualTasksButton::GetIconSize() const {
+  if (contextual_tasks::ShouldUseSparkIconForPinButtons()) {
+    return ToolbarButton::GetIconSize();
+  }
+  const std::optional<VectorIcons>& icons = GetVectorIcons();
+  if (icons.has_value()) {
+#if BUILDFLAG(GOOGLE_CHROME_BRANDING)
+    if (&icons->icon == &vector_icons::kGoogleGLogoIcon ||
+        &icons->icon == &vector_icons::kGoogleGLogoMonochromeIcon) {
+      return ToolbarButton::GetIconSize() - 2;
+    }
+#else
+    if (&icons->icon == &vector_icons::kGoogleColorIcon) {
+      return ToolbarButton::GetIconSize() - 2;
+    }
+#endif
+  }
+  if (contextual_tasks::ShouldUseSuperGIconForPinButtons() ||
+      contextual_tasks::ShouldUseGraySuperGIconForPinButtons() ||
+      contextual_tasks::kShowEntryPoint.Get() ==
+          contextual_tasks::EntryPointOption::kToolbarEphemeralBranded) {
+    return ToolbarButton::GetIconSize() - 2;
+  }
+  return ToolbarButton::GetIconSize();
 }
 
 void ContextualTasksButton::OnViewLayerBoundsSet(views::View* observed_view) {
@@ -534,6 +594,11 @@ ui::Layer* ContextualTasksButton::GetDropShadowLayerForTesting() const {
 }
 
 void ContextualTasksButton::MaybeUpdateVisibility() {
+  if (contextual_tasks::IsContextualTasksEphemeralPinButtonRefactorEnabled()) {
+    SetVisible(false);
+    return;
+  }
+
   if (contextual_tasks::kShowEntryPoint.Get() !=
       contextual_tasks::EntryPointOption::kToolbarEphemeralBranded) {
     return;
@@ -545,6 +610,19 @@ void ContextualTasksButton::MaybeUpdateVisibility() {
 
   const bool was_visible = GetVisible();
   const bool will_be_visible = controller->ShouldShowEphemeralButton();
+  const bool is_panel_open = controller->IsPanelOpen();
+  const bool was_active_panel_open = was_visible && was_panel_open_;
+  const bool will_be_active_panel_open = will_be_visible && is_panel_open;
+  const bool was_active_panel_collapsed = was_visible && !was_panel_open_;
+  const bool will_be_active_panel_collapsed = will_be_visible && !is_panel_open;
+
+  if (!was_active_panel_open && will_be_active_panel_open) {
+    shown_time_ticks_ = base::TimeTicks();
+    contextual_tasks::RecordEphemeralButtonShown(/*is_panel_open=*/true);
+  } else if (!was_active_panel_collapsed && will_be_active_panel_collapsed) {
+    shown_time_ticks_ = base::TimeTicks::Now();
+    contextual_tasks::RecordEphemeralButtonShown(/*is_panel_open=*/false);
+  }
 
   if (!was_visible && will_be_visible) {
     if (layer()) {
@@ -553,8 +631,6 @@ void ContextualTasksButton::MaybeUpdateVisibility() {
     ClearDropShadow();
     SetVisible(true);
     AnimateShow();
-    shown_time_ticks_ = base::TimeTicks::Now();
-    contextual_tasks::RecordEphemeralButtonShown();
   } else {
     if (!will_be_visible) {
       anchor_highlight_.reset();
@@ -589,17 +665,16 @@ void ContextualTasksButton::MaybeUpdateVisibility() {
         }
       }
     } else {
-      if (!drop_shadow_painted_layer_) {
-        UpdateDropShadow();
-      }
+      UpdateDropShadow();
       MaybeToggleFeaturePromo();
     }
     SetVisible(will_be_visible);
   }
-  was_panel_open_ = controller->IsPanelOpen();
+  was_panel_open_ = is_panel_open;
   UpdateStatusIndicator();
   UpdateHighlight();
   UpdateTooltipText();
+  UpdateContextMenu();
 }
 
 void ContextualTasksButton::UpdateHighlight() {
@@ -607,15 +682,7 @@ void ContextualTasksButton::UpdateHighlight() {
     anchor_highlight_.reset();
     return;
   }
-  ContextualTasksEphemeralButtonController* const ephemeral_controller =
-      ContextualTasksEphemeralButtonController::From(browser_window_interface_);
-  auto* const panel_controller =
-      contextual_tasks::ContextualTasksPanelController::From(
-          browser_window_interface_);
-  const bool should_highlight =
-      GetVisible() && ephemeral_controller &&
-      ephemeral_controller->IsPanelOpen() && panel_controller &&
-      panel_controller->IsPanelOpenForContextualTask();
+  const bool should_highlight = GetVisible() && IsPanelOpen();
   if (should_highlight) {
     if (!anchor_highlight_.has_value()) {
       anchor_highlight_ = AddAnchorHighlight();
@@ -623,29 +690,24 @@ void ContextualTasksButton::UpdateHighlight() {
   } else {
     anchor_highlight_.reset();
   }
+  UpdateColorsAndInsets();
 }
 
 void ContextualTasksButton::UpdateTooltipText() {
-  ContextualTasksEphemeralButtonController* const ephemeral_controller =
-      ContextualTasksEphemeralButtonController::From(browser_window_interface_);
-  auto* const panel_controller =
-      contextual_tasks::ContextualTasksPanelController::From(
-          browser_window_interface_);
-  const bool is_panel_open =
-      ephemeral_controller ? (ephemeral_controller->IsPanelOpen() &&
-                              panel_controller &&
-                              panel_controller->IsPanelOpenForContextualTask())
-                           : (panel_controller &&
-                              panel_controller->IsPanelOpenForContextualTask());
+  const bool is_panel_open = IsPanelOpen();
 
   int tooltip_id = IDS_CONTEXTUAL_TASKS_ENTRY_POINT_TOOLTIP;
   if (contextual_tasks::kShowEntryPoint.Get() ==
-      contextual_tasks::EntryPointOption::kToolbarEphemeralBranded) {
+          contextual_tasks::EntryPointOption::kToolbarEphemeralBranded ||
+      contextual_tasks::IsContextualTasksPinningV2Enabled() ||
+      base::FeatureList::IsEnabled(
+          contextual_tasks::kContextualTasksPinningStringVariants)) {
     tooltip_id = is_panel_open
                      ? IDS_CONTEXTUAL_TASKS_EPHEMERAL_BUTTON_CLOSE_TOOL_TIP
                      : IDS_CONTEXTUAL_TASKS_SIDE_PANEL_REOPEN_TOOL_TIP;
   }
-  const std::u16string button_tooltip = l10n_util::GetStringUTF16(tooltip_id);
+  const std::u16string button_tooltip = l10n_util::GetStringUTF16(
+      contextual_tasks::GetContextualTasksPinningStringId(tooltip_id));
   GetViewAccessibility().SetName(button_tooltip);
   SetTooltipText(button_tooltip);
 }
@@ -728,9 +790,12 @@ void ContextualTasksButton::UpdateDropShadow(bool force_paint,
 
   ClearDropShadow();
 
+  const ChromeColorIds bg_color_id =
+      ShouldShowCircleHighlight() ? kColorAvatarButtonHighlightDefault
+                                  : kColorToolbar;
   auto contextual_tasks_button_background_painter =
       std::make_unique<ContextualTasksButtonBackgroundPainter>(
-          color_provider->GetColor(kColorToolbar),
+          color_provider->GetColor(bg_color_id),
           color_provider->GetColor(kColorToolbarContextualTasksButtonShadow),
           GetShape());
 
@@ -761,6 +826,8 @@ void ContextualTasksButton::UpdateStatusIndicator() {
   }
   if (contextual_tasks::
           IsContextualTasksPinnedButtonActiveIndicatorEnabled() &&
+      !contextual_tasks::
+          IsContextualTasksPinnedButtonActiveIndicatorCircleHighlightEnabled() &&
       GetVisible()) {
     status_indicator_->Show();
   } else {
@@ -801,9 +868,36 @@ void ContextualTasksButton::ClearDropShadow() {
   }
 }
 
+bool ContextualTasksButton::IsPanelOpen() const {
+  ContextualTasksEphemeralButtonController* const ephemeral_controller =
+      ContextualTasksEphemeralButtonController::From(browser_window_interface_);
+  auto* const panel_controller =
+      contextual_tasks::ContextualTasksPanelController::From(
+          browser_window_interface_);
+  return ephemeral_controller
+             ? (ephemeral_controller->IsPanelOpen() && panel_controller &&
+                panel_controller->IsPanelOpenForContextualTask())
+             : (panel_controller &&
+                panel_controller->IsPanelOpenForContextualTask());
+}
+
+bool ContextualTasksButton::ShouldShowCircleHighlight() const {
+  if (!contextual_tasks::
+          IsContextualTasksPinnedButtonActiveIndicatorCircleHighlightEnabled() ||
+      IsPanelOpen()) {
+    return false;
+  }
+  ContextualTasksEphemeralButtonController* const ephemeral_controller =
+      ContextualTasksEphemeralButtonController::From(browser_window_interface_);
+  return ephemeral_controller &&
+         ephemeral_controller->IsActiveTabAssociatedToTask();
+}
+
 ui::ImageModel ContextualTasksButton::GetButtonImage() {
   const bool use_active_indicator =
-      contextual_tasks::IsContextualTasksPinnedButtonActiveIndicatorEnabled();
+      contextual_tasks::IsContextualTasksPinnedButtonActiveIndicatorEnabled() &&
+      !contextual_tasks::
+          IsContextualTasksPinnedButtonActiveIndicatorCircleHighlightEnabled();
   const ui::ColorId icon_color_id =
       use_active_indicator ? ui::ColorId{kColorToolbarActionItemEngaged}
                            : ui::ColorId{ui::kColorIcon};
@@ -815,13 +909,32 @@ ui::ImageModel ContextualTasksButton::GetButtonImage() {
         GetShape() == EphemeralButtonShape::kCircle ? GetIconSize()
                                                     : kGLogoPillShapeIconSize);
   }
+  if (contextual_tasks::ShouldUseGraySuperGIconForPinButtons()) {
+    const gfx::VectorIcon& gray_super_g_icon =
+#if BUILDFLAG(GOOGLE_CHROME_BRANDING)
+        vector_icons::kGoogleGLogoMonochromeIcon;
+#else
+        features::IsRoundedIconsEnabled() ? kChromeProductIcon
+                                          : kBrowserLogoOldIcon;
+#endif
+    return ui::ImageModel::FromVectorIcon(
+        gray_super_g_icon, icon_color_id,
+        GetShape() == EphemeralButtonShape::kCircle ? GetIconSize()
+                                                    : kGLogoPillShapeIconSize);
+  }
 #if BUILDFLAG(GOOGLE_CHROME_BRANDING)
   if (contextual_tasks::ShouldUseSuperGIconForPinButtons() ||
       contextual_tasks::kShowEntryPoint.Get() ==
           contextual_tasks::EntryPointOption::kToolbarEphemeralBranded) {
+    const int icon_size = GetShape() == EphemeralButtonShape::kCircle
+                              ? GetIconSize()
+                              : kGLogoPillShapeIconSize;
     return ui::ImageModel::FromImageSkia(
-        *ui::ResourceBundle::GetSharedInstance().GetImageSkiaNamed(
-            IDR_GOOGLE_G_GRADIENT_16_ALT));
+        gfx::ImageSkiaOperations::CreateResizedImage(
+            *ui::ResourceBundle::GetSharedInstance().GetImageSkiaNamed(
+                IDR_GOOGLE_G_GRADIENT_20),
+            skia::ImageOperations::RESIZE_BEST,
+            gfx::Size(icon_size, icon_size)));
   }
 #endif
   const gfx::VectorIcon& contextual_tasks_icon =
@@ -833,7 +946,7 @@ ui::ImageModel ContextualTasksButton::GetButtonImage() {
 #endif
   return ui::ImageModel::FromVectorIcon(
       contextual_tasks_icon, icon_color_id,
-      GetShape() == EphemeralButtonShape::kCircle ? kGLogoCircularShapeIconSize
+      GetShape() == EphemeralButtonShape::kCircle ? GetIconSize()
                                                   : kGLogoPillShapeIconSize);
 }
 

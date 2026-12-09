@@ -72,7 +72,7 @@
 }
 
 #aimIcon {
-  -webkit-mask-image: url(//resources/cr_components/searchbox/icons/search_spark_old.svg);
+  -webkit-mask-image: url(chrome://resources/cr_components/searchbox/icons/search_spark_old.svg);
   -webkit-mask-position: center;
   -webkit-mask-repeat: no-repeat;
   -webkit-mask-size: cover;
@@ -121,17 +121,6 @@
   user-select: none;
   white-space: break-spaces;
   word-break: break-word;
-}
-
-:host([entrypoint-name='ContextualTasks']) #textContainer {
-  padding-inline-end: var(--text-input-inline-end-spacing, 0);
-}
-
-:host([entrypoint-name='ContextualTasks']) #input,
-:host([entrypoint-name='ContextualTasks']) #mirror,
-:host([entrypoint-name='ContextualTasks']) #smartCompose {
-  padding-block: 12px;
-  padding-inline: 0;
 }
 
 :host-context(:not([searchbox-next-enabled])) #input {
@@ -352,7 +341,7 @@
   }
 
   #cancelIcon:hover:not([disabled])::after {
-    -webkit-mask-image: url(//resources/images/icon_clear_old.svg);
+    -webkit-mask-image: url(chrome://resources/images/icon_clear_old.svg);
     -webkit-mask-position: center;
     -webkit-mask-repeat: no-repeat;
     -webkit-mask-size: 20px;
@@ -364,7 +353,7 @@
 
   :host-context([webui-rounded-icons])
       #cancelIcon:hover:not([disabled])::after {
-    -webkit-mask-image: url(//resources/images/icon_clear.svg);
+    -webkit-mask-image: url(chrome://resources/images/icon_clear.svg);
   }
 }
 
@@ -395,7 +384,7 @@
 
 :host-context([webui-rounded-icons]) {
   #aimIcon {
-    -webkit-mask-image: url(//resources/cr_components/searchbox/icons/search_spark.svg);
+    -webkit-mask-image: url(chrome://resources/cr_components/searchbox/icons/search_spark.svg);
   }
 }
 

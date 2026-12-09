@@ -6,10 +6,11 @@ package org.chromium.chrome.browser.omnibox;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 import android.graphics.Color;
 import android.view.View;
@@ -41,17 +42,17 @@ import org.chromium.components.omnibox.OmniboxFeatureList;
 /** Unit tests for {@link LocationBarFocusScrimHandler}. */
 @RunWith(BaseRobolectricTestRunner.class)
 public class LocationBarFocusScrimHandlerUnitTest {
-    private static final int HEIGHT_FROM_BOTTOM_TOOLBAR_TO_BOTTOM = 184;
+    private static final int BOTTOM_CHIN_HEIGHT = 37;
 
     @Rule
     public final MockitoRule mMockitoRule = MockitoJUnit.rule().strictness(Strictness.STRICT_STUBS);
 
     @Mock private Runnable mClickDelegate;
-    @Mock private LocationBarDataProvider mLocationBarDataProvider;
     @Mock private ScrimManager mScrimManager;
     @Mock private BottomControlsStacker mBottomControlsStacker;
 
     private final View mScrimTarget = new View(ContextUtils.getApplicationContext());
+    private OmniboxResourceProvider mResourceProvider;
     LocationBarFocusScrimHandler mScrimHandler;
 
     private final SettableNonNullObservableSupplier<Integer> mTabStripHeightSupplier =
@@ -59,12 +60,21 @@ public class LocationBarFocusScrimHandlerUnitTest {
 
     @Before
     public void setUp() {
+        lenient()
+                .doReturn(BOTTOM_CHIN_HEIGHT)
+                .when(mBottomControlsStacker)
+                .getHeightFromLayerToBottom(LayerType.BOTTOM_CHIN);
+
+        mResourceProvider =
+                new OmniboxResourceProvider(
+                        ContextUtils.getApplicationContext(), BrandedColorScheme.APP_DEFAULT);
+
         mScrimHandler =
                 new LocationBarFocusScrimHandler(
                         mScrimManager,
                         (visible) -> {},
                         ContextUtils.getApplicationContext(),
-                        mLocationBarDataProvider,
+                        mResourceProvider,
                         mClickDelegate,
                         mScrimTarget,
                         mTabStripHeightSupplier,
@@ -108,28 +118,11 @@ public class LocationBarFocusScrimHandlerUnitTest {
     }
 
     @Test
-    public void testUpdateScrimVisualState_bottomToolbar_stopsAtToolbarTop() {
-        when(mBottomControlsStacker.isLayerVisible(LayerType.BOTTOM_TOOLBAR)).thenReturn(true);
-        when(mBottomControlsStacker.getHeightFromLayerToBottom(LayerType.BOTTOM_TOOLBAR))
-                .thenReturn(HEIGHT_FROM_BOTTOM_TOOLBAR_TO_BOTTOM);
-
+    public void testUpdateScrimVisualState_setsBottomMargin() {
         mScrimHandler.updateScrimVisualState();
         assertEquals(
-                HEIGHT_FROM_BOTTOM_TOOLBAR_TO_BOTTOM,
+                BOTTOM_CHIN_HEIGHT,
                 mScrimHandler.getScrimModelForTesting().get(ScrimProperties.BOTTOM_MARGIN));
-    }
-
-    @Test
-    public void testUpdateScrimVisualState_topToolbar_clearsBottomMargin() {
-        when(mBottomControlsStacker.isLayerVisible(LayerType.BOTTOM_TOOLBAR))
-                .thenReturn(true, false);
-        when(mBottomControlsStacker.getHeightFromLayerToBottom(LayerType.BOTTOM_TOOLBAR))
-                .thenReturn(HEIGHT_FROM_BOTTOM_TOOLBAR_TO_BOTTOM);
-        mScrimHandler.updateScrimVisualState();
-
-        // Toolbar moved to the top; the scrim should no longer be cropped.
-        mScrimHandler.updateScrimVisualState();
-        assertEquals(0, mScrimHandler.getScrimModelForTesting().get(ScrimProperties.BOTTOM_MARGIN));
     }
 
     @Test
@@ -153,10 +146,7 @@ public class LocationBarFocusScrimHandlerUnitTest {
                         .getScrimModelForTesting()
                         .get(ScrimProperties.BACKGROUND_COLOR)
                         .intValue();
-        assertEquals(
-                OmniboxResourceProvider.getSuggestionsDropdownBackgroundColor(
-                        ContextUtils.getApplicationContext(), BrandedColorScheme.APP_DEFAULT),
-                color);
+        assertEquals(mResourceProvider.getSuggestionsDropdownBackgroundColor(), color);
         assertEquals(255, Color.alpha(color));
 
         mScrimHandler.setUseOpaqueScrim(false);
@@ -166,6 +156,13 @@ public class LocationBarFocusScrimHandlerUnitTest {
                         mScrimHandler
                                 .getScrimModelForTesting()
                                 .get(ScrimProperties.BACKGROUND_COLOR));
+    }
+
+    @Test
+    public void testUpdateScrimVisualState_incognitoPhone_usesDefaultScrim() {
+        mResourceProvider.setBrandedColorScheme(BrandedColorScheme.INCOGNITO);
+        mScrimHandler.updateScrimVisualState();
+        assertNull(mScrimHandler.getScrimModelForTesting().get(ScrimProperties.BACKGROUND_COLOR));
     }
 
     @Test

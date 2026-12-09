@@ -81,9 +81,10 @@ if (!is_android) {
     deps = [
       "//base",
       "//chrome/browser",
-      "//chrome/browser/ui/tabs:tabs_public",
+      "//chrome/browser/ui/omnibox",
       "//chrome/browser/ui/views/omnibox",
-      "//chrome/test:test_support_ui",
+      "//chrome/test/base:in_process_browser_test",
+      "//chrome/test/base:ui_test_utils",
       "//components/site_engagement/content",
       "//components/tabs:public",
       "//components/webapps/common",

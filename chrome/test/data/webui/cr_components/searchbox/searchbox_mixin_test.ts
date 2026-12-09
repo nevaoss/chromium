@@ -2,10 +2,10 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-import 'chrome://new-tab-page/strings.m.js';
 import 'chrome://resources/cr_components/searchbox/searchbox_compose_button.js';
 import 'chrome://resources/cr_components/searchbox/searchbox_dropdown.js';
 import 'chrome://resources/cr_components/searchbox/searchbox_input.js';
+import 'chrome://webui-test/strings.m.js';
 
 import {KeywordModeEntryMethod} from 'chrome://resources/cr_components/searchbox/keyword_mode_manager.js';
 import {createAutocompleteMatch, createAutocompleteResultForTesting, createMatchKeywordModelForTesting, createSearchMatchForTesting, SearchboxBrowserProxy} from 'chrome://resources/cr_components/searchbox/searchbox_browser_proxy.js';
@@ -144,7 +144,7 @@ function simulateUserTextInput(
 /**
  * Types 'https://local' and responds with deletable matches, the first of which
  * is the default match, like in the interactive
- * `WebUILocationBarInteractiveUiTest.NavigateSuggestionsTab` test.
+ * `WebUILocationBarEagerPopupInteractiveUiTest.NavigateSuggestionsTab` test.
  */
 async function showDeletableMatches(element: TestSearchboxMixinElement):
     Promise<AutocompleteMatch[]> {
@@ -1438,6 +1438,17 @@ suite('SearchboxMixinTest', () => {
     assertEquals(args.input, mockInput.inputElement.value);
     assertTrue(args.preventInlineAutocomplete);
     assertEquals(1, testProxy.handler.getCallCount('queryAutocomplete'));
+
+    testProxy.handler.reset();
+
+    // Committing the composition queries it again, like typed text.
+    mockInput.inputElement.dispatchEvent(
+        new CompositionEvent('compositionend', {data: '간'}));
+
+    args = await testProxy.handler.whenCalled('queryAutocomplete');
+    assertEquals(args.input, mockInput.inputElement.value);
+    assertFalse(args.preventInlineAutocomplete);
+    assertEquals(1, testProxy.handler.getCallCount('queryAutocomplete'));
   });
 
   test('match calculator answer type', async () => {
@@ -1891,6 +1902,63 @@ suite('SearchboxMixinTest', () => {
 
     assertTrue(element.inputKeywordModel !== null);
     assertEquals(KeywordType.kInKeyword, element.inputKeywordModel.type);
+  });
+
+  test(
+      'space composed by an IME enters keyword mode once committed',
+      async () => {
+        const mockInput = element.getInputElement();
+        const keyword = 'google.com';
+        await simulateUserTextInput(mockInput, keyword);
+        element.onAutocompleteResultChanged(createAutocompleteResultForTesting({
+          queryId: element.activeQueryId,
+          input: keyword,
+          matches: [createSearchMatchForTesting({
+            allowedToBeDefaultMatch: true,
+            keywordModel: createMatchKeywordModelForTesting({
+              type: KeywordType.kChip,
+              keyword,
+              chipHint: 'Search Google',
+            }),
+          })],
+        }));
+        await microtasksFinished();
+
+        // Composing a full-width space doesn't enter keyword mode, which would
+        // replace the text under the IME.
+        mockInput.inputElement.value = keyword + '\u3000';
+        mockInput.inputElement.dispatchEvent(new InputEvent('input', {
+          inputType: 'insertCompositionText',
+          data: '\u3000',
+          isComposing: true,
+        }));
+        await microtasksFinished();
+        assertFalse(element.keywordModeManager.isInKeywordMode);
+        assertEquals(keyword + '\u3000', mockInput.inputElement.value);
+
+        // Committing it does.
+        mockInput.inputElement.dispatchEvent(
+            new CompositionEvent('compositionend', {data: '\u3000'}));
+        await microtasksFinished();
+        assertTrue(element.keywordModeManager.isInKeywordMode);
+        assertEquals(keyword, element.keywordModeManager.activeKeyword);
+        assertEquals('', mockInput.inputElement.value);
+      });
+
+  test('input text appears on page call from browser', async () => {
+    const input = element.getInputElement();
+    assertEquals(input.inputElement.value, '');
+
+    let textUpdatedEventCount = 0;
+    input.addEventListener('searchbox-input-text-updated', () => {
+      textUpdatedEventCount++;
+    });
+
+    testProxy.callbackRouterRemote.setInputText('Hello');
+    await microtasksFinished();
+
+    assertEquals(input.inputElement.value, 'Hello');
+    assertEquals(0, textUpdatedEventCount);
   });
 
   test('question mark keyword entry', async () => {
@@ -3938,6 +4006,59 @@ suite('SearchboxMixinVirtualFocusTest', () => {
         assertEquals('youtube.com', mockInput.inputElement.value);
         // Leaving keyword mode doesn't activate a keyword.
         assertEquals(1, testProxy.handler.getCallCount('activateKeyword'));
+      });
+
+  test(
+      'Enter on keyword chip opens the selection only with text after keyword',
+      async () => {
+        loadTimeData.overrideValues({realboxVirtualFocusNavigation: true});
+        element.virtualFocusEnabledOverride = true;
+
+        const mockInput = element.getInputElement();
+        await simulateUserTextInput(mockInput, 'youtube.com cats');
+
+        const defaultMatch = createSearchMatchForTesting({
+          fillIntoEdit: 'youtube.com cats',
+          allowedToBeDefaultMatch: true,
+          keywordModel: createMatchKeywordModelForTesting({
+            type: KeywordType.kChip,
+            keyword: 'youtube.com',
+            chipHint: 'Search YouTube',
+          }),
+        });
+
+        element.onAutocompleteResultChanged(createAutocompleteResultForTesting({
+          queryId: element.activeQueryId,
+          input: 'youtube.com cats',
+          matches: [defaultMatch],
+        }));
+        await microtasksFinished();
+
+        // Tab selects the keyword chip, leaving the text after the keyword.
+        mockInput.inputElement.dispatchEvent(createKeyboardEvent('Tab'));
+        await microtasksFinished();
+        assertEquals(SelectionLineState.kKeywordMode, element.selection.state);
+        assertEquals('cats', mockInput.inputElement.value);
+
+        // Enter asks the browser to open the keyword chip selection, which
+        // searches the keyword for the text.
+        mockInput.inputElement.dispatchEvent(createKeyboardEvent('Enter'));
+        await microtasksFinished();
+        assertEquals(1, testProxy.handler.getCallCount('openPopupSelection'));
+        const args = testProxy.handler.getArgs('openPopupSelection')[0];
+        assertDeepEquals(
+            {line: 0, state: SelectionLineState.kKeywordMode, actionIndex: 0},
+            args.selection);
+        assertEquals(
+            0, testProxy.handler.getCallCount('openAutocompleteMatch'));
+
+        // Without text after the keyword, Enter does nothing.
+        mockInput.inputElement.value = '';
+        mockInput.inputElement.dispatchEvent(createKeyboardEvent('Enter'));
+        await microtasksFinished();
+        assertEquals(1, testProxy.handler.getCallCount('openPopupSelection'));
+        assertEquals(
+            0, testProxy.handler.getCallCount('openAutocompleteMatch'));
       });
 
   test('dynamic keyword space triggering pref change', async () => {

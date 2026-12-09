@@ -17,6 +17,7 @@
 #include "base/strings/utf_string_conversions.h"
 #include "base/test/bind.h"
 #include "base/test/gtest_util.h"
+#include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/test/test_future.h"
 #include "base/time/time.h"
@@ -86,6 +87,7 @@
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "third_party/blink/public/common/chrome_debug_urls.h"
+#include "third_party/blink/public/common/features.h"
 #include "third_party/blink/public/common/input/synthetic_web_input_event_builders.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
 #include "third_party/blink/public/common/scheme_registry.h"
@@ -95,7 +97,9 @@
 #include "third_party/blink/public/mojom/mediastream/media_stream.mojom.h"
 #include "third_party/blink/public/mojom/page/page_visibility_state.mojom.h"
 #include "third_party/skia/include/core/SkColor.h"
+#include "ui/base/mojom/window_open_disposition.mojom-shared.h"
 #include "ui/base/ui_base_features.h"
+#include "ui/display/screen.h"
 #include "ui/gfx/font_render_params.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size.h"
@@ -406,6 +410,10 @@ class TestColorProviderSource : public ui::ColorProviderSource {
   // Swaps the light and dark maps.
   void SwapMaps();
 
+  void SetColorMode(ui::ColorProviderKey::ColorMode color_mode) {
+    key_.color_mode = color_mode;
+  }
+
  private:
   ui::ColorProvider provider_;
   ui::ColorProviderKey key_;
@@ -455,6 +463,37 @@ class MockNetworkContext : public network::TestNetworkContext {
 };
 
 }  // namespace
+
+namespace {
+
+// Returns an off-the-record BrowserContext as the user BrowserContext of any
+// frame.
+class LearningTestUserContentBrowserClient : public TestContentBrowserClient {
+ public:
+  LearningTestUserContentBrowserClient() {
+    browser_context_.set_is_off_the_record(true);
+  }
+
+  // ContentBrowserClient:
+  BrowserContext* GetUserBrowserContext(WebContents& web_contents) override {
+    return &browser_context_;
+  }
+
+ private:
+  TestBrowserContext browser_context_;
+};
+
+}  // namespace
+
+// Tests that IME learning uses the off-the-record state of the user
+// BrowserContext, instead of that of the WebContents.
+TEST_F(WebContentsImplTest, ShouldDoLearningUsesUserBrowserContext) {
+  EXPECT_TRUE(contents()->ShouldDoLearning());
+
+  LearningTestUserContentBrowserClient browser_client;
+  ScopedContentBrowserClientSetting browser_client_setting(&browser_client);
+  EXPECT_FALSE(contents()->ShouldDoLearning());
+}
 
 TEST_F(WebContentsImplTest, SetMainFrameMimeType) {
   ASSERT_TRUE(controller().IsInitialNavigation());
@@ -2190,7 +2229,7 @@ TEST_F(WebContentsImplTest, CreateNewWindowBlockedBySystem) {
   contents()->SetDelegate(&delegate);
 
   mojom::CreateNewWindowParams params;
-  params.disposition = WindowOpenDisposition::kNewPictureInPicture;
+  params.disposition = ui::mojom::WindowOpenDisposition::kNewPictureInPicture;
 
   FrameTree* result =
       static_cast<WebContentsImpl*>(contents())
@@ -3982,6 +4021,128 @@ TEST_F(WebContentsImplTest, ColorRelatedStateChangesCoalesced) {
   ::testing::Mock::VerifyAndClearExpectations(&mock_page_broadcast);
 }
 
+namespace {
+
+class ColorSchemeTestContentBrowserClient : public TestContentBrowserClient {
+ public:
+  static blink::mojom::PreferredColorScheme GetPreferredColorScheme(
+      WebContents* web_contents) {
+    if (WebContents* outer = web_contents->GetOuterWebContents()) {
+      return outer->GetOrCreateWebPreferences().preferred_color_scheme;
+    }
+    return web_contents->GetColorMode() ==
+                   ui::ColorProviderKey::ColorMode::kDark
+               ? blink::mojom::PreferredColorScheme::kDark
+               : blink::mojom::PreferredColorScheme::kLight;
+  }
+
+  void OverrideWebPreferences(
+      WebContents* web_contents,
+      SiteInstance& main_frame_site,
+      blink::web_pref::WebPreferences* web_prefs) override {
+    web_prefs->preferred_color_scheme = GetPreferredColorScheme(web_contents);
+  }
+
+  bool WebPreferencesNeedUpdateForColorRelatedStateChanges(
+      WebContents& web_contents,
+      const SiteInstance& main_frame_site) const override {
+    return GetPreferredColorScheme(&web_contents) !=
+           web_contents.GetOrCreateWebPreferences().preferred_color_scheme;
+  }
+};
+
+}  // namespace
+
+TEST_F(WebContentsImplTest,
+       InitialColorProviderChangeUpdatesSynchronouslyThenDefers) {
+  ui::NativeTheme::SetPreferredColorSchemeOverride(
+      ui::NativeTheme::PreferredColorScheme::kLight);
+  base::ScopedClosureRunner reset_color_scheme(base::BindOnce(
+      &ui::NativeTheme::SetPreferredColorSchemeOverride, std::nullopt));
+
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitAndEnableFeature(features::kThemeChangeOptimization);
+
+  ColorSchemeTestContentBrowserClient browser_client;
+  ScopedContentBrowserClientSetting setting(&browser_client);
+
+  NavigationSimulator::NavigateAndCommitFromBrowser(
+      contents(), GURL("https://example.com/outer"));
+  TestRenderFrameHost* child_frame = main_test_rfh()->AppendChild("child");
+  EXPECT_EQ(contents()->GetOrCreateWebPreferences().preferred_color_scheme,
+            blink::mojom::PreferredColorScheme::kLight);
+
+  std::unique_ptr<WebContents> inner_contents =
+      WebContentsTester::CreateTestWebContents(browser_context(), nullptr);
+  WebContents* inner_contents_ptr = inner_contents.get();
+  contents()->AttachInnerWebContents(std::move(inner_contents), child_frame,
+                                     /*is_full_page=*/false);
+  EXPECT_EQ(
+      inner_contents_ptr->GetOrCreateWebPreferences().preferred_color_scheme,
+      blink::mojom::PreferredColorScheme::kLight);
+
+  // A `NativeTheme` update while `contents()` is still observing
+  // `DefaultColorProviderSource` must be deferred and must not prevent the
+  // subsequent initial `SetColorProviderSource()` attachment from updating
+  // `WebPreferences` synchronously.
+  ui::NativeTheme::SetPreferredColorSchemeOverride(
+      ui::NativeTheme::PreferredColorScheme::kDark);
+  EXPECT_EQ(contents()->GetOrCreateWebPreferences().preferred_color_scheme,
+            blink::mojom::PreferredColorScheme::kLight);
+  EXPECT_EQ(
+      inner_contents_ptr->GetOrCreateWebPreferences().preferred_color_scheme,
+      blink::mojom::PreferredColorScheme::kLight);
+
+  EXPECT_TRUE(base::test::RunUntil([&]() {
+    return contents()->GetOrCreateWebPreferences().preferred_color_scheme ==
+               blink::mojom::PreferredColorScheme::kDark &&
+           inner_contents_ptr->GetOrCreateWebPreferences()
+                   .preferred_color_scheme ==
+               blink::mojom::PreferredColorScheme::kDark;
+  }));
+
+  // Restore the default `NativeTheme` color scheme.
+  ui::NativeTheme::SetPreferredColorSchemeOverride(
+      ui::NativeTheme::PreferredColorScheme::kLight);
+  EXPECT_TRUE(base::test::RunUntil([&]() {
+    return contents()->GetOrCreateWebPreferences().preferred_color_scheme ==
+               blink::mojom::PreferredColorScheme::kLight &&
+           inner_contents_ptr->GetOrCreateWebPreferences()
+                   .preferred_color_scheme ==
+               blink::mojom::PreferredColorScheme::kLight;
+  }));
+
+  // Initial attachment to a `ColorProviderSource` must synchronously update
+  // `WebPreferences` on both the outer and attached inner `WebContents` without
+  // waiting for a posted task.
+  TestColorProviderSource color_provider_source;
+  color_provider_source.SetColorMode(ui::ColorProviderKey::ColorMode::kDark);
+  contents()->SetColorProviderSource(&color_provider_source);
+  EXPECT_EQ(contents()->GetOrCreateWebPreferences().preferred_color_scheme,
+            blink::mojom::PreferredColorScheme::kDark);
+  EXPECT_EQ(
+      inner_contents_ptr->GetOrCreateWebPreferences().preferred_color_scheme,
+      blink::mojom::PreferredColorScheme::kDark);
+
+  // Subsequent color provider notifications are deferred until the scheduled
+  // task runs.
+  color_provider_source.SetColorMode(ui::ColorProviderKey::ColorMode::kLight);
+  color_provider_source.NotifyColorProviderChanged();
+  EXPECT_EQ(contents()->GetOrCreateWebPreferences().preferred_color_scheme,
+            blink::mojom::PreferredColorScheme::kDark);
+  EXPECT_EQ(
+      inner_contents_ptr->GetOrCreateWebPreferences().preferred_color_scheme,
+      blink::mojom::PreferredColorScheme::kDark);
+
+  EXPECT_TRUE(base::test::RunUntil([&]() {
+    return contents()->GetOrCreateWebPreferences().preferred_color_scheme ==
+               blink::mojom::PreferredColorScheme::kLight &&
+           inner_contents_ptr->GetOrCreateWebPreferences()
+                   .preferred_color_scheme ==
+               blink::mojom::PreferredColorScheme::kLight;
+  }));
+}
+
 // Regression test: a re-entrant OnColorProviderChanged() during teardown must
 // not re-attach to the default source and recurse into
 // HandleColorRelatedStateChanges(), which would dereference the partially-freed
@@ -4444,6 +4605,17 @@ TEST_F(WebContentsImplTest, ConstrainPopupBounds) {
   EXPECT_EQ(contents()->ConstrainPopupBounds(above_line_of_death),
             gfx::Rect(100, kLineOfDeath, 200, 100));
 
+  // If moving the popup down to the line of death would push its bottom past
+  // the display's work area, its height is reduced to fit within the work area.
+  const gfx::Rect work_area =
+      display::Screen::Get()->GetPrimaryDisplay().work_area();
+  ASSERT_GT(work_area.bottom(), kLineOfDeath);
+  const int kTallHeight = work_area.bottom() - 50;
+  gfx::Rect tall_popup_above_line_of_death(100, 50, 200, kTallHeight);
+  EXPECT_EQ(
+      contents()->ConstrainPopupBounds(tall_popup_above_line_of_death),
+      gfx::Rect(100, kLineOfDeath, 200, work_area.bottom() - kLineOfDeath));
+
   // A popup whose top is exactly at the line of death is unchanged.
   gfx::Rect at_line_of_death(100, kLineOfDeath, 200, 100);
   EXPECT_EQ(contents()->ConstrainPopupBounds(at_line_of_death),
@@ -4463,7 +4635,8 @@ TEST_F(WebContentsImplTest, ConstrainPopupBounds) {
   // When the feature is disabled, popups above the line of death are not
   // clamped.
   base::test::ScopedFeatureList feature_list;
-  feature_list.InitAndDisableFeature(features::kLimitPopupWidgetHostPosition);
+  feature_list.InitAndDisableFeature(
+      blink::features::kLimitPopupWidgetHostPosition);
   EXPECT_EQ(contents()->ConstrainPopupBounds(above_line_of_death),
             above_line_of_death);
 }

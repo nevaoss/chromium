@@ -22,7 +22,7 @@ import type {BigBuffer} from '//resources/mojo/mojo/public/mojom/base/big_buffer
 import type {UnguessableToken} from '//resources/mojo/mojo/public/mojom/base/unguessable_token.mojom-webui.js';
 import type {Url} from '//resources/mojo/url/mojom/url.mojom-webui.js';
 
-import {ComposeboxFile, ComposeboxFileValidationError, ComposeboxInputModel, ContextType, ContextualSearchInputStateDeletionType, FILE_VALIDATION_ERRORS_MAP, getLoadTimeBoolean, isContextUploadStatusTerminal, isValidTabId, ProcessFilesError, recordBoolean, recordContextAdditionMethod, recordContextualElementClickedMetric, recordEnumerationValue, recordInputTypeShown, recordModelModeSelection, recordModelModeShown, recordRichImageSuggestClicked, recordSingleTabMenuItemAction, recordToolModeSelection, recordToolModeShown, recordUserAction, SingleTabMenuItemAction, SingleTabType, SubmitButtonIconType, TabSuggestionsState, VoiceSearchAction} from './common.js';
+import {ComposeboxFile, ComposeboxFileValidationError, ComposeboxInputModel, ContextType, ContextualSearchInputStateDeletionType, FILE_VALIDATION_ERRORS_MAP, getFileMimeType, getLoadTimeBoolean, isContextUploadStatusTerminal, isValidTabId, ProcessFilesError, recordBoolean, recordContextAdditionMethod, recordContextualElementClickedMetric, recordEnumerationValue, recordInputTypeShown, recordModelModeSelection, recordModelModeShown, recordRichImageSuggestClicked, recordSingleTabMenuItemAction, recordToolModeSelection, recordToolModeShown, recordUserAction, SingleTabMenuItemAction, SingleTabType, SubmitButtonIconType, TabSuggestionsState, VoiceSearchAction} from './common.js';
 import type {BrowserFileUpload, ComposeboxFuseboxActionRequest, ComposeboxState, ContextualUpload, DriveUpload, TabUpload} from './common.js';
 import type {PageHandlerRemote} from './composebox.mojom-webui.js';
 import {AimButtonMode} from './composebox_aim_button.js';
@@ -183,6 +183,7 @@ export const ComposeboxEmbedderMixin =
             tabSuggestionsState: {type: Number},
             aimThreadRestoredTabs: {type: Array},
             tabDeselectionEnabled: {type: Boolean},
+            tabStateUnificationEnabled: {type: Boolean},
             transcript: {type: String},
             hasVoiceSearchError: {type: Boolean},
             voiceSearchCoherenceEnabled: {type: Boolean},
@@ -193,6 +194,10 @@ export const ComposeboxEmbedderMixin =
               type: Boolean,
             },
             energyEffectAnimationEnabled: {
+              reflect: true,
+              type: Boolean,
+            },
+            willFulfillInAim: {
               reflect: true,
               type: Boolean,
             },
@@ -229,6 +234,8 @@ export const ComposeboxEmbedderMixin =
             getLoadTimeBoolean('composeboxContextMenuTooltipsEnabled', false);
         accessor tabDeselectionEnabled: boolean = getLoadTimeBoolean(
             'composeboxContextMenuEnableTabDeselection', false);
+        accessor tabStateUnificationEnabled: boolean =
+            getLoadTimeBoolean('composeboxTabStateUnificationEnabled', true);
         contextMenuDescriptionEnabled: boolean =
             getLoadTimeBoolean('composeboxShowContextMenuDescription', false);
         accessor showContextMenuDescription: boolean =
@@ -248,6 +255,9 @@ export const ComposeboxEmbedderMixin =
             loadTimeData.getBoolean('tabFaviconChipsToCoinsEnabled');
         accessor energyEffectEnabled: boolean = false;
         accessor energyEffectAnimationEnabled: boolean = false;
+        dynamicAimFulfillmentEnabled: boolean =
+            getLoadTimeBoolean('dynamicAimFulfillmentEnabled', false);
+        accessor willFulfillInAim: boolean = !this.dynamicAimFulfillmentEnabled;
 
         browserTabContextAdded: boolean = false;
         pendingAutomaticActiveTabUrl: string = '';
@@ -322,9 +332,9 @@ export const ComposeboxEmbedderMixin =
         accessor fileUploadsComplete: boolean = true;
         accessor hasAllowedInputs: boolean = false;
         accessor input: string = '';
-        accessor inputPlaceholder: string =
-            loadTimeData.getString('searchboxComposePlaceholder');
         accessor inputState: InputState|null = null;
+        accessor inputPlaceholder: string =
+            this.getDefaultComposePlaceholder_();
         accessor inToolMode: boolean = false;
         accessor submitButtonIconType: SubmitButtonIconType =
             SubmitButtonIconType.UPWARD;
@@ -374,6 +384,7 @@ export const ComposeboxEmbedderMixin =
         accessor tabSuggestions: TabInfo[] = [];
         accessor tabSuggestionsState: TabSuggestionsState =
             TabSuggestionsState.NOT_STARTED;
+        private pendingTabSuggestionNeedsRefresh_: boolean = false;
         accessor transcript: string = '';
         private fuseboxChipHint_: string|null = null;
         private selectAllOnStateUpdate_: boolean = false;
@@ -604,6 +615,7 @@ export const ComposeboxEmbedderMixin =
           }
 
           if (changedPrivateProperties.has('inputState') && this.inputState) {
+            this.willFulfillInAim = this.inputState.willFulfillInAim;
             this.hasAllowedInputs =
                 (this.inputState.allowedModels.length > 0 ||
                  this.inputState.allowedTools.length > 0 ||
@@ -623,6 +635,12 @@ export const ComposeboxEmbedderMixin =
             if (this.hasContent()) {
               this.suggestInventory = null;
             }
+          }
+
+          if (changedPrivateProperties.has('attachedContext') ||
+              changedPrivateProperties.has('inputState') ||
+              changedPrivateProperties.has('inputState.activeTool') ||
+              changedPrivateProperties.has('willFulfillInAim')) {
             this.updateInputPlaceholder();
           }
 
@@ -790,6 +808,7 @@ export const ComposeboxEmbedderMixin =
         // rather than inside composebox: Omnibox Everywhere.
         // Receives events from the inner voice search component.
         onVoicePermissionChanged(e: CustomEvent<VoicePermissionPromptState>) {
+          e.preventDefault();
           const voiceSearchElement =
               this.shadowRoot?.querySelector<ComposeboxVoiceSearchElement>(
                   '#voiceSearch');
@@ -1011,9 +1030,12 @@ export const ComposeboxEmbedderMixin =
         // Ideally, the ACController is not sending multiple responses for a
         // single query, especially when the matches is empty. Remove this logic
         // once a long term fix is found.
+        // Note: Carry-over is skipped in tool mode because tool mode does not
+        // support typed suggestions right now. If tool mode ever supports typed
+        // suggestions, `this.inToolMode` must be removed below.
         maybeCarryOverPreviousMatches(result: AutocompleteResult) {
           if (!this.composeboxNoFlickerSuggestionsFix ||
-              !this.showTypedSuggest ||
+              !this.showTypedSuggest || this.inToolMode ||
               this.haveReceivedSynchronousAutocompleteResponse) {
             return;
           }
@@ -1027,8 +1049,15 @@ export const ComposeboxEmbedderMixin =
           // response.
           if (this.result && this.result.matches.length > 0 &&
               result.matches.length <= 1) {
-            result.matches.push(...this.result.matches.filter(
-                match => match.type !== 'search-what-you-typed'));
+            const carriedOverMatches = this.result.matches.filter(
+                match => match.type !== 'search-what-you-typed');
+            if (carriedOverMatches.length > 0) {
+              result.matches.push(...carriedOverMatches);
+              result.suggestionGroupsMap = {
+                ...this.result.suggestionGroupsMap,
+                ...result.suggestionGroupsMap,
+              };
+            }
           }
         }
 
@@ -1319,6 +1348,16 @@ export const ComposeboxEmbedderMixin =
           handlers[e.key]!(e);
         }
 
+        private getDefaultComposePlaceholder_(): string {
+          if (!this.willFulfillInAim) {
+            return loadTimeData.valueExists('searchboxSrpComposePlaceholder') ?
+                loadTimeData.getString('searchboxSrpComposePlaceholder') :
+                loadTimeData.getString('searchboxComposePlaceholder');
+          }
+          return this.inputState?.hintText ||
+              loadTimeData.getString('searchboxComposePlaceholder');
+        }
+
         updateInputPlaceholder() {
           if (this.fuseboxChipHint_ !== null) {
             this.inputPlaceholder = this.fuseboxChipHint_;
@@ -1332,6 +1371,16 @@ export const ComposeboxEmbedderMixin =
                 this.inputPlaceholder = config.hintText;
                 return;
               }
+              if (this.inputState.activeTool === ToolMode.kDeepSearch) {
+                this.inputPlaceholder =
+                    loadTimeData.getString('composeDeepSearchPlaceholder');
+                return;
+              }
+              if (this.inputState.activeTool === ToolMode.kImageGen) {
+                this.inputPlaceholder =
+                    loadTimeData.getString('composeCreateImagePlaceholder');
+                return;
+              }
             }
 
             if (this.inputState.activeModel !== ModelMode.kUnspecified) {
@@ -1342,22 +1391,8 @@ export const ComposeboxEmbedderMixin =
                 return;
               }
             }
-
-            if (this.inputState.hintText) {
-              this.inputPlaceholder = this.inputState.hintText;
-              return;
-            }
           }
-          if (this.inputState?.activeTool === ToolMode.kDeepSearch) {
-            this.inputPlaceholder =
-                loadTimeData.getString('composeDeepSearchPlaceholder');
-          } else if (this.inputState?.activeTool === ToolMode.kImageGen) {
-            this.inputPlaceholder =
-                loadTimeData.getString('composeCreateImagePlaceholder');
-          } else {
-            this.inputPlaceholder =
-                loadTimeData.getString('searchboxComposePlaceholder');
-          }
+          this.inputPlaceholder = this.getDefaultComposePlaceholder_();
         }
 
         isTogglingOff(tool: ToolMode): boolean {
@@ -1880,10 +1915,11 @@ export const ComposeboxEmbedderMixin =
             this.handleToolClick(mode, /*allowToggleOff=*/ false);
           }
 
-          if (!!this.inputState && model === ModelMode.kUnspecified &&
-              this.inputState.allowedModels.length > 0) {
-            model = this.inputState.allowedModels[0]!;
+          if (model === ModelMode.kUnspecified) {
+            model = this.getDefaultModel_(state.enterAimMode);
           }
+          // With dynamic AIM fulfillment, a model enters AI Mode and no model
+          // leaves it, including AI Mode left over from an outside-click close.
           this.getSearchboxHandler().setActiveModelMode(
               model, /*isSetByAim=*/ false);
           this.updateInputPlaceholder();
@@ -2046,7 +2082,7 @@ export const ComposeboxEmbedderMixin =
               this.queryAutocomplete(/* clearMatches= */ true);
             }
 
-            if (!this.disableCaretColorAnimation) {
+            if (!this.disableCaretColorAnimation && this.willFulfillInAim) {
               this.getInputElement().resetCaret();
             }
           } else {
@@ -2383,17 +2419,28 @@ export const ComposeboxEmbedderMixin =
           this.hasCachedSubmittedTabsThisTurn = false;
         }
 
+        // Returns the default model if one should be selected: always without
+        // dynamic AIM fulfillment, otherwise only to enter AI Mode (e.g. from
+        // the AI Mode button).
+        private getDefaultModel_(enterAimMode: boolean = false): ModelMode {
+          if ((!this.dynamicAimFulfillmentEnabled || enterAimMode) &&
+              this.inputState && this.inputState.allowedModels.length > 0) {
+            return this.inputState.allowedModels[0]!;
+          }
+          return ModelMode.kUnspecified;
+        }
+
+        // Re-applies the active model, or selects the default if one should be
+        // auto-selected (not with dynamic AIM fulfillment).
         setDefaultModel() {
-          if (this.inputState?.activeModel &&
-              (this.inputState.activeModel as ModelMode) !==
-                  ModelMode.kUnspecified) {
+          const model = (this.inputState?.activeModel &&
+                         (this.inputState.activeModel as ModelMode) !==
+                             ModelMode.kUnspecified) ?
+              this.inputState.activeModel :
+              this.getDefaultModel_();
+          if (model !== ModelMode.kUnspecified) {
             this.getSearchboxHandler().setActiveModelMode(
-                this.inputState.activeModel, /*isSetByAim=*/ false);
-          } else if (
-              this.inputState?.allowedModels &&
-              this.inputState.allowedModels.length > 0) {
-            this.getSearchboxHandler().setActiveModelMode(
-                this.inputState.allowedModels[0]!, /*isSetByAim=*/ false);
+                model, /*isSetByAim=*/ false);
           }
         }
 
@@ -2421,8 +2468,22 @@ export const ComposeboxEmbedderMixin =
           this.resetModes();
           this.getSearchboxHandler().clearFiles(
               /*shouldBlockAutoSuggestedTabs=*/ false);
+          // With dynamic AIM fulfillment, clearing the model (after the files)
+          // leaves AI Mode.
           this.resetToolsAndModels();
           this.suggestInventory = null;
+          // <if expr="not is_android">
+          if (this.smartTabSharingVisible && !afterSubmit && !this.submitting) {
+            this.smartTabSharingActive = false;
+            const generation = ++this.smartTabSharingUpdateGeneration_;
+            ComposeboxProxyImpl.getInstance().resetSmartTabSharing().then(
+                ({active}) => {
+                  if (generation === this.smartTabSharingUpdateGeneration_) {
+                    this.smartTabSharingActive = active;
+                  }
+                });
+          }
+          // </if>
           this.fire(
               'close-composebox', {composeboxText: this.input, afterSubmit});
         }
@@ -2737,6 +2798,7 @@ export const ComposeboxEmbedderMixin =
               new Map();
           for (const file of files) {
             let token: UnguessableToken;
+            const mimeType = getFileMimeType(file);
             try {
               const fileBuffer = await file.arrayBuffer();
               const bigBuffer: BigBuffer = {
@@ -2746,7 +2808,7 @@ export const ComposeboxEmbedderMixin =
                   {
                     fileName: file.name,
                     imageDataUrl: null,
-                    mimeType: file.type,
+                    mimeType,
                     isDeletable: true,
                     selectionTime: new Date(),
                     thumbnailUrl: null,
@@ -2761,10 +2823,11 @@ export const ComposeboxEmbedderMixin =
             }
 
             const attachment = ComposeboxFile.createFromFile(
-                token, file, ContextUploadStatus.kNotUploaded, {
+                token, {name: file.name, type: mimeType},
+                ContextUploadStatus.kNotUploaded, {
                   dataUrl: null,
-                  objectUrl: (file.type.includes('image') ||
-                              file.type.includes('video')) ?
+                  objectUrl: (mimeType.includes('image') ||
+                              mimeType.includes('video')) ?
                       URL.createObjectURL(file) :
                       null,
                   iconName: null,
@@ -2952,10 +3015,11 @@ export const ComposeboxEmbedderMixin =
           }
 
           for (const file of files) {
-            const inputType = this.getInputType(file.type);
+            const fileType = getFileMimeType(file);
+            const inputType = this.getInputType(fileType);
             const currentTypeCount = counts.get(inputType) || 0;
             const error = this.getValidationError(
-                inputType, file.type, file.size, totalCount, currentTypeCount);
+                inputType, fileType, file.size, totalCount, currentTypeCount);
 
             if (error !== ProcessFilesError.NONE) {
               errorToDisplay = Math.max(errorToDisplay, error);
@@ -3080,77 +3144,89 @@ export const ComposeboxEmbedderMixin =
          * cache to minimize Mojo overhead.
          */
         async refreshTabSuggestions(forceRefresh: boolean = false) {
-          if (this.tabSuggestionsState === TabSuggestionsState.LOADING ||
-              (this.tabSuggestionsState === TabSuggestionsState.LOADED &&
-               !forceRefresh)) {
+          // If a refresh is already in flight, wait for it unless a forced
+          // refresh is requested, in which case queue another loop iteration.
+          if (this.tabSuggestionsState === TabSuggestionsState.LOADING) {
+            if (forceRefresh) {
+              this.pendingTabSuggestionNeedsRefresh_ = true;
+            }
+            return;
+          }
+          if (this.tabSuggestionsState === TabSuggestionsState.LOADED &&
+              !forceRefresh) {
             return;
           }
           this.tabSuggestionsState = TabSuggestionsState.LOADING;
+          this.pendingTabSuggestionNeedsRefresh_ = true;
           try {
-            const {tabs} = await this.getSearchboxHandler().getRecentTabs();
-            this.recentTabId = tabs[0]?.tabId ?? null;
+            while (this.pendingTabSuggestionNeedsRefresh_) {
+              this.pendingTabSuggestionNeedsRefresh_ = false;
+              const {tabs} = await this.getSearchboxHandler().getRecentTabs();
+              this.recentTabId = tabs.find(t => t.recentTab)?.tabId ?? null;
 
-            const openTabsMap = new Map(tabs.map(t => [t.tabId, t]));
+              const openTabsMap = new Map(tabs.map(t => [t.tabId, t]));
 
-            // Gather UUIDs in a temporary array to prevent modifying
-            // `this.attachedContext` mid-iteration, since `deleteFile()`
-            // replaces the Map reference.
-            const uuidsToDelete: UnguessableToken[] = [];
+              // Gather UUIDs in a temporary array to prevent modifying
+              // `this.attachedContext` mid-iteration, since `deleteFile()`
+              // replaces the Map reference.
+              const uuidsToDelete: UnguessableToken[] = [];
 
-            this.attachedContext.forEach((file, uuid) => {
-              if (file.tabId) {
-                const freshTab = openTabsMap.get(file.tabId);
-                if (!freshTab || (file.url && file.url !== freshTab.url)) {
-                  uuidsToDelete.push(uuid);
-                }
-              }
-            });
-            uuidsToDelete.forEach(uuid => {
-              this.deleteFile(uuid, /*fromUserAction=*/ false);
-            });
-
-            if (this.tabDeselectionEnabled) {
-              const closedOrNavigatedRestoredTabs =
-                  this.aimThreadRestoredTabs.filter(tab => {
-                    const currentTab = openTabsMap.get(tab.tabId);
-                    return !currentTab || currentTab.url !== tab.url;
-                  });
-              closedOrNavigatedRestoredTabs.forEach(tab => {
-                if (isValidTabId(tab.tabId)) {
-                  this.getSearchboxHandler().deleteTabContext(tab.tabId);
+              this.attachedContext.forEach((file, uuid) => {
+                if (file.tabId) {
+                  const freshTab = openTabsMap.get(file.tabId);
+                  if (!freshTab || (file.url && file.url !== freshTab.url)) {
+                    uuidsToDelete.push(uuid);
+                  }
                 }
               });
-              this.aimThreadRestoredTabs =
-                  this.aimThreadRestoredTabs.filter(tab => {
-                    const currentTab = openTabsMap.get(tab.tabId);
-                    return currentTab && currentTab.url === tab.url;
-                  });
-            }
+              uuidsToDelete.forEach(uuid => {
+                this.deleteFile(uuid, /*fromUserAction=*/ false);
+              });
 
-            const restored = this.contextManagementInComposeboxEnabled ?
-                (this.aimThreadRestoredTabs || []) :
-                [];
+              if (this.tabDeselectionEnabled) {
+                const closedOrNavigatedRestoredTabs =
+                    this.aimThreadRestoredTabs.filter(tab => {
+                      const currentTab = openTabsMap.get(tab.tabId);
+                      return !currentTab || currentTab.url !== tab.url;
+                    });
+                closedOrNavigatedRestoredTabs.forEach(tab => {
+                  if (isValidTabId(tab.tabId)) {
+                    this.getSearchboxHandler().deleteTabContext(tab.tabId);
+                  }
+                });
+                this.aimThreadRestoredTabs =
+                    this.aimThreadRestoredTabs.filter(tab => {
+                      const currentTab = openTabsMap.get(tab.tabId);
+                      return currentTab && currentTab.url === tab.url;
+                    });
+              }
 
-            const processedRecentTabs = dedupeTabs(restored, tabs);
+              const restored = this.contextManagementInComposeboxEnabled ?
+                  (this.aimThreadRestoredTabs || []) :
+                  [];
 
-            this.tabSuggestions = this.getSortedTabSuggestions_([
-              ...processedRecentTabs,
-              ...restored,
-            ]);
-            this.tabSuggestionsState = TabSuggestionsState.LOADED;
+              const processedRecentTabs = dedupeTabs(restored, tabs);
 
-            if (this.inputState) {
-              const {allowedInputTypes, disabledInputTypes} = this.inputState;
-              if (allowedInputTypes.includes(InputType.kBrowserTab) &&
-                  !disabledInputTypes.includes(InputType.kBrowserTab)) {
-                const filteredSuggestions = this.tabSuggestions;
+              this.tabSuggestions = this.getSortedTabSuggestions_([
+                ...processedRecentTabs,
+                ...restored,
+              ]);
 
-                if (filteredSuggestions.length > 0) {
-                  recordInputTypeShown(
-                      InputType.kBrowserTab, this.composeboxSource, 'AimPopup');
+              if (this.inputState) {
+                const {allowedInputTypes, disabledInputTypes} = this.inputState;
+                if (allowedInputTypes.includes(InputType.kBrowserTab) &&
+                    !disabledInputTypes.includes(InputType.kBrowserTab)) {
+                  const filteredSuggestions = this.tabSuggestions;
+
+                  if (filteredSuggestions.length > 0) {
+                    recordInputTypeShown(
+                        InputType.kBrowserTab, this.composeboxSource,
+                        'AimPopup');
+                  }
                 }
               }
             }
+            this.tabSuggestionsState = TabSuggestionsState.LOADED;
           } finally {
             if (this.tabSuggestionsState === TabSuggestionsState.LOADING) {
               this.tabSuggestionsState = TabSuggestionsState.NOT_STARTED;
@@ -3472,6 +3548,7 @@ export interface ComposeboxEmbedderMixinInterface extends I18nMixinLitInterface,
   tabSuggestions: TabInfo[];
   tabSuggestionsState: TabSuggestionsState;
   tabDeselectionEnabled: boolean;
+  tabStateUnificationEnabled: boolean;
   transcript: string;
   composeboxNoFlickerSuggestionsFix: boolean;
   unselectMatchOnTabExit: boolean;
@@ -3487,6 +3564,8 @@ export interface ComposeboxEmbedderMixinInterface extends I18nMixinLitInterface,
   voiceSearchCoherenceEnabled: boolean;
   energyEffectEnabled: boolean;
   energyEffectAnimationEnabled: boolean;
+  dynamicAimFulfillmentEnabled: boolean;
+  willFulfillInAim: boolean;
   updateComplete: Promise<boolean>;
   pendingAutomaticActiveTabUrl: string;
   pendingAutomaticActiveTabTitle: string;

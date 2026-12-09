@@ -8,12 +8,15 @@ import 'chrome://contextual-tasks/sources_menu.js';
 import {BrowserProxyImpl} from 'chrome://contextual-tasks/contextual_tasks_browser_proxy.js';
 import {ToolbarBrowserProxyImpl} from 'chrome://contextual-tasks/contextual_tasks_toolbar_browser_proxy.js';
 import type {ContextualTasksFaviconGroupElement} from 'chrome://contextual-tasks/favicon_group.js';
+import type {ProfileTooltipElement} from 'chrome://contextual-tasks/profile_tooltip.js';
 import type {TopToolbarElement} from 'chrome://contextual-tasks/top_toolbar.js';
 import type {UnboundedDialog} from 'chrome://contextual-tasks/utils.js';
 import type {CrIconElement} from 'chrome://resources/cr_elements/cr_icon/cr_icon.js';
 import type {CrIconButtonElement} from 'chrome://resources/cr_elements/cr_icon_button/cr_icon_button.js';
 import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
 import {assertDeepEquals, assertEquals, assertFalse, assertTrue} from 'chrome://webui-test/chai_assert.js';
+import {fakeMetricsPrivate} from 'chrome://webui-test/metrics_test_support.js';
+import {MockTimer} from 'chrome://webui-test/mock_timer.js';
 import {eventToPromise, microtasksFinished} from 'chrome://webui-test/test_util.js';
 
 import {assertHTMLElement} from './contextual_tasks_test_utils.js';
@@ -33,6 +36,26 @@ suite('TopToolbarTest', () => {
   let proxy: TestContextualTasksBrowserProxy;
   let toolbarProxy: TestToolbarBrowserProxy;
 
+  // Ignore OS-level window blur/resize events (e.g. from parallel browser_tests
+  // windows stealing focus or asynchronous host window layout) so open menus do
+  // not close mid-test. Synthetic events (`!e.isTrusted`) dispatched by focus
+  // loss tests still propagate normally.
+  function stopTrustedWindowEvent(e: Event) {
+    if (e.isTrusted) {
+      e.stopImmediatePropagation();
+    }
+  }
+
+  suiteSetup(() => {
+    window.addEventListener('blur', stopTrustedWindowEvent, true);
+    window.addEventListener('resize', stopTrustedWindowEvent, true);
+  });
+
+  suiteTeardown(() => {
+    window.removeEventListener('blur', stopTrustedWindowEvent, true);
+    window.removeEventListener('resize', stopTrustedWindowEvent, true);
+  });
+
   setup(() => {
     proxy = new TestContextualTasksBrowserProxy(
         'chrome://webui-test/contextual_tasks/test.html');
@@ -42,6 +65,7 @@ suite('TopToolbarTest', () => {
     loadTimeData.overrideValues({
       contextManagementInComposeboxEnabled: false,
       contextualTasksEnableSpatialModelToolbarLayout: false,
+      contextualTasksEnableSpatialModelToolbarLayoutNewThreadInOverflow: false,
       contextualTasksUnboundedMenuEnabled: false,
       contextualTasksSidePanelRearchitectureEnabled: false,
     });
@@ -95,13 +119,14 @@ suite('TopToolbarTest', () => {
   (loadTimeData.getBoolean('isSmallDeviceFormFactor') ?
        suite.skip :
        suite)('Expand button enabled', () => {
-    setup(() => {
+    setup(async () => {
       document.body.innerHTML = window.trustedTypes!.emptyHTML;
 
       loadTimeData.overrideValues({expandButtonEnabled: true});
 
       topToolbar = document.createElement('top-toolbar');
       document.body.appendChild(topToolbar);
+      await microtasksFinished();
     });
 
     test('shows correct logo', () => {
@@ -431,6 +456,7 @@ suite('TopToolbarTest', () => {
     test(
         'logo click does not trigger page info when flag disabled',
         async () => {
+          const metrics = fakeMetricsPrivate();
           document.body.innerHTML = window.trustedTypes!.emptyHTML;
           loadTimeData.overrideValues({
             contextualTasksSidePanelRearchitectureEnabled: false,
@@ -447,10 +473,14 @@ suite('TopToolbarTest', () => {
           logo.click();
           assertEquals(
               0, toolbarProxy.handler.getCallCount('showPageInfoBubble'));
+          assertEquals(
+              0,
+              metrics.count('ContextualTasks.WebUI.UserAction.OpenPageInfo'));
         });
 
     test(
         'logo pointer click triggers page info when flag enabled', async () => {
+          const metrics = fakeMetricsPrivate();
           document.body.innerHTML = window.trustedTypes!.emptyHTML;
           loadTimeData.overrideValues({
             contextualTasksSidePanelRearchitectureEnabled: true,
@@ -468,9 +498,17 @@ suite('TopToolbarTest', () => {
           const isPointer =
               await toolbarProxy.handler.whenCalled('showPageInfoBubble');
           assertTrue(isPointer);
+          assertEquals(
+              2,
+              metrics.count('ContextualTasks.WebUI.UserAction.OpenPageInfo'));
+          assertEquals(
+              1,
+              metrics.count(
+                  'ContextualTasks.WebUI.UserAction.OpenPageInfo', true));
         });
 
     test('logo enter key triggers page info when flag enabled', async () => {
+      const metrics = fakeMetricsPrivate();
       document.body.innerHTML = window.trustedTypes!.emptyHTML;
       loadTimeData.overrideValues({
         contextualTasksSidePanelRearchitectureEnabled: true,
@@ -487,9 +525,12 @@ suite('TopToolbarTest', () => {
       const isPointer =
           await toolbarProxy.handler.whenCalled('showPageInfoBubble');
       assertFalse(isPointer);
+      assertEquals(
+          2, metrics.count('ContextualTasks.WebUI.UserAction.OpenPageInfo'));
     });
 
     test('logo space key triggers page info when flag enabled', async () => {
+      const metrics = fakeMetricsPrivate();
       document.body.innerHTML = window.trustedTypes!.emptyHTML;
       loadTimeData.overrideValues({
         contextualTasksSidePanelRearchitectureEnabled: true,
@@ -507,6 +548,8 @@ suite('TopToolbarTest', () => {
       const isPointer =
           await toolbarProxy.handler.whenCalled('showPageInfoBubble');
       assertFalse(isPointer);
+      assertEquals(
+          2, metrics.count('ContextualTasks.WebUI.UserAction.OpenPageInfo'));
     });
 
     test(
@@ -708,7 +751,7 @@ suite('TopToolbarTest', () => {
   });
 
   suite('Expand button and menu for lens flows disabled', () => {
-    setup(() => {
+    setup(async () => {
       document.body.innerHTML = window.trustedTypes!.emptyHTML;
 
       loadTimeData.overrideValues({
@@ -721,6 +764,7 @@ suite('TopToolbarTest', () => {
 
       topToolbar = document.createElement('top-toolbar');
       document.body.appendChild(topToolbar);
+      await microtasksFinished();
     });
 
     const isPhone = loadTimeData.getBoolean('isSmallDeviceFormFactor');
@@ -842,7 +886,7 @@ suite('TopToolbarTest', () => {
   (loadTimeData.getBoolean('isSmallDeviceFormFactor') ?
        suite.skip :
        suite)('Menu for lens flows only', () => {
-    setup(() => {
+    setup(async () => {
       document.body.innerHTML = window.trustedTypes!.emptyHTML;
 
       loadTimeData.overrideValues({
@@ -854,6 +898,7 @@ suite('TopToolbarTest', () => {
 
       topToolbar = document.createElement('top-toolbar');
       document.body.appendChild(topToolbar);
+      await microtasksFinished();
     });
 
     test('hides overflow menu button on ai page, shown for lens', async () => {
@@ -979,6 +1024,37 @@ suite('TopToolbarTest', () => {
     assertTrue(!!newThreadButton);
     assertTrue(newThreadButton.hidden);
   });
+
+  test(
+      'fires a single new-thread-click from the overflow menu new thread item',
+      async () => {
+        document.body.innerHTML = window.trustedTypes!.emptyHTML;
+        loadTimeData.overrideValues({
+          contextualTasksEnableSpatialModelToolbarLayout: true,
+          contextualTasksEnableSpatialModelToolbarLayoutNewThreadInOverflow:
+              true,
+          isAimEligible: true,
+        });
+
+        topToolbar = document.createElement('top-toolbar');
+        document.body.appendChild(topToolbar);
+        await microtasksFinished();
+
+        let newThreadClickCount = 0;
+        topToolbar.addEventListener('new-thread-click', () => {
+          newThreadClickCount++;
+        });
+
+        const menu = topToolbar.$.overflowMenu.get();
+        await microtasksFinished();
+        const newThreadButton =
+            menu.shadowRoot.querySelector<HTMLElement>('#newThreadButton');
+        assertTrue(!!newThreadButton);
+        newThreadButton.click();
+        await microtasksFinished();
+
+        assertEquals(1, newThreadClickCount);
+      });
 
   test('highlights overflow menu button when menu is open', async () => {
     document.body.innerHTML = window.trustedTypes!.emptyHTML;
@@ -1193,7 +1269,8 @@ suite('TopToolbarTest', () => {
     test('forwards permission chip delegate calls to service', async () => {
       topToolbar.permissionDashboardState = {
         indicatorChip: createFakeChip(),
-        requestChip: createFakeChip({isVisible: true, iconName: 'kMicIcon'}),
+        requestChip: createFakeChip(
+            {isVisible: true, isFullyCollapsed: true, iconName: 'kMicIcon'}),
         isDividerVisible: false,
       };
       await microtasksFinished();
@@ -1206,9 +1283,9 @@ suite('TopToolbarTest', () => {
       assertTrue(!!dashboard.delegate);
 
       dashboard.delegate.onChipClicked(
-          LhsChipIdentifier.kPermissionRequest, true);
+          LhsChipIdentifier.kPermissionRequest, true, 7);
       assertDeepEquals(
-          [LhsChipIdentifier.kPermissionRequest, true],
+          [LhsChipIdentifier.kPermissionRequest, true, 7],
           await toolbarUiService.whenCalled('onChipClicked'));
 
       dashboard.delegate.onChipPointerEntered(
@@ -1347,6 +1424,272 @@ suite('TopToolbarTest', () => {
       await microtasksFinished();
       assertEquals(
           null, topToolbar.shadowRoot.querySelector('#profileIndicator'));
+    });
+
+    test('opens account menu when profile indicator is clicked', async () => {
+      topToolbar.profileAvatarUrl = 'data:image/png;base64,fakeImageData';
+      await microtasksFinished();
+      assertEquals(null, topToolbar.$.accountMenu.getIfExists());
+
+      const profileIndicator =
+          topToolbar.shadowRoot.querySelector<HTMLElement>('#profileIndicator');
+      assertTrue(!!profileIndicator);
+      assertEquals('menu', profileIndicator.getAttribute('aria-haspopup'));
+      profileIndicator.click();
+      await microtasksFinished();
+
+      const accountMenu = topToolbar.$.accountMenu.getIfExists();
+      assertTrue(!!accountMenu);
+      assertTrue(accountMenu.$.menu.open);
+    });
+
+    test('closes account menu when the window loses focus', async () => {
+      topToolbar.profileAvatarUrl = 'data:image/png;base64,fakeImageData';
+      await microtasksFinished();
+
+      const profileIndicator =
+          topToolbar.shadowRoot.querySelector<HTMLElement>('#profileIndicator');
+      assertTrue(!!profileIndicator);
+      profileIndicator.click();
+      await microtasksFinished();
+      const accountMenu = topToolbar.$.accountMenu.get();
+      assertTrue(accountMenu.$.menu.open);
+
+      window.dispatchEvent(new Event('blur'));
+      await microtasksFinished();
+      assertFalse(accountMenu.$.menu.open);
+    });
+
+    test('shows account name and email in account menu', async () => {
+      loadTimeData.overrideValues({accountMenuNameAndEmail: '$1 - $2'});
+      topToolbar.profileAvatarUrl = 'data:image/png;base64,fakeImageData';
+      toolbarProxy.callbackRouterRemote.setAccountInfo(
+          'Jane Doe', 'janedoe@gmail.com');
+      await microtasksFinished();
+
+      const profileIndicator =
+          topToolbar.shadowRoot.querySelector<HTMLElement>('#profileIndicator');
+      assertTrue(!!profileIndicator);
+      profileIndicator.click();
+      await microtasksFinished();
+
+      const accountMenu = topToolbar.$.accountMenu.get();
+      const accountInfo =
+          accountMenu.shadowRoot.querySelector<HTMLElement>('#accountInfo');
+      assertTrue(!!accountInfo);
+      assertEquals('Jane Doe - janedoe@gmail.com', accountInfo.textContent);
+
+      toolbarProxy.callbackRouterRemote.setAccountInfo('', 'other@gmail.com');
+      await microtasksFinished();
+      assertEquals('other@gmail.com', accountInfo.textContent);
+    });
+
+    test('opens manage account page from account menu', async () => {
+      topToolbar.profileAvatarUrl = 'data:image/png;base64,fakeImageData';
+      await microtasksFinished();
+
+      const profileIndicator =
+          topToolbar.shadowRoot.querySelector<HTMLElement>('#profileIndicator');
+      assertTrue(!!profileIndicator);
+      profileIndicator.click();
+      await microtasksFinished();
+
+      const accountMenu = topToolbar.$.accountMenu.get();
+      const manageAccountButton =
+          accountMenu.shadowRoot.querySelector<HTMLElement>(
+              '#manageAccountButton');
+      assertTrue(!!manageAccountButton);
+      manageAccountButton.click();
+      await toolbarProxy.handler.whenCalled('openManageAccountUi');
+      assertFalse(accountMenu.$.menu.open);
+    });
+
+    test('signs out from account menu', async () => {
+      topToolbar.profileAvatarUrl = 'data:image/png;base64,fakeImageData';
+      await microtasksFinished();
+
+      const profileIndicator =
+          topToolbar.shadowRoot.querySelector<HTMLElement>('#profileIndicator');
+      assertTrue(!!profileIndicator);
+      profileIndicator.click();
+      await microtasksFinished();
+
+      const accountMenu = topToolbar.$.accountMenu.get();
+      const signOutButton =
+          accountMenu.shadowRoot.querySelector<HTMLElement>('#signOutButton');
+      assertTrue(!!signOutButton);
+      signOutButton.click();
+      await toolbarProxy.handler.whenCalled('openLogOutFlow');
+      assertFalse(accountMenu.$.menu.open);
+    });
+
+    test('opens profile tooltip on hover', async () => {
+      topToolbar.profileAvatarUrl = 'data:image/png;base64,fakeImageData';
+      topToolbar.accountFullName = 'Jane Doe';
+      topToolbar.accountEmail = 'janedoe@gmail.com';
+      await microtasksFinished();
+
+      const profileIndicator =
+          topToolbar.shadowRoot.querySelector<HTMLElement>('#profileIndicator');
+      assertTrue(!!profileIndicator);
+
+      const tooltip =
+          topToolbar.shadowRoot.querySelector<ProfileTooltipElement>(
+              '#profileTooltip');
+      assertTrue(!!tooltip);
+      assertEquals('Jane Doe', tooltip.fullName);
+      assertEquals('janedoe@gmail.com', tooltip.email);
+      assertFalse(tooltip.isOpen);
+
+      const mockTimer = new MockTimer();
+      mockTimer.install();
+      profileIndicator.dispatchEvent(new PointerEvent('pointerenter'));
+      mockTimer.tick(500);
+      assertTrue(tooltip.isOpen);
+
+      profileIndicator.dispatchEvent(new PointerEvent('pointerleave'));
+      mockTimer.tick(100);
+      mockTimer.uninstall();
+      await microtasksFinished();
+      assertFalse(tooltip.isOpen);
+    });
+
+    test('closes profile tooltip when the side panel loses focus', async () => {
+      topToolbar.profileAvatarUrl = 'data:image/png;base64,fakeImageData';
+      topToolbar.accountFullName = 'Jane Doe';
+      topToolbar.accountEmail = 'janedoe@gmail.com';
+      await microtasksFinished();
+
+      const profileIndicator =
+          topToolbar.shadowRoot.querySelector<HTMLElement>('#profileIndicator');
+      assertTrue(!!profileIndicator);
+      const tooltip =
+          topToolbar.shadowRoot.querySelector<ProfileTooltipElement>(
+              '#profileTooltip');
+      assertTrue(!!tooltip);
+
+      const mockTimer = new MockTimer();
+      mockTimer.install();
+      profileIndicator.dispatchEvent(new PointerEvent('pointerenter'));
+      mockTimer.tick(500);
+      mockTimer.uninstall();
+      await microtasksFinished();
+      assertTrue(tooltip.isOpen);
+
+      window.dispatchEvent(new Event('blur'));
+      await microtasksFinished();
+      assertFalse(tooltip.isOpen);
+    });
+
+    test('clicking the profile indicator hides the tooltip', async () => {
+      topToolbar.profileAvatarUrl = 'data:image/png;base64,fakeImageData';
+      await microtasksFinished();
+
+      const profileIndicator =
+          topToolbar.shadowRoot.querySelector<HTMLElement>('#profileIndicator');
+      assertTrue(!!profileIndicator);
+      const tooltip =
+          topToolbar.shadowRoot.querySelector<ProfileTooltipElement>(
+              '#profileTooltip');
+      assertTrue(!!tooltip);
+      await tooltip.show(profileIndicator);
+      assertTrue(tooltip.isOpen);
+
+      profileIndicator.click();
+      await microtasksFinished();
+      assertFalse(tooltip.isOpen);
+    });
+
+    test('labels sign out based on signed in account count', async () => {
+      loadTimeData.overrideValues({
+        accountMenuSignOut: 'Sign out',
+        accountMenuSignOutOfAllAccounts: 'Sign out of all accounts',
+      });
+      topToolbar.profileAvatarUrl = 'data:image/png;base64,fakeImageData';
+      toolbarProxy.callbackRouterRemote.setSignedInAccountCount(1);
+      await microtasksFinished();
+
+      const profileIndicator =
+          topToolbar.shadowRoot.querySelector<HTMLElement>('#profileIndicator');
+      assertTrue(!!profileIndicator);
+      profileIndicator.click();
+      await microtasksFinished();
+
+      const accountMenu = topToolbar.$.accountMenu.get();
+      const signOutButton =
+          accountMenu.shadowRoot.querySelector<HTMLElement>('#signOutButton');
+      assertTrue(!!signOutButton);
+      assertEquals('Sign out', signOutButton.textContent.trim());
+
+      toolbarProxy.callbackRouterRemote.setSignedInAccountCount(2);
+      await microtasksFinished();
+      assertEquals(
+          'Sign out of all accounts', signOutButton.textContent.trim());
+    });
+
+    test('records account menu metrics', async () => {
+      const metrics = fakeMetricsPrivate();
+      assertEquals(
+          0,
+          metrics.count('ContextualTasks.WebUI.AccountMenuButton.Shown', true));
+
+      topToolbar.profileAvatarUrl = 'data:image/png;base64,fakeImageData';
+      await microtasksFinished();
+      assertEquals(
+          1,
+          metrics.count('ContextualTasks.WebUI.AccountMenuButton.Shown', true));
+      assertEquals(
+          0, metrics.count('ContextualTasks.WebUI.AccountMenuButton.Shown', 0));
+
+      // Updating the avatar URL while already visible should not re-record.
+      topToolbar.profileAvatarUrl = 'data:image/png;base64,updatedImageData';
+      await microtasksFinished();
+      assertEquals(
+          1,
+          metrics.count('ContextualTasks.WebUI.AccountMenuButton.Shown', true));
+
+      const profileIndicator =
+          topToolbar.shadowRoot.querySelector<HTMLElement>('#profileIndicator');
+      assertTrue(!!profileIndicator);
+      profileIndicator.dispatchEvent(new PointerEvent('pointerenter'));
+      assertEquals(
+          1,
+          metrics.count(
+              'ContextualTasks.WebUI.UserAction.HoverAccountMenuButton', true));
+
+      profileIndicator.click();
+      await microtasksFinished();
+      assertEquals(
+          1,
+          metrics.count(
+              'ContextualTasks.WebUI.UserAction.OpenAccountMenu', true));
+
+      const accountMenu = topToolbar.$.accountMenu.get();
+      accountMenu.shadowRoot.querySelector<HTMLElement>(
+                                '#manageAccountButton')!.click();
+      assertEquals(
+          1,
+          metrics.count(
+              'ContextualTasks.WebUI.UserAction.ManageAccountFromAccountMenu',
+              true));
+
+      profileIndicator.click();
+      await microtasksFinished();
+      accountMenu.shadowRoot.querySelector<HTMLElement>(
+                                '#signOutButton')!.click();
+      assertEquals(
+          1,
+          metrics.count(
+              'ContextualTasks.WebUI.UserAction.SignOutFromAccountMenu', true));
+
+      // Hiding and showing the button again records another impression.
+      topToolbar.profileAvatarUrl = '';
+      await microtasksFinished();
+      topToolbar.profileAvatarUrl = 'data:image/png;base64,fakeImageData';
+      await microtasksFinished();
+      assertEquals(
+          2,
+          metrics.count('ContextualTasks.WebUI.AccountMenuButton.Shown', true));
     });
   });
 });

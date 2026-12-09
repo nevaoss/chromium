@@ -83,29 +83,41 @@ ChromeSyncClient::ChromeSyncClient(
       engine_factory_(this,
                       device_info_sync_service->GetDeviceInfoTracker(),
                       data_type_store_service->GetSyncDataPath()) {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
 }
 
 ChromeSyncClient::~ChromeSyncClient() = default;
 
 PrefService* ChromeSyncClient::GetPrefService() {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
   return pref_service_;
 }
 
 signin::IdentityManager* ChromeSyncClient::GetIdentityManager() {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
   return identity_manager_;
 }
 
 network_time::NetworkTimeTracker* ChromeSyncClient::GetNetworkTimeTracker() {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
   return g_browser_process->network_time_tracker();
 }
 
 base::FilePath ChromeSyncClient::GetLocalSyncBackendFolder() {
-  base::FilePath local_sync_backend_folder =
-      GetPrefService()->GetFilePath(syncer::prefs::kLocalSyncBackendDir);
+  base::FilePath local_sync_backend_folder;
+  const PrefService::Preference* local_sync_backend_dir_pref =
+      GetPrefService()->FindPreference(syncer::prefs::kLocalSyncBackendDir);
+  // Only honor `kLocalSyncBackendDir` when configured via mandatory policy or
+  // command-line switch, ignoring user-modifiable, extension, or custodian
+  // preference stores.
+  if (local_sync_backend_dir_pref &&
+      (local_sync_backend_dir_pref->IsManaged() ||
+       (!local_sync_backend_dir_pref->IsUserModifiable() &&
+        !local_sync_backend_dir_pref->IsExtensionControlled() &&
+        !local_sync_backend_dir_pref->IsManagedByCustodian()))) {
+    local_sync_backend_folder =
+        GetPrefService()->GetFilePath(syncer::prefs::kLocalSyncBackendDir);
+  }
 
 #if BUILDFLAG(IS_WIN)
   if (local_sync_backend_folder.empty()) {

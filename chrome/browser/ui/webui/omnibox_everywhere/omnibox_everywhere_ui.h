@@ -19,6 +19,7 @@
 #include "mojo/public/cpp/bindings/pending_receiver.h"
 #include "mojo/public/cpp/bindings/pending_remote.h"
 #include "mojo/public/cpp/bindings/receiver.h"
+#include "ui/base/mojom/menu_source_type.mojom-forward.h"
 #include "ui/menus/simple_menu_model.h"
 #include "ui/webui/resources/cr_components/composebox/composebox.mojom.h"
 #include "ui/webui/resources/cr_components/help_bubble/help_bubble.mojom.h"
@@ -105,6 +106,14 @@ class OmniboxEverywhereUI
     return "OmniboxEverywhere";
   }
 
+  // Returns whether AI Mode (Fusebox) is eligible for `profile` via
+  // `AimEligibilityService`.
+  static bool IsFuseboxEligible(Profile* profile);
+
+  // Returns whether AI Mode (Fusebox) is both eligible and enabled via the
+  // Omnibox Everywhere "Show AI Mode" preference for `profile`.
+  static bool IsFuseboxEnabled(Profile* profile);
+
   // most_visited::mojom::MostVisitedPageHandlerFactory:
   void BindInterface(
       mojo::PendingReceiver<most_visited::mojom::MostVisitedPageHandlerFactory>
@@ -150,6 +159,13 @@ class OmniboxEverywhereUI
   // Shows the native Views context menu anchored below the WebUI entrypoint
   // button. `anchor_rect` is in WebUI viewport coordinates (CSS DIPs).
   void ShowContextActionMenu(const gfx::Rect& anchor_rect);
+
+  // Shows the native overflow (three-dot) menu containing Omnibox Everywhere
+  // settings, anchored below the WebUI overflow button. `anchor_rect` is in
+  // WebUI viewport coordinates (CSS DIPs); `source_type` is how the button was
+  // activated.
+  void ShowOverflowMenu(const gfx::Rect& anchor_rect,
+                        ui::mojom::MenuSourceType source_type);
 
   // Computes the screen point for anchoring the native context menu given the
   // entrypoint bounding box in WebUI viewport coordinates and container bounds.
@@ -217,9 +233,16 @@ class OmniboxEverywhereUI
       omnibox_everywhere::mojom::ComposeboxInitialStatePtr initial_state);
 
   void OnContextMenuClosed();
+  // Notifies the WebUI that the overflow (three-dot) menu closed.
+  void OnOverflowMenuClosed();
+
+  // Cancels any open transient UI owned by this WebUI controller (context
+  // menus, screenshot menu, file chooser, Drive picker, or hotkey bubble).
+  void CancelTransientUi();
 
   bool is_composebox_mode() const { return is_composebox_mode_; }
   void SetIsComposebox(bool is_composebox);
+  void OnDismissMostVisited();
 
   void AddFileContext(const base::UnguessableToken& token,
                       searchbox::mojom::SelectedFileInfoPtr file_info);

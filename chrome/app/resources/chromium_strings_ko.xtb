@@ -24,7 +24,6 @@
 <translation id="1185134272377778587">Chromium 정보</translation>
 <translation id="1186645291482254714">휴대전화에서 Chromium으로 가격 추적 알림을 받으세요</translation>
 <translation id="1203500561924088507">설치해 주셔서 감사합니다. <ph name="BUNDLE_NAME" />을(를) 사용하려면 브라우저를 다시 시작해야 합니다.</translation>
-<translation id="1222365723190436821"><ph name="IMPORTANT_UPDATE" />가 대기 중입니다. 안전한 탐색을 위해 다음에 <ph name="IDLE_DURATION" /> 동안 비활성 상태가 되면 Chromium이 업데이트됩니다.</translation>
 <translation id="1232234696885483911">이미지 검색을 열면 페이지 제목, URL, PDF를 포함한 콘텐츠가 서버로 자동 전송됩니다. <ph name="LEARN_MORE" /></translation>
 <translation id="123265588161106468">로그인한 상태로 Chromium에서 Google 계정의 비밀번호 등을 사용할 수 있습니다. 이 설정을 변경하려면 'Chromium의 내 계정'으로 이동하세요.</translation>
 <translation id="1244381985120794049">Mac 메뉴 바에 Chromium의 Gemini 표시</translation>
@@ -60,6 +59,7 @@
 <translation id="1623563412065267963">휴대전화에서 Chromium 앱을 사용하여 Google 기능을 최대한 활용하세요</translation>
 <translation id="1625909126243026060">Chromium의 주요 개인 정보 보호 및 보안 제어 기능을 검토합니다.</translation>
 <translation id="1640672724030957280">다운로드 중...</translation>
+<translation id="1648201623125974721">새 아이콘, 동일한 바로가기: 클릭하면 맥락에 맞는 작업을 사용해 탐색 중에도 질문할 수 있습니다.</translation>
 <translation id="1665602916345474427"><ph name="USER_NAME" />, <ph name="USER_EMAIL" />, 멤버십으로 로그인되었습니다. 계정 메뉴 열기</translation>
 <translation id="1708414395296835197">언제든지 메시지, 문서, 기타 앱에서 링크를 클릭하여 Chromium을 사용할 수 있습니다. 작업 표시줄에도 고정됩니다.</translation>
 <translation id="1709772298389099340"><ph name="BROWSER_NAME" />에 승격된 권한을 제공합니다.</translation>
@@ -177,6 +177,7 @@
 <translation id="2799223571221894425">다시 시작</translation>
 <translation id="2803971713792056305">내 Chromium</translation>
 <translation id="2816462166102338036">이미지 검색으로 이 동영상 검색하기</translation>
+<translation id="2819844767470613567">경고: Chromium은 확장 프로그램이 방문 기록을 저장하지 못하도록 차단할 수 없습니다. 보안 시크릿 모드에서 이 확장 프로그램을 사용 중지하려면 이 옵션을 선택 해제하세요.</translation>
 <translation id="282591729717417030">iOS에서 Chromium을 사용해 카메라로 제품을 발견하고, 가격 인하를 추적하는 등 다양한 작업을 이동 중에 수행하세요.</translation>
 <translation id="2841525013647267359">출발어</translation>
 <translation id="2846251086934905009">설치 오류: 설치 프로그램이 완료되지 않았습니다. 설치가 중단되었습니다.</translation>
@@ -235,7 +236,6 @@
 <translation id="3286538390144397061">지금 다시 시작</translation>
 <translation id="328888136576916638">Google API 키가 누락되었습니다. Chromium의 일부 기능이 사용 중지됩니다.</translation>
 <translation id="3296368748942286671">Chromium 종료 후에도 백그라운드 앱을 계속 실행</translation>
-<translation id="3300632735252839402">사용자가 자리를 비우면 Chromium이 업데이트됩니다</translation>
 <translation id="3313189106987092621">Chromium에서 안전하지 않은 연결을 사용해 사이트를 로드하기 전에 경고를 표시합니다.</translation>
 <translation id="3316771292331273802">Chromium에 로그인한 경우 Google 계정을 제외한 모든 Chromium 창을 닫으면 대부분의 사이트에서 로그아웃됩니다. 사이트에서 나를 기억하도록 하려면 <ph name="SETTINGS_LINK" />하세요.</translation>
 <translation id="3352986031709923790">검색 영역의 오른쪽 상단: 오른쪽 <ph name="RIGHT" />%, 상단 <ph name="TOP" />%</translation>
@@ -244,7 +244,6 @@
 <translation id="3387527074123400161">ChromiumOS</translation>
 <translation id="3406848076815591792">기존 Chromium 프로필로 전환하시겠습니까?</translation>
 <translation id="3412460710772753638">기기의 비밀번호 관리자에 업데이트합니다.</translation>
-<translation id="3425452599984451640">Chromium 업데이트 필요</translation>
 <translation id="3427159664004296878"><ph name="DEVICE" />에서 북마크 등을 사용하려면 Chromium에 로그인하세요</translation>
 <translation id="3438772217992559640">이미지 검색으로 이 탭 검색</translation>
 <translation id="3455907671758333080">휴대전화에서 Chromium으로 향상된 세이프 브라우징을 확장하세요</translation>
@@ -295,6 +294,7 @@
 <translation id="3971865010372729242">주소 표시줄이나 검색창에 입력하면 추천을 받을 수 있도록 Chromium에서 입력 내용을 조직의 검색, AI, 에이전트 도구로 전송합니다.</translation>
 <translation id="3975724895399328945">&amp;Google Chrome for Testing 정보</translation>
 <translation id="3997429360543082038">ChromiumOS 정보</translation>
+<translation id="399788104667917863">툴바에 고정</translation>
 <translation id="4016217212818346953">비밀번호 관리자로 보안을 유지하세요</translation>
 <translation id="4019629340646866719"><ph name="BEGIN_LINK_LINUX_OSS" />Linux 개발 환경<ph name="END_LINK_LINUX_OSS" />과 마찬가지로, ChromiumOS는 추가 <ph name="BEGIN_LINK_CROS_OSS" />오픈소스 소프트웨어<ph name="END_LINK_CROS_OSS" />를 사용하여 개발되었습니다.</translation>
 <translation id="4022972681110646219">화면 번역</translation>
@@ -309,6 +309,7 @@
 <translation id="4135244987012252068">Chromium 브라우저를 새로운 디자인으로 맞춤설정합니다.</translation>
 <translation id="4147856324248078748">Chromium 맞춤설정(&amp;U)</translation>
 <translation id="4148957013307229264">설치 중...</translation>
+<translation id="4197500750628721662">보안을 위해 Chromium을 업데이트하세요</translation>
 <translation id="419998258129752635"><ph name="PAGE_TITLE" /> - 네트워크 로그인 - Chromium</translation>
 <translation id="4208652172235621272"><ph name="EXISTING_USER" /> 계정은 이미 로그인되어 있습니다. 방문 기록을 별도로 보관하려면 내 프로필에서 <ph name="USER_EMAIL_ADDRESS" /> 주소로 Chromium에 로그인하세요. 이렇게 하면 모든 기기에서 내 읽기 목록 등을 사용할 수 있습니다.</translation>
 <translation id="421369550622382712">Chromium에 유용한 앱, 게임, 확장 프로그램, 테마를 찾아보세요.</translation>
@@ -440,10 +441,12 @@
 <translation id="5596063723521813107">{COUNT,plural, =1{관리자의 요구에 따라 업데이트를 적용하려면 Chromium을 다시 실행해야 합니다. 보안 시크릿 창은 다시 열리지 않습니다.}other{관리자의 요구에 따라 업데이트를 적용하려면 Chromium을 다시 실행해야 합니다. #개의 보안 시크릿 창은 다시 열리지 않습니다.}}</translation>
 <translation id="5596627076506792578">옵션 더보기</translation>
 <translation id="5605834417512968703">이미지 검색으로 검색할 항목을 선택하거나 Esc 키를 눌러 이미지 검색을 종료하세요.</translation>
+<translation id="5614149501995591823"><ph name="IMPORTANT_UPDATE" /> 준비가 완료되었습니다. 지금 다시 실행하거나, 화면이 켜진 상태에서 <ph name="IDLE_DURATION" /> 동안 사용하지 않을 때 Chromium이 업데이트되도록 설정할 수 있습니다.</translation>
 <translation id="5618818588972826921">이미지 검색으로 검색할 텍스트 또는 이미지를 선택하거나 Esc 키를 눌러 이미지 검색을 종료하세요</translation>
 <translation id="5623402015214259806">{0,plural, =0{Chromium 업데이트 출시}=1{Chromium 업데이트 출시}other{Chromium 업데이트가 출시된 지 #일 지남}}</translation>
 <translation id="5643865575100044307">Chromium 종료 시 기기에 있는 사이트 데이터를 항상 삭제</translation>
 <translation id="5653831366781983928">지금 Chromium을 다시 시작하세요</translation>
+<translation id="565409517765894456">향후 Chromium 업데이트를 받으려면 Windows 10 버전 1809 이상이 필요합니다. 이 컴퓨터에서는 이전 버전의 Windows 10을 사용 중입니다.</translation>
 <translation id="5690427481109656848">Google LLC</translation>
 <translation id="5698481217667032250">이 언어로 Chromium 표시</translation>
 <translation id="569897634095159764">인터넷에 연결할 수 없습니다. 프록시 서버를 인증해야 합니다.</translation>
@@ -461,6 +464,7 @@
 <translation id="5889361821821684993">Chromium에서는 브라우저가 가장 안전하게 설정되어 있는지 정기적으로 확인합니다. 검토가 필요한 사항이 있으면 알려 드리겠습니다.</translation>
 <translation id="5895138241574237353">다시 시작</translation>
 <translation id="5896077214220653386">Chromium의 Gemini Enterprise</translation>
+<translation id="5900507321340749588">사기 탐지와 같은 기능을 지원하기 위해 Chromium은 기기에서 직접 실행되는 AI 모델을 사용할 수 있습니다. 이 기능이 사용 중지되면 이러한 기능이 작동하지 않을 수 있습니다. <ph name="BEGIN_LINK" />온디바이스 AI에 대해 자세히 알아보기<ph name="END_LINK" /></translation>
 <translation id="5903106910045431592"><ph name="PAGE_TITLE" /> - 네트워크 로그인</translation>
 <translation id="5924017743176219022">인터넷에 연결 중...</translation>
 <translation id="5941711191222866238">최소화</translation>
@@ -489,11 +493,13 @@
 <translation id="6165508094623778733">자세히 알아보기</translation>
 <translation id="6173308241973263798">계정의 Chromium 데이터 삭제</translation>
 <translation id="6174920971222007286">위험한 파일일 수도 있습니다.<ph name="LINE_BREAK" />비밀번호를 제공하면 Chromium에서 이 다운로드 항목을 확인할 수 있습니다. 파일에 관한 정보는 Google 세이프 브라우징으로 전송되지만 파일 콘텐츠와 비밀번호는 기기에 보관됩니다.</translation>
+<translation id="6177442314419606057">Chrome에서 검색</translation>
 <translation id="6182736845697986886">업데이트 서버 내부 오류로 인해 설치할 수 없습니다.</translation>
 <translation id="6183079672144801177"><ph name="TARGET_DEVICE_NAME" />에서 Chromium에 로그인되어 있는지 확인한 다음 다시 전송해 보세요.</translation>
 <translation id="6192070012454216182">Chromium이 최소화된 상태에서도 어디서나 검색하고 질문하세요. Chromium이 백그라운드에서 실행되도록 허용합니다</translation>
 <translation id="6212496753309875659">컴퓨터에 이미 최신 버전의 Chromium이 있습니다. 소프트웨어가 작동하지 않으면 Chromium의 설치를 제거한 뒤 다시 시도하세요.</translation>
 <translation id="6219195342503754812">{0,plural, =0{곧 Chromium이 다시 시작됩니다}=1{1초 후 Chromium이 다시 시작됩니다}other{#초 후 Chromium이 다시 시작됩니다}}</translation>
+<translation id="6232046770428574552">화면을 사용하지 않을 때 Chromium이 업데이트됩니다</translation>
 <translation id="6241367896540709610">파일을 다운로드하려면 Chromium에 저장소 액세스 권한이 필요합니다.</translation>
 <translation id="6245734527075554892">Chromium에 저장된 안전하지 않은 사이트 목록을 사용하여 URL을 검사합니다.</translation>
 <translation id="6248213926982192922">Chromium을 기본 브라우저로 설정</translation>
@@ -558,10 +564,12 @@
 <translation id="6729124504294600478">맞춤설정 및 기타 기능을 사용하려면 웹 및 앱 활동 그리고 연결된 Google 서비스에 Chromium을 포함하세요</translation>
 <translation id="6734291798041940871">모든 사용자가 사용할 수 있도록 컴퓨터에 Chromium이 이미 설치되어 있습니다.</translation>
 <translation id="6742093177587589736">모든 기기에서 북마크 등을 사용하려면 Chromium에 로그인하세요. 로그인하면 이 북마크가 Google 계정에 저장됩니다.</translation>
+<translation id="674891594898436429">이 탭에서 활성 검색 닫기</translation>
 <translation id="6751374565094704799">Chromium의 V8 엔진으로 사이트 속도를 높이지만 Chromium이 공격에 약간 더 취약해집니다. 설정이 사용 설정되어 있습니다.</translation>
 <translation id="6754665438209053659">{count,plural, =1{Chromium 데이터 중 일부가 아직 Google 계정에 저장되지 않았습니다. 잠시 기다렸다가 로그아웃하세요. 지금 로그아웃하면 이 데이터(항목 1개)가 삭제됩니다}other{Chromium 데이터 중 일부가 아직 Google 계정에 저장되지 않았습니다. 잠시 기다렸다가 로그아웃하세요. 지금 로그아웃하면 이 데이터(항목 {count}개)가 삭제됩니다}}</translation>
 <translation id="67706546131546258">위험할 수 있는 파일이므로 검사하는 것이 좋습니다.</translation>
 <translation id="6779406956731413166">ChromiumOS는 추가 <ph name="BEGIN_LINK_CROS_OSS" />오픈소스 소프트웨어<ph name="END_LINK_CROS_OSS" />를 사용하여 개발되었습니다.</translation>
+<translation id="6804256634866838775">활성 검색 닫기</translation>
 <translation id="6831043979455480757">번역</translation>
 <translation id="6847869444787758381">비밀번호가 유출되면 Chromium에서 알려줍니다.</translation>
 <translation id="684888714667046800">인터넷에 연결할 수 없습니다. 방화벽을 사용하는 경우 <ph name="PRODUCT_EXE_NAME" />이(가) 허용 목록에 있는지 확인해 주세요.</translation>
@@ -611,6 +619,7 @@
 <translation id="7204669035546236137">어디서든 무엇이든 Chromium의 Gemini에게 물어보세요</translation>
 <translation id="7213008767289637091">Chromium을 도크에 고정하여 언제든지 빠르게 액세스하세요.</translation>
 <translation id="7213407614656404070">언제든지 메시지, 문서 및 다른 앱에서 링크를 클릭하여 Chromium을 사용하세요</translation>
+<translation id="7213435258745128111">Chromium의 Google 검색</translation>
 <translation id="7216228761061470870">데스크톱에서 이미지 검색을 사용하면 페이지 제목, URL, PDF를 포함한 콘텐츠가 서버로 전송됩니다.</translation>
 <translation id="7223968959479464213">작업 관리자 - Chromium</translation>
 <translation id="7226331818892775989">다른 앱이나 파일과 같은 Chromium 외부의 콘텐츠에 관해 질문하세요.</translation>
@@ -748,7 +757,6 @@ Chromium에서 설정을 복구할 수 없습니다.</translation>
 <translation id="8438543370129609977">이미지 검색을 사용하면 페이지 제목, URL, PDF를 포함한 콘텐츠가 서버로 전송됩니다. <ph name="LEARN_MORE" /></translation>
 <translation id="8447525028100794994">Chromium의 이미지 검색으로 검색하는 방법 자세히 알아보기</translation>
 <translation id="8453117565092476964">설치 프로그램 아카이브가 손상되었거나 잘못되었습니다. Chromium을 다시 다운로드하세요.</translation>
-<translation id="8458614432758743027">Chromium은 Windows 10 이상 버전에서 사용할 수 있습니다.</translation>
 <translation id="8463672209299734063">선택사항: 진단 및 사용 데이터를 Google에 자동으로 전송하여 ChromiumOS의 기능 및 성능 개선에 참여합니다.</translation>
 <translation id="8471947159125090285">Google 계정에서 Chromium 데이터를 사용하고 저장하려면 본인 인증을 완료하세요.</translation>
 <translation id="8482493977473846331">Chromium에 로그인하기 위한 메시지를 표시합니다.</translation>
@@ -763,7 +771,6 @@ Chromium에서 설정을 복구할 수 없습니다.</translation>
 <translation id="856656450041460113">언어 목록 검색</translation>
 <translation id="8576826849825683917">여러 조직에서 Chromium을 관리합니다.</translation>
 <translation id="8586442755830160949">Copyright <ph name="YEAR" /> The Chromium Authors. All rights reserved.</translation>
-<translation id="8590782867495422699">Google 검색 AI 모드 다시 열기</translation>
 <translation id="8619360774459241877">Chromium 실행 중...</translation>
 <translation id="8624541899164515475">설정, 새 탭에서 열립니다.</translation>
 <translation id="8648201657708811153">Google Chrome for Testing을 기본 브라우저로 설정할 수 없습니다.</translation>
@@ -786,6 +793,7 @@ Chromium에서 설정을 복구할 수 없습니다.</translation>
 <translation id="8876044221123442390">Chromium 프로필 추가</translation>
 <translation id="8890569919834781711">로그인 중에 오류가 발생하여 ChromiumOS에서 Google 계정에 Chromium 데이터를 저장할 수 없습니다</translation>
 <translation id="8891709362986793894">조직에서 Chromium에 로그인할 것을 요구합니다</translation>
+<translation id="8906384069222226849">Chromium은 Windows 10 버전 1809 이상에서 사용할 수 있습니다.</translation>
 <translation id="8907580949721785412">Chromium에서 비밀번호를 표시하려고 합니다. 허용하려면 Windows 비밀번호를 입력하세요.</translation>
 <translation id="8932992523185907506">Chromium이 더 이상 기본 브라우저가 아닙니다. Chromium을 기본 브라우저로 설정하시겠습니까?</translation>
 <translation id="8941642502866065432">Chromium을 업데이트하지 못함</translation>
@@ -814,7 +822,6 @@ Chromium에서 설정을 복구할 수 없습니다.</translation>
 <translation id="9056398481763999048">휴대전화에서 Chromium 앱을 사용하여 Google 최고의 AI 도구를 사용하세요</translation>
 <translation id="9057625473949801035"><ph name="DEVICE" />에서 비밀번호 등을 사용하려면 Chromium에 로그인하세요</translation>
 <translation id="9062666675513499497">다른 Google 서비스에 로그인할 때 Chromium에 로그인</translation>
-<translation id="9074041031320636790">완료되었습니다. 이제 Google 검색 AI 모드를 사용해 탐색 중에도 쉽게 질문할 수 있습니다</translation>
 <translation id="9078733879136747090">Chromium이 자동으로 종료되었습니다</translation>
 <translation id="9089354809943900324">Chromium이 이전 버전임</translation>
 <translation id="9093206154853821181">{0,plural, =1{1시간 후 Chromium이 다시 시작됩니다}other{#시간 후 Chromium이 다시 시작됩니다}}</translation>
@@ -822,6 +829,7 @@ Chromium에서 설정을 복구할 수 없습니다.</translation>
 <translation id="9106612006984859720">향후 Chromium 업데이트를 받으려면 Windows 10 이상이 필요합니다. 이 컴퓨터에서는 Windows 8.1을 사용 중입니다.</translation>
 <translation id="91086099826398415">새 Chromium 탭에서 링크 열기(&amp;T)</translation>
 <translation id="911206726377975832">인터넷 사용 기록도 삭제하시겠습니까?</translation>
+<translation id="9118146721060781133">툴바의 '맥락에 맞는 작업' 버튼이 새 아이콘으로 단장했습니다. 이 아이콘을 클릭하면 맥락에 맞는 작업을 사용해 탐색 중에 질문할 수 있습니다.</translation>
 <translation id="9134482777260927479">과제 해결 도움 받기</translation>
 <translation id="9148058034647219655">나가기</translation>
 <translation id="9155105544013854680">중단한 위치에서 계속하기: Chromium에서는 다시 시작할 때마다 탭을 복원할 수 있습니다. 이 기능을 사용 설정하려면 다음으로 이동하세요.</translation>

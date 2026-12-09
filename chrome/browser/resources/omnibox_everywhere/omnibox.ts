@@ -16,6 +16,7 @@ import {HelpBubbleMixinLit} from '//resources/cr_components/help_bubble/help_bub
 import {ComposeboxContextAddedMethod, GlowAnimationState} from '//resources/cr_components/search/constants.js';
 import {DragAndDropHandler} from '//resources/cr_components/search/drag_drop_handler.js';
 import type {DragAndDropHost} from '//resources/cr_components/search/drag_drop_host.js';
+import {PlaceholderTextCycler} from '//resources/cr_components/searchbox/placeholder_text_cycler.js';
 import {SearchboxBrowserProxy} from '//resources/cr_components/searchbox/searchbox_browser_proxy.js';
 import type {ComposeClickEventDetail} from '//resources/cr_components/searchbox/searchbox_compose_button.js';
 import type {SearchboxDropdownElement} from '//resources/cr_components/searchbox/searchbox_dropdown.js';
@@ -33,6 +34,7 @@ import {SelectionLineState} from '//resources/mojo/components/omnibox/browser/se
 import type {AutocompleteMatch, AutocompleteResult, DriveUploadError, OmniboxPopupSelection, PageCallbackRouter, PageHandlerInterface, SelectionDirection, SelectionStep} from '//resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
 import {ModelMode, ToolMode} from '//resources/mojo/components/omnibox/composebox/composebox_query.mojom-webui.js';
 import type {InputState} from '//resources/mojo/components/omnibox/composebox/composebox_query.mojom-webui.js';
+import {MenuSourceType} from '//resources/mojo/ui/base/mojom/menu_source_type.mojom-webui.js';
 
 import {OmniboxEverywhereBrowserProxyImpl} from './browser_proxy.js';
 import {getCss} from './omnibox.css.js';
@@ -40,11 +42,19 @@ import {getHtml} from './omnibox.html.js';
 import type {OmniboxEverywhereProfileIconElement} from './profile_icon.js';
 
 
+// Default hold and cross-fade durations for rotating placeholder hints,
+// matching `NTPComposeboxConfig_PlaceholderConfig` defaults (4000ms hold, 250ms
+// fade).
+const DEFAULT_PLACEHOLDER_CHANGE_INTERVAL_MS = 4000;
+const DEFAULT_PLACEHOLDER_FADE_DURATION_MS = 250;
+
 export interface OmniboxEverywhereOmniboxElement {
   $: {
     input: SearchboxInputElement,
     inputWrapper: HTMLElement,
+    lensPlaceholder: HTMLElement,
     matches: SearchboxDropdownElement,
+    overflowMenuButton: HTMLButtonElement,
     profileIcon: OmniboxEverywhereProfileIconElement,
   };
 }
@@ -124,7 +134,6 @@ export class OmniboxEverywhereOmniboxElement extends
         reflect: true,
       },
       composeButtonEnabled: {type: Boolean, reflect: true},
-      profileAvatarUrl_: {type: String},
       isFuseboxEnabled: {type: Boolean, reflect: true},
       hasUserInput_: {
         type: Boolean,
@@ -132,8 +141,8 @@ export class OmniboxEverywhereOmniboxElement extends
         attribute: 'has-user-input',
       },
       ntpRealboxDynamicAiModeButtonEnabled_: {type: Boolean},
+      ntpRealboxDynamicAiModeButtonPreventEarlyPaint_: {type: Boolean},
       inputState_: {type: Object},
-      searchboxLayoutMode: {type: String},
       contextManagementInComposeboxEnabled: {type: Boolean},
       isDraggingFile: {
         reflect: true,
@@ -151,17 +160,25 @@ export class OmniboxEverywhereOmniboxElement extends
         reflect: true,
         attribute: 'is-context-menu-open',
       },
+      isOverflowMenuOpen: {
+        type: Boolean,
+        reflect: true,
+      },
       isActive: {
         type: Boolean,
         reflect: true,
         attribute: 'is-active',
       },
       isLensHelpBubbleShowing: {type: Boolean},
+      showLensPlaceholder_: {type: Boolean},
     };
   }
 
   accessor isActive: boolean = true;
   accessor isLensHelpBubbleShowing: boolean = false;
+  protected accessor showLensPlaceholder_: boolean = false;
+  private readonly lensPlaceholderText_: string =
+      this.i18n('searchBoxHintLens', '');
   override accessor multiLineEnabled: boolean =
       loadTimeData.getBoolean('searchboxMultiline');
   // Keeps the input on a single line during inline autocomplete when enabled,
@@ -176,10 +193,11 @@ export class OmniboxEverywhereOmniboxElement extends
   accessor isDraggingFile: boolean = false;
   accessor isScreenshotMenuOpen: boolean = false;
   accessor isContextMenuOpen: boolean = false;
+  accessor isOverflowMenuOpen: boolean = false;
   protected dragAndDropHandler: DragAndDropHandler;
   protected accessor energyEffectAnimationEnabled_: boolean =
       loadTimeData.getBoolean('energyEffectAnimationEnabled');
-  protected accessor fileContextEnabled_: boolean =
+  private accessor fileContextEnabled_: boolean =
       loadTimeData.getBoolean('composeboxContextDragAndDropEnabled');
   accessor searchboxChromeRefreshTheming: boolean =
       loadTimeData.getBoolean('searchboxCr23Theming');
@@ -197,16 +215,14 @@ export class OmniboxEverywhereOmniboxElement extends
   accessor inVoiceSearchMode: boolean = false;
   protected accessor composeButtonEnabled: boolean =
       loadTimeData.getBoolean('searchboxShowComposeEntrypoint');
-  protected accessor profileAvatarUrl_: string =
-      loadTimeData.getString('profileAvatarUrl');
   protected accessor isFuseboxEnabled: boolean =
       loadTimeData.getBoolean('isFuseboxEnabled');
   protected accessor hasUserInput_: boolean = false;
   protected accessor ntpRealboxDynamicAiModeButtonEnabled_: boolean =
       loadTimeData.getBoolean('ntpRealboxDynamicAiModeButton');
+  protected accessor ntpRealboxDynamicAiModeButtonPreventEarlyPaint_: boolean =
+      loadTimeData.getBoolean('ntpRealboxDynamicAiModeButtonPreventEarlyPaint');
   protected accessor inputState_: InputState|null = null;
-  protected accessor searchboxLayoutMode: string =
-      loadTimeData.getString('searchboxLayoutMode');
 
   private pageHandler_: PageHandlerInterface;
   private callbackRouter_: PageCallbackRouter;
@@ -214,6 +230,11 @@ export class OmniboxEverywhereOmniboxElement extends
   private inputStateListenerId_: number|null = null;
   private aimPopupEligibilityListenerId_: number|null = null;
   private screenshotMenuClosedListenerId_: number|null = null;
+  private placeholderCycler_: PlaceholderTextCycler|null = null;
+  private currentCyclerTextsKey_: string = '';
+  private currentCyclerInputEl_: HTMLInputElement|HTMLTextAreaElement|null =
+      null;
+  private isPlaceholderCycling_: boolean = false;
 
   constructor() {
     super();
@@ -291,10 +312,33 @@ export class OmniboxEverywhereOmniboxElement extends
       this.callbackRouter_.removeListener(this.screenshotMenuClosedListenerId_);
       this.screenshotMenuClosedListenerId_ = null;
     }
+    this.placeholderCycler_?.stop();
+    this.isPlaceholderCycling_ = false;
+    this.removeAttribute('has-expanded');
+  }
+
+  override willUpdate(changedProperties: PropertyValues<this>) {
+    super.willUpdate(changedProperties);
+    // `has-expanded` marks that the omnibox has been expanded at least once in
+    // the current session so collapsing back to `!dropdownIsVisible &&
+    // !hasUserInput_` plays the collapse animation on `#bottomControls`
+    // (whereas initial mount does not). `willUpdate()` re-applies
+    // `has-expanded` on every subsequent expansion after it is cleared by
+    // voice search or `onBottomControlsAnimationEnd_()`.
+    if (this.inVoiceSearchMode) {
+      this.removeAttribute('has-expanded');
+    } else if (this.dropdownIsVisible || this.hasUserInput_) {
+      this.toggleAttribute('has-expanded', true);
+    }
+    if (!this.canCyclePlaceholders_()) {
+      this.showLensPlaceholder_ = false;
+    }
   }
 
   override firstUpdated(changedProperties: PropertyValues<this>) {
     super.firstUpdated(changedProperties);
+    this.$.lensPlaceholder.innerHTML = this.i18nAdvanced(
+        'searchBoxHintLens', {substitutions: ['<span></span>']});
     const lensButton =
         this.shadowRoot?.querySelector<HTMLElement>('#lensSearchButton');
     if (lensButton) {
@@ -308,6 +352,20 @@ export class OmniboxEverywhereOmniboxElement extends
             },
           });
     }
+  }
+
+  override updated(changedProperties: PropertyValues<this>) {
+    super.updated(changedProperties);
+    if (changedProperties.has('multiLineEnabled') ||
+        this.$.input?.isUpdatePending) {
+      this.$.input.updateComplete.then(() => {
+        if (this.isConnected) {
+          this.updatePlaceholderCycler_();
+        }
+      });
+      return;
+    }
+    this.updatePlaceholderCycler_();
   }
 
   focusInput() {
@@ -326,6 +384,7 @@ export class OmniboxEverywhereOmniboxElement extends
   setInputText(text: string) {
     this.$.input.setInputText(text);
     this.hasUserInput_ = !!text.trim();
+    this.updatePlaceholderCycler_();
   }
 
   getDropTarget() {
@@ -471,10 +530,104 @@ export class OmniboxEverywhereOmniboxElement extends
     return this.i18n('searchBoxHint');
   }
 
+  protected onSearchboxInputEmptyChanged_(e: CustomEvent<{value: boolean}>) {
+    // `SearchboxMixin` clears `<cr-searchbox-input>` directly via
+    // `getInputElement().setInput({text: '', inline: ''})` on `Escape` and
+    // `focusout` (and sets text on Mojo `setInputText`) without firing
+    // `searchbox-input-text-updated`. Synchronize `hasUserInput_` with the
+    // empty state (`!e.detail.value`) so the omnibox and placeholder cycler
+    // stay in sync.
+    this.hasUserInput_ = !e.detail.value;
+    this.updatePlaceholderCycler_();
+  }
+
+  private canCyclePlaceholders_(): boolean {
+    // Only cycle in the collapsed 1-line pill state; stop cycling and show the
+    // static placeholder once suggestions open (`!this.dropdownIsVisible`) or a
+    // match is selected (`!this.selectedMatch`).
+    return !this.placeholderText && this.isFuseboxEnabled && this.isActive &&
+        !this.dropdownIsVisible && !this.hasUserInput_ &&
+        !this.selectedMatch && !this.inKeywordMode && !this.inVoiceSearchMode;
+  }
+
+  private computeCyclingPlaceholderTexts_(): string[] {
+    if (!this.canCyclePlaceholders_()) {
+      return [];
+    }
+    const texts: string[] = [this.i18n('searchBoxHintAskOrType')];
+    if (this.showLensSearchButton_()) {
+      texts.push(this.lensPlaceholderText_);
+    }
+    texts.push(this.i18n('searchBoxHintFileOrImage'));
+    if (this.canAddFileContext_()) {
+      texts.push(this.i18n('searchBoxHintDragAndDrop'));
+    }
+    return texts.filter(Boolean);
+  }
+
+  private updatePlaceholderCycler_() {
+    const inputEl =
+        this.$.input?.shadowRoot
+            ?.querySelector<HTMLInputElement|HTMLTextAreaElement>('#input') ??
+        null;
+    if (!inputEl) {
+      this.$.input?.updateComplete.then(() => {
+        if (this.isConnected) {
+          this.updatePlaceholderCycler_();
+        }
+      });
+      return;
+    }
+
+    // Also check `!inputEl.value.length` so typing whitespace (e.g. a single
+    // space `' '`, where `hasUserInput_` remains false while native
+    // `:placeholder-shown` becomes false) immediately stops cycling and hides
+    // `#lensPlaceholder`.
+    const texts =
+        !inputEl.value.length ? this.computeCyclingPlaceholderTexts_() : [];
+    const shouldCycle = texts.length > 1;
+
+    if (!shouldCycle) {
+      if (this.isPlaceholderCycling_) {
+        this.placeholderCycler_?.stop();
+        this.isPlaceholderCycling_ = false;
+      }
+      this.showLensPlaceholder_ = false;
+      inputEl.placeholder = this.inKeywordMode ?
+          (this.inputKeywordModel?.placeholder || '') :
+          this.computePlaceholderText_();
+      return;
+    }
+
+    const textsKey = texts.join('\n');
+    if (!this.placeholderCycler_ || this.currentCyclerTextsKey_ !== textsKey ||
+        this.currentCyclerInputEl_ !== inputEl) {
+      this.placeholderCycler_?.stop();
+      this.placeholderCycler_ = new PlaceholderTextCycler(
+          inputEl, texts, DEFAULT_PLACEHOLDER_CHANGE_INTERVAL_MS,
+          DEFAULT_PLACEHOLDER_FADE_DURATION_MS, {
+            animationTarget: this.$.input.$.mirrorContainer,
+            onPlaceholderChange: (placeholder: string) => {
+              this.showLensPlaceholder_ =
+                  placeholder === this.lensPlaceholderText_;
+            },
+          });
+      this.currentCyclerTextsKey_ = textsKey;
+      this.currentCyclerInputEl_ = inputEl;
+      this.isPlaceholderCycling_ = false;
+    }
+
+    if (!this.isPlaceholderCycling_) {
+      this.isPlaceholderCycling_ = true;
+      this.placeholderCycler_.start();
+    }
+  }
+
   protected onSearchboxInputTextUpdated_(
       e: CustomEvent<{value: string, isComposing: boolean}>) {
     this.hasUserInput_ = !!e.detail.value.trim();
     this.onSearchboxInputTextUpdated(e);
+    this.updatePlaceholderCycler_();
   }
 
   protected async onVoiceSearchButtonClick_() {
@@ -511,6 +664,7 @@ export class OmniboxEverywhereOmniboxElement extends
         'kOmniboxEverywhereLensButtonElementId');
     this.hideHelpBubble('kOmniboxEverywhereLensButtonElementId');
     this.isScreenshotMenuOpen = true;
+    this.finishAnimations_();
     const anchor = e.currentTarget as HTMLElement;
     const rect = anchor.getBoundingClientRect();
     this.pageHandler_.showScreenshotMenu({
@@ -521,6 +675,52 @@ export class OmniboxEverywhereOmniboxElement extends
     });
   }
 
+  private wasOverflowMenuOpenOnPointerDown_: boolean = false;
+  private overflowMenuPointerType_: string = '';
+
+  protected onOverflowMenuPointerdown_(e: PointerEvent) {
+    if (e.button !== 0) {
+      return;
+    }
+    e.preventDefault();
+    this.wasOverflowMenuOpenOnPointerDown_ = this.isOverflowMenuOpen;
+    this.overflowMenuPointerType_ = e.pointerType;
+  }
+
+  protected onOverflowMenuPointercancel_() {
+    this.wasOverflowMenuOpenOnPointerDown_ = false;
+  }
+
+  protected onOverflowMenuClick_(e: MouseEvent) {
+    // A click with `detail` 0 wasn't produced by a pointer: it came from the
+    // keyboard (Enter/Space) or a programmatic click(). Telling the browser
+    // lets a keyboard-opened menu select its first item.
+    const sourceType = e.detail === 0             ? MenuSourceType.kKeyboard :
+        this.overflowMenuPointerType_ === 'touch' ? MenuSourceType.kTouch :
+                                                    MenuSourceType.kMouse;
+    const wasOpen =
+        this.wasOverflowMenuOpenOnPointerDown_ || this.isOverflowMenuOpen;
+    this.wasOverflowMenuOpenOnPointerDown_ = false;
+    this.overflowMenuPointerType_ = '';
+    if (wasOpen) {
+      // The click that dismissed the native menu should not reopen it.
+      this.isOverflowMenuOpen = false;
+      return;
+    }
+    this.isOverflowMenuOpen = true;
+    this.finishAnimations_();
+    // `rect` is in WebUI viewport coordinates (CSS DIPs); the browser converts
+    // it to screen coordinates to anchor the native menu.
+    const rect = this.$.overflowMenuButton.getBoundingClientRect();
+    OmniboxEverywhereBrowserProxyImpl.getInstance().handler.showOverflowMenu(
+        {
+          x: Math.round(rect.left),
+          y: Math.round(rect.top),
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+        },
+        sourceType);
+  }
 
   protected onFileChange_(e: CustomEvent<{files: FileList}>) {
     this.processFiles_(
@@ -535,6 +735,17 @@ export class OmniboxEverywhereOmniboxElement extends
   // Mode is available and policy allows sharing context with search.
   protected canAddFileContext_(): boolean {
     return this.fileContextEnabled_ && this.isFuseboxEnabled;
+  }
+
+  protected onInputWrapperDragover_(e: DragEvent) {
+    this.dragAndDropHandler.handleDragOver(e);
+    // Keep calling preventDefault() via `handleDragOver` so Blink treats the
+    // drag as handled by the page (instead of navigating the WebContents on
+    // drop), and set `dropEffect = 'none'` when file context cannot be added so
+    // the OS shows the no-drop cursor instead of the copy (+) cursor.
+    if (!this.canAddFileContext_() && e.dataTransfer) {
+      e.dataTransfer.dropEffect = 'none';
+    }
   }
 
   // The drag-and-drop handler stays enabled when AI Mode is unavailable, so it
@@ -613,6 +824,7 @@ export class OmniboxEverywhereOmniboxElement extends
   }>) {
     this.pageHandler().activateMetricsFunnel('PlusButton');
     this.isContextMenuOpen = true;
+    this.finishAnimations_();
     // `anchorRect` is in WebUI viewport coordinates (CSS DIPs). Forward the
     // full bounding box so C++ can translate it to screen coordinates and
     // position the native context menu.
@@ -629,12 +841,37 @@ export class OmniboxEverywhereOmniboxElement extends
     }
   }
 
+  // `#bottomControls` animates on both expand (`loomniboxBottomControlsExpand`)
+  // and collapse (`loomniboxTopControlsEnter`). Clear `has-expanded` only when
+  // the collapse animation finishes (`!dropdownIsVisible && !hasUserInput_`) so
+  // the 1-line pill is back at rest until the next expansion.
+  protected onBottomControlsAnimationEnd_(e: AnimationEvent) {
+    if (e.target === e.currentTarget &&
+        e.animationName === 'loomniboxTopControlsEnter' &&
+        !this.dropdownIsVisible && !this.hasUserInput_) {
+      this.removeAttribute('has-expanded');
+    }
+  }
+
+  // Fast-forwards active shadow root animations so native menu anchor rects are
+  // sampled at their final resting positions.
+  private finishAnimations_() {
+    this.shadowRoot?.getAnimations().forEach(a => a.finish());
+  }
+
   onContextMenuClosed() {
     this.isContextMenuOpen = false;
   }
 
+  onOverflowMenuClosed() {
+    this.isOverflowMenuOpen = false;
+  }
+
   override onInputWrapperFocusout(e: FocusEvent) {
-    if (this.isContextMenuOpen || this.$.profileIcon.isMenuOpen) {
+    // Native menus take focus from the WebContents while open; keep the
+    // searchbox state (input, matches) intact until they close.
+    if (this.isContextMenuOpen || this.isOverflowMenuOpen ||
+        this.$.profileIcon.isMenuOpen) {
       return;
     }
     super.onInputWrapperFocusout(e);

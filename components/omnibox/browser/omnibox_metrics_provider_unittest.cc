@@ -30,7 +30,7 @@
 #include "testing/gtest/include/gtest/gtest.h"
 #include "third_party/metrics_proto/omnibox_event.pb.h"
 #include "third_party/metrics_proto/omnibox_scoring_signals.pb.h"
-#include "ui/base/window_open_disposition.h"
+#include "ui/base/mojom/window_open_disposition.mojom.h"
 
 using ScoringSignals = ::metrics::OmniboxEventProto::Suggestion::ScoringSignals;
 using OmniboxScoringSignals = ::metrics::OmniboxScoringSignals;
@@ -59,7 +59,7 @@ class OmniboxMetricsProviderTest : public testing::Test {
         metrics::OmniboxEventProto_KeywordModeEntryMethod_INVALID,
         /*is_popup_open=*/false,
         /*selection=*/OmniboxPopupSelection(selected_index),
-        /*disposition=*/WindowOpenDisposition::kCurrentTab,
+        /*disposition=*/ui::mojom::WindowOpenDisposition::kCurrentTab,
         /*is_paste_and_go=*/false,
         /*tab_id=*/SessionID::FromSerializedValue(1),
         /*current_page_classification=*/
@@ -84,6 +84,10 @@ class OmniboxMetricsProviderTest : public testing::Test {
 
   void RecordContextualSearchPrecisionRecallUsage(const OmniboxLog& log) {
     metrics_provider_->RecordContextualSearchPrecisionRecallUsage(log);
+  }
+
+  void RecordAgenticUpdatePrecisionRecallUsage(const OmniboxLog& log) {
+    metrics_provider_->RecordAgenticUpdatePrecisionRecallUsage(log);
   }
 
   void RecordLogAndVerifyScoringSignals(
@@ -563,6 +567,71 @@ TEST_F(OmniboxMetricsProviderTest, RecordContextualSearchMetrics) {
         entry,
         ukm::builders::Omnibox_SuggestionUsed::kZeroPrefixLensActionShownName,
         true);
+  }
+}
+
+TEST_F(OmniboxMetricsProviderTest, RecordAgenticUpdateMetrics) {
+  AutocompleteMatch agentic_update_match =
+      BuildMatch(omnibox::AutocompleteMatchType::kSearchSuggestPersonalized);
+  agentic_update_match.subtypes.insert(
+      omnibox::SUBTYPE_PERSONAL_UPDATE_AIM_THREAD_EXPLICIT);
+
+  AutocompleteResult result;
+  result.AppendMatches(
+      {BuildMatch(omnibox::AutocompleteMatchType::kSearchSuggest),
+       agentic_update_match});
+
+  // No agentic update suggestion shown in the session.
+  {
+    base::HistogramTester histogram_tester;
+
+    RecordAgenticUpdatePrecisionRecallUsage(
+        BuildOmniboxLog(result, /*selected_index=*/0, SessionData()));
+
+    histogram_tester.ExpectTotalCount(
+        "Omnibox.AgenticUpdateSuggestion.Precision", /*expected_count=*/0);
+    histogram_tester.ExpectUniqueSample(
+        "Omnibox.AgenticUpdateSuggestion.Recall", false,
+        /*expected_bucket_count=*/1);
+    histogram_tester.ExpectUniqueSample("Omnibox.AgenticUpdateSuggestion.Usage",
+                                        false, /*expected_bucket_count=*/1);
+  }
+
+  SessionData session;
+  session.agentic_update_suggestions_shown_in_session = true;
+
+  // Agentic update suggestion shown, but another suggestion selected.
+  {
+    base::HistogramTester histogram_tester;
+
+    RecordAgenticUpdatePrecisionRecallUsage(
+        BuildOmniboxLog(result, /*selected_index=*/0, session));
+
+    histogram_tester.ExpectUniqueSample(
+        "Omnibox.AgenticUpdateSuggestion.Precision", false,
+        /*expected_bucket_count=*/1);
+    histogram_tester.ExpectUniqueSample(
+        "Omnibox.AgenticUpdateSuggestion.Recall", true,
+        /*expected_bucket_count=*/1);
+    histogram_tester.ExpectUniqueSample("Omnibox.AgenticUpdateSuggestion.Usage",
+                                        false, /*expected_bucket_count=*/1);
+  }
+
+  // Agentic update suggestion shown and selected.
+  {
+    base::HistogramTester histogram_tester;
+
+    RecordAgenticUpdatePrecisionRecallUsage(
+        BuildOmniboxLog(result, /*selected_index=*/1, session));
+
+    histogram_tester.ExpectUniqueSample(
+        "Omnibox.AgenticUpdateSuggestion.Precision", true,
+        /*expected_bucket_count=*/1);
+    histogram_tester.ExpectUniqueSample(
+        "Omnibox.AgenticUpdateSuggestion.Recall", true,
+        /*expected_bucket_count=*/1);
+    histogram_tester.ExpectUniqueSample("Omnibox.AgenticUpdateSuggestion.Usage",
+                                        true, /*expected_bucket_count=*/1);
   }
 }
 

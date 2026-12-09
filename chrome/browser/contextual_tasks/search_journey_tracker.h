@@ -34,20 +34,28 @@ struct CopyRecord {
   SessionID source_tab_id = SessionID::InvalidValue();
   int source_nav_entry_id = 0;
   uint64_t nonce = 0;
+  // Whether the text was selected for a context-menu search rather than
+  // copied.
+  bool is_context_menu_search = false;
 };
 
-// Coarse labels that Search can send about the query. Only used to slice
-// metrics.
+// Coarse labels that Search can send about the query. Used to slice metrics and
+// allow short queries when `kABASearchJourneysMinWordsWithoutHint` is set.
+// These values are persisted to logs. Entries should not be renumbered and
+// numeric values should never be reused. Recorded in
+// `ContextualTasks.SearchJourney.Cue.{Interaction}.QueryHint`.
+// LINT.IfChange(AimPromoQueryHint)
 enum class AimPromoQueryHint {
-  kEduHomework = 0,
-  kEduConceptual = 1,
-  kHowToWebApp = 2,
-  kMinValue = kEduHomework,
+  kNone = 0,
+  kEduHomework = 1,
+  kEduConceptual = 2,
+  kHowToWebApp = 3,
   kMaxValue = kHowToWebApp,
 };
+// LINT.ThenChange(//tools/metrics/histograms/metadata/contextual_tasks/enums.xml:AimPromoQueryHint)
 
 using AimPromoQueryHints = base::EnumSet<AimPromoQueryHint,
-                                         AimPromoQueryHint::kMinValue,
+                                         AimPromoQueryHint::kEduHomework,
                                          AimPromoQueryHint::kMaxValue>;
 
 // Parameters that a Google search results page registers so Chrome can later
@@ -91,6 +99,9 @@ struct JourneyState {
   // Whether the query matches text copied, or selected for a context-menu
   // search, on Tab A. This only labels the journey; it never gates it.
   bool matched_copy = false;
+  // Whether the query matches text selected for a context-menu ("Search Google
+  // for...") search on Tab A.
+  bool is_context_menu_search = false;
   // Whether Tab B has closed. Closing Tab B usually re-activates Tab A, which
   // counts as a return, so the journey is kept.
   bool search_tab_closed = false;
@@ -98,13 +109,19 @@ struct JourneyState {
   std::optional<AimPromoParams> promo_params;
   // Labels registered along with `promo_params`.
   AimPromoQueryHints query_hints;
+  // Whether eligibility metrics have been recorded for this journey. Recorded
+  // at most once, on the first qualifying return to Tab A.
+  bool eligible_recorded = false;
+  // Whether the journey's contextual cue has shown. It only shows once.
+  bool cue_shown = false;
 };
 
 // Profile-keyed service that tracks ABA search journeys: the user leaves an
 // eligible tab (Tab A), a Google default-search-provider search commits in the
 // tab they switch to (Tab B), and the user then returns to Tab A. It also keeps
-// a bounded volatile ring buffer of hashes of recently copied text, used only
-// to label journeys whose query matches a copy made on Tab A.
+// a bounded volatile ring buffer of hashes of text recently copied, or selected
+// for a context-menu search. It's used only to label journeys whose query
+// matches such text from Tab A, and searches whose query matches a recent copy.
 class SearchJourneyTracker : public KeyedService,
                              public TemplateURLServiceObserver {
  public:
@@ -128,13 +145,21 @@ class SearchJourneyTracker : public KeyedService,
   static std::optional<size_t> NormalizeForJourneyMatch(
       std::u16string_view text);
 
-  // Records a copy or selection of `copied_text` on `source_tab_id` at
+  // Records a copy of `copied_text` on `source_tab_id` at
   // `source_nav_entry_id`. No-op if the default search provider is not Google,
   // `source_tab_id` is invalid, or `copied_text` is rejected by
   // `NormalizeForJourneyMatch`.
   void OnCopyRecorded(SessionID source_tab_id,
                       int source_nav_entry_id,
                       std::u16string_view copied_text);
+
+  // Like `OnCopyRecorded()`, for `selected_text` selected for a context-menu
+  // search. It labels journeys the same way as a copy, but
+  // `MaybeAppendCopyMatchParam()` ignores it, since the context-menu search
+  // already tells Search where its query came from.
+  void OnContextMenuSearchRecorded(SessionID source_tab_id,
+                                   int source_nav_entry_id,
+                                   std::u16string_view selected_text);
 
   // Called when `tab_id` stops being the tab the user is looking at. If `url`
   // is an HTTPS page that isn't a Google search results page, `tab_id` becomes
@@ -151,6 +176,18 @@ class SearchJourneyTracker : public KeyedService,
   // is dropped. Unless intermediate tabs are allowed, activating a tab other
   // than Tab A or Tab B also drops the journey, so only A -> B -> A counts.
   bool OnTabActivated(SessionID tab_id, int nav_entry_id);
+
+  // Returns the search terms of `url` if it's a Google results page of the
+  // default search provider, or an empty string otherwise. These are the
+  // search terms to pass to `OnSearchNavigationCommitted()` and
+  // `OnAimPromoParamsReceived()`.
+  std::u16string GetSearchTerms(const GURL& url) const;
+
+  // Returns `url` with `ictfc=1` added if it's a Google results page URL whose
+  // search terms match text copied on any tab within the TTL. The parameter
+  // lets Search slice metrics by searches for copied text; it never carries the
+  // text itself. Otherwise, returns `url` unchanged.
+  GURL MaybeAppendCopyMatchParam(const GURL& url);
 
   // Called when a Google default-search-provider results page commits in
   // `search_tab_id` with `search_terms`. A commit for the same query as the
@@ -176,14 +213,25 @@ class SearchJourneyTracker : public KeyedService,
 
   // Returns the journey whose Tab A is `source_tab_id` if its AI Overview can
   // be restored: the journey hasn't expired, Tab A is still on `nav_entry_id`,
-  // and Tab B's results page registered restore parameters. Otherwise, returns
-  // nullptr.
+  // Tab B's results page registered restore parameters, and the query meets
+  // `GetABASearchJourneysMinWordsWithoutHint()` (or has a query hint).
+  // Otherwise, returns nullptr.
   const JourneyState* GetRestorableJourney(SessionID source_tab_id,
                                            int nav_entry_id) const;
 
   // Drops the journey whose Tab A is `source_tab_id` once its AI Overview has
   // been restored, so it can't be restored again.
   void OnJourneyRestored(SessionID source_tab_id);
+
+  // Records once per journey that the contextual cue for the journey whose
+  // Tab A is `source_tab_id` is eligible to be shown on return to Tab A.
+  void OnJourneyCueEligible(SessionID source_tab_id);
+
+  // Records that the contextual cue for the journey whose Tab A is
+  // `source_tab_id` has shown, so that it doesn't show again.
+  // `is_anchored_message` is true if the cue was shown as the expanded
+  // anchored message, or false if it was shown as the collapsed chip.
+  void OnJourneyCueShown(SessionID source_tab_id, bool is_anchored_message);
 
   // Clears copy records for `tab_id` and any journey whose Tab A is `tab_id`.
   // Journeys whose Tab B is `tab_id` are kept and marked as closed.
@@ -206,9 +254,18 @@ class SearchJourneyTracker : public KeyedService,
   void ClearState();
   void EvictExpiredRecords();
 
-  // Returns whether `search_terms` matches a copy recorded on `tab_id`.
-  bool MatchesCopyFromTab(SessionID tab_id,
-                          std::u16string_view search_terms) const;
+  // Records `text` on `source_tab_id` at `source_nav_entry_id`, as a copy or as
+  // a context-menu search selection. See `OnCopyRecorded()`.
+  void RecordCopy(SessionID source_tab_id,
+                  int source_nav_entry_id,
+                  std::u16string_view text,
+                  bool is_context_menu_search);
+
+  // Returns the most recent copy record on `tab_id` whose hash matches
+  // `search_terms`, or nullptr if none matches.
+  const CopyRecord* FindMatchingCopyFromTab(
+      SessionID tab_id,
+      std::u16string_view search_terms) const;
 
   raw_ptr<TemplateURLService> template_url_service_ = nullptr;
   base::ScopedObservation<TemplateURLService, TemplateURLServiceObserver>

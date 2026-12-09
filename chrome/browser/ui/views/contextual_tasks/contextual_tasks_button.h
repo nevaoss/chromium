@@ -20,9 +20,14 @@
 #include "chrome/browser/ui/views/contextual_tasks/contextual_tasks_ephemeral_button_utils.h"
 #include "chrome/browser/ui/views/toolbar/toolbar_button.h"
 #include "ui/base/metadata/metadata_header_macros.h"
+#include "ui/base/mojom/menu_source_type.mojom-forward.h"
 
 class BrowserWindowInterface;
 class PinnedToolbarButtonStatusIndicator;
+
+namespace gfx {
+class Point;
+}  // namespace gfx
 
 namespace ui {
 class ImageModel;
@@ -46,6 +51,7 @@ class ContextualTasksButton
   contextual_tasks::EphemeralButtonShape GetShape() const;
   float GetCornerRadiusFor(ToolbarButton::Edge edge) const override;
   bool IsHighlighted() const;
+  bool ShouldShowCircleHighlight() const;
   ui::Layer* GetDropShadowLayerForTesting() const;
   PinnedToolbarButtonStatusIndicator* GetStatusIndicatorForTesting() const {
     return status_indicator_;
@@ -54,6 +60,7 @@ class ContextualTasksButton
   // ToolbarButton:
   void Layout(PassKey) override;
   void UpdateIcon() override;
+  int GetIconSize() const override;
 
   // contextual_tasks::ContextualTasksPanelController::Observer:
   void OnSurfaceStateChanged(
@@ -72,6 +79,8 @@ class ContextualTasksButton
 
   // views::View:
   void RemoveLayerFromRegions(ui::Layer* old_layer) override;
+  void ShowContextMenu(const gfx::Point& p,
+                       ui::mojom::MenuSourceType source_type) override;
 
  protected:
   bool ShouldShowMenu() override;
@@ -94,6 +103,7 @@ class ContextualTasksButton
   void UpdateStatusIndicator();
   void AnimateShow();
   void ClearDropShadow();
+  bool IsPanelOpen() const;
   ui::ImageModel GetButtonImage();
 
   base::CallbackListSubscription should_update_visibility_subscription_;

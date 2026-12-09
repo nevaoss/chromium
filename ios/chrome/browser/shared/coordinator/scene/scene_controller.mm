@@ -4,6 +4,9 @@
 
 #import "ios/chrome/browser/shared/coordinator/scene/scene_controller.h"
 
+#import <optional>
+#import <utility>
+
 #import "base/check.h"
 #import "base/feature_list.h"
 #import "base/functional/callback_helpers.h"
@@ -13,8 +16,11 @@
 #import "base/metrics/histogram_functions.h"
 #import "base/notreached.h"
 #import "base/strings/sys_string_conversions.h"
+#import "base/task/thread_pool.h"
 #import "base/time/time.h"
 #import "base/trace_event/trace_event.h"
+#import "base/types/expected.h"
+#import "base/types/expected_macros.h"
 #import "components/breadcrumbs/core/breadcrumbs_status.h"
 #import "components/data_sharing/public/data_sharing_utils.h"
 #import "components/feature_engagement/public/event_constants.h"
@@ -31,6 +37,7 @@
 #import "components/version_info/version_info.h"
 #import "components/web_resource/web_resource_pref_names.h"
 #import "google_apis/gaia/gaia_id.h"
+#import "ios/chrome/app/actor_request.h"
 #import "ios/chrome/app/app_startup_parameters.h"
 #import "ios/chrome/app/application_delegate/app_state.h"
 #import "ios/chrome/app/application_delegate/startup_information.h"
@@ -44,6 +51,7 @@
 #import "ios/chrome/app/tests_hook.h"
 #import "ios/chrome/browser/app_store_rating/model/app_store_rating_scene_agent.h"
 #import "ios/chrome/browser/app_store_rating/model/features.h"
+#import "ios/chrome/browser/authentication/account_switching_promo/model/account_switching_promo_scene_agent.h"
 #import "ios/chrome/browser/authentication/age_mismatch_signout/coordinator/signin_account_capabilities_scene_agent.h"
 #import "ios/chrome/browser/authentication/signin/fullscreen_promo/model/fullscreen_signin_promo_scene_agent.h"
 #import "ios/chrome/browser/authentication/ui_bundled/change_profile/change_profile_authentication_continuation.h"
@@ -89,6 +97,10 @@
 #import "ios/chrome/browser/menu/public/menu_histograms.h"
 #import "ios/chrome/browser/metrics/model/tab_usage_recorder_browser_agent.h"
 #import "ios/chrome/browser/ntp/model/new_tab_page_tab_helper.h"
+#import "ios/chrome/browser/passwords/model/remote_actor/proto/remote_actor_password_upload_request.pb.h"
+#import "ios/chrome/browser/passwords/model/remote_actor/remote_actor_callback_util.h"
+#import "ios/chrome/browser/passwords/model/remote_actor/remote_actor_payload_parser.h"
+#import "ios/chrome/browser/passwords/model/remote_actor/remote_actor_precondition_checker.h"
 #import "ios/chrome/browser/picture_in_picture/model/picture_in_picture_scene_agent.h"
 #import "ios/chrome/browser/policy/model/browser_management_service.h"
 #import "ios/chrome/browser/policy/model/browser_management_service_factory.h"
@@ -107,6 +119,7 @@
 #import "ios/chrome/browser/share_extension/model/share_extension_scene_agent.h"
 #import "ios/chrome/browser/shared/coordinator/default_browser_promo/non_modal_default_browser_promo_scheduler_scene_agent.h"
 #import "ios/chrome/browser/shared/coordinator/layout_guide/layout_guide_scene_agent.h"
+#import "ios/chrome/browser/shared/coordinator/scene/chrome_connection_options.h"
 #import "ios/chrome/browser/shared/coordinator/scene/scene_controller+OTRProfileDeletion.h"
 #import "ios/chrome/browser/shared/coordinator/scene/scene_controller_testing.h"
 #import "ios/chrome/browser/shared/coordinator/scene/scene_state.h"
@@ -186,6 +199,7 @@
 #import "ui/base/device_form_factor.h"
 #import "ui/base/l10n/l10n_util.h"
 #import "ui/base/l10n/l10n_util_mac.h"
+#import "ui/base/mojom/window_open_disposition.mojom-shared.h"
 #import "ui/base/page_transition_types.h"
 
 namespace {
@@ -304,6 +318,13 @@ GeminiAppSwitcherAccountStatus GetAppSwitcherAccountStatus(
   return GeminiAppSwitcherAccountStatus::kBothSignedOut;
 }
 
+// Decrypts `payload` and `nonce` on a background sequence.
+base::expected<remote_actor::proto::RemoteActorPasswordUploadRequest,
+               RemoteActorParsingError>
+DecryptRemoteActorPayload(std::string payload, std::string nonce) {
+  return ParseRemoteActorPayload(payload, nonce);
+}
+
 }  // namespace
 
 // If `params` is for a Dino game URL, update transition type to allow opening.
@@ -346,6 +367,9 @@ UrlLoadParams UpdateParamsForDinoGame(UrlLoadParams params) {
   // This is used to ensure that the image search is only triggered when the BVC
   // is active.
   NSData* _imageSearchData;
+  // A property to track a pending Remote Actor credential sharing request
+  // across tab switcher dismissal.
+  std::optional<RemoteActorRequest> _remoteActorRequest;
   BOOL _handleExternalIntentsInProgress;
 }
 
@@ -459,8 +483,7 @@ UrlLoadParams UpdateParamsForDinoGame(UrlLoadParams params) {
         agentFromScene:self.sceneState] logUserEnteredAppViaFirstPartyScheme];
   }
 
-  Browser* mainBrowser =
-      self.sceneState.browserProviderInterface.mainBrowserProvider.browser;
+  Browser* mainBrowser = self.sceneState.browserProviderInterface.mainBrowser;
   if (!mainBrowser) {
     return;
   }
@@ -715,6 +738,10 @@ UrlLoadParams UpdateParamsForDinoGame(UrlLoadParams params) {
       return ^{
         [weakSelf startGeminiFlowForAppSwitcherIntent];
       };
+    case REMOTE_ACTOR_CREDENTIAL_SHARING:
+      return ^{
+        [weakSelf handleRemoteActorCredentialSharing];
+      };
     default:
       return nil;
   }
@@ -768,7 +795,8 @@ UrlLoadParams UpdateParamsForDinoGame(UrlLoadParams params) {
     return;
   }
 
-  if (urlLoadParams.disposition == WindowOpenDisposition::kSwitchToTab) {
+  if (urlLoadParams.disposition ==
+      ui::mojom::WindowOpenDisposition::kSwitchToTab) {
     // Check if it's already the displayed tab and no switch is necessary
     if (currentWebState &&
         currentWebState->GetVisibleURL() == urlLoadParams.web_params.url) {
@@ -811,7 +839,8 @@ UrlLoadParams UpdateParamsForDinoGame(UrlLoadParams params) {
 
   if (shouldOpenNewTab) {
     [targetBVC appendTabAddedCompletion:tabOpenedCompletion];
-    urlLoadParams.disposition = WindowOpenDisposition::kNewForegroundTab;
+    urlLoadParams.disposition =
+        ui::mojom::WindowOpenDisposition::kNewForegroundTab;
     urlLoadParams.in_incognito = targetMode == ApplicationMode::INCOGNITO;
     UrlLoadingBrowserAgent::FromBrowser(targetInterface.browser)
         ->Load(urlLoadParams);
@@ -819,7 +848,7 @@ UrlLoadParams UpdateParamsForDinoGame(UrlLoadParams params) {
   }
 
   // Otherwise, load `urlLoadParams` in the current tab.
-  urlLoadParams.disposition = WindowOpenDisposition::kCurrentTab;
+  urlLoadParams.disposition = ui::mojom::WindowOpenDisposition::kCurrentTab;
   UrlLoadingBrowserAgent::FromBrowser(targetInterface.browser)
       ->Load(urlLoadParams);
   if (tabOpenedCompletion) {
@@ -962,7 +991,13 @@ UrlLoadParams UpdateParamsForDinoGame(UrlLoadParams params) {
   WrangledBrowser* targetInterface = targetMode == ApplicationMode::NORMAL
                                          ? self.mainInterface
                                          : self.incognitoInterface;
-  _imageSearchData = [self.startupParameters imageSearchData];
+  AppStartupParameters* startupParameters = self.startupParameters;
+  _imageSearchData = [startupParameters imageSearchData];
+  if (startupParameters && startupParameters.remoteActorRequest) {
+    _remoteActorRequest = startupParameters.remoteActorRequest;
+  } else {
+    _remoteActorRequest.reset();
+  }
   ProceduralBlock startupCompletion =
       [self completionBlockForTriggeringAction:[self.startupParameters
                                                        postOpeningAction]];
@@ -1007,7 +1042,8 @@ UrlLoadParams UpdateParamsForDinoGame(UrlLoadParams params) {
       BOOL isURLEmpty = urlLoadParams.web_params.url.is_empty();
       BOOL isBrowserEmpty = targetInterface.browser->GetWebStateList()->empty();
       BOOL shouldAvoidNewTab =
-          (urlLoadParams.disposition == WindowOpenDisposition::kSwitchToTab) ||
+          (urlLoadParams.disposition ==
+           ui::mojom::WindowOpenDisposition::kSwitchToTab) ||
           (self.NTPActionAfterTabSwitcherDismissal == OPEN_LATEST_TAB);
 
       if (isURLEmpty && shouldAvoidNewTab && !isBrowserEmpty) {
@@ -1409,6 +1445,9 @@ UrlLoadParams UpdateParamsForDinoGame(UrlLoadParams params) {
       if (accountParam.length == 0) {
         continue;
       }
+      // TODO(crbug.com/576575308): `FindGaiaIdForGoogleOneAccount` does not
+      // filter by `kRestrictAccountsToPatterns`, so `newGaiaID` may belong to a
+      // restricted account.
       newGaiaID = FindGaiaIdForGoogleOneAccount(accountParam);
       if (newGaiaID.empty()) {
         continue;
@@ -2023,6 +2062,11 @@ UrlLoadParams UpdateParamsForDinoGame(UrlLoadParams params) {
   PolicyWatcherBrowserAgent* policyWatcherAgent =
       PolicyWatcherBrowserAgent::FromBrowser(self.mainInterface.browser);
   policyWatcherAgent->Initialize(policyChangeCommandsHandler);
+
+  if (AccountSwitchingPromoSceneAgent* accountSwitchingPromoAgent =
+          [AccountSwitchingPromoSceneAgent agentWithProfile:profile]) {
+    [sceneState addAgent:accountSwitchingPromoAgent];
+  }
 
   if (ShouldPromoManagerDisplayPromos()) {
     [sceneState addAgent:[[PromosManagerSceneAgent alloc]
@@ -2658,7 +2702,6 @@ UrlLoadParams UpdateParamsForDinoGame(UrlLoadParams params) {
   }
 }
 
-// TODO(crbug.com/526644569): Handle user waiting for page to load.
 // Starts the Gemini flow when an App Switcher intent occurs.
 - (void)startGeminiFlowForAppSwitcherIntent {
   CHECK(IsAppSwitcherAISummarizationEnabled());
@@ -2698,6 +2741,83 @@ UrlLoadParams UpdateParamsForDinoGame(UrlLoadParams params) {
                         baseViewController:self.activeViewController
                   showSnackbarOnCompletion:YES
                                 completion:nil];
+}
+
+// Consumes and returns the pending Remote Actor request if one is available.
+- (std::optional<RemoteActorRequest>)consumePendingRemoteActorRequest {
+  if (_remoteActorRequest) {
+    return std::exchange(_remoteActorRequest, std::nullopt);
+  }
+  AppStartupParameters* startupParameters = self.startupParameters;
+  if (startupParameters && startupParameters.remoteActorRequest) {
+    return startupParameters.remoteActorRequest;
+  }
+  return std::nullopt;
+}
+
+// Handles a Remote Actor credential sharing request from an external app.
+- (void)handleRemoteActorCredentialSharing {
+  ASSIGN_OR_RETURN(RemoteActorRequest remoteActorRequest,
+                   [self consumePendingRemoteActorRequest], [] {});
+
+  if (remoteActorRequest.request.has_value()) {
+    [self processDecryptedRemoteActorRequest:*remoteActorRequest.request];
+    return;
+  }
+
+  __weak __typeof(self) weakSelf = self;
+  base::ThreadPool::PostTaskAndReplyWithResult(
+      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_BLOCKING},
+      base::BindOnce(&DecryptRemoteActorPayload,
+                     std::move(remoteActorRequest.payload),
+                     std::move(remoteActorRequest.nonce)),
+      base::BindOnce(
+          [](SceneController* controller,
+             base::expected<
+                 remote_actor::proto::RemoteActorPasswordUploadRequest,
+                 RemoteActorParsingError> result) {
+            [controller handleParsedRemoteActorPayload:std::move(result)];
+          },
+          weakSelf));
+}
+
+// Handles the result of background decryption for a Remote Actor request.
+- (void)handleParsedRemoteActorPayload:
+    (base::expected<remote_actor::proto::RemoteActorPasswordUploadRequest,
+                    RemoteActorParsingError>)result {
+  if (!self.currentInterface.browser || !result.has_value()) {
+    return;
+  }
+  [self processDecryptedRemoteActorRequest:*result];
+}
+
+// Validates preconditions and presents the Remote Actor credential bottom sheet
+// for a decrypted `request`.
+- (void)processDecryptedRemoteActorRequest:
+    (const remote_actor::proto::RemoteActorPasswordUploadRequest&)request {
+  base::expected<void, RemoteActorPreconditionError> preconditionResult =
+      CheckRemoteActorPreconditions(self.currentInterface.profile,
+                                    request.gaia_id());
+  if (!preconditionResult.has_value()) {
+    RemoteActorPreconditionCallbackParams callbackParams =
+        GetPreconditionFailureCallbackParams(preconditionResult.error());
+    OpenGeminiCallbackURL(request.task_id(), callbackParams.status,
+                          callbackParams.reason, base::DoNothing());
+    return;
+  }
+
+  CommandDispatcher* dispatcher =
+      self.currentInterface.browser
+          ? self.currentInterface.browser->GetCommandDispatcher()
+          : nil;
+  if (![dispatcher dispatchingForProtocol:@protocol(SceneCommands)]) {
+    OpenGeminiCallbackURL(request.task_id(), RemoteActorCallbackStatus::kFailed,
+                          RemoteActorCallbackReason::kUploadFailed,
+                          base::DoNothing());
+    return;
+  }
+  [HandlerForProtocol(dispatcher, SceneCommands)
+      showRemoteActorCredentialBottomSheetWithRequest:request];
 }
 
 // Returns the condition to check in order to show the `IncognitoIntertitial`

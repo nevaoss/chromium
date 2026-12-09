@@ -141,11 +141,11 @@ public class GlicEnabling {
         return GlicEnablingJni.get().isProfileManaged(profile);
     }
 
-    /** Returns true if Glic settings are enforced by enterprise policy. */
-    public static boolean isPolicyEnforced(@Nullable Profile profile) {
+    /** Returns true if the primary account for the profile is an enterprise account. */
+    public static boolean isEnterpriseAccount(@Nullable Profile profile) {
         if (profile == null) return false;
         if (sIsEnabledForTesting != null) return false;
-        return GlicEnablingJni.get().isPolicyEnforced(profile);
+        return GlicEnablingJni.get().isEnterpriseAccount(profile);
     }
 
     /**
@@ -182,7 +182,7 @@ public class GlicEnabling {
 
         boolean isProfileManaged(@JniType("Profile*") Profile profile);
 
-        boolean isPolicyEnforced(@JniType("Profile*") Profile profile);
+        boolean isEnterpriseAccount(@JniType("Profile*") Profile profile);
 
         boolean experimentalOptInIsNeeded(@JniType("Profile*") Profile profile);
 

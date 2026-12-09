@@ -48,6 +48,7 @@ export function getHtml(this: SearchboxInputElement) {
             placeholder="${this.computePlaceholderText_()}"
             @blur="${this.onInputBlur_}"
             @focus="${this.onInputFocus_}"
+            @compositionend="${this.onInputCompositionend_}"
             @copy="${this.onInputCopy_}"
             @cut="${this.onInputCut_}"
             @input="${this.onInputInput_}"
@@ -66,6 +67,7 @@ export function getHtml(this: SearchboxInputElement) {
             placeholder="${this.computePlaceholderText_()}"
             @blur="${this.onInputBlur_}"
             @focus="${this.onInputFocus_}"
+            @compositionend="${this.onInputCompositionend_}"
             @copy="${this.onInputCopy_}"
             @cut="${this.onInputCut_}"
             @input="${this.onInputInput_}"
@@ -75,6 +77,7 @@ export function getHtml(this: SearchboxInputElement) {
             @paste="${this.onInputPaste_}"
             @scroll="${this.onInputScroll_}">
       `}
+      <slot name="placeholder-overlay"></slot>
     </div>
     <span id="ellipsisIndicator" aria-hidden="true">...</span>
     <slot name="action-buttons"></slot>

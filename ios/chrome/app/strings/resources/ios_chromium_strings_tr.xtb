@@ -58,7 +58,6 @@ Bazı yer işaretlerini silene kadar hesabınıza yeni yer işaretleri kaydedile
 <translation id="2027881372245801507">Önerileri devre dışı bıraktığınızda Chromium'un diğer özellikler için sayfa başlıklarını ve URL'leri işleme şekli değişmez. Bu verilere erişimi <ph name="BEGIN_LINK" />senkronizasyon ayarlarınızdan<ph name="END_LINK" /> yönetebilirsiniz.</translation>
 <translation id="2036929290919363111">Şifrelerinize ve daha fazlasına tüm cihazlarınızdan ulaşmak için bu sitede ve Chromium'da oturum açın</translation>
 <translation id="2042889939382983733">Chromium geçmişimi göster</translation>
-<translation id="2052320862053429062">Chromium, internette yayınlanan listelerle karşılaştırarak şifrelerinizi belirli aralıklarla kontrol eder. Bu işlem sırasında şifreleriniz ve kullanıcı adlarınız şifrelendiğinden, Google dahil olmak üzere hiç kimse tarafından okunamaz.</translation>
 <translation id="2059365270911640413">Chromium kurulumunu tamamlayın</translation>
 <translation id="2168108852149185974">Bazı eklentiler Chromium'un kilitlenmesine neden oluyor. Lütfen şunların yüklemelerini kaldırın:</translation>
 <translation id="2168593389981132306">Chromium'u daha iyi hale getirin</translation>
@@ -69,7 +68,6 @@ Bazı yer işaretlerini silene kadar hesabınıza yeni yer işaretleri kaydedile
 <translation id="2236584955986023187">Bu durumda Chromium her seferinde masaüstü siteyi ister.</translation>
 <translation id="2245694534483711162">Gemini, Chromium'a daha önce verdiğiniz izne bağlı olarak tam konumunuzu kullanabilir</translation>
 <translation id="2270466829363945454">Alışveriş</translation>
-<translation id="2313870531055795960">URL'leri, Chromium'da kayıtlı güvenli olmayan siteler listesine göre kontrol eder. Chromium, bir sitenin şifrenizi çalmaya çalışması veya zararlı bir dosya indirmeniz halinde de Güvenli Tarama'ya sayfa içeriğinden parçalarla birlikte URL'ler gönderebilir.</translation>
 <translation id="2314220608288760290">Chromium, YouTube Gizli mod bağlantılarını otomatik olarak Gizli modda açar.</translation>
 <translation id="231828342043114302">İlgi alanlarınıza dayalı kişiselleştirilmiş içerikler görmek için Chromium'da oturum açın.</translation>
 <translation id="2334943301233020675">Aşağıdaki geçiş anahtarları, koşulları karşılamadıkları için Şifre Yöneticisi'ne aktarılamadı.</translation>
@@ -199,6 +197,7 @@ Bu ayarı değiştirmek için <ph name="BEGIN_LINK" />hesabınızdaki Chromium v
 <translation id="5124429847818367226">Artık mesajlardaki, dokümanlardaki ve diğer uygulamalardaki bağlantılara göz attığınızda veya dokunduğunuzda Chromium'u kullanabilirsiniz.</translation>
 <translation id="5131565040785979529">Oturum açtığınız hesabı ve Chromium'un kullanılma şeklini kuruluşunuz (<ph name="DOMAIN" />) yönetiyor.</translation>
 <translation id="5134464247000681876">Gmail, Haritalar, YouTube ve diğer uygulamalardaki bağlantıları Chromium'da açın</translation>
+<translation id="5190583032791290546">Chromium ipuçları alın</translation>
 <translation id="5203244847421322551">Chromium'da şifreleri kaydedip otomatik olarak doldurun</translation>
 <translation id="5224391634244552924">Kaydedilen şifre yok. Chromium, kaydetmeniz halinde şifrelerinizi kontrol edebilir.</translation>
 <translation id="5259423875997548710">Chromium'da görsel arayın.</translation>
@@ -341,6 +340,7 @@ Sadece parolanıza sahip olan kişiler şifrelenmiş verilerinizi okuyabilir. Pa
 <translation id="8013573822802650211">Chromium kullandığınız her yerde sekmelerinizi görmek için tüm cihazlarınızda oturum açın.</translation>
 <translation id="8014091604604659473">Chromium oturumu kapatıldı</translation>
 <translation id="8104697640054703121">Tehlikeli sitelere karşı Chromium'un en güçlü güvenlik özelliğinden yararlanın</translation>
+<translation id="8105840573057009683">Bu site için Chromium'un konum iznine ihtiyacı var</translation>
 <translation id="8119542592987737574">iPhone'unuzun ana ekran yuvasından Chromium'a daha hızlı erişin.</translation>
 <translation id="8119553494985516751">Chromium'u varsayılan tarayıcı olarak ayarlayarak bağlantıları daha hızlı açın</translation>
 <translation id="8164086860209325020">Chromium Ayarları'na gidin</translation>

@@ -7,10 +7,13 @@
 
 #include <memory>
 
+#include "base/callback_list.h"
 #include "base/cancelable_callback.h"
 #include "base/memory/weak_ptr.h"
+#include "base/scoped_multi_source_observation.h"
 #include "base/scoped_observation.h"
 #include "base/timer/timer.h"
+#include "build/build_config.h"
 #include "chrome/browser/ui/views/frame/app_menu_button_observer.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_presenter_base.h"
 #include "ui/events/event_observer.h"
@@ -18,6 +21,7 @@
 #include "ui/gfx/geometry/point.h"
 #include "ui/views/event_monitor.h"
 #include "ui/views/focus/focus_manager.h"
+#include "ui/views/view_observer.h"
 #include "ui/views/widget/widget.h"
 #include "ui/views/widget/widget_observer.h"
 
@@ -26,6 +30,14 @@ class LocationBar;
 class OmniboxPopupPresenterDelegate;
 class OmniboxController;
 class OmniboxFullPopupWebUIContent;
+class OmniboxPopupUI;
+class OmniboxPopupWebUIBaseContent;
+template <typename T>
+class WebUIContentsWrapperT;
+
+namespace ui {
+class TrackedElement;
+}  // namespace ui
 
 // Implements subclass of OmniboxPopupPresenterBase to present a single full
 // WebUI (input row + suggestions dropdown) into the Omnibox popup.
@@ -33,7 +45,8 @@ class OmniboxPopupFullPresenter : public OmniboxPopupPresenterBase,
                                   public views::WidgetObserver,
                                   public views::FocusChangeListener,
                                   public ui::EventObserver,
-                                  public AppMenuButtonObserver {
+                                  public AppMenuButtonObserver,
+                                  public views::ViewObserver {
  public:
   OmniboxPopupFullPresenter(LocationBar* location_bar,
                             OmniboxPopupPresenterDelegate& presenter_delegate,
@@ -43,24 +56,35 @@ class OmniboxPopupFullPresenter : public OmniboxPopupPresenterBase,
       delete;
   ~OmniboxPopupFullPresenter() override;
 
+  // Where keyboard focus goes when `DeactivatePopupAndKillFocus()` blurs the
+  // omnibox.
+  enum class FocusAfterBlur {
+    // The web contents, e.g. after the user clicked into the page.
+    kWebContents,
+    // Nowhere. Another window, such as a bubble, took activation, so only
+    // Views focus is cleared, as focusing the web contents would reactivate
+    // this window.
+    kNone,
+    // Wherever it already is. Another view in the browser window took focus,
+    // so it's left there.
+    kCurrent,
+  };
+
+  // Blurs the omnibox and closes the popup unless it holds a draft, i.e. user
+  // text or keyword mode. See `FocusAfterBlur` for what happens to the browser
+  // window's focus.
+  void DeactivatePopupAndKillFocus(FocusAfterBlur focus_after_blur);
+
   // OmniboxPopupPresenterBase:
   void Show() override;
   void Hide() override;
+  void OnOmniboxFocused() override;
   void NotifyEscapeKeyPressed() override;
   // Requests activation of the popup widget and focuses the WebUI content,
   // while clearing stored focus on the container widget to prevent stealing
   // focus back from the WebUI input field.
   void RequestFocus() override;
   std::string_view GetPopupMetricPrefix() const override;
-
-  std::optional<base::TimeDelta> ShouldDeferUntilVisualStateReady()
-      const override;
-  bool ShouldDebounceResize() const override;
-  bool ShouldApplyHeightWorkarounds() const override;
-  bool ShouldDetachWebContentsOnHide() const override;
-  bool ShouldEvictOnHide() const override;
-  bool ShouldSizeWebViewToPreferredHeight() const override;
-  bool ShouldDrawShadowInWebUI() const override;
 
   bool ShouldReceiveFocus() const override;
 
@@ -76,6 +100,8 @@ class OmniboxPopupFullPresenter : public OmniboxPopupPresenterBase,
   void SynchronizePopupBounds() override;
   void WidgetDestroyed() override;
   void OnWidgetPresentedChanged(bool presented) override;
+  std::unique_ptr<OmniboxPopupWebUIBaseContent> CreateWebUIContent(
+      std::unique_ptr<WebUIContentsWrapperT<OmniboxPopupUI>> contents) override;
 
   // Transparent margin around the popup content reserved for the drop shadow:
   // the full shadow insets when the dropdown is expanded, or the same insets
@@ -85,26 +111,20 @@ class OmniboxPopupFullPresenter : public OmniboxPopupPresenterBase,
   OmniboxFullPopupWebUIContent* GetWebUIContent();
 
  private:
-  // Where keyboard focus goes when `DeactivatePopupAndKillFocus()` blurs the
-  // omnibox.
-  enum class FocusAfterBlur {
-    // The web contents, e.g. after the user clicked into the page.
-    kWebContents,
-    // Nowhere. Another window, such as a bubble, took activation, so only
-    // Views focus is cleared, as focusing the web contents would reactivate
-    // this window.
-    kNone,
-    // Wherever it already is. Another view in the browser window took focus,
-    // so it's left there.
-    kCurrent,
-  };
-
   // views::WidgetObserver:
   // Observes the browser widget's activation (to keep the location bar as its
   // stored focus view while the popup is active) and the popup widget's own
   // activation (Escape handling, macOS key window restoration). The browser or
   // popup widget deactivating schedules `BlurIfBrowserOrPopupInactive()`.
+  // Either activating while `refocus_on_activation_` is set schedules
+  // `RefocusAfterActivation()`.
   void OnWidgetActivationChanged(views::Widget* widget, bool active) override;
+  // Keeps the popup over the location bar when the browser widget moves or
+  // resizes. The popup is its own top-level window, which doesn't always move
+  // with the browser window, e.g. a macOS child window stays put when its
+  // parent is resized from the top edge.
+  void OnWidgetBoundsChanged(views::Widget* widget,
+                             const gfx::Rect& new_bounds) override;
   void StopForwardingEvents();
 
   // views::FocusChangeListener:
@@ -119,6 +139,13 @@ class OmniboxPopupFullPresenter : public OmniboxPopupPresenterBase,
   // AppMenuButtonObserver:
   void AppMenuClosed() override;
 
+  // views::ViewObserver:
+  void OnViewVisibilityChanged(views::View* observed_view,
+                               views::View* starting_view,
+                               bool visible) override;
+  void OnViewBoundsChanged(views::View* observed_view) override;
+  void OnViewIsDeleting(views::View* observed_view) override;
+
   // ui::EventObserver:
   // Handles click and touch events and determines if the popup should be
   // deactivated.
@@ -126,18 +153,36 @@ class OmniboxPopupFullPresenter : public OmniboxPopupPresenterBase,
 
   // Focuses the native Views content, underlying WebContents, and DOM input.
   void FocusPopupContent();
-  // Blurs the omnibox and closes the popup unless it holds a draft, i.e. user
-  // text or keyword mode. See `FocusAfterBlur` for what happens to the browser
-  // window's focus.
-  void DeactivatePopupAndKillFocus(FocusAfterBlur focus_after_blur);
   // Blurs the omnibox unless the browser window, including the popup, is
   // active. Any other window taking activation, including a bubble anchored to
-  // the browser window, blurs it, as with the Views omnibox.
+  // the browser window, blurs it, as with the Views omnibox. On ChromeOS, the
+  // system emoji picker is the exception, until it closes.
   void BlurIfBrowserOrPopupInactive();
   // If the omnibox is focused with the full popup open, blurs it after another
   // window, such as a bubble, took activation, and sets what the browser window
   // restores focus to when it's reactivated.
   void BlurForWindowDeactivation();
+  // Hands focus to the popup if the omnibox is still focused with the popup
+  // open. Runs after the browser window or popup is activated while
+  // `refocus_on_activation_` is set.
+  void RefocusAfterActivation();
+
+#if BUILDFLAG(IS_CHROMEOS)
+  // Returns whether the system emoji picker is shown, e.g. after picking Emoji
+  // in the omnibox's context menu.
+  static bool IsEmojiPickerShown();
+  // Checks again whether to blur the omnibox once the emoji picker closes.
+  void OnEmojiPickerHidden(ui::TrackedElement* element);
+#endif  // BUILDFLAG(IS_CHROMEOS)
+
+  // Returns whether the popup shows only its input row, with nothing painted
+  // below the location bar.
+  bool IsPopupCollapsed() const;
+
+  // Clips the part of the collapsed popup that the expanded vertical tab strip
+  // or the organizer tray covers, which also sends events there to the view
+  // beneath.
+  void UpdatePopupOcclusion();
 
   // Returns the browser window's widget. In macOS immersive fullscreen this is
   // not the location bar's widget, which is then a non-activatable overlay.
@@ -158,6 +203,12 @@ class OmniboxPopupFullPresenter : public OmniboxPopupPresenterBase,
   // Returns the browser window's focus manager, or null if there is none.
   views::FocusManager* GetBrowserFocusManager();
 
+  // Activation moves between the browser window and the popup in two steps,
+  // deactivating one before activating the other. Keeps the browser window
+  // painting as active in between, until a posted task.
+  void KeepBrowserPaintingAsActiveAcrossHandoff();
+  void ReleaseBrowserPaintAsActiveLockIfPopupInactive();
+
   // Flag set when an ESC key event is intercepted before widget deactivation.
   bool is_handling_escape_key_ = false;
 
@@ -171,6 +222,16 @@ class OmniboxPopupFullPresenter : public OmniboxPopupPresenterBase,
       browser_focus_manager_observation_{this};
   base::ScopedObservation<AppMenuControl, AppMenuButtonObserver>
       app_menu_control_observation_{this};
+  // Observes the vertical tab strip and the organizer tray while the popup is
+  // shown. See `UpdatePopupOcclusion()`.
+  base::ScopedMultiSourceObservation<views::View, views::ViewObserver>
+      occluding_view_observations_{this};
+#if BUILDFLAG(IS_CHROMEOS)
+  // Observed while shown: the immersive reveal moves the top container
+  // without resizing the location bar.
+  base::ScopedObservation<views::View, views::ViewObserver>
+      top_container_observation_{this};
+#endif
 
   // Used to determine where a click event happened to decide if the popup
   // should be deactivated.
@@ -181,6 +242,24 @@ class OmniboxPopupFullPresenter : public OmniboxPopupPresenterBase,
 
   // Pending asynchronous focus and activation task.
   base::CancelableOnceClosure pending_focus_task_;
+
+  // Set when `RequestFocus()` couldn't activate the popup because another
+  // window held activation, leaving the omnibox focused with the popup open
+  // but inactive. Cleared once the browser window or popup is activated again,
+  // which refocuses the popup, or when the omnibox is blurred or the popup is
+  // hidden.
+  bool refocus_on_activation_ = false;
+
+#if BUILDFLAG(IS_CHROMEOS)
+  // Set while the omnibox is kept focused for the emoji picker. See
+  // `BlurIfBrowserOrPopupInactive()`.
+  base::CallbackListSubscription emoji_picker_hidden_subscription_;
+#endif  // BUILDFLAG(IS_CHROMEOS)
+
+  // Keeps the browser window painting as active while the popup is active, and
+  // until a posted task after the browser window or popup deactivates.
+  std::unique_ptr<views::Widget::PaintAsActiveLock>
+      browser_paint_as_active_lock_;
 
   // Whether the "first shown" metrics have been logged at least once.
   bool logged_first_shown_metric_ = false;

@@ -17,6 +17,8 @@
 #include "chrome/browser/ui/tabs/horizontal_tab_strip_metrics.h"
 #include "chrome/browser/ui/tabs/tab_group_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "chrome/browser/ui/tabs/tab_style.h"
+#include "chrome/browser/ui/ui_features.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/frame_separator.h"
 #include "chrome/browser/ui/views/tabs/common/pinned_tab_container_view.h"
@@ -35,8 +37,12 @@
 #include "components/tabs/public/tab_collection_types.h"
 #include "components/tabs/public/tab_group.h"
 #include "content/public/browser/navigation_controller.h"
+#include "ui/accessibility/ax_enums.mojom.h"
+#include "ui/accessibility/platform/assistive_tech.h"
+#include "ui/accessibility/platform/ax_platform.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/compositor/layer.h"
+#include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/background.h"
 #include "ui/views/controls/scroll_view.h"
 #include "ui/views/layout/layout_types.h"
@@ -164,6 +170,7 @@ class TabStripView::TargetViewsTracker : public views::ViewObserver {
 TabStripView::TabStripView(TabCollectionNode* collection_node)
     : orientation_(collection_node->orientation()),
       collection_node_(collection_node),
+      are_separators_hidden_(ShouldHideSeparators()),
       target_views_tracker_(
           std::make_unique<TargetViewsTracker>(orientation_)) {
   // Paint to a layer and mask to bounds to prevent tabs from overflowing and
@@ -176,6 +183,8 @@ TabStripView::TabStripView(TabCollectionNode* collection_node)
 
   SetLayoutManager(std::make_unique<TabStripViewLayout>(orientation_));
   SetProperty(views::kElementIdentifierKey, kTabStripElementId);
+  GetViewAccessibility().SetRole(ax::mojom::Role::kTabList);
+  GetViewAccessibility().SetIsMultiselectable(true);
 
   pinned_tabs_scroll_view_ = AddChildView(std::make_unique<views::ScrollView>(
       views::ScrollView::ScrollWithLayers::kEnabled));
@@ -239,6 +248,9 @@ TabStripView::~TabStripView() {
 void TabStripView::AddedToWidget() {
   views::Widget* const widget = GetWidget();
   widget_observation_.Observe(widget);
+  if (widget->IsVisible()) {
+    is_first_window_presentation_ = false;
+  }
 }
 
 void TabStripView::RemovedFromWidget() {
@@ -257,25 +269,96 @@ void TabStripView::OnMouseExited(const ui::MouseEvent& event) {
 
   if (TabHoverCardController* hover_card_controller =
           collection_node_->GetController()->GetHoverCardController()) {
-    hover_card_controller->UpdateHoverCard(
-        nullptr, TabSlotController::HoverCardUpdateType::kHover);
+    hover_card_controller->UpdateHoverCard(nullptr,
+                                           HoverCardUpdateType::kHover);
   }
 }
 
 void TabStripView::OnWidgetActivationChanged(views::Widget* widget,
                                              bool active) {
+  if (!collection_node_) {
+    return;
+  }
+
+  if (active &&
+      ui::AXPlatform::GetInstance().active_assistive_tech() ==
+          ui::AssistiveTech::kJaws &&
+      ui::AXPlatform::GetInstance().JawsNeedsTabSelectionEvent()) {
+    // When the browser window is activated, set the accessible selection and
+    // fire a selection event on the currently active tab to help older
+    // versions of JAWS restore per-tab settings when switching windows.
+    if (const tabs::TabInterface* active_tab =
+            collection_node_->GetController()->GetActiveTab()) {
+      if (TabCollectionNode* active_node =
+              collection_node_->GetNodeForHandle(active_tab->GetHandle())) {
+        if (views::View* active_view = active_node->view()) {
+          active_view->GetViewAccessibility().SetIsSelected(true);
+          active_view->GetViewAccessibility().NotifyEvent(
+              ax::mojom::Event::kSelection, true);
+        }
+      }
+    }
+  }
+
   if (TabHoverCardController* hover_card_controller =
           collection_node_->GetController()->GetHoverCardController();
       hover_card_controller) {
-    hover_card_controller->UpdateHoverCard(
-        nullptr, TabSlotController::HoverCardUpdateType::kEvent);
+    hover_card_controller->UpdateHoverCard(nullptr,
+                                           HoverCardUpdateType::kEvent);
   }
+}
+
+void TabStripView::OnWidgetVisibilityChanged(views::Widget* widget,
+                                             bool visible) {
+  if (visible && is_first_window_presentation_) {
+    is_first_window_presentation_ = false;
+    // Only scroll-in the active tab for the first window presentation.
+    if (collection_node_) {
+      OnActiveTabChanged(collection_node_->GetController()->GetActiveTab());
+    }
+  }
+}
+
+void TabStripView::OnChildrenAdded(const tabs::TabCollectionNodes& handles) {
+  if (!collection_node_) {
+    return;
+  }
+
+  UpdateSeparatorVisibility();
+
+  const tabs::TabInterface* active_tab =
+      collection_node_->GetController()->GetActiveTab();
+  if (is_first_window_presentation_ || !active_tab) {
+    return;
+  }
+
+  const tabs::TabInterface* last_new_tab = nullptr;
+  for (const auto& handle : handles) {
+    if (const auto* tab_handle = std::get_if<tabs::TabHandle>(&handle)) {
+      tabs::TabInterface* new_tab = tab_handle->Get();
+      if (new_tab && new_tab != active_tab) {
+        last_new_tab = new_tab;
+      }
+    }
+  }
+
+  if (last_new_tab) {
+    ScrollToFitTabs(active_tab, last_new_tab);
+  }
+}
+
+void TabStripView::OnChildrenRemoved() {
+  if (!collection_node_) {
+    return;
+  }
+
+  UpdateSeparatorVisibility();
 }
 
 void TabStripView::OnChildMoved(TabCollectionNode* moved_node) {
   CHECK(moved_node);
 
-  if (collection_node_ &&
+  if (!collection_node_ || is_first_window_presentation_ ||
       collection_node_->GetController()->GetDragHandler().IsDragging()) {
     return;
   }
@@ -307,7 +390,7 @@ void TabStripView::OnChildMoved(TabCollectionNode* moved_node) {
         const tabs::TabInterface* tab =
             std::get<tabs::ConstDanglingUntriagedTabInterface>(
                 moved_node->GetNodeData());
-        OnTabChanged(tab);
+        OnActiveTabChanged(tab);
         break;
       }
       case TabCollectionNode::Type::SPLIT:
@@ -322,8 +405,8 @@ void TabStripView::OnChildMoved(TabCollectionNode* moved_node) {
   }
 }
 
-void TabStripView::OnTabChanged(const tabs::TabInterface* active_tab) {
-  if (!collection_node_ || !active_tab) {
+void TabStripView::OnActiveTabChanged(const tabs::TabInterface* active_tab) {
+  if (!collection_node_ || !active_tab || is_first_window_presentation_) {
     return;
   }
 
@@ -424,9 +507,15 @@ void TabStripView::ScrollToFitViews(views::View* view1, views::View* view2) {
 void TabStripView::RecordMousePressedInTab() {
   if (mouse_entered_tabstrip_time_.has_value() &&
       !has_reported_time_mouse_entered_to_switch_) {
-    DEPRECATED_UMA_HISTOGRAM_MEDIUM_TIMES(
-        "TabStrip.Vertical.TimeToSwitch",
-        base::TimeTicks::Now() - mouse_entered_tabstrip_time_.value());
+    if (orientation_ == TabStripOrientation::kVertical) {
+      DEPRECATED_UMA_HISTOGRAM_MEDIUM_TIMES(
+          "TabStrip.Vertical.TimeToSwitch",
+          base::TimeTicks::Now() - mouse_entered_tabstrip_time_.value());
+    } else {
+      DEPRECATED_UMA_HISTOGRAM_MEDIUM_TIMES(
+          "TabStrip.TimeToSwitch",
+          base::TimeTicks::Now() - mouse_entered_tabstrip_time_.value());
+    }
     has_reported_time_mouse_entered_to_switch_ = true;
   }
 }
@@ -466,6 +555,13 @@ bool TabStripView::IsTabScrollButtonsPinned() const {
 void TabStripView::SetLeadingOverlap(int leading_overlap) {
   if (leading_overlap != leading_overlap_) {
     leading_overlap_ = leading_overlap;
+    InvalidateLayout(/*avoid_propagate_during_layout=*/true);
+  }
+}
+
+void TabStripView::SetTrailingOverlap(int trailing_overlap) {
+  if (trailing_overlap != trailing_overlap_) {
+    trailing_overlap_ = trailing_overlap;
     InvalidateLayout(/*avoid_propagate_during_layout=*/true);
   }
 }
@@ -801,8 +897,8 @@ void TabStripView::HideHoverCardOnScroll() {
   if (TabHoverCardController* hover_card_controller =
           collection_node_->GetController()->GetHoverCardController();
       hover_card_controller && hover_card_controller->IsHoverCardVisible()) {
-    hover_card_controller->UpdateHoverCard(
-        nullptr, TabSlotController::HoverCardUpdateType::kAnimating);
+    hover_card_controller->UpdateHoverCard(nullptr,
+                                           HoverCardUpdateType::kAnimating);
   }
 }
 
@@ -814,6 +910,27 @@ void TabStripView::OnScrollButtonsVisibilityChanged() {
       target_views_tracker_->empty()) {
     ScrollToFitTabs(collection_node_->GetController()->GetActiveTab(), nullptr);
   }
+}
+
+bool TabStripView::ShouldHideSeparators() const {
+  CHECK(collection_node_);
+  return orientation_ == TabStripOrientation::kHorizontal &&
+         features::IsTabStripDeclutterEnabled() &&
+         collection_node_->GetController()->GetTabCount() >=
+             TabStyle::kTabStripDeclutterMinTabsForSeparatorHide;
+}
+
+void TabStripView::UpdateSeparatorVisibility() {
+  const bool should_hide_separators = ShouldHideSeparators();
+  if (are_separators_hidden_ == should_hide_separators) {
+    return;
+  }
+
+  are_separators_hidden_ = should_hide_separators;
+  CHECK(pinned_tabs_container_view_);
+  CHECK(unpinned_tabs_container_view_);
+  pinned_tabs_container_view_->SchedulePaint();
+  unpinned_tabs_container_view_->SchedulePaint();
 }
 
 BEGIN_METADATA(TabStripView)

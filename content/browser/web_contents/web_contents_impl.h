@@ -18,6 +18,7 @@
 
 #include "base/auto_reset.h"
 #include "base/callback_list.h"
+#include "base/cancelable_callback.h"
 #include "base/containers/flat_map.h"
 #include "base/functional/callback_helpers.h"
 #include "base/functional/function_ref.h"
@@ -94,9 +95,9 @@
 #include "ui/base/clipboard/clipboard_metadata.h"
 #include "ui/base/dragdrop/mojom/drag_drop_types.mojom-forward.h"
 #include "ui/base/ime/mojom/virtual_keyboard_types.mojom.h"
+#include "ui/base/mojom/window_open_disposition.mojom-shared.h"
 #include "ui/base/mojom/window_show_state.mojom-forward.h"
 #include "ui/base/ui_base_types.h"
-#include "ui/base/window_open_disposition.h"
 #include "ui/color/color_provider_source_observer.h"
 #include "ui/gfx/geometry/size.h"
 #include "ui/native_theme/native_theme_observer.h"
@@ -632,6 +633,7 @@ class CONTENT_EXPORT WebContentsImpl
   void GotPointerLockPermissionResponse(bool allowed) override;
   void DropPointerLockForTesting() override;
   bool GotResponseToKeyboardLockRequest(bool allowed) override;
+  void DiscardKeyboardLockRequest() override;
   bool HasOpener() override;
   RenderFrameHostImpl* GetOpener() override;
   bool HasLiveOriginalOpenerChain() override;
@@ -678,6 +680,7 @@ class CONTENT_EXPORT WebContentsImpl
   void ClearFocusedElement() override;
   bool IsShowingContextMenu() override;
   void SetShowingContextMenu(bool showing) override;
+  void ShowInterestInElement(const GlobalDOMNodeId& node_id) override;
   base::UnguessableToken GetAudioGroupId() override;
   bool CompletedFirstVisuallyNonEmptyPaint() override;
   void UpdateFaviconURL(
@@ -727,7 +730,8 @@ class CONTENT_EXPORT WebContentsImpl
                              bool destination_is_loaded,
                              bool had_saved_frame_at_start,
                              bool destination_is_frozen) override;
-  WindowOpenDisposition GetOriginalWindowOpenDisposition() const override;
+  ui::mojom::WindowOpenDisposition GetOriginalWindowOpenDisposition()
+      const override;
 
   // Implementation of PageNavigator.
   WebContents* OpenURL(const OpenURLParams& params,
@@ -793,6 +797,8 @@ class CONTENT_EXPORT WebContentsImpl
   void FrameSizeChanged(RenderFrameHostImpl* render_frame_host,
                         const gfx::Size& frame_size) override;
   void DOMContentLoaded(RenderFrameHostImpl* render_frame_host) override;
+  void ScriptToolsReadyStateChanged(
+      RenderFrameHostImpl* render_frame_host) override;
   void DocumentOnLoadCompleted(RenderFrameHostImpl* render_frame_host) override;
   void UpdateTitle(RenderFrameHostImpl* render_frame_host,
                    const std::u16string& title) override;
@@ -874,7 +880,7 @@ class CONTENT_EXPORT WebContentsImpl
   WebContents* ShowCreatedWindow(
       RenderFrameHostImpl* opener,
       int main_frame_widget_route_id,
-      WindowOpenDisposition disposition,
+      ui::mojom::WindowOpenDisposition disposition,
       const blink::mojom::WindowFeatures& window_features,
       bool user_gesture) override;
   void PrimaryMainDocumentElementAvailable() override;
@@ -1107,8 +1113,9 @@ class CONTENT_EXPORT WebContentsImpl
       bool allow_reuse) override;
   void CancelAllPrerendering() override;
   bool IsAllowedToStartPrerendering() override;
-  void BackNavigationLikely(PreloadingPredictor predictor,
-                            WindowOpenDisposition disposition) override;
+  void BackNavigationLikely(
+      PreloadingPredictor predictor,
+      ui::mojom::WindowOpenDisposition disposition) override;
   void SetOwnerLocationForDebug(
       std::optional<base::Location> owner_location) override;
   blink::ColorProviderColorMaps GetColorProviderColorMaps() override;
@@ -1374,6 +1381,7 @@ class CONTENT_EXPORT WebContentsImpl
   FrameTree* GetDocumentPictureInPictureOpenerFrameTree() override;
   std::optional<int64_t> GetPrivilegedContentsFeatureId() override;
   bool DoesWebContentsDisallowServiceWorkerControl() override;
+  bool DoesWebContentsDisallowSharedWorkers() override;
 
 #if BUILDFLAG(IS_NEVA_APPRUNTIME)
   // content::RenderProcessHostCreationObserver
@@ -1608,9 +1616,6 @@ class CONTENT_EXPORT WebContentsImpl
   // Called by WebContentsAndroid to send the Display Cutout safe area to
   // DisplayCutoutHostImpl.
   void SetDisplayCutoutSafeArea(gfx::Insets insets);
-  // Called by WebContentsAndroid to instruct the web contents to "show
-  // interest" in the referenced element.
-  void ShowInterestInElement(int nodeID);
 #endif
 
   // Notify observers that the viewport fit value changed. This is called by
@@ -1957,6 +1962,11 @@ class CONTENT_EXPORT WebContentsImpl
   // observer set.
   class WebContentsObserverList {
    public:
+    // A WebContentsObserver method that takes a NavigationHandle, e.g.
+    // &WebContentsObserver::DidStartNavigation.
+    using NavigationObserverMethod =
+        void (WebContentsObserver::*)(NavigationHandle*);
+
     WebContentsObserverList();
     ~WebContentsObserverList();
 
@@ -1977,6 +1987,22 @@ class CONTENT_EXPORT WebContentsImpl
     }
 
     bool is_notifying_observers() { return is_notifying_observers_; }
+
+    // Like NotifyObservers(), but stops if an observer deletes the
+    // NavigationRequest for `navigation_handle` (e.g. a WebView app calling
+    // stopLoading() from its navigation callback on Android), since the
+    // remaining observers would get a dangling NavigationHandle.
+    //
+    // Note that the remaining observers still get DidFinishNavigation() when
+    // the NavigationRequest is deleted, so they see DidFinishNavigation()
+    // without e.g. DidStartNavigation(). Before this was added, they got
+    // DidFinishNavigation() first and then this call with a dangling
+    // NavigationHandle, so the ordering was already broken in this case.
+    // TODO(crbug.com/577957421): Remove this once observers can't delete the
+    // NavigationRequest synchronously.
+    void NotifyObserversUntilNavigationDeleted(
+        NavigationObserverMethod observer_method,
+        NavigationHandle* navigation_handle);
 
     // Exposed to deal with IPC message handlers which need to stop iteration
     // early.
@@ -2997,8 +3023,8 @@ class CONTENT_EXPORT WebContentsImpl
 
   // The window open disposition that was originally requested
   // when this WebContents was created.
-  WindowOpenDisposition original_window_open_disposition_ =
-      WindowOpenDisposition::kUnknown;
+  ui::mojom::WindowOpenDisposition original_window_open_disposition_ =
+      ui::mojom::WindowOpenDisposition::kUnknown;
 
 #if BUILDFLAG(IS_ANDROID)
   bool supports_forward_transition_animation_ = true;
@@ -3017,7 +3043,11 @@ class CONTENT_EXPORT WebContentsImpl
 
   bool opt_out_frame_eviction_ = false;
 
-  bool color_related_state_change_scheduled_ = false;
+  // Pending task posted by `ScheduleColorRelatedStateChanges()`.
+  base::CancelableOnceClosure scheduled_color_related_state_change_;
+
+  // True while `SetColorProviderSource()` is updating the observed source.
+  bool is_setting_color_provider_source_ = false;
 
   base::WeakPtrFactory<WebContentsImpl> loading_weak_factory_{this};
   base::WeakPtrFactory<WebContentsImpl> weak_factory_{this};

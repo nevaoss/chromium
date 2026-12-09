@@ -11,11 +11,23 @@ package lens;
 import "lens_overlay_contextual_inputs.proto";
 import "lens_overlay_request_id.proto";
 import "lens_overlay_visual_search_interaction_data.proto";
+import "input_type.proto";
 
 // Top-level envelope for messages from Extension Iframes to Search Web.
 message ClientToSearchMessage {
   // Handshake ping sent by an extension frame to initiate communication.
-  message HandshakePing {}
+  message HandshakePing {
+    enum Capability {
+      CAPABILITY_UNSPECIFIED = 0;
+      // The client supports tabs integration (e.g. tabs picker).
+      TABS = 1;
+      // The client supports Lens features (e.g. Lens button, Lens chip).
+      LENS = 2;
+    }
+
+    // List of capabilities supported by the client.
+    repeated Capability capabilities = 1;
+  }
 
   // Instructs Search Web to mount or unmount a Chrome input into the searchbox.
   message InjectChromeInput {
@@ -31,6 +43,8 @@ message ClientToSearchMessage {
       CONTEXT_LIBRARY = 2;
       // Lens button / selection active state.
       LENS_BUTTON = 3;
+      // Tab picker / open tabs menu item.
+      TAB_PICKER = 4;
     }
     InputType input_type = 2;
 
@@ -42,6 +56,21 @@ message ClientToSearchMessage {
   // OnSubmitQueryRequest. Signals that Chrome has finalized the context for
   // the query and that Search Web can issue it.
   message OnSubmitQueryResponse {
+    // Metadata for context for the turn.
+    message ContextTurnMetadata {
+      int64 context_id = 1;
+
+      message TabMetadata {
+        // Whether the tab as represented by the context_id is actively shown
+        // to the user at the time the turn was made.
+        bool is_active_tab = 1;
+      }
+
+      oneof metadata {
+        TabMetadata tab_metadata = 2;
+      }
+    }
+
     // Contexts Chrome successfully uploaded for this query, safe to attach to
     // the submitted query. A context that failed to upload, or that did not
     // finish uploading before Chrome's submission deadline, is simply omitted.
@@ -50,6 +79,12 @@ message ClientToSearchMessage {
     // Contexts that must not be attached to the query anymore, e.g. because
     // the tab was closed or navigated away.
     repeated RemovedContext removed_contexts = 2;
+
+    // Information about the context that is turn-specific.
+    // If a piece of context is not included here, then there is nothing
+    // remarkable about the context that is turn-specific. Should just use
+    // context as is.
+    repeated ContextTurnMetadata context_turn_metadata = 3;
   }
 
   // Notification sent when attached context changes to provide vsrid tokens
@@ -73,10 +108,28 @@ message ClientToSearchMessage {
       CONTEXT_STATE_READY = 2;
     }
     ContextState context_state = 1;
+
+    // Input types currently attached for the next turn (e.g.
+    // INPUT_TYPE_LENS_IMAGE for a Lens region crop and INPUT_TYPE_BROWSER_TAB
+    // per attached tab).
+    repeated omnibox.InputType input_types = 2;
   }
 
   // Instructs Search Web to open the threads view (Thread History).
   message OpenThreadsView {}
+
+  // Notifies Search Web that an existing thread's side panel was reopened via
+  // a toolbar button.
+  message OnReopenedViaToolbarButton {
+    enum ToolbarButtonType {
+      TOOLBAR_BUTTON_TYPE_UNSPECIFIED = 0;
+      // Permanently pinned toolbar button.
+      PINNED = 1;
+      // Ephemeral toolbar button.
+      EPHEMERAL = 2;
+    }
+    ToolbarButtonType toolbar_button_type = 1;
+  }
 
   oneof event_message {
     // Initial handshake ping sent by an extension iframe upon mounting.
@@ -93,12 +146,15 @@ message ClientToSearchMessage {
     // Fired when attached context changes to provide vsrid tokens for search
     // suggestions.
     OnSuggestInputsChanged on_suggest_inputs_changed = 4;
-
     // Reports the state of the context added for the next turn.
     OnContextStateChanged on_context_state_changed = 5;
 
     // Instructs Search Web to open the threads view.
     OpenThreadsView open_threads_view = 6;
+
+    // Fired when an existing thread's side panel is reopened via a toolbar
+    // button.
+    OnReopenedViaToolbarButton on_reopened_via_toolbar_button = 7;
   }
 }
 
@@ -107,8 +163,19 @@ message SearchToClientMessage {
   // Handshake response returned by Search Web. Guarantees Search Web is ready
   // for messages from Chrome and vice versa.
   message HandshakeResponse {
+    enum Capability {
+      CAPABILITY_UNSPECIFIED = 0;
+      // The server supports tabs integration (e.g. tabs picker).
+      TABS = 1;
+      // The server supports Lens features (e.g. Lens button, Lens chip).
+      LENS = 2;
+    }
+
     // The active multi-login account index on the Search page.
     int32 auth_user_index = 1;
+
+    // List of capabilities supported by the server.
+    repeated Capability capabilities = 2;
   }
 
   // Query submission request sent when the user submits a query, asking Chrome
@@ -119,7 +186,6 @@ message SearchToClientMessage {
     // and query contextualization.
     string query_text = 1;
   }
-
   // Message sent by Search Web to Chrome to synchronize the thread's context
   // library upon restoration or update.
   message UpdateThreadContextLibrary {
@@ -156,7 +222,6 @@ message SearchToClientMessage {
 
     repeated Context contexts = 1;
   }
-
   // Message sent by Search Web to Chrome to notify to open a link in side
   // panel mode.
   message OpenLinkInSidePanelMode {

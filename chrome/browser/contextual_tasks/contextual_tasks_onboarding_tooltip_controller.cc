@@ -9,8 +9,12 @@
 #include "base/check_is_test.h"
 #include "base/feature_list.h"
 #include "base/functional/bind.h"
+#include "base/metrics/histogram_functions.h"
+#include "base/metrics/user_metrics.h"
+#include "base/metrics/user_metrics_action.h"
 #include "base/time/time.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_panel_controller.h"
+#include "chrome/browser/contextual_tasks/contextual_tasks_utils.h"
 #include "chrome/browser/feature_engagement/tracker_factory.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_element_identifiers.h"
@@ -26,7 +30,7 @@
 #include "components/prefs/pref_service.h"
 #include "ui/base/interaction/element_events.h"
 #include "ui/base/interaction/element_tracker.h"
-#include "ui/base/window_open_disposition.h"
+#include "ui/base/mojom/window_open_disposition.mojom.h"
 #include "ui/gfx/native_ui_types.h"
 #include "ui/views/bubble/bubble_anchor.h"
 #include "ui/views/bubble/bubble_dialog_delegate_view.h"
@@ -51,6 +55,26 @@ gfx::NativeView GetBrowserParentWindow(BrowserWindowInterface* browser_window) {
 
 }  // namespace
 
+ContextualTasksOnboardingTooltipController::PanelWebContentsObserver::
+    PanelWebContentsObserver(
+        ContextualTasksOnboardingTooltipController& controller)
+    : controller_(controller) {}
+
+ContextualTasksOnboardingTooltipController::PanelWebContentsObserver::
+    ~PanelWebContentsObserver() = default;
+
+void ContextualTasksOnboardingTooltipController::PanelWebContentsObserver::
+    ObserveWebContents(content::WebContents* web_contents) {
+  Observe(web_contents);
+}
+
+void ContextualTasksOnboardingTooltipController::PanelWebContentsObserver::
+    DidGetUserInteraction(const blink::WebInputEvent& event) {
+  if (controller_->IsBubbleShowing()) {
+    controller_->CloseBubble();
+  }
+}
+
 ContextualTasksOnboardingTooltipController::
     ContextualTasksOnboardingTooltipController(
         BrowserWindowInterface* browser_window,
@@ -69,6 +93,7 @@ void ContextualTasksOnboardingTooltipController::SetEntryPoint(
   }
   entry_point_ = entry_point;
   EnsureSubscribed();
+  RefreshWebContentsObservations();
   RefreshTabContextSubscription();
 
   if (ui::ElementContext context = GetElementContext()) {
@@ -82,6 +107,8 @@ void ContextualTasksOnboardingTooltipController::SetEntryPoint(
 
 void ContextualTasksOnboardingTooltipController::CloseBubble() {
   entry_point_.reset();
+  active_web_contents_observer_.ObserveWebContents(nullptr);
+  toolbar_web_contents_observer_.ObserveWebContents(nullptr);
   CloseBubbleWidget();
 }
 
@@ -142,6 +169,20 @@ void ContextualTasksOnboardingTooltipController::EnsureSubscribed() {
 }
 
 void ContextualTasksOnboardingTooltipController::
+    RefreshWebContentsObservations() {
+  if (!browser_window_) {
+    return;
+  }
+  if (auto* panel_controller =
+          ContextualTasksPanelController::From(browser_window_)) {
+    active_web_contents_observer_.ObserveWebContents(
+        panel_controller->GetActiveWebContents());
+    toolbar_web_contents_observer_.ObserveWebContents(
+        panel_controller->GetToolbarWebContents());
+  }
+}
+
+void ContextualTasksOnboardingTooltipController::
     RefreshTabContextSubscription() {
   contextual_search::ContextualSearchSessionHandle* session_handle =
       GetSessionHandle();
@@ -195,6 +236,7 @@ void ContextualTasksOnboardingTooltipController::CloseBubbleWidget() {
 
 void ContextualTasksOnboardingTooltipController::OnFaviconsElementShown(
     ui::TrackedElement* element) {
+  RefreshWebContentsObservations();
   RefreshTabContextSubscription();
   MaybeShowBubble(element);
 }
@@ -222,14 +264,14 @@ void ContextualTasksOnboardingTooltipController::OnFaviconsElementBoundsChanged(
 // LINT.IfChange(ContextualTasksTooltipLogic)
 void ContextualTasksOnboardingTooltipController::MaybeShowBubble(
     ui::TrackedElement* anchor_element) {
-  if (IsBubbleShowing() || !anchor_element || !entry_point_.has_value()) {
+  if (IsBubbleShowing() || !anchor_element || !entry_point_.has_value() ||
+      !views::Widget::GetWidgetForNativeView(anchor_element->GetNativeView())) {
     return;
   }
   if (bubble_widget_) {
     CloseBubbleWidget();
   }
-  if (IsAskGoogleEntryPointEligible() &&
-      base::FeatureList::IsEnabled(omnibox::kWebUIOmniboxAskGAboutThisPage)) {
+  if (IsAskGoogleEntryPointEligible()) {
     if (ShouldShowVariant(
             ContextualTasksOnboardingBubbleView::Variant::kAskGoogle)) {
       bubble_widget_ = ContextualTasksOnboardingBubbleView::CreateAndShow(
@@ -246,6 +288,7 @@ void ContextualTasksOnboardingTooltipController::MaybeShowBubble(
           GetBrowserParentWindow(browser_window_));
 
       if (bubble_widget_) {
+        RefreshWebContentsObservations();
         active_variant_ =
             ContextualTasksOnboardingBubbleView::Variant::kAskGoogle;
         ask_google_session_impression_count_++;
@@ -270,6 +313,7 @@ void ContextualTasksOnboardingTooltipController::MaybeShowBubble(
             ContextualTasksOnboardingBubbleView::Variant::kOnboarding),
         GetBrowserParentWindow(browser_window_));
     if (bubble_widget_) {
+      RefreshWebContentsObservations();
       active_variant_ =
           ContextualTasksOnboardingBubbleView::Variant::kOnboarding;
       bubble_widget_observation_.Observe(bubble_widget_.get());
@@ -288,15 +332,28 @@ void ContextualTasksOnboardingTooltipController::MaybeShowBubble(
 
 bool ContextualTasksOnboardingTooltipController::IsAskGoogleEntryPointEligible()
     const {
-  return entry_point_ == omnibox::ChromeAimEntryPoint::
-                             DESKTOP_CHROME_COBROWSE_OMNIBOX_TAB_SEARCH ||
-         entry_point_ == omnibox::ChromeAimEntryPoint::
-                             DESKTOP_CHROME_COBROWSE_OMNIBOX_ACTION ||
-         entry_point_ ==
-             omnibox::ChromeAimEntryPoint::
-                 DESKTOP_CHROME_COBROWSE_OMNIBOX_CONTEXTUAL_SUGGESTION ||
-         entry_point_ == omnibox::ChromeAimEntryPoint::
-                             DESKTOP_CHROME_COBROWSE_OMNIBOX_POPUP_BUTTON;
+  const bool is_omnibox_entry_point =
+      base::FeatureList::IsEnabled(omnibox::kWebUIOmniboxAskGAboutThisPage) &&
+      (entry_point_ == omnibox::ChromeAimEntryPoint::
+                           DESKTOP_CHROME_COBROWSE_OMNIBOX_TAB_SEARCH ||
+       entry_point_ == omnibox::ChromeAimEntryPoint::
+                           DESKTOP_CHROME_COBROWSE_OMNIBOX_ACTION ||
+       entry_point_ ==
+           omnibox::ChromeAimEntryPoint::
+               DESKTOP_CHROME_COBROWSE_OMNIBOX_CONTEXTUAL_SUGGESTION ||
+       entry_point_ == omnibox::ChromeAimEntryPoint::
+                           DESKTOP_CHROME_COBROWSE_OMNIBOX_POPUP_BUTTON);
+
+  const bool is_updated_entry_point =
+      AreContextualTasksUpdatedEntryPointsEnabled(profile_) &&
+      (entry_point_ == omnibox::ChromeAimEntryPoint::
+                           DESKTOP_CHROME_PAGE_CONTEXT_MENU_ASK_GOOGLE ||
+       entry_point_ ==
+           omnibox::ChromeAimEntryPoint::DESKTOP_CHROME_APP_MENU_ASK_GOOGLE ||
+       entry_point_ == omnibox::ChromeAimEntryPoint::
+                           DESKTOP_CHROME_CHROMNIENT_HOMEWORK_ACTION_CHIP);
+
+  return is_omnibox_entry_point || is_updated_entry_point;
 }
 
 bool ContextualTasksOnboardingTooltipController::HasAutomaticActiveTab() const {
@@ -325,8 +382,7 @@ bool ContextualTasksOnboardingTooltipController::ShouldShowVariant(
       base::FeatureList::IsEnabled(kContextualTasksBypassDismissedCap);
 
   if (variant == ContextualTasksOnboardingBubbleView::Variant::kAskGoogle) {
-    if (!base::FeatureList::IsEnabled(
-            omnibox::kWebUIOmniboxAskGAboutThisPage)) {
+    if (!IsAskGoogleEntryPointEligible()) {
       return false;
     }
     if (!bypass_cap &&
@@ -354,8 +410,24 @@ bool ContextualTasksOnboardingTooltipController::ShouldShowVariant(
 
 void ContextualTasksOnboardingTooltipController::OnAcceptPressed(
     ContextualTasksOnboardingBubbleView::Variant variant) {
+  const bool impression_pending = impression_delay_timer_.IsRunning();
   impression_delay_timer_.Stop();
   active_variant_.reset();
+
+  if (variant == ContextualTasksOnboardingBubbleView::Variant::kOnboarding) {
+    // Accepting before the impression delay elapsed still counts as having
+    // seen the tooltip, so that every Accepted follows a Shown.
+    if (impression_pending) {
+      base::RecordAction(
+          base::UserMetricsAction("ContextualTasks.OnboardingTooltip.Shown"));
+      base::UmaHistogramBoolean("ContextualTasks.OnboardingTooltip.Shown",
+                                true);
+    }
+    base::RecordAction(
+        base::UserMetricsAction("ContextualTasks.OnboardingTooltip.Accepted"));
+    base::UmaHistogramBoolean("ContextualTasks.OnboardingTooltip.Accepted",
+                              true);
+  }
 
   if (profile_) {
     if (PrefService* prefs = profile_->GetPrefs()) {
@@ -392,8 +464,8 @@ void ContextualTasksOnboardingTooltipController::OnLearnMorePressed(
                     ? GetContextualTasksTabHelpUrl()
                     : GetContextualTasksOnboardingTooltipHelpUrl());
   if (help_url.is_valid()) {
-    browser_window_->OpenGURL(help_url,
-                              WindowOpenDisposition::kNewForegroundTab);
+    browser_window_->OpenGURL(
+        help_url, ui::mojom::WindowOpenDisposition::kNewForegroundTab);
   }
 }
 
@@ -401,6 +473,9 @@ void ContextualTasksOnboardingTooltipController::OnImpressionTimerFired(
     ContextualTasksOnboardingBubbleView::Variant variant) {
   if (variant == ContextualTasksOnboardingBubbleView::Variant::kOnboarding) {
     onboarding_session_impression_count_++;
+    base::RecordAction(
+        base::UserMetricsAction("ContextualTasks.OnboardingTooltip.Shown"));
+    base::UmaHistogramBoolean("ContextualTasks.OnboardingTooltip.Shown", true);
   }
 }
 

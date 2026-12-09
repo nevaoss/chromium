@@ -9,7 +9,6 @@
 <translation id="1013952917065545813">Puedes volver aquí para abrir de nuevo las últimas pestañas que hayas cerrado recientemente.</translation>
 <translation id="1016495303386450659">Elemento actualizado</translation>
 <translation id="1018804590490383958">Escanear y autocompletar</translation>
-<translation id="1019990162050689579">Actividad en la aplicación Gemini</translation>
 <translation id="102471647093736603">Mantén pulsado para mover</translation>
 <translation id="102645702181682900">Tarea iniciada</translation>
 <translation id="102916930470544692">Llave de acceso</translation>
@@ -40,6 +39,7 @@
 <translation id="1085677983426914530">No se ha podido abrir <ph name="FILENAME" /></translation>
 <translation id="1086486568852410168">Busca con Google Lens</translation>
 <translation id="1095093219235104018">Buscar y rellenar con Gemini</translation>
+<translation id="1096245844813536669">Envía tu búsqueda automáticamente cuando dejas de hablar</translation>
 <translation id="1096992026380844478">Tus ajustes de sincronización se restaurarán en función de tu última copia de seguridad. <ph name="BEGIN_LINK" />Consulta lo que puedes sincronizar<ph name="END_LINK" /></translation>
 <translation id="1103523840287552314">Traducir siempre del <ph name="LANGUAGE" /></translation>
 <translation id="1110772719190051587">Desbloquear con Face ID</translation>
@@ -50,6 +50,7 @@
 <translation id="1122068467107743258">Trabajo</translation>
 <translation id="1126696498560056882">Gestionar las cuentas de este dispositivo</translation>
 <translation id="1126809382673880764">No te protege frente a descargas, extensiones ni sitios web peligrosos. Seguirás disfrutando de protección con la función Navegación segura, si está disponible, en otros servicios de Google, como Gmail y la Búsqueda.</translation>
+<translation id="112943553659469376">"<ph name="PROMPT" />"</translation>
 <translation id="1133418583142946603">Añadir pestaña actual</translation>
 <translation id="1136104150802877429">Mostrar reseñas de productos</translation>
 <translation id="1142371195993008685">Desactivar notificaciones de <ph name="FEATURE_NAME" /></translation>
@@ -392,7 +393,6 @@
 <translation id="2139867232736819575">Buscar el texto que has copiado</translation>
 <translation id="2140913838150159519">Fijar una pestaña</translation>
 <translation id="2147127444698817042">Solo disponible en iPhone</translation>
-<translation id="2148326276832455306">Las conversaciones se revisan y se usan para mejorar la IA de Google. Puedes <ph name="BEGIN_LINK" />gestionar tu actividad<ph name="END_LINK" />, incluida información sobre tu ubicación. <ph name="BEGIN_LINK" />Consulta más información sobre tus opciones<ph name="END_LINK" />.</translation>
 <translation id="2148799636999124959">Inicia sesión rápidamente en sitios y apps con tus contraseñas guardadas.</translation>
 <translation id="2149968176347646218">La conexión no es segura</translation>
 <translation id="2149973817440762519">Editar marcador</translation>
@@ -458,7 +458,6 @@
 <translation id="2327445548174191329">De <ph name="DEVICE_NAME" /></translation>
 <translation id="2330607597130465898">Sin protección</translation>
 <translation id="233375395665273385">Eliminar y cerrar sesión</translation>
-<translation id="2340966584724330791">Google recoge tus conversaciones y lo que compartes con Gemini, como archivos, vídeos, pantallas y fotos. También recoge tus comentarios, información de los sitios web que visitas con Gemini, datos de uso del producto e información de ubicación (incluida la ubicación general o la dirección IP de tu dispositivo, o las direcciones de casa o del trabajo de tu cuenta de Google).</translation>
 <translation id="2350463587705616331">Color de fondo sepia</translation>
 <translation id="2351097562818989364">Se han restablecido tus ajustes de traducción.</translation>
 <translation id="2353784052777482798">{COUNT,plural, =1{Puedes guardar tu contraseña de {DOMAIN_ONE} en tu cuenta de Google ({EMAIL}).}=2{Puedes guardar tus contraseñas de {DOMAIN_ONE} y {DOMAIN_TWO} en tu cuenta de Google ({EMAIL}).}=3{Puedes guardar tus contraseñas de {DOMAIN_ONE}, {DOMAIN_TWO} y {OTHER_DOMAINS_COUNT} más en tu cuenta de Google ({EMAIL}).}other{Puedes guardar tus contraseñas de {DOMAIN_ONE}, {DOMAIN_TWO} y {OTHER_DOMAINS_COUNT} más en tu cuenta de Google ({EMAIL}).}}</translation>
@@ -508,6 +507,7 @@
 <translation id="2496180316473517155">Historial de navegación</translation>
 <translation id="2496626742194544812">Ir a la primera pestaña</translation>
 <translation id="2499505845365628575">Puedes consultar todo tu historial de navegación desde el <ph name="HISTORY_BUTTON_ACCESSIBILITY_LABEL" />.</translation>
+<translation id="2499948218922929716">Recibe notificaciones sobre actualizaciones de seguridad, temas personalizados y más.</translation>
 <translation id="251033673027346551">Visita Google Wallet para gestionar las <ph name="BEGIN_LINK" />preferencias de datos y privacidad<ph name="END_LINK" />.</translation>
 <translation id="2511117522375201202">Tienes <ph name="NUMBER_OF_PASSWORDS" /> contraseñas vulneradas que podrían poner en riesgo tu seguridad.</translation>
 <translation id="2512709994717613803">Nivel <ph name="LEVEL_NUMBER" /></translation>
@@ -518,7 +518,7 @@
 <translation id="2524699375503213836">Importa tus datos desde Safari</translation>
 <translation id="2526166285241366046">Guardar una contraseña</translation>
 <translation id="2529021024822217800">Abrir todos</translation>
-<translation id="2530932541542751783">No se ha podido aplicar este ajuste. Actualiza y reinicia Chrome y iPadOS, e inténtalo de nuevo. Si este error sigue produciéndose, es posible que tu iPad no admita este ajuste.</translation>
+<translation id="2536421147135705892">¿Permitir geolocalización?</translation>
 <translation id="2536991091671391962">Puedes usar las contraseñas guardadas en cualquier dispositivo. Se guardan en el Gestor de contraseñas de Google de <ph name="EMAIL" />.</translation>
 <translation id="2538103551183528357">Contraseña oculta</translation>
 <translation id="2538705697765638552">Guarda tu información y completa tareas más rápido, como rellenar formularios en los productos de Google. Puedes gestionar tu información en Google Wallet de <ph name="USER_EMAIL" />.</translation>
@@ -600,7 +600,6 @@
 <translation id="2781331604911854368">Activado</translation>
 <translation id="2781692009645368755">Google Pay</translation>
 <translation id="2783161812871838616">Solicitar sitio para ordenadores</translation>
-<translation id="2789486458103222910">Aceptar</translation>
 <translation id="2789552044937754463">{COUNT,plural, =1{Contraseña guardada en tu cuenta de Google ({EMAIL})}other{Contraseñas guardadas en tu cuenta de Google ({EMAIL})}}</translation>
 <translation id="2791174088547598693">Añadir contraseña…</translation>
 <translation id="2793703503584038325">Selecciona una contraseña y toca el icono para compartir</translation>
@@ -673,6 +672,7 @@
 <translation id="3038136505713492417">Verifica que eres tú para usar tus llaves de acceso en este dispositivo</translation>
 <translation id="3039671569659952257">Eliminar carpeta</translation>
 <translation id="3041835740069544003">Ahora, Chrome puede detectar y rellenar más formularios con Comprensión de formularios más inteligente. Para ello, el contenido y las URLs de las páginas se pueden procesar en un espacio privado en la nube. Puedes gestionar esta función en la configuración.</translation>
+<translation id="3042118633250374317">Google usa tu historial para ofrecer sus servicios, proteger a Google, a sus usuarios y al público en general, y desarrollar y mejorar sus servicios con la ayuda de revisores humanos. No incluyas información que no quieras que se revise ni use.</translation>
 <translation id="3050988301648974170">Abrir Revisión de contraseñas</translation>
 <translation id="3053332585453689122">Envía las URLs que visitas y una pequeña muestra del contenido de la página, de las descargas, de la actividad de las extensiones y de la información del sistema a Navegación segura de Google para comprobar si son dañinas.</translation>
 <translation id="3055102495753300780">Almacenamiento de información</translation>
@@ -722,6 +722,7 @@
 <translation id="3186796054637504691">Borrar historial y datos de sitios web</translation>
 <translation id="3190558889382726167">Contraseña guardada</translation>
 <translation id="3190736958609431397">Dejar de seguir</translation>
+<translation id="3192820089569442694">Se ha producido un error con tu solicitud para dejar de compartir datos</translation>
 <translation id="3208260410153224535">Tu organización ha desactivado el inicio de sesión. Los marcadores, las contraseñas y otros elementos nuevos solo se guardarán en este dispositivo.</translation>
 <translation id="3211969308836412674">Desfijar sitio</translation>
 <translation id="3213807041830307252">Compra, traduce e identifica lo que ves con tu cámara y tu galería de fotos.</translation>
@@ -743,7 +744,6 @@
 <translation id="3265736395246760288">Inicia sesión más rápido desde cualquiera de tus dispositivos sincronizados.</translation>
 <translation id="3268166994745151153">Esto significa que perderás tu progreso actual</translation>
 <translation id="3272527697863656322">Cancelar</translation>
-<translation id="3272955648592358996">Tus datos mejoran la IA de Google</translation>
 <translation id="3273510436356991673">Personaliza tu pantalla de inicio</translation>
 <translation id="327455571215090823">Función Autocompletar más inteligente y privada</translation>
 <translation id="3277021493514034324">Se ha copiado la dirección del sitio web</translation>
@@ -789,6 +789,7 @@
 <translation id="344589138074534176">Más información sobre Google Lens</translation>
 <translation id="3449029510150690417">Crea tu nuevo grupo de pestañas dándole un nombre y un color</translation>
 <translation id="345348365500626747">Dirección encontrada</translation>
+<translation id="3453878468834191501">La pestaña actual se comparte con Gemini cuando inicias una conversación. <ph name="BEGIN_LINK" />Más información sobre IA y privacidad<ph name="END_LINK" /></translation>
 <translation id="3459644598174926977">Usa Live para hacer preguntas sobre una página, explorar ideas en voz alta y hablar con Gemini.</translation>
 <translation id="3462768334899086950">Esto significa que perderás el archivo sin guardar y las pestañas actuales</translation>
 <translation id="3464194322481586217">No se ha podido hacer un seguimiento del precio.</translation>
@@ -801,7 +802,6 @@
 <translation id="3481315707647070701">Visualiza y edita</translation>
 <translation id="3485558910355485767">Nueva ventana de Incógnito</translation>
 <translation id="3488501490964659223">Se han cerrado las pestañas y eliminado los datos de navegación. Se ha cerrado tu sesión.</translation>
-<translation id="3490396108106323715">Compartir pestaña actual</translation>
 <translation id="3493531032208478708"><ph name="BEGIN_LINK" />Más información<ph name="END_LINK" /> sobre el contenido sugerido</translation>
 <translation id="349446645805573740">Elige dónde guardar "<ph name="BEGIN_BOLD" /><ph name="FILENAME" /><ph name="END_BOLD" />"</translation>
 <translation id="3504377992102007712">Configuración</translation>
@@ -829,7 +829,6 @@
 <translation id="3565012355885596568">No se han podido cargar las imágenes</translation>
 <translation id="3565930036634619844">Pestaña <ph name="TAB_INDEX" /> de <ph name="NUMBER_OF_TABS" />.</translation>
 <translation id="3567168891086460374">Guardar de otra forma</translation>
-<translation id="3572503683475187385">La pestaña actual se comparte con Gemini cuando inicias una conversación. Cuando compartes una pestaña con Gemini, el contenido y la URL se envían a Google. <ph name="BEGIN_LINK" />Más información<ph name="END_LINK" /></translation>
 <translation id="3572607909481582402">En tu cuenta de Google</translation>
 <translation id="3575234738189584619">Buscar con Lens</translation>
 <translation id="3575426792457739946">Esta lista contiene todos los perfiles cargados.</translation>
@@ -854,6 +853,7 @@
 <translation id="3641456520301071208">Los sitios pueden solicitar permiso para acceder a tu ubicación</translation>
 <translation id="3642060527569456384">Los grupos de pestañas se guardan y se actualizan automáticamente en todos tus dispositivos.</translation>
 <translation id="3643338347976071250">{count,plural, =1{{count} contraseña solo se guarda en este dispositivo. Para usarla en tus otros dispositivos, guárdala en tu cuenta de Google: {email}.}other{{count} contraseñas solo se guardan en este dispositivo. Para usarlas en tus otros dispositivos, guárdalas en tu cuenta de Google: {email}.}}</translation>
+<translation id="3657176844107584515"><ph name="EMAIL" />. Suscripción de Google.</translation>
 <translation id="3659297405161482746">No se ha encontrado ningún método de pago</translation>
 <translation id="3662966164093827811">{count,plural, =1{1 seleccionada}other{# seleccionadas}}</translation>
 <translation id="3668035568083954765">Protege tu privacidad y mantén la seguridad</translation>
@@ -921,7 +921,6 @@
 <translation id="3888863481921783344">Se usará para mostrarte posibles invitados a tu evento.</translation>
 <translation id="3891414008432200754">Precio</translation>
 <translation id="3892144330757387737">Aquí verás tu historial</translation>
-<translation id="3892695492576181257">Si esta opción está activada, tu actividad se guarda en Actividad en las Aplicaciones de Gemini durante 18 meses, aunque puedes cambiar este periodo a 3 o 36 meses. Google usa tu actividad para desarrollar y mejorar sus servicios (incluidos los modelos de Gemini), así como para proteger a Google, a sus usuarios y al público en general con la ayuda de revisores humanos. Los datos revisados por proveedores de servicios se desvinculan de tu cuenta y se guardan durante 3 años.</translation>
 <translation id="3893858854379998374">Para guardar marcadores en tu cuenta, elimina los que no uses</translation>
 <translation id="3897092660631435901">Menú</translation>
 <translation id="3904270275864974753">Editar carrusel</translation>
@@ -951,12 +950,14 @@
 <translation id="3955740319737378355">Hecho</translation>
 <translation id="3955822496205734389">Tienes contraseñas poco seguras.</translation>
 <translation id="3957016963627617921">Haz más con Gemini en Chrome</translation>
+<translation id="3957737662589242353"><ph name="NAME" />, <ph name="EMAIL" />. Suscripción de Google.</translation>
 <translation id="3958312024468322930">Arrástralo al Dock situado en la parte inferior de la pantalla de inicio</translation>
 <translation id="3962326069546168954">Guardar</translation>
 <translation id="3967327056943561740">Marcadores</translation>
 <translation id="3967822245660637423">Descarga completa</translation>
 <translation id="3973560090698854095">Se eliminarán las direcciones guardadas en tu cuenta de Google <ph name="USER_EMAIL" />.</translation>
 <translation id="398604237578616937">Has iniciado sesión como <ph name="USER_EMAIL" />. Abre el menú de la cuenta.</translation>
+<translation id="3986082989454912832">Responder</translation>
 <translation id="3986739045730058129">Ir a la pestaña</translation>
 <translation id="3992684624889376114">Acerca de esta página</translation>
 <translation id="3993594519743675442">Ocultar Crear recordatorio</translation>
@@ -988,7 +989,6 @@
 <translation id="4092655288299341041">Mostrar ayuda</translation>
 <translation id="4095483462103784441">Crear grupo de pestañas</translation>
 <translation id="4099756562043439968">Crear recordatorio</translation>
-<translation id="4108998448622696017">Detecta y te advierte de los eventos peligrosos cuando suceden.</translation>
 <translation id="4111985840824673503">Marcar todo como leído</translation>
 <translation id="411254640334432676">Error de descarga.</translation>
 <translation id="4112644173421521737">Buscar</translation>
@@ -1009,7 +1009,7 @@
 <translation id="4161488339191275792">Crea grupos de pestañas para organizar tus pestañas abiertas</translation>
 <translation id="4163699139741158298">{count,plural, =1{Marcador guardado en {title}. Solo se guarda en este dispositivo.}other{{count} marcadores guardados en {title}. Solo se guardan en este dispositivo.}}</translation>
 <translation id="4164514562270305824">Eliminar descargas automáticamente</translation>
-<translation id="4165986682804962316">Configuración del sitio</translation>
+<translation id="4165986682804962316">Ajustes de los sitios web</translation>
 <translation id="4168651806173792090"><ph name="NETWORK_NAME" /> que termina en <ph name="LAST_FOUR_DIGITS" /></translation>
 <translation id="4169535189173047238">No permitir</translation>
 <translation id="417138788035229076">Gestionar grupo</translation>
@@ -1110,13 +1110,13 @@
 <translation id="4470766488397113689">¿En qué quieres trabajar?</translation>
 <translation id="4471472356135655769">No se pueden exportar las contraseñas</translation>
 <translation id="4472575034687746823">Empezar</translation>
-<translation id="4473565697543262065">Se eliminará la información seleccionada que se ha guardado en este dispositivo y en tu cuenta de Google <ph name="USER_EMAIL" />.</translation>
 <translation id="4473608001744970767">Ocultar Seguir precio</translation>
 <translation id="4474142134969976028">No hay resultados que coincidan</translation>
 <translation id="4474494258097106883">Diseñado para tu iPhone</translation>
 <translation id="4488754974567924717">Si se vulneran tus contraseñas, te avisaremos</translation>
 <translation id="4489536976005181779">{count,plural, =1{Página añadida a la lista de lectura de tu cuenta ({email})}other{Páginas añadidas a la lista de lectura de tu cuenta ({email})}}</translation>
 <translation id="4493604894403585654">Has iniciado sesión como <ph name="USER_EMAIL" />. Puedes detener la sincronización en cualquier momento desde la configuración. Google puede personalizar la Búsqueda y otros servicios en función de tu historial.</translation>
+<translation id="4495251723189610737">Tus conversaciones se guardarán en tu historial de Gemini. El historial incluye tus grabaciones de audio, vídeos de Gemini Live y pantallas compartidas, lo que compartes con Gemini (como peticiones, <ph name="BEGIN_LINK" />subidas<ph name="END_LINK" /> y <ph name="BEGIN_LINK" />pantallas<ph name="END_LINK" />), las respuestas de Gemini, las tareas y las llamadas a herramientas, tus comentarios, información de los sitios web que visitas con Gemini, datos de uso de productos, la ubicación general de tu dispositivo, la dirección IP y las direcciones de casa o del trabajo de tu cuenta de Google. También puede incluir datos de las aplicaciones que conectes a Gemini.</translation>
 <translation id="4502423230170890588">Eliminar del dispositivo</translation>
 <translation id="4508486880075514067">Ampliar a pantalla completa</translation>
 <translation id="4508750114462689118">Cierra el inicio de sesión en la promoción</translation>
@@ -1170,6 +1170,7 @@
 <translation id="4658335131052370646">Guardar</translation>
 <translation id="465947902531722727">Cambiar de perfil</translation>
 <translation id="466307903888586355">Tu organización ha bloqueado la opción de guardar archivos</translation>
+<translation id="4665303625242639572">Cerrar <ph name="PAGE_TITLE" /></translation>
 <translation id="4668929960204016307">,</translation>
 <translation id="4669618761237477717">Tu organización requiere que navegues de forma privada. Los grupos de pestañas no se sincronizan en el modo Incógnito.
 <ph name="BEGIN_LINK" />Más información<ph name="END_LINK" /></translation>
@@ -1220,6 +1221,7 @@
 <translation id="4808744395915275922">Actualizaciones</translation>
 <translation id="4813345808229079766">Conexión</translation>
 <translation id="4821595350501541683">Se han cerrado las pestañas y eliminado los datos de navegación</translation>
+<translation id="4821645169621230110">Cómo se usa tu historial</translation>
 <translation id="4823322556950229674">Puedes mantener pulsada la barra de direcciones y el botón para volver y moverlos a la parte inferior</translation>
 <translation id="4824480232751123840">Volumen</translation>
 <translation id="4824497107140370669">{count,plural, =0{{domain}}=1{{domain} y 1 más}other{{domain} y {count} más}}</translation>
@@ -1247,6 +1249,7 @@
 <translation id="4877597489778380935">Recordar más tarde</translation>
 <translation id="4881695831933465202">Abrir</translation>
 <translation id="4883766694719903356">Cuadrícula de pestañas de Incógnito</translation>
+<translation id="4884205780547482830">Tus datos ayudan a entrenar la IA generativa</translation>
 <translation id="4884937942297374058">La protección mejorada está desactivada</translation>
 <translation id="4887391901725877182">Subtítulos</translation>
 <translation id="488785315393301722">Mostrar detalles</translation>
@@ -1287,6 +1290,7 @@
 <translation id="4991383000638469704"><ph name="USER_NAME" />, <ph name="EMAIL" />. <ph name="AI_TIER" />.</translation>
 <translation id="4992255726304765516">Color del grupo de pestañas: <ph name="COLOR" /></translation>
 <translation id="5005498671520578047">Copiar contraseña</translation>
+<translation id="5007392906805964215">Ver</translation>
 <translation id="5009127379503001909">Seguir explorando</translation>
 <translation id="5016205925109358554">Serif</translation>
 <translation id="5016420433031926653">Enviar a <ph name="USER_EMAIL" /></translation>
@@ -1332,6 +1336,7 @@
 <translation id="5128788795241319992">Explora el nuevo menú</translation>
 <translation id="5132942445612118989">Sincroniza tus contraseñas, tu historial y más en todos tus dispositivos</translation>
 <translation id="5137568953923142260">Permitir una vez</translation>
+<translation id="5139344197062265975">Usa el micrófono para hablar con Gemini. Cuando le hablas a Gemini, el audio se guarda en el historial de Gemini (si la opción está activada). Tus datos no se usan para mejorar modelos de IA generativa.</translation>
 <translation id="5141363746588976328">Ocultar tarjeta Bajadas de precio en tus pestañas</translation>
 <translation id="514154868070499296">Fuente: <ph name="FONT" /></translation>
 <translation id="5145331760738811130">Salir de la función de cambio de pestaña</translation>
@@ -1429,9 +1434,7 @@
 <translation id="5443636120437209490">Mejor navegación de forma predeterminada</translation>
 <translation id="5444892875087332195">Marcadores</translation>
 <translation id="5447973833955560753">Contraseña de recuperación</translation>
-<translation id="5448623529214315261">Foto guardada <ph name="INDEX" /></translation>
 <translation id="5452354193031718372">Usar contraseña segura:</translation>
-<translation id="5453088693079603292">Qué actividad se recoge</translation>
 <translation id="5454211924362324495">Para impedir que otros usuarios usen tu contraseña, <ph name="BEGIN_LINK" />cámbiala en <ph name="WEBSITE" /><ph name="END_LINK" /></translation>
 <translation id="5457082343331641453">Añade algo a tu búsqueda</translation>
 <translation id="5457226814769348910">Abrir versión sin conexión</translation>
@@ -1545,7 +1548,6 @@ Handoff también debe estar habilitado en la sección General de Ajustes del sis
 <translation id="5801568494490449797">Preferencias</translation>
 <translation id="5803566855766646066">¿Seguro que quieres descartar esta nueva tarjeta?</translation>
 <translation id="5804241973901381774">Permisos</translation>
-<translation id="58081802114142635">Tu actividad mejora la IA de Google</translation>
 <translation id="5817176759448082654">Revisión de contraseñas</translation>
 <translation id="5818161931099046557">Editar en la cuenta de Google</translation>
 <translation id="5819208479324046259">Gestionado por <ph name="MANAGER" />. <ph name="BEGIN_LINK" />Más información<ph name="END_LINK" /></translation>
@@ -1594,7 +1596,6 @@ Handoff también debe estar habilitado en la sección General de Ajustes del sis
 <translation id="5971459446352190251">Búsqueda mediante códigos QR</translation>
 <translation id="5971872012779224351">{count,plural, =1{1 marcador eliminado}other{{count} marcadores eliminados}}</translation>
 <translation id="5972844218283131174">Desmarcar todo</translation>
-<translation id="597482816780655631">Gemini es una IA y puede cometer errores, incluso sobre personas. Es posible que parte del contenido no sea adecuado para todos los usuarios. Las conversaciones se revisan y se usan para mejorar la IA de Google. <ph name="BEGIN_LINK" />Consulta más información sobre tus opciones<ph name="END_LINK" />. Se aplican nuestros <ph name="BEGIN_LINK" />Términos<ph name="END_LINK" /> y el <ph name="BEGIN_LINK" />Aviso de Privacidad<ph name="END_LINK" />.</translation>
 <translation id="5976160379964388480">Otros</translation>
 <translation id="5977976211062815271">En este dispositivo</translation>
 <translation id="5986043348928676121">Siguiente</translation>
@@ -1605,6 +1606,7 @@ Handoff también debe estar habilitado en la sección General de Ajustes del sis
 <translation id="6000893618966378846">"Eliminar datos de navegación" completado</translation>
 <translation id="6004988584831654445">¡Todo listo! Recibe notificaciones cuando haya nuevas tareas.</translation>
 <translation id="6006672969046233841">Nueva pestaña</translation>
+<translation id="6006758170939001741">Se aplican nuestros <ph name="BEGIN_LINK" />Términos<ph name="END_LINK" />, los <ph name="BEGIN_LINK" />Términos del Servicio de Ubicación de Corea<ph name="END_LINK" /> y el <ph name="BEGIN_LINK" />Aviso de Privacidad<ph name="END_LINK" />. Las conversaciones se revisan y se usan para entrenar modelos de IA generativa. Gemini es una IA y puede cometer errores, incluso sobre personas. Es posible que parte del contenido no sea adecuado para todos los usuarios. Puedes <ph name="BEGIN_LINK" />gestionar tu historial<ph name="END_LINK" />, incluida la <ph name="BEGIN_LINK" />información sobre tu ubicación<ph name="END_LINK" />. <ph name="BEGIN_LINK" />Más información sobre tus opciones<ph name="END_LINK" /></translation>
 <translation id="6011308810877101166">Mejorar las sugerencias de búsqueda</translation>
 <translation id="6012140227487808125">Cifrando...</translation>
 <translation id="6014801569448771146">Comprueba tus contraseñas</translation>
@@ -1612,7 +1614,6 @@ Handoff también debe estar habilitado en la sección General de Ajustes del sis
 <translation id="6027945736510816438">¿Quieres decir <ph name="WEBSITE" />?</translation>
 <translation id="6032845897905314562">nueva función</translation>
 <translation id="6038823991892265570">Gestionar almacenamiento de Google</translation>
-<translation id="6039429417015973673"><ph name="TITLE" />, <ph name="PUBLISHER_INFORMATION" />, <ph name="PUBLICATION_DATE" /></translation>
 <translation id="6040143037577758943">Cerrar</translation>
 <translation id="6042308850641462728">Más</translation>
 <translation id="6045460247888249350">Añade un título</translation>
@@ -1629,6 +1630,7 @@ Handoff también debe estar habilitado en la sección General de Ajustes del sis
 <translation id="6078236141387574983">Ajustar la altura de la hoja</translation>
 <translation id="6084848228346514841">Seleccionar pestañas</translation>
 <translation id="6089212833343035912">PIN del Gestor de Contraseñas de Google</translation>
+<translation id="6090690847556987004">No se ha podido aplicar este ajuste. Actualiza Chrome y iOS, y reinicia tu dispositivo para volver a intentarlo. Si este error sigue produciéndose, es posible que tu iPhone no admita este ajuste.</translation>
 <translation id="6090760257419195752">Advertencias ignoradas</translation>
 <translation id="6094325891006032858">Activa Navegación segura mejorada</translation>
 <translation id="6096965253650248286"><ph name="COUNT" /> encontradas</translation>
@@ -1660,7 +1662,7 @@ Handoff también debe estar habilitado en la sección General de Ajustes del sis
 <translation id="6169031022444660352">Para eliminar todas las credenciales guardadas, primero debes configurar un código de acceso en tu dispositivo.</translation>
 <translation id="6172428250974276014">Sí, mantener los datos separados (recomendado)</translation>
 <translation id="6173499589275053515">Contraseña guardada en tu cuenta de Google (<ph name="EMAIL" />)</translation>
-<translation id="6181969657494915430">Buscar en la pantalla</translation>
+<translation id="6181969657494915430">Buscar en pantalla</translation>
 <translation id="6182851675249594487">Tema de color personalizado</translation>
 <translation id="6187302354554850004">Última sincronización: <ph name="LAST_USED_TIME" /></translation>
 <translation id="6188737759358894319">Fecha de creación: <ph name="DATE" /></translation>
@@ -1700,14 +1702,12 @@ Handoff también debe estar habilitado en la sección General de Ajustes del sis
 <translation id="628251768213143684">Siempre puedes gestionar lo que se guarda en tu cuenta de Google</translation>
 <translation id="6284652193729350524">Ofrecer traducir del <ph name="LANGUAGE" /></translation>
 <translation id="6293101329759844770">Para activar Navegación segura, abre <ph name="BEGIN_LINK" />Servicios de Google<ph name="END_LINK" /> y toca Navegación segura.</translation>
-<translation id="6295140892595702619">Usa el micrófono para hablar con Gemini. Cuando le hablas a Gemini, el audio se almacena en Actividad en las Aplicaciones de Gemini (si la opción está activada). Tus datos no se usan para mejorar modelos de IA generativa.</translation>
 <translation id="6295751040240588413">Nombre de la tarjeta no válido</translation>
 <translation id="629730747756840877">Cuenta</translation>
 <translation id="6301104306974789820">Recibe notificaciones de seguimiento de precios</translation>
 <translation id="6301767200000930965">Aa</translation>
 <translation id="630308129961693966">Elige la posición de la barra</translation>
 <translation id="6305257382500066042">Probar ahora</translation>
-<translation id="6307241780749477694">Verifica que eres tú para acceder a todas tus contraseñas en este dispositivo</translation>
 <translation id="6307792728709337290">Guarda tu tarjeta en tu cuenta de Google para autocompletarla en esta compra y en las que hagas en Chrome en el futuro.</translation>
 <translation id="6316141353357700666">Elige la contraseña que quieras usar de la lista que aparece.</translation>
 <translation id="6321526113093607004">Añadir a marcadores</translation>
@@ -1821,7 +1821,6 @@ Handoff también debe estar habilitado en la sección General de Ajustes del sis
 <translation id="6609890790934458793">Se eliminarán las contraseñas de <ph name="WEBSITE" />, <ph name="SECOND_WEBSITE" /> y <ph name="THIRD_WEBSITE" />. Tus cuentas no se eliminarán.</translation>
 <translation id="661266467055912436">Mejora tu seguridad y la de todo el mundo en la Web.</translation>
 <translation id="6612912757320004438">Permitir notificaciones de pestañas…</translation>
-<translation id="6613372200395638275">Para ofrecerte ayuda personalizada, Gemini comparte algunos de tus datos (como partes de tus conversaciones, tu ubicación y otra información pertinente) con otros servicios de Google, como Maps y Vuelos. Esos servicios pueden usar la información para mejorar, aunque luego elimines tu actividad en las aplicaciones de Gemini. Consulta más información en el <ph name="BEGIN_LINK" />Centro de Privacidad de las Aplicaciones de Gemini<ph name="END_LINK" />.</translation>
 <translation id="6617761071025228250">Borrar texto</translation>
 <translation id="6619015782482868078">Tema aguamarina</translation>
 <translation id="6620279676667515405">Cancelar</translation>
@@ -1846,6 +1845,7 @@ Handoff también debe estar habilitado en la sección General de Ajustes del sis
 <translation id="6670729408462528018">Galería</translation>
 <translation id="6671294218820966278">Marcar como leído</translation>
 <translation id="6672697278890207089">Introduce tu frase de contraseña</translation>
+<translation id="6673666785752667010">Cerrar Modo IA</translation>
 <translation id="6674917187596384849">Puedes cambiar fácilmente de una cuenta a otra</translation>
 <translation id="6676349090816247042">Opciones de inicio de sesión.</translation>
 <translation id="667999046851023355">Documento</translation>
@@ -1853,6 +1853,7 @@ Handoff también debe estar habilitado en la sección General de Ajustes del sis
 <translation id="6682680306647339111">Recordatorio eliminado</translation>
 <translation id="6683022854667115063">Auriculares</translation>
 <translation id="6684262542644248484">Inicia sesión en un sitio web</translation>
+<translation id="668475086425500258">configuración del sitio</translation>
 <translation id="6685259053455152195">Accesos directos para modificar rápidamente la configuración y usar funciones de la barra de direcciones.</translation>
 <translation id="6689342293888598653">Color de fondo blanco</translation>
 <translation id="6689685206615181381">Solo está disponible el modo Incógnito</translation>
@@ -1868,7 +1869,6 @@ Handoff también debe estar habilitado en la sección General de Ajustes del sis
 <translation id="672735642903863329">Accede a tus marcadores, contraseñas y más en todos tus dispositivos.</translation>
 <translation id="6729493062119577923">Actividad del grupo de pestañas compartidas</translation>
 <translation id="6732087373923685049">cámara</translation>
-<translation id="6736243959894955139">Dirección</translation>
 <translation id="6746338529702829275">Revisa los datos de tu cuenta</translation>
 <translation id="6749473226660745022">Fotos</translation>
 <translation id="6750456911389438250">{count,plural, =1{{count} elemento del historial importado}other{{count} elementos del historial importados}}</translation>
@@ -1897,6 +1897,7 @@ Handoff también debe estar habilitado en la sección General de Ajustes del sis
 <translation id="6830728435402077660">No es seguro</translation>
 <translation id="6831043979455480757">Traducir</translation>
 <translation id="6842136130964845393">Verifica tu identidad para asegurarte de que siempre tengas acceso a tus contraseñas guardadas</translation>
+<translation id="6843744036364481304">Qué historial de chat se guarda</translation>
 <translation id="6844773122575789617">Activar Modo IA</translation>
 <translation id="6851516051005285358">Solicitar sitio para ordenadores</translation>
 <translation id="6857446173140146664">Eliminar fondo</translation>
@@ -1940,7 +1941,6 @@ Para continuar desde tu ordenador, cambia a <ph name="OTHER_EMAIL" />. Podrás a
 <translation id="6938212956536472404">Esta pestaña no se puede compartir</translation>
 <translation id="6945221475159498467">Seleccionar</translation>
 <translation id="6946722113367118030">Pensando</translation>
-<translation id="6947751977892029882">No se ha podido aplicar este ajuste. Actualiza y reinicia Chrome y iOS, e inténtalo de nuevo. Si este error sigue produciéndose, es posible que tu iPhone no admita este ajuste.</translation>
 <translation id="6950522403736391608">Ocultas</translation>
 <translation id="6957084631403333422">Prueba una página Nueva pestaña enfocada</translation>
 <translation id="695965663642079255">Guarda y gestiona la información para pagos para formalizar las compras más rápido</translation>
@@ -1953,7 +1953,6 @@ Para continuar desde tu ordenador, cambia a <ph name="OTHER_EMAIL" />. Podrás a
 <translation id="6979737339423435258">Desde siempre</translation>
 <translation id="6980507581230208647">Tema rosa</translation>
 <translation id="6983306615164277634">También puedes mantener pulsada la barra de direcciones para cambiar la posición.</translation>
-<translation id="6987201788018524855">Descubre funciones útiles que te has perdido</translation>
 <translation id="6989636517316575338">Pregunta sobre cualquier página</translation>
 <translation id="6990519590575500580">FaceTime</translation>
 <translation id="6998236305642926573">Todas las tareas</translation>
@@ -1982,7 +1981,6 @@ Para continuar desde tu ordenador, cambia a <ph name="OTHER_EMAIL" />. Podrás a
 <translation id="7091023926159231962">{count,plural, =1{No se ha podido importar {count} contraseña}other{No se han podido importar {count} contraseñas}}</translation>
 <translation id="7095110968493193530">En el gestor de contraseñas de Google de <ph name="EMAIL" /></translation>
 <translation id="7097046145876891318">En la barra de direcciones, toca el historial de precios para ver los cambios de precio a lo largo del tiempo</translation>
-<translation id="7098554251807199977">Ni tus conversaciones con Gemini ni tus <ph name="BEGIN_LINK" />datos de Google Workspace<ph name="END_LINK" /> serán revisados ni se usarán de ningún otro modo para mejorar los modelos de IA generativa.</translation>
 <translation id="7102005569666697658">Descargando… (<ph name="FILE_SIZE" />)</translation>
 <translation id="7104701424653979232">Menú → Configuración → Métodos de pago</translation>
 <translation id="7108338896283013870">Ocultar</translation>
@@ -1992,7 +1990,6 @@ Para continuar desde tu ordenador, cambia a <ph name="OTHER_EMAIL" />. Podrás a
 <translation id="7128693485119315539">Es posible que tu organización necesite ver y gestionar los datos de navegación asociados a tu cuenta gestionada, como el historial de navegación y las contraseñas.</translation>
 <translation id="713215255510512027"><ph name="FILENAME" /> (<ph name="FILESIZE" />)</translation>
 <translation id="7136892417564438900">La cámara no está disponible</translation>
-<translation id="7138678301420049075">Otro</translation>
 <translation id="7140355148730164340"><ph name="EMAIL" />. <ph name="AI_TIER" />.</translation>
 <translation id="7141960840225504692">Tus pestañas se cerrarán y se eliminarán los datos de navegación</translation>
 <translation id="714291438898585119">Destacados</translation>
@@ -2023,6 +2020,7 @@ Para continuar desde tu ordenador, cambia a <ph name="OTHER_EMAIL" />. Podrás a
 <translation id="7223134495231529579">Guardar en Descargas</translation>
 <translation id="722339453342442311">Comprobar ahora</translation>
 <translation id="7227235818314667565">Gestionar uso compartido</translation>
+<translation id="7232376892719594461">Ni tus conversaciones con Gemini ni tus <ph name="BEGIN_LINK" />datos de Google Workspace<ph name="END_LINK" /> se revisarán ni se usarán para entrenar modelos de IA generativa.</translation>
 <translation id="7233006041370588369">Selecciona la contraseña que quieras rellenar.</translation>
 <translation id="7238074332967840767">Seguridad</translation>
 <translation id="723874023660911012">Cambiar de perfil</translation>
@@ -2104,6 +2102,7 @@ Puedes reiniciar Level Up en cualquier momento.</translation>
 <translation id="7486006552035434095">Mantén tus dispositivos sincronizados</translation>
 <translation id="7491131399623468277">Ir a Ajustes…</translation>
 <translation id="7491161827858509164">Para ver los archivos que has descargado anteriormente, abre <ph name="BEGIN_LINK" />Archivos<ph name="END_LINK" />.</translation>
+<translation id="7496554840683586365">Este sitio está intentando abrir el App Store. Como resultado, saldrás del modo Incógnito.</translation>
 <translation id="7498234416455752244">Seguir editando</translation>
 <translation id="7500244509706269886">Autocompletar formulario</translation>
 <translation id="750493650310597496">0 seleccionados</translation>
@@ -2127,6 +2126,7 @@ Puedes reiniciar Level Up en cualquier momento.</translation>
 <translation id="7557508262441527045">Se ha cerrado la sesión</translation>
 <translation id="7561196759112975576">Siempre</translation>
 <translation id="7561982940498449837">Cerrar menú</translation>
+<translation id="7562347727679121642">Añade una imagen a tu búsqueda</translation>
 <translation id="7566349809380613217">Abrir <ph name="GROUP_TITLE" />, grupo compartido de <ph name="NUMBER_OF_TABS" />, <ph name="CREATION_TEXT" /></translation>
 <translation id="7567579665882069209">Los marcadores están ocultos</translation>
 <translation id="7575664680938145959">Abrir con un toque</translation>
@@ -2137,6 +2137,7 @@ Puedes reiniciar Level Up en cualquier momento.</translation>
 <translation id="7596103009408415410">{COUNT,plural, =1{¿Cerrar {COUNT} pestaña inactiva?}other{¿Cerrar {COUNT} pestañas inactivas?}}</translation>
 <translation id="7598439272585186139">Aumenta la seguridad</translation>
 <translation id="7600965453749440009">No traducir nunca del <ph name="LANGUAGE" /></translation>
+<translation id="760230853074995500">Las conversaciones se revisan y se usan para entrenar modelos de IA generativa. Puedes <ph name="BEGIN_LINK" />gestionar tu historial<ph name="END_LINK" />, incluida la <ph name="BEGIN_LINK" />información sobre tu ubicación<ph name="END_LINK" />. <ph name="BEGIN_LINK" />Más información sobre tus opciones<ph name="END_LINK" />.</translation>
 <translation id="7603308509262646847">Autocompletar el titular de la tarjeta: <ph name="NAME" /></translation>
 <translation id="7603852183842204213">Pop-ups bloqueados (<ph name="NUMBER_OF_BLOCKED_POPUPS" />)</translation>
 <translation id="7605594153474022051">La sincronización no funciona</translation>
@@ -2171,7 +2172,6 @@ Puedes reiniciar Level Up en cualquier momento.</translation>
 <translation id="7700527812567437847">Buscar en la pantalla con Google Lens</translation>
 <translation id="7701040980221191251">No hay</translation>
 <translation id="7702428539671224160">Autocompletar datos para pagos en <ph name="URL" /></translation>
-<translation id="7708994397325774423">Accede a todas tus contraseñas</translation>
 <translation id="7710096647785049958">Ahorra tiempo con cada enlace</translation>
 <translation id="7711440461521638739">No estás reutilizando ninguna contraseña</translation>
 <translation id="7712361583414030698">Viendo versión sin conexión</translation>
@@ -2192,7 +2192,6 @@ Puedes reiniciar Level Up en cualquier momento.</translation>
 <translation id="7758789811447313947">Tema violeta</translation>
 <translation id="7759809451544302770">Opcional</translation>
 <translation id="7765158879357617694">Mover</translation>
-<translation id="7767651976342854115">Se ha producido un error en el ajuste de uso de datos.</translation>
 <translation id="7768507955883790804">Los sitios usan esta opción automáticamente cuando los visitas</translation>
 <translation id="7772032839648071052">Repite la frase de contraseña</translation>
 <translation id="7772948288262733182">Te damos la bienvenida de nuevo</translation>
@@ -2424,7 +2423,6 @@ Puedes reiniciar Level Up en cualquier momento.</translation>
 <translation id="8439758443371991593">Ocultar Añadir a lista de lectura</translation>
 <translation id="8443986842926457191">La URL contiene más de 2048 caracteres</translation>
 <translation id="8449869326050867919">Contraseña compartida</translation>
-<translation id="8461708300275916315">Si tienes menos de 18 años</translation>
 <translation id="8473815223723723001">Editar imagen con Gemini</translation>
 <translation id="8473863474539038330">Direcciones y más</translation>
 <translation id="8474378002946546633">Permitir notificaciones</translation>
@@ -2504,8 +2502,6 @@ Puedes reiniciar Level Up en cualquier momento.</translation>
 <translation id="8672733398999596205">Habilitar todo</translation>
 <translation id="8674716540979958118">Tienes contraseñas vulneradas.</translation>
 <translation id="8679900250380464358">Añadir a lista de lectura</translation>
-<translation id="8680643216091361291">El ajuste <ph name="BEGIN_LINK" />Guardar actividad<ph name="END_LINK" /> está desactivado de forma predeterminada. Cuando está desactivado, Google guarda tus conversaciones durante 3 días y las usa para que las aplicaciones de Gemini funcionen correctamente, para proteger su seguridad y para solucionar problemas a partir de tus opiniones. Puedes activar el ajuste Guardar actividad y ayudar a mejorar la IA de Google para todos los usuarios.</translation>
-<translation id="8680786875305615692">Ayuda a mejorar la seguridad de todos los usuarios en la Web</translation>
 <translation id="8680787084697685621">La información de inicio de sesión no está actualizada.</translation>
 <translation id="868648444055742370">"<ph name="SITE_DOMAIN" />" no tiene permiso para acceder a tu micrófono</translation>
 <translation id="8690752723634292147">Confirmar eliminación</translation>
@@ -2537,6 +2533,7 @@ Puedes reiniciar Level Up en cualquier momento.</translation>
 <translation id="8746155870861185046">Compartir resaltado</translation>
 <translation id="8748678031495824833">Abrir herramientas de IA en la página</translation>
 <translation id="8750037785291841318">Aquí verás tus pestañas</translation>
+<translation id="8751126814549746156">Tu historial se elimina automáticamente al cabo de 18 meses. Puedes cambiar este periodo en Ajustes. Las conversaciones revisadas por los proveedores de servicios se separan de tu cuenta y se conservan durante un máximo de 3 años. Puedes <ph name="BEGIN_LINK" />desactivar<ph name="END_LINK" /> el ajuste Historial en cualquier momento.</translation>
 <translation id="8756969031206844760">¿Quieres actualizar la contraseña?</translation>
 <translation id="8763613688786959833">Ir a la última pestaña</translation>
 <translation id="8766790350274092814">Se eliminarán las contraseñas de <ph name="WEBSITE" /> y <ph name="SECOND_WEBSITE" />. Tus cuentas no se eliminarán.</translation>
@@ -2563,7 +2560,6 @@ Puedes reiniciar Level Up en cualquier momento.</translation>
 <translation id="882557203579758546">Buscar en la página…</translation>
 <translation id="8829809207373502270">Esta llave de acceso ya no funciona. Se ha eliminado de <ph name="WEBSITE" /> y pronto se eliminará de aquí. <ph name="BEGIN_LINK" />Información sobre las llaves de acceso<ph name="END_LINK" /></translation>
 <translation id="8831208860914609320">Cerrar todas las inactivas</translation>
-<translation id="8831871601813227635">Se aplican nuestros <ph name="BEGIN_LINK" />Términos<ph name="END_LINK" />, los <ph name="BEGIN_LINK" />Términos del Servicio de Ubicación de Corea<ph name="END_LINK" /> y el <ph name="BEGIN_LINK" />Aviso de Privacidad<ph name="END_LINK" />. Las conversaciones se revisan y se usan para mejorar la IA de Google. Gemini es una IA y puede cometer errores, incluso sobre personas. Es posible que parte del contenido no sea adecuado para todos los usuarios. Puedes <ph name="BEGIN_LINK" />gestionar tu actividad<ph name="END_LINK" />, incluida información sobre tu ubicación. <ph name="BEGIN_LINK" />Consulta más información sobre tus opciones<ph name="END_LINK" />.</translation>
 <translation id="8837654851594567190">Ordenar por editor</translation>
 <translation id="884351711508006491">Tu información se guarda en tu dispositivo.</translation>
 <translation id="8844136307393039959">Bajada de precio en el producto que sigues</translation>
@@ -2581,9 +2577,9 @@ Puedes reiniciar Level Up en cualquier momento.</translation>
 <translation id="8888595487174963247">Eliminar recordatorio</translation>
 <translation id="8890516388109605451">Fuentes</translation>
 <translation id="8893208530912252670">Vídeos</translation>
-<translation id="8898822736010347272">Envía a Google las URLs de algunas páginas que visitas, información limitada del sistema y algún contenido de las páginas para ayudar a descubrir nuevas amenazas y proteger a los usuarios de la Web.</translation>
 <translation id="890009681345348416">Más de 40 contraseñas autocompletadas</translation>
 <translation id="8900845556227858314">Aplicación de navegador</translation>
+<translation id="8903042868629070803">Si tienes 18 años o más, Google también usa tu historial para <ph name="BEGIN_LINK" />entrenar modelos de IA generativa<ph name="END_LINK" />. Puedes <ph name="BEGIN_LINK" />desactivar esta opción<ph name="END_LINK" /> para futuras conversaciones en cualquier momento.</translation>
 <translation id="890565330728586731">Atrás</translation>
 <translation id="8907722425137681851">Buscar en la página…</translation>
 <translation id="8909135823018751308">Compartir…</translation>
@@ -2612,6 +2608,7 @@ Puedes reiniciar Level Up en cualquier momento.</translation>
 <translation id="8976414606286374109">Las tarjetas se guardan en tu cuenta de Google.</translation>
 <translation id="8981454092730389528">Gestión de tu actividad en Google</translation>
 <translation id="8988107725234939347"><ph name="WEBSITE_TITLE" />, sitio fijado</translation>
+<translation id="8989779557457435460">Compartir la pestaña actual de forma predeterminada</translation>
 <translation id="8990960056509724223">No se ha podido guardar el archivo debido a las políticas de tu organización</translation>
 <translation id="8998289560386111590">No disponible en tu dispositivo</translation>
 <translation id="9003677638446136377">Comprobar de nuevo</translation>
@@ -2626,7 +2623,6 @@ Puedes reiniciar Level Up en cualquier momento.</translation>
 <translation id="9039373489628511875">Ancho de banda</translation>
 <translation id="9042363670218758847">Cambia a un diseño pensado para búsquedas rápidas</translation>
 <translation id="9042893549633094279">Privacidad y seguridad</translation>
-<translation id="9044703854323320868">Mensaje de Gmail <ph name="INDEX" /></translation>
 <translation id="9055291197094969722">Crea grupos para organizar tus pestañas abiertas y mantener la productividad</translation>
 <translation id="9055580485132823283">Estás a punto de eliminar {password_count} contraseñas, {passkey_count} llaves de acceso y la lista de sitios y aplicaciones de los que has elegido no guardar nunca información de inicio de sesión. Las cuentas que hayas creado para sitios y aplicaciones no se eliminarán.</translation>
 <translation id="9057030985451135243">Más información sobre los grupos de pestañas compartidos</translation>
@@ -2635,6 +2631,7 @@ Puedes reiniciar Level Up en cualquier momento.</translation>
 <translation id="9066097352053395362">Ocultar Editar marcador</translation>
 <translation id="9070824521421603770">Tu sesión y tus pestañas se cerrarán</translation>
 <translation id="9072837124205571418">Grupos de pestañas de todos los dispositivos</translation>
+<translation id="9073322251019919253">Gemini es una IA y puede cometer errores, incluso sobre personas. Es posible que parte del contenido no sea adecuado para todos los usuarios. Las conversaciones se revisan y se usan para entrenar modelos de IA generativa. Puedes <ph name="BEGIN_LINK" />gestionar tu historial<ph name="END_LINK" />, incluida la <ph name="BEGIN_LINK" />información sobre tu ubicación<ph name="END_LINK" />. <ph name="BEGIN_LINK" />Infórmate sobre tus opciones<ph name="END_LINK" />. Se aplican nuestros <ph name="BEGIN_LINK" />Términos<ph name="END_LINK" /> y el <ph name="BEGIN_LINK" />Aviso de Privacidad<ph name="END_LINK" />.</translation>
 <translation id="9081058212938299310">¿Quieres actualizar la contraseña de <ph name="USERNAME" />?</translation>
 <translation id="908365381820697818">Ahora puedes buscar y rellenar información de Gmail y más</translation>
 <translation id="9083838294503912307">Activa la sincronización para sincronizar y personalizar todos tus dispositivos.</translation>
@@ -2644,6 +2641,7 @@ Puedes reiniciar Level Up en cualquier momento.</translation>
 <translation id="9090979472668095374">Decir las respuestas</translation>
 <translation id="9094033019050270033">Actualizar contraseña</translation>
 <translation id="9098541895599151034">¿Eliminar <ph name="NUMBER_OF_ACCOUNTS" /> contraseñas?</translation>
+<translation id="909874878420399003">Envío automático</translation>
 <translation id="9099233023029360602">Preguntar qué cuenta usar cada vez</translation>
 <translation id="9099821309562615674">Asegúrate de que el texto que quieres traducir se vea bien y esté encuadrado</translation>
 <translation id="9100610230175265781">La frase de contraseña es obligatoria</translation>
@@ -2677,6 +2675,7 @@ Puedes reiniciar Level Up en cualquier momento.</translation>
 <translation id="9203951165704618409">Mueve la barra de direcciones de la parte superior a la parte inferior para personalizar tu experiencia de navegación.</translation>
 <translation id="9205189991633470489">Bloqueo de pestañas de Incógnito</translation>
 <translation id="9206887540681440657">Velocidad</translation>
+<translation id="9218088788182688902">No se ha podido aplicar este ajuste. Actualiza Chrome y iPadOS, y reinicia el dispositivo para volver a intentarlo. Si este error sigue produciéndose, es posible que tu iPad no admita este ajuste.</translation>
 <translation id="9218430445555521422">Establecer como predeterminado</translation>
 <translation id="9219103736887031265">Imágenes</translation>
 <translation id="9219154867334666734">Buscar pestañas…</translation>

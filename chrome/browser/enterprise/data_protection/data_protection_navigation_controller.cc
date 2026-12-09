@@ -8,9 +8,9 @@
 
 #include "base/feature_list.h"
 #include "chrome/browser/enterprise/connectors/referrer_cache_utils.h"
-#include "chrome/browser/enterprise/data_protection/data_protection_features.h"
 #include "chrome/browser/enterprise/data_protection/data_protection_navigation_observer.h"
 #include "chrome/browser/enterprise/watermark/settings.h"
+#include "chrome/browser/enterprise/watermark/watermark_features.h"
 #include "chrome/browser/profiles/profile.h"
 #include "components/enterprise/connectors/core/reporting_constants.h"
 #include "components/enterprise/data_protection/utils.h"
@@ -18,10 +18,7 @@
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_observer.h"
-
-#if !BUILDFLAG(IS_ANDROID)
-#include "chrome/browser/ui/tabs/public/tab_features.h"  // nogncheck
-#endif
+#include "ui/base/unowned_user_data/scoped_unowned_user_data.h"
 
 #if BUILDFLAG(ENTERPRISE_WATERMARK)
 #include "components/enterprise/watermarking/content/watermark_text_container.h"
@@ -30,6 +27,14 @@
 
 namespace enterprise_data_protection {
 
+DEFINE_USER_DATA(DataProtectionNavigationController);
+
+// static
+DataProtectionNavigationController* DataProtectionNavigationController::From(
+    tabs::TabInterface* tab) {
+  return tab ? Get(tab->GetUnownedUserDataHost()) : nullptr;
+}
+
 // static
 DataProtectionNavigationController*
 DataProtectionNavigationController::FromWebContents(
@@ -37,16 +42,7 @@ DataProtectionNavigationController::FromWebContents(
   if (!web_contents) {
     return nullptr;
   }
-#if !BUILDFLAG(IS_ANDROID)
-  tabs::TabInterface* tab =
-      tabs::TabInterface::MaybeGetFromContents(web_contents);
-  if (!tab || !tab->GetTabFeatures()) {
-    return nullptr;
-  }
-  return tab->GetTabFeatures()->data_protection_controller();
-#else
-  return nullptr;
-#endif
+  return From(tabs::TabInterface::MaybeGetFromContents(web_contents));
 }
 
 bool IsScreenShareBlocked(content::WebContents* web_contents) {
@@ -61,7 +57,9 @@ bool IsScreenShareBlocked(content::WebContents* web_contents) {
 
 DataProtectionNavigationController::DataProtectionNavigationController(
     tabs::TabInterface* tab_interface)
-    : tab_interface_(tab_interface) {
+    : tab_interface_(tab_interface),
+      scoped_unowned_user_data_(tab_interface->GetUnownedUserDataHost(),
+                                *this) {
   Observe(tab_interface->GetContents());
   tab_subscriptions_.push_back(
       tab_interface_->RegisterWillDiscardContents(base::BindRepeating(
@@ -204,24 +202,30 @@ void DataProtectionNavigationController::
 #endif  // BUILDFLAG(ENTERPRISE_SCREENSHOT_PROTECTION)
 
 #if BUILDFLAG(ENTERPRISE_WATERMARK)
-  // Regardless of whether watermark text is empty, attach it as web contents
-  // user data so that other browser process code can draw watermarks outside
-  // of the context of a navigation (ex. when printing).
-  Profile* profile =
-      Profile::FromBrowserContext(expected_web_contents->GetBrowserContext());
-  enterprise_watermark::WatermarkBlock block =
-      enterprise_watermark::DrawWatermarkToPaintRecord(
-          settings.watermark_text,
-          enterprise_watermark::GetFillColor(profile->GetPrefs()),
-          enterprise_watermark::GetOutlineColor(profile->GetPrefs()),
-          enterprise_watermark::GetFontSize(profile->GetPrefs()));
-  enterprise_watermark::WatermarkTextContainer::CreateForWebContents(
-      expected_web_contents.get());
-  enterprise_watermark::WatermarkTextContainer::FromWebContents(
-      expected_web_contents.get())
-      ->SetWatermarkText(
-          block.record.ToSkPicture(SkRect::MakeWH(block.width, block.height)),
-          block.width, block.height);
+  // Attach the watermark as web contents user data, even when it is empty, so
+  // that other browser process code can draw watermarks outside of the context
+  // of a navigation (ex. when printing). An empty watermark clears any
+  // previously attached one.
+  auto* watermark_text_container =
+      enterprise_watermark::WatermarkTextContainer::GetOrCreateForWebContents(
+          expected_web_contents.get());
+  if (settings.watermark_text.empty() &&
+      base::FeatureList::IsEnabled(
+          enterprise_watermark::kEnableSkipEmptyWatermark)) {
+    watermark_text_container->SetWatermarkText(nullptr, 0, 0);
+  } else {
+    Profile* profile =
+        Profile::FromBrowserContext(expected_web_contents->GetBrowserContext());
+    enterprise_watermark::WatermarkBlock block =
+        enterprise_watermark::DrawWatermarkToPaintRecord(
+            settings.watermark_text,
+            enterprise_watermark::GetFillColor(profile->GetPrefs()),
+            enterprise_watermark::GetOutlineColor(profile->GetPrefs()),
+            enterprise_watermark::GetFontSize(profile->GetPrefs()));
+    watermark_text_container->SetWatermarkText(
+        block.record.ToSkPicture(SkRect::MakeWH(block.width, block.height)),
+        block.width, block.height);
+  }
 
   // For same document navigations, watermark clearing has to happen here,
   // because there is no document onload event that is invoked.

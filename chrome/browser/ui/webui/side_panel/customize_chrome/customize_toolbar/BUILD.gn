@@ -31,6 +31,9 @@ source_set("customize_toolbar") {
     "//components/prefs",
     "//components/strings:components_strings",
     "//components/vector_icons",
+    "//skia",
+    "//ui/gfx",
+    "//ui/gfx/geometry",
     "//ui/webui",
   ]
 }
@@ -63,6 +66,7 @@ source_set("browser_tests") {
   deps = [
     ":customize_toolbar",
     "//base/test:test_support",
+    "//chrome/browser/glic",
     "//chrome/browser/search_engines",
     "//chrome/browser/ttc/core:features",
     "//chrome/browser/ui:browser_actions",
@@ -71,8 +75,12 @@ source_set("browser_tests") {
     "//chrome/test:test_support",
     "//chrome/test/base:browser_test_waiters",
     "//content/test:test_support",
+    "//net",
+    "//skia",
     "//testing/gmock",
     "//testing/gtest",
     "//ui/actions",
+    "//ui/display",
+    "//ui/gfx/codec",
   ]
 }

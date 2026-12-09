@@ -58,7 +58,6 @@ Amabhukhimakhi amasha awakwazi ukulondolozwa e-akhawuntini yakho uze usule amany
 <translation id="2027881372245801507">Ukuvala iziphakamiso akulawuli ukucutshungulwa kweChromium kwezihloko zamakhasi nama-URL ezinye izakhi. Ungalawula ukufinyelela kule datha <ph name="BEGIN_LINK" />kumasethingi akho okuvumelanisa<ph name="END_LINK" />.</translation>
 <translation id="2036929290919363111">Ngena ngemvume kule sayithi nakuChromium ukuze uthole amaphasiwedi akho nokuningi kuwo wonke amadivayisi akho</translation>
 <translation id="2042889939382983733">Buka umlando wakho we-Chromium</translation>
-<translation id="2052320862053429062">I-Chromium ngezikhathi ezithile ihlola amaphasiwedi akho ngokumelene nohlu olushicilelwe ku-inthanethi. Uma yenza lokhu, amaphasiwedi akho namagama abasebenzisi ayabethelwa, ukuze angakwazi ukufundwa yinoma ubani, kubandakanya ne-Google.</translation>
 <translation id="2059365270911640413">Qedela ukusetha iChromium</translation>
 <translation id="2168108852149185974">Ezinye izengezo zibangela i-Chromium ukuthi iphahlazeke. Sicela uzikhiphe:</translation>
 <translation id="2168593389981132306">Yenza iChromium ibe ngcono</translation>
@@ -69,7 +68,6 @@ Amabhukhimakhi amasha awakwazi ukulondolozwa e-akhawuntini yakho uze usule amany
 <translation id="2236584955986023187">Lokhu kusho ukuthi i-Chromium izocela isayithi yedeskithophu ngaso sonke isikhathi.</translation>
 <translation id="2245694534483711162">IGemini ingase isebenzise indawo yakho eqondile, kuye ngemvume osuvele uyinike iChromium</translation>
 <translation id="2270466829363945454">Thenga</translation>
-<translation id="2313870531055795960">Kuhlola ama-URL anohlu lwamasayithi angaphephile agcinwe ku-Chromium. Uma isayithi lizama ukuntshontsha iphasiwedi yakho, noma uma ulanda ifayela eliyingozi, i-Chromium ingathumela nama-URL, kuhlanganise nokuthile okuqukethwe kulelo khasi, Ekuphequluleni Okuphephile.</translation>
 <translation id="2314220608288760290">IChromium ivula ngokuzenzekela amalinki eYouTube Incognito ku-Incognito.</translation>
 <translation id="231828342043114302">Ukuze uthole okuqukethwe okwenzelwe wena ngokusekelwe kokuthandayo, ngena ngemvume ku-Chromium.</translation>
 <translation id="2334943301233020675">Okhi abalandelayo bokudlula abazange bafakwe Kusiphathi Sephasiwedi, ngoba abahambisani nezimfuneko.</translation>
@@ -199,6 +197,7 @@ Ukuze ushintshe lawa masethingi, <ph name="BEGIN_LINK" />sula idatha ye-Chromium
 <translation id="5124429847818367226">Manje usungasebenzisa i-Chromium noma kunini uma ubhrawuza noma uthepha amalinki emilayezweni, kumadokhumenti, nakwamanye ama-app.</translation>
 <translation id="5131565040785979529">Inhlangano yakho, <ph name="DOMAIN" />, ilawula i-akhawunti ongene kuyo ngemvume kanye nendlela i-Chromium esetshenziswa ngayo.</translation>
 <translation id="5134464247000681876">Vula amalinki kuGmail, kuMaps, kuYouTube nakwamanye ama-app kuChromium</translation>
+<translation id="5190583032791290546">Thola Amathiphu eChromium</translation>
 <translation id="5203244847421322551">Londoloza bese wenza amaphasiwedi azigwaliseleke kuChromium</translation>
 <translation id="5224391634244552924">Awekho amaphasiwedi alondoloziwe. I-Chromium ingahlola amaphasiwedi akho lapho uwalondoloza khona.</translation>
 <translation id="5259423875997548710">Sesha okubukwayo kuChromium.</translation>
@@ -341,6 +340,7 @@ Ngumuntu onomushwana wakho wokungena kuphela ongafunda idatha yakho ebetheliwe. 
 <translation id="8013573822802650211">Ukuze ubone amathebhu wakho noma kuphi lapho usebenzisa i-Chromium, ngena ngemvume kuwo wonke amadivayisi wakho</translation>
 <translation id="8014091604604659473">IChromium iphume ngemvume</translation>
 <translation id="8104697640054703121">Thola ukuvikeleka okuqine kakhulu kwe-Chromium kumasayithi ayingozi</translation>
+<translation id="8105840573057009683">I-Chromium idinga imvume yendawo kule sayithi</translation>
 <translation id="8119542592987737574">Finyelela iChromium ngokushesha ukusuka kudokhi yesikrini sasekhaya se-iPhone yakho.</translation>
 <translation id="8119553494985516751">Vula amalinki ngokushesha uma usetha iChromium njengezenzakalelayo</translation>
 <translation id="8164086860209325020">Iya kokuthi Amasethingi e-Chromium</translation>

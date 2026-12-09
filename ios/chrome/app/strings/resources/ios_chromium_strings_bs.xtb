@@ -58,7 +58,6 @@ Nove oznake se ne mogu sačuvati na računu dok ne izbrišete neke. Ako se sada 
 <translation id="2027881372245801507">Isključivanje prijedloga ne upravlja Chromiumovom obradom naslova stranica i URL-ova za druge funkcije. Pristupom ovim podacima možete upravljati u <ph name="BEGIN_LINK" />postavkama sinhronizacije<ph name="END_LINK" />.</translation>
 <translation id="2036929290919363111">Prijavite se na ovu web lokaciju i u Chromium da dobijete lozinke i druge stavke na svim svojim uređajima</translation>
 <translation id="2042889939382983733">Pregledajte svoju historiju Chromiuma</translation>
-<translation id="2052320862053429062">Chromium povremeno provjerava nalaze li se vaše lozinke na listama koje su objavljene online. Prilikom toga, vaše lozinke i korisnička imena su šifrirani i niko, uključujući Google, ih ne može pročitati.</translation>
 <translation id="2059365270911640413">Završite postavljanje Chromiuma</translation>
 <translation id="2168108852149185974">Neki programski dodaci uzrokuju pad aplikacije Chromium. Deinstalirajte:</translation>
 <translation id="2168593389981132306">Poboljšajte Chromium</translation>
@@ -69,7 +68,6 @@ Nove oznake se ne mogu sačuvati na računu dok ne izbrišete neke. Ako se sada 
 <translation id="2236584955986023187">Ovo znači da će Chromium svaki put zatražiti web lokaciju za računar.</translation>
 <translation id="2245694534483711162">Gemini će možda koristiti vašu tačnu lokaciju ovisno o odobrenju koje ste već dali Chromiumu</translation>
 <translation id="2270466829363945454">Kupovina</translation>
-<translation id="2313870531055795960">Provjerava URL-ove s listom nesigurnih web lokacija pohranjenih u Chromiumu. Ako web lokacija pokuša ukrasti vašu lozinku ili kada preuzimate štetan fajl, Chromium može slati i URL-ove, uključujući dijelove sadržaja stranice, u Sigurno pregledanje.</translation>
 <translation id="2314220608288760290">Chromium automatski otvara anonimne linkove YouTubea u anonimnom načinu rada.</translation>
 <translation id="231828342043114302">Da primate personaliziran sadržaj na osnovu svojih interesovanja, prijavite se u Chromium.</translation>
 <translation id="2334943301233020675">Sljedeći pristupni ključevi nisu uvezeni na Upravitelj lozinki jer se ne podudaraju sa zahtjevima.</translation>
@@ -199,6 +197,7 @@ Da promijenite ovu postavku, <ph name="BEGIN_LINK" />izbrišite podatke Chromium
 <translation id="5124429847818367226">Sada možete koristiti Chromium svaki put kada pregledate ili dodirnete linkove u porukama, dokumentima i drugim aplikacijama.</translation>
 <translation id="5131565040785979529">Vaša organizacija, <ph name="DOMAIN" />, upravlja računom na kojem ste prijavljeni i načinom na koji koristite Chromium.</translation>
 <translation id="5134464247000681876">Otvarajte linkove s Gmaila, Mapa, YouTubea i iz drugih aplikacija u Chromiumu</translation>
+<translation id="5190583032791290546">Dobijajte savjete za Chromium</translation>
 <translation id="5203244847421322551">Pohranjujte i automatski popunjavajte lozinke u Chromiumu</translation>
 <translation id="5224391634244552924">Nema sačuvanih lozinki. Chromium može provjeravati vaše lozinke kada ih sačuvate.</translation>
 <translation id="5259423875997548710">Pretraživanje vizuelnih elemenata u Chromiumu.</translation>
@@ -341,6 +340,7 @@ Vaše šifrirane podatke može čitati samo osoba koja ima vaš pristupni izraz.
 <translation id="8013573822802650211">Da vidite kartice s bilo kojeg uređaja na kojem koristite Chromium, prijavite se na svim uređajima</translation>
 <translation id="8014091604604659473">Odjavljeni ste iz Chromiuma</translation>
 <translation id="8104697640054703121">Dobijte Chromiumovu najjaču zaštitu od opasnih web lokacija</translation>
+<translation id="8105840573057009683">Chromiumu je za ovu web lokaciju potrebno odobrenje za lokaciju</translation>
 <translation id="8119542592987737574">Brže pristupajte Chromiumu s donje trake na početnom ekranu iPhonea.</translation>
 <translation id="8119553494985516751">Brže otvarajte linkove kada postavite Chromium kao zadani preglednik</translation>
 <translation id="8164086860209325020">Idite u Postavke Chromiuma</translation>

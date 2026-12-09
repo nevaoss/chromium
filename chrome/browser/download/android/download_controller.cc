@@ -76,9 +76,10 @@
 #include "ui/base/page_transition_types.h"
 #include "url/android/gurl_android.h"
 #include "url/origin.h"
+#include "url/url_constants.h"
 
 #if BUILDFLAG(SAFE_BROWSING_AVAILABLE)
-#include "components/safe_browsing/content/common/file_type_policies.h"
+#include "components/safe_browsing/content/common/file_type_policies/file_type_policies.h"
 #endif
 
 // Must come after all headers that specialize FromJniType() / ToJniType().
@@ -132,7 +133,6 @@ void RemoveDownloadItem(std::unique_ptr<DownloadManagerGetter> getter,
     item->Remove();
   }
 }
-
 
 bool ShouldOpenPdfInline(DownloadItem* item) {
   BrowserContext* context = content::DownloadItemUtils::GetBrowserContext(item);
@@ -260,6 +260,48 @@ static void JNI_DownloadController_DownloadUrl(
     dl_params->set_download_source(download::DownloadSource::TOOLBAR_MENU);
     download_manager->DownloadUrl(std::move(dl_params));
   }
+}
+
+static void JNI_DownloadController_DownloadLocalFile(
+    const std::string& url,
+    const std::u16string& suggested_name,
+    content::WebContents* web_contents) {
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
+  if (!web_contents) {
+    return;
+  }
+
+  const GURL gurl(url);
+  if (!gurl.SchemeIs(url::kContentScheme) && !gurl.SchemeIsFile()) {
+    // Only local files are supported; use DownloadUrl() for everything else.
+    return;
+  }
+
+  DownloadManager* download_manager =
+      web_contents->GetBrowserContext()->GetDownloadManager();
+  if (!download_manager) {
+    return;
+  }
+
+  std::unique_ptr<download::DownloadUrlParameters> dl_params =
+      content::DownloadRequestUtils::CreateDownloadForWebContentsMainFrame(
+          web_contents, gurl,
+          TRAFFIC_ANNOTATION_WITHOUT_PROTO("Download via toolbar menu"));
+  // The local file/URI was chosen by the browser, not by the frame's document,
+  // and `CreateDownloadForWebContentsMainFrame` is only used to associate the
+  // DownloadItem with `web_contents` (via `DownloadItemUtils::GetWebContents`).
+  // Clear `initiator` so:
+  // 1) `DownloadManagerImpl` treats this as a browser-vetted download and does
+  //    not require file-request permissions on the renderer process, and
+  // 2) `DownloadResponseHandler::OnReceiveResponse` does not wipe out
+  //    `suggested_name` due to an origin mismatch between the main frame (e.g.
+  //    `chrome-native://pdf/link?url=...`) and the `file://` or `content://`
+  //    download URL.
+  dl_params->set_initiator(std::nullopt);
+  dl_params->set_suggested_name(suggested_name);
+  dl_params->set_content_initiated(false);
+  dl_params->set_download_source(download::DownloadSource::TOOLBAR_MENU);
+  download_manager->DownloadUrl(std::move(dl_params));
 }
 
 // static
@@ -419,23 +461,23 @@ void DownloadController::OnDownloadUpdated(DownloadItem* item) {
 
   if (item->IsDangerous() && (item->GetState() != DownloadItem::CANCELLED)) {
     DownloadItemModel model{item};
-    bool dialog_shown = false;
+    bool warning_shown = false;
     if (item->GetDangerType() ==
         download::DOWNLOAD_DANGER_TYPE_SENSITIVE_CONTENT_WARNING) {
-      dialog_shown = OnSensitiveDownload(item);
+      warning_shown = OnSensitiveDownload(item);
     } else if (isEnterpriseBlockDownloadDangerType(item->GetDangerType())) {
       // The download is deemed blocked by enterprise policy, do
       // nothing here so the download will fail the completion check.
     } else if (ShouldShowSafeBrowsingAndroidDownloadWarnings(
                    /*enable_for_telemetry=*/true)) {
-      dialog_shown = ShowDangerousDownloadWarning(model);
+      warning_shown = ShowDangerousDownloadWarning(model);
     } else {
       // Don't show notification for a dangerous download, as user can resume
       // the download after browser crash through notification.
-      dialog_shown = OnDangerousDownload(item);
+      warning_shown = OnDangerousDownload(item);
     }
 
-    if (dialog_shown) {
+    if (warning_shown) {
       MaybeRecordDangerousDownloadWarningShown(model);
     }
     return;
@@ -454,6 +496,13 @@ void DownloadController::OnDownloadUpdated(DownloadItem* item) {
       OnDownloadComplete(item);
     }
   }
+
+  // Transient inline PDF downloads have no download notification, so tell
+  // the PDF page directly when the download fails. The early return above
+  // already guarantees that any transient item here is an inline PDF.
+  if (item->GetState() == DownloadItem::INTERRUPTED && item->IsTransient()) {
+    OnDownloadFailed(item);
+  }
 }
 
 void DownloadController::OnDownloadDestroyed(download::DownloadItem* item) {
@@ -467,15 +516,19 @@ bool DownloadController::ShowDangerousDownloadWarning(DownloadUIModel& model) {
   download::DownloadItem* item = model.GetDownloadItem();
   CHECK(item);
   // Schedule the dangerous download to be canceled after a time delay.
-  if (DownloadCoreService* download_core_service =
-          DownloadCoreServiceFactory::GetForBrowserContext(
-              content::DownloadItemUtils::GetBrowserContext(item));
-      download_core_service && model.IsEphemeralWarning()) {
-    if (ChromeDownloadManagerDelegate* delegate =
-            download_core_service->GetDownloadManagerDelegate();
-        delegate) {
-      delegate->ScheduleCancelForEphemeralWarning(item->GetGuid());
+  if (!safe_browsing::kMaliciousApkDownloadCheckTelemetryOnly.Get() &&
+      model.IsEphemeralWarning()) {
+    if (DownloadCoreService* download_core_service =
+            DownloadCoreServiceFactory::GetForBrowserContext(
+                content::DownloadItemUtils::GetBrowserContext(item))) {
+      if (ChromeDownloadManagerDelegate* delegate =
+              download_core_service->GetDownloadManagerDelegate()) {
+        delegate->ScheduleCancelForEphemeralWarning(item->GetGuid());
+      }
     }
+    // This ephemeral warning will be shown as a download message rather than a
+    // dialog.
+    return true;
   }
 
   // For generic filetype warnings, fall back to the DangerousDownloadDialog.
@@ -582,6 +635,28 @@ void DownloadController::OnDownloadComplete(download::DownloadItem* item) {
   }
   Java_DownloadController_onDownloadCompleted(
       env, tab ? tab->GetJavaObject() : nullptr, j_item, is_download_safe);
+}
+
+void DownloadController::OnDownloadFailed(download::DownloadItem* item) {
+  JNIEnv* env = base::android::AttachCurrentThread();
+  ScopedJavaLocalRef<jobject> j_item =
+      DownloadManagerService::CreateJavaDownloadInfo(env, item);
+  // Keep observing resumable downloads so a later auto-resumption still
+  // reaches OnDownloadComplete(); otherwise stop observing, as the
+  // COMPLETE path does.
+  if (!item->CanResume()) {
+    item->RemoveObserver(this);
+  }
+  TabAndroid* tab = nullptr;
+  // The primary page changed when the native page was shown, so use the
+  // original WebContents (see OnDownloadComplete()).
+  content::WebContents* web_contents =
+      content::DownloadItemUtils::GetOriginalWebContents(item);
+  if (web_contents) {
+    tab = TabAndroid::FromWebContents(web_contents);
+  }
+  Java_DownloadController_onDownloadFailed(
+      env, tab ? tab->GetJavaObject() : nullptr, j_item);
 }
 
 void DownloadController::StartContextMenuDownload(

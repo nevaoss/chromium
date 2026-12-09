@@ -7,6 +7,7 @@
 #import "base/memory/raw_ptr.h"
 #import "base/test/metrics/histogram_tester.h"
 #import "base/test/scoped_feature_list.h"
+#import "base/test/test_future.h"
 #import "components/commerce/core/mock_shopping_service.h"
 #import "components/feature_engagement/test/mock_tracker.h"
 #import "components/pref_registry/pref_registry_syncable.h"
@@ -19,10 +20,14 @@
 #import "ios/chrome/browser/content_suggestions/magic_stack/coordinator/magic_stack_ranking_model.h"
 #import "ios/chrome/browser/content_suggestions/magic_stack/ui/magic_stack_collection_view.h"
 #import "ios/chrome/browser/content_suggestions/magic_stack/ui/magic_stack_module_container_delegate.h"
+#import "ios/chrome/browser/content_suggestions/most_visited_tiles/ui/most_visited_item.h"
+#import "ios/chrome/browser/content_suggestions/most_visited_tiles/ui/most_visited_tiles_collection_view.h"
+#import "ios/chrome/browser/content_suggestions/most_visited_tiles/ui/most_visited_tiles_config.h"
 #import "ios/chrome/browser/content_suggestions/public/content_suggestions_constants.h"
 #import "ios/chrome/browser/content_suggestions/tips/coordinator/tips_magic_stack_mediator.h"
 #import "ios/chrome/browser/content_suggestions/tips/coordinator/tips_ntp_customization_coordinator.h"
 #import "ios/chrome/browser/content_suggestions/tips/model/tips_metrics.h"
+#import "ios/chrome/browser/content_suggestions/ui/content_suggestions_view_controller.h"
 #import "ios/chrome/browser/content_suggestions/ui/content_suggestions_view_controller_audience.h"
 #import "ios/chrome/browser/default_browser/model/utils_test_support.h"
 #import "ios/chrome/browser/favicon/model/ios_chrome_large_icon_cache_factory.h"
@@ -43,6 +48,7 @@
 #import "ios/chrome/browser/shared/model/profile/test/test_profile_manager_ios.h"
 #import "ios/chrome/browser/shared/public/commands/command_dispatcher.h"
 #import "ios/chrome/browser/shared/public/commands/help_commands.h"
+#import "ios/chrome/browser/shared/public/commands/settings_commands.h"
 #import "ios/chrome/browser/shared/public/commands/snackbar_commands.h"
 #import "ios/chrome/browser/shared/public/features/features.h"
 #import "ios/chrome/browser/signin/model/authentication_service.h"
@@ -51,6 +57,7 @@
 #import "ios/chrome/browser/start_surface/ui_bundled/start_surface_recent_tab_browser_agent.h"
 #import "ios/chrome/browser/sync/model/mock_sync_service_utils.h"
 #import "ios/chrome/browser/sync/model/sync_service_factory.h"
+#import "ios/chrome/test/app/uikit_test_util.h"
 #import "ios/chrome/test/ios_chrome_scoped_testing_local_state.h"
 #import "ios/chrome/test/ios_chrome_scoped_testing_variations_service.h"
 #import "ios/chrome/test/scoped_key_window.h"
@@ -69,6 +76,7 @@ std::unique_ptr<KeyedService> BuildFeatureEngagementMockTracker(
     ProfileIOS* profile) {
   return std::make_unique<feature_engagement::test::MockTracker>();
 }
+
 }  // namespace
 
 @interface ContentSuggestionsCoordinator (Testing) <
@@ -83,8 +91,10 @@ std::unique_ptr<KeyedService> BuildFeatureEngagementMockTracker(
 class ContentSuggestionsCoordinatorTest : public PlatformTest {
  public:
   void SetUp() override {
-    scoped_feature_list_.InitAndEnableFeature(
-        segmentation_platform::features::kMagicStackNTPThemeTipIos);
+    scoped_feature_list_.InitWithFeatures(
+        {segmentation_platform::features::kMagicStackNTPThemeTipIos,
+         segmentation_platform::features::kMagicStackTipsNotificationTipIos},
+        {});
     TestProfileIOS::Builder builder;
     builder.AddTestingFactory(
         AuthenticationServiceFactory::GetInstance(),
@@ -132,6 +142,9 @@ class ContentSuggestionsCoordinatorTest : public PlatformTest {
     [browser_->GetCommandDispatcher()
         startDispatchingToTarget:OCMProtocolMock(@protocol(HelpCommands))
                      forProtocol:@protocol(HelpCommands)];
+    [browser_->GetCommandDispatcher()
+        startDispatchingToTarget:OCMProtocolMock(@protocol(SettingsCommands))
+                     forProtocol:@protocol(SettingsCommands)];
 
     coordinator_ = [[ContentSuggestionsCoordinator alloc]
         initWithBaseViewController:nil
@@ -252,9 +265,9 @@ TEST_F(ContentSuggestionsCoordinatorTest,
             profile_->GetPrefs()->GetInteger(kPriceTrackingPromoCounterPref));
 }
 
-// Tests that calling `-didSelectNTPThemePhotoPicker` and
-// `-didSelectNTPThemeOption` logs `kTipsMagicStackModuleTappedTypeHistogram`,
-// calls `-tipsOpened`, and marks the NTP Theme ephemeral module as interacted.
+// Tests that actionable NTP Theme interactions log
+// `kTipsMagicStackModuleTappedTypeHistogram` and `-tipsOpened` at most once per
+// impression.
 TEST_F(ContentSuggestionsCoordinatorTest,
        TestNTPThemeActionableTipInteractionsLogMetrics) {
   base::HistogramTester histogram_tester;
@@ -268,9 +281,24 @@ TEST_F(ContentSuggestionsCoordinatorTest,
   histogram_tester.ExpectUniqueSample(
       kTipsMagicStackModuleTappedTypeHistogram,
       segmentation_platform::TipIdentifier::kNTPTheme, 1);
+  histogram_tester.ExpectUniqueSample(
+      kTipsNTPThemeActionHistogram,
+      IOSTipsNTPThemeActionableAction::kPhotoPickerOpened, 1);
   EXPECT_TRUE(profile_->GetPrefs()->GetBoolean(
       "ephemeral_pref_interacted.ntp_theme_ephemeral_module_interacted"));
 
+  // Subsequent interactions on the same impression should not re-log
+  // `kTipsMagicStackModuleTappedTypeHistogram` or call `-tipsOpened`.
+  [coordinator_ didSelectNTPThemeOption];
+  OCMExpect([mockDelegate presentCustomizationButtonBubble]);
+  [coordinator_ didSaveNTPThemeBackgroundPhoto];
+  histogram_tester.ExpectUniqueSample(
+      kTipsMagicStackModuleTappedTypeHistogram,
+      segmentation_platform::TipIdentifier::kNTPTheme, 1);
+
+  // Refreshing starts a new impression, allowing the next interaction to log
+  // `kTipsMagicStackModuleTappedTypeHistogram` again.
+  [coordinator_ refresh];
   OCMExpect([coordinator_.NTPActionsDelegate tipsOpened]);
   [coordinator_ didSelectNTPThemeOption];
   histogram_tester.ExpectUniqueSample(
@@ -281,8 +309,9 @@ TEST_F(ContentSuggestionsCoordinatorTest,
 }
 
 // Tests that tapping "See More" on `kTipsNTPThemeActionable` logs Magic Stack
-// engagement for `kTipsNTPThemeActionable` and `kNTPTheme` in
-// `kTipsMagicStackModuleTappedTypeHistogram`.
+// engagement for `kTipsNTPThemeActionable`, `kNTPTheme` in
+// `kTipsMagicStackModuleTappedTypeHistogram`, and `kSeeMoreTapped` in
+// `kTipsNTPThemeActionHistogram`.
 TEST_F(ContentSuggestionsCoordinatorTest,
        TestSeeMoreForNTPThemeActionableLogsEngagement) {
   base::HistogramTester histogram_tester;
@@ -295,6 +324,52 @@ TEST_F(ContentSuggestionsCoordinatorTest,
   histogram_tester.ExpectUniqueSample(
       kTipsMagicStackModuleTappedTypeHistogram,
       segmentation_platform::TipIdentifier::kNTPTheme, 1);
+  histogram_tester.ExpectUniqueSample(
+      kTipsNTPThemeActionHistogram,
+      IOSTipsNTPThemeActionableAction::kSeeMoreTapped, 1);
+  EXPECT_OCMOCK_VERIFY((id)coordinator_.NTPActionsDelegate);
+}
+
+// Tests that toggling the inline Tips Notifications switch logs
+// `kTipsMagicStackModuleTappedTypeHistogram` at most once per impression while
+// logging every toggle to `kTipsNotificationsActionHistogram`.
+TEST_F(ContentSuggestionsCoordinatorTest,
+       TestTipsNotificationsSwitchLogsMetrics) {
+  base::HistogramTester histogram_tester;
+  histogram_tester.ExpectTotalCount(kTipsNotificationsActionHistogram, 0);
+
+  OCMExpect([coordinator_.NTPActionsDelegate tipsOpened]);
+  [coordinator_ didToggleTipsNotificationsSwitch:NO];
+  histogram_tester.ExpectUniqueSample(
+      kTipsMagicStackModuleTappedTypeHistogram,
+      segmentation_platform::TipIdentifier::kTipsNotifications, 1);
+  histogram_tester.ExpectBucketCount(kTipsNotificationsActionHistogram, false,
+                                     1);
+  histogram_tester.ExpectBucketCount(kTipsNotificationsActionHistogram, true,
+                                     0);
+  EXPECT_TRUE(profile_->GetPrefs()->GetBoolean(
+      "ephemeral_pref_interacted."
+      "tips_notifications_ephemeral_module_interacted"));
+
+  // Toggling again on the same impression should not re-log
+  // `kTipsMagicStackModuleTappedTypeHistogram` or call `-tipsOpened`.
+  [coordinator_ didToggleTipsNotificationsSwitch:NO];
+  histogram_tester.ExpectUniqueSample(
+      kTipsMagicStackModuleTappedTypeHistogram,
+      segmentation_platform::TipIdentifier::kTipsNotifications, 1);
+  histogram_tester.ExpectBucketCount(kTipsNotificationsActionHistogram, false,
+                                     2);
+  histogram_tester.ExpectBucketCount(kTipsNotificationsActionHistogram, true,
+                                     0);
+
+  [coordinator_ didToggleTipsNotificationsSwitch:YES];
+  histogram_tester.ExpectUniqueSample(
+      kTipsMagicStackModuleTappedTypeHistogram,
+      segmentation_platform::TipIdentifier::kTipsNotifications, 1);
+  histogram_tester.ExpectBucketCount(kTipsNotificationsActionHistogram, false,
+                                     2);
+  histogram_tester.ExpectBucketCount(kTipsNotificationsActionHistogram, true,
+                                     1);
   EXPECT_OCMOCK_VERIFY((id)coordinator_.NTPActionsDelegate);
 }
 
@@ -317,5 +392,41 @@ TEST_F(ContentSuggestionsCoordinatorTest,
   histogram_tester.ExpectBucketCount(
       kTipsNTPCustomizationPromoActionHistogram,
       IOSTipsNTPCustomizationPromoAction::kCancelled, 1);
+  EXPECT_OCMOCK_VERIFY(mockDelegate);
+}
+
+// Tests that changing the content size of MostVisitedTilesCollectionView
+// defers notifying the ContentSuggestionsDelegate until the next task runner
+// cycle to prevent re-entrant layout passes.
+TEST_F(ContentSuggestionsCoordinatorTest,
+       TestMostVisitedTilesContentSizeChangeDefersUpdate) {
+  [coordinator_.viewController loadViewIfNeeded];
+
+  MostVisitedTilesConfig* config =
+      [[MostVisitedTilesConfig alloc] initWithLayoutGuideCenter:nil];
+  MostVisitedItem* item = [[MostVisitedItem alloc] init];
+  config.mostVisitedItems = @[ item ];
+  [coordinator_.viewController setMostVisitedTilesConfig:config];
+
+  MostVisitedTilesCollectionView* collection_view =
+      chrome_test_util::FindViewByClass<MostVisitedTilesCollectionView>(
+          coordinator_.viewController.view);
+  ASSERT_TRUE(collection_view != nil);
+
+  id mockDelegate =
+      OCMStrictProtocolMock(@protocol(ContentSuggestionsDelegate));
+  coordinator_.delegate = mockDelegate;
+
+  // Change content size while mockDelegate has no expectations registered yet.
+  // Proves contentSuggestionsWasUpdated is not called synchronously.
+  [collection_view setContentSize:CGSizeMake(300, 120)];
+
+  base::test::TestFuture<void> updated_future;
+  base::RepeatingClosure callback = updated_future.GetRepeatingCallback();
+  OCMStub([mockDelegate contentSuggestionsWasUpdated]).andDo(^(NSInvocation*) {
+    callback.Run();
+  });
+
+  EXPECT_TRUE(updated_future.Wait());
   EXPECT_OCMOCK_VERIFY(mockDelegate);
 }

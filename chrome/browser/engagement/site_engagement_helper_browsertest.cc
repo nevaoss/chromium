@@ -11,9 +11,8 @@
 #include "base/run_loop.h"
 #include "base/timer/timer.h"
 #include "chrome/browser/profiles/profile.h"
-#include "chrome/browser/ui/tabs/public/tab_features.h"
+#include "chrome/browser/ui/omnibox/omnibox_popup_webui_creation.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
-#include "chrome/browser/ui/views/omnibox/omnibox_popup_presenter_base.h"
 #include "chrome/test/base/in_process_browser_test.h"
 #include "chrome/test/base/ui_test_utils.h"
 #include "components/site_engagement/content/engagement_type.h"
@@ -110,13 +109,11 @@ class SiteEngagementHelperBrowserTest : public InProcessBrowserTest {
   base::HistogramTester* histogram_tester() { return histogram_tester_.get(); }
 
  private:
-  // The omnibox popup creates its WebUI contents after the browser window first
-  // presents a frame. Its navigation records site engagement, and it can land
-  // after `histogram_tester_` is created. Keep the popup from creating its
-  // contents at startup so that it doesn't add samples to the histograms
-  // checked below.
-  base::AutoReset<bool> ignore_omnibox_popup_window_presentation_ =
-      OmniboxPopupPresenterBase::IgnoreBrowserWindowPresentationForTesting();
+  // The omnibox popups' navigations record site engagement. Keep them from
+  // loading so that they don't add samples to the histograms checked below.
+  // The test never shows a popup.
+  base::AutoReset<bool> on_demand_creation_ =
+      omnibox::SetCreatePopupWebUIOnDemandForTesting(true);
   content::test::PrerenderTestHelper prerender_helper_;
   net::test_server::EmbeddedTestServerHandle test_server_handle_;
   std::unique_ptr<base::HistogramTester> histogram_tester_;
@@ -128,10 +125,8 @@ class SiteEngagementHelperBrowserTest : public InProcessBrowserTest {
 // prerendering.
 IN_PROC_BROWSER_TEST_F(SiteEngagementHelperBrowserTest,
                        SiteEngagementHelperInPrerendering) {
-  SiteEngagementService::Helper* helper =
-      tabs::TabInterface::GetFromContents(web_contents())
-          ->GetTabFeatures()
-          ->site_engagement_helper();
+  SiteEngagementService::Helper* helper = SiteEngagementService::Helper::From(
+      tabs::TabInterface::GetFromContents(web_contents()));
   SetInputTrackerPauseTimer(helper);
 
   GURL url = embedded_test_server()->GetURL("/empty.html");
@@ -221,10 +216,8 @@ IN_PROC_BROWSER_TEST_F(SiteEngagementHelperBrowserTest,
       site_engagement::SiteEngagementService::Get(browser()->GetProfile());
   ObserverTester tester(service);
 
-  SiteEngagementService::Helper* helper =
-      tabs::TabInterface::GetFromContents(web_contents())
-          ->GetTabFeatures()
-          ->site_engagement_helper();
+  SiteEngagementService::Helper* helper = SiteEngagementService::Helper::From(
+      tabs::TabInterface::GetFromContents(web_contents()));
   SetMediaTrackerPauseTimer(helper);
 
   GURL url = embedded_test_server()->GetURL("/empty.html");

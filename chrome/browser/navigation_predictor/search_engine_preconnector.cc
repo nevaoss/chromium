@@ -4,8 +4,11 @@
 
 #include "chrome/browser/navigation_predictor/search_engine_preconnector.h"
 
+#include <algorithm>
 #include <limits>
+#include <optional>
 
+#include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
 #include "base/metrics/field_trial_params.h"
@@ -33,11 +36,11 @@
 #include "net/socket/next_proto.h"
 #include "net/traffic_annotation/network_traffic_annotation.h"
 #include "services/network/public/cpp/constants.h"
+#include "third_party/abseil-cpp/absl/cleanup/cleanup.h"
 
 #if BUILDFLAG(ENABLE_DEVICE_BOUND_SESSIONS)
 #include "chrome/browser/net/device_bound_session_prewarmer.h"
 #include "content/public/browser/network_service_instance.h"
-#include "third_party/abseil-cpp/absl/cleanup/cleanup.h"
 #endif
 
 namespace {
@@ -329,6 +332,7 @@ void SearchEnginePreconnector::StopPreconnecting() {
   }
 #endif
   timer_.Stop();
+  dictionary_prewarmer_.reset();
 }
 
 void SearchEnginePreconnector::StartPreconnecting(bool with_startup_delay) {
@@ -369,6 +373,9 @@ void SearchEnginePreconnector::PreconnectDSE(bool is_startup) {
     }
   };
 #endif
+  absl::Cleanup reset_dictionary_prewarmer = [this] {
+    dictionary_prewarmer_.reset();
+  };
   if (!base::FeatureList::IsEnabled(features::kPreconnectToSearch)) {
     return;
   }
@@ -417,6 +424,10 @@ void SearchEnginePreconnector::PreconnectDSE(bool is_startup) {
           &SearchEnginePreconnector::OnReconnectObserverPipeDisconnected,
           base::Unretained(this)));
     }
+  } else if (std::optional<base::TimeDelta> initial_rtt =
+                 net::features::GetQuicPreconnectInitialRtt()) {
+    keepalive_config.emplace();
+    keepalive_config->initial_rtt = *initial_rtt;
   }
 
   if (!base::GetFieldTrialParamByFeatureAsBool(features::kPreconnectToSearch,
@@ -428,6 +439,10 @@ void SearchEnginePreconnector::PreconnectDSE(bool is_startup) {
       std::move(reset_prewarmer).Cancel();
     }
 #endif
+
+    if (MaybePrewarmDictionary(preconnect_url)) {
+      std::move(reset_dictionary_prewarmer).Cancel();
+    }
 
     net::SchemefulSite schemeful_site(preconnect_url);
     auto network_anonymziation_key =
@@ -602,6 +617,9 @@ void SearchEnginePreconnector::OnConnectionEstablished(
 
 void SearchEnginePreconnector::OnSessionClosed(
     bool was_ever_used_to_create_streams) {
+  if (dictionary_prewarmer_) {
+    dictionary_prewarmer_->OnSessionClosed();
+  }
   bool reset_on_used = base::FeatureList::IsEnabled(
       features::kResetConnectionFailureOnSessionUsed);
   if ((reset_on_used && was_ever_used_to_create_streams) || !IsShortSession()) {
@@ -643,6 +661,9 @@ void SearchEnginePreconnector::OnNetworkEvent(net::NetworkChangeEvent event) {
 }
 
 void SearchEnginePreconnector::OnConnectionFailed() {
+  if (dictionary_prewarmer_) {
+    dictionary_prewarmer_->OnConnectionFailed();
+  }
   consecutive_connection_failure_++;
   if (RebindPreconnectReceiversEnabled() &&
       OnlyBindOnConnectionClosedOrFailed()) {
@@ -694,18 +715,49 @@ SearchEnginePreconnector::GetConnectionKeepAliveConfig() {
   net::ConnectionKeepAliveConfig config;
   config.quic_connection_options = net::features::kQuicConnectionOptions.Get();
 
-  // If the device is in low power mode, we will fallback to the old preconnect
-  // interval and disable connection keepalive. This is to avoid the battery
-  // drain when the device is in low power mode.
+  // If the device is in low power mode, fallback to the old preconnect
+  // interval, disable connection keepalive, and leave `initial_rtt` unset so
+  // shortened QUIC handshake PTOs do not trigger extra retransmission wakeups.
   if (ShouldSavePower()) {
-    config.idle_timeout_in_seconds = kPreconnectIntervalSec;
-    config.ping_interval_in_seconds = 0;
+    config.idle_timeout = base::Seconds(kPreconnectIntervalSec);
+    config.ping_interval = base::TimeDelta();
     config.enable_connection_keep_alive = false;
+    CHECK(config.IsValid());
     return config;
   }
 
-  config.idle_timeout_in_seconds = net::features::kIdleTimeoutInSeconds.Get();
-  config.ping_interval_in_seconds = net::features::kPingIntervalInSeconds.Get();
+  config.idle_timeout =
+      base::Seconds(net::features::kIdleTimeoutInSeconds.Get());
+  config.ping_interval =
+      base::Seconds(net::features::kPingIntervalInSeconds.Get());
+  if (!config.IsValid()) {
+    config.idle_timeout =
+        base::Seconds(net::features::kIdleTimeoutInSeconds.default_value);
+    config.ping_interval =
+        base::Seconds(net::features::kPingIntervalInSeconds.default_value);
+  }
   config.enable_connection_keep_alive = true;
+  if (std::optional<base::TimeDelta> initial_rtt =
+          net::features::GetQuicPreconnectInitialRtt()) {
+    config.initial_rtt = *initial_rtt;
+  }
+  CHECK(config.IsValid());
   return config;
+}
+
+bool SearchEnginePreconnector::MaybePrewarmDictionary(const GURL& url) {
+  if (!url.is_valid() || !url.SchemeIs(url::kHttpsScheme) ||
+      !SearchEnginePreconnect2Enabled() ||
+      !base::FeatureList::IsEnabled(
+          features::kSearchEnginePrewarmDictionaryOnPreconnect)) {
+    return false;
+  }
+  if (dictionary_prewarmer_ && dictionary_prewarmer_->prewarm_url() == url) {
+    dictionary_prewarmer_->Refresh();
+    return true;
+  }
+  dictionary_prewarmer_ =
+      std::make_unique<SearchEngineDictionaryPrewarmer>(url, browser_context_);
+  dictionary_prewarmer_->Prewarm();
+  return true;
 }

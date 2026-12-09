@@ -427,6 +427,7 @@ TEST_F(BrowserEditMenuHandlerTest, CheckCustomizedMenuDescription) {
       initWithTemplateURLService:template_url_service
            aimEligibilityService:nullptr
             cobrowseBrowserAgent:nullptr
+         contextualSearchService:nullptr
                      prefService:profile_->GetPrefs()
                        incognito:NO];
   search_with_mediator.sceneHandler = scene_handler;
@@ -452,6 +453,8 @@ TEST_F(BrowserEditMenuHandlerTest, CheckCustomizedMenuDescription) {
   EXPECT_NSEQ(expectedMenuDescription, GetMenuDescription());
   handler.partialTranslateDelegate = nil;
   [partial_translate_mediator shutdown];
+  handler.searchWithDelegate = nil;
+  [search_with_mediator shutdown];
 }
 
 // Tests that the share option is removed when sharing is blocked by Data
@@ -514,10 +517,12 @@ TEST_F(BrowserEditMenuHandlerTest, SearchWithButtonTitle_Adjacent) {
       initWithTemplateURLService:template_url_service
            aimEligibilityService:nullptr
             cobrowseBrowserAgent:nullptr
+         contextualSearchService:nullptr
                      prefService:profile_->GetPrefs()
                        incognito:NO];
 
   EXPECT_NSEQ([search_with_mediator buttonTitle], @"Google Search");
+  [search_with_mediator shutdown];
 }
 
 TEST_F(BrowserEditMenuHandlerTest, SearchWithButtonTitle_Default) {
@@ -539,8 +544,10 @@ TEST_F(BrowserEditMenuHandlerTest, SearchWithButtonTitle_Default) {
       initWithTemplateURLService:template_url_service
            aimEligibilityService:nullptr
             cobrowseBrowserAgent:nullptr
+         contextualSearchService:nullptr
                      prefService:profile_->GetPrefs()
                        incognito:NO];
 
   EXPECT_NSEQ([search_with_mediator buttonTitle], @"Search with Google");
+  [search_with_mediator shutdown];
 }

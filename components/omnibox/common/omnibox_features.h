@@ -7,6 +7,8 @@
 
 #include "base/feature_list.h"
 #include "base/metrics/field_trial_params.h"
+#include "base/time/time.h"
+#include "build/build_config.h"
 
 namespace omnibox {
 
@@ -86,7 +88,20 @@ inline constexpr base::FeatureParam<int>
         250};
 BASE_DECLARE_FEATURE(kOmniboxAimDeferShowUntilVisualStateReadyWithFullWebUI);
 BASE_DECLARE_FEATURE(kOmniboxAimPopupDeferCreation);
+// When false, the deferred AIM popup content is not created after the browser
+// window's first presentation, only when something needs it (showing the popup,
+// the classic popup's context menu, a location bar action), so windows that
+// never open AI Mode never create its WebContents.
+inline constexpr base::FeatureParam<bool>
+    kOmniboxAimPopupCreateOnFirstPresentation{
+        &kOmniboxAimPopupDeferCreation, "create_on_first_presentation", true};
 BASE_DECLARE_FEATURE(kOmniboxWebUIPopupDeferCreation);
+// When true, the deferred suggestion popup content is not created after every
+// browser window's first presentation, only once the omnibox has been focused
+// and the window has presented (or when the popup opens), so windows whose
+// omnibox is never focused never create it.
+inline constexpr base::FeatureParam<bool> kOmniboxWebUIPopupCreateOnFocus{
+    &kOmniboxWebUIPopupDeferCreation, "create_on_focus", false};
 BASE_DECLARE_FEATURE(kOmniboxWebUIDebounceResize);
 BASE_DECLARE_FEATURE(kOmniboxAimDebounceResize);
 BASE_DECLARE_FEATURE(kOmniboxFullWebUIDebounceResize);
@@ -113,6 +128,29 @@ BASE_DECLARE_FEATURE(kOmniboxWebUIPopupCreateWidgetOnShow);
 BASE_DECLARE_FEATURE(kOmniboxFullWebUIDestroyWidgetOnHide);
 BASE_DECLARE_FEATURE(kOmniboxAimDestroyWidgetOnHide);
 BASE_DECLARE_FEATURE(kOmniboxWebUIDestroyWidgetOnHide);
+BASE_DECLARE_FEATURE(kOmniboxWebUIPopupShareAcrossWindows);
+// When true, memory pressure destroys the shared popups that are idle, so
+// the popup renderer process can exit while no popup is in use. On by default
+// on ChromeOS, where most devices have little memory.
+inline constexpr base::FeatureParam<bool>
+    kOmniboxWebUIPopupShareDropIdleOnMemoryPressure{
+        &kOmniboxWebUIPopupShareAcrossWindows, "drop_idle_on_memory_pressure",
+        BUILDFLAG(IS_CHROMEOS)};
+// When true, idle shared popups are destroyed from moderate memory pressure
+// on, not only under critical pressure.
+inline constexpr base::FeatureParam<bool>
+    kOmniboxWebUIPopupShareDropIdleOnModeratePressure{
+        &kOmniboxWebUIPopupShareAcrossWindows, "drop_idle_on_moderate_pressure",
+        false};
+// How long the idle classic or full popup of the browser window that was
+// activated last must have been hidden before memory pressure may drop it.
+// ChromeOS frees it after a minute; elsewhere it's kept, since the user is
+// likely to open it again.
+inline constexpr base::FeatureParam<base::TimeDelta>
+    kOmniboxWebUIPopupShareActiveWindowPopupIdleTimeout{
+        &kOmniboxWebUIPopupShareAcrossWindows,
+        "active_window_popup_idle_timeout",
+        BUILDFLAG(IS_CHROMEOS) ? base::Seconds(60) : base::TimeDelta::Max()};
 BASE_DECLARE_FEATURE(kOmniboxAimPopupRequireEligibility);
 BASE_DECLARE_FEATURE(kWebUISearchboxWithoutModelController);
 
@@ -122,10 +160,11 @@ BASE_DECLARE_FEATURE(kAimEligibilityComponentExtension);
 extern const base::FeatureParam<bool> kAimEligibilityUseComponentUpdater;
 BASE_DECLARE_FEATURE(kDynamicAimSubmit);
 extern const base::FeatureParam<bool> kShowRhsAimHint;
-BASE_DECLARE_FEATURE(kHideAimEntrypointForUrlSuggestions);
 BASE_DECLARE_FEATURE(kOmniboxMultimodalInput);
 BASE_DECLARE_FEATURE(kOmniboxDebounceKeyboardVisibility);
+BASE_DECLARE_FEATURE(kOmniboxSkipRedundantLocationBarUpdates);
 BASE_DECLARE_FEATURE(kOmniboxDisableTabsForCanvas);
+BASE_DECLARE_FEATURE(kOmniboxAimOpenInNewTab);
 BASE_DECLARE_FEATURE(kAim3pEntrypoint);
 extern const base::FeatureParam<bool> kAim3pEntrypointDebug;
 
@@ -196,6 +235,7 @@ inline constexpr base::FeatureParam<int> kTruncateSearchUrlQLength{
     &kTruncateSearchUrlQ, "truncate_search_url_q_length", 2048};
 
 BASE_DECLARE_FEATURE(kOmniboxFuseboxAsyncInflation);
+BASE_DECLARE_FEATURE(kOmniboxEarlyInflation);
 
 BASE_DECLARE_FEATURE(kOmniboxMobileParityUpdate);
 BASE_DECLARE_FEATURE(kOmniboxMobileParityUpdateV2);
@@ -277,6 +317,7 @@ extern const base::FeatureParam<bool>
     kVoiceSearchCoherenceSearchboxWithLiveTranscription;
 extern const base::FeatureParam<bool> kVoiceSearchCoherenceRealboxAutoEndpoint;
 extern const base::FeatureParam<bool> kVoiceSearchCoherenceRealboxHelperText;
+extern const base::FeatureParam<bool> kVoiceSearchCoherenceRealboxKeepLegacyUi;
 
 #if BUILDFLAG(IS_ANDROID)
 BASE_DECLARE_FEATURE(kDiagnostics);
@@ -285,14 +326,29 @@ BASE_DECLARE_FEATURE(kSuppressIntermediateACUpdatesOnLowEndDevices);
 // Delay focusTab to prioritize navigation (https://crbug.com/374852568).
 BASE_DECLARE_FEATURE(kPostDelayedTaskFocusTab);
 BASE_DECLARE_FEATURE(kResetSuggestionsScroll);
+// If enabled, typed-text autocomplete requests are started right after the
+// next frame is drawn, instead of after a fixed 30ms delay.
+BASE_DECLARE_FEATURE(kOmniboxPostFrameAutocompleteStart);
 BASE_DECLARE_FEATURE(kOmniboxSessionlessVoiceSearch);
 BASE_DECLARE_FEATURE(kSuppressStatusIconDuringHttpNavigation);
 BASE_DECLARE_FEATURE(kOmniboxAndroidIntranetRedirect);
+// If enabled, the Omnibox, New Tab Page and toolbar mic buttons delegate voice
+// capture and transcription to the Android Google App Voice Plate.
+BASE_DECLARE_FEATURE(kOmniboxVoicePlateIntent);
+// If enabled, Omnibox suggestion icons are rasterized from the native
+// gfx::VectorIcon definitions (shared with desktop) instead of being sourced
+// from Android XML drawables.
+BASE_DECLARE_FEATURE(kOmniboxNativeVectorIcons);
 #endif  // BUILDFLAG(IS_ANDROID)
 
 // If enabled, X-Geo headers are sent for all search navigations on all
 // platforms.
 BASE_DECLARE_FEATURE(kPlatformAgnosticXGeo);
+
+// If enabled, URL-what-you-typed matches are made the default match instead of
+// matches for the same URL with different casing, so verbatim input casing is
+// preserved for URL paths, which may be case sensitive.
+BASE_DECLARE_FEATURE(kOmniboxPreserveVerbatimUrlCase);
 
 // If enabled, Inline Location Signaling is enabled gating all development
 // and experimentation for the feature.
@@ -339,10 +395,6 @@ extern const base::FeatureParam<bool> kAskGLensSearchHintText;
 extern const base::FeatureParam<bool> kAskGShowFirstDescription;
 // Whether to show the lens chip in omnibox composebox.
 extern const base::FeatureParam<bool> kAskGComposeboxLensChip;
-// Whether to block initial zero state suggestions in omnibox composebox
-// when we have auto added tabs so we can show the user contextual suggestions
-// from the auto added tabs instead.
-extern const base::FeatureParam<bool> kAskGBlockAutoTabZeroStateSuggestions;
 // Whether to use "Ask about this page" placeholder text in omnibox composebox.
 extern const base::FeatureParam<bool> kAskGComposeboxPlaceholder;
 // Whether to bypass the Lens privacy notice.

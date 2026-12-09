@@ -24,6 +24,7 @@ export function createAutocompleteMatch(
     destinationUrl: '',
     inlineAutocompletion: '',
     fillIntoEdit: '',
+    additionalText: '',
     iconPath: '',
     iconUrl: '',
     removeButtonA11yLabel: '',
@@ -39,6 +40,7 @@ export function createAutocompleteMatch(
       typeIcon: IconType.kIconTypeUnspecified,
       fuseboxAction: null,
     },
+    secondaryTextIsUrl: false,
     urlEmphasis: null,
     ...config,
   };

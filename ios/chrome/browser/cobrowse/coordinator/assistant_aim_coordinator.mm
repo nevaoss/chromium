@@ -82,6 +82,9 @@
 
 namespace {
 
+// Default percentage for the Assistant AIM medium detent height.
+constexpr NSInteger kAssistantAIMMediumDetentPercentage = 60;
+
 class AssistantAIMUIStateProvider
     : public CobrowseBrowserAgent::UIStateProvider {
  public:
@@ -233,6 +236,8 @@ class AssistantAIMUIStateProvider
   // percentage updates need to be applied to the fully constructed content.
   // Moving it earlier caused the minimized state to not be correctly applied to
   // the content, leading to wrong UI.
+  [_containerHandler setAssistantContainerMediumDetentPercentage:
+                         kAssistantAIMMediumDetentPercentage];
   [_containerHandler showAssistantContainerWithContent:_viewController
                                               delegate:self];
 
@@ -313,6 +318,8 @@ class AssistantAIMUIStateProvider
       }
 
       AssistantContainerDetent targetDetent = _currentDetent;
+      [_containerHandler setAssistantContainerMediumDetentPercentage:
+                             kAssistantAIMMediumDetentPercentage];
       [_containerHandler showAssistantContainerWithContent:_viewController
                                                   delegate:self];
       if (targetDetent == AssistantContainerDetent::kMedium) {
@@ -366,7 +373,7 @@ class AssistantAIMUIStateProvider
 }
 
 - (void)assistantAIMViewController:(AssistantAIMViewController*)viewController
-       didShowKeyboardWithDuration:(NSTimeInterval)duration
+      willShowKeyboardWithDuration:(NSTimeInterval)duration
                              curve:(UIViewAnimationCurve)curve {
   // Only expand the assistant sheet if the focused field (main responder) is
   // inside the main view.
@@ -495,6 +502,7 @@ class AssistantAIMUIStateProvider
                 }
                  style:UIAlertActionStyleDefault];
   [_tabSharingConsentAlertCoordinator start];
+  [_metricsRecorder recordFRENoticeAction:AssistantAimFRENoticeAction::kShown];
 }
 
 // Stops and clears `_tabSharingConsentAlertCoordinator`.
@@ -505,6 +513,8 @@ class AssistantAIMUIStateProvider
 
 // Persists that the user accepted the tab sharing consent alert.
 - (void)didAcceptTabSharingConsent {
+  [_metricsRecorder
+      recordFRENoticeAction:AssistantAimFRENoticeAction::kAccepted];
   if (self.browser) {
     PrefService* prefs = self.browser->GetProfile()->GetPrefs();
     if (prefs) {
@@ -517,6 +527,8 @@ class AssistantAIMUIStateProvider
 // Handles the "Learn more" action from the tab sharing consent alert by
 // collapsing the container and opening the help page in a new tab.
 - (void)didTapTabSharingConsentLearnMore {
+  [_metricsRecorder
+      recordFRENoticeAction:AssistantAimFRENoticeAction::kLearnMoreTapped];
   [self stopTabSharingConsentAlert];
   if (!self.browser) {
     return;
@@ -735,13 +747,6 @@ class AssistantAIMUIStateProvider
 - (void)assistantAIMMediatorDidFocusFromMinimized:
     (AssistantAIMMediator*)mediator {
   [_inputPlateCoordinator focusComposebox];
-}
-
-- (void)assistantAIMMediator:(AssistantAIMMediator*)mediator
-    didReceiveContextLibraryWebpageSignalWithURL:(const GURL&)url
-                                           title:(NSString*)title {
-  [_inputPlateCoordinator processContextLibraryWebpageSignalWithURL:url
-                                                              title:title];
 }
 
 - (BOOL)assistantContainer:(AssistantContainerViewController*)container

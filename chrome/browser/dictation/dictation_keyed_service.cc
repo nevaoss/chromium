@@ -22,6 +22,8 @@
 #include "chrome/browser/dictation/session_ui_impl.h"
 #include "chrome/browser/dictation/target.h"
 #include "chrome/browser/glic/host/guest_util.h"
+#include "chrome/browser/optimization_guide/optimization_guide_keyed_service.h"
+#include "chrome/browser/optimization_guide/optimization_guide_keyed_service_factory.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
@@ -29,15 +31,25 @@
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/webui/webui_embedding_context.h"
 #include "chrome/common/pref_names.h"
+#include "components/feature_engagement/public/event_constants.h"
 #include "components/feature_engagement/public/feature_constants.h"
+#include "components/optimization_guide/content/browser/page_context_eligibility_observer.h"
+#include "components/optimization_guide/core/hints/optimization_guide_decider.h"
+#include "components/optimization_guide/core/hints/optimization_guide_decision.h"
+#include "components/optimization_guide/core/hints/optimization_metadata.h"
+#include "components/optimization_guide/proto/dictation_metadata.pb.h"
+#include "components/optimization_guide/proto/hints.pb.h"
 #include "components/prefs/pref_service.h"
 #include "components/tabs/public/tab_interface.h"
+#include "content/public/browser/device_service.h"
+#include "content/public/browser/global_dom_node_id.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/common/url_utils.h"
 #include "ui/views/controls/webview/webview.h"
 #include "ui/views/focus/focus_manager.h"
 #include "ui/views/view_utils.h"
+#include "url/gurl.h"
 
 namespace dictation {
 
@@ -193,6 +205,8 @@ DictationKeyedService::SessionState::~SessionState() = default;
 
 DictationKeyedService::DictationKeyedService(Profile* profile)
     : profile_(profile),
+      optimization_guide_decider_(
+          OptimizationGuideKeyedServiceFactory::GetForProfile(profile)),
       connector_extension_(profile),
       onboarding_manager_(*this, *profile->GetPrefs()),
       log_buffer_(profile) {
@@ -204,18 +218,16 @@ DictationKeyedService::DictationKeyedService(Profile* profile)
                           base::Unretained(this)));
   // `kDictation` is implicitly enabled by virtue of DictationKeyedService being
   // created (`CHECK`ed above).
-  bool disabled_by_policy =
-      profile_->GetPrefs()->GetInteger(prefs::kVoiceTypingSettings) ==
-      kVoiceTypingSettingsDisabled;
-  RecordDictationIsEnabledOnProfileInit(!disabled_by_policy);
+  RecordDictationIsEnabledOnProfileInit(!IsDisabledByPolicy());
 
+  MaybeRegisterOptimizationTypes();
   UpdateHotkeyManager();
 }
 
 DictationKeyedService::~DictationKeyedService() = default;
 
 void DictationKeyedService::Shutdown() {
-  EndSession();
+  EndActiveSession();
   // Ensure accelerators are unregistered safely before UI objects are
   // destroyed.
   hotkey_manager_.reset();
@@ -242,6 +254,11 @@ std::unique_ptr<SessionUi> DictationKeyedService::CreateUi(
                                          ConsumeShowReviewingPageStatus());
 }
 
+void DictationKeyedService::BindWakeLockProvider(
+    mojo::PendingReceiver<device::mojom::WakeLockProvider> receiver) {
+  content::GetDeviceService().BindWakeLockProvider(std::move(receiver));
+}
+
 bool DictationKeyedService::ConsumeShowReviewingPageStatus() const {
   return reviewing_page_status_ui_controller_.ConsumeShowReviewingPageStatus(
       GetActiveDictationTab());
@@ -264,6 +281,12 @@ tabs::TabInterface* DictationKeyedService::GetActiveDictationTab() const {
   return session_ ? session_->tab_.get() : nullptr;
 }
 
+base::CallbackListSubscription DictationKeyedService::AddSessionEndedCallback(
+    base::RepeatingCallback<void(const content::GlobalDOMNodeId& target)>
+        callback) {
+  return session_ended_callbacks_.Add(std::move(callback));
+}
+
 void DictationKeyedService::StartSession(tabs::TabInterface& tab,
                                          const TargetDetails& target_details,
                                          DictationSessionEntryPoint entry_point,
@@ -283,14 +306,7 @@ void DictationKeyedService::StartSession(tabs::TabInterface& tab,
     RecordDictationSessionUrlCategory(*url_category);
   }
 
-  // The user has found dictation, so the dictation IPH shouldn't show again.
-  if (auto* const user_education =
-          BrowserUserEducationInterface::MaybeGetForWebContentsInTab(
-              tab.GetContents())) {
-    user_education->NotifyFeaturePromoFeatureUsed(
-        feature_engagement::kIPHDictationFeature,
-        FeaturePromoFeatureUsedAction::kClosePromoIfPresent);
-  }
+  UpdateUserEducationForStartSession(tab, entry_point);
 
   session_.emplace(*this, tab);
   // Unretained is safe: `this` owns `session_`, which owns the subscription.
@@ -325,11 +341,41 @@ void DictationKeyedService::StartSessionForTesting(  // IN-TEST
 }
 
 void DictationKeyedService::EndSession() {
-  // `session_state_subscription_` is destroyed with the session, so report the
-  // session as inactive explicitly.
-  OnSessionStateChanged(dictation::SessionState::kInactive);
+  CHECK(session_);
+  CHECK_EQ(session_->controller_.GetState(), dictation::SessionState::kEnded);
   session_.reset();
   dictation_tab_changed_callbacks_.Notify(nullptr);
+}
+
+void DictationKeyedService::EndActiveSession() {
+  if (session_) {
+    session_->controller_.EndSessionSynchronously();
+    // WARNING: The session is destroyed, so `session_` is now empty.
+  }
+}
+
+void DictationKeyedService::UpdateUserEducationForStartSession(
+    tabs::TabInterface& tab,
+    DictationSessionEntryPoint entry_point) {
+  auto* const user_education =
+      BrowserUserEducationInterface::MaybeGetForWebContentsInTab(
+          tab.GetContents());
+  if (!user_education) {
+    return;
+  }
+  // The user has found dictation, so the dictation IPH shouldn't show again.
+  user_education->NotifyFeaturePromoFeatureUsed(
+      feature_engagement::kIPHDictationFeature,
+      FeaturePromoFeatureUsedAction::kClosePromoIfPresent);
+  // Starting dictation with the hotkey means the user knows about it.
+  if (entry_point == DictationSessionEntryPoint::kHotkeyToggle) {
+    user_education->NotifyFeaturePromoFeatureUsed(
+        feature_engagement::kIPHDictationHotkeyFeature,
+        FeaturePromoFeatureUsedAction::kClosePromoIfPresent);
+  }
+  // Counts towards showing the hotkey IPH.
+  user_education->NotifyAdditionalConditionEvent(
+      feature_engagement::events::kDictationInvoked);
 }
 
 bool DictationKeyedService::ShouldShowContextMenuItem() const {
@@ -434,18 +480,44 @@ void DictationKeyedService::ToggleHotkeyHandler() {
 
 bool DictationKeyedService::IsEnabledAndReady() const {
   CHECK(profile_);
-  bool disabled_by_policy =
-      profile_->GetPrefs()->GetInteger(prefs::kVoiceTypingSettings) ==
-      kVoiceTypingSettingsDisabled;
-
   // Until the connector extension is available consider the feature disabled.
-  return !connector_extension_.IsPending() && !disabled_by_policy;
+  return !connector_extension_.IsPending() && !IsDisabledByPolicy();
+}
+
+optimization_guide::PageContextEligibilityStatus
+DictationKeyedService::CheckOptimizationGuideHint(const GURL& url) const {
+  if (!optimization_guide_decider_) {
+    return optimization_guide::PageContextEligibilityStatus::kNotEligible;
+  }
+  // Uses the synchronous API, which only consults cached hints, because the
+  // asynchronous one may wait indefinitely and block the stream from starting.
+  optimization_guide::OptimizationMetadata metadata;
+  switch (optimization_guide_decider_->CanApplyOptimization(
+      url, optimization_guide::proto::DICTATION_ELIGIBLE, &metadata)) {
+    case optimization_guide::OptimizationGuideDecision::kUnknown:
+      return optimization_guide::PageContextEligibilityStatus::kUnknown;
+    case optimization_guide::OptimizationGuideDecision::kFalse:
+      return optimization_guide::PageContextEligibilityStatus::kNotEligible;
+    case optimization_guide::OptimizationGuideDecision::kTrue: {
+      // The server attaches DICTATION_ELIGIBLE to any page it has a safety
+      // verdict for, so the hint alone isn't enough: the verdict must say
+      // eligible.
+      const auto dictation_metadata =
+          metadata
+              .ParsedMetadata<optimization_guide::proto::DictationMetadata>();
+      return (dictation_metadata && dictation_metadata->eligible())
+                 ? optimization_guide::PageContextEligibilityStatus::kEligible
+                 : optimization_guide::PageContextEligibilityStatus::
+                       kNotEligible;
+    }
+  }
 }
 
 void DictationKeyedService::OnPrefChanged() {
   if (!IsEnabledAndReady()) {
-    EndSession();
+    EndActiveSession();
   }
+  MaybeRegisterOptimizationTypes();
   UpdateHotkeyManager();
 }
 
@@ -467,10 +539,36 @@ void DictationKeyedService::UpdateHotkeyManager() {
   }
 }
 
+bool DictationKeyedService::IsDisabledByPolicy() const {
+  return profile_->GetPrefs()->GetInteger(prefs::kVoiceTypingSettings) ==
+         kVoiceTypingSettingsDisabled;
+}
+
+void DictationKeyedService::MaybeRegisterOptimizationTypes() {
+  // Avoid fetching hints that can't be used while Dictation is disabled. Note
+  // that Optimization Guide does not support unregistering types if the policy
+  // later changes from enabled to disabled.
+  if (!optimization_guide_decider_ || IsDisabledByPolicy()) {
+    return;
+  }
+  // Registration is idempotent, so this may be called on every policy change.
+  optimization_guide_decider_->RegisterOptimizationTypes(
+      {optimization_guide::proto::DICTATION_ELIGIBLE});
+}
+
 void DictationKeyedService::OnSessionStateChanged(
     dictation::SessionState state) {
+  CHECK(session_);
   if (hotkey_manager_) {
     hotkey_manager_->OnSessionStateChanged(state);
+  }
+  if (state == dictation::SessionState::kEnded) {
+    // The session is still alive, so its target is available.
+    const std::optional<TargetDetails>& target_details =
+        session_->controller_.last_used_target_details();
+    if (target_details) {
+      session_ended_callbacks_.Notify(target_details->target_id);
+    }
   }
 }
 

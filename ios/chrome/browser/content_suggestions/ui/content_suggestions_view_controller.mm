@@ -4,8 +4,9 @@
 
 #import "ios/chrome/browser/content_suggestions/ui/content_suggestions_view_controller.h"
 
+#import "base/functional/bind.h"
+#import "base/task/sequenced_task_runner.h"
 #import "components/ntp_tiles/constants.h"
-#import "components/ntp_tiles/features.h"
 #import "ios/chrome/browser/content_suggestions/model/content_suggestions_metrics_recorder.h"
 #import "ios/chrome/browser/content_suggestions/most_visited_tiles/public/most_visited_tiles_constants.h"
 #import "ios/chrome/browser/content_suggestions/most_visited_tiles/ui/most_visited_item.h"
@@ -19,6 +20,7 @@
 #import "ios/chrome/browser/drag_and_drop/model/url_drag_drop_handler.h"
 #import "ios/chrome/browser/ntp/ui_bundled/new_tab_page_constants.h"
 #import "ios/chrome/browser/ntp/ui_bundled/new_tab_page_feature.h"
+#import "ios/chrome/browser/ntp/ui_bundled/new_tab_page_shortcuts_handler.h"
 #import "ios/chrome/browser/ntp/ui_bundled/ntp_card_background_view.h"
 #import "ios/chrome/browser/shared/public/features/features.h"
 #import "ios/chrome/browser/url_loading/model/url_loading_browser_agent.h"
@@ -26,9 +28,6 @@
 #import "ios/chrome/common/ui/util/constraints_ui_util.h"
 
 namespace {
-
-using ntp_tiles::AimButtonRefactorArm;
-using ntp_tiles::GetAimButtonRefactorArm;
 
 // Corner radius for the most visited tiles container.
 constexpr CGFloat kModuleContainerCornerRadius = 24.0;
@@ -57,8 +56,18 @@ constexpr CGFloat kStackViewSpacing = 12.0;
   UIView* _aimModuleView;
   // Constraint setting `_aimModuleView`'s width equal to its height.
   NSLayoutConstraint* _aimModuleWidthConstraint;
+
+  // Tile view inside `_aimModuleView`.
+  MostVisitedTileView* _aimTileView;
   // Whether AI Mode is allowed.
   BOOL _isAIMAllowed;
+  // The custom title for the AIM module.
+  NSString* _aimTitle;
+  // The custom icon for the AIM module.
+  UIImage* _aimIcon;
+  // The custom accessibility label for the AIM module.
+  NSString* _aimAccessibilityLabel;
+
   // Most Visited tiles collection view.
   MostVisitedTilesCollectionView* _mostVisitedCollectionView;
   // Most Visited tiles collection displayed as a module in the
@@ -84,6 +93,18 @@ constexpr CGFloat kStackViewSpacing = 12.0;
   _aimModuleWidthConstraint.active = isAIMAllowed;
   _mostVisitedCollectionView.maxVisibleItems =
       MostVisitedMaximumVisibleItemsOnScreen(/*aim_available=*/isAIMAllowed);
+}
+
+- (void)setAIMTitle:(NSString*)title
+                  icon:(UIImage*)icon
+    accessibilityLabel:(NSString*)accessibilityLabel {
+  CHECK_EQ(GetAimButtonRefactorArm(), AimButtonRefactorArm::kAimAsModule);
+  _aimTitle = [title copy];
+  _aimIcon = icon;
+  _aimAccessibilityLabel = [accessibilityLabel copy];
+  [_aimTileView configureAsAIMTileWithTitle:_aimTitle
+                                       icon:_aimIcon
+                         accessibilityLabel:_aimAccessibilityLabel];
 }
 
 #pragma mark - UIViewController
@@ -169,7 +190,10 @@ constexpr CGFloat kStackViewSpacing = 12.0;
   _mostVisitedCollectionView = collectionView;
   __weak __typeof(self) weakSelf = self;
   collectionView.onContentSizeChanged = ^(CGSize) {
-    [weakSelf.audience contentSuggestionsWasUpdated];
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(^{
+          [weakSelf.audience contentSuggestionsWasUpdated];
+        }));
   };
 
   _mostVisitedView =
@@ -261,17 +285,19 @@ constexpr CGFloat kStackViewSpacing = 12.0;
 
   MostVisitedTileView* aimTile =
       [[MostVisitedTileView alloc] initWithFrame:CGRectZero];
-  [aimTile configureAsAIMTile];
+  [aimTile configureAsAIMTileWithTitle:_aimTitle
+                                  icon:_aimIcon
+                    accessibilityLabel:_aimAccessibilityLabel];
 
   aimTile.translatesAutoresizingMaskIntoConstraints = NO;
   aimTile.isAccessibilityElement = YES;
   aimTile.accessibilityTraits = UIAccessibilityTraitButton;
-  aimTile.accessibilityLabel = aimTile.titleLabel.text;
   aimTile.accessibilityIdentifier =
       kContentSuggestionsAIMModuleAccessibilityIdentifier;
   [aimTile addGestureRecognizer:[[UITapGestureRecognizer alloc]
                                     initWithTarget:self
                                             action:@selector(aimModuleTapped)]];
+  _aimTileView = aimTile;
   NSDirectionalEdgeInsets insets = {kMostVisitedContainerInsets.top, 0.0,
                                     kMostVisitedContainerInsets.bottom, 0.0};
 
@@ -289,10 +315,9 @@ constexpr CGFloat kStackViewSpacing = 12.0;
 
 - (void)aimModuleTapped {
   CHECK_EQ(GetAimButtonRefactorArm(), AimButtonRefactorArm::kAimAsModule);
+  CHECK(_isAIMAllowed);
   [self.audience didTapAIMModule];
-  const GURL aimURL = GURL(ntp_tiles::kAiModeTileUrl);
-  const UrlLoadParams params = UrlLoadParams::InCurrentTab(aimURL);
-  self.urlLoadingBrowserAgent->Load(params);
+  [self.NTPShortcutsHandler openAIM];
 }
 
 @end

@@ -469,6 +469,9 @@ found in the LICENSE file.
     <style name="TextAppearance.FakeSearchBoxTextNewStyle" parent="TextAppearance.MediumStyle">
         <item name="android:textColorHint">?attr/colorOnSurfaceVariant</item>
     </style>
+    <style name="TextAppearance.FakeSearchBoxTextNewStyleDark" parent="TextAppearance.FakeSearchBoxTextNewStyle">
+        <item name="android:textColorHint">@color/default_text_color_secondary_dark</item>
+    </style>
 
     <!-- Similar to FakeSearchBoxText, but with text size 16sp, medium weight, Google Sans text font.
     -->
@@ -587,6 +590,42 @@ found in the LICENSE file.
     <style name="TextAppearance.RegularFolderChildCount" parent="TextAppearance.TextLarge.Primary" tools:ignore="SpUsage">
         <!-- The same as the regular style, but using dp instead of sp. -->
         <item name="android:textSize">16dp</item>
+    </style>
+
+    <!-- Corner radii of a bookmark row based on its position within a run of
+         consecutive rows. Applied when loading the
+         improved_bookmark_row_position_* backgrounds. -->
+    <style name="ThemeOverlay.BookmarkRow.ListPosition.Solo" parent="">
+        <item name="bookmarkRowTopRadius">
+            @dimen/improved_bookmark_row_outer_corner_radius
+        </item>
+        <item name="bookmarkRowBottomRadius">
+            @dimen/improved_bookmark_row_outer_corner_radius
+        </item>
+    </style>
+    <style name="ThemeOverlay.BookmarkRow.ListPosition.Top" parent="">
+        <item name="bookmarkRowTopRadius">
+            @dimen/improved_bookmark_row_outer_corner_radius
+        </item>
+        <item name="bookmarkRowBottomRadius">
+            @dimen/improved_bookmark_row_inner_corner_radius
+        </item>
+    </style>
+    <style name="ThemeOverlay.BookmarkRow.ListPosition.Middle" parent="">
+        <item name="bookmarkRowTopRadius">
+            @dimen/improved_bookmark_row_inner_corner_radius
+        </item>
+        <item name="bookmarkRowBottomRadius">
+            @dimen/improved_bookmark_row_inner_corner_radius
+        </item>
+    </style>
+    <style name="ThemeOverlay.BookmarkRow.ListPosition.Bottom" parent="">
+        <item name="bookmarkRowTopRadius">
+            @dimen/improved_bookmark_row_inner_corner_radius
+        </item>
+        <item name="bookmarkRowBottomRadius">
+            @dimen/improved_bookmark_row_outer_corner_radius
+        </item>
     </style>
 
      <!-- Magic Stack styles -->

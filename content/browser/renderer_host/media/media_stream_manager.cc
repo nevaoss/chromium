@@ -11,6 +11,7 @@
 #include <list>
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "base/command_line.h"
@@ -2014,10 +2015,15 @@ bool MediaStreamManager::KeepDeviceAliveForTransfer(
 }
 
 base::UnguessableToken MediaStreamManager::VideoDeviceIdToSessionId(
-    const std::string& device_id) const {
+    const std::string& device_id,
+    GlobalRenderFrameHostId render_frame_host_id) const {
   CHECK_CURRENTLY_ON(BrowserThread::IO, base::NotFatalUntil::M158);
 
   for (const LabeledDeviceRequest& device_request : requests_) {
+    if (device_request.second->requesting_render_frame_host_id !=
+        render_frame_host_id) {
+      continue;
+    }
     for (const blink::mojom::StreamDevicesPtr& stream_devices_ptr :
          device_request.second->stream_devices_set.stream_devices) {
       const blink::mojom::StreamDevices& devices = *stream_devices_ptr;
@@ -2323,6 +2329,9 @@ void MediaStreamManager::StartEnumeration(DeviceRequest* request,
     start_mode = MediaDevicesManager::DeviceStartMonitoringMode::kStartAudio;
   } else if (request_video_input) {
     start_mode = MediaDevicesManager::DeviceStartMonitoringMode::kStartVideo;
+  }
+  if (request_video_input) {
+    media_devices_manager_->SetVideoEnumerationModeToDevicesWithCapabilities();
   }
   // Start monitoring the requested devices when doing the first enumeration.
   media_devices_manager_->StartMonitoringAndPopulateCache(0, start_mode);
@@ -3430,6 +3439,8 @@ void MediaStreamManager::InitializeMaybeAsync(
       base::BindRepeating(&MediaStreamManager::StopRemovedDevice,
                           base::Unretained(this)),
       base::BindRepeating(&MediaStreamManager::NotifyDevicesChanged,
+                          base::Unretained(this)),
+      base::BindRepeating(&MediaStreamManager::UpdateMediaCaptureDevicesCache,
                           base::Unretained(this)));
 
   if (base::FeatureList::IsEnabled(
@@ -4044,6 +4055,28 @@ void MediaStreamManager::NotifyDevicesChanged(
   MediaObserver* media_observer =
       GetContentClient()->browser()->GetMediaObserver();
 
+  // Update the media-device cache and notify MediaObserver.
+  UpdateMediaCaptureDevicesCache(device_type, devices);
+
+  MediaStreamType stream_type = ConvertToMediaStreamType(device_type);
+  if (blink::IsAudioInputMediaType(stream_type)) {
+    if (media_observer) {
+      media_observer->OnAudioCaptureDevicesChanged();
+    }
+  } else if (blink::IsVideoInputMediaType(stream_type)) {
+    if (media_observer) {
+      media_observer->OnVideoCaptureDevicesChanged();
+    }
+  } else {
+    NOTREACHED();
+  }
+}
+
+void MediaStreamManager::UpdateMediaCaptureDevicesCache(
+    MediaDeviceType device_type,
+    const blink::WebMediaDeviceInfoArray& devices) {
+  CHECK_CURRENTLY_ON(BrowserThread::IO, base::NotFatalUntil::M160);
+
   MediaStreamType stream_type = ConvertToMediaStreamType(device_type);
   MediaStreamDevices new_devices =
       ConvertToMediaStreamDevices(stream_type, devices);
@@ -4051,15 +4084,9 @@ void MediaStreamManager::NotifyDevicesChanged(
   if (blink::IsAudioInputMediaType(stream_type)) {
     MediaCaptureDevicesImpl::GetInstance()->OnAudioCaptureDevicesChanged(
         new_devices);
-    if (media_observer) {
-      media_observer->OnAudioCaptureDevicesChanged();
-    }
   } else if (blink::IsVideoInputMediaType(stream_type)) {
     MediaCaptureDevicesImpl::GetInstance()->OnVideoCaptureDevicesChanged(
         new_devices);
-    if (media_observer) {
-      media_observer->OnVideoCaptureDevicesChanged();
-    }
   } else {
     NOTREACHED();
   }
