@@ -11,6 +11,9 @@
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
 #include "base/files/scoped_temp_file.h"
+#include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
+#include "base/memory/weak_ptr.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/current_thread.h"
 #include "base/task/thread_pool/thread_pool_instance.h"
@@ -288,6 +291,55 @@ TEST_F(CrostiniExportImportTest, TestNotAllowed) {
       }));
 }
 
+TEST_F(CrostiniExportImportTest, TestFileDialogNotAllowed) {
+  profile()->GetPrefs()->SetBoolean(
+      crostini::prefs::kUserCrostiniExportImportUIAllowedByPolicy, false);
+
+  // The requests are dropped without leaving anything behind that would
+  // conflict with a later request.
+  crostini_export_import_->ExportDiskImageFlow(default_container_id_, nullptr);
+  crostini_export_import_->ImportDiskImageFlow(default_container_id_, nullptr);
+  EXPECT_FALSE(crostini_export_import_->GetExportImportOperationStatus());
+}
+
+TEST_F(CrostiniExportImportTest, TestImportFromPathWhileFileDialogOpen) {
+  // Simulate the file dialog being open for a backup of another container.
+  crostini_export_import_->FillOperationData(
+      ExportImportType::EXPORT_DISK_IMAGE, custom_container_id_);
+
+  // A restore that is given its path directly, as when started from the Files
+  // app, doesn't use the file dialog and must not interfere with it.
+  crostini_export_import_->ImportContainer(default_container_id_, tarball_,
+                                           base::DoNothing());
+  task_environment_.RunUntilIdle();
+  base::WeakPtr<CrostiniExportImportNotificationController> import_controller =
+      GetController(default_container_id_);
+  ASSERT_NE(import_controller, nullptr);
+  EXPECT_EQ(import_controller->type(), ExportImportType::IMPORT);
+  EXPECT_EQ(import_controller->status(), Status::RUNNING);
+
+  // The file dialog's operation still starts when a file is selected.
+  base::ScopedTempFile zipfile;
+  EXPECT_TRUE(zipfile.Create());
+  crostini_export_import_->FileSelected(ui::SelectedFileInfo(zipfile.path()),
+                                        0);
+  task_environment_.RunUntilIdle();
+  base::WeakPtr<CrostiniExportImportNotificationController> export_controller =
+      GetController(custom_container_id_);
+  ASSERT_NE(export_controller, nullptr);
+  EXPECT_EQ(export_controller->type(), ExportImportType::EXPORT_DISK_IMAGE);
+  EXPECT_EQ(export_controller->status(), Status::RUNNING);
+
+  // Finish both operations.
+  SendImportProgress(
+      default_container_id_,
+      vm_tools::cicerone::ImportLxdContainerProgressSignal_Status_DONE);
+  EXPECT_EQ(GetController(default_container_id_), nullptr);
+  SendDiskImageProgress(custom_container_id_,
+                        vm_tools::concierge::DISK_STATUS_CREATED, 100);
+  EXPECT_EQ(GetController(custom_container_id_), nullptr);
+}
+
 TEST_F(CrostiniExportImportTest, TestExportDiskImageSuccess) {
   crostini_export_import_->FillOperationData(
       ExportImportType::EXPORT_DISK_IMAGE);
@@ -393,6 +445,8 @@ TEST_F(CrostiniExportImportTest, TestExportDiskImageFail) {
     std::string msg("Backup couldn't be completed due to an error");
     EXPECT_EQ(ui_notification->message(), base::UTF8ToUTF16(msg));
   }
+  base::ThreadPoolInstance::Get()->FlushForTesting();
+  EXPECT_FALSE(base::PathExists(zipfile.path()));
 }
 
 TEST_F(CrostiniExportImportTest, TestExportDiskImageFailSpace) {
@@ -496,6 +550,48 @@ TEST_F(CrostiniExportImportTest, TestExportDiskImageCancelled) {
         GetUiNotification(notification_id);
     EXPECT_EQ(ui_notification, nullptr);
   }
+  base::ThreadPoolInstance::Get()->FlushForTesting();
+  EXPECT_FALSE(base::PathExists(zipfile.path()));
+}
+
+TEST_F(CrostiniExportImportTest, TestExportDiskImageDoneBeforeCancelled) {
+  base::ScopedTempFile zipfile;
+  ASSERT_TRUE(zipfile.Create());
+  crostini_export_import_->FillOperationData(
+      ExportImportType::EXPORT_DISK_IMAGE, custom_container_id_);
+  crostini_export_import_->FileSelected(ui::SelectedFileInfo(zipfile.path()),
+                                        0);
+  task_environment_.RunUntilIdle();
+  base::WeakPtr<CrostiniExportImportNotificationController> controller =
+      GetController(custom_container_id_);
+  ASSERT_NE(controller, nullptr);
+  EXPECT_EQ(controller->status(), Status::RUNNING);
+
+  std::string notification_id;
+  {
+    const message_center::Notification* notification =
+        GetNotification(custom_container_id_);
+    ASSERT_NE(notification, nullptr);
+    notification_id = notification->id();
+  }
+
+  // CANCELLING:
+  crostini_export_import_->CancelOperation(custom_container_id_);
+  ASSERT_NE(controller, nullptr);
+  EXPECT_EQ(controller->status(), Status::CANCELLING);
+
+  // DONE: Completed before cancel processed, file should be deleted.
+  SendDiskImageProgress(custom_container_id_,
+                        vm_tools::concierge::DISK_STATUS_CREATED, 100);
+  EXPECT_EQ(GetController(custom_container_id_), nullptr);
+  EXPECT_EQ(controller, nullptr);
+  {
+    const message_center::Notification* ui_notification =
+        GetUiNotification(notification_id);
+    EXPECT_EQ(ui_notification, nullptr);
+  }
+  base::ThreadPoolInstance::Get()->FlushForTesting();
+  EXPECT_FALSE(base::PathExists(zipfile.path()));
 }
 
 TEST_F(CrostiniExportImportTest, TestImportDiskImageSuccess) {
@@ -671,6 +767,8 @@ TEST_F(CrostiniExportImportTest, TestImportDiskImageFail) {
     std::string msg("Restoring couldn't be completed due to an error");
     EXPECT_EQ(ui_notification->message(), base::UTF8ToUTF16(msg));
   }
+  base::ThreadPoolInstance::Get()->FlushForTesting();
+  EXPECT_TRUE(base::PathExists(zipfile.path()));
 }
 
 TEST_F(CrostiniExportImportTest, TestImportDiskImageFailSpace) {
@@ -710,6 +808,42 @@ TEST_F(CrostiniExportImportTest, TestImportDiskImageFailSpace) {
     ASSERT_NE(ui_notification, nullptr);
     EXPECT_FALSE(ui_notification->pinned());
     std::string msg("Cannot restore due to lack of storage space.");
+    EXPECT_EQ(ui_notification->message(), base::UTF8ToUTF16(msg));
+  }
+  base::ThreadPoolInstance::Get()->FlushForTesting();
+  EXPECT_TRUE(base::PathExists(zipfile.path()));
+}
+
+TEST_F(CrostiniExportImportTest, TestImportDiskImageBadImage) {
+  vm_tools::concierge::ImportDiskImageResponse response;
+  response.set_status(vm_tools::concierge::DISK_STATUS_BAD_IMAGE);
+  ash::FakeConciergeClient::Get()->set_import_disk_image_response(response);
+  crostini_export_import_->FillOperationData(
+      ExportImportType::IMPORT_DISK_IMAGE);
+  base::ScopedTempFile zipfile;
+  ASSERT_TRUE(zipfile.Create());
+  crostini_export_import_->FileSelected(ui::SelectedFileInfo(zipfile.path()),
+                                        0);
+  std::string notification_id;
+  {
+    const message_center::Notification* notification =
+        GetNotification(default_container_id_);
+    ASSERT_NE(notification, nullptr);
+    notification_id = notification->id();
+  }
+
+  // Fails due to bad image.
+  task_environment_.RunUntilIdle();
+  EXPECT_EQ(ash::FakeConciergeClient::Get()->import_disk_image_call_count(), 1);
+  EXPECT_EQ(GetController(default_container_id_), nullptr);
+  {
+    const message_center::Notification* ui_notification =
+        GetUiNotification(notification_id);
+    ASSERT_NE(ui_notification, nullptr);
+    EXPECT_FALSE(ui_notification->pinned());
+    std::string msg(
+        "Issue with provided restore file - likely incorrect type for existing "
+        "Linux guest. Check /var/log/messages for more info.");
     EXPECT_EQ(ui_notification->message(), base::UTF8ToUTF16(msg));
   }
   base::ThreadPoolInstance::Get()->FlushForTesting();
@@ -776,6 +910,36 @@ TEST_F(CrostiniExportImportTest, TestImportDiskImageCancelled) {
         GetUiNotification(notification_id);
     EXPECT_EQ(ui_notification, nullptr);
   }
+  base::ThreadPoolInstance::Get()->FlushForTesting();
+  EXPECT_TRUE(base::PathExists(zipfile.path()));
+}
+
+TEST_F(CrostiniExportImportTest, TestImportDiskImageDoneBeforeCancelled) {
+  SetImportResponse();
+  base::ScopedTempFile zipfile;
+  ASSERT_TRUE(zipfile.Create());
+  crostini_export_import_->FillOperationData(
+      ExportImportType::IMPORT_DISK_IMAGE, custom_container_id_);
+  crostini_export_import_->FileSelected(ui::SelectedFileInfo(zipfile.path()),
+                                        0);
+  task_environment_.RunUntilIdle();
+  base::WeakPtr<CrostiniExportImportNotificationController> controller =
+      GetController(custom_container_id_);
+  ASSERT_NE(controller, nullptr);
+  EXPECT_EQ(controller->status(), Status::RUNNING);
+
+  // CANCELLING:
+  crostini_export_import_->CancelOperation(custom_container_id_);
+  ASSERT_NE(controller, nullptr);
+  EXPECT_EQ(controller->status(), Status::CANCELLING);
+
+  // DONE: Completed before cancel processed, input file must not be deleted.
+  SendDiskImageProgress(custom_container_id_,
+                        vm_tools::concierge::DISK_STATUS_CREATED, 100);
+  EXPECT_EQ(GetController(custom_container_id_), nullptr);
+  EXPECT_EQ(controller, nullptr);
+  base::ThreadPoolInstance::Get()->FlushForTesting();
+  EXPECT_TRUE(base::PathExists(zipfile.path()));
 }
 
 TEST_F(CrostiniExportImportTest, TestExportSuccess) {

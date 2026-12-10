@@ -121,6 +121,8 @@ class Host : public GlicSharingManagerProvider {
     virtual void PrepareForOpen() = 0;
     virtual void OnUserInputSubmitted(mojom::WebClientMode mode,
                                       mojom::PromptType prompt_type) = 0;
+    virtual void OnResponseStarted() = 0;
+    virtual void OnResponseStopped(mojom::ResponseStopCause cause) = 0;
 
     virtual void OnInteractionModeChange(mojom::WebClientMode new_mode) = 0;
     virtual GlicInstanceMetrics& instance_metrics() = 0;
@@ -268,6 +270,13 @@ class Host : public GlicSharingManagerProvider {
   // Signals the glic WebUI to adjust the zoom level of its hosted webview.
   void Zoom(mojom::ZoomAction zoom_action, ZoomSource source);
 
+  // Initiates printing for the active Glic web contents if printing is enabled.
+  // Returns true if the print shortcut was handled (even if no new print was
+  // started, e.g. when nothing printable is available or a modal dialog is
+  // already active); returns false if printing is disabled so the shortcut can
+  // fall through.
+  bool Print();
+
   // GlicSharingManagerProvider Implementation.
   GlicSharingManagerInternal& GetSharingManagerInternal() override;
 
@@ -404,6 +413,11 @@ class Host : public GlicSharingManagerProvider {
 
   // Informs the web client that additional context is available.
   void NotifyAdditionalContext(mojom::AdditionalContextPtr context);
+
+  // Informs the web client that a paste or drop into Glic was blocked by
+  // product or context eligibility checks.
+  void NotifyDataTransferActionsBlocked(
+      mojom::DataTransferActionsBlockedNoticePtr notice);
 
   // Returns the RenderProcessHost for the WebClient, or nullptr if none.
   content::RenderProcessHost* GetWebClientRenderProcessHost() const;

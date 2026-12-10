@@ -133,6 +133,7 @@
 #include "components/autofill/core/browser/foundations/autofill_client.h"
 #include "components/autofill/core/browser/foundations/autofill_manager.h"
 #include "components/autofill/core/browser/foundations/browser_autofill_manager.h"
+#include "components/autofill/core/browser/integrators/custom_form_controls/custom_form_control_script_index.h"
 #include "components/autofill/core/browser/integrators/identity_credential/identity_credential_delegate.h"
 #include "components/autofill/core/browser/integrators/one_time_tokens/gmail_otp_opt_in_coordinator.h"
 #include "components/autofill/core/browser/integrators/one_time_tokens/gmail_otp_opt_in_result.h"
@@ -253,7 +254,6 @@
 #include "chrome/browser/ui/toasts/toast_controller.h"
 #include "chrome/browser/ui/views/autofill/autofill_ai/entity_suppression_dialog_view.h"
 #include "chrome/browser/ui/views/autofill/popup/popup_view_views.h"
-#include "components/autofill/content/browser/integrators/custom_form_controls/custom_form_control_script_index.h"
 #include "components/autofill/core/browser/integrators/autofill_ai/autofill_ai_manager.h"
 #include "components/autofill/core/browser/integrators/autofill_ai/autofill_ai_manager.h"  // nogncheck
 
@@ -440,8 +440,10 @@ base::WeakPtr<AutofillClient> ChromeAutofillClient::GetWeakPtr() {
   return weak_ptr_factory_.GetWeakPtr();
 }
 
-const std::string& ChromeAutofillClient::GetAppLocale() const {
-  return g_browser_process->GetFeatures()->application_locale_storage()->Get();
+const base::i18n::LanguageTag& ChromeAutofillClient::GetAppLocale() const {
+  return g_browser_process->GetFeatures()
+      ->application_locale_storage()
+      ->GetTag();
 }
 
 version_info::Channel ChromeAutofillClient::GetChannel() const {
@@ -1412,22 +1414,22 @@ ChromeAutofillClient::ChromeAutofillClient(content::WebContents* web_contents)
         this, HistoryServiceFactory::GetForProfile(
                   GetProfile(), ServiceAccessType::EXPLICIT_ACCESS));
   }
-#if !BUILDFLAG(IS_ANDROID)
-  // The index only exists if `features::kAutofillCustomFormControlScripts` is
-  // enabled and a script directory is set.
+  // When AutofillCustomFormControlExtraction is enabled,
+  // `AutofillManager::OnFormsSeen()` loads the script instead.
   if (const CustomFormControlScriptIndex* index =
-          g_browser_process->GetFeatures()
-              ->custom_form_control_script_index()) {
+          GetCustomFormControlScriptIndex();
+      index && !base::FeatureList::IsEnabled(
+                   features::kAutofillCustomFormControlExtraction)) {
     custom_form_control_script_runner_ =
         std::make_unique<CustomFormControlScriptRunner>(*this, index);
   }
-#endif  // !BUILDFLAG(IS_ANDROID)
 #if BUILDFLAG(IS_ANDROID)
   if (base::FeatureList::IsEnabled(features::kAutofillAiWithDataSchema)) {
     autofill_ai_save_update_entity_flow_manager_ =
         std::make_unique<AutofillAiSaveUpdateEntityFlowManager>(
             web_contents, GetAutofillMessageController(),
-            GetAutofillDialogController(), GetAppLocale());
+            GetAutofillDialogController(),
+            std::string(GetAppLocale().tag_string()));
   }
   save_update_address_profile_flow_manager_ =
       std::make_unique<SaveUpdateAddressProfileFlowManager>(
@@ -1737,7 +1739,7 @@ void ChromeAutofillClient::ShowEntityImportBubble(
   }
 #else
   if (auto* controller = AutofillAiImportDataController::GetOrCreate(
-          web_contents(), GetAppLocale())) {
+          web_contents(), std::string(GetAppLocale().tag_string()))) {
     // TODO(crbug.com/556588522): Rename `ShowPrompt()`'s `legal_message_lines`
     // to `public_passes_notice`.
     controller->ShowPrompt(std::move(new_entity), std::move(old_entity),
@@ -1765,7 +1767,7 @@ void ChromeAutofillClient::ShowAutofillAiLocalSaveNotification() {
   }
 #else
   if (auto* controller = AutofillAiImportDataController::GetOrCreate(
-          web_contents(), GetAppLocale())) {
+          web_contents(), std::string(GetAppLocale().tag_string()))) {
     controller->ShowLocalSaveNotification();
   }
 #endif  // BUILDFLAG(IS_ANDROID)
@@ -2012,6 +2014,15 @@ bool ChromeAutofillClient::IsGlicConsented() const {
   return glic::GlicEnabling::HasConsentedForProfile(GetProfile()) &&
          glic::GetGlicProviderSpec(GetProfile())
              .SupportsFeature(glic::GlicFeature::kAutofill);
+}
+
+const CustomFormControlScriptIndex*
+ChromeAutofillClient::GetCustomFormControlScriptIndex() const {
+#if !BUILDFLAG(IS_ANDROID)
+  return g_browser_process->GetFeatures()->custom_form_control_script_index();
+#else
+  return nullptr;
+#endif  // !BUILDFLAG(IS_ANDROID)
 }
 
 }  // namespace autofill

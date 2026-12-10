@@ -220,6 +220,7 @@
 #include "chrome/browser/ui/startup/url_util.h"
 #include "chrome/browser/ui/tab_contents/chrome_web_contents_view_delegate.h"
 #include "chrome/browser/ui/ui_features.h"
+#include "chrome/browser/ui/waap/waap_utils.h"
 #include "chrome/browser/ui/webid/identity_dialog_controller.h"
 #include "chrome/browser/ui/webui/chrome_web_ui_controller_factory.h"
 #include "chrome/browser/ui/webui/internal_debug_pages_disabled/internal_debug_pages_disabled_ui.h"
@@ -449,7 +450,6 @@
 #include "services/network/public/mojom/web_transport.mojom.h"
 #include "services/network/public/mojom/websocket.mojom.h"
 #include "storage/browser/file_system/in_memory_file_system_backend.h"
-#include "third_party/blink/public/common/chrome_debug_urls.h"
 #include "third_party/blink/public/common/features.h"
 #include "third_party/blink/public/common/loader/url_loader_throttle.h"
 #include "third_party/blink/public/common/manifest/manifest.h"
@@ -539,7 +539,6 @@
 #include "chrome/common/webui_url_constants.h"
 #include "chromeos/ash/components/browser_context_helper/browser_context_types.h"
 #include "chromeos/ash/components/http_auth_dialog/http_auth_dialog.h"
-#include "chromeos/ash/components/settings/cros_settings.h"
 #include "chromeos/ash/services/network_health/public/cpp/network_health_helper.h"
 #include "components/user_manager/user.h"
 #include "components/user_manager/user_manager.h"
@@ -596,7 +595,6 @@
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
 #include "chrome/browser/ui/chrome_pages.h"
 #include "chrome/browser/ui/dialogs/browser_dialogs.h"
-#include "chrome/browser/ui/waap/waap_utils.h"
 #include "chrome/browser/ui/webui/chrome_content_browser_client_webui_part.h"
 #include "chrome/browser/ui/webui/top_chrome/top_chrome_webui_user_profile.h"
 #include "chrome/browser/ui/webui/util/webui_util_desktop.h"
@@ -687,6 +685,7 @@
 #include "chrome/browser/extensions/chrome_content_browser_client_extensions_part.h"
 #include "chrome/browser/extensions/chrome_extension_cookies.h"
 #include "chrome/browser/extensions/extension_util.h"
+#include "chrome/common/extensions/webui_origin_access.h"
 #include "extensions/browser/api/web_request/web_request_api.h"
 #include "extensions/browser/extension_config_map.h"
 #include "extensions/browser/extension_config_map_factory.h"
@@ -2325,16 +2324,15 @@ bool ChromeContentBrowserClient::ShouldAllowMojoJsBindingsForFrame(
     return true;
   }
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
-  const GURL& site_url = render_frame_host.GetSiteInstance()
-                             ->GetSecurityPrincipal()
-                             .GetDeprecatedSiteURL();
-  if (site_url.SchemeIs(extensions::kExtensionScheme)) {
+  const content::SecurityPrincipal& security_principal =
+      render_frame_host.GetSiteInstance()->GetSecurityPrincipal();
+  if (security_principal.SchemeIs(extensions::kExtensionScheme)) {
     content::BrowserContext* browser_context =
         render_frame_host.GetBrowserContext();
     const extensions::Extension* extension =
         extensions::ExtensionRegistry::Get(browser_context)
             ->enabled_extensions()
-            .GetByID(site_url.GetHost());
+            .GetByID(extensions::ExtensionId(security_principal.GetHost()));
     if (!extension) {
       return false;
     }
@@ -3900,6 +3898,10 @@ ChromeContentBrowserClient::GetGeolocationSystemPermissionManager() {
 
 #if BUILDFLAG(IS_WIN)
 bool ChromeContentBrowserClient::SystemMayPromptForVideoCapture() {
+  base::UmaHistogramBoolean(
+      "Media.VideoCapture.Win.CameraPermissionCacheInitialized",
+      system_permission_settings::HasInitializedPermissionState(
+          ContentSettingsType::MEDIASTREAM_CAMERA));
   // CanPrompt() is hard-coded to false for camera permission on Windows. So we
   // check both the allowed and denied states to determine if the system may
   // prompt.
@@ -4719,17 +4721,8 @@ void ChromeContentBrowserClient::OverrideWebPreferences(
   Profile* profile = GetProfileForWebPreferences(web_contents);
   PrefService* prefs = profile->GetPrefs();
 
-// Fill font preferences. These are not registered on Android unless we're built
-// with extensions (the chrome.fontSettings API can change these).
-// - http://crbug.com/40337093, http://crbug.com/41304476.
-#if !BUILDFLAG(IS_ANDROID) || BUILDFLAG(ENABLE_DESKTOP_ANDROID_EXTENSIONS)
-  bool is_initial_webui = false;
-#if !BUILDFLAG(IS_ANDROID)
-  is_initial_webui =
+  const bool is_initial_webui =
       waap::IsForInitialWebUI(main_frame_site.GetSecurityPrincipal());
-#endif
-  // Enabling the FontFamilyCache needs some KeyedService that might not be
-  // available for some irregular profiles, like the System Profile.
   if (is_initial_webui) {
     // Initial WebUI uses the browser UI font from text_defaults.css and
     // layout_constants_v0.css rather than user web-content font preferences.
@@ -4743,7 +4736,16 @@ void ChromeContentBrowserClient::OverrideWebPreferences(
     web_prefs->cursive_font_family_map.clear();
     web_prefs->fantasy_font_family_map.clear();
     web_prefs->math_font_family_map.clear();
-  } else if (!AreKeyedServicesDisabledForProfileByDefault(profile)) {
+  }
+
+// Fill font preferences. These are not registered on Android unless we're built
+// with extensions (the chrome.fontSettings API can change these).
+// - http://crbug.com/40337093, http://crbug.com/41304476.
+#if !BUILDFLAG(IS_ANDROID) || BUILDFLAG(ENABLE_DESKTOP_ANDROID_EXTENSIONS)
+  // Enabling the FontFamilyCache needs some KeyedService that might not be
+  // available for some irregular profiles, like the System Profile.
+  if (!is_initial_webui &&
+      !AreKeyedServicesDisabledForProfileByDefault(profile)) {
     FontFamilyCache::FillFontFamilyMap(profile,
                                        prefs::kWebKitStandardFontFamilyMap,
                                        &web_prefs->standard_font_family_map);
@@ -5853,19 +5855,6 @@ ChromeContentBrowserClient::CreateScreenEnumerator() const {
   return std::make_unique<ChromeScreenEnumerator>();
 }
 
-bool ChromeContentBrowserClient::EnforceSystemAudioEchoCancellation() {
-  // TODO(b/270042522): This is a short term solution to enforce the system
-  // audio cancellation.
-#if BUILDFLAG(IS_CHROMEOS) && BUILDFLAG(USE_CRAS)
-  bool system_aec_enabled = false;
-  ash::CrosSettings::Get()->GetBoolean(ash::kDeviceSystemAecEnabled,
-                                       &system_aec_enabled);
-  return system_aec_enabled;
-#else
-  return false;
-#endif
-}
-
 std::unique_ptr<content::DevToolsManagerDelegate>
 ChromeContentBrowserClient::CreateDevToolsManagerDelegate() {
 #if BUILDFLAG(IS_ANDROID)
@@ -6030,20 +6019,22 @@ void ChromeContentBrowserClient::CreateMediaRemoter(
     content::RenderFrameHost* render_frame_host,
     mojo::PendingRemote<media::mojom::RemotingSource> source,
     mojo::PendingReceiver<media::mojom::Remoter> receiver) {
-  CHECK(render_frame_host, base::NotFatalUntil::M163);
+  CHECK(render_frame_host);
+  if (!render_frame_host->IsActive()) {
+    return;
+  }
   auto* const contents =
       content::WebContents::FromRenderFrameHost(render_frame_host);
   if (!contents) {
     return;
   }
-  // A null connector means Media Router is disabled for this profile, in which
-  // case no remoting path is available for this source.
-  auto* const cast_connector = CastRemotingConnector::Get(contents);
-  if (!cast_connector) {
-    return;
-  }
   // The remoting paths that can serve this source, in order of preference.
-  std::vector<RemotingBridge::Client*> clients = {cast_connector};
+  std::vector<RemotingBridge::Client*> clients;
+  if (!render_frame_host->IsNestedWithinFencedFrame()) {
+    if (auto* const cast_connector = CastRemotingConnector::Get(contents)) {
+      clients.push_back(cast_connector);
+    }
+  }
 #if BUILDFLAG(ENABLE_MEDIA_REMOTING_REDIRECTION)
   // Without the provider there is no route to start redirection, so the
   // connector would never have a session to offer.
@@ -6051,8 +6042,12 @@ void ChromeContentBrowserClient::CreateMediaRemoter(
     clients.push_back(RedirectionConnector::Get());
   }
 #endif
+  if (clients.empty()) {
+    return;
+  }
   RemotingBridge::CreateMediaRemoter(clients, std::move(source),
-                                     std::move(receiver));
+                                     std::move(receiver),
+                                     render_frame_host->GetGlobalId());
 }
 #endif  // BUILDFLAG(ENABLE_MEDIA_REMOTING)
 
@@ -6158,7 +6153,10 @@ ChromeContentBrowserClient::MaybeCreateSafeBrowsingURLLoaderThrottle(
       async_check_tracker ? async_check_tracker->GetWeakPtr() : nullptr,
       std::move(referring_app_info),
       v5_get_hash_protocol_manager ? v5_get_hash_protocol_manager->GetWeakPtr()
-                                   : nullptr);
+                                   : nullptr,
+      profile->IsGuestSession()
+          ? "Guest"
+          : (profile->IsOffTheRecord() ? "Incognito" : "Regular"));
 }
 #endif
 
@@ -6474,14 +6472,6 @@ ChromeContentBrowserClient::CreateNonNetworkNavigationURLLoaderFactory(
 
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
 namespace {
-// Components of chrome that are implemented as extensions are allowed to use
-// chrome://resources/ URLs in workers.
-bool ExtensionWorkerHasAccessToChromeResources(
-    const extensions::Extension* extension) {
-  return extension && extension->is_extension() &&
-         Manifest::IsComponentLocation(extension->location());
-}
-
 void AddChromeSchemeFactoriesForWorker(
     content::BrowserContext* browser_context,
     const std::optional<url::Origin>& request_initiator,
@@ -6502,10 +6492,16 @@ void AddChromeSchemeFactoriesForWorker(
       registry->enabled_extensions().GetExtensionOrAppByURL(
           request_initiator->GetURL());
 
+  if (!extension) {
+    return;
+  }
+
   // Support for chrome:// scheme if appropriate for workers.
-  if (ExtensionWorkerHasAccessToChromeResources(extension)) {
-    std::vector<std::string> allowed_webui_hosts = {
-        content::kChromeUIResourcesHost};
+  // The allowed hosts are defined by extensions::GetAllowedWebUIOrigins().
+  std::vector<std::string> allowed_webui_hosts =
+      extensions::GetAllowedChromeUIHosts(*extension,
+                                          extensions::WebUIOriginUse::kWorker);
+  if (!allowed_webui_hosts.empty()) {
     factories->emplace(content::kChromeUIScheme,
                        content::CreateWebUIURLLoaderFactoryForWorker(
                            browser_context, content::kChromeUIScheme,
@@ -6801,34 +6797,11 @@ void ChromeContentBrowserClient::AddChromeSchemeFactories(
     return;
   }
 
-  std::vector<std::string> allowed_webui_hosts;
   // Support for chrome:// scheme if appropriate.
-  if ((extension->is_extension() || extension->is_platform_app()) &&
-      Manifest::IsComponentLocation(extension->location())) {
-    // Components of chrome that are implemented as extensions or platform apps
-    // are allowed to use chrome://resources/ and chrome://theme/ URLs.
-    allowed_webui_hosts.emplace_back(content::kChromeUIResourcesHost);
-    allowed_webui_hosts.emplace_back(chrome::kChromeUIThemeHost);
-    // For testing purposes chrome://webui-test/ is also allowed.
-    allowed_webui_hosts.emplace_back(chrome::kChromeUIWebUITestHost);
-    // chrome://image/ is only allowed for component extensions that explicitly
-    // declare it in their manifest's host permissions.
-    if (extension->permissions_data()->HasHostPermission(
-            GURL(chrome::kChromeUIImageURL))) {
-      allowed_webui_hosts.emplace_back(chrome::kChromeUIImageHost);
-    }
-  }
-  if (extension->is_extension() || extension->is_legacy_packaged_app() ||
-      (extension->is_platform_app() &&
-       Manifest::IsComponentLocation(extension->location()))) {
-    // Extensions, legacy packaged apps, and component platform apps are allowed
-    // to use chrome://favicon/, chrome://extension-icon/ and chrome://app-icon
-    // URLs. Hosted apps are not allowed because they are served via web servers
-    // (and are generally never given access to Chrome APIs).
-    allowed_webui_hosts.emplace_back(chrome::kChromeUIExtensionIconHost);
-    allowed_webui_hosts.emplace_back(chrome::kChromeUIFaviconHost);
-    allowed_webui_hosts.emplace_back(chrome::kChromeUIAppIconHost);
-  }
+  // The allowed hosts are defined by extensions::GetAllowedWebUIOrigins().
+  std::vector<std::string> allowed_webui_hosts =
+      extensions::GetAllowedChromeUIHosts(
+          *extension, extensions::WebUIOriginUse::kFrameSubresource);
   if (!allowed_webui_hosts.empty()) {
     factories->emplace(
         content::kChromeUIScheme,
@@ -6927,8 +6900,9 @@ void ChromeContentBrowserClient::
         render_process_id, browser_context, extension, factories);
   }
 
-  // This logic should match
-  // ChromeExtensionWebContentsObserver::RenderFrameCreated.
+  // The chrome:// hosts allowed here and the ChildProcessSecurityPolicy grants
+  // in ChromeExtensionWebContentsObserver::SetUpRenderFrameHost are both
+  // defined by extensions::GetAllowedWebUIOrigins().
   if (web_contents) {
     AddChromeSchemeFactories(render_process_id, frame_host, web_contents,
                              extension, factories);
@@ -7361,6 +7335,11 @@ bool ChromeContentBrowserClient::ShouldForceDownloadResource(
   // it instead.
   if (browser_context) {
     Profile* profile = Profile::FromBrowserContext(browser_context);
+    // TopChromeWebUIProfile only hosts Top Chrome WebUIs, which never load
+    // Office files, and has no QuickOffice prefs.
+    if (profile->IsTopChromeWebUIProfile()) {
+      return false;
+    }
     bool force_download = profile->GetPrefs()->GetBoolean(
         quickoffice::kQuickOfficeForceFileDownloadEnabled);
     if (force_download) {
@@ -8210,13 +8189,16 @@ void ChromeContentBrowserClient::GetMediaDeviceIDSalt(
   url::Origin top_frame_origin = rfh->GetMainFrame()->GetLastCommittedOrigin();
   content::BrowserContext* browser_context = rfh->GetBrowserContext();
 
-  // Persistent MediaDevice IDs are allowed iff cookies are allowed.
+  // Persistent MediaDevice IDs are allowed iff cookies are allowed. A browser
+  // context without cookie settings, e.g. TopChromeWebUIProfile, gets an
+  // ephemeral salt.
   scoped_refptr<content_settings::CookieSettings> cookie_settings =
       CookieSettingsFactory::GetForProfile(
           Profile::FromBrowserContext(browser_context));
-  bool allowed = cookie_settings->IsFullCookieAccessAllowed(
-      url, site_for_cookies, top_frame_origin, net::CookieSettingOverrides(),
-      storage_key.ToCookiePartitionKey());
+  bool allowed = cookie_settings && cookie_settings->IsFullCookieAccessAllowed(
+                                        url, site_for_cookies, top_frame_origin,
+                                        net::CookieSettingOverrides(),
+                                        storage_key.ToCookiePartitionKey());
   ChromeBrowsingDataModelDelegate::BrowsingDataAccessed(
       rfh, storage_key,
       ChromeBrowsingDataModelDelegate::StorageType::kMediaDeviceSalt, !allowed);
@@ -8508,10 +8490,12 @@ void ChromeContentBrowserClient::
             Profile::FromBrowserContext(process->GetBrowserContext()));
     const extensions::Extension* extension =
         registry->enabled_extensions().GetExtensionOrAppByURL(script_url);
-    if (ExtensionWorkerHasAccessToChromeResources(extension)) {
+    if (extension) {
       auto* policy = content::ChildProcessSecurityPolicy::GetInstance();
-      policy->GrantRequestOrigin(
-          child_id, url::Origin::Create(GURL(blink::kChromeUIResourcesURL)));
+      for (const url::Origin& origin : extensions::GetAllowedWebUIOrigins(
+               *extension, extensions::WebUIOriginUse::kWorker)) {
+        policy->GrantRequestOrigin(child_id, origin);
+      }
     }
   }
 #endif  // BUILDFLAG(ENABLE_EXTENSIONS_CORE)

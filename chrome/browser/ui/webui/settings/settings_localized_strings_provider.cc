@@ -167,8 +167,6 @@
 
 #if BUILDFLAG(IS_WIN)
 #include "chrome/browser/startup/startup_features.h"
-#include "device/fido/public/features.h"
-#include "device/fido/win/webauthn_api.h"
 #endif  // BUILDFLAG(IS_WIN)
 
 #if BUILDFLAG(IS_LINUX)
@@ -1041,9 +1039,6 @@ void AddGlicStrings(content::WebUIDataSource* html_source, Profile* profile) {
   html_source->AddLocalizedStrings(kLocalizedStrings);
 
   html_source->AddString("glicActivityButtonUrl", chrome::kGlicActivityUrl);
-  html_source->AddBoolean(
-      "inlineCueMenuUsePromptBoxIcon",
-      base::FeatureList::IsEnabled(features::kGlicSelectionOverlayPromptBox));
 
   html_source->AddLocalizedString(
       "glicOsWidgetToggle",
@@ -1097,6 +1092,8 @@ void AddGlicStrings(content::WebUIDataSource* html_source, Profile* profile) {
                     features::kGlicExtensionsManagementUrl.Get());
   add_localized_url("glicWebActuationToggleLearnMoreUrl",
                     features::kGlicWebActuationToggleLearnMoreURL.Get());
+  const bool use_disclosure_country_variant =
+      glic::GlicEnabling::ShouldUseWebActuationDisclosureCountryVariant();
   if (base::FeatureList::IsEnabled(features::kGlicSettingsA11yContextFix)) {
     html_source->AddString(
         "glicWebActuationToggleSublabelV2",
@@ -1109,7 +1106,9 @@ void AddGlicStrings(content::WebUIDataSource* html_source, Profile* profile) {
     html_source->AddString(
         "glicWebActuationToggleConsider2V2",
         l10n_util::GetStringFUTF16(
-            IDS_SETTINGS_GLIC_PERMISSIONS_WEB_ACTUATION_TOGGLE_CONSIDER_2_V2,
+            use_disclosure_country_variant
+                ? IDS_SETTINGS_GLIC_PERMISSIONS_WEB_ACTUATION_TOGGLE_CONSIDER_2_V2_COUNTRY_VARIANT
+                : IDS_SETTINGS_GLIC_PERMISSIONS_WEB_ACTUATION_TOGGLE_CONSIDER_2_V2,
             base::EscapeForHTML(base::UTF8ToUTF16(
                 features::kGlicWebActuationToggleConsiderSafelyURL.Get())),
             base::EscapeForHTML(base::UTF8ToUTF16(
@@ -1128,7 +1127,9 @@ void AddGlicStrings(content::WebUIDataSource* html_source, Profile* profile) {
     html_source->AddString(
         "glicWebActuationToggleConsider2V2",
         l10n_util::GetStringFUTF16(
-            IDS_SETTINGS_GLIC_PERMISSIONS_WEB_ACTUATION_TOGGLE_CONSIDER_2,
+            use_disclosure_country_variant
+                ? IDS_SETTINGS_GLIC_PERMISSIONS_WEB_ACTUATION_TOGGLE_CONSIDER_2_COUNTRY_VARIANT
+                : IDS_SETTINGS_GLIC_PERMISSIONS_WEB_ACTUATION_TOGGLE_CONSIDER_2,
             base::EscapeForHTML(base::UTF8ToUTF16(
                 features::kGlicWebActuationToggleConsiderSafelyURL.Get())),
             base::EscapeForHTML(base::UTF8ToUTF16(
@@ -1707,7 +1708,6 @@ void AddAutofillStrings(content::WebUIDataSource* html_source,
        IDS_SETTINGS_RELATED_SERVICES_TITLE},
       {"passwordManagerSublabel",
        IDS_SETTINGS_YOUR_SAVED_INFO_PASSWORD_MANAGER_SUBLABEL},
-      {"paymentsSublabel", IDS_SETTINGS_YOUR_SAVED_INFO_PAYMENTS_SUBLABEL},
       {"contactInfoSublabel",
        IDS_SETTINGS_YOUR_SAVED_INFO_CONTACT_INFO_SUBLABEL},
       {"identityDocsSublabel",
@@ -1731,6 +1731,10 @@ void AddAutofillStrings(content::WebUIDataSource* html_source,
       {"yourSavedInfoFlightReservationsChip",
        IDS_AUTOFILL_AI_FLIGHT_RESERVATIONS_TITLE},
       {"shoppingCardTitle", IDS_AUTOFILL_SHOPPING_TITLE},
+      {"offersAndLoyaltyCardsCardTitle",
+       IDS_AUTOFILL_OFFERS_AND_LOYALTY_CARDS_TITLE},
+      {"offersAndLoyaltyCardsSublabel",
+       IDS_SETTINGS_YOUR_SAVED_INFO_OFFERS_AND_LOYALTY_CARDS_SUBLABEL},
       {"yourSavedInfoOrdersChip", IDS_AUTOFILL_AI_ORDERS_TITLE},
       {"yourSavedInfoShipmentsChip", IDS_AUTOFILL_AI_SHIPMENTS_TITLE},
       {"shoppingOptInToggleLabel", IDS_AUTOFILL_SHOPPING_OPT_IN_TOGGLE_LABEL},
@@ -2062,6 +2066,14 @@ void AddAutofillStrings(content::WebUIDataSource* html_source,
   html_source->AddString("manageAddressesUrl",
                          autofill::payments::GetManageAddressesUrl().spec());
   html_source->AddString("manageCreditCardsLabel", GetManageCreditCardsLabel());
+  // When enabled, loyalty cards are managed in their own settings leaf, so the
+  // payments sublabel should not mention them.
+  html_source->AddLocalizedString(
+      "paymentsSublabel",
+      base::FeatureList::IsEnabled(
+          autofill::features::kAutofillEnableOffersAndLoyaltyCardsSettings)
+          ? IDS_SETTINGS_YOUR_SAVED_INFO_PAYMENTS_SUBLABEL_WITHOUT_LOYALTY_CARDS
+          : IDS_SETTINGS_YOUR_SAVED_INFO_PAYMENTS_SUBLABEL);
   html_source->AddString("managePaymentMethodsUrl",
                          autofill::payments::GetManageInstrumentsUrl().spec());
   html_source->AddString("managePrivatePassesUrl",
@@ -4550,16 +4562,12 @@ void AddSecurityKeysStrings(content::WebUIDataSource* html_source) {
        IDS_SETTINGS_SECURITY_KEYS_SAME_PIN_AS_CURRENT},
   };
   html_source->AddLocalizedStrings(kSecurityKeysStrings);
-  bool win_native_api_available = false;
-#if BUILDFLAG(IS_WIN)
-  win_native_api_available =
-      base::FeatureList::IsEnabled(device::kWebAuthUseNativeWinApi) &&
-      device::WinWebAuthnApi::GetDefault()->IsAvailable();
-#endif
+  const bool security_keys_subpage_enabled =
+      settings_utils::IsSecurityKeysSubpageEnabled();
   html_source->AddBoolean("enableSecurityKeysSubpage",
-                          !win_native_api_available);
+                          security_keys_subpage_enabled);
   html_source->AddBoolean("enableSecurityKeysBioEnrollment",
-                          !win_native_api_available);
+                          security_keys_subpage_enabled);
 }
 
 void AddShortcutInputStrings(content::WebUIDataSource* html_source) {

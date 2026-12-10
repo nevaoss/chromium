@@ -25,7 +25,6 @@
 #include "media/gfx/paint_canvas_video_renderer.h"
 #include "skia/ext/legacy_display_globals.h"
 #include "third_party/blink/renderer/platform/graphics/accelerated_static_bitmap_image.h"
-#include "third_party/blink/renderer/platform/graphics/canvas_2d_resource_provider.h"
 #include "third_party/blink/renderer/platform/graphics/canvas_image_provider.h"
 #include "third_party/blink/renderer/platform/graphics/flush_for_image_listener.h"
 #include "third_party/blink/renderer/platform/graphics/gpu/shared_gpu_context.h"
@@ -252,8 +251,7 @@ VideoFrameAcceleratedSnapshotPool::VideoFrameAcceleratedSnapshotPool(
 
       std::optional<base::TimeDelta> expiration_time =
           (base::FeatureList::IsEnabled(kCanvas2DReclaimUnusedResources))
-              ? std::make_optional(
-                    Canvas2DResourceProvider::kUnusedResourceExpirationTime)
+              ? std::make_optional(kUnusedResourceExpirationTime)
               : std::nullopt;
 
       image_pool_ = gpu::SharedImagePool<CanvasResourceSharedImage>::Create(
@@ -356,9 +354,16 @@ void VideoFrameAcceleratedSnapshotPool::EnsureResourceReadyForDraw() {
   }
 }
 
-void VideoFrameAcceleratedSnapshotPool::FlushRecording(
-    cc::PaintRecord last_recording) {
-  if (IsValid()) {
+scoped_refptr<StaticBitmapImage>
+VideoFrameAcceleratedSnapshotPool::DoExternalOverdrawAndSnapshot(
+    base::FunctionRef<void(cc::PaintCanvas&)> draw_callback) {
+  if (!IsValid()) {
+    return nullptr;
+  }
+
+  MemoryManagedPaintRecorder recorder(Size(), /*client=*/nullptr);
+  draw_callback(recorder.getRecordingCanvas());
+  if (recorder.HasReleasableDrawOps()) {
     EnsureResourceReadyForDraw();
 
     const bool needs_clear = !is_cleared_;
@@ -382,7 +387,7 @@ void VideoFrameAcceleratedSnapshotPool::FlushRecording(
 
     gpu::SyncToken sync_token = RasterInterface()->RasterSharedImage(
         resource_->GetSharedImage(), resource_->acquire_sync_token(),
-        std::move(last_recording), &image_provider, needs_clear);
+        recorder.ReleaseMainRecording(), &image_provider, needs_clear);
     resource_->SetReleaseSyncToken(sync_token);
 
     // Images are locked for the duration of the rasterization, in case they get
@@ -390,20 +395,6 @@ void VideoFrameAcceleratedSnapshotPool::FlushRecording(
     // complete.
     image_provider.ReleaseLockedImages();
     image_provider.UnbindTextureBackedImages();
-  }
-}
-
-scoped_refptr<StaticBitmapImage>
-VideoFrameAcceleratedSnapshotPool::DoExternalOverdrawAndSnapshot(
-    base::FunctionRef<void(cc::PaintCanvas&)> draw_callback) {
-  if (!IsValid()) {
-    return nullptr;
-  }
-
-  MemoryManagedPaintRecorder recorder(Size(), /*client=*/nullptr);
-  draw_callback(recorder.getRecordingCanvas());
-  if (recorder.HasReleasableDrawOps()) {
-    FlushRecording(recorder.ReleaseMainRecording());
   }
 
   if (!IsValid()) {

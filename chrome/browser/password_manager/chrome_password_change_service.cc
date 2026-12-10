@@ -88,6 +88,15 @@ bool IsPasswordFieldVisible(const password_manager::PasswordForm& form) {
   }
   return true;
 }
+
+// Returns the ManagePasswordsUIController of `web_contents`, or nullptr if the
+// tab is gone.
+ManagePasswordsUIController* GetPasswordsUIController(
+    const base::WeakPtr<content::WebContents>& web_contents) {
+  return web_contents
+             ? ManagePasswordsUIController::FromWebContents(web_contents.get())
+             : nullptr;
+}
 #endif
 
 }  // namespace
@@ -109,7 +118,9 @@ ChromePasswordChangeService::ChromePasswordChangeService(
 }
 
 ChromePasswordChangeService::~ChromePasswordChangeService() {
+#if !BUILDFLAG(IS_ANDROID)
   CHECK(password_change_data_.empty());
+#endif  // !BUILDFLAG(IS_ANDROID)
 }
 
 bool ChromePasswordChangeService::IsPasswordChangeAvailable() const {
@@ -213,10 +224,9 @@ void ChromePasswordChangeService::OfferPasswordChangeUi(
         base::FeatureList::IsEnabled(
             password_change::features::kPasswordChangeWithGlic));
 
-  std::unique_ptr<PasswordChangeDelegate> delegate =
-      std::make_unique<PasswordChangeDelegateImpl>(
-          std::move(change_pwd_url), details.credentials,
-          tabs::TabInterface::GetFromContents(originator));
+  auto delegate = std::make_unique<PasswordChangeDelegateImpl>(
+      std::move(change_pwd_url), details.credentials,
+      tabs::TabInterface::GetFromContents(originator));
   delegate->AddObserver(this);
   password_change_data_.push_back(
       {std::move(delegate), originator->GetWeakPtr(), std::move(details)});
@@ -245,21 +255,22 @@ ChromePasswordChangeService::StartPasswordChangeFromCheckup(
 
 PasswordChangeDelegate* ChromePasswordChangeService::GetPasswordChangeDelegate(
     content::WebContents* web_contents) {
+#if !BUILDFLAG(IS_ANDROID)
   for (const auto& data : password_change_data_) {
     if (data.delegate->IsPasswordChangeOngoing(web_contents)) {
       return data.delegate.get();
     }
   }
+#endif  // !BUILDFLAG(IS_ANDROID)
   return nullptr;
 }
 
 void ChromePasswordChangeService::OnPasswordChangeStopped(
     PasswordChangeDelegate* delegate) {
+#if !BUILDFLAG(IS_ANDROID)
   delegate->RemoveObserver(this);
 
-  auto iter = std::ranges::find(
-      password_change_data_, delegate,
-      [](const PasswordChangeData& data) { return data.delegate.get(); });
+  auto iter = FindPasswordChangeData(delegate);
   CHECK(iter != password_change_data_.end());
 
   std::unique_ptr<PasswordChangeDelegate> deleted_delegate =
@@ -267,24 +278,36 @@ void ChromePasswordChangeService::OnPasswordChangeStopped(
   password_change_data_.erase(iter);
   base::SingleThreadTaskRunner::GetCurrentDefault()->DeleteSoon(
       FROM_HERE, std::move(deleted_delegate));
+#else
+  NOTREACHED();
+#endif  // BUILDFLAG(IS_ANDROID)
+}
+
+void ChromePasswordChangeService::OnPasswordChangeFinishedSuccessfully(
+    PasswordChangeDelegate* delegate) {
+#if !BUILDFLAG(IS_ANDROID)
+  auto iter = FindPasswordChangeData(delegate);
+  if (iter == password_change_data_.end()) {
+    return;
+  }
+
+  if (auto* controller = GetPasswordsUIController(iter->originator)) {
+    controller->OnPasswordChangeFinishedSuccessfully();
+  }
+#else
+  NOTREACHED();
+#endif  // BUILDFLAG(IS_ANDROID)
 }
 
 void ChromePasswordChangeService::OnLoginCheckFailedWithServerError(
     PasswordChangeDelegate* delegate) {
 #if !BUILDFLAG(IS_ANDROID)
-  auto iter = std::ranges::find(
-      password_change_data_, delegate,
-      [](const PasswordChangeData& data) { return data.delegate.get(); });
+  auto iter = FindPasswordChangeData(delegate);
   if (iter == password_change_data_.end()) {
     return;
   }
 
-  if (!iter->originator) {
-    return;
-  }
-
-  auto* controller =
-      ManagePasswordsUIController::FromWebContents(iter->originator.get());
+  auto* controller = GetPasswordsUIController(iter->originator);
   if (!controller) {
     return;
   }
@@ -298,12 +321,22 @@ void ChromePasswordChangeService::OnLoginCheckFailedWithServerError(
 #endif  // BUILDFLAG(IS_ANDROID)
 }
 
+#if !BUILDFLAG(IS_ANDROID)
+std::vector<ChromePasswordChangeService::PasswordChangeData>::iterator
+ChromePasswordChangeService::FindPasswordChangeData(
+    PasswordChangeDelegate* delegate) {
+  return std::ranges::find(
+      password_change_data_, delegate,
+      [](const PasswordChangeData& data) { return data.delegate.get(); });
+}
+#endif  // !BUILDFLAG(IS_ANDROID)
+
 void ChromePasswordChangeService::Shutdown() {
+#if !BUILDFLAG(IS_ANDROID)
   for (const auto& data : password_change_data_) {
     data.delegate->RemoveObserver(this);
   }
   password_change_data_.clear();
-#if !BUILDFLAG(IS_ANDROID)
   for (const auto& delegate : password_change_from_checkup_delegates_) {
     delegate->Stop(actor::ActorTask::StoppedReason::kShutdown);
   }

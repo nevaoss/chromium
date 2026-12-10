@@ -71,6 +71,19 @@
 #include "chrome/browser/ui/browser_commands.h"  // nogncheck
 #else
 #include "base/android/application_status_listener.h"
+#include "base/android/callback_android.h"  // IWYU pragma: keep (required by GlicHelper_jni.h)
+#include "base/android/jni_android.h"
+#include "base/callback_list.h"
+#include "base/timer/wall_clock_timer.h"
+#include "chrome/browser/glic/experimental_triggering/glic_background_opt_in_notifier_android.h"
+#include "chrome/browser/ui/android/tab_model/tab_model.h"
+#include "ui/android/window_android.h"
+#include "ui/base/base_window.h"
+#endif
+
+// Must come after all headers that specialize FromJniType() / ToJniType().
+#if BUILDFLAG(IS_ANDROID)
+#include "chrome/browser/glic/android/jni_headers/GlicHelper_jni.h"
 #endif
 
 namespace glic {
@@ -365,6 +378,16 @@ bool CanActOnWeb(GlicKeyedService& glic_service) {
          glic_service.actor_policy_checker().CanActOnWeb();
 }
 
+std::string_view ChromeErrorCodeForTeardownReason(
+    GlicExperimentalTriggeringManager::InstanceTeardownReason reason) {
+  switch (reason) {
+    case GlicExperimentalTriggeringManager::InstanceTeardownReason::kTabClosed:
+      return kErrorCodeGlicTabClosed;
+    case GlicExperimentalTriggeringManager::InstanceTeardownReason::
+        kInstanceDestroyed:
+      return kErrorCodeGlicDestroyedBeforeCompletion;
+  }
+}
 }  // namespace
 
 // Handles every request for one context id, and owns the session that those
@@ -377,19 +400,23 @@ bool CanActOnWeb(GlicKeyedService& glic_service) {
 // replies as stale (b/574916669).
 //
 // The handler is deleted only in these places:
-//  - OnRequest(): if a request reaches a handler with no live work, OnRequest()
-//    arms `cleanup_runner`, which deletes the handler when the request is done.
-//    A Process* method that starts async work which reports back through this
-//    handler must call `cleanup_runner.Release()` after that work has started.
-//    A Process* method must not arm `cleanup_runner` itself, unless it ends a
-//    live session on purpose (ProcessStopActuationRequest()).
+//  - OnRequest(): if a request reaches a handler with no live work, or returns
+//    a terminal TaskUpdate synchronously, OnRequest() arms `cleanup_runner`,
+//    which deletes the handler when the request is done. A Process* method that
+//    starts async work which reports back through this handler must call
+//    `cleanup_runner.Release()` after that work has started. A Process* method
+//    must not arm `cleanup_runner` itself, unless it ends a background opt-in
+//    wait on purpose (ProcessDeviceOptInRequest()).
 //  - HandleTerminalUpdate(): the handler sent a terminal task update
 //    (COMPLETE, STOPPED or FAILED). The server treats every terminal update as
 //    the end of the task and sends nothing more for it, so the handler stops
 //    the work it still owns (StopOwnedLiveWork()) and ends the session too.
-//  - SendDeviceOptInResult() and SendExecuteActionsResponse(): the async work
+//  - SendDeviceOptInResponse() and SendExecuteActionsResponse(): the async work
 //    that a request started has finished, and the handler has no other live
 //    work.
+//  - GlicExperimentalTriggeringCoordinator::RejectBeforeHandler(): the
+//    coordinator rejected a request before it reached the handler, with a
+//    terminal reply, so the handler's session ends too.
 class ExperimentalTriggeringUpdatesHandler
     : public mojom::ExperimentalTriggeringUpdatesHandler {
  public:
@@ -407,6 +434,7 @@ class ExperimentalTriggeringUpdatesHandler
         metric_reporter_(profile) {}
 
   ~ExperimentalTriggeringUpdatesHandler() override {
+    StopWaitingForBackgroundOptIn();
     // Covers destruction without a terminal update.
     RemovePendingTask();
     if (is_actuation_started_) {
@@ -422,6 +450,59 @@ class ExperimentalTriggeringUpdatesHandler
                           kDestroyedBeforeCompletion);
       }
     }
+  }
+
+  // Ends the session for a terminal TaskUpdate (`state`, FAILED or STOPPED)
+  // that the caller returns as the request's reply. Unlike
+  // HandleTerminalUpdate(), it does not send the update or post a cleanup: the
+  // caller does both.
+  void EndSessionForSyncReply(TaskUpdate::State state) {
+    DCHECK(state == TaskUpdate::State::kFailed ||
+           state == TaskUpdate::State::kStopped);
+    // A refused first request or a direct action execution started no
+    // actuation, so it records no outcome, like the destructor.
+    std::optional<GlicExperimentalTriggeringExecutionOutcome> outcome;
+    if (is_actuation_started_) {
+      outcome =
+          state == TaskUpdate::State::kStopped
+              ? GlicExperimentalTriggeringExecutionOutcome::kTerminalStopped
+              : GlicExperimentalTriggeringExecutionOutcome::kTerminalFailed;
+    }
+    // If the session already ended with an earlier terminal update, and its
+    // cleanup is still pending, this does nothing. In particular, it doesn't
+    // cancel the actor task after COMPLETE.
+    EndSession(state, outcome);
+  }
+
+  // Sets `result` and builds a FAILED reply with `error` and this handler's
+  // next sender sequence number.
+  ExperimentalTriggeringResponse Reject(
+      ScopedIncomingMessageResultLogger& result_logger,
+      GlicExperimentalTriggeringIncomingMessageResult result,
+      const std::string& error,
+      const TaskMetadata* request_metadata,
+      std::map<std::string, std::string> task_update_metadata = {}) {
+    result_logger.set_result(result);
+    return CreateResponseMessage(
+        context_id_, TaskUpdate::State::kFailed,
+        TaskUpdate::DataType::kErrorMessage, error, request_metadata,
+        sequence_generator_.GetNext(), std::move(task_update_metadata));
+  }
+
+  // Like Reject(), and also ends the session, for a request that the
+  // coordinator rejects before it reaches OnRequest(). The reply takes its
+  // sequence number before the session ends.
+  ExperimentalTriggeringResponse RejectAndEndSession(
+      ScopedIncomingMessageResultLogger& result_logger,
+      GlicExperimentalTriggeringIncomingMessageResult result,
+      const std::string& error,
+      const TaskMetadata* request_metadata,
+      std::map<std::string, std::string> task_update_metadata) {
+    ExperimentalTriggeringResponse response =
+        Reject(result_logger, result, error, request_metadata,
+               std::move(task_update_metadata));
+    EndSessionForSyncReply(TaskUpdate::State::kFailed);
+    return response;
   }
 
   void RemovePendingTask() {
@@ -460,9 +541,6 @@ class ExperimentalTriggeringUpdatesHandler
       ScopedIncomingMessageResultLogger result_logger,
       GlicExperimentalTriggeringUpdateCallback update_callback,
       tabs::TabInterface* prepared_tab) {
-    if (update_callback) {
-      update_callback_ = std::move(update_callback);
-    }
     // Decide here, once, whether this request may delete the handler: only if
     // the handler has no live work. This also covers every early return below.
     // See "Lifetime" above the class.
@@ -472,25 +550,62 @@ class ExperimentalTriggeringUpdatesHandler
     }
 
     if (!request.task_metadata.has_value()) {
-      result_logger.set_result(GlicExperimentalTriggeringIncomingMessageResult::
-                                   kMissingTaskMetadata);
-      if (cleanup_runner) {
-        terminal_update_sent_ = true;
-      }
-      return CreateResponseMessage(
-          context_id_, TaskUpdate::State::kFailed,
-          TaskUpdate::DataType::kErrorMessage,
-          "Received GlicExperimentalTriggering message with missing task "
-          "metadata.",
-          /*request_task_metadata=*/nullptr, sequence_generator_.GetNext());
+      return EndSessionIfTerminal(
+          Reject(result_logger,
+                 GlicExperimentalTriggeringIncomingMessageResult::
+                     kMissingTaskMetadata,
+                 "Received GlicExperimentalTriggering message with missing "
+                 "task metadata.",
+                 /*request_metadata=*/nullptr),
+          cleanup_runner);
     }
 
+    if (IsDuplicateStart(request)) {
+      // Drop it before it changes any state, so that the running task keeps
+      // its update callback and its last seen sequence number. A terminal
+      // reply here would end the running task for the server. The handler has
+      // live work, so `cleanup_runner` is not armed.
+      result_logger.set_result(
+          GlicExperimentalTriggeringIncomingMessageResult::kTaskAlreadyRunning);
+      return std::nullopt;
+    }
+
+    if (update_callback) {
+      update_callback_ = std::move(update_callback);
+    }
     if (request.task_metadata->sender_sequence_number.has_value()) {
       last_seen_sequence_number_ =
           *request.task_metadata->sender_sequence_number;
     }
+    return EndSessionIfTerminal(
+        DispatchRequest(request, prepared_tab, cleanup_runner,
+                        std::move(result_logger)),
+        cleanup_runner);
+  }
 
-    std::optional<ExperimentalTriggeringResponse> response = std::visit(
+  // If `response` is a terminal task update, the task is over for the server
+  // too. Stops any work this handler still owns and makes sure that the
+  // handler is torn down. Returns `response`.
+  std::optional<ExperimentalTriggeringResponse> EndSessionIfTerminal(
+      std::optional<ExperimentalTriggeringResponse> response,
+      base::ScopedClosureRunner& cleanup_runner) {
+    if (response.has_value() && response->task_update.has_value() &&
+        response->task_update->IsTerminal()) {
+      EndSessionForSyncReply(response->task_update->state);
+      if (!cleanup_runner) {
+        cleanup_runner = CreateCleanupRunner();
+      }
+    }
+    return response;
+  }
+
+  // Passes `request` to the Process* method for its payload.
+  std::optional<ExperimentalTriggeringResponse> DispatchRequest(
+      const ExperimentalTriggeringRequest& request,
+      tabs::TabInterface* prepared_tab,
+      base::ScopedClosureRunner& cleanup_runner,
+      ScopedIncomingMessageResultLogger result_logger) {
+    return std::visit(
         absl::Overload{
             [&](const TaskMetadataUpdated&)
                 -> std::optional<ExperimentalTriggeringResponse> {
@@ -541,40 +656,24 @@ class ExperimentalTriggeringUpdatesHandler
             },
             [&](const RequestPayloadNotSet&)
                 -> std::optional<ExperimentalTriggeringResponse> {
-              result_logger.set_result(
-                  GlicExperimentalTriggeringIncomingMessageResult::
-                      kNoActionableRequest);
-              return CreateResponseMessage(
-                  context_id_, TaskUpdate::State::kFailed,
-                  TaskUpdate::DataType::kErrorMessage,
-                  "Received GlicExperimentalTriggering message with no "
-                  "actionable request.",
-                  &*request.task_metadata, sequence_generator_.GetNext());
+              return Reject(result_logger,
+                            GlicExperimentalTriggeringIncomingMessageResult::
+                                kNoActionableRequest,
+                            "Received GlicExperimentalTriggering message "
+                            "with no actionable request.",
+                            &*request.task_metadata);
             },
             [&](const std::monostate&)
                 -> std::optional<ExperimentalTriggeringResponse> {
-              result_logger.set_result(
-                  GlicExperimentalTriggeringIncomingMessageResult::
-                      kUnexpectedRequestPayload);
-              return CreateResponseMessage(
-                  context_id_, TaskUpdate::State::kFailed,
-                  TaskUpdate::DataType::kErrorMessage,
-                  "Received GlicExperimentalTriggering message with no "
-                  "actionable request.",
-                  &*request.task_metadata, sequence_generator_.GetNext());
+              return Reject(result_logger,
+                            GlicExperimentalTriggeringIncomingMessageResult::
+                                kUnexpectedRequestPayload,
+                            "Received GlicExperimentalTriggering message "
+                            "with no actionable request.",
+                            &*request.task_metadata);
             },
         },
         request.payload);
-
-    // If `cleanup_runner` is still armed, tearing down this handler on scope
-    // exit must not emit a duplicate best-effort `kFailed` update when a
-    // terminal `TaskUpdate` is already being returned synchronously.
-    if (cleanup_runner && response.has_value() &&
-        response->task_update.has_value() &&
-        response->task_update->IsTerminal()) {
-      terminal_update_sent_ = true;
-    }
-    return response;
   }
 
   void OnUpdate(mojom::ExperimentalTriggeringUpdatePtr update,
@@ -627,6 +726,9 @@ class ExperimentalTriggeringUpdatesHandler
                                   std::move(update->data), std::move(metadata));
             break;
           case mojom::ExperimentalTriggeringUpdateType::kPaused:
+            // The turn handed control back without a pending setup to wait
+            // for. A live actor task keeps the foreground service on its own.
+            RemovePendingTask();
             SendTaskUpdateMessage(TaskUpdate::State::kPaused, std::nullopt,
                                   std::move(update->data), std::move(metadata));
             break;
@@ -650,6 +752,9 @@ class ExperimentalTriggeringUpdatesHandler
                 std::move(update->data), std::move(metadata));
             break;
           case mojom::ExperimentalTriggeringUpdateType::kYieldToUser:
+            // Same as kPaused: the turn may yield (e.g. a clarifying question)
+            // before any actor task starts, and pending entries never expire.
+            RemovePendingTask();
             SendTaskUpdateMessage(TaskUpdate::State::kYield, std::nullopt,
                                   std::move(update->data), std::move(metadata));
             break;
@@ -670,9 +775,11 @@ class ExperimentalTriggeringUpdatesHandler
  private:
   // Whether this handler has work that still reports back through it: a Glic
   // instance driving an actuation, an in-flight direct action execution, an
-  // open device opt-in dialog, or a Glic invocation that has not finished. A
-  // request never deletes a handler that has live work, except
-  // StopActuationRequest.
+  // open device opt-in dialog, a deferred background device opt-in wait, or a
+  // Glic invocation that has not finished. A request deletes a handler that
+  // has live work only if it returns a terminal TaskUpdate (then OnRequest()
+  // stops the work and ends the session) or ends a background opt-in wait
+  // (ProcessDeviceOptInRequest()).
   //
   // A yielded turn still counts: `instance_` stays set while the task waits
   // for a continuation, so that the continuation keeps its sequence numbers.
@@ -680,7 +787,32 @@ class ExperimentalTriggeringUpdatesHandler
   // now". A terminal update ends the session (see HandleTerminalUpdate()).
   bool HasLiveWork() const {
     return instance_ || actions_runner_ || awaiting_opt_in_ ||
-           !pending_invoke_ids_.empty();
+           IsWaitingForBackgroundOptIn() || !pending_invoke_ids_.empty();
+  }
+
+  bool IsWaitingForBackgroundOptIn() const {
+#if BUILDFLAG(IS_ANDROID)
+    return static_cast<bool>(opt_in_subscription_);
+#else
+    return false;
+#endif
+  }
+
+  // Returns true if `request` would start work while this handler already has
+  // some. The server sends one start request per task, and each task has its
+  // own context id, so such a request is a duplicate. A Continue is valid while
+  // a Glic instance exists (after a YIELD), so only a running action execution
+  // makes it a duplicate. An invocation that has not produced an instance yet
+  // is in `pending_invoke_ids_`.
+  bool IsDuplicateStart(const ExperimentalTriggeringRequest& request) const {
+    if (std::holds_alternative<ContinueActuationRequest>(request.payload)) {
+      return !!actions_runner_;
+    }
+    if (std::holds_alternative<TriggerActuationRequest>(request.payload) ||
+        std::holds_alternative<ExecuteActionsRequest>(request.payload)) {
+      return actions_runner_ || instance_ || !pending_invoke_ids_.empty();
+    }
+    return false;
   }
 
   // Returns a runner that tears this handler down when it goes out of scope.
@@ -728,6 +860,7 @@ class ExperimentalTriggeringUpdatesHandler
   }
   void SubscribeForTriggeringUpdates(base::WeakPtr<GlicInstance> instance) {
     instance_ = std::move(instance);
+    BindInstanceSessionState();
     if (!instance_ || receiver_.is_bound()) {
       return;
     }
@@ -801,6 +934,30 @@ class ExperimentalTriggeringUpdatesHandler
     return metadata;
   }
 
+  // Ends the session once, for a terminal update in `state`: marks the
+  // terminal update as sent, so that no other one is sent, records `outcome`
+  // if set, and stops the work that this handler owns. Returns false if the
+  // session already ended.
+  bool EndSession(
+      TaskUpdate::State state,
+      std::optional<GlicExperimentalTriggeringExecutionOutcome> outcome) {
+    if (terminal_update_sent_) {
+      return false;
+    }
+    terminal_update_sent_ = true;
+    CancelReconnectGrace();
+    ReleaseActiveSession();
+    if (outcome.has_value()) {
+      RecordOutcome(*outcome);
+    }
+    // After COMPLETE the web client stops its actor task itself, with the
+    // completion reason. Cancelling it here could record a successful task as
+    // stopped by the user.
+    StopOwnedLiveWork(/*cancel_actor_task=*/state !=
+                      TaskUpdate::State::kComplete);
+    return true;
+  }
+
   // Sends the terminal update for the current turn, then ends the session.
   // COMPLETE, STOPPED and FAILED are terminal: after one, the task is over for
   // the server too, and nothing more arrives for it. So Chrome must not keep
@@ -811,23 +968,16 @@ class ExperimentalTriggeringUpdatesHandler
                             std::optional<std::string> data = std::nullopt,
                             std::map<std::string, std::string> metadata = {}) {
     DCHECK(TaskUpdate::IsTerminalState(state));
-    if (terminal_update_sent_) {
+    const base::TimeTicks end_time = base::TimeTicks::Now();
+    if (!EndSession(state, outcome)) {
       return;
     }
-    CancelReconnectGrace();
-    terminal_update_sent_ = true;
-    RecordOutcome(outcome);
     if (outcome == GlicExperimentalTriggeringExecutionOutcome::kSuccess &&
         is_actuation_started_) {
       metric_reporter_.RecordLongTimes(
           "ExperimentalTriggering.Latency.ToTerminalCompletion",
-          base::TimeTicks::Now() - task_start_time_);
+          end_time - task_start_time_);
     }
-    // After COMPLETE the web client stops its actor task itself, with the
-    // completion reason. Cancelling it here could record a successful task as
-    // stopped by the user.
-    StopOwnedLiveWork(/*cancel_actor_task=*/state !=
-                      TaskUpdate::State::kComplete);
     CleanupAsync();
     // Send last: the update callback may end this session synchronously.
     SendTaskUpdateMessage(state, data_type, std::move(data),
@@ -839,6 +989,7 @@ class ExperimentalTriggeringUpdatesHandler
   // that was created after its trigger. Cancelling the actor task also ends an
   // invocation that waits for it. Must only be called once the task is over.
   void StopOwnedLiveWork(bool cancel_actor_task) {
+    StopWaitingForBackgroundOptIn();
     // The task is over, so it is no longer pending. Don't wait for the posted
     // cleanup, which is skipped if the coordinator goes away first.
     actuating_subscription_ = {};
@@ -962,11 +1113,14 @@ class ExperimentalTriggeringUpdatesHandler
     return true;
   }
 
+  // `is_reconnect` is set when re-delivering the current turn to a reloaded
+  // guest (OnClientRebound()); such an invocation never starts a new actor
+  // task.
   void StartInvocation(GlicKeyedService* glic_service,
                        GlicInvokeOptions options,
                        tabs::TabInterface* prepared_tab,
                        bool is_continuation,
-                       bool observe_actor_task_creation) {
+                       bool is_reconnect) {
     options.on_panel_opened =
         base::BindOnce(&ExperimentalTriggeringUpdatesHandler::OnPanelOpened,
                        weak_ptr_factory_.GetWeakPtr());
@@ -984,6 +1138,16 @@ class ExperimentalTriggeringUpdatesHandler
                        weak_ptr_factory_.GetWeakPtr(), invoke_id));
 
     GlicInvokeWithAutoSubmitOptions auto_submit_options;
+    // Only the initial trigger opens the panel. If the user closed it since
+    // (the active session keeps the instance alive, see
+    // GlicInstanceImpl::MaybeRemoveBlankInstanceOnClose()), a continuation or
+    // a re-delivery to a reloaded guest keeps running in the background rather
+    // than reopening it; the invocation then binds the target tab silently via
+    // SetupHiddenPanelTask instead of ShowInstanceTask.
+    if ((is_continuation || is_reconnect) && instance_ &&
+        !instance_->IsShowing()) {
+      auto_submit_options.show_panel = false;
+    }
 #if BUILDFLAG(IS_ANDROID)
     // TODO(b/568925496): Follow up to remove platform ifdefs across
     // experimental triggering.
@@ -1000,10 +1164,28 @@ class ExperimentalTriggeringUpdatesHandler
     auto instance = glic_service->InvokeWithAutoSubmit(
         passkey_, std::move(options), std::move(auto_submit_options));
     if (weak_this) {
+#if BUILDFLAG(IS_ANDROID)
+      const bool has_invoked_instance = static_cast<bool>(instance);
+#endif
       if (instance || !weak_this->instance_) {
         weak_this->instance_ = std::move(instance);
       }
-      if (observe_actor_task_creation) {
+      weak_this->BindInstanceSessionState();
+      bool should_observe_task_creation = !is_continuation && !is_reconnect;
+#if BUILDFLAG(IS_ANDROID)
+      if (!is_reconnect && is_continuation && is_chrome_in_background &&
+          !weak_this->terminal_update_sent_ && weak_this->coordinator_ &&
+          has_invoked_instance && weak_this->instance_ &&
+          !weak_this->instance_->IsActuating()) {
+        if (actor::ActorKeyedService* actor_service =
+                actor::ActorKeyedService::Get(
+                    weak_this->coordinator_->profile_)) {
+          actor_service->AddPendingTaskWithoutBackgroundSetup(context_id_);
+          should_observe_task_creation = true;
+        }
+      }
+#endif
+      if (should_observe_task_creation) {
         weak_this->ObserveActorTaskCreation();
       }
     }
@@ -1058,11 +1240,70 @@ class ExperimentalTriggeringUpdatesHandler
     options.target.conversation = instance_->id();
     options.supersede_if_in_progress = true;
     StartInvocation(glic_service, std::move(options), prepared_tab,
-                    is_continuation,
-                    /*observe_actor_task_creation=*/false);
+                    is_continuation, /*is_reconnect=*/true);
   }
 
   void OnReconnectGraceTimeout() { FailClientDisconnected(); }
+
+  void BindInstanceSessionState() {
+    if (!instance_ || is_cleaning_up_) {
+      ReleaseInstanceSessionState();
+      return;
+    }
+    auto* manager = instance_->GetExperimentalTriggeringManager();
+    if (!manager) {
+      ReleaseInstanceSessionState();
+      return;
+    }
+    if (observed_session_instance_.get() != instance_.get()) {
+      active_session_registration_.RunAndReset();
+      instance_destroyed_subscription_ =
+          manager->AddInstanceWillBeDestroyedCallback(base::BindRepeating(
+              &ExperimentalTriggeringUpdatesHandler::OnInstanceWillBeDestroyed,
+              weak_ptr_factory_.GetWeakPtr()));
+      observed_session_instance_ = instance_;
+    }
+    if (is_actuation_started_ && !terminal_update_sent_ &&
+        !active_session_registration_) {
+      active_session_registration_ = manager->RegisterActiveActuationSession();
+    }
+  }
+
+  void ReleaseActiveSession() { active_session_registration_.RunAndReset(); }
+
+  void ReleaseInstanceSessionState() {
+    active_session_registration_.RunAndReset();
+    instance_destroyed_subscription_ = {};
+    observed_session_instance_ = nullptr;
+  }
+
+  void OnInstanceWillBeDestroyed(
+      GlicExperimentalTriggeringManager::InstanceTeardownReason reason) {
+    if (!is_actuation_started_ || terminal_update_sent_ || is_cleaning_up_) {
+      ReleaseInstanceSessionState();
+      return;
+    }
+    CancelReconnectGrace();
+    receiver_.reset();
+    ReleaseInstanceSessionState();
+
+    std::string message;
+    switch (reason) {
+      case GlicExperimentalTriggeringManager::InstanceTeardownReason::
+          kTabClosed:
+        message = "Target tab closed before completion.";
+        break;
+      case GlicExperimentalTriggeringManager::InstanceTeardownReason::
+          kInstanceDestroyed:
+        message = "Glic instance destroyed before completion.";
+        break;
+    }
+    HandleTerminalUpdate(
+        TaskUpdate::State::kFailed, TaskUpdate::DataType::kErrorMessage,
+        GlicExperimentalTriggeringExecutionOutcome::kDestroyedBeforeCompletion,
+        std::move(message),
+        BuildChromeErrorMetadata(ChromeErrorCodeForTeardownReason(reason)));
+  }
 
   void FailClientDisconnected() {
     CancelReconnectGrace();
@@ -1092,6 +1333,7 @@ class ExperimentalTriggeringUpdatesHandler
     }
     is_cleaning_up_ = true;
     CancelReconnectGrace();
+    ReleaseInstanceSessionState();
     receiver_.reset();
     if (coordinator_) {
       // Only erase this handler. If it is already gone, for example because
@@ -1170,21 +1412,6 @@ class ExperimentalTriggeringUpdatesHandler
           BuildUnavailableTriggeringMetadata(glic_service->enabling()));
     }
 
-    // Mirrors the guard in ProcessExecuteActionsRequest. Handlers are shared
-    // per context id, and completing a direct action execution tears the
-    // handler down, so starting an actuation session on top of one would drop
-    // every subsequent update for that session.
-    if (actions_runner_) {
-      result_logger.set_result(
-          GlicExperimentalTriggeringIncomingMessageResult::kTaskAlreadyRunning);
-      return CreateResponseMessage(
-          context_id_, TaskUpdate::State::kFailed,
-          TaskUpdate::DataType::kErrorMessage,
-          "Direct action execution is already in progress for this context.",
-          request.task_metadata.has_value() ? &*request.task_metadata : nullptr,
-          sequence_generator_.GetNext());
-    }
-
     const bool is_continuation =
         std::holds_alternative<ContinueActuationRequest>(request.payload);
     BrowserWindowInterface* browser_window = nullptr;
@@ -1221,14 +1448,12 @@ class ExperimentalTriggeringUpdatesHandler
 
     GlicInvokeOptions options =
         CreateInvokeOptions(request, browser_window, prepared_tab);
-    if (!is_continuation && pending_invoke_ids_.empty()) {
-      panel_opened_ = false;
-      client_connected_ = false;
-      time_to_panel_open_.reset();
-      time_to_client_connected_.reset();
-      time_to_first_response_.reset();
-      task_start_time_ = base::TimeTicks::Now();
-    } else if (task_start_time_.is_null()) {
+    StopWaitingForBackgroundOptIn();
+    // A handler serves one task: a second Trigger is dropped as a duplicate
+    // start (IsDuplicateStart()), and a terminal update ends the session. So
+    // the task milestones never need a reset, and a Continue keeps the start
+    // time of its task.
+    if (task_start_time_.is_null()) {
       task_start_time_ = base::TimeTicks::Now();
     }
     CancelReconnectGrace();
@@ -1253,8 +1478,7 @@ class ExperimentalTriggeringUpdatesHandler
     std::ignore = cleanup_runner.Release();
 
     StartInvocation(glic_service, std::move(options), prepared_tab,
-                    is_continuation,
-                    /*observe_actor_task_creation=*/!is_continuation);
+                    is_continuation, /*is_reconnect=*/false);
 
     result_logger.set_result(
         GlicExperimentalTriggeringIncomingMessageResult::kSuccess);
@@ -1498,32 +1722,22 @@ class ExperimentalTriggeringUpdatesHandler
       const TaskMetadata* request_metadata,
       base::ScopedClosureRunner& cleanup_runner,
       ScopedIncomingMessageResultLogger result_logger) {
-    // Stopping ends the session, so this tears the handler down even when it
-    // has live work and OnRequest() left `cleanup_runner` unarmed.
-    if (!cleanup_runner) {
-      cleanup_runner = CreateCleanupRunner();
-    }
     CancelReconnectGrace();
+    ReleaseInstanceSessionState();
 
+    // This only picks the reply. Both replies are terminal, so OnRequest()
+    // then stops the work that this handler owns (EndSessionForSyncReply()).
+    // That cancels the actor task only if it was created after this handler's
+    // trigger, so a Stop can't cancel another caller's task on a shared Glic
+    // instance.
     std::optional<ExperimentalTriggeringResponse> response;
-    if (actions_runner_) {
-      actions_timeout_timer_.Stop();
-      actions_runner_.reset();
-      result_logger.set_result(
-          GlicExperimentalTriggeringIncomingMessageResult::kSuccess);
-      response = CreateResponseMessage(context_id_, TaskUpdate::State::kStopped,
-                                       std::nullopt, "", request_metadata,
-                                       sequence_generator_.GetNext());
-    } else if (!instance_) {
-      result_logger.set_result(
-          GlicExperimentalTriggeringIncomingMessageResult::kNoInstance);
-      response = CreateResponseMessage(
-          context_id_, TaskUpdate::State::kFailed,
-          TaskUpdate::DataType::kErrorMessage,
-          "Failed to stop task due to missing glic instance.", request_metadata,
-          sequence_generator_.GetNext(), WithActuationDiagnosticMetadata({}));
+    if (!actions_runner_ && !instance_) {
+      response =
+          Reject(result_logger,
+                 GlicExperimentalTriggeringIncomingMessageResult::kNoInstance,
+                 "Failed to stop task due to missing glic instance.",
+                 request_metadata, WithActuationDiagnosticMetadata({}));
     } else {
-      instance_->GetActorTaskManager()->CancelTask();
       result_logger.set_result(
           GlicExperimentalTriggeringIncomingMessageResult::kSuccess);
       response = CreateResponseMessage(context_id_, TaskUpdate::State::kStopped,
@@ -1593,16 +1807,6 @@ class ExperimentalTriggeringUpdatesHandler
           "User is not opted in to experimental triggering.", task_metadata,
           sequence_generator_.GetNext(),
           BuildUnavailableTriggeringMetadata(glic_service->enabling()));
-    }
-
-    if (actions_runner_ || instance_) {
-      result_logger.set_result(
-          GlicExperimentalTriggeringIncomingMessageResult::kTaskAlreadyRunning);
-      return CreateResponseMessage(
-          context_id_, TaskUpdate::State::kFailed,
-          TaskUpdate::DataType::kErrorMessage,
-          "Another task is already executing for this context.", task_metadata,
-          sequence_generator_.GetNext());
     }
 
     if (!actor::ValidateActionsAreScriptTools(request.actions)) {
@@ -1697,6 +1901,7 @@ class ExperimentalTriggeringUpdatesHandler
       base::ScopedClosureRunner& cleanup_runner,
       ScopedIncomingMessageResultLogger result_logger) {
     if (!coordinator_) {
+      StopWaitingForBackgroundOptInAndMaybeArmCleanup(cleanup_runner);
       result_logger.set_result(GlicExperimentalTriggeringIncomingMessageResult::
                                    kCoordinatorUnavailable);
       return CreateDeviceOptInResponse(context_id_, DeviceOptInResult::kFailed,
@@ -1704,8 +1909,61 @@ class ExperimentalTriggeringUpdatesHandler
                                        sequence_generator_.GetNext());
     }
 
+    GlicKeyedService* glic_service =
+        GlicKeyedServiceFactory::GetGlicKeyedService(coordinator_->profile_,
+                                                     /*create=*/false);
+    if (!glic_service) {
+      StopWaitingForBackgroundOptInAndMaybeArmCleanup(cleanup_runner);
+      result_logger.set_result(GlicExperimentalTriggeringIncomingMessageResult::
+                                   kGlicServiceUnavailable);
+      return CreateDeviceOptInResponse(context_id_, DeviceOptInResult::kFailed,
+                                       task_metadata,
+                                       sequence_generator_.GetNext());
+    }
+
 #if BUILDFLAG(IS_ANDROID)
-    if (coordinator_->IsChromeInBackground()) {
+    if (!CanShowDeviceOptInUi()) {
+      if (!base::FeatureList::IsEnabled(
+              features::
+                  kGlicExperimentalTriggeringBackgroundOptInNotification)) {
+        StopWaitingForBackgroundOptInAndMaybeArmCleanup(cleanup_runner);
+        result_logger.set_result(
+            GlicExperimentalTriggeringIncomingMessageResult::
+                kAndroidOptInUnsupported);
+        return CreateDeviceOptInResponse(
+            context_id_, DeviceOptInResult::kFailed, task_metadata,
+            sequence_generator_.GetNext());
+      }
+      if (awaiting_opt_in_) {
+        // The dialog is already showing; its result answers this request too.
+        result_logger.set_result(
+            GlicExperimentalTriggeringIncomingMessageResult::
+                kOptInDialogAlreadyShowing);
+        return std::nullopt;
+      }
+      if (glic_service->enabling().GetRequiredExperimentalOptIn() ==
+          RequiredExperimentalOptIn::kNotNeeded) {
+        StopWaitingForBackgroundOptInAndMaybeArmCleanup(cleanup_runner);
+        result_logger.set_result(
+            GlicExperimentalTriggeringIncomingMessageResult::kSuccess);
+        return CreateDeviceOptInResponse(
+            context_id_, DeviceOptInResult::kAccepted, task_metadata,
+            sequence_generator_.GetNext());
+      }
+      if (IsWaitingForBackgroundOptIn()) {
+        result_logger.set_result(
+            GlicExperimentalTriggeringIncomingMessageResult::
+                kDeferredForBackgroundOptIn);
+        return std::nullopt;
+      }
+      if (DeferDeviceOptInUntilForeground()) {
+        std::ignore = cleanup_runner.Release();
+        result_logger.set_result(
+            GlicExperimentalTriggeringIncomingMessageResult::
+                kDeferredForBackgroundOptIn);
+        return std::nullopt;
+      }
+      StopWaitingForBackgroundOptInAndMaybeArmCleanup(cleanup_runner);
       result_logger.set_result(GlicExperimentalTriggeringIncomingMessageResult::
                                    kAndroidOptInUnsupported);
       // Chrome isn't in the foreground, so the opt-in UI can't be shown.
@@ -1714,31 +1972,17 @@ class ExperimentalTriggeringUpdatesHandler
                                        task_metadata,
                                        sequence_generator_.GetNext());
     }
+    StopWaitingForBackgroundOptInAndMaybeArmCleanup(cleanup_runner);
 #endif
 
-    GlicKeyedService* glic_service =
-        GlicKeyedServiceFactory::GetGlicKeyedService(coordinator_->profile_,
-                                                     /*create=*/false);
-    if (!glic_service) {
+    if (awaiting_opt_in_) {
+      // The dialog is already showing; its result answers this request too.
       result_logger.set_result(GlicExperimentalTriggeringIncomingMessageResult::
-                                   kGlicServiceUnavailable);
-      return CreateDeviceOptInResponse(context_id_, DeviceOptInResult::kFailed,
-                                       task_metadata,
-                                       sequence_generator_.GetNext());
+                                   kOptInDialogAlreadyShowing);
+      return std::nullopt;
     }
 
-    content::WebContents* web_contents = nullptr;
-    if (base::FeatureList::IsEnabled(
-            features::kGlicExperimentalTriggeringOptInTabFocus)) {
-      web_contents =
-          glic_service->opt_in_controller().GetOrCreateSuitableWebContents();
-    }
-    if (!web_contents) {
-      if (tabs::TabInterface* active_tab = coordinator_->GetActiveTab()) {
-        web_contents = active_tab->GetContents();
-      }
-    }
-
+    content::WebContents* web_contents = FindOrCreateOptInWebContents();
     if (!web_contents) {
       DLOG(ERROR) << "No target web contents found or created for "
                      "GlicExperimentalTriggering";
@@ -1767,6 +2011,122 @@ class ExperimentalTriggeringUpdatesHandler
     return std::nullopt;
   }
 
+  content::WebContents* FindOrCreateOptInWebContents() {
+    if (!coordinator_) {
+      return nullptr;
+    }
+    GlicKeyedService* glic_service =
+        GlicKeyedServiceFactory::GetGlicKeyedService(coordinator_->profile_,
+                                                     /*create=*/false);
+    if (!glic_service) {
+      return nullptr;
+    }
+    content::WebContents* web_contents = nullptr;
+    if (base::FeatureList::IsEnabled(
+            features::kGlicExperimentalTriggeringOptInTabFocus)) {
+      web_contents =
+          glic_service->opt_in_controller().GetOrCreateSuitableWebContents();
+    }
+    if (!web_contents) {
+      if (tabs::TabInterface* active_tab = coordinator_->GetActiveTab()) {
+        web_contents = active_tab->GetContents();
+      }
+    }
+    return web_contents;
+  }
+
+#if BUILDFLAG(IS_ANDROID)
+  bool CanShowDeviceOptInUi() const {
+    return coordinator_ && !coordinator_->IsChromeInBackground();
+  }
+
+  bool DeferDeviceOptInUntilForeground() {
+    opt_in_subscription_ =
+        BackgroundOptInNotifier::Get().Subscribe(base::BindRepeating(
+            &ExperimentalTriggeringUpdatesHandler::OnBackgroundOptInEvent,
+            weak_ptr_factory_.GetWeakPtr()));
+    if (!opt_in_subscription_) {
+      return false;
+    }
+
+    opt_in_foreground_timeout_timer_.Start(
+        FROM_HERE,
+        base::Time::Now() +
+            features::kGlicExperimentalTriggeringBackgroundOptInTimeout.Get(),
+        base::BindOnce(
+            &ExperimentalTriggeringUpdatesHandler::FailBackgroundOptIn,
+            weak_ptr_factory_.GetWeakPtr()));
+    return true;
+  }
+
+  void OnBackgroundOptInEvent(BackgroundOptInNotifier::Event event) {
+    switch (event) {
+      case BackgroundOptInNotifier::Event::kForegrounded:
+        TryShowDeferredOptInDialog();
+        return;
+      case BackgroundOptInNotifier::Event::kCancelled:
+        FailBackgroundOptIn();
+        return;
+    }
+  }
+
+  void TryShowDeferredOptInDialog() {
+    if (!IsWaitingForBackgroundOptIn() || !CanShowDeviceOptInUi()) {
+      return;
+    }
+    GlicKeyedService* glic_service =
+        GlicKeyedServiceFactory::GetGlicKeyedService(coordinator_->profile_,
+                                                     /*create=*/false);
+    if (!glic_service) {
+      FailBackgroundOptIn();
+      return;
+    }
+    if (glic_service->enabling().GetRequiredExperimentalOptIn() ==
+        RequiredExperimentalOptIn::kNotNeeded) {
+      StopWaitingForBackgroundOptIn();
+      SendDeviceOptInResponse(DeviceOptInResult::kAccepted);
+      return;
+    }
+    content::WebContents* web_contents = FindOrCreateOptInWebContents();
+    if (!web_contents) {
+      FailBackgroundOptIn();
+      return;
+    }
+
+    StopWaitingForBackgroundOptIn();
+    awaiting_opt_in_ = true;
+    glic_service->opt_in_controller().ShowDialog(
+        web_contents,
+        base::BindOnce(
+            &ExperimentalTriggeringUpdatesHandler::SendDeviceOptInResult,
+            weak_ptr_factory_.GetWeakPtr()));
+  }
+
+  void FailBackgroundOptIn() {
+    if (!IsWaitingForBackgroundOptIn()) {
+      return;
+    }
+    StopWaitingForBackgroundOptIn();
+    SendDeviceOptInResponse(DeviceOptInResult::kFailed);
+  }
+#endif  // BUILDFLAG(IS_ANDROID)
+
+  void StopWaitingForBackgroundOptInAndMaybeArmCleanup(
+      base::ScopedClosureRunner& cleanup_runner) {
+    const bool was_waiting = IsWaitingForBackgroundOptIn();
+    StopWaitingForBackgroundOptIn();
+    if (was_waiting && !HasLiveWork() && !cleanup_runner) {
+      cleanup_runner = CreateCleanupRunner();
+    }
+  }
+
+  void StopWaitingForBackgroundOptIn() {
+#if BUILDFLAG(IS_ANDROID)
+    opt_in_foreground_timeout_timer_.Stop();
+    opt_in_subscription_ = {};
+#endif
+  }
+
   void SendTaskUpdateMessage(
       TaskUpdate::State state,
       std::optional<TaskUpdate::DataType> data_type = std::nullopt,
@@ -1793,12 +2153,16 @@ class ExperimentalTriggeringUpdatesHandler
       return;
     }
     awaiting_opt_in_ = false;
+    SendDeviceOptInResponse(accepted ? DeviceOptInResult::kAccepted
+                                     : DeviceOptInResult::kDeclined);
+  }
+
+  void SendDeviceOptInResponse(DeviceOptInResult result) {
     if (update_callback_) {
       ExperimentalTriggeringResponse response =
           CreateBaseResponse(context_id_, sequence_generator_.GetNext(),
                              last_seen_sequence_number_, instance_.get());
-      response.device_opt_in_result = accepted ? DeviceOptInResult::kAccepted
-                                               : DeviceOptInResult::kDeclined;
+      response.device_opt_in_result = result;
       update_callback_.Run(std::move(response));
     }
     // A session that shares this context id still needs the handler.
@@ -1877,10 +2241,9 @@ class ExperimentalTriggeringUpdatesHandler
       response.execute_actions_response = std::move(exec_response);
       update_callback_.Run(std::move(response));
     }
-    // The guards in ProcessExecuteActionsRequest and
-    // ProcessTriggerOrContinueActuationRequest should keep these two flows from
-    // overlapping, but if they ever did, tearing the handler down here would
-    // silently disconnect the actuation session.
+    // IsDuplicateStart() should keep these two flows from overlapping, but if
+    // they ever did, tearing the handler down here would silently disconnect
+    // the actuation session.
     if (coordinator_ && !instance_) {
       coordinator_->OnUpdatesHandlerCleanup(context_id_);
     }
@@ -1928,8 +2291,15 @@ class ExperimentalTriggeringUpdatesHandler
   std::optional<base::WeakPtr<tabs::TabInterface>> last_prepared_tab_;
   base::OneShotTimer reconnect_grace_timer_;
   base::CallbackListSubscription client_bound_subscription_;
+  base::WeakPtr<GlicInstance> observed_session_instance_;
+  base::CallbackListSubscription instance_destroyed_subscription_;
+  base::ScopedClosureRunner active_session_registration_;
   // Whether a device opt-in dialog is open and its result not yet sent.
   bool awaiting_opt_in_ = false;
+#if BUILDFLAG(IS_ANDROID)
+  base::CallbackListSubscription opt_in_subscription_;
+  base::WallClockTimer opt_in_foreground_timeout_timer_;
+#endif
   // Ids of invocations started by this handler that have neither succeeded nor
   // failed yet.
   base::flat_set<int> pending_invoke_ids_;
@@ -2005,7 +2375,25 @@ tabs::TabInterface* GlicExperimentalTriggeringCoordinator::GetActiveTab()
 
 bool GlicExperimentalTriggeringCoordinator::IsChromeInBackground() const {
 #if BUILDFLAG(IS_ANDROID)
-  return !base::android::ApplicationStatusListener::HasVisibleActivities();
+  if (!base::android::ApplicationStatusListener::HasVisibleActivities()) {
+    return true;
+  }
+  BrowserWindowInterface* browser = GetBrowserWindow();
+  if (!browser || !browser->GetWindow()) {
+    return true;
+  }
+  TabListInterface* tab_list = TabListInterface::From(browser);
+  if (!tab_list) {
+    return true;
+  }
+  auto* tab_model = static_cast<TabModel*>(tab_list);
+  if (!tab_model->IsActiveModel() ||
+      (tab_model->IsSessionRestoreInProgress() && !tab_model->GetActiveTab())) {
+    return true;
+  }
+  JNIEnv* env = base::android::AttachCurrentThread();
+  return !Java_GlicHelper_isWindowVisible(
+      env, browser->GetWindow()->GetNativeWindow());
 #else
   return false;
 #endif
@@ -2036,11 +2424,11 @@ void GlicExperimentalTriggeringCoordinator::OnProtoMessage(
             GlicEnabling::kExperimentalTriggeringProtocolVersion) {
       metadata = BuildUnavailableTriggeringMetadata(glic_service->enabling());
     }
-    RejectProtoMessage(context_id, proto, result_logger,
-                       GlicExperimentalTriggeringIncomingMessageResult::
-                           kVersionMismatchOrUnavailable,
-                       "Rejected: version mismatch or unavailable.",
-                       std::move(response_callback), std::move(metadata));
+    RejectBeforeHandler(context_id, proto, result_logger,
+                        GlicExperimentalTriggeringIncomingMessageResult::
+                            kVersionMismatchOrUnavailable,
+                        "Rejected: version mismatch or unavailable.",
+                        std::move(response_callback), std::move(metadata));
     return;
   }
 
@@ -2050,7 +2438,7 @@ void GlicExperimentalTriggeringCoordinator::OnProtoMessage(
           components_sharing_message::GlicExperimentalTriggering::
               ExperimentalTriggeringRequest::PAYLOAD_NOT_SET;
   if (!has_valid_request && !proto.has_task_metadata_updated()) {
-    RejectProtoMessage(
+    RejectBeforeHandler(
         context_id, proto, result_logger,
         GlicExperimentalTriggeringIncomingMessageResult::kMissingPayload,
         "Received GlicExperimentalTriggering message with no request "
@@ -2250,6 +2638,44 @@ GlicExperimentalTriggeringCoordinator::OnRequest(
 
   return handler->OnRequest(request, std::move(result_logger),
                             std::move(update_callback), prepared_tab);
+}
+
+void GlicExperimentalTriggeringCoordinator::RejectBeforeHandler(
+    const std::string& context_id,
+    const components_sharing_message::GlicExperimentalTriggering& proto,
+    ScopedIncomingMessageResultLogger& result_logger,
+    GlicExperimentalTriggeringIncomingMessageResult result,
+    const std::string& error_message,
+    GlicExperimentalTriggeringResponseCallback response_callback,
+    std::map<std::string, std::string> task_update_metadata) {
+  // On Android, a Trigger can wait in `pending_messages_` while a background
+  // tab is prepared, before any handler exists. This FAILED ends the task for
+  // the server, so the queued messages must not start it later.
+  if (pending_messages_.contains(context_id)) {
+    if (auto* actor_service = actor::ActorKeyedService::Get(profile_)) {
+      actor_service->RemovePendingTask(context_id);
+    }
+    FailPendingMessages(
+        context_id, TakePendingMessages(context_id), result,
+        "Glic.ExperimentalTriggering.Android.BackgroundSetupLatency.Cancelled",
+        error_message);
+  }
+
+  auto it = context_id_to_updates_handler_map_.find(context_id);
+  if (it == context_id_to_updates_handler_map_.end()) {
+    // No session, so this is the first reply on `context_id`.
+    RejectProtoMessage(context_id, proto, result_logger, result, error_message,
+                       std::move(response_callback),
+                       std::move(task_update_metadata));
+    return;
+  }
+  std::optional<TaskMetadata> request_metadata = ProtoToTaskMetadata(proto);
+  ExperimentalTriggeringResponse response = it->second->RejectAndEndSession(
+      result_logger, result, error_message,
+      request_metadata.has_value() ? &*request_metadata : nullptr,
+      std::move(task_update_metadata));
+  OnUpdatesHandlerCleanup(context_id);
+  std::move(response_callback).Run(std::move(response));
 }
 
 void GlicExperimentalTriggeringCoordinator::OnUpdatesHandlerCleanup(

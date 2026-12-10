@@ -18,6 +18,7 @@
 #include "chrome/browser/ttc/app/public/audio_controller.h"
 #include "chrome/browser/ttc/app/public/audio_envelope.h"
 #include "chrome/browser/ttc/core/actor_task_holder.h"
+#include "chrome/browser/ttc/core/lock_or_suspend_detector.h"
 #include "chrome/browser/ttc/core/session_controller.h"
 #include "chrome/browser/ttc/core/session_journal_impl.h"
 #include "chrome/browser/ttc/core/session_view_delegate.h"
@@ -63,10 +64,13 @@ class SessionControllerImpl : public SessionController,
   SessionJournalImpl& GetJournal() override;
   DebugSink* GetDebugSink() override;
   void SetSessionLifecycle(SessionLifecycle lifecycle) override;
+  void SetSessionId(const std::string& session_id) override;
   void ProcessToolCall(const ToolRequest& tool_request,
                        ToolResponseCallback tool_response_callback) override;
   std::vector<ToolDefinition> GetToolDefinitions() override;
   void UserAudioLevelUpdate(float audio_level) override;
+  void OnMicCaptureChanged(bool capturing) override;
+  void OnSystemMicMuteChanged(bool muted, bool at_stream_start) override;
   void OnModelTurnStarted() override;
   void OnModelTurnComplete() override;
   void OnModelInterrupted() override;
@@ -107,6 +111,7 @@ class SessionControllerImpl : public SessionController,
  private:
   void OnPageContextFetched(const PageContextResult& result);
   void OnInactivityTimeout();
+  void OnLockedOrSuspended(LockOrSuspendDetector::Reason reason);
 
   // Passes the transcripts of the current exchange on to observers.
   void NotifyTranscriptsUpdated();
@@ -133,12 +138,18 @@ class SessionControllerImpl : public SessionController,
   SessionLifecycle session_lifecycle_ = SessionLifecycle::kInitializing;
   Speaker speaker_ = Speaker::kIdle;
 
+  // Whether the user muted the microphone in TTC, as opposed to the OS or
+  // hardware muting it (see `OnSystemMicMuteChanged()`). Sessions go live
+  // unmuted.
+  bool app_mic_muted_ = false;
+
   base::ObserverList<SessionController::Observer> observers_;
 
   // The transcripts of the current exchange.
   TranscriptTracker transcript_tracker_;
 
   std::unique_ptr<SessionInactivityDetector> inactivity_detector_;
+  std::unique_ptr<LockOrSuspendDetector> lock_or_suspend_detector_;
 
   base::WeakPtrFactory<SessionControllerImpl> weak_ptr_factory_{this};
 };

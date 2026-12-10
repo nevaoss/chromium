@@ -39,6 +39,8 @@ should be able to be added at any place in this file.
       summary="Clear browsing data action"/>
   <variant name=".kActionCopyUrl" summary="Copy url action"/>
   <variant name=".kActionDevTools" summary="Developer tools action"/>
+  <variant name=".kActionGlicSmartSelectionToolbar"
+      summary="Glic smart selection toolbar button action"/>
   <variant name=".kActionNewIncognitoWindow"
       summary="New incognito window action"/>
   <variant name=".kActionNewIsolatedWindow"
@@ -1116,6 +1118,7 @@ should be able to be added at any place in this file.
   <variant name=".Translate" summary="Translate"/>
   <variant name=".TtcGenericError" summary="TTC generic error"/>
   <variant name=".TtcInactivityTimeout" summary="TTC inactivity timeout"/>
+  <variant name=".TtcMicrophoneMuted" summary="TTC microphone muted"/>
   <variant name=".TtcNoMicrophoneError" summary="TTC no microphone error"/>
 </variants>
 
@@ -10519,6 +10522,15 @@ should be able to be added at any place in this file.
   </description>
 </action>
 
+<action name="ContextualTasks.SearchJourney.Cue.ChipClicked">
+  <owner>juanmojica@google.com</owner>
+  <owner>chrome-contextual-tasks-eng@google.com</owner>
+  <description>
+    Recorded when the user clicks the collapsed chip of the ABA search journey
+    contextual cue on the source tab, which re-shows its anchored message.
+  </description>
+</action>
+
 <action name="ContextualTasks.SearchJourney.Cue.Clicked">
   <owner>juanmojica@google.com</owner>
   <owner>chrome-contextual-tasks-eng@google.com</owner>
@@ -10574,6 +10586,17 @@ should be able to be added at any place in this file.
   <description>
     Recorded when the search results page registers AI Overview restore
     parameters for an active ABA search journey.
+  </description>
+</action>
+
+<action name="ContextualTasks.SearchJourney.QuerySubmitted">
+  <owner>juanmojica@google.com</owner>
+  <owner>chrome-contextual-tasks-eng@google.com</owner>
+  <description>
+    Recorded when the user submits a query from the composebox of a Contextual
+    Tasks side panel session opened via the ABA search journey contextual cue.
+    The restored AI Overview turn isn't a submitted query, so this is recorded
+    for follow-up queries.
   </description>
 </action>
 
@@ -13858,6 +13881,26 @@ should be able to be added at any place in this file.
   </description>
 </action>
 
+<action name="Glic.FindHotKey.Floaty">
+  <owner>perrier@chromium.org</owner>
+  <owner>glic+metrics@google.com</owner>
+  <description>
+    Logged when the user presses the find keyboard shortcut (Ctrl+F / Cmd+F)
+    while the Glic floating window (Floaty) has focus. Only logged on desktop
+    platforms (Windows, Mac, Linux, and ChromeOS).
+  </description>
+</action>
+
+<action name="Glic.FindHotKey.SidePanel">
+  <owner>perrier@chromium.org</owner>
+  <owner>glic+metrics@google.com</owner>
+  <description>
+    Logged when the user presses the find keyboard shortcut (Ctrl+F / Cmd+F)
+    while the Glic side panel has focus. Only logged on desktop platforms
+    (Windows, Mac, Linux, and ChromeOS).
+  </description>
+</action>
+
 <action name="Glic.FocusHotKey">
   <owner>andreaxg@google.com</owner>
   <owner>erikchen@chromium.org</owner>
@@ -14468,6 +14511,28 @@ should be able to be added at any place in this file.
   <description>
     Logged any time a pinned tab is navigated to a new origin and the tab is
     unpinned as a result.
+  </description>
+</action>
+
+<action name="Glic.PrintHotKey.Floaty">
+  <owner>perrier@chromium.org</owner>
+  <owner>glic+metrics@google.com</owner>
+  <description>
+    Logged when the user presses the print keyboard shortcut (Ctrl+P / Cmd+P)
+    while the Glic floating window (Floaty) has focus, regardless of whether
+    keyboard printing is enabled or print preview is shown. Only logged on
+    desktop platforms (Windows, Mac, Linux, and ChromeOS).
+  </description>
+</action>
+
+<action name="Glic.PrintHotKey.SidePanel">
+  <owner>perrier@chromium.org</owner>
+  <owner>glic+metrics@google.com</owner>
+  <description>
+    Logged when the user presses the print keyboard shortcut (Ctrl+P / Cmd+P)
+    while the Glic side panel has focus, regardless of whether keyboard printing
+    is enabled or print preview is shown. Only logged on desktop platforms
+    (Windows, Mac, Linux, and ChromeOS).
   </description>
 </action>
 
@@ -29611,11 +29676,37 @@ should be able to be added at any place in this file.
   </description>
 </action>
 
+<action name="OrganizerPanel.OpenSectionMenu">
+  <owner>agale@chromium.org</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>
+    Recorded when clicking the 3-dot menu button in a section header.
+  </description>
+</action>
+
 <action name="OrganizerPanel.OpenTabGroup">
   <owner>agale@chromium.org</owner>
   <owner>top-chrome-desktop-ui@google.com</owner>
   <description>
     Recorded when clicking an existing group in TabGroupsDelegate.
+  </description>
+</action>
+
+<action name="OrganizerPanel.OpenTabGroupMenu">
+  <owner>agale@chromium.org</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>
+    Recorded when opening the tab group context menu via right-click or the
+    3-dot menu button in TabGroupsDelegate.
+  </description>
+</action>
+
+<action name="OrganizerPanel.StartSearch">
+  <owner>agale@chromium.org</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>
+    Recorded when a search query is entered in the organizer panel. Recorded at
+    most once per organizer panel session.
   </description>
 </action>
 
@@ -32176,6 +32267,8 @@ should be able to be added at any place in this file.
     <variant name=".PinnedDevToolsButton"
         summary="Pinned developer tools button"/>
     <variant name=".PinnedGlicButton" summary="Pinned glic button"/>
+    <variant name=".PinnedGlicSmartSelectionButton"
+        summary="Pinned glic smart selection button"/>
     <variant name=".PinnedNewIncognitoWindowButton"
         summary="Pinned new incognito window button"/>
     <variant name=".PinnedNewIsolatedWindowButton"
@@ -34405,6 +34498,15 @@ should be able to be added at any place in this file.
   <owner>jsobiech@google.com</owner>
   <description>
     User clicks on the Identity docs category link in the Your saved info page.
+  </description>
+</action>
+
+<action name="Settings.YourSavedInfo.CategoryClick.OFFERS_AND_LOYALTY_CARDS">
+  <owner>wilsonlow@google.com</owner>
+  <owner>payments-autofill-team@google.com</owner>
+  <description>
+    User clicks on the Offers and loyalty cards category link in the Your saved
+    info page.
   </description>
 </action>
 

@@ -237,6 +237,18 @@ chromium-metrics-reviews@google.com.
 
 <!-- LINT.ThenChange(//components/signin/internal/identity_manager/mutable_profile_oauth2_token_service_delegate.h:AccountMoveDecision) -->
 
+<!-- LINT.IfChange(AccountPreviewAsyncPreferredAccountResult) -->
+
+<enum name="AccountPreviewAsyncPreferredAccountResult">
+  <int value="0" label="Cached"/>
+  <int value="1" label="FetchedWithResult"/>
+  <int value="2" label="FetchedWithoutResult"/>
+  <int value="3" label="Timeout"/>
+  <int value="4" label="Cancelled"/>
+</enum>
+
+<!-- LINT.ThenChange(//components/signin/core/browser/account_preview_data_service_impl.h:AsyncPreferredAccountResult) -->
+
 <!-- LINT.IfChange(AccountPreviewDataFetchState) -->
 
 <enum name="AccountPreviewDataFetchState">
@@ -1419,6 +1431,20 @@ chromium-metrics-reviews@google.com.
 </enum>
 
 <!-- LINT.ThenChange(//ios/chrome/browser/authentication/add_account_signin/add_account_signin_manager.h:SigninAddAccountToDeviceResult) -->
+
+<!-- LINT.IfChange(SigninAllowedOnStartupState) -->
+
+<enum name="SigninAllowedOnStartupState">
+  <int value="0" label="Allowed by preference"/>
+  <int value="1" label="Allowed by policy"/>
+  <int value="2" label="Allowed by cache (preference was false)"/>
+  <int value="3" label="Disallowed by preference"/>
+  <int value="4" label="Disallowed by policy"/>
+  <int value="5" label="Disallowed by cache (preference was true)"/>
+  <int value="6" label="Disallowed by command line, build, or profile type"/>
+</enum>
+
+<!-- LINT.ThenChange(//chrome/browser/signin/account_consistency_mode_manager.h:SigninAllowedOnStartupState) -->
 
 <!-- LINT.IfChange(SigninAndroidAddAccountRestrictionState) -->
 

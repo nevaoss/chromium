@@ -110,8 +110,19 @@ export class OrganizerListSectionHeaderElement extends
     if (changedProperties.has('disabled')) {
       if (this.disabled) {
         this.setAttribute('tabindex', '0');
+        this.setAttribute(
+            'aria-description',
+            loadTimeData.getString('sectionNavigationHint'));
       } else {
         this.removeAttribute('tabindex');
+        this.removeAttribute('aria-description');
+      }
+    }
+    if (changedProperties.has('disabled') || changedProperties.has('title')) {
+      if (this.disabled && this.title) {
+        this.setAttribute('aria-label', this.title);
+      } else {
+        this.removeAttribute('aria-label');
       }
     }
   }
@@ -130,6 +141,12 @@ export class OrganizerListSectionHeaderElement extends
 
   isMenuButtonVisible(): boolean {
     return this.expanded && !this.disabled;
+  }
+
+  protected getExpandButtonAriaDescription_(): string|null {
+    return this.expanded && !this.disabled ?
+        loadTimeData.getString('sectionNavigationHint') :
+        null;
   }
 
   protected getMenuAriaLabel_(): string {
@@ -204,6 +221,7 @@ export class OrganizerListSectionHeaderElement extends
 
   protected onMenuButtonClick_(e: Event) {
     e.stopPropagation();
+    chrome.histograms.recordUserAction('OrganizerPanel.OpenSectionMenu');
     this.$.menu.showAt(this.$.menuButton, {
       anchorAlignmentY: AnchorAlignment.AFTER_END,
       noOffset: true,

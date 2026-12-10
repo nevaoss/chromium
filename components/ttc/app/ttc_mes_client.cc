@@ -26,6 +26,7 @@
 #include "components/actor/core/journal_details_builder.h"
 #include "components/optimization_guide/core/feature_registry/feature_keys.h"
 #include "components/optimization_guide/core/model_execution/optimization_guide_model_execution_error.h"
+#include "components/optimization_guide/proto/features/wire/tool_declaration.pb.h"
 #include "components/ttc/app/public/conversation.h"
 #include "components/ttc/app/public/debug_sink.h"
 #include "components/ttc/app/public/server_journal_event.h"
@@ -419,13 +420,14 @@ void TtcMesClient::SendToolSetUpdate(const std::vector<ToolDefinition>& tools) {
   auto* update = frame.mutable_toolset_update();
   for (const ToolDefinition& tool_def : tools) {
     auto* proto_tool = update->add_active_tools();
-    proto_tool->set_name(tool_def.name);
-    proto_tool->set_description(tool_def.description);
+    auto* decl = proto_tool->mutable_tool_declaration();
+    decl->set_name(tool_def.name);
+    decl->set_description(tool_def.description);
     if (!tool_def.parameters_json_schema.empty()) {
       std::optional<std::string> params_json =
           base::WriteJson(tool_def.parameters_json_schema);
       CHECK(params_json);
-      proto_tool->set_parameters_json_schema(std::move(*params_json));
+      decl->set_parameters_json_schema(std::move(*params_json));
     }
     proto_tool->set_behavior(ToProtoBehavior(tool_def.behavior));
     proto_tool->set_verbalization(ToProtoVerbalization(tool_def.verbalization));
@@ -471,6 +473,12 @@ void TtcMesClient::OnToolExecutionComplete(const std::string& call_id,
   auto* tool_response = frame.mutable_tool_response();
   tool_response->set_call_id(call_id);
   tool_response->set_name(tool_name);
+  if (const std::optional<VisualContent>& image = response.visual_content()) {
+    auto* visual_content = tool_response->mutable_visual_content();
+    visual_content->set_image_data(image->image_data.data(),
+                                   image->image_data.size());
+    visual_content->set_mime_type(image->mime_type);
+  }
   std::optional<std::string> json =
       base::WriteJson(ToResponseDict(std::move(response)));
   CHECK(json);
@@ -517,8 +525,6 @@ void TtcMesClient::ReportPlaybackStatus(int64_t last_played_sequence_number) {
   optimization_guide::proto::TtcClientFrame frame;
   frame.set_client_timestamp_ms(
       base::Time::Now().InMillisecondsSinceUnixEpoch());
-  frame.mutable_playback_status()->set_last_played_sequence_number(
-      last_played_sequence_number);
   SendFrame(frame);
 }
 
@@ -583,7 +589,7 @@ void TtcMesClient::ReportClientFrameToDebugSink(
     case Frame::kToolsetUpdate: {
       DebugSink::ToolsetUpdate update;
       for (const auto& tool : frame.toolset_update().active_tools()) {
-        update.tool_names.push_back(tool.name());
+        update.tool_names.push_back(tool.tool_declaration().name());
       }
       debug_sink_->OnClientFrame(std::move(update));
       break;
@@ -592,12 +598,15 @@ void TtcMesClient::ReportClientFrameToDebugSink(
       debug_sink_->OnClientFrame(DebugSink::ToolCallResponse{
           .call_id = frame.tool_response().call_id(),
           .response_json = frame.tool_response().response_json(),
+          .image_mime_type = frame.tool_response().visual_content().mime_type(),
+          .image_bytes =
+              frame.tool_response().visual_content().image_data().size(),
       });
       break;
     case Frame::kPlaybackStatus:
+      // TODO(bokan): this is being replaced by duration and generation_id.
       debug_sink_->OnClientFrame(DebugSink::PlaybackStatus{
-          .last_played_sequence_number =
-              frame.playback_status().last_played_sequence_number(),
+          .last_played_sequence_number = 0,
       });
       break;
     case Frame::kCloseRequest:
@@ -743,11 +752,12 @@ void TtcMesClient::LogClientFrame(
       const auto& update = frame.toolset_update();
       for (int i = 0; i < update.active_tools_size(); ++i) {
         const auto& tool = update.active_tools(i);
+        const auto& decl = tool.tool_declaration();
         const std::string prefix = base::StringPrintf("active_tools[%d].", i);
-        details.Add(base::StrCat({prefix, "name"}), tool.name())
-            .Add(base::StrCat({prefix, "description"}), tool.description())
+        details.Add(base::StrCat({prefix, "name"}), decl.name())
+            .Add(base::StrCat({prefix, "description"}), decl.description())
             .Add(base::StrCat({prefix, "parameters_json_schema"}),
-                 tool.parameters_json_schema())
+                 decl.parameters_json_schema())
             .Add(base::StrCat({prefix, "behavior"}),
                  EnumToString(tool.behavior(),
                               &optimization_guide::proto::
@@ -775,8 +785,6 @@ void TtcMesClient::LogClientFrame(
     }
     case optimization_guide::proto::TtcClientFrame::kPlaybackStatus:
       event_name = "PlaybackStatus";
-      details.Add("last_played_sequence_number",
-                  frame.playback_status().last_played_sequence_number());
       break;
     case optimization_guide::proto::TtcClientFrame::kCloseRequest:
       event_name = "CloseSessionRequest";

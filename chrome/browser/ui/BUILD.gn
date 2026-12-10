@@ -328,6 +328,7 @@ if (!is_android) {
       "//chrome/browser/prefs",
       "//chrome/browser/resources/omnibox_popup:resources_grit",
       "//chrome/browser/search_engines",
+      "//chrome/browser/selection",
       "//chrome/browser/sharing_hub",
       "//chrome/browser/signin",
       "//chrome/browser/skills",
@@ -396,7 +397,11 @@ if (!is_android) {
       "//components/skills:features",
       "//components/spellcheck/browser",
       "//components/undo",
+      "//extensions/buildflags",
     ]
+    if (enable_extensions) {
+      deps += [ "//chrome/browser/ui/extensions" ]
+    }
     if (is_mac) {
       deps += [
         ":browser_commands_mac",
@@ -407,6 +412,7 @@ if (!is_android) {
       deps += [
         ":browser_commands_chromeos",
         "//chrome/browser/ui/ash/multi_user",
+        "//chromeos/strings",
       ]
     }
     if (is_win || is_mac || is_linux) {
@@ -557,6 +563,7 @@ if (!is_android) {
       "//chrome/browser/sessions",
       "//chrome/browser/tab_group_sync:factories",
       "//chrome/browser/ui/browser_window",
+      "//chrome/browser/ui/sessions:session_tab_group_utils",
       "//chrome/browser/ui/tabs:tab_group",
       "//chrome/browser/ui/tabs:tab_strip",
       "//chrome/browser/ui/tabs/saved_tab_groups",
@@ -1401,6 +1408,7 @@ if (!is_android) {
       "//chrome/browser/ui/location_bar",
       "//chrome/browser/ui/page_action:icon_type",
       "//chrome/browser/ui/search",
+      "//chrome/browser/ui/sessions:session_tab_group_utils",
       "//chrome/browser/ui/side_panel",
       "//chrome/browser/ui/tab_contents",
       "//chrome/browser/ui/tabs",
@@ -1841,13 +1849,17 @@ if (!is_android) {
       "//chrome/browser/ui/tabs/saved_tab_groups:test_support",
       "//chrome/browser/ui/views/frame:browser_view_header",
       "//chrome/browser/ui/views/site_data",
+      "//chrome/browser/ui/web_applications/test:test_support_ui",
       "//chrome/browser/ui/webui/management",
       "//chrome/browser/ui/window_feature_controller",
       "//chrome/browser/ui/window_metadata",
       "//chrome/browser/ui/zoom",
       "//chrome/browser/web_applications:prevent_close_test_support",
+      "//chrome/browser/web_applications:web_applications_test_support",
       "//chrome/common:constants",
       "//chrome/test:test_support",
+      "//chrome/test/base:browser_test_waiters",
+      "//chrome/test/base:chrome_test_scoped_utils",
       "//chrome/test/base:testing_browser_process",
       "//components/bookmarks/browser",
       "//components/bookmarks/test",
@@ -2100,18 +2112,25 @@ source_set("unit_tests") {
       "browser_window_state_unittest.cc",
       "intent_picker_tab_helper_unittest.cc",
       "managed_ui_for_supervised_user_unittest.cc",
+      "scoped_application_locale_unittest.cc",
     ]
     deps += [
       ":browser_manager_service",
       ":browser_window_state",
       ":intent_picker_tab_helper",
       ":managed_ui",
+      "//base:i18n",
       "//chrome/browser/apps/intent_helper:intent_chip_display_prefs",
       "//chrome/browser/apps/link_capturing:test_support",
       "//chrome/browser/supervised_user",
       "//chrome/browser/ui/actions:actions_headers",
+      "//chrome/browser/ui/web_applications/test:test_support_ui",
+      "//chrome/browser/web_applications:web_applications_test_support",
       "//components/apps/link_capturing",
       "//components/supervised_user/core/browser:test_support",
+      "//components/webapps/isolated_web_apps/test_support",
+      "//ui/base/l10n/test:test_support",
+      "//ui/strings:ui_strings",
     ]
     if (is_chromeos) {
       deps += [ "//ui/chromeos" ]
@@ -2202,8 +2221,11 @@ if (!is_android && !is_chromeos_device) {
       "//chrome/browser/ui/views:find_bar_views",
       "//chrome/browser/ui/views/frame:browser_view_header",
       "//chrome/browser/ui/views/frame:contents_web_view",
+      "//chrome/browser/ui/views/toolbar:test_support",
       "//chrome/browser/ui/waap:manager",
       "//chrome/test:test_support",
+      "//chrome/test/base:chrome_test_path_utils",
+      "//chrome/test/base:chrome_test_utils",
       "//content/test:test_support",
       "//testing/gtest",
     ]
@@ -2357,6 +2379,7 @@ if (toolkit_views) {
       "//chrome/browser/ui/views/frame:browser_view_header",
       "//chrome/browser/ui/views/frame:horizontal_tab_strip_region_view",
       "//chrome/browser/ui/views/toolbar",
+      "//chrome/browser/ui/views/toolbar:test_support",
       "//chrome/common",
       "//chrome/test:test_support",
       "//components/prefs",

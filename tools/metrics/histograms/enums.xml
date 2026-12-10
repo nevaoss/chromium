@@ -172,6 +172,7 @@ uploading your change for review.  These are checked by presubmit scripts.
   <int value="15" label="Open in browser"/>
   <int value="16" label="Tab grouping"/>
   <int value="17" label="Glic"/>
+  <int value="18" label="TTC"/>
 </enum>
 
 <!-- LINT.ThenChange(/chrome/browser/ui/android/toolbar/adaptive_toolbar_enums.h:AdaptiveToolbarButtonVariant) -->
@@ -1382,28 +1383,6 @@ uploading your change for review.  These are checked by presubmit scripts.
 
 <!-- LINT.ThenChange(//components/browser_ui/bottomsheet/android/java/src/org/chromium/components/browser_ui/bottomsheet/BottomSheetController.java:StateChangeReason) -->
 
-<!-- LINT.IfChange(BrowserActuatorPayloadDropReason) -->
-
-<enum name="BrowserActuatorPayloadDropReason">
-  <int value="0" label="Unspecified or unknown payload type"/>
-  <int value="1" label="Any.type_url did not match the payload type"/>
-  <int value="2" label="No handler factory registered for the payload type"/>
-  <int value="3" label="Dispatch to the handler failed"/>
-</enum>
-
-<!-- LINT.ThenChange(//components/browser_actuator/internal/transport/metrics_utils.h:DownstreamPayloadDropReason) -->
-
-<!-- LINT.IfChange(BrowserActuatorSessionInitIngressSource) -->
-
-<enum name="BrowserActuatorSessionInitIngressSource">
-  <int value="0" label="Unspecified"/>
-  <int value="1" label="FcmPush"/>
-  <int value="2" label="WatchSessionsStream"/>
-  <int value="3" label="LocalChromeIngest"/>
-</enum>
-
-<!-- LINT.ThenChange(//components/browser_actuator/public/transport/common.h:InitIngressSource) -->
-
 <!-- LINT.IfChange(BrowserProfileType) -->
 
 <enum name="BrowserProfileType">
@@ -2227,16 +2206,6 @@ Called by update_net_error_codes.py.-->
 </enum>
 
 <!-- LINT.ThenChange(//ash/system/eche/eche_tray.h:ConnectionFailReason) -->
-
-<enum name="ConnectivityDetectorConnectionState">
-  <int value="0" label="Initial state or connection state can't be evaluated"/>
-  <int value="1" label="The network is disconnected"/>
-  <int value="2"
-      label="The network is connected, but it can't reach the Internet"/>
-  <int value="3"
-      label="The network is connected, but capitive portal is detected"/>
-  <int value="4" label="The network is validated"/>
-</enum>
 
 <enum name="ContentIndexCategory">
   <summary>
@@ -4613,19 +4582,6 @@ shown properly on the user-facing crash UI.
   <int value="1717998593" label="PrototypeVendorProduct9401"/>
 </enum>
 
-<enum name="GCMCheckinRequestStatus">
-  <int value="0" label="Success"/>
-  <int value="1" label="URL fetching failed (until M82)"/>
-  <int value="2" label="HTTP bad request"/>
-  <int value="3" label="HTTP unauthorized"/>
-  <int value="4" label="HTTP not OK"/>
-  <int value="5" label="Response parsing failed"/>
-  <int value="6" label="Zero ID or token"/>
-  <int value="7" label="URL fetching failed: network error"/>
-  <int value="8" label="URL fetching failed: no response info"/>
-  <int value="9" label="URL fetching failed: no headers"/>
-</enum>
-
 <enum name="GCMDecryptionResult">
   <int value="0" label="Success (message unencrypted)"/>
   <int value="1" label="Success (message decrypted per draft 03)"/>
@@ -5807,6 +5763,29 @@ shown properly on the user-facing crash UI.
   <int value="2" label="Label"/>
   <int value="3" label="Caption"/>
 </enum>
+
+<!-- LINT.IfChange(ImageFetcherCacheResult) -->
+
+<enum name="ImageFetcherCacheResult">
+  <int value="0" label="Image file store initialization succeeded"/>
+  <int value="1" label="Image file store initialization failed"/>
+  <int value="2" label="Image file read succeeded"/>
+  <int value="3" label="Image file path not found"/>
+  <int value="4" label="Image file read failed"/>
+  <int value="5" label="Image file write succeeded"/>
+  <int value="6" label="Image file write failed"/>
+  <int value="7" label="Image file deletion succeeded"/>
+  <int value="8" label="Image file deletion failed"/>
+  <int value="9" label="Metadata database initialization succeeded"/>
+  <int value="10" label="Metadata database initialization failed"/>
+  <int value="11" label="Metadata database read succeeded"/>
+  <int value="12" label="Metadata database read cache miss"/>
+  <int value="13" label="Metadata database read failed"/>
+  <int value="14" label="Metadata database update succeeded"/>
+  <int value="15" label="Metadata database update failed"/>
+</enum>
+
+<!-- LINT.ThenChange(//components/image_fetcher/core/image_fetcher_metrics_reporter.h:ImageFetcherCacheResult) -->
 
 <!-- LINT.IfChange(ImageFetcherEvent) -->
 
@@ -8184,6 +8163,7 @@ from previous Chrome versions.
   <int value="-2042278511" label="SmartSuggestionForLargeDownloads:disabled"/>
   <int value="-2042238762"
       label="CCTAuthTabDisableAllExternalIntents:disabled"/>
+  <int value="-2041871168" label="BlockV8OptimizerOnUnfamiliarSites:enabled"/>
   <int value="-2041281386" label="MultiPaste:disabled"/>
   <int value="-2041208747" label="StorageBuckets:enabled"/>
   <int value="-2041180857" label="DevToolsMobileSafeAreaEmulation:enabled"/>
@@ -9027,6 +9007,7 @@ from previous Chrome versions.
   <int value="-1806173068" label="UseSharedImagesForPepperVideo:enabled"/>
   <int value="-1804896568" label="AndroidGrammarCheck:disabled"/>
   <int value="-1804758261" label="force-drive-disclaimer-accepted:enabled"/>
+  <int value="-1804612012" label="CCTCloseLogging:disabled"/>
   <int value="-1804485171" label="disable-fullscreen-tab-detaching"/>
   <int value="-1804411756" label="ClipboardSuggestionContentHidden:enabled"/>
   <int value="-1804027916"
@@ -10243,6 +10224,7 @@ from previous Chrome versions.
   <int value="-1447457836" label="QuickShareV2:disabled"/>
   <int value="-1447314734" label="QuerySearchBurnInPeriod:enabled"/>
   <int value="-1447147245" label="VideoPlayerNativeControls:enabled"/>
+  <int value="-1447127947" label="password-manager-list-sorting:disabled"/>
   <int value="-1447120866"
       label="EnableAndroidSidePanelManualResizing:disabled"/>
   <int value="-1447000031" label="PrivateStateTokensDevUI:disabled"/>
@@ -10520,6 +10502,8 @@ from previous Chrome versions.
   <int value="-1364703377" label="AppListDragAndDropRefactor:enabled"/>
   <int value="-1363709707" label="MaterialDesignHistory:disabled"/>
   <int value="-1363463057" label="AutofillAiCreateEntityDataManager:enabled"/>
+  <int value="-1362826997"
+      label="HashPrefixRealTimeLookupsOnIncognitoAndGuest:disabled"/>
   <int value="-1362431915" label="RelatedSearches:disabled"/>
   <int value="-1361870305"
       label="DeviceBoundSessionsFederatedRegistration:disabled"/>
@@ -10672,6 +10656,7 @@ from previous Chrome versions.
   <int value="-1317768255" label="PermissionStorageAccessAPI:enabled"/>
   <int value="-1316769004" label="CrossOriginOpenerPolicyReporting:disabled"/>
   <int value="-1316242662" label="AimUrlInterceptPassthrough:disabled"/>
+  <int value="-1316120270" label="EnableAndroidSplitView:disabled"/>
   <int value="-1315953775" label="SmartCardContextRelease:disabled"/>
   <int value="-1315894943" label="HappyEyeballsV3:enabled"/>
   <int value="-1315862295" label="GlicMITabContextMenu:disabled"/>
@@ -11444,6 +11429,7 @@ from previous Chrome versions.
       label="EnableBoundSessionCredentialsSoftwareKeysForManualTesting:enabled"/>
   <int value="-1090001589" label="WebViewRestrictSensitiveContent:enabled"/>
   <int value="-1089665395" label="HTMLParamElementUrlSupport:enabled"/>
+  <int value="-1089334150" label="chro-menu-search-scoring:enabled"/>
   <int value="-1088804127" label="DuetTabStripIntegrationAndroid:disabled"/>
   <int value="-1087409065" label="RoundedDisplay:enabled"/>
   <int value="-1087269659" label="UseAndroidBufferedInputDispatch:enabled"/>
@@ -12252,6 +12238,7 @@ from previous Chrome versions.
   <int value="-849792130" label="UserMediaCaptureOnFocus:disabled"/>
   <int value="-849065891" label="HistoryPagePromoCtaStringVariation:enabled"/>
   <int value="-848691867" label="DesktopPWAWindowing:enabled"/>
+  <int value="-848562165" label="GlicNativeFreAndroid:enabled"/>
   <int value="-847735582" label="NotificationsViaHelperApp:enabled"/>
   <int value="-847216521" label="ChromeDuplex:enabled"/>
   <int value="-847111565" label="EdgeToEdgeExtraLogs:disabled"/>
@@ -13277,6 +13264,7 @@ from previous Chrome versions.
   <int value="-541764089" label="AudioPlayerJsModules:disabled"/>
   <int value="-541611402" label="OfflinePagesPrefetching:enabled"/>
   <int value="-540972085" label="ManagedConfiguration:enabled"/>
+  <int value="-540438054" label="DynamicAimFulfillmentRealbox:disabled"/>
   <int value="-540150399" label="TapVisualizerApp:enabled"/>
   <int value="-539515670" label="CrOSLateBootArcVmmSwap:disabled"/>
   <int value="-538448229" label="MaxUnthrottledTimeoutNestingLevel:enabled"/>
@@ -13415,6 +13403,7 @@ from previous Chrome versions.
   <int value="-501679339" label="CrossDeviceTaskHandoff:disabled"/>
   <int value="-501461773" label="GlicActorUiOverlayMagicCursor:disabled"/>
   <int value="-500807692" label="Apb144Patch7:disabled"/>
+  <int value="-500705256" label="CoreAnimationBackdropFilter:disabled"/>
   <int value="-500367371" label="CCTPageInsightsHubBetterScroll:enabled"/>
   <int value="-500187265"
       label="NtpFeatureOptimizationDismissModulesRemoval:enabled"/>
@@ -13543,6 +13532,7 @@ from previous Chrome versions.
   <int value="-463764673" label="TextHighlightFullLink:disabled"/>
   <int value="-463661468" label="FullscreenAlwaysShowTrafficLights:disabled"/>
   <int value="-463161052" label="TearOffWebAppTabOpensWebAppWindow:enabled"/>
+  <int value="-462886253" label="GlicActorUiMagicCursorChip:enabled"/>
   <int value="-462877654" label="FilesMaterializedViews:enabled"/>
   <int value="-462554210"
       label="OminboxUIExperimentUseGenericSearchEngineIcon:enabled"/>
@@ -13796,6 +13786,8 @@ from previous Chrome versions.
   <int value="-389283574" label="IPH_PasswordsAccountStorage:disabled"/>
   <int value="-388869173"
       label="AccessibilityRequestScopedContentChangedEvents:enabled"/>
+  <int value="-387662330"
+      label="HashPrefixRealTimeLookupsOnIncognitoAndGuest:enabled"/>
   <int value="-387606010" label="ArcBootCompletedBroadcast:enabled"/>
   <int value="-387341308" label="ParentAccessJelly:disabled"/>
   <int value="-387217874" label="LinkCapturingInfoBar:enabled"/>
@@ -14252,6 +14244,7 @@ from previous Chrome versions.
       label="IsSecurePaymentConfirmationAvailableAPI:enabled"/>
   <int value="-256347812" label="AndroidBricksNativePage:disabled"/>
   <int value="-256163762" label="AccessibilityAtomicLiveRegions:enabled"/>
+  <int value="-256096586" label="DynamicAimFulfillment:enabled"/>
   <int value="-256085312" label="SplitViewHorizontal:enabled"/>
   <int value="-255869867" label="eol-reset-dismissed-prefs:disabled"/>
   <int value="-255264176" label="OmniboxSearchEngineLogo:disabled"/>
@@ -15178,6 +15171,7 @@ from previous Chrome versions.
       label="NtpHistoryClustersModuleUseModelRanking:enabled"/>
   <int value="26875005" label="disable-explicit-dma-fences"/>
   <int value="26945819" label="EnhancedDeskAnimations:disabled"/>
+  <int value="27172919" label="DynamicAimFulfillmentOmnibox:disabled"/>
   <int value="27442980" label="ArcGameModeFeature:enabled"/>
   <int value="27507364" label="apps-keep-chrome-alive"/>
   <int value="27619459" label="WebAuthenticationImmediateGet:enabled"/>
@@ -15563,6 +15557,7 @@ from previous Chrome versions.
   <int value="139569991" label="SharingDeviceExpiration:disabled"/>
   <int value="139974547" label="ControlledFrame:enabled"/>
   <int value="140257184" label="ChromeOSAmbientModeNewUrl:enabled"/>
+  <int value="140408139" label="DynamicAimFulfillment:disabled"/>
   <int value="140427435" label="OmniboxReportSearchboxStats:enabled"/>
   <int value="140430538" label="AndroidBottomToolbarV2:enabled"/>
   <int value="140778694"
@@ -16132,6 +16127,7 @@ from previous Chrome versions.
   <int value="310992985" label="AdvancedPeripheralsSupport:enabled"/>
   <int value="311326992" label="Prerender2WarmUpCompositor:disabled"/>
   <int value="312112911" label="FilesWebDriveOffice:enabled"/>
+  <int value="312514290" label="EnableAndroidSplitView:enabled"/>
   <int value="313112736" label="HandwritingLegacyRecognitionAllLang:enabled"/>
   <int value="313253630" label="AutofillRefreshStyleAndroid:enabled"/>
   <int value="313303258" label="WebPaymentsModifiers:disabled"/>
@@ -16402,6 +16398,7 @@ from previous Chrome versions.
   <int value="392107748" label="PwaUpdateDialogForIcon:disabled"/>
   <int value="392154827" label="BaselineGM3SurfaceColors:enabled"/>
   <int value="392436285" label="DisconnectWiFiOnEthernetConnected:enabled"/>
+  <int value="392578599" label="GlicNativeFreAndroid:disabled"/>
   <int value="392782890" label="SafeBrowsingTelemetryForApkDownloads:enabled"/>
   <int value="392823467" label="disable-default-browser-promo"/>
   <int value="392899843" label="EnableToggleCameraShortcut:enabled"/>
@@ -16502,6 +16499,7 @@ from previous Chrome versions.
   <int value="417742858" label="ImprovedSemanticsActivityIndicators:enabled"/>
   <int value="417931522" label="MenuSimplification:enabled"/>
   <int value="418769094" label="MixedContentSiteSetting:enabled"/>
+  <int value="419710039" label="GeicActuation:disabled"/>
   <int value="419984818" label="ExtensionManifestV2DeprecationWarning:enabled"/>
   <int value="419990945" label="AndroidMultiprofile:enabled"/>
   <int value="420160748" label="CornerShortcuts:enabled"/>
@@ -16574,6 +16572,7 @@ from previous Chrome versions.
   <int value="438595159" label="TabSharingToolbarAndroid:enabled"/>
   <int value="439267320" label="ScreenTime:disabled"/>
   <int value="439442906" label="PrefetchActivationBeacon:disabled"/>
+  <int value="439453312" label="CCTCloseLogging:enabled"/>
   <int value="439533068" label="CCTToolbarRefactor:enabled"/>
   <int value="439544735" label="EnableProxyAuthenticationService:enabled"/>
   <int value="439858569" label="OmniboxForceAllowedToBeDefault:enabled"/>
@@ -16737,6 +16736,7 @@ from previous Chrome versions.
   <int value="492985975" label="use-monitor-color-space"/>
   <int value="493758709" label="RestrictGamepadAccess:disabled"/>
   <int value="493903641" label="disable-appcontainer"/>
+  <int value="494002791" label="PasswordManagerListSorting:enabled"/>
   <int value="494733611" label="disable-drop-sync-credential"/>
   <int value="494832336" label="LockTopControlsOnLargeTablets:disabled"/>
   <int value="494939785" label="InsecureFormSubmissionInterstitial:disabled"/>
@@ -17013,6 +17013,7 @@ from previous Chrome versions.
   <int value="583840453" label="EnableDownloadSaveAsSystemFileDialog:enabled"/>
   <int value="584241117"
       label="ContextualTasksContextMultiTurnTabRelevance:disabled"/>
+  <int value="584304480" label="PasswordManagerListSorting:disabled"/>
   <int value="584509342" label="TerminalTmuxIntegration:enabled"/>
   <int value="584541349" label="ContextualSearchSingleActions:disabled"/>
   <int value="584661108"
@@ -17026,6 +17027,7 @@ from previous Chrome versions.
   <int value="589938531"
       label="HttpsUpgradesTypedSchemelessNavigationNoTimeoutFallback:enabled"/>
   <int value="591007879" label="UseClientGmbInterface:enabled"/>
+  <int value="591188133" label="DynamicAimFulfillmentOmnibox:enabled"/>
   <int value="591455655"
       label="NTPRealboxContextualAndTrendingSuggestions:disabled"/>
   <int value="592001554" label="CaptivePortalPopupWindow:enabled"/>
@@ -18509,6 +18511,7 @@ from previous Chrome versions.
   <int value="1031278117" label="FedCmDisconnect:enabled"/>
   <int value="1031281564"
       label="DisablePeripheralDataAccessProtection:disabled"/>
+  <int value="1032094738" label="VariationsHeaderWebExtension:disabled"/>
   <int value="1032214050"
       label="GlicExperimentalTriggeringOsNotification:enabled"/>
   <int value="1032328293"
@@ -18675,6 +18678,7 @@ from previous Chrome versions.
   <int value="1079114788"
       label="MobilePromoOnDesktopWithReminderWave2:disabled"/>
   <int value="1079302639" label="ArcEnableWebAppShare:disabled"/>
+  <int value="1081458820" label="chro-menu-search-scoring:disabled"/>
   <int value="1081546525" label="ash-enable-docked-windows"/>
   <int value="1082054180" label="PersistentWindowBounds:disabled"/>
   <int value="1082064896" label="WebAuthenticationAmbientSignin:enabled"/>
@@ -18941,9 +18945,11 @@ from previous Chrome versions.
   <int value="1155923106" label="NTPOfflinePages:enabled"/>
   <int value="1156107561" label="StylusWritingToInput:disabled"/>
   <int value="1158333871" label="QueryTilesEnableQueryEditing:enabled"/>
+  <int value="1158568956" label="VariationsHeaderWebExtension:enabled"/>
   <int value="1159222900" label="CollapseTabGroupDuringDrag:disabled"/>
   <int value="1159760152"
       label="ContextMenuSearchAndShopWithGoogleLens:disabled"/>
+  <int value="1160671261" label="password-manager-list-sorting:enabled"/>
   <int value="1161105475"
       label="ClipboardWellFormedHtmlSanitizationWrite:disabled"/>
   <int value="1161822401" label="LoginDetection:enabled"/>
@@ -19305,6 +19311,7 @@ from previous Chrome versions.
   <int value="1261095642" label="AndroidDesktopAimGate:disabled"/>
   <int value="1261379424" label="DecodeLossyWebPImagesToYUV:disabled"/>
   <int value="1261620998" label="IntentPickerPWAPersistence:disabled"/>
+  <int value="1261678231" label="CoreAnimationBackdropFilter:enabled"/>
   <int value="1261713150" label="ChromeHomeOptOutSnackbar:disabled"/>
   <int value="1262469513" label="GesturePropertiesDBusService:disabled"/>
   <int value="1262747485"
@@ -19509,6 +19516,7 @@ from previous Chrome versions.
   <int value="1312025202" label="NTPOfflinePageSuggestions:disabled"/>
   <int value="1312201151" label="NtpAurora:enabled"/>
   <int value="1312920918" label="EnableBubbleCornerRadiusUpdate:disabled"/>
+  <int value="1312928514" label="GeicActuation:enabled"/>
   <int value="1313476409" label="ReportFeedUserActions:disabled"/>
   <int value="1313570156"
       label="HappinessTrackingSurveysForDesktopMigration:enabled"/>
@@ -19989,6 +19997,7 @@ from previous Chrome versions.
   <int value="1454375019" label="AutofillEnableGradientGoogleLogos:disabled"/>
   <int value="1454527518" label="ArcNativeBridgeExperiment:enabled"/>
   <int value="1454656852" label="ResponsiveToolbar:enabled"/>
+  <int value="1455200894" label="GlicActorUiMagicCursorChip:disabled"/>
   <int value="1455708250" label="AutofillEnableVerveCardSupport:disabled"/>
   <int value="1455753326" label="EnableNearbyBleV2GattServer:disabled"/>
   <int value="1455881930" label="V8VmFuture:enabled"/>
@@ -20085,6 +20094,7 @@ from previous Chrome versions.
   <int value="1482245628" label="OmniboxNativeVoiceSuggestProvider:enabled"/>
   <int value="1482277613" label="GlanceablesTimeManagementTasksView:enabled"/>
   <int value="1482839038" label="AutofillCreditCardAuthentication:enabled"/>
+  <int value="1483210104" label="ApiContextualTasksPrivateAba:enabled"/>
   <int value="1483980996" label="MacSyscallSandbox:enabled"/>
   <int value="1484045199" label="AndroidDesktopBookmarkDialog:enabled"/>
   <int value="1486092162"
@@ -20298,6 +20308,7 @@ from previous Chrome versions.
   <int value="1550025902"
       label="ExtensionDisableUnsupportedDeveloper:disabled"/>
   <int value="1550193978" label="PulseaudioLoopbackForCast:enabled"/>
+  <int value="1550299017" label="BlockV8OptimizerOnUnfamiliarSites:disabled"/>
   <int value="1550865563" label="AnimatedImageDragShadow:enabled"/>
   <int value="1551743170"
       label="WebAuthenticationNewDiscoverableCredentialsUi:disabled"/>
@@ -20804,6 +20815,7 @@ from previous Chrome versions.
       label="AutofillEnableVirtualCardManagementInDesktopSettingsPage:enabled"/>
   <int value="1701972870" label="NTPSnippetsIncreasedVisibility:enabled"/>
   <int value="1702090999" label="ClearOldBrowsingData:disabled"/>
+  <int value="1702176034" label="EnableAndroidSandboxedGpuProcess:disabled"/>
   <int value="1702313424" label="ContextualTasksTabBasedSuggestions:disabled"/>
   <int value="1702653578" label="LocalNetworkAccessChecksWebTransport:enabled"/>
   <int value="1702985369"
@@ -21455,6 +21467,7 @@ from previous Chrome versions.
   <int value="1891312456" label="AndroidMessagesProdEndpoint:disabled"/>
   <int value="1891990252" label="IncognitoAsWindowFullScreen:enabled"/>
   <int value="1892005713" label="TabStripDensityChangeAndroid:enabled"/>
+  <int value="1892096976" label="EnableAndroidSandboxedGpuProcess:enabled"/>
   <int value="1892124105" label="HistoryClustersVisitDeduping:disabled"/>
   <int value="1892201400" label="enable-password-separated-signin-flow"/>
   <int value="1892311584" label="NewStyleNotifications:disabled"/>
@@ -22118,6 +22131,7 @@ from previous Chrome versions.
   <int value="2096688830" label="RequestDesktopSitePerSiteIph:disabled"/>
   <int value="2096736155" label="BrowsingDataLifetimeManager:enabled"/>
   <int value="2096825364" label="ApiMimeHandler:disabled"/>
+  <int value="2096975420" label="ApiContextualTasksPrivateAba:disabled"/>
   <int value="2097048479" label="disable-auto-hiding-toolbar-threshold"/>
   <int value="2097313481" label="SystemSounds:disabled"/>
   <int value="2097465503" label="RequestDesktopSiteZoom:disabled"/>
@@ -22138,6 +22152,7 @@ from previous Chrome versions.
       label="EnableSupervisedUserReauthenticationForSubframes:disabled"/>
   <int value="2100547979" label="AdaptiveCharging:enabled"/>
   <int value="2100708771" label="AutofillVcnEnrollRequestTimeout:disabled"/>
+  <int value="2100732544" label="DynamicAimFulfillmentRealbox:enabled"/>
   <int value="2101124624" label="WebUIDownloadShelf:disabled"/>
   <int value="2101151142" label="disable-direct-write"/>
   <int value="2101244145" label="NtpDoodleMurals:disabled"/>
@@ -22548,6 +22563,7 @@ from previous Chrome versions.
   <int value="5" label="kFrameInjectingDemuxer"/>
   <int value="6" label="kStreamProviderDemuxer"/>
   <int value="7" label="kManifestDemuxer"/>
+  <int value="8" label="kSymphoniaDemuxer"/>
 </enum>
 
 <enum name="MediaEncryptionType">
@@ -24270,6 +24286,7 @@ Called by update_net_error_codes.py.-->
   <int value="6" label="Header or footer"/>
   <int value="7" label="Paragraph"/>
   <int value="8" label="Heading"/>
+  <int value="9" label="Table"/>
 </enum>
 
 <!-- LINT.ThenChange(//components/pdf/renderer/pdf_accessibility_metrics.h:PdfAccessibilityListEndReason) -->
@@ -24281,6 +24298,9 @@ Called by update_net_error_codes.py.-->
   <int value="1" label="Nested-only unordered marker"/>
   <int value="2" label="Ordered numeric marker starting at 1"/>
   <int value="3" label="Ordered numeric marker starting above 1"/>
+  <int value="4" label="Ordered ASCII lowercase letter marker starting at a"/>
+  <int value="5"
+      label="Ordered ASCII lowercase letter marker starting above a"/>
 </enum>
 
 <!-- LINT.ThenChange(//components/pdf/renderer/pdf_accessibility_metrics.h:PdfAccessibilityListStartReason) -->
@@ -24548,38 +24568,6 @@ Called by update_net_error_codes.py.-->
   <int value="0" label="No header block available in this process"/>
   <int value="1" label="Not applicable: request carried none of the headers"/>
   <int value="2" label="Applied"/>
-</enum>
-
-<enum name="PlatformRuntimeInstallationResult">
-  <summary>
-    The result or failure status when installing the Platform Runtime component
-    on Windows.
-  </summary>
-  <int value="0" label="Success"/>
-  <int value="1" label="Component already exists and is up to date"/>
-  <int value="2" label="Inner CRX file not found in staging directory"/>
-  <int value="3" label="App Command not found or COM registration failed"/>
-  <int value="4"
-      label="Execution/launch failed (App Command execution failed or
-             setup.exe launch failed)"/>
-  <int value="5" label="Failed: internal error (unmanaged, local path)"/>
-  <int value="6"
-      label="Failed: signature or publisher proof verification failed"/>
-  <int value="7" label="Failed: invalid input structure or manifest"/>
-  <int value="8" label="Failed: other error"/>
-  <int value="9" label="Failed: internal error on enterprise managed device"/>
-  <int value="10" label="Failed: internal error with network path"/>
-  <int value="11"
-      label="Failed: internal error on enterprise managed device with network
-             path"/>
-  <int value="12" label="Failed: COM call access denied (E_ACCESSDENIED)"/>
-  <int value="13"
-      label="Failed: COM/RPC server died or disconnected (RPC_E_SERVER_DIED,
-             RPC_E_DISCONNECTED)"/>
-  <int value="14" label="Failed: COM invalid argument (E_INVALIDARG)"/>
-  <int value="15" label="Failed: COM unexpected internal error (E_UNEXPECTED)"/>
-  <int value="16" label="Failed: other COM/RPC error"/>
-  <int value="17" label="Failed: current process is not installed"/>
 </enum>
 
 <enum name="PlatformRuntimeInstallTrigger">
@@ -28157,13 +28145,6 @@ Called by update_net_error_codes.py.-->
 
 <!-- LINT.ThenChange(/components/segmentation_platform/embedder/home_modules/tips_manager/constants.h:TipIdentifier) -->
 
-<enum name="TokenStateOnRegistrationRequest">
-  <int value="0" label="Token was empty"/>
-  <int value="1" label="Token stayed unchanged"/>
-  <int value="2" label="Token has changed"/>
-  <int value="3" label="Token was cleared"/>
-</enum>
-
 <enum name="TouchscreenConfiguration">
   <int value="0" label="InternalOneExternalNone"/>
   <int value="1" label="InternalNoneExternalOne"/>
@@ -29237,7 +29218,8 @@ This is true even if the type has been removed from the mojom file.
   <int value="32" label="AboutThisSite 'more about' link opened"/>
   <int value="33" label="Cookies subpage opened"/>
   <int value="34" label="Cookies settings opened"/>
-  <int value="35" label="'All sites' settings opened with a filter for FPS"/>
+  <int value="35"
+      label="(Obsolete) 'All sites' settings opened with a filter for FPS"/>
   <int value="36" label="Show full history clicked in Last Visited"/>
   <int value="37" label="Safe Browsing help opened"/>
   <int value="38" label="Chrome Sync settings opened"/>

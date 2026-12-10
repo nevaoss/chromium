@@ -465,16 +465,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Lens.ImageClassification.ClassificationTime.EarlyTerminatedMs"
-    units="ms" expires_after="2022-07-31">
-  <owner>yusuyoutube@google.com</owner>
-  <owner>benwgold@google.com</owner>
-  <summary>
-    Logged the time between the start of the Lens image classifcation call to
-    the early termination before the call completes. Only logged on Android.
-  </summary>
-</histogram>
-
 <histogram
     name="Lens.ImageClassification.ClassificationTime.SuccessOnQueryResultMs"
     units="ms" expires_after="2022-11-13">
@@ -626,7 +616,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Lens.Overlay.ByPageContentType.{PageContentType}.DocumentSize2"
-    units="KB" expires_after="2027-02-07">
+    units="KB" expires_after="2027-05-09">
   <owner>mercerd@google.com</owner>
   <owner>lens-chrome@google.com</owner>
   <summary>
@@ -1375,20 +1365,6 @@ chromium-metrics-reviews@google.com.
     Recorded once when the Lens Overlay WebUI is ready. Measures the elapsed
     time between when the overlay was invoked and when its WebUI was ready. On
     iOS, when the LensUI is ready.
-  </summary>
-</histogram>
-
-<histogram name="Lens.QuickActionSearchWidget.LensSupportStatus"
-    enum="LensSupportStatus" expires_after="2024-06-21">
-  <owner>benwgold@chromium.org</owner>
-  <owner>yusuyoutube@google.com</owner>
-  <owner>lens-chrome@google.com</owner>
-  <summary>
-    Whether the user supports the camera assisted search with Google Lens and if
-    not, the reason why. Recorded only when the Lens button is tapped on the
-    Quick Action Search Widget.
-
-    Note: Gap between 04/22 - 08/23.
   </summary>
 </histogram>
 

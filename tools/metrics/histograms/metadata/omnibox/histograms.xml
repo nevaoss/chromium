@@ -1522,7 +1522,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.ContextualSearchSuggestion.Precision" enum="Boolean"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>khalidpeer@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
   <summary>
@@ -1545,7 +1545,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.ContextualSearchSuggestion.Recall" enum="Boolean"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>khalidpeer@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
   <summary>
@@ -1565,7 +1565,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.ContextualSearchSuggestion.Usage" enum="Boolean"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>khalidpeer@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
   <summary>
@@ -1689,7 +1689,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.CutOrCopyAllText" units="count"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>jdonnelly@chromium.org</owner>
   <owner>mpearson@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
@@ -1892,7 +1892,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 
 <histogram
     name="Omnibox.DsePreload.SignalResult{DsePreloadTriggerType}{PreloadType}"
-    enum="SearchPreloadSignalResult" expires_after="2027-03-07">
+    enum="SearchPreloadSignalResult" expires_after="2027-05-09">
   <owner>khalidpeer@chromium.org</owner>
   <owner>kenoss@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
@@ -2106,7 +2106,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 
 <histogram
     name="Omnibox.FocusToOpenTimeAnyPopupState3.ByPageContext.{OmniboxPageContext}"
-    units="ms" expires_after="2027-03-07">
+    units="ms" expires_after="2027-05-09">
   <owner>khalidpeer@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
   <summary>
@@ -2517,7 +2517,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.LensAction.Recall" enum="Boolean"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>khalidpeer@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
   <summary>
@@ -2538,7 +2538,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.LensAction.Usage" enum="Boolean"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>khalidpeer@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
   <summary>
@@ -3237,6 +3237,24 @@ Keep consistent with active providers. Doesn't need to include every provider in
   </summary>
 </histogram>
 
+<histogram name="Omnibox.MobileFusebox.Drive.PermissionDeniedReason"
+    enum="MobileFuseboxDrivePermissionDeniedReason" expires_after="2027-09-01">
+  <owner>charlesyc@google.com</owner>
+  <owner>chrome-mobile-search@google.com</owner>
+  <summary>
+    Records why a Google Drive attachment flow in the Android Fusebox ended
+    without Drive consent. Emitted at most once per Drive attachment button tap
+    on Android (1:1 with the Permission denied bucket of
+    Omnibox.MobileFusebox.PickerOutcome.Drive) when the user's account is
+    restricted from using Drive, the consent dialog fails to open or paint
+    before closing, the consent page fails to load after painting, or the user
+    declines or closes the shown consent dialog. Not emitted when consent was
+    already granted, when the user grants consent, when the URL bar loses focus
+    during the initial consent check, or when the Omnibox session ends before
+    the consent check or dialog completes.
+  </summary>
+</histogram>
+
 <histogram
     name="Omnibox.MobileFusebox.FileAttachmentSize{FuseboxAttachmentFileType}"
     units="KiB" expires_after="2027-05-01">
@@ -3246,24 +3264,24 @@ Keep consistent with active providers. Doesn't need to include every provider in
     Records the size of the Fusebox file attachment.
 
     There is a unique histogram for each file type (Audio, Image, PDF, ...), and
-    a general agregate total histogram for all file types. A value is emitted to
-    both the general histogram and a specific file type histogram when the user
-    selects a file from the file picker, or when they confirm their selection of
-    multiple files from the file picker. In the case of multiple files, a value
-    will be independently emmited for each selected file. Attaching the same
-    file twice will result in duplicate emissions.
+    a general aggregate total histogram for all file types. A value is emitted
+    to both the general histogram and a specific file type histogram when the
+    user selects a file from the file picker, or when they confirm their
+    selection of multiple files from the file picker. In the case of multiple
+    files, a value will be independently emitted for each selected file.
+    Attaching the same file twice will result in duplicate emissions.
 
-    An emmision to both histograms will certainly occur if file is ultimately
-    attached, and thus appears as an attachment chip. An emmission will still
-    occur even if the file is ultimately not attached on the client side (e.g.,
-    because it's title cannot be resolved), given that the size and mime type
-    can be resolved. If either the size or mime type cannot be resolved, then no
-    emmission will occur. An emmission will still occur if the file exceeds the
-    size limit (an error message is shown). An emmission will still occur if the
-    user dismisses the omnibox before the file is uploaded to the server, that
-    is, the omnibox is dismissed while the loading spinner is shown. An
-    emmission will not occur if the user dismisses the file picker without
-    selecting any files.
+    An emission to both histograms will certainly occur if the file is
+    ultimately attached, and thus appears as an attachment chip. An emission
+    will still occur even if the file is ultimately not attached on the client
+    side (e.g., because its title cannot be resolved), given that the size and
+    mime type can be resolved. If either the size or mime type cannot be
+    resolved, then no emission will occur. An emission will still occur if the
+    file exceeds the size limit (an error message is shown). An emission will
+    still occur if the user dismisses the omnibox before the file is uploaded to
+    the server, that is, the omnibox is dismissed while the loading spinner is
+    shown. An emission will not occur if the user dismisses the file picker
+    without selecting any files.
   </summary>
   <token key="FuseboxAttachmentFileType" variants="FuseboxAttachmentFileType"/>
 </histogram>
@@ -3435,8 +3453,16 @@ Keep consistent with active providers. Doesn't need to include every provider in
   <owner>skym@chromium.org</owner>
   <owner>chrome-mobile-search@google.com</owner>
   <summary>
-    Records all of the AI tool modes that are shown as options when the popup
-    appears. The tool id comes from the server driven config.
+    Records each AI tool mode option present in the Fusebox attachments popup
+    (including the client-added AI Mode entry on mobile and each visible tool
+    from the server-driven config). As of M159, also includes tools placed in
+    the pinned section of the popup.
+
+    Emitted on Android once per configured tool button each time the attachments
+    popup is opened (including tools inside the collapsible accordion even while
+    collapsed). Not emitted when the popup is closed, when the accordion is
+    expanded or collapsed while the popup is open, when the server-driven
+    InputState is unavailable, or on iOS.
   </summary>
 </histogram>
 
@@ -4553,7 +4579,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.SearchPrefetch.KeepAliveRequestFinalStage"
-    enum="FetchKeepAliveRequestStage" expires_after="2026-11-15">
+    enum="FetchKeepAliveRequestStage" expires_after="2027-05-15">
   <owner>lingqi@chromium.org</owner>
   <owner>chrome-prerendering@google.com</owner>
   <summary>
@@ -5978,7 +6004,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.WebUI.SelectionMatched" enum="Boolean"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>orinj@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
   <summary>
@@ -6241,7 +6267,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.{OmniboxActionType}.Ctr" enum="BooleanSelected"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>khalidpeer@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
   <summary>

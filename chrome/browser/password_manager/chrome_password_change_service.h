@@ -14,7 +14,7 @@
 #include "chrome/browser/password_manager/password_change_delegate.h"
 #include "components/keyed_service/core/keyed_service.h"
 #include "components/password_manager/core/browser/leak_detection_dialog_utils.h"
-#include "components/password_manager/core/browser/password_change_service_interface.h"
+#include "components/password_manager/core/browser/password_change/password_change_service_interface.h"
 #include "components/password_manager/core/browser/password_form.h"
 
 #if !BUILDFLAG(IS_ANDROID)
@@ -32,6 +32,7 @@ class AffiliationService;
 }
 
 class OptimizationGuideKeyedService;
+class PasswordChangeDelegateImpl;
 
 namespace content {
 class WebContents;
@@ -133,8 +134,18 @@ class ChromePasswordChangeService
   bool UserIsActivePasswordChangeUser() const;
 
  private:
+#if !BUILDFLAG(IS_ANDROID)
+  struct PasswordChangeData {
+    std::unique_ptr<PasswordChangeDelegateImpl> delegate;
+    base::WeakPtr<content::WebContents> originator;
+    password_manager::LeakedPasswordDetails details;
+  };
+#endif  // !BUILDFLAG(IS_ANDROID)
+
   // PasswordChangeDelegate::Observer impl.
   void OnPasswordChangeStopped(PasswordChangeDelegate* delegate) override;
+  void OnPasswordChangeFinishedSuccessfully(
+      PasswordChangeDelegate* delegate) override;
   void OnLoginCheckFailedWithServerError(
       PasswordChangeDelegate* delegate) override;
 
@@ -149,6 +160,11 @@ class ChromePasswordChangeService
   PasswordChangeAvailability GetPerSiteAvailability(
       const password_manager::PasswordForm& form,
       bool is_non_password_login_detected = false) const;
+
+  // Returns the entry in `password_change_data_` that owns `delegate`, or
+  // `password_change_data_.end()` if there is none.
+  std::vector<PasswordChangeData>::iterator FindPasswordChangeData(
+      PasswordChangeDelegate* delegate);
 #endif
 
   const raw_ptr<PrefService> pref_service_;
@@ -158,18 +174,12 @@ class ChromePasswordChangeService
       settings_service_;
   std::unique_ptr<password_manager::PasswordFeatureManager> feature_manager_;
 
-  struct PasswordChangeData {
-    std::unique_ptr<PasswordChangeDelegate> delegate;
-    base::WeakPtr<content::WebContents> originator;
-    password_manager::LeakedPasswordDetails details;
-  };
-
-  std::vector<PasswordChangeData> password_change_data_;
-
   // The router for logs. Maybe be null in tests.
   const raw_ptr<autofill::LogRouter> log_router_;
 
 #if !BUILDFLAG(IS_ANDROID)
+  std::vector<PasswordChangeData> password_change_data_;
+
   std::vector<std::unique_ptr<PasswordChangeFromCheckupDelegate>>
       password_change_from_checkup_delegates_;
 #endif

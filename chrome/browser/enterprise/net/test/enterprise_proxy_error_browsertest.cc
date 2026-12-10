@@ -3,6 +3,8 @@
 // found in the LICENSE file.
 
 #include <memory>
+#include <optional>
+#include <string_view>
 #include <utility>
 
 #include "base/functional/callback.h"
@@ -102,6 +104,9 @@ class EnterpriseProxyErrorBrowserTest : public EnterpriseProxyBrowserTestBase {
 
     EXPECT_EQ("0", content::EvalJs(web_contents,
                                    "window.loadTimeDataRaw['error_category']"));
+    EXPECT_EQ(
+        default_proxy_server().GetURL().spec(),
+        content::EvalJs(web_contents, "window.loadTimeDataRaw['proxy_url']"));
 
     const std::string expected_heading =
         l10n_util::GetStringUTF8(IDS_ENTERPRISE_PROXY_AUTHN_ERROR_HEADING);
@@ -279,6 +284,43 @@ class EnterpriseProxyErrorBrowserTest : public EnterpriseProxyBrowserTestBase {
     EXPECT_EQ(net::NetLogEventPhase::END, pause_entries[1].phase);
   }
 
+  // Verifies `Enterprise.SecureGateway.ErrorPage.Event{Category}` counts: when
+  // `expected_category` is set, expects 1 `kShown` sample on the aggregate and
+  // matching category histograms (and 0 on the other categories); when
+  // `std::nullopt`, expects 0 samples across all four.
+  void VerifyErrorPageShownHistograms(
+      const base::HistogramTester& histogram_tester,
+      std::optional<enterprise_net::EnterpriseProxyErrorData::ErrorCategory>
+          expected_category) {
+    using ErrorCategory =
+        enterprise_net::EnterpriseProxyErrorData::ErrorCategory;
+    if (expected_category.has_value()) {
+      histogram_tester.ExpectUniqueSample(
+          "Enterprise.SecureGateway.ErrorPage.Event",
+          enterprise_net::SecureGatewayErrorPageEvent::kShown, 1);
+    } else {
+      histogram_tester.ExpectTotalCount(
+          "Enterprise.SecureGateway.ErrorPage.Event", 0);
+    }
+
+    constexpr std::pair<ErrorCategory, std::string_view> kCategories[] = {
+        {ErrorCategory::kAuthentication,
+         "Enterprise.SecureGateway.ErrorPage.Event.Authentication"},
+        {ErrorCategory::kAuthorization,
+         "Enterprise.SecureGateway.ErrorPage.Event.Authorization"},
+        {ErrorCategory::kOther,
+         "Enterprise.SecureGateway.ErrorPage.Event.Other"},
+    };
+    for (const auto& [category, histogram] : kCategories) {
+      if (expected_category == category) {
+        histogram_tester.ExpectUniqueSample(
+            histogram, enterprise_net::SecureGatewayErrorPageEvent::kShown, 1);
+      } else {
+        histogram_tester.ExpectTotalCount(histogram, 0);
+      }
+    }
+  }
+
   // Helper to verify that a disguised proxy error challenge aborts auth,
   // records NetLog events, and populates EnterpriseProxyErrorService with the
   // expected category.
@@ -295,10 +337,14 @@ class EnterpriseProxyErrorBrowserTest : public EnterpriseProxyBrowserTestBase {
 
     WaitForDynamicRoutesReady();
 
-    GURL destination_url =
-        https_server_.GetURL(kDestinationHost, "/simple.html");
-    EXPECT_FALSE(chrome_test_utils::NavigateToURL(
-        chrome_test_utils::GetActiveWebContents(this), destination_url));
+    base::HistogramTester histogram_tester;
+    GURL destination_url = GetOriginURL(kDestinationHost, "/simple.html");
+    content::WebContents* web_contents =
+        chrome_test_utils::GetActiveWebContents(this);
+    EXPECT_FALSE(
+        chrome_test_utils::NavigateToURL(web_contents, destination_url));
+
+    VerifyErrorPageShownHistograms(histogram_tester, expected_category);
 
     EXPECT_TRUE(was_proxy_accessed());
     EXPECT_FALSE(was_auth_header_received());
@@ -327,14 +373,19 @@ class EnterpriseProxyErrorBrowserTest : public EnterpriseProxyBrowserTestBase {
     auto* error_service = GetEnterpriseProxyErrorService();
     ASSERT_TRUE(error_service);
     enterprise_net::EnterpriseProxyErrorData error_data(
-        destination_url, https_server_.GetURL(kTestPvdDomain, "/"),
-        expected_error_code, expected_category);
+        destination_url, default_proxy_server().GetURL(), expected_error_code,
+        expected_category);
     base::DictValue params = error_service->GetErrorPageParams(error_data);
     EXPECT_TRUE(*params.FindBool("is_enterprise_proxy_error"));
+    EXPECT_EQ(default_proxy_server().GetURL().spec(),
+              *params.FindString("proxy_url"));
     EXPECT_EQ(base::NumberToString(expected_error_code),
               *params.FindString("error_code"));
     EXPECT_EQ(base::NumberToString(static_cast<int>(expected_category)),
               *params.FindString("error_category"));
+    EXPECT_EQ(
+        default_proxy_server().GetURL().spec(),
+        content::EvalJs(web_contents, "window.loadTimeDataRaw['proxy_url']"));
   }
 };
 
@@ -383,10 +434,16 @@ IN_PROC_BROWSER_TEST_F(EnterpriseProxyErrorBrowserTest,
 
   WaitForDynamicRoutesReady();
 
-  GURL destination_url = https_server_.GetURL(kDestinationHost, "/simple.html");
+  base::HistogramTester histogram_tester;
+  GURL destination_url = GetOriginURL(kDestinationHost, "/simple.html");
   content::WebContents* web_contents =
       chrome_test_utils::GetActiveWebContents(this);
   EXPECT_FALSE(chrome_test_utils::NavigateToURL(web_contents, destination_url));
+  EXPECT_EQ(0u, origin_request_count());
+
+  VerifyErrorPageShownHistograms(
+      histogram_tester,
+      enterprise_net::EnterpriseProxyErrorData::ErrorCategory::kAuthentication);
 
   // Verify NetLog events:
   auto received_entries = net_log_observer().GetEntriesWithType(
@@ -412,11 +469,13 @@ IN_PROC_BROWSER_TEST_F(EnterpriseProxyErrorBrowserTest,
   auto* error_service = GetEnterpriseProxyErrorService();
   ASSERT_TRUE(error_service);
   enterprise_net::EnterpriseProxyErrorData error_data(
-      destination_url, https_server_.GetURL(kTestPvdDomain, "/"),
+      destination_url, default_proxy_server().GetURL(),
       /*error_code=*/407,
       enterprise_net::EnterpriseProxyErrorData::ErrorCategory::kAuthentication);
   base::DictValue params = error_service->GetErrorPageParams(error_data);
   EXPECT_TRUE(*params.FindBool("is_enterprise_proxy_error"));
+  EXPECT_EQ(default_proxy_server().GetURL().spec(),
+            *params.FindString("proxy_url"));
   EXPECT_EQ("0", *params.FindString("error_category"));
 
   VerifyAuthenticationErrorPage(web_contents);
@@ -430,9 +489,8 @@ IN_PROC_BROWSER_TEST_F(EnterpriseProxyErrorBrowserTest,
   VerifyDisguisedProxyError(
       "403", 403,
       enterprise_net::EnterpriseProxyErrorData::ErrorCategory::kAuthorization);
-  VerifyAuthorizationErrorPage(
-      chrome_test_utils::GetActiveWebContents(this),
-      https_server_.GetURL(kDestinationHost, "/simple.html"));
+  VerifyAuthorizationErrorPage(chrome_test_utils::GetActiveWebContents(this),
+                               GetOriginURL(kDestinationHost, "/simple.html"));
 }
 
 // Verifies that receiving a disguised error HTTP 407 challenge with a 502
@@ -458,9 +516,11 @@ IN_PROC_BROWSER_TEST_F(EnterpriseProxyErrorBrowserTest,
 
   WaitForDynamicRoutesReady();
 
-  GURL destination_url = https_server_.GetURL(kDestinationHost, "/simple.html");
+  base::HistogramTester histogram_tester;
+  GURL destination_url = GetOriginURL(kDestinationHost, "/simple.html");
   EXPECT_TRUE(chrome_test_utils::NavigateToURL(
       chrome_test_utils::GetActiveWebContents(this), destination_url));
+  VerifyErrorPageShownHistograms(histogram_tester, std::nullopt);
 
   EXPECT_TRUE(was_proxy_accessed());
   EXPECT_TRUE(was_auth_header_received());

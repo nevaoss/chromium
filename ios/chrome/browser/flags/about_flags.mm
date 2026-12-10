@@ -128,7 +128,6 @@
 #import "ios/chrome/browser/snapshots/model/features.h"
 #import "ios/chrome/browser/start_surface/ui_bundled/start_surface_features.h"
 #import "ios/chrome/browser/text_selection/model/text_selection_util.h"
-#import "ios/chrome/browser/variations/model/ios_chrome_variations_seed_fetcher.h"
 #import "ios/chrome/browser/web/model/features.h"
 #import "ios/chrome/browser/whats_new/coordinator/whats_new_util.h"
 #import "ios/chrome/grit/ios_strings.h"
@@ -1194,6 +1193,8 @@ constexpr FeatureEntry::FeatureParam kNewTabPageUICleanupPreferredPadding[] = {
 constexpr FeatureEntry::FeatureParam
     kNewTabPageUICleanupFakeboxBackgroundAndShadow[] = {
         {kNewTabPageUICleanupArmParam, "4"}};
+constexpr FeatureEntry::FeatureParam kNewTabPageUICleanupControlPadding[] = {
+    {kNewTabPageUICleanupArmParam, "5"}};
 
 constexpr FeatureEntry::FeatureVariation kNewTabPageUICleanupVariations[] = {
     {" - Tight Padding", kNewTabPageUICleanupTightPadding, nullptr},
@@ -1201,6 +1202,7 @@ constexpr FeatureEntry::FeatureVariation kNewTabPageUICleanupVariations[] = {
     {" - Preferred Padding", kNewTabPageUICleanupPreferredPadding, nullptr},
     {" - Fakebox Background and Shadow Update",
      kNewTabPageUICleanupFakeboxBackgroundAndShadow, nullptr},
+    {" - Control Padding", kNewTabPageUICleanupControlPadding, nullptr},
 };
 
 constexpr FeatureEntry::FeatureParam kAim3pEntrypointDebugEnabled[] = {
@@ -1638,7 +1640,8 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
     {"webpage-alternative-text-zoom",
      flag_descriptions::kWebPageAlternativeTextZoomName,
      flag_descriptions::kWebPageAlternativeTextZoomDescription,
-     flags_ui::kOsIos, FEATURE_VALUE_TYPE(web::kWebPageAlternativeTextZoom)},
+     flags_ui::kOsIos,
+     FEATURE_VALUE_TYPE(web::features::kWebPageAlternativeTextZoom)},
     {"webpage-text-zoom-ipad", flag_descriptions::kWebPageTextZoomIPadName,
      flag_descriptions::kWebPageTextZoomIPadDescription, flags_ui::kOsIos,
      FEATURE_VALUE_TYPE(web::kWebPageTextZoomIPad)},
@@ -2102,6 +2105,13 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
      FEATURE_WITH_PARAMS_VALUE_TYPE(kBWGPromoConsent,
                                     kBWGPromoConsentVariations,
                                     "IOSBWGPromoConsent")},
+    {"safe-browsing-hash-prefix-real-time-lookups-on-incognito-and-guest",
+     flag_descriptions::kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoName,
+     flag_descriptions::
+         kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoDescription,
+     flags_ui::kOsIos,
+     FEATURE_VALUE_TYPE(
+         safe_browsing::kHashPrefixRealTimeLookupsOnIncognitoAndGuest)},
     {"safe-browsing-local-lists-use-sbv5",
      flag_descriptions::kSafeBrowsingLocalListsUseSBv5Name,
      flag_descriptions::kSafeBrowsingLocalListsUseSBv5Description,
@@ -2216,13 +2226,6 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
      flags_ui::kOsIos,
      FEATURE_VALUE_TYPE(
          autofill::features::kAutofillSaveCardBottomSheetStrikeLimitIos)},
-    {"composebox-deep-search", flag_descriptions::kComposeboxDeepSearchName,
-     flag_descriptions::kComposeboxDeepSearchDescription, flags_ui::kOsIos,
-     FEATURE_VALUE_TYPE(kComposeboxDeepSearch)},
-    {"composebox-server-side-state",
-     flag_descriptions::kComposeboxServerSideStateName,
-     flag_descriptions::kComposeboxServerSideStateDescription, flags_ui::kOsIos,
-     FEATURE_VALUE_TYPE(kComposeboxServerSideState)},
     {"composebox-devtools", flag_descriptions::kComposeboxDevToolsName,
      flag_descriptions::kComposeboxDevToolsDescription, flags_ui::kOsIos,
      FEATURE_WITH_PARAMS_VALUE_TYPE(kComposeboxDevTools,
@@ -2280,14 +2283,6 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
      flag_descriptions::kIOSTipsNotificationsStringAlternativesDescription,
      flags_ui::kOsIos,
      FEATURE_VALUE_TYPE(kIOSTipsNotificationsAlternativeStrings)},
-    {"variations-experimental-corpus",
-     flag_descriptions::kVariationsExperimentalCorpusName,
-     flag_descriptions::kVariationsExperimentalCorpusDescription,
-     flags_ui::kOsIos, FEATURE_VALUE_TYPE(kVariationsExperimentalCorpus)},
-    {"variations-restrict-dogfood",
-     flag_descriptions::kVariationsRestrictDogfoodName,
-     flag_descriptions::kVariationsRestrictDogfoodDescription, flags_ui::kOsIos,
-     FEATURE_VALUE_TYPE(kVariationsRestrictDogfood)},
     {"zero-state-suggestions", flag_descriptions::kZeroStateSuggestionsName,
      flag_descriptions::kZeroStateSuggestionsDescription, flags_ui::kOsIos,
      FEATURE_VALUE_TYPE(kZeroStateSuggestions)},
@@ -2326,10 +2321,6 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
      flag_descriptions::kLocationBarBadgeMigrationName,
      flag_descriptions::kLocationBarBadgeMigrationDescription, flags_ui::kOsIos,
      FEATURE_VALUE_TYPE(kLocationBarBadgeMigration)},
-    {"composebox-additional-advanced-tools",
-     flag_descriptions::kComposeboxAdditionalAdvancedToolsName,
-     flag_descriptions::kComposeboxAdditionalAdvancedToolsDescription,
-     flags_ui::kOsIos, FEATURE_VALUE_TYPE(kComposeboxAdditionalAdvancedTools)},
     {"composebox-close-button-top-align",
      flag_descriptions::kComposeboxCloseButtonTopAlignName,
      flag_descriptions::kComposeboxCloseButtonTopAlignDescription,
@@ -2620,10 +2611,6 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
      flag_descriptions::kAutofillAiWithDataSchemaName,
      flag_descriptions::kAutofillAiWithDataSchemaDescription, flags_ui::kOsIos,
      FEATURE_VALUE_TYPE(autofill::features::kAutofillAiWithDataSchema)},
-    {"autofill-ambient-autofill",
-     flag_descriptions::kAutofillAmbientAutofillName,
-     flag_descriptions::kAutofillAmbientAutofillDescription, flags_ui::kOsIos,
-     FEATURE_VALUE_TYPE(autofill::features::kAutofillAmbientAutofill)},
     {"ios-tab-reminders", flag_descriptions::kIOSTabRemindersName,
      flag_descriptions::kIOSTabRemindersDescription, flags_ui::kOsIos,
      FEATURE_VALUE_TYPE(send_tab_to_self::kIOSTabReminders)},
@@ -3013,10 +3000,6 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
              kSegmentationPlatformEphemeralCardRanker,
          kEphemeralCardRankerCardOverrideOptions,
          "SegmentationPlatformEphemeralCardRanker")},
-    {"context-menu-preview-downsample-image",
-     flag_descriptions::kContextMenuPreviewDownsampleImageName,
-     flag_descriptions::kContextMenuPreviewDownsampleImageDescription,
-     flags_ui::kOsIos, FEATURE_VALUE_TYPE(kContextMenuPreviewDownsampleImage)},
     {"ios-device-trust-connector",
      flag_descriptions::kIOSDeviceTrustConnectorName,
      flag_descriptions::kIOSDeviceTrustConnectorDescription, flags_ui::kOsIos,
@@ -3137,6 +3120,20 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
     {"ephemeral-bottom-sheet", flag_descriptions::kEphemeralBottomSheetName,
      flag_descriptions::kEphemeralBottomSheetDescription, flags_ui::kOsIos,
      FEATURE_VALUE_TYPE(kEphemeralBottomSheet)},
+    {"variations-header-web-extension",
+     flag_descriptions::kVariationsHeaderWebExtensionName,
+     flag_descriptions::kVariationsHeaderWebExtensionDescription,
+     flags_ui::kOsIos, FEATURE_VALUE_TYPE(kVariationsHeaderWebExtension)},
+    {"ios-support-media-capture-policies",
+     flag_descriptions::kIOSSupportMediaCapturePoliciesName,
+     flag_descriptions::kIOSSupportMediaCapturePoliciesDescription,
+     flags_ui::kOsIos, FEATURE_VALUE_TYPE(kIOSSupportMediaCapturePolicies)},
+    {"ios-password-manager-sort-and-filter",
+     flag_descriptions::kIOSPasswordManagerSortAndFilterName,
+     flag_descriptions::kIOSPasswordManagerSortAndFilterDescription,
+     flags_ui::kOsIos,
+     FEATURE_VALUE_TYPE(
+         password_manager::features::kIOSPasswordManagerSortAndFilter)},
 });
 
 bool SkipConditionalFeatureEntry(const flags_ui::FeatureEntry& entry) {

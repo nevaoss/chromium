@@ -175,7 +175,7 @@ export class SettingsAutofillAiAddOrEditDialogElement extends
       loadTimeData.getBoolean('enableAutofillAiWalletPrivatePasses');
   private accessor isWalletPassBranding2026Enabled_: boolean =
       loadTimeData.getBoolean('isAutofillAiWalletPassBranding2026Enabled');
-  protected accessor autofillEnableGradientGoogleLogos_: boolean =
+  private accessor autofillEnableGradientGoogleLogos_: boolean =
       loadTimeData.getBoolean('autofillEnableGradientGoogleLogos');
   protected accessor saveInProgress_: boolean = false;
 
@@ -600,6 +600,20 @@ export class SettingsAutofillAiAddOrEditDialogElement extends
         'chrome://theme/IDR_AUTOFILL_GOOGLE_WALLET_ICON_WITH_GRADIENT' :
         'chrome://theme/IDR_AUTOFILL_GOOGLE_WALLET_ICON';
     return this.getScaledSrcSet_(iconId);
+  }
+
+  protected getWalletLightModeLogoSrcSet_(): string {
+    const logoId = this.autofillEnableGradientGoogleLogos_ ?
+        'chrome://theme/IDR_AUTOFILL_GOOGLE_WALLET_WITH_GRADIENT' :
+        'chrome://theme/IDR_AUTOFILL_GOOGLE_WALLET';
+    return this.getScaledSrcSet_(logoId);
+  }
+
+  protected getWalletDarkModeLogoSrcSet_(): string {
+    const logoId = this.autofillEnableGradientGoogleLogos_ ?
+        'chrome://theme/IDR_AUTOFILL_GOOGLE_WALLET_WITH_GRADIENT_DARK' :
+        'chrome://theme/IDR_AUTOFILL_GOOGLE_WALLET_DARK';
+    return this.getScaledSrcSet_(logoId);
   }
 
   /**

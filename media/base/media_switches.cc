@@ -340,8 +340,6 @@ const char kWaveOutBuffers[] = "waveout-buffers";
 #endif  // BUILDFLAG(IS_WIN)
 
 #if BUILDFLAG(USE_CRAS)
-// Enforce system audio echo cancellation.
-const char kSystemAecEnabled[] = "system-aec-enabled";
 // Use CRAS, the ChromeOS audio server.
 const char kUseCras[] = "use-cras";
 #endif  // BUILDFLAG(USE_CRAS)
@@ -521,10 +519,6 @@ BASE_FEATURE(kDeferAudioFocusUntilAudible,
              base::FEATURE_DISABLED_BY_DEFAULT
 #endif
 );
-
-// Controls whether the OpusAudioDecoder is used for Opus audio decoding
-// (instead of the FFmpegAudioDecoder).
-BASE_FEATURE(kDirectOpusAudioDecoding, base::FEATURE_ENABLED_BY_DEFAULT);
 
 // Killswitch for disallowing mixing opaque and non-opaque responses and
 // skipping Service Workers after network redirects in
@@ -1245,17 +1239,6 @@ BASE_FEATURE(kPlatformHEVCHbdEncoderSupport, base::FEATURE_DISABLED_BY_DEFAULT);
 
 #endif  // BUILDFLAG(ENABLE_PLATFORM_HEVC)
 
-// SymphoniaAudioDecoder support flags. When enabled, the SymphoniaAudioDecoder
-// will indicate support for the specified codec, causing it to be used for
-// audio decoding. If disabled, the media pipeline shall fall back to a
-// reasonable default, typically the FFmpeg audio decoder.
-#if BUILDFLAG(ENABLE_SYMPHONIA)
-BASE_FEATURE(kSymphoniaAudioDecoding, base::FEATURE_ENABLED_BY_DEFAULT);
-BASE_FEATURE(kSymphoniaMp3Decoding, base::FEATURE_ENABLED_BY_DEFAULT);
-BASE_FEATURE(kSymphoniaPcmDecoding, base::FEATURE_ENABLED_BY_DEFAULT);
-BASE_FEATURE(kSymphoniaVorbisDecoding, base::FEATURE_ENABLED_BY_DEFAULT);
-#endif  // BUILDFLAG(ENABLE_SYMPHONIA)
-
 #if BUILDFLAG(ENABLE_SYMPHONIA_DEMUXER)
 // Enables the use of Symphonia for container demuxing.
 // Owner: jophba@chromium.org
@@ -1273,11 +1256,6 @@ BASE_FEATURE(kSymphoniaRiffDemuxing, base::FEATURE_DISABLED_BY_DEFAULT);
 #if BUILDFLAG(IS_ANDROID)
 // Allows audio playback capture on Android.
 BASE_FEATURE(kAllowAudioPlaybackCapture, base::FEATURE_ENABLED_BY_DEFAULT);
-
-// Allows media playback to start when the audio focus request is delayed
-// (e.g. during a phone call).
-BASE_FEATURE(kAllowDelayedAudioFocusGainAndroid,
-             base::FEATURE_ENABLED_BY_DEFAULT);
 
 // Allows the enhanced picture-in-picture transition animation that depend on
 // the sourceRectHint PictureInPictureParam.
@@ -1449,19 +1427,6 @@ BASE_FEATURE(kCrOSDspBasedAgcDeactivatedGroups,
 BASE_FEATURE(kCrOSDspBasedNsDeactivatedGroups,
              base::FEATURE_ENABLED_BY_DEFAULT);
 
-BASE_FEATURE(kCrOSEnforceSystemAec, base::FEATURE_ENABLED_BY_DEFAULT);
-
-BASE_FEATURE(kCrOSEnforceSystemAecAgc, base::FEATURE_DISABLED_BY_DEFAULT);
-
-BASE_FEATURE(kCrOSEnforceSystemAecNs, base::FEATURE_DISABLED_BY_DEFAULT);
-
-BASE_FEATURE(kCrOSEnforceSystemAecNsAgc, base::FEATURE_DISABLED_BY_DEFAULT);
-
-// To control running audio communication effect on Chrome OS Audio Server.
-BASE_FEATURE(kCrOSSystemAEC,
-             "CrOSSystemAECWithBoardTuningsAllowed",
-             base::FEATURE_ENABLED_BY_DEFAULT);
-
 BASE_FEATURE(kCrOSSystemAECDeactivatedGroups, base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kCrOSSystemVoiceIsolationOption,
@@ -1551,10 +1516,6 @@ BASE_FEATURE(kCastStreamingMacHardwareH264, base::FEATURE_ENABLED_BY_DEFAULT);
 // and multichannel layouts both qualify. macOS can then spatialize playback for
 // compatible AirPods (Off, Fixed, Head Tracking).
 BASE_FEATURE(kMacAVFoundationPlayback, base::FEATURE_DISABLED_BY_DEFAULT);
-
-// Enables system audio loopback capture using the macOS CoreAudio tap API for
-// Cast.
-BASE_FEATURE(kMacCatapLoopbackAudioForCast, base::FEATURE_ENABLED_BY_DEFAULT);
 
 // Use the built-in MacOS screen-sharing picker (SCContentSharingPicker). This
 // flag will only use the built-in picker on MacOS 15 Sequoia and later where it

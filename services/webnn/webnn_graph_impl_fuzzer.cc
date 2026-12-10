@@ -3234,12 +3234,7 @@ void WebNNGraphImplFuzzerBase::TearDown() {
   // Give WebNNContext a chance to run disconnect.
   compiler_context_.reset();
   context_.reset();
-  GetGlobalFuzzEnvironment()
-      .GetWebNNTestEnvironment()
-      .WaitForAllContextsToBeDestroyed();
-
-  provider_remote_.reset();
-  GetGlobalFuzzEnvironment().GetWebNNTestEnvironment().TearDown();
+  GetGlobalFuzzEnvironment().GetWebNNTestEnvironment().RunUntilIdle();
 }
 
 mojo::Remote<mojom::WebNNGraphBuilder>

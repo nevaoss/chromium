@@ -101,7 +101,6 @@ import org.chromium.chrome.browser.flags.ActivityType;
 import org.chromium.chrome.browser.flags.ChromeFeatureList;
 import org.chromium.chrome.browser.fullscreen.BrowserControlsManager;
 import org.chromium.chrome.browser.fullscreen.FullscreenManager;
-import org.chromium.chrome.browser.fullscreen.FullscreenOptions;
 import org.chromium.chrome.browser.glic.GlicKeyedService.GlicInvocationSource;
 import org.chromium.chrome.browser.handoff.HandoffController;
 import org.chromium.chrome.browser.host_zoom.HostZoomListenerFactory;
@@ -226,6 +225,7 @@ import org.chromium.components.browser_ui.accessibility.PageZoomBarCoordinatorDe
 import org.chromium.components.browser_ui.accessibility.PageZoomManager;
 import org.chromium.components.browser_ui.accessibility.PageZoomManagerDelegate;
 import org.chromium.components.browser_ui.accessibility.ZoomEventsObserver;
+import org.chromium.components.browser_ui.adaptive_ui.AdaptiveUiControllerImpl;
 import org.chromium.components.browser_ui.bottomsheet.BottomSheetController;
 import org.chromium.components.browser_ui.bottomsheet.BottomSheetController.SheetState;
 import org.chromium.components.browser_ui.bottomsheet.BottomSheetControllerFactory;
@@ -268,6 +268,7 @@ import org.chromium.ui.base.PageTransition;
 import org.chromium.ui.display.DisplayAndroid;
 import org.chromium.ui.display.DisplayUtil;
 import org.chromium.ui.edge_to_edge.EdgeToEdgeManager;
+import org.chromium.ui.edge_to_edge.EdgeToEdgePadAdjuster;
 import org.chromium.ui.modaldialog.ModalDialogManager;
 import org.chromium.ui.modaldialog.ModalDialogManager.ModalDialogManagerObserver;
 import org.chromium.ui.modelutil.PropertyModel;
@@ -382,6 +383,7 @@ public class RootUiCoordinator
     private @Nullable ModalDialogManagerObserver mModalDialogManagerObserver;
 
     private @Nullable BottomSheetManager mBottomSheetManager;
+    private @Nullable AdaptiveUiControllerImpl mAdaptiveUiController;
     private final SettableMonotonicObservableSupplier<ManagedBottomSheetController>
             mBottomSheetControllerSupplier = ObservableSuppliers.createMonotonic();
     private final ToolbarActionModeCallback mActionModeControllerCallback;
@@ -483,6 +485,7 @@ public class RootUiCoordinator
     protected @Nullable ActionRegistry mActionRegistry;
     protected @Nullable BottomBarHostManager mBottomBarHostManager;
     private @Nullable AnchoredDialogCoordinator mAnchoredDialogCoordinator;
+    private @Nullable EdgeToEdgePadAdjuster mBottomSheetEdgeToEdgePadAdjuster;
 
     /**
      * Create a new {@link RootUiCoordinator} for the given activity.
@@ -764,19 +767,15 @@ public class RootUiCoordinator
 
                             @Override
                             public void enterImmersiveMode() {
-                                DisplayAndroid display =
-                                        DisplayAndroid.getNonMultiDisplay(mActivity);
+                                assert ChromeFeatureList.sAndroidZoomImmersive.isEnabled();
                                 Tab tab = mActivityTabProvider.get();
                                 if (tab == null) {
                                     return;
                                 }
 
-                                mFullscreenManager.onEnterFullscreen(
-                                        tab,
-                                        new FullscreenOptions(
-                                                /* showNavigationBar= */ false,
-                                                /* showStatusBar= */ false,
-                                                /* displayId= */ display.getDisplayId()));
+                                assumeNonNull(mExclusiveAccessManager);
+                                mExclusiveAccessManager.toggleBrowserFullscreenMode(
+                                        /* userInitiated= */ true);
                                 assumeNonNull(mAppMenuCoordinator);
                                 mAppMenuCoordinator.getAppMenuHandler().hideAppMenu();
                             }
@@ -906,9 +905,7 @@ public class RootUiCoordinator
         }
     }
 
-    /**
-     * @return The {@link OneshotSupplier} for the {@link ToolbarManager}.
-     */
+    /** Returns the {@link OneshotSupplier} for the {@link ToolbarManager}. */
     public OneshotSupplier<ToolbarManager> getToolbarManagerSupplier() {
         return mToolbarManagerOneshotSupplier;
     }
@@ -918,9 +915,7 @@ public class RootUiCoordinator
     }
 
     // TODO(jinsukkim): remove this in favor of wiring it directly.
-    /**
-     * @return {@link ThemeColorProvider} for top UI.
-     */
+    /** Returns the {@link ThemeColorProvider} for top UI. */
     public TopUiThemeColorProvider getTopUiThemeColorProvider() {
         return mTopUiThemeColorProvider;
     }
@@ -930,7 +925,7 @@ public class RootUiCoordinator
     }
 
     /**
-     * @return The {@link DesktopWindowStateManager} instance associated with the current activity.
+     * Returns the {@link DesktopWindowStateManager} instance associated with the current activity.
      */
     public @Nullable DesktopWindowStateManager getDesktopWindowStateManager() {
         return mDesktopWindowStateManager;
@@ -1085,6 +1080,12 @@ public class RootUiCoordinator
 
         if (mBottomSheetManager != null) mBottomSheetManager.onDestroy();
 
+        // Closes any adaptive UI entries while the bottom sheet and dialog manager still exist.
+        if (mAdaptiveUiController != null) {
+            mAdaptiveUiController.destroy();
+            mAdaptiveUiController = null;
+        }
+
         ManagedBottomSheetController bottomSheetController = getBottomSheetController();
         if (bottomSheetController != null) {
             if (mBottomSheetObserver != null) {
@@ -1171,6 +1172,13 @@ public class RootUiCoordinator
             extensionsSigninAndHistorySyncCoordinator.destroy();
         }
 
+        if (mEdgeToEdgeControllerSupplier.get() != null
+                && mBottomSheetEdgeToEdgePadAdjuster != null) {
+            mEdgeToEdgeControllerSupplier
+                    .get()
+                    .unregisterAdjuster(mBottomSheetEdgeToEdgePadAdjuster);
+            mBottomSheetEdgeToEdgePadAdjuster = null;
+        }
         if (mEdgeToEdgeController != null) {
             mEdgeToEdgeController.destroy();
             mEdgeToEdgeController = null;
@@ -1635,9 +1643,7 @@ public class RootUiCoordinator
         }
     }
 
-    /**
-     * @return The resource id that contains how large the browser controls are.
-     */
+    /** Returns the resource id that contains how large the browser controls are. */
     public int getControlContainerHeightResource() {
         return ActivityUtils.NO_RESOURCE_ID;
     }
@@ -1705,7 +1711,8 @@ public class RootUiCoordinator
         MessagesResourceMapperInitializer.init();
         MessageContainer container = mActivity.findViewById(R.id.message_container);
         mMessageContainerCoordinator =
-                new MessageContainerCoordinator(container, mBrowserControlsManager);
+                new MessageContainerCoordinator(
+                        container, mBrowserControlsManager, mEdgeToEdgeControllerSupplier);
         mMessageContainerObserver =
                 new MessageContainerObserver() {
                     @Override
@@ -1839,9 +1846,7 @@ public class RootUiCoordinator
         mIncognitoReauthControllerOneshotSupplier.set(mIncognitoReauthController);
     }
 
-    /**
-     * @return The primary display size of the device, in inches.
-     */
+    /** Returns the primary display size of the device, in inches. */
     public double getPrimaryDisplaySizeInInches() {
         DisplayAndroid display = DisplayAndroid.getNonMultiDisplay(mActivity);
         return DisplayUtil.getDisplaySizeInInches(display);
@@ -1884,8 +1889,8 @@ public class RootUiCoordinator
     }
 
     /**
-     * @return Whether the {@link MerchantTrustSignalsCoordinator} should be initialized in the
-     *     context of this coordinator's UI.
+     * Returns whether the {@link MerchantTrustSignalsCoordinator} should be initialized in the
+     * context of this coordinator's UI.
      */
     protected boolean shouldInitializeMerchantTrustSignals() {
         return false;
@@ -2549,8 +2554,8 @@ public class RootUiCoordinator
     protected void onFindToolbarHidden() {}
 
     /**
-     * @return Whether the "update available" badge can be displayed on menu button(s) in the
-     *     context of this coordinator's UI.
+     * Returns whether the "update available" badge can be displayed on menu button(s) in the
+     * context of this coordinator's UI.
      */
     protected boolean canShowMenuUpdateBadge() {
         return false;
@@ -2617,9 +2622,37 @@ public class RootUiCoordinator
                                 .sBottomSheetOnDesktopWindowing
                                 .isEnabled());
         mBottomSheetControllerSupplier.set(bottomSheetController);
+        mBottomSheetEdgeToEdgePadAdjuster =
+                new EdgeToEdgePadAdjuster() {
+                    @Override
+                    public void overrideBottomInset(int inset) {}
+
+                    @Override
+                    public void overrideTopInset(int inset) {
+                        bottomSheetController.onTopInsetChanged(inset);
+                    }
+
+                    @Override
+                    public void destroy() {}
+                };
+        mEdgeToEdgeControllerSupplier.addSyncObserverAndCallIfNonNull(
+                mCallbackController.makeCancelable(
+                        edgeToEdgeController -> {
+                            edgeToEdgeController.registerAdjuster(
+                                    assertNonNull(mBottomSheetEdgeToEdgePadAdjuster));
+                        }));
         BottomSheetControllerFactory.setExceptionReporter(
                 ChromePureJavaExceptionReporter::reportJavaException);
         BottomSheetControllerFactory.attach(mWindowAndroid, getBottomSheetController());
+
+        if (ChromeFeatureList.sAndroidAdaptiveUiTransitions.isEnabled()) {
+            // One per window; attaches itself so AdaptiveUiController.from(mWindowAndroid) works.
+            mAdaptiveUiController =
+                    new AdaptiveUiControllerImpl(
+                            mWindowAndroid,
+                            mModalDialogManagerSupplier.get(),
+                            bottomSheetController);
+        }
 
         mBottomSheetManager =
                 new BottomSheetManager(
@@ -2793,16 +2826,12 @@ public class RootUiCoordinator
                 : null;
     }
 
-    /**
-     * @return Supplies the {@link EphemeralTabCoordinator}
-     */
+    /** Returns the supplier for the {@link EphemeralTabCoordinator}. */
     public Supplier<@Nullable EphemeralTabCoordinator> getEphemeralTabCoordinatorSupplier() {
         return mEphemeralTabCoordinatorSupplier;
     }
 
-    /**
-     * @return The {@link FindToolbarManager} controlling find toolbar.
-     */
+    /** Returns the {@link FindToolbarManager} controlling find toolbar. */
     public @Nullable FindToolbarManager getFindToolbarManager() {
         if (mActivity == null) return null;
         return mFindToolbarManagerSupplier.hasValue() ? mFindToolbarManagerSupplier.get() : null;
@@ -2820,9 +2849,7 @@ public class RootUiCoordinator
         return mFindToolbarManagerSupplier.get();
     }
 
-    /**
-     * @return {@link ComposedBrowserControlsVisibilityDelegate} object for tabbed activity.
-     */
+    /** Returns the {@link ComposedBrowserControlsVisibilityDelegate} for tabbed activity. */
     public ComposedBrowserControlsVisibilityDelegate getAppBrowserControlsVisibilityDelegate() {
         if (mAppBrowserControlsVisibilityDelegate == null) {
             mAppBrowserControlsVisibilityDelegate = new ComposedBrowserControlsVisibilityDelegate();
@@ -2846,9 +2873,7 @@ public class RootUiCoordinator
         return mScrimManagerSupplier.asNonNull().get();
     }
 
-    /**
-     * @return The {@link TopControlsStacker} that handles all layers for this instance.
-     */
+    /** Returns the {@link TopControlsStacker} that handles all layers for this instance. */
     public TopControlsStacker getTopControlsStacker() {
         return mTopControlsStacker;
     }

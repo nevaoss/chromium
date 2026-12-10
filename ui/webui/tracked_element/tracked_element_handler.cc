@@ -117,6 +117,13 @@ void TrackedElementHandler::OnVisibilityChanged(
   UpdateAllEffectiveVisibilities();
 }
 
+void TrackedElementHandler::RenderFrameDeleted(content::RenderFrameHost* rfh) {
+  if (rfh && occluded_subframes_.erase(rfh->GetGlobalId()) > 0) {
+    UpdateAllEffectiveVisibilities(
+        /*bounds_changed=*/is_subframe_unoccluded());
+  }
+}
+
 void TrackedElementHandler::OnRemoteSubframeViewportIntersectionStateChanged(
     content::RenderFrameHost* rfh,
     const blink::mojom::ViewportIntersectionState&

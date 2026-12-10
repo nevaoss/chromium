@@ -202,9 +202,6 @@ static_library("input_method") {
     "//chrome/browser/ui/aura/accessibility",
     "//chrome/browser/ui/webui/ash/settings/search",
     "//chrome/browser/web_applications",
-    "//chrome/common",
-    "//chrome/common:chrome_features",
-    "//chrome/common:constants",
     "//chromeos/ash/components/browser_context_helper",
     "//chromeos/ash/components/browser_delegate",
     "//chromeos/ash/components/demo_mode",
@@ -278,7 +275,7 @@ static_library("test_support") {
   public_deps = [
     "//base",
     "//chrome/browser/ash/input_method",
-    "//chrome/test:test_support_ui",
+    "//chrome/test/base:in_process_browser_test",
     "//chromeos/ash/services/ime/public/cpp:structs",
     "//ui/base/ime/ash",
   ]
@@ -457,7 +454,6 @@ source_set("browser_tests") {
 
   public_deps = [
     "//base",
-    "//chrome/test:test_support_ui",
     "//ui/base/ime",
     "//ui/base/ime/init",
     "//ui/gfx/geometry",
@@ -481,6 +477,8 @@ source_set("browser_tests") {
     "//chrome/common",
     "//chrome/common:constants",
     "//chrome/test:test_support",
+    "//chrome/test/base:chrome_test_path_utils",
+    "//chrome/test/base:chrome_test_utils",
     "//chromeos/strings:strings_grit",
     "//components/autofill/core/browser",
     "//components/autofill/core/browser:test_support",

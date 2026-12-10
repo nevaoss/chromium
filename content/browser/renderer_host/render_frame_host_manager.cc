@@ -1413,14 +1413,6 @@ void RenderFrameHostManager::UnloadOldFrame(
       bool is_same_process =
           (old_render_frame_host->GetProcess() ==
            frame_tree_node_->current_frame_host()->GetProcess());
-      if (old_render_frame_host->GetSiteInstance()->IsSameSiteWithURL(
-              frame_tree_node_->current_url())) {
-        base::UmaHistogramBoolean("BackForwardCache.ProcessReuse.SameSite",
-                                  is_same_process);
-      } else {
-        base::UmaHistogramBoolean("BackForwardCache.ProcessReuse.CrossSite",
-                                  is_same_process);
-      }
       if (old_render_frame_host->GetSiteInstance()
               ->GetRelatedActiveContentsCount() > 0) {
         SCOPED_CRASH_KEY_NUMBER("rvh-double", "related_active_contents",
@@ -1567,8 +1559,7 @@ void RenderFrameHostManager::ActivatePrerender(
   BackForwardCacheMetrics* back_forward_cache_metrics =
       render_frame_host_->GetBackForwardCacheMetrics();
   if (back_forward_cache_metrics)
-    back_forward_cache_metrics->SetBrowsingInstanceSwapResult(std::nullopt,
-                                                              nullptr);
+    back_forward_cache_metrics->SetBrowsingInstanceSwapResult(std::nullopt);
 
   RestorePage(std::move(stored_page));
 }
@@ -3189,7 +3180,7 @@ RenderFrameHostManager::GetSiteInstanceForNavigation(
     if (BackForwardCacheMetrics* back_forward_cache_metrics =
             render_frame_host_->GetBackForwardCacheMetrics()) {
       back_forward_cache_metrics->SetBrowsingInstanceSwapResult(
-          should_swap_result->reason(), render_frame_host_.get());
+          should_swap_result->reason());
     }
   }
 
@@ -5575,6 +5566,14 @@ void RenderFrameHostManager::CommitPending(
         render_widget_host_view_base->is_evicted();
   }
 
+  // Update the Surface Embed view before notifying observers of the swap.
+  if (render_frame_host_->IsInPrimaryMainFrame() &&
+      new_view->IsRenderWidgetHostViewChildFrame()) {
+    delegate_->NotifySwappedRWHVChildFrameFromRenderManager(
+        static_cast<RenderWidgetHostViewChildFrame*>(new_view),
+        allow_paint_holding);
+  }
+
   // Notify that we've swapped RenderFrameHosts. We do this before shutting down
   // the RFH so that we can clean up RendererResources related to the RFH first.
   delegate_->NotifySwappedFromRenderManager(old_render_frame_host.get(),
@@ -5688,9 +5687,6 @@ void RenderFrameHostManager::CommitPending(
     }
   }
 
-  bool is_child_view = static_cast<RenderWidgetHostViewBase*>(new_view)
-                           ->IsRenderWidgetHostViewChildFrame();
-
   // If this is a subframe or inner frame tree, it should have a
   // CrossProcessFrameConnector created already.  Use it to link the new RFH's
   // view to the proxy that belongs to the parent frame's SiteInstance. If this
@@ -5705,12 +5701,6 @@ void RenderFrameHostManager::CommitPending(
     proxy_to_parent_or_outer_delegate->SetChildRWHView(
         static_cast<RenderWidgetHostViewChildFrame*>(new_view),
         old_size ? &*old_size : nullptr, allow_paint_holding);
-  } else if (is_child_view) {
-    // Only use this mechanism when there is no proxy to parent or outer
-    // delegate. Otherwise we will partially duplicate SetChildRWHView work.
-    delegate_->NotifySwappedRWHVChildFrameFromRenderManager(
-        static_cast<RenderWidgetHostViewChildFrame*>(new_view),
-        allow_paint_holding);
   }
 
   UpdateViewVisibilityAfterCommit(/*was_same_render_frame_host=*/false);

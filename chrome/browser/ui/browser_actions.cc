@@ -36,9 +36,13 @@
 #include "chrome/browser/glic/browser_ui/glic_vector_icon_manager.h"
 #include "chrome/browser/glic/glic_pref_names.h"
 #include "chrome/browser/glic/host/glic.mojom.h"
+#include "chrome/browser/glic/public/features.h"
 #include "chrome/browser/glic/public/glic_enabling.h"
+#include "chrome/browser/glic/public/glic_feature.h"
 #include "chrome/browser/glic/public/glic_keyed_service.h"
+#include "chrome/browser/glic/public/glic_provider_spec.h"
 #include "chrome/browser/glic/resources/grit/glic_browser_resources.h"
+#include "chrome/browser/glic/selection/selection_overlay_invocation_helper.h"
 #include "chrome/browser/history_clusters/history_clusters_side_panel_utils.h"
 #include "chrome/browser/indigo/indigo_page_action_controller.h"
 #include "chrome/browser/lifetime/application_lifetime.h"
@@ -47,6 +51,7 @@
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/search_engines/ai_mode_button_service_factory.h"
 #include "chrome/browser/search_engines/template_url_service_factory.h"
+#include "chrome/browser/selection/metrics_logger.h"
 #include "chrome/browser/sharing_hub/sharing_hub_features.h"
 #include "chrome/browser/tab_group_sync/tab_group_sync_service_factory.h"
 #include "chrome/browser/ui/accelerator_table.h"
@@ -123,6 +128,9 @@
 #include "chrome/browser/ui/commerce/commerce_ui_tab_helper.h"
 #include "chrome/browser/ui/customize_chrome/side_panel_controller.h"
 #include "chrome/browser/ui/dialogs/browser_dialogs.h"
+#if BUILDFLAG(ENABLE_EXTENSIONS)
+#include "chrome/browser/ui/extensions/extensions_container.h"
+#endif
 #include "chrome/browser/ui/global_error/global_error.h"
 #include "chrome/browser/ui/global_error/global_error_service.h"
 #include "chrome/browser/ui/global_error/global_error_service_factory.h"
@@ -233,10 +241,12 @@
 #include "components/sync/base/features.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/page_navigator.h"
+#include "extensions/buildflags/buildflags.h"
 #include "extensions/common/extension_urls.h"
 #if BUILDFLAG(IS_CHROMEOS)
 #include "chrome/browser/ui/ash/multi_user/multi_user_context_menu.h"
 #include "chrome/browser/ui/browser_commands_chromeos.h"
+#include "chromeos/strings/grit/chromeos_strings.h"
 #endif
 #include "chrome/browser/ui/lens/lens_search_controller.h"
 #include "components/lens/lens_overlay_invocation_source.h"
@@ -496,6 +506,13 @@ void BrowserActions::PopulateSynonyms() {
       {kActionClearBrowsingData, IDS_ACTION_SYNONYMS_CLEAR_BROWSING_DATA},
       {kActionOptions, IDS_ACTION_SYNONYMS_OPTIONS},
       {kActionExit, IDS_ACTION_SYNONYMS_EXIT},
+      {kActionNewIsolatedWindow, IDS_ACTION_SYNONYMS_NEW_INCOGNITO_WINDOW},
+      {kActionBookmarkBarSubmenuAlwaysShow,
+       IDS_ACTION_SYNONYMS_SHOW_BOOKMARK_BAR},
+      {kActionBookmarkBarSubmenuAlwaysHide,
+       IDS_ACTION_SYNONYMS_SHOW_BOOKMARK_BAR},
+      {kActionBookmarkBarSubmenuOnlyOnNtp,
+       IDS_ACTION_SYNONYMS_SHOW_BOOKMARK_BAR},
   });
 
   // TODO(crbug.com/581423314): Each entry costs a FindAction tree walk during
@@ -2599,6 +2616,33 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
                 IDR_GLIC_BUTTON_VECTOR_ICON),
             /*is_pinnable=*/false)
             .Build());
+
+    // Only offered when Smart Selection opens the overlay directly.
+    if (bwi->GetType() == BrowserWindowInterface::TYPE_NORMAL &&
+        base::FeatureList::IsEnabled(
+            features::kGlicSmartSelectionToolbarButton) &&
+        base::FeatureList::IsEnabled(
+            features::kGlicSelectionOverlayPromptBox) &&
+        glic::GetGlicProviderSpec(bwi->GetProfile())
+            .SupportsFeature(glic::GlicFeature::kCaptureRegion)) {
+      root_action_item_->AddChild(
+          ChromeMenuAction(
+              base::BindRepeating(
+                  [](BrowserWindowInterface* bwi, actions::ActionItem* item,
+                     actions::ActionInvocationContext context) {
+                    if (tabs::TabInterface* tab =
+                            bwi->GetActiveTabInterface()) {
+                      glic::InvokeSelectionOverlay(
+                          *tab, selection::EntryPoint::kToolbarButton);
+                    }
+                  },
+                  bwi),
+              kActionGlicSmartSelectionToolbar,
+              IDS_GLIC_TOOLBAR_ASK_ABOUT_THIS_LABEL,
+              IDS_GLIC_TOOLBAR_ASK_ABOUT_THIS_LABEL,
+              vector_icons::kCropAutoIcon)
+              .Build());
+    }
   }
 
   if (base::FeatureList::IsEnabled(features::kIndigo)) {
@@ -4649,6 +4693,58 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
                                                 : kTrashCanRefreshOldIcon,
               ui::kColorIcon))
           .Build());
+
+  root_action_item_->AddChild(
+      actions::ActionItem::Builder(
+          base::BindRepeating(
+              [](BrowserWindowInterface* bwi, actions::ActionItem* item,
+                 actions::ActionInvocationContext context) {
+                auto* controller = web_app::AppBrowserController::From(bwi);
+                if (controller) {
+                  controller->TriggerAppUpdateOrMigrationDialog(
+                      base::TimeTicks::Now());
+                }
+              },
+              bwi))
+          .SetActionId(kActionWebAppUpgradeDialog)
+          .SetText(GetCleanTitleText(
+              l10n_util::GetStringUTF16(IDS_REVIEW_APP_UPDATE)))
+          .SetTooltipText(GetCleanTooltipText(
+              l10n_util::GetStringUTF16(IDS_REVIEW_APP_UPDATE)))
+          .Build());
+
+#if BUILDFLAG(ENABLE_EXTENSIONS)
+  root_action_item_->AddChild(
+      actions::ActionItem::Builder(
+          base::BindRepeating(
+              [](BrowserWindowInterface* bwi, actions::ActionItem* item,
+                 actions::ActionInvocationContext context) {
+                if (auto* container = ExtensionsContainer::From(*bwi)) {
+                  container->ToggleExtensionsMenu();
+                }
+              },
+              bwi))
+          .SetActionId(kActionWebAppShowExtensions)
+          .SetText(
+              GetCleanTitleText(l10n_util::GetStringUTF16(IDS_SHOW_EXTENSIONS)))
+          .SetTooltipText(GetCleanTooltipText(
+              l10n_util::GetStringUTF16(IDS_SHOW_EXTENSIONS)))
+          .SetImage(ui::ImageModel::FromVectorIcon(
+              features::IsRoundedIconsEnabled()
+                  ? vector_icons::kChromeExtensionIcon
+                  : vector_icons::kExtensionChromeRefreshOldIcon))
+          .Build());
+#endif  // BUILDFLAG(ENABLE_EXTENSIONS)
+
+#if BUILDFLAG(IS_CHROMEOS)
+  root_action_item_->AddChild(
+      actions::ActionItem::Builder()
+          .SetActionId(kActionMoveToDesksSubmenu)
+          .SetText(l10n_util::GetStringUTF16(IDS_MOVE_TO_DESKS_MENU))
+          .SetTooltipText(l10n_util::GetStringUTF16(IDS_MOVE_TO_DESKS_MENU))
+          .SetImage(ui::ImageModel::FromVectorIcon(kTabMoveIcon))
+          .Build());
+#endif
 
 #if !BUILDFLAG(IS_CHROMEOS)
   root_action_item_->AddChild(

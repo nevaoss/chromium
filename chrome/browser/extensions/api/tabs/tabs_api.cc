@@ -56,6 +56,7 @@
 #include "components/translate/core/browser/language_state.h"
 #include "components/translate/core/common/language_detection_details.h"
 #include "components/zoom/zoom_controller.h"
+#include "content/public/browser/browser_context.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/navigation_handle.h"
@@ -86,7 +87,7 @@
 #include "chrome/browser/ui/browser_commands.h"
 #include "chrome/browser/ui/unload_controller.h"
 #include "chrome/browser/ui/waap/initial_webui_window_metrics_manager.h"
-#include "chrome/browser/ui/waap/waap_utils.h"
+#include "chrome/browser/ui/waap/waap_utils.h"  // nogncheck
 #include "chrome/browser/ui/web_applications/web_app_launch_utils.h"
 #include "components/split_tabs/split_tab_visual_data.h"
 #include "components/webapps/isolated_web_apps/scheme.h"
@@ -390,7 +391,8 @@ api::tabs::Tab CreateTabObjectHelper(content::WebContents* contents,
 
 #if BUILDFLAG(FULL_SAFE_BROWSING)
 // Notifies the safe browsing telemetry service of a relevant extension action.
-void NotifyExtensionTelemetry(Profile* profile,
+void NotifyExtensionTelemetry(content::BrowserContext* caller,
+                              content::BrowserContext* target,
                               const Extension* extension,
                               safe_browsing::TabsApiInfo::ApiMethod api_method,
                               const std::string& current_url,
@@ -402,7 +404,7 @@ void NotifyExtensionTelemetry(Profile* profile,
   }
 
   auto* extension_telemetry_service =
-      safe_browsing::ExtensionTelemetryService::Get(profile);
+      safe_browsing::ExtensionTelemetryService::GetForSignal(caller, target);
 
   if (!extension_telemetry_service || !extension_telemetry_service->enabled()) {
     return;
@@ -634,6 +636,10 @@ base::ListValue TabsQueryFunction::BuildTabList(
     int window_id,
     int tab_index) {
   base::ListValue result;
+  std::optional<std::u16string> title_pattern;
+  if (query_info_.title && !query_info_.title->empty()) {
+    title_pattern = base::UTF8ToUTF16(*query_info_.title);
+  }
   // Historically, we queried browsers in creation order. Maintain that behavior
   // (for now).
   std::vector<BrowserWindowInterface*> all_browsers =
@@ -662,12 +668,15 @@ base::ListValue TabsQueryFunction::BuildTabList(
         continue;
       }
 
-      if (!MatchesTab(tab, url_patterns)) {
+      std::optional<ExtensionTabUtil::ScrubTabBehavior> scrub_tab_behavior =
+          MatchesTab(tab, url_patterns, title_pattern);
+      if (!scrub_tab_behavior) {
         continue;
       }
 
-      result.Append(CreateTabObjectHelper(tab->GetContents(), extension(),
-                                          source_context_type(), browser, i)
+      result.Append(ExtensionTabUtil::CreateTabObject(tab->GetContents(),
+                                                      *scrub_tab_behavior,
+                                                      extension(), tab_list, i)
                         .ToValue());
     }
   }
@@ -736,37 +745,39 @@ bool TabsQueryFunction::MatchesWindow(
   return true;
 }
 
-bool TabsQueryFunction::MatchesTab(::tabs::TabInterface* candidate_tab,
-                                   const URLPatternSet& target_url_patterns) {
+std::optional<ExtensionTabUtil::ScrubTabBehavior> TabsQueryFunction::MatchesTab(
+    ::tabs::TabInterface* candidate_tab,
+    const URLPatternSet& target_url_patterns,
+    const std::optional<std::u16string>& title_pattern) {
   content::WebContents* web_contents = candidate_tab->GetContents();
 
   if (!web_contents) {
-    return false;
+    return std::nullopt;
   }
 
   if (!MatchesBool(query_info_.highlighted, candidate_tab->IsSelected())) {
-    return false;
+    return std::nullopt;
   }
 
   if (!MatchesBool(query_info_.active, candidate_tab->IsActivated())) {
-    return false;
+    return std::nullopt;
   }
 
   if (!MatchesBool(query_info_.pinned, candidate_tab->IsPinned())) {
-    return false;
+    return std::nullopt;
   }
 
   if (query_info_.group_id.has_value()) {
     std::optional<tab_groups::TabGroupId> group = candidate_tab->GetGroup();
     if (query_info_.group_id.value() == -1) {
       if (group.has_value()) {
-        return false;
+        return std::nullopt;
       }
     } else if (!group.has_value()) {
-      return false;
+      return std::nullopt;
     } else if (ExtensionTabUtil::GetGroupId(group.value()) !=
                query_info_.group_id.value()) {
-      return false;
+      return std::nullopt;
     }
   }
 
@@ -774,12 +785,12 @@ bool TabsQueryFunction::MatchesTab(::tabs::TabInterface* candidate_tab,
     std::optional<split_tabs::SplitTabId> split = candidate_tab->GetSplit();
     if (query_info_.split_view_id.value() == -1) {
       if (split.has_value()) {
-        return false;
+        return std::nullopt;
       }
     } else if (!split.has_value() ||
                ExtensionTabUtil::GetSplitId(split.value()) !=
                    query_info_.split_view_id.value()) {
-      return false;
+      return std::nullopt;
     }
   }
 
@@ -787,7 +798,7 @@ bool TabsQueryFunction::MatchesTab(::tabs::TabInterface* candidate_tab,
   const bool is_audible =
       audible_helper && audible_helper->WasRecentlyAudible();
   if (!MatchesBool(query_info_.audible, is_audible)) {
-    return false;
+    return std::nullopt;
   }
 
 #if BUILDFLAG(ENABLE_EXTENSIONS)
@@ -800,67 +811,74 @@ bool TabsQueryFunction::MatchesTab(::tabs::TabInterface* candidate_tab,
   if (!MatchesBool(query_info_.frozen,
                    tab_lifecycle_unit_external->GetTabState() ==
                        ::mojom::LifecycleUnitState::FROZEN)) {
-    return false;
+    return std::nullopt;
   }
 
   if (!MatchesBool(query_info_.discarded,
                    tab_lifecycle_unit_external->GetTabState() ==
                        ::mojom::LifecycleUnitState::DISCARDED)) {
-    return false;
+    return std::nullopt;
   }
 
   if (!MatchesBool(query_info_.auto_discardable,
                    tab_lifecycle_unit_external->IsAutoDiscardable())) {
-    return false;
+    return std::nullopt;
   }
 #endif
 
   if (!MatchesBool(query_info_.muted, web_contents->IsAudioMuted())) {
-    return false;
+    return std::nullopt;
   }
 
   // "title" and "url" properties are considered privileged data and can
   // only be checked if the extension has access to the tab's data.
   // Otherwise, this tab is considered not matched.
-  ExtensionTabUtil::ScrubTabBehavior scrub_tab_behavior =
-      ExtensionTabUtil::GetScrubTabBehavior(extension(), source_context_type(),
-                                            web_contents);
-  if (query_info_.title && !query_info_.title->empty()) {
+  std::optional<ExtensionTabUtil::ScrubTabBehavior> scrub_tab_behavior;
+  if (title_pattern.has_value() || !target_url_patterns.is_empty()) {
+    scrub_tab_behavior = ExtensionTabUtil::GetScrubTabBehavior(
+        extension(), source_context_type(), web_contents);
+  }
+  if (title_pattern.has_value()) {
     bool matches_title =
-        scrub_tab_behavior.committed_info != ExtensionTabUtil::kScrubTabFully &&
-        base::MatchPattern(web_contents->GetTitle(),
-                           base::UTF8ToUTF16(*query_info_.title));
+        scrub_tab_behavior->committed_info !=
+            ExtensionTabUtil::kScrubTabFully &&
+        base::MatchPattern(web_contents->GetTitle(), *title_pattern);
     if (!matches_title) {
-      return false;
+      return std::nullopt;
     }
   }
 
   if (!target_url_patterns.is_empty()) {
     bool matches_committed =
-        scrub_tab_behavior.committed_info != ExtensionTabUtil::kScrubTabFully &&
+        scrub_tab_behavior->committed_info !=
+            ExtensionTabUtil::kScrubTabFully &&
         target_url_patterns.MatchesURL(web_contents->GetLastCommittedURL());
 
     content::NavigationEntry* pending_entry =
         web_contents->GetController().GetPendingEntry();
     bool matches_pending =
         pending_entry &&
-        scrub_tab_behavior.pending_info != ExtensionTabUtil::kScrubTabFully &&
+        scrub_tab_behavior->pending_info != ExtensionTabUtil::kScrubTabFully &&
         target_url_patterns.MatchesURL(pending_entry->GetVirtualURL());
 
     // Note: It's okay to indicate the tab matched even if it only has access
     // to one of [pending, committed]. The tab will be scrubbed appropriately
     // when it's returned below.
     if (!matches_committed && !matches_pending) {
-      return false;
+      return std::nullopt;
     }
   }
 
   if (query_info_.status != tabs::TabStatus::kNone &&
       query_info_.status != ExtensionTabUtil::GetLoadingStatus(web_contents)) {
-    return false;
+    return std::nullopt;
   }
 
-  return true;
+  if (!scrub_tab_behavior.has_value()) {
+    return ExtensionTabUtil::GetScrubTabBehavior(
+        extension(), source_context_type(), web_contents);
+  }
+  return scrub_tab_behavior;
 }
 
 TabsCreateFunction::TabsCreateFunction() = default;
@@ -1169,7 +1187,7 @@ void TabsCreateFunction::OpenTabInBrowser(BrowserWindowInterface& browser,
 #endif  // BUILDFLAG(ENTERPRISE_CLOUD_CONTENT_ANALYSIS)
 
 #if BUILDFLAG(FULL_SAFE_BROWSING)
-  NotifyExtensionTelemetry(Profile::FromBrowserContext(browser_context()),
+  NotifyExtensionTelemetry(browser_context(), new_contents->GetBrowserContext(),
                            extension(), safe_browsing::TabsApiInfo::CREATE,
                            /*current_url=*/std::string(),
                            original_url_.value_or(std::string()),
@@ -1542,15 +1560,9 @@ ExtensionFunction::ResponseAction TabsUpdateFunction::Run() {
       return RespondNow(Error(std::move(error)));
     }
 
-#if BUILDFLAG(ENTERPRISE_CLOUD_CONTENT_ANALYSIS)
-    if (extension()) {
-      enterprise_connectors::ExtensionActorTracker::SetActiveActor(
-          original_contents, extension_id(), static_function_name());
-    }
-#endif  // BUILDFLAG(ENTERPRISE_CLOUD_CONTENT_ANALYSIS)
-
 #if BUILDFLAG(FULL_SAFE_BROWSING)
-    NotifyExtensionTelemetry(Profile::FromBrowserContext(browser_context()),
+    NotifyExtensionTelemetry(browser_context(),
+                             original_contents->GetBrowserContext(),
                              extension(), safe_browsing::TabsApiInfo::UPDATE,
                              current_url, updated_url, js_callstack());
 #endif
@@ -1756,6 +1768,13 @@ bool TabsUpdateFunction::UpdateURL(content::WebContents* web_contents,
   // Marking the navigation as initiated via an API means that the focus
   // will stay in the omnibox - see https://crbug.com/40693812.
   load_params.transition_type = ui::PAGE_TRANSITION_FROM_API;
+
+#if BUILDFLAG(ENTERPRISE_CLOUD_CONTENT_ANALYSIS)
+  if (extension()) {
+    enterprise_connectors::ExtensionActorTracker::SetActiveActor(
+        web_contents, extension_id(), static_function_name());
+  }
+#endif  // BUILDFLAG(ENTERPRISE_CLOUD_CONTENT_ANALYSIS)
 
   base::WeakPtr<content::NavigationHandle> navigation_handle =
       web_contents->GetController().LoadURLWithParams(load_params);
@@ -2121,7 +2140,7 @@ bool TabsRemoveFunction::RemoveTab(int tab_id, std::string* error) {
   std::string current_url = contents->GetVisibleURL().is_valid()
                                 ? contents->GetVisibleURL().spec()
                                 : std::string();
-  NotifyExtensionTelemetry(Profile::FromBrowserContext(browser_context()),
+  NotifyExtensionTelemetry(browser_context(), contents->GetBrowserContext(),
                            extension(), safe_browsing::TabsApiInfo::REMOVE,
                            current_url,
                            /*new_url=*/std::string(), js_callstack());
@@ -2706,7 +2725,7 @@ ExtensionFunction::ResponseAction TabsCaptureVisibleTabFunction::Run() {
                                 ? contents->GetLastCommittedURL().spec()
                                 : std::string();
   NotifyExtensionTelemetry(
-      Profile::FromBrowserContext(browser_context()), extension(),
+      browser_context(), contents->GetBrowserContext(), extension(),
       safe_browsing::TabsApiInfo::CAPTURE_VISIBLE_TAB, current_url,
       /*new_url=*/std::string(), js_callstack());
 #endif

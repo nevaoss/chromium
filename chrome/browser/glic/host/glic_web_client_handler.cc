@@ -1574,6 +1574,7 @@ class GlicWebClientHandler
     host().instance_metrics().OnResponseStarted();
     host().instance_metrics().RecordAttachedContextTabCount(
         GetSharingManagerInternal().GetNumPinnedTabs());
+    host().instance_delegate().OnResponseStarted();
   }
 
   void OnResponseStopped(mojom::OnResponseStoppedDetailsPtr details) override {
@@ -1583,6 +1584,7 @@ class GlicWebClientHandler
       cause = details->cause;
     }
     host().instance_metrics().OnResponseStopped(cause);
+    host().instance_delegate().OnResponseStopped(cause);
   }
 
   void OnSessionTerminated() override {
@@ -1614,6 +1616,11 @@ class GlicWebClientHandler
   void OnTooltipImpression(mojom::TooltipImpressionType impression) override {
     LogApiRequest(GlicHostApiRequestId::kOnTooltipImpression);
     host().instance_metrics().OnTooltipImpression(impression);
+  }
+
+  void OnTooltipHidden() override {
+    LogApiRequest(GlicHostApiRequestId::kOnTooltipHidden);
+    host().instance_metrics().OnTooltipHidden();
   }
 
   void SetSyntheticExperimentState(const std::string& trial_name,
@@ -1719,6 +1726,13 @@ class GlicWebClientHandler
   void NotifyAdditionalContext(mojom::AdditionalContextPtr context) override {
     if (web_client_) {
       web_client_->NotifyAdditionalContext(std::move(context));
+    }
+  }
+
+  void NotifyDataTransferActionsBlocked(
+      mojom::DataTransferActionsBlockedNoticePtr notice) override {
+    if (web_client_) {
+      web_client_->NotifyDataTransferActionsBlocked(std::move(notice));
     }
   }
 

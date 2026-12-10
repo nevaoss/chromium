@@ -18,6 +18,7 @@
 #include "base/feature_list.h"
 #include "base/functional/callback.h"
 #include "base/functional/callback_forward.h"
+#include "base/i18n/language_tag.h"
 #include "base/i18n/rtl.h"
 #include "base/no_destructor.h"
 #include "base/notreached.h"
@@ -43,6 +44,7 @@
 #include "components/autofill/core/browser/integrators/at_memory/at_memory_query_service.h"
 #include "components/autofill/core/browser/integrators/autofill_ai/mock_autofill_ai_manager.h"
 #include "components/autofill/core/browser/integrators/compose/autofill_compose_delegate.h"
+#include "components/autofill/core/browser/integrators/custom_form_controls/custom_form_control_script_index.h"
 #include "components/autofill/core/browser/integrators/identity_credential/identity_credential_delegate.h"
 #include "components/autofill/core/browser/integrators/one_time_tokens/otp_coordinator.h"
 #include "components/autofill/core/browser/integrators/one_time_tokens/otp_field_detector.h"
@@ -133,7 +135,9 @@ class TestAutofillClientTemplate : public T {
     return weak_ptr_factory_.GetWeakPtr();
   }
 
-  const std::string& GetAppLocale() const override { return app_locale_; }
+  const base::i18n::LanguageTag& GetAppLocale() const override {
+    return app_locale_;
+  }
 
   bool IsOffTheRecord() const override { return is_off_the_record_; }
 
@@ -650,6 +654,7 @@ class TestAutofillClientTemplate : public T {
         "foo@gmail.com", signin::ConsentLevel::kSignin);
     SetCanUseModelExecutionFeatures(true);
     SetSupportsWalletPrivatePassesInAutofill(true);
+    SetMustShowEquallyWeightedButtonsForPrivatePassesInChromeAutofill(false);
     SetVariationConfigCountryCode(GeoIpCountryCode("US"));
     return SetAutofillAiOptInStatus(*this, AutofillAiOptInStatus::kOptedIn);
   }
@@ -676,6 +681,31 @@ class TestAutofillClientTemplate : public T {
     AccountCapabilitiesTestMutator(&account_info)
         .set_supports_wallet_private_passes_in_autofill(supported);
     signin::UpdateAccountInfoForAccount(GetIdentityManager(), account_info);
+  }
+
+  // Updates whether the currently signed in primary account must show equally
+  // weighted buttons for private passes in Autofill.
+  void SetMustShowEquallyWeightedButtonsForPrivatePassesInChromeAutofill(
+      bool must_show) {
+    AccountInfo account_info = GetIdentityManager()->FindExtendedAccountInfo(
+        GetIdentityManager()->GetPrimaryAccountInfo(
+            signin::ConsentLevel::kSignin));
+    CHECK(!account_info.GetAccountId().empty());
+    AccountCapabilitiesTestMutator(&account_info)
+        .set_must_show_equally_weighted_buttons_for_private_passes_in_chrome_autofill(
+            must_show);
+    signin::UpdateAccountInfoForAccount(GetIdentityManager(), account_info);
+  }
+
+  // Reseeds the primary account's extended info so all account capabilities
+  // are reset to `signin::Tribool::kUnknown`.
+  void ResetAccountCapabilities() {
+    CoreAccountInfo account_info = GetIdentityManager()->GetPrimaryAccountInfo(
+        signin::ConsentLevel::kSignin);
+    CHECK(!account_info.IsEmpty());
+    identity_test_environment().EnableRemovalOfExtendedAccountInfo();
+    identity_test_environment().RemoveRefreshTokenForPrimaryAccount();
+    identity_test_environment().MakeAccountAvailable(account_info.email);
   }
 
   void set_entity_data_manager(
@@ -730,7 +760,7 @@ class TestAutofillClientTemplate : public T {
     format_for_large_keyboard_accessory_ = format_for_large_keyboard_accessory;
   }
 
-  void set_app_locale(std::string app_locale) {
+  void set_app_locale(base::i18n::LanguageTag app_locale) {
     app_locale_ = std::move(app_locale);
   }
 
@@ -851,6 +881,15 @@ class TestAutofillClientTemplate : public T {
     return otp_coordinator_.get();
   }
 
+  CustomFormControlScriptIndex* GetCustomFormControlScriptIndex() {
+    return &custom_form_control_script_index_;
+  }
+
+  const CustomFormControlScriptIndex* GetCustomFormControlScriptIndex()
+      const override {
+    return &custom_form_control_script_index_;
+  }
+
  private:
   ukm::TestAutoSetUkmRecorder test_ukm_recorder_;
   // Lazily initialized: `IdentityTestEnvironment` has platform-specific test
@@ -929,7 +968,8 @@ class TestAutofillClientTemplate : public T {
 
   bool format_for_large_keyboard_accessory_ = false;
 
-  std::string app_locale_ = "en-US";
+  base::i18n::LanguageTag app_locale_ =
+      base::i18n::GetKnownLanguageTag("en-US");
 
   bool is_off_the_record_ = false;
 
@@ -999,6 +1039,7 @@ class TestAutofillClientTemplate : public T {
 
   raw_ptr<affiliations::AffiliationService> affiliation_service_ = nullptr;
   std::unique_ptr<OtpCoordinator> otp_coordinator_;
+  CustomFormControlScriptIndex custom_form_control_script_index_;
 
   base::WeakPtrFactory<TestAutofillClientTemplate> weak_ptr_factory_{this};
 };

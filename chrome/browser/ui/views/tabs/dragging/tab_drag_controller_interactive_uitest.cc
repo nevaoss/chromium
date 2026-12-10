@@ -46,6 +46,7 @@
 #include "chrome/browser/ui/browser_window/public/create_browser_window.h"
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
 #include "chrome/browser/ui/omnibox/omnibox_next_features.h"
+#include "chrome/browser/ui/tabs/features.h"
 #include "chrome/browser/ui/tabs/split_tab_metrics.h"
 #include "chrome/browser/ui/tabs/tab_group_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
@@ -620,7 +621,9 @@ using test::SetID;
 using test::WaitForBrowserActivation;
 using ui_test_utils::GetCenterInScreenCoordinates;
 
-TabDragControllerTest::TabDragControllerTest() = default;
+TabDragControllerTest::TabDragControllerTest() {
+  scoped_feature_list_.InitAndDisableFeature(tabs::kTabStripUnification);
+}
 
 TabDragControllerTest::~TabDragControllerTest() = default;
 
@@ -5789,9 +5792,23 @@ IN_PROC_BROWSER_TEST_P(DetachToBrowserTabDragControllerTest,
   ASSERT_FALSE(TabDragController::IsActive());
 }
 
-// TODO(crbug.com/41457552): fix flakiness and re-enable this test on mac/linux.
+// Tears one of two tabs off into a new window, which is created hidden and
+// placed from its tab strip before it is shown.
+// TODO(crbug.com/41457552): On Windows the offset is off by 8 px, which is
+// unrelated to kDeferLayoutDuringBrowserStartup.
+#if BUILDFLAG(IS_WIN)
+#define MAYBE_OffsetForDraggingDetachedTab DISABLED_OffsetForDraggingDetachedTab
+#else
+#define MAYBE_OffsetForDraggingDetachedTab OffsetForDraggingDetachedTab
+#endif
 IN_PROC_BROWSER_TEST_P(DetachToBrowserTabDragControllerTest,
-                       DISABLED_OffsetForDraggingDetachedTab) {
+                       MAYBE_OffsetForDraggingDetachedTab) {
+  // Without a move loop (e.g. on Weston, which has no window drag protocol),
+  // the tab is dragged with system drag and drop and the torn-off window does
+  // not follow the cursor.
+  if (!GetTabStripForBrowser(browser())->GetWidget()->IsMoveLoopSupported()) {
+    GTEST_SKIP() << "Not relevant for fallback tab dragging";
+  }
   AddTabsAndResetBrowser(browser(), 1);
 
   DragWindowAndVerifyOffset(this, GetTabStripForBrowser(browser()), 1);

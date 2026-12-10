@@ -5,11 +5,14 @@
 #ifndef CHROME_BROWSER_UI_TABS_ORGANIZER_ORGANIZER_PANEL_CONTROLLER_H_
 #define CHROME_BROWSER_UI_TABS_ORGANIZER_ORGANIZER_PANEL_CONTROLLER_H_
 
+#include <cstdint>
 #include <memory>
+#include <optional>
 
 #include "base/callback_list.h"
 #include "base/functional/callback_forward.h"
 #include "base/memory/raw_ptr.h"
+#include "base/timer/elapsed_timer.h"
 #include "chrome/browser/ui/animation/browser_animation_types.h"
 #include "chrome/browser/ui/views/tabs/organizer/organizer_panel_host.h"
 #include "components/site_engagement/content/site_engagement_service.h"
@@ -30,6 +33,24 @@ class ActionItem;
 namespace views {
 class View;
 }
+
+// LINT.IfChange(OrganizerPanelCloseAction)
+// These values are persisted to logs. Entries should not be renumbered and
+// numeric values should never be reused.
+// See tools/metrics/histograms/metadata/tab/enums.xml.
+enum class OrganizerPanelCloseAction {
+  kNoAction = 0,
+  kClosedTab = 1,
+  kOpenRecentlyClosed = 2,
+  kSwitchToTab = 3,
+  kOpenCrossDeviceTab = 4,
+  kCreateTabGroup = 5,
+  kOpenTabGroup = 6,
+  kOpenTabGroupMenu = 7,
+  kOpenCrossDevicePromo = 8,
+  kMaxValue = kOpenCrossDevicePromo,
+};
+// LINT.ThenChange(//tools/metrics/histograms/metadata/tab/enums.xml:OrganizerPanelCloseAction)
 
 // Manages the Organizer Panel, its animations, its placement in the browser,
 // etc.
@@ -52,6 +73,9 @@ class OrganizerPanelController {
   bool IsOrganizerPanelEmbeddedInVerticalTabStrip() const;
 
   void SetOrganizerVisible(bool visible, bool immediate = false);
+
+  void SetCloseAction(OrganizerPanelCloseAction action);
+  void IncrementNumTabsClosed(uint32_t count = 1);
 
   OrganizerPanelLocation GetCurrentOrganizerPanelLocation() const;
 
@@ -87,11 +111,18 @@ class OrganizerPanelController {
   // based on the Organizer Panel's is_visible_ state.
   void UpdateOrganizerActionItem();
 
+  // Records close metrics for the current panel session and resets them.
+  void RecordCloseMetrics();
+
   // Returns the motion required to get into the current target state.
   BrowserAnimationMotion GetTargetMotion() const;
 
   // Controls whether the Organizer Panel is visible.
   bool is_visible_ = false;
+  OrganizerPanelCloseAction close_action_ =
+      OrganizerPanelCloseAction::kNoAction;
+  int num_tabs_closed_ = 0;
+  std::optional<base::ElapsedTimer> displayed_timer_;
 
   content::WebContents* EnsureWebContentsCreated();
   void UpdatePanelWebContents();

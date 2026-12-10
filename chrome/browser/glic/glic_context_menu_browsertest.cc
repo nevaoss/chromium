@@ -769,6 +769,49 @@ IN_PROC_BROWSER_TEST_F(GlicTextSelectionContextMenuBrowserTest,
                                        u"line1 line2 line3  line4"));
 }
 
+class GlicTextSelectionContextMenuAutoSubmitBrowserTest
+    : public GlicContextMenuBrowserTestBase {
+ public:
+  GlicTextSelectionContextMenuAutoSubmitBrowserTest() {
+    feature_list_.InitWithFeaturesAndParameters(
+        /*enabled_features=*/
+        {{features::kGlicTextSelectionContextMenu,
+          {{features::kGlicTextSelectionContextMenuAutoSubmit.name, "true"}}}},
+        // kGlicContextMenu is disabled so the item can only come from the
+        // text selection entry point, which shows it on its own (see
+        // GlicEnabling::IsContextualMenuItemEnabled()).
+        /*disabled_features=*/{features::kGlicContextMenu});
+  }
+
+ private:
+  base::test::ScopedFeatureList feature_list_;
+};
+
+// Tests that the auto-submit arm labels the item with both the page and the
+// selected text.
+IN_PROC_BROWSER_TEST_F(GlicTextSelectionContextMenuAutoSubmitBrowserTest,
+                       UsesPageAndSelectionLabel) {
+  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), GetSimpleTestUrl()));
+
+  content::WebContents* web_contents =
+      browser()->tab_strip_model()->GetActiveWebContents();
+  content::ContextMenuParams params;
+  params.page_url = web_contents->GetVisibleURL();
+  params.selection_text = u"valid text";
+
+  auto menu = std::make_unique<TestRenderViewContextMenu>(
+      *web_contents->GetPrimaryMainFrame(), params);
+  menu->Init();
+
+  EXPECT_TRUE(menu->IsItemPresent(IDC_CONTENT_CONTEXT_GLIC));
+  auto glic_index = menu->GetMenuModelAndItemIndex(IDC_CONTENT_CONTEXT_GLIC);
+  ASSERT_TRUE(glic_index.has_value());
+  EXPECT_EQ(glic_index->first->GetLabelAt(glic_index->second),
+            l10n_util::GetStringFUTF16(
+                IDS_GLIC_CONTEXT_MENU_ASK_GEMINI_ABOUT_PAGE_AND_SELECTION,
+                u"valid text"));
+}
+
 class GlicContextMenuBelowSearchBrowserTest
     : public GlicContextMenuBrowserTestBase {
  public:
@@ -1161,8 +1204,8 @@ IN_PROC_BROWSER_TEST_F(GlicSmartSuggestionContextMenuBrowserTest,
         const app = document.querySelector('selection-overlay-app');
         const overlay =
             app?.shadowRoot?.querySelector('glic-selection-overlay');
-        return !!app?.screenshot_ && !!overlay &&
-               !overlay.hideHandles && !overlay.disableMultiSelect;
+        return !!app?.getScreenshotForTesting() && !!overlay &&
+               !overlay.hideHandles && !overlay.skipIntroAnimation;
       })();
     )")
         .ExtractBool();
@@ -1209,9 +1252,8 @@ IN_PROC_BROWSER_TEST_F(GlicSmartSuggestionContextMenuBrowserTest,
         const app = document.querySelector('selection-overlay-app');
         const overlay =
             app?.shadowRoot?.querySelector('glic-selection-overlay');
-        return !!app?.screenshot_ && !!overlay &&
-               overlay.hideHandles && overlay.disableMultiSelect &&
-               overlay.skipIntroAnimation;
+        return !!app?.getScreenshotForTesting() && !!overlay &&
+               overlay.hideHandles && overlay.skipIntroAnimation;
       })();
     )")
         .ExtractBool();
@@ -1262,15 +1304,14 @@ IN_PROC_BROWSER_TEST_F(GlicSmartSuggestionContextMenuBrowserTest,
         const overlay =
             app?.shadowRoot?.querySelector('glic-selection-overlay');
         const sel = overlay?.activeSelection;
-        if (!app?.screenshot_ || !overlay || !sel) {
+        if (!app?.getScreenshotForTesting() || !overlay || !sel) {
           return false;
         }
         const expectedLeft = 20 / $1;
         const expectedTop = 30 / $2;
         const expectedWidth = 100 / $1;
         const expectedHeight = 80 / $2;
-        return !overlay.hideHandles && overlay.disableMultiSelect &&
-               overlay.skipIntroAnimation &&
+        return !overlay.hideHandles && overlay.skipIntroAnimation &&
                Math.abs(sel.left - expectedLeft) < 0.01 &&
                Math.abs(sel.top - expectedTop) < 0.01 &&
                Math.abs(sel.width - expectedWidth) < 0.01 &&
@@ -1512,15 +1553,14 @@ IN_PROC_BROWSER_TEST_F(GlicSmartSuggestionContextMenuBrowserTest,
         const overlay =
             app?.shadowRoot?.querySelector('glic-selection-overlay');
         const sel = overlay?.activeSelection;
-        if (!app?.screenshot_ || !overlay || !sel) {
+        if (!app?.getScreenshotForTesting() || !overlay || !sel) {
           return false;
         }
         const expectedLeft = 20 / $1;
         const expectedTop = 30 / $2;
         const expectedWidth = 100 / $1;
         const expectedHeight = 80 / $2;
-        return !overlay.hideHandles && overlay.disableMultiSelect &&
-               overlay.skipIntroAnimation &&
+        return !overlay.hideHandles && overlay.skipIntroAnimation &&
                Math.abs(sel.left - expectedLeft) < 0.01 &&
                Math.abs(sel.top - expectedTop) < 0.01 &&
                Math.abs(sel.width - expectedWidth) < 0.01 &&
@@ -1572,15 +1612,14 @@ IN_PROC_BROWSER_TEST_F(GlicSmartSuggestionContextMenuBrowserTest,
         const overlay =
             app?.shadowRoot?.querySelector('glic-selection-overlay');
         const sel = overlay?.activeSelection;
-        if (!app?.screenshot_ || !overlay || !sel) {
+        if (!app?.getScreenshotForTesting() || !overlay || !sel) {
           return false;
         }
         const expectedLeft = 20 / $1;
         const expectedTop = 30 / $2;
         const expectedWidth = 100 / $1;
         const expectedHeight = 40 / $2;
-        return !overlay.hideHandles && overlay.disableMultiSelect &&
-               overlay.skipIntroAnimation &&
+        return !overlay.hideHandles && overlay.skipIntroAnimation &&
                Math.abs(sel.left - expectedLeft) < 0.01 &&
                Math.abs(sel.top - expectedTop) < 0.01 &&
                Math.abs(sel.width - expectedWidth) < 0.01 &&

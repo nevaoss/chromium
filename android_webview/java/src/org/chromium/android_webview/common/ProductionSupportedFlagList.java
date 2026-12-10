@@ -302,9 +302,6 @@ public final class ProductionSupportedFlagList {
                 AutofillFeatures.AUTOFILL_EXTRACT_SHADOW_DOM_IFRAMES,
                 "When enabled, Autofill also extracts iframes inside shadow DOM."),
         Flag.baseFeature(
-                AutofillFeatures.AUTOFILL_FIX_IFRAME_OWNERSHIP,
-                "Make Autofill's iframe ownership consistent with form control ownership."),
-        Flag.baseFeature(
                 AutofillFeatures.AUTOFILL_FIX_STATE_COUNTRY_MISCLASSIFICATION,
                 "When enabled, the rationalization engine will fix misclassifications where"
                         + " a field is detected as a COUNTRY when it should be a STATE or vice"
@@ -631,11 +628,15 @@ public final class ProductionSupportedFlagList {
                 "Straightens free lists for larger slot spans in PartitionRoot::PurgeMemory() -> "
                         + "... -> PartitionPurgeSlotSpan()."),
         Flag.baseFeature(
-                BaseFeatures.PARTITION_ALLOC_TIGHTER_ALIGNED_ALLOC_BOUND,
-                "Allocates less memory for aligned allocations."),
-        Flag.baseFeature(
                 "MemoryCoordinatorLastResortGC",
                 "Clears strong references in the MemoryCache in last resort GC."),
+        Flag.baseFeature(
+                "FontResourceDecodedMemoryAccounting",
+                "Counts decoded font data in MemoryCache size accounting."),
+        Flag.baseFeature(
+                "ResourceEncodedMemoryAccounting",
+                "Stops counting released encoded resource data in MemoryCache size"
+                        + " accounting."),
         Flag.baseFeature(
                 "StatefulMemoryPressure",
                 "When enabled, some caches will change their max size for the duration of memory"
@@ -659,21 +660,6 @@ public final class ProductionSupportedFlagList {
                 "AlwaysUseAudioManagerOutputFramesPerBuffer",
                 "Use buffer size from AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER for "
                         + "optimal output frame size."),
-        Flag.baseFeature(
-                "DirectOpusAudioDecoding",
-                "Enables use of the OpusAudioDecoder for decoding Opus audio files."),
-        Flag.baseFeature(
-                "SymphoniaAudioDecoding",
-                "Enables use of the SymphoniaAudioDecoder for decoding FLAC audio files."),
-        Flag.baseFeature(
-                "SymphoniaMp3Decoding",
-                "Enables use of the SymphoniaAudioDecoder for decoding MP3 audio files."),
-        Flag.baseFeature(
-                "SymphoniaPcmDecoding",
-                "Enables use of the SymphoniaAudioDecoder for decoding PCM audio files."),
-        Flag.baseFeature(
-                "SymphoniaVorbisDecoding",
-                "Enables use of the SymphoniaAudioDecoder for decoding Vorbis audio files."),
         Flag.baseFeature(
                 "UpdateScrollPredictorInputMapping",
                 "Updates the scroll predictor's input mapping and behavior. When enabled: 1. It"
@@ -1379,11 +1365,6 @@ public final class ProductionSupportedFlagList {
                 "IndexedDBConnectionDeduplication",
                 "Enables connection deduplication for IndexedDB."),
         Flag.baseFeature(
-                CcFeatures.SCROLL_JANK_V4_METRIC_FAST_SCROLL_CONTINUITY_REQUIRES_SAME_DIRECTION,
-                "When enabled, the fast scroll continuity rule of the V4 scroll jank metric only"
-                    + " applies if the previous and current frames' total raw scroll deltas have"
-                    + " the same sign."),
-        Flag.baseFeature(
                 AwFeatures.WEBVIEW_AW_CLASS_PRELOADER,
                 "When enabled, WebView will preload a certain list of classes for performance."),
         Flag.baseFeature(
@@ -1405,7 +1386,6 @@ public final class ProductionSupportedFlagList {
                 AwFeatures.WEBVIEW_USE_WVLES_FOR_LAYERED_STUDY,
                 "When enabled, WebView uses the nonembedded low entropy source for layered studies."
                         + " This requires 2 restarts of the WebView-based app to take effect."),
-        Flag.baseFeature("EnableUdpGro", "Utilizes GRO over recvmmsg for readMultiple."),
         Flag.baseFeature(
                 "StructuredHeadersInRust",
                 "Enables the Rust-based structured headers parser instead of C++."),
@@ -1578,6 +1558,17 @@ public final class ProductionSupportedFlagList {
                 AwFeatures.WEBVIEW_OBSERVE_ACCESSIBILITY_STATE,
                 "When enabled, WebView starts observing for Android OS accessibility changes on"
                         + " startup."),
+        Flag.baseFeature(
+                AwFeatures.WEBVIEW_WEB_GRAPHICS_SWITCH_ENABLED,
+                "Enables the WebSettings setWebGraphicsEnabled method."),
+        Flag.baseFeature(
+                "WebMessageListenerRemoveEvictsBfCache",
+                "Controls whether to flush BFCache on WebMessage listener removal."),
+        Flag.baseFeature(
+                NetFeatures.PRECONNECT_PRIORITY_BOOST,
+                "Allows configuring initial preconnect priority for Profile#preconnect and"
+                        + " promotes active QUIC job priority when a higher-priority request"
+                        + " attaches."),
         // Add new commandline switches and features above. The final entry should have a
         // trailing comma for cleaner diffs.
     };

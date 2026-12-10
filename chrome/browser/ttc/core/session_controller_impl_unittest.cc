@@ -11,11 +11,19 @@
 #include <string>
 #include <vector>
 
+#include "base/files/file_path.h"
 #include "base/functional/bind.h"
 #include "base/memory/raw_ptr.h"
+#include "base/strings/string_number_conversions.h"
+#include "base/task/task_traits.h"
+#include "base/task/thread_pool.h"
+#include "base/test/power_monitor_test.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/test/test_future.h"
 #include "build/build_config.h"
+#include "chrome/browser/actor/actor_keyed_service.h"
+#include "chrome/browser/actor/actor_task.h"
+#include "chrome/browser/critical_actions/critical_action_factory.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ttc/app/public/audio_controller.h"
 #include "chrome/browser/ttc/core/buildflags.h"
@@ -29,6 +37,7 @@
 #include "chrome/browser/ttc/core/ttc_keyed_service.h"
 #include "chrome/browser/ttc/core/ttc_keyed_service_factory.h"
 #include "chrome/test/base/testing_profile.h"
+#include "components/critical_actions/core/browser/critical_action_service.h"
 #include "components/keyed_service/core/keyed_service.h"
 #include "components/ttc/app/public/conversation.h"
 #include "content/public/browser/browser_context.h"
@@ -67,6 +76,8 @@ class MockSessionControllerObserver : public SessionController::Observer {
               (override));
   MOCK_METHOD(void, OnMicMutedChanged, (bool), (override));
   MOCK_METHOD(void, OnSpeakerChanged, (Speaker), (override));
+  MOCK_METHOD(void, OnMicCaptureChanged, (bool), (override));
+  MOCK_METHOD(void, OnSystemMicMuteChanged, (bool, bool), (override));
 };
 
 class TtcSessionControllerImplTest : public testing::Test {
@@ -115,6 +126,7 @@ class TtcSessionControllerImplTest : public testing::Test {
  protected:
   content::BrowserTaskEnvironment task_environment_{
       base::test::TaskEnvironment::TimeSource::MOCK_TIME};
+  base::test::ScopedPowerMonitorTestSource power_monitor_source_;
   TestingProfile profile_;
   base::test::ScopedFeatureList scoped_feature_list_;
   raw_ptr<TtcKeyedService> service_ = nullptr;
@@ -238,6 +250,25 @@ TEST_F(TtcSessionControllerImplTest, SessionTimesOutAfterInactivity) {
       .Times(1);
 
   task_environment_.FastForwardBy(base::Minutes(1) + base::Seconds(1));
+  EXPECT_FALSE(service_->is_session_active());
+}
+
+// Suspending the device ends the session, without the error toast an
+// inactivity timeout shows.
+TEST_F(TtcSessionControllerImplTest, SuspendEndsSessionWithoutError) {
+  service_->StartSession();
+  ASSERT_TRUE(service_->is_session_active());
+
+  testing::NiceMock<MockSessionControllerObserver> observer;
+  EXPECT_CALL(observer, OnError).Times(0);
+  EXPECT_CALL(observer,
+              OnSessionLifecycleChanged(SessionLifecycle::kInitializing))
+      .Times(1);
+  EXPECT_CALL(observer, OnSessionLifecycleChanged(SessionLifecycle::kFinished))
+      .Times(1);
+  service_->session_controller()->AddObserver(&observer);
+
+  power_monitor_source_.GenerateSuspendEvent();
   EXPECT_FALSE(service_->is_session_active());
 }
 
@@ -434,18 +465,10 @@ TEST_F(TtcSessionControllerImplTest,
 #endif  // BUILDFLAG(ENABLE_TTC_WEBUI)
 
 TEST_F(TtcSessionControllerImplTest, SetMicMuted) {
-  // Declared first so it outlives `controller`, whose destructor still asks the
-  // conversation whether the mic is muted.
-  bool muted = false;
   SessionControllerImpl controller(*service_);
   controller.SetSessionLifecycle(SessionLifecycle::kLive);
-  ON_CALL(*mock_conversation_, IsMicMuted()).WillByDefault([&muted] {
-    return muted;
-  });
-  EXPECT_CALL(*mock_conversation_, SetMicMuted(true))
-      .WillOnce([&muted](bool value) { muted = value; });
-  EXPECT_CALL(*mock_conversation_, SetMicMuted(false))
-      .WillOnce([&muted](bool value) { muted = value; });
+  EXPECT_CALL(*mock_conversation_, SetMicMuted(true));
+  EXPECT_CALL(*mock_conversation_, SetMicMuted(false));
   testing::NiceMock<MockSessionControllerObserver> observer;
   controller.AddObserver(&observer);
 
@@ -466,13 +489,10 @@ TEST_F(TtcSessionControllerImplTest, SetMicMuted) {
 
 TEST_F(TtcSessionControllerImplTest, MicCanOnlyBeMutedOnceLive) {
   SessionControllerImpl controller(*service_);
-  ON_CALL(*mock_conversation_, IsMicMuted())
-      .WillByDefault(testing::Return(true));
 
-  // Capture hasn't started yet, but that isn't muting.
-  EXPECT_FALSE(controller.IsMicMuted());
   EXPECT_CALL(*mock_conversation_, SetMicMuted(testing::_)).Times(0);
   EXPECT_FALSE(controller.SetMicMuted(true));
+  EXPECT_FALSE(controller.IsMicMuted());
 }
 
 TEST_F(TtcSessionControllerImplTest, FinishedSessionIgnoresMicMute) {
@@ -484,6 +504,22 @@ TEST_F(TtcSessionControllerImplTest, FinishedSessionIgnoresMicMute) {
 
   EXPECT_CALL(*mock_conversation_, SetMicMuted(testing::_)).Times(0);
   EXPECT_FALSE(controller.SetMicMuted(true));
+}
+
+TEST_F(TtcSessionControllerImplTest, FinishingSessionEndsMicMute) {
+  SessionControllerImpl controller(*service_);
+  controller.SetSessionLifecycle(SessionLifecycle::kLive);
+  EXPECT_CALL(*mock_conversation_, SetMicMuted(true));
+  ASSERT_TRUE(controller.SetMicMuted(true));
+  testing::NiceMock<MockSessionControllerObserver> observer;
+  controller.AddObserver(&observer);
+
+  EXPECT_CALL(*mock_conversation_, SetMicMuted(false)).Times(0);
+  EXPECT_CALL(observer, OnMicMutedChanged).Times(0);
+  controller.SetSessionLifecycle(SessionLifecycle::kFinished);
+  EXPECT_FALSE(controller.IsMicMuted());
+
+  controller.RemoveObserver(&observer);
 }
 
 TEST_F(TtcSessionControllerImplTest, SpeakerChangesReachObservers) {
@@ -538,6 +574,110 @@ TEST_F(TtcSessionControllerImplTest, FinishedSessionStopsUpdatingTranscripts) {
   controller.RemoveObserver(&observer);
 }
 
+TEST_F(TtcSessionControllerImplTest, MicSignalsReachObserversUntilFinished) {
+  SessionControllerImpl controller(*service_);
+  testing::NiceMock<MockSessionControllerObserver> observer;
+  controller.AddObserver(&observer);
+
+  EXPECT_CALL(observer, OnMicCaptureChanged(true));
+  controller.OnMicCaptureChanged(true);
+  EXPECT_CALL(observer,
+              OnSystemMicMuteChanged(true, /*at_stream_start=*/false));
+  controller.OnSystemMicMuteChanged(true, /*at_stream_start=*/false);
+  testing::Mock::VerifyAndClearExpectations(&observer);
+
+  // A fatal error ends the session.
+  controller.OnError(ErrorCode::kInternalBackendError);
+  ASSERT_EQ(controller.GetSessionLifecycle(), SessionLifecycle::kFinished);
+
+  EXPECT_CALL(observer, OnMicCaptureChanged).Times(0);
+  EXPECT_CALL(observer, OnSystemMicMuteChanged).Times(0);
+  controller.OnMicCaptureChanged(false);
+  controller.OnSystemMicMuteChanged(false, /*at_stream_start=*/false);
+
+  controller.RemoveObserver(&observer);
+}
+
+class MockCriticalActionService
+    : public critical_actions::CriticalActionService {
+ public:
+  explicit MockCriticalActionService(const base::FilePath& db_path)
+      : critical_actions::CriticalActionService(
+            db_path,
+            base::ThreadPool::CreateSequencedTaskRunner(
+                {base::MayBlock(), base::TaskPriority::USER_VISIBLE,
+                 base::TaskShutdownBehavior::BLOCK_SHUTDOWN})) {}
+  ~MockCriticalActionService() override = default;
+
+  MOCK_METHOD(void,
+              SetCriticalActionsConversationId,
+              (const std::vector<std::string>&, std::string_view),
+              (override));
+};
+
+TEST_F(TtcSessionControllerImplTest,
+       SetSessionIdUpdatesTaskAndPreservesAcrossReplacement) {
+  auto* mock_critical_action_service = static_cast<MockCriticalActionService*>(
+      critical_actions::CriticalActionFactory::GetInstance()
+          ->SetTestingFactoryAndUse(
+              &profile_,
+              base::BindRepeating([](content::BrowserContext* context)
+                                      -> std::unique_ptr<KeyedService> {
+                return std::make_unique<
+                    testing::NiceMock<MockCriticalActionService>>(
+                    context->GetPath().Append(
+                        FILE_PATH_LITERAL("TestCriticalActions.db")));
+              })));
+  ASSERT_NE(mock_critical_action_service, nullptr);
+
+  SessionControllerImpl controller(*service_);
+  actor::ActorKeyedService* actor_service =
+      actor::ActorKeyedService::Get(&profile_);
+  ASSERT_NE(actor_service, nullptr);
+
+  const actor::TaskId first_task_id = controller.GetActorTaskId();
+  ASSERT_FALSE(first_task_id.is_null());
+  const actor::ActorTask* first_task = actor_service->GetTask(first_task_id);
+  ASSERT_NE(first_task, nullptr);
+  EXPECT_EQ(first_task->source_info().type,
+            actor::TaskSourceInfo::Client::kTtc);
+  EXPECT_EQ(first_task->source_info().id, std::nullopt);
+
+  // Empty session ID is ignored.
+  EXPECT_CALL(*mock_critical_action_service,
+              SetCriticalActionsConversationId(testing::_, testing::_))
+      .Times(0);
+  controller.SetSessionId("");
+  EXPECT_EQ(first_task->source_info().id, std::nullopt);
+
+  // Setting a non-empty session ID updates the active ActorTask's source ID
+  // and associates the task ID in CriticalActionService.
+  EXPECT_CALL(
+      *mock_critical_action_service,
+      SetCriticalActionsConversationId(
+          testing::ElementsAre(base::NumberToString(first_task_id.value())),
+          std::string_view("server-session-456")))
+      .Times(1);
+  controller.SetSessionId("server-session-456");
+  EXPECT_EQ(first_task->source_info().id, "server-session-456");
+
+  // If the task is stopped externally and replaced, the replacement task
+  // inherits the session ID and registers with CriticalActionService.
+  actor_service->StopTask(first_task_id,
+                          actor::ActorTask::StoppedReason::kStoppedByUser);
+  EXPECT_CALL(*mock_critical_action_service,
+              SetCriticalActionsConversationId(
+                  testing::SizeIs(1), std::string_view("server-session-456")))
+      .Times(1);
+  controller.EnsureActorTaskCreated();
+  const actor::TaskId second_task_id = controller.GetActorTaskId();
+  EXPECT_NE(second_task_id, first_task_id);
+  const actor::ActorTask* second_task = actor_service->GetTask(second_task_id);
+  ASSERT_NE(second_task, nullptr);
+  EXPECT_EQ(second_task->source_info().type,
+            actor::TaskSourceInfo::Client::kTtc);
+  EXPECT_EQ(second_task->source_info().id, "server-session-456");
+}
 #if BUILDFLAG(IS_ANDROID)
 // Creates Android browser windows that register with GlobalBrowserCollection
 // the way ChromeAndroidTaskTracker does in production, and destroys them all on

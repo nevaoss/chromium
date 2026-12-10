@@ -483,6 +483,14 @@ void AutofillClient::ShowAutofillAiSuggestionRemovedNotification(
   NOTIMPLEMENTED();
 }
 
+void AutofillClient::ShowAutofillAiAttributionVerification(
+    const EntityInstance& entity,
+    const GURL& source_url,
+    const gfx::RectF& field_bounds,
+    AutofillAiVerificationDecisionCallback decision_cb) {
+  NOTIMPLEMENTED();
+}
+
 void AutofillClient::ShowEmailVerificationPopup(
     const gfx::RectF& element_bounds,
     const url::Origin& issuer_origin,
@@ -579,6 +587,11 @@ bool AutofillClient::IsAutofillTypeBlockedByPolicy(
     const GURL& url,
     AutofillPolicyDataCategory category) const {
   return false;
+}
+
+const CustomFormControlScriptIndex*
+AutofillClient::GetCustomFormControlScriptIndex() const {
+  return nullptr;
 }
 
 }  // namespace autofill

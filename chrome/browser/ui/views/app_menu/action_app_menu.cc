@@ -8,7 +8,6 @@
 
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
-#include "base/strings/utf_string_conversions.h"
 #include "base/task/sequenced_task_runner.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/actions/chrome_action_id.h"
@@ -16,7 +15,6 @@
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/side_panel/side_panel_action_callback.h"
 #include "chrome/browser/ui/side_panel/side_panel_enums.h"
-#include "chrome/browser/ui/ui_features.h"
 #include "chrome/browser/ui/user_education/browser_user_education_interface.h"
 #include "chrome/browser/ui/views/app_menu/action_app_menu_manager.h"
 #include "chrome/browser/ui/views/app_menu/app_menu_action_item.h"
@@ -31,6 +29,7 @@
 #include "chrome/browser/ui/views/app_menu/app_menu_zoom_view.h"
 #include "chrome/browser/ui/views/chrome_layout_provider.h"
 #include "ui/actions/actions.h"
+#include "ui/base/class_property.h"
 #include "ui/base/dragdrop/mojom/drag_drop_types.mojom.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/base/models/image_model.h"
@@ -59,6 +58,9 @@
 #include "ui/views/widget/widget.h"
 
 namespace {
+
+// If non-zero, overrides the maximum width of a menu item's submenu.
+DEFINE_UI_CLASS_PROPERTY_KEY(int, kSubmenuMaxWidthKey, 0)
 
 bool ShouldRoundBottomCorners(size_t index,
                               const actions::ActionListVector& items) {
@@ -304,17 +306,6 @@ void ActionAppMenu::RunMenu(views::Widget* parent,
       menu_height = root_->GetSubmenu()->GetPreferredSize({}).height();
     }
     metrics_.RecordMenuHeightPercentage(menu_height, screen_height);
-  }
-
-  // Temporary code to test search functionality while the key event routing
-  // design is aligned on. Prefills the search bar with the query from the
-  // `kChroMenuSearchQuery` feature param. Done once the menu is shown so the
-  // results go through the same path as a typed query.
-  if (search_bar_ && IsShowing()) {
-    const std::string query = features::kChroMenuSearchQuery.Get();
-    if (!query.empty()) {
-      search_bar_->SetText(base::UTF8ToUTF16(query));
-    }
   }
 }
 
@@ -567,6 +558,14 @@ const gfx::FontList* ActionAppMenu::GetLabelFontList(int id) const {
                                                    views::style::STYLE_BODY_4);
 }
 
+const gfx::FontList* ActionAppMenu::GetSecondaryLabelFontList(int id) const {
+  if (!command_to_action_map_.contains(id)) {
+    return nullptr;
+  }
+  return &views::TypographyProvider::Get().GetFont(views::style::CONTEXT_LABEL,
+                                                   views::style::STYLE_BODY_5);
+}
+
 std::optional<SkColor> ActionAppMenu::GetLabelColor(int id) const {
   auto action_iterator = command_to_action_map_.find(id);
   if (action_iterator == command_to_action_map_.end() || !root_ ||
@@ -594,6 +593,9 @@ std::optional<SkColor> ActionAppMenu::GetLabelColor(int id) const {
 int ActionAppMenu::GetMaxWidthForMenu(views::MenuItemView* menu) {
   if (menu == root_ && menu_width_lock_) {
     return menu->GetSubmenu()->GetScrollViewContainer()->width();
+  }
+  if (const int submenu_max_width = menu->GetProperty(kSubmenuMaxWidthKey)) {
+    return submenu_max_width;
   }
   return ChromeLayoutProvider::Get()->GetDistanceMetric(
       DISTANCE_ACTION_APP_MENU_MAX_WIDTH);
@@ -941,6 +943,20 @@ views::MenuItemView* ActionAppMenu::AppendMenuItem(
     menu_item->SetIsPinned(true);
   }
 
+  // Dynamic submenus and their nested submenus list user/web content (e.g.
+  // page titles), so cap their width to elide long titles instead of widening
+  // the submenus. Top-level dynamic submenus also have static rows (e.g. "Show
+  // bookmarks in side panel"), so they get a wider cap than nested submenus.
+  if (has_submenu && (base_action_item->HasPopulateChildActionsCallback() ||
+                      parent_menu_item->GetProperty(kSubmenuMaxWidthKey))) {
+    menu_item->SetProperty(
+        kSubmenuMaxWidthKey,
+        ChromeLayoutProvider::Get()->GetDistanceMetric(
+            parent_menu_item == root_
+                ? DISTANCE_ACTION_APP_MENU_DYNAMIC_SUBMENU_MAX_WIDTH
+                : DISTANCE_ACTION_APP_MENU_NESTED_DYNAMIC_SUBMENU_MAX_WIDTH));
+  }
+
   action_view_controller_.CreateActionViewRelationship(
       menu_item, action_item->GetAsWeakPtr());
 
@@ -1002,11 +1018,9 @@ void ActionAppMenu::ConfigureMenuItem(views::MenuItemView* menu_item,
   int content_height =
       std::max(default_icon_size, menu_item->GetIconPreferredSize().height());
   if (!menu_item->secondary_title().empty()) {
-    // Two-line rows stack the title and secondary title in the label font.
-    if (const gfx::FontList* font_list =
-            GetLabelFontList(menu_item->GetCommand())) {
-      content_height = std::max(content_height, font_list->GetHeight() * 2);
-    }
+    menu_item->set_secondary_title_vertical_spacing(provider->GetDistanceMetric(
+        DISTANCE_ACTION_APP_MENU_SECONDARY_TITLE_VERTICAL_SPACING));
+    content_height = std::max(content_height, menu_item->GetLabelTextHeight());
   }
 
   const int vertical_padding = (target_item_height - content_height) / 2;

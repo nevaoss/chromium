@@ -205,7 +205,11 @@ source_set("browser_tests") {
       "//components/history_clusters/core",
       "//services/network/public/mojom:url_loader_base",
       "//ui/webui",
+      "//ui/webui:buildflags",
     ]
+    if (enable_webui_ntp) {
+      deps += [ "//chrome/browser/ui/webui/cr_components/most_visited" ]
+    }
   }
 
   if (enable_dice_support || is_chromeos) {
@@ -396,8 +400,6 @@ source_set("browser_tests") {
       "//components/password_manager/content/common",
       "//components/performance_manager",
       "//components/privacy_sandbox:features",
-      "//components/privacy_sandbox/privacy_sandbox_attestations",
-      "//components/privacy_sandbox/privacy_sandbox_attestations:test_support",
       "//components/safe_browsing/core/common",
       "//components/search",
       "//components/site_engagement/content",
@@ -558,11 +560,18 @@ source_set("interactive_ui_tests") {
     deps += [
       "//chrome/browser/contextual_tasks:test_support",
       "//chrome/browser/contextual_tasks:ui",
+      "//chrome/browser/profiles:profile",
       "//chrome/browser/ui:ui_features",
+      "//chrome/test/base:web_ui_test_support",
       "//components/contextual_tasks/public",
       "//components/history_clusters/core",
       "//components/password_manager/content/common",
+      "//ui/webui",
+      "//ui/webui:buildflags",
     ]
+    if (enable_webui_ntp) {
+      deps += [ "//chrome/browser/ui/webui/cr_components/most_visited" ]
+    }
   }
 
   if (enable_compose) {
@@ -597,6 +606,7 @@ grit("resources") {
   ]
 
   output_dir = "$root_gen_dir/chrome"
+  public_deps = [ "//ui/base:webui_resource_path" ]
 }
 
 generate_grd("build_chai_grdp") {

@@ -2,7 +2,7 @@ Name: Google Test: Google's C++ Testing Framework
 Short Name: googletest
 URL: https://github.com/google/googletest.git
 Version: N/A
-Revision: 6450691fd7d07ef932582206fbafb1a513927e08
+Revision: 24990589481d2ed05602a304bee5ca716273762a
 Update Mechanism: Autoroll
 License: BSD-3-Clause
 License File: src/LICENSE

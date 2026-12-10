@@ -8,6 +8,10 @@
 
 # Do not skip wpt_internal tests on blink_wpt_tests
 wpt_internal/*
+# Keep the C++ ICO intrinsic-size/layout regression with its Rust-enabled
+# wpt_internal base test in blink_wpt_tests during runner migration.
+# No content_shell-specific APIs are required.
+virtual/ico-cpp/wpt_internal/*
 virtual/digital-credentials-fake-ui/wpt_internal/*
 virtual/threaded/wpt_internal/*
 virtual/background-fetch-service-worker-allowed/wpt_internal/*
@@ -27,6 +31,7 @@ virtual/global-privacy-control-force/wpt_internal/*
 # wpt_internal tests only run in blink_wpt_tests, which runs the tests in
 # content_shell.filter.
 virtual/composite-hover-text-decoration/wpt_internal/*
+virtual/webaudio-destination-resampler/wpt_internal/*
 
 # Blocklisted tests fail unexpectedly on headless shell for at least one
 # platform, so continue running them on content shell.
@@ -52,7 +57,6 @@ external/wpt/css/css-contain/content-visibility/content-visibility-with-top-laye
 external/wpt/css/css-fonts/fallback-url-to-local.html
 external/wpt/css/css-fonts/font-display/font-display-change.html
 external/wpt/css/css-fonts/font-display/font-display-preload.html
-external/wpt/css/css-fonts/matching/font-unicode-PUA.html
 external/wpt/css/css-fonts/system-ui-mixed.html
 external/wpt/css/css-layout-api/fallback-intrinsic-sizes/constructor-error.https.html
 external/wpt/css/css-layout-api/fallback-layout/constructor-error.https.html

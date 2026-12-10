@@ -21,6 +21,7 @@
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ttc/app/public/audio_controller.h"
 #include "chrome/browser/ttc/core/features.h"
+#include "chrome/browser/ttc/core/lock_or_suspend_detector.h"
 #include "chrome/browser/ttc/core/session_inactivity_detector.h"
 #include "chrome/browser/ttc/core/session_journal_impl.h"
 #include "chrome/browser/ttc/core/session_view.h"
@@ -87,6 +88,9 @@ SessionControllerImpl::SessionControllerImpl(
   inactivity_detector_ = std::make_unique<SessionInactivityDetector>(
       *this, base::BindRepeating(&SessionControllerImpl::OnInactivityTimeout,
                                  weak_ptr_factory_.GetWeakPtr()));
+  lock_or_suspend_detector_ = std::make_unique<LockOrSuspendDetector>(
+      base::BindRepeating(&SessionControllerImpl::OnLockedOrSuspended,
+                          weak_ptr_factory_.GetWeakPtr()));
 }
 
 SessionControllerImpl::~SessionControllerImpl() {
@@ -140,9 +144,17 @@ void SessionControllerImpl::SetSessionLifecycle(SessionLifecycle lifecycle) {
                        .Add("new_state", lifecycle)
                        .Build());
   session_lifecycle_ = lifecycle;
+  // Only a live session can be muted.
+  if (lifecycle != SessionLifecycle::kLive) {
+    app_mic_muted_ = false;
+  }
   for (SessionController::Observer& observer : observers_) {
     observer.OnSessionLifecycleChanged(lifecycle);
   }
+}
+
+void SessionControllerImpl::SetSessionId(const std::string& session_id) {
+  actor_task_holder_.SetSessionId(session_id);
 }
 
 Profile* SessionControllerImpl::GetProfile() {
@@ -178,6 +190,30 @@ std::vector<ToolDefinition> SessionControllerImpl::GetToolDefinitions() {
 void SessionControllerImpl::UserAudioLevelUpdate(float audio_level) {
   for (SessionController::Observer& observer : observers_) {
     observer.OnUserAudioLevelUpdate(audio_level);
+  }
+}
+
+void SessionControllerImpl::OnMicCaptureChanged(bool capturing) {
+  if (session_lifecycle_ == SessionLifecycle::kFinished) {
+    return;
+  }
+  for (SessionController::Observer& observer : observers_) {
+    observer.OnMicCaptureChanged(capturing);
+  }
+}
+
+void SessionControllerImpl::OnSystemMicMuteChanged(bool muted,
+                                                   bool at_stream_start) {
+  GetJournal().Log("TtcSystemMicMuted",
+                   actor::JournalDetailsBuilder()
+                       .Add("muted", muted)
+                       .Add("at_stream_start", at_stream_start)
+                       .Build());
+  if (session_lifecycle_ == SessionLifecycle::kFinished) {
+    return;
+  }
+  for (SessionController::Observer& observer : observers_) {
+    observer.OnSystemMicMuteChanged(muted, at_stream_start);
   }
 }
 
@@ -275,13 +311,14 @@ Speaker SessionControllerImpl::GetSpeaker() const {
 }
 
 bool SessionControllerImpl::SetMicMuted(bool muted) {
-  // Capture only starts once the session is live.
+  // Only a live session can be muted.
   if (session_lifecycle_ != SessionLifecycle::kLive ||
-      conversation_->IsMicMuted() == muted) {
+      app_mic_muted_ == muted) {
     return false;
   }
   GetJournal().Log("TtcMicMuted",
                    actor::JournalDetailsBuilder().Add("muted", muted).Build());
+  app_mic_muted_ = muted;
   conversation_->SetMicMuted(muted);
   for (SessionController::Observer& observer : observers_) {
     observer.OnMicMutedChanged(muted);
@@ -290,9 +327,9 @@ bool SessionControllerImpl::SetMicMuted(bool muted) {
 }
 
 bool SessionControllerImpl::IsMicMuted() const {
-  return session_lifecycle_ == SessionLifecycle::kLive &&
-         conversation_->IsMicMuted();
+  return app_mic_muted_;
 }
+
 void SessionControllerImpl::EndSessionAsync() {
   SetSessionLifecycle(SessionLifecycle::kFinished);
 
@@ -380,6 +417,23 @@ void SessionControllerImpl::OnInactivityTimeout() {
           .Build());
 
   OnError(ErrorCode::kInactivityTimeout);
+}
+
+void SessionControllerImpl::OnLockedOrSuspended(
+    LockOrSuspendDetector::Reason reason) {
+  if (session_lifecycle_ == SessionLifecycle::kFinished) {
+    return;
+  }
+  // The user locked the screen or suspended the device, so there is no error
+  // to report.
+  GetJournal().Log(
+      "TtcSessionLockedOrSuspended",
+      actor::JournalDetailsBuilder()
+          .Add("reason", reason == LockOrSuspendDetector::Reason::kSuspend
+                             ? "suspend"
+                             : "screen_lock")
+          .Build());
+  EndSessionAsync();
 }
 
 }  // namespace ttc

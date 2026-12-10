@@ -78,6 +78,7 @@ chromium-metrics-reviews@google.com.
   <variant name="OnResponseStarted"/>
   <variant name="OnResponseStopped"/>
   <variant name="OnSessionTerminated"/>
+  <variant name="OnTooltipHidden"/>
   <variant name="OnTooltipImpression"/>
   <variant name="OnTurnCompleted"/>
   <variant name="OnUserInputSubmitted"/>
@@ -510,7 +511,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic.ChromeClient.MultiProfileSyntheticTrialConflictDetected"
-    enum="BooleanEnabled" expires_after="2027-03-07">
+    enum="BooleanEnabled" expires_after="2027-05-09">
   <owner>birnie@google.com</owner>
   <owner>carlosk@chromium.org</owner>
   <summary>
@@ -545,7 +546,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic.Contents.TimeToWarmed" units="ms"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>harringtond@chromium.org</owner>
   <owner>glic-dev@google.com</owner>
   <summary>
@@ -1008,7 +1009,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic.FreToFirstQueryTime" units="ms"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>birnie@google.com</owner>
   <owner>cuianthony@google.com</owner>
   <summary>
@@ -1020,7 +1021,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic.FreToFirstQueryTimeMax24H" units="ms"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>birnie@google.com</owner>
   <owner>cuianthony@google.com</owner>
   <summary>
@@ -1292,7 +1293,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic.Media.TotalContextLength" units="bytes"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>liberato@chromium.org</owner>
   <owner>chrome-bluefin@google.com</owner>
   <summary>
@@ -1354,7 +1355,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic.Onboarding.WebUiLoadTime.{Visibility}" units="ms"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>sanaakbani@google.com</owner>
   <owner>basiaz@google.com</owner>
   <summary>
@@ -1434,7 +1435,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic.PageContextFetcher.GetScreenshot" units="ms"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>carlosk@chromium.org</owner>
   <owner>harringtond@chromium.org</owner>
   <owner>erikchen@chromium.org</owner>
@@ -1510,7 +1511,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic.PageContextFetcher.Total" units="ms"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>carlosk@chromium.org</owner>
   <owner>harringtond@chromium.org</owner>
   <owner>erikchen@chromium.org</owner>
@@ -1599,7 +1600,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic.Paste.AttemptedFormat.{CopySource}"
-    enum="GlicPasteFormat" expires_after="2027-03-07">
+    enum="GlicPasteFormat" expires_after="2027-05-09">
   <owner>birnie@google.com</owner>
   <owner>chrome-glic@google.com</owner>
   <summary>
@@ -1613,7 +1614,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic.Paste.FailedEligibilityReason.{CopySource}"
-    enum="GlicPasteFailedEligibilityReason" expires_after="2027-03-07">
+    enum="GlicPasteFailedEligibilityReason" expires_after="2027-05-09">
   <owner>birnie@google.com</owner>
   <owner>chrome-glic@google.com</owner>
   <summary>
@@ -1693,7 +1694,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic.PrivateApi.PromptRetrievalResult"
-    enum="GlicPrivateApiStatusCodeHistogramValue" expires_after="2027-03-07">
+    enum="GlicPrivateApiStatusCodeHistogramValue" expires_after="2027-05-09">
   <owner>dtrainor@chromium.org</owner>
   <owner>nyquist@chromium.org</owner>
   <owner>glic@google.com</owner>
@@ -1823,7 +1824,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic.Sharing.TabPinnedForSharing"
-    enum="GlicTabPinnedForSharingResult" expires_after="2027-03-07">
+    enum="GlicTabPinnedForSharingResult" expires_after="2027-05-09">
   <owner>wry@chromium.org</owner>
   <owner>carlosk@chromium.org</owner>
   <summary>
@@ -2360,7 +2361,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 
 <histogram
     name="Glic{GlicProvider}.Instance.AutoOpenedPanel.FirstAction.{Source}"
-    enum="GlicDaisyChainFirstAction" expires_after="2027-03-07">
+    enum="GlicDaisyChainFirstAction" expires_after="2027-05-09">
   <owner>birnie@google.com</owner>
   <owner>basiaz@google.com</owner>
   <summary>
@@ -2595,7 +2596,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.Instance.InputSubmitted.SelectionCount"
-    units="areas" expires_after="2027-03-07">
+    units="areas" expires_after="2027-05-09">
   <owner>dtapuska@google.com</owner>
   <owner>liuwilliam@google.com</owner>
   <owner>naai-xfn@google.com</owner>
@@ -2937,7 +2938,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.Instance.TimeBetweenSessions.{Range}"
-    units="ms" expires_after="2027-03-07">
+    units="ms" expires_after="2027-05-09">
   <owner>birnie@google.com</owner>
   <owner>perrier@chromium.org</owner>
   <summary>
@@ -3062,7 +3063,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.Instance.TotalActiveDuration" units="ms"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>birnie@google.com</owner>
   <owner>perrier@google.com</owner>
   <summary>
@@ -3134,7 +3135,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.Instance.WebUiLoadTime.{Visibility}"
-    units="ms" expires_after="2027-03-07">
+    units="ms" expires_after="2027-05-09">
   <owner>birnie@google.com</owner>
   <owner>perrier@google.com</owner>
   <summary>
@@ -3350,7 +3351,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 
 <histogram
     name="Glic{GlicProvider}.InvocationSource.{InvocationSource}.WebUiLoadTime.{Visibility}"
-    units="ms" expires_after="2027-03-07">
+    units="ms" expires_after="2027-05-09">
   <owner>birnie@google.com</owner>
   <owner>perrier@google.com</owner>
   <summary>
@@ -3628,7 +3629,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.Selection.Action.{FreState}"
-    enum="GlicSelectionAction" expires_after="2027-03-07">
+    enum="GlicSelectionAction" expires_after="2027-05-09">
   <owner>gklassen@chromium.org</owner>
   <owner>vollick@chromium.org</owner>
   <summary>
@@ -3678,7 +3679,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 
 <histogram
     name="Glic{GlicProvider}.Selection.WidgetShown.SelectionLength.{FreState}"
-    units="characters" expires_after="2027-03-07">
+    units="characters" expires_after="2027-05-09">
   <owner>wusirui@google.com</owner>
   <owner>naai-xfn@google.com</owner>
   <summary>
@@ -3813,6 +3814,25 @@ ApiRequestType variants; see go/geic-metrics-split. -->
   <token key="GlicProvider" variants="GlicProvider"/>
 </histogram>
 
+<histogram name="Glic{GlicProvider}.Tooltip.MultiTab.ClosedWhileShown"
+    enum="Boolean" expires_after="2027-10-01">
+  <owner>andreaxg@google.com</owner>
+  <owner>glic-dev@google.com</owner>
+  <summary>
+    Recorded as a boolean at most once per shown-tooltip episode (starting on a
+    valid multi-tab tooltip impression and resetting on close or web-client
+    reload). Recorded when: (1) the side panel closes (including when replaced
+    by another side panel entry, excluding tab switches), (2) the floating panel
+    closes, (3) an open embedder is unbound, (4) a bound tab with the active
+    open side panel is destroyed, or (5) the Glic instance is destroyed while
+    the panel is currently visible (destroying a hidden or switched-away
+    instance does not record). Emits true if the tooltip was still displayed at
+    close, or false if the user had already dismissed, timed out, or engaged
+    with the tooltip before closing. Scope: {GlicProvider}.
+  </summary>
+  <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
 <histogram name="Glic{GlicProvider}.Tooltip.MultiTab.Impression"
     enum="GlicTooltipMultiTabImpression" expires_after="2027-10-01">
   <owner>andreaxg@google.com</owner>
@@ -3841,10 +3861,14 @@ ApiRequestType variants; see go/geic-metrics-split. -->
   <owner>andreaxg@google.com</owner>
   <owner>glic-dev@google.com</owner>
   <summary>
-    Emitted when the side panel, floaty window, or Glic instance closes after a
-    tooltip showing. Recorded as true if closed within 10 seconds of the
-    impression, or false if closed more than 10 seconds later. Scope:
-    {GlicProvider}.
+    Recorded as a boolean at most once per shown-tooltip episode at the same
+    close triggers as Glic{GlicProvider}.Tooltip.MultiTab.ClosedWhileShown (side
+    panel close or replacement by another entry excluding tab switches, floating
+    panel close, unbinding an open embedder, destroying a bound tab with the
+    active open side panel, or destroying a visible Glic instance). Not emitted
+    if the web client reloads or hibernates before close. Emits true if closed
+    within 10 seconds of the latest multi-tab tooltip impression, or false
+    otherwise. Scope: {GlicProvider}.
   </summary>
   <token key="GlicProvider" variants="GlicProvider"/>
 </histogram>

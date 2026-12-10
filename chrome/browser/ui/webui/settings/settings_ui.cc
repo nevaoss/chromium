@@ -472,6 +472,11 @@ SettingsUI::SettingsUI(content::WebUI* web_ui)
           base::FeatureList::IsEnabled(
               autofill::features::kAutofillAiWalletShopping));
 
+  html_source->AddBoolean(
+      "offersAndLoyaltyCardsSettingsEnabled",
+      base::FeatureList::IsEnabled(
+          autofill::features::kAutofillEnableOffersAndLoyaltyCardsSettings));
+
   AddSettingsPageUIHandler(std::make_unique<AboutHandler>(profile));
   AddSettingsPageUIHandler(std::make_unique<ResetSettingsHandler>(profile));
 
@@ -593,6 +598,9 @@ SettingsUI::SettingsUI(content::WebUI* web_ui)
   html_source->AddBoolean("enableQuickAnswersSelectionSuggestions",
                           base::FeatureList::IsEnabled(
                               features::kQuickAnswersSelectionSuggestions));
+  html_source->AddBoolean(
+      "enableGlicSelectionOverlayPromptBox",
+      base::FeatureList::IsEnabled(features::kGlicSelectionOverlayPromptBox));
 
   // AI
   auto glic_enablement = glic::GlicEnabling::EnablementForProfile(profile);

@@ -7,7 +7,6 @@ package org.chromium.chrome.browser.download.tray;
 import android.content.Context;
 import android.view.View;
 
-import androidx.annotation.DrawableRes;
 import androidx.annotation.VisibleForTesting;
 import androidx.core.text.BidiFormatter;
 import androidx.core.text.TextDirectionHeuristicsCompat;
@@ -15,12 +14,12 @@ import androidx.core.text.TextDirectionHeuristicsCompat;
 import org.chromium.base.TimeUtils;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
+import org.chromium.chrome.browser.download.DownloadIconUtils;
 import org.chromium.chrome.browser.download.DownloadStateModel;
 import org.chromium.chrome.browser.download.R;
 import org.chromium.components.browser_ui.util.DownloadUtils;
 import org.chromium.components.offline_items_collection.ContentId;
 import org.chromium.components.offline_items_collection.OfflineItem;
-import org.chromium.components.offline_items_collection.OfflineItemFilter;
 import org.chromium.components.offline_items_collection.OfflineItemState;
 import org.chromium.ui.modelutil.PropertyModel;
 
@@ -58,6 +57,7 @@ class DownloadTrayMediator implements DownloadStateModel.Observer {
     private final DownloadStateModel mModel;
     private final Supplier<@Nullable View> mAnchorSupplier;
     private final BooleanSupplier mIsWindowFocused;
+    private final BooleanSupplier mIsIncognitoSelected;
     private final Runnable mOnActioned;
     private final DownloadTrayDelegate mDelegate;
     private final PopupController mPopupController;
@@ -81,7 +81,9 @@ class DownloadTrayMediator implements DownloadStateModel.Observer {
      * @param context The context used to resolve resources.
      * @param model The model to observe for download state changes.
      * @param anchorSupplier Supplies the view to anchor popups to, or null if unavailable.
-     * @param isWindowFocused Whether this window has focus; only the focused window shows popups.
+     * @param isWindowFocused Whether this is the window the user last focused; only that window
+     *     shows popups.
+     * @param isIncognitoSelected Whether this window is showing incognito tabs.
      * @param onActioned Invoked when the user acts on a download from the tray.
      * @param delegate Performs actions that need dependencies outside the download module.
      * @param popupController Shows and dismisses the popup.
@@ -91,6 +93,7 @@ class DownloadTrayMediator implements DownloadStateModel.Observer {
             DownloadStateModel model,
             Supplier<@Nullable View> anchorSupplier,
             BooleanSupplier isWindowFocused,
+            BooleanSupplier isIncognitoSelected,
             Runnable onActioned,
             DownloadTrayDelegate delegate,
             PopupController popupController) {
@@ -98,6 +101,7 @@ class DownloadTrayMediator implements DownloadStateModel.Observer {
         mModel = model;
         mAnchorSupplier = anchorSupplier;
         mIsWindowFocused = isWindowFocused;
+        mIsIncognitoSelected = isIncognitoSelected;
         mOnActioned = onActioned;
         mDelegate = delegate;
         mPopupController = popupController;
@@ -120,7 +124,11 @@ class DownloadTrayMediator implements DownloadStateModel.Observer {
     @Override
     public void onItemChanged(OfflineItem item, @Nullable OfflineItem previous) {
         // The model only caches active downloads, so a null previous means it wasn't active.
-        if (previous == null) return;
+        if (previous == null
+                || !DownloadStateModel.isVisibleInWindow(
+                        item, mIsIncognitoSelected.getAsBoolean())) {
+            return;
+        }
         // As on desktop, an active download ends when it stops being active or is flagged as
         // dangerous (desktop counts those as done). Pausing or waiting to auto-resume isn't an
         // ending: a waiting completion is shown once that download ends.
@@ -154,7 +162,12 @@ class DownloadTrayMediator implements DownloadStateModel.Observer {
         OfflineItem item = mPendingCompletion;
         mPendingCompletion = null;
 
-        if (!mIsWindowFocused.getAsBoolean()) return;
+        // Re-checked as the window may have switched between regular and incognito since.
+        if (!mIsWindowFocused.getAsBoolean()
+                || !DownloadStateModel.isVisibleInWindow(
+                        item, mIsIncognitoSelected.getAsBoolean())) {
+            return;
+        }
 
         long now = TimeUtils.elapsedRealtimeMillis();
         if (now - mLastShownTimeMs < MIN_SHOW_INTERVAL_MS) return;
@@ -178,12 +191,17 @@ class DownloadTrayMediator implements DownloadStateModel.Observer {
      * Whether any download is still downloading. As on desktop ({@code IsAllDone()} in {@code
      * DownloadDisplayController}), the popup waits for these so a burst of downloads ends in one
      * popup. Paused downloads, pending ones (interrupted and waiting to auto-resume, e.g. for a
-     * network) and dangerous ones awaiting the user's decision (which desktop treats as done) don't
-     * hold it back.
+     * network), dangerous ones awaiting the user's decision (which desktop treats as done) and ones
+     * this window doesn't show don't hold it back.
      */
     private boolean isAnythingDownloading() {
+        boolean isIncognitoSelected = mIsIncognitoSelected.getAsBoolean();
         for (OfflineItem active : mModel.getActiveItems()) {
-            if (active.state == OfflineItemState.IN_PROGRESS && !isDangerous(active)) return true;
+            if (active.state == OfflineItemState.IN_PROGRESS
+                    && !isDangerous(active)
+                    && DownloadStateModel.isVisibleInWindow(active, isIncognitoSelected)) {
+                return true;
+            }
         }
         return false;
     }
@@ -195,7 +213,7 @@ class DownloadTrayMediator implements DownloadStateModel.Observer {
 
     private PropertyModel createCompletedItemModel(OfflineItem item) {
         return new PropertyModel.Builder(DownloadTrayItemProperties.ALL_KEYS)
-                .with(DownloadTrayItemProperties.ICON, getIconForItem(item))
+                .with(DownloadTrayItemProperties.ICON, DownloadIconUtils.getIconForItem(item))
                 .with(DownloadTrayItemProperties.TITLE, item.title)
                 .with(DownloadTrayItemProperties.DESCRIPTION, getCompletedDescription(item))
                 .with(DownloadTrayItemProperties.ON_OPEN, v -> onOpen(item))
@@ -203,11 +221,8 @@ class DownloadTrayMediator implements DownloadStateModel.Observer {
     }
 
     /**
-     * Returns the status line for a completed download, e.g. "Download complete • 4.30 MB".
-     *
-     * <p>TODO(crbug.com/574064718): Update the strings to match the desktop download bubble's "4.30
-     * MB • Done" ({@code StatusTextBuilderUtils::GetCompletedTotalSizeString}) once they can be
-     * added. Reuses the download notification's string until then.
+     * Returns the status line for a completed download, e.g. "4.30 MB • Done", as the desktop
+     * download bubble does ({@code StatusTextBuilderUtils::GetCompletedTotalSizeString}).
      */
     private String getCompletedDescription(OfflineItem item) {
         long bytes = item.totalSizeBytes > 0 ? item.totalSizeBytes : item.receivedBytes;
@@ -218,28 +233,9 @@ class DownloadTrayMediator implements DownloadStateModel.Observer {
                         .unicodeWrap(
                                 DownloadUtils.getStringForBytes(mContext, bytes),
                                 TextDirectionHeuristicsCompat.LTR);
-        return mContext.getString(R.string.download_notification_completed_with_size, size);
-    }
-
-    /**
-     * Returns the file-type icon for {@code item}. Mirrors {@code UiUtils.getIconForItem} on the
-     * Downloads page for the items the tray can show; dangerous items never reach the tray.
-     *
-     * <p>TODO(crbug.com/574064718): Share the Downloads page helper instead of mirroring it.
-     */
-    @VisibleForTesting
-    static @DrawableRes int getIconForItem(OfflineItem item) {
-        switch (item.filter) {
-            case OfflineItemFilter.PAGE:
-                return R.drawable.ic_globe_24dp;
-            case OfflineItemFilter.VIDEO:
-                return R.drawable.ic_videocam_fill_24dp;
-            case OfflineItemFilter.AUDIO:
-                return R.drawable.ic_music_note_24dp;
-            case OfflineItemFilter.IMAGE:
-                return R.drawable.ic_drive_image_24dp;
-            default:
-                return R.drawable.ic_drive_file_24dp;
-        }
+        return mContext.getString(
+                R.string.download_tray_item_status_message_with_separator,
+                size,
+                mContext.getString(R.string.download_tray_item_status_done));
     }
 }

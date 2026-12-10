@@ -95,6 +95,7 @@ chromium-metrics-reviews@google.com.
 <variants name="NtpPromoIdentifier">
   <variant name="Customization" summary="Customize Chrome promo"/>
   <variant name="Extensions" summary="Extensions promo"/>
+  <variant name="OmniboxEverywhere" summary="Omnibox Everywhere promo"/>
 </variants>
 
 <!-- LINT.ThenChange(//chrome/browser/user_education/ntp_promo_identifiers.h:NtpPromoIdentifiers) -->
@@ -438,7 +439,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="UserEducation.NtpPromos.ShowResult" enum="ShowNtpPromosResult"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>dfried@chromium.org</owner>
   <owner>cjgrant@chromium.org</owner>
   <owner>frizzle-team@google.com</owner>

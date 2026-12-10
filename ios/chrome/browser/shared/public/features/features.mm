@@ -966,7 +966,7 @@ bool IsDisableFeedbackForIneligibleUsersEnabled() {
   return base::FeatureList::IsEnabled(kDisableFeedbackForIneligibleUsers);
 }
 
-BASE_FEATURE(kIncludeSystemLogInFeedback, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kIncludeSystemLogInFeedback, base::FEATURE_ENABLED_BY_DEFAULT);
 
 bool IsIncludeSystemLogInFeedbackEnabled() {
   return base::FeatureList::IsEnabled(kIncludeSystemLogInFeedback);
@@ -1297,4 +1297,17 @@ BASE_FEATURE(kEphemeralBottomSheet, base::FEATURE_DISABLED_BY_DEFAULT);
 bool IsEphemeralBottomSheetEnabled() {
   return IsAimCobrowseEnabled() &&
          base::FeatureList::IsEnabled(kEphemeralBottomSheet);
+}
+
+BASE_FEATURE(kVariationsHeaderWebExtension, base::FEATURE_DISABLED_BY_DEFAULT);
+
+bool IsVariationsHeaderWebExtensionEnabled() {
+  return base::FeatureList::IsEnabled(kVariationsHeaderWebExtension);
+}
+
+BASE_FEATURE(kIOSSupportMediaCapturePolicies,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+
+bool IsIOSSupportMediaCapturePoliciesEnabled() {
+  return base::FeatureList::IsEnabled(kIOSSupportMediaCapturePolicies);
 }

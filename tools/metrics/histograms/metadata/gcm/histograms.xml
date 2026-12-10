@@ -22,16 +22,6 @@ chromium-metrics-reviews@google.com.
 
 <histograms>
 
-<histogram name="GCM.CheckinRequestStatus" enum="GCMCheckinRequestStatus"
-    expires_after="2024-11-12">
-  <owner>peter@chromium.org</owner>
-  <owner>knollr@chromium.org</owner>
-  <summary>
-    Status code of the outcome of a GCM checkin request. Warning: this histogram
-    was expired from 2023-11-12 to 2024-01-17; data may be missing.
-  </summary>
-</histogram>
-
 <histogram name="GCM.ClientStartDelay" units="ms" expires_after="2027-04-19">
   <owner>rushans@google.com</owner>
   <owner>peter@chromium.org</owner>
@@ -115,15 +105,6 @@ chromium-metrics-reviews@google.com.
   <summary>
     Records whether or not a received GCM message is valid and will proceed to
     running a background task.
-  </summary>
-</histogram>
-
-<histogram name="GCM.RegistrationRequest" units="requests"
-    expires_after="2023-04-16">
-  <owner>peter@chromium.org</owner>
-  <summary>
-    Number of registration requests sent to Google Cloud Messaging. Recorded
-    immediately after the request has started.
   </summary>
 </histogram>
 

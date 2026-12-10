@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <string>
+#include <vector>
 
 #include "base/memory/weak_ptr.h"
 #include "base/metrics/histogram_functions.h"
@@ -16,6 +17,7 @@
 #include "base/types/optional_ref.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/signin/identity_manager_factory.h"
+#include "chrome/browser/ui/actions/chrome_action_id.h"
 #include "chrome/browser/ui/autofill/autofill_ai/autofill_ai_import_data_controller.h"
 #include "chrome/browser/ui/autofill/autofill_ai/autofill_ai_import_string_utils.h"
 #include "chrome/browser/ui/autofill/autofill_bubble_base.h"
@@ -63,7 +65,9 @@ std::u16string GetPrimaryAccountEmailFromProfile(Profile* profile) {
 AutofillAiImportDataControllerImpl::AutofillAiImportDataControllerImpl(
     content::WebContents* web_contents,
     const std::string& app_locale)
-    : AutofillBubbleControllerBase(web_contents),
+    : AutofillBubbleControllerBase(
+          web_contents,
+          PageActionConfig{.action_id = kActionShowAddressesBubbleOrPage}),
       content::WebContentsUserData<AutofillAiImportDataControllerImpl>(
           *web_contents),
       app_locale_(app_locale) {}
@@ -127,9 +131,17 @@ void AutofillAiImportDataControllerImpl::ShowLocalSaveNotification() {
 
 void AutofillAiImportDataControllerImpl::OnSaveButtonClicked() {
   if (!GetSaveUpdateState().prompt_result_callback.is_null()) {
+    // The consent consists of all strings shown in the notice.
+    std::vector<int> consent_string_ids =
+        IsWalletableEntity()
+            ? GetWalletImportPromptNotice(GetNoticeStringId(),
+                                          GetPrimaryAccountEmail())
+                  .string_ids
+            : std::vector<int>{GetNoticeStringId()};
     std::move(GetSaveUpdateState().prompt_result_callback)
         .Run(AutofillClient::AutofillAiBubbleResult::kAccepted, std::nullopt,
-             {GetNoticeStringId(), GetPrimaryButtonTextId(IsSavePrompt())});
+             {std::move(consent_string_ids),
+              GetPrimaryButtonTextId(IsSavePrompt())});
   }
 }
 
@@ -188,6 +200,10 @@ void AutofillAiImportDataControllerImpl::OnGoToWalletLinkClicked() {
                       ? chrome::kWalletPassesPageURL
                       : chrome::kWalletPrivatePassHelpCenterURL);
   OpenUrlAndReopenBubbleOnReturn(wallet_url);
+}
+
+void AutofillAiImportDataControllerImpl::OnPrivacyPolicyLinkClicked() {
+  OpenUrlAndReopenBubbleOnReturn(GURL(chrome::kPrivacyPolicyURL));
 }
 
 bool AutofillAiImportDataControllerImpl::ShouldReshowOnTabVisible() const {
@@ -302,6 +318,14 @@ void AutofillAiImportDataControllerImpl::MaybeRunSaveUpdateCallback(
 
 int AutofillAiImportDataControllerImpl::GetNoticeStringId() const {
   if (IsWalletableEntity()) {
+    const EntityInstance& new_entity = GetSaveUpdateState().new_entity;
+    if (IsSavePrompt() &&
+        GetWalletPassType(new_entity.type(), new_entity.record_type()) ==
+            EntityInstance::WalletPassType::kPrivate &&
+        base::FeatureList::IsEnabled(
+            features::kAutofillRegionalizedPrivatePassesUxRefine)) {
+      return IDS_AUTOFILL_AI_SAVE_ENTITY_TO_WALLET_DIALOG_SUBTITLE_PRIVATE_PASS;
+    }
     if (IsSavePrompt() && base::FeatureList::IsEnabled(
                               features::kAutofillAiWalletPrivatePasses)) {
       return IDS_AUTOFILL_AI_SAVE_ENTITY_TO_WALLET_DIALOG_SUBTITLE_NEW;

@@ -8,7 +8,6 @@ import static org.chromium.build.NullUtil.assertNonNull;
 import static org.chromium.build.NullUtil.assumeNonNull;
 import static org.chromium.chrome.browser.preferences.ChromePreferenceKeys.ADAPTIVE_TOOLBAR_CUSTOMIZATION_SETTINGS;
 
-import android.app.Activity;
 import android.content.ComponentCallbacks;
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -39,6 +38,7 @@ import androidx.annotation.VisibleForTesting;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
 
+import org.chromium.base.ApplicationStatus;
 import org.chromium.base.Callback;
 import org.chromium.base.CallbackController;
 import org.chromium.base.CallbackUtils;
@@ -68,6 +68,7 @@ import org.chromium.chrome.R;
 import org.chromium.chrome.browser.ActivityTabProvider;
 import org.chromium.chrome.browser.ActivityTabProvider.ActivityTabTabObserver;
 import org.chromium.chrome.browser.IntentHandler;
+import org.chromium.chrome.browser.app.download.DownloadTrayDelegateImpl;
 import org.chromium.chrome.browser.back_press.BackPressManager;
 import org.chromium.chrome.browser.back_press.BackPressMetrics;
 import org.chromium.chrome.browser.back_press.BackPressMetrics.NavigationDirection;
@@ -95,6 +96,7 @@ import org.chromium.chrome.browser.download.DownloadStateModel;
 import org.chromium.chrome.browser.download.DownloadToolbarButtonController;
 import org.chromium.chrome.browser.download.DownloadToolbarButtonState;
 import org.chromium.chrome.browser.download.items.OfflineContentAggregatorFactory;
+import org.chromium.chrome.browser.download.tray.DownloadTrayCoordinator;
 import org.chromium.chrome.browser.ephemeraltab.EphemeralTabCoordinator;
 import org.chromium.chrome.browser.feature_engagement.TrackerFactory;
 import org.chromium.chrome.browser.findinpage.FindToolbarManager;
@@ -467,6 +469,7 @@ public class ToolbarManager
 
     private @Nullable DownloadStateModel mDownloadStateModel;
     private @Nullable DownloadToolbarButtonController mDownloadToolbarButtonController;
+    private @Nullable DownloadTrayCoordinator mDownloadTrayCoordinator;
     private final Callback<DownloadToolbarButtonState> mDownloadButtonStateObserver =
             mDownloadButtonStateSupplier::set;
 
@@ -1119,13 +1122,9 @@ public class ToolbarManager
         }
 
         NavigationPopup.HistoryDelegate historyDelegate =
-                (tab) -> {
-                    WindowAndroid windowAndroidFromTab = tab.getWindowAndroid();
-                    assumeNonNull(windowAndroidFromTab);
-                    Activity activityFromTab = windowAndroidFromTab.getActivity().get();
-                    assert activityFromTab != null;
-                    HistoryManagerUtils.showHistoryManager(activityFromTab, tab, tab.getProfile());
-                };
+                (tab) ->
+                        HistoryManagerUtils.showHistoryManager(
+                                tab.getWindowAndroid(), tab, tab.getProfile());
 
         View homeButton = controlContainer.findViewById(R.id.home_button);
         if (homeButton != null) {
@@ -2972,14 +2971,27 @@ public class ToolbarManager
         PictureInPictureWindowManagerBridge.initializeWithNative();
 
         if (DownloadFeatures.isDownloadToolbarButtonEnabled()) {
-            // The offline content aggregator requires native, so the model and controller are
-            // created here and bridged to the toolbar via mDownloadButtonStateSupplier.
+            // The offline content aggregator requires native, so the download model, controller and
+            // tray are created here.
             mDownloadStateModel = new DownloadStateModel(OfflineContentAggregatorFactory.get());
             mDownloadToolbarButtonController =
-                    new DownloadToolbarButtonController(mDownloadStateModel);
+                    new DownloadToolbarButtonController(
+                            mDownloadStateModel, mIncognitoStateProvider);
             mDownloadToolbarButtonController
                     .getStateSupplier()
                     .addSyncObserverAndCall(mDownloadButtonStateObserver);
+            mDownloadTrayCoordinator =
+                    new DownloadTrayCoordinator(
+                            mActivity,
+                            mDownloadStateModel,
+                            this::getDownloadButtonView,
+                            // As on desktop (the profile's last active browser), only the last
+                            // focused window pops up the tray; unlike window focus, this still
+                            // holds while e.g. the app menu is open.
+                            () -> ApplicationStatus.getLastTrackedFocusedActivity() == mActivity,
+                            mIncognitoStateProvider::isIncognitoSelected,
+                            mDownloadToolbarButtonController::markActioned,
+                            new DownloadTrayDelegateImpl(mActivity));
         }
 
         TraceEvent.end("ToolbarManager.initializeWithNative");
@@ -3029,7 +3041,6 @@ public class ToolbarManager
     /**
      * Returns the download button view, or null if the button is not present or not yet inflated.
      */
-    // TODO(crbug.com/564646561): Use this view to anchor the downloads tray.
     public @Nullable View getDownloadButtonView() {
         return mToolbar.getDownloadButtonView();
     }
@@ -3209,6 +3220,11 @@ public class ToolbarManager
 
         if (mHomeButtonCoordinator != null) {
             mHomeButtonCoordinator.destroy();
+        }
+
+        if (mDownloadTrayCoordinator != null) {
+            mDownloadTrayCoordinator.destroy();
+            mDownloadTrayCoordinator = null;
         }
 
         if (mDownloadToolbarButtonController != null) {

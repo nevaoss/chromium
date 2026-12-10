@@ -5,8 +5,9 @@
 import 'chrome://organizer-panel.top-chrome/organizer_panel.js';
 
 import type {ForeignTab, OrganizerPanelAppElement, OrganizerPanelPageRemote, RecentlyClosedSplitView, RecentlyClosedTab, RecentlyClosedTabGroup, Tab, TabGroup} from 'chrome://organizer-panel.top-chrome/organizer_panel.js';
-import {browserProxyFactory, foreignTabsBrowserProxyFactory, ForeignTabsDelegate, ForeignTabsPageHandlerRemote, OpenTabsDelegate, OpenTabsItemType, organizerPanelBrowserProxyFactory, OrganizerPanelCloseAction, OrganizerPanelPageHandlerRemote, PageHandlerRemote, RecentTabsDelegate, SearchApiProxyImpl, tabGroupsBrowserProxyFactory, TabGroupsDelegate, TabGroupsOrganizerPageHandlerRemote} from 'chrome://organizer-panel.top-chrome/organizer_panel.js';
+import {browserProxyFactory, foreignTabsBrowserProxyFactory, ForeignTabsDelegate, ForeignTabsPageHandlerRemote, OpenTabsDelegate, OpenTabsItemType, organizerPanelBrowserProxyFactory, OrganizerPanelPageHandlerRemote, PageHandlerRemote, RecentTabsDelegate, SearchApiProxyImpl, tabGroupsBrowserProxyFactory, TabGroupsDelegate, TabGroupsOrganizerPageHandlerRemote} from 'chrome://organizer-panel.top-chrome/organizer_panel.js';
 import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
+import {PromiseResolver} from 'chrome://resources/js/promise_resolver.js';
 import {getDeepActiveElement} from 'chrome://resources/js/util.js';
 import {render} from 'chrome://resources/lit/v3_0/lit.rollup.js';
 import {assertEquals, assertFalse, assertNotEquals, assertTrue} from 'chrome://webui-test/chai_assert.js';
@@ -54,6 +55,7 @@ suite('OrganizerPanelAppTest', () => {
       recentlyVisited: 'Recently visited',
       savedTabGroup: 'Saved tab group',
       searchTabs: 'Search Tabs',
+      sectionNavigationHint: 'Use up and down arrow keys to navigate the list.',
       sectionOptions: 'Options for $1',
       shortcutText: 'Ctrl+Shift+A',
       signInOnPhone: 'Sign in on your phone',
@@ -210,9 +212,9 @@ suite('OrganizerPanelAppTest', () => {
     assertEquals('test search', app.$.list.searchQuery);
   });
 
-  test('updates divider color when vertical tabs enabled', async () => {
-    app.style.setProperty('--color-sys-divider', 'rgb(10, 20, 30)');
+  test('uses organizer panel divider color', async () => {
     app.style.setProperty('--color-sys-on-header-divider', 'rgb(40, 50, 60)');
+    app.style.setProperty('--color-organizer-panel-divider', 'rgb(10, 20, 30)');
     await microtasksFinished();
 
     const divider =
@@ -227,6 +229,10 @@ suite('OrganizerPanelAppTest', () => {
 
     assertTrue(app.verticalTabsEnabled);
     assertTrue(app.hasAttribute('vertical-tabs-enabled'));
+    assertEquals('rgb(10, 20, 30)', getComputedStyle(divider).backgroundColor);
+
+    app.style.removeProperty('--color-organizer-panel-divider');
+    await microtasksFinished();
     assertEquals('rgb(40, 50, 60)', getComputedStyle(divider).backgroundColor);
 
     remotePage.onVerticalTabsEnabledChanged(false);
@@ -234,7 +240,7 @@ suite('OrganizerPanelAppTest', () => {
 
     assertFalse(app.verticalTabsEnabled);
     assertFalse(app.hasAttribute('vertical-tabs-enabled'));
-    assertEquals('rgb(10, 20, 30)', getComputedStyle(divider).backgroundColor);
+    assertEquals('rgb(40, 50, 60)', getComputedStyle(divider).backgroundColor);
   });
 
   test(
@@ -345,23 +351,35 @@ suite('OrganizerPanelAppTest', () => {
     assertEquals('test search', app.$.list.searchQuery);
     assertEquals(50, app.$.list.scrollTop);
 
-    Object.defineProperty(
-        document, 'visibilityState', {value: 'hidden', writable: true});
-    document.dispatchEvent(new Event('visibilitychange'));
-    await microtasksFinished();
+    const originalDescriptor =
+        Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    try {
+      Object.defineProperty(
+          document, 'visibilityState',
+          {value: 'hidden', configurable: true, writable: true});
+      document.dispatchEvent(new Event('visibilitychange'));
+      await microtasksFinished();
 
-    assertEquals('', app.$.searchField.getValue());
-    assertEquals('', app.$.list.searchQuery);
-    assertEquals(0, app.$.list.scrollTop);
+      assertEquals('', app.$.searchField.getValue());
+      assertEquals('', app.$.list.searchQuery);
+      assertEquals(0, app.$.list.scrollTop);
 
-    Object.defineProperty(
-        document, 'visibilityState', {value: 'visible', writable: true});
-    document.dispatchEvent(new Event('visibilitychange'));
-    await microtasksFinished();
+      Object.defineProperty(
+          document, 'visibilityState',
+          {value: 'visible', configurable: true, writable: true});
+      document.dispatchEvent(new Event('visibilitychange'));
+      await microtasksFinished();
 
-    assertEquals('', app.$.searchField.getValue());
-    assertEquals('', app.$.list.searchQuery);
-    assertEquals(0, app.$.list.scrollTop);
+      assertEquals('', app.$.searchField.getValue());
+      assertEquals('', app.$.list.searchQuery);
+      assertEquals(0, app.$.list.scrollTop);
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(document, 'visibilityState', originalDescriptor);
+      } else {
+        Reflect.deleteProperty(document, 'visibilityState');
+      }
+    }
   });
 
   test('clicking close button closes panel', async () => {
@@ -651,193 +669,69 @@ suite('OrganizerPanelAppTest', () => {
     assertEquals(1, metrics.count('OrganizerPanel.OpenCrossDeviceTab'));
   });
 
-  test('records close action metric on hidden', () => {
-    const triggerClose = () => {
-      Object.defineProperty(
-          document, 'visibilityState', {value: 'hidden', writable: true});
-      document.dispatchEvent(new Event('visibilitychange'));
-      Object.defineProperty(
-          document, 'visibilityState', {value: 'visible', writable: true});
-      document.dispatchEvent(new Event('visibilitychange'));
-    };
+  test('records StartSearch user action at most once per session', () => {
+    // Empty search does not record StartSearch.
+    app.$.searchField.setValue('');
+    assertEquals(0, metrics.count('OrganizerPanel.StartSearch'));
 
-    // Records NO_ACTION when closed without interaction.
-    triggerClose();
-    assertEquals(
-        1,
-        metrics.count(
-            'Tabs.Organizer.CloseAction', OrganizerPanelCloseAction.NO_ACTION));
+    // Entering a search query records StartSearch once.
+    app.$.searchField.setValue('a');
+    assertEquals(1, metrics.count('OrganizerPanel.StartSearch'));
 
-    const openTabsDelegate =
-        app.$.list.sectionDelegates.find(d => d instanceof OpenTabsDelegate) as
-        OpenTabsDelegate;
-    assertTrue(!!openTabsDelegate);
+    // Subsequent queries in the same session do not record again, even
+    // after clearing the search field.
+    app.$.searchField.setValue('ab');
+    app.$.searchField.setValue('');
+    app.$.searchField.setValue('c');
+    assertEquals(1, metrics.count('OrganizerPanel.StartSearch'));
 
-    const dummyTabItem = {
-      title: ['Open Tab'],
-      data: {
-        type: OpenTabsItemType.TAB as const,
-        tab: {tabId: 1, alertStates: []} as unknown as Tab,
-      },
-    };
+    // Hiding the panel starts a new session, so searching again records
+    // StartSearch once more.
+    Object.defineProperty(
+        document, 'visibilityState', {value: 'hidden', writable: true});
+    document.dispatchEvent(new Event('visibilitychange'));
+    Object.defineProperty(
+        document, 'visibilityState', {value: 'visible', writable: true});
+    document.dispatchEvent(new Event('visibilitychange'));
+    assertEquals(1, metrics.count('OrganizerPanel.StartSearch'));
 
-    // Switching to a tab records SWITCH_TO_TAB.
-    openTabsDelegate.onItemClick(dummyTabItem);
-    triggerClose();
-    assertEquals(
-        1,
-        metrics.count(
-            'Tabs.Organizer.CloseAction',
-            OrganizerPanelCloseAction.SWITCH_TO_TAB));
-
-    // Closing a tab and then closing the panel records CLOSED_TAB.
-    openTabsDelegate.onItemActionButtonClicked(dummyTabItem);
-    triggerClose();
-    assertEquals(
-        1,
-        metrics.count(
-            'Tabs.Organizer.CloseAction',
-            OrganizerPanelCloseAction.CLOSED_TAB));
-
-    // Resets to NO_ACTION on subsequent close without action.
-    triggerClose();
-    assertEquals(
-        2,
-        metrics.count(
-            'Tabs.Organizer.CloseAction', OrganizerPanelCloseAction.NO_ACTION));
-
-    // Closing a tab followed by switching to a tab records SWITCH_TO_TAB.
-    openTabsDelegate.onItemActionButtonClicked(dummyTabItem);
-    openTabsDelegate.onItemClick(dummyTabItem);
-    triggerClose();
-    assertEquals(
-        2,
-        metrics.count(
-            'Tabs.Organizer.CloseAction',
-            OrganizerPanelCloseAction.SWITCH_TO_TAB));
-
-    const tabGroupsDelegate =
-        app.$.list.sectionDelegates.find(d => d instanceof TabGroupsDelegate) as
-        TabGroupsDelegate;
-    assertTrue(!!tabGroupsDelegate);
-    mockTabGroupsHandler.setResultFor('showContextMenu', Promise.resolve());
-
-    const dummyGroupItem = {
-      title: ['Tab Group'],
-      data: {id: 'group-1'} as TabGroup,
-    };
-
-    // Opening the tab group 3-dot menu and closing the panel records
-    // OPEN_TAB_GROUP_MENU.
-    tabGroupsDelegate.onItemActionButtonClicked(
-        dummyGroupItem, document.createElement('button'));
-    triggerClose();
-    assertEquals(
-        1,
-        metrics.count(
-            'Tabs.Organizer.CloseAction',
-            OrganizerPanelCloseAction.OPEN_TAB_GROUP_MENU));
-
-    // Opening the tab group context menu via right-click also records
-    // OPEN_TAB_GROUP_MENU.
-    tabGroupsDelegate.onItemContextMenuClicked(dummyGroupItem, 0, 0);
-    triggerClose();
-    assertEquals(
-        2,
-        metrics.count(
-            'Tabs.Organizer.CloseAction',
-            OrganizerPanelCloseAction.OPEN_TAB_GROUP_MENU));
-
-    // Opening the tab group menu followed by closing a tab records CLOSED_TAB.
-    tabGroupsDelegate.onItemActionButtonClicked(
-        dummyGroupItem, document.createElement('button'));
-    openTabsDelegate.onItemActionButtonClicked(dummyTabItem);
-    triggerClose();
-    assertEquals(
-        2,
-        metrics.count(
-            'Tabs.Organizer.CloseAction',
-            OrganizerPanelCloseAction.CLOSED_TAB));
-
-    // Clicking the cross-device sign-in promo zero state records
-    // OPEN_CROSS_DEVICE_PROMO.
-    const foreignTabsDelegate = new ForeignTabsDelegate();
-    const promoContainer = document.createElement('div');
-    render(foreignTabsDelegate.getZeroState(), promoContainer);
-    const promoItem =
-        promoContainer.querySelector('organizer-list-section-item')!;
-    assertTrue(!!promoItem);
-    promoItem.click();
-    triggerClose();
-    assertEquals(
-        1,
-        metrics.count(
-            'Tabs.Organizer.CloseAction',
-            OrganizerPanelCloseAction.OPEN_CROSS_DEVICE_PROMO));
+    app.$.searchField.setValue('d');
+    assertEquals(2, metrics.count('OrganizerPanel.StartSearch'));
   });
 
-  test('records num tabs closed per instance on hidden', () => {
-    const triggerClose = () => {
-      Object.defineProperty(
-          document, 'visibilityState', {value: 'hidden', writable: true});
-      document.dispatchEvent(new Event('visibilitychange'));
-      Object.defineProperty(
-          document, 'visibilityState', {value: 'visible', writable: true});
-      document.dispatchEvent(new Event('visibilitychange'));
-    };
+  test('calls showUI once initial section load finishes', async () => {
+    assertEquals(1, mockOrganizerPanelHandler.getCallCount('showUI'));
 
-    // Records 0 when closed without closing any tabs.
-    triggerClose();
-    assertEquals(
-        1, metrics.count('Tabs.Organizer.NumTabsClosedPerInstance', 0));
+    const sectionStateResolver =
+        new PromiseResolver<{state: {expanded: boolean, showAll: boolean}}>();
+    mockOrganizerPanelHandler.resetResolver('showUI');
+    mockOrganizerPanelHandler.setResultMapperFor(
+        'getSectionState', () => sectionStateResolver.promise);
 
-    const openTabsDelegate =
-        app.$.list.sectionDelegates.find(d => d instanceof OpenTabsDelegate) as
-        OpenTabsDelegate;
-    assertTrue(!!openTabsDelegate);
+    const delayedApp = document.createElement('organizer-panel-app');
+    document.body.appendChild(delayedApp);
+    await microtasksFinished();
+    assertEquals(0, mockOrganizerPanelHandler.getCallCount('showUI'));
 
-    const dummyTabItem = {
-      title: ['Open Tab'],
-      data: {
-        type: OpenTabsItemType.TAB as const,
-        tab: {tabId: 1, alertStates: []} as unknown as Tab,
-      },
-    };
-    const dummySplitTabItem = {
-      title: ['Split View'],
-      data: {
-        type: OpenTabsItemType.SPLIT_TAB as const,
-        tabs: [
-          {tabId: 2, alertStates: []} as unknown as Tab,
-          {tabId: 3, alertStates: []} as unknown as Tab,
-        ] as [Tab, Tab],
-      },
-    };
+    sectionStateResolver.resolve({state: {expanded: false, showAll: false}});
+    await microtasksFinished();
+    assertEquals(1, mockOrganizerPanelHandler.getCallCount('showUI'));
+  });
 
-    // Closing a single tab records 1.
-    openTabsDelegate.onItemActionButtonClicked(dummyTabItem);
-    triggerClose();
-    assertEquals(
-        1, metrics.count('Tabs.Organizer.NumTabsClosedPerInstance', 1));
+  test('calls showUI when initial section load rejects', async () => {
+    const sectionStateResolver =
+        new PromiseResolver<{state: {expanded: boolean, showAll: boolean}}>();
+    mockOrganizerPanelHandler.resetResolver('showUI');
+    mockOrganizerPanelHandler.setResultMapperFor(
+        'getSectionState', () => sectionStateResolver.promise);
 
-    // Closing a split tab records 2.
-    openTabsDelegate.onItemActionButtonClicked(dummySplitTabItem);
-    triggerClose();
-    assertEquals(
-        1, metrics.count('Tabs.Organizer.NumTabsClosedPerInstance', 2));
+    const failingApp = document.createElement('organizer-panel-app');
+    document.body.appendChild(failingApp);
+    await microtasksFinished();
+    assertEquals(0, mockOrganizerPanelHandler.getCallCount('showUI'));
 
-    // Closing multiple tabs and then switching to a tab still records the
-    // total number of tabs closed in the session.
-    openTabsDelegate.onItemActionButtonClicked(dummyTabItem);
-    openTabsDelegate.onItemActionButtonClicked(dummySplitTabItem);
-    openTabsDelegate.onItemClick(dummyTabItem);
-    triggerClose();
-    assertEquals(
-        1, metrics.count('Tabs.Organizer.NumTabsClosedPerInstance', 3));
-
-    // Resets to 0 on subsequent close without closing tabs.
-    triggerClose();
-    assertEquals(
-        2, metrics.count('Tabs.Organizer.NumTabsClosedPerInstance', 0));
+    sectionStateResolver.reject(new Error('load failed'));
+    await microtasksFinished();
+    assertEquals(1, mockOrganizerPanelHandler.getCallCount('showUI'));
   });
 });

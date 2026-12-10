@@ -51,7 +51,6 @@
 #include "components/optimization_guide/core/model_execution/on_device_capability.h"
 #include "components/optimization_guide/core/model_execution/on_device_features.h"
 #include "components/optimization_guide/core/model_execution/on_device_prefs.h"
-#include "components/optimization_guide/core/optimization_guide_features.h"
 #include "components/optimization_guide/proto/common_types.pb.h"
 #include "components/optimization_guide/proto/feature_configs.pb.h"
 #include "components/optimization_guide/proto/features/prompt_api.pb.h"
@@ -1400,7 +1399,7 @@ blink::mojom::AILanguageModelParamsPtr AIManager::GetLanguageModelParams(
       sampling_params_config->default_temperature;
 
   model_info->max_sampling_params->top_k =
-      optimization_guide::features::GetOnDeviceModelMaxTopK();
+      on_device_model::features::GetOnDeviceModelMaxTopK();
   model_info->max_sampling_params->temperature = kDefaultMaxTemperature;
 
   auto metadata = model_client->GetFeatureMetadata();
@@ -2040,7 +2039,9 @@ void AIManager::OnSemanticEmbedderModelReady(
       std::make_unique<AISemanticEmbedder>(
           context_bound_object_set_,
           pending_remote.InitWithNewPipeAndPassReceiver()));
-  client_remote->OnResult(std::move(pending_remote));
+  client_remote->OnResult(std::move(pending_remote),
+                          blink::mojom::AISemanticEmbedderInfo::New(
+                              service_launcher->input_window_size()));
 }
 
 void AIManager::GetSupportedEmbeddingSpaces(
@@ -2108,8 +2109,7 @@ AIManager::CheckDecisionModelOptions(
   if (!require_questions && options->questions.empty()) {
     return DecisionModelSchemaCompiler::CompiledSchema();
   }
-  auto schema = DecisionModelSchemaCompiler::Compile(options->context,
-                                                     options->questions);
+  auto schema = DecisionModelSchemaCompiler::Compile(options->questions);
   if (!schema.has_value()) {
     // The renderer enforces the same rules before calling into the browser.
     receivers_.ReportBadMessage(schema.error());

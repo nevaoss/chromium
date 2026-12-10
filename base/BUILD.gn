@@ -1183,7 +1183,11 @@ component("base") {
   deps += [ "//third_party/zlib" ]
 
   deps += [
+    # TODO(https://crbug.com/495537792): Remove direct dependency on
+    # `logging/rust_logger` after moving
+    # `.../rust_logger/print_rust_log_ffi.cc` to its own, separate target.
     "logging/rust_logger",
+    "logging/rust_logger:cpp_api",
     "//third_party/rust/serde_json_lenient/v0_2/wrapper",
   ]
 
@@ -1904,6 +1908,8 @@ component("base") {
       "memory/platform_shared_memory_mapper_win.cc",
       "memory/platform_shared_memory_region_win.cc",
       "memory/protected_memory_win.cc",
+      "message_loop/message_pump_for_io_event_win.cc",
+      "message_loop/message_pump_for_io_event_win.h",
       "message_loop/message_pump_win.cc",
       "message_loop/message_pump_win.h",
       "moving_window.h",
@@ -3590,7 +3596,7 @@ if (is_android) {
 
     public_deps = [
       ":base",
-      "//third_party/libunwindstack",
+      "//third_party/libunwindstack_tmp:libunwindstack",
     ]
   }
 }
@@ -4502,6 +4508,7 @@ test("base_unittests") {
       "files/scoped_file_linux_unittest.cc",
       "nix/mime_util_xdg_unittest.cc",
       "process/set_process_title_linux_unittest.cc",
+      "test/launcher/test_launcher_fork_server_unittest.cc",
       "version_info/nix/version_extra_utils_unittest.cc",
     ]
 
@@ -4572,7 +4579,7 @@ test("base_unittests") {
         ":base_profiler_test_support_jni",
         ":base_profiler_test_support_library",
         ":native_unwinder_android",
-        "//third_party/libunwindstack",
+        "//third_party/libunwindstack_tmp:libunwindstack",
       ]
     }
 
@@ -6069,6 +6076,7 @@ if (is_android) {
       "android/java/src/org/chromium/base/shared_preferences/KnownPreferenceKeyRegistries.java",
       "android/java/src/org/chromium/base/shared_preferences/PreferenceKeyChecker.java",
       "android/java/src/org/chromium/base/shared_preferences/PreferenceKeyRegistry.java",
+      "android/java/src/org/chromium/base/shared_preferences/SharedPreferenceObserver.java",
       "android/java/src/org/chromium/base/shared_preferences/SharedPreferencesManager.java",
       "android/java/src/org/chromium/base/shared_preferences/StrictPreferenceKeyChecker.java",
     ]

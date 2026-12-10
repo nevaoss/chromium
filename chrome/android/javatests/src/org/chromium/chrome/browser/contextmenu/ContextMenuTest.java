@@ -1080,10 +1080,10 @@ public class ContextMenuTest {
         when(mItemDelegate.getPageTitle()).thenReturn("");
         when(mItemDelegate.getWebContents()).thenReturn(tab.getWebContents());
         ContextMenuHelper contextMenuHelper =
-                ContextMenuHelper.createForTesting(0, tab.getWebContents());
+                ContextMenuHelper.createForTesting(tab.getWebContents());
         ContextMenuParams params =
                 new ContextMenuParams(
-                        0,
+                        null,
                         mMenuModelBridge,
                         ContextMenuDataMediaType.NONE,
                         ContextMenuDataMediaFlags.MEDIA_NONE,
@@ -1443,7 +1443,8 @@ public class ContextMenuTest {
         // TODO(crbug.com/568761242): Remove the SDK check once the minimum SDK is Android R+.
         return addItemsIf(
                 VERSION.SDK_INT >= VERSION_CODES.R
-                        && PictureInPicture.isEnabled(mActivityTestRule.getActivity()),
+                        && ThreadUtils.runOnUiThreadBlocking(
+                                () -> PictureInPicture.isEnabled(mActivityTestRule.getActivity())),
                 baseItems,
                 new Integer[] {R.id.contextmenu_picture_in_picture});
     }

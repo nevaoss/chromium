@@ -534,7 +534,12 @@ source_set("unit_tests") {
       "android/download_controller_unittest.cc",
       "android/download_manager_service_unittest.cc",
     ]
-    deps += [ "//chrome/browser/download/android:jni_headers" ]
+    deps += [
+      "//chrome/browser/download/android:jni_headers",
+      "//chrome/browser/ui/android/tab_model",
+      "//chrome/browser/ui/android/tab_model:test_support",
+      "//ui/android",
+    ]
   } else {
     sources += [
       "download_commands_unittest.cc",
@@ -586,8 +591,10 @@ if (!is_android) {
       "//chrome/browser/ui:browser_tabstrip",
       "//chrome/browser/ui:browser_window_header",
       "//chrome/browser/ui:chrome_pages",
+      "//chrome/browser/ui/web_applications/test:test_support_ui",
       "//chrome/browser/web_applications:web_applications_test_support",
       "//chrome/test:test_support",
+      "//chrome/test/base:chrome_test_path_utils",
       "//components/enterprise/isolated_mode:test_support",
       "//components/history/content/browser",
       "//components/infobars/content",

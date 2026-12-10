@@ -166,7 +166,7 @@ Refer to README.md for content description and update process.
  <item id="safe_browsing_binary_upload_app" added_in_milestone="87" content_hash_code="04d2c017" os_list="linux,windows,chromeos,android" file_path="components/enterprise/connectors/core/cloud_content_scanning/cloud_binary_upload_service_base.cc" />
  <item id="safe_browsing_binary_upload_connector" added_in_milestone="87" content_hash_code="023f7292" os_list="linux,windows,chromeos,android" file_path="components/enterprise/connectors/core/cloud_content_scanning/cloud_binary_upload_service_base.cc" />
  <item id="safe_browsing_cache_collector" added_in_milestone="62" content_hash_code="02320d08" os_list="linux,windows,chromeos,android" file_path="components/safe_browsing/content/browser/threat_details/threat_details_cache.cc" />
- <item id="safe_browsing_client_side_phishing_detector" added_in_milestone="62" content_hash_code="062b13c8" os_list="linux,windows,chromeos,android" file_path="components/safe_browsing/core/browser/client_side_detection_service_base.cc" />
+ <item id="safe_browsing_client_side_phishing_detector" added_in_milestone="62" content_hash_code="062b13c8" os_list="linux,windows,chromeos,android" file_path="components/safe_browsing/core/browser/client_side_detection/client_side_detection_service_base.cc" />
  <item id="safe_browsing_extended_reporting" added_in_milestone="62" content_hash_code="0011b995" os_list="linux,windows,chromeos,android" file_path="components/safe_browsing/core/browser/ping_manager/ping_manager.cc" />
  <item id="safe_browsing_feedback" added_in_milestone="62" content_hash_code="05998429" os_list="linux,windows,chromeos" file_path="chrome/browser/safe_browsing/download_protection/download_feedback.cc" />
  <item id="safe_browsing_incident" added_in_milestone="62" content_hash_code="06b211ef" os_list="linux,windows,chromeos" file_path="chrome/browser/safe_browsing/incident_reporting/incident_report_uploader_impl.cc" />
@@ -401,7 +401,7 @@ Refer to README.md for content description and update process.
  <item id="device_image_downloader" added_in_milestone="127" content_hash_code="04c18c2c" os_list="chromeos" file_path="ash/system/input_device_settings/device_image_downloader.cc" />
  <item id="glanceables_icon_downloader" added_in_milestone="127" content_hash_code="0704f787" os_list="chromeos" file_path="ash/birch/birch_item.cc" />
  <item id="dbsc_registration" added_in_milestone="127" content_hash_code="03c42469" os_list="windows,linux" file_path="net/device_bound_sessions/url_fetcher.cc" />
- <item id="google_calendar_page_handler" added_in_milestone="127" content_hash_code="00ab702c" os_list="linux,windows,chromeos" file_path="chrome/browser/new_tab_page/modules/v2/calendar/google_calendar_page_handler.cc" />
+ <item id="google_calendar_page_handler" added_in_milestone="127" content_hash_code="036bf9c4" os_list="linux,windows,chromeos" file_path="chrome/browser/new_tab_page/modules/v2/calendar/google_calendar_page_handler.cc" />
  <item id="nearby_connections_wifi_direct" added_in_milestone="127" content_hash_code="00cec3a0" os_list="chromeos" file_path="chrome/services/sharing/nearby/platform/wifi_direct_socket.cc" />
  <item id="autofill_password_favicon_fetch" added_in_milestone="128" content_hash_code="00df689d" os_list="linux,windows,chromeos" file_path="chrome/browser/ui/views/autofill/popup/password_favicon_loader.cc" />
  <item id="peripherals_companion_app" added_in_milestone="128" content_hash_code="06414ac5" os_list="chromeos" file_path="chrome/browser/ash/input_device_settings/peripherals_app_delegate_impl.cc" />
@@ -527,7 +527,7 @@ Refer to README.md for content description and update process.
  <item id="notebooks_service_list_notebooks_for_user" added_in_milestone="153" content_hash_code="01c9edf0" os_list="windows,android,chromeos,linux" file_path="components/notebooks/internal/notebooks_traffic_annotations.cc" />
  <item id="fetch_user_data_processing_consent" added_in_milestone="153" content_hash_code="02e84ad4" os_list="windows,android,chromeos,linux" file_path="components/one_time_tokens/core/browser/user_data_processing_consent_fetcher.cc" />
  <item id="device_authorization_key_fetch" added_in_milestone="153" content_hash_code="02116ec5" os_list="linux,windows,android,chromeos" file_path="components/webauthn/core/browser/device_authorization/device_authorization_keys_fetcher.cc" />
- <item id="browser_actuator_transport" added_in_milestone="153" content_hash_code="0370ca26" os_list="linux,windows,chromeos,android" file_path="components/browser_actuator/internal/transport/transport_service_impl.cc" />
+ <item id="browser_actuator_transport" added_in_milestone="153" content_hash_code="0370ca26" os_list="linux,windows,chromeos,android" file_path="components/stream_transport/internal/transport_service_impl.cc" />
  <item id="iwa_dev_ui_web_bundle" added_in_milestone="154" type="partial" second_id="iwa_bundle_downloader" content_hash_code="03f5bf31" os_list="chromeos,linux,windows" semantics_fields="1,2,3" policy_fields="3,5" file_path="chrome/browser/web_applications/isolated_web_apps/install/isolated_web_app_dev_install_manager.cc" />
  <item id="ttc_model_execution" added_in_milestone="155" content_hash_code="047772aa" os_list="linux,windows,chromeos,android" file_path="components/optimization_guide/core/model_execution/remote_model_execution_common.cc" />
  <item id="cros_launcher_omnibox" added_in_milestone="98" content_hash_code="033ecac2" os_list="chromeos" file_path="chrome/browser/ash/app_list/search/omnibox/omnibox_util.cc" />
@@ -556,4 +556,5 @@ Refer to README.md for content description and update process.
  <item id="private_ai_tls_client" added_in_milestone="158" content_hash_code="06ded3c7" os_list="linux,windows,chromeos,android" file_path="components/private_ai/tls_websocket_client.cc" />
  <item id="actor_file_upload_tool" added_in_milestone="159" content_hash_code="07969238" os_list="linux,windows,android,chromeos" file_path="chrome/browser/actor/tools/file_upload_tool.cc" />
  <item id="context_hub_memory_bank_image_fetch" added_in_milestone="157" content_hash_code="00b233f1" os_list="linux,windows,android,chromeos" file_path="chrome/browser/context_hub/context_hub_service.cc" />
+ <item id="android_connectivity_detector" added_in_milestone="159" content_hash_code="03cb7560" os_list="android" file_path="chrome/android/java/src/org/chromium/chrome/browser/net/connectivitydetector/ConnectivityDetector.java" />
 </annotations>

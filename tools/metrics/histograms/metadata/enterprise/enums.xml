@@ -91,6 +91,17 @@ chromium-metrics-reviews@google.com.
 
 <!-- LINT.ThenChange(//chrome/browser/signin/accounts_policy_manager.h:BrowserSigninUserScopeSignoutAction) -->
 
+<!-- LINT.IfChange(CdpSessionCategory) -->
+
+<enum name="CdpSessionCategory">
+  <int value="0" label="Ignored"/>
+  <int value="1" label="DevTools UI"/>
+  <int value="2" label="External Pipe"/>
+  <int value="3" label="External WebSocket"/>
+</enum>
+
+<!-- LINT.ThenChange(//chrome/browser/enterprise/connectors/reporting/cdp_actor_session_tracker.h:CdpSessionCategory) -->
+
 <enum name="CertificatePrivateKeySource">
   <int value="0" label="Unexportable"/>
   <int value="1" label="Software"/>
@@ -2282,7 +2293,6 @@ chromium-metrics-reviews@google.com.
   <int value="1078" label="WebRtcTextLogCollectionAllowed"/>
   <int value="1079" label="EnforceLocalAnchorConstraintsEnabled"/>
   <int value="1080" label="ShowTouchpadScrollScreenEnabled"/>
-  <int value="1081" label="DeviceSystemAecEnabled"/>
   <int value="1082" label="HttpAllowlist"/>
   <int value="1083" label="HttpsUpgradesEnabled"/>
   <int value="1085" label="MandatoryExtensionsForIncognitoNavigation"/>
@@ -2779,6 +2789,19 @@ chromium-metrics-reviews@google.com.
   <int value="3" label="User and device managed by cloud and unaffiliated"/>
 </enum>
 
+<!-- LINT.IfChange(EnterpriseProvisioningDomainRefreshTrigger) -->
+
+<enum name="EnterpriseProvisioningDomainRefreshTrigger">
+  <int value="0" label="Initial startup or policy update"/>
+  <int value="1" label="Proactive TTL expiry"/>
+  <int value="2" label="Transient error retry"/>
+  <int value="3" label="Network connection change"/>
+  <int value="4" label="Account state change"/>
+  <int value="5" label="Manual refresh"/>
+</enum>
+
+<!-- LINT.ThenChange(//components/enterprise/net/core/proxy_provisioning_domain_manager.h:EnterpriseProvisioningDomainRefreshTrigger) -->
+
 <!-- LINT.IfChange(EnterprisePublishedSkillsError) -->
 
 <enum name="EnterprisePublishedSkillsError">
@@ -2826,7 +2849,7 @@ chromium-metrics-reviews@google.com.
   <int value="4" label="Not displayed"/>
 </enum>
 
-<!-- LINT.ThenChange(//ios/chrome/browser/enterprise/proxy/model/enterprise_proxy_blocking_page.h:SecureGatewayErrorPageEvent) -->
+<!-- LINT.ThenChange(//components/enterprise/net/core/enterprise_proxy_error_data.h:SecureGatewayErrorPageEvent) -->
 
 <!-- LINT.IfChange(EnterpriseSignalsDisclaimerDismissalCause) -->
 

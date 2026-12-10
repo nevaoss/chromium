@@ -91,7 +91,7 @@ SimpleFontData* CreateTestFontData(bool is_fixed_pitch) {
   sk_sp<SkTypeface> typeface = sk_make_sp<TestTypeface>(is_fixed_pitch);
   auto* platform_data = MakeGarbageCollected<FontPlatformData>(
       std::move(typeface), std::string(), 0, false, false,
-      TextRenderingMode::kAutoTextRendering, ResolvedFontFeatures());
+      TextRenderingMode::kAuto, ResolvedFontFeatures());
   return MakeGarbageCollected<SimpleFontData>(platform_data);
 }
 
@@ -459,6 +459,27 @@ TEST_F(ShapeResultRunTest, GlyphDataCopyFromRange) {
   run3->glyph_data_.CopyFromRange(GlyphDataRange{*run}, 0, 2);
   ASSERT_TRUE(run3->glyph_data_.HasNonZeroOffsets());
   EXPECT_EQ(GlyphOffset(1, 1), run3->glyph_data_.Offsets()[0]);
+}
+
+TEST_F(ShapeResultRunTest, GlyphDataRangeHasNotDefGlyph) {
+  ShapeResultRun* without_notdef = CreateConstantAdvanceRun(8, 8);
+  ShapeResultRun* with_notdef = CreateConstantAdvanceRun(8, 8);
+  with_notdef->glyph_data_.MutableGlyphAt(3).glyph = 0;
+
+  GlyphDataRange without_notdef_range(*without_notdef);
+  GlyphDataRange with_notdef_range(*with_notdef);
+  ASSERT_FALSE(without_notdef_range.IsCompactSource());
+  ASSERT_FALSE(with_notdef_range.IsCompactSource());
+  EXPECT_FALSE(without_notdef_range.HasNotDefGlyph());
+  EXPECT_TRUE(with_notdef_range.HasNotDefGlyph());
+
+  ASSERT_TRUE(
+      without_notdef->glyph_data_.TryMakeCompact(without_notdef->IsRtl()));
+  ASSERT_TRUE(with_notdef->glyph_data_.TryMakeCompact(with_notdef->IsRtl()));
+  ASSERT_TRUE(without_notdef_range.IsCompactSource());
+  ASSERT_TRUE(with_notdef_range.IsCompactSource());
+  EXPECT_FALSE(without_notdef_range.HasNotDefGlyph());
+  EXPECT_TRUE(with_notdef_range.HasNotDefGlyph());
 }
 
 TEST_F(ShapeResultRunTest, GlyphDataReverse) {

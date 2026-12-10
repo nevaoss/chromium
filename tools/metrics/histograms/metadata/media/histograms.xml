@@ -533,13 +533,67 @@ chromium-metrics-reviews@google.com.
   </token>
 </histogram>
 
+<histogram name="CastStreaming.Sender.Video.AverageLossiness" units="units"
+    expires_after="2027-08-01">
+  <owner>jophba@chromium.org</owner>
+  <owner>mfoltz@chromium.org</owner>
+  <owner>openscreen-eng@google.com</owner>
+  <summary>
+    Records the average lossiness of encoded video frames over a Cast Streaming
+    mirroring session, multiplied by 100. Lossiness estimates how much detail
+    the encoder had to discard to fit a frame within the target bitrate: the
+    frame's size relative to the target bitrate, multiplied by the frame's
+    normalized quantizer (or an estimate of the frame's complexity). 0 means the
+    frame was easy to encode at the target bitrate; 100 means the content is
+    complex and/or the target bitrate is low; values above 100 (up to 500) mean
+    the encoder could not fit the frame within the target bitrate even at its
+    lowest quality. Lower is better. This is the closest sender-side measure of
+    how sharp the video looks on the receiver. Frames whose lossiness could not
+    be computed are not included. Recorded once when the video sender is
+    destroyed, if at least one frame was encoded. See crbug.com/572902679.
+  </summary>
+</histogram>
+
+<histogram name="CastStreaming.Sender.Video.AverageTargetBitrate" units="kbps"
+    expires_after="2027-08-01">
+  <owner>jophba@chromium.org</owner>
+  <owner>mfoltz@chromium.org</owner>
+  <owner>openscreen-eng@google.com</owner>
+  <summary>
+    Records the average target video bitrate over a Cast Streaming mirroring
+    session, weighted by time. Unlike CastStreaming.Sender.Video.Bitrate2, which
+    is sampled every 500 frames, this is not biased toward periods with a high
+    frame rate, so it includes periods of static content such as a document.
+    Recorded once when the video sender is destroyed, if a target bitrate was
+    ever set. See crbug.com/572902679.
+  </summary>
+</histogram>
+
+<histogram name="CastStreaming.Sender.Video.BandwidthReductionsPerMinute"
+    units="reductions" expires_after="2027-08-01">
+  <owner>jophba@chromium.org</owner>
+  <owner>mfoltz@chromium.org</owner>
+  <owner>openscreen-eng@google.com</owner>
+  <summary>
+    Records how many times per minute the usable network bandwidth for video was
+    reduced during a Cast Streaming mirroring session, usually because video
+    frames were being dropped. The usable bandwidth is updated every 500 ms, so
+    the maximum is 120. A high value means the bandwidth kept backing off and
+    recovering. Recorded when the video sender is replaced or destroyed, for
+    sessions where video was sent for at least one minute. See
+    crbug.com/572902679.
+  </summary>
+</histogram>
+
 <histogram name="CastStreaming.Sender.Video.Bitrate2" units="kbps"
     expires_after="2027-08-01">
   <owner>jophba@chromium.org</owner>
   <owner>openscreen-eng@google.com</owner>
   <summary>
     Records the currently set video bit rate during a Cast Streaming mirroring
-    session. This metric is subsampled every 500 frames.
+    session. This metric is subsampled every 500 frames, so it is biased toward
+    periods with a high frame rate. See
+    CastStreaming.Sender.Video.AverageTargetBitrate for a time-weighted average.
 
     Replaces CastStreaming.Sender.Video.Bitrate, which used a minimum of 1000
     kbps and put every sample below 1 Mbps in the underflow bucket.
@@ -587,6 +641,22 @@ chromium-metrics-reviews@google.com.
     <variant name="Hardware" summary="hardware"/>
     <variant name="Software" summary="software"/>
   </token>
+</histogram>
+
+<histogram name="CastStreaming.Sender.Video.PercentTimeAtMaxBitrate" units="%"
+    expires_after="2027-08-01">
+  <owner>jophba@chromium.org</owner>
+  <owner>mfoltz@chromium.org</owner>
+  <owner>openscreen-eng@google.com</owner>
+  <summary>
+    Records the percentage of a Cast Streaming mirroring session's time that the
+    target video bitrate was at the maximum allowed for the session. Since the
+    target bitrate is only updated when it changes by more than 5%, a target
+    within 5% of the maximum counts as being at the maximum. A low value means
+    the bandwidth estimate or congestion backoff held the bitrate down. Recorded
+    once when the video sender is destroyed, if a target bitrate was ever set.
+    See crbug.com/572902679.
+  </summary>
 </histogram>
 
 <histogram
@@ -832,17 +902,6 @@ chromium-metrics-reviews@google.com.
   <summary>Records the result of the audio focus request on Android.</summary>
 </histogram>
 
-<histogram name="Media.Android.GetColorSpaceError" enum="BooleanError"
-    expires_after="2025-06-08">
-  <owner>vasilyt@chromium.org</owner>
-  <owner>liberato@chromium.org</owner>
-  <owner>media-dev-uma@chromium.org</owner>
-  <summary>
-    Android: Whether we successfuly got ColorSpace from MediaCodec or not.
-    Recorded each time output format changes from MediaCodec.
-  </summary>
-</histogram>
-
 <histogram name="Media.Android.MediaButtonWhilePaused.TimeSincePause.Pause"
     units="ms" expires_after="2027-06-01">
   <owner>philyan@chromium.org</owner>
@@ -947,7 +1006,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.Audio.Android.AAudio.TimestampDiscontinuitiesPer10sV2"
-    units="discontinuities" expires_after="2027-03-07">
+    units="discontinuities" expires_after="2027-05-09">
   <owner>tguilbert@chromium.org</owner>
   <owner>media-dev-uma@chromium.org</owner>
   <summary>
@@ -2178,7 +2237,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.Audio.OutputDeviceAuthorizationTime" units="ms"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>guidou@chromium.org</owner>
   <owner>olka@chromium.org</owner>
   <owner>webrtc-audio-uma@google.com</owner>
@@ -2647,7 +2706,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.Audio.{Type}.EarlyGlitchDetected" enum="BooleanDetected"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>olka@chromium.org</owner>
   <owner>saza@chromium.org</owner>
   <owner>webrtc-audio-uma@google.com</owner>
@@ -2667,7 +2726,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.Audio.{Type}.Glitches2" units="glitches"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>olka@chromium.org</owner>
   <owner>saza@chromium.org</owner>
   <owner>webrtc-audio-uma@google.com</owner>
@@ -3254,7 +3313,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Media.AutoPictureInPicture.EnterPictureInPicture.AutomaticReason.{AutomaticReason}.TotalTime"
-    units="ms" expires_after="2027-03-07">
+    units="ms" expires_after="2027-05-09">
   <owner>bkeen@google.com</owner>
   <owner>media-dev-uma@chromium.org</owner>
   <summary>
@@ -3296,7 +3355,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Media.AutoPictureInPicture.EnterPictureInPicture.AutomaticReason.{AutomaticReason}.TotalTimeForSessionV2"
-    units="ms" expires_after="2027-03-07">
+    units="ms" expires_after="2027-05-09">
   <owner>bkeen@google.com</owner>
   <owner>media-dev-uma@chromium.org</owner>
   <summary>
@@ -3322,7 +3381,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Media.AutoPictureInPicture.EnterPictureInPicture.AutomaticReason.{AutomaticReason}.TotalTimeV2"
-    units="ms" expires_after="2027-03-07">
+    units="ms" expires_after="2027-05-09">
   <owner>bkeen@google.com</owner>
   <owner>media-dev-uma@chromium.org</owner>
   <summary>
@@ -3373,7 +3432,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Media.AutoPictureInPicture.EnterPictureInPicture.AutomaticReasonV2.{AutomaticReason}.PromptResultV2"
-    enum="MediaAutoPictureInPicturePromptResult" expires_after="2027-03-07">
+    enum="MediaAutoPictureInPicturePromptResult" expires_after="2027-05-09">
   <owner>bkeen@google.com</owner>
   <owner>media-dev-uma@chromium.org</owner>
   <summary>
@@ -3397,7 +3456,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Media.AutoPictureInPicture.EnterPictureInPicture.AutomaticReasonV2.{AutomaticReason}.TotalTime"
-    units="ms" expires_after="2027-03-07">
+    units="ms" expires_after="2027-05-09">
   <owner>bkeen@google.com</owner>
   <owner>media-dev-uma@chromium.org</owner>
   <summary>
@@ -3445,7 +3504,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Media.AutoPictureInPicture.EnterPictureInPicture.AutomaticReasonV2.{AutomaticReason}.TotalTimeForSessionV2"
-    units="ms" expires_after="2027-03-07">
+    units="ms" expires_after="2027-05-09">
   <owner>bkeen@google.com</owner>
   <owner>media-dev-uma@chromium.org</owner>
   <summary>
@@ -3474,7 +3533,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Media.AutoPictureInPicture.EnterPictureInPicture.AutomaticReasonV2.{AutomaticReason}.TotalTimeV2"
-    units="ms" expires_after="2027-03-07">
+    units="ms" expires_after="2027-05-09">
   <owner>bkeen@google.com</owner>
   <owner>media-dev-uma@chromium.org</owner>
   <summary>
@@ -5104,19 +5163,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Media.FrameReadBackCount.{RendererType}" units="frames"
-    expires_after="2024-12-08">
-  <owner>dalecurtis@chromium.org</owner>
-  <owner>frankli@microsoft.com</owner>
-  <owner>media-dev-uma@chromium.org</owner>
-  <summary>
-    Monitors the number of video frames being read back from a {RendererType}.
-    It is the count of video frames being read back from an HTML5 video when it
-    is unloaded.
-  </summary>
-  <token key="RendererType" variants="RendererType"/>
-</histogram>
-
 <histogram name="Media.FullscreenVideoPictureInPicture.Android.Duration"
     units="ms" expires_after="2027-03-15">
   <owner>philyan@google.com</owner>
@@ -5260,7 +5306,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram name="Media.GetDisplayMedia.Constraints.WindowAudio"
     enum="GetDisplayMediaSystemWindowOrExcludeConstraint"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>brandstrom@chromium.org</owner>
   <owner>kron@chromium.org</owner>
   <owner>webrtc-audio-uma@google.com</owner>
@@ -6596,7 +6642,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.MicrophoneMuted" enum="MicrophoneMuteResult"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>henrika@chromium.org</owner>
   <owner>webrtc-audio@google.com</owner>
   <summary>
@@ -6915,7 +6961,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.PictureInPicture.Android.Action"
-    enum="PictureInPictureButtonAction" expires_after="2027-03-07">
+    enum="PictureInPictureButtonAction" expires_after="2027-05-09">
   <owner>philyan@chromium.org</owner>
   <owner>media-dev-uma@chromium.org</owner>
   <summary>
@@ -6942,18 +6988,6 @@ chromium-metrics-reviews@google.com.
     Recorded when HTMLVideoElement::RequestEnterPictureInPicture() is called
     with a minimum size constraint and the video's visual size is smaller than
     the requested minimum size.
-  </summary>
-</histogram>
-
-<histogram name="Media.PictureInPicture.Disallowed"
-    enum="PictureInPictureDisallowedType" expires_after="2025-08-31">
-  <owner>steimel@chromium.org</owner>
-  <owner>liberato@chromium.org</owner>
-  <summary>
-    Recorded when a picture-in-picture window is closed due to a
-    ScopedDisallowPictureInPicture object. Records whether the closed
-    picture-in-picture window was just opened or already existed when the
-    ScopedDisallowPictureInPicture was created.
   </summary>
 </histogram>
 
@@ -7726,7 +7760,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.ScreenCaptureKit.SCContentSharingPicker2"
-    enum="ScreenCaptureKitSCContentSharingPicker" expires_after="2027-03-07">
+    enum="ScreenCaptureKitSCContentSharingPicker" expires_after="2027-05-09">
   <owner>tovep@chromium.org</owner>
   <owner>kron@chromium.org</owner>
   <owner>eladalon@chromium.org</owner>
@@ -7950,6 +7984,7 @@ chromium-metrics-reviews@google.com.
     <variant name="ChunkDemuxer" summary="ChunkDemuxer (MSE)"/>
     <variant name="FFmpegDemuxer" summary="FFmpegDemuxer"/>
     <variant name="ManifestDemuxer" summary="ManifestDemuxer (HLS)"/>
+    <variant name="SymphoniaDemuxer" summary="SymphoniaDemuxer"/>
     <variant name="UnknownDemuxer" summary="All other demuxer types."/>
   </token>
 </histogram>
@@ -8027,7 +8062,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram name="Media.Ui.GetDisplayMedia.BasicFlow.UserInteraction"
     enum="MediaUiGetDisplayMediaBasicFlowUserInteraction"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>eladalon@chromium.org</owner>
   <owner>fbeaufort@chromium.org</owner>
   <summary>
@@ -8401,7 +8436,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.VideoCapture.CreateDeviceSuccessLatency" units="ms"
-    expires_after="2027-02-15">
+    expires_after="2027-05-09">
   <owner>herre@google.com</owner>
   <owner>rtc-meet-in-chrome@google.com</owner>
   <summary>
@@ -8413,13 +8448,16 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.VideoCapture.DelayUntilFirstFrame" units="ms"
-    expires_after="2026-10-11">
-  <owner>armax@chromium.org</owner>
-  <owner>video-cmi-mpp@google.com</owner>
+    expires_after="2027-10-11">
+  <owner>handellm@google.com</owner>
+  <owner>rtc-meet-in-chrome@google.com</owner>
   <summary>
     Time it takes from the moment that a VideoCaptureController is requested to
     start to the moment the first video frame arrives at
     VideoCaptureController::OnFrameReadyInBuffer().
+
+    Warning: this histogram was expired from 2026-10-11 to M159; data may be
+    missing.
   </summary>
 </histogram>
 
@@ -8467,7 +8505,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.VideoCapture.Error" enum="VideoCaptureError"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>hiroh@chromium.org</owner>
   <owner>chromeos-gfx-video@chromium.org</owner>
   <owner>guidou@chromium.org</owner>
@@ -8667,6 +8705,19 @@ chromium-metrics-reviews@google.com.
 
     Warning: this histogram was expired from 2024-05-05 to 2024-05-21; data may
     be missing.
+  </summary>
+</histogram>
+
+<histogram name="Media.VideoCapture.Win.CameraPermissionCacheInitialized"
+    enum="Boolean" expires_after="2027-05-01">
+  <owner>ilnik@chromium.org</owner>
+  <owner>rahsin@microsoft.com</owner>
+  <summary>
+    Records whether the permission cache has been populated by an OS camera
+    permission check. The initial check is scheduled as part of browser startup.
+    True after the check has completed and its result is stored in the cache.
+    False before that. Recorded once per call to
+    SystemMayPromptForVideoCapture() on Windows.
   </summary>
 </histogram>
 
@@ -9478,7 +9529,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.WebrtcVideoPerfHistory.SmoothPrediction.{Operation}"
-    units="custom" expires_after="2027-03-09">
+    units="custom" expires_after="2027-05-09">
   <owner>kron@chromium.org</owner>
   <owner>webrtc-video@google.com</owner>
   <summary>
@@ -9499,7 +9550,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Media.WebrtcVideoPerfHistory.SmoothVolatility.{Operation}.{Framerate}"
-    enum="SmoothVolatility" expires_after="2027-03-09">
+    enum="SmoothVolatility" expires_after="2027-05-09">
   <owner>kron@chromium.org</owner>
   <owner>webrtc-video@google.com</owner>
   <summary>

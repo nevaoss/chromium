@@ -88,7 +88,10 @@ static bool g_ignore_window_activation_for_testing = false;
 
 SaveCardBubbleControllerImpl::SaveCardBubbleControllerImpl(
     content::WebContents* web_contents)
-    : AutofillBubbleControllerBase(web_contents),
+    : AutofillBubbleControllerBase(
+          web_contents,
+          PageActionConfig{.action_id = kActionShowPaymentsBubbleOrPage,
+                           .should_manage_visibility = true}),
       content::WebContentsUserData<SaveCardBubbleControllerImpl>(*web_contents),
       payments_data_manager_(PersonalDataManagerFactory::GetForBrowserContext(
                                  web_contents->GetBrowserContext())
@@ -276,14 +279,6 @@ void SaveCardBubbleControllerImpl::ShowConfirmationBubbleView(
   // Show upload confirmation bubble.
   CheckPreconditionsBeforeShowing();
   QueueOrShowBubble();
-
-  // Auto close confirmation bubble when card saved is successful.
-  if (card_saved) {
-    auto_close_confirmation_timer_.Start(
-        FROM_HERE, kAutoCloseConfirmationBubbleWaitSec,
-        base::BindOnce(&SaveCardBubbleControllerImpl::HideSaveCardBubble,
-                       weak_ptr_factory_.GetWeakPtr()));
-  }
 }
 
 base::OnceClosure SaveCardBubbleControllerImpl::
@@ -824,33 +819,12 @@ SaveCardBubbleControllerImpl::IgnoreWindowActivationForTesting() {
   return base::AutoReset<bool>(&g_ignore_window_activation_for_testing, true);
 }
 
-void SaveCardBubbleControllerImpl::OnVisibilityChanged(
-    content::Visibility visibility) {
-  if (IsBubbleManagerEnabled()) {
-    // BubbleManager will handle the effects of tab changes.
-    return;
-  }
-
-  if (visibility == content::Visibility::VISIBLE &&
-      (was_url_opened_ ||
-       current_bubble_type_ == PaymentsBubbleType::kUploadComplete)) {
-    ReshowBubble(/*is_user_gesture=*/false);
-  } else if (visibility == content::Visibility::HIDDEN) {
-    HideBubble(/*initiated_by_bubble_manager=*/false);
-  }
-}
-
 bool SaveCardBubbleControllerImpl::ShouldReshowOnTabVisible() const {
   return was_url_opened_ ||
          current_bubble_type_ == PaymentsBubbleType::kUploadComplete;
 }
 
 #if !BUILDFLAG(IS_ANDROID)
-std::optional<actions::ActionId>
-SaveCardBubbleControllerImpl::GetActionIdForPageAction() {
-  return kActionShowPaymentsBubbleOrPage;
-}
-
 std::optional<std::u16string>
 SaveCardBubbleControllerImpl::GetPageActionTooltipText() {
   return GetSavePaymentIconTooltipText();
@@ -867,6 +841,13 @@ void SaveCardBubbleControllerImpl::DoShowBubble() {
   if (current_bubble_type_ == PaymentsBubbleType::kUploadComplete) {
     SetBubbleView(*autofill_bubble_handler->ShowSaveCardConfirmationBubble(
         web_contents(), this));
+    // Auto close confirmation bubble when card saved is successful.
+    if (confirmation_ui_params_->is_success) {
+      auto_close_confirmation_timer_.Start(
+          FROM_HERE, kAutoCloseConfirmationBubbleWaitSec,
+          base::BindOnce(&SaveCardBubbleControllerImpl::HideSaveCardBubble,
+                         weak_ptr_factory_.GetWeakPtr()));
+    }
   } else {
     SetBubbleView(*autofill_bubble_handler->ShowSaveCreditCardBubble(
         web_contents(), this, is_triggered_by_user_gesture_));

@@ -469,6 +469,8 @@ suite('TopToolbarTest', () => {
               '.top-toolbar-logo-button');
           assertHTMLElement(logo);
           assertFalse(logo.classList.contains('clickable'));
+          assertEquals('', logo.title);
+          assertEquals(null, logo.getAttribute('aria-label'));
 
           logo.click();
           assertEquals(
@@ -476,6 +478,25 @@ suite('TopToolbarTest', () => {
           assertEquals(
               0,
               metrics.count('ContextualTasks.WebUI.UserAction.OpenPageInfo'));
+        });
+
+    test(
+        'logo button has hover tooltip and accessible name when flag enabled',
+        async () => {
+          document.body.innerHTML = window.trustedTypes!.emptyHTML;
+          loadTimeData.overrideValues({
+            contextualTasksSidePanelRearchitectureEnabled: true,
+          });
+          topToolbar = document.createElement('top-toolbar');
+          document.body.appendChild(topToolbar);
+          await microtasksFinished();
+
+          const logo = topToolbar.shadowRoot.querySelector<HTMLElement>(
+              '.top-toolbar-logo-button');
+          assertHTMLElement(logo);
+          assertEquals('View site information', logo.title);
+          assertEquals(
+              'View site information', logo.getAttribute('aria-label'));
         });
 
     test(
@@ -1145,8 +1166,8 @@ suite('TopToolbarTest', () => {
           // Create request chip.
           const fakeState = {
             indicatorChip: createFakeChip(),
-            requestChip:
-                createFakeChip({isVisible: true, iconName: 'kMicIcon'}),
+            requestChip: createFakeChip(
+                {isVisible: true, iconName: 'webui-toolbar-shared:mic'}),
             isDividerVisible: false,
           };
 
@@ -1206,8 +1227,8 @@ suite('TopToolbarTest', () => {
 
           // Create indicator chip.
           const fakeState = {
-            indicatorChip:
-                createFakeChip({isVisible: true, iconName: 'kCameraIcon'}),
+            indicatorChip: createFakeChip(
+                {isVisible: true, iconName: 'webui-toolbar-shared:videocam'}),
             requestChip: createFakeChip(),
             isDividerVisible: false,
           };
@@ -1254,8 +1275,8 @@ suite('TopToolbarTest', () => {
           const observerRemote = toolbarProxy.bindToolbarUiObserverRemote();
           const pushedState = {
             indicatorChip: createFakeChip(),
-            requestChip:
-                createFakeChip({isVisible: true, iconName: 'kMicIcon'}),
+            requestChip: createFakeChip(
+                {isVisible: true, iconName: 'webui-toolbar-shared:mic'}),
             isDividerVisible: false,
           };
           observerRemote.onPermissionDashboardStateChanged(pushedState);
@@ -1269,8 +1290,11 @@ suite('TopToolbarTest', () => {
     test('forwards permission chip delegate calls to service', async () => {
       topToolbar.permissionDashboardState = {
         indicatorChip: createFakeChip(),
-        requestChip: createFakeChip(
-            {isVisible: true, isFullyCollapsed: true, iconName: 'kMicIcon'}),
+        requestChip: createFakeChip({
+          isVisible: true,
+          isFullyCollapsed: true,
+          iconName: 'webui-toolbar-shared:mic',
+        }),
         isDividerVisible: false,
       };
       await microtasksFinished();

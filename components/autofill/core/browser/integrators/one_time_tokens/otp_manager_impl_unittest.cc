@@ -39,9 +39,11 @@
 #include "components/one_time_tokens/core/browser/fake_gmail_otp_service.h"
 #include "components/one_time_tokens/core/browser/fake_sms_otp_service.h"
 #include "components/one_time_tokens/core/browser/gmail_otp_retriever.h"
+#include "components/one_time_tokens/core/browser/gmail_otp_sender_domain_matcher.h"
 #include "components/one_time_tokens/core/browser/one_time_token.h"
 #include "components/one_time_tokens/core/browser/one_time_token_retrieval_error.h"
 #include "components/one_time_tokens/core/common/one_time_token_switches.h"
+#include "services/metrics/public/cpp/ukm_builders.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
@@ -52,6 +54,7 @@ using ::base::test::RunOnceCallbackRepeatedly;
 using ::testing::_;
 using ::testing::AllOf;
 using ::testing::ElementsAre;
+using ::testing::IsEmpty;
 using ::testing::NiceMock;
 using ::testing::Optional;
 using ::testing::Property;
@@ -1446,17 +1449,19 @@ TEST_F(OtpManagerImplTest,
 }
 
 // Tests that AnyOtpFieldContainsTypedInput returns true when an OTP field has
-// user typed input.
+// non-empty user typed input, and false when its value is empty.
 TEST_F(OtpManagerImplTest,
        AnyOtpFieldContainsTypedInput_OtpFieldWithTypedInput) {
   OtpManagerImpl otp_manager(autofill_manager(), &sms_otp_service_);
   const FormStructure* form = AddFormWithOtpField();
   ASSERT_TRUE(form);
-  test_api(autofill_manager())
-      .FindCachedFormById(form->global_id())
-      ->field(0)
-      ->AddFieldModifier(FieldModifier::kUser);
+  AutofillField* otp_field = test_api(autofill_manager())
+                                 .FindCachedFormById(form->global_id())
+                                 ->field(0);
+  otp_field->AddFieldModifier(FieldModifier::kUser);
+  EXPECT_FALSE(test_api(otp_manager).AnyOtpFieldContainsTypedInput());
 
+  otp_field->set_value(u"123");
   EXPECT_TRUE(test_api(otp_manager).AnyOtpFieldContainsTypedInput());
 }
 
@@ -1483,25 +1488,31 @@ TEST_F(OtpManagerImplTest,
   ASSERT_TRUE(non_otp_form);
 
   // Add user modifier to the non-OTP field in the multi-field form.
-  test_api(autofill_manager())
-      .FindCachedFormById(multi_field_form->global_id())
-      ->field(0)
-      ->AddFieldModifier(FieldModifier::kUser);
+  AutofillField* first_name_field =
+      test_api(autofill_manager())
+          .FindCachedFormById(multi_field_form->global_id())
+          ->field(0);
+  first_name_field->set_value(u"Alice");
+  first_name_field->AddFieldModifier(FieldModifier::kUser);
 
   // Add user modifier to the non-OTP form.
-  test_api(autofill_manager())
-      .FindCachedFormById(non_otp_form->global_id())
-      ->field(0)
-      ->AddFieldModifier(FieldModifier::kUser);
+  AutofillField* non_otp_form_field =
+      test_api(autofill_manager())
+          .FindCachedFormById(non_otp_form->global_id())
+          ->field(0);
+  non_otp_form_field->set_value(u"Bob");
+  non_otp_form_field->AddFieldModifier(FieldModifier::kUser);
 
   // Since only non-OTP fields have user input, it should still return false.
   EXPECT_FALSE(test_api(otp_manager).AnyOtpFieldContainsTypedInput());
 
-  // Now add user modifier to the OTP field in the multi-field form.
-  test_api(autofill_manager())
-      .FindCachedFormById(multi_field_form->global_id())
-      ->field(1)
-      ->AddFieldModifier(FieldModifier::kUser);
+  // Now add user modifier and value to the OTP field in the multi-field form.
+  AutofillField* otp_field =
+      test_api(autofill_manager())
+          .FindCachedFormById(multi_field_form->global_id())
+          ->field(1);
+  otp_field->set_value(u"123");
+  otp_field->AddFieldModifier(FieldModifier::kUser);
 
   // Now an OTP field contains typed input, so it should return true.
   EXPECT_TRUE(test_api(otp_manager).AnyOtpFieldContainsTypedInput());
@@ -2189,11 +2200,12 @@ TEST_F(OtpManagerImplProactiveTriggerTest,
   otp_manager().OnBeforeFocusOnFormField(autofill_manager(), form->global_id(),
                                          otp_field_id);
 
-  // Add user modifier to simulate typed input.
-  test_api(autofill_manager())
-      .FindCachedFormById(form->global_id())
-      ->field(0)
-      ->AddFieldModifier(FieldModifier::kUser);
+  // Add user modifier and value to simulate typed input.
+  AutofillField* otp_field = test_api(autofill_manager())
+                                 .FindCachedFormById(form->global_id())
+                                 ->field(0);
+  otp_field->set_value(u"123");
+  otp_field->AddFieldModifier(FieldModifier::kUser);
 
   EXPECT_CALL(otp_phish_guard_delegate(),
               StartOtpPhishGuardCheck(form->field(0)->host_frame(), _))
@@ -2568,50 +2580,188 @@ TEST_F(OtpManagerImplTest, OnGmailOtpRetrieved_DeliversSuggestionsOnSuccess) {
   EXPECT_FALSE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
 }
 
-// Tests that OnGmailOtpRetrieved does not invoke the pending callback when
-// retrieval fails.
-TEST_F(OtpManagerImplTest, OnGmailOtpRetrieved_DoesNotInvokeCallbackOnFailure) {
-  prefs::SetAutofillGmailOtpFillingEnabled(autofill_client().GetPrefs(), true);
+class OtpManagerImplInFlightGmailTest : public OtpManagerImplTest {
+ public:
+  void SetUp() override {
+    OtpManagerImplTest::SetUp();
+    SetUpGmailOtpRetrieval();
+    otp_manager_.emplace(autofill_manager(), &sms_otp_service_);
+    const FormStructure* form = AddFormWithOtpField();
+    ASSERT_TRUE(form);
+    otp_manager_->GetOtpSuggestions(*form, test_field_, future_.GetCallback());
+    EXPECT_FALSE(future_.IsReady());
+    ASSERT_TRUE(test_api(*otp_manager_).has_gmail_otp_retrieval_subscription());
+  }
+
+  void TearDown() override {
+    otp_manager_.reset();
+    OtpManagerImplTest::TearDown();
+  }
+
+  void SimulateSmsRetrievalError() {
+    sms_otp_service_.SimulateOtpArrived(base::unexpected(
+        one_time_tokens::OneTimeTokenRetrievalError::kSmsOtpBackendTimeout));
+    EXPECT_FALSE(future_.IsReady());
+  }
+
+  OtpManagerImpl& otp_manager() { return *otp_manager_; }
+
+ protected:
+  std::optional<OtpManagerImpl> otp_manager_;
+  base::test::TestFuture<std::vector<one_time_tokens::OneTimeToken>> future_;
+};
+
+// Tests that `OnGmailOtpRetrieved` does not invoke the pending callback when
+// retrieval fails while an SMS OTP subscription is still active, allowing a
+// subsequent SMS OTP arrival to fulfill the callback.
+TEST_F(OtpManagerImplInFlightGmailTest,
+       OnGmailOtpRetrieved_DoesNotInvokeCallbackOnFailure) {
+  test_api(otp_manager())
+      .OnGmailOtpRetrieved(
+          base::unexpected(one_time_tokens::OneTimeTokenRetrievalError::
+                               kGmailOtpBackendNetworkError));
+
+  EXPECT_FALSE(future_.IsReady());
+  EXPECT_FALSE(test_api(otp_manager()).has_gmail_otp_retrieval_subscription());
+
+  EXPECT_CALL(otp_phish_guard_delegate(), StartOtpPhishGuardCheck)
+      .WillOnce(RunOnceCallback<1>(/*is_phishing=*/false));
+  sms_otp_service_.SimulateOtpArrived(
+      one_time_tokens::OneTimeToken(one_time_tokens::OneTimeTokenType::kSmsOtp,
+                                    "123456", base::TimeTicks::Now()));
+  EXPECT_TRUE(future_.IsReady());
+  EXPECT_THAT(
+      future_.Get(),
+      ElementsAre(Property(&one_time_tokens::OneTimeToken::value, "123456")));
+}
+
+// Tests that `OnGmailOtpRetrieved` does not invoke the pending callback when
+// the retrieved token is empty while an SMS OTP subscription is still active,
+// allowing a subsequent SMS OTP arrival to fulfill the callback.
+TEST_F(OtpManagerImplInFlightGmailTest,
+       OnGmailOtpRetrieved_DoesNotInvokeCallbackWhenTokenEmpty) {
+  test_api(otp_manager())
+      .OnGmailOtpRetrieved(CreateSampleGmailOtpResult(/*value=*/""));
+
+  EXPECT_FALSE(future_.IsReady());
+  EXPECT_FALSE(test_api(otp_manager()).has_gmail_otp_retrieval_subscription());
+
+  EXPECT_CALL(otp_phish_guard_delegate(), StartOtpPhishGuardCheck)
+      .WillOnce(RunOnceCallback<1>(/*is_phishing=*/false));
+  sms_otp_service_.SimulateOtpArrived(
+      one_time_tokens::OneTimeToken(one_time_tokens::OneTimeTokenType::kSmsOtp,
+                                    "654321", base::TimeTicks::Now()));
+  EXPECT_TRUE(future_.IsReady());
+  EXPECT_THAT(
+      future_.Get(),
+      ElementsAre(Property(&one_time_tokens::OneTimeToken::value, "654321")));
+}
+
+// Tests that `OnGmailOtpRetrieved` resolves the pending callback with empty
+// suggestions when retrieval fails and no SMS OTP subscription is active.
+TEST_F(OtpManagerImplInFlightGmailTest,
+       OnGmailOtpRetrieved_ResolvesCallbackEmptyOnFailureWhenNoSmsInFlight) {
+  SimulateSmsRetrievalError();
+
+  test_api(otp_manager())
+      .OnGmailOtpRetrieved(
+          base::unexpected(one_time_tokens::OneTimeTokenRetrievalError::
+                               kGmailOtpBackendNetworkError));
+
+  EXPECT_TRUE(future_.IsReady());
+  EXPECT_THAT(future_.Get(), IsEmpty());
+  EXPECT_FALSE(test_api(otp_manager()).has_gmail_otp_retrieval_subscription());
+}
+
+// Tests that `OnGmailOtpRetrieved` resolves the pending callback with empty
+// suggestions when the retrieved token is empty and no SMS OTP subscription is
+// active.
+TEST_F(
+    OtpManagerImplInFlightGmailTest,
+    OnGmailOtpRetrieved_ResolvesCallbackEmptyWhenTokenEmptyAndNoSmsInFlight) {
+  SimulateSmsRetrievalError();
+
+  test_api(otp_manager())
+      .OnGmailOtpRetrieved(CreateSampleGmailOtpResult(/*value=*/""));
+
+  EXPECT_TRUE(future_.IsReady());
+  EXPECT_THAT(future_.Get(), IsEmpty());
+  EXPECT_FALSE(test_api(otp_manager()).has_gmail_otp_retrieval_subscription());
+}
+
+// Tests that disabling the Gmail OTP filling preference while a Gmail OTP
+// retrieval is in flight and no SMS OTP subscription is active resolves the
+// pending callback with empty suggestions.
+TEST_F(OtpManagerImplInFlightGmailTest,
+       DisableGmailOtpFillingPref_ResolvesPendingCallbackWhenNoSmsInFlight) {
+  SimulateSmsRetrievalError();
+
+  prefs::SetAutofillGmailOtpFillingEnabled(autofill_client().GetPrefs(), false);
+
+  EXPECT_TRUE(future_.Wait());
+  EXPECT_THAT(future_.Get(), IsEmpty());
+  EXPECT_FALSE(test_api(otp_manager()).has_gmail_otp_retrieval_subscription());
+}
+
+// Tests that when SMS OTP is not supported on the platform (e.g. Desktop) and
+// no Gmail OTP is cached yet, `GetOtpSuggestions` resolves the callback
+// immediately with empty suggestions rather than blocking on the 60-second
+// `GmailOtpRetriever` subscription.
+TEST_F(
+    OtpManagerImplTest,
+    GetOtpSuggestions_PlatformNotSupported_ResolvesSynchronouslyWhileGmailRetrieverInFlight) {
+  SetUpGmailOtpRetrieval();
+  sms_otp_service_.set_platform_supported(false);
   OtpManagerImpl otp_manager(autofill_manager(), &sms_otp_service_);
   const FormStructure* form = AddFormWithOtpField();
   ASSERT_TRUE(form);
 
   base::test::TestFuture<std::vector<one_time_tokens::OneTimeToken>> future;
   otp_manager.GetOtpSuggestions(*form, test_field_, future.GetCallback());
+
+  EXPECT_TRUE(future.IsReady());
+  EXPECT_THAT(future.Get(), IsEmpty());
+  EXPECT_TRUE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
+}
+
+// Tests that when `SmsOtpService::Subscribe` synchronously reports an
+// initialization error (`kSmsOtpBackendInitializationFailed`) before returning
+// a subscription, the subscription is discarded so a subsequent Gmail OTP
+// retrieval failure resolves the callback instead of hanging until expiration.
+TEST_F(
+    OtpManagerImplTest,
+    OnGmailOtpRetrieved_ResolvesCallbackEmptyAfterSyncSmsErrorDuringSubscribe) {
+  class SyncErrorSmsOtpService : public one_time_tokens::FakeSmsOtpService {
+   public:
+    one_time_tokens::ExpiringSubscription Subscribe(
+        base::Time expiration,
+        Callback callback,
+        base::OnceClosure expiration_callback) override {
+      callback.Run(
+          base::unexpected(one_time_tokens::OneTimeTokenRetrievalError::
+                               kSmsOtpBackendInitializationFailed));
+      return one_time_tokens::FakeSmsOtpService::Subscribe(
+          expiration, std::move(callback), std::move(expiration_callback));
+    }
+  } sync_error_sms_service;
+
+  SetUpGmailOtpRetrieval();
+  OtpManagerImpl otp_manager(autofill_manager(), &sync_error_sms_service);
+  const FormStructure* form = AddFormWithOtpField();
+  ASSERT_TRUE(form);
+
+  base::test::TestFuture<std::vector<one_time_tokens::OneTimeToken>> future;
+  otp_manager.GetOtpSuggestions(*form, test_field_, future.GetCallback());
   EXPECT_FALSE(future.IsReady());
+  EXPECT_EQ(sync_error_sms_service.num_subscribers(), 0u);
 
   test_api(otp_manager)
       .OnGmailOtpRetrieved(
           base::unexpected(one_time_tokens::OneTimeTokenRetrievalError::
                                kGmailOtpBackendNetworkError));
 
-  EXPECT_FALSE(future.IsReady());
-  EXPECT_FALSE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
-}
-
-// Tests that OnGmailOtpRetrieved does not invoke the pending callback when
-// retrieved token is empty.
-TEST_F(OtpManagerImplTest,
-       OnGmailOtpRetrieved_DoesNotInvokeCallbackWhenTokenEmpty) {
-  prefs::SetAutofillGmailOtpFillingEnabled(autofill_client().GetPrefs(), true);
-  OtpManagerImpl otp_manager(autofill_manager(), &sms_otp_service_);
-  const FormStructure* form = AddFormWithOtpField();
-  ASSERT_TRUE(form);
-
-  base::test::TestFuture<std::vector<one_time_tokens::OneTimeToken>> future;
-  otp_manager.GetOtpSuggestions(*form, test_field_, future.GetCallback());
-  EXPECT_FALSE(future.IsReady());
-
-  test_api(otp_manager)
-      .OnGmailOtpRetrieved(one_time_tokens::GmailOtpRetriever::Result{
-          .token = one_time_tokens::OneTimeToken(
-              one_time_tokens::OneTimeTokenType::kGmail, "",
-              base::TimeTicks::Now(), "sender@example.com"),
-          .source = one_time_tokens::GmailOtpRetriever::Source::kReceived,
-      });
-
-  EXPECT_FALSE(future.IsReady());
-  EXPECT_FALSE(test_api(otp_manager).has_gmail_otp_retrieval_subscription());
+  EXPECT_TRUE(future.IsReady());
+  EXPECT_THAT(future.Get(), IsEmpty());
 }
 
 // Tests that Gmail OTPs returned by `SmsOtpService` are ignored, even if
@@ -2795,10 +2945,11 @@ TEST_F(OtpManagerImplOnTickleReceivedTest,
   otp_manager.OnBeforeFocusOnFormField(autofill_manager(), form->global_id(),
                                        otp_field_id);
 
-  test_api(autofill_manager())
-      .FindCachedFormById(form->global_id())
-      ->field(0)
-      ->AddFieldModifier(FieldModifier::kUser);
+  AutofillField* otp_field = test_api(autofill_manager())
+                                 .FindCachedFormById(form->global_id())
+                                 ->field(0);
+  otp_field->set_value(u"123");
+  otp_field->AddFieldModifier(FieldModifier::kUser);
 
   test_api(otp_manager).OnTickleReceived();
 
@@ -3590,6 +3741,7 @@ TEST_F(OtpManagerImplTest,
       test_api(autofill_manager()).FindCachedFormById(form->global_id());
   ASSERT_TRUE(cached_form);
   ASSERT_GT(cached_form->field_count(), 0u);
+  cached_form->field(0)->set_value(u"123");
   cached_form->field(0)->AddFieldModifier(FieldModifier::kUser);
 
   prefs::SetAutofillGmailOtpFillingEnabled(autofill_client().GetPrefs(), true);
@@ -3673,8 +3825,8 @@ TEST_F(
   autofill_client().set_affiliation_service(nullptr);
 }
 
-// Tests that `MaybeRetrieveGmailOtp` enables PSL matching and accepts a
-// PSL-matched sender domain.
+// Tests that `MaybeRetrieveGmailOtp` enables PSL matching, accepts a
+// PSL-matched sender domain and records the match to UKM against the page.
 TEST_F(OtpManagerImplTest,
        MaybeRetrieveGmailOtp_AcceptsPslMatchedSenderDomain) {
   prefs::SetAutofillGmailOtpFillingEnabled(autofill_client().GetPrefs(), true);
@@ -3706,6 +3858,17 @@ TEST_F(OtpManagerImplTest,
                   Property(&one_time_tokens::OneTimeToken::value, "654321"),
                   Property(&one_time_tokens::OneTimeToken::sender_address,
                            Optional(std::string("otp@mail.example.test"))))));
+  // The sender domain check result is recorded to UKM against the page.
+  auto entries = autofill_client().GetUkmRecorder()->GetEntriesByName(
+      ukm::builders::OneTimeTokens::kEntryName);
+  ASSERT_EQ(entries.size(), 1u);
+  EXPECT_EQ(entries[0]->source_id, autofill_driver().GetPageUkmSourceId());
+  autofill_client().GetUkmRecorder()->ExpectEntryMetric(
+      entries[0],
+      ukm::builders::OneTimeTokens::
+          kGmail_SenderDomainMatchAcceptedMatchType_ReceivedName,
+      static_cast<int64_t>(
+          one_time_tokens::GmailOtpSenderDomainMatchType::kPsl));
 
   autofill_client().set_affiliation_service(nullptr);
 }

@@ -30,6 +30,7 @@ export interface SettingsRoutes {
   CONTACT_INFO: Route;
   COOKIES: Route;
   DEFAULT_BROWSER: Route;
+  DEVICE_TAB_VISIBILITY: Route;
   DICTATION: Route;
   DOWNLOADS: Route;
   EDIT_DICTIONARY: Route;
@@ -43,6 +44,7 @@ export interface SettingsRoutes {
   INLINE_CUE_MENU: Route;
   LANGUAGES: Route;
   MANAGE_PROFILE: Route;
+  OFFERS_AND_LOYALTY_CARDS: Route;
   OFFER_WRITING_HELP: Route;
   // <if expr="_google_chrome">
   ON_DEVICE_AI: Route;

@@ -311,12 +311,6 @@ chromium-metrics-reviews@google.com.
 
 <!-- LINT.ThenChange(//net/socket/stream_socket_close_reason.h:StreamSocketCloseReason) -->
 
-<variants name="StructuredHeaderType">
-  <variant name="Dictionary" summary="a Dictionary"/>
-  <variant name="Item" summary="an Item"/>
-  <variant name="List" summary="a List"/>
-</variants>
-
 <variants name="SuccessOrFailure">
   <variant name="Failure" summary="Operation failed"/>
   <variant name="Success" summary="Operation succeeded"/>
@@ -487,7 +481,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="HttpCache.EntryRejectionStatus{Type}"
-    enum="HttpCacheEntryRejectionStatus" expires_after="2027-03-07">
+    enum="HttpCacheEntryRejectionStatus" expires_after="2027-05-09">
   <owner>leimy@chromium.org</owner>
   <owner>chrome-owp-storage@google.com</owner>
   <summary>
@@ -510,7 +504,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="HttpCache.Experimental.Read.EntryContentSize" units="bytes"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>anthonyvd@chromium.org</owner>
   <owner>chrome-catan@google.com</owner>
   <summary>
@@ -539,7 +533,7 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="HttpCache.HardReset" enum="Boolean" expires_after="2027-03-07">
+<histogram name="HttpCache.HardReset" enum="Boolean" expires_after="2027-05-09">
   <owner>horo@chromium.org</owner>
   <owner>blink-network-stack@google.com</owner>
   <summary>
@@ -634,7 +628,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="HttpCache.NoVarySearch.EntriesAddedDuringLoading"
-    units="entries" expires_after="2027-03-07">
+    units="entries" expires_after="2027-05-09">
   <owner>ricea@chromium.org</owner>
   <owner>net-dev@chromium.org</owner>
   <summary>
@@ -649,7 +643,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="HttpCache.NoVarySearch.EntriesLoaded" units="entries"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>ricea@chromium.org</owner>
   <owner>net-dev@chromium.org</owner>
   <summary>
@@ -661,7 +655,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="HttpCache.NoVarySearch.HeaderParseResult"
-    enum="NoVarySearchHeaderParseResult" expires_after="2027-03-07">
+    enum="NoVarySearchHeaderParseResult" expires_after="2027-05-09">
   <owner>ricea@chromium.org</owner>
   <owner>net-dev@chromium.org</owner>
   <summary>
@@ -733,7 +727,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="HttpCache.NoVarySearch.JournalCreateError"
-    enum="PlatformFileError" expires_after="2027-03-07">
+    enum="PlatformFileError" expires_after="2027-05-09">
   <owner>ricea@chromium.org</owner>
   <owner>net-dev@chromium.org</owner>
   <summary>
@@ -763,7 +757,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="HttpCache.NoVarySearch.JournalStartError" enum="Boolean"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>ricea@chromium.org</owner>
   <owner>net-dev@chromium.org</owner>
   <summary>
@@ -791,7 +785,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="HttpCache.NoVarySearch.LoadResult"
-    enum="NoVarySearchCacheStorageLoadResult" expires_after="2027-03-07">
+    enum="NoVarySearchCacheStorageLoadResult" expires_after="2027-05-09">
   <owner>ricea@chromium.org</owner>
   <owner>net-dev@chromium.org</owner>
   <summary>
@@ -803,7 +797,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="HttpCache.NoVarySearch.LoadTime.Failure" units="ms"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>ricea@chromium.org</owner>
   <owner>net-dev@chromium.org</owner>
   <summary>
@@ -817,7 +811,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="HttpCache.NoVarySearch.LoadTime.Success" units="ms"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>ricea@chromium.org</owner>
   <owner>net-dev@chromium.org</owner>
   <summary>
@@ -1013,7 +1007,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="HttpCache.NoVarySearch.SnapshotLoadError"
-    enum="PlatformFileError" expires_after="2027-03-07">
+    enum="PlatformFileError" expires_after="2027-05-09">
   <owner>ricea@chromium.org</owner>
   <owner>net-dev@chromium.org</owner>
   <summary>
@@ -1429,6 +1423,45 @@ chromium-metrics-reviews@google.com.
     failed state (e.g. due to Doze mode restrictions). Records whether the
     recovery attempt succeeded (RECOVERED) or failed (FAILED).
   </summary>
+</histogram>
+
+<histogram name="Net.BrotliFilter.DecodingThroughput{BrotliFilterEncoding}"
+    units="KB/ms" expires_after="2027-04-05">
+  <owner>veluca@google.com</owner>
+  <owner>miketaylr@google.com</owner>
+  <owner>marcobartoli@microsoft.com</owner>
+  <owner>net-dev@chromium.org</owner>
+  <improvement direction="HIGHER_IS_BETTER"/>
+  <summary>
+    The decoding speed of one brotli-compressed response body: its decompressed
+    size in KB (1000 bytes) per millisecond of Net.BrotliFilter.DecodingTime,
+    which is the same as MB/s. Recorded once per body, when the whole body was
+    decoded without an error and is at least 32 KiB when decompressed, so that
+    its decoding time is precise, for {BrotliFilterEncoding}. Not recorded on
+    clients without a high-resolution clock. The RustBrotliInNet feature
+    switches the decoder from //third_party/brotli to the Rust
+    brotli-decompressor crate.
+  </summary>
+  <token key="BrotliFilterEncoding" variants="BrotliFilterEncoding"/>
+</histogram>
+
+<histogram name="Net.BrotliFilter.DecodingTime{BrotliFilterEncoding}"
+    units="microseconds" expires_after="2027-04-05">
+  <owner>veluca@google.com</owner>
+  <owner>miketaylr@google.com</owner>
+  <owner>marcobartoli@microsoft.com</owner>
+  <owner>net-dev@chromium.org</owner>
+  <improvement direction="LOWER_IS_BETTER"/>
+  <summary>
+    The time spent decoding one brotli-compressed response body. It is the sum
+    of the time of all calls to the decoder, so it doesn't include the time
+    waiting for network data. Recorded once per body, when the whole body was
+    decoded without an error, for {BrotliFilterEncoding}. Chrome only advertises
+    brotli for HTTPS and localhost requests. Not recorded on clients without a
+    high-resolution clock. The RustBrotliInNet feature switches the decoder from
+    //third_party/brotli to the Rust brotli-decompressor crate.
+  </summary>
+  <token key="BrotliFilterEncoding" variants="BrotliFilterEncoding"/>
 </histogram>
 
 <histogram name="Net.CachingCertVerifier.CacheHit{HostType}" enum="Boolean"
@@ -1910,7 +1943,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Net.DeviceBoundSessions.DeferralResult{Duration}"
-    enum="DeviceBoundSessionRefreshResult" expires_after="2027-03-07">
+    enum="DeviceBoundSessionRefreshResult" expires_after="2027-05-09">
   <owner>drubery@chromium.org</owner>
   <owner>chrome-counter-abuse-alerts@google.com</owner>
   <summary>
@@ -2023,6 +2056,18 @@ chromium-metrics-reviews@google.com.
         summary="when a proactive refresh would successfully prevent the
                  current refresh request"/>
   </token>
+</histogram>
+
+<histogram name="Net.DeviceBoundSessions.PreProvisionedKeyCount" units="keys"
+    expires_after="2027-10-21">
+  <owner>jdoerrie@chromium.org</owner>
+  <owner>chrome-counter-abuse-alerts@google.com</owner>
+  <summary>
+    Number of unclaimed pre-provisioned DBSC-SSO relying party keys held by one
+    network context's device bound session service (per profile, not
+    browser-wide), summed across all identity providers and relying parties,
+    recorded after each successful store.
+  </summary>
 </histogram>
 
 <histogram name="Net.DeviceBoundSessions.Prewarm.Duration{Outcome}" units="ms"
@@ -2239,7 +2284,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Net.DeviceBoundSessions.RefreshResult{RefreshType}"
-    enum="DeviceBoundSessionError" expires_after="2027-03-07">
+    enum="DeviceBoundSessionError" expires_after="2027-05-09">
   <owner>drubery@chromium.org</owner>
   <owner>chrome-counter-abuse-alerts@google.com</owner>
   <summary>
@@ -2481,7 +2526,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Net.DNS.AddressSorterPosix.ConnectCalls" units="calls"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>ricea@chromium.org</owner>
   <owner>src/net/OWNERS</owner>
   <summary>
@@ -2492,7 +2537,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Net.DNS.AddressSorterPosix.SortDuration" units="microseconds"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>ricea@chromium.org</owner>
   <owner>src/net/OWNERS</owner>
   <summary>
@@ -2653,7 +2698,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Net.DNS.DnsTask.AdditionalHttps.Requested"
-    enum="AdditionalHttpsRecordStatus" expires_after="2027-03-07">
+    enum="AdditionalHttpsRecordStatus" expires_after="2027-05-09">
   <owner>awillia@chromium.org</owner>
   <owner>src/net/dns/OWNERS</owner>
   <summary>
@@ -2769,7 +2814,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Net.DNS.DnsTransaction.SecureValidated.{DohProviderId}FailureTime"
-    units="ms" expires_after="2027-03-07">
+    units="ms" expires_after="2027-05-09">
   <owner>awillia@chromium.org</owner>
   <owner>src/net/dns/OWNERS</owner>
   <summary>
@@ -2886,7 +2931,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Net.DNS.DnsTransaction.{QueryType}.LookupResult"
-    enum="NetErrorCodes" expires_after="2027-03-07">
+    enum="NetErrorCodes" expires_after="2027-05-09">
   <owner>stefanoduo@google.com</owner>
   <owner>src/net/dns/OWNERS</owner>
   <summary>
@@ -2899,7 +2944,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Net.DNS.DnsTransaction.{QueryType}.LookupResult.ClassicTruncatedAndTcpRetried"
-    enum="NetErrorCodes" expires_after="2027-03-07">
+    enum="NetErrorCodes" expires_after="2027-05-09">
   <owner>stefanoduo@google.com</owner>
   <owner>src/net/dns/OWNERS</owner>
   <summary>
@@ -2912,7 +2957,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Net.DNS.DnsTransaction.{QueryType}.LookupResult.{AttemptMode}"
-    enum="NetErrorCodes" expires_after="2027-03-07">
+    enum="NetErrorCodes" expires_after="2027-05-09">
   <owner>stefanoduo@google.com</owner>
   <owner>src/net/dns/OWNERS</owner>
   <summary>
@@ -3277,6 +3322,91 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram name="Net.DNS.OptimisticDns.SSLConnect.Age.{SslOutcome}" units="ms"
+    expires_after="2027-04-06">
+  <owner>nidhijaju@chromium.org</owner>
+  <owner>net-dev@chromium.org</owner>
+  <summary>
+    The age (elapsed time since insertion into HostCache) of the expired
+    HostCache entry used by an Optimistic DNS TCP connection when an SSL/TLS
+    handshake over that connection {SslOutcome}.
+  </summary>
+  <token key="SslOutcome">
+    <variant name="FailedAndRetriedWithFreshDns"
+        summary="failed and triggered a retry without stale DNS"/>
+    <variant name="Succeeded" summary="succeeded"/>
+  </token>
+</histogram>
+
+<histogram name="Net.DNS.OptimisticDns.SSLConnect.ExpiredBy.{SslOutcome}"
+    units="ms" expires_after="2027-04-06">
+  <owner>nidhijaju@chromium.org</owner>
+  <owner>net-dev@chromium.org</owner>
+  <summary>
+    How far past its HostCache expiration time the expired HostCache entry was
+    when an SSL/TLS handshake over an Optimistic DNS TCP connection
+    {SslOutcome}.
+  </summary>
+  <token key="SslOutcome">
+    <variant name="FailedAndRetriedWithFreshDns"
+        summary="failed and triggered a retry without stale DNS"/>
+    <variant name="Succeeded" summary="succeeded"/>
+  </token>
+</histogram>
+
+<histogram name="Net.DNS.OptimisticDns.SSLConnect.Outcome"
+    enum="OptimisticDnsSslConnectionOutcome" expires_after="2027-04-06">
+  <owner>nidhijaju@chromium.org</owner>
+  <owner>net-dev@chromium.org</owner>
+  <summary>
+    Records the outcome of an SSL/TLS handshake performed over a TCP connection
+    that was established using stale (Optimistic) DNS before fresh DNS confirmed
+    the endpoints.
+  </summary>
+</histogram>
+
+<histogram
+    name="Net.DNS.OptimisticDns.{OptimisticProtocol}.StaleIpMatchFreshDns.Age.{MatchResult}"
+    units="ms" expires_after="2027-04-06">
+  <owner>nidhijaju@chromium.org</owner>
+  <owner>net-dev@chromium.org</owner>
+  <summary>
+    The age (elapsed time since insertion into HostCache) of the expired
+    HostCache entry used by an in-flight or completed Optimistic DNS
+    {OptimisticProtocol} connection attempt when fresh DNS results arrive and
+    the target IP address {MatchResult}.
+  </summary>
+  <token key="OptimisticProtocol">
+    <variant name="Quic" summary="QUIC"/>
+    <variant name="Tcp" summary="TCP"/>
+  </token>
+  <token key="MatchResult">
+    <variant name="Diverged" summary="diverged from the fresh DNS results"/>
+    <variant name="Matched" summary="matched the fresh DNS results"/>
+  </token>
+</histogram>
+
+<histogram
+    name="Net.DNS.OptimisticDns.{OptimisticProtocol}.StaleIpMatchFreshDns.ExpiredBy.{MatchResult}"
+    units="ms" expires_after="2027-04-06">
+  <owner>nidhijaju@chromium.org</owner>
+  <owner>net-dev@chromium.org</owner>
+  <summary>
+    How far past its HostCache expiration time the expired HostCache entry was
+    when fresh DNS results arrive for an in-flight or completed Optimistic DNS
+    {OptimisticProtocol} connection attempt and the target IP address
+    {MatchResult}.
+  </summary>
+  <token key="OptimisticProtocol">
+    <variant name="Quic" summary="QUIC"/>
+    <variant name="Tcp" summary="TCP"/>
+  </token>
+  <token key="MatchResult">
+    <variant name="Diverged" summary="diverged from the fresh DNS results"/>
+    <variant name="Matched" summary="matched the fresh DNS results"/>
+  </token>
+</histogram>
+
 <histogram name="Net.DNS.ProbeSequence.ConfigChange.Failure.AttemptTime"
     units="ms" expires_after="2024-07-22">
   <owner>awillia@chromium.org</owner>
@@ -3455,7 +3585,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Net.DNS.SystemTask.FailureTime" units="ms"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>horo@chromium.org</owner>
   <owner>src/net/OWNERS</owner>
   <summary>
@@ -3466,7 +3596,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Net.DNS.SystemTask.SuccessTime" units="ms"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>horo@chromium.org</owner>
   <owner>src/net/OWNERS</owner>
   <summary>
@@ -3574,6 +3704,172 @@ chromium-metrics-reviews@google.com.
     Breaks down what kinds of local nameservers (if any) are on the DNS config
     when Chrome has tried and failed to upgrade it to DoH from insecure DNS.
   </summary>
+</histogram>
+
+<histogram name="Net.DNS.UsedAnswer.{Protocol}.Age" units="ms"
+    expires_after="2027-04-06">
+  <owner>nidhijaju@chromium.org</owner>
+  <owner>net-dev@chromium.org</owner>
+  <summary>
+    The age (elapsed time since insertion into HostCache) of the DNS answer
+    ultimately used to establish a {Protocol} connection. Fresh network answers
+    are recorded with an age of 0 ms.
+  </summary>
+  <token key="Protocol">
+    <variant name="Quic" summary="QUIC"/>
+    <variant name="Ssl" summary="SSL/TLS over TCP"/>
+    <variant name="Tcp" summary="TCP"/>
+  </token>
+</histogram>
+
+<histogram name="Net.DNS.UsedAnswer.{Protocol}.Age.{FreshnessVariant}"
+    units="ms" expires_after="2027-04-06">
+  <owner>nidhijaju@chromium.org</owner>
+  <owner>net-dev@chromium.org</owner>
+  <summary>
+    The age (elapsed time since insertion into HostCache) of the cached DNS
+    answer ultimately used to establish a {Protocol} connection, when the answer
+    was {FreshnessVariant}.
+  </summary>
+  <token key="Protocol">
+    <variant name="Quic" summary="QUIC"/>
+    <variant name="Ssl" summary="SSL/TLS over TCP"/>
+    <variant name="Tcp" summary="TCP"/>
+  </token>
+  <token key="FreshnessVariant">
+    <variant name="ExpiredCacheAfterFreshDnsFailed"
+        summary="an expired HostCache entry used after fresh DNS failed"/>
+    <variant name="ExpiredCacheConfirmedByFreshDns"
+        summary="an expired HostCache entry later confirmed by fresh DNS"/>
+    <variant name="ExpiredCacheDivergedFromFreshDns"
+        summary="an expired HostCache entry whose IP diverged from fresh DNS"/>
+    <variant name="ExpiredCacheFinishedBeforeFreshDns"
+        summary="an expired HostCache entry that finished connecting before
+                 fresh DNS completed"/>
+    <variant name="ValidCache" summary="a valid (non-expired) HostCache entry"/>
+  </token>
+</histogram>
+
+<histogram name="Net.DNS.UsedAnswer.{Protocol}.ExpiredByWireTtl.OverdueBy"
+    units="ms" expires_after="2027-04-06">
+  <owner>nidhijaju@chromium.org</owner>
+  <owner>net-dev@chromium.org</owner>
+  <summary>
+    How far past its original wire DNS TTL (`age - original_ttl`) a cached DNS
+    answer was when used to establish a {Protocol} connection. Only recorded
+    when `age &gt; original_ttl`.
+  </summary>
+  <token key="Protocol">
+    <variant name="Quic" summary="QUIC"/>
+    <variant name="Ssl" summary="SSL/TLS over TCP"/>
+    <variant name="Tcp" summary="TCP"/>
+  </token>
+</histogram>
+
+<histogram name="Net.DNS.UsedAnswer.{Protocol}.ExpiredCache.ExpiredBy"
+    units="ms" expires_after="2027-04-06">
+  <owner>nidhijaju@chromium.org</owner>
+  <owner>net-dev@chromium.org</owner>
+  <summary>
+    How far past its HostCache expiration time an expired HostCache entry was
+    when ultimately used to establish a {Protocol} connection.
+  </summary>
+  <token key="Protocol">
+    <variant name="Quic" summary="QUIC"/>
+    <variant name="Ssl" summary="SSL/TLS over TCP"/>
+    <variant name="Tcp" summary="TCP"/>
+  </token>
+</histogram>
+
+<histogram
+    name="Net.DNS.UsedAnswer.{Protocol}.ExpiredCache.ExpiredBy.{ExpiredVariant}"
+    units="ms" expires_after="2027-04-06">
+  <owner>nidhijaju@chromium.org</owner>
+  <owner>net-dev@chromium.org</owner>
+  <summary>
+    How far past its HostCache expiration time an expired HostCache entry was
+    when ultimately used to establish a {Protocol} connection, for an entry that
+    was {ExpiredVariant}.
+  </summary>
+  <token key="Protocol">
+    <variant name="Quic" summary="QUIC"/>
+    <variant name="Ssl" summary="SSL/TLS over TCP"/>
+    <variant name="Tcp" summary="TCP"/>
+  </token>
+  <token key="ExpiredVariant">
+    <variant name="AfterFreshDnsFailed" summary="used after fresh DNS failed"/>
+    <variant name="ConfirmedByFreshDns" summary="later confirmed by fresh DNS"/>
+    <variant name="DivergedFromFreshDns"
+        summary="used when its IP diverged from fresh DNS"/>
+    <variant name="FinishedBeforeFreshDns"
+        summary="used to finish connecting before fresh DNS completed"/>
+  </token>
+</histogram>
+
+<histogram name="Net.DNS.UsedAnswer.{Protocol}.ExpiredCache.NetworkChanges"
+    units="changes" expires_after="2027-04-06">
+  <owner>nidhijaju@chromium.org</owner>
+  <owner>net-dev@chromium.org</owner>
+  <summary>
+    The number of network changes that occurred since the expired HostCache
+    entry was inserted into HostCache, recorded when an expired HostCache entry
+    is ultimately used to establish a {Protocol} connection.
+  </summary>
+  <token key="Protocol">
+    <variant name="Quic" summary="QUIC"/>
+    <variant name="Ssl" summary="SSL/TLS over TCP"/>
+    <variant name="Tcp" summary="TCP"/>
+  </token>
+</histogram>
+
+<histogram name="Net.DNS.UsedAnswer.{Protocol}.FreshnessStatus"
+    enum="DnsUsedAnswerFreshnessStatus" expires_after="2027-04-06">
+  <owner>nidhijaju@chromium.org</owner>
+  <owner>net-dev@chromium.org</owner>
+  <summary>
+    Classifies the freshness and cache status of the DNS answer ultimately used
+    to establish a {Protocol} connection.
+  </summary>
+  <token key="Protocol">
+    <variant name="Quic" summary="QUIC"/>
+    <variant name="Ssl" summary="SSL/TLS over TCP"/>
+    <variant name="Tcp" summary="TCP"/>
+  </token>
+</histogram>
+
+<histogram name="Net.DNS.UsedAnswer.{Protocol}.IsExpiredByWireTtl"
+    enum="Boolean" expires_after="2027-04-06">
+  <owner>nidhijaju@chromium.org</owner>
+  <owner>net-dev@chromium.org</owner>
+  <summary>
+    Whether the DNS answer ultimately used to establish a {Protocol} connection
+    had exceeded its original wire DNS TTL (`age &gt; original_ttl`). This can
+    be true even for valid HostCache hits when the wire TTL was clamped upward
+    (for example, by HostResolverManager::Job). Always recorded as false for
+    fresh network answers; for cached answers, only recorded when both creation
+    time and original wire TTL are known (omitted for system-resolver and
+    disk-restored cache entries).
+  </summary>
+  <token key="Protocol">
+    <variant name="Quic" summary="QUIC"/>
+    <variant name="Ssl" summary="SSL/TLS over TCP"/>
+    <variant name="Tcp" summary="TCP"/>
+  </token>
+</histogram>
+
+<histogram name="Net.DNS.UsedAnswer.{Protocol}.ValidCache.RemainingTtl"
+    units="ms" expires_after="2027-04-06">
+  <owner>nidhijaju@chromium.org</owner>
+  <owner>net-dev@chromium.org</owner>
+  <summary>
+    The remaining HostCache TTL of a valid (non-expired) HostCache entry when it
+    is used to establish a {Protocol} connection.
+  </summary>
+  <token key="Protocol">
+    <variant name="Quic" summary="QUIC"/>
+    <variant name="Ssl" summary="SSL/TLS over TCP"/>
+    <variant name="Tcp" summary="TCP"/>
+  </token>
 </histogram>
 
 <histogram name="Net.DNS_Resolution_And_TCP_Connection_Latency2" units="ms"
@@ -3884,7 +4180,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Net.HttpJob.BytesReceived2" units="bytes"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>ashleynewson@chromium.org</owner>
   <owner>src/android_webview/OWNERS</owner>
   <summary>
@@ -3902,7 +4198,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Net.HttpJob.BytesSent2" units="bytes"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>ashleynewson@chromium.org</owner>
   <owner>src/android_webview/OWNERS</owner>
   <summary>
@@ -4750,7 +5046,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Net.NetworkTransaction.AsyncRetryOnTooManyConnectionErrors.{Occurrence}{Protocol}"
-    enum="Boolean" expires_after="2027-03-07">
+    enum="Boolean" expires_after="2027-05-09">
   <owner>horo@chromium.org</owner>
   <owner>src/net/OWNERS</owner>
   <summary>
@@ -4879,7 +5175,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Net.NetworkTransaction.NegotiatedProtocol3{HostType}"
-    enum="SSLNegotiatedAlpnProtocol" expires_after="2027-03-07">
+    enum="SSLNegotiatedAlpnProtocol" expires_after="2027-05-09">
   <owner>bashi@chromium.org</owner>
   <owner>src/net/OWNERS</owner>
   <summary>
@@ -4903,7 +5199,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Net.NetworkTransaction.RetryAttemptsOnConnectionErrors{Protocol}"
-    units="count" expires_after="2027-03-07">
+    units="count" expires_after="2027-05-09">
   <owner>horo@chromium.org</owner>
   <owner>src/net/OWNERS</owner>
   <summary>
@@ -5002,7 +5298,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Net.NetworkTransaction.StreamRequestErrorCode4"
-    enum="NetErrorCodes" expires_after="2027-03-07">
+    enum="NetErrorCodes" expires_after="2027-05-09">
   <owner>bashi@chromium.org</owner>
   <owner>src/net/OWNERS</owner>
   <summary>
@@ -5025,7 +5321,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Net.NetworkTransaction.TooManyRetriesOnConnectionErrors{Protocol}"
-    enum="Boolean" expires_after="2027-03-07">
+    enum="Boolean" expires_after="2027-05-09">
   <owner>bashi@chromium.org</owner>
   <owner>src/net/OWNERS</owner>
   <summary>
@@ -6513,7 +6809,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Net.QuicSession.EncryptionEstablishedTime"
-    units="Milliseconds" expires_after="2027-03-07">
+    units="Milliseconds" expires_after="2027-05-09">
   <owner>fayang@chromium.org</owner>
   <owner>src/net/quic/OWNERS</owner>
   <summary>
@@ -8422,7 +8718,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Net.SessionCreate.GoogleSearch.Preconnect2.{ProtocolType}.IsSessionReused"
-    enum="Boolean" expires_after="2027-03-07">
+    enum="Boolean" expires_after="2027-05-09">
   <owner>suzukikeita@chromium.org</owner>
   <owner>blink-network-stack@google.com</owner>
   <summary>
@@ -8506,7 +8802,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Net.SharedDictionaryManagerOnDisk.CacheMaxSize2" units="MB"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>pmeenan@chromium.org</owner>
   <owner>src/net/extras/shared_dictionary/OWNERS</owner>
   <summary>
@@ -8591,7 +8887,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Net.SharedDictionaryManagerOnDisk.TotalDictionarySizeWhenAdded"
-    units="MB" expires_after="2027-03-07">
+    units="MB" expires_after="2027-05-09">
   <owner>pmeenan@chromium.org</owner>
   <owner>src/net/extras/shared_dictionary/OWNERS</owner>
   <summary>
@@ -8638,7 +8934,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Net.SharedDictionaryStorageOnDisk.IsMetadataReadyOnFirstUse"
-    enum="Boolean" expires_after="2027-03-07">
+    enum="Boolean" expires_after="2027-05-09">
   <owner>pmeenan@chromium.org</owner>
   <owner>src/net/extras/shared_dictionary/OWNERS</owner>
   <summary>
@@ -8768,7 +9064,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Net.SharedDictionaryTransaction.DictionaryReadLatency.{RequestType}.{SuccessOrFailure}"
-    units="ms" expires_after="2027-03-07">
+    units="ms" expires_after="2027-05-09">
   <owner>pmeenan@chromium.org</owner>
   <owner>src/net/extras/shared_dictionary/OWNERS</owner>
   <summary>
@@ -9668,6 +9964,47 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram name="Net.SSLConnectJob.CompleteTime.{Result}" units="ms"
+    expires_after="2027-05-02">
+  <owner>bashi@chromium.org</owner>
+  <owner>blink-network-stack@google.com</owner>
+  <owner>src/net/OWNERS</owner>
+  <summary>
+    Total elapsed time of a direct SSLConnectJob from ConnectInternal(),
+    including any internal restarts (stale DNS, legacy crypto, or ECH retry),
+    recorded once when the job {Result}. Not recorded for proxied connections
+    (HTTP or SOCKS proxy) or when HappyEyeballsV2 is disabled (such as on
+    Cronet).
+  </summary>
+  <token key="Result">
+    <variant name="Canceled"
+        summary="is destroyed while in flight before completing"/>
+    <variant name="Failed" summary="fails with an error or times out"/>
+    <variant name="Succeeded" summary="completes the TLS handshake"/>
+  </token>
+</histogram>
+
+<histogram name="Net.SSLConnectJob.Outcome" enum="SSLConnectJobOutcome"
+    expires_after="2027-05-02">
+  <owner>bashi@chromium.org</owner>
+  <owner>blink-network-stack@google.com</owner>
+  <owner>src/net/OWNERS</owner>
+  <summary>
+    Final outcome of a direct SSLConnectJob, distinguishing initial vs.
+    retry-recovered successes (attributed to the most recent restart if multiple
+    restarts occurred), the phase of terminal failure (including certificate
+    errors unless ignored), and the phase of cancellation. If a restart occurred
+    before a terminal failure or cancellation, the recorded phase reflects the
+    final attempt. Cancellation at host resolution for HTTP/2 IP pooling covers
+    only jobs paused when an existing session is found during host resolution;
+    in-flight jobs later canceled when a concurrently connecting HTTP/2 session
+    completes are recorded under CanceledDuringTcp or CanceledDuringSsl.
+    Recorded once per direct SSLConnectJob upon completion, handshake timeout,
+    or destruction while in flight. Not recorded for proxied connections (HTTP
+    or SOCKS proxy) or when HappyEyeballsV2 is disabled (such as on Cronet).
+  </summary>
+</histogram>
+
 <histogram name="Net.SSLExtendedMainSecretSupported" enum="BooleanSupported"
     expires_after="2027-06-30">
   <owner>davidben@chromium.org</owner>
@@ -9815,32 +10152,8 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Net.StructuredHeaders.Parse{Type}.Success"
-    enum="BooleanSuccess" expires_after="2027-05-28">
-  <owner>apaseltiner@chromium.org</owner>
-  <owner>net-dev@chromium.org</owner>
-  <summary>
-    The result (success or failure) of parsing a structured-header {Type}. See
-    crbug.com/377941140 for more details.
-  </summary>
-  <token key="Type" variants="StructuredHeaderType"/>
-</histogram>
-
-<histogram name="Net.StructuredHeaders.Parse{Type}.Time" units="microseconds"
-    expires_after="2027-05-28">
-  <owner>apaseltiner@chromium.org</owner>
-  <owner>net-dev@chromium.org</owner>
-  <summary>
-    The time taken to parse a structured-header {Type} via the
-    net::structured_headers::Parse{Type} function. Recorded for all clients, not
-    just ones with high-resolution time, and recorded regardless of whether
-    parsing succeeds or fails. See crbug.com/377941140 for more details.
-  </summary>
-  <token key="Type" variants="StructuredHeaderType"/>
-</histogram>
-
 <histogram name="Net.TaskRunner.RequestPriority" enum="RequestPriority"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>bashi@chromium.org</owner>
   <owner>blink-network-stack@google.com</owner>
   <summary>
@@ -9892,6 +10205,106 @@ chromium-metrics-reviews@google.com.
   <summary>
     Time taken to successfully establish a TCP connection to an individual
     endpoint.
+  </summary>
+</histogram>
+
+<histogram name="Net.TcpConnectJob.AttemptsPerJob.{Result}" units="attempts"
+    expires_after="2027-05-02">
+  <owner>bashi@chromium.org</owner>
+  <owner>blink-network-stack@google.com</owner>
+  <owner>src/net/OWNERS</owner>
+  <summary>
+    Total number of TCP connection attempts initiated across all connectors
+    (including stale and slow-timer connectors) in a non-override TcpConnectJob,
+    recorded once when the job {Result}. Not recorded when the job is canceled
+    or uses a ServiceEndpointOverride (such as ECH retry). Note: TcpConnectJob
+    is only used when HappyEyeballsV2 is enabled (enabled by default except on
+    Cronet), and covers all non-override TCP jobs including plain HTTP, proxy
+    transport legs, and non-ECH SSLConnectJob restarts.
+  </summary>
+  <token key="Result">
+    <variant name="Failed"
+        summary="fails with an error or times out (0 is recorded if the job
+                 fails before starting any TCP attempt, e.g. due to DNS
+                 failure)"/>
+    <variant name="Succeeded"
+        summary="establishes a usable connection (always at least 1)"/>
+  </token>
+</histogram>
+
+<histogram name="Net.TcpConnectJob.CompleteTime.{Result}" units="ms"
+    expires_after="2027-05-02">
+  <owner>bashi@chromium.org</owner>
+  <owner>blink-network-stack@google.com</owner>
+  <owner>src/net/OWNERS</owner>
+  <summary>
+    Total elapsed time of a non-override TcpConnectJob from ConnectInternal(),
+    recorded once when the job {Result}. Not recorded when the job is canceled
+    or uses a ServiceEndpointOverride (such as ECH retry). Note: TcpConnectJob
+    is only used when HappyEyeballsV2 is enabled (enabled by default except on
+    Cronet), and covers all non-override TCP jobs including plain HTTP, proxy
+    transport legs, and non-ECH SSLConnectJob restarts.
+  </summary>
+  <token key="Result">
+    <variant name="Failed" summary="fails with an error or times out"/>
+    <variant name="Succeeded" summary="establishes a usable connection"/>
+  </token>
+</histogram>
+
+<histogram name="Net.TcpConnectJob.SuccessSource"
+    enum="TcpConnectJobSuccessSource" expires_after="2027-05-02">
+  <owner>bashi@chromium.org</owner>
+  <owner>blink-network-stack@google.com</owner>
+  <owner>src/net/OWNERS</owner>
+  <summary>
+    How a successful TcpConnectJob established its connection: on the first
+    attempt of the initial connector, on a subsequent attempt of an initial
+    connector after fast failure, via the secondary connector created by the
+    Happy Eyeballs slow timer, via a stale DNS attempt before fresh DNS
+    validation (or to an IP absent from fresh results), or via a stale-started
+    DNS attempt validated by matching fresh DNS results arriving before
+    completion (including promoted stale connectors in dual-race mode). Recorded
+    once per successful non-override TcpConnectJob. Not recorded when using a
+    ServiceEndpointOverride (such as ECH retry). Note: TcpConnectJob is only
+    used when HappyEyeballsV2 is enabled (enabled by default except on Cronet),
+    and covers all non-override TCP jobs including plain HTTP, proxy transport
+    legs, and non-ECH SSLConnectJob restarts.
+  </summary>
+</histogram>
+
+<histogram name="Net.TcpConnectJob.SupersededAttemptCount" units="attempts"
+    expires_after="2027-05-02">
+  <owner>bashi@chromium.org</owner>
+  <owner>blink-network-stack@google.com</owner>
+  <owner>src/net/OWNERS</owner>
+  <summary>
+    Number of other connectors with an active in-flight connection attempt (or
+    connected socket awaiting DNS crypto readiness) that are discarded when the
+    winning connector completes a TcpConnectJob. Recorded once per successful
+    non-override TcpConnectJob. Not recorded when using a
+    ServiceEndpointOverride (such as ECH retry). Note: TcpConnectJob is only
+    used when HappyEyeballsV2 is enabled (enabled by default except on Cronet),
+    and covers all non-override TCP jobs including plain HTTP, proxy transport
+    legs, and non-ECH SSLConnectJob restarts.
+  </summary>
+</histogram>
+
+<histogram name="Net.TcpConnectJob.TimeToFirstAttempt" units="ms"
+    expires_after="2027-05-02">
+  <owner>bashi@chromium.org</owner>
+  <owner>blink-network-stack@google.com</owner>
+  <owner>src/net/OWNERS</owner>
+  <improvement direction="LOWER_IS_BETTER"/>
+  <summary>
+    Elapsed time from TcpConnectJob::ConnectInternal() until the first TCP
+    connection attempt is initiated (on either a stale or fresh connector).
+    Recorded once per non-override TcpConnectJob when its first TCP connection
+    attempt starts, regardless of whether the job later succeeds, fails, or is
+    canceled. Not recorded if no TCP attempt is started or when using a
+    ServiceEndpointOverride (such as ECH retry). Note: TcpConnectJob is only
+    used when HappyEyeballsV2 is enabled (enabled by default except on Cronet),
+    and covers all non-override TCP jobs including plain HTTP, proxy transport
+    legs, and non-ECH SSLConnectJob restarts.
   </summary>
 </histogram>
 
@@ -10130,20 +10543,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Net.UDPSocketPosix.GroPacketsRead" units="packets"
-    expires_after="2027-07-17">
-  <owner>aymanm@google.com</owner>
-  <owner>ricea@chromium.org</owner>
-  <owner>src/net/OWNERS</owner>
-  <summary>
-    Records the number of UDP datagrams read and sliced from a UDP_GRO
-    superpacket (or un-coalesced datagram) per read operation when UDP Generic
-    Receive Offload (UDP_GRO) is enabled on a UDPSocketPosix. This metric is
-    sampled at 1% of successful GRO read operations. This metric is only emitted
-    if `ReadMultiple()` is called.
-  </summary>
-</histogram>
-
 <histogram name="Net.UDPSocketPosix.RecvMmsgPacketsRead" units="packets"
     expires_after="2027-07-17">
   <owner>aymanm@google.com</owner>
@@ -10154,18 +10553,6 @@ chromium-metrics-reviews@google.com.
     operation on a UDPSocketPosix. This metric is sampled at 1% of successful
     recvmmsg read operations. This metric is only emitted if `ReadMultiple()` is
     called and recvmmsg is used.
-  </summary>
-</histogram>
-
-<histogram name="Net.UDPSocketPosix.SetSocketOptionGroResult"
-    enum="SetSocketOptionGroResult" expires_after="2027-07-17">
-  <owner>aymanm@google.com</owner>
-  <owner>ricea@chromium.org</owner>
-  <owner>src/net/OWNERS</owner>
-  <summary>
-    Records the result of enabling UDP Generic Receive Offload (UDP_GRO) via
-    setsockopt on a UDPSocketPosix. This metric is sampled at 1% of socket
-    creations.
   </summary>
 </histogram>
 
@@ -10773,7 +11160,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="SimpleCache.{CacheInstance}IndexRestoreTime" units="ms"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>morlovich@chromium.org</owner>
   <owner>wanderview@chromium.org</owner>
   <summary>
