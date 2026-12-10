@@ -3424,6 +3424,12 @@ void RenderWidgetHostViewAura::SetSelectionControllerClientForTest(
 }
 
 void RenderWidgetHostViewAura::InternalSetBounds(const gfx::Rect& rect) {
+#if BUILDFLAG(IS_WEBOS)
+  // Track whether the window bounds actually change as a result of this call.
+  // Upstream removed the `in_bounds_changed_` member this relied on, so capture
+  // the previous bounds to recompute the condition locally.
+  const gfx::Rect old_bounds = window_->bounds();
+#endif  // BUILDFLAG(IS_WEBOS)
   // Don't recursively call SetBounds if this bounds update is the result of
   // a Window::SetBoundsInternal call.
   if (!is_setting_bounds_) {
@@ -3460,7 +3466,7 @@ void RenderWidgetHostViewAura::InternalSetBounds(const gfx::Rect& rect) {
   // the rest of the application life time. Thus ignore possibly pending
   // synchronize visual properties ack and force new visual properties to be
   // pushed to renderer.
-  if (in_bounds_changed_ && !IsShowing())
+  if (window_->bounds() != old_bounds && !IsShowing())
     SynchronizeVisualPropertiesIgnoringPendingAck(
         cc::DeadlinePolicy::UseDefaultDeadline(), window_->GetLocalSurfaceId());
   else
