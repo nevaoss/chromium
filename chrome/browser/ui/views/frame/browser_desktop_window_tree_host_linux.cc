@@ -264,21 +264,17 @@ bool BrowserDesktopWindowTreeHostLinux::IsOverrideRedirect(
 
 gfx::Insets BrowserDesktopWindowTreeHostLinux::CalculateInsetsInDIP(
     ui::PlatformWindowState window_state) const {
-<<<<<<< HEAD
-  // If we are not showing frame, the insets should be zero.
-  if (!browser_widget_ ||
-#if BUILDFLAG(IS_NEVA_APPRUNTIME)
-      // TODO(neva): Try contribute it to upstream.
-      !browser_widget_->GetFrameView() ||
-#endif
-=======
   // If we are not showing frame, the insets should be zero. Without
   // client-side shadows, the frame border is opaque and part of the visible
   // window, so it is not a decoration inset either. platform_window() is still
   // null while the platform window initializes (e.g. WaylandWindow queries the
   // insets from Initialize()); keep the frame insets in that case.
-  if (!browser_widget_ || (platform_window() && !SupportsClientFrameShadow()) ||
->>>>>>> 160.0.8158.0~1
+  if (!browser_widget_ ||
+#if BUILDFLAG(IS_NEVA_APPRUNTIME)
+      // TODO(neva): Try contribute it to upstream.
+      !browser_widget_->GetFrameView() ||
+#endif
+      (platform_window() && !SupportsClientFrameShadow()) ||
       !IsShowingFrame(native_widget_->UseCustomFrame(), window_state)) {
     return gfx::Insets();
   }
