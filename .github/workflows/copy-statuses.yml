@@ -1,16 +1,21 @@
 name: copy-statuses
 
-# Copies the build and test statuses of one PR head (e.g. an adaptation PR)
-# to another PR head with the same tree (e.g. its upgrade PR), so that a
-# rebase merge does not force every Jenkins job to run again.
+# Copies the build and test statuses of one PR head (e.g. an adaptation PR),
+# or of a commit given by SHA, to another PR head with the same tree (e.g.
+# its upgrade PR), so that a rebase merge does not force every Jenkins job to
+# run again.
 # See nevaoss/ci tools/copy-statuses.py for the rules.
 
 on:
   workflow_dispatch:
     inputs:
       SourcePullRequest:
-        description: "Source Pull Request number (verified, e.g. the adaptation PR)"
-        required: true
+        description: "Source Pull Request number (verified, e.g. the adaptation PR). Leave empty to use Source commit SHA."
+        required: false
+        type: string
+      SourceSha:
+        description: "Source commit SHA (verified, the head of no PR). Leave empty to use Source Pull Request."
+        required: false
         type: string
       TargetPullRequest:
         description: "Target Pull Request number (e.g. the upgrade PR)"
@@ -32,16 +37,30 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Validate PR numbers
+      - name: Validate inputs
         shell: bash
         env:
           SOURCE_PR: ${{ inputs.SourcePullRequest }}
+          SOURCE_SHA: ${{ inputs.SourceSha }}
           TARGET_PR: ${{ inputs.TargetPullRequest }}
         run: |
           set -euo pipefail
 
-          if [[ ! "${SOURCE_PR}" =~ ^[0-9]+$ || ! "${TARGET_PR}" =~ ^[0-9]+$ ]]; then
-            echo "::error::Wrong input in the Pull Request fields"
+          if [[ -n "${SOURCE_PR}" && -n "${SOURCE_SHA}" ||
+                -z "${SOURCE_PR}" && -z "${SOURCE_SHA}" ]]; then
+            echo "::error::Give either Source Pull Request or Source commit SHA"
+            exit 1
+          fi
+          if [[ -n "${SOURCE_PR}" && ! "${SOURCE_PR}" =~ ^[0-9]+$ ]]; then
+            echo "::error::Wrong input in the Source Pull Request field"
+            exit 1
+          fi
+          if [[ -n "${SOURCE_SHA}" && ! "${SOURCE_SHA}" =~ ^[0-9a-fA-F]{7,40}$ ]]; then
+            echo "::error::Wrong input in the Source commit SHA field"
+            exit 1
+          fi
+          if [[ ! "${TARGET_PR}" =~ ^[0-9]+$ ]]; then
+            echo "::error::Wrong input in the Target Pull Request field"
             exit 1
           fi
 
@@ -49,13 +68,14 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: nevaoss/ci
-          ref: main
+          ref: infra/NEVA-11629/copy-statuses-two
           persist-credentials: false
 
-      - name: Copy statuses from the source PR head
+      - name: Copy statuses from the source
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_PR: ${{ inputs.SourcePullRequest }}
+          SOURCE_SHA: ${{ inputs.SourceSha }}
           TARGET_PR: ${{ inputs.TargetPullRequest }}
         run: python3 ./tools/copy-statuses.py
