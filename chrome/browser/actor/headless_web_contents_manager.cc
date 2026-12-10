@@ -9,6 +9,7 @@
 
 #include "base/check.h"
 #include "content/public/browser/web_contents.h"
+#include "ui/gfx/geometry/rect.h"
 
 namespace actor {
 
@@ -29,6 +30,7 @@ content::WebContents* HeadlessWebContentsManager::Create() {
   std::unique_ptr<content::WebContents> contents =
       content::WebContents::Create(params);
   contents->SetDelegate(this);
+  contents->Resize(gfx::Rect(kViewportSize));
   return contents_.emplace_back(std::move(contents)).get();
 }
 
@@ -44,6 +46,17 @@ void HeadlessWebContentsManager::Destroy(content::WebContents* contents) {
   // Unlist before destroying, so the dying WebContents is unreachable.
   std::unique_ptr<content::WebContents> owned = std::move(*it);
   contents_.erase(it);
+}
+
+std::unique_ptr<content::WebContents> HeadlessWebContentsManager::TakeContents(
+    content::WebContents* contents) {
+  auto it = std::ranges::find(contents_, contents,
+                              &std::unique_ptr<content::WebContents>::get);
+  CHECK(it != contents_.end());
+  std::unique_ptr<content::WebContents> owned = std::move(*it);
+  contents_.erase(it);
+  owned->SetDelegate(nullptr);
+  return owned;
 }
 
 void HeadlessWebContentsManager::AddObserver(Observer* observer) {

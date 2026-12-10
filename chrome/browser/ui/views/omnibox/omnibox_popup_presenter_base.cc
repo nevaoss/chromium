@@ -540,13 +540,13 @@ OmniboxPopupPresenterBase::ReleaseWebUIContents() {
       content->ReleaseContentsWrapper();
   omnibox_popup_webui_content_ = nullptr;
   content->parent()->RemoveChildViewT(content);
+  OnWebUIContentsReleased();
   return contents;
 }
 
 bool OmniboxPopupPresenterBase::CanReleaseWebUIContents() {
   OmniboxPopupWebUIBaseContent* content = GetWebUIContent();
-  return content && !IsShown() && !is_open_ && !has_active_blockers() &&
-         !IsPermissionPromptPreventingClose() &&
+  return content && !IsShown() && !is_open_ && !IsClosePrevented() &&
          content->CanReleaseContentsWrapper();
 }
 
@@ -565,6 +565,7 @@ OmniboxPopupWebUIBaseContent* OmniboxPopupPresenterBase::AdoptWebUIContents(
   CHECK(content);
   SetWebUIContent(std::move(content));
   content_taken_from_other_window_ = true;
+  OnWebUIContentsAdopted();
   return GetWebUIContent();
 }
 
@@ -1053,4 +1054,8 @@ void OmniboxPopupPresenterBase::OnWidgetActivated() {
 
 bool OmniboxPopupPresenterBase::IsPermissionPromptPreventingClose() const {
   return is_prompt_showing_ || is_handling_prompt_dismissal_;
+}
+
+bool OmniboxPopupPresenterBase::IsClosePrevented() const {
+  return has_active_blockers() || IsPermissionPromptPreventingClose();
 }

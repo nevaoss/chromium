@@ -51,7 +51,7 @@ namespace {
 constexpr int kJpegEncodingQuality = 90;
 
 void DataCallbackIfPresent(ImageDataFetcherCallback data_callback,
-                           const std::string& image_data,
+                           ImageData image_data,
                            const image_fetcher::RequestMetadata& metadata) {
   if (data_callback.is_null()) {
     return;
@@ -176,10 +176,16 @@ void CachedImageFetcher::OnImageFetchedFromCache(
                                  std::move(image_data_callback),
                                  std::move(image_callback));
   } else {
-    DataCallbackIfPresent(std::move(image_data_callback), image_data,
+    auto shared_image_data =
+        base::MakeRefCounted<base::RefCountedString>(std::move(image_data));
+    auto weak_this = weak_ptr_factory_.GetWeakPtr();
+    DataCallbackIfPresent(std::move(image_data_callback), shared_image_data,
                           RequestMetadata());
     ImageFetcherMetricsReporter::ReportEvent(request.params.uma_client_name(),
                                              ImageFetcherEvent::kCacheHit);
+    if (!weak_this) {
+      return;
+    }
 
     // Only continue with decoding if the user actually asked for an image, or
     // the image hadn't been transcoded yet and NOT loaded in the reduced mode.
@@ -189,9 +195,9 @@ void CachedImageFetcher::OnImageFetchedFromCache(
       TRACE_EVENT("ui", "CachedImageFetcher::OnImageFetchedFromCache Decode");
       auto* data_decoder = request.params.data_decoder();
       GetImageDecoder()->DecodeImage(
-          image_data, gfx::Size(), data_decoder,
+          std::move(shared_image_data), gfx::Size(), data_decoder,
           base::BindOnce(&CachedImageFetcher::OnImageDecodedFromCache,
-                         weak_ptr_factory_.GetWeakPtr(), std::move(request),
+                         weak_this, std::move(request),
                          ImageDataFetcherCallback(), std::move(image_callback),
                          cache_result_needs_transcoding));
     }
@@ -217,9 +223,13 @@ void CachedImageFetcher::OnImageDecodedFromCache(
                                  std::move(image_data_callback),
                                  std::move(image_callback));
   } else {
+    auto weak_this = weak_ptr_factory_.GetWeakPtr();
     ImageCallbackIfPresent(std::move(image_callback), image, RequestMetadata());
     ImageFetcherMetricsReporter::ReportImageLoadFromCacheTime(
         request.params.uma_client_name(), request.start_time);
+    if (!weak_this) {
+      return;
+    }
 
     // If cache_result_needs_transcoding is true, then this should be stored
     // again to replace the image data already on disk with the transcoded data.
@@ -252,7 +262,7 @@ void CachedImageFetcher::FetchImageFromNetwork(
     ImageFetcherCallback image_callback) {
   TRACE_EVENT("ui", "CachedImageFetcher::FetchImageFromNetwork",
               perfetto::Flow::ProcessScoped(request.flow_id));
-  const GURL& url = request.url;
+  GURL url = request.url;
 
   ImageDataFetcherCallback wrapper_data_callback;
   ImageFetcherCallback wrapper_image_callback;
@@ -285,19 +295,25 @@ void CachedImageFetcher::FetchImageFromNetwork(
 void CachedImageFetcher::OnImageFetchedWithoutTranscoding(
     CachedImageFetcherRequest request,
     ImageDataFetcherCallback image_data_callback,
-    const std::string& image_data,
+    ImageData image_data,
     const RequestMetadata& request_metadata) {
+  auto weak_this = weak_ptr_factory_.GetWeakPtr();
   DataCallbackIfPresent(std::move(image_data_callback), image_data,
                         request_metadata);
 
-  if (image_data.empty()) {
+  if (image_data->size() == 0) {
     ImageFetcherMetricsReporter::ReportEvent(request.params.uma_client_name(),
                                              ImageFetcherEvent::kTotalFailure);
   }
+  if (!weak_this) {
+    return;
+  }
 
+  // TODO(crbug.com/579214229): Pass `ImageData` through `StoreData()` and
+  // `ImageCache` to avoid copying the downloaded data here.
   StoreData(/* cache_result_needs_transcoding */ false,
             /* is_image_data_transcoded */ false, std::move(request),
-            image_data);
+            std::string(base::as_string_view(base::span(*image_data))));
 }
 
 void CachedImageFetcher::OnImageFetchedForTranscoding(
@@ -307,6 +323,7 @@ void CachedImageFetcher::OnImageFetchedForTranscoding(
     const RequestMetadata& request_metadata) {
   TRACE_EVENT("ui", "CachedImageFetcher::OnImageFetchedForTranscoding",
               perfetto::Flow::ProcessScoped(request.flow_id));
+  auto weak_this = weak_ptr_factory_.GetWeakPtr();
   ImageCallbackIfPresent(std::move(image_callback), image, request_metadata);
 
   // Report to different histograms depending upon if there was a cache hit.
@@ -316,6 +333,9 @@ void CachedImageFetcher::OnImageFetchedForTranscoding(
   } else {
     ImageFetcherMetricsReporter::ReportImageLoadFromNetworkTime(
         request.params.uma_client_name(), request.start_time);
+  }
+  if (!weak_this) {
+    return;
   }
 
   EncodeAndStoreData(/* cache_result_needs_transcoding */ false,

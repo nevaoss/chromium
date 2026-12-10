@@ -19,10 +19,12 @@
 #include "chrome/browser/glic/host/glic_web_contents_warming_pool.h"
 #include "chrome/browser/glic/public/features.h"
 #include "chrome/browser/glic/public/glic_keyed_service.h"
+#include "chrome/browser/glic/public/glic_side_panel_coordinator.h"
 #include "chrome/browser/glic/public/provider_features.h"
 #include "chrome/browser/glic/selection/explain_suggestion.h"
 #include "chrome/browser/glic/selection/explain_suggestion_fre.h"
 #include "chrome/browser/glic/selection/selection_overlay_controller.h"
+#include "chrome/browser/glic/selection/selection_overlay_invocation_helper.h"
 #include "chrome/browser/glic/selection/selection_overlay_untrusted_ui.h"
 #include "chrome/browser/glic/selection/selection_suggestion.h"
 #include "chrome/browser/glic/test_support/glic_browser_test.h"
@@ -34,10 +36,14 @@
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/search_engines/template_url_service_factory.h"
 #include "chrome/browser/selection/features.h"
+#include "chrome/browser/selection/metrics_logger.h"
 #include "chrome/browser/selection/mojom/action.mojom.h"
 #include "chrome/browser/selection/suggestion_service.h"
+#include "chrome/browser/ui/lens/lens_overlay_controller.h"
+#include "chrome/browser/ui/lens/lens_search_controller.h"
 #include "chrome/browser/ui/tabs/page_context_eligibility_helper.h"
 #include "chrome/browser/ui/tabs/public/tab_features.h"
+#include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/common/chrome_features.h"
 #include "chrome/grit/generated_resources.h"
 #include "chrome/test/base/search_test_utils.h"
@@ -66,6 +72,7 @@
 #include "content/public/browser/web_ui_controller.h"
 #include "content/public/test/browser_test.h"
 #include "content/public/test/browser_test_utils.h"
+#include "content/public/test/hit_test_region_observer.h"
 #include "mojo/public/cpp/bindings/associated_receiver.h"
 #include "mojo/public/cpp/bindings/associated_remote.h"
 #include "mojo/public/cpp/bindings/generic_pending_associated_receiver.h"
@@ -82,6 +89,7 @@
 #include "ui/base/mojom/ui_base_types.mojom-shared.h"
 #include "ui/base/unowned_user_data/user_data_factory.h"
 #include "ui/events/keycodes/keyboard_codes.h"
+#include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/views/controls/webview/webview.h"
 #include "ui/views/widget/any_widget_observer.h"
@@ -196,6 +204,70 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayBrowserTest,
       "Glic.WarmingPool.ContainerCreationReason",
       GlicWebContentsWarmingPool::ContainerCreationReason::kSelectionOverlay,
       1);
+}
+
+IN_PROC_BROWSER_TEST_F(SelectionOverlayBrowserTest, ClosesWhenLensOpened) {
+  tabs::TabInterface* tab = CreateAndActivateTab(GetSimpleTestUrl());
+  auto* controller =
+      SelectionOverlayController::FromTabWebContents(tab->GetContents());
+  ASSERT_TRUE(controller);
+  controller->Show(/*options=*/nullptr,
+                   ::selection::EntryPoint::kKeyboardShortcut);
+  ASSERT_OK(RunUntilEqual(
+      [&]() { return controller->state(); },
+      SelectionOverlayController::State::kOverlay,
+      "Timeout waiting for SelectionOverlayController state to be kOverlay"));
+
+  std::optional<SelectionOverlayController::CloseReason> close_reason;
+  base::CallbackListSubscription closed_subscription =
+      controller->RegisterOverlayClosedCallback(base::BindLambdaForTesting(
+          [&close_reason](SelectionOverlayController::CloseReason reason) {
+            close_reason = reason;
+          }));
+
+  auto* lens_search_controller = LensSearchController::From(tab);
+  ASSERT_TRUE(lens_search_controller);
+  lens_search_controller->OpenLensOverlay(
+      lens::LensOverlayInvocationSource::kToolbar);
+
+  EXPECT_EQ(controller->state(), SelectionOverlayController::State::kOff);
+  EXPECT_EQ(close_reason, SelectionOverlayController::CloseReason::kOther);
+  EXPECT_FALSE(lens_search_controller->IsOff());
+  ASSERT_OK(RunUntilEqual(
+      [&]() {
+        return lens_search_controller->lens_overlay_controller()->state();
+      },
+      LensOverlayController::State::kOverlay,
+      "Timeout waiting for LensOverlayController state to be kOverlay"));
+}
+
+IN_PROC_BROWSER_TEST_F(SelectionOverlayBrowserTest, ClosesLensWhenOpened) {
+  tabs::TabInterface* tab = CreateAndActivateTab(GetSimpleTestUrl());
+  auto* lens_search_controller = LensSearchController::From(tab);
+  ASSERT_TRUE(lens_search_controller);
+  lens_search_controller->OpenLensOverlay(
+      lens::LensOverlayInvocationSource::kAppMenu);
+  EXPECT_FALSE(lens_search_controller->IsOff());
+  ASSERT_OK(RunUntilEqual(
+      [&]() {
+        return lens_search_controller->lens_overlay_controller()->state();
+      },
+      LensOverlayController::State::kOverlay,
+      "Timeout waiting for LensOverlayController state to be kOverlay"));
+
+  auto* controller =
+      SelectionOverlayController::FromTabWebContents(tab->GetContents());
+  ASSERT_TRUE(controller);
+  controller->Show(/*options=*/nullptr,
+                   ::selection::EntryPoint::kKeyboardShortcut);
+
+  EXPECT_TRUE(lens_search_controller->IsOff());
+  EXPECT_EQ(lens_search_controller->lens_overlay_controller()->state(),
+            LensOverlayController::State::kOff);
+  ASSERT_OK(RunUntilEqual(
+      [&]() { return controller->state(); },
+      SelectionOverlayController::State::kOverlay,
+      "Timeout waiting for SelectionOverlayController state to be kOverlay"));
 }
 
 namespace {
@@ -601,7 +673,6 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayStaticSuggestionsBrowserTest,
   controller->ShowWithSelection(
       tab->GetContents()->GetPrimaryMainFrame(), bounds,
       selection::InteractionOptions::New(/*hide_handles=*/true,
-                                         /*disable_multi_select=*/true,
                                          /*skip_intro_animation=*/true),
       ::selection::EntryPoint::kInlineCue);
 
@@ -785,6 +856,78 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayQuickAnswersSuggestionsBrowserTest,
   const auto& actions = listener.actions();
   ASSERT_EQ(actions.size(), 1u);
   EXPECT_EQ(actions[0]->title, "Ask Gemini");
+}
+
+// When `AskGemini()` is invoked for a backgrounded tab in a Glic-bound tab
+// group, `Invoke()` synchronously opens the side panel for the active group
+// tab, which closes the backgrounded overlay and destroys the
+// `ExplainSuggestion` before `Invoke()` returns.
+IN_PROC_BROWSER_TEST_F(SelectionOverlayQuickAnswersSuggestionsBrowserTest,
+                       AskGeminiClosesBackgroundedOverlayInBoundTabGroup) {
+  AddQuickAnswersHint(GetSimpleTestUrl(), /*is_eligible=*/true);
+  tabs::TabInterface* tab1 = CreateAndActivateTab(GetSimpleTestUrl());
+  tabs::TabInterface* tab2 = CreateAndActivateTab(GetSimpleTestUrl());
+  TabStripModel* tab_strip_model = GetBrowser()->GetTabStripModel();
+  tab_groups::TabGroupId group =
+      tab_strip_model->AddToNewGroup({tab_strip_model->GetIndexOfTab(tab1),
+                                      tab_strip_model->GetIndexOfTab(tab2)});
+
+  GlicInstanceImpl* instance = static_cast<GlicInstanceImpl*>(
+      coordinator().ShowInstanceForTabGroup(group));
+  ASSERT_TRUE(instance);
+  ASSERT_OK(WaitForGlicOpen(tab2));
+  ASSERT_OK(CloseAllEmbeddersAndWait(instance));
+
+  ActivateTab(tab1);
+  content::WebContents* web_contents = tab1->GetContents();
+  ASSERT_TRUE(content::ExecJs(web_contents, R"(
+    document.body.innerText = 'Before text Selected target After text';
+    const textNode = document.body.firstChild;
+    const range = document.createRange();
+    range.setStart(textNode, 12);
+    range.setEnd(textNode, 27);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  )"));
+
+  auto* controller =
+      SelectionOverlayController::FromTabWebContents(web_contents);
+  ASSERT_TRUE(controller);
+  gfx::Rect view_bounds = web_contents->GetViewBounds();
+  gfx::Rect selection_bounds(view_bounds.x() + 10, view_bounds.y() + 10, 100,
+                             50);
+  controller->ShowWithSelection(web_contents->GetPrimaryMainFrame(),
+                                selection_bounds,
+                                selection::InteractionOptions::New(),
+                                ::selection::EntryPoint::kContextMenuText);
+  ASSERT_OK(RunUntilEqual(
+      [&]() { return controller->state(); },
+      SelectionOverlayController::State::kOverlay,
+      "Timeout waiting for SelectionOverlayController state to be kOverlay"));
+
+  TestSuggestedActionsListener listener;
+  controller->GetSuggestedActionsForTesting(listener.GetCallback());
+  listener.WaitForBatches(1);
+  const auto& actions = listener.actions();
+  ASSERT_EQ(actions.size(), 2u);
+  ASSERT_EQ(actions[1]->title, "Explain");
+
+  mojo::AssociatedRemote<selection::ExplainFulfillment> remote;
+  static_cast<selection::SelectionOverlayPageHandler*>(controller)
+      ->ExecuteSuggestedAction(
+          actions[1]->id,
+          mojo::GenericPendingAssociatedReceiver(
+              remote.BindNewEndpointAndPassDedicatedReceiver()));
+
+  ActivateTab(tab2);
+  ASSERT_EQ(controller->state(),
+            SelectionOverlayController::State::kBackground);
+
+  remote->AskGemini();
+  remote.FlushForTesting();
+  EXPECT_OK(WaitForGlicOpen(tab2));
+  EXPECT_EQ(controller->state(), SelectionOverlayController::State::kOff);
 }
 
 class SelectionOverlayQuickAnswersServerSuggestionsBrowserTest
@@ -2392,8 +2535,7 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayPrewarmBrowserTest,
       SelectionOverlayController::FromTabWebContents(tab->GetContents());
   ASSERT_TRUE(controller);
   auto options = selection::InteractionOptions::New(
-      /*hide_handles=*/true, /*disable_multi_select=*/true,
-      /*skip_intro_animation=*/true);
+      /*hide_handles=*/true, /*skip_intro_animation=*/true);
 
   // Switching tabs while idle drops the unused prewarm.
   controller->MaybePrewarmOverlay(options.Clone());
@@ -2457,8 +2599,7 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayPrewarmBrowserTest,
       SelectionOverlayController::FromTabWebContents(tab->GetContents());
   ASSERT_TRUE(controller);
   auto options = selection::InteractionOptions::New(
-      /*hide_handles=*/true, /*disable_multi_select=*/true,
-      /*skip_intro_animation=*/true);
+      /*hide_handles=*/true, /*skip_intro_animation=*/true);
   base::WeakPtr<content::WebContents> prewarmed =
       PrewarmAndWait(controller, options);
   ASSERT_TRUE(prewarmed);
@@ -2493,8 +2634,7 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayPrewarmBrowserTest,
       SelectionOverlayController::FromTabWebContents(tab->GetContents());
   ASSERT_TRUE(controller);
   auto options = selection::InteractionOptions::New(
-      /*hide_handles=*/true, /*disable_multi_select=*/true,
-      /*skip_intro_animation=*/true);
+      /*hide_handles=*/true, /*skip_intro_animation=*/true);
   base::WeakPtr<content::WebContents> prewarmed =
       PrewarmAndWait(controller, options);
   ASSERT_TRUE(prewarmed);
@@ -2533,8 +2673,7 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayPrewarmBrowserTest, CloseDropsPrewarm) {
       SelectionOverlayController::FromTabWebContents(tab->GetContents());
   ASSERT_TRUE(controller);
   controller->MaybePrewarmOverlay(selection::InteractionOptions::New(
-      /*hide_handles=*/true, /*disable_multi_select=*/true,
-      /*skip_intro_animation=*/true));
+      /*hide_handles=*/true, /*skip_intro_animation=*/true));
   ASSERT_TRUE(controller->GetPrewarmInteractionOptions());
 
   controller->Close();
@@ -2551,8 +2690,7 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayPrewarmBrowserTest,
   ASSERT_TRUE(controller);
   base::WeakPtr<content::WebContents> prewarmed = PrewarmAndWait(
       controller, selection::InteractionOptions::New(
-                      /*hide_handles=*/true, /*disable_multi_select=*/true,
-                      /*skip_intro_animation=*/true));
+                      /*hide_handles=*/true, /*skip_intro_animation=*/true));
   ASSERT_TRUE(prewarmed);
 
   gfx::Rect bounds = tab->GetContents()->GetViewBounds();
@@ -2560,7 +2698,6 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayPrewarmBrowserTest,
   controller->ShowWithSelection(
       tab->GetContents()->GetPrimaryMainFrame(), bounds,
       selection::InteractionOptions::New(/*hide_handles=*/false,
-                                         /*disable_multi_select=*/true,
                                          /*skip_intro_animation=*/true),
       ::selection::EntryPoint::kInlineCue);
   EXPECT_FALSE(prewarmed);
@@ -2581,8 +2718,7 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayPrewarmBrowserTest,
       SelectionOverlayController::FromTabWebContents(tab->GetContents());
   ASSERT_TRUE(controller);
   auto options = selection::InteractionOptions::New(
-      /*hide_handles=*/true, /*disable_multi_select=*/true,
-      /*skip_intro_animation=*/true);
+      /*hide_handles=*/true, /*skip_intro_animation=*/true);
   base::WeakPtr<content::WebContents> prewarmed = Prewarm(controller, options);
   ASSERT_TRUE(prewarmed);
 
@@ -2605,6 +2741,166 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayPrewarmBrowserTest,
                            ->GetAs<SelectionOverlayUntrustedUI>();
   ASSERT_TRUE(untrusted_ui);
   EXPECT_FALSE(untrusted_ui->HasPendingPageHandlerForTesting());
+}
+
+// With the panel closed, the toolbar entry point opens the overlay directly
+// and pre-selects the current text selection.
+IN_PROC_BROWSER_TEST_F(SelectionOverlayPromptBrowserTest,
+                       InvokeSelectionOverlayPreselectsTextSelection) {
+  tabs::TabInterface* tab = CreateAndActivateTab(GetSimpleTestUrl());
+  content::WebContents* web_contents = tab->GetContents();
+  auto* controller =
+      SelectionOverlayController::FromTabWebContents(web_contents);
+  ASSERT_TRUE(controller);
+  auto* selection_observer = GlicSelectionObserver::From(tab);
+  ASSERT_TRUE(selection_observer);
+  ASSERT_TRUE(SelectAllAndWaitForBounds(web_contents));
+  ASSERT_TRUE(base::test::RunUntil([selection_observer]() {
+    return selection_observer->GetCurrentSelectionBounds().has_value();
+  }));
+  ASSERT_FALSE(GlicSidePanelCoordinator::IsShowing(tab));
+
+  base::HistogramTester histogram_tester;
+  InvokeSelectionOverlay(*tab, ::selection::EntryPoint::kToolbarButton);
+
+  ASSERT_OK(RunUntilEqual([controller]() { return controller->state(); },
+                          SelectionOverlayController::State::kOverlay,
+                          "Timeout waiting for overlay to reach kOverlay"));
+  EXPECT_EQ(controller->GetSelectedRegionCount(), 1u);
+  EXPECT_FALSE(GlicSidePanelCoordinator::IsShowing(tab));
+  histogram_tester.ExpectUniqueSample("SmartSelection.Invocation.ByEntryPoint",
+                                      ::selection::EntryPoint::kToolbarButton,
+                                      1);
+  histogram_tester.ExpectTotalCount("Glic.Invoke.InvocationSource", 0);
+
+  controller->Close();
+}
+
+// With the panel open, the toolbar entry point hands the capture to the panel
+// instead of opening the overlay itself.
+IN_PROC_BROWSER_TEST_F(SelectionOverlayPromptBrowserTest,
+                       InvokeSelectionOverlayHandsOffToOpenPanel) {
+  tabs::TabInterface* tab = CreateAndActivateTab(GetSimpleTestUrl());
+  ASSERT_TRUE(OpenGlicForActiveTab().has_value());
+  ASSERT_TRUE(GlicSidePanelCoordinator::IsShowing(tab));
+
+  base::HistogramTester histogram_tester;
+  InvokeSelectionOverlay(*tab, ::selection::EntryPoint::kToolbarButton);
+
+  histogram_tester.ExpectUniqueSample(
+      "Glic.Invoke.InvocationSource",
+      mojom::InvocationSource::kCaptureRegionHotkey, 1);
+  EXPECT_TRUE(GlicSidePanelCoordinator::IsShowing(tab));
+}
+
+class SelectionOverlayShakeTriggerBrowserTest
+    : public SelectionOverlayPromptBrowserTest {
+ public:
+  SelectionOverlayShakeTriggerBrowserTest() {
+    shake_feature_list_.InitWithFeaturesAndParameters(
+        {{features::kGlicShakeTrigger, {{"only_on_side_panel", "false"}}}}, {});
+  }
+  ~SelectionOverlayShakeTriggerBrowserTest() override = default;
+
+  void SetUpOnMainThread() override {
+    SelectionOverlayPromptBrowserTest::SetUpOnMainThread();
+    GetProfile()->GetPrefs()->SetBoolean(prefs::kGlicShakeTriggerEnabled, true);
+  }
+
+ protected:
+  void SimulateCursorWiggle(content::WebContents* web_contents) {
+    content::WaitForHitTestData(web_contents->GetPrimaryMainFrame());
+    for (int i = 0; i < 6; ++i) {
+      content::SimulateMouseEvent(web_contents,
+                                  blink::WebInputEvent::Type::kMouseMove,
+                                  gfx::Point(i % 2 == 0 ? 10 : 50, 10));
+    }
+  }
+
+ private:
+  base::test::ScopedFeatureList shake_feature_list_;
+};
+
+// Wiggling the cursor when the side panel is closed opens the selection overlay
+// directly without opening the Glic side panel.
+IN_PROC_BROWSER_TEST_F(SelectionOverlayShakeTriggerBrowserTest,
+                       ShakeOpensOverlayWithoutSidePanelWhenClosed) {
+  tabs::TabInterface* tab = CreateAndActivateTab(GetSimpleTestUrl());
+  content::WebContents* web_contents = tab->GetContents();
+  auto* controller =
+      SelectionOverlayController::FromTabWebContents(web_contents);
+  ASSERT_TRUE(controller);
+  ASSERT_FALSE(GlicSidePanelCoordinator::IsShowing(tab));
+  ASSERT_FALSE(coordinator().IsAnyPanelShowing());
+
+  base::HistogramTester histogram_tester;
+  SimulateCursorWiggle(web_contents);
+
+  ASSERT_OK(RunUntilEqual([controller]() { return controller->state(); },
+                          SelectionOverlayController::State::kOverlay,
+                          "Timeout waiting for overlay to reach kOverlay"));
+  EXPECT_EQ(controller->GetSelectedRegionCount(), 0u);
+  EXPECT_FALSE(GlicSidePanelCoordinator::IsShowing(tab));
+  EXPECT_FALSE(coordinator().IsAnyPanelShowing());
+  histogram_tester.ExpectUniqueSample("SmartSelection.Invocation.ByEntryPoint",
+                                      ::selection::EntryPoint::kCursorWiggle,
+                                      1);
+  histogram_tester.ExpectTotalCount("Glic.Invoke.InvocationSource", 0);
+
+  controller->Close();
+}
+
+// Wiggling the cursor with an active text selection when the side panel is
+// closed pre-selects the text in the overlay without opening the side panel.
+IN_PROC_BROWSER_TEST_F(SelectionOverlayShakeTriggerBrowserTest,
+                       ShakePreselectsTextSelectionWithoutSidePanelWhenClosed) {
+  tabs::TabInterface* tab = CreateAndActivateTab(GetSimpleTestUrl());
+  content::WebContents* web_contents = tab->GetContents();
+  auto* controller =
+      SelectionOverlayController::FromTabWebContents(web_contents);
+  ASSERT_TRUE(controller);
+  auto* selection_observer = GlicSelectionObserver::From(tab);
+  ASSERT_TRUE(selection_observer);
+  ASSERT_TRUE(SelectAllAndWaitForBounds(web_contents));
+  ASSERT_TRUE(base::test::RunUntil([selection_observer]() {
+    return selection_observer->GetCurrentSelectionBounds().has_value();
+  }));
+  ASSERT_FALSE(GlicSidePanelCoordinator::IsShowing(tab));
+
+  base::HistogramTester histogram_tester;
+  SimulateCursorWiggle(web_contents);
+
+  ASSERT_OK(RunUntilEqual([controller]() { return controller->state(); },
+                          SelectionOverlayController::State::kOverlay,
+                          "Timeout waiting for overlay to reach kOverlay"));
+  EXPECT_EQ(controller->GetSelectedRegionCount(), 1u);
+  EXPECT_FALSE(GlicSidePanelCoordinator::IsShowing(tab));
+  EXPECT_FALSE(coordinator().IsAnyPanelShowing());
+  histogram_tester.ExpectUniqueSample("SmartSelection.Invocation.ByEntryPoint",
+                                      ::selection::EntryPoint::kCursorWiggle,
+                                      1);
+  histogram_tester.ExpectTotalCount("Glic.Invoke.InvocationSource", 0);
+
+  controller->Close();
+}
+
+// Wiggling the cursor when the side panel is already open hands the capture
+// session to the open side panel.
+IN_PROC_BROWSER_TEST_F(SelectionOverlayShakeTriggerBrowserTest,
+                       ShakeInvokesGlicWhenSidePanelOpen) {
+  tabs::TabInterface* tab = CreateAndActivateTab(GetSimpleTestUrl());
+  ASSERT_TRUE(OpenGlicForActiveTab().has_value());
+  ASSERT_TRUE(GlicSidePanelCoordinator::IsShowing(tab));
+
+  base::HistogramTester histogram_tester;
+  SimulateCursorWiggle(tab->GetContents());
+
+  ASSERT_TRUE(base::test::RunUntil([&histogram_tester]() {
+    return histogram_tester.GetBucketCount(
+               "Glic.Invoke.InvocationSource",
+               mojom::InvocationSource::kCaptureRegionHotkey) == 1;
+  }));
+  EXPECT_TRUE(GlicSidePanelCoordinator::IsShowing(tab));
 }
 
 }  // namespace glic

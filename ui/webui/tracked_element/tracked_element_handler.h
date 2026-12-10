@@ -103,7 +103,6 @@ class TrackedElementHandler
   }
 
   bool is_web_contents_visible() const { return is_web_contents_visible_; }
-  bool is_subframe_unoccluded() const { return occluded_subframes_.empty(); }
   user_education::HelpBubbleHandlerBase* GetHelpBubbleHandler() const {
     return help_bubble_handler_.get();
   }
@@ -133,6 +132,7 @@ class TrackedElementHandler
   std::vector<std::string> GetIdentifiers();
   ui::ElementContext context() { return context_; }
   content::RenderFrameHost* render_frame_host() const;
+  bool is_subframe_unoccluded() const { return occluded_subframes_.empty(); }
 
   // Flushes the C++ -> WebUI mojo pipe.
   void FlushManagerRemoteForTesting();
@@ -187,6 +187,7 @@ class TrackedElementHandler
 
   // content::WebContentsObserver:
   void OnVisibilityChanged(content::Visibility new_visibility) override;
+  void RenderFrameDeleted(content::RenderFrameHost* rfh) override;
   void OnRemoteSubframeViewportIntersectionStateChanged(
       content::RenderFrameHost* rfh,
       const blink::mojom::ViewportIntersectionState&

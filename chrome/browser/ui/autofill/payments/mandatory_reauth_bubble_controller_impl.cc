@@ -5,6 +5,7 @@
 #include "chrome/browser/ui/autofill/payments/mandatory_reauth_bubble_controller_impl.h"
 
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/ui/actions/chrome_action_id.h"
 #include "chrome/browser/ui/autofill/autofill_bubble_base.h"
 #include "chrome/browser/ui/autofill/autofill_bubble_handler.h"
 #include "chrome/browser/ui/chrome_pages.h"
@@ -14,9 +15,11 @@
 
 #if BUILDFLAG(IS_ANDROID)
 #include "base/android/jni_android.h"
+#include "third_party/jni_zero/jni_zero.h"
+
+// Must come after all headers that specialize `FromJniType()` / `ToJniType()`.
 #include "chrome/browser/mandatory_reauth/android/internal/jni/MandatoryReauthOptInBottomSheetControllerBridge_jni.h"
 #else
-#include "chrome/browser/ui/actions/chrome_action_id.h"
 #include "chrome/browser/ui/page_action/page_action_controller.h"
 #include "chrome/browser/ui/tabs/public/tab_features.h"
 #include "components/tabs/public/tab_interface.h"
@@ -26,7 +29,10 @@ namespace autofill {
 
 MandatoryReauthBubbleControllerImpl::MandatoryReauthBubbleControllerImpl(
     content::WebContents* web_contents)
-    : AutofillBubbleControllerBase(web_contents),
+    : AutofillBubbleControllerBase(
+          web_contents,
+          PageActionConfig{.action_id = kActionAutofillMandatoryReauth,
+                           .should_manage_visibility = true}),
       content::WebContentsUserData<MandatoryReauthBubbleControllerImpl>(
           *web_contents) {}
 
@@ -264,11 +270,6 @@ MandatoryReauthBubbleControllerImpl::GetMandatoryReauthBubbleType() const {
 }
 
 #if !BUILDFLAG(IS_ANDROID)
-std::optional<actions::ActionId>
-MandatoryReauthBubbleControllerImpl::GetActionIdForPageAction() {
-  return kActionAutofillMandatoryReauth;
-}
-
 bool MandatoryReauthBubbleControllerImpl::ShouldShowPageAction() {
   return IsIconVisible();
 }
@@ -314,8 +315,7 @@ MandatoryReauthBubbleControllerImpl::GetJavaControllerBridge() {
   if (!java_controller_bridge_) {
     java_controller_bridge_ =
         Java_MandatoryReauthOptInBottomSheetControllerBridge_create(
-            base::android::AttachCurrentThread(),
-            reinterpret_cast<intptr_t>(this));
+            base::android::AttachCurrentThread(), jni_zero::MakeRaw(this));
   }
   return base::android::ScopedJavaLocalRef<jobject>(java_controller_bridge_);
 }

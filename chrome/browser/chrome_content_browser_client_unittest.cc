@@ -133,6 +133,7 @@
 #include "media/base/media_switches.h"
 #include "media/media_buildflags.h"
 #include "net/base/url_util.h"
+#include "net/cookies/site_for_cookies.h"
 #include "net/log/net_log.h"
 #include "net/log/net_log_event_type.h"
 #include "net/log/net_log_source_type.h"
@@ -155,6 +156,11 @@
 #include "ui/base/ui_base_features.h"
 #include "url/gurl.h"
 #include "url/origin.h"
+
+#if BUILDFLAG(IS_WIN)
+#include "chrome/browser/permissions/system/mock_platform_handle.h"
+#include "chrome/browser/permissions/system/system_permission_settings.h"
+#endif
 
 #if !BUILDFLAG(IS_ANDROID)
 #include "base/files/file_util.h"
@@ -315,6 +321,52 @@ class ChromeContentBrowserClientTest : public testing::Test {
   content::BrowserTaskEnvironment task_environment_;
   TestingProfile profile_;
 };
+
+#if BUILDFLAG(IS_WIN)
+TEST_F(ChromeContentBrowserClientTest, RecordsCameraPermissionCacheReadiness) {
+  using system_permission_settings::SystemPermission;
+
+  testing::StrictMock<system_permission_settings::MockPlatformHandle> handle;
+  system_permission_settings::SetInstanceForTesting(&handle);
+  base::ScopedClosureRunner reset_handle(base::BindOnce(
+      &system_permission_settings::SetInstanceForTesting, nullptr));
+  ChromeContentBrowserClient client;
+
+  struct TestCase {
+    SystemPermission permission;
+    bool cache_initialized;
+  };
+  const TestCase cases[] = {
+      {SystemPermission::kNotDetermined, false},
+      {SystemPermission::kNotDetermined, true},
+      {SystemPermission::kAllowed, true},
+      {SystemPermission::kDenied, true},
+  };
+  for (const auto& test_case : cases) {
+    SCOPED_TRACE(static_cast<int>(test_case.permission));
+    SCOPED_TRACE(test_case.cache_initialized);
+    base::HistogramTester histograms;
+    const bool allowed = test_case.permission == SystemPermission::kAllowed;
+    EXPECT_CALL(handle, HasInitializedPermissionState(
+                            ContentSettingsType::MEDIASTREAM_CAMERA))
+        .WillOnce(testing::Return(test_case.cache_initialized));
+    EXPECT_CALL(handle, IsAllowed(ContentSettingsType::MEDIASTREAM_CAMERA))
+        .WillOnce(testing::Return(allowed));
+    if (!allowed) {
+      EXPECT_CALL(handle, IsDenied(ContentSettingsType::MEDIASTREAM_CAMERA))
+          .WillOnce(testing::Return(test_case.permission ==
+                                    SystemPermission::kDenied));
+    }
+
+    EXPECT_EQ(client.SystemMayPromptForVideoCapture(),
+              test_case.permission == SystemPermission::kNotDetermined);
+    histograms.ExpectUniqueSample(
+        "Media.VideoCapture.Win.CameraPermissionCacheInitialized",
+        test_case.cache_initialized, 1);
+    testing::Mock::VerifyAndClearExpectations(&handle);
+  }
+}
+#endif
 
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
 using ChromeContentBrowserClientIsPopupBypassAllowedTest =
@@ -2469,6 +2521,39 @@ TEST_F(ChromeContentBrowserClientTest,
 
   // Prefetch service delegate.
   EXPECT_FALSE(client.CreatePrefetchServiceDelegate(top_chrome_webui_profile));
+}
+
+// Tests that a response in the Top Chrome WebUI profile, which has no
+// QuickOffice prefs on ChromeOS, isn't forced to be downloaded.
+TEST_F(ChromeContentBrowserClientTest,
+       TopChromeWebUIProfileShouldNotForceDownloadResource) {
+  webui::ScopedTopChromeWebUIProfileForTesting scoped_profile;
+  ChromeContentBrowserClient client;
+  EXPECT_FALSE(client.ShouldForceDownloadResource(
+      webui::GetTopChromeWebUIProfile(), GURL("chrome://webui-toolbar/"),
+      "text/html"));
+}
+
+// Tests that GetMediaDeviceIDSalt() returns an ephemeral salt for
+// TopChromeWebUIProfile, which has no cookie settings, instead of crashing.
+TEST_F(ChromeContentBrowserClientTest,
+       TopChromeWebUIProfileGetsEphemeralMediaDeviceIDSalt) {
+  webui::ScopedTopChromeWebUIProfileForTesting scoped_profile;
+  Profile* top_chrome_webui_profile = webui::GetTopChromeWebUIProfile();
+  ASSERT_TRUE(top_chrome_webui_profile);
+
+  content::TestWebContentsFactory web_contents_factory;
+  content::WebContents* web_contents =
+      web_contents_factory.CreateWebContents(top_chrome_webui_profile);
+  ChromeContentBrowserClient client;
+  const GURL url("chrome://omnibox-popup.top-chrome/");
+  base::test::TestFuture<bool, const std::string&> future;
+  client.GetMediaDeviceIDSalt(
+      web_contents->GetPrimaryMainFrame(), net::SiteForCookies::FromUrl(url),
+      blink::StorageKey::CreateFirstParty(url::Origin::Create(url)),
+      future.GetCallback());
+  EXPECT_FALSE(future.Get<0>());
+  EXPECT_EQ(top_chrome_webui_profile->UniqueId(), future.Get<1>());
 }
 #endif  // !BUILDFLAG(IS_ANDROID)
 

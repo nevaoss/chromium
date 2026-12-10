@@ -28,7 +28,10 @@ BASE_FEATURE(kBottomSheetRemeasureFix, base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kCachedGestureNavMetrics, base::FEATURE_ENABLED_BY_DEFAULT);
 
-BASE_FEATURE(kCheckIntentCallerPermission, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kCheckIntentCallerPermission, base::FEATURE_ENABLED_BY_DEFAULT);
+
+BASE_FEATURE(kCheckLocalNetworkPermissionRevokedCompat,
+             base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kClipboardConfusedDeputyDefenseText,
              base::FEATURE_ENABLED_BY_DEFAULT);

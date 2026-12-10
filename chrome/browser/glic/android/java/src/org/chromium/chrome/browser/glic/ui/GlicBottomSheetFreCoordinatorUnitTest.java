@@ -6,8 +6,10 @@ package org.chromium.chrome.browser.glic.ui;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -17,7 +19,11 @@ import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.text.Spanned;
 import android.text.style.StyleSpan;
+import android.view.InputDevice;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup.MarginLayoutParams;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
@@ -36,6 +42,8 @@ import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnit;
 import org.mockito.junit.MockitoRule;
 import org.robolectric.Robolectric;
+import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.shadows.ShadowLooper;
 
 import org.chromium.base.test.BaseRobolectricTestRunner;
 import org.chromium.chrome.browser.glic.R;
@@ -46,9 +54,15 @@ import org.chromium.ui.widget.ButtonCompat;
 import org.chromium.ui.widget.ChromeImageButton;
 import org.chromium.ui.widget.TextViewWithClickableSpans;
 
+import java.util.concurrent.TimeUnit;
+
 /** Unit tests for {@link GlicBottomSheetFreCoordinator}. */
 @RunWith(BaseRobolectricTestRunner.class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class GlicBottomSheetFreCoordinatorUnitTest {
+    private static final long FADE_ADVANCE_MS =
+            GlicBottomSheetFreTransitionController.CROSSFADE_DURATION_MS + 50;
+
     @Rule public final MockitoRule mMockitoRule = MockitoJUnit.rule();
 
     @Mock private Runnable mOnAccept;
@@ -88,6 +102,16 @@ public class GlicBottomSheetFreCoordinatorUnitTest {
         return spanned.getSpans(0, spanned.length(), spanClass);
     }
 
+    private static int getBottomMargin(GlicBottomSheetFreCoordinator c) {
+        View content = c.getView().findViewById(R.id.glic_fre_content_container);
+        return ((MarginLayoutParams) content.getLayoutParams()).bottomMargin;
+    }
+
+    private static void pressEnter(View view) {
+        view.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER));
+        view.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER));
+    }
+
     private GlicBottomSheetFreCoordinator createCoordinator(boolean isEnterpriseAccount) {
         return createCoordinator(isEnterpriseAccount, /* backgroundColor= */ 0);
     }
@@ -110,9 +134,11 @@ public class GlicBottomSheetFreCoordinatorUnitTest {
                 createCoordinator(/* isEnterpriseAccount= */ false);
         View rootView = coordinator.getView();
         assertEquals(mParentContainer, rootView.getParent());
+        View contentContainer = rootView.findViewById(R.id.glic_fre_content_container);
         assertEquals(
                 mActivity.getString(R.string.glic_fre_dialog_title),
-                ViewCompat.getAccessibilityPaneTitle(rootView));
+                ViewCompat.getAccessibilityPaneTitle(contentContainer));
+        assertTrue(contentContainer.isImportantForAccessibility());
 
         TextViewWithClickableSpans bodyView = rootView.findViewById(R.id.glic_fre_body);
         StyleSpan[] styleSpans = getSpans(bodyView, StyleSpan.class);
@@ -121,6 +147,9 @@ public class GlicBottomSheetFreCoordinatorUnitTest {
 
         ChromeClickableSpan[] clickableSpans = getSpans(bodyView, ChromeClickableSpan.class);
         assertEquals(2, clickableSpans.length);
+
+        View scrollView = rootView.findViewById(R.id.glic_fre_scroll_view);
+        assertNotNull(scrollView.findViewById(R.id.glic_fre_accept_button));
     }
 
     @Test
@@ -186,6 +215,37 @@ public class GlicBottomSheetFreCoordinatorUnitTest {
     }
 
     @Test
+    public void testNonClickableRootIgnoresHoverAndKeyEvents() {
+        GlicBottomSheetFreCoordinator coordinator =
+                createCoordinator(/* isEnterpriseAccount= */ false);
+        View rootView = coordinator.getView();
+        View closeButton = rootView.findViewById(R.id.glic_fre_close_button);
+        ShadowLooper.idleMainLooper();
+        closeButton.setFocusableInTouchMode(true);
+        assertTrue(closeButton.requestFocus());
+        MotionEvent hover =
+                MotionEvent.obtain(
+                        0,
+                        0,
+                        MotionEvent.ACTION_HOVER_ENTER,
+                        closeButton.getX() + 1,
+                        closeButton.getY() + 1,
+                        0);
+        hover.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+
+        rootView.setClickable(false);
+        assertFalse(rootView.dispatchGenericMotionEvent(hover));
+        pressEnter(rootView);
+        verifyNoInteractions(mOnDecline);
+
+        rootView.setClickable(true);
+        assertTrue(rootView.dispatchGenericMotionEvent(hover));
+        pressEnter(rootView);
+        verify(mOnDecline).run();
+        hover.recycle();
+    }
+
+    @Test
     public void testExplicitBackgroundColor() {
         int customColor = 0xFF123456;
         GlicBottomSheetFreCoordinator coordinator =
@@ -233,5 +293,59 @@ public class GlicBottomSheetFreCoordinatorUnitTest {
         clickableSpans[0].onClick(bodyView);
 
         verifyNoInteractions(mOnAccept, mOnDecline, mCustomTabLauncher);
+    }
+
+    @Test
+    public void testFadeOutRunsCallbackAfterFade() {
+        GlicBottomSheetFreCoordinator coordinator =
+                createCoordinator(/* isEnterpriseAccount= */ false);
+        View rootView = coordinator.getView();
+        Runnable onDone = mock(Runnable.class);
+
+        coordinator.fadeOut(onDone);
+        coordinator.fadeOut(onDone);
+
+        assertFalse(rootView.isClickable());
+        verifyNoInteractions(onDone);
+        ShadowLooper.idleMainLooper(FADE_ADVANCE_MS, TimeUnit.MILLISECONDS);
+        verify(onDone).run();
+        assertEquals(View.GONE, rootView.getVisibility());
+    }
+
+    @Test
+    public void testDestroyCancelsFadeOut() {
+        GlicBottomSheetFreCoordinator coordinator =
+                createCoordinator(/* isEnterpriseAccount= */ false);
+        Runnable onDone = mock(Runnable.class);
+
+        coordinator.fadeOut(onDone);
+        coordinator.destroy();
+        ShadowLooper.idleMainLooper(FADE_ADVANCE_MS, TimeUnit.MILLISECONDS);
+
+        verifyNoInteractions(onDone);
+        assertNull(coordinator.getView().getParent());
+    }
+
+    @Test
+    public void testSetBottomInsetSetsContentBottomMargin() {
+        GlicBottomSheetFreCoordinator coordinator =
+                createCoordinator(/* isEnterpriseAccount= */ false);
+
+        coordinator.setBottomInset(48);
+        assertEquals(48, getBottomMargin(coordinator));
+
+        coordinator.setBottomInset(0);
+        assertEquals(0, getBottomMargin(coordinator));
+    }
+
+    @Test
+    public void testSetBottomInsetAfterDestroyIsIgnored() {
+        GlicBottomSheetFreCoordinator coordinator =
+                createCoordinator(/* isEnterpriseAccount= */ false);
+        coordinator.setBottomInset(48);
+        coordinator.destroy();
+
+        coordinator.setBottomInset(0);
+        assertEquals(48, getBottomMargin(coordinator));
     }
 }

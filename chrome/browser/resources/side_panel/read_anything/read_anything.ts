@@ -31,6 +31,7 @@ export type {ContentPosition, ReadingModeSelection, SelectionWithIds} from './co
 export {ContentPositionSource, EventForwarder, LineFocusMovement, LineFocusStyle, LineFocusType, SettingsOption, ToolbarEvent} from './content/read_anything_types.js';
 export {removeExtraneousElementsFrom} from './content/readability_content_processing.js';
 export {ReadabilityImageClassifier} from './content/readability_image_classifier.js';
+export {BLOCK_HIGHLIGHT_SHOWN_CLASS, BLOCK_SELECTION_HIGHLIGHT_NAME, BlockSelectionHighlighter} from './content/block_selection_highlighter.js';
 export {SelectionController} from './content/selection_controller.js';
 export {TranslatedSelectionMapper} from './content/translated_selection_mapper.js';
 export type {AppearanceMenuElement} from './menus/appearance_menu.js';
@@ -54,6 +55,8 @@ export {KEYBOARD_NAV_CLASS, MENU_SHOW_DELAY_MS, SUBMENU_SHOW_DELAY_MS} from './m
 export type {SimpleActionMenuElement} from './menus/simple_action_menu.js';
 export type {TextMenuElement} from './menus/text_menu.js';
 export type {AccentMenuElement} from './read_aloud/accent_menu.js';
+export type {AiFeedbackSubmittedDetail} from './read_aloud/ai_feedback_dialog.js';
+export {AiFeedbackDialogElement, AiNegativeFeedbackReason} from './read_aloud/ai_feedback_dialog.js';
 export type {AudioBrowserProxy} from './read_aloud/audio_browser_proxy.js';
 export {AudioBrowserProxyImpl} from './read_aloud/audio_browser_proxy.js';
 export {ReadAloudHighlighter} from './read_aloud/highlighter.js';
@@ -78,7 +81,7 @@ export type {TtsClient, TtsUtterance} from './read_aloud/tts_client.js';
 export {getFilteredVoiceList} from './read_aloud/tts_voice_filtering.js';
 export type {VoiceLanguageListener} from './read_aloud/voice_language_controller.js';
 export {VoiceLanguageController} from './read_aloud/voice_language_controller.js';
-export {AVAILABLE_GOOGLE_TTS_LOCALES, convertLangOrLocaleForVoicePackManager, convertLangOrLocaleToExactVoicePackLocale, convertLangToAnAvailableLangIfPresent, createInitialListOfEnabledLanguages, EXTENSION_RESPONSE_TIMEOUT_MS, getNotification, getNotificationFor, getVoicePackConvertedLangIfExists, mojoVoicePackStatusToVoicePackStatusEnum, NotificationType, PACK_MANAGER_SUPPORTED_LANGS_AND_LOCALES, VoiceClientSideStatusCode, VoicePackServerStatusErrorCode, VoicePackServerStatusSuccessCode} from './read_aloud/voice_language_conversions.js';
+export {AVAILABLE_GOOGLE_TTS_LOCALES, convertLangOrLocaleForVoicePackManager, convertLangOrLocaleToExactVoicePackLocale, convertLangToAnAvailableLangIfPresent, createInitialListOfEnabledLanguages, EXTENSION_RESPONSE_TIMEOUT_MS, getNotification, getNotificationFor, getVoicePackConvertedLangIfExists, isLanguageLocallyAvailable, mojoVoicePackStatusToVoicePackStatusEnum, NotificationType, PACK_MANAGER_SUPPORTED_LANGS_AND_LOCALES, VoiceClientSideStatusCode, VoicePackServerStatusErrorCode, VoicePackServerStatusSuccessCode} from './read_aloud/voice_language_conversions.js';
 export {VoiceLanguageModel} from './read_aloud/voice_language_model.js';
 export type {BuildVoiceDropdownGroupsParams, BuildVoiceDropdownGroupsResult, VoiceDropdownGroup, VoiceDropdownItem} from './read_aloud/voice_menu_display.js';
 export {computeDownloadingMessages, computeErrorMessages, computeVoiceDropdown, getVoiceDisplayName, getVoiceTitle, getVoiceTitleAndNatureNaming, isVoicePreviewSpinning, stringToHtmlTestId, voiceQualityRankComparator} from './read_aloud/voice_menu_display.js';

@@ -38,6 +38,7 @@ import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextPaint;
 import android.text.TextUtils;
+import android.text.method.MetaKeyKeyListener;
 import android.util.AttributeSet;
 import android.util.TypedValue;
 import android.view.InputDevice;
@@ -111,6 +112,9 @@ public class UrlBarUnitTest {
     private static final float FONT_HEIGHT_ACTUAL_TALL = 120f;
     private static final float FONT_HEIGHT_ACTUAL_SHORT = 80f;
     private static final float LINE_HEIGHT_ELEGANT_FACTOR = 1.6f;
+    private static final float TOUCH_START_X = 5f;
+    private static final float TOUCH_END_X = 40f;
+    private static final float TOUCH_Y = 5f;
 
     // Screen width is set to 100px, with a default density of 1px per dp, and we estimate 5dp per
     // char, so there will be 20 visible characters.
@@ -346,6 +350,32 @@ public class UrlBarUnitTest {
         mUrlBar.requestFocus();
     }
 
+    private void setUpFocusedUrlBarWithText() {
+        focusUrlBar();
+        mUrlBar.setText(SHORT_DOMAIN);
+        measureAndLayoutUrlBar();
+        assertTrue(mUrlBar.isFocused());
+    }
+
+    /** Presses Shift through the key listener, which records it as meta state on the text. */
+    private void pressShift() {
+        mUrlBar.getKeyListener()
+                .onKeyDown(
+                        mUrlBar,
+                        mUrlBar.getText(),
+                        KeyEvent.KEYCODE_SHIFT_LEFT,
+                        new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SHIFT_LEFT));
+        assertEquals(
+                1,
+                MetaKeyKeyListener.getMetaState(
+                        mUrlBar.getText(), MetaKeyKeyListener.META_SHIFT_ON));
+    }
+
+    private static MotionEvent obtainTouchEvent(int action, float x) {
+        return MotionEvent.obtain(
+                /* downTime= */ 0, /* eventTime= */ 0, action, x, TOUCH_Y, /* metaState= */ 0);
+    }
+
     private void setUpCursorVisible() {
         focusUrlBar();
         mController.windowFocusChanged(true);
@@ -445,6 +475,18 @@ public class UrlBarUnitTest {
         BoundsEllipsisSpan[] spans = text.getSpans(0, text.length(), BoundsEllipsisSpan.class);
         assertEquals(1, spans.length);
         assertEquals(NUMBER_OF_VISIBLE_CHARACTERS, text.getSpanStart(spans[0]));
+    }
+
+    @Test
+    public void testTruncation_LongUrlAfterOverLengthUrl() {
+        measureAndLayoutUrlBar();
+        mUrlBar.setText(SUPER_LONG_URL);
+
+        String url = SHORT_DOMAIN + LONG_PATH;
+        mUrlBar.setTextWithTruncation(url, ScrollType.SCROLL_TO_TLD, SHORT_DOMAIN.length());
+
+        Editable text = mUrlBar.getText();
+        assertEquals(NUMBER_OF_VISIBLE_CHARACTERS, text.getSpanStart(BoundsEllipsisSpan.INSTANCE));
     }
 
     @Test
@@ -755,6 +797,35 @@ public class UrlBarUnitTest {
 
         verify(mUrlBarDelegate).onFocusByTouch();
         assertTrue(mUrlBar.isFocused());
+    }
+
+    @Test
+    public void onTouchEvent_shiftPressedMidGestureDoesNotCrash() {
+        setUpFocusedUrlBarWithText();
+
+        mUrlBar.onTouchEvent(obtainTouchEvent(MotionEvent.ACTION_DOWN, TOUCH_START_X));
+        pressShift();
+        mUrlBar.onTouchEvent(obtainTouchEvent(MotionEvent.ACTION_UP, TOUCH_END_X));
+
+        assertEquals(
+                0,
+                MetaKeyKeyListener.getMetaState(
+                        mUrlBar.getText(), MetaKeyKeyListener.META_SHIFT_ON));
+    }
+
+    @Test
+    public void onTouchEvent_shiftPressedMidDragDoesNotCrash() {
+        setUpFocusedUrlBarWithText();
+
+        mUrlBar.onTouchEvent(obtainTouchEvent(MotionEvent.ACTION_DOWN, TOUCH_START_X));
+        pressShift();
+        mUrlBar.onTouchEvent(obtainTouchEvent(MotionEvent.ACTION_MOVE, TOUCH_END_X));
+        mUrlBar.onTouchEvent(obtainTouchEvent(MotionEvent.ACTION_UP, TOUCH_END_X));
+
+        assertEquals(
+                0,
+                MetaKeyKeyListener.getMetaState(
+                        mUrlBar.getText(), MetaKeyKeyListener.META_SHIFT_ON));
     }
 
     @Test
@@ -1124,6 +1195,38 @@ public class UrlBarUnitTest {
         CharSequence hint = mUrlBar.calculateVisibleHint();
         assertNotNull(hint);
         assertEquals("www.a.com/", hint.toString());
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @EnableFeatures({ChromeFeatureList.ANDROID_BOTTOM_BAR})
+    public void calculateVisibleHint_withLengthAndBoundsEllipsis() {
+        showUnfocusedUrlWithBoundsEllipsis(SUPER_LONG_URL);
+
+        Editable text = mUrlBar.getText();
+        assertEquals(1, text.getSpans(0, text.length(), EllipsisSpan.class).length);
+        int boundsStart = text.getSpanStart(BoundsEllipsisSpan.INSTANCE);
+
+        CharSequence hint = mUrlBar.calculateVisibleHint();
+        assertNotNull(hint);
+        assertEquals(SUPER_LONG_URL.substring(0, boundsStart + 1), hint.toString());
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @EnableFeatures({ChromeFeatureList.ANDROID_BOTTOM_BAR})
+    public void boundsEllipsis_focusRestoresLengthLimit() {
+        showUnfocusedUrlWithBoundsEllipsis(SUPER_LONG_URL);
+
+        mUrlBar.onFocusChanged(
+                /* focused= */ true,
+                /* direction= */ View.FOCUS_DOWN,
+                /* previouslyFocusedRect= */ null);
+
+        Editable text = mUrlBar.getText();
+        EllipsisSpan[] spans = text.getSpans(0, text.length(), EllipsisSpan.class);
+        assertEquals(1, spans.length);
+        assertEquals(EllipsisSpan.INSTANCE, spans[0]);
     }
 
     @Test

@@ -205,6 +205,7 @@
 #include "ui/snapshot/snapshot.h"
 #include "ui/views/accessibility/ax_update_notifier.h"
 #include "ui/views/accessibility/ax_update_observer.h"
+#include "ui/views/bubble/bubble_anchor.h"
 #include "ui/views/bubble/bubble_dialog_delegate_view.h"
 #include "ui/views/bubble/bubble_dialog_model_host.h"
 #include "ui/views/bubble/bubble_frame_view.h"
@@ -276,15 +277,17 @@ void AssertToolbarSyncState(content::WebContents* web_contents,
                             bool expected_initialized_sync,
                             bool expected_snapshot_back_enabled,
                             bool expected_back_enabled) {
-  EXPECT_EQ(expected_initialized_sync,
-            content::EvalJs(web_contents,
-                            "document.querySelector('toolbar-app')?."
-                            "initialBootSnapshot_.initializedSync === true")
-                .ExtractBool());
+  EXPECT_EQ(
+      expected_initialized_sync,
+      content::EvalJs(web_contents,
+                      "document.querySelector('toolbar-app')?."
+                      "initialBootSnapshotForTesting.initializedSync === true")
+          .ExtractBool());
   EXPECT_EQ(expected_snapshot_back_enabled,
-            content::EvalJs(web_contents,
-                            "document.querySelector('toolbar-app')?."
-                            "initialBootSnapshot_.backButtonEnabled === true")
+            content::EvalJs(
+                web_contents,
+                "document.querySelector('toolbar-app')?."
+                "initialBootSnapshotForTesting.backButtonEnabled === true")
                 .ExtractBool());
   EXPECT_EQ(
       expected_back_enabled,
@@ -1403,7 +1406,8 @@ IN_PROC_BROWSER_TEST_F(WebUIToolbarWebViewStabilityTest,
                        ShutdownBrowserBeforeInit) {
   base::SimpleTestTickClock clock;
   WebUIToolbarWebView* toolbar_view = GetWebUIToolbarWebView();
-  toolbar_view->SetTickClockForTesting(&clock);
+  base::ScopedClosureRunner reset_clock =
+      toolbar_view->SetTickClockForTesting(&clock);
 
   auto* web_contents = GetWebContents(toolbar_view);
   content::TestNavigationObserver observer(web_contents);
@@ -2166,7 +2170,8 @@ IN_PROC_BROWSER_TEST_F(WebUIToolbarWebViewStabilityTest,
   base::SimpleTestTickClock clock_;
   WebUIToolbarWebView* toolbar_view = GetWebUIToolbarWebView();
   ASSERT_TRUE(toolbar_view);
-  toolbar_view->SetTickClockForTesting(&clock_);
+  base::ScopedClosureRunner reset_clock =
+      toolbar_view->SetTickClockForTesting(&clock_);
 
   auto* web_contents = GetWebContents(toolbar_view);
   ASSERT_TRUE(web_contents);
@@ -2206,7 +2211,8 @@ IN_PROC_BROWSER_TEST_F(WebUIToolbarWebViewStabilityTest,
   base::SimpleTestTickClock clock_;
   WebUIToolbarWebView* toolbar_view = GetWebUIToolbarWebView();
   ASSERT_TRUE(toolbar_view);
-  toolbar_view->SetTickClockForTesting(&clock_);
+  base::ScopedClosureRunner reset_clock =
+      toolbar_view->SetTickClockForTesting(&clock_);
 
   auto* web_contents = GetWebContents(toolbar_view);
   ASSERT_TRUE(web_contents);
@@ -2800,6 +2806,141 @@ IN_PROC_BROWSER_TEST_F(WebUIToolbarWebViewBrowserTest,
   ASSERT_TRUE(avatar_button);
   EXPECT_FALSE(avatar_button->is_initialized());
   EXPECT_FALSE(avatar_button->IsReadyForIPH());
+}
+
+// Verifies that repeated calls to PostPushToolbarState() coalesce state pushes,
+// but cannot defer a push for more than 100ms.
+IN_PROC_BROWSER_TEST_F(WebUIToolbarWebViewBrowserTest,
+                       StatePushNotDeferredMoreThan100ms) {
+  WebUIToolbarWebView* toolbar = GetWebUIToolbarWebView(browser());
+  ASSERT_TRUE(toolbar);
+
+  auto is_push_pending = [toolbar] {
+    return toolbar->state_push_weak_ptr_factory_.HasWeakPtrs();
+  };
+
+  // Start with no pending push.
+  toolbar->FlushPendingToolbarStateForTesting();
+  ASSERT_FALSE(is_push_pending());
+
+  base::SimpleTestTickClock clock;
+  clock.Advance(base::Seconds(1));
+  base::ScopedClosureRunner reset_clock =
+      toolbar->SetTickClockForTesting(&clock);
+
+  // Calls PostPushToolbarState(), then runs all tasks that were queued before
+  // the call, including any previously posted push. Afterwards,
+  // verifies the posted push is still pending, i.e. it replaced a previously
+  // posted push with a newly posted one (i.e. deferred the prior push), rather
+  // than leaving the previously posted push to run.
+  auto post_push_and_flush_prior_tasks = [&] {
+    base::RunLoop run_loop;
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, run_loop.QuitClosure());
+    toolbar->PostPushToolbarState();
+    // Verify the push is posted rather than performed synchronously.
+    EXPECT_TRUE(is_push_pending());
+    run_loop.Run();
+  };
+
+  // Changes the queued state, so that a subsequent push of it can be detected
+  // by waiting for the WebUI to receive it. Returns the new value of
+  // `layout_constants_version`.
+  auto change_queued_state = [toolbar] {
+    return ++toolbar->last_queued_state_.layout_constants_version;
+  };
+
+  // Records the `layout_constants_version` of every state pushed to the WebUI,
+  // in the order received. Pushes are delivered in order over a single pipe, so
+  // once the WebUI has received a push, it has received every earlier push.
+  ASSERT_TRUE(content::ExecJs(GetWebUIWebContents(), R"(
+      window.pushedLayoutConstantsVersions = [];
+      document.querySelector('toolbar-app').browserProxy_.callbackRouter
+          .onToolbarStateChanged.addListener((icons, state) => {
+            window.pushedLayoutConstantsVersions.push(
+                state.layoutConstantsVersion);
+          });)"));
+  // Waits for the WebUI to receive a pushed state with the given
+  // `layout_constants_version`.
+  auto wait_for_pushed_state = [&](int32_t layout_constants_version) {
+    return base::test::RunUntil([&] {
+      return content::EvalJs(
+                 GetWebUIWebContents(),
+                 content::JsReplace(
+                     "window.pushedLayoutConstantsVersions.includes($1)",
+                     layout_constants_version))
+          .ExtractBool();
+    });
+  };
+  // Returns the `layout_constants_version`s of the states pushed to the WebUI
+  // with a `layout_constants_version` of at least `first_version`, in the order
+  // received.
+  auto get_pushed_versions_since = [&](int32_t first_version) {
+    return content::EvalJs(
+               GetWebUIWebContents(),
+               content::JsReplace(
+                   "window.pushedLayoutConstantsVersions.filter(v => v >= $1)",
+                   first_version))
+        .ExtractList()
+        .Clone();
+  };
+
+  // The first call after an idle period posts a push rather than pushing
+  // immediately.
+  int32_t first_version = change_queued_state();
+  toolbar->PostPushToolbarState();
+  EXPECT_TRUE(is_push_pending());
+
+  // Calls within 100ms of the push first being deferred keep deferring it: the
+  // previously posted push doesn't run, and a push remains pending. Each call
+  // follows a state change, so that any state actually pushed during the
+  // deferral can be detected below.
+  change_queued_state();
+  post_push_and_flush_prior_tasks();
+  EXPECT_TRUE(is_push_pending());
+  clock.Advance(base::Milliseconds(50));
+  change_queued_state();
+  post_push_and_flush_prior_tasks();
+  EXPECT_TRUE(is_push_pending());
+  clock.Advance(base::Milliseconds(49));
+  change_queued_state();
+  post_push_and_flush_prior_tasks();
+  EXPECT_TRUE(is_push_pending());
+
+  // Once the push has been deferred for 100ms, later calls no longer defer it,
+  // so the previously posted push runs, and the WebUI receives the state.
+  clock.Advance(base::Milliseconds(1));
+  int32_t layout_constants_version = change_queued_state();
+  post_push_and_flush_prior_tasks();
+  EXPECT_FALSE(is_push_pending());
+  EXPECT_TRUE(wait_for_pushed_state(layout_constants_version));
+  // None of the states queued during the deferral were pushed; only the latest
+  // state was pushed, once.
+  EXPECT_EQ(base::ListValue().Append(layout_constants_version),
+            get_pushed_versions_since(first_version));
+
+  // A subsequent call starts a new deferral window.
+  first_version = change_queued_state();
+  toolbar->PostPushToolbarState();
+  EXPECT_TRUE(is_push_pending());
+  clock.Advance(base::Milliseconds(99));
+  change_queued_state();
+  post_push_and_flush_prior_tasks();
+  EXPECT_TRUE(is_push_pending());
+  clock.Advance(base::Milliseconds(1));
+  layout_constants_version = change_queued_state();
+  post_push_and_flush_prior_tasks();
+  EXPECT_FALSE(is_push_pending());
+  EXPECT_TRUE(wait_for_pushed_state(layout_constants_version));
+  EXPECT_EQ(base::ListValue().Append(layout_constants_version),
+            get_pushed_versions_since(first_version));
+
+  // A deferred push is delivered asynchronously.
+  layout_constants_version = change_queued_state();
+  toolbar->PostPushToolbarState();
+  EXPECT_TRUE(is_push_pending());
+  EXPECT_TRUE(base::test::RunUntil([&] { return !is_push_pending(); }));
+  EXPECT_TRUE(wait_for_pushed_state(layout_constants_version));
 }
 
 class WebUIAvatarButtonBrowserTest : public WebUIToolbarWebViewBrowserTest {
@@ -5968,10 +6109,10 @@ INSTANTIATE_TEST_SUITE_P(
 // By registering `SyncOnlyWebUIToolbarControllerFactory`, all tests within this
 // fixture operate under strict asynchronous Mojo quarantine where
 // `ToolbarUIService` is severed via `BindInterface()`. This ensures that
-// verified initial boot snapshots inside `initialBootSnapshot_` and live DOM
-// properties originated strictly via synchronous startup transport across
-// `loadTimeData` or `SetWebUIProperty` without requiring asynchronous message
-// loop recovery.
+// verified initial boot snapshots inside `initialBootSnapshotForTesting` and
+// live DOM properties originated strictly via synchronous startup transport
+// across `loadTimeData` or `SetWebUIProperty` without requiring asynchronous
+// message loop recovery.
 class WebUIToolbarSynchronousStartupBrowserTest
     : public WebUIToolbarWebViewBrowserTest {
  public:
@@ -7666,6 +7807,207 @@ IN_PROC_BROWSER_TEST_F(WebUIToolbarFullyEnabledBrowserTest,
   spacer_width += 2;
   ASSERT_EQ(SetSpacerWidth(spacer_width, target_browser), true);
   EXPECT_TRUE(base::test::RunUntil([&]() { return get_avatar_width() == 0; }));
+}
+
+IN_PROC_BROWSER_TEST_F(WebUIToolbarFullyEnabledBrowserTest,
+                       AvatarRunWhenVisible) {
+#if BUILDFLAG(IS_CHROMEOS)
+  BrowserWindowInterface* target_browser =
+      CreateIncognitoBrowser(browser()->GetProfile());
+#else
+  BrowserWindowInterface* target_browser = browser();
+#endif
+  InstallErrorListener();
+
+  ui::TrackedElement* initial_element = WaitForTrackedElementVisible(
+      kToolbarAvatarButtonElementId, target_browser);
+  ASSERT_TRUE(initial_element);
+
+  AvatarToolbarButtonInterface* avatar =
+      GetWebUIToolbar(target_browser)->GetAvatarToolbarButtonInterface();
+  ASSERT_TRUE(avatar);
+
+  // When already visible, RunWhenVisible invokes its callback synchronously
+  // with the TrackedElement anchor, and `keep_visible` prevents overflow.
+  bool visible_called = false;
+  base::ScopedClosureRunner visible_keep_token;
+  avatar->RunWhenVisible(base::BindLambdaForTesting(
+      [&](views::BubbleAnchor anchor, base::ScopedClosureRunner keep_visible) {
+        visible_called = true;
+        EXPECT_EQ(anchor.GetIfElement(), initial_element);
+        EXPECT_FALSE(anchor.GetAnchorRect().IsEmpty());
+        EXPECT_EQ(anchor.GetAnchorRect(), initial_element->GetScreenBounds());
+        visible_keep_token = std::move(keep_visible);
+      }));
+
+  EXPECT_TRUE(visible_called);
+  EXPECT_TRUE(visible_keep_token);
+
+  // Force toolbar overflow while `visible_keep_token` is held; forward button
+  // overflows while avatar stays visible.
+  const int spacer_width = target_browser->GetWindow()->GetBounds().width();
+  ASSERT_EQ(SetSpacerWidth(spacer_width, target_browser), true);
+  ASSERT_TRUE(WaitForTrackedElements(
+      /*visible=*/{kToolbarOverflowButtonElementId,
+                   kToolbarAvatarButtonElementId},
+      /*hidden=*/{kToolbarForwardButtonElementId}, target_browser));
+
+  // Releasing `visible_keep_token` allows the avatar button to overflow.
+  visible_keep_token.RunAndReset();
+  ASSERT_TRUE(WaitForTrackedElements(
+      /*visible=*/{kToolbarOverflowButtonElementId},
+      /*hidden=*/
+      {kToolbarForwardButtonElementId, kToolbarAvatarButtonElementId},
+      target_browser));
+
+  // When overflowed, overlapping RunWhenVisible calls pop out the avatar
+  // button asynchronously and keep it visible until the last token is released.
+  bool overflow_called_1 = false;
+  base::ScopedClosureRunner overflow_keep_token_1;
+  avatar->RunWhenVisible(base::BindLambdaForTesting(
+      [&](views::BubbleAnchor anchor, base::ScopedClosureRunner keep_visible) {
+        overflow_called_1 = true;
+        ui::TrackedElement* popped_out_element =
+            GetTrackedElement(kToolbarAvatarButtonElementId, target_browser);
+        EXPECT_TRUE(popped_out_element);
+        EXPECT_EQ(anchor.GetIfElement(), popped_out_element);
+        EXPECT_FALSE(anchor.GetAnchorRect().IsEmpty());
+        EXPECT_EQ(anchor.GetAnchorRect(),
+                  popped_out_element->GetScreenBounds());
+        overflow_keep_token_1 = std::move(keep_visible);
+      }));
+
+  bool overflow_called_2 = false;
+  base::ScopedClosureRunner overflow_keep_token_2;
+  avatar->RunWhenVisible(base::BindLambdaForTesting(
+      [&](views::BubbleAnchor anchor, base::ScopedClosureRunner keep_visible) {
+        overflow_called_2 = true;
+        ui::TrackedElement* popped_out_element =
+            GetTrackedElement(kToolbarAvatarButtonElementId, target_browser);
+        EXPECT_TRUE(popped_out_element);
+        EXPECT_EQ(anchor.GetIfElement(), popped_out_element);
+        EXPECT_FALSE(anchor.GetAnchorRect().IsEmpty());
+        EXPECT_EQ(anchor.GetAnchorRect(),
+                  popped_out_element->GetScreenBounds());
+        overflow_keep_token_2 = std::move(keep_visible);
+      }));
+
+  EXPECT_FALSE(overflow_called_1);
+  EXPECT_FALSE(overflow_called_2);
+
+  ASSERT_TRUE(base::test::RunUntil(
+      [&]() { return overflow_called_1 && overflow_called_2; }));
+
+  EXPECT_TRUE(overflow_keep_token_1);
+  EXPECT_TRUE(overflow_keep_token_2);
+
+  // Releasing the first token keeps the avatar button visible while the second
+  // token is still alive.
+  overflow_keep_token_1.RunAndReset();
+  ASSERT_TRUE(FlushWebUIToolbarPipes(target_browser));
+  EXPECT_EQ(content::EvalJs(GetWebUIToolbar(target_browser)
+                                ->GetWebViewForTesting()
+                                ->GetWebContents(),
+                            R"((async () => {
+                        const app = document.querySelector('toolbar-app');
+                        await app?.updateComplete;
+                        await new Promise(r => requestAnimationFrame(
+                            () => requestAnimationFrame(r)));
+                        return Boolean(app?.$?.['avatar']?.checkVisibility());
+                      })())"),
+            true);
+  EXPECT_TRUE(WaitForTrackedElements(
+      /*visible=*/{kToolbarOverflowButtonElementId,
+                   kToolbarAvatarButtonElementId},
+      /*hidden=*/{kToolbarForwardButtonElementId}, target_browser));
+
+  // Releasing the second token allows the avatar button to overflow again.
+  overflow_keep_token_2.RunAndReset();
+  ASSERT_TRUE(WaitForTrackedElements(
+      /*visible=*/{kToolbarOverflowButtonElementId},
+      /*hidden=*/
+      {kToolbarForwardButtonElementId, kToolbarAvatarButtonElementId},
+      target_browser));
+
+  // When `!CanShowForProfile` is true (e.g. DevTools OTR profile),
+  // RunWhenVisible synchronously returns the fallback ToolbarView anchor and an
+  // empty `keep_visible`.
+  Profile* devtools_profile = browser()->GetProfile()->GetOffTheRecordProfile(
+      Profile::OTRProfileID::CreateUniqueForDevTools(),
+      /*create_if_needed=*/true);
+  ASSERT_FALSE(
+      AvatarToolbarButtonInterface::CanShowForProfile(devtools_profile));
+  BrowserWindowInterface* devtools_browser = CreateBrowser(devtools_profile);
+  AvatarToolbarButtonInterface* devtools_avatar =
+      GetWebUIToolbar(devtools_browser)->GetAvatarToolbarButtonInterface();
+  ASSERT_TRUE(devtools_avatar);
+
+  bool fallback_called = false;
+  devtools_avatar->RunWhenVisible(base::BindLambdaForTesting(
+      [&](views::BubbleAnchor anchor, base::ScopedClosureRunner keep_visible) {
+        fallback_called = true;
+        ASSERT_EQ(
+            anchor.GetIfView(),
+            BrowserView::GetBrowserViewForBrowser(devtools_browser)->toolbar());
+        EXPECT_TRUE(anchor.GetIfView()->GetVisible());
+        EXPECT_FALSE(anchor.GetAnchorRect().IsEmpty());
+        EXPECT_FALSE(keep_visible);
+      }));
+  EXPECT_TRUE(fallback_called);
+  CloseBrowserSynchronously(devtools_browser);
+
+  // Destroying the browser while RunWhenVisible is waiting on an overflowed
+  // avatar button does not invoke the pending callback.
+  BrowserWindowInterface* temp_browser =
+      CreateIncognitoBrowser(browser()->GetProfile());
+  ASSERT_TRUE(WaitForTrackedElementVisible(kToolbarAvatarButtonElementId,
+                                           temp_browser));
+  ASSERT_EQ(SetSpacerWidth(temp_browser->GetWindow()->GetBounds().width(),
+                           temp_browser),
+            true);
+  ASSERT_TRUE(
+      WaitForTrackedElementHidden(kToolbarAvatarButtonElementId, temp_browser));
+
+  bool destroyed_called = false;
+  GetWebUIToolbar(temp_browser)
+      ->GetAvatarToolbarButtonInterface()
+      ->RunWhenVisible(base::BindLambdaForTesting(
+          [&](views::BubbleAnchor /*anchor*/,
+              base::ScopedClosureRunner /*keep_visible*/) {
+            destroyed_called = true;
+          }));
+  EXPECT_FALSE(destroyed_called);
+  CloseBrowserSynchronously(temp_browser);
+  EXPECT_FALSE(destroyed_called);
+
+  AssertNoJsErrors();
+}
+
+IN_PROC_BROWSER_TEST_F(WebUIToolbarFullyEnabledBrowserTest,
+                       AvatarRunWhenVisibleDuringInitialLoad) {
+  InstallErrorListener();
+
+  BrowserWindowInterface* new_browser =
+      CreateIncognitoBrowser(browser()->GetProfile());
+  AvatarToolbarButtonInterface* avatar =
+      GetWebUIToolbar(new_browser)->GetAvatarToolbarButtonInterface();
+  ASSERT_TRUE(avatar);
+
+  base::test::TestFuture<views::BubbleAnchor, base::ScopedClosureRunner> future;
+  avatar->RunWhenVisible(future.GetCallback());
+  ASSERT_TRUE(future.Wait());
+  auto [resolved_anchor, keep_visible] = future.Take();
+
+  ui::TrackedElement* element =
+      GetTrackedElement(kToolbarAvatarButtonElementId, new_browser);
+  ASSERT_TRUE(element);
+  EXPECT_EQ(resolved_anchor.GetIfElement(), element);
+  EXPECT_FALSE(resolved_anchor.GetAnchorRect().IsEmpty());
+  EXPECT_EQ(resolved_anchor.GetAnchorRect(), element->GetScreenBounds());
+  EXPECT_TRUE(keep_visible);
+  resolved_anchor = views::BubbleAnchor();
+
+  AssertNoJsErrors();
 }
 
 // Tests that extensions are hidden when there's not enough room for them, and

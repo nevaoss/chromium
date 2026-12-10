@@ -613,11 +613,6 @@ void DefaultProvider::RecordHistogramMetrics() {
           prefs_->GetInteger(GetPrefName(ContentSettingsType::IDLE_DETECTION))),
       CONTENT_SETTING_NUM_SETTINGS);
   base::UmaHistogramEnumeration(
-      "ContentSettings.RegularProfile.DefaultStorageAccessSetting",
-      IntToContentSetting(
-          prefs_->GetInteger(GetPrefName(ContentSettingsType::STORAGE_ACCESS))),
-      CONTENT_SETTING_NUM_SETTINGS);
-  base::UmaHistogramEnumeration(
       "ContentSettings.RegularProfile.DefaultAutoVerifySetting",
       IntToContentSetting(
           prefs_->GetInteger(GetPrefName(ContentSettingsType::ANTI_ABUSE))),
@@ -632,15 +627,6 @@ void DefaultProvider::RecordHistogramMetrics() {
       IntToContentSetting(
           prefs_->GetInteger(GetPrefName(ContentSettingsType::SENSORS))),
       CONTENT_SETTING_NUM_SETTINGS);
-#endif
-
-#if BUILDFLAG(IS_ANDROID)
-  base::UmaHistogramEnumeration(
-      "ContentSettings.RegularProfile.DefaultAutoDarkWebContentSetting",
-      IntToContentSetting(prefs_->GetInteger(
-          GetPrefName(ContentSettingsType::AUTO_DARK_WEB_CONTENT))),
-      CONTENT_SETTING_NUM_SETTINGS);
-
 #endif
 
 #if BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_IOS)

@@ -43,6 +43,7 @@ struct TabInfo;
 }  // namespace contextual_search
 
 namespace content {
+class Page;
 class RenderFrameHost;
 }  // namespace content
 
@@ -281,6 +282,7 @@ class ContextualTasksWebContentsUserData
     return failed_context_uploads_;
   }
   bool submit_pending() const { return pending_submit_.has_value(); }
+  std::optional<base::UnguessableToken> pending_submit_overlay_token() const;
   bool has_unsubmitted_query() const { return has_unsubmitted_query_; }
   void set_has_unsubmitted_query(bool has_unsubmitted_query) {
     has_unsubmitted_query_ = has_unsubmitted_query;
@@ -409,7 +411,27 @@ class ContextualTasksWebContentsUserData
       contextual_search::ContextualSearchSessionHandle* session_handle,
       const std::optional<base::UnguessableToken>& overlay_token);
   std::vector<lens::AddedContext> GetLensAddedContexts(
-      std::optional<base::UnguessableToken>& overlay_token);
+      std::optional<base::UnguessableToken>& overlay_token,
+      std::string_view query_text);
+  // Returns true if the tab identified by `tab_id` / `tab_url` / `tab_title`
+  // has been explicitly deselected (or had its auto-suggested chip dismissed
+  // without being re-attached) for the upcoming submission.
+  bool IsTabDeselectedForSubmission(
+      const contextual_search::ContextualSearchSessionHandle& session_handle,
+      SessionID tab_id,
+      const GURL& tab_url,
+      std::string_view tab_title);
+#if !BUILDFLAG(IS_ANDROID)
+  tabs::TabInterface* GetActiveBrowserTab();
+  void SyncVisualSelectionCacheWithModel();
+  void CacheVisualSelectionState();
+  void InvalidateVisualSelectionState();
+  void ClearVisualSelectionState();
+  bool IsVisualSelectionInvalidated();
+  std::optional<contextual_search::FileInfo> FindLensFileInfo(
+      contextual_search::ContextualSearchSessionHandle& session_handle,
+      std::optional<base::UnguessableToken> candidate_token) const;
+#endif
   void DispatchSerializedSearchMessage(
       const std::vector<uint8_t>& message_bytes);
   PageSearchState& GetPrimaryPageSearchState();
@@ -452,6 +474,18 @@ class ContextualTasksWebContentsUserData
   base::CallbackListSubscription tab_context_subscription_;
   base::WeakPtr<contextual_search::ContextualSearchContextController>
       observed_controller_;
+
+#if !BUILDFLAG(IS_ANDROID)
+  uint64_t cached_lens_crop_sequence_ = 0;
+  std::optional<base::UnguessableToken> visual_selection_overlay_token_;
+  std::optional<contextual_search::FileInfo> visual_selection_file_info_;
+  std::optional<SessionID> visual_selection_tab_session_id_;
+  std::optional<GURL> visual_selection_tab_url_;
+  std::optional<std::string> visual_selection_tab_title_;
+  base::WeakPtr<content::Page> visual_selection_source_page_;
+  bool has_visual_selection_source_page_ = false;
+  bool visual_selection_invalidated_ = false;
+#endif
 
   // A pending task associated with this web contents.
   std::optional<base::Uuid> pending_task_id_;

@@ -295,6 +295,9 @@ chromium-metrics-reviews@google.com.
 </variants>
 
 <variants name="Autofill.PaymentsRequestType">
+  <variant name="GetDetailsForUpdateCardRequest"
+      summary="credit card update preflight"/>
+  <variant name="UpdateCardRequest" summary="credit card update"/>
   <variant name="UpdateVirtualCardEnrollment_Enroll" summary="VCN enrollment"/>
   <variant name="UploadCardRequest" summary="credit card upload"/>
 </variants>
@@ -1651,7 +1654,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 <histogram
     name="Autofill.AddressSuggestionOnTypingAcceptance.{ClassificationTypes}"
     enum="BooleanAutofillAddressSuggestionOnTypingAcceptance"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>brunobraga@google.com</owner>
   <owner>chrome-autofill-alerts@google.com</owner>
   <summary>
@@ -1684,7 +1687,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 
 <histogram
     name="Autofill.AddressSuggestionOnTypingFieldTypeAddedToStrikeDatabase"
-    enum="AutofillFieldType" expires_after="2027-03-07">
+    enum="AutofillFieldType" expires_after="2027-05-09">
   <owner>brunobraga@google.com</owner>
   <owner>chrome-autofill-alerts@google.com</owner>
   <summary>
@@ -2034,7 +2037,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 
 <histogram
     name="Autofill.Ai.KeyMetrics.FillingAcceptance{EntityGranularity}{EntityRecordType}{SuggestionMix}{Profile}"
-    enum="Boolean" expires_after="2027-02-14">
+    enum="Boolean" expires_after="2027-05-09">
   <owner>taminob@google.com</owner>
   <owner>chrome-autofill-alerts@google.com</owner>
   <summary>
@@ -2261,7 +2264,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 </histogram>
 
 <histogram name="Autofill.Ai.OptIn.Change" enum="AutofillAiOptInStatus"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>jkeitel@google.com</owner>
   <owner>chrome-autofill-alerts@google.com</owner>
   <summary>
@@ -2294,7 +2297,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 <histogram
     name="Autofill.Ai.PersonalContext.Cache.ReadinessOnFirstInteraction{EntityType}"
     enum="AutofillAiPersonalContextCacheReadinessOnFirstInteraction"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>vidhanj@google.com</owner>
   <owner>vizcay@google.com</owner>
   <owner>chrome-autofill-alerts@google.com</owner>
@@ -2331,7 +2334,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 </histogram>
 
 <histogram name="Autofill.Ai.PersonalContext.NonEligibilityReason"
-    enum="PersonalContextNonEligibilityReason" expires_after="2027-03-09">
+    enum="PersonalContextNonEligibilityReason" expires_after="2027-05-09">
   <owner>picarella@google.com</owner>
   <owner>chrome-autofill-alerts@google.com</owner>
   <summary>
@@ -2428,7 +2431,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 </histogram>
 
 <histogram name="Autofill.Ai.PersonalContext.RequestLatency.{RequestType}"
-    units="ms" expires_after="2027-03-07">
+    units="ms" expires_after="2027-05-09">
   <owner>vidhanj@google.com</owner>
   <owner>vizcay@google.com</owner>
   <owner>chrome-autofill-alerts@google.com</owner>
@@ -2448,7 +2451,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 </histogram>
 
 <histogram name="Autofill.Ai.PrivateInferenceNoticeInteractions"
-    enum="PopupNoticeInteractions" expires_after="2027-03-09">
+    enum="PopupNoticeInteractions" expires_after="2027-05-09">
   <owner>brunobraga@google.com</owner>
   <owner>chrome-autofill-alerts@google.com</owner>
   <summary>
@@ -2650,7 +2653,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 
 <histogram
     name="Autofill.Ai.TimingInterval.LoadedServerPredictionsToFirstInteraction"
-    units="ms" expires_after="2027-03-07">
+    units="ms" expires_after="2027-05-09">
   <owner>vizcay@google.com</owner>
   <owner>chrome-autofill-alerts@google.com</owner>
   <summary>
@@ -2662,7 +2665,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 
 <histogram
     name="Autofill.Ai.TimingInterval.LoadedServerPredictionsToSuggestionsShown"
-    units="ms" expires_after="2027-03-07">
+    units="ms" expires_after="2027-05-09">
   <owner>vizcay@google.com</owner>
   <owner>chrome-autofill-alerts@google.com</owner>
   <summary>
@@ -2947,23 +2950,6 @@ Called by update_autofill_enums.py. This is a manual comment.-->
   </summary>
 </histogram>
 
-<histogram name="Autofill.AtMemory.IOS.FailedToOpenReason"
-    enum="AtMemoryFailedToOpenReason" expires_after="2027-04-01">
-  <owner>leozhao@google.com</owner>
-  <owner>novakovica@google.com</owner>
-  <owner>tmartino@chromium.org</owner>
-  <owner>bling-transactions@google.com</owner>
-  <owner>chrome-autofill-alerts@google.com</owner>
-  <summary>
-    Records why the AtMemory flow could not be opened when the user taps the
-    AtMemory button in the keyboard accessory bar. &quot;Opened&quot; means all
-    prerequisites (focused field, active WebState, AutofillClient,
-    AtMemoryManager and AutofillManager) were met and the coordinator was
-    started; any other value identifies the missing prerequisite. Recorded on
-    every attempt to open the AtMemory UI. iOS only.
-  </summary>
-</histogram>
-
 <histogram name="Autofill.AtMemory.Latency.DismissedBeforeResults" units="ms"
     expires_after="2027-09-01">
   <owner>ireneuszszulc@google.com</owner>
@@ -3044,7 +3030,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 </histogram>
 
 <histogram name="Autofill.AtMemory.PersonalContext.NonEligibilityReason"
-    enum="PersonalContextNonEligibilityReason" expires_after="2027-03-09">
+    enum="PersonalContextNonEligibilityReason" expires_after="2027-05-09">
   <owner>picarella@google.com</owner>
   <owner>chrome-autofill-alerts@google.com</owner>
   <summary>
@@ -3112,7 +3098,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 </histogram>
 
 <histogram name="Autofill.AtMemory.SearchBarDisplayed"
-    enum="AutofillAtMemoryTriggerSource" expires_after="2027-03-09">
+    enum="AutofillAtMemoryTriggerSource" expires_after="2027-05-09">
   <owner>rahimis@google.com</owner>
   <owner>chrome-autofill-alerts@google.com</owner>
   <summary>
@@ -3145,7 +3131,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 </histogram>
 
 <histogram name="Autofill.AtMemory.SuggestionAcceptedInSession" enum="Boolean"
-    expires_after="2027-03-09">
+    expires_after="2027-05-09">
   <owner>rahimis@google.com</owner>
   <owner>chrome-autofill-alerts@google.com</owner>
   <summary>
@@ -4115,7 +4101,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 </histogram>
 
 <histogram name="Autofill.ConditionalPasskeysFlow.PasskeysState"
-    enum="WebAuthnCredManDelegateState" expires_after="2027-03-07">
+    enum="WebAuthnCredManDelegateState" expires_after="2027-05-09">
   <owner>friedrichh@chromium.org</owner>
   <owner>izuzic@google.com</owner>
   <owner>chrome-autofill-alerts@google.com</owner>
@@ -4217,7 +4203,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 
 <histogram
     name="Autofill.CreditCard.Seamless{AutofillSeamlessnessFillability}.{AutofillSeamlessnessMeasurementTime}{AutofillSeamlessnessVisibility}.Bitmask"
-    enum="AutofillCreditCardSeamlessnessBitmask" expires_after="2027-03-07">
+    enum="AutofillCreditCardSeamlessnessBitmask" expires_after="2027-05-09">
   <owner>schwering@google.com</owner>
   <owner>chrome-autofill-alerts@google.com</owner>
   <summary>
@@ -5557,6 +5543,23 @@ Called by update_autofill_enums.py. This is a manual comment.-->
   </summary>
 </histogram>
 
+<histogram name="Autofill.FormEvents.OneTimePassword" enum="AutofillFormEvent"
+    expires_after="2027-11-08">
+  <owner>trangm@google.com</owner>
+  <owner>src/components/one_time_tokens/OWNERS</owner>
+  <summary>
+    Autofill form events for forms with a one-time password field. These are
+    recorded when such a form is parsed, when the user interacts with it or
+    Chrome proactively shows a one-time password suggestion on it, when a
+    one-time password suggestion is shown or filled, and when the form is
+    submitted after such an interaction. Events with the &quot;once&quot; suffix
+    are recorded at most once per page load.
+
+    There are no server-side one-time password suggestions, so fills and
+    submissions after a fill are recorded in the local suggestion buckets.
+  </summary>
+</histogram>
+
 <histogram name="Autofill.FormEvents.PromoCode"
     enum="AutofillPromoCodeFormEvent" expires_after="2027-04-30">
   <owner>vinnypersky@google.com</owner>
@@ -5641,7 +5644,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 </histogram>
 
 <histogram name="Autofill.FormFillingComplexScore{AutofillFormType}"
-    units="complex filling score" expires_after="2027-03-07">
+    units="complex filling score" expires_after="2027-05-09">
   <owner>koerber@google.com</owner>
   <owner>chrome-autofill-alerts@google.com</owner>
   <summary>
@@ -5774,6 +5777,20 @@ Called by update_autofill_enums.py. This is a manual comment.-->
   </summary>
 </histogram>
 
+<histogram
+    name="Autofill.Funnel.FillAfterSuggestion.OneTimePassword.GmailEligibleClients"
+    enum="BooleanAutofillFillAfterSuggestion" expires_after="2027-11-08">
+  <owner>trangm@google.com</owner>
+  <owner>src/components/one_time_tokens/OWNERS</owner>
+  <summary>
+    Like Autofill.Funnel.FillAfterSuggestion.OneTimePassword, but recorded only
+    for users who are eligible for Gmail OTPs: Gmail OTP suggestions are
+    enabled, the user opted into them, and the user is signed in with a Gmail
+    account. Not recorded in Incognito. Eligibility does not guarantee that the
+    user gets Gmail OTPs, e.g. their Gmail settings may still block them.
+  </summary>
+</histogram>
+
 <histogram name="Autofill.Funnel.FillAfterSuggestion.{FormType}"
     enum="BooleanAutofillFillAfterSuggestion" expires_after="2027-12-12">
   <owner>battre@chromium.org</owner>
@@ -5793,6 +5810,22 @@ Called by update_autofill_enums.py. This is a manual comment.-->
     is not recorded.
   </summary>
   <token key="FormType" variants="AutofillFormType.Fillable"/>
+</histogram>
+
+<histogram
+    name="Autofill.Funnel.InteractionAfterParsedAsType.OneTimePassword.GmailEligibleClients"
+    enum="BooleanAutofillInteractionAfterParsedAsType"
+    expires_after="2027-11-08">
+  <owner>trangm@google.com</owner>
+  <owner>src/components/one_time_tokens/OWNERS</owner>
+  <summary>
+    Like Autofill.Funnel.InteractionAfterParsedAsType.OneTimePassword, but
+    recorded only for users who are eligible for Gmail OTPs: Gmail OTP
+    suggestions are enabled, the user opted into them, and the user is signed in
+    with a Gmail account. Not recorded in Incognito. Eligibility does not
+    guarantee that the user gets Gmail OTPs, e.g. their Gmail settings may still
+    block them.
+  </summary>
 </histogram>
 
 <histogram name="Autofill.Funnel.InteractionAfterParsedAsType.{FormType}"
@@ -5855,6 +5888,20 @@ Called by update_autofill_enums.py. This is a manual comment.-->
   <token key="FormType" variants="AutofillFormType.Fillable"/>
 </histogram>
 
+<histogram
+    name="Autofill.Funnel.SubmissionAfterFill.OneTimePassword.GmailEligibleClients"
+    enum="BooleanAutofillSubmissionAfterFill" expires_after="2027-11-08">
+  <owner>trangm@google.com</owner>
+  <owner>src/components/one_time_tokens/OWNERS</owner>
+  <summary>
+    Like Autofill.Funnel.SubmissionAfterFill.OneTimePassword, but recorded only
+    for users who are eligible for Gmail OTPs: Gmail OTP suggestions are
+    enabled, the user opted into them, and the user is signed in with a Gmail
+    account. Not recorded in Incognito. Eligibility does not guarantee that the
+    user gets Gmail OTPs, e.g. their Gmail settings may still block them.
+  </summary>
+</histogram>
+
 <histogram name="Autofill.Funnel.SubmissionAfterFill.{FormType}"
     enum="BooleanAutofillSubmissionAfterFill" expires_after="2027-12-12">
   <owner>battre@chromium.org</owner>
@@ -5866,6 +5913,21 @@ Called by update_autofill_enums.py. This is a manual comment.-->
     forms that the user filled via Autofill. {FormType}
   </summary>
   <token key="FormType" variants="AutofillFormType.Fillable"/>
+</histogram>
+
+<histogram
+    name="Autofill.Funnel.SuggestionAfterInteraction.OneTimePassword.GmailEligibleClients"
+    enum="BooleanAutofillSuggestionAfterInteraction" expires_after="2027-11-08">
+  <owner>trangm@google.com</owner>
+  <owner>src/components/one_time_tokens/OWNERS</owner>
+  <summary>
+    Like Autofill.Funnel.SuggestionAfterInteraction.OneTimePassword, but
+    recorded only for users who are eligible for Gmail OTPs: Gmail OTP
+    suggestions are enabled, the user opted into them, and the user is signed in
+    with a Gmail account. Not recorded in Incognito. Eligibility does not
+    guarantee that the user gets Gmail OTPs, e.g. their Gmail settings may still
+    block them.
+  </summary>
 </histogram>
 
 <histogram name="Autofill.Funnel.SuggestionAfterInteraction.{FormType}"
@@ -6382,6 +6444,23 @@ Called by update_autofill_enums.py. This is a manual comment.-->
   </summary>
 </histogram>
 
+<histogram
+    name="Autofill.KeyMetrics.FillingAcceptance.OneTimePassword.GmailEligibleClients{Profile}"
+    enum="BooleanAutofillFillingAcceptance" expires_after="2027-11-08">
+  <owner>trangm@google.com</owner>
+  <owner>src/components/one_time_tokens/OWNERS</owner>
+  <summary>
+    Like Autofill.KeyMetrics.FillingAcceptance.OneTimePassword, but recorded
+    only for users who are eligible for Gmail OTPs: Gmail OTP suggestions are
+    enabled, the user opted into them, and the user is signed in with a Gmail
+    account. Not recorded in Incognito. Eligibility does not guarantee that the
+    user gets Gmail OTPs, e.g. their Gmail settings may still block them.
+
+    {Profile}
+  </summary>
+  <token key="Profile" variants="ProfileIndex"/>
+</histogram>
+
 <histogram name="Autofill.KeyMetrics.FillingAcceptance.{FormType}{Profile}"
     enum="BooleanAutofillFillingAcceptance" expires_after="2027-12-12">
   <owner>battre@chromium.org</owner>
@@ -6395,6 +6474,23 @@ Called by update_autofill_enums.py. This is a manual comment.-->
     {Profile}
   </summary>
   <token key="FormType" variants="AutofillFormType.Fillable"/>
+  <token key="Profile" variants="ProfileIndex"/>
+</histogram>
+
+<histogram
+    name="Autofill.KeyMetrics.FillingAssistance.OneTimePassword.GmailEligibleClients{Profile}"
+    enum="BooleanAutofillFillingAssistance" expires_after="2027-11-08">
+  <owner>trangm@google.com</owner>
+  <owner>src/components/one_time_tokens/OWNERS</owner>
+  <summary>
+    Like Autofill.KeyMetrics.FillingAssistance.OneTimePassword, but recorded
+    only for users who are eligible for Gmail OTPs: Gmail OTP suggestions are
+    enabled, the user opted into them, and the user is signed in with a Gmail
+    account. Not recorded in Incognito. Eligibility does not guarantee that the
+    user gets Gmail OTPs, e.g. their Gmail settings may still block them.
+
+    {Profile}
+  </summary>
   <token key="Profile" variants="ProfileIndex"/>
 </histogram>
 
@@ -6414,6 +6510,23 @@ Called by update_autofill_enums.py. This is a manual comment.-->
     {Profile}
   </summary>
   <token key="FormType" variants="AutofillFormType.Fillable"/>
+  <token key="Profile" variants="ProfileIndex"/>
+</histogram>
+
+<histogram
+    name="Autofill.KeyMetrics.FillingCorrectness.OneTimePassword.GmailEligibleClients{Profile}"
+    enum="BooleanAutofillFillingCorrectness" expires_after="2027-11-08">
+  <owner>trangm@google.com</owner>
+  <owner>src/components/one_time_tokens/OWNERS</owner>
+  <summary>
+    Like Autofill.KeyMetrics.FillingCorrectness.OneTimePassword, but recorded
+    only for users who are eligible for Gmail OTPs: Gmail OTP suggestions are
+    enabled, the user opted into them, and the user is signed in with a Gmail
+    account. Not recorded in Incognito. Eligibility does not guarantee that the
+    user gets Gmail OTPs, e.g. their Gmail settings may still block them.
+
+    {Profile}
+  </summary>
   <token key="Profile" variants="ProfileIndex"/>
 </histogram>
 
@@ -6449,6 +6562,23 @@ Called by update_autofill_enums.py. This is a manual comment.-->
   </token>
 </histogram>
 
+<histogram
+    name="Autofill.KeyMetrics.FillingReadiness.OneTimePassword.GmailEligibleClients{Profile}"
+    enum="BooleanAutofillFillingReadiness" expires_after="2027-11-08">
+  <owner>trangm@google.com</owner>
+  <owner>src/components/one_time_tokens/OWNERS</owner>
+  <summary>
+    Like Autofill.KeyMetrics.FillingReadiness.OneTimePassword, but recorded only
+    for users who are eligible for Gmail OTPs: Gmail OTP suggestions are
+    enabled, the user opted into them, and the user is signed in with a Gmail
+    account. Not recorded in Incognito. Eligibility does not guarantee that the
+    user gets Gmail OTPs, e.g. their Gmail settings may still block them.
+
+    {Profile}
+  </summary>
+  <token key="Profile" variants="ProfileIndex"/>
+</histogram>
+
 <histogram name="Autofill.KeyMetrics.FillingReadiness.{FormType}{Profile}"
     enum="BooleanAutofillFillingReadiness" expires_after="2027-12-12">
   <owner>battre@chromium.org</owner>
@@ -6467,6 +6597,21 @@ Called by update_autofill_enums.py. This is a manual comment.-->
   <token key="Profile" variants="ProfileIndex"/>
 </histogram>
 
+<histogram
+    name="Autofill.KeyMetrics.FormSubmission.Autofilled.OneTimePassword.GmailEligibleClients"
+    enum="BooleanAutofillSubmission" expires_after="2027-11-08">
+  <owner>trangm@google.com</owner>
+  <owner>src/components/one_time_tokens/OWNERS</owner>
+  <summary>
+    Like Autofill.KeyMetrics.FormSubmission.Autofilled.OneTimePassword, but
+    recorded only for users who are eligible for Gmail OTPs: Gmail OTP
+    suggestions are enabled, the user opted into them, and the user is signed in
+    with a Gmail account. Not recorded in Incognito. Eligibility does not
+    guarantee that the user gets Gmail OTPs, e.g. their Gmail settings may still
+    block them.
+  </summary>
+</histogram>
+
 <histogram name="Autofill.KeyMetrics.FormSubmission.Autofilled.{FormType}"
     enum="BooleanAutofillSubmission" expires_after="2027-12-12">
   <owner>battre@chromium.org</owner>
@@ -6481,6 +6626,21 @@ Called by update_autofill_enums.py. This is a manual comment.-->
     navigation or due to removal from the DOM). {FormType}
   </summary>
   <token key="FormType" variants="AutofillFormType.Fillable"/>
+</histogram>
+
+<histogram
+    name="Autofill.KeyMetrics.FormSubmission.NotAutofilled.OneTimePassword.GmailEligibleClients"
+    enum="BooleanAutofillSubmission" expires_after="2027-11-08">
+  <owner>trangm@google.com</owner>
+  <owner>src/components/one_time_tokens/OWNERS</owner>
+  <summary>
+    Like Autofill.KeyMetrics.FormSubmission.NotAutofilled.OneTimePassword, but
+    recorded only for users who are eligible for Gmail OTPs: Gmail OTP
+    suggestions are enabled, the user opted into them, and the user is signed in
+    with a Gmail account. Not recorded in Incognito. Eligibility does not
+    guarantee that the user gets Gmail OTPs, e.g. their Gmail settings may still
+    block them.
+  </summary>
 </histogram>
 
 <histogram name="Autofill.KeyMetrics.FormSubmission.NotAutofilled.{FormType}"
@@ -6537,7 +6697,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 </histogram>
 
 <histogram name="Autofill.Leipzig.FillingReadinessCategory"
-    enum="AutofillCategoryResolvedFillingReadiness" expires_after="2027-03-07">
+    enum="AutofillCategoryResolvedFillingReadiness" expires_after="2027-05-09">
   <owner>koerber@chromium.org</owner>
   <owner>fleimgruber@chromium.org</owner>
   <owner>chrome-autofill-alerts@google.com</owner>
@@ -6788,7 +6948,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 </histogram>
 
 <histogram name="Autofill.NumberOfFramesPerFormForest" units="count"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>schwering@google.com</owner>
   <owner>vincb@google.com</owner>
   <owner>chrome-autofill-alerts@google.com</owner>
@@ -6890,113 +7050,6 @@ Called by update_autofill_enums.py. This is a manual comment.-->
   </summary>
 </histogram>
 
-<histogram name="Autofill.OneTimeTokens.Backend.Gmail.AuthLatency" units="ms"
-    expires_after="2027-05-01">
-  <owner>koerber@google.com</owner>
-  <owner>src/components/one_time_tokens/OWNERS</owner>
-  <summary>
-    Records the duration of the OAuth token fetch for the Gmail OTP backend.
-    Recorded when the access token fetch completes.
-  </summary>
-</histogram>
-
-<histogram name="Autofill.OneTimeTokens.Backend.Gmail.ErrorCode"
-    enum="GmailOneTimeTokensBackendErrorCode" expires_after="2027-05-01">
-  <owner>koerber@google.com</owner>
-  <owner>src/components/one_time_tokens/OWNERS</owner>
-  <summary>
-    Records the error encountered while attempting to retrieve Gmail one time
-    tokens. Recorded when a retrieval attempt fails.
-  </summary>
-</histogram>
-
-<histogram name="Autofill.OneTimeTokens.Backend.Gmail.ErrorLatency" units="ms"
-    expires_after="2027-05-01">
-  <owner>koerber@google.com</owner>
-  <owner>src/components/one_time_tokens/OWNERS</owner>
-  <summary>
-    Real-time duration of the asynchronous attempt to retrieve a Gmail one time
-    token from the backend. Recorded when the asynchronous job failed.
-  </summary>
-</histogram>
-
-<histogram name="Autofill.OneTimeTokens.Backend.Gmail.HasActiveSubscription"
-    enum="Boolean" expires_after="2027-05-01">
-  <owner>koerber@google.com</owner>
-  <owner>src/components/one_time_tokens/OWNERS</owner>
-  <summary>
-    Records whether a subscription was already active when a Gmail OTP
-    notification arrived. Recorded when an incoming Gmail OTP backend
-    notification is received. True if a subscription was active (immediate hit),
-    false if the notification had to wait for a subscription.
-  </summary>
-</histogram>
-
-<histogram name="Autofill.OneTimeTokens.Backend.Gmail.NetworkLatency"
-    units="ms" expires_after="2027-05-01">
-  <owner>koerber@google.com</owner>
-  <owner>src/components/one_time_tokens/OWNERS</owner>
-  <summary>
-    Records the duration of the network request to the OneTimeTokenService to
-    fetch a Gmail one time token. Recorded when the response is received.
-  </summary>
-</histogram>
-
-<histogram name="Autofill.OneTimeTokens.Backend.Gmail.QueueLatency" units="ms"
-    expires_after="2027-05-01">
-  <owner>koerber@google.com</owner>
-  <owner>src/components/one_time_tokens/OWNERS</owner>
-  <summary>
-    Records the duration a Gmail OTP notification spent in the pending queue
-    before being processed. Recorded when a notification is popped from the
-    pending queue to be processed.
-  </summary>
-</histogram>
-
-<histogram name="Autofill.OneTimeTokens.Backend.Gmail.QueueSize" units="count"
-    expires_after="2027-05-01">
-  <owner>koerber@google.com</owner>
-  <owner>src/components/one_time_tokens/OWNERS</owner>
-  <summary>
-    Recorded when a notification enters the coordinator; monitors the depth of
-    the pending queue.
-  </summary>
-</histogram>
-
-<histogram name="Autofill.OneTimeTokens.Backend.Gmail.SubscriptionWaitLatency"
-    units="ms" expires_after="2027-05-01">
-  <owner>koerber@google.com</owner>
-  <owner>src/components/one_time_tokens/OWNERS</owner>
-  <summary>
-    Records the duration a Gmail OTP notification spent in the opportunistic
-    cache waiting for a subscription, from when the notification is received to
-    when it is retrieved from the cache. Recorded when a notification is
-    retrieved from the opportunistic cache.
-  </summary>
-</histogram>
-
-<histogram name="Autofill.OneTimeTokens.Backend.Gmail.Success" enum="Boolean"
-    expires_after="2027-05-01">
-  <owner>koerber@google.com</owner>
-  <owner>src/components/one_time_tokens/OWNERS</owner>
-  <summary>
-    Records whether the attempt to retrieve a Gmail one time token from the
-    backend succeeds. Recorded when the asynchronous job has returned.
-  </summary>
-</histogram>
-
-<histogram name="Autofill.OneTimeTokens.Backend.Gmail.SuccessLatency"
-    units="ms" expires_after="2027-05-01">
-  <owner>koerber@google.com</owner>
-  <owner>src/components/one_time_tokens/OWNERS</owner>
-  <summary>
-    Real-time duration of the asynchronous attempt to retrieve a Gmail one time
-    token from the backend. The latency is measured from when the incoming
-    notification enters the pending queue to when the response from the Gmail
-    backend is received. Recorded when the asynchronous job succeeded.
-  </summary>
-</histogram>
-
 <histogram name="Autofill.OneTimeTokens.Backend.Sms.APIError"
     enum="SmsOtpRetrievalApiErrorCode" expires_after="2027-03-07">
   <owner>luchenpeng@google.com</owner>
@@ -7055,63 +7108,6 @@ Called by update_autofill_enums.py. This is a manual comment.-->
   </summary>
 </histogram>
 
-<histogram name="Autofill.OneTimeTokens.EmailReceivedToTickleLatency"
-    units="ms" expires_after="2027-08-01">
-  <owner>kazinova@google.com</owner>
-  <owner>src/components/one_time_tokens/OWNERS</owner>
-  <summary>
-    Records the latency between an OTP email being received by the Gmail SMTP
-    edge server and Chrome receiving the push notification (tickle) from the
-    backend. Recorded upon tickle arrival.
-  </summary>
-</histogram>
-
-<histogram name="Autofill.OneTimeTokens.EmailSavedToTickleLatency" units="ms"
-    expires_after="2027-08-01">
-  <owner>kazinova@google.com</owner>
-  <owner>src/components/one_time_tokens/OWNERS</owner>
-  <summary>
-    Records the latency between an OTP email appearing in the user's inbox
-    (stored in the mail store) and Chrome receiving the push notification
-    (tickle) from the backend. Recorded upon tickle arrival.
-  </summary>
-</histogram>
-
-<histogram name="Autofill.OneTimeTokens.FieldDetectionToTickleLatency"
-    units="ms" expires_after="2027-08-01">
-  <owner>kazinova@google.com</owner>
-  <owner>src/components/one_time_tokens/OWNERS</owner>
-  <summary>
-    Records the latency between detecting an OTP field on a web page and
-    receiving a push notification (tickle) from the backend. Recorded when a
-    tickle arrives after an OTP field was detected.
-  </summary>
-</histogram>
-
-<histogram name="Autofill.OneTimeTokens.PageLanguage.{Outcome}"
-    enum="LocaleCodeBCP47" expires_after="2027-08-01">
-  <owner>kazinova@google.com</owner>
-  <owner>src/components/one_time_tokens/OWNERS</owner>
-  <summary>
-    Captures the page language distribution across different OTP outcomes and
-    arrival sequences to identify locales with high win rates or missing backend
-    push support. Recorded for {Outcome}.
-  </summary>
-  <token key="Outcome">
-    <variant name="NoFieldDetected"
-        summary="tickles where no OTP field was detected within 3 minutes of
-                 arrival. The language is logged speculatively from the page
-                 open when the tickle was received."/>
-    <variant name="NoTickleReceived"
-        summary="OTP forms where no tickle was received within 3 minutes of
-                 field detection."/>
-    <variant name="TickleAfterUserInteraction"
-        summary="OTP forms where a tickle arrived after user interaction."/>
-    <variant name="TickleBeforeUserInteraction"
-        summary="OTP forms where a tickle arrived before user interaction."/>
-  </token>
-</histogram>
-
 <histogram name="Autofill.OneTimeTokens.PhishGuard.CheckPerformed"
     enum="Boolean" expires_after="2027-05-01">
   <owner>koerber@google.com</owner>
@@ -7123,7 +7119,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 </histogram>
 
 <histogram name="Autofill.OneTimeTokens.PhishGuard.Latency" units="ms"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>luchenpeng@google.com</owner>
   <owner>koerber@google.com</owner>
   <owner>src/components/one_time_tokens/OWNERS</owner>
@@ -7140,52 +7136,6 @@ Called by update_autofill_enums.py. This is a manual comment.-->
   <summary>
     The verdict of a PhishGuard check before offering to autofill one-time
     tokens. Recorded every time a PhishGuard check is completed.
-  </summary>
-</histogram>
-
-<histogram name="Autofill.OneTimeTokens.Tickle.Arrival"
-    enum="OneTimeTokensTickleArrival" expires_after="2027-08-01">
-  <owner>kazinova@google.com</owner>
-  <owner>src/components/one_time_tokens/OWNERS</owner>
-  <summary>
-    Measures push notification delivery dynamics relative to form
-    classification. Records the arrival order and timing of push notifications
-    relative to OTP form detection on a web page.
-  </summary>
-</histogram>
-
-<histogram name="Autofill.OneTimeTokens.Tickle.FormOutcome"
-    enum="OneTimeTokensTickleFormOutcome" expires_after="2027-08-01">
-  <owner>kazinova@google.com</owner>
-  <owner>src/components/one_time_tokens/OWNERS</owner>
-  <summary>
-    Measures the outcome of every detected OTP form on a web page relative to
-    push notification delivery and user interaction. Recorded either when a push
-    notification arrives (before or after user interaction) or after 3 minutes
-    have elapsed without receiving a push notification for this form.
-  </summary>
-</histogram>
-
-<histogram name="Autofill.OneTimeTokens.TickleToFieldDetectionLatency"
-    units="ms" expires_after="2027-08-01">
-  <owner>kazinova@google.com</owner>
-  <owner>src/components/one_time_tokens/OWNERS</owner>
-  <summary>
-    Records the latency between receiving a push notification (tickle) from the
-    backend and detecting an OTP field on a web page. Recorded when an OTP field
-    is detected on a page after a tickle was already received.
-  </summary>
-</histogram>
-
-<histogram name="Autofill.OneTimeTokens.TickleTransmissionLatency" units="ms"
-    expires_after="2027-08-01">
-  <owner>kazinova@google.com</owner>
-  <owner>src/components/one_time_tokens/OWNERS</owner>
-  <summary>
-    Recorded upon tickle arrival to evaluate how long tickle travels from the
-    server to the client, namely the diff between
-    OneTimeTokenBackendNotification::notification_sent_timestamp and
-    OneTimeTokenBackendNotification::notification_received_timestamp.
   </summary>
 </histogram>
 
@@ -7661,7 +7611,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 </histogram>
 
 <histogram name="Autofill.PersonalContext.NonEligibilityReason"
-    enum="PersonalContextNonEligibilityReason" expires_after="2027-03-09">
+    enum="PersonalContextNonEligibilityReason" expires_after="2027-05-09">
   <owner>picarella@google.com</owner>
   <owner>chrome-autofill-alerts@google.com</owner>
   <summary>
@@ -7972,7 +7922,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 </histogram>
 
 <histogram name="Autofill.ProfileImport.StorageNewAddressIsSavedTo"
-    enum="AutofillProfileRecordType" expires_after="2027-03-07">
+    enum="AutofillProfileRecordType" expires_after="2027-05-09">
   <owner>jkeitel@google.com</owner>
   <owner>src/components/autofill/OWNERS</owner>
   <summary>
@@ -8040,7 +7990,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 </histogram>
 
 <histogram name="Autofill.ProfileImport.UpdateProfileDecision2.{UserGroup}"
-    enum="AutofillProfileImportDecision" expires_after="2027-03-07">
+    enum="AutofillProfileImportDecision" expires_after="2027-05-09">
   <owner>koerber@google.com</owner>
   <owner>src/components/autofill/OWNERS</owner>
   <summary>
@@ -8165,7 +8115,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 </histogram>
 
 <histogram name="Autofill.ProfileTokenQuality.PerProfile" units="Percents"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>fleimgruber@google.com</owner>
   <owner>chrome-autofill-alerts@google.com</owner>
   <summary>
@@ -8176,7 +8126,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 
 <histogram
     name="Autofill.ProfileTokenQuality.StoredObservationsCount.PerProfile"
-    units="Observations" expires_after="2027-03-07">
+    units="Observations" expires_after="2027-05-09">
   <owner>fleimgruber@google.com</owner>
   <owner>chrome-autofill-alerts@google.com</owner>
   <summary>
@@ -8262,7 +8212,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 </histogram>
 
 <histogram name="Autofill.PromptStatus" enum="AutofillPromptStatus"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>vincb@google.com</owner>
   <owner>bling-transactions@google.com</owner>
   <owner>chrome-autofill-alerts@google.com</owner>
@@ -8656,7 +8606,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 </histogram>
 
 <histogram name="Autofill.SaveAndFill.{RequestType}.Result"
-    enum="SaveAndFillPaymentsRequestResult" expires_after="2027-04-30">
+    enum="AutofillPaymentsRpcResultMetric" expires_after="2027-04-30">
   <owner>siyua@chromium.org</owner>
   <owner>payments-autofill-team@google.com</owner>
   <summary>
@@ -10067,7 +10017,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 </histogram>
 
 <histogram name="Autofill.SuggestionShown.OffTheRecord" units="units"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>arabm@google.com</owner>
   <owner>chrome-privacy-core@google.com</owner>
   <summary>
@@ -10086,7 +10036,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 </histogram>
 
 <histogram name="Autofill.TestAddressesEvent"
-    enum="AutofillInDevtoolsTestAddressesEvents" expires_after="2027-03-07">
+    enum="AutofillInDevtoolsTestAddressesEvents" expires_after="2027-05-09">
   <owner>brunobraga@google.com</owner>
   <owner>chrome-autofill-alerts@google.com</owner>
   <summary>
@@ -11254,7 +11204,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 </histogram>
 
 <histogram name="Autofill.WebOTP.OneTimeCode.FromAutocomplete" enum="Boolean"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>yigu@chromium.org</owner>
   <owner>battre@chromium.org</owner>
   <owner>web-identity-eng@google.com</owner>
@@ -11697,7 +11647,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 </histogram>
 
 <histogram name="Autofill.WebView.Provider.PackageName"
-    enum="AutofillProviderPackageName" expires_after="2027-03-07">
+    enum="AutofillProviderPackageName" expires_after="2027-05-09">
   <owner>alexmitra@chromium.org</owner>
   <owner>src/android_webview/OWNERS</owner>
   <summary>

@@ -591,10 +591,6 @@ BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE_PARAM(size_t,
 // be reclaimed by garbage collection.
 BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kHeapVectorPromptlyFree);
 
-// If enabled, a fix for image loading prioritization based on visibility is
-// applied. See https://crbug.com/1369823.
-BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kImageLoadingPrioritizationFix);
-
 // If enabled, allows the browser to render new content in place of an image.
 BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kImageReplacement);
 
@@ -1628,6 +1624,13 @@ BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kSetIntervalWithoutClamp);
 BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(
     kSetSelectionForAccessibilityHandlingInputEvent);
 
+// When enabled, RemoteFrame::DidStopLoading() skips sending a redundant
+// RemoteFrameHost::CheckCompleted() IPC when the parent in the current renderer
+// process is also a RemoteFrame, walking ancestors in-process instead to notify
+// the nearest LocalFrame ancestor if one exists.
+BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(
+    kSkipRedundantRemoteFrameCheckCompleted);
+
 // Parameters for blink::features::kSkipTouchEventFilter.
 // Which event types will be always forwarded is controlled by the "type"
 // FeatureParam, which can be either "discrete" (default) or "all".
@@ -1665,6 +1668,9 @@ BLINK_COMMON_EXPORT extern const base::FeatureParam<bool>
     kSpeculativeServiceWorkerWarmUpOnPointerover;
 BLINK_COMMON_EXPORT extern const base::FeatureParam<bool>
     kSpeculativeServiceWorkerWarmUpOnPointerdown;
+
+BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(
+    kServiceWorkerRaceNetworkRequestAbortedErrorMessage);
 
 BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(
     kServiceWorkerRaceNetworkRequestFallbackOnDisconnect);
@@ -1707,6 +1713,10 @@ BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE_PARAM(
 BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE_PARAM(
     bool,
     kServiceWorkerSyntheticResponseBypassSubresource);
+
+BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE_PARAM(
+    bool,
+    kServiceWorkerSyntheticResponseRefreshHeaderOnMismatch);
 
 BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kBoostRenderProcessForLoading);
 

@@ -148,6 +148,22 @@ chromium-metrics-reviews@google.com.
       summary="errors returned from the underlying store are not reported."/>
 </variants>
 
+<!-- LINT.IfChange(TrustedVaultUnlockDialogSource) -->
+
+<variants name="TrustedVaultUnlockDialogSource">
+  <variant name="AddPassword"
+      summary="the user tried to add a password while the trusted vault was
+               locked"/>
+  <variant name="AutoOnLoad"
+      summary="the dialog was shown automatically because the trusted vault
+               was locked, e.g. when the page was loaded"/>
+  <variant name="Import"
+      summary="the user tried to import passwords while the trusted vault was
+               locked"/>
+</variants>
+
+<!-- LINT.ThenChange(//chrome/browser/resources/password_manager/user_utils_mixin_lit.ts:TrustedVaultUnlockDialogSource) -->
+
 <variants name="UserSyncingType">
   <variant name="" summary="all users."/>
   <variant name=".SignedInAccountStoreUser"
@@ -461,7 +477,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="PasswordGeneration.PopupShown"
-    enum="PasswordGenerationPopupShown" expires_after="2027-03-07">
+    enum="PasswordGenerationPopupShown" expires_after="2027-05-09">
   <owner>kazinova@google.com</owner>
   <owner>chrome-password-manager-metrics-alerts@google.com</owner>
   <summary>Records an entry if (and only if) a popup was shown.</summary>
@@ -479,7 +495,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="PasswordGeneration.UserDecision"
-    enum="PasswordGenerationUserEvent" expires_after="2027-03-07">
+    enum="PasswordGenerationUserEvent" expires_after="2027-05-09">
   <owner>ioanap@chromium.org</owner>
   <owner>chrome-password-manager-metrics-alerts@google.com</owner>
   <summary>
@@ -821,7 +837,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="PasswordManager.AffiliationFetcher.FetchResult"
-    enum="AffiliationFetchResult" expires_after="2027-03-07">
+    enum="AffiliationFetchResult" expires_after="2027-05-09">
   <owner>vsemeniuk@google.com</owner>
   <owner>chrome-password-manager-metrics-alerts@google.com</owner>
   <summary>
@@ -1085,7 +1101,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="PasswordManager.BulkCheck.Time" units="ms"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>vsemeniuk@google.com</owner>
   <owner>chrome-password-manager-metrics-alerts@google.com</owner>
   <summary>
@@ -1270,7 +1286,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="PasswordManager.ClassificationCorrectness.NewPassword"
-    enum="PasswordManagerClassificationCorrectness" expires_after="2027-03-07">
+    enum="PasswordManagerClassificationCorrectness" expires_after="2027-05-09">
   <owner>kazinova@google.com</owner>
   <owner>chrome-password-manager-metrics-alerts@google.com</owner>
   <summary>
@@ -1402,7 +1418,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="PasswordManager.CredentialRequest.Get.Success"
-    enum="BooleanSuccess" expires_after="2027-03-07">
+    enum="BooleanSuccess" expires_after="2027-05-09">
   <owner>izuzic@google.com</owner>
   <owner>anki-team@google.com</owner>
   <summary>
@@ -1505,7 +1521,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="PasswordManager.EditsInSaveBubble"
-    enum="PasswordManagerEditsInSaveBubbleEnum" expires_after="2026-12-06">
+    enum="PasswordManagerEditsInSaveBubbleEnum" expires_after="2027-06-30">
   <owner>kazinova@google.com</owner>
   <owner>chrome-password-manager-metrics-alerts@google.com</owner>
   <summary>
@@ -1761,16 +1777,6 @@ chromium-metrics-reviews@google.com.
   <summary>
     This histogram records the browser profile type when a password form is
     visited. This is recorded once for each frame.
-  </summary>
-</histogram>
-
-<histogram name="PasswordManager.GeneratedFormHasNoFormManager"
-    enum="BooleanFormManager" expires_after="2026-11-15">
-  <owner>kazinova@google.com</owner>
-  <owner>chrome-password-manager-metrics-alerts@google.com</owner>
-  <summary>
-    When the generation state of a password was changed, records whether an
-    existing form corresponding to the password was found.
   </summary>
 </histogram>
 
@@ -2215,7 +2221,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 
 <histogram
     name="PasswordManager.ManualFallback.CrossDomainPasswordFilling.ConfirmationBubbleResult"
-    enum="CrossDomainPasswordFillingConfirmation" expires_after="2027-03-07">
+    enum="CrossDomainPasswordFillingConfirmation" expires_after="2027-05-09">
   <owner>vykochko@google.com</owner>
   <owner>brunobraga@google.com</owner>
   <summary>
@@ -2328,7 +2334,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 </histogram>
 
 <histogram name="PasswordManager.NonSyncPasswordHashChange"
-    enum="GaiaPasswordHashChange" expires_after="2027-03-07">
+    enum="GaiaPasswordHashChange" expires_after="2027-05-09">
   <owner>nwokedi@chromium.org</owner>
   <owner>chrome-counter-abuse-alerts@google.com</owner>
   <summary>
@@ -2735,7 +2741,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 </histogram>
 
 <histogram name="PasswordManager.PasswordChangeSubmissionOutcome"
-    enum="SubmissionOutcome" expires_after="2027-03-07">
+    enum="SubmissionOutcome" expires_after="2027-05-09">
   <owner>vsemeniuk@google.com</owner>
   <owner>chrome-password-manager-metrics-alerts@google.com</owner>
   <summary>
@@ -3194,7 +3200,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 
 <histogram name="PasswordManager.PasswordSharingDesktop.UserAction"
     enum="PasswordManager.PasswordSharingDesktopActions"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>natiahlyi@google.com</owner>
   <owner>mamir@chromium.org</owner>
   <owner>rgod@google.com</owner>
@@ -3463,7 +3469,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 <histogram
     name="PasswordManager.PasswordStoreAndroidBackend{Function}.ConnectionResultCode"
     enum="PasswordStoreAndroidBackendConnectionResultCode"
-    expires_after="2026-11-29">
+    expires_after="2027-06-30">
   <owner>ioanap@chromium.org</owner>
   <owner>chrome-password-manager-metrics-alerts@google.com</owner>
   <summary>
@@ -3575,7 +3581,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 </histogram>
 
 <histogram name="PasswordManager.PasswordSyncState3" enum="PasswordSyncState"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>kazinova@google.com</owner>
   <owner>chrome-password-manager-metrics-alerts@google.com</owner>
   <summary>
@@ -3596,7 +3602,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 </histogram>
 
 <histogram name="PasswordManager.PotentialBestMatchFormType"
-    enum="PasswordManagerMatchedFormType" expires_after="2027-03-07">
+    enum="PasswordManagerMatchedFormType" expires_after="2027-05-09">
   <owner>atsvirchkova@google.com</owner>
   <owner>chrome-password-manager-metrics-alerts@google.com</owner>
   <summary>
@@ -3645,7 +3651,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 </histogram>
 
 <histogram name="PasswordManager.PromoCard.Shown"
-    enum="PasswordManagerPromoCard" expires_after="2027-03-07">
+    enum="PasswordManagerPromoCard" expires_after="2027-05-09">
   <owner>vsemeniuk@google.com</owner>
   <owner>chrome-password-manager-metrics-alerts@google.com</owner>
   <summary>
@@ -3830,7 +3836,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 </histogram>
 
 <histogram name="PasswordManager.SaveUIDismissalReason.UsersWithNoCredentials"
-    enum="PasswordManagerUIDismissalReason" expires_after="2027-03-07">
+    enum="PasswordManagerUIDismissalReason" expires_after="2027-05-09">
   <owner>kazinova@google.com</owner>
   <owner>chrome-password-manager-metrics-alerts@google.com</owner>
   <summary>
@@ -3901,7 +3907,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 
 <histogram
     name="PasswordManager.SavingBlockedByTrustedVaultErrorOnSuccessfulLogin"
-    enum="Boolean" expires_after="2027-03-07">
+    enum="Boolean" expires_after="2027-05-09">
   <owner>ylahodiuk@google.com</owner>
   <owner>anki-team@google.com</owner>
   <summary>
@@ -3932,7 +3938,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 </histogram>
 
 <histogram name="PasswordManager.SingleUsername.PasswordFormHadUsernameField"
-    enum="PasswordFormHadUsernameField" expires_after="2026-12-06">
+    enum="PasswordFormHadUsernameField" expires_after="2027-06-30">
   <owner>kazinova@google.com</owner>
   <owner>chrome-password-manager-metrics-alerts@google.com</owner>
   <summary>
@@ -3986,7 +3992,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 </histogram>
 
 <histogram name="PasswordManager.SubmittedFormFrame2"
-    enum="SubmittedPasswordFormFrame" expires_after="2026-12-16">
+    enum="SubmittedPasswordFormFrame" expires_after="2027-06-30">
   <owner>kazinova@google.com</owner>
   <owner>chrome-password-manager-metrics-alerts@google.com</owner>
   <summary>
@@ -4019,7 +4025,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 </histogram>
 
 <histogram name="PasswordManager.SuccessfulSubmissionIndicatorEvent"
-    enum="SubmissionIndicatorEvent" expires_after="2027-03-07">
+    enum="SubmissionIndicatorEvent" expires_after="2027-05-09">
   <owner>kazinova@google.com</owner>
   <owner>chrome-password-manager-metrics-alerts@google.com</owner>
   <summary>
@@ -4135,7 +4141,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 </histogram>
 
 <histogram name="PasswordManager.TouchToFill.CredentialIndex" units="index"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>ioanap@chromium.org</owner>
   <owner>friedrichh@chromium.org</owner>
   <summary>
@@ -4252,6 +4258,18 @@ useful for Chirp alerts (go/crca-alerts). -->
     seconds after Chrome startup when Sync engine is initialized and passwords
     encryption type is trusted vault.
   </summary>
+</histogram>
+
+<histogram name="PasswordManager.TrustedVaultUnlockDialog.Action.{Source}"
+    enum="TrustedVaultUnlockDialogAction" expires_after="2027-11-07">
+  <owner>ammarmk@google.com</owner>
+  <owner>chrome-password-manager-metrics-alerts@google.com</owner>
+  <summary>
+    Records interactions with the trusted vault unlock dialog in
+    chrome://password-manager, shown when {Source}. 'Dismissed' covers the 'Not
+    now' button and Esc. Desktop only.
+  </summary>
+  <token key="Source" variants="TrustedVaultUnlockDialogSource"/>
 </histogram>
 
 <histogram name="PasswordManager.UI.OpenedPasswordDetailsWhileSearching"

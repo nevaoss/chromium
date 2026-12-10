@@ -116,8 +116,14 @@
 #include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/page.h"
+#include "content/public/browser/storage_partition.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_ui.h"
+#include "google_apis/gaia/gaia_constants.h"
+#include "google_apis/gaia/gaia_urls.h"
+#include "net/cookies/cookie_change_dispatcher.h"
+#include "net/cookies/cookie_options.h"
+#include "net/cookies/cookie_partition_key_collection.h"
 #include "third_party/lens_server_proto/aim_communication.pb.h"
 #include "third_party/lens_server_proto/search_communication.pb.h"
 #include "ui/base/mojom/window_open_disposition.mojom-shared.h"
@@ -263,8 +269,16 @@ void RecordCacheItemSessionEndMetrics(
     base::UmaHistogramCounts100(
         "ContextualTasks.Session.LinkClickCount",
         base::saturated_cast<int>(cache_item.link_click_count));
+    if (cache_item.entry_source ==
+        contextual_tasks::ContextualTasksPanelController::EntrySource::
+            kAbaOnRamp) {
+      base::UmaHistogramCounts100(
+          "ContextualTasks.Session.QuerySubmitCount.AbaOnRamp",
+          base::saturated_cast<int>(cache_item.query_submit_count));
+    }
   }
   cache_item.link_click_count = 0;
+  cache_item.query_submit_count = 0;
 
   if (cache_item.open_time_ticks.is_null()) {
     return;
@@ -446,13 +460,21 @@ ContextualTasksSidePanelCoordinator::ContextualTasksSidePanelCoordinator(
   contextual_tasks_panel_host_->AddObserver(this);
 
   if (IsContextualTasksSidePanelRearchitectureEnabled()) {
+    Profile* profile = browser_window_->GetProfile();
     if (signin::IdentityManager* identity_manager =
-            IdentityManagerFactory::GetForProfile(
-                browser_window_->GetProfile())) {
+            IdentityManagerFactory::GetForProfile(profile)) {
       identity_manager_observation_.Observe(identity_manager);
       is_signed_in_to_web_ = !identity_manager->GetAccountsInCookieJar()
                                   .GetPotentiallyInvalidSignedInAccounts()
                                   .empty();
+    } else if (profile && profile->IsOffTheRecord()) {
+      if (content::StoragePartition* partition =
+              profile->GetDefaultStoragePartition()) {
+        partition->GetCookieManagerForBrowserProcess()->AddCookieChangeListener(
+            GaiaUrls::GetInstance()->secure_google_url(), std::nullopt,
+            otr_cookie_listener_receiver_.BindNewPipeAndPassRemote());
+      }
+      CheckOffTheRecordSigninCookie();
     }
   }
 
@@ -707,6 +729,7 @@ void ContextualTasksSidePanelCoordinator::Show(
       it->second->time_to_handshake_complete_recorded = false;
       it->second->has_open_session = true;
       it->second->link_click_count = 0;
+      it->second->query_submit_count = 0;
     }
   }
   UpdateWebContentsForActiveTab();
@@ -1375,6 +1398,7 @@ void ContextualTasksSidePanelCoordinator::TransferWebContentsFromTab(
     it->second->first_contentful_paint_recorded = true;
     it->second->has_open_session = true;
     it->second->link_click_count = 0;
+    it->second->query_submit_count = 0;
   }
   UpdateOpenState(/*is_open=*/true);
   SetErrorPageVisible(false);
@@ -1515,6 +1539,7 @@ void ContextualTasksSidePanelCoordinator::OnTaskChanged(
     tasks_pending_panel_rebuild_.erase(new_task_id);
     const EntrySource old_entry_source = cache_item->entry_source;
     const size_t old_link_click_count = cache_item->link_click_count;
+    const size_t old_query_submit_count = cache_item->query_submit_count;
     const bool was_open = cache_item->is_open;
     const bool split_from_old_task =
         ShouldScopeSidePanelStateToTab() && old_task_id &&
@@ -1525,13 +1550,16 @@ void ContextualTasksSidePanelCoordinator::OnTaskChanged(
     // This will potentially kick out the existing WebContents with new_task_id
     // since only 1 WebContents per task is kept in the cache.
     size_t existing_new_task_link_clicks = 0;
+    size_t existing_new_task_query_submits = 0;
     auto it = task_id_to_web_contents_cache_.find(new_task_id);
     if (it != task_id_to_web_contents_cache_.end()) {
       existing_new_task_link_clicks = it->second->link_click_count;
+      existing_new_task_query_submits = it->second->query_submit_count;
       MaybeDetachWebContents(it->second->web_contents.get());
     }
     if (split_from_old_task) {
       cache_item->link_click_count = existing_new_task_link_clicks;
+      cache_item->query_submit_count = existing_new_task_query_submits;
     }
     task_id_to_web_contents_cache_[new_task_id] = std::move(cache_item);
 
@@ -1547,6 +1575,7 @@ void ContextualTasksSidePanelCoordinator::OnTaskChanged(
         if (auto old_it = task_id_to_web_contents_cache_.find(*old_task_id);
             old_it != task_id_to_web_contents_cache_.end() && old_it->second) {
           old_it->second->link_click_count = old_link_click_count;
+          old_it->second->query_submit_count = old_query_submit_count;
         }
       }
     }
@@ -1574,6 +1603,23 @@ void ContextualTasksSidePanelCoordinator::OnLinkClicked() {
   if (WebContentsCacheItem* cache_item =
           GetWebContentsCacheItemForWebContents(web_contents)) {
     cache_item->link_click_count++;
+  }
+}
+
+void ContextualTasksSidePanelCoordinator::OnQuerySubmitted() {
+  content::WebContents* web_contents = GetActiveWebContents();
+  if (!web_contents) {
+    web_contents = GetPanelWebContentsForActiveTab();
+  }
+  WebContentsCacheItem* cache_item =
+      GetWebContentsCacheItemForWebContents(web_contents);
+  if (!cache_item || !cache_item->has_open_session) {
+    return;
+  }
+  cache_item->query_submit_count++;
+  if (cache_item->entry_source == EntrySource::kAbaOnRamp) {
+    base::RecordAction(base::UserMetricsAction(
+        "ContextualTasks.SearchJourney.QuerySubmitted"));
   }
 }
 
@@ -1800,6 +1846,15 @@ void ContextualTasksSidePanelCoordinator::OnIdentityManagerShutdown(
   identity_manager_observation_.Reset();
 }
 
+void ContextualTasksSidePanelCoordinator::OnCookieChange(
+    const net::CookieChangeInfo& change) {
+  if (GaiaConstants::kGaiaSigninCookieName != change.cookie.Name() &&
+      change.cause != net::CookieChangeCause::EXPLICIT) {
+    return;
+  }
+  CheckOffTheRecordSigninCookie();
+}
+
 void ContextualTasksSidePanelCoordinator::
     ResetWebContentsToZeroStateAfterWebSignOut() {
   ContextualTasksUiService* ui_service = GetUiService();
@@ -1908,6 +1963,40 @@ void ContextualTasksSidePanelCoordinator::
     panel.web_contents->GetController().LoadURL(
         url, content::Referrer(), ui::PAGE_TRANSITION_AUTO_TOPLEVEL,
         std::string());
+  }
+}
+
+void ContextualTasksSidePanelCoordinator::CheckOffTheRecordSigninCookie() {
+  Profile* profile = browser_window_ ? browser_window_->GetProfile() : nullptr;
+  if (!profile || !profile->GetDefaultStoragePartition()) {
+    return;
+  }
+  network::mojom::CookieManager* cookie_manager =
+      profile->GetDefaultStoragePartition()
+          ->GetCookieManagerForBrowserProcess();
+  if (!cookie_manager) {
+    return;
+  }
+  cookie_manager->GetCookieList(
+      GaiaUrls::GetInstance()->secure_google_url(),
+      net::CookieOptions::MakeAllInclusive(),
+      net::CookiePartitionKeyCollection(),
+      base::BindOnce(
+          &ContextualTasksSidePanelCoordinator::OnOffTheRecordCookiesRead,
+          weak_ptr_factory_.GetWeakPtr()));
+}
+
+void ContextualTasksSidePanelCoordinator::OnOffTheRecordCookiesRead(
+    const net::CookieAccessResultList& cookies,
+    const net::CookieAccessResultList& /*excluded_cookies*/) {
+  const bool was_signed_in_to_web = is_signed_in_to_web_;
+  is_signed_in_to_web_ = std::ranges::any_of(
+      cookies, [](const net::CookieWithAccessResult& cookie_with_result) {
+        return cookie_with_result.cookie.Name() ==
+               GaiaConstants::kGaiaSigninCookieName;
+      });
+  if (was_signed_in_to_web && !is_signed_in_to_web_) {
+    ResetWebContentsToZeroStateAfterWebSignOut();
   }
 }
 
@@ -2278,6 +2367,7 @@ void ContextualTasksSidePanelCoordinator::Unhide() {
     if (!cache_item->has_open_session) {
       cache_item->has_open_session = true;
       cache_item->link_click_count = 0;
+      cache_item->query_submit_count = 0;
     }
 #if !BUILDFLAG(IS_ANDROID)
     onboarding_controller_->SetEntryPoint(cache_item->entry_point);
@@ -2641,6 +2731,7 @@ void ContextualTasksSidePanelCoordinator::UpdateOpenState(bool is_open) {
         if (!it->second->has_open_session) {
           it->second->has_open_session = true;
           it->second->link_click_count = 0;
+          it->second->query_submit_count = 0;
         }
         it->second->is_open = true;
       }
@@ -2659,6 +2750,7 @@ void ContextualTasksSidePanelCoordinator::UpdateOpenState(bool is_open) {
     if (is_open && !it->second->has_open_session) {
       it->second->has_open_session = true;
       it->second->link_click_count = 0;
+      it->second->query_submit_count = 0;
     }
     it->second->is_open = is_open;
   }

@@ -321,9 +321,6 @@ BASE_FEATURE(kBorealisScaleClientByDPI, base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kBorealisZinkGlDriver, base::FEATURE_ENABLED_BY_DEFAULT);
 
-// Allows UserDataAuth client to use fingerprint auth factor.
-BASE_FEATURE(kFingerprintAuthFactor, base::FEATURE_DISABLED_BY_DEFAULT);
-
 const base::FeatureParam<BorealisZinkGlDriverParam>::Option
     borealis_zink_gl_driver_options[] = {
         {BorealisZinkGlDriverParam::kZinkEnableRecommended,
@@ -1013,33 +1010,11 @@ BASE_FEATURE(kLobsterAlwaysShowDisclaimerForTesting,
 // Enables lobster dogfood.
 BASE_FEATURE(kLobsterDogfood, base::FEATURE_DISABLED_BY_DEFAULT);
 
-// Enables lobster dragging support.
-BASE_FEATURE(kLobsterDraggingSupport, base::FEATURE_ENABLED_BY_DEFAULT);
-
-// Enables lobster feedback form.
-BASE_FEATURE(kLobsterFeedback, base::FEATURE_ENABLED_BY_DEFAULT);
-
-// Enables lobster feedback form.
-BASE_FEATURE(kLobsterFileNamingImprovement, base::FEATURE_ENABLED_BY_DEFAULT);
-
 // Enables lobster restriction based on the current active IME.
 BASE_FEATURE(kLobsterDisabledByInvalidIME, base::FEATURE_DISABLED_BY_DEFAULT);
 
-// Controls lobster availability on managed accounts.
-BASE_FEATURE(kLobsterForManagedUsers, base::FEATURE_ENABLED_BY_DEFAULT);
-
-// Enables lobster i18n response.
-BASE_FEATURE(kLobsterI18n, base::FEATURE_ENABLED_BY_DEFAULT);
-
-// Enables lobster entry point in quick insert zero state.
-BASE_FEATURE(kLobsterQuickInsertZeroState, base::FEATURE_ENABLED_BY_DEFAULT);
-
 // Enables lobster right click menu entry point.
 BASE_FEATURE(kLobsterRightClickMenu, base::FEATURE_ENABLED_BY_DEFAULT);
-
-// Enabling this flag allows Lobster to receive and use the rewritten queries
-// returned from the server.
-BASE_FEATURE(kLobsterUseRewrittenQuery, base::FEATURE_ENABLED_BY_DEFAULT);
 
 // Enables / Disables the lobster feature from the feature management module.
 BASE_FEATURE(kFeatureManagementLobster, base::FEATURE_DISABLED_BY_DEFAULT);
@@ -1337,6 +1312,10 @@ BASE_FEATURE(kPhoneHubMonochromeNotificationIcons,
 
 BASE_FEATURE(kPhoneHubShortQuickActionPodsTitles,
              base::FEATURE_ENABLED_BY_DEFAULT);
+
+// Enables toggling the PiP "auto layout" mode (e.g. snap to the display edge)
+// via a pin button on PiP windows.
+BASE_FEATURE(kPipAutoLayoutToggle, base::FEATURE_DISABLED_BY_DEFAULT);
 
 // Enables or disables the preference of using constant frame rate for camera
 // when streaming.
@@ -2161,10 +2140,6 @@ bool IsFilesLocalImageSearchEnabled() {
   return base::FeatureList::IsEnabled(kFilesLocalImageSearch);
 }
 
-bool IsFingerprintAuthFactorEnabled() {
-  return base::FeatureList::IsEnabled(kFingerprintAuthFactor);
-}
-
 bool IsFixStaticIpForTwoManagedEthPortsEnabled() {
   return base::FeatureList::IsEnabled(kFixStaticIpForTwoManagedEthPorts);
 }
@@ -2364,20 +2339,8 @@ bool IsLobsterDisabledByInvalidIME() {
   return base::FeatureList::IsEnabled(kLobsterDisabledByInvalidIME);
 }
 
-bool IsLobsterUseRewrittenQuery() {
-  return base::FeatureList::IsEnabled(kLobsterUseRewrittenQuery);
-}
-
-bool IsLobsterI18nEnabled() {
-  return base::FeatureList::IsEnabled(kLobsterI18n);
-}
-
 bool IsLobsterAlwaysShowDisclaimerForTesting() {
   return base::FeatureList::IsEnabled(kLobsterAlwaysShowDisclaimerForTesting);
-}
-
-bool IsLobsterEnabledForManagedUsers() {
-  return base::FeatureList::IsEnabled(kLobsterForManagedUsers);
 }
 
 bool IsLoginScreenProxyClientCertAuthEnabled() {
@@ -2507,6 +2470,10 @@ bool IsPasswordLockoutRecoveryRoutingEnabled() {
 
 bool IsPerDeskShelfEnabled() {
   return base::FeatureList::IsEnabled(kPerDeskShelf);
+}
+
+bool IsPipAutoLayoutToggleEnabled() {
+  return base::FeatureList::IsEnabled(kPipAutoLayoutToggle);
 }
 
 bool IsPhoneHubMonochromeNotificationIconsEnabled() {

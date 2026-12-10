@@ -14,6 +14,7 @@
 #include "base/logging.h"
 #include "base/notimplemented.h"
 #include "base/notreached.h"
+#include "base/strings/string_split.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/trace_event/named_trigger.h"
@@ -22,6 +23,7 @@
 #include "chrome/browser/background/glic/glic_launcher_configuration.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/glic/common/future_browser_features.h"
+#include "chrome/browser/glic/common/glic_instance_observer.h"
 #include "chrome/browser/glic/experimental_triggering/glic_experimental_triggering_manager.h"
 #include "chrome/browser/glic/gemini_enterprise/glic_gemini_enterprise_manager.h"
 #include "chrome/browser/glic/glic_metrics.h"
@@ -35,6 +37,7 @@
 #include "chrome/browser/glic/host/context/glic_pinned_tab_manager_impl.h"
 #include "chrome/browser/glic/host/context/glic_sharing_manager_coordinator.h"
 #include "chrome/browser/glic/host/context/glic_sharing_manager_impl.h"
+#include "chrome/browser/glic/host/context/glic_sharing_utils.h"
 #include "chrome/browser/glic/host/glic.mojom-shared.h"
 #include "chrome/browser/glic/host/glic_skills_manager_impl.h"
 #include "chrome/browser/glic/host/glic_ui.h"
@@ -49,6 +52,7 @@
 #include "chrome/browser/glic/public/glic_keyed_service_factory.h"
 #include "chrome/browser/glic/public/glic_provider_spec.h"
 #include "chrome/browser/glic/public/glic_side_panel_coordinator.h"
+#include "chrome/browser/glic/public/service/legacy_glic_activity_manager.h"
 #include "chrome/browser/glic/service/glic_instance_helper.h"
 #include "chrome/browser/glic/service/glic_tab_group_utils.h"
 #include "chrome/browser/glic/service/glic_ui_embedder.h"
@@ -82,8 +86,10 @@
 #include "content/public/browser/web_contents_delegate.h"
 #include "mojo/public/cpp/bindings/callback_helpers.h"
 #include "mojo/public/cpp/bindings/pending_remote.h"
+#include "net/base/url_util.h"
 #include "third_party/abseil-cpp/absl/functional/overload.h"
 #include "ui/base/l10n/l10n_util.h"
+#include "url/url_constants.h"
 
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
     BUILDFLAG(IS_CHROMEOS)
@@ -98,7 +104,6 @@
 #include "chrome/browser/glic/widget/glic_side_panel_ui_android.h"
 #else
 #include "chrome/browser/glic/host/context/glic_focused_tab_manager.h"
-#include "chrome/browser/glic/public/service/legacy_glic_activity_manager.h"
 #include "chrome/browser/glic/widget/glic_floating_ui.h"
 #include "chrome/browser/glic/widget/glic_inactive_side_panel_ui.h"
 #include "chrome/browser/glic/widget/glic_side_panel_ui.h"
@@ -159,7 +164,54 @@ GetSaasUsageReportingController(Profile* profile) {
   return nullptr;
 #endif
 }
+
+constexpr char kPromotionPagePath[] = "/chrome/ai-innovations/gemini-in-chrome";
+constexpr char kSourceParam[] = "source";
+constexpr char kZssSource[] = "zss";
 }  // namespace
+
+// static
+bool GlicInstanceImpl::IsTutorialMarketingUrl(
+    const GURL& url,
+    const GlicProviderSpec& provider_spec) {
+  if (!provider_spec.RequiresGeminiAccountEligibility() || !url.is_valid() ||
+      !url.SchemeIsHTTPOrHTTPS()) {
+    return false;
+  }
+  std::string source;
+  if (!net::GetValueForKeyInQuery(url, kSourceParam, &source) ||
+      source != kZssSource) {
+    return false;
+  }
+  std::string_view path = url.path();
+  if (path.ends_with('/')) {
+    path.remove_suffix(1);
+  }
+  if (url.SchemeIs(url::kHttpsScheme) && url.host() == "www.google.com" &&
+      path == kPromotionPagePath) {
+    return true;
+  }
+  std::string allowlist_str =
+      provider_spec.GetMarketingAutoOpenFeatureParams().allowlisted_urls;
+  for (std::string_view piece :
+       base::SplitStringPiece(allowlist_str, ",", base::TRIM_WHITESPACE,
+                              base::SPLIT_WANT_NONEMPTY)) {
+    GURL allowed(piece);
+    if (!allowed.is_valid() || !allowed.SchemeIsHTTPOrHTTPS()) {
+      continue;
+    }
+    std::string_view allowed_path = allowed.path();
+    if (allowed_path.ends_with('/')) {
+      allowed_path.remove_suffix(1);
+    }
+    if (url.scheme() == allowed.scheme() && url.host() == allowed.host() &&
+        url.EffectiveIntPort() == allowed.EffectiveIntPort() &&
+        path == allowed_path) {
+      return true;
+    }
+  }
+  return false;
+}
 
 void GlicInstanceImpl::MaybeDaisyChainToTab(tabs::TabInterface* source_tab,
                                             tabs::TabInterface* target_tab,
@@ -235,6 +287,7 @@ void GlicInstanceImpl::NotifyVisibilityChange() {
     // OnAllEmbeddersInactive calls SetDebouncedVisibility(false).
     host_.SetDebouncedVisibility(true);
   }
+  observers_.Notify(&GlicInstanceObserver::OnInstanceVisibilityChanged, *this);
   for (tabs::TabInterface* tab : GetSharingManagerInternal().GetPinnedTabs()) {
     if (auto* helper = GlicInstanceHelper::From(tab)) {
       helper->OnPinnedInstanceVisibilityChanged(this);
@@ -315,6 +368,11 @@ GlicInstanceImpl::GlicInstanceImpl(
   experimental_triggering_manager_ =
       std::make_unique<GlicExperimentalTriggeringManager>(
           this, &GetSharingManagerInternal());
+  experimental_triggering_session_subscription_ =
+      experimental_triggering_manager_
+          ->AddActiveActuationSessionChangedCallback(base::BindRepeating(
+              &GlicInstanceImpl::OnExperimentalTriggeringSessionChanged,
+              weak_ptr_factory_.GetWeakPtr()));
 
   browser_collection_observation_.Observe(
       GlobalBrowserCollection::GetInstance());
@@ -353,6 +411,16 @@ GlicInstanceImpl::~GlicInstanceImpl() {
       helper->OnUnpinnedByInstance(this);
     }
   }
+
+  observers_.Notify(&GlicInstanceObserver::OnInstanceDestroyed, this);
+}
+
+void GlicInstanceImpl::AddObserver(GlicInstanceObserver* observer) {
+  observers_.AddObserver(observer);
+}
+
+void GlicInstanceImpl::RemoveObserver(GlicInstanceObserver* observer) {
+  observers_.RemoveObserver(observer);
 }
 
 glic::GlicInstanceMetrics& GlicInstanceImpl::instance_metrics() {
@@ -437,6 +505,11 @@ bool GlicInstanceImpl::IsActuating() const {
 
 bool GlicInstanceImpl::HasLiveSurface() const {
   return GetLastActiveSurface().has_value();
+}
+
+bool GlicInstanceImpl::HasActiveExperimentalTriggeringSession() const {
+  return experimental_triggering_manager_ &&
+         experimental_triggering_manager_->HasActiveActuationSession();
 }
 
 bool GlicInstanceImpl::IsLiveMode() const {
@@ -676,6 +749,9 @@ GlicPinCandidateProvider& GlicInstanceImpl::pin_candidate_provider() {
 
 void GlicInstanceImpl::CloseInstanceAndShutdown() {
   VLOG(1) << "Glic [InstanceImpl] CloseInstanceAndShutdown, id=" << id_.value();
+  // Subscribers may end an experimental triggering session synchronously;
+  // nothing about this instance's removal should be re-evaluated mid-teardown.
+  experimental_triggering_session_subscription_ = {};
   will_be_destroyed_callbacks_.Notify(this);
 
   if (actor_task_manager_) {
@@ -707,6 +783,8 @@ void GlicInstanceImpl::RegisterConversation(
         conversation_info_->conversation_id);
   }
 
+  observers_.Notify(&GlicInstanceObserver::OnInstanceConversationRegistered,
+                    *this);
   std::move(callback).Run(std::nullopt);
 }
 
@@ -725,7 +803,10 @@ void GlicInstanceImpl::CreateTab(
     source_tab = GetTabFromEmbedderKey(active_embedder_key_.value());
   }
 
-  bool is_onboarding = !GlicEnabling::HasConsentedForProfile(profile_);
+  const bool is_tutorial_marketing_url =
+      IsTutorialMarketingUrl(url, service_->provider_spec());
+  const bool is_onboarding = !GlicEnabling::HasConsentedForProfile(profile_) &&
+                             !is_tutorial_marketing_url;
 
   base::AutoReset<bool> auto_reset(&is_creating_tab_from_glic_panel_link_click_,
                                    true);
@@ -763,7 +844,7 @@ void GlicInstanceImpl::CreateTab(
   } else {
     SidePanelShowOptions side_panel_options{*created_tab};
     side_panel_options.suppress_opening_animation = true;
-    side_panel_options.prefer_peek = true;
+    side_panel_options.prefer_peek = !is_tutorial_marketing_url;
     side_panel_options.pin_on_bind = pin_on_bind;
     auto show_options = ShowOptions{side_panel_options};
     show_options.invocation_source =
@@ -823,6 +904,15 @@ void GlicInstanceImpl::OnUserInputSubmitted(mojom::WebClientMode mode,
   service_->OnUserInputSubmitted(mode);
 }
 
+void GlicInstanceImpl::OnResponseStarted() {
+  observers_.Notify(&GlicInstanceObserver::OnInstanceResponseStarted, *this);
+}
+
+void GlicInstanceImpl::OnResponseStopped(mojom::ResponseStopCause cause) {
+  observers_.Notify(&GlicInstanceObserver::OnInstanceResponseStopped, *this,
+                    cause);
+}
+
 void GlicInstanceImpl::OnInteractionModeChange(mojom::WebClientMode new_mode) {
   interaction_mode_ = new_mode;
   sharing_manager_coordinator_.UpdateState(GetPanelState()->kind,
@@ -840,10 +930,16 @@ void GlicInstanceImpl::UnbindEmbedder(EmbedderKey key,
     std::optional<GlicPinnedTabUsage> usage =
         GetSharingManagerInternal().GetPinnedTabUsage(tab_handle);
     // If the conversation hasn't had a turn since the tab was pinned and the
-    // tab was not manually pinned, then we will unpin the tab.
+    // tab was not manually pinned, then we will unpin the tab. While an
+    // experimental triggering session is active the unpin is deferred to the
+    // end of the session instead, so unbinding the panel neither drops the
+    // actuation target tab nor lets the instance be removed mid-session.
     if (base::FeatureList::IsEnabled(kGlicUnpinOnUnbindIfUnused) && usage &&
         usage->pin_event.trigger != GlicPinTrigger::kRestore &&
-        usage->Unused() && !usage->IsExplicitlyPinnedByUser()) {
+        usage->Unused() && !usage->IsExplicitlyPinnedByUser() &&
+        !(experimental_triggering_manager_ &&
+          experimental_triggering_manager_->DeferUnusedTabUnpinOnUnbind(
+              tab_handle))) {
       GetSharingManagerInternal().UnpinTabs({tab_handle});
     }
 
@@ -893,6 +989,11 @@ Host& GlicInstanceImpl::host() {
 void GlicInstanceImpl::SendAdditionalContext(
     mojom::AdditionalContextPtr context) {
   host_.NotifyAdditionalContext(std::move(context));
+}
+
+void GlicInstanceImpl::NotifyDataTransferActionsBlocked(
+    mojom::DataTransferActionsBlockedNoticePtr notice) {
+  host_.NotifyDataTransferActionsBlocked(std::move(notice));
 }
 
 void GlicInstanceImpl::FocusIfActive() {
@@ -971,6 +1072,17 @@ void GlicInstanceImpl::SetHiddenInitializing(bool initializing) {
 void GlicInstanceImpl::OnActuatingChanged(bool actuating) {
   host_.OnActuatingChanged(actuating);
   offscreen_rendering_controller_.UpdateState();
+}
+
+void GlicInstanceImpl::OnExperimentalTriggeringSessionChanged(bool active) {
+  offscreen_rendering_controller_.UpdateState();
+  // A blank instance whose side panel was closed during the session was kept
+  // alive by MaybeRemoveBlankInstanceOnClose(); re-evaluate it now. Tabs whose
+  // unpin was deferred by UnbindEmbedder() are unpinned by the manager, which
+  // reaches MaybeRemoveInstance() through OnTabPinningStatusEvent().
+  if (!active && !HasActiveEmbedder()) {
+    MaybeRemoveBlankInstanceOnClose();
+  }
 }
 
 // Returns the WebContents to render offscreen: the WebUI contents in webview
@@ -1067,6 +1179,16 @@ std::vector<raw_ptr<tabs::TabInterface>> GlicInstanceImpl::GetBoundTabs()
 
 std::optional<Target::Surface> GlicInstanceImpl::GetLastActiveSurface() const {
   if (embedders_.empty()) {
+    // A side panel closed and unbound during an experimental triggering
+    // session leaves its tab pinned (DeferUnusedTabUnpinOnUnbind). That tab is
+    // still the conversation's surface: later turns continue on it rather than
+    // opening a new tab.
+    if (experimental_triggering_manager_) {
+      if (tabs::TabInterface* tab =
+              experimental_triggering_manager_->GetLastDeferredUnpinTab()) {
+        return Target::Surface(tab->GetHandle());
+      }
+    }
     return std::nullopt;
   }
 
@@ -1334,8 +1456,8 @@ void GlicInstanceImpl::MaybeShowHostUi(
 }
 
 void GlicInstanceImpl::OnBoundTabDestroyed(tabs::TabInterface* tab) {
-  instance_metrics_.OnBoundTabDestroyed();
   EmbedderKey key = GetEmbedderKeyForTab(tab);
+  instance_metrics_.OnBoundTabDestroyed(tab, IsActiveEmbedder(key));
   OnEmbedderClosed(key);
   if (active_embedder_key_ == key) {
     host_.SetDelegate(&empty_embedder_delegate_);
@@ -1459,23 +1581,6 @@ void GlicInstanceImpl::MaybeWarmZeroStateSuggestions(
                             base::DoNothing());
 }
 
-bool GlicInstanceImpl::ShouldPinOnBind() const {
-  PrefService* user_prefs = profile_->GetPrefs();
-  // Check both the setting exists, the pin-on-bind kill switch (*PinOnBind
-  // feature flag) is enabled, and then that actual value of the settings prefs
-  // to determine whether to pin on bind.
-  if (base::FeatureList::IsEnabled(features::kGlicDefaultTabContextSetting)) {
-    return base::FeatureList::IsEnabled(
-               features::kGlicDefaultContextPinOnBind) &&
-           user_prefs &&
-           user_prefs->GetBoolean(prefs::kGlicDefaultTabContextEnabled);
-  } else {
-    // If kGlicDefaultTabContextSetting is not enabled (old settings page) keep
-    // the old behavior.
-    return true;
-  }
-}
-
 GlicInstanceImpl::EmbedderEntry& GlicInstanceImpl::BindTab(
     tabs::TabInterface* tab,
     GlicPinTrigger pin_trigger,
@@ -1505,7 +1610,7 @@ GlicInstanceImpl::EmbedderEntry& GlicInstanceImpl::BindTab(
       base::BindRepeating(&GlicInstanceImpl::OnBoundTabActivated,
                           weak_ptr_factory_.GetWeakPtr()));
 
-  if (pin_on_bind && ShouldPinOnBind()) {
+  if (pin_on_bind && ShouldPinOnBind(profile_)) {
     // Auto-pin on bind.
     GetSharingManagerInternal().PinTabs({tab->GetHandle()}, pin_trigger);
   }
@@ -1746,8 +1851,9 @@ void GlicInstanceImpl::MaybeRemoveBlankInstanceOnClose() {
   if (conversation_id().has_value()) {
     return;
   }
-  // If an invocation is active, do not remove the instance.
-  if (IsInvoking()) {
+  // If an invocation or experimental triggering session is active, do not
+  // remove the instance.
+  if (IsInvoking() || HasActiveExperimentalTriggeringSession()) {
     return;
   }
   // If the user has submitted input, the instance is not blank.
@@ -1845,9 +1951,15 @@ void GlicInstanceImpl::Hibernate() {
   VLOG(1) << "Glic [InstanceImpl] Hibernate, id=" << id_.value();
   DeactivateCurrentEmbedder();
   host_.Hibernate();
+  instance_metrics_.OnWebClientCleared();
 }
 
 void GlicInstanceImpl::Shutdown() {
+  // `will_be_destroyed_callbacks_` is a OnceCallbackList, so subscribers fire
+  // at most once across Shutdown() and CloseInstanceAndShutdown(), and always
+  // before the host WebContents are torn down.
+  experimental_triggering_session_subscription_ = {};
+  will_be_destroyed_callbacks_.Notify(this);
   host_.Hibernate();
 }
 
@@ -1919,6 +2031,8 @@ void GlicInstanceImpl::NotifyPanelWillOpen(
 }
 
 void GlicInstanceImpl::OnWebClientCleared() {
+  instance_metrics_.OnWebClientCleared();
+  observers_.Notify(&GlicInstanceObserver::OnInstanceWebClientCleared, *this);
   NotifyPanelWillOpen(mojom::InvocationSource::kDefaultValue, std::nullopt);
 }
 
@@ -1964,11 +2078,13 @@ void GlicInstanceImpl::OnTabAddedToTask(
     return;
   }
 
-#if !BUILDFLAG(IS_ANDROID)
-  if (auto* activity_manager = LegacyGlicActivityManager::Get(profile_)) {
-    activity_manager->OnTabAddedToTask(task_id);
+  if (!base::FeatureList::IsEnabled(features::kGlicActivityHub)) {
+    if (auto* activity_manager = LegacyGlicActivityManager::Get(profile_)) {
+      activity_manager->OnTabAddedToTask(task_id);
+    }
   }
-#endif
+  observers_.Notify(&GlicInstanceObserver::OnInstanceTabAddedToTask, *this,
+                    task_id);
 
   if (IsActiveEmbedder(SidePanelEmbedderKey(tab))) {
     return;

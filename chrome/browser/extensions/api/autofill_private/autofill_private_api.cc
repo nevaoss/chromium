@@ -1259,8 +1259,8 @@ bool AutofillPrivateAddOrUpdateEntityInstanceFunction::
       // Sadly, the string IDs are hardcoded here, because the TypeScript code
       // only has access to the strings themselves, not their IDs.
       session_id = autofill::RecordWalletPrivatePassConsent(
-          /*accepted_consent_string_id=*/
-          IDS_AUTOFILL_AI_SAVE_ENTITY_TO_WALLET_DIALOG_SUBTITLE_NEW,
+          /*accepted_consent_string_ids=*/
+          {IDS_AUTOFILL_AI_SAVE_ENTITY_TO_WALLET_DIALOG_SUBTITLE_NEW},
           /*accept_button_string_id=*/IDS_SAVE,
           *autofill_client()->GetConsentAuditor(),
           *autofill_client()->GetIdentityManager());
@@ -1404,7 +1404,8 @@ AutofillPrivateGetEntityInstanceByGuidFunction::Run() {
     return RespondNow(ArgumentList(
         api::autofill_private::GetEntityInstanceByGuid::Results::Create(
             autofill_ai_util::EntityInstanceToPrivateApiEntityInstance(
-                entity_instance.value(), autofill_client()->GetAppLocale(),
+                entity_instance.value(),
+                autofill_client()->GetAppLocale().tag_string(),
                 IsEligibleForWalletStorage(autofill_client(),
                                            entity_instance.value().type())))));
   }
@@ -1428,7 +1429,7 @@ void AutofillPrivateGetEntityInstanceByGuidFunction::OnReauthCompleted(
     Respond(ArgumentList(
         api::autofill_private::GetEntityInstanceByGuid::Results::Create(
             autofill_ai_util::EntityInstanceToPrivateApiEntityInstance(
-                entity_instance, autofill_client()->GetAppLocale(),
+                entity_instance, autofill_client()->GetAppLocale().tag_string(),
                 IsEligibleForWalletStorage(autofill_client(),
                                            entity_instance.type())))));
     return;

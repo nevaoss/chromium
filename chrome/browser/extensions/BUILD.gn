@@ -873,6 +873,13 @@ source_set("extensions") {
       ]
     }
 
+    if (is_linux || is_mac || is_win || is_android) {
+      sources += [
+        "api/proxy_override_rules/proxy_override_rules_modifiability_observer.cc",
+        "api/proxy_override_rules/proxy_override_rules_modifiability_observer.h",
+      ]
+    }
+
     allow_circular_includes_from += [
       # autofill generated pref includes
       # extensions/api/settings_private/generated_pref.h.
@@ -1401,6 +1408,7 @@ source_set("extensions") {
       "//chromeos/ash/experiences/arc",
       "//chromeos/ash/experiences/arc:arc_app_constants",
       "//chromeos/ash/experiences/guest_os/virtual_machines",
+      "//chromeos/ash/experiences/settings_ui",
       "//chromeos/ash/services/assistant/public/cpp",
       "//chromeos/ash/services/ime/public/mojom",
       "//chromeos/components/disks:prefs",
@@ -1422,9 +1430,11 @@ source_set("extensions") {
       "//chromeos/ui/base",
       "//chromeos/ui/clipboard_history",
       "//chromeos/version",
+      "//components/account_id",
       "//components/constrained_window",
       "//components/crash/content/browser/error_reporting",
       "//components/drive",
+      "//components/session_manager/core",
       "//components/user_manager",
       "//extensions/browser/api/virtual_keyboard_private:virtual_keyboard_delegate",
       "//media/capture:capture_lib",
@@ -1683,7 +1693,10 @@ static_library("test_support") {
     "//url",
   ]
 
-  public_deps = [ "//chrome/browser/extensions:test_extension_system" ]
+  public_deps = [
+    "//chrome/browser/extensions:test_extension_system",
+    "//chrome/test/base:mixin_based_in_process_browser_test",
+  ]
 
   if (is_android) {
     sources += [
@@ -1864,6 +1877,7 @@ source_set("chrome_extensions_browser_client") {
     deps += [
       "//chrome/browser/custom_handlers",
       "//chrome/browser/web_applications",
+      "//chrome/browser/web_applications/isolated_web_apps",
       "//components/webapps/isolated_web_apps",
     ]
   }
@@ -2074,6 +2088,7 @@ source_set("unit_tests") {
     "//chrome/browser/tab_list:test_support",
     "//chrome/browser/themes",
     "//chrome/browser/ui/extensions",
+    "//chrome/browser/ui/navigator",
     "//chrome/browser/ui/supervised_user",
     "//chrome/browser/update_client",
     "//chrome/test:test_support",
@@ -2604,9 +2619,16 @@ source_set("browser_tests") {
       "//chrome/test:test_support_jni_headers",
       "//chrome/test/base:android_ui_test_utils",
     ]
+  } else {
+    deps += [
+      "//chrome/browser/ui/web_applications/test:test_support_ui",
+      "//chrome/browser/web_applications:web_applications_test_support",
+    ]
   }
   deps += [
+    "//chrome/test/base:test_switches",
     "//components/autofill/content/browser",
+    "//components/autofill/content/browser:test_support",
     "//components/back_forward_cache",
     "//components/bookmarks/managed",
     "//components/contextual_tasks/public:feature_list",
@@ -2620,8 +2642,6 @@ source_set("browser_tests") {
     "//components/javascript_dialogs",
     "//components/media_device_salt",
     "//components/privacy_sandbox:privacy_sandbox_settings_headers",
-    "//components/privacy_sandbox/privacy_sandbox_attestations",
-    "//components/privacy_sandbox/privacy_sandbox_attestations:test_support",
     "//components/proxy_config",
     "//components/reading_list/core:test_support",
     "//components/security_interstitials/content:security_interstitial_page",
@@ -2724,6 +2744,7 @@ source_set("browser_tests") {
       "//chrome/browser/ui/webui/interstitials:browser_tests",
       "//chrome/browser/ui/webui/location_internals:browser_tests",
       "//chrome/browser/ui/webui/policy:browser_tests",
+      "//chrome/browser/web_applications/isolated_web_apps",
       "//components/keep_alive_registry",
       "//components/webapps/isolated_web_apps/test_support",
     ]
@@ -3334,6 +3355,8 @@ source_set("interactive_ui_tests") {
       "//chrome/browser/ui/views/extensions:extensions_toolbar_desktop",
       "//chrome/browser/ui/views/infobars",
       "//chrome/test/base:browser_test_waiters",
+      "//chrome/test/base:chrome_test_path_utils",
+      "//chrome/test/base:chrome_test_utils",
       "//components/feed:feature_list",
       "//components/infobars/content",
       "//components/infobars/core",

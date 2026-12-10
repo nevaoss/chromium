@@ -83,9 +83,12 @@ BASE_DECLARE_FEATURE(kSettingsRefresh2026);
 BASE_DECLARE_FEATURE(kSettingsSearch2026);
 // Enables search in the app Chrome menu.
 BASE_DECLARE_FEATURE(kChroMenuSearch);
-BASE_DECLARE_FEATURE_PARAM(std::string, kChroMenuSearchQuery);
 // Enables the redesigned History page refresh features.
 BASE_DECLARE_FEATURE(kHistoryPageRefresh);
+BASE_DECLARE_FEATURE_PARAM(double, kChroMenuSearchTitleWeight);
+BASE_DECLARE_FEATURE_PARAM(double, kChroMenuSearchSecondaryWeight);
+BASE_DECLARE_FEATURE_PARAM(double, kChroMenuSearchSynonymWeight);
+BASE_DECLARE_FEATURE_PARAM(double, kChroMenuSearchMinScore);
 
 bool IsTabStripDeclutterEnabled();
 bool IsToolbarGlowUpEnabled();
@@ -414,9 +417,6 @@ BASE_DECLARE_FEATURE_PARAM(bool, kTabGroupsFocusFreezing);
 BASE_DECLARE_FEATURE_PARAM(int, kTabGroupsFocusingIphMinTabs);
 BASE_DECLARE_FEATURE_PARAM(base::TimeDelta, kTabGroupsFocusingIphPromoDelay);
 bool IsTabGroupsFocusFreezingEnabled();
-
-BASE_DECLARE_FEATURE(kTabGroupRibbon);
-bool IsTabGroupRibbonEnabled();
 
 BASE_DECLARE_FEATURE(kNonGroupFocus);
 BASE_DECLARE_FEATURE_PARAM(int, kNonGroupFocusIphMinTabs);

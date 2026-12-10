@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/auto_reset.h"
 #include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/notimplemented.h"
@@ -41,6 +42,7 @@
 #include "chrome/browser/ui/views/location_bar/webui_content_setting_image_control.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_aim_presenter.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_closer.h"
+#include "chrome/browser/ui/views/omnibox/omnibox_popup_host.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_presenter.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_presenter_base.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_view_full_webui.h"
@@ -92,6 +94,10 @@
 #endif
 
 namespace {
+
+// How long `in_popup_state_transition_` stays set after a popup state change.
+constinit base::TimeDelta g_popup_state_transition_duration =
+    base::Milliseconds(100);
 
 toolbar_ui_api::mojom::SecurityLevel GetMojoSecurityLevel(
     security_state::SecurityLevel security_level) {
@@ -260,10 +266,24 @@ void WebUILocationBar::PropagateFocusRequest(
 }
 
 void WebUILocationBar::OpenOmniboxIfFullPopup(bool query_zps) {
-  if (using_full_popup_ && !in_popup_state_transition_) {
-    omnibox_popup_view_->OnFocus(query_zps, /*select_all=*/false,
-                                 /*show_full_url=*/false);
+  if (!using_full_popup_) {
+    return;
   }
+  // `in_popup_state_transition_` debounces popup show/hide races for a short
+  // time after the popup state changes. Handing focus back to a popup that is
+  // already open for a focused omnibox doesn't change the popup state, so it
+  // is not such a race. Dropping it would leave the omnibox focused but the
+  // popup inactive, e.g. when the browser window takes activation (restoring
+  // focus to the toolbar) right after the popup opened.
+  const bool popup_open_for_focused_omnibox =
+      omnibox_controller_ && omnibox_controller_->edit_model()->has_focus() &&
+      omnibox_controller_->popup_state_manager()->popup_state() ==
+          OmniboxPopupState::kFull;
+  if (in_popup_state_transition_ && !popup_open_for_focused_omnibox) {
+    return;
+  }
+  omnibox_popup_view_->OnFocus(query_zps, /*select_all=*/false,
+                               /*show_full_url=*/false);
 }
 
 void WebUILocationBar::OnThemeChanged() {
@@ -305,8 +325,8 @@ void WebUILocationBar::SetFocusWithin(bool focused) {
   RefreshAiModePageAction();
 
   // Lets a popup that creates its content on demand start loading it.
-  if (focused && omnibox_popup_view_ && omnibox_popup_view_->presenter()) {
-    omnibox_popup_view_->presenter()->OnOmniboxFocused();
+  if (focused && omnibox_popup_view_ && omnibox_popup_view_->popup_host()) {
+    omnibox_popup_view_->popup_host()->OnOmniboxFocused();
   }
 
   NotifyFocusChanged();
@@ -1001,6 +1021,14 @@ void WebUILocationBar::HandleFocusRequestForFullPopup(
                                               /*show_full_url=*/false);
 }
 
+// static
+base::AutoReset<base::TimeDelta>
+WebUILocationBar::SetPopupStateTransitionDurationForTesting(
+    base::TimeDelta duration) {
+  return base::AutoReset<base::TimeDelta>(&g_popup_state_transition_duration,
+                                          duration);
+}
+
 void WebUILocationBar::SetSuppressionThresholdForTesting(
     base::TimeDelta threshold) {
   page_info_reopen_suppressor_.SetSuppressionThresholdForTesting(  // IN-TEST
@@ -1063,6 +1091,13 @@ void WebUILocationBar::OnLhsChipDrag(
     ui::mojom::DragEventSource source) {
   if (identifier != toolbar_ui_api::mojom::LhsChipIdentifier::kLocationIcon) {
     return;
+  }
+
+  // Like LocationBarView::OnLocationIconDragged(), close the popup, so that it
+  // does not cover the drop target, even if there is nothing to drag.
+  if (auto* popup_closer = omnibox::OmniboxPopupCloser::From(browser_.get())) {
+    popup_closer->CloseWithReason(
+        omnibox::PopupCloseReason::kLocationIconDragged);
   }
 
   content::WebContents* web_contents = GetWebContents();
@@ -1187,7 +1222,7 @@ void WebUILocationBar::OnPopupStateChanged(OmniboxPopupState old_state,
       FROM_HERE,
       base::BindOnce(&WebUILocationBar::ClearInPopupStateTransition,
                      weak_ptr_factory_.GetWeakPtr()),
-      base::Milliseconds(100));
+      g_popup_state_transition_duration);
 
   if (browser_ && base::FeatureList::IsEnabled(
                       features::kGlicHandoffButtonHideWhenOmniboxPopupOpened)) {
@@ -1219,8 +1254,8 @@ void WebUILocationBar::OnPopupStateChanged(OmniboxPopupState old_state,
       }
       break;
     case OmniboxPopupState::kFull:
-      if (omnibox_popup_view_->presenter()) {
-        omnibox_popup_view_->presenter()->Hide();
+      if (omnibox_popup_view_->popup_host()) {
+        omnibox_popup_view_->popup_host()->Hide();
       }
       break;
     case OmniboxPopupState::kAim:
@@ -1239,8 +1274,8 @@ void WebUILocationBar::OnPopupStateChanged(OmniboxPopupState old_state,
       // updating the popup state.
       break;
     case OmniboxPopupState::kFull:
-      if (omnibox_popup_view_->presenter()) {
-        omnibox_popup_view_->presenter()->Show();
+      if (omnibox_popup_view_->popup_host()) {
+        omnibox_popup_view_->popup_host()->Show();
       }
       break;
     case OmniboxPopupState::kAim:
@@ -1337,17 +1372,17 @@ void WebUILocationBar::ClearInPopupStateTransition() {
 // which ensures the omnibox knows as soon as possible and ignores focus-loss
 // events during the whole time that the embedded permission prompt is showing.
 void WebUILocationBar::SetPermissionPromptShowing(bool showing) {
-  OmniboxPopupPresenterBase* presenter = nullptr;
-  // Get Omnibox popup presenter for AIM or normal omnibox, depending
-  // on which is showing.
+  OmniboxPopupHost* popup_host = nullptr;
+  // Get Omnibox popup host for AIM or normal omnibox, depending on which is
+  // showing.
   if (omnibox_popup_aim_presenter_ && omnibox_popup_aim_presenter_->IsShown()) {
-    presenter = omnibox_popup_aim_presenter_.get();
-  } else if (GetOmniboxPopupView() && GetOmniboxPopupView()->presenter() &&
-             GetOmniboxPopupView()->presenter()->IsShown()) {
-    presenter = GetOmniboxPopupView()->presenter();
+    popup_host = omnibox_popup_aim_presenter_.get();
+  } else if (GetOmniboxPopupView() && GetOmniboxPopupView()->popup_host() &&
+             GetOmniboxPopupView()->popup_host()->IsShown()) {
+    popup_host = GetOmniboxPopupView()->popup_host();
   }
-  if (presenter) {
-    presenter->SetPermissionPromptShowing(showing);
+  if (popup_host) {
+    popup_host->SetPermissionPromptShowing(showing);
   }
 }
 

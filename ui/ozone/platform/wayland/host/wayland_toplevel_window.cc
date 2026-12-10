@@ -125,7 +125,7 @@ bool WaylandToplevelWindow::CreateXdgToplevel() {
   // must be done now, before the first wl_surface commit. The remaining
   // handling steps are done when the first xdg_surface.configure comes in
   // (see HandleToplevelConfigure and UpdateSessionStateIfNeeded).
-  if (session_ && session_data_->restore_id) {
+  if (IsRestoredFromSession()) {
     toplevel_session_ = session_->TrackToplevel(
         this, session_data_->restore_id.value(), XdgSession::Action::kRestore);
   }
@@ -424,7 +424,14 @@ void WaylandToplevelWindow::Activate() {
       }
     } else if (auto token = base::nix::TakeXdgActivationToken()) {
       ActivateWithToken(token.value());
-    } else {
+    } else if (!IsRestoredFromSession() ||
+               connection()->xdg_activation()->HasUserPressSerial()) {
+      // A toplevel restored from a session is placed by the compositor, e.g.
+      // on another workspace. A token requested without a user press serial
+      // (including one with only a wl_pointer.enter serial from mapping under
+      // the cursor) cannot activate it on compositors such as Mutter, which
+      // mark the window as demanding attention instead, so do not request one
+      // until there is a press event.
       connection()->xdg_activation()->RequestNewToken(
           base::BindOnce(&WaylandToplevelWindow::ActivateWithToken,
                          weak_ptr_factory_.GetWeakPtr()));
@@ -527,12 +534,18 @@ void WaylandToplevelWindow::SetInputRegion(
 
 void WaylandToplevelWindow::UpdateWindowScale(bool update_bounds) {
   auto old_scale = applied_state().window_scale;
+  auto old_ui_scale = applied_state().ui_scale;
+  auto weak_this = AsWeakPtr();
   WaylandWindow::UpdateWindowScale(update_bounds);
-  if (old_scale == applied_state().window_scale) {
+  if (!weak_this) {
+    return;
+  }
+  if (old_scale == applied_state().window_scale &&
+      old_ui_scale == applied_state().ui_scale) {
     return;
   }
 
-  // Update min/max size in DIP if buffer scale is updated.
+  // Update min/max size if buffer or ui scale is updated.
   SizeConstraintsChanged();
 }
 
@@ -816,6 +829,7 @@ void WaylandToplevelWindow::OnSequencePoint(int64_t seq) {
 }
 
 void WaylandToplevelWindow::OnFrameCommitted(int64_t seq) {
+  WaylandWindow::OnFrameCommitted(seq);
   if (pending_bounds_viz_seq_.has_value() &&
       (seq == -1 || seq >= *pending_bounds_viz_seq_)) {
     pending_bounds_viz_seq_.reset();
@@ -922,6 +936,10 @@ bool WaylandToplevelWindow::IsSuspended() const {
 
 bool WaylandToplevelWindow::IsSurfaceConfigured() {
   return xdg_toplevel() ? xdg_toplevel()->IsConfigured() : false;
+}
+
+bool WaylandToplevelWindow::IsRestoredFromSession() const {
+  return session_ && session_data_ && session_data_->restore_id.has_value();
 }
 
 void WaylandToplevelWindow::SetWindowGeometry(
@@ -1326,27 +1344,27 @@ void WaylandToplevelWindow::SetSizeConstraints() {
 
   auto min_size_dip = delegate()->GetMinimumSizeForWindow();
   auto max_size_dip = delegate()->GetMaximumSizeForWindow();
-  const gfx::Insets insets_dip =
-      delegate()->CalculateInsetsInDIP(applied_state().window_state);
+  // Size constraints apply to the window geometry, so convert them like its
+  // size.
+  const PlatformWindowState window_state = applied_state().window_state;
+  const float ui_scale = applied_state().ui_scale;
 
   if (min_size_dip.has_value()) {
-    gfx::Size adjusted_min_size = *min_size_dip;
-    adjusted_min_size.Enlarge(-insets_dip.width(), -insets_dip.height());
-    adjusted_min_size.SetToMax(gfx::Size(1, 1));
+    gfx::Size adjusted_min_size =
+        BoundsSizeToGeometrySizeDIP(*min_size_dip, window_state, ui_scale);
     xdg_toplevel_->SetMinSize(adjusted_min_size.width(),
                               adjusted_min_size.height());
   }
 
   if (max_size_dip.has_value()) {
-    gfx::Size adjusted_max_size = *max_size_dip;
+    gfx::Size adjusted_max_size =
+        BoundsSizeToGeometrySizeDIP(*max_size_dip, window_state, ui_scale);
     // Zero means "no maximum" and should be preserved.
-    if (adjusted_max_size.width() > 0) {
-      adjusted_max_size.set_width(
-          std::max(1, adjusted_max_size.width() - insets_dip.width()));
+    if (max_size_dip->width() == 0) {
+      adjusted_max_size.set_width(0);
     }
-    if (adjusted_max_size.height() > 0) {
-      adjusted_max_size.set_height(
-          std::max(1, adjusted_max_size.height() - insets_dip.height()));
+    if (max_size_dip->height() == 0) {
+      adjusted_max_size.set_height(0);
     }
     xdg_toplevel_->SetMaxSize(adjusted_max_size.width(),
                               adjusted_max_size.height());

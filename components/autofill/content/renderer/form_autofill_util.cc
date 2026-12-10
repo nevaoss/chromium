@@ -2393,6 +2393,7 @@ std::optional<FormControlType> GetAutofillFormControlType(
     case blink::mojom::FormControlType::kButtonReset:
     case blink::mojom::FormControlType::kButtonPopover:
     case blink::mojom::FormControlType::kFieldset:
+    case blink::mojom::FormControlType::kRangeGroup:
     case blink::mojom::FormControlType::kInputButton:
     case blink::mojom::FormControlType::kInputCheckbox:
     case blink::mojom::FormControlType::kInputColor:
@@ -2495,15 +2496,10 @@ std::vector<WebFormControlElement> GetOwnedAutofillableFormControls(
 }
 
 WebFormElement GetOutermostAncestorFormElement(WebNode n) {
-  const bool should_return_closest_ancestor =
-      !base::FeatureList::IsEnabled(features::kAutofillFixIframeOwnership);
   WebFormElement form;
   while (n) {
     if (HasTagName<kForm>(n)) {
       form = n.To<WebFormElement>();
-      if (should_return_closest_ancestor) {
-        return form;
-      }
     }
     n = n.ParentOrShadowHostNode();
   }

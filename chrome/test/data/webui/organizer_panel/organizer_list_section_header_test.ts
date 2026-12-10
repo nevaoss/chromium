@@ -7,7 +7,7 @@ import 'chrome://organizer-panel.top-chrome/organizer_panel.js';
 import {OrganizerSectionMenuOption} from 'chrome://organizer-panel.top-chrome/organizer_panel.js';
 import type {OrganizerListSectionHeaderElement} from 'chrome://organizer-panel.top-chrome/organizer_panel.js';
 import {getDeepActiveElement} from 'chrome://resources/js/util.js';
-import {assertEquals, assertFalse, assertTrue} from 'chrome://webui-test/chai_assert.js';
+import {assertEquals, assertFalse, assertNull, assertTrue} from 'chrome://webui-test/chai_assert.js';
 import type {MetricsTracker} from 'chrome://webui-test/metrics_test_support.js';
 import {fakeMetricsPrivate} from 'chrome://webui-test/metrics_test_support.js';
 import {eventToPromise, isVisible, microtasksFinished} from 'chrome://webui-test/test_util.js';
@@ -49,6 +49,45 @@ suite('OrganizerListSectionHeaderTest', () => {
         'Options for Open Tabs',
         header.$.menu.$.wrapper.getAttribute('aria-label'));
   });
+
+  test(
+      'has navigation hint aria-description when expanded or disabled',
+      async () => {
+        const hint = 'Use up and down arrow keys to navigate the list.';
+        const expandButton = header.$.expandButton;
+        header.title = 'Open Tabs';
+        header.expanded = true;
+        header.disabled = false;
+        await microtasksFinished();
+
+        assertEquals(hint, expandButton.ariaDescription);
+        assertEquals(null, header.getAttribute('aria-description'));
+        assertEquals(null, header.getAttribute('aria-label'));
+
+        header.expanded = false;
+        await microtasksFinished();
+        assertNull(expandButton.ariaDescription);
+        assertEquals(null, header.getAttribute('aria-description'));
+        assertEquals(null, header.getAttribute('aria-label'));
+
+        header.disabled = true;
+        await microtasksFinished();
+        assertNull(expandButton.ariaDescription);
+        assertEquals(hint, header.getAttribute('aria-description'));
+        assertEquals('Open Tabs', header.getAttribute('aria-label'));
+
+        header.expanded = true;
+        await microtasksFinished();
+        assertNull(expandButton.ariaDescription);
+        assertEquals(hint, header.getAttribute('aria-description'));
+        assertEquals('Open Tabs', header.getAttribute('aria-label'));
+
+        header.disabled = false;
+        await microtasksFinished();
+        assertEquals(hint, expandButton.ariaDescription);
+        assertEquals(null, header.getAttribute('aria-description'));
+        assertEquals(null, header.getAttribute('aria-label'));
+      });
 
   test('has expand/collapse tooltip on expand button', async () => {
     const expandButton = header.$.expandButton;
@@ -395,12 +434,16 @@ suite('OrganizerListSectionHeaderTest', () => {
     assertEquals(2, metrics.count('OrganizerPanel.ExpandSection'));
 
     // Menu selections fire menu-action even when re-selecting the active item.
+    let menuClickCount = 0;
     for (const [button, expectedOption] of [
              [header.$.showAllButton, OrganizerSectionMenuOption.SHOW_ALL],
              [header.$.showAllButton, OrganizerSectionMenuOption.SHOW_ALL],
              [header.$.showSomeButton, OrganizerSectionMenuOption.SHOW_SOME],
     ] as const) {
       header.$.menuButton.click();
+      menuClickCount++;
+      assertEquals(
+          menuClickCount, metrics.count('OrganizerPanel.OpenSectionMenu'));
       await microtasksFinished();
       const whenMenuAction =
           eventToPromise<CustomEvent<{option: OrganizerSectionMenuOption}>>(

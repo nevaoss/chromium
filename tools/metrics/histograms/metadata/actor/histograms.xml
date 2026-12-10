@@ -84,6 +84,7 @@ chromium-metrics-reviews@google.com.
   <variant name="CreateWindow" summary="Create Window"/>
   <variant name="DragAndRelease" summary="Drag And Release"/>
   <variant name="EnterFullscreen" summary="Enter Fullscreen"/>
+  <variant name="ExecuteJsTool" summary="Execute JS Tool"/>
   <variant name="ExitFullscreen" summary="Exit Fullscreen"/>
   <variant name="FileUpload" summary="File Upload"/>
   <variant name="FindAndHighlight" summary="Find And Highlight"/>
@@ -563,7 +564,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Actor.NavigationGating.Same{Scope}{Origin}"
-    enum="BooleanMatched" expires_after="2027-03-07">
+    enum="BooleanMatched" expires_after="2027-05-09">
   <owner>dylancutler@google.com</owner>
   <owner>johannhof@google.com</owner>
   <owner>cfredric@chromium.org</owner>
@@ -763,7 +764,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Actor.PageContext.APC.Comparison.{Source}.IsIdenticalToPreviousFetch"
-    enum="Boolean" expires_after="2027-03-07">
+    enum="Boolean" expires_after="2027-05-09">
   <owner>linnan@google.com</owner>
   <owner>shivanisha@google.com</owner>
   <owner>chrome-synapse-team@google.com</owner>
@@ -1040,7 +1041,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Actor.SafetyListParseResult.NavigationAllowed"
-    enum="SafetyListParseResult" expires_after="2027-03-07">
+    enum="SafetyListParseResult" expires_after="2027-05-09">
   <owner>tquintanilla@google.com</owner>
   <owner>dylancutler@google.com</owner>
   <summary>
@@ -1051,7 +1052,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Actor.SafetyListParseResult.NavigationBlocked"
-    enum="SafetyListParseResult" expires_after="2027-03-07">
+    enum="SafetyListParseResult" expires_after="2027-05-09">
   <owner>tquintanilla@google.com</owner>
   <owner>dylancutler@google.com</owner>
   <summary>
@@ -1112,7 +1113,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Actor.Task.CreateFailedReason"
-    enum="ActorTaskCreateFailedReason" expires_after="2027-03-07">
+    enum="ActorTaskCreateFailedReason" expires_after="2027-05-09">
   <owner>rosiey@google.com</owner>
   <owner>sauski@google.com</owner>
   <summary>

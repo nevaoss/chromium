@@ -14,7 +14,6 @@
 #include <vector>
 
 #include "base/functional/callback_forward.h"
-#include "base/memory/weak_ptr.h"
 #include "base/types/strong_alias.h"
 #include "content/public/renderer/render_frame_observer.h"
 #include "third_party/blink/public/web/web_node.h"
@@ -24,6 +23,9 @@
 namespace autofill {
 
 struct CustomFormControl;
+struct CustomFormControlOptions;
+enum class CustomFormControlSetValueResult;
+struct SelectOption;
 
 // Runs the custom form control script of the current document in an isolated
 // world, so that the script can access the frame's DOM without sharing globals
@@ -36,11 +38,9 @@ struct CustomFormControl;
 // script context is released, e.g. when a new document is committed or the
 // frame is detached.
 //
-// The executor is owned by its creator, not by the render frame. Once the frame
-// is destroyed, the executor keeps no manager and its methods fail; the creator
-// may destroy it then or later, even while `LoadScript()` runs a script (e.g.
-// if the script detached the frame), but not while a called method runs (see
-// `CallFunction()`).
+// Since the executed JavaScript may detach the frame, the executor must be
+// destroyed only after `content::RenderFrameObserver::OnDestruct()` has
+// fired (i.e., all observers have been notified).
 //
 // The isolated world has a restrictive Content Security Policy: scripts can
 // access the frame's DOM, but can't use `eval()`, load scripts or make network
@@ -54,7 +54,7 @@ class CustomFormControlScriptExecutor : public content::RenderFrameObserver {
   // Blink's limit for embedder world ids. The constructor sets up the world's
   // Content Security Policy, which applies in all frames of the renderer
   // process.
-  CustomFormControlScriptExecutor(content::RenderFrame& render_frame,
+  CustomFormControlScriptExecutor(content::RenderFrame* render_frame,
                                   int32_t world_id);
   CustomFormControlScriptExecutor(const CustomFormControlScriptExecutor&) =
       delete;
@@ -67,9 +67,8 @@ class CustomFormControlScriptExecutor : public content::RenderFrameObserver {
   // false, and keeps no manager, if the script throws an exception, doesn't
   // declare `createCustomFormControlManager()`, or the function's result isn't
   // an object or is a function, array or promise (e.g. because the function is
-  // `async`). Also returns false if running the script detaches the frame; the
-  // executor may then already be destroyed when this returns. A call that
-  // awaits resolution of a promise of the previous manager fails first.
+  // `async`). A call that awaits resolution of a promise of the previous
+  // manager fails first.
   bool LoadScript(std::string_view script);
 
   // Returns whether a manager is loaded for the current document.
@@ -85,6 +84,24 @@ class CustomFormControlScriptExecutor : public content::RenderFrameObserver {
   void ClosePopover(const blink::WebNode& node,
                     base::OnceCallback<void(bool success)> callback);
 
+  // Calls the manager's `extractOptions()` with `node` and runs `callback` with
+  // the valid options, or with `std::nullopt` if the call fails. `callback` may
+  // run asynchronously.
+  void ExtractOptions(
+      const blink::WebNode& node,
+      base::OnceCallback<void(std::optional<CustomFormControlOptions>)>
+          callback);
+
+  // Calls the manager's `setValue()` with `node`, `option.value` and
+  // `option.text` to select `option`, and runs `callback` with the result. The
+  // result is `kExecutionError` if the call fails or doesn't return one of the
+  // statuses of the manager contract (e.g. returns no or an unknown `status`).
+  // `callback` may run asynchronously.
+  void SetValue(
+      const blink::WebNode& node,
+      SelectOption option,
+      base::OnceCallback<void(CustomFormControlSetValueResult)> callback);
+
  private:
   friend class CustomFormControlScriptExecutorTestApi;
 
@@ -98,9 +115,9 @@ class CustomFormControlScriptExecutor : public content::RenderFrameObserver {
   // Runs with the isolate, the isolated world's context (which is entered) and
   // the value the method returned, so that the caller can convert the value to
   // C++ in that context. The context and the value are empty if the call
-  // failed. The isolate is then null if the frame is gone or the executor is
-  // being destroyed. The callback runs outside of the call's `v8::TryCatch`, so
-  // it must catch exceptions that converting the value throws.
+  // failed. The isolate is then null if the frame is gone. The callback runs
+  // outside of the call's `v8::TryCatch`, so it must catch exceptions that
+  // converting the value throws.
   using ResultCallback = base::OnceCallback<
       void(v8::Isolate*, v8::Local<v8::Context>, v8::MaybeLocal<v8::Value>)>;
 
@@ -128,7 +145,6 @@ class CustomFormControlScriptExecutor : public content::RenderFrameObserver {
   // - The world's script context is released. This happens, for example, when
   //   the script detaches the frame or a new document is committed.
   // - `LoadScript()` replaces the manager while the call waits for its promise.
-  // - The executor is destroyed while the call waits for its promise.
   //
   // About `callback`:
   // - It runs exactly once.
@@ -139,11 +155,6 @@ class CustomFormControlScriptExecutor : public content::RenderFrameObserver {
   // - It must not call `LoadScript()`. It may run while the world's script
   //   context is being released, and it can't tell. Running script then isn't
   //   allowed.
-  // - It may run while the executor is being destroyed. Then it must not access
-  //   the executor.
-  //
-  // The owner must not destroy the executor while the method runs. The owner
-  // may destroy the executor while the call waits for its promise.
   void CallFunction(MayReturnPromise may_return_promise,
                     std::string_view function_name,
                     std::vector<Argument> arguments,
@@ -207,8 +218,6 @@ class CustomFormControlScriptExecutor : public content::RenderFrameObserver {
 
   // The call that waits for a promise, if any.
   std::unique_ptr<PendingCall> pending_call_;
-
-  base::WeakPtrFactory<CustomFormControlScriptExecutor> weak_ptr_factory_{this};
 };
 
 }  // namespace autofill

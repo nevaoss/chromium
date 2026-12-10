@@ -56,25 +56,6 @@
 
 namespace viz {
 
-namespace {
-
-// Enum used for UMA histogram. These enum values must not be changed or
-// reused.
-enum class RenderPassDrawRectAssign {
-  // New assignment. The output was empty before this point.
-  kNewOutputRect = 0,
-  // Assignment to a drawn rect that already has been set. This is likely an
-  // expansion of the 'output_rect' of a render pass.
-  kReassign = 1,
-  //  Output rects match. No re-assignment was done.
-  kNoAssign = 2,
-  // Assigned 'output_rect' to drawn rect but it was full damage regardless.
-  kFullDamage = 3,
-  kMaxValue = kFullDamage,
-};
-
-}  // namespace
-
 DirectRenderer::DrawingFrame::DrawingFrame() = default;
 DirectRenderer::DrawingFrame::~DrawingFrame() = default;
 
@@ -831,26 +812,11 @@ void DirectRenderer::DrawRenderPass(const AggregatedRenderPass* render_pass) {
 
   if (!is_root_render_pass) {
     const gfx::Rect drawn_rect = GetRenderPassBackingDrawnRect(render_pass->id);
-    constexpr char kDrawnRectAssignmentType[] =
-        "Compositing.DirectRenderer.DrawnRectAssignmentType";
     if (drawn_rect != render_pass->output_rect) {
       CHECK_EQ(render_pass->output_rect, render_pass_scissor_in_draw_space);
       CHECK_EQ(surface_rect_in_draw_space, render_pass_scissor_in_draw_space);
       CHECK(!render_pass_is_clipped);
-      if (render_pass->output_rect == render_pass->damage_rect) {
-        UMA_HISTOGRAM_ENUMERATION(kDrawnRectAssignmentType,
-                                  RenderPassDrawRectAssign::kFullDamage);
-      } else {
-        UMA_HISTOGRAM_ENUMERATION(kDrawnRectAssignmentType,
-                                  drawn_rect.IsEmpty()
-                                      ? RenderPassDrawRectAssign::kNewOutputRect
-                                      : RenderPassDrawRectAssign::kReassign);
-      }
-
       SetRenderPassBackingDrawnRect(render_pass->id, render_pass->output_rect);
-    } else {
-      UMA_HISTOGRAM_ENUMERATION(kDrawnRectAssignmentType,
-                                RenderPassDrawRectAssign::kNoAssign);
     }
   }
 }
@@ -1073,15 +1039,6 @@ gfx::Rect DirectRenderer::ComputeScissorRectForRenderPass(
         root_damage_rect.size().GetCheckedArea();
     if (display_area.IsValid() && root_damage_area.IsValid()) {
       DCHECK_GT(static_cast<int64_t>(display_area.ValueOrDie()), 0);
-      {
-        base::CheckedNumeric<int64_t> frame_buffer_damage_area =
-            frame_buffer_damage.size().GetCheckedArea();
-        int64_t percentage = ((frame_buffer_damage_area * 100ll) / display_area)
-                                 .ValueOrDefault(INT_MAX);
-        UMA_HISTOGRAM_PERCENTAGE(
-            "Compositing.DirectRenderer.PartialSwap.FrameBufferDamage",
-            percentage);
-      }
       {
         int64_t percentage =
             ((root_damage_area * 100ll) / display_area).ValueOrDie();

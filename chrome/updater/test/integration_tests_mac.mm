@@ -22,11 +22,13 @@
 #include "base/files/file_enumerator.h"
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
+#include "base/files/scoped_temp_dir.h"
 #include "base/logging.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/notreached.h"
 #include "base/path_service.h"
 #include "base/process/launch.h"
+#include "base/process/process.h"
 #include "base/run_loop.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_split.h"
@@ -36,6 +38,7 @@
 #include "base/test/bind.h"
 #include "base/test/test_timeouts.h"
 #include "base/time/time.h"
+#include "base/values.h"
 #include "base/version.h"
 #include "build/branding_buildflags.h"
 #include "build/build_config.h"
@@ -89,6 +92,40 @@ std::optional<base::FilePath> GetActiveFile(UpdaterScope /*scope*/,
       .Append(id);
 }
 
+// Returns the Managed Preferences file that holds the updater's platform
+// policies.
+base::FilePath GetManagedPreferencesPath() {
+  return GetLibraryFolderPath(UpdaterScope::kSystem)
+      ->Append("Managed Preferences")
+      .Append(LEGACY_GOOGLE_UPDATE_APPID ".plist");
+}
+
+// Flushes the preferences cache by killing the defaults server, so that new
+// processes read the current Managed Preferences.
+void FlushPreferencesCache() {
+  base::Process process = base::LaunchProcess({"killall", "cfprefsd"}, {});
+  if (!process.IsValid()) {
+    VLOG(2) << "Failed to launch the process to refresh preferences.";
+  }
+  // Exit code is not checked because it is not 0 when `cfprefsd` is not
+  // found.
+  EXPECT_TRUE(
+      process.WaitForExitWithTimeout(TestTimeouts::action_timeout(), nullptr));
+}
+
+// Removes the platform policies that `SetPlatformPolicies` writes.
+void DeletePlatformPolicies() {
+  const base::FilePath path = GetManagedPreferencesPath();
+  if (!base::PathExists(path)) {
+    return;
+  }
+  EXPECT_TRUE(base::DeleteFile(path)) << "Failed to delete " << path;
+  // The domain may no longer exist, so ignore the result.
+  CFPreferencesSynchronize(CFSTR(LEGACY_GOOGLE_UPDATE_APPID),
+                           kCFPreferencesAnyUser, kCFPreferencesCurrentHost);
+  FlushPreferencesCache();
+}
+
 }  // namespace
 
 base::FilePath GetSetupExecutablePath() {
@@ -102,6 +139,12 @@ base::TimeDelta GetOverinstallTimeoutForEnterTestMode() {
 
 void Clean(UpdaterScope scope) {
   CleanProcesses();
+
+  if (IsSystemInstall(scope)) {
+    // Platform policies live outside the install directory and would otherwise
+    // apply to later tests on the same machine.
+    DeletePlatformPolicies();
+  }
 
   std::optional<base::FilePath> path = GetInstallDirectory(scope);
   EXPECT_TRUE(path);
@@ -436,32 +479,27 @@ void SetPlatformPolicies(const base::DictValue& values) {
         app_policies[key] = [NSNumber numberWithInt:value.GetInt()];
       } else if (value.is_bool()) {
         app_policies[key] = [NSNumber numberWithInt:value.GetBool()];
+      } else {
+        ADD_FAILURE() << "Unsupported type "
+                      << base::Value::GetTypeName(value.type())
+                      << " for policy " << name << " of app " << app_id;
       }
     }
     all_policies[base::SysUTF8ToNSString(app_id)] = app_policies;
-
-    NSURL* const managed_preferences_url = base::apple::FilePathToNSURL(
-        GetLibraryFolderPath(UpdaterScope::kSystem)
-            ->Append("Managed Preferences")
-            .Append(LEGACY_GOOGLE_UPDATE_APPID ".plist"));
-    ASSERT_TRUE([[NSDictionary dictionaryWithObject:all_policies
-                                             forKey:@"updatePolicies"]
-        writeToURL:managed_preferences_url
-             error:nil])
-        << "Failed to write " << managed_preferences_url;
   }
+
+  NSURL* const managed_preferences_url =
+      base::apple::FilePathToNSURL(GetManagedPreferencesPath());
+  NSError* error = nil;
+  ASSERT_TRUE([[NSDictionary dictionaryWithObject:all_policies
+                                           forKey:@"updatePolicies"]
+      writeToURL:managed_preferences_url
+           error:&error])
+      << "Failed to write " << managed_preferences_url << ": "
+      << base::SysNSStringToUTF8(error.localizedDescription);
   ASSERT_TRUE(CFPreferencesSynchronize(domain, kCFPreferencesAnyUser,
                                        kCFPreferencesCurrentHost));
-
-  // Force flushing preferences cache by killing the defaults server.
-  base::Process process = base::LaunchProcess({"killall", "cfprefsd"}, {});
-  if (!process.IsValid()) {
-    VLOG(2) << "Failed to launch the process to refresh preferences.";
-  }
-  // Exit code is not checked because it is not 0 when `cfprefsd` is not
-  // found.
-  EXPECT_TRUE(
-      process.WaitForExitWithTimeout(TestTimeouts::action_timeout(), nullptr));
+  FlushPreferencesCache();
 }
 
 void PrivilegedHelperInstall(UpdaterScope scope) {

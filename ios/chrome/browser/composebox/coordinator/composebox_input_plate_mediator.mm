@@ -441,8 +441,6 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 
     signin::IdentityManager* identityManager =
         _profile ? IdentityManagerFactory::GetForProfile(_profile) : nullptr;
-    scoped_refptr<network::SharedURLLoaderFactory> urlLoaderFactory =
-        _profile ? _profile->GetSharedURLLoaderFactory() : nullptr;
     _stateManager = [[ComposeboxInputStateManager alloc]
          initWithWebStateList:_webStateList
                    modeHolder:_modeHolder
@@ -452,8 +450,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
            templateURLService:_templateURLService
                 sessionHandle:_contextualSearchSession.get()
                    entrypoint:_entrypoint
-                  isIncognito:_isIncognito
-             urlLoaderFactory:urlLoaderFactory];
+                  isIncognito:_isIncognito];
     _stateManager.delegate = self;
     _stateManager.items = _items;
 
@@ -1236,6 +1233,20 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
       continue;
     }
     [self removeItem:item];
+  }
+}
+
+// Removes input items associated with a detached `detachedWebState`.
+- (void)handleDetachedWebState:(web::WebState*)detachedWebState {
+  if (!detachedWebState) {
+    return;
+  }
+  web::WebStateID detachedID = detachedWebState->GetUniqueIdentifier();
+  for (ComposeboxInputItem* item in [_items.containedItems copy]) {
+    if (_latestTabSelectionMapping[item.identifier] == detachedID &&
+        item.tabURL == detachedWebState->GetVisibleURL()) {
+      [self removeItemInternal:item];
+    }
   }
 }
 
@@ -2969,17 +2980,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
     case WebStateListChange::Type::kDetach: {
       const WebStateListChangeDetach& detachChange =
           change.As<WebStateListChangeDetach>();
-      web::WebState* detachedWebState = detachChange.detached_web_state();
-      if (!detachedWebState) {
-        return;
-      }
-      web::WebStateID detachedID = detachedWebState->GetUniqueIdentifier();
-      for (ComposeboxInputItem* item in [_items.containedItems copy]) {
-        if (_latestTabSelectionMapping[item.identifier] == detachedID &&
-            item.tabURL == detachedWebState->GetVisibleURL()) {
-          [self removeItemInternal:item];
-        }
-      }
+      [self handleDetachedWebState:detachChange.detached_web_state()];
       break;
     }
     default:

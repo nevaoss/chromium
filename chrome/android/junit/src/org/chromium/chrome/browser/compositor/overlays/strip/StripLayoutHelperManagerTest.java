@@ -115,6 +115,7 @@ import org.chromium.chrome.browser.tabmodel.TabModelObserver;
 import org.chromium.chrome.browser.tabmodel.TabModelSelector;
 import org.chromium.chrome.browser.tabmodel.TabModelSelectorTabObserver;
 import org.chromium.chrome.browser.tabstrip.StripVisibilityState;
+import org.chromium.chrome.browser.tabwindow.TabWindowManager;
 import org.chromium.chrome.browser.tasks.tab_management.TabUiThemeUtil;
 import org.chromium.chrome.browser.toolbar.ToolbarManager;
 import org.chromium.chrome.browser.toolbar.top.ToolbarControlContainer;
@@ -175,6 +176,7 @@ public class StripLayoutHelperManagerTest {
     @Mock private MultiInstanceOrchestrator mMultiInstanceOrchestrator;
     @Mock private DragAndDropDelegate mDragDropDelegate;
     @Mock private TabModelSelector mTabModelSelector;
+    @Mock private TabWindowManager mTabWindowManager;
     @Mock private TabCreatorManager mTabCreatorManager;
     @Mock private TabModel mStandardTabModel;
     @Mock private Profile mProfile;
@@ -346,7 +348,8 @@ public class StripLayoutHelperManagerTest {
                         mTabObscuringHandler,
                         /* canActivateTabLayoutToggleMenuSupplier= */ null,
                         mMenuOrKeyboardActionController,
-                        /* activityCreationUptimeMs= */ 0L);
+                        /* activityCreationUptimeMs= */ 0L,
+                        () -> mTabWindowManager);
         ShadowLooper.idleMainLooper();
         mStripLayoutHelperManager.setTabStripTreeProviderForTesting(mTabStripTreeProvider);
         mStripLayoutHelperManager.setTabModelSelector(mTabModelSelector, mTabCreatorManager);
@@ -1593,6 +1596,11 @@ public class StripLayoutHelperManagerTest {
         ProfileManager.setLastUsedProfileForTesting(mProfile);
         verify(mNtbWebUiCoordinatorJniMock).init(any(), eq(mProfile), eq(123L));
         verify(mNtbWebUiCoordinatorJniMock, never()).setTabModel(any(), anyInt());
+        // The prewarmed WebUI starts loading only once the WebContents is attached to the window.
+        InOrder loadOrder = Mockito.inOrder(mNtbWebUiCoordinatorJniMock, mWebContents);
+        loadOrder.verify(mNtbWebUiCoordinatorJniMock).init(any(), eq(mProfile), eq(123L));
+        loadOrder.verify(mWebContents).setDelegates(any(), any(), any(), any(), any());
+        loadOrder.verify(mNtbWebUiCoordinatorJniMock).startLoad(mNtbWebUiNativePtr);
         assertEquals(0, mControlContainer.getChildCount());
 
         initializeTest();

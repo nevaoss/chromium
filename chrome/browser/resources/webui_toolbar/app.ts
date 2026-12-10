@@ -8,6 +8,7 @@ import './split_tabs_button.js';
 import './home_button.js';
 import '/shared/icon_table.js';
 import './icons.js';
+import './tab_focus_disabler.js';
 
 import {assert} from '//resources/js/assert.js';
 import {loadTimeData} from '//resources/js/load_time_data.js';
@@ -102,7 +103,9 @@ export class ToolbarAppElement extends AppElementBase {
       isGlicButtonEnabled_: {type: Boolean},
       isAvatarButtonEnabled_: {type: Boolean},
       isPerformanceInterventionButtonEnabled_: {type: Boolean},
+      // <if expr="is_win or is_macosx or is_linux">
       isMediaButtonEnabled_: {type: Boolean},
+      // </if>
       isInitialized_: {type: Boolean},
       hasReceivedToolbarState_: {type: Boolean},
       webUIToolbarFullyEnabled_: {type: Boolean},
@@ -140,13 +143,15 @@ export class ToolbarAppElement extends AppElementBase {
           ToolbarStateKey.CAN_SHOW_AVATAR_FOR_PROFILE);
   protected accessor isPerformanceInterventionButtonEnabled_: boolean =
       loadTimeData.getBoolean('enablePerformanceInterventionButton');
+  // <if expr="is_win or is_macosx or is_linux">
   protected accessor isMediaButtonEnabled_: boolean =
       loadTimeData.getBoolean('enableMediaButton');
+  // </if>
   /**
    * Tracks whether the element has received its first toolbar state
    * update from the browser and completed its initial visual render.
    */
-  protected accessor isInitialized_: boolean =
+  private accessor isInitialized_: boolean =
       !this.initialState_.getBoolean(
           ToolbarStateKey.INITIAL_WEBUI_SURFACE_SYNC_ENABLED) ||
       this.initialState_.hasKey(ToolbarStateKey.IS_NAVIGATION_LOADING);
@@ -290,11 +295,25 @@ export class ToolbarAppElement extends AppElementBase {
 
   private isRtl_: boolean = loadTimeData.getString('textdirection') === 'rtl';
 
+  // Whether controls on the toolbar other than those inside the location bar
+  // should be navigable by keyboard. The expected value per platform:
+  // 1) On Mac, it should match the platform keyboard navigable setting.
+  //    (Keyboard shortcut that activates VoiceOver activates that setting as
+  //     well by default, but it is actually an independent toggle).
+  //
+  // 2) On other platforms, it should depend on pane_has_focus() of
+  //    ToolbarView's AccessiblePaneView base, which basically gets enabled
+  //    short-term if focus toolbar or focus menu shortcuts are used (but not
+  //    the focus location bar shortcuts).
+  //
+  //    TODO(crbug.com/567215920): Send proper value over Mojo.
+  private keyboardNavigable_: boolean = true;
+
   get browserProxyForTesting(): BrowserProxy {
     return this.browserProxy_;
   }
 
-  protected readonly initialBootSnapshot_: {
+  readonly initialBootSnapshotForTesting: {
     backButtonEnabled: boolean,
     forwardButtonEnabled: boolean,
     isNavigationLoading: boolean,
@@ -307,7 +326,7 @@ export class ToolbarAppElement extends AppElementBase {
         this.initialState_.hasKey(ToolbarStateKey.IS_NAVIGATION_LOADING) &&
         this.initialState_.hasKey(ToolbarStateKey.BACK_BUTTON_ENABLED) &&
         this.initialState_.hasKey(ToolbarStateKey.FORWARD_BUTTON_ENABLED);
-    this.initialBootSnapshot_ = Object.freeze({
+    this.initialBootSnapshotForTesting = Object.freeze({
       backButtonEnabled:
           this.initialState_.getBoolean(ToolbarStateKey.BACK_BUTTON_ENABLED),
       forwardButtonEnabled:
@@ -477,7 +496,10 @@ export class ToolbarAppElement extends AppElementBase {
         this.isBatterySaverButtonEnabled_ ||
         this.isPerformanceInterventionButtonEnabled_ ||
         this.isGlicButtonEnabled_ || this.isAvatarButtonEnabled_ ||
-        this.isMediaButtonEnabled_ || this.isAppMenuButtonEnabled_;
+        // <if expr="is_win or is_macosx or is_linux">
+        this.isMediaButtonEnabled_ ||
+        // </if>
+        this.isAppMenuButtonEnabled_;
   }
 
   private async initializePage_(sessionId: number) {
@@ -1009,6 +1031,9 @@ export class ToolbarAppElement extends AppElementBase {
     }
   }
 
+  protected keyboardNavigable(): boolean {
+    return this.keyboardNavigable_;
+  }
 }
 
 declare global {

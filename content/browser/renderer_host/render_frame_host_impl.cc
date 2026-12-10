@@ -2099,6 +2099,11 @@ class RenderFrameHostImpl::SubresourceLoaderFactoriesConfig {
           net::CookieSettingOverride::kAllowSameSiteNoneCookiesInSandbox);
     }
 
+    if (frame.GetSiteInstance()->IsPrivileged()) {
+      result.cookie_setting_overrides_.Put(
+          net::CookieSettingOverride::kForceAllowCookies);
+    }
+
     result.renderer_accessible_http_cache_write_enabled_ =
         frame.document_associated_data_
             ->renderer_accessible_http_cache_write_enabled();
@@ -2183,6 +2188,13 @@ class RenderFrameHostImpl::SubresourceLoaderFactoriesConfig {
             ->AncestorsAllowSameSiteNoneCookiesOverride(result.origin())) {
       result.cookie_setting_overrides_.Put(
           net::CookieSettingOverride::kAllowSameSiteNoneCookiesInSandbox);
+    }
+
+    if (navigation_request.GetRenderFrameHost()
+            ->GetSiteInstance()
+            ->IsPrivileged()) {
+      result.cookie_setting_overrides_.Put(
+          net::CookieSettingOverride::kForceAllowCookies);
     }
 
     result.renderer_accessible_http_cache_write_enabled_ =
@@ -4255,8 +4267,6 @@ void RenderFrameHostImpl::AccessibilityReset() {
   }
 
   accessibility_reset_token_ = ++g_accessibility_reset_token;
-  is_first_accessibility_request_ = false;
-  accessibility_reset_start_ = base::TimeTicks::Now();
   render_accessibility_->Reset(*accessibility_reset_token_);
 }
 
@@ -12237,15 +12247,6 @@ void RenderFrameHostImpl::HandleAXEvents(
       }
     }
   }
-
-  if (!accessibility_reset_start_.is_null()) {
-    base::UmaHistogramMediumTimes(
-        is_first_accessibility_request_
-            ? "Accessibility.EventProcessingTime3.First"
-            : "Accessibility.EventProcessingTime3.NotFirst",
-        base::TimeTicks::Now() - accessibility_reset_start_);
-    accessibility_reset_start_ = base::TimeTicks();
-  }
 }
 
 void RenderFrameHostImpl::HandleAXLocationChanges(
@@ -13513,20 +13514,18 @@ void RenderFrameHostImpl::CommitNavigation(
       }
 
       mojo::PendingRemote<network::mojom::URLLoaderFactory>
-          pending_factory_proxy;
-      url_loader_factory::CreateAndConnectToPendingReceiver(
-          pending_factory_proxy.InitWithNewPipeAndPassReceiver(),
-          ContentBrowserClient::URLLoaderFactoryType::kDocumentSubResource,
-          url_loader_factory::TerminalParams::ForNonNetwork(
-              std::move(original_pending_factory),
-              GetProcess()->GetDeprecatedID()),
-          url_loader_factory::ContentClientParams(
-              GetBrowserContext(), this, GetProcess()->GetDeprecatedID(),
-              subresource_loader_factories_config.origin(),
-              net::IsolationInfo(),
-              subresource_loader_factories_config.ukm_source_id()),
-          devtools_instrumentation::WillCreateURLLoaderFactoryParams::ForFrame(
-              this));
+          pending_factory_proxy = url_loader_factory::CreatePendingRemote(
+              ContentBrowserClient::URLLoaderFactoryType::kDocumentSubResource,
+              url_loader_factory::TerminalParams::ForNonNetwork(
+                  std::move(original_pending_factory),
+                  GetProcess()->GetDeprecatedID()),
+              url_loader_factory::ContentClientParams(
+                  GetBrowserContext(), this, GetProcess()->GetDeprecatedID(),
+                  subresource_loader_factories_config.origin(),
+                  net::IsolationInfo(),
+                  subresource_loader_factories_config.ukm_source_id()),
+              devtools_instrumentation::WillCreateURLLoaderFactoryParams::
+                  ForFrame(this));
       subresource_loader_factories->pending_scheme_specific_factories().emplace(
           scheme, std::move(pending_factory_proxy));
     }
@@ -14386,8 +14385,6 @@ void RenderFrameHostImpl::UpdateAccessibilityMode() {
   last_ax_mode_ = ax_mode;
 
   if (ax_mode.has_mode(ui::AXMode::kWebContents)) {
-    is_first_accessibility_request_ = !render_accessibility_;
-    accessibility_reset_start_ = base::TimeTicks::Now();
     if (!render_accessibility_) {
       // Render accessibility is not enabled yet, so bind the interface first.
       GetRemoteAssociatedInterfaces()->GetInterface(&render_accessibility_);
@@ -15523,6 +15520,10 @@ void RenderFrameHostImpl::CreateWebTransportConnector(
     mojo::PendingReceiver<blink::mojom::WebTransportConnector> receiver) {
   if (is_mhtml_document()) {
     mojo::ReportBadMessage("WebTransport is not allowed in MHTML documents.");
+    return;
+  }
+  if (GetSiteInstance()->IsPdf()) {
+    mojo::ReportBadMessage("WebTransport is not allowed in PDF documents.");
     return;
   }
   mojo::MakeSelfOwnedReceiver(

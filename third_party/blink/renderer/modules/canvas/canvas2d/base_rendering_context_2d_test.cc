@@ -58,7 +58,6 @@
 #include "third_party/blink/renderer/platform/bindings/exception_state.h"
 #include "third_party/blink/renderer/platform/fonts/font_description.h"
 #include "third_party/blink/renderer/platform/geometry/length.h"
-#include "third_party/blink/renderer/platform/graphics/canvas_2d_resource_provider.h"
 #include "third_party/blink/renderer/platform/graphics/canvas_resource.h"
 #include "third_party/blink/renderer/platform/graphics/draw_looper_builder.h"
 #include "third_party/blink/renderer/platform/graphics/flush_reason.h"
@@ -166,6 +165,11 @@ class TestRenderingContext2D final
 
   HTMLCanvasElement* HostAsHTMLCanvasElement() const override {
     return static_cast<HTMLCanvasElement*>(Host());
+  }
+
+  std::optional<cc::PaintRecord> FlushCanvasForTesting(
+      FlushReason reason = FlushReason::kOther) {
+    return FlushCanvas(reason);
   }
 
  private:
@@ -465,6 +469,41 @@ TEST_F(BaseRenderingContext2DSharedImageTest, UnacceleratedOverlay) {
       shared_image->usage().Has(gpu::SHARED_IMAGE_USAGE_CONCURRENT_READ_WRITE));
 }
 
+TEST_F(BaseRenderingContext2DSharedImageTest,
+       UnacceleratedSharedImageRemainsInvalidAfterSharedGpuContextRecreation) {
+  V8TestingScope scope;
+  auto* context = CreateBackedContext(scope, RasterMode::kCPU);
+  ASSERT_TRUE(context->IsBackingValid());
+
+  // Hold onto an exported resource ref so that a subsequent
+  // PaintRenderingResultsToResource() would have to allocate a new resource if
+  // the backing were treated as valid.
+  auto held_resource = context->PaintRenderingResultsToResource(
+      kBackBuffer, FlushReason::kOther);
+  ASSERT_TRUE(held_resource);
+
+  context->fillRect(0, 0, 1, 1);
+  context->FlushCanvasForTesting();
+
+  // Recreate SharedGpuContext's context provider while the existing backing has
+  // not yet been reset.
+  SharedGpuContext::Reset();
+  auto new_context_provider = viz::TestContextProvider::CreateRaster();
+  InitializeSharedGpuContext(new_context_provider.get());
+
+  EXPECT_FALSE(context->IsBackingValid());
+
+  // Flushing software raster must not cause the backing to appear valid again.
+  context->fillRect(1, 1, 1, 1);
+  context->FlushCanvasForTesting();
+
+  EXPECT_FALSE(context->IsBackingValid());
+  EXPECT_FALSE(context->PaintRenderingResultsToResource(kBackBuffer,
+                                                        FlushReason::kOther));
+
+  SharedGpuContext::Reset();
+}
+
 TEST_F(BaseRenderingContext2DSharedImageTest, ResourceRecyclingViaSnapshot) {
   V8TestingScope scope;
   auto* context = CreateBackedContext(scope, RasterMode::kGPU);
@@ -687,8 +726,7 @@ TEST_P(BaseRenderingContext2DSharedImageSyncTokenTest, UnusedResources) {
 
   // There is a ready-to-reuse resource.
   EXPECT_TRUE(context->HasUnusedResourcesForTesting());
-  task_environment_.FastForwardBy(
-      Canvas2DResourceProvider::kUnusedResourceExpirationTime);
+  task_environment_.FastForwardBy(kUnusedResourceExpirationTime);
   // The resource is freed, don't repost the task.
   EXPECT_FALSE(context->HasUnusedResourcesForTesting());
   EXPECT_FALSE(context->UnusedResourcesReclaimTimerIsRunningForTesting());
@@ -747,9 +785,8 @@ TEST_P(BaseRenderingContext2DSharedImageSyncTokenTest,
 
   // There is a ready-to-reuse resource.
   EXPECT_TRUE(context->HasUnusedResourcesForTesting());
-  task_environment_.FastForwardBy(
-      Canvas2DResourceProvider::kUnusedResourceExpirationTime -
-      base::Seconds(1));
+  task_environment_.FastForwardBy(kUnusedResourceExpirationTime -
+                                  base::Seconds(1));
   // The reclaim task hasn't run yet.
   EXPECT_TRUE(context->UnusedResourcesReclaimTimerIsRunningForTesting());
 
@@ -778,8 +815,7 @@ TEST_P(BaseRenderingContext2DSharedImageSyncTokenTest,
   // But re-post the task to free it.
   EXPECT_TRUE(context->UnusedResourcesReclaimTimerIsRunningForTesting());
 
-  task_environment_.FastForwardBy(
-      Canvas2DResourceProvider::kUnusedResourceExpirationTime);
+  task_environment_.FastForwardBy(kUnusedResourceExpirationTime);
   // Now it's collected.
   EXPECT_FALSE(context->HasUnusedResourcesForTesting());
   // And no new task is posted.

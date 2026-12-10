@@ -394,6 +394,10 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
     private @Nullable TouchEventObserver mDragDropTouchObserver;
     private @Nullable ViewGroup mCoordinator;
     private final OneshotSupplierImpl<SystemBarColorHelper> mSystemBarColorHelperSupplier;
+
+    @SuppressWarnings("UnusedVariable")
+    private final OneshotSupplierImpl<SystemBarColorHelper> mTopScalpColorHelperSupplier;
+
     private final MonotonicObservableSupplier<ManualFillingComponent>
             mManualFillingComponentSupplier;
     private final DataSharingTabManager mDataSharingTabManager;
@@ -598,6 +602,8 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
      * @param topInsetProvider The {@link TopInsetProvider} instance.
      * @param systemBarColorHelperSupplier Supplies the {@link SystemBarColorHelper} for the
      *     edge-to-edge bottom chin.
+     * @param topScalpColorHelperSupplier Supplies the {@link SystemBarColorHelper} for the
+     *     edge-to-edge top scalp.
      * @param activityType The {@link ActivityType} for the activity.
      * @param isInOverviewModeSupplier Supplies whether the app is in overview mode.
      * @param appMenuDelegate The app menu delegate.
@@ -660,6 +666,7 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
             SettableMonotonicObservableSupplier<EdgeToEdgeController> edgeToEdgeSupplier,
             TopInsetProvider topInsetProvider,
             OneshotSupplierImpl<SystemBarColorHelper> systemBarColorHelperSupplier,
+            OneshotSupplierImpl<SystemBarColorHelper> topScalpColorHelperSupplier,
             @ActivityType int activityType,
             Supplier<Boolean> isInOverviewModeSupplier,
             AppMenuDelegate appMenuDelegate,
@@ -790,6 +797,7 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
         mHubManagerSupplier = hubManagerSupplier;
         mStatusBarColorController.setAllowToolbarColorOnTablets(true);
         mSystemBarColorHelperSupplier = systemBarColorHelperSupplier;
+        mTopScalpColorHelperSupplier = topScalpColorHelperSupplier;
         mManualFillingComponentSupplier = manualFillingComponentSupplier;
         mInactivityTrackerSupplier = inactivityTrackerSupplier;
         mVerticalTabsActionDelegate = verticalTabsActionDelegate;
@@ -1272,10 +1280,9 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
         mNavigationSheet.setDelegate(
                 new TabbedSheetDelegate(
                         tab,
-                        aTab -> {
-                            HistoryManagerUtils.showHistoryManager(
-                                    mActivity, aTab, aTab.getProfile());
-                        },
+                        aTab ->
+                                HistoryManagerUtils.showHistoryManager(
+                                        mWindowAndroid, aTab, aTab.getProfile()),
                         mActivity.getResources().getString(R.string.show_full_history)));
         if (!mNavigationSheet.startAndExpand(/* forward= */ false, /* animate= */ true)) {
             mNavigationSheet = null;
@@ -1512,9 +1519,7 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
                     new GlicUiCoordinator(
                             mActivity,
                             mWindowAndroid,
-                            mTabBottomSheetManager,
                             mProfileSupplier,
-                            mActivityTabProvider.asObservable(),
                             mTabModelSelectorSupplier,
                             mBrowserControlsManager,
                             mTabObscuringHandlerSupplier.get(),
@@ -2251,12 +2256,16 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
         assert mLayoutManager != null;
         EdgeToEdgeController edgeToEdgeController = mEdgeToEdgeControllerSupplier.get();
         assert edgeToEdgeController != null;
-        return EdgeToEdgeControllerFactory.createTopScalp(
-                mLayoutManager,
-                mTopControlsStacker,
-                edgeToEdgeController,
-                mFullscreenManager,
-                getTopUiThemeColorProvider());
+        @Nullable SystemBarColorHelper topScalpColorHelper =
+                EdgeToEdgeControllerFactory.createTopScalp(
+                        mLayoutManager,
+                        mTopControlsStacker,
+                        edgeToEdgeController,
+                        mFullscreenManager);
+        if (topScalpColorHelper != null) {
+            mTopScalpColorHelperSupplier.set(topScalpColorHelper);
+        }
+        return topScalpColorHelper;
     }
 
     /**
@@ -2642,7 +2651,8 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
                                     mTabContentManagerSupplier,
                                     mUndoGroupSnackbarController,
                                     mBrowserControlsManager,
-                                    mBackPressManager),
+                                    mBackPressManager,
+                                    TabWindowManagerSingleton::getInstance),
                             mIsVerticalTabsActiveSupplier);
             if (mToolbarManager != null) {
                 mToolbarManager.setVerticalTabsAutoHiddenSupplier(
@@ -3087,7 +3097,10 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
         }
 
         if (ChoiceDialogCoordinator.maybeShow(
-                mActivity, mModalDialogManagerSupplier.get(), mActivityLifecycleDispatcher)) {
+                mActivity,
+                mModalDialogManagerSupplier.get(),
+                mActivityLifecycleDispatcher,
+                profile)) {
             return true;
         }
 
@@ -3366,6 +3379,12 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
         } else if (id == R.id.open_tab_strip_context_menu) {
             return mVerticalTabsSideUiCoordinator != null
                     && mVerticalTabsSideUiCoordinator.openKeyboardFocusedContextMenu();
+        } else if (id == R.id.toggle_vertical_tabs_collapse) {
+            if (mVerticalTabsSideUiCoordinator == null || !mIsVerticalTabsActiveSupplier.get()) {
+                return false;
+            }
+            mVerticalTabsSideUiCoordinator.toggleCollapseState();
+            return true;
         } else if (id == R.id.focus_bookmarks) {
             if (mBookmarkBarCoordinator != null && mBookmarkBarCoordinator.isVisible()) {
                 mBookmarkBarCoordinator.requestFocus();

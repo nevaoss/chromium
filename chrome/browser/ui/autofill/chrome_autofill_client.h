@@ -90,6 +90,7 @@ class TouchToFillAutofillController;
 class ActorAutofillManager;
 class AutofillAiPersonalContextAccessManager;
 class AutofillOptimizationGuideDecider;
+class CustomFormControlScriptIndex;
 class CustomFormControlScriptRunner;
 class EmailVerificationController;
 class EmailVerifierDelegate;
@@ -148,7 +149,7 @@ class ChromeAutofillClient : public ContentAutofillClient {
 
   // AutofillClient:
   base::WeakPtr<AutofillClient> GetWeakPtr() final;
-  const std::string& GetAppLocale() const final;
+  const base::i18n::LanguageTag& GetAppLocale() const final;
   version_info::Channel GetChannel() const final;
   bool IsOffTheRecord() const final;
   const subscription_eligibility::SubscriptionEligibilityService*
@@ -258,6 +259,8 @@ class ChromeAutofillClient : public ContentAutofillClient {
   bool IsWalletPublicPassStorageEnabled() const final;
   bool IsPasswordManagerEnabled() const final;
   bool UsesPlatformAutofill() const final;
+  const CustomFormControlScriptIndex* GetCustomFormControlScriptIndex()
+      const final;
   bool IsContextSecure() const final;
   LogManager* GetCurrentLogManager() final;
   autofill_metrics::FormInteractionsUkmLogger& GetFormInteractionsUkmLogger()

@@ -727,18 +727,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Bookmarks.OpenBookmarkManager.PerProfileType"
-    enum="BrowserProfileType" expires_after="2025-07-13">
-  <owner>roagarwal@chromium.org</owner>
-  <owner>chrome-incognito@google.com</owner>
-  <summary>
-    This records the number of times the bookmark manager is opened from regular
-    or Incognito tab. This histogram only records the count from
-    ChromeTabbedActivity where we actually have the Bookmark manager UI.
-    Recorded when the bookmark menu item is clicked in Android.
-  </summary>
-</histogram>
-
 <histogram name="Bookmarks.OpenBookmarkTimeInterval2.{BookmarkType}" units="ms"
     expires_after="2027-04-11">
   <owner>wylieb@google.com</owner>
@@ -765,7 +753,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Bookmarks.Opened.TimeSinceAdded" units="days"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>wylieb@google.com</owner>
   <owner>chrome-collections@google.com</owner>
   <summary>
@@ -1180,26 +1168,6 @@ chromium-metrics-reviews@google.com.
   <summary>
     For each bookmark, the number of days since the bookmark was last used.
     Recorded on profile load.
-  </summary>
-</histogram>
-
-<histogram name="PowerBookmarks.BookmarkManager.PriceTrackingEnabled"
-    enum="PriceTrackingState" expires_after="2025-03-02">
-  <owner>wylieb@google.com</owner>
-  <owner>chrome-collections@google.com</owner>
-  <summary>
-    Tracks the interactions with the price-tracking toggle present when viewing
-    previously saved products.
-  </summary>
-</histogram>
-
-<histogram name="PowerBookmarks.BookmarkSaveFlow.PriceTrackingEnabled"
-    enum="PriceTrackingState" expires_after="2025-03-02">
-  <owner>wylieb@google.com</owner>
-  <owner>chrome-collections@google.com</owner>
-  <summary>
-    Tracks the interactions with the price-tracking toggle present when
-    initially saving products.
   </summary>
 </histogram>
 

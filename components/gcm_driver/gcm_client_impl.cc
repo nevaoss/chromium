@@ -58,7 +58,6 @@ enum MessageType {
 
 const int kMaxRegistrationRetries = 5;
 const int kMaxUnregistrationRetries = 5;
-const char kDeletedCountKey[] = "total_deleted";
 const char kMessageTypeDataMessage[] = "gcm";
 const char kMessageTypeDeletedMessagesKey[] = "deleted_messages";
 const char kMessageTypeKey[] = "message_type";
@@ -72,8 +71,6 @@ constexpr base::TimeDelta kTokenInvalidationInterval = base::Days(7);
 // Previously, GCMAccountMapper registered with this app ID. Any persisted
 // registration for it in GCMStore is obsolete and removed on load.
 // Deprecated in October 2026.
-// TODO(crbug.com/384891711): Remove this constant and its cleanup logic after
-// October 2027.
 constexpr char kDeprecatedGCMAccountMapperAppId[] = "com.google.android.gms";
 
 GCMClient::Result ToGCMClientResult(MCSClient::MessageSendStatus status) {
@@ -150,7 +147,6 @@ GCMClientImpl::GCMClientImpl(
     std::unique_ptr<fcm::FcmInternalsBuilder> internals_builder)
     : internals_builder_(std::move(internals_builder)),
       state_(UNINITIALIZED),
-      delegate_(nullptr),
       start_mode_(DELAYED_START),
       clock_(internals_builder_->GetClock()),
       gcm_store_reset_(false),
@@ -168,10 +164,8 @@ void GCMClientImpl::Initialize(
         get_socket_factory_callback,
     const scoped_refptr<network::SharedURLLoaderFactory>& url_loader_factory,
     network::NetworkConnectionTracker* network_connection_tracker,
-    std::unique_ptr<Encryptor> encryptor,
-    GCMClient::Delegate* delegate) {
+    std::unique_ptr<Encryptor> encryptor) {
   DCHECK_EQ(UNINITIALIZED, state_);
-  DCHECK(delegate);
   DCHECK(io_task_runner);
   DCHECK(io_task_runner->RunsTasksInCurrentSequence());
 
@@ -181,10 +175,17 @@ void GCMClientImpl::Initialize(
   chrome_build_info_ = chrome_build_info;
   gcm_store_ = std::make_unique<GCMStoreImpl>(path, blocking_task_runner,
                                               std::move(encryptor));
-  delegate_ = delegate;
   io_task_runner_ = std::move(io_task_runner);
   recorder_.SetDelegate(this);
   state_ = INITIALIZED;
+}
+
+void GCMClientImpl::AddObserver(Observer* observer) {
+  observers_.AddObserver(observer);
+}
+
+void GCMClientImpl::RemoveObserver(Observer* observer) {
+  observers_.RemoveObserver(observer);
 }
 
 void GCMClientImpl::Start(StartMode start_mode) {
@@ -375,7 +376,7 @@ void GCMClientImpl::OnReady() {
   state_ = READY;
   StartMCSLogin();
 
-  delegate_->OnGCMReady();
+  observers_.Notify(&Observer::OnGCMReady);
 }
 
 void GCMClientImpl::StartMCSLogin() {
@@ -412,6 +413,13 @@ void GCMClientImpl::AddInstanceIDData(const std::string& app_id,
                                       const std::string& instance_id,
                                       const std::string& extra_data) {
   DCHECK(io_task_runner_->RunsTasksInCurrentSequence());
+  // `InstanceIDImpl` re-sends the Instance ID before every token operation;
+  // skip unchanged entries to avoid a synchronous LevelDB write on startup.
+  auto iter = instance_id_data_.find(app_id);
+  if (iter != instance_id_data_.end() && iter->second.first == instance_id &&
+      iter->second.second == extra_data) {
+    return;
+  }
   instance_id_data_[app_id] = std::make_pair(instance_id, extra_data);
   // TODO(crbug.com/40109289): If this call fails, we likely leak a registration
   // (the one stored in instance_id_data_ would be used for a registration but
@@ -419,18 +427,15 @@ void GCMClientImpl::AddInstanceIDData(const std::string& app_id,
   gcm_store_->AddInstanceIDData(
       app_id, SerializeInstanceIDData(instance_id, extra_data),
       base::BindOnce(&GCMClientImpl::IgnoreWriteResultCallback,
-                     weak_ptr_factory_.GetWeakPtr(),
-                     /*operation_suffix_for_uma=*/"AddInstanceIDData"));
+                     weak_ptr_factory_.GetWeakPtr()));
 }
 
 void GCMClientImpl::RemoveInstanceIDData(const std::string& app_id) {
   DCHECK(io_task_runner_->RunsTasksInCurrentSequence());
   instance_id_data_.erase(app_id);
   gcm_store_->RemoveInstanceIDData(
-      app_id,
-      base::BindOnce(&GCMClientImpl::IgnoreWriteResultCallback,
-                     weak_ptr_factory_.GetWeakPtr(),
-                     /*operation_suffix_for_uma=*/"RemoveInstanceIDData"));
+      app_id, base::BindOnce(&GCMClientImpl::IgnoreWriteResultCallback,
+                             weak_ptr_factory_.GetWeakPtr()));
 }
 
 void GCMClientImpl::GetInstanceIDData(const std::string& app_id,
@@ -565,9 +570,7 @@ void GCMClientImpl::UpdateRegistrationCallback(bool success) {
   DCHECK(success);
 }
 
-void GCMClientImpl::IgnoreWriteResultCallback(
-    const std::string& operation_suffix_for_uma,
-    bool success) {
+void GCMClientImpl::IgnoreWriteResultCallback(bool success) {
   // TODO(crbug.com/40691191): Implement proper error handling.
   // TODO(fgorski): Ignoring the write result for now to make sure
   // sync_intergration_tests are not broken.
@@ -587,11 +590,11 @@ void GCMClientImpl::DestroyStoreCallback(bool success) {
 
 void GCMClientImpl::ResetStoreCallback(bool success) {
   // Even an incomplete reset may invalidate registrations, and this might be
-  // the only opportunity to notify the delegate. For example a partial reset
+  // the only opportunity to notify observers. For example a partial reset
   // that deletes the "CURRENT" file will cause GCMStoreImpl to consider the DB
   // to no longer exist, in which case the next load will simply create a new
   // store rather than resetting it.
-  delegate_->OnStoreReset();
+  observers_.Notify(&Observer::OnStoreReset);
 
   if (!success) {
     LOG(ERROR) << "Failed to reset GCM store";
@@ -667,8 +670,8 @@ void GCMClientImpl::Register(
           clock_->Now() - registrations_iter->first->last_validated;
       if (time_since_last_validation < kTokenInvalidationInterval) {
         // Token is fresh. Use cached registration.
-        delegate_->OnRegisterFinished(registration_info,
-                                      registrations_iter->second, SUCCESS);
+        observers_.Notify(&Observer::OnRegisterFinished, registration_info,
+                          registrations_iter->second, SUCCESS);
         return;
       }
     }
@@ -734,8 +737,6 @@ void GCMClientImpl::OnRegisterCompleted(
     scoped_refptr<RegistrationInfo> registration_info,
     RegistrationRequest::Status status,
     const std::string& registration_id) {
-  DCHECK(delegate_);
-
   Result result;
   PendingRegistrationRequests::const_iterator iter =
       pending_registration_requests_.find(registration_info);
@@ -769,9 +770,9 @@ void GCMClientImpl::OnRegisterCompleted(
                        weak_ptr_factory_.GetWeakPtr()));
   }
 
-  delegate_->OnRegisterFinished(
-      registration_info, result == SUCCESS ? registration_id : std::string(),
-      result);
+  observers_.Notify(&Observer::OnRegisterFinished, registration_info,
+                    result == SUCCESS ? registration_id : std::string(),
+                    result);
 
   if (iter != pending_registration_requests_.end()) {
     pending_registration_requests_.erase(iter);
@@ -882,7 +883,8 @@ void GCMClientImpl::Unregister(
   } else {
     auto iter = registrations_.find(registration_info);
     if (iter == registrations_.end()) {
-      delegate_->OnUnregisterFinished(registration_info, INVALID_PARAMETER);
+      observers_.Notify(&Observer::OnUnregisterFinished, registration_info,
+                        INVALID_PARAMETER);
       return;
     }
     registrations_.erase(iter);
@@ -936,13 +938,9 @@ void GCMClientImpl::OnUnregisterCompleted(
       result = SERVER_ERROR;
       break;
   }
-  delegate_->OnUnregisterFinished(registration_info, result);
+  observers_.Notify(&Observer::OnUnregisterFinished, registration_info, result);
 
   pending_unregistration_requests_.erase(registration_info);
-}
-
-void GCMClientImpl::OnGCMStoreDestroyed(bool success) {
-  DLOG_IF(ERROR, !success) << "GCM store failed to be destroyed!";
 }
 
 void GCMClientImpl::Send(const std::string& app_id,
@@ -1037,17 +1035,17 @@ GCMClient::GCMStatistics GCMClientImpl::GetStatistics() const {
 }
 
 void GCMClientImpl::OnActivityRecorded() {
-  delegate_->OnActivityRecorded();
+  observers_.Notify(&Observer::OnActivityRecorded);
 }
 
 void GCMClientImpl::OnConnected(const GURL& current_server,
                                 const net::IPEndPoint& ip_endpoint) {
   // TODO(gcm): expose current server in debug page.
-  delegate_->OnActivityRecorded();
+  observers_.Notify(&Observer::OnActivityRecorded);
 }
 
 void GCMClientImpl::OnDisconnected() {
-  delegate_->OnActivityRecorded();
+  observers_.Notify(&Observer::OnActivityRecorded);
 }
 
 void GCMClientImpl::OnMessageReceivedFromMCS(const gcm::MCSMessage& message) {
@@ -1067,8 +1065,6 @@ void GCMClientImpl::OnMessageReceivedFromMCS(const gcm::MCSMessage& message) {
 void GCMClientImpl::OnMessageSentToMCS(const std::string& app_id,
                                        const std::string& message_id,
                                        MCSClient::MessageSendStatus status) {
-  DCHECK(delegate_);
-
   if (status == MCSClient::SENT) {
     // Send acknowledgments are intentionally ignored.
     return;
@@ -1085,15 +1081,15 @@ void GCMClientImpl::OnMessageSentToMCS(const std::string& app_id,
     SendErrorDetails send_error_details;
     send_error_details.message_id = message_id;
     send_error_details.result = GCMClient::TTL_EXCEEDED;
-    delegate_->OnMessageSendError(app_id, send_error_details);
+    observers_.Notify(&Observer::OnMessageSendError, app_id,
+                      send_error_details);
   } else {
-    delegate_->OnSendFinished(app_id, message_id, ToGCMClientResult(status));
+    observers_.Notify(&Observer::OnSendFinished, app_id, message_id,
+                      ToGCMClientResult(status));
   }
 }
 
 void GCMClientImpl::HandleIncomingMessage(const gcm::MCSMessage& message) {
-  DCHECK(delegate_);
-
   const mcs_proto::DataMessageStanza& data_message_stanza =
       reinterpret_cast<const mcs_proto::DataMessageStanza&>(
           message.GetProtobuf());
@@ -1144,11 +1140,10 @@ void GCMClientImpl::HandleIncomingMessage(const gcm::MCSMessage& message) {
 
   switch (message_type) {
     case DATA_MESSAGE:
-      HandleIncomingDataMessage(app_id, use_subtype, data_message_stanza,
-                                message_data);
+      HandleIncomingDataMessage(app_id, data_message_stanza, message_data);
       break;
     case DELETED_MESSAGES:
-      HandleIncomingDeletedMessages(app_id, data_message_stanza, message_data);
+      HandleIncomingDeletedMessages(app_id, data_message_stanza);
       break;
     case SEND_ERROR:
       HandleIncomingSendError(app_id, data_message_stanza, message_data);
@@ -1162,7 +1157,6 @@ void GCMClientImpl::HandleIncomingMessage(const gcm::MCSMessage& message) {
 
 void GCMClientImpl::HandleIncomingDataMessage(
     const std::string& app_id,
-    bool was_subtype,
     const mcs_proto::DataMessageStanza& data_message_stanza,
     MessageData& message_data) {
   recorder_.RecordDataMessageReceived(app_id, data_message_stanza.from(),
@@ -1178,25 +1172,16 @@ void GCMClientImpl::HandleIncomingDataMessage(
   incoming_message.data = message_data;
   incoming_message.raw_data = data_message_stanza.raw_data();
 
-  delegate_->OnMessageReceived(app_id, incoming_message);
+  observers_.Notify(&Observer::OnMessageReceived, app_id, incoming_message);
 }
 
 void GCMClientImpl::HandleIncomingDeletedMessages(
     const std::string& app_id,
-    const mcs_proto::DataMessageStanza& data_message_stanza,
-    MessageData& message_data) {
-  int deleted_count = 0;
-  auto count_iter = message_data.find(kDeletedCountKey);
-  if (count_iter != message_data.end()) {
-    if (!base::StringToInt(count_iter->second, &deleted_count)) {
-      deleted_count = 0;
-    }
-  }
-
+    const mcs_proto::DataMessageStanza& data_message_stanza) {
   recorder_.RecordDataMessageReceived(app_id, data_message_stanza.from(),
                                       data_message_stanza.ByteSizeLong(),
                                       GCMStatsRecorder::DELETED_MESSAGES);
-  delegate_->OnMessagesDeleted(app_id);
+  observers_.Notify(&Observer::OnMessagesDeleted, app_id);
 }
 
 void GCMClientImpl::HandleIncomingSendError(
@@ -1210,7 +1195,7 @@ void GCMClientImpl::HandleIncomingSendError(
 
   recorder_.RecordIncomingSendError(app_id, data_message_stanza.to(),
                                     data_message_stanza.id());
-  delegate_->OnMessageSendError(app_id, send_error_details);
+  observers_.Notify(&Observer::OnMessageSendError, app_id, send_error_details);
 }
 
 bool GCMClientImpl::HasStandaloneRegisteredApp() const {

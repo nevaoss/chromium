@@ -75,7 +75,6 @@
 #include "chrome/browser/ui/lens/lens_overlay_query_controller.h"
 #include "chrome/browser/ui/lens/lens_search_controller.h"
 #include "chrome/browser/ui/webui/webui_embedding_context.h"
-#include "third_party/skia/include/core/SkBitmap.h"
 #endif
 
 namespace contextual_tasks {
@@ -183,6 +182,21 @@ bool IsTabDeselectionEnabled() {
 }
 
 #if !BUILDFLAG(IS_ANDROID)
+tabs::TabInterface* ResolveActiveBrowserTab(
+    BrowserWindowInterface* browser_window_interface) {
+  if (!browser_window_interface) {
+    return nullptr;
+  }
+  if (tabs::TabInterface* active_tab =
+          browser_window_interface->GetActiveTabInterface()) {
+    return active_tab;
+  }
+  if (auto* tab_list = TabListInterface::From(browser_window_interface)) {
+    return tab_list->GetActiveTab();
+  }
+  return nullptr;
+}
+
 void RemoveAttachedTabUnderline(
     std::optional<int32_t> session_tab_id,
     const ContextualTasksWebContentsUserData& user_data,
@@ -202,40 +216,6 @@ void RemoveAttachedTabUnderline(
     contextual_tasks::RemoveTabUnderline(*tab_handle_id,
                                          browser_window_interface);
   }
-}
-
-lens::LensOverlayVisualSearchInteractionData CreateCropInteractionData(
-    const lens::mojom::CenterRotatedBoxPtr& region,
-    const SkBitmap& screenshot) {
-  lens::LensOverlayVisualSearchInteractionData vsint;
-  vsint.set_interaction_type(
-      lens::LensOverlayInteractionRequestMetadata::REGION_SEARCH);
-  auto* mutable_zoomed_crop = vsint.mutable_zoomed_crop();
-  mutable_zoomed_crop->set_parent_height(screenshot.height());
-  mutable_zoomed_crop->set_parent_width(screenshot.width());
-  mutable_zoomed_crop->set_zoom(1.0);
-  auto* crop = mutable_zoomed_crop->mutable_crop();
-  crop->set_coordinate_type(lens::CoordinateType::NORMALIZED);
-  if (region->coordinate_type ==
-      lens::mojom::CenterRotatedBox_CoordinateType::kNormalized) {
-    crop->set_center_x(region->box.x());
-    crop->set_center_y(region->box.y());
-    crop->set_width(region->box.width());
-    crop->set_height(region->box.height());
-  } else {
-    crop->set_center_x(region->box.x() / screenshot.width());
-    crop->set_center_y(region->box.y() / screenshot.height());
-    crop->set_width(region->box.width() / screenshot.width());
-    crop->set_height(region->box.height() / screenshot.height());
-  }
-  vsint.mutable_log_data()->mutable_filter_data()->set_filter_type(
-      lens::AUTO_FILTER);
-  vsint.mutable_log_data()->mutable_user_selection_data()->set_selection_type(
-      lens::MULTIMODAL_SEARCH);
-  vsint.mutable_log_data()->set_is_parent_query(true);
-  vsint.mutable_log_data()->set_client_platform(
-      lens::CLIENT_PLATFORM_LENS_OVERLAY);
-  return vsint;
 }
 #endif
 
@@ -519,6 +499,10 @@ void ContextualTasksWebContentsUserData::SubscribeToInputStateModel(
     return;
   }
   subscribed_model_ = model;
+#if !BUILDFLAG(IS_ANDROID)
+  ClearVisualSelectionState();
+  cached_lens_crop_sequence_ = 0;
+#endif
   auto& page_state = GetPrimaryPageSearchState();
   page_state.is_lens_crop_mounted = false;
   page_state.last_lens_crop_data_uri.clear();
@@ -529,6 +513,12 @@ void ContextualTasksWebContentsUserData::SubscribeToInputStateModel(
         subscribed_model_->Subscribe(base::BindRepeating(
             &ContextualTasksWebContentsUserData::OnInputStateChanged,
             base::Unretained(this)));
+#if !BUILDFLAG(IS_ANDROID)
+    if (subscribed_model_->lens_crop().has_value()) {
+      cached_lens_crop_sequence_ = subscribed_model_->lens_crop_sequence();
+      CacheVisualSelectionState();
+    }
+#endif
   } else {
     input_state_subscription_ = {};
   }
@@ -933,6 +923,19 @@ void ContextualTasksWebContentsUserData::OnContextUploadStatusChanged(
     pending_context_uploads_.insert(context_token);
     failed_context_uploads_.erase(context_token);
   }
+#if !BUILDFLAG(IS_ANDROID)
+  if (!visual_selection_invalidated_ &&
+      visual_selection_overlay_token_.has_value() &&
+      context_token == *visual_selection_overlay_token_) {
+    if (auto* session_handle = GetExistingContextualSessionHandle()) {
+      if (std::optional<contextual_search::FileInfo> updated = FindLensFileInfo(
+              *session_handle, visual_selection_overlay_token_);
+          updated.has_value()) {
+        visual_selection_file_info_ = std::move(updated);
+      }
+    }
+  }
+#endif
   MaybeFinishPendingSubmit();
   UpdateContextState();
   UpdateSuggestInputs();
@@ -1043,18 +1046,19 @@ void ContextualTasksWebContentsUserData::HandleOnSubmitQueryRequest(
     if (controller && controller->IsPanelOpenForContextualTask() &&
         controller->GetActiveWebContents() == &GetWebContents()) {
       controller->OnAiInteraction();
+      controller->OnQuerySubmitted();
     }
   }
 
   // Read the Lens state now, since it may change while contextualizing.
   std::optional<base::UnguessableToken> overlay_token = GetLensOverlayToken();
   std::vector<lens::AddedContext> lens_added_contexts =
-      GetLensAddedContexts(overlay_token);
+      GetLensAddedContexts(overlay_token, query_text);
 
   QueryContextualizer::ContextualizeParams params;
-  // Without a task (e.g. full-tab AI Mode in zero state),
-  // `query_contextualizer_` only uploads the delayed tabs (no
-  // recontextualization).
+  // Without a task (e.g. untasked zero-state AI Mode), `query_contextualizer_`
+  // skips `tabs_to_recontextualize` (`context` is null) and only uploads
+  // `auto_suggested_chip_tabs`, smart-selected tabs, and extracted URLs.
   params.task_id = GetEffectiveTaskId();
   params.query_text = std::string(query_text);
   params.tabs_to_recontextualize =
@@ -1067,6 +1071,8 @@ void ContextualTasksWebContentsUserData::HandleOnSubmitQueryRequest(
       weak_ptr_factory_.GetWeakPtr());
   pending_submit_.emplace(std::string(query_text),
                           std::move(lens_added_contexts), overlay_token);
+  CloseLensAsync(
+      lens::LensOverlayDismissalSource::kContextualTasksQuerySubmitted);
   // The contextualizer's session handle is ignored: it is null when there was
   // nothing to contextualize, so the callback gets the session handle itself.
   params.complete_callback = base::IgnoreArgs<
@@ -1081,8 +1087,13 @@ std::vector<int32_t>
 ContextualTasksWebContentsUserData::GetTabsToRecontextualize(
     contextual_search::ContextualSearchSessionHandle& session_handle,
     const std::optional<base::UnguessableToken>& overlay_token) {
-  // Recontextualize the active tab (if it is an attachment of the task),
-  // unless the query has a visual selection or the tab was deselected.
+  // Recontextualize the active tab if it is tracked in the session (`attached`
+  // or `restored` tabs, or active upload tokens), unless the query has a
+  // visual selection or the tab was deselected. Reopened threads populate
+  // `restored` in `HandleThreadContextLibraryUpdateFromAim()` before updating
+  // `ContextualTasksService` (`AttachUrlToTask()` is unused), and
+  // `QueryContextualizer` ignores `tabs_to_recontextualize` when `task_id` is
+  // `std::nullopt`.
   auto* browser_window_interface = GetBrowserWindowInterface();
   auto* tab_list = browser_window_interface
                        ? TabListInterface::From(browser_window_interface)
@@ -1100,9 +1111,8 @@ ContextualTasksWebContentsUserData::GetTabsToRecontextualize(
   if (!tracked_in_session) {
     return {};
   }
-  if (IsTabDeselectionEnabled() && !IsSmartTabSharingActive() &&
-      session_handle.IsTabDeselected(
-          active_tab_session_id,
+  if (IsTabDeselectedForSubmission(
+          session_handle, active_tab_session_id,
           active_tab->GetContents()->GetLastCommittedURL(),
           base::UTF16ToUTF8(active_tab->GetTitle()))) {
     return {};
@@ -1385,6 +1395,15 @@ void ContextualTasksWebContentsUserData::
                                         open_tab->url, open_tab->title)) {
       continue;
     }
+    // Record the resolved open tab's `SessionID` on the server `UrlResource` as
+    // well: on reopened threads `submitted_context` is empty, so
+    // `ConvertAiModeContextToUrlResources()` leaves `tab_id` unset, which would
+    // otherwise prevent `QueryContextualizer::GetMatchingAttachment()` from
+    // matching the restored active tab on subsequent submissions.
+    if (!active_committed_resources.back().tab_id.has_value()) {
+      active_committed_resources.back().tab_id =
+          SessionID::FromSerializedValue(*tab_id);
+    }
     contextual_search::TabInfo tab;
     tab.tab_id = *tab_id;
     tab.url = resource.url;
@@ -1606,6 +1625,7 @@ void ContextualTasksWebContentsUserData::RemoveLensCrop() {
   base::UmaHistogramBoolean("ContextualTasks.LensRegionChip.Dismissed", true);
 
 #if !BUILDFLAG(IS_ANDROID)
+  ClearVisualSelectionState();
   if (auto* controller = GetLensSearchController()) {
     if (auto* overlay = controller->lens_overlay_controller()) {
       overlay->ClearRegionSelection();
@@ -1626,6 +1646,18 @@ void ContextualTasksWebContentsUserData::OnInputStateChanged(
 
   const auto& crop = subscribed_model_->lens_crop();
   bool has_crop = crop.has_value();
+
+#if !BUILDFLAG(IS_ANDROID)
+  if (has_crop) {
+    if (subscribed_model_->lens_crop_sequence() != cached_lens_crop_sequence_) {
+      cached_lens_crop_sequence_ = subscribed_model_->lens_crop_sequence();
+      CacheVisualSelectionState();
+    }
+  } else {
+    cached_lens_crop_sequence_ = subscribed_model_->lens_crop_sequence();
+    ClearVisualSelectionState();
+  }
+#endif
 
   auto& page_state = GetPrimaryPageSearchState();
   if (has_crop && crop->data_uri != page_state.last_lens_crop_data_uri) {
@@ -1661,6 +1693,8 @@ void ContextualTasksWebContentsUserData::OnSessionChanged(
 
 bool ContextualTasksWebContentsUserData::MaybeRefreshTabContextSubscription(
     contextual_search::ContextualSearchSessionHandle* session_handle) {
+  ObserveContextController(session_handle ? session_handle->GetController()
+                                          : nullptr);
   if (subscribed_session_handle_.get() == session_handle &&
       !subscribed_session_handle_.WasInvalidated()) {
     return false;
@@ -1706,11 +1740,13 @@ ContextualTasksWebContentsUserData::ContextState
 ContextualTasksWebContentsUserData::ComputeContextState() {
   bool any_uploading = false;
   bool any_ready = GetPrimaryPageSearchState().is_lens_crop_mounted;
-  for (const auto& tab : GetSelectedTabs()) {
-    if (pending_context_uploads_.contains(tab.context_token)) {
-      any_uploading = true;
-    } else if (!failed_context_uploads_.contains(tab.context_token)) {
-      any_ready = true;
+  if (CanShareTabsForCurrentPage()) {
+    for (const auto& tab : GetSelectedTabs()) {
+      if (pending_context_uploads_.contains(tab.context_token)) {
+        any_uploading = true;
+      } else if (!failed_context_uploads_.contains(tab.context_token)) {
+        any_ready = true;
+      }
     }
   }
   if (any_uploading) {
@@ -1748,9 +1784,11 @@ void ContextualTasksWebContentsUserData::UpdateContextState() {
   if (page_state.is_lens_crop_mounted) {
     state_changed->add_input_types(omnibox::INPUT_TYPE_LENS_IMAGE);
   }
-  for (const auto& tab : GetSelectedTabs()) {
-    if (!failed_context_uploads_.contains(tab.context_token)) {
-      state_changed->add_input_types(omnibox::INPUT_TYPE_BROWSER_TAB);
+  if (CanShareTabsForCurrentPage()) {
+    for (const auto& tab : GetSelectedTabs()) {
+      if (!failed_context_uploads_.contains(tab.context_token)) {
+        state_changed->add_input_types(omnibox::INPUT_TYPE_BROWSER_TAB);
+      }
     }
   }
 
@@ -1766,7 +1804,7 @@ void ContextualTasksWebContentsUserData::UpdateContextState() {
 
 std::vector<lens::AddedContext>
 ContextualTasksWebContentsUserData::ComputeSuggestInputContexts() {
-  if (!subscribed_session_handle_) {
+  if (!subscribed_session_handle_ || !CanShareTabsForCurrentPage()) {
     return {};
   }
 
@@ -1907,6 +1945,17 @@ ContextualTasksWebContentsUserData::GetExistingContextualSessionHandle() const {
 std::optional<base::UnguessableToken>
 ContextualTasksWebContentsUserData::GetLensOverlayToken() {
 #if !BUILDFLAG(IS_ANDROID)
+  SyncVisualSelectionCacheWithModel();
+  const auto model = subscribed_model_ ? subscribed_model_ : last_active_model_;
+  if (model && model->lens_crop().has_value()) {
+    if (IsVisualSelectionInvalidated()) {
+      return std::nullopt;
+    }
+    if (visual_selection_overlay_token_.has_value()) {
+      return visual_selection_overlay_token_;
+    }
+  }
+
   auto* controller = GetLensSearchController();
   if (controller && !controller->IsClosing()) {
     auto* overlay = controller->lens_overlay_controller();
@@ -1922,13 +1971,14 @@ ContextualTasksWebContentsUserData::GetLensOverlayToken() {
 }
 
 #if !BUILDFLAG(IS_ANDROID)
+tabs::TabInterface* ContextualTasksWebContentsUserData::GetActiveBrowserTab() {
+  return ResolveActiveBrowserTab(GetBrowserWindowInterface());
+}
+
 LensSearchController*
 ContextualTasksWebContentsUserData::GetLensSearchController() const {
-  auto* browser_window_interface = GetBrowserWindowInterface();
-  if (!browser_window_interface) {
-    return nullptr;
-  }
-  auto* active_tab = browser_window_interface->GetActiveTabInterface();
+  tabs::TabInterface* active_tab =
+      ResolveActiveBrowserTab(GetBrowserWindowInterface());
   if (!active_tab || !active_tab->GetContents()) {
     return nullptr;
   }
@@ -1944,14 +1994,15 @@ void ContextualTasksWebContentsUserData::DoSubmitQueryCleanup() {
   implicit_tab_.reset();
   pending_context_uploads_.clear();
   failed_context_uploads_.clear();
+#if !BUILDFLAG(IS_ANDROID)
+  ClearVisualSelectionState();
+#endif
   if (auto model = GetOrCreateInputStateModel()) {
     model->RemoveLensCrop();
   }
 
   RefreshActiveTaskContext();
 
-  CloseLensAsync(
-      lens::LensOverlayDismissalSource::kContextualTasksQuerySubmitted);
   UpdateContextState();
   UpdateSuggestInputs();
 }
@@ -1963,6 +2014,11 @@ void ContextualTasksWebContentsUserData::CloseLensAsync(
     controller->CloseLensAsync(dismissal_source);
   }
 #endif
+}
+
+std::optional<base::UnguessableToken>
+ContextualTasksWebContentsUserData::pending_submit_overlay_token() const {
+  return pending_submit_ ? pending_submit_->overlay_token : std::nullopt;
 }
 
 std::vector<contextual_search::TabInfo>
@@ -2130,6 +2186,26 @@ bool ContextualTasksWebContentsUserData::OnBrowserTabClosedOrNavigated(
     std::optional<GURL> current_url,
     std::optional<std::string> current_title) {
   auto* session_handle = GetExistingContextualSessionHandle();
+#if !BUILDFLAG(IS_ANDROID)
+  SyncVisualSelectionCacheWithModel();
+  if (visual_selection_tab_session_id_.has_value() &&
+      *visual_selection_tab_session_id_ == tab_session_id) {
+    const bool page_changed = has_visual_selection_source_page_ &&
+                              (!visual_selection_source_page_ ||
+                               !visual_selection_source_page_->IsPrimary());
+    const bool url_changed =
+        !has_visual_selection_source_page_ &&
+        visual_selection_tab_url_.has_value() && current_url.has_value() &&
+        (session_handle ? !session_handle->AreUrlsEquivalent(
+                              *visual_selection_tab_url_,
+                              visual_selection_tab_title_.value_or(""),
+                              *current_url, current_title.value_or(""))
+                        : *visual_selection_tab_url_ != *current_url);
+    if (!current_url.has_value() || page_changed || url_changed) {
+      InvalidateVisualSelectionState();
+    }
+  }
+#endif
   if (!session_handle) {
     return false;
   }
@@ -2628,8 +2704,18 @@ void ContextualTasksWebContentsUserData::
   // Report persisted tabs the user removed since the last turn (deselected,
   // closed, or navigated away, or removed when Smart Tab Sharing was toggled)
   // before reading the uploaded tokens, since this also drops tokens for closed
-  // tabs.
+  // tabs. Skip expiring a request UUID that is actively attached on this turn
+  // (e.g. a combined `MEDIA_TYPE_WEBPAGE_AND_IMAGE` overlay upload sent as
+  // `MEDIA_TYPE_DEFAULT_IMAGE` after the tab was deselected).
   for (const auto& removed_id : session_handle->TakeRemovedContexts()) {
+    if (std::ranges::any_of(on_submit_response->added_contexts(),
+                            [&](const lens::AddedContext& added) {
+                              return added.has_request_id() &&
+                                     added.request_id().uuid() ==
+                                         removed_id.uuid();
+                            })) {
+      continue;
+    }
     *on_submit_response->add_removed_contexts()->mutable_request_id() =
         removed_id;
   }
@@ -2738,10 +2824,10 @@ void ContextualTasksWebContentsUserData::
   // already tracks submitted tab contexts and their request IDs directly
   // without scanning non-tab submitted files.
   if (active_tab_id.is_valid() && !active_tab_context_id.has_value() &&
-      !(IsTabDeselectionEnabled() && !IsSmartTabSharingActive() &&
-        session_handle->IsTabDeselected(
-            active_tab_id, active_tab_contents->GetLastCommittedURL(),
-            base::UTF16ToUTF8(active_tab_contents->GetTitle())))) {
+      !IsTabDeselectedForSubmission(
+          *session_handle, active_tab_id,
+          active_tab_contents->GetLastCommittedURL(),
+          base::UTF16ToUTF8(active_tab_contents->GetTitle()))) {
     for (const auto& tab : attached_tabs) {
       if (tab.submitted && tab.tab_id == active_tab_id.id() &&
           tab.request_id.has_value() && tab.request_id->has_context_id()) {
@@ -2769,21 +2855,180 @@ void ContextualTasksWebContentsUserData::
       implicit_tab_count);
 }
 
-std::vector<lens::AddedContext>
-ContextualTasksWebContentsUserData::GetLensAddedContexts(
-    std::optional<base::UnguessableToken>& overlay_token) {
 #if !BUILDFLAG(IS_ANDROID)
-  const std::optional<base::UnguessableToken> candidate_overlay_token =
-      std::exchange(overlay_token, std::nullopt);
+void ContextualTasksWebContentsUserData::SyncVisualSelectionCacheWithModel() {
+  const auto model = subscribed_model_ ? subscribed_model_ : last_active_model_;
+  if (!model || !model->lens_crop().has_value()) {
+    if (cached_lens_crop_sequence_ != 0 ||
+        visual_selection_overlay_token_.has_value() ||
+        visual_selection_file_info_.has_value() ||
+        visual_selection_invalidated_) {
+      ClearVisualSelectionState();
+      cached_lens_crop_sequence_ = model ? model->lens_crop_sequence() : 0;
+    }
+    return;
+  }
+  if (model->lens_crop_sequence() != cached_lens_crop_sequence_) {
+    cached_lens_crop_sequence_ = model->lens_crop_sequence();
+    CacheVisualSelectionState();
+  }
+}
+
+void ContextualTasksWebContentsUserData::CacheVisualSelectionState() {
+  ClearVisualSelectionState();
+  if (tabs::TabInterface* active_tab = GetActiveBrowserTab()) {
+    if (content::WebContents* tab_contents = active_tab->GetContents()) {
+      const SessionID tab_id =
+          sessions::SessionTabHelper::IdForTab(tab_contents);
+      if (tab_id.is_valid()) {
+        visual_selection_tab_session_id_ = tab_id;
+      }
+      visual_selection_tab_url_ = tab_contents->GetLastCommittedURL();
+      visual_selection_tab_title_ = base::UTF16ToUTF8(tab_contents->GetTitle());
+      visual_selection_source_page_ =
+          tab_contents->GetPrimaryPage().GetWeakPtr();
+      has_visual_selection_source_page_ = true;
+    }
+  }
   auto* controller = GetLensSearchController();
-  if (!controller || controller->IsClosing() ||
-      !controller->IsCurrentTabSameOrigin()) {
-    return {};
+  if (controller && !controller->IsClosing()) {
+    if (auto* overlay = controller->lens_overlay_controller();
+        overlay && overlay->HasRegionSelection()) {
+      if (auto* router = controller->query_router()) {
+        visual_selection_overlay_token_ =
+            router->overlay_tab_context_file_token();
+      }
+    }
+  }
+  if (auto* session_handle = GetExistingContextualSessionHandle()) {
+    visual_selection_file_info_ =
+        FindLensFileInfo(*session_handle, visual_selection_overlay_token_);
+    if (visual_selection_file_info_.has_value()) {
+      if (!visual_selection_overlay_token_.has_value() &&
+          !visual_selection_file_info_->file_token.is_empty()) {
+        visual_selection_overlay_token_ =
+            visual_selection_file_info_->file_token;
+      }
+      if (!visual_selection_tab_session_id_.has_value() &&
+          visual_selection_file_info_->tab_session_id.has_value()) {
+        visual_selection_tab_session_id_ =
+            visual_selection_file_info_->tab_session_id;
+      }
+      if (!visual_selection_tab_url_.has_value() &&
+          visual_selection_file_info_->tab_url.has_value()) {
+        visual_selection_tab_url_ = visual_selection_file_info_->tab_url;
+      }
+      if (!visual_selection_tab_title_.has_value() &&
+          visual_selection_file_info_->tab_title.has_value()) {
+        visual_selection_tab_title_ = visual_selection_file_info_->tab_title;
+      }
+    }
+  }
+}
+
+void ContextualTasksWebContentsUserData::InvalidateVisualSelectionState() {
+  visual_selection_overlay_token_.reset();
+  visual_selection_file_info_.reset();
+  visual_selection_source_page_.reset();
+  visual_selection_invalidated_ = true;
+}
+
+void ContextualTasksWebContentsUserData::ClearVisualSelectionState() {
+  visual_selection_overlay_token_.reset();
+  visual_selection_file_info_.reset();
+  visual_selection_tab_session_id_.reset();
+  visual_selection_tab_url_.reset();
+  visual_selection_tab_title_.reset();
+  visual_selection_source_page_.reset();
+  has_visual_selection_source_page_ = false;
+  visual_selection_invalidated_ = false;
+}
+
+bool ContextualTasksWebContentsUserData::IsVisualSelectionInvalidated() {
+  if (visual_selection_invalidated_) {
+    return true;
+  }
+  if (has_visual_selection_source_page_ &&
+      (!visual_selection_source_page_ ||
+       !visual_selection_source_page_->IsPrimary())) {
+    InvalidateVisualSelectionState();
+    return true;
+  }
+  return false;
+}
+
+std::optional<contextual_search::FileInfo>
+ContextualTasksWebContentsUserData::FindLensFileInfo(
+    contextual_search::ContextualSearchSessionHandle& session_handle,
+    std::optional<base::UnguessableToken> candidate_token) const {
+  std::vector<contextual_search::FileInfo> uploaded_files =
+      session_handle.GetUploadedContextFileInfos();
+  std::vector<contextual_search::FileInfo> submitted_files =
+      session_handle.GetSubmittedContextFileInfos();
+  uploaded_files.insert(uploaded_files.end(), submitted_files.begin(),
+                        submitted_files.end());
+
+  auto is_valid_file = [](const contextual_search::FileInfo& info) {
+    return !info.is_superceded &&
+           contextual_search::IsValidContextUploadStatusForMultimodalRequest(
+               info.upload_status) &&
+           info.request_id.has_value();
+  };
+
+  if (candidate_token.has_value()) {
+    for (const auto& info : uploaded_files) {
+      if (info.file_token == *candidate_token && is_valid_file(info)) {
+        return info;
+      }
+    }
+    if (auto* context_controller = session_handle.GetController()) {
+      if (const auto* info = context_controller->GetFileInfo(*candidate_token);
+          info && is_valid_file(*info)) {
+        return *info;
+      }
+    }
+    return std::nullopt;
   }
 
-  auto* overlay = controller->lens_overlay_controller();
-  if (!overlay || !overlay->HasRegionSelection()) {
-    return {};
+  for (const auto& info : uploaded_files) {
+    if (is_valid_file(info) && info.is_implicit_upload && info.input_data &&
+        info.input_data->upload_type ==
+            lens::LensOverlayContextualInputUploadType::
+                CONTEXTUAL_INPUT_UPLOAD_TYPE_CONTEXTUAL_SEARCHBOX_INITIAL_QUERY) {
+      return info;
+    }
+  }
+  return std::nullopt;
+}
+#endif
+
+std::vector<lens::AddedContext>
+ContextualTasksWebContentsUserData::GetLensAddedContexts(
+    std::optional<base::UnguessableToken>& overlay_token,
+    std::string_view query_text) {
+#if !BUILDFLAG(IS_ANDROID)
+  SyncVisualSelectionCacheWithModel();
+  const std::optional<base::UnguessableToken> candidate_overlay_token =
+      std::exchange(overlay_token, std::nullopt);
+
+  const base::WeakPtr<contextual_search::InputStateModel> model =
+      GetOrCreateInputStateModel();
+  const bool has_lens_crop = model && model->lens_crop().has_value();
+
+  auto* controller = GetLensSearchController();
+  if (has_lens_crop) {
+    if (IsVisualSelectionInvalidated()) {
+      return {};
+    }
+  } else {
+    if (!controller || controller->IsClosing() ||
+        !controller->IsCurrentTabSameOrigin()) {
+      return {};
+    }
+    auto* overlay = controller->lens_overlay_controller();
+    if (!overlay || !overlay->HasRegionSelection()) {
+      return {};
+    }
   }
 
   auto* session_handle = GetOrCreateContextualSessionHandle();
@@ -2791,75 +3036,62 @@ ContextualTasksWebContentsUserData::GetLensAddedContexts(
     return {};
   }
 
-  // Identify the context file corresponding to the region crop across uploaded
-  // and submitted context files.
-  const contextual_search::FileInfo* file_info = nullptr;
-  std::vector<contextual_search::FileInfo> uploaded_files =
-      session_handle->GetUploadedContextFileInfos();
-  std::vector<contextual_search::FileInfo> submitted_files =
-      session_handle->GetSubmittedContextFileInfos();
-  uploaded_files.insert(uploaded_files.end(), submitted_files.begin(),
-                        submitted_files.end());
-
-  if (candidate_overlay_token.has_value()) {
-    for (const auto& info : uploaded_files) {
-      if (info.file_token == *candidate_overlay_token && !info.is_superceded &&
-          contextual_search::IsValidContextUploadStatusForMultimodalRequest(
-              info.upload_status) &&
-          info.request_id.has_value()) {
-        file_info = &info;
-        break;
-      }
-    }
-  } else {
-    for (const auto& info : uploaded_files) {
-      if (!info.is_superceded &&
-          contextual_search::IsValidContextUploadStatusForMultimodalRequest(
-              info.upload_status) &&
-          info.request_id.has_value() && info.is_implicit_upload &&
-          info.input_data &&
-          info.input_data->upload_type ==
-              lens::LensOverlayContextualInputUploadType::
-                  CONTEXTUAL_INPUT_UPLOAD_TYPE_CONTEXTUAL_SEARCHBOX_INITIAL_QUERY) {
-        file_info = &info;
-        break;
-      }
-    }
+  std::optional<contextual_search::FileInfo> resolved_file_info =
+      FindLensFileInfo(*session_handle, candidate_overlay_token);
+  if (!resolved_file_info.has_value() && has_lens_crop &&
+      visual_selection_file_info_.has_value() &&
+      (!candidate_overlay_token.has_value() ||
+       visual_selection_file_info_->file_token == *candidate_overlay_token)) {
+    resolved_file_info = visual_selection_file_info_;
   }
-
-  if (!file_info) {
+  if (!resolved_file_info.has_value()) {
     return {};
   }
+  const contextual_search::FileInfo* file_info = &*resolved_file_info;
 
-  const base::WeakPtr<contextual_search::InputStateModel> model =
-      GetOrCreateInputStateModel();
-  const bool has_lens_crop = model && model->lens_crop().has_value();
+  tabs::TabInterface* active_tab =
+      controller ? controller->GetTabInterface() : GetActiveBrowserTab();
+  content::WebContents* active_contents =
+      active_tab ? active_tab->GetContents() : nullptr;
+  const SessionID target_tab_id = file_info->tab_session_id.value_or(
+      visual_selection_tab_session_id_.value_or(
+          active_contents
+              ? sessions::SessionTabHelper::IdForTab(active_contents)
+              : SessionID::InvalidValue()));
+  const GURL target_tab_url =
+      file_info->tab_url.value_or(visual_selection_tab_url_.value_or(
+          active_contents ? active_contents->GetLastCommittedURL() : GURL()));
+  const std::string target_tab_title =
+      file_info->tab_title.value_or(visual_selection_tab_title_.value_or(
+          active_contents ? base::UTF16ToUTF8(active_contents->GetTitle())
+                          : ""));
+  const bool is_tab_deselected = IsTabDeselectedForSubmission(
+      *session_handle, target_tab_id, target_tab_url, target_tab_title);
 
   // When no Lens crop chip is mounted in the composebox (`!has_lens_crop`),
   // this submission is a follow-up query without a Lens region selection (e.g.
-  // LRP -> AIM) while the initial Lens Overlay remains open. Only attach the
-  // overlay file if it carries tab context (`tab_session_id`), and skip
-  // region-only image uploads so the Turn 0 region crop is not resent.
-  if (!has_lens_crop) {
-    if (!file_info->tab_session_id.has_value() ||
-        (IsTabDeselectionEnabled() && !IsSmartTabSharingActive() &&
-         session_handle->IsTabDeselected(*file_info->tab_session_id,
-                                         file_info->tab_url.value_or(GURL()),
-                                         file_info->tab_title.value_or("")))) {
-      return {};
-    }
+  // LRP -> AIM) while the initial Lens Overlay remains open. Unless the tab
+  // was deselected, only attach the overlay file if it carries tab context
+  // (`tab_session_id`), skipping region-only image uploads so the Turn 0 region
+  // crop is not resent alongside the active tab context.
+  if (!has_lens_crop && !is_tab_deselected &&
+      !file_info->tab_session_id.has_value()) {
+    return {};
   }
 
-  auto* query_controller = controller->lens_overlay_query_controller();
   std::string search_session_id = session_handle->search_session_id();
-  if (search_session_id.empty() && query_controller) {
-    search_session_id = query_controller->search_session_id();
+  if (search_session_id.empty() && controller) {
+    if (auto* query_controller = controller->lens_overlay_query_controller()) {
+      search_session_id = query_controller->search_session_id();
+    }
   }
   if (search_session_id.empty()) {
     return {};
   }
 
-  overlay_token = file_info->file_token;
+  if (!is_tab_deselected) {
+    overlay_token = file_info->file_token;
+  }
 
   lens::LensOverlayContextualInputUploadType upload_type =
       lens::LensOverlayContextualInputUploadType::
@@ -2876,9 +3108,16 @@ ContextualTasksWebContentsUserData::GetLensAddedContexts(
     return added;
   };
 
+  const bool send_region_crop = has_lens_crop || is_tab_deselected;
+  const bool omit_tab_webpage_context =
+      is_tab_deselected && file_info->tab_session_id.has_value();
   std::vector<lens::AddedContext> added_contexts;
-  lens::LensOverlayRequestId file_request_id = *file_info->request_id;
-  if (has_lens_crop && !file_info->viewport_request_id.has_value()) {
+  lens::LensOverlayRequestId file_request_id =
+      (omit_tab_webpage_context && file_info->viewport_request_id.has_value())
+          ? *file_info->viewport_request_id
+          : *file_info->request_id;
+  if (send_region_crop && (omit_tab_webpage_context ||
+                           !file_info->viewport_request_id.has_value())) {
     file_request_id.set_media_type(
         lens::LensOverlayRequestId::MEDIA_TYPE_DEFAULT_IMAGE);
   }
@@ -2889,33 +3128,27 @@ ContextualTasksWebContentsUserData::GetLensAddedContexts(
   // context (`file_info->request_id`) and the viewport image
   // (`file_info->viewport_request_id`) are both sent, matching
   // `ComposeboxQueryController::CreateClientToAimRequest()`.
-  if (file_info->viewport_request_id.has_value()) {
+  if (file_info->viewport_request_id.has_value() && !omit_tab_webpage_context) {
     added_contexts.push_back(
         build_added_context(*file_info->viewport_request_id));
   }
 
-  // Only attach Visual Search Interaction Data when a Lens crop chip is
-  // actively mounted in the composebox (`has_lens_crop`). For follow-up queries
-  // without a Lens region selection (such as LRP -> AIM), attaching the
-  // previous turn's `zoomed_crop` would cause the server to resend the cropped
-  // region image on the new turn.
-  if (has_lens_crop) {
+  // Attach Visual Search Interaction Data when a Lens crop chip is actively
+  // mounted in the composebox (`has_lens_crop`) or when sending the cropped
+  // region image after the auto-selected tab was deselected.
+  if (send_region_crop) {
+    std::optional<std::string> query_text_opt =
+        query_text.empty() ? std::nullopt
+                           : std::make_optional<std::string>(query_text);
     std::optional<lens::LensOverlayVisualSearchInteractionData>
-        visual_search_interaction_data;
-    if (overlay_token.has_value()) {
-      visual_search_interaction_data =
-          session_handle->GetVisualSearchInteractionData(*overlay_token,
-                                                         std::nullopt);
-    }
-    if (!visual_search_interaction_data.has_value() && query_controller) {
-      visual_search_interaction_data =
-          query_controller->GetVisualSearchInteractionData();
-    }
+        visual_search_interaction_data =
+            session_handle->GetVisualSearchInteractionData(
+                file_info->file_token, query_text_opt);
     if (!visual_search_interaction_data.has_value()) {
-      visual_search_interaction_data = CreateCropInteractionData(
-          overlay->selected_region(), overlay->initial_screenshot());
-    }
-    if (visual_search_interaction_data.has_value()) {
+      if (!has_lens_crop && omit_tab_webpage_context) {
+        return {};
+      }
+    } else {
       *added_contexts.back().mutable_visual_search_interaction_data() =
           std::move(*visual_search_interaction_data);
     }
@@ -2926,6 +3159,26 @@ ContextualTasksWebContentsUserData::GetLensAddedContexts(
   overlay_token.reset();
   return {};
 #endif
+}
+
+bool ContextualTasksWebContentsUserData::IsTabDeselectedForSubmission(
+    const contextual_search::ContextualSearchSessionHandle& session_handle,
+    SessionID tab_id,
+    const GURL& tab_url,
+    std::string_view tab_title) {
+  if (IsSmartTabSharingActive()) {
+    return false;
+  }
+  if (IsTabDeselectionEnabled() && tab_id.is_valid() &&
+      session_handle.IsTabDeselected(tab_id, tab_url, std::string(tab_title))) {
+    return true;
+  }
+  if (tab_url.is_valid() && dismissed_implicit_urls_.contains(tab_url) &&
+      (!tab_id.is_valid() ||
+       !session_handle.GetTabContextState().ContainsTab(tab_id))) {
+    return true;
+  }
+  return false;
 }
 
 void ContextualTasksWebContentsUserData::DispatchSerializedSearchMessage(

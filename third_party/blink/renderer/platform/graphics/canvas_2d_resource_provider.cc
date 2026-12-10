@@ -58,58 +58,9 @@
 
 namespace blink {
 
-BASE_FEATURE(kAppendCpuUsages, base::FEATURE_ENABLED_BY_DEFAULT);
-
-// When enabled, unused resources (ready to be recycled) are reclaimed after a
-// delay.
-BASE_FEATURE(kCanvas2DReclaimUnusedResources,
-             base::FEATURE_DISABLED_BY_DEFAULT);
-
-// Controls whether we add SHARED_IMAGE_USAGE_WEBGPU_READ by default to shared
-// image backed CanvasResources so that they can be imported into WebGPU without
-// an intermediate copy. This could cause a different shared image backing type
-// to be used in the GPU process based on the OS platform.
-BASE_FEATURE(kCanvasResourceIsWebGPUCompatible,
-#if BUILDFLAG(IS_APPLE)
-             base::FEATURE_ENABLED_BY_DEFAULT
-#else
-             base::FEATURE_DISABLED_BY_DEFAULT
-#endif
-);
-
 base::WeakPtr<Canvas2DResourceProvider>
 Canvas2DResourceProvider::CreateWeakPtr() {
   return weak_ptr_factory_.GetWeakPtr();
-}
-
-scoped_refptr<CanvasResourceSharedImage>
-Canvas2DResourceProvider::NewOrRecycledResource() {
-  if (!image_pool_) {
-    return nullptr;
-  }
-
-  auto resource = image_pool_->GetImage();
-  if (!resource) {
-    return nullptr;
-  }
-
-  CHECK(!IsSingleBuffered() || !resource->IsInitialized());
-
-  if (!resource->IsInitialized()) {
-    if (IsSoftware()) {
-      resource->InitializeSoftware(
-          CreateWeakPtr(), shared_image_interface_provider_, hdr_metadata_);
-    } else {
-      resource->Initialize(CreateWeakPtr(), context_provider_wrapper_,
-                           hdr_metadata_, is_accelerated_);
-    }
-    ++num_inflight_resources_;
-    if (num_inflight_resources_ > max_inflight_resources_) {
-      max_inflight_resources_ = num_inflight_resources_;
-    }
-  }
-  DCHECK(resource->HasOneRef());
-  return resource;
 }
 
 void Canvas2DResourceProvider::OnResourceRefReturned(
@@ -128,96 +79,9 @@ void Canvas2DResourceProvider::SetResourceRecyclingEnabled(bool value) {
 }
 
 Canvas2DResourceProvider::Canvas2DResourceProvider(
-    gfx::Size size,
-    viz::SharedImageFormat format,
-    SkAlphaType alpha_type,
-    const gfx::ColorSpace& color_space,
-    const gfx::HDRMetadata& hdr_metadata,
-    base::WeakPtr<WebGraphicsContext3DProviderWrapper> context_provider_wrapper,
-    bool is_accelerated,
-    gpu::SharedImageUsageSet shared_image_usage_flags)
-    : is_accelerated_(is_accelerated),
-      context_provider_wrapper_(std::move(context_provider_wrapper)),
-      hdr_metadata_(hdr_metadata) {
-  CHECK(context_provider_wrapper_);
-
-  auto* sii =
-      context_provider_wrapper_->ContextProvider().SharedImageInterface();
-  CHECK(sii);
-
-  // These SharedImages are both read and written by the raster interface
-  // (both occur, for example, when copying canvas resources between
-  // canvases). Additionally, these SharedImages can be put into
-  // AcceleratedStaticBitmapImages (via Bitmap()) that are then copied into
-  // GL textures by WebGL (via
-  // AcceleratedStaticBitmapImage::CopyToTexture()).
-  shared_image_usage_flags =
-      shared_image_usage_flags | gpu::SHARED_IMAGE_USAGE_RASTER_READ |
-      gpu::SHARED_IMAGE_USAGE_RASTER_WRITE | gpu::SHARED_IMAGE_USAGE_GLES2_READ;
-  // Add WEBGPU_READ usage to allow importing into WebGPU without a copy.
-  if (base::FeatureList::IsEnabled(kCanvasResourceIsWebGPUCompatible)) {
-    shared_image_usage_flags |= gpu::SHARED_IMAGE_USAGE_WEBGPU_READ;
-  }
-
-  std::optional<gfx::BufferUsage> buffer_usage = std::nullopt;
-  if (!is_accelerated_) {
-    // Ideally we should add SHARED_IMAGE_USAGE_CPU_WRITE_ONLY to the shared
-    // image usage flag here since mailbox will be used for CPU writes by
-    // the client. But doing that stops us from using CompoundImagebacking
-    // as many backings do not support SHARED_IMAGE_USAGE_CPU_WRITE_ONLY.
-    // TODO(https://crbug.com/40280504): Add that usage flag back here once
-    // the issue is resolved.
-    buffer_usage = gfx::BufferUsage::SCANOUT_CPU_READ_WRITE;
-    if (base::FeatureList::IsEnabled(kAppendCpuUsages)) {
-      shared_image_usage_flags |= gpu::SHARED_IMAGE_USAGE_CPU_READ |
-                                  gpu::SHARED_IMAGE_USAGE_CPU_WRITE_ONLY;
-    }
-  }
-
-  gpu::ImageInfo image_info(size, format, shared_image_usage_flags, color_space,
-                            kTopLeft_GrSurfaceOrigin, alpha_type, buffer_usage,
-                            /*is_software=*/false);
-
-  std::optional<base::TimeDelta> expiration_time =
-      (base::FeatureList::IsEnabled(kCanvas2DReclaimUnusedResources))
-          ? std::make_optional(
-                Canvas2DResourceProvider::kUnusedResourceExpirationTime)
-          : std::nullopt;
-  bool is_single_buffered = shared_image_usage_flags.Has(
-      gpu::SHARED_IMAGE_USAGE_CONCURRENT_READ_WRITE);
-
-  image_pool_ = gpu::SharedImagePool<CanvasResourceSharedImage>::Create(
-      image_info, sii,
-      is_accelerated_ ? "CanvasResourceRaster" : "CanvasResourceRasterGmb",
-      is_single_buffered ? 0 : kMaxRecycledCanvasResources, expiration_time);
-
-  resource_ = NewOrRecycledResource();
-
-  // Single buffered mode supported only for accelerated canvas.
-  CHECK(!IsSingleBuffered() || is_accelerated_);
-}
-
-Canvas2DResourceProvider::Canvas2DResourceProvider(
-    gfx::Size size,
-    viz::SharedImageFormat format,
-    SkAlphaType alpha_type,
-    const gfx::ColorSpace& color_space,
-    const gfx::HDRMetadata& hdr_metadata,
-    WebGraphicsSharedImageInterfaceProvider* shared_image_interface_provider)
-    : is_accelerated_(false),
-      shared_image_interface_provider_(
-          shared_image_interface_provider->GetWeakPtr()),
-      hdr_metadata_(hdr_metadata) {
-  CHECK(shared_image_interface_provider_);
-  auto* sii = shared_image_interface_provider_->SharedImageInterface();
-  CHECK(sii);
-  gpu::ImageInfo image_info(
-      size, format, gpu::SHARED_IMAGE_USAGE_CPU_WRITE_ONLY, color_space,
-      kTopLeft_GrSurfaceOrigin, alpha_type, /*buffer_usage=*/std::nullopt,
-      /*is_software=*/true);
-  image_pool_ = gpu::SharedImagePool<CanvasResourceSharedImage>::Create(
-      image_info, sii, "CanvasResourceSharedImage",
-      kMaxRecycledCanvasResources);
+    std::unique_ptr<gpu::SharedImagePool<CanvasResourceSharedImage>> image_pool)
+    : image_pool_(std::move(image_pool)) {
+  CHECK(image_pool_);
 }
 
 Canvas2DResourceProvider::~Canvas2DResourceProvider() {
@@ -229,20 +93,6 @@ void Canvas2DResourceProvider::ClearUnusedResources() {
   if (image_pool_) {
     image_pool_->Clear();
   }
-}
-
-bool Canvas2DResourceProvider::
-    unused_resources_reclaim_timer_is_running_for_testing() const {
-  return image_pool_ ? image_pool_->IsReclaimTimerRunningForTesting() : false;
-}
-
-bool Canvas2DResourceProvider::IsSingleBuffered() const {
-  return image_pool_ && image_pool_->GetImageInfo().usage.Has(
-                            gpu::SHARED_IMAGE_USAGE_CONCURRENT_READ_WRITE);
-}
-
-bool Canvas2DResourceProvider::HasUnusedResourcesForTesting() const {
-  return image_pool_ && image_pool_->GetPoolSizeForTesting() > 0;
 }
 
 }  // namespace blink

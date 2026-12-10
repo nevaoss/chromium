@@ -54,6 +54,7 @@ chromium-metrics-reviews@google.com.
   <int value="16" label="Auto with Open in browser"/>
   <int value="17" label="Glic"/>
   <int value="18" label="Auto with Glic"/>
+  <int value="19" label="TTC"/>
 </enum>
 
 <!-- LINT.ThenChange(//chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/adaptive/AdaptiveToolbarStats.java:AdaptiveToolbarRadioButtonState) -->
@@ -273,6 +274,8 @@ chromium-metrics-reviews@google.com.
   <int value="7" label="JavaScript Dialog"/>
 </enum>
 
+<!-- LINT.IfChange(AndroidDownloadOpenSource) -->
+
 <enum name="AndroidDownloadOpenSource">
   <int value="0" label="UNKNOWN"/>
   <int value="1" label="ANDROID_DOWNLOAD_MANAGER"/>
@@ -291,7 +294,10 @@ chromium-metrics-reviews@google.com.
   <int value="14" label="DUPLICATE_DOWNLOAD_DIALOG"/>
   <int value="15" label="EXTERNAL_APP"/>
   <int value="16" label="NEW_DOWNLOAD_TAB_OPEN_BUTTON"/>
+  <int value="17" label="DOWNLOAD_TRAY"/>
 </enum>
+
+<!-- LINT.ThenChange(//chrome/browser/download/android/download_open_source.h:DownloadOpenSource) -->
 
 <!-- LINT.IfChange(AndroidDownloadOpenTarget) -->
 
@@ -1117,6 +1123,8 @@ chromium-metrics-reviews@google.com.
   <int value="241" label="GoogleAccountsEvent.isNavigationRequest"/>
   <int value="242" label="Profile.configureIsolatedSites"/>
   <int value="243" label="Profile.canConfigureIsolatedSites"/>
+  <int value="244" label="WebSettingsCompat.setWebGraphicsEnabled"/>
+  <int value="245" label="WebSettingsCompat.getWebGraphicsEnabled"/>
 <!-- LINT.ThenChange(/android_webview/support_library/java/src/org/chromium/support_lib_glue/SupportLibWebViewChromiumFactory.java:ApiCall) -->
 
 </enum>
@@ -1273,12 +1281,16 @@ chromium-metrics-reviews@google.com.
   <int value="2" label="Value is absent"/>
 </enum>
 
+<!-- LINT.IfChange(CaptureNativeViewResult) -->
+
 <enum name="CaptureNativeViewResult">
   <int value="0" label="Not captured: Null WindowAndroid"/>
   <int value="1" label="Not captured: View not laid out"/>
   <int value="2" label="Not catpured: Between native pages"/>
   <int value="3" label="Will capture a screenshot"/>
 </enum>
+
+<!-- LINT.ThenChange(//chrome/browser/back_press/android/java/src/org/chromium/chrome/browser/back_press/BackPressMetrics.java:CaptureNativeViewResult) -->
 
 <enum name="ChromeActivityType">
   <int value="0" label="Tabbed Chrome"/>
@@ -1574,6 +1586,17 @@ chromium-metrics-reviews@google.com.
 
 <!-- LINT.ThenChange(//chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/GroupWindowState.java:GroupWindowState) -->
 
+<!-- LINT.IfChange(HandoffScrollAttachmentStatus) -->
+
+<enum name="HandoffScrollAttachmentStatus">
+  <int value="0" label="Text attached"/>
+  <int value="1" label="Missed due to debounce"/>
+  <int value="2" label="No scroll"/>
+  <int value="3" label="No text"/>
+</enum>
+
+<!-- LINT.ThenChange(//chrome/android/java/src/org/chromium/chrome/browser/handoff/HandoffController.java:HandoffScrollAttachmentStatus) -->
+
 <enum name="HasSeenNonZeroNavBarState">
   <int value="0" label="GestureNav First NavBar Missing"/>
   <int value="1" label="GestureNav Corrected"/>
@@ -1857,11 +1880,15 @@ chromium-metrics-reviews@google.com.
 
 <!-- LINT.ThenChange(//components/messages/android/message_enums.h:MessageIdentifier) -->
 
+<!-- LINT.IfChange(MinimizeAppAndCloseTabType) -->
+
 <enum name="MinimizeAppAndCloseTabType">
   <int value="0" label="App is minimized but current tab is not closed"/>
   <int value="1" label="Current tab is closed but app is not minimized"/>
   <int value="2" label="App is minimized and current tab is closed"/>
 </enum>
+
+<!-- LINT.ThenChange(//chrome/browser/back_press/android/java/src/org/chromium/chrome/browser/back_press/MinimizeAppAndCloseTabBackPressHandler.java:MinimizeAppAndCloseTabType) -->
 
 <enum name="MissingNavbarInsetsReason">
   <int value="0" label="Other"/>
@@ -1895,12 +1922,16 @@ chromium-metrics-reviews@google.com.
   <int value="2" label="Multiple user profiles"/>
 </enum>
 
+<!-- LINT.IfChange(NavigationDirection) -->
+
 <enum name="NavigationDirection">
   <summary>The direction of the navigation.</summary>
   <int value="0" label="ForwardNavigation"/>
   <int value="1" label="BackwardNavigation"/>
   <int value="2" label="Neither"/>
 </enum>
+
+<!-- LINT.ThenChange(//chrome/browser/back_press/android/java/src/org/chromium/chrome/browser/back_press/BackPressMetrics.java:NavigationDirection) -->
 
 <enum name="NavigationInterceptResult">
   <int value="0" label="Created external intent"/>
@@ -2037,11 +2068,15 @@ chromium-metrics-reviews@google.com.
   <int value="6" label="In app task, different task, not Finishing"/>
 </enum>
 
+<!-- LINT.IfChange(PredictiveNavTransitionPhase) -->
+
 <enum name="PredictiveNavTransitionPhase">
   <int value="0" label="Activated"/>
   <int value="1" label="Cancelled"/>
   <int value="2" label="Completed"/>
 </enum>
+
+<!-- LINT.ThenChange(//chrome/browser/back_press/android/java/src/org/chromium/chrome/browser/back_press/BackPressMetrics.java:PredictiveGestureNavPhase) -->
 
 <enum name="PrefetchStatus">
   <int value="0" label="Success"/>

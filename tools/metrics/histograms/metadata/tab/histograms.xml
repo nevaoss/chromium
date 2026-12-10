@@ -172,6 +172,17 @@ chromium-metrics-reviews@google.com.
 
 <!-- LINT.ThenChange(//chrome/browser/ui/tabs/saved_tab_groups/saved_tab_group_metrics.cc:TabGroupContextMenuSource) -->
 
+<!-- LINT.IfChange(TabGroupFocusAnimation) -->
+
+<variants name="TabGroupFocusAnimation">
+  <variant name="Enter" summary="Entering focus mode from the unfocused state"/>
+  <variant name="Exit" summary="Exiting focus mode to the unfocused state"/>
+  <variant name="Switch"
+      summary="Switching focus directly from one group to another"/>
+</variants>
+
+<!-- LINT.ThenChange(//chrome/browser/ui/views/animations/focus_mode_animations.cc:FocusModeAnimationHistogramNames, //chrome/browser/ui/views/animations/focus_mode_animations.h:FocusModeAnimationHistogramNames) -->
+
 <!-- LINT.IfChange(TabOrchestratorType) -->
 
 <variants name="TabModelOrchestratorType">
@@ -211,7 +222,7 @@ chromium-metrics-reviews@google.com.
 </variants>
 
 <histogram name="Discarding.AttemptFastKillForDiscardResult"
-    enum="AttemptFastKillForDiscardResult" expires_after="2027-03-07">
+    enum="AttemptFastKillForDiscardResult" expires_after="2027-05-09">
   <owner>kawasin@google.com</owner>
   <owner>catan-team@chromium.org</owner>
   <summary>
@@ -267,7 +278,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Discarding.DiscardingFocusedTab2" enum="BooleanFocusedTab"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>kalutes@chromium.org</owner>
   <owner>cros-core-systems-perf@google.com</owner>
   <summary>
@@ -280,7 +291,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Discarding.DiscardingProtectedTab2" enum="BooleanProtectedTab"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>kalutes@chromium.org</owner>
   <owner>cros-core-systems-perf@google.com</owner>
   <summary>
@@ -293,7 +304,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Discarding.DiscardLatency" units="ms"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>kalutes@chromium.org</owner>
   <owner>kawasin@chromium.org</owner>
   <owner>vovoy@chromium.org</owner>
@@ -364,7 +375,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Discarding.ReclaimTargetAge" units="ms"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>kalutes@chromium.org</owner>
   <owner>vovoy@chromium.org</owner>
   <summary>
@@ -867,7 +878,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Tab.SwitchedToForegroundAge" units="ms"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>dtrainor@chromium.org</owner>
   <owner>ckitagawa@chroimum.org</owner>
   <summary>
@@ -1035,7 +1046,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="TabGroups.Focus.EntryPoint" enum="TabGroupFocusEntryPoint"
-    expires_after="2027-02-04">
+    expires_after="2027-05-09">
   <owner>kunaldaftari@google.com</owner>
   <owner>top-chrome-desktop-ui@google.com</owner>
   <summary>
@@ -1045,7 +1056,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="TabGroups.Focus.ExitReason" enum="TabGroupFocusExitReason"
-    expires_after="2027-02-04">
+    expires_after="2027-05-09">
   <owner>kunaldaftari@google.com</owner>
   <owner>top-chrome-desktop-ui@google.com</owner>
   <summary>
@@ -1114,6 +1125,43 @@ chromium-metrics-reviews@google.com.
     Recorded when the user exits Tab Groups Focus Mode (or closes the window
     while in focus mode). Measures the duration the user spent in focus mode.
   </summary>
+</histogram>
+
+<histogram
+    name="TabGroups.Focus.{TabStripMode}.{TabGroupFocusAnimation}.AnimationFPS"
+    units="fps" expires_after="2027-05-10">
+  <owner>kunaldaftari@google.com</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <summary>
+    Records the frames per second for the tab strip focus mode animation in the
+    {TabStripMode}. Recorded when the {TabGroupFocusAnimation} motion completes;
+    motions that are interrupted by another focus change are not recorded.
+
+    Only recorded by the unified (collection-based) tab strip; the legacy
+    horizontal tab strip does not run this animation and never emits this
+    histogram.
+  </summary>
+  <token key="TabStripMode" variants="TabStripMode"/>
+  <token key="TabGroupFocusAnimation" variants="TabGroupFocusAnimation"/>
+</histogram>
+
+<histogram
+    name="TabGroups.Focus.{TabStripMode}.{TabGroupFocusAnimation}.TimeOfLongestAnimationStep"
+    units="ms" expires_after="2027-05-10">
+  <owner>kunaldaftari@google.com</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <summary>
+    Records the length of the longest frame in the tab strip focus mode
+    animation in the {TabStripMode}. Recorded when the {TabGroupFocusAnimation}
+    motion completes; motions that are interrupted by another focus change are
+    not recorded.
+
+    Only recorded by the unified (collection-based) tab strip; the legacy
+    horizontal tab strip does not run this animation and never emits this
+    histogram.
+  </summary>
+  <token key="TabStripMode" variants="TabStripMode"/>
+  <token key="TabGroupFocusAnimation" variants="TabGroupFocusAnimation"/>
 </histogram>
 
 <histogram
@@ -1604,7 +1652,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="TabGroups.Sync.OpenTabGroupCount" units="groups"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>shaktisahu@chromium.org</owner>
   <owner>clank-tab-dev@google.com</owner>
   <summary>
@@ -1660,7 +1708,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="TabGroups.Sync.SavedTabGroupTabCount" units="tabs"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>shaktisahu@chromium.org</owner>
   <owner>clank-tab-dev@google.com</owner>
   <summary>
@@ -2124,7 +2172,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="TabManager.Discarding.ReloadCount" units="Reloads"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>fdoray@chromium.org</owner>
   <owner>catan-team@chromium.org</owner>
   <summary>
@@ -2183,7 +2231,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Tabs.ActiveCountAtStartup" units="tabs"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>huitingyu@google.com</owner>
   <owner>bling-pandamonium@google.com</owner>
   <summary>
@@ -2343,7 +2391,7 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Tabs.CountAtResume2" units="tabs" expires_after="2027-03-07">
+<histogram name="Tabs.CountAtResume2" units="tabs" expires_after="2027-05-09">
   <owner>marq@chromium.org</owner>
   <owner>olivierrobin@chromium.org</owner>
   <summary>
@@ -2352,7 +2400,7 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Tabs.CountAtStartup" units="tabs" expires_after="2027-03-07">
+<histogram name="Tabs.CountAtStartup" units="tabs" expires_after="2027-05-09">
   <owner>marq@chromium.org</owner>
   <owner>bling-pandamonium@google.com</owner>
   <summary>
@@ -2361,7 +2409,7 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Tabs.CountAtStartup2" units="tabs" expires_after="2027-03-07">
+<histogram name="Tabs.CountAtStartup2" units="tabs" expires_after="2027-05-09">
   <owner>marq@chromium.org</owner>
   <owner>bling-pandamonium@google.com</owner>
   <summary>
@@ -2624,6 +2672,26 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram name="Tabs.Organizer.PageHandlerConstructionDelay" units="ms"
+    expires_after="2027-05-02">
+  <owner>agale@chromium.org</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <summary>
+    The delay between when the OrganizerPanelUI is constructed and when the
+    OrganizerPanelPageHandler is constructed.
+  </summary>
+</histogram>
+
+<histogram name="Tabs.Organizer.PanelDisplayedDuration" units="ms"
+    expires_after="2027-05-02">
+  <owner>agale@chromium.org</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <summary>
+    Records the duration the Organizer panel is open from the time it is shown
+    until the time it is closed.
+  </summary>
+</histogram>
+
 <histogram name="Tabs.Organizer.Section.{Section}.ExpandedStateOnOpen"
     enum="BooleanSectionExpanded" expires_after="2027-05-02">
   <owner>agale@chromium.org</owner>
@@ -2681,6 +2749,37 @@ chromium-metrics-reviews@google.com.
   <token key="State" variants="OrganizerListState"/>
 </histogram>
 
+<histogram name="Tabs.Organizer.WebUI.LoadCompletedTime" units="ms"
+    expires_after="2027-05-02">
+  <owner>agale@chromium.org</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <summary>
+    The amount of time between the RenderFrameHost StartProvisionalLoad event
+    and the RenderFrameHost DocumentOnLoadCompleted event for the Organizer
+    panel WebUI page.
+  </summary>
+</histogram>
+
+<histogram name="Tabs.Organizer.WebUI.LoadDocumentTime" units="ms"
+    expires_after="2027-05-02">
+  <owner>agale@chromium.org</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <summary>
+    The amount of time between the RenderFrameHost StartProvisionalLoad and
+    DidFinishDocumentLoad events for the Organizer panel WebUI page.
+  </summary>
+</histogram>
+
+<histogram name="Tabs.Organizer.WebUI.OpenTabsDataReceived" units="ms"
+    expires_after="2027-05-02">
+  <owner>agale@chromium.org</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <summary>
+    The time taken for the Organizer panel WebUI in the renderer to receive the
+    profile tab list data from the browser via getProfileData().
+  </summary>
+</histogram>
+
 <histogram name="Tabs.Organizer.WebUI.TimeTo{Action}In{State}List" units="ms"
     expires_after="2027-05-02">
   <owner>agale@chromium.org</owner>
@@ -2728,7 +2827,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Tabs.PinnedCountAtStartup" units="tabs"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>huitingyu@google.com</owner>
   <owner>bling-pandamonium@google.com</owner>
   <summary>[iOS] The number of pinned tabs opened at cold launch.</summary>
@@ -2943,7 +3042,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Tabs.Startup.RestoreDuration.{TabModelSelectorType}"
-    units="ms" expires_after="2027-03-07">
+    units="ms" expires_after="2027-05-09">
   <owner>ckitagawa@chromium.org</owner>
   <owner>clank-tab-dev@google.com</owner>
   <summary>
@@ -2955,7 +3054,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Tabs.Startup.RestoreDurationPerTab.{TabModelSelectorType}"
-    units="ms" expires_after="2027-03-07">
+    units="ms" expires_after="2027-05-09">
   <owner>ckitagawa@chromium.org</owner>
   <owner>clank-tab-dev@google.com</owner>
   <summary>
@@ -2991,7 +3090,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Tabs.Startup.TabCount2.{TabModelSelectorType}.{TabType}"
-    units="count" expires_after="2027-03-07">
+    units="count" expires_after="2027-05-09">
   <owner>davidjm@chromium.org</owner>
   <owner>nyquist@chromium.org</owner>
   <summary>
@@ -3599,7 +3698,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Tabs.TabSearch.WebUI.RecentlyClosed{Item}OpenAction"
-    enum="TabSearchRecentlyClosedItemOpenAction" expires_after="2027-03-07">
+    enum="TabSearchRecentlyClosedItemOpenAction" expires_after="2027-05-09">
   <owner>tluk@chromium.org</owner>
   <owner>chrome-cros@chromium.org</owner>
   <summary>
@@ -3668,7 +3767,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Tabs.TabSearch.WebUI.TimeTo{Action}In{State}List" units="ms"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>yuhengh@chromium.org</owner>
   <owner>chrome-cros@chromium.org</owner>
   <summary>
@@ -3840,7 +3939,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Tabs.TabStateStore.GroupCountDelta.Negative" units="groups"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>mfiaz@google.com</owner>
   <owner>clank-tab-dev@google.com</owner>
   <summary>
@@ -3851,7 +3950,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Tabs.TabStateStore.GroupCountDelta.Positive" units="groups"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>mfiaz@google.com</owner>
   <owner>clank-tab-dev@google.com</owner>
   <summary>
@@ -3918,7 +4017,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Tabs.TabStateStore.PinnedTabCountDelta.Negative" units="tabs"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>mfiaz@google.com</owner>
   <owner>clank-tab-dev@google.com</owner>
   <summary>
@@ -3929,7 +4028,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Tabs.TabStateStore.PinnedTabCountDelta.Positive" units="tabs"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>mfiaz@google.com</owner>
   <owner>clank-tab-dev@google.com</owner>
   <summary>
@@ -3963,7 +4062,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Tabs.TabStateStore.TabCountDelta.AuthoritativeHigher.{TabModelOrchestratorType}"
-    units="tabs" expires_after="2027-03-07">
+    units="tabs" expires_after="2027-05-09">
   <owner>skym@chromium.org</owner>
   <owner>clank-tab-dev@google.com</owner>
   <summary>
@@ -3977,7 +4076,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Tabs.TabStateStore.TabCountDelta.Equal.{TabModelOrchestratorType}"
-    units="Boolean" expires_after="2027-03-07">
+    units="Boolean" expires_after="2027-05-09">
   <owner>mfiaz@google.com</owner>
   <owner>clank-tab-dev@google.com</owner>
   <summary>
@@ -3990,7 +4089,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Tabs.TabStateStore.TabCountDelta.Negative" units="tabs"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>mfiaz@google.com</owner>
   <owner>clank-tab-dev@google.com</owner>
   <summary>
@@ -4001,7 +4100,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Tabs.TabStateStore.TabCountDelta.Positive" units="tabs"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>mfiaz@google.com</owner>
   <owner>clank-tab-dev@google.com</owner>
   <summary>
@@ -4013,7 +4112,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Tabs.TabStateStore.TabCountDelta.ShadowHigher.{TabModelOrchestratorType}"
-    units="tabs" expires_after="2027-03-07">
+    units="tabs" expires_after="2027-05-09">
   <owner>skym@chromium.org</owner>
   <owner>clank-tab-dev@google.com</owner>
   <summary>
@@ -4027,7 +4126,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Tabs.TabStateStore.TimeDeltaOnMismatch.AuthoritativeNewer.{TabModelOrchestratorType}"
-    units="ms" expires_after="2027-03-07">
+    units="ms" expires_after="2027-05-09">
   <owner>skym@chromium.org</owner>
   <owner>clank-tab-dev@google.com</owner>
   <summary>
@@ -4042,7 +4141,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Tabs.TabStateStore.TimeDeltaOnMismatch.ShadowNewer.{TabModelOrchestratorType}"
-    units="ms" expires_after="2027-03-07">
+    units="ms" expires_after="2027-05-09">
   <owner>skym@chromium.org</owner>
   <owner>clank-tab-dev@google.com</owner>
   <summary>

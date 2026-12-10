@@ -9,26 +9,32 @@ import '//resources/cr_elements/cr_search_field/cr_search_field.js';
 import '//resources/cr_elements/cr_toast/cr_toast.js';
 import '//resources/cr_elements/icons.html.js';
 import '../icons.html.js';
+import './memory_banks_palette_settings.js';
 
+import type {CrIconButtonElement} from '//resources/cr_elements/cr_icon_button/cr_icon_button.js';
 import type {CrToastElement} from '//resources/cr_elements/cr_toast/cr_toast.js';
 import {isMac} from '//resources/js/platform.js';
 import type {PropertyValues} from '//resources/lit/v3_0/lit.rollup.js';
 import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
 
 import type {MemoryBankEntry, MemoryBankEntryAnnotations, MemoryBankFileAttachment} from '../context_hub.mojom-webui.js';
-import {browserProxyFactory, CopyAttachmentsToClipboardStatus} from '../context_hub.mojom-webui.js';
+import {browserProxyFactory, CopyAttachmentsToClipboardStatus, MemoryBanksShortcutStatus} from '../context_hub.mojom-webui.js';
 import type {ParsedSearchQuery} from '../memory_banks/memory_banks_search.js';
 import {matchesMemoryBankEntry, parseSearchQuery} from '../memory_banks/memory_banks_search.js';
 import {convertMojoTimeToDate, formatEntriesAsMarkdown} from '../memory_banks/memory_banks_utils.js';
 
 import {getCss} from './memory_banks_palette.css.js';
 import {getHtml} from './memory_banks_palette.html.js';
+import type {MemoryBanksPaletteSettingsElement} from './memory_banks_palette_settings.js';
 
 /** Duration in milliseconds to display the copy confirmation toast. */
 const COPY_TOAST_DURATION_MS = 1800;
 
 /** Duration in milliseconds to display the file attachment toast. */
 const ATTACH_TOAST_DURATION_MS = 2800;
+
+/** Duration in milliseconds to display the shortcut saved or removed toast. */
+const SHORTCUT_TOAST_DURATION_MS = 1800;
 
 /** Minimum character length of a snippet before offering an expand toggle. */
 const SNIPPET_PREVIEW_CHAR_THRESHOLD = 90;
@@ -61,6 +67,14 @@ export interface DisplayItem {
   entries: MemoryBankEntry[];
 }
 
+export interface MemoryBanksPaletteElement {
+  $: {
+    settings: MemoryBanksPaletteSettingsElement,
+    settingsButton: CrIconButtonElement,
+    toast: CrToastElement,
+  };
+}
+
 export class MemoryBanksPaletteElement extends CrLitElement {
   static get is() {
     return 'memory-banks-palette';
@@ -88,6 +102,11 @@ export class MemoryBanksPaletteElement extends CrLitElement {
       toastSubtitle: {type: String},
       toastDuration: {type: Number},
       toastIsError: {type: Boolean},
+      activePanel: {type: String, state: true},
+      currentShortcutDisplayText: {type: String, state: true},
+      isShortcutLoaded: {type: Boolean, state: true},
+      suggestedShortcutAccelerator: {type: String, state: true},
+      suggestedShortcutDisplayText: {type: String, state: true},
     };
   }
 
@@ -103,8 +122,14 @@ export class MemoryBanksPaletteElement extends CrLitElement {
   accessor toastSubtitle: string = '';
   accessor toastDuration: number = COPY_TOAST_DURATION_MS;
   accessor toastIsError: boolean = false;
+  protected accessor activePanel: 'palette'|'settings' = 'palette';
+  protected accessor currentShortcutDisplayText: string = '';
+  protected accessor isShortcutLoaded: boolean = false;
+  protected accessor suggestedShortcutAccelerator: string = '';
+  protected accessor suggestedShortcutDisplayText: string = '';
 
   private isClipboardOperationPending: boolean = false;
+  private isSavingShortcut: boolean = false;
   private listenerIds: number[] = [];
   private sortedCollections: string[] = [];
   private sortedTags: string[] = [];
@@ -146,6 +171,7 @@ export class MemoryBanksPaletteElement extends CrLitElement {
               this.fetchCollectionsAndTags();
             }));
     this.fetchData();
+    this.fetchShortcut();
   }
 
   override disconnectedCallback() {
@@ -183,6 +209,18 @@ export class MemoryBanksPaletteElement extends CrLitElement {
     this.entries = entries || [];
     this.collections = collections || [];
     this.tags = tags || [];
+  }
+
+  private async fetchShortcut() {
+    const handler = browserProxyFactory.getInstance().handler;
+    const [current, suggested] = await Promise.all([
+      handler.getBrowseMemoryBanksShortcut(),
+      handler.getSuggestedBrowseMemoryBanksShortcut(),
+    ]);
+    this.currentShortcutDisplayText = current.displayText;
+    this.suggestedShortcutAccelerator = suggested.shortcut;
+    this.suggestedShortcutDisplayText = suggested.displayText;
+    this.isShortcutLoaded = true;
   }
 
   private async fetchCollectionsAndTags() {
@@ -444,9 +482,73 @@ export class MemoryBanksPaletteElement extends CrLitElement {
     window.close();
   }
 
-  protected async onSettingsClick() {
-    await browserProxyFactory.getInstance().handler.openContextHubPage();
-    window.close();
+  protected async onSettingsButtonClick() {
+    this.activePanel = 'settings';
+    await this.updateComplete;
+    await this.$.settings.focusBackButton();
+  }
+
+  protected async onSettingsBackClick() {
+    this.activePanel = 'palette';
+    await this.updateComplete;
+    this.$.settingsButton.focus();
+  }
+
+  protected shouldShowShortcutTip(): boolean {
+    return this.activePanel === 'palette' && this.isShortcutLoaded &&
+        !this.currentShortcutDisplayText;
+  }
+
+  protected hasSuggestedShortcut(): boolean {
+    return !!this.suggestedShortcutAccelerator &&
+        !!this.suggestedShortcutDisplayText;
+  }
+
+  protected async onChooseShortcutButtonClick() {
+    this.activePanel = 'settings';
+    await this.updateComplete;
+    await this.$.settings.startRecording();
+  }
+
+  protected async onUseSuggestedShortcutButtonClick() {
+    if (this.isSavingShortcut) {
+      return;
+    }
+    this.isSavingShortcut = true;
+    try {
+      const handler = browserProxyFactory.getInstance().handler;
+      const {status} = await handler.setBrowseMemoryBanksShortcut(
+          this.suggestedShortcutAccelerator);
+      if (status !== MemoryBanksShortcutStatus.kValid) {
+        this.suggestedShortcutAccelerator = '';
+        this.suggestedShortcutDisplayText = '';
+        await this.showToastNotification(
+            'Couldn\'t set shortcut.', 'Try choosing a different shortcut.',
+            SHORTCUT_TOAST_DURATION_MS, /*isError=*/ true);
+        return;
+      }
+      const {displayText} = await handler.getBrowseMemoryBanksShortcut();
+      await this.applyShortcutDisplayText(displayText);
+      this.$.settingsButton.focus();
+    } finally {
+      this.isSavingShortcut = false;
+    }
+  }
+
+  protected async onSettingsShortcutChanged(e: CustomEvent<string>) {
+    await this.applyShortcutDisplayText(e.detail);
+  }
+
+  private async applyShortcutDisplayText(displayText: string) {
+    this.currentShortcutDisplayText = displayText;
+    if (displayText) {
+      await this.showToastNotification(
+          'Shortcut saved.', `Press ${displayText} to open Memory Banks.`,
+          SHORTCUT_TOAST_DURATION_MS);
+    } else {
+      await this.showToastNotification(
+          'Shortcut removed.', '', SHORTCUT_TOAST_DURATION_MS);
+    }
   }
 
   protected isItemAttached(id: string): boolean {
@@ -501,8 +603,7 @@ export class MemoryBanksPaletteElement extends CrLitElement {
     this.toastDuration = durationMs;
     this.toastIsError = isError;
     await this.updateComplete;
-    const toast = this.shadowRoot?.querySelector<CrToastElement>('#toast');
-    toast?.show();
+    await this.$.toast.show();
   }
 
   private async copyItem(item: DisplayItem) {

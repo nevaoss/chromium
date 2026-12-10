@@ -393,6 +393,22 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram name="DefaultBrowser.AnnotatedShellIntegration.Outcome"
+    enum="DefaultBrowserAnnotatedShellIntegrationOutcome"
+    expires_after="2027-08-06">
+  <owner>alsan@chromium.org</owner>
+  <owner>atharvmaan@chromium.org</owner>
+  <owner>koretadaniel@chromium.org</owner>
+  <summary>
+    How the bubble that the annotated shell integration setter points at the
+    Windows Settings &quot;Set default&quot; button ended: on its own (e.g. the
+    user closed the bubble, or the button could not be located), or because the
+    shell integration flow finished first (and whether Chrome became the default
+    browser). Recorded on Windows 11 only, once per guidance session. The flow's
+    own result is in DefaultBrowser.AnnotatedShellIntegration.Result.
+  </summary>
+</histogram>
+
 <histogram name="DefaultBrowser.InfoBar.TimesShownBeforeAccept" units="count"
     expires_after="2027-04-11">
   <owner>agale@chromium.org</owner>
@@ -601,7 +617,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="DefaultBrowser.{DefaultBrowserSetterType}.Result"
-    enum="BooleanSuccess" expires_after="2027-03-07">
+    enum="BooleanSuccess" expires_after="2027-05-09">
   <owner>alsan@chromium.org</owner>
   <owner>atharvmaan@chromium.org</owner>
   <owner>koretadaniel@chromium.org</owner>
@@ -672,7 +688,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="InitialWebUI.NewWindow{CreationSource}.{ExistingWindow}.BrowserWindow.ClosedBeforeFirstPaint{Version}"
-    units="ms" expires_after="2027-03-07">
+    units="ms" expires_after="2027-05-09">
   <owner>annasato@chromium.org</owner>
   <owner>chrome-webium-product-eng@google.com</owner>
   <summary>
@@ -871,29 +887,36 @@ chromium-metrics-reviews@google.com.
   <owner>mych@chromium.org</owner>
   <owner>chrome-webium-product-eng@google.com</owner>
   <summary>
-    Recorded per browser window when InitialWebUISurfaceSync is enabled upon
-    first presentation, post-deadline paint, or pre-paint session termination.
-    Measures whether the reload button WebUI painted within the Finch-configured
-    deadline, exceeded the deadline and painted later, or terminated before
-    paint (window closed or renderer crashed).
+    Recorded once per browser window when InitialWebUISurfaceSync is enabled.
+    Records whether the reload button WebUI had painted by the browser window's
+    first presentation, painted after it, or never painted because the window
+    closed or the reload button renderer went away, before or after that
+    presentation.
+
+    A paint after the browser window's presentation does not mean the surface
+    sync deadline (deadline_in_frames) expired. Viz presents the browser frame
+    as soon as the toolbar surface has any frame, even one that does not show
+    the reload button yet.
   </summary>
 </histogram>
 
 <histogram
-    name="InitialWebUI.ReloadButton.SurfaceSync.TimeToPaintAfterDeadline"
+    name="InitialWebUI.ReloadButton.SurfaceSync.TimeToPaintAfterBrowserPresentation"
     units="ms" expires_after="2027-04-01">
   <owner>mych@chromium.org</owner>
   <owner>chrome-webium-product-eng@google.com</owner>
   <summary>
-    Records the elapsed time between the surface sync deadline expiration and
-    the first visually non-empty paint of the reload button WebUI. Only recorded
-    when the reload button paints after the deadline has passed.
+    Records the time from the browser window's first presentation to the first
+    paint of the reload button WebUI, when InitialWebUISurfaceSync is enabled
+    and the reload button paints after the browser window is presented. Recorded
+    once per window, together with the &quot;Painted After Browser
+    Presentation&quot; bucket of InitialWebUI.ReloadButton.SurfaceSync.Result.
   </summary>
 </histogram>
 
 <histogram
     name="InitialWebUI.Startup{Scenario}.BrowserWindow.ClosedBeforeFirstPaint{StartupTemperature}"
-    units="ms" expires_after="2027-03-07">
+    units="ms" expires_after="2027-05-09">
   <owner>annasato@chromium.org</owner>
   <owner>chrome-webium-product-eng@google.com</owner>
   <summary>
@@ -1490,6 +1513,25 @@ features through Chrome Labs. -->
   </summary>
 </histogram>
 
+<histogram
+    name="WebUI.TopChrome.Graphics.Smoothness.PercentDroppedFrames3.AllSequences"
+    units="%" expires_after="2027-05-09">
+  <owner>mych@chromium.org</owner>
+  <owner>chrome-webium-product-eng@google.com</owner>
+  <improvement direction="LOWER_IS_BETTER"/>
+  <summary>
+    Graphics.Smoothness.PercentDroppedFrames3.AllSequences samples recorded by
+    top-chrome WebUI renderer processes (for example
+    chrome://webui-toolbar.top-chrome). Not recorded directly: when the
+    WebiumMetricsMapping feature is enabled, SubprocessMetricsProvider renames
+    those samples to this histogram as it merges histograms from top-chrome
+    WebUI renderers, per the Finch-provided MetricsNameMappingConfiguration.
+    Those samples then no longer count toward
+    Graphics.Smoothness.PercentDroppedFrames3.AllSequences, which separates jank
+    in top-chrome WebUI from jank in web content.
+  </summary>
+</histogram>
+
 <histogram name="WebUI.TopChrome.Preload.Reason" enum="WebUIPreloadReason"
     expires_after="2027-04-11">
   <owner>kerenzhu@chromium.org</owner>
@@ -1514,7 +1556,7 @@ features through Chrome Labs. -->
 </histogram>
 
 <histogram name="WebUI.TopChrome.RequestToFCP{WebUIName}" units="ms"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>kerenzhu@chromium.org</owner>
   <owner>chrome-webui-for-features@google.com</owner>
   <improvement direction="LOWER_IS_BETTER"/>
@@ -1528,7 +1570,7 @@ features through Chrome Labs. -->
 </histogram>
 
 <histogram name="WebUI.TopChrome.RequestToLCP{WebUIName}" units="ms"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>kerenzhu@chromium.org</owner>
   <owner>chrome-webui-for-features@google.com</owner>
   <improvement direction="LOWER_IS_BETTER"/>

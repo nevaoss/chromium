@@ -510,9 +510,13 @@ DenseSet<FieldFillingSkipReason> FormFiller::GetFillingSkipReasonsForField(
                                ac_unrecognized_behavior),
       FieldFillingSkipReason::kUnrecognizedAutocompleteAttribute);
 
-  // Don't fill unfocusable fields, with the exception of <select> fields, for
-  // the sake of filling the synthetic fields.
-  add_if(!field.is_focusable() && !field.IsSelectElement(),
+  // Don't fill unfocusable fields, with the exception of native <select>
+  // elements. Custom JS dropdowns often hide a backing native <select> element
+  // and keep its selected option in sync with the visible DOM elements.
+  // `kSyntheticSelectOne` elements are not exempted because their
+  // `is_focusable()` property reflects whether they are active.
+  add_if(!field.is_focusable() &&
+             field.form_control_type() != FormControlType::kSelectOne,
          FieldFillingSkipReason::kInvisibleField);
 
   // Do not fill fields that have been edited by the user, except if the field
@@ -1225,13 +1229,15 @@ FormFiller::GetFieldFillingData(
       absl::Overload{
           [&](const AutofillProfile* profile) {
             return GetFillingValueAndTypeForProfile(
-                CHECK_DEREF(profile), manager_->client().GetAppLocale(),
+                CHECK_DEREF(profile),
+                std::string(manager_->client().GetAppLocale().tag_string()),
                 field.Type().GetAddressType(), field,
                 manager_->client().GetAddressNormalizer(), failure_to_fill);
           },
           [&](const CreditCard* credit_card) {
             return GetFillingValueAndTypeForCreditCard(
-                CHECK_DEREF(credit_card), manager_->client().GetAppLocale(),
+                CHECK_DEREF(credit_card),
+                std::string(manager_->client().GetAppLocale().tag_string()),
                 action_persistence, field,
                 manager_->client().IsCvcSavingSupported(), failure_to_fill);
           },
@@ -1243,7 +1249,7 @@ FormFiller::GetFieldFillingData(
                 entity_and_fields_and_types.second;
             return GetFillingValueAndTypeForEntity(
                 entity, fields, field, action_persistence,
-                manager_->client().GetAppLocale(),
+                std::string(manager_->client().GetAppLocale().tag_string()),
                 manager_->client().GetAddressNormalizer());
           },
           [&](const VerifiedProfile* profile) {

@@ -6,6 +6,7 @@
 
 #include <memory>
 
+#include "build/build_config.h"
 #include "chrome/test/base/testing_profile.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/test/browser_task_environment.h"
@@ -55,6 +56,19 @@ class HeadlessWebContentsManagerTest : public testing::Test {
   std::unique_ptr<HeadlessWebContentsManager> manager_;
 };
 
+// Android sizes a headless page through its view tree, not
+// `WebContents::Resize()`, so this only holds on desktop.
+#if !BUILDFLAG(IS_ANDROID)
+TEST_F(HeadlessWebContentsManagerTest, CreateSizesToViewport) {
+  content::WebContents* contents = manager_->Create();
+
+  EXPECT_EQ(contents->GetContainerBounds().size(),
+            HeadlessWebContentsManager::kViewportSize);
+
+  ExpectNotifiedWhileValid(contents);
+}
+#endif  // !BUILDFLAG(IS_ANDROID)
+
 TEST_F(HeadlessWebContentsManagerTest, DestroyNotifiesThenDestroys) {
   content::WebContents* contents = manager_->Create();
   content::WebContentsDestroyedWatcher watcher(contents);
@@ -80,6 +94,28 @@ TEST_F(HeadlessWebContentsManagerTest, PageInitiatedCloseKeepsContents) {
   // Destroy it explicitly before teardown.
   ExpectNotifiedWhileValid(contents);
   manager_->Destroy(contents);
+  EXPECT_TRUE(watcher.IsDestroyed());
+}
+
+// TakeContents() hands the page over intact: no notification, no destruction,
+// and the manager no longer owns or delegates for it.
+TEST_F(HeadlessWebContentsManagerTest,
+       TakeContentsTransfersOwnershipWithoutDestroying) {
+  content::WebContents* contents = manager_->Create();
+  content::WebContentsDestroyedWatcher watcher(contents);
+  EXPECT_CALL(observer_, OnHeadlessContentsWillBeDestroyed).Times(0);
+
+  std::unique_ptr<content::WebContents> owned =
+      manager_->TakeContents(contents);
+
+  EXPECT_EQ(owned.get(), contents);
+  EXPECT_EQ(owned->GetDelegate(), nullptr);
+  // Destroying the manager leaves the released page alone.
+  manager_.reset();
+  EXPECT_FALSE(watcher.IsDestroyed());
+  testing::Mock::VerifyAndClearExpectations(&observer_);
+
+  owned.reset();
   EXPECT_TRUE(watcher.IsDestroyed());
 }
 

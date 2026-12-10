@@ -10,6 +10,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 
+import androidx.activity.ComponentDialog;
 import androidx.activity.OnBackPressedCallback;
 
 import org.chromium.base.Callback;
@@ -17,6 +18,9 @@ import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
 import org.chromium.ui.UiUtils;
 import org.chromium.ui.modaldialog.DialogDismissalCause;
+import org.chromium.ui.modaldialog.ModalDialogManager;
+import org.chromium.ui.modaldialog.ModalDialogManager.ModalDialogManagerObserver;
+import org.chromium.ui.modaldialog.ModalDialogManager.ModalDialogType;
 import org.chromium.ui.modaldialog.ModalDialogProperties;
 import org.chromium.ui.modaldialog.ModalDialogProperties.ButtonStyles;
 import org.chromium.ui.modaldialog.ModalDialogProperties.ButtonType;
@@ -36,17 +40,33 @@ import org.chromium.ui.modelutil.PropertyModelChangeProcessor;
  * button and custom-view consistency assertions without {@code CHANGE_CUSTOM_VIEW_OR_BUTTONS}. Live
  * 1:1 keys are bound via {@link PropertyModelChangeProcessor} and {@link
  * AdaptiveUiDialogViewBinder}.
+ *
+ * <p>Also drives the {@link ModalDialogManager}: {@link #show()} queues the dialog, an in-dialog
+ * action or {@link #hide} dismisses it, and the owner hears when it is shown and when it is gone.
  */
 @NullMarked
-final class AdaptiveUiDialogCoordinator implements ModalDialogProperties.Controller {
+final class AdaptiveUiDialogCoordinator
+        implements AdaptiveUiControllerImpl.Presenter,
+                ModalDialogProperties.Controller,
+                ModalDialogManagerObserver {
     private final PropertyModel mModel;
-    private final Callback<Integer> mDismissRequestHandler;
-    private final Callback<Integer> mOnDialogDismissed;
+    private final ModalDialogManager mModalDialogManager;
+    private final Runnable mOnShown;
+    private final Callback<Integer> mOnDismissed;
     private final PropertyModel mDialogModel;
     private final PropertyModelChangeProcessor<PropertyModel, PropertyModel, PropertyKey>
             mChangeProcessor;
-    private boolean mDismissRequested;
+    private final @AdaptiveUiScope int mScope;
     private boolean mDestroyed;
+    private @Nullable @DismissReason Integer mRequestedDismissReason;
+
+    /** Whether this is the last dialog the manager created and its onDialogShown is pending. */
+    private boolean mWaitingForOnShown;
+
+    /** Whether this is the last dialog the manager created. */
+    private boolean mCreatedLast;
+
+    private boolean mShown;
 
     /**
      * @param context The {@link Context} used to inflate the dialog body layout that wraps a custom
@@ -54,20 +74,26 @@ final class AdaptiveUiDialogCoordinator implements ModalDialogProperties.Control
      * @param model The feature's model, built with {@link AdaptiveUiProperties#ALL_KEYS}.
      * @param scope The {@link AdaptiveUiScope} of the entry. The model's back press handler is only
      *     forwarded to the dialog for {@link AdaptiveUiScope#WINDOW}.
-     * @param dismissRequestHandler Receives the {@link DismissReason} when an interaction inside
-     *     the dialog (primary button, secondary button, or close button) should close the entry.
-     * @param onDialogDismissed Receives the {@link DialogDismissalCause} once the dialog has been
-     *     dismissed for any reason, unless {@link #destroy()} was called first.
+     * @param modalDialogManager The window's {@link ModalDialogManager} that shows the dialog.
+     * @param onShown Runs once, right after the {@link ModalDialogManager} shows the dialog. Not
+     *     run again if the dialog is suspended and later shown again.
+     * @param onDismissed Receives the {@link DismissReason} exactly once, when the dialog is
+     *     dismissed. Prefers any latched reason from {@link #requestDismiss} or {@link #hide},
+     *     otherwise translates the {@link DialogDismissalCause} via {@link
+     *     #fromDialogDismissalCause}.
      */
     AdaptiveUiDialogCoordinator(
             Context context,
             PropertyModel model,
             @AdaptiveUiScope int scope,
-            Callback<Integer> dismissRequestHandler,
-            Callback<Integer> onDialogDismissed) {
+            ModalDialogManager modalDialogManager,
+            Runnable onShown,
+            Callback<Integer> onDismissed) {
         mModel = model;
-        mDismissRequestHandler = dismissRequestHandler;
-        mOnDialogDismissed = onDialogDismissed;
+        mModalDialogManager = modalDialogManager;
+        mOnShown = onShown;
+        mOnDismissed = onDismissed;
+        mScope = scope;
         mDialogModel = createDialogModel(context, model, scope);
         mChangeProcessor =
                 PropertyModelChangeProcessor.create(
@@ -82,6 +108,72 @@ final class AdaptiveUiDialogCoordinator implements ModalDialogProperties.Control
         return mDialogModel;
     }
 
+    /** Hands the dialog to the {@link ModalDialogManager}, which may queue it. */
+    @Override
+    public void show() {
+        if (mDestroyed) return;
+        mModalDialogManager.addObserver(this);
+        mModalDialogManager.showDialog(mDialogModel, getDialogType(mScope));
+    }
+
+    /**
+     * Dismisses the dialog if it is showing or queued; {@code onDismissed} reports {@code reason}
+     * before this returns.
+     *
+     * @param reason Why the entry is closed.
+     * @param animate Ignored: {@link ModalDialogManager} can't skip its exit animation.
+     */
+    @Override
+    public void hide(@DismissReason int reason, boolean animate) {
+        if (mDestroyed) return;
+        setDismissReason(reason);
+        // Synchronous for both showing and queued dialogs; onDismiss() reports the reason.
+        mModalDialogManager.dismissDialog(mDialogModel, toDialogDismissalCause(reason));
+    }
+
+    @Override
+    public boolean isCurrent() {
+        // The manager doesn't report putting a dialog back in its queue, but it presents one
+        // dialog at a time and creates each dialog it presents, so the current dialog is the one it
+        // created last. This stays true if the manager suspends this dialog's type and shows
+        // nothing else; closing it then can't make the manager show another dialog.
+        return mCreatedLast;
+    }
+
+    /** Maps {@link AdaptiveUiScope#WINDOW} to app-modal and transient entries to tab-modal. */
+    static @ModalDialogType int getDialogType(@AdaptiveUiScope int scope) {
+        return scope == AdaptiveUiScope.WINDOW ? ModalDialogType.APP : ModalDialogType.TAB;
+    }
+
+    // ModalDialogManagerObserver implementation.
+
+    @Override
+    public void onDialogCreated(PropertyModel model, @Nullable ComponentDialog dialog) {
+        mCreatedLast = model == mDialogModel;
+        mWaitingForOnShown = mCreatedLast;
+    }
+
+    @Override
+    public void onDialogShown(View dialogView) {
+        if (!mWaitingForOnShown) return;
+        mWaitingForOnShown = false;
+        // A dialog suspended and shown again is still the same presentation.
+        if (mShown) return;
+        mShown = true;
+        mOnShown.run();
+    }
+
+    /**
+     * Latches the {@link DismissReason} to report when the dialog is subsequently dismissed. First
+     * call wins: ignored if a reason was already latched (by an earlier call or an in-dialog
+     * action) or after {@link #destroy()}.
+     */
+    void setDismissReason(@DismissReason int reason) {
+        if (!mDestroyed && mRequestedDismissReason == null) {
+            mRequestedDismissReason = reason;
+        }
+    }
+
     /**
      * Detaches the {@link PropertyModelChangeProcessor} and releases {@link
      * AdaptiveUiProperties#CUSTOM_VIEW} from any wrapper view so it can be reused in a subsequent
@@ -90,6 +182,7 @@ final class AdaptiveUiDialogCoordinator implements ModalDialogProperties.Control
     void destroy() {
         if (mDestroyed) return;
         mDestroyed = true;
+        mModalDialogManager.removeObserver(this);
         mChangeProcessor.destroy();
         View customView = mModel.get(AdaptiveUiProperties.CUSTOM_VIEW);
         if (customView != null) {
@@ -115,8 +208,13 @@ final class AdaptiveUiDialogCoordinator implements ModalDialogProperties.Control
     @Override
     public void onDismiss(PropertyModel model, @DialogDismissalCause int dismissalCause) {
         if (mDestroyed) return;
+        @DismissReason
+        int reason =
+                mRequestedDismissReason != null
+                        ? mRequestedDismissReason
+                        : fromDialogDismissalCause(dismissalCause);
         destroy();
-        mOnDialogDismissed.onResult(dismissalCause);
+        mOnDismissed.onResult(reason);
     }
 
     private PropertyModel createDialogModel(
@@ -192,7 +290,7 @@ final class AdaptiveUiDialogCoordinator implements ModalDialogProperties.Control
     }
 
     private void onBackPressed() {
-        if (mDestroyed || mDismissRequested) return;
+        if (isDismissing()) return;
         OnBackPressedCallback handler = mModel.get(AdaptiveUiProperties.BACK_PRESS_HANDLER);
         if (handler != null && handler.isEnabled()) {
             handler.handleOnBackPressed();
@@ -205,7 +303,7 @@ final class AdaptiveUiDialogCoordinator implements ModalDialogProperties.Control
             ReadableObjectPropertyKey<@Nullable Runnable> callbackKey,
             ReadableBooleanPropertyKey keepsOpenKey,
             @DismissReason int reason) {
-        if (mDestroyed || mDismissRequested) return;
+        if (isDismissing()) return;
         Runnable callback = mModel.get(callbackKey);
         if (callback != null) callback.run();
         if (mModel.get(keepsOpenKey)) return;
@@ -216,9 +314,77 @@ final class AdaptiveUiDialogCoordinator implements ModalDialogProperties.Control
         requestDismiss(DismissReason.CLOSE_BUTTON);
     }
 
-    private void requestDismiss(@DismissReason int reason) {
-        if (mDestroyed || mDismissRequested) return;
-        mDismissRequested = true;
-        mDismissRequestHandler.onResult(reason);
+    /** Whether the dialog is destroyed or a dismissal was already requested. */
+    private boolean isDismissing() {
+        return mDestroyed || mRequestedDismissReason != null;
     }
+
+    private void requestDismiss(@DismissReason int reason) {
+        if (isDismissing()) return;
+        mRequestedDismissReason = reason;
+        hide(reason, /* animate= */ true);
+    }
+
+    // LINT.IfChange(DialogDismissReasonMapping)
+    @DialogDismissalCause
+    int toDialogDismissalCause(@DismissReason int reason) {
+        switch (reason) {
+            case DismissReason.BACK_PRESS:
+                return mScope == AdaptiveUiScope.WINDOW
+                        ? DialogDismissalCause.NAVIGATE_BACK_OR_TOUCH_OUTSIDE
+                        : DialogDismissalCause.NAVIGATE_BACK;
+            case DismissReason.TOUCH_OUTSIDE:
+            case DismissReason.SWIPE_DOWN:
+                return mScope == AdaptiveUiScope.WINDOW
+                        ? DialogDismissalCause.NAVIGATE_BACK_OR_TOUCH_OUTSIDE
+                        : DialogDismissalCause.TOUCH_OUTSIDE;
+            case DismissReason.CLOSE_BUTTON:
+            case DismissReason.SECONDARY_ACTION:
+                return DialogDismissalCause.NEGATIVE_BUTTON_CLICKED;
+            case DismissReason.PRIMARY_ACTION:
+                return DialogDismissalCause.POSITIVE_BUTTON_CLICKED;
+            case DismissReason.NAVIGATION:
+                return DialogDismissalCause.NAVIGATE;
+            case DismissReason.TAB_SWITCHED:
+                return DialogDismissalCause.TAB_SWITCHED;
+            case DismissReason.TAB_CLOSED:
+                return DialogDismissalCause.TAB_DESTROYED;
+            default:
+                return DialogDismissalCause.UNKNOWN;
+        }
+    }
+
+    private static @DismissReason int fromDialogDismissalCause(
+            @DialogDismissalCause int dismissalCause) {
+        switch (dismissalCause) {
+            case DialogDismissalCause.NAVIGATE_BACK:
+                return DismissReason.BACK_PRESS;
+            case DialogDismissalCause.TOUCH_OUTSIDE:
+            case DialogDismissalCause.NAVIGATE_BACK_OR_TOUCH_OUTSIDE:
+                return DismissReason.TOUCH_OUTSIDE;
+            case DialogDismissalCause.POSITIVE_BUTTON_CLICKED:
+            case DialogDismissalCause.ACTION_ON_CONTENT:
+            case DialogDismissalCause.ACTION_ON_DIALOG_COMPLETED:
+                return DismissReason.PRIMARY_ACTION;
+            case DialogDismissalCause.NEGATIVE_BUTTON_CLICKED:
+            case DialogDismissalCause.ACTION_ON_DIALOG_NOT_POSSIBLE:
+                return DismissReason.SECONDARY_ACTION;
+            case DialogDismissalCause.NAVIGATE:
+                return DismissReason.NAVIGATION;
+            case DialogDismissalCause.TAB_SWITCHED:
+                return DismissReason.TAB_SWITCHED;
+            case DialogDismissalCause.TAB_DESTROYED:
+            case DialogDismissalCause.ACTIVITY_DESTROYED:
+            case DialogDismissalCause.NOT_ATTACHED_TO_WINDOW:
+            case DialogDismissalCause.WEB_CONTENTS_DESTROYED:
+                return DismissReason.TAB_CLOSED;
+            case DialogDismissalCause.UNKNOWN:
+            case DialogDismissalCause.DISMISSED_BY_NATIVE:
+            case DialogDismissalCause.DIALOG_INTERACTION_DEFERRED:
+            case DialogDismissalCause.CLIENT_TIMEOUT:
+            default:
+                return DismissReason.NAVIGATION;
+        }
+    }
+    // LINT.ThenChange(//components/browser_ui/adaptive_ui/android/java/src/org/chromium/components/browser_ui/adaptive_ui/DismissReason.java:DismissReason)
 }

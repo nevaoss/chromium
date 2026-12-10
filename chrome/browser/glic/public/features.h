@@ -12,19 +12,6 @@
 #include "base/metrics/field_trial_params.h"
 #include "build/build_config.h"
 
-// Macros to define the default state of features explicitly across platforms.
-#if BUILDFLAG(IS_ANDROID)
-#define FEATURE_ENABLED_BY_DEFAULT_NON_ANDROID base::FEATURE_DISABLED_BY_DEFAULT
-#define FEATURE_ENABLED_BY_DEFAULT_ANDROID_ONLY base::FEATURE_ENABLED_BY_DEFAULT
-#else
-#define FEATURE_ENABLED_BY_DEFAULT_NON_ANDROID base::FEATURE_ENABLED_BY_DEFAULT
-#define FEATURE_ENABLED_BY_DEFAULT_ANDROID_ONLY \
-  base::FEATURE_DISABLED_BY_DEFAULT
-#endif
-
-#define FEATURE_ENABLED_BY_DEFAULT_ALL_PLATFORMS \
-  base::FEATURE_ENABLED_BY_DEFAULT
-
 namespace features {
 
 BASE_DECLARE_FEATURE(kGlicAndroidSidePanel);
@@ -59,6 +46,7 @@ BASE_DECLARE_FEATURE(kGlicSelectionSmallChip);
 extern const base::FeatureParam<bool> kGlicSelectionSmallChipOnTop;
 
 BASE_DECLARE_FEATURE(kGlicSuggestionContextMenu);
+BASE_DECLARE_FEATURE(kGlicSmartSelectionToolbarButton);
 
 BASE_DECLARE_FEATURE(kGlicCreateTabAdjacent);
 
@@ -203,6 +191,7 @@ BASE_DECLARE_FEATURE(kGeicSsr);
 BASE_DECLARE_FEATURE(kGeicProviderChangePrompt);
 
 BASE_DECLARE_FEATURE(kGlicHotkeyLocalScope);
+BASE_DECLARE_FEATURE(kGlicKeyboardPrint);
 
 BASE_DECLARE_FEATURE(kGlicPasteEligibilityCheck);
 BASE_DECLARE_FEATURE(kGlicWebPasteEligibilityCheck);
@@ -231,6 +220,11 @@ BASE_DECLARE_FEATURE(kGlicAndroidTablet);
 // Enables voice input for Gemini in Chrome, including the microphone permission
 // toggle in Glic settings.
 BASE_DECLARE_FEATURE(kGlicVoice);
+
+// When enabled, Auto Browse settings show a variant of the second "things to
+// consider" disclosure to users in the countries listed by its
+// `enabled_countries` param (defaults to "gb,au,nz").
+BASE_DECLARE_FEATURE(kGlicWebActuationDisclosureCountryVariant);
 
 // When enabled, the Android experimental opt-in dialog uses a taller 380x710dp
 // max size, so its content fits without scrolling, instead of the default
@@ -289,6 +283,21 @@ extern const base::FeatureParam<base::TimeDelta>
 // Highlights the Ask Gemini button when users who started from a secondary
 // entry point close the Glic panel.
 BASE_DECLARE_FEATURE(kGlicAskGeminiWayfinding);
+
+// Keeps a GlicInstance alive across side-panel embedder unbinds and blank
+// instance cleanup while an experimental triggering actuation session is
+// active, unless the last bound/pinned tab itself was closed (b/581951225).
+BASE_DECLARE_FEATURE(kGlicExperimentalTriggeringKeepInstanceOnUnbind);
+
+BASE_DECLARE_FEATURE(kGlicConversationSharing);
+extern const base::FeatureParam<std::string>
+    kGlicConversationSharingCaptureUrls;
+
+#if BUILDFLAG(IS_ANDROID)
+BASE_DECLARE_FEATURE(kGlicExperimentalTriggeringBackgroundOptInNotification);
+extern const base::FeatureParam<base::TimeDelta>
+    kGlicExperimentalTriggeringBackgroundOptInTimeout;
+#endif  // BUILDFLAG(IS_ANDROID)
 }  // namespace features
 
 #endif  // CHROME_BROWSER_GLIC_PUBLIC_FEATURES_H_

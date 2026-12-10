@@ -1,16 +1,16 @@
 {
     "trace_processor_shell": {
         "linux_arm64": {
-            "hash": "dc7e978ef9ee91d176bf0d85ba36c4fa647e2822",
-            "full_remote_path": "perfetto-luci-artifacts/904c607d152006168988b680f5ec6b45fe6a0f3e/linux-arm64/trace_processor_shell"
+            "hash": "dfd3ff4159f088f95585c50056fa604569ef9aad",
+            "full_remote_path": "perfetto-luci-artifacts/3c53ccda1eb2aa97c036554bd4d5a0fcbb7c2040/linux-arm64/trace_processor_shell"
         },
         "win": {
-            "hash": "6a0457e07b4f460d143dd4063a4202f9ccc8f04b",
-            "full_remote_path": "chromium-telemetry/perfetto_binaries/trace_processor_shell/win/b6533c5df1422eae58d2d3212510d47483d2631c/trace_processor_shell.exe"
+            "hash": "9c530ba01c93795a2c78b5971b11473e20bd4958",
+            "full_remote_path": "chromium-telemetry/perfetto_binaries/trace_processor_shell/win/3c53ccda1eb2aa97c036554bd4d5a0fcbb7c2040/trace_processor_shell.exe"
         },
         "linux_arm": {
-            "hash": "ec1a0a774c8e794c4b008e9fe8167325e03e4855",
-            "full_remote_path": "perfetto-luci-artifacts/904c607d152006168988b680f5ec6b45fe6a0f3e/linux-arm/trace_processor_shell"
+            "hash": "a645a2ec35213546b183d20a0eb0150fb5ab9c50",
+            "full_remote_path": "perfetto-luci-artifacts/3c53ccda1eb2aa97c036554bd4d5a0fcbb7c2040/linux-arm/trace_processor_shell"
         },
         "mac": {
             "hash": "5df665c3834be9a2cc3f45fd1cc4f64814b64d36",
@@ -21,8 +21,8 @@
             "full_remote_path": "perfetto-luci-artifacts/d64dfb7175a5e91d2d6308d4aefaf671da641cf3/mac-arm64/trace_processor_shell"
         },
         "linux": {
-            "hash": "2a8f2ab52b959c9cab286a8e6e505d6e0cda4b38",
-            "full_remote_path": "chromium-telemetry/perfetto_binaries/trace_processor_shell/linux/b6533c5df1422eae58d2d3212510d47483d2631c/trace_processor_shell"
+            "hash": "277efdfe15cb662f9dd8a4b705d034d659f0ff83",
+            "full_remote_path": "chromium-telemetry/perfetto_binaries/trace_processor_shell/linux/127f0fd760a1304d51e445411f9efd6e9b9e5ed2/trace_processor_shell"
         }
     },
     "power_profile.sql": {

@@ -433,7 +433,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Mobile.Messages.Banner.Event.{MobileInfobarType}"
-    enum="MobileMessagesBannerEvent" expires_after="2027-03-07">
+    enum="MobileMessagesBannerEvent" expires_after="2027-05-09">
   <owner>thegreenfrog@chromium.org</owner>
   <owner>bling-team@google.com</owner>
   <summary>Records infobar banner events. {MobileInfobarType}</summary>
@@ -619,7 +619,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Mobile.ShareThisPage.Shown" enum="ShareThisPageLocation"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>ameurhosni@google.com</owner>
   <owner>bling-team@google.com</owner>
   <summary>
@@ -630,7 +630,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Mobile.ShareThisPage.Used" enum="ShareThisPageLocation"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>ameurhosni@google.com</owner>
   <owner>bling-team@google.com</owner>
   <summary>
@@ -970,7 +970,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Mobile.SystemNotification.Permission.StartupState"
-    enum="NotificationPermissionState" expires_after="2027-03-07">
+    enum="NotificationPermissionState" expires_after="2027-05-09">
   <owner>salg@google.com</owner>
   <owner>shaktisahu@chromium.org</owner>
   <summary>
@@ -1052,30 +1052,6 @@ chromium-metrics-reviews@google.com.
   <summary>
     Records whether the user accepted or dismissed the dialog to select a
     download location.
-  </summary>
-</histogram>
-
-<histogram name="MobileDownload.Location.Dialog.Suggestion.Events"
-    enum="DownloadLocationSuggestionEvent" expires_after="2023-02-16">
-  <owner>qinmin@chromium.org</owner>
-  <owner>clank-downloads@google.com</owner>
-  <summary>Records the download location suggestion event.</summary>
-</histogram>
-
-<histogram name="MobileDownload.Location.Dialog.SuggestionSelected"
-    enum="BooleanSelected" expires_after="2023-02-16">
-  <owner>qinmin@chromium.org</owner>
-  <owner>clank-downloads@google.com</owner>
-  <summary>Records the download location suggestion choice.</summary>
-</histogram>
-
-<histogram name="MobileDownload.Location.Dialog.Type"
-    enum="DownloadLocationDialogType" expires_after="2023-02-16">
-  <owner>qinmin@chromium.org</owner>
-  <owner>clank-downloads@google.com</owner>
-  <summary>
-    Records the download location dialog type when the dialog is shown to the
-    user.
   </summary>
 </histogram>
 

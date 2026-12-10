@@ -59,6 +59,7 @@ export interface HistoryListElement {
 
 declare global {
   interface HTMLElementEventMap {
+    'domain-filter-selected': CustomEvent<{domain: string}>;
     'history-checkbox-select': HistoryCheckboxSelectEvent;
     'open-menu': OpenMenuEvent;
     'remove-bookmark-stars': CustomEvent<string>;
@@ -93,8 +94,6 @@ export class HistoryListElement extends HistoryListElementBase {
        */
       selectedItems: {type: Object},
 
-      canDeleteHistory_: {type: Boolean},
-
       // An array of history entries in reverse chronological order.
       historyData_: {type: Array},
 
@@ -128,8 +127,6 @@ export class HistoryListElement extends HistoryListElementBase {
 
   protected accessor historyData_: HistoryEntry[] = [];
   private callbackRouter_: PageCallbackRouter;
-  protected accessor canDeleteHistory_: boolean =
-      loadTimeData.getBoolean('allowDeletingHistory');
   protected accessor actionMenuModel_: ActionMenuModel|null = null;
   private lastOffsetHeight_: number = 0;
   private resizeObserver_: ResizeObserver = new ResizeObserver(() => {
@@ -166,6 +163,10 @@ export class HistoryListElement extends HistoryListElementBase {
   };
   accessor scrollTarget: HTMLElement = document.documentElement;
   accessor scrollOffset: number = 0;
+
+  protected readonly canDeleteHistory_: boolean =
+      loadTimeData.getBoolean('allowDeletingHistory');
+
   private onHistoryDeletedListenerId_: number|null = null;
   private collapsedDays_: Set<string> = new Set();
 
@@ -552,6 +553,11 @@ export class HistoryListElement extends HistoryListElementBase {
 
 
     assert(this.$.sharedMenu.getIfExists());
+    if (this.isFilterByDomainEnabled_()) {
+      this.fire(
+          'domain-filter-selected',
+          {domain: this.actionMenuModel_!.item.domain});
+    }
     this.fire(
         'change-query', {search: 'host:' + this.actionMenuModel_!.item.domain});
     this.actionMenuModel_ = null;
@@ -566,6 +572,10 @@ export class HistoryListElement extends HistoryListElementBase {
         this.actionMenuModel_!.item.url);
     this.fire('remove-bookmark-stars', this.actionMenuModel_!.item.url);
     this.closeMenu_();
+  }
+
+  private isFilterByDomainEnabled_(): boolean {
+    return loadTimeData.getBoolean('isBrowsingHistoryFilterByDomainEnabled');
   }
 
   private isCriticalActionsEnabled_(): boolean {

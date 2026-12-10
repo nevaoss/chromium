@@ -4,6 +4,8 @@
 
 #include "chrome/browser/ttc/app/conversation_impl.h"
 
+#include <optional>
+#include <string>
 #include <utility>
 
 #include "base/check.h"
@@ -75,10 +77,6 @@ void ConversationImpl::SetMicMuted(bool muted) {
   }
 }
 
-bool ConversationImpl::IsMicMuted() const {
-  return !audio_controller_->is_capturing();
-}
-
 SessionJournal& ConversationImpl::GetJournal() {
   return session_controller_->GetJournal();
 }
@@ -93,11 +91,20 @@ void ConversationImpl::OnCapturedAudio(base::span<const int16_t> pcm_data,
   session_controller_->UserAudioLevelUpdate(energy);
 }
 
+void ConversationImpl::OnCaptureStarted() {
+  session_controller_->OnMicCaptureChanged(/*capturing=*/true);
+}
+
 void ConversationImpl::OnCaptureStopped() {
   audio_logger_.OnCaptureStopped();
 
   // No more audio levels arrive, so settle the UI at silence.
   session_controller_->UserAudioLevelUpdate(0.0f);
+  session_controller_->OnMicCaptureChanged(/*capturing=*/false);
+}
+
+void ConversationImpl::OnCaptureMuted(bool muted, bool at_stream_start) {
+  session_controller_->OnSystemMicMuteChanged(muted, at_stream_start);
 }
 
 void ConversationImpl::OnModelAudioEnvelopeReady(
@@ -118,8 +125,16 @@ void ConversationImpl::OnBackendInitialized() {
       SessionLifecycle::kFinished) {
     return;
   }
+  std::optional<std::string> session_id = backend_->GetSessionId();
+  if (!session_id.has_value()) {
+    session_controller_->GetJournal().Log("TtcBackendMissingSessionId", {});
+    session_controller_->OnError(ErrorCode::kInternalBackendError);
+    backend_->Close();
+    return;
+  }
+  CHECK(!session_id->empty());
+  session_controller_->SetSessionId(*session_id);
   backend_->SendToolSetUpdate(session_controller_->GetToolDefinitions());
-  // Capture starts first, so that the session goes live unmuted.
   audio_controller_->StartCapture(/*device_id=*/"");
   session_controller_->SetSessionLifecycle(SessionLifecycle::kLive);
 }

@@ -312,7 +312,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Download.DangerousDialog.Events"
-    enum="DangerousDownloadDialogEvent" expires_after="2027-03-07">
+    enum="DangerousDownloadDialogEvent" expires_after="2027-05-09">
   <owner>qinmin@chromium.org</owner>
   <summary>
     Records user interactions with the dangerous download dialog on Android.
@@ -347,7 +347,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Download.DownloadDangerPrompt.{DownloadDangerTypeString}.{Action}"
-    enum="SBClientDownloadExtensions" expires_after="2027-03-07">
+    enum="SBClientDownloadExtensions" expires_after="2027-05-09">
   <owner>vakh@chromium.org</owner>
   <owner>chrome-counter-abuse-alerts@google.com</owner>
   <summary>
@@ -529,16 +529,6 @@ chromium-metrics-reviews@google.com.
   </token>
 </histogram>
 
-<histogram name="Download.Incognito.Message" enum="IncognitoMessageEvent"
-    expires_after="2023-06-30">
-  <owner>tommasin@chromium.org</owner>
-  <owner>chrome-incognito@google.com</owner>
-  <summary>
-    Records the clicks on Incognito download message in Android, when users
-    click download or dismiss the message.
-  </summary>
-</histogram>
-
 <histogram name="Download.InputStreamReadError"
     enum="DownloadInputStreamReadErrorType" expires_after="2024-01-14">
   <owner>qinmin@chromium.org</owner>
@@ -546,17 +536,6 @@ chromium-metrics-reviews@google.com.
   <summary>
     Records errors when reading from the mojo input stream before a download
     completes.
-  </summary>
-</histogram>
-
-<histogram name="Download.InsecureBlocking.Totals"
-    enum="InsecureDownloadSecurityStatus" expires_after="2025-01-26">
-  <owner>jdeblasio@chromium.org</owner>
-  <owner>estark@chromium.org</owner>
-  <owner>cthomp@chromium.org</owner>
-  <summary>
-    Records security state of downloads to support analysis for mixed content
-    file download blocking.
   </summary>
 </histogram>
 
@@ -1173,16 +1152,6 @@ chromium-metrics-reviews@google.com.
   </token>
 </histogram>
 
-<histogram name="Download.Shelf.DragInfo" enum="Download.DragInfo"
-    expires_after="2023-11-22">
-  <owner>chlily@chromium.org</owner>
-  <owner>chrome-counter-abuse-alerts@google.com</owner>
-  <summary>
-    This tracks drag events on a complete download on the shelf, and also
-    general download completion on the shelf as a point of reference.
-  </summary>
-</histogram>
-
 <histogram name="Download.ShowedDownloadWarning" enum="DownloadItem.DangerType"
     expires_after="never">
 <!-- expires-never: Monitors warning bypass rate. -->
@@ -1266,7 +1235,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Download.Start.ContentType.{TransientType}"
-    enum="DownloadContentType" expires_after="2027-03-07">
+    enum="DownloadContentType" expires_after="2027-05-09">
   <owner>qinmin@chromium.org</owner>
   <owner>clank-downloads@google.com</owner>
   <summary>

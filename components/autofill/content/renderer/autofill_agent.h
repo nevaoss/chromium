@@ -55,7 +55,9 @@
 
 namespace autofill {
 
-class CustomFormControlAgentImpl;
+struct CustomFormControl;
+class CustomFormControlAgent;
+class CustomFormControlScriptExecutor;
 class PasswordAutofillAgent;
 class PasswordGenerationAgent;
 class SynchronousFormCache;
@@ -310,6 +312,15 @@ class AutofillAgent : public content::RenderFrameObserver,
     return &button_titles_cache_;
   }
 
+  CustomFormControlScriptExecutor* custom_form_control_script_executor();
+
+  // Extracts the `FormData` for the form with `form_id` (or the unowned form if
+  // `form_id.is_null()`) in `document`, including any custom form controls
+  // detected by `custom_form_control_script_executor()`.
+  std::optional<FormData> ExtractFormData(const blink::WebDocument& document,
+                                          FormRendererId form_id,
+                                          CallTimerState::CallSite call_site);
+
  protected:
   // blink::WebAutofillClient:
 
@@ -465,6 +476,12 @@ class AutofillAgent : public content::RenderFrameObserver,
       CallTimerState::CallSite call_site,
       base::optional_ref<const SynchronousFormCache> form_cache);
 
+  // Extracts custom form controls in the current document and returns those
+  // belonging to `form_id` (or the unowned form if `form_id.is_null()`).
+  std::vector<CustomFormControl> ExtractCustomFormControlsForForm(
+      const blink::WebDocument& document,
+      FormRendererId form_id);
+
   // Hides any currently showing Autofill popup.
   void HidePopup();
 
@@ -516,9 +533,8 @@ class AutofillAgent : public content::RenderFrameObserver,
 
   // Runs the custom form control script of the current document, which the
   // browser loads through it. Only exists if custom form control scripts are
-  // enabled (see `EnableCustomFormControlScripts()`), until the frame is
-  // destroyed (see `OnDestruct()`).
-  std::unique_ptr<CustomFormControlAgentImpl> custom_form_control_agent_;
+  // enabled (see `EnableCustomFormControlScripts()`).
+  std::unique_ptr<CustomFormControlAgent> custom_form_control_agent_;
 
   mojo::AssociatedRemote<mojom::AutofillDriver> autofill_driver_;
 

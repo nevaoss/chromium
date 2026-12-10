@@ -47,6 +47,7 @@
 #include "components/viz/common/resources/shared_image_format_utils.h"
 #include "gpu/GLES2/gl2extchromium.h"
 #include "gpu/command_buffer/client/raster_interface.h"
+#include "gpu/command_buffer/client/shared_image_pool.h"
 #include "gpu/command_buffer/common/capabilities.h"
 #include "gpu/command_buffer/common/shared_image_capabilities.h"
 #include "gpu/command_buffer/common/shared_image_usage.h"
@@ -144,6 +145,7 @@
 #include "third_party/skia/include/core/SkColorSpace.h"
 #include "third_party/skia/include/core/SkImageInfo.h"
 #include "third_party/skia/include/core/SkSurface.h"
+#include "third_party/skia/include/gpu/ganesh/GrTypes.h"
 #include "ui/gfx/geometry/skia_conversions.h"
 #include "ui/gfx/geometry/transform.h"
 #include "ui/gfx/geometry/vector2d_f.h"
@@ -205,8 +207,12 @@ BaseRenderingContext2D::~BaseRenderingContext2D() {
     // Last chance for outstanding GPU timers to record metrics.
     CheckGpuTimers(RasterInterface());
   }
+  ResetSharedImageBacking();
   if (context_provider_wrapper_) {
     context_provider_wrapper_->RemoveObserver(this);
+  }
+  if (sw_image_provider_context_provider_wrapper_) {
+    sw_image_provider_context_provider_wrapper_->RemoveObserver(this);
   }
   if (raster_context_provider_) {
     raster_context_provider_->RemoveObserver(this);
@@ -231,7 +237,9 @@ void BaseRenderingContext2D::SetResourceRecyclingEnabled(bool value) {
 }
 
 bool BaseRenderingContext2D::IsSingleBuffered() const {
-  return shared_image_provider_ && shared_image_provider_->IsSingleBuffered();
+  return shared_image_provider_ &&
+         shared_image_provider_->image_pool_->GetImageInfo().usage.Has(
+             gpu::SHARED_IMAGE_USAGE_CONCURRENT_READ_WRITE);
 }
 
 int BaseRenderingContext2D::NumInflightResourcesForTesting() const {
@@ -241,15 +249,16 @@ int BaseRenderingContext2D::NumInflightResourcesForTesting() const {
 }
 
 bool BaseRenderingContext2D::HasUnusedResourcesForTesting() const {
-  return shared_image_provider_ &&
-         shared_image_provider_->HasUnusedResourcesForTesting();
+  return shared_image_provider_ && shared_image_provider_->image_pool_ &&
+         shared_image_provider_->image_pool_->GetPoolSizeForTesting() > 0;
 }
 
 bool BaseRenderingContext2D::UnusedResourcesReclaimTimerIsRunningForTesting()
     const {
-  return shared_image_provider_ &&
-         shared_image_provider_
-             ->unused_resources_reclaim_timer_is_running_for_testing();
+  return shared_image_provider_ && shared_image_provider_->image_pool_
+             ? shared_image_provider_->image_pool_
+                   ->IsReclaimTimerRunningForTesting()
+             : false;
 }
 
 bool BaseRenderingContext2D::HasBacking() const {
@@ -258,7 +267,7 @@ bool BaseRenderingContext2D::HasBacking() const {
 
 bool BaseRenderingContext2D::IsBackingValid() const {
   if (shared_image_provider_) {
-    if (shared_image_provider_->IsSoftware()) {
+    if (shared_image_provider_->image_pool_->GetImageInfo().is_software) {
       // Software compositing (which always uses software raster).
       return shared_image_interface_provider_ &&
              shared_image_interface_provider_->SharedImageInterface();
@@ -269,7 +278,50 @@ bool BaseRenderingContext2D::IsBackingValid() const {
 }
 
 bool BaseRenderingContext2D::IsBackingAccelerated() const {
-  return shared_image_provider_ && shared_image_provider_->IsAccelerated();
+  return is_accelerated_;
+}
+
+void BaseRenderingContext2D::ResetSharedImageBacking() {
+  if (!shared_image_provider_) {
+    return;
+  }
+  shared_image_provider_.reset();
+  resource_.reset();
+  is_accelerated_ = false;
+}
+
+scoped_refptr<CanvasResourceSharedImage>
+BaseRenderingContext2D::NewOrRecycledResource() {
+  if (!shared_image_provider_) {
+    return nullptr;
+  }
+
+  auto resource = shared_image_provider_->image_pool_->GetImage();
+  if (!resource) {
+    return nullptr;
+  }
+
+  CHECK(!IsSingleBuffered() || !resource->IsInitialized());
+
+  if (!resource->IsInitialized()) {
+    if (shared_image_provider_->image_pool_->GetImageInfo().is_software) {
+      resource->InitializeSoftware(shared_image_provider_->CreateWeakPtr(),
+                                   shared_image_interface_provider_,
+                                   color_params_.GetGfxHdrMetadata());
+    } else {
+      resource->Initialize(shared_image_provider_->CreateWeakPtr(),
+                           context_provider_wrapper_,
+                           color_params_.GetGfxHdrMetadata(), is_accelerated_);
+    }
+    ++shared_image_provider_->num_inflight_resources_;
+    if (shared_image_provider_->num_inflight_resources_ >
+        shared_image_provider_->max_inflight_resources_) {
+      shared_image_provider_->max_inflight_resources_ =
+          shared_image_provider_->num_inflight_resources_;
+    }
+  }
+  DCHECK(resource->HasOneRef());
+  return resource;
 }
 
 void BaseRenderingContext2D::ResetBacking() {
@@ -281,7 +333,7 @@ void BaseRenderingContext2D::ResetBacking() {
     CheckGpuTimers(RasterInterface());
   }
   ClearGpuTimers();
-  shared_image_provider_.reset();
+  ResetSharedImageBacking();
   surface_.reset();
   canvas_image_provider_.reset();
   cached_snapshot_.reset();
@@ -292,6 +344,10 @@ void BaseRenderingContext2D::ResetBacking() {
   if (context_provider_wrapper_) {
     context_provider_wrapper_->RemoveObserver(this);
     context_provider_wrapper_.reset();
+  }
+  if (sw_image_provider_context_provider_wrapper_) {
+    sw_image_provider_context_provider_wrapper_->RemoveObserver(this);
+    sw_image_provider_context_provider_wrapper_.reset();
   }
   if (raster_context_provider_) {
     raster_context_provider_->RemoveObserver(this);
@@ -314,7 +370,7 @@ bool BaseRenderingContext2D::IsPaintable() const {
 
 bool BaseRenderingContext2D::Is2DCanvasAccelerated() const {
   if (shared_image_provider_) {
-    return IsBackingAccelerated();
+    return is_accelerated_;
   }
   if (surface_) {
     return false;
@@ -327,11 +383,9 @@ bool BaseRenderingContext2D::Is2DCanvasAccelerated() const {
 
 base::ByteSize BaseRenderingContext2D::AllocatedBufferSize() const {
   base::ByteSize result;
-  if (shared_image_provider_ && shared_image_provider_->resource_) {
-    result +=
-        shared_image_provider_->resource_->GetSharedImage()
-            ->EstimatedSizeInBytes() *
-        shared_image_provider_->num_inflight_resources_;
+  if (resource_) {
+    result += resource_->GetSharedImage()->EstimatedSizeInBytes() *
+              shared_image_provider_->num_inflight_resources_;
   }
   if (surface_) {
     result += base::ByteSize(
@@ -345,6 +399,7 @@ void BaseRenderingContext2D::CreateSharedImageProvider(
     RasterMode raster_mode,
     gpu::SharedImageUsageSet shared_image_usage_flags) {
   CHECK(!HasBacking());
+  CHECK(!sw_image_provider_context_provider_wrapper_);
   CHECK(!shared_image_usage_flags.HasAny(gpu::SHARED_IMAGE_USAGE_WEBGPU_READ |
                                          gpu::SHARED_IMAGE_USAGE_WEBGPU_WRITE));
 
@@ -443,15 +498,70 @@ void BaseRenderingContext2D::CreateSharedImageProvider(
   const SkAlphaType alpha_type = color_params_.GetAlphaType();
   context_provider_wrapper_ = context_provider_wrapper;
   context_provider_wrapper_->AddObserver(this);
-  shared_image_provider_ = std::make_unique<Canvas2DResourceProvider>(
-      size, format, alpha_type, color_params_.GetGfxColorSpace(),
-      color_params_.GetGfxHdrMetadata(), context_provider_wrapper,
-      is_accelerated, shared_image_usage_flags);
-  if (shared_image_provider_->resource()) {
+  is_accelerated_ = is_accelerated;
+
+  auto* sii =
+      context_provider_wrapper_->ContextProvider().SharedImageInterface();
+  CHECK(sii);
+
+  // These SharedImages are both read and written by the raster interface
+  // (both occur, for example, when copying canvas resources between
+  // canvases). Additionally, these SharedImages can be put into
+  // AcceleratedStaticBitmapImages (via Bitmap()) that are then copied into
+  // GL textures by WebGL (via
+  // AcceleratedStaticBitmapImage::CopyToTexture()).
+  shared_image_usage_flags =
+      shared_image_usage_flags | gpu::SHARED_IMAGE_USAGE_RASTER_READ |
+      gpu::SHARED_IMAGE_USAGE_RASTER_WRITE | gpu::SHARED_IMAGE_USAGE_GLES2_READ;
+  // Add WEBGPU_READ usage to allow importing into WebGPU without a copy.
+  if (base::FeatureList::IsEnabled(kCanvasResourceIsWebGPUCompatible)) {
+    shared_image_usage_flags |= gpu::SHARED_IMAGE_USAGE_WEBGPU_READ;
+  }
+
+  std::optional<gfx::BufferUsage> buffer_usage = std::nullopt;
+  if (!is_accelerated_) {
+    // Ideally we should add SHARED_IMAGE_USAGE_CPU_WRITE_ONLY to the shared
+    // image usage flag here since mailbox will be used for CPU writes by
+    // the client. But doing that stops us from using CompoundImagebacking
+    // as many backings do not support SHARED_IMAGE_USAGE_CPU_WRITE_ONLY.
+    // TODO(https://crbug.com/40280504): Add that usage flag back here once
+    // the issue is resolved.
+    buffer_usage = gfx::BufferUsage::SCANOUT_CPU_READ_WRITE;
+    if (base::FeatureList::IsEnabled(kAppendCpuUsages)) {
+      shared_image_usage_flags |= gpu::SHARED_IMAGE_USAGE_CPU_READ |
+                                  gpu::SHARED_IMAGE_USAGE_CPU_WRITE_ONLY;
+    }
+  }
+
+  gpu::ImageInfo image_info(size, format, shared_image_usage_flags,
+                            color_params_.GetGfxColorSpace(),
+                            kTopLeft_GrSurfaceOrigin, alpha_type, buffer_usage,
+                            /*is_software=*/false);
+
+  std::optional<base::TimeDelta> expiration_time =
+      (base::FeatureList::IsEnabled(kCanvas2DReclaimUnusedResources))
+          ? std::make_optional(kUnusedResourceExpirationTime)
+          : std::nullopt;
+  bool is_single_buffered = shared_image_usage_flags.Has(
+      gpu::SHARED_IMAGE_USAGE_CONCURRENT_READ_WRITE);
+
+  auto image_pool = gpu::SharedImagePool<CanvasResourceSharedImage>::Create(
+      image_info, sii,
+      is_accelerated_ ? "CanvasResourceRaster" : "CanvasResourceRasterGmb",
+      is_single_buffered ? 0 : kMaxRecycledCanvasResources, expiration_time);
+  shared_image_provider_ =
+      std::make_unique<Canvas2DResourceProvider>(std::move(image_pool));
+
+  resource_ = NewOrRecycledResource();
+
+  // Single buffered mode supported only for accelerated canvas.
+  CHECK(!IsSingleBuffered() || is_accelerated_);
+
+  if (resource_) {
     EnsureWriteAccess();
   }
 
-  if (is_accelerated) {
+  if (is_accelerated_) {
     MemoryManagedPaintRecorder recorder(size, nullptr);
     if (alpha_type == kOpaque_SkAlphaType) {
       recorder.getRecordingCanvas().clear(SkColors::kBlack);
@@ -462,7 +572,7 @@ void BaseRenderingContext2D::CreateSharedImageProvider(
 
     // An error might have occurred while clearing.
     if (IsGpuContextLost()) {
-      shared_image_provider_.reset();
+      ResetSharedImageBacking();
       canvas_image_provider_.reset();
       must_preserve_content_on_copy_on_write_ = true;
       current_resource_has_write_access_ = false;
@@ -473,8 +583,8 @@ void BaseRenderingContext2D::CreateSharedImageProvider(
       }
       return;
     }
-  } else if (!shared_image_provider_->resource()) {
-    shared_image_provider_.reset();
+  } else if (!resource_) {
+    ResetSharedImageBacking();
     must_preserve_content_on_copy_on_write_ = true;
     current_resource_has_write_access_ = false;
     is_cleared_ = false;
@@ -488,7 +598,7 @@ void BaseRenderingContext2D::CreateSharedImageProvider(
   if (raster_mode == RasterMode::kCPU) {
     CreateSoftwareSurface();
     if (!surface_) {
-      shared_image_provider_.reset();
+      ResetSharedImageBacking();
       must_preserve_content_on_copy_on_write_ = true;
       current_resource_has_write_access_ = false;
       is_cleared_ = false;
@@ -524,13 +634,21 @@ void BaseRenderingContext2D::CreateSharedImageProviderForSoftwareCompositor() {
   CHECK(format == viz::SharedImageFormat::N32Format() ||
         format == viz::SinglePlaneFormat::kRGBA_F16);
 
-  shared_image_provider_ = std::make_unique<Canvas2DResourceProvider>(
-      Host()->Size(), format, color_params_.GetAlphaType(),
-      color_params_.GetGfxColorSpace(), color_params_.GetGfxHdrMetadata(),
-      shared_image_interface_provider);
+  auto* sii = shared_image_interface_provider->SharedImageInterface();
+  CHECK(sii);
+  gpu::ImageInfo image_info(
+      Host()->Size(), format, gpu::SHARED_IMAGE_USAGE_CPU_WRITE_ONLY,
+      color_params_.GetGfxColorSpace(), kTopLeft_GrSurfaceOrigin,
+      color_params_.GetAlphaType(), /*buffer_usage=*/std::nullopt,
+      /*is_software=*/true);
+  auto image_pool = gpu::SharedImagePool<CanvasResourceSharedImage>::Create(
+      image_info, sii, "CanvasResourceSharedImage",
+      kMaxRecycledCanvasResources);
+  shared_image_provider_ =
+      std::make_unique<Canvas2DResourceProvider>(std::move(image_pool));
   CreateSoftwareSurface();
   if (!surface_) {
-    shared_image_provider_.reset();
+    ResetSharedImageBacking();
     must_preserve_content_on_copy_on_write_ = true;
     is_cleared_ = false;
     return;
@@ -573,7 +691,7 @@ void BaseRenderingContext2D::RecordBackingHistograms() {
   // CanvasResourceProvider for both SharedImage and bitmap backings.
   if (shared_image_provider_) {
     base::UmaHistogramBoolean("Blink.Canvas.ResourceProviderIsAccelerated",
-                              shared_image_provider_->IsAccelerated());
+                              is_accelerated_);
     base::UmaHistogramEnumeration("Blink.Canvas.ResourceProviderType",
                                   CanvasResourceProviderType::kSharedImage);
   } else {
@@ -592,8 +710,8 @@ void BaseRenderingContext2D::OnMemoryDump(
   if (shared_image_provider_) {
     std::string path = base::StringPrintf("canvas/ResourceProvider_0x%" PRIXPTR,
                                           reinterpret_cast<uintptr_t>(this));
-    if (shared_image_provider_->resource()) {
-      shared_image_provider_->resource()->OnMemoryDump(pmd, path);
+    if (resource_) {
+      resource_->OnMemoryDump(pmd, path);
     }
     std::string cached_path = path + "/cached";
     shared_image_provider_->image_pool_->OnMemoryDump(pmd, cached_path);
@@ -674,15 +792,15 @@ CanvasImageProvider* BaseRenderingContext2D::GetOrCreateCanvasImageProvider() {
     return canvas_image_provider_.get();
   }
 
-  const bool is_accelerated =
-      shared_image_provider_ && shared_image_provider_->IsAccelerated();
   const viz::SharedImageFormat format =
-      is_accelerated ? shared_image_provider_->GetSharedImageFormat()
-                     : color_params_.GetSharedImageFormat();
+      is_accelerated_
+          ? shared_image_provider_->image_pool_->GetImageInfo().format
+          : color_params_.GetSharedImageFormat();
 
   cc::ImageDecodeCache* cache_f16 = nullptr;
   cc::ImageDecodeCache* cache_rgba8 = nullptr;
-  if (is_accelerated) {
+  base::WeakPtr<WebGraphicsContext3DProviderWrapper> context_provider_wrapper;
+  if (is_accelerated_) {
     // Callsites are responsible for checking that the context is valid before
     // invoking this method.
     CHECK(context_provider_wrapper_);
@@ -698,6 +816,7 @@ CanvasImageProvider* BaseRenderingContext2D::GetOrCreateCanvasImageProvider() {
     cache_rgba8 =
         context_provider_wrapper_->ContextProvider().ImageDecodeCache(
             kN32_SkColorType);
+    context_provider_wrapper = context_provider_wrapper_;
   } else {
     if (format == viz::SinglePlaneFormat::kRGBA_F16) {
       cache_f16 = &Image::SharedCCDecodeCache(kRGBA_F16_SkColorType);
@@ -705,19 +824,24 @@ CanvasImageProvider* BaseRenderingContext2D::GetOrCreateCanvasImageProvider() {
 
     cache_rgba8 = &Image::SharedCCDecodeCache(kN32_SkColorType);
 
-    if (!context_provider_wrapper_) {
-      context_provider_wrapper_ = SharedGpuContext::ContextProviderWrapper();
-      if (context_provider_wrapper_) {
-        context_provider_wrapper_->AddObserver(this);
+    if (context_provider_wrapper_) {
+      context_provider_wrapper = context_provider_wrapper_;
+    } else {
+      CHECK(!sw_image_provider_context_provider_wrapper_);
+      sw_image_provider_context_provider_wrapper_ =
+          SharedGpuContext::ContextProviderWrapper();
+      if (sw_image_provider_context_provider_wrapper_) {
+        sw_image_provider_context_provider_wrapper_->AddObserver(this);
       }
+      context_provider_wrapper = sw_image_provider_context_provider_wrapper_;
     }
   }
 
   canvas_image_provider_ = std::make_unique<CanvasImageProvider>(
       cache_rgba8, cache_f16, color_params_.GetGfxColorSpace(), format,
-      is_accelerated ? cc::PlaybackImageProvider::RasterMode::kGpu
-                     : cc::PlaybackImageProvider::RasterMode::kSoftware,
-      context_provider_wrapper_);
+      is_accelerated_ ? cc::PlaybackImageProvider::RasterMode::kGpu
+                      : cc::PlaybackImageProvider::RasterMode::kSoftware,
+      std::move(context_provider_wrapper));
 
   return canvas_image_provider_.get();
 }
@@ -731,25 +855,24 @@ void BaseRenderingContext2D::ApplyAnimatedImageFrameIndexesForId(
 }
 
 bool BaseRenderingContext2D::ShouldReplaceTargetBuffer() {
-  CHECK(shared_image_provider_->IsAccelerated());
+  CHECK(is_accelerated_);
 
   // If the canvas is single buffered, concurrent read/writes to the resource
   // are allowed. Note that we ignore the resource lost case as well since
   // that only indicates that we did not get a sync token for read/write
   // synchronization which is not a requirement for single buffered canvas.
-  if (shared_image_provider_->IsSingleBuffered()) {
+  if (IsSingleBuffered()) {
     return false;
   }
 
   // If the resource is missing or lost, we cannot use it for writes again.
-  if (!shared_image_provider_->resource() ||
-      shared_image_provider_->resource()->IsLost()) {
+  if (!resource_ || resource_->IsLost()) {
     return true;
   }
 
   // We have the only ref to the resource which implies there are no active
   // readers.
-  if (shared_image_provider_->resource_->HasOneRef()) {
+  if (resource_->HasOneRef()) {
     return false;
   }
 
@@ -757,12 +880,12 @@ bool BaseRenderingContext2D::ShouldReplaceTargetBuffer() {
   // deferred queue in that context so that we don't need to copy.
   FlushForImageListener::Get()->NotifyFlushForImage(cached_content_id_);
 
-  return !shared_image_provider_->resource_->HasOneRef();
+  return !resource_->HasOneRef();
 }
 
 void BaseRenderingContext2D::EnsureResourceReadyForDraw() {
-  CHECK(shared_image_provider_->IsAccelerated());
-  DCHECK(shared_image_provider_->resource_);
+  CHECK(is_accelerated_);
+  DCHECK(resource_);
 
   // Since the resource will be updated, the cached snapshot is no longer
   // valid. Note that it is important to release this reference here to not
@@ -777,21 +900,15 @@ void BaseRenderingContext2D::EnsureResourceReadyForDraw() {
     DCHECK(!current_resource_has_write_access_)
         << "Write access must be released before sharing the resource";
 
-    auto old_resource = std::move(shared_image_provider_->resource_);
-    auto* old_resource_shared_image =
-        static_cast<CanvasResourceSharedImage*>(old_resource.get());
-
-    shared_image_provider_->resource_ =
-        shared_image_provider_->NewOrRecycledResource();
+    auto old_resource = std::move(resource_);
+    resource_ = NewOrRecycledResource();
     if (must_preserve_content_on_copy_on_write_) {
       auto [src_token, dst_token] = RasterInterface()->CopySharedImage(
-          old_resource_shared_image->GetSharedImage(),
-          old_resource_shared_image->acquire_sync_token(),
-          shared_image_provider_->resource()->GetSharedImage(),
-          shared_image_provider_->resource()->acquire_sync_token(),
+          old_resource->GetSharedImage(), old_resource->acquire_sync_token(),
+          resource_->GetSharedImage(), resource_->acquire_sync_token(),
           gfx::Rect(Host()->Size()), gfx::Point(0, 0));
-      old_resource_shared_image->SetReleaseSyncToken(src_token);
-      shared_image_provider_->resource_->SetReleaseSyncToken(dst_token);
+      old_resource->SetReleaseSyncToken(src_token);
+      resource_->SetReleaseSyncToken(dst_token);
     } else {
       // If we're not copying over the previous contents, we need to ensure
       // that the image is cleared on the next BeginRasterCHROMIUM.
@@ -807,14 +924,12 @@ void BaseRenderingContext2D::EnsureResourceReadyForDraw() {
 }
 
 void BaseRenderingContext2D::EnsureWriteAccess() {
-  DCHECK(shared_image_provider_->resource_);
+  DCHECK(resource_);
   // In software mode, we don't need write access to the resource during
   // drawing since it is executed on CPU memory managed by Skia.
-  DCHECK(shared_image_provider_->resource_->HasOneRef() ||
-         shared_image_provider_->IsSingleBuffered() ||
-         !shared_image_provider_->IsAccelerated())
+  DCHECK(resource_->HasOneRef() || IsSingleBuffered() || !is_accelerated_)
       << "Write access requires exclusive access to the resource";
-  DCHECK(!shared_image_provider_->resource()->is_cross_thread())
+  DCHECK(!resource_->is_cross_thread())
       << "Write access is only allowed on the owning thread";
 
   if (current_resource_has_write_access_ || IsGpuContextLost()) {
@@ -824,29 +939,25 @@ void BaseRenderingContext2D::EnsureWriteAccess() {
 }
 
 void BaseRenderingContext2D::EndWriteAccess() {
-  DCHECK(!shared_image_provider_->resource()->is_cross_thread());
+  DCHECK(!resource_->is_cross_thread());
 
   if (!current_resource_has_write_access_ || IsGpuContextLost()) {
     return;
   }
 
-  if (shared_image_provider_->IsAccelerated()) {
+  if (is_accelerated_) {
     // As a write operation has just completed on the current resource, it is
     // now necessary to preserve that resource's contents on a subsequent
     // CopyOnWrite.
     must_preserve_content_on_copy_on_write_ = true;
   } else {
-    if (!shared_image_provider_->resource() ||
-        shared_image_provider_->resource()->IsLost() ||
-        !shared_image_provider_->resource()->HasOneRef()) {
-      shared_image_provider_->resource_ =
-          shared_image_provider_->NewOrRecycledResource();
+    if (!resource_ || resource_->IsLost() || !resource_->HasOneRef()) {
+      resource_ = NewOrRecycledResource();
     }
-    if (!shared_image_provider_->resource() || !surface_) {
+    if (!resource_ || !surface_) {
       return;
     }
-    shared_image_provider_->resource()->UploadSoftwareRenderingResults(
-        surface_.get());
+    resource_->UploadSoftwareRenderingResults(surface_.get());
   }
 
   current_resource_has_write_access_ = false;
@@ -854,7 +965,7 @@ void BaseRenderingContext2D::EndWriteAccess() {
 
 void BaseRenderingContext2D::RasterRecordToSharedImage(
     cc::PaintRecord last_recording) {
-  CHECK(shared_image_provider_->IsAccelerated());
+  CHECK(is_accelerated_);
   if (!IsGpuContextLost()) {
     EnsureResourceReadyForDraw();
     EnsureWriteAccess();
@@ -868,11 +979,10 @@ void BaseRenderingContext2D::RasterRecordToSharedImage(
             WrapWeakPersistent(this));
 
     gpu::SyncToken sync_token = RasterInterface()->RasterSharedImage(
-        shared_image_provider_->resource()->GetSharedImage(),
-        shared_image_provider_->resource()->acquire_sync_token(),
+        resource_->GetSharedImage(), resource_->acquire_sync_token(),
         std::move(last_recording), image_provider, needs_clear,
         std::move(custom_callback));
-    shared_image_provider_->resource()->SetReleaseSyncToken(sync_token);
+    resource_->SetReleaseSyncToken(sync_token);
   }
 
   if (canvas_image_provider_) {
@@ -883,7 +993,8 @@ void BaseRenderingContext2D::RasterRecordToSharedImage(
 
 void BaseRenderingContext2D::RasterRecordToSoftwareSurface(
     cc::PaintRecord last_recording) {
-  if (shared_image_provider_ && !shared_image_provider_->IsSoftware()) {
+  if (shared_image_provider_ &&
+      !shared_image_provider_->image_pool_->GetImageInfo().is_software) {
     EnsureWriteAccess();
   }
   cc::SkiaPaintCanvas skia_canvas(surface_->getCanvas(),
@@ -944,7 +1055,7 @@ scoped_refptr<StaticBitmapImage> BaseRenderingContext2D::Snapshot() {
   if (!IsBackingValid()) {
     return nullptr;
   }
-  if (shared_image_provider_ && shared_image_provider_->IsAccelerated()) {
+  if (is_accelerated_) {
     if (!cached_snapshot_) {
       EndWriteAccess();
 
@@ -953,7 +1064,6 @@ scoped_refptr<StaticBitmapImage> BaseRenderingContext2D::Snapshot() {
       // Note that the code in CanvasResourceProvider::RecycleResource also uses
       // the ref-count on the resource as a proxy for a read lock to allow
       // recycling the resource once all refs have been released.
-      auto& resource = shared_image_provider_->resource_;
       auto release_callback = blink::BindOnce(
           [](scoped_refptr<CanvasResourceSharedImage>&& resource,
              const gpu::SyncToken& sync_token, bool lost_resource) {
@@ -966,16 +1076,17 @@ scoped_refptr<StaticBitmapImage> BaseRenderingContext2D::Snapshot() {
 
             CanvasResource::DropRefOnOwningThread(std::move(resource));
           },
-          resource);
+          resource_);
 
-      const auto& client_shared_image = resource->GetSharedImage();
+      const auto& client_shared_image = resource_->GetSharedImage();
 
       cached_snapshot_ =
           AcceleratedStaticBitmapImage::CreateFromCanvasSharedImage(
-              client_shared_image, resource->sync_token(),
-              client_shared_image->alpha_type(), resource->hdr_metadata_,
-              resource->context_provider_wrapper_, resource->owning_thread_ref_,
-              resource->owning_thread_task_runner_,
+              client_shared_image, resource_->sync_token(),
+              client_shared_image->alpha_type(), resource_->hdr_metadata_,
+              resource_->context_provider_wrapper_,
+              resource_->owning_thread_ref_,
+              resource_->owning_thread_task_runner_,
               std::move(release_callback));
 
       // We'll record its content_id to be used by the FlushForImageListener.
@@ -1009,7 +1120,7 @@ bool BaseRenderingContext2D::WritePixelsToBacking(const SkImageInfo& orig_info,
                                                   size_t row_bytes,
                                                   int x,
                                                   int y) {
-  if (shared_image_provider_ && shared_image_provider_->IsAccelerated()) {
+  if (is_accelerated_) {
     if (IsGpuContextLost()) {
       return false;
     }
@@ -1025,10 +1136,9 @@ bool BaseRenderingContext2D::WritePixelsToBacking(const SkImageInfo& orig_info,
     must_preserve_content_on_copy_on_write_ = true;
 
     gpu::SyncToken sync_token = RasterInterface()->WritePixels(
-        shared_image_provider_->resource()->GetSharedImage(),
-        shared_image_provider_->resource()->acquire_sync_token(), x, y,
+        resource_->GetSharedImage(), resource_->acquire_sync_token(), x, y,
         SkPixmap(orig_info, pixels, row_bytes));
-    shared_image_provider_->resource()->SetReleaseSyncToken(sync_token);
+    resource_->SetReleaseSyncToken(sync_token);
 
     // If the overdraw optimization kicked in, we need to indicate that the
     // pixels do not need to be cleared, otherwise the subsequent
@@ -1041,7 +1151,8 @@ bool BaseRenderingContext2D::WritePixelsToBacking(const SkImageInfo& orig_info,
     return true;
   }
   if (surface_) {
-    if (shared_image_provider_ && !shared_image_provider_->IsSoftware()) {
+    if (shared_image_provider_ &&
+        !shared_image_provider_->image_pool_->GetImageInfo().is_software) {
       EnsureWriteAccess();
     }
     return surface_->getCanvas()->writePixels(orig_info, pixels, row_bytes, x,
@@ -1067,7 +1178,7 @@ BaseRenderingContext2D::CreateExportedResource(
       resource, resource->GetSharedImage(), resource->sync_token(),
       viz::TransferableResource::ResourceSource::kCanvas,
       color_params_.GetGfxHdrMetadata(), context_provider_wrapper_,
-      shared_image_provider_->IsAccelerated());
+      is_accelerated_);
   exported_resource->SetOriginClean(OriginClean());
   return exported_resource;
 }
@@ -1080,10 +1191,10 @@ BaseRenderingContext2D::PaintRenderingResultsToResource(
     return nullptr;
   }
   FlushCanvas(reason);
-  if (shared_image_provider_->IsSoftware()) {
+  if (shared_image_provider_->image_pool_->GetImageInfo().is_software) {
     DCHECK(surface_);
     scoped_refptr<CanvasResourceSharedImage> output_resource =
-        shared_image_provider_->NewOrRecycledResource();
+        NewOrRecycledResource();
     if (!output_resource) {
       return nullptr;
     }
@@ -1102,9 +1213,7 @@ BaseRenderingContext2D::PaintRenderingResultsToResource(
   // access.
   EndWriteAccess();
 
-  return shared_image_provider_->resource_
-             ? CreateExportedResource(shared_image_provider_->resource_)
-             : nullptr;
+  return resource_ ? CreateExportedResource(resource_) : nullptr;
 }
 
 const MemoryManagedPaintCanvas* BaseRenderingContext2D::GetPaintCanvas() const {
@@ -1739,7 +1848,8 @@ void BaseRenderingContext2D::RecordingCleared() {
 
 void BaseRenderingContext2D::OnFlushForImage(
     cc::PaintImage::ContentId content_id) {
-  if (shared_image_provider_ && !shared_image_provider_->IsSoftware()) {
+  if (shared_image_provider_ &&
+      !shared_image_provider_->image_pool_->GetImageInfo().is_software) {
     if (Recorder()->getRecordingCanvas().IsCachingImage(content_id)) {
       FlushCanvas(FlushReason::kOther);
     }
@@ -1763,7 +1873,7 @@ std::optional<cc::PaintRecord> BaseRenderingContext2D::FlushCanvasInternal(
   cc::PaintRecord recording = recorder->ReleaseMainRecording();
   DidFlushRecording(recording, clear_frame_, reason);
   clear_frame_ = false;
-  if (shared_image_provider_ && shared_image_provider_->IsAccelerated()) {
+  if (is_accelerated_) {
     ScopedRasterTimer timer(RasterInterface(), this);
     RasterRecordToSharedImage(recording);
   } else if (surface_) {

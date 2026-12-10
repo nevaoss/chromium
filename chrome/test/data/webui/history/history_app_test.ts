@@ -6,16 +6,14 @@
 import 'chrome://history/history.js';
 
 import type {HistoryAppElement, HistoryFilterChipsElement} from 'chrome://history/history.js';
-import {BrowserProxyImpl, CrRouter} from 'chrome://history/history.js';
+import {BrowserProxyImpl, CrRouter, TimePeriodOptionId} from 'chrome://history/history.js';
 import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
 import {assertDeepEquals, assertEquals, assertFalse, assertNotEquals, assertTrue} from 'chrome://webui-test/chai_assert.js';
 import {eventToPromise, isChildVisible, microtasksFinished} from 'chrome://webui-test/test_util.js';
 import {COLORS_CSS_SELECTOR} from 'chrome://resources/cr_components/color_change_listener/colors_css_updater.js';
-import {TimePeriodOptionId} from 'chrome://resources/cr_components/history/history.mojom-webui.js';
 // <if expr="not is_chromeos">
-import {AccessPoint} from 'chrome://resources/cr_components/history/history.mojom-webui.js';
 import {webUIListenerCallback} from 'chrome://resources/js/cr.js';
-import {HistorySignInState, SyncState} from 'chrome://history/history.js';
+import {AccessPoint, HistorySignInState, SyncState} from 'chrome://history/history.js';
 
 // </if>
 
@@ -310,6 +308,7 @@ suite('HistoryFilterChipsVisibility', function() {
     loadTimeData.overrideValues({
       isGlicWebActuationAvailable: false,
       isBrowsingHistoryFilterByDeviceEnabled: false,
+      isBrowsingHistoryFilterByDomainEnabled: false,
       isBrowsingHistoryFilterByTimePeriodEnabled: false,
     });
     browserProxy.handler.setResultFor(
@@ -328,6 +327,7 @@ suite('HistoryFilterChipsVisibility', function() {
     loadTimeData.overrideValues({
       isGlicWebActuationAvailable: true,
       isBrowsingHistoryFilterByDeviceEnabled: false,
+      isBrowsingHistoryFilterByDomainEnabled: false,
       isBrowsingHistoryFilterByTimePeriodEnabled: false,
     });
     // Re-create the element to pick up the new loadTimeData.
@@ -339,6 +339,7 @@ suite('HistoryFilterChipsVisibility', function() {
     loadTimeData.overrideValues({
       isGlicWebActuationAvailable: false,
       isBrowsingHistoryFilterByDeviceEnabled: true,
+      isBrowsingHistoryFilterByDomainEnabled: false,
       isBrowsingHistoryFilterByTimePeriodEnabled: false,
     });
     browserProxy.handler.setResultFor(
@@ -359,6 +360,7 @@ suite('HistoryFilterChipsVisibility', function() {
     loadTimeData.overrideValues({
       isGlicWebActuationAvailable: false,
       isBrowsingHistoryFilterByDeviceEnabled: true,
+      isBrowsingHistoryFilterByDomainEnabled: false,
       isBrowsingHistoryFilterByTimePeriodEnabled: false,
     });
     browserProxy.handler.setResultFor(
@@ -376,6 +378,7 @@ suite('HistoryFilterChipsVisibility', function() {
     loadTimeData.overrideValues({
       isGlicWebActuationAvailable: false,
       isBrowsingHistoryFilterByDeviceEnabled: false,
+      isBrowsingHistoryFilterByDomainEnabled: false,
       isBrowsingHistoryFilterByTimePeriodEnabled: true,
     });
     browserProxy.handler.setResultFor('getTimePeriodOptions', Promise.resolve({
@@ -397,6 +400,7 @@ suite('HistoryFilterChipsVisibility', function() {
     loadTimeData.overrideValues({
       isGlicWebActuationAvailable: false,
       isBrowsingHistoryFilterByDeviceEnabled: false,
+      isBrowsingHistoryFilterByDomainEnabled: false,
       isBrowsingHistoryFilterByTimePeriodEnabled: false,
     });
     browserProxy.handler.setResultFor('getTimePeriodOptions', Promise.resolve({
@@ -410,6 +414,45 @@ suite('HistoryFilterChipsVisibility', function() {
     await createPage();
     await browserProxy.handler.whenCalled('getTimePeriodOptions');
     await microtasksFinished();
+    assertFalse(isChildVisible(element, '#historyFilterChips'));
+  });
+
+  test('FilterChipsVisible_DomainFilterOnly', async () => {
+    loadTimeData.overrideValues({
+      isGlicWebActuationAvailable: false,
+      isBrowsingHistoryFilterByDeviceEnabled: false,
+      isBrowsingHistoryFilterByDomainEnabled: true,
+      isBrowsingHistoryFilterByTimePeriodEnabled: false,
+    });
+    await createPage();
+
+    // Ephemeral domain chip is hidden until a domain is selected.
+    assertFalse(isChildVisible(element, '#historyFilterChips'));
+
+    element.$.history.fire('domain-filter-selected', {domain: 'example.com'});
+    await microtasksFinished();
+
+    assertTrue(isChildVisible(element, '#historyFilterChips'));
+    const filterChips =
+        element.shadowRoot.querySelector<HistoryFilterChipsElement>(
+            '#historyFilterChips');
+    assertTrue(!!filterChips);
+    assertTrue(filterChips.showDomainFilter);
+    assertEquals('example.com', filterChips.domain);
+  });
+
+  test('FilterChipsNotVisible_DomainFilterDisabled', async () => {
+    loadTimeData.overrideValues({
+      isGlicWebActuationAvailable: false,
+      isBrowsingHistoryFilterByDeviceEnabled: false,
+      isBrowsingHistoryFilterByDomainEnabled: false,
+      isBrowsingHistoryFilterByTimePeriodEnabled: false,
+    });
+    await createPage();
+
+    element.$.history.fire('domain-filter-selected', {domain: 'example.com'});
+    await microtasksFinished();
+
     assertFalse(isChildVisible(element, '#historyFilterChips'));
   });
 

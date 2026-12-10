@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/check.h"
 #include "base/command_line.h"
 #include "base/containers/flat_set.h"
 #include "base/files/file_util.h"
@@ -54,6 +55,7 @@
 #include "chrome/browser/signin/identity_manager_factory.h"
 #include "chrome/common/pref_names.h"
 #include "components/enterprise/buildflags/buildflags.h"
+#include "components/enterprise/isolated_mode/isolated_mode_features.h"
 #include "components/omnibox/browser/autocomplete_match.h"
 #include "components/policy/core/common/management/management_service.h"
 #include "components/prefs/pref_service.h"
@@ -229,15 +231,29 @@ void RecordCollectionDuration(base::TimeDelta duration) {
       "SafeBrowsing.ExtensionTelemetry.FileData.CollectionDuration", duration);
 }
 
-void RecordSignalTypeForEnterprise(ExtensionSignalType signal_type) {
-  base::UmaHistogramEnumeration(
-      "SafeBrowsing.ExtensionTelemetry.Enterprise.Signals.SignalType",
-      signal_type);
+// Enterprise Isolated Mode is recorded separately from regular profiles.
+constexpr char kEnterpriseSignalTypeHistogram[] =
+    "SafeBrowsing.ExtensionTelemetry.Enterprise.Signals.SignalType";
+constexpr char kEnterpriseSignalTypeIsolatedHistogram[] =
+    "SafeBrowsing.ExtensionTelemetry.Enterprise.Signals.SignalType.Isolated";
+constexpr char kEnterpriseReportSizeHistogram[] =
+    "SafeBrowsing.ExtensionTelemetry.Enterprise.ReportSize";
+constexpr char kEnterpriseReportSizeIsolatedHistogram[] =
+    "SafeBrowsing.ExtensionTelemetry.Enterprise.ReportSize.Isolated";
+
+void RecordSignalTypeForEnterprise(ExtensionSignalType signal_type,
+                                   const Profile& profile) {
+  base::UmaHistogramEnumeration(profile.IsEnterpriseIsolatedModeProfile()
+                                    ? kEnterpriseSignalTypeIsolatedHistogram
+                                    : kEnterpriseSignalTypeHistogram,
+                                signal_type);
 }
 
-void RecordEnterpriseReportSize(size_t size) {
-  base::UmaHistogramCounts1M(
-      "SafeBrowsing.ExtensionTelemetry.Enterprise.ReportSize", size);
+void RecordEnterpriseReportSize(size_t size, const Profile& profile) {
+  base::UmaHistogramCounts1M(profile.IsEnterpriseIsolatedModeProfile()
+                                 ? kEnterpriseReportSizeIsolatedHistogram
+                                 : kEnterpriseReportSizeHistogram,
+                             size);
 }
 
 static_assert(std::to_underlying(extensions::Manifest::Type::kNumLoadTypes) ==
@@ -457,6 +473,25 @@ ExtensionTelemetryService::~ExtensionTelemetryService() = default;
 ExtensionTelemetryService* ExtensionTelemetryService::Get(Profile* profile) {
   return ExtensionTelemetryServiceFactory::GetInstance()->GetForProfile(
       profile);
+}
+
+// static
+ExtensionTelemetryService* ExtensionTelemetryService::GetForSignal(
+    content::BrowserContext* caller,
+    content::BrowserContext* target) {
+  CHECK(caller);
+  // Signals acting on an Isolated Mode target go only to that profile's
+  // service. Never fall back to the caller's service.
+  if (target &&
+      enterprise_isolated_mode::IsExtensionTelemetryEnabledInIsolatedMode()) {
+    Profile* target_profile = Profile::FromBrowserContext(target);
+    if (target_profile->IsEnterpriseIsolatedModeProfile()) {
+      return Get(target_profile);
+    }
+  }
+  // Everything else is attributed to the caller, as before. This includes
+  // Isolated Mode callers without a target (e.g. split mode extensions).
+  return Get(Profile::FromBrowserContext(caller));
 }
 
 ExtensionTelemetryService::ExtensionTelemetryService(
@@ -723,7 +758,7 @@ void ExtensionTelemetryService::AddSignal(
 
   if (enterprise_enabled_ &&
       enterprise_signal_subscribers_.contains(signal_type)) {
-    RecordSignalTypeForEnterprise(signal_type);
+    RecordSignalTypeForEnterprise(signal_type, *profile_);
     AddSignalHelper(*signal, enterprise_extension_store_,
                     enterprise_signal_subscribers_);
   }
@@ -837,7 +872,7 @@ void ExtensionTelemetryService::CreateAndSendEnterpriseReport() {
   std::unique_ptr<ExtensionTelemetryReportRequest> enterprise_report =
       CreateReportForEnterprise();
   if (enterprise_report) {
-    RecordEnterpriseReportSize(enterprise_report->ByteSizeLong());
+    RecordEnterpriseReportSize(enterprise_report->ByteSizeLong(), *profile_);
 #if BUILDFLAG(ENTERPRISE_CLOUD_CONTENT_ANALYSIS)
     GetExtensionTelemetryEventRouter(profile_)->UploadTelemetryReport(
         std::move(enterprise_report));

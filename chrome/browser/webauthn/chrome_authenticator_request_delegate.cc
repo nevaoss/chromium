@@ -487,6 +487,11 @@ void ChromeAuthenticatorRequestDelegate::SetUIPresentation(
   dialog_controller_->SetUIPresentation(ui_presentation);
 }
 
+void ChromeAuthenticatorRequestDelegate::SetAmbientChipOnly(
+    bool ambient_chip_only) {
+  dialog_model_->ambient_chip_only = ambient_chip_only;
+}
+
 bool ChromeAuthenticatorRequestDelegate::DoesBlockRequestOnFailure(
     InterestingFailureReason reason) {
   if (!webauthn_ui_enabled()) {
@@ -754,11 +759,12 @@ void ChromeAuthenticatorRequestDelegate::ConfigureDiscoveries(
   dialog_controller_->set_cable_transport_info(qr_string);
 
 #if BUILDFLAG(ENABLE_DICE_SUPPORT)
-  if (IsChromeSigninPage(GetRenderFrameHost()) &&
-      switches::IsMagiChromePasskeyAutofillEnabled()) {
+  if (IsChromeSigninPage(GetRenderFrameHost())) {
     is_chrome_signin_request_ = true;
 #if BUILDFLAG(IS_WIN)
-    discovery_factory->set_force_hybrid_discovery(true);
+    if (switches::IsMagiChromePasskeyAutofillEnabled()) {
+      discovery_factory->set_force_hybrid_discovery(true);
+    }
 #endif  // BUILDFLAG(IS_WIN)
   }
 #endif  // BUILDFLAG(ENABLE_DICE_SUPPORT)
@@ -1089,7 +1095,8 @@ bool ChromeAuthenticatorRequestDelegate::MaybeHandleImmediateMediation(
   }
 
   if (auto* rate_limiter =
-          ImmediateRequestRateLimiterFactory::GetForProfile(profile())) {
+          webauthn::ImmediateRequestRateLimiterFactory::GetForProfile(
+              profile())) {
     if (!rate_limiter->IsRequestAllowed(*GetRenderFrameHost())) {
       FIDO_LOG(ERROR) << "Immediate request rate limit exceeded for the main "
                          "frame's origin.";

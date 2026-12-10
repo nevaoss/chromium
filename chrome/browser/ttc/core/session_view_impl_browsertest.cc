@@ -21,11 +21,26 @@
 #include "chrome/browser/ui/views/voice/waveform_view.h"
 #include "chrome/test/base/ui_test_utils.h"
 #include "components/ttc/app/public/error_codes.h"
+#include "content/public/browser/web_contents.h"
+#include "content/public/browser/web_contents_delegate.h"
 #include "content/public/test/browser_test.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "third_party/blink/public/mojom/frame/fullscreen.mojom.h"
 #include "ui/base/page_transition_types.h"
+#include "ui/gfx/geometry/rect.h"
+#include "ui/views/bubble/bubble_border.h"
+#include "ui/views/interaction/element_tracker_views.h"
 #include "ui/views/interaction/interaction_test_util_views.h"
+#include "ui/views/view.h"
+#include "ui/views/widget/widget.h"
 #include "url/gurl.h"
+
+#if BUILDFLAG(IS_CHROMEOS)
+#include "ash/constants/ash_features.h"
+#include "ash/system/privacy/privacy_indicators_controller.h"
+#include "base/test/scoped_feature_list.h"
+#include "ui/message_center/message_center.h"
+#endif  // BUILDFLAG(IS_CHROMEOS)
 
 namespace ttc {
 
@@ -45,6 +60,47 @@ class SessionViewImplBrowserTest : public TtcInteractiveBrowserTestBase {
     return Do([this, lifecycle]() {
       session_controller().SetSessionLifecycle(lifecycle);
     });
+  }
+
+  void SetTabFullscreen(bool fullscreen) {
+    content::WebContents* const tab =
+        browser()->tab_strip_model()->GetActiveWebContents();
+    using ui_test_utils::FullscreenWaiter;
+    const FullscreenWaiter::Expectation expectation =
+        fullscreen ? FullscreenWaiter::Expectation{.tab_fullscreen = true}
+                   : FullscreenWaiter::kNoFullscreen;
+    FullscreenWaiter waiter(browser(), expectation);
+    if (fullscreen) {
+      tab->GetDelegate()->EnterFullscreenModeForTab(tab->GetPrimaryMainFrame(),
+                                                    {});
+    } else {
+      tab->ExitFullscreen(/*will_cause_resize=*/true);
+    }
+    waiter.Wait();
+  }
+
+  views::View* GetBrowserView(ui::ElementIdentifier id) {
+    return views::ElementTrackerViews::GetInstance()->GetFirstMatchingView(
+        id, BrowserElements::From(browser())->GetContext());
+  }
+
+  // The plate's window bounds, including its shadow.
+  gfx::Rect GetPlateBounds() {
+    return GetBrowserView(TtcVoicePlate::kViewElementId)
+        ->GetWidget()
+        ->GetWindowBoundsInScreen();
+  }
+
+  // Whether the plate's top edge is inside the browser window, which in
+  // fullscreen is the screen. Only the bubble shadow (`kShadowBlur`) may extend
+  // past it, as with toasts in fullscreen. Uses the browser view's widget: on
+  // Mac immersive the top container lives in a separate overlay widget.
+  bool IsPlateTopInWindow() {
+    const gfx::Rect window = GetBrowserView(kBrowserViewElementId)
+                                 ->GetWidget()
+                                 ->GetWindowBoundsInScreen();
+    const int min_top = window.y() - views::BubbleBorder::kShadowBlur;
+    return GetPlateBounds().y() >= min_top;
   }
 };
 
@@ -277,6 +333,116 @@ IN_PROC_BROWSER_TEST_F(SessionViewImplBrowserTest, ToastShowsOnError) {
   // clang-format on
 }
 
+IN_PROC_BROWSER_TEST_F(SessionViewImplBrowserTest, ToastShowsOnSystemMicMuted) {
+  // clang-format off
+  RunTestSequence(
+      StartSession(),
+      Do([this]() {
+        session_controller().OnSystemMicMuteChanged(
+            /*muted=*/false, /*at_stream_start=*/false);
+      }),
+      EnsureNotPresent(toasts::ToastView::kToastViewId),
+      Do([this]() {
+        session_controller().OnSystemMicMuteChanged(
+            /*muted=*/true, /*at_stream_start=*/false);
+      }),
+      WaitForShow(toasts::ToastView::kToastViewId)
+  );
+  // clang-format on
+}
+
+#if BUILDFLAG(IS_CHROMEOS)
+// Runs with the video conference tray off and on: Ash hides privacy indicators
+// for most apps when the tray is on, but not for TTC.
+class SessionViewImplMicIndicatorBrowserTest
+    : public SessionViewImplBrowserTest,
+      public testing::WithParamInterface<bool> {
+ public:
+  SessionViewImplMicIndicatorBrowserTest() {
+    feature_list_.InitWithFeatureState(
+        ash::features::kFeatureManagementVideoConference, GetParam());
+  }
+
+ private:
+  base::test::ScopedFeatureList feature_list_;
+};
+
+INSTANTIATE_TEST_SUITE_P(All,
+                         SessionViewImplMicIndicatorBrowserTest,
+                         /*video_conference_tray=*/testing::Bool());
+
+// TTC opens the microphone itself, so it reports capture to the Ash privacy
+// indicator directly, and ending the session hides the indicator.
+IN_PROC_BROWSER_TEST_P(SessionViewImplMicIndicatorBrowserTest,
+                       MicCaptureShowsPrivacyIndicator) {
+  auto has_notification = []() {
+    return message_center::MessageCenter::Get()->FindNotificationById(
+               ash::GetPrivacyIndicatorsNotificationId(
+                   ash::kTtcPrivacyIndicatorsAppId)) != nullptr;
+  };
+  // The notification stays up briefly after capture stops, so the stop is
+  // checked on the controller's list of apps using the microphone.
+  auto is_ttc_using_mic = []() {
+    return ash::PrivacyIndicatorsController::Get()
+        ->apps_using_microphone()
+        .contains(ash::kTtcPrivacyIndicatorsAppId);
+  };
+  // clang-format off
+  RunTestSequence(
+      StartSession(),
+      CheckResult(has_notification, false),
+      Do([this]() { session_controller().OnMicCaptureChanged(true); }),
+      CheckResult(has_notification, true),
+      Do([this]() { session_controller().OnMicCaptureChanged(false); }),
+      CheckResult(is_ttc_using_mic, false),
+      Do([this]() { session_controller().OnMicCaptureChanged(true); }),
+      CheckResult(is_ttc_using_mic, true),
+      Do([this]() { ttc_service().EndSession(); }),
+      CheckResult(is_ttc_using_mic, false)
+  );
+  // clang-format on
+}
+
+// Sets the video conference tray explicitly: the testing field trial config
+// enables it on bots.
+class SessionViewImplMutedAtStartBrowserTest
+    : public SessionViewImplBrowserTest,
+      public testing::WithParamInterface<bool> {
+ public:
+  SessionViewImplMutedAtStartBrowserTest() {
+    feature_list_.InitWithFeatureState(
+        ash::features::kFeatureManagementVideoConference, GetParam());
+  }
+
+ private:
+  base::test::ScopedFeatureList feature_list_;
+};
+
+INSTANTIATE_TEST_SUITE_P(All,
+                         SessionViewImplMutedAtStartBrowserTest,
+                         /*video_conference_tray=*/testing::Bool());
+
+// Without the video conference tray, ChromeOS notifies the user itself when a
+// stream opens muted, so there is no toast. With the tray, nothing else tells
+// the user, so the toast shows.
+IN_PROC_BROWSER_TEST_P(SessionViewImplMutedAtStartBrowserTest,
+                       ToastOnlyWithVideoConferenceTray) {
+  const bool video_conference_tray = GetParam();
+  // clang-format off
+  RunTestSequence(
+      StartSession(),
+      Do([this]() {
+        session_controller().OnSystemMicMuteChanged(
+            /*muted=*/true, /*at_stream_start=*/true);
+      }),
+      video_conference_tray
+          ? WaitForShow(toasts::ToastView::kToastViewId)
+          : EnsureNotPresent(toasts::ToastView::kToastViewId)
+  );
+  // clang-format on
+}
+#endif  // BUILDFLAG(IS_CHROMEOS)
+
 // Opening a popup or app window does not move the voice plate away from the
 // normal browser window.
 IN_PROC_BROWSER_TEST_F(SessionViewImplBrowserTest,
@@ -374,6 +540,43 @@ IN_PROC_BROWSER_TEST_F(SessionViewImplBrowserTest,
 
   EXPECT_TRUE(base::test::RunUntil(
       [&service]() { return !service.is_session_active(); }));
+}
+
+// Tab fullscreen hides the toolbar the plate normally overlaps.
+IN_PROC_BROWSER_TEST_F(SessionViewImplBrowserTest,
+                       TabFullscreenKeepsPlateOnScreen) {
+  SetTabFullscreen(true);
+
+  // clang-format off
+  RunTestSequence(
+    StartSession(),
+    WaitForShow(TtcVoicePlate::kViewElementId)
+  );
+  // clang-format on
+
+  EXPECT_TRUE(IsPlateTopInWindow());
+}
+
+IN_PROC_BROWSER_TEST_F(SessionViewImplBrowserTest,
+                       PlateFollowsTabFullscreenChanges) {
+  // clang-format off
+  RunTestSequence(
+    StartSession(),
+    WaitForShow(TtcVoicePlate::kViewElementId)
+  );
+  // clang-format on
+  const int windowed_y = GetPlateBounds().y();
+
+  SetTabFullscreen(true);
+  // The plate is already inside the window before fullscreen, so also wait
+  // for it to move up.
+  EXPECT_TRUE(base::test::RunUntil([this, windowed_y]() {
+    return IsPlateTopInWindow() && GetPlateBounds().y() < windowed_y;
+  }));
+
+  SetTabFullscreen(false);
+  EXPECT_TRUE(base::test::RunUntil(
+      [this, windowed_y]() { return GetPlateBounds().y() == windowed_y; }));
 }
 
 }  // namespace

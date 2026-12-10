@@ -429,6 +429,11 @@ std::optional<int> GetQuicSocketSendBufferSize() {
   return quic::kMaxOutgoingPacketSize * 20;
 }
 
+bool ShouldPromoteActiveQuicJobPriorityOnAttach() {
+  return base::FeatureList::IsEnabled(features::kPreconnectPriorityBoost) &&
+         features::kPromoteActiveQuicJobPriorityOnAttach.Get();
+}
+
 }  // namespace
 
 QuicSessionRequest::QuicSessionRequest(QuicSessionPool* pool) : pool_(pool) {}
@@ -1001,6 +1006,12 @@ int QuicSessionPool::RequestSession(
   if (active_job != active_jobs_.end()) {
     active_job->second->AssociateWithNetLogSource(net_log);
     active_job->second->AddRequest(request);
+    if (ShouldPromoteActiveQuicJobPriorityOnAttach() &&
+        priority > active_job->second->priority()) {
+      // TODO(crbug.com/582702053): Also override `ProxyJob::UpdatePriority()`
+      // so priority promotion forwards to `proxy_session_request_`.
+      active_job->second->SetPriority(priority);
+    }
     return ERR_IO_PENDING;
   }
 
@@ -1167,6 +1178,13 @@ void QuicSessionPool::SetRequestPriority(QuicSessionRequest* request,
                                          RequestPriority priority) {
   auto job_iter = active_jobs_.find(request->session_key());
   if (job_iter == active_jobs_.end()) {
+    return;
+  }
+  // Avoid downgrading a shared job when another attached request may require
+  // its current priority.
+  if (job_iter->second->requests().size() > 1 &&
+      priority < job_iter->second->priority() &&
+      ShouldPromoteActiveQuicJobPriorityOnAttach()) {
     return;
   }
   job_iter->second->SetPriority(priority);
@@ -1588,9 +1606,12 @@ void QuicSessionPool::OnNetworkMadeDefault(handles::NetworkHandle network) {
   CollectDataOnPlatformNotification(NETWORK_MADE_DEFAULT, network);
   connectivity_monitor_.OnDefaultNetworkUpdated(network);
 
-  // Clear alternative services that were marked as broken until default network
-  // changes.
-  if (params_.retry_on_alternate_network_before_handshake &&
+  // Clear alternative services that were marked as broken until default
+  // network changes, or all broken alternative services if
+  // `kClearBrokenAlternativeServicesOnDefaultNetworkChange` is enabled.
+  if ((params_.retry_on_alternate_network_before_handshake ||
+       base::FeatureList::IsEnabled(
+           features::kClearBrokenAlternativeServicesOnDefaultNetworkChange)) &&
       default_network_ != handles::kInvalidNetworkHandle &&
       network != default_network_) {
     http_server_properties_->OnDefaultNetworkChanged();
@@ -2835,6 +2856,16 @@ void QuicSessionPool::InitializeMigrationOptions() {
   }
 
   NetworkChangeNotifier::AddNetworkObserver(this);
+
+  if (base::FeatureList::IsEnabled(
+          features::kClearBrokenAlternativeServicesOnDefaultNetworkChange) &&
+      default_network_ == handles::kInvalidNetworkHandle) {
+    default_network_ = NetworkChangeNotifier::GetDefaultNetwork();
+    if (default_network_ != handles::kInvalidNetworkHandle) {
+      connectivity_monitor_.SetInitialDefaultNetwork(default_network_);
+    }
+  }
+
   // Perform checks on the connection migration options.
   if (!migrate_sessions_on_network_change) {
     DCHECK(!migrate_sessions_early);

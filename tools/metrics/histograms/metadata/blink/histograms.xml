@@ -202,43 +202,6 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram
-    name="Blink.AnchorElementInteractionTracker.ClickDistanceFromPreviousPointerDown{orientation}"
-    units="%" expires_after="2025-03-09">
-  <owner>adithyas@chromium.org</owner>
-  <owner>chrome-instant-ecosystem@google.com</owner>
-  <summary>
-    Records the vertical distance of a clicked anchor from the second last
-    pointerdown (the last pointerdown would be the one that initiated the
-    click). The value is normalized and recorded as a percentage of screen size,
-    and is scaled to accomodate negative distances. A value below 50 indicates
-    that the click happened above the previous pointerdown by ~(100 - 2X)%. A
-    value above 50 indicates that the click happened below the previous
-    pointerdown by ~(2X - 100)%.
-
-    This is only recorded when the screen is in the &quot;{orientation}&quot;
-    orientation, and is recorded after an anchor element click. It is only
-    recorded if a pointerdown was seen prior to the click.
-  </summary>
-  <token key="orientation" variants="ScreenOrientation"/>
-</histogram>
-
-<histogram
-    name="Blink.AnchorElementInteractionTracker.ClickLocationY{orientation}"
-    units="%" expires_after="2025-05-11">
-  <owner>adithyas@chromium.org</owner>
-  <owner>chrome-instant-ecosystem@google.com</owner>
-  <summary>
-    Records the vertical distance from the top of the screen (y-coordinate) of a
-    clicked anchor. The value is normalized and recorded as a percentage of the
-    screen size.
-
-    This is only recorded when the screen is in the &quot;{orientation}&quot;
-    orientation, and is recorded after every anchor element click.
-  </summary>
-  <token key="orientation" variants="ScreenOrientation"/>
-</histogram>
-
-<histogram
     name="Blink.AnchorElementMetricsIntersectionObserver.UpdateTime{BlinkUpdateTimeSuffixes}"
     units="microseconds" expires_after="2026-09-12">
   <owner>pdr@chromium.org</owner>
@@ -328,19 +291,6 @@ chromium-metrics-reviews@google.com.
     supplied through the Web Animations API, before the runtime feature controls
     whether a TypeError is thrown. This measures the compatibility risk of
     rejecting relative and element-dependent offsets.
-  </summary>
-</histogram>
-
-<histogram name="Blink.Animation.SDA.BoundaryMisalignment"
-    units="16ths of a pixel" expires_after="2024-09-01">
-  <owner>kevers@chromium.org</owner>
-  <owner>blink-interactions-team@google.com</owner>
-  <summary>
-    Unexpected misalignment of a phase boundary when aligned to a scroll-
-    boundary measured in 16ths of a pixel. Recorded each time phase calculation
-    determines the animation is in the before or after phase when a scroll-
-    driven animation has determined that the before-active or active-after
-    boundary is aligned to the bounds of the scroll range.
   </summary>
 </histogram>
 
@@ -477,18 +427,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Blink.Canvas.MaximumStateStackDepth" units="stack depth"
-    expires_after="2024-04-01">
-  <owner>junov@chromium.org</owner>
-  <owner>fserb@chromium.org</owner>
-  <summary>
-    Reports the maximum depth of the state stack over the lifetime of a 2d
-    rendering context. Metric is recorded once per instance of
-    CanvasRenderingContext2D, OffscreenRenderingContext2D, and
-    PaintRenderingContext2D; at context destruction time.
-  </summary>
-</histogram>
-
 <histogram name="Blink.Canvas.NumCanvasesPerPage" units="canvases"
     expires_after="2025-08-10">
   <owner>aaronhk@chromium.org</owner>
@@ -499,7 +437,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.Canvas.RasterDuration{BlinkCanvasRasterDurationType}"
-    units="microseconds" expires_after="2027-03-07">
+    units="microseconds" expires_after="2027-05-09">
   <owner>aaronhk@chromium.org</owner>
   <owner>fserb@chromium.org</owner>
   <improvement direction="LOWER_IS_BETTER"/>
@@ -1132,19 +1070,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Blink.ContextMenu.ImageSelection.Outcome"
-    enum="ImageSelectionOutcome" expires_after="2024-03-17">
-  <owner>flackr@chromium.org</owner>
-  <owner>blink-interactions-team@google.com</owner>
-  <summary>
-    The outcome of an image selection search that may or may not trigger the
-    context menu.
-
-    Only recorded when a user long presses or right clicks a document (and an
-    image is found).
-  </summary>
-</histogram>
-
 <histogram name="Blink.ContextMenu.ImageSelection.RetrievalOutcome"
     enum="ImageSelectionRetrievalOutcome" expires_after="2023-08-31">
   <owner>flackr@chromium.org</owner>
@@ -1771,7 +1696,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.FedCm.AccountsDialogShown" enum="BooleanHit"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>yigu@chromium.org</owner>
   <owner>web-identity-eng@google.com</owner>
   <summary>Records a 1 each time an accounts dialog is shown.</summary>
@@ -1798,7 +1723,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.FedCm.AccountsSize.ReadyToShow" units="accounts"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>yigu@chromium.org</owner>
   <owner>web-identity-eng@google.com</owner>
   <summary>
@@ -2000,7 +1925,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.FedCm.CancelReason" enum="FedCmCancelReason"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>yigu@chromium.org</owner>
   <owner>web-identity-eng@google.com</owner>
   <summary>
@@ -2070,7 +1995,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.FedCm.DidShowUI" enum="Boolean"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>yigu@chromium.org</owner>
   <owner>web-identity-eng@google.com</owner>
   <summary>
@@ -2166,7 +2091,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.FedCm.HasNonceOutsideParamsOnly" enum="BooleanHit"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>yigu@chromium.org</owner>
   <owner>web-identity-eng@google.com</owner>
   <summary>
@@ -2225,7 +2150,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.FedCm.IdpSigninStatus.MismatchDialogResult"
-    enum="FedCmMismatchDialogResult" expires_after="2027-03-07">
+    enum="FedCmMismatchDialogResult" expires_after="2027-05-09">
   <owner>yigu@chromium.org</owner>
   <owner>web-identity-eng@google.com</owner>
   <summary>
@@ -2572,7 +2497,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.FedCm.Timing.MismatchDialogShownDuration" units="ms"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>yigu@chromium.org</owner>
   <owner>web-identity-eng@google.com</owner>
   <summary>
@@ -2585,7 +2510,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.FedCm.Timing.ShowAccountsDialog" units="ms"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>yigu@chromium.org</owner>
   <owner>web-identity-eng@google.com</owner>
   <summary>
@@ -2595,7 +2520,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.FedCm.Timing.ShowAccountsDialogBreakdown.AccountsFetch"
-    units="ms" expires_after="2027-03-07">
+    units="ms" expires_after="2027-05-09">
   <owner>yigu@chromium.org</owner>
   <owner>web-identity-eng@google.com</owner>
   <summary>
@@ -2632,7 +2557,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.FedCm.Timing.TurnaroundTime" units="ms"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>yigu@chromium.org</owner>
   <owner>web-identity-eng@google.com</owner>
   <summary>
@@ -2786,35 +2711,6 @@ chromium-metrics-reviews@google.com.
     records whether or not the fenced frame was attempting to be created in a
     top-level frame. This is written whenever a fenced frame creation fails due
     to sandbox flags not being permissive enough.
-  </summary>
-</histogram>
-
-<histogram name="Blink.FencedFrame.IsFrameResizedAfterSizeFrozen"
-    enum="BooleanYesNo" expires_after="2025-08-08">
-  <owner>shivanisha@chromium.org</owner>
-  <owner>dom@chromium.org</owner>
-  <owner>lbrady@google.com</owner>
-  <summary>
-    Records if a fenced frame's size is set after the size had been frozen. The
-    size of a fenced frame is frozen once it navigates to a page, and results in
-    the inner contents being scaled to fit the new dimensions without telling it
-    the frame's new size. This is only logged up to one time throughout a fenced
-    frame's life, and will not be logged if the size is never set after being
-    frozen.
-  </summary>
-</histogram>
-
-<histogram name="Blink.FencedFrame.IsOpaqueFrameSizeCoerced"
-    enum="BooleanChanged" expires_after="2025-08-08">
-  <owner>shivanisha@chromium.org</owner>
-  <owner>dom@chromium.org</owner>
-  <owner>lbrady@google.com</owner>
-  <summary>
-    Records whether an opaque-ads fenced frame's size was changed because the
-    provided size was not in the list of allowed sizes. This will not log
-    anything for a default mode fenced frame. This will log when an opaque-ads
-    fenced frame has its size frozen (which is triggered when it navigates to
-    its first page).
   </summary>
 </histogram>
 
@@ -4689,7 +4585,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.Network.DataUrlLength{Type}" units="characters"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>nidhijaju@chromium.org</owner>
   <owner>chrome-loading@google.com</owner>
   <summary>
@@ -4968,7 +4864,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.ResourceRequest.DeferedRequestWaitingOnCodeCache"
-    enum="Boolean" expires_after="2027-03-07">
+    enum="Boolean" expires_after="2027-05-09">
   <owner>olivierli@chromium.org</owner>
   <owner>leszeks@chromium.org</owner>
   <summary>
@@ -5415,7 +5311,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.ScanAndPreloadTime2{Task}.{FrameType}.{IsInitial}"
-    units="microseconds" expires_after="2027-03-07">
+    units="microseconds" expires_after="2027-05-09">
   <owner>sisidovski@chromium.org</owner>
   <owner>chrome-loading@google.com</owner>
   <improvement direction="LOWER_IS_BETTER"/>
@@ -5628,7 +5524,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.Sms.Receive.Outcome" enum="WebOTPServiceOutcome"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>yigu@chromium.org</owner>
   <owner>goto@chromium.org</owner>
   <owner>web-identity-eng@google.com</owner>
@@ -6128,7 +6024,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.UseCounter.PermissionsPolicy.PrivacySensitive.Enabled"
-    enum="FeaturePolicyFeature" expires_after="2027-03-07">
+    enum="FeaturePolicyFeature" expires_after="2027-05-09">
   <owner>jkarlin@chromium.org</owner>
   <owner>chrome-ads-team@chromium.org</owner>
   <summary>
@@ -6228,7 +6124,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.ViewTransitions.AnimateRequestToAnimatingDelay"
-    units="microseconds" expires_after="2027-03-07">
+    units="microseconds" expires_after="2027-05-09">
   <owner>vmpstr@chromium.org</owner>
   <owner>rendering-core-dev@chromium.org</owner>
   <improvement direction="LOWER_IS_BETTER"/>
@@ -6242,7 +6138,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.ViewTransitions.CaptureRequestToDOMCallbackRunningDelay"
-    units="microseconds" expires_after="2027-03-07">
+    units="microseconds" expires_after="2027-05-09">
   <owner>vmpstr@chromium.org</owner>
   <owner>rendering-core-dev@chromium.org</owner>
   <improvement direction="LOWER_IS_BETTER"/>
@@ -6255,7 +6151,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.ViewTransitions.CaptureTagDiscoveryDuration"
-    units="microseconds" expires_after="2027-03-07">
+    units="microseconds" expires_after="2027-05-09">
   <owner>vmpstr@chromium.org</owner>
   <owner>rendering-core-dev@chromium.org</owner>
   <improvement direction="LOWER_IS_BETTER"/>
@@ -6269,7 +6165,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Blink.ViewTransitions.DOMCallbackFinishedToAnimationRequestedDuration"
-    units="microseconds" expires_after="2027-03-07">
+    units="microseconds" expires_after="2027-05-09">
   <owner>vmpstr@chromium.org</owner>
   <owner>rendering-core-dev@chromium.org</owner>
   <improvement direction="LOWER_IS_BETTER"/>
@@ -6282,7 +6178,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.ViewTransitions.DOMCallbackRunDuration"
-    units="microseconds" expires_after="2027-03-07">
+    units="microseconds" expires_after="2027-05-09">
   <owner>vmpstr@chromium.org</owner>
   <owner>rendering-core-dev@chromium.org</owner>
   <improvement direction="LOWER_IS_BETTER"/>
@@ -6295,7 +6191,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.ViewTransitions.InitialFrameDelay" units="microseconds"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>vmpstr@chromium.org</owner>
   <owner>rendering-core-dev@chromium.org</owner>
   <improvement direction="LOWER_IS_BETTER"/>
@@ -6465,7 +6361,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Blink.{Host}.RenderTaskDuration.{Context}.{Filter}"
-    units="microseconds" expires_after="2027-03-07">
+    units="microseconds" expires_after="2027-05-09">
   <owner>junov@chromium.org</owner>
   <owner>fserb@chromium.org</owner>
   <owner>aaronhk@chromium.org</owner>

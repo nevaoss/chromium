@@ -6,12 +6,16 @@
 
 #import <Cocoa/Cocoa.h>
 #include <CoreGraphics/CoreGraphics.h>
+#include <unistd.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -19,12 +23,19 @@
 #include "base/apple/scoped_cftyperef.h"
 #include "base/auto_reset.h"
 #include "base/check.h"
+#include "base/functional/bind.h"
 #include "base/functional/callback.h"
+#include "base/i18n/rtl.h"
+#include "base/location.h"
 #include "base/logging.h"
 #include "base/no_destructor.h"
+#include "base/task/sequenced_task_runner.h"
+#include "remoting/base/string_resources.h"
 #include "remoting/host/client_session_control.h"
 #include "remoting/host/host_window.h"
 #include "remoting/host/input_monitor/local_input_monitor.h"
+#include "ui/base/l10n/l10n_util.h"
+#include "ui/base/l10n/l10n_util_mac.h"
 
 // Private WindowServer SPI used across Chromium
 // (`native_widget_ns_window_bridge.mm`) to immediately exclude a window's
@@ -47,6 +58,21 @@ namespace {
 constexpr CGFloat kGoogleBlueRed = 26.0 / 255.0;
 constexpr CGFloat kGoogleBlueGreen = 115.0 / 255.0;
 constexpr CGFloat kGoogleBlueBlue = 232.0 / 255.0;
+
+// Layout constants (in Cocoa points) for the privacy overlay backdrop and
+// floating Disconnect button window.
+constexpr CGFloat kIconSize = 64.0;
+constexpr CGFloat kTitleFontSize = 21.0;
+constexpr CGFloat kBodyFontSize = 14.0;
+constexpr CGFloat kVerticalSpacing = 16.0;
+constexpr CGFloat kButtonTopOffset = 72.0;
+constexpr CGFloat kMaxTextWidthRatio = 0.8;
+
+constexpr CGFloat kButtonCornerRadius = 14.0;
+constexpr CGFloat kButtonBorderWidth = 2.0;
+constexpr CGFloat kButtonMargin = 12.0;
+constexpr CGFloat kMinButtonWidth = 100.0;
+constexpr CGFloat kMinButtonHeight = 24.0;
 
 remoting::PrivacyOverlayMac::ScreenFramesProvider&
 GetScreenFramesProviderStorage() {
@@ -127,10 +153,205 @@ bool ApplyCaptureExclusion(NSWindow* window) {
   return ApplyCaptureExclusionForSize(window, window.frame.size);
 }
 
+bool IsUserInputEventType(NSEventType type) {
+  switch (type) {
+    case NSEventTypeLeftMouseDown:
+    case NSEventTypeLeftMouseUp:
+    case NSEventTypeRightMouseDown:
+    case NSEventTypeRightMouseUp:
+    case NSEventTypeMouseMoved:
+    case NSEventTypeLeftMouseDragged:
+    case NSEventTypeRightMouseDragged:
+    case NSEventTypeOtherMouseDown:
+    case NSEventTypeOtherMouseUp:
+    case NSEventTypeOtherMouseDragged:
+    case NSEventTypeScrollWheel:
+    case NSEventTypeKeyDown:
+    case NSEventTypeKeyUp:
+      return true;
+    // `NSEventTypeFlagsChanged` is intentionally excluded (consistent with
+    // `LocalKeyboardInputMonitorMac`, crbug.com/578661739): modifier-flag
+    // transitions cannot activate `_disconnectButton`, and WindowServer
+    // synthesizes `FlagsChanged` notifications during application switches.
+    default:
+      return false;
+  }
+}
+
+bool IsRemoteInjectedEvent(NSEvent* event) {
+  if (!event || !IsUserInputEventType(event.type)) {
+    return false;
+  }
+  CGEventRef cg_event = event.CGEvent;
+  if (!cg_event) {
+    return false;
+  }
+  // Events synthesized by `InputInjectorMac` originate from the current CRD
+  // host process (`kCGEventSourceUnixProcessID == getpid()`), whereas physical
+  // hardware events have `pid == 0` (matching `LocalMouseInputMonitorMac`).
+  int64_t source_pid =
+      CGEventGetIntegerValueField(cg_event, kCGEventSourceUnixProcessID);
+  return source_pid == static_cast<int64_t>(getpid());
+}
+
+size_t FindScreenIndexForCocoaPoint(const std::vector<NSRect>& screen_frames,
+                                    NSPoint point) {
+  // `NSMouseInRect(..., /*flipped=*/NO)` handles Cocoa's bottom-left origin so
+  // cursor coordinates on the top row of a display (`y == NSMaxY(frame)`) match
+  // that display rather than falling through.
+  for (size_t i = 0; i < screen_frames.size(); ++i) {
+    if (NSMouseInRect(point, screen_frames[i], /*flipped=*/NO)) {
+      return i;
+    }
+  }
+
+  // Fall back to the nearest screen when `point` lies on an excluded boundary
+  // (`y == NSMinY` or `x == NSMaxX`) or in a gap between displays.
+  size_t nearest_index = 0;
+  CGFloat best_distance_sq = std::numeric_limits<CGFloat>::infinity();
+  for (size_t i = 0; i < screen_frames.size(); ++i) {
+    const NSRect& frame = screen_frames[i];
+    CGFloat clamped_x = std::clamp(point.x, NSMinX(frame), NSMaxX(frame));
+    CGFloat clamped_y = std::clamp(point.y, NSMinY(frame), NSMaxY(frame));
+    CGFloat dx = point.x - clamped_x;
+    CGFloat dy = point.y - clamped_y;
+    CGFloat distance_sq = dx * dx + dy * dy;
+    if (distance_sq < best_distance_sq) {
+      best_distance_sq = distance_sq;
+      nearest_index = i;
+    }
+  }
+  return nearest_index;
+}
+
+NSImage* LoadOverlayIcon() {
+  NSBundle* class_bundle =
+      [NSBundle bundleForClass:[PrivacyOverlayBackdropView class]];
+  NSBundle* main_bundle = NSBundle.mainBundle;
+  for (NSString* resource_name in @[ @"remoting_host", @"chromoting128" ]) {
+    if (NSImage* icon = [class_bundle imageForResource:resource_name]) {
+      return icon;
+    }
+    if (main_bundle != class_bundle) {
+      if (NSImage* icon = [main_bundle imageForResource:resource_name]) {
+        return icon;
+      }
+    }
+  }
+  return NSApp.applicationIconImage;
+}
+
+NSDictionary<NSAttributedStringKey, id>*
+CreateTextAttributes(NSFont* font, NSColor* text_color, BOOL is_rtl) {
+  NSMutableParagraphStyle* paragraph_style =
+      [[NSMutableParagraphStyle alloc] init];
+  paragraph_style.alignment = NSTextAlignmentCenter;
+  paragraph_style.lineBreakMode = NSLineBreakByWordWrapping;
+  paragraph_style.baseWritingDirection =
+      is_rtl ? NSWritingDirectionRightToLeft : NSWritingDirectionLeftToRight;
+  return @{
+    NSFontAttributeName : font,
+    NSForegroundColorAttributeName : text_color,
+    NSParagraphStyleAttributeName : paragraph_style,
+  };
+}
+
+CGFloat MeasureWrappedTextHeight(
+    NSString* text,
+    CGFloat max_width,
+    NSDictionary<NSAttributedStringKey, id>* attributes,
+    CGFloat min_height) {
+  if (text.length == 0 || max_width <= 0.0) {
+    return 0.0;
+  }
+  NSRect bounding_rect =
+      [text boundingRectWithSize:NSMakeSize(max_width, CGFLOAT_MAX)
+                         options:NSStringDrawingUsesLineFragmentOrigin |
+                                 NSStringDrawingUsesFontLeading
+                      attributes:attributes];
+  return std::max(min_height, std::ceil(NSHeight(bounding_rect)));
+}
+
+struct BackdropContentLayout {
+  NSDictionary<NSAttributedStringKey, id>* __strong title_attrs;
+  NSDictionary<NSAttributedStringKey, id>* __strong body_attrs;
+  NSRect icon_rect = NSZeroRect;
+  NSRect title_rect = NSZeroRect;
+  NSRect sharing_rect = NSZeroRect;
+};
+
+BackdropContentLayout ComputeBackdropContentLayout(NSRect bounds,
+                                                   NSString* title_text,
+                                                   NSString* sharing_text,
+                                                   NSColor* text_color,
+                                                   BOOL is_rtl) {
+  BackdropContentLayout layout;
+  CGFloat width = NSWidth(bounds);
+  CGFloat height = NSHeight(bounds);
+  if (width <= 0.0 || height <= 0.0) {
+    return layout;
+  }
+
+  CGFloat center_x = NSMidX(bounds);
+  CGFloat center_y = NSMidY(bounds);
+  CGFloat max_text_width =
+      std::max<CGFloat>(1.0, std::floor(width * kMaxTextWidthRatio));
+  CGFloat text_left = std::round(center_x - max_text_width / 2.0);
+
+  NSFont* title_font = [NSFont systemFontOfSize:kTitleFontSize
+                                         weight:NSFontWeightSemibold];
+  NSFont* body_font = [NSFont systemFontOfSize:kBodyFontSize
+                                        weight:NSFontWeightRegular];
+
+  layout.title_attrs = CreateTextAttributes(title_font, text_color, is_rtl);
+  layout.body_attrs = CreateTextAttributes(body_font, text_color, is_rtl);
+
+  CGFloat title_height = MeasureWrappedTextHeight(
+      title_text, max_text_width, layout.title_attrs, kTitleFontSize);
+  CGFloat body_height =
+      MeasureWrappedTextHeight(sharing_text, max_text_width, layout.body_attrs,
+                               kBodyFontSize + kVerticalSpacing);
+
+  const CGFloat min_icon_top = NSMinY(bounds) + kVerticalSpacing;
+  CGFloat title_bottom = center_y - kVerticalSpacing;
+  CGFloat icon_top = title_bottom - title_height - kVerticalSpacing - kIconSize;
+  if (icon_top < min_icon_top) {
+    CGFloat shift_down = min_icon_top - icon_top;
+    icon_top = min_icon_top;
+    title_bottom += shift_down;
+    center_y += shift_down;
+  }
+
+  layout.icon_rect = NSMakeRect(std::round(center_x - kIconSize / 2.0),
+                                std::round(icon_top), kIconSize, kIconSize);
+  layout.title_rect =
+      NSMakeRect(text_left, std::round(title_bottom - title_height),
+                 max_text_width, title_height);
+  layout.sharing_rect =
+      NSMakeRect(text_left, std::round(center_y), max_text_width, body_height);
+  return layout;
+}
+
 }  // namespace
 
 @implementation PrivacyOverlayBackdropView {
   std::optional<bool> _highContrastOverrideForTesting;
+}
+
+@synthesize titleText = _titleText;
+@synthesize sharingText = _sharingText;
+@synthesize iconImage = _iconImage;
+@synthesize isRTL = _isRTL;
+
+- (instancetype)initWithFrame:(NSRect)frameRect {
+  self = [super initWithFrame:frameRect];
+  if (self) {
+    self.accessibilityElement = YES;
+    self.accessibilityRole = NSAccessibilityStaticTextRole;
+    self.userInterfaceLayoutDirection =
+        NSUserInterfaceLayoutDirectionLeftToRight;
+  }
+  return self;
 }
 
 - (BOOL)isFlipped {
@@ -141,12 +362,67 @@ bool ApplyCaptureExclusion(NSWindow* window) {
   return YES;
 }
 
+- (void)setFrameSize:(NSSize)newSize {
+  NSSize oldSize = self.frame.size;
+  [super setFrameSize:newSize];
+  if (!NSEqualSizes(oldSize, self.frame.size)) {
+    self.needsDisplay = YES;
+  }
+}
+
+- (void)setTitleText:(NSString*)titleText {
+  if (_titleText == titleText ||
+      (titleText && [_titleText isEqualToString:titleText])) {
+    return;
+  }
+  _titleText = [titleText copy];
+  [self updateAccessibilityAttributes];
+  self.needsDisplay = YES;
+}
+
+- (void)setSharingText:(NSString*)sharingText {
+  if (_sharingText == sharingText ||
+      (sharingText && [_sharingText isEqualToString:sharingText])) {
+    return;
+  }
+  _sharingText = [sharingText copy];
+  [self updateAccessibilityAttributes];
+  self.needsDisplay = YES;
+}
+
+- (void)setIconImage:(NSImage*)iconImage {
+  if (_iconImage == iconImage ||
+      (iconImage && [_iconImage isEqual:iconImage])) {
+    return;
+  }
+  _iconImage = iconImage;
+  self.needsDisplay = YES;
+}
+
+- (void)setIsRTL:(BOOL)isRTL {
+  const BOOL normalizedIsRTL = isRTL ? YES : NO;
+  if (_isRTL == normalizedIsRTL) {
+    return;
+  }
+  _isRTL = normalizedIsRTL;
+  self.userInterfaceLayoutDirection =
+      _isRTL ? NSUserInterfaceLayoutDirectionRightToLeft
+             : NSUserInterfaceLayoutDirectionLeftToRight;
+  self.needsDisplay = YES;
+}
+
 - (void)setHighContrastOverrideForTesting:(std::optional<bool>)highContrast {
   if (_highContrastOverrideForTesting == highContrast) {
     return;
   }
   _highContrastOverrideForTesting = highContrast;
   self.needsDisplay = YES;
+}
+
+- (void)updateAccessibilityAttributes {
+  NSString* accessibleText =
+      _sharingText.length > 0 ? _sharingText : (_titleText ?: @"");
+  self.accessibilityValue = accessibleText;
 }
 
 - (BOOL)shouldUseHighContrastColors {
@@ -156,20 +432,55 @@ bool ApplyCaptureExclusion(NSWindow* window) {
   return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldIncreaseContrast;
 }
 
+- (NSRect)sharingTextRectForBounds:(NSRect)bounds {
+  return ComputeBackdropContentLayout(bounds, _titleText, _sharingText,
+                                      NSColor.whiteColor, _isRTL)
+      .sharing_rect;
+}
+
 - (void)drawRect:(NSRect)dirtyRect {
   NSRect bounds = self.bounds;
   if (NSWidth(bounds) <= 0.0 || NSHeight(bounds) <= 0.0) {
     return;
   }
 
-  NSColor* backgroundColor = [self shouldUseHighContrastColors]
+  const BOOL highContrast = [self shouldUseHighContrastColors];
+  NSColor* backgroundColor = highContrast
                                  ? NSColor.windowBackgroundColor
                                  : [NSColor colorWithSRGBRed:kGoogleBlueRed
                                                        green:kGoogleBlueGreen
                                                         blue:kGoogleBlueBlue
                                                        alpha:1.0];
+  NSColor* textColor = highContrast ? NSColor.textColor : NSColor.whiteColor;
+
   [backgroundColor setFill];
   NSRectFill(dirtyRect);
+
+  BackdropContentLayout layout = ComputeBackdropContentLayout(
+      bounds, _titleText, _sharingText, textColor, _isRTL);
+
+  if (_iconImage) {
+    [_iconImage drawInRect:layout.icon_rect
+                  fromRect:NSZeroRect
+                 operation:NSCompositingOperationSourceOver
+                  fraction:1.0
+            respectFlipped:YES
+                     hints:nil];
+  }
+
+  if (_titleText.length > 0 && NSHeight(layout.title_rect) > 0.0) {
+    [_titleText drawWithRect:layout.title_rect
+                     options:NSStringDrawingUsesLineFragmentOrigin |
+                             NSStringDrawingUsesFontLeading
+                  attributes:layout.title_attrs];
+  }
+
+  if (_sharingText.length > 0 && NSHeight(layout.sharing_rect) > 0.0) {
+    [_sharingText drawWithRect:layout.sharing_rect
+                       options:NSStringDrawingUsesLineFragmentOrigin |
+                               NSStringDrawingUsesFontLeading
+                    attributes:layout.body_attrs];
+  }
 }
 
 @end
@@ -224,6 +535,173 @@ bool ApplyCaptureExclusion(NSWindow* window) {
 
 @end
 
+@implementation PrivacyOverlayButtonView {
+  std::optional<bool> _highContrastOverrideForTesting;
+}
+
+- (void)setHighContrastOverrideForTesting:(std::optional<bool>)highContrast {
+  if (_highContrastOverrideForTesting == highContrast) {
+    return;
+  }
+  _highContrastOverrideForTesting = highContrast;
+  self.needsDisplay = YES;
+}
+
+- (BOOL)shouldUseHighContrastColors {
+  if (_highContrastOverrideForTesting.has_value()) {
+    return *_highContrastOverrideForTesting;
+  }
+  return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldIncreaseContrast;
+}
+
+- (void)drawRect:(NSRect)dirtyRect {
+  NSRect insetBounds = NSInsetRect(self.bounds, kButtonBorderWidth / 2.0,
+                                   kButtonBorderWidth / 2.0);
+  if (NSWidth(insetBounds) <= 0.0 || NSHeight(insetBounds) <= 0.0) {
+    return;
+  }
+
+  const BOOL highContrast = [self shouldUseHighContrastColors];
+  NSColor* backgroundColor = highContrast
+                                 ? NSColor.windowBackgroundColor
+                                 : [NSColor colorWithSRGBRed:kGoogleBlueRed
+                                                       green:kGoogleBlueGreen
+                                                        blue:kGoogleBlueBlue
+                                                       alpha:1.0];
+  NSColor* borderColor = highContrast ? NSColor.textColor : NSColor.whiteColor;
+
+  NSBezierPath* path =
+      [NSBezierPath bezierPathWithRoundedRect:insetBounds
+                                      xRadius:kButtonCornerRadius
+                                      yRadius:kButtonCornerRadius];
+  [backgroundColor setFill];
+  [path fill];
+  path.lineWidth = kButtonBorderWidth;
+  [borderColor setStroke];
+  [path stroke];
+}
+
+@end
+
+@implementation PrivacyOverlayButtonWindow {
+  base::RepeatingClosure _onDisconnect;
+}
+
+@synthesize disconnectButton = _disconnectButton;
+@synthesize buttonView = _buttonView;
+
+- (instancetype)initWithTitle:(NSString*)buttonTitle
+                  windowTitle:(NSString*)windowTitle
+                        isRTL:(BOOL)isRTL
+                 onDisconnect:(base::RepeatingClosure)onDisconnect {
+  NSRect initialFrame = NSMakeRect(0, 0, kMinButtonWidth + kButtonMargin * 2.0,
+                                   kMinButtonHeight + kButtonMargin * 2.0);
+  self = [super initWithContentRect:initialFrame
+                          styleMask:NSWindowStyleMaskBorderless |
+                                    NSWindowStyleMaskNonactivatingPanel
+                            backing:NSBackingStoreBuffered
+                              defer:NO];
+  if (self) {
+    _onDisconnect = std::move(onDisconnect);
+    self.releasedWhenClosed = NO;
+    self.hidesOnDeactivate = NO;
+    self.canHide = NO;
+    self.movable = NO;
+    self.backgroundColor = NSColor.clearColor;
+    self.opaque = NO;
+    self.hasShadow = NO;
+    self.level = NSScreenSaverWindowLevel + 1;
+    self.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces |
+                              NSWindowCollectionBehaviorFullScreenAuxiliary |
+                              NSWindowCollectionBehaviorStationary |
+                              NSWindowCollectionBehaviorIgnoresCycle;
+    self.sharingType = NSWindowSharingNone;
+    self.title = windowTitle ?: @"";
+
+    _buttonView = [[PrivacyOverlayButtonView alloc] initWithFrame:initialFrame];
+    _buttonView.userInterfaceLayoutDirection =
+        isRTL ? NSUserInterfaceLayoutDirectionRightToLeft
+              : NSUserInterfaceLayoutDirectionLeftToRight;
+    self.contentView = _buttonView;
+
+    _disconnectButton = [[NSButton alloc]
+        initWithFrame:NSMakeRect(kButtonMargin, kButtonMargin, kMinButtonWidth,
+                                 kMinButtonHeight)];
+    _disconnectButton.buttonType = NSButtonTypeMomentaryPushIn;
+    _disconnectButton.bezelStyle = NSBezelStyleFlexiblePush;
+    _disconnectButton.font = [NSFont systemFontOfSize:kBodyFontSize];
+    _disconnectButton.title = buttonTitle ?: @"";
+    _disconnectButton.accessibilityLabel = buttonTitle ?: @"";
+    _disconnectButton.userInterfaceLayoutDirection =
+        isRTL ? NSUserInterfaceLayoutDirectionRightToLeft
+              : NSUserInterfaceLayoutDirectionLeftToRight;
+    _disconnectButton.target = self;
+    _disconnectButton.action = @selector(onDisconnectClicked:);
+    [_disconnectButton sizeToFit];
+
+    NSRect buttonFrame = _disconnectButton.frame;
+    CGFloat buttonWidth =
+        std::max(kMinButtonWidth, std::ceil(NSWidth(buttonFrame)));
+    CGFloat buttonHeight =
+        std::max(kMinButtonHeight, std::ceil(NSHeight(buttonFrame)));
+    CGFloat windowWidth = buttonWidth + kButtonMargin * 2.0;
+    CGFloat windowHeight = buttonHeight + kButtonMargin * 2.0;
+
+    [self setFrame:NSMakeRect(0, 0, windowWidth, windowHeight) display:NO];
+    _buttonView.frame = NSMakeRect(0, 0, windowWidth, windowHeight);
+    _disconnectButton.frame =
+        NSMakeRect(kButtonMargin, kButtonMargin, buttonWidth, buttonHeight);
+    [_buttonView addSubview:_disconnectButton];
+
+    if (!ApplyCaptureExclusion(self)) {
+      [self orderOut:nil];
+      [self close];
+      return nil;
+    }
+  }
+  return self;
+}
+
+- (NSRect)constrainFrameRect:(NSRect)frameRect toScreen:(NSScreen*)screen {
+  return frameRect;
+}
+
+- (BOOL)canBecomeKeyWindow {
+  return NO;
+}
+
+- (BOOL)canBecomeMainWindow {
+  return NO;
+}
+
+- (void)sendEvent:(NSEvent*)event {
+  // Defense-in-depth: ignore mouse/key events synthesized by the CRD host
+  // process (`InputInjectorMac`) if local and remote inputs race while the
+  // Disconnect button window is visible.
+  if (IsRemoteInjectedEvent(event)) {
+    return;
+  }
+  [super sendEvent:event];
+}
+
+- (void)onDisconnectClicked:(id)sender {
+  // Remote-injected mouse and key `NSEvent`s are filtered upstream in
+  // `-sendEvent:`. Do not inspect `NSApp.currentEvent` here: AppKit retains
+  // the last dequeued `NSEvent` across runloop turns, which would falsely
+  // block local VoiceOver (`AXPress`) / `performClick:` activations if the most
+  // recent app event happened to be remote-injected.
+  if (base::RepeatingClosure on_disconnect = std::exchange(_onDisconnect, {})) {
+    // Defer teardown to the next sequence turn so `PrivacyOverlayButtonWindow`
+    // and `_disconnectButton` remain alive (and enabled while
+    // `accessibilityPerformPress` / `performClick:` unwinds) until AppKit
+    // finishes dispatching the button action.
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, std::move(on_disconnect));
+  }
+}
+
+@end
+
 namespace remoting {
 
 PrivacyOverlayMac::PrivacyOverlayMac(
@@ -265,6 +743,11 @@ PrivacyOverlayMac::SetCaptureExclusionApplierForTesting(
       &GetCaptureExclusionApplierStorage(), std::move(applier));
 }
 
+// static
+bool PrivacyOverlayMac::IsRemoteInjectedEventForTesting(NSEvent* event) {
+  return IsRemoteInjectedEvent(event);
+}
+
 bool PrivacyOverlayMac::BeginOverlay() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
 
@@ -272,7 +755,67 @@ bool PrivacyOverlayMac::BeginOverlay() {
     [NSApplication sharedApplication];
   }
 
-  return UpdateBackdrops();
+  product_name_text_ = l10n_util::GetNSString(IDS_PRODUCT_NAME);
+  if (product_name_text_.length == 0) {
+    LOG(ERROR) << "Failed to load IDS_PRODUCT_NAME for Privacy Overlay";
+    return false;
+  }
+
+  button_text_ = l10n_util::GetNSString(IDS_STOP_SHARING_BUTTON);
+  if (button_text_.length == 0) {
+    LOG(ERROR) << "Failed to load IDS_STOP_SHARING_BUTTON for Privacy Overlay";
+    return false;
+  }
+
+  std::u16string message_template =
+      l10n_util::GetStringUTF16(IDS_MESSAGE_SHARED);
+  is_rtl_ = base::i18n::IsRTL() ||
+            base::i18n::StringContainsStrongRTLChars(message_template);
+
+  // `formatted_email()` already applies macOS BiDi wrapping via
+  // `AdjustStringForLocaleDirection()` when `base::i18n::IsRTL()` is true. Only
+  // wrap with explicit LTR marks when the ICU UI locale is LTR while
+  // `IDS_MESSAGE_SHARED` itself contains strong RTL characters.
+  std::u16string email_for_display = formatted_email();
+  if (is_rtl_ && !base::i18n::IsRTL() &&
+      !base::i18n::StringContainsStrongRTLChars(email_for_display)) {
+    base::i18n::WrapStringWithLTRFormatting(&email_for_display);
+  }
+
+  sharing_with_text_ =
+      l10n_util::GetNSStringF(IDS_MESSAGE_SHARED, email_for_display);
+  if (sharing_with_text_.length == 0) {
+    LOG(ERROR) << "Failed to load IDS_MESSAGE_SHARED for Privacy Overlay";
+    return false;
+  }
+
+  icon_image_ = LoadOverlayIcon();
+
+  if (!UpdateBackdrops()) {
+    return false;
+  }
+
+  button_window_ = [[PrivacyOverlayButtonWindow alloc]
+      initWithTitle:button_text_
+        windowTitle:product_name_text_
+              isRTL:is_rtl_
+       onDisconnect:base::BindRepeating(
+                        &PrivacyOverlayMac::OnDisconnectButtonClicked,
+                        weak_factory_.GetWeakPtr())];
+  if (!button_window_) {
+    return false;
+  }
+
+  PositionDisconnectButton(NSEvent.mouseLocation);
+  DeactivateDisconnectButton();
+
+  NSAccessibilityPostNotificationWithUserInfo(
+      NSApp, NSAccessibilityAnnouncementRequestedNotification, @{
+        NSAccessibilityAnnouncementKey : sharing_with_text_,
+        NSAccessibilityPriorityKey : @(NSAccessibilityPriorityHigh),
+      });
+
+  return true;
 }
 
 void PrivacyOverlayMac::EndOverlay() {
@@ -290,6 +833,14 @@ void PrivacyOverlayMac::EndOverlay() {
     [window close];
   }
   [backdrop_windows_ removeAllObjects];
+
+  if (button_window_) {
+    is_button_hidden_ = true;
+    PrivacyOverlayButtonWindow* button_window =
+        std::exchange(button_window_, nil);
+    [button_window orderOut:nil];
+    [button_window close];
+  }
 }
 
 bool PrivacyOverlayMac::UpdateBackdrops() {
@@ -337,6 +888,7 @@ bool PrivacyOverlayMac::UpdateBackdrops() {
       [backdrop_windows_ addObject:window];
     }
 
+    window.title = product_name_text_;
     PrivacyOverlayBackdropView* view =
         base::apple::ObjCCastStrict<PrivacyOverlayBackdropView>(
             window.contentView);
@@ -344,13 +896,117 @@ bool PrivacyOverlayMac::UpdateBackdrops() {
         NSMakeRect(0, 0, NSWidth(screen_frame), NSHeight(screen_frame));
     if (!NSEqualRects(view.frame, view_frame)) {
       view.frame = view_frame;
-      view.needsDisplay = YES;
     }
+    view.titleText = product_name_text_;
+    view.sharingText = sharing_with_text_;
+    view.iconImage = icon_image_;
+    view.isRTL = is_rtl_;
 
     [window orderFrontRegardless];
   }
 
   return true;
+}
+
+void PrivacyOverlayMac::PositionDisconnectButton(NSPoint cocoa_screen_point) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!button_window_) {
+    return;
+  }
+
+  const std::vector<NSRect> screen_frames = GetScreenFrames();
+  DCHECK(!screen_frames.empty());
+  if (screen_frames.empty()) {
+    return;
+  }
+
+  size_t screen_index =
+      FindScreenIndexForCocoaPoint(screen_frames, cocoa_screen_point);
+  const NSRect& screen_frame = screen_frames[screen_index];
+  CGFloat screen_width = NSWidth(screen_frame);
+  CGFloat screen_height = NSHeight(screen_frame);
+  NSRect button_frame = button_window_.frame;
+  CGFloat button_width = NSWidth(button_frame);
+  CGFloat button_height = NSHeight(button_frame);
+
+  // Measure the wrapped sharing text bounds directly from the current text and
+  // RTL state (independent of `backdrop_windows_`) so the floating Disconnect
+  // button is placed below multi-line text whenever vertical screen space
+  // permits. Clamp to `kVerticalSpacing` from the bottom edge so the button
+  // always remains fully on-screen (overlapping text only when a display is too
+  // short to fit both).
+  NSRect sharing_rect =
+      ComputeBackdropContentLayout(
+          NSMakeRect(0, 0, screen_width, screen_height), product_name_text_,
+          sharing_with_text_, NSColor.whiteColor, is_rtl_)
+          .sharing_rect;
+  CGFloat min_flipped_button_top =
+      std::max<CGFloat>((screen_height / 2.0) + kButtonTopOffset,
+                        NSMaxY(sharing_rect) + kVerticalSpacing);
+  CGFloat max_flipped_button_top = std::max<CGFloat>(
+      kVerticalSpacing, screen_height - button_height - kVerticalSpacing);
+  CGFloat flipped_button_top =
+      std::min(min_flipped_button_top, max_flipped_button_top);
+
+  CGFloat cocoa_x =
+      std::round(NSMinX(screen_frame) + (screen_width - button_width) / 2.0);
+  CGFloat cocoa_y =
+      std::round(NSMaxY(screen_frame) - flipped_button_top - button_height);
+
+  // Store expected origin in global Cocoa screen coordinates (matching
+  // `button_window_.frame.origin`, bottom-left origin of primary display) for
+  // `ShouldRepositionOnDisplacement()` when observing `NSWindowDidMove` (wired
+  // up in a follow-up CL).
+  SetExpectedPosition(static_cast<int>(cocoa_x), static_cast<int>(cocoa_y));
+  [button_window_ setFrameOrigin:NSMakePoint(cocoa_x, cocoa_y)];
+}
+
+void PrivacyOverlayMac::ActivateDisconnectButton(NSPoint cocoa_screen_point) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!button_window_) {
+    return;
+  }
+
+  const NSPoint old_origin = button_window_.frame.origin;
+  PositionDisconnectButton(cocoa_screen_point);
+  if (!is_button_hidden_ &&
+      NSEqualPoints(old_origin, button_window_.frame.origin)) {
+    return;
+  }
+
+  if (!ApplyCaptureExclusion(button_window_)) {
+    LOG(ERROR)
+        << "Failed to apply capture exclusion when activating Disconnect "
+        << "button";
+    EndOverlay();
+    DisconnectSession(
+        "Failed to apply capture exclusion to Disconnect button.");
+    return;
+  }
+  is_button_hidden_ = false;
+  button_window_.ignoresMouseEvents = NO;
+  button_window_.alphaValue = 1.0;
+  [button_window_ orderFrontRegardless];
+  NSAccessibilityPostNotification(button_window_.disconnectButton,
+                                  NSAccessibilityLayoutChangedNotification);
+}
+
+void PrivacyOverlayMac::DeactivateDisconnectButton() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!button_window_) {
+    return;
+  }
+
+  is_button_hidden_ = true;
+  button_window_.ignoresMouseEvents = YES;
+  button_window_.alphaValue = 0.0;
+  [button_window_ orderOut:nil];
+}
+
+void PrivacyOverlayMac::OnDisconnectButtonClicked() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  EndOverlay();
+  DisconnectSession();
 }
 
 // static

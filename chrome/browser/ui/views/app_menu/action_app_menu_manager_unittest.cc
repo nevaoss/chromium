@@ -60,6 +60,10 @@
 #include "ui/views/view_class_properties.h"
 #include "url/gurl.h"
 
+#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
+#include "components/signin/public/base/signin_switches.h"
+#endif
+
 namespace {
 
 class ActionAppMenuManagerTest : public ActionAppMenuTestBase {
@@ -969,6 +973,10 @@ TEST_F(ActionAppMenuManagerTest, AlertedElementPropagatesToSubmenu) {
 }
 #endif  // !BUILDFLAG(CHROME_FOR_TESTING)
 
+// Verifies that `kActionSendTabToSelf` populates a dynamic submenu when target
+// devices or sign-in promo states (`kOfferSignIn` and `kInformNoTargetDevice`)
+// are active, and falls back to a flat action item when no target devices are
+// available under `kOfferFeature`.
 TEST_F(ActionAppMenuManagerTest,
        SendTabToSelfEnhancedDesktopUIv2SubmenuAndPromos) {
   content::RenderViewHostTestEnabler rvh_test_enabler;
@@ -977,7 +985,7 @@ TEST_F(ActionAppMenuManagerTest,
       {send_tab_to_self::kSendTabToSelfEnhancedDesktopUIv2,
        send_tab_to_self::kSendTabToSelfSubmenuSigninPromos,
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
-       send_tab_to_self::kSendTabToSelfNoTargetDeviceQrCode
+       switches::kCrossDeviceSigninFromDesktopFollowup
 #endif
       },
       {});
@@ -1042,12 +1050,26 @@ TEST_F(ActionAppMenuManagerTest,
           "My Phone", "guid1", syncer::DeviceInfo::FormFactor::kPhone,
           syncer::DeviceInfo::OsType::kAndroid, base::Time::Now(),
           /*has_high_precision_timestamp=*/false)});
+
+  // Set synonyms on the global parent container before children are populated
+  // during CreateMenuHierarchy().
+  actions::ActionManager::Get()
+      .FindAction(kActionSendTabToSelf, nullptr)
+      ->AddSynonyms({u"share", u"phone"});
+
   root->ResetActionList();
   menu_manager.CreateMenuHierarchy();
   stts_action = find_send_tab_to_self();
   ASSERT_NE(stts_action, nullptr);
+
   EXPECT_TRUE(stts_action->HasPopulateChildActionsCallback());
   ASSERT_EQ(stts_action->GetChildren().children().size(), 3u);
+
+  // Verify the device leaf item inherited the synonyms.
+  EXPECT_EQ(
+      stts_action->GetChildren().children()[0]->GetActionItem()->GetSynonyms(),
+      stts_action->GetActionItem()->GetSynonyms());
+
   EXPECT_EQ(
       stts_action->GetChildren().children()[2]->GetActionItem()->GetText(),
       l10n_util::GetStringUTF16(IDS_SEND_TAB_TO_SELF_MANAGE_DEVICES));
