@@ -788,12 +788,9 @@ void WaylandInputMethodContext::OnCursorPosition(int32_t index,
 
 void WaylandInputMethodContext::OnDeleteSurroundingText(int32_t index,
                                                         uint32_t length) {
-<<<<<<< HEAD
 #if BUILDFLAG(IS_NEVA_APPRUNTIME)
   ime_delegate_->OnDeleteRange(index, length);
 #else   // BUILDFLAG(IS_NEVA_APPRUNTIME)
-  const auto& [surrounding_text, utf16_offset, selection, unsused_composition] =
-=======
   if (index < 0) {
     LOG(ERROR) << "The deletion index is negative.";
     return;
@@ -802,13 +799,16 @@ void WaylandInputMethodContext::OnDeleteSurroundingText(int32_t index,
   // text place.
   const size_t start = surrounding_text_offset_ + index;
   DeleteSurroundingTextInRange(start, start + length);
+#endif  // BUILDFLAG(IS_NEVA_APPRUNTIME)
 }
 
 void WaylandInputMethodContext::OnDeleteSurroundingTextRelativeToCursor(
     int32_t index,
     uint32_t length) {
+#if BUILDFLAG(IS_NEVA_APPRUNTIME)
+  ime_delegate_->OnDeleteRange(index, length);
+#else   // BUILDFLAG(IS_NEVA_APPRUNTIME)
   const auto& [surrounding_text, utf16_offset, selection, unused_composition] =
->>>>>>> 160.0.8158.0~1
       surrounding_text_tracker_.predicted_state();
   CHECK(selection.IsValid(), base::NotFatalUntil::M163);
 
@@ -829,6 +829,7 @@ void WaylandInputMethodContext::OnDeleteSurroundingTextRelativeToCursor(
   }
   DeleteSurroundingTextInRange(static_cast<size_t>(start),
                                static_cast<size_t>(end));
+#endif  // BUILDFLAG(IS_NEVA_APPRUNTIME)
 }
 
 void WaylandInputMethodContext::DeleteSurroundingTextInRange(size_t start,
@@ -858,7 +859,6 @@ void WaylandInputMethodContext::DeleteSurroundingTextInRange(size_t start,
 
   surrounding_text_tracker_.OnExtendSelectionAndDelete(before, after);
   ime_delegate_->OnDeleteSurroundingText(before, after);
-#endif  // BUILDFLAG(IS_NEVA_APPRUNTIME)
 }
 
 void WaylandInputMethodContext::OnKeysym(uint32_t keysym,
