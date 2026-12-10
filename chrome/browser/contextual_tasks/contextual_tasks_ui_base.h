@@ -5,6 +5,7 @@
 #ifndef CHROME_BROWSER_CONTEXTUAL_TASKS_CONTEXTUAL_TASKS_UI_BASE_H_
 #define CHROME_BROWSER_CONTEXTUAL_TASKS_CONTEXTUAL_TASKS_UI_BASE_H_
 
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -82,7 +83,7 @@ class ContextualTasksUIBase
 
   Profile* GetProfile();
   content::WebContents* GetWebUIWebContents();
-  BrowserWindowInterface* GetBrowser();
+  virtual BrowserWindowInterface* GetBrowser();
   virtual contextual_tasks::ContextualTasksPanelController*
   GetPanelController();
   contextual_tasks::ContextualTasksUiService* GetUiService();
@@ -101,6 +102,8 @@ class ContextualTasksUIBase
   void UnpinSidePanel() override;
   void OpenMyActivityUi() override;
   void OpenOverflowMenuHelpUi() override;
+  void OpenManageAccountUi() override;
+  void OpenLogOutFlow() override;
   void OpenFeedbackUi() override;
   void MoveTaskUiToNewTab() override;
   void ShowThreadHistory() override;
@@ -161,7 +164,8 @@ class ContextualTasksUIBase
   void OnChipMousePressed(
       toolbar_ui_api::mojom::LhsChipIdentifier identifier) override;
   void OnChipClicked(toolbar_ui_api::mojom::LhsChipIdentifier identifier,
-                     bool is_mouse_interaction) override;
+                     bool is_mouse_interaction,
+                     uint32_t state_token) override;
   void OnChipPointerEntered(
       toolbar_ui_api::mojom::LhsChipIdentifier identifier) override;
   void OnChipPointerExited(
@@ -212,6 +216,12 @@ class ContextualTasksUIBase
   bool IsAiPage() const { return is_ai_page_; }
   virtual void SetIsAiPage(bool is_ai_page);
 
+  bool IsContextualTasksEligibleOnInit() const {
+    return is_contextual_tasks_eligible_on_init_;
+  }
+  virtual bool CanExpandToFullTab() const;
+  virtual void UpdateExpandButtonEnabled(bool enabled);
+
   // The title of the active conversation thread, or nullopt if no thread is
   // active (e.g. on AI zero-state landing pages or non-AI URLs).
   //
@@ -230,10 +240,33 @@ class ContextualTasksUIBase
   void NotifySidePanelStateChanged();
 
  protected:
+  // Returns whether the pinning promo can be triggered for `url` and
+  // `panel_controller` (returns false if null). The pinning IPH should only be
+  // triggered when:
+  // 1. Results have fully loaded (finished streaming) for a contextual query
+  //    about a webpage/tab or PDF (excluding initial visual-selection-only
+  //    Lens Overlay queries, unless the user manually adds a webpage or PDF
+  //    later in the session).
+  // 2. The side panel is open & the ephemeral button is showing.
+  // 3. The user hasn't yet pinned the side panel.
+  static bool CanTriggerPinningPromoForAiPage(
+      const GURL& url,
+      ContextualTasksPanelController* panel_controller);
+
   // Helper to dynamically resolve the active tab's permission controller.
   virtual ContextualTasksPermissionController* GetActiveController();
 
  private:
+  // Opens `url` in a new foreground tab from the panel's own UI, so the new tab
+  // doesn't inherit the side panel's task.
+  void OpenUrlInNewTabFromPanelUi(const GURL& url);
+
+  // Refreshes the profile indicator when the Google accounts in the cookie
+  // jar change, such as when the fresh list replaces the one cached from a
+  // previous session. This is a separate class because `ContextualTasksUI`
+  // already inherits `signin::IdentityManager::Observer`.
+  class CookieJarObserver;
+
   mojo::Receiver<contextual_tasks_toolbar::mojom::PageHandlerFactory>
       toolbar_page_factory_receiver_{this};
   mojo::Receiver<contextual_tasks_toolbar::mojom::PageHandler>
@@ -248,6 +281,7 @@ class ContextualTasksUIBase
   toolbar_ui_api::mojom::PermissionDashboardStatePtr
       last_pushed_permission_dashboard_state_;
   bool is_ai_page_ = false;
+  bool is_contextual_tasks_eligible_on_init_ = false;
   std::optional<std::string> thread_title_;
 
 #if !BUILDFLAG(IS_ANDROID)
@@ -255,6 +289,8 @@ class ContextualTasksUIBase
                           PinnedToolbarActionsModel::Observer>
       pinned_toolbar_actions_model_observation_{this};
 #endif
+
+  std::unique_ptr<CookieJarObserver> cookie_jar_observer_;
 
   std::unique_ptr<user_education::HelpBubbleHandler> help_bubble_handler_;
   mojo::Receiver<help_bubble::mojom::HelpBubbleHandlerFactory>

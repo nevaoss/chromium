@@ -5,12 +5,14 @@
 #include "components/device_signals/core/browser/android/android_signals_collector.h"
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "base/android/android_info.h"
 #include "base/android/device_info.h"
+#include "base/feature_list.h"
 #include "base/functional/bind.h"
 #include "base/metrics/histogram_functions.h"
 #include "base/strings/stringprintf.h"
@@ -94,9 +96,10 @@ void AndroidSignalsCollector::GetOsSignals(
   OsSignalsResponse signal_response;
 
   if (permission == UserPermission::kGranted) {
-    // TODO(crbug.com/449189531): Refactor and use `policy::GetDeviceName()`
-    // instead.
-    signal_response.display_name = base::android::device_info::device_name();
+    signal_response.display_name =
+        base::FeatureList::IsEnabled(policy::kReportAndroidMachineName)
+            ? policy::GetDeviceName()
+            : base::android::device_info::device_name();
   }
   signal_response.operating_system = policy::GetOSPlatform();
   signal_response.os_version = base::SysInfo::OperatingSystemVersion();
@@ -111,6 +114,10 @@ void AndroidSignalsCollector::GetOsSignals(
   signal_response.screen_lock_secured =
       os_security_info_provider_->IsDeviceSecure() ? SettingValue::ENABLED
                                                    : SettingValue::DISABLED;
+  signal_response.disk_encryption =
+      os_security_info_provider_->GetDiskEncryption();
+  // Android has no OS firewall whose state Chrome can evaluate.
+  signal_response.os_firewall = std::nullopt;
 
   response.os_signals_response = std::move(signal_response);
 

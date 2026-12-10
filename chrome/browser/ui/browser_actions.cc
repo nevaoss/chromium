@@ -166,6 +166,8 @@
 #include "chrome/browser/ui/user_education/browser_user_education_interface.h"
 #include "chrome/browser/ui/views/app_menu/app_menu_action_item.h"
 #include "chrome/browser/ui/views/commerce/discounts_page_action_view_controller.h"
+#include "chrome/browser/ui/views/contextual_tasks/contextual_tasks_ephemeral_button_controller.h"
+#include "chrome/browser/ui/views/contextual_tasks/contextual_tasks_ephemeral_button_utils.h"
 #include "chrome/browser/ui/views/file_system_access/file_system_access_bubble_controller.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/toolbar_button_provider.h"
@@ -686,6 +688,14 @@ void BrowserActions::InitializeSidePanelActions() {
       contextual_tasks_image = ui::ImageModel::FromVectorIcon(
           vector_icons::kGoogleColorIcon, ui::kColorIcon);
 #endif
+    } else if (contextual_tasks::ShouldUseGraySuperGIconForPinButtons()) {
+#if BUILDFLAG(GOOGLE_CHROME_BRANDING)
+      contextual_tasks_image = ui::ImageModel::FromVectorIcon(
+          vector_icons::kGoogleGLogoMonochromeIcon, ui::kColorIcon);
+#else
+      contextual_tasks_image = ui::ImageModel::FromVectorIcon(
+          vector_icons::kGoogleColorIcon, ui::kColorIcon);
+#endif
     }
     root_action_item_->AddChild(
         actions::ActionItem::Builder(
@@ -695,14 +705,33 @@ void BrowserActions::InitializeSidePanelActions() {
                   if (!bwi) {
                     return;
                   }
+                  if (contextual_tasks::
+                          IsContextualTasksEphemeralPinButtonRefactorEnabled() &&
+                      !contextual_tasks::GetEffectivePinState(
+                          bwi->GetProfile())) {
+                    base::OnceClosure on_ephemeral_open;
+                    if (auto* const ephemeral_controller =
+                            ContextualTasksEphemeralButtonController::From(
+                                bwi)) {
+                      on_ephemeral_open = base::BindOnce(
+                          &ContextualTasksEphemeralButtonController::
+                              RecordEphemeralButtonClicked,
+                          base::Unretained(ephemeral_controller));
+                    }
+                    contextual_tasks::HandleEphemeralButtonPressed(
+                        bwi, std::move(on_ephemeral_open));
+                    return;
+                  }
                   auto* controller =
                       contextual_tasks::ContextualTasksPanelController::From(
                           bwi);
                   if (controller) {
-                    // Only mark the "icon changed" promo as used when in the
+                    // Only mark the "icon changed" promo as used when in a
                     // Super G arm, so clicking the old pinned icon before the
                     // flag is enabled does not suppress the promo later.
-                    if (contextual_tasks::ShouldUseSuperGIconForPinButtons()) {
+                    if (contextual_tasks::ShouldUseSuperGIconForPinButtons() ||
+                        contextual_tasks::
+                            ShouldUseGraySuperGIconForPinButtons()) {
                       if (auto* const user_ed =
                               BrowserUserEducationInterface::From(bwi)) {
                         user_ed->NotifyFeaturePromoFeatureUsed(
@@ -756,6 +785,14 @@ void BrowserActions::InitializeSidePanelActions() {
                                               kNewThread);
                       }
                     }
+                    if (!is_open) {
+                      if (auto* const ephemeral_controller =
+                              ContextualTasksEphemeralButtonController::From(
+                                  bwi)) {
+                        ephemeral_controller->RecordToolbarButtonOpenClick(
+                            /*is_permanent_button=*/true);
+                      }
+                    }
                   }
                   if (contextual_tasks::
                           IsContextualTasksPinButtonInToolbarEnabled() &&
@@ -777,7 +814,12 @@ void BrowserActions::InitializeSidePanelActions() {
                 actions::kActionItemPinnableKey,
                 static_cast<
                     std::underlying_type_t<actions::ActionPinnableState>>(
-                    actions::ActionPinnableState::kPinnable))
+                    (!contextual_tasks::
+                         IsContextualTasksEphemeralPinButtonRefactorEnabled() ||
+                     contextual_tasks::EntryPointEligibilityManager::
+                         IsPinningEligible(profile))
+                        ? actions::ActionPinnableState::kPinnable
+                        : actions::ActionPinnableState::kNotPinnable))
             .SetVisible(contextual_tasks::EntryPointEligibilityManager::
                             IsPinningEligible(profile))
             .Build());
@@ -914,9 +956,7 @@ void BrowserActions::InitializePageActionIconActions() {
           base::BindRepeating(
               [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                  actions::ActionInvocationContext context) {
-                bwi->GetActiveTabInterface()
-                    ->GetTabFeatures()
-                    ->zoom_view_controller()
+                zoom::ZoomViewController::From(bwi->GetActiveTabInterface())
                     ->UpdateBubbleVisibility(
                         /*prefer_to_show_bubble=*/true,
                         /*from_user_gesture=*/true);
@@ -4642,6 +4682,7 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
           .SetText(GetCleanTitleText(l10n_util::GetStringUTF16(IDS_FEEDBACK)))
           .SetTooltipText(
               GetCleanTooltipText(l10n_util::GetStringUTF16(IDS_FEEDBACK)))
+          .SetAccelerator(GetAcceleratorForCommandId(IDC_FEEDBACK))
           .SetImage(ui::ImageModel::FromVectorIcon(
               features::IsRoundedIconsEnabled() ? kFeedbackIcon
                                                 : kReportOldIcon))
@@ -4745,6 +4786,7 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
           .SetImage(ui::ImageModel::FromVectorIcon(
               features::IsRoundedIconsEnabled() ? kHelpCustomIcon
                                                 : kHelpMenuOldIcon))
+          .SetAccelerator(GetAcceleratorForCommandId(IDC_HELP_PAGE_VIA_MENU))
           .Build());
 
   root_action_item_->AddChild(
@@ -4847,9 +4889,7 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
           IDS_CHROME_ENTERPRISE_RELEASE_NOTES, omnibox::kChromeProductIcon,
           /*is_pinnable=*/false)
 #if BUILDFLAG(IS_LINUX)
-          .SetVisible(
-              enterprise_util::IsBrowserManaged(profile) &&
-              base::FeatureList::IsEnabled(features::kEnterpriseReleaseNotes))
+          .SetVisible(enterprise_util::IsBrowserManaged(profile))
 #else
           .SetVisible(false)
 #endif
@@ -5436,6 +5476,10 @@ void BrowserActions::InitializeSubmenuActions() {
           features::IsRoundedIconsEnabled() ? kHelpCustomIcon
                                             : kHelpMenuOldIcon,
           /*is_pinnable=*/false)
+          .SetImage(ui::ImageModel::FromVectorIcon(
+              features::IsRoundedIconsEnabled() ? kHelpCustomIcon
+                                                : kHelpMenuOldIcon,
+              ui::kColorIcon))
           .Build());
 
   root_action_item_->AddChild(

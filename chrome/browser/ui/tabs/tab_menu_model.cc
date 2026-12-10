@@ -536,7 +536,8 @@ void TabMenuModel::Build(int index) {
                       IDS_TAB_CXMENU_DUPLICATE);
   SetElementIdentifierAt(GetItemCount() - 1, kDuplicateMenuItem);
 
-  bool will_pin = tab_strip_->WillContextMenuPin(index);
+  bool will_pin = tab_strip_->WillContextMenuPin(
+      tab_strip_->GetTabAtIndex(index)->GetHandle());
   AddItemWithStringId(
       TabStripModel::CommandTogglePinned,
       will_pin ? IDS_TAB_CXMENU_PIN_TAB : IDS_TAB_CXMENU_UNPIN_TAB);
@@ -565,7 +566,8 @@ void TabMenuModel::Build(int index) {
   const int num_mute_tabs =
       is_single_split ? tab_strip_->GetSplitData(*split)->ListTabs().size()
                       : num_tabs;
-  const bool will_mute = tab_strip_->WillContextMenuMuteSites(index);
+  const bool will_mute = tab_strip_->WillContextMenuMuteSites(
+      tab_strip_->GetTabAtIndex(index)->GetHandle());
   const std::u16string mute_label = l10n_util::GetPluralStringFUTF16(
       will_mute ? IDS_TAB_CXMENU_SOUND_MUTE_SITE
                 : IDS_TAB_CXMENU_SOUND_UNMUTE_SITE,

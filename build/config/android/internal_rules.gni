@@ -28,8 +28,13 @@ _robolectric_libs_dir =
     rebase_path(
         get_label_info("//:foo($robolectric_toolchain)", "root_out_dir"),
         root_build_dir)
-_nullaway_jar = "//third_party/android_build_tools/nullaway/cipd/nullaway.jar"
+_nullaway_jar =
+    "//third_party/android_build_tools/error_prone/cipd/nullaway.jar"
 _rebased_nullaway_jar = rebase_path(_nullaway_jar, root_build_dir)
+
+# A native-image of javac + Error Prone, used by errorprone.py on linux-x64.
+_error_prone_native_image =
+    "//third_party/android_build_tools/error_prone/cipd/error_prone"
 
 # The following _java_*_types variables capture all the existing target types.
 # If a new type is introduced, please add it to one of these categories,
@@ -98,7 +103,8 @@ java_target_patterns = java_library_patterns + java_resource_patterns
 _r8_path = "//third_party/r8/cipd/lib/r8.jar"
 _custom_r8_path = "//third_party/r8/custom_r8.jar"
 _custom_d8_path = "//third_party/r8/custom_d8.jar"
-_custom_d8_binary_path = "//third_party/r8/cipd/bin/custom_d8"
+_chrome_d8_binary_path = "//third_party/r8/cipd/bin/chrome_d8"
+_chrome_r8_binary_path = "//third_party/r8/cipd/bin/chrome_r8"
 _signflinger_jar_path =
     "//third_party/android_build_tools/signflinger/cipd/signflinger.jar"
 _signflinger_binary_path =
@@ -740,7 +746,6 @@ template("test_runner_script") {
       output_conversion = "json"
       outputs = [ _install_artifacts_json ]
       data_keys = [ "install_artifacts" ]
-      walk_keys = [ "install_artifacts_barrier" ]
       rebase = root_build_dir
     }
   }
@@ -1574,7 +1579,6 @@ if (enable_java_templates) {
 
   # Variables
   #   apply_mapping: The path to the ProGuard mapping file to apply.
-  #   disable_incremental: Disable incremental dexing.
   template("dex") {
     _min_sdk_version = default_min_sdk_version
     if (defined(invoker.min_sdk_version)) {
@@ -1694,7 +1698,7 @@ if (enable_java_templates) {
         depfile = "$target_gen_dir/$target_name.d"
         outputs = [ invoker.output ]
         inputs = [
-                   _custom_d8_binary_path,
+                   _chrome_d8_binary_path,
                    _custom_d8_path,
                    _r8_path,
                    _signflinger_binary_path,
@@ -1734,14 +1738,6 @@ if (enable_java_templates) {
           args += [ "--warnings-as-errors" ]
         }
 
-        if (enable_incremental_d8 && !(defined(invoker.disable_incremental) &&
-                                       invoker.disable_incremental)) {
-          # Don't use incremental dexing for ProGuarded inputs as a precaution.
-          args += [
-            "--incremental-dir",
-            rebase_path("$target_out_dir/$target_name", root_build_dir),
-          ]
-        }
         if (_is_library) {
           args += [ "--intermediate" ]
         }
@@ -1789,22 +1785,15 @@ if (enable_java_templates) {
             _rebased_build_config =
                 rebase_path(invoker.build_config, root_build_dir)
             args += [
-              # Pass the full classpath to find new dependencies that are not in
-              # the .desugardeps file.
               # R8 cannot use interface classpath (crbug.com/417451320)
               "--classpath=@FileArg($_rebased_build_config:javac_full_classpath)",
             ]
           }
 
           if (_min_sdk_version < 24) {
-            _desugar_dependencies_path =
-                "$target_gen_dir/$target_name.desugardeps"
             inputs += [ android_sdk_jar ]
-            args += [
-              "--desugar-dependencies",
-              rebase_path(_desugar_dependencies_path, root_build_dir),
-              "--bootclasspath=@FileArg($_rebased_build_config:sdk_jars)",
-            ]
+            args +=
+                [ "--bootclasspath=@FileArg($_rebased_build_config:sdk_jars)" ]
           }
         }
 
@@ -2525,12 +2514,6 @@ if (enable_java_templates) {
             invoker.expected_android_manifest_version_code_offset,
           ]
         }
-        if (defined(invoker.expected_android_manifest_library_version_offset)) {
-          args += [
-            "--verification-library-version-offset",
-            invoker.expected_android_manifest_library_version_offset,
-          ]
-        }
         if (fail_on_android_expectations) {
           args += [ "--fail-on-expectations" ]
         }
@@ -3013,10 +2996,7 @@ if (enable_java_templates) {
 
       if (invoker.use_turbine) {
         script = "//build/android/gyp/turbine.py"
-        inputs = [
-          "$android_jdk_home/bin/java",
-          android_sdk_jar,
-        ]
+        inputs = java_paths_for_inputs + [ android_sdk_jar ]
       } else if (invoker.enable_errorprone) {
         script = "//build/android/gyp/errorprone.py"
         inputs = javac_paths_for_inputs
@@ -3199,6 +3179,9 @@ if (enable_java_templates) {
           # https://source.chromium.org/chromium/chromium/src/+/main:tools/android/errorprone_plugin/src/org/chromium/tools/errorprone/plugin/UseNetworkAnnotations.java;l=84;drc=dfd88085261b662a5c0a1abea1a3b120b08e8e48
           inputs += [ "//tools/android/errorprone_plugin/OWNERS" ]
           args += [ "--has-chromium-plugin" ]
+          if (host_os == "linux" && host_cpu == "x64") {
+            inputs += [ _error_prone_native_image ]
+          }
         }
         if (defined(testonly) && testonly) {
           args += [ "--testonly" ]
@@ -3279,12 +3262,11 @@ if (enable_java_templates) {
         invoker.output_jar_path,
         invoker.output_interface_jar_path,
       ]
-      inputs = kotlinc_paths_for_inputs + java_paths_for_inputs +
-               invoker.source_files + _java_srcjars +
-               [
-                 _build_config,
-                 invoker.target_sources_file,
-               ]
+      inputs =
+          kotlinc_paths_for_inputs + invoker.source_files + _java_srcjars + [
+            _build_config,
+            invoker.target_sources_file,
+          ]
 
       _rebased_build_config = rebase_path(_build_config, root_build_dir)
       _rebased_output_jar_path =
@@ -4435,9 +4417,6 @@ if (enable_java_templates) {
           enable_desugar = _enable_desugar
           ignore_desugar_missing_deps = !_enable_bytecode_checks
 
-          # There's no value in per-class dexing prebuilts since they never
-          # change just one class at a time.
-          disable_incremental = _is_prebuilt
           output = _dex_path
           deps = _processed_jar_deps + _unprocessed_jar_deps
 

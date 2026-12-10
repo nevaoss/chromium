@@ -8,6 +8,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "base/callback_list.h"
 #include "base/containers/flat_map.h"
@@ -35,7 +37,7 @@
 namespace content {
 class RenderFrameHost;
 class WebContents;
-}
+}  // namespace content
 
 namespace views {
 class WebView;
@@ -95,15 +97,12 @@ class SelectionOverlayController
       mojo::PendingReceiver<selection::SelectionOverlayPageHandler> receiver,
       mojo::PendingRemote<selection::SelectionOverlayPage> page);
 
-  // Bind the legacy IPC endpoint. See the comment on
-  // `Session::capture_region_observer`.
-  void BindCaptureRegionObserver(
-      mojo::PendingRemote<mojom::CaptureRegionObserver> observer);
   static void CaptureRegion(
       tabs::TabInterface* tab,
       GlicSharingManagerInternal& sharing_manager,
       mojo::PendingRemote<mojom::CaptureRegionObserver> observer,
-      mojom::TabContextOptionsPtr options);
+      mojom::TabContextOptionsPtr options,
+      bool capture_region_handoff = false);
 
   // Returns whether a new overlay session can start on the current tab,
   // applying to every entry point.
@@ -146,6 +145,17 @@ class SelectionOverlayController
   // session, and forwards changes to the overlay.
   void ObserveSidePanelState();
   void OnSidePanelStateChanged(GlicSidePanelCoordinator::State state);
+  // Binds the web client's end of the session. See
+  // `Session::capture_region_observer`.
+  void BindCaptureRegionObserver(
+      mojo::PendingRemote<mojom::CaptureRegionObserver> observer);
+  // Asks the panel's web client to take over a session started from the
+  // page, when the panel is open: from `ShowImpl()` if it already is, from
+  // `OnSidePanelStateChanged()` if it opens mid-session. The client answers
+  // with `CaptureRegion()`, which calls `AdoptSession()`.
+  void PostHandSessionToPanel();
+  void HandSessionToPanel();
+  void AdoptSession(mojo::PendingRemote<mojom::CaptureRegionObserver> observer);
   // What `SelectionOverlayPage::SetSidePanelOpen()` sends: the panel is
   // showing, or backgrounded and comes back with `tab_`.
   bool IsSidePanelOpen() const;
@@ -196,6 +206,7 @@ class SelectionOverlayController
       const base::UnguessableToken& action_id,
       mojo::GenericPendingAssociatedReceiver channel) override;
   void OpenSettings() override;
+  void OpenDogfoodFeedback() override;
 
  private:
   void OnScreenshotTaken(const SkBitmap& bitmap);
@@ -207,12 +218,22 @@ class SelectionOverlayController
 
   void SetScreenshot(const SkBitmap& screenshot, SkBitmap rgb_screenshot);
 
-  // Render all the selected regions on top of the redacted screenshot.
-  void RenderRegions(bool should_focus_panel);
-  // Renders the pre-selected regions once the overlay is bound and the page
-  // context is ready. Called from each of those steps, so whichever finishes
-  // last does the work.
-  void RenderPendingRegions();
+  // The selected regions that fit in the redacted screenshot, in canvas
+  // pixels, in the form the Glic web client takes. Needs the redacted
+  // screenshot.
+  using CapturedRegions = std::vector<
+      std::pair<base::UnguessableToken, glic::mojom::CapturedRegionPtr>>;
+  CapturedRegions GetCapturedRegions() const;
+  // Sends the selected regions to the overlay WebUI and to the tab's Glic
+  // instance. Nothing goes out until the redacted screenshot is here, and
+  // nothing goes to the panel until the page context is; until then the panel
+  // send is pending and `SyncRegionsToPanelIfPending()` finishes it.
+  void SyncRegions(bool should_focus_panel);
+  // The panel half of `SyncRegions()`, for when only the panel is behind.
+  void SyncRegionsToPanel(bool should_focus_panel);
+  void SyncRegionsToPanelIfPending();
+  void SendRegionsToPanel(CapturedRegions captured_regions,
+                          bool should_focus_panel);
 
   struct SelectedRegionData {
     explicit SelectedRegionData(selection::SelectedRegionPtr region);
@@ -256,8 +277,7 @@ class SelectionOverlayController
       bool complete,
       std::vector<std::unique_ptr<::selection::Suggestion>> suggestions);
   glic::mojom::AdditionalContextPtr CreateAdditionalContext(
-      std::vector<std::pair<base::UnguessableToken,
-                            glic::mojom::CapturedRegionPtr>> regions);
+      CapturedRegions regions);
 
   // Everything that belongs to one overlay session. Staged by the entry points
   // before the session starts, and replaced with a fresh one by `Reset()` when
@@ -272,19 +292,32 @@ class SelectionOverlayController
     mojo::Receiver<selection::SelectionOverlayPageHandler> receiver;
     mojo::Remote<selection::SelectionOverlayPage> page;
 
-    // Legacy IPC that's used to signal the web client any browser side errors,
-    // and used to dismiss the overlay from the web client. Only bound if the
-    // overlay is invoked from the web client (web client UI, keyboard
-    // shortcut). There are other invocations from outside the web client.
-    // TODO(b/452032491): Remove this once the old codepath is no longer used.
+    // The web client's end of a session it owns (`owner == kPanel`): errors
+    // go to it, and the overlay closes when the client drops it. Not bound
+    // for a session the page started, until the panel takes that session
+    // over. Use `owner`, not this, to tell the two apart.
     mojo::Remote<mojom::CaptureRegionObserver> capture_region_observer;
+
+    // Who started the session. Set by the entry point; a session the panel
+    // adopts after opening mid-session becomes `kPanel` (b/577143587).
+    enum class Owner {
+      // Started without the web client: `Show()` / `ShowWithSelection()`,
+      // from the hotkey, context menu or selection chip while the side panel
+      // is closed. Handing off to Glic closes the overlay.
+      kDirect,
+      // Started by the side panel's web client through `CaptureRegion()`, or
+      // handed to it when the panel opened mid-session. The overlay stays up
+      // after a hand-off, next to the panel.
+      kPanel,
+    };
+    Owner owner = Owner::kDirect;
 
     bool screenshot_available = false;
     selection::InteractionOptionsPtr interaction_options =
         selection::InteractionOptions::New();
-    // Whether the regions pre-selected at the start of the session still need
-    // to be sent to the web client.
-    bool staged_region_needs_render = false;
+    // Whether `SyncRegions()` ran before the page context and the redacted
+    // screenshot were here, and the panel still has to get the regions.
+    bool panel_sync_pending = false;
     SkBitmap initial_rgb_screenshot;
     SkBitmap redacted_screenshot;
     mojom::TabContextResultPtr tab_context;

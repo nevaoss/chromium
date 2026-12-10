@@ -864,7 +864,7 @@ static_library("test_support") {
     ]
   }
 
-  if (is_chromeos) {
+  if (enable_smart_card) {
     sources += [
       "../browser/smart_card/mock_smart_card_context_factory.cc",
       "../browser/smart_card/mock_smart_card_context_factory.h",
@@ -2372,10 +2372,7 @@ test("content_browsertests") {
   }
 
   if (is_chromeos) {
-    sources += [
-      "../browser/direct_sockets/firewall_hole_browsertest.cc",
-      "../browser/smart_card/smart_card_browsertest.cc",
-    ]
+    sources += [ "../browser/direct_sockets/firewall_hole_browsertest.cc" ]
 
     deps += [
       "//chromeos/components/firewall_hole",
@@ -2388,6 +2385,10 @@ test("content_browsertests") {
         "//content/browser/direct_sockets/firewall_hole_delegate.h",
       ]
     }
+  }
+
+  if (enable_smart_card) {
+    sources += [ "../browser/smart_card/smart_card_browsertest.cc" ]
   }
 
   # HID support is not available without udev.
@@ -2416,7 +2417,10 @@ test("content_browsertests") {
       "../browser/site_per_process_mac_browsertest.mm",
       "../renderer/render_view_browsertest_mac.mm",
     ]
-    deps += [ "//third_party/ocmock" ]
+    deps += [
+      "//components/remote_cocoa/app_shim",
+      "//third_party/ocmock",
+    ]
     data_deps += [ "//content/shell:content_shell" ]
     data += [ "$root_out_dir/Content Shell.app/" ]
     frameworks = [ "ScreenCaptureKit.framework" ]
@@ -2770,7 +2774,6 @@ test("content_unittests") {
     "../browser/media/session/media_session_uma_helper_unittest.cc",
     "../browser/media/system_media_controls/system_media_controls_notifier_unittest.cc",
     "../browser/media/webaudio/audio_context_manager_impl_unittest.cc",
-    "../browser/memory/swap_metrics_driver_impl_unittest.cc",
     "../browser/memory_coordinator/browser_memory_coordinator_impl_unittest.cc",
     "../browser/memory_coordinator/child_memory_consumer_registry_host_unittest.cc",
     "../browser/memory_coordinator/zero_limit_policy_unittest.cc",

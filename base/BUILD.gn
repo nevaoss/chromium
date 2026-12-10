@@ -317,6 +317,7 @@ component("base") {
     "containers/id_map.h",
     "containers/intrusive_heap.cc",
     "containers/intrusive_heap.h",
+    "containers/linear_find.h",
     "containers/linked_list.cc",
     "containers/linked_list.h",
     "containers/lru_cache.h",
@@ -591,6 +592,8 @@ component("base") {
     "metrics/user_metrics_action.h",
     "no_destructor.h",
     "not_fatal_until.h",
+    "not_fatal_until_severity_override.cc",
+    "not_fatal_until_severity_override.h",
     "notimplemented.h",
     "notreached.h",
     "observer_list.h",
@@ -2666,6 +2669,7 @@ if (enable_rust_api_from_cpp) {
   rust_api_from_cpp("base_rs_api") {
     bindings_target = ":base"
     public_headers = [ "types/id_type.h" ]
+    root_namespaces = [ "base" ]
 
     # Limiting visibility, because certain foundational libraries (`//base`,
     # `//net`, etc) can't use `rust_api_from_cpp` yet.  For more details see
@@ -3369,6 +3373,9 @@ executable("containers_memory_benchmark") {
 }
 
 test("base_perftests") {
+  configs -= [ "//build/config/compiler:thinlto_optimize_default" ]
+  configs += [ "//build/config/compiler:thinlto_optimize_max" ]
+
   sources = [
     "base64_perftest.cc",
     "byte_conversions_perftest.cc",
@@ -3436,6 +3443,9 @@ test("base_perftests") {
 }
 
 test("partition_alloc_perftests") {
+  configs -= [ "//build/config/compiler:thinlto_optimize_default" ]
+  configs += [ "//build/config/compiler:thinlto_optimize_max" ]
+
   deps = [
     "//base/allocator/partition_allocator/src/partition_alloc:perftests",
     "//testing/gtest:gtest_main",
@@ -3858,6 +3868,7 @@ test("base_unittests") {
     "containers/heap_array_unittest.cc",
     "containers/id_map_unittest.cc",
     "containers/intrusive_heap_unittest.cc",
+    "containers/linear_find_unittest.cc",
     "containers/linked_list_unittest.cc",
     "containers/lru_cache_unittest.cc",
     "containers/map_util_unittest.cc",
@@ -4976,6 +4987,7 @@ if (enable_nocompile_tests) {
       "containers/fixed_flat_map_nocompile.nc",
       "containers/fixed_flat_set_nocompile.nc",
       "containers/heap_array_nocompile.nc",
+      "containers/linear_find_nocompile.nc",
       "containers/span_nocompile.nc",
       "containers/to_array_nocompile.nc",
       "containers/to_value_list_nocompile.nc",

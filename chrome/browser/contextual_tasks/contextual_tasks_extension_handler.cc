@@ -13,12 +13,16 @@
 
 #include "base/containers/adapters.h"
 #include "base/containers/flat_set.h"
+#include "base/functional/bind.h"
+#include "base/logging.h"
+#include "base/memory/weak_ptr.h"
 #include "base/metrics/histogram_functions.h"
 #include "base/metrics/user_metrics.h"
 #include "base/metrics/user_metrics_action.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/unguessable_token.h"
 #include "build/build_config.h"
+#include "chrome/browser/contextual_search/contextual_search_web_contents_helper.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_panel_controller.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_utils.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_web_contents_user_data.h"
@@ -40,8 +44,7 @@
 #include "content/public/browser/web_contents.h"
 #include "mojo/public/cpp/base/proto_wrapper.h"
 #include "third_party/lens_server_proto/aim_communication.pb.h"
-#include "third_party/lens_server_proto/search_communication.pb.h"
-#include "ui/base/window_open_disposition.h"
+#include "ui/base/mojom/window_open_disposition.mojom.h"
 
 #if !BUILDFLAG(IS_ANDROID)
 #include "chrome/browser/ui/browser_element_identifiers.h"
@@ -49,7 +52,6 @@
 #include "chrome/browser/ui/lens/lens_overlay_controller.h"
 #include "chrome/browser/ui/lens/lens_search_controller.h"
 #include "chrome/browser/ui/webui/cr_components/searchbox/contextual_searchbox_handler.h"
-#include "chrome/browser/ui/webui/webui_embedding_context.h"
 #include "ui/webui/tracked_element/tracked_element_handler.h"
 #endif
 
@@ -65,6 +67,21 @@ void DeleteTabToken(
   if (!session_handle->DeleteFile(token)) {
     session_handle->RemoveUploadedContextToken(token);
   }
+}
+
+bool IsTabSharable(content::RenderFrameHost& rfh,
+                   int32_t tab_id,
+                   bool allow_empty_url) {
+  Profile* profile = Profile::FromBrowserContext(rfh.GetBrowserContext());
+  tabs::TabInterface* tab = tabs::TabHandle(tab_id).Get();
+  content::WebContents* wc = tab ? tab->GetContents() : nullptr;
+  if (!profile || !contextual_tasks::CanShareTabContext(profile) || !wc ||
+      Profile::FromBrowserContext(wc->GetBrowserContext()) != profile) {
+    return false;
+  }
+  const GURL& url = wc->GetLastCommittedURL();
+  return (allow_empty_url && url.is_empty()) ||
+         contextual_tasks::IsUrlValidForContextSharing(url);
 }
 #endif
 
@@ -87,6 +104,15 @@ ContextualTasksExtensionHandler::ContextualTasksExtensionHandler(
     : content::DocumentUserData<ContextualTasksExtensionHandler>(rfh) {
   if (auto* user_data = GetOrCreateWebContentsUserData()) {
     user_data->RegisterExtensionFrame(this);
+  }
+  if (auto* web_contents =
+          content::WebContents::FromRenderFrameHost(&render_frame_host())) {
+    session_changed_subscription_ =
+        ContextualSearchWebContentsHelper::GetOrCreateForWebContents(
+            web_contents)
+            ->RegisterSessionChangedCallback(base::BindRepeating(
+                &ContextualTasksExtensionHandler::OnSessionChanged,
+                base::Unretained(this)));
   }
 }
 
@@ -227,12 +253,6 @@ void ContextualTasksExtensionHandler::CreateExtensionPageHandler(
   if (auto* user_data = GetOrCreateWebContentsUserData()) {
     user_data->UpdateExtensionFrameBound(
         this, /*is_page_bound=*/true,
-        base::BindRepeating(
-            &ContextualTasksExtensionHandler::SendSearchMessageToBoundPage,
-            weak_ptr_factory_.GetWeakPtr()),
-        base::BindRepeating(
-            &ContextualTasksExtensionHandler::OnHandshakeComplete,
-            weak_ptr_factory_.GetWeakPtr()),
         base::BindRepeating(&ContextualTasksExtensionHandler::OnLensCropUpdated,
                             weak_ptr_factory_.GetWeakPtr()));
   }
@@ -244,6 +264,7 @@ void ContextualTasksExtensionHandler::CreateExtensionPageHandler(
   // tabs added before it subscribed, since subscribing does not load initial
   // state.
   if (auto* session_handle = GetOrCreateContextualSessionHandle()) {
+    MaybeRefreshTabContextSubscription(session_handle);
     const auto& tab_context = session_handle->GetTabContextState();
     if (!tab_context.attached.empty() || !tab_context.restored.empty()) {
       SendTabContextToExtensionPage(tab_context);
@@ -256,64 +277,25 @@ void ContextualTasksExtensionHandler::SetTaskId(const base::Uuid& uuid) {
   if (auto* user_data = GetOrCreateWebContentsUserData()) {
     user_data->SetTaskId(uuid);
   }
+  OnSessionChanged(GetOrCreateContextualSessionHandle());
   GetOrCreateInputStateModel();
 }
 
 void ContextualTasksExtensionHandler::OnWebviewMessage(
     const std::vector<uint8_t>& message,
     const std::optional<std::string>& document_id) {
-  if (!contextual_tasks_page_.is_bound()) {
-    return;
-  }
-  constexpr size_t kMaxWebviewMessageBytes = 1024 * 1024;
-  if (message.size() > kMaxWebviewMessageBytes) {
-    return;
-  }
-
-  // Try parsing SearchToClientMessage first via
-  // ContextualTasksWebContentsUserData.
-  if (auto* user_data = GetOrCreateWebContentsUserData()) {
-    if (user_data->OnSearchMessageReceived(message, this)) {
-      return;
-    }
-  }
-
-  // Fall back to legacy AimToClientMessage.
-  lens::AimToClientMessage aim_to_client_message;
-  if (!aim_to_client_message.ParseFromArray(message.data(), message.size())) {
-    return;
-  }
-
-  if (aim_to_client_message.has_handshake_response()) {
-    OnHandshakeComplete();
-    RecordTimeToHandshakeComplete();
-  } else if (aim_to_client_message.has_open_link_in_side_panel_mode()) {
-    if (auto* user_data = GetOrCreateWebContentsUserData()) {
-      user_data->HandleOpenLinkInSidePanelMode(
-          aim_to_client_message.open_link_in_side_panel_mode().url());
-    }
-  }
-}
-
-void ContextualTasksExtensionHandler::RecordTimeToHandshakeComplete() {
-#if !BUILDFLAG(IS_ANDROID)
-  if (auto* wc =
-          content::WebContents::FromRenderFrameHost(&render_frame_host())) {
-    if (auto* browser = webui::GetBrowserWindowInterface(wc)) {
-      if (auto* panel_controller =
-              contextual_tasks::ContextualTasksPanelController::From(browser)) {
-        panel_controller->RecordTimeToHandshakeComplete(wc);
-      }
-    }
-  }
-#endif
+  // Only implemented on `ContextualTasksExtensionServiceWorkerHandler`.
+  DLOG(WARNING)
+      << "Unexpected call to ContextualTasksExtensionHandler::OnWebviewMessage";
 }
 
 void ContextualTasksExtensionHandler::GetHandshakeMessage(
     const std::optional<std::string>& document_id,
     GetHandshakeMessageCallback callback) {
-  std::move(callback).Run(
-      mojo_base::ProtoWrapper(contextual_tasks::GetHandshakeMessageProto()));
+  // Only implemented on `ContextualTasksExtensionServiceWorkerHandler`.
+  DLOG(WARNING) << "Unexpected call to "
+                   "ContextualTasksExtensionHandler::GetHandshakeMessage";
+  std::move(callback).Run(mojo_base::ProtoWrapper(lens::ClientToAimMessage()));
 }
 
 void ContextualTasksExtensionHandler::GetLensCropPreview(
@@ -448,7 +430,7 @@ void ContextualTasksExtensionHandler::SetPopupSelection(
 void ContextualTasksExtensionHandler::OpenPopupSelection(
     uint32_t result_sequence_id,
     searchbox::mojom::OmniboxPopupSelectionPtr selection,
-    WindowOpenDisposition disposition) {}
+    ui::mojom::WindowOpenDisposition disposition) {}
 void ContextualTasksExtensionHandler::OnNavigationLikely(
     uint8_t line,
     const GURL& url,
@@ -494,7 +476,27 @@ void ContextualTasksExtensionHandler::GetTabPreview(
 void ContextualTasksExtensionHandler::WaitForTabFaviconLoad(
     int32_t tab_id,
     WaitForTabFaviconLoadCallback callback) {
+#if !BUILDFLAG(IS_ANDROID)
+  if (!IsTabSharable(render_frame_host(), tab_id, /*allow_empty_url=*/true)) {
+    std::move(callback).Run(std::nullopt);
+    return;
+  }
+  tab_favicon_helper_.WaitForTabFaviconLoad(
+      tab_id, base::BindOnce(
+                  [](base::WeakPtr<ContextualTasksExtensionHandler> self,
+                     int32_t tab_id, WaitForTabFaviconLoadCallback callback,
+                     const std::optional<GURL>& favicon_data_url) {
+                    std::move(callback).Run(
+                        (self && favicon_data_url.has_value() &&
+                         IsTabSharable(self->render_frame_host(), tab_id,
+                                       /*allow_empty_url=*/false))
+                            ? favicon_data_url
+                            : std::nullopt);
+                  },
+                  weak_ptr_factory_.GetWeakPtr(), tab_id, std::move(callback)));
+#else
   std::move(callback).Run(std::nullopt);
+#endif
 }
 void ContextualTasksExtensionHandler::GetInputState(
     GetInputStateCallback callback) {
@@ -570,7 +572,8 @@ void ContextualTasksExtensionHandler::AddTabContext(
     // Auto-suggested chip tabs are captured and uploaded by the user data's
     // `QueryContextualizer` on submit, so that their context is as recent as
     // possible. Until then, the session handle attaches them with a token for
-    // the chip, so that they can be deleted.
+    // the chip, so that they can be deleted. `user_data` is notified of the tab
+    // context change and updates its context library input state.
     const base::UnguessableToken token = session_handle->AddPendingDelayedTab(
         session_id.id(), tab_contents->GetLastCommittedURL(),
         base::UTF16ToUTF8(tab_contents->GetTitle()));
@@ -578,7 +581,7 @@ void ContextualTasksExtensionHandler::AddTabContext(
         tab, session_handle->GetMetricsRecorder(),
         /*is_tab_suggestion_chip=*/true, GetBrowserWindowInterface());
     user_data->AssociateTabWithTask(session_id);
-    user_data->UpdateContextLibraryInputState();
+    UpdateInputStateModelContext();
     std::move(callback).Run(base::ok(token));
     return;
   }
@@ -590,7 +593,8 @@ void ContextualTasksExtensionHandler::AddTabContext(
           [](base::WeakPtr<contextual_tasks::ContextualTasksWebContentsUserData>
                  ud) {
             if (ud) {
-              if (auto model = ud->GetOrCreateInputStateModel()) {
+              if (base::WeakPtr<contextual_search::InputStateModel> model =
+                      ud->GetOrCreateInputStateModel()) {
                 model->OnContextChanged();
               }
               ud->RefreshActiveTaskContext();
@@ -600,6 +604,9 @@ void ContextualTasksExtensionHandler::AddTabContext(
       /*browser_window_interface=*/GetBrowserWindowInterface());
   if (result.has_value() && tab_contents && session_id.is_valid()) {
     user_data->RecordTabIdMapping(tab_id, session_id.id());
+    // Mark the upload as started before `AttachTabPendingUpload()`, which
+    // synchronously notifies `user_data` to recompute its context state.
+    user_data->OnTabContextUploadStarted(*result);
     // Attach the tab right away, while its page context is captured, so that
     // it is selected (and can be deleted) from now on. Its upload updates the
     // attached tab in place.
@@ -609,8 +616,7 @@ void ContextualTasksExtensionHandler::AddTabContext(
     // Associate the tab with the task as soon as it is attached as context so
     // the task knows which tabs are part of it.
     user_data->AssociateTabWithTask(session_id);
-    user_data->OnTabContextUploadStarted(*result);
-    user_data->UpdateContextLibraryInputState();
+    UpdateInputStateModelContext();
     user_data->RefreshActiveTaskContext();
   }
 
@@ -632,6 +638,7 @@ void ContextualTasksExtensionHandler::DeleteContext(
 void ContextualTasksExtensionHandler::DeleteTabContext(int32_t tab_id) {
   if (auto* user_data = GetOrCreateWebContentsUserData()) {
     user_data->DeleteTabContext(tab_id);
+    UpdateInputStateModelContext();
   }
 }
 
@@ -696,20 +703,6 @@ void ContextualTasksExtensionHandler::PostAimMessage(
   }
 }
 
-void ContextualTasksExtensionHandler::SendSearchMessageToBoundPage(
-    const lens::ClientToSearchMessage& message) {
-  if (contextual_tasks_page_.is_bound()) {
-    contextual_tasks_page_->PostSearchMessage(mojo_base::ProtoWrapper(message),
-                                              std::nullopt);
-  }
-}
-
-void ContextualTasksExtensionHandler::OnHandshakeComplete() {
-  if (contextual_tasks_page_.is_bound()) {
-    contextual_tasks_page_->OnHandshakeComplete();
-  }
-}
-
 void ContextualTasksExtensionHandler::OnLensCropUpdated(const GURL& data_uri) {
   if (contextual_tasks_page_.is_bound()) {
     contextual_tasks_page_->OnLensCropUpdated(data_uri);
@@ -733,12 +726,10 @@ bool ContextualTasksExtensionHandler::IsEmbeddedInSidePanel() const {
 
 contextual_search::ContextualSearchSessionHandle*
 ContextualTasksExtensionHandler::GetOrCreateContextualSessionHandle() {
-  contextual_search::ContextualSearchSessionHandle* session = nullptr;
   if (auto* user_data = GetOrCreateWebContentsUserData()) {
-    session = user_data->GetOrCreateContextualSessionHandle();
+    return user_data->GetOrCreateContextualSessionHandle();
   }
-  MaybeRefreshTabContextSubscription(session);
-  return session;
+  return nullptr;
 }
 
 std::optional<base::UnguessableToken>
@@ -803,9 +794,31 @@ ContextualTasksExtensionHandler::GetOrCreateInputStateModel() {
   return input_state_model_;
 }
 
+void ContextualTasksExtensionHandler::UpdateInputStateModelContext() {
+  // Ask the input state model to recalculate input limits based on the
+  // updated context.
+  if (base::WeakPtr<contextual_search::InputStateModel> model =
+          GetOrCreateInputStateModel()) {
+    model->OnContextChanged();
+  }
+}
+
+void ContextualTasksExtensionHandler::OnSessionChanged(
+    contextual_search::ContextualSearchSessionHandle* session_handle) {
+  if (subscribed_session_handle_.get() == session_handle &&
+      !subscribed_session_handle_.WasInvalidated()) {
+    return;
+  }
+  MaybeRefreshTabContextSubscription(session_handle);
+  SendTabContextToExtensionPage(session_handle
+                                    ? session_handle->GetTabContextState()
+                                    : contextual_search::TabContextState());
+}
+
 void ContextualTasksExtensionHandler::MaybeRefreshTabContextSubscription(
     contextual_search::ContextualSearchSessionHandle* session_handle) {
-  if (subscribed_session_handle_.get() == session_handle) {
+  if (subscribed_session_handle_.get() == session_handle &&
+      !subscribed_session_handle_.WasInvalidated()) {
     return;
   }
   if (!session_handle) {

@@ -79,6 +79,7 @@
 #include "components/omnibox/common/omnibox_features.h"
 #include "components/omnibox/composebox/contextual_search_mojom_traits.h"
 #include "components/prefs/pref_service.h"
+#include "components/search_engines/util.h"
 #include "components/sessions/content/session_tab_helper.h"
 #include "components/sessions/core/session_id.h"
 #include "components/tabs/public/tab_interface.h"
@@ -315,7 +316,8 @@ ContextualSearchboxHandler::GetRecentTabInfos(
       continue;
     }
     const GURL& url = tab->GetURL();
-    if (!url.is_valid() || url.IsAboutBlank()) {
+    if (!url.is_valid() || url.IsAboutBlank() || IsAimURL(url) ||
+        IsAimZeroStateURL(url)) {
       continue;
     }
     bool is_internal_page = url.SchemeIs(content::kChromeUIScheme) ||
@@ -1307,11 +1309,21 @@ void ContextualSearchboxHandler::ContinueAddTabContext(
                      weak_ptr_factory_.GetWeakPtr(), context_token));
   pending_tab_context_fetches_.insert_or_assign(context_token,
                                                 std::move(fetch));
+  // `GetPageContext()` may synchronously start reloading a crashed or
+  // discarded tab; if so, notify the page and observe when loading finishes.
+  const bool was_loading = IsTabShowingLoadingIndicator(tab->GetContents());
   tab_contextualization_controller->GetPageContext(
       base::BindOnce(&ContextualSearchboxHandler::OnGetTabPageContext,
                      weak_ptr_factory_.GetWeakPtr(), delay_upload,
                      context_token),
       context_token);
+  if (!was_loading && IsTabShowingLoadingIndicator(tab->GetContents())) {
+    tab_load_stop_observers_.push_back(std::make_unique<TabLoadStopObserver>(
+        tab->GetContents(),
+        base::BindRepeating(&ContextualSearchboxHandler::OnTabStoppedLoading,
+                            base::Unretained(this))));
+    page_->OnTabStripChanged();
+  }
 
   auto pending_request = pending_tab_context_fetches_.find(context_token);
   if (pending_request != pending_tab_context_fetches_.end() &&

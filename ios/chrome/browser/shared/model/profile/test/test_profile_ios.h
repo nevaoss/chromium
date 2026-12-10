@@ -14,6 +14,7 @@
 #include "base/files/file_path.h"
 #include "base/memory/raw_ptr.h"
 #include "base/task/sequenced_task_runner.h"
+#include "base/types/pass_key.h"
 #include "ios/chrome/browser/net/model/net_types.h"
 #include "ios/chrome/browser/policy/model/profile_policy_connector.h"
 #include "ios/chrome/browser/shared/model/profile/profile_ios.h"
@@ -147,10 +148,6 @@ class TestProfileIOS final : public ProfileIOS {
   // for TestProfileIOS initialized with a custom pref service.
   sync_preferences::TestingPrefServiceSyncable* GetTestingPrefService();
 
-  // Sets a SharedURLLoaderFactory for test.
-  void SetSharedURLLoaderFactory(
-      scoped_refptr<network::SharedURLLoaderFactory> shared_url_loader_factory);
-
   // Helper class that allows for parameterizing the building
   // of TestProfileIOS.
   class Builder {
@@ -210,6 +207,11 @@ class TestProfileIOS final : public ProfileIOS {
     // Sets the Webkit storage identifier for test.
     Builder& SetWebkitStorageId(const base::Uuid& webkit_storage_id);
 
+    // Sets a SharedURLLoaderFactory for test.
+    Builder& SetSharedURLLoaderFactory(
+        scoped_refptr<network::SharedURLLoaderFactory>
+            shared_url_loader_factory);
+
     // Creates the TestProfileIOS using previously-set settings.
     std::unique_ptr<TestProfileIOS> Build() &&;
 
@@ -231,28 +233,30 @@ class TestProfileIOS final : public ProfileIOS {
 
     std::unique_ptr<policy::UserCloudPolicyManager> user_cloud_policy_manager_;
     std::unique_ptr<ProfilePolicyConnector> policy_connector_;
+    scoped_refptr<network::SharedURLLoaderFactory> shared_url_loader_factory_;
 
     TestingFactories testing_factories_;
   };
 
- private:
-  friend class Builder;
-
   // Used to create the principal TestProfileIOS.
-  TestProfileIOS(const base::FilePath& state_path,
-                 std::string_view profile_name,
-                 base::Uuid webkit_storage_id,
-                 std::unique_ptr<sync_preferences::PrefServiceSyncable> prefs,
-                 TestingFactories testing_factories,
-                 std::unique_ptr<ProfilePolicyConnector> policy_connector,
-                 std::unique_ptr<policy::UserCloudPolicyManager>
-                     user_cloud_policy_manager);
+  TestProfileIOS(
+      base::PassKey<Builder> pass_key,
+      const base::FilePath& state_path,
+      std::string_view profile_name,
+      base::Uuid webkit_storage_id,
+      std::unique_ptr<sync_preferences::PrefServiceSyncable> prefs,
+      TestingFactories testing_factories,
+      std::unique_ptr<ProfilePolicyConnector> policy_connector,
+      std::unique_ptr<policy::UserCloudPolicyManager> user_cloud_policy_manager,
+      scoped_refptr<network::SharedURLLoaderFactory> shared_url_loader_factory);
 
   // Used to create the incognito TestProfileIOS.
-  TestProfileIOS(const base::FilePath& state_path,
+  TestProfileIOS(base::PassKey<TestProfileIOS> pass_key,
+                 const base::FilePath& state_path,
                  TestProfileIOS* original_profile,
                  TestingFactories testing_factories);
 
+ private:
   // Initialization of the TestProfileIOS. This is a separate method
   // as it needs to be called after the bi-directional link between original
   // and off-the-record TestProfileIOS has been created.
@@ -271,7 +275,7 @@ class TestProfileIOS final : public ProfileIOS {
   std::unique_ptr<ProfilePolicyConnector> policy_connector_;
 
   // A SharedURLLoaderFactory for test.
-  scoped_refptr<network::SharedURLLoaderFactory>
+  const scoped_refptr<network::SharedURLLoaderFactory>
       test_shared_url_loader_factory_;
 
   // The incognito ProfileIOS instance that is associated with this

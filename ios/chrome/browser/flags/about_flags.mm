@@ -51,7 +51,6 @@
 #import "components/history/core/browser/features.h"
 #import "components/lens/lens_features.h"
 #import "components/metrics/metrics_features.h"
-#import "components/ntp_tiles/features.h"
 #import "components/ntp_tiles/switches.h"
 #import "components/omnibox/browser/aim_eligibility_service_features.h"
 #import "components/omnibox/browser/omnibox_field_trial.h"
@@ -238,15 +237,15 @@ constexpr FeatureEntry::Choice kOmniboxTruncateSearchUrlChoices[] = {
     {flags_ui::kGenericExperimentChoiceDefault, "", ""},
     {flags_ui::kGenericExperimentChoiceEnabled, switches::kEnableFeatures,
      "TruncateSearchUrlOq,TruncateSearchUrlQ"},
-    {"Enabled Oq30kQ30k (30k oq, 30k q)", switches::kEnableFeatures,
-     "TruncateSearchUrlOq:truncate_search_url_oq_length/30720,"
-     "TruncateSearchUrlQ:truncate_search_url_q_length/30720"},
-    {"Enabled Oq1kQ59k (1k oq, 59k q)", switches::kEnableFeatures,
+    {"Enabled Oq26kQ26k (26k oq, 26k q)", switches::kEnableFeatures,
+     "TruncateSearchUrlOq:truncate_search_url_oq_length/26624,"
+     "TruncateSearchUrlQ:truncate_search_url_q_length/26624"},
+    {"Enabled Oq1kQ51k (1k oq, 51k q)", switches::kEnableFeatures,
      "TruncateSearchUrlOq:truncate_search_url_oq_length/1024,"
-     "TruncateSearchUrlQ:truncate_search_url_q_length/60416"},
-    {"Enabled Oq2kQ58k (2k oq, 58k q)", switches::kEnableFeatures,
+     "TruncateSearchUrlQ:truncate_search_url_q_length/52224"},
+    {"Enabled Oq2kQ50k (2k oq, 50k q)", switches::kEnableFeatures,
      "TruncateSearchUrlOq:truncate_search_url_oq_length/2048,"
-     "TruncateSearchUrlQ:truncate_search_url_q_length/59392"},
+     "TruncateSearchUrlQ:truncate_search_url_q_length/51200"},
     {"Enabled Oq1kQNoTruncation (1k oq, q disabled)", switches::kEnableFeatures,
      "TruncateSearchUrlOq:truncate_search_url_oq_length/1024"},
     {"Enabled Oq2kQNoTruncation (2k oq, q disabled)", switches::kEnableFeatures,
@@ -684,6 +683,24 @@ constexpr FeatureEntry::FeatureVariation
         {" - with Action Buttons", kAnimatedDBPInFREWithActionButtons, nullptr},
         {" - with Show Me How", kAnimatedDBPInFREWithShowMeHow, nullptr},
         {" - with Instructions", kAnimatedDBPInFREWithInstructions, nullptr}};
+
+constexpr FeatureEntry::FeatureParam
+    kAndroidSwitcherDBPInFRESegmentationSignal[] = {
+        {first_run::kAndroidSwitcherDefaultBrowserPromoInFREParam,
+         first_run::
+             kAndroidSwitcherDefaultBrowserPromoInFREParamSegmentationSignal}};
+constexpr FeatureEntry::FeatureParam
+    kAndroidSwitcherDBPInFRESwitcherInfoSignal[] = {
+        {first_run::kAndroidSwitcherDefaultBrowserPromoInFREParam,
+         first_run::
+             kAndroidSwitcherDefaultBrowserPromoInFREParamSwitcherInfoSignal}};
+
+constexpr FeatureEntry::FeatureVariation
+    kAndroidSwitcherDefaultBrowserPromoInFREVariations[] = {
+        {" - Segmentation Signal", kAndroidSwitcherDBPInFRESegmentationSignal,
+         nullptr},
+        {" - Switcher Info Signal", kAndroidSwitcherDBPInFRESwitcherInfoSignal,
+         nullptr}};
 
 constexpr FeatureEntry::FeatureParam kBestFeaturesScreenInFirstRunArm2[] = {
     {first_run::kBestFeaturesScreenInFirstRunParam, "2"}};
@@ -1131,6 +1148,16 @@ constexpr FeatureEntry::FeatureVariation kAssistantContainerVariations[] = {
     {"30% medium detent", kAssistantContainer30, nullptr},
     {"60% medium detent", kAssistantContainer60, nullptr}};
 
+constexpr FeatureEntry::FeatureParam kAimCobrowseWithAddTabEntrypoint[] = {
+    {kAimCobrowseAddTabEntrypointParam, "true"}};
+constexpr FeatureEntry::FeatureParam kAimCobrowseWithoutAddTabEntrypoint[] = {
+    {kAimCobrowseAddTabEntrypointParam, "false"}};
+
+constexpr FeatureEntry::FeatureVariation kAimCobrowseVariations[] = {
+    {"with Add Tab entrypoint", kAimCobrowseWithAddTabEntrypoint, nullptr},
+    {"without Add Tab entrypoint", kAimCobrowseWithoutAddTabEntrypoint,
+     nullptr}};
+
 constexpr FeatureEntry::FeatureParam kAutoSubmissionDismissThenSubmit[] = {
     {"auto-submission-type", "DismissThenSubmit"},
 };
@@ -1202,19 +1229,19 @@ constexpr FeatureEntry::FeatureVariation kAim3pEntrypointVariations[] = {
 
 constexpr FeatureEntry::FeatureParam
     kAimButtonRefactorFocusComposeboxAimQuickAction[] = {
-        {ntp_tiles::kAimButtonRefactorArmParam, "1"}};
+        {kAimButtonRefactorArmParam, "1"}};
 constexpr FeatureEntry::FeatureParam
     kAimButtonRefactorImageGenerationQuickAction[] = {
-        {ntp_tiles::kAimButtonRefactorArmParam, "2"}};
+        {kAimButtonRefactorArmParam, "2"}};
 constexpr FeatureEntry::FeatureParam
     kAimButtonRefactorAttachImageQuickAction[] = {
-        {ntp_tiles::kAimButtonRefactorArmParam, "3"}};
+        {kAimButtonRefactorArmParam, "3"}};
 constexpr FeatureEntry::FeatureParam kAimButtonRefactorAimAsModule[] = {
-    {ntp_tiles::kAimButtonRefactorArmParam, "4"}};
+    {kAimButtonRefactorArmParam, "4"}};
 constexpr FeatureEntry::FeatureParam kAimButtonRefactorAimAsMvt[] = {
-    {ntp_tiles::kAimButtonRefactorArmParam, "5"}};
+    {kAimButtonRefactorArmParam, "5"}};
 constexpr FeatureEntry::FeatureParam kAimButtonRefactorNoChips[] = {
-    {ntp_tiles::kAimButtonRefactorArmParam, "6"}};
+    {kAimButtonRefactorArmParam, "6"}};
 
 constexpr FeatureEntry::FeatureVariation kAimButtonRefactorVariations[] = {
     {" - Focus Composebox AIM Quick Action",
@@ -2186,6 +2213,11 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
      flags_ui::kOsIos,
      FEATURE_VALUE_TYPE(
          lens::features::kLensUseSeparateRequestIdForViewportImages)},
+    {"lens-send-drive-tab-urls-in-composeboxes",
+     flag_descriptions::kLensSendDriveTabUrlsInComposeboxesName,
+     flag_descriptions::kLensSendDriveTabUrlsInComposeboxesDescription,
+     flags_ui::kOsIos,
+     FEATURE_VALUE_TYPE(lens::features::kLensSendDriveTabUrlsInComposeboxes)},
     // LINT.IfChange(DataSharingVersioning)
     {"shared-data-types-kill-switch",
      flag_descriptions::kDataSharingVersioningStatesName,
@@ -2196,11 +2228,6 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
      flag_descriptions::kIOSTrustedVaultNotificationName,
      flag_descriptions::kIOSTrustedVaultNotificationDescription,
      flags_ui::kOsIos, FEATURE_VALUE_TYPE(kIOSTrustedVaultNotification)},
-    {"ios-skip-fre-default-browser-promo-in-eea",
-     flag_descriptions::kSkipDefaultBrowserPromoInFirstRunName,
-     flag_descriptions::kSkipDefaultBrowserPromoInFirstRunDescription,
-     flags_ui::kOsIos,
-     FEATURE_VALUE_TYPE(first_run::kSkipDefaultBrowserPromoInFirstRun)},
     {"apply-clientside-model-predictions-for-password-types",
      flag_descriptions::kApplyClientsideModelPredictionsForPasswordTypesName,
      flag_descriptions::
@@ -2488,7 +2515,9 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
      FEATURE_VALUE_TYPE(kIOSSaveToPhotosSignedOut)},
     {"aim-cobrowse", flag_descriptions::kAimCobrowseName,
      flag_descriptions::kAimCobrowseDescription, flags_ui::kOsIos,
-     FEATURE_VALUE_TYPE(kAimCobrowse)},
+     FEATURE_WITH_PARAMS_VALUE_TYPE(kAimCobrowse,
+                                    kAimCobrowseVariations,
+                                    "IOSAimCobrowse")},
     {"ios-date-to-calendar-signed-out",
      flag_descriptions::kIOSDateToCalendarSignedOutName,
      flag_descriptions::kIOSDateToCalendarSignedOutDescription,
@@ -2911,7 +2940,7 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
                                     "Aim3pEntrypoint")},
     {"aim-button-refactor", flag_descriptions::kAimButtonRefactorName,
      flag_descriptions::kAimButtonRefactorDescription, flags_ui::kOsIos,
-     FEATURE_WITH_PARAMS_VALUE_TYPE(ntp_tiles::kAimButtonRefactor,
+     FEATURE_WITH_PARAMS_VALUE_TYPE(kAimButtonRefactor,
                                     kAimButtonRefactorVariations,
                                     "AimButtonRefactor")},
     {"enable-cobrowse-on-aim-srp-tap",
@@ -3090,7 +3119,10 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
      flag_descriptions::kAndroidSwitcherDefaultBrowserPromoInFREName,
      flag_descriptions::kAndroidSwitcherDefaultBrowserPromoInFREDescription,
      flags_ui::kOsIos,
-     FEATURE_VALUE_TYPE(first_run::kAndroidSwitcherDefaultBrowserPromoInFRE)},
+     FEATURE_WITH_PARAMS_VALUE_TYPE(
+         first_run::kAndroidSwitcherDefaultBrowserPromoInFRE,
+         kAndroidSwitcherDefaultBrowserPromoInFREVariations,
+         "AndroidSwitcherDefaultBrowserPromoInFRE")},
     {"magic-stack-ntp-theme-tip-ios",
      flag_descriptions::kMagicStackNTPThemeTipIosName,
      flag_descriptions::kMagicStackNTPThemeTipIosDescription, flags_ui::kOsIos,
@@ -3119,6 +3151,9 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
      flag_descriptions::kEnableBackgroundContinuedProcessingDescription,
      flags_ui::kOsIos,
      FEATURE_VALUE_TYPE(kEnableBackgroundContinuedProcessing)},
+    {"suspicious-site-warnings", flag_descriptions::kSuspiciousSiteWarningsName,
+     flag_descriptions::kSuspiciousSiteWarningsDescription, flags_ui::kOsIos,
+     FEATURE_VALUE_TYPE(safe_browsing::kSuspiciousSiteWarnings)},
 });
 
 bool SkipConditionalFeatureEntry(const flags_ui::FeatureEntry& entry) {

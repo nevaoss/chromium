@@ -13,17 +13,21 @@
 #include "base/memory/weak_ptr.h"
 #include "base/observer_list.h"
 #include "base/scoped_observation.h"
+#include "base/time/time.h"
+#include "base/timer/timer.h"
 #include "chrome/browser/ttc/app/public/audio_controller.h"
 #include "chrome/browser/ttc/app/public/audio_envelope.h"
-#include "chrome/browser/ttc/app/public/conversation.h"
 #include "chrome/browser/ttc/core/actor_task_holder.h"
 #include "chrome/browser/ttc/core/session_controller.h"
 #include "chrome/browser/ttc/core/session_journal_impl.h"
 #include "chrome/browser/ttc/core/session_view_delegate.h"
+#include "chrome/browser/ttc/core/states.h"
 #include "chrome/browser/ttc/core/tool_controller.h"
+#include "chrome/browser/ttc/core/transcript_tracker.h"
 #include "chrome/browser/ttc/core/ttc_page_context_monitor.h"
 #include "chrome/browser/ttc/core/voice_focused_contents_tracker.h"
 #include "components/actor/core/task_id.h"
+#include "components/ttc/app/public/conversation.h"
 
 namespace content {
 class WebContents;
@@ -31,6 +35,7 @@ class WebContents;
 
 namespace ttc {
 
+class SessionInactivityDetector;
 class SessionView;
 class TtcKeyedService;
 
@@ -69,6 +74,7 @@ class SessionControllerImpl : public SessionController,
   void OnInputTranscription(const std::string& text) override;
   void OnOutputTranscription(const std::string& text) override;
   void OnModelAudioEnvelopeReady(const AudioEnvelope& envelope) override;
+  void OnSpeakerChanged(Speaker speaker) override;
 
   // SessionViewDelegate implementation:
   BrowserWindowInterface* GetBrowserWindowInterface() override;
@@ -83,23 +89,28 @@ class SessionControllerImpl : public SessionController,
 
   actor::TaskId GetActorTaskId() const;
 
+  // Mutes or unmutes the user's microphone. While muted, no audio is captured
+  // or sent to the model. Only a live session can be muted, and it goes live
+  // unmuted. Returns whether the state changed: false unless the session is
+  // live, or if the microphone already was in that state.
+  bool SetMicMuted(bool muted);
+  // Whether the microphone of the live session is muted. False if the session
+  // isn't live.
+  bool IsMicMuted() const;
+
   SessionView& session_view() { return CHECK_DEREF(session_view_.get()); }
   Conversation& conversation() { return CHECK_DEREF(conversation_.get()); }
 
  private:
   void OnPageContextFetched(const PageContextResult& result);
+  void OnInactivityTimeout();
+
+  // Passes the transcripts of the current exchange on to the session UI.
+  void NotifyTranscriptsUpdated();
 
   // Safe because TtcKeyedService owns this object and outlives it. Gets
   // assigned on construction.
   const raw_ref<TtcKeyedService> service_;
-
-  // TODO(bokan): A ref to journal gets passed to components/ since there's no
-  // interface back to SessionController yet. Therefore journal_ (which depends
-  // on actor task id) needs to be destructed after these objects. We should
-  // add an interface back to SessionController in components/ which would
-  // remove the need for explicit destruction ordering.
-  ActorTaskHolder actor_task_holder_;
-  SessionJournalImpl journal_;
 
   // Neither is ever null.
   std::unique_ptr<Conversation> conversation_;
@@ -111,12 +122,19 @@ class SessionControllerImpl : public SessionController,
                           VoiceFocusedContentsTracker::Observer>
       voice_focused_contents_tracker_observation_{this};
 
+  ActorTaskHolder actor_task_holder_;
+  SessionJournalImpl journal_;
   ToolController tool_controller_;
   std::unique_ptr<TtcPageContextMonitor> page_context_monitor_;
 
   SessionLifecycle session_lifecycle_ = SessionLifecycle::kInitializing;
 
   base::ObserverList<SessionController::Observer> observers_;
+
+  // The transcripts of the current exchange, for the session UI.
+  TranscriptTracker transcript_tracker_;
+
+  std::unique_ptr<SessionInactivityDetector> inactivity_detector_;
 
   base::WeakPtrFactory<SessionControllerImpl> weak_ptr_factory_{this};
 };

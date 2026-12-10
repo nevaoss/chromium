@@ -11,6 +11,7 @@
 #import <memory>
 #import <string>
 
+#import "GREYElementFilter.h"
 #import "base/apple/foundation_util.h"
 #import "base/barrier_closure.h"
 #import "base/command_line.h"
@@ -19,6 +20,7 @@
 #import "base/ios/ios_util.h"
 #import "base/json/json_writer.h"
 #import "base/no_destructor.h"
+#import "base/path_service.h"
 #import "base/strings/string_number_conversions.h"
 #import "base/strings/sys_string_conversions.h"
 #import "base/test/ios/wait_util.h"
@@ -71,6 +73,7 @@
 #import "ios/chrome/browser/shared/model/browser/browser.h"
 #import "ios/chrome/browser/shared/model/browser/browser_provider.h"
 #import "ios/chrome/browser/shared/model/browser/browser_provider_interface.h"
+#import "ios/chrome/browser/shared/model/paths/paths.h"
 #import "ios/chrome/browser/shared/model/profile/profile_attributes_storage_ios.h"
 #import "ios/chrome/browser/shared/model/profile/profile_ios.h"
 #import "ios/chrome/browser/shared/model/profile/profile_manager_ios.h"
@@ -104,6 +107,7 @@
 #import "ios/public/provider/chrome/browser/lens/lens_api.h"
 #import "ios/public/provider/chrome/browser/primes/primes_api.h"
 #import "ios/public/provider/chrome/browser/signin/choice_api.h"
+#import "ios/testing/earl_grey/earl_grey_app.h"
 #import "ios/testing/hardware_keyboard_util.h"
 #import "ios/testing/nserror_util.h"
 #import "ios/testing/open_url_context.h"
@@ -206,6 +210,11 @@ UIViewController* FindBrowserViewController(UIViewController* root) {
   return nil;
 }
 
+// Interval between polling attempts for UI element waits. UI hierarchy walks
+// and matcher evaluation are relatively expensive compared to simple state
+// boolean checks, so 50ms provides low latency with minimal CPU contention.
+constexpr base::TimeDelta kUIElementPollInterval = base::Milliseconds(50);
+
 // Manages an in-app condition wait on the main thread so the test process does
 // not need to poll across EDO on every spin iteration.
 class InAppWaiter {
@@ -218,15 +227,18 @@ class InAppWaiter {
   }
 
   // Evaluates `condition` immediately on the app's main thread. If not yet
-  // satisfied, stores `condition` for `StartWithCompletion()` and returns YES.
-  // Returns NO if `condition` is already satisfied and no wait is needed.
-  BOOL PrepareCondition(ConditionBlock condition) {
+  // satisfied, stores `condition` and `poll_interval` for
+  // `StartWithCompletion()` and returns YES. Returns NO if `condition` is
+  // already satisfied and no wait is needed.
+  BOOL PrepareCondition(ConditionBlock condition,
+                        base::TimeDelta poll_interval = kSpinDelaySeconds) {
     CHECK(!condition_);
     CHECK(!timer_);
     if (condition()) {
       return NO;
     }
     condition_ = [condition copy];
+    poll_interval_ = poll_interval;
     return YES;
   }
 
@@ -237,7 +249,7 @@ class InAppWaiter {
     CHECK(completion);
     CHECK(!timer_);
     completion_ = [completion copy];
-    timer_ = [NSTimer timerWithTimeInterval:kSpinDelaySeconds.InSecondsF()
+    timer_ = [NSTimer timerWithTimeInterval:poll_interval_.InSecondsF()
                                     repeats:YES
                                       block:^(NSTimer*) {
                                         InAppWaiter::Get().OnTimerFired();
@@ -252,6 +264,7 @@ class InAppWaiter {
     timer_ = nil;
     condition_ = nil;
     completion_ = nil;
+    poll_interval_ = kSpinDelaySeconds;
   }
 
  private:
@@ -271,6 +284,7 @@ class InAppWaiter {
   NSTimer* timer_ = nil;
   ConditionBlock condition_ = nil;
   ProceduralBlock completion_ = nil;
+  base::TimeDelta poll_interval_ = kSpinDelaySeconds;
 };
 
 }  // namespace
@@ -544,6 +558,40 @@ class InAppWaiter {
 
 + (void)cancelPendingWait {
   InAppWaiter::Get().Cancel();
+}
+
++ (BOOL)prepareConditionForUIElementWithMatcher:(id<GREYMatcher>)matcher
+                                    rootMatcher:(id<GREYMatcher>)rootMatcher
+                               assertionMatcher:
+                                   (id<GREYMatcher>)assertionMatcher {
+  id<GREYMatcher> effectiveMatcher = matcher;
+  if (rootMatcher) {
+    effectiveMatcher = [[GREYAllOf alloc]
+        initWithMatchers:@[ matcher, grey_ancestor(rootMatcher) ]];
+  }
+  GREYElementFinder* elementFinder =
+      [[GREYElementFinder alloc] initWithMatcher:effectiveMatcher];
+  return InAppWaiter::Get().PrepareCondition(
+      ^bool {
+        NSArray<id>* elements =
+            [elementFinder elementsMatchedInAllWindowsIncludingStatusBar:NO];
+        if (elements.count > 1) {
+          elements = [GREYElementFilter filterElements:elements];
+        }
+        if ([assertionMatcher matches:nil]) {
+          for (id element in elements) {
+            if (![assertionMatcher matches:element]) {
+              return false;
+            }
+          }
+          return true;
+        }
+        if (elements.count > 1) {
+          return false;
+        }
+        return [assertionMatcher matches:elements.firstObject];
+      },
+      kUIElementPollInterval);
 }
 
 + (BOOL)prepareConditionForPageToFinishLoading {
@@ -1808,10 +1856,12 @@ class InAppWaiter {
 
 + (void)setUserDefaultsObject:(id)value forKey:(NSString*)defaultName {
   [[NSUserDefaults standardUserDefaults] setObject:value forKey:defaultName];
+  [[NSUserDefaults standardUserDefaults] synchronize];
 }
 
 + (void)removeUserDefaultsObjectForKey:(NSString*)key {
   [[NSUserDefaults standardUserDefaults] removeObjectForKey:key];
+  [[NSUserDefaults standardUserDefaults] synchronize];
 }
 
 + (id)userDefaultsObjectForKey:(NSString*)key {
@@ -2044,6 +2094,29 @@ class InAppWaiter {
 + (bool)hasFirstRunSentinel {
   base::ScopedAllowBlockingForTesting allow_blocking;
   return HasFirstRunSentinel();
+}
+
+#pragma mark - Post Restore Utilities
+
++ (void)writeDeviceRestoreSentinel {
+  base::ScopedAllowBlockingForTesting allow_blocking;
+  base::FilePath user_data_path;
+  CHECK(base::PathService::Get(ios::DIR_USER_DATA, &user_data_path));
+  base::FilePath backed_up_path =
+      user_data_path.Append(FILE_PATH_LITERAL("BackedUpSentinel"));
+  CHECK(base::WriteFile(backed_up_path, ""));
+}
+
++ (void)removeDeviceRestoreSentinel {
+  base::ScopedAllowBlockingForTesting allow_blocking;
+  base::FilePath user_data_path;
+  CHECK(base::PathService::Get(ios::DIR_USER_DATA, &user_data_path));
+  base::FilePath backed_up_path =
+      user_data_path.Append(FILE_PATH_LITERAL("BackedUpSentinel"));
+  base::FilePath not_backed_up_path =
+      user_data_path.Append(FILE_PATH_LITERAL("NotBackedUpSentinel"));
+  base::DeleteFile(backed_up_path);
+  base::DeleteFile(not_backed_up_path);
 }
 
 #pragma mark - Notification Utilities

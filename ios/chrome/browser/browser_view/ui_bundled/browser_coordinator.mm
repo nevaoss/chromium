@@ -205,6 +205,7 @@
 #import "ios/chrome/browser/shared/public/commands/omnibox_commands.h"
 #import "ios/chrome/browser/shared/public/commands/open_new_tab_command.h"
 #import "ios/chrome/browser/shared/public/commands/popup_menu_commands.h"
+#import "ios/chrome/browser/shared/public/commands/primary_account_reauth_commands.h"
 #import "ios/chrome/browser/shared/public/commands/qr_generation_commands.h"
 #import "ios/chrome/browser/shared/public/commands/quick_delete_commands.h"
 #import "ios/chrome/browser/shared/public/commands/reader_mode_chip_commands.h"
@@ -289,6 +290,7 @@
 #import "ios/public/provider/chrome/browser/text_zoom/text_zoom_api.h"
 #import "ios/public/provider/chrome/browser/voice_search/voice_search_api.h"
 #import "ios/public/provider/chrome/browser/voice_search/voice_search_controller.h"
+#import "ios/public/provider/chrome/browser/voice_search/voice_search_coordinator_delegate.h"
 #import "ios/web/public/web_state.h"
 #import "ios/web/public/web_state_id.h"
 #import "ui/base/l10n/l10n_util.h"
@@ -322,6 +324,7 @@ constexpr CGFloat kSnackbarFloatingBottomMargin = 10.0;
     OverscrollActionsControllerDelegate,
     PasswordControllerDelegate,
     PrerenderBrowserAgentDelegate,
+    PrimaryAccountReauthCommands,
     ReSigninPresenter,
     ReaderModeBrowserAgentDelegate,
     ReaderModeCommands,
@@ -337,6 +340,7 @@ constexpr CGFloat kSnackbarFloatingBottomMargin = 10.0;
     TextZoomCommands,
     TrustedVaultReauthenticationCoordinatorDelegate,
     URLLoadingDelegate,
+    VoiceSearchCoordinatorDelegate,
     WebNavigationNTPDelegate,
     WebUsageEnablerBrowserAgentObserving>
 
@@ -978,6 +982,7 @@ constexpr CGFloat kSnackbarFloatingBottomMargin = 10.0;
     @protocol(FindInPageCommands),
     @protocol(ReaderModeCommands),
     @protocol(NewTabPageCommands),
+    @protocol(PrimaryAccountReauthCommands),
     @protocol(SyncPresenterCommands),
     @protocol(TextZoomCommands),
   ];
@@ -2117,10 +2122,8 @@ constexpr CGFloat kSnackbarFloatingBottomMargin = 10.0;
 // Starts the Voice Search coordinator on the browser view.
 - (void)startVoiceSearchCoordinator {
   [self stopVoiceSearchCoordinator];
-  // TODO(crbug.com/571184218): Implement `VoiceSearchCoordinatorDelegate` to
-  // load recognized queries and stop the coordinator on dismissal.
   _voiceSearchCoordinator = ios::provider::CreateVoiceSearchCoordinator(
-      self.viewController, self.browser, /*delegate=*/nil);
+      self.viewController, self.browser, self);
   [_voiceSearchCoordinator start];
 }
 
@@ -2578,14 +2581,24 @@ constexpr CGFloat kSnackbarFloatingBottomMargin = 10.0;
   return self.browserContentCoordinator.viewController.view;
 }
 
-#pragma mark - SyncPresenterCommands
+#pragma mark - PrimaryAccountReauthCommands
 
-- (void)showPrimaryAccountReauth {
-  [self showPrimaryAccountReauthWithDismissalCompletion:nil];
+- (void)showPrimaryAccountReauthWithAccessPoint:
+            (signin_metrics::AccessPoint)accessPoint
+                              reauthAccessPoint:
+                                  (signin_metrics::ReauthAccessPoint)
+                                      reauthAccessPoint {
+  [self showPrimaryAccountReauthWithAccessPoint:accessPoint
+                              reauthAccessPoint:reauthAccessPoint
+                            dismissalCompletion:nil];
 }
 
-- (void)showPrimaryAccountReauthWithDismissalCompletion:
-    (SyncPresenterCompletionCallback)completion {
+- (void)showPrimaryAccountReauthWithAccessPoint:
+            (signin_metrics::AccessPoint)accessPoint
+                              reauthAccessPoint:
+                                  (signin_metrics::ReauthAccessPoint)
+                                      reauthAccessPoint
+                            dismissalCompletion:(ProceduralBlock)completion {
   if (_signinCoordinator.viewWillPersist ||
       _reauthCoordinator.viewWillPersist) {
     return;
@@ -2612,8 +2625,7 @@ constexpr CGFloat kSnackbarFloatingBottomMargin = 10.0;
         initWithBaseViewController:self.viewController
                            browser:regularBrowser
                            account:account
-                 reauthAccessPoint:signin_metrics::ReauthAccessPoint::
-                                       kReauthInfoBar];
+                 reauthAccessPoint:reauthAccessPoint];
     _reauthCoordinator.delegate = self;
     _reauthCoordinatorCompletion = completion;
     [_reauthCoordinator start];
@@ -2624,8 +2636,6 @@ constexpr CGFloat kSnackbarFloatingBottomMargin = 10.0;
   // is launched.
   signin_metrics::PromoAction promoAction =
       signin_metrics::PromoAction::PROMO_ACTION_NO_SIGNIN_PROMO;
-  signin_metrics::AccessPoint accessPoint =
-      signin_metrics::AccessPoint::kReauthInfoBar;
   SigninContextStyle style = SigninContextStyle::kDefault;
   Browser* regularBrowser = signin::GetRegularBrowser(self.browser);
   _signinCoordinator = [SigninCoordinator
@@ -2649,6 +2659,8 @@ constexpr CGFloat kSnackbarFloatingBottomMargin = 10.0;
       };
   [_signinCoordinator start];
 }
+
+#pragma mark - SyncPresenterCommands
 
 - (void)showSyncPassphraseSettings {
   [self showSyncPassphraseSettingsWithDismissalCompletion:nil];
@@ -3283,6 +3295,18 @@ constexpr CGFloat kSnackbarFloatingBottomMargin = 10.0;
     (TrustedVaultReauthenticationCoordinator*)coordinator {
   CHECK_EQ(coordinator, _trustedVaultReauthenticationCoordinator);
   [self stopTrustedVaultReauthentication];
+}
+
+#pragma mark - VoiceSearchCoordinatorDelegate
+
+- (void)voiceSearchCoordinator:(ChromeCoordinator*)coordinator
+             didRecognizeQuery:(NSString*)query {
+  // TODO(crbug.com/571184218): Load the recognized query.
+}
+
+- (void)voiceSearchCoordinatorDidFinish:(ChromeCoordinator*)coordinator {
+  CHECK_EQ(coordinator, _voiceSearchCoordinator);
+  [self stopVoiceSearchCoordinator];
 }
 
 @end

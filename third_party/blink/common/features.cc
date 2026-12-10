@@ -750,6 +750,9 @@ BASE_FEATURE(kFlushGpuChannelOnLayerTreeViewRelease,
 
 BASE_FEATURE(kFontAccessCheckFrameIsActive, base::FEATURE_ENABLED_BY_DEFAULT);
 
+BASE_FEATURE(kFontResourceDecodedMemoryAccounting,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+
 BASE_FEATURE(kBlockPartialResponseWithoutRange,
              base::FEATURE_ENABLED_BY_DEFAULT);
 
@@ -1396,6 +1399,7 @@ BASE_FEATURE(kLightweightNoStatePrefetch,
 // the page is frozen.
 BASE_FEATURE(kLoadingTasksUnfreezable, base::FEATURE_ENABLED_BY_DEFAULT);
 
+<<<<<<< HEAD
 #if defined(USE_FILESCHEME_CODECACHE)
 // Enabled the code cache for local resources
 BASE_FEATURE(kLocalResourceCodeCache, base::FEATURE_ENABLED_BY_DEFAULT);
@@ -1404,6 +1408,8 @@ BASE_FEATURE(kLocalResourceCodeCache, base::FEATURE_ENABLED_BY_DEFAULT);
 BASE_FEATURE(kLogUnexpectedIPCPostedToBackForwardCachedDocuments,
              base::FEATURE_ENABLED_BY_DEFAULT);
 
+=======
+>>>>>>> 159.0.8133.0~1
 #if BUILDFLAG(IS_ANDROID)
 // Allow low latency canvas (both 2D and WebGL) to be in overlay (generally
 // meaning scanned out directly to display), even if regular canvases are not

@@ -8,6 +8,7 @@
 #import <UIKit/UIKit.h>
 
 #include <string>
+#include <string_view>
 
 #include "base/time/time.h"
 #import "components/content_settings/core/common/content_settings.h"
@@ -715,6 +716,10 @@ id<GREYAction> grey_longPressWithDuration(base::TimeDelta duration);
 
 #pragma mark - WebState Utilities (EG2)
 
+// Scrolls the HTML element with `elementID` into view in the current WebState.
+// A GREYAssert is induced on failure.
+- (void)scrollWebStateElementIntoViewWithID:(std::string_view)elementID;
+
 // Taps html element with `elementID` in the current web state.
 // A GREYAssert is induced on failure.
 - (void)tapWebStateElementWithID:(NSString*)elementID;
@@ -955,10 +960,12 @@ id<GREYAction> grey_longPressWithDuration(base::TimeDelta duration);
 
 #pragma mark - Default Utilities (EG2)
 
-// Stores a value for the provided key in NSUserDefaults.
+// Stores `value` for the provided `defaultName` in `NSUserDefaults` and
+// synchronizes it immediately.
 - (void)setUserDefaultsObject:(id)value forKey:(NSString*)defaultName;
 
-// Removes the object for `key` in NSUserDefault.
+// Removes the object for `key` in `NSUserDefaults` and synchronizes changes
+// immediately.
 - (void)removeUserDefaultsObjectForKey:(NSString*)key;
 
 // Returns the object for `key` in NSUserDefault.
@@ -1138,6 +1145,15 @@ id<GREYAction> grey_longPressWithDuration(base::TimeDelta duration);
 
 // Whether the first run sentinel exists.
 - (bool)hasFirstRunSentinel;
+
+#pragma mark - Post Restore Utilities
+
+// Writes the `BackedUpSentinel` file, used to simulate that an iOS device
+// backup/restore state has occurred prior to app launch.
+- (void)writeDeviceRestoreSentinel;
+
+// Removes the `BackedUpSentinel` and `NotBackedUpSentinel` files.
+- (void)removeDeviceRestoreSentinel;
 
 #pragma mark - Notification Utilities
 

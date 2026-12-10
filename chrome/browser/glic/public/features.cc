@@ -57,6 +57,12 @@ base::flat_set<std::string> GetGlicSelectionDefaultBlockedSites() {
 
 BASE_FEATURE(kGlicSelectionOverlayPrompt, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kGlicSelectionOverlayPromptBox, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kGlicSelectionOverlayDogfoodFeedback,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE_PARAM(std::string,
+                   kGlicSelectionOverlayDogfoodFeedbackUrl,
+                   &kGlicSelectionOverlayDogfoodFeedback,
+                   "");
 BASE_FEATURE(kGlicSelectionSuggestions, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE_PARAM(std::string,
                    kGlicSelectionSuggestionsCapabilities,
@@ -264,12 +270,20 @@ BASE_FEATURE(kGlicShowForSignedOut,
 BASE_FEATURE(kGlicProcessCounterAbuseVerdict,
              base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kGlicNoWebUiLoader, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kGlicNativeLoadingPlaceholder, base::FEATURE_DISABLED_BY_DEFAULT);
+
+bool IsGlicNativeLoadingPlaceholderEnabled() {
+  return base::FeatureList::IsEnabled(kGlicNativeLoadingPlaceholder) &&
+         !base::FeatureList::IsEnabled(kGlicNoWebUiLoader);
+}
 
 BASE_FEATURE(kGeic, base::FEATURE_DISABLED_BY_DEFAULT);
 
 const base::FeatureParam<bool> kGeicEnabledParam{&kGeic, "enabled", true};
 
 BASE_FEATURE(kGeicActuation, base::FEATURE_DISABLED_BY_DEFAULT);
+
+BASE_FEATURE(kGeicSsr, base::FEATURE_DISABLED_BY_DEFAULT);
 
 const base::FeatureParam<std::string> kGeicGuestURL{&kGeic, "geic-guest-url",
                                                     ""};
@@ -338,6 +352,8 @@ BASE_FEATURE(kGlicWarmOnNudge, base::FEATURE_DISABLED_BY_DEFAULT);
 
 BASE_FEATURE(kGlicWarmOnIph, base::FEATURE_DISABLED_BY_DEFAULT);
 
+BASE_FEATURE(kGlicWarmOnGeminiWeb, base::FEATURE_DISABLED_BY_DEFAULT);
+
 BASE_FEATURE(kGlicBackfillWarmingUsePerformanceManager,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
@@ -355,4 +371,9 @@ const base::FeatureParam<int> kGlicShowNotTellTutorialsArm{
     &kGlicShowNotTellTutorials, "tutorials_arm", 0};
 
 BASE_FEATURE(kGlicActivityHub, base::FEATURE_DISABLED_BY_DEFAULT);
+
+// TODO(b/55358603): Remove, together with the legacy
+// IDS_ACTOR_EXPERIMENTAL_TRIGGERING_NOTIFICATION_* strings, once launched.
+BASE_FEATURE(kGlicExperimentalTriggeringOsNotificationUpdatedStrings,
+             FEATURE_ENABLED_BY_DEFAULT_NON_ANDROID);
 }  // namespace features

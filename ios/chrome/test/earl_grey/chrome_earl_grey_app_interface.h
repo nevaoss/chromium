@@ -15,6 +15,7 @@
 #import "third_party/metrics_proto/user_demographics.pb.h"
 
 @class ElementSelector;
+@protocol GREYMatcher;
 enum class TipsNotificationType;
 
 @interface JavaScriptExecutionResult : NSObject
@@ -121,6 +122,15 @@ enum class TipsNotificationType;
 
 // Cancels any pending asynchronous in-app wait timer.
 + (void)cancelPendingWait;
+
+// Prepares an in-app wait for the UI element matching `matcher` (scoped to
+// `rootMatcher` if non-nil) to satisfy `assertionMatcher`. Returns YES if a
+// wait was needed and prepared for `startPendingWaitWithCompletion:`, or NO
+// immediately if already satisfied.
++ (BOOL)prepareConditionForUIElementWithMatcher:(id<GREYMatcher>)matcher
+                                    rootMatcher:(id<GREYMatcher>)rootMatcher
+                               assertionMatcher:
+                                   (id<GREYMatcher>)assertionMatcher;
 
 // Prepares an in-app wait for the current WebState to finish loading. Returns
 // YES if a wait was needed and prepared for `startPendingWaitWithCompletion:`,
@@ -776,10 +786,12 @@ enum class TipsNotificationType;
 
 #pragma mark - Default Utilities (EG2)
 
-// Stores a value for the provided key in NSUserDefaults.
+// Stores `value` for the provided `defaultName` in `NSUserDefaults` and
+// synchronizes it immediately.
 + (void)setUserDefaultsObject:(id)value forKey:(NSString*)defaultName;
 
-// Removes the object for the provided `key` in NSUserDefaults.
+// Removes the object for the provided `key` in `NSUserDefaults` and
+// synchronizes changes immediately.
 + (void)removeUserDefaultsObjectForKey:(NSString*)key;
 
 // Returns the value for provided key from NSUserDefaults.
@@ -926,6 +938,15 @@ enum class TipsNotificationType;
 
 // Whether the first run sentinel exists.
 + (bool)hasFirstRunSentinel;
+
+#pragma mark - Post Restore Utilities
+
+// Writes the `BackedUpSentinel` file, used to simulate that an iOS device
+// backup/restore state has occurred prior to app launch.
++ (void)writeDeviceRestoreSentinel;
+
+// Removes the `BackedUpSentinel` and `NotBackedUpSentinel` files.
++ (void)removeDeviceRestoreSentinel;
 
 #pragma mark - Notification Utilities
 

@@ -2064,6 +2064,25 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 </histogram>
 
 <histogram
+    name="Autofill.Ai.KeyMetrics.FillingCorrectness.MergeConstraints{EntityGranularity}.PersonalContext"
+    enum="Boolean" expires_after="2027-04-18">
+  <owner>vidhanj@google.com</owner>
+  <owner>vizcay@google.com</owner>
+  <owner>chrome-autofill-alerts@google.com</owner>
+  <summary>
+    Records, at form submission, and given that the user filled an ambient
+    (Personal Context) Autofill AI suggestion, whether the user manually edited
+    an autofilled merge-constraint field filled by that suggestion or not.
+    Emitted only for users who have AutofillAi enabled in settings.
+
+    {EntityGranularity}
+  </summary>
+  <token key="EntityGranularity" variants="Autofill.Ai.EntityType">
+    <variant name="" summary="Aggregated across all entity types."/>
+  </token>
+</histogram>
+
+<histogram
     name="Autofill.Ai.KeyMetrics{KeyMetric}{EntityGranularity}{EntityRecordType}{Profile}"
     enum="Boolean" expires_after="2027-04-18">
   <owner>jihadghanna@google.com</owner>
@@ -2363,7 +2382,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 
 <histogram name="Autofill.Ai.PersonalContext.Prefetch.TriggerResult"
     enum="AutofillAiPersonalContextPrefetchTriggerResult"
-    expires_after="2026-12-12">
+    expires_after="2027-04-25">
   <owner>vidhanj@google.com</owner>
   <owner>vizcay@google.com</owner>
   <owner>chrome-autofill-alerts@google.com</owner>
@@ -4757,7 +4776,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 </histogram>
 
 <histogram name="Autofill.DOMContentLoadedInOutermostMainFrame" enum="Boolean"
-    expires_after="2027-02-22">
+    expires_after="2027-04-25">
   <owner>schwering@google.com</owner>
   <owner>jkeitel@google.com</owner>
   <owner>chrome-autofill-alerts@google.com</owner>
@@ -5328,7 +5347,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 </histogram>
 
 <histogram name="Autofill.FormatString.IsCompatible" enum="Boolean"
-    expires_after="2026-12-12">
+    expires_after="2027-04-25">
   <owner>jihadghanna@google.com</owner>
   <owner>chrome-autofill-alerts@google.com</owner>
   <summary>
@@ -5499,8 +5518,9 @@ Called by update_autofill_enums.py. This is a manual comment.-->
   <summary>
     This histogram records events related to merchant promo code fields on pages
     with direct offers. It tracks when a promo code field is detected (with or
-    without a promo code present), when suggestions are shown, filled, and when
-    the form is submitted. Each event is recorded at most once per page load.
+    without a promo code present), when suggestions are shown, filled, when the
+    Manage offers footer is clicked, and when the form is submitted. Each event
+    is recorded at most once per page load.
   </summary>
 </histogram>
 
@@ -7897,7 +7917,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 </histogram>
 
 <histogram name="Autofill.ProfileImport.PlaceholderValueRemoved.ByFieldType"
-    enum="AutofillFieldType" expires_after="2027-02-19">
+    enum="AutofillFieldType" expires_after="2027-04-25">
   <owner>mmaryia@google.com</owner>
   <owner>chrome-autofill-alerts@google.com</owner>
   <summary>
@@ -9168,6 +9188,21 @@ Called by update_autofill_enums.py. This is a manual comment.-->
   </summary>
 </histogram>
 
+<histogram name="Autofill.ScanCreditCard.GetAvailableInputTypes.TimedOut"
+    enum="BooleanTimedOut" expires_after="2027-08-31">
+  <owner>benphillips@google.com</owner>
+  <owner>payments-autofill-team@google.com</owner>
+  <summary>
+    Credit card scanning allows users to capture card details from a physical
+    card using their device camera (OCR) or NFC to autofill checkout forms or
+    save a card in settings (chrome://settings/payments).
+
+    Tracks whether the GMS Core WalletOcr getAvailableInputTypes request timed
+    out when checking which card scanning input types are available on the
+    device. Logged each time Chrome waits for the getAvailableInputTypes task.
+  </summary>
+</histogram>
+
 <histogram name="Autofill.ScanCreditCardPrompt"
     enum="AutofillScanCreditCardPrompt" expires_after="2027-04-18">
   <owner>battre@chromium.org</owner>
@@ -10037,7 +10072,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 </histogram>
 
 <histogram name="Autofill.SuggestionsCount.{SuggestionType}" units="units"
-    expires_after="2027-02-21">
+    expires_after="2027-04-25">
   <owner>jihadghanna@chromium.org</owner>
   <owner>chrome-autofill-alerts@google.com</owner>
   <summary>
@@ -10225,7 +10260,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 </histogram>
 
 <histogram name="Autofill.TimingPrecise.{Callee}" units="microseconds"
-    expires_after="2027-02-22">
+    expires_after="2027-04-25">
   <owner>schwering@google.com</owner>
   <owner>jkeitel@google.com</owner>
   <owner>chrome-autofill-alerts@google.com</owner>
@@ -10246,7 +10281,7 @@ Called by update_autofill_enums.py. This is a manual comment.-->
 </histogram>
 
 <histogram name="Autofill.TimingPrecise.{Callee}.{Caller}" units="microseconds"
-    expires_after="2027-02-22">
+    expires_after="2027-04-25">
   <owner>schwering@google.com</owner>
   <owner>jkeitel@google.com</owner>
   <owner>chrome-autofill-alerts@google.com</owner>

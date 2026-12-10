@@ -735,11 +735,13 @@ class TabStripModel {
   void ExitFocusMode(
       std::optional<TabGroupFocusExitReason> reason = std::nullopt);
 
-  // Rotates the focused tab group between the unfocused state and active tab
-  // groups in the strip. Requires `features::kTabGroupsFocusing` to be enabled
-  // (CHECKs). If there are no tab groups, this is a no-op. When `forward` is
-  // true, rotates towards higher-indexed groups; otherwise rotates in reverse
-  // order.
+  // Rotates the focused tab group among open tab groups in the strip while in
+  // focus mode. Requires `features::kTabGroupsFocusing` to be enabled (CHECKs).
+  // If not currently in focus mode, if an ephemeral group is focused, or if
+  // there are fewer than two tab groups, this is a no-op. When `forward` is
+  // true, rotates towards higher-indexed groups (wrapping around to the first
+  // group); otherwise rotates in reverse order (wrapping around to the last
+  // group).
   void RotateFocusedGroup(bool forward);
 
   // Returns true if one or more of the tabs pointed to by `indices` are
@@ -839,20 +841,20 @@ class TabStripModel {
   void ExecuteAddToNewSplitCommand(int context_index,
                                    split_tabs::SplitTabLayout layout);
 
-  // Returns true if 'CommandToggleSiteMuted' will mute. `index` is the
-  // index supplied to `ExecuteContextMenuCommand`.
-  bool WillContextMenuMuteSites(int index);
+  // Returns true if 'CommandToggleSiteMuted' will mute. `context_tab` is the
+  // tab supplied to `ExecuteContextMenuCommand`.
+  bool WillContextMenuMuteSites(tabs::TabHandle context_tab);
 
-  // Sets the sound content setting for each site at the `indices`.
-  void SetSitesMuted(const std::vector<int>& indices, bool mute) const;
+  // Sets the sound content setting for each site for `tabs`.
+  void SetSitesMuted(const std::vector<tabs::TabHandle>& tabs, bool mute) const;
 
-  // Returns true if 'CommandTogglePinned' will pin. `index` is the index
+  // Returns true if 'CommandTogglePinned' will pin. `context_tab` is the tab
   // supplied to `ExecuteContextMenuCommand`.
-  bool WillContextMenuPin(int index);
+  bool WillContextMenuPin(tabs::TabHandle context_tab);
 
-  // Returns true if 'CommandToggleGrouped' will group. `index` is the index
+  // Returns true if 'CommandToggleGrouped' will group. `context_tab` is the tab
   // supplied to `ExecuteContextMenuCommand`.
-  bool WillContextMenuGroup(int index);
+  bool WillContextMenuGroup(tabs::TabHandle context_tab);
 
   // Returns the group ID if all `tabs` belong to the same group,
   // or std::nullopt if they belong to different groups or any are ungrouped.
