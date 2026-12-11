@@ -204,11 +204,6 @@ AppRuntimeBrowserContext::GetPermissionControllerDelegate() {
   return AppRuntimePermissionManagerFactory::GetForBrowserContext(this);
 }
 
-content::ReduceAcceptLanguageControllerDelegate*
-AppRuntimeBrowserContext::GetReduceAcceptLanguageControllerDelegate() {
-  return nullptr;
-}
-
 content::BackgroundFetchDelegate*
 AppRuntimeBrowserContext::GetBackgroundFetchDelegate() {
   return nullptr;
