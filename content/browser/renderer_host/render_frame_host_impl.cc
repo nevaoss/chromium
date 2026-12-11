@@ -358,16 +358,12 @@
 #include "content/browser/host_zoom_map_impl.h"
 #endif
 
-<<<<<<< HEAD
 #if BUILDFLAG(IS_NEVA_APPRUNTIME)
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_delegate.h"
 #endif
 
-#if BUILDFLAG(IS_CHROMEOS)
-=======
 #if BUILDFLAG(ENABLE_SMART_CARD)
->>>>>>> 159.0.8133.0~1
 #include "content/browser/smart_card/smart_card_service.h"
 #endif
 

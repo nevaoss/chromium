@@ -1,8 +1,7 @@
-From 55b3800f1eeacff15263ae750564b7040f6242be Mon Sep 17 00:00:00 2001
+From aa3b4c03f9f2e0f792bcde21516021924b1cf2bc Mon Sep 17 00:00:00 2001
 From: Alexander Lapshenkov <alexander.lapshenkov@lge.com>
 Date: Thu, 26 Nov 2026 22:39:20 +0300
-Subject: [PATCH] [build][webos] 158.0.8127.0~1: Perfetto: Build pbzero headers
- first
+Subject: [PATCH] 158.0.8127.0~1: Perfetto: Build pbzero headers first
 
 trace_processor compiles sources that include generated Perfetto headers
 (trace_packet_defaults.pbzero.h) through
@@ -30,21 +29,25 @@ Issue: NEVA-11578
  1 file changed, 4 insertions(+), 2 deletions(-)
 
 diff --git a/src/trace_processor/importers/proto/BUILD.gn b/src/trace_processor/importers/proto/BUILD.gn
-index f281757e7b..5f999aff82 100644
+index 5fadd27f9a..6459c15f59 100644
 --- a/src/trace_processor/importers/proto/BUILD.gn
 +++ b/src/trace_processor/importers/proto/BUILD.gn
-@@ -298,2 +298,6 @@ source_set("packet_sequence_state_generation_hdr") {
+@@ -326,11 +326,13 @@ source_set("packet_sequence_state_generation_hdr") {
+     "track_event_sequence_state.h",
+     "track_event_thread_descriptor.h",
    ]
 +  public_deps = [
 +    "../../../../protos/perfetto/trace:non_minimal_zero",
 +    "../../../../protos/perfetto/trace/track_event:zero",
 +  ]
    deps = [
-@@ -301,4 +305,2 @@ source_set("packet_sequence_state_generation_hdr") {
+     "../../../../gn:default_deps",
      "../../../../include/perfetto/ext/base",
 -    "../../../../protos/perfetto/trace:non_minimal_zero",
 -    "../../../../protos/perfetto/trace/track_event:zero",
      "../../containers",
---
-2.34.1
+     "../../types",
+     "../../util:interned_message_view",
+-- 
+2.43.2
 
