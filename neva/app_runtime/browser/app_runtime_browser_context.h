@@ -56,8 +56,6 @@ class AppRuntimeBrowserContext : public content::BrowserContext {
       const base::FilePath&) override;
   content::PermissionControllerDelegate* GetPermissionControllerDelegate()
       override;
-  content::ReduceAcceptLanguageControllerDelegate*
-  GetReduceAcceptLanguageControllerDelegate() override;
   content::ClientHintsControllerDelegate* GetClientHintsControllerDelegate()
       override;
   content::BackgroundFetchDelegate* GetBackgroundFetchDelegate() override;

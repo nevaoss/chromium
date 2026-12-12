@@ -26,6 +26,7 @@
 #include <optional>
 
 #include "base/json/json_writer.h"
+#include "base/strings/stringprintf.h"
 #include "base/types/optional_util.h"
 #include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/render_frame_host.h"
