@@ -18,6 +18,7 @@
 
 #include "base/command_line.h"
 #include "base/logging.h"
+#include "base/strings/stringprintf.h"
 #include "neva/app_runtime/app/app_runtime_page_contents.h"
 #include "neva/app_runtime/app/app_runtime_page_view.h"
 #include "neva/app_runtime/app/app_runtime_shell_window.h"
