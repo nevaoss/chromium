@@ -28,7 +28,11 @@
 #include <array>
 #endif
 
-<<<<<<< HEAD
+#if PA_BUILDFLAG(IS_FUCHSIA)
+#include <lib/zx/vmar.h>
+#include <zircon/types.h>
+#endif
+
 // TODO(neva): This is needed for CBE_BASE_EXPORT usage. See NEVA-8898.
 // Relative path is used to make it available for targets which have dep on
 // partition_alloc, but not on //base. Should be revised in NEVA-10615.
@@ -36,12 +40,6 @@
 ///@{
 #include "../../../../base_export.h"
 ///@}
-=======
-#if PA_BUILDFLAG(IS_FUCHSIA)
-#include <lib/zx/vmar.h>
-#include <zircon/types.h>
-#endif
->>>>>>> 160.0.8168.0~1
 
 // The feature is not applicable to 32-bit address space.
 #if PA_BUILDFLAG(HAS_64_BIT_POINTERS)
