@@ -307,9 +307,10 @@ void WebosTextModelWrapper::DeleteSurroundingText(void* data,
       static_cast<WebosTextModelWrapper*>(data);
   DCHECK(text_model_wrapper);
 
-  if (text_model_wrapper->input_method_context_)
-    text_model_wrapper->input_method_context_->OnDeleteSurroundingText(index,
-                                                                       length);
+  if (text_model_wrapper->input_method_context_) {
+    text_model_wrapper->input_method_context_
+        ->OnDeleteSurroundingTextRelativeToCursor(index, length);
+  }
 }
 
 void WebosTextModelWrapper::CursorPosition(void* data,
