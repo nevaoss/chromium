@@ -809,22 +809,6 @@ void WaylandInputMethodContext::OnCursorPosition(int32_t index,
   surrounding_text_tracker_.OnSetEditableSelectionRange(new_selection_range);
 }
 
-<<<<<<< HEAD
-void WaylandInputMethodContext::OnDeleteSurroundingText(int32_t index,
-                                                        uint32_t length) {
-#if BUILDFLAG(IS_NEVA_APPRUNTIME)
-  ime_delegate_->OnDeleteRange(index, length);
-#else   // BUILDFLAG(IS_NEVA_APPRUNTIME)
-  if (index < 0) {
-    LOG(ERROR) << "The deletion index is negative.";
-    return;
-  }
-  // Move by offset calculated in SetSurroundingText to adjust to the original
-  // text place.
-  const size_t start = surrounding_text_offset_ + index;
-  DeleteSurroundingTextInRange(start, start + length);
-#endif  // BUILDFLAG(IS_NEVA_APPRUNTIME)
-=======
 void WaylandInputMethodContext::OnDeleteSurroundingTextAroundCursor(
     uint32_t before_length,
     uint32_t after_length) {
@@ -848,7 +832,6 @@ void WaylandInputMethodContext::OnDeleteSurroundingTextAroundCursor(
   DeleteSurroundingTextInRange(
       offsets[0] - std::min<size_t>(before_length, offsets[0]),
       std::min<size_t>(offsets[1] + after_length, text_utf8.size()));
->>>>>>> 160.0.8168.0~1
 }
 
 void WaylandInputMethodContext::OnDeleteSurroundingTextRelativeToCursor(
