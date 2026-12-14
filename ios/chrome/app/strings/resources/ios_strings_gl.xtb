@@ -361,6 +361,7 @@
 <translation id="2015722694326466240">Para ver os contrasinais, en primeiro lugar debes definir un código de desbloqueo no teu dispositivo.</translation>
 <translation id="201759455285471444">Despregar o grupo de pestanas.</translation>
 <translation id="2022431790688770637">Xestionar suxestións de Gemini</translation>
+<translation id="2023265063803387188">Gemini non está dispoñible no modo de incógnito</translation>
 <translation id="2031515492007104071">Level Up</translation>
 <translation id="2044394949148788042">Abre a grade de pestanas</translation>
 <translation id="2044681667265133332"><ph name="HOSTED_DOMAIN" /> xestiona a conta <ph name="USER_EMAIL" />, polo que é posible que poida ver parte da información. <ph name="BEGIN_LINK" />Máis información<ph name="END_LINK" /></translation>
@@ -563,7 +564,6 @@
 <translation id="2664621323652615289">Deter</translation>
 <translation id="2666092431469916601">Parte superior</translation>
 <translation id="2669454659051515572">Calquera que use este dispositivo pode ver os ficheiros descargados</translation>
-<translation id="2671316366021598595">"<ph name="SITE_DOMAIN" />" non ten permiso para acceder á cámara</translation>
 <translation id="2671423594960767771">Compartir grupo</translation>
 <translation id="2672512470874391563"><ph name="OWNER_NAME" /> • <ph name="DEVICE_NAME" /></translation>
 <translation id="2673183423393669407">Pagar a prazos</translation>
@@ -653,6 +653,7 @@
 <translation id="2969979262385602596">Erro ao iniciar sesión. Téntao de novo máis tarde.</translation>
 <translation id="2975761176769946178">Necesítase un URL</translation>
 <translation id="297667759942911166">Colabora en grupos de pestanas</translation>
+<translation id="2986080119218811913">Volver a <ph name="ACTOR_NAME" /></translation>
 <translation id="298696743524648170">Para usar Gemini en Chrome, inicia sesión en Chrome coa túa Conta de Google</translation>
 <translation id="2987670534697681860">Verifica a túa identidade para acceder a todos os teus contrasinais neste dispositivo.</translation>
 <translation id="2989523299700148168">Visitados recentemente</translation>
@@ -913,6 +914,7 @@
 <translation id="3858860766373142691">Nome</translation>
 <translation id="386224966259596343">Terás a oportunidade de gardar esta información en Wallet a próxima vez que completes un formulario relevante.</translation>
 <translation id="3868495844258915202">Mostrar o URL completo</translation>
+<translation id="3870931306085184145">Non hai contrasinais gardados para <ph name="DOMAIN" /></translation>
 <translation id="3875783148670536197">Ver como facelo</translation>
 <translation id="3878657761594430423">Control da folla</translation>
 <translation id="3884810423191119660">Garda os contrasinais de forma segura para poder iniciar sesión facilmente en sitios e aplicacións</translation>
@@ -1116,7 +1118,6 @@
 <translation id="4488754974567924717">Avisarémoste se se vulneran os teus contrasinais</translation>
 <translation id="4489536976005181779">{count,plural, =1{Engadiuse a páxina á túa lista de lectura da conta {email}}other{Engadíronse as páxinas á túa lista de lectura da conta {email}}}</translation>
 <translation id="4493604894403585654">Tes a sesión iniciada como <ph name="USER_EMAIL" />. Podes deter a sincronización cando queiras na configuración. Google pode personalizar a Busca e outros servizos en función do teu historial.</translation>
-<translation id="4495251723189610737">Os teus chats gardaranse no teu historial de Gemini. Este inclúe o teu audio, as pantallas compartidas e os vídeos de Gemini Live, o que compartes con Gemini (como as solicitudes, as <ph name="BEGIN_LINK" />cousas que cargas<ph name="END_LINK" /> e as <ph name="BEGIN_LINK" />pantallas<ph name="END_LINK" />), as respostas de Gemini, as tarefas e as chamadas a ferramentas, os comentarios, a información dos sitios web que visitas con Gemini, os datos de uso de produtos, a localización xeral do teu dispositivo, o enderezo IP e os enderezos particular ou do traballo que teñas na túa Conta de Google. Así mesmo, pode abranguer datos das aplicacións que conectes a Gemini.</translation>
 <translation id="4502423230170890588">Quitar deste dispositivo</translation>
 <translation id="4508486880075514067">Despregar a pantalla completa</translation>
 <translation id="4508750114462689118">Pecha a promoción de inicio de sesión</translation>
@@ -1213,6 +1214,7 @@
 <translation id="479628432297359449">Queres deter a descarga?</translation>
 <translation id="4796496140132859135">Grupo de pestanas. Contraído.</translation>
 <translation id="4800912004582762296">Facendo clic</translation>
+<translation id="4800930308997591052">Cambia a <ph name="EMAIL" /> para compartir pestanas entre os teus dispositivos sen complicacións e acceder aos teus contrasinais, marcadores e moito máis desde a túa Conta de Google.</translation>
 <translation id="4802185666270672526">Ocultar Solicitar sitio para ordenadores</translation>
 <translation id="4803185665210547709">Xestionado pola túa organización.
 <ph name="BEGIN_LINK" />Máis información<ph name="END_LINK" /></translation>
@@ -1289,6 +1291,7 @@
 <translation id="499122600724363620"><ph name="NAME" /> (<ph name="EMAIL" />), perfil xestionado pola túa organización.</translation>
 <translation id="4991383000638469704"><ph name="USER_NAME" />, <ph name="EMAIL" />. <ph name="AI_TIER" />.</translation>
 <translation id="4992255726304765516">Tocar a cor do grupo <ph name="COLOR" /></translation>
+<translation id="500126251490468002">O xestor de contrasinais de Google non ten ningún contrasinal para este sitio. Volve a <ph name="ACTOR_NAME" /> para iniciar sesión ou engade un contrasinal a ese xestor.</translation>
 <translation id="5005498671520578047">Copiar contrasinal</translation>
 <translation id="5007392906805964215">Revisar</translation>
 <translation id="5009127379503001909">Seguir explorando</translation>
@@ -1311,7 +1314,6 @@
 <translation id="5061202435354361813">Potencia a túa navegación</translation>
 <translation id="5062321486222145940">Instalar Google Drive</translation>
 <translation id="5067540696062462445">Descargas</translation>
-<translation id="5070314445039955096">Os permisos de <ph name="SITE_DOMAIN" /> volverán desactivarse cando saias deste sitio</translation>
 <translation id="507187271399539513">{count,plural, =1{Método de pago {position} de {count}}other{Método de pago {position} de {count}}}</translation>
 <translation id="5075939510584558547">Gardar sen encriptación</translation>
 <translation id="5076534614343816664">Seguimento de prezos</translation>
@@ -1410,7 +1412,6 @@
 <translation id="5351613737248079168">Para usar Level Up, debes ter a sesión iniciada</translation>
 <translation id="5352128922772839949">Gardar o ficheiro</translation>
 <translation id="5355191726083956201">A protección mellorada está activada</translation>
-<translation id="5355871759168485600">"<ph name="SITE_DOMAIN" />" ten permiso para usar o micrófono sempre que visites este sitio</translation>
 <translation id="5359436665022446585">Mellora na apertura de ligazóns</translation>
 <translation id="536067926684072644">Mostrar marcadores</translation>
 <translation id="5364647308446127983">{count,plural, =1{Non se puido importar {count} clave de acceso}other{Non se puideron importar {count} claves de acceso}}</translation>
@@ -1484,6 +1485,7 @@ Handoff tamén debe estar activado na sección Xeral da configuración e os teus
 <translation id="5612225021788368236">Pechar a promoción do navegador predeterminado</translation>
 <translation id="561269594905823128">Toca <ph name="BEGIN_BOLD" />Select your file<ph name="END_BOLD" /> (Selecciona o teu ficheiro)</translation>
 <translation id="5613297089029360427">Ordenar por máis recente</translation>
+<translation id="561349411957324076">Descarga completada</translation>
 <translation id="5614553682702429503">Queres gardar o contrasinal?</translation>
 <translation id="5617769621178348890">Abrir na aplicación Ficheiros</translation>
 <translation id="5619871095170816857">Esta tarxeta móstrache a última pestana aberta que usaches en todos os dispositivos sincronizados nas últimas 24 horas.</translation>
@@ -2148,6 +2150,7 @@ Podes reinicialo cando queiras.</translation>
 <translation id="7618220760967055820">Escolle que botón se mostra na barra de ferramentas</translation>
 <translation id="7620522820075868385">Cancelar</translation>
 <translation id="762078666799342162">Podes ver as descargas anteriores en <ph name="BEGIN_LINK" />Ficheiros<ph name="END_LINK" /></translation>
+<translation id="7636034359405891151">Continúa onde o deixaches no ordenador</translation>
 <translation id="7638584964844754484">Contrasinal incorrecto</translation>
 <translation id="7639276194483401980">{COUNT,plural, =0{Contrasinais vulnerados}=1{{COUNT} contrasinal vulnerado}other{{COUNT} contrasinais vulnerados}}</translation>
 <translation id="7640669552036055091">Pestanas de Android</translation>
@@ -2333,7 +2336,6 @@ Podes reinicialo cando queiras.</translation>
 <translation id="8157532349231307196"><ph name="NUMBER_OF_ACCOUNTS" /> contas</translation>
 <translation id="8161614462829037225">Desbloquear co seguinte método: <ph name="BIOMETRIC_AUTHENITCATION_TYPE" /></translation>
 <translation id="8173034266693057059">Lonxitude</translation>
-<translation id="8181328232274170248">"<ph name="SITE_DOMAIN" />" ten permiso para usar a cámara sempre que visites este sitio</translation>
 <translation id="8182037667962849780">{count,plural, =1{Para {website_1}}=2{Para {website_1} e {website_2}}=3{Para {website_1}, {website_2} e 1 sitio máis}other{Para {website_1}, {website_2} e {more_count} sitios máis}}</translation>
 <translation id="8184895727539791845">Para permitir que Gemini use a túa cámara, actívaa na configuración de iOS</translation>
 <translation id="8185076488803799132">Import (Importar)</translation>
@@ -2504,7 +2506,6 @@ Podes reinicialo cando queiras.</translation>
 <translation id="8674716540979958118">Tes contrasinais vulnerados.</translation>
 <translation id="8679900250380464358">Engadir á lista de lectura</translation>
 <translation id="8680787084697685621">Os detalles de inicio de sesión da conta están caducados.</translation>
-<translation id="868648444055742370">"<ph name="SITE_DOMAIN" />" non ten permiso para acceder ao micrófono</translation>
 <translation id="8690752723634292147">Confirmar eliminación</translation>
 <translation id="8692107307702113268">O contrasinal ten máis de 1000 caracteres</translation>
 <translation id="8692689525339542358">Protéxete contra as extensións, descargas e sitios perigosos.</translation>

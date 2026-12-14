@@ -32,12 +32,12 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static org.chromium.base.test.transit.ViewFinder.waitForView;
 import static org.chromium.chrome.browser.settings.SettingsSearchTestUtils.assertHighlighted;
 import static org.chromium.chrome.browser.settings.SettingsSearchTestUtils.assertNoSearchResultsFound;
 import static org.chromium.chrome.browser.settings.SettingsSearchTestUtils.assertPreferenceScreenMatchesIndex;
 import static org.chromium.chrome.browser.settings.SettingsSearchTestUtils.clickSearchResult;
 import static org.chromium.chrome.browser.settings.SettingsSearchTestUtils.typeSearchQuery;
-import static org.chromium.ui.test.util.ViewUtils.onViewWaiting;
 
 import static java.util.Map.entry;
 
@@ -65,7 +65,6 @@ import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.runner.lifecycle.Stage;
 
 import org.hamcrest.Matcher;
-import org.junit.After;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Rule;
@@ -173,7 +172,6 @@ import java.util.Set;
 @Restriction(GmsCoreVersionRestriction.RESTRICTION_TYPE_VERSION_GE_24W15)
 public class ManageSyncSettingsTest {
     private static final int RENDER_TEST_REVISION = 13;
-    private static final String AI_SUBSCRIPTION_TIER_PREF = "sync.ai_subscription_tier";
 
     /** Maps selected types to their Account UI element IDs. */
     private static final Map<Integer, String> ACCOUNT_UI_DATATYPES =
@@ -255,9 +253,6 @@ public class ManageSyncSettingsTest {
     // Returned by mSubscriptionEligibilityService. Tests set it to 1 to get the AI tier ring.
     private int mAiSubscriptionTier;
 
-    // Whether the test set AI_SUBSCRIPTION_TIER_PREF, which tearDown() then clears.
-    private boolean mAiSubscriptionTierPrefSet;
-
     @Before
     public void setUp() {
         UnifiedConsentServiceBridgeJni.setInstanceForTesting(mUnifiedConsentServiceBridgeMock);
@@ -287,16 +282,6 @@ public class ManageSyncSettingsTest {
         when(mSubscriptionEligibilityService.getAiSubscriptionTier())
                 .thenAnswer(invocation -> mAiSubscriptionTier);
         SubscriptionEligibilityServiceFactory.setForTesting(mSubscriptionEligibilityService);
-    }
-
-    @After
-    public void tearDown() {
-        if (mAiSubscriptionTierPrefSet) {
-            ThreadUtils.runOnUiThreadBlocking(
-                    () ->
-                            UserPrefs.get(ProfileManager.getLastUsedRegularProfile())
-                                    .clearPref(AI_SUBSCRIPTION_TIER_PREF));
-        }
     }
 
     @Test
@@ -423,7 +408,7 @@ public class ManageSyncSettingsTest {
     public void testSignInWithManagedDataTypes() {
         mSyncTestRule.setUpAccountAndSignInForTesting();
         ManageSyncSettings fragment = startManageSyncPreferences();
-        onViewWaiting(allOf(is(fragment.getView()), isDisplayed()));
+        waitForView(is(fragment.getView()));
 
         Map<Integer, ChromeSwitchPreference> dataTypes = getAccountDataTypes(fragment);
         // When one or more sync types are managed, the respective preference should be disabled and
@@ -537,7 +522,7 @@ public class ManageSyncSettingsTest {
         mSyncTestRule.setUpAccountAndSignInForTesting();
         startManageSyncPreferences();
 
-        ViewUtils.waitForVisibleView(withId(R.id.central_account_card));
+        waitForView(withId(R.id.central_account_card));
 
         mSyncTestRule
                 .getSigninTestRule()
@@ -858,7 +843,7 @@ public class ManageSyncSettingsTest {
         mSyncTestRule.setUpAccountAndSignInForTesting();
         final ManageSyncSettings fragment = startManageSyncPreferences();
 
-        ViewUtils.waitForVisibleView(withId(R.id.central_account_card));
+        waitForView(withId(R.id.central_account_card));
         View view =
                 ThreadUtils.runOnUiThreadBlocking(
                         () -> {
@@ -879,7 +864,7 @@ public class ManageSyncSettingsTest {
         mSyncTestRule.setUpAccountAndSignInForTesting();
         final ManageSyncSettings fragment = startManageSyncPreferences();
 
-        ViewUtils.waitForVisibleView(withId(R.id.central_account_card));
+        waitForView(withId(R.id.central_account_card));
         // Don't capture the card before it shows the ring.
         CriteriaHelper.pollInstrumentationThread(() -> centralAccountCardHasAiTierRing(fragment));
         View view =
@@ -897,7 +882,7 @@ public class ManageSyncSettingsTest {
         mSyncTestRule.getSigninTestRule().addAccountThenSignin(TestAccounts.TEST_ACCOUNT_NO_NAME);
         final ManageSyncSettings fragment = startManageSyncPreferences();
 
-        ViewUtils.waitForVisibleView(withId(R.id.central_account_card));
+        waitForView(withId(R.id.central_account_card));
         View view =
                 ThreadUtils.runOnUiThreadBlocking(
                         () -> {
@@ -917,7 +902,7 @@ public class ManageSyncSettingsTest {
         signinTestRule.waitForSignin(childAccount);
         final ManageSyncSettings fragment = startManageSyncPreferences();
 
-        ViewUtils.waitForVisibleView(withId(R.id.central_account_card));
+        waitForView(withId(R.id.central_account_card));
         View view =
                 ThreadUtils.runOnUiThreadBlocking(
                         () -> {
@@ -937,7 +922,7 @@ public class ManageSyncSettingsTest {
         signinTestRule.waitForSignin(childAccount);
         final ManageSyncSettings fragment = startManageSyncPreferences();
 
-        ViewUtils.waitForVisibleView(withId(R.id.central_account_card));
+        waitForView(withId(R.id.central_account_card));
         View view =
                 ThreadUtils.runOnUiThreadBlocking(
                         () -> {
@@ -965,7 +950,7 @@ public class ManageSyncSettingsTest {
         final ManageSyncSettings fragment = startManageSyncPreferences();
         onView(allOf(withId(R.id.recycler_view), isDescendantOfA(withId(R.id.preferences_detail))))
                 .perform(RecyclerViewActions.scrollToLastPosition());
-        ViewUtils.waitForVisibleView(withId(R.id.sign_out_button));
+        waitForView(withId(R.id.sign_out_button));
         render(fragment, "bottom_of_account_sync_settings_page");
     }
 
@@ -977,7 +962,7 @@ public class ManageSyncSettingsTest {
         final ManageSyncSettings fragment = startManageSyncPreferences();
         onView(allOf(withId(R.id.recycler_view), isDescendantOfA(withId(R.id.preferences_detail))))
                 .perform(RecyclerViewActions.scrollToLastPosition());
-        ViewUtils.waitForVisibleView(withId(R.id.sign_out_button));
+        waitForView(withId(R.id.sign_out_button));
         View view =
                 ThreadUtils.runOnUiThreadBlocking(
                         () -> {
@@ -1017,7 +1002,7 @@ public class ManageSyncSettingsTest {
         mSyncTestRule.setUpAccountAndSignInForTesting();
         final ManageSyncSettings fragment = startManageSyncPreferences();
 
-        ViewUtils.waitForVisibleView(withId(R.id.signin_settings_card));
+        waitForView(withId(R.id.signin_settings_card));
         View view =
                 ThreadUtils.runOnUiThreadBlocking(
                         () -> {
@@ -1057,7 +1042,7 @@ public class ManageSyncSettingsTest {
         mSyncTestRule.setUpAccountAndSignInForTesting();
         final ManageSyncSettings fragment = startManageSyncPreferences();
 
-        ViewUtils.waitForVisibleView(withId(R.id.signin_settings_card));
+        waitForView(withId(R.id.signin_settings_card));
         View view =
                 ThreadUtils.runOnUiThreadBlocking(
                         () -> {
@@ -1097,7 +1082,7 @@ public class ManageSyncSettingsTest {
         mSyncTestRule.setUpAccountAndSignInForTesting();
         final ManageSyncSettings fragment = startManageSyncPreferences();
 
-        ViewUtils.waitForVisibleView(withId(R.id.signin_settings_card));
+        waitForView(withId(R.id.signin_settings_card));
         View view =
                 ThreadUtils.runOnUiThreadBlocking(
                         () -> {
@@ -1137,9 +1122,9 @@ public class ManageSyncSettingsTest {
         mSyncTestRule.setUpAccountAndSignInForTesting();
         final ManageSyncSettings fragment = startManageSyncPreferences();
 
-        ViewUtils.waitForVisibleView(withId(R.id.signin_settings_card));
+        waitForView(withId(R.id.signin_settings_card));
         onView(withText(R.string.batch_upload_card_save_button)).perform(click());
-        ViewUtils.waitForVisibleView(withId(R.id.batch_upload_dialog));
+        waitForView(withId(R.id.batch_upload_dialog));
 
         View view =
                 ThreadUtils.runOnUiThreadBlocking(
@@ -1186,9 +1171,9 @@ public class ManageSyncSettingsTest {
         mSyncTestRule.setUpAccountAndSignInForTesting();
         final ManageSyncSettings fragment = startManageSyncPreferences();
 
-        ViewUtils.waitForVisibleView(withId(R.id.signin_settings_card));
+        waitForView(withId(R.id.signin_settings_card));
         onView(withText(R.string.batch_upload_card_save_button)).perform(click());
-        ViewUtils.waitForVisibleView(withId(R.id.batch_upload_dialog));
+        waitForView(withId(R.id.batch_upload_dialog));
 
         View view =
                 ThreadUtils.runOnUiThreadBlocking(
@@ -1234,9 +1219,9 @@ public class ManageSyncSettingsTest {
         mSyncTestRule.setUpAccountAndSignInForTesting();
         final ManageSyncSettings fragment = startManageSyncPreferences();
 
-        ViewUtils.waitForVisibleView(withId(R.id.signin_settings_card));
+        waitForView(withId(R.id.signin_settings_card));
         onView(withText(R.string.batch_upload_card_save_button)).perform(click());
-        ViewUtils.waitForVisibleView(withId(R.id.batch_upload_dialog));
+        waitForView(withId(R.id.batch_upload_dialog));
 
         View view =
                 ThreadUtils.runOnUiThreadBlocking(
@@ -1398,7 +1383,7 @@ public class ManageSyncSettingsTest {
 
         mSyncTestRule.setUpAccountAndSignInForTesting();
         startManageSyncPreferences();
-        ViewUtils.waitForVisibleView(withId(R.id.signin_settings_card));
+        waitForView(withId(R.id.signin_settings_card));
 
         // Focus on the first element that can receive focus in the settings page.
         onView(allOf(withId(R.id.recycler_view), isDescendantOfA(withId(R.id.preferences_detail))))
@@ -1418,7 +1403,7 @@ public class ManageSyncSettingsTest {
                 () -> mSyncTestRule.getSyncService().isPassphraseRequiredForPreferredDataTypes());
 
         startManageSyncPreferences();
-        ViewUtils.waitForVisibleView(withId(R.id.signin_settings_card));
+        waitForView(withId(R.id.signin_settings_card));
 
         // Focus on the first element that can receive focus in the settings page.
         onView(allOf(withId(R.id.recycler_view), isDescendantOfA(withId(R.id.preferences_detail))))
@@ -1437,7 +1422,7 @@ public class ManageSyncSettingsTest {
                 () -> mSyncTestRule.getSyncService().isPassphraseRequiredForPreferredDataTypes());
 
         startManageSyncPreferences();
-        ViewUtils.waitForVisibleView(withId(R.id.signin_settings_card));
+        waitForView(withId(R.id.signin_settings_card));
 
         // Mimic the user tapping on the error card's button.
         onView(withId(R.id.signin_settings_card_button)).perform(click());
@@ -1466,7 +1451,7 @@ public class ManageSyncSettingsTest {
                 () -> mSyncTestRule.getSyncService().isPassphraseRequiredForPreferredDataTypes());
 
         startManageSyncPreferences();
-        ViewUtils.waitForVisibleView(withId(R.id.signin_settings_card));
+        waitForView(withId(R.id.signin_settings_card));
 
         // Mimic the user tapping on the error card's button.
         onView(withId(R.id.signin_settings_card_button)).perform(click());
@@ -1494,7 +1479,7 @@ public class ManageSyncSettingsTest {
         CriteriaHelper.pollUiThread(() -> syncService.isPassphraseRequiredForPreferredDataTypes());
 
         ManageSyncSettings fragment = startManageSyncPreferences();
-        onViewWaiting(allOf(is(fragment.getView()), isDisplayed()));
+        waitForView(is(fragment.getView()));
         IdentityErrorCardPreference preference =
                 (IdentityErrorCardPreference)
                         fragment.findPreference(
@@ -1628,51 +1613,6 @@ public class ManageSyncSettingsTest {
                             card.getContentDescription().toString());
                     Assert.assertTrue(card.isScreenReaderFocusable());
                     Assert.assertFalse(card.isFocusable());
-                });
-    }
-
-    @Test
-    @LargeTest
-    @Feature({"Sync"})
-    @EnableFeatures({
-        SigninFeatures.ENABLE_AI_SUBSCRIPTION_AVATAR_RING,
-        SigninFeatures.AI_SUBSCRIPTION_AVATAR_RING_FOLLOWUP
-    })
-    public void testCentralAccountCardShowsNoAiTierPillForUnknownTiers() {
-        useRealAiSubscriptionTier();
-        mSyncTestRule.setUpAccountAndSignInForTesting();
-        // Starts with a known tier, so that the card visibly changes for the unknown one.
-        setAiSubscriptionTierPref(1);
-        ManageSyncSettings fragment = startManageSyncPreferences();
-        CentralAccountCardPreference preference =
-                fragment.findPreference(ManageSyncSettings.PREF_CENTRAL_ACCOUNT_CARD_PREFERENCE);
-        CriteriaHelper.pollUiThread(
-                () -> {
-                    TextView pill = getAiTierPill(fragment);
-                    Criteria.checkThat(pill, notNullValue());
-                    Criteria.checkThat(pill.getVisibility(), is(View.VISIBLE));
-                });
-
-        // E.g. a tier added after this version was released: it has the ring but no name.
-        setAiSubscriptionTierPref(99);
-
-        CriteriaHelper.pollUiThread(
-                () -> {
-                    Criteria.checkThat(getAiTierPill(fragment).getVisibility(), is(View.GONE));
-                    Criteria.checkThat(
-                            preference.getProfileDataForTesting().hasAiTierRing(), is(true));
-                    // Screen readers still hear about the membership, without a tier name.
-                    View card = getCentralAccountCard(fragment);
-                    Criteria.checkThat(card.getContentDescription(), notNullValue());
-                    Criteria.checkThat(
-                            card.getContentDescription().toString(),
-                            is(
-                                    fragment.getString(
-                                            R.string
-                                                    .account_settings_card_description_with_membership,
-                                            TestAccounts.ACCOUNT1.getFullName(),
-                                            TestAccounts.ACCOUNT1.getEmail())));
-                    Criteria.checkThat(card.isScreenReaderFocusable(), is(true));
                 });
     }
 
@@ -1839,22 +1779,6 @@ public class ManageSyncSettingsTest {
                 fragment.findPreference(ManageSyncSettings.PREF_CENTRAL_ACCOUNT_CARD_PREFERENCE);
         return ThreadUtils.runOnUiThreadBlocking(
                 () -> preference.getProfileDataForTesting().hasAiTierRing());
-    }
-
-    /**
-     * Makes the AI subscription tier come from the pref instead of mSubscriptionEligibilityService,
-     * so that changing the pref updates the open page.
-     */
-    private void useRealAiSubscriptionTier() {
-        SubscriptionEligibilityServiceFactory.setForTesting(null);
-    }
-
-    private void setAiSubscriptionTierPref(int tier) {
-        mAiSubscriptionTierPrefSet = true;
-        ThreadUtils.runOnUiThreadBlocking(
-                () ->
-                        UserPrefs.get(ProfileManager.getLastUsedRegularProfile())
-                                .setInteger(AI_SUBSCRIPTION_TIER_PREF, tier));
     }
 
     @Test
@@ -2039,11 +1963,11 @@ public class ManageSyncSettingsTest {
     public void testSettingsInTabThemeChange_signOut() {
         mSyncTestRule.setUpAccountAndSignInForTesting();
         mSyncTestRule.loadUrl("chrome-native://settings/account");
-        onViewWaiting(withText(R.string.account_section_header)).check(matches(isDisplayed()));
+        waitForView(withText(R.string.account_section_header));
 
         recreateActivityForThemeChange();
 
-        onViewWaiting(allOf(withText(R.string.account_section_header), isDisplayed()));
+        waitForView(withText(R.string.account_section_header));
         onView(allOf(withId(R.id.recycler_view), isDescendantOfA(withId(R.id.preferences_detail))))
                 .perform(RecyclerViewActions.scrollToLastPosition());
         onView(withId(R.id.sign_out_button)).perform(click());

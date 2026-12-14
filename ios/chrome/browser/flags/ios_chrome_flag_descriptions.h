@@ -129,6 +129,12 @@ inline constexpr char kAppSwitcherAISummarizationDescription[] =
     "When enabled, the app will properly handle external actions from the "
     "AI Summarization option in the App Switcher.";
 
+inline constexpr char kAppSwitcherPromoExperimentName[] =
+    "App Switcher Flow Default Browser Promo Experiment";
+inline constexpr char kAppSwitcherPromoExperimentDescription[] =
+    "Enables non-modal default browser promo experiment arms for when Chrome "
+    "is opened from a first-party app.";
+
 inline constexpr char kAppleCalendarExperienceKitName[] =
     "Experience Kit Apple Calendar";
 inline constexpr char kAppleCalendarExperienceKitDescription[] =
@@ -608,12 +614,6 @@ inline constexpr char kDefaultBrowserOffCyclePromoName[] =
 inline constexpr char kDefaultBrowserOffCyclePromoDescription[] =
     "When enabled, an off-cycle default browser promo will be shown.";
 
-inline constexpr char kDefaultBrowserPictureInPictureName[] =
-    "Default Browser Promo Picture in Picture";
-inline constexpr char kDefaultBrowserPictureInPictureDescription[] =
-    "When enabled, default browser instructions will be displayed in "
-    "picture-in-picture format over the iOS settings.";
-
 inline constexpr char kDefaultBrowserPipTextVideoName[] =
     "Default Browser PiP Text Video";
 inline constexpr char kDefaultBrowserPipTextVideoDescription[] =
@@ -856,6 +856,11 @@ inline constexpr char kExplainGeminiEditMenuDescription[] =
     "When enabled, the explain Gemini edit menu will be available to eligible "
     "users when highlighting any text on a web page.";
 
+inline constexpr char kFREAblationName[] = "FRE ablation experiment";
+inline constexpr char kFREAblationDescription[] =
+    "When enabled, some of the First Run Experience screens are skipped, "
+    "depending on the selected arm.";
+
 inline constexpr char kFeedBackgroundRefreshName[] =
     "Enable feed background refresh";
 inline constexpr char kFeedBackgroundRefreshDescription[] =
@@ -917,11 +922,6 @@ inline constexpr char kFullscreenTransitionSpeedName[] =
 inline constexpr char kFullscreenTransitionSpeedDescription[] =
     "When enabled, the speed of the fullscreen' transition is "
     "increased-decreased.";
-
-inline constexpr char kGaiaAuthFetcherDontSendSIDCookiesName[] =
-    "GaiaAuthFetcher should not send SID and LSID cookie";
-inline constexpr char kGaiaAuthFetcherDontSendSIDCookiesDescription[] =
-    "When enabled, GaiaAuthFetcher should not send SID and LSID cookies";
 
 inline constexpr char kGeminiActorName[] = "Gemini Actor";
 inline constexpr char kGeminiActorDescription[] = "Enables the Gemini Actor.";
@@ -992,6 +992,11 @@ inline constexpr char kGeminiLuminousDescription[] =
 inline constexpr char kGeminiMultiTabContextName[] = "Gemini Multi Tab Context";
 inline constexpr char kGeminiMultiTabContextDescription[] =
     "Enables attaching multiple tabs in Gemini.";
+
+inline constexpr char kGeminiNativeHeaderName[] = "Gemini Native Header";
+inline constexpr char kGeminiNativeHeaderDescription[] =
+    "When enabled, replaces the Gemini SDK header with the Chrome native "
+    "header. Requires 'iOS Gemini Bottom Sheet Migration' to be enabled.";
 
 inline constexpr char kGeminiPreciseLocationName[] = "BWG Precise Location";
 inline constexpr char kGeminiPreciseLocationDescription[] =
@@ -1154,12 +1159,6 @@ inline constexpr char kIOSOneTapMiniMapRestrictionsName[] =
 inline constexpr char kIOSOneTapMiniMapRestrictionsDescription[] =
     "Different restrictions to block false positive for one tap Mini Map.";
 
-inline constexpr char kIOSOneTimeDefaultBrowserNotificationName[] =
-    "One-time default browser notification";
-inline constexpr char kIOSOneTimeDefaultBrowserNotificationDescription[] =
-    "Enables a one-time notification to prompt the user to set the app as the "
-    "default browser.";
-
 inline constexpr char kIOSPasskeyConditionalLoginWithShimName[] =
     "Conditional Passkey Login with JS Shim";
 inline constexpr char kIOSPasskeyConditionalLoginWithShimDescription[] =
@@ -1193,11 +1192,6 @@ inline constexpr char kIOSProvidesAppNotificationSettingsName[] =
 inline constexpr char kIOSProvidesAppNotificationSettingsDescription[] =
     "Enabled integration with iOS's ProvidesAppNotificationSettings feature.";
 
-inline constexpr char kIOSSaveToDriveSignedOutName[] =
-    "Save to Drive Signed Out";
-inline constexpr char kIOSSaveToDriveSignedOutDescription[] =
-    "Enables the Save to Drive feature to signed out users.";
-
 inline constexpr char kIOSSaveToPhotosSignedOutName[] =
     "Save to Photos Signed Out";
 inline constexpr char kIOSSaveToPhotosSignedOutDescription[] =
@@ -1224,11 +1218,6 @@ inline constexpr char kIOSSupportMediaCapturePoliciesDescription[] =
 inline constexpr char kIOSTabRemindersName[] = "Tab Reminders";
 inline constexpr char kIOSTabRemindersDescription[] =
     "Enables the Tab Reminder notifications feature on iOS.";
-
-inline constexpr char kIOSTipsNotificationsStringAlternativesName[] =
-    "Tips notifications alternative string experiment";
-inline constexpr char kIOSTipsNotificationsStringAlternativesDescription[] =
-    "Enables different alternative strings for tips notifications";
 
 inline constexpr char kIOSTrustedVaultNotificationName[] =
     "Enable the trusted vault notification on iOS";

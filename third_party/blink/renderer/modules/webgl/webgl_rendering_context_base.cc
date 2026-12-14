@@ -37,6 +37,7 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/metrics/histogram_functions.h"
 #include "base/metrics/histogram_macros.h"
+#include "base/no_destructor.h"
 #include "base/notimplemented.h"
 #include "base/numerics/checked_math.h"
 #include "base/strings/stringprintf.h"
@@ -162,6 +163,7 @@
 #include "third_party/blink/renderer/platform/scheduler/public/thread_scheduler.h"
 #include "third_party/blink/renderer/platform/wtf/cross_thread_functional.h"
 #include "third_party/blink/renderer/platform/wtf/functional.h"
+#include "third_party/blink/renderer/platform/wtf/leak_annotations.h"
 #include "third_party/blink/renderer/platform/wtf/text/format.h"
 #include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
 #include "third_party/blink/renderer/platform/wtf/text/string_utf8_adaptor.h"
@@ -363,8 +365,8 @@ constexpr base::TimeDelta kDurationBetweenRestoreAttempts = base::Seconds(1);
 const int kMaxGLErrorsAllowedToConsole = 256;
 
 base::Lock& WebGLContextLimitLock() {
-  DEFINE_THREAD_SAFE_STATIC_LOCAL(base::Lock, lock, ());
-  return lock;
+  static base::NoDestructor<base::Lock> lock;
+  return *lock;
 }
 
 using WebGLRenderingContextBaseSet =
@@ -372,11 +374,11 @@ using WebGLRenderingContextBaseSet =
 WebGLRenderingContextBaseSet* TryActiveContexts(bool create_if_absent = false) {
   using WebGLRenderingContextBaseSetHolder =
       DisallowNewWrapper<WebGLRenderingContextBaseSet>;
-  DEFINE_THREAD_SAFE_STATIC_LOCAL(
-      ThreadSpecific<Persistent<WebGLRenderingContextBaseSetHolder>>,
-      active_contexts, ());
+  static base::NoDestructor<
+      ThreadSpecific<Persistent<WebGLRenderingContextBaseSetHolder>>>
+      active_contexts;
   Persistent<WebGLRenderingContextBaseSetHolder>& active_contexts_persistent =
-      *active_contexts;
+      **active_contexts;
   if (!active_contexts_persistent) {
     if (!create_if_absent) {
       return nullptr;
@@ -398,10 +400,10 @@ WebGLRenderingContextBaseMap* TryForciblyEvictedContexts(
     bool create_if_absent = false) {
   using WebGLRenderingContextBaseMapHolder =
       DisallowNewWrapper<WebGLRenderingContextBaseMap>;
-  DEFINE_THREAD_SAFE_STATIC_LOCAL(
-      ThreadSpecific<Persistent<WebGLRenderingContextBaseMapHolder>>, holder,
-      ());
-  Persistent<WebGLRenderingContextBaseMapHolder>& holder_persistent = *holder;
+  static base::NoDestructor<
+      ThreadSpecific<Persistent<WebGLRenderingContextBaseMapHolder>>>
+      holder;
+  Persistent<WebGLRenderingContextBaseMapHolder>& holder_persistent = **holder;
   if (!holder_persistent) {
     if (!create_if_absent) {
       return nullptr;
@@ -6024,19 +6026,16 @@ bool WebGLRenderingContextBase::ValidateValueFitNonNegInt32(
     const char* function_name,
     const char* param_name,
     int64_t value) {
-  if (value < 0) {
-    String error_msg = StrCat({param_name, " < 0"});
-    SynthesizeGLError(GL_INVALID_VALUE, function_name,
-                      error_msg.Ascii().c_str());
-    return false;
+  if (value >= 0 &&
+      value <= static_cast<int64_t>(std::numeric_limits<int>::max())) {
+    return true;
   }
-  if (value > static_cast<int64_t>(std::numeric_limits<int>::max())) {
-    String error_msg = StrCat({param_name, " more than 32-bit"});
-    SynthesizeGLError(GL_INVALID_OPERATION, function_name,
-                      error_msg.Ascii().c_str());
-    return false;
-  }
-  return true;
+  StringBuilder builder;
+  builder.Append(param_name);
+  builder.Append(value < 0 ? " < 0" : " more than 32-bit");
+  SynthesizeGLError(value < 0 ? GL_INVALID_VALUE : GL_INVALID_OPERATION,
+                    function_name, builder);
+  return false;
 }
 
 // TODO(fmalita): figure why ImageExtractor can't handle
@@ -8307,8 +8306,7 @@ bool WebGLRenderingContextBase::ValidateLocationLength(
     StringBuilder builder;
     builder.Append("location length > ");
     builder.AppendNumber(max_web_gl_location_length);
-    SynthesizeGLError(GL_INVALID_VALUE, function_name,
-                      builder.ToString().Ascii().c_str());
+    SynthesizeGLError(GL_INVALID_VALUE, function_name, builder);
     return false;
   }
   return true;
@@ -9379,10 +9377,18 @@ String GetErrorString(GLenum error) {
 
 }  // namespace
 
-void WebGLRenderingContextBase::SynthesizeGLError(
+NOINLINE void WebGLRenderingContextBase::SynthesizeGLError(
     GLenum error,
     const char* function_name,
     const char* description,
+    ConsoleDisplayPreference display) {
+  SynthesizeGLError(error, function_name, StringView(description), display);
+}
+
+void WebGLRenderingContextBase::SynthesizeGLError(
+    GLenum error,
+    const char* function_name,
+    const StringView& description,
     ConsoleDisplayPreference display) {
   String error_type = GetErrorString(error);
   if (synthesized_errors_to_console_ && display == kDisplayInConsole) {

@@ -408,6 +408,7 @@ chromium-metrics-reviews@google.com.
   <int value="134" label="SafeBrowsingNoProtectionReminderDismissed"/>
   <int value="135" label="SafeBrowsingNoProtectionReminderLastShown"/>
   <int value="136" label="SafeBrowsingNoProtectionReminderCount"/>
+  <int value="137" label="AutofillOffersAndLoyaltyCardsEnabled"/>
 <!-- LINT.ThenChange(/components/sync_preferences/common_syncable_prefs_database.cc:CommonSyncablePref)-->
 
 <!-- LINT.IfChange(ChromeSyncablePref) -->
@@ -838,6 +839,9 @@ chromium-metrics-reviews@google.com.
   <int value="100385" label="ExtensionsPinnedByDefault"/>
   <int value="100386" label="AudioFocusEnforcementEnabled"/>
   <int value="100387" label="TtcAutoPinnedMigration"/>
+  <int value="100388" label="GlicSmartSelectionAutoPinnedMigration"/>
+  <int value="100389" label="ArticlesListVisibleOnPhone"/>
+  <int value="100390" label="ArticlesListVisibleOnTablet"/>
 <!-- LINT.ThenChange(/chrome/browser/sync/prefs/chrome_syncable_prefs_database.cc:ChromeSyncablePref)-->
 
 <!-- LINT.IfChange(IosSyncablePref) -->

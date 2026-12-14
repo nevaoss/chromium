@@ -573,8 +573,17 @@ interface LocalFrameHost {
   // Notification that the text selection has changed.
   // Note: The second parameter is the character based offset of the
   // std::u16string text in the document.
-  TextSelectionChanged(
-      mojo_base.mojom.BigString16 text, uint32 offset, gfx.mojom.Range range);
+  // `has_selection` is true when the frame has a non-collapsed selection
+  // (`WebLocalFrame::HasSelection()`), i.e. a range selection in the DOM or
+  // active `EditContext`, or a selection in a plugin. This cannot be inferred
+  // from `text` or `range`: selecting only non-textual content (such as an
+  // `<img>` without `alt` text) can produce an empty `text` and `range` while
+  // `has_selection` is true, whereas a collapsed caret in a non-empty editable
+  // element sends non-empty surrounding `text` while `has_selection` is false.
+  TextSelectionChanged(mojo_base.mojom.BigString16 text,
+                       uint32 offset,
+                       gfx.mojom.Range range,
+                       bool has_selection);
 
   // Show a popup menu using native controls on Mac or Android.
   // The popup menu is hidden when the mojo channel is closed.
@@ -668,8 +677,8 @@ interface LocalFrameHost {
   // |untrusted_stack_trace| should only be printed or sent to other services;
   // it's untrusted and should not be parsed to get a structured stack trace.
   // The stack trace is only present if
-  // content.mojom.Frame.SetWantErrorMessageStackTrace has been called for this
-  // frame and the log_level is kError.
+  // blink.mojom.LocalFrame.SetWantErrorMessageStackTrace has been called for
+  // this frame and the log_level is kError.
   DidAddMessageToConsole(ConsoleMessageLevel log_level,
                          mojo_base.mojom.BigString16 msg,
                          uint32 line_number,
@@ -785,6 +794,12 @@ interface LocalFrameHost {
   // text controls and non-form editable elements such as contenteditable) for
   // the first time.
   DidHaveUserEdit();
+
+  // Sent by the renderer to indicate that the document input stream has
+  // been updated using document.open() and that the URL for the current
+  // document in the frame should be updated to `url` per step 12 of
+  // https://whatwg.org/C/dynamic-markup-insertion.html#document-open-steps.
+  DidOpenDocumentInputStream(url.mojom.Url url);
 };
 
 // Implemented in Browser, this interface defines frame-specific methods
@@ -1269,6 +1284,11 @@ interface LocalFrame {
   // Request to perform spell check for full text content.
   [EnableIf=is_android]
   PerformFullContentSpellCheck();
+
+  // Indicates that the frame host (browser) wants the `untrusted_stack_trace`
+  // parameter of LocalFrameHost.DidAddMessageToConsole() filled in for Error
+  // messages if at all possible.
+  SetWantErrorMessageStackTrace();
 };
 
 // Implemented in Blink, this interface defines main-frame-specific methods that

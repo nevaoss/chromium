@@ -5,6 +5,8 @@
 #ifndef THIRD_PARTY_BLINK_RENDERER_MODULES_CANVAS_CANVAS2D_BASE_RENDERING_CONTEXT_2D_H_
 #define THIRD_PARTY_BLINK_RENDERER_MODULES_CANVAS_CANVAS2D_BASE_RENDERING_CONTEXT_2D_H_
 
+#include <stdint.h>
+
 #include <cstddef>
 #include <memory>
 #include <optional>
@@ -19,6 +21,7 @@
 #include "cc/paint/paint_record.h"
 #include "components/viz/common/gpu/context_lost_observer.h"
 #include "components/viz/common/gpu/raster_context_provider.h"
+#include "gpu/command_buffer/client/shared_image_pool.h"
 #include "gpu/command_buffer/common/shared_image_usage.h"
 #include "third_party/blink/renderer/bindings/modules/v8/v8_canvas_fill_rule.h"
 #include "third_party/blink/renderer/bindings/modules/v8/v8_image_smoothing_quality.h"
@@ -67,7 +70,6 @@ class Vector2d;
 
 namespace blink {
 
-class Canvas2DResourceProvider;
 class CanvasContextCreationAttributesCore;
 class CanvasImageProvider;
 class CanvasRenderingContext2DSettings;
@@ -94,6 +96,7 @@ enum class RasterMode;
 class MODULES_EXPORT BaseRenderingContext2D
     : public CanvasRenderingContext,
       public Canvas2DRecorderContext,
+      public CanvasResource::Client,
       public MemoryManagedPaintRecorder::Client,
       public FlushForImageObserver,
       public CanvasMemoryDumpClient,
@@ -322,10 +325,18 @@ class MODULES_EXPORT BaseRenderingContext2D
   void DisableAccelerationForCanvas2D() final { DisableAcceleration(); }
   void PageVisibilityChanged() override {}
 
+  CanvasRenderingContextHost* GetCanvasRenderingContextHost() const override;
+  ExecutionContext* GetTopExecutionContext() const final;
+
   void SetRestoreFailedCallbackForTesting(base::RepeatingClosure callback) {
     on_restore_failed_callback_for_testing_ = std::move(callback);
   }
   SkSurface* GetSoftwareSurfaceForTesting() const { return surface_.get(); }
+  // Returns the remembered `SkImage::uniqueID()` for the latest software
+  // snapshot, or `0u` if invalidated.
+  uint64_t GetSwSnapshotSkImageIdForTesting() const {
+    return sw_snapshot_sk_image_id_;
+  }
   int NumInflightResourcesForTesting() const;
   bool HasUnusedResourcesForTesting() const;
   bool UnusedResourcesReclaimTimerIsRunningForTesting() const;
@@ -351,7 +362,7 @@ class MODULES_EXPORT BaseRenderingContext2D
       const CanvasContextCreationAttributesCore& attrs,
       scoped_refptr<base::SingleThreadTaskRunner> task_runner);
 
-  virtual UniqueFontSelector* GetFontSelector() const;
+  UniqueFontSelector* GetFontSelector() const;
 
   virtual bool WillSetFont() const;
   virtual bool ResolveFont(const String& new_font) = 0;
@@ -375,6 +386,9 @@ class MODULES_EXPORT BaseRenderingContext2D
     return color_params_.ColorSpace();
   }
 
+  bool HasAlpha() const final { return CreationAttributes().alpha; }
+  bool IsDesynchronized() const { return CreationAttributes().desynchronized; }
+
   void DispatchContextLostEvent(TimerBase*);
   void DispatchContextRestoredEvent(TimerBase*);
   void TryRestoreContextEvent(TimerBase*);
@@ -394,12 +408,11 @@ class MODULES_EXPORT BaseRenderingContext2D
                                  bool clear_frame,
                                  FlushReason reason) {}
 
-  bool HasSharedImageBacking() const;
+  bool HasSharedImagePool() const;
   void SetResourceRecyclingEnabled(bool value);
-  void CreateSharedImageProvider(
-      RasterMode raster_mode,
-      gpu::SharedImageUsageSet shared_image_usage_flags);
-  void CreateSharedImageProviderForSoftwareCompositor();
+  void CreateSharedImagePool(RasterMode raster_mode,
+                             gpu::SharedImageUsageSet shared_image_usage_flags);
+  void CreateSharedImagePoolForSoftwareCompositor();
   void CreateSoftwareSurface();
   void RecordBackingHistograms();
   scoped_refptr<StaticBitmapImage> Snapshot();
@@ -408,7 +421,7 @@ class MODULES_EXPORT BaseRenderingContext2D
 
  private:
   scoped_refptr<ExportedCanvasResource> CreateExportedResource(
-      scoped_refptr<CanvasResourceSharedImage> resource);
+      scoped_refptr<CanvasResource> resource);
 
   void UpdateRecordingLimits(bool is_graphite);
   virtual bool IsHibernating() const { return false; }
@@ -436,6 +449,10 @@ class MODULES_EXPORT BaseRenderingContext2D
 
   scoped_refptr<StaticBitmapImage> UnacceleratedSnapshot();
 
+  // CanvasResource::Client implementation.
+  void OnResourceRefReturned(scoped_refptr<CanvasResource> resource) override;
+  void OnDestroyResource() override { --num_inflight_resources_; }
+
   // CanvasMemoryDumpClient implementation.
   void OnMemoryDump(base::trace_event::ProcessMemoryDump*) override;
   size_t GetSize() const override;
@@ -449,8 +466,9 @@ class MODULES_EXPORT BaseRenderingContext2D
   // BitmapGpuChannelLostObserver implementation.
   void OnGpuChannelLost() override;
 
-  void ResetSharedImageBacking();
-  scoped_refptr<CanvasResourceSharedImage> NewOrRecycledResource();
+  void ResetSharedImagePool();
+  void ClearUnusedResources();
+  scoped_refptr<CanvasResource> NewOrRecycledResource();
   gpu::raster::RasterInterface* RasterInterface() const;
   bool IsGpuContextLost() const;
   bool ShouldReplaceTargetBuffer();
@@ -472,24 +490,29 @@ class MODULES_EXPORT BaseRenderingContext2D
   static constexpr int kMaxRecycledCanvasResources = 3;
 
   Canvas2DColorParams color_params_;
-  std::unique_ptr<Canvas2DResourceProvider> shared_image_provider_;
-  scoped_refptr<CanvasResourceSharedImage> resource_;
+  // If this instance is single-buffered or `resource_recycling_enabled_` is
+  // false, `image_pool_` will not recycle resources.
+  std::unique_ptr<gpu::SharedImagePool<CanvasResource>> image_pool_;
+  scoped_refptr<CanvasResource> resource_;
   bool is_accelerated_ = false;
+  bool resource_recycling_enabled_ = true;
+  int num_inflight_resources_ = 0;
+  int max_inflight_resources_ = 0;
   sk_sp<SkSurface> surface_;
   std::unique_ptr<CanvasImageProvider> canvas_image_provider_;
-  // Initialized on GPU-composited `shared_image_provider_` creation and
-  // checked to determine whether that backing's GPU context is still live.
+  // Initialized on GPU-composited SharedImage backing creation and checked to
+  // determine whether that backing's GPU context is still live.
   base::WeakPtr<WebGraphicsContext3DProviderWrapper> context_provider_wrapper_;
   // Lazily initialized when creating a software `canvas_image_provider_` while
   // `context_provider_wrapper_` is null (either because the backing is not a
   // GPU-composited SharedImage, or in the gap between GPU context destruction
   // clearing `context_provider_wrapper_` and `ResetBacking()` tearing down a
-  // CPU-raster GPU-composited `shared_image_provider_`), so that `this` can
+  // CPU-raster GPU-composited SharedImage backing), so that `this` can
   // observe wrapper destruction (to reset `canvas_image_provider_`) and
   // unregister itself on backing reset/destruction. Kept separate from
   // `context_provider_wrapper_` so that acquiring a new wrapper for software
-  // `CanvasImageProvider` does not make a dead GPU-composited
-  // `shared_image_provider_` appear valid.
+  // `CanvasImageProvider` does not make a dead GPU-composited SharedImage
+  // backing appear valid.
   base::WeakPtr<WebGraphicsContext3DProviderWrapper>
       sw_image_provider_context_provider_wrapper_;
   base::WeakPtr<WebGraphicsSharedImageInterfaceProvider>
@@ -524,6 +547,8 @@ class MODULES_EXPORT BaseRenderingContext2D
   base::RepeatingClosure on_restore_failed_callback_for_testing_;
   Vector<scoped_refptr<const cc::AnimatedImageFrameIndexMap>>
       animated_image_frame_index_maps_;
+  base::WeakPtrFactory<CanvasResource::Client>
+      resource_client_weak_ptr_factory_{this};
 };
 
 }  // namespace blink

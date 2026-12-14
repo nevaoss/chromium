@@ -57,6 +57,7 @@
         'mixins': [
           'has_native_resultdb_integration',
           'blink_tests_write_run_histories',
+          'chrome_ai_wpt_component_cache',
         ],
         'args': [
           '--release',
@@ -88,6 +89,7 @@
         'mixins': [
           'has_native_resultdb_integration',
           'blink_tests_write_run_histories',
+          'chrome_ai_wpt_component_cache',
         ],
         'args': [
           '--release',
@@ -123,6 +125,7 @@
         'mixins': [
           'has_native_resultdb_integration',
           'blink_tests_write_run_histories',
+          'chrome_ai_wpt_component_cache',
         ],
         'args': [
           '--release',
@@ -157,6 +160,7 @@
         'mixins': [
           'has_native_resultdb_integration',
           'blink_tests_write_run_histories',
+          'chrome_ai_wpt_component_cache',
         ],
         'args': [
           '--release',
@@ -191,6 +195,7 @@
         'mixins': [
           'has_native_resultdb_integration',
           'blink_tests_write_run_histories',
+          'chrome_ai_wpt_component_cache',
         ],
         'args': [
           '--release',
@@ -225,6 +230,7 @@
         'mixins': [
           'has_native_resultdb_integration',
           'blink_tests_write_run_histories',
+          'chrome_ai_wpt_component_cache',
         ],
         'args': [
           '--release',
@@ -259,6 +265,7 @@
         'mixins': [
           'has_native_resultdb_integration',
           'blink_tests_write_run_histories',
+          'chrome_ai_wpt_component_cache',
         ],
         'args': [
           '--release',
@@ -293,6 +300,7 @@
         'mixins': [
           'has_native_resultdb_integration',
           'blink_tests_write_run_histories',
+          'chrome_ai_wpt_component_cache',
         ],
         'args': [
           '--release',
@@ -324,6 +332,7 @@
         'mixins': [
           'has_native_resultdb_integration',
           'blink_tests_write_run_histories',
+          'chrome_ai_wpt_component_cache',
         ],
         'args': [
           '--release',
@@ -359,6 +368,7 @@
         'mixins': [
           'has_native_resultdb_integration',
           'blink_tests_write_run_histories',
+          'chrome_ai_wpt_component_cache',
         ],
         'args': [
           '--release',
@@ -393,6 +403,7 @@
         'mixins': [
           'has_native_resultdb_integration',
           'blink_tests_write_run_histories',
+          'chrome_ai_wpt_component_cache',
         ],
         'args': [
           '--release',
@@ -424,6 +435,7 @@
         'mixins': [
           'has_native_resultdb_integration',
           'blink_tests_write_run_histories',
+          'chrome_ai_wpt_component_cache',
         ],
         'args': [
           '--release',
@@ -459,6 +471,7 @@
         'mixins': [
           'has_native_resultdb_integration',
           'blink_tests_write_run_histories',
+          'chrome_ai_wpt_component_cache',
         ],
         'args': [
           '--release',
@@ -493,6 +506,7 @@
         'mixins': [
           'has_native_resultdb_integration',
           'blink_tests_write_run_histories',
+          'chrome_ai_wpt_component_cache',
         ],
         'args': [
           '--release',
@@ -531,6 +545,7 @@
         'mixins': [
           'has_native_resultdb_integration',
           'blink_tests_write_run_histories',
+          'chrome_ai_wpt_component_cache',
         ],
         'args': [
           '--release',
@@ -569,6 +584,7 @@
         'mixins': [
           'has_native_resultdb_integration',
           'blink_tests_write_run_histories',
+          'chrome_ai_wpt_component_cache',
         ],
         'args': [
           '--release',
@@ -607,6 +623,7 @@
         'mixins': [
           'has_native_resultdb_integration',
           'blink_tests_write_run_histories',
+          'chrome_ai_wpt_component_cache',
         ],
         'args': [
           '--release',
@@ -645,6 +662,7 @@
         'mixins': [
           'has_native_resultdb_integration',
           'blink_tests_write_run_histories',
+          'chrome_ai_wpt_component_cache',
         ],
         'args': [
           '--release',
@@ -679,6 +697,7 @@
         'mixins': [
           'has_native_resultdb_integration',
           'blink_tests_write_run_histories',
+          'chrome_ai_wpt_component_cache',
         ],
         'args': [
           '--release',
@@ -713,6 +732,7 @@
         'mixins': [
           'has_native_resultdb_integration',
           'blink_tests_write_run_histories',
+          'chrome_ai_wpt_component_cache',
         ],
         'args': [
           '--release',
@@ -747,6 +767,7 @@
         'mixins': [
           'has_native_resultdb_integration',
           'blink_tests_write_run_histories',
+          'chrome_ai_wpt_component_cache',
         ],
         'args': [
           '--release',
@@ -781,6 +802,7 @@
         'mixins': [
           'has_native_resultdb_integration',
           'blink_tests_write_run_histories',
+          'chrome_ai_wpt_component_cache',
         ],
         'args': [
           '--release',
@@ -812,6 +834,7 @@
         'mixins': [
           'has_native_resultdb_integration',
           'blink_tests_write_run_histories',
+          'chrome_ai_wpt_component_cache',
         ],
         'args': [
           '--release',
@@ -847,6 +870,7 @@
         'mixins': [
           'has_native_resultdb_integration',
           'blink_tests_write_run_histories',
+          'chrome_ai_wpt_component_cache',
         ],
         'args': [
           '--release',
@@ -864,6 +888,20 @@
     },
 
     'chrome_android_finch_smoke_tests': {
+      'variations_android_desktop_smoke_tests': {
+        'test_common': {
+          'mixins': [
+            'has_native_resultdb_integration',
+          ],
+          'args': [
+            '--target-platform=android_desktop',
+          ],
+        },
+        'test': 'variations_desktop_smoke_tests',
+        'mixins': [
+          '17-desktop-x64-emulator',
+        ],
+      },
       'variations_android_smoke_tests': {
         'test_common': {
           'mixins': [
@@ -874,6 +912,9 @@
           ],
         },
         'test': 'variations_desktop_smoke_tests',
+        'mixins': [
+          '11-x86-emulator',
+        ],
       },
       'variations_webview_smoke_tests': {
         'test_common': {
@@ -885,6 +926,9 @@
           ],
         },
         'test': 'variations_desktop_smoke_tests',
+        'mixins': [
+          '11-x86-emulator',
+        ],
       },
     },
 
@@ -4106,17 +4150,19 @@
       'model_validation_tests_light_suite': {
         'mixins': [
           'gce',
+          'win10',
         ],
       },
       'model_validation_tests_suite': {
         'mixins': [
           'gce',
+          'win10',
         ],
       },
       'ondevice_stability_tests_suite': {
         'variants': [
-          'AMD_RADEON_RX_5500_XT',
-          'NVIDIA_GEFORCE_GTX_1660',
+          'WIN_HIGH_PERF_AMD',
+          'WIN_HIGH_PERF_NVIDIA',
         ],
       },
     },
@@ -4261,23 +4307,17 @@
         ],
       },
       'ondevice_api_scrape_tests_suite': {
-        'mixins': [
-          'win10',
-        ],
         'variants': [
-          'AMD_RADEON_RX_5500_XT',
           'INTEL_UHD_630_OR_770',
-          'NVIDIA_GEFORCE_GTX_1660',
+          'WIN_HIGH_PERF_AMD',
+          'WIN_HIGH_PERF_NVIDIA',
         ],
       },
       'ondevice_stability_tests_suite': {
-        'mixins': [
-          'win10',
-        ],
         'variants': [
-          'AMD_RADEON_RX_5500_XT',
           'INTEL_UHD_630_OR_770',
-          'NVIDIA_GEFORCE_GTX_1660',
+          'WIN_HIGH_PERF_AMD',
+          'WIN_HIGH_PERF_NVIDIA',
         ],
       },
     },
@@ -4302,13 +4342,10 @@
 
     'optimization_guide_win_gtests': {
       'optimization_guide_gpu_gtests': {
-        'mixins': [
-          'win10',
-        ],
         'variants': [
-          'AMD_RADEON_RX_5500_XT',
           'INTEL_UHD_630_OR_770',
-          'NVIDIA_GEFORCE_GTX_1660',
+          'WIN10_NVIDIA_GTX_1660',
+          'WIN_HIGH_PERF_AMD',
         ],
       },
       'optimization_guide_nogpu_gtests': {

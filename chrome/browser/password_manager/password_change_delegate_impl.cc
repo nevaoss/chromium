@@ -5,10 +5,10 @@
 #include "chrome/browser/password_manager/password_change_delegate_impl.h"
 
 #include <algorithm>
+#include <utility>
 
 #include "base/metrics/histogram_functions.h"
 #include "base/strings/strcat.h"
-#include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
 #include "chrome/browser/affiliations/affiliation_service_factory.h"
 #include "chrome/browser/optimization_guide/optimization_guide_keyed_service.h"
@@ -26,8 +26,8 @@
 #include "chrome/browser/tab_contents/tab_util.h"
 #include "chrome/browser/ui/autofill/autofill_client_provider.h"
 #include "chrome/browser/ui/autofill/autofill_client_provider_factory.h"
-#include "chrome/browser/ui/passwords/manage_passwords_ui_controller.h"
 #include "chrome/browser/ui/passwords/password_change_ui_controller.h"
+#include "components/affiliations/core/browser/affiliation_service.h"
 #include "components/autofill/content/browser/content_autofill_client.h"
 #include "components/autofill/core/browser/integrators/one_time_tokens/otp_field_detector.h"
 #include "components/autofill/core/browser/logging/log_manager.h"
@@ -39,7 +39,6 @@
 #include "components/password_manager/content/browser/content_password_manager_driver.h"
 #include "components/password_manager/core/browser/generation/password_generator.h"
 #include "components/password_manager/core/browser/password_form.h"
-#include "components/password_manager/core/browser/password_store/password_form_converters.h"
 #include "components/password_manager/core/common/password_manager_pref_names.h"
 #include "components/prefs/pref_service.h"
 #include "components/url_formatter/elide_url.h"
@@ -110,12 +109,6 @@ PasswordChangeDelegateImpl::CoarseFinalPasswordChangeState GetCoarseState(
   }
 }
 
-void OnLeakDialogHidden(base::WeakPtr<PasswordsModelDelegate> model_delegate) {
-  if (model_delegate) {
-    model_delegate->GetPasswordsLeakDialogDelegate()->OnLeakDialogHidden();
-  }
-}
-
 PasswordChangeUIDelegate::State ToDelegateState(
     PasswordChangeActuator::State state) {
   switch (state) {
@@ -137,21 +130,25 @@ PasswordChangeUIDelegate::State ToDelegateState(
 }  // namespace
 
 PasswordChangeDelegateImpl::PasswordChangeDelegateImpl(
-    GURL change_password_url,
-    password_manager::PasswordForm credentials,
+    password_manager::LeakedPasswordDetails details,
     tabs::TabInterface* tab_interface)
-    : change_password_url_(change_password_url.is_empty()
-                               ? credentials.url
-                               : std::move(change_password_url)),
-      password_form_info_(std::move(credentials)),
+    : leak_details_(std::move(details)),
       originator_(tab_interface->GetContents()),
       profile_(Profile::FromBrowserContext(originator_->GetBrowserContext())),
       ukm_source_id_(originator_->GetPrimaryMainFrame()->GetPageUkmSourceId()) {
+  CHECK(leak_details_.change_password_url_match.has_value());
+  CHECK(
+      leak_details_.change_password_url_match->change_password_url.is_valid());
   tab_will_detach_subscription_ = tab_interface->RegisterWillDetach(
       base::BindRepeating(&PasswordChangeDelegateImpl::OnTabWillDetach,
                           weak_ptr_factory_.GetWeakPtr()));
   ui_controller_ =
       std::make_unique<PasswordChangeUIController>(this, tab_interface);
+}
+
+void PasswordChangeDelegateImpl::Start(base::OnceClosure completion_callback) {
+  CHECK(!completion_callback_);
+  completion_callback_ = std::move(completion_callback);
 
   if (base::FeatureList::IsEnabled(
           password_change::features::
@@ -287,19 +284,17 @@ void PasswordChangeDelegateImpl::StartPasswordChangeFlow() {
   flow_start_time_ = base::Time::Now();
 
   logs_uploader_ = std::make_unique<ModelQualityLogsUploader>(
-      originator_, change_password_url_);
-  logs_uploader_->SetLoginPasswordFormInfo(password_form_info_);
+      originator_, GetChangePasswordUrl());
+  logs_uploader_->SetLoginPasswordFormInfo(leak_details_.credentials);
 
   if (!actuator_) {
     if (base::FeatureList::IsEnabled(
             password_change::features::kPasswordChangeWithGlic)) {
-      actuator_ = std::make_unique<GlicPasswordChangeActuator>(
-          password_manager::FromPasswordForm(password_form_info_), originator_,
-          profile_, change_password_url_);
+      actuator_ = std::make_unique<GlicPasswordChangeActuator>(leak_details_,
+                                                               originator_);
     } else {
       actuator_ = std::make_unique<ScriptPasswordChangeActuator>(
-          change_password_url_, password_form_info_, profile_,
-          logs_uploader_.get());
+          leak_details_, profile_, logs_uploader_.get());
     }
     actuator_->AddObserver(this);
   }
@@ -319,6 +314,12 @@ void PasswordChangeDelegateImpl::StartPasswordChangeFlow() {
   }
 
   UpdateState(State::kWaitingForChangePasswordForm);
+  // `UpdateState()` shows the toast and fires synchronous UIA events.
+  // Re-entrant tab closure runs `OnTabWillDetach()`, which clears `originator_`
+  // immediately while scheduling `this` for async `DeleteSoon()` via `Stop()`.
+  if (!originator_) {
+    return;
+  }
   login_state_checker_ = std::make_unique<LoginStateChecker>(
       originator_.get(),
       ChromePasswordManagerClient::FromWebContents(originator_),
@@ -379,9 +380,7 @@ void PasswordChangeDelegateImpl::OnLoginStateCheckedWithPIResult(
       [[fallthrough]];
     case LoginCheckResult::Status::kError: {
       if (result.error == LoginCheckResult::LoginCheckError::kServerError) {
-        observers_.Notify(&PasswordChangeDelegate::Observer::
-                              OnLoginCheckFailedWithServerError,
-                          this);
+        ui_controller_->OnLoginCheckFailedWithServerError(leak_details_);
       }
       Stop();
       ResetInternalState();
@@ -414,12 +413,6 @@ void PasswordChangeDelegateImpl::CancelPasswordChangeFlow() {
 
 void PasswordChangeDelegateImpl::OnActuationStateChanged(
     PasswordChangeActuator::State new_state) {
-  if (new_state ==
-      PasswordChangeActuator::State::kPasswordSuccessfullyChanged) {
-    observers_.Notify(
-        &PasswordChangeDelegate::Observer::OnPasswordChangeFinishedSuccessfully,
-        this);
-  }
   UpdateState(ToDelegateState(new_state));
 }
 
@@ -456,22 +449,26 @@ PasswordChangeUIDelegate::State PasswordChangeDelegateImpl::GetCurrentState()
 }
 
 const GURL& PasswordChangeDelegateImpl::GetChangePasswordUrl() const {
-  return change_password_url_;
+  return leak_details_.change_password_url_match->change_password_url;
 }
 
 const std::u16string& PasswordChangeDelegateImpl::GetUsername() const {
-  return password_form_info_.username_value;
+  return leak_details_.credentials.username_value;
 }
 
 password_manager::PasswordString
 PasswordChangeDelegateImpl::GetGeneratedPassword() const {
-  return actuator_ ? actuator_->GetGeneratedPassword()
-                   : password_manager::PasswordString();
+  CHECK(actuator_);
+  PasswordChangeActuator::NewPasswordResult generated_password =
+      actuator_->GetOrGenerateNewPassword(/*form_manager=*/nullptr);
+  CHECK(generated_password.has_value());
+  return std::move(generated_password).value();
 }
 
 void PasswordChangeDelegateImpl::Stop() {
-  observers_.Notify(&PasswordChangeDelegate::Observer::OnPasswordChangeStopped,
-                    this);
+  if (completion_callback_) {
+    std::move(completion_callback_).Run();
+  }
 }
 
 void PasswordChangeDelegateImpl::OpenPasswordChangeTab() {
@@ -512,15 +509,6 @@ void PasswordChangeDelegateImpl::OnPasswordChangeDeclined() {
         BrowserSavePasswordProgressLogger::
             STRING_AUTOMATED_PASSWORD_CHANGE_PASSWORD_CHANGE_DECLINED);
   }
-  // Post task as otherwise ManagePasswordsUIController won't show a bubble
-  // until password change has finished.
-  if (originator_) {
-    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
-        FROM_HERE,
-        base::BindOnce(&OnLeakDialogHidden,
-                       ManagePasswordsUIController::FromWebContents(originator_)
-                           ->GetModelDelegateProxy()));
-  }
   Stop();
 }
 
@@ -530,18 +518,32 @@ void PasswordChangeDelegateImpl::RetryLoginCheck() {
   UpdateState(State::kWaitingForChangePasswordForm);
 }
 
-void PasswordChangeDelegateImpl::AddObserver(
-    PasswordChangeDelegate::Observer* observer) {
-  observers_.AddObserver(observer);
+base::expected<password_manager::PasswordString,
+               PasswordChangeDelegateImpl::Error>
+PasswordChangeDelegateImpl::GetOldPassword() const {
+  if (!actuator_) {
+    return base::unexpected(Error::kNoPasswordChangeFlow);
+  }
+  return leak_details_.credentials.password_value;
 }
 
-void PasswordChangeDelegateImpl::RemoveObserver(
-    PasswordChangeDelegate::Observer* observer) {
-  observers_.RemoveObserver(observer);
+base::expected<password_manager::PasswordString,
+               PasswordChangeDelegateImpl::Error>
+PasswordChangeDelegateImpl::GetNewPassword(
+    password_manager::PasswordFormManager* form_manager) {
+  // Only the Glic actuator generates the new password on request.
+  CHECK(base::FeatureList::IsEnabled(
+      password_change::features::kPasswordChangeWithGlic));
+  if (!actuator_) {
+    return base::unexpected(Error::kNoPasswordChangeFlow);
+  }
+  return actuator_->GetOrGenerateNewPassword(form_manager);
 }
 
 void PasswordChangeDelegateImpl::UpdateState(State new_state) {
-  if (new_state == current_state_) {
+  // `OnTabWillDetach()` resets `ui_controller_` synchronously while `this`
+  // stays alive until `DeleteSoon()` runs.
+  if (new_state == current_state_ || !ui_controller_) {
     return;
   }
   current_state_ = new_state;
@@ -577,7 +579,7 @@ bool PasswordChangeDelegateImpl::IsPrivacyNoticeAcknowledged() const {
 
 std::u16string PasswordChangeDelegateImpl::GetDisplayOrigin() const {
   return url_formatter::FormatUrlForSecurityDisplay(
-      change_password_url_, url_formatter::SchemeDisplay::OMIT_CRYPTOGRAPHIC);
+      GetChangePasswordUrl(), url_formatter::SchemeDisplay::OMIT_CRYPTOGRAPHIC);
 }
 
 void PasswordChangeDelegateImpl::OnCrossOriginNavigationDetected() {

@@ -76,6 +76,7 @@
 #include "ui/base/ime/text_input_mode.h"
 #include "ui/base/ime/text_input_type.h"
 #include "ui/base/mojom/menu_source_type.mojom-forward.h"
+#include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/native_ui_types.h"
 #include "ui/latency/latency_info.h"
 #include "url/origin.h"
@@ -342,8 +343,8 @@ class CONTENT_EXPORT RenderWidgetHostImpl
                       const gfx::PointF& screen_point,
                       int key_modifiers,
                       base::OnceClosure callback) override;
-  void DragSourceEndedAt(const gfx::PointF& client_pt,
-                         const gfx::PointF& screen_pt,
+  void DragSourceEndedAt(const std::optional<gfx::PointF>& client_pt,
+                         const std::optional<gfx::PointF>& screen_pt,
                          ui::mojom::DragOperation operation,
                          base::OnceClosure callback) override;
   void DragSourceSystemDragEnded() override;
@@ -1031,6 +1032,18 @@ class CONTENT_EXPORT RenderWidgetHostImpl
       bool animate,
       const std::optional<cc::BrowserControlsOffsetTagModifications>&
           offset_tag_modifications);
+
+  // Starts an animation of the browser controls visible heights in the
+  // renderer. The message is delivered to the renderer compositor thread and
+  // does not wait for the renderer main thread. The animation starts on the
+  // first frame that the compositor produces after it receives the message
+  // and runs for the full duration from that frame, so an IPC delay moves the
+  // animation later but does not shorten it (a zero-duration animation
+  // applies the target heights on that frame). Does nothing if this is not
+  // the widget of the primary main frame, or if the renderer widget does not
+  // exist yet. Only valid when cc::features::kControlsInBrowser is enabled.
+  void StartBrowserControlsAnimation(
+      const cc::BrowserControlsAnimationParams& params);
 
   void StartDragging(RenderFrameHost& source_rfh,
                      blink::mojom::DragDataPtr drag_data,

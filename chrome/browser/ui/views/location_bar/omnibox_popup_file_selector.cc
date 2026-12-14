@@ -29,6 +29,7 @@
 #include "chrome/browser/ui/select_file_policy/chrome_select_file_policy.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_aim_presenter.h"
+#include "chrome/browser/ui/views/omnibox/omnibox_popup_host.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_presenter_delegate.h"
 #include "chrome/browser/ui/webui/cr_components/composebox/composebox_handler.h"
 #include "chrome/browser/ui/webui/new_tab_page/composebox/variations/composebox_fieldtrial.h"
@@ -54,34 +55,16 @@
 
 namespace {
 
-// Returns the presenter of the omnibox popup that opened the file dialog, in
-// the browser window that `web_contents` belongs to: the AI Mode popup's if
-// `was_ai_mode_open`, or the omnibox popup's otherwise. Returns null if there
-// is none, such as for Omnibox Everywhere.
-OmniboxPopupPresenterBase* GetOmniboxPopupPresenter(
-    content::WebContents* web_contents,
-    bool was_ai_mode_open) {
-  if (!web_contents ||
-      OmniboxContextMenuController::GetOmniboxEverywhereUI(web_contents)) {
+// Returns the location bar of the browser window that `web_contents` belongs
+// to, or null if there is none.
+LocationBar* GetLocationBar(content::WebContents* web_contents) {
+  if (!web_contents) {
     return nullptr;
   }
   auto* browser_window = webui::GetBrowserWindowInterface(web_contents);
-  if (!browser_window) {
-    return nullptr;
-  }
-  LocationBar* location_bar =
-      BrowserWindow::FromBrowser(browser_window)->GetLocationBar();
-  if (!location_bar) {
-    return nullptr;
-  }
-  if (was_ai_mode_open) {
-    auto* presenter_delegate = location_bar->GetPresenterDelegate();
-    return presenter_delegate
-               ? presenter_delegate->GetOmniboxPopupAimPresenter()
-               : nullptr;
-  }
-  auto* popup_view = location_bar->GetOmniboxPopupView();
-  return popup_view ? popup_view->presenter() : nullptr;
+  return browser_window
+             ? BrowserWindow::FromBrowser(browser_window)->GetLocationBar()
+             : nullptr;
 }
 
 }  // namespace
@@ -122,16 +105,7 @@ void OmniboxPopupFileSelector::OpenFileUploadDialog(
   image_encoding_options_ = image_encoding_options;
   was_ai_mode_open_ = was_ai_mode_open;
   is_image_ = is_image;
-  if (file_chooser_opened_callback_) {
-    file_chooser_opened_callback_.Run();
-  }
-  if (auto* presenter =
-          GetOmniboxPopupPresenter(web_contents, was_ai_mode_open)) {
-    if (!was_ai_mode_open) {
-      presenter->OnFileDialogOpened();
-    }
-    deactivation_blocker_ = presenter->CreateDeactivationBlocker();
-  }
+  OnFileSelectionOpened();
 
   file_dialog_ = ui::SelectFileDialog::Create(
       this, std::make_unique<ChromeSelectFilePolicy>(web_contents));
@@ -189,11 +163,20 @@ size_t GetMaxAttachmentSizeBytes() {
   return max_size > 0 ? max_size : kDefaultMaxFileSizeBytes;
 }
 
-std::string GetMimeTypeForFile(const base::FilePath& path, bool is_image) {
+// Returns the MIME type for `path`. Set `allow_platform_lookup` to false when
+// calling from the UI thread, since the platform lookup can block on disk I/O
+// (e.g. XDG mime.cache on Linux).
+std::string GetMimeTypeForFile(const base::FilePath& path,
+                               bool is_image,
+                               bool allow_platform_lookup = true) {
   std::string mime_type;
   base::FilePath::StringType ext = path.FinalExtension();
   if (ext.starts_with(FILE_PATH_LITERAL('.'))) {
-    net::GetMimeTypeFromExtension(ext.substr(1), &mime_type);
+    if (allow_platform_lookup) {
+      net::GetMimeTypeFromExtension(ext.substr(1), &mime_type);
+    } else {
+      net::GetWellKnownMimeTypeFromExtension(ext.substr(1), &mime_type);
+    }
   }
   if (!mime_type.empty()) {
     return mime_type;
@@ -286,7 +269,8 @@ void OmniboxPopupFileSelector::MultiFilesSelected(
       // pushes a direct validation error to SearchboxContextData.
       // The frontend immediately displays the global limit error toast and
       // deletes this dummy context silently, rendering no failed chip.
-      const std::string mime_type = GetMimeTypeForFile(file.path(), is_image_);
+      const std::string mime_type = GetMimeTypeForFile(
+          file.path(), is_image_, /*allow_platform_lookup=*/false);
       contextual_search::ContextUploadErrorType error_type = contextual_search::
           ContextUploadErrorType::kBrowserProcessingMaxFilesExceededError;
       if (is_image_ || base::StartsWith(mime_type, "image/",
@@ -428,29 +412,56 @@ void OmniboxPopupFileSelector::UpdateSearchboxContextData(
                                                mime_string, result);
 }
 
+void OmniboxPopupFileSelector::OnFileSelectionOpened() {
+  if (file_chooser_opened_callback_) {
+    file_chooser_opened_callback_.Run();
+  }
+  if (LocationBar* location_bar = GetLocationBar(web_contents_.get())) {
+    if (was_ai_mode_open_) {
+      if (auto* delegate = location_bar->GetPresenterDelegate()) {
+        if (auto* presenter = delegate->GetOmniboxPopupAimPresenter()) {
+          deactivation_blocker_ = presenter->CreateDeactivationBlocker();
+        }
+      }
+    } else if (auto* popup_view = location_bar->GetOmniboxPopupView()) {
+      if (OmniboxPopupHost* popup_host = popup_view->popup_host()) {
+        popup_host->OnFileDialogOpened();
+        deactivation_blocker_ = popup_host->CreateDeactivationBlocker();
+      }
+    }
+  }
+}
+
 void OmniboxPopupFileSelector::NotifyFileSelectionClosed(bool file_selected) {
   if (file_chooser_closed_callback_) {
     file_chooser_closed_callback_.Run();
   }
-  auto* presenter =
-      GetOmniboxPopupPresenter(web_contents_.get(), was_ai_mode_open_);
-  if (!presenter) {
+  LocationBar* location_bar = GetLocationBar(web_contents_.get());
+  if (!location_bar) {
     return;
   }
   if (was_ai_mode_open_) {
-    presenter->OnFileSelectionClosed();
-  } else {
-    // The full popup's presenter blurs the omnibox while a dialog opened from
-    // the popup is shown, and refocuses it once the dialog closes. See
-    // `OmniboxPopupFullPresenter::OnFileDialogOpened()`.
-    presenter->OnFileDialogClosed(file_selected);
+    if (auto* delegate = location_bar->GetPresenterDelegate()) {
+      if (auto* presenter = delegate->GetOmniboxPopupAimPresenter()) {
+        presenter->OnFileSelectionClosed();
+      }
+    }
+  } else if (auto* popup_view = location_bar->GetOmniboxPopupView()) {
+    if (OmniboxPopupHost* popup_host = popup_view->popup_host()) {
+      // Blurs the omnibox while a dialog opened from the popup is shown, and
+      // refocuses it once the dialog closes. See
+      // `OmniboxPopupFullPresenter::OnFileDialogOpened()`.
+      popup_host->OnFileDialogClosed(file_selected);
+    }
   }
 }
 
 void OmniboxPopupFileSelector::OpenAiMode() {
   if (open_ai_mode_callback_) {
     open_ai_mode_callback_.Run();
-  } else if (edit_model_) {
+    return;
+  }
+  if (edit_model_) {
     edit_model_->OpenAiMode(OmniboxEditModel::AimActivation::kContextMenu);
   }
 }

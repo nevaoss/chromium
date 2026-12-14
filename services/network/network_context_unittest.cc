@@ -31,6 +31,7 @@
 #include "base/location.h"
 #include "base/memory/raw_ptr.h"
 #include "base/metrics/field_trial.h"
+#include "base/no_destructor.h"
 #include "base/power_monitor/power_monitor.h"
 #include "base/power_monitor/power_monitor_source.h"
 #include "base/run_loop.h"
@@ -45,6 +46,7 @@
 #include "base/synchronization/lock.h"
 #include "base/synchronization/waitable_event.h"
 #include "base/task/sequenced_task_runner.h"
+#include "base/task/thread_pool/thread_pool_instance.h"
 #include "base/test/bind.h"
 #include "base/test/gtest_util.h"
 #include "base/test/metrics/histogram_tester.h"
@@ -77,6 +79,7 @@
 #include "net/base/address_family.h"
 #include "net/base/address_list.h"
 #include "net/base/cache_type.h"
+#include "net/base/does_url_match_filter.h"
 #include "net/base/features.h"
 #include "net/base/hash_value.h"
 #include "net/base/host_port_pair.h"
@@ -117,7 +120,18 @@
 #include "services/network/public/mojom/permissions_policy/permissions_policy_feature.mojom-shared.h"
 
 #if BUILDFLAG(ENABLE_DEVICE_BOUND_SESSIONS)
+#include "components/unexportable_keys/fake_unexportable_key_service.h"
+#include "crypto/sign.h"
+#include "net/device_bound_sessions/registration_fetcher.h"
+#include "net/device_bound_sessions/registration_fetcher_param.h"
+#include "net/device_bound_sessions/registration_result.h"
+#include "net/device_bound_sessions/session.h"
+#include "net/device_bound_sessions/session_key.h"
+#include "net/device_bound_sessions/session_params.h"
 #include "net/device_bound_sessions/session_service.h"
+#include "net/device_bound_sessions/test_support.h"
+#include "net/device_bound_sessions/unexportable_key_service_factory.h"
+#include "net/log/net_log_with_source.h"
 #endif  // BUILDFLAG(ENABLE_DEVICE_BOUND_SESSIONS)
 
 #include "net/disk_cache/buildflags.h"
@@ -884,6 +898,12 @@ TEST_F(NetworkContextTest, DisableQuic) {
                    .enable_quic);
 }
 
+// The throttling client (e.g. a DevTools session) that socket-layer network
+// conditions are set for.
+base::UnguessableToken ThrottlingClientId() {
+  return base::UnguessableToken::CreateForTesting(1, 1);
+}
+
 TEST_F(NetworkContextTest, SetSocketLayerNetworkConditionsValidatesInput) {
   std::unique_ptr<NetworkContext> network_context =
       CreateContextWithParams(CreateNetworkContextParamsForTesting());
@@ -895,37 +915,201 @@ TEST_F(NetworkContextTest, SetSocketLayerNetworkConditionsValidatesInput) {
   // used to reach CHECKs / undefined float->int conversions deeper in the
   // stack).
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, base::Milliseconds(-5), /*download=*/1000.0,
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(-5),
+      /*download=*/1000.0,
       /*upload=*/1000.0);
   EXPECT_FALSE(network_context->GetIsolatedTransactionFactory(profile_id, url));
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, base::TimeDelta::Max(), 1000.0, 1000.0);
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::TimeDelta::Max(), 1000.0, 1000.0);
   EXPECT_FALSE(network_context->GetIsolatedTransactionFactory(profile_id, url));
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, base::Milliseconds(10),
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(10),
       /*download=*/std::numeric_limits<double>::infinity(), 1000.0);
   EXPECT_FALSE(network_context->GetIsolatedTransactionFactory(profile_id, url));
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, base::Milliseconds(10), 1000.0,
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(10), 1000.0,
       /*upload=*/std::numeric_limits<double>::quiet_NaN());
   EXPECT_FALSE(network_context->GetIsolatedTransactionFactory(profile_id, url));
 
   // A positive sub-byte/sec throughput is clamped up to one byte/sec rather
   // than truncating to zero (which used to CHECK-crash the network service).
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, base::Milliseconds(10), /*download=*/0.0005,
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(10),
+      /*download=*/0.0005,
       /*upload=*/0.0005);
   EXPECT_TRUE(network_context->GetIsolatedTransactionFactory(profile_id, url));
 
   // Non-positive throughput means unconstrained and is accepted.
-  network_context->SetSocketLayerNetworkConditions(profile_id,
-                                                   base::Milliseconds(10),
-                                                   /*download=*/0.0,
-                                                   /*upload=*/-1.0);
+  network_context->SetSocketLayerNetworkConditions(
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(10),
+      /*download=*/0.0,
+      /*upload=*/-1.0);
   EXPECT_TRUE(network_context->GetIsolatedTransactionFactory(profile_id, url));
 
-  network_context->ClearSocketLayerNetworkConditions(profile_id);
+  network_context->ClearSocketLayerNetworkConditions(profile_id,
+                                                     ThrottlingClientId());
   EXPECT_FALSE(network_context->GetIsolatedTransactionFactory(profile_id, url));
+}
+
+// As with legacy network conditions, clients don't replace or clear each
+// other's socket-layer conditions, and requests use those of the first client,
+// by `client_order`.
+TEST_F(NetworkContextTest, SocketLayerNetworkConditionsArePerClient) {
+  std::unique_ptr<NetworkContext> network_context =
+      CreateContextWithParams(CreateNetworkContextParamsForTesting());
+  const base::UnguessableToken profile_id = base::UnguessableToken::Create();
+  const base::UnguessableToken first_client = base::UnguessableToken::Create();
+  const base::UnguessableToken second_client = base::UnguessableToken::Create();
+  const GURL url("https://example.com/");
+  auto set_conditions = [&](const base::UnguessableToken& client_id,
+                            uint64_t client_order) {
+    network_context->SetSocketLayerNetworkConditions(
+        profile_id, client_id, client_order, base::Milliseconds(10),
+        /*download=*/0.0, /*upload=*/0.0);
+  };
+  auto clear_conditions = [&](const base::UnguessableToken& client_id) {
+    network_context->ClearSocketLayerNetworkConditions(profile_id, client_id);
+  };
+  auto factory = [&] {
+    return network_context->GetIsolatedTransactionFactory(profile_id, url);
+  };
+
+  set_conditions(first_client, /*client_order=*/1);
+  const scoped_refptr<net::HttpTransactionFactoryHandle> first_handle =
+      factory();
+  ASSERT_TRUE(first_handle);
+  set_conditions(second_client, /*client_order=*/2);
+  EXPECT_EQ(factory(), first_handle);
+  clear_conditions(second_client);
+  EXPECT_EQ(factory(), first_handle);
+
+  // Once the first client clears its conditions, the next client's apply.
+  set_conditions(second_client, /*client_order=*/3);
+  clear_conditions(first_client);
+  const scoped_refptr<net::HttpTransactionFactoryHandle> second_handle =
+      factory();
+  ASSERT_TRUE(second_handle);
+  EXPECT_NE(second_handle, first_handle);
+
+  // Updated conditions keep their client's order.
+  set_conditions(first_client, /*client_order=*/4);
+  EXPECT_EQ(factory(), second_handle);
+  set_conditions(second_client, /*client_order=*/3);
+  const scoped_refptr<net::HttpTransactionFactoryHandle> updated_second_handle =
+      factory();
+  EXPECT_NE(updated_second_handle, second_handle);
+  clear_conditions(first_client);
+  EXPECT_EQ(factory(), updated_second_handle);
+
+  clear_conditions(second_client);
+  EXPECT_FALSE(factory());
+}
+
+// Clients are ordered by `client_order` rather than by when their conditions
+// arrived, so that moving conditions to another profile keeps their order.
+TEST_F(NetworkContextTest, SocketLayerNetworkConditionsFollowClientOrder) {
+  std::unique_ptr<NetworkContext> network_context =
+      CreateContextWithParams(CreateNetworkContextParamsForTesting());
+  const base::UnguessableToken profile_id = base::UnguessableToken::Create();
+  const base::UnguessableToken first_client = base::UnguessableToken::Create();
+  const base::UnguessableToken second_client = base::UnguessableToken::Create();
+  const GURL url("https://example.com/");
+
+  network_context->SetSocketLayerNetworkConditions(
+      profile_id, second_client, /*client_order=*/2, base::Milliseconds(10),
+      /*download=*/0.0, /*upload=*/0.0);
+  const scoped_refptr<net::HttpTransactionFactoryHandle> second_handle =
+      network_context->GetIsolatedTransactionFactory(profile_id, url);
+  ASSERT_TRUE(second_handle);
+  network_context->SetSocketLayerNetworkConditions(
+      profile_id, first_client, /*client_order=*/1, base::Milliseconds(10),
+      /*download=*/0.0, /*upload=*/0.0);
+  EXPECT_NE(network_context->GetIsolatedTransactionFactory(profile_id, url),
+            second_handle);
+  network_context->ClearSocketLayerNetworkConditions(profile_id, first_client);
+  EXPECT_EQ(network_context->GetIsolatedTransactionFactory(profile_id, url),
+            second_handle);
+}
+
+// Conditions without throttling get no isolated session, but keep their place
+// among clients' conditions: while they come first, requests use the primary
+// session.
+TEST_F(NetworkContextTest,
+       SocketLayerNetworkConditionsWithoutThrottlingKeepTheirPlace) {
+  std::unique_ptr<NetworkContext> network_context =
+      CreateContextWithParams(CreateNetworkContextParamsForTesting());
+  const base::UnguessableToken profile_id = base::UnguessableToken::Create();
+  const base::UnguessableToken first_client = base::UnguessableToken::Create();
+  const base::UnguessableToken second_client = base::UnguessableToken::Create();
+  const GURL url("https://example.com/");
+
+  network_context->SetSocketLayerNetworkConditions(
+      profile_id, first_client, /*client_order=*/1, base::TimeDelta(),
+      /*download=*/0.0, /*upload=*/-1.0);
+  EXPECT_FALSE(network_context->GetIsolatedTransactionFactory(profile_id, url));
+  network_context->SetSocketLayerNetworkConditions(
+      profile_id, second_client, /*client_order=*/2, base::Milliseconds(10),
+      /*download=*/0.0, /*upload=*/0.0);
+  EXPECT_FALSE(network_context->GetIsolatedTransactionFactory(profile_id, url));
+
+  // Once the first client clears its conditions, the next client's apply.
+  network_context->ClearSocketLayerNetworkConditions(profile_id, first_client);
+  const scoped_refptr<net::HttpTransactionFactoryHandle> second_handle =
+      network_context->GetIsolatedTransactionFactory(profile_id, url);
+  EXPECT_TRUE(second_handle);
+
+  // Updating throttling conditions to ones without throttling retires their
+  // session.
+  network_context->SetSocketLayerNetworkConditions(
+      profile_id, second_client, /*client_order=*/2, base::TimeDelta(),
+      /*download=*/-1.0, /*upload=*/-1.0);
+  EXPECT_FALSE(network_context->GetIsolatedTransactionFactory(profile_id, url));
+  EXPECT_EQ(network_context->GetRetiredIsolatedSessionCountForTesting(), 1u);
+
+  network_context->ClearSocketLayerNetworkConditions(profile_id, second_client);
+  EXPECT_FALSE(network_context->GetIsolatedTransactionFactory(profile_id, url));
+}
+
+// Proxy credentials that a retiring session learned reach the other clients'
+// sessions, as well as the primary session.
+TEST_F(NetworkContextTest, RetiredSessionProxyAuthReachesOtherSessions) {
+  std::unique_ptr<NetworkContext> network_context =
+      CreateContextWithParams(CreateNetworkContextParamsForTesting());
+  const base::UnguessableToken profile_id = base::UnguessableToken::Create();
+  const base::UnguessableToken first_client = base::UnguessableToken::Create();
+  const base::UnguessableToken second_client = base::UnguessableToken::Create();
+  const GURL url("http://example.test/");
+  auto auth_cache = [&] {
+    return network_context->GetIsolatedTransactionFactory(profile_id, url)
+        ->factory()
+        ->GetSession()
+        ->http_auth_cache();
+  };
+  network_context->SetSocketLayerNetworkConditions(
+      profile_id, first_client, /*client_order=*/1, base::Milliseconds(10),
+      1000.0, 1000.0);
+  network_context->SetSocketLayerNetworkConditions(
+      profile_id, second_client, /*client_order=*/2, base::Milliseconds(10),
+      1000.0, 1000.0);
+
+  // The first client's session learns proxy credentials after the second
+  // client's session was created, then retires.
+  url::SchemeHostPort proxy(GURL("http://proxy.test/"));
+  auth_cache()->Add(proxy, net::HttpAuth::AUTH_PROXY, "proxyrealm",
+                    net::HttpAuth::AUTH_SCHEME_BASIC,
+                    net::NetworkAnonymizationKey(), "Basic realm=proxyrealm",
+                    net::AuthCredentials(u"user", u"pass"), "/");
+  network_context->ClearSocketLayerNetworkConditions(profile_id, first_client);
+
+  EXPECT_TRUE(auth_cache()->Lookup(
+      proxy, net::HttpAuth::AUTH_PROXY, "proxyrealm",
+      net::HttpAuth::AUTH_SCHEME_BASIC, net::NetworkAnonymizationKey()));
 }
 
 TEST_F(NetworkContextTest, RequestThroughIsolatedSessionIsDelayed) {
@@ -945,7 +1129,8 @@ TEST_F(NetworkContextTest, RequestThroughIsolatedSessionIsDelayed) {
   const base::UnguessableToken profile_id = base::UnguessableToken::Create();
   constexpr base::TimeDelta kRtt = base::Milliseconds(300);
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, kRtt, /*download=*/0.0, /*upload=*/0.0);
+      profile_id, ThrottlingClientId(), /*client_order=*/0, kRtt,
+      /*download=*/0.0, /*upload=*/0.0);
 
   ResourceRequest request;
   request.url = test_server.GetURL("/echo");
@@ -985,7 +1170,9 @@ TEST_F(NetworkContextTest, ClearHttpCacheEvictsIsolatedCacheEntries) {
       CreateContextWithParams(CreateNetworkContextParamsForTesting());
   const base::UnguessableToken profile_id = base::UnguessableToken::Create();
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, base::Milliseconds(1), /*download=*/0.0, /*upload=*/0.0);
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(1), /*download=*/0.0,
+      /*upload=*/0.0);
 
   ResourceRequest request;
   request.url = test_server.GetURL("/cachetime");
@@ -1035,7 +1222,9 @@ TEST_F(NetworkContextTest, ComputeHttpCacheSizeExcludesIsolatedCaches) {
       CreateContextWithParams(CreateNetworkContextParamsForTesting());
   const base::UnguessableToken profile_id = base::UnguessableToken::Create();
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, base::Milliseconds(1), /*download=*/0.0, /*upload=*/0.0);
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(1), /*download=*/0.0,
+      /*upload=*/0.0);
 
   // Populate the isolated session's cache. The second fetch being served
   // from it confirms the entry is there.
@@ -1063,7 +1252,8 @@ TEST_F(NetworkContextTest, IsolatedSessionAltSvcDoesNotLeakToPrimary) {
       CreateContextWithParams(CreateNetworkContextParamsForTesting());
   const base::UnguessableToken profile_id = base::UnguessableToken::Create();
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, base::Milliseconds(10), 1000.0, 1000.0);
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(10), 1000.0, 1000.0);
   scoped_refptr<net::HttpTransactionFactoryHandle> handle =
       network_context->GetIsolatedTransactionFactory(
           profile_id, GURL("https://example.com/"));
@@ -1101,7 +1291,8 @@ TEST_F(NetworkContextTest, DisableQuicReachesIsolatedSessions) {
       CreateContextWithParams(CreateNetworkContextParamsForTesting());
   const base::UnguessableToken profile_id = base::UnguessableToken::Create();
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, base::Milliseconds(10), 1000.0, 1000.0);
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(10), 1000.0, 1000.0);
   scoped_refptr<net::HttpTransactionFactoryHandle> handle =
       network_context->GetIsolatedTransactionFactory(
           profile_id, GURL("https://example.com/"));
@@ -1171,7 +1362,9 @@ TEST_F(NetworkContextTest, SharedDictionaryWorksThroughIsolatedSession) {
       CreateContextWithParams(std::move(params));
   const base::UnguessableToken profile_id = base::UnguessableToken::Create();
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, base::Milliseconds(1), /*download=*/0.0, /*upload=*/0.0);
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(1), /*download=*/0.0,
+      /*upload=*/0.0);
 
   // Throttled, same-origin requests from a secure context: the conditions
   // under which dictionaries may be both stored and used.
@@ -1225,14 +1418,16 @@ TEST_F(NetworkContextTest, SetSocketLayerNetworkConditionsOnUnmanagedContext) {
 
   const base::UnguessableToken profile_id = base::UnguessableToken::Create();
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, base::Milliseconds(10), 1000.0, 1000.0);
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(10), 1000.0, 1000.0);
   scoped_refptr<net::HttpTransactionFactoryHandle> handle =
       network_context->GetIsolatedTransactionFactory(
           profile_id, GURL("https://example.com/"));
   ASSERT_TRUE(handle);
   EXPECT_EQ(handle->factory()->GetCache(), nullptr);
   EXPECT_TRUE(handle->factory()->GetSession());
-  network_context->ClearSocketLayerNetworkConditions(profile_id);
+  network_context->ClearSocketLayerNetworkConditions(profile_id,
+                                                     ThrottlingClientId());
 }
 
 TEST_F(NetworkContextTest, CacheDisabledContextGetsNoIsolatedCache) {
@@ -1245,7 +1440,8 @@ TEST_F(NetworkContextTest, CacheDisabledContextGetsNoIsolatedCache) {
       CreateContextWithParams(std::move(params));
   const base::UnguessableToken profile_id = base::UnguessableToken::Create();
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, base::Milliseconds(10), 1000.0, 1000.0);
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(10), 1000.0, 1000.0);
   scoped_refptr<net::HttpTransactionFactoryHandle> handle =
       network_context->GetIsolatedTransactionFactory(
           profile_id, GURL("https://example.com/"));
@@ -1301,7 +1497,8 @@ TEST_F(NetworkContextTest, RetiredSessionsCoveredByMaintenance) {
       CreateContextWithParams(CreateNetworkContextParamsForTesting());
   const base::UnguessableToken profile_id = base::UnguessableToken::Create();
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, base::Milliseconds(10), 1000.0, 1000.0);
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(10), 1000.0, 1000.0);
   scoped_refptr<net::HttpTransactionFactoryHandle> handle =
       network_context->GetIsolatedTransactionFactory(
           profile_id, GURL("http://example.test/"));
@@ -1311,7 +1508,8 @@ TEST_F(NetworkContextTest, RetiredSessionsCoveredByMaintenance) {
   // Update the conditions: the old session is retired but `handle`
   // (standing in for an in-flight request) keeps it alive.
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, base::Milliseconds(20), 1000.0, 1000.0);
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(20), 1000.0, 1000.0);
 
   // Browser-pushed credentials reach the retired session...
   url::SchemeHostPort scheme_host_port(GURL("http://example.test/"));
@@ -1374,7 +1572,8 @@ TEST_F(NetworkContextTest, IsolatedSessionSeededWithProxyAuthEntries) {
 
   const base::UnguessableToken profile_id = base::UnguessableToken::Create();
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, base::Milliseconds(10), 1000.0, 1000.0);
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(10), 1000.0, 1000.0);
   net::HttpAuthCache* isolated_cache =
       network_context
           ->GetIsolatedTransactionFactory(profile_id,
@@ -1398,7 +1597,8 @@ TEST_F(NetworkContextTest, RetiredSessionFreedWhenLastHandleDrains) {
       CreateContextWithParams(CreateNetworkContextParamsForTesting());
   const base::UnguessableToken profile_id = base::UnguessableToken::Create();
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, base::Milliseconds(10), 1000.0, 1000.0);
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(10), 1000.0, 1000.0);
   scoped_refptr<net::HttpTransactionFactoryHandle> handle =
       network_context->GetIsolatedTransactionFactory(
           profile_id, GURL("https://example.com/"));
@@ -1408,7 +1608,8 @@ TEST_F(NetworkContextTest, RetiredSessionFreedWhenLastHandleDrains) {
   // the test's reference (standing in for an in-flight request) is now the
   // only thing keeping the session alive...
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, base::Milliseconds(20), 1000.0, 1000.0);
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(20), 1000.0, 1000.0);
   EXPECT_TRUE(handle->factory());
   EXPECT_TRUE(handle->HasOneRef());
   EXPECT_EQ(network_context->GetRetiredIsolatedSessionCountForTesting(), 1u);
@@ -1441,7 +1642,9 @@ TEST_F(NetworkContextTest, FanOutOverRetiredSessionWithInFlightRequest) {
       CreateContextWithParams(CreateNetworkContextParamsForTesting());
   const base::UnguessableToken profile_id = base::UnguessableToken::Create();
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, base::Milliseconds(1), /*download=*/0.0, /*upload=*/0.0);
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(1), /*download=*/0.0,
+      /*upload=*/0.0);
 
   // Start a request that never completes, so it is still in flight (holding
   // the session's factory handle) when the profile is retired.
@@ -1466,7 +1669,8 @@ TEST_F(NetworkContextTest, FanOutOverRetiredSessionWithInFlightRequest) {
 
   // Retire the profile: the in-flight request now holds the retired
   // session's last handle reference.
-  network_context->ClearSocketLayerNetworkConditions(profile_id);
+  network_context->ClearSocketLayerNetworkConditions(profile_id,
+                                                     ThrottlingClientId());
   ASSERT_EQ(network_context->GetRetiredIsolatedSessionCountForTesting(), 1u);
 
   // Fan-outs over the retired session are safe while it is in use.
@@ -1500,7 +1704,8 @@ TEST_F(NetworkContextTest, QuicHintsReplayedIntoNewIsolatedSessions) {
 
   const base::UnguessableToken profile_id = base::UnguessableToken::Create();
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, base::Milliseconds(10), 1000.0, 1000.0);
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(10), 1000.0, 1000.0);
   net::HttpServerProperties* isolated_properties =
       network_context
           ->GetIsolatedTransactionFactory(profile_id,
@@ -1522,7 +1727,8 @@ TEST_F(NetworkContextTest, QuicHintsReplayedIntoNewIsolatedSessions) {
   ASSERT_TRUE(cleared.Wait());
   const base::UnguessableToken profile_id2 = base::UnguessableToken::Create();
   network_context->SetSocketLayerNetworkConditions(
-      profile_id2, base::Milliseconds(10), 1000.0, 1000.0);
+      profile_id2, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(10), 1000.0, 1000.0);
   EXPECT_TRUE(
       network_context
           ->GetIsolatedTransactionFactory(profile_id2,
@@ -1558,7 +1764,8 @@ TEST_F(NetworkContextTest, QuicHintsReplayedIntoNewIsolatedSessionsInLRUOrder) {
 
   const base::UnguessableToken profile_id = base::UnguessableToken::Create();
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, base::Milliseconds(10), 1000.0, 1000.0);
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(10), 1000.0, 1000.0);
   net::HttpServerProperties* isolated_properties =
       network_context
           ->GetIsolatedTransactionFactory(profile_id,
@@ -1597,7 +1804,8 @@ TEST_F(NetworkContextTest, SplitAuthCacheSettingAppliedToNewIsolatedSessions) {
 
   const base::UnguessableToken profile_id = base::UnguessableToken::Create();
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, base::Milliseconds(10), 1000.0, 1000.0);
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(10), 1000.0, 1000.0);
   EXPECT_TRUE(network_context
                   ->GetIsolatedTransactionFactory(profile_id,
                                                   GURL("https://example.com/"))
@@ -1645,7 +1853,8 @@ TEST_F(NetworkContextTest,
   // reach an already-existing session rather than one seeded at creation.
   const base::UnguessableToken profile_id = base::UnguessableToken::Create();
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, base::Milliseconds(10), 1000.0, 1000.0);
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(10), 1000.0, 1000.0);
   net::HttpAuthCache* isolated_cache =
       network_context
           ->GetIsolatedTransactionFactory(profile_id,
@@ -1687,7 +1896,8 @@ TEST_F(NetworkContextTest, QuicHintsAndHistoryClearingReachIsolatedSessions) {
       CreateContextWithParams(CreateNetworkContextParamsForTesting());
   const base::UnguessableToken profile_id = base::UnguessableToken::Create();
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, base::Milliseconds(10), 1000.0, 1000.0);
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(10), 1000.0, 1000.0);
   net::HttpServerProperties* isolated_properties =
       network_context
           ->GetIsolatedTransactionFactory(profile_id,
@@ -1727,7 +1937,8 @@ TEST_F(NetworkContextTest, LogicalCacheClearingCoversIsolatedCaches) {
       CreateContextWithParams(CreateNetworkContextParamsForTesting());
   const base::UnguessableToken profile_id = base::UnguessableToken::Create();
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, base::Milliseconds(10), 1000.0, 1000.0);
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(10), 1000.0, 1000.0);
   net::HttpCache* isolated_cache =
       network_context
           ->GetIsolatedTransactionFactory(profile_id,
@@ -1760,7 +1971,8 @@ TEST_F(NetworkContextTest, SocketLayerConditionsUpdateKeepsCapturedSession) {
   const GURL url("https://example.com/");
 
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, base::Milliseconds(10), 1000.0, 1000.0);
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(10), 1000.0, 1000.0);
   scoped_refptr<net::HttpTransactionFactoryHandle> handle1 =
       network_context->GetIsolatedTransactionFactory(profile_id, url);
   ASSERT_TRUE(handle1);
@@ -1769,7 +1981,8 @@ TEST_F(NetworkContextTest, SocketLayerConditionsUpdateKeepsCapturedSession) {
   // Updating the conditions retires the old session, but the captured
   // handle keeps vending the old factory; new lookups get the new one.
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, base::Milliseconds(20), 1000.0, 1000.0);
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(20), 1000.0, 1000.0);
   EXPECT_TRUE(handle1->factory());
   scoped_refptr<net::HttpTransactionFactoryHandle> handle2 =
       network_context->GetIsolatedTransactionFactory(profile_id, url);
@@ -1779,7 +1992,8 @@ TEST_F(NetworkContextTest, SocketLayerConditionsUpdateKeepsCapturedSession) {
 
   // Clearing the conditions likewise leaves captured handles functional;
   // only new lookups fall back to the primary factory.
-  network_context->ClearSocketLayerNetworkConditions(profile_id);
+  network_context->ClearSocketLayerNetworkConditions(profile_id,
+                                                     ThrottlingClientId());
   EXPECT_TRUE(handle1->factory());
   EXPECT_TRUE(handle2->factory());
   EXPECT_FALSE(network_context->GetIsolatedTransactionFactory(profile_id, url));
@@ -1793,7 +2007,8 @@ TEST_F(NetworkContextTest, AuthCacheChangesPropagateToIsolatedSessions) {
       CreateContextWithParams(CreateNetworkContextParamsForTesting());
   const base::UnguessableToken profile_id = base::UnguessableToken::Create();
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, base::Milliseconds(10), 1000.0, 1000.0);
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(10), 1000.0, 1000.0);
   scoped_refptr<net::HttpTransactionFactoryHandle> handle =
       network_context->GetIsolatedTransactionFactory(
           profile_id, GURL("http://example.test/"));
@@ -1843,14 +2058,16 @@ TEST_F(NetworkContextTest, ProfileClearedWhileCacheClearingInFlight) {
       CreateContextWithParams(CreateNetworkContextParamsForTesting());
   const base::UnguessableToken profile_id = base::UnguessableToken::Create();
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, base::Milliseconds(10), 1000.0, 1000.0);
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(10), 1000.0, 1000.0);
 
   base::test::TestFuture<void> clear_done;
   network_context->ClearHttpCache(base::Time(), base::Time::Max(),
                                   /*filter=*/nullptr, clear_done.GetCallback());
 
   // Retire the profile immediately, while the clearing is in flight.
-  network_context->ClearSocketLayerNetworkConditions(profile_id);
+  network_context->ClearSocketLayerNetworkConditions(profile_id,
+                                                     ThrottlingClientId());
 
   // It still completes cleanly against the kept-alive session.
   EXPECT_TRUE(clear_done.Wait());
@@ -1864,14 +2081,16 @@ TEST_F(NetworkContextTest, ClearHttpCacheCoversIsolatedSessions) {
       CreateContextWithParams(CreateNetworkContextParamsForTesting());
   const base::UnguessableToken profile_id = base::UnguessableToken::Create();
   network_context->SetSocketLayerNetworkConditions(
-      profile_id, base::Milliseconds(10), 1000.0, 1000.0);
+      profile_id, ThrottlingClientId(), /*client_order=*/0,
+      base::Milliseconds(10), 1000.0, 1000.0);
 
   base::test::TestFuture<void> clear_done;
   network_context->ClearHttpCache(base::Time(), base::Time::Max(),
                                   /*filter=*/nullptr, clear_done.GetCallback());
   EXPECT_TRUE(clear_done.Wait());
 
-  network_context->ClearSocketLayerNetworkConditions(profile_id);
+  network_context->ClearSocketLayerNetworkConditions(profile_id,
+                                                     ThrottlingClientId());
 }
 
 TEST_F(NetworkContextTest, UserAgentAndLanguage) {
@@ -2567,6 +2786,217 @@ TEST_F(NetworkContextTest,
                                  net::SiteForCookies::FromOrigin(origin)));
   manager.FlushForTesting();
   EXPECT_FALSE(manager.is_connected());
+}
+
+// Makes `SessionService::Create` independent of the platform key provider
+// and of whatever an earlier test cached in `UnexportableKeyServiceFactory`.
+class ScopedFakeDeviceBoundSessionKeyService {
+ public:
+  ScopedFakeDeviceBoundSessionKeyService() {
+    net::device_bound_sessions::UnexportableKeyServiceFactory::GetInstance()
+        ->SetUnexportableKeyFactoryForTesting(&GetKeyService);
+  }
+  ~ScopedFakeDeviceBoundSessionKeyService() {
+    net::device_bound_sessions::UnexportableKeyServiceFactory::GetInstance()
+        ->SetUnexportableKeyFactoryForTesting(nullptr);
+  }
+
+ private:
+  static unexportable_keys::UnexportableKeyService* GetKeyService() {
+    static base::NoDestructor<unexportable_keys::FakeUnexportableKeyService>
+        key_service;
+    return key_service.get();
+  }
+};
+
+// Registers a device bound session on the origin of `url` using a test
+// fetcher that completes synchronously. The session is site-scoped when
+// `include_site` is true and origin-scoped otherwise.
+void RegisterDeviceBoundSessionForTesting(
+    net::device_bound_sessions::SessionService& service,
+    const GURL& url,
+    bool include_site = true) {
+  net::device_bound_sessions::ScopedTestRegistrationFetcher scoped_fetcher(
+      base::BindRepeating(
+          [](const GURL& url, bool include_site,
+             net::device_bound_sessions::RegistrationFetcher::
+                 RegistrationCompleteCallback callback) {
+            std::move(callback).Run(
+                nullptr,
+                net::device_bound_sessions::RegistrationResult(
+                    net::device_bound_sessions::Session::CreateIfValid(
+                        net::device_bound_sessions::SessionParams{
+                            .session_id = "session_id",
+                            .fetcher_url = url.Resolve("/refresh"),
+                            .refresh_url = url.Resolve("/refresh").spec(),
+                            .scope = {.include_site = include_site,
+                                      .origin =
+                                          url::Origin::Create(url).Serialize()},
+                            .credentials = {{
+                                .name = "test_cookie",
+                                .attributes = "secure",
+                            }},
+                        })));
+          },
+          url, include_site));
+  service.RegisterBoundSession(
+      base::NullCallback(),
+      net::device_bound_sessions::RegistrationFetcherParam::
+          CreateInstanceForTesting(url, {crypto::sign::ECDSA_SHA256},
+                                   "challenge",
+                                   /*authorization=*/std::nullopt),
+      net::IsolationInfo::CreateTransient(/*nonce=*/std::nullopt),
+      net::SiteForCookies(), net::NetLogWithSource(),
+      /*original_request_initiator=*/std::nullopt);
+}
+
+std::vector<net::SchemefulSite> GetDeviceBoundSessionSites(
+    net::device_bound_sessions::SessionService& service) {
+  base::test::TestFuture<
+      const std::vector<net::device_bound_sessions::SessionKey>&>
+      future;
+  service.GetAllSessionsAsync(future.GetCallback());
+  std::vector<net::SchemefulSite> sites;
+  for (const auto& key : future.Get()) {
+    sites.push_back(key.site);
+  }
+  return sites;
+}
+
+TEST_F(NetworkContextTest, ClearDeviceBoundSessionsSessionOnlyData) {
+  ScopedFakeDeviceBoundSessionKeyService scoped_key_service;
+  mojom::NetworkContextParamsPtr context_params =
+      CreateNetworkContextParamsForTesting();
+  context_params->device_bound_sessions_enabled = true;
+  std::unique_ptr<NetworkContext> network_context =
+      CreateContextWithParams(std::move(context_params));
+  net::device_bound_sessions::SessionService* service =
+      network_context->url_request_context()->device_bound_session_service();
+  ASSERT_TRUE(service);
+
+  const GURL kSessionOnlyUrl("https://session-only.test/");
+  const GURL kPersistentUrl("https://persistent.test/");
+  RegisterDeviceBoundSessionForTesting(*service, kSessionOnlyUrl);
+  RegisterDeviceBoundSessionForTesting(*service, kPersistentUrl);
+  ASSERT_THAT(
+      GetDeviceBoundSessionSites(*service),
+      testing::UnorderedElementsAre(net::SchemefulSite(kSessionOnlyUrl),
+                                    net::SchemefulSite(kPersistentUrl)));
+
+  base::RunLoop run_loop;
+  network_context->cookie_manager()->SetContentSettings(
+      ContentSettingsType::COOKIES,
+      {ContentSettingPatternSource(
+          ContentSettingsPattern::FromURL(kSessionOnlyUrl),
+          ContentSettingsPattern::Wildcard(),
+          base::Value(CONTENT_SETTING_SESSION_ONLY),
+          content_settings::ProviderType::kNone, false)},
+      run_loop.QuitClosure());
+  run_loop.Run();
+
+  base::test::TestFuture<void> future;
+  network_context->ClearDeviceBoundSessionsSessionOnlyData(
+      future.GetCallback());
+  ASSERT_TRUE(future.Wait());
+
+  EXPECT_THAT(GetDeviceBoundSessionSites(*service),
+              ElementsAre(net::SchemefulSite(kPersistentUrl)));
+}
+
+// A session belongs to its origin. An exact-host delete-on-exit rule for a
+// site does not cover a host cookie on a subdomain, so it keeps an
+// origin-scoped session on that subdomain even though it deletes domain
+// cookies for the site.
+TEST_F(NetworkContextTest,
+       ClearDeviceBoundSessionsSessionOnlyDataExactHostRuleForSite) {
+  ScopedFakeDeviceBoundSessionKeyService scoped_key_service;
+  mojom::NetworkContextParamsPtr context_params =
+      CreateNetworkContextParamsForTesting();
+  context_params->device_bound_sessions_enabled = true;
+  std::unique_ptr<NetworkContext> network_context =
+      CreateContextWithParams(std::move(context_params));
+  net::device_bound_sessions::SessionService* service =
+      network_context->url_request_context()->device_bound_session_service();
+  ASSERT_TRUE(service);
+
+  const GURL kSubdomainUrl("https://accounts.session-only.test/");
+  const GURL kPersistentUrl("https://persistent.test/");
+  RegisterDeviceBoundSessionForTesting(*service, kSubdomainUrl,
+                                       /*include_site=*/false);
+  RegisterDeviceBoundSessionForTesting(*service, kPersistentUrl);
+  ASSERT_THAT(
+      GetDeviceBoundSessionSites(*service),
+      testing::UnorderedElementsAre(net::SchemefulSite(kSubdomainUrl),
+                                    net::SchemefulSite(kPersistentUrl)));
+
+  base::RunLoop run_loop;
+  network_context->cookie_manager()->SetContentSettings(
+      ContentSettingsType::COOKIES,
+      {ContentSettingPatternSource(
+          ContentSettingsPattern::FromString("session-only.test"),
+          ContentSettingsPattern::Wildcard(),
+          base::Value(CONTENT_SETTING_SESSION_ONLY),
+          content_settings::ProviderType::kNone, false)},
+      run_loop.QuitClosure());
+  run_loop.Run();
+
+  // The rule does not cover a host cookie on the subdomain, only domain
+  // cookies for the site.
+  DeleteCookiePredicate cookie_predicate =
+      network_context->cookie_manager()
+          ->cookie_settings()
+          .CreateDeleteCookieOnExitPredicate();
+  ASSERT_FALSE(cookie_predicate.Run(kSubdomainUrl.host(),
+                                    net::CookieSourceScheme::kSecure));
+  ASSERT_TRUE(cookie_predicate.Run(".session-only.test",
+                                   net::CookieSourceScheme::kSecure));
+
+  base::test::TestFuture<void> future;
+  network_context->ClearDeviceBoundSessionsSessionOnlyData(
+      future.GetCallback());
+  ASSERT_TRUE(future.Wait());
+
+  EXPECT_THAT(
+      GetDeviceBoundSessionSites(*service),
+      testing::UnorderedElementsAre(net::SchemefulSite(kSubdomainUrl),
+                                    net::SchemefulSite(kPersistentUrl)));
+}
+
+TEST_F(NetworkContextTest,
+       ClearDeviceBoundSessionsSessionOnlyDataNoSessionOnlyRules) {
+  ScopedFakeDeviceBoundSessionKeyService scoped_key_service;
+  mojom::NetworkContextParamsPtr context_params =
+      CreateNetworkContextParamsForTesting();
+  context_params->device_bound_sessions_enabled = true;
+  std::unique_ptr<NetworkContext> network_context =
+      CreateContextWithParams(std::move(context_params));
+  net::device_bound_sessions::SessionService* service =
+      network_context->url_request_context()->device_bound_session_service();
+  ASSERT_TRUE(service);
+
+  const GURL kUrl("https://example.test/");
+  RegisterDeviceBoundSessionForTesting(*service, kUrl);
+
+  base::test::TestFuture<void> future;
+  network_context->ClearDeviceBoundSessionsSessionOnlyData(
+      future.GetCallback());
+  ASSERT_TRUE(future.Wait());
+
+  EXPECT_THAT(GetDeviceBoundSessionSites(*service),
+              ElementsAre(net::SchemefulSite(kUrl)));
+}
+
+TEST_F(NetworkContextTest, ClearDeviceBoundSessionsSessionOnlyDataDisabled) {
+  mojom::NetworkContextParamsPtr context_params =
+      CreateNetworkContextParamsForTesting();
+  context_params->device_bound_sessions_enabled = false;
+  std::unique_ptr<NetworkContext> network_context =
+      CreateContextWithParams(std::move(context_params));
+
+  base::test::TestFuture<void> future;
+  network_context->ClearDeviceBoundSessionsSessionOnlyData(
+      future.GetCallback());
+  EXPECT_TRUE(future.Wait());
 }
 #endif  // BUILDFLAG(ENABLE_DEVICE_BOUND_SESSIONS)
 
@@ -3700,6 +4130,90 @@ std::vector<net::HttpCache::InvalidationFilter> LoadFiltersFromStore(
 }
 
 }  // namespace
+
+TEST_F(NetworkContextTest, LogicalClearHttpCacheDisabled) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndDisableFeature(net::features::kLogicalClearHttpCache);
+
+  base::ScopedTempDir temp_dir;
+  ASSERT_TRUE(temp_dir.CreateUniqueTempDir());
+
+  // Write a persistent invalidation filter targeting stale.example.com to
+  // disk before constructing NetworkContext.
+  base::FilePath invalidation_file =
+      temp_dir.GetPath().AppendASCII("invalidation_filters");
+  net::HttpCache::InvalidationFilter persisted_filter;
+  persisted_filter.begin_time = base::Time();
+  persisted_filter.end_time = base::Time::Max();
+  persisted_filter.filter_type = net::UrlFilterType::kTrueIfMatches;
+  persisted_filter.origins.insert(
+      url::Origin::Create(GURL("https://stale.example.com")));
+  WritePickleFiltersToFile(invalidation_file, {persisted_filter});
+
+  base::HistogramTester histograms;
+
+  mojom::NetworkContextParamsPtr context_params =
+      CreateNetworkContextParamsForTesting();
+  context_params->file_paths = mojom::NetworkContextFilePaths::New();
+  context_params->http_cache_enabled = true;
+  context_params->file_paths->logical_invalidation_directory =
+      temp_dir.GetPath();
+
+  std::unique_ptr<NetworkContext> network_context =
+      CreateContextWithParams(std::move(context_params));
+
+  net::HttpCache* cache = network_context->url_request_context()
+                              ->http_transaction_factory()
+                              ->GetCache();
+  ASSERT_TRUE(cache);
+  disk_cache::Backend* backend = WaitForCacheBackend(*network_context);
+  ASSERT_TRUE(backend);
+
+  std::string url1 = GetRequestCacheKey("https://stale.example.com/index.html");
+  std::string url2 = GetRequestCacheKey("https://fresh.example.com/index.html");
+  CreateCacheEntry(backend, url1);
+  CreateCacheEntry(backend, url2);
+
+  // Flush the thread pool and main thread sequence to ensure any startup task
+  // that would have been posted has completed.
+  base::ThreadPoolInstance::Get()->FlushForTesting();
+  base::RunLoop run_loop_load;
+  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE, run_loop_load.QuitClosure());
+  run_loop_load.Run();
+
+  // When kLogicalClearHttpCache is disabled, LogicalInvalidationStore is not
+  // initialized, startup persistence histograms are not emitted, and the
+  // persisted filter on disk is ignored.
+  EXPECT_EQ(nullptr, network_context->logical_invalidation_store());
+  EXPECT_EQ(0u, cache->GetInvalidationFilterCountForTesting());
+  EXPECT_EQ(net::OK, OpenEntryError(backend, url1));
+  EXPECT_EQ(net::OK, OpenEntryError(backend, url2));
+  histograms.ExpectTotalCount(
+      "Net.HttpCache.LogicalInvalidation.PersistenceLoadDuration", 0);
+  histograms.ExpectTotalCount("Net.HttpCache.LogicalInvalidation.LoadResult",
+                              0);
+  histograms.ExpectTotalCount(
+      "Net.HttpCache.LogicalInvalidation.StartupSaveSkipped", 0);
+
+  // Calling ClearHttpCacheLogically() when the feature is disabled falls
+  // back to physically evicting matching entries and records
+  // ClearHttpCacheMode::kPhysical (0) without adding a logical filter.
+  auto clear_filter = mojom::ClearDataFilter::New();
+  clear_filter->type = mojom::ClearDataFilter::Type::DELETE_MATCHES;
+  clear_filter->origins.push_back(
+      url::Origin::Create(GURL("https://stale.example.com")));
+
+  base::test::TestFuture<void> future;
+  network_context->ClearHttpCacheLogically(base::Time(), base::Time::Max(),
+                                           std::move(clear_filter),
+                                           future.GetCallback());
+  EXPECT_TRUE(future.Wait());
+  EXPECT_EQ(0u, cache->GetInvalidationFilterCountForTesting());
+  EXPECT_EQ(net::ERR_FAILED, OpenEntryError(backend, url1));
+  EXPECT_EQ(net::OK, OpenEntryError(backend, url2));
+  histograms.ExpectUniqueSample("NetworkService.ClearHttpCacheMode", 0, 1);
+}
 
 TEST_F(NetworkContextTestWithMockTime, LogicalInvalidationStartupPurge) {
   base::HistogramTester histogram_tester;
@@ -12736,6 +13250,114 @@ TEST_F(NetworkContextTest, ClearNetworkRestrictionsTest) {
     EXPECT_TRUE(network_context->IsNetworkForNetworkRestrictionsIdAndUrlAllowed(
         nonce3, kFooHttpsUrl, kNak_));
   }
+}
+
+TEST_F(NetworkContextTest, ClearNetworkRestrictionsRetainedURLLoaderFactory) {
+  base::test::ScopedFeatureList feature_list{
+      network::features::kConnectionAllowlists};
+
+  net::EmbeddedTestServer test_server;
+  net::test_server::RegisterDefaultHandlers(&test_server);
+  ASSERT_TRUE(test_server.Start());
+
+  std::unique_ptr<NetworkContext> network_context =
+      CreateContextWithParams(CreateNetworkContextParamsForTesting());
+
+  const base::UnguessableToken nonce = base::UnguessableToken::Create();
+  const GURL allowed_url = test_server.GetURL("/echo");
+  const GURL denied_url = test_server.GetURL("/defaultresponse");
+
+  auto allowlist_entry = mojom::IdAndAllowlistedPatterns::New();
+  allowlist_entry->network_restrictions_id = nonce;
+  allowlist_entry->allowlists.response_url = allowed_url;
+  network::ConnectionAllowlist enforced;
+  enforced.allowlist.push_back(allowed_url.spec());
+  allowlist_entry->allowlists.enforced = std::move(enforced);
+
+  std::vector<mojom::IdAndAllowlistedPatternsPtr> nonces_to_urls;
+  nonces_to_urls.push_back(std::move(allowlist_entry));
+  base::test::TestFuture<void> revoked;
+  network_context->RestrictNetworkForIds(std::move(nonces_to_urls),
+                                         revoked.GetCallback());
+  EXPECT_TRUE(revoked.Wait());
+
+  auto make_factory_params = [&]() {
+    auto params = mojom::URLLoaderFactoryParams::New();
+    params->process_id = OriginatingProcessId::browser();
+    params->is_orb_enabled = false;
+    params->network_restrictions_id = nonce;
+    params->isolation_info = net::IsolationInfo::Create(
+        net::IsolationInfo::RequestType::kOther,
+        url::Origin::Create(GURL(kTopFrameOriginForFetchRequest)),
+        url::Origin::Create(GURL(kFrameOriginForFetchRequest)),
+        net::SiteForCookies());
+    return params;
+  };
+
+  mojo::Remote<mojom::URLLoaderFactory> loader_factory;
+  network_context->CreateURLLoaderFactory(
+      loader_factory.BindNewPipeAndPassReceiver(), make_factory_params());
+
+  mojo::Remote<mojom::URLLoaderFactory> second_factory;
+  network_context->CreateURLLoaderFactory(
+      second_factory.BindNewPipeAndPassReceiver(), make_factory_params());
+
+  mojo::Remote<mojom::URLLoaderFactory> cloned_factory;
+  loader_factory->Clone(cloned_factory.BindNewPipeAndPassReceiver());
+  loader_factory.FlushForTesting();
+
+  const size_t count_with_two_factories =
+      network_context->num_url_loader_factories_for_testing();
+  ASSERT_GE(count_with_two_factories, 2u);
+
+  // Clear network restrictions while both `CorsURLLoaderFactory` instances and
+  // `cloned_factory` are still alive (per-ID factory count is 2). The
+  // restriction must remain active until all factories using `nonce` are
+  // destroyed.
+  network_context->ClearNetworkRestrictions({nonce});
+  EXPECT_EQ(allowed_url,
+            network_context->GetNetworkRestrictionResponseUrlForTesting(nonce));
+  EXPECT_FALSE(network_context->IsNetworkForNetworkRestrictionsIdAndUrlAllowed(
+      nonce, denied_url, kNak_));
+  EXPECT_TRUE(network_context->IsNetworkForNetworkRestrictionsIdAndUrlAllowed(
+      nonce, allowed_url, kNak_));
+
+  // Destroy `second_factory` first to exercise the 2 -> 1 transition under
+  // `pending_clear`, then reset `loader_factory` leaving `cloned_factory`
+  // connected on the remaining factory.
+  second_factory.reset();
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return network_context->num_url_loader_factories_for_testing() ==
+           count_with_two_factories - 1;
+  }));
+  EXPECT_EQ(allowed_url,
+            network_context->GetNetworkRestrictionResponseUrlForTesting(nonce));
+  loader_factory.reset();
+
+  auto fetch_via_factory = [&](const GURL& url) {
+    ResourceRequest request = CreateResourceRequest("GET", url);
+    TestURLLoaderClient client;
+    mojo::PendingRemote<mojom::URLLoader> loader;
+    cloned_factory->CreateLoaderAndStart(
+        loader.InitWithNewPipeAndPassReceiver(), /*request_id=*/0,
+        mojom::kURLLoadOptionNone, request, client.CreateRemote(),
+        net::MutableNetworkTrafficAnnotationTag(TRAFFIC_ANNOTATION_FOR_TESTS));
+    client.RunUntilComplete();
+    return client.completion_status().error_code;
+  };
+
+  EXPECT_EQ(net::ERR_NETWORK_ACCESS_REVOKED, fetch_via_factory(denied_url));
+  EXPECT_EQ(net::OK, fetch_via_factory(allowed_url));
+
+  // Once the remaining cloned factory disconnects, the deferred restriction
+  // cleanup should complete and remove `nonce`.
+  cloned_factory.reset();
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return network_context->GetNetworkRestrictionResponseUrlForTesting(nonce)
+        .is_empty();
+  }));
+  EXPECT_TRUE(network_context->IsNetworkForNetworkRestrictionsIdAndUrlAllowed(
+      nonce, denied_url, kNak_));
 }
 
 // Verify that the Prefetch() method triggers a network request.

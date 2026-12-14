@@ -544,6 +544,14 @@ void ChromeVirtualKeyboardDelegate::OnHasInputDevices(
       GenerateFeatureFlag("japaneseinputmodeswitchinvk",
                           base::FeatureList::IsEnabled(
                               ash::features::kJapaneseInputModeSwitchInVK)));
+  features.Append(GenerateFeatureFlag(
+      "usedirectxkblayoutforthaikedmaneeinputmethod",
+      base::FeatureList::IsEnabled(
+          ash::features::kUseDirectXkbLayoutForThaiKedmaneeInputMethod)));
+  features.Append(GenerateFeatureFlag(
+      "usedirectxkblayoutforthaitisinputmethod",
+      base::FeatureList::IsEnabled(
+          ash::features::kUseDirectXkbLayoutForThaiTisInputMethod)));
 
   results.Set("features", std::move(features));
 

@@ -380,8 +380,8 @@ class FakeRenderWidgetHostViewAura : public RenderWidgetHostViewAura {
 
   bool use_real_should_skip_cursor_update_ = false;
   size_t can_synchronize_visual_properties_count_ = 0;
-  // If set, this runs at the end of the next SetBounds(), which is where
-  // UpdateLegacyWin() can run a nested message loop on Windows.
+  // If set, runs synchronously at the end of the next SetBounds() to simulate
+  // re-entrant native window or focus notifications.
   base::OnceClosure set_bounds_callback_;
   gfx::Size last_frame_size_;
   raw_ptr<FakeWindowEventDispatcher> dispatcher_;
@@ -528,47 +528,6 @@ class MockRenderWidgetHostImpl : public RenderWidgetHostImpl {
   bool new_content_rendering_timeout_fired_ = false;
   MockWidget widget_;
 };
-
-class TestScopedKeyboardHook : public aura::ScopedKeyboardHook {
- public:
-  TestScopedKeyboardHook();
-
-  TestScopedKeyboardHook(const TestScopedKeyboardHook&) = delete;
-  TestScopedKeyboardHook& operator=(const TestScopedKeyboardHook&) = delete;
-
-  ~TestScopedKeyboardHook() override;
-
-  // aura::ScopedKeyboardHook override.
-  bool IsKeyLocked(ui::DomCode dom_code) override;
-
-  // Set up the keys being locked for testing.  One of these methods must be
-  // called before using an instance.
-  void LockAllKeys();
-  void LockSpecificKey(ui::DomCode dom_code);
-
- private:
-  bool keyboard_lock_active_ = false;
-  std::optional<ui::DomCode> locked_key_;
-};
-
-TestScopedKeyboardHook::TestScopedKeyboardHook() = default;
-
-TestScopedKeyboardHook::~TestScopedKeyboardHook() = default;
-
-bool TestScopedKeyboardHook::IsKeyLocked(ui::DomCode dom_code) {
-  DCHECK(keyboard_lock_active_) << "Did you forget to reserve keys to lock?";
-  return !locked_key_ || (locked_key_.value() == dom_code);
-}
-
-void TestScopedKeyboardHook::LockAllKeys() {
-  keyboard_lock_active_ = true;
-  locked_key_.reset();
-}
-
-void TestScopedKeyboardHook::LockSpecificKey(ui::DomCode dom_code) {
-  keyboard_lock_active_ = true;
-  locked_key_ = dom_code;
-}
 
 class RenderWidgetHostViewAuraTest : public testing::Test {
  public:
@@ -1621,9 +1580,9 @@ TEST_F(RenderWidgetHostViewAuraTest, PopupClosesWhenParentMoves) {
 }
 #endif
 
-// A popup can be closed in a nested message loop while InitAsPopup() sets its
-// bounds, e.g. because its parent loses focus. It must not be deleted until
-// InitAsPopup() returns, or be initialized any further, e.g. shown.
+// A popup may be closed synchronously while InitAsPopup() sets its bounds, e.g.
+// because its parent loses focus. It must not be deleted until InitAsPopup()
+// returns, or be initialized any further, e.g. shown.
 TEST_F(RenderWidgetHostViewAuraTest, PopupClosedWhileSettingBounds) {
   parent_view_->SetBounds(gfx::Rect(10, 10, 400, 400));
   parent_view_->Focus();
@@ -1896,12 +1855,14 @@ TEST_F(RenderWidgetHostViewAuraTest, TouchEventState) {
 
 TEST_F(RenderWidgetHostViewAuraTest,
        KeyEventRoutingWithKeyboardLockActiveForOneKey) {
-  InitViewForFrame(nullptr);
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitAndDisableFeature(features::kSystemKeyboardLock);
+
+  InitViewForFrame(parent_view_->GetNativeView());
   view_->ShowWithVisibility(PageVisibilityState::kVisible);
 
-  auto test_hook = std::make_unique<TestScopedKeyboardHook>();
-  test_hook->LockSpecificKey(ui::DomCode::US_A);
-  view_->event_handler()->scoped_keyboard_hook_ = std::move(test_hook);
+  ASSERT_TRUE(
+      view_->LockKeyboard(base::flat_set<ui::DomCode>{ui::DomCode::US_A}));
 
   // This locked key will skip the prehandler and be sent to the input handler.
   ui::KeyEvent key_event1(ui::EventType::kKeyPressed,
@@ -1945,12 +1906,14 @@ TEST_F(RenderWidgetHostViewAuraTest,
 
 TEST_F(RenderWidgetHostViewAuraTest,
        KeyEventRoutingWithKeyboardLockActiveForEscKey) {
-  InitViewForFrame(nullptr);
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitAndDisableFeature(features::kSystemKeyboardLock);
+
+  InitViewForFrame(parent_view_->GetNativeView());
   view_->ShowWithVisibility(PageVisibilityState::kVisible);
 
-  auto test_hook = std::make_unique<TestScopedKeyboardHook>();
-  test_hook->LockSpecificKey(ui::DomCode::ESCAPE);
-  view_->event_handler()->scoped_keyboard_hook_ = std::move(test_hook);
+  ASSERT_TRUE(
+      view_->LockKeyboard(base::flat_set<ui::DomCode>{ui::DomCode::ESCAPE}));
 
   // Although this key was locked, it will still pass through the prehandler as
   // we do not want to prevent ESC from being used to exit fullscreen.
@@ -1981,12 +1944,13 @@ TEST_F(RenderWidgetHostViewAuraTest,
 
 TEST_F(RenderWidgetHostViewAuraTest,
        KeyEventRoutingWithKeyboardLockActiveForAllKeys) {
-  InitViewForFrame(nullptr);
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitAndDisableFeature(features::kSystemKeyboardLock);
+
+  InitViewForFrame(parent_view_->GetNativeView());
   view_->ShowWithVisibility(PageVisibilityState::kVisible);
 
-  auto test_hook = std::make_unique<TestScopedKeyboardHook>();
-  test_hook->LockAllKeys();
-  view_->event_handler()->scoped_keyboard_hook_ = std::move(test_hook);
+  ASSERT_TRUE(view_->LockKeyboard(std::nullopt));
 
   // These keys will skip the prehandler and be sent to the input handler.
   std::vector<ui::DomCode> dom_codes = {ui::DomCode::US_A, ui::DomCode::US_B,
@@ -2036,6 +2000,9 @@ TEST_F(RenderWidgetHostViewAuraTest,
 
 TEST_F(RenderWidgetHostViewAuraTest,
        KeyEventRoutingKeyboardLockAndChildPopupWithInputGrab) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitAndDisableFeature(features::kSystemKeyboardLock);
+
   parent_view_->SetBounds(gfx::Rect(10, 10, 400, 400));
   parent_view_->Focus();
   ASSERT_TRUE(parent_view_->HasFocus());
@@ -2055,9 +2022,7 @@ TEST_F(RenderWidgetHostViewAuraTest,
   parent_host->input_handler()->GetAndResetDispatchedMessages();
 
   // The parent view owns the KeyboardLock for this test.
-  auto test_hook = std::make_unique<TestScopedKeyboardHook>();
-  test_hook->LockAllKeys();
-  parent_view_->event_handler()->scoped_keyboard_hook_ = std::move(test_hook);
+  ASSERT_TRUE(parent_view_->LockKeyboard(std::nullopt));
 
   // These keys will not be processed by the parent view but will be handled in
   // the child (popup) view.
@@ -4100,6 +4065,8 @@ TEST_F(RenderWidgetHostViewAuraTest,
     view_->CreateUnboundedSurface(kSurfaceBounds, nullptr);
     UnboundedSurfaceWindow* surface = view_->GetUnboundedSurfaceWindow();
     ASSERT_TRUE(surface);
+    EXPECT_TRUE(surface->GetNativeWindow()->GetProperty(
+        aura::client::kAnimationsDisabledKey));
     EXPECT_EQ(wm::kShadowElevationDefault,
               surface->GetNativeWindow()->GetProperty(wm::kShadowElevationKey));
     surface->Dismiss();

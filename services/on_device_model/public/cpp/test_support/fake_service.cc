@@ -325,6 +325,18 @@ void FakeOnDeviceSession::GenerateImpl(
     chunk->text = "Shader cache data: " + model_->data().shader_cache_data;
     remote->OnResponse(std::move(chunk));
   }
+  if (!model_->data().mtp_drafter_cache_weight.empty()) {
+    auto chunk = mojom::ResponseChunk::New();
+    chunk->text =
+        "MTP drafter cache weight: " + model_->data().mtp_drafter_cache_weight;
+    remote->OnResponse(std::move(chunk));
+  }
+  if (!model_->data().mtp_drafter_shader_cache_data.empty()) {
+    auto chunk = mojom::ResponseChunk::New();
+    chunk->text = "MTP drafter shader cache data: " +
+                  model_->data().mtp_drafter_shader_cache_data;
+    remote->OnResponse(std::move(chunk));
+  }
 
   if (priority_ == on_device_model::mojom::Priority::kBackground) {
     auto chunk = mojom::ResponseChunk::New();
@@ -339,6 +351,7 @@ void FakeOnDeviceSession::GenerateImpl(
   }
 
   if (options->constraint) {
+    settings_->recorded_constraints.push_back(options->constraint.Clone());
     const auto& constraint = *options->constraint;
     auto chunk = mojom::ResponseChunk::New();
     if (constraint.is_json_schema()) {
@@ -413,6 +426,12 @@ void FakeOnDeviceSession::AppendImpl(
   // If the client was bound but is now disconnected, cancel the request.
   if (client && !client.is_connected()) {
     return;
+  }
+  for (const auto& piece : options->input->pieces) {
+    if (piece->is_tool_declaration()) {
+      settings_->recorded_tool_declarations.push_back(
+          piece->get_tool_declaration().Clone());
+    }
   }
   uint32_t input_tokens = static_cast<uint32_t>(
       OnDeviceInputToString(*options->input, params_->capabilities).size());
@@ -709,6 +728,13 @@ void FakeOnDeviceModelService::LoadModel(
   }
   if (params->assets.program_cache.IsValid()) {
     data.shader_cache_data = ReadFile(params->assets.program_cache);
+  }
+  if (params->assets.mtp_drafter_cache.IsValid()) {
+    data.mtp_drafter_cache_weight = ReadFile(params->assets.mtp_drafter_cache);
+  }
+  if (params->assets.mtp_drafter_program_cache.IsValid()) {
+    data.mtp_drafter_shader_cache_data =
+        ReadFile(params->assets.mtp_drafter_program_cache);
   }
   data.adaptation_ranks = params->adaptation_ranks;
   auto test_model = std::make_unique<FakeOnDeviceModel>(

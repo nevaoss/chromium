@@ -5,6 +5,8 @@
 #ifndef CHROME_BROWSER_UI_WEBUI_OMNIBOX_POPUP_OMNIBOX_POPUP_HANDLER_H_
 #define CHROME_BROWSER_UI_WEBUI_OMNIBOX_POPUP_OMNIBOX_POPUP_HANDLER_H_
 
+#include <string>
+
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/scoped_observation.h"
@@ -16,7 +18,10 @@
 #include "mojo/public/cpp/bindings/pending_remote.h"
 #include "mojo/public/cpp/bindings/receiver.h"
 #include "mojo/public/cpp/bindings/remote.h"
+#include "ui/base/ime/input_method_observer.h"
 #include "ui/gfx/range/range.h"
+
+class GURL;
 
 namespace content {
 class WebContents;
@@ -31,7 +36,8 @@ std::string GetDefaultSearchProviderIcon(
     bool is_dark_mode);
 
 class OmniboxPopupHandler : public omnibox_popup::mojom::PageHandler,
-                            public TemplateURLServiceObserver {
+                            public TemplateURLServiceObserver,
+                            public ui::InputMethodObserver {
  public:
   OmniboxPopupHandler(
       mojo::PendingReceiver<omnibox_popup::mojom::PageHandler> receiver,
@@ -65,9 +71,11 @@ class OmniboxPopupHandler : public omnibox_popup::mojom::PageHandler,
                           uint32_t sequence_number,
                           bool show_full_url) override;
   void Revert(uint32_t sequence_number) override;
+  void RevertTemporaryText(uint32_t sequence_number) override;
   void LogEscapeAction(
       omnibox_popup::mojom::OmniboxEscapeAction action) override;
   void OnInputCleared(uint32_t sequence_number) override;
+  void StartUserInput(uint32_t sequence_number) override;
   void OnPaste(const std::string& text,
                const gfx::Range& selection,
                uint32_t sequence_number) override;
@@ -115,7 +123,15 @@ class OmniboxPopupHandler : public omnibox_popup::mojom::PageHandler,
   void OnTemplateURLServiceChanged() override;
   void OnTemplateURLServiceShuttingDown() override;
 
-  // Notifies the WebUI of the current DSE icon.
+  // ui::InputMethodObserver:
+  void OnFocus() override {}
+  void OnBlur() override {}
+  void OnCaretBoundsChanged(const ui::TextInputClient* client) override {}
+  void OnTextInputStateChanged(const ui::TextInputClient* client) override {}
+  void OnInputMethodDestroyed(const ui::InputMethod* input_method) override;
+  void OnInputLocaleChanged() override;
+
+  // Notifies the WebUI of the current DSE icon and placeholder type.
   void NotifyDefaultSearchProviderChanged();
 
   const gfx::Range& latest_selection() const { return latest_selection_; }
@@ -124,6 +140,11 @@ class OmniboxPopupHandler : public omnibox_popup::mojom::PageHandler,
   bool can_redo() const { return can_redo_; }
 
  private:
+  // Returns the URL for `OmniboxInputState.drag_url`: the one to drag when all
+  // of the unedited `permanent_display_text` is dragged out of the omnibox, or
+  // an empty URL if there is none or the page may not drag it.
+  GURL GetDragUrl(const std::string& permanent_display_text) const;
+
   mojo::Receiver<omnibox_popup::mojom::PageHandler> receiver_;
   mojo::Remote<omnibox_popup::mojom::Page> page_;
   base::WeakPtr<TopChromeWebUIController::Embedder> embedder_;
@@ -131,6 +152,10 @@ class OmniboxPopupHandler : public omnibox_popup::mojom::PageHandler,
   raw_ptr<OmniboxController> controller_;
   base::ScopedObservation<TemplateURLService, TemplateURLServiceObserver>
       template_url_service_observation_{this};
+  // Observes the input method of the popup's widget, which Windows tells about
+  // input language changes while the user types in the popup.
+  base::ScopedObservation<ui::InputMethod, ui::InputMethodObserver>
+      input_method_observation_{this};
   // Caches the latest selection range reported by the WebUI to allow
   // synchronous access on tab switches.
   gfx::Range latest_selection_;

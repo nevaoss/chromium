@@ -837,6 +837,21 @@ TEST_F(TemplateURLPrepopulateDataTest, GetPrepopulatedEngineFromFullList) {
           TemplateURLPrepopulateData::ecosia.keyword);
   ASSERT_TRUE(found_engine_by_keyword);
   ExpectSimilar(expected_engine.get(), found_engine_by_keyword.get());
+
+  // Also verify lookup by SearchEngineType, including regional priority.
+  EXPECT_EQ(&TemplateURLPrepopulateData::ecosia,
+            prepopulate_data_resolver().GetEngineFromFullList(
+                TemplateURLPrepopulateData::ecosia.type));
+  EXPECT_EQ(nullptr, prepopulate_data_resolver().GetEngineFromFullList(
+                         SEARCH_ENGINE_OTHER));
+  OverrideCountryId(CountryId("JP"));
+  EXPECT_EQ(
+      &TemplateURLPrepopulateData::yahoo_jp,
+      prepopulate_data_resolver().GetEngineFromFullList(SEARCH_ENGINE_YAHOO));
+  OverrideCountryId(CountryId("US"));
+  EXPECT_EQ(
+      &TemplateURLPrepopulateData::yahoo,
+      prepopulate_data_resolver().GetEngineFromFullList(SEARCH_ENGINE_YAHOO));
 }
 
 TEST_F(TemplateURLPrepopulateDataTest, GetAllPrepopulatedEngines_UniqueIds) {
@@ -1895,4 +1910,57 @@ TEST_P(TemplateURLPrepopulateDataListTest,
 TEST_P(TemplateURLPrepopulateDataListTest,
        DISABLED_ManualEeaEngineListIsRandomPerCountry) {
   RunEeaEngineListIsRandomTest(20000, 0.01);
+}
+
+TEST_F(TemplateURLPrepopulateDataTest, RecordSearchProviderOverrideStatus) {
+  {
+    base::HistogramTester histogram_tester;
+    TemplateURLPrepopulateData::RecordSearchProviderOverrideStatus(
+        *pref_service());
+    histogram_tester.ExpectUniqueSample("Search.SearchProviderOverrideStatus2",
+                                        0, 1);
+  }
+
+  {
+    base::HistogramTester histogram_tester;
+    pref_service()->SetUserPref(prefs::kSearchProviderOverrides,
+                                base::ListValue());
+    TemplateURLPrepopulateData::RecordSearchProviderOverrideStatus(
+        *pref_service());
+    histogram_tester.ExpectUniqueSample("Search.SearchProviderOverrideStatus2",
+                                        1, 1);
+  }
+
+  {
+    base::HistogramTester histogram_tester;
+    pref_service()->SetUserPref(
+        prefs::kSearchProviderOverrides,
+        base::ListValue().Append(base::DictValue()
+                                     .Set("name", "foo")
+                                     .Set("keyword", "fook")
+                                     .Set("favicon_url", "http://foi.com/f.ico")
+                                     .Set("id", 1001)));
+    TemplateURLPrepopulateData::RecordSearchProviderOverrideStatus(
+        *pref_service());
+    histogram_tester.ExpectUniqueSample("Search.SearchProviderOverrideStatus2",
+                                        1, 1);
+  }
+
+  {
+    base::HistogramTester histogram_tester;
+    pref_service()->SetUserPref(
+        prefs::kSearchProviderOverrides,
+        base::ListValue().Append(
+            base::DictValue()
+                .Set("name", "foo")
+                .Set("keyword", "fook")
+                .Set("search_url", "http://foo.com/s?q={searchTerms}")
+                .Set("favicon_url", "http://foi.com/favicon.ico")
+                .Set("encoding", "UTF-8")
+                .Set("id", 1001)));
+    TemplateURLPrepopulateData::RecordSearchProviderOverrideStatus(
+        *pref_service());
+    histogram_tester.ExpectUniqueSample("Search.SearchProviderOverrideStatus2",
+                                        2, 1);
+  }
 }

@@ -61,7 +61,6 @@ class EmptyEmbedderDelegate;
 class GlicExperimentalTriggeringManager;
 class GlicGeminiEnterpriseManager;
 class GlicInstanceObserver;
-class GlicMetrics;
 class GlicProviderSpec;
 class GlicSkillsManagerImpl;
 class GlicUiEmbedder;
@@ -149,7 +148,6 @@ class GlicInstanceImpl : public GlicInstance,
       Profile* profile,
       InstanceId instance_id,
       base::WeakPtr<InstanceCoordinatorDelegate> coordinator_delegate,
-      GlicMetrics* metrics,
       ContextualCueingService* contextual_cueing_service);
   ~GlicInstanceImpl() override;
 
@@ -200,6 +198,7 @@ class GlicInstanceImpl : public GlicInstance,
   bool IsHibernated() const override;
 
   bool HasActiveEmbedder() const override;
+  bool IsShowingInSidePanel(const tabs::TabInterface& tab) const;
   bool IsDetached();
   bool IsActuating() const override;
   bool HasLiveSurface() const override;
@@ -235,7 +234,7 @@ class GlicInstanceImpl : public GlicInstance,
   void UnbindTab(tabs::TabInterface* tab);
   GlicUiEmbedder* GetEmbedderForTab(tabs::TabInterface* tab);
   bool ContextAccessIndicatorEnabled();
-  void CloseAllEmbedders();
+  void CloseAllEmbedders(const CloseOptions& options);
   Host& host() override;
 
   // GlicInstance:
@@ -434,6 +433,7 @@ class GlicInstanceImpl : public GlicInstance,
   // already exist.
   void EnsureHostAwake();
 
+  tabs::TabInterface* FindForegroundTabToActivate() const;
   void MaybeActivateForegroundEmbedder();
   void MaybeRemoveBlankInstanceOnClose();
 

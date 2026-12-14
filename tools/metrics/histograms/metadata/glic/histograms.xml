@@ -73,6 +73,7 @@ chromium-metrics-reviews@google.com.
   <variant name="OnMicrophoneStatusChange"/>
   <variant name="OnModeChange"/>
   <variant name="OnOptinImpression"/>
+  <variant name="OnOptinRejected"/>
   <variant name="OnReaction"/>
   <variant name="OnResponseRated"/>
   <variant name="OnResponseStarted"/>
@@ -81,6 +82,7 @@ chromium-metrics-reviews@google.com.
   <variant name="OnTooltipHidden"/>
   <variant name="OnTooltipImpression"/>
   <variant name="OnTurnCompleted"/>
+  <variant name="OnUserInputHeldForOnboarding"/>
   <variant name="OnUserInputSubmitted"/>
   <variant name="OpenContactInfoSettingsPage"/>
   <variant name="OpenGlicSettingsPage"/>
@@ -934,6 +936,35 @@ ApiRequestType variants; see go/geic-metrics-split. -->
   </summary>
 </histogram>
 
+<histogram name="Glic.Fre.FirstResponse.StopCause" enum="GlicResponseStopCause"
+    expires_after="2027-05-01">
+<!-- Allowed unsplittable: Consumer FRE funnel metric matching Glic.Fre.UserInput.*; GEiC onboarding is tracked separately (b/571507463). -->
+
+  <owner>markeh@google.com</owner>
+  <owner>wry@chromium.org</owner>
+  <summary>
+    Recorded when the response to the first query submitted after the user
+    accepts the web client FRE stops, at most once per acceptance and only if
+    Chrome is not restarted in between. Records why the response stopped:
+    completed, stopped by the user, or stopped by the client (an error). The
+    counterpart of Glic.Fre.UserInput.InvocationSource, so that the two can be
+    compared to find users whose first query never got an answer.
+  </summary>
+</histogram>
+
+<histogram name="Glic.Fre.FirstResponseTime" units="ms"
+    expires_after="2027-05-01">
+<!-- Allowed unsplittable: Consumer FRE funnel metric matching Glic.FreToFirstQueryTime; GEiC onboarding is tracked separately (b/571507463). -->
+
+  <owner>markeh@google.com</owner>
+  <owner>wry@chromium.org</owner>
+  <summary>
+    Recorded with Glic.Fre.FirstResponse.StopCause: the time from the first
+    query submitted after FRE acceptance to its response stopping, for any stop
+    cause.
+  </summary>
+</histogram>
+
 <histogram name="Glic.Fre.Invoked.InvocationSource" enum="GlicInvocationSource"
     expires_after="2027-06-01">
   <owner>perrier@chromium.org</owner>
@@ -1115,7 +1146,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic.Instance.Session.UninterruptedActiveDuration" units="ms"
-    expires_after="2026-12-27">
+    expires_after="2027-11-16">
   <owner>birnie@google.com</owner>
   <owner>perrier@google.com</owner>
   <summary>
@@ -1126,7 +1157,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic.Instance.Session.UninterruptedVisibleDuration" units="ms"
-    expires_after="2026-12-27">
+    expires_after="2027-11-16">
   <owner>birnie@google.com</owner>
   <owner>perrier@google.com</owner>
   <summary>
@@ -2243,6 +2274,27 @@ ApiRequestType variants; see go/geic-metrics-split. -->
   <token key="GlicProvider" variants="GlicProvider"/>
 </histogram>
 
+<histogram name="Glic{GlicProvider}.ExperimentalTriggering.SequenceAnomaly"
+    enum="GlicExperimentalTriggeringSequenceAnomaly" expires_after="2027-08-01">
+  <owner>praneethsn@google.com</owner>
+  <owner>qinmin@chromium.org</owner>
+  <owner>nyquist@chromium.org</owner>
+  <summary>
+    Records the single most specific protocol sequence-number anomaly detected
+    when an incoming Glic experimental triggering request reaches an updates
+    handler, evaluated in precedence order: StreamRestarted, MissingHistory,
+    LastSeenAheadOfSent, DuplicateOrReplayedRequest, and RequestGap. Nothing is
+    recorded on well-ordered requests, so bucket counts divide cleanly against
+    Glic{GlicProvider}.ExperimentalTriggering.IncomingMessageResult.* as a
+    request denominator. Because the sender does not reuse sequence numbers
+    after a failed send, RequestGap and MissingHistory also reflect sender-side
+    send failures in addition to transport loss. DeviceOptInRequest is exempted
+    from DuplicateOrReplayedRequest while Chrome Sync opt-in retries stamp
+    sequence 0. Scope: {GlicProvider}.
+  </summary>
+  <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
 <histogram name="Glic{GlicProvider}.ExperimentalTriggering.SidePanelOpened"
     enum="Boolean" expires_after="2027-08-01">
   <owner>qinmin@chromium.org</owner>
@@ -2262,6 +2314,49 @@ ApiRequestType variants; see go/geic-metrics-split. -->
   <summary>
     Records the GlicExperimentalTriggeringState of the user when an experimental
     actuation request is received. Scope: {GlicProvider}.
+  </summary>
+  <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
+<histogram
+    name="Glic{GlicProvider}.ExperimentalTriggering.TerminalUpdateSendResult"
+    enum="SharingSendMessageResult" expires_after="2027-08-01">
+  <owner>praneethsn@google.com</owner>
+  <owner>qinmin@chromium.org</owner>
+  <owner>nyquist@chromium.org</owner>
+  <summary>
+    Records the SharingSendMessageResult of sending an async terminal TaskUpdate
+    (COMPLETE, STOPPED, or FAILED) back to the server at the end of a Glic
+    experimental triggering session (Sharing route only; the browser_actuator
+    transport route uses SendUpstreamMessage() and is not covered here).
+    Recorded once per session that ends with an async terminal update when the
+    server send callback completes (including after message-handler teardown).
+    Synchronous terminal replies (such as refusals or StopActuationRequest's
+    synchronous STOPPED response) are returned directly in the Sharing response
+    message and are not recorded, nor are non-terminal TaskUpdates or
+    non-TaskUpdate responses (opt-in, screenshot, confirmation, direct action
+    results). Scope: {GlicProvider}.
+  </summary>
+  <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
+<histogram
+    name="Glic{GlicProvider}.ExperimentalTriggering.UpdatesHandlerDestroyed"
+    enum="GlicExperimentalTriggeringHandlerDestroyReason" expires_after="M162">
+  <owner>praneethsn@google.com</owner>
+  <owner>qinmin@chromium.org</owner>
+  <owner>nyquist@chromium.org</owner>
+  <summary>
+    Records why a Glic experimental triggering updates handler was destroyed,
+    emitted once per handler from its destructor. Because a handler is created
+    whenever a request arrives on a context without a live handler, one-shot
+    requests (such as completed opt-in or script-tool requests, or stateless
+    requests with no session) each emit Idle, so the total count exceeds the
+    actuation session count. Also covers session endings, synchronous
+    rejections, invoke/tab/instance/disconnect/registration failures,
+    coordinator shutdown, and an UnexpectedLiveDestruction invariant bucket if a
+    handler is destroyed without cleanup/shutdown approval or while live work or
+    an unfinished actuation session remains active. Scope: {GlicProvider}.
   </summary>
   <token key="GlicProvider" variants="GlicProvider"/>
 </histogram>
@@ -2688,7 +2783,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.Instance.Session.CreateTabCount"
-    units="count" expires_after="2026-12-27">
+    units="count" expires_after="2027-11-16">
   <owner>birnie@google.com</owner>
   <owner>perrier@google.com</owner>
   <summary>
@@ -2810,7 +2905,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.Instance.Session.TotalInactiveDuration"
-    units="ms" expires_after="2026-12-27">
+    units="ms" expires_after="2027-11-16">
   <owner>birnie@google.com</owner>
   <owner>perrier@google.com</owner>
   <summary>

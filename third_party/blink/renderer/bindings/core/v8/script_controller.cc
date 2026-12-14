@@ -38,6 +38,7 @@
 
 #include "base/compiler_specific.h"
 #include "base/functional/callback_helpers.h"
+#include "base/no_destructor.h"
 #include "third_party/blink/renderer/bindings/core/v8/script_evaluation_result.h"
 #include "third_party/blink/renderer/bindings/core/v8/v8_binding_for_core.h"
 #include "third_party/blink/renderer/bindings/core/v8/v8_gc_controller.h"
@@ -66,7 +67,6 @@
 #include "third_party/blink/renderer/platform/instrumentation/use_counter.h"
 #include "third_party/blink/renderer/platform/loader/fetch/memory_cache.h"
 #include "third_party/blink/renderer/platform/weborigin/security_origin.h"
-#include "third_party/blink/renderer/platform/wtf/std_lib_extras.h"
 #include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
 #include "third_party/blink/renderer/platform/wtf/text/string_utf8_adaptor.h"
 
@@ -78,31 +78,31 @@ bool IsTrivialScript(const String& script) {
     return false;
   }
 
-  DEFINE_STATIC_LOCAL(Vector<String>, trivial_scripts,
-                      ({"void(0)",
-                        "void0",
-                        "void(false)",
-                        "void(null)",
-                        "void(-1)",
-                        "false",
-                        "true",
-                        "",
-                        "''",
-                        "\"\"",
-                        "undefined",
-                        "0",
-                        "1",
-                        "'1'",
-                        "print()",
-                        "window.print()",
-                        "close()",
-                        "window.close()",
-                        "history.back()",
-                        "window.history.back()",
-                        "history.go(-1)",
-                        "window.history.go(-1)"}));
+  static base::NoDestructor<Vector<String>> trivial_scripts(
+      {"void(0)",
+       "void0",
+       "void(false)",
+       "void(null)",
+       "void(-1)",
+       "false",
+       "true",
+       "",
+       "''",
+       "\"\"",
+       "undefined",
+       "0",
+       "1",
+       "'1'",
+       "print()",
+       "window.print()",
+       "close()",
+       "window.close()",
+       "history.back()",
+       "window.history.back()",
+       "history.go(-1)",
+       "window.history.go(-1)"});
   String processed_script = script.StripWhiteSpace().Replace(";", "");
-  return trivial_scripts.Contains(processed_script);
+  return trivial_scripts->Contains(processed_script);
 }
 
 }  // namespace
@@ -230,6 +230,7 @@ void ScriptController::ExecuteJavaScriptURL(
 
   bool had_navigation_before =
       window_->GetFrame()->Loader().HasProvisionalNavigation();
+  Document* previous_document = window_->document();
 
   // https://html.spec.whatwg.org/multipage/browsing-the-web.html#javascript-protocol
   // Step 6. "Let baseURL be settings's API base URL." [spec text]
@@ -237,6 +238,13 @@ void ScriptController::ExecuteJavaScriptURL(
 
   String script_source = window_->CheckAndGetJavascriptUrl(
       world_for_csp, url, nullptr /* element */, csp_disposition);
+
+  // Executing a Trusted Types default policy in CheckAndGetJavascriptUrl() may
+  // have detached this frame or committed a new document (even if the initial
+  // empty DOMWindow was reused).
+  if (!window_->GetFrame() || window_->document() != previous_document) {
+    return;
+  }
 
   // Step 7. "Let script be the result of creating a classic script given
   // scriptSource, settings, baseURL, and the default classic script fetch
@@ -267,10 +275,12 @@ void ScriptController::ExecuteJavaScriptURL(
     }
   }
 
-  // If executing script caused this frame to be removed from the page, we
-  // don't want to try to replace its document!
-  if (!window_->GetFrame())
+  // If executing script caused this frame to be removed from the page or
+  // committed a new document (even if the initial empty DOMWindow was reused),
+  // we don't want to replace its document!
+  if (!window_->GetFrame() || window_->document() != previous_document) {
     return;
+  }
   // If a navigation begins during the javascript: url's execution, ignore
   // the return value of the script. Otherwise, replacing the document with a
   // string result would cancel the navigation.

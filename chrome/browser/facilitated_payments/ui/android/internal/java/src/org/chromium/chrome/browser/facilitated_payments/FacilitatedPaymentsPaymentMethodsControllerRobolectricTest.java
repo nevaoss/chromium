@@ -33,6 +33,7 @@ import static org.chromium.chrome.browser.facilitated_payments.FacilitatedPaymen
 import static org.chromium.chrome.browser.facilitated_payments.FacilitatedPaymentsPaymentMethodsProperties.EwalletProperties.ON_EWALLET_CLICK_ACTION;
 import static org.chromium.chrome.browser.facilitated_payments.FacilitatedPaymentsPaymentMethodsProperties.FopSelectorProperties.SCREEN_ITEMS;
 import static org.chromium.chrome.browser.facilitated_payments.FacilitatedPaymentsPaymentMethodsProperties.HeaderProperties.DESCRIPTION_ID;
+import static org.chromium.chrome.browser.facilitated_payments.FacilitatedPaymentsPaymentMethodsProperties.HeaderProperties.PRODUCT_ICON_DRAWABLE_ID;
 import static org.chromium.chrome.browser.facilitated_payments.FacilitatedPaymentsPaymentMethodsProperties.HeaderProperties.SECURITY_CHECK_DRAWABLE_ID;
 import static org.chromium.chrome.browser.facilitated_payments.FacilitatedPaymentsPaymentMethodsProperties.HeaderProperties.TITLE;
 import static org.chromium.chrome.browser.facilitated_payments.FacilitatedPaymentsPaymentMethodsProperties.ItemType.ADDITIONAL_INFO;
@@ -107,6 +108,7 @@ import org.chromium.chrome.browser.settings.SettingsNavigationFactory;
 import org.chromium.chrome.browser.signin.services.IdentityServicesProvider;
 import org.chromium.chrome.browser.ui.messages.snackbar.Snackbar;
 import org.chromium.chrome.browser.ui.messages.snackbar.SnackbarManager;
+import org.chromium.components.autofill.AutofillFeatures;
 import org.chromium.components.autofill.payments.AccountType;
 import org.chromium.components.autofill.payments.BankAccount;
 import org.chromium.components.autofill.payments.Ewallet;
@@ -138,6 +140,7 @@ import java.util.stream.StreamSupport;
  * FacilitatedPaymentsPaymentMethodsMediator}
  */
 @RunWith(BaseRobolectricTestRunner.class)
+@EnableFeatures(AutofillFeatures.AUTOFILL_ENABLE_GRADIENT_GOOGLE_LOGOS)
 public class FacilitatedPaymentsPaymentMethodsControllerRobolectricTest {
     private static final BankAccount BANK_ACCOUNT_1 =
             new BankAccount.Builder()
@@ -522,6 +525,30 @@ public class FacilitatedPaymentsPaymentMethodsControllerRobolectricTest {
     }
 
     @Test
+    @DisableFeatures({AutofillFeatures.AUTOFILL_ENABLE_GRADIENT_GOOGLE_LOGOS})
+    public void testShowSheetForPaymentLinkWithGPayLogo() {
+        mCoordinator.showSheetForPaymentLink(List.of(EWALLET_1), List.of());
+
+        ModelList itemList =
+                mFacilitatedPaymentsPaymentMethodsModel.get(SCREEN_VIEW_MODEL).get(SCREEN_ITEMS);
+        PropertyModel header = itemList.get(0).model;
+
+        assertThat(header.get(PRODUCT_ICON_DRAWABLE_ID), is(R.drawable.google_pay));
+    }
+
+    @Test
+    @EnableFeatures({AutofillFeatures.AUTOFILL_ENABLE_GRADIENT_GOOGLE_LOGOS})
+    public void testShowSheetForPaymentLinkWithGradientGPayLogo() {
+        mCoordinator.showSheetForPaymentLink(List.of(EWALLET_1), List.of());
+
+        ModelList itemList =
+                mFacilitatedPaymentsPaymentMethodsModel.get(SCREEN_VIEW_MODEL).get(SCREEN_ITEMS);
+        PropertyModel header = itemList.get(0).model;
+
+        assertThat(header.get(PRODUCT_ICON_DRAWABLE_ID), is(R.drawable.googlepay_with_gradient));
+    }
+
+    @Test
     public void testUiEventsAreForwardedToDelegate() {
         for (int uiEvent :
                 Arrays.asList(
@@ -606,142 +633,6 @@ public class FacilitatedPaymentsPaymentMethodsControllerRobolectricTest {
     }
 
     @Test
-    @DisableFeatures({ChromeFeatureList.AUTOFILL_ENABLE_SEPARATE_PIX_PREFERENCE_ITEM})
-    public void testSingleFidoUnenrolledEwalletShowFinancialAccountsManagementSettings() {
-        mCoordinator.showSheetForPaymentLink(List.of(EWALLET_3), List.of());
-
-        HistogramWatcher histogramWatcher =
-                HistogramWatcher.newBuilder()
-                        .expectIntRecord(
-                                FacilitatedPaymentsPaymentMethodsMediator
-                                                .EWALLET_FOP_SELECTOR_USER_ACTION_HISTOGRAM
-                                        + "SingleUnboundEwallet",
-                                FopSelectorAction.TURN_OFF_PAYMENT_PROMPT_LINK_CLICKED)
-                        .build();
-
-        // The additional info is the third to last item of the screen items list right now.
-        int lastItemPos =
-                mFacilitatedPaymentsPaymentMethodsModel
-                                .get(SCREEN_VIEW_MODEL)
-                                .get(SCREEN_ITEMS)
-                                .size()
-                        - 3;
-        mFacilitatedPaymentsPaymentMethodsModel
-                .get(SCREEN_VIEW_MODEL)
-                .get(SCREEN_ITEMS)
-                .get(lastItemPos)
-                .model
-                .get(SHOW_PAYMENT_METHOD_SETTINGS_CALLBACK)
-                .run();
-
-        histogramWatcher.assertExpected();
-        verify(mSettingsNavigation)
-                .startSettings(mContext, SettingsNavigation.SettingsFragment.FINANCIAL_ACCOUNTS);
-    }
-
-    @Test
-    @DisableFeatures({ChromeFeatureList.AUTOFILL_ENABLE_SEPARATE_PIX_PREFERENCE_ITEM})
-    public void testSingleFidoEnrolledEwalletShowFinancialAccountsManagementSettings() {
-        mCoordinator.showSheetForPaymentLink(List.of(EWALLET_2), List.of());
-
-        HistogramWatcher histogramWatcher =
-                HistogramWatcher.newBuilder()
-                        .expectIntRecord(
-                                FacilitatedPaymentsPaymentMethodsMediator
-                                                .EWALLET_FOP_SELECTOR_USER_ACTION_HISTOGRAM
-                                        + "SingleBoundEwallet",
-                                FopSelectorAction.TURN_OFF_PAYMENT_PROMPT_LINK_CLICKED)
-                        .build();
-
-        // The additional info is the third to last item of the screen items list right now.
-        int lastItemPos =
-                mFacilitatedPaymentsPaymentMethodsModel
-                                .get(SCREEN_VIEW_MODEL)
-                                .get(SCREEN_ITEMS)
-                                .size()
-                        - 3;
-        mFacilitatedPaymentsPaymentMethodsModel
-                .get(SCREEN_VIEW_MODEL)
-                .get(SCREEN_ITEMS)
-                .get(lastItemPos)
-                .model
-                .get(SHOW_PAYMENT_METHOD_SETTINGS_CALLBACK)
-                .run();
-
-        histogramWatcher.assertExpected();
-        verify(mSettingsNavigation)
-                .startSettings(mContext, SettingsNavigation.SettingsFragment.FINANCIAL_ACCOUNTS);
-    }
-
-    @Test
-    @DisableFeatures({ChromeFeatureList.AUTOFILL_ENABLE_SEPARATE_PIX_PREFERENCE_ITEM})
-    public void testMultipleEwalletsShowFinancialAccountsManagementSettings() {
-        mCoordinator.showSheetForPaymentLink(List.of(EWALLET_3, EWALLET_4), List.of());
-
-        HistogramWatcher histogramWatcher =
-                HistogramWatcher.newBuilder()
-                        .expectIntRecord(
-                                FacilitatedPaymentsPaymentMethodsMediator
-                                                .EWALLET_FOP_SELECTOR_USER_ACTION_HISTOGRAM
-                                        + "MultipleEwallets",
-                                FopSelectorAction.TURN_OFF_PAYMENT_PROMPT_LINK_CLICKED)
-                        .build();
-
-        // The additional info is the second to last item of the screen items list right now.
-        int lastItemPos =
-                mFacilitatedPaymentsPaymentMethodsModel
-                                .get(SCREEN_VIEW_MODEL)
-                                .get(SCREEN_ITEMS)
-                                .size()
-                        - 2;
-        mFacilitatedPaymentsPaymentMethodsModel
-                .get(SCREEN_VIEW_MODEL)
-                .get(SCREEN_ITEMS)
-                .get(lastItemPos)
-                .model
-                .get(SHOW_PAYMENT_METHOD_SETTINGS_CALLBACK)
-                .run();
-
-        histogramWatcher.assertExpected();
-        verify(mSettingsNavigation)
-                .startSettings(mContext, SettingsNavigation.SettingsFragment.FINANCIAL_ACCOUNTS);
-    }
-
-    @Test
-    @EnableFeatures({ChromeFeatureList.AUTOFILL_ENABLE_SEPARATE_PIX_PREFERENCE_ITEM})
-    public void separatePixPreferenceItem_testPixStillShowsFinancialAccountsManagementSettings() {
-        mCoordinator.showSheetForPix(List.of(BANK_ACCOUNT_1, BANK_ACCOUNT_2));
-
-        HistogramWatcher histogramWatcher =
-                HistogramWatcher.newBuilder()
-                        .expectIntRecord(
-                                FacilitatedPaymentsPaymentMethodsMediator
-                                        .PIX_FOP_SELECTOR_USER_ACTION_HISTOGRAM,
-                                FopSelectorAction.TURN_OFF_PAYMENT_PROMPT_LINK_CLICKED)
-                        .build();
-
-        // The additional info is the second to last item of the screen items list right now.
-        int lastItemPos =
-                mFacilitatedPaymentsPaymentMethodsModel
-                                .get(SCREEN_VIEW_MODEL)
-                                .get(SCREEN_ITEMS)
-                                .size()
-                        - 2;
-        mFacilitatedPaymentsPaymentMethodsModel
-                .get(SCREEN_VIEW_MODEL)
-                .get(SCREEN_ITEMS)
-                .get(lastItemPos)
-                .model
-                .get(SHOW_PAYMENT_METHOD_SETTINGS_CALLBACK)
-                .run();
-
-        histogramWatcher.assertExpected();
-        verify(mSettingsNavigation)
-                .startSettings(mContext, SettingsNavigation.SettingsFragment.FINANCIAL_ACCOUNTS);
-    }
-
-    @Test
-    @EnableFeatures({ChromeFeatureList.AUTOFILL_ENABLE_SEPARATE_PIX_PREFERENCE_ITEM})
     public void testEwalletAndA2AShowsFinancialAccountsManagementSettings() {
         mCoordinator.showSheetForPaymentLink(List.of(EWALLET_1), List.of(PAYMENT_APP_1));
 
@@ -774,7 +665,6 @@ public class FacilitatedPaymentsPaymentMethodsControllerRobolectricTest {
     }
 
     @Test
-    @EnableFeatures({ChromeFeatureList.AUTOFILL_ENABLE_SEPARATE_PIX_PREFERENCE_ITEM})
     public void testA2AOnlyShowsFinancialAccountsManagementSettings() {
         mCoordinator.showSheetForPaymentLink(List.of(), List.of(PAYMENT_APP_1));
 
@@ -807,7 +697,6 @@ public class FacilitatedPaymentsPaymentMethodsControllerRobolectricTest {
     }
 
     @Test
-    @EnableFeatures({ChromeFeatureList.AUTOFILL_ENABLE_SEPARATE_PIX_PREFERENCE_ITEM})
     public void testEwalletOnlyShowsFinancialAccountsManagementSettings() {
         mCoordinator.showSheetForPaymentLink(List.of(EWALLET_1), List.of());
 
@@ -840,9 +729,7 @@ public class FacilitatedPaymentsPaymentMethodsControllerRobolectricTest {
     }
 
     @Test
-    @EnableFeatures({ChromeFeatureList.AUTOFILL_ENABLE_SEPARATE_PIX_PREFERENCE_ITEM})
-    public void
-            separatePixPreferenceItem_testSingleFidoUnenrolledEwalletShowNonCardPaymentMethodsSettings() {
+    public void testSingleFidoUnenrolledEwalletShowNonCardPaymentMethodsSettings() {
         mCoordinator.showSheetForPaymentLink(List.of(EWALLET_3), List.of());
 
         HistogramWatcher histogramWatcher =
@@ -876,9 +763,7 @@ public class FacilitatedPaymentsPaymentMethodsControllerRobolectricTest {
     }
 
     @Test
-    @EnableFeatures({ChromeFeatureList.AUTOFILL_ENABLE_SEPARATE_PIX_PREFERENCE_ITEM})
-    public void
-            separatePixPreferenceItem_testSingleFidoEnrolledEwalletShowNonCardPaymentMethodsSettings() {
+    public void testSingleFidoEnrolledEwalletShowNonCardPaymentMethodsSettings() {
         mCoordinator.showSheetForPaymentLink(List.of(EWALLET_2), List.of());
 
         HistogramWatcher histogramWatcher =
@@ -912,8 +797,7 @@ public class FacilitatedPaymentsPaymentMethodsControllerRobolectricTest {
     }
 
     @Test
-    @EnableFeatures({ChromeFeatureList.AUTOFILL_ENABLE_SEPARATE_PIX_PREFERENCE_ITEM})
-    public void separatePixPreferenceItem_testMultipleEwalletsShowNonCardPaymentMethodsSettings() {
+    public void testMultipleEwalletsShowNonCardPaymentMethodsSettings() {
         mCoordinator.showSheetForPaymentLink(List.of(EWALLET_3, EWALLET_4), List.of());
 
         HistogramWatcher histogramWatcher =

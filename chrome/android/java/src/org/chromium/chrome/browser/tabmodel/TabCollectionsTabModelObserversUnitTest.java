@@ -120,20 +120,16 @@ public class TabCollectionsTabModelObserversUnitTest {
 
         TabCollectionTabModelImplJni.setInstanceForTesting(mTabCollectionTabModelImplJni);
         when(mTabCollectionTabModelImplJni.init(eq(mProfile)))
-                .thenReturn(TAB_COLLECTION_TAB_MODEL_IMPL_PTR);
+                .thenAnswer(
+                        inv -> JniUniquePtr.createForTesting(TAB_COLLECTION_TAB_MODEL_IMPL_PTR));
 
         mTabs = new ArrayList<>();
 
-        when(mTabCollectionTabModelImplJni.getAllTabs(eq(TAB_COLLECTION_TAB_MODEL_IMPL_PTR)))
+        when(mTabCollectionTabModelImplJni.getAllTabs(any()))
                 .thenAnswer(invocation -> new ArrayList<>(mTabs));
 
         when(mTabCollectionTabModelImplJni.addTabRecursive(
-                        eq(TAB_COLLECTION_TAB_MODEL_IMPL_PTR),
-                        any(Tab.class),
-                        anyInt(),
-                        any(),
-                        anyBoolean(),
-                        anyBoolean()))
+                        any(), any(Tab.class), anyInt(), any(), anyBoolean(), anyBoolean()))
                 .thenAnswer(
                         invocation -> {
                             Tab tab = invocation.getArgument(1);
@@ -149,14 +145,10 @@ public class TabCollectionsTabModelObserversUnitTest {
                             return null;
                         })
                 .when(mTabCollectionTabModelImplJni)
-                .removeTabRecursive(eq(TAB_COLLECTION_TAB_MODEL_IMPL_PTR), any(Tab.class));
+                .removeTab(any(), any(Tab.class));
 
         when(mTabCollectionTabModelImplJni.moveTabRecursive(
-                        eq(TAB_COLLECTION_TAB_MODEL_IMPL_PTR),
-                        anyInt(),
-                        anyInt(),
-                        any(),
-                        anyBoolean()))
+                        any(), anyInt(), anyInt(), any(), anyBoolean()))
                 .thenAnswer(
                         invocation -> {
                             int oldIndex = invocation.getArgument(1);
@@ -170,8 +162,7 @@ public class TabCollectionsTabModelObserversUnitTest {
                             return newIndex;
                         });
 
-        when(mTabCollectionTabModelImplJni.getTabsInGroup(
-                        eq(TAB_COLLECTION_TAB_MODEL_IMPL_PTR), any()))
+        when(mTabCollectionTabModelImplJni.getTabsInGroup(any(), any()))
                 .thenAnswer(
                         invocation -> {
                             Token groupId = invocation.getArgument(1);
@@ -185,8 +176,7 @@ public class TabCollectionsTabModelObserversUnitTest {
                             return result;
                         });
 
-        when(mTabCollectionTabModelImplJni.getTabCountForGroup(
-                        eq(TAB_COLLECTION_TAB_MODEL_IMPL_PTR), any()))
+        when(mTabCollectionTabModelImplJni.getTabCountForGroup(any(), any()))
                 .thenAnswer(
                         invocation -> {
                             Token groupId = invocation.getArgument(1);
@@ -200,8 +190,7 @@ public class TabCollectionsTabModelObserversUnitTest {
                             return count;
                         });
 
-        when(mTabCollectionTabModelImplJni.moveTabGroupTo(
-                        eq(TAB_COLLECTION_TAB_MODEL_IMPL_PTR), any(), anyInt()))
+        when(mTabCollectionTabModelImplJni.moveTabGroupTo(any(), any(), anyInt()))
                 .thenAnswer(
                         invocation -> {
                             Token groupId = invocation.getArgument(1);
@@ -217,8 +206,7 @@ public class TabCollectionsTabModelObserversUnitTest {
                             return newIndex;
                         });
 
-        when(mTabCollectionTabModelImplJni.getAllTabGroupIds(
-                        eq(TAB_COLLECTION_TAB_MODEL_IMPL_PTR)))
+        when(mTabCollectionTabModelImplJni.getAllTabGroupIds(any()))
                 .thenAnswer(
                         invocation -> {
                             Set<Token> groupIds = new HashSet<>();
@@ -230,8 +218,7 @@ public class TabCollectionsTabModelObserversUnitTest {
                             return new ArrayList<>(groupIds);
                         });
 
-        when(mTabCollectionTabModelImplJni.tabGroupExists(
-                        eq(TAB_COLLECTION_TAB_MODEL_IMPL_PTR), any()))
+        when(mTabCollectionTabModelImplJni.tabGroupExists(any(), any()))
                 .thenAnswer(
                         invocation -> {
                             Token groupId = invocation.getArgument(1);
@@ -278,7 +265,6 @@ public class TabCollectionsTabModelObserversUnitTest {
         UkmRecorderJni.setInstanceForTesting(null);
         TabGroupSyncFeaturesJni.setInstanceForTesting(null);
         mTabModel.destroy();
-        verify(mTabCollectionTabModelImplJni).destroy(eq(TAB_COLLECTION_TAB_MODEL_IMPL_PTR));
     }
 
     // willAddTab
@@ -477,107 +463,9 @@ public class TabCollectionsTabModelObserversUnitTest {
         verify(mTabModelObserver).tabRemoved(eq(tab));
     }
 
-    // willCloseTab
-
-    @Test
-    @DisableFeatures(ChromeFeatureList.TAB_CLOSURE_METHOD_REFACTOR)
-    public void testWillCloseTab_singleTab() {
-        MockTab tab = createMockTab(101, mProfile);
-        mTabModel.addTab(tab, 0, TabLaunchType.FROM_CHROME_UI, TabCreationState.LIVE_IN_FOREGROUND);
-
-        reset(mTabModelObserver);
-        mTabModel.closeTabs(TabClosureParams.closeTab(tab).allowUndo(false).build());
-        verify(mTabModelObserver).willCloseTab(eq(tab), eq(true));
-    }
-
-    @Test
-    @DisableFeatures(ChromeFeatureList.TAB_CLOSURE_METHOD_REFACTOR)
-    public void testWillCloseTab_multipleTabs() {
-        MockTab tab1 = createMockTab(101, mProfile);
-        MockTab tab2 = createMockTab(102, mProfile);
-        mTabModel.addTab(tab1, 0, TabLaunchType.FROM_CHROME_UI, TabCreationState.LIVE_IN_FOREGROUND);
-        mTabModel.addTab(tab2, 1, TabLaunchType.FROM_CHROME_UI, TabCreationState.LIVE_IN_FOREGROUND);
-
-        reset(mTabModelObserver);
-        mTabModel.closeTabs(
-                TabClosureParams.closeTabs(List.of(tab1, tab2)).allowUndo(false).build());
-        verify(mTabModelObserver).willCloseTab(eq(tab1), eq(false));
-        verify(mTabModelObserver).willCloseTab(eq(tab2), eq(false));
-    }
-
-    // willCloseMultipleTabs
-
-    @Test
-    @DisableFeatures(ChromeFeatureList.TAB_CLOSURE_METHOD_REFACTOR)
-    public void testWillCloseMultipleTabs_allowUndo() {
-        MockTab tab1 = createMockTab(101, mProfile);
-        MockTab tab2 = createMockTab(102, mProfile);
-        mTabModel.addTab(tab1, 0, TabLaunchType.FROM_CHROME_UI, TabCreationState.LIVE_IN_FOREGROUND);
-        mTabModel.addTab(tab2, 1, TabLaunchType.FROM_CHROME_UI, TabCreationState.LIVE_IN_FOREGROUND);
-
-        reset(mTabModelObserver);
-        mTabModel.closeTabs(
-                TabClosureParams.closeTabs(List.of(tab1, tab2)).allowUndo(true).build());
-        verify(mTabModelObserver).willCloseMultipleTabs(eq(true), eq(List.of(tab1, tab2)));
-    }
-
-    @Test
-    @DisableFeatures(ChromeFeatureList.TAB_CLOSURE_METHOD_REFACTOR)
-    public void testWillCloseMultipleTabs_noUndo() {
-        MockTab tab1 = createMockTab(101, mProfile);
-        MockTab tab2 = createMockTab(102, mProfile);
-        mTabModel.addTab(tab1, 0, TabLaunchType.FROM_CHROME_UI, TabCreationState.LIVE_IN_FOREGROUND);
-        mTabModel.addTab(tab2, 1, TabLaunchType.FROM_CHROME_UI, TabCreationState.LIVE_IN_FOREGROUND);
-
-        reset(mTabModelObserver);
-        mTabModel.closeTabs(
-                TabClosureParams.closeTabs(List.of(tab1, tab2)).allowUndo(false).build());
-        verify(mTabModelObserver).willCloseMultipleTabs(eq(false), eq(List.of(tab1, tab2)));
-    }
-
-    // willCloseAllTabs
-
-    @Test
-    @DisableFeatures(ChromeFeatureList.TAB_CLOSURE_METHOD_REFACTOR)
-    public void testWillCloseAllTabs() {
-        MockTab tab = createMockTab(101, mProfile);
-        mTabModel.addTab(tab, 0, TabLaunchType.FROM_CHROME_UI, TabCreationState.LIVE_IN_FOREGROUND);
-
-        reset(mTabModelObserver);
-        mTabModel.closeTabs(TabClosureParams.closeAllTabs().allowUndo(false).build());
-        verify(mTabModelObserver).willCloseAllTabs(eq(false));
-    }
-
-    // allTabsAreClosing
-
-    @Test
-    @DisableFeatures(ChromeFeatureList.TAB_CLOSURE_METHOD_REFACTOR)
-    public void testAllTabsAreClosing_closeAllTabs() {
-        @TabId int tabId = 789;
-        MockTab tab = createMockTab(tabId, mProfile);
-
-        mTabModel.addTab(tab, 0, TabLaunchType.FROM_CHROME_UI, TabCreationState.LIVE_IN_FOREGROUND);
-        mTabModel.closeTabs(TabClosureParams.closeAllTabs().allowUndo(false).build());
-
-        verify(mTabModelObserver).allTabsAreClosing();
-    }
-
-    @Test
-    @DisableFeatures(ChromeFeatureList.TAB_CLOSURE_METHOD_REFACTOR)
-    public void testAllTabsAreClosing_closeOneTab() {
-        @TabId int tabId = 789;
-        MockTab tab = createMockTab(tabId, mProfile);
-        mTabModel.addTab(tab, 0, TabLaunchType.FROM_CHROME_UI, TabCreationState.LIVE_IN_FOREGROUND);
-        assertEquals(1, mTabModel.getCount());
-
-        mTabModel.closeTabs(TabClosureParams.closeTab(tab).allowUndo(false).build());
-        verify(mTabModelObserver).allTabsAreClosing();
-    }
-
     // willCloseTabs
 
     @Test
-    @EnableFeatures(ChromeFeatureList.TAB_CLOSURE_METHOD_REFACTOR)
     public void testWillCloseTabs_closeAllTabs() {
         @TabId int tabId = 789;
         MockTab tab = createMockTab(tabId, mProfile);
@@ -589,8 +477,7 @@ public class TabCollectionsTabModelObserversUnitTest {
     }
 
     @Test
-    @EnableFeatures(ChromeFeatureList.TAB_CLOSURE_METHOD_REFACTOR)
-    public void testWillCloseTabs_allTabsAreClosing() {
+    public void testWillCloseTabs_lastTabClosesAll() {
         @TabId int tabId = 789;
         MockTab tab = createMockTab(tabId, mProfile);
         mTabModel.addTab(tab, 0, TabLaunchType.FROM_CHROME_UI, TabCreationState.LIVE_IN_FOREGROUND);
@@ -598,12 +485,11 @@ public class TabCollectionsTabModelObserversUnitTest {
 
         mTabModel.closeTabs(TabClosureParams.closeTab(tab).allowUndo(false).build());
 
-        // When closing the last tab, isAllTabs should be true, mirroring `allTabsAreClosing()`.
+        // When closing the last tab, isAllTabs should be true.
         verify(mTabModelObserver).willCloseTabs(eq(List.of(tab)), eq(true), eq(false));
     }
 
     @Test
-    @EnableFeatures(ChromeFeatureList.TAB_CLOSURE_METHOD_REFACTOR)
     public void testWillCloseTabs_closeOneTab() {
         @TabId int tabId1 = 789;
         MockTab tab1 = createMockTab(tabId1, mProfile);
@@ -619,7 +505,6 @@ public class TabCollectionsTabModelObserversUnitTest {
     }
 
     @Test
-    @EnableFeatures(ChromeFeatureList.TAB_CLOSURE_METHOD_REFACTOR)
     public void testWillCloseTabs_closeMultipleTabs() {
         @TabId int tabId1 = 789;
         MockTab tab1 = createMockTab(tabId1, mProfile);
@@ -725,7 +610,6 @@ public class TabCollectionsTabModelObserversUnitTest {
     // tabClosureUndone
 
     @Test
-    @DisableFeatures(ChromeFeatureList.TAB_CLOSURE_METHOD_REFACTOR)
     public void testTabClosureUndone() {
         MockTab tab = createMockTab(101, mProfile);
         mTabModel.addTab(tab, 0, TabLaunchType.FROM_CHROME_UI, TabCreationState.LIVE_IN_FOREGROUND);
@@ -1062,8 +946,7 @@ public class TabCollectionsTabModelObserversUnitTest {
     @Test
     public void testOnTabGroupVisualsChanged_title() {
         Token groupId = new Token(1L, 2L);
-        when(mTabCollectionTabModelImplJni.getTabGroupTitle(
-                        eq(TAB_COLLECTION_TAB_MODEL_IMPL_PTR), eq(groupId)))
+        when(mTabCollectionTabModelImplJni.getTabGroupTitle(any(), eq(groupId)))
                 .thenReturn("Old Title");
 
         mTabModel.setTabGroupTitle(groupId, "New Title");
@@ -1073,8 +956,7 @@ public class TabCollectionsTabModelObserversUnitTest {
     @Test
     public void testOnTabGroupVisualsChanged_color() {
         Token groupId = new Token(1L, 2L);
-        when(mTabCollectionTabModelImplJni.getTabGroupColor(
-                        eq(TAB_COLLECTION_TAB_MODEL_IMPL_PTR), eq(groupId)))
+        when(mTabCollectionTabModelImplJni.getTabGroupColor(any(), eq(groupId)))
                 .thenReturn(TabGroupColorId.GREY);
 
         mTabModel.setTabGroupColor(groupId, TabGroupColorId.BLUE);
@@ -1084,8 +966,7 @@ public class TabCollectionsTabModelObserversUnitTest {
     @Test
     public void testOnTabGroupVisualsChanged_collapsed() {
         Token groupId = new Token(1L, 2L);
-        when(mTabCollectionTabModelImplJni.getTabGroupCollapsed(
-                        eq(TAB_COLLECTION_TAB_MODEL_IMPL_PTR), eq(groupId)))
+        when(mTabCollectionTabModelImplJni.getTabGroupCollapsed(any(), eq(groupId)))
                 .thenReturn(false);
 
         mTabModel.setTabGroupCollapsed(groupId, true);
@@ -1095,8 +976,7 @@ public class TabCollectionsTabModelObserversUnitTest {
     @Test
     public void testOnTabGroupVisualsChanged_visualData() {
         Token groupId = new Token(1L, 2L);
-        when(mTabCollectionTabModelImplJni.getTabGroupTitle(
-                        eq(TAB_COLLECTION_TAB_MODEL_IMPL_PTR), eq(groupId)))
+        when(mTabCollectionTabModelImplJni.getTabGroupTitle(any(), eq(groupId)))
                 .thenReturn("Old Title");
 
         mTabModel.setTabGroupVisualData(

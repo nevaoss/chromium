@@ -29,6 +29,8 @@
 #include <algorithm>
 #include <ranges>
 
+#include "base/check.h"
+#include "base/no_destructor.h"
 #include "third_party/blink/public/common/dom/dom_node_id.h"
 #include "third_party/blink/public/mojom/input/focus_type.mojom-blink.h"
 #include "third_party/blink/renderer/bindings/core/v8/v8_get_root_node_options.h"
@@ -166,6 +168,7 @@
 #include "third_party/blink/renderer/platform/wtf/text/character_visitor.h"
 #include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
 #include "third_party/blink/renderer/platform/wtf/vector.h"
+#include "third_party/blink/renderer/platform/wtf/wtf.h"
 
 #if DUMP_NODE_STATISTICS
 #include "third_party/blink/renderer/core/dom/named_node_map.h"
@@ -204,9 +207,10 @@ static_assert(sizeof(Node) <= sizeof(NotSmallerThanNode),
 #if DUMP_NODE_STATISTICS
 using WeakNodeSet = GCedHeapHashSet<WeakMember<Node>>;
 static WeakNodeSet& LiveNodeSet() {
-  DEFINE_STATIC_LOCAL(Persistent<WeakNodeSet>, set,
-                      (MakeGarbageCollected<WeakNodeSet>()));
-  return *set;
+  DCHECK(IsMainThread());
+  static base::NoDestructor<Persistent<WeakNodeSet>> set(
+      MakeGarbageCollected<WeakNodeSet>());
+  return **set;
 }
 
 void Node::DumpStatistics() {
@@ -3946,12 +3950,14 @@ void Node::FlatTreeParentChanged() {
   }
   const ComputedStyle* style =
       IsElementNode() ? To<Element>(this)->GetComputedStyle() : nullptr;
+  const bool had_style_or_layout = IsDirtyForStyleRecalc() ||
+                                   ChildNeedsStyleRecalc() || style ||
+                                   GetLayoutObject();
   if (ShouldSkipMarkingStyleDirty()) {
     // If we should not mark the node dirty in the new flat tree position,
     // detach to make sure all computes styles, layout objects, and dirty
     // flags are cleared.
-    if (IsDirtyForStyleRecalc() || ChildNeedsStyleRecalc() || style ||
-        GetLayoutObject()) {
+    if (had_style_or_layout) {
       StyleEngine& engine = GetDocument().GetStyleEngine();
       StyleEngine::DetachLayoutTreeScope detach_scope(engine);
       DetachLayoutTree();
@@ -3984,6 +3990,10 @@ void Node::FlatTreeParentChanged() {
     // We also need to force a layout tree re-attach since the layout tree
     // parent box may have changed.
     SetForceReattachLayoutTree();
+    if (had_style_or_layout) {
+      GetDocument().GetStyleEngine().AddFlatTreeMovedNode(*this);
+      GetDocument().ScheduleLayoutTreeUpdateIfNeeded();
+    }
   }
   if (auto* element = DynamicTo<Element>(this)) {
     bool is_in_canvas_subtree = false;

@@ -14,6 +14,7 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.StringRes;
 
 import org.chromium.base.Callback;
+import org.chromium.base.TimeUtils;
 import org.chromium.base.supplier.NonNullObservableSupplier;
 import org.chromium.base.supplier.ObservableSuppliers;
 import org.chromium.build.annotations.NullMarked;
@@ -24,9 +25,11 @@ import org.chromium.components.browser_ui.bottomsheet.BottomSheetController.Shee
 import org.chromium.components.browser_ui.bottomsheet.BottomSheetController.StateChangeReason;
 import org.chromium.components.browser_ui.bottomsheet.BottomSheetObserver;
 import org.chromium.components.browser_ui.bottomsheet.BottomSheetType;
+import org.chromium.components.browser_ui.bottomsheet.UserCriticalFeature;
 import org.chromium.ui.modelutil.PropertyKey;
 import org.chromium.ui.modelutil.PropertyModel;
 import org.chromium.ui.modelutil.PropertyModel.ReadableBooleanPropertyKey;
+import org.chromium.ui.modelutil.PropertyModel.ReadableIntPropertyKey;
 import org.chromium.ui.modelutil.PropertyModel.ReadableObjectPropertyKey;
 import org.chromium.ui.modelutil.PropertyModelChangeProcessor;
 
@@ -47,6 +50,8 @@ final class AdaptiveUiSheetCoordinator
         implements AdaptiveUiControllerImpl.Presenter, BottomSheetContent {
     private final PropertyModel mModel;
     private final @AdaptiveUiScope int mScope;
+    private final boolean mIsUserInitiated;
+    private final @UserCriticalFeature int mUserCriticalFeature;
     private final BottomSheetController mBottomSheetController;
     private final Runnable mOnShown;
     private final Callback<Integer> mOnDismissed;
@@ -58,7 +63,17 @@ final class AdaptiveUiSheetCoordinator
             new BottomSheetObserver() {
                 @Override
                 public void onSheetContentChanged(@Nullable BottomSheetContent newContent) {
-                    if (newContent != AdaptiveUiSheetCoordinator.this) return;
+                    if (newContent != AdaptiveUiSheetCoordinator.this) {
+                        mTapProtectionStartTimestampMs = -1;
+                        return;
+                    }
+                    // The controller swaps content only while hidden, so the clock normally
+                    // starts on the settled state below. If this content ever becomes current in
+                    // an already-open sheet, start now so the buttons can't stay blocked.
+                    mTapProtectionStartTimestampMs =
+                            isSettledOpenState(mBottomSheetController.getSheetState())
+                                    ? TimeUtils.elapsedRealtimeMillis()
+                                    : -1;
                     // Shown again after a HIDDEN that was not a dismissal (suppressed, or pushed
                     // back by higher-priority content): a hide requested before that did not
                     // happen, so accept input again.
@@ -81,13 +96,18 @@ final class AdaptiveUiSheetCoordinator
                 @Override
                 public void onSheetStateChanged(
                         @SheetState int newState, @StateChangeReason int reason) {
+                    if (mBottomSheetController.getCurrentSheetContent()
+                            != AdaptiveUiSheetCoordinator.this) {
+                        return;
+                    }
                     // With BottomSheetDeferContentSwapOnHidden on, the hidden content is still
                     // current while observers are notified, before the BottomSheetController
                     // decides whether to destroy it.
-                    if (newState == SheetState.HIDDEN
-                            && mBottomSheetController.getCurrentSheetContent()
-                                    == AdaptiveUiSheetCoordinator.this) {
+                    if (newState == SheetState.HIDDEN) {
                         onSheetHidden(reason);
+                    } else if (isSettledOpenState(newState) && mTapProtectionStartTimestampMs < 0) {
+                        // Buttons sit at the bottom and are only fully visible once settled.
+                        mTapProtectionStartTimestampMs = TimeUtils.elapsedRealtimeMillis();
                     }
                 }
             };
@@ -95,6 +115,7 @@ final class AdaptiveUiSheetCoordinator
     private boolean mShown;
     private @Nullable @DismissReason Integer mRequestedDismissReason;
     private @StateChangeReason int mLastHiddenReason = StateChangeReason.NONE;
+    private long mTapProtectionStartTimestampMs = -1;
 
     /**
      * @param context The {@link Context} used to inflate the sheet layout.
@@ -102,6 +123,9 @@ final class AdaptiveUiSheetCoordinator
      * @param scope The {@link AdaptiveUiScope} governing whether the sheet survives tab switches
      *     and navigation ({@link AdaptiveUiScope#WINDOW}) or is cleared automatically ({@link
      *     AdaptiveUiScope#TRANSIENT}).
+     * @param isUserInitiated Whether the sheet is triggered by an explicit user action.
+     * @param userCriticalFeature The approved {@link UserCriticalFeature} for sheet precedence, or
+     *     {@link UserCriticalFeature#NONE}.
      * @param bottomSheetController The window's {@link BottomSheetController} that shows the sheet.
      * @param onShown Runs once, when the {@link BottomSheetController} takes this content (the
      *     sheet starts opening). Not run again if the sheet is suppressed or re-queued and later
@@ -115,11 +139,15 @@ final class AdaptiveUiSheetCoordinator
             Context context,
             PropertyModel model,
             @AdaptiveUiScope int scope,
+            boolean isUserInitiated,
+            @UserCriticalFeature int userCriticalFeature,
             BottomSheetController bottomSheetController,
             Runnable onShown,
             Callback<Integer> onDismissed) {
         mModel = model;
         mScope = scope;
+        mIsUserInitiated = isUserInitiated;
+        mUserCriticalFeature = userCriticalFeature;
         mBottomSheetController = bottomSheetController;
         mOnShown = onShown;
         mOnDismissed = onDismissed;
@@ -166,12 +194,17 @@ final class AdaptiveUiSheetCoordinator
         }
     }
 
-    /** Hands the sheet to the {@link BottomSheetController}, which may queue it. */
+    /**
+     * Hands the sheet to the {@link BottomSheetController}, which may queue it.
+     *
+     * @return {@code true} if the sheet is showing or taking over now; {@code false} if it was
+     *     queued, suppressed, or dropped.
+     */
     @Override
-    public void show() {
-        if (mDestroyed) return;
+    public boolean show() {
+        if (mDestroyed) return false;
         mBottomSheetController.addObserver(mSheetObserver);
-        mBottomSheetController.requestShowContent(this, /* animate= */ true);
+        return mBottomSheetController.requestShowContent(this, /* animate= */ true);
     }
 
     /**
@@ -207,6 +240,7 @@ final class AdaptiveUiSheetCoordinator
      */
     void onSheetHidden(@StateChangeReason int stateChangeReason) {
         if (mDestroyed) return;
+        mTapProtectionStartTimestampMs = -1;
         mLastHiddenReason = stateChangeReason;
     }
 
@@ -263,6 +297,8 @@ final class AdaptiveUiSheetCoordinator
         return new BottomSheetType.Builder()
                 .setModal(/* isModal= */ true)
                 .setPersistent(mScope == AdaptiveUiScope.WINDOW)
+                .setUserInitiated(mIsUserInitiated)
+                .setUserCritical(mUserCriticalFeature)
                 .build();
     }
 
@@ -295,28 +331,48 @@ final class AdaptiveUiSheetCoordinator
 
     @Override
     public @StringRes int getSheetHalfHeightAccessibilityStringId() {
-        return R.string.bottom_sheet_accessibility_description;
+        return getAccessibilityStringId(AdaptiveUiProperties.SHEET_OPENED_ACCESSIBILITY_STRING_ID);
     }
 
     @Override
     public @StringRes int getSheetFullHeightAccessibilityStringId() {
-        return R.string.bottom_sheet_accessibility_description;
+        return getAccessibilityStringId(AdaptiveUiProperties.SHEET_OPENED_ACCESSIBILITY_STRING_ID);
     }
 
     @Override
     public @StringRes int getSheetClosedAccessibilityStringId() {
-        return R.string.bottom_sheet_accessibility_description;
+        return getAccessibilityStringId(AdaptiveUiProperties.SHEET_CLOSED_ACCESSIBILITY_STRING_ID);
+    }
+
+    /** Returns the string ID set for {@code key}, or the generic description if it's unset. */
+    private @StringRes int getAccessibilityStringId(ReadableIntPropertyKey key) {
+        int id = mModel.get(key);
+        return id != 0 ? id : R.string.bottom_sheet_accessibility_description;
     }
 
     private void onActionButtonClicked(
             ReadableObjectPropertyKey<@Nullable Runnable> callbackKey,
             ReadableBooleanPropertyKey keepsOpenKey,
             @DismissReason int reason) {
-        if (isDismissing()) return;
+        if (isDismissing() || isWithinButtonTapProtectionPeriod()) return;
         Runnable callback = mModel.get(callbackKey);
         if (callback != null) callback.run();
         if (mModel.get(keepsOpenKey)) return;
         requestDismiss(reason);
+    }
+
+    private boolean isWithinButtonTapProtectionPeriod() {
+        long durationMs = mModel.get(AdaptiveUiProperties.BUTTON_TAP_PROTECTION_PERIOD_MS);
+        if (durationMs <= 0) return false;
+        if (mTapProtectionStartTimestampMs < 0) return true;
+        long now = TimeUtils.elapsedRealtimeMillis();
+        boolean blocked = now <= mTapProtectionStartTimestampMs + durationMs;
+        mTapProtectionStartTimestampMs = now;
+        return blocked;
+    }
+
+    private static boolean isSettledOpenState(@SheetState int state) {
+        return state == SheetState.HALF || state == SheetState.FULL;
     }
 
     /** Whether the sheet is destroyed or a dismissal was already requested. */

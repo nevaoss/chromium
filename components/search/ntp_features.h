@@ -68,6 +68,7 @@ BASE_DECLARE_FEATURE(kNtpOutlookCalendarModule);
 BASE_DECLARE_FEATURE(kNtpOneGoogleBar);
 BASE_DECLARE_FEATURE(kNtpScaledActionChips);
 BASE_DECLARE_FEATURE(kNtpScaledActionChipsSmall);
+BASE_DECLARE_FEATURE(kNtpScaledActionChipsUncappedWidth);
 BASE_DECLARE_FEATURE(kNtpActionChipsSuggestTimeout);
 BASE_DECLARE_FEATURE(kNtpSharepointModule);
 enum class NtpSharepointModuleDataType {
@@ -316,11 +317,6 @@ extern const base::FeatureParam<int> kBookmarkBarCountThreshold;
 // are updated.
 extern const base::FeatureParam<base::TimeDelta>
     kBookmarkBarMinStalenessTimeInterval;
-
-// Parameter determining whether the Threads Rail is shown in hybrid mode: the
-// folded state is rendered natively by Chrome, while the expanded state is
-// rendered by GWS.
-extern const base::FeatureParam<bool> kNtpThreadsRailHybridParam;
 
 // Parameter determining the debounce duration before preloading the expanded
 // Threads Rail iframe on hover or focus, in milliseconds.

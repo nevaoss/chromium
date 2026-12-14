@@ -279,8 +279,8 @@ public final class ProductionSupportedFlagList {
                         + " values in ViewStructure.setAutofillOptions."),
         Flag.baseFeature(
                 AndroidAutofillFeatures.ANDROID_AUTOFILL_REFETCH_MANAGER_IF_DISABLED_NAME,
-                "When enabled, fetches the Android AutofillManager again if it's disabled, e.g."
-                        + " after an app moves a WebView to an Activity."),
+                "When enabled, fetches the Android AutofillManager again if it's disabled or"
+                        + " after an app moves a WebView to a different Activity."),
         Flag.baseFeature(
                 AutofillFeatures.AUTOFILL_ACCEPT_DOM_MUTATION_AFTER_AUTOFILL_SUBMISSION,
                 "Accepts DOM_MUTATION_AFTER_AUTOFILL submissions detected on password forms."),
@@ -673,6 +673,7 @@ public final class ProductionSupportedFlagList {
         Flag.baseFeature("V8Flag_intl_date_time_pattern_generator_cache_eviction"),
         Flag.baseFeature("V8Flag_large_page_pool"),
         Flag.baseFeature("V8Flag_late_heap_limit_check"),
+        Flag.baseFeature("V8Flag_maglev"),
         Flag.baseFeature("V8Flag_managed_zone_memory"),
         Flag.baseFeature("V8Flag_minor_gc_task_with_lower_priority"),
         Flag.baseFeature("V8Flag_scavenger_updates_allocation_limit"),
@@ -680,6 +681,7 @@ public final class ProductionSupportedFlagList {
         Flag.baseFeature("V8Flag_memory_reducer"),
         Flag.baseFeature("V8Flag_verify_bytecode_light"),
         Flag.baseFeature("V8Flag_enforce_global_heap_limit"),
+        Flag.baseFeature("V8Flag_turbofan"),
         Flag.baseFeature("V8Flag_turbolev"),
         Flag.baseFeature("V8Flag_sqrt_allocation_limits"),
         Flag.baseFeature("V8Flag_freeze_forces_marking_finalization"),
@@ -1569,6 +1571,45 @@ public final class ProductionSupportedFlagList {
                 "Allows configuring initial preconnect priority for Profile#preconnect and"
                         + " promotes active QUIC job priority when a higher-priority request"
                         + " attaches."),
+        Flag.baseFeature(
+                NetFeatures.CLEAR_BROKEN_ALTERNATIVE_SERVICES_ON_DEFAULT_NETWORK_CHANGE,
+                "When enabled, clears all broken and recently-broken alternative services when"
+                        + " the default network changes."),
+        Flag.baseFeature(
+                BlinkFeatures.PROCESS_HTML_DATA_IMMEDIATELY,
+                "Parses HTML data as soon as it arrives instead of posting a task. Has no"
+                        + " effect unless the feature params are set."),
+        Flag.baseFeature(
+                NetFeatures.RUST_BROTLI_IN_NET,
+                "Decodes brotli with the Rust brotli-decompressor crate instead of the C brotli"
+                        + " library. This covers the br content encoding (also with a shared"
+                        + " dictionary) and TLS certificate compression."),
+        Flag.baseFeature(
+                AccessibilityFeatures.ACCESSIBILITY_MAP_TO_NEW_CLASS_NAMES,
+                "When enabled, maps Android a11y controls to their new className strings."),
+        Flag.baseFeature(
+                AwFeatures.WEBVIEW_UPDATE_DISPLAY_OBSERVER_ON_DISPLAY_CHANGES,
+                "Updates the DisplayAndroid observer when the display changes."),
+        Flag.baseFeature(
+                NetFeatures.DNS_TASK_ALLOW_PARTIAL_ADDRESS_RESULTS,
+                "Allows the built-in DNS resolver (HostResolverDnsTask) to succeed when one"
+                        + " address transaction (A or AAAA) succeeds and the sibling address"
+                        + " transaction fails."),
+        Flag.baseFeature(
+                AwFeatures.WEBVIEW_LIMIT_CROSS_ORIGIN_NON_ACTIVATED_PAINT_HOLDING,
+                "When enabled, WebView disallows cross-origin paint holding without user"
+                        + " activation."),
+        Flag.baseFeature(
+                "AlwaysUse64BitCrashHandlerIfAvailable",
+                "When enabled, 32-bit browser processes launch a 64-bit Crashpad handler for"
+                        + " client processes if a 64-bit handler is available."),
+        Flag.baseFeature(
+                UiAndroidFeatures.DRAG_DROP_REQUIRES_URI_PERMISSIONS,
+                "When enabled, content URIs from other apps in a drop are ignored unless the drop"
+                        + " granted URI permissions for them."),
+        Flag.baseFeature(
+                BlinkFeatures.SIMDUTF_TEXT_CODEC_UTF8_DECODE,
+                "When enabled, parses the HTML UTF-8 text with simdutf"),
         // Add new commandline switches and features above. The final entry should have a
         // trailing comma for cleaner diffs.
     };

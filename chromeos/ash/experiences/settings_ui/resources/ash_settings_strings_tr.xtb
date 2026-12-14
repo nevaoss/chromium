@@ -9,6 +9,7 @@
 <translation id="1010136228650201057">Kullanıcı verilerini şifreleme</translation>
 <translation id="1011003645819296594">Kayıtlı cihazlar</translation>
 <translation id="1011355516189274711">Metin okuma ses düzeyi</translation>
+<translation id="1012876632442809908">USB-C cihaz (ön bağlantı noktası)</translation>
 <translation id="1015041505466489552">TrackPoint</translation>
 <translation id="1022719295563085177">Ağ varsayılanı</translation>
 <translation id="1026655690966755180">Bağlantı Noktası Ekle</translation>
@@ -56,6 +57,7 @@
 <translation id="1148624853678088576">Hazırsınız!</translation>
 <translation id="1149483087970735785">Yardımcı teknolojiler</translation>
 <translation id="1150490752229770117">Bu, <ph name="DEVICE_TYPE" /> için son otomatik yazılım ve güvenlik güncellemesidir. Gelecekteki güncellemeleri almak için daha yeni bir sürüme geçin. <ph name="LINK_BEGIN" />Daha fazla bilgi<ph name="LINK_END" /></translation>
+<translation id="1152920704813762236">ChromeOS hakkında</translation>
 <translation id="1155816283571436363">Telefonunuza bağlanılıyor</translation>
 <translation id="1160800016654917722">Pencere sol alt tarafa taşındı</translation>
 <translation id="1164015913575846413">alt + tıklama</translation>
@@ -85,6 +87,7 @@
 <translation id="1245628370644070008">Yerel verileri kurtar</translation>
 <translation id="1247372569136754018">Mikrofon (dahili)</translation>
 <translation id="1251366534849411931">Küme açma parantezi olması bekleniyor: <ph name="ERROR_LINE" /></translation>
+<translation id="1251578593170406502">Mobil veri ağları taranıyor...</translation>
 <translation id="1254593899333212300">Doğrudan İnternet bağlantısı</translation>
 <translation id="1261380933454402672">Ölçülü</translation>
 <translation id="1263733306853729545">Öneri listesi sayfası için <ph name="MINUS" /> ve <ph name="EQUAL" /> tuşlarını kullan</translation>
@@ -94,11 +97,13 @@
 <translation id="126768002343224824">16x</translation>
 <translation id="1275936815032730048">başlatıcı  + sağ ok</translation>
 <translation id="1280332775949918163">Pencereyi tuttur</translation>
+<translation id="1285625592773741684">Mevcut veri kullanımı, Mobil Veri olarak ayarlı</translation>
 <translation id="1285815028662278915">Mobil veriniz hotspot'u desteklemiyor olabilir. <ph name="BEGIN_LINK_LEARN_MORE" />Daha fazla bilgi<ph name="END_LINK_LEARN_MORE" /></translation>
 <translation id="1288037062697528143">Gece Işığı güneş battığında otomatik olarak açılır</translation>
 <translation id="1288300545283011870">Konuşma Özellikleri</translation>
 <translation id="1291057703584594733">Daha önce atanmış bir hareket seçildiğinde başlangıçtaki işleminden kaldırılır.</translation>
 <translation id="1291421198328146277">Tuşları sıfırla</translation>
+<translation id="1293264513303784526">USB-C cihaz (sol bağlantı noktası)</translation>
 <translation id="1293360286536751243">"<ph name="MAIN_GESTURE" />", "<ph name="CONFLICTING_GESTURE_ONE" />", "<ph name="CONFLICTING_GESTURE_TWO" />" ve "<ph name="CONFLICTING_GESTURE_THREE" />" ile çakışıyor olabilir. Mümkünse farklı bir hareket seçin.</translation>
 <translation id="1293556467332435079">Dosyalar</translation>
 <translation id="1313405956111467313">Otomatik proxy yapılandırması</translation>
@@ -170,6 +175,7 @@
 <translation id="1536883206862903762">Bu işlem, uzantıları devre dışı bırakır ve ayarlarınızı güvenli varsayılan ayarlara sıfırlar. Sekmeler, dosyalar ve çerezler korunur. <ph name="LINK_BEGIN" />Daha fazla bilgi<ph name="LINK_END" /></translation>
 <translation id="1537254971476575106">Tam ekran büyüteci</translation>
 <translation id="1539727654733007771">Kurulu mobil ağ yok. Yeni bir <ph name="BEGIN_LINK" />profil<ph name="END_LINK" /> indirin.</translation>
+<translation id="1547295885616600893">ChromeOS, ek <ph name="BEGIN_LINK_CROS_OSS" />açık kaynak yazılımlardan<ph name="END_LINK_CROS_OSS" /> yararlanılarak geliştirilmiştir.</translation>
 <translation id="1547808936554660006">Yüklenen eSIM profillerinin Powerwash işlemiyle kaldırılmayacağını anladım</translation>
 <translation id="1549275686094429035">ARC Etkinleştirildi</translation>
 <translation id="1554640914375980459">Bildirim aldığınızda ekran ışığı yanıp söner. Işığa karşı hassasiyetiniz varsa flaşlı bildirimi dikkatle kullanın.</translation>
@@ -215,6 +221,7 @@
 <translation id="1648528859488547844">Konum için kablosuz veya mobil ağlar kullanılır</translation>
 <translation id="1650407365859096313">Yeni sekmede açılır, İzin durumu: <ph name="PERMISSION_STATE" /></translation>
 <translation id="1652326691684645429">Yakındakilerle Paylaş'ı etkinleştir</translation>
+<translation id="1662146548738125461">ChromeOS Flex hakkında</translation>
 <translation id="1663698992894057019">En son güvenlik ve yazılım özelliklerini kullanmak için yeni bir Chromebook sürümüne geçin</translation>
 <translation id="1665328953287874063"><ph name="DEVICE_TYPE" /> cihazınızın kilidini açmak için bir şifre veya PIN kullanın</translation>
 <translation id="1667842670298352129">Seçilen metni sesli dinleyin. Ekranın alt kısmındaki Seç ve Dinle simgesini seçtikten sonra metni vurgulayın. Klavye kısayolu da kullanabilirsiniz: Metni vurguladıktan sonra Arama + S tuşlarına basın.</translation>
@@ -234,6 +241,7 @@
 <translation id="1719312230114180055">Not: Parmak iziniz güçlü bir şifre veya PIN kadar güvenli olmayabilir.</translation>
 <translation id="1724801751621173132">Giriş modu</translation>
 <translation id="1741190788710022490">Uyarlanabilir şarj</translation>
+<translation id="1745732479023874451">Kişileri yönet</translation>
 <translation id="1751335846119670066">Okumama yardım et</translation>
 <translation id="1755601632425835748">Metin boyutu</translation>
 <translation id="1761402971842586829"><ph name="BUTTON_NAME" />, <ph name="REMAPPING_OPTION" /> olarak yeniden eşlendi.</translation>
@@ -263,7 +271,9 @@
 <translation id="184183613002882946">Hayır, 1 anahtarda kal</translation>
 <translation id="1842681835432895345">Ayna modunda bu ekranı hariç tut</translation>
 <translation id="1848219224579402567">Kapak kapatıldığında oturumu kapat</translation>
+<translation id="185970820835152459">Oturum açılmış Google Hesaplarınızı yönetebilirsiniz. Google Hesaplarınız; Chromium tarayıcı, Play Store, Gmail ve daha başka yerlerde kullanılır. Aile üyesi gibi başka bir kullanıcı için hesap eklemek isterseniz bunun yerine <ph name="DEVICE_TYPE" /> cihazınıza yeni bir kişi ekleyin. <ph name="LINK_BEGIN" />Daha fazla bilgi<ph name="LINK_END" /></translation>
 <translation id="1864400682872660285">Daha Soğuk</translation>
+<translation id="1864454756846565995">USB-C cihaz (arka bağlantı noktası)</translation>
 <translation id="1866589962721094893">Android uygulamalarına, bu Chromebook'taki USB cihazlarını kontrol etme imkanı sunar. Her USB cihaz taktığınızda izin istenir. Ayrı Android uygulamaları da ek izinler isteyecektir.</translation>
 <translation id="1877377290348678128">Etiket (isteğe bağlı)</translation>
 <translation id="1877860345998737529">Anahtar işlem görevi</translation>
@@ -286,6 +296,7 @@
 <translation id="1928696683969751773">Güncellemeler</translation>
 <translation id="1938351510777341717">Harici Komut</translation>
 <translation id="1940546824932169984">Bağlı cihazlar</translation>
+<translation id="1941410638996203291">Başlangıç zamanı: <ph name="TIME" /></translation>
 <translation id="1941553344801134989">Sürüm: <ph name="APP_VERSION" /></translation>
 <translation id="1944921356641260203">Güncelleme bulundu</translation>
 <translation id="1948528728718281125">Uygulamalar, kamera izni olan web siteleri ve sisteme ait hizmetlerin kameraya erişmesine izin veriliyor</translation>
@@ -334,6 +345,7 @@
 <translation id="2091887806945687916">Ses</translation>
 <translation id="2097950021134740304">Aboneliği unutmayı iptal et</translation>
 <translation id="2104166991923847969">Hotspot'u otomatik olarak kapat</translation>
+<translation id="2106831557840787829">ChromeOS Flex, <ph name="BEGIN_LINK_LINUX_OSS" />Linux geliştirme ortamında<ph name="END_LINK_LINUX_OSS" /> olduğu gibi ek <ph name="BEGIN_LINK_CROS_OSS" />açık kaynak yazılımlardan<ph name="END_LINK_CROS_OSS" /> yararlanılarak geliştirilmiştir.</translation>
 <translation id="2114995631896158695">SIM kart takılı değil</translation>
 <translation id="2121825465123208577">Yeniden Boyutlandır</translation>
 <translation id="2127372758936585790">Düşük güçlü şarj cihazı</translation>
@@ -398,6 +410,7 @@
 <translation id="2314774579020744484">Sayfalar çevrilirken kullanılan dil</translation>
 <translation id="2319459402137712349">Klavyeyi açmak için bir metin alanı seçin. Ekranınızın alt kısmındaki klavye simgesini de seçebilirsiniz.</translation>
 <translation id="2319993584768066746">Oturum açma ekranı fotoğrafları</translation>
+<translation id="2322622365472107569">Bitiş zamanı: <ph name="TIME" /></translation>
 <translation id="2323018538045954000">Kaydedilen kablosuz ağlar</translation>
 <translation id="2325444234681128157">Şifreyi hatırla</translation>
 <translation id="2326188115274135041">Otomatik kilit açmayı etkinleştirmek için PIN'i onaylayın</translation>
@@ -410,6 +423,7 @@
 <translation id="2357330829548294574"><ph name="USER_NAME" /> adlı kullanıcıyı kaldır</translation>
 <translation id="2359808026110333948">Devam</translation>
 <translation id="2363475280045770326">Yapılandırma kaydedilirken hata oluştu</translation>
+<translation id="236939127352773362">Yakındaki cihazlar paylaşırken</translation>
 <translation id="237336063998926520">Konumu belirlemek için IP adresinizi kullanın</translation>
 <translation id="2373499590298659902">Bir fare düğmesini basılı tutmak için "0" tuşunu kullanın</translation>
 <translation id="2375406435414127095">Telefonunuza bağlama</translation>
@@ -480,6 +494,7 @@
 <translation id="2577127557293415225">Gözlerinizi kısa bir süre kapatın</translation>
 <translation id="258095186877893873">Uzun</translation>
 <translation id="2581786034175502848">Yeniden etkinleştirmek için Üst Karakter tuşuna 5 kez basın</translation>
+<translation id="2581992808349413349">Bir sitenin IP adresini DNS'de (Alan Adı Sistemi) aramak için güvenli bağlantı kullanın. Bu özellik, <ph name="DNS_SERVER_TEMPLATE_WITH_IDENTIFIER" /> adresinde yönetilen bir servis sağlayıcı kullanır</translation>
 <translation id="2584109212074498965">Kerberos bileti alınamadı. Tekrar deneyin veya kuruluşunuzun cihaz yöneticisi ile iletişim kurun. (Hata kodu <ph name="ERROR_CODE" />).</translation>
 <translation id="2584974473573720127">Chrome'da web sitesi mikrofon izinlerini yönetin</translation>
 <translation id="2609980095400624569">Bağlantı kurulamadı</translation>
@@ -554,6 +569,7 @@
 <translation id="2805770823691782631">Ek ayrıntılar</translation>
 <translation id="2808985063107661499">"<ph name="MAIN_GESTURE" />", "<ph name="CONFLICTING_GESTURE_ONE" />" ve "<ph name="CONFLICTING_GESTURE_TWO" />" ile çakışıyor olabilir. Mümkünse farklı bir hareket seçin.</translation>
 <translation id="2809346626032021864">Okuma</translation>
+<translation id="2811205483104563968">Hesaplar</translation>
 <translation id="2813094189969465044">Ebeveyn denetimleri</translation>
 <translation id="2817435998497102771">Duvar kağıdı ve stilinizi ayarlayın</translation>
 <translation id="2818476747334107629">Yazıcı ayrıntıları</translation>
@@ -561,6 +577,7 @@
 <translation id="2822634587701817431">Daralt / Genişlet</translation>
 <translation id="2833144527504272627">Metin imleciyle gezinin</translation>
 <translation id="2835177225987815960">Atanmış anahtarlar ve otomatik tarama hızı tercihleriniz dahil olmak üzere mevcut tarama kurulumunuz sıfırlanır.</translation>
+<translation id="2844169650293029770">USB-C cihaz (sol ön bağlantı noktası)</translation>
 <translation id="2844809857160214557">Yazdırma işlerini görüntüleyin ve yönetin</translation>
 <translation id="2849035674501872372">Araştır</translation>
 <translation id="2860710618359053450">Çenenizi sağa kaydırın</translation>
@@ -699,11 +716,13 @@
 <translation id="3368922792935385530">Bağlı</translation>
 <translation id="3369067987974711168">Bu bağlantı noktası için daha fazla işlem göster</translation>
 <translation id="3370260763947406229">Otomatik düzelt</translation>
+<translation id="3371140690572404006">USB-C cihaz (sağ ön bağlantı noktası)</translation>
 <translation id="3371351218553893534">Satır çok uzun: <ph name="ERROR_LINE" /></translation>
 <translation id="3378627645871606983">Steam'e verilen izinler tüm Steam oyunları ve uygulamaları için geçerlidir.</translation>
 <translation id="338323348408199233">VPN dışı trafiği engelle</translation>
 <translation id="3385092118218578224">%<ph name="DISPLAY_ZOOM" /></translation>
 <translation id="3385172418915595177">Konum Doğruluğu, uygulamalar ve hizmetler için daha doğru konum bilgisi sunar. Google bunu yapmak için bu cihazdan kitle kaynaklı kablosuz sinyal konumlarına gönderilen kablosuz sinyaller ve cihaz sensörleri hakkındaki bilgileri düzenli aralıklarla işler. Bu bilgiler, konum doğruluğunu artırmanın ve konuma dayalı hizmetleri geliştirmenin yanı sıra Google'ın ve üçüncü tarafların meşru menfaatleri doğrultusunda kullanıcı ihtiyaçlarını karşılamak üzere Google'ın hizmetlerinin genel anlamda geliştirilmesi, sağlanması ve sürdürülmesi için kimliğinizi tanımlamadan kullanılır.</translation>
+<translation id="3387527074123400161">ChromiumOS</translation>
 <translation id="3388094447051599208">Çıkış tepsisi neredeyse dolu</translation>
 <translation id="3390013585654699824">Uygulama ayrıntıları</translation>
 <translation id="3390740059150071453">Sola bakın</translation>
@@ -723,6 +742,7 @@
 <translation id="3441824746233675597">İnternet trafiğinize erişimi olan kişilerin, ziyaret ettiğiniz siteleri görmesini zorlaştırın. <ph name="PRODUCT_NAME" />, DNS'de (Alan Adı Sistemi) bir sitenin IP adresini aramak için güvenli bağlantı kullanır.</translation>
 <translation id="3442674350323953953"><ph name="DEVICE_OS" /> işletim sistemini iyileştirmemize yardımcı olmak için Google'ın donanım verilerinizi kullanmasına izin verin. Reddetmeniz durumunda bu veriler uygun güncellemeleri belirlemek için Google'a gönderilmeye devam eder ancak başka şekilde depolanmaz veya kullanılmaz.</translation>
 <translation id="3445465968953598059">Yüz kontrolü</translation>
+<translation id="3445925074670675829">USB-C cihaz</translation>
 <translation id="3448492834076427715">Hesabı güncelle</translation>
 <translation id="345078987193237421">Bu işlem, kamera izni olan uygulamalar ve web sitelerinin yanı sıra sisteme ait hizmetlerin kameraya erişmesine izin verir</translation>
 <translation id="3453082738208775226">Çevrimdışı depolama alanı temizlensin mi?</translation>
@@ -809,6 +829,7 @@
 <translation id="3699624789011381381">E-posta adresi</translation>
 <translation id="3701028563242674350">Fare imlecini büyütmek için sallayın</translation>
 <translation id="3703699162703116302">Bilet yenilendi</translation>
+<translation id="3703994572283698466">ChromeOS, <ph name="BEGIN_LINK_LINUX_OSS" />Linux geliştirme ortamında<ph name="END_LINK_LINUX_OSS" /> olduğu gibi ek <ph name="BEGIN_LINK_CROS_OSS" />açık kaynak yazılımlardan<ph name="END_LINK_CROS_OSS" /> yararlanılarak geliştirilmiştir.</translation>
 <translation id="370649949373421643">Kablosuzu Etkinleştir</translation>
 <translation id="370665806235115550">Yükleniyor...</translation>
 <translation id="3707163604290651814"><ph name="NAME" /> olarak oturum açmış durumdasınız</translation>
@@ -816,6 +837,7 @@
 <translation id="3711945201266135623">Yazdırma sunucusunda <ph name="NUM_PRINTERS" /> yazıcı bulundu.</translation>
 <translation id="371370241367527062">Ön mikrofon</translation>
 <translation id="37143699183660101">İmleç sabitliği</translation>
+<translation id="3716540481907974026">ChromeOS Flex sürümü</translation>
 <translation id="372062398998492895">CUPS</translation>
 <translation id="3727843212509629024">Yanlış PIN. Tekrar deneyin.</translation>
 <translation id="3728681439294129328">Ağ adreslerini yapılandır</translation>
@@ -837,6 +859,7 @@
 <translation id="3786834302860277193">Kompozisyon metninin altını çiz</translation>
 <translation id="3789841737615482174">Yükle</translation>
 <translation id="379509625511193653">Kapalı</translation>
+<translation id="3795971588916395511">Google ChromeOS</translation>
 <translation id="3796215473395753611">alt + yukarı ok</translation>
 <translation id="3798670284305777884">Hoparlör (dahili)</translation>
 <translation id="3799128412641261490">Anahtar erişimi ayarları</translation>
@@ -876,6 +899,7 @@
 <translation id="3903187154317825986">Yerleşik klavye</translation>
 <translation id="3917644013202553949">Dosyalarınızı senkronize etmek için yeterli depolama alanı yok. Depolama alanında yer açmayı deneyin.</translation>
 <translation id="3919229493046408863">Cihazlar yakındayken bildirimi kapatın</translation>
+<translation id="3923184630988645767">Veri kullanımı</translation>
 <translation id="3923494859158167397">Kurulu mobil ağ yok</translation>
 <translation id="3924145049010392604">Meta</translation>
 <translation id="3925926055063465902">Bu cihazdaki diğer kullanıcılar da bu ağı kullanabilir</translation>
@@ -901,8 +925,11 @@
 <translation id="3984862166739904574">Bil bakalım tanımı</translation>
 <translation id="3994075804072562819"><ph name="SPECIFIC_NAME" /> uygulamasına USB cihazlarını kontrol etme sunun.</translation>
 <translation id="3994530503403062649">Tabletinizdeki düğmeleri bulun</translation>
+<translation id="3995138139523574647">USB-C cihaz (sağ arka bağlantı noktası)</translation>
+<translation id="3997429360543082038">ChromiumOS hakkında</translation>
 <translation id="4001540981461989979">Hareket ederken fare imlecini vurgula</translation>
 <translation id="4005817994523282006">Saat dilimi algılama yöntemi</translation>
+<translation id="4019629340646866719">ChromiumOS, <ph name="BEGIN_LINK_LINUX_OSS" />Linux geliştirme ortamında<ph name="END_LINK_LINUX_OSS" /> olduğu gibi ek <ph name="BEGIN_LINK_CROS_OSS" />açık kaynak yazılımlardan<ph name="END_LINK_CROS_OSS" /> yararlanılarak geliştirilmiştir.</translation>
 <translation id="402184264550408568">(TCP)</translation>
 <translation id="4021909830315618592">Yapı ayrıntılarını kopyala</translation>
 <translation id="4028467762035011525">Giriş yöntemleri ekle</translation>
@@ -917,6 +944,7 @@
 <translation id="4050931325744810690">Son kullanılan giriş yöntemine geçmek için <ph name="KEY_CODES" /> tuşuna basın.</translation>
 <translation id="4051177682900543628">arama + sağ ok</translation>
 <translation id="405181879009056822">ChromeOS Ayarları</translation>
+<translation id="4054070260844648638">Herkese görünür</translation>
 <translation id="4058720513957747556">AppSocket (TCP/IP)</translation>
 <translation id="4066207411788646768">Ağınızdaki kullanılabilir yazıcıları görmek için lütfen bağlantınızı kontrol edin</translation>
 <translation id="4068776064906523561">Kayıtlı parmak izleri</translation>
@@ -972,6 +1000,7 @@
 <translation id="4243624244759495699"><ph name="LOCALE" />, <ph name="GRADE" />. Derece</translation>
 <translation id="4244238649050961491">Daha fazla ekran kalemi uygulaması bul</translation>
 <translation id="4248401726442101648">Bağlı kamera yok</translation>
+<translation id="424864128008805179">Chrome oturumu kapatılsın mı?</translation>
 <translation id="4249116869350613769">Pil tasarrufu</translation>
 <translation id="4250229828105606438">Ekran görüntüsü</translation>
 <translation id="425411422794688815">Bir sorun oldu. Telefonunuzun yakında bulunduğundan, kilidinin ve Bluetooth ile kablosuz bağlantının da açık olduğundan emin olun.</translation>
@@ -1001,6 +1030,7 @@
 <translation id="4312701113286993760">{COUNT,plural, =1{1 Google Hesabı}other{<ph name="EXTRA_ACCOUNTS" /> Google Hesabı}}</translation>
 <translation id="4314497418046265427">Telefonunuzu <ph name="DEVICE_TYPE" /> cihazınıza bağlayarak üretkenliğinizi artırın</translation>
 <translation id="4314561087119792062">Yeni Erişim Noktası Adı (APN) ekle</translation>
+<translation id="4314815835985389558">Senkronizasyonu yönetin</translation>
 <translation id="4320177379694898372">İnternet bağlantısı yok</translation>
 <translation id="4321179778687042513">ctrl</translation>
 <translation id="4325433082696797523">Depolama ve güç</translation>
@@ -1087,6 +1117,7 @@
 <translation id="4600071396330666617">Öneri sayısı</translation>
 <translation id="4606933160360542263">Özel tuş kombinasyonu: <ph name="KEY_COMBINATION" /></translation>
 <translation id="4611619000650855880">Sol fare düğmesi seçiliyken çift tıklamak için "/" tuşunu kullanın</translation>
+<translation id="4613863813562375431">ChromiumOS sürümü</translation>
 <translation id="461661862154729886">Enerji kaynağı</translation>
 <translation id="4617880081511131945">Bağlantı kurulamıyor</translation>
 <translation id="4620757807254334872">fare</translation>
@@ -1136,6 +1167,7 @@ Uzaklaştırmak için Ctrl + Alt + Parlaklığı Azalt tuşlarını kullanın.</
 <translation id="4777943778632837590">Ağ alan adı sunucularını yapılandır</translation>
 <translation id="4779083564647765204">Yakınlaştır</translation>
 <translation id="4779766576531456629">eSIM Hücresel ağını yeniden adlandır</translation>
+<translation id="4789550509729954245">Yakındaki cihazlar paylaşımda bulunurken bildirim göster</translation>
 <translation id="4791037424585594169">(UDP)</translation>
 <translation id="4792290259143007505">TrackPoint hızlandırmasını etkinleştir</translation>
 <translation id="479664067938200069"><ph name="APP_NAME" /> uygulamasından yüklenen uygulamalar</translation>
@@ -1196,6 +1228,7 @@ Uzaklaştırmak için Ctrl + Alt + Parlaklığı Azalt tuşlarını kullanın.</
 <translation id="4964544790384916627">Pencereyi sabitle</translation>
 <translation id="4964673849688379040">Denetleniyor...</translation>
 <translation id="4967571733817147990">Fare düğmelerini özelleştirin</translation>
+<translation id="4970880042055371251">ChromeOS sürümü</translation>
 <translation id="4972129977812092092">Yazıcı bilgilerini düzenleyin</translation>
 <translation id="4975771730019223894">Uygulama rozeti ekleme</translation>
 <translation id="4979263087381759787">Geliştirici Seçenekleri</translation>
@@ -1275,12 +1308,13 @@ Uzaklaştırmak için Ctrl + Alt + Parlaklığı Azalt tuşlarını kullanın.</
 <translation id="5193978546360574373">Bu işlem, internet bağlantısı olmadan kullanılabilen dosyalara erişim de dahil olmak üzere bu Chromebook'ta Google Drive'a erişimi kaldıracak</translation>
 <translation id="5196790039230503600">Hareketi yapın, ardından başınızı hareket ettirerek öğeyi bırakmak istediğiniz yeri gösterin. Öğeyi bırakmak için hareketi tekrar yapın.</translation>
 <translation id="5197255632782567636">İnternet</translation>
+<translation id="5205484256512407285">Aktarım yapmak için asla mobil veri kullanma</translation>
 <translation id="5207949376430453814">Metin imlecini vurgula</translation>
 <translation id="5208926629108082192">Cihazın mobil ağ bilgileri</translation>
 <translation id="5208988882104884956">Yarım genişlik</translation>
 <translation id="5213891612754844763">Proxy ayarlarını göster</translation>
 <translation id="5220011581825921581">arama + yukarı ok</translation>
-<translation id="5222676887888702881">Çıkış</translation>
+<translation id="5222676887888702881">Oturumu kapat</translation>
 <translation id="5226731562812684363">Web sitelerinin konumunuzu kullanmasına izin verilmiyor</translation>
 <translation id="5228245824943774148"><ph name="NUM_DEVICES_CONNECTED" /> cihaz bağlandı</translation>
 <translation id="5230190638672215545">"ươ" karakterlerini kullanmak için "uow" yazın</translation>
@@ -1305,8 +1339,10 @@ Uzaklaştırmak için Ctrl + Alt + Parlaklığı Azalt tuşlarını kullanın.</
 <translation id="5324780743567488672">Konumumu kullanarak saat dilimini otomatik olarak ayarla</translation>
 <translation id="5327248766486351172">Ad</translation>
 <translation id="5331568967879689647">ChromeOS Sistem Uygulaması</translation>
+<translation id="5331975486040154427">USB-C cihaz (sol arka bağlantı noktası)</translation>
 <translation id="5334113802138581043">Mikrofon erişimi</translation>
 <translation id="5336689872433667741">İmleç ve dokunmatik alan</translation>
+<translation id="5337926771328966926">Geçerli cihazının adı: <ph name="DEVICE_NAME" /></translation>
 <translation id="5340900621595888432">Teşhis ve kullanım verilerini gönderin</translation>
 <translation id="5369694795837229225">Linux geliştirme ortamını kur</translation>
 <translation id="5377367976106153749">Kamera erişimi etkinleştirilsin mi?</translation>
@@ -1327,6 +1363,7 @@ Bu işleme birden fazla anahtar atayabilirsiniz.</translation>
 <translation id="5435274640623994081">Ses sinyali günlük kaydını etkinleştir</translation>
 <translation id="5441133529460183413">Chrome tarayıcıdan yüklenen web uygulaması</translation>
 <translation id="5445400788035474247">10x</translation>
+<translation id="5449551289610225147">Geçersiz şifre</translation>
 <translation id="5450469615146335984">Her işlem için bir kısayol seçin</translation>
 <translation id="5452446625764825792">Artık telefonunuzdaki son fotoğrafları, medya içeriklerini ve uygulamaları görüntüleyebilirsiniz</translation>
 <translation id="5452976525201205853"><ph name="LANGUAGE" /> (çevrimdışı çalışır)</translation>
@@ -1444,6 +1481,7 @@ Bu işleme birden fazla anahtar atayabilirsiniz.</translation>
 <translation id="5833726373896279253">Bu ayarlar yalnızca sahibi tarafından değiştirilebilir:</translation>
 <translation id="5833746798680181492"><ph name="ALREADY_ASSIGNED_MESSAGE" /> <ph name="CONFLICTING_GESTURES_MESSAGE" /></translation>
 <translation id="583756221537636748">Kılıf</translation>
+<translation id="5840680448799937675">Dosyalar her zaman çevrimdışı paylaşılır</translation>
 <translation id="5841270259333717135">Ethernet'i yapılandır</translation>
 <translation id="5842497610951477805">Bluetooth etkin</translation>
 <translation id="5846200638699387931">İlişki söz dizimi hatası: <ph name="ERROR_LINE" /></translation>
@@ -1480,6 +1518,7 @@ Bu işleme birden fazla anahtar atayabilirsiniz.</translation>
 <translation id="5924438086390153180">Microsoft dosyalarını Google Drive'a kopyalamadan veya taşımadan önce sor</translation>
 <translation id="5939518447894949180">Sıfırla</translation>
 <translation id="594048410531370124">Tuş tanınamadı. <ph name="RESPONSE" /> için herhangi bir tuşa basın.</translation>
+<translation id="5942779427914696408">Cihaz görünürlüğü</translation>
 <translation id="5945192511027649793">Dokunmatik alanı devre dışı bırak</translation>
 <translation id="5947651424015173580">Fareyi çift tıkla</translation>
 <translation id="594993197557058302">1 ila 4 değiştirici tuşa (ctrl, alt, üst karakter, arama veya başlatıcı) ve 1 tuşa daha basın. Dilerseniz tek bir tuş da seçebilirsiniz.</translation>
@@ -1491,10 +1530,12 @@ Bu işleme birden fazla anahtar atayabilirsiniz.</translation>
 <translation id="5961545272769624207">Hareket ata</translation>
 <translation id="5968022600320704045">Arama sonucu yok</translation>
 <translation id="5969728632630673489">Klavye kısayolu bildirimi kapatıldı</translation>
+<translation id="5979353814339191480">Bu seçenek, veri planı veya mobil ağ bağlantı çubuğu olan Chromebook'lar için ya da taşınabilir hotspot ile tethering yaparken geçerlidir</translation>
 <translation id="5985556342298151179">Chrome uygulaması, cihaz yöneticiniz tarafından yüklendi.</translation>
 <translation id="5986442691296752186">Linux uygulamalarına, USB cihazlarını kontrol etme imkanı sunma.</translation>
 <translation id="598810097218913399">Atamayı kaldır</translation>
 <translation id="5988563937187882754">Sağa bakın</translation>
+<translation id="5990266201903445068">Yalnızca kablosuz</translation>
 <translation id="5992225669837656567">Tüm farelerin bağlantısı kesildi</translation>
 <translation id="5999630716831179808">Sesler</translation>
 <translation id="6002458620803359783">Tercih Edilen Sesler</translation>
@@ -1509,6 +1550,7 @@ Bu işleme birden fazla anahtar atayabilirsiniz.</translation>
 <translation id="6045114302329202345">Birincil TrackPoint düğmesi</translation>
 <translation id="6048747414605857443">ChromeVox ile Seç ve Dinle için metin okuma seslerini seçip özelleştirin</translation>
 <translation id="6050189528197190982">Gri Tonlama</translation>
+<translation id="6054961935262556546">Görünürlüğü değiştir</translation>
 <translation id="6059276912018042191">Son Chrome sekmeleri</translation>
 <translation id="6059925163896151826">USB cihazları</translation>
 <translation id="6064764629679333574">Düşük çözünürlüklü sesi yüksek çözünürlüklü sese dönüştürerek Bluetooth mikrofon sesinin kalitesini artırın.</translation>
@@ -1567,6 +1609,7 @@ Bu işleme birden fazla anahtar atayabilirsiniz.</translation>
 <translation id="6265159465845424232">Microsoft dosyalarını Microsoft OneDrive'a kopyalamadan veya taşımadan önce sor</translation>
 <translation id="6265687851677020761">Bağlantı noktasını kaldır</translation>
 <translation id="6266532094411434237"><ph name="DEVICE" /> cihazına bağlanılıyor</translation>
+<translation id="6268381023930128611">Chromium oturumunu kapatıyor musunuz?</translation>
 <translation id="6270309713620950855">Otomatik hatırlatmayı kapat</translation>
 <translation id="6274089201566806618"><ph name="HOST_DEVICE_NAME" /> bağlantısı yapılıyor</translation>
 <translation id="628352644014831790">4 saniye</translation>
@@ -1616,8 +1659,10 @@ Bu işleme birden fazla anahtar atayabilirsiniz.</translation>
 <translation id="6444147596556711162">Ekrandaki öğeler arasında gezinmek için "Sonraki" ve "Önceki" seçeneklerini kullanın</translation>
 <translation id="6452961788130242735">Ağ sorunu veya kötü alan</translation>
 <translation id="6453921811609336127">Sonraki giriş yöntemine geçmek için <ph name="BEGIN_SHORTCUT" /><ph name="BEGIN_CTRL" />Ctrl<ph name="END_CTRL" /><ph name="SEPARATOR1" /><ph name="BEGIN_SHIFT" />Üst Karakter<ph name="END_SHIFT" /><ph name="SEPARATOR2" /><ph name="BEGIN_SPACE" />Boşluk<ph name="END_SPACE" /><ph name="END_SHORTCUT" /> tuşuna basın</translation>
+<translation id="6461170143930046705">Ağ aranıyor...</translation>
 <translation id="6463488491707167747">Bu sözlüğü silin</translation>
 <translation id="6463596731306859179">İstenmeyen pop-up'lar veya beklenmedik başka davranışlar mı görüyorsunuz? Yüklediğiniz uygulamalar ve uzantılar bazen haberiniz olmadan ChromeOS ayarlarınızı değiştirebilir.</translation>
+<translation id="6465841119675156448">İnternet olmadan</translation>
 <translation id="6467377768028664108">Bağlantı kurduğunuzda <ph name="DEVICE_TYPE" /> cihazınızla şunları yapabilirsiniz:</translation>
 <translation id="6469557521904094793">Hücresel ağı aç</translation>
 <translation id="6470120577693311302">Işıklı Bildirim</translation>
@@ -1631,6 +1676,7 @@ Bu işleme birden fazla anahtar atayabilirsiniz.</translation>
 <translation id="648204537326351595"><ph name="SPECIFIC_NAME" /> öğesinin mikrofonunuza erişmesine izin verin</translation>
 <translation id="6482559668224714696">Tam ekran büyüteci</translation>
 <translation id="648927581764831596">Hiçbiri mevcut değil</translation>
+<translation id="6490471652906364588">USB-C cihaz (sağ bağlantı noktası)</translation>
 <translation id="6497784818439587832">Ekranınızdaki öğeleri küçültmek veya büyütmek için ekran boyutunu değiştirin</translation>
 <translation id="6497789971060331894">Fare ters kaydırma</translation>
 <translation id="650185290742160385">Eşiği düşür</translation>
@@ -1668,6 +1714,7 @@ Bu işleme birden fazla anahtar atayabilirsiniz.</translation>
 <translation id="6626581113916585374">Efekt modu</translation>
 <translation id="6629951648264770593"><ph name="MODIFIER" /> + <ph name="KEY" /></translation>
 <translation id="6630452975878488444">Seçim kısayolu</translation>
+<translation id="6632473616050862500">ChromeOS Flex, ek <ph name="BEGIN_LINK_CROS_OSS" />açık kaynak yazılımlardan<ph name="END_LINK_CROS_OSS" /> yararlanılarak geliştirilmiştir.</translation>
 <translation id="6646476869708241165">Hızlı Eşleme özelliğini kapat</translation>
 <translation id="6647690760956378579">Doğal ses önizlemesi</translation>
 <translation id="6650072551060208490"><ph name="ORIGIN_NAME" />, kimliğinizi doğrulamak istiyor</translation>
@@ -1711,6 +1758,7 @@ Bu işleme birden fazla anahtar atayabilirsiniz.</translation>
 <translation id="6775163072363532304">Kullanılabilir cihazlar burada görünür.</translation>
 <translation id="6776729248872343918">Hızlı Eşleme özelliğini etkinleştir</translation>
 <translation id="6777845730143344223">Passpoint abonelikleri hakkında daha fazla bilgi</translation>
+<translation id="6779406956731413166">Chromium OS, ek <ph name="BEGIN_LINK_CROS_OSS" />açık kaynak yazılımlar<ph name="END_LINK_CROS_OSS" /> ile hazırlanmıştır.</translation>
 <translation id="6783036716881942511">Bu cihaz unutulsun mu?</translation>
 <translation id="6783667414610055871">Microsoft OneDrive ayarları</translation>
 <translation id="6785915470941880363">Ters kaydırma <ph name="LINK_BEGIN" />Daha fazla bilgi<ph name="LINK_END" /></translation>
@@ -1793,6 +1841,7 @@ Bu işleme birden fazla anahtar atayabilirsiniz.</translation>
 <translation id="7090714929377281710">Hotspot'u otomatik olarak kapat</translation>
 <translation id="7092504544229909737">Android uygulamalarıyla kullanılamaz</translation>
 <translation id="7093220653036489319">Hızlı yanıtlar</translation>
+<translation id="7098389117866926363">USB-C cihaz (arkadaki sol bağlantı noktası)</translation>
 <translation id="7099337801055912064">Büyük PPD yüklenemiyor. Maksimum boyut 250 kB'tır.</translation>
 <translation id="7107609441453408294">Tüm hoparlörlerde aynı sesi çal</translation>
 <translation id="7116931001458704701">İmleci bulmak için sallayın</translation>
@@ -1844,6 +1893,7 @@ Bu işleme birden fazla anahtar atayabilirsiniz.</translation>
 <translation id="7280649757394340890">Metin Okuma ses ayarları</translation>
 <translation id="7282547042039404307">Sorunsuz</translation>
 <translation id="7292195267473691167"><ph name="LOCALE" /> (<ph name="VARIANT" />)</translation>
+<translation id="7296210096911315575">Önemli kullanım ve güvenlik bilgileri</translation>
 <translation id="7303485269821975179"><ph name="DEVICE_TYPE" /> şifresi oluşturun</translation>
 <translation id="7304030187361489308">İnce</translation>
 <translation id="7308643132139167865">Web sitesi dilleri</translation>
@@ -1853,6 +1903,7 @@ Bu işleme birden fazla anahtar atayabilirsiniz.</translation>
 <translation id="7323315405936922211">İmleç alanı boyutu</translation>
 <translation id="7325209047678309347">Kağıt sıkıştı</translation>
 <translation id="7331646370422660166">alt + aşağı ok</translation>
+<translation id="7345706641791090287">Şifrenizi onaylayın</translation>
 <translation id="7348093485538360975">Dokunmatik klavye</translation>
 <translation id="7352651011704765696">Bir hata oluştu</translation>
 <translation id="7360333718677093875">emoji seçici</translation>
@@ -1873,6 +1924,7 @@ Bu işleme birden fazla anahtar atayabilirsiniz.</translation>
 <translation id="7409599290172516453">Yeni Eklenen Fotoğraflar</translation>
 <translation id="7414464185801331860">18x</translation>
 <translation id="7417435070053325657"><ph name="BLOCKED_APPS_SIZE" />/<ph name="APPS_LIST_SIZE" /> uygulama engellendi</translation>
+<translation id="7423425410216218516"><ph name="MINUTES" /> dakikalık görünürlük</translation>
 <translation id="7423513079490750513">Kaldır: <ph name="INPUT_METHOD_NAME" /></translation>
 <translation id="7425037327577270384">Yazmama yardım et</translation>
 <translation id="7429415133937917139">Ekranın üst kısmındaki ChromeVox panelinde yenilenebilir bir braille ekranın çıktısını simüle eder</translation>
@@ -1919,11 +1971,13 @@ Bu işleme birden fazla anahtar atayabilirsiniz.</translation>
 <translation id="7578137152457315135">Parmak izi ayarları</translation>
 <translation id="7578692661782707876">Lütfen onay kodunuzu girin.</translation>
 <translation id="7582582252461552277">Bu ağı tercih et</translation>
+<translation id="7582844466922312471">Mobil Veriler</translation>
 <translation id="7587806318633605613">Öneri geçmişi</translation>
 <translation id="7590883480672980941">Giriş ayarları</translation>
 <translation id="7592060599656252486">Bazı</translation>
 <translation id="7602173054665172958">Yazdırma yönetimi</translation>
 <translation id="7605163396341021431">Android uygulamalarına, bu Chromebook'taki USB cihazlarını kontrol etme imkanı sunma</translation>
+<translation id="7606334485649076285">Google ChromeOS Flex</translation>
 <translation id="7608810328871051088">Android tercihleri</translation>
 <translation id="7611713099524036757">meta</translation>
 <translation id="7612655942094160088">Bağlı telefon özelliklerini etkinleştir.</translation>
@@ -1934,12 +1988,14 @@ Bu işleme birden fazla anahtar atayabilirsiniz.</translation>
 <translation id="7632437836497571618">Siteleri aramak için güvenli bağlantılar kullan</translation>
 <translation id="7634337648687970851">Yerel verileri kurtarma işlemi şu anda desteklenmiyor.</translation>
 <translation id="7640256527901510478">Cihazınızın IMEI numarası <ph name="IMEI_NUMBER" /> ve seri numarası <ph name="SERIAL_NUMBER" />. Bu numaralar, hizmeti etkinleştirmek için kullanılabilir.</translation>
+<translation id="7640308610547854367">ChromeOS'in önceki bir sürümüne geri döndünüz. Güncellemeleri almak için sonraki sürümün kullanıma sunulmasını bekleyin.</translation>
 <translation id="7641513591566880111">Yeni profil adı</translation>
 <translation id="764178579712141045"><ph name="USER_EMAIL" /> eklendi</translation>
 <translation id="7645176681409127223"><ph name="USER_NAME" /> (cihaz sahibi)</translation>
 <translation id="7648048654005891115">Tuş eşleme stili</translation>
 <translation id="7649070708921625228">Yardım</translation>
 <translation id="7650582458329409456">{COUNT,plural, =1{1 parmak izi ayarlandı}other{{COUNT} parmak izi ayarlandı}}</translation>
+<translation id="7650677314924139716">Mevcut veri kullanımı, yalnızca kablosuz ağ olarak ayarlı</translation>
 <translation id="7651400349472467012">Anında hotspot kullanılabilir</translation>
 <translation id="7651784568388208829">Telefon Merkezi görev devamı</translation>
 <translation id="7658239707568436148">İptal</translation>
@@ -2030,6 +2086,7 @@ Atamayı kaldırmak için atanmış bir anahtara veya tuşa basın.</translation
 <translation id="7911118814695487383">Linux</translation>
 <translation id="7912974581251770345">Çeviri</translation>
 <translation id="7915457674565721553">Ebeveyn denetimlerini kurmak için internete bağlanın</translation>
+<translation id="7917876797003313048">Oturum açılmış Google Hesaplarınızı yönetebilirsiniz. Google Hesaplarınız; Chrome tarayıcı, Play Store, Gmail ve daha başka yerlerde kullanılır. Aile üyesi gibi başka bir kullanıcı için hesap eklemek isterseniz bunun yerine <ph name="DEVICE_TYPE" /> cihazınıza yeni bir kişi ekleyin. <ph name="LINK_BEGIN" />Daha fazla bilgi<ph name="LINK_END" /></translation>
 <translation id="7919210519031517829"><ph name="DURATION" /> sn.</translation>
 <translation id="7920482456679570420">Yazım denetiminin atlamasını istediğiniz kelimeleri ekleyin</translation>
 <translation id="7921347341284348270">Telefon bildirimlerinizi bu yönetilen hesapta görüntüleyemezsiniz. Farklı bir hesapla tekrar deneyin. <ph name="LINK_BEGIN" />Daha fazla bilgi<ph name="LINK_END" /></translation>
@@ -2194,6 +2251,7 @@ Atamayı kaldırmak için atanmış bir anahtara veya tuşa basın.</translation
 <translation id="8431977087510901105">İmleç ayarları sıfırlandı</translation>
 <translation id="8437209419043462667">ABD</translation>
 <translation id="8439506636278576865">Bu dildeki sayfaları çevirmeyi öner</translation>
+<translation id="8449347986464073209">Sil ve Oturumu Kapat</translation>
 <translation id="8451512073679317615">asistan</translation>
 <translation id="8455775311562941553"><ph name="HOST_DEVICE_NAME" /> ağına bağlandı</translation>
 <translation id="8473540203671727883">Fare işaretçisinin altındaki metni oku</translation>
@@ -2221,6 +2279,7 @@ Atamayı kaldırmak için atanmış bir anahtara veya tuşa basın.</translation
 <translation id="85486688517848470">Üst satırdaki tuşların davranışını değiştirmek için Arama tuşunu basılı tutun</translation>
 <translation id="8551588720239073785">Tarih ve zaman ayarları</translation>
 <translation id="8553342806078037065">Diğer kişileri yönet</translation>
+<translation id="8554899698005018844">Dil yok</translation>
 <translation id="8555444629041783356">Güneşin batış saatine dayalı otomatik program</translation>
 <translation id="8563043098557365232">Yalnızca sisteme ait hizmetlere izin verilir</translation>
 <translation id="8571687764447439720">Kerberos bileti ekle</translation>
@@ -2319,6 +2378,7 @@ Atamayı kaldırmak için atanmış bir anahtara veya tuşa basın.</translation
 <translation id="8872774989979382243">Ses kapalı. Sesi aç.</translation>
 <translation id="888256071122006425">Fare ve dokunmatik alan ayarları</translation>
 <translation id="8885449336974696155"><ph name="BEGIN_LINK" />Mevcut ayarlarınızı<ph name="END_LINK" /> bildirerek ChromeOS'u daha iyi hale getirmemize yardımcı olun</translation>
+<translation id="8890170499370378450">Mobil veri ücretleri alınabilir</translation>
 <translation id="8890529496706615641">Profil yeniden adlandırılamadı. Lütfen tekrar deneyin veya teknik destek için operatörünüzle iletişime geçin.</translation>
 <translation id="8894761918470382415">Çevre birimleri için veri erişimi koruması</translation>
 <translation id="8896830132794747524">Farenizi daha hızlı hareket ettirmeniz, imleci daha uzağa taşır</translation>
@@ -2326,12 +2386,14 @@ Atamayı kaldırmak için atanmış bir anahtara veya tuşa basın.</translation
 <translation id="8900413463156971200">Hücresel bağlantıyı etkinleştir</translation>
 <translation id="8902667442496790482">Seç ve Dinle ayarlarını aç</translation>
 <translation id="8903733144777177139">Mikrofon erişimi engellendi</translation>
+<translation id="8910222113987937043">Yer işaretleri, geçmiş, şifreler ve diğer ayarlarınızla ilgili değişiklikler artık Google Hesabınızla senkronize edilmez. Ancak mevcut verileriniz Google Hesabınızda kalmaya devam eder ve <ph name="BEGIN_LINK" />Google Hesap Özeti<ph name="END_LINK" />'nde yönetilebilir.</translation>
 <translation id="8912810933860534797">Otomatik taramayı etkinleştir</translation>
 <translation id="8922624386829239660">Fare ekranın kenarlarına dokunduğunda ekranı taşı</translation>
 <translation id="8929738682246584251">Büyüteç açık/kapalı</translation>
 <translation id="8930622219860340959">WiFi (Kablosuz)</translation>
 <translation id="8931713990831679796">Bu yazıcılar bağlı ve kullanıma hazır. Daha kolay erişim için yazıcıları profilinize kaydedin.</translation>
 <translation id="8932654652795262306">Hızlı Tethering ayrıntıları</translation>
+<translation id="8938800817013097409">USB-C cihaz (arkadaki sağ bağlantı noktası)</translation>
 <translation id="8940888110818450052">Oturum açma seçenekleri</translation>
 <translation id="8944099748578356325">Pili daha çabuk tüketir (şu anda %<ph name="BATTERY_PERCENTAGE" />)</translation>
 <translation id="8945274638472141382">Simge boyutu</translation>
@@ -2344,6 +2406,7 @@ Atamayı kaldırmak için atanmış bir anahtara veya tuşa basın.</translation
 <translation id="8978939272793553320"><ph name="DEVICE_NAME" /> cihazının bağlantısı kesildi</translation>
 <translation id="8980345560318123814">Geri bildirim raporları</translation>
 <translation id="8981825781894055334">Kağıt az</translation>
+<translation id="8984694057134206124"><ph name="MINUTES" /> dakika süreyle herkes tarafından görülebileceksiniz. <ph name="LINK_BEGIN" />Daha fazla bilgi<ph name="LINK_END" /></translation>
 <translation id="8985561265504464578">Algılama eşiği</translation>
 <translation id="8986362086234534611">Unut</translation>
 <translation id="8991694323904646277">Kamera yok</translation>
@@ -2390,6 +2453,7 @@ Atamayı kaldırmak için atanmış bir anahtara veya tuşa basın.</translation
 <translation id="9098860402274800697">Google Play ve Android uygulamalarını kaldır</translation>
 <translation id="910000385680858937">İzin veriliyor – <ph name="PERMISSION_DETAILS" />. Cihazınıza bir mikrofon bağlayın.</translation>
 <translation id="9100416672768993722">Son kullanılan giriş yöntemine geçmek için <ph name="BEGIN_SHORTCUT" /><ph name="BEGIN_CTRL" />Ctrl<ph name="END_CTRL" /><ph name="SEPARATOR" /><ph name="BEGIN_SPACE" />Boşluk<ph name="END_SPACE" /><ph name="END_SHORTCUT" /> tuşuna basın</translation>
+<translation id="9108072915170399168">Mevcut veri kullanımı, internet olmadan olarak ayarlı</translation>
 <translation id="9108294543511800041">Artık telefonunuzdaki son fotoğrafları, medya içeriklerini ve bildirimleri görüntüleyebilirsiniz</translation>
 <translation id="9109122242323516435">Yer açmak için cihaz depolama alanındaki dosyaları silin.</translation>
 <translation id="9111330022786356709">Farenizdeki düğmeleri ekleyin veya bulun</translation>
@@ -2426,6 +2490,7 @@ Atamayı kaldırmak için atanmış bir anahtara veya tuşa basın.</translation
 <translation id="930893132043726269">Şu anda dolaşımda</translation>
 <translation id="93393615658292258">Yalnızca şifre</translation>
 <translation id="942296794412775122">Mikrofon açık/kapalı</translation>
+<translation id="945522503751344254">Geri bildirim gönder</translation>
 <translation id="950307215746360464">Kurulum kılavuzu</translation>
 <translation id="952471655966876828">Cihaz açık olduğunda ve kullanıldığında otomatik olarak bağlanır</translation>
 <translation id="956013912698841780">İçerikleri özetlemek, tanımları öğrenmek, kendinize güvenerek yazmak, resim oluşturmak ve daha fazlasını yapmak için sağ tıklayın. Bu özellik şu anda sınırlı sayıda kullanıcıya sunulmaktadır.</translation>

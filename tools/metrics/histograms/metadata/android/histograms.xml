@@ -34,6 +34,15 @@ chromium-metrics-reviews@google.com.
   <variant name=".FirstRunActivity" summary="FirstRunActivity"/>
 </variants>
 
+<!-- LINT.IfChange(AdaptiveUiContainerSuffix) -->
+
+<variants name="AdaptiveUiContainer">
+  <variant name="BottomSheet" summary="BottomSheet"/>
+  <variant name="ModalDialog" summary="ModalDialog"/>
+</variants>
+
+<!-- LINT.ThenChange(//components/browser_ui/adaptive_ui/android/java/src/org/chromium/components/browser_ui/adaptive_ui/AdaptiveUiControllerImpl.java:AdaptiveUiContainerSuffix) -->
+
 <variants name="AndroidFeatureModuleName">
   <variant name="ar" summary="Augmented Reality Module"/>
   <variant name="cablev2_authenticator" summary="caBLEv2 Authenticator Module"/>
@@ -206,6 +215,27 @@ chromium-metrics-reviews@google.com.
 
 <!-- LINT.ThenChange(//tools/metrics/histograms/metadata/android/enums.xml:MessageIdentifier) -->
 
+<variants name="NewTabButtonExistingWindow">
+  <variant name="WithExistingWindow"
+      summary="another tab strip window of the same profile was already open"/>
+  <variant name="WithoutExistingWindow"
+      summary="no other tab strip window of the same profile was open"/>
+</variants>
+
+<variants name="NewTabButtonWebUIStartupPhase">
+  <variant name="CommitToDOMContentLoaded"
+      summary="the commit of the WebUI navigation to its DOMContentLoaded
+               event, which covers parsing the HTML and fetching, compiling
+               and evaluating its scripts"/>
+  <variant name="DOMContentLoadedToFirstPaint"
+      summary="the DOMContentLoaded event of the WebUI to the presentation of
+               its first contentful paint, which covers style, layout,
+               raster, GPU channel setup and frame presentation"/>
+  <variant name="NavigationStartToCommit"
+      summary="the start of the WebUI navigation to its commit, which covers
+               the navigation and waiting for the renderer process to start"/>
+</variants>
+
 <variants name="PageContentProvider_Consumer">
   <variant name="" summary="an external app"/>
   <variant name=".Aga" summary="the Google App (AGA)"/>
@@ -340,6 +370,7 @@ chromium-metrics-reviews@google.com.
   <variant name="FeedRefresh" summary="FeedRefresh"/>
   <variant name="FeedV2Refresh" summary="FeedV2Refresh"/>
   <variant name="Gcm" summary="Gcm"/>
+  <variant name="InAppUpdateRestart" summary="InAppUpdateRestart"/>
   <variant name="NotificationScheduler" summary="NotificationScheduler"/>
   <variant name="NotificationService" summary="NotificationService"/>
   <variant name="NotificationServicePreUnsubscribe"
@@ -361,11 +392,6 @@ chromium-metrics-reviews@google.com.
   <variant name="WebviewMinidumpUploading" summary="WebviewMinidumpUploading"/>
   <variant name="WebviewVariationsSeedFetch"
       summary="WebviewVariationsSeedFetch"/>
-</variants>
-
-<variants name="ThumbnailProvider_ClientType">
-  <variant name="DownloadHome" summary="Download home"/>
-  <variant name="NTPSnippets" summary="NTP snippets"/>
 </variants>
 
 <!-- LINT.IfChange(WebViewChromiumStartupMode) -->
@@ -543,6 +569,52 @@ chromium-metrics-reviews@google.com.
     records the button variant currently being shown on the toolbar. Recorded
     for both regular and incognito profiles.
   </summary>
+</histogram>
+
+<histogram name="Android.AdaptiveUi.ContainerShown" enum="AdaptiveUiContainer"
+    expires_after="2027-11-11">
+  <owner>spdonghao@google.com</owner>
+  <owner>adelm@google.com</owner>
+  <summary>
+    Records the container (0 = Bottom Sheet, 1 = Modal Dialog) chosen by the
+    AdaptiveUiController when an entry is shown. Recorded once per show, when
+    the container starts presenting the entry.
+  </summary>
+</histogram>
+
+<histogram name="Android.AdaptiveUi.DismissReason.{Container}"
+    enum="AdaptiveUiDismissReason" expires_after="2027-11-11">
+  <owner>spdonghao@google.com</owner>
+  <owner>adelm@google.com</owner>
+  <summary>
+    Records the DismissReason when an AdaptiveUiEntry targeting {Container} is
+    dismissed after being shown. Recorded once per dismissal of a shown entry.
+  </summary>
+  <token key="Container" variants="AdaptiveUiContainer"/>
+</histogram>
+
+<histogram name="Android.AdaptiveUi.DismissReasonBeforeShown.{Container}"
+    enum="AdaptiveUiDismissReason" expires_after="2027-11-11">
+  <owner>spdonghao@google.com</owner>
+  <owner>adelm@google.com</owner>
+  <summary>
+    Records the DismissReason when an AdaptiveUiEntry targeting {Container} is
+    dismissed before the container ever showed it (e.g. while queued or during
+    teardown). Recorded once per dismissal of a never-shown entry.
+  </summary>
+  <token key="Container" variants="AdaptiveUiContainer"/>
+</histogram>
+
+<histogram name="Android.AdaptiveUi.EntryDeferred.{Container}" enum="Boolean"
+    expires_after="2027-11-11">
+  <owner>spdonghao@google.com</owner>
+  <owner>adelm@google.com</owner>
+  <summary>
+    Records whether an AdaptiveUiEntry targeting {Container} was deferred (i.e.
+    queued or suppressed by the container instead of showing immediately).
+    Recorded when AdaptiveUiController#show hands the entry to the container.
+  </summary>
+  <token key="Container" variants="AdaptiveUiContainer"/>
 </histogram>
 
 <histogram name="Android.AppLaunchDrawBlocker.ActiveTabAvailable" units="ms"
@@ -885,16 +957,6 @@ chromium-metrics-reviews@google.com.
     Records the scaling factor applied to the UI on an automotive device. This
     value is recorded once per activity start as a percentage, with 134% being
     the default scale-up.
-  </summary>
-</histogram>
-
-<histogram name="Android.BackgroundRestrictions.IsBackgroundRestricted"
-    enum="Boolean" expires_after="2023-04-30">
-  <owner>shaktisahu@chromium.org</owner>
-  <owner>chrome-segmentation-platform@google.com</owner>
-  <summary>
-    Records whether user has enabled background restriction for chrome. Recorded
-    after native initialization in browser process.
   </summary>
 </histogram>
 
@@ -2495,6 +2557,47 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram name="Android.EdgeToEdge.Top.Eligible" enum="Boolean"
+    expires_after="2027-05-01">
+  <owner>aixba@chromium.org</owner>
+  <owner>dmurph@chromium.org</owner>
+  <owner>edge-to-edge@chromium.org</owner>
+  <summary>
+    Records if the current activity is eligible for top edge-to-edge based on
+    the device configuration (phone form factor, Android R+, and
+    non-automotive). Recorded on ChromeTabbedActivity launch.
+  </summary>
+</histogram>
+
+<histogram name="Android.EdgeToEdge.Top.IneligibilityReason"
+    enum="IneligibilityReason" expires_after="2027-05-01">
+  <owner>aixba@chromium.org</owner>
+  <owner>dmurph@chromium.org</owner>
+  <owner>edge-to-edge@chromium.org</owner>
+  <summary>
+    Records the reason why the current session is not eligible for top
+    edge-to-edge. Multiple reasons might be recorded for a single session.
+    Recorded on ChromeTabbedActivity launch.
+  </summary>
+</histogram>
+
+<histogram name="Android.EdgeToEdge.TopScalp.PageLoadState"
+    enum="TopScalpPageLoadState" expires_after="2027-05-01">
+  <owner>aixba@chromium.org</owner>
+  <owner>dmurph@chromium.org</owner>
+  <owner>edge-to-edge@chromium.org</owner>
+  <summary>
+    Records the effective top scalp rendering state when a page finishes loading
+    on the active Tab in ChromeTabbedActivity while the top edge-to-edge feature
+    is enabled. On unsupported configurations (such as tablets, foldables in
+    tablet mode, automotive devices, or Android versions below R), only opted-in
+    page loads record (Opted-in suppressed by unsupported config), while
+    non-opted-in page loads are omitted; this check takes precedence over
+    persistent fullscreen. On supported configurations, persistent fullscreen
+    takes precedence over opt-in checks.
+  </summary>
+</histogram>
+
 <histogram name="Android.Event.ActionDown" enum="InputDeviceSource"
     expires_after="2026-12-27">
   <owner>mvanouwerkerk@chromium.org</owner>
@@ -2764,6 +2867,26 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram name="Android.InAppUpdate.BackgroundRestart.Event"
+    enum="InAppUpdateBackgroundRestartEvent" expires_after="2027-03-10">
+  <owner>anunoy@chromium.org</owner>
+  <owner>chrome-counter-abuse-alerts@google.com</owner>
+  <summary>
+    Records lifecycle events for background installation of a downloaded in-app
+    update on Chrome for Android: initial schedule on stop, retry scheduled with
+    backoff after an active foreground-service skip (recorded separately from
+    the initial schedule), cancelled on return to foreground, skipped by a guard
+    (screen locked, incognito tabs open, activity visible at run time, active
+    foreground service, update not downloaded), completeUpdate invoked,
+    completeUpdate failed, getAppUpdateInfo failed. Query failures in
+    ActivityManager.getMyMemoryState() fail safe into the active foreground
+    service bucket. There is no success bucket because Play replaces the package
+    and kills the process before a success listener can run; for the same reason
+    CompleteUpdateCalled undercounts when the task runs in a cold Java-only
+    process, and the install outcome should be measured at the next launch.
+  </summary>
+</histogram>
+
 <histogram name="Android.InAppUpdate.Discovery.StalenessDays" units="days"
     expires_after="2027-03-10">
   <owner>anunoy@chromium.org</owner>
@@ -2789,7 +2912,11 @@ chromium-metrics-reviews@google.com.
     Snackbar in Chrome for Android, tracking whether the snackbar was shown,
     tapped by the user to start a flexible download, dismissed without action,
     or dismissed by lifecycle interruption. Note: Impression is recorded when
-    the snackbar is enqueued with SnackbarManager.
+    the snackbar is enqueued with SnackbarManager. The Skipped buckets record
+    that the snackbar was eligible but not shown because a startup promo had
+    been shown in this session or a modal dialog or bottom sheet was on screen;
+    a skip starts no cooldown, so the snackbar is offered again on the next cold
+    start.
   </summary>
 </histogram>
 
@@ -2819,7 +2946,9 @@ chromium-metrics-reviews@google.com.
     background update finished downloading, tapped by the user to restart
     Chrome, dismissed without action, or dismissed by lifecycle interruption.
     Note: Impression is recorded when the snackbar is enqueued with
-    SnackbarManager.
+    SnackbarManager. This histogram shares its enum with
+    Android.InAppUpdate.DiscoverySnackbar.Event. The Skipped values are recorded
+    only there and are always zero here.
   </summary>
 </histogram>
 
@@ -6527,6 +6656,47 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram name="Android.TabStrip.NewTabButton.WebUI.{ExistingWindow}.{Phase}"
+    units="ms" expires_after="2027-04-05">
+  <owner>acondor@chromium.org</owner>
+  <owner>clank-performance-team@google.com</owner>
+  <summary>
+    Duration from {Phase} during the load of the tab strip WebUI New Tab Button
+    that produces its first paint, recorded when {ExistingWindow}. If the WebUI
+    renderer exits before the first paint, this measures the reload. Recorded at
+    most once per activity, together with
+    Android.TabStrip.NewTabButton.ActivityCreationToFirstPaint.
+  </summary>
+  <token key="ExistingWindow" variants="NewTabButtonExistingWindow"/>
+  <token key="Phase" variants="NewTabButtonWebUIStartupPhase"/>
+</histogram>
+
+<histogram name="Android.TabStrip.NewTabButton.WebUI.{Phase}" units="ms"
+    expires_after="2027-04-05">
+  <owner>acondor@chromium.org</owner>
+  <owner>clank-performance-team@google.com</owner>
+  <summary>
+    Duration from {Phase} during the load of the tab strip WebUI New Tab Button
+    that produces its first paint. If the WebUI renderer exits before the first
+    paint, this measures the reload. Recorded at most once per activity,
+    together with Android.TabStrip.NewTabButton.ActivityCreationToFirstPaint.
+  </summary>
+  <token key="Phase" variants="NewTabButtonWebUIStartupPhase"/>
+</histogram>
+
+<histogram
+    name="Android.TabStrip.NewTabButton.{ExistingWindow}.ActivityCreationToFirstPaint"
+    units="ms" expires_after="2027-04-05">
+  <owner>acondor@chromium.org</owner>
+  <owner>clank-performance-team@google.com</owner>
+  <summary>
+    Duration from ChromeActivity creation to the first presentation timestamp of
+    the tab strip New Tab Button, recorded when {ExistingWindow}. Covers both
+    the WebUI and the native new tab button. Recorded at most once per activity.
+  </summary>
+  <token key="ExistingWindow" variants="NewTabButtonExistingWindow"/>
+</histogram>
+
 <histogram name="Android.TabStrip.NullTabHoverCardView.ShowDelayed"
     enum="Boolean" expires_after="2026-06-01">
   <owner>renkens@google.com</owner>
@@ -6698,28 +6868,6 @@ chromium-metrics-reviews@google.com.
     on a Poisson distributed frequency with a mean of 5 minutes starting 1
     minute after TabContentManager native initialization. Note that this memory
     may be distributed across the GPU process and Browser process.
-  </summary>
-</histogram>
-
-<histogram
-    name="Android.ThumbnailProvider.BitmapCache.Size.{ThumbnailProvider_ClientType}"
-    units="KB" expires_after="2021-01-30">
-  <owner>shaktisahu@chromium.org</owner>
-  <owner>clank-downloads@google.com</owner>
-  <summary>
-    Measures the size of the bitmap cache used. Recorded whenever a bitmap is
-    added to the cache. {ThumbnailProvider_ClientType}
-  </summary>
-</histogram>
-
-<histogram
-    name="Android.ThumbnailProvider.CachedBitmap.Found.{ThumbnailProvider_ClientType}"
-    enum="BooleanFound" expires_after="2021-01-30">
-  <owner>shaktisahu@chromium.org</owner>
-  <owner>clank-downloads@google.com</owner>
-  <summary>
-    Records the status of a thumbnail query from the thumbnail provider
-    in-memory cache. {ThumbnailProvider_ClientType}
   </summary>
 </histogram>
 
@@ -8999,7 +9147,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.WebView.RendererKeepAlive.Event"
-    enum="WebViewRendererKeepAliveEvent" expires_after="2027-03-14">
+    enum="WebViewRendererKeepAliveEvent" expires_after="2027-05-16">
   <owner>ziadyoussef@chromium.org</owner>
   <owner>src/android_webview/OWNERS</owner>
   <summary>
@@ -9668,7 +9816,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.WebView.Startup.CreationTime.NotFirstInstance"
-    units="ms" expires_after="2026-12-13">
+    units="ms" expires_after="2027-06-13">
   <owner>torne@chromium.org</owner>
   <owner>src/android_webview/OWNERS</owner>
   <improvement direction="LOWER_IS_BETTER"/>
@@ -9684,7 +9832,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.WebView.Startup.CreationTime.Stage1.FactoryInit"
-    units="ms" expires_after="2027-03-14">
+    units="ms" expires_after="2027-05-16">
   <owner>torne@chromium.org</owner>
   <owner>src/android_webview/OWNERS</owner>
   <improvement direction="LOWER_IS_BETTER"/>
@@ -9739,7 +9887,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.WebView.Startup.CreationTime.TotalFactoryInitTime"
-    units="ms" expires_after="2027-03-14">
+    units="ms" expires_after="2027-05-16">
   <owner>torne@chromium.org</owner>
   <owner>src/android_webview/OWNERS</owner>
   <improvement direction="LOWER_IS_BETTER"/>

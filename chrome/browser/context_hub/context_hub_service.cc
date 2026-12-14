@@ -733,8 +733,8 @@ void ContextHubService::OnMemoryBankEntriesDeleted(
 
 void ContextHubService::EmbedderMetadataUpdated(
     passage_embeddings::EmbedderMetadata metadata) {
-  if (!metadata.IsValid() ||
-      embedder_metadata_.model_version == metadata.model_version) {
+  if (embedder_metadata_ &&
+      embedder_metadata_->model_version == metadata.model_version) {
     return;
   }
   embedder_metadata_ = metadata;
@@ -743,8 +743,9 @@ void ContextHubService::EmbedderMetadataUpdated(
   // stored embeddings before recomputing them below.
   memory_bank_pending_annotation_update_ids_.clear();
   memory_bank_embedding_jobs_.clear();
+  memory_bank_query_embedding_job_.reset();
   context_hub_backend_->SetMemoryBankEmbeddingsVersion(
-      embedder_metadata_.model_version,
+      embedder_metadata_->model_version,
       base::BindOnce(&ContextHubService::OnMemoryBankEmbeddingsVersionSet,
                      weak_factory_.GetWeakPtr()));
 }
@@ -753,9 +754,10 @@ void ContextHubService::OnMemoryBankEmbeddingsVersionSet(bool success) {
   if (!success) {
     // Stored embeddings may still come from a previous model, so stop computing
     // new ones rather than mixing models. A later metadata update retries.
-    embedder_metadata_ = passage_embeddings::EmbedderMetadata(0, 0, 0);
+    embedder_metadata_.reset();
     memory_bank_pending_annotation_update_ids_.clear();
     memory_bank_embedding_jobs_.clear();
+    memory_bank_query_embedding_job_.reset();
     return;
   }
   context_hub_backend_->GetMemoryBankEntryIdsWithoutEmbeddings(base::BindOnce(
@@ -797,7 +799,7 @@ void ContextHubService::OnMemoryBankEntriesFetchedForAnnotationUpdate(
 }
 
 bool ContextHubService::CanComputeMemoryBankEmbeddings() {
-  return embedder_ && context_hub_backend_ && embedder_metadata_.IsValid();
+  return embedder_ && context_hub_backend_ && embedder_metadata_.has_value();
 }
 
 void ContextHubService::ComputeMemoryBankEmbeddings(
@@ -1441,6 +1443,14 @@ std::string ContextHubService::GetEffectiveAutoTabGroupsPreferences() const {
 }
 
 bool ContextHubService::SetAutoTabGroupsPreferences(std::string_view text) {
+  if (!StoreAutoTabGroupsPreferences(text)) {
+    return false;
+  }
+  ++auto_tab_groups_preferences_generation_;
+  return true;
+}
+
+bool ContextHubService::StoreAutoTabGroupsPreferences(std::string_view text) {
   if (!base::FeatureList::IsEnabled(
           browser::context_hub::mojom::kAutoTabGroups)) {
     return false;
@@ -1625,6 +1635,50 @@ void ContextHubService::GetAllMemoryBankCollections(
   memory_bank_->GetAllCollections(std::move(callback));
 }
 
+void ContextHubService::SearchMemoryBankEntries(
+    std::string query,
+    MemoryBank::GetEntriesCallback callback) {
+  // Drop any in-flight query job first so a newer search (including a blank
+  // one) always supersedes the previous query and causes its callback to
+  // receive no results in `OnMemoryBankQueryEmbeddingComputed()`.
+  memory_bank_query_embedding_job_.reset();
+  if (!CanComputeMemoryBankEmbeddings() ||
+      base::TrimWhitespaceASCII(query, base::TRIM_ALL).empty()) {
+    std::move(callback).Run({});
+    return;
+  }
+  memory_bank_query_embedding_job_ = embedder_->ComputePassagesEmbeddings(
+      passage_embeddings::PassagePriority::kUserInitiated, {std::move(query)},
+      base::BindOnce(&ContextHubService::OnMemoryBankQueryEmbeddingComputed,
+                     weak_factory_.GetWeakPtr(), std::move(callback)));
+}
+
+void ContextHubService::OnMemoryBankQueryEmbeddingComputed(
+    MemoryBank::GetEntriesCallback callback,
+    std::vector<std::string> query_passages,
+    std::vector<passage_embeddings::Embedding> query_embeddings,
+    uint64_t job_id,
+    passage_embeddings::ComputeEmbeddingsStatus status) {
+  // Ignore queries that were superseded by a newer query or computed by a
+  // previous model version (`EmbedderMetadataUpdated()` drops the job), since
+  // their embeddings would not be comparable with the stored ones.
+  if (!memory_bank_query_embedding_job_ ||
+      memory_bank_query_embedding_job_->id() != job_id) {
+    std::move(callback).Run({});
+    return;
+  }
+  memory_bank_query_embedding_job_.reset();
+  if (status != passage_embeddings::ComputeEmbeddingsStatus::kSuccess ||
+      query_embeddings.size() != 1u) {
+    std::move(callback).Run({});
+    return;
+  }
+  context_hub_backend_->SearchMemoryBankEntriesByEmbedding(
+      std::move(query_embeddings.front()),
+      features::kMemoryBankSearchScoreThreshold.Get(),
+      features::kMaxMemoryBankSearchResults.Get(), std::move(callback));
+}
+
 void ContextHubService::GetTabGroups(GetTabGroupsCallback callback) const {
   if (tab_group_store_) {
     tab_group_store_->GetAllGroups(std::move(callback));
@@ -1697,8 +1751,84 @@ void ContextHubService::OnAllTabGroupsFetchedForConfirmation(
     ConfirmAllTabGroupsCallback callback,
     std::vector<TabGroupEntry> groups) {
   std::vector<base::Uuid> added_group_guids = AddTabGroupsToSyncService(groups);
-  DeleteAllTabGroups(
+  const bool groups_created = !added_group_guids.empty();
+  FinishTabGroupSession(
+      groups_created,
       base::BindOnce(std::move(callback), true, std::move(added_group_guids)));
+}
+
+void ContextHubService::FinishTabGroupSession(bool groups_created,
+                                              base::OnceClosure done) {
+  std::vector<optimization_guide::proto::ChatHistoryTurn> history =
+      GetTabGroupChatHistory();
+  if (groups_created &&
+      std::ranges::any_of(
+          history, [](const optimization_guide::proto::ChatHistoryTurn& turn) {
+            return turn.role() ==
+                   optimization_guide::proto::ChatHistoryTurn::ROLE_USER;
+          })) {
+    RefineAutoTabGroupsPreferences(std::move(history));
+  }
+  ClearTabGroupChatHistory();
+  DeleteAllTabGroups(std::move(done));
+}
+
+void ContextHubService::RefineAutoTabGroupsPreferences(
+    std::vector<optimization_guide::proto::ChatHistoryTurn> history) {
+  if (auto_tab_groups_preference_refinement_in_flight_) {
+    return;
+  }
+  optimization_guide::proto::ContextHubRequest request;
+  request.set_request_type(
+      optimization_guide::proto::
+          CONTEXT_HUB_REQUEST_TYPE_AUTO_TAB_GROUPS_PREFERENCE_REFINEMENT);
+  for (optimization_guide::proto::ChatHistoryTurn& turn : history) {
+    *request.add_chat_history() = std::move(turn);
+  }
+  request.set_auto_tab_groups_preferences(
+      GetEffectiveAutoTabGroupsPreferences());
+
+  auto_tab_groups_preference_refinement_in_flight_ = true;
+  optimization_guide_remote_model_executor_->ExecuteModel(
+      optimization_guide::ModelBasedCapabilityKey::kContextHub, request,
+      optimization_guide::ModelExecutionOptions(),
+      base::BindOnce(
+          &ContextHubService::HandleAutoTabGroupsPreferenceRefinementResult,
+          weak_factory_.GetWeakPtr(), auto_tab_groups_preferences_generation_));
+}
+
+void ContextHubService::HandleAutoTabGroupsPreferenceRefinementResult(
+    uint64_t generation,
+    optimization_guide::OptimizationGuideModelExecutionResult result,
+    std::unique_ptr<optimization_guide::ModelQualityLogEntry> log_entry) {
+  auto_tab_groups_preference_refinement_in_flight_ = false;
+  if (!result.response.has_value()) {
+    return;
+  }
+  std::optional<optimization_guide::proto::ContextHubResponse> response =
+      optimization_guide::ParsedAnyMetadata<
+          optimization_guide::proto::ContextHubResponse>(*result.response);
+  if (!response ||
+      !response->has_auto_tab_groups_preference_refinement_response()) {
+    return;
+  }
+  std::string_view refined = base::TrimWhitespaceASCII(
+      response->auto_tab_groups_preference_refinement_response().preferences(),
+      base::TRIM_ALL);
+  // Ignore empty responses so `StoreAutoTabGroupsPreferences()` does not reset
+  // to defaults.
+  if (refined.empty()) {
+    return;
+  }
+  // Drop stale results if the user saved or reset while the request was in
+  // flight.
+  if (generation != auto_tab_groups_preferences_generation_) {
+    return;
+  }
+  if (refined == GetEffectiveAutoTabGroupsPreferences()) {
+    return;
+  }
+  StoreAutoTabGroupsPreferences(refined);
 }
 
 std::vector<TabGroupEntry> ContextHubService::GetConfirmedTabGroups() const {

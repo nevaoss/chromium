@@ -93,7 +93,6 @@
 #include "ui/views/rect_based_targeting_utils.h"
 #endif
 
-
 #if BUILDFLAG(SUPPORTS_OZONE_X11)
 #include "ui/events/test/events_test_utils_x11.h"
 #endif
@@ -4416,6 +4415,33 @@ TEST_F(MenuControllerTest, MenuHostHasCorrectZOrderLevel) {
   EXPECT_EQ(ui::ZOrderLevel::kFloatingWindow, host->GetZOrderLevel());
 }
 
+// The menu has no bottom inset while its last item is a highlighted footnote,
+// which paints the rounded bottom corners itself. Removing or restoring the
+// footnote after the menu is shown must update the border accordingly.
+TEST_F(MenuControllerTest, BorderFollowsHighlightedFootnote) {
+  CreateMenu({.show = false});
+  MenuItemView* const footnote = menu_item()->AppendMenuItemImpl(
+      5, u"Footnote", ui::ImageModel(), MenuItemView::Type::kHighlighted);
+  CreateMenu();
+  MenuScrollViewContainer* const container =
+      menu_item()->GetSubmenu()->GetScrollViewContainer();
+  ASSERT_TRUE(container);
+  const gfx::Insets insets_with_footnote = container->GetInsets();
+
+  // Removing the footnote restores the bottom inset.
+  menu_item()->RemoveMenuItem(footnote);
+  menu_item()->ChildrenChanged();
+  const gfx::Insets insets_without_footnote = container->GetInsets();
+  EXPECT_GT(insets_without_footnote.bottom(), insets_with_footnote.bottom());
+  EXPECT_EQ(insets_without_footnote.top(), insets_with_footnote.top());
+
+  // Adding a footnote back drops it again.
+  menu_item()->AppendMenuItemImpl(6, u"Footnote", ui::ImageModel(),
+                                  MenuItemView::Type::kHighlighted);
+  menu_item()->ChildrenChanged();
+  EXPECT_EQ(container->GetInsets(), insets_with_footnote);
+}
+
 // Tests that updating an empty menu's children, while the "empty item"
 // placeholder is selected correctly transfers selection to the parent.
 TEST_F(MenuControllerTest, RemoveEmptyMenuMenuItemWhileSelected) {
@@ -5327,6 +5353,13 @@ TEST_F(MenuControllerTest, MenuHostedTextfieldMouseAndVisibility) {
       inline_button, submenu, inline_button->GetLocalBounds().CenterPoint()));
   EXPECT_TRUE(textfield->HasFocus());
   EXPECT_EQ(nullptr, hot_button());
+  // The hovered inline button is not the menu's hot button, so arrow keys
+  // still start from the textfield.
+  ASSERT_EQ(Button::STATE_HOVERED, inline_button->GetState());
+  DispatchKey(ui::VKEY_DOWN);
+  EXPECT_EQ(sibling_button, hot_button());
+  DispatchKey(ui::VKEY_UP);
+  ASSERT_TRUE(textfield->HasFocus());
   ProcessMouseWheel(
       submenu,
       ui::MouseWheelEvent(gfx::Vector2d(0, -ui::MouseWheelEvent::kWheelDelta),
@@ -5356,7 +5389,7 @@ TEST_F(MenuControllerTest, MenuHostedTextfieldMouseAndVisibility) {
   DispatchKey(ui::VKEY_RETURN);
   EXPECT_NE(MenuController::ExitType::kAll, menu_exit_type());
   EXPECT_TRUE(textfield->HasFocus());
-  EXPECT_EQ(2, ax_counter.GetCount(ax::mojom::Event::kFocus, textfield));
+  EXPECT_EQ(3, ax_counter.GetCount(ax::mojom::Event::kFocus, textfield));
 
   // Down moves from the textfield to the sibling button and Up returns, also
   // after the pointer leaves the menu.
@@ -5384,7 +5417,7 @@ TEST_F(MenuControllerTest, MenuHostedTextfieldMouseAndVisibility) {
   textfield->RequestFocus();
   ASSERT_TRUE(textfield->HasFocus());
   EXPECT_EQ(first_item, pending_state_item());
-  EXPECT_EQ(4, ax_counter.GetCount(ax::mojom::Event::kFocus, textfield));
+  EXPECT_EQ(5, ax_counter.GetCount(ax::mojom::Event::kFocus, textfield));
 #if !BUILDFLAG(IS_MAC)
   EXPECT_TRUE(has_popup_focus(textfield));
 #endif

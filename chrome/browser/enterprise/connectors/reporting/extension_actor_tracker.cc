@@ -8,7 +8,9 @@
 
 #include "base/feature_list.h"
 #include "base/logging.h"
+#include "base/metrics/histogram_functions.h"
 #include "chrome/browser/enterprise/connectors/connectors_service.h"
+#include "chrome/browser/enterprise/connectors/reporting/extension_actor_attribution_metrics.h"
 #include "chrome/browser/extensions/api/tabs/tabs_api.h"
 #include "components/enterprise/connectors/core/features.h"
 #include "components/enterprise/connectors/core/reporting_constants.h"
@@ -28,6 +30,12 @@ namespace {
 
 bool IsExtensionOrigin(const std::optional<url::Origin>& origin) {
   return origin.has_value() && origin->scheme() == extensions::kExtensionScheme;
+}
+
+// Returns true if `transition` is a reload or a back/forward navigation.
+bool IsReloadOrHistoryTransition(ui::PageTransition transition) {
+  return ui::PageTransitionCoreTypeIs(transition, ui::PAGE_TRANSITION_RELOAD) ||
+         (transition & ui::PAGE_TRANSITION_FORWARD_BACK);
 }
 
 // Returns true if `command` navigates to an existing session history entry.
@@ -115,8 +123,7 @@ void ExtensionActorTracker::ClearActiveActor(
     return;
   }
   if (auto* tracker = FromWebContents(web_contents)) {
-    tracker->active_actor_id_.reset();
-    tracker->is_initial_navigation_ = false;
+    tracker->ResetActiveActor(ExtensionActorClearReason::kExplicit);
   }
 }
 
@@ -136,21 +143,14 @@ void ExtensionActorTracker::DidStartNavigation(
   // unless an extension just started this reload or history navigation.
   ui::PageTransition transition = navigation_handle->GetPageTransition();
   bool is_extension_reload_or_history =
-      is_initial_navigation_ &&
-      (ui::PageTransitionCoreTypeIs(transition, ui::PAGE_TRANSITION_RELOAD) ||
-       (transition & ui::PAGE_TRANSITION_FORWARD_BACK));
+      is_initial_navigation_ && IsReloadOrHistoryTransition(transition);
   if (!navigation_handle->IsInPrimaryMainFrame() ||
       navigation_handle->IsRendererInitiated() ||
       (transition & ui::PAGE_TRANSITION_FROM_API) ||
       is_extension_reload_or_history) {
     return;
   }
-  if (active_actor_id_) {
-    DVLOG(1) << "Browser-initiated navigation cleared extension actor "
-             << *active_actor_id_;
-  }
-  active_actor_id_.reset();
-  is_initial_navigation_ = false;
+  ResetActiveActor(ExtensionActorClearReason::kBrowserInitiatedNavigation);
 }
 
 void ExtensionActorTracker::DidFinishNavigation(
@@ -162,7 +162,10 @@ void ExtensionActorTracker::DidFinishNavigation(
 
   bool is_initial_navigation = std::exchange(is_initial_navigation_, false);
 
-  if (IsExtensionOrigin(navigation_handle->GetInitiatorOrigin())) {
+  // A reload or back/forward keeps the original initiator, even when the user
+  // starts it (e.g. by bypassing an interstitial).
+  if (IsExtensionOrigin(navigation_handle->GetInitiatorOrigin()) &&
+      !IsReloadOrHistoryTransition(navigation_handle->GetPageTransition())) {
     active_actor_id_ = navigation_handle->GetInitiatorOrigin()->host();
     return;
   }
@@ -175,7 +178,7 @@ void ExtensionActorTracker::DidFinishNavigation(
     return;
   }
 
-  active_actor_id_.reset();
+  ResetActiveActor(ExtensionActorClearReason::kNonExtensionNavigation);
 }
 
 void ExtensionActorTracker::DidGetUserInteraction(
@@ -185,8 +188,7 @@ void ExtensionActorTracker::DidGetUserInteraction(
       event.GetType() == blink::WebInputEvent::Type::kGestureScrollBegin) {
     return;
   }
-  active_actor_id_.reset();
-  is_initial_navigation_ = false;
+  ResetActiveActor(ExtensionActorClearReason::kUserInteraction);
 }
 
 void ExtensionActorTracker::DidOpenRequestedURL(
@@ -210,6 +212,17 @@ void ExtensionActorTracker::DidOpenRequestedURL(
   } else {
     ClearActiveActor(new_contents);
   }
+}
+
+void ExtensionActorTracker::ResetActiveActor(ExtensionActorClearReason reason) {
+  is_initial_navigation_ = false;
+  if (!active_actor_id_.has_value()) {
+    return;
+  }
+  DVLOG(1) << "Cleared extension actor " << *active_actor_id_ << " (reason "
+           << static_cast<int>(reason) << ")";
+  active_actor_id_.reset();
+  base::UmaHistogramEnumeration(kExtensionActorTrackerClearedHistogram, reason);
 }
 
 WEB_CONTENTS_USER_DATA_KEY_IMPL(ExtensionActorTracker);

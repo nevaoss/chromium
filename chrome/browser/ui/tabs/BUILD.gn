@@ -592,7 +592,6 @@ if (!is_android) {
       "//chrome/browser/page_info",
       "//chrome/browser/page_load_metrics",
       "//chrome/browser/password_manager",
-      "//chrome/browser/payments",
       "//chrome/browser/permissions",
       "//chrome/browser/picture_in_picture",
       "//chrome/browser/predictors",
@@ -731,6 +730,7 @@ if (!is_android) {
       "//components/page_content_annotations/content",
       "//components/page_content_annotations/core",
       "//components/passage_embeddings/core",
+      "//components/payments/content",
       "//components/payments/core",
       "//components/performance_manager",
       "//components/permissions",
@@ -1033,7 +1033,10 @@ if (!is_android) {
   source_set("interactive_ui_tests") {
     testonly = true
     defines = [ "HAS_OUT_OF_PROC_TEST_RUNNER" ]
-    sources = [ "vertical_tab_strip_state_controller_interactive_uitest.cc" ]
+    sources = [
+      "vertical_tab_iph_controller_interactive_uitest.cc",
+      "vertical_tab_strip_state_controller_interactive_uitest.cc",
+    ]
 
     sources += [ "tab_dialog_manager_interactive_uitest.cc" ]
 
@@ -1042,6 +1045,7 @@ if (!is_android) {
       ":test_support",
       "//base",
       "//chrome/browser/ui:browser_commands",
+      "//chrome/browser/ui:browser_tabstrip",
       "//chrome/browser/ui:ui_features",
       "//chrome/browser/ui/toasts",
       "//chrome/browser/ui/toasts/api:toasts",
@@ -1101,6 +1105,7 @@ if (!is_android) {
       "//chrome/app:command_ids",
       "//chrome/browser/actor",
       "//chrome/browser/actor:test_support",
+      "//chrome/browser/apps/app_service",
       "//chrome/browser/commerce",
       "//chrome/browser/content_settings:content_settings_factory",
       "//chrome/browser/contextual_tasks",

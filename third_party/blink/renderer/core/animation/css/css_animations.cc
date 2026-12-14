@@ -35,6 +35,7 @@
 #include <ranges>
 #include <tuple>
 
+#include "base/no_destructor.h"
 #include "third_party/blink/public/platform/platform.h"
 #include "third_party/blink/renderer/bindings/core/v8/v8_computed_effect_timing.h"
 #include "third_party/blink/renderer/bindings/core/v8/v8_timeline_range_offset.h"
@@ -1066,19 +1067,19 @@ Vector<const CSSProperty*> PropertiesForTransitionAll(
 
 const StylePropertyShorthand& PropertiesForTransitionAllDiscrete(
     const ExecutionContext* execution_context) {
-  DEFINE_STATIC_LOCAL(Vector<const CSSProperty*>, properties,
-                      (PropertiesForTransitionAll(true, execution_context)));
-  DEFINE_STATIC_LOCAL(StylePropertyShorthand, property_shorthand,
-                      (CSSPropertyID::kInvalid, properties));
+  static base::NoDestructor<Vector<const CSSProperty*>> properties(
+      PropertiesForTransitionAll(true, execution_context));
+  static StylePropertyShorthand property_shorthand(CSSPropertyID::kInvalid,
+                                                   *properties);
   return property_shorthand;
 }
 
 const StylePropertyShorthand& PropertiesForTransitionAllNormal(
     const ExecutionContext* execution_context) {
-  DEFINE_STATIC_LOCAL(Vector<const CSSProperty*>, properties,
-                      (PropertiesForTransitionAll(false, execution_context)));
-  DEFINE_STATIC_LOCAL(StylePropertyShorthand, property_shorthand,
-                      (CSSPropertyID::kInvalid, properties));
+  static base::NoDestructor<Vector<const CSSProperty*>> properties(
+      PropertiesForTransitionAll(false, execution_context));
+  static StylePropertyShorthand property_shorthand(CSSPropertyID::kInvalid,
+                                                   *properties);
   return property_shorthand;
 }
 
@@ -3338,6 +3339,7 @@ HeapVector<Member<Element>> CollectAncestorsToEnsure(Element& element,
   Element* ancestor = &element;
   do {
     ancestor = LayoutTreeBuilderTraversal::ParentElement(*ancestor);
+    CHECK(ancestor);
     ancestors.push_back(ancestor);
   } while (ancestor != root);
   return ancestors;
@@ -3469,7 +3471,11 @@ const ComputedStyle& CSSAnimations::CalculateAfterChangeStyle(
   return state.base_style;
 }
 
-void CSSAnimations::Cancel() {
+void CSSAnimations::Cancel(const Document& document) {
+  const StyleEngine& style_engine = document.GetStyleEngine();
+  CHECK(!style_engine.InApplyAnimatedStyle());
+  CHECK(!style_engine.InApplyAnimationUpdate());
+
   for (const auto& running_animation : running_animations_) {
     running_animation->animation->cancel();
     running_animation->animation->Update(kTimingUpdateOnDemand);

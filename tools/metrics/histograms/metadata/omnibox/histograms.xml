@@ -2280,18 +2280,6 @@ Keep consistent with active providers. Doesn't need to include every provider in
   </summary>
 </histogram>
 
-<histogram name="Omnibox.GroupId.ToggledOff" enum="GroupId"
-    expires_after="2025-11-02">
-  <owner>mahmadi@google.com</owner>
-  <owner>chrome-desktop-search@google.com</owner>
-  <summary>
-    Counts the number of times a suggestion group ID is prevented form appearing
-    in the results. This is recorded when the user hides a set of grouped
-    suggestions, such as trending zero-suggest, in the omnibox UI using the
-    control in the grouped suggestions' header.
-  </summary>
-</histogram>
-
 <histogram name="Omnibox.GroupId.ToggledOn" enum="GroupId"
     expires_after="2025-04-29">
   <owner>mahmadi@google.com</owner>
@@ -3914,7 +3902,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.Popup.Aim.ConstructionToFirstShownDuration" units="ms"
-    expires_after="2026-12-22">
+    expires_after="2027-05-08">
   <owner>mahmadi@chromium.org</owner>
   <owner>kylixrd@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
@@ -4590,23 +4578,6 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram
-    name="Omnibox.SearchPrefetch.SearchWhatYouTypedWasAlsoSuggested.{HistoryOrSuggest}"
-    enum="Boolean" expires_after="2023-05-02">
-  <owner>ryansturm@chromium.org</owner>
-  <owner>chrome-desktop-search@google.com</owner>
-  <summary>
-    Records whether a &quot;search what you type&quot; omnibox navigation was
-    also a {HistoryOrSuggest} type. Recorded when the user navigates to a search
-    via typing the full query into the omnibox.
-  </summary>
-  <token key="HistoryOrSuggest">
-    <variant name="History" summary="history"/>
-    <variant name="HistoryOrSuggest" summary="history or suggest"/>
-    <variant name="Suggest" summary="suggest"/>
-  </token>
-</histogram>
-
-<histogram
     name="Omnibox.SearchPrefetch.TakePrefetchResponseFromMemoryCache.ResourceResponseReceived"
     enum="Boolean" expires_after="2027-02-14">
   <owner>gjc@google.com</owner>
@@ -4854,26 +4825,6 @@ Keep consistent with active providers. Doesn't need to include every provider in
     &quot;Resume Journey&quot; can be shown. If multiple actions start being
     shown in the popup, comparing to the total count becomes misleading to
     interpret as a CTR.
-  </summary>
-</histogram>
-
-<histogram name="Omnibox.SuggestionUsed.ResumeJourney.ClusterKeywordType"
-    enum="HistoryClusterKeywordType" expires_after="2024-03-17">
-  <owner>sophiechang@chromium.org</owner>
-  <owner>chrome-journeys@google.com</owner>
-  <summary>
-    Logs the type of the matched cluster keyword of &quot;Resume Journey&quot;
-    omnibox actions actually selected by the user.
-
-    This can be combined with Omnibox.ResumeJourneyShown.ClusterKeywordType to
-    compute the precision (or CTR) of the &quot;Resume Journey&quot; omnibox
-    action on a keyword type basis.
-
-    It's safe to compare the total count of this metric to the total count of
-    Omnibox.ResumeJourneyShown.ClusterKeywordType because within a single popup,
-    only zero or one &quot;Resume Journey&quot; can be shown. If multiple
-    actions start being shown in the popup, comparing to the total count becomes
-    misleading to interpret as a CTR.
   </summary>
 </histogram>
 
@@ -5259,7 +5210,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 
 <histogram
     name="Omnibox.SuggestRequestsSent.ResultCount.EnterpriseSearchAggregatorSuggest{EnterpriseSuggestionType}"
-    units="count" expires_after="2026-11-12">
+    units="count" expires_after="2027-05-10">
   <owner>ananyaseelam@chromium.org</owner>
   <owner>manukh@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
@@ -5989,7 +5940,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.WebUI.ResultChangedToRepaintLatency.ToPaint"
-    units="ms" expires_after="2026-12-22">
+    units="ms" expires_after="2027-05-08">
   <owner>mahmadi@chromium.org</owner>
   <owner>kylixrd@google.com</owner>
   <owner>chrome-desktop-search@google.com</owner>

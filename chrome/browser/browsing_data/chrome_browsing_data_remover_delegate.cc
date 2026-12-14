@@ -200,6 +200,7 @@
 #include "chrome/browser/new_tab_page/microsoft_auth/microsoft_auth_service.h"
 #include "chrome/browser/new_tab_page/microsoft_auth/microsoft_auth_service_factory.h"
 #include "chrome/browser/user_education/browser_user_education_storage_service.h"
+#include "chrome/browser/web_applications/isolated_web_apps/controlled_frame_partitions_manager.h"
 #include "chrome/browser/web_applications/web_app.h"
 #include "chrome/browser/web_applications/web_app_command_scheduler.h"
 #include "chrome/browser/web_applications/web_app_provider.h"
@@ -223,6 +224,7 @@
 #include "chromeos/ash/components/dbus/attestation/attestation_client.h"
 #include "chromeos/ash/components/dbus/attestation/interface.pb.h"
 #include "chromeos/ash/components/dbus/constants/attestation_constants.h"
+#include "chromeos/ash/components/dbus/cryptohome/rpc.pb.h"
 #include "chromeos/ash/components/dbus/dbus_thread_manager.h"
 #include "chromeos/components/mahi/public/cpp/mahi_manager.h"
 #include "chromeos/constants/chromeos_features.h"
@@ -1484,17 +1486,16 @@ void ChromeBrowsingDataRemoverDelegate::RemoveEmbedderData(
   // DATA_TYPE_CONTROLLED_FRAME is specified in `remove_mask`.
   if (!filter_builder->GetStoragePartitionConfig().has_value() &&
       content::AreIsolatedWebAppsEnabled(profile_)) {
-    const web_app::WebAppRegistrar& web_app_registrar =
-        web_app::WebAppProvider::GetForLocalAppsUnchecked(profile_)
-            ->registrar_unsafe();
+    const auto& provider =
+        CHECK_DEREF(web_app::WebAppProvider::GetForWebApps(profile_));
     for (const web_app::WebApp& web_app :
-         web_app_registrar.GetAppsIncludingStubs()) {
+         provider.registrar_unsafe().GetAppsIncludingStubs()) {
       if (!filter.Run(web_app.scope())) {
         continue;
       }
       std::vector<content::StoragePartitionConfig> partitions =
-          web_app_registrar.GetIsolatedWebAppStoragePartitionConfigs(
-              web_app.app_id());
+          web_app::GetIsolatedWebAppStoragePartitionConfigs(provider,
+                                                            web_app.app_id());
       for (const content::StoragePartitionConfig& partition : partitions) {
         // Only delete data types that live on a StoragePartition.
         uint64_t iwa_remove_mask =
@@ -1544,26 +1545,6 @@ void ChromeBrowsingDataRemoverDelegate::RemoveEmbedderData(
 #else   // BUILDFLAG(IS_ANDROID)
     NOTIMPLEMENTED();
 #endif  // BUILDFLAG(IS_ANDROID)
-  }
-
-  //////////////////////////////////////////////////////////////////////////////
-  // DATA_TYPE_RELATED_WEBSITE_SETS_PERMISSIONS
-  if (remove_mask & content::BrowsingDataRemover::
-                        DATA_TYPE_RELATED_WEBSITE_SETS_PERMISSIONS) {
-    host_content_settings_map_->ClearSettingsForOneTypeWithPredicate(
-        ContentSettingsType::STORAGE_ACCESS,
-        [&](const ContentSettingPatternSource& setting) {
-          return setting.metadata.decided_by_related_website_sets() &&
-                 std::ranges::any_of(
-                     filter_builder->GetOrigins(),
-                     [&](const url::Origin& origin) -> bool {
-                       return net::SchemefulSite(
-                                  setting.primary_pattern.ToRepresentativeUrl())
-                                  .IsSameSiteWith(origin) ||
-                              setting.secondary_pattern.Matches(
-                                  origin.GetURL());
-                     });
-        });
   }
 
   if (remove_mask & constants::DATA_TYPE_SEARCH_ENGINE_CHOICE) {

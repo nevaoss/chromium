@@ -53,6 +53,7 @@ namespace glic {
 class AuthController;
 class ContextualCueingService;
 class GlicActivityManager;
+class GlicActivityManagerImpl;
 class LegacyGlicActivityManager;
 class GlicActorPolicyChecker;
 class GlicEnabling;
@@ -159,11 +160,9 @@ class GlicKeyedService : public KeyedService, public base::SupportsUserData {
   // with this render frame host.
   void CloseAndShutdown(content::RenderFrameHost* render_frame_host);
 
-  // Close the panel. Virtual for testing.
-  // TODO(crbug.com/448406730): Remove testing logic that relies on
-  // GKS::CloseFloatingPanel since close panel is now being handled by
-  // EmbedderDelegate.
-  virtual void CloseFloatingPanel();
+  // Cancels in-flight invocations and active actor tasks, closes all Glic UI
+  // embedders, and hibernates all instances for locked fullscreen mode.
+  void CloseAllForLockedFullscreen();
 
   GlicEnabling& enabling() { return *enabling_.get(); }
 
@@ -183,9 +182,6 @@ class GlicKeyedService : public KeyedService, public base::SupportsUserData {
   // for testing.
   virtual bool IsPanelShowingForBrowser(
       const BrowserWindowInterface& bwi) const;
-
-  // Virtual for testing.
-  virtual bool IsWindowDetached() const;
 
   void SetContextAccessIndicator(bool show);
 
@@ -245,9 +241,6 @@ class GlicKeyedService : public KeyedService, public base::SupportsUserData {
   virtual void TryPreload(GlicWarmingTrigger trigger);
   void TryPreloadAfterDelay(GlicWarmingTrigger trigger);
   void Reload(content::RenderFrameHost* render_frame_host);
-  // Close the active embedder for an instance associated with this render frame
-  // host.
-  void Close(content::RenderFrameHost* outermost_render_frame_host);
   // Archive the active embedder for an instance associated with this render
   // frame host.
   void Archive(content::RenderFrameHost* outermost_render_frame_host);
@@ -329,7 +322,7 @@ class GlicKeyedService : public KeyedService, public base::SupportsUserData {
   std::unique_ptr<GlicExperimentalOptInController> opt_in_controller_;
   std::unique_ptr<GlicClientDataStorage> client_data_storage_;
   std::unique_ptr<GlicInstanceCoordinatorImpl> instance_coordinator_;
-  std::unique_ptr<GlicActivityManager> activity_manager_;
+  std::unique_ptr<GlicActivityManagerImpl> activity_manager_;
   std::unique_ptr<LegacyGlicActivityManager> legacy_activity_manager_;
   std::unique_ptr<GlicShareImageHandler> share_image_handler_;
 

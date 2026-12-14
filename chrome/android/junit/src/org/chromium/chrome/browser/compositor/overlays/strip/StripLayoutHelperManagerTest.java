@@ -226,6 +226,7 @@ public class StripLayoutHelperManagerTest {
     private Activity mActivity;
     private ToolbarControlContainer mControlContainer;
     private ViewStub mTabHoverCardViewStub;
+    private ViewStub mTabGroupHoverCardViewStub;
     private SettableMonotonicObservableSupplier<TabModelStartupInfo> mTabModelStartupInfoSupplier;
     private SettableNonNullObservableSupplier<Integer> mTabStripHeightSupplier;
     private int mToolbarPrimaryColor;
@@ -271,6 +272,7 @@ public class StripLayoutHelperManagerTest {
 
         mControlContainer = new ToolbarControlContainer(mActivity, null);
         mTabHoverCardViewStub = new ViewStub(mActivity);
+        mTabGroupHoverCardViewStub = new ViewStub(mActivity);
         when(mToolbarManager.getStatusBarColorController()).thenReturn(mStatusBarColorController);
         when(mDesktopWindowStateManager.isInUnfocusedDesktopWindow()).thenReturn(false);
         when(mWindowAndroid.getActivity()).thenReturn(new WeakReference<>(mActivity));
@@ -327,6 +329,7 @@ public class StripLayoutHelperManagerTest {
                         mDragDropDelegate,
                         mControlContainer,
                         mTabHoverCardViewStub,
+                        mTabGroupHoverCardViewStub,
                         mTabContentManagerSupplier,
                         mBrowserControlStateProvider,
                         mWindowAndroid,
@@ -1617,6 +1620,29 @@ public class StripLayoutHelperManagerTest {
         assertNull(mStripLayoutHelperManager.getNtbWebUiNativePtr());
         assertEquals(0, mControlContainer.getChildCount());
         assertFalse(AccessibilityState.getListeners().contains(coordinator));
+    }
+
+    @Test
+    public void testSetProfileOnSceneLayer_NativeNewTabButton() {
+        // initializeTest() in beforeTest() already set the TabModelSelector with the WebUI new tab
+        // button disabled.
+        assertNull(mStripLayoutHelperManager.getNtbWebUiNativePtr());
+        verify(mTabStripTreeProvider).setProfile(mProfile);
+    }
+
+    @Test
+    @EnableFeatures({
+        ChromeFeatureList.ANDROID_NEW_TAB_BUTTON_TABSTRIP_WEB_UI,
+        ChromeFeatureList.ANDROID_OPEN_INCOGNITO_AS_WINDOW
+    })
+    public void testSetProfileOnSceneLayer_NotCalledWithNtbWebUi() {
+        mStripLayoutHelperManager.destroy();
+        IncognitoUtils.setShouldOpenIncognitoAsWindowForTesting(true);
+        clearInvocations(mTabStripTreeProvider);
+        initializeTest();
+
+        assertEquals(mNtbWebUiNativePtr, mStripLayoutHelperManager.getNtbWebUiNativePtr());
+        verify(mTabStripTreeProvider, never()).setProfile(any());
     }
 
     @Test

@@ -103,6 +103,13 @@ struct GlicMarketingAutoOpenFeatureParams {
   int max_impressions = 1;
 };
 
+struct GlicTextSelectionContextMenuFeatureParams {
+  bool message_first_fre = false;
+  // Whether the selected text is auto-submitted with a default prompt instead
+  // of only being attached to the input area for the user to submit manually.
+  bool auto_submit = false;
+};
+
 class GlicFreStore;
 // Provider-specific data for a profile's Glic surface. Feature code reads
 // values from here instead of checking which provider the profile uses.
@@ -147,6 +154,9 @@ class GlicProviderSpec {
   virtual bool IsActuationSupported() const = 0;
   // Whether this provider requires NoWebview mode.
   virtual bool RequiresNoWebview() const = 0;
+  // Returns the guest URL before `GetLocalizedGuestURL()` appends `hl`, or an
+  // empty GURL if none is configured.
+  virtual GURL GetUnlocalizedGuestUrl(Profile* profile) const = 0;
   // Returns the localized guest URL to load for `profile`, or an empty GURL
   // if none is configured.
   virtual GURL GetGuestUrl(Profile* profile) const = 0;
@@ -162,7 +172,7 @@ class GlicProviderSpec {
   virtual const GlicFreStore& GetFreStore() const = 0;
   // Key for prefs that are kept per guest URL, e.g. the web client's client
   // data storage. Gemini: the guest URL host, or `kGeminiGuestUrlKey` if it has
-  // none. Gemini Enterprise: the latched guest URL without `hl`.
+  // none. Gemini Enterprise: the latched guest URL without `hl` or `idp`.
   // Persisted; must not change.
   virtual std::string GetGuestUrlKey() const = 0;
   // Whether the web client's data in the webview partition's localStorage is
@@ -200,8 +210,13 @@ class GlicProviderSpec {
   virtual GlicIndigoFeatureParams GetIndigoFeatureParams() const = 0;
   virtual GlicMarketingAutoOpenFeatureParams GetMarketingAutoOpenFeatureParams()
       const = 0;
+  virtual GlicTextSelectionContextMenuFeatureParams
+  GetTextSelectionContextMenuFeatureParams() const = 0;
   // Whether this provider's guest supports server-side rendering.
   virtual bool SupportsSsr() const = 0;
+  // Whether this provider's NoWebview guest loads the Glic API bundle from
+  // `chrome__glic_api.js` instead of the legacy `glic-bootstrap` postMessage.
+  virtual bool SupportsApiBundleResource() const = 0;
   // Whether daisy-chained tabs (e.g. tabs opened via CreateTab or link clicks)
   // are automatically pinned as shared context when bound to a Glic instance.
   virtual bool PinOnBindEnabled() const = 0;

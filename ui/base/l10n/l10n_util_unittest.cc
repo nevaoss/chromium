@@ -657,7 +657,7 @@ TEST_F(L10nUtilTest, GetDisplayNameForLocale) {
   result = l10n_util::GetDisplayNameForLocale("mo-MD", "en", false);
   EXPECT_EQ(l10n_util::GetDisplayNameForLocale("ro-MD", "en", false), result);
 
-  result = l10n_util::GetDisplayNameForCountry("BR", "en");
+  result = l10n_util::GetDisplayNameForCountry("BR", GetKnownLanguageTag("en"));
   EXPECT_EQ(u"Brazil", result);
 
   result = l10n_util::GetDisplayNameForLocale("xx-XX", "en", false);
@@ -706,18 +706,21 @@ TEST_F(L10nUtilTest, GetDisplayNameForLocale) {
 #define MAYBE_GetDisplayNameForCountry GetDisplayNameForCountry
 #endif
 TEST_F(L10nUtilTest, MAYBE_GetDisplayNameForCountry) {
-  std::u16string result = l10n_util::GetDisplayNameForCountry("BR", "en");
+  std::u16string result =
+      l10n_util::GetDisplayNameForCountry("BR", GetKnownLanguageTag("en"));
   EXPECT_EQ(u"Brazil", result);
 
-  result = l10n_util::GetDisplayNameForCountry("419", "en");
+  result =
+      l10n_util::GetDisplayNameForCountry("419", GetKnownLanguageTag("en"));
   EXPECT_EQ(u"Latin America", result);
 
-  result = l10n_util::GetDisplayNameForCountry("XX", "en");
+  result = l10n_util::GetDisplayNameForCountry("XX", GetKnownLanguageTag("en"));
   EXPECT_EQ(u"XX", result);
 }
 
 TEST_F(L10nUtilTest, GetDisplayNameForCountryEmptyCode) {
-  std::u16string result = l10n_util::GetDisplayNameForCountry("", "en");
+  std::u16string result =
+      l10n_util::GetDisplayNameForCountry("", GetKnownLanguageTag("en"));
   EXPECT_EQ(u"", result);
 }
 
@@ -782,13 +785,20 @@ TEST_F(L10nUtilTest, IsPossibleAcceptLanguage) {
 }
 
 TEST_F(L10nUtilTest, IsAcceptLanguageDisplayable) {
-  EXPECT_TRUE(l10n_util::IsAcceptLanguageDisplayable("en", "es-419"));
-  EXPECT_TRUE(l10n_util::IsAcceptLanguageDisplayable("en", "en-GB"));
-  EXPECT_TRUE(l10n_util::IsAcceptLanguageDisplayable("es", "fil"));
-  EXPECT_TRUE(l10n_util::IsAcceptLanguageDisplayable("de", "zu"));
+  EXPECT_TRUE(l10n_util::IsAcceptLanguageDisplayable(
+      GetKnownLanguageTag("en"), GetKnownLanguageTag("es-419")));
+  EXPECT_TRUE(l10n_util::IsAcceptLanguageDisplayable(
+      GetKnownLanguageTag("en"), GetKnownLanguageTag("en-GB")));
+  EXPECT_TRUE(l10n_util::IsAcceptLanguageDisplayable(
+      GetKnownLanguageTag("es"), GetKnownLanguageTag("fil")));
+  EXPECT_TRUE(l10n_util::IsAcceptLanguageDisplayable(
+      GetKnownLanguageTag("de"), GetKnownLanguageTag("zu")));
 
-  // "iw" now matches "he".
-  EXPECT_TRUE(l10n_util::IsAcceptLanguageDisplayable("es", "iw"));
+  // "iw" is parsed as "he".
+  std::optional<LanguageTag> iw = GetLanguageTagFromString("iw");
+  ASSERT_TRUE(iw);
+  EXPECT_TRUE(
+      l10n_util::IsAcceptLanguageDisplayable(GetKnownLanguageTag("es"), *iw));
 }
 
 TEST_F(L10nUtilTest, KeepAcceptedLanguages) {

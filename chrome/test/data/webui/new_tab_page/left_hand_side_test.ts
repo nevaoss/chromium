@@ -30,6 +30,18 @@ suite('NewTabPageLeftHandSideTest', () => {
     return leftHandSide.shadowRoot.querySelector<IframeElement>('#expanded');
   }
 
+  function getGhostLoader(): HTMLElement|null {
+    return leftHandSide.shadowRoot.querySelector<HTMLElement>('#ghostLoader');
+  }
+
+  // The ghost loader is only in the DOM while the rail is expanded, so a
+  // missing ghost loader is not visible.
+  function isGhostLoaderVisible(): boolean {
+    const ghostLoader = getGhostLoader();
+    return !!ghostLoader &&
+        getComputedStyle(ghostLoader).visibility === 'visible';
+  }
+
   function getExpandedIframeWindow(): Window {
     const iframeElement = getExpandedIframe();
     assertTrue(!!iframeElement);
@@ -55,7 +67,6 @@ suite('NewTabPageLeftHandSideTest', () => {
     // transitioning.
     document.documentElement.style.setProperty('--cr-animations-disabled', '1');
     loadTimeData.overrideValues({
-      enableThreadsRailHybrid: true,
       expandedLhsUrl: EXPANDED_LHS_URL,
       lhsRailConfig: {items: []},
       threadsRailPreloadDebounceMs: 0,
@@ -103,8 +114,7 @@ suite('NewTabPageLeftHandSideTest', () => {
     assertEquals('light', getComputedStyle(iframe).colorScheme);
   });
 
-  test('renders folded rail when hybrid is enabled', async () => {
-    loadTimeData.overrideValues({enableThreadsRailHybrid: true});
+  test('renders folded rail', async () => {
     await createLeftHandSide();
 
     const folded =
@@ -113,63 +123,27 @@ suite('NewTabPageLeftHandSideTest', () => {
     assertEquals('CR-THREADS-RAIL', folded.tagName);
   });
 
-  test('does not render folded rail when hybrid is disabled', async () => {
-    loadTimeData.overrideValues({enableThreadsRailHybrid: false});
+  test('renders expanded LHS iframe on expand', async () => {
     await createLeftHandSide();
 
-    assertFalse(!!leftHandSide.shadowRoot.querySelector('#folded'));
-  });
-
-  [true, false].forEach(enableThreadsRailHybrid => {
-    const mode = enableThreadsRailHybrid ? 'hybrid' : 'non-hybrid';
-
-    test(`renders expanded LHS iframe in ${mode} mode`, async () => {
-      loadTimeData.overrideValues({enableThreadsRailHybrid});
-      await createLeftHandSide();
-
-      if (enableThreadsRailHybrid) {
-        assertFalse(!!getExpandedIframe());
-        assertEquals(0, windowProxy.getCallCount('ensureLazyLoaded'));
-        await expandLeftHandSide();
-        assertEquals(1, windowProxy.getCallCount('ensureLazyLoaded'));
-      }
-
-      const iframe = getExpandedIframe();
-      assertTrue(!!iframe);
-      assertEquals('NTP-IFRAME', iframe.tagName);
-      assertEquals(EXPANDED_LHS_URL, iframe.src);
-      assertEquals('clipboard-write; unbounded-element', iframe.allow);
-      assertEquals(enableThreadsRailHybrid ? '261px' : '', iframe.style.width);
-      // In hybrid mode the host starts at the folded rail's width. In
-      // full-iframe mode no width is known until the iframe reports one.
-      const folded =
-          leftHandSide.shadowRoot.querySelector<HTMLElement>('#folded');
-      if (enableThreadsRailHybrid) {
-        assertTrue(!!folded);
-        assertTrue(folded.offsetWidth > 0 && folded.offsetWidth < 261);
-      }
-      assertEquals(
-          enableThreadsRailHybrid ? `${folded!.offsetWidth}px` : '',
-          getHostWidthProperty());
-      assertTrue(iframe.hidden);
-      assertFalse(iframe.classList.contains('ready'));
-    });
-  });
-
-  test('updates ready state on NTP_LHS_READY in non-hybrid mode', async () => {
-    loadTimeData.overrideValues({enableThreadsRailHybrid: false});
-    await createLeftHandSide();
-
-    postLhsMessage({
-      type: NtpLhsMessageType.NTP_LHS_READY,
-    });
-    await microtasksFinished();
+    assertFalse(!!getExpandedIframe());
+    assertEquals(0, windowProxy.getCallCount('ensureLazyLoaded'));
+    await expandLeftHandSide();
+    assertEquals(1, windowProxy.getCallCount('ensureLazyLoaded'));
 
     const iframe = getExpandedIframe();
     assertTrue(!!iframe);
-    assertEquals('', iframe.style.width);
-    assertFalse(iframe.hidden);
-    assertTrue(iframe.classList.contains('ready'));
+    assertEquals('NTP-IFRAME', iframe.tagName);
+    assertEquals(EXPANDED_LHS_URL, iframe.src);
+    assertEquals('clipboard-write; unbounded-element', iframe.allow);
+    assertEquals('261px', iframe.style.width);
+    // The host expands to the default expanded width while the ghost loader is
+    // shown.
+    assertEquals('261px', getHostWidthProperty());
+    assertTrue(!!getGhostLoader());
+    assertTrue(isGhostLoaderVisible());
+    assertTrue(iframe.hidden);
+    assertFalse(iframe.classList.contains('ready'));
   });
 
   test('updates expanded width and ready state on NTP_LHS_READY', async () => {
@@ -263,8 +237,7 @@ suite('NewTabPageLeftHandSideTest', () => {
         assertEquals('261px', iframe.style.width);
       });
 
-  test('handles NTP_LHS_CLOSE message in hybrid mode', async () => {
-    loadTimeData.overrideValues({enableThreadsRailHybrid: true});
+  test('handles NTP_LHS_CLOSE message', async () => {
     await createLeftHandSide();
 
     const folded =
@@ -281,7 +254,6 @@ suite('NewTabPageLeftHandSideTest', () => {
     await microtasksFinished();
     assertFalse(expanded.hidden);
     assertFalse(expanded.inert);
-    assertFalse(folded.hidden);
     assertTrue(folded.inert);
     assertEquals('320px', getHostWidthProperty());
 
@@ -290,18 +262,17 @@ suite('NewTabPageLeftHandSideTest', () => {
     assertEquals(expanded, getExpandedIframe());
     assertFalse(expanded.hidden);
     assertTrue(expanded.inert);
-    assertFalse(folded.hidden);
     assertFalse(folded.inert);
     assertEquals(collapsedWidth, getHostWidthProperty());
   });
 
-  test('expands LHS when folded rail is clicked in hybrid mode', async () => {
-    loadTimeData.overrideValues({enableThreadsRailHybrid: true});
+  test('expands LHS when folded rail is clicked', async () => {
     await createLeftHandSide();
 
     assertFalse(!!getExpandedIframe());
     const folded =
         leftHandSide.shadowRoot.querySelector<HTMLElement>('#folded')!;
+    assertFalse(isGhostLoaderVisible());
     const collapsedWidth = `${folded.offsetWidth}px`;
 
     await expandLeftHandSide();
@@ -309,16 +280,16 @@ suite('NewTabPageLeftHandSideTest', () => {
     const initialExpanded = getExpandedIframe();
     assertTrue(!!initialExpanded);
     assertTrue(initialExpanded.hidden);
-    assertFalse(folded.hidden);
-    assertFalse(folded.inert);
-    assertEquals(collapsedWidth, getHostWidthProperty());
+    assertEquals('hidden', getComputedStyle(folded).visibility);
+    assertTrue(isGhostLoaderVisible());
+    assertEquals('261px', getHostWidthProperty());
 
     postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY, width: 320});
     await microtasksFinished();
     assertFalse(initialExpanded.hidden);
     assertFalse(initialExpanded.inert);
-    assertFalse(folded.hidden);
     assertTrue(folded.inert);
+    assertFalse(isGhostLoaderVisible());
     assertEquals('320px', getHostWidthProperty());
 
     postLhsMessage({type: NtpLhsMessageType.NTP_LHS_CLOSE});
@@ -326,8 +297,8 @@ suite('NewTabPageLeftHandSideTest', () => {
     assertEquals(initialExpanded, getExpandedIframe());
     assertFalse(initialExpanded.hidden);
     assertTrue(initialExpanded.inert);
-    assertFalse(folded.hidden);
     assertFalse(folded.inert);
+    assertFalse(isGhostLoaderVisible());
     assertEquals(collapsedWidth, getHostWidthProperty());
 
     await expandLeftHandSide();
@@ -335,18 +306,18 @@ suite('NewTabPageLeftHandSideTest', () => {
     assertEquals(initialExpanded, getExpandedIframe());
     assertFalse(initialExpanded.hidden);
     assertFalse(initialExpanded.inert);
-    assertFalse(folded.hidden);
     assertTrue(folded.inert);
+    assertFalse(isGhostLoaderVisible());
     assertEquals('320px', getHostWidthProperty());
   });
 
-  test('expands LHS on expand-rail event in hybrid mode', async () => {
-    loadTimeData.overrideValues({enableThreadsRailHybrid: true});
+  test('expands LHS on expand-rail event', async () => {
     await createLeftHandSide();
 
     assertFalse(!!getExpandedIframe());
     const folded =
         leftHandSide.shadowRoot.querySelector<HTMLElement>('#folded')!;
+    assertFalse(isGhostLoaderVisible());
 
     folded.dispatchEvent(
         new CustomEvent('expand-rail', {bubbles: true, composed: true}));
@@ -355,63 +326,58 @@ suite('NewTabPageLeftHandSideTest', () => {
     const expanded = getExpandedIframe();
     assertTrue(!!expanded);
     assertTrue(expanded.hidden);
-    assertFalse(folded.hidden);
-    assertFalse(folded.inert);
+    assertEquals('hidden', getComputedStyle(folded).visibility);
+    assertTrue(isGhostLoaderVisible());
 
     postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY});
     await microtasksFinished();
     assertFalse(expanded.hidden);
-    assertFalse(folded.hidden);
+    assertFalse(expanded.inert);
     assertTrue(folded.inert);
+    assertFalse(isGhostLoaderVisible());
   });
 
   ['pointerenter', 'focusin'].forEach(eventName => {
-    test(
-        `preloads expanded LHS iframe on ${eventName} in hybrid mode`,
-        async () => {
-          loadTimeData.overrideValues({enableThreadsRailHybrid: true});
-          await createLeftHandSide();
+    test(`preloads expanded LHS iframe on ${eventName}`, async () => {
+      await createLeftHandSide();
 
-          assertFalse(!!getExpandedIframe());
-          const folded =
-              leftHandSide.shadowRoot.querySelector<HTMLElement>('#folded')!;
-          const collapsedWidth = `${folded.offsetWidth}px`;
+      assertFalse(!!getExpandedIframe());
+      const folded =
+          leftHandSide.shadowRoot.querySelector<HTMLElement>('#folded')!;
+      const collapsedWidth = `${folded.offsetWidth}px`;
 
-          // Hovering or focusing the folded rail preloads the expanded iframe
-          // while keeping the rail folded.
-          folded.dispatchEvent(new Event(eventName));
-          await microtasksFinished();
-          assertEquals(1, windowProxy.getCallCount('ensureLazyLoaded'));
-          const preloaded = getExpandedIframe();
-          assertTrue(!!preloaded);
-          assertTrue(preloaded.hidden);
-          assertFalse(folded.hidden);
-          assertFalse(folded.inert);
-          assertEquals(collapsedWidth, getHostWidthProperty());
+      // Hovering or focusing the folded rail preloads the expanded iframe
+      // while keeping the rail folded.
+      folded.dispatchEvent(new Event(eventName));
+      await microtasksFinished();
+      assertEquals(1, windowProxy.getCallCount('ensureLazyLoaded'));
+      const preloaded = getExpandedIframe();
+      assertTrue(!!preloaded);
+      assertTrue(preloaded.hidden);
+      assertFalse(folded.inert);
+      assertEquals(collapsedWidth, getHostWidthProperty());
 
-          // Receiving NTP_LHS_READY while preloaded marks the iframe ready and
-          // updates its width, but keeps it visually hidden and inert until
-          // clicked.
-          postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY, width: 320});
-          await microtasksFinished();
-          assertEquals('320px', preloaded.style.width);
-          assertTrue(preloaded.classList.contains('ready'));
-          assertFalse(preloaded.hidden);
-          assertTrue(preloaded.inert);
-          assertFalse(folded.hidden);
-          assertFalse(folded.inert);
-          assertEquals(collapsedWidth, getHostWidthProperty());
+      // Receiving NTP_LHS_READY while preloaded marks the iframe ready and
+      // updates its width, but keeps it visually hidden and inert until
+      // clicked.
+      postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY, width: 320});
+      await microtasksFinished();
+      assertEquals('320px', preloaded.style.width);
+      assertTrue(preloaded.classList.contains('ready'));
+      assertFalse(preloaded.hidden);
+      assertTrue(preloaded.inert);
+      assertFalse(folded.inert);
+      assertEquals(collapsedWidth, getHostWidthProperty());
 
-          // Clicking the folded rail expands immediately since the preloaded
-          // iframe is already ready.
-          folded.click();
-          await microtasksFinished();
-          assertFalse(preloaded.hidden);
-          assertFalse(preloaded.inert);
-          assertFalse(folded.hidden);
-          assertTrue(folded.inert);
-          assertEquals('320px', getHostWidthProperty());
-        });
+      // Clicking the folded rail expands immediately since the preloaded
+      // iframe is already ready.
+      folded.click();
+      await microtasksFinished();
+      assertFalse(preloaded.hidden);
+      assertFalse(preloaded.inert);
+      assertTrue(folded.inert);
+      assertEquals('320px', getHostWidthProperty());
+    });
   });
 
   ['pointerenter', 'focusin'].forEach(eventName => {
@@ -419,7 +385,6 @@ suite('NewTabPageLeftHandSideTest', () => {
         `debounces preloading on ${eventName} when debounce delay is set`,
         async () => {
           loadTimeData.overrideValues({
-            enableThreadsRailHybrid: true,
             threadsRailPreloadDebounceMs: 100,
           });
           windowProxy.setResultFor('setTimeout', 42);
@@ -450,7 +415,6 @@ suite('NewTabPageLeftHandSideTest', () => {
         `cancels preload timer on ${eventName}`,
         async () => {
           loadTimeData.overrideValues({
-            enableThreadsRailHybrid: true,
             threadsRailPreloadDebounceMs: 100,
           });
           windowProxy.setResultFor('setTimeout', 42);
@@ -476,7 +440,6 @@ suite('NewTabPageLeftHandSideTest', () => {
       'cancels pending preload timer and expands immediately on click',
       async () => {
         loadTimeData.overrideValues({
-          enableThreadsRailHybrid: true,
           threadsRailPreloadDebounceMs: 100,
         });
         windowProxy.setResultFor('setTimeout', 42);
@@ -502,7 +465,6 @@ suite('NewTabPageLeftHandSideTest', () => {
       'does not restart timer on repeated pointerenter or focusin while active',
       async () => {
         loadTimeData.overrideValues({
-          enableThreadsRailHybrid: true,
           threadsRailPreloadDebounceMs: 100,
         });
         windowProxy.setResultFor('setTimeout', 42);
@@ -525,7 +487,6 @@ suite('NewTabPageLeftHandSideTest', () => {
       'cancels pending preload timer when disconnected',
       async () => {
         loadTimeData.overrideValues({
-          enableThreadsRailHybrid: true,
           threadsRailPreloadDebounceMs: 100,
         });
         windowProxy.setResultFor('setTimeout', 42);
@@ -566,7 +527,6 @@ suite('NewTabPageLeftHandSideTest', () => {
       'handles folded rail item clicks without spurious expansion',
       async () => {
         loadTimeData.overrideValues({
-          enableThreadsRailHybrid: true,
           lhsRailConfig: {
             items: [
               {
@@ -589,6 +549,7 @@ suite('NewTabPageLeftHandSideTest', () => {
                 '#folded')!;
 
         assertFalse(!!getExpandedIframe());
+        assertFalse(isGhostLoaderVisible());
 
         // Clicking FOCUS_REALBOX_AIM bubbles open-composebox without expanding.
         const newSearchButton =
@@ -600,8 +561,8 @@ suite('NewTabPageLeftHandSideTest', () => {
         await microtasksFinished();
         assertEquals(0, windowProxy.getCallCount('ensureLazyLoaded'));
         assertFalse(!!getExpandedIframe());
-        assertFalse(folded.hidden);
         assertFalse(folded.inert);
+        assertFalse(isGhostLoaderVisible());
 
         // Clicking EXPAND_RAIL expands the LHS iframe.
         const expandButton =
@@ -612,14 +573,15 @@ suite('NewTabPageLeftHandSideTest', () => {
         const expanded = getExpandedIframe();
         assertTrue(!!expanded);
         assertTrue(expanded.hidden);
-        assertFalse(folded.hidden);
-        assertFalse(folded.inert);
+        assertEquals('hidden', getComputedStyle(folded).visibility);
+        assertTrue(isGhostLoaderVisible());
 
         postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY, width: 320});
         await microtasksFinished();
         assertFalse(expanded.hidden);
-        assertFalse(folded.hidden);
+        assertFalse(expanded.inert);
         assertTrue(folded.inert);
+        assertFalse(isGhostLoaderVisible());
         assertEquals('320px', getHostWidthProperty());
       });
 
@@ -627,7 +589,6 @@ suite('NewTabPageLeftHandSideTest', () => {
       'does not replay tooltip on NTP_LHS_CLOSE after expanding via rail item',
       async () => {
         loadTimeData.overrideValues({
-          enableThreadsRailHybrid: true,
           lhsRailConfig: {
             items: [
               {
@@ -691,97 +652,115 @@ suite('NewTabPageLeftHandSideTest', () => {
       });
 
   test(
-      'keeps folded width until expanded iframe is ready in hybrid mode',
+      'shows ghost loader and expands width before iframe is ready',
       async () => {
-        loadTimeData.overrideValues({enableThreadsRailHybrid: true});
         await createLeftHandSide();
 
         const folded =
             leftHandSide.shadowRoot.querySelector<HTMLElement>('#folded')!;
         assertTrue(folded.offsetWidth > 0 && folded.offsetWidth < 261);
-        const collapsedWidth = `${folded.offsetWidth}px`;
+        // The ghost loader is not in the DOM while the rail is folded.
+        assertFalse(!!getGhostLoader());
 
-        // Clicking the folded rail before the embedded page is ready keeps
-        // showing the folded rail, so the host must keep its width too.
+        // Clicking the folded rail before the embedded page is ready hides the
+        // folded rail, shows the ghost loader, and expands the host width
+        // immediately.
         await expandLeftHandSide();
         const expanded = getExpandedIframe();
         assertTrue(!!expanded);
         assertTrue(expanded.hidden);
-        assertFalse(folded.hidden);
-        assertFalse(folded.inert);
-        assertEquals(collapsedWidth, getHostWidthProperty());
+        assertEquals('hidden', getComputedStyle(folded).visibility);
+        const ghostLoader = getGhostLoader();
+        assertTrue(!!ghostLoader);
+        assertTrue(isGhostLoaderVisible());
+        assertEquals('261px', ghostLoader.style.width);
+        // The ghost loader exposes a named, busy region to screen readers,
+        // while its decorative placeholders stay hidden from the a11y tree.
+        assertEquals('region', ghostLoader.getAttribute('role'));
+        assertEquals('true', ghostLoader.getAttribute('aria-busy'));
+        assertEquals(
+            loadTimeData.getString('aimThreadsHistoryLabel'),
+            ghostLoader.getAttribute('aria-label'));
+        assertFalse(ghostLoader.hasAttribute('aria-hidden'));
+        assertTrue(!!ghostLoader.shadowRoot);
+        assertEquals(3, ghostLoader.shadowRoot.children.length);
+        for (const child of ghostLoader.shadowRoot.children) {
+          assertEquals('true', child.getAttribute('aria-hidden'));
+        }
+        assertEquals('261px', getHostWidthProperty());
 
         postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY, width: 320});
         await microtasksFinished();
         assertFalse(expanded.hidden);
-        assertFalse(folded.hidden);
-        assertTrue(folded.inert);
-        assertEquals('320px', getHostWidthProperty());
-      });
-
-  test(
-      'toggles folded and expanded visibility on open and close in hybrid mode',
-      async () => {
-        loadTimeData.overrideValues({enableThreadsRailHybrid: true});
-        await createLeftHandSide();
-
-        const folded =
-            leftHandSide.shadowRoot.querySelector<HTMLElement>('#folded')!;
-        folded.dispatchEvent(new Event('pointerenter'));
-        await microtasksFinished();
-        postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY, width: 261});
-        await microtasksFinished();
-
-        const expanded = getExpandedIframe()!;
-        // setup() sets --cr-animations-disabled: 1, disabling transitions.
-        assertEquals('0s', getComputedStyle(leftHandSide).transitionDuration);
-        assertEquals('0s', getComputedStyle(folded).transitionDuration);
-        assertEquals('0s', getComputedStyle(expanded).transitionDuration);
-
-        // Removing --cr-animations-disabled enables transitions via
-        // @container not style(--cr-animations-disabled: 1).
-        document.documentElement.style.removeProperty(
-            '--cr-animations-disabled');
-        assertEquals('0.3s', getComputedStyle(leftHandSide).transitionDuration);
-        assertEquals('0.15s, 0s', getComputedStyle(folded).transitionDuration);
-        assertEquals(
-            '0.24s, 0s', getComputedStyle(expanded).transitionDuration);
-        document.documentElement.style.setProperty(
-            '--cr-animations-disabled', '1');
-
-        assertFalse(folded.hidden);
-        assertFalse(folded.inert);
-        assertEquals('visible', getComputedStyle(folded).visibility);
-        assertEquals('1', getComputedStyle(folded).opacity);
-        assertFalse(expanded.hidden);
-        assertTrue(expanded.inert);
-        assertEquals('hidden', getComputedStyle(expanded).visibility);
-        assertEquals('0', getComputedStyle(expanded).opacity);
-
-        folded.click();
-        await microtasksFinished();
-        assertTrue(folded.inert);
-        assertEquals('hidden', getComputedStyle(folded).visibility);
-        assertEquals('0', getComputedStyle(folded).opacity);
         assertFalse(expanded.inert);
-        assertEquals('visible', getComputedStyle(expanded).visibility);
-        assertEquals('1', getComputedStyle(expanded).opacity);
+        assertTrue(folded.inert);
+        assertFalse(isGhostLoaderVisible());
+        assertEquals('320px', getHostWidthProperty());
 
+        // Collapsing the rail removes the ghost loader from the DOM.
         postLhsMessage({type: NtpLhsMessageType.NTP_LHS_CLOSE});
         await microtasksFinished();
-        assertFalse(folded.inert);
-        assertEquals('visible', getComputedStyle(folded).visibility);
-        assertEquals('1', getComputedStyle(folded).opacity);
-        assertFalse(expanded.hidden);
-        assertTrue(expanded.inert);
-        assertEquals('hidden', getComputedStyle(expanded).visibility);
-        assertEquals('0', getComputedStyle(expanded).opacity);
+        assertFalse(!!getGhostLoader());
       });
+
+  test('toggles folded and expanded visibility on open and close', async () => {
+    await createLeftHandSide();
+
+    const folded =
+        leftHandSide.shadowRoot.querySelector<HTMLElement>('#folded')!;
+    folded.dispatchEvent(new Event('pointerenter'));
+    await microtasksFinished();
+    postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY, width: 261});
+    await microtasksFinished();
+
+    const expanded = getExpandedIframe()!;
+    // setup() sets --cr-animations-disabled: 1, disabling transitions.
+    assertEquals('0s', getComputedStyle(leftHandSide).transitionDuration);
+    assertEquals('0s', getComputedStyle(folded).transitionDuration);
+    assertEquals('0s', getComputedStyle(expanded).transitionDuration);
+
+    // Overriding --cr-animations-disabled enables transitions via
+    // @container not style(--cr-animations-disabled: 1). Set it to 0
+    // instead of removing it, so that the test does not depend on
+    // prefers-reduced-motion (cr_shared_vars.css sets it to 1 under
+    // prefers-reduced-motion: reduce).
+    document.documentElement.style.setProperty('--cr-animations-disabled', '0');
+    assertEquals('0.3s', getComputedStyle(leftHandSide).transitionDuration);
+    assertEquals('0.15s, 0s', getComputedStyle(folded).transitionDuration);
+    assertEquals('0.24s, 0s', getComputedStyle(expanded).transitionDuration);
+    document.documentElement.style.setProperty('--cr-animations-disabled', '1');
+
+    assertFalse(folded.inert);
+    assertEquals('visible', getComputedStyle(folded).visibility);
+    assertEquals('1', getComputedStyle(folded).opacity);
+    assertFalse(expanded.hidden);
+    assertTrue(expanded.inert);
+    assertEquals('hidden', getComputedStyle(expanded).visibility);
+    assertEquals('0', getComputedStyle(expanded).opacity);
+
+    folded.click();
+    await microtasksFinished();
+    assertTrue(folded.inert);
+    assertEquals('hidden', getComputedStyle(folded).visibility);
+    assertEquals('0', getComputedStyle(folded).opacity);
+    assertFalse(expanded.inert);
+    assertEquals('visible', getComputedStyle(expanded).visibility);
+    assertEquals('1', getComputedStyle(expanded).opacity);
+
+    postLhsMessage({type: NtpLhsMessageType.NTP_LHS_CLOSE});
+    await microtasksFinished();
+    assertFalse(folded.inert);
+    assertEquals('visible', getComputedStyle(folded).visibility);
+    assertEquals('1', getComputedStyle(folded).opacity);
+    assertFalse(expanded.hidden);
+    assertTrue(expanded.inert);
+    assertEquals('hidden', getComputedStyle(expanded).visibility);
+    assertEquals('0', getComputedStyle(expanded).opacity);
+  });
 
   test(
       'keeps expanded width stationary and preserves tooltip overflow',
       async () => {
-        loadTimeData.overrideValues({enableThreadsRailHybrid: true});
         await createLeftHandSide();
 
         const folded =
@@ -813,96 +792,16 @@ suite('NewTabPageLeftHandSideTest', () => {
       });
 
   test(
-      'does not post NTP_LHS_SET_THEME while collapsed in hybrid mode',
-      async () => {
+      'does not post NTP_LHS_SET_THEME while collapsed', async () => {
         await createLeftHandSide();
         ColorChangeUpdater.forDocument().eventTarget.dispatchEvent(
             new CustomEvent(COLOR_PROVIDER_CHANGED));
         assertEquals(0, windowProxy.getCallCount('postMessage'));
       });
 
-  // Resizes the inner <iframe> to simulate the embedded page reporting a new
-  // width through frame-sizing, then waits for the ResizeObserver to report
-  // and for the resulting re-render.
-  async function setIframeWidth(width: number) {
-    await setIframeSize({width});
-  }
-
-  async function setIframeSize(
-      {width, height}: {width?: number, height?: number}) {
-    const expanded = getExpandedIframe();
-    assertTrue(!!expanded);
-    const iframe = expanded.shadowRoot.querySelector('iframe');
-    assertTrue(!!iframe);
-    if (width !== undefined) {
-      iframe.style.width = `${width}px`;
-    }
-    if (height !== undefined) {
-      iframe.style.height = `${height}px`;
-    }
-    for (let i = 0; i < 2; i++) {
-      await new Promise(resolve => requestAnimationFrame(resolve));
-    }
-    await microtasksFinished();
-  }
-
   function getHostWidthProperty(): string {
     return leftHandSide.style.getPropertyValue('--cr-left-hand-side-width');
   }
-
-  test('mirrors iframe width onto host in non-hybrid mode', async () => {
-    loadTimeData.overrideValues({enableThreadsRailHybrid: false});
-    await createLeftHandSide();
-
-    // The iframe is 0px wide until ready; the host width is left alone.
-    await setIframeWidth(0);
-    assertEquals('', getHostWidthProperty());
-
-    // NTP_LHS_READY does not infer an expanded state in non-hybrid mode: the
-    // embedded page may be ready in its folded state.
-    postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY});
-    await microtasksFinished();
-    assertFalse(leftHandSide.hasAttribute('is-expanded_'));
-
-    // The first reported width is mirrored without changing the expanded
-    // state.
-    await setIframeWidth(320);
-    assertEquals('320px', getHostWidthProperty());
-    assertFalse(leftHandSide.hasAttribute('is-expanded_'));
-
-    // Growing is treated as expanding, shrinking as collapsing.
-    await setIframeWidth(400);
-    assertEquals('400px', getHostWidthProperty());
-    assertTrue(leftHandSide.hasAttribute('is-expanded_'));
-
-    // A height-only resize (e.g. the browser window changing size) does not
-    // change the width and must not flip the expanded state.
-    await setIframeSize({height: 500});
-    assertEquals('400px', getHostWidthProperty());
-    assertTrue(leftHandSide.hasAttribute('is-expanded_'));
-
-    await setIframeWidth(64);
-    assertEquals('64px', getHostWidthProperty());
-    assertFalse(leftHandSide.hasAttribute('is-expanded_'));
-  });
-
-  test('does not mirror iframe width onto host in hybrid mode', async () => {
-    loadTimeData.overrideValues({enableThreadsRailHybrid: true});
-    await createLeftHandSide();
-    await expandLeftHandSide();
-
-    postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY});
-    const folded =
-        leftHandSide.shadowRoot.querySelector<HTMLElement>('#folded')!;
-    folded.click();
-    await microtasksFinished();
-    assertEquals('261px', getHostWidthProperty());
-
-    // The host keeps the reported expanded width; the iframe's own size is
-    // not observed in hybrid mode.
-    await setIframeWidth(320);
-    assertEquals('261px', getHostWidthProperty());
-  });
 
   test('handles NTP_LHS_NEW_THREAD message', async () => {
     await createLeftHandSide();
@@ -971,6 +870,7 @@ suite('NewTabPageLeftHandSideTest', () => {
             railBackground: 'rgba(241, 243, 244, 1)',
           },
           isDark: true,
+          iconSize: 20,
         },
         message);
     assertEquals(EXPANDED_LHS_ORIGIN, targetOrigin);
@@ -1007,6 +907,7 @@ suite('NewTabPageLeftHandSideTest', () => {
             railBackground: 'rgba(241, 243, 244, 1)',
           },
           isDark: false,
+          iconSize: 20,
         },
         message);
     assertEquals(EXPANDED_LHS_ORIGIN, targetOrigin);

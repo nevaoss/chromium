@@ -42,9 +42,9 @@
 #include "testing/gtest/include/gtest/gtest.h"
 #include "third_party/blink/renderer/platform/scheduler/public/non_main_thread.h"
 #include "third_party/blink/renderer/platform/weborigin/scheme_registry.h"
-#include "third_party/blink/renderer/platform/wtf/std_lib_extras.h"
 #include "third_party/blink/renderer/platform/wtf/text/format.h"
 #include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
+#include "third_party/blink/renderer/platform/wtf/threading.h"
 #include "url/gurl.h"
 #include "url/gurl_abstract_tests.h"
 #include "url/url_features.h"
@@ -934,7 +934,7 @@ TEST(KURLTest, strippedForUseAsReferrer) {
 TEST(KURLTest, ThreadSafesStaticKurlGetters) {
 #if DCHECK_IS_ON()
   // Simulate the static getters being called during/after threads have been
-  // started, so that StaticSingleton's thread checks will be applied.
+  // started.
   WillCreateThread();
 #endif
 

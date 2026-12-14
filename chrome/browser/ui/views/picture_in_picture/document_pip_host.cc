@@ -70,12 +70,23 @@
 #include "chrome/browser/picture_in_picture/picture_in_picture_widget_fade_animator.h"
 #endif
 
+#if BUILDFLAG(IS_CHROMEOS)
+#include "ash/constants/ash_features.h"
+#include "ash/public/cpp/window_properties.h"
+#include "chrome/browser/chromeos/policy/dlp/dlp_content_tab_helper.h"
+#include "ui/aura/window.h"
+#endif
+
 #if BUILDFLAG(IS_MAC)
 #include "chrome/browser/ui/views/picture_in_picture/document_pip_native_widget_mac.h"
 #endif
 
 #if BUILDFLAG(IS_LINUX)
 #include "chrome/browser/ui/views/picture_in_picture/document_pip_native_widget_aura_linux.h"
+#endif
+
+#if BUILDFLAG(IS_WIN)
+#include "chrome/browser/ui/views/picture_in_picture/document_pip_native_widget_win.h"
 #endif
 
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
@@ -146,9 +157,14 @@ WEB_CONTENTS_USER_DATA_KEY_IMPL(DocumentPipHostBackPointer);
 
 WEB_CONTENTS_USER_DATA_KEY_IMPL(DocumentPipHost);
 
-// Suppresses the Linux window manager's title bar menu by providing the
-// controller checked by WindowEventFilterLinux::OnClickedCaption(). On other
-// platforms, installing this controller has no effect.
+// Suppresses the title bar context menu with a controller that shows nothing.
+// On Linux, WindowEventFilterLinux::OnClickedCaption() checks for it before
+// showing the window manager's menu. On Windows, when !UsesNativeSystemMenu(),
+// HWNDMessageHandler does not capture the mouse on WM_NCRBUTTONDOWN.
+// Widget::OnMouseEvent() captures it only if the NonClientView handles the
+// press, which a ContextMenuController makes it do. Without capture, the
+// release arrives as WM_NCRBUTTONUP rather than the WM_RBUTTONUP that
+// HWNDMessageHandler handles for the custom menu, and reaches DefWindowProc().
 class DocumentPipHost::NoOpContextMenuController
     : public views::ContextMenuController {
  public:
@@ -339,6 +355,8 @@ void DocumentPipHost::CreateAndShowPipWindow(
 
 #if BUILDFLAG(IS_LINUX)
   widget_ = CreateDocumentPipWidgetLinux(this, params);
+#elif BUILDFLAG(IS_WIN)
+  widget_ = CreateDocumentPipWidgetWin(params);
 #else
   widget_ = std::make_unique<views::Widget>();
 #endif
@@ -353,6 +371,20 @@ void DocumentPipHost::CreateAndShowPipWindow(
 
   widget_->non_client_view()->set_context_menu_controller(
       context_menu_controller_.get());
+
+#if BUILDFLAG(IS_CHROMEOS)
+  // Let ash manage the Document PiP window in the same way as the video PiP
+  // window. The auto layout is off by default for Document PiP, so the window
+  // stays where it is placed.
+  if (ash::features::IsPipAutoLayoutToggleEnabled()) {
+    aura::Window* window = widget_->GetNativeWindow();
+    window->SetProperty(ash::kPipParamsKey,
+                        ash::PipParams{.auto_layout = false,
+                                       .activatable = true,
+                                       .double_tap_to_resize = false});
+    window->SetProperty(ash::kWindowPipTypeKey, true);
+  }
+#endif
 
   widget_observation_.Observe(widget_.get());
   if (auto* contents_view = widget_delegate_->GetDocumentPipContentsView()) {
@@ -868,6 +900,10 @@ void DocumentPipHost::CreateChildWebContentsHelpers(
 #endif
 
   RecentlyAudibleHelper::CreateForWebContents(child_web_contents);
+
+#if BUILDFLAG(IS_CHROMEOS)
+  policy::DlpContentTabHelper::MaybeCreateForWebContents(child_web_contents);
+#endif
 
   // Create PageSpecificContentSettings so media grants from the PiP document
   // are recorded on the child and mirrored onto the opener via the PiP

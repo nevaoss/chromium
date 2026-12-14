@@ -23,6 +23,7 @@ import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.chrome.test.transit.ChromeActivityTabModelBoundStation;
 import org.chromium.chrome.test.transit.tabmodel.TabAddedCondition;
 import org.chromium.chrome.test.transit.tabmodel.TabSelectedCondition;
+import org.chromium.chrome.test.transit.tabmodel.TabStateInitializedCondition;
 import org.chromium.content_public.browser.LoadUrlParams;
 import org.chromium.ui.base.PageTransition;
 import org.chromium.ui.base.WindowAndroid;
@@ -269,6 +270,8 @@ public class BasePageStation<HostActivity extends ChromeActivity>
             // callbacks.
             activityTabElement =
                     declareEnterConditionAsElement(new AnyActivityTabCondition<>(mActivityElement));
+            // The window may still be restoring tabs from disk.
+            declareEnterCondition(new TabStateInitializedCondition(tabModelSelectorElement));
         } else {
             Supplier<Tab> selectedTabSupplier;
             if (config.mNumTabsBeingSelected > 0) {
@@ -335,20 +338,6 @@ public class BasePageStation<HostActivity extends ChromeActivity>
                 .withTimeout(10000)
                 .withPossiblyAlreadyFulfilled()
                 .waitForAnd(new PageLoadCallbackCondition(loadedTabElement.value()));
-    }
-
-    /**
-     * Runs |trigger| on the UI thread to start a Trip that also waits for a new page load in the
-     * same tab. Use it for loads that may keep the URL, such as reloads, same-document loads and
-     * back navigations restored from the back/forward cache.
-     */
-    @CheckReturnValue
-    public TripBuilder runOnUiThreadToNewPageLoad(Runnable trigger) {
-        return runOnUiThreadTo(trigger)
-                .withPossiblyAlreadyFulfilled()
-                .waitForAnd(
-                        new PageLoadStoppedCondition(
-                                loadedTabElement.value(), /* expectedUrl= */ null));
     }
 
     /**

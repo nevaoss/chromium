@@ -32,6 +32,8 @@
 
 #include <ranges>
 
+#include "base/check.h"
+#include "base/no_destructor.h"
 #include "third_party/blink/renderer/bindings/core/v8/v8_assigned_nodes_options.h"
 #include "third_party/blink/renderer/core/css/style_change_reason.h"
 #include "third_party/blink/renderer/core/css/style_engine.h"
@@ -49,11 +51,12 @@
 #include "third_party/blink/renderer/core/style/computed_style.h"
 #include "third_party/blink/renderer/platform/instrumentation/use_counter.h"
 #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
+#include "third_party/blink/renderer/platform/wtf/wtf.h"
 
 namespace blink {
 
 namespace {
-constexpr size_t kLCSTableSizeLimit = 16;
+constexpr wtf_size_t kLCSTableSizeLimit = 16;
 }
 
 HTMLSlotElement::HTMLSlotElement(Document& document)
@@ -330,22 +333,19 @@ void HTMLSlotElement::UpdateFlatTreeNodeDataForAssignedNodes() {
   }
 }
 
-void HTMLSlotElement::DetachDisplayLockedAssignedNodesLayoutTreeIfNeeded() {
-  // If the assigned node is now under a display locked subtree and its layout
-  // is in 'forced reattach' mode, it means that this node potentially changed
-  // slots into a display locked subtree. We would normally update its layout
+void HTMLSlotElement::MarkAssignedNodesForDisplayLockDetachCheck() {
+  // If an assigned node is now under a display locked subtree and its layout is
+  // in 'forced reattach' mode, it means that this node potentially changed
+  // slots into a display locked subtree.  We would normally update its layout
   // tree during a layout tree update phase, but that is skipped in display
   // locked subtrees. In order to avoid a corrupt layout tree as a result, we
-  // detach the node's layout tree.
+  // need to detach the node's layout tree.  We don't know authoritatively
+  // whether this slot is in a display-locked subtree until style recalc, so we
+  // register the assigned nodes to be reexamined at that time.
   StyleEngine& style_engine = GetDocument().GetStyleEngine();
-  StyleEngine::DetachLayoutTreeScope detach_scope(style_engine);
-  const HeapVector<Member<Node>> assigned_nodes = assigned_nodes_;
-  for (auto& current : assigned_nodes) {
+  for (auto& current : assigned_nodes_) {
     if (current->GetForceReattachLayoutTree()) {
-      current->DetachLayoutTree();
-      // Restore the force-reattach state for when it's no longer display
-      // locked.
-      current->SetForceReattachLayoutTree();
+      style_engine.AddFlatTreeMovedNode(*current);
     }
   }
 }
@@ -564,9 +564,9 @@ void HTMLSlotElement::NotifySlottedNodesOfFlatTreeChangeByDynamicProgramming(
   using BacktrackTable =
       Vector<LCSArray<Backtrack, kLCSTableSizeLimit>, kLCSTableSizeLimit>;
 
-  DEFINE_STATIC_LOCAL(LCSTable*, lcs_table, (new LCSTable(kLCSTableSizeLimit)));
-  DEFINE_STATIC_LOCAL(BacktrackTable*, backtrack_table,
-                      (new BacktrackTable(kLCSTableSizeLimit)));
+  DCHECK(IsMainThread());
+  static base::NoDestructor<LCSTable> lcs_table(kLCSTableSizeLimit);
+  static base::NoDestructor<BacktrackTable> backtrack_table(kLCSTableSizeLimit);
 
   FillLongestCommonSubsequenceDynamicProgrammingTable(
       old_slotted, new_slotted, *lcs_table, *backtrack_table);

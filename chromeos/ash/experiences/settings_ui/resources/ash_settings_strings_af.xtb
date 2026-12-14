@@ -9,6 +9,7 @@
 <translation id="1010136228650201057">Gebruikerdata-enkripsie</translation>
 <translation id="1011003645819296594">Gestoorde toestelle</translation>
 <translation id="1011355516189274711">Teks-na-spraak-volume</translation>
+<translation id="1012876632442809908">USB C-toestel (poort aan voorkant)</translation>
 <translation id="1015041505466489552">TrackPoint</translation>
 <translation id="1022719295563085177">Netwerkverstek</translation>
 <translation id="1026655690966755180">Voeg poort by</translation>
@@ -56,6 +57,7 @@
 <translation id="1148624853678088576">Jy's gereed!</translation>
 <translation id="1149483087970735785">Bystandstegnologie</translation>
 <translation id="1150490752229770117">Dit is die laaste outomatiese sagteware- en sekuriteitopdatering vir hierdie <ph name="DEVICE_TYPE" />. Gradeer na 'n nuwer model toe op om toekomstige opdaterings te kry. <ph name="LINK_BEGIN" />Kom meer te wete<ph name="LINK_END" /></translation>
+<translation id="1152920704813762236">Meer oor ChromeOS</translation>
 <translation id="1155816283571436363">Koppel tans aan jou foon</translation>
 <translation id="1160800016654917722">Venster het af en na links beweeg</translation>
 <translation id="1164015913575846413">alt + klik</translation>
@@ -85,6 +87,7 @@
 <translation id="1245628370644070008">Terugstelling van plaaslike data</translation>
 <translation id="1247372569136754018">Mikrofoon (intern)</translation>
 <translation id="1251366534849411931">Verwag beginkrulhakie: <ph name="ERROR_LINE" /></translation>
+<translation id="1251578593170406502">Soek tans mobieledatanetwerke …</translation>
 <translation id="1254593899333212300">Direkte internetverbinding</translation>
 <translation id="1261380933454402672">Matig</translation>
 <translation id="1263733306853729545">Gebruik die <ph name="MINUS" />- en <ph name="EQUAL" />-sleutel om deur 'n kandidatelys te blaai</translation>
@@ -94,11 +97,13 @@
 <translation id="126768002343224824">16x</translation>
 <translation id="1275936815032730048">lanseerder + regspyl</translation>
 <translation id="1280332775949918163">Gooi venster</translation>
+<translation id="1285625592773741684">Huidige datagebruikinstelling is Mobiele data</translation>
 <translation id="1285815028662278915">Jou mobieldata gebruik dalk nie warmkol nie. <ph name="BEGIN_LINK_LEARN_MORE" />Kom meer te wete<ph name="END_LINK_LEARN_MORE" /></translation>
 <translation id="1288037062697528143">Aandbeligting sal met sondsondergang outomaties aanskakel</translation>
 <translation id="1288300545283011870">Spraakeienskappe</translation>
 <translation id="1291057703584594733">As jy ’n reeds toegewese gebaar kies, sal dit van sy oorspronklike handeling verwyder word.</translation>
 <translation id="1291421198328146277">Stel sleutels terug</translation>
+<translation id="1293264513303784526">USB C-toestel (poort aan linkerkant)</translation>
 <translation id="1293360286536751243">“<ph name="MAIN_GESTURE" />” kan oorvleuel met “<ph name="CONFLICTING_GESTURE_ONE" />”, “<ph name="CONFLICTING_GESTURE_TWO" />” en “<ph name="CONFLICTING_GESTURE_THREE" />”. Probeer ’n ander gebaar kies, indien moontlik.</translation>
 <translation id="1293556467332435079">Lêers</translation>
 <translation id="1313405956111467313">Outomatiese instaanbedieneropstelling</translation>
@@ -170,6 +175,7 @@
 <translation id="1536883206862903762">Dit sal uitbreidings deaktiveer en jou instellings na veilige verstekke terugstel. Oortjies, lêers en webkoekies sal bewaar word. <ph name="LINK_BEGIN" />Meer inligting<ph name="LINK_END" /></translation>
 <translation id="1537254971476575106">Volskermvergrootglas</translation>
 <translation id="1539727654733007771">Geen selnetwerke is opgestel nie. Laai ’n nuwe <ph name="BEGIN_LINK" />profiel<ph name="END_LINK" /> af.</translation>
+<translation id="1547295885616600893">Chrome-bedryfstelsel word deur bykomende <ph name="BEGIN_LINK_CROS_OSS" />oopbronsagteware<ph name="END_LINK_CROS_OSS" /> moontlik gemaak.</translation>
 <translation id="1547808936554660006">Ek verstaan dat Powerwash nie geïnstalleerde e-SIM-profiele sal verwyder nie</translation>
 <translation id="1549275686094429035">ARC-geaktiveer</translation>
 <translation id="1554640914375980459">Laat flits die skerm wanneer jy kennisgewings ontvang. Gebruik flitskennisgewings versigtig as jy ligsensitief is.</translation>
@@ -215,6 +221,7 @@
 <translation id="1648528859488547844">Gebruik Wi-Fi of selnetwerke om ligging te bepaal</translation>
 <translation id="1650407365859096313">Maak in nuwe oortjie oop, toestemming is <ph name="PERMISSION_STATE" /></translation>
 <translation id="1652326691684645429">Aktiveer Nabydeling</translation>
+<translation id="1662146548738125461">Meer oor Chrome OS Flex</translation>
 <translation id="1663698992894057019">Gradeer op na ’n nuwe Chromebook vir die jongste sekuriteit en sagteware</translation>
 <translation id="1665328953287874063">Gebruik ’n wagwoord of PIN om jou <ph name="DEVICE_TYPE" /> te ontsluit</translation>
 <translation id="1667842670298352129">Hoor hoe spesifieke teks hardop gelees word. Kies eerstens die Hardoplees-ikoon aan die onderkant van jou skerm en merk dan die teks. Jy kan ook ’n kortpadsleutel gebruik: Merk teks en druk dan Soek + S.</translation>
@@ -234,6 +241,7 @@
 <translation id="1719312230114180055">Let wel: Jou vingerafdruk kan minder veilig as 'n sterk wagwoord of PIN wees.</translation>
 <translation id="1724801751621173132">Invoermodus</translation>
 <translation id="1741190788710022490">Aanpasbare laaiproses</translation>
+<translation id="1745732479023874451">Bestuur kontakte</translation>
 <translation id="1751335846119670066">Help My Lees</translation>
 <translation id="1755601632425835748">Teksgrootte</translation>
 <translation id="1761402971842586829"><ph name="BUTTON_NAME" /> hertoegewys na <ph name="REMAPPING_OPTION" />.</translation>
@@ -263,7 +271,9 @@
 <translation id="184183613002882946">Nee, bly by 1 skakelaar</translation>
 <translation id="1842681835432895345">Sluit hierdie skerm uit in spieëlmodus</translation>
 <translation id="1848219224579402567">Meld af wanneer deksel toegemaak word</translation>
+<translation id="185970820835152459">Jy kan jou aangemelde Google-rekeninge bestuur. Jou Google-rekeninge word gebruik vir Chromium-blaaier, Play Winkel, Gmail en meer. As jy 'n rekening vir iemand anders, soos 'n gesinslid, wil byvoeg, kan jy 'n nuwe persoon eerder by jou <ph name="DEVICE_TYPE" /> voeg. <ph name="LINK_BEGIN" />Kom meer te wete<ph name="LINK_END" /></translation>
 <translation id="1864400682872660285">Koeler</translation>
+<translation id="1864454756846565995">USB C-toestel (poort aan agterkant)</translation>
 <translation id="1866589962721094893">Gee Android-apps beheer oor USB-toestelle op hierdie Chromebook. Toestemming sal versoek word elke keer wanneer jy by 'n USB-toestel inprop. Individuele Android-programme sal vir bykomende toestemmings vra.</translation>
 <translation id="1877377290348678128">Etiket (opsioneel)</translation>
 <translation id="1877860345998737529">Wissel handelingtoewysing</translation>
@@ -286,6 +296,7 @@
 <translation id="1928696683969751773">Opdaterings</translation>
 <translation id="1938351510777341717">Eksterne bevel</translation>
 <translation id="1940546824932169984">Gekoppelde toestelle</translation>
+<translation id="1941410638996203291">Begintyd <ph name="TIME" /></translation>
 <translation id="1941553344801134989">Weergawe: <ph name="APP_VERSION" /></translation>
 <translation id="1944921356641260203">Opdatering gevind</translation>
 <translation id="1948528728718281125">Kameratoegang word toegelaat vir apps, webwerwe met die kameratoestemming en stelseldienste</translation>
@@ -334,6 +345,7 @@
 <translation id="2091887806945687916">Klank</translation>
 <translation id="2097950021134740304">Kanselleer vergeet van intekening</translation>
 <translation id="2104166991923847969">Skakel warmkol outomaties af</translation>
+<translation id="2106831557840787829">Chrome OS Flex word moontlik gemaak deur bykomende <ph name="BEGIN_LINK_CROS_OSS" />oopbronsagteware<ph name="END_LINK_CROS_OSS" />, soos die geval ook is met die <ph name="BEGIN_LINK_LINUX_OSS" />Linux-ontwikkelingomgewing<ph name="END_LINK_LINUX_OSS" />.</translation>
 <translation id="2114995631896158695">Geen SIM-kaart ingesit nie</translation>
 <translation id="2121825465123208577">Verander grootte</translation>
 <translation id="2127372758936585790">Laekrag-laaier</translation>
@@ -398,6 +410,7 @@
 <translation id="2314774579020744484">Taal wat gebruik word wanneer bladsye vertaal word</translation>
 <translation id="2319459402137712349">Kies ’n teksveld om die sleutelbord oop te maak. Jy kan ook die sleutelbordikoon aan die onderkant van jou skerm kies.</translation>
 <translation id="2319993584768066746">Aanmeldskermfoto's</translation>
+<translation id="2322622365472107569">Eindtyd <ph name="TIME" /></translation>
 <translation id="2323018538045954000">Gestoorde Wi-Fi-netwerke</translation>
 <translation id="2325444234681128157">Onthou wagwoord</translation>
 <translation id="2326188115274135041">Bevestig PIN om outomatiese ontsluiting aan te skakel</translation>
@@ -410,6 +423,7 @@
 <translation id="2357330829548294574">Verwyder <ph name="USER_NAME" /></translation>
 <translation id="2359808026110333948">Gaan voort</translation>
 <translation id="2363475280045770326">Kon nie die opstelling stoor nie</translation>
+<translation id="236939127352773362">Wanneer toestelle in die omtrek deel</translation>
 <translation id="237336063998926520">Gebruik jou IP-adres om ligging te bepaal</translation>
 <translation id="2373499590298659902">Gebruik “0” om ’n muisknoppie te druk en hou</translation>
 <translation id="2375406435414127095">Koppel aan jou foon</translation>
@@ -480,6 +494,7 @@
 <translation id="2577127557293415225">Maak albei oë vinnig toe</translation>
 <translation id="258095186877893873">Lank</translation>
 <translation id="2581786034175502848">Druk Shift 5 keer om dit weer te aktiveer</translation>
+<translation id="2581992808349413349">Gebruik ’n veilige verbinding om ’n werf se IP-adres in die DNS (domeinnaamstelsel) op te soek. Dit gebruik ’n bestuurde diensverskaffer by <ph name="DNS_SERVER_TEMPLATE_WITH_IDENTIFIER" /></translation>
 <translation id="2584109212074498965">Kon nie Kerberos-kaartjie kry nie. Probeer weer of kontak jou organisasie se toesteladministrateur. (Foutkode: <ph name="ERROR_CODE" />).</translation>
 <translation id="2584974473573720127">Bestuur webwerfmikrofoontoestemmings in Chrome</translation>
 <translation id="2609980095400624569">Kon nie verbinding bewerkstellig nie</translation>
@@ -554,6 +569,7 @@
 <translation id="2805770823691782631">Bykomende besonderhede</translation>
 <translation id="2808985063107661499">“<ph name="MAIN_GESTURE" />” kan oorvleuel met “<ph name="CONFLICTING_GESTURE_ONE" />” en “<ph name="CONFLICTING_GESTURE_TWO" />”. Probeer ’n ander gebaar kies, indien moontlik.</translation>
 <translation id="2809346626032021864">Lees</translation>
+<translation id="2811205483104563968">Rekeninge</translation>
 <translation id="2813094189969465044">Ouerkontroles</translation>
 <translation id="2817435998497102771">Stel jou muurpapier en styl</translation>
 <translation id="2818476747334107629">Drukkerbesonderhede</translation>
@@ -561,6 +577,7 @@
 <translation id="2822634587701817431">Krimp / vou uit</translation>
 <translation id="2833144527504272627">Navigeer met teksskermpyltjie</translation>
 <translation id="2835177225987815960">Jou huidige skanderingopstelling sal teruggestel word, insluitend enige toegewysde skakelaars en outoskandeerspoedvoorkeure.</translation>
+<translation id="2844169650293029770">USB C-toestel (voorste poort aan linkerkant)</translation>
 <translation id="2844809857160214557">Bekyk en bestuur druktake</translation>
 <translation id="2849035674501872372">Kyk op</translation>
 <translation id="2860710618359053450">Beweeg kakebeen regs</translation>
@@ -699,11 +716,13 @@
 <translation id="3368922792935385530">Gekoppel</translation>
 <translation id="3369067987974711168">Wys meer handelinge vir hierdie poort</translation>
 <translation id="3370260763947406229">Outoregstelling</translation>
+<translation id="3371140690572404006">USB C-toestel (voorste poort aan regterkant)</translation>
 <translation id="3371351218553893534">Reël is te lank: <ph name="ERROR_LINE" /></translation>
 <translation id="3378627645871606983">Toestemmings wat vir Steam toegelaat is, geld vir alle Steam-speletjies en -programme.</translation>
 <translation id="338323348408199233">Blokkeer verkeer sonder VPN</translation>
 <translation id="3385092118218578224"><ph name="DISPLAY_ZOOM" />%</translation>
 <translation id="3385172418915595177">Liggingakkuraatheid verskaf ’n akkurater ligging vir apps en dienste. Om dit te doen, verwerk Google van tyd tot tyd inligting oor toestelsensors en draadlose seine vanaf jou toestel om draadloseseinliggings met skareverkryging te kry. Dit word gebruik, sonder om jou te identifiseer, om liggingakkuraatheid en ligginggegronde dienste te verbeter en om oor die algemeen Google se dienste te verbeter, te verskaf en te handhaaf op grond van Google en derde partye se wettige belange om in gebruikers se behoeftes te voorsien.</translation>
+<translation id="3387527074123400161">Chromium-bedryfstelsel</translation>
 <translation id="3388094447051599208">Uitvoerlaai is amper vol</translation>
 <translation id="3390013585654699824">Programbesonderhede</translation>
 <translation id="3390740059150071453">Kyk links</translation>
@@ -723,6 +742,7 @@
 <translation id="3441824746233675597">Maak dit moeiliker vir mense met toegang tot jou internetverkeer om te sien watter werwe jy besoek. <ph name="PRODUCT_NAME" /> gebruik ’n veilige verbinding om ’n werf se IP-adres in die DNS (domeinnaamstelsel) op te soek.</translation>
 <translation id="3442674350323953953">Laat Google jou hardewaredata gebruik om te help om <ph name="DEVICE_OS" /> beter te maak. As jy dit afwys, sal hierdie data nogtans na Google toe gestuur word om gepaste opdaterings te bepaal, maar dit sal nie geberg of andersins gebruik word nie.</translation>
 <translation id="3445465968953598059">Gesigbeheer</translation>
+<translation id="3445925074670675829">USB C-toestel</translation>
 <translation id="3448492834076427715">Dateer rekening op</translation>
 <translation id="345078987193237421">Dit laat kameratoegang vir apps, webwerwe met die kameratoestemming en stelseldienste toe</translation>
 <translation id="3453082738208775226">Maak vanlyn berging skoon?</translation>
@@ -809,6 +829,7 @@
 <translation id="3699624789011381381">E-posadres</translation>
 <translation id="3701028563242674350">Skud die muisskermpyltjie om dit groter te maak</translation>
 <translation id="3703699162703116302">Kaartjie is herlaai</translation>
+<translation id="3703994572283698466">Chrome-bedryfstelsel word moontlik gemaak deur bykomende <ph name="BEGIN_LINK_CROS_OSS" />oopbronsagteware<ph name="END_LINK_CROS_OSS" /> soos die geval ook is met <ph name="BEGIN_LINK_LINUX_OSS" />Linux-ontwikkelingomgewing<ph name="END_LINK_LINUX_OSS" />.</translation>
 <translation id="370649949373421643">Aktiveer Wi-Fi</translation>
 <translation id="370665806235115550">Laai tans …</translation>
 <translation id="3707163604290651814">Tans aangemeld as <ph name="NAME" /></translation>
@@ -816,6 +837,7 @@
 <translation id="3711945201266135623">Het <ph name="NUM_PRINTERS" /> drukkers op die drukbediener gekry</translation>
 <translation id="371370241367527062">Voorste mikrofoon</translation>
 <translation id="37143699183660101">Stabiliteit van skermpyltjie</translation>
+<translation id="3716540481907974026">Chrome OS Flex-weergawe</translation>
 <translation id="372062398998492895">CUPS</translation>
 <translation id="3727843212509629024">Verkeerde PIN. Probeer weer</translation>
 <translation id="3728681439294129328">Stel netwerkadres op</translation>
@@ -837,6 +859,7 @@
 <translation id="3786834302860277193">Wys onderstreep vir samestellingteks</translation>
 <translation id="3789841737615482174">Installeer</translation>
 <translation id="379509625511193653">Af</translation>
+<translation id="3795971588916395511">Google Chrome-bedryfstelsel</translation>
 <translation id="3796215473395753611">alt + oppyl</translation>
 <translation id="3798670284305777884">Luidspreker (intern)</translation>
 <translation id="3799128412641261490">Skakelaartoegang-instellings</translation>
@@ -876,6 +899,7 @@
 <translation id="3903187154317825986">Ingeboude sleutelbord</translation>
 <translation id="3917644013202553949">Daar is nie genoeg bergingspasie om jou lêers te sinkroniseer nie. Probeer spasie beskikbaar maak.</translation>
 <translation id="3919229493046408863">Skakel kennisgewing af wanneer toestelle in die omtrek is</translation>
+<translation id="3923184630988645767">Datagebruik</translation>
 <translation id="3923494859158167397">Geen selnetwerke is opgestel nie</translation>
 <translation id="3924145049010392604">Meta</translation>
 <translation id="3925926055063465902">Ander gebruikers op hierdie toestel kan ook hierdie netwerk gebruik</translation>
@@ -901,8 +925,11 @@
 <translation id="3984862166739904574">Definisie van Vinnige Antwoorde</translation>
 <translation id="3994075804072562819">Gee <ph name="SPECIFIC_NAME" /> beheer oor USB-toestelle.</translation>
 <translation id="3994530503403062649">Vind knoppies op jou tablet</translation>
+<translation id="3995138139523574647">USB C-toestel (agterste poort aan regterkant)</translation>
+<translation id="3997429360543082038">Meer oor Chromium-bedryfstelsel</translation>
 <translation id="4001540981461989979">Merk muisskermpyltjie wanneer dit beweeg</translation>
 <translation id="4005817994523282006">Tydsone-bespeuringsmetode</translation>
+<translation id="4019629340646866719">Chromium-bedryfstelsel word moontlik gemaak deur bykomende <ph name="BEGIN_LINK_CROS_OSS" />oopbronsagteware<ph name="END_LINK_CROS_OSS" />, soos die geval ook is met <ph name="BEGIN_LINK_LINUX_OSS" />Linux-ontwikkelingomgewing<ph name="END_LINK_LINUX_OSS" />.</translation>
 <translation id="402184264550408568">(TCP)</translation>
 <translation id="4021909830315618592">Kopieer bouweergawes</translation>
 <translation id="4028467762035011525">Voeg invoermetodes by</translation>
@@ -917,6 +944,7 @@
 <translation id="4050931325744810690">Druk <ph name="KEY_CODES" /> om oor te skakel na die invoermetode wat laaste gebruik is</translation>
 <translation id="4051177682900543628">soek + regspyl</translation>
 <translation id="405181879009056822">ChromeOS-instellings</translation>
+<translation id="4054070260844648638">Sigbaar vir almal</translation>
 <translation id="4058720513957747556">AppSocket (TCP/IP)</translation>
 <translation id="4066207411788646768">Gaan jou verbinding na om beskikbare drukkers in jou netwerk te sien</translation>
 <translation id="4068776064906523561">Gestoorde vingerafdrukke</translation>
@@ -972,6 +1000,7 @@
 <translation id="4243624244759495699"><ph name="LOCALE" />, Graad <ph name="GRADE" /></translation>
 <translation id="4244238649050961491">Vind meer stilusprogramme</translation>
 <translation id="4248401726442101648">Geen kamera is gekoppel nie</translation>
+<translation id="424864128008805179">Meld af uit Chrome?</translation>
 <translation id="4249116869350613769">Batterybespaarder</translation>
 <translation id="4250229828105606438">Skermkiekie</translation>
 <translation id="425411422794688815">Iets het skeefgeloop. Maak seker dat jou foon in die omtrek en ontsluit is, en dat Bluetooth en wi-fi aangeskakel is.</translation>
@@ -1001,6 +1030,7 @@
 <translation id="4312701113286993760">{COUNT,plural, =1{1 Google-rekening}other{<ph name="EXTRA_ACCOUNTS" /> Google-rekeninge}}</translation>
 <translation id="4314497418046265427">Wees meer produktief deur jou foon aan jou <ph name="DEVICE_TYPE" /> te koppel</translation>
 <translation id="4314561087119792062">Voeg nuwe toegangspuntnaam by</translation>
+<translation id="4314815835985389558">Bestuur sinkronisering</translation>
 <translation id="4320177379694898372">Geen internetverbinding nie</translation>
 <translation id="4321179778687042513">ctrl</translation>
 <translation id="4325433082696797523">Berging en krag</translation>
@@ -1087,6 +1117,7 @@
 <translation id="4600071396330666617">Aantal voorstelle</translation>
 <translation id="4606933160360542263">Gepasmaakte sleutelkombinasie: <ph name="KEY_COMBINATION" /></translation>
 <translation id="4611619000650855880">Wanneer linkermuisknoppie gekies word, gebruik “/” om te dubbelklik</translation>
+<translation id="4613863813562375431">Chromium-bedryfstelselweergawe</translation>
 <translation id="461661862154729886">Energiebron</translation>
 <translation id="4617880081511131945">Kan nie verbinding vestig nie</translation>
 <translation id="4620757807254334872">muis</translation>
@@ -1136,6 +1167,7 @@ Gebruik Ctrl + Alt + Verlaag Helderheid om uit te zoem.</translation>
 <translation id="4777943778632837590">Stel netwerknaambedieners op</translation>
 <translation id="4779083564647765204">Zoem</translation>
 <translation id="4779766576531456629">Hernoem e-SIM-selnetwerk</translation>
+<translation id="4789550509729954245">Wys kennisgewing wanneer toestelle in die omtrek deel</translation>
 <translation id="4791037424585594169">(UDP)</translation>
 <translation id="4792290259143007505">Aktiveer TrackPoint-versnelling</translation>
 <translation id="479664067938200069">Geïnstalleerde apps van <ph name="APP_NAME" /></translation>
@@ -1196,6 +1228,7 @@ Gebruik Ctrl + Alt + Verlaag Helderheid om uit te zoem.</translation>
 <translation id="4964544790384916627">Dok venster</translation>
 <translation id="4964673849688379040">Gaan tans na …</translation>
 <translation id="4967571733817147990">Pasmaak muisknoppies</translation>
+<translation id="4970880042055371251">Chrome-bedryfstelselweergawe</translation>
 <translation id="4972129977812092092">Wysig drukker</translation>
 <translation id="4975771730019223894">Programkentekens</translation>
 <translation id="4979263087381759787">Ontwikkelaaropsies</translation>
@@ -1275,6 +1308,7 @@ Gebruik Ctrl + Alt + Verlaag Helderheid om uit te zoem.</translation>
 <translation id="5193978546360574373">Dit sal toegang tot Google Drive op hierdie Chromebook verwyder, insluitend toegang tot enige lêers wat vanlyn beskikbaar gestel is</translation>
 <translation id="5196790039230503600">Gebruik die gebaar en beweeg dan jou kop om te wys waar jy graag die item wil neersit. Gebruik weer die gebaar om dit neer te sit.</translation>
 <translation id="5197255632782567636">Internet</translation>
+<translation id="5205484256512407285">Moet nooit mobiele data vir oordrag gebruik nie</translation>
 <translation id="5207949376430453814">Lig tekskaret uit</translation>
 <translation id="5208926629108082192">Inligting oor toestel se selnetwerk</translation>
 <translation id="5208988882104884956">Halfwydte</translation>
@@ -1305,8 +1339,10 @@ Gebruik Ctrl + Alt + Verlaag Helderheid om uit te zoem.</translation>
 <translation id="5324780743567488672">Tydsone is outomaties gestel deur jou ligging te gebruik</translation>
 <translation id="5327248766486351172">Naam</translation>
 <translation id="5331568967879689647">Chrome-bedryfstelsel se stelselprogram</translation>
+<translation id="5331975486040154427">USB C-toestel (agterste poort aan linkerkant)</translation>
 <translation id="5334113802138581043">Mikrofoontoegang</translation>
 <translation id="5336689872433667741">Skermpyltjie en raakpaneel</translation>
+<translation id="5337926771328966926">Huidige toestelnaam is <ph name="DEVICE_NAME" /></translation>
 <translation id="5340900621595888432">Stuur diagnostiese en gebruiksdata</translation>
 <translation id="5369694795837229225">Stel Linux-ontwikkelingomgewing op</translation>
 <translation id="5377367976106153749">Skakel kameratoegang aan?</translation>
@@ -1327,6 +1363,7 @@ Jy kan veelvuldige skakelaars vir hierdie handeling toewys.</translation>
 <translation id="5435274640623994081">Aktiveer oorikoonloginskrywings</translation>
 <translation id="5441133529460183413">Webprogram uit Chrome-blaaier geïnstalleer</translation>
 <translation id="5445400788035474247">10x</translation>
+<translation id="5449551289610225147">Ongeldige wagwoord</translation>
 <translation id="5450469615146335984">Kies ’n kortpad vir elke handeling</translation>
 <translation id="5452446625764825792">Jy kan nou jou foon se onlangse foto's, media en programme bekyk</translation>
 <translation id="5452976525201205853"><ph name="LANGUAGE" /> (werk vanlyn)</translation>
@@ -1444,6 +1481,7 @@ Jy kan veelvuldige skakelaars vir hierdie handeling toewys.</translation>
 <translation id="5833726373896279253">Hierdie instellings kan slegs deur die eienaar verander word:</translation>
 <translation id="5833746798680181492"><ph name="ALREADY_ASSIGNED_MESSAGE" /> <ph name="CONFLICTING_GESTURES_MESSAGE" /></translation>
 <translation id="583756221537636748">Houer</translation>
+<translation id="5840680448799937675">Lêers sal altyd vanlyn gedeel word</translation>
 <translation id="5841270259333717135">Stel Ethernet op</translation>
 <translation id="5842497610951477805">Aktiveer Bluetooth</translation>
 <translation id="5846200638699387931">Verhoudingsinsboufout: <ph name="ERROR_LINE" /></translation>
@@ -1480,6 +1518,7 @@ Jy kan veelvuldige skakelaars vir hierdie handeling toewys.</translation>
 <translation id="5924438086390153180">Vra voordat jy Microsoft-lêers na Google Drive kopieer of skuif</translation>
 <translation id="5939518447894949180">Stel terug</translation>
 <translation id="594048410531370124">Sleutel nie herken nie. Druk enige sleutel en <ph name="RESPONSE" />.</translation>
+<translation id="5942779427914696408">Toestelsigbaarheid</translation>
 <translation id="5945192511027649793">Deaktiveer raakpaneel</translation>
 <translation id="5947651424015173580">Dubbelklik die muis</translation>
 <translation id="594993197557058302">Druk 1-4 wysigersleutels (ctrl, alt, shift, soek of lanseerder) en nog 1 sleutel. Jy kan ook ’n enkele sleutel kies.</translation>
@@ -1491,10 +1530,12 @@ Jy kan veelvuldige skakelaars vir hierdie handeling toewys.</translation>
 <translation id="5961545272769624207">Wys ’n gebaar toe</translation>
 <translation id="5968022600320704045">Geen soekresultate nie</translation>
 <translation id="5969728632630673489">Kortpadsleutelkennisgewing is toegemaak</translation>
+<translation id="5979353814339191480">Hierdie opsie is van toepassing op Chromebooks met 'n dataplan of mobielenetwerkdongel, of wat aan 'n draagbare warmkol verbind is</translation>
 <translation id="5985556342298151179">Chrome-app is deur jou toesteladmin geïnstalleer.</translation>
 <translation id="5986442691296752186">Gee Linux-apps beheer oor USB-toestelle.</translation>
 <translation id="598810097218913399">Verwyder toewysing</translation>
 <translation id="5988563937187882754">Kyk regs</translation>
+<translation id="5990266201903445068">Net Wi-Fi</translation>
 <translation id="5992225669837656567">Alle muise is ontkoppel</translation>
 <translation id="5999630716831179808">Stemme</translation>
 <translation id="6002458620803359783">Voorkeurstemme</translation>
@@ -1509,6 +1550,7 @@ Jy kan veelvuldige skakelaars vir hierdie handeling toewys.</translation>
 <translation id="6045114302329202345">Primêre TrackPoint-knoppie</translation>
 <translation id="6048747414605857443">Kies en pasmaak teks-na-spraak-stemme vir ChromeVox en Hardoplees</translation>
 <translation id="6050189528197190982">Grysskaal</translation>
+<translation id="6054961935262556546">Verander sigbaarheid</translation>
 <translation id="6059276912018042191">Onlangse Chrome-oortjies</translation>
 <translation id="6059925163896151826">USB-toestelle</translation>
 <translation id="6064764629679333574">Verbeter die gehalte van Bluetooth se mikrofoonklank deur laeresolusie-oudio na hoë resolusie op te skaal.</translation>
@@ -1567,6 +1609,7 @@ Jy kan veelvuldige skakelaars vir hierdie handeling toewys.</translation>
 <translation id="6265159465845424232">Vra voordat jy Microsoft-lêers na Microsoft OneDrive kopieer of skuif</translation>
 <translation id="6265687851677020761">Verwyder poort</translation>
 <translation id="6266532094411434237">Koppel tans aan <ph name="DEVICE" /></translation>
+<translation id="6268381023930128611">Meld by Chromium af?</translation>
 <translation id="6270309713620950855">Demp por</translation>
 <translation id="6274089201566806618">Koppel tans aan <ph name="HOST_DEVICE_NAME" /></translation>
 <translation id="628352644014831790">4 sekondes</translation>
@@ -1616,8 +1659,10 @@ Jy kan veelvuldige skakelaars vir hierdie handeling toewys.</translation>
 <translation id="6444147596556711162">Gebruik "Volgende" en "Vorige" om tussen items op die skerm te beweeg</translation>
 <translation id="6452961788130242735">Netwerkprobleem of slegte domein</translation>
 <translation id="6453921811609336127">Druk <ph name="BEGIN_SHORTCUT" /><ph name="BEGIN_CTRL" />Ctrl<ph name="END_CTRL" /><ph name="SEPARATOR1" /><ph name="BEGIN_SHIFT" />Shift<ph name="END_SHIFT" /><ph name="SEPARATOR2" /><ph name="BEGIN_SPACE" />Spasiebalk<ph name="END_SPACE" /><ph name="END_SHORTCUT" /> om na die volgende invoermetode oor te skakel</translation>
+<translation id="6461170143930046705">Soek tans na netwerke …</translation>
 <translation id="6463488491707167747">Vee hierdie woordeboek uit</translation>
 <translation id="6463596731306859179">Kry jy ongewenste opspringers of ander onverwagte gedrag? Soms kan apps en uitbreidings wat jy installeer jou ChromeOS-instellings verander sonder dat jy weet.</translation>
+<translation id="6465841119675156448">Sonder internet</translation>
 <translation id="6467377768028664108">Jou <ph name="DEVICE_TYPE" /> kan dan:</translation>
 <translation id="6469557521904094793">Skakel sellulêre netwerk aan</translation>
 <translation id="6470120577693311302">Flitskennisgewings</translation>
@@ -1631,6 +1676,7 @@ Jy kan veelvuldige skakelaars vir hierdie handeling toewys.</translation>
 <translation id="648204537326351595">Laat <ph name="SPECIFIC_NAME" /> toe om toegang tot jou mikrofoon te kry</translation>
 <translation id="6482559668224714696">Volskermvergrootglas</translation>
 <translation id="648927581764831596">Niks beskikbaar nie</translation>
+<translation id="6490471652906364588">USB C-toestel (poort aan regterkant)</translation>
 <translation id="6497784818439587832">Verander skermgrootte om items op jou skerm groter of kleiner te maak</translation>
 <translation id="6497789971060331894">Muis – omgekeerde rollees</translation>
 <translation id="650185290742160385">Verlaag drempel</translation>
@@ -1668,6 +1714,7 @@ Jy kan veelvuldige skakelaars vir hierdie handeling toewys.</translation>
 <translation id="6626581113916585374">Effekmodus</translation>
 <translation id="6629951648264770593"><ph name="MODIFIER" /> + <ph name="KEY" /></translation>
 <translation id="6630452975878488444">Seleksie-kortpad</translation>
+<translation id="6632473616050862500">Chrome OS Flex word moontlik gemaak deur bykomende <ph name="BEGIN_LINK_CROS_OSS" />oopbronsagteware<ph name="END_LINK_CROS_OSS" />.</translation>
 <translation id="6646476869708241165">Skakel Kitsbind af</translation>
 <translation id="6647690760956378579">Voorskou van natuurlike stem</translation>
 <translation id="6650072551060208490"><ph name="ORIGIN_NAME" /> wil bevestig dat dit jy is</translation>
@@ -1711,6 +1758,7 @@ Jy kan veelvuldige skakelaars vir hierdie handeling toewys.</translation>
 <translation id="6775163072363532304">Beskikbare toestelle sal hier verskyn.</translation>
 <translation id="6776729248872343918">Aktiveer Kitsbind</translation>
 <translation id="6777845730143344223">Kom meer te wete oor Passpoint-intekeninge</translation>
+<translation id="6779406956731413166">Chromium-bedryfstelsel word moontlik gemaak deur bykomende <ph name="BEGIN_LINK_CROS_OSS" />oopbronsagteware<ph name="END_LINK_CROS_OSS" />.</translation>
 <translation id="6783036716881942511">Vergeet hierdie toestel?</translation>
 <translation id="6783667414610055871">Microsoft OneDrive-instellings</translation>
 <translation id="6785915470941880363">Omgekeerde rollees <ph name="LINK_BEGIN" />Kom meer te wete<ph name="LINK_END" /></translation>
@@ -1793,6 +1841,7 @@ Jy kan veelvuldige skakelaars vir hierdie handeling toewys.</translation>
 <translation id="7090714929377281710">Skakel warmkol outomaties af</translation>
 <translation id="7092504544229909737">Kan nie met Android-apps gebruik word nie</translation>
 <translation id="7093220653036489319">Vinnige Antwoorde</translation>
+<translation id="7098389117866926363">USB C-toestel (linkerpoort aan agterkant)</translation>
 <translation id="7099337801055912064">Kan nie groot PPD laai nie. Maksimum grootte is 250 KB.</translation>
 <translation id="7107609441453408294">Speel dieselfde oudio deur al die luidsprekers</translation>
 <translation id="7116931001458704701">Skud om skermpyltjie op te spoor</translation>
@@ -1844,6 +1893,7 @@ Jy kan veelvuldige skakelaars vir hierdie handeling toewys.</translation>
 <translation id="7280649757394340890">Teks-na-spraak-steminstellings</translation>
 <translation id="7282547042039404307">Glad</translation>
 <translation id="7292195267473691167"><ph name="LOCALE" /> (<ph name="VARIANT" />)</translation>
+<translation id="7296210096911315575">Belangrike gebruik- en veiligheidinligting</translation>
 <translation id="7303485269821975179">Stel ’n <ph name="DEVICE_TYPE" />-wagwoord op</translation>
 <translation id="7304030187361489308">Hoog</translation>
 <translation id="7308643132139167865">Webwerftale</translation>
@@ -1853,6 +1903,7 @@ Jy kan veelvuldige skakelaars vir hierdie handeling toewys.</translation>
 <translation id="7323315405936922211">Grootte van skermpyltjie-area</translation>
 <translation id="7325209047678309347">Papier sit vas</translation>
 <translation id="7331646370422660166">alt + afpyl</translation>
+<translation id="7345706641791090287">Bevestig jou wagwoord</translation>
 <translation id="7348093485538360975">Opskerm-sleutelbord</translation>
 <translation id="7352651011704765696">Iets het verkeerd geloop</translation>
 <translation id="7360333718677093875">emosiekoonkieser</translation>
@@ -1873,6 +1924,7 @@ Jy kan veelvuldige skakelaars vir hierdie handeling toewys.</translation>
 <translation id="7409599290172516453">Onlangse foto's</translation>
 <translation id="7414464185801331860">18x</translation>
 <translation id="7417435070053325657"><ph name="BLOCKED_APPS_SIZE" /> van <ph name="APPS_LIST_SIZE" /> apps is geblokkeer</translation>
+<translation id="7423425410216218516">Sigbaarheid is aan vir <ph name="MINUTES" /> minute</translation>
 <translation id="7423513079490750513">Verwyder <ph name="INPUT_METHOD_NAME" /></translation>
 <translation id="7425037327577270384">Help my skryf</translation>
 <translation id="7429415133937917139">Simuleer die lewering van 'n herlaaibare brailleskerm
@@ -1920,11 +1972,13 @@ Jy kan veelvuldige skakelaars vir hierdie handeling toewys.</translation>
 <translation id="7578137152457315135">Vingerafdrukinstellings</translation>
 <translation id="7578692661782707876">Voer asseblief jou bevestigingkode in.</translation>
 <translation id="7582582252461552277">Verkies hierdie netwerk</translation>
+<translation id="7582844466922312471">Mobiele data</translation>
 <translation id="7587806318633605613">Voorstelgeskiedenis</translation>
 <translation id="7590883480672980941">Invoerinstellings</translation>
 <translation id="7592060599656252486">Sommige</translation>
 <translation id="7602173054665172958">Drukbestuur</translation>
 <translation id="7605163396341021431">Gee Android-apps beheer oor USB-toestelle op hierdie Chromebook</translation>
+<translation id="7606334485649076285">Google Chrome OS Flex</translation>
 <translation id="7608810328871051088">Android-voorkeure</translation>
 <translation id="7611713099524036757">meta</translation>
 <translation id="7612655942094160088">Aktiveer gekoppelde foonkenmerke.</translation>
@@ -1935,12 +1989,14 @@ Jy kan veelvuldige skakelaars vir hierdie handeling toewys.</translation>
 <translation id="7632437836497571618">Gebruik veilige verbindings om werwe op te soek</translation>
 <translation id="7634337648687970851">Plaaslike dataterugstelling word nie tans gesteun nie.</translation>
 <translation id="7640256527901510478">Jou toestel se IMEI is <ph name="IMEI_NUMBER" /> en jou toestelreeksnommer is <ph name="SERIAL_NUMBER" />. Hierdie nommers kan gebruik word om diens te help aktiveer.</translation>
+<translation id="7640308610547854367">Jy het teruggekeer na ’n vorige weergawe van ChromeOS. Wag totdat die volgende weergawe beskikbaar is om opdaterings te kry.</translation>
 <translation id="7641513591566880111">Nuwe profielnaam</translation>
 <translation id="764178579712141045"><ph name="USER_EMAIL" /> is bygevoeg</translation>
 <translation id="7645176681409127223"><ph name="USER_NAME" /> (eienaar)</translation>
 <translation id="7648048654005891115">Sleutelkaartstyl</translation>
 <translation id="7649070708921625228">Hulp</translation>
 <translation id="7650582458329409456">{COUNT,plural, =1{1 vingerafdruk is opgestel}other{{COUNT} vingerafdrukke is opgestel}}</translation>
+<translation id="7650677314924139716">Huidige datagebruikinstelling is Net Wi-Fi</translation>
 <translation id="7651400349472467012">Kitswarmkol is beskikbaar</translation>
 <translation id="7651784568388208829">Foonsentrum-taakvoortsetting</translation>
 <translation id="7658239707568436148">Kanselleer</translation>
@@ -2031,6 +2087,7 @@ Druk 'n toegewese skakelaar of sleutel om toewysing te verwyder.</translation>
 <translation id="7911118814695487383">Linux</translation>
 <translation id="7912974581251770345">Vertaling</translation>
 <translation id="7915457674565721553">Koppel aan die internet om ouerkontroles op te stel</translation>
+<translation id="7917876797003313048">Jy kan jou aangemelde Google-rekeninge bestuur. Jou Google-rekeninge word gebruik vir Chrome-blaaier, Play Winkel, Gmail en meer. As jy 'n rekening vir iemand anders, soos 'n gesinslid, wil byvoeg, kan jy 'n nuwe persoon eerder by jou <ph name="DEVICE_TYPE" /> voeg. <ph name="LINK_BEGIN" />Kom meer te wete<ph name="LINK_END" /></translation>
 <translation id="7919210519031517829"><ph name="DURATION" /> s.</translation>
 <translation id="7920482456679570420">Voeg woorde by wat jy wil hê speltoets moet oorslaan</translation>
 <translation id="7921347341284348270">Jy kan nie op hierdie bestuurde rekening na jou foon se kennisgewings kyk nie. Probeer weer met ’n ander rekening. <ph name="LINK_BEGIN" />Kom meer te wete<ph name="LINK_END" /></translation>
@@ -2195,6 +2252,7 @@ Druk 'n toegewese skakelaar of sleutel om toewysing te verwyder.</translation>
 <translation id="8431977087510901105">Terugstelling van skermpyltjie-instellings</translation>
 <translation id="8437209419043462667">VSA</translation>
 <translation id="8439506636278576865">Bied aan om bladsye in hierdie taal te vertaal</translation>
+<translation id="8449347986464073209">Vee uit en meld af</translation>
 <translation id="8451512073679317615">assistent</translation>
 <translation id="8455775311562941553">Gekoppel aan <ph name="HOST_DEVICE_NAME" /></translation>
 <translation id="8473540203671727883">Lees teks onder die muis</translation>
@@ -2222,6 +2280,7 @@ Druk 'n toegewese skakelaar of sleutel om toewysing te verwyder.</translation>
 <translation id="85486688517848470">Hou die soeksleutel in om die gedrag van die boonste ry sleutels oor te skakel</translation>
 <translation id="8551588720239073785">Datum- en tydinstellings</translation>
 <translation id="8553342806078037065">Bestuur ander mense</translation>
+<translation id="8554899698005018844">Geen taal nie</translation>
 <translation id="8555444629041783356">Outomatiese sonsondergangskedule</translation>
 <translation id="8563043098557365232">Word net vir stelseldienste toegelaat</translation>
 <translation id="8571687764447439720">Voeg Kerberos-kaartjie by</translation>
@@ -2320,6 +2379,7 @@ Druk 'n toegewese skakelaar of sleutel om toewysing te verwyder.</translation>
 <translation id="8872774989979382243">Volume is af. Skakel volume aan.</translation>
 <translation id="888256071122006425">Muis- en raakpaneelinstellings</translation>
 <translation id="8885449336974696155">Help om ChromeOS te verbeter deur die <ph name="BEGIN_LINK" />huidige instellings<ph name="END_LINK" /> aan te gee</translation>
+<translation id="8890170499370378450">Kan mobiele dataheffings aangaan</translation>
 <translation id="8890529496706615641">Profiel kon nie hernoem word nie. Probeer weer of kontak jou diensverskaffer vir tegniese steundiens.</translation>
 <translation id="8894761918470382415">Datatoegangbeskerming vir randtoestelle</translation>
 <translation id="8896830132794747524">Vinniger bewegings met jou muis sal die skermpyltjie verder beweeg</translation>
@@ -2327,12 +2387,14 @@ Druk 'n toegewese skakelaar of sleutel om toewysing te verwyder.</translation>
 <translation id="8900413463156971200">Aktiveer sellulêre netwerk</translation>
 <translation id="8902667442496790482">Maak Hardoplees-instellings oop</translation>
 <translation id="8903733144777177139">Mikrofoontoegang is geblokkeer</translation>
+<translation id="8910222113987937043">Veranderinge aan jou boekmerke, geskiedenis, wagwoorde en ander instellings sal nie meer met jou Google-rekening gesinkroniseer word nie. Jou bestaande data sal egter in jou Google-rekening geberg bly en kan op <ph name="BEGIN_LINK" />Google Dashboard<ph name="END_LINK" /> bestuur word.</translation>
 <translation id="8912810933860534797">Aktiveer outoskandering</translation>
 <translation id="8922624386829239660">Beweeg skerm wanneer muis aan kante van skerm raak</translation>
 <translation id="8929738682246584251">Vergrootglas aan/af</translation>
 <translation id="8930622219860340959">Draadloos</translation>
 <translation id="8931713990831679796">Hierdie drukkers is gekoppel en gereed om te gebruik. Stoor in jou profiel vir makliker toegang.</translation>
 <translation id="8932654652795262306">Kitsverbindingbesonderhede</translation>
+<translation id="8938800817013097409">USB C-toestel (regterpoort aan agterkant)</translation>
 <translation id="8940888110818450052">Aanmeldopsies</translation>
 <translation id="8944099748578356325">Gebruik die battery vinniger (tans <ph name="BATTERY_PERCENTAGE" />%)</translation>
 <translation id="8945274638472141382">Ikoongrootte</translation>
@@ -2345,6 +2407,7 @@ Druk 'n toegewese skakelaar of sleutel om toewysing te verwyder.</translation>
 <translation id="8978939272793553320"><ph name="DEVICE_NAME" /> is ontkoppel</translation>
 <translation id="8980345560318123814">Terugvoerverslae</translation>
 <translation id="8981825781894055334">Min papier</translation>
+<translation id="8984694057134206124">Jy sal vir <ph name="MINUTES" /> minute vir almal sigbaar wees. <ph name="LINK_BEGIN" />Kom meer te wete<ph name="LINK_END" /></translation>
 <translation id="8985561265504464578">Bespeuringdrempel</translation>
 <translation id="8986362086234534611">Vergeet</translation>
 <translation id="8991694323904646277">Geen kamera nie</translation>
@@ -2391,6 +2454,7 @@ Druk 'n toegewese skakelaar of sleutel om toewysing te verwyder.</translation>
 <translation id="9098860402274800697">Verwyder Google Play- en Android-apps</translation>
 <translation id="910000385680858937">Toegelaat – <ph name="PERMISSION_DETAILS" />. Koppel ’n mikrofoon aan jou toestel.</translation>
 <translation id="9100416672768993722">Druk <ph name="BEGIN_SHORTCUT" /><ph name="BEGIN_CTRL" />Ctrl<ph name="END_CTRL" /><ph name="SEPARATOR" /><ph name="BEGIN_SPACE" />Spasiebalk<ph name="END_SPACE" /><ph name="END_SHORTCUT" /> om oor te skakel na die invoermetode wat laaste gebruik is</translation>
+<translation id="9108072915170399168">Huidige datagebruikinstelling is Sonder Internet</translation>
 <translation id="9108294543511800041">Jy kan nou jou foon se onlangse foto's, media en kennisgewings bekyk</translation>
 <translation id="9109122242323516435">Vee lêers uit toestelberging om spasie beskikbaar te maak.</translation>
 <translation id="9111330022786356709">Voeg of soek knoppies op jou muis</translation>
@@ -2427,6 +2491,7 @@ Druk 'n toegewese skakelaar of sleutel om toewysing te verwyder.</translation>
 <translation id="930893132043726269">Swerf tans</translation>
 <translation id="93393615658292258">Net wagwoord</translation>
 <translation id="942296794412775122">Mikrofoon aan/af</translation>
+<translation id="945522503751344254">Stuur terugvoer</translation>
 <translation id="950307215746360464">Opstellinggids</translation>
 <translation id="952471655966876828">Die toestel word outomaties gekoppel wanneer dit aangeskakel of gebruik word</translation>
 <translation id="956013912698841780">Regsklik om inhoud op te som, definisies te kry, met meer vertroue te skryf, prente te skep en meer. Het tans beperkte beskikbaarheid.</translation>

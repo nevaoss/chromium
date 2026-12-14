@@ -14,18 +14,13 @@
 #include <secmod.h>
 #include <secmodt.h>
 
-#include <variant>
-
 #include "base/containers/span.h"
 #include "base/containers/to_vector.h"
 #include "base/logging.h"
-#include "base/notreached.h"
-#include "base/strings/string_number_conversions.h"
+#include "base/no_destructor.h"
 #include "crypto/nss_util.h"
 #include "crypto/nss_util_internal.h"
-#include "crypto/obsolete/sha1.h"
 #include "crypto/scoped_nss_types.h"
-#include "net/base/features.h"
 #include "net/cert/internal/platform_trust_store.h"
 #include "net/cert/scoped_nss_types.h"
 #include "net/cert/x509_util.h"
@@ -40,13 +35,9 @@
 
 namespace net {
 
-std::array<uint8_t, crypto::obsolete::Sha1::kSize> Sha1ForNSSTrust(
-    base::span<const uint8_t> data) {
-  return crypto::obsolete::Sha1::Hash(data);
-}
-
 namespace {
 
+<<<<<<< HEAD
 #if BUILDFLAG(IS_NEVA_APPRUNTIME)
 inline constexpr char kDisableEnforceLocalAnchorConstraints[] =
     "disable-enforce-local-anchor-constraints";
@@ -99,6 +90,8 @@ GetAllSlotsAndHandlesForCert(CERTCertificate* nss_cert) {
   return r;
 }
 
+=======
+>>>>>>> 160.0.8168.0~1
 bool IsMozillaCaPolicyProvided(PK11SlotInfo* slot,
                                CK_OBJECT_HANDLE cert_handle) {
   return PK11_HasRootCerts(slot) &&
@@ -106,21 +99,48 @@ bool IsMozillaCaPolicyProvided(PK11SlotInfo* slot,
                               /*haslock=*/PR_FALSE) == CK_TRUE;
 }
 
-bool IsCertOnlyInNSSRoots(CERTCertificate* cert) {
-  std::vector<std::pair<crypto::ScopedPK11Slot, CK_OBJECT_HANDLE>>
-      slots_and_handles_for_cert = GetAllSlotsAndHandlesForCert(cert);
-  for (const auto& [slot, handle] : slots_and_handles_for_cert) {
-    if (IsMozillaCaPolicyProvided(slot.get(), handle)) {
-      // Cert is an NSS root. Continue looking to see if it also is present in
-      // another slot.
-      continue;
+std::vector<crypto::ScopedPK11Slot> InitializeRootCertSlots() {
+  crypto::EnsureNSSInit();
+
+  std::vector<crypto::ScopedPK11Slot> result;
+  crypto::AutoSECMODListReadLock lock_id;
+  for (const SECMODModuleList* item = SECMOD_GetDefaultModuleList();
+       item != nullptr; item = item->next) {
+    // SAFETY: item->module->slots is an array with item->module->slotCount
+    // elements. slotCount is a signed int so use checked_cast when creating
+    // the span.
+    base::span<PK11SlotInfo*> module_slots = UNSAFE_BUFFERS(
+        base::span(item->module->slots,
+                   base::checked_cast<size_t>(item->module->slotCount)));
+
+    for (PK11SlotInfo* slot : module_slots) {
+      if (PK11_IsPresent(slot) && PK11_HasRootCerts(slot)) {
+        result.emplace_back(PK11_ReferenceSlot(slot));
+      }
     }
-    // Found cert in a non-NSS roots slot.
-    return false;
   }
-  // Cert was only found in NSS roots (or was not in any slots, but that
-  // shouldn't happen.)
-  return true;
+  return result;
+}
+
+const std::vector<crypto::ScopedPK11Slot>& GetRootCertSlots() {
+  static base::NoDestructor<std::vector<crypto::ScopedPK11Slot>>
+      root_cert_slots(InitializeRootCertSlots());
+  return *root_cert_slots.get();
+}
+
+bool IsCertInNSSRoots(CERTCertificate* nss_cert) {
+  for (const auto& slot : GetRootCertSlots()) {
+    if (PK11_IsPresent(slot.get())) {
+      CK_OBJECT_HANDLE handle =
+          PK11_FindCertInSlot(slot.get(), nss_cert, nullptr);
+      if (handle != CK_INVALID_HANDLE) {
+        if (IsMozillaCaPolicyProvided(slot.get(), handle)) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
 }
 
 }  // namespace
@@ -197,23 +217,19 @@ TrustStoreNSS::ListCertsIgnoringNSSRootsImpl() {
   CERTCertListNode* node;
   for (node = CERT_LIST_HEAD(cert_list); !CERT_LIST_END(node, cert_list);
        node = CERT_LIST_NEXT(node)) {
-    if (IsCertOnlyInNSSRoots(node->cert)) {
+    if (IsCertInNSSRoots(node->cert)) {
       continue;
     }
-    results.emplace_back(x509_util::DupCERTCertificate(node->cert),
-                         GetTrustIgnoringSystemTrust(node->cert));
+    CERTCertTrust nss_cert_trust;
+    bssl::CertificateTrust trust =
+        CERT_GetCertTrust(node->cert, &nss_cert_trust) == SECSuccess
+            ? GetTrustForNSSTrust(nss_cert_trust)
+            : bssl::CertificateTrust::ForUnspecified();
+    results.emplace_back(x509_util::DupCERTCertificate(node->cert), trust);
   }
 
   return results;
 }
-
-// TODO(crbug.com/40850344): add histograms? (how often hits fast vs
-// medium vs slow path, timing of fast/medium/slow path/all, etc?)
-
-// TODO(crbug.com/40850344): NSS also seemingly has some magical
-// trusting of any self-signed cert with CKA_ID=0, if it doesn't have a
-// matching trust object. Do we need to do that too? (this pk11_isID0 thing:
-// https://searchfox.org/nss/source/lib/pk11wrap/pk11cert.c#357)
 
 bssl::CertificateTrust TrustStoreNSS::GetTrust(
     const bssl::ParsedCertificate* cert) {
@@ -265,23 +281,12 @@ bssl::CertificateTrust TrustStoreNSS::GetTrustIgnoringSystemTrust(
     return bssl::CertificateTrust::ForUnspecified();
   }
 
-  // If there were trust settings, we may not be able to use the NSS calculated
-  // trust settings directly, since we don't know which slot those settings
-  // came from. Do a more careful check to only honor trust settings from slots
-  // we care about.
-  std::vector<std::pair<crypto::ScopedPK11Slot, CK_OBJECT_HANDLE>>
-      slots_and_handles_for_cert = GetAllSlotsAndHandlesForCert(nss_cert);
-
-  // Generally this shouldn't happen, though it is possible (ex, a builtin
-  // distrust record with no matching cert in the builtin trust store could
-  // match a NSS temporary cert that doesn't exist in any slot. Ignoring that
-  // is okay. Theoretically there maybe could be trust records with no matching
-  // cert in user slots? I don't know how that can actually happen though.)
-  if (slots_and_handles_for_cert.empty()) {
-    DVLOG(1) << "skipped cert that has no slots";
+  if (IsCertInNSSRoots(nss_cert)) {
+    DVLOG(1) << "skipped cert that is in NSS roots";
     return bssl::CertificateTrust::ForUnspecified();
   }
 
+<<<<<<< HEAD
   // List of trustOrder, slot pairs.
   std::vector<std::pair<int, PK11SlotInfo*>> slots_to_check;
 
@@ -430,6 +435,10 @@ bssl::CertificateTrust TrustStoreNSS::GetTrustIgnoringSystemTrust(
 
   DVLOG(1) << "no suitable NSS trust record found";
   return bssl::CertificateTrust::ForUnspecified();
+=======
+  DVLOG(1) << "cert is not in NSS roots, using NSS calculated trust";
+  return GetTrustForNSSTrust(nss_cert_trust);
+>>>>>>> 160.0.8168.0~1
 }
 
 bssl::CertificateTrust TrustStoreNSS::GetTrustForNSSTrust(

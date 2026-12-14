@@ -237,6 +237,49 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram name="Session.Counterfactual.EmptyWindowTabWouldHaveBeenLost"
+    enum="BooleanHit" expires_after="2027-11-09">
+  <owner>dljames@chromium.org</owner>
+  <owner>musalmaan@chromium.org</owner>
+  <summary>
+    Recorded when a tab is added to a window that had no tabs the last time the
+    session file was rewritten from scratch. Before the fix for
+    https://crbug.com/582855753, such windows were left out of that rewrite, so
+    the new tab would not have been saved until the next full rewrite and would
+    have been lost if the browser exited first. Recorded at most once per window
+    per rewrite.
+  </summary>
+</histogram>
+
+<histogram name="Session.Counterfactual.FullRewriteAvoided" enum="BooleanHit"
+    expires_after="2027-11-09">
+  <owner>dljames@chromium.org</owner>
+  <owner>musalmaan@chromium.org</owner>
+  <summary>
+    Recorded when a tab navigates forward to a new page and the browser saves
+    the change as a small update, in a case where the code before the fix for
+    https://crbug.com/582857520 would have rewritten the whole session file from
+    scratch instead. Not recorded when a full rewrite is already pending, since
+    the old rewrite would have merged into it. Each record is one full session
+    file rewrite that no longer happens. This measures saved disk writes, not
+    lost data.
+  </summary>
+</histogram>
+
+<histogram name="Session.Counterfactual.RebuildWouldHaveDroppedTabs"
+    enum="Boolean" expires_after="2027-11-09">
+  <owner>dljames@chromium.org</owner>
+  <owner>musalmaan@chromium.org</owner>
+  <summary>
+    Recorded each time enough changes pile up that the browser schedules a
+    rewrite of the session file from scratch. True if, at that moment, the last
+    window was partway through closing and some of its tabs were already gone.
+    Before the fix for https://crbug.com/582857276, the rewrite ran right away
+    and those tabs would have been missing after a restart. Only this
+    last-window case is counted, so the true count is a lower bound.
+  </summary>
+</histogram>
+
 <histogram name="Session.ID.RestoredDifference" units="Session IDs"
     expires_after="2027-02-07">
   <owner>gambard@chromium.org</owner>

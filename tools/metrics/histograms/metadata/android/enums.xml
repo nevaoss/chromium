@@ -59,6 +59,31 @@ chromium-metrics-reviews@google.com.
 
 <!-- LINT.ThenChange(//chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/adaptive/AdaptiveToolbarStats.java:AdaptiveToolbarRadioButtonState) -->
 
+<!-- LINT.IfChange(AdaptiveUiContainer) -->
+
+<enum name="AdaptiveUiContainer">
+  <int value="0" label="BOTTOM_SHEET"/>
+  <int value="1" label="MODAL_DIALOG"/>
+</enum>
+
+<!-- LINT.ThenChange(//components/browser_ui/adaptive_ui/android/java/src/org/chromium/components/browser_ui/adaptive_ui/AdaptiveUiContainer.java:AdaptiveUiContainer) -->
+
+<!-- LINT.IfChange(AdaptiveUiDismissReason) -->
+
+<enum name="AdaptiveUiDismissReason">
+  <int value="0" label="BACK_PRESS"/>
+  <int value="1" label="TOUCH_OUTSIDE"/>
+  <int value="2" label="SWIPE_DOWN"/>
+  <int value="3" label="CLOSE_BUTTON"/>
+  <int value="4" label="PRIMARY_ACTION"/>
+  <int value="5" label="SECONDARY_ACTION"/>
+  <int value="6" label="NAVIGATION"/>
+  <int value="7" label="TAB_SWITCHED"/>
+  <int value="8" label="TAB_CLOSED"/>
+</enum>
+
+<!-- LINT.ThenChange(//components/browser_ui/adaptive_ui/android/java/src/org/chromium/components/browser_ui/adaptive_ui/DismissReason.java:DismissReason) -->
+
 <enum name="AgsaProcessName">
   <int value="0" label=":googleapp"/>
   <int value="1" label=":search"/>
@@ -476,6 +501,8 @@ chromium-metrics-reviews@google.com.
   <int value="8" label="Single page view"/>
   <int value="9" label="Document properties"/>
   <int value="10" label="Annotation"/>
+  <int value="11" label="Download original"/>
+  <int value="12" label="Download edited"/>
 </enum>
 
 <!-- LINT.ThenChange(//chrome/browser/ui/android/pdf/java/src/org/chromium/chrome/browser/pdf/PdfUtils.java:PdfToolbarAction) -->
@@ -1182,6 +1209,7 @@ chromium-metrics-reviews@google.com.
   <int value="37" label="DWA upload task"/>
   <int value="38" label="PUMA upload task"/>
   <int value="39" label="Structured Metrics upload task"/>
+  <int value="40" label="In-app update restart task"/>
 </enum>
 
 <enum name="BackPressConsumer">
@@ -1660,6 +1688,24 @@ chromium-metrics-reviews@google.com.
 
 <!-- LINT.ThenChange(//chrome/browser/omaha/android/java/src/org/chromium/chrome/browser/omaha/inline/InAppUpdateController.java:AppMenuAction) -->
 
+<!-- LINT.IfChange(InAppUpdateBackgroundRestartEvent) -->
+
+<enum name="InAppUpdateBackgroundRestartEvent">
+  <int value="0" label="Scheduled"/>
+  <int value="1" label="Canceled"/>
+  <int value="2" label="Skipped: Screen locked"/>
+  <int value="3" label="Skipped: Incognito tabs open"/>
+  <int value="4" label="Skipped: Visible at run time"/>
+  <int value="5" label="Skipped: Not downloaded"/>
+  <int value="6" label="Complete update called"/>
+  <int value="7" label="Complete update failed"/>
+  <int value="8" label="GetAppUpdateInfo failed"/>
+  <int value="9" label="Skipped: Foreground service active"/>
+  <int value="10" label="Retry scheduled"/>
+</enum>
+
+<!-- LINT.ThenChange(//chrome/browser/omaha/android/java/src/org/chromium/chrome/browser/omaha/inline/InAppUpdateBackgroundRestartEvent.java:InAppUpdateBackgroundRestartEvent) -->
+
 <!-- LINT.IfChange(InAppUpdateDownloadResult) -->
 
 <enum name="InAppUpdateDownloadResult">
@@ -1684,6 +1730,9 @@ chromium-metrics-reviews@google.com.
   <int value="1" label="Action Tapped"/>
   <int value="2" label="Dismissed No Action"/>
   <int value="3" label="Dismissed By Lifecycle"/>
+  <int value="4" label="Skipped: Startup promo shown"/>
+  <int value="5" label="Skipped: Modal dialog showing"/>
+  <int value="6" label="Skipped: Bottom sheet visible"/>
 </enum>
 
 <!-- LINT.ThenChange(//chrome/browser/omaha/android/java/src/org/chromium/chrome/browser/omaha/inline/InAppUpdateSnackbarEvent.java:InAppUpdateSnackbarEvent) -->
@@ -2574,6 +2623,19 @@ chromium-metrics-reviews@google.com.
   <int value="19" label="MINIMIZE_BUTTON"/>
   <int value="20" label="CONTROLS_POSITION"/>
 </enum>
+
+<!-- LINT.IfChange(TopScalpPageLoadState) -->
+
+<enum name="TopScalpPageLoadState">
+  <int value="0" label="Default fixed scalp"/>
+  <int value="1" label="Opted-in scrollable scalp"/>
+  <int value="2" label="Full top edge-to-edge (no scalp)"/>
+  <int value="3" label="Opted-in suppressed by status indicator"/>
+  <int value="4" label="Opted-in suppressed by unsupported config"/>
+  <int value="5" label="Disabled in fullscreen"/>
+</enum>
+
+<!-- LINT.ThenChange(//chrome/browser/ui/android/edge_to_edge/java/src/org/chromium/chrome/browser/ui/edge_to_edge/EdgeToEdgeUtils.java:TopScalpPageLoadState) -->
 
 <enum name="TopToolbarAllowCaptureReason">
   <int value="0" label="UNKNOWN"/>

@@ -106,9 +106,6 @@ Config::Config() {
   auto_submit_with_selection =
       base::FeatureList::IsEnabled(features::kComposeAutoSubmit);
 
-  is_nudge_shown_at_cursor =
-      base::FeatureList::IsEnabled(features::kEnableComposeNudgeAtCursor);
-
   saved_state_nudge_enabled =
       base::FeatureList::IsEnabled(features::kEnableComposeSavedStateNudge);
 
@@ -155,24 +152,6 @@ Config::Config() {
       features::kEnableComposeProactiveNudge,
       "proactive_nudge_text_change_count", proactive_nudge_text_change_count);
 
-  selection_nudge_enabled =
-      base::FeatureList::IsEnabled(features::kEnableComposeSelectionNudge);
-
-  selection_nudge_length =
-      base::saturated_cast<unsigned int>(GetFieldTrialParamByFeatureAsInt(
-          features::kEnableComposeSelectionNudge, "selection_nudge_length",
-          selection_nudge_length));
-
-  selection_nudge_delay =
-      base::Milliseconds(base::GetFieldTrialParamByFeatureAsInt(
-          features::kEnableComposeSelectionNudge,
-          "selection_nudge_delay_milliseconds",
-          selection_nudge_delay.InMilliseconds()));
-
-  selection_nudge_once_per_focus = base::GetFieldTrialParamByFeatureAsBool(
-      features::kEnableComposeSelectionNudge, "selection_nudge_once_per_focus",
-      selection_nudge_once_per_focus);
-
   nudge_field_change_event_max = GetFieldTrialParamByFeatureAsUnsignedInt(
       features::kEnableComposeProactiveNudge, "nudge_field_change_event_max",
       nudge_field_change_event_max);
@@ -185,16 +164,6 @@ Config::Config() {
           features::kEnableComposeProactiveNudge,
           "proactive_nudge_field_per_navigation",
           proactive_nudge_field_per_navigation);
-
-  saved_state_timeout =
-      base::Milliseconds(base::GetFieldTrialParamByFeatureAsInt(
-          features::kEnableComposeSavedStateNotification,
-          "saved_state_timeout_milliseconds",
-          saved_state_timeout.InMilliseconds()));
-
-  focus_lost_delay = base::Milliseconds(base::GetFieldTrialParamByFeatureAsInt(
-      features::kEnableComposeSavedStateNotification,
-      "focus_lost_delay_milliseconds", focus_lost_delay.InMilliseconds()));
 
   stay_in_window_bounds = base::GetFieldTrialParamByFeatureAsBool(
       features::kComposeUiParams, "stay_in_window_bounds",

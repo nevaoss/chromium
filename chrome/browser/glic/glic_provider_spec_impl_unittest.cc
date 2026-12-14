@@ -24,9 +24,9 @@ namespace glic {
 namespace {
 
 TEST(GlicProviderSpecImplTest, PromoBodyStringId) {
-  EXPECT_EQ(CreateGlicProviderSpec(GlicProvider::kGemini, {})
-                ->GetPromoBodyStringId(),
-            IDS_GLIC_PROMO_BODY);
+  EXPECT_EQ(
+      CreateGlicProviderSpec(GlicProvider::kGemini, {})->GetPromoBodyStringId(),
+      IDS_GLIC_PROMO_BODY);
   EXPECT_EQ(CreateGlicProviderSpec(GlicProvider::kGeminiEnterprise, {})
                 ->GetPromoBodyStringId(),
             IDS_GEIC_PROMO_BODY);
@@ -60,6 +60,44 @@ TEST(GlicProviderSpecImplTest, GeminiEnterpriseSupportsSsrFollowsGeicSsr) {
     feature_list.InitWithFeatures({features::kGlicSsr}, {features::kGeicSsr});
     EXPECT_FALSE(CreateGlicProviderSpec(GlicProvider::kGeminiEnterprise, {})
                      ->SupportsSsr());
+  }
+}
+
+TEST(GlicProviderSpecImplTest,
+     GeminiSupportsApiBundleResourceFollowsGlicApiBundleResource) {
+  {
+    base::test::ScopedFeatureList feature_list;
+    feature_list.InitWithFeatures({features::kGlicApiBundleResource},
+                                  {features::kGeicApiBundleResource});
+    EXPECT_TRUE(CreateGlicProviderSpec(GlicProvider::kGemini, {})
+                    ->SupportsApiBundleResource());
+  }
+  // kGeicApiBundleResource only applies to Gemini Enterprise.
+  {
+    base::test::ScopedFeatureList feature_list;
+    feature_list.InitWithFeatures({features::kGeicApiBundleResource},
+                                  {features::kGlicApiBundleResource});
+    EXPECT_FALSE(CreateGlicProviderSpec(GlicProvider::kGemini, {})
+                     ->SupportsApiBundleResource());
+  }
+}
+
+TEST(GlicProviderSpecImplTest,
+     GeminiEnterpriseSupportsApiBundleResourceFollowsGeicApiBundleResource) {
+  {
+    base::test::ScopedFeatureList feature_list;
+    feature_list.InitWithFeatures({features::kGeicApiBundleResource},
+                                  {features::kGlicApiBundleResource});
+    EXPECT_TRUE(CreateGlicProviderSpec(GlicProvider::kGeminiEnterprise, {})
+                    ->SupportsApiBundleResource());
+  }
+  // kGlicApiBundleResource only applies to consumer Gemini.
+  {
+    base::test::ScopedFeatureList feature_list;
+    feature_list.InitWithFeatures({features::kGlicApiBundleResource},
+                                  {features::kGeicApiBundleResource});
+    EXPECT_FALSE(CreateGlicProviderSpec(GlicProvider::kGeminiEnterprise, {})
+                     ->SupportsApiBundleResource());
   }
 }
 
@@ -155,8 +193,29 @@ TEST(GlicProviderSpecImplTest,
 }
 
 TEST(GlicProviderSpecImplTest, GeminiSkillsFollowsSkillsEnabled) {
+#if BUILDFLAG(IS_ANDROID)
+  {
+    base::test::ScopedFeatureList feature_list;
+    feature_list.InitWithFeatures(
+        {::features::kSkillsEnabled, ::features::kSkillsWebViewV2Enabled}, {});
+    EXPECT_TRUE(GeminiSupportsFeature(GlicFeature::kSkills));
+  }
+  {
+    base::test::ScopedFeatureList feature_list;
+    feature_list.InitWithFeatures({::features::kSkillsEnabled},
+                                  {::features::kSkillsWebViewV2Enabled});
+    EXPECT_FALSE(GeminiSupportsFeature(GlicFeature::kSkills));
+  }
+  {
+    base::test::ScopedFeatureList feature_list;
+    feature_list.InitWithFeatures({::features::kSkillsWebViewV2Enabled},
+                                  {::features::kSkillsEnabled});
+    EXPECT_FALSE(GeminiSupportsFeature(GlicFeature::kSkills));
+  }
+#else
   ExpectGeminiFeatureFollowsFlag(GlicFeature::kSkills,
                                  ::features::kSkillsEnabled);
+#endif
 }
 
 TEST(GlicProviderSpecImplTest, GeminiIndigoFollowsIndigoOpenGlic) {
@@ -170,6 +229,12 @@ TEST(GlicProviderSpecImplTest,
                                  features::kGlicMarketingAutoOpen);
 }
 
+TEST(GlicProviderSpecImplTest,
+     GeminiTextSelectionContextMenuFollowsGlicTextSelectionContextMenu) {
+  ExpectGeminiFeatureFollowsFlag(GlicFeature::kTextSelectionContextMenu,
+                                 features::kGlicTextSelectionContextMenu);
+}
+
 TEST(GlicProviderSpecImplTest, GeminiEnterpriseSupportsNoFeatures) {
   std::vector<base::test::FeatureRef> enabled_features = {
       features::kGlicLiveMode,
@@ -178,7 +243,9 @@ TEST(GlicProviderSpecImplTest, GeminiEnterpriseSupportsNoFeatures) {
       features::kAutoOpenGlicForPdf,
       features::kGlicSelectionPrompt,
       features::kGlicCaptureRegion,
+      features::kGlicTextSelectionContextMenu,
       ::features::kSkillsEnabled,
+      ::features::kSkillsWebViewV2Enabled,
       features::kIndigoOpenGlic,
       features::kGlicMarketingAutoOpen,
 #if BUILDFLAG(ENABLE_PDF)
@@ -273,6 +340,26 @@ TEST(GlicProviderSpecImplTest, SelectionInlineCueFeatureParams) {
   EXPECT_TRUE(geic_params.auto_send_prompt);
   EXPECT_EQ(geic_params.cta, GlicSelectionInlineCueFeatureParams::kCtaExplain);
   EXPECT_TRUE(geic_params.default_blocked_sites.empty());
+}
+
+TEST(GlicProviderSpecImplTest, TextSelectionContextMenuFeatureParams) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndEnableFeatureWithParameters(
+      features::kGlicTextSelectionContextMenu,
+      {{features::kGlicTextSelectionContextMenuMessageFirstFreParam, "true"},
+       {features::kGlicTextSelectionContextMenuAutoSubmitParam, "true"}});
+
+  GlicTextSelectionContextMenuFeatureParams gemini_params =
+      CreateGlicProviderSpec(GlicProvider::kGemini, {})
+          ->GetTextSelectionContextMenuFeatureParams();
+  EXPECT_TRUE(gemini_params.message_first_fre);
+  EXPECT_TRUE(gemini_params.auto_submit);
+
+  GlicTextSelectionContextMenuFeatureParams geic_params =
+      CreateGlicProviderSpec(GlicProvider::kGeminiEnterprise, {})
+          ->GetTextSelectionContextMenuFeatureParams();
+  EXPECT_FALSE(geic_params.message_first_fre);
+  EXPECT_FALSE(geic_params.auto_submit);
 }
 
 }  // namespace

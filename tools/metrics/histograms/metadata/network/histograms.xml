@@ -2163,6 +2163,10 @@ chromium-metrics-reviews@google.com.
 
     Logged each time the Sec-GPC header is attached to an outgoing request,
     during request finalization. Subsampled to one out of one thousand times.
+    For `Prefetch`, this is logged during prefetch header preparation (including
+    for decoy prefetches and `PrePrefetch` header pre-calculations that may not
+    result in a network request), and a served prefetch will also record
+    `FrameNavigation` upon navigation.
   </summary>
 </histogram>
 
@@ -2517,7 +2521,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram name="Network.SharedDictionary.DocumentRequestCacheResult"
     enum="SharedDictionaryDocumentRequestCacheResult"
-    expires_after="2027-03-14">
+    expires_after="2027-05-16">
   <owner>pmeenan@chromium.org</owner>
   <owner>blink-network-stack@google.com</owner>
   <summary>
@@ -5109,17 +5113,16 @@ chromium-metrics-reviews@google.com.
   <owner>deepakr@chromium.org</owner>
   <owner>net-dev@chromium.org</owner>
   <summary>
-    Whether an HTTP cache clearing request asked for physical eviction (entries
+    Whether an HTTP cache clearing request performed physical eviction (entries
     are removed from the disk cache immediately) or logical invalidation (an
     invalidation filter is registered and matching entries are doomed on
     access).
 
     Recorded once per call to NetworkContext::ClearHttpCache() or
-    NetworkContext::ClearHttpCacheLogically(). Note this is recorded before the
-    LogicalClearHttpCache feature state is consulted, so Logical is recorded
-    even when the feature is disabled and the request falls back to a physical
-    clear. This makes the Logical bucket a count of requests that opted in to
-    logical clearing, independent of experiment arm.
+    NetworkContext::ClearHttpCacheLogically(). From M160, when
+    net::features::kLogicalClearHttpCache is disabled, requests to
+    ClearHttpCacheLogically() fall back to a physical clear and record Physical
+    (prior to M160, Logical was recorded before consulting the feature flag).
   </summary>
 </histogram>
 
@@ -5134,20 +5137,6 @@ chromium-metrics-reviews@google.com.
     Connection-Allowlist-Report-Only headers. This is recorded when the network
     restrictions throttles are executed for either navigations or worker
     scripts, immediately before the allowlist takes effect.
-  </summary>
-</histogram>
-
-<histogram name="NetworkService.CorsPreflightMethodAllowed"
-    enum="NetworkServiceCorsPreflightMethodAllowed" expires_after="2023-06-18">
-  <owner>hiroshige@chromium.org</owner>
-  <owner>toyoshim@chromium.org</owner>
-  <summary>
-    Whether method or normalized method are allowed in CORS preflight request in
-    PreflightResult::EnsureAllowedCrossOriginMethod(), to measure the impact of
-    https://crbug.com/1228178.
-
-    Logged for preflight requests that have method checked (i.e. those without
-    errors before EnsureAllowedCrossOriginMethod).
   </summary>
 </histogram>
 
@@ -5244,7 +5233,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="NetworkService.NetworkLoaderCompletionTime2.{Source}"
-    units="ms" expires_after="2027-03-14">
+    units="ms" expires_after="2027-05-16">
   <owner>bashi@chromium.org</owner>
   <owner>blink-network-stack@google.com</owner>
   <summary>
@@ -5324,7 +5313,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="NetworkService.Scheduler.IOThread.NumberOfPendingTasks.{QueueName}Queue"
-    units="count" expires_after="2027-03-14">
+    units="count" expires_after="2027-05-16">
   <owner>yoichio@chromium.org</owner>
   <owner>net-dev@chromium.org</owner>
   <summary>
@@ -5337,7 +5326,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="NetworkService.Scheduler.IOThread.QueuingTime.{QueueName}Queue"
-    units="ms" expires_after="2027-03-14">
+    units="ms" expires_after="2027-05-16">
   <owner>yoichio@chromium.org</owner>
   <owner>net-dev@chromium.org</owner>
   <summary>

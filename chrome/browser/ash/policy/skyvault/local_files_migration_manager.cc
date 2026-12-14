@@ -10,6 +10,7 @@
 
 #include "ash/constants/ash_features.h"
 #include "ash/constants/ash_pref_names.h"
+#include "base/check_deref.h"
 #include "base/check_is_test.h"
 #include "base/feature_list.h"
 #include "base/files/file_enumerator.h"
@@ -48,6 +49,7 @@
 #include "chromeos/ash/components/system/statistics_provider.h"
 #include "components/prefs/pref_service.h"
 #include "components/user_manager/user.h"
+#include "components/user_manager/user_manager.h"
 #include "content/public/browser/browser_context.h"
 
 namespace policy::local_user_files {
@@ -61,8 +63,12 @@ bool IsMigrationEnabled(MigrationDestination destination) {
 }
 
 // Returns a list of files under MyFiles.
-std::vector<base::FilePath> GetMyFilesContents(Profile* profile) {
-  base::FilePath my_files_path = GetMyFilesPath(profile);
+//
+// Runs on a background thread, so `my_files_path` must already be resolved by
+// the caller: a user_manager::User isn't guaranteed to outlive the task (e.g.
+// on logout).
+std::vector<base::FilePath> GetMyFilesContents(
+    const base::FilePath& my_files_path) {
   std::vector<base::FilePath> files;
 
   base::FileEnumerator enumerator(my_files_path,
@@ -85,9 +91,10 @@ std::vector<base::FilePath> GetMyFilesContents(Profile* profile) {
 }
 
 // Checks if there are any files that should be uploaded in MyFiles.
-bool IsMyFilesEmpty(Profile* profile) {
-  base::FilePath my_files_path = GetMyFilesPath(profile);
-
+//
+// Runs on a background thread; see `GetMyFilesContents()` for why
+// `my_files_path` must already be resolved.
+bool IsMyFilesEmpty(const base::FilePath& my_files_path) {
   base::FileEnumerator enumerator(my_files_path,
                                   /*recursive=*/true,
                                   /*file_type=*/base::FileEnumerator::FILES |
@@ -135,7 +142,8 @@ std::string StateToString(State state) {
 }
 
 // Records histograms related to SkyVault local storage settings.
-void LocalStorageHistograms(Profile* profile, bool local_user_files_allowed) {
+void LocalStorageHistograms(const PrefService& profile_prefs,
+                            bool local_user_files_allowed) {
   SkyVaultLocalStorageEnabledHistogram(local_user_files_allowed);
 
   if (local_user_files_allowed) {
@@ -143,7 +151,8 @@ void LocalStorageHistograms(Profile* profile, bool local_user_files_allowed) {
   }
 
   // If local files are disallowed, check if Downloads are misconfigured.
-  FileSaveDestination downloads_destination = GetDownloadsDestination(profile);
+  FileSaveDestination downloads_destination =
+      GetDownloadsDestination(profile_prefs);
   if (downloads_destination == FileSaveDestination::kDownloads ||
       downloads_destination == FileSaveDestination::kNotSpecified) {
     SkyVaultLocalStorageMisconfiguredHistogram(true);
@@ -191,9 +200,11 @@ bool IsMigrationMisconfigured(Profile* profile, MigrationDestination provider) {
 
 LocalFilesMigrationManager::LocalFilesMigrationManager(
     PrefService* local_state,
-    content::BrowserContext* context)
+    content::BrowserContext* context,
+    PrefService* profile_prefs)
     : LocalUserFilesPolicyObserver(local_state),
       context_(context),
+      profile_prefs_(CHECK_DEREF(profile_prefs)),
       coordinator_(std::make_unique<MigrationCoordinator>(
           Profile::FromBrowserContext(context))),
       scheduling_timer_(std::make_unique<base::WallClockTimer>()) {
@@ -209,12 +220,9 @@ LocalFilesMigrationManager::LocalFilesMigrationManager(
 LocalFilesMigrationManager::~LocalFilesMigrationManager() = default;
 
 void LocalFilesMigrationManager::Initialize() {
-  Profile* profile = Profile::FromBrowserContext(context_);
-  PrefService* pref_service = profile->GetPrefs();
-
-  if (pref_service->GetInitializationStatus() ==
+  if (profile_prefs_->GetInitializationStatus() ==
       PrefService::INITIALIZATION_STATUS_WAITING) {
-    pref_service->AddPrefInitObserver(
+    profile_prefs_->AddPrefInitObserver(
         base::BindOnce(&LocalFilesMigrationManager::OnPrefsInitialized,
                        weak_factory_.GetWeakPtr()));
   } else {
@@ -270,14 +278,15 @@ void LocalFilesMigrationManager::OnPrefsInitialized(bool success) {
 
 void LocalFilesMigrationManager::InitializeFromPrefs() {
   Profile* profile = Profile::FromBrowserContext(context_);
-  PrefService* pref_service = profile->GetPrefs();
+  user_manager::User& user = CHECK_DEREF(
+      ash::BrowserContextHelper::Get()->GetUserByBrowserContext(context_));
   state_ = static_cast<State>(
-      pref_service->GetInteger(ash::prefs::kSkyVaultMigrationState));
+      profile_prefs_->GetInteger(ash::prefs::kSkyVaultMigrationState));
 
   VLOG(1) << "Loaded migration state: " << StateToString(state_);
 
   current_retry_count_ =
-      pref_service->GetInteger(ash::prefs::kSkyVaultMigrationRetryCount);
+      profile_prefs_->GetInteger(ash::prefs::kSkyVaultMigrationRetryCount);
   VLOG(1) << "Loaded retry count: " << current_retry_count_;
   if (current_retry_count_ > kMaxRetryCount) {
     // Loaded state should be kFailed, but set it explicitly just in case.
@@ -293,12 +302,12 @@ void LocalFilesMigrationManager::InitializeFromPrefs() {
   if (state_ == State::kFailure &&
       migration_destination_ == MigrationDestination::kDelete) {
     current_retry_count_ = 0;
-    pref_service->SetInteger(ash::prefs::kSkyVaultMigrationRetryCount,
-                             current_retry_count_);
+    profile_prefs_->SetInteger(ash::prefs::kSkyVaultMigrationRetryCount,
+                               current_retry_count_);
     SetState(State::kCleanup);
   }
 
-  LocalStorageHistograms(profile, local_user_files_allowed_);
+  LocalStorageHistograms(*profile_prefs_, local_user_files_allowed_);
 
   if (local_user_files_allowed_ ||
       !IsMigrationEnabled(migration_destination_)) {
@@ -315,7 +324,8 @@ void LocalFilesMigrationManager::InitializeFromPrefs() {
             base::NotFatalUntil::M160);
       base::ThreadPool::PostTaskAndReplyWithResult(
           FROM_HERE, {base::MayBlock()},
-          base::BindOnce(&IsMyFilesEmpty, profile),
+          base::BindOnce(&IsMyFilesEmpty,
+                         file_manager::util::GetMyFilesFolder(user)),
           base::BindOnce(&LocalFilesMigrationManager::OnMyFilesChecked,
                          weak_factory_.GetWeakPtr()));
     }
@@ -344,7 +354,9 @@ void LocalFilesMigrationManager::InitializeFromPrefs() {
   }
 
   base::ThreadPool::PostTaskAndReplyWithResult(
-      FROM_HERE, {base::MayBlock()}, base::BindOnce(&IsMyFilesEmpty, profile),
+      FROM_HERE, {base::MayBlock()},
+      base::BindOnce(&IsMyFilesEmpty,
+                     file_manager::util::GetMyFilesFolder(user)),
       base::BindOnce(&LocalFilesMigrationManager::OnMyFilesChecked,
                      weak_factory_.GetWeakPtr()));
 }
@@ -361,9 +373,10 @@ void LocalFilesMigrationManager::OnLocalUserFilesPolicyChanged() {
     return;
   }
 
-  Profile* profile = Profile::FromBrowserContext(context_);
+  user_manager::User& user = CHECK_DEREF(
+      ash::BrowserContextHelper::Get()->GetUserByBrowserContext(context_));
 
-  LocalStorageHistograms(profile, local_user_files_allowed_);
+  LocalStorageHistograms(*profile_prefs_, local_user_files_allowed_);
 
   if (local_user_files_allowed_ ||
       !IsMigrationEnabled(migration_destination_)) {
@@ -379,7 +392,8 @@ void LocalFilesMigrationManager::OnLocalUserFilesPolicyChanged() {
             base::NotFatalUntil::M160);
       base::ThreadPool::PostTaskAndReplyWithResult(
           FROM_HERE, {base::MayBlock()},
-          base::BindOnce(&IsMyFilesEmpty, profile),
+          base::BindOnce(&IsMyFilesEmpty,
+                         file_manager::util::GetMyFilesFolder(user)),
           base::BindOnce(&LocalFilesMigrationManager::OnMyFilesChecked,
                          weak_factory_.GetWeakPtr()));
     }
@@ -409,6 +423,8 @@ void LocalFilesMigrationManager::OnMigrationStopped(bool log_file_deleted) {
   }
 
   Profile* profile = Profile::FromBrowserContext(context_);
+  user_manager::User& user = CHECK_DEREF(
+      ash::BrowserContextHelper::Get()->GetUserByBrowserContext(context_));
   if (IsMigrationMisconfigured(profile, migration_destination_)) {
     CHECK(IsCloudDestination(migration_destination_),
           base::NotFatalUntil::M160);
@@ -428,7 +444,9 @@ void LocalFilesMigrationManager::OnMigrationStopped(bool log_file_deleted) {
   // migration if there are any files to upload.
   SetState(State::kPending);
   base::ThreadPool::PostTaskAndReplyWithResult(
-      FROM_HERE, {base::MayBlock()}, base::BindOnce(&IsMyFilesEmpty, profile),
+      FROM_HERE, {base::MayBlock()},
+      base::BindOnce(&IsMyFilesEmpty,
+                     file_manager::util::GetMyFilesFolder(user)),
       base::BindOnce(&LocalFilesMigrationManager::OnMyFilesChecked,
                      weak_factory_.GetWeakPtr()));
 }
@@ -491,14 +509,12 @@ void LocalFilesMigrationManager::InformUser() {
   const base::Time now = base::Time::Now();
   base::Time scheduled_start_time = now + kTotalMigrationTimeout;
   if (base::FeatureList::IsEnabled(ash::features::kSkyVaultV3)) {
-    PrefService* pref_service =
-        Profile::FromBrowserContext(context_)->GetPrefs();
-    scheduled_start_time =
-        pref_service->GetTime(ash::prefs::kSkyVaultMigrationScheduledStartTime);
+    scheduled_start_time = profile_prefs_->GetTime(
+        ash::prefs::kSkyVaultMigrationScheduledStartTime);
     if (scheduled_start_time.is_null()) {
       scheduled_start_time = now + kTotalMigrationTimeout;
-      pref_service->SetTime(ash::prefs::kSkyVaultMigrationScheduledStartTime,
-                            scheduled_start_time);
+      profile_prefs_->SetTime(ash::prefs::kSkyVaultMigrationScheduledStartTime,
+                              scheduled_start_time);
     }
   }
 
@@ -623,12 +639,13 @@ void LocalFilesMigrationManager::GetPathsToUpload() {
     return;
   }
 
-  Profile* profile = Profile::FromBrowserContext(context_);
-  CHECK(profile);
+  user_manager::User& user = CHECK_DEREF(
+      ash::BrowserContextHelper::Get()->GetUserByBrowserContext(context_));
 
   base::ThreadPool::PostTaskAndReplyWithResult(
       FROM_HERE, {base::MayBlock()},
-      base::BindOnce(&GetMyFilesContents, profile),
+      base::BindOnce(&GetMyFilesContents,
+                     file_manager::util::GetMyFilesFolder(user)),
       base::BindOnce(&LocalFilesMigrationManager::StartMigration,
                      weak_factory_.GetWeakPtr()));
   notification_manager_->ShowMigrationProgressNotification(
@@ -661,12 +678,11 @@ void LocalFilesMigrationManager::StartMigration(
   }
   CHECK(IsCloudDestination(migration_destination_), base::NotFatalUntil::M160);
 
-  PrefService* pref_service = Profile::FromBrowserContext(context_)->GetPrefs();
   const base::Time start_time =
-      pref_service->GetTime(ash::prefs::kSkyVaultMigrationStartTime);
+      profile_prefs_->GetTime(ash::prefs::kSkyVaultMigrationStartTime);
   if (start_time.is_null()) {
-    pref_service->SetTime(ash::prefs::kSkyVaultMigrationStartTime,
-                          base::Time::Now());
+    profile_prefs_->SetTime(ash::prefs::kSkyVaultMigrationStartTime,
+                            base::Time::Now());
   }
 
   upload_root_ = GenerateUploadRootName();
@@ -688,8 +704,7 @@ void LocalFilesMigrationManager::OnMigrationDone(
   CHECK(IsCloudDestination(migration_destination_), base::NotFatalUntil::M160);
 
   const base::Time start_time =
-      Profile::FromBrowserContext(context_)->GetPrefs()->GetTime(
-          ash::prefs::kSkyVaultMigrationStartTime);
+      profile_prefs_->GetTime(ash::prefs::kSkyVaultMigrationStartTime);
   const base::TimeDelta duration = base::Time::Now() - start_time;
 
   if (errors.empty()) {
@@ -705,8 +720,8 @@ void LocalFilesMigrationManager::OnMigrationDone(
   }
 
   bool failed = ShouldFail(errors, ++current_retry_count_);
-  Profile::FromBrowserContext(context_)->GetPrefs()->SetInteger(
-      ash::prefs::kSkyVaultMigrationRetryCount, current_retry_count_);
+  profile_prefs_->SetInteger(ash::prefs::kSkyVaultMigrationRetryCount,
+                             current_retry_count_);
 
   if (failed) {
     SkyVaultMigrationDoneHistograms(migration_destination_, /*success=*/false,
@@ -784,8 +799,8 @@ void LocalFilesMigrationManager::OnCleanupDone(
     LOG(ERROR) << "Local files cleanup failed: " << error_message.value();
 
     bool failed_too_many_times = ++current_retry_count_ > kMaxRetryCount;
-    Profile::FromBrowserContext(context_)->GetPrefs()->SetInteger(
-        ash::prefs::kSkyVaultMigrationRetryCount, current_retry_count_);
+    profile_prefs_->SetInteger(ash::prefs::kSkyVaultMigrationRetryCount,
+                               current_retry_count_);
     if (failed_too_many_times) {
       SkyVaultDeletionDoneHistogram(/*success=*/false);
       SetState(State::kFailure);
@@ -862,19 +877,19 @@ void LocalFilesMigrationManager::SetState(State new_state) {
     return;
   }
   state_ = new_state;
-  Profile::FromBrowserContext(context_)->GetPrefs()->SetInteger(
-      ash::prefs::kSkyVaultMigrationState, static_cast<int>(new_state));
+  profile_prefs_->SetInteger(ash::prefs::kSkyVaultMigrationState,
+                             static_cast<int>(new_state));
 }
 
 void LocalFilesMigrationManager::ResetMigrationPrefs() {
   SetState(State::kUninitialized);
   current_retry_count_ = 0;
-  PrefService* pref_service = Profile::FromBrowserContext(context_)->GetPrefs();
-  pref_service->SetInteger(ash::prefs::kSkyVaultMigrationRetryCount,
-                           current_retry_count_);
-  pref_service->SetTime(ash::prefs::kSkyVaultMigrationStartTime, base::Time());
-  pref_service->SetTime(ash::prefs::kSkyVaultMigrationScheduledStartTime,
-                        base::Time());
+  profile_prefs_->SetInteger(ash::prefs::kSkyVaultMigrationRetryCount,
+                             current_retry_count_);
+  profile_prefs_->SetTime(ash::prefs::kSkyVaultMigrationStartTime,
+                          base::Time());
+  profile_prefs_->SetTime(ash::prefs::kSkyVaultMigrationScheduledStartTime,
+                          base::Time());
 }
 
 void LocalFilesMigrationManager::NotifySuccess() {
@@ -931,11 +946,22 @@ LocalFilesMigrationManagerFactory::BuildServiceInstanceForBrowserContext(
     return nullptr;
   }
 
+  if (!ash::BrowserContextHelper::Get()->GetUserByBrowserContext(context)) {
+    // Not a rare edge case: this factory is also invoked for the
+    // sign-in/lock-screen profile (see WithAshInternals() above), which
+    // by design never has a user -- on every boot, not just for ad-hoc
+    // secondary profiles some browser_tests create directly, bypassing
+    // the normal session/login flow. There's no user session to migrate
+    // local files for either way.
+    return nullptr;
+  }
+
   // NOTE: Allow g_browser_process here as this class is initialized lazily with
   // base::NoDestructor.
   std::unique_ptr<LocalFilesMigrationManager> instance =
       std::make_unique<LocalFilesMigrationManager>(
-          g_browser_process->local_state(), context);
+          g_browser_process->local_state(), context,
+          Profile::FromBrowserContext(context)->GetPrefs());
   instance->Initialize();
   return instance;
 }

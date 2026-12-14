@@ -198,9 +198,15 @@ void WebUIAppMenuControl::RemoveObserver(AppMenuButtonObserver* observer) {
 }
 
 void WebUIAppMenuControl::Focus(views::AccessiblePaneView* pane) {
-  pane->SetPaneFocus(GetFocusablePaneView());
-  delegate_->OnFocusRequested(
-      toolbar_ui_api::mojom::FocusRequestTarget::kAppMenu);
+  // Give the internal WebView focus directly rather than leaving it to
+  // `SetPaneFocus()` to find a focusable view in `pane`. The toolbar container
+  // returned by `GetFocusablePaneView()` is not focusable, so focus would
+  // advance into the WebView through tab traversal, which makes the renderer
+  // focus the page's first focusable element. That arrives on a different IPC
+  // channel than the focus request and can override it after the app menu
+  // button got focus.
+  delegate_->OnPaneFocusRequested(
+      pane, toolbar_ui_api::mojom::FocusRequestTarget::kAppMenu);
 }
 
 bool WebUIAppMenuControl::HasFocus() const {

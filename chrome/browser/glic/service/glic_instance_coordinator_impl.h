@@ -54,10 +54,6 @@ namespace tabs {
 class TabInterface;
 }
 
-namespace gfx {
-class Point;
-}  // namespace gfx
-
 namespace glic {
 
 class GlicActiveInstanceSharingManager;
@@ -137,6 +133,9 @@ class GlicInstanceCoordinatorImpl
 
   bool IsAnyPanelShowing() const override;
   bool IsConversationPresent(const std::string& conversation_id) const override;
+  bool IsConversationPanelShowingForTab(
+      const std::string& conversation_id,
+      const tabs::TabInterface* tab) const override;
   GlicInstanceCoordinator::ActivateTabResult ActivateTabWithConversation(
       const std::string& conversation_id) override;
   // GlicInstanceCoordinator implementation
@@ -144,8 +143,6 @@ class GlicInstanceCoordinatorImpl
       const std::string& conversation_id) const override;
   GlicInstance* GetInstanceForTaskId(int task_id) const override;
   GlicInstance* GetInstanceForTab(const tabs::TabInterface* tab) const override;
-  GlicInstance* GetInstanceForTabGroup(
-      tab_groups::TabGroupId group_id) const override;
   GlicInstance* ShowInstanceForTabGroup(
       tab_groups::TabGroupId group_id) override;
   GlicInstance* GetInstanceWithGlicWebContents(
@@ -179,7 +176,11 @@ class GlicInstanceCoordinatorImpl
   // Shuts down all hosts. Only call it before destruction of the instance
   // coordinator.
   void Shutdown() override;
-  void Close(const CloseOptions& options) override;
+  void CloseFloatingPanel() override;
+  // Cancels in-flight invocations and active actor tasks, closes all Glic UI
+  // embedders (side panels across all windows/tabs and floating panels), and
+  // hibernates all instances when entering locked fullscreen mode.
+  void CloseAllForLockedFullscreen();
   base::WeakPtr<GlicInstance> Invoke(GlicInvokeOptions options) override;
   base::WeakPtr<GlicInstance> InvokeWithAutoSubmit(
       InvokeWithAutoSubmitPasskey auto_submit_passkey,
@@ -189,14 +190,11 @@ class GlicInstanceCoordinatorImpl
       GlicInvokeOptions options,
       GlicInvokeWithAutoSubmitOptions auto_submit_options);
 
-  void CloseInstanceWithFrame(
-      content::RenderFrameHost* render_frame_host) override;
   void CloseAndShutdownInstanceWithFrame(
       content::RenderFrameHost* render_frame_host) override;
   void ArchiveInstanceWithFrame(
       content::RenderFrameHost* render_frame_host) override;
 
-  bool IsDetached() const override;
   bool IsPanelShowingForBrowser(
       const BrowserWindowInterface& bwi) const override;
   bool WouldToggleClose(BrowserWindowInterface* browser) const override;
@@ -222,8 +220,6 @@ class GlicInstanceCoordinatorImpl
   // Testing support.
   void SetWarmingEnabledForTesting(bool warming_enabled);
   GlicWebContentsWarmingPool& GetWebContentsWarmingPoolForTesting();
-  std::string DescribeForTesting();
-  GlicInstanceCoordinatorMetrics& GetMetricsForTesting() { return metrics_; }
   InstanceIndependentHotkeyManager* GetHotkeyManagerForTesting() {
     return hotkey_manager_.get();
   }
@@ -285,8 +281,6 @@ class GlicInstanceCoordinatorImpl
       Target::Surface surface,
       const EmbedderKey& key,
       std::unique_ptr<GlicWindowInvocationTracker> invocation_tracker);
-
-  void CloseFloaty(const CloseOptions& options = {});
 
   // base::MemoryConsumer:
   void OnUpdateMemoryLimit() override;
@@ -400,7 +394,7 @@ class GlicInstanceCoordinatorImpl
   base::RepeatingCallbackList<void(GlicInstanceImpl*)>
       instance_created_callback_list_;
 
-  base::MemoryConsumerRegistration memory_consumer_registration_;
+  std::optional<base::MemoryConsumerRegistration> memory_consumer_registration_;
 
   // The effective awake limit applied during OnUpdateMemoryLimit() and
   // OnReleaseMemory().

@@ -1014,14 +1014,18 @@ bool FileSystemAccessFileHandleImpl::CanUseCowSwapFile() const {
 void FileSystemAccessFileHandleImpl::GetCloudIdentifiers(
     GetCloudIdentifiersCallback callback) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  DoGetCloudIdentifiers(FileSystemAccessPermissionContext::HandleType::kFile,
-                        std::move(callback));
+  DoGetCloudIdentifiers(std::move(callback));
 }
 
 base::WeakPtr<FileSystemAccessHandleBase>
 FileSystemAccessFileHandleImpl::AsWeakPtr() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   return weak_factory_.GetWeakPtr();
+}
+
+FileSystemAccessHandleBase::HandleType
+FileSystemAccessFileHandleImpl::GetHandleType() const {
+  return HandleType::kFile;
 }
 
 }  // namespace content

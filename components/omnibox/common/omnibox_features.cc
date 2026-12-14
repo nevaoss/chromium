@@ -703,7 +703,7 @@ BASE_FEATURE(kUrlBarNoHandwritingBoundsAbove, ENABLED);
 
 // If enabled, Java-cached ZPS will be served.
 // The cached ZPS made sense on sub-4GB Android Go devices
-BASE_FEATURE(kServeJavaCachedZeroSuggest, ENABLED);
+BASE_FEATURE(kServeJavaCachedZeroSuggest, DISABLED);
 
 // If enabled, OmniboxSuggestionsDropdown will force reset the scroll position
 // of the Omnibox suggestion list to the top during any re-layout.
@@ -737,6 +737,11 @@ BASE_FEATURE(kOmniboxVoicePlateIntent, DISABLED);
 // gfx::VectorIcon definitions (shared with desktop) instead of being sourced
 // from Android XML drawables.
 BASE_FEATURE(kOmniboxNativeVectorIcons, DISABLED);
+
+// If enabled, the AI Mode button in the desktop omnibox is stateful: it stays
+// visible in AI Mode, and turns into a send button once there is something to
+// submit.
+BASE_FEATURE(kOmniboxStatefulAiModeButton, DISABLED);
 
 namespace android {
 static int64_t JNI_OmniboxFeatureMap_GetNativeMap(JNIEnv* env) {
@@ -780,7 +785,8 @@ static int64_t JNI_OmniboxFeatureMap_GetNativeMap(JNIEnv* env) {
       &kZeroSuggestPrefetchOnPageLoadAndTabSwitch,
       &kAndroidTabSearchCloseTabButton,
       &kOmniboxVoicePlateIntent,
-      &kOmniboxNativeVectorIcons};
+      &kOmniboxNativeVectorIcons,
+      &kOmniboxStatefulAiModeButton};
   static base::NoDestructor<base::android::FeatureMap> kFeatureMap(
       kFeaturesExposedToJava);
   return reinterpret_cast<int64_t>(kFeatureMap.get());

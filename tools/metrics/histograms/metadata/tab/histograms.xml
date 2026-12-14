@@ -1164,6 +1164,29 @@ chromium-metrics-reviews@google.com.
   <token key="TabGroupFocusAnimation" variants="TabGroupFocusAnimation"/>
 </histogram>
 
+<histogram name="TabGroups.OnSignin.{GroupsOrTabs}" units="count"
+    expires_after="2027-04-11">
+  <owner>treib@chromium.org</owner>
+  <owner>shaktisahu@chromium.org</owner>
+  <owner>clank-tab-dev@google.com</owner>
+  <summary>
+    Records the number of {GroupsOrTabs}, at the moment when the user is signing
+    in to Chrome. Android and iOS only.
+  </summary>
+  <token key="GroupsOrTabs">
+    <variant name="ClosedTabGroupCount" summary="closed tab groups"/>
+    <variant name="ClosedTabGroupTabsCount"
+        summary="tabs that are part of a closed tab group"/>
+    <variant name="OpenTabGroupCount" summary="open tab groups"/>
+    <variant name="OpenTabGroupTabsCount"
+        summary="tabs that are part of an open tab group"/>
+    <variant name="TotalTabGroupCount"
+        summary="all tab groups (open or closed)"/>
+    <variant name="TotalTabGroupTabsCount"
+        summary="all tabs that are part of a tab group (open or closed)"/>
+  </token>
+</histogram>
+
 <histogram
     name="TabGroups.ParseSavedTabGroupDataEntries.ParseFailurePercentage"
     units="%" expires_after="2026-12-15">
@@ -2112,33 +2135,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="TabGroups.{ConsentLevel}.{GroupsOrTabs}" units="count"
-    expires_after="2027-04-11">
-  <owner>treib@chromium.org</owner>
-  <owner>shaktisahu@chromium.org</owner>
-  <owner>clank-tab-dev@google.com</owner>
-  <summary>
-    Records the number of {GroupsOrTabs}, at the moment when the user is
-    {ConsentLevel} Chrome. Android and iOS only.
-  </summary>
-  <token key="GroupsOrTabs">
-    <variant name="ClosedTabGroupCount" summary="closed tab groups"/>
-    <variant name="ClosedTabGroupTabsCount"
-        summary="tabs that are part of a closed tab group"/>
-    <variant name="OpenTabGroupCount" summary="open tab groups"/>
-    <variant name="OpenTabGroupTabsCount"
-        summary="tabs that are part of an open tab group"/>
-    <variant name="TotalTabGroupCount"
-        summary="all tab groups (open or closed)"/>
-    <variant name="TotalTabGroupTabsCount"
-        summary="all tabs that are part of a tab group (open or closed)"/>
-  </token>
-  <token key="ConsentLevel">
-    <variant name="OnSignin" summary="signing in to"/>
-    <variant name="OnSync" summary="enabling sync in"/>
-  </token>
-</histogram>
-
 <histogram name="TabManager.Discarding.DiscardCount" units="Discards"
     expires_after="2027-04-18">
   <owner>fdoray@chromium.org</owner>
@@ -2735,6 +2731,35 @@ chromium-metrics-reviews@google.com.
     Organizer panel via the section header controls.
   </summary>
   <token key="Section" variants="OrganizerSection"/>
+</histogram>
+
+<histogram name="Tabs.Organizer.TimeToShow{WarmUpLevel}" units="ms"
+    expires_after="2027-05-02">
+  <owner>agale@chromium.org</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <summary>
+    Tracks the time between when the user triggers the Organizer panel to show
+    (via the button or keyboard shortcut) and when the initial section data has
+    rendered and committed to the compositor. Recorded both overall and broken
+    down by {WarmUpLevel}, which indicates the readiness of the WebContents when
+    the panel was requested to show.
+  </summary>
+  <token key="WarmUpLevel">
+    <variant name="" summary="across all warm-up levels"/>
+    <variant name=".DedicatedRenderer"
+        summary="when using a renderer that already hosts other Top Chrome
+                 WebUIs"/>
+    <variant name=".NoRenderer" summary="when no renderer can be reused"/>
+    <variant name=".PreloadedWebContents"
+        summary="when using a preloaded WebContents"/>
+    <variant name=".RedirectedWebContents"
+        summary="when using a redirected preloaded WebContents that was on a
+                 different WebUI"/>
+    <variant name=".ReshowingWebContents"
+        summary="when reshowing a cached WebContents that has already
+                 navigated to this WebUI"/>
+    <variant name=".SpareRenderer" summary="when using a spare renderer"/>
+  </token>
 </histogram>
 
 <histogram name="Tabs.Organizer.WebUI.IndexOf{Action}In{State}List"
@@ -4373,7 +4398,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="TabStrip.Tab.ContextMenuReloadCount" units="tabs"
-    expires_after="2026-12-22">
+    expires_after="2027-12-22">
   <owner>agale@chromium.org</owner>
   <owner>top-chrome-desktop-ui@google.com</owner>
   <summary>

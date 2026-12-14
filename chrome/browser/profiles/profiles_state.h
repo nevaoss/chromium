@@ -44,6 +44,18 @@ bool IsMultipleProfilesEnabled();
 // directly, so the gating lives in one place. This is independent of
 // IsMultipleProfilesEnabled(), which follows kAndroidMultiprofile on Android.
 bool IsAndroidMultiprofileStartupDataEnabled();
+
+// The Java SharedPreferences key that holds the base name of the profile that
+// Chrome is expected to start with, so that Java can read it before native is
+// initialized. Must match
+// ChromePreferenceKeys.PROFILES_LAST_USED_PROFILE_BASE_NAME.
+inline constexpr char kLastUsedProfileBaseNameSharedPreferenceKey[] =
+    "Chrome.Profiles.LastUsedProfileBaseName";
+
+// Writes `base_name` to kLastUsedProfileBaseNameSharedPreferenceKey. Called
+// when Chrome starts with a profile, and, with AndroidMultiprofileStartupData,
+// from SetLastUsedProfile().
+void WriteLastUsedProfileBaseName(const base::FilePath& base_name);
 #endif
 
 // Returns the path to the default profile directory, based on the given
@@ -57,11 +69,26 @@ base::FilePath GetDefaultProfileDir(const base::FilePath& user_data_dir);
 // (prefs::kProfileAttributes in `local_state`).
 base::FilePath GetLastUsedProfileBaseName(const PrefService& local_state);
 
+// Returns the profile directory specified with --profile-directory on
+// `command_line`, if multiple profiles are enabled. Returns an empty path if no
+// profile directory is specified, or if
+// --ignore-profile-directory-if-not-exists is also specified and the directory
+// doesn't exist in `user_data_dir`. On Android with
+// AndroidMultiprofileStartupData, also returns an empty path unless the profile
+// has an entry in ProfileAttributesStorage (prefs::kProfileAttributes in
+// `local_state`).
+base::FilePath GetProfileDirFromCommandLine(
+    const base::CommandLine& command_line,
+    const base::FilePath& user_data_dir,
+    const PrefService& local_state);
+
 // Register multi-profile related preferences in Local State.
 void RegisterPrefs(PrefRegistrySimple* registry);
 
 // Sets the last used profile pref to |profile_dir|, unless |profile_dir| is the
-// System Profile directory, which is an invalid last used profile.
+// System Profile directory, which is an invalid last used profile. On Android
+// with AndroidMultiprofileStartupData, also writes the base name of the profile
+// that Chrome will start with, see WriteLastUsedProfileBaseName().
 void SetLastUsedProfile(const base::FilePath& profile_dir);
 
 // Returns true if the profile is a regular profile and specifically not an Ash

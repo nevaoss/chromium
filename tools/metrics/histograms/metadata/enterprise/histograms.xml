@@ -211,6 +211,8 @@ chromium-metrics-reviews@google.com.
   <variant name=".InitialEnrollment" summary="Initial Enrollment Exchange"/>
 </variants>
 
+<!-- LINT.IfChange(EnterpriseDMServerRequest) -->
+
 <variants name="EnterpriseDMServerRequest">
   <variant name=""/>
   <variant name=".AndroidManagementCheck" summary="Android Management Check.">
@@ -309,6 +311,10 @@ chromium-metrics-reviews@google.com.
     <owner>rbock@google.com</owner>
     <owner>zmin@chromium.org</owner>
   </variant>
+  <variant name=".RenewDmToken" summary="Renew DM Token.">
+    <owner>lizquierdo@google.com</owner>
+    <owner>cbe-eng@google.com</owner>
+  </variant>
   <variant name=".TokenEnrollment" summary="Token Enrollment.">
     <owner>rbock@google.com</owner>
     <owner>zmin@chromium.org</owner>
@@ -357,6 +363,8 @@ chromium-metrics-reviews@google.com.
     <owner>cbe-eng@google.com</owner>
   </variant>
 </variants>
+
+<!-- LINT.ThenChange(//components/policy/core/common/cloud/device_management_service.cc:EnterpriseDMServerRequest) -->
 
 <variants name="EnterpriseReportingEventType">
   <variant name="All" summary="All events"/>
@@ -2147,6 +2155,19 @@ chromium-metrics-reviews@google.com.
   </token>
 </histogram>
 
+<histogram name="Enterprise.DeviceTrust.AttestationToken.Result"
+    enum="DTAttestationTokenResult" expires_after="2027-10-01">
+  <owner>mwalachowski@google.com</owner>
+  <owner>cbe-device-trust-eng@google.com</owner>
+  <summary>
+    Outcome of each request for the attestation token that signs a Device Trust
+    connector challenge response, including results that arrive after the
+    handshake timed out. Not recorded for pre-warming, or when the
+    DeviceTrustAndroidAttestationTokens feature is disabled. Google Chrome on
+    Android only.
+  </summary>
+</histogram>
+
 <histogram name="Enterprise.DeviceTrust.AttestationToken.Size" units="bytes"
     expires_after="2027-10-01">
   <owner>mwalachowski@google.com</owner>
@@ -2491,16 +2512,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Enterprise.Dlp.ConfidentialContentsCacheEvictedOnFull"
-    enum="Boolean" expires_after="2027-08-01">
-  <owner>aidazolic@chromium.org</owner>
-  <owner>chromeos-dlp@google.com</owner>
-  <summary>
-    Recorded when an entry is evicted from DlpConfidentialContentsCache because
-    the cache has reached its maximum size limit.
-  </summary>
-</histogram>
-
 <histogram name="Enterprise.Dlp.ConfidentialContentsCount" units="entries"
     expires_after="2027-04-25">
   <owner>aidazolic@chromium.org</owner>
@@ -2523,7 +2534,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.Dlp.DataTransferReportingTimeDiff" units="ms"
-    expires_after="2026-12-01">
+    expires_after="2027-12-01">
   <owner>poromov@google.com</owner>
   <owner>chromeos-dlp@google.com</owner>
   <summary>
@@ -2553,7 +2564,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.Dlp.Errors.Adaptor"
-    enum="EnterpriseDlpPolicyCrOSAdaptorError" expires_after="2026-12-01">
+    enum="EnterpriseDlpPolicyCrOSAdaptorError" expires_after="2027-12-01">
   <owner>accorsi@google.com</owner>
   <owner>chromeos-dlp@google.com</owner>
   <summary>
@@ -2573,7 +2584,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.Dlp.Errors.Fanotify"
-    enum="EnterpriseDlpPolicyCrOSFanotifyError" expires_after="2026-12-01">
+    enum="EnterpriseDlpPolicyCrOSFanotifyError" expires_after="2027-12-01">
   <owner>accorsi@google.com</owner>
   <owner>chromeos-dlp@google.com</owner>
   <summary>
@@ -2583,7 +2594,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.Dlp.Errors.FileDatabase"
-    enum="EnterpriseDlpPolicyCrOSFileDatabaseError" expires_after="2026-12-01">
+    enum="EnterpriseDlpPolicyCrOSFileDatabaseError" expires_after="2027-12-01">
   <owner>accorsi@google.com</owner>
   <owner>chromeos-dlp@google.com</owner>
   <summary>
@@ -2603,7 +2614,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.Dlp.Errors.ReportQueueNotReady" enum="Boolean"
-    expires_after="2026-12-01">
+    expires_after="2027-12-01">
   <owner>accorsi@google.com</owner>
   <owner>chromeos-dlp@google.com</owner>
   <summary>
@@ -2629,7 +2640,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.Dlp.FileActionBlocked2"
-    enum="EnterpriseDlpPolicyFileAction" expires_after="2026-12-01">
+    enum="EnterpriseDlpPolicyFileAction" expires_after="2027-12-01">
   <owner>accorsi@google.com</owner>
   <owner>chromeos-dlp@google.com</owner>
   <summary>
@@ -2649,7 +2660,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.Dlp.FileActionWarned2"
-    enum="EnterpriseDlpPolicyFileAction" expires_after="2026-12-01">
+    enum="EnterpriseDlpPolicyFileAction" expires_after="2027-12-01">
   <owner>accorsi@google.com</owner>
   <owner>chromeos-dlp@google.com</owner>
   <summary>
@@ -2659,7 +2670,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.Dlp.FileActionWarnProceeded"
-    enum="EnterpriseDlpPolicyFileAction" expires_after="2026-11-30">
+    enum="EnterpriseDlpPolicyFileAction" expires_after="2027-11-30">
   <owner>accorsi@google.com</owner>
   <owner>chromeos-dlp@google.com</owner>
   <summary>
@@ -2719,7 +2730,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.Dlp.FilesDefaultFileAccess"
-    enum="EnterpriseDlpFileAccessDefaultAction" expires_after="2026-12-14">
+    enum="EnterpriseDlpFileAccessDefaultAction" expires_after="2027-12-14">
   <owner>brinky@chromium.org</owner>
   <owner>chromeos-dlp@google.com</owner>
   <summary>
@@ -3462,6 +3473,57 @@ chromium-metrics-reviews@google.com.
     <variant name="Supported.Failure" summary="was unsuccessful"/>
     <variant name="Supported.Success" summary="was successful"/>
   </token>
+</histogram>
+
+<histogram name="Enterprise.ExtensionActorAttribution.Lookup.Download.Result"
+    enum="ExtensionDownloadAttributionSignal" expires_after="2027-11-10">
+  <owner>mingyil@google.com</owner>
+  <owner>haihan@google.com</owner>
+  <owner>cbe-cep-eng@google.com</owner>
+  <summary>
+    The strongest signal identifying the extension behind a download, checked in
+    order: the chrome.downloads API, a chrome-extension:// request initiator,
+    then an active extension actor on the originating tab. Only the
+    chrome.downloads signal is currently used to attribute the download; the
+    other two size the downloads that bypass that API. Recorded each time Chrome
+    looks up the extension behind a download for an enterprise security event or
+    a content analysis request, while the kEnterpriseExtensionActorAttribution
+    feature is enabled. The tab's actor is read at lookup time, so it can differ
+    from the actor when the download started. A single download can be looked up
+    more than once, and lookups are recorded for every profile, including
+    profiles where enterprise reporting is off.
+  </summary>
+</histogram>
+
+<histogram
+    name="Enterprise.ExtensionActorAttribution.Lookup.WebContents.Result"
+    enum="ExtensionActorAttributionResult" expires_after="2027-11-10">
+  <owner>mingyil@google.com</owner>
+  <owner>haihan@google.com</owner>
+  <owner>cbe-cep-eng@google.com</owner>
+  <summary>
+    Whether an extension was acting on a tab when Chrome looked up the tab's
+    extension actor for an enterprise security event or a real-time URL lookup
+    request. Recorded once per lookup while the
+    kEnterpriseExtensionActorAttribution feature is enabled. &quot;No active
+    extension actor&quot; is also recorded for every lookup in a profile where
+    neither enterprise security event reporting nor real-time URL checking is
+    enabled, because no actor is tracked there.
+  </summary>
+</histogram>
+
+<histogram name="Enterprise.ExtensionActorAttribution.Tracker.Cleared"
+    enum="ExtensionActorClearReason" expires_after="2027-11-10">
+  <owner>mingyil@google.com</owner>
+  <owner>haihan@google.com</owner>
+  <owner>cbe-cep-eng@google.com</owner>
+  <summary>
+    Why ExtensionActorTracker stopped attributing a tab to an extension: user
+    input, a browser-initiated (e.g. omnibox) navigation starting, a
+    cross-document navigation not initiated by an extension committing, or an
+    explicit ClearActiveActor() call. Recorded only when an active extension
+    actor was set on the tab; not recorded when one extension replaces another.
+  </summary>
 </histogram>
 
 <histogram name="Enterprise.FileAnalysisRequest.FileSize" units="KB"
@@ -4659,6 +4721,40 @@ chromium-metrics-reviews@google.com.
     Recorded when an alternative error page HTML is generated for an Enterprise
     Proxy disguised error, logging the disguised HTTP response or error code.
   </summary>
+</histogram>
+
+<histogram
+    name="Enterprise.ProxyOverrideRules.PlatformAffiliationImpact.{Source}"
+    enum="ProxyPlatformAffiliationImpact" expires_after="2027-11-01">
+  <owner>xzonghan@google.com</owner>
+  <owner>chrome-enterprise-networking-core@google.com</owner>
+  <summary>
+    Records the impact of enforcing platform-level device management (such as
+    AD/GPO or MDM without CBCM) on a currently viable ProxyOverrideRules
+    configuration controlled by {Source}. Recorded for regular profiles once
+    PolicyService initialization completes when active ProxyOverrideRules are
+    present, and whenever that source's impact classification changes within the
+    session (so a profile whose classification transitions mid-session can emit
+    to multiple buckets).
+
+    Note: The &quot;Platform-managed device, would be blocked on rollout&quot;
+    bucket is only populated while
+    EnforceProxyAffiliationOnPlatformManagedDevices is disabled (e.g. on desktop
+    prior to rollout). When enforcement is enabled (such as on Android by
+    default or in enabled Finch arms), unaffiliated user-scoped policy and
+    extension rules are rejected before populating ProxyConfig, so no sample is
+    recorded for blocked configurations and a zero count in that bucket does not
+    indicate zero blocked users. Additionally, because local_state-cached
+    PlatformManagementService providers (MDM/Entra/EMM) refresh asynchronously
+    on startup and are not directly observed here, cold-start sessions before
+    the cache is populated may initially record &quot;Unaffected&quot; and only
+    emit &quot;Platform-managed device, would be blocked on rollout&quot; on a
+    subsequent policy or preference refresh.
+  </summary>
+  <token key="Source">
+    <variant name="Extension" summary="an extension"/>
+    <variant name="Policy" summary="the ProxyOverrideRules policy"/>
+  </token>
 </histogram>
 
 <histogram name="Enterprise.PublicSession.SessionLength" units="minutes"

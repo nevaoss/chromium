@@ -628,7 +628,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Startup.Android.GURLEnsureMainDexInitialized" units="ms"
-    expires_after="2027-03-14">
+    expires_after="2027-05-16">
   <owner>mthiesse@chromium.org</owner>
   <owner>yfriedman@chromium.org</owner>
   <improvement direction="LOWER_IS_BETTER"/>
@@ -1784,16 +1784,6 @@ chromium-metrics-reviews@google.com.
     screen. Fixed in M129.
 
     {StartupTemperature}
-  </summary>
-</histogram>
-
-<histogram name="Startup.LoadTime.RecordedProcessCreation" enum="Boolean"
-    expires_after="2024-12-30">
-  <owner>spvm@chromium.org</owner>
-  <owner>fdoray@chromium.org</owner>
-  <summary>
-    Whether Process::Current().CreationTime() was able to acquire the process
-    startup time. Recorded once per process startup, as early as possible.
   </summary>
 </histogram>
 

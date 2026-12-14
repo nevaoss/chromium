@@ -1427,10 +1427,10 @@ bool ChromePasswordManagerClient::IsNewTabPage() const {
   return search::IsNewTabPageOrigin(url) || search::IsNewTabOrigin(url);
 }
 
-bool ChromePasswordManagerClient::IsChromeSigninPage() const {
+bool ChromePasswordManagerClient::IsPageEligibleForInlineQrCodeSignin() const {
 #if BUILDFLAG(ENABLE_DICE_SUPPORT)
   DiceTabHelper* tab_helper = DiceTabHelper::FromWebContents(web_contents());
-  return tab_helper && tab_helper->IsChromeSigninPage();
+  return tab_helper && tab_helper->IsPrimaryChromeSigninPage();
 #else
   return false;
 #endif
@@ -2290,6 +2290,9 @@ void ChromePasswordManagerClient::GenerationResultAvailable(
           driver->render_frame_host(), ui_data->form_data.url(),
           BadMessageReason::
               CPMD_BAD_ORIGIN_SHOW_MANUAL_PASSWORD_GENERATION_POPUP)) {
+    return;
+  }
+  if (web_contents()->GetFocusedFrame() != driver->render_frame_host()) {
     return;
   }
 #if BUILDFLAG(IS_ANDROID)

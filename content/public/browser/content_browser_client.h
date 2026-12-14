@@ -757,13 +757,6 @@ class CONTENT_EXPORT ContentBrowserClient {
       network::mojom::URLResponseHead* response_head,
       const std::optional<FrameTreeNodeId>& frame_tree_node);
 
-  // Returns whether a new process should be created or an existing one should
-  // be reused based on the URL we want to load. This should return false,
-  // unless there is a good reason otherwise.
-  virtual bool ShouldTryToUseExistingProcessHost(
-      BrowserContext* browser_context,
-      const GURL& url);
-
   // Returns whether or not embedded frames (subframes or embedded main frames)
   // of |outermost_main_frame| should try to aggressively reuse existing
   // processes, even when below process limit.  This gets called when navigating
@@ -898,8 +891,7 @@ class CONTENT_EXPORT ContentBrowserClient {
 
   // Allow the embedder to control the maximum renderer process count. Only
   // applies if it is set to a non-zero value.  Once this limit is exceeded,
-  // existing processes will be reused whenever possible, see
-  // `ShouldTryToUseExistingProcessHost()`.
+  // existing processes will be reused whenever possible.
   virtual size_t GetMaxRendererProcessCountOverride();
 
   // Indicates whether a file path should be accessible via file URL given a
@@ -1688,8 +1680,13 @@ class CONTENT_EXPORT ContentBrowserClient {
   CreateProcessSelectionDeferringConditionsForNavigation(
       NavigationHandle& navigation_handle);
 
-  // Called at the start of the navigation to get opaque data the embedder
-  // wants to see passed to the corresponding URLRequest on the IO thread.
+  // Called in `NavigationRequest::WillStartRequest()` when no upfront
+  // `NavigationUIData` was supplied for the navigation, to get opaque data the
+  // embedder wants to see passed to the corresponding `NavigationURLLoader`.
+  // Not called if upfront `NavigationUIData` was already provided (in which
+  // case `NavigationUIData::PopulateFromNavigationHandle()` is called in
+  // `NavigationRequest::StartNavigation()` instead) or if the navigation does
+  // not require a `NavigationURLLoader`.
   virtual std::unique_ptr<NavigationUIData> GetNavigationUIData(
       NavigationHandle* navigation_handle);
 
@@ -3269,7 +3266,6 @@ class CONTENT_EXPORT ContentBrowserClient {
       BrowsingDataRemover::DATA_TYPE_PRIVACY_SANDBOX |
       BrowsingDataRemover::DATA_TYPE_CACHE |
       BrowsingDataRemover::DATA_TYPE_DOWNLOADS |
-      BrowsingDataRemover::DATA_TYPE_RELATED_WEBSITE_SETS_PERMISSIONS |
       BrowsingDataRemover::DATA_TYPE_DEVICE_BOUND_SESSIONS |
       BrowsingDataRemover::DATA_TYPE_PREFETCH_CACHE |
       BrowsingDataRemover::DATA_TYPE_PRERENDER_CACHE |

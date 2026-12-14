@@ -2,17 +2,17 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-import 'chrome://resources/cr_elements/cr_icon_button/cr_icon_button.js';
-import 'chrome://resources/cr_elements/cr_toolbar/cr_toolbar_search_field.js';
+import '//resources/cr_elements/cr_icon_button/cr_icon_button.js';
+import '//resources/cr_elements/cr_toolbar/cr_toolbar_search_field.js';
 import './organizer_list.js';
 import '/strings.m.js';
 
+import {ColorChangeUpdater} from '//resources/cr_components/color_change_listener/colors_css_updater.js';
+import type {CrToolbarSearchFieldElement} from '//resources/cr_elements/cr_toolbar/cr_toolbar_search_field.js';
 import {assert} from '//resources/js/assert.js';
+import {loadTimeData} from '//resources/js/load_time_data.js';
 import type {PropertyValues} from '//resources/lit/v3_0/lit.rollup.js';
 import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
-import {ColorChangeUpdater} from 'chrome://resources/cr_components/color_change_listener/colors_css_updater.js';
-import type {CrToolbarSearchFieldElement} from 'chrome://resources/cr_elements/cr_toolbar/cr_toolbar_search_field.js';
-import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
 
 import {getCss} from './app.css.js';
 import {getHtml} from './app.html.js';
@@ -75,6 +75,10 @@ export class OrganizerPanelAppElement extends CrLitElement {
   private verticalTabsEnabledChangedListenerId_: number|null = null;
   private inTrayViewChangedListenerId_: number|null = null;
   private hasRecordedSearch_: boolean = false;
+  private hasBeenHidden_: boolean = false;
+  // Generation identifier used to associate showUI() callbacks with the current
+  // show/hide cycle.
+  private loadGeneration_: number = 0;
   private onKeydown_: (e: KeyboardEvent) => void = (e: KeyboardEvent) => {
     if (e.key === 'Tab') {
       const path = e.composedPath();
@@ -107,10 +111,15 @@ export class OrganizerPanelAppElement extends CrLitElement {
   };
   private onVisibilityChange_: () => void = () => {
     if (document.visibilityState === 'hidden') {
+      this.hasBeenHidden_ = true;
+      this.loadGeneration_++;
       this.$.searchField.setValue('');
       this.searchQuery_ = '';
       this.hasRecordedSearch_ = false;
       this.$.list.scrollTop = 0;
+    } else if (document.visibilityState === 'visible' && this.hasBeenHidden_) {
+      this.hasBeenHidden_ = false;
+      this.notifyShowUiWhenReady_(() => this.$.list.reloadSections());
     }
   };
 
@@ -151,25 +160,22 @@ export class OrganizerPanelAppElement extends CrLitElement {
 
   override firstUpdated(changedProperties: PropertyValues<this>) {
     super.firstUpdated(changedProperties);
-    this.notifyShowUi_();
-  }
-
-  private async notifyShowUi_() {
-    try {
-      await this.$.list.waitForInitialLoad();
-    } finally {
-      if (this.isConnected) {
-        this.browserProxy_.handler.showUI();
-      }
-    }
+    this.notifyShowUiWhenReady_(() => this.$.list.waitForSectionsLoaded());
   }
 
   private getCloseButton_(): HTMLElement|null {
-    const button = this.shadowRoot?.querySelector<HTMLElement>('#closeButton');
-    if (!button || button.hidden || button.style.display === 'none') {
-      return null;
+    return this.shadowRoot.querySelector<HTMLElement>('#closeButton');
+  }
+
+  private async notifyShowUiWhenReady_(waitForLoad: () => Promise<void>) {
+    const generation = ++this.loadGeneration_;
+    try {
+      await waitForLoad();
+    } finally {
+      if (generation === this.loadGeneration_ && this.isConnected) {
+        this.browserProxy_.handler.showUI();
+      }
     }
-    return button;
   }
 
   protected onCloseButtonClick_() {
@@ -207,7 +213,7 @@ export class OrganizerPanelAppElement extends CrLitElement {
 
   protected onSearchChanged_(e: CustomEvent<string>) {
     if (!this.hasRecordedSearch_ && e.detail.length > 0) {
-      chrome.histograms.recordUserAction('OrganizerPanel.StartSearch');
+      chrome.metricsPrivate.recordUserAction('OrganizerPanel.StartSearch');
       this.hasRecordedSearch_ = true;
     }
     this.searchQuery_ = e.detail;

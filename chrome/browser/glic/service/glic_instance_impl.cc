@@ -61,6 +61,7 @@
 #include "chrome/browser/glic/suggestions/contextual_cueing_features.h"
 #include "chrome/browser/glic/suggestions/contextual_cueing_service.h"
 #include "chrome/browser/glic/suggestions/contextual_cueing_service_factory.h"
+#include "chrome/browser/glic/widget/browser_conditions.h"
 #include "chrome/browser/metrics/profile_metrics_service_factory.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/tab_list/tab_list_interface.h"
@@ -323,14 +324,13 @@ GlicInstanceImpl::GlicInstanceImpl(
     Profile* profile,
     InstanceId instance_id,
     base::WeakPtr<InstanceCoordinatorDelegate> coordinator_delegate,
-    GlicMetrics* metrics,
     ContextualCueingService* contextual_cueing_service)
     : profile_(profile),
       service_(GlicKeyedService::Get(profile)),
       coordinator_delegate_(coordinator_delegate),
       id_(instance_id),
       host_(profile_, this, this, this),
-      sharing_manager_coordinator_(profile, this, metrics),
+      sharing_manager_coordinator_(profile, this),
       instance_metrics_(ProfileMetricsServiceFactory::GetForProfile(profile),
                         &sharing_manager_coordinator_.GetActiveSharingManager(),
                         GetSaasUsageReportingController(profile),
@@ -392,6 +392,7 @@ GlicInstanceImpl::~GlicInstanceImpl() {
   // (e.g., during host or embedder shutdown) from posting new tasks back to
   // the coordinator while this instance is being destroyed.
   coordinator_delegate_ = nullptr;
+  browser_collection_observation_.Reset();
   tab_group_binding_.reset();
   offscreen_rendering_controller_.Stop();
   // Destroying the web contents may result in calls back here, so do it first.
@@ -461,6 +462,17 @@ bool GlicInstanceImpl::IsShowing() const {
 
 bool GlicInstanceImpl::HasActiveEmbedder() const {
   return active_embedder_key_.has_value();
+}
+
+bool GlicInstanceImpl::IsShowingInSidePanel(
+    const tabs::TabInterface& tab) const {
+  EmbedderKey key = SidePanelEmbedderKey(const_cast<tabs::TabInterface&>(tab));
+  if (IsActiveEmbedder(key)) {
+    return true;
+  }
+  auto it = embedders_.find(key);
+  return it != embedders_.end() && it->second.embedder &&
+         it->second.embedder->IsShowing();
 }
 
 bool GlicInstanceImpl::IsDetached() {
@@ -678,6 +690,9 @@ void GlicInstanceImpl::Attach(tabs::TabHandle tab) {
 
 void GlicInstanceImpl::AcceptNativeFre() {
   instance_metrics_.OnNativeFreAccepted();
+  // Before CompleteOnboarding(), so the FRE attempt is still unconsented and
+  // ends as kAccepted rather than kAcceptedElsewhere on the next close.
+  instance_metrics_.OnOnboardingCompleted();
   service_->provider_spec().GetFreStore().CompleteOnboarding(profile_);
 }
 
@@ -706,7 +721,7 @@ void GlicInstanceImpl::CloseInternal(EmbedderKey key,
 void GlicInstanceImpl::OnEmbedderClosed(EmbedderKey key) {
   if (instance_metrics_.ResetShownState(key)) {
     service_->metrics()->OnInstanceClosed();
-    instance_metrics_.OnClose();
+    instance_metrics_.OnClose(IsActiveEmbedder(key));
   }
 }
 
@@ -1214,7 +1229,7 @@ glic::mojom::ConversationInfoPtr GlicInstanceImpl::GetConversationInfo() const {
 // The floating UI is a more deliberate user choice, and we don't want a
 // tab switch to unexpectedly close the floating UI.
 bool GlicInstanceImpl::ShouldDoAutomaticActivation() const {
-  if (is_in_show_) {
+  if (is_in_show_ || IsAnyBrowserLockedFullscreen()) {
     return false;
   }
   return !active_embedder_key_.has_value() ||
@@ -1796,32 +1811,36 @@ mojom::PanelState GlicInstanceImpl::ComputePanelState() {
   return panel_state;
 }
 
+tabs::TabInterface* GlicInstanceImpl::FindForegroundTabToActivate() const {
+  for (const auto& [key, entry] : embedders_) {
+    tabs::TabInterface* tab = GetTabFromEmbedderKey(key);
+    if (!tab || !entry.embedder || !tab->IsActivated()) {
+      continue;
+    }
+    // Note that this will only happen for a fully showing panel, not peek.
+    auto* coordinator = GlicSidePanelCoordinator::GetForTab(tab);
+    if (coordinator &&
+        coordinator->state() == GlicSidePanelCoordinator::State::kShown) {
+      return tab;
+    }
+  }
+  return nullptr;
+}
+
 // If no embedder is active, finds an embedder associated with an active
 // tab and activates it. Note: The order is not guaranteed to be MRU.
 void GlicInstanceImpl::MaybeActivateForegroundEmbedder() {
   if (active_embedder_key_.has_value()) {
     return;
   }
-  for (auto const& [key, entry] : embedders_) {
-    if (auto* sp_key = std::get_if<SidePanelEmbedderKey>(&key)) {
-      tabs::TabInterface& tab = sp_key->tab.get();
-      if (entry.embedder && tab.IsActivated()) {
-        auto* coordinator = GlicSidePanelCoordinator::GetForTab(&tab);
-        if (coordinator &&
-            coordinator->state() == GlicSidePanelCoordinator::State::kShown) {
-          // Note that this will only happen for a fully showing panel, not
-          // peek.
-          SidePanelShowOptions side_panel_options{tab};
-          side_panel_options.open_trigger = SidePanelOpenTrigger::kTabChanged;
-          ShowOptions show_options{side_panel_options};
-          show_options.invocation_source =
-              mojom::InvocationSource::kReshowInactive;
-          show_options.propagate_to_group = false;
-          Show(show_options);
-          return;
-        }
-      }
-    }
+  if (tabs::TabInterface* tab = FindForegroundTabToActivate()) {
+    SidePanelShowOptions side_panel_options{*tab};
+    side_panel_options.open_trigger = SidePanelOpenTrigger::kTabChanged;
+    ShowOptions show_options{side_panel_options};
+    show_options.invocation_source = mojom::InvocationSource::kReshowInactive;
+    show_options.propagate_to_group = false;
+    Show(show_options);
+    return;
   }
 
   OnAllEmbeddersInactive();
@@ -2036,14 +2055,14 @@ void GlicInstanceImpl::OnWebClientCleared() {
   NotifyPanelWillOpen(mojom::InvocationSource::kDefaultValue, std::nullopt);
 }
 
-void GlicInstanceImpl::CloseAllEmbedders() {
+void GlicInstanceImpl::CloseAllEmbedders(const CloseOptions& options) {
   // Copy the keys before iterating because Close() might modify `embedders_`.
   std::vector<EmbedderKey> keys;
   for (auto& [key, entry] : embedders_) {
     keys.push_back(key);
   }
   for (const auto& key : keys) {
-    Close(key);
+    Close(key, options);
   }
 }
 

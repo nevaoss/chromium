@@ -8,9 +8,12 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
@@ -23,6 +26,7 @@ import android.os.Build.VERSION_CODES;
 
 import androidx.test.filters.MediumTest;
 
+import org.hamcrest.Matchers;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
@@ -35,17 +39,23 @@ import org.mockito.junit.MockitoRule;
 import org.chromium.base.ContextUtils;
 import org.chromium.base.IntentUtils;
 import org.chromium.base.ThreadUtils;
+import org.chromium.base.test.util.ApplicationTestUtils;
 import org.chromium.base.test.util.CommandLineFlags;
+import org.chromium.base.test.util.Criteria;
 import org.chromium.base.test.util.CriteriaHelper;
 import org.chromium.base.test.util.DoNotBatch;
+import org.chromium.base.test.util.Features.DisableFeatures;
 import org.chromium.base.test.util.Features.EnableFeatures;
 import org.chromium.base.test.util.HistogramWatcher;
 import org.chromium.base.test.util.MinAndroidSdkLevel;
+import org.chromium.base.test.util.Restriction;
 import org.chromium.chrome.browser.ChromeTabbedActivity;
 import org.chromium.chrome.browser.IntentHandler;
 import org.chromium.chrome.browser.actor.ActorForegroundServiceControllerImpl;
 import org.chromium.chrome.browser.actor.ActorKeyedService;
 import org.chromium.chrome.browser.actor.ActorKeyedServiceFactory;
+import org.chromium.chrome.browser.actor.ActorMetrics.ActorFetchConversationIdStatus;
+import org.chromium.chrome.browser.actor.ActorMetrics.ActorFetchTabIdStatus;
 import org.chromium.chrome.browser.actor.ActorTask;
 import org.chromium.chrome.browser.actor.ActorTaskJni;
 import org.chromium.chrome.browser.actor.ActorTaskState;
@@ -54,15 +64,25 @@ import org.chromium.chrome.browser.actor.foreground_service.ActorForegroundServi
 import org.chromium.chrome.browser.flags.ChromeFeatureList;
 import org.chromium.chrome.browser.flags.ChromeSwitches;
 import org.chromium.chrome.browser.glic.GlicKeyedService;
+import org.chromium.chrome.browser.glic.GlicKeyedService.GlicInvocationSource;
 import org.chromium.chrome.browser.glic.GlicKeyedServiceFactory;
+import org.chromium.chrome.browser.layouts.LayoutManager;
+import org.chromium.chrome.browser.layouts.LayoutType;
 import org.chromium.chrome.browser.notifications.NotificationConstants;
 import org.chromium.chrome.browser.profiles.Profile;
 import org.chromium.chrome.browser.tab.Tab;
+import org.chromium.chrome.browser.tabmodel.TabModel;
+import org.chromium.chrome.browser.tabmodel.TabModelUtils;
 import org.chromium.chrome.test.ChromeJUnit4ClassRunner;
 import org.chromium.chrome.test.ChromeTabbedActivityTestRule;
 import org.chromium.components.browser_ui.notifications.BaseNotificationManagerProxyFactory;
 import org.chromium.components.browser_ui.notifications.MockNotificationManagerProxy;
+import org.chromium.components.browser_ui.notifications.MockNotificationManagerProxy.NotificationEntry;
+import org.chromium.content_public.common.ContentUrlConstants;
+import org.chromium.ui.base.DeviceFormFactor;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** Integration tests for actor notification clicks. */
@@ -70,13 +90,19 @@ import java.util.concurrent.atomic.AtomicReference;
 @CommandLineFlags.Add({ChromeSwitches.DISABLE_FIRST_RUN_EXPERIENCE})
 @DoNotBatch(reason = "Tests intent handling which involves activity startup.")
 public class ActorNotificationClickIntegrationTest {
+    private static final int ROUTED_TASK_ID = 301;
+    private static final String GLIC_CONVERSATION_ID = "notification-conversation";
+
     @Rule
     public ChromeTabbedActivityTestRule mActivityTestRule = new ChromeTabbedActivityTestRule();
 
     @Rule public MockitoRule mMockitoRule = MockitoJUnit.rule();
 
+    private static final String ROUTED_CONVERSATION_ID = "conv-routed";
+
     @Mock private ActorKeyedService mActorKeyedService;
     @Mock private ActorTask.Natives mActorTaskJni;
+    @Mock private ActorTask mRoutedTask;
     @Mock private GlicKeyedService mGlicKeyedService;
 
     private Context mContext;
@@ -138,6 +164,68 @@ public class ActorNotificationClickIntegrationTest {
                 () -> mActivityTestRule.getActivity().onNewIntent(intent));
 
         watcher.assertExpected();
+    }
+
+    @Test
+    @MediumTest
+    @EnableFeatures(ChromeFeatureList.ACTOR_NOTIFICATION_INTENT_ROUTING)
+    @Restriction(DeviceFormFactor.PHONE_OR_TABLET)
+    public void testNotificationClickWarmStart_FocusesTaskTabAndInvokesGlic() throws Exception {
+        mActivityTestRule.startMainActivityOnBlankPage();
+        ChromeTabbedActivity activity = mActivityTestRule.getActivity();
+        Tab otherTab = mActivityTestRule.getActivityTab();
+        Tab taskTab =
+                mActivityTestRule.loadUrlInNewTab(ContentUrlConstants.ABOUT_BLANK_DISPLAY_URL);
+        GlicKeyedServiceFactory.setForTesting(mGlicKeyedService);
+
+        LayoutManager layoutManager = activity.getLayoutManager();
+        ThreadUtils.runOnUiThreadBlocking(
+                () -> {
+                    TabModel model = activity.getTabModelSelector().getModel(false);
+                    TabModelUtils.setIndex(model, model.indexOf(otherTab));
+                    layoutManager.showLayout(LayoutType.HUB, /* animate= */ false);
+                });
+        CriteriaHelper.pollUiThread(() -> layoutManager.isLayoutVisible(LayoutType.HUB));
+
+        Intent intent = createNotificationIntentForTab(ROUTED_TASK_ID, taskTab.getId());
+        ThreadUtils.runOnUiThreadBlocking(() -> activity.onNewIntent(intent));
+
+        waitForTabFocusedInBrowsingLayout(activity, taskTab.getId());
+        verifyGlicInvokedForTab(taskTab.getId());
+    }
+
+    /**
+     * On cold start the task's tab is only known by ID until tab state restoration adds it, so
+     * focusing it and invoking Glic must wait for the restored tab rather than act on whatever tab
+     * happens to be current.
+     */
+    @Test
+    @MediumTest
+    @EnableFeatures(ChromeFeatureList.ACTOR_NOTIFICATION_INTENT_ROUTING)
+    @Restriction(DeviceFormFactor.PHONE_OR_TABLET)
+    public void testNotificationClickColdStart_FocusesRestoredTaskTabAndInvokesGlic()
+            throws Exception {
+        mActivityTestRule.startMainActivityOnBlankPage();
+        ChromeTabbedActivity previousActivity = mActivityTestRule.getActivity();
+        Tab otherTab = mActivityTestRule.getActivityTab();
+        int taskTabId =
+                mActivityTestRule
+                        .loadUrlInNewTab(ContentUrlConstants.ABOUT_BLANK_DISPLAY_URL)
+                        .getId();
+        ThreadUtils.runOnUiThreadBlocking(
+                () -> {
+                    TabModel model = previousActivity.getTabModelSelector().getModel(false);
+                    TabModelUtils.setIndex(model, model.indexOf(otherTab));
+                    previousActivity.saveState();
+                });
+        ApplicationTestUtils.finishActivity(previousActivity);
+        GlicKeyedServiceFactory.setForTesting(mGlicKeyedService);
+
+        mActivityTestRule.startMainActivityFromIntent(
+                createNotificationIntentForTab(ROUTED_TASK_ID, taskTabId), null);
+
+        waitForTabFocusedInBrowsingLayout(mActivityTestRule.getActivity(), taskTabId);
+        verifyGlicInvokedForTab(taskTabId);
     }
 
     @Test
@@ -236,7 +324,8 @@ public class ActorNotificationClickIntegrationTest {
         int taskId = 106;
         int state = ActorTaskState.FINISHED;
 
-        MockNotificationManagerProxy notificationManager = new MockNotificationManagerProxy();
+        CountingNotificationManagerProxy notificationManager =
+                new CountingNotificationManagerProxy();
         BaseNotificationManagerProxyFactory.setInstanceForTesting(notificationManager);
         notificationManager.notify(taskId, new Notification());
         assertEquals(1, notificationManager.getNotifications().size());
@@ -253,6 +342,15 @@ public class ActorNotificationClickIntegrationTest {
                 () -> mActivityTestRule.getActivity().onNewIntent(intent));
 
         CriteriaHelper.pollUiThread(() -> notificationManager.getNotifications().isEmpty());
+        // A warm click reaches both onNewIntentWithNative() and maybeHandleSingleUrlIntent(), and
+        // each dismisses the notification. The routing migration dismisses it once.
+        CriteriaHelper.pollUiThread(() -> notificationManager.getCancelCount(taskId) >= 2);
+        ThreadUtils.runOnUiThreadBlocking(() -> {});
+        assertEquals(
+                2,
+                (int)
+                        ThreadUtils.runOnUiThreadBlocking(
+                                () -> notificationManager.getCancelCount(taskId)));
     }
 
     @Test
@@ -461,5 +559,207 @@ public class ActorNotificationClickIntegrationTest {
         verify(mGlicKeyedService, timeout(CriteriaHelper.DEFAULT_MAX_TIME_TO_POLL))
                 .invokeWithConversation(eq(targetTab), eq(expectedConversationId), anyInt());
         CriteriaHelper.pollUiThread(() -> notificationManager.getNotifications().isEmpty());
+    }
+
+    @Test
+    @MediumTest
+    @EnableFeatures(ChromeFeatureList.ACTOR_NOTIFICATION_INTENT_ROUTING)
+    public void testNotificationTapThroughLauncher_SelectsActingTabAndOpensGlic() throws Exception {
+        int taskId = 301;
+        Tab actingTab = startWithActingTabInBackground();
+        MockNotificationManagerProxy notificationManager =
+                postRoutedTaskNotification(taskId, ActorTaskState.ACTING, actingTab);
+        var watcher =
+                expectRoutedTapHistograms(ActorTaskState.ACTING, /* expectConversationId= */ true);
+
+        getPostedNotification(notificationManager, taskId).contentIntent.send();
+
+        waitForSelectedTab(actingTab);
+        verifyGlicOpenedOn(actingTab);
+        watcher.assertExpected();
+        assertNotNull(
+                "Tapping a running task must keep its notification",
+                getPostedNotification(notificationManager, taskId));
+    }
+
+    @Test
+    @MediumTest
+    @DisableFeatures(ChromeFeatureList.ACTOR_NOTIFICATION_INTENT_ROUTING)
+    public void testNotificationTapThroughLauncher_RoutingFlagOff_SelectsTabWithoutGlic()
+            throws Exception {
+        int taskId = 303;
+        Tab actingTab = startWithActingTabInBackground();
+        MockNotificationManagerProxy notificationManager =
+                postRoutedTaskNotification(taskId, ActorTaskState.ACTING, actingTab);
+        var watcher =
+                expectRoutedTapHistograms(ActorTaskState.ACTING, /* expectConversationId= */ false);
+
+        getPostedNotification(notificationManager, taskId).contentIntent.send();
+
+        waitForSelectedTab(actingTab);
+        // ActorTabStateHelper#listenAndSelectTabOnAdded runs its callback, which would open Glic,
+        // synchronously right after selecting the tab, so one flush is enough.
+        ThreadUtils.runOnUiThreadBlocking(() -> {});
+        verify(mGlicKeyedService, never()).invokeWithConversation(any(), anyString(), anyInt());
+        watcher.assertExpected();
+    }
+
+    /**
+     * Counts how often each untagged notification is cancelled. A Mockito spy would also record
+     * calls made from background threads, whose callbacks keep the activity alive and fail leak
+     * checks.
+     */
+    private static class CountingNotificationManagerProxy extends MockNotificationManagerProxy {
+        private final Map<Integer, Integer> mCancelCounts = new HashMap<>();
+
+        @Override
+        public void cancel(String tag, int id) {
+            if (tag == null) mCancelCounts.merge(id, 1, Integer::sum);
+            super.cancel(tag, id);
+        }
+
+        int getCancelCount(int id) {
+            return mCancelCounts.getOrDefault(id, 0);
+        }
+    }
+
+    /**
+     * Starts the activity with three tabs and returns the second one. The third tab stays selected,
+     * so a tap that changes nothing is caught.
+     */
+    private Tab startWithActingTabInBackground() {
+        mActivityTestRule.startMainActivityOnBlankPage();
+        Tab actingTab = mActivityTestRule.loadUrlInNewTab("about:blank");
+        mActivityTestRule.loadUrlInNewTab("about:blank");
+        return actingTab;
+    }
+
+    /**
+     * Posts the notification for a real task acting on {@code actingTab} through {@link
+     * ActorNotificationService}, so that its PendingIntents are the ones a user taps.
+     */
+    private MockNotificationManagerProxy postRoutedTaskNotification(
+            int taskId, @ActorTaskState int state, Tab actingTab) {
+        MockNotificationManagerProxy notificationManager = new MockNotificationManagerProxy();
+        BaseNotificationManagerProxyFactory.setInstanceForTesting(notificationManager);
+        ActorKeyedServiceFactory.setForTesting(mActorKeyedService);
+        GlicKeyedServiceFactory.setForTesting(mGlicKeyedService);
+        ActorTaskJni.setInstanceForTesting(mActorTaskJni);
+
+        // The task ID doubles as the fake native pointer.
+        long nativeTaskPtr = taskId;
+        when(mActorTaskJni.getState(nativeTaskPtr)).thenReturn(state);
+        when(mActorTaskJni.getLastActuatedTabId(nativeTaskPtr)).thenReturn(actingTab.getId());
+        when(mActorTaskJni.getTabs(nativeTaskPtr)).thenReturn(new int[] {actingTab.getId()});
+        when(mActorTaskJni.getCurrentActionName(nativeTaskPtr)).thenReturn("");
+        Profile profile =
+                ThreadUtils.runOnUiThreadBlocking(
+                        () -> mActivityTestRule.getProfile(/* incognito= */ false));
+        ActorTask task =
+                new ActorTask(
+                        nativeTaskPtr,
+                        taskId,
+                        "Routed task",
+                        profile,
+                        ROUTED_CONVERSATION_ID,
+                        /* isExperimentalTriggering= */ false);
+        when(mActorKeyedService.getTask(taskId)).thenReturn(task);
+        when(mActorKeyedService.getTaskByConversationId(ROUTED_CONVERSATION_ID)).thenReturn(task);
+
+        ThreadUtils.runOnUiThreadBlocking(
+                () ->
+                        new ActorNotificationService(mActorKeyedService)
+                                .updateNotificationForTask(
+                                        taskId,
+                                        state,
+                                        /* isSilent= */ true,
+                                        /* isWarning= */ false));
+        return notificationManager;
+    }
+
+    private static Notification getPostedNotification(
+            MockNotificationManagerProxy notificationManager, int taskId) {
+        Notification notification = findPostedNotification(notificationManager, taskId);
+        assertNotNull("Task notification was not posted", notification);
+        return notification;
+    }
+
+    private static Notification findPostedNotification(
+            MockNotificationManagerProxy notificationManager, int taskId) {
+        return ThreadUtils.runOnUiThreadBlocking(
+                () -> {
+                    for (NotificationEntry entry : notificationManager.getNotifications()) {
+                        if (entry.id == taskId) return entry.notification;
+                    }
+                    return null;
+                });
+    }
+
+    private static HistogramWatcher expectRoutedTapHistograms(
+            @ActorTaskState int state, boolean expectConversationId) {
+        var builder =
+                HistogramWatcher.newBuilder()
+                        .expectIntRecord("Actor.Notification.ClickTaskState", state)
+                        .expectIntRecord(
+                                "Actor.Notification.FetchTabId.Status",
+                                ActorFetchTabIdStatus.SUCCESS);
+        if (expectConversationId) {
+            builder.expectIntRecord(
+                    "Actor.Notification.FetchConversationId.Status",
+                    ActorFetchConversationIdStatus.SUCCESS);
+        } else {
+            builder.expectNoRecords("Actor.Notification.FetchConversationId.Status");
+        }
+        return builder.build();
+    }
+
+    private void waitForSelectedTab(Tab tab) {
+        CriteriaHelper.pollUiThread(
+                () -> mActivityTestRule.getActivityTab() == tab, "The acting tab was not selected");
+    }
+
+    private void verifyGlicOpenedOn(Tab tab) {
+        // Notification taps report TOOLBAR_BUTTON today. The routing migration moves them to an
+        // actor invocation source and updates this expectation.
+        verify(mGlicKeyedService, timeout(CriteriaHelper.DEFAULT_MAX_TIME_TO_POLL))
+                .invokeWithConversation(
+                        tab, ROUTED_CONVERSATION_ID, GlicInvocationSource.TOOLBAR_BUTTON);
+    }
+
+    /** Builds the intent a notification tap delivers, via the production intent factory. */
+    private Intent createNotificationIntentForTab(int taskId, int tabId) {
+        when(mRoutedTask.getId()).thenReturn(taskId);
+        when(mRoutedTask.getState()).thenReturn(ActorTaskState.WAITING_ON_USER);
+        when(mRoutedTask.getTargetTabId()).thenReturn(tabId);
+        when(mRoutedTask.getGlicConversationId()).thenReturn(GLIC_CONVERSATION_ID);
+        return ThreadUtils.runOnUiThreadBlocking(
+                () ->
+                        new ActorForegroundServiceControllerImpl()
+                                .createTrustedBringTabToFrontIntent(mRoutedTask));
+    }
+
+    private static void waitForTabFocusedInBrowsingLayout(
+            ChromeTabbedActivity activity, int expectedTabId) {
+        CriteriaHelper.pollUiThread(
+                () -> {
+                    Tab currentTab = activity.getActivityTab();
+                    Criteria.checkThat(
+                            currentTab == null ? Tab.INVALID_TAB_ID : currentTab.getId(),
+                            Matchers.is(expectedTabId));
+                    LayoutManager layoutManager = activity.getLayoutManager();
+                    Criteria.checkThat(
+                            layoutManager.isLayoutVisible(LayoutType.HUB), Matchers.is(false));
+                    Criteria.checkThat(
+                            layoutManager.isLayoutVisible(LayoutType.BROWSING), Matchers.is(true));
+                });
+    }
+
+    private void verifyGlicInvokedForTab(int taskTabId) {
+        verify(mGlicKeyedService, timeout(CriteriaHelper.DEFAULT_MAX_TIME_TO_POLL))
+                .invokeWithConversation(
+                        argThat(tab -> tab != null && tab.getId() == taskTabId),
+                        eq(GLIC_CONVERSATION_ID),
+                        anyInt());
+        verify(mGlicKeyedService).invokeWithConversation(any(), any(), anyInt());
     }
 }

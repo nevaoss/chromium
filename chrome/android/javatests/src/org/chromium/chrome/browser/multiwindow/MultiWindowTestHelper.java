@@ -28,7 +28,6 @@ import org.chromium.chrome.browser.ChromeTabbedActivity2;
 import org.chromium.chrome.browser.multiwindow.MultiInstanceManager.NewWindowAppSource;
 import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.chrome.test.transit.page.CtaPageStation;
-import org.chromium.chrome.test.transit.tabmodel.TabStateInitializedCondition;
 import org.chromium.content_public.browser.LoadUrlParams;
 
 /** Utilities helper class for multi-window tests. */
@@ -182,9 +181,23 @@ public class MultiWindowTestHelper {
      * @param context The context used to build the intent to start the new activity.
      * @return The newly created ChromeTabbedActivity after it is resumed and its tab state is
      *     initialized.
-     * @see #waitForNewChromeTabbedActivity(Runnable)
+     * @see #createNewChromeTabbedActivityWindow(Context)
      */
     public static ChromeTabbedActivity createNewChromeTabbedActivity(Context context) {
+        return createNewChromeTabbedActivityWindow(context).getActivity();
+    }
+
+    /**
+     * Creates a new ChromeTabbedActivity (API 31 only) and enters a {@link CtaPageStation} there.
+     *
+     * <p>From a page Station on tablet or desktop, prefer {@code
+     * PageAppMenuFacility#openNewWindow()} or {@code CtaPageStation#openNewWindowFast()}.
+     *
+     * @param context The context used to build the intent to start the new activity.
+     * @return The ACTIVE {@link CtaPageStation} in the new window, after it is resumed and its tab
+     *     state is initialized.
+     */
+    public static CtaPageStation createNewChromeTabbedActivityWindow(Context context) {
         Intent intent =
                 MultiWindowUtils.createNewWindowIntent(
                         context,
@@ -192,8 +205,11 @@ public class MultiWindowTestHelper {
                         /* preferNew= */ true,
                         /* openAdjacently= */ false,
                         NewWindowAppSource.MENU);
-        return waitForNewChromeTabbedActivity(
-                () -> ContextUtils.getApplicationContext().startActivity(intent));
+        return arriveInNewWindow(
+                Triggers.runOnUiThreadTo(
+                        () -> ContextUtils.getApplicationContext().startActivity(intent)),
+                /* isIncognito= */ false,
+                /* allowSubclasses= */ false);
     }
 
     /**
@@ -218,10 +234,7 @@ public class MultiWindowTestHelper {
                 .getActivity();
     }
 
-    /**
-     * Enters a {@link CtaPageStation} in the window that {@code trip} opens, in a new task, and
-     * waits for its tab state to be initialized.
-     */
+    /** Enters a {@link CtaPageStation} in the window that {@code trip} opens, in a new task. */
     private static CtaPageStation arriveInNewWindow(
             TripBuilder trip, boolean isIncognito, boolean allowSubclasses) {
         CtaPageStation station =
@@ -232,8 +245,6 @@ public class MultiWindowTestHelper {
         if (allowSubclasses) {
             station.getActivityElement().allowSubclasses();
         }
-        return trip.inNewTask()
-                .waitForAnd(new TabStateInitializedCondition(station.tabModelSelectorElement))
-                .arriveAt(station);
+        return trip.inNewTask().arriveAt(station);
     }
 }

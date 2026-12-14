@@ -21,6 +21,7 @@
 #include "base/strings/string_util.h"
 #include "base/strings/string_view_util.h"
 #include "components/autofill/core/browser/geo/country_data.h"
+#include "components/autofill/core/common/autofill_constants.h"
 #include "components/autofill/core/common/autofill_l10n_util.h"
 #include "third_party/icu/source/common/unicode/locid.h"
 #include "third_party/icu/source/common/unicode/utypes.h"
@@ -72,7 +73,7 @@ std::unique_ptr<icu::Collator> CreateCollator(const icu::Locale& locale) {
 // empty map, to account for the very rare cases when the collator fails to
 // initialize.
 std::map<std::string, std::string> GetLocalizedNames(
-    std::string_view locale,
+    const base::i18n::LanguageTag& locale,
     const icu::Collator* collator) {
   if (!collator)
     return std::map<std::string, std::string>();
@@ -105,8 +106,7 @@ CountryNamesForLocale::CountryNamesForLocale(
     const base::i18n::LanguageTag& locale)
     : locale_(locale),
       collator_(CreateCollator(GetLocaleString(locale_).c_str())),
-      localized_names_(
-          GetLocalizedNames(GetLocaleString(locale_), collator_.get())) {}
+      localized_names_(GetLocalizedNames(locale_, collator_.get())) {}
 
 CountryNamesForLocale::CountryNamesForLocale(CountryNamesForLocale&&) = default;
 
@@ -114,13 +114,15 @@ CountryNamesForLocale::~CountryNamesForLocale() = default;
 
 const std::string& CountryNamesForLocale::GetCountryCode(
     std::u16string_view country_name) const {
-  // As recommended[1] by ICU, initialize the buffer size to four times the
-  // source string length.
-  // [1] http://userguide.icu-project.org/collation/api#TOC-Examples
-  if (!collator_) {
+  // Reject oversized inputs before allocating or calling ICU `getSortKey()`,
+  // which can overflow its internal 32-bit byte counter on huge strings.
+  if (!collator_ || country_name.size() > kMaxStringLength) {
     return base::EmptyString();
   }
 
+  // As recommended[1] by ICU, initialize the buffer size to four times the
+  // source string length.
+  // [1] http://userguide.icu-project.org/collation/api#TOC-Examples
   auto buffer = base::HeapArray<uint8_t>::WithSize(country_name.size() * 4);
   const std::string sort_key = GetSortKey(*collator_, country_name, buffer);
   if (auto it = localized_names_.find(sort_key); it != localized_names_.end()) {

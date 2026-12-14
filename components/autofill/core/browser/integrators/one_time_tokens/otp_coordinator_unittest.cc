@@ -20,6 +20,7 @@
 #include "base/test/task_environment.h"
 #include "base/test/test_future.h"
 #include "base/time/time.h"
+#include "build/build_config.h"
 #include "components/autofill/core/browser/autofill_field.h"
 #include "components/autofill/core/browser/form_structure_test_api.h"
 #include "components/autofill/core/browser/foundations/autofill_manager_test_api.h"
@@ -57,6 +58,10 @@ class OtpCoordinatorTestApi {
   const base::flat_map<FieldGlobalId, OtpDelivery>& deliveries() const {
     return coordinator_->deliveries_;
   }
+  const base::flat_map<FieldGlobalId, std::vector<OtpTokenIdentity>>&
+  logged_proactive_outcomes_by_field() const {
+    return coordinator_->logged_proactive_outcomes_by_field_;
+  }
 
  private:
   const raw_ref<OtpCoordinator> coordinator_;
@@ -71,10 +76,16 @@ using ::one_time_tokens::OneTimeTokenRetrievalError;
 using ::one_time_tokens::OneTimeTokenType;
 using ::testing::ElementsAre;
 using ::testing::IsEmpty;
+using ::testing::NiceMock;
 using ::testing::Property;
+using ::testing::Return;
 using ::testing::Test;
 
 constexpr char kTestUrl[] = "https://example.test";
+constexpr char kProactiveTriggerOutcomeHistogram[] =
+    "OneTimeTokens.ProactiveTrigger.Outcome";
+constexpr char kProactiveTriggerSuppressionReasonHistogram[] =
+    "OneTimeTokens.ProactiveTrigger.SuppressionReason";
 
 auto HasValue(std::string_view code) {
   return ElementsAre(Property(&OneTimeToken::value, code));
@@ -181,16 +192,25 @@ class TestFrameObserver : public OtpCoordinator::Observer {
   base::OnceClosure on_otp_available_;
 };
 
+class MockAutofillDriver : public TestAutofillDriver {
+ public:
+  using TestAutofillDriver::TestAutofillDriver;
+  MOCK_METHOD(bool, DocumentUsedWebOtp, (), (const, override));
+};
+
+class CoordinatorTestAutofillClient : public TestAutofillClient {
+ public:
+  AutofillManager* GetAutofillManagerForPrimaryMainFrame() override {
+    TestAutofillDriver* driver = GetAutofillDriverFactory().driver();
+    return driver ? &driver->GetAutofillManager() : nullptr;
+  }
+};
+
 class OtpCoordinatorTest
     : public Test,
-      public WithTestAutofillClientDriverManager<TestAutofillClient,
-                                                 TestAutofillDriver> {
+      public WithTestAutofillClientDriverManager<CoordinatorTestAutofillClient,
+                                                 NiceMock<MockAutofillDriver>> {
  protected:
-  OtpCoordinatorTest() {
-    feature_list_.InitAndEnableFeature(
-        features::kAutofillShowGmailOtpSuggestions);
-  }
-
   void SetUp() override {
     InitAutofillClient();
     prefs::SetAutofillGmailOtpFillingEnabled(autofill_client().GetPrefs(),
@@ -296,15 +316,17 @@ class OtpCoordinatorTest
         OneTimeTokenType::kGmail, code, *arrival, sender, email_time));
   }
 
+  base::test::ScopedFeatureList feature_list_{
+      features::kAutofillShowGmailOtpSuggestions};
   base::test::TaskEnvironment task_environment_{
       base::test::TaskEnvironment::TimeSource::MOCK_TIME};
-  base::test::ScopedFeatureList feature_list_;
   test::AutofillUnitTestEnvironment autofill_test_environment_;
   raw_ptr<one_time_tokens::FakeSmsOtpService> sms_otp_service_ = nullptr;
   raw_ptr<FakeOtpPhishGuardDelegate> phish_guard_delegate_ = nullptr;
   raw_ptr<one_time_tokens::FakeGmailOtpService> gmail_service_ = nullptr;
   std::unique_ptr<OtpCoordinator> coordinator_;
   std::unique_ptr<TestFrameObserver> frame_observer_;
+  base::HistogramTester histogram_tester_;
 };
 
 TEST_F(OtpCoordinatorTest, IgnoresIneligibleTargets) {
@@ -312,7 +334,9 @@ TEST_F(OtpCoordinatorTest, IgnoresIneligibleTargets) {
       url::Origin::Create(GURL(kTestUrl)), autofill_driver().GetFrameToken(),
       FormGlobalId(), FieldGlobalId(), autofill_driver().GetFrameToken());
   coordinator_->StartListeningForOtp(ineligible_target);
-  EXPECT_THAT(coordinator_->GetAvailableTokens(ineligible_target), IsEmpty());
+  EXPECT_THAT(coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(
+                  ineligible_target),
+              IsEmpty());
   EXPECT_EQ(sms_otp_service_->num_subscribers(), 0u);
 }
 
@@ -343,24 +367,30 @@ TEST_F(OtpCoordinatorTest, RenewsSmsSubscriptionAfterError) {
 TEST_F(OtpCoordinatorTest,
        ReactiveDeliveryExpirationAndPrefGatingAcrossSmsAndGmailOrigins) {
   const OtpTarget target = AddOtpForm()[0];
-  EXPECT_THAT(coordinator_->GetAvailableTokens(target), IsEmpty());
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(target),
+      IsEmpty());
 
   sms_otp_service_->SimulateOtpArrived(OneTimeToken(
       OneTimeTokenType::kSmsOtp, "111111", base::TimeTicks::Now()));
   phish_guard_delegate_->WaitForChecks();
   EXPECT_EQ(frame_observer_->otp_available_notifications(), 1u);
-  EXPECT_THAT(coordinator_->GetAvailableTokens(target), HasValue("111111"));
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(target),
+      HasValue("111111"));
 
   const OtpTarget same_site_second_target = AddOtpForm()[0];
   EXPECT_EQ(frame_observer_->otp_available_notifications(), 2u);
-  EXPECT_THAT(coordinator_->GetAvailableTokens(same_site_second_target),
+  EXPECT_THAT(coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(
+                  same_site_second_target),
               HasValue("111111"));
 
   const OtpTarget other_origin_target =
       AddOtpForm(1, GURL("https://other.test"))[0];
   phish_guard_delegate_->WaitForChecks();
   EXPECT_EQ(frame_observer_->otp_available_notifications(), 3u);
-  EXPECT_THAT(coordinator_->GetAvailableTokens(other_origin_target),
+  EXPECT_THAT(coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(
+                  other_origin_target),
               HasValue("111111"));
 
   const base::Time t0 = base::Time::Now();
@@ -369,35 +399,52 @@ TEST_F(OtpCoordinatorTest,
   SendGmailOtp("222222", t0 + base::Seconds(20));
   phish_guard_delegate_->WaitForChecks();
   EXPECT_EQ(frame_observer_->otp_available_notifications(), 4u);
-  EXPECT_THAT(coordinator_->GetAvailableTokens(target), HasValue("222222"));
-  EXPECT_THAT(coordinator_->GetAvailableTokens(other_origin_target),
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(target),
+      HasValue("222222"));
+  EXPECT_THAT(coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(
+                  other_origin_target),
               HasValue("111111"));
 
   prefs::SetAutofillGmailOtpFillingEnabled(autofill_client().GetPrefs(), false);
-  EXPECT_THAT(coordinator_->GetAvailableTokens(target), IsEmpty());
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(target),
+      IsEmpty());
   prefs::SetAutofillGmailOtpFillingEnabled(autofill_client().GetPrefs(), true);
-  EXPECT_THAT(coordinator_->GetAvailableTokens(target), HasValue("222222"));
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(target),
+      HasValue("222222"));
 
   SendGmailOtp("000000", t0 + base::Seconds(5));
   SendGmailOtp("333333", t0 + base::Seconds(25), std::nullopt,
                "noreply@other.test");
   phish_guard_delegate_->WaitForChecks();
   EXPECT_EQ(frame_observer_->otp_available_notifications(), 5u);
-  EXPECT_THAT(coordinator_->GetAvailableTokens(target), HasValue("222222"));
-  EXPECT_THAT(coordinator_->GetAvailableTokens(other_origin_target),
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(target),
+      HasValue("222222"));
+  EXPECT_THAT(coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(
+                  other_origin_target),
               HasValue("333333"));
 
   // Gmail tokens remain valid at 2 minutes and expire after the 3-minute TTL
   // (and a newly added field on `other.test` does not inherit the expired
   // candidate "333333").
   task_environment_.AdvanceClock(base::Minutes(2));
-  EXPECT_THAT(coordinator_->GetAvailableTokens(target), HasValue("222222"));
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(target),
+      HasValue("222222"));
   task_environment_.AdvanceClock(base::Seconds(61));
-  EXPECT_THAT(coordinator_->GetAvailableTokens(target), IsEmpty());
-  EXPECT_THAT(coordinator_->GetAvailableTokens(other_origin_target), IsEmpty());
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(target),
+      IsEmpty());
+  EXPECT_THAT(coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(
+                  other_origin_target),
+              IsEmpty());
   const OtpTarget late_other_origin_target =
       AddOtpForm(1, GURL("https://other.test"))[0];
-  EXPECT_THAT(coordinator_->GetAvailableTokens(late_other_origin_target),
+  EXPECT_THAT(coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(
+                  late_other_origin_target),
               IsEmpty());
 }
 
@@ -428,11 +475,17 @@ TEST_F(OtpCoordinatorTest,
   std::move(phish_guard_delegate_->held_callbacks()[1])
       .Run(/*is_phishing=*/false);
   EXPECT_EQ(frame_observer_->otp_available_notifications(), 2u);
-  EXPECT_THAT(coordinator_->GetAvailableTokens(targets[0]), HasValue("222222"));
-  EXPECT_THAT(coordinator_->GetAvailableTokens(targets[1]), HasValue("222222"));
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(targets[0]),
+      HasValue("222222"));
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(targets[1]),
+      HasValue("222222"));
 
   frame_observer_.reset();
-  EXPECT_THAT(coordinator_->GetAvailableTokens(targets[0]), IsEmpty());
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(targets[0]),
+      IsEmpty());
 }
 
 TEST_F(OtpCoordinatorTest, PhishingVerdictBlocksSiteFrameAndClearsOriginCache) {
@@ -445,8 +498,12 @@ TEST_F(OtpCoordinatorTest, PhishingVerdictBlocksSiteFrameAndClearsOriginCache) {
   phish_guard_delegate_->WaitForHeldCallbacks(1u);
   std::move(phish_guard_delegate_->held_callbacks()[0])
       .Run(/*is_phishing=*/true);
-  EXPECT_THAT(coordinator_->GetAvailableTokens(targets[0]), IsEmpty());
-  EXPECT_THAT(coordinator_->GetAvailableTokens(targets[1]), IsEmpty());
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(targets[0]),
+      IsEmpty());
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(targets[1]),
+      IsEmpty());
 
   // After a phishing verdict, subsequent candidates and newly added fields on
   // the same `(origin, frame)` remain blocked and the origin cache is cleared,
@@ -457,12 +514,16 @@ TEST_F(OtpCoordinatorTest, PhishingVerdictBlocksSiteFrameAndClearsOriginCache) {
   const OtpTarget other_site_target =
       AddOtpForm(1, GURL("https://sub.example.test"))[0];
   phish_guard_delegate_->WaitForHeldCallbacks(2u);
-  EXPECT_THAT(coordinator_->GetAvailableTokens(targets[0]), IsEmpty());
-  EXPECT_THAT(coordinator_->GetAvailableTokens(post_phishing_target),
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(targets[0]),
+      IsEmpty());
+  EXPECT_THAT(coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(
+                  post_phishing_target),
               IsEmpty());
   std::move(phish_guard_delegate_->held_callbacks()[1])
       .Run(/*is_phishing=*/false);
-  EXPECT_THAT(coordinator_->GetAvailableTokens(other_site_target),
+  EXPECT_THAT(coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(
+                  other_site_target),
               HasValue("444444"));
 }
 
@@ -479,14 +540,18 @@ TEST_F(OtpCoordinatorTest,
 
   task_environment_.FastForwardBy(base::Seconds(10));
   EXPECT_THAT(frame_observer_->triggered_fields(), IsEmpty());
-  EXPECT_THAT(coordinator_->GetAvailableTokens(target), IsEmpty());
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(target),
+      IsEmpty());
 
   SendGmailOtp("222222", base::Time::Now());
   phish_guard_delegate_->WaitForHeldCallbacks(2u);
   std::move(phish_guard_delegate_->held_callbacks()[1])
       .Run(/*is_phishing=*/false);
   EXPECT_THAT(frame_observer_->triggered_fields(), ElementsAre(target.field));
-  EXPECT_THAT(coordinator_->GetAvailableTokens(target), HasValue("222222"));
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(target),
+      HasValue("222222"));
 }
 
 TEST_F(OtpCoordinatorTest, ServesCommandLineMockOtpWithoutStartingSources) {
@@ -496,13 +561,17 @@ TEST_F(OtpCoordinatorTest, ServesCommandLineMockOtpWithoutStartingSources) {
   base::test::ScopedCommandLine scoped_command_line;
   scoped_command_line.GetProcessCommandLine()->AppendSwitchASCII(
       one_time_tokens::switches::kMockOtpValue, "999999");
-  EXPECT_THAT(coordinator_->GetAvailableTokens(target), HasValue("999999"));
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(target),
+      HasValue("999999"));
 
   OtpCoordinator mock_coordinator(&autofill_client());
   TestFrameObserver mock_observer(&autofill_manager(), &mock_coordinator);
   mock_coordinator.StartListeningForOtp(target);
   EXPECT_EQ(sms_otp_service_->num_subscribers(), 0u);
-  EXPECT_THAT(mock_coordinator.GetAvailableTokens(target), HasValue("999999"));
+  EXPECT_THAT(
+      mock_coordinator.RenewSubscriptionsAndRetrieveAvailableTokens(target),
+      HasValue("999999"));
 }
 
 TEST_F(OtpCoordinatorTest,
@@ -520,22 +589,29 @@ TEST_F(OtpCoordinatorTest,
       base::TimeTicks::Now() - (base::Minutes(2) + base::Seconds(50));
   coordinator_->OnOtpFilled(site1_target, "000999");
   SendGmailOtp("000999", t0, t_sms - base::Seconds(3));
-  EXPECT_THAT(coordinator_->GetAvailableTokens(site1_target), IsEmpty());
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(site1_target),
+      IsEmpty());
 
   sms_otp_service_->SimulateOtpArrived(
       OneTimeToken(OneTimeTokenType::kSmsOtp, "111111", t_sms));
   phish_guard_delegate_->WaitForChecks(2u);
-  EXPECT_THAT(coordinator_->GetAvailableTokens(site1_target),
-              HasValue("111111"));
-  EXPECT_THAT(coordinator_->GetAvailableTokens(site2_targets[0]),
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(site1_target),
+      HasValue("111111"));
+  EXPECT_THAT(coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(
+                  site2_targets[0]),
               HasValue("111111"));
 
   // Filling on `site1_target` consumes `site1_target`'s delivery and suppresses
   // older/matching codes on `site1_target.origin`, without consuming
   // `site2_targets`'s already-validated delivery on another origin.
   coordinator_->OnOtpFilled(site1_target, "111111");
-  EXPECT_THAT(coordinator_->GetAvailableTokens(site1_target), IsEmpty());
-  EXPECT_THAT(coordinator_->GetAvailableTokens(site2_targets[0]),
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(site1_target),
+      IsEmpty());
+  EXPECT_THAT(coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(
+                  site2_targets[0]),
               HasValue("111111"));
 
   // Advance 20s: `Now() - t_sms` is now 3m10s (> 3m), while `Now() -
@@ -543,40 +619,45 @@ TEST_F(OtpCoordinatorTest,
   task_environment_.AdvanceClock(base::Seconds(20));
   SendGmailOtp("000000", t0 + base::Seconds(5), t_sms - base::Seconds(5));
   SendGmailOtp("111111", t0, base::TimeTicks::Now());
-  EXPECT_THAT(coordinator_->GetAvailableTokens(site1_target), IsEmpty());
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(site1_target),
+      IsEmpty());
 
   SendGmailOtp("222222", t0 + base::Seconds(30), base::TimeTicks::Now());
   phish_guard_delegate_->WaitForChecks();
-  EXPECT_THAT(coordinator_->GetAvailableTokens(site1_target),
-              HasValue("222222"));
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(site1_target),
+      HasValue("222222"));
 
-  // Submitting with a different typed value (e.g. a typo) drops the form's
-  // delivery and records the typed value, without consuming the offered code
-  // "222222". Re-listening on `site1_target` re-delivers "222222".
+  // Submitting with a different typed value (e.g. a typo) records the typed
+  // value without consuming the offered code "222222". The submitted form stays
+  // in the DOM, so its delivery is kept and "222222" remains available.
   coordinator_->OnOtpFormSubmitted(
       BuildFormWithFieldValue(site1_target, "999888"));
-  EXPECT_THAT(coordinator_->GetAvailableTokens(site1_target), IsEmpty());
-  EXPECT_EQ(gmail_service_->num_callbacks(), 1u);
-
-  coordinator_->StartListeningForOtp(site1_target);
-  phish_guard_delegate_->WaitForChecks();
-  EXPECT_THAT(coordinator_->GetAvailableTokens(site1_target),
-              HasValue("222222"));
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(site1_target),
+      HasValue("222222"));
+  EXPECT_EQ(gmail_service_->num_callbacks(), 2u);
 
   // Submitting with the offered value "222222" consumes "222222", so
   // re-listening on `site1_target` keeps "222222" suppressed until its
   // 3-minute used-code TTL expires.
   coordinator_->OnOtpFormSubmitted(
       BuildFormWithFieldValue(site1_target, "222222"));
-  EXPECT_THAT(coordinator_->GetAvailableTokens(site1_target), IsEmpty());
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(site1_target),
+      IsEmpty());
   coordinator_->StartListeningForOtp(site1_target);
-  EXPECT_THAT(coordinator_->GetAvailableTokens(site1_target), IsEmpty());
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(site1_target),
+      IsEmpty());
 
   task_environment_.AdvanceClock(base::Minutes(4));
   SendGmailOtp("222222", base::Time::Now());
   phish_guard_delegate_->WaitForChecks();
-  EXPECT_THAT(coordinator_->GetAvailableTokens(site1_target),
-              HasValue("222222"));
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(site1_target),
+      HasValue("222222"));
 
   // Submitting a split single-character multi-box form on `site2_targets`
   // concatenates its field values ("4" + "2" -> "42") and suppresses "42" on
@@ -588,9 +669,11 @@ TEST_F(OtpCoordinatorTest,
   test_api(split_form).field(1).set_value(u"2");
   coordinator_->OnOtpFormSubmitted(split_form);
   coordinator_->StartListeningForOtp(site2_targets[0]);
-  sms_otp_service_->SimulateOtpArrived(OneTimeToken(
-      OneTimeTokenType::kSmsOtp, "42", base::TimeTicks::Now()));
-  EXPECT_THAT(coordinator_->GetAvailableTokens(site2_targets[0]), IsEmpty());
+  sms_otp_service_->SimulateOtpArrived(
+      OneTimeToken(OneTimeTokenType::kSmsOtp, "42", base::TimeTicks::Now()));
+  EXPECT_THAT(coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(
+                  site2_targets[0]),
+              IsEmpty());
 }
 
 TEST_F(OtpCoordinatorTest,
@@ -616,22 +699,54 @@ TEST_F(OtpCoordinatorTest,
   phish_guard_delegate_->WaitForHeldCallbacks(2u);
   std::move(phish_guard_delegate_->held_callbacks()[1])
       .Run(/*is_phishing=*/false);
-  EXPECT_THAT(coordinator_->GetAvailableTokens(site2_targets[0]), IsEmpty());
-  EXPECT_THAT(coordinator_->GetAvailableTokens(site2_targets[1]),
+  EXPECT_THAT(coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(
+                  site2_targets[0]),
+              IsEmpty());
+  EXPECT_THAT(coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(
+                  site2_targets[1]),
               HasValue("333333"));
 
+  // Submitting consumes "333333" but keeps the submitted form's delivery until
+  // the form is removed.
   coordinator_->OnOtpFormSubmitted(
       BuildFormWithFieldValue(site2_targets[1], "333333"));
-  EXPECT_THAT(coordinator_->GetAvailableTokens(site2_targets[1]), IsEmpty());
+  EXPECT_THAT(coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(
+                  site2_targets[1]),
+              IsEmpty());
+  EXPECT_EQ(test_api_coordinator().deliveries().size(), 2u);
 
   const OtpTarget site2_after_submit_target =
       AddOtpForm(/*fields=*/1, GURL("https://sub.example.test"))[0];
   coordinator_->StopListeningForForm(site1_target.form);
   EXPECT_EQ(gmail_service_->num_callbacks(), 1u);
+  coordinator_->StopListeningForForm(site2_targets[1].form);
+  EXPECT_EQ(gmail_service_->num_callbacks(), 1u);
   coordinator_->StopListeningForForm(site2_after_submit_target.form);
   EXPECT_EQ(gmail_service_->num_callbacks(), 0u);
   coordinator_->StartListeningForOtp(site2_after_submit_target);
   EXPECT_EQ(gmail_service_->num_callbacks(), 1u);
+}
+
+// Tests that submitting an OTP form that stays in the DOM unchanged (e.g. a
+// single-page app rejecting an incorrect code via XHR) keeps the form's
+// delivery and the Gmail subscription for its origin, so that a resent OTP is
+// delivered without the form being re-classified.
+TEST_F(OtpCoordinatorTest, KeepsListeningForSubmittedFormThatRemainsInTheDom) {
+  const OtpTarget target = AddOtpForm()[0];
+  EXPECT_EQ(gmail_service_->num_callbacks(), 1u);
+
+  coordinator_->OnOtpFormSubmitted(BuildFormWithFieldValue(target, "000000"));
+  ASSERT_EQ(test_api_coordinator().deliveries().size(), 1u);
+  ASSERT_EQ(gmail_service_->num_callbacks(), 1u);
+
+  coordinator_->OnFocusChanged(autofill_driver().GetFrameToken(), target.form,
+                               target.field);
+  SendGmailOtp("123456", base::Time::Now());
+  phish_guard_delegate_->WaitForChecks();
+  EXPECT_THAT(frame_observer_->triggered_fields(), ElementsAre(target.field));
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(target),
+      HasValue("123456"));
 }
 
 TEST_F(OtpCoordinatorTest,
@@ -646,8 +761,12 @@ TEST_F(OtpCoordinatorTest,
       OneTimeTokenType::kSmsOtp, "654321", base::TimeTicks::Now()));
   phish_guard_delegate_->WaitForChecks();
 
-  EXPECT_THAT(coordinator_->GetAvailableTokens(field0), HasValue("654321"));
-  EXPECT_THAT(coordinator_->GetAvailableTokens(field1), HasValue("654321"));
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(field0),
+      HasValue("654321"));
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(field1),
+      HasValue("654321"));
   EXPECT_THAT(frame_observer_->triggered_fields(), ElementsAre(field1.field));
 
   // Registering a second 2-field form on the same site when "654321" is already
@@ -679,13 +798,16 @@ TEST_F(OtpCoordinatorTest, OnOtpSuggestionsShownDeduplicatesByTimestamp) {
                                field0.field);
   SendGmailOtp("654321", t0);
   phish_guard_delegate_->WaitForChecks();
-  EXPECT_THAT(coordinator_->GetAvailableTokens(field0), HasValue("654321"));
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(field0),
+      HasValue("654321"));
   EXPECT_THAT(frame_observer_->triggered_fields(), IsEmpty());
+  histogram_tester_.ExpectTotalCount(kProactiveTriggerOutcomeHistogram, 0);
 
   // Mark `field0` as shown (`OnOtpSuggestionsShown` records across all fields
   // of `field0.form`), focus `targets[1]`, and unhide: the deferred trigger for
   // `t0` is suppressed on `targets[1]`, while a strictly newer resend (`t0 +
-  // 10s`) triggers proactively.
+  // 10s`) triggers proactively and is recorded once its popup is shown.
   coordinator_->OnOtpSuggestionsShown(field0.field, "000000");
   coordinator_->OnOtpSuggestionsShown(field0.field, "654321");
   coordinator_->OnFocusChanged(autofill_driver().GetFrameToken(),
@@ -697,6 +819,10 @@ TEST_F(OtpCoordinatorTest, OnOtpSuggestionsShownDeduplicatesByTimestamp) {
   phish_guard_delegate_->WaitForChecks();
   EXPECT_THAT(frame_observer_->triggered_fields(),
               ElementsAre(targets[1].field));
+  coordinator_->OnOtpSuggestionsShown(targets[1].field, "654321");
+  histogram_tester_.ExpectUniqueSample(
+      kProactiveTriggerOutcomeHistogram,
+      OtpProactiveTriggerOutcome::kTriggeredAndSuggestionsShown, 1);
 }
 
 TEST_F(OtpCoordinatorTest, SuppressesProactiveTriggerOnNonOtpFocus) {
@@ -709,19 +835,95 @@ TEST_F(OtpCoordinatorTest, SuppressesProactiveTriggerOnNonOtpFocus) {
                                non_otp_field);
   SendGmailOtp("888999", t0 + base::Seconds(10));
   phish_guard_delegate_->WaitForChecks();
-  EXPECT_THAT(coordinator_->GetAvailableTokens(target), HasValue("888999"));
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(target),
+      HasValue("888999"));
   EXPECT_THAT(frame_observer_->triggered_fields(), IsEmpty());
+  histogram_tester_.ExpectUniqueSample(kProactiveTriggerOutcomeHistogram,
+                                       OtpProactiveTriggerOutcome::kSuppressed,
+                                       1);
+  histogram_tester_.ExpectUniqueSample(
+      kProactiveTriggerSuppressionReasonHistogram,
+      OtpProactiveTriggerSuppressionReason::kNonOtpFieldFocused, 1);
 
   const OtpTarget new_target =
       AddOtpForm(/*fields=*/1, GURL(kTestUrl), /*listen=*/false)[0];
   coordinator_->OnFocusChanged(autofill_driver().GetFrameToken(),
                                new_target.form, new_target.field);
   coordinator_->StartListeningForOtp(new_target);
-  EXPECT_THAT(coordinator_->GetAvailableTokens(new_target), HasValue("888999"));
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(new_target),
+      HasValue("888999"));
   EXPECT_THAT(frame_observer_->triggered_fields(),
               ElementsAre(new_target.field));
+  coordinator_->OnOtpSuggestionsShown(new_target.field, "888999");
+  histogram_tester_.ExpectBucketCount(
+      kProactiveTriggerOutcomeHistogram,
+      OtpProactiveTriggerOutcome::kTriggeredAndSuggestionsShown, 1);
 }
 
+// Tests that `kTriggeredAndSuggestionsShown` is recorded only once the popup of
+// a proactive trigger is shown, and only once if the popup is shown repeatedly
+// for the same OTP on the same field.
+TEST_F(OtpCoordinatorTest, RecordsProactiveTriggerShownOnlyOnceWhenPopupShown) {
+  const OtpTarget target = AddOtpForm()[0];
+  coordinator_->OnFocusChanged(autofill_driver().GetFrameToken(), target.form,
+                               target.field);
+  SendGmailOtp("888999", base::Time::Now());
+  phish_guard_delegate_->WaitForChecks();
+  ASSERT_THAT(frame_observer_->triggered_fields(), ElementsAre(target.field));
+  histogram_tester_.ExpectTotalCount(kProactiveTriggerOutcomeHistogram, 0);
+
+  coordinator_->OnOtpSuggestionsShown(target.field, "888999");
+  coordinator_->OnOtpSuggestionsShown(target.field, "888999");
+  histogram_tester_.ExpectUniqueSample(
+      kProactiveTriggerOutcomeHistogram,
+      OtpProactiveTriggerOutcome::kTriggeredAndSuggestionsShown, 1);
+}
+
+// Verifies that user-typed input in a non-OTP field on the same form does not
+// suppress proactive triggers when the user focuses the empty OTP field.
+TEST_F(OtpCoordinatorTest,
+       AllowsProactiveTriggerOnFocusedEmptyOtpFieldAfterTypingInNonOtpField) {
+  FormDescription form_description = {
+      .fields = {{.server_type = USERNAME,
+                  .host_frame = autofill_driver().GetFrameToken(),
+                  .value = u"user@example.test",
+                  .origin = url::Origin::Create(GURL(kTestUrl))},
+                 {.server_type = ONE_TIME_CODE,
+                  .host_frame = autofill_driver().GetFrameToken(),
+                  .value = u"",
+                  .origin = url::Origin::Create(GURL(kTestUrl))}},
+      .host_frame = autofill_driver().GetFrameToken(),
+      .main_frame_origin = url::Origin::Create(GURL(kTestUrl)),
+  };
+  FormData form = test::GetFormData(form_description);
+  FormGlobalId form_id = form.global_id();
+  auto form_structure = std::make_unique<FormStructure>(form);
+  test_api(*form_structure).SetFieldTypes(GetServerTypes(form_description));
+  test_api(*form_structure).AssignSections();
+  form_structure->field(0)->AddFieldModifier(FieldModifier::kUser);
+  test_api(autofill_manager()).AddSeenFormStructure(std::move(form_structure));
+
+  const FormStructure* cached_form =
+      autofill_manager().FindCachedFormById(form_id);
+  const OtpTarget otp_target =
+      BuildOtpTarget(autofill_manager(), *cached_form, *cached_form->field(1));
+  coordinator_->StartListeningForOtp(otp_target);
+  coordinator_->OnFocusChanged(autofill_driver().GetFrameToken(),
+                               otp_target.form, otp_target.field);
+
+  SendGmailOtp("901234", base::Time::Now());
+  phish_guard_delegate_->WaitForChecks();
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(otp_target),
+      HasValue("901234"));
+  EXPECT_THAT(frame_observer_->triggered_fields(),
+              ElementsAre(otp_target.field));
+}
+
+// Verifies that proactive triggers are suppressed when the focused OTP field
+// itself contains non-empty user-typed input, and allowed once cleared.
 TEST_F(OtpCoordinatorTest,
        SuppressesProactiveTriggerWhenOtpFieldContainsUserTypedInput) {
   const OtpTarget typed_target =
@@ -732,9 +934,16 @@ TEST_F(OtpCoordinatorTest,
 
   SendGmailOtp("956789", base::Time::Now());
   phish_guard_delegate_->WaitForChecks();
-  EXPECT_THAT(coordinator_->GetAvailableTokens(typed_target),
-              HasValue("956789"));
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(typed_target),
+      HasValue("956789"));
   EXPECT_THAT(frame_observer_->triggered_fields(), IsEmpty());
+  histogram_tester_.ExpectUniqueSample(kProactiveTriggerOutcomeHistogram,
+                                       OtpProactiveTriggerOutcome::kSuppressed,
+                                       1);
+  histogram_tester_.ExpectUniqueSample(
+      kProactiveTriggerSuppressionReasonHistogram,
+      OtpProactiveTriggerSuppressionReason::kTypedInputPresent, 1);
 
   // If the user clears the OTP field, a newly arriving OTP triggers
   // proactively even though `FieldModifier::kUser` remains on the field.
@@ -744,8 +953,9 @@ TEST_F(OtpCoordinatorTest,
       ->set_value(u"");
   SendGmailOtp("956790", base::Time::Now() + base::Seconds(10));
   phish_guard_delegate_->WaitForChecks();
-  EXPECT_THAT(coordinator_->GetAvailableTokens(typed_target),
-              HasValue("956790"));
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(typed_target),
+      HasValue("956790"));
   EXPECT_THAT(frame_observer_->triggered_fields(),
               ElementsAre(typed_target.field));
 }
@@ -757,7 +967,7 @@ TEST_F(OtpCoordinatorTest,
 
   // While hidden and unfocused (even if a non-OTP field had focus while
   // backgrounded), arriving OTPs are deferred without evaluating live focus
-  // policy prematurely.
+  // policy prematurely or logging a proactive outcome.
   FieldGlobalId non_otp_field(autofill_driver().GetFrameToken(),
                               FieldRendererId(999));
   coordinator_->OnFocusChanged(autofill_driver().GetFrameToken(),
@@ -767,8 +977,11 @@ TEST_F(OtpCoordinatorTest,
 
   SendGmailOtp("314159", t0 + base::Seconds(10));
   phish_guard_delegate_->WaitForChecks();
-  EXPECT_THAT(coordinator_->GetAvailableTokens(targets[0]), HasValue("314159"));
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(targets[0]),
+      HasValue("314159"));
   EXPECT_THAT(frame_observer_->triggered_fields(), IsEmpty());
+  histogram_tester_.ExpectTotalCount(kProactiveTriggerOutcomeHistogram, 0);
 
   // Tab becomes visible while window is still unfocused and focus moves to the
   // second OTP field `targets[1]`: still deferred.
@@ -776,12 +989,384 @@ TEST_F(OtpCoordinatorTest,
                                targets[1].form, targets[1].field);
   coordinator_->OnTabVisibilityChanged(true);
   EXPECT_THAT(frame_observer_->triggered_fields(), IsEmpty());
+  histogram_tester_.ExpectTotalCount(kProactiveTriggerOutcomeHistogram, 0);
 
   // Window regains focus: deferred trigger now fires once on the newly focused
-  // field `targets[1]`.
+  // field `targets[1]`, and `kTriggeredAndSuggestionsShown` is logged when the
+  // popup is shown.
   coordinator_->OnWindowFocusChanged(true);
   EXPECT_THAT(frame_observer_->triggered_fields(),
               ElementsAre(targets[1].field));
+  histogram_tester_.ExpectTotalCount(kProactiveTriggerOutcomeHistogram, 0);
+  coordinator_->OnOtpSuggestionsShown(targets[1].field, "314159");
+  histogram_tester_.ExpectUniqueSample(
+      kProactiveTriggerOutcomeHistogram,
+      OtpProactiveTriggerOutcome::kTriggeredAndSuggestionsShown, 1);
+}
+
+// Tests that when an OTP arrives for `target_a` while an OTP field `target_b`
+// on another origin has focus, the proactive trigger for `target_a` is
+// suppressed with `kProactiveUnfocusedOnAndroid` on Android and
+// `kDifferentOtpFieldFocused` on other platforms.
+TEST_F(OtpCoordinatorTest,
+       SuppressesProactiveTriggerWhileOtpFieldOnOtherOriginIsFocused) {
+#if BUILDFLAG(IS_ANDROID)
+  constexpr OtpProactiveTriggerSuppressionReason kExpectedReason =
+      OtpProactiveTriggerSuppressionReason::kProactiveUnfocusedOnAndroid;
+#else
+  constexpr OtpProactiveTriggerSuppressionReason kExpectedReason =
+      OtpProactiveTriggerSuppressionReason::kDifferentOtpFieldFocused;
+#endif
+  const OtpTarget target_a = AddOtpForm(/*fields=*/1, GURL(kTestUrl))[0];
+  const OtpTarget target_b =
+      AddOtpForm(/*fields=*/1, GURL("https://other.test"))[0];
+
+  // Focus `target_b` on `https://other.test` while a Gmail OTP arrives for
+  // `target_a` on `https://example.test`.
+  coordinator_->OnFocusChanged(autofill_driver().GetFrameToken(), target_b.form,
+                               target_b.field);
+  SendGmailOtp("135790", base::Time::Now());
+  phish_guard_delegate_->WaitForChecks();
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(target_a),
+      HasValue("135790"));
+  EXPECT_THAT(frame_observer_->triggered_fields(), IsEmpty());
+  histogram_tester_.ExpectUniqueSample(kProactiveTriggerOutcomeHistogram,
+                                       OtpProactiveTriggerOutcome::kSuppressed,
+                                       1);
+  histogram_tester_.ExpectUniqueSample(
+      kProactiveTriggerSuppressionReasonHistogram, kExpectedReason, 1);
+}
+
+// Tests that if WebOTP becomes active while a proactive trigger is deferred
+// (because the tab was hidden when the OTP arrived), retrying the deferred
+// trigger when the tab becomes visible suppresses it with `kWebOtpBlocked`.
+TEST_F(OtpCoordinatorTest,
+       SuppressesDeferredProactiveTriggerWhenWebOtpBecomesActive) {
+  const OtpTarget target = AddOtpForm()[0];
+  coordinator_->OnFocusChanged(autofill_driver().GetFrameToken(), target.form,
+                               target.field);
+
+  // Receive SMS OTP while tab is hidden so validation succeeds and the
+  // proactive trigger is deferred.
+  coordinator_->OnTabVisibilityChanged(false);
+  sms_otp_service_->SimulateOtpArrived(OneTimeToken(
+      OneTimeTokenType::kSmsOtp, "246810", base::TimeTicks::Now()));
+  phish_guard_delegate_->WaitForChecks();
+  EXPECT_THAT(frame_observer_->triggered_fields(), IsEmpty());
+  histogram_tester_.ExpectTotalCount(kProactiveTriggerOutcomeHistogram, 0);
+
+  // WebOTP becomes active before the tab becomes visible again.
+  ON_CALL(autofill_driver(), DocumentUsedWebOtp).WillByDefault(Return(true));
+  coordinator_->OnTabVisibilityChanged(true);
+  EXPECT_THAT(frame_observer_->triggered_fields(), IsEmpty());
+  histogram_tester_.ExpectUniqueSample(kProactiveTriggerOutcomeHistogram,
+                                       OtpProactiveTriggerOutcome::kSuppressed,
+                                       1);
+  histogram_tester_.ExpectUniqueSample(
+      kProactiveTriggerSuppressionReasonHistogram,
+      OtpProactiveTriggerSuppressionReason::kWebOtpBlocked, 1);
+}
+
+// Tests that if Gmail OTP filling is turned off while a proactive trigger is
+// deferred, retrying the deferred trigger when the tab becomes visible
+// suppresses it with `kUserNotOptedIn`.
+TEST_F(OtpCoordinatorTest,
+       SuppressesDeferredProactiveTriggerWhenGmailConsentRevoked) {
+  const OtpTarget target = AddOtpForm()[0];
+  coordinator_->OnFocusChanged(autofill_driver().GetFrameToken(), target.form,
+                               target.field);
+  coordinator_->OnTabVisibilityChanged(false);
+  SendGmailOtp("975310", base::Time::Now());
+  phish_guard_delegate_->WaitForChecks();
+  histogram_tester_.ExpectTotalCount(kProactiveTriggerOutcomeHistogram, 0);
+
+  prefs::SetAutofillGmailOtpFillingEnabled(autofill_client().GetPrefs(), false);
+  coordinator_->OnTabVisibilityChanged(true);
+  EXPECT_THAT(frame_observer_->triggered_fields(), IsEmpty());
+  histogram_tester_.ExpectUniqueSample(kProactiveTriggerOutcomeHistogram,
+                                       OtpProactiveTriggerOutcome::kSuppressed,
+                                       1);
+  histogram_tester_.ExpectUniqueSample(
+      kProactiveTriggerSuppressionReasonHistogram,
+      OtpProactiveTriggerSuppressionReason::kUserNotOptedIn, 1);
+}
+
+// Tests that an OTP popup shown on a proactively triggered field at the end of
+// the attribution window is still recorded as proactively shown.
+TEST_F(OtpCoordinatorTest, AttributesOtpPopupShownWithinAttributionWindow) {
+  const OtpTarget target = AddOtpForm()[0];
+  coordinator_->OnFocusChanged(autofill_driver().GetFrameToken(), target.form,
+                               target.field);
+  sms_otp_service_->SimulateOtpArrived(OneTimeToken(
+      OneTimeTokenType::kSmsOtp, "424242", base::TimeTicks::Now()));
+  phish_guard_delegate_->WaitForChecks();
+  ASSERT_THAT(frame_observer_->triggered_fields(), ElementsAre(target.field));
+
+  task_environment_.AdvanceClock(
+      OtpCoordinator::kProactiveTriggerAttributionWindow);
+  coordinator_->OnOtpSuggestionsShown(target.field, "424242");
+  histogram_tester_.ExpectUniqueSample(
+      kProactiveTriggerOutcomeHistogram,
+      OtpProactiveTriggerOutcome::kTriggeredAndSuggestionsShown, 1);
+}
+
+// Tests that an OTP popup shown on a proactively triggered field after the
+// attribution window (e.g. a user-initiated popup after the renderer dropped
+// the proactive request) is not recorded as proactively shown.
+TEST_F(OtpCoordinatorTest, DoesNotAttributeLateOtpPopupToProactiveTrigger) {
+  const OtpTarget target = AddOtpForm()[0];
+  coordinator_->OnFocusChanged(autofill_driver().GetFrameToken(), target.form,
+                               target.field);
+  sms_otp_service_->SimulateOtpArrived(OneTimeToken(
+      OneTimeTokenType::kSmsOtp, "424242", base::TimeTicks::Now()));
+  phish_guard_delegate_->WaitForChecks();
+  ASSERT_THAT(frame_observer_->triggered_fields(), ElementsAre(target.field));
+
+  task_environment_.AdvanceClock(
+      OtpCoordinator::kProactiveTriggerAttributionWindow +
+      base::Milliseconds(1));
+  coordinator_->OnOtpSuggestionsShown(target.field, "424242");
+  histogram_tester_.ExpectTotalCount(kProactiveTriggerOutcomeHistogram, 0);
+}
+
+// Tests that the proactive trigger outcome is recorded once per OTP candidate
+// per field even if the field's delivery is dropped and re-created and the same
+// candidate is re-triggered and shown again, while a strictly newer candidate
+// on the same field is recorded anew.
+TEST_F(OtpCoordinatorTest,
+       ProactiveTriggerOutcomeLoggedOncePerCandidateAcrossReregistration) {
+  const OtpTarget target = AddOtpForm()[0];
+  // A second same-site form keeps "135790" available while `target` is
+  // re-registered.
+  AddOtpForm();
+  coordinator_->OnFocusChanged(autofill_driver().GetFrameToken(), target.form,
+                               target.field);
+  SendGmailOtp("135790", base::Time::Now());
+  phish_guard_delegate_->WaitForChecks();
+  ASSERT_THAT(frame_observer_->triggered_fields(), ElementsAre(target.field));
+  coordinator_->OnOtpSuggestionsShown(target.field, "135790");
+  histogram_tester_.ExpectUniqueSample(
+      kProactiveTriggerOutcomeHistogram,
+      OtpProactiveTriggerOutcome::kTriggeredAndSuggestionsShown, 1);
+
+  coordinator_->StopListeningForForm(target.form);
+  frame_observer_->clear_triggered_fields();
+  coordinator_->StartListeningForOtp(target);
+  EXPECT_THAT(frame_observer_->triggered_fields(), ElementsAre(target.field));
+  coordinator_->OnOtpSuggestionsShown(target.field, "135790");
+  histogram_tester_.ExpectUniqueSample(
+      kProactiveTriggerOutcomeHistogram,
+      OtpProactiveTriggerOutcome::kTriggeredAndSuggestionsShown, 1);
+
+  frame_observer_->clear_triggered_fields();
+  SendGmailOtp("246802", base::Time::Now());
+  phish_guard_delegate_->WaitForChecks();
+  EXPECT_THAT(frame_observer_->triggered_fields(), ElementsAre(target.field));
+  coordinator_->OnOtpSuggestionsShown(target.field, "246802");
+  histogram_tester_.ExpectUniqueSample(
+      kProactiveTriggerOutcomeHistogram,
+      OtpProactiveTriggerOutcome::kTriggeredAndSuggestionsShown, 2);
+}
+
+// Tests that a deferred trigger retargeted to a field whose proactive popup is
+// still awaiting display records no deduplication suppression, so the popup is
+// still recorded as shown.
+TEST_F(OtpCoordinatorTest,
+       DeferredRetryOnFieldAwaitingProactivePopupDoesNotLogDeduplication) {
+  const OtpTarget target = AddOtpForm()[0];
+  coordinator_->OnFocusChanged(autofill_driver().GetFrameToken(), target.form,
+                               target.field);
+  sms_otp_service_->SimulateOtpArrived(OneTimeToken(
+      OneTimeTokenType::kSmsOtp, "424242", base::TimeTicks::Now()));
+  phish_guard_delegate_->WaitForChecks();
+  ASSERT_THAT(frame_observer_->triggered_fields(), ElementsAre(target.field));
+
+  // A same-site form detected while the tab is hidden defers its peer-offered
+  // trigger, which is retargeted to the focused `target` on retry.
+  coordinator_->OnTabVisibilityChanged(false);
+  const OtpTarget late_target =
+      AddOtpForm(/*fields=*/1, GURL(kTestUrl), /*listen=*/false)[0];
+  coordinator_->StartListeningForOtp(late_target);
+  coordinator_->OnTabVisibilityChanged(true);
+  histogram_tester_.ExpectTotalCount(kProactiveTriggerOutcomeHistogram, 0);
+
+  coordinator_->OnOtpSuggestionsShown(target.field, "424242");
+  histogram_tester_.ExpectUniqueSample(
+      kProactiveTriggerOutcomeHistogram,
+      OtpProactiveTriggerOutcome::kTriggeredAndSuggestionsShown, 1);
+}
+
+// Tests that reactive popups on a field that was never proactively triggered,
+// or on a field whose delivery was dropped and re-created after the trigger,
+// record no proactive trigger outcome.
+TEST_F(OtpCoordinatorTest, ReactivePopupsAreNotLoggedAsProactivelyShown) {
+  const std::vector<OtpTarget> targets = AddOtpForm(2);
+  coordinator_->OnFocusChanged(autofill_driver().GetFrameToken(),
+                               targets[0].form, targets[0].field);
+  SendGmailOtp("246813", base::Time::Now());
+  phish_guard_delegate_->WaitForChecks();
+  ASSERT_THAT(frame_observer_->triggered_fields(),
+              ElementsAre(targets[0].field));
+
+  // Reactive popup on `targets[1]`, which was never proactively triggered.
+  coordinator_->OnFocusChanged(autofill_driver().GetFrameToken(),
+                               targets[1].form, targets[1].field);
+  coordinator_->OnOtpSuggestionsShown(targets[1].field, "246813");
+
+  // `targets[0]` is dropped before its popup is shown and re-created while
+  // `targets[1]` has focus, so no new proactive trigger is dispatched.
+  coordinator_->StopListeningForForm(targets[0].form,
+                                     /*except=*/{targets[1].field});
+  coordinator_->StartListeningForOtp(targets[0]);
+  EXPECT_THAT(frame_observer_->triggered_fields(),
+              ElementsAre(targets[0].field));
+  coordinator_->OnFocusChanged(autofill_driver().GetFrameToken(),
+                               targets[0].form, targets[0].field);
+  coordinator_->OnOtpSuggestionsShown(targets[0].field, "246813");
+
+  histogram_tester_.ExpectTotalCount(kProactiveTriggerOutcomeHistogram, 0);
+}
+
+// Tests that a deferred retry of a candidate onto a field whose own proactive
+// trigger for that candidate never showed a popup records nothing, even after
+// the attribution window, instead of a deduplication suppression.
+TEST_F(OtpCoordinatorTest,
+       DeferredRetryDoesNotLogDeduplicationAgainstUnshownProactiveTrigger) {
+  const OtpTarget target = AddOtpForm()[0];
+  coordinator_->OnFocusChanged(autofill_driver().GetFrameToken(), target.form,
+                               target.field);
+  sms_otp_service_->SimulateOtpArrived(OneTimeToken(
+      OneTimeTokenType::kSmsOtp, "424242", base::TimeTicks::Now()));
+  phish_guard_delegate_->WaitForChecks();
+  ASSERT_THAT(frame_observer_->triggered_fields(), ElementsAre(target.field));
+
+  // The popup is never shown. After the attribution window, a same-site form
+  // detected while the tab is hidden defers its peer-offered trigger, which is
+  // retargeted to the focused `target` on retry.
+  task_environment_.AdvanceClock(
+      OtpCoordinator::kProactiveTriggerAttributionWindow +
+      base::Milliseconds(1));
+  coordinator_->OnTabVisibilityChanged(false);
+  const OtpTarget late_target =
+      AddOtpForm(/*fields=*/1, GURL(kTestUrl), /*listen=*/false)[0];
+  coordinator_->StartListeningForOtp(late_target);
+  coordinator_->OnTabVisibilityChanged(true);
+  histogram_tester_.ExpectTotalCount(kProactiveTriggerOutcomeHistogram, 0);
+}
+
+// Tests that a candidate whose outcome is recorded after that of a newer
+// candidate on the same field (here, an SMS popup shown after the newer Gmail
+// copy of the code was suppressed) does not let either candidate be recorded
+// again on that field.
+TEST_F(OtpCoordinatorTest,
+       RecordsEachCandidateOncePerFieldWhenRecordedOutOfOrder) {
+  const OtpTarget target = AddOtpForm()[0];
+  // A second same-site form keeps the candidates available while `target` is
+  // re-registered.
+  const OtpTarget peer_target = AddOtpForm()[0];
+  coordinator_->OnFocusChanged(autofill_driver().GetFrameToken(), target.form,
+                               target.field);
+  sms_otp_service_->SimulateOtpArrived(OneTimeToken(
+      OneTimeTokenType::kSmsOtp, "424242", base::TimeTicks::Now()));
+  phish_guard_delegate_->WaitForChecks();
+  ASSERT_THAT(frame_observer_->triggered_fields(), ElementsAre(target.field));
+
+  // The user types into the OTP field before the SMS popup is shown, so the
+  // newer Gmail copy of the code is suppressed. Then the SMS popup is shown.
+  FormStructure* form =
+      test_api(autofill_manager()).FindCachedFormById(target.form);
+  form->field(0)->set_value(u"4");
+  form->field(0)->AddFieldModifier(FieldModifier::kUser);
+  SendGmailOtp("424242", base::Time::Now());
+  phish_guard_delegate_->WaitForChecks();
+  histogram_tester_.ExpectUniqueSample(
+      kProactiveTriggerSuppressionReasonHistogram,
+      OtpProactiveTriggerSuppressionReason::kTypedInputPresent, 1);
+  coordinator_->OnOtpSuggestionsShown(target.field, "424242");
+  histogram_tester_.ExpectBucketCount(
+      kProactiveTriggerOutcomeHistogram,
+      OtpProactiveTriggerOutcome::kTriggeredAndSuggestionsShown, 1);
+  histogram_tester_.ExpectTotalCount(kProactiveTriggerOutcomeHistogram, 2);
+
+  // Re-registering `target` re-evaluates the Gmail copy, which is suppressed
+  // again but not recorded again.
+  coordinator_->StopListeningForForm(target.form);
+  coordinator_->StartListeningForOtp(target);
+  histogram_tester_.ExpectTotalCount(kProactiveTriggerOutcomeHistogram, 2);
+
+  // Once the Gmail copy is gone and the OTP field is cleared, re-adding
+  // `target` after all OTP fields were removed proactively triggers the SMS
+  // copy again, and showing its popup is not recorded again either.
+  gmail_service_->ClearCache();
+  form->field(0)->set_value(u"");
+  coordinator_->StopListeningForForm(target.form);
+  coordinator_->StopListeningForForm(peer_target.form);
+  frame_observer_->clear_triggered_fields();
+  coordinator_->StartListeningForOtp(target);
+  phish_guard_delegate_->WaitForChecks();
+  EXPECT_THAT(frame_observer_->triggered_fields(), ElementsAre(target.field));
+  coordinator_->OnOtpSuggestionsShown(target.field, "424242");
+  histogram_tester_.ExpectTotalCount(kProactiveTriggerOutcomeHistogram, 2);
+}
+
+// Tests that a deferred trigger that is retargeted to a field on which the
+// candidate was already shown is recorded as suppressed with
+// `kAlreadyOfferedOrOlderToken`.
+TEST_F(OtpCoordinatorTest, RecordsDeduplicationOfAlreadyShownCandidate) {
+  const std::vector<OtpTarget> targets = AddOtpForm(2);
+  coordinator_->OnFocusChanged(autofill_driver().GetFrameToken(),
+                               targets[0].form, targets[0].field);
+  SendGmailOtp("135790", base::Time::Now());
+  phish_guard_delegate_->WaitForChecks();
+  ASSERT_THAT(frame_observer_->triggered_fields(),
+              ElementsAre(targets[0].field));
+  // Showing the popup records the OTP as offered on all fields of the form.
+  coordinator_->OnOtpSuggestionsShown(targets[0].field, "135790");
+
+  // A same-site form detected while the tab is hidden defers its peer-offered
+  // trigger, which is retargeted to the focused `targets[1]` on retry.
+  coordinator_->OnFocusChanged(autofill_driver().GetFrameToken(),
+                               targets[1].form, targets[1].field);
+  coordinator_->OnTabVisibilityChanged(false);
+  const OtpTarget late_target =
+      AddOtpForm(/*fields=*/1, GURL(kTestUrl), /*listen=*/false)[0];
+  coordinator_->StartListeningForOtp(late_target);
+  coordinator_->OnTabVisibilityChanged(true);
+  EXPECT_THAT(frame_observer_->triggered_fields(),
+              ElementsAre(targets[0].field));
+  histogram_tester_.ExpectBucketCount(
+      kProactiveTriggerOutcomeHistogram,
+      OtpProactiveTriggerOutcome::kTriggeredAndSuggestionsShown, 1);
+  histogram_tester_.ExpectBucketCount(kProactiveTriggerOutcomeHistogram,
+                                      OtpProactiveTriggerOutcome::kSuppressed,
+                                      1);
+  histogram_tester_.ExpectUniqueSample(
+      kProactiveTriggerSuppressionReasonHistogram,
+      OtpProactiveTriggerSuppressionReason::kAlreadyOfferedOrOlderToken, 1);
+}
+
+// Tests that a deferred proactive trigger whose target field is no longer
+// eligible when it is retried is suppressed with `kTargetFieldMissing`.
+TEST_F(OtpCoordinatorTest,
+       SuppressesDeferredProactiveTriggerWhenTargetFieldIsMissing) {
+  AddOtpForm();
+  coordinator_->OnTabVisibilityChanged(false);
+  SendGmailOtp("112233", base::Time::Now());
+  phish_guard_delegate_->WaitForChecks();
+  EXPECT_THAT(frame_observer_->triggered_fields(), IsEmpty());
+  histogram_tester_.ExpectTotalCount(kProactiveTriggerOutcomeHistogram, 0);
+
+  // The form is removed from the cache before the deferred trigger is retried.
+  test_api(autofill_manager()).ClearFormStructures();
+  coordinator_->OnTabVisibilityChanged(true);
+  EXPECT_THAT(frame_observer_->triggered_fields(), IsEmpty());
+  histogram_tester_.ExpectUniqueSample(kProactiveTriggerOutcomeHistogram,
+                                       OtpProactiveTriggerOutcome::kSuppressed,
+                                       1);
+  histogram_tester_.ExpectUniqueSample(
+      kProactiveTriggerSuppressionReasonHistogram,
+      OtpProactiveTriggerSuppressionReason::kTargetFieldMissing, 1);
 }
 
 TEST_F(OtpCoordinatorTest, OnFrameBecameInactiveDropsDeliveries) {
@@ -789,18 +1374,40 @@ TEST_F(OtpCoordinatorTest, OnFrameBecameInactiveDropsDeliveries) {
   sms_otp_service_->SimulateOtpArrived(OneTimeToken(
       OneTimeTokenType::kSmsOtp, "111111", base::TimeTicks::Now()));
   phish_guard_delegate_->WaitForChecks();
-  EXPECT_THAT(coordinator_->GetAvailableTokens(target), HasValue("111111"));
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(target),
+      HasValue("111111"));
 
   autofill_driver().SetIsActive(false);
   coordinator_->OnFrameBecameInactive(autofill_driver().GetFrameToken());
   EXPECT_THAT(test_api_coordinator().deliveries(), IsEmpty());
-  EXPECT_THAT(coordinator_->GetAvailableTokens(target), IsEmpty());
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(target),
+      IsEmpty());
+}
+
+// Tests that logged proactive trigger outcomes, which survive form re-parses,
+// are dropped when the frame hosting the field becomes inactive.
+TEST_F(OtpCoordinatorTest, OnFrameBecameInactiveDropsLoggedProactiveOutcomes) {
+  const OtpTarget target = AddOtpForm()[0];
+  const FieldGlobalId non_otp_field(autofill_driver().GetFrameToken(),
+                                    FieldRendererId(999));
+  coordinator_->OnFocusChanged(autofill_driver().GetFrameToken(), target.form,
+                               non_otp_field);
+  SendGmailOtp("424242", base::Time::Now());
+  phish_guard_delegate_->WaitForChecks();
+  ASSERT_FALSE(
+      test_api_coordinator().logged_proactive_outcomes_by_field().empty());
+
+  autofill_driver().SetIsActive(false);
+  coordinator_->OnFrameBecameInactive(autofill_driver().GetFrameToken());
+  EXPECT_THAT(test_api_coordinator().logged_proactive_outcomes_by_field(),
+              IsEmpty());
 }
 
 TEST_F(OtpCoordinatorTest, RecordsGmailSuggestionReadyLatency) {
   constexpr char kHistogram[] =
       "OneTimeTokens.Gmail.FieldDetectionToOtpSuggestionReadyLatency";
-  base::HistogramTester histogram_tester;
 
   gmail_service_->SetCachedTokens(
       {OneTimeToken(OneTimeTokenType::kGmail, "111222", base::TimeTicks::Now(),
@@ -809,24 +1416,26 @@ TEST_F(OtpCoordinatorTest, RecordsGmailSuggestionReadyLatency) {
 
   const std::vector<OtpTarget> targets = AddOtpForm(2);
   phish_guard_delegate_->WaitForChecks();
-  EXPECT_THAT(coordinator_->GetAvailableTokens(targets[0]), HasValue("111222"));
-  histogram_tester.ExpectTotalCount(kHistogram, 0);
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(targets[0]),
+      HasValue("111222"));
+  histogram_tester_.ExpectTotalCount(kHistogram, 0);
 
   sms_otp_service_->SimulateOtpArrived(OneTimeToken(
       OneTimeTokenType::kSmsOtp, "333444", base::TimeTicks::Now()));
   phish_guard_delegate_->WaitForChecks();
-  histogram_tester.ExpectTotalCount(kHistogram, 0);
+  histogram_tester_.ExpectTotalCount(kHistogram, 0);
 
   task_environment_.FastForwardBy(base::Milliseconds(1500));
   SendGmailOtp("123456", base::Time::Now(), base::TimeTicks::Now());
   phish_guard_delegate_->WaitForChecks();
-  histogram_tester.ExpectUniqueTimeSample(kHistogram, base::Milliseconds(1500),
-                                          1);
+  histogram_tester_.ExpectUniqueTimeSample(kHistogram, base::Milliseconds(1500),
+                                           1);
 
   task_environment_.FastForwardBy(base::Milliseconds(500));
   SendGmailOtp("654321", base::Time::Now(), base::TimeTicks::Now());
   phish_guard_delegate_->WaitForChecks();
-  histogram_tester.ExpectTotalCount(kHistogram, 1);
+  histogram_tester_.ExpectTotalCount(kHistogram, 1);
 
   coordinator_->StopListeningForForm(targets[0].form);
   test_api(autofill_manager()).ClearFormStructures();
@@ -835,8 +1444,66 @@ TEST_F(OtpCoordinatorTest, RecordsGmailSuggestionReadyLatency) {
   task_environment_.FastForwardBy(base::Milliseconds(800));
   SendGmailOtp("777888", base::Time::Now(), base::TimeTicks::Now());
   phish_guard_delegate_->WaitForChecks();
-  histogram_tester.ExpectTotalCount(kHistogram, 2);
-  histogram_tester.ExpectBucketCount(kHistogram, 800, 1);
+  histogram_tester_.ExpectTotalCount(kHistogram, 2);
+  histogram_tester_.ExpectBucketCount(kHistogram, 800, 1);
+}
+
+// Verifies that querying `RenewSubscriptionsAndRetrieveAvailableTokens()`
+// renews all source subscriptions both when no OTP is ready and when an older
+// unexpired SMS OTP is already available, allowing a subsequent resent SMS OTP
+// to arrive and trigger proactively.
+TEST_F(OtpCoordinatorTest,
+       RenewSubscriptionsAndRetrieveAvailableTokensRenewsSourceSubscriptions) {
+  const OtpTarget target = AddOtpForm().front();
+  EXPECT_EQ(sms_otp_service_->num_subscribers(), 1u);
+  EXPECT_EQ(gmail_service_->num_callbacks(), 1u);
+  EXPECT_EQ(gmail_service_->num_get_freshest_cached_otp_calls(), 1u);
+
+  // Expire the initial SMS subscription without receiving an OTP.
+  task_environment_.FastForwardBy(base::Minutes(1) + base::Seconds(1));
+  EXPECT_EQ(sms_otp_service_->num_subscribers(), 0u);
+
+  // Querying `RenewSubscriptionsAndRetrieveAvailableTokens()` returns empty
+  // immediately and renews all source subscriptions without re-fetching cached
+  // Gmail OTPs.
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(target),
+      IsEmpty());
+  EXPECT_EQ(sms_otp_service_->num_subscribers(), 1u);
+  EXPECT_EQ(gmail_service_->num_callbacks(), 1u);
+  EXPECT_EQ(gmail_service_->num_get_freshest_cached_otp_calls(), 1u);
+
+  // When an SMS OTP arrives asynchronously, it triggers a proactive popup on
+  // the focused OTP field.
+  coordinator_->OnFocusChanged(target.frame, target.form, target.field);
+  sms_otp_service_->SimulateOtpArrived(OneTimeToken(
+      OneTimeTokenType::kSmsOtp, "444555", base::TimeTicks::Now()));
+  phish_guard_delegate_->WaitForChecks();
+  EXPECT_THAT(frame_observer_->triggered_fields(), ElementsAre(target.field));
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(target),
+      HasValue("444555"));
+
+  // Expire the 1-minute SMS subscription while "444555" is still within its
+  // 3-minute TTL. Querying `RenewSubscriptionsAndRetrieveAvailableTokens()`
+  // still returns "444555" and renews the SMS subscription so a resent SMS code
+  // can be received.
+  frame_observer_->clear_triggered_fields();
+  task_environment_.FastForwardBy(base::Minutes(1) + base::Seconds(1));
+  EXPECT_EQ(sms_otp_service_->num_subscribers(), 0u);
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(target),
+      HasValue("444555"));
+  EXPECT_EQ(sms_otp_service_->num_subscribers(), 1u);
+  EXPECT_EQ(gmail_service_->num_get_freshest_cached_otp_calls(), 1u);
+
+  sms_otp_service_->SimulateOtpArrived(OneTimeToken(
+      OneTimeTokenType::kSmsOtp, "666777", base::TimeTicks::Now()));
+  phish_guard_delegate_->WaitForChecks();
+  EXPECT_THAT(frame_observer_->triggered_fields(), ElementsAre(target.field));
+  EXPECT_THAT(
+      coordinator_->RenewSubscriptionsAndRetrieveAvailableTokens(target),
+      HasValue("666777"));
 }
 
 }  // namespace

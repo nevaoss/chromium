@@ -19,6 +19,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -46,6 +47,7 @@ import org.robolectric.shadows.ShadowLooper;
 import org.chromium.base.ContextUtils;
 import org.chromium.base.test.BaseRobolectricTestRunner;
 import org.chromium.base.test.util.CallbackHelper;
+import org.chromium.base.test.util.Features.DisableFeatures;
 import org.chromium.base.test.util.Features.EnableFeatures;
 import org.chromium.chrome.browser.actor.ActorKeyedService;
 import org.chromium.chrome.browser.actor.ActorKeyedServiceFactory;
@@ -69,6 +71,7 @@ import org.chromium.components.browser_ui.notifications.NotificationMetadata;
 import org.chromium.components.browser_ui.notifications.NotificationWrapper;
 
 import java.util.Collections;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 /** Unit tests for {@link ActorForegroundServiceManager}. */
@@ -77,6 +80,7 @@ import java.util.concurrent.TimeUnit;
 public class ActorForegroundServiceManagerTest {
     private static final int OPT_IN_NOTIFICATION_ID =
             ActorNotificationFactory.OPT_IN_NOTIFICATION_ID;
+    private static final Set<Integer> TASK_TAB_IDS = Set.of(10);
 
     @Rule public MockitoRule mMockitoRule = MockitoJUnit.rule();
 
@@ -88,6 +92,7 @@ public class ActorForegroundServiceManagerTest {
     @Mock private Notification mNotification;
     @Mock private Runnable mCancelCallback;
 
+    private MockNotificationManagerProxy mMockNotificationManager;
     private ActorForegroundServiceManager mManager;
 
     private static class TestActorForegroundServiceManager extends ActorForegroundServiceManager {
@@ -103,6 +108,8 @@ public class ActorForegroundServiceManagerTest {
         ActorKeyedServiceFactory.setForTesting(mKeyedService);
         ProfileManager.resetForTesting();
         ActorForegroundServiceManager.setWaitTimeForTesting(0);
+        mMockNotificationManager = spy(new MockNotificationManagerProxy());
+        BaseNotificationManagerProxyFactory.setInstanceForTesting(mMockNotificationManager);
 
         mManager = new TestActorForegroundServiceManager();
         mManager.setNotificationServiceForTesting(mNotificationService);
@@ -118,6 +125,30 @@ public class ActorForegroundServiceManagerTest {
         when(mKeyedService.getCurrentActiveTask()).thenReturn(mTask);
         when(mNotificationService.getForegroundNotification(any(), anyBoolean(), anyBoolean()))
                 .thenReturn(mNotification);
+        when(mNotificationService.postUnpinnedOptInNotification(anyBoolean(), anyBoolean()))
+                .thenAnswer(
+                        invocation -> {
+                            boolean isSilent = invocation.getArgument(0);
+                            boolean cancelPinned = invocation.getArgument(1);
+                            NotificationWrapper wrapper =
+                                    ActorNotificationFactory.buildOptInNotification(
+                                            /* isPinned= */ false, isSilent);
+                            mMockNotificationManager.notify(wrapper);
+                            if (cancelPinned) {
+                                mMockNotificationManager.cancel(
+                                        ActorNotificationFactory.OPT_IN_NOTIFICATION_ID);
+                            }
+                            return wrapper;
+                        });
+        doAnswer(
+                        invocation -> {
+                            mMockNotificationManager.cancel(
+                                    ActorNotificationService.UNPINNED_NOTIFICATION_TAG,
+                                    ActorNotificationFactory.OPT_IN_NOTIFICATION_ID);
+                            return null;
+                        })
+                .when(mNotificationService)
+                .cancelUnpinnedOptInNotification();
 
         when(mProfile.isOffTheRecord()).thenReturn(false);
         when(mServiceController.createTrustedPendingActorTaskNewTabIntent())
@@ -413,6 +444,52 @@ public class ActorForegroundServiceManagerTest {
 
         // Should skip updating foreground service when notification state doesn't change.
         verify(mServiceController, never()).startOrUpdateForegroundService(anyInt(), any());
+    }
+
+    @Test
+    public void testOnTaskStateChanged_TaskTabVisible_UpdatesAndPinsSilently() {
+        setTaskTabVisible(true);
+
+        mManager.onTaskStateChanged(1, ActorTaskState.ACTING);
+        ShadowLooper.idleMainLooper();
+
+        verify(mNotificationService)
+                .updateNotificationForTask(
+                        eq(1), eq(ActorTaskState.ACTING), /* isSilent= */ eq(true), anyBoolean());
+        verify(mNotificationService)
+                .getForegroundNotification(eq(mTask), /* isSilent= */ eq(true), anyBoolean());
+        verify(mServiceController).startOrUpdateForegroundService(eq(1), eq(mNotification));
+    }
+
+    @Test
+    public void testOnTaskStateChanged_TaskTabNotVisible_UpdatesAndPinsLoudly() {
+        setTaskTabVisible(false);
+
+        mManager.onTaskStateChanged(1, ActorTaskState.WAITING_ON_USER);
+        ShadowLooper.idleMainLooper();
+
+        verify(mNotificationService)
+                .updateNotificationForTask(
+                        eq(1),
+                        eq(ActorTaskState.WAITING_ON_USER),
+                        /* isSilent= */ eq(false),
+                        anyBoolean());
+        verify(mNotificationService)
+                .getForegroundNotification(eq(mTask), /* isSilent= */ eq(false), anyBoolean());
+        verify(mServiceController).startOrUpdateForegroundService(eq(1), eq(mNotification));
+    }
+
+    @Test
+    public void testTaskCompleted_TaskTabVisible_RequestsSilentCachedNotificationForPin() {
+        setTaskTabVisible(true);
+        mManager.onTaskStateChanged(1, ActorTaskState.ACTING);
+        ShadowLooper.idleMainLooper();
+        verify(mServiceController).startOrUpdateForegroundService(eq(1), eq(mNotification));
+
+        mManager.onTaskStateChanged(1, ActorTaskState.FINISHED);
+
+        verify(mNotificationService)
+                .getCachedNotification(eq(1), /* isSilent= */ eq(true), anyBoolean());
     }
 
     @Test
@@ -739,6 +816,7 @@ public class ActorForegroundServiceManagerTest {
     }
 
     @Test
+    @DisableFeatures(ChromeFeatureList.ACTOR_SILENCE_NOTIFICATIONS_AFTER_FIRST_WORKING)
     public void testOnPendingTaskCountChanged_StartsServiceWithPlaceholderNotification() {
         mManager.setKeyedServiceForTesting(mKeyedService);
         when(mKeyedService.getActiveTasksCount()).thenReturn(0);
@@ -752,9 +830,19 @@ public class ActorForegroundServiceManagerTest {
         assertTrue(mManager.hasPendingTasks());
         assertTrue("Service should be bound on pending task.", mManager.isServiceBoundForTesting());
         verify(mServiceController).startAndBindService(any());
-        verify(mServiceController)
-                .startOrUpdateForegroundService(
-                        eq(ActorNotificationFactory.TASK_STARTS_SOON_NOTIFICATION_ID), any());
+        assertFalse(isSilent(getPinnedPlaceholderNotification()));
+    }
+
+    @Test
+    @EnableFeatures(ChromeFeatureList.ACTOR_SILENCE_NOTIFICATIONS_AFTER_FIRST_WORKING)
+    public void testOnPendingTaskCountChanged_SilenceAfterFirstWorking_PinsSilentPlaceholder() {
+        mManager.setKeyedServiceForTesting(mKeyedService);
+        when(mKeyedService.getActiveTasksCount()).thenReturn(0);
+
+        mManager.onPendingTaskCountChanged(1);
+        ShadowLooper.idleMainLooper();
+
+        assertTrue(isSilent(getPinnedPlaceholderNotification()));
     }
 
     @Test
@@ -924,53 +1012,47 @@ public class ActorForegroundServiceManagerTest {
 
     @Test
     public void testPinAndUnpinOptInNotification_StartsAndStopsService() {
-        MockNotificationManagerProxy mockNotificationManager = new MockNotificationManagerProxy();
-        BaseNotificationManagerProxyFactory.setInstanceForTesting(mockNotificationManager);
-        try {
-            when(mKeyedService.getActiveTasksCount()).thenReturn(0);
-            mockNotificationManager.notify(
-                    new NotificationWrapper(
-                            mNotification,
-                            new NotificationMetadata(
-                                    0, /* notificationTag= */ null, OPT_IN_NOTIFICATION_ID)));
-            assertEquals(1, mockNotificationManager.getNotifications().size());
+        when(mKeyedService.getActiveTasksCount()).thenReturn(0);
+        mMockNotificationManager.notify(
+                new NotificationWrapper(
+                        mNotification,
+                        new NotificationMetadata(
+                                0, /* notificationTag= */ null, OPT_IN_NOTIFICATION_ID)));
+        assertEquals(1, mMockNotificationManager.getNotifications().size());
 
-            mManager.pinOptInNotification(/* cancelCallback= */ null);
-            ShadowLooper.idleMainLooper();
+        mManager.pinOptInNotification(/* cancelCallback= */ null);
+        ShadowLooper.idleMainLooper();
 
-            assertTrue(mManager.hasOptInNotification());
-            assertTrue(mManager.isServiceBoundForTesting());
-            verify(mServiceController).startAndBindService(any());
-            ArgumentCaptor<Notification> notificationCaptor =
-                    ArgumentCaptor.forClass(Notification.class);
-            verify(mServiceController)
-                    .startOrUpdateForegroundService(
-                            eq(OPT_IN_NOTIFICATION_ID), notificationCaptor.capture());
-            assertEquals(
-                    ContextUtils.getApplicationContext()
-                            .getString(R.string.glic_experimental_opt_in_notification_title),
-                    notificationCaptor.getValue().extras.getString(Notification.EXTRA_TITLE));
-            verify(mNotificationService, never()).onNotificationPinned(OPT_IN_NOTIFICATION_ID);
+        assertTrue(mManager.hasOptInNotification());
+        assertTrue(mManager.isServiceBoundForTesting());
+        verify(mServiceController).startAndBindService(any());
+        ArgumentCaptor<Notification> notificationCaptor =
+                ArgumentCaptor.forClass(Notification.class);
+        verify(mServiceController)
+                .startOrUpdateForegroundService(
+                        eq(OPT_IN_NOTIFICATION_ID), notificationCaptor.capture());
+        assertEquals(
+                ContextUtils.getApplicationContext()
+                        .getString(R.string.glic_experimental_opt_in_notification_title),
+                notificationCaptor.getValue().extras.getString(Notification.EXTRA_TITLE));
+        verify(mNotificationService, never()).onNotificationPinned(OPT_IN_NOTIFICATION_ID);
 
-            mManager.unpinOptInNotification();
-            ShadowLooper.idleMainLooper();
+        mManager.unpinOptInNotification();
+        ShadowLooper.idleMainLooper();
 
-            assertFalse(mManager.hasOptInNotification());
-            assertFalse(mManager.isServiceBoundForTesting());
-            assertEquals(0, mockNotificationManager.getNotifications().size());
-            verify(mServiceController)
-                    .stopActorForegroundService(ServiceCompat.STOP_FOREGROUND_REMOVE);
-            verify(mServiceController).unbindService();
-            verify(mNotificationService, never()).onNotificationUnpinned(OPT_IN_NOTIFICATION_ID);
-            verify(mNotificationService, never())
-                    .repostNotification(eq(OPT_IN_NOTIFICATION_ID), anyBoolean());
-        } finally {
-            BaseNotificationManagerProxyFactory.setInstanceForTesting(null);
-        }
+        assertFalse(mManager.hasOptInNotification());
+        assertFalse(mManager.isServiceBoundForTesting());
+        assertEquals(0, mMockNotificationManager.getNotifications().size());
+        verify(mServiceController).stopActorForegroundService(ServiceCompat.STOP_FOREGROUND_REMOVE);
+        verify(mServiceController).unbindService();
+        verify(mNotificationService, never()).onNotificationUnpinned(OPT_IN_NOTIFICATION_ID);
+        verify(mNotificationService, never())
+                .repostNotification(eq(OPT_IN_NOTIFICATION_ID), anyBoolean());
     }
 
     @Test
-    public void testOptInNotificationReplacedByActiveTask_TransitionsToTaskNotification() {
+    public void
+            testOptInNotificationReplacedByActiveTask_RepostsUnpinnedAndRepinsWhenTaskCompletes() {
         when(mKeyedService.getActiveTasksCount()).thenReturn(0);
 
         mManager.pinOptInNotification(mCancelCallback);
@@ -979,17 +1061,28 @@ public class ActorForegroundServiceManagerTest {
         verify(mServiceController)
                 .startOrUpdateForegroundService(
                         eq(OPT_IN_NOTIFICATION_ID), any(Notification.class));
+        assertEquals(0, mMockNotificationManager.getNotifications().size());
 
         when(mKeyedService.getActiveTasksCount()).thenReturn(1);
         mManager.onTaskStateChanged(1, ActorTaskState.ACTING);
         ShadowLooper.idleMainLooper();
 
-        assertFalse(mManager.hasOptInNotification());
-        verify(mCancelCallback, times(1)).run();
+        assertTrue(mManager.hasOptInNotification());
+        verify(mCancelCallback, never()).run();
         verify(mServiceController).startOrUpdateForegroundService(eq(1), eq(mNotification));
         verify(mNotificationService, never()).onNotificationUnpinned(OPT_IN_NOTIFICATION_ID);
         verify(mNotificationService, never())
                 .repostNotification(eq(OPT_IN_NOTIFICATION_ID), anyBoolean());
+        verify(mMockNotificationManager).cancel(ActorNotificationFactory.OPT_IN_NOTIFICATION_ID);
+        assertEquals(1, mMockNotificationManager.getNotifications().size());
+        assertEquals(OPT_IN_NOTIFICATION_ID, mMockNotificationManager.getNotifications().get(0).id);
+        assertEquals(
+                ActorNotificationService.UNPINNED_NOTIFICATION_TAG,
+                mMockNotificationManager.getNotifications().get(0).tag);
+        ArgumentCaptor<NotificationWrapper> unpinnedCaptor =
+                ArgumentCaptor.forClass(NotificationWrapper.class);
+        verify(mMockNotificationManager).notify(unpinnedCaptor.capture());
+        assertTrue(unpinnedCaptor.getValue().isSilent());
 
         clearInvocations(mServiceController);
         when(mTask.isCompleted()).thenReturn(true);
@@ -998,9 +1091,22 @@ public class ActorForegroundServiceManagerTest {
         mManager.onTaskStateChanged(1, ActorTaskState.FINISHED);
         ShadowLooper.idleMainLooper(30, TimeUnit.SECONDS);
 
+        assertTrue(mManager.hasOptInNotification());
+        assertTrue(mManager.isServiceBoundForTesting());
+        assertEquals(0, mMockNotificationManager.getNotifications().size());
+        verify(mServiceController)
+                .startOrUpdateForegroundService(
+                        eq(OPT_IN_NOTIFICATION_ID), any(Notification.class));
+        verify(mMockNotificationManager)
+                .cancel(
+                        eq(ActorNotificationService.UNPINNED_NOTIFICATION_TAG),
+                        eq(OPT_IN_NOTIFICATION_ID));
+        verify(mServiceController, never()).stopActorForegroundService(anyInt());
+        verify(mServiceController, never()).unbindService();
+
+        mManager.unpinOptInNotification();
+        ShadowLooper.idleMainLooper();
         assertFalse(mManager.isServiceBoundForTesting());
-        verify(mServiceController, never())
-                .startOrUpdateForegroundService(eq(OPT_IN_NOTIFICATION_ID), any());
         verify(mServiceController).stopActorForegroundService(ServiceCompat.STOP_FOREGROUND_REMOVE);
         verify(mServiceController).unbindService();
     }
@@ -1095,156 +1201,142 @@ public class ActorForegroundServiceManagerTest {
 
     @Test
     public void testShutDown_WithActiveOptInNotification_CancelsOptInNotification() {
-        MockNotificationManagerProxy mockNotificationManager = new MockNotificationManagerProxy();
-        BaseNotificationManagerProxyFactory.setInstanceForTesting(mockNotificationManager);
-        try {
-            when(mKeyedService.getActiveTasksCount()).thenReturn(0);
-            mockNotificationManager.notify(
-                    new NotificationWrapper(
-                            mNotification,
-                            new NotificationMetadata(
-                                    0, /* notificationTag= */ null, OPT_IN_NOTIFICATION_ID)));
-            assertEquals(1, mockNotificationManager.getNotifications().size());
+        when(mKeyedService.getActiveTasksCount()).thenReturn(0);
+        mMockNotificationManager.notify(
+                new NotificationWrapper(
+                        mNotification,
+                        new NotificationMetadata(
+                                0, /* notificationTag= */ null, OPT_IN_NOTIFICATION_ID)));
+        assertEquals(1, mMockNotificationManager.getNotifications().size());
 
-            mManager.pinOptInNotification(mCancelCallback);
-            ShadowLooper.idleMainLooper();
-            assertTrue(mManager.hasOptInNotification());
-            assertTrue(mManager.isServiceBoundForTesting());
+        mManager.pinOptInNotification(mCancelCallback);
+        ShadowLooper.idleMainLooper();
+        assertTrue(mManager.hasOptInNotification());
+        assertTrue(mManager.isServiceBoundForTesting());
 
-            mManager.shutDown();
-            ShadowLooper.idleMainLooper();
+        mManager.shutDown();
+        ShadowLooper.idleMainLooper();
 
-            assertFalse(mManager.hasOptInNotification());
-            assertFalse(mManager.isServiceBoundForTesting());
-            assertEquals(0, mockNotificationManager.getNotifications().size());
-            verify(mCancelCallback, times(1)).run();
-        } finally {
-            BaseNotificationManagerProxyFactory.setInstanceForTesting(null);
-        }
+        assertFalse(mManager.hasOptInNotification());
+        assertFalse(mManager.isServiceBoundForTesting());
+        assertEquals(0, mMockNotificationManager.getNotifications().size());
+        verify(mCancelCallback, times(1)).run();
     }
 
     @Test
     public void testProfileDestroyed_WithActiveOptInNotification_CancelsOptInNotification() {
-        MockNotificationManagerProxy mockNotificationManager = new MockNotificationManagerProxy();
-        BaseNotificationManagerProxyFactory.setInstanceForTesting(mockNotificationManager);
-        try {
-            when(mKeyedService.getActiveTasksCount()).thenReturn(0);
-            mockNotificationManager.notify(
-                    new NotificationWrapper(
-                            mNotification,
-                            new NotificationMetadata(
-                                    0, /* notificationTag= */ null, OPT_IN_NOTIFICATION_ID)));
-            assertEquals(1, mockNotificationManager.getNotifications().size());
+        when(mKeyedService.getActiveTasksCount()).thenReturn(0);
+        mMockNotificationManager.notify(
+                new NotificationWrapper(
+                        mNotification,
+                        new NotificationMetadata(
+                                0, /* notificationTag= */ null, OPT_IN_NOTIFICATION_ID)));
+        assertEquals(1, mMockNotificationManager.getNotifications().size());
 
-            mManager.pinOptInNotification(mCancelCallback);
-            ShadowLooper.idleMainLooper();
-            assertTrue(mManager.hasOptInNotification());
-            assertTrue(mManager.isServiceBoundForTesting());
+        mManager.pinOptInNotification(mCancelCallback);
+        ShadowLooper.idleMainLooper();
+        assertTrue(mManager.hasOptInNotification());
+        assertTrue(mManager.isServiceBoundForTesting());
 
-            mManager.setKeyedServiceForTesting(null);
-            ShadowLooper.idleMainLooper();
+        mManager.setKeyedServiceForTesting(null);
+        ShadowLooper.idleMainLooper();
 
-            assertFalse(mManager.hasOptInNotification());
-            assertFalse(mManager.isServiceBoundForTesting());
-            assertEquals(0, mockNotificationManager.getNotifications().size());
-            verify(mCancelCallback, times(1)).run();
-        } finally {
-            BaseNotificationManagerProxyFactory.setInstanceForTesting(null);
-        }
+        assertFalse(mManager.hasOptInNotification());
+        assertFalse(mManager.isServiceBoundForTesting());
+        assertEquals(0, mMockNotificationManager.getNotifications().size());
+        verify(mCancelCallback, times(1)).run();
     }
 
     @Test
     public void
             testOnServiceDestroyed_WithActiveOptInNotification_CancelsWithoutReentrantServiceStop() {
-        MockNotificationManagerProxy mockNotificationManager = new MockNotificationManagerProxy();
-        BaseNotificationManagerProxyFactory.setInstanceForTesting(mockNotificationManager);
-        try {
-            when(mKeyedService.getActiveTasksCount()).thenReturn(0);
-            mockNotificationManager.notify(
-                    new NotificationWrapper(
-                            mNotification,
-                            new NotificationMetadata(
-                                    0, /* notificationTag= */ null, OPT_IN_NOTIFICATION_ID)));
-            assertEquals(1, mockNotificationManager.getNotifications().size());
+        when(mKeyedService.getActiveTasksCount()).thenReturn(0);
+        mMockNotificationManager.notify(
+                new NotificationWrapper(
+                        mNotification,
+                        new NotificationMetadata(
+                                0, /* notificationTag= */ null, OPT_IN_NOTIFICATION_ID)));
+        assertEquals(1, mMockNotificationManager.getNotifications().size());
 
-            mManager.pinOptInNotification(mCancelCallback);
-            ShadowLooper.idleMainLooper();
-            assertTrue(mManager.hasOptInNotification());
-            clearInvocations(mServiceController);
+        mManager.pinOptInNotification(mCancelCallback);
+        ShadowLooper.idleMainLooper();
+        assertTrue(mManager.hasOptInNotification());
+        clearInvocations(mServiceController);
 
-            mManager.onServiceDestroyed();
+        mManager.onServiceDestroyed();
 
-            assertFalse(mManager.hasOptInNotification());
-            assertEquals(0, mockNotificationManager.getNotifications().size());
-            verify(mCancelCallback, times(1)).run();
-            verify(mServiceController, never()).stopActorForegroundService(anyInt());
-            verify(mServiceController, never()).unbindService();
-        } finally {
-            BaseNotificationManagerProxyFactory.setInstanceForTesting(null);
-        }
+        assertFalse(mManager.hasOptInNotification());
+        assertEquals(0, mMockNotificationManager.getNotifications().size());
+        verify(mCancelCallback, times(1)).run();
+        verify(mServiceController, never()).stopActorForegroundService(anyInt());
+        verify(mServiceController, never()).unbindService();
     }
 
     @Test
     public void testCancelOptInNotification_DismissesStopsServiceAndRunsCallback() {
-        MockNotificationManagerProxy mockNotificationManager = new MockNotificationManagerProxy();
-        BaseNotificationManagerProxyFactory.setInstanceForTesting(mockNotificationManager);
-        try {
-            when(mKeyedService.getActiveTasksCount()).thenReturn(0);
-            mockNotificationManager.notify(
-                    new NotificationWrapper(
-                            mNotification,
-                            new NotificationMetadata(
-                                    0, /* notificationTag= */ null, OPT_IN_NOTIFICATION_ID)));
-            assertEquals(1, mockNotificationManager.getNotifications().size());
+        when(mKeyedService.getActiveTasksCount()).thenReturn(0);
+        mMockNotificationManager.notify(
+                new NotificationWrapper(
+                        mNotification,
+                        new NotificationMetadata(
+                                0, /* notificationTag= */ null, OPT_IN_NOTIFICATION_ID)));
+        assertEquals(1, mMockNotificationManager.getNotifications().size());
 
-            mManager.pinOptInNotification(mCancelCallback);
-            ShadowLooper.idleMainLooper();
-            assertTrue(mManager.hasOptInNotification());
-            assertTrue(mManager.isServiceBoundForTesting());
+        mManager.pinOptInNotification(mCancelCallback);
+        ShadowLooper.idleMainLooper();
+        assertTrue(mManager.hasOptInNotification());
+        assertTrue(mManager.isServiceBoundForTesting());
 
-            mManager.cancelOptInNotification();
-            ShadowLooper.idleMainLooper();
+        mManager.cancelOptInNotification();
+        ShadowLooper.idleMainLooper();
 
-            assertFalse(mManager.hasOptInNotification());
-            assertFalse(mManager.isServiceBoundForTesting());
-            assertEquals(0, mockNotificationManager.getNotifications().size());
-            verify(mServiceController)
-                    .stopActorForegroundService(ServiceCompat.STOP_FOREGROUND_REMOVE);
-            verify(mServiceController).unbindService();
-            verify(mCancelCallback, times(1)).run();
-        } finally {
-            BaseNotificationManagerProxyFactory.setInstanceForTesting(null);
-        }
+        assertFalse(mManager.hasOptInNotification());
+        assertFalse(mManager.isServiceBoundForTesting());
+        assertEquals(0, mMockNotificationManager.getNotifications().size());
+        verify(mServiceController).stopActorForegroundService(ServiceCompat.STOP_FOREGROUND_REMOVE);
+        verify(mServiceController).unbindService();
+        verify(mCancelCallback, times(1)).run();
     }
 
     @Test
     public void testActorBroadcastReceiver_ActionCancelWithoutTaskId_CancelsOptInNotification() {
-        MockNotificationManagerProxy mockNotificationManager = new MockNotificationManagerProxy();
-        BaseNotificationManagerProxyFactory.setInstanceForTesting(mockNotificationManager);
-        try {
-            when(mKeyedService.getActiveTasksCount()).thenReturn(0);
-            mManager.pinOptInNotification(mCancelCallback);
-            ShadowLooper.idleMainLooper();
-            assertTrue(mManager.hasOptInNotification());
+        when(mKeyedService.getActiveTasksCount()).thenReturn(0);
+        mManager.pinOptInNotification(mCancelCallback);
+        ShadowLooper.idleMainLooper();
+        assertTrue(mManager.hasOptInNotification());
 
-            Intent cancelIntent =
-                    new Intent(ContextUtils.getApplicationContext(), ActorBroadcastReceiver.class)
-                            .setAction(NotificationConstants.ACTION_ACTOR_CANCEL);
-            new ActorBroadcastReceiver()
-                    .onReceive(ContextUtils.getApplicationContext(), cancelIntent);
-            ShadowLooper.idleMainLooper();
+        Intent cancelIntent =
+                new Intent(ContextUtils.getApplicationContext(), ActorBroadcastReceiver.class)
+                        .setAction(NotificationConstants.ACTION_ACTOR_CANCEL);
+        new ActorBroadcastReceiver().onReceive(ContextUtils.getApplicationContext(), cancelIntent);
+        ShadowLooper.idleMainLooper();
 
-            assertFalse(mManager.hasOptInNotification());
-            assertFalse(mManager.isServiceBoundForTesting());
-            verify(mCancelCallback, times(1)).run();
-        } finally {
-            BaseNotificationManagerProxyFactory.setInstanceForTesting(null);
-        }
+        assertFalse(mManager.hasOptInNotification());
+        assertFalse(mManager.isServiceBoundForTesting());
+        verify(mCancelCallback, times(1)).run();
+
+        ActorForegroundServiceManager.resetInstanceForTesting();
+        mMockNotificationManager.notify(
+                new NotificationWrapper(
+                        mNotification,
+                        new NotificationMetadata(
+                                0, /* notificationTag= */ null, OPT_IN_NOTIFICATION_ID)));
+        mMockNotificationManager.notify(
+                new NotificationWrapper(
+                        mNotification,
+                        new NotificationMetadata(
+                                0,
+                                ActorNotificationService.UNPINNED_NOTIFICATION_TAG,
+                                OPT_IN_NOTIFICATION_ID)));
+        assertEquals(2, mMockNotificationManager.getNotifications().size());
+
+        new ActorBroadcastReceiver().onReceive(ContextUtils.getApplicationContext(), cancelIntent);
+        assertEquals(0, mMockNotificationManager.getNotifications().size());
     }
 
     @Test
     public void
-            testPinOptInNotification_PreemptedByActiveTaskBeforePinning_InvokesCancelCallback() {
+            testPinOptInNotification_PreemptedByActiveTaskBeforePinning_PostsUnpinnedAndRepinsAfterTask() {
         when(mKeyedService.getActiveTasksCount()).thenReturn(0);
         when(mNotificationService.hasPendingDemotions()).thenReturn(true);
         when(mNotificationService.getPendingDemotionTaskIds()).thenReturn(Collections.singleton(1));
@@ -1254,6 +1346,12 @@ public class ActorForegroundServiceManagerTest {
         mManager.pinOptInNotification(mCancelCallback);
         ShadowLooper.idleMainLooper();
         assertTrue(mManager.hasOptInNotification());
+        verify(mCancelCallback, never()).run();
+        assertEquals(1, mMockNotificationManager.getNotifications().size());
+        assertEquals(OPT_IN_NOTIFICATION_ID, mMockNotificationManager.getNotifications().get(0).id);
+        assertEquals(
+                ActorNotificationService.UNPINNED_NOTIFICATION_TAG,
+                mMockNotificationManager.getNotifications().get(0).tag);
 
         when(mNotificationService.hasPendingDemotions()).thenReturn(false);
         when(mNotificationService.getPendingDemotionTaskIds()).thenReturn(Collections.emptySet());
@@ -1261,8 +1359,9 @@ public class ActorForegroundServiceManagerTest {
         mManager.onTaskStateChanged(1, ActorTaskState.ACTING);
         ShadowLooper.idleMainLooper();
 
-        assertFalse(mManager.hasOptInNotification());
-        verify(mCancelCallback, times(1)).run();
+        assertTrue(mManager.hasOptInNotification());
+        verify(mCancelCallback, never()).run();
+        assertEquals(1, mMockNotificationManager.getNotifications().size());
 
         clearInvocations(mServiceController);
         when(mTask.isCompleted()).thenReturn(true);
@@ -1270,13 +1369,17 @@ public class ActorForegroundServiceManagerTest {
         mManager.onTaskStateChanged(1, ActorTaskState.FINISHED);
         ShadowLooper.idleMainLooper(30, TimeUnit.SECONDS);
 
-        assertFalse(mManager.isServiceBoundForTesting());
-        verify(mServiceController, never())
-                .startOrUpdateForegroundService(eq(OPT_IN_NOTIFICATION_ID), any());
+        assertTrue(mManager.hasOptInNotification());
+        assertTrue(mManager.isServiceBoundForTesting());
+        assertEquals(0, mMockNotificationManager.getNotifications().size());
+        verify(mServiceController)
+                .startOrUpdateForegroundService(
+                        eq(OPT_IN_NOTIFICATION_ID), any(Notification.class));
     }
 
     @Test
-    public void testPinOptInNotification_WhenTaskAlreadyActive_InvokesCancelCallbackImmediately() {
+    public void
+            testPinOptInNotification_WhenTaskAlreadyActive_PostsUnpinnedNotificationWithoutCancelling() {
         when(mKeyedService.getActiveTasksCount()).thenReturn(1);
         mManager.onTaskStateChanged(1, ActorTaskState.ACTING);
         ShadowLooper.idleMainLooper();
@@ -1284,7 +1387,131 @@ public class ActorForegroundServiceManagerTest {
         mManager.pinOptInNotification(mCancelCallback);
         ShadowLooper.idleMainLooper();
 
+        assertTrue(mManager.hasOptInNotification());
+        verify(mCancelCallback, never()).run();
+        assertEquals(1, mMockNotificationManager.getNotifications().size());
+        assertEquals(OPT_IN_NOTIFICATION_ID, mMockNotificationManager.getNotifications().get(0).id);
+        assertEquals(
+                ActorNotificationService.UNPINNED_NOTIFICATION_TAG,
+                mMockNotificationManager.getNotifications().get(0).tag);
+
+        mManager.cancelOptInNotification();
+        ShadowLooper.idleMainLooper();
+
         assertFalse(mManager.hasOptInNotification());
+        assertTrue(mManager.isServiceBoundForTesting());
+        assertEquals(0, mMockNotificationManager.getNotifications().size());
         verify(mCancelCallback, times(1)).run();
+    }
+
+    @Test
+    public void testPinOptInNotification_WhenPendingTaskHoldsService_PostsUnpinnedNotification() {
+        when(mKeyedService.getActiveTasksCount()).thenReturn(0);
+        mManager.onPendingTaskCountChanged(1);
+        ShadowLooper.idleMainLooper();
+
+        mManager.pinOptInNotification(mCancelCallback);
+        ShadowLooper.idleMainLooper();
+
+        assertTrue(mManager.hasOptInNotification());
+        verify(mCancelCallback, never()).run();
+        assertEquals(1, mMockNotificationManager.getNotifications().size());
+        assertEquals(OPT_IN_NOTIFICATION_ID, mMockNotificationManager.getNotifications().get(0).id);
+        assertEquals(
+                ActorNotificationService.UNPINNED_NOTIFICATION_TAG,
+                mMockNotificationManager.getNotifications().get(0).tag);
+
+        clearInvocations(mServiceController);
+        mManager.onPendingTaskCountChanged(0);
+        ShadowLooper.idleMainLooper(30, TimeUnit.SECONDS);
+
+        assertTrue(mManager.hasOptInNotification());
+        assertTrue(mManager.isServiceBoundForTesting());
+        assertEquals(0, mMockNotificationManager.getNotifications().size());
+        verify(mServiceController)
+                .startOrUpdateForegroundService(
+                        eq(OPT_IN_NOTIFICATION_ID), any(Notification.class));
+        verify(mMockNotificationManager)
+                .cancel(
+                        eq(ActorNotificationService.UNPINNED_NOTIFICATION_TAG),
+                        eq(OPT_IN_NOTIFICATION_ID));
+    }
+
+    @Test
+    public void testOptInNotificationReplacedByPendingTask_RepostsUnpinnedAndRepinsWhenCleared() {
+        when(mKeyedService.getActiveTasksCount()).thenReturn(0);
+
+        mManager.pinOptInNotification(mCancelCallback);
+        ShadowLooper.idleMainLooper();
+        assertTrue(mManager.hasOptInNotification());
+        verify(mServiceController)
+                .startOrUpdateForegroundService(
+                        eq(OPT_IN_NOTIFICATION_ID), any(Notification.class));
+        assertEquals(0, mMockNotificationManager.getNotifications().size());
+
+        mManager.onPendingTaskCountChanged(1);
+        ShadowLooper.idleMainLooper();
+
+        assertTrue(mManager.hasOptInNotification());
+        verify(mCancelCallback, never()).run();
+        verify(mServiceController)
+                .startOrUpdateForegroundService(
+                        eq(ActorNotificationFactory.TASK_STARTS_SOON_NOTIFICATION_ID),
+                        any(Notification.class));
+        verify(mMockNotificationManager).cancel(ActorNotificationFactory.OPT_IN_NOTIFICATION_ID);
+        assertEquals(1, mMockNotificationManager.getNotifications().size());
+        assertEquals(OPT_IN_NOTIFICATION_ID, mMockNotificationManager.getNotifications().get(0).id);
+        assertEquals(
+                ActorNotificationService.UNPINNED_NOTIFICATION_TAG,
+                mMockNotificationManager.getNotifications().get(0).tag);
+        ArgumentCaptor<NotificationWrapper> unpinnedCaptor =
+                ArgumentCaptor.forClass(NotificationWrapper.class);
+        verify(mMockNotificationManager).notify(unpinnedCaptor.capture());
+        assertTrue(unpinnedCaptor.getValue().isSilent());
+
+        clearInvocations(mServiceController);
+        mManager.onPendingTaskCountChanged(0);
+        ShadowLooper.idleMainLooper(30, TimeUnit.SECONDS);
+
+        assertTrue(mManager.hasOptInNotification());
+        assertTrue(mManager.isServiceBoundForTesting());
+        assertEquals(0, mMockNotificationManager.getNotifications().size());
+        verify(mServiceController)
+                .startOrUpdateForegroundService(
+                        eq(OPT_IN_NOTIFICATION_ID), any(Notification.class));
+        verify(mMockNotificationManager)
+                .cancel(
+                        eq(ActorNotificationService.UNPINNED_NOTIFICATION_TAG),
+                        eq(OPT_IN_NOTIFICATION_ID));
+        verify(mServiceController, never()).stopActorForegroundService(anyInt());
+        verify(mServiceController, never()).unbindService();
+
+        mManager.unpinOptInNotification();
+        ShadowLooper.idleMainLooper();
+        assertFalse(mManager.isServiceBoundForTesting());
+        verify(mServiceController).stopActorForegroundService(ServiceCompat.STOP_FOREGROUND_REMOVE);
+        verify(mServiceController).unbindService();
+    }
+
+    private void setTaskTabVisible(boolean visible) {
+        when(mNotificationService.getTask(1)).thenReturn(mTask);
+        when(mTask.getTabs()).thenReturn(TASK_TAB_IDS);
+        when(mServiceController.isActivityVisibleForTabs(TASK_TAB_IDS)).thenReturn(visible);
+    }
+
+    private Notification getPinnedPlaceholderNotification() {
+        ArgumentCaptor<Notification> notificationCaptor =
+                ArgumentCaptor.forClass(Notification.class);
+        verify(mServiceController)
+                .startOrUpdateForegroundService(
+                        eq(ActorNotificationFactory.TASK_STARTS_SOON_NOTIFICATION_ID),
+                        notificationCaptor.capture());
+        return notificationCaptor.getValue();
+    }
+
+    // NotificationCompat implements setSilent() on a non-summary notification through the
+    // summary-only group alert behavior.
+    private static boolean isSilent(Notification notification) {
+        return notification.getGroupAlertBehavior() == Notification.GROUP_ALERT_SUMMARY;
     }
 }

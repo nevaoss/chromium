@@ -4,6 +4,8 @@
 
 package org.chromium.chrome.browser.download.tray;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -13,7 +15,11 @@ import android.app.Activity;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.View.MeasureSpec;
+import android.view.WindowManager;
 import android.widget.FrameLayout;
+
+import androidx.recyclerview.widget.RecyclerView;
 
 import org.junit.After;
 import org.junit.Before;
@@ -28,14 +34,17 @@ import org.robolectric.annotation.Config;
 import org.robolectric.annotation.LooperMode;
 import org.robolectric.shadows.ShadowLooper;
 
+import org.chromium.base.TimeUtils;
 import org.chromium.base.test.BaseRobolectricTestRunner;
 import org.chromium.chrome.browser.download.DownloadStateModel;
 import org.chromium.chrome.browser.download.R;
+import org.chromium.chrome.browser.download.tray.DownloadTrayItemProperties.RowType;
 import org.chromium.components.offline_items_collection.LegacyHelpers;
 import org.chromium.components.offline_items_collection.OfflineContentProvider;
 import org.chromium.components.offline_items_collection.OfflineItem;
 import org.chromium.components.offline_items_collection.OfflineItemState;
 import org.chromium.ui.accessibility.AccessibilityStateTestHelper;
+import org.chromium.ui.modelutil.SimpleRecyclerViewAdapter;
 import org.chromium.ui.widget.AnchoredPopupWindow;
 
 import java.util.List;
@@ -53,14 +62,15 @@ public class DownloadTrayCoordinatorTest {
 
     private DownloadStateModel mModel;
     private DownloadTrayCoordinator mCoordinator;
+    private View mAnchor;
 
     @Before
     public void setUp() {
         Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
         activity.setTheme(R.style.Theme_BrowserUI_DayNight);
         FrameLayout root = new FrameLayout(activity);
-        View anchor = new View(activity);
-        root.addView(anchor, new FrameLayout.LayoutParams(100, 100));
+        mAnchor = new View(activity);
+        root.addView(mAnchor, new FrameLayout.LayoutParams(100, 100));
         activity.setContentView(root);
         ShadowLooper.idleMainLooper();
 
@@ -69,7 +79,7 @@ public class DownloadTrayCoordinatorTest {
                 new DownloadTrayCoordinator(
                         activity,
                         mModel,
-                        () -> anchor,
+                        () -> mAnchor,
                         /* isWindowFocused= */ () -> true,
                         /* isIncognitoSelected= */ () -> false,
                         mOnActioned,
@@ -88,6 +98,7 @@ public class DownloadTrayCoordinatorTest {
         item.id = LegacyHelpers.buildLegacyContentId(/* isOfflinePage= */ false, "a");
         item.title = "report.pdf";
         item.state = OfflineItemState.IN_PROGRESS;
+        item.creationTimeMs = TimeUtils.currentTimeMillis(); // Within the model's recent window.
         mModel.onItemsAdded(List.of(item));
         OfflineItem completed = item.clone();
         completed.state = OfflineItemState.COMPLETE;
@@ -102,10 +113,56 @@ public class DownloadTrayCoordinatorTest {
         return popup;
     }
 
+    private View shownContent() {
+        View content = shownPopup().getContentView();
+        assertNotNull(content);
+        return content;
+    }
+
+    private SimpleRecyclerViewAdapter shownAdapter() {
+        RecyclerView list = shownContent().findViewById(R.id.download_tray_list);
+        SimpleRecyclerViewAdapter adapter = (SimpleRecyclerViewAdapter) list.getAdapter();
+        assertNotNull(adapter);
+        return adapter;
+    }
+
+    /** Builds and binds the first row as the list would; it only lays out rows when drawn. */
+    private View firstRow() {
+        SimpleRecyclerViewAdapter adapter = shownAdapter();
+        RecyclerView list = shownContent().findViewById(R.id.download_tray_list);
+        SimpleRecyclerViewAdapter.ViewHolder holder =
+                adapter.createViewHolder(list, RowType.COMPLETED);
+        adapter.bindViewHolder(holder, 0);
+        return holder.itemView;
+    }
+
+    private static void assertHasHeaderAndFooter(View content, boolean hasHeaderAndFooter) {
+        assertEquals(hasHeaderAndFooter, content.findViewById(R.id.download_tray_header) != null);
+        assertEquals(
+                hasHeaderAndFooter, content.findViewById(R.id.download_tray_full_history) != null);
+    }
+
+    /** Returns whether the window showing {@code content} can take focus. */
+    private static boolean isFocusable(View content) {
+        WindowManager.LayoutParams params =
+                (WindowManager.LayoutParams) content.getRootView().getLayoutParams();
+        return (params.flags & WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) == 0;
+    }
+
+    private static void dispatchTouch(View view, int action, float x, float y) {
+        MotionEvent event = MotionEvent.obtain(0, 0, action, x, y, /* metaState= */ 0);
+        view.dispatchTouchEvent(event);
+        event.recycle();
+    }
+
     @Test
     public void testCompletion_showsPopupThatAutoDismisses() {
         completeDownload();
-        shownPopup();
+        assertEquals(1, shownAdapter().getItemCount());
+        assertHasHeaderAndFooter(shownContent(), false);
+        // It opens on its own, so it leaves focus in the page.
+        assertFalse(isFocusable(shownContent()));
+        assertFalse(mAnchor.isSelected());
 
         ShadowLooper.idleMainLooper(
                 DownloadTrayCoordinator.AUTO_DISMISS_MS - 1, TimeUnit.MILLISECONDS);
@@ -117,8 +174,7 @@ public class DownloadTrayCoordinatorTest {
     @Test
     public void testMouseEnteringPopup_cancelsAutoDismiss() {
         completeDownload();
-        View row = shownPopup().getContentView();
-        assertNotNull(row);
+        View row = firstRow();
 
         MotionEvent hoverEnter =
                 MotionEvent.obtain(0, 0, MotionEvent.ACTION_HOVER_ENTER, 0, 0, /* metaState= */ 0);
@@ -143,12 +199,92 @@ public class DownloadTrayCoordinatorTest {
     public void testClickingRow_opensAndDismisses() {
         OfflineItem item = completeDownload();
 
-        View row = shownPopup().getContentView();
-        assertNotNull(row);
-        row.performClick();
+        firstRow().performClick();
 
         verify(mOnActioned).run();
         verify(mDelegate).openItem(item);
+        assertNull(mCoordinator.getPopupForTesting());
+    }
+
+    @Test
+    public void testFullTray_hasHeaderAndFooterTakesFocusAndStaysUntilClosed() {
+        completeDownload();
+        mCoordinator.toggleFullTray();
+        View content = shownContent();
+        assertEquals(1, shownAdapter().getItemCount());
+        assertHasHeaderAndFooter(content, true);
+        assertTrue(isFocusable(content));
+        assertTrue(mAnchor.isSelected());
+
+        // Opened by the user, it neither auto-dismisses nor closes on hover.
+        ShadowLooper.idleMainLooper(DownloadTrayCoordinator.AUTO_DISMISS_MS, TimeUnit.MILLISECONDS);
+        shownPopup();
+
+        content.findViewById(R.id.download_tray_close).performClick();
+        assertNull(mCoordinator.getPopupForTesting());
+        assertFalse(mAnchor.isSelected());
+    }
+
+    @Test
+    public void testFullTray_closesOnOutsideTapsOnly() {
+        completeDownload();
+        mCoordinator.toggleFullTray();
+        View header = shownContent().findViewById(R.id.download_tray_header);
+        View root = header.getRootView();
+        ShadowLooper.idleMainLooper();
+
+        // A tap on a part of the tray that isn't a button, e.g. its title, leaves it open.
+        int[] headerLocation = new int[2];
+        header.getLocationInWindow(headerLocation);
+        dispatchTouch(root, MotionEvent.ACTION_DOWN, headerLocation[0] + 1, headerLocation[1] + 1);
+        shownPopup();
+
+        // So does one on the toolbar button, whose own click then toggles the tray closed.
+        int[] anchorLocation = new int[2];
+        mAnchor.getLocationOnScreen(anchorLocation);
+        dispatchTouch(
+                root, MotionEvent.ACTION_OUTSIDE, anchorLocation[0] + 1, anchorLocation[1] + 1);
+        shownPopup();
+
+        dispatchTouch(
+                root,
+                MotionEvent.ACTION_OUTSIDE,
+                anchorLocation[0] + 2 * mAnchor.getWidth(),
+                anchorLocation[1] + 2 * mAnchor.getHeight());
+        assertNull(mCoordinator.getPopupForTesting());
+    }
+
+    @Test
+    public void testFullTrayInShortWindow_onlyListShrinks() {
+        completeDownload();
+        mCoordinator.toggleFullTray();
+        View content = shownContent();
+        View header = content.findViewById(R.id.download_tray_header);
+        View list = content.findViewById(R.id.download_tray_list);
+        View footer = content.findViewById(R.id.download_tray_full_history);
+        int widthSpec = MeasureSpec.makeMeasureSpec(320, MeasureSpec.EXACTLY);
+        content.measure(widthSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+        int headerHeight = header.getMeasuredHeight();
+        int listHeight = list.getMeasuredHeight();
+        int footerHeight = footer.getMeasuredHeight();
+
+        // Laid out shorter than it wants, as the popup is in a short window, the header and footer
+        // keep their height and the list, which scrolls, takes what is left, as on desktop.
+        int shortfall = listHeight / 2;
+        int shortHeight = content.getMeasuredHeight() - shortfall;
+        content.measure(widthSpec, MeasureSpec.makeMeasureSpec(shortHeight, MeasureSpec.EXACTLY));
+        assertEquals(headerHeight, header.getMeasuredHeight());
+        assertEquals(footerHeight, footer.getMeasuredHeight());
+        assertEquals(listHeight - shortfall, list.getMeasuredHeight());
+    }
+
+    @Test
+    public void testFullTray_footerOpensDownloadManager() {
+        completeDownload();
+        mCoordinator.toggleFullTray();
+        shownContent().findViewById(R.id.download_tray_full_history).performClick();
+
+        verify(mDelegate).showDownloadManager(/* isIncognito= */ false);
         assertNull(mCoordinator.getPopupForTesting());
     }
 

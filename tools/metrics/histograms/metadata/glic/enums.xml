@@ -334,6 +334,67 @@ chromium-metrics-reviews@google.com.
 
 <!-- LINT.ThenChange(//chrome/browser/glic/experimental_triggering/glic_experimental_triggering_metrics.h:GlicExperimentalTriggeringExecutionOutcome) -->
 
+<!-- LINT.IfChange(GlicExperimentalTriggeringHandlerDestroyReason) -->
+
+<enum name="GlicExperimentalTriggeringHandlerDestroyReason">
+  <int value="0" label="Idle">
+    Handler finished with no actuation session and no live work (e.g., completed
+    opt-in or script-tool action, or a one-shot request with no active session).
+  </int>
+  <int value="1" label="Session Complete">
+    Actuation session ended with COMPLETE.
+  </int>
+  <int value="2" label="Session Stopped">
+    Actuation session ended with STOPPED (StopActuationRequest or
+    kTerminalStopped).
+  </int>
+  <int value="3" label="Session Failed">
+    Actuation session ended with FAILED reported by the web client
+    (kTerminalFailed or SubscriberObservationType::kError).
+  </int>
+  <int value="4" label="Rejected Synchronously">
+    Session ended because Chrome synchronously replied FAILED to an incoming
+    request (e.g., refused initial trigger, missing metadata/payload, version
+    mismatch, or failed continuation precondition).
+  </int>
+  <int value="5" label="Invoke Error">
+    Glic invocation failed with a GlicInvokeError other than supersession, tab
+    closure, or instance destruction.
+  </int>
+  <int value="6" label="Superseded">
+    Session was superseded by another non-continuation Glic invocation
+    (GlicInvokeError::kSuperseded).
+  </int>
+  <int value="7" label="Tab Closed">
+    Target tab closed before completion (GlicInvokeError::kTabClosed,
+    FailPreparedTabClosed(), or InstanceTeardownReason::kTabClosed).
+  </int>
+  <int value="8" label="Instance Destroyed">
+    GlicInstance was destroyed before completion
+    (GlicInvokeError::kInstanceDestroyed* or
+    InstanceTeardownReason::kInstanceDestroyed).
+  </int>
+  <int value="9" label="Client Disconnected">
+    Web client Mojo pipe disconnected unexpectedly (including reconnect grace
+    timeout).
+  </int>
+  <int value="10" label="Registration Failed">
+    Failed to register the updates handler with
+    GlicExperimentalTriggeringManager (or manager unavailable).
+  </int>
+  <int value="11" label="Coordinator Shutdown">
+    Coordinator was destroyed while the handler had not ended its session.
+  </int>
+  <int value="12" label="Unexpected Live Destruction">
+    Invariant-violation safety-net bucket: handler was destroyed without going
+    through OnUpdatesHandlerCleanup() or coordinator shutdown, or
+    OnUpdatesHandlerCleanup() destroyed a handler that still had live work or an
+    unfinished actuation session.
+  </int>
+</enum>
+
+<!-- LINT.ThenChange(//chrome/browser/glic/experimental_triggering/glic_experimental_triggering_metrics.h:GlicExperimentalTriggeringHandlerDestroyReason) -->
+
 <!-- LINT.IfChange(GlicExperimentalTriggeringIncomingMessageResult) -->
 
 <enum name="GlicExperimentalTriggeringIncomingMessageResult">
@@ -363,6 +424,35 @@ chromium-metrics-reviews@google.com.
 </enum>
 
 <!-- LINT.ThenChange(//chrome/browser/glic/experimental_triggering/glic_experimental_triggering_metrics.h:GlicExperimentalTriggeringIncomingMessageResult) -->
+
+<!-- LINT.IfChange(GlicExperimentalTriggeringSequenceAnomaly) -->
+
+<enum name="GlicExperimentalTriggeringSequenceAnomaly">
+  <int value="0" label="Stream Restarted">
+    Request carried last_seen_sequence_number &gt;= 0 while this handler had
+    issued 0 replies (StopActuationRequest and TaskMetadataUpdated on a fresh
+    handler are exempt).
+  </int>
+  <int value="1" label="Missing History">
+    First request observed by this handler carried sender_sequence_number &gt; 0
+    (StopActuationRequest and TaskMetadataUpdated are exempt).
+  </int>
+  <int value="2" label="Last Seen Ahead Of Sent">
+    Request carried last_seen_sequence_number &gt;= the number of replies issued
+    by this handler (with at least 1 reply issued).
+  </int>
+  <int value="3" label="Request Gap">
+    Request carried sender_sequence_number &gt; max_seen_request_sequence_number
+    + 1.
+  </int>
+  <int value="4" label="Duplicate Or Replayed Request">
+    Request carried sender_sequence_number &lt;=
+    max_seen_request_sequence_number (duplicate, replayed, or out-of-order late
+    request).
+  </int>
+</enum>
+
+<!-- LINT.ThenChange(//chrome/browser/glic/experimental_triggering/glic_experimental_triggering_metrics.h:GlicExperimentalTriggeringSequenceAnomaly) -->
 
 <!-- LINT.IfChange(GlicExperimentalTriggeringState) -->
 
@@ -544,6 +634,8 @@ chromium-metrics-reviews@google.com.
   <int value="109" label="OnInputFocused"/>
   <int value="110" label="OnTooltipImpression"/>
   <int value="111" label="OnTooltipHidden"/>
+  <int value="112" label="OnOptinRejected"/>
+  <int value="113" label="OnUserInputHeldForOnboarding"/>
 </enum>
 
 <!-- LINT.ThenChange(//chrome/browser/glic/public/glic_api_metrics.h:GlicHostApiRequestId) -->
@@ -589,7 +681,7 @@ chromium-metrics-reviews@google.com.
   <int value="3" label="Text and Audio input submitted"/>
 </enum>
 
-<!-- LINT.ThenChange(//chrome/browser/glic/glic_metrics.h:GlicInputModesUsed) -->
+<!-- LINT.ThenChange(//chrome/browser/glic/service/metrics/metrics_types.h:GlicInputModesUsed) -->
 
 <!-- LINT.IfChange(GlicInstanceEvent) -->
 
@@ -770,6 +862,7 @@ chromium-metrics-reviews@google.com.
   <int value="25" label="Instance destroyed: shutdown"/>
   <int value="26" label="Panel closed before the client was ready"/>
   <int value="27" label="User did not sign in before the invocation timed out"/>
+  <int value="28" label="Browser in locked fullscreen"/>
 </enum>
 
 <!-- LINT.ThenChange(//chrome/browser/glic/public/glic_invoke_options.h:GlicInvokeError) -->
@@ -1041,7 +1134,7 @@ chromium-metrics-reviews@google.com.
   </int>
 </enum>
 
-<!-- LINT.ThenChange(//chrome/browser/resources/glic/glic_api_impl/host/glic_api_host.ts:GlicRequestEvent, //chrome/browser/glic/glic_metrics.h:GlicRequestEvent) -->
+<!-- LINT.ThenChange(//chrome/browser/glic/host/glic.mojom:GlicRequestEvent) -->
 
 <!-- LINT.IfChange(RequiredExperimentalOptIn) -->
 
@@ -1278,6 +1371,16 @@ chromium-metrics-reviews@google.com.
 
 <!-- LINT.ThenChange(//chrome/browser/glic/service/metrics/metrics_types.h:ResponseSegmentation) -->
 
+<!-- LINT.IfChange(GlicResponseStopCause) -->
+
+<enum name="GlicResponseStopCause">
+  <int value="0" label="Unknown (completed)"/>
+  <int value="1" label="User"/>
+  <int value="2" label="Other (stopped by the client)"/>
+</enum>
+
+<!-- LINT.ThenChange(//chrome/browser/glic/host/glic.mojom:ResponseStopCause) -->
+
 <!-- LINT.IfChange(GlicSbThreatType) -->
 
 <enum name="GlicSbThreatType">
@@ -1338,7 +1441,7 @@ chromium-metrics-reviews@google.com.
   <int value="2" label="PinTabForSharingSucceeded"/>
 </enum>
 
-<!-- LINT.ThenChange(//chrome/browser/glic/glic_metrics.h:GlicTabPinnedForSharingResult) -->
+<!-- LINT.ThenChange(//chrome/browser/glic/service/metrics/metrics_types.h:GlicTabPinnedForSharingResult) -->
 
 <!-- LINT.IfChange(GlicTooltipMultiTabImpression) -->
 
@@ -1643,7 +1746,7 @@ chromium-metrics-reviews@google.com.
   <int value="29" label="kFailedLiveModeActive"/>
 </enum>
 
-<!-- LINT.ThenChange(//chrome/browser/glic/glic_metrics.h:ShareImageResult) -->
+<!-- LINT.ThenChange(//chrome/browser/glic/host/context/glic_share_image_handler.h:ShareImageResult) -->
 
 <!-- LINT.IfChange(SkillBuilderEvent) -->
 

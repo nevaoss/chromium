@@ -122,9 +122,6 @@ BASE_DECLARE_FEATURE(kIOSChooseFromDriveSignedOut);
 // ExperienceKit for signed out users.
 BASE_DECLARE_FEATURE(kIOSDateToCalendarSignedOut);
 
-// Feature flag enabling the save to drive feature for signed out users.
-BASE_DECLARE_FEATURE(kIOSSaveToDriveSignedOut);
-
 // Feature flag enabling the save to photos feature for signed out users.
 BASE_DECLARE_FEATURE(kIOSSaveToPhotosSignedOut);
 
@@ -372,9 +369,6 @@ extern const char kIOSExpandedTipsOrderParam[];
 
 // Returns whether `kIOSExpandTips` is enabled.
 bool IsIOSExpandedTipsEnabled();
-
-// Feature flag for the one-time default browser notification.
-BASE_DECLARE_FEATURE(kIOSOneTimeDefaultBrowserNotification);
 
 // Feature flag to show an alert to the user when only provisiona notifications
 // are allowed.

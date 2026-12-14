@@ -118,6 +118,9 @@ BASE_FEATURE(kMdnsResponderGeneratedNameListing,
 BASE_FEATURE(kOpaqueResponseBlockingErrorsForAllFetches,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
+// Controls whether ORB content sniffers use the Rust implementation.
+BASE_FEATURE(kOrbSniffersInRust, base::FEATURE_DISABLED_BY_DEFAULT);
+
 // Enable support for ACCEPT_CH H2/3 frame as part of Client Hint Reliability.
 // See:
 // https://tools.ietf.org/html/draft-davidben-http-client-hint-reliability-02#section-4.3
@@ -187,20 +190,6 @@ BASE_FEATURE(kDisallowInterventionInCorsSafelistedHeaders,
 // Do not send TLS client certificates in CORS preflight. Omit all client certs
 // and continue the handshake without sending one if requested.
 BASE_FEATURE(kOmitCorsClientCert, base::FEATURE_DISABLED_BY_DEFAULT);
-
-// Enables support for the `Variants` response header and reduce
-// accept-language. https://github.com/Tanych/accept-language
-BASE_FEATURE(kReduceAcceptLanguage, base::FEATURE_DISABLED_BY_DEFAULT);
-
-BASE_FEATURE_PARAM(base::TimeDelta,
-                   kReduceAcceptLanguageCacheDuration,
-                   &kReduceAcceptLanguage,
-                   "reduce-accept-language-cache-duration",
-                   base::Days(30));
-
-// Enables support for the `Variants` response header and reduce
-// Accept-Language HTTP header only.
-BASE_FEATURE(kReduceAcceptLanguageHTTP, base::FEATURE_DISABLED_BY_DEFAULT);
 
 // Enables Local Network Access checks.
 // Blocks local network requests without user permission to prevent exploitation
@@ -576,5 +565,6 @@ BASE_FEATURE_PARAM(std::string,
                    &kDnsHostMappingExperiment,
                    /*name=*/"rules",
                    /*default_value=*/"");
+BASE_FEATURE(kSocketLayerNetworkThrottling, base::FEATURE_DISABLED_BY_DEFAULT);
 
 }  // namespace network::features

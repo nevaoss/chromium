@@ -30,36 +30,6 @@ namespace gfx {
 class Point;
 }
 
-// Test configurations for PDF extension tests that test GuestView vs. OOPIF and
-// XFA support. GuestView with XFA is unsupported and omitted.
-enum class PDFExtensionTestState {
-  kGuestViewNoXfa,
-  kOopifPdfNoXfa,
-  kOopifPdfXfa,
-};
-
-inline bool PDFTestStateUseOopif(PDFExtensionTestState state) {
-  switch (state) {
-    case PDFExtensionTestState::kGuestViewNoXfa:
-      return false;
-    case PDFExtensionTestState::kOopifPdfNoXfa:
-    case PDFExtensionTestState::kOopifPdfXfa:
-      return true;
-  }
-  NOTREACHED();
-}
-
-inline bool PDFTestStateEnableXfa(PDFExtensionTestState state) {
-  switch (state) {
-    case PDFExtensionTestState::kGuestViewNoXfa:
-    case PDFExtensionTestState::kOopifPdfNoXfa:
-      return false;
-    case PDFExtensionTestState::kOopifPdfXfa:
-      return true;
-  }
-  NOTREACHED();
-}
-
 class PDFExtensionTestBase : public extensions::ExtensionApiTest {
  public:
   PDFExtensionTestBase();
@@ -76,9 +46,7 @@ class PDFExtensionTestBase : public extensions::ExtensionApiTest {
 
   // Load the PDF at the given URL and ensure it has finished loading. Return
   // true if it loads successfully or false if it fails. If it doesn't finish
-  // loading the test will hang. This is done from outside of the BrowserPlugin
-  // guest to ensure sending messages to/from the plugin works correctly from
-  // there, since the PdfScriptingApi relies on doing this as well.
+  // loading the test will hang.
   testing::AssertionResult LoadPdf(const GURL& url);
 
   // Same as LoadPDF(), but loads into a new tab.
@@ -86,9 +54,8 @@ class PDFExtensionTestBase : public extensions::ExtensionApiTest {
 
   // Same as `LoadPdf()` but loads URLs where the first child of the primary
   // main frame should be the embedder. This is a common case where an HTML page
-  // only embeds a single PDF. For GuestView PDF viewer, the embedder must be an
-  // embed element. `options` customizes how to check whether the PDF has
-  // loaded.
+  // only embeds a single PDF. `options` customizes how to check whether the PDF
+  // has loaded.
   testing::AssertionResult LoadPdfInFirstChild(
       const GURL& url,
       const pdf_extension_test_util::EnsurePDFHasLoadedOptions& options = {});
@@ -120,11 +87,6 @@ class PDFExtensionTestBase : public extensions::ExtensionApiTest {
                                 bool expect_success);
 
   content::WebContents* GetActiveWebContents();
-
-  // For OOPIF PDF viewer, returns the active `WebContents`, as there is only a
-  // single `WebContents`. For GuestView PDF viewer, returns the embedder
-  // `WebContents`.
-  content::WebContents* GetEmbedderWebContents();
 
   // Resets the feature list, can be used when nested feature lists exist.
   void ResetFeatureList();

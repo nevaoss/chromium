@@ -36,10 +36,12 @@
 #include <utility>
 
 #include "base/auto_reset.h"
+#include "base/check.h"
 #include "base/dcheck_is_on.h"
 #include "base/debug/dump_without_crashing.h"
 #include "base/i18n/time_formatting.h"
 #include "base/metrics/histogram_functions.h"
+#include "base/no_destructor.h"
 #include "base/notreached.h"
 #include "base/strings/stringprintf.h"
 #include "base/task/single_thread_task_runner.h"
@@ -65,7 +67,6 @@
 #include "services/network/public/mojom/trust_tokens.mojom-blink.h"
 #include "services/network/public/mojom/web_sandbox_flags.mojom-blink.h"
 #include "third_party/blink/public/common/features.h"
-#include "third_party/blink/public/common/permissions_policy/document_policy_features.h"
 #include "third_party/blink/public/common/thread_safe_browser_interface_broker_proxy.h"
 #include "third_party/blink/public/mojom/css/preferred_color_scheme.mojom-blink.h"
 #include "third_party/blink/public/mojom/css/preferred_contrast.mojom-blink.h"
@@ -422,7 +423,6 @@
 #include "third_party/blink/renderer/platform/wtf/cross_thread_functional.h"
 #include "third_party/blink/renderer/platform/wtf/functional.h"
 #include "third_party/blink/renderer/platform/wtf/hash_functions.h"
-#include "third_party/blink/renderer/platform/wtf/std_lib_extras.h"
 #include "third_party/blink/renderer/platform/wtf/text/character_names.h"
 #include "third_party/blink/renderer/platform/wtf/text/character_visitor.h"
 #include "third_party/blink/renderer/platform/wtf/text/code_point_iterator.h"
@@ -430,6 +430,7 @@
 #include "third_party/blink/renderer/platform/wtf/text/string_buffer.h"
 #include "third_party/blink/renderer/platform/wtf/text/text_encoding_registry.h"
 #include "third_party/blink/renderer/platform/wtf/text/utf16.h"
+#include "third_party/blink/renderer/platform/wtf/wtf.h"
 #include "third_party/perfetto/include/perfetto/tracing/track_event_args.h"
 
 namespace blink {
@@ -449,10 +450,11 @@ class IntrinsicSizeResizeObserverDelegate : public ResizeObserver::Delegate {
 using WeakDocumentSet = blink::HeapHashSet<blink::WeakMember<blink::Document>>;
 
 WeakDocumentSet& LiveDocumentSet() {
+  DCHECK(IsMainThread());
   using WeakDocumentSetHolder = blink::DisallowNewWrapper<WeakDocumentSet>;
-  DEFINE_STATIC_LOCAL(blink::Persistent<WeakDocumentSetHolder>, holder,
-                      (blink::MakeGarbageCollected<WeakDocumentSetHolder>()));
-  return holder->Value();
+  static base::NoDestructor<Persistent<WeakDocumentSetHolder>> holder(
+      MakeGarbageCollected<WeakDocumentSetHolder>());
+  return (*holder)->Value();
 }
 #endif
 
@@ -529,15 +531,15 @@ bool HasSelectInNameAttribute(Element& element) {
 }
 
 bool IsRoleCombobox(Element& element) {
-  DEFINE_STATIC_LOCAL(const AtomicString, combobox,
-                      (AtomicString::FromLiteral<"combobox">()));
-  return element.getAttribute(html_names::kRoleAttr) == combobox;
+  static const base::NoDestructor<AtomicString> combobox(
+      AtomicString::FromLiteral<"combobox">());
+  return element.getAttribute(html_names::kRoleAttr) == *combobox;
 }
 
 bool IsAriaHasPopupListbox(Element& element) {
-  DEFINE_STATIC_LOCAL(const AtomicString, listbox,
-                      (AtomicString::FromLiteral<"listbox">()));
-  return element.getAttribute(html_names::kAriaHaspopupAttr) == listbox;
+  static const base::NoDestructor<AtomicString> listbox(
+      AtomicString::FromLiteral<"listbox">());
+  return element.getAttribute(html_names::kAriaHaspopupAttr) == *listbox;
 }
 
 // This function is a heuristic to detect synthetic selects.
@@ -1296,21 +1298,6 @@ Location* Document::location() const {
     return nullptr;
 
   return domWindow()->location();
-}
-
-bool Document::DocumentPolicyFeatureObserved(
-    mojom::blink::DocumentPolicyFeature feature) {
-  wtf_size_t feature_index = static_cast<wtf_size_t>(feature);
-  if (parsed_document_policies_.size() == 0) {
-    parsed_document_policies_.resize(
-        static_cast<wtf_size_t>(
-            mojom::blink::DocumentPolicyFeature::kMaxValue) +
-        1);
-  } else if (parsed_document_policies_[feature_index]) {
-    return true;
-  }
-  parsed_document_policies_[feature_index] = true;
-  return false;
 }
 
 void Document::ChildrenChanged(const ChildrenChange& change) {
@@ -2512,6 +2499,9 @@ Document::CalculateStyleAndLayoutTreeUpdateForThisDocument() const {
   if (style_engine_->NeedsStyleRecalc()) {
     return StyleAndLayoutTreeUpdate::kAnalyzed;
   }
+  if (style_engine_->HasFlatTreeMovedNodes()) {
+    return StyleAndLayoutTreeUpdate::kAnalyzed;
+  }
   if (style_engine_->NeedsStyleInvalidation()) {
     return StyleAndLayoutTreeUpdate::kAnalyzed;
   }
@@ -2834,6 +2824,8 @@ void Document::UpdateStyleAndLayoutTreeForThisDocument() {
   UpdateUseShadowTreesIfNeeded();
 
   UpdateOverscrollCommandTargets();
+
+  style_engine.DetachDisplayLockedFlatTreeMovedNodesIfNeeded();
 
   style_engine.UpdateActiveStyle();
   style_engine.UpdateCounterStyles();
@@ -6843,8 +6835,9 @@ void Document::DispatchMediaQueryListEvents() {
 }
 
 Document::EventFactorySet& Document::EventFactories() {
-  DEFINE_STATIC_LOCAL(EventFactorySet, event_factory, ());
-  return event_factory;
+  DCHECK(IsMainThread());
+  static base::NoDestructor<EventFactorySet> event_factory;
+  return *event_factory;
 }
 
 void Document::RegisterEventFactory(

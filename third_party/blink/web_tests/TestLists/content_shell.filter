@@ -49,8 +49,6 @@ external/wpt/css/css-color/composited-filters-under-opacity.html
 external/wpt/css/css-color/deprecated-sameas-010.html
 external/wpt/css/css-color/filters-under-will-change-opacity.html
 external/wpt/css/css-color/system-color-consistency.html
-external/wpt/css/css-color/system-color-hightlights-vs-getSelection-001.html
-external/wpt/css/css-color/system-color-hightlights-vs-getSelection-002.html
 external/wpt/css/css-color/system-color-support.html
 external/wpt/css/css-contain/content-visibility/content-visibility-vs-scrollIntoView-001.html
 external/wpt/css/css-contain/content-visibility/content-visibility-with-top-layer-008.html
@@ -62,7 +60,6 @@ external/wpt/css/css-layout-api/fallback-intrinsic-sizes/constructor-error.https
 external/wpt/css/css-layout-api/fallback-layout/constructor-error.https.html
 external/wpt/css/cssom-view/range-bounding-client-rect-with-display-contents.html
 external/wpt/css/css-overflow/line-clamp/block-ellipsis-bidi-002.html
-external/wpt/css/css-pseudo/active-selection-014.html
 external/wpt/css/css-pseudo/first-letter-001.html
 external/wpt/css/css-pseudo/highlight-cascade/highlight-cascade-008.html
 external/wpt/css/css-pseudo/highlight-cascade/highlight-currentcolor-painting-properties-001.html
@@ -395,11 +392,11 @@ external/wpt/css/css-contain/content-visibility/content-visibility-096.html
 external/wpt/css/css-contain/content-visibility/content-visibility-097.html
 external/wpt/css/css-flexbox/scrollbars-auto.html
 external/wpt/css/css-flexbox/scrollbars.html
-external/wpt/css/css-grid/grid-lanes/overflow/grid-lanes-overflow-reverse-001.html
-external/wpt/css/css-grid/grid-lanes/overflow/grid-lanes-overflow-reverse-002.html
-external/wpt/css/css-grid/grid-lanes/overflow/grid-lanes-overflow-reverse-004.html
-external/wpt/css/css-grid/grid-lanes/overflow/grid-lanes-overflow-reverse-baseline-001.html
-external/wpt/css/css-grid/grid-lanes/overflow/grid-lanes-overflow-reverse-baseline-002.html
+external/wpt/css/css-grid/grid-lanes/overflow/grid-lanes-overflow-reverse-001.tentative.html
+external/wpt/css/css-grid/grid-lanes/overflow/grid-lanes-overflow-reverse-002.tentative.html
+external/wpt/css/css-grid/grid-lanes/overflow/grid-lanes-overflow-reverse-004.tentative.html
+external/wpt/css/css-grid/grid-lanes/overflow/grid-lanes-overflow-reverse-baseline-001.tentative.html
+external/wpt/css/css-grid/grid-lanes/overflow/grid-lanes-overflow-reverse-baseline-002.tentative.html
 
 virtual/composite-clip-path-animation/external/wpt/css/css-masking/clip-path/animations/clip-path-animation*
 virtual/composite-clip-path-animation/external/wpt/css/css-masking/clip-path/animations/clip-path-transition*

@@ -25,6 +25,7 @@ source_set("omnibox") {
     "omnibox_popup_content_delegate.h",
     "omnibox_popup_full_presenter.h",
     "omnibox_popup_host.h",
+    "omnibox_popup_location_bar_host.h",
     "omnibox_popup_presenter.h",
     "omnibox_popup_presenter_base.h",
     "omnibox_popup_presenter_delegate.h",
@@ -108,6 +109,7 @@ source_set("impl") {
     "omnibox_popup_closer.cc",
     "omnibox_popup_content_config.cc",
     "omnibox_popup_full_presenter.cc",
+    "omnibox_popup_location_bar_host.cc",
     "omnibox_popup_presenter.cc",
     "omnibox_popup_presenter_base.cc",
     "omnibox_popup_tab_selection_listener.cc",
@@ -218,6 +220,19 @@ if (is_mac) {
       "//ui/views",
     ]
   }
+
+  source_set("native_widget_mac_test_util") {
+    testonly = true
+    sources = [
+      "omnibox_popup_native_widget_mac_test_util.h",
+      "omnibox_popup_native_widget_mac_test_util.mm",
+    ]
+    deps = [
+      "//base",
+      "//components/remote_cocoa/app_shim",
+      "//ui/views",
+    ]
+  }
 }
 
 source_set("unit_tests") {
@@ -230,6 +245,7 @@ source_set("unit_tests") {
     "omnibox_popup_full_presenter_unittest.cc",
     "omnibox_popup_presenter_base_unittest.cc",
     "omnibox_popup_view_full_webui_unittest.cc",
+    "omnibox_popup_webui_base_content_unittest.cc",
     "omnibox_popup_webui_pool_unittest.cc",
     "omnibox_result_view_unittest.cc",
     "omnibox_view_views_unittest.cc",
@@ -245,6 +261,7 @@ source_set("unit_tests") {
     "//chrome/browser/ui/browser_window",
     "//chrome/browser/ui/browser_window/test:test_support",
     "//chrome/browser/ui/omnibox",
+    "//chrome/browser/ui/omnibox:test_support",
     "//chrome/browser/ui/views:bubble_anchor_util_views",
     "//chrome/browser/ui/views:layout_provider",
     "//chrome/browser/ui/views/toolbar:test_support",
@@ -322,6 +339,7 @@ source_set("browser_tests") {
     "omnibox_aim_popup_browsertest.cc",
     "omnibox_aim_popup_share_across_windows_browsertest.cc",
     "omnibox_full_popup_webui_content_browsertest.cc",
+    "omnibox_popup_location_bar_host_browsertest.cc",
     "omnibox_popup_presenter_move_browsertest.cc",
     "omnibox_popup_resource_budget_browsertest.cc",
     "omnibox_popup_share_across_windows_browsertest.cc",
@@ -368,6 +386,7 @@ source_set("browser_tests") {
     "//components/contextual_search:public",
     "//components/keyed_service/content",
     "//components/omnibox/browser",
+    "//components/omnibox/common:features",
     "//components/permissions",
     "//components/permissions:test_support",
     "//components/strings:components_strings",
@@ -399,6 +418,7 @@ if (!is_chromeos_device) {
     sources = [
       "inline_location_signaling_interactive_uitest.cc",
       "omnibox_aim_popup_interactive_uitest.cc",
+      "omnibox_popup_location_bar_host_interactive_uitest.cc",
       "omnibox_popup_view_views_interactive_uitest.cc",
       "omnibox_popup_view_webui_interactive_uitest.cc",
       "omnibox_view_views_interactive_uitest.cc",
@@ -426,7 +446,6 @@ if (!is_chromeos_device) {
       "//chrome/browser/ui/location_bar",
       "//chrome/browser/ui/omnibox",
       "//chrome/browser/ui/permission_bubble",
-      "//chrome/browser/ui/tabs/organizer",
       "//chrome/browser/ui/views/accessibility:dump_accessibility_events_views_browsertest_base",
       "//chrome/browser/ui/views/frame",
       "//chrome/browser/ui/views/frame:browser_view_header",

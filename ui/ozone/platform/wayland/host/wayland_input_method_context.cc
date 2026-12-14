@@ -66,8 +66,9 @@ std::optional<size_t> OffsetFromUTF8Offset(std::string_view text,
     return std::nullopt;
 
   std::u16string converted;
-  if (!base::UTF8ToUTF16(text.data(), offset, &converted))
+  if (!base::UTF8ToUTF16(text.substr(0, offset), &converted)) {
     return std::nullopt;
+  }
 
   return converted.size();
 }
@@ -239,8 +240,13 @@ class WaylandInputmethodContextV3Client : public ZwpTextInputV3Client {
     context_->OnCommitString(text);
   }
 
-  void OnDeleteSurroundingText(int32_t index, uint32_t length) override {
-    context_->OnDeleteSurroundingText(index, length);
+  void OnDeleteSurroundingText(uint32_t before_length,
+                               uint32_t after_length) override {
+    context_->OnDeleteSurroundingTextAroundCursor(before_length, after_length);
+  }
+
+  void OnInputEventsApplied() override {
+    context_->SendPredictedSurroundingText();
   }
 
  private:
@@ -522,14 +528,31 @@ void WaylandInputMethodContext::SetSurroundingText(
     return;
   }
 
-  size_t utf16_offset = text_range.GetMin();
-  surrounding_text_tracker_.Update(text, utf16_offset, selection_range);
+  surrounding_text_tracker_.Update(text, text_range.GetMin(), selection_range);
+  SendSurroundingText(text, text_range, composition_range, selection_range);
+}
 
+void WaylandInputMethodContext::SendPredictedSurroundingText() {
+  const auto& [surrounding_text, utf16_offset, selection, composition] =
+      surrounding_text_tracker_.predicted_state();
+  SendSurroundingText(
+      surrounding_text,
+      gfx::Range(utf16_offset, utf16_offset + surrounding_text.length()),
+      composition.is_empty() ? gfx::Range::InvalidRange() : composition,
+      selection);
+}
+
+void WaylandInputMethodContext::SendSurroundingText(
+    const std::u16string& text,
+    const gfx::Range& text_range,
+    const gfx::Range& composition_range,
+    const gfx::Range& selection_range) {
   if (!text_input_v3_ && !text_input_v1_) {
     return;
   }
 
   // Convert into UTF8 unit.
+  size_t utf16_offset = text_range.GetMin();
   std::vector<size_t> offsets_for_adjustment = {
       selection_range.start() - utf16_offset,
       selection_range.end() - utf16_offset};
@@ -786,6 +809,7 @@ void WaylandInputMethodContext::OnCursorPosition(int32_t index,
   surrounding_text_tracker_.OnSetEditableSelectionRange(new_selection_range);
 }
 
+<<<<<<< HEAD
 void WaylandInputMethodContext::OnDeleteSurroundingText(int32_t index,
                                                         uint32_t length) {
 #if BUILDFLAG(IS_NEVA_APPRUNTIME)
@@ -800,6 +824,31 @@ void WaylandInputMethodContext::OnDeleteSurroundingText(int32_t index,
   const size_t start = surrounding_text_offset_ + index;
   DeleteSurroundingTextInRange(start, start + length);
 #endif  // BUILDFLAG(IS_NEVA_APPRUNTIME)
+=======
+void WaylandInputMethodContext::OnDeleteSurroundingTextAroundCursor(
+    uint32_t before_length,
+    uint32_t after_length) {
+  const auto& [surrounding_text, utf16_offset, selection, composition] =
+      surrounding_text_tracker_.predicted_state();
+  CHECK(selection.IsValid(), base::NotFatalUntil::M163);
+
+  // The preedit text is removed before the deletion, so delete around it if
+  // present. The lengths exclude the selection.
+  const gfx::Range& range = composition.is_empty() ? selection : composition;
+  std::vector<size_t> offsets = {range.GetMin() - utf16_offset,
+                                 range.GetMax() - utf16_offset};
+  const std::string text_utf8 =
+      base::UTF16ToUTF8AndAdjustOffsets(surrounding_text, &offsets);
+  if (std::ranges::contains(offsets, std::u16string::npos)) {
+    LOG(ERROR) << "The selection range for surrounding text is invalid.";
+    return;
+  }
+
+  // Clamp the deletion to the surrounding text.
+  DeleteSurroundingTextInRange(
+      offsets[0] - std::min<size_t>(before_length, offsets[0]),
+      std::min<size_t>(offsets[1] + after_length, text_utf8.size()));
+>>>>>>> 160.0.8168.0~1
 }
 
 void WaylandInputMethodContext::OnDeleteSurroundingTextRelativeToCursor(
@@ -917,7 +966,6 @@ void WaylandInputMethodContext::OnModifiersMap(
 
 void WaylandInputMethodContext::OnTextInputFocusChanged(bool focused) {
   CHECK(text_input_v3_);
-  window_focused_ = focused;
   MaybeUpdateActivated(false);
 }
 
@@ -928,6 +976,20 @@ void WaylandInputMethodContext::OnKeyboardFocusChanged(bool focused) {
   }
   window_focused_ = focused;
   MaybeUpdateActivated(false);
+}
+
+bool WaylandInputMethodContext::WindowHasTextInputFocusForTextInputV3() const {
+  if (!text_input_v3_ || !window_) {
+    return false;
+  }
+  // Bubbles are wl_subsurfaces, so zwp_text_input_v3.enter is received for the
+  // surface of their closest xdg_toplevel or xdg_popup ancestor instead.
+  WaylandWindow* target = window_->AsWaylandBubble()
+                              ? window_->GetXdgParentWindow()
+                              : window_.get();
+  auto* focused_window =
+      connection_->window_manager()->GetCurrentTextInputFocusedWindow();
+  return focused_window && focused_window == target;
 }
 
 bool WaylandInputMethodContext::WindowIsActiveForTextInputV1() const {
@@ -951,10 +1013,11 @@ void WaylandInputMethodContext::MaybeUpdateActivated(
 
   // Activate Wayland IME only if the following conditions are met:
   // 1) InputMethod has some TextInputClient connected.
-  // 2) The associated window for this context is focused, or there is an
-  //    active window for text-input-v1.
-  bool activated =
-      focused_ && (window_focused_ || WindowIsActiveForTextInputV1());
+  // 2) The associated window for this context (or, for text-input-v3 in a
+  //    bubble, its xdg parent window) is focused, or there is an active window
+  //    for text-input-v1.
+  bool activated = focused_ && (WindowHasTextInputFocusForTextInputV3() ||
+                                WindowIsActiveForTextInputV1());
   if (activated_ == activated)
     return;
 

@@ -971,7 +971,13 @@ std::optional<int> ChromeMainDelegate::PostEarlyInitialization(
       chrome_content_browser_client_->startup_data()
           ->chrome_feature_list_creator();
 
-  if (!IsInitFeatureListEarly()) {
+  if (DidPerformEarlyInitialization()) {
+#if BUILDFLAG(IS_ANDROID)
+    // Java might have created Local State early, but deferred creating the
+    // FeatureList (e.g. while fetching the first-run variations seed).
+    variations::android::EnsureFeatureListInitialized();
+#endif
+  } else {
     // The DBus initialization above is needed for FeatureList creation here;
     // and features are needed for Mojo initialization.
     chrome_feature_list_creator->CreateFeatureList();
@@ -1089,7 +1095,7 @@ ChromeMainDelegate::CreateVariationsIdsProvider() {
 }
 
 void ChromeMainDelegate::CreateThreadPool(std::string_view name) {
-  if (!IsInitFeatureListEarly()) {
+  if (!DidPerformEarlyInitialization()) {
     // The ThreadGroupProfiler client must be set before thread pool is created.
     base::ThreadGroupProfiler::SetClient(
         std::make_unique<ChromeThreadGroupProfilerClient>());
@@ -1412,7 +1418,7 @@ std::optional<int> ChromeMainDelegate::BasicStartupComplete() {
 #endif  // BUILDFLAG(IS_WIN)
 #endif  // !defined(BUILDING_CHROME_RENDERER)
 
-  if (!IsInitFeatureListEarly()) {
+  if (!DidPerformEarlyInitialization()) {
     chrome::RegisterPathProvider();
   }
 
@@ -1655,27 +1661,20 @@ void ChromeMainDelegate::PreSandboxStartup() {
     // Therefore file descriptors to the .pak files that we need are passed in
     // at process creation time.
     auto* global_descriptors = base::GlobalDescriptors::GetInstance();
-    int pak_fd =
-        global_descriptors->Get(kAndroidMainWebViewLocalePakDescriptor);
+    int pak_fd = global_descriptors->Get(kAndroidMainLocalePakDescriptor);
     base::MemoryMappedFile::Region pak_region =
-        global_descriptors->GetRegion(kAndroidMainWebViewLocalePakDescriptor);
+        global_descriptors->GetRegion(kAndroidMainLocalePakDescriptor);
     ui::ResourceBundle::InitSharedInstanceWithPakFileRegion(base::File(pak_fd),
                                                             pak_region);
 
-    int additional_locale_pak_keys[] = {
-        kAndroidMainNonWebViewLocalePakDescriptor,
-        kAndroidFallbackWebViewLocalePakDescriptor,
-        kAndroidFallbackNonWebViewLocalePakDescriptor,
-    };
-    for (int additional_locale_pak_key : additional_locale_pak_keys) {
-      // Load additional locale .pak file if it exists.
-      pak_fd = global_descriptors->MaybeGet(additional_locale_pak_key);
-      if (pak_fd != -1) {
-        pak_region = global_descriptors->GetRegion(additional_locale_pak_key);
-        ui::ResourceBundle::GetSharedInstance()
-            .LoadAdditionalLocaleDataWithPakFileRegion(base::File(pak_fd),
-                                                       pak_region);
-      }
+    // Load fallback locale .pak file if it exists.
+    pak_fd = global_descriptors->MaybeGet(kAndroidFallbackLocalePakDescriptor);
+    if (pak_fd != -1) {
+      pak_region =
+          global_descriptors->GetRegion(kAndroidFallbackLocalePakDescriptor);
+      ui::ResourceBundle::GetSharedInstance()
+          .LoadAdditionalLocaleDataWithPakFileRegion(base::File(pak_fd),
+                                                     pak_region);
     }
 
     // Define PAK file configurations with their scale factors
@@ -2056,9 +2055,12 @@ void ChromeMainDelegate::InitializeMemorySystem() {
       .Initialize(memory_system_);
 }
 
-bool ChromeMainDelegate::IsInitFeatureListEarly() {
+bool ChromeMainDelegate::DidPerformEarlyInitialization() {
 #if BUILDFLAG(IS_ANDROID)
-  return variations::android::DidInitFeatureListEarly();
+  // Local State, the ThreadPool, and BrowserTaskExecutor already exist, even if
+  // the FeatureList itself might not yet. PostEarlyInitialization() creates
+  // the FeatureList if needed.
+  return variations::android::DidInitLocalStateEarly();
 #else
   return false;
 #endif

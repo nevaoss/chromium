@@ -1484,8 +1484,6 @@ component("base") {
       "android/jni_array.h",
       "android/jni_bytebuffer.cc",
       "android/jni_bytebuffer.h",
-      "android/jni_registrar.cc",
-      "android/jni_registrar.h",
       "android/jni_string.cc",
       "android/jni_string.h",
       "android/jni_utils.cc",
@@ -2253,6 +2251,8 @@ component("base") {
       "mac/scoped_mach_msg_destroy.h",
       "mac/scoped_sending_event.h",
       "mac/scoped_sending_event.mm",
+      "mac/workgroup.cc",
+      "mac/workgroup.h",
       "message_loop/message_pump_kqueue.cc",
       "message_loop/message_pump_kqueue.h",
       "power_monitor/battery_level_provider_mac.mm",
@@ -2561,6 +2561,7 @@ component("base") {
     "trace_event/log_message.h",
     "trace_event/malloc_dump_provider.cc",
     "trace_event/malloc_dump_provider.h",
+    "trace_event/malloc_dump_provider_internal.h",
     "trace_event/measured_memory_dump_provider_info.cc",
     "trace_event/measured_memory_dump_provider_info.h",
     "trace_event/memory_allocator_dump.cc",
@@ -2651,6 +2652,20 @@ component("base") {
       "trace_event/java_heap_dump_provider_android.cc",
       "trace_event/java_heap_dump_provider_android.h",
     ]
+  }
+
+  if (is_win) {
+    sources += [ "trace_event/malloc_dump_provider_win.cc" ]
+  } else if (is_apple) {
+    sources += [ "trace_event/malloc_dump_provider_apple.cc" ]
+  } else if (is_fuchsia) {
+    sources += [ "trace_event/malloc_dump_provider_fuchsia.cc" ]
+  } else {
+    sources += [ "trace_event/malloc_dump_provider_mallinfo.cc" ]
+  }
+
+  if (use_partition_alloc) {
+    sources += [ "trace_event/malloc_dump_provider_partition_alloc.cc" ]
   }
 
   if (use_partition_alloc_as_malloc) {
@@ -3596,7 +3611,7 @@ if (is_android) {
 
     public_deps = [
       ":base",
-      "//third_party/libunwindstack_tmp:libunwindstack",
+      "//third_party/libunwindstack",
     ]
   }
 }
@@ -4579,7 +4594,7 @@ test("base_unittests") {
         ":base_profiler_test_support_jni",
         ":base_profiler_test_support_library",
         ":native_unwinder_android",
-        "//third_party/libunwindstack_tmp:libunwindstack",
+        "//third_party/libunwindstack",
       ]
     }
 
@@ -4667,6 +4682,7 @@ test("base_unittests") {
       "mac/pasteboard_changed_observation_unittest.mm",
       "mac/process_requirement_unittest.cc",
       "mac/scoped_sending_event_unittest.mm",
+      "mac/workgroup_unittest.cc",
       "message_loop/message_pump_apple_unittest.mm",
       "power_monitor/thermal_state_observer_mac_unittest.mm",
       "process/memory_unittest_mac.h",
@@ -5490,6 +5506,7 @@ if (is_android) {
     srcjar_deps = [ ":bundle_utils_jni" ]
     sources = [ "android/java/src/org/chromium/base/BundleUtils.java" ]
     deps = [
+      ":build_info_java",
       ":log_java",
       ":metrics_java",
       ":resetters_java",
@@ -6789,7 +6806,10 @@ fuzzer_test("time_fuzzer") {
 
 fuzzer_test("utf_string_conversions_fuzzer") {
   sources = [ "strings/utf_string_conversions_fuzzer.cc" ]
-  deps = [ "//base" ]
+  deps = [
+    "//base",
+    "//testing/libfuzzer:libfuzzer_base_wrappers",
+  ]
 }
 
 fuzzer_test("pickle_fuzzer") {

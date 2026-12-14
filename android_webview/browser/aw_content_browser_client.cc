@@ -526,7 +526,7 @@ AwContentBrowserClient::GetGeneratedCodeCacheSettings(
   AwBrowserContext* browser_context = static_cast<AwBrowserContext*>(context);
   // We need to set a comparable limit for the code cache since the source file
   // needs to be in the HTTP cache for the code cache entry to be used. There
-  // are two code caches that both use this value, so we pass half the the HTTP
+  // are two code caches that both use this value, so we pass half the HTTP
   // cache size limit to keep the total cache usage to roughly 2x the HTTP cache
   // limit.
   int http_cache_quota = GetDefaultHttpCacheSize();
@@ -1491,11 +1491,8 @@ bool AwContentBrowserClient::AreThirdPartyCookiesGenerallyAllowed(
 }
 
 bool AwContentBrowserClient::AllowNonActivatedCrossOriginPaintHolding() {
-  // In WebView, we allow non-activated cross-origin paint holding, since apps
-  // currently experience this behavior and are in control of what to show.
-  // TODO(crbug.com/368087192): We can consider disabling it while monitoring
-  // for any breakages.
-  return true;
+  return !base::FeatureList::IsEnabled(
+      features::kWebViewLimitCrossOriginNonActivatedPaintHolding);
 }
 
 bool AwContentBrowserClient::ShouldAnimateBackForwardTransitions() {

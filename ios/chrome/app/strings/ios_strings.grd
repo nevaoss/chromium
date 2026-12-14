@@ -495,10 +495,10 @@
         Always show pop-ups on this site
       </message>
       <message name="IDS_IOS_AI_HUB_CAMERA_PERMISSION_ALWAYS_ALLOWED_EXPLANATION" desc="Explanation text shown under the camera permission row of the AI hub when the site is always allowed to use the camera.">
-        "<ph name="SITE_DOMAIN">$1<ex>camera.com</ex></ph>" is allowed to use your camera whenever you visit this site
+        <ph name="SITE_DOMAIN">$1<ex>camera.com</ex></ph> is allowed to use your camera whenever you visit this site
       </message>
       <message name="IDS_IOS_AI_HUB_CAMERA_PERMISSION_BLOCKED_EXPLANATION" desc="Explanation text shown under the camera permission row of the AI hub when the site is never allowed to use the camera.">
-        "<ph name="SITE_DOMAIN">$1<ex>camera.com</ex></ph>" is not allowed to access your camera
+        <ph name="SITE_DOMAIN">$1<ex>camera.com</ex></ph> is not allowed to access your camera
       </message>
       <message name="IDS_IOS_AI_HUB_CAMERA_PERMISSION_DROPDOWN_ACCESSIBILITY_LABEL" desc="The accessibility label for the dropdown used to choose the camera permission for the current site in the AI hub.">
         Camera access for this site
@@ -534,10 +534,10 @@
         Search screen is only available when Google is set as your default search engine. You can change your default search engine in <ph name="BEGIN_LINK">BEGIN_LINK</ph>Settings<ph name="END_LINK">END_LINK</ph>.
       </message>
       <message name="IDS_IOS_AI_HUB_MICROPHONE_PERMISSION_ALWAYS_ALLOWED_EXPLANATION" desc="Explanation text shown under the microphone permission row of the AI hub when the site is always allowed to use the microphone.">
-        "<ph name="SITE_DOMAIN">$1<ex>microphone.com</ex></ph>" is allowed to use your microphone whenever you visit this site
+        <ph name="SITE_DOMAIN">$1<ex>microphone.com</ex></ph> is allowed to use your microphone whenever you visit this site
       </message>
       <message name="IDS_IOS_AI_HUB_MICROPHONE_PERMISSION_BLOCKED_EXPLANATION" desc="Explanation text shown under the microphone permission row of the AI hub when the site is never allowed to use the microphone.">
-        "<ph name="SITE_DOMAIN">$1<ex>microphone.com</ex></ph>" is not allowed to access your microphone
+        <ph name="SITE_DOMAIN">$1<ex>microphone.com</ex></ph> is not allowed to access your microphone
       </message>
       <message name="IDS_IOS_AI_HUB_MICROPHONE_PERMISSION_DROPDOWN_ACCESSIBILITY_LABEL" desc="The accessibility label for the dropdown used to choose the microphone permission for the current site in the AI hub.">
         Microphone access for this site
@@ -552,7 +552,7 @@
         Gemini is not available on this page
       </message>
       <message name="IDS_IOS_AI_HUB_PERMISSION_SITE_EXPLANATION" desc="Explanation text for site permissions in the AI hub showing which site the permissions apply to.">
-        "<ph name="SITE_DOMAIN">$1<ex>camera.com</ex></ph>" permissions will reset to off when you leave this site
+        <ph name="SITE_DOMAIN">$1<ex>camera.com</ex></ph> permissions will reset to off when you leave this site
       </message>
       <message name="IDS_IOS_AI_HUB_POPUP_ALWAYS_SHOW_BUTTON_LABEL" desc="The button label for always showing pop-ups in the Pop-up blocker feature of the AI hub.">
         Always show
@@ -2618,8 +2618,23 @@ To continue from your computer, switch to <ph name="OTHER_EMAIL">$2<ex>john.doe@
       <message name="IDS_IOS_DEFAULT_BROWSER_CONTEXTUAL_SECONDARY_BUTTON_TEXT" desc="Secondary button text for the contextual default browser promo [iOS only].">
         No thanks
       </message>
+      <message name="IDS_IOS_DEFAULT_BROWSER_NON_MODAL_1P_APP_DESCRIPTION_EXP2" desc="Description for the non-modal default browser promotion banner when Chrome is opened from a first-party app (Zero Friction Transition experiment) [iOS only].">
+        Open links here automatically.
+      </message>
       <message name="IDS_IOS_DEFAULT_BROWSER_NON_MODAL_1P_APP_TITLE" desc="Title for the non-modal default browser promotion banner when Chrome is opened from a first-party app.">
         Better browsing by default
+      </message>
+      <message name="IDS_IOS_DEFAULT_BROWSER_NON_MODAL_1P_APP_TITLE_EXP1" desc="Title for the non-modal default browser promotion banner when Chrome is opened from a first-party app (Google Ecosystem Integration experiment) [iOS only].">
+        Better together
+      </message>
+      <message name="IDS_IOS_DEFAULT_BROWSER_NON_MODAL_1P_APP_TITLE_EXP3" desc="Title for the non-modal default browser promotion banner when Chrome is opened from a first-party app (Primary Destination experiment) [iOS only].">
+        Your preferred link destination
+      </message>
+      <message name="IDS_IOS_DEFAULT_BROWSER_NON_MODAL_1P_APP_TITLE_EXP4" desc="Title for the non-modal default browser promotion banner when Chrome is opened from a first-party app (Convenience experiment) [iOS only].">
+        Open links here
+      </message>
+      <message name="IDS_IOS_DEFAULT_BROWSER_NON_MODAL_1P_APP_TITLE_EXP5" desc="Title for the non-modal default browser promotion banner when Chrome is opened from a first-party app (Productivity experiment) [iOS only].">
+        Faster cross-app browsing
       </message>
       <message name="IDS_IOS_DEFAULT_BROWSER_NON_MODAL_OMNIBOX_NAVIGATION_TITLE_EXP1" desc="Title for the non-modal default browser promotion banner after Omnibox URL copy/paste and navigation (Copy/Paste Friction experiment) [iOS only].">
         Skip the Copy &amp; Paste
@@ -3519,20 +3534,20 @@ To continue from your computer, switch to <ph name="OTHER_EMAIL">$2<ex>john.doe@
       <message name="IDS_IOS_FIRST_RUN_DEFAULT_BROWSER_SCREEN_SECOND_STEP" desc="Text of the row indicating the second step of setting the default browser [iOS only]">
         Tap <ph name="BEGIN_BOLD">BEGIN_BOLD</ph>Default Browser App<ph name="END_BOLD">END_BOLD</ph>
       </message>
-      <message name="IDS_IOS_FIRST_RUN_DEFAULT_BROWSER_SCREEN_SWITCHER_DRIVE_PHOTOS_ROW" translateable="false" desc="Text of the row on the Android switcher Default Browser screen in First Run explaining Google Drive and Photos integration [iOS only]">
-        Quick-save to Google Drive and Photos
+      <message name="IDS_IOS_FIRST_RUN_DEFAULT_BROWSER_SCREEN_SWITCHER_DRIVE_PHOTOS_ROW" desc="Text of the row on the Android switcher Default Browser screen in First Run explaining Google Drive and Photos integration [iOS only]">
+        Easily save to Drive and Photos
       </message>
-      <message name="IDS_IOS_FIRST_RUN_DEFAULT_BROWSER_SCREEN_SWITCHER_MAPS_ROW" translateable="false" desc="Text of the row on the Android switcher Default Browser screen in First Run explaining Google Maps integration [iOS only]">
-        Open Google Maps seamlessly
+      <message name="IDS_IOS_FIRST_RUN_DEFAULT_BROWSER_SCREEN_SWITCHER_GOOGLE_ECOSYSTEM_TITLE" desc="Title of the Android switcher Default Browser screen in First Run highlighting the Google ecosystem on iPhone [iOS only]">
+        The best of Google, built for iPhone
       </message>
-      <message name="IDS_IOS_FIRST_RUN_DEFAULT_BROWSER_SCREEN_SWITCHER_SUBTITLE" translateable="false" desc="Subtitle of the Android switcher Default Browser screen on First Run explaining the default browser feature's utility on iPhone [iOS only]">
-        Built for iPhone to work seamlessly with your favorite apps
+      <message name="IDS_IOS_FIRST_RUN_DEFAULT_BROWSER_SCREEN_SWITCHER_GOOGLE_ECOSYSTEM_TITLE_IPAD" desc="Title of the Android switcher Default Browser screen in First Run highlighting the Google ecosystem on iPad [iOS only]">
+        The best of Google, built for iPad
       </message>
-      <message name="IDS_IOS_FIRST_RUN_DEFAULT_BROWSER_SCREEN_SWITCHER_SUBTITLE_IPAD" translateable="false" desc="Subtitle of the Android switcher Default Browser screen on First Run explaining the default browser feature's utility on iPad [iOS only]">
-        Built for iPad to work seamlessly with your favorite apps
+      <message name="IDS_IOS_FIRST_RUN_DEFAULT_BROWSER_SCREEN_SWITCHER_LENS_ROW" desc="Text of the row on the Android switcher Default Browser screen in First Run explaining Google Lens integration [iOS only]">
+        Search anything on your screen with Lens
       </message>
-      <message name="IDS_IOS_FIRST_RUN_DEFAULT_BROWSER_SCREEN_SWITCHER_YOUTUBE_ROW" translateable="false" desc="Text of the row on the Android switcher Default Browser screen in First Run explaining YouTube links integration [iOS only]">
-        Launch YouTube links instantly
+      <message name="IDS_IOS_FIRST_RUN_DEFAULT_BROWSER_SCREEN_SWITCHER_YOUTUBE_MAPS_ROW" desc="Text of the row on the Android switcher Default Browser screen in First Run explaining YouTube and Google Maps links integration [iOS only]">
+        Quickly open links in YouTube, Maps, and more
       </message>
       <message name="IDS_IOS_FIRST_RUN_GUIDED_TOUR_NTP_IPH_TEXT" desc="Text of the Guided Tour IPH for the NTP step focusing on the tab grid." meaning="Title-cased">
           See and manage everything you have open
@@ -3667,7 +3682,7 @@ To continue from your computer, switch to <ph name="OTHER_EMAIL">$2<ex>john.doe@
           Get more relevant answers by sharing your tabs
       </message>
       <message name="IDS_IOS_GEMINI_CONSENT_STRICT_DATA_GOVERNANCE_BODY_1" desc="Body of part 1 for the strict data governance row.">
-        Your chats will be saved in your Gemini History. History includes your audio, Gemini Live videos &amp; screenshares, what you share with Gemini (like prompts, <ph name="BEGIN_LINK">BEGIN_LINK</ph>uploads<ph name="END_LINK">END_LINK</ph>, and <ph name="BEGIN_LINK">BEGIN_LINK</ph>screens<ph name="END_LINK">END_LINK</ph>), Gemini’s responses, tasks and tool calls, feedback, info from websites you visit with Gemini, product usage data, your device’s general location, IP address, and Home or Work addresses in your Google Account. It can also include data from apps you connect to Gemini.
+        Your chats will be saved in your Gemini History. History includes your audio, Gemini Live videos &amp; screenshares, what you share with Gemini (like prompts, <ph name="BEGIN_LINK">BEGIN_LINK</ph>attachments<ph name="END_LINK">END_LINK</ph>, and <ph name="BEGIN_LINK">BEGIN_LINK</ph>screens<ph name="END_LINK">END_LINK</ph>), Gemini’s responses, tasks and tool calls, feedback, info from websites you visit with Gemini, product usage data, your device’s general location, IP address, and Home or Work addresses in your Google Account. It can also include data from apps you connect to Gemini.
       </message>
       <message name="IDS_IOS_GEMINI_CONSENT_STRICT_DATA_GOVERNANCE_BODY_2" desc="Body of part 2 for the strict data governance row.">
         Your history is automatically deleted after 18 months. You can change this time period in Settings. Chats reviewed by service providers are separated from your account and kept for up to 3 years. You can <ph name="BEGIN_LINK">BEGIN_LINK</ph>turn off<ph name="END_LINK">END_LINK</ph> your History setting anytime.
@@ -6206,6 +6221,15 @@ Handoff must also be enabled in the General section of Settings, and your device
       <message name="IDS_IOS_PASSWORD_MANAGER_BLOCK_BUTTON" desc="Button text for the 'Save Password' infobar's 'Never remember for this site' option [Length: 10em]">
         Never
       </message>
+      <message name="IDS_IOS_PASSWORD_MANAGER_FILTER_ALL" desc="Label for the filter chip showing all saved credentials in the Password Manager. [iOS only]">
+        All
+      </message>
+      <message name="IDS_IOS_PASSWORD_MANAGER_FILTER_PASSKEYS" desc="Label for the filter chip showing saved passkeys in the Password Manager. Refer to Glossary when translating passkeys. [iOS only]">
+        Passkeys
+      </message>
+      <message name="IDS_IOS_PASSWORD_MANAGER_FILTER_PASSWORDS" desc="Label for the filter chip showing saved passwords in the Password Manager. [iOS only]">
+        Passwords
+      </message>
       <message name="IDS_IOS_PASSWORD_MANAGER_HEADER_NOT_SYNCING" desc="Header text for the view in Settings for managing saved passwords. This string only appears when the user is not syncing their passwords. [Length: unlimited] [iOS only]">
         Passwords are saved to Google Password Manager on this device only.
       </message>
@@ -7854,7 +7878,7 @@ Handoff must also be enabled in the General section of Settings, and your device
       <message name="IDS_IOS_SETTINGS_AUTOFILL_DELETE_LOCAL_HOME_WORK_ADDRESS_CONFIRMATION_TITLE" desc="Title for the sheet shown to the user for confirmation to delete local and home or work addresses. [iOS only]">
           This deletes addresses saved on this device. It also removes selected info from Chrome, but it doesn’t delete this info from your Google Account.
       </message>
-      <message name="IDS_IOS_SETTINGS_AUTOFILL_DELETE_TITLE_LOCAL" desc="Title for the sheet shown to the user for confirmation to delete mixed selection of addresses and entities. Locally saved only. [iOS only]">
+      <message name="IDS_IOS_SETTINGS_AUTOFILL_DELETE_TITLE_LOCAL" desc="Title for the sheet shown to the user for confirmation to delete locally saved Autofill AI entities. [iOS only]">
           This deletes selected info saved on this device
       </message>
       <message name="IDS_IOS_SETTINGS_AUTOFILL_EDIT_HOME_WORK_ADDRESS_CONFIRMATION_BUTTON" desc="Edit button shown as an option in the address deletion confirmation sheet. [iOS only]">

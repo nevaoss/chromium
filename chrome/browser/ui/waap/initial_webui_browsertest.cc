@@ -14,6 +14,7 @@
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
+#include "base/time/time.h"
 #include "build/build_config.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/extensions/api/tabs/windows_api.h"
@@ -33,14 +34,15 @@
 #include "chrome/browser/ui/browser_window/public/create_browser_window.h"
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
 #include "chrome/browser/ui/browser_window/public/profile_browser_collection.h"
+#include "chrome/browser/ui/color/chrome_color_id.h"
 #include "chrome/browser/ui/omnibox/omnibox_controller.h"
 #include "chrome/browser/ui/startup/startup_browser_creator_impl.h"
 #include "chrome/browser/ui/startup/startup_types.h"
-#include "chrome/browser/ui/tabs/organizer/organizer_panel_utils.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/ui_features.h"
 #include "chrome/browser/ui/views/frame/toolbar_button_provider.h"
 #include "chrome/browser/ui/views/toolbar/webui_toolbar_web_view.h"
+#include "chrome/browser/ui/waap/initial_web_ui_manager.h"
 #include "chrome/browser/ui/waap/initial_webui_metrics_dispatcher.h"
 #include "chrome/browser/ui/waap/initial_webui_profile_service.h"
 #include "chrome/browser/ui/waap/initial_webui_profile_service_factory.h"
@@ -97,7 +99,10 @@
 #include "ui/base/mojom/window_open_disposition.mojom.h"
 #include "ui/base/mojom/window_show_state.mojom.h"
 #include "ui/base/pointer/touch_ui_controller.h"
+#include "ui/color/color_provider.h"
 #include "ui/color/color_provider_key.h"
+#include "ui/color/color_provider_utils.h"
+#include "ui/native_theme/mock_os_settings_provider.h"
 #include "url/gurl.h"
 #include "url/url_constants.h"
 
@@ -285,15 +290,7 @@ class InitialWebUIBrowserTestBase : public InProcessBrowserTest {
   std::unique_ptr<ukm::TestAutoSetUkmRecorder> ukm_recorder_;
 };
 
-class InitialWebUINavigationBrowserTest : public InitialWebUIBrowserTestBase {
- public:
-  InitialWebUINavigationBrowserTest()
-      : InitialWebUIBrowserTestBase(
-            {},
-            // TODO(crbug.com/579025166): Fix test failures related to missing
-            // tab search bubble.
-            {organizer_panel::kOrganizerPanel}) {}
-};
+using InitialWebUINavigationBrowserTest = InitialWebUIBrowserTestBase;
 
 // TopChrome WebUI flag should be correctly set even if a non-TopChrome WebUI is
 // created first.
@@ -698,6 +695,58 @@ IN_PROC_BROWSER_TEST_F(InitialWebUINavigationBrowserTest,
   histogram_tester.ExpectTotalCount(
       "InitialWebUI.NewWindow.NewEmptyWindow.WithExistingWindow."
       "BrowserWindowToReloadButton.FirstPaintGap2",
+      1);
+}
+
+class InitialWebUIDeferShowBrowserTest : public InitialWebUIBrowserTestBase {
+ public:
+  InitialWebUIDeferShowBrowserTest()
+      : InitialWebUIBrowserTestBase(
+            {{features::kWebUIReloadButton,
+              {{"WebUIReloadButtonDeferBrowserViewShow", "true"}}}}) {}
+};
+
+// Verifies that showing a new browser window via `ShowInactive()` (e.g.
+// background `Target.createTarget` or inactive window navigations) defers
+// showing the window until the WebUI toolbar loads and records
+// `ShowRequestedToFirstPaint2`.
+IN_PROC_BROWSER_TEST_F(InitialWebUIDeferShowBrowserTest,
+                       RecordsShowRequestedToFirstPaintForShowInactive) {
+  base::HistogramTester histogram_tester;
+
+  BrowserWindowCreateParams params(browser()->GetProfile(),
+                                   /*from_user_gesture=*/true);
+  BrowserWindowInterface* new_browser =
+      waap::CreateBrowserWindowAndRecordCreationSource(
+          std::move(params), waap::NewWindowCreationSource::kNavigation);
+
+  auto* webui_manager = InitialWebUIManager::From(new_browser);
+  ASSERT_TRUE(webui_manager);
+  EXPECT_TRUE(webui_manager->IsInitialWebUIPending());
+
+  auto* manager = InitialWebUIWindowMetricsManager::From(new_browser);
+  ASSERT_TRUE(manager);
+  manager->SkipStartupForTesting();
+
+  new_browser->GetWindow()->ShowInactive();
+  EXPECT_TRUE(webui_manager->IsShowPending());
+  EXPECT_FALSE(new_browser->GetWindow()->IsVisible());
+
+  webui_manager->OnWebUIToolbarLoaded();
+  EXPECT_FALSE(webui_manager->IsShowPending());
+  EXPECT_TRUE(new_browser->GetWindow()->IsVisible());
+
+  base::TimeTicks t1 = base::TimeTicks::Now();
+  manager->OnBrowserWindowFirstPresentation(t1);
+  manager->GetMetricsDispatcher().OnFirstPaint(t1 + base::Milliseconds(50));
+
+  histogram_tester.ExpectTotalCount(
+      "InitialWebUI.NewWindow.AllSources.WithExistingWindow.BrowserWindow."
+      "ShowRequestedToFirstPaint2",
+      1);
+  histogram_tester.ExpectTotalCount(
+      "InitialWebUI.NewWindow.Navigation.WithExistingWindow.BrowserWindow."
+      "ShowRequestedToFirstPaint2",
       1);
 }
 
@@ -1533,18 +1582,22 @@ using TakeResult = WebUIContentsPrerenderer::TakeResult;
 // paint deadline is short, so that refills after windows that built their own
 // toolbar, such as the startup window, do not keep tests idle.
 std::vector<base::test::FeatureRefAndParams> GetRefillFeatures(
-    std::vector<base::test::FeatureRefAndParams> additional_features) {
+    std::vector<base::test::FeatureRefAndParams> additional_features,
+    bool unbound = false) {
   additional_features.emplace_back(
       features::kWebUIReloadButton,
       base::FieldTrialParams{
           {"WebUIReloadButtonPrewarmWebUI", "true"},
           {"WebUIReloadButtonPrewarmWebUIPreNavigate", "true"},
           {"WebUIReloadButtonProfilePrewarming", "true"}});
-  additional_features.emplace_back(
-      features::kTopChromeWebUIPrerendering,
-      base::FieldTrialParams{
-          {"TopChromeWebUIPrerenderingDelay", "0s"},
-          {"TopChromeWebUIPrerenderingPaintDeadline", "100ms"}});
+  base::FieldTrialParams prerendering_params{
+      {"TopChromeWebUIPrerenderingDelay", "0s"},
+      {"TopChromeWebUIPrerenderingPaintDeadline", "100ms"}};
+  if (unbound) {
+    prerendering_params["TopChromeWebUIPrerenderingUnbound"] = "true";
+  }
+  additional_features.emplace_back(features::kTopChromeWebUIPrerendering,
+                                   std::move(prerendering_params));
   return additional_features;
 }
 
@@ -1562,9 +1615,10 @@ class InitialWebUIProfilePrewarmRefillBrowserTest
  protected:
   explicit InitialWebUIProfilePrewarmRefillBrowserTest(
       std::vector<base::test::FeatureRefAndParams> additional_features,
-      std::vector<base::test::FeatureRef> disabled_features)
+      std::vector<base::test::FeatureRef> disabled_features,
+      bool unbound = false)
       : InitialWebUIBrowserTestBase(
-            GetRefillFeatures(std::move(additional_features)),
+            GetRefillFeatures(std::move(additional_features), unbound),
             std::move(disabled_features)) {}
 
   InitialWebUIProfileService* GetService() {
@@ -2047,5 +2101,198 @@ IN_PROC_BROWSER_TEST_F(
   EXPECT_EQ(spare, service->toolbar_web_contents_for_testing());
 }
 #endif  // !BUILDFLAG(IS_CHROMEOS)
+
+class InitialWebUIUnboundPrerenderBrowserTest
+    : public InitialWebUIProfilePrewarmRefillBrowserTest {
+ public:
+  InitialWebUIUnboundPrerenderBrowserTest()
+      : InitialWebUIProfilePrewarmRefillBrowserTest(
+            {{features::kTopChromeWebUISharedRenderer, {}},
+             {features::kWebUIToolbar, {}},
+             {features::kGlic, {}}},
+            /*disabled_features=*/{},
+            /*unbound=*/true) {}
+
+ protected:
+#if BUILDFLAG(IS_CHROMEOS)
+  // On ChromeOS, `chromeos::features::kFeatureManagementGlic` is off by default
+  // and `AvatarToolbarButtonInterface::CanShowForProfile()` hides `#avatar` on
+  // regular windows while showing it on Incognito windows (`false -> true`).
+  static constexpr bool kRegularHasGlic = false;
+  static constexpr bool kRegularHasAvatar = false;
+#else
+  // On Win/Mac/Linux, regular profiles show both `#glic-button` and `#avatar`,
+  // and Incognito hides `#glic-button` (`true -> false`).
+  static constexpr bool kRegularHasGlic = true;
+  static constexpr bool kRegularHasAvatar = true;
+#endif
+  static constexpr bool kIncognitoHasGlic = false;
+  static constexpr bool kIncognitoHasAvatar = true;
+
+  InitialWebUIProfileService* service() {
+    return InitialWebUIProfileService::GetForTopChromeWebUIProfile();
+  }
+
+  content::WebContents* WaitForUnboundSpare() {
+    if (!base::test::RunUntil([&]() {
+          return service() && service()->has_toolbar_contents_for_testing();
+        })) {
+      return nullptr;
+    }
+    return service()->toolbar_web_contents_for_testing();
+  }
+
+  void WaitForUnboundSpareToolbarReady(content::WebContents* spare) {
+    ASSERT_TRUE(base::test::RunUntil([&]() {
+      return content::EvalJs(
+                 spare,
+                 "!!document.querySelector('toolbar-app') && "
+                 "!!document.querySelector('toolbar-app').shadowRoot && "
+                 "!!document.querySelector('toolbar-app').shadowRoot"
+                 ".querySelector('#reload')")
+          .ExtractBool();
+    }));
+    EXPECT_EQ(
+        kRegularHasGlic,
+        content::EvalJs(spare,
+                        "!!document.querySelector('toolbar-app').shadowRoot"
+                        ".querySelector('#glic-button')"));
+    EXPECT_EQ(
+        kRegularHasAvatar,
+        content::EvalJs(spare,
+                        "!!document.querySelector('toolbar-app').shadowRoot"
+                        ".querySelector('#avatar')"));
+  }
+
+  bool CssColorsMatch(content::WebContents* contents,
+                      const std::string& css_a,
+                      const std::string& css_b) {
+    return content::EvalJs(contents, content::JsReplace(R"(
+      (() => {
+        const normalize = c => {
+          const el = document.createElement('div');
+          el.style.color = c;
+          document.body.appendChild(el);
+          const out = getComputedStyle(el).color;
+          el.remove();
+          return out;
+        };
+        return !!$1 && !!$2 && normalize($1) === normalize($2);
+      })()
+    )",
+                                                        css_a, css_b))
+        .ExtractBool();
+  }
+
+ private:
+  ui::MockOsSettingsProvider os_settings_provider_;  // Forces light mode.
+};
+
+// Verifies that no per-profile service is created in unbound mode, and that an
+// Incognito window adopts the light regular-seeded spare, receives the explicit
+// button-eligibility diff and dark `colorsCss`, and renders Incognito's button
+// state and toolbar color.
+// TODO(crbug.com/586164171): Flaky on Mac.
+#if BUILDFLAG(IS_MAC)
+#define MAYBE_IncognitoWindowAdoptsUnboundSpareWithColors \
+  DISABLED_IncognitoWindowAdoptsUnboundSpareWithColors
+#else
+#define MAYBE_IncognitoWindowAdoptsUnboundSpareWithColors \
+  IncognitoWindowAdoptsUnboundSpareWithColors
+#endif
+IN_PROC_BROWSER_TEST_F(InitialWebUIUnboundPrerenderBrowserTest,
+                       MAYBE_IncognitoWindowAdoptsUnboundSpareWithColors) {
+  ASSERT_TRUE(InitialWebUIProfileService::IsUnboundPrerenderingEnabled());
+  Profile* regular_profile = browser()->GetProfile();
+  EXPECT_FALSE(
+      InitialWebUIProfileServiceFactory::GetForProfile(regular_profile));
+  const auto regular_eligibility =
+      WebUIToolbarUI::GetProfileButtonEligibility(regular_profile);
+  ASSERT_EQ(kRegularHasGlic, regular_eligibility.is_profile_eligible_for_glic);
+  ASSERT_EQ(kRegularHasAvatar, regular_eligibility.can_show_avatar_for_profile);
+
+  content::WebContents* spare = WaitForUnboundSpare();
+  ASSERT_TRUE(spare);
+  ASSERT_TRUE(content::WaitForLoadStop(spare));
+  EXPECT_FALSE(webui::GetUserProfile(spare));
+  EXPECT_EQ(ui::ColorProviderKey::ColorMode::kLight, spare->GetColorMode());
+  WaitForUnboundSpareToolbarReady(spare);
+  const std::string unbound_toolbar_color =
+      content::EvalJs(spare,
+                      "getComputedStyle(document.documentElement)"
+                      ".getPropertyValue('--color-toolbar').trim()")
+          .ExtractString();
+
+  base::HistogramTester histogram_tester;
+  BrowserWindowInterface* incognito = CreateIncognitoBrowser();
+  ASSERT_TRUE(incognito);
+  ASSERT_EQ(spare, GetToolbarContents(incognito));
+  histogram_tester.ExpectUniqueSample(kTakeResultHistogram,
+                                      TakeResult::kAdopted, 1);
+  EXPECT_EQ(incognito->GetProfile(), webui::GetUserProfile(spare));
+  const auto incognito_eligibility =
+      WebUIToolbarUI::GetProfileButtonEligibility(incognito->GetProfile());
+  ASSERT_EQ(kIncognitoHasGlic,
+            incognito_eligibility.is_profile_eligible_for_glic);
+  ASSERT_EQ(kIncognitoHasAvatar,
+            incognito_eligibility.can_show_avatar_for_profile);
+  ASSERT_NE(regular_eligibility, incognito_eligibility);
+
+  // Wait for the bound diff to update the toolbar buttons and apply Incognito's
+  // toolbar color (once attached to `WebUIToolbarWebView`, `ColorChangeUpdater`
+  // may also finish refreshing `<link href="chrome://theme/colors.css">` and
+  // retire the temporary sheet, so `BoundProfileAppliedBeforeFirstPaint`
+  // checks the first frame while this test asserts the steady-state computed
+  // color).
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return content::EvalJs(spare,
+                           "!!document.querySelector('toolbar-app').shadowRoot"
+                           ".querySelector('#glic-button')")
+                   .ExtractBool() == kIncognitoHasGlic &&
+           content::EvalJs(spare,
+                           "!!document.querySelector('toolbar-app').shadowRoot"
+                           ".querySelector('#avatar')")
+                   .ExtractBool() == kIncognitoHasAvatar;
+  }));
+  EXPECT_EQ(true,
+            content::EvalJs(spare,
+                            "document.querySelector('toolbar-app').shadowRoot"
+                            ".querySelector('#home').hidden"));
+
+  const std::string expected_incognito_css = ui::ConvertSkColorToCSSColor(
+      spare->GetColorProvider().GetColor(kColorToolbar));
+  content::WebContents* regular_toolbar = GetToolbarContents(browser());
+  const std::string regular_css = ui::ConvertSkColorToCSSColor(
+      regular_toolbar->GetColorProvider().GetColor(kColorToolbar));
+  ASSERT_NE(expected_incognito_css, regular_css);
+
+  const std::string actual_toolbar_color =
+      content::EvalJs(spare,
+                      "getComputedStyle(document.documentElement)"
+                      ".getPropertyValue('--color-toolbar').trim()")
+          .ExtractString();
+  EXPECT_FALSE(
+      CssColorsMatch(spare, actual_toolbar_color, unbound_toolbar_color));
+  EXPECT_TRUE(
+      CssColorsMatch(spare, actual_toolbar_color, expected_incognito_css));
+}
+
+// Verifies that closing the last normal window drops the unbound spare, and
+// opening a new window restarts the refill.
+IN_PROC_BROWSER_TEST_F(InitialWebUIUnboundPrerenderBrowserTest,
+                       DropsUnboundSpareWhenLastWindowCloses) {
+  Profile* profile = browser()->GetProfile();
+  ASSERT_TRUE(WaitForUnboundSpare());
+
+  ScopedKeepAlive keep_alive(KeepAliveOrigin::BACKGROUND_MODE_MANAGER,
+                             KeepAliveRestartOption::DISABLED);
+  ScopedProfileKeepAlive profile_keep_alive(
+      profile, ProfileKeepAliveOrigin::kBackgroundMode);
+  CloseBrowserSynchronously(browser());
+  EXPECT_FALSE(service()->has_toolbar_contents_for_testing());
+
+  ASSERT_TRUE(CreateBrowser(profile));
+  EXPECT_TRUE(WaitForUnboundSpare());
+}
 
 }  // namespace waap

@@ -10,7 +10,6 @@
 #include "base/check_is_test.h"
 #include "base/time/default_tick_clock.h"
 #include "base/trace_event/trace_event.h"
-#include "chrome/browser/actor/actor_keyed_service.h"
 #include "chrome/browser/actor/actor_surface_tab_helper.h"
 #include "chrome/browser/actor/android/ui/actor_ui_tab_controller_android.h"
 #include "chrome/browser/android/media_state_observer.h"
@@ -78,7 +77,6 @@
 #include "chrome/browser/page_info/page_info_features.h"
 #include "chrome/browser/page_load_metrics/page_load_metrics_initialize.h"
 #include "chrome/browser/password_manager/chrome_password_manager_client.h"
-#include "chrome/browser/payments/web_payments_observer.h"
 #include "chrome/browser/permissions/one_time_permissions_tracker_helper.h"
 #include "chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.h"
 #include "chrome/browser/plugins/plugin_observer_android.h"
@@ -87,6 +85,7 @@
 #include "chrome/browser/preloading/new_tab_page_preload/new_tab_page_preload_pipeline_manager.h"
 #include "chrome/browser/preloading/prefetch/no_state_prefetch/no_state_prefetch_manager_factory.h"
 #include "chrome/browser/preloading/prefetch/no_state_prefetch/no_state_prefetch_tab_helper.h"
+#include "chrome/browser/preloading/prerender/prewarm_tab_helper.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/profiles/profile_key.h"
 #include "chrome/browser/resource_coordinator/tab_helper.h"
@@ -158,6 +157,7 @@
 #include "components/page_content_annotations/content/annotate_page_content_request.h"
 #include "components/page_content_annotations/content/page_content_annotations_web_contents_observer.h"
 #include "components/page_content_annotations/core/page_content_extraction_types.h"
+#include "components/payments/content/web_payments_observer.h"
 #include "components/payments/core/features.h"
 #include "components/performance_manager/embedder/performance_manager_registry.h"
 #include "components/performance_manager/public/performance_manager.h"
@@ -302,6 +302,8 @@ TabFeatures::TabFeatures(content::WebContents* web_contents, Profile* profile) {
       GetUserDataFactory().CreateInstance<NewTabPagePreloadPipelineManager>(
           *tab, *tab, web_contents);
 
+  prewarm_tab_helper_ = PrewarmTabHelper::MaybeCreate(*tab, web_contents);
+
   if (base::FeatureList::IsEnabled(
           security_interstitials::features::kHttpsFirstDialogUi)) {
     ask_before_http_dialog_controller_ =
@@ -350,12 +352,10 @@ TabFeatures::TabFeatures(content::WebContents* web_contents, Profile* profile) {
                                                                           *tab);
   }
 
-  auto* actor_service = actor::ActorKeyedService::Get(profile);
-  if (glic::GlicEnabling::IsProfileEligible(profile) && actor_service) {
+  if (actor::ui::ActorUiTabControllerAndroid::ShouldCreateForProfile(profile)) {
     actor_ui_tab_controller_ =
         GetUserDataFactory()
-            .CreateInstance<actor::ui::ActorUiTabControllerAndroid>(
-                *tab, *tab, actor_service);
+            .CreateInstance<actor::ui::ActorUiTabControllerAndroid>(*tab, *tab);
   }
 
   if (base::FeatureList::IsEnabled(contextual_tasks::kContextualTasksContext)) {

@@ -50,6 +50,7 @@
 #include "chrome/browser/ui/contextual_search/tab_contextualization_controller.h"
 #include "chrome/browser/ui/omnibox/omnibox_controller.h"
 #include "chrome/browser/ui/omnibox/omnibox_next_features.h"
+#include "chrome/browser/ui/tabs/page_context_eligibility_helper.h"
 #include "chrome/browser/ui/webui/cr_components/searchbox/contextual_searchbox_tab_favicon_helper.h"
 #include "chrome/browser/ui/webui/cr_components/searchbox/searchbox_utils.h"
 #include "chrome/browser/ui/webui/new_tab_page/composebox/variations/composebox_fieldtrial.h"
@@ -78,6 +79,7 @@
 #include "components/omnibox/common/composebox_features.h"
 #include "components/omnibox/common/omnibox_features.h"
 #include "components/omnibox/composebox/contextual_search_mojom_traits.h"
+#include "components/optimization_guide/content/browser/page_context_eligibility_observer.h"
 #include "components/prefs/pref_service.h"
 #include "components/search_engines/util.h"
 #include "components/sessions/content/session_tab_helper.h"
@@ -99,6 +101,7 @@
 #include "ui/base/webui/web_ui_util.h"
 #include "ui/base/window_open_disposition_utils.h"
 #include "ui/gfx/geometry/size.h"
+#include "url/gurl.h"
 
 #if !BUILDFLAG(IS_ANDROID)
 #include "chrome/browser/ui/browser_window.h"
@@ -206,6 +209,9 @@ omnibox::InputType GetInputType(const std::string& type,
 
 content::WebContents* GetActiveTabWebContents(
     content::WebContents* web_contents) {
+  if (!web_contents) {
+    return nullptr;
+  }
   auto* browser_window_interface =
       webui::GetBrowserWindowInterface(web_contents);
   if (browser_window_interface) {
@@ -215,11 +221,15 @@ content::WebContents* GetActiveTabWebContents(
       }
     }
   }
-  // The WebUI omnibox popup in TopChromeWebUIProfile, which is shared by the
-  // windows of all profiles, has no services or prefs of a user, so it can't
-  // hold the state of a tab.
+  // Top Chrome searchboxes (WebUI toolbar and omnibox popup) are shared across
+  // tabs and may run in `TopChromeWebUIProfile`, which has no services or prefs
+  // of a user, so they can't hold the state of a tab.
+  const GURL& url = web_contents->GetLastCommittedURL();
   if (Profile::FromBrowserContext(web_contents->GetBrowserContext())
-          ->IsTopChromeWebUIProfile()) {
+          ->IsTopChromeWebUIProfile() ||
+      (url.SchemeIs(content::kChromeUIScheme) &&
+       (url.host() == chrome::kChromeUIWebUIToolbarHost ||
+        url.host() == chrome::kChromeUIOmniboxPopupHost))) {
     return nullptr;
   }
   return web_contents;
@@ -303,7 +313,8 @@ std::vector<searchbox::mojom::TabInfoPtr>
 ContextualSearchboxHandler::GetRecentTabInfos(
     BrowserWindowInterface* browser_window_interface,
     std::optional<int> max_tab_suggestions,
-    const base::flat_set<SessionID>& always_include_tab_ids) {
+    const base::flat_set<SessionID>& always_include_tab_ids,
+    bool exclude_page_context_ineligible_tabs) {
   if (!browser_window_interface) {
     return {};
   }
@@ -327,20 +338,34 @@ ContextualSearchboxHandler::GetRecentTabInfos(
         IsAimZeroStateURL(url)) {
       continue;
     }
-    bool is_internal_page = url.SchemeIs(content::kChromeUIScheme) ||
-                            url.SchemeIs(content::kChromeUIUntrustedScheme) ||
-                            url.SchemeIs("chrome-extension");
     const bool is_always_included =
         !always_include_tab_ids.empty() && tab->GetContents() &&
         always_include_tab_ids.contains(
             sessions::SessionTabHelper::IdForTab(tab->GetContents()));
-
-    if (!is_internal_page || is_always_included) {
-      tab_times.push_back({
-          .tab = tab,
-          .time = GetTabLastActiveTimeTicks(tab),
-      });
+    if (!is_always_included) {
+      const bool is_internal_page =
+          url.SchemeIs(content::kChromeUIScheme) ||
+          url.SchemeIs(content::kChromeUIUntrustedScheme) ||
+          url.SchemeIs("chrome-extension");
+      if (is_internal_page) {
+        continue;
+      }
+      if (exclude_page_context_ineligible_tabs) {
+        auto* eligibility_helper =
+            tabs::PageContextEligibilityHelper::From(tab);
+        if (eligibility_helper &&
+            eligibility_helper->IsPageContextEligible() ==
+                optimization_guide::PageContextEligibilityStatus::
+                    kNotEligible) {
+          continue;
+        }
+      }
     }
+
+    tab_times.push_back({
+        .tab = tab,
+        .time = GetTabLastActiveTimeTicks(tab),
+    });
   }
 
   // Sort the tabs by last active time, prioritizing the active tab.
@@ -717,9 +742,13 @@ void ContextualSearchboxHandler::OnActiveTabNavigated() {
 #if !BUILDFLAG(IS_ANDROID) && BUILDFLAG(ENABLE_DICE_SUPPORT)
   composebox_drive_signin_promo_controller_.reset();
 #endif  // !BUILDFLAG(IS_ANDROID) && BUILDFLAG(ENABLE_DICE_SUPPORT)
-  contextual_tasks::ContextualTasksWebContentsUserData::
-      UpdateInputStateModelIdentity(GetActiveTabWebContents(web_contents_),
-                                    input_state_model_.get());
+  if (!input_state_model_) {
+    InitializeInputStateModel();
+  } else {
+    contextual_tasks::ContextualTasksWebContentsUserData::
+        UpdateInputStateModelIdentity(GetActiveTabWebContents(web_contents_),
+                                      input_state_model_.get());
+  }
   page_->OnTabStripChanged();
 }
 
@@ -1784,16 +1813,23 @@ ContextualSearchboxHandler::GetOrCreateInputStateModel() {
   if (!session_handle) {
     return nullptr;
   }
+  return GetOrCreateInputStateModelForSession(web_contents_, *session_handle);
+}
 
-  // In the case of the Omnibox popup, `web_contents_` refers to the popup's own
+// static
+base::WeakPtr<contextual_search::InputStateModel>
+ContextualSearchboxHandler::GetOrCreateInputStateModelForSession(
+    content::WebContents* web_contents,
+    contextual_search::ContextualSearchSessionHandle& session_handle) {
+  // In the case of the Omnibox popup, `web_contents` refers to the popup's own
   // WebContents, which is shared across multiple tabs. To achieve true per-tab
   // persistence, we must associate the `InputStateModel` with the active tab's
   // `WebContents` instead. For other embedders of `ComposeboxHandler` (e.g.,
-  // the Side Panel), `web_contents_` already points to the tab's WebContents,
+  // the Side Panel), `web_contents` already points to the tab's WebContents,
   // so this fallback ensures correct behavior across different embedding
   // contexts.
   content::WebContents* target_web_contents =
-      GetActiveTabWebContents(web_contents_);
+      GetActiveTabWebContents(web_contents);
   if (!target_web_contents) {
     return nullptr;
   }
@@ -1808,7 +1844,7 @@ ContextualSearchboxHandler::GetOrCreateInputStateModel() {
             target_web_contents);
   }
 
-  return user_data->GetOrCreateInputStateModel(*session_handle);
+  return user_data->GetOrCreateInputStateModel(session_handle);
 }
 
 void ContextualSearchboxHandler::OptInToDynamicAimFulfillment() {

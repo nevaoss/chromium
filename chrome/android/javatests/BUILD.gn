@@ -521,6 +521,7 @@ android_library("chrome_test_java_org.chromium.chrome.browser") {
     "src/org/chromium/chrome/browser/VideoFullscreenOrientationLockChromeTest.java",
     "src/org/chromium/chrome/browser/ViewTransitionPixelTest.java",
     "src/org/chromium/chrome/browser/VirtualKeyboardResizeTest.java",
+    "src/org/chromium/chrome/browser/VirtualKeyboardVisualViewportTest.java",
     "src/org/chromium/chrome/browser/WarmupManagerTest.java",
     "src/org/chromium/chrome/browser/recent_tabs/FakeRecentlyClosedTabManager.java",
     "src/org/chromium/chrome/browser/recent_tabs/RecentTabsPageTest.java",
@@ -772,6 +773,7 @@ android_library("chrome_test_java_org.chromium.chrome.browser.customtabs") {
     "src/org/chromium/chrome/browser/customtabs/CustomTabActivityIncognitoMetricTest.java",
     "src/org/chromium/chrome/browser/customtabs/CustomTabActivityIncognitoTest.java",
     "src/org/chromium/chrome/browser/customtabs/CustomTabActivityRenderTest.java",
+    "src/org/chromium/chrome/browser/customtabs/CustomTabActivityRestoreSavedStateTest.java",
     "src/org/chromium/chrome/browser/customtabs/CustomTabActivitySecurityIndicatorTest.java",
     "src/org/chromium/chrome/browser/customtabs/CustomTabActivityTest.java",
     "src/org/chromium/chrome/browser/customtabs/CustomTabActivityTypeTestUtils.java",
@@ -935,6 +937,7 @@ android_library("chrome_test_java_org.chromium.chrome.browser.incognito") {
     "src/org/chromium/chrome/browser/incognito/IncognitoNotificationServiceTest.java",
     "src/org/chromium/chrome/browser/incognito/IncognitoPermissionLeakageTest.java",
     "src/org/chromium/chrome/browser/incognito/IncognitoProfileDestroyerIntegrationTest.java",
+    "src/org/chromium/chrome/browser/incognito/IncognitoReauthRecreationTest.java",
     "src/org/chromium/chrome/browser/incognito/IncognitoStorageLeakageTest.java",
     "src/org/chromium/chrome/browser/incognito/IncognitoTabLauncherTest.java",
     "src/org/chromium/chrome/browser/incognito/IncognitoTabbedSnapshotControllerIntegrationTest.java",
@@ -1043,6 +1046,7 @@ android_library("chrome_test_java_org.chromium.chrome.browser.ntp") {
     "//chrome/browser/educational_tip:java",
     "//chrome/browser/ntp_customization:java",
     "//chrome/browser/ui/android/logo:utils_java",
+    "//chrome/browser/ui/android/preloading:java",
   ]
 }
 
@@ -1147,6 +1151,7 @@ android_library("chrome_test_java_org.chromium.chrome.browser.payments") {
     "src/org/chromium/chrome/browser/payments/IsReadyToPayServiceHelperTest.java",
     "src/org/chromium/chrome/browser/payments/MockPaymentApp.java",
     "src/org/chromium/chrome/browser/payments/PaymentDetailsUpdateServiceHelperTest.java",
+    "src/org/chromium/chrome/browser/payments/PaymentHandlerFacility.java",
     "src/org/chromium/chrome/browser/payments/PaymentManifestDownloaderTest.java",
     "src/org/chromium/chrome/browser/payments/PaymentManifestParserTest.java",
     "src/org/chromium/chrome/browser/payments/PaymentManifestVerifierTest.java",
@@ -1280,6 +1285,7 @@ android_library("chrome_test_java_org.chromium.chrome.browser.profiles") {
 
   sources = [
     "src/org/chromium/chrome/browser/profiles/OtrProfileIdTest.java",
+    "src/org/chromium/chrome/browser/profiles/ProfileAttributesStorageIntegrationTest.java",
     "src/org/chromium/chrome/browser/profiles/ProfileResolverTest.java",
     "src/org/chromium/chrome/browser/profiles/ProfileTest.java",
   ]
@@ -1815,6 +1821,7 @@ android_library("chrome_test_java_various") {
     "src/org/chromium/chrome/browser/externalnav/UrlOverridingTest.java",
     "src/org/chromium/chrome/browser/eye_dropper/EyeDropperTest.java",
     "src/org/chromium/chrome/browser/findinpage/FindTest.java",
+    "src/org/chromium/chrome/browser/fullscreen/FullscreenActivityLeakTest.java",
     "src/org/chromium/chrome/browser/fullscreen/FullscreenManagerTest.java",
     "src/org/chromium/chrome/browser/history/HistoryPageOnLffTest.java",
     "src/org/chromium/chrome/browser/history/HistoryPaneTest.java",
@@ -2079,18 +2086,6 @@ java_group("common_unit_test_deps_java") {
   ]
 }
 
-# Partition tests into one target per-package to keep incremental build times
-# down.
-android_library("chrome_unit_test_java_org.chromium.chrome.browser.actor") {
-  resources_package = "org.chromium.chrome"
-
-  sources = [
-    "src/org/chromium/chrome/browser/actor/ActorForegroundServiceTest.java",
-  ]
-
-  deps = [ ":common_unit_test_deps_java" ]
-}
-
 android_library(
     "chrome_unit_test_java_org.chromium.chrome.browser.compositor") {
   resources_package = "org.chromium.chrome"
@@ -2206,6 +2201,7 @@ android_library("chrome_unit_test_java_various") {
 
   deps = [
     ":common_unit_test_deps_java",
+    "//base/test:public_transit_java",
     "//chrome/browser/ui/android/actions:java",
     "//chrome/browser/ui/android/pdf:pdf_utils_java",
     "//components/omnibox/browser:scheme_classifier_java",

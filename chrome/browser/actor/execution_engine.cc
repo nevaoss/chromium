@@ -50,6 +50,7 @@
 #include "chrome/browser/actor/tools/password_manager/attempt_login/attempt_login_tool.h"
 #include "chrome/browser/actor/tools/tool_controller.h"
 #include "chrome/browser/actor/tools/tool_request.h"
+#include "chrome/browser/actor/tools/tool_result.h"
 #include "chrome/browser/actor/ui/event_dispatcher.h"
 #include "chrome/browser/affiliations/affiliation_service_factory.h"
 #include "chrome/browser/autofill/actor/one_time_tokens/actor_one_time_token_filling_service.h"
@@ -756,32 +757,6 @@ MayActOnUrlBlockReason ResolveGatingDecision(
   return MapGatingDecisionToBlockReason(decision, url);
 }
 
-void OnNavigationConfirmationDecisionInBackground(
-    ExecutionEngine::State state,
-    ukm::SourceId ukm_source_id,
-    base::ScopedUmaHistogramTimer timer,
-    webui::mojom::NavigationConfirmationResponsePtr response) {
-  switch (response->result->which()) {
-    case webui::mojom::ConfirmationRequestResult::Tag::kPermissionGranted: {
-      bool permission_granted = response->result->get_permission_granted();
-      base::UmaHistogramBoolean(kPermissionGrantedHistogram,
-                                permission_granted);
-      ukm::builders::Actor_OriginGating builder(ukm_source_id);
-      builder
-          .SetServerConfirmationResult(static_cast<int64_t>(
-              permission_granted
-                  ? ExecutionEngine::ActorServerConfirmationResult::kAccepted
-                  : ExecutionEngine::ActorServerConfirmationResult::kRejected))
-          .SetEngineState(static_cast<int64_t>(state));
-      builder.Record(ukm::UkmRecorder::Get());
-      return;
-    }
-    case webui::mojom::ConfirmationRequestResult::Tag::kErrorReason:
-      return;
-  }
-  NOTREACHED();
-}
-
 origin_gating::OriginGatingConfiguration::CacheScope
 GetOriginGatingCacheScope() {
   using CacheScope = origin_gating::OriginGatingConfiguration::CacheScope;
@@ -950,8 +925,7 @@ ExecutionEngine::ExecutionEngine(base::PassKey<ExecutionEngine>,
           std::make_unique<autofill::ActorOneTimeTokenFillingServiceImpl>(
               task_->GetProfile(),
               journal_,
-              task_->id())),
-      dark_launch_origin_gating_cache_(GetOriginGatingCacheScope()) {
+              task_->id())) {
   TRACE_EVENT0("actor", "ExecutionEngine::ExecutionEngine");
   origin_gating_registration_ =
       GetOriginGatingService().CreateAndRegisterChecker(
@@ -1245,22 +1219,6 @@ void ExecutionEngine::HandleNavigationToNewOrigin(
     base::ScopedUmaHistogramTimer timer,
     base::OnceCallback<void(NoVerdictResult)> callback) {
   if (!kGlicConfirmNavigationToNewOrigins.Get()) {
-    if (kGlicConfirmNavigationToNewOriginsDarkLaunch.Get() &&
-        !dark_launch_origin_gating_cache_.IsNavigationAllowed(url::Origin(),
-                                                              destination)) {
-      SendNavigationConfirmationRequest(
-          destination,
-          base::BindOnce(&OnNavigationConfirmationDecisionInBackground, state_,
-                         ukm_source_id,
-                         base::ScopedUmaHistogramTimer(
-                             "Actor.NavigationGating."
-                             "DarkLaunchConfirmationRequestLatency")));
-      // Navigation is auto-approved, so add to origin checker allowlist to skip
-      // future checks and metrics.
-      dark_launch_origin_gating_cache_.AllowNavigationTo(
-          destination,
-          /*is_user_confirmed=*/false);
-    }
     std::move(callback).Run({.is_allowed = true, .did_prompt_user = false});
     return;
   }
@@ -1709,9 +1667,12 @@ void ExecutionEngine::FinishedUiPreInvoke(mojom::ActionResultPtr result) {
                                           GetActionSequenceWeakPtr()));
 }
 
-void ExecutionEngine::FinishedToolInvoke(mojom::ActionResultPtr result) {
+void ExecutionEngine::FinishedToolInvoke(ToolResult tool_result) {
   TRACE_EVENT0("actor", "ExecutionEngine::FinishedToolInvoke");
   CHECK_EQ(state_, State::kToolInvoke, base::NotFatalUntil::M161);
+  // TODO(crbug.com/574534362): Remove once all tools migrate off
+  // mojom::ActionResult.
+  CHECK(tool_result.deprecated_action_result());
 
   if (tool_invoke_complete_callback_for_testing_) {
     std::move(tool_invoke_complete_callback_for_testing_).Run();
@@ -1725,7 +1686,7 @@ void ExecutionEngine::FinishedToolInvoke(mojom::ActionResultPtr result) {
     CHECK(deferred_finish_tool_invoke_.is_null());
     deferred_finish_tool_invoke_ =
         base::BindOnce(&ExecutionEngine::FinishedToolInvoke,
-                       base::Unretained(this), std::move(result));
+                       base::Unretained(this), std::move(tool_result));
     return;
   }
 
@@ -1738,7 +1699,8 @@ void ExecutionEngine::FinishedToolInvoke(mojom::ActionResultPtr result) {
     return;
   }
 
-  if (!IsOk(*result)) {
+  mojom::ActionResultPtr& result = tool_result.deprecated_action_result();
+  if (!tool_result.Ok()) {
     CompleteActions(std::move(result), InProgressActionIndex());
     return;
   }

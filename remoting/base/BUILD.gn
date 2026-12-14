@@ -573,15 +573,12 @@ source_set("unit_tests") {
     deps += [
       "//base/test:test_support",
       "//third_party/crashpad/crashpad/util",
+      "//third_party/zlib/google:compression_utils",
     ]
   }
 
   if (is_linux) {
     sources += [ "crash/crashpad_linux_unittest.cc" ]
-  }
-
-  if (is_win || is_chromeos) {
-    deps += [ "//third_party/breakpad:client" ]
   }
 
   # TODO(crbug.com/40031409): Fix code that adds exit-time destructors and

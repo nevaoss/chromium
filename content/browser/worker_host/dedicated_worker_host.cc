@@ -19,6 +19,7 @@
 #include "content/browser/broadcast_channel/broadcast_channel_provider.h"
 #include "content/browser/broadcast_channel/broadcast_channel_service.h"
 #include "content/browser/code_cache/generated_code_cache_context.h"
+#include "content/browser/cross_origin_storage/cross_origin_storage_types.h"
 #include "content/browser/devtools/dedicated_worker_devtools_agent_host.h"
 #include "content/browser/devtools/devtools_instrumentation.h"
 #include "content/browser/devtools/worker_devtools_manager.h"
@@ -33,6 +34,7 @@
 #include "content/browser/service_worker/service_worker_client.h"
 #include "content/browser/service_worker/service_worker_context_core.h"
 #include "content/browser/service_worker/service_worker_main_resource_handle.h"
+#include "content/browser/service_worker/service_worker_security_utils.h"
 #include "content/browser/storage_partition_impl.h"
 #include "content/browser/url_loader_factory_params_helper.h"
 #include "content/browser/websockets/websocket_connector_impl.h"
@@ -45,6 +47,7 @@
 #include "content/common/features.h"
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/browser_thread.h"
+#include "content/public/browser/disallow_activation_reason.h"
 #include "content/public/browser/network_service_util.h"
 #include "content/public/browser/permission_controller.h"
 #include "content/public/browser/permission_descriptor_util.h"
@@ -56,6 +59,7 @@
 #include "mojo/public/cpp/bindings/self_owned_receiver.h"
 #include "mojo/public/cpp/system/message_pipe.h"
 #include "net/base/isolation_info.h"
+#include "net/http/http_response_headers.h"
 #include "net/storage_access_api/status.h"
 #include "services/metrics/public/cpp/ukm_source_id.h"
 #include "services/network/public/cpp/cross_origin_embedder_policy.h"
@@ -63,6 +67,7 @@
 #include "services/network/public/cpp/is_potentially_trustworthy.h"
 #include "services/network/public/mojom/blocked_by_response_reason.mojom.h"
 #include "services/network/public/mojom/fetch_api.mojom.h"
+#include "services/network/public/mojom/url_response_head.mojom.h"
 #include "storage/browser/blob/blob_url_store_impl.h"
 #include "third_party/abseil-cpp/absl/functional/overload.h"
 #include "third_party/blink/public/common/features.h"
@@ -81,6 +86,40 @@
 #endif
 
 namespace content {
+
+namespace {
+
+base::flat_set<url::Origin> ComputeCreatorCosScopeCeiling(
+    DedicatedWorkerServiceImpl* service,
+    const DedicatedWorkerCreator& creator,
+    RenderFrameHostImpl* ancestor_render_frame_host) {
+  if (!base::FeatureList::IsEnabled(blink::features::kCrossOriginStorage)) {
+    return {};
+  }
+  if (std::holds_alternative<GlobalRenderFrameHostId>(creator)) {
+    if (ancestor_render_frame_host &&
+        ancestor_render_frame_host->lifecycle_state() !=
+            RenderFrameHostImpl::LifecycleStateImpl::kSpeculative &&
+        ancestor_render_frame_host->lifecycle_state() !=
+            RenderFrameHostImpl::LifecycleStateImpl::kPendingCommit &&
+        ancestor_render_frame_host->GetLastCommittedURL()
+            .SchemeIsHTTPOrHTTPS() &&
+        ancestor_render_frame_host->GetLastResponseHead()) {
+      return ParseCrossOriginStorageAllowOrigin(
+          ancestor_render_frame_host->GetLastResponseHead()->headers.get());
+    }
+    return {};
+  }
+  if (std::holds_alternative<blink::DedicatedWorkerToken>(creator)) {
+    if (DedicatedWorkerHost* parent = service->GetDedicatedWorkerHostFromToken(
+            std::get<blink::DedicatedWorkerToken>(creator))) {
+      return parent->creator_cos_scope_ceiling();
+    }
+  }
+  return {};
+}
+
+}  // namespace
 
 DedicatedWorkerHost::DedicatedWorkerHost(
     DedicatedWorkerServiceImpl* service,
@@ -117,7 +156,12 @@ DedicatedWorkerHost::DedicatedWorkerHost(
       storage_access_api_status_(storage_access_api_status),
       network_restrictions_id_(base::UnguessableToken::Create()),
       creator_network_restrictions_id_(creator_network_restrictions_id),
-      creator_policies_(creator_policies.Clone()) {
+      creator_policies_(creator_policies.Clone()),
+      creator_cos_scope_ceiling_(ComputeCreatorCosScopeCeiling(
+          service,
+          creator_,
+          RenderFrameHostImpl::From(
+              ancestor_document_.AsRenderFrameHostIfValid()))) {
   CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M160);
   CHECK(worker_process_host_, base::NotFatalUntil::M160);
   CHECK(worker_process_host_->IsInitializedAndNotDead(),
@@ -389,6 +433,12 @@ void DedicatedWorkerHost::StartScriptLoad(
   } else {
     parent_service_worker_client = creator_worker->GetServiceWorkerClient();
   }
+  if (parent_service_worker_client &&
+      !service_worker_security_utils::
+          AreOriginsCompatibleForServiceWorkerClient(
+              creator_origin_, parent_service_worker_client->key().origin())) {
+    parent_service_worker_client = nullptr;
+  }
   std::string fetch_event_client_id;
   if (parent_service_worker_client) {
     fetch_event_client_id = parent_service_worker_client->client_uuid();
@@ -609,15 +659,27 @@ void DedicatedWorkerHost::DidStartScriptLoad(
   result->subresource_loader_factories->set_bypass_redirect_checks(
       bypass_redirect_checks);
 
-  // A worker sandboxed without `allow-same-origin` has an opaque origin and
-  // is not eligible to use service workers (mirroring
-  // `NavigationRequest::CommitNavigation()`).
-  if (base::FeatureList::IsEnabled(
-          features::kServiceWorkerDropHandleForCSPSandboxedWorker) &&
-      service_worker_handle_ &&
-      (policy_container_host_->policies().sandbox_flags &
-       network::mojom::WebSandboxFlags::kOrigin) ==
-          network::mojom::WebSandboxFlags::kOrigin) {
+  // A worker sandboxed without `allow-same-origin`, or created by an
+  // opaque-origin context, runs with an opaque origin and must never receive
+  // the CacheStorageSideDataWriter for its precursor origin's CacheStorage
+  // entry. This is a security fix with no web-observable behavior and is not
+  // behind a kill switch.
+  const bool is_csp_sandboxed =
+      IsSandboxedToOpaqueOrigin(policy_container_host_->policies());
+  const bool has_opaque_storage_key = worker_storage_key_.origin().opaque();
+  if (is_csp_sandboxed || has_opaque_storage_key) {
+    result->main_script_load_params->response_head
+        ->cache_storage_side_data_writer.reset();
+  }
+  // An opaque-origin worker is not eligible to use service workers (mirroring
+  // `NavigationRequest::CommitNavigation()`). For an opaque StorageKey the
+  // interceptor never created a ServiceWorkerClient, so dropping the handle is
+  // unconditional; only the CSP-sandbox-derived drop is web-observable and
+  // guarded by the kill switch.
+  if (has_opaque_storage_key ||
+      (is_csp_sandboxed &&
+       base::FeatureList::IsEnabled(
+           features::kServiceWorkerDropHandleForCSPSandboxedWorker))) {
     service_worker_handle_.reset();
   }
 
@@ -918,13 +980,39 @@ void DedicatedWorkerHost::CreateNestedDedicatedWorker(
     return;
   }
 
+  // Disallow creating a nested worker if the ancestor document has become
+  // inactive (e.g. entered the back/forward cache), as a newly created worker
+  // would not be paused.
+  if (ancestor_render_frame_host->IsInactiveAndDisallowActivation(
+          DisallowActivationReasonId::kCreateDedicatedWorker)) {
+    return;
+  }
+
   base::WeakPtr<CrossOriginEmbedderPolicyReporter> creator_coep_reporter =
       GetWorkerCoepReporter();
+
+  blink::StorageKey creator_storage_key_for_nested_worker =
+      GetWorkerStorageKey();
+  // Nested workers of a CSP-sandboxed worker inherit its opaque origin. This
+  // is not behind kServiceWorkerDropHandleForCSPSandboxedWorker because it
+  // determines the nested worker's StorageKey, not just its service worker
+  // eligibility.
+  if (IsSandboxedToOpaqueOrigin(policy_container_host_->policies()) &&
+      !creator_storage_key_for_nested_worker.origin().opaque()) {
+    if (!nested_worker_storage_key_for_sandbox_) {
+      nested_worker_storage_key_for_sandbox_ =
+          creator_storage_key_for_nested_worker.WithOrigin(
+              creator_storage_key_for_nested_worker.origin()
+                  .DeriveNewOpaqueOrigin());
+    }
+    creator_storage_key_for_nested_worker =
+        *nested_worker_storage_key_for_sandbox_;
+  }
 
   DedicatedWorkerHostFactoryImpl::Create(
       *ancestor_render_frame_host, std::move(receiver),
       worker_process_host_->GetID(), /*creator=*/token_, ancestor_document_,
-      GetWorkerStorageKey(), isolation_info_,
+      creator_storage_key_for_nested_worker, isolation_info_,
       worker_client_security_state_->Clone(),
       policy_container_host_->policies(), creator_coep_reporter,
       network_restrictions_id_);

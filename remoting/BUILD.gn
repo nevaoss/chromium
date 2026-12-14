@@ -14,10 +14,7 @@ group("remoting_all") {
   }
 
   if (is_win) {
-    deps += [
-      "//remoting/host/win:all",
-      "//remoting/tools:remoting_breakpad_tester",
-    ]
+    deps += [ "//remoting/host/win:all" ]
 
     if (is_chrome_branded) {
       deps += [ "//remoting/host:remoting_host_installation" ]
@@ -89,6 +86,7 @@ group("test_support") {
 }
 
 test("remoting_unittests") {
+  data_deps = []
   defines = []
   libs = []
 
@@ -128,6 +126,7 @@ test("remoting_unittests") {
 
   if (is_win) {
     defines += [ "_ALT_NO_EXCEPTIONS" ]
+    data_deps += [ "//remoting/host/crash:remoting_crashpad_handler" ]
 
     libs += [
       "comctl32.lib",

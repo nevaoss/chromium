@@ -51,7 +51,6 @@
 #include "third_party/blink/renderer/platform/wtf/hash_table_deleted_value_type.h"
 #include "third_party/blink/renderer/platform/wtf/sanitizers.h"
 #include "third_party/blink/renderer/platform/wtf/stack_util.h"
-#include "third_party/blink/renderer/platform/wtf/std_lib_extras.h"
 #include "third_party/blink/renderer/platform/wtf/type_traits.h"
 #include "third_party/blink/renderer/platform/wtf/vector_traits.h"
 #include "third_party/blink/renderer/platform/wtf/wtf_buildflags.h"
@@ -1245,15 +1244,9 @@ class GC_PLUGIN_IGNORE("crbug.com/428987863") UncheckedIterator {
   ALWAYS_INLINE void CheckModifications() const {
     if constexpr (kCheckModifications) {
       if (modification_state_.modifications_ptr) {
-#if DCHECK_IS_ON()
-        DCHECK_EQ(modification_state_.captured_modifications,
-                  *modification_state_.modifications_ptr)
-            << "Vector modified while being iterated.";
-#else
         CHECK_EQ(modification_state_.captured_modifications,
                  *modification_state_.modifications_ptr)
             << "Vector modified while being iterated.";
-#endif
       }
     }
   }

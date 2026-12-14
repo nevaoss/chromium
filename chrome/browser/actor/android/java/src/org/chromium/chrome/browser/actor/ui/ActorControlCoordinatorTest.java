@@ -41,6 +41,7 @@ import org.chromium.chrome.browser.actor.ActorTask;
 import org.chromium.chrome.browser.actor.ActorTaskState;
 import org.chromium.chrome.browser.flags.ChromeFeatureList;
 import org.chromium.chrome.browser.glic.GlicInstanceHelper;
+import org.chromium.chrome.browser.glic.GlicInstanceHelperJni;
 import org.chromium.chrome.browser.profiles.Profile;
 import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.chrome.browser.tab_bottom_sheet.CoBrowseComponentProvider.TabSelectionDelegate;
@@ -92,7 +93,7 @@ public class ActorControlCoordinatorTest {
         mActivity.setTheme(R.style.Theme_BrowserUI_DayNight);
 
         ActorKeyedServiceFactory.setForTesting(mActorKeyedService);
-        GlicInstanceHelper.setNativesForTesting(mGlicInstanceHelperNatives);
+        GlicInstanceHelperJni.setInstanceForTesting(mGlicInstanceHelperNatives);
         when(mTab.getId()).thenReturn(TAB_ID);
         when(mGlicInstanceHelperNatives.getForTab(mTab)).thenReturn(mGlicInstanceHelper);
 
@@ -104,7 +105,7 @@ public class ActorControlCoordinatorTest {
                 new ActorControlCoordinator(
                         mTabBottomSheetManager, mStateTracker, mTabSelectionDelegate);
 
-        mModel = mCoordinator.getModelForTesting();
+        mModel = mCoordinator.getModel();
         mMediator = mCoordinator.getMediatorForTesting();
 
         ShadowLooper.idleMainLooper();
@@ -157,19 +158,21 @@ public class ActorControlCoordinatorTest {
 
     private void assertModelPropertiesMatchState(PeekViewUiState state) {
         assertEquals(
-                state.getTitleTextAppearanceResId(),
+                R.drawable.ic_spark_4c_16dp, mModel.get(TabBottomSheetPeekProperties.PEEK_ICON_ID));
+        assertEquals(
+                R.style.TextAppearance_TextAccentMediumThick_Primary,
                 mModel.get(TabBottomSheetPeekProperties.TITLE_TEXT_APPEARANCE_ID));
         assertEquals(
                 state.descriptionResId,
                 mModel.get(TabBottomSheetPeekProperties.DESCRIPTION_TEXT_ID));
         assertEquals(
-                state.getDescriptionVisibility(),
+                state.descriptionVisibility,
                 mModel.get(TabBottomSheetPeekProperties.DESCRIPTION_VISIBILITY));
         assertEquals(
                 state.buttonTextResId,
                 mModel.get(TabBottomSheetPeekProperties.ACTION_BUTTON_TEXT_ID));
         assertEquals(
-                state.getButtonVisibility(),
+                state.buttonVisibility,
                 mModel.get(TabBottomSheetPeekProperties.ACTION_BUTTON_VISIBILITY));
         assertEquals(
                 state.buttonIconResId,
@@ -183,7 +186,6 @@ public class ActorControlCoordinatorTest {
         assertEquals(
                 state.buttonHorizontalPaddingResId,
                 mModel.get(TabBottomSheetPeekProperties.ACTION_BUTTON_HORIZONTAL_PADDING_ID));
-        assertEquals(state.peekIconResId, mModel.get(TabBottomSheetPeekProperties.PEEK_ICON_ID));
     }
 
     private void performActorControlClick() {
@@ -203,7 +205,6 @@ public class ActorControlCoordinatorTest {
         assertNotNull(mModel);
         assertNotNull(mModel.get(TabBottomSheetPeekProperties.ON_ACTION_BUTTON_CLICKED));
         assertNotNull(mModel.get(TabBottomSheetPeekProperties.ON_CLOSE_CLICKED));
-        assertEquals(mModel, mCoordinator.getModel());
     }
 
     @Test

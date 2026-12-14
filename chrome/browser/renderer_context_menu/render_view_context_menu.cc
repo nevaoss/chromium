@@ -73,6 +73,7 @@
 #include "chrome/browser/glic/public/glic_keyed_service_factory.h"
 #include "chrome/browser/glic/public/glic_passkeys.h"
 #include "chrome/browser/glic/public/glic_provider_metrics.h"
+#include "chrome/browser/glic/public/glic_provider_spec.h"
 #include "chrome/browser/glic/resources/grit/glic_browser_resources.h"
 #include "chrome/browser/indigo/indigo_image_replacement.h"
 #include "chrome/browser/indigo/indigo_image_replacement_manager.h"
@@ -393,6 +394,7 @@
 
 #if !BUILDFLAG(IS_ANDROID)
 #include "chrome/browser/devtools/devtools_policy_dialog.h"
+#include "chrome/browser/enterprise/data_protection/clipboard_toast_tracker.h"
 #include "chrome/browser/ui/toasts/api/toast_id.h"
 #include "chrome/browser/ui/toasts/toast_controller.h"
 #include "chrome/browser/ui/toasts/toast_features.h"
@@ -1090,6 +1092,13 @@ content::RenderFrameHost* GetRenderFrameHostForFrameToken(
         frame_token.GetAs<blink::RemoteFrameToken>());
   }
   return nullptr;
+}
+
+bool HasSearchProviderItem(const ui::SimpleMenuModel& menu_model) {
+  return menu_model.GetIndexOfCommandId(IDC_CONTENT_CONTEXT_SEARCHWEBFOR)
+             .has_value() ||
+         menu_model.GetIndexOfCommandId(IDC_CONTENT_CONTEXT_GOTOURL)
+             .has_value();
 }
 
 }  // namespace
@@ -2673,19 +2682,24 @@ void RenderViewContextMenu::AppendPageItems() {
 
   if (features::IsMenuSimplificationEnabled() &&
       params_.selection_text.empty() && !params_.is_editable) {
+    const bool glic_search_above_save_and_print =
+        features::kMenuSimplificationGlicSearchAboveSaveAndPrint.Get();
+
     // Navigation
     menu_model_.AddItemWithStringId(IDC_BACK, IDS_CONTENT_CONTEXT_BACK);
     menu_model_.AddItemWithStringId(IDC_FORWARD, IDS_CONTENT_CONTEXT_FORWARD);
     menu_model_.AddItemWithStringId(IDC_RELOAD, IDS_CONTENT_CONTEXT_RELOAD);
     menu_model_.AddSeparator(ui::NORMAL_SEPARATOR);
 
-    // Save as & Print
-    menu_model_.AddItemWithStringId(IDC_SAVE_PAGE,
-                                    IDS_CONTENT_CONTEXT_SAVEPAGEAS);
-    menu_model_.AddItemWithStringId(IDC_PRINT, IDS_CONTENT_CONTEXT_PRINT);
+    if (!glic_search_above_save_and_print) {
+      // Save as & Print
+      menu_model_.AddItemWithStringId(IDC_SAVE_PAGE,
+                                      IDS_CONTENT_CONTEXT_SAVEPAGEAS);
+      menu_model_.AddItemWithStringId(IDC_PRINT, IDS_CONTENT_CONTEXT_PRINT);
 
-    AppendLiveCaptionItem();
-    menu_model_.AddSeparator(ui::NORMAL_SEPARATOR);
+      AppendLiveCaptionItem();
+      menu_model_.AddSeparator(ui::NORMAL_SEPARATOR);
+    }
 
     if (!glic_below_search) {
       // Ask gemini
@@ -2715,6 +2729,18 @@ void RenderViewContextMenu::AppendPageItems() {
 
     // Indigo (Try it on)
     AppendIndigoItem();
+
+    menu_model_.AddSeparator(ui::NORMAL_SEPARATOR);
+
+    if (glic_search_above_save_and_print) {
+      // Save as & Print
+      menu_model_.AddItemWithStringId(IDC_SAVE_PAGE,
+                                      IDS_CONTENT_CONTEXT_SAVEPAGEAS);
+      menu_model_.AddItemWithStringId(IDC_PRINT, IDS_CONTENT_CONTEXT_PRINT);
+
+      AppendLiveCaptionItem();
+      menu_model_.AddSeparator(ui::NORMAL_SEPARATOR);
+    }
 
     // Open in reading mode & Listen to this page
     AppendReadAnythingItem();
@@ -3286,6 +3312,10 @@ void RenderViewContextMenu::AppendOtherEditableItems() {
     AppendSearchProvider();
     if (glic_below_search) {
       MaybeAppendOpenGlicItem(/*add_separator=*/false);
+    }
+    // Glic and search should be within the same section in the menu.
+    if (glic_item_shown_ || HasSearchProviderItem(menu_model_)) {
+      menu_model_.AddSeparator(ui::NORMAL_SEPARATOR);
     }
     AppendPrintItem();
     AppendTranslateOrPartialTranslateItem();
@@ -5051,8 +5081,7 @@ RenderViewContextMenu::CreateDataEndpoint(bool notify_if_restricted) const {
         render_frame_host->GetMainFrame()->GetLastCommittedURL(),
         ui::DataTransferEndpointOptions{
             .notify_if_restricted = notify_if_restricted,
-            .off_the_record =
-                render_frame_host->GetBrowserContext()->IsOffTheRecord()});
+            .off_the_record = browser_context_->IsOffTheRecord()});
   }
   return nullptr;
 }
@@ -5739,13 +5768,21 @@ void RenderViewContextMenu::ExecCopyVideoFrame() {
       blink::mojom::MediaPlayerActionType::kCopyVideoFrame,
       /*enable=*/true));
 #if !BUILDFLAG(IS_ANDROID)
-  if (enterprise_data_protection::IsClipboardCopyAllowedByPolicyForUI(
-          GetWebContentsForDataControls()) &&
+  bool copy_allowed_by_policy =
+      enterprise_data_protection::IsClipboardCopyAllowedByPolicyForUI(
+          GetWebContentsForDataControls());
+  if (copy_allowed_by_policy &&
       toast_features::IsEnabled(toast_features::kVideoFrameCopiedToast)) {
     auto* const toast_controller = GetToastController();
     if (toast_controller) {
       toast_controller->MaybeShowToast(ToastParams(ToastId::kVideoFrameCopied));
     }
+  }
+  if (RenderFrameHost* frame_host = GetRenderFrameHost();
+      !copy_allowed_by_policy && frame_host) {
+    enterprise_data_protection::ClipboardToastTracker::GetForProfile(
+        GetProfile())
+        ->MarkVideoFrameCopy(frame_host->GetGlobalId());
   }
 #endif
 }
@@ -5926,7 +5963,7 @@ void RenderViewContextMenu::MaybeAppendOpenGlicItem(bool add_separator) {
                          &params_.selection_text);
     const bool is_page_eligible = IsPageContextEligible(source_web_contents_);
     const bool show_text_selection_menu_item =
-        base::FeatureList::IsEnabled(features::kGlicTextSelectionContextMenu) &&
+        glic::GlicEnabling::IsTextSelectionContextMenuEnabled(GetProfile()) &&
         !params_.selection_text.empty() && is_page_eligible;
 
     const std::string arm = features::kGlicContextMenuArm.Get();
@@ -5939,7 +5976,9 @@ void RenderViewContextMenu::MaybeAppendOpenGlicItem(bool add_separator) {
       // The auto-submit arm sends the page along with the selection, so the
       // label mentions both.
       const int label_id =
-          features::kGlicTextSelectionContextMenuAutoSubmit.Get()
+          glic::GetGlicProviderSpec(GetProfile())
+                  .GetTextSelectionContextMenuFeatureParams()
+                  .auto_submit
               ? IDS_GLIC_CONTEXT_MENU_ASK_GEMINI_ABOUT_PAGE_AND_SELECTION
               : IDS_GLIC_CONTEXT_MENU_ASK_GEMINI_ABOUT;
       label = l10n_util::GetStringFUTF16(label_id, printable_selection_text);
@@ -6465,6 +6504,9 @@ void RenderViewContextMenu::AppendRevisedTextSelectionSection() {
     // Link + Selection case
     AppendCopyItem();
     AppendLinkToTextItems();
+
+    menu_model_.AddSeparator(ui::NORMAL_SEPARATOR);
+
     if (!glic_below_search) {
       MaybeAppendOpenGlicItem(/*add_separator=*/false);
     }
@@ -6472,6 +6514,11 @@ void RenderViewContextMenu::AppendRevisedTextSelectionSection() {
     if (glic_below_search) {
       MaybeAppendOpenGlicItem(/*add_separator=*/false);
     }
+
+    if (glic_item_shown_ || HasSearchProviderItem(menu_model_)) {
+      menu_model_.AddSeparator(ui::NORMAL_SEPARATOR);
+    }
+
     AppendSaveToMemoryBanksItem();
     AppendPrintItem();
 
@@ -6491,6 +6538,11 @@ void RenderViewContextMenu::AppendRevisedTextSelectionSection() {
     if (glic_below_search) {
       MaybeAppendOpenGlicItem(/*add_separator=*/false);
     }
+
+    if (glic_item_shown_ || HasSearchProviderItem(menu_model_)) {
+      menu_model_.AddSeparator(ui::NORMAL_SEPARATOR);
+    }
+
     AppendReadAnythingItem();
     AppendSaveToMemoryBanksItem();
 

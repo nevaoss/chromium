@@ -73,7 +73,7 @@ BASE_FEATURE(kAndroidDesktopUACPUArch, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kAndroidDesktopUAModel, base::FEATURE_DISABLED_BY_DEFAULT);
 
 // Gated prewarming of system fonts on Android to background threads.
-BASE_FEATURE(kAndroidSystemFontPrewarming, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kAndroidSystemFontPrewarming, base::FEATURE_ENABLED_BY_DEFAULT);
 
 // Opens PDFs in iframe in standalone tabs on Android.
 BASE_FEATURE(kAndroidHandlePdfInIframe, base::FEATURE_DISABLED_BY_DEFAULT);
@@ -2056,6 +2056,10 @@ BASE_FEATURE(kSetIntervalWithoutClamp, base::FEATURE_ENABLED_BY_DEFAULT);
 BASE_FEATURE(kSetSelectionForAccessibilityHandlingInputEvent,
              base::FEATURE_ENABLED_BY_DEFAULT);
 
+// Enables single-allocation SIMD UTF-8 decoding in TextCodecUtf8::Decode via
+// simdutf.
+BASE_FEATURE(kSimdutfTextCodecUtf8Decode, base::FEATURE_DISABLED_BY_DEFAULT);
+
 // Skips redundant RemoteFrameHost::CheckCompleted() IPCs from
 // RemoteFrame::DidStopLoading() when the parent frame in the current renderer
 // process is a RemoteFrame, notifying any in-process LocalFrame ancestor
@@ -2104,8 +2108,10 @@ const base::FeatureParam<bool> kSpeculativeServiceWorkerWarmUpOnPointerdown{
 // dedicated cancellation TypeError message instead of generic "Failed to fetch"
 // when a `race-network-and-fetch-handler` request fails with `net::ERR_ABORTED`
 // before receiving response headers.
+// TODO(crbug.com/584629540): Remove this temporary custom error message once
+// standardized cancellation reporting is defined and implemented.
 BASE_FEATURE(kServiceWorkerRaceNetworkRequestAbortedErrorMessage,
-             base::FEATURE_DISABLED_BY_DEFAULT);
+             base::FEATURE_ENABLED_BY_DEFAULT);
 
 // Enables fallback to network request when the RaceNetworkRequest Mojo pipe is
 // disconnected.
@@ -2122,7 +2128,7 @@ BASE_FEATURE(kServiceWorkerSyntheticResponse,
 // next available ID metadata as database corruption if registrations exist on
 // disk, triggering database doom and clean recovery.
 BASE_FEATURE(kServiceWorkerDatabaseDoomOnMissingNextId,
-             base::FEATURE_DISABLED_BY_DEFAULT);
+             base::FEATURE_ENABLED_BY_DEFAULT);
 
 // Define the allowed websites to enable SyntheticResponse. Allowed urls are
 // expected to be passed as a comma separated string.
@@ -2199,6 +2205,16 @@ BASE_FEATURE_PARAM(bool,
                    kServiceWorkerSyntheticResponseRefreshHeaderOnMismatch,
                    &kServiceWorkerSyntheticResponse,
                    "refresh_header_on_mismatch",
+                   false);
+
+// If true, response headers of navigations intercepted by an embedder preload
+// handler (`ServiceWorkerClient::TakeInterceptingPreloadHandler()`) are
+// observed to populate the synthetic response header cache for subsequent
+// navigations. The response body is forwarded without buffering.
+BASE_FEATURE_PARAM(bool,
+                   kServiceWorkerSyntheticResponseCaptureInterceptedHeaders,
+                   &kServiceWorkerSyntheticResponse,
+                   "capture_intercepted_headers",
                    false);
 
 // If enabled, force renderer process foregrounded from CommitNavigation to

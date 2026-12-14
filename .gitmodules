@@ -87,6 +87,9 @@
 [submodule "third_party/anonymous_tokens/src"]
 	path = third_party/anonymous_tokens/src
 	url = https://chromium.googlesource.com/external/github.com/google/anonymous-tokens
+[submodule "third_party/tink/src"]
+	path = third_party/tink/src
+	url = https://chromium.googlesource.com/external/github.com/tink-crypto/tink-cc
 [submodule "third_party/readability/src"]
 	path = third_party/readability/src
 	url = https://chromium.googlesource.com/external/github.com/mozilla/readability
@@ -396,10 +399,6 @@
 [submodule "third_party/libsrtp"]
 	path = third_party/libsrtp
 	url = https://chromium.googlesource.com/chromium/deps/libsrtp
-[submodule "third_party/libunwindstack_tmp"]
-	path = third_party/libunwindstack_tmp
-	url = https://chromium.googlesource.com/chromium/src/third_party/libunwindstack
-	gclient-condition = checkout_android
 [submodule "third_party/libva-fake-driver/src"]
 	path = third_party/libva-fake-driver/src
 	url = https://chromium.googlesource.com/chromiumos/platform/libva-fake-driver

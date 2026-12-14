@@ -25,16 +25,6 @@ BASE_FEATURE(kGlicAndroidOffscreenRendering, base::FEATURE_DISABLED_BY_DEFAULT);
 
 BASE_FEATURE(kGlicChromeStatusIconWin, base::FEATURE_DISABLED_BY_DEFAULT);
 
-BASE_FEATURE(kGlicOSIconVariant,
-#if BUILDFLAG(IS_MAC)
-             base::FEATURE_ENABLED_BY_DEFAULT
-#else
-             base::FEATURE_DISABLED_BY_DEFAULT
-#endif
-);
-const base::FeatureParam<int> kGlicOSIconVariantParam{&kGlicOSIconVariant,
-                                                      "variant", 0};
-
 BASE_FEATURE(kGlicOrphanedReattachment, base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kGlicSelectionOverlayPrompt, base::FEATURE_DISABLED_BY_DEFAULT);
@@ -94,18 +84,6 @@ const base::FeatureParam<bool> kGlicContextMenuWithOnboarding{
     &kGlicContextMenu, "WithOnboarding", false};
 
 BASE_FEATURE(kGlicContextMenuBelowSearch, base::FEATURE_DISABLED_BY_DEFAULT);
-
-BASE_FEATURE(kGlicTextSelectionContextMenu,
-#if BUILDFLAG(IS_ANDROID)
-             base::FEATURE_DISABLED_BY_DEFAULT
-#else
-             base::FEATURE_ENABLED_BY_DEFAULT
-#endif
-);
-const base::FeatureParam<bool> kGlicTextSelectionContextMenuMessageFirstFre{
-    &kGlicTextSelectionContextMenu, "message_first_fre", false};
-const base::FeatureParam<bool> kGlicTextSelectionContextMenuAutoSubmit{
-    &kGlicTextSelectionContextMenu, "auto_submit", false};
 
 BASE_FEATURE(kGlicTieredRolloutV2, base::FEATURE_DISABLED_BY_DEFAULT);
 const base::FeatureParam<std::string> kGlicTieredRolloutV2EligibleTiers{
@@ -279,6 +257,8 @@ BASE_FEATURE(kGeicActuation, base::FEATURE_DISABLED_BY_DEFAULT);
 
 BASE_FEATURE(kGeicSsr, base::FEATURE_DISABLED_BY_DEFAULT);
 
+BASE_FEATURE(kGeicApiBundleResource, base::FEATURE_DISABLED_BY_DEFAULT);
+
 BASE_FEATURE(kGeicProviderChangePrompt,
 #if BUILDFLAG(IS_ANDROID)
              base::FEATURE_DISABLED_BY_DEFAULT
@@ -302,9 +282,10 @@ BASE_FEATURE(kGlicHotkeyLocalScope,
 #endif
 );
 
-// Enables printing Glic (both Floaty and Side Panel) via the print keyboard
-// shortcut (Ctrl+P / Cmd+P) when focused.
-BASE_FEATURE(kGlicKeyboardPrint, base::FEATURE_DISABLED_BY_DEFAULT);
+// Default-enabled platforms: desktop only (print shortcut not enabled on
+// Android). Enables printing Glic (both Floaty and Side Panel) via the print
+// keyboard shortcut (Ctrl+P / Cmd+P) when focused.
+BASE_FEATURE(kGlicKeyboardPrint, base::FEATURE_ENABLED_BY_DEFAULT);
 
 // Default-enabled platforms: all (paste eligibility guard for the Glic guest).
 BASE_FEATURE(kGlicPasteEligibilityCheck, base::FEATURE_ENABLED_BY_DEFAULT);
@@ -312,6 +293,10 @@ BASE_FEATURE(kGlicPasteEligibilityCheck, base::FEATURE_ENABLED_BY_DEFAULT);
 // Default-enabled platforms: all (web-source paste eligibility guard for the
 // Glic guest).
 BASE_FEATURE(kGlicWebPasteEligibilityCheck, base::FEATURE_ENABLED_BY_DEFAULT);
+
+// Default-enabled platforms: all (cross-profile paste and drag killswitch
+// applies across platforms).
+BASE_FEATURE(kGlicCrossProfileTransfer, base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kGlicTabGroups, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kGlicSparkSettingsAccessibleLabels,
@@ -336,6 +321,10 @@ BASE_FEATURE(kGlicGuestInitialSize, base::FEATURE_ENABLED_BY_DEFAULT);
 BASE_FEATURE(kGlicShakeTrigger, base::FEATURE_DISABLED_BY_DEFAULT);
 const base::FeatureParam<bool> kGlicShakeTriggerOnlyOnSidePanel{
     &kGlicShakeTrigger, "only_on_side_panel", true};
+const base::FeatureParam<bool> kGlicShakeTriggerShouldTrigger{
+    &kGlicShakeTrigger, "should_trigger", true};
+const base::FeatureParam<bool> kGlicShakeTriggerShouldCount{
+    &kGlicShakeTrigger, "should_count", false};
 
 BASE_FEATURE(kGlicAndroidTablet, base::FEATURE_DISABLED_BY_DEFAULT);
 
@@ -394,11 +383,14 @@ BASE_FEATURE(kGlicRecordPeriodicInstanceCountMetrics,
              base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kGlicWhatsNewLuminous, base::FEATURE_DISABLED_BY_DEFAULT);
+
 BASE_FEATURE(kGlicBrowserCommandFallback, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE_PARAM(std::string,
                    kGlicBrowserCommandFallbackUrl,
                    &kGlicBrowserCommandFallback,
                    "https://support.google.com/chrome/answer/17140089");
+
+BASE_FEATURE(kGlicWhatsNewQuizzes, base::FEATURE_DISABLED_BY_DEFAULT);
 
 BASE_FEATURE(kGlicForceFcmExperimentalTriggerFailure,
              base::FEATURE_DISABLED_BY_DEFAULT);
@@ -432,4 +424,7 @@ const base::FeatureParam<base::TimeDelta>
         &kGlicExperimentalTriggeringBackgroundOptInNotification,
         "background_opt_in_timeout", base::Minutes(10)};
 #endif  // BUILDFLAG(IS_ANDROID)
+BASE_FEATURE(kGlicApiBundleResource, base::FEATURE_DISABLED_BY_DEFAULT);
+
+BASE_FEATURE(kGlicDrivePicker, base::FEATURE_DISABLED_BY_DEFAULT);
 }  // namespace features

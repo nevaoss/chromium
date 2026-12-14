@@ -670,6 +670,10 @@ GlicNoWebviewContentsManager::~GlicNoWebviewContentsManager() {
 #endif
 }
 
+content::WebContents* GlicNoWebviewContentsManager::webui_contents() const {
+  return overlay_contents();
+}
+
 content::WebContents* GlicNoWebviewContentsManager::guest_contents() const {
   return privileged_guest_contents_ ? privileged_guest_contents_->web_contents()
                                     : nullptr;
@@ -1002,10 +1006,25 @@ void GlicNoWebviewContentsManager::OnGuestNavigated(
       SetErrorState(mojom::ErrorPanelType::kDisabledByAdminWithLink,
                     ClientLoadErrorReason::kDisabledByAdmin);
       break;
+    case mojom::GuestPageType::kOffline:
+      guest_state_.Set(GuestState::kLoading);
+      SetErrorState(mojom::ErrorPanelType::kError,
+                    ClientLoadErrorReason::kOffline);
+      break;
     case mojom::GuestPageType::kLoadError:
       guest_state_.Set(GuestState::kLoading);
       SetErrorState(mojom::ErrorPanelType::kError,
                     ClientLoadErrorReason::kGuestLoadFailed);
+      break;
+    case mojom::GuestPageType::kHttpClientError:
+      guest_state_.Set(GuestState::kLoading);
+      SetErrorState(mojom::ErrorPanelType::kError,
+                    ClientLoadErrorReason::kGuestHttpClientError);
+      break;
+    case mojom::GuestPageType::kHttpServerError:
+      guest_state_.Set(GuestState::kLoading);
+      SetErrorState(mojom::ErrorPanelType::kError,
+                    ClientLoadErrorReason::kGuestHttpServerError);
       break;
     case mojom::GuestPageType::kOriginBlocked:
       guest_state_.Set(GuestState::kLoading);
@@ -1050,6 +1069,9 @@ void GlicNoWebviewContentsManager::OnGuestNavigated(
 }
 
 void GlicNoWebviewContentsManager::StartGuestBootstrap() {
+  if (GetGlicProviderSpec(profile_).SupportsApiBundleResource()) {
+    return;
+  }
   if (!guest_contents() || !guest_contents()->GetPrimaryMainFrame()) {
     return;
   }
@@ -1059,6 +1081,9 @@ void GlicNoWebviewContentsManager::StartGuestBootstrap() {
 }
 
 void GlicNoWebviewContentsManager::StopGuestBootstrap() {
+  if (GetGlicProviderSpec(profile_).SupportsApiBundleResource()) {
+    return;
+  }
   if (!guest_contents() || !guest_contents()->GetPrimaryMainFrame()) {
     return;
   }

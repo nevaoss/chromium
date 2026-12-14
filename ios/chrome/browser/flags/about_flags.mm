@@ -380,26 +380,6 @@ constexpr FeatureEntry::FeatureVariation kDownloadListVariations[] = {
     {"Custom UI", kDownloadListCustomUIParam, nullptr},
 };
 
-// Default browser promo refresh feature flag parameters.
-constexpr FeatureEntry::FeatureParam kDefaultBrowserPictureInPictureArm1[] = {
-    {kDefaultBrowserPictureInPictureParam,
-     kDefaultBrowserPictureInPictureParamEnabled}};
-constexpr FeatureEntry::FeatureParam kDefaultBrowserPictureInPictureArm2[] = {
-    {kDefaultBrowserPictureInPictureParam,
-     kDefaultBrowserPictureInPictureParamDisabledDefaultApps}};
-constexpr FeatureEntry::FeatureParam kDefaultBrowserPictureInPictureArm3[] = {
-    {kDefaultBrowserPictureInPictureParam,
-     kDefaultBrowserPictureInPictureParamEnabledDefaultApps}};
-constexpr FeatureEntry::FeatureVariation
-    kDefaultBrowserPictureInPictureVariations[] = {
-        {"Picture-in-picture instructions.",
-         kDefaultBrowserPictureInPictureArm1, nullptr},
-        {"No picture in picture, default apps destination.",
-         kDefaultBrowserPictureInPictureArm2, nullptr},
-        {"Picture-in-picture instructions, default apps destination.",
-         kDefaultBrowserPictureInPictureArm3, nullptr},
-};
-
 constexpr FeatureEntry::FeatureParam
     kDefaultBrowserNonModalPromoStringsSkipCopyPaste[] = {
         {kDefaultBrowserNonModalPromoStringsParam, "1"}};
@@ -447,6 +427,26 @@ constexpr FeatureEntry::FeatureVariation
         {"Arm 8", kOmniboxPastePromoExperimentArm8, nullptr},
         {"Arm 9", kOmniboxPastePromoExperimentArm9, nullptr},
         {"Arm 10", kOmniboxPastePromoExperimentArm10, nullptr},
+};
+
+constexpr FeatureEntry::FeatureParam kAppSwitcherPromoExperimentArm1[] = {
+    {"AppSwitcherPromoExperimentArm", "1"}};
+constexpr FeatureEntry::FeatureParam kAppSwitcherPromoExperimentArm2[] = {
+    {"AppSwitcherPromoExperimentArm", "2"}};
+constexpr FeatureEntry::FeatureParam kAppSwitcherPromoExperimentArm3[] = {
+    {"AppSwitcherPromoExperimentArm", "3"}};
+constexpr FeatureEntry::FeatureParam kAppSwitcherPromoExperimentArm4[] = {
+    {"AppSwitcherPromoExperimentArm", "4"}};
+constexpr FeatureEntry::FeatureParam kAppSwitcherPromoExperimentArm5[] = {
+    {"AppSwitcherPromoExperimentArm", "5"}};
+
+constexpr FeatureEntry::FeatureVariation
+    kAppSwitcherPromoExperimentVariations[] = {
+        {"Arm 1", kAppSwitcherPromoExperimentArm1, nullptr},
+        {"Arm 2", kAppSwitcherPromoExperimentArm2, nullptr},
+        {"Arm 3", kAppSwitcherPromoExperimentArm3, nullptr},
+        {"Arm 4", kAppSwitcherPromoExperimentArm4, nullptr},
+        {"Arm 5", kAppSwitcherPromoExperimentArm5, nullptr},
 };
 
 constexpr FeatureEntry::FeatureParam kSettingsDefaultBrowserCardParam[] = {
@@ -683,22 +683,59 @@ constexpr FeatureEntry::FeatureVariation
         {" - with Instructions", kAnimatedDBPInFREWithInstructions, nullptr}};
 
 constexpr FeatureEntry::FeatureParam
-    kAndroidSwitcherDBPInFRESegmentationSignal[] = {
+    kAndroidSwitcherDBPInFRESegmentationGoogleEcosystem[] = {
         {first_run::kAndroidSwitcherDefaultBrowserPromoInFREParam,
          first_run::
-             kAndroidSwitcherDefaultBrowserPromoInFREParamSegmentationSignal}};
+             kAndroidSwitcherDefaultBrowserPromoInFREParamSegmentationSignal},
+        {first_run::kAndroidSwitcherDefaultBrowserPromoInFREArmParam,
+         first_run::
+             kAndroidSwitcherDefaultBrowserPromoInFREArmGoogleEcosystem}};
 constexpr FeatureEntry::FeatureParam
-    kAndroidSwitcherDBPInFRESwitcherInfoSignal[] = {
+    kAndroidSwitcherDBPInFRESwitcherInfoGoogleEcosystem[] = {
         {first_run::kAndroidSwitcherDefaultBrowserPromoInFREParam,
          first_run::
-             kAndroidSwitcherDefaultBrowserPromoInFREParamSwitcherInfoSignal}};
+             kAndroidSwitcherDefaultBrowserPromoInFREParamSwitcherInfoSignal},
+        {first_run::kAndroidSwitcherDefaultBrowserPromoInFREArmParam,
+         first_run::
+             kAndroidSwitcherDefaultBrowserPromoInFREArmGoogleEcosystem}};
+constexpr FeatureEntry::FeatureParam
+    kAndroidSwitcherDBPInFRESegmentationHybrid[] = {
+        {first_run::kAndroidSwitcherDefaultBrowserPromoInFREParam,
+         first_run::
+             kAndroidSwitcherDefaultBrowserPromoInFREParamSegmentationSignal},
+        {first_run::kAndroidSwitcherDefaultBrowserPromoInFREArmParam,
+         first_run::kAndroidSwitcherDefaultBrowserPromoInFREArmHybrid}};
+constexpr FeatureEntry::FeatureParam
+    kAndroidSwitcherDBPInFRESwitcherInfoHybrid[] = {
+        {first_run::kAndroidSwitcherDefaultBrowserPromoInFREParam,
+         first_run::
+             kAndroidSwitcherDefaultBrowserPromoInFREParamSwitcherInfoSignal},
+        {first_run::kAndroidSwitcherDefaultBrowserPromoInFREArmParam,
+         first_run::kAndroidSwitcherDefaultBrowserPromoInFREArmHybrid}};
 
 constexpr FeatureEntry::FeatureVariation
     kAndroidSwitcherDefaultBrowserPromoInFREVariations[] = {
-        {" - Segmentation Signal", kAndroidSwitcherDBPInFRESegmentationSignal,
-         nullptr},
-        {" - Switcher Info Signal", kAndroidSwitcherDBPInFRESwitcherInfoSignal,
-         nullptr}};
+        {" - Segmentation Signal (Google Ecosystem)",
+         kAndroidSwitcherDBPInFRESegmentationGoogleEcosystem, nullptr},
+        {" - Switcher Info Signal (Google Ecosystem)",
+         kAndroidSwitcherDBPInFRESwitcherInfoGoogleEcosystem, nullptr},
+        {" - Segmentation Signal (Hybrid)",
+         kAndroidSwitcherDBPInFRESegmentationHybrid, nullptr},
+        {" - Switcher Info Signal (Hybrid)",
+         kAndroidSwitcherDBPInFRESwitcherInfoHybrid, nullptr}};
+
+constexpr FeatureEntry::FeatureParam kFREAblationSkipHistorySync[] = {
+    {first_run::kFREAblationParam,
+     first_run::kFREAblationParamSkipHistorySync}};
+constexpr FeatureEntry::FeatureParam
+    kFREAblationSkipAllExceptSignInAndChoice[] = {
+        {first_run::kFREAblationParam,
+         first_run::kFREAblationParamSkipAllExceptSignInAndChoice}};
+
+constexpr FeatureEntry::FeatureVariation kFREAblationVariations[] = {
+    {" - Skip History Sync", kFREAblationSkipHistorySync, nullptr},
+    {" - Skip All Except Sign-in and Choice",
+     kFREAblationSkipAllExceptSignInAndChoice, nullptr}};
 
 constexpr FeatureEntry::FeatureParam kBestFeaturesScreenInFirstRunArm2[] = {
     {first_run::kBestFeaturesScreenInFirstRunParam, "2"}};
@@ -1703,11 +1740,6 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
     {"ios-expanded-tips", flag_descriptions::kIOSExpandedTipsName,
      flag_descriptions::kIOSExpandedTipsDescription, flags_ui::kOsIos,
      FEATURE_VALUE_TYPE(kIOSExpandedTips)},
-    {"one-time-default-browser-notification",
-     flag_descriptions::kIOSOneTimeDefaultBrowserNotificationName,
-     flag_descriptions::kIOSOneTimeDefaultBrowserNotificationDescription,
-     flags_ui::kOsIos,
-     FEATURE_VALUE_TYPE(kIOSOneTimeDefaultBrowserNotification)},
     {"ios-provides-app-notification-settings",
      flag_descriptions::kIOSProvidesAppNotificationSettingsName,
      flag_descriptions::kIOSProvidesAppNotificationSettingsDescription,
@@ -1808,13 +1840,6 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
          kDefaultBrowserNonModalPromoStrings,
          kDefaultBrowserNonModalPromoStringsVariations,
          "DefaultBrowserNonModalPromoStrings")},
-    {"default-browser-picture-in-picture",
-     flag_descriptions::kDefaultBrowserPictureInPictureName,
-     flag_descriptions::kDefaultBrowserPictureInPictureDescription,
-     flags_ui::kOsIos,
-     FEATURE_WITH_PARAMS_VALUE_TYPE(kDefaultBrowserPictureInPicture,
-                                    kDefaultBrowserPictureInPictureVariations,
-                                    "DefaultBrowserPictureInPicture")},
     {"default-browser-pip-text-video",
      flag_descriptions::kDefaultBrowserPipTextVideoName,
      flag_descriptions::kDefaultBrowserPipTextVideoDescription,
@@ -1826,6 +1851,13 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
      FEATURE_WITH_PARAMS_VALUE_TYPE(kOmniboxPastePromoExperiment,
                                     kOmniboxPastePromoExperimentVariations,
                                     "OmniboxPastePromoExperiment")},
+    {"app-switcher-promo-experiment",
+     flag_descriptions::kAppSwitcherPromoExperimentName,
+     flag_descriptions::kAppSwitcherPromoExperimentDescription,
+     flags_ui::kOsIos,
+     FEATURE_WITH_PARAMS_VALUE_TYPE(kAppSwitcherPromoExperiment,
+                                    kAppSwitcherPromoExperimentVariations,
+                                    "AppSwitcherPromoExperiment")},
 #if BUILDFLAG(IOS_BACKGROUND_MODE_ENABLED)
     {"feed-background-refresh-ios",
      flag_descriptions::kFeedBackgroundRefreshName,
@@ -2013,6 +2045,11 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
          first_run::kAnimatedDefaultBrowserPromoInFRE,
          kAnimatedDefaultBrowserPromoInFREVariations,
          "AnimatedDBPInFRE-Layout")},
+    {"fre-ablation", flag_descriptions::kFREAblationName,
+     flag_descriptions::kFREAblationDescription, flags_ui::kOsIos,
+     FEATURE_WITH_PARAMS_VALUE_TYPE(first_run::kFREAblation,
+                                    kFREAblationVariations,
+                                    "FREAblation")},
     {"fullscreen-transition-speed",
      flag_descriptions::kFullscreenTransitionSpeedName,
      flag_descriptions::kFullscreenTransitionSpeedDescription, flags_ui::kOsIos,
@@ -2278,11 +2315,6 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
      flag_descriptions::kStartSurfaceUserSettingName,
      flag_descriptions::kStartSurfaceUserSettingDescription, flags_ui::kOsIos,
      FEATURE_VALUE_TYPE(kStartSurfaceUserSetting)},
-    {"ios-tips-notifications-string-alternatives",
-     flag_descriptions::kIOSTipsNotificationsStringAlternativesName,
-     flag_descriptions::kIOSTipsNotificationsStringAlternativesDescription,
-     flags_ui::kOsIos,
-     FEATURE_VALUE_TYPE(kIOSTipsNotificationsAlternativeStrings)},
     {"zero-state-suggestions", flag_descriptions::kZeroStateSuggestionsName,
      flag_descriptions::kZeroStateSuggestionsDescription, flags_ui::kOsIos,
      FEATURE_VALUE_TYPE(kZeroStateSuggestions)},
@@ -2440,10 +2472,6 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
      flag_descriptions::kDisableComposeboxFromAIMNTPName,
      flag_descriptions::kDisableComposeboxFromAIMNTPDescription,
      flags_ui::kOsIos, FEATURE_VALUE_TYPE(kDisableComposeboxFromAIMNTP)},
-    {"ios-save-to-drive-signed-out",
-     flag_descriptions::kIOSSaveToDriveSignedOutName,
-     flag_descriptions::kIOSSaveToDriveSignedOutDescription, flags_ui::kOsIos,
-     FEATURE_VALUE_TYPE(kIOSSaveToDriveSignedOut)},
     {"autofill-enable-bottom-sheet-scan-card-and-fill",
      flag_descriptions::kAutofillEnableBottomSheetScanCardAndFillName,
      flag_descriptions::kAutofillEnableBottomSheetScanCardAndFillDescription,
@@ -2812,12 +2840,6 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
      flags_ui::kOsIos,
      FEATURE_VALUE_TYPE(
          enterprise_connectors::kEnableBulkDataEntryConnectorIOS)},
-    {"gaia-auth-fetcher-dont-send-sid-cookies",
-     flag_descriptions::kGaiaAuthFetcherDontSendSIDCookiesName,
-     flag_descriptions::kGaiaAuthFetcherDontSendSIDCookiesDescription,
-     flags_ui::kOsIos,
-     FEATURE_VALUE_TYPE(
-         switches::kDontIncludeSIDUnsecureCookiesInGaiaAuthFetcher)},
     {"gemini-quizzes", flag_descriptions::kGeminiQuizzesName,
      flag_descriptions::kGeminiQuizzesDescription, flags_ui::kOsIos,
      FEATURE_WITH_PARAMS_VALUE_TYPE(kGeminiQuizzes,
@@ -3134,6 +3156,9 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
      flags_ui::kOsIos,
      FEATURE_VALUE_TYPE(
          password_manager::features::kIOSPasswordManagerSortAndFilter)},
+    {"gemini-native-header", flag_descriptions::kGeminiNativeHeaderName,
+     flag_descriptions::kGeminiNativeHeaderDescription, flags_ui::kOsIos,
+     FEATURE_VALUE_TYPE(kGeminiNativeHeader)},
 });
 
 bool SkipConditionalFeatureEntry(const flags_ui::FeatureEntry& entry) {

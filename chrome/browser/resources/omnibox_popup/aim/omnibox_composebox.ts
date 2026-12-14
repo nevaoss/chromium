@@ -17,7 +17,7 @@ import '//resources/cr_elements/cr_icon_button/cr_icon_button.js';
 import '//resources/cr_components/composebox/composebox_lens_search.js';
 import '/strings.m.js';
 
-import {ComposeboxFile, getLoadTimeBoolean, hasOnlyAutoAddedTabs, ProcessFilesError, SingleTabType, SubmitButtonIconType} from '//resources/cr_components/composebox/common.js';
+import {ComposeboxFile, getLoadTimeBoolean, hasOnlyAutoAddedTabs, isContextUploadStatusTerminal, ProcessFilesError, SingleTabType, SubmitButtonIconType} from '//resources/cr_components/composebox/common.js';
 import type {TabUpload} from '//resources/cr_components/composebox/common.js';
 import type {PageHandlerRemote} from '//resources/cr_components/composebox/composebox.mojom-webui.js';
 import type {ComposeboxDropdownElement} from '//resources/cr_components/composebox/composebox_dropdown.js';
@@ -89,7 +89,6 @@ export class OmniboxComposeboxElement extends ComposeboxEmbedderMixin
       disableCaretColorAnimation: {type: Boolean, reflect: true},
       energyEffectEnabled: {type: Boolean, reflect: true},
       showMenuOnClick: {type: Boolean},
-      shouldShowGhostFiles: {type: Boolean},
       usePecApi: {type: Boolean, reflect: true},
       contextManagementInComposeboxEnabled: {type: Boolean, reflect: true},
       smartComposeEnabled: {type: Boolean, reflect: true},
@@ -142,7 +141,6 @@ export class OmniboxComposeboxElement extends ComposeboxEmbedderMixin
   override accessor energyEffectEnabled: boolean =
       loadTimeData.getBoolean('energyEffectEnabled');
   override accessor showMenuOnClick: boolean = false;
-  override accessor shouldShowGhostFiles: boolean = true;
   override accessor usePecApi: boolean =
       loadTimeData.getBoolean('contextualMenuUsePecApi');
   override accessor contextManagementInComposeboxEnabled: boolean =
@@ -291,6 +289,19 @@ export class OmniboxComposeboxElement extends ComposeboxEmbedderMixin
       this.searchboxLayoutMode = this.computeSearchboxLayoutMode_();
       this.isAimButtonShown_ = this.persistentAimButtonEnabled_ &&
           this.searchboxLayoutMode === 'TallBottomContext';
+    }
+
+    // With dynamic AIM fulfillment the composebox can switch to AI Mode while
+    // the popup is open, which is when the inner glow first becomes visible.
+    // The glow that was armed when the popup opened may be gone by then (e.g.
+    // after a file was dropped), so replay it. `undefined` is the previous
+    // value on the first update, which is not a switch.
+    if (changedPrivateProperties.get('willFulfillInAim') === false &&
+        this.willFulfillInAim && !this.submitting &&
+        (this.animationState === GlowAnimationState.NONE ||
+         this.animationState === GlowAnimationState.EXPANDING)) {
+      this.animationState = GlowAnimationState.NONE;
+      this.expandGlowOnNextFrame_();
     }
   }
 
@@ -479,6 +490,10 @@ export class OmniboxComposeboxElement extends ComposeboxEmbedderMixin
     }
   }
 
+  // When metadata arrives, hydrates the context metadata (input, file/tab
+  // attachments, tool/model modes) handed off from the browser here. Upload
+  // statuses arrive separately via `onContextualInputStatusChanged()`; this is
+  // purely for updating metadata or logging errors.
   addSearchContext(context: SearchContext|null) {
     if (context) {
       if (context.input.length > 0) {
@@ -527,15 +542,23 @@ export class OmniboxComposeboxElement extends ComposeboxEmbedderMixin
     // be re-trigered. Resetting it to NONE forces the animation related styles
     // to reset before switching to EXPANDING.
     this.animationState = GlowAnimationState.NONE;
-    // Wait for the style change for NONE to commit. This ensures the browser
-    // detects a state change when we switch to EXPANDING.
 
     // If the composebox is not submittable, trigger the animation.
     if (!this.submitEnabled) {
-      requestAnimationFrame(() => {
-        this.animationState = GlowAnimationState.EXPANDING;
-      });
+      this.expandGlowOnNextFrame_();
     }
+  }
+
+  // Starts the expanding glow once the style change for NONE has committed, so
+  // that the browser detects a state change and restarts the CSS animations.
+  // Does nothing if another glow (e.g. dragging or submitting) started in the
+  // meantime.
+  private expandGlowOnNextFrame_() {
+    requestAnimationFrame(() => {
+      if (this.animationState === GlowAnimationState.NONE) {
+        this.animationState = GlowAnimationState.EXPANDING;
+      }
+    });
   }
 
   isExpanded(): boolean {
@@ -558,17 +581,55 @@ export class OmniboxComposeboxElement extends ComposeboxEmbedderMixin
       }
     }
 
-    const pendingStatus = this.attachedContext.get(fileAttachment.uuid)?.status;
+    // `fileAttachment` from `addSearchContext()` already carries the file's
+    // metadata, so create the `ComposeboxFile` chip unless an early async
+    // upload status already reported a terminal failure.
+    const pendingStatus = this.takeEarlyUploadStatus_(fileAttachment.uuid);
+    if (pendingStatus === null) {
+      return;
+    }
     const composeboxFile = ComposeboxFile.createFromFile(
         fileAttachment.uuid,
         {name: fileAttachment.name, type: fileAttachment.mimeType},
-        pendingStatus ?? ContextUploadStatus.kNotUploaded, {
+        pendingStatus, {
           dataUrl: fileAttachment.imageDataUrl ?? null,
           iconUrl: fileAttachment.iconUrl,
           thumbnailUrl: fileAttachment.thumbnailUrl ?? null,
           supportsUnimodal: true,
         });
     this.onFileContextAdded(composeboxFile);
+  }
+
+  // Early statuses are kept in `earlyTerminalUploads` rather than as ghost
+  // files in `attachedContext`. Returns the status to attach the file with, or
+  // reports the failure and returns null if the upload already failed, since
+  // attaching it would leave it uploading forever.
+  private takeEarlyUploadStatus_(uuid: UnguessableToken): ContextUploadStatus|
+      null {
+    const earlyStatus = this.earlyTerminalUploads.get(uuid);
+    this.earlyTerminalUploads.delete(uuid);
+    if (earlyStatus === undefined) {
+      // Having no early status only means `onContextualInputStatusChanged()`
+      // updates have not arrived yet (not that upload/file data is missing),
+      // so return `kNotUploaded` to create `ComposeboxFile`.
+      return ContextUploadStatus.kNotUploaded;
+    }
+    if (!isContextUploadStatusTerminal(earlyStatus)) {
+      // The file has its name and type from `fileAttachment`, so
+      // it renders as a real chip with a spinner while the upload finishes.
+      return ContextUploadStatus.kUploadStarted;
+    }
+    if (earlyStatus === ContextUploadStatus.kUploadSuccessful) {
+      return earlyStatus;
+    }
+    const errorMessage =
+        this.getErrorMessageForUploadStatus(earlyStatus, /*errorType=*/ null);
+    if (errorMessage) {
+      this.errorMessage = errorMessage;
+      this.getSearchboxHandler().deleteContext(
+          uuid, /*fromAutomaticChip=*/ false);
+    }
+    return null;
   }
 
   private addTabFromAttachment_(tabAttachment: TabAttachment) {

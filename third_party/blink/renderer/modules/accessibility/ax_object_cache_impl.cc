@@ -53,7 +53,6 @@
 #include "third_party/blink/renderer/core/dom/node_traversal.h"
 #include "third_party/blink/renderer/core/dom/pseudo_element.h"
 #include "third_party/blink/renderer/core/dom/slot_assignment_engine.h"
-#include "third_party/blink/renderer/core/editing/editing_utilities.h"
 #include "third_party/blink/renderer/core/editing/markers/document_marker_controller.h"
 #include "third_party/blink/renderer/core/events/event_util.h"
 #include "third_party/blink/renderer/core/execution_context/agent.h"
@@ -2264,13 +2263,6 @@ AXObject* AXObjectCacheImpl::NearestExistingAncestor(Node* node) {
   return nullptr;
 }
 
-void AXObjectCacheImpl::UpdateNumTreeUpdatesQueuedBeforeLayoutHistogram() {
-  UMA_HISTOGRAM_COUNTS_100000(
-      "Blink.Accessibility.NumTreeUpdatesQueuedBeforeLayout",
-      tree_update_callback_queue_main_.size() +
-          tree_update_callback_queue_popup_.size());
-}
-
 void AXObjectCacheImpl::InvalidateBoundingBoxForFixedOrStickyPosition() {
   for (AXID id : fixed_or_sticky_node_ids_)
     InvalidateBoundingBox(id);
@@ -2318,7 +2310,6 @@ bool AXObjectCacheImpl::PauseTreeUpdatesIfQueueFull() {
   // updates. In the case of a web page having too many updates, we need to
   // clear all queues, including the popup's.
   if (tree_update_callback_queue_main_.size() >= max_pending_updates_) {
-    UpdateNumTreeUpdatesQueuedBeforeLayoutHistogram();
     tree_updates_paused_ = true;
     LOG(INFO) << "Accessibility tree update queue is too big, updates have "
                  "been paused";
@@ -4189,8 +4180,6 @@ void AXObjectCacheImpl::MarkAriaRadioGroupMembersDirty() {
 void AXObjectCacheImpl::ProcessCleanLayoutCallbacks(Document& document) {
   SCOPED_DISALLOW_LIFECYCLE_TRANSITION();
 
-  UpdateNumTreeUpdatesQueuedBeforeLayoutHistogram();
-
   CHECK(!IsFrozen());
 
   TreeUpdateCallbackQueue old_tree_update_callback_queue;
@@ -5432,28 +5421,6 @@ Settings* AXObjectCacheImpl::GetSettings() {
   return document_->GetSettings();
 }
 
-const Element* AXObjectCacheImpl::RootAXEditableElement(const Node* node) {
-  const Element* result = RootEditableElement(*node);
-  const auto* element = DynamicTo<Element>(node);
-  if (!element)
-    element = node->parentElement();
-
-  for (; element; element = element->parentElement()) {
-    if (NodeIsTextControl(element))
-      result = element;
-  }
-
-  return result;
-}
-
-bool AXObjectCacheImpl::NodeIsTextControl(const Node* node) {
-  if (!node)
-    return false;
-
-  const AXObject* ax_object = Get(const_cast<Node*>(node));
-  return ax_object && ax_object->IsTextField();
-}
-
 WebLocalFrameClient* AXObjectCacheImpl::GetWebLocalFrameClient() const {
   DCHECK(document_);
   WebLocalFrameImpl* web_frame =
@@ -6331,7 +6298,7 @@ void AXObjectCacheImpl::SerializeEntireTreeAndDispose(
     size_t max_node_count,
     base::TimeDelta timeout,
     ui::AXTreeUpdate* response,
-    std::set<ui::AXSerializationErrorFlag>* out_error) {
+    ui::AXSerializationErrorFlagSet* out_error) {
   CHECK(for_snapshot_only_);
   CHECK(GetDocument().IsActive());
   // Forces CommitAXUpdates(), which builds the tree.

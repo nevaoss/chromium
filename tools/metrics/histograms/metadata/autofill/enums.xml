@@ -711,6 +711,17 @@ Called by update_autofill_enums.py.-->
 
 <!-- LINT.ThenChange(/components/autofill/core/browser/integrators/autofill_ai/metrics/autofill_ai_metrics.h:AutofillAiUpsertDetailsCacheStatus) -->
 
+<!-- LINT.IfChange(AutofillAiVerificationDecision) -->
+
+<enum name="AutofillAiVerificationDecision">
+  <int value="0" label="Hide (undo field filling, suppress entity)"/>
+  <int value="1" label="Dismiss (keep field filling)"/>
+  <int value="2" label="Confirm (keep field filling)"/>
+  <int value="3" label="Undo (undo field filling)"/>
+</enum>
+
+<!-- LINT.ThenChange(/components/autofill/core/browser/foundations/autofill_client.h:AutofillAiVerificationDecision) -->
+
 <!-- LINT.IfChange(AutofillAiWalletManagementUrlSyncStatus) -->
 
 <enum name="AutofillAiWalletManagementUrlSyncStatus">
@@ -4324,6 +4335,12 @@ Called by update_autofill_enums.py.-->
   <int value="2" label="Not shown, required delay has not passed"/>
   <int value="3" label="Not shown, CVC missing for possible card update"/>
   <int value="4" label="Not shown, CVC missing for UnionPay upload"/>
+  <int value="5" label="Not shown, another prompt is showing"/>
+  <int value="6"
+      label="Not shown, another prompt is queued or the prompt can't be shown
+             in the tab"/>
+  <int value="7" label="Not shown, queued but discarded before showing"/>
+  <int value="8" label="Not shown, bubble handler unavailable"/>
 </enum>
 
 <!-- TODO(crbug.com/430588721): Clean up use of AutofillSavePaymentMethodPromptResultEnum once refactored save card metrics have rolled out. -->

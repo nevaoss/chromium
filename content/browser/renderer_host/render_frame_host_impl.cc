@@ -19,6 +19,7 @@
 #include "base/check_op.h"
 #include "base/command_line.h"
 #include "base/containers/flat_set.h"
+#include "base/containers/span.h"
 #include "base/containers/span_reader.h"
 #include "base/debug/crash_logging.h"
 #include "base/debug/dump_without_crashing.h"
@@ -37,7 +38,6 @@
 #include "base/metrics/metrics_hashes.h"
 #include "base/metrics/user_metrics.h"
 #include "base/no_destructor.h"
-#include "base/notimplemented.h"
 #include "base/notreached.h"
 #include "base/process/kill.h"
 #include "base/process/memory.h"
@@ -625,7 +625,7 @@ void GrantFileAccess(ChildProcessId child_id,
 // process/routing IDs as a weak reference to the RenderFrameHostImpl.
 class RemoterFactoryImpl final : public media::mojom::RemoterFactory {
  public:
-  RemoterFactoryImpl(int process_id, int routing_id)
+  RemoterFactoryImpl(ChildProcessId process_id, int routing_id)
       : process_id_(process_id), routing_id_(routing_id) {}
 
   RemoterFactoryImpl(const RemoterFactoryImpl&) = delete;
@@ -640,15 +640,16 @@ class RemoterFactoryImpl final : public media::mojom::RemoterFactory {
     }
   }
 
-  const int process_id_;
+  const ChildProcessId process_id_;
   const int routing_id_;
 };
 #endif  // BUILDFLAG(ENABLE_MEDIA_REMOTING)
 
 RenderFrameHostOrProxy LookupRenderFrameHostOrProxy(int process_id,
                                                     int routing_id) {
-  RenderFrameHostImpl* rfh =
-      RenderFrameHostImpl::FromID(process_id, routing_id);
+  // TODO(crbug.com/379869738): Remove FromUnsafeValue().
+  RenderFrameHostImpl* rfh = RenderFrameHostImpl::FromID(
+      ChildProcessId::FromUnsafeValue(process_id), routing_id);
   RenderFrameProxyHost* proxy = nullptr;
   if (!rfh) {
     proxy = RenderFrameProxyHost::FromID(process_id, routing_id);
@@ -2415,13 +2416,6 @@ RenderFrameHostImpl* RenderFrameHostImpl::FromID(GlobalRenderFrameHostId id) {
 }
 
 // static
-RenderFrameHostImpl* RenderFrameHostImpl::FromID(int render_process_id,
-                                                 int render_frame_id) {
-  return RenderFrameHostImpl::FromID(GlobalRenderFrameHostId(
-      ChildProcessId::FromUnsafeValue(render_process_id), render_frame_id));
-}
-
-// static
 RenderFrameHostImpl* RenderFrameHostImpl::FromID(
     ChildProcessId render_process_id,
     int render_frame_id) {
@@ -2433,19 +2427,10 @@ RenderFrameHostImpl* RenderFrameHostImpl::FromID(
 RenderFrameHostImpl* RenderFrameHostImpl::FromFrameToken(
     const GlobalRenderFrameHostToken& global_frame_token,
     mojo::ReportBadMessageCallback* process_mismatch_callback) {
-  return RenderFrameHostImpl::FromFrameToken(global_frame_token.child_id,
-                                             global_frame_token.frame_token,
-                                             process_mismatch_callback);
-}
-
-// static
-RenderFrameHostImpl* RenderFrameHostImpl::FromFrameToken(
-    int process_id,
-    const blink::LocalFrameToken& frame_token,
-    mojo::ReportBadMessageCallback* process_mismatch_callback) {
+  // TODO(crbug.com/379869738): Remove FromUnsafeValue().
   return RenderFrameHostImpl::FromFrameToken(
-      ChildProcessId::FromUnsafeValue(process_id), frame_token,
-      process_mismatch_callback);
+      ChildProcessId::FromUnsafeValue(global_frame_token.child_id),
+      global_frame_token.frame_token, process_mismatch_callback);
 }
 
 // static
@@ -2499,16 +2484,6 @@ RenderFrameHostImpl* RenderFrameHostImpl::FromDocumentToken(
 }
 
 // static
-RenderFrameHostImpl* RenderFrameHostImpl::FromDocumentToken(
-    int process_id,
-    const blink::DocumentToken& document_token,
-    mojo::ReportBadMessageCallback* process_mismatch_callback) {
-  return RenderFrameHostImpl::FromDocumentToken(
-      ChildProcessId::FromUnsafeValue(process_id), document_token,
-      process_mismatch_callback);
-}
-
-// static
 RenderFrameHost* RenderFrameHost::FromAXTreeID(const ui::AXTreeID& ax_tree_id) {
   return RenderFrameHostImpl::FromAXTreeID(ax_tree_id);
 }
@@ -2519,7 +2494,9 @@ RenderFrameHostImpl* RenderFrameHostImpl::FromAXTreeID(
   CHECK_CURRENTLY_ON(BrowserThread::UI);
   ui::AXActionHandlerRegistry::FrameID frame_id =
       ui::AXActionHandlerRegistry::GetInstance()->GetFrameID(ax_tree_id);
-  return RenderFrameHostImpl::FromID(frame_id.first, frame_id.second);
+  // TODO(crbug.com/379869738): Remove FromUnsafeValue().
+  return RenderFrameHostImpl::FromID(
+      ChildProcessId::FromUnsafeValue(frame_id.first), frame_id.second);
 }
 
 // static
@@ -3768,7 +3745,7 @@ void RenderFrameHostImpl::GetSerializedHtmlWithLocalLinks(
 }
 
 void RenderFrameHostImpl::SetWantErrorMessageStackTrace() {
-  GetMojomFrameInRenderer()->SetWantErrorMessageStackTrace();
+  GetAssociatedLocalFrame()->SetWantErrorMessageStackTrace();
 }
 
 std::optional<gfx::Point>
@@ -6644,13 +6621,6 @@ void RenderFrameHostImpl::DidCallFocus() {
     return;
   }
   delegate_->DidCallFocus();
-}
-
-void RenderFrameHostImpl::CancelInitialHistoryLoad() {
-  // A Javascript navigation interrupted the initial history load.  Check if an
-  // initial subframe cross-process navigation needs to be canceled as a result.
-  // TODO(creis, clamy): Cancel any cross-process navigation.
-  NOTIMPLEMENTED();
 }
 
 void RenderFrameHostImpl::DidChangeBackForwardCacheDisablingFeatures(
@@ -10122,8 +10092,9 @@ void RenderFrameHostImpl::FocusedElementChanged(
 
 void RenderFrameHostImpl::TextSelectionChanged(const std::u16string& text,
                                                uint32_t offset,
-                                               const gfx::Range& range) {
-  has_selection_ = !text.empty();
+                                               const gfx::Range& range,
+                                               bool has_selection) {
+  has_selection_ = has_selection;
   GetRenderWidgetHost()->SelectionChanged(text, offset, range);
 
   // The `text` parameter contains the surrounding text of the selection, and
@@ -10801,7 +10772,7 @@ void RenderFrameHostImpl::OpenURL(blink::mojom::OpenURLParamsPtr params) {
   // InitiatorNavigationState.
   if (params->initiator_frame_token) {
     RenderFrameHostImpl* initiator_frame = RenderFrameHostImpl::FromFrameToken(
-        GetProcess()->GetDeprecatedID(), params->initiator_frame_token.value());
+        GetProcess()->GetID(), params->initiator_frame_token.value());
 
     // Try recording the AdClickMainFrameNavigation use counter for navigation
     // targeting this page's main frame, or targeting a new tab.
@@ -11122,8 +11093,8 @@ void RenderFrameHostImpl::CreateNewWindow(
       delegate_->CreateNewWindow(this, *params, is_new_browsing_instance,
                                  was_consumed, cloned_namespace.get());
   if (!weak_self) {
-    // This RFH may be deleted after CreateNewWindow() due to a nested message
-    // loop (e.g. showing the new window closes the window hosting `this`). See
+    // This RFH may be synchronously deleted during CreateNewWindow() (e.g. if
+    // showing the new window closes the window hosting `this`). See
     // crbug.com/527676561.
     return;
   }
@@ -12031,8 +12002,7 @@ void RenderFrameHostImpl::BeginNavigation(
 
   if (begin_params->initiator_frame_token) {
     RenderFrameHostImpl* initiator_frame = RenderFrameHostImpl::FromFrameToken(
-        GetProcess()->GetDeprecatedID(),
-        begin_params->initiator_frame_token.value());
+        GetProcess()->GetID(), begin_params->initiator_frame_token.value());
     if (IsOutermostMainFrame()) {
       MaybeRecordAdClickMainFrameNavigationMetrics(
           /*initiator_frame=*/initiator_frame,
@@ -14883,7 +14853,7 @@ bool RenderFrameHostImpl::CreateNetworkServiceDefaultFactoryAndObserve(
     network::mojom::URLLoaderFactoryParamsPtr monitoring_factory_params =
         network::mojom::URLLoaderFactoryParams::New();
     monitoring_factory_params->network_restrictions_id =
-        GetNetworkRestrictionsID();
+        network::GetNoOpNetworkRestrictionsId();
     monitoring_factory_params->process_id =
         ToOriginatingProcessId(GetProcess()->GetID());
     monitoring_factory_params->debug_tag = "RFHI - monitoring_factory_params";
@@ -15488,9 +15458,9 @@ void RenderFrameHostImpl::BindMediaMetricsProviderReceiver(
 #if BUILDFLAG(ENABLE_MEDIA_REMOTING)
 void RenderFrameHostImpl::BindMediaRemoterFactoryReceiver(
     mojo::PendingReceiver<media::mojom::RemoterFactory> receiver) {
-  mojo::MakeSelfOwnedReceiver(std::make_unique<RemoterFactoryImpl>(
-                                  GetProcess()->GetDeprecatedID(), routing_id_),
-                              std::move(receiver));
+  mojo::MakeSelfOwnedReceiver(
+      std::make_unique<RemoterFactoryImpl>(GetProcess()->GetID(), routing_id_),
+      std::move(receiver));
 }
 #endif
 
@@ -15575,6 +15545,14 @@ void RenderFrameHostImpl::CreateDedicatedWorkerHostFactory(
     bad_message::ReceivedBadMessage(
         GetProcess(),
         bad_message::RFH_DEDICATED_WORKER_HOST_FACTORY_PDF_PROCESS_BLOCKED);
+    return;
+  }
+
+  // Existing dedicated workers are paused when entering the back/forward
+  // cache. Disallow creating new workers while inactive so an unpaused worker
+  // cannot be initialized for a cached or pending-deletion document.
+  if (IsInactiveAndDisallowActivation(
+          DisallowActivationReasonId::kCreateDedicatedWorker)) {
     return;
   }
 
@@ -16862,19 +16840,36 @@ bool RenderFrameHostImpl::DidCommitNavigationInternal(
       SCOPED_CRASH_KEY_STRING256("SameDocIRP", "url", params->url.spec());
       SCOPED_CRASH_KEY_STRING256("SameDocIRP", "origin",
                                  GetLastCommittedOrigin().GetDebugString());
-      // TODO(crbug.com/549229687): Collect data on the mismatch before
-      // enforcing. The root cause is not yet identified — keeping as
-      // DumpWithoutCrashing to gather crash reports without killing the
-      // renderer.
+      // TODO(crbug.com/40580002): Replace with a renderer kill after confirming
+      // that the insecure request state fixes have addressed the mismatches.
       base::debug::DumpWithoutCrashing();
     }
 
     if (params->insecure_navigations_set !=
         frame_tree_node_->current_replication_state()
             .insecure_navigations_set) {
-      bad_message::ReceivedBadMessage(
-          GetProcess(), bad_message::RFH_SAME_DOC_INSECURE_NAV_SET_CHANGE);
-      return false;
+      SCOPED_CRASH_KEY_NUMBER("SameDocINS", "renderer_set_size",
+                              params->insecure_navigations_set.size());
+      SCOPED_CRASH_KEY_NUMBER("SameDocINS", "browser_set_size",
+                              frame_tree_node_->current_replication_state()
+                                  .insecure_navigations_set.size());
+      SCOPED_CRASH_KEY_STRING256(
+          "SameDocINS", "renderer_set",
+          base::ToString(base::span(params->insecure_navigations_set)));
+      SCOPED_CRASH_KEY_STRING256(
+          "SameDocINS", "browser_set",
+          base::ToString(
+              base::span(frame_tree_node_->current_replication_state()
+                             .insecure_navigations_set)));
+      SCOPED_CRASH_KEY_BOOL("SameDocINS", "is_main_frame", !GetParent());
+      SCOPED_CRASH_KEY_NUMBER("SameDocINS", "lifecycle",
+                              static_cast<int>(lifecycle_state()));
+      SCOPED_CRASH_KEY_STRING256("SameDocINS", "url", params->url.spec());
+      SCOPED_CRASH_KEY_STRING256("SameDocINS", "origin",
+                                 GetLastCommittedOrigin().GetDebugString());
+      // TODO(crbug.com/40580002): Replace with a renderer kill after confirming
+      // that the insecure request state fixes have addressed the mismatches.
+      base::debug::DumpWithoutCrashing();
     }
   }
 
@@ -17633,6 +17628,8 @@ void RenderFrameHostImpl::TakeNewDocumentPropertiesFromNavigation(
   blink::StorageKey storage_key_to_commit = CalculateStorageKey(
       origin, base::OptionalToPtr(provisional_storage_key.nonce()));
   SetStorageKey(storage_key_to_commit);
+  document_associated_data_->set_service_worker_client(
+      navigation_request->GetCommittedServiceWorkerClient());
 
   coep_reporter_ = navigation_request->TakeCoepReporter();
 
@@ -18086,7 +18083,6 @@ void RenderFrameHostImpl::SendCommitNavigation(
   TRACE_EVENT0("navigation", "RenderFrameHostImpl::SendCommitNavigation");
   UpdateOrDisableCompositorMetricRecorder();
 
-  base::ElapsedTimer timer;
   CHECK_EQ(net::OK, navigation_request->GetNetErrorCode());
   IncreaseCommitNavigationCounter();
   mojo::PendingRemote<blink::mojom::CodeCacheHost> code_cache_host;
@@ -18225,10 +18221,6 @@ void RenderFrameHostImpl::SendCommitNavigation(
         std::move(cookie_manager_info), std::move(storage_info),
         BuildCommitNavigationCallback(navigation_request));
   }
-  base::UmaHistogramTimes(
-      base::StrCat({"Navigation.SendCommitNavigationTime.",
-                    IsOutermostMainFrame() ? "MainFrame" : "Subframe"}),
-      timer.Elapsed());
 }
 
 void RenderFrameHostImpl::SendCommitFailedNavigation(
@@ -18645,7 +18637,6 @@ void RenderFrameHostImpl::AddServiceWorkerClient(
             kEnteredBackForwardCacheBeforeServiceWorkerHostAdded);
   }
   CHECK(!service_worker_clients_.contains(uuid));
-  last_committed_service_worker_client_ = service_worker_client;
   service_worker_clients_[uuid] = std::move(service_worker_client);
 }
 
@@ -18660,7 +18651,7 @@ void RenderFrameHostImpl::RemoveServiceWorkerClient(const std::string& uuid) {
 base::WeakPtr<ServiceWorkerClient>
 RenderFrameHostImpl::GetLastCommittedServiceWorkerClient() {
   CHECK_CURRENTLY_ON(BrowserThread::UI);
-  return last_committed_service_worker_client_;
+  return document_associated_data_->service_worker_client();
 }
 
 bool RenderFrameHostImpl::MaybeInterceptCommitCallback(

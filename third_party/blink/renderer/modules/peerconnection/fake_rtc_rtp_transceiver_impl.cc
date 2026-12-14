@@ -4,7 +4,6 @@
 
 #include "third_party/blink/renderer/modules/peerconnection/fake_rtc_rtp_transceiver_impl.h"
 
-#include <cstdint>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -30,6 +29,7 @@
 #include "third_party/webrtc/api/rtp_parameters.h"
 #include "third_party/webrtc/api/rtp_transceiver_direction.h"
 #include "third_party/webrtc/api/scoped_refptr.h"
+#include "third_party/webrtc/api/sframe/sframe_encryptor_interface.h"
 
 namespace blink {
 
@@ -144,6 +144,12 @@ FakeRTCRtpSenderImpl::CreateEncodedAudioFrameInjector(
     webrtc::TargetBitrateCallback bitrate_callback) {
   NOTIMPLEMENTED();
   return nullptr;
+}
+
+webrtc::RTCErrorOr<scoped_refptr<webrtc::SframeEncryptorInterface>>
+FakeRTCRtpSenderImpl::CreateSframeEncryptor(
+    const webrtc::SframeEncryptorInit& init) {
+  return webrtc::RTCError::UnsupportedOperation();
 }
 
 FakeRTCRtpReceiverImpl::FakeRTCRtpReceiverImpl(

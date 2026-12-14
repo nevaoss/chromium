@@ -106,6 +106,25 @@ class AutocompleteControllerTest : public testing::Test {
         omnibox::kIntranetRedirectBehavior, static_cast<int>(behavior));
   }
 
+  // Verifies `ShouldRunProvider()` allows exactly `expected` provider types
+  // for a typed input on `page_classification`.
+  void ExpectProvidersRun(
+      metrics::OmniboxEventProto::PageClassification page_classification,
+      const std::set<AutocompleteProvider::Type>& expected) {
+    controller_.input_ = AutocompleteInput(u"a", 1u, page_classification,
+                                           TestSchemeClassifier());
+    // The test controller does not create a recently closed tabs provider.
+    controller_.providers_.push_back(
+        base::MakeRefCounted<FakeAutocompleteProvider>(
+            AutocompleteProvider::Type::kRecentlyClosedTabs));
+    for (auto& provider : controller_.providers()) {
+      EXPECT_EQ(controller_.ShouldRunProvider(provider.get()),
+                expected.contains(provider->type()))
+          << "Provider Type: "
+          << AutocompleteProvider::TypeToString(provider->type());
+    }
+  }
+
  protected:
   base::test::SingleThreadTaskEnvironment task_environment_{
       base::test::TaskEnvironment::TimeSource::MOCK_TIME};
@@ -2326,6 +2345,41 @@ TEST_F(AutocompleteControllerTest, UpdateResult_ContextualSuggestionsAndLens) {
                                          provider_matches, zps_input);
     check_results(/*expect_contextual=*/true, /*expect_lens=*/true);
   }
+
+  // Lens entrypoints are unavailable, but the co-browse panel can be opened
+  // without Lens: the action is kept.
+  {
+    SCOPED_TRACE("Co-browse panel without Lens");
+    EXPECT_CALL(*provider_client(), AreLensEntrypointsVisible())
+        .WillRepeatedly(testing::Return(false));
+    EXPECT_CALL(*provider_client(), CanOpenCoBrowsePanelWithoutLens())
+        .WillRepeatedly(testing::Return(true));
+    EXPECT_CALL(*provider_client(), IsPagePaywalled())
+        .WillRepeatedly(testing::Return(false));
+
+    controller_.SimulateAutocompletePass(/*sync=*/true, /*done=*/true,
+                                         provider_matches, zps_input);
+    check_results(/*expect_contextual=*/true, /*expect_lens=*/true);
+    EXPECT_CALL(*provider_client(), CanOpenCoBrowsePanelWithoutLens())
+        .WillRepeatedly(testing::Return(false));
+  }
+
+  // Lens entrypoints are unavailable, but contextual suggestions can be
+  // fulfilled without Lens: contextual suggestions are kept.
+  {
+    SCOPED_TRACE("Contextual suggestions without Lens");
+    EXPECT_CALL(*provider_client(), AreLensEntrypointsVisible())
+        .WillRepeatedly(testing::Return(false));
+    EXPECT_CALL(*provider_client(),
+                CanFulfillContextualSuggestionsWithoutLens())
+        .WillRepeatedly(testing::Return(true));
+    EXPECT_CALL(*provider_client(), IsPagePaywalled())
+        .WillRepeatedly(testing::Return(false));
+
+    controller_.SimulateAutocompletePass(/*sync=*/true, /*done=*/true,
+                                         provider_matches, zps_input);
+    check_results(/*expect_contextual=*/true, /*expect_lens=*/true);
+  }
 }
 
 TEST_F(AutocompleteControllerTest,
@@ -2820,52 +2874,53 @@ TEST_F(AutocompleteControllerTest,
 
 #if BUILDFLAG(IS_ANDROID)
 TEST_F(AutocompleteControllerTest, ShouldRunProvider_AndroidHubSearch) {
-  // Regular Hub search (ANDROID_HUB) should run all 4 providers.
-  std::set<AutocompleteProvider::Type> expected_provider_types = {
-      AutocompleteProvider::Type::kSearch, AutocompleteProvider::Type::kOpenTab,
-      AutocompleteProvider::Type::kBookmark,
-      AutocompleteProvider::Type::kHistoryQuick};
-
-  controller_.input_ =
-      AutocompleteInput(u"a", 1u, metrics::OmniboxEventProto::ANDROID_HUB,
-                        TestSchemeClassifier());
-  // Recently closed tabs are only supported by the Tab Search overlay.
-  controller_.providers_.push_back(
-      base::MakeRefCounted<FakeAutocompleteProvider>(
-          AutocompleteProvider::Type::kRecentlyClosedTabs));
-  for (auto& provider : controller_.providers()) {
-    EXPECT_EQ(controller_.ShouldRunProvider(provider.get()),
-              expected_provider_types.contains(provider->type()))
-        << "Provider Type: "
-        << AutocompleteProvider::TypeToString(provider->type());
-  }
+  // Hub search never runs the recently closed tabs provider, even when enabled.
+  base::test::ScopedFeatureList feature_list(
+      omnibox::kAndroidTabSearchRecentTabs);
+  ExpectProvidersRun(metrics::OmniboxEventProto::ANDROID_HUB,
+                     {AutocompleteProvider::Type::kSearch,
+                      AutocompleteProvider::Type::kOpenTab,
+                      AutocompleteProvider::Type::kBookmark,
+                      AutocompleteProvider::Type::kHistoryQuick});
 }
 
-TEST_F(AutocompleteControllerTest, ShouldRunProvider_AndroidTabSearchOverlay) {
-  // Tab Search Overlay allows search, open tabs, bookmarks, history, and
-  // recently closed tabs.
-  // Note: While AutocompleteController allows them to run, the individual
-  // providers (e.g. SearchProvider, BookmarkProvider) will filter themselves
-  // out in their Start() methods.
-  std::set<AutocompleteProvider::Type> expected_provider_types = {
-      AutocompleteProvider::Type::kSearch, AutocompleteProvider::Type::kOpenTab,
-      AutocompleteProvider::Type::kBookmark,
-      AutocompleteProvider::Type::kHistoryQuick,
-      AutocompleteProvider::Type::kRecentlyClosedTabs};
+// Note: While AutocompleteController allows the providers below to run, some
+// (e.g. SearchProvider, BookmarkProvider) filter themselves out in Start().
+TEST_F(AutocompleteControllerTest,
+       ShouldRunProvider_AndroidTabSearchOverlay_RecentTabsDisabled) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndDisableFeature(omnibox::kAndroidTabSearchRecentTabs);
+  ExpectProvidersRun(metrics::OmniboxEventProto::ANDROID_TAB_SEARCH_OVERLAY,
+                     {AutocompleteProvider::Type::kSearch,
+                      AutocompleteProvider::Type::kOpenTab,
+                      AutocompleteProvider::Type::kBookmark,
+                      AutocompleteProvider::Type::kHistoryQuick});
+}
 
-  AutocompleteInput input(
-      u"a", 1u, metrics::OmniboxEventProto::ANDROID_TAB_SEARCH_OVERLAY,
-      TestSchemeClassifier());
-  controller_.input_ = input;
-  controller_.providers_.push_back(
-      base::MakeRefCounted<FakeAutocompleteProvider>(
-          AutocompleteProvider::Type::kRecentlyClosedTabs));
-  for (auto& provider : controller_.providers()) {
-    EXPECT_EQ(controller_.ShouldRunProvider(provider.get()),
-              expected_provider_types.contains(provider->type()))
-        << "Provider Type: "
-        << AutocompleteProvider::TypeToString(provider->type());
-  }
+TEST_F(AutocompleteControllerTest,
+       ShouldRunProvider_AndroidTabSearchOverlay_RecentTabsEnabled) {
+  // Recently closed tabs replace history suggestions.
+  base::test::ScopedFeatureList feature_list(
+      omnibox::kAndroidTabSearchRecentTabs);
+  ExpectProvidersRun(metrics::OmniboxEventProto::ANDROID_TAB_SEARCH_OVERLAY,
+                     {AutocompleteProvider::Type::kSearch,
+                      AutocompleteProvider::Type::kOpenTab,
+                      AutocompleteProvider::Type::kBookmark,
+                      AutocompleteProvider::Type::kRecentlyClosedTabs});
+}
+
+TEST_F(AutocompleteControllerTest,
+       ShouldRunProvider_AndroidTabSearchOverlay_RecentTabsEnabledIncognito) {
+  // Recently closed tabs are unavailable in incognito, so history remains.
+  base::test::ScopedFeatureList feature_list(
+      omnibox::kAndroidTabSearchRecentTabs);
+  EXPECT_CALL(*provider_client(), IsOffTheRecord())
+      .WillRepeatedly(testing::Return(true));
+  ExpectProvidersRun(metrics::OmniboxEventProto::ANDROID_TAB_SEARCH_OVERLAY,
+                     {AutocompleteProvider::Type::kSearch,
+                      AutocompleteProvider::Type::kOpenTab,
+                      AutocompleteProvider::Type::kBookmark,
+                      AutocompleteProvider::Type::kHistoryQuick});
 }
 #endif
 
@@ -3589,6 +3644,66 @@ TEST_F(AutocompleteControllerTest, SmartComposeClearedWithNewResults) {
 }
 #endif  // !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_IOS)
 
+// The contextual search fulfillment flow is not wired on iOS.
+#if !BUILDFLAG(IS_IOS)
+TEST_F(AutocompleteControllerTest,
+       AttachContextualSearchFulfillmentActionWithoutLens) {
+  omnibox_feature_configs::ScopedConfigForTesting<
+      omnibox_feature_configs::ContextualSearch>
+      contextual_search_config;
+  contextual_search_config.Get().contextual_zero_suggest_lens_fulfillment =
+      true;
+  contextual_search_config.Get().suggestions_fulfilled_by_lens_supported = true;
+
+  EXPECT_CALL(*provider_client(), CanFulfillContextualSuggestionsWithoutLens())
+      .WillRepeatedly(testing::Return(true));
+
+  controller_.input_ = AutocompleteInput(u"", metrics::OmniboxEventProto::OTHER,
+                                         TestSchemeClassifier());
+  controller_.input_.set_focus_type(
+      metrics::OmniboxFocusType::INTERACTION_FOCUS);
+
+  struct TestCase {
+    const char* name;
+    bool is_contextual;
+    bool has_lens_action;
+    bool expects_fulfillment_action;
+  };
+  const TestCase kCases[] = {
+      // Contextual matches keep `CONTEXTUAL_SEARCH_FULFILLMENT` rather than
+      // being overridden by `CONTEXTUAL_SEARCH_OPEN_LENS`.
+      {"contextual with Lens action", true, true, true},
+      {"contextual without Lens action", true, false, true},
+      {"non-contextual with Lens action", false, true, false},
+      {"non-contextual without Lens action", false, false, false},
+  };
+  for (const auto& test_case : kCases) {
+    SCOPED_TRACE(test_case.name);
+    AutocompleteMatch match;
+    if (test_case.is_contextual) {
+      match.subtypes.insert(omnibox::SuggestSubtype::SUBTYPE_CONTEXTUAL_SEARCH);
+    }
+    if (test_case.has_lens_action) {
+      match.suggest_template = omnibox::SuggestTemplateInfo();
+      match.suggest_template->add_action_suggestions()->set_action_type(
+          omnibox::SuggestTemplateInfo_TemplateAction_ActionType_CHROME_LENS);
+    }
+    SetAutocompleteMatches({match});
+    controller_.AttachActions();
+
+    ASSERT_EQ(1u, controller_.internal_result_.size());
+    const auto& takeover_action =
+        controller_.internal_result_.match_at(0)->takeover_action;
+    if (test_case.expects_fulfillment_action) {
+      ASSERT_TRUE(takeover_action);
+      EXPECT_EQ(takeover_action->ActionId(),
+                OmniboxActionId::CONTEXTUAL_SEARCH_FULFILLMENT);
+    } else {
+      EXPECT_FALSE(takeover_action);
+    }
+  }
+}
+#endif  // !BUILDFLAG(IS_IOS)
 
 TEST_F(AutocompleteControllerTest, IncludesSmartComposeStatsInAdditionalStats) {
   omnibox::metrics::SmartComposeStats stats;

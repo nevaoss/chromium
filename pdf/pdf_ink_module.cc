@@ -37,6 +37,7 @@
 #include "pdf/pdf_ink_brush.h"
 #include "pdf/pdf_ink_conversions.h"
 #include "pdf/pdf_ink_cursor.h"
+#include "pdf/pdf_ink_dict_conversions.h"
 #include "pdf/pdf_ink_ids.h"
 #include "pdf/pdf_ink_metrics_handler.h"
 #include "pdf/pdf_ink_module_client.h"
@@ -123,38 +124,7 @@ PdfInkBrush CreateDefaultPenBrush() {
   return PdfInkBrush(PdfInkBrush::Type::kPen, SK_ColorBLACK, /*size=*/3.0f);
 }
 
-// Check if `color` is a valid color value within range.
-void CheckColorIsWithinRange(int color) {
-  CHECK_GE(color, 0);
-  CHECK_LE(color, 255);
-}
-
-SkColor GetColorFromDict(const base::DictValue& dict) {
-  const base::DictValue& color = *dict.FindDict("color");
-  int color_r = color.FindInt("r").value();
-  int color_g = color.FindInt("g").value();
-  int color_b = color.FindInt("b").value();
-
-  CheckColorIsWithinRange(color_r);
-  CheckColorIsWithinRange(color_g);
-  CheckColorIsWithinRange(color_b);
-  return SkColorSetRGB(color_r, color_g, color_b);
-}
-
-base::DictValue SkColorToDict(SkColor color) {
-  return base::DictValue()
-      .Set("r", static_cast<int>(SkColorGetR(color)))
-      .Set("g", static_cast<int>(SkColorGetG(color)))
-      .Set("b", static_cast<int>(SkColorGetB(color)));
-}
-
 InkTextBoxAttributes GetTextBoxAttributesFromDict(const base::DictValue& data) {
-  const base::DictValue& text_box_rect = *data.FindDict("textBoxRect");
-  gfx::RectF textbox(text_box_rect.FindDouble("locationX").value(),
-                     text_box_rect.FindDouble("locationY").value(),
-                     text_box_rect.FindDouble("width").value(),
-                     text_box_rect.FindDouble("height").value());
-
   const base::DictValue& text_attributes = *data.FindDict("textAttributes");
   const float css_font_size = text_attributes.FindDouble("size").value();
 
@@ -188,27 +158,18 @@ InkTextBoxAttributes GetTextBoxAttributesFromDict(const base::DictValue& data) {
       PageOrientationFromClockwiseRotationSteps(
           data.FindInt("viewportOrientation").value());
 
-  const base::DictValue& styles = *text_attributes.FindDict("styles");
-  bool is_bold = styles.FindBool("bold").value();
-  bool is_italic = styles.FindBool("italic").value();
-  bool is_strikethrough = styles.FindBool("strikethrough").value();
-  bool is_underline = styles.FindBool("underline").value();
-
   const std::string& text = *data.FindString("text");
   CHECK(!text.empty());
 
   return InkTextBoxAttributes{
-      .rect = textbox,
+      .rect = GetRectFromDict(*data.FindDict("textBoxRect")),
       .color = GetColorFromDict(text_attributes),
       .css_font_size = css_font_size,
       .typeface = typeface,
       .alignment = alignment,
       .orientation = orientation,
       .viewport_orientation = viewport_orientation,
-      .is_bold = is_bold,
-      .is_italic = is_italic,
-      .is_strikethrough = is_strikethrough,
-      .is_underline = is_underline,
+      .styles = GetStylesFromDict(*text_attributes.FindDict("styles")),
       .text = text,
   };
 }
@@ -1437,7 +1398,8 @@ void PdfInkModule::HandleGetAllTextAnnotationsMessage(
   }
   auto annotations = base::ListValue::with_capacity(total_text_boxes);
 
-  // The backend sets the frontend ID for loaded text annotations.
+  // The backend and frontend both assign sequential IDs starting from 0 for
+  // loaded text annotations.
   int frontend_id = 0;
 
   for (const auto& [page_index, text_boxes] : document_text_boxes) {
@@ -1451,30 +1413,17 @@ void PdfInkModule::HandleGetAllTextAnnotationsMessage(
               .Set("color", SkColorToDict(item.attributes.color))
               .Set("alignment",
                    TextAlignmentToString(item.attributes.alignment))
-              .Set("styles",
-                   base::DictValue()
-                       .Set("bold", item.attributes.is_bold)
-                       .Set("italic", item.attributes.is_italic)
-                       .Set("strikethrough", item.attributes.is_strikethrough)
-                       .Set("underline", item.attributes.is_underline));
-
-      const gfx::RectF& rect = item.attributes.rect;
-      auto textbox_rect = base::DictValue()
-                              .Set("height", static_cast<double>(rect.height()))
-                              .Set("locationX", static_cast<double>(rect.x()))
-                              .Set("locationY", static_cast<double>(rect.y()))
-                              .Set("width", static_cast<double>(rect.width()));
+              .Set("styles", StylesToDict(item.attributes.styles));
 
       annotations.Append(
           base::DictValue()
-              .Set("id", frontend_id)
               .Set("pageIndex", page_index)
               // The backend always operates at 100% zoom. The frontend ignores
               // this value.
               .Set("pdfZoom", 1.0)
               .Set("text", item.attributes.text)
               .Set("textAttributes", std::move(text_attributes))
-              .Set("textBoxRect", std::move(textbox_rect))
+              .Set("textBoxRect", RectToDict(item.attributes.rect))
               .Set("textOrientation", item.attributes.orientation)
               .Set("viewportOrientation",
                    GetClockwiseRotationSteps(

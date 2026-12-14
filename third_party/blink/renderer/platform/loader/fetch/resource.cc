@@ -66,7 +66,6 @@
 #include "third_party/blink/renderer/platform/weborigin/kurl.h"
 #include "third_party/blink/renderer/platform/wtf/math_extras.h"
 #include "third_party/blink/renderer/platform/wtf/shared_buffer.h"
-#include "third_party/blink/renderer/platform/wtf/std_lib_extras.h"
 #include "third_party/blink/renderer/platform/wtf/text/format.h"
 #include "third_party/blink/renderer/platform/wtf/text/strcat.h"
 #include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
@@ -1109,7 +1108,7 @@ void Resource::OnMemoryDump(WebMemoryDumpLevelOfDetail level_of_detail,
                            kMaxResourceClientToShowInMemoryInfra);
       builder.Append(" more");
     }
-    dump->AddString("ResourceClient", "", builder.ToString());
+    dump->AddString("ResourceClient", "", builder);
   }
 
   const String overhead_name = StrCat({dump_name, "/metadata"});

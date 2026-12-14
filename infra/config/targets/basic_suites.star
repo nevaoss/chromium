@@ -48,8 +48,21 @@ targets.legacy_basic_suite(
 targets.legacy_basic_suite(
     name = "chrome_android_finch_smoke_tests",
     tests = {
-        "variations_android_smoke_tests": targets.legacy_test_config(),
-        "variations_webview_smoke_tests": targets.legacy_test_config(),
+        "variations_android_desktop_smoke_tests": targets.legacy_test_config(
+            mixins = [
+                "17-desktop-x64-emulator",
+            ],
+        ),
+        "variations_android_smoke_tests": targets.legacy_test_config(
+            mixins = [
+                "11-x86-emulator",
+            ],
+        ),
+        "variations_webview_smoke_tests": targets.legacy_test_config(
+            mixins = [
+                "11-x86-emulator",
+            ],
+        ),
     },
 )
 
@@ -1488,6 +1501,7 @@ _CHROME_AI_WPT_TEST_CONFIG = targets.legacy_test_config(
     mixins = [
         "has_native_resultdb_integration",
         "blink_tests_write_run_histories",
+        "chrome_ai_wpt_component_cache",
     ],
     # Hardcoded '--child-processes=1' to enforce sequential execution by default
     # and prevent timeouts. The slower x64 builders are sharded to 8 shards
@@ -1511,6 +1525,7 @@ _CHROME_AI_WPT_GPU_HIGH_TIER_TEST_CONFIG = targets.legacy_test_config(
     mixins = [
         "has_native_resultdb_integration",
         "blink_tests_write_run_histories",
+        "chrome_ai_wpt_component_cache",
     ],
     # Hardcoded '--child-processes=1' to enforce sequential execution by default
     # and prevent timeouts. The slower x64 builders are sharded to 8 shards

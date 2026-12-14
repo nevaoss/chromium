@@ -1290,6 +1290,11 @@ BASE_FEATURE(kAutoPictureInPictureAndroid, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kContextMenuPictureInPictureAndroid,
              base::FEATURE_ENABLED_BY_DEFAULT);
 
+// When enabled, an Android audio focus gain only resumes media that an audio
+// focus loss paused.
+BASE_FEATURE(kFocusGainResumesOnlyFocusLossPauses,
+             base::FEATURE_ENABLED_BY_DEFAULT);
+
 // Enables fullscreen video Picture-in-Picture on Android.
 BASE_FEATURE(kFullscreenVideoPictureInPicture,
              base::FEATURE_ENABLED_BY_DEFAULT);
@@ -1347,8 +1352,9 @@ BASE_FEATURE(kNdkVideoEncodeAcceleratorBitrateLayering,
 BASE_FEATURE(kNdkVideoEncodeAcceleratorNativeSvc,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
-// When enabled, do not pause media when a headphone unplug event is received.
-BASE_FEATURE(kNoPauseMediaOnHeadphoneUnplug, base::FEATURE_DISABLED_BY_DEFAULT);
+// Pause media when headphones are unplugged or an external audio device
+// disconnects.
+BASE_FEATURE(kPauseMediaOnHeadphoneUnplug, base::FEATURE_ENABLED_BY_DEFAULT);
 
 // Pause media when a system sleep/suspension is detected.
 BASE_FEATURE(kPauseMediaOnSystemSleepAndroid,

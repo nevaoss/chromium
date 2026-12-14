@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 
+#include "base/containers/flat_set.h"
 #include "base/memory/raw_ptr.h"
 #include "base/scoped_observation.h"
 #include "base/supports_user_data.h"
@@ -161,6 +162,11 @@ class CONTENT_EXPORT DedicatedWorkerHost final
   const PolicyContainerPolicies& creator_policies() const {
     return creator_policies_;
   }
+
+  const base::flat_set<url::Origin>& creator_cos_scope_ceiling() const {
+    return creator_cos_scope_ceiling_;
+  }
+  WeakDocumentPtr creator_document() const { return ancestor_document_; }
 
   void CreateContentSecurityNotifier(
       mojo::PendingReceiver<blink::mojom::ContentSecurityNotifier> receiver);
@@ -372,6 +378,11 @@ class CONTENT_EXPORT DedicatedWorkerHost final
   // for retrieving the origin of this worker
   // (https://html.spec.whatwg.org/C/#concept-settings-object-origin).
   const blink::StorageKey worker_storage_key_;
+  // Opaque-origin StorageKey handed to nested workers when this worker is
+  // CSP-sandboxed without `allow-same-origin`. Derived once so that sibling
+  // nested workers share one opaque origin, like workers of a sandboxed
+  // document.
+  std::optional<blink::StorageKey> nested_worker_storage_key_for_sandbox_;
 
   // The origin used by this dedicated worker on the renderer side. This will
   // almost always be the same as `worker_storage_key_`'s origin, except in the
@@ -475,6 +486,10 @@ class CONTENT_EXPORT DedicatedWorkerHost final
 
   // The policies of the creator context. Used for inheritance.
   const PolicyContainerPolicies creator_policies_;
+
+  // The Cross-Origin-Storage-Allow-Origin ceiling for the worker's creator
+  // context (WICG § 7). Fixed at creation time.
+  const base::flat_set<url::Origin> creator_cos_scope_ceiling_;
 
   // The policy container host for this worker. Initialized in
   // `DidStartScriptLoad()`.

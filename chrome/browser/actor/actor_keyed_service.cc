@@ -33,8 +33,6 @@
 #if BUILDFLAG(IS_ANDROID)
 #include "base/android/application_status_listener.h"
 #include "chrome/browser/actor/android/actor_keyed_service_android.h"
-#else
-#include "chrome/browser/ui/browser_window/public/desktop_browser_window_capabilities.h"
 #endif
 #include "chrome/browser/actor/actor_task_metadata.h"
 #include "chrome/browser/actor/actor_util.h"
@@ -306,7 +304,6 @@ void ActorKeyedService::DestroyHeadlessActorSurface(
   headless_actor_surfaces_being_destroyed_.erase(actor_surface_handle);
 }
 
-#if !BUILDFLAG(IS_ANDROID)
 tabs::TabInterface* ActorKeyedService::PromoteHeadlessActorSurface(
     ScopedHeadlessActorSurface& owner,
     BrowserWindowInterface& window) {
@@ -317,8 +314,7 @@ tabs::TabInterface* ActorKeyedService::PromoteHeadlessActorSurface(
   // Popup, app and devtools windows can have a tab list too, but the page
   // only belongs in a normal tabbed window, and not in one that is closing.
   if (window.GetType() != BrowserWindowInterface::TYPE_NORMAL ||
-      window.IsDeleteScheduled() ||
-      window.capabilities()->IsAttemptingToCloseBrowser()) {
+      window.IsDeleteScheduled()) {
     return nullptr;
   }
   const ActorSurfaceHandle handle = owner.actor_surface_handle();
@@ -330,7 +326,7 @@ tabs::TabInterface* ActorKeyedService::PromoteHeadlessActorSurface(
   // A surface that is being destroyed can't be promoted.
   CHECK(!headless_actor_surfaces_being_destroyed_.contains(handle));
   TabListInterface* tab_list = TabListInterface::From(&window);
-  if (!tab_list) {
+  if (!tab_list || tab_list->IsClosingAllTabs()) {
     return nullptr;
   }
 
@@ -344,8 +340,10 @@ tabs::TabInterface* ActorKeyedService::PromoteHeadlessActorSurface(
   std::unique_ptr<content::WebContents> contents =
       headless_web_contents_manager_->TakeContents(
           actor_surface->GetWebContents());
-  // Inserting can't fail: TabStripModel has no failure path and CHECKs on
-  // misuse instead.
+  // On desktop, inserting can't fail: TabStripModel has no failure path and
+  // CHECKs on misuse instead.
+  // TODO(b/573589111): On Android, inserting can fail, and then the page has
+  // already been destroyed.
   tabs::TabInterface* tab = tab_list->InsertWebContentsAt(
       /*index=*/-1, std::move(contents), /*should_pin=*/false,
       /*group=*/std::nullopt);
@@ -359,7 +357,58 @@ tabs::TabInterface* ActorKeyedService::PromoteHeadlessActorSurface(
   tab_list->ActivateTab(tab->GetHandle());
   return tab;
 }
-#endif  // !BUILDFLAG(IS_ANDROID)
+
+std::optional<ScopedHeadlessActorSurface>
+ActorKeyedService::DemoteTabToHeadlessActorSurface(
+    ActorSurfaceHandle actor_surface_handle) {
+  // Early return for invalid flows, e.g. missing surface or tab, window type,
+  // closing window, tab showing tab-modal UI, etc.
+  if (!surface_registry_ || actor_surface_handle.is_null()) {
+    return std::nullopt;
+  }
+  ActorSurface* actor_surface = surface_registry_->Get(actor_surface_handle);
+  if (!actor_surface || !actor_surface->IsTab()) {
+    return std::nullopt;
+  }
+  tabs::TabInterface* tab = actor_surface->GetTabHandle()->Get();
+  CHECK(tab);
+  BrowserWindowInterface* window = tab->GetBrowserWindowInterface();
+  if (!window || window->GetType() != BrowserWindowInterface::TYPE_NORMAL ||
+      window->IsDeleteScheduled()) {
+    return std::nullopt;
+  }
+  TabListInterface* tab_list = TabListInterface::From(window);
+  if (!tab_list || tab_list->IsClosingAllTabs() ||
+      tab_list->GetIndexOfTab(tab->GetHandle()) == kNoTabFound) {
+    return std::nullopt;
+  }
+  // Don't demote while the tab is showing tab-modal UI (e.g. a permission
+  // prompt); the UI belongs to the tab and would be torn down with it.
+  if (!tab->CanShowModalUI()) {
+    return std::nullopt;
+  }
+
+  // While the tab still exists, switch the surface, with its handle, from the
+  // tab to the tab's page.
+  surface_registry_->OnSurfaceWillBeDemoted(actor_surface_handle);
+  // Take the page out of the tab strip, which destroys the tab. The removal
+  // keeps the page alive, so ActorTabStripTrackerDesktop doesn't treat it as a
+  // closed tab, and ActorSurfaceTabHelper finds no surface left for the tab.
+  std::unique_ptr<content::WebContents> contents =
+      tab_list->DetachWebContents(tab->GetHandle());
+  CHECK(contents);
+  CHECK(!tabs::TabInterface::MaybeGetFromContents(contents.get()));
+  content::WebContents* const raw_contents = contents.get();
+  headless_web_contents_manager_->AdoptContents(std::move(contents));
+  CHECK_EQ(surface_registry_->GetForHeadless(raw_contents), actor_surface);
+  // TODO(b/573589111): Tell tasks using the surface that it lost its tab (UI,
+  // visibility, discard observation).
+  // Pass ownership of the now-headless surface to the caller.
+  return ScopedHeadlessActorSurface(
+      base::PassKey<ActorKeyedService>(), actor_surface_handle,
+      base::BindOnce(&ActorKeyedService::DestroyHeadlessActorSurface,
+                     weak_ptr_factory_.GetWeakPtr(), actor_surface_handle));
+}
 
 ActorKeyedService::~ActorKeyedService() = default;
 
@@ -673,12 +722,16 @@ TaskId ActorKeyedService::CreateTaskWithOptions(
     base::WeakPtr<ActorTaskDelegate> delegate,
     actor::ui::ActorUiStateManagerInterface* ui_state_manager,
     std::optional<glic::mojom::InvocationSource> initial_invocation_source,
-    AllowedSchemes allowed_schemes) {
+    AllowedSchemes allowed_schemes,
+    base::optional_ref<const optimization_guide::proto::AgentContainerConfig>
+        agent_container_config,
+    ExecutionMode execution_mode) {
   CHECK(ui_state_manager);
   return CreateTaskImpl(ui::NewUiEventDispatcher(ui_state_manager), source_info,
                         policy_checker, std::move(options), std::move(delegate),
                         ui_state_manager, initial_invocation_source,
-                        allowed_schemes);
+                        allowed_schemes, agent_container_config,
+                        execution_mode);
 }
 
 TaskId ActorKeyedService::CreateTaskForTesting(
@@ -703,7 +756,10 @@ TaskId ActorKeyedService::CreateTaskImpl(
     base::WeakPtr<ActorTaskDelegate> delegate,
     actor::ui::ActorUiStateManagerInterface* ui_state_manager,
     std::optional<glic::mojom::InvocationSource> initial_invocation_source,
-    AllowedSchemes allowed_schemes) {
+    AllowedSchemes allowed_schemes,
+    base::optional_ref<const optimization_guide::proto::AgentContainerConfig>
+        agent_container_config,
+    ExecutionMode execution_mode) {
   TRACE_EVENT0("actor", "ActorKeyedService::CreateTask");
   GetJournal().Log(GURL(), TaskId(), "ActorKeyedService::CreateTask", {});
 
@@ -713,6 +769,12 @@ TaskId ActorKeyedService::CreateTaskImpl(
     initial_actor_surface =
         ActorSurfaceHandle::FromRawValue(options->actuation_tab_id.value());
   }
+  if (initial_actor_surface.is_null() &&
+      execution_mode == ExecutionMode::kHeadless) {
+    ScopedHeadlessActorSurface headless_surface = CreateHeadlessActorSurface();
+    initial_actor_surface = headless_surface.actor_surface_handle();
+    task_headless_surfaces_.emplace(task_id, std::move(headless_surface));
+  }
 
   CHECK(ui_state_manager);
   auto actor_task = std::make_unique<ActorTask>(
@@ -720,6 +782,10 @@ TaskId ActorKeyedService::CreateTaskImpl(
       std::move(ui_event_dispatcher), std::move(options), source_info,
       policy_checker, std::move(delegate), initial_invocation_source,
       allowed_schemes);
+
+  if (agent_container_config.has_value()) {
+    AssignAgentContainerConfig(*actor_task, agent_container_config.value());
+  }
 
   if (!initial_actor_surface.is_null()) {
     actor_task->AddActorSurface(initial_actor_surface,
@@ -768,6 +834,15 @@ void ActorKeyedService::NotifyTaskStateChanged(ActorTask& task) {
   }
 
   task_state_change_callback_list_.Notify(task);
+
+  if (task.IsCompleted()) {
+    // ActorTask::Stop() has already detached the task from its surfaces, so its
+    // headless surface is safe to destroy. Destroying it can stop another task
+    // that acts on the same surface, and stopping that task calls this method
+    // again from inside erase(). This is safe because libc++ removes the entry
+    // from the map before it destroys the ScopedHeadlessActorSurface.
+    task_headless_surfaces_.erase(task.id());
+  }
 }
 
 base::CallbackListSubscription
@@ -995,30 +1070,36 @@ void ActorKeyedService::PerformActions(
   task->GetExecutionEngine().AddWritableMainframeOrigins(
       task_metadata.added_writable_mainframe_origins());
   if (task_metadata.agent_container_config().has_value()) {
-    JournalDetailsBuilder builder;
-    if (!task->GetExecutionEngine()
-             .GetOriginGatingChecker()
-             .task_policy_config_slot()
-             .has_value()) {
-      origin_gating::TaskPolicyConfig config = ConvertAgentContainerConfig(
-          task_metadata.agent_container_config().value());
-      builder.Add("status", "assigned")
-          .Add("active config", config.ToDebugValue());
-      task->GetExecutionEngine()
-          .GetOriginGatingChecker()
-          .task_policy_config_slot()
-          .Assign(std::move(config));
-    } else {
-      builder.Add("status", "ignored config");
-    }
-    GetJournal().Log(GURL(), task_id, "TaskPolicyConfigSlot::Assign",
-                     std::move(builder).Build());
+    AssignAgentContainerConfig(*task,
+                               task_metadata.agent_container_config().value());
   }
 
   task->Act(
       std::move(actions),
       base::BindOnce(&ActorKeyedService::OnActionsFinished,
                      weak_ptr_factory_.GetWeakPtr(), std::move(callback)));
+}
+
+void ActorKeyedService::AssignAgentContainerConfig(
+    ActorTask& task,
+    const optimization_guide::proto::AgentContainerConfig&
+        agent_container_config) {
+  JournalDetailsBuilder builder;
+  origin_gating::TaskPolicyConfigSlot& config_slot =
+      task.GetExecutionEngine()
+          .GetOriginGatingChecker()
+          .task_policy_config_slot();
+  if (!config_slot.has_value()) {
+    origin_gating::TaskPolicyConfig config =
+        ConvertAgentContainerConfig(agent_container_config);
+    builder.Add("status", "assigned")
+        .Add("active config", config.ToDebugValue());
+    config_slot.Assign(std::move(config));
+  } else {
+    builder.Add("status", "ignored config");
+  }
+  GetJournal().Log(GURL(), task.id(), "TaskPolicyConfigSlot::Assign",
+                   std::move(builder).Build());
 }
 
 void ActorKeyedService::OnActionsFinished(
@@ -1067,6 +1148,12 @@ ActorTask* ActorKeyedService::GetTask(TaskId task_id) {
 ActorSurfaceRegistry& ActorKeyedService::GetSurfaceRegistry() {
   CHECK(surface_registry_);
   return *surface_registry_;
+}
+
+HeadlessWebContentsManager&
+ActorKeyedService::GetHeadlessWebContentsManagerForTesting() {
+  CHECK(headless_web_contents_manager_);
+  return *headless_web_contents_manager_;
 }
 
 ui::ActorUiStateManager* ActorKeyedService::GetActorUiStateManager(
@@ -1135,8 +1222,8 @@ void ActorKeyedService::OnDownloadCreated(content::DownloadManager* manager,
               ? web_contents->GetPrimaryMainFrame()->GetNavigationId()
               : 0;
       ActorCriticalActionLogger::LogAgentSelfReportedAction(
-          profile_, task->source_info().id.value_or(""),
-          critical_actions::ActionType::kDownload, navigation_id, task->id());
+          profile_, *task, critical_actions::ActionType::kDownload,
+          navigation_id);
     }
   }
 }
@@ -1255,19 +1342,6 @@ base::CallbackListSubscription ActorKeyedService::AddPendingTaskAddedCallback(
 void ActorKeyedService::NotifyPendingTaskCountChanged() {
   pending_task_count_change_callback_list_.Notify(GetPendingTasksCount());
 }
-
-#if BUILDFLAG(IS_ANDROID)
-base::CallbackListSubscription
-ActorKeyedService::AddForegroundServiceStartedCallback(
-    EnsureForegroundServiceStartedCallback callback) {
-  return ensure_foreground_service_started_callbacks_.Add(std::move(callback));
-}
-
-void ActorKeyedService::EnsureForegroundServiceStarted(
-    const std::string& glic_trigger_message_id) {
-  ensure_foreground_service_started_callbacks_.Notify(glic_trigger_message_id);
-}
-#endif
 
 void ActorKeyedService::RemoveExternalTriggerPendingTask() {
   external_trigger_expiry_.Stop();

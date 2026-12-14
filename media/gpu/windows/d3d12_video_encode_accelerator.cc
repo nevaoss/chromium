@@ -8,10 +8,12 @@
 
 #include <algorithm>
 #include <ranges>
+#include <tuple>
 #include <utility>
 
 #include "base/bits.h"
 #include "base/check_is_test.h"
+#include "base/containers/span.h"
 #include "base/logging.h"
 #include "base/metrics/histogram_functions.h"
 #include "base/no_destructor.h"
@@ -38,6 +40,7 @@
 #include "media/gpu/command_buffer_helper.h"
 #include "media/gpu/gpu_video_encode_accelerator_helpers.h"
 #include "media/gpu/macros.h"
+#include "media/gpu/windows/d3d12_helpers.h"
 #include "media/gpu/windows/d3d12_video_encode_av1_delegate.h"
 #include "media/gpu/windows/d3d12_video_encode_delegate.h"
 #include "media/gpu/windows/d3d12_video_encode_h264_delegate.h"
@@ -466,6 +469,8 @@ D3D12VideoEncodeAccelerator::D3D12VideoEncodeAccelerator(
           {base::MayBlock(), base::TaskPriority::USER_VISIBLE})),
       encoder_factory_(
           std::make_unique<VideoEncodeDelegateFactory>(gpu_workarounds)),
+      use_persistent_upload_buffer_map_(
+          gpu_workarounds.d3d12_persistent_upload_buffer_map),
       // VCM on Windows allocates 10 slots for MappableSI frames. Typically 3 of
       // them are being actively used. Set cache size to 5 to leave some room
       // for frames in the rendering and encoding pipelines.
@@ -883,6 +888,12 @@ bool D3D12VideoEncodeAccelerator::EnsureUploadBuffer(uint64_t size) {
       upload_buffer_->GetDesc().Width >= upload_buffer_desc.Width) {
     return true;
   }
+  // Wait for the GPU to finish copying from the buffer being replaced before
+  // unmapping it.
+  if (upload_buffer_map_) {
+    copy_command_queue_->WaitSync();
+    upload_buffer_map_.reset();
+  }
   HRESULT hr = device_->CreateCommittedResource(
       &D3D12HeapProperties::kUpload, D3D12_HEAP_FLAG_NONE, &upload_buffer_desc,
       D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
@@ -895,45 +906,63 @@ bool D3D12VideoEncodeAccelerator::EnsureUploadBuffer(uint64_t size) {
       "D3D12VEA upload_buffer_ %dx%d", config_.input_visible_size.width(),
       config_.input_visible_size.height()));
   CHECK_EQ(upload_buffer_->SetName(debug_name.c_str()), S_OK);
+  // Map once and keep the buffer mapped for its lifetime if the persistent
+  // mapping is required.
+  if (use_persistent_upload_buffer_map_) {
+    auto map = std::make_unique<ScopedD3D12PersistentResourceMap>();
+    if (!map->Map(upload_buffer_.Get())) {
+      LOG(ERROR) << "Failed to map upload_buffer";
+      upload_buffer_.Reset();
+      return false;
+    }
+    upload_buffer_map_ = std::move(map);
+  }
   return true;
 }
 
-bool D3D12VideoEncodeAccelerator::UploadBiPlanarVideoFrame(
+std::optional<gfx::ColorSpace>
+D3D12VideoEncodeAccelerator::UploadBiPlanarVideoFrame(
     const VideoFrame& frame,
     DXGI_FORMAT dxgi_format,
     VideoPixelFormat pixel_format) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(encoder_sequence_checker_);
   if (!EnsureInputTexture(dxgi_format)) {
-    return false;
+    return std::nullopt;
   }
 
   const BiPlanarUploadLayout layout =
       GetBiPlanarUploadLayout(pixel_format, config_.input_visible_size);
 
   if (!EnsureUploadBuffer(layout.buffer_size)) {
-    return false;
+    return std::nullopt;
   }
 
-  {
-    ScopedD3D12ResourceMap map;
-    if (!map.Map(upload_buffer_.Get())) {
+  gfx::ColorSpace uploaded_color_space;
+  base::span<uint8_t> upload_data;
+  ScopedD3D12ResourceMap per_frame_map;
+  if (use_persistent_upload_buffer_map_) {
+    CHECK(upload_buffer_map_);
+    upload_data = upload_buffer_map_->data();
+  } else {
+    if (!per_frame_map.Map(upload_buffer_.Get())) {
       LOG(ERROR) << "Failed to map upload_buffer";
-      return false;
+      return std::nullopt;
     }
-    scoped_refptr<VideoFrame> upload_frame = VideoFrame::WrapExternalYuvData(
-        pixel_format, config_.input_visible_size,
-        gfx::Rect(config_.input_visible_size), config_.input_visible_size,
-        base::checked_cast<int>(layout.y_pitch),
-        base::checked_cast<int>(layout.uv_pitch),
-        map.data().first(layout.uv_offset),
-        map.data().subspan(layout.uv_offset), frame.timestamp());
-    EncoderStatus result =
-        frame_converter_.ConvertAndScale(frame, *upload_frame);
-    if (!result.is_ok()) {
-      LOG(ERROR) << "Failed to ConvertAndScale frame: " << result.message();
-      return false;
-    }
+    upload_data = per_frame_map.data();
   }
+  scoped_refptr<VideoFrame> upload_frame = VideoFrame::WrapExternalYuvData(
+      pixel_format, config_.input_visible_size,
+      gfx::Rect(config_.input_visible_size), config_.input_visible_size,
+      base::checked_cast<int>(layout.y_pitch),
+      base::checked_cast<int>(layout.uv_pitch),
+      upload_data.first(layout.uv_offset),
+      upload_data.subspan(layout.uv_offset), frame.timestamp());
+  EncoderStatus result = frame_converter_.ConvertAndScale(frame, *upload_frame);
+  if (!result.is_ok()) {
+    LOG(ERROR) << "Failed to ConvertAndScale frame: " << result.message();
+    return std::nullopt;
+  }
+  uploaded_color_space = upload_frame->ColorSpace();
 
   if (!copy_command_queue_->CopyBufferToBiPlanarTexture(
           input_texture_.Get(), upload_buffer_.Get(),
@@ -942,25 +971,26 @@ bool D3D12VideoEncodeAccelerator::UploadBiPlanarVideoFrame(
           base::checked_cast<uint32_t>(layout.uv_offset),
           base::checked_cast<uint32_t>(layout.uv_pitch))) {
     LOG(ERROR) << "Failed to CopyBufferToBiPlanarTexture";
-    return false;
+    return std::nullopt;
   }
-  return true;
+  return uploaded_color_space;
 }
 
-bool D3D12VideoEncodeAccelerator::UploadPackedVideoFrame(
+std::optional<gfx::ColorSpace>
+D3D12VideoEncodeAccelerator::UploadPackedVideoFrame(
     const VideoFrame& frame,
     DXGI_FORMAT dxgi_format,
     VideoPixelFormat source_format) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(encoder_sequence_checker_);
   if (!EnsureInputTexture(dxgi_format)) {
-    return false;
+    return std::nullopt;
   }
 
   const size_t row_bytes =
       GetPackedDxgiRowBytes(dxgi_format, config_.input_visible_size.width());
   if (row_bytes == 0) {
     LOG(ERROR) << "Unsupported packed encoder input format";
-    return false;
+    return std::nullopt;
   }
   // CopyTextureRegion() reads the buffer as a placed footprint, whose row pitch
   // must be D3D12_TEXTURE_DATA_PITCH_ALIGNMENT aligned.
@@ -972,10 +1002,10 @@ bool D3D12VideoEncodeAccelerator::UploadPackedVideoFrame(
       base::CheckMul(row_pitch, height);
   if (!buffer_size.IsValid()) {
     LOG(ERROR) << "Upload buffer size overflowed";
-    return false;
+    return std::nullopt;
   }
   if (!EnsureUploadBuffer(buffer_size.ValueOrDie())) {
-    return false;
+    return std::nullopt;
   }
 
   // DXGIFramePacker interleaves from a planar or bi-planar frame, which is
@@ -998,7 +1028,7 @@ bool D3D12VideoEncodeAccelerator::UploadPackedVideoFrame(
           base::TimeDelta());
       if (!packing_source_frame_) {
         LOG(ERROR) << "Failed to allocate packing source frame";
-        return false;
+        return std::nullopt;
       }
     }
 
@@ -1006,22 +1036,28 @@ bool D3D12VideoEncodeAccelerator::UploadPackedVideoFrame(
         frame_converter_.ConvertAndScale(frame, *packing_source_frame_);
     if (!result.is_ok()) {
       LOG(ERROR) << "Failed to ConvertAndScale frame: " << result.message();
-      return false;
+      return std::nullopt;
     }
     pack_source_frame = packing_source_frame_.get();
   }
+  const gfx::ColorSpace uploaded_color_space = pack_source_frame->ColorSpace();
 
-  {
-    ScopedD3D12ResourceMap map;
-    if (!map.Map(upload_buffer_.Get())) {
+  base::span<uint8_t> upload_data;
+  ScopedD3D12ResourceMap per_frame_map;
+  if (use_persistent_upload_buffer_map_) {
+    CHECK(upload_buffer_map_);
+    upload_data = upload_buffer_map_->data();
+  } else {
+    if (!per_frame_map.Map(upload_buffer_.Get())) {
       LOG(ERROR) << "Failed to map upload_buffer";
-      return false;
+      return std::nullopt;
     }
-    if (!packed_dxgi_packer_.Pack(*pack_source_frame, dxgi_format, map.data(),
-                                  row_pitch)) {
-      LOG(ERROR) << "Failed to pack frame into the encoder input format";
-      return false;
-    }
+    upload_data = per_frame_map.data();
+  }
+  if (!packed_dxgi_packer_.Pack(*pack_source_frame, dxgi_format, upload_data,
+                                row_pitch)) {
+    LOG(ERROR) << "Failed to pack frame into the encoder input format";
+    return std::nullopt;
   }
 
   if (!copy_command_queue_->CopyTextureRegion(
@@ -1042,12 +1078,12 @@ bool D3D12VideoEncodeAccelerator::UploadPackedVideoFrame(
                    .Depth = 1,
                    .RowPitch = base::checked_cast<UINT>(row_pitch)}}})) {
     LOG(ERROR) << "Failed to copy packed frame into input_texture";
-    return false;
+    return std::nullopt;
   }
-  return true;
+  return uploaded_color_space;
 }
 
-D3D12PictureBuffer
+std::pair<D3D12PictureBuffer, gfx::ColorSpace>
 D3D12VideoEncodeAccelerator::CreateResourceForSharedMemoryVideoFrame(
     const VideoFrame& frame) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(encoder_sequence_checker_);
@@ -1067,20 +1103,22 @@ D3D12VideoEncodeAccelerator::CreateResourceForSharedMemoryVideoFrame(
   // pass is skipped entirely, and so packed 4:2:2/4:4:4 inputs keep their
   // chroma resolution instead of going through a 4:2:0 intermediate.
   const DXGI_FORMAT dxgi_format = encoder_->GetInputFormat();
-  bool uploaded = false;
+  std::optional<gfx::ColorSpace> uploaded_color_space;
   if (const VideoPixelFormat packed_source_format =
           GetPackedDxgiSourceFormat(dxgi_format);
       packed_source_format != PIXEL_FORMAT_UNKNOWN) {
-    uploaded = UploadPackedVideoFrame(frame, dxgi_format, packed_source_format);
+    uploaded_color_space =
+        UploadPackedVideoFrame(frame, dxgi_format, packed_source_format);
   } else if (const VideoPixelFormat bi_planar_format =
                  GetBiPlanarUploadFormat(dxgi_format);
              bi_planar_format != PIXEL_FORMAT_UNKNOWN) {
-    uploaded = UploadBiPlanarVideoFrame(frame, dxgi_format, bi_planar_format);
+    uploaded_color_space =
+        UploadBiPlanarVideoFrame(frame, dxgi_format, bi_planar_format);
   } else {
     LOG(ERROR) << "Unsupported encoder input format for shared memory upload";
     return {};
   }
-  if (!uploaded) {
+  if (!uploaded_color_space) {
     return {};
   }
 
@@ -1090,7 +1128,7 @@ D3D12VideoEncodeAccelerator::CreateResourceForSharedMemoryVideoFrame(
     return {};
   }
 
-  return {input_texture_, 0, fence_and_value};
+  return {{input_texture_, 0, fence_and_value}, *uploaded_color_space};
 }
 
 void D3D12VideoEncodeAccelerator::EncodeTask(
@@ -1177,6 +1215,10 @@ bool D3D12VideoEncodeAccelerator::DoEncodeTask(
   // of the upload texture, so the content covers |config_.input_visible_size|
   // starting at the origin and the frame's visible rect no longer applies.
   gfx::Rect input_visible_rect;
+  // The color space of the content of |picture_buffer|. The shared memory path
+  // converts the frame into the encoder's YUV input format and reports the
+  // color space it ended up in, which for an RGB frame is not the frame's.
+  gfx::ColorSpace input_color_space = frame->ColorSpace();
   if (frame->HasMappableSharedImage()) {
     if (frame->HasNativeMappableSharedImage()) {
       picture_buffer = CreateResourceForDXGIHandleBackedVideoFrame(*frame);
@@ -1189,11 +1231,13 @@ bool D3D12VideoEncodeAccelerator::DoEncodeTask(
              "Failed to convert shared memory mappable SI for encoding"});
         return false;
       }
-      picture_buffer = CreateResourceForSharedMemoryVideoFrame(*frame);
+      std::tie(picture_buffer, input_color_space) =
+          CreateResourceForSharedMemoryVideoFrame(*frame);
       input_visible_rect = gfx::Rect(config_.input_visible_size);
     }
   } else if (frame->storage_type() == VideoFrame::STORAGE_SHMEM) {
-    picture_buffer = CreateResourceForSharedMemoryVideoFrame(*frame);
+    std::tie(picture_buffer, input_color_space) =
+        CreateResourceForSharedMemoryVideoFrame(*frame);
     input_visible_rect = gfx::Rect(config_.input_visible_size);
   } else if (frame->HasSharedImage()) {
     picture_buffer = input_frame.resolved_picture;
@@ -1210,7 +1254,7 @@ bool D3D12VideoEncodeAccelerator::DoEncodeTask(
   }
 
   auto result_or_error = encoder_->Encode(
-      picture_buffer, input_visible_rect, frame->ColorSpace(), bitstream_buffer,
+      picture_buffer, input_visible_rect, input_color_space, bitstream_buffer,
       input_frame.options, frame->hdr_metadata(), frame->timestamp());
   if (!result_or_error.has_value()) {
     NotifyError(std::move(result_or_error).error());

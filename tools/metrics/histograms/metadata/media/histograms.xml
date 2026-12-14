@@ -875,7 +875,7 @@ chromium-metrics-reviews@google.com.
   <owner>media-dev-uma@chromium.org</owner>
   <summary>
     Records whether playback is paused when a headset unplug event is received.
-    If the feature flag NoPauseMediaOnHeadphoneUnplug is enabled, this will
+    If the feature flag PauseMediaOnHeadphoneUnplug is disabled, this will
     record false. Otherwise, it will record true. Only recorded when a headset
     unplug event (AudioManager.ACTION_AUDIO_BECOMING_NOISY) is received while
     the media notification is active and not already paused.
@@ -968,7 +968,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Media.Audio.Android.AAudio.CallbackSizeDistribution.{Direction}"
-    units="frames" expires_after="2027-03-14">
+    units="frames" expires_after="2027-05-16">
   <owner>tguilbert@chromium.org</owner>
   <owner>media-dev-uma@chromium.org</owner>
   <summary>
@@ -981,7 +981,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Media.Audio.Android.AAudio.CallbackTransitionsPer1000.{Direction}"
-    units="transitions" expires_after="2027-03-14">
+    units="transitions" expires_after="2027-05-16">
   <owner>tguilbert@chromium.org</owner>
   <owner>media-dev-uma@chromium.org</owner>
   <summary>
@@ -1986,7 +1986,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.Audio.LoopbackReference.HadRuntimeError"
-    enum="BooleanRuntimeError" expires_after="2027-01-03">
+    enum="BooleanRuntimeError" expires_after="2027-05-15">
   <owner>henrika@google.com</owner>
   <owner>fhernqvist@google.com</owner>
   <owner>webrtc-audio-uma@google.com</owner>
@@ -2419,7 +2419,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.Audio.RawProcessingSupportedWin" enum="BooleanSupported"
-    expires_after="2027-01-04">
+    expires_after="2027-05-15">
   <owner>henrika@chromium.org</owner>
   <owner>media-dev-uma@chromium.org</owner>
   <owner>webrtc-audio-uma@google.com</owner>
@@ -3251,17 +3251,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Media.AudioSystem.GetDeviceDescription.Result"
-    enum="BooleanSuccess" expires_after="2024-03-24">
-  <owner>toprice@chromium.org</owner>
-  <owner>olka@chromium.org</owner>
-  <summary>
-    Records whether AudioSystemToServiceAdapter::GetDeviceDescriptions calls to
-    the audio service returned successfully, or failed and retured an default
-    empty list due to an audio service crash.
-  </summary>
-</histogram>
-
 <histogram name="Media.AudioThreadStatus" enum="AudioThreadStatus"
     expires_after="never">
 <!-- expires-never: Audio pipeline health metric. -->
@@ -3925,7 +3914,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.DocumentPictureInPicture.CloseReason"
-    enum="DocumentPictureInPictureCloseReason" expires_after="2026-07-26">
+    enum="DocumentPictureInPictureCloseReason" expires_after="2027-11-13">
   <owner>steimel@chromium.org</owner>
   <owner>liberato@chromium.org</owner>
   <owner>media-dev-uma@chromium.org</owner>
@@ -3933,6 +3922,9 @@ chromium-metrics-reviews@google.com.
     Records the reason why a document picture-in-picture window is closed (e.g.
     the user clicking on the Back to Tab button). Recorded on destruction of the
     picture-in-picture window.
+
+    Warning: this histogram was expired from 2026-07-26 to 2026-11-13; data may
+    be missing.
   </summary>
 </histogram>
 
@@ -3949,7 +3941,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.DocumentPictureInPicture.RequestedInitialWidth"
-    units="px" expires_after="2026-02-01">
+    units="px" expires_after="2027-11-11">
   <owner>steimel@chromium.org</owner>
   <owner>liberato@chromium.org</owner>
   <owner>media-dev-uma@chromium.org</owner>
@@ -3960,17 +3952,23 @@ chromium-metrics-reviews@google.com.
     size larger than the area of the screen, it will be recorded as 100%. If a
     website does not request a size or requests a size of zero, it is recorded
     as 1%.
+
+    Warning: this histogram was expired from 2026-02-01 to 2026-11-11; data may
+    be missing.
   </summary>
 </histogram>
 
 <histogram name="Media.DocumentPictureInPicture.RequestedLargeInitialSize"
-    enum="BooleanOccurred" expires_after="2026-03-19">
+    enum="BooleanOccurred" expires_after="2027-11-11">
   <owner>steimel@chromium.org</owner>
   <owner>media-dev-uma@chromium.org</owner>
   <summary>
     Recorded when a website opens a document picture-in-picture window. Records
     `Occurred` if the website requested a window size larger than the maximum
     allowed window size, otherwise records `Did not occur`.
+
+    Warning: this histogram was expired from 2026-03-19 to 2026-11-11; data may
+    be missing.
   </summary>
 </histogram>
 
@@ -4119,17 +4117,6 @@ chromium-metrics-reviews@google.com.
 
     Warning: this histogram was expired from 2024-09-20 to 2025-03-25; data may
     be missing.
-  </summary>
-</histogram>
-
-<histogram name="Media.EME.CdmFileIO.FileSizeKBOnError" units="KB"
-    expires_after="2027-09-22">
-  <owner>xhwang@chromium.org</owner>
-  <owner>media-dev-uma@chromium.org</owner>
-  <summary>
-    Size in KB of the last file successfully read by the CDM through CDM FileIO
-    before a specific error happens. This is reported only when the error
-    happens, which should be rare.
   </summary>
 </histogram>
 
@@ -4445,7 +4432,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram name="Media.EME.HardwareSecure.AllowedForSite" enum="BooleanEnabled"
     expires_after="2027-09-22">
-  <owner>frs@chromium.org</owner>
+  <owner>sangbaekpark@chromium.org</owner>
   <owner>media-dev-uma@chromium.org</owner>
   <summary>
     Whether Media Foundation based CDM is enabled or disabled based on previous
@@ -4530,7 +4517,7 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Media.EME.MediaFoundationCdm.ActivateCdmFactory"
+<histogram name="Media.EME.MediaFoundationCdm.ActivateCdmFactoryResult"
     enum="Hresult" expires_after="2027-09-22">
   <owner>sangbaekpark@chromium.org</owner>
   <owner>media-dev-uma@chromium.org</owner>
@@ -5164,7 +5151,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.FullscreenVideoPictureInPicture.Android.Duration"
-    units="ms" expires_after="2027-03-15">
+    units="ms" expires_after="2027-05-16">
   <owner>philyan@google.com</owner>
   <owner>media-dev-uma@chromium.org</owner>
   <summary>
@@ -5229,26 +5216,6 @@ chromium-metrics-reviews@google.com.
   <owner>rtc-meet-in-chrome@google.com</owner>
   <summary>
     Records whether getDisplayMedia was called with the audioSelection
-    constraint.
-  </summary>
-</histogram>
-
-<histogram name="Media.GetDisplayMedia.Constraints.DisplaySurface"
-    enum="GetDisplayMediaConstraintsDisplaySurface" expires_after="2024-03-17">
-  <owner>eladalon@chromium.org</owner>
-  <owner>fbeaufort@chromium.org</owner>
-  <summary>
-    Records whether getDisplayMedia was called with the displaySurface
-    constraint.
-  </summary>
-</histogram>
-
-<histogram name="Media.GetDisplayMedia.Constraints.MonitorTypeSurfaces"
-    enum="GetDisplayMediaIncludeExcludeConstraint" expires_after="2024-09-01">
-  <owner>eladalon@chromium.org</owner>
-  <owner>fbeaufort@chromium.org</owner>
-  <summary>
-    Records whether getDisplayMedia was called with the monitorTypeSurfaces
     constraint.
   </summary>
 </histogram>
@@ -7010,7 +6977,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.PictureInPicture.Tucked"
-    enum="PictureInPictureTuckedType" expires_after="2026-04-22">
+    enum="PictureInPictureTuckedType" expires_after="2027-11-11">
   <owner>steimel@chromium.org</owner>
   <owner>liberato@chromium.org</owner>
   <summary>
@@ -7018,6 +6985,9 @@ chromium-metrics-reviews@google.com.
     ScopedTuckPictureInPicture object. Records whether the tucked
     picture-in-picture window was just opened or already existed when the
     ScopedTuckPictureInPicture was created.
+
+    Warning: this histogram was expired from 2026-04-22 to 2026-11-11; data may
+    be missing.
   </summary>
 </histogram>
 
@@ -7617,15 +7587,6 @@ chromium-metrics-reviews@google.com.
   </token>
 </histogram>
 
-<histogram name="Media.RTCVideoDecoderFirstFrameLatencyMs" units="ms"
-    expires_after="2022-06-05">
-  <owner>liberato@chromium.org</owner>
-  <owner>webrtc-video@google.com</owner>
-  <summary>
-    Time from decoder creation until the first frame is decoded.
-  </summary>
-</histogram>
-
 <histogram name="Media.RTCVideoDecoderInitDecodeSuccess" enum="BooleanSuccess"
     expires_after="never">
 <!-- expires-never: WebRTC health metric. -->
@@ -8011,39 +7972,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram
-    name="Media.Ui.GetDisplayMedia.BasicFlow.HighlightedTabDiscardStatus"
-    enum="HighlightedTabDiscardStatus" expires_after="2025-08-24">
-  <owner>eladalon@chromium.org</owner>
-  <owner>mfoltz@chromium.org</owner>
-  <summary>
-    When getDisplayMedia() is called, the user is shown a list of tabs, windows
-    and screens they can choose to capture. If the user highlights a discarded
-    tab, no preview is shown - which is a problem. This histogram tracks how
-    often the user sees at least one missing preview due to highlighting a
-    discarded tab. (Contrast this with SelectedTabDiscardStatus.) The histogram
-    is recorded when the media-picker dialog is closed - either through the user
-    accepting or rejecting the dialog, or if the document that called
-    getDisplayMedia() is unloaded (e.g. if the tab is closed).
-  </summary>
-</histogram>
-
-<histogram name="Media.Ui.GetDisplayMedia.BasicFlow.SelectedTabDiscardStatus"
-    enum="SelectedTabDiscardStatus" expires_after="2025-08-24">
-  <owner>eladalon@chromium.org</owner>
-  <owner>mfoltz@chromium.org</owner>
-  <summary>
-    When getDisplayMedia() is called, the user is shown a list of tabs, windows
-    and screens they can choose to capture. If the user highlights a discarded
-    tab, no preview is shown - which is a problem. This histogram tracks how
-    often the user ends up choosing to share a discarded tab. (Contrast this
-    with HighlightedTabDiscardStatus.) The histogram is recorded when the
-    media-picker dialog is closed - either through the user accepting or
-    rejecting the dialog, or if the document that called getDisplayMedia() is
-    unloaded (e.g. if the tab is closed).
-  </summary>
-</histogram>
-
 <histogram name="Media.Ui.GetDisplayMedia.BasicFlow.SourceCount.{Type}"
     units="count" expires_after="2027-05-24">
   <owner>eladalon@chromium.org</owner>
@@ -8069,16 +7997,6 @@ chromium-metrics-reviews@google.com.
     Records the result of the user's interaction with the media picker dialog
     which is displayed following a call to getDisplayMedia that results in the
     basic flow (preferCurrentTab either unspecified or is false).
-  </summary>
-</histogram>
-
-<histogram name="Media.Ui.GetDisplayMedia.DisplayCapturePolicyResult"
-    enum="DisplayCapturePolicyResult" expires_after="2024-03-17">
-  <owner>eladalon@chromium.org</owner>
-  <owner>guidou@chromium.org</owner>
-  <summary>
-    Records whether the display-capture permission policy allows/disallows this
-    call to getDisplayMedia.
   </summary>
 </histogram>
 
@@ -8694,7 +8612,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.VideoCapture.Width" units="pixels"
-    expires_after="2026-11-29">
+    expires_after="2027-11-29">
   <owner>hiroh@chromium.org</owner>
   <owner>chromeos-gfx-video@chromium.org</owner>
   <owner>handellm@google.com</owner>

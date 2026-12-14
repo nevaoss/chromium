@@ -43,6 +43,7 @@
 #include "components/autofill/content/browser/test_autofill_client_injector.h"
 #include "components/autofill/content/browser/test_autofill_driver_injector.h"
 #include "components/autofill/content/browser/test_content_autofill_driver.h"
+#include "components/autofill/core/browser/actor/actor_autofill_manager.h"
 #include "components/autofill/core/browser/data_manager/autofill_ai/entity_data_manager.h"
 #include "components/autofill/core/browser/data_manager/test_personal_data_manager.h"
 #include "components/autofill/core/browser/data_model/addresses/autofill_profile.h"
@@ -104,6 +105,7 @@
 #include "third_party/blink/public/common/associated_interfaces/associated_interface_provider.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/base/mojom/window_open_disposition.mojom.h"
+#include "ui/gfx/image/image.h"
 #include "url/gurl.h"
 
 #if BUILDFLAG(IS_ANDROID)
@@ -879,6 +881,47 @@ TEST_F(ChromeAutofillClientTestWithMockWindow,
   actor_service->NotifyTaskStateChanged(*task);
 }
 
+// Tests that `OnActorTaskStateChange()` tracks whether the user controls the
+// task, so that user fills during a pause are not logged as critical actions.
+TEST_F(ChromeAutofillClientTestWithMockWindow,
+       OnActorTaskStateChange_TracksUserControl) {
+  actor::ActorKeyedServiceFake* actor_service =
+      static_cast<actor::ActorKeyedServiceFake*>(
+          actor::ActorKeyedService::Get(profile()));
+  ASSERT_TRUE(actor_service);
+
+  MockContentAutofillDriver* mock_driver = (*driver_injector_)[web_contents()];
+  ASSERT_TRUE(mock_driver);
+  EXPECT_CALL(*mock_driver, TriggerFormExtractionInAllFrames)
+      .Times(::testing::AnyNumber());
+
+  actor::TaskId task_id = actor_service->CreateTaskForTesting();
+  actor::ActorTask* task = actor_service->GetTask(task_id);
+  ASSERT_TRUE(task);
+
+  // Associate the active tab with the task.
+  actor_service->GetSurfaceRegistry().OnTabCreated(mock_tab_interface());
+  task->AddTab(mock_tab_interface().GetHandle(),
+               /*stop_task_on_detach=*/true, base::DoNothing());
+
+  actor_service->NotifyTaskStateChanged(*task);
+  ASSERT_TRUE(client()->GetActorAutofillManager()->active_actor_task());
+  EXPECT_FALSE(client()
+                   ->GetActorAutofillManager()
+                   ->active_actor_task()
+                   ->is_under_user_control);
+
+  // The user takes over.
+  actor_service->PauseTaskForTesting(task_id, /*from_actor=*/false);
+  actor_service->NotifyTaskStateChanged(*task);
+  ASSERT_TRUE(client()->GetActorAutofillManager()->active_actor_task());
+  EXPECT_TRUE(client()
+                  ->GetActorAutofillManager()
+                  ->active_actor_task()
+                  ->is_under_user_control);
+  EXPECT_TRUE(client()->IsTabInActorMode());
+}
+
 #endif  //  !BUILDFLAG(IS_ANDROID)
 
 #if (BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
@@ -1433,7 +1476,7 @@ TEST_F(ChromeAutofillClientTest,
   EXPECT_CALL(*bridge_ptr, ShowJavaBottomSheet);
   client()->ShowEmailVerificationPopup(
       gfx::RectF(0, 0, 10, 10), url::Origin::Create(GURL("https://google.com")),
-      u"user@example.com", base::DoNothing());
+      gfx::Image(), u"user@example.com", base::DoNothing());
 
   EXPECT_CALL(*bridge_ptr, HideJavaBottomSheet);
   client()->HideEmailVerificationPopup();

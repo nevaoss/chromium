@@ -161,6 +161,7 @@ source_set("misc") {
 
   if (is_android) {
     sources += [
+      "android/profile_attributes_storage_android.cc",
       "android/profile_manager_utils.cc",
       "android/profile_resolver.cc",
       "android/profile_resolver.h",
@@ -172,6 +173,7 @@ source_set("misc") {
       "//chrome/browser/android:profile_key_startup_accessor",
       "//chrome/browser/android:profile_token",
       "//chrome/browser/flags:flags_android",
+      "//chrome/browser/preferences:android",
       "//chrome/browser/profiles/android:jni_headers",
       "//chrome/common:constants",
       "//content/public/browser",
@@ -621,6 +623,10 @@ source_set("profile_util") {
     "reporting_util.h",
   ]
 
+  if (is_android) {
+    sources += [ "android/profile_attributes_storage_android.h" ]
+  }
+
   public_deps = [
     ":profile",
     "//base",
@@ -802,6 +808,7 @@ source_set("profiles_extra_parts_impl") {
     "//chrome/browser/history_clusters",
     "//chrome/browser/language",
     "//chrome/browser/language_detection",
+    "//chrome/browser/launchpad",
     "//chrome/browser/loader",
     "//chrome/browser/login_detection",
     "//chrome/browser/lookalikes",
@@ -848,6 +855,7 @@ source_set("profiles_extra_parts_impl") {
     "//chrome/browser/private_insights",
     "//chrome/browser/private_verification_tokens",
     "//chrome/browser/push_messaging",
+    "//chrome/browser/readaloud",
     "//chrome/browser/reader_mode",
     "//chrome/browser/reading_list",
     "//chrome/browser/regional_capabilities",
@@ -889,6 +897,7 @@ source_set("profiles_extra_parts_impl") {
     "//chrome/browser/ui/startup",
     "//chrome/browser/ui/toolbar",
     "//chrome/browser/ui/toolbar/pinned_toolbar",
+    "//chrome/browser/ui/webui:theme_colors_source_manager",
     "//chrome/browser/undo",
     "//chrome/browser/unified_consent",
     "//chrome/browser/universal_optout",
@@ -942,7 +951,6 @@ source_set("profiles_extra_parts_impl") {
       "//chrome/browser/feed",
       "//chrome/browser/finds",
       "//chrome/browser/ntp_customization",
-      "//chrome/browser/readaloud",
       "//chrome/browser/tab",
       "//chrome/browser/ui/android",
       "//components/commerce/core:merchant_signal_db_proto",
@@ -986,7 +994,6 @@ source_set("profiles_extra_parts_impl") {
       "//chrome/browser/ui/views/side_panel",
       "//chrome/browser/ui/waap",
       "//chrome/browser/ui/waap:manager",
-      "//chrome/browser/ui/webui:theme_colors_source_manager",
       "//chrome/browser/ui/webui:theme_source",
       "//chrome/browser/ui/webui/ntp:ntp_resource_cache",
       "//chrome/browser/ui/webui/signin",
@@ -1227,6 +1234,7 @@ source_set("unit_tests") {
     deps += [
       "//chrome/browser/android:profile_token",
       "//chrome/browser/flags:flags_android",
+      "//chrome/browser/preferences:android",
     ]
   }
 

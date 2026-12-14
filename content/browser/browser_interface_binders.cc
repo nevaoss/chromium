@@ -924,17 +924,19 @@ void BindCrossOriginStorageManager(
 void BindCrossOriginStorageManagerForDedicatedWorker(
     DedicatedWorkerHost* host,
     mojo::PendingReceiver<blink::mojom::CrossOriginStorageManager> receiver) {
-  CrossOriginStorageManagerImpl::BindForWorker(host, host->GetProcessHost(),
-                                               host->GetWorkerStorageKey(),
-                                               std::move(receiver));
+  CrossOriginStorageManagerImpl::BindForWorker(
+      host, host->GetProcessHost(), host->GetWorkerStorageKey(),
+      host->creator_cos_scope_ceiling(), host->creator_document(),
+      std::move(receiver));
 }
 
 void BindCrossOriginStorageManagerForSharedWorker(
     SharedWorkerHost* host,
     mojo::PendingReceiver<blink::mojom::CrossOriginStorageManager> receiver) {
-  CrossOriginStorageManagerImpl::BindForWorker(host, host->GetProcessHost(),
-                                               host->GetWorkerStorageKey(),
-                                               std::move(receiver));
+  CrossOriginStorageManagerImpl::BindForWorker(
+      host, host->GetProcessHost(), host->GetWorkerStorageKey(),
+      host->creator_cos_scope_ceiling(), host->creator_document(),
+      std::move(receiver));
 }
 
 void BindDevicePostureProvider(
@@ -968,6 +970,24 @@ void BindPictureInPictureService(
   }
 
   PictureInPictureServiceImpl::Create(host, std::move(receiver));
+}
+
+void BindWebOTPService(
+    RenderFrameHost* host,
+    mojo::PendingReceiver<blink::mojom::WebOTPService> receiver) {
+  // Blink checks the "otp-credentials" Permissions Policy before requesting
+  // WebOTPService, but a compromised renderer can skip that check.
+  if (!host->IsFeatureEnabled(
+          network::mojom::PermissionsPolicyFeature::kOTPCredentials)) {
+    bad_message::ReceivedBadMessage(
+        host->GetProcess(),
+        bad_message::BadMessageReason::
+            BIBI_BIND_WEBOTP_SERVICE_BLOCKED_BY_PERMISSIONS_POLICY);
+    return;
+  }
+
+  RenderFrameHostImpl::From(host)->BindWebOTPServiceReceiver(
+      std::move(receiver));
 }
 
 template <auto Method, typename Interface>
@@ -1538,9 +1558,7 @@ void PopulateBinderMapWithContext(
       &BindRenderFrameHostImpl<
           &RenderFrameHostImpl::GetWebAuthenticationService>);
   if (base::FeatureList::IsEnabled(features::kWebOTP)) {
-    map->Add<blink::mojom::WebOTPService>(
-        &BindRenderFrameHostImpl<
-            &RenderFrameHostImpl::BindWebOTPServiceReceiver>);
+    map->Add<blink::mojom::WebOTPService>(&BindWebOTPService);
   }
   map->Add<blink::mojom::DigitalIdentityRequest>(
       &BindRenderFrameHostImpl<

@@ -94,10 +94,6 @@ class MODULES_EXPORT OffscreenCanvasRenderingContext2D final
 
   sk_sp<PaintFilter> StateGetFilter() final;
 
-  bool HasAlpha() const final { return CreationAttributes().alpha; }
-  bool IsDesynchronized() const final {
-    return CreationAttributes().desynchronized;
-  }
   void Dispose() override;
   void LoseContext(LostContextMode) override;
 
@@ -109,14 +105,10 @@ class MODULES_EXPORT OffscreenCanvasRenderingContext2D final
   scoped_refptr<ExportedCanvasResource> GetResourceForPushFrame(
       bool& should_call_push_frame) override;
 
-  CanvasRenderingContextHost* GetCanvasRenderingContextHost() const override;
-  ExecutionContext* GetTopExecutionContext() const override;
-
   std::optional<cc::PaintRecord> FlushCanvas(FlushReason) override;
 
  protected:
   OffscreenCanvas* HostAsOffscreenCanvas() const final;
-  UniqueFontSelector* GetFontSelector() const final;
 
   bool WritePixels(const SkImageInfo& orig_info,
                    const void* pixels,

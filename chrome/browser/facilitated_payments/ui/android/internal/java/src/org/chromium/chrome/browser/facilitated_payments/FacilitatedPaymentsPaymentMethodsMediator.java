@@ -75,6 +75,7 @@ import org.chromium.build.annotations.Initializer;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
 import org.chromium.chrome.browser.autofill.AutofillImageFetcherFactory;
+import org.chromium.chrome.browser.autofill.AutofillUiUtils;
 import org.chromium.chrome.browser.autofill.AutofillUiUtils.IconSpecs;
 import org.chromium.chrome.browser.facilitated_payments.FacilitatedPaymentsPaymentMethodsComponent.Delegate;
 import org.chromium.chrome.browser.facilitated_payments.FacilitatedPaymentsPaymentMethodsProperties.AccountLinkingSuccessScreenProperties;
@@ -503,7 +504,7 @@ class FacilitatedPaymentsPaymentMethodsMediator implements SnackbarController {
                                     .getDimension(
                                             R.dimen.facilitated_payments_gpay_icon_header_height);
             headerBuilder
-                    .with(PRODUCT_ICON_DRAWABLE_ID, R.drawable.google_pay)
+                    .with(PRODUCT_ICON_DRAWABLE_ID, AutofillUiUtils.getGPayLogoDrawableId())
                     .with(PRODUCT_ICON_HEIGHT, productIconHeight)
                     .with(
                             PRODUCT_ICON_CONTENT_DESCRIPTION_ID,
@@ -625,15 +626,10 @@ class FacilitatedPaymentsPaymentMethodsMediator implements SnackbarController {
         propertyModelBuilder.with(
                 SHOW_PAYMENT_METHOD_SETTINGS_CALLBACK,
                 () -> {
-                    if (ChromeFeatureList.isEnabled(
-                            ChromeFeatureList.AUTOFILL_ENABLE_SEPARATE_PIX_PREFERENCE_ITEM)) {
-                        startSettings(NON_CARD_PAYMENT_METHODS);
-                        recordHistogramOnTurnOffPaymentPromptLinkNonCardPaymentMethodsClicked(
-                                getPaymentLinkFopSelectorTypesUserActionHistogram(
-                                        !ewallets.isEmpty(), !apps.isEmpty()));
-                    } else {
-                        startSettings(FINANCIAL_ACCOUNTS);
-                    }
+                    startSettings(NON_CARD_PAYMENT_METHODS);
+                    recordHistogramOnTurnOffPaymentPromptLinkNonCardPaymentMethodsClicked(
+                            getPaymentLinkFopSelectorTypesUserActionHistogram(
+                                    !ewallets.isEmpty(), !apps.isEmpty()));
                     if (!ewallets.isEmpty()) {
                         recordHistogramOnTurnOffPaymentPromptLinkClicked(
                                 getEwalletFopSelectorUserActionHistogram(ewallets));

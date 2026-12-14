@@ -276,12 +276,11 @@ TEST_P(OffscreenCanvasTest, CompositorFrameOpacity) {
 
   const bool context_alpha = GetParam().alpha;
 
-  auto resource = CanvasResourceSharedImage::CreateForTesting(
+  auto resource = CanvasResource::CreateForTesting(
       offscreen_canvas().Size(), viz::SinglePlaneFormat::kBGRA_8888,
       kPremul_SkAlphaType, gfx::ColorSpace::CreateSRGB(),
       gpu::SHARED_IMAGE_USAGE_CPU_WRITE_ONLY,
-      /*is_software=*/true,
-      /*is_accelerated=*/false, /*provider=*/nullptr,
+      /*is_software=*/true, /*client=*/nullptr,
       /*context_provider_wrapper=*/nullptr, shared_image_interface_provider());
   EXPECT_TRUE(!!resource);
 
@@ -303,9 +302,10 @@ TEST_P(OffscreenCanvasTest, CompositorFrameOpacity) {
           }));
 
   offscreen_canvas().PushFrame(base::MakeRefCounted<ExportedCanvasResource>(
-      resource, resource->GetSharedImage(), resource->sync_token(),
+      resource->GetSharedImage(), resource->sync_token(),
       viz::TransferableResource::ResourceSource::kCanvas, gfx::HDRMetadata(),
-      nullptr, false));
+      nullptr, false, base::NullCallback(), base::NullCallback(),
+      /*use_legacy_external_canvas_resource_bitmap_path=*/false));
   platform->RunUntilIdle();
 }
 

@@ -181,7 +181,7 @@ class CORE_EXPORT HTMLCanvasElement final
   }
 
   bool OriginClean() const override;
-  void SetOriginTainted() override { origin_clean_ = false; }
+  void SetOriginTainted() override;
 
   unsigned IncrementFramesSinceLastCommit() {
     return ++frames_since_last_commit_;
@@ -283,7 +283,7 @@ class CORE_EXPORT HTMLCanvasElement final
 
   // OffscreenCanvasPlaceholder implementation.
   void SetOffscreenCanvasResource(
-      scoped_refptr<ExportedCanvasResource>&&) override;
+      scoped_refptr<ExportedCanvasResource>) override;
 
   // Accessibility support related functions.
   void OnAxObjectIgnoredStateChanged(bool is_ignored);

@@ -17,18 +17,23 @@
 #include "base/time/time.h"
 #include "base/types/expected.h"
 #include "components/autofill/core/browser/foundations/autofill_client.h"
+#include "components/autofill/core/browser/foundations/autofill_driver.h"
+#include "components/autofill/core/browser/foundations/autofill_driver_factory.h"
+#include "components/autofill/core/browser/integrators/one_time_tokens/form_cache_query_util.h"
 #include "components/autofill/core/browser/integrators/one_time_tokens/otp_types.h"
 #include "components/autofill/core/browser/logging/log_manager.h"
 #include "components/autofill/core/common/autofill_internals/logging_scope.h"
 #include "components/autofill/core/common/autofill_prefs.h"
 #include "components/autofill/core/common/logging/log_macros.h"
 #include "components/autofill/core/common/unique_ids.h"
+#include "components/one_time_tokens/core/browser/gmail_otp_flow.h"
 #include "components/one_time_tokens/core/browser/gmail_otp_service.h"
 #include "components/one_time_tokens/core/browser/one_time_token.h"
 #include "components/one_time_tokens/core/browser/one_time_token_retrieval_error.h"
 #include "components/one_time_tokens/core/browser/one_time_token_type.h"
 #include "components/one_time_tokens/core/common/one_time_token_features.h"
 #include "components/prefs/pref_service.h"
+#include "services/metrics/public/cpp/ukm_source_id.h"
 
 namespace autofill {
 namespace {
@@ -47,6 +52,16 @@ base::Time ComputeSubscriptionExpiration() {
                  .default_value;
   }
   return base::Time::Now() + period;
+}
+
+ukm::SourceId GetPageUkmSourceId(AutofillClient& client) {
+  for (AutofillDriver* driver :
+       client.GetAutofillDriverFactory().GetExistingDrivers()) {
+    if (driver && !driver->GetParent() && IsActiveNonEmbeddedDriver(*driver)) {
+      return driver->GetPageUkmSourceId();
+    }
+  }
+  return ukm::kInvalidSourceId;
 }
 
 }  // namespace
@@ -95,8 +110,15 @@ void GmailOtpSource::Start(const OtpTarget& target) {
   if (!gmail_otp_service_ || target.origin.opaque()) {
     return;
   }
-  continuous_subscriptions_per_origin_.try_emplace(target.origin);
-  EnsureContinuousSubscriptionForOrigin(target.origin);
+  if (!UserOptedIntoGmailOtpFilling()) {
+    continuous_subscriptions_per_origin_.try_emplace(target.origin);
+    return;
+  }
+  if (HasActiveSubscriptionForOrigin(target.origin)) {
+    ProlongSubscriptionForOrigin(target.origin);
+    return;
+  }
+  CreateNewSubscriptionForOrigin(target.origin);
   FetchFreshestCachedOtpForOrigin(target.origin);
 }
 
@@ -172,8 +194,7 @@ bool GmailOtpSource::HasActiveSubscriptionForOriginForTesting(
   return HasActiveSubscriptionForOrigin(origin);
 }
 
-void GmailOtpSource::EnsureContinuousSubscriptionForOrigin(
-    const url::Origin& origin) {
+void GmailOtpSource::ProlongSubscriptionForOrigin(const url::Origin& origin) {
   CHECK(gmail_otp_service_);
   one_time_tokens::ExpiringSubscription* subscription =
       base::FindOrNull(continuous_subscriptions_per_origin_, origin);
@@ -188,6 +209,13 @@ void GmailOtpSource::EnsureContinuousSubscriptionForOrigin(
   *subscription = SubscribeToService(origin, expiration);
 }
 
+void GmailOtpSource::CreateNewSubscriptionForOrigin(const url::Origin& origin) {
+  CHECK(gmail_otp_service_);
+  CHECK(UserOptedIntoGmailOtpFilling());
+  continuous_subscriptions_per_origin_.insert_or_assign(
+      origin, SubscribeToService(origin, ComputeSubscriptionExpiration()));
+}
+
 void GmailOtpSource::FetchFreshestCachedOtpForOrigin(
     const url::Origin& origin) {
   CHECK(gmail_otp_service_);
@@ -195,7 +223,8 @@ void GmailOtpSource::FetchFreshestCachedOtpForOrigin(
     return;
   }
   gmail_otp_service_->GetFreshestCachedOtp(
-      origin, /*allow_psl_matching=*/true,
+      origin, one_time_tokens::GmailOtpFlow::kAutofill,
+      GetPageUkmSourceId(*client_), /*allow_psl_matching=*/true,
       base::BindOnce(&GmailOtpSource::OnCachedOtpRetrieved,
                      weak_ptr_factory_.GetWeakPtr(), origin));
 }
@@ -205,10 +234,11 @@ one_time_tokens::ExpiringSubscription GmailOtpSource::SubscribeToService(
     base::Time expiration) {
   CHECK(gmail_otp_service_);
   return gmail_otp_service_->Subscribe(
-      origin, /*allow_psl_matching=*/true, expiration,
+      origin, one_time_tokens::GmailOtpFlow::kAutofill,
+      GetPageUkmSourceId(*client_), /*allow_psl_matching=*/true, expiration,
       base::BindRepeating(&GmailOtpSource::OnIncomingTokenReceived,
                           weak_ptr_factory_.GetWeakPtr(), origin),
-      base::BindOnce(&GmailOtpSource::EnsureContinuousSubscriptionForOrigin,
+      base::BindOnce(&GmailOtpSource::ProlongSubscriptionForOrigin,
                      weak_ptr_factory_.GetWeakPtr(), origin));
 }
 
@@ -221,7 +251,11 @@ void GmailOtpSource::OnGmailOtpFillingEnabledPrefChanged() {
     return;
   }
   for (const auto& [origin, _] : continuous_subscriptions_per_origin_) {
-    EnsureContinuousSubscriptionForOrigin(origin);
+    if (HasActiveSubscriptionForOrigin(origin)) {
+      ProlongSubscriptionForOrigin(origin);
+      continue;
+    }
+    CreateNewSubscriptionForOrigin(origin);
     FetchFreshestCachedOtpForOrigin(origin);
   }
 }

@@ -9,6 +9,7 @@
 <translation id="1010136228650201057">Chiffrement des données utilisateur</translation>
 <translation id="1011003645819296594">Appareils enregistrés</translation>
 <translation id="1011355516189274711">Volume de la synthèse vocale</translation>
+<translation id="1012876632442809908">Appareil USB-C (port avant)</translation>
 <translation id="1015041505466489552">TrackPoint</translation>
 <translation id="1022719295563085177">Réseau par défaut</translation>
 <translation id="1026655690966755180">Ajouter un port</translation>
@@ -56,6 +57,7 @@
 <translation id="1148624853678088576">Vous êtes prêt(e)!</translation>
 <translation id="1149483087970735785">Technologies d'assistance</translation>
 <translation id="1150490752229770117">Il s'agit de la dernière mise à jour logicielle et de sécurité pour cet appareil <ph name="DEVICE_TYPE" />. Pour recevoir les mises à jour ultérieures, procurez-vous un modèle plus récent. <ph name="LINK_BEGIN" />En savoir plus<ph name="LINK_END" /></translation>
+<translation id="1152920704813762236">À propos de ChromeOS</translation>
 <translation id="1155816283571436363">Connexion à votre téléphone en cours…</translation>
 <translation id="1160800016654917722">Fenêtre déplacée vers le bas et vers la gauche</translation>
 <translation id="1164015913575846413">alt+clic</translation>
@@ -85,6 +87,7 @@
 <translation id="1245628370644070008">Récupération des données locales</translation>
 <translation id="1247372569136754018">Microphone (interne)</translation>
 <translation id="1251366534849411931">Accolade ouvrante attendue : <ph name="ERROR_LINE" /></translation>
+<translation id="1251578593170406502">Recherche de réseaux de données cellulaires en cours…</translation>
 <translation id="1254593899333212300">Connexion directe à Internet</translation>
 <translation id="1261380933454402672">Modérée</translation>
 <translation id="1263733306853729545">Utiliser les touches <ph name="MINUS" /> et <ph name="EQUAL" /> pour paginer une liste de choix</translation>
@@ -94,11 +97,13 @@
 <translation id="126768002343224824">16x</translation>
 <translation id="1275936815032730048">lanceur+flèche vers la droite</translation>
 <translation id="1280332775949918163">Fenêtre d'alignement</translation>
+<translation id="1285625592773741684">Le paramètre actuel d'utilisation de données est Données cellulaires</translation>
 <translation id="1285815028662278915">Vos données cellulaires peuvent ne pas prendre en charge le point d'accès sans fil. <ph name="BEGIN_LINK_LEARN_MORE" />En savoir plus<ph name="END_LINK_LEARN_MORE" /></translation>
 <translation id="1288037062697528143">La fonction Éclairage nocturne s'activera automatiquement au coucher du soleil</translation>
 <translation id="1288300545283011870">Propriétés de la reconnaissance vocale</translation>
 <translation id="1291057703584594733">La sélection d'un geste déjà attribué lui retirera son action d'origine.</translation>
 <translation id="1291421198328146277">Touches de réinitialisation</translation>
+<translation id="1293264513303784526">Appareil USB-C (port de gauche)</translation>
 <translation id="1293360286536751243">« <ph name="MAIN_GESTURE" /> » pourrait ressembler à « <ph name="CONFLICTING_GESTURE_ONE" /> », à « <ph name="CONFLICTING_GESTURE_TWO" /> » et à « <ph name="CONFLICTING_GESTURE_THREE" /> ». Si possible, essayez de choisir un geste différent.</translation>
 <translation id="1293556467332435079">Fichiers</translation>
 <translation id="1313405956111467313">Configuration automatique du mandataire</translation>
@@ -170,6 +175,7 @@
 <translation id="1536883206862903762">Cela désactivera les extensions et réinitialisera vos paramètres à Sécurisé par défaut. Les onglets, fichiers et témoins seront conservés. <ph name="LINK_BEGIN" />En savoir plus<ph name="LINK_END" /></translation>
 <translation id="1537254971476575106">Loupe en mode plein écran</translation>
 <translation id="1539727654733007771">Aucun réseau cellulaire n'est configuré. Téléchargez un nouveau <ph name="BEGIN_LINK" />profil<ph name="END_LINK" />.</translation>
+<translation id="1547295885616600893">Chrome OS fonctionne grâce à d'autres <ph name="BEGIN_LINK_CROS_OSS" />logiciels libres<ph name="END_LINK_CROS_OSS" />.</translation>
 <translation id="1547808936554660006">Je comprends que les profils eSIM installés ne seront pas retirés par la fonctionnalité Powerwash</translation>
 <translation id="1549275686094429035">Technologie ARC activée</translation>
 <translation id="1554640914375980459">L'écran clignote lorsque vous recevez des notifications. Utilisez les Notifications lumineuses avec prudence si vous êtes sensible à la lumière.</translation>
@@ -215,6 +221,7 @@
 <translation id="1648528859488547844">Utiliser le Wi‑Fi, le Bluetooth ou les réseaux cellulaires pour déterminer l'emplacement</translation>
 <translation id="1650407365859096313">S'ouvre dans un nouvel onglet, l'autorisation est <ph name="PERMISSION_STATE" /></translation>
 <translation id="1652326691684645429">Activer la fonctionnalité Partage à proximité</translation>
+<translation id="1662146548738125461">À propos de ChromeOS Flex</translation>
 <translation id="1663698992894057019">Passez à un nouveau Chromebook pour bénéficier de la sécurité et des logiciels les plus récents</translation>
 <translation id="1665328953287874063">Utiliser un mot de passe ou un NIP pour déverrouiller votre <ph name="DEVICE_TYPE" /></translation>
 <translation id="1667842670298352129">Écoutez un texte précis lu de vive voix. Tout d'abord, sélectionnez l'icône Sélectionner pour énoncer dans la partie inférieure de votre écran, puis mettez du texte en surbrillance. Vous pouvez également utiliser un raccourci clavier : Mise en surbrillance du texte, puis appuyez sur Rechercher+S.</translation>
@@ -234,6 +241,7 @@
 <translation id="1719312230114180055">Remarque : Votre empreinte digitale peut être moins sécurisée qu'un mot de passe ou un NIP fiables.</translation>
 <translation id="1724801751621173132">Mode d'entrée</translation>
 <translation id="1741190788710022490">Recharge adaptative</translation>
+<translation id="1745732479023874451">Gérer les contacts</translation>
 <translation id="1751335846119670066">Aide à la lecture</translation>
 <translation id="1755601632425835748">Taille du texte</translation>
 <translation id="1761402971842586829"><ph name="BUTTON_NAME" /> remappé à <ph name="REMAPPING_OPTION" />.</translation>
@@ -263,7 +271,9 @@
 <translation id="184183613002882946">Non, conserver un seul commutateur</translation>
 <translation id="1842681835432895345">Exclure cet écran en mode Miroir</translation>
 <translation id="1848219224579402567">Se déconnecter lorsque le couvercle est fermé</translation>
+<translation id="185970820835152459">Vous pouvez gérer les comptes Google auxquels vous êtes connecté. Vos comptes Google sont utilisés par le navigateur Chronium, par Play Store, par Gmail et autres. Si vous voulez ajouter un compte pour quelqu'un d'autre, comme un membre de votre famille, ajoutez plutôt une nouvelle personne à votre <ph name="DEVICE_TYPE" />. <ph name="LINK_BEGIN" />En savoir plus<ph name="LINK_END" /></translation>
 <translation id="1864400682872660285">Plus froid</translation>
+<translation id="1864454756846565995">Appareil USB-C (port arrière)</translation>
 <translation id="1866589962721094893">Accordez aux applis Android l'autorisation de contrôler les appareils USB sur ce Chromebook. Une autorisation sera demandée chaque fois que vous brancherez un appareil USB. Des autorisations supplémentaires seront demandées pour chaque appli Android.</translation>
 <translation id="1877377290348678128">Étiquette (facultatif)</translation>
 <translation id="1877860345998737529">Changer l'attribution de l'action</translation>
@@ -286,6 +296,7 @@
 <translation id="1928696683969751773">Mises à jour</translation>
 <translation id="1938351510777341717">Commande externe</translation>
 <translation id="1940546824932169984">Appareils connectés</translation>
+<translation id="1941410638996203291">Heure de début : <ph name="TIME" /></translation>
 <translation id="1941553344801134989">Version : <ph name="APP_VERSION" /></translation>
 <translation id="1944921356641260203">Une mise à jour a été trouvée</translation>
 <translation id="1948528728718281125">L'accès à la caméra est autorisé pour les applications, les sites Web disposant de l'autorisation d'accéder à l'a caméra et les services système</translation>
@@ -334,6 +345,7 @@
 <translation id="2091887806945687916">Son</translation>
 <translation id="2097950021134740304">Annuler l'abonnement en oubli</translation>
 <translation id="2104166991923847969">Désactiver automatiquement le point d'accès sans fil</translation>
+<translation id="2106831557840787829">Chrome OS Flex fonctionne grâce à d'autres <ph name="BEGIN_LINK_CROS_OSS" />logiciels libres<ph name="END_LINK_CROS_OSS" />, tout comme l'<ph name="BEGIN_LINK_LINUX_OSS" />environnement de développement Linux<ph name="END_LINK_LINUX_OSS" />.</translation>
 <translation id="2114995631896158695">Aucune carte SIM dans l'appareil</translation>
 <translation id="2121825465123208577">Redimensionner</translation>
 <translation id="2127372758936585790">Chargeur de faible puissance</translation>
@@ -398,6 +410,7 @@
 <translation id="2314774579020744484">Langue utilisée pour la traduction des pages</translation>
 <translation id="2319459402137712349">Sélectionnez un champ de texte pour ouvrir le clavier. Vous pouvez également sélectionner l'icône du clavier en bas de votre écran.</translation>
 <translation id="2319993584768066746">Photos à l'écran de connexion</translation>
+<translation id="2322622365472107569">Heure de fin : <ph name="TIME" /></translation>
 <translation id="2323018538045954000">Réseaux Wi-Fi enregistrés</translation>
 <translation id="2325444234681128157">Mémoriser le mot de passe</translation>
 <translation id="2326188115274135041">Entrez de nouveau votre NIP pour activer le déverrouillage automatique</translation>
@@ -410,6 +423,7 @@
 <translation id="2357330829548294574">Supprimer <ph name="USER_NAME" /></translation>
 <translation id="2359808026110333948">Continuer</translation>
 <translation id="2363475280045770326">Erreur lors de l'enregistrement de la configuration</translation>
+<translation id="236939127352773362">Lorsque des appareils partagent des fichiers à proximité</translation>
 <translation id="237336063998926520">Utilisez votre adresse IP pour déterminer l'emplacement</translation>
 <translation id="2373499590298659902">Utilisez « 0 » pour appuyer sur un bouton de la souris et le maintenir enfoncé</translation>
 <translation id="2375406435414127095">Connectez-vous à votre téléphone</translation>
@@ -480,6 +494,7 @@
 <translation id="2577127557293415225">Fermez brièvement les deux yeux</translation>
 <translation id="258095186877893873">Long</translation>
 <translation id="2581786034175502848">Appuyez sur Majuscule cinq fois pour le réactiver</translation>
+<translation id="2581992808349413349">Utilisez une connexion sécurisée pour rechercher l'adresse IP d'un site dans le DNS (système de noms de domaine). Cela utilise un fournisseur de services gérés à <ph name="DNS_SERVER_TEMPLATE_WITH_IDENTIFIER" /></translation>
 <translation id="2584109212074498965">Impossible de récupérer le ticket Kerberos. Réessayez ou communiquez avec l'administrateur des appareils de votre organisation. (Code d'erreur : <ph name="ERROR_CODE" />.)</translation>
 <translation id="2584974473573720127">Gérer les autorisations d'accès au microphone du site Web dans Chrome</translation>
 <translation id="2609980095400624569">Impossible d'établir la connexion</translation>
@@ -554,6 +569,7 @@
 <translation id="2805770823691782631">Détails supplémentaires</translation>
 <translation id="2808985063107661499">« <ph name="MAIN_GESTURE" /> » pourrait ressembler à « <ph name="CONFLICTING_GESTURE_ONE" /> » et à « <ph name="CONFLICTING_GESTURE_TWO" /> ». Si possible, essayez de choisir un geste différent.</translation>
 <translation id="2809346626032021864">Lecture</translation>
+<translation id="2811205483104563968">Comptes</translation>
 <translation id="2813094189969465044">Contrôles parentaux</translation>
 <translation id="2817435998497102771">Définir votre fond d'écran et votre style</translation>
 <translation id="2818476747334107629">Détails de l'imprimante</translation>
@@ -561,6 +577,7 @@
 <translation id="2822634587701817431">Réduire/Agrandir</translation>
 <translation id="2833144527504272627">Naviguer avec le curseur de texte</translation>
 <translation id="2835177225987815960">Votre configuration de recherche actuelle sera réinitialisée, y compris les commutateurs attribués et les préférences de vitesse de la recherche automatique.</translation>
+<translation id="2844169650293029770">Appareil USB-C (port avant-gauche)</translation>
 <translation id="2844809857160214557">Consultez et gérez les tâches d'impression</translation>
 <translation id="2849035674501872372">Obtenir des réponses rapides</translation>
 <translation id="2860710618359053450">Déplacez la mâchoire vers la droite</translation>
@@ -699,11 +716,13 @@
 <translation id="3368922792935385530">Connecté</translation>
 <translation id="3369067987974711168">Afficher plus d'actions pour ce port</translation>
 <translation id="3370260763947406229">Correction automatique</translation>
+<translation id="3371140690572404006">Appareil USB-C (port avant-droit)</translation>
 <translation id="3371351218553893534">Ligne trop longue : <ph name="ERROR_LINE" /></translation>
 <translation id="3378627645871606983">Les autorisations accordées pour Steam s'appliquent à toutes les applications et à tous les jeux Steam.</translation>
 <translation id="338323348408199233">Bloquer le trafic sans RPV</translation>
 <translation id="3385092118218578224"><ph name="DISPLAY_ZOOM" /> %</translation>
 <translation id="3385172418915595177">La précision de la localisation fournit une position plus précise pour les applis et les services. Pour ce faire, Google traite périodiquement des informations sur les capteurs de l'appareil et les signaux sans fil émis par votre appareil afin de recueillir de façon participative des données sur la position des signaux sans fil. Ces données sont utilisées sans vous identifier pour améliorer la précision de la localisation et les services basés sur l'emplacement. Elles le sont aussi pour améliorer, pour fournir et pour maintenir les services de Google de manière générale, en fonction des intérêts légitimes de Google et de tiers envers la satisfaction des besoins des utilisateurs.</translation>
+<translation id="3387527074123400161">Chromium OS</translation>
 <translation id="3388094447051599208">Le plateau de sortie de l'imprimante est presque plein</translation>
 <translation id="3390013585654699824">Renseignements sur l'appli</translation>
 <translation id="3390740059150071453">Regardez à gauche</translation>
@@ -723,6 +742,7 @@
 <translation id="3441824746233675597">Faites en sorte qu'il soit plus difficile pour les personnes ayant accès à votre trafic Internet de voir les sites que vous visitez. <ph name="PRODUCT_NAME" /> utilise une connexion sécurisée pour rechercher l'adresse IP d'un site dans le DNS (système de noms de domaine).</translation>
 <translation id="3442674350323953953">Permettez à Google d'utiliser vos données matérielles pour améliorer <ph name="DEVICE_OS" />. Si vous refusez, ces données sont tout de même envoyées à Google pour déterminer les mises à jour appropriées, mais elles ne sont pas stockées ni utilisées autrement.</translation>
 <translation id="3445465968953598059">Contrôle par le visage</translation>
+<translation id="3445925074670675829">Appareil USB-C</translation>
 <translation id="3448492834076427715">Mettre à jour le compte</translation>
 <translation id="345078987193237421">Cela permet l'accès à l'appareil photo pour les applis, les sites Web avec l'autorisation de l'appareil photo et les services système</translation>
 <translation id="3453082738208775226">Nettoyer le stockage hors ligne?</translation>
@@ -809,6 +829,7 @@
 <translation id="3699624789011381381">Adresse de courriel</translation>
 <translation id="3701028563242674350">Secouer le curseur de la souris pour l'agrandir</translation>
 <translation id="3703699162703116302">Ticket actualisé</translation>
+<translation id="3703994572283698466">Chrome OS fonctionne grâce à d'autres <ph name="BEGIN_LINK_CROS_OSS" />logiciels libres<ph name="END_LINK_CROS_OSS" />, tout comme l'<ph name="BEGIN_LINK_LINUX_OSS" />environnement de développement Linux<ph name="END_LINK_LINUX_OSS" />.</translation>
 <translation id="370649949373421643">Activer le Wi-Fi</translation>
 <translation id="370665806235115550">Chargement en cours...</translation>
 <translation id="3707163604290651814">Actuellement connecté en tant que <ph name="NAME" /></translation>
@@ -816,6 +837,7 @@
 <translation id="3711945201266135623"><ph name="NUM_PRINTERS" /> imprimantes ont été trouvées sur le serveur d'impression</translation>
 <translation id="371370241367527062">Microphone avant</translation>
 <translation id="37143699183660101">Stabilité du curseur</translation>
+<translation id="3716540481907974026">Version de Chrome OS Flex</translation>
 <translation id="372062398998492895">Imprimantes CUPS</translation>
 <translation id="3727843212509629024">NIP incorrect. Réessayer</translation>
 <translation id="3728681439294129328">Configurer l'adresse réseau</translation>
@@ -837,6 +859,7 @@
 <translation id="3786834302860277193">Afficher le soulignement pour le texte de composition</translation>
 <translation id="3789841737615482174">Installer</translation>
 <translation id="379509625511193653">Désactivé</translation>
+<translation id="3795971588916395511">Google Chrome OS</translation>
 <translation id="3796215473395753611">alt+flèche vers le haut</translation>
 <translation id="3798670284305777884">Haut-parleur (interne)</translation>
 <translation id="3799128412641261490">Paramètres de Switch Access</translation>
@@ -876,6 +899,7 @@
 <translation id="3903187154317825986">Clavier intégré</translation>
 <translation id="3917644013202553949">L'espace de stockage est insuffisant pour synchroniser vos fichiers. Essayez de libérer de l'espace.</translation>
 <translation id="3919229493046408863">Désactiver les notifications lorsque des appareils se trouvent à proximité</translation>
+<translation id="3923184630988645767">Utilisation de données</translation>
 <translation id="3923494859158167397">Aucun réseau cellulaire n'est configuré</translation>
 <translation id="3924145049010392604">Méta</translation>
 <translation id="3925926055063465902">Les autres utilisateurs de cet appareil peuvent également utiliser ce réseau</translation>
@@ -901,8 +925,11 @@
 <translation id="3984862166739904574">Définitions des réponses rapides</translation>
 <translation id="3994075804072562819">Accordez à <ph name="SPECIFIC_NAME" /> l'autorisation de contrôler les appareils USB.</translation>
 <translation id="3994530503403062649">Localiser les boutons sur votre tablette</translation>
+<translation id="3995138139523574647">Appareil USB-C (port arrière-droit)</translation>
+<translation id="3997429360543082038">À propos de Chromium OS</translation>
 <translation id="4001540981461989979">Mettre en évidence le curseur de la souris pendant le mouvement</translation>
 <translation id="4005817994523282006">Méthode de détection du fuseau horaire</translation>
+<translation id="4019629340646866719">Chromium OS fonctionne grâce à d'autres <ph name="BEGIN_LINK_CROS_OSS" />logiciels libres<ph name="END_LINK_CROS_OSS" />, tout comme l'<ph name="BEGIN_LINK_LINUX_OSS" />environnement de conception Linux<ph name="END_LINK_LINUX_OSS" />.</translation>
 <translation id="402184264550408568">(TCP)</translation>
 <translation id="4021909830315618592">Copier les renseignements de la version</translation>
 <translation id="4028467762035011525">Ajouter des méthodes d'entrée</translation>
@@ -917,6 +944,7 @@
 <translation id="4050931325744810690">Pour passer à la dernière méthode d'entrée, appuyez sur <ph name="KEY_CODES" /></translation>
 <translation id="4051177682900543628">rechercher+flèche vers la droite</translation>
 <translation id="405181879009056822">Paramètres ChromeOS</translation>
+<translation id="4054070260844648638">Visible par tous</translation>
 <translation id="4058720513957747556">AppSocket (TCP/IP)</translation>
 <translation id="4066207411788646768">Veuillez vérifier votre connexion pour voir les imprimantes accessibles sur votre réseau</translation>
 <translation id="4068776064906523561">Empreintes digitales enregistrées</translation>
@@ -972,6 +1000,7 @@
 <translation id="4243624244759495699"><ph name="LOCALE" />, niveau <ph name="GRADE" /></translation>
 <translation id="4244238649050961491">Rechercher d'autres applications de stylet</translation>
 <translation id="4248401726442101648">Aucune caméra connectée</translation>
+<translation id="424864128008805179">Se déconnecter de Chrome?</translation>
 <translation id="4249116869350613769">Économiseur de pile</translation>
 <translation id="4250229828105606438">Saisie d'écran</translation>
 <translation id="425411422794688815">Un problème est survenu. Assurez-vous que votre téléphone est à proximité et déverrouillé, et que le Bluetooth et le Wi-Fi sont activés.</translation>
@@ -1001,6 +1030,7 @@
 <translation id="4312701113286993760">{COUNT,plural, =1{1 compte Google}one{<ph name="EXTRA_ACCOUNTS" /> compte Google}other{<ph name="EXTRA_ACCOUNTS" /> comptes Google}}</translation>
 <translation id="4314497418046265427">Soyez plus productif lorsque vous connectez votre téléphone à votre <ph name="DEVICE_TYPE" /></translation>
 <translation id="4314561087119792062">Ajouter un nouveau nom de point d'accès</translation>
+<translation id="4314815835985389558">Gérer la synchronisation</translation>
 <translation id="4320177379694898372">Pas de connexion Internet</translation>
 <translation id="4321179778687042513">ctrl</translation>
 <translation id="4325433082696797523">Stockage et alimentation</translation>
@@ -1087,6 +1117,7 @@
 <translation id="4600071396330666617">Nombre de suggestions</translation>
 <translation id="4606933160360542263">Combinaison de touches personnalisée : <ph name="KEY_COMBINATION" /></translation>
 <translation id="4611619000650855880">Lorsque le bouton gauche de la souris est sélectionné, utilisez « / » pour double-cliquer</translation>
+<translation id="4613863813562375431">Version de Chromium OS</translation>
 <translation id="461661862154729886">Source d'alimentation</translation>
 <translation id="4617880081511131945">Impossible d'établir la connexion</translation>
 <translation id="4620757807254334872">souris</translation>
@@ -1136,6 +1167,7 @@ Appuyez sur Ctrl+Alt+diminuer la luminosité pour dézoomer.</translation>
 <translation id="4777943778632837590">Configurer les serveurs de noms de réseau</translation>
 <translation id="4779083564647765204">Zoom</translation>
 <translation id="4779766576531456629">Renommer le réseau cellulaire de la carte eSIM</translation>
+<translation id="4789550509729954245">Afficher une notification lorsque des appareils partagent du contenu à proximité</translation>
 <translation id="4791037424585594169">(UDP)</translation>
 <translation id="4792290259143007505">Activer l'accélération du TrackPoint</translation>
 <translation id="479664067938200069">Applis installées à partir de <ph name="APP_NAME" /></translation>
@@ -1196,6 +1228,7 @@ Appuyez sur Ctrl+Alt+diminuer la luminosité pour dézoomer.</translation>
 <translation id="4964544790384916627">Fenêtre d'ancrage</translation>
 <translation id="4964673849688379040">Vérification en cours...</translation>
 <translation id="4967571733817147990">Personnaliser les boutons de la souris</translation>
+<translation id="4970880042055371251">Version de Chrome OS</translation>
 <translation id="4972129977812092092">Modifier l'imprimante</translation>
 <translation id="4975771730019223894">Badges d'applications</translation>
 <translation id="4979263087381759787">Options pour les concepteurs</translation>
@@ -1275,6 +1308,7 @@ Appuyez sur Ctrl+Alt+diminuer la luminosité pour dézoomer.</translation>
 <translation id="5193978546360574373">L'accès à Google Disque sur ce Chromebook sera retiré, y compris l'accès à tous les fichiers qui ont été rendus accessibles hors ligne</translation>
 <translation id="5196790039230503600">Utilisez le geste, puis bougez la tête pour indiquer où vous voulez déposer l'élément. Utilisez de nouveau le geste pour le déposer.</translation>
 <translation id="5197255632782567636">Internet</translation>
+<translation id="5205484256512407285">Ne jamais utiliser les données cellulaires pour effectuer les transferts</translation>
 <translation id="5207949376430453814">Mettre le point d'insertion de texte en surbrillance</translation>
 <translation id="5208926629108082192">Informations sur le réseau mobile de l'appareil</translation>
 <translation id="5208988882104884956">Demi-largeur</translation>
@@ -1305,8 +1339,10 @@ Appuyez sur Ctrl+Alt+diminuer la luminosité pour dézoomer.</translation>
 <translation id="5324780743567488672">Régler automatiquement le fuseau horaire en fonction de votre emplacement</translation>
 <translation id="5327248766486351172">Nom</translation>
 <translation id="5331568967879689647">Application système de Chrome OS</translation>
+<translation id="5331975486040154427">Appareil USB-C (port arrière-gauche)</translation>
 <translation id="5334113802138581043">Accès au microphone</translation>
 <translation id="5336689872433667741">Curseur et pavé tactile</translation>
+<translation id="5337926771328966926">Le nom actuel de l'appareil est <ph name="DEVICE_NAME" /></translation>
 <translation id="5340900621595888432">Envoyer des données d'utilisation et de diagnostic</translation>
 <translation id="5369694795837229225">Configurer l'environnement de conception Linux</translation>
 <translation id="5377367976106153749">Activer l'accès à l'appareil photo?</translation>
@@ -1327,6 +1363,7 @@ Vous pouvez attribuer plusieurs commutateurs à cette action.</translation>
 <translation id="5435274640623994081">Activer la journalisation d'icône sonore</translation>
 <translation id="5441133529460183413">Application Web installée à partir du navigateur Chrome</translation>
 <translation id="5445400788035474247">10x</translation>
+<translation id="5449551289610225147">Mot de passe non valide</translation>
 <translation id="5450469615146335984">Sélectionnez un raccourci pour chaque action</translation>
 <translation id="5452446625764825792">Vous pouvez maintenant afficher les photos, les applications et les contenus multimédias récents de votre téléphone</translation>
 <translation id="5452976525201205853"><ph name="LANGUAGE" /> (fonctionne hors ligne)</translation>
@@ -1444,6 +1481,7 @@ Vous pouvez attribuer plusieurs commutateurs à cette action.</translation>
 <translation id="5833726373896279253">Seul le propriétaire peut modifier ces paramètres :</translation>
 <translation id="5833746798680181492"><ph name="ALREADY_ASSIGNED_MESSAGE" /> <ph name="CONFLICTING_GESTURES_MESSAGE" /></translation>
 <translation id="583756221537636748">Cas</translation>
+<translation id="5840680448799937675">Les fichiers seront toujours partagés hors ligne</translation>
 <translation id="5841270259333717135">Configurer l'Ethernet</translation>
 <translation id="5842497610951477805">Activer le Bluetooth</translation>
 <translation id="5846200638699387931">Erreur de syntaxe de relation : <ph name="ERROR_LINE" /></translation>
@@ -1480,6 +1518,7 @@ Vous pouvez attribuer plusieurs commutateurs à cette action.</translation>
 <translation id="5924438086390153180">Demander avant de copier ou de déplacer des fichiers Microsoft vers Google Disque</translation>
 <translation id="5939518447894949180">Recommencer</translation>
 <translation id="594048410531370124">Touche non reconnue. Appuyez sur n'importe quelle touche pour <ph name="RESPONSE" />.</translation>
+<translation id="5942779427914696408">Visibilité de l'appareil</translation>
 <translation id="5945192511027649793">Désactiver le pavé tactile</translation>
 <translation id="5947651424015173580">Double-cliquer sur la souris</translation>
 <translation id="594993197557058302">Appuyez sur une à quatre touches de modification (Ctrl, Alt, majuscule, recherche ou lanceur) et sur une touche supplémentaire. Vous pouvez également sélectionner une seule touche.</translation>
@@ -1491,10 +1530,12 @@ Vous pouvez attribuer plusieurs commutateurs à cette action.</translation>
 <translation id="5961545272769624207">Attribuer un geste</translation>
 <translation id="5968022600320704045">Aucun résultat de recherche</translation>
 <translation id="5969728632630673489">Message sur les raccourcis clavier fermé</translation>
+<translation id="5979353814339191480">Cette option s'applique aux appareils Chromebook dotés d'un forfait de données ou d'une clé électronique offrant une connexion réseau cellulaire, ou qui partage la connexion d'un appareil portatif</translation>
 <translation id="5985556342298151179">Appli Chrome installée par l'administrateur de votre appareil.</translation>
 <translation id="5986442691296752186">Accordez aux applis Linux l'autorisation de contrôler les appareils USB.</translation>
 <translation id="598810097218913399">Retirer l'attribution</translation>
 <translation id="5988563937187882754">Regardez à droite</translation>
+<translation id="5990266201903445068">Wi-Fi seulement</translation>
 <translation id="5992225669837656567">Toutes les souris ont été déconnectées</translation>
 <translation id="5999630716831179808">Voix</translation>
 <translation id="6002458620803359783">Voix préférées</translation>
@@ -1509,6 +1550,7 @@ Vous pouvez attribuer plusieurs commutateurs à cette action.</translation>
 <translation id="6045114302329202345">Bouton TrackPoint principal</translation>
 <translation id="6048747414605857443">Sélectionnez et personnalisez les voix de synthèse vocale pour ChromeVox et Sélectionner pour énoncer</translation>
 <translation id="6050189528197190982">Échelle de gris</translation>
+<translation id="6054961935262556546">Modifier la visibilité</translation>
 <translation id="6059276912018042191">Onglets Chrome récents</translation>
 <translation id="6059925163896151826">Appareils USB</translation>
 <translation id="6064764629679333574">Améliorez la qualité du son du microphone Bluetooth en convertissant l'audio basse résolution en audio haute résolution.</translation>
@@ -1567,6 +1609,7 @@ Vous pouvez attribuer plusieurs commutateurs à cette action.</translation>
 <translation id="6265159465845424232">Demander avant de copier ou de déplacer des fichiers Microsoft vers Microsoft OneDrive</translation>
 <translation id="6265687851677020761">Supprimer le port</translation>
 <translation id="6266532094411434237">Connexion à <ph name="DEVICE" /> en cours…</translation>
+<translation id="6268381023930128611">Se déconnecter de Chromium?</translation>
 <translation id="6270309713620950855">Rappel de son désactivé</translation>
 <translation id="6274089201566806618">Connexion à <ph name="HOST_DEVICE_NAME" /> en cours…</translation>
 <translation id="628352644014831790">4 secondes</translation>
@@ -1616,8 +1659,10 @@ Vous pouvez attribuer plusieurs commutateurs à cette action.</translation>
 <translation id="6444147596556711162">Utiliser les commutateurs « Suivant » et « Précédent » pour vous déplacer entre les éléments affichés à l'écran</translation>
 <translation id="6452961788130242735">Problème de réseau ou domaine non valide</translation>
 <translation id="6453921811609336127">Pour basculer vers la prochaine méthode d'entrée, appuyez sur <ph name="BEGIN_SHORTCUT" /><ph name="BEGIN_CTRL" />Ctrl<ph name="END_CTRL" /><ph name="SEPARATOR1" /><ph name="BEGIN_SHIFT" />Majuscule<ph name="END_SHIFT" /><ph name="SEPARATOR2" /><ph name="BEGIN_SPACE" />Espace<ph name="END_SPACE" /><ph name="END_SHORTCUT" /></translation>
+<translation id="6461170143930046705">Recherche de réseaux en cours…</translation>
 <translation id="6463488491707167747">Supprimer ce dictionnaire</translation>
 <translation id="6463596731306859179">Vous recevez des fenêtres contextuelles indésirables ou observez tout autre comportement inattendu? Parfois, les applications et les extensions que vous installez peuvent modifier les paramètres de ChromeOS sans que vous le sachiez.</translation>
+<translation id="6465841119675156448">Sans Internet</translation>
 <translation id="6467377768028664108">Votre <ph name="DEVICE_TYPE" /> peut alors :</translation>
 <translation id="6469557521904094793">Activer la connexion cellulaire</translation>
 <translation id="6470120577693311302">Notifications lumineuses</translation>
@@ -1631,6 +1676,7 @@ Vous pouvez attribuer plusieurs commutateurs à cette action.</translation>
 <translation id="648204537326351595">Autoriser <ph name="SPECIFIC_NAME" /> à accéder à votre microphone</translation>
 <translation id="6482559668224714696">Loupe en mode plein écran</translation>
 <translation id="648927581764831596">Aucun</translation>
+<translation id="6490471652906364588">Appareil USB-C (port de droite)</translation>
 <translation id="6497784818439587832">Modifier la taille d'affichage pour rétrécir ou agrandir les éléments sur votre écran</translation>
 <translation id="6497789971060331894">Défilement inversé de la souris</translation>
 <translation id="650185290742160385">Diminuer le seuil</translation>
@@ -1668,6 +1714,7 @@ Vous pouvez attribuer plusieurs commutateurs à cette action.</translation>
 <translation id="6626581113916585374">Type d'effet</translation>
 <translation id="6629951648264770593"><ph name="MODIFIER" />+<ph name="KEY" /></translation>
 <translation id="6630452975878488444">Raccourci de sélection</translation>
+<translation id="6632473616050862500">Chrome OS Flex fonctionne grâce à d'autres <ph name="BEGIN_LINK_CROS_OSS" />logiciels libres<ph name="END_LINK_CROS_OSS" />.</translation>
 <translation id="6646476869708241165">Désactiver le mode Association rapide</translation>
 <translation id="6647690760956378579">Aperçu de la voix naturelle</translation>
 <translation id="6650072551060208490"><ph name="ORIGIN_NAME" /> souhaite confirmer qu'il s'agit bien de vous</translation>
@@ -1711,6 +1758,7 @@ Vous pouvez attribuer plusieurs commutateurs à cette action.</translation>
 <translation id="6775163072363532304">Les appareils accessibles s'afficheront ici.</translation>
 <translation id="6776729248872343918">Activer le mode Association rapide</translation>
 <translation id="6777845730143344223">En savoir plus sur les abonnements Passpoint</translation>
+<translation id="6779406956731413166">Chromium OS fonctionne grâce à d'autres <ph name="BEGIN_LINK_CROS_OSS" />logiciels libres<ph name="END_LINK_CROS_OSS" />.</translation>
 <translation id="6783036716881942511">Oublier cet appareil?</translation>
 <translation id="6783667414610055871">Paramètres Microsoft OneDrive</translation>
 <translation id="6785915470941880363">Défilement inversé <ph name="LINK_BEGIN" />En savoir plus<ph name="LINK_END" /></translation>
@@ -1793,6 +1841,7 @@ Vous pouvez attribuer plusieurs commutateurs à cette action.</translation>
 <translation id="7090714929377281710">Désactiver automatiquement le point d'accès sans fil</translation>
 <translation id="7092504544229909737">Ne peut pas être utilisé avec les applis Android</translation>
 <translation id="7093220653036489319">Réponses rapides</translation>
+<translation id="7098389117866926363">Appareil USB-C (port arrière-gauche)</translation>
 <translation id="7099337801055912064">Impossible de charger un PPD volumineux. La taille maximale est de 250 k.</translation>
 <translation id="7107609441453408294">Faire jouer le même audio sur tous les haut-parleurs</translation>
 <translation id="7116931001458704701">Secouer pour localiser le curseur</translation>
@@ -1844,6 +1893,7 @@ Vous pouvez attribuer plusieurs commutateurs à cette action.</translation>
 <translation id="7280649757394340890">Paramètres vocaux de synthèse vocale</translation>
 <translation id="7282547042039404307">Lisse</translation>
 <translation id="7292195267473691167"><ph name="LOCALE" /> (<ph name="VARIANT" />)</translation>
+<translation id="7296210096911315575">Renseignements importants sur l'utilisation et la sécurité</translation>
 <translation id="7303485269821975179">Définissez un mot de passe pour le <ph name="DEVICE_TYPE" /></translation>
 <translation id="7304030187361489308">Élevée</translation>
 <translation id="7308643132139167865">Langues du site Web</translation>
@@ -1853,6 +1903,7 @@ Vous pouvez attribuer plusieurs commutateurs à cette action.</translation>
 <translation id="7323315405936922211">Taille de la zone du curseur</translation>
 <translation id="7325209047678309347">Le papier est bloqué</translation>
 <translation id="7331646370422660166">alt+flèche vers le bas</translation>
+<translation id="7345706641791090287">Confirmer votre mot de passe</translation>
 <translation id="7348093485538360975">Clavier à l'écran</translation>
 <translation id="7352651011704765696">Une erreur s’est produite</translation>
 <translation id="7360333718677093875">sélecteur d'émoji</translation>
@@ -1873,6 +1924,7 @@ Vous pouvez attribuer plusieurs commutateurs à cette action.</translation>
 <translation id="7409599290172516453">Photos récentes</translation>
 <translation id="7414464185801331860">18x</translation>
 <translation id="7417435070053325657"><ph name="BLOCKED_APPS_SIZE" /> applis sur <ph name="APPS_LIST_SIZE" /> bloquées</translation>
+<translation id="7423425410216218516">La visibilité est activée pendant <ph name="MINUTES" /> minutes</translation>
 <translation id="7423513079490750513">Retirer <ph name="INPUT_METHOD_NAME" /></translation>
 <translation id="7425037327577270384">Aide à la rédaction</translation>
 <translation id="7429415133937917139">Simule la sortie d'un afficheur braille actualisable
@@ -1920,11 +1972,13 @@ Vous pouvez attribuer plusieurs commutateurs à cette action.</translation>
 <translation id="7578137152457315135">Paramètres des empreintes digitales</translation>
 <translation id="7578692661782707876">Veuillez entrer votre code de confirmation.</translation>
 <translation id="7582582252461552277">Préférer ce réseau</translation>
+<translation id="7582844466922312471">Données mobiles</translation>
 <translation id="7587806318633605613">Historique des suggestions</translation>
 <translation id="7590883480672980941">Paramètres d'entrée</translation>
 <translation id="7592060599656252486">Certains</translation>
 <translation id="7602173054665172958">Gestion de l'impression</translation>
 <translation id="7605163396341021431">Accordez aux applis Android l'autorisation de contrôler les appareils USB sur ce Chromebook.</translation>
+<translation id="7606334485649076285">Google ChromeOS Flex</translation>
 <translation id="7608810328871051088">Préférences d'Android</translation>
 <translation id="7611713099524036757">méta</translation>
 <translation id="7612655942094160088">Active les fonctionnalités de téléphone connecté.</translation>
@@ -1935,12 +1989,14 @@ Vous pouvez attribuer plusieurs commutateurs à cette action.</translation>
 <translation id="7632437836497571618">Utiliser des connexions sécurisées pour rechercher des sites</translation>
 <translation id="7634337648687970851">La récupération de données locales n'est actuellement pas prise en charge.</translation>
 <translation id="7640256527901510478">L'IIEM de votre appareil est <ph name="IMEI_NUMBER" /> et le numéro de série de votre appareil est <ph name="SERIAL_NUMBER" />. Ces numéros peuvent être utilisés pour aider à activer le service.</translation>
+<translation id="7640308610547854367">Vous êtes revenu à une version précédente de ChromeOS. Pour obtenir des mises à jour, attendez que la prochaine version soit offerte.</translation>
 <translation id="7641513591566880111">Nouveau nom du profil</translation>
 <translation id="764178579712141045">Ajout de <ph name="USER_EMAIL" /></translation>
 <translation id="7645176681409127223"><ph name="USER_NAME" /> (propriétaire)</translation>
 <translation id="7648048654005891115">Style de mappage du clavier</translation>
 <translation id="7649070708921625228">Aide</translation>
 <translation id="7650582458329409456">{COUNT,plural, =1{1 empreinte digitale configurée}one{{COUNT} empreinte digitale configurée}other{{COUNT} empreintes digitales configurées}}</translation>
+<translation id="7650677314924139716">Le paramètre actuel d'utilisation de données est Wi-Fi seulement</translation>
 <translation id="7651400349472467012">Point d'accès sans fil instantané accessible</translation>
 <translation id="7651784568388208829">Poursuite de la tâche de la fonctionnalité Phone Hub</translation>
 <translation id="7658239707568436148">Annuler</translation>
@@ -2031,6 +2087,7 @@ Appuyez sur un commutateur attribué ou une touche du clavier pour retirer l'att
 <translation id="7911118814695487383">Linux</translation>
 <translation id="7912974581251770345">Traduction</translation>
 <translation id="7915457674565721553">Connectez-vous à Internet pour configurer les contrôles parentaux</translation>
+<translation id="7917876797003313048">Vous pouvez gérer les comptes Google auxquels vous êtes connecté. Vos comptes Google sont utilisés par le navigateur Chrome, par Play Store, par Gmail et autres. Si vous voulez ajouter un compte pour quelqu'un d'autre, comme un membre de votre famille, ajoutez plutôt une nouvelle personne à votre <ph name="DEVICE_TYPE" />. <ph name="LINK_BEGIN" />En savoir plus<ph name="LINK_END" /></translation>
 <translation id="7919210519031517829"><ph name="DURATION" /> s</translation>
 <translation id="7920482456679570420">Ajoutez les termes que le correcteur orthographique doit ignorer</translation>
 <translation id="7921347341284348270">Vous ne pouvez pas afficher les notifications de votre téléphone sur ce compte géré. Réessayez avec un autre compte. <ph name="LINK_BEGIN" />En savoir plus<ph name="LINK_END" /></translation>
@@ -2195,6 +2252,7 @@ Appuyez sur un commutateur attribué ou une touche du clavier pour retirer l'att
 <translation id="8431977087510901105">Paramètres du curseur réinitialisés</translation>
 <translation id="8437209419043462667">Américain</translation>
 <translation id="8439506636278576865">Me proposer de traduire les pages dans cette langue</translation>
+<translation id="8449347986464073209">Supprimer et se déconnecter</translation>
 <translation id="8451512073679317615">assistant</translation>
 <translation id="8455775311562941553">Connecté à <ph name="HOST_DEVICE_NAME" /></translation>
 <translation id="8473540203671727883">Dicter le texte sous la souris</translation>
@@ -2222,6 +2280,7 @@ Appuyez sur un commutateur attribué ou une touche du clavier pour retirer l'att
 <translation id="85486688517848470">Maintenez le doigt sur la touche de recherche pour modifier la fonction des touches de la rangée supérieure</translation>
 <translation id="8551588720239073785">Paramètres de date et d'heure</translation>
 <translation id="8553342806078037065">Gérer d'autres personnes</translation>
+<translation id="8554899698005018844">Aucune langue</translation>
 <translation id="8555444629041783356">Horaire de coucher du soleil automatique</translation>
 <translation id="8563043098557365232">Uniquement autorisé pour les services système</translation>
 <translation id="8571687764447439720">Ajouter un ticket Kerberos</translation>
@@ -2320,6 +2379,7 @@ Appuyez sur un commutateur attribué ou une touche du clavier pour retirer l'att
 <translation id="8872774989979382243">Le volume est désactivé. Activez le volume.</translation>
 <translation id="888256071122006425">Paramètres de la souris et du pavé tactile</translation>
 <translation id="8885449336974696155">Aidez-nous à améliorer ChromeOS en nous signalant les <ph name="BEGIN_LINK" />paramètres actuels<ph name="END_LINK" /></translation>
+<translation id="8890170499370378450">Cela pourrait engendrer des frais de données cellulaires</translation>
 <translation id="8890529496706615641">Impossible de renommer le profil. Veuillez réessayer ou communiquer avec votre fournisseur de services pour obtenir de l'assistance technique.</translation>
 <translation id="8894761918470382415">Protection contre l'accès aux données pour les périphériques</translation>
 <translation id="8896830132794747524">Des mouvements plus rapides avec votre souris déplaceront le curseur plus loin</translation>
@@ -2327,12 +2387,14 @@ Appuyez sur un commutateur attribué ou une touche du clavier pour retirer l'att
 <translation id="8900413463156971200">Activer la connexion cellulaire</translation>
 <translation id="8902667442496790482">Ouvrir les paramètres de la fonction Sélectionner pour énoncer</translation>
 <translation id="8903733144777177139">L'accès au microphone est bloqué</translation>
+<translation id="8910222113987937043">Les modifications apportées à vos favoris, à votre historique, à vos mots de passe et autres paramètres ne seront plus synchronisés avec votre compte Google. Cependant, vos données existantes resteront stockées dans votre compte Google et peuvent être gérées sur <ph name="BEGIN_LINK" />Google Dashboard<ph name="END_LINK" />.</translation>
 <translation id="8912810933860534797">Activer l'analyse automatique</translation>
 <translation id="8922624386829239660">L'écran se déplace lorsque le pointeur de la souris touche les rebords de l'écran</translation>
 <translation id="8929738682246584251">Loupe activée/désactivée</translation>
 <translation id="8930622219860340959">Sans fil</translation>
 <translation id="8931713990831679796">Ces imprimantes sont connectées et prêtes à être utilisées. Enregistrez-les à votre profil pour y accéder plus facilement.</translation>
 <translation id="8932654652795262306">Renseignements sur le partage de connexion instantané</translation>
+<translation id="8938800817013097409">Appareil USB-C (port arrière-droit)</translation>
 <translation id="8940888110818450052">Options de connexion</translation>
 <translation id="8944099748578356325">Épuisera plus rapidement la pile (actuellement à <ph name="BATTERY_PERCENTAGE" /> %)</translation>
 <translation id="8945274638472141382">Taille de l'icône</translation>
@@ -2345,6 +2407,7 @@ Appuyez sur un commutateur attribué ou une touche du clavier pour retirer l'att
 <translation id="8978939272793553320">Déconnexion de votre <ph name="DEVICE_NAME" /> réussie</translation>
 <translation id="8980345560318123814">Rapports de commentaire</translation>
 <translation id="8981825781894055334">Presque à court de papier</translation>
+<translation id="8984694057134206124">Vous serez visible par tous les appareils à proximité pendant <ph name="MINUTES" /> minutes. <ph name="LINK_BEGIN" />En savoir plus<ph name="LINK_END" /></translation>
 <translation id="8985561265504464578">Seuil de détection</translation>
 <translation id="8986362086234534611">Supprimer</translation>
 <translation id="8991694323904646277">Aucun appareil photo</translation>
@@ -2391,6 +2454,7 @@ Appuyez sur un commutateur attribué ou une touche du clavier pour retirer l'att
 <translation id="9098860402274800697">Retirer les applications Google Play et Android</translation>
 <translation id="910000385680858937">Autorisé – <ph name="PERMISSION_DETAILS" />. Connectez un microphone à votre appareil.</translation>
 <translation id="9100416672768993722">Pour basculer vers la dernière méthode d'entrée utilisée, appuyez sur <ph name="BEGIN_SHORTCUT" /><ph name="BEGIN_CTRL" />Ctrl<ph name="END_CTRL" /><ph name="SEPARATOR" /><ph name="BEGIN_SPACE" />Espace<ph name="END_SPACE" /><ph name="END_SHORTCUT" /></translation>
+<translation id="9108072915170399168">Le paramètre actuel d'utilisation de données est Sans Internet</translation>
 <translation id="9108294543511800041">Vous pouvez maintenant afficher les photos, les notifications et les contenus multimédias récents de votre téléphone</translation>
 <translation id="9109122242323516435">Pour libérer de l'espace, supprimez des fichiers de l'espace de stockage de l'appareil.</translation>
 <translation id="9111330022786356709">Ajouter ou localiser des boutons sur votre souris</translation>
@@ -2427,6 +2491,7 @@ Appuyez sur un commutateur attribué ou une touche du clavier pour retirer l'att
 <translation id="930893132043726269">Présentement en itinérance</translation>
 <translation id="93393615658292258">Mot de passe seulement</translation>
 <translation id="942296794412775122">Microphone activé/désactivé</translation>
+<translation id="945522503751344254">Envoyer un commentaire à Google</translation>
 <translation id="950307215746360464">Guide de configuration</translation>
 <translation id="952471655966876828">L'appareil se connecte automatiquement lorsqu'il est allumé et utilisé</translation>
 <translation id="956013912698841780">Faites un clic droit pour résumer du contenu, obtenir des définitions, écrire avec plus de confiance, créer des images et bien plus encore. Disponibilité actuellement limitée.</translation>

@@ -506,9 +506,24 @@ void AddAiStrings(content::WebUIDataSource* html_source) {
 #if BUILDFLAG(GOOGLE_CHROME_BRANDING)
       {"onDeviceAiEnabledLabel",
        IDS_SETTINGS_SYSTEM_FEATURE_ON_DEVICE_AI_ENABLED_LABEL},
+      {"onDeviceAiSectionTitle", IDS_SETTINGS_ON_DEVICE_AI_SECTION_TITLE},
       {"onDeviceAiRowSubLabel", IDS_SETTINGS_ON_DEVICE_AI_ROW_SUB_LABEL},
       {"onDeviceAiCapabilitiesLabel",
        IDS_SETTINGS_ON_DEVICE_AI_CAPABILITIES_LABEL},
+      {"onDeviceAiWhenOnFeatures", IDS_SETTINGS_ON_DEVICE_AI_WHEN_ON_FEATURES},
+      {"onDeviceAiWhenOnAutoUpdates",
+       IDS_SETTINGS_ON_DEVICE_AI_WHEN_ON_AUTO_UPDATES},
+      {"onDeviceAiConsiderWhenOff",
+       IDS_SETTINGS_ON_DEVICE_AI_CONSIDER_WHEN_OFF},
+      {"onDeviceAiConsiderStorage", IDS_SETTINGS_ON_DEVICE_AI_CONSIDER_STORAGE},
+      {"onDeviceAiConsiderSitePrivacy",
+       IDS_SETTINGS_ON_DEVICE_AI_CONSIDER_SITE_PRIVACY},
+      {"onDeviceAiTurnOffDialogTitle",
+       IDS_SETTINGS_ON_DEVICE_AI_TURN_OFF_DIALOG_TITLE},
+      {"onDeviceAiTurnOffDialogBody",
+       IDS_SETTINGS_ON_DEVICE_AI_TURN_OFF_DIALOG_BODY},
+      {"onDeviceAiTurnOffDialogConfirmButton",
+       IDS_SETTINGS_ON_DEVICE_AI_TURN_OFF_DIALOG_CONFIRM_BUTTON},
 #endif
   };
   html_source->AddLocalizedStrings(kLocalizedStrings);
@@ -551,6 +566,12 @@ void AddAiStrings(content::WebUIDataSource* html_source) {
       "onDeviceAiEnabledSubLabel",
       l10n_util::GetStringFUTF16(
           IDS_SETTINGS_SYSTEM_FEATURE_ON_DEVICE_AI_ENABLED_SUB_LABEL,
+          chrome::kOnDeviceAiLearnMoreUrl,
+          l10n_util::GetStringUTF16(IDS_SETTINGS_OPENS_IN_NEW_TAB)));
+  html_source->AddString(
+      "onDeviceAiCapabilitiesSubLabel",
+      l10n_util::GetStringFUTF16(
+          IDS_SETTINGS_ON_DEVICE_AI_CAPABILITIES_SUB_LABEL,
           chrome::kOnDeviceAiLearnMoreUrl,
           l10n_util::GetStringUTF16(IDS_SETTINGS_OPENS_IN_NEW_TAB)));
 #endif
@@ -796,16 +817,10 @@ void AddClearBrowsingDataStrings(content::WebUIDataSource* html_source,
 void AddDefaultBrowserStrings(content::WebUIDataSource* html_source) {
   static constexpr webui::LocalizedString kLocalizedStrings[] = {
       {"defaultBrowser", IDS_SETTINGS_DEFAULT_BROWSER},
-      {"defaultBrowserDefault", IDS_SETTINGS_DEFAULT_BROWSER_DEFAULT},
-
-      {"defaultBrowserDefaultThankYou",
-       IDS_SETTINGS_DEFAULT_BROWSER_DEFAULT_THANK_YOU},
-      {"defaultBrowserMakeDefault", IDS_SETTINGS_DEFAULT_BROWSER_MAKE_DEFAULT},
-      {"defaultBrowserMakeDefaultUserValue",
+      {"defaultBrowserDefault", IDS_SETTINGS_DEFAULT_BROWSER_DEFAULT_THANK_YOU},
+      {"defaultBrowserMakeDefault",
        IDS_SETTINGS_DEFAULT_BROWSER_MAKE_DEFAULT_USER_VALUE},
       {"defaultBrowserMakeDefaultAndPin",
-       IDS_SETTINGS_DEFAULT_BROWSER_MAKE_DEFAULT_AND_PIN},
-      {"defaultBrowserMakeDefaultAndPinUserValue",
        IDS_SETTINGS_DEFAULT_BROWSER_MAKE_DEFAULT_AND_PIN_USER_VALUE},
       {"defaultBrowserMakeDefaultButton",
        IDS_SETTINGS_DEFAULT_BROWSER_MAKE_DEFAULT_BUTTON},
@@ -1224,7 +1239,8 @@ void AddGlicStrings(content::WebUIDataSource* html_source, Profile* profile) {
       GlicHandler::ShouldShowExperimentalTriggeringToggle(profile));
   html_source->AddBoolean(
       "showGlicShakeTrigger",
-      base::FeatureList::IsEnabled(features::kGlicShakeTrigger));
+      base::FeatureList::IsEnabled(features::kGlicShakeTrigger) &&
+          features::kGlicShakeTriggerShouldTrigger.Get());
 }
 
 void AddResetStrings(content::WebUIDataSource* html_source, Profile* profile) {
@@ -2648,9 +2664,6 @@ void AddPeopleStrings(content::WebUIDataSource* html_source, Profile* profile) {
   AddSignOutDialogStrings(html_source, profile);
   AddSyncControlsStrings(html_source);
   AddSyncAccountControlStrings(html_source);
-#if BUILDFLAG(IS_CHROMEOS)
-  AddPasswordPromptDialogStrings(html_source);
-#endif
   AddBrowserSyncPageStrings(html_source);
   AddSharedSyncPageStrings(html_source);
 }
@@ -2864,9 +2877,6 @@ void AddPrivacyStrings(content::WebUIDataSource* html_source,
 
   html_source->AddString("cookiesSettingsHelpCenterURL",
                          chrome::kCookiesSettingsHelpCenterURL);
-
-  html_source->AddString("relatedWebsiteSetsLearnMoreURL",
-                         chrome::kRelatedWebsiteSetsLearnMoreURL);
 
   html_source->AddString("safeBrowsingHelpCenterURL",
                          chrome::kSafeBrowsingHelpCenterUpdatedURL);
@@ -3633,10 +3643,6 @@ void AddSiteSettingsStrings(content::WebUIDataSource* html_source,
        IDS_SETTINGS_SITE_SETTINGS_DELETE_ALL_STORAGE_DIALOG_TITLE},
       {"siteSettingsDeleteDisplayedStorageDialogTitle",
        IDS_SETTINGS_SITE_SETTINGS_DELETE_DISPLAYED_STORAGE_DIALOG_TITLE},
-      {"siteSettingsRelatedWebsiteSetsLearnMore",
-       IDS_SETTINGS_SITE_SETTINGS_RELATED_WEBSITE_SETS_LEARN_MORE},
-      {"siteSettingsRelatedWebsiteSetsLearnMoreAccessibility",
-       IDS_SETTINGS_SITE_SETTINGS_RELATED_WEBSITE_SETS_LEARN_MORE_ACCESSIBILITY},
       {"siteSettingsClearAllStorageDescription",
        IDS_SETTINGS_SITE_SETTINGS_CLEAR_ALL_STORAGE_DESCRIPTION},
       {"siteSettingsClearDisplayedStorageDescription",
@@ -3659,12 +3665,6 @@ void AddSiteSettingsStrings(content::WebUIDataSource* html_source,
        IDS_SETTINGS_SITE_SETTINGS_CLEAR_DISPLAYED_STORAGE_SIGN_OUT},
       {"siteSettingsSiteDetailsSubpageAccessibilityLabel",
        IDS_SETTINGS_SITE_SETTINGS_SITE_DETAILS_SUBPAGE_ACCESSIBILITY_LABEL},
-      {"relatedWebsiteSetsMoreActionsTitle",
-       IDS_SETTINGS_SITE_SETTINGS_RELATED_WEBSITE_SETS_MORE_ACTIONS_TITLE},
-      {"relatedWebsiteSetsShowRelatedSitesButton",
-       IDS_SETTINGS_SITE_SETTINGS_RELATED_WEBSITE_SETS_SHOW_RELATED_SITES_BUTTON},
-      {"relatedWebsiteSetsSiteDeleteStorageButton",
-       IDS_SETTINGS_SITE_SETTINGS_RELATED_WEBSITE_SETS_SITE_DELETE_STORAGE_BUTTON},
       {"siteSettingsSiteClearStorage",
        IDS_SETTINGS_SITE_SETTINGS_SITE_CLEAR_STORAGE},
       {"siteSettingsSiteClearStorageConfirmation",

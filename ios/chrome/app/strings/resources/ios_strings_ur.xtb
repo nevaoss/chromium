@@ -564,7 +564,6 @@
 <translation id="2664621323652615289">روکیں</translation>
 <translation id="2666092431469916601">سرفہرست</translation>
 <translation id="2669454659051515572">اس آلے کا استعمال کرنے والا کوئی بھی شخص ڈاؤن لوڈ کردہ فائلز کو دیکھ سکتا ہے</translation>
-<translation id="2671316366021598595">‫"<ph name="SITE_DOMAIN" />" کو آپ کے کیمرے تک رسائی کی اجازت نہیں ہے</translation>
 <translation id="2671423594960767771">گروپ کا اشتراک کریں</translation>
 <translation id="2672512470874391563">‫<ph name="OWNER_NAME" /> • <ph name="DEVICE_NAME" /></translation>
 <translation id="2673183423393669407">وقت کے ساتھ ادائیگی کریں</translation>
@@ -914,6 +913,7 @@
 <translation id="3858860766373142691">نام</translation>
 <translation id="386224966259596343">اگلی بار جب آپ کوئی متعلقہ فارم پُر کریں گے تو آپ کو اس معلومات کو والٹ میں محفوظ کرنے کا موقع ملے گا۔</translation>
 <translation id="3868495844258915202">‏مکمل URL دکھائیں</translation>
+<translation id="3870931306085184145"><ph name="DOMAIN" /> کے لئے کوئی محفوظ کردہ پاس ورڈ نہیں</translation>
 <translation id="3875783148670536197">مجھے طریقہ دکھائیں</translation>
 <translation id="3878657761594430423">شیٹ گریبر</translation>
 <translation id="3884810423191119660">پاس ورڈز کو محفوظ طریقے سے محفوظ کریں تاکہ آپ آسانی سے سائٹس اور ایپس میں سائن ان کر سکیں</translation>
@@ -1117,7 +1117,6 @@
 <translation id="4488754974567924717">اگر آپ کے پاس ورڈز کے ساتھ چھیڑ چھاڑ کیا گیا ہے تو ہم آپ کو اس کی اطلاع دیں گے</translation>
 <translation id="4489536976005181779">{count,plural, =1{صفحہ آپ کے اکاؤنٹ میں آپ کی پڑھنے کی فہرست میں شامل کیا گیا، {email}}other{صفحات کو آپ کے اکاؤنٹ میں آپ کی پڑھنے کی فہرست میں شامل کیا گیا، {email}}}</translation>
 <translation id="4493604894403585654">‏آپ <ph name="USER_EMAIL" /> کے طور پر سائن ان ہیں۔ آپ ترتیبات میں کسی بھی وقت مطابقت پذیری کو روک سکتے ہیں۔ Google آپ کی سرگزشت کی بنیاد پر تلاش اور دیگر سروسز کو ذاتی نوعیت کا بنا سکتا ہے۔</translation>
-<translation id="4495251723189610737">‏آپ کی چیٹس آپ کی Gemini کی سرگزشت میں محفوظ کی جائیں گی۔ سرگزشت میں آپ کی آڈیو، Gemini Live ویڈیوز اور اسکرین کے اشتراکات، جو کچھ آپ Gemini کے ساتھ اشتراک کرتے ہیں (جیسے پرامپٹس، <ph name="BEGIN_LINK" />اپ لوڈز<ph name="END_LINK" /> اور <ph name="BEGIN_LINK" />اسکرینز<ph name="END_LINK" />)، Gemini کے جوابات، ٹاسکس اور ٹول کالز، تاثرات، Gemini کے ساتھ آپ کی ملاحظہ کردہ ویب سائٹس کی معلومات، پروڈکٹ کے استعمال کا ڈیٹا، آپ کے آلے کا عام مقام، IP پتہ اور آپ کے Google اکاؤنٹ میں موجود گھر یا دفتر کے پتے شامل ہوتے ہیں۔ اس میں ان ایپس کا ڈیٹا بھی شامل ہو سکتا ہے جنہیں آپ Gemini سے منسلک کرتے ہیں۔</translation>
 <translation id="4502423230170890588">اس آلہ سے ہٹائيں</translation>
 <translation id="4508486880075514067">مکمل اسکرین پر پھیلائیں</translation>
 <translation id="4508750114462689118">سائن ان پرومو بند کریں</translation>
@@ -1214,6 +1213,7 @@
 <translation id="479628432297359449">ڈاؤن لوڈ روکیں؟</translation>
 <translation id="4796496140132859135">ٹیب گروپ۔ سکیڑا گیا۔</translation>
 <translation id="4800912004582762296">کلک کیا جا رہا ہے</translation>
+<translation id="4800930308997591052">‏اپنے آلات کے درمیان بغیر کسی رکاوٹ کے ٹیبز کا اشتراک کرنے اور اپنے Google اکاؤنٹ سے اپنے پاس ورڈز، بُک مارکس اور مزید حاصل کرنے کے لیے <ph name="EMAIL" /> پر سوئچ کریں۔</translation>
 <translation id="4802185666270672526">'ڈیسک ٹاپ سائٹ کی درخواست کریں' کو چھپائیں</translation>
 <translation id="4803185665210547709">آپ کی تنظیم کے زیر انتظام۔
 <ph name="BEGIN_LINK" />مزید جانیں<ph name="END_LINK" /></translation>
@@ -1312,7 +1312,6 @@
 <translation id="5061202435354361813">اپنی براؤزنگ کے لیول میں اضافہ کریں</translation>
 <translation id="5062321486222145940">‏Google Drive انسٹال کریں</translation>
 <translation id="5067540696062462445">ڈاؤن لوڈز</translation>
-<translation id="5070314445039955096">آپ کے اس سائٹ کو چھوڑنے پر "<ph name="SITE_DOMAIN" />" سے متعلق اجازتیں آف پر ری سیٹ ہو جائیں گی</translation>
 <translation id="507187271399539513">{count,plural, =1{‫{count} ادائیگی کے طریقہ میں سے {position}}other{‫{count} ادائیگی کے طریقوں میں سے {position}}}</translation>
 <translation id="5075939510584558547">مرموز کاری کے بغیر محفوظ کریں</translation>
 <translation id="5076534614343816664">قیمت کی ٹریکنگ</translation>
@@ -1411,7 +1410,6 @@
 <translation id="5351613737248079168">لیول اپ استعمال کرنے کے لیے آپ کو سائن ان کرنا ہوگا</translation>
 <translation id="5352128922772839949">فائل محفوظ کریں</translation>
 <translation id="5355191726083956201">بہتر کردہ تحفظ آن ہے</translation>
-<translation id="5355871759168485600">جب بھی آپ اس سائٹ پر جائیں گے "<ph name="SITE_DOMAIN" />" کو آپ کا مائیکروفون استعمال کرنے کی اجازت ہے</translation>
 <translation id="5359436665022446585">لنک کھولنے کا بہتر تجربہ</translation>
 <translation id="536067926684072644">بُک مارکس دکھائیں</translation>
 <translation id="5364647308446127983">{count,plural, =1{‫{count} پاس کی درآمد نہیں ہو سکی}other{‫{count} پاس کیز درآمد نہیں ہو سکیں}}</translation>
@@ -1485,6 +1483,7 @@ Handoff ترتیبات کے عام سیکشن میں بھی فعال ہونی ض
 <translation id="5612225021788368236">ڈیفالٹ براؤزر پرومو بند کریں</translation>
 <translation id="561269594905823128"><ph name="BEGIN_BOLD" />اپنی فائل منتخب کریں<ph name="END_BOLD" /> پر تھپتھپائیں</translation>
 <translation id="5613297089029360427">تازہ ترین کے لحاظ سے ترتیب دیں</translation>
+<translation id="561349411957324076">مکمل</translation>
 <translation id="5614553682702429503">پاس ورڈ کو محفوظ کریں؟</translation>
 <translation id="5617769621178348890">‏‫Files ایپ میں کھولیں</translation>
 <translation id="5619871095170816857">یہ کارڈ پچھلے 24 گھنٹوں کے اندر آپ کے تمام مطابقت پذیر آلات پر آپ کا آخری استعمال شدہ کھلا ہوا ٹیب دکھاتا ہے۔</translation>
@@ -2149,6 +2148,7 @@ Handoff ترتیبات کے عام سیکشن میں بھی فعال ہونی ض
 <translation id="7618220760967055820">منتخب کریں کہ ٹول بار میں کون سا بٹن دکھانا ہے</translation>
 <translation id="7620522820075868385">منسوخ کریں</translation>
 <translation id="762078666799342162">‏آپ اپنے پہلے کے ڈاؤن لوڈز کو <ph name="BEGIN_LINK" />Files<ph name="END_LINK" /> میں دیکھ سکتے ہیں</translation>
+<translation id="7636034359405891151">اپنے کمپیوٹر پر وہیں سے شروع کریں جہاں سے آپ نے چھوڑا تھا</translation>
 <translation id="7638584964844754484">غلط پاس فریز</translation>
 <translation id="7639276194483401980">{COUNT,plural, =0{متاثرہ پاس ورڈز}=1{‫{COUNT} متاثرہ پاس ورڈ}other{‫{COUNT} متاثرہ پاس ورڈز}}</translation>
 <translation id="7640669552036055091">‏Android سے ٹیبز</translation>
@@ -2334,7 +2334,6 @@ Handoff ترتیبات کے عام سیکشن میں بھی فعال ہونی ض
 <translation id="8157532349231307196"><ph name="NUMBER_OF_ACCOUNTS" /> اکاؤنٹس</translation>
 <translation id="8161614462829037225"><ph name="BIOMETRIC_AUTHENITCATION_TYPE" /> سے غیر مقفل کریں</translation>
 <translation id="8173034266693057059">لمبائی</translation>
-<translation id="8181328232274170248">جب بھی آپ اس سائٹ پر جائیں گے "<ph name="SITE_DOMAIN" />" کو آپ کا کیمرا استعمال کرنے کی اجازت ہے</translation>
 <translation id="8182037667962849780">{count,plural, =1{{website_1} کیلئے}=2{{website_1}، {website_2} کیلئے}=3{{website_1}، {website_2} اور 1 مزید کیلئے}other{{website_1}، {website_2} اور {more_count} مزید کیلئے}}</translation>
 <translation id="8184895727539791845">‏‫Gemini کو اپنا کیمرا استعمال کرنے کی اجازت دینے کے لیے، iOS کی ترتیبات میں کیمرا آن کریں</translation>
 <translation id="8185076488803799132">ایکسپورٹ کریں</translation>
@@ -2505,7 +2504,6 @@ Handoff ترتیبات کے عام سیکشن میں بھی فعال ہونی ض
 <translation id="8674716540979958118">آپ کے پاس متاثرہ پاس ورڈز ہیں۔</translation>
 <translation id="8679900250380464358">پڑھنے کی فہرست میں شامل کریں</translation>
 <translation id="8680787084697685621">اکاؤنٹ سائن ان کی تفصیلات پرانی ہیں۔</translation>
-<translation id="868648444055742370">‫"<ph name="SITE_DOMAIN" />" کو آپ کے مائیکروفون تک رسائی کی اجازت نہیں ہے</translation>
 <translation id="8690752723634292147">حذف کرنے کی توثیق کریں</translation>
 <translation id="8692107307702113268">پاس ورڈ میں 1000 سے زیادہ حروف ہیں</translation>
 <translation id="8692689525339542358">خطرناک سائٹس، ڈاؤن لوڈز اور ایکسٹینشنز سے تحفظ حاصل کریں۔</translation>
@@ -2581,7 +2579,7 @@ Handoff ترتیبات کے عام سیکشن میں بھی فعال ہونی ض
 <translation id="8893208530912252670">ویڈیوز</translation>
 <translation id="890009681345348416">‫40 سے زیادہ پاس ورڈز آٹو فل ہو گئے</translation>
 <translation id="8900845556227858314">براؤزر ایپ</translation>
-<translation id="8903042868629070803">‏اگر آپ کی عمر 18 سال یا اس سے زیادہ ہے تو Google آپ کی سرگزشت کو <ph name="BEGIN_LINK" />تخلیق کر سکنے والے AI ماڈلز کو تربیت دینے<ph name="END_LINK" /> کے لیے بھی استعمال کرتا ہے۔ آپ مستقبل کی چیٹس کے لیے کسی بھی وقت <ph name="BEGIN_LINK" />اسے آف<ph name="END_LINK" /> کر سکتی ہیں۔</translation>
+<translation id="8903042868629070803">‏اگر آپ کی عمر 18 سال یا اس سے زیادہ ہے تو Google آپ کی سرگزشت کو <ph name="BEGIN_LINK" />تخلیق کر سکنے والے AI ماڈلز کو تربیت دینے<ph name="END_LINK" /> کے لیے بھی استعمال کرتا ہے۔ آپ مستقبل کی چیٹس کے لیے کسی بھی وقت <ph name="BEGIN_LINK" />اسے آف<ph name="END_LINK" /> کر سکتے ہیں۔</translation>
 <translation id="890565330728586731">پیچھے</translation>
 <translation id="8907722425137681851">صفحہ میں تلاش کریں…</translation>
 <translation id="8909135823018751308">اشتراک کریں…</translation>

@@ -487,10 +487,6 @@ class TabStripModel {
   void UpdateWebContentsState(content::WebContents* contents,
                               TabChangeType change_type);
 
-  // Cause a tab to display a UI indication to the user that it needs their
-  // attention.
-  void SetTabNeedsAttention(content::WebContents* contents, bool attention);
-
   // Close all tabs at once. Code can use closing_all() above to defer
   // operations that might otherwise by invoked by the flurry of detach/select
   // notifications this method causes.
@@ -1327,6 +1323,11 @@ class TabStripModel {
   tab_groups::TabGroupId AddToNewGroupAndNotifyImpl(
       const std::vector<int>& indices,
       bool is_ephemeral);
+
+  // Enters / exits focus mode. Used by `EnterFocusMode()` / `ExitFocusMode()`
+  // and by other mutations that change focus as a side effect.
+  void EnterFocusModeImpl(const tab_groups::TabGroupId& group);
+  void ExitFocusModeImpl(std::optional<TabGroupFocusExitReason> reason);
 
   // Runs when the runner returned by `TakeEphemeralGroupRemovalLock()` runs or
   // is destroyed: releases the lock and removes `group_id` if it is still an

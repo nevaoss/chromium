@@ -37,6 +37,7 @@
 #include "chrome/browser/glic/service/glic_state_tracker.h"
 #include "chrome/browser/glic/service/metrics/glic_instance_helper_metrics.h"
 #include "chrome/browser/glic/service/metrics/glic_metrics_session_manager.h"
+#include "chrome/browser/glic/service/metrics/glic_structured_metrics_conversions.h"
 #include "chrome/browser/glic/service/metrics/metrics_types.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/common/chrome_features.h"
@@ -150,51 +151,45 @@ void RecordSelectionOverlayMetrics(
 }
 
 #if BUILDFLAG(STRUCTURED_METRICS_ENABLED)
-// Translates the browser-side enum into the structured metrics enum generated
-// from structured.xml. Written as an exhaustive switch with no default so that
-// adding a ClientLoadErrorReason without adding the matching structured.xml
-// variant is a compile error rather than a silently mislabelled metric.
-// LINT.IfChange(ToStructuredReason)
-metrics::structured::events::v2::glic::GlicClientLoadErrorReason
-ToStructuredReason(ClientLoadErrorReason reason) {
-  using Reason =
-      metrics::structured::events::v2::glic::GlicClientLoadErrorReason;
-  switch (reason) {
-    case ClientLoadErrorReason::kUnknown:
-      return Reason::UNKNOWN;
-    case ClientLoadErrorReason::kUnavailable:
-      return Reason::UNAVAILABLE;
-    case ClientLoadErrorReason::kIneligibleAccount:
-      return Reason::INELIGIBLE_ACCOUNT;
-    case ClientLoadErrorReason::kLocationMismatch:
-      return Reason::LOCATION_MISMATCH;
-    case ClientLoadErrorReason::kDisabledByAdmin:
-      return Reason::DISABLED_BY_ADMIN;
-    case ClientLoadErrorReason::kOffline:
-      return Reason::OFFLINE;
-    case ClientLoadErrorReason::kSignIn:
-      return Reason::SIGN_IN;
-    case ClientLoadErrorReason::kCookieSyncFailed:
-      return Reason::COOKIE_SYNC_FAILED;
-    case ClientLoadErrorReason::kGuestLoadFailed:
-      return Reason::GUEST_LOAD_FAILED;
-    case ClientLoadErrorReason::kGuestProcessGone:
-      return Reason::GUEST_PROCESS_GONE;
-    case ClientLoadErrorReason::kClientError:
-      return Reason::CLIENT_ERROR;
-    case ClientLoadErrorReason::kClientLoadTimeout:
-      return Reason::CLIENT_LOAD_TIMEOUT;
-    case ClientLoadErrorReason::kWarmedTimeout:
-      return Reason::WARMED_TIMEOUT;
-    case ClientLoadErrorReason::kGuestOriginBlocked:
-      return Reason::GUEST_ORIGIN_BLOCKED;
-    case ClientLoadErrorReason::kGuestApiNotAllowed:
-      return Reason::GUEST_API_NOT_ALLOWED;
-    case ClientLoadErrorReason::kPendingProviderChange:
-      return Reason::PENDING_PROVIDER_CHANGE;
+// Translates GlicInstanceMetrics::FreDecision into the structured metrics
+// enum; exhaustive so a new decision without a structured.xml variant fails
+// to compile.
+metrics::structured::events::v2::glic::GlicFreDecision ToStructuredFreDecision(
+    GlicInstanceMetrics::FreDecision decision) {
+  using Decision = metrics::structured::events::v2::glic::GlicFreDecision;
+  using FreDecision = GlicInstanceMetrics::FreDecision;
+  switch (decision) {
+    case FreDecision::kAccepted:
+      return Decision::ACCEPTED;
+    case FreDecision::kNoThanks:
+      return Decision::NO_THANKS;
+    case FreDecision::kPanelClosed:
+      return Decision::PANEL_CLOSED;
+    case FreDecision::kInstanceDestroyed:
+      return Decision::INSTANCE_DESTROYED;
+    case FreDecision::kAcceptedElsewhere:
+      return Decision::ACCEPTED_ELSEWHERE;
   }
 }
-// LINT.ThenChange(//chrome/browser/glic/glic_enums.h:ClientLoadErrorReason)
+
+// As above, for GlicInstanceMetrics::TurnEnd.
+metrics::structured::events::v2::glic::GlicTurnEnd ToStructuredTurnEnd(
+    GlicInstanceMetrics::TurnEnd end) {
+  using End = metrics::structured::events::v2::glic::GlicTurnEnd;
+  using TurnEnd = GlicInstanceMetrics::TurnEnd;
+  switch (end) {
+    case TurnEnd::kResponseCompleted:
+      return End::RESPONSE_COMPLETED;
+    case TurnEnd::kStoppedByUser:
+      return End::STOPPED_BY_USER;
+    case TurnEnd::kStoppedOther:
+      return End::STOPPED_OTHER;
+    case TurnEnd::kSuperseded:
+      return End::SUPERSEDED;
+    case TurnEnd::kInstanceDestroyed:
+      return End::INSTANCE_DESTROYED;
+  }
+}
 #endif
 
 std::string_view GetTurnModeSuffix(bool is_actor) {
@@ -271,7 +266,11 @@ bool GlicInstanceMetrics::CanRecordOptInImpression() const {
 }
 
 void GlicInstanceMetrics::OnOptinImpression() {
+  // Remembered for the FRE attempt even when the UMA impression is
+  // suppressed or disabled.
+  guest_reported_opt_in_impression_ = true;
   if (!CanRecordOptInImpression()) {
+    MaybeRecordFreImpression();
     return;
   }
   is_opt_in_pending_ = true;
@@ -301,6 +300,88 @@ void GlicInstanceMetrics::RecordOptInImpression() {
   is_opt_in_pending_ = false;
   opt_in_impression_recorded_for_current_open_ = true;
   LogEvent(GlicInstanceEvent::kOptInImpression);
+  MaybeRecordFreImpression();
+}
+
+void GlicInstanceMetrics::OnOnboardingCompleted() {
+  RecordFreDecision(FreDecision::kAccepted);
+}
+
+void GlicInstanceMetrics::OnOptinRejected() {
+  RecordFreDecision(FreDecision::kNoThanks);
+}
+
+void GlicInstanceMetrics::OnUserInputHeldForOnboarding() {
+  held_input_pending_ = true;
+}
+
+void GlicInstanceMetrics::MaybeStartFreAttempt() {
+  if (fre_attempt_.has_value()) {
+    return;
+  }
+  fre_attempt_ = FreAttempt{
+      .invocation_id = active_invocation_id_,
+      .source = last_invocation_source_,
+      .start_time = base::TimeTicks::Now(),
+  };
+  // A warmed instance, or a guest kept across a close and reopen, has
+  // already reported the impression; record it for this attempt now.
+  MaybeRecordFreImpression();
+}
+
+void GlicInstanceMetrics::MaybeRecordFreImpression() {
+  if (!guest_reported_opt_in_impression_ || !is_client_ready_ ||
+      !visibility_tracker_->state()) {
+    return;
+  }
+  RecordFreImpression();
+}
+
+void GlicInstanceMetrics::RecordFreImpression() {
+  if (!fre_attempt_.has_value() || fre_attempt_->impression_recorded) {
+    return;
+  }
+  fre_attempt_->impression_recorded = true;
+#if BUILDFLAG(STRUCTURED_METRICS_ENABLED)
+  metrics::structured::events::v2::glic::FreImpression event;
+  event.SetInvocationSource(static_cast<int>(fre_attempt_->source))
+      .SetElapsedMs(
+          (base::TimeTicks::Now() - fre_attempt_->start_time).InMilliseconds());
+  if (fre_attempt_->invocation_id.has_value()) {
+    event.SetInvocationId(*fre_attempt_->invocation_id);
+  }
+  metrics::structured::StructuredMetricsClient::Record(std::move(event));
+#endif
+}
+
+void GlicInstanceMetrics::RecordFreDecision(FreDecision decision) {
+  std::optional<FreAttempt> attempt = std::exchange(fre_attempt_, std::nullopt);
+  const bool user_decided =
+      decision == FreDecision::kAccepted || decision == FreDecision::kNoThanks;
+  if (!attempt.has_value() && !user_decided) {
+    return;
+  }
+  // A panel closed or an instance destroyed after the profile consented
+  // through another instance or surface is not a pending FRE being lost.
+  // Consent through this instance ended the attempt before getting here.
+  if (!user_decided && GlicEnabling::HasConsentedForProfile(profile_)) {
+    decision = FreDecision::kAcceptedElsewhere;
+  }
+#if BUILDFLAG(STRUCTURED_METRICS_ENABLED)
+  metrics::structured::events::v2::glic::FreDecision event;
+  event.SetDecision(ToStructuredFreDecision(decision))
+      .SetInvocationSource(
+          static_cast<int>(attempt ? attempt->source : last_invocation_source_))
+      .SetImpressionRecorded(attempt && attempt->impression_recorded ? 1 : 0);
+  if (attempt.has_value()) {
+    event.SetElapsedMs(
+        (base::TimeTicks::Now() - attempt->start_time).InMilliseconds());
+    if (attempt->invocation_id.has_value()) {
+      event.SetInvocationId(*attempt->invocation_id);
+    }
+  }
+  metrics::structured::StructuredMetricsClient::Record(std::move(event));
+#endif
 }
 
 void GlicInstanceMetrics::OnTooltipImpression(
@@ -392,6 +473,8 @@ void GlicInstanceMetrics::OnInstanceDestroyed() {
   FinalizePendingResponse(base::TimeTicks::Now());
 
   session_manager_.OnOwnerDestroyed();
+  RecordFreDecision(FreDecision::kInstanceDestroyed);
+  RecordTurnTerminated(TurnEnd::kInstanceDestroyed);
 
   if (visibility_tracker_ && visibility_tracker_->state()) {
     RecordTooltipClosedMetrics();
@@ -497,6 +580,7 @@ void GlicInstanceMetrics::OnVisibilityChanged(bool is_visible) {
     }
   }
   MaybeRecordOptInImpression();
+  MaybeRecordFreImpression();
 }
 
 void GlicInstanceMetrics::OnBind() {
@@ -886,7 +970,7 @@ void GlicInstanceMetrics::OnInstanceHidden() {
   open_start_time_ = base::TimeTicks();
 }
 
-void GlicInstanceMetrics::OnClose() {
+void GlicInstanceMetrics::OnClose(bool is_active_embedder) {
   base::RecordAction(base::UserMetricsAction("Glic.Instance.Close"));
   LogEvent(GlicInstanceEvent::kClose);
   metric_reporter_.RecordEnumeration("PanelWebUiState.FinishState3",
@@ -896,6 +980,9 @@ void GlicInstanceMetrics::OnClose() {
     base::UmaHistogramEnumeration("Glic.Fre.PanelWebUiState.FinishState",
                                   last_web_ui_state_);
   }
+  if (is_active_embedder) {
+    RecordFreDecision(FreDecision::kPanelClosed);
+  }
   MaybeRecordTimeToDismissWhileLoading();
   CancelNativeFreWait();
   invocation_load_state_ = {};
@@ -903,6 +990,10 @@ void GlicInstanceMetrics::OnClose() {
   // A frame submitted during this invocation is stale for the next one.
   guest_actionable_.frame_submitted_while_hidden = false;
   opt_in_impression_recorded_for_current_open_ = false;
+  open_invocation_id_.reset();
+  // A prompt held in this open that was never released is restored by the
+  // client in a later session and reported as a plain submit then.
+  held_input_pending_ = false;
   open_start_time_ = base::TimeTicks();
 }
 
@@ -1078,6 +1169,7 @@ void GlicInstanceMetrics::OnOpen(glic::mojom::InvocationSource source,
   // 2. Log Events
   LogEvent(GlicInstanceEvent::kOpen);
   if (!GlicEnabling::HasConsentedForProfile(profile_)) {
+    MaybeStartFreAttempt();
     auto fre_tracker = std::make_unique<GlicFreImpressionCuiTracker>();
     if (opt_in_impression_recorded_for_current_open_) {
       fre_tracker->OnEvent(GlicInstanceEvent::kOptInImpression);
@@ -1085,10 +1177,15 @@ void GlicInstanceMetrics::OnOpen(glic::mojom::InvocationSource source,
       cui_trackers_.push_back(std::move(fre_tracker));
     }
     if (native_fre_state_ == NativeFreState::kWaitingForAccept) {
+      base::RecordAction(
+          base::UserMetricsAction("Glic.Fre.NativeFreTriggered"));
       if (base::FeatureList::IsEnabled(features::kGlicOptInImpressionMetrics) &&
           !opt_in_impression_recorded_for_current_open_) {
         RecordOptInImpression();
       }
+      // The native FRE card is the consent screen for this attempt; it is on
+      // screen as soon as the panel opens, before the web client is ready.
+      RecordFreImpression();
       RecordPanelPresentationTime(now);
       RecordTimeToActionable(now);
     }
@@ -1185,6 +1282,9 @@ void GlicInstanceMetrics::UninterruptActorTask() {
 void GlicInstanceMetrics::SetActiveInvocationId(
     std::optional<uint64_t> invocation_id) {
   active_invocation_id_ = invocation_id;
+  if (invocation_id.has_value()) {
+    open_invocation_id_ = invocation_id;
+  }
   active_invocation_start_time_ =
       invocation_id ? base::TimeTicks::Now() : base::TimeTicks();
   input_focused_for_current_invocation_ = false;
@@ -1194,7 +1294,7 @@ void GlicInstanceMetrics::OnClientLoadError(ClientLoadErrorReason reason) {
   CancelNativeFreWait();
 #if BUILDFLAG(STRUCTURED_METRICS_ENABLED)
   metrics::structured::events::v2::glic::ClientLoadError event;
-  event.SetReason(ToStructuredReason(reason));
+  event.SetReason(ToStructuredClientLoadErrorReason(reason));
   if (active_invocation_id_.has_value()) {
     event.SetInvocationId(*active_invocation_id_);
     event.SetElapsedMs((base::TimeTicks::Now() - active_invocation_start_time_)
@@ -1349,6 +1449,7 @@ void GlicInstanceMetrics::OnClientReady() {
   client_ready_time_ = base::TimeTicks::Now();
   input_focused_after_client_ready_ = false;
   MaybeRecordOptInImpression();
+  MaybeRecordFreImpression();
   LogEvent(GlicInstanceEvent::kClientReady);
   RecordPanelPresentationTime(client_ready_time_);
 }
@@ -1451,6 +1552,7 @@ void GlicInstanceMetrics::OnGuestReset() {
       native_fre_state_ == NativeFreState::kWaitingForAccept;
   guest_actionable_ = {};
   guest_actionable_.recorded = keep_recorded;
+  guest_reported_opt_in_impression_ = false;
 }
 
 bool GlicInstanceMetrics::IsWaitingForActionable() const {
@@ -1585,9 +1687,21 @@ void GlicInstanceMetrics::OnUserInputSubmitted(mojom::WebClientMode mode,
     }
   }
 
+  // A turn that never got a response is dropped here without the client
+  // ever reporting it stopped; record that before it is forgotten.
+  RecordTurnTerminated(TurnEnd::kSuperseded);
+
   // Reset turn data and start populating it for the new turn being started.
   turn_ = {};
   turn_.input_submitted_time_ = base::TimeTicks::Now();
+  turn_.seq_ = ++turn_count_;
+  // A held message-first prompt is released after consent, so the profile's
+  // status alone would call it a post-consent turn.
+  turn_.pre_consent_ = std::exchange(held_input_pending_, false) ||
+                       !GlicEnabling::HasConsentedForProfile(profile_);
+  turn_.prompt_type_ = prompt_type;
+  turn_.invocation_id_ =
+      active_invocation_id_ ? active_invocation_id_ : open_invocation_id_;
   if (sharing_manager_) {
     // Use the focused tab for UKM source if available. If no tab is focused,
     // leave turn_.chosen_source_id_ as its default of NoURLSourceId.
@@ -1599,6 +1713,49 @@ void GlicInstanceMetrics::OnUserInputSubmitted(mojom::WebClientMode mode,
   turn_.input_mode_ = mode;
   input_mode_ = mode;
   inputs_modes_used_.Put(mode);
+  RecordTurnSubmitted();
+}
+
+void GlicInstanceMetrics::RecordTurnSubmitted() {
+#if BUILDFLAG(STRUCTURED_METRICS_ENABLED)
+  metrics::structured::events::v2::glic::TurnSubmitted event;
+  event.SetTurnSeq(turn_.seq_)
+      .SetPreConsent(turn_.pre_consent_ ? 1 : 0)
+      .SetPromptType(static_cast<int>(turn_.prompt_type_))
+      .SetInputMode(static_cast<int>(turn_.input_mode_))
+      .SetInvocationSource(static_cast<int>(last_invocation_source_));
+  if (turn_.invocation_id_.has_value()) {
+    event.SetInvocationId(*turn_.invocation_id_);
+  }
+  metrics::structured::StructuredMetricsClient::Record(std::move(event));
+#endif
+}
+
+void GlicInstanceMetrics::RecordTurnTerminated(TurnEnd end) {
+  if (turn_.seq_ == 0 || turn_.input_submitted_time_.is_null()) {
+    return;
+  }
+#if BUILDFLAG(STRUCTURED_METRICS_ENABLED)
+  const base::TimeTicks now = base::TimeTicks::Now();
+  metrics::structured::events::v2::glic::TurnTerminated event;
+  event.SetTurnSeq(turn_.seq_)
+      .SetEnd(ToStructuredTurnEnd(end))
+      .SetPreConsent(turn_.pre_consent_ ? 1 : 0)
+      .SetHadContext(turn_.did_request_context_ ? 1 : 0)
+      .SetTimeToEndMs((now - turn_.input_submitted_time_).InMilliseconds());
+  if (!turn_.response_started_time_.is_null()) {
+    event.SetTimeToResponseStartMs(
+        (turn_.response_started_time_ - turn_.input_submitted_time_)
+            .InMilliseconds());
+  }
+  if (turn_.invocation_id_.has_value()) {
+    event.SetInvocationId(*turn_.invocation_id_);
+  }
+  metrics::structured::StructuredMetricsClient::Record(std::move(event));
+#endif
+  // Not reset wholesale: OnResponseStopped() still reads the turn. Clearing
+  // the sequence number is what marks it as terminated.
+  turn_.seq_ = 0;
 }
 
 void GlicInstanceMetrics::DidRequestContextFromFocusedTab() {
@@ -1612,6 +1769,13 @@ void GlicInstanceMetrics::DidRequestContextFromTab() {
 }
 
 void GlicInstanceMetrics::OnResponseStarted() {
+  if (turn_.response_started_time_.is_null()) {
+    turn_.response_started_time_ = base::TimeTicks::Now();
+  }
+  RecordResponseStarted();
+}
+
+void GlicInstanceMetrics::RecordResponseStarted() {
   LogEvent(GlicInstanceEvent::kResponseStarted);
   base::RecordAction(base::UserMetricsAction("GlicResponseStart"));
   turn_.response_started_ = true;
@@ -1677,9 +1841,10 @@ void GlicInstanceMetrics::OnResponseStopped(mojom::ResponseStopCause cause) {
   bool has_action_result = !turn_.action_result_submitted_time_.is_null();
 
   // The client may call "stopped" without "started" for very short responses.
-  // We synthetically call it ourselves in this case.
+  // Synthetically record legacy response-start metrics without populating
+  // `turn_.response_started_time_` on `TurnTerminated`.
   if ((has_input || has_action_result) && !turn_.response_started_) {
-    OnResponseStarted();
+    RecordResponseStarted();
   }
 
   base::RecordAction(base::UserMetricsAction("GlicResponseStop"));
@@ -1689,11 +1854,13 @@ void GlicInstanceMetrics::OnResponseStopped(mojom::ResponseStopCause cause) {
       cause_suffix = ".ByUser";
       base::RecordAction(base::UserMetricsAction("GlicResponseStopByUser"));
       LogEvent(GlicInstanceEvent::kResponseStoppedByUser);
+      RecordTurnTerminated(TurnEnd::kStoppedByUser);
       break;
     case mojom::ResponseStopCause::kOther:
       cause_suffix = ".Other";
       base::RecordAction(base::UserMetricsAction("GlicResponseStopOther"));
       LogEvent(GlicInstanceEvent::kResponseStoppedOther);
+      RecordTurnTerminated(TurnEnd::kStoppedOther);
       break;
     case mojom::ResponseStopCause::kUnknown:
       // `kUnknown` represents an omitted stop cause (`cause === undefined`)
@@ -1702,6 +1869,7 @@ void GlicInstanceMetrics::OnResponseStopped(mojom::ResponseStopCause cause) {
       base::RecordAction(
           base::UserMetricsAction("GlicResponseStopUnknownCause"));
       LogEvent(GlicInstanceEvent::kResponseStoppedSuccess);
+      RecordTurnTerminated(TurnEnd::kResponseCompleted);
       break;
   }
 
