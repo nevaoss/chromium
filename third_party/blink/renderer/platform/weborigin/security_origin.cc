@@ -77,8 +77,8 @@ const String& EnsureNonNull(const String& string) {
 #if BUILDFLAG(IS_NEVA_APPRUNTIME)
 // static
 std::string& SecurityOrigin::MutableLocalOrigin() {
-  DEFINE_THREAD_SAFE_STATIC_LOCAL(std::string, local_origin, ());
-  return local_origin;
+  static base::NoDestructor<std::string> local_origin;
+  return *local_origin;
 }
 #endif
 
