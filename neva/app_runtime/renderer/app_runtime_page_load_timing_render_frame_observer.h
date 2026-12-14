@@ -22,6 +22,7 @@
 #include "base/time/time.h"
 #include "content/public/renderer/render_frame.h"
 #include "content/public/renderer/render_frame_observer.h"
+#include "third_party/blink/public/web/web_local_frame_observer.h"
 
 namespace content {
 class RenderView;
@@ -30,16 +31,19 @@ class RenderView;
 namespace neva_app_runtime {
 
 class AppRuntimePageLoadTimingRenderFrameObserver
-    : public content::RenderFrameObserver {
+    : public content::RenderFrameObserver,
+      public blink::WebLocalFrameObserver {
  public:
   explicit AppRuntimePageLoadTimingRenderFrameObserver(
       content::RenderFrame* render_frame);
   ~AppRuntimePageLoadTimingRenderFrameObserver() override;
 
   // RenderFrameObserver implementation
-  void DidChangePerformanceTiming() override;
-
   void OnDestruct() override;
+
+  // blink::WebLocalFrameObserver implementation
+  void OnFrameDetached() override;
+  void DidChangePerformanceTiming() override;
 
  private:
   bool HasNoRenderFrame() const;
