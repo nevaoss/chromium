@@ -58,6 +58,7 @@
 #include "chrome/browser/glic/public/glic_provider_spec.h"
 #include "chrome/browser/glic/public/service/glic_activity_manager.h"
 #include "chrome/browser/glic/public/service/legacy_glic_activity_manager.h"
+#include "chrome/browser/glic/service/glic_activity_manager_impl.h"
 #include "chrome/browser/glic/service/glic_instance_coordinator_impl.h"
 #include "chrome/browser/glic/suggestions/contextual_cueing_service.h"
 #include "chrome/browser/glic/suggestions/contextual_cueing_service_factory.h"
@@ -199,11 +200,11 @@ GlicKeyedService::GlicKeyedService(
           this,
           enabling_.get(),
           contextual_cueing_service)),
-      activity_manager_(
-          base::FeatureList::IsEnabled(features::kGlicActivityHub)
-              ? std::make_unique<GlicActivityManager>(profile_,
-                                                      *instance_coordinator_)
-              : nullptr),
+      activity_manager_(base::FeatureList::IsEnabled(features::kGlicActivityHub)
+                            ? std::make_unique<GlicActivityManagerImpl>(
+                                  profile_,
+                                  *instance_coordinator_)
+                            : nullptr),
       legacy_activity_manager_(
           base::FeatureList::IsEnabled(features::kGlicActivityHub)
               ? nullptr
@@ -401,8 +402,9 @@ void GlicKeyedService::CloseAndShutdown(
   instance_coordinator().CloseAndShutdownInstanceWithFrame(render_frame_host);
 }
 
-void GlicKeyedService::CloseFloatingPanel() {
-  instance_coordinator().Close({});
+void GlicKeyedService::CloseAllForLockedFullscreen() {
+  static_cast<GlicInstanceCoordinatorImpl&>(instance_coordinator())
+      .CloseAllForLockedFullscreen();
 }
 
 GlicInstanceCoordinator& GlicKeyedService::instance_coordinator() const {
@@ -423,10 +425,6 @@ GlicKeyedService::active_instance_sharing_manager() {
 bool GlicKeyedService::IsPanelShowingForBrowser(
     const BrowserWindowInterface& bwi) const {
   return instance_coordinator().IsPanelShowingForBrowser(bwi);
-}
-
-bool GlicKeyedService::IsWindowDetached() const {
-  return instance_coordinator().IsDetached();
 }
 
 base::CallbackListSubscription
@@ -607,11 +605,6 @@ GlicInstance* GlicKeyedService::GetInstanceForActiveTab(
     return nullptr;
   }
   return instance_coordinator().GetInstanceForTab(tab_list->GetActiveTab());
-}
-
-void GlicKeyedService::Close(
-    content::RenderFrameHost* outermost_render_frame_host) {
-  instance_coordinator().CloseInstanceWithFrame(outermost_render_frame_host);
 }
 
 void GlicKeyedService::Archive(

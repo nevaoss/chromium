@@ -1210,6 +1210,8 @@ export class GlicBrowserHostImpl implements GlicBrowserHost,
     this.handler.setOnboardingCompleted();
   }
 
+  setGuestUrlQueryParam?: (key: string, value: string|null) => Promise<void>;
+
   isOnboardingCompleted?(): ObservableValue<boolean> {
     return this.onboardingCompleted;
   }
@@ -1222,6 +1224,10 @@ class GlicBrowserHostMetricsImpl implements GlicBrowserHostMetrics {
     this.handler.onOptinImpression();
   }
 
+  onOptinRejected(): void {
+    this.handler.onOptinRejected();
+  }
+
   onInputFocused(): void {
     this.handler.onInputFocused();
   }
@@ -1230,6 +1236,10 @@ class GlicBrowserHostMetricsImpl implements GlicBrowserHostMetrics {
     this.handler.onUserInputSubmitted(
         webClientModeToMojo(mode),
         enumFromClient(promptType) ?? PromptTypeMojo.kUnspecified);
+  }
+
+  onUserInputHeldForOnboarding(): void {
+    this.handler.onUserInputHeldForOnboarding();
   }
 
   onReaction(reactionType: number): void {

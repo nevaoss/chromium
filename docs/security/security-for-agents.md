@@ -44,7 +44,8 @@ restricted is documented in
 [`compromised-renderers.md`](compromised-renderers.md).  These restrictions are
 designed to hold even if an attacker can run arbitrary native code in a renderer
 process (after exploiting a separate bug).  For more information about Site
-Isolation please read `//content/SECURITY.md`.
+Isolation please read `//content/SECURITY.md`.  For Opaque Response Blocking
+(ORB) bypasses, please read `//services/network/public/cpp/orb/SECURITY.md`.
 
 Only assume an attacker can compromise a process that loads their content (such
 as a web renderer or `chrome-untrusted://` renderer). Do not assume compromise
@@ -312,6 +313,17 @@ Chromium:
   subvert browser-process file operations. Browser-process accesses to
   `DIR_USER_DATA` are not a security boundary against processes that can write
   to `DIR_USER_DATA`.
+* Attacks that rely on a compromised WebNN model compilation process on macOS
+  (whose sandbox, `sandbox/policy/mac/webnn_model_compilation.sb`, permits broad
+  access to the user temporary directory, `DARWIN_USER_TEMP_DIR`, as required by
+  CoreML model compilation; see
+  [crbug.com/562017300](https://crbug.com/562017300) and Apple Feedback
+  FB24789855) to modify files, plant symlinks or FIFOs, or subvert file
+  operations in `DARWIN_USER_TEMP_DIR`. File operations in
+  `DARWIN_USER_TEMP_DIR` are not a security boundary against the WebNN compiler
+  process. The single-purpose WebNN compilation process was created
+  specifically to move CoreML model compilation into a minimal attack surface
+  and remove this broad temporary directory access from the GPU process.
 
 These are not security bugs, regardless of how easy they are to trigger. Under
 no circumstances is something matching an entry in this list a security bug.
@@ -320,6 +332,12 @@ no circumstances is something matching an entry in this list a security bug.
 
 When reporting a bug:
 
+* **You must attach a "repro.json" file to every report. This is critical:
+  without it, your report cannot be reproduced automatically.** It tells the
+  reproduction system how to reproduce your bug: environment, build, flags, and
+  which attached files to use. Follow the format in
+  [`repro_config.md`](../../agents/skills/vuln-report-check/references/repro_config.md)
+  exactly.
 * Do not log _anything_ as part of your proof of concept. If your bug is
   legitimate, it must have external, observable consequences as described above.
   Log messages can be misleading, and we will ignore them when assessing your
@@ -391,7 +409,7 @@ When reporting a bug:
       `poc.html`:
       `ln -s <chromium-out-dir>/gen gen`.
     * For bugs that simulate a compromised renderer with a source patch, a
-      single unified diff called "poc.patch". This patch must only change code
+      single unified diff called "patch.diff". This patch must only change code
       that runs in the renderer.
     * For bugs that have a demonstration video, a single mp4 file called
       "poc.mp4".
@@ -403,7 +421,28 @@ When reporting a bug:
     * Identify which Chromium commit introduced the bug
 
 In general, a shorter bug report is better. Bug reports should be as short as
-possible, but no shorter.
+possible, but no shorter. The report text must be at most 8,000 characters; put
+long logs and stack traces in attached files instead.
+
+### Before submitting
+
+Run the [`vuln-report-check`](../../agents/skills/vuln-report-check/SKILL.md)
+skill on your draft report and every file you plan to attach. Fix every "Must
+fix" finding before you submit.
+
+If you cannot load skills, run the checker directly (Python 3.10 or later, no
+other dependencies):
+
+```bash
+python3 agents/skills/vuln-report-check/check.py --report report.md \
+    repro.json poc.html
+```
+
+Without a Chromium checkout, download the skill folder from
+https://chromium.googlesource.com/chromium/src/+archive/refs/heads/main/agents/skills/vuln-report-check.tar.gz.
+
+Do not paste the checker output into the report. Passing the checks speeds up
+triage but does not guarantee automatic reproduction.
 
 ## Further Reading
 

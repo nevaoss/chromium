@@ -530,6 +530,8 @@ chromium-metrics-reviews@google.com.
   <int value="6" label="Hardware VP9 encoder"/>
   <int value="7" label="Software AV1 encoder"/>
   <int value="8" label="Hardware AV1 encoder"/>
+  <int value="9" label="Software HEVC encoder"/>
+  <int value="10" label="Hardware HEVC encoder"/>
 </enum>
 
 <!-- LINT.ThenChange(//media/cast/encoding/video_encoder.cc:CastStreamingVideoEncoderType) -->
@@ -893,11 +895,6 @@ chromium-metrics-reviews@google.com.
 </enum>
 
 <!-- LINT.ThenChange(//ui/views/widget/desktop_aura/desktop_window_tree_host_win.h:DisplayAffinityResult) -->
-
-<enum name="DisplayCapturePolicyResult">
-  <int value="0" label="kDisallowed"/>
-  <int value="1" label="kAllowed"/>
-</enum>
 
 <enum name="DocumentPictureInPictureCloseReason">
   <int value="0" label="Other"/>
@@ -1444,13 +1441,6 @@ chromium-metrics-reviews@google.com.
   <int value="2" label="False"/>
 </enum>
 
-<enum name="GetDisplayMediaConstraintsDisplaySurface">
-  <int value="0" label="Not specified"/>
-  <int value="1" label="Tab"/>
-  <int value="2" label="Window"/>
-  <int value="3" label="Monitor"/>
-</enum>
-
 <enum name="GetDisplayMediaIncludeExcludeConstraint">
   <int value="0" label="Not specified"/>
   <int value="1" label="Include"/>
@@ -1536,12 +1526,6 @@ chromium-metrics-reviews@google.com.
   <int value="4318" label="NVIDIA"/>
   <int value="5140" label="Microsoft"/>
   <int value="32902" label="Intel"/>
-</enum>
-
-<enum name="HighlightedTabDiscardStatus">
-  <int value="0" label="NoTabsHighlighted"/>
-  <int value="1" label="AllHighlightedTabsNonDiscarded"/>
-  <int value="2" label="DiscardedTabHighlightedAtLeastOnce"/>
 </enum>
 
 <!-- LINT.IfChange(ImplementationClassification) -->
@@ -2606,11 +2590,6 @@ chromium-metrics-reviews@google.com.
   <int value="1" label="Window List Updated"/>
   <int value="2" label="Primary App Removed"/>
   <int value="3" label="Application Audio Requested"/>
-</enum>
-
-<enum name="SelectedTabDiscardStatus">
-  <int value="0" label="NonDiscarded"/>
-  <int value="1" label="Discarded"/>
 </enum>
 
 <!-- LINT.IfChange(SmoothVolatility) -->

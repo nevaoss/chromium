@@ -9,6 +9,7 @@
 <translation id="1010136228650201057">Колдонуучунун маалыматтарын шифрлөө</translation>
 <translation id="1011003645819296594">Сакталган түзмөктөр</translation>
 <translation id="1011355516189274711">Кеп синтезаторунун үн деңгээли</translation>
+<translation id="1012876632442809908">USB-C түзмөгү (маңдайкы оюкча)</translation>
 <translation id="1015041505466489552">TrackPoint</translation>
 <translation id="1022719295563085177">Демейки тармак</translation>
 <translation id="1026655690966755180">Оюкча кошуу</translation>
@@ -56,6 +57,7 @@
 <translation id="1148624853678088576">Баары даяр!</translation>
 <translation id="1149483087970735785">Ыңгайлуу технология</translation>
 <translation id="1150490752229770117">Бул <ph name="DEVICE_TYPE" /> үчүн программаны жаңылоо жана коопсуздук жаңыртуу акыркы жолу автоматтык түрдө аткарылат. Кийинки жаңыртууларды алуу үчүн учурдагы үлгүсүн кийинки версияга көтөрүңүз. <ph name="LINK_BEGIN" />Кеңири маалымат<ph name="LINK_END" /></translation>
+<translation id="1152920704813762236">ChromeOS жөнүндө</translation>
 <translation id="1155816283571436363">Телефонуңузга туташууда</translation>
 <translation id="1160800016654917722">Терезе ылдый жана солго жылдырылды</translation>
 <translation id="1164015913575846413">alt + чыкылдатуу</translation>
@@ -85,6 +87,7 @@
 <translation id="1245628370644070008">Түзмөктөгү маалыматты калыбына келтирүү</translation>
 <translation id="1247372569136754018">Микрофон (ички)</translation>
 <translation id="1251366534849411931">Ачуучу ийри кашаа жетишпейт: <ph name="ERROR_LINE" /></translation>
+<translation id="1251578593170406502">Мобилдик тармактар изделүүдө...</translation>
 <translation id="1254593899333212300">Интернетке түз туташуу</translation>
 <translation id="1261380933454402672">Жөнөкөй</translation>
 <translation id="1263733306853729545">Талапкерлер тизмесин барактоо үчүн <ph name="MINUS" /> жана <ph name="EQUAL" /> баскычтарын колдонуңуз</translation>
@@ -94,11 +97,13 @@
 <translation id="126768002343224824">16x</translation>
 <translation id="1275936815032730048">жүргүзгүч + oңго жебе</translation>
 <translation id="1280332775949918163">Терезени кыстаруу</translation>
+<translation id="1285625592773741684">Учурда дайын-даректердин өткөрүлүшү "Мобилдик трафик" деп коюлган</translation>
 <translation id="1285815028662278915">Мобилдик трафикте байланыш түйүнү колдоого алынбашы мүмкүн. <ph name="BEGIN_LINK_LEARN_MORE" />Кеңири маалымат<ph name="END_LINK_LEARN_MORE" /></translation>
 <translation id="1288037062697528143">Түнкү режим күн батканда автоматтык түрдө күйөт</translation>
 <translation id="1288300545283011870">Кептин параметрлери</translation>
 <translation id="1291057703584594733">Буга чейин дайындалган жаңсоону тандоо аны баштапкы аракетинен өчүрөт.</translation>
 <translation id="1291421198328146277">Баскычтарды баштапкы абалга келтирүү</translation>
+<translation id="1293264513303784526">USB-C түзмөгү (сол жактагы оюкча)</translation>
 <translation id="1293360286536751243">"<ph name="MAIN_GESTURE" />" жаңсоосу "<ph name="CONFLICTING_GESTURE_ONE" />", "<ph name="CONFLICTING_GESTURE_TWO" />" жана "<ph name="CONFLICTING_GESTURE_THREE" />" жаңсоолоруна дал келип калышы ыктымал. Эгер мүмкүн болсо, башка жаңсоону тандаңыз.</translation>
 <translation id="1293556467332435079">Файлдар</translation>
 <translation id="1313405956111467313">Автоматтык прокси конфигурациясы</translation>
@@ -170,6 +175,7 @@
 <translation id="1536883206862903762">Ушуну менен кеңейтүүлөр өчүрүлүп, параметрлер коопсуз демейки параметрлерге кайтарат. Өтмөктөр, файлдар жана cookie файлдары сакталган бойдон калат. <ph name="LINK_BEGIN" />Кеңири маалымат<ph name="LINK_END" /></translation>
 <translation id="1537254971476575106">Толук экран лупасы</translation>
 <translation id="1539727654733007771">Мобилдик тармактар туураланган жок. Жаңы <ph name="BEGIN_LINK" />профилди<ph name="END_LINK" /> жүктөп алыңыз.</translation>
+<translation id="1547295885616600893">ChromeOS тутуму кошумча <ph name="BEGIN_LINK_CROS_OSS" />баштапкы коду ачык программалык камсыздоонун<ph name="END_LINK_CROS_OSS" /> жардамы менен, иштейт.</translation>
 <translation id="1547808936554660006">eSIM-картада орнотулган профилдер "Жууп салуу" менен өчүрүлбөй турганын түшүнөм</translation>
 <translation id="1549275686094429035">ARC иштетилди</translation>
 <translation id="1554640914375980459">Билдирме келгенде экран өчүп күйөт. Эгер жарыкка сезимтал болсоңуз, жарык менен коштолгон билдирмелерди абайлап колдонуңуз.</translation>
@@ -215,6 +221,7 @@
 <translation id="1648528859488547844">Жайгашкан жерди аныктоо үчүн Wi‑Fi же мобилдик тармактар колдонулсун</translation>
 <translation id="1650407365859096313">Жаңы өтмөктө ачат. Уруксат абалы: <ph name="PERMISSION_STATE" /></translation>
 <translation id="1652326691684645429">Nearby Share функциясын иштетүү</translation>
+<translation id="1662146548738125461">ChromeOS Flex жөнүндө маалымат</translation>
 <translation id="1663698992894057019">Коопсуздук системасын жана программаны колдонуу үчүн жаңы Chromebook түзмөгүн алыңыз</translation>
 <translation id="1665328953287874063"><ph name="DEVICE_TYPE" /> түзмөгүңүздүн кулпусун сырсөз же PIN код менен ачыңыз</translation>
 <translation id="1667842670298352129">Белгилүү бир тексттин окулушун угасыз. Адегенде экрандын ылдый жагындагы "Басып туруп угуңуз" сүрөчтөсүн тандап, андан соң текстти бөлүп көрсөтүңүз. Ошондой эле төмөнкү ыкчам баскычтарды колдонсоңуз болот: Текстти бөлүп көрсөтүп, Издөө + S баскычтарын басыңыз.</translation>
@@ -234,6 +241,7 @@
 <translation id="1719312230114180055">Эскертүү: Манжа издерине караганда сырсөз же PIN код кыйла коопсузураак.</translation>
 <translation id="1724801751621173132">Киргизүү режими</translation>
 <translation id="1741190788710022490">Этият кубаттоо</translation>
+<translation id="1745732479023874451">Байланыштарды башкаруу</translation>
 <translation id="1751335846119670066">Окуганга жардам бер</translation>
 <translation id="1755601632425835748">Тексттин өлчөмү</translation>
 <translation id="1761402971842586829"><ph name="BUTTON_NAME" /> <ph name="REMAPPING_OPTION" /> болуп дайындалды.</translation>
@@ -263,7 +271,9 @@
 <translation id="184183613002882946">Жок, 1 которгуч эле болсун</translation>
 <translation id="1842681835432895345">Бул дисплейди күзгү режиминен чыгарып салуу</translation>
 <translation id="1848219224579402567">Капкагы жабык болгондо чыгуу</translation>
+<translation id="185970820835152459">Кирип турган Google аккаунттарыңызды башкара аласыз. Google аккаунттарыңыз Chromium серепчисинде, Play Store'до, Gmail'де жана башка жерлерде колдонулат. Эгер кимдир бирөөнүн, мисалы, үй-бүлөлүк топтун мүчөсүнүн аккаунтун кошкуңуз келсе, жаңы адамды <ph name="DEVICE_TYPE" /> түзмөгүнө кошуп коюңуз. <ph name="LINK_BEGIN" />Кеңири маалымат<ph name="LINK_END" /></translation>
 <translation id="1864400682872660285">Салкыныраак</translation>
+<translation id="1864454756846565995">USB-C түзмөгү (арткы оюкча)</translation>
 <translation id="1866589962721094893">Android колдонмолоруна бул Chromebook'та USB түзмөктөрүн көзөмөлдөө мүмкүнчүлүгүн бериңиз. USB түзмөгүн туташтырган сайын уруксат суралат. Жеке Android колдонмолору кошумча уруксаттарды сурайт.</translation>
 <translation id="1877377290348678128">Энбелги (милдеттүү эмес)</translation>
 <translation id="1877860345998737529">Аракеттерди которуштурууну дайындоо</translation>
@@ -286,6 +296,7 @@
 <translation id="1928696683969751773">Жаңыртуулар</translation>
 <translation id="1938351510777341717">Тышкы буйрук</translation>
 <translation id="1940546824932169984">Байланышкан түзмөктөр</translation>
+<translation id="1941410638996203291">Баштоо убакыты: <ph name="TIME" /></translation>
 <translation id="1941553344801134989">Версиясы: <ph name="APP_VERSION" /></translation>
 <translation id="1944921356641260203">Жаңыртуу табылды</translation>
 <translation id="1948528728718281125">Камерага уруксаты бар вебсайттар, колдонмолор, ошондой эле системдик кызматтар камерага мүмкүнчүлүк алышат</translation>
@@ -334,6 +345,7 @@
 <translation id="2091887806945687916">Үн</translation>
 <translation id="2097950021134740304">Жазылууну унутууну жокко чыгаруу</translation>
 <translation id="2104166991923847969">Байланыш түйүнү автоматтык түрдө өчөт</translation>
+<translation id="2106831557840787829">ChromeOS Flex тутуму, <ph name="BEGIN_LINK_LINUX_OSS" />Linux'ту өнүктүрүү чөйрөсү<ph name="END_LINK_LINUX_OSS" /> сыяктуу, кошумча <ph name="BEGIN_LINK_CROS_OSS" />баштапкы коду ачык программалык камсыздоонун<ph name="END_LINK_CROS_OSS" /> жардамы менен иштейт.</translation>
 <translation id="2114995631896158695">SIM карта cалынган жок</translation>
 <translation id="2121825465123208577">Өлчөмүн өзгөртүү</translation>
 <translation id="2127372758936585790">Кубаты төмөн кубаттагыч</translation>
@@ -398,6 +410,7 @@
 <translation id="2314774579020744484">Барактарды которууда колдонулган тилдер</translation>
 <translation id="2319459402137712349">Баскычтопту ачуу үчүн каалаган текст талаасын тандаңыз. Ошондой эле экрандын ылдый жагындагы Баскычтоп сүрөтчөсүн бассаңыз болот.</translation>
 <translation id="2319993584768066746">Кирүү экранындагы сүрөттөр</translation>
+<translation id="2322622365472107569">Бүтүү убакыты: <ph name="TIME" /></translation>
 <translation id="2323018538045954000">Сакталган Wi-Fi тармактары</translation>
 <translation id="2325444234681128157">Сырсөздү эстеп калуу</translation>
 <translation id="2326188115274135041">Кулпуну автоматтык түрдө ачуу үчүн PIN кодду ырастаңыз</translation>
@@ -410,6 +423,7 @@
 <translation id="2357330829548294574"><ph name="USER_NAME" /> өчүрүү</translation>
 <translation id="2359808026110333948">Улантуу</translation>
 <translation id="2363475280045770326">Конфигурация сакталган жок</translation>
+<translation id="236939127352773362">Жакын жердеги түзмөктөр кандайдыр бир нерселерди бөлүшүп жатканда</translation>
 <translation id="237336063998926520">Жайгашкан жерди аныктоо үчүн IP дарегиңизди колдонуңуз</translation>
 <translation id="2373499590298659902">Чычкандын баскычын басып туруу үчүн "0" баскычын колдонуңуз</translation>
 <translation id="2375406435414127095">Телефонуңузга туташтырыңыз</translation>
@@ -480,6 +494,7 @@
 <translation id="2577127557293415225">Эки көзүңүздү тең бир азга жумуңуз</translation>
 <translation id="258095186877893873">Узак</translation>
 <translation id="2581786034175502848">Аны кайра иштетүү үчүн Shift баскычын 5 жолу басыңыз</translation>
+<translation id="2581992808349413349">DNS (Домендердин аталыштарынын тутуму) ичинде сайттын IP дарегин издөө үчүн коопсуз туташууну колдонуңуз. <ph name="DNS_SERVER_TEMPLATE_WITH_IDENTIFIER" /> сайтындагы көзөмөлдөнгөн кызмат көрсөтүүчү колдонулат</translation>
 <translation id="2584109212074498965">Kerberos билети алынган жок. Кайталап көрүңүз же уюмуңуздун түзмөгүнүн администраторуна кайрылыңыз. (Ката коду: <ph name="ERROR_CODE" />).</translation>
 <translation id="2584974473573720127">Chrome'до вебсайттын микрофонду колдонуу уруксаттарын тескеңиз</translation>
 <translation id="2609980095400624569">Туташпай койду</translation>
@@ -554,6 +569,7 @@
 <translation id="2805770823691782631">Кошумча маалымат</translation>
 <translation id="2808985063107661499">"<ph name="MAIN_GESTURE" />" жаңсоосу "<ph name="CONFLICTING_GESTURE_ONE" />" жана "<ph name="CONFLICTING_GESTURE_TWO" />" жаңсоолоруна дал келип калышы ыктымал. Эгер мүмкүн болсо, башка жаңсоону тандаңыз.</translation>
 <translation id="2809346626032021864">Окуу</translation>
+<translation id="2811205483104563968">Аккаунттар</translation>
 <translation id="2813094189969465044">Ата-эненин көзөмөлү</translation>
 <translation id="2817435998497102771">Тушкагаз жана стилди тууралаңыз</translation>
 <translation id="2818476747334107629">Принтердин чоо-жайы</translation>
@@ -561,6 +577,7 @@
 <translation id="2822634587701817431">Жыйыштыруу / Жайып көрсөтүү</translation>
 <translation id="2833144527504272627">Текст курсору менен өтүү</translation>
 <translation id="2835177225987815960">Учурдагы скандоо параметриңиз, ошондой эле бардык дайындалган которгучтар жана авто скандоо ылдамдыгынын параметрлери баштапкы абалга келет.</translation>
+<translation id="2844169650293029770">USB-C түзмөгү (сол жактагы маңдайкы оюкча)</translation>
 <translation id="2844809857160214557">Басып чыгаруу тапшырмаларын көрүп жана башкарасыз</translation>
 <translation id="2849035674501872372">Издөө</translation>
 <translation id="2860710618359053450">Жаакты оңго жылдыруу</translation>
@@ -699,11 +716,13 @@
 <translation id="3368922792935385530">Туташты</translation>
 <translation id="3369067987974711168">Бул оюкчага тиешелүү башка аракеттерди көрүү</translation>
 <translation id="3370260763947406229">Автоматтык түрдө оңдоо</translation>
+<translation id="3371140690572404006">USB-C түзмөгү (оң жактагы маңдайкы оюкча)</translation>
 <translation id="3371351218553893534">Сап өтө узун: <ph name="ERROR_LINE" /></translation>
 <translation id="3378627645871606983">Steam'ге берилген уруксаттар бардык Steam оюндарына жана колдонмолоруна карата колдонулат.</translation>
 <translation id="338323348408199233">VPN'сиз трафик бөгөттөлсүн</translation>
 <translation id="3385092118218578224"><ph name="DISPLAY_ZOOM" />%</translation>
 <translation id="3385172418915595177">Жайгашкан жерди так аныктоо колдонмолорго жана кызматтарга жайгашкан жерди тагыраак аныктоого жардам берет. Ал үчүн Google зымсыз сигналдардын жайгашкан жерлерин аныктоо үчүн, түзмөгүңүздөн алынган сенсорлор жана зымсыз сигналдар тууралуу маалыматты маал-маалы менен иштетет. Аларды өздүгүңүздү аныктабастан, Google'дун жана үчүнчү жактардын колдонуучулардын муктаждыктарын канааттандырууга багытталган негиздүү кызыкчылыктарынын негизинде жайгашкан жерди так аныктоону жана колдонуучунун жүргөн жерине негизделген кызматтарды жакшыртуу, ошондой эле Google'дун кызматтарын жалпысынан жакшыртуу, көрсөтүү жана тейлөө үчүн пайдаланабыз.</translation>
+<translation id="3387527074123400161">ChromiumOS</translation>
 <translation id="3388094447051599208">Принтердин түпкүчү толгону калды</translation>
 <translation id="3390013585654699824">Колдонмонун чоо-жайы</translation>
 <translation id="3390740059150071453">Сол жакты кароо</translation>
@@ -723,6 +742,7 @@
 <translation id="3441824746233675597">Интернет трафигиңизге кирүү мүмкүнчүлүгү бар адамдар кайсы сайттарга баш бакканыңызды көрбөй тургандай кылыңыз. DNS'тен (Домендердин аталыштарынын тутуму) сайттын IP дарегин издөө үчүн <ph name="PRODUCT_NAME" /> коопсуз байланышты колдонот.</translation>
 <translation id="3442674350323953953"><ph name="DEVICE_OS" /> системасын жакшыртууга жардам берүү үчүн Google'га аппараттык камсыздоо маалыматыңызды колдонууга уруксат бериңиз. Баш тартсаңыз, керектүү жаңыртууларды аныктоо үчүн мындай маалымат Google'га жөнөтүлө берет, бирок сакталып же башка максатта колдонулбайт.</translation>
 <translation id="3445465968953598059">Мимика менен башкаруу</translation>
+<translation id="3445925074670675829">USB-C түзмөгү</translation>
 <translation id="3448492834076427715">Аккаунтту жаңыртуу</translation>
 <translation id="345078987193237421">Камерага уруксаты бар вебсайттар, колдонмолор, ошондой эле системдик кызматтар камерага мүмкүнчүлүк алышат</translation>
 <translation id="3453082738208775226">Офлайн сактагыч тазалансынбы?</translation>
@@ -809,6 +829,7 @@
 <translation id="3699624789011381381">Электрондук почта дареги</translation>
 <translation id="3701028563242674350">Чоңойтуу үчүн курсорду силкиңиз</translation>
 <translation id="3703699162703116302">Билет жаңырды</translation>
+<translation id="3703994572283698466">ChromeOS тутуму, <ph name="BEGIN_LINK_LINUX_OSS" />Linux'ту өнүктүрүү чөйрөсү<ph name="END_LINK_LINUX_OSS" /> сыяктуу, кошумча <ph name="BEGIN_LINK_CROS_OSS" />баштапкы коду ачык программалык камсыздоонун<ph name="END_LINK_CROS_OSS" /> жардамы менен иштейт.</translation>
 <translation id="370649949373421643">Wi-Fi иштетүү</translation>
 <translation id="370665806235115550">Жүктөлүүдө…</translation>
 <translation id="3707163604290651814">Учурда <ph name="NAME" /> аккаунту менен кирип турасыз</translation>
@@ -816,6 +837,7 @@
 <translation id="3711945201266135623">Басып чыгаруу серверинде <ph name="NUM_PRINTERS" /> принтер табылды</translation>
 <translation id="371370241367527062">Маңдайкы микрофон</translation>
 <translation id="37143699183660101">Курсордун туруктуулугу</translation>
+<translation id="3716540481907974026">ChromeOS Flex версиясы</translation>
 <translation id="372062398998492895">CUPS</translation>
 <translation id="3727843212509629024">PIN код туура эмес. Кайталап көрүңүз</translation>
 <translation id="3728681439294129328">Тармактын дарегин конфигурациялоо</translation>
@@ -837,6 +859,7 @@
 <translation id="3786834302860277193">Текстти жазып жатканда алдын сызууну көрсөтүү</translation>
 <translation id="3789841737615482174">Орнотуу</translation>
 <translation id="379509625511193653">Өчүк</translation>
+<translation id="3795971588916395511">Google ChromeOS</translation>
 <translation id="3796215473395753611">alt + өйдө жебе</translation>
 <translation id="3798670284305777884">Катуу сүйлөткүч (ички)</translation>
 <translation id="3799128412641261490">Switch Access параметрлери</translation>
@@ -876,6 +899,7 @@
 <translation id="3903187154317825986">Кыстарылган баскычтоп</translation>
 <translation id="3917644013202553949">Файлдарды шайкештирүү үчүн сактагычта орун жетишсиз. Орун бошотуп көрүңүз.</translation>
 <translation id="3919229493046408863">Түзмөктөр жакын болгондо билдирмени өчүрүү</translation>
+<translation id="3923184630988645767">Маалыматтардын өткөрүлүшү</translation>
 <translation id="3923494859158167397">Мобилдик тармактак жөндөлгөн жок</translation>
 <translation id="3924145049010392604">Meta</translation>
 <translation id="3925926055063465902">Бул түзмөктүн башка колдонуучулары да бул тармакты пайдалана алат</translation>
@@ -901,8 +925,11 @@
 <translation id="3984862166739904574">Ыкчам жооптордун аныктамасы</translation>
 <translation id="3994075804072562819"><ph name="SPECIFIC_NAME" /> колдонмосуна USB түзмөктөрүн көзөмөлдөө мүмкүнчүлүгүн бериңиз.</translation>
 <translation id="3994530503403062649">Планшетиңиздеги баскычтарды табыңыз</translation>
+<translation id="3995138139523574647">USB-C түзмөгү (оң жактагы арткы оюкча)</translation>
+<translation id="3997429360543082038">ChromiumOS жөнүндө</translation>
 <translation id="4001540981461989979">Курсор жылдырылганда бөлүп көрсөтүү</translation>
 <translation id="4005817994523282006">Убакыт алкагын аныктоо ыкмасы</translation>
+<translation id="4019629340646866719">ChromiumOS тутуму, <ph name="BEGIN_LINK_LINUX_OSS" />Linux'ту өнүктүрүү чөйрөсү<ph name="END_LINK_LINUX_OSS" /> сыяктуу, кошумча <ph name="BEGIN_LINK_CROS_OSS" />баштапкы коду ачык программалык камсыздоонун<ph name="END_LINK_CROS_OSS" /> жардамы менен иштейт.</translation>
 <translation id="402184264550408568">(TCP)</translation>
 <translation id="4021909830315618592">Версиянын чоо-жайын көчүрүү</translation>
 <translation id="4028467762035011525">Киргизүү ыкмаларын кошуу</translation>
@@ -917,6 +944,7 @@
 <translation id="4050931325744810690">Акыркы колдонулган киргизүү ыкмасына которулуу үчүн <ph name="KEY_CODES" /> баскычтарын басыңыз</translation>
 <translation id="4051177682900543628">издөө + oңго жебе</translation>
 <translation id="405181879009056822">ChromeOS параметрлери</translation>
+<translation id="4054070260844648638">Баарына көрүнүп турат</translation>
 <translation id="4058720513957747556">AppSocket (TCP/IP)</translation>
 <translation id="4066207411788646768">Тармагыңыздагы жеткиликтүү принтерлерди көрүү үчүн туташууңузду текшериңиз</translation>
 <translation id="4068776064906523561">Сакталган манжа издери</translation>
@@ -972,6 +1000,7 @@
 <translation id="4243624244759495699"><ph name="LOCALE" />, Даража <ph name="GRADE" /></translation>
 <translation id="4244238649050961491">Стилус үчүн көбүрөөк колдонмолорду табыңыз</translation>
 <translation id="4248401726442101648">Камера туташкан жок</translation>
+<translation id="424864128008805179">Chrome каттоо эсебинен чыгасызбы?</translation>
 <translation id="4249116869350613769">Батареяны үнөмдөгүч</translation>
 <translation id="4250229828105606438">Скриншот</translation>
 <translation id="425411422794688815">Бир жерден ката кетти. Телефонуңуз жакын жерде турганын жана анын кулпусу ачык болуп, Bluetooth менен Wi-Fi күйгүзүлгөнүн текшериңиз.</translation>
@@ -1001,6 +1030,7 @@
 <translation id="4312701113286993760">{COUNT,plural, =1{1 Google аккаунту}other{<ph name="EXTRA_ACCOUNTS" /> Google аккаунту}}</translation>
 <translation id="4314497418046265427">Телефонуңузду <ph name="DEVICE_TYPE" /> менен туташтырганда көбүрөөк нерселерди аткара аласыз</translation>
 <translation id="4314561087119792062">Жаңы байланыш түйүнүнүн аталышын кошуу</translation>
+<translation id="4314815835985389558">Шайкештирүүнү башкаруу</translation>
 <translation id="4320177379694898372">Интернет жок</translation>
 <translation id="4321179778687042513">Ctrl</translation>
 <translation id="4325433082696797523">Сактагыч жана кубат</translation>
@@ -1087,6 +1117,7 @@
 <translation id="4600071396330666617">Сунуштардын саны</translation>
 <translation id="4606933160360542263">Жеке баскычтардын айкалышы: <ph name="KEY_COMBINATION" /></translation>
 <translation id="4611619000650855880">Чычкандын сол баскычы тандалганда эки жолу басуу үчүн "/" баскычын колдонуңуз</translation>
+<translation id="4613863813562375431">ChromiumOS версиясы</translation>
 <translation id="461661862154729886">Кубат булагы</translation>
 <translation id="4617880081511131945">Туташкан жок</translation>
 <translation id="4620757807254334872">чычкан</translation>
@@ -1136,6 +1167,7 @@
 <translation id="4777943778632837590">Тармактагы серверлерди конфигурациялоо</translation>
 <translation id="4779083564647765204">Ченөлчөм</translation>
 <translation id="4779766576531456629">Мобилдик тармактын eSIM-картасынын аталышын өзгөртүү</translation>
+<translation id="4789550509729954245">Жакын жердеги түзмөктөр файл бөлүшүп жатканда билдирме көрсөтүлсүн</translation>
 <translation id="4791037424585594169">(UDP)</translation>
 <translation id="4792290259143007505">TrackPoint ылдамдаткычын иштетүү</translation>
 <translation id="479664067938200069"><ph name="APP_NAME" /> аркылуу орнотулган колдонмолор</translation>
@@ -1196,6 +1228,7 @@
 <translation id="4964544790384916627">Терезени бекитүү</translation>
 <translation id="4964673849688379040">Текшерилүүдө…</translation>
 <translation id="4967571733817147990">Чычкандын баскычтарын ыңгайлаштыруу</translation>
+<translation id="4970880042055371251">ChromeOS версиясы</translation>
 <translation id="4972129977812092092">Принтерди түзөтүү</translation>
 <translation id="4975771730019223894">Колдонмолорго бейжик тагуу</translation>
 <translation id="4979263087381759787">Иштеп чыгуучунун параметрлери</translation>
@@ -1275,6 +1308,7 @@
 <translation id="5193978546360574373">Ушуну менен бул Chromebook'тан Google Drive'ды, анын ичинде офлайн режиминде жеткиликтүү бардык файлдарды колдоно албай каласыз</translation>
 <translation id="5196790039230503600">Бул жаңсоону колдонуп, андан соң нерсени таштагыңыз келген жерди башыңыз менен көрсөтүңүз. Аны таштоо үчүн жаңсоону кайрадан колдонуңуз.</translation>
 <translation id="5197255632782567636">Интернет</translation>
+<translation id="5205484256512407285">Өткөрүү үчүн эч качан мобилдик трафик колдонулбасын</translation>
 <translation id="5207949376430453814">Текст киргизүү учурунда курсор баса белгиленсин</translation>
 <translation id="5208926629108082192">Түзмөктүн мобилдик тармагы тууралуу маалымат</translation>
 <translation id="5208988882104884956">Жарым эндүү</translation>
@@ -1305,8 +1339,10 @@
 <translation id="5324780743567488672">Жайгашкан жериңиз аркылуу убакыт алкагын автоматтык түрдө коюу</translation>
 <translation id="5327248766486351172">Аты:</translation>
 <translation id="5331568967879689647">ChromeOS тутум колдонмосу</translation>
+<translation id="5331975486040154427">USB-C түзмөгү (сол жактагы арткы оюкча)</translation>
 <translation id="5334113802138581043">Микрофонду колдонуу</translation>
 <translation id="5336689872433667741">Курсор жана сенсордук такта</translation>
+<translation id="5337926771328966926">Түзмөктүн учурдагы аталышы: <ph name="DEVICE_NAME" /></translation>
 <translation id="5340900621595888432">Мүчүлүштүктөрдү аныктоо маалыматын жана колдонуу статистикасын жөнөтүү</translation>
 <translation id="5369694795837229225">Linux'ту өнүктүрүү чөйрөсүн жөндөө</translation>
 <translation id="5377367976106153749">Камераны колдонууга уруксат бересизби?</translation>
@@ -1327,6 +1363,7 @@
 <translation id="5435274640623994081">Добуштардын журналын иштетүү</translation>
 <translation id="5441133529460183413">Chrome cерепчисинен орнотулган веб колдонмо</translation>
 <translation id="5445400788035474247">10x</translation>
+<translation id="5449551289610225147">Сырсөз жараксыз</translation>
 <translation id="5450469615146335984">Ар бир аракет үчүн ыкчам баскыч тандаңыз</translation>
 <translation id="5452446625764825792">Телефонуңуздагы соңку сүрөттөрдү, медианы жана колдонмолорду көрө аласыз</translation>
 <translation id="5452976525201205853"><ph name="LANGUAGE" /> (оффлайн режиминде иштейт)</translation>
@@ -1444,6 +1481,7 @@
 <translation id="5833726373896279253">Бул параметрлерди ээси гана өзгөртө алат:</translation>
 <translation id="5833746798680181492"><ph name="ALREADY_ASSIGNED_MESSAGE" /> <ph name="CONFLICTING_GESTURES_MESSAGE" /></translation>
 <translation id="583756221537636748">Кутуча</translation>
+<translation id="5840680448799937675">Файлдар ар дайым оффлайн режиминде бөлүшүлөт</translation>
 <translation id="5841270259333717135">Ethernet'ти конфигурациялоо</translation>
 <translation id="5842497610951477805">Bluetooth'ду иштетүү</translation>
 <translation id="5846200638699387931">Катнаштын синтаксис катасы: <ph name="ERROR_LINE" /></translation>
@@ -1480,6 +1518,7 @@
 <translation id="5924438086390153180">Microsoft файлдарын Google Drive'га көчүрүп же жылдыруудан мурда уруксат суралсын</translation>
 <translation id="5939518447894949180">Кайра коюу</translation>
 <translation id="594048410531370124">Белгисиз баскыч. <ph name="RESPONSE" /> үчүн каалаган баскычты басыңыз.</translation>
+<translation id="5942779427914696408">Түзмөктү кимдер көрө алат</translation>
 <translation id="5945192511027649793">Сенсордук тактаны өчүрүү</translation>
 <translation id="5947651424015173580">Чычканды эки жолу чыкылдатыңыз</translation>
 <translation id="594993197557058302">1-4 өзгөртүү баскычтарын (ctrl, alt, shift, издөө же жүргүзгүч) жана дагы 1 баскычты басыңыз. Ошондой эле, бир баскычты тандай аласыз.</translation>
@@ -1491,10 +1530,12 @@
 <translation id="5961545272769624207">Жаңсоо дайындоо</translation>
 <translation id="5968022600320704045">Эч нерсе табылган жок</translation>
 <translation id="5969728632630673489">Ыкчам баскыч тууралуу билдирме четке кагылды</translation>
+<translation id="5979353814339191480">Бул параметр тарифтик план же мобилдик тармак ачкычы менен иштеген, же болбосо көчмө байланыш түйүнүнө туташкан Chromebook түзмөктөрүнө колдонулат</translation>
 <translation id="5985556342298151179">Chrome колдонмосун түзмөгүңүздүн администратору орноткон.</translation>
 <translation id="5986442691296752186">Linux колдонмолоруна USB түзмөктөрүн көзөмөлдөө мүмкүнчүлүгүн бериңиз.</translation>
 <translation id="598810097218913399">Дайындоону жокко чыгаруу</translation>
 <translation id="5988563937187882754">Оң жакты кароо</translation>
+<translation id="5990266201903445068">Wi-Fi аркылуу гана</translation>
 <translation id="5992225669837656567">Бардык чычкандар ажыратылды</translation>
 <translation id="5999630716831179808">Үндөр</translation>
 <translation id="6002458620803359783">Тандалган үндөр</translation>
@@ -1509,6 +1550,7 @@
 <translation id="6045114302329202345">Негизги TrackPoint баскычы</translation>
 <translation id="6048747414605857443">ChromeVox жана "Басып туруп угуңуз" функциясы үчүн кеп синтезаторундагы үндөрдү тандоо жана ыңгайлаштыруу</translation>
 <translation id="6050189528197190982">Боз шкала</translation>
+<translation id="6054961935262556546">Көрүү мүмкүнчүлүгүн өзгөртүү</translation>
 <translation id="6059276912018042191">Chrome'догу акыркы өтмөктөр</translation>
 <translation id="6059925163896151826">USB түзмөктөрү</translation>
 <translation id="6064764629679333574">Төмөн дааналыктагы аудиону жогору дааналыка көтөрүү менен Bluetooth микрофонунун үнүнүн сапатынжакшыртыңыз.</translation>
@@ -1567,6 +1609,7 @@
 <translation id="6265159465845424232">Microsoft файлдарын Microsoft OneDrive'га көчүрүп же жылдыруудан мурда уруксат суралсын</translation>
 <translation id="6265687851677020761">Оюкчаны өчүрүү</translation>
 <translation id="6266532094411434237"><ph name="DEVICE" /> түзмөгүнө туташууда</translation>
+<translation id="6268381023930128611">Chromium'дан чыгасызбы?</translation>
 <translation id="6270309713620950855">Үнү басылып турганын эстетүү</translation>
 <translation id="6274089201566806618"><ph name="HOST_DEVICE_NAME" /> түзмөгүнө туташууда</translation>
 <translation id="628352644014831790">4 секунд</translation>
@@ -1616,8 +1659,10 @@
 <translation id="6444147596556711162">Экрандагы элементтерге өтүү үчүн “Кийинки” жана “Мурунку” баскычтарын басыңыз</translation>
 <translation id="6452961788130242735">Тармакта маселе бар же чөйрө начар</translation>
 <translation id="6453921811609336127">Кийинки киргизүү ыкмасына которулуу үчүн <ph name="BEGIN_SHORTCUT" /><ph name="BEGIN_CTRL" />Ctrl<ph name="END_CTRL" /><ph name="SEPARATOR1" /><ph name="BEGIN_SHIFT" />Shift<ph name="END_SHIFT" /><ph name="SEPARATOR2" /><ph name="BEGIN_SPACE" />Боштук<ph name="END_SPACE" /><ph name="END_SHORTCUT" /> баскычтарын басыңыз</translation>
+<translation id="6461170143930046705">Тармактар изделүүдө…</translation>
 <translation id="6463488491707167747">Бул сөздүктү өчүрүү</translation>
 <translation id="6463596731306859179">Керексиз калкыма терезелер ачылып же башка күтүлбөгөн аракеттер болуп жатабы? Айрым учурларда сиз орноткон колдонмолор жана кеңейтүүлөр сизге билдирбей, ChromeOS'тун параметрлерин өзгөртүшү мүмкүн.</translation>
+<translation id="6465841119675156448">Интернетсиз</translation>
 <translation id="6467377768028664108"><ph name="DEVICE_TYPE" /> төмөнкүлөрдү аткара алат:</translation>
 <translation id="6469557521904094793">Мобилдик тармакты күйгүзүү</translation>
 <translation id="6470120577693311302">Жарык менен коштолгон билдирмелер</translation>
@@ -1631,6 +1676,7 @@
 <translation id="648204537326351595"><ph name="SPECIFIC_NAME" /> кызматына микрофонду колдонууга уруксат берүү</translation>
 <translation id="6482559668224714696">Толук экран режиминдеги лупа</translation>
 <translation id="648927581764831596">Эч бири жеткиликтүү эмес</translation>
+<translation id="6490471652906364588">USB-C түзмөгү (оң жактагы оюкча)</translation>
 <translation id="6497784818439587832">Дисплейдин өлчөмүн өзгөртүп, экрандагы элементтерди кичирейтип же чоңойтуу</translation>
 <translation id="6497789971060331894">Чычкан менен артка сыдыруу</translation>
 <translation id="650185290742160385">Босого маанисин төмөндөтүү</translation>
@@ -1668,6 +1714,7 @@
 <translation id="6626581113916585374">Эффект режими</translation>
 <translation id="6629951648264770593"><ph name="MODIFIER" /> + <ph name="KEY" /></translation>
 <translation id="6630452975878488444">Тандоо кыска жолу</translation>
+<translation id="6632473616050862500">ChromeOS Flex тутуму кошумча <ph name="BEGIN_LINK_CROS_OSS" />баштапкы коду ачык программалык камсыздоонун<ph name="END_LINK_CROS_OSS" /> жардамы менен, иштейт.</translation>
 <translation id="6646476869708241165">Ыкчам туташууну өчүрүү</translation>
 <translation id="6647690760956378579">Кадимки үндү алдын ала угуу</translation>
 <translation id="6650072551060208490"><ph name="ORIGIN_NAME" /> сиз экениңизди ырастоону суранып жатат</translation>
@@ -1711,6 +1758,7 @@
 <translation id="6775163072363532304">Жеткиликтүү түзмөктөр бул жерде көрүнөт.</translation>
 <translation id="6776729248872343918">Ыкчам туташууну иштетүү</translation>
 <translation id="6777845730143344223">Passpoint жазылуулары тууралуу кеңири маалымат</translation>
+<translation id="6779406956731413166">ChromiumOS тутуму кошумча <ph name="BEGIN_LINK_CROS_OSS" />баштапкы коду ачык программалык камсыздоонун<ph name="END_LINK_CROS_OSS" /> жардамы менен, иштейт.</translation>
 <translation id="6783036716881942511">Бул түзмөк унутулсунбу?</translation>
 <translation id="6783667414610055871">Microsoft OneDrive параметрлери</translation>
 <translation id="6785915470941880363">Артка сыдыруу жөнүндө <ph name="LINK_BEGIN" />кеиңир маалымат<ph name="LINK_END" /></translation>
@@ -1793,6 +1841,7 @@
 <translation id="7090714929377281710">Байланыш түйүнүн автоматтык түрдө өчүрүү</translation>
 <translation id="7092504544229909737">Android колдонмолору менен пайдаланууга болбойт</translation>
 <translation id="7093220653036489319">Ыкчам жооптор</translation>
+<translation id="7098389117866926363">USB-C түзмөгү (аркасындагы сол жактагы оюкча)</translation>
 <translation id="7099337801055912064">Көлөмдүү PPD жүктөлбөйт. Көлөмү 250 Кб ашпашы керек.</translation>
 <translation id="7107609441453408294">Бир эле аудиону бардык динамиктерде ойнотуу</translation>
 <translation id="7116931001458704701">Курсорду табуу үчүн силкиңиз</translation>
@@ -1844,6 +1893,7 @@
 <translation id="7280649757394340890">Кеп синтезаторунун үн параметрлери</translation>
 <translation id="7282547042039404307">Жылма</translation>
 <translation id="7292195267473691167"><ph name="LOCALE" /> (<ph name="VARIANT" />)</translation>
+<translation id="7296210096911315575">Колдонуу жана коопсуздук тууралуу маанилүү маалымат</translation>
 <translation id="7303485269821975179"><ph name="DEVICE_TYPE" /> түзмөгүнүн сырсөзүн коюу</translation>
 <translation id="7304030187361489308">Бийик</translation>
 <translation id="7308643132139167865">Вебсайттын тилдери</translation>
@@ -1853,6 +1903,7 @@
 <translation id="7323315405936922211">Курсордун аймагынын өлчөмү</translation>
 <translation id="7325209047678309347">Кагаз чайналып калды</translation>
 <translation id="7331646370422660166">alt + ылдый жебе</translation>
+<translation id="7345706641791090287">Сырсөзүңүздү ырастаңыз</translation>
 <translation id="7348093485538360975">Экрандагы баскычтоп</translation>
 <translation id="7352651011704765696">Бир жерден ката кетти</translation>
 <translation id="7360333718677093875">быйтыкча тандагыч</translation>
@@ -1873,6 +1924,7 @@
 <translation id="7409599290172516453">Соңку сүрөттөр</translation>
 <translation id="7414464185801331860">18x</translation>
 <translation id="7417435070053325657"><ph name="APPS_LIST_SIZE" /> ичинен <ph name="BLOCKED_APPS_SIZE" /> колдонмо бөгөттөлдү</translation>
+<translation id="7423425410216218516">Түзмөк <ph name="MINUTES" /> мүнөткө чейин көрүнөт</translation>
 <translation id="7423513079490750513">Өчүрүү: <ph name="INPUT_METHOD_NAME" /></translation>
 <translation id="7425037327577270384">Жазууга жардам бер</translation>
 <translation id="7429415133937917139">Экрандын жогору жагындагы ChromeVox панелинде
@@ -1920,11 +1972,13 @@
 <translation id="7578137152457315135">Манжа изинин параметрлери</translation>
 <translation id="7578692661782707876">Ырастоо кодун киргизиңиз.</translation>
 <translation id="7582582252461552277">Бул тармакты жактыруу</translation>
+<translation id="7582844466922312471">Мобилдик Интернет</translation>
 <translation id="7587806318633605613">Сунуш таржымалы</translation>
 <translation id="7590883480672980941">Киргизүү параметрлери</translation>
 <translation id="7592060599656252486">Айрымдар</translation>
 <translation id="7602173054665172958">Басып чыгарууларды башкаруу</translation>
 <translation id="7605163396341021431">Android колдонмолоруна бул Chromebook'та USB түзмөктөрүн көзөмөлдөө мүмкүнчүлүгүн бериңиз</translation>
+<translation id="7606334485649076285">Google ChromeOS Flex</translation>
 <translation id="7608810328871051088">Android'дин параметрлери</translation>
 <translation id="7611713099524036757">meta</translation>
 <translation id="7612655942094160088">Байланыштырылган телефондун функциясын иштетүү.</translation>
@@ -1935,12 +1989,14 @@
 <translation id="7632437836497571618">Сайттарды издөө үчүн коопсуз байланыштарды колдонуңуз</translation>
 <translation id="7634337648687970851">Жергиликтүү маалыматты калыбына келтирүү учурда колдоого алынбайт.</translation>
 <translation id="7640256527901510478">Түзмөгүңүздүн IMEI номери: <ph name="IMEI_NUMBER" /> жана анын сериялык номери: <ph name="SERIAL_NUMBER" />. Бул номерлер кызматты иштетүүгө жардам беришет.</translation>
+<translation id="7640308610547854367">ChromeOS'тун мурунку версиясына кайттыңыз. Жаңыртууларды алуу үчүн кийинки версия жарыяланганча күтө туруңуз.</translation>
 <translation id="7641513591566880111">Жаңы профилдин аталышы</translation>
 <translation id="764178579712141045"><ph name="USER_EMAIL" /> кошулду</translation>
 <translation id="7645176681409127223"><ph name="USER_NAME" /> (ээси)</translation>
 <translation id="7648048654005891115">Баскычтардын жайгашуу стили</translation>
 <translation id="7649070708921625228">Жардам</translation>
 <translation id="7650582458329409456">{COUNT,plural, =1{1 манжа изи жөндөлдү}other{{COUNT} манжа изи жөндөлдү}}</translation>
+<translation id="7650677314924139716">Учурда дайын-даректердин өткөрүлүшү "Wi-Fi аркылуу гана" деп коюлган</translation>
 <translation id="7651400349472467012">Ыкчам хотспот жеткиликтүү</translation>
 <translation id="7651784568388208829">Phone Hub тапшырмасын улантуу</translation>
 <translation id="7658239707568436148">Жокко чыгаруу</translation>
@@ -2031,6 +2087,7 @@
 <translation id="7911118814695487383">Linux</translation>
 <translation id="7912974581251770345">Которуу</translation>
 <translation id="7915457674565721553">Ата-эненин көзөмөлүн жөндөө үчүн Интернетке туташыңыз</translation>
+<translation id="7917876797003313048">Кирип турган Google аккаунттарыңызды башкара аласыз. Google аккаунттарыңыз Chrome серепчисинде, Play Store'до, Gmail'де жана башка жерлерде колдонулат. Эгер кимдир бирөөнүн, мисалы, үй-бүлөлүк топтун мүчөсүнүн аккаунтун кошкуңуз келсе, жаңы адамды <ph name="DEVICE_TYPE" /> түзмөгүнө кошуп коюңуз. <ph name="LINK_BEGIN" />Кеңири маалымат<ph name="LINK_END" /></translation>
 <translation id="7919210519031517829"><ph name="DURATION" />сек.</translation>
 <translation id="7920482456679570420">Орфографиялык текшерүүдөн өткөрбөй турган сөздөрдү кошуңуз</translation>
 <translation id="7921347341284348270">Бул башкарылган аккаунт менен телефондогу билдирмелерди көрө албайсыз. Башка аккаунт менен кайталап көрүңүз. <ph name="LINK_BEGIN" />Кеңири маалымат<ph name="LINK_END" /></translation>
@@ -2195,6 +2252,7 @@
 <translation id="8431977087510901105">Курсордун параметрлери баштапкы абалга келтирилди</translation>
 <translation id="8437209419043462667">АКШ</translation>
 <translation id="8439506636278576865">Ушул тилдеги беттерди которуу сунушталсын</translation>
+<translation id="8449347986464073209">Өчүрүү жана аккаунттан чыгуу</translation>
 <translation id="8451512073679317615">жардамчы</translation>
 <translation id="8455775311562941553"><ph name="HOST_DEVICE_NAME" /> түзмөгүнө туташты</translation>
 <translation id="8473540203671727883">Чычкандын астындагы текстти окуу</translation>
@@ -2222,6 +2280,7 @@
 <translation id="85486688517848470">Жогорку катардагы баскычтардын аракеттерин которуштуруу үчүн, Издөө баскычын басып туруңуз</translation>
 <translation id="8551588720239073785">Күн менен убакыт параметрлери</translation>
 <translation id="8553342806078037065">Башка адамдарды башкаруу</translation>
+<translation id="8554899698005018844">Тил коюлган эмес</translation>
 <translation id="8555444629041783356">Күндүн батышынын графиги</translation>
 <translation id="8563043098557365232">Системдик кызматтарга гана уруксат</translation>
 <translation id="8571687764447439720">Kerberos билетин кошуу</translation>
@@ -2320,6 +2379,7 @@
 <translation id="8872774989979382243">Үнү өчүк. Үнүн күйгүзүңүз.</translation>
 <translation id="888256071122006425">Чычкандын жана сенсордук тактанын параметрлери</translation>
 <translation id="8885449336974696155"><ph name="BEGIN_LINK" />Учурдагы параметрлер<ph name="END_LINK" /> жөнүндө кабар берип, ChromeOS'ту өркүндөтүүгө кол кабыш кылыңыз</translation>
+<translation id="8890170499370378450">Мобилдик трафик сарпталышы мүмкүн</translation>
 <translation id="8890529496706615641">Профилдин аталышы өзгөргөн жок. Кайталап көрүңүз же техникалык колдоо көрүү үчүн байланыш операторуна кайрылыңыз.</translation>
 <translation id="8894761918470382415">Көмөкчү жабдыктардагы маалыматты коргоо</translation>
 <translation id="8896830132794747524">Чычканды тезирээк жылдырсаңыз, курсор алысыраак жылат</translation>
@@ -2327,12 +2387,14 @@
 <translation id="8900413463156971200">Мобилдик тармакты күйгүзүү</translation>
 <translation id="8902667442496790482">"Басып туруп угуу" кызматынын параметрлерин ачуу</translation>
 <translation id="8903733144777177139">Микрофонду колдонуу мүмкүнчүлүгү бөгөттөлгөн</translation>
+<translation id="8910222113987937043">Кыстармаларыңызга, таржымалыңызга, сырсөздөрүңүзгө жана башка параметрлерге киргизилген өзгөрүүлөр Google Аккаунтуңуз менен шайкештирилбейт. Ал эми учурдагы дайын-даректериңиз Google Аккаунтуңузде сакталып кала берет жана аларды <ph name="BEGIN_LINK" />Google Жеке кеңсесинен<ph name="END_LINK" /> башкарса болот.</translation>
 <translation id="8912810933860534797">Авто-скандоону иштетүү</translation>
 <translation id="8922624386829239660">Чычкан экрандын четине тийгенде экран жылсын</translation>
 <translation id="8929738682246584251">Лупаны күйгүзүү/өчүрүү</translation>
 <translation id="8930622219860340959">Зымсыз</translation>
 <translation id="8931713990831679796">Бул принтерлер туташтырылып, колдонууга даяр. Оңой колдонуу үчүн аларды профилиңизге сактаңыз.</translation>
 <translation id="8932654652795262306">Ыкчам байланыш түйүнүнүн чоо-жайы</translation>
+<translation id="8938800817013097409">USB-C түзмөгү (аркасындагы оң жактагы оюкча)</translation>
 <translation id="8940888110818450052">Аккаунтка кирүү параметрлери</translation>
 <translation id="8944099748578356325">Батареяны тезирээк сарптайт (учурда <ph name="BATTERY_PERCENTAGE" />%)</translation>
 <translation id="8945274638472141382">Сүрөтчө өлчөмү</translation>
@@ -2345,6 +2407,7 @@
 <translation id="8978939272793553320"><ph name="DEVICE_NAME" /> ажыратылды</translation>
 <translation id="8980345560318123814">Жооп пикир баяндамалары</translation>
 <translation id="8981825781894055334">Кагаз аз калды</translation>
+<translation id="8984694057134206124">Түзмөгүңүз бардык адамдарга <ph name="MINUTES" /> мүнөткө чейин көрүнөт. <ph name="LINK_BEGIN" />Кеңири маалымат<ph name="LINK_END" /></translation>
 <translation id="8985561265504464578">Аныктоо босогосунун мааниси</translation>
 <translation id="8986362086234534611">Унутуу</translation>
 <translation id="8991694323904646277">Камера жок</translation>
@@ -2391,6 +2454,7 @@
 <translation id="9098860402274800697">Google Play менен Android колдонмолорун өчүрүү</translation>
 <translation id="910000385680858937">Уруксат берилди – <ph name="PERMISSION_DETAILS" />. Микрофонду түзмөккө туташтырыңыз.</translation>
 <translation id="9100416672768993722">Акыркы колдонулган киргизүү ыкмасына которулуу үчүн <ph name="BEGIN_SHORTCUT" /><ph name="BEGIN_CTRL" />Ctrl<ph name="END_CTRL" /><ph name="SEPARATOR" /><ph name="BEGIN_SPACE" />Боштук<ph name="END_SPACE" /><ph name="END_SHORTCUT" /> баскычтарын басыңыз</translation>
+<translation id="9108072915170399168">Учурда дайын-даректердин өткөрүлүшү "Интернетсиз" деп коюлган</translation>
 <translation id="9108294543511800041">Телефонуңуздагы соңку сүрөттөрдү, медианы жана билдирмелерди көрө аласыз</translation>
 <translation id="9109122242323516435">Орун бошотуу үчүн түзмөктүн сактагычынан файлдарды жок кылыңыз.</translation>
 <translation id="9111330022786356709">Кошуңуз же чычканыңыздагы баскычтарды кошуңуз</translation>
@@ -2427,6 +2491,7 @@
 <translation id="930893132043726269">Учурда роумингде</translation>
 <translation id="93393615658292258">Сырсөз гана</translation>
 <translation id="942296794412775122">Микрофонду күйгүзүү/өчүрүү</translation>
+<translation id="945522503751344254">Пикириңизди билдириңиз</translation>
 <translation id="950307215746360464">Жөндөө жетеги</translation>
 <translation id="952471655966876828">Күйүп жана колдонулуп жатканда түзмөк автоматтык түрдө туташат</translation>
 <translation id="956013912698841780">Контент тууралуу кыскача маалыматты, аныктамаларды алуу, ишенимдүү жазуу, сүрөттөрдү түзүү жана башка аракеттерди аткаруу үчүн чычкандын оң баскычын чыкылдатыңыз. Учурда жеткиликтүүлүгү чектелген.</translation>

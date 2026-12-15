@@ -4,7 +4,9 @@
 
 #include "chrome/browser/ui/webui/drive_picker_host/drive_picker_host_ui.h"
 
+#include "base/metrics/histogram_functions.h"
 #include "chrome/browser/browser_process.h"
+#include "chrome/browser/glic/public/features.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/signin/identity_manager_factory.h"
 #include "chrome/browser/ui/webui/drive_picker_host/untrusted/drive_picker_host_untrusted_ui.h"
@@ -14,6 +16,7 @@
 #include "components/contextual_search/consent_kit/consent_kit_result_parser.h"
 #include "components/contextual_search/consent_kit/consent_kit_url_builder.h"
 #include "components/contextual_search/consent_kit/proto/iframe_interface.pb.h"
+#include "components/contextual_search/footprints/public/fpop_service.h"
 #include "components/contextual_search/input_state_model.h"
 #include "components/contextual_search/pref_names.h"
 #include "components/omnibox/common/omnibox_features.h"
@@ -26,10 +29,13 @@
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/render_frame_host.h"
+#include "content/public/browser/storage_partition.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_ui_data_source.h"
 #include "google_apis/google_api_keys.h"
 #include "mojo/public/cpp/base/proto_wrapper.h"
+#include "net/base/net_errors.h"
+#include "net/http/http_response_headers.h"
 #include "services/network/public/mojom/content_security_policy.mojom.h"
 #include "ui/color/color_id.h"
 #include "ui/color/color_provider.h"
@@ -81,12 +87,19 @@ int GetSessionIndexForPrimaryAccount(
 
 DrivePickerHostUIConfig::DrivePickerHostUIConfig()
     : DefaultTopChromeWebUIConfig(content::kChromeUIScheme,
-                                  chrome::kChromeUIDrivePickerHostHost) {}
+                                  chrome::kChromeUIDrivePickerHostHost,
+                                  ProcessModel::kDedicatedProcess) {}
+
+// static
+bool DrivePickerHostUIConfig::IsEnabled() {
+  return base::FeatureList::IsEnabled(
+             omnibox::kComposeboxDriveContextMenuOption) ||
+         base::FeatureList::IsEnabled(features::kGlicDrivePicker);
+}
 
 bool DrivePickerHostUIConfig::IsWebUIEnabled(
     content::BrowserContext* browser_context) {
-  return base::FeatureList::IsEnabled(
-      omnibox::kComposeboxDriveContextMenuOption);
+  return IsEnabled();
 }
 
 DrivePickerHostUI::DrivePickerHostUI(content::WebUI* web_ui)
@@ -126,6 +139,7 @@ void DrivePickerHostUI::DidFinishNavigation(
   if (navigation_handle->HasCommitted()) {
     MaybeBindUntrustedBridge(navigation_handle->GetRenderFrameHost());
   }
+  UpdateConsentKitTimeoutResult(navigation_handle);
 }
 
 void DrivePickerHostUI::MaybeBindUntrustedBridge(
@@ -149,13 +163,51 @@ void DrivePickerHostUI::MaybeBindUntrustedBridge(
   }
 }
 
+void DrivePickerHostUI::UpdateConsentKitTimeoutResult(
+    content::NavigationHandle* navigation_handle) {
+  // Skip same-document navigations, which load nothing. Match the first URL, so
+  // a ConsentKit redirect that fails, e.g. to sign in, still counts.
+  if (!consent_kit_timeout_result_ || navigation_handle->IsSameDocument() ||
+      !consent_kit_origin_.IsSameOriginWith(
+          navigation_handle->GetRedirectChain().front())) {
+    return;
+  }
+
+  const net::Error net_error = navigation_handle->GetNetErrorCode();
+  // An aborted navigation, e.g. when "Try again" replaces the ConsentKit frame,
+  // doesn't say whether ConsentKit can load.
+  if (net_error == net::ERR_ABORTED) {
+    return;
+  }
+
+  const net::HttpResponseHeaders* headers =
+      navigation_handle->GetResponseHeaders();
+  if (headers && headers->response_code() >= 400) {
+    consent_kit_timeout_result_ = ConsentKitLoadResult::kTimeoutHttpError;
+  } else if (net_error != net::OK) {
+    consent_kit_timeout_result_ = ConsentKitLoadResult::kTimeoutNetError;
+  } else {
+    consent_kit_timeout_result_ = ConsentKitLoadResult::kTimeoutAfterCommit;
+  }
+}
+
+void DrivePickerHostUI::RecordConsentKitLoadResult(
+    ConsentKitLoadResult result) {
+  base::UmaHistogramEnumeration("ContextualSearch.Drive.ConsentKitLoadResult",
+                                result);
+  consent_kit_timeout_result_.reset();
+}
+
 void DrivePickerHostUI::TriggerDrivePickerHost(
     std::unique_ptr<drive_picker_host::DrivePickerHostRequest> request) {
   if (untrusted_bridge_remote_.is_bound() &&
       untrusted_bridge_remote_.is_connected()) {
     if (request->type() ==
         drive_picker_host::DrivePickerHostRequest::RequestType::kPickerUi) {
-      FetchTokenAndShowPicker(request->TakeResultHandler());
+      FetchTokenAndShowPicker(
+          request->TakeResultHandler(),
+          request->style() ==
+              drive_picker_host::DrivePickerHostRequest::Style::kGlic);
     } else if (request->type() == drive_picker_host::DrivePickerHostRequest::
                                       RequestType::kConsentDialog) {
       ShowConsentKitDialog(request->TakeResultHandler());
@@ -188,6 +240,7 @@ void DrivePickerHostUI::SetBridge(
                             kMojoDisconnected);
         }
         if (self->consent_result_handler_) {
+          self->consent_verification_weak_factory_.InvalidateWeakPtrs();
           self->consent_result_handler_->OnError(
               drive_picker_host::mojom::DrivePickerError::kMojoDisconnected);
           self->consent_result_handler_.reset();
@@ -196,20 +249,14 @@ void DrivePickerHostUI::SetBridge(
       weak_ptr_factory_.GetWeakPtr()));
 
   if (pending_request_) {
-    if (pending_request_->type() ==
-        drive_picker_host::DrivePickerHostRequest::RequestType::kPickerUi) {
-      FetchTokenAndShowPicker(pending_request_->TakeResultHandler());
-    } else if (pending_request_->type() ==
-               drive_picker_host::DrivePickerHostRequest::RequestType::
-                   kConsentDialog) {
-      ShowConsentKitDialog(pending_request_->TakeResultHandler());
-    }
+    TriggerDrivePickerHost(std::move(pending_request_));
   }
 }
 
 void DrivePickerHostUI::FetchTokenAndShowPicker(
     mojo::PendingRemote<drive_picker_host::mojom::DrivePickerResultHandler>
-        result_handler) {
+        result_handler,
+    bool is_glic) {
   VLOG(1) << "[DrivePickerHostUI] FetchTokenAndShowPicker called";
   Profile* profile = Profile::FromWebUI(web_ui());
   signin::IdentityManager* identity_manager =
@@ -233,7 +280,7 @@ void DrivePickerHostUI::FetchTokenAndShowPicker(
           signin::OAuthConsumerId::kDrivePickerHost, identity_manager,
           base::BindOnce(&DrivePickerHostUI::OnAccessTokenFetched,
                          weak_ptr_factory_.GetWeakPtr(),
-                         std::move(result_handler)),
+                         std::move(result_handler), is_glic),
           signin::PrimaryAccountAccessTokenFetcher::Mode::kWaitUntilAvailable,
           signin::ConsentLevel::kSignin);
 }
@@ -241,6 +288,7 @@ void DrivePickerHostUI::FetchTokenAndShowPicker(
 void DrivePickerHostUI::OnAccessTokenFetched(
     mojo::PendingRemote<drive_picker_host::mojom::DrivePickerResultHandler>
         result_handler,
+    bool is_glic,
     GoogleServiceAuthError error,
     signin::AccessTokenInfo access_token_info) {
   VLOG(1) << "[DrivePickerHostUI] OnAccessTokenFetched completed. ErrorState: "
@@ -261,8 +309,15 @@ void DrivePickerHostUI::OnAccessTokenFetched(
         drive_picker_host_untrusted::mojom::DrivePickerKeys::New();
     keys->oauth_token = access_token_info.token;
     keys->api_key = google_apis::GetAPIKey();
-    keys->app_id = ExtractProjectNumber(
-        google_apis::GetOAuth2ClientID(google_apis::OAuth2Client::CLIENT_MAIN));
+    // Omit `setAppId` when invoked from Glic so the Picker API does not record
+    // a redundant per-file `drive.file` ACL grant to Chrome's OAuth project
+    // (Gemini's backend fetches the file content server-side using its own
+    // authority).
+    keys->app_id = is_glic
+                       ? std::string()
+                       : ExtractProjectNumber(google_apis::GetOAuth2ClientID(
+                             google_apis::OAuth2Client::CLIENT_MAIN));
+    keys->is_glic = is_glic;
 
     untrusted_bridge_remote_->ShowDrivePicker(std::move(result_handler),
                                               std::move(keys));
@@ -284,6 +339,8 @@ void DrivePickerHostUI::BindInterface(
 void DrivePickerHostUI::LoadConsentKitUrl(const GURL& consent_kit_url) {
   if (untrusted_bridge_remote_.is_bound() &&
       untrusted_bridge_remote_.is_connected()) {
+    consent_kit_origin_ = url::Origin::Create(consent_kit_url);
+    consent_kit_timeout_result_ = ConsentKitLoadResult::kTimeoutBeforeResponse;
     untrusted_bridge_remote_->LoadConsentKitUrl(consent_kit_url);
   }
 }
@@ -304,9 +361,18 @@ void DrivePickerHostUI::OnConsentKitIframeMessage(
       HandlePrivacyFlowResult(message->privacy_flow_result());
     }
   } else if (message->event() == identity_consent::Event::TERMINATE_EVENT) {
-    if (consent_result_handler_) {
+    // ConsentKit unconditionally sends `TERMINATE_EVENT` right after
+    // `DECISION_RESPONSE_EVENT` once its telemetry flushes. Ignore it while
+    // backend verification of a granted decision is in flight so it does not
+    // cancel the pending transition to the picker.
+    if (consent_result_handler_ &&
+        !consent_verification_weak_factory_.HasWeakPtrs()) {
       consent_result_handler_->OnCancel();
       consent_result_handler_.reset();
+    }
+  } else if (message->event() == identity_consent::Event::UI_RENDERED_EVENT) {
+    if (consent_kit_timeout_result_) {
+      RecordConsentKitLoadResult(ConsentKitLoadResult::kRendered);
     }
   }
 }
@@ -327,6 +393,7 @@ void DrivePickerHostUI::OnConsentKitPrivacyFlowResult(
 
 void DrivePickerHostUI::OnConsentKitError(const std::string& error_message) {
   DLOG(ERROR) << "ConsentKit error: " << error_message;
+  consent_verification_weak_factory_.InvalidateWeakPtrs();
   if (consent_result_handler_) {
     consent_result_handler_->OnError(
         drive_picker_host::mojom::DrivePickerError::kUnknown);
@@ -335,12 +402,19 @@ void DrivePickerHostUI::OnConsentKitError(const std::string& error_message) {
 }
 
 void DrivePickerHostUI::OnShowErrorDialog() {
+  // The untrusted page shows the error screen when ConsentKit doesn't respond
+  // in time.
+  if (consent_kit_timeout_result_) {
+    RecordConsentKitLoadResult(*consent_kit_timeout_result_);
+  }
   if (delegate_) {
     delegate_->OnTransitionToError();
   }
 }
 
 void DrivePickerHostUI::OnHideErrorDialog() {
+  // The untrusted page hides the error screen to load ConsentKit again.
+  consent_kit_timeout_result_ = ConsentKitLoadResult::kTimeoutBeforeResponse;
   if (delegate_) {
     delegate_->OnTransitionToConsent();
   }
@@ -353,9 +427,9 @@ void DrivePickerHostUI::HandlePrivacyFlowResult(
       << result.has_flow_completed()
       << ", flow_not_completed: " << result.has_flow_not_completed()
       << ", decisions: " << result.decision_size();
-  if (!consent_result_handler_.is_bound()) {
-    DLOG(WARNING)
-        << "PrivacyFlowResult received with no outstanding consent flow";
+  if (!consent_result_handler_.is_bound() ||
+      consent_verification_weak_factory_.HasWeakPtrs()) {
+    DLOG(WARNING) << "PrivacyFlowResult received with no awaiting consent flow";
     return;
   }
 
@@ -367,27 +441,80 @@ void DrivePickerHostUI::HandlePrivacyFlowResult(
   }
 
   if (drive::HasGrantedDriveConsent(result)) {
-    VLOG(1) << "[DrivePickerHostUI] Handling decision consent. "
-               "Transitioning to Picker.";
-    Profile* profile = Profile::FromWebUI(web_ui());
-    profile->GetPrefs()->SetInteger(
-        contextual_search::kDriveConsentState,
-        static_cast<int>(contextual_search::DriveConsentState::kConsent));
-
-    if (delegate_) {
-      delegate_->OnTransitionToPicker();
+    // `PrivacyFlowResult` originates from the untrusted renderer, which can
+    // forge it: the expected `flow_id` is a public constant and the
+    // `consent.google.com` origin check only runs in untrusted JS. Confirm with
+    // the Footprints backend (the source of truth for this consent) before
+    // recording consent or minting an OAuth token.
+    drive_picker::DriveDisclaimerController* controller =
+        GetDriveDisclaimerController();
+    if (!controller) {
+      OnConsentKitError("Unable to verify Drive consent");
+      return;
     }
-
-    // Transition straight to the Drive Picker UI.
-    if (consent_result_handler_) {
-      FetchTokenAndShowPicker(consent_result_handler_.Unbind());
-    }
+    controller->CheckDisclaimerStatusAsync(
+        base::BindOnce(&DrivePickerHostUI::OnConsentVerified,
+                       consent_verification_weak_factory_.GetWeakPtr()));
   } else {
     if (consent_result_handler_) {
       consent_result_handler_->OnCancel();
       consent_result_handler_.reset();
     }
   }
+}
+
+void DrivePickerHostUI::OnConsentVerified(
+    drive_picker::DriveDisclaimerController::DisclaimerStatus status) {
+  consent_verification_weak_factory_.InvalidateWeakPtrs();
+
+  // The flow was cancelled or errored while verification was outstanding.
+  if (!consent_result_handler_.is_bound()) {
+    return;
+  }
+
+  if (status !=
+      drive_picker::DriveDisclaimerController::DisclaimerStatus::kAccepted) {
+    OnConsentKitError("Drive consent not confirmed by backend");
+    return;
+  }
+
+  VLOG(1) << "[DrivePickerHostUI] Handling decision consent. "
+             "Transitioning to Picker.";
+  Profile* profile = Profile::FromWebUI(web_ui());
+  profile->GetPrefs()->SetInteger(
+      contextual_search::kDriveConsentState,
+      static_cast<int>(contextual_search::DriveConsentState::kConsent));
+
+  if (delegate_) {
+    delegate_->OnTransitionToPicker();
+  }
+
+  // Transition straight to the Drive Picker UI.
+  FetchTokenAndShowPicker(consent_result_handler_.Unbind(), /*is_glic=*/false);
+}
+
+drive_picker::DriveDisclaimerController*
+DrivePickerHostUI::GetDriveDisclaimerController() {
+  if (!drive_disclaimer_controller_) {
+    Profile* profile = Profile::FromWebUI(web_ui());
+    signin::IdentityManager* identity_manager =
+        IdentityManagerFactory::GetForProfile(profile);
+    if (!identity_manager) {
+      return nullptr;
+    }
+    drive_disclaimer_controller_ =
+        std::make_unique<drive_picker::DriveDisclaimerController>(
+            contextual_search::FpopService::Create(
+                identity_manager,
+                profile->GetDefaultStoragePartition()
+                    ->GetURLLoaderFactoryForBrowserProcess()));
+  }
+  return drive_disclaimer_controller_.get();
+}
+
+void DrivePickerHostUI::SetDriveDisclaimerControllerForTesting(
+    std::unique_ptr<drive_picker::DriveDisclaimerController> controller) {
+  drive_disclaimer_controller_ = std::move(controller);
 }
 
 void DrivePickerHostUI::ShowConsentKitDialog(
@@ -418,8 +545,18 @@ void DrivePickerHostUI::ShowConsentKitDialog(
   builder.SetDarkMode(is_dark);
 
   GURL consent_kit_url = builder.Build();
+  consent_verification_weak_factory_.InvalidateWeakPtrs();
   consent_result_handler_.reset();
   consent_result_handler_.Bind(std::move(result_handler));
+  consent_result_handler_.set_disconnect_handler(base::BindOnce(
+      [](base::WeakPtr<DrivePickerHostUI> self) {
+        if (!self) {
+          return;
+        }
+        self->consent_verification_weak_factory_.InvalidateWeakPtrs();
+        self->consent_result_handler_.reset();
+      },
+      weak_ptr_factory_.GetWeakPtr()));
   LoadConsentKitUrl(consent_kit_url);
 }
 

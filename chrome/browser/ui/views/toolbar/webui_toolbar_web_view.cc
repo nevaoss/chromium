@@ -50,6 +50,8 @@
 #include "chrome/browser/ui/user_education/browser_user_education_interface.h"
 #include "chrome/browser/ui/view_ids.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
+#include "chrome/browser/ui/views/glic/glic_actor_task_icon.h"
+#include "chrome/browser/ui/views/glic/glic_button.h"
 #include "chrome/browser/ui/views/global_media_controls/media_toolbar_button.h"
 #include "chrome/browser/ui/views/location_bar/webui_content_setting_image_control.h"
 #include "chrome/browser/ui/views/location_bar/webui_location_bar.h"
@@ -113,6 +115,7 @@
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/size.h"
 #include "ui/views/accessibility/view_accessibility.h"
+#include "ui/views/accessible_pane_view.h"
 #include "ui/views/controls/webview/web_contents_set_background_color.h"
 #include "ui/views/controls/webview/webview.h"
 #include "ui/views/focus/focus_manager.h"
@@ -125,6 +128,7 @@
 #include "ui/views/view.h"
 #include "ui/views/view_class_properties.h"
 #include "ui/views/widget/widget.h"
+#include "url/gurl.h"
 
 #if BUILDFLAG(IS_MAC)
 #include "chrome/browser/ui/views/toolbar/webui_toolbar_web_view_util_mac.h"
@@ -436,7 +440,9 @@ WebUIToolbarWebView::WebUIToolbarWebView(
   SetLayoutManager(std::make_unique<views::FillLayout>());
 
   auto web_view = std::make_unique<WebUIToolbarInternalWebView>(
-      &webui::GetProfileForTopChromeWebUIContents(browser->GetProfile()), this);
+      &webui::GetProfileForTopChromeWebUIContents(
+          browser->GetProfile(), GURL(chrome::kChromeUIWebUIToolbarURL)),
+      this);
   std::unique_ptr<content::WebContents> pre_created_contents;
 
   if (auto* manager = InitialWebUIManager::From(browser)) {
@@ -800,6 +806,8 @@ void WebUIToolbarWebView::HandleContextMenu(
     case toolbar_ui_api::mojom::ContextMenuType::
         kPinnedActionShowAiOverlayDialog:
     case toolbar_ui_api::mojom::ContextMenuType::kPinnedActionTtcToolbar:
+    case toolbar_ui_api::mojom::ContextMenuType::
+        kPinnedActionGlicSmartSelection:
     case toolbar_ui_api::mojom::ContextMenuType::
         kPinnedActionSidePanelShowHistory:
     case toolbar_ui_api::mojom::ContextMenuType::kPinnedActionShowChromeLabs:
@@ -1860,17 +1868,34 @@ void WebUIToolbarWebView::OnGlicActorTaskIconStateChanged(
 
 void WebUIToolbarWebView::OnFocusRequested(
     toolbar_ui_api::mojom::FocusRequestTarget target) {
-  // Record the request before focusing the WebView: if `RequestFocus()` grants
-  // focus synchronously it re-enters `OnInternalWebViewFocused()`, which
-  // delivers the request right away (if the page is ready).
+  RequestFocusForTarget(/*pane=*/nullptr, target);
+}
+
+void WebUIToolbarWebView::OnPaneFocusRequested(
+    views::AccessiblePaneView* pane,
+    toolbar_ui_api::mojom::FocusRequestTarget target) {
+  RequestFocusForTarget(pane, target);
+}
+
+void WebUIToolbarWebView::RequestFocusForTarget(
+    views::AccessiblePaneView* pane,
+    toolbar_ui_api::mojom::FocusRequestTarget target) {
+  // Record the request before focusing the WebView: if focus is granted
+  // synchronously it re-enters `OnInternalWebViewFocused()`, which delivers
+  // the request right away (if the page is ready) and does not notify
+  // `location_bar_`, which could otherwise re-focus an open omnibox popup.
   pending_focus_request_ = target;
   {
     base::AutoReset<bool> in_focus_request(&in_focus_request_, true);
-    // We need to focus the WebView as well, besides the JS focus.
-    web_view_->RequestFocus();
+    // Focus the WebView as well, besides the JS focus.
+    if (pane) {
+      pane->SetPaneFocus(web_view_);
+    } else {
+      web_view_->RequestFocus();
+    }
   }
   // Covers the case where the WebView already had focus, so that
-  // `RequestFocus()` was a no-op and `OnInternalWebViewFocused()` did not run.
+  // focusing it was a no-op and `OnInternalWebViewFocused()` did not run.
   // Otherwise this is a no-op too and the request stays pending until the
   // page initializes and/or the WebView gains focus.
   MaybeFlushPendingFocusRequest();
@@ -2117,6 +2142,21 @@ gfx::Size WebUIToolbarWebView::ComputeLayout(
   int width = button_count * size;
   if (button_count > 0) {
     width += (button_count - 1) * gap;
+  }
+  if (features::IsWebUIGlicButtonEnabled() && glic_control_.IsVisible()) {
+    // The split Glic half spans Views' collapsed GlicButton width, including
+    // its 2px unpainted kSpaceBetweenButtons padding (toolbar_glic_button.cc),
+    // and the actor task icon follows it with no gap. Kept in sync with
+    // glic_button.css.
+    if (glic_control_.GetIsSplit()) {
+      width += glic::kCollapsedWidth - (size + gap);
+    }
+    // The actor task icon is never narrower than the button height plus the
+    // nudge label margin, matching ToolbarGlicActorTaskIcon::GetMinimumSize().
+    // Kept in sync with glic_actor_task_icon.css.
+    if (glic_actor_task_icon_control_.ShouldShow()) {
+      width += glic::kActorNudgeLabelMargin;
+    }
   }
 
   // TODO(crbug.com/517948314): This isn't sizing the forward button correctly.

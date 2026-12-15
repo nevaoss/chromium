@@ -1026,12 +1026,13 @@ void ContextualTasksComposeboxHandler::HandleFileUpload(bool is_image) {
   }
   file_types.include_all_files = true;
 
+  const GURL upload_destination(lens::features::GetLensComposeboxEndpointUrl());
   file_dialog_->SelectFile(ui::SelectFileDialog::SELECT_OPEN_MULTI_FILE,
                            /*title=*/std::u16string(),
                            /*default_path=*/base::FilePath(), &file_types,
                            /*file_type_index=*/0,
                            /*default_extension=*/base::FilePath::StringType(),
-                           parent_window);
+                           parent_window, &upload_destination);
 }
 
 void ContextualTasksComposeboxHandler::FileSelected(
@@ -1086,6 +1087,17 @@ void ContextualTasksComposeboxHandler::MultiFilesSelected(
                        weak_factory_.GetWeakPtr()));
   }
   file_dialog_.reset();
+}
+
+void ContextualTasksComposeboxHandler::AddFileContextFromBytes(
+    std::string file_name,
+    std::string mime_type,
+    std::string bytes) {
+  auto file_data = std::make_unique<FileData>();
+  file_data->name = std::move(file_name);
+  file_data->mime_type = std::move(mime_type);
+  file_data->bytes = std::move(bytes);
+  OnFileRead(std::move(file_data));
 }
 
 void ContextualTasksComposeboxHandler::OnFileRead(

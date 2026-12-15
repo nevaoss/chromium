@@ -127,15 +127,19 @@ class TabListInterface {
   virtual void HighlightTabs(tabs::TabHandle tab_to_activate,
                              const std::set<tabs::TabHandle>& tabs) = 0;
 
+  // Returns an in-order list of currently-highlighted (multi-selected) tabs
+  // in the tab strip.
+  virtual std::vector<tabs::TabInterface*> GetHighlightedTabs() = 0;
+
   // Moves the `tab` to `index`. The nearest valid index will be used.
   virtual void MoveTab(tabs::TabHandle tab, int index) = 0;
 
   // Closes the `tab`.
   virtual void CloseTab(tabs::TabHandle tab) = 0;
 
-  // Detaches the `tab` from the tab list and returns its WebContents.
-  // Ownership of the WebContents is transferred to the caller.
-  // This will NOT destroy the tab or its WebContents.
+  // Detaches `tab` from the tab list, destroying the tab, and returns its
+  // WebContents; ownership moves to the caller. Returns nullptr if the tab
+  // can't be detached.
   virtual std::unique_ptr<content::WebContents> DetachWebContents(
       tabs::TabHandle tab) = 0;
 

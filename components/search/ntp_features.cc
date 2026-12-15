@@ -197,6 +197,10 @@ BASE_FEATURE(kNtpScaledActionChips, base::FEATURE_DISABLED_BY_DEFAULT);
 // If enabled, scaled merchandising action chips will be in a smaller format.
 BASE_FEATURE(kNtpScaledActionChipsSmall, base::FEATURE_DISABLED_BY_DEFAULT);
 
+// If enabled, small scaled merchandising action chips have no max width.
+BASE_FEATURE(kNtpScaledActionChipsUncappedWidth,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+
 // If enabled, sets a custom timeout for action chips suggestions requests.
 // This is a kill switch. Keep indefinitely.
 BASE_FEATURE(kNtpActionChipsSuggestTimeout, base::FEATURE_ENABLED_BY_DEFAULT);
@@ -585,9 +589,6 @@ const base::FeatureParam<base::TimeDelta> kBookmarkBarMinStalenessTimeInterval(
     &ntp_features::kNtpSimplificationBookmarkBar,
     "BookmarkBarMinStalenessTimeInterval",
     base::Days(1));
-
-const base::FeatureParam<bool> kNtpThreadsRailHybridParam{
-    &ntp_features::kNtpThreadsRail, "NtpThreadsRailHybridParam", false};
 
 const base::FeatureParam<int> kNtpThreadsRailPreloadDebounceMsParam{
     &ntp_features::kNtpThreadsRail, "NtpThreadsRailPreloadDebounceMs", 100};

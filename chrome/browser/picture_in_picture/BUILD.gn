@@ -352,6 +352,8 @@ if (!is_android) {
 
     if (is_chromeos) {
       deps += [
+        "//ash",
+        "//ash/constants",
         "//chromeos/ui/base",
         "//ui/aura",
       ]
@@ -408,6 +410,14 @@ if (!is_android) {
       deps += [
         "//chrome/test/base:chrome_test_path_utils",
         "//chrome/test/base:chrome_test_utils",
+      ]
+    }
+
+    if (is_win) {
+      sources += [ "document_pip_system_menu_interactive_uitest.cc" ]
+      deps += [
+        "//chrome/browser/ui/views/frame:picture_in_picture_browser_frame_view",
+        "//ui/views",
       ]
     }
   }

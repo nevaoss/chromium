@@ -132,10 +132,10 @@ static_library("devtools") {
 
   public_deps = [
     ":devtools_toggle_action",
+    ":protocol_generated_sources",
     "//chrome/browser:primitives",
     "//content/public/browser",
     "//content/public/common:buildflags",
-    "//third_party/abseil-cpp:absl",
   ]
 
   deps = [
@@ -165,7 +165,6 @@ static_library("devtools") {
 
     # Similar bandaid as the above. Since we cannot depend on
     # //chrome/browser:browser, we include indirect dependencies here.
-    ":protocol_generated_sources",
     "//chrome/browser/autofill",
     "//chrome/browser/policy",
     "//chrome/browser/profiles:profile_manager",
@@ -299,6 +298,7 @@ static_library("devtools") {
       "//chrome/browser/ui/android/tab_model",
       "//chrome/browser/ui/browser_window",
       "//chrome/browser/ui/browser_window:create_browser_window",
+      "//components/tabs:public",
       "//printing/buildflags",
       "//ui/base",
     ]
@@ -797,6 +797,7 @@ if (enable_devtools_frontend) {
       }
 
       deps += [
+        "//chrome/browser/android",
         "//chrome/browser/flags:flags_android",
         "//chrome/browser/ui/android/tab_model:test_support",
         "//chrome/test/base:android_ui_test_utils",

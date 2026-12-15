@@ -2,16 +2,22 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
+import 'chrome://resources/cr_elements/cr_icon/cr_icon.js';
 import '../controls/settings_toggle_button.js';
+import '../icons.html.js';
 import '../settings_page/settings_subpage.js';
+import '../simple_confirmation_dialog.js';
 
 import {PrefService} from '/shared/settings/prefs2/pref_service.js';
 import {WebUiListenerMixinLit} from 'chrome://resources/cr_elements/web_ui_listener_mixin_lit.js';
+import {assert} from 'chrome://resources/js/assert.js';
+import {focusWithoutInk} from 'chrome://resources/js/focus_without_ink.js';
 import {OpenWindowProxyImpl} from 'chrome://resources/js/open_window_proxy.js';
 import {CrLitElement} from 'chrome://resources/lit/v3_0/lit.rollup.js';
 
 import type {SettingsToggleButtonElement} from '../controls/settings_toggle_button.js';
 import {loadTimeData} from '../i18n_setup.js';
+import {getCss as getSettingsColumnedSectionCss} from '../settings_columned_section_lit.css.js';
 import {SettingsViewMixinLit} from '../settings_page/settings_view_mixin_lit.js';
 import {getCss as getSettingsSharedCss} from '../settings_shared_lit.css.js';
 
@@ -37,12 +43,23 @@ export class SettingsOnDeviceAiPageElement extends
   }
 
   static override get styles() {
-    return getSettingsSharedCss();
+    return [
+      getSettingsSharedCss(),
+      getSettingsColumnedSectionCss(),
+    ];
   }
 
   override render() {
     return getHtml.bind(this)();
   }
+
+  static override get properties() {
+    return {
+      showTurnOffDialog_: {type: Boolean},
+    };
+  }
+
+  protected accessor showTurnOffDialog_: boolean = false;
 
   private onDeviceAiBrowserProxy_: OnDeviceAiBrowserProxy =
       OnDeviceAiBrowserProxyImpl.getInstance();
@@ -72,8 +89,37 @@ export class SettingsOnDeviceAiPageElement extends
   }
 
   protected onOnDeviceAiSettingsBooleanControlChange_(e: Event) {
-    const enabled = (e.target as SettingsToggleButtonElement).checked;
-    this.onDeviceAiBrowserProxy_.setOnDeviceAiEnabled(enabled);
+    const toggle = e.target as SettingsToggleButtonElement;
+    if (toggle.checked) {
+      // Turning on does not need confirmation.
+      this.applyToggleValue_(toggle);
+      return;
+    }
+
+    // Turning off removes downloaded models, so ask the user to confirm first.
+    // The toggle stays visually off until the dialog is resolved.
+    this.showTurnOffDialog_ = true;
+  }
+
+  protected onTurnOffDialogClose_() {
+    const dialog =
+        this.shadowRoot.querySelector('settings-simple-confirmation-dialog');
+    assert(dialog);
+    if (dialog.wasConfirmed()) {
+      this.applyToggleValue_(this.$.onDeviceAiToggle);
+    } else {
+      this.$.onDeviceAiToggle.resetToPrefValue();
+    }
+
+    this.showTurnOffDialog_ = false;
+    focusWithoutInk(this.$.onDeviceAiToggle);
+  }
+
+  // Commits the toggle's current `checked` state to the synthetic pref and to
+  // the browser.
+  private applyToggleValue_(toggle: SettingsToggleButtonElement) {
+    toggle.sendPrefChange();
+    this.onDeviceAiBrowserProxy_.setOnDeviceAiEnabled(toggle.checked);
   }
 
   private setOnDeviceAiPref_(onDeviceAiEnabled: OnDeviceAiEnabled) {

@@ -81,6 +81,7 @@
 #include "chrome/browser/ui/test/test_browser_dialog.h"
 #include "chrome/browser/ui/toolbar/pinned_toolbar/pinned_toolbar_actions_ids.h"
 #include "chrome/browser/ui/toolbar/pinned_toolbar/pinned_toolbar_actions_model.h"
+#include "chrome/browser/ui/toolbar/toolbar_action_view_model.h"
 #include "chrome/browser/ui/toolbar/toolbar_actions_model.h"
 #include "chrome/browser/ui/toolbar_controller_util.h"
 #include "chrome/browser/ui/ui_features.h"
@@ -198,10 +199,14 @@
 #include "ui/base/ui_base_switches.h"
 #include "ui/compositor/compositor.h"
 #include "ui/compositor/layer.h"
+#include "ui/compositor/layer_animator.h"
+#include "ui/gfx/animation/animation.h"
+#include "ui/gfx/animation/animation_test_api.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/rect_conversions.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/image/image.h"
+#include "ui/gfx/scoped_animation_duration_scale_mode.h"
 #include "ui/snapshot/snapshot.h"
 #include "ui/views/accessibility/ax_update_notifier.h"
 #include "ui/views/accessibility/ax_update_observer.h"
@@ -4966,6 +4971,114 @@ IN_PROC_BROWSER_TEST_F(WebUIToolbarWebViewBrowserTest,
   container->UndoPopOut();
 }
 
+// Tests that closing the browser while a `PopOutAction()` callback is pending
+// runs the callback, even if destroying it undoes the pop out. This is what
+// happens when the callback owns an `ExtensionViewHost`, whose destruction
+// results in `UndoPopOut()` being called.
+// Regression test for https://crbug.com/586203809.
+IN_PROC_BROWSER_TEST_F(WebUIToolbarWebViewBrowserTest,
+                       PopOutActionPendingWhenBrowserClosed) {
+  base::ScopedAllowBlockingForTesting allow_blocking;
+  base::ScopedTempDir temp_dir;
+  ASSERT_TRUE(temp_dir.CreateUniqueTempDir());
+  scoped_refptr<const extensions::Extension> extension =
+      LoadExtension(temp_dir);
+  ASSERT_TRUE(extension);
+  const std::string extension_id = extension->id();
+
+  auto* container = static_cast<WebUIToolbarExtensionsContainer*>(
+      ExtensionsContainer::From(*browser()));
+  ASSERT_TRUE(container);
+  ASSERT_FALSE(container->GetExtensionAnchor(extension_id));
+
+  bool ran = false;
+  container->PopOutAction(
+      extension_id,
+      base::BindOnce(
+          [](bool* ran, std::unique_ptr<base::ScopedClosureRunner>) {
+            *ran = true;
+          },
+          &ran,
+          std::make_unique<base::ScopedClosureRunner>(base::BindOnce(
+              [](WebUIToolbarExtensionsContainer* container) {
+                if (container->GetPoppedOutActionId()) {
+                  container->UndoPopOut();
+                }
+              },
+              container))));
+  EXPECT_FALSE(ran);
+
+  CloseBrowserSynchronously(browser());
+  EXPECT_TRUE(ran);
+}
+
+// Tests that closing a window while an extension's popup, opened by an API
+// call, is waiting for its button to be shown tells the caller that no popup
+// was shown. This is what `chrome.action.openPopup()` relies on to respond.
+// Regression test for https://crbug.com/586203809.
+IN_PROC_BROWSER_TEST_F(WebUIToolbarWebViewBrowserTest,
+                       PopupForAPIPendingWhenWindowClosed) {
+  base::ScopedAllowBlockingForTesting allow_blocking;
+  base::ScopedTempDir temp_dir;
+  ASSERT_TRUE(temp_dir.CreateUniqueTempDir());
+  // Don't pin the extension, so its button isn't shown and the popup has to
+  // wait for it.
+  scoped_refptr<const extensions::Extension> extension = LoadExtension(
+      temp_dir, /*has_background_script=*/false, /*has_popup=*/true);
+  ASSERT_TRUE(extension);
+  const std::string extension_id = extension->id();
+
+  // Use a second window, so closing it doesn't shut down the browser.
+  BrowserWindowInterface* second_browser =
+      CreateBrowser(browser()->GetProfile());
+  ASSERT_TRUE(second_browser);
+  WaitForInitialWebUIToolbar(second_browser);
+
+  auto* container = static_cast<WebUIToolbarExtensionsContainer*>(
+      ExtensionsContainer::From(*second_browser));
+  ASSERT_TRUE(container);
+  ASSERT_FALSE(container->GetExtensionAnchor(extension_id));
+  ToolbarActionViewModel* action = container->GetActionForId(extension_id);
+  ASSERT_TRUE(action);
+
+  base::test::TestFuture<extensions::ExtensionHost*> popup_future;
+  action->TriggerPopupForAPI(popup_future.GetCallback());
+  ASSERT_EQ(container->GetPoppedOutActionId(), extension_id);
+  ASSERT_FALSE(popup_future.IsReady());
+
+  CloseBrowserSynchronously(second_browser);
+  ASSERT_TRUE(popup_future.IsReady());
+  EXPECT_EQ(popup_future.Get(), nullptr);
+}
+
+// Tests that closing the browser while an extension's popup is waiting for its
+// button to be shown doesn't crash. Destroying the pending popup's
+// `ExtensionViewHost` undoes the pop out.
+// Regression test for https://crbug.com/586203809.
+IN_PROC_BROWSER_TEST_F(WebUIToolbarWebViewBrowserTest,
+                       PopupPendingWhenBrowserClosed) {
+  base::ScopedAllowBlockingForTesting allow_blocking;
+  base::ScopedTempDir temp_dir;
+  ASSERT_TRUE(temp_dir.CreateUniqueTempDir());
+  // Don't pin the extension, so its button isn't shown and the popup has to
+  // wait for it.
+  scoped_refptr<const extensions::Extension> extension = LoadExtension(
+      temp_dir, /*has_background_script=*/false, /*has_popup=*/true);
+  ASSERT_TRUE(extension);
+  const std::string extension_id = extension->id();
+
+  auto* container = static_cast<WebUIToolbarExtensionsContainer*>(
+      ExtensionsContainer::From(*browser()));
+  ASSERT_TRUE(container);
+  ASSERT_FALSE(container->GetExtensionAnchor(extension_id));
+
+  container->ExecuteUserAction(
+      extensions_bar::mojom::ExtensionActionId::NewExtensionId(extension_id));
+  EXPECT_EQ(container->GetPoppedOutActionId(), extension_id);
+
+  CloseBrowserSynchronously(browser());
+}
+
 IN_PROC_BROWSER_TEST_F(WebUIToolbarWebViewBrowserTest,
                        MoveExtensionAction_InvalidInputs) {
   ASSERT_TRUE(embedded_test_server()->Start());
@@ -5556,6 +5669,11 @@ class WebUIPageActionBrowserTest : public WebUIToolbarWebViewBrowserTest {
 
 IN_PROC_BROWSER_TEST_F(WebUIPageActionBrowserTest,
                        AnchoredMessageShowsAndCloses) {
+  gfx::ScopedAnimationDurationScaleMode non_zero(
+      gfx::ScopedAnimationDurationScaleMode::NON_ZERO_DURATION);
+  auto rich_animation_mode = gfx::AnimationTestApi::SetRichAnimationRenderMode(
+      gfx::Animation::RichAnimationRenderMode::FORCE_ENABLED);
+
   ui::TrackedElement* element = nullptr;
   WebUIToolbarWebView* toolbar_webview = nullptr;
   views::WebView* web_view = nullptr;
@@ -5595,13 +5713,25 @@ IN_PROC_BROWSER_TEST_F(WebUIPageActionBrowserTest,
 
   auto* bubble = control.GetAnchoredMessageForTesting(target_action_id);
   ASSERT_TRUE(bubble);
-  EXPECT_EQ(bubble->GetBubbleFrameView()->layer()->GetTargetOpacity(), 1.0f);
+  ASSERT_TRUE(bubble->GetAnchor().GetIfElement());
+  EXPECT_EQ(bubble->GetAnchor().GetIfElement()->identifier(),
+            kTranslatePageActionElementId);
+  views::View* frame = bubble->GetBubbleFrameView();
+  ASSERT_TRUE(frame->layer());
+  EXPECT_EQ(frame->layer()->GetTargetOpacity(), 1.0f);
 
+  views::test::WidgetDestroyedWaiter destroyed_waiter(bubble->GetWidget());
   controller->HideAnchoredMessage(target_action_id);
 
-  ASSERT_TRUE(base::test::RunUntil([&]() -> bool {
-    return !control.IsAnchoredMessageShowing(target_action_id);
-  }));
+  EXPECT_FALSE(control.IsAnchoredMessageShowing(target_action_id));
+  ASSERT_EQ(control.GetAnchoredMessageForTesting(target_action_id), bubble);
+  EXPECT_TRUE(bubble->is_closing());
+  EXPECT_FALSE(bubble->GetWidget()->IsClosed());
+  EXPECT_EQ(frame->layer()->GetTargetOpacity(), 0.0f);
+
+  frame->layer()->GetAnimator()->StopAnimating();
+  destroyed_waiter.Wait();
+  EXPECT_EQ(control.GetAnchoredMessageForTesting(target_action_id), nullptr);
 }
 
 class WebUIToolbarAlreadyExistsForTheSameProfileOnInitTest

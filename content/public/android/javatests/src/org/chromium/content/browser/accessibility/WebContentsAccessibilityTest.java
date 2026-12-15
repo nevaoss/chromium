@@ -25,7 +25,6 @@ import static androidx.core.view.accessibility.AccessibilityNodeInfoCompat.Acces
 import static androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_LONG_CLICK;
 import static androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_NEXT_AT_MOVEMENT_GRANULARITY;
 import static androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_NEXT_HTML_ELEMENT;
-import static androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_PAGE_DOWN;
 import static androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_PASTE;
 import static androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY;
 import static androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_PREVIOUS_HTML_ELEMENT;
@@ -219,8 +218,6 @@ public class WebContentsAccessibilityTest {
             "node should have a Spannable with spelling correction for given text.";
     private static final String INPUT_RANGE_VALUE_MISMATCH =
             "Value for <input type='range'> is incorrect, did you honor 'step' value?";
-    private static final String INPUT_RANGE_EVENT_ERROR =
-            "TYPE_WINDOW_CONTENT_CHANGED event not received before timeout.";
     private static final String CACHING_ERROR = "AccessibilityNodeInfo cache has stale data";
     private static final String NODE_EXTRAS_UNCLIPPED_ERROR =
             "AccessibilityNodeInfo object should have unclipped bounds in extras bundle";
@@ -482,19 +479,28 @@ public class WebContentsAccessibilityTest {
     }
 
     /**
-     * Helper method to perform a scroll action on a range node and wait for the event.
+     * Helper method to perform a scroll action on a range node and wait for the value to be
+     * updated.
      *
      * @param viewId int virtualViewId of the node.
      * @param scrollAction AccessibilityActionCompat scroll action to perform.
      */
-    private void scrollRangeAndWaitForEvent(
+    private void scrollRange(
             int viewId, AccessibilityNodeInfoCompat.AccessibilityActionCompat scrollAction)
-            throws ExecutionException {
-        mTestData.setTypeWindowContentChangedCount(0);
-        performActionOnUiThread(viewId, scrollAction, new Bundle());
-        CriteriaHelper.pollUiThread(
-            () -> mTestData.getTypeWindowContentChangedCount() > 0,
-            INPUT_RANGE_EVENT_ERROR);
+            throws Throwable {
+        float initialValue = createAccessibilityNodeInfo(viewId).getRangeInfo().getCurrent();
+        Assert.assertTrue(
+                performActionOnUiThread(
+                        viewId,
+                        scrollAction,
+                        new Bundle(),
+                        () -> {
+                            AccessibilityNodeInfoCompat nodeInfo =
+                                    createAccessibilityNodeInfo(viewId);
+                            return nodeInfo != null
+                                    && nodeInfo.getRangeInfo() != null
+                                    && nodeInfo.getRangeInfo().getCurrent() != initialValue;
+                        }));
     }
 
     private ClipboardManager getClipboardManager() {
@@ -3219,8 +3225,8 @@ public class WebContentsAccessibilityTest {
 
         // Perform a series of slider increments and check results.
         for (int i = 1; i <= 10; i++) {
-            // Increment our slider using action, and poll until we receive the event.
-            scrollRangeAndWaitForEvent(inputNodeVirtualViewId, ACTION_SCROLL_FORWARD);
+            // Perform scroll action on the UI thread to increment the slider.
+            scrollRange(inputNodeVirtualViewId, ACTION_SCROLL_FORWARD);
 
             // Refresh our node info to get the latest RangeInfo child object.
             mNodeInfo = createAccessibilityNodeInfo(inputNodeVirtualViewId);
@@ -3235,8 +3241,8 @@ public class WebContentsAccessibilityTest {
 
         // Perform a series of slider decrements and check results.
         for (int i = 1; i <= 20; i++) {
-            // Decrement our slider using action, and poll until we receive the event.
-            scrollRangeAndWaitForEvent(inputNodeVirtualViewId, ACTION_SCROLL_BACKWARD);
+            // Perform scroll action on the UI thread to decrement the slider.
+            scrollRange(inputNodeVirtualViewId, ACTION_SCROLL_BACKWARD);
 
             // Refresh our node info to get the latest RangeInfo child object.
             mNodeInfo = createAccessibilityNodeInfo(inputNodeVirtualViewId);
@@ -3255,7 +3261,6 @@ public class WebContentsAccessibilityTest {
      */
     @Test
     @SmallTest
-    @DisabledTest(message = "https://crbug.com/584777695")
     public void testNodeInfo_inputTypeRangeSmall() throws Throwable {
         // Create a basic input range, and find the associated |AccessibilityNodeInfo| object.
         setupTestWithHTML("<input type='range' min='0' max='10' value='0'>");
@@ -3269,7 +3274,7 @@ public class WebContentsAccessibilityTest {
 
         // Perform a series of slider increments and check results.
         for (int i = 1; i <= 10; i++) {
-            scrollRangeAndWaitForEvent(inputNodeVirtualViewId, ACTION_SCROLL_FORWARD);
+            scrollRange(inputNodeVirtualViewId, ACTION_SCROLL_FORWARD);
             mNodeInfo = createAccessibilityNodeInfo(inputNodeVirtualViewId);
             Assert.assertEquals(
                     INPUT_RANGE_VALUE_MISMATCH, i, mNodeInfo.getRangeInfo().getCurrent(), 0.001);
@@ -3277,7 +3282,7 @@ public class WebContentsAccessibilityTest {
 
         // Perform a series of slider decrements and check results.
         for (int i = 1; i <= 10; i++) {
-            scrollRangeAndWaitForEvent(inputNodeVirtualViewId, ACTION_SCROLL_BACKWARD);
+            scrollRange(inputNodeVirtualViewId, ACTION_SCROLL_BACKWARD);
             mNodeInfo = createAccessibilityNodeInfo(inputNodeVirtualViewId);
             Assert.assertEquals(
                     INPUT_RANGE_VALUE_MISMATCH,
@@ -3303,7 +3308,7 @@ public class WebContentsAccessibilityTest {
 
         // Perform a series of slider increments and check results.
         for (int i = 1; i <= 10; i++) {
-            scrollRangeAndWaitForEvent(inputNodeVirtualViewId, ACTION_SCROLL_FORWARD);
+            scrollRange(inputNodeVirtualViewId, ACTION_SCROLL_FORWARD);
             mNodeInfo = createAccessibilityNodeInfo(inputNodeVirtualViewId);
             Assert.assertEquals(
                     INPUT_RANGE_VALUE_MISMATCH,
@@ -3314,7 +3319,7 @@ public class WebContentsAccessibilityTest {
 
         // Perform a series of slider decrements and check results.
         for (int i = 1; i <= 20; i++) {
-            scrollRangeAndWaitForEvent(inputNodeVirtualViewId, ACTION_SCROLL_BACKWARD);
+            scrollRange(inputNodeVirtualViewId, ACTION_SCROLL_BACKWARD);
             mNodeInfo = createAccessibilityNodeInfo(inputNodeVirtualViewId);
             Assert.assertEquals(
                     INPUT_RANGE_VALUE_MISMATCH,
@@ -3764,61 +3769,22 @@ public class WebContentsAccessibilityTest {
     @Test
     @SmallTest
     public void testNodeInfo_extras_unclippedBounds() throws Throwable {
-        // Build a simple web page with a scrollable view.
+        // Build a simple web page with a scrollable view and wait for all paragraphs to load.
         setupTestFromFile("content/test/data/android/scroll_element_offscreen.html");
-
-        // Find the <div> that contains example paragraphs that can be scrolled.
         int vvIdDiv = waitForNodeMatching(sViewIdResourceNameMatcher, "scroll_view");
-        mNodeInfo = createAccessibilityNodeInfo(vvIdDiv);
-        Assert.assertNotNull(NODE_TIMEOUT_ERROR, mNodeInfo);
+        waitForChildCount(vvIdDiv, 100);
 
-        // The page may take a moment to finish onload method, so poll for a child count.
-        CriteriaHelper.pollUiThread(
-                () -> {
-                    return createAccessibilityNodeInfo(vvIdDiv).getChildCount() == 100;
-                },
-                NODE_TIMEOUT_ERROR);
-
-        // Find the root WebView node.
+        // Accessibility-focus the root WebView so auto-focus does not scroll back up.
         int rootVvid = waitForNodeMatching(sClassNameMatcher, "android.webkit.WebView");
+        focusAccessibilityNode(rootVvid);
 
-        // Request accessibility focus on the root WebView node directly to prevent auto-focus
-        // scrollback loops.
-        performActionOnUiThread(rootVvid, ACTION_ACCESSIBILITY_FOCUS, null);
-        CriteriaHelper.pollUiThreadLongTimeout(
-                "Timed out waiting for root WebView to acquire accessibility focus.",
-                () -> {
-                    Criteria.checkThat(
-                            createAccessibilityNodeInfo(rootVvid).isAccessibilityFocused(),
-                            Matchers.is(true));
-                });
+        // Scroll the bottom paragraph onto screen so the container top moves above the viewport.
+        int lastParagraphVvid = waitForNodeMatching(sTextMatcher, "Example Text 99");
+        scrollNodeOnScreenAndWaitForContainerTopOffscreen(lastParagraphVvid, vvIdDiv);
 
-        // Send scroll down events on the root WebView so the container moves offscreen at the top.
-        // We perform two page downs to ensure it scrolls past the container's initial top offset
-        // even on high-density emulators with small CSS viewports.
-        performActionOnUiThread(rootVvid, ACTION_PAGE_DOWN, null);
-        CriteriaHelper.pollUiThread(
-                () -> mActivityTestRule.mWcax.getScrollYForTesting() > 0f,
-                "Timed out waiting for first page scroll to complete.");
-
-        performActionOnUiThread(rootVvid, ACTION_PAGE_DOWN, null);
-        CriteriaHelper.pollUiThreadLongTimeout(
-                "Timed out waiting for container to scroll offscreen.",
-                () -> {
-                    AccessibilityNodeInfoCompat info = createAccessibilityNodeInfo(vvIdDiv);
-                    Criteria.checkThat(
-                            info.getExtras() != null
-                                    && info.getExtras().getInt(EXTRAS_KEY_UNCLIPPED_TOP, 1) < 0,
-                            Matchers.is(true));
-                });
-
-        // Signal end of test.
         mActivityTestRule.sendEndOfTestSignal();
 
-        // Refresh the AccessibilityNodeInfo object for the container.
         mNodeInfo = createAccessibilityNodeInfo(vvIdDiv);
-
-        // Check that the container has unclipped values set.
         Assert.assertNotNull(NODE_EXTRAS_UNCLIPPED_ERROR, mNodeInfo.getExtras());
         Assert.assertTrue(
                 NODE_EXTRAS_UNCLIPPED_ERROR,
@@ -7657,5 +7623,45 @@ public class WebContentsAccessibilityTest {
                             + " ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY.",
                     nodeInfo.getActionList().contains(ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY));
         }
+    }
+
+    private void waitForChildCount(int viewId, int expectedChildCount) {
+        CriteriaHelper.pollUiThread(
+                () -> {
+                    AccessibilityNodeInfoCompat nodeInfo = createAccessibilityNodeInfo(viewId);
+                    Criteria.checkThat(nodeInfo, Matchers.notNullValue());
+                    Criteria.checkThat(nodeInfo.getChildCount(), Matchers.is(expectedChildCount));
+                });
+    }
+
+    private void focusAccessibilityNode(int viewId) throws Throwable {
+        Assert.assertTrue(
+                PERFORM_ACTION_ERROR,
+                performActionOnUiThread(viewId, ACTION_ACCESSIBILITY_FOCUS, null));
+        CriteriaHelper.pollUiThreadLongTimeout(
+                "Timed out waiting for node to acquire accessibility focus.",
+                () -> {
+                    AccessibilityNodeInfoCompat nodeInfo = createAccessibilityNodeInfo(viewId);
+                    Criteria.checkThat(nodeInfo, Matchers.notNullValue());
+                    Criteria.checkThat(nodeInfo.isAccessibilityFocused(), Matchers.is(true));
+                });
+    }
+
+    private void scrollNodeOnScreenAndWaitForContainerTopOffscreen(
+            int targetViewId, int containerViewId) throws Throwable {
+        Assert.assertTrue(
+                PERFORM_ACTION_ERROR,
+                performActionOnUiThread(targetViewId, ACTION_SHOW_ON_SCREEN, null));
+        CriteriaHelper.pollUiThreadLongTimeout(
+                "Timed out waiting for container to scroll offscreen.",
+                () -> {
+                    AccessibilityNodeInfoCompat containerInfo =
+                            createAccessibilityNodeInfo(containerViewId);
+                    Criteria.checkThat(containerInfo, Matchers.notNullValue());
+                    Criteria.checkThat(containerInfo.getExtras(), Matchers.notNullValue());
+                    Criteria.checkThat(
+                            containerInfo.getExtras().getInt(EXTRAS_KEY_UNCLIPPED_TOP),
+                            Matchers.lessThan(0));
+                });
     }
 }

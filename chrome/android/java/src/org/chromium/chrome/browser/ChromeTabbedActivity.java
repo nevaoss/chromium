@@ -1217,6 +1217,8 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
                     assertNonNull(getCompositorViewHolderSupplier().get());
 
             ViewStub tabHoverCardViewStub = findViewById(R.id.tab_hover_card_holder_stub);
+            ViewStub tabGroupHoverCardViewStub =
+                    findViewById(R.id.tab_group_hover_card_holder_stub);
             View controlContainerView = findViewById(R.id.control_container);
             mDragDropDelegate = new DragAndDropDelegateImpl();
             mDragDropDelegate.setDragAndDropBrowserDelegate(
@@ -1260,6 +1262,7 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
                     mDragDropDelegate,
                     controlContainerView,
                     tabHoverCardViewStub,
+                    tabGroupHoverCardViewStub,
                     windowAndroid,
                     toolbarManager,
                     mRootUiCoordinator.getDesktopWindowStateManager(),
@@ -1529,7 +1532,7 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
                     v -> {
                         var bookmarker = assumeNonNull(mTabBookmarkerSupplier.get());
                         var tab = assertNonNull(getActivityTab());
-                        bookmarker.addOrEditBookmark(tab);
+                        bookmarker.addOrEditBookmark(tab, v);
                     };
 
             NonNullObservableSupplier<Integer> archivedTabCountSupplier =
@@ -2440,9 +2443,7 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
             TabModelSelector tabModelSelector = assertNonNull(getTabModelSelectorSupplier().get());
             CloseAllTabsHelper.closeAllTabsHidingTabGroups(
                     tabModelSelector,
-                    () ->
-                            ArchivedTabModelOrchestrator.unarchiveTabsAndGetUndoRunnable(
-                                    tabModelSelector),
+                    ArchivedTabModelOrchestrator.createCloseAllTabsDelegate(tabModelSelector),
                     /* allowUndo= */ true,
                     TabClosingSource.UNKNOWN,
                     /* closePinnedTabs= */ true);
@@ -3053,7 +3054,7 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
                                     createBottomSheetSigninCoordinator(
                                             new BottomSheetSigninAndHistorySyncCoordinator
                                                     .Delegate() {},
-                                            SigninAccessPoint.SET_UP_LIST),
+                                            SigninAccessPoint.TIPS_NOTIFICATION),
                                     getTabCreator(/* incognito= */ false),
                                     windowAndroid,
                                     getCurrentTabModel().isIncognito(),
@@ -3672,7 +3673,12 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
                 };
 
         mUndoBarPopupController =
-                new TabUndoBarController(this, mTabModelSelector, this, dialogVisibilitySupplier);
+                new TabUndoBarController(
+                        this,
+                        mTabModelSelector,
+                        this,
+                        dialogVisibilitySupplier,
+                        this::getTabGroupUiActionHandler);
 
         mInactivityTrackerSupplier.set(
                 new ChromeInactivityTracker(
@@ -4817,9 +4823,8 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
             Callback<Boolean> closeAllTabsCallback =
                     CloseAllTabsHelper.buildCloseAllTabsCallback(
                             tabModelSelector,
-                            () ->
-                                    ArchivedTabModelOrchestrator.unarchiveTabsAndGetUndoRunnable(
-                                            tabModelSelector),
+                            ArchivedTabModelOrchestrator.createCloseAllTabsDelegate(
+                                    tabModelSelector),
                             allowUndo);
             CloseAllTabsDialog.show(
                     this,

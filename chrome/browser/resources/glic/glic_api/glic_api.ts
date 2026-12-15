@@ -1427,6 +1427,15 @@ export declare interface GlicBrowserHost {
    * the web client, backed by Chrome preferences.
    */
   getClientStorage?(): GlicClientStorage;
+
+  /**
+   * Sets or clears (when `value` is null) a query parameter to append to
+   * subsequent Glic/GEiC guest URL loads for the active provider on this
+   * profile. Reserved keys (`hl`, `authuser`, `configId`, `location`),
+   * keys/values exceeding 256 bytes, or writes exceeding 32 parameters are
+   * silently ignored as a no-op.
+   */
+  setGuestUrlQueryParam?(key: string, value: string|null): Promise<void>;
 }
 
 /**
@@ -1647,6 +1656,12 @@ export declare interface GlicBrowserHostMetrics {
   onOptinImpression?(): void;
 
   /**
+   * Called when the user explicitly declines the opt-in CTA ("No thanks"),
+   * before the web client closes the panel.
+   */
+  onOptinRejected?(): void;
+
+  /**
    * Called when the web client's main prompt input field receives focus
    * after opening or warm-reopening the panel.
    */
@@ -1654,6 +1669,13 @@ export declare interface GlicBrowserHostMetrics {
 
   /** Called when the user has submitted input via the web client. */
   onUserInputSubmitted?(mode: WebClientMode, promptType?: PromptType): void;
+
+  /**
+   * Called when the web client holds a submitted prompt until the user
+   * completes the FRE (message-first onboarding), at the time it is held. The
+   * prompt is still reported through onUserInputSubmitted() once released.
+   */
+  onUserInputHeldForOnboarding?(): void;
 
   /**
    * Called when the web client sends a browser actuation result over the

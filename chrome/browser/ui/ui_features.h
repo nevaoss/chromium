@@ -19,9 +19,6 @@ namespace features {
 // All features in alphabetical order. The features should be documented
 // alongside the definition of their values in the .cc file.
 
-BASE_DECLARE_FEATURE(kUseActionsForBrowserCommands);
-bool ShouldUseActionsForBrowserCommands();
-
 BASE_DECLARE_FEATURE(kAllowEyeDropperWGCScreenCapture);
 
 BASE_DECLARE_FEATURE(kBrowserWindowListenerObservation);
@@ -42,6 +39,8 @@ BASE_DECLARE_FEATURE(kLegacySearchIntegrityCheck);
 #endif
 
 BASE_DECLARE_FEATURE(kFedCmIdpLinks);
+
+BASE_DECLARE_FEATURE(kFedCmOpaqueInitiatorOrigin);
 
 BASE_DECLARE_FEATURE(kFedCmPermissionUiWithContainer);
 
@@ -72,6 +71,8 @@ BASE_DECLARE_FEATURE_PARAM(bool, kToolbarGlowUpReloadEnabled);
 BASE_DECLARE_FEATURE_PARAM(bool, kToolbarGlowUpBackForwardEnabled);
 BASE_DECLARE_FEATURE_PARAM(bool, kToolbarGlowUpBookmarkEnabled);
 BASE_DECLARE_FEATURE(kMenuSimplification);
+BASE_DECLARE_FEATURE_PARAM(bool,
+                           kMenuSimplificationGlicSearchAboveSaveAndPrint);
 BASE_DECLARE_FEATURE(kTabGroupColorRefresh);
 BASE_DECLARE_FEATURE(kWebuiRefresh2026);
 BASE_DECLARE_FEATURE(kAppMenuGlowUp);
@@ -335,6 +336,10 @@ BASE_DECLARE_FEATURE(kPageActionAnchoredMessageActiveTabOnly);
 // Gates the optimization for AI Mode page action to reduce mouse pressed
 // latency.
 BASE_DECLARE_FEATURE(kAiModePageActionOptimization);
+
+// Gates skipping unchanged-visibility omnibox suppression notifications on
+// location bar focus changes, to reduce mouse pressed latency.
+BASE_DECLARE_FEATURE(kPageActionsFocusChangeOptimizations);
 
 // The following feature params indicate whether individual features should
 // have their page actions controlled using the new framework.

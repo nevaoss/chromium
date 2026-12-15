@@ -1096,18 +1096,22 @@ chromium-metrics-reviews@google.com.
   <owner>mych@chromium.org</owner>
   <owner>chrome-webium-product-eng@google.com</owner>
   <summary>
-    Records whether a new normal browser window of a regular profile adopted the
-    WebUI toolbar that its profile prewarmed, and if not, why.
+    Records whether a new normal browser window adopted a prewarmed WebUI
+    toolbar, and if not, why: either its regular profile's spare, or (with
+    TopChromeWebUIPrerenderingUnbound enabled) the process-wide unbound spare
+    shared by windows of any profile.
 
-    Recorded each time such a window is created while the WebUI toolbar, the
+    Recorded each time an eligible normal browser window is created (a regular
+    profile by default, or any profile when TopChromeWebUIPrerenderingUnbound is
+    enabled alongside TopChromeWebUISharedRenderer and
+    WebUIReloadButtonPrewarmWebUIPreNavigate) while the WebUI toolbar, the
     TopChromeWebUIPrerendering feature, and the WebUIReloadButtonPrewarmWebUI
     and WebUIReloadButtonProfilePrewarming params of the WebUIReloadButton
-    feature are enabled. The profile builds no prewarmed toolbar when it is
-    created, only after its first window, so windows opened before that first
-    build, such as every window of a startup or session restore, record &quot;No
-    spare&quot;. So do windows opened before the profile rebuilds its prewarmed
-    toolbar after the last window took it, or while memory pressure stops the
-    rebuild.
+    feature are enabled. No prewarmed toolbar is built before the first window
+    opens, so windows opened before that first build, such as every window of a
+    startup or session restore, record &quot;No spare&quot;. So do windows
+    opened before the prewarmed toolbar is rebuilt after the last window took
+    it, or while memory pressure stops the rebuild.
   </summary>
 </histogram>
 
@@ -1472,6 +1476,19 @@ features through Chrome Labs. -->
   <summary>URLs for which Chrome creates WebUIControllers.</summary>
 </histogram>
 
+<histogram name="WebUI.Dino.ImpressionSource" enum="DinoImpressionSource"
+    expires_after="2027-05-01">
+  <owner>musalmaan@chromium.org</owner>
+  <owner>amyhwang@chromium.org</owner>
+  <owner>yeroshkin@chromium.org</owner>
+  <summary>
+    Records the impression source (the reason the user saw the Chrome Dino game
+    page) when a primary main-frame navigation commits for chrome://dino or for
+    an offline network error page (ERR_INTERNET_DISCONNECTED), regardless of
+    whether the user starts playing the game.
+  </summary>
+</histogram>
+
 <histogram name="WebUI.Settings.ActiveDuration" units="ms"
     expires_after="2027-08-31">
   <owner>mickeyburks@google.com</owner>
@@ -1622,7 +1639,7 @@ features through Chrome Labs. -->
 </histogram>
 
 <histogram name="WrenchMenu.TimeToAction{Action}" units="ms"
-    expires_after="2027-03-14">
+    expires_after="2027-05-16">
   <owner>ainslie@chromium.org</owner>
   <owner>edwardjung@chromium.org</owner>
   <summary>
@@ -1721,6 +1738,7 @@ features through Chrome Labs. -->
     <variant name=".ShowKaleidoscope"/>
     <variant name=".ShowLensOverlay"/>
     <variant name=".ShowManagementPage"/>
+    <variant name=".ShowOffersAndLoyaltyCards"/>
     <variant name=".ShowPasswordManager"/>
     <variant name=".ShowPaymentMethods"/>
     <variant name=".ShowPerformanceSettings"/>

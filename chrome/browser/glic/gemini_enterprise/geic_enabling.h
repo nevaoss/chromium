@@ -67,10 +67,13 @@ bool CanSwitchBetweenGeminiProvidersInSettings(
 //
 // All sources must be valid HTTPS URLs without embedded credentials, and are
 // restricted to Gemini Enterprise hosts in tiers:
-// - Policy: production hosts only (`IsAllowedGeminiEnterpriseHost()`).
-// - Finch: policy hosts plus pre-production and internal corp hosts
-//   (`IsAllowedGeminiEnterprisePreProductionHost()`).
-// - `--geic-guest-url`: Finch hosts, or any HTTP or HTTPS URL with
+// - Policy: production hosts (`IsAllowedGeminiEnterpriseHost()`), or a
+//   production BYOID Auth Portal URL wrapping one
+//   (`ParseWorkforceAuthPortalUrl()`).
+// - Finch: policy URLs plus pre-production and internal corp hosts
+//   (`IsAllowedGeminiEnterprisePreProductionHost()`) and pre-production BYOID
+//   Auth Portal URLs (`ParsePreProductionWorkforceAuthPortalUrl()`).
+// - `--geic-guest-url`: Finch URLs, or any HTTP or HTTPS URL with
 //   `--geic-allow-any-guest-url`.
 // `--glic-dev` does not relax these checks.
 //
@@ -85,9 +88,8 @@ GURL ResolveGeicGuestUrl(content::BrowserContext* browser_context);
 bool ShouldLatchToGeminiEnterprise(content::BrowserContext* browser_context,
                                    const GURL& resolved_guest_url);
 
-// Derives the Gemini Enterprise web app's Skills URL (`/home/cid/<configId>/r/skills`
-// or `/r/skills`) from `profile`'s latched guest URL, or returns an empty
-// GURL() if `profile` has no valid guest URL.
+// Returns `GetGeicSkillsUrlForGuestUrl()` for `profile`'s latched guest URL, or
+// an empty `GURL` if none.
 GURL GetGeicSkillsUrl(Profile* profile);
 
 }  // namespace geic

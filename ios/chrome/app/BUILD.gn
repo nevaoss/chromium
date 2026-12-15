@@ -52,6 +52,8 @@ source_set("app") {
   sources = [
     "app_startup_parameters.h",
     "app_startup_parameters.mm",
+    "app_switcher_params.h",
+    "app_switcher_params.mm",
     "deferred_initialization_queue.h",
     "deferred_initialization_queue.mm",
     "deferred_initialization_runner.h",
@@ -119,6 +121,7 @@ source_set("tasks_handling") {
   public_deps = [ ":tasks_handling_header" ]
 
   deps = [
+    ":app",
     ":change_profile_commands",
     ":change_profile_continuation",
     ":custom_scheme_buildflags",
@@ -218,6 +221,7 @@ source_set("unit_tests") {
   sources = [
     "app_metrics_app_state_agent_unittest.mm",
     "app_startup_parameters_unittest.mm",
+    "app_switcher_params_unittest.mm",
     "change_profile_animator_unittest.mm",
     "deferred_initialization_runner_unittest.mm",
     "legacy_scene_identifier_map_unittest.mm",
@@ -235,6 +239,7 @@ source_set("unit_tests") {
     ":app",
     ":app_internal",
     ":app_metrics_app_state_agent",
+    ":blocking_scene_commands",
     ":change_profile_animator",
     ":change_profile_commands",
     ":change_profile_continuation",
@@ -297,6 +302,7 @@ source_set("unit_tests") {
     "//ios/chrome/browser/reading_list/model",
     "//ios/chrome/browser/reading_list/model:test_support",
     "//ios/chrome/browser/safe_mode/ui_bundled",
+    "//ios/chrome/browser/scoped_ui_blocker/ui_bundled:protocols",
     "//ios/chrome/browser/search_engines/model:template_url_service_factory",
     "//ios/chrome/browser/sessions/model",
     "//ios/chrome/browser/sessions/model:fake",

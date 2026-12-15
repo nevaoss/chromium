@@ -19,14 +19,21 @@ import type {OrganizerListSectionItem} from '../organizer_list_section_item.js';
 import type {BrowserProxy, TabGroup} from '../tab_groups.mojom-webui.js';
 import {browserProxyFactory} from '../tab_groups.mojom-webui.js';
 
+import {removeListeners} from './tab_delegate_utils.js';
+
 export class TabGroupsDelegate implements
     OrganizerListSectionDelegate<TabGroup> {
   private browserProxy_: BrowserProxy = browserProxyFactory.getInstance();
   private client_?: OrganizerListSectionClient;
   private listenerIds_: number[] = [];
   private tabGroups_: TabGroup[] = [];
+  private onCreateTabGroupClick_ = () => {
+    chrome.metricsPrivate.recordUserAction('OrganizerPanel.CreateTabGroup');
+    this.browserProxy_.handler.createNewTabGroup();
+  };
 
   init(sectionClient: OrganizerListSectionClient) {
+    assert(this.listenerIds_.length === 0);
     this.client_ = sectionClient;
     const callbackRouter = this.browserProxy_.callbackRouter;
     this.listenerIds_.push(
@@ -39,6 +46,11 @@ export class TabGroupsDelegate implements
         callbackRouter.tabGroupUpdated.addListener((tabGroup: TabGroup) => {
           this.onTabGroupUpdated_(tabGroup);
         }));
+  }
+
+  destroy() {
+    removeListeners(this.browserProxy_.callbackRouter, this.listenerIds_);
+    this.client_ = undefined;
   }
 
   getId(): string {
@@ -63,15 +75,13 @@ export class TabGroupsDelegate implements
     const item: OrganizerListSectionItem<unknown> = {
       title: [loadTimeData.getString('createTabGroup')],
       prefixIcon: {
-        element: html`<cr-icon icon="organizer-panel:library-add"
-            style="--iron-icon-height: 20px; --iron-icon-width: 20px;">
-        </cr-icon>`,
+        element: html`<cr-icon icon="organizer-panel:library-add"></cr-icon>`,
       },
       size: CrUrlListItemSize.COMPACT,
     };
     return html`
       <organizer-list-section-item .item="${item}"
-          @click="${() => this.onCreateTabGroupClick_()}">
+          @click="${this.onCreateTabGroupClick_}">
       </organizer-list-section-item>
     `;
   }
@@ -80,13 +90,8 @@ export class TabGroupsDelegate implements
     return true;
   }
 
-  private onCreateTabGroupClick_() {
-    chrome.histograms?.recordUserAction?.('OrganizerPanel.CreateTabGroup');
-    this.browserProxy_.handler.createNewTabGroup();
-  }
-
   onItemClick(item: OrganizerListSectionItem<TabGroup>) {
-    chrome.histograms?.recordUserAction?.('OrganizerPanel.OpenTabGroup');
+    chrome.metricsPrivate.recordUserAction('OrganizerPanel.OpenTabGroup');
     const data = item.data;
     assert(data);
     this.browserProxy_.handler.openTabGroup(data.id);
@@ -122,7 +127,7 @@ export class TabGroupsDelegate implements
   private async showContextMenu_(
       id: string,
       anchorRect: {x: number, y: number, width: number, height: number}) {
-    chrome.histograms?.recordUserAction?.('OrganizerPanel.OpenTabGroupMenu');
+    chrome.metricsPrivate.recordUserAction('OrganizerPanel.OpenTabGroupMenu');
     await this.browserProxy_.handler.showContextMenu(id, anchorRect);
   }
 

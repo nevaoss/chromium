@@ -724,16 +724,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Navigation.AnonymousIframeIsSandboxed" enum="Boolean"
-    expires_after="2023-10-01">
-  <owner>arthursonzogni@chromium.org</owner>
-  <owner>chrome-security-owp-team@google.com</owner>
-  <summary>
-    Record whether iframe with the anonymous attribute contains sandboxed
-    document or not.
-  </summary>
-</histogram>
-
 <histogram
     name="Navigation.BackForward.TimeFromOpenBackNavigationMenuToActivateItem"
     units="ms" expires_after="2025-01-05">
@@ -872,21 +862,6 @@ chromium-metrics-reviews@google.com.
     rendered in a fenced frame or iframe. Recorded when navigation requests
     begin (i.e. during NavigationRequest::BeginNavigation()).
   </summary>
-</histogram>
-
-<histogram name="Navigation.CodeCacheTime.{CodeCacheType}" units="ms"
-    expires_after="2023-06-15">
-  <owner>cduvall@chromium.org</owner>
-  <owner>jam@chromium.org</owner>
-  <summary>
-    Measures how long it takes to fetch from the code cache. Logged every time
-    the code cache is fetched for the navigation body or a resource.
-  </summary>
-  <token key="CodeCacheType">
-    <variant name="MainFrame"/>
-    <variant name="Resource"/>
-    <variant name="Subframe"/>
-  </token>
 </histogram>
 
 <histogram
@@ -1031,7 +1006,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Navigation.DidCommitSameDocumentNavigation.Duration"
-    units="ms" expires_after="2027-02-07">
+    units="ms" expires_after="2027-05-16">
   <owner>peilinwang@google.com</owner>
   <owner>woa-performance-bugs+jank@google.com</owner>
   <summary>
@@ -1517,16 +1492,6 @@ chromium-metrics-reviews@google.com.
   </token>
 </histogram>
 
-<histogram name="Navigation.IsSameBrowsingInstance"
-    enum="NavigationIsSameBrowsingInstance" expires_after="2025-05-04">
-  <owner>arthursonzogni@chromium.org</owner>
-  <owner>clamy@chromium.org</owner>
-  <owner>nasko@chromium.org</owner>
-  <summary>
-    Whether a main frame navigation led to a change of BrowsingInstance or not.
-  </summary>
-</histogram>
-
 <histogram name="Navigation.IsSameSiteInstance{NavigationFrameType}"
     enum="NavigationIsSameSiteInstance" expires_after="2027-01-24">
   <owner>arthursonzogni@chromium.org</owner>
@@ -1962,46 +1927,6 @@ chromium-metrics-reviews@google.com.
   <token key="RegularOrMHTMLType" variants="RegularOrMHTMLType"/>
 </histogram>
 
-<histogram name="Navigation.Preconnect.PreresolveJobQueueingTime" units="ms"
-    expires_after="2023-08-08">
-  <owner>alexilin@chromium.org</owner>
-  <owner>blundell@chromium.org</owner>
-  <owner>lizeb@chromium.org</owner>
-  <owner>pasko@chromium.org</owner>
-  <summary>
-    Measures the amount of time that a requested preresolve job spends queueing
-    before being executed (e.g., due to a max # of preconnects being in flight).
-    Recorded for each presolve job.
-  </summary>
-</histogram>
-
-<histogram name="Navigation.Preconnect.ResolveHostCallbackQueueingTime"
-    units="ms" expires_after="2023-06-04">
-  <owner>alexilin@chromium.org</owner>
-  <owner>blundell@chromium.org</owner>
-  <owner>lizeb@chromium.org</owner>
-  <owner>pasko@chromium.org</owner>
-  <summary>
-    Measures the amount of time that the task corresponding to the completion
-    callback for a host resolution performed as part of navigation preconnect
-    spent being queued before executing. Recorded for each host resolution.
-  </summary>
-</histogram>
-
-<histogram name="Navigation.Preconnect.ResolveHostLatency" units="ms"
-    expires_after="2023-06-04">
-  <owner>alexilin@chromium.org</owner>
-  <owner>lizeb@chromium.org</owner>
-  <owner>pasko@chromium.org</owner>
-  <summary>
-    Measures the duration from initiation to completion for a host resolution
-    performed as part of navigation preconnect. Recorded for each host
-    resolution. Note: Does not capture any delay spent queuing *before*
-    initiating the host resolution (e.g., due to a max # of preconnects being in
-    flight).
-  </summary>
-</histogram>
-
 <histogram
     name="Navigation.Prefetch.IsPrefetchingSRPUrl.{PreloadingEmbedderType}"
     enum="Boolean" expires_after="2026-09-27">
@@ -2157,8 +2082,8 @@ chromium-metrics-reviews@google.com.
   <owner>creis@chromium.org</owner>
   <owner>site-isolation-dev@chromium.org</owner>
   <summary>
-    Recorded when RenderFrameImpl::IsValidCommitUrl detects a navigation URL
-    that would be blocked by RenderProcessHostImpl::FilterURL and rewrites it to
+    Recorded when blink::IsValidCommitUrl detects a navigation URL that would be
+    blocked by RenderProcessHostImpl::FilterURL and rewrites it to
     about:blank#blocked. See also BrowserRenderProcessHost.BlockedByFilterURL
     for cases caught by the browser process, and https://crbug.com/40066983.
   </summary>
@@ -2336,18 +2261,6 @@ chromium-metrics-reviews@google.com.
   <token key="FrameType" variants="FrameTypes"/>
 </histogram>
 
-<histogram name="Navigation.RendererDidNavigateTime.{FrameType}" units="ms"
-    expires_after="2023-07-28">
-  <owner>cduvall@chromium.org</owner>
-  <owner>jam@chromium.org</owner>
-  <summary>
-    Measures time it takes to call
-    NavigationControllerImpl::RendererDidNavigate. Recorded for each navigation
-    that is not a same document navigation.
-  </summary>
-  <token key="FrameType" variants="FrameTypes"/>
-</histogram>
-
 <histogram
     name="Navigation.RendererRunLoopStartToFirstCommitNavigation2.{FrameType}"
     units="ms" expires_after="2027-04-01">
@@ -2465,17 +2378,6 @@ chromium-metrics-reviews@google.com.
     and tracks whether the navigation is eligible for screenshotting for
     navigation transitions
   </summary>
-</histogram>
-
-<histogram name="Navigation.SendCommitNavigationTime.{FrameType}" units="ms"
-    expires_after="2023-08-15">
-  <owner>cduvall@chromium.org</owner>
-  <owner>jam@chromium.org</owner>
-  <summary>
-    Measures the time RenderFrameHostImpl::SendCommitNavigation takes to run.
-    Recorded every time the method executes.
-  </summary>
-  <token key="FrameType" variants="FrameTypes"/>
 </histogram>
 
 <histogram name="Navigation.StartAdjustment.AllFrames"
@@ -3308,25 +3210,6 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram
-    name="Navigation.{InitiatorType}.WastedSpeculativeRFH.ProcessDiffers"
-    enum="Boolean" expires_after="2025-03-01">
-  <owner>rakina@chromium.org</owner>
-  <owner>chrome-security-architecture@google.com</owner>
-  <summary>
-    For {InitiatorType} navigations that result in wasting a speculative RFH
-    that's previously created for the navigation (i.e. when the
-    WastedSpeculativeRFHCase metric records kWasted_NowUseCurrentRFH or
-    kWasted_NowUseNewSpeculativeRFH), records whether the renderer process for
-    the wasted speculative RFH and the new RFH differ.
-
-    Recorded on RenderFrameHostManager::GetFrameHostNavigation(), for
-    {InitiatorType} navigations that picked a RenderFrameHost that is different
-    from a speculative RFH previously created for the navigation.
-  </summary>
-  <token key="InitiatorType" variants="InitiatorType"/>
-</histogram>
-
-<histogram
     name="Navigation.{InitiatorType}.WastedSpeculativeRFH.ReplacementRFHCreatedNewProcess"
     enum="Boolean" expires_after="2027-04-11">
   <owner>rakina@chromium.org</owner>
@@ -3896,7 +3779,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Prerender.Experimental.FoundReusePrerenderHost" enum="Boolean"
-    expires_after="2027-03-14">
+    expires_after="2027-05-16">
   <owner>gjc@google.com</owner>
   <owner>chrome-prerendering@google.com</owner>
   <owner>chrome-loading@google.com</owner>
@@ -4095,7 +3978,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Prerender.Experimental.ReusePrerenderHost.PrerenderHostCount.Failed"
-    units="count" expires_after="2027-03-14">
+    units="count" expires_after="2027-05-16">
   <owner>suzukikeita@google.com</owner>
   <owner>gjc@google.com</owner>
   <owner>chrome-prerendering@google.com</owner>

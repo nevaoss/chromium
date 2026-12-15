@@ -113,6 +113,7 @@
 #include "content/browser/service_worker/service_worker_context_core.h"
 #include "content/browser/service_worker/service_worker_context_wrapper.h"
 #include "content/browser/service_worker/service_worker_main_resource_handle.h"
+#include "content/browser/service_worker/service_worker_security_utils.h"
 #include "content/browser/site_info.h"
 #include "content/browser/site_instance_impl.h"
 #include "content/browser/storage_partition_impl.h"
@@ -416,7 +417,7 @@ void AddAdditionalRequestHeaders(
       render_view_host->GetDelegate()->GetRendererPrefs(render_view_host);
   UpdateAdditionalHeadersForBrowserInitiatedRequest(
       headers, browser_context, is_reload, render_prefs,
-      /*is_for_worker_script*=*/false);
+      BrowserInitiatedRequestSource::kNavigation);
 
   // Tack an 'Upgrade-Insecure-Requests' header to outgoing navigational
   // requests, as described in
@@ -603,16 +604,6 @@ void RecordReadyToCommitMetrics(
   bool is_main_frame = !new_rfh->GetParent();
   bool is_same_process = old_rfh->GetProcess()->GetDeprecatedID() ==
                          new_rfh->GetProcess()->GetDeprecatedID();
-
-  // Navigation.IsSameBrowsingInstance
-  if (is_main_frame) {
-    bool is_same_browsing_instance =
-        old_rfh->GetSiteInstance()->IsRelatedSiteInstance(
-            new_rfh->GetSiteInstance());
-
-    UMA_HISTOGRAM_BOOLEAN("Navigation.IsSameBrowsingInstance",
-                          is_same_browsing_instance);
-  }
 
   // Navigation.IsSameSiteInstance
   {
@@ -3496,6 +3487,10 @@ void NavigationRequest::StartNavigation() {
   }
 
   navigation_visible_to_embedder_ = true;
+  if (navigation_ui_data_) {
+    navigation_ui_data_->PopulateFromNavigationHandle(*this);
+  }
+
 #if BUILDFLAG(IS_ANDROID)
   // Once the navigation has started, fill in the details in the Java side
   // navigation handle.
@@ -3775,6 +3770,21 @@ NavigationRequest::CreatePolicyContainerForBlink() {
 
   return policy_container_builder_->CreatePolicyContainerForBlink();
 }
+
+base::WeakPtr<ServiceWorkerClient>
+NavigationRequest::GetCommittedServiceWorkerClient() const {
+  if (DidEncounterError() || !service_worker_handle_) {
+    return nullptr;
+  }
+  base::WeakPtr<ServiceWorkerClient> service_worker_client =
+      service_worker_handle_->service_worker_client();
+  if (!service_worker_client ||
+      !service_worker_client->is_response_committed()) {
+    return nullptr;
+  }
+  return service_worker_client;
+}
+
 scoped_refptr<PolicyContainerHost> NavigationRequest::GetPolicyContainerHost() {
   CHECK_GE(state_, READY_TO_COMMIT);
   // It is invalid calling this method after `TakePolicyContainerHost()`.
@@ -7196,6 +7206,12 @@ void NavigationRequest::InheritServiceWorkerControllerFromParentIfNeeded() {
   if (!parent_service_worker_client) {
     return;
   }
+  if (!service_worker_security_utils::
+          AreOriginsCompatibleForServiceWorkerClient(
+              parent->GetLastCommittedOrigin(),
+              parent_service_worker_client->key().origin())) {
+    return;
+  }
 
   // Do not inherit the parent's service worker controller if this frame is a
   // PDF content frame or has an opaque sandboxed origin. PDF content frames run
@@ -9010,13 +9026,21 @@ void NavigationRequest::SanitizeRedirectsForCommit(
 
   // TODO(crbug.com/40134629): Remove the sanitization once Subframe Error
   // Pages are isolated.
-  const bool should_sanitize_final_url_for_error_page =
-      base::FeatureList::IsEnabled(
+  RenderFrameHostImpl* current_rfh = frame_tree_node_->current_frame_host();
+  bool should_sanitize_final_url_for_error_page = false;
+  if (base::FeatureList::IsEnabled(
           features::kSanitizeFailedSubframeNavigationUrls) &&
       ComputeErrorPageProcess() == ErrorPageProcess::kCurrentProcess &&
-      !commit_params->redirect_params.empty() &&
-      !url::Origin::Create(common_params->url)
-           .IsSameOriginWith(GetRenderFrameHost()->GetLastCommittedOrigin());
+      !commit_params->redirect_params.empty()) {
+    // With RenderDocument, an error page in `kCurrentProcess` may target a new
+    // speculative RenderFrameHost in `current_rfh`'s process whose own
+    // `GetLastCommittedOrigin()` is still uncommitted (opaque), so check
+    // `current_rfh->GetLastCommittedOrigin()` instead.
+    CHECK_EQ(GetRenderFrameHost()->GetProcess(), current_rfh->GetProcess());
+    should_sanitize_final_url_for_error_page =
+        !url::Origin::Create(common_params->url)
+             .IsSameOriginWith(current_rfh->GetLastCommittedOrigin());
+  }
 
   if (should_sanitize_final_url_for_error_page) {
     common_params->url = common_params->url.DeprecatedGetOriginAsURL();
@@ -9059,12 +9083,11 @@ void NavigationRequest::SanitizeRedirectsForCommit(
     // The expected origin of the process that will host the committed document.
     // We use this to determine if a redirect is cross-origin to the committing
     // process. For successful navigations, we assume the committing process
-    // will match the origin of the destination URL. For error pages that are
-    // allowed to commit in the current process, we use the current origin of
-    // the RenderFrameHost.
+    // will match the origin of the destination URL. For error pages that stay
+    // in `current_rfh`'s process, use `current_rfh`'s committed origin.
     const url::Origin expected_commit_process_origin =
         should_sanitize_final_url_for_error_page
-            ? GetRenderFrameHost()->GetLastCommittedOrigin()
+            ? current_rfh->GetLastCommittedOrigin()
             : url::Origin::Create(common_params->url);
 
     // Sanitize the "Location" headers for redirects that are cross-origin to
@@ -9898,11 +9921,11 @@ void NavigationRequest::DidCommitNavigation(
     frame_tree_node()->SetCollapsed(false);
   }
 
-  if (service_worker_handle_ &&
-      service_worker_handle_->service_worker_client()) {
+  if (base::WeakPtr<ServiceWorkerClient> service_worker_client =
+          GetCommittedServiceWorkerClient()) {
     // Notify the service worker navigation handle that the navigation finished
     // committing.
-    service_worker_handle_->service_worker_client()->OnEndNavigationCommit();
+    service_worker_client->OnEndNavigationCommit();
   }
 
   // TODO(crbug.com/40249865): consider using NavigationOrDocumentHandle

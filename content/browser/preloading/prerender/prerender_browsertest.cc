@@ -94,6 +94,7 @@
 #include "content/public/test/browser_test.h"
 #include "content/public/test/browser_test_utils.h"
 #include "content/public/test/browsing_data_remover_test_util.h"
+#include "content/public/test/commit_message_delayer.h"
 #include "content/public/test/content_browser_test.h"
 #include "content/public/test/content_browser_test_content_browser_client.h"
 #include "content/public/test/content_browser_test_utils.h"
@@ -512,7 +513,8 @@ class PrerenderBrowserTest : public ContentBrowserTest,
         preloading_attempt,
         /*url_match_predicate=*/{},
         /*prerender_navigation_handle_callback=*/{},
-        /*allow_reuse=*/false);
+        /*allow_reuse=*/false,
+        /*navigation_ui_data=*/nullptr);
   }
 
   bool AddTestUtilJS(RenderFrameHost* host) {
@@ -6728,6 +6730,126 @@ IN_PROC_BROWSER_TEST_F(PrerenderBrowserTest, MainFrameFragmentNavigation) {
 
   // Make sure we did activate the page and issued no network requests
   EXPECT_EQ(GetRequestCount(prerendering_url), 1);
+}
+
+// Regression test for https://crbug.com/537548152. When a main-frame
+// cross-document navigation N1 in a prerendered page is pending commit (moved
+// out of FrameTreeNode::navigation_request_ into the speculative RFH) and a
+// second cross-document navigation N2 (e.g. location.replace from page or
+// extension content script) starts before N1's commit IPC is processed,
+// PrerenderHost must cancel prerendering rather than hitting
+// CHECK(!is_ready_for_activation_) in DidFinishNavigation.
+IN_PROC_BROWSER_TEST_F(PrerenderBrowserTest,
+                       OverlappingMainFrameNavigationsCancelPrerender) {
+  const GURL initial_url = GetUrl("/empty.html");
+  const GURL prerendering_url = GetUrl("/empty.html?prerender");
+  const GURL nav1_url = GetUrl("/empty.html?nav1");
+  const GURL nav2_url = GetUrl("/empty.html?nav2");
+
+  ASSERT_TRUE(NavigateToURL(shell(), initial_url));
+
+  PrerenderHostId host_id = AddPrerender(prerendering_url);
+  ASSERT_TRUE(host_id);
+  RenderFrameHostImpl* initial_prerender_rfh =
+      GetPrerenderedMainFrameHost(host_id);
+  ASSERT_TRUE(initial_prerender_rfh);
+
+  test::PrerenderHostObserver host_observer(*web_contents_impl(), host_id);
+  TestNavigationManager nav2_manager(web_contents(), nav2_url);
+
+  // Pause N1 right when its DidCommitProvisionalLoad IPC arrives at the
+  // browser (while N1 is pending commit in speculative_render_frame_host_ and
+  // frame_tree_node->navigation_request() is nullptr), and start a second
+  // cross-document main-frame navigation N2 before N1 finishes.
+  CommitMessageDelayer nav1_commit_delayer(
+      web_contents(), nav1_url,
+      base::BindLambdaForTesting([&](RenderFrameHost* committing_rfh) {
+        if (ShouldCreateNewHostForAllFrames()) {
+          EXPECT_NE(committing_rfh, initial_prerender_rfh);
+        }
+        PrerenderHost* prerender_host = web_contents_impl()
+                                            ->GetPrerenderHostRegistry()
+                                            ->FindNonReservedHostById(host_id);
+        ASSERT_TRUE(prerender_host);
+        prerender_host->GetNavigationController().LoadURL(
+            nav2_url, Referrer(), ui::PAGE_TRANSITION_LINK, std::string());
+      }));
+
+  NavigatePrerenderedPage(host_id, nav1_url);
+  nav1_commit_delayer.Wait();
+
+  ASSERT_TRUE(nav2_manager.WaitForNavigationFinished());
+  EXPECT_FALSE(nav2_manager.was_committed());
+  host_observer.WaitForDestroyed();
+  EXPECT_FALSE(host_observer.was_activated());
+  ExpectFinalStatusForSpeculationRule(
+      PrerenderFinalStatus::kUnexpectedMainFrameNavigation);
+}
+
+// Verifies that if overlapping main-frame navigations cancel a prerender while
+// a primary-page activation is deferred on PrerenderCommitDeferringCondition,
+// the activation cleanly falls back to a regular navigation.
+IN_PROC_BROWSER_TEST_F(
+    PrerenderBrowserTest,
+    OverlappingMainFrameNavigationsDuringDeferredActivation) {
+  const GURL initial_url = GetUrl("/empty.html");
+  const GURL prerendering_url = GetUrl("/empty.html?prerender");
+  const GURL nav1_url = GetUrl("/empty.html?nav1");
+  const GURL nav2_url = GetUrl("/empty.html?nav2");
+
+  ASSERT_TRUE(NavigateToURL(shell(), initial_url));
+
+  PrerenderHostId host_id = AddPrerender(prerendering_url);
+  ASSERT_TRUE(host_id);
+  RenderFrameHostImpl* initial_prerender_rfh =
+      GetPrerenderedMainFrameHost(host_id);
+  ASSERT_TRUE(initial_prerender_rfh);
+
+  test::PrerenderHostObserver host_observer(*web_contents_impl(), host_id);
+
+  // Start an activation navigation and pause it before CommitDeferringCondition
+  // checks complete.
+  TestActivationManager activation_observer(shell()->web_contents(),
+                                            prerendering_url);
+  ASSERT_TRUE(ExecJs(web_contents()->GetPrimaryMainFrame(),
+                     JsReplace("location = $1", prerendering_url)));
+  ASSERT_TRUE(activation_observer.WaitForBeforeChecks());
+
+  TestNavigationManager nav2_manager(web_contents(), nav2_url);
+  CommitMessageDelayer nav1_commit_delayer(
+      web_contents(), nav1_url,
+      base::BindLambdaForTesting([&](RenderFrameHost* committing_rfh) {
+        if (ShouldCreateNewHostForAllFrames()) {
+          EXPECT_NE(committing_rfh, initial_prerender_rfh);
+        }
+        PrerenderHost* prerender_host = web_contents_impl()
+                                            ->GetPrerenderHostRegistry()
+                                            ->FindNonReservedHostById(host_id);
+        ASSERT_TRUE(prerender_host);
+        prerender_host->GetNavigationController().LoadURL(
+            nav2_url, Referrer(), ui::PAGE_TRANSITION_LINK, std::string());
+      }));
+
+  // Start N1 in the prerendered page and wait for its response so
+  // PrerenderCommitDeferringCondition is guaranteed to defer on the ongoing
+  // navigation when activation resumes.
+  TestNavigationManager nav1_manager(web_contents(), nav1_url);
+  NavigatePrerenderedPage(host_id, nav1_url);
+  ASSERT_TRUE(nav1_manager.WaitForResponse());
+  activation_observer.ResumeActivation();
+  nav1_manager.ResumeNavigation();
+  nav1_commit_delayer.Wait();
+
+  ASSERT_TRUE(nav2_manager.WaitForNavigationFinished());
+  EXPECT_FALSE(nav2_manager.was_committed());
+  host_observer.WaitForDestroyed();
+  activation_observer.WaitForNavigationFinished();
+
+  EXPECT_FALSE(activation_observer.was_activated());
+  EXPECT_TRUE(activation_observer.was_successful());
+  EXPECT_EQ(web_contents()->GetLastCommittedURL(), prerendering_url);
+  ExpectFinalStatusForSpeculationRule(
+      PrerenderFinalStatus::kUnexpectedMainFrameNavigation);
 }
 
 // Regression test for https://crbug.com/553918186. Activating a prerendered
@@ -14368,7 +14490,8 @@ PrerenderEmbedderTriggeredCrossOriginRedirectionPage(
               /*planned_max_preloading_type=*/PreloadingType::kPrerender),
           /*preloading_attempt=*/nullptr, /*url_match_predicate=*/{},
           /*prerender_navigation_handle_callback=*/{},
-          /*allow_reuse=*/false);
+          /*allow_reuse=*/false,
+          /*navigation_ui_data=*/nullptr);
   EXPECT_TRUE(prerender_handle);
   test::PrerenderTestHelper::WaitForPrerenderLoadCompletion(web_contents,
                                                             prerendering_url);
@@ -16293,6 +16416,111 @@ IN_PROC_BROWSER_TEST_F(
   NavigatePrimaryPage(cross_origin_url);
   ASSERT_EQ(current_frame_host()->render_view_host(), render_view_host);
   ASSERT_EQ(current_frame_host()->GetRenderWidgetHost(), render_widget_host);
+}
+
+class PrerenderPendingDeletionSubframeBrowserTest
+    : public PrerenderBrowserTest,
+      public ::testing::WithParamInterface<bool> {
+ public:
+  bool IsInitialIframeCrossSite() const { return GetParam(); }
+};
+
+INSTANTIATE_TEST_SUITE_P(All,
+                         PrerenderPendingDeletionSubframeBrowserTest,
+                         testing::Bool(),
+                         [](const testing::TestParamInfo<bool>& info) {
+                           return info.param ? "CrossSiteIframe"
+                                             : "SameSiteIframe";
+                         });
+
+// Tests that a RenderFrameHost in a subframe's pending deletion list in a
+// prerendered page doesn't outlive the prerendering FrameTree on activation.
+// The subframe's FrameTreeNode, whose RenderFrameHostManager owns the pending
+// deletion list, is moved to the primary FrameTree on activation, but the
+// FrameTree pointer of those RenderFrameHosts is not updated. Covers both:
+// - `SameSiteIframe`: the old RenderFrameHost shares its SiteInstanceGroup and
+//   RenderViewHost with the main frame.
+// - `CrossSiteIframe`: the old RenderFrameHost is a local root and the last
+//   active frame in its SiteInstanceGroup, so deleting it during activation
+//   also tears down that group's proxies, its RenderViewHost, and its own
+//   RenderWidgetHost before TakePrerenderedPage().
+// Regression test for crbug.com/583734992.
+IN_PROC_BROWSER_TEST_P(PrerenderPendingDeletionSubframeBrowserTest,
+                       PendingDeletionSubframeRFHDeletedOnActivation) {
+  // Make sure that the cross-site subframe navigation below is cross-process,
+  // so that the old RenderFrameHost stays pending deletion waiting for the
+  // unload ACK.
+  IsolateAllSitesForTesting(base::CommandLine::ForCurrentProcess());
+
+  // Navigate to an initial page.
+  const GURL initial_url = GetUrl("/empty.html");
+  ASSERT_TRUE(NavigateToURL(shell(), initial_url));
+
+  // Start a prerender. The prerendered page opts in to cross-origin iframes so
+  // that cross-site subframe navigations below are not deferred until
+  // activation.
+  const GURL prerendering_url = GetUrl(
+      "/set-header?Supports-Loading-Mode: prerender-cross-origin-frames");
+  PrerenderHostId host_id = AddPrerender(prerendering_url);
+  RenderFrameHostImpl* prerender_rfh = GetPrerenderedMainFrameHost(host_id);
+
+  // Add an iframe to the prerendered page.
+  const GURL initial_iframe_url = IsInitialIframeCrossSite()
+                                      ? GetCrossSiteUrl("/title1.html")
+                                      : GetUrl("/title1.html");
+  EXPECT_TRUE(AddTestUtilJS(prerender_rfh));
+  ASSERT_EQ("LOADED", EvalJs(prerender_rfh,
+                             JsReplace("add_iframe($1)", initial_iframe_url)));
+  ASSERT_EQ(prerender_rfh->child_count(), 1u);
+  FrameTreeNode* iframe = prerender_rfh->child_at(0);
+  RenderFrameHostImplWrapper old_iframe_rfh(iframe->current_frame_host());
+  if (IsInitialIframeCrossSite()) {
+    ASSERT_NE(old_iframe_rfh->GetProcess(), prerender_rfh->GetProcess());
+  } else {
+    ASSERT_EQ(old_iframe_rfh->GetProcess(), prerender_rfh->GetProcess());
+  }
+
+  // Keep the iframe's current RenderFrameHost in the pending deletion state
+  // after the cross-site navigation below, as if the renderer hasn't
+  // acknowledged the unload yet.
+  old_iframe_rfh->DoNotDeleteForTesting();
+
+  // Navigate the iframe to another site during prerendering. Initiate the
+  // navigation from the iframe itself so that the cross-site case doesn't go
+  // through RenderFrameProxyHost::OpenURL(), which cancels prerendering.
+  const GURL next_iframe_url =
+      IsInitialIframeCrossSite() ? ssl_server().GetURL("c.test", "/title2.html")
+                                 : GetCrossSiteUrl("/title2.html");
+  TestNavigationManager iframe_navigation(web_contents(), next_iframe_url);
+  ASSERT_TRUE(ExecJs(old_iframe_rfh.get(),
+                     JsReplace("location.href = $1;", next_iframe_url)));
+  ASSERT_TRUE(iframe_navigation.WaitForNavigationFinished());
+  ASSERT_TRUE(iframe_navigation.was_committed());
+  ASSERT_NE(iframe->current_frame_host(), old_iframe_rfh.get());
+  ASSERT_NE(iframe->current_frame_host()->GetProcess(),
+            old_iframe_rfh->GetProcess());
+  ASSERT_FALSE(old_iframe_rfh.IsDestroyed());
+  ASSERT_EQ(old_iframe_rfh->lifecycle_state(),
+            RenderFrameHostLifecycleStateImpl::kRunningUnloadHandlers);
+
+  // Activate.
+  test::PrerenderHostObserver host_observer(*web_contents(), host_id);
+  NavigatePrimaryPage(prerendering_url);
+  ASSERT_TRUE(host_observer.was_activated());
+  ASSERT_EQ(web_contents()->GetLastCommittedURL(), prerendering_url);
+  ASSERT_EQ(current_frame_host(), prerender_rfh);
+
+  // The pending deletion RenderFrameHost should be deleted on activation
+  // instead of being left with a dangling pointer to the destroyed prerendering
+  // FrameTree.
+  EXPECT_TRUE(old_iframe_rfh.IsDestroyed());
+
+  // The iframe should be in the primary FrameTree.
+  FrameTree& primary_frame_tree = web_contents_impl()->GetPrimaryFrameTree();
+  EXPECT_EQ(&iframe->frame_tree(), &primary_frame_tree);
+  EXPECT_EQ(iframe->current_frame_host()->frame_tree(), &primary_frame_tree);
+  EXPECT_EQ(iframe->current_frame_host()->GetLastCommittedURL(),
+            next_iframe_url);
 }
 
 // Tests that window.close() can cancel speculation rules.

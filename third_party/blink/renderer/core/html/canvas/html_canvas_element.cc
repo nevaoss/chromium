@@ -487,11 +487,10 @@ void HTMLCanvasElement::SetSize(gfx::Size new_size) {
 HTMLCanvasElement::ContextFactoryVector&
 HTMLCanvasElement::RenderingContextFactories() {
   DCHECK(IsMainThread());
-  DEFINE_STATIC_LOCAL(
-      ContextFactoryVector, context_factories,
-      (static_cast<int>(CanvasRenderingContext::CanvasRenderingAPI::kMaxValue) +
-       1));
-  return context_factories;
+  static base::NoDestructor<ContextFactoryVector> context_factories(
+      static_cast<int>(CanvasRenderingContext::CanvasRenderingAPI::kMaxValue) +
+      1);
+  return *context_factories;
 }
 
 CanvasRenderingContextFactory* HTMLCanvasElement::GetRenderingContextFactory(
@@ -1563,7 +1562,6 @@ void HTMLCanvasElement::toBlob(V8BlobCallback* callback,
     return;
   }
 
-  base::TimeTicks start_time = base::TimeTicks::Now();
   double quality = kUndefinedQualityValue;
   if (!quality_argument.IsEmpty()) {
     v8::Local<v8::Value> v8_value = quality_argument.V8Value();
@@ -1581,7 +1579,7 @@ void HTMLCanvasElement::toBlob(V8BlobCallback* callback,
     options->setType(ImageEncoderUtils::MimeTypeName(encoding_mime_type));
     async_creator = MakeGarbageCollected<CanvasAsyncBlobCreator>(
         image_bitmap, options,
-        CanvasAsyncBlobCreator::kHTMLCanvasToBlobCallback, callback, start_time,
+        CanvasAsyncBlobCreator::kHTMLCanvasToBlobCallback, callback,
         GetExecutionContext());
   }
 
@@ -1640,6 +1638,17 @@ bool HTMLCanvasElement::OriginClean() const {
     return OffscreenCanvasFrame()->OriginClean();
   }
   return origin_clean_;
+}
+
+void HTMLCanvasElement::SetOriginTainted() {
+  const bool was_origin_clean = OriginClean();
+  origin_clean_ = false;
+  // Notify the accessibility manager only on the clean-to-tainted transition so
+  // repeated draws on an already-tainted canvas do not re-dirty the AX tree on
+  // every frame.
+  if (was_origin_clean && accessibility_manager_) {
+    accessibility_manager_->OnOriginTainted();
+  }
 }
 
 bool HTMLCanvasElement::ShouldAccelerate2dContext() const {
@@ -2090,15 +2099,24 @@ ScriptPromise<ImageBitmap> HTMLCanvasElement::CreateImageBitmap(
 }
 
 void HTMLCanvasElement::SetOffscreenCanvasResource(
-    scoped_refptr<ExportedCanvasResource>&& image) {
+    scoped_refptr<ExportedCanvasResource> image) {
+  const bool was_origin_clean = OriginClean();
   OffscreenCanvasPlaceholder::SetOffscreenCanvasResource(std::move(image));
   SetSize(OffscreenCanvasFrame()->Size());
   NotifyOutOfBandFrame();
   NotifyListenersCanvasChanged();
 
-  if (accessibility_manager_ &&
-      accessibility_manager_->ShouldCaptureRenderedText()) {
-    accessibility_manager_->UpdateAnnotation();
+  if (accessibility_manager_) {
+    // OffscreenCanvas taint state is carried per-frame on the exported resource
+    // without calling HTMLCanvasElement::SetOriginTainted(), so notify the
+    // manager whenever an incoming frame transitions the placeholder to
+    // tainted.
+    if (was_origin_clean && !OriginClean()) {
+      accessibility_manager_->OnOriginTainted();
+    }
+    if (accessibility_manager_->ShouldCaptureRenderedText()) {
+      accessibility_manager_->UpdateAnnotation();
+    }
   }
 }
 

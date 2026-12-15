@@ -167,10 +167,10 @@ class OmniboxWebUiInteractiveTestBase
       }
       auto* popup_view = static_cast<OmniboxPopupViewWebUI*>(
           browser_view->GetLocationBar()->GetOmniboxPopupView());
-      if (!popup_view || !popup_view->presenter()) {
+      if (!popup_view || !popup_view->popup_host()) {
         return nullptr;
       }
-      return popup_view->presenter()->GetWebUIContent();
+      return popup_view->popup_host()->GetWebUIContent();
     });
   }
 
@@ -817,7 +817,7 @@ IN_PROC_BROWSER_TEST_F(OmniboxAimWebUiEagerPopupInteractiveTest,
                                        submit_visible_and_layout_settled)),
       PrepareWebUiForPixelTest(kAimPopupWebView),
       InAnyContext(Screenshot(kAimPopupWebView, "AimPopupQueryWithTabContext",
-                              "8616998")),
+                              "8802716")),
       ClickAimSubmit(kAimPopupWebView),
 
       // Verify navigation to Google Search with the query.

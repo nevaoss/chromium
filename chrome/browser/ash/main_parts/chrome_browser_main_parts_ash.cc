@@ -27,6 +27,7 @@
 #include "ash/system/usb_peripheral/usb_peripheral_notification_controller.h"
 #include "ash/webui/camera_app_ui/document_scanner_installer.h"
 #include "ash/wm/coral/coral_controller.h"
+#include "base/check.h"
 #include "base/check_deref.h"
 #include "base/command_line.h"
 #include "base/functional/bind.h"
@@ -1253,6 +1254,14 @@ void ChromeBrowserMainPartsAsh::PreProfileInit() {
   ash_web_ui_config_manager_ = std::make_unique<AshWebUIConfigManager>(
       g_browser_process->local_state(),
       g_browser_process->GetFeatures()->application_locale_storage(),
+      // TODO(crbug.com/558489113): Revisit callback usage once lifetime is
+      // resolved.
+      base::BindRepeating([]() {
+        metrics::MetricsService* metrics_service =
+            g_browser_process->metrics_service();
+        CHECK(metrics_service);
+        return metrics_service;
+      }),
       g_browser_process->variations_service(),
       g_browser_process->platform_part()->browser_policy_connector_ash(),
       g_browser_process->shared_url_loader_factory());
@@ -1454,26 +1463,24 @@ void ChromeBrowserMainPartsAsh::PostProfileInit(Profile* profile,
                        shill::kEnableRFC8925Property));
 
     ash::ShillManagerClient::Get()->SetProperty(
-        shill::kUseLegacyDHCPCDProperty,
-        // The shill property UseLegacyDHCPCD is currently enabled by default.
-        // However, for the Finch study that aims to migrate to dhcpcd10, we
-        // need a Chrome flag that is disabled by default. That is why we use an
-        // opposite flag UseDHCPCD10 in Chrome and flip it here.
-        base::Value(!base::FeatureList::IsEnabled(features::kUseDHCPCD10)),
-        base::DoNothing(),
+        shill::kUseLegacyDHCPCDProperty, base::Value(false), base::DoNothing(),
         base::BindOnce(ShillSetPropertyErrorCallback,
                        shill::kUseLegacyDHCPCDProperty));
 
+    // TODO(b/585059642): Remove setting
+    // kEnableSingleCACertVerificationPhase1Property once shill no longer uses
+    // it.
     ash::ShillManagerClient::Get()->SetProperty(
         shill::kEnableSingleCACertVerificationPhase1Property, base::Value(true),
         base::DoNothing(),
         base::BindOnce(ShillSetPropertyErrorCallback,
                        shill::kEnableSingleCACertVerificationPhase1Property));
 
+    // TODO(b/585059642): Remove setting
+    // kEnableSingleCACertVerificationPhase2Property once shill no longer uses
+    // it.
     ash::ShillManagerClient::Get()->SetProperty(
-        shill::kEnableSingleCACertVerificationPhase2Property,
-        base::Value(base::FeatureList::IsEnabled(
-            features::kSingleCaCertVerificationPhase2)),
+        shill::kEnableSingleCACertVerificationPhase2Property, base::Value(true),
         base::DoNothing(),
         base::BindOnce(ShillSetPropertyErrorCallback,
                        shill::kEnableSingleCACertVerificationPhase2Property));

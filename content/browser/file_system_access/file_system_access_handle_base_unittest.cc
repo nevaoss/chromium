@@ -113,6 +113,8 @@ class TestFileSystemAccessHandle final : public FileSystemAccessHandleBase {
   base::WeakPtr<FileSystemAccessHandleBase> AsWeakPtr() override {
     return weak_factory_.GetWeakPtr();
   }
+  // Returns `HandleType::kFile` for test handle instances.
+  HandleType GetHandleType() const override { return HandleType::kFile; }
   base::WeakPtrFactory<TestFileSystemAccessHandle> weak_factory_{this};
 };
 
@@ -662,9 +664,7 @@ TEST_P(FileSystemAccessDoRequestReadPermissionTest,
       blink::mojom::FileSystemAccessErrorPtr,
       std::vector<blink::mojom::FileSystemAccessCloudIdentifierPtr>>
       future;
-  handle.DoGetCloudIdentifiers(
-      FileSystemAccessPermissionContext::HandleType::kFile,
-      future.GetCallback());
+  handle.DoGetCloudIdentifiers(future.GetCallback());
   EXPECT_EQ(future.Get<0>()->status,
             blink::mojom::FileSystemAccessStatus::kSecurityError);
 }

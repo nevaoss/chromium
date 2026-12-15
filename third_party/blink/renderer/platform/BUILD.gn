@@ -147,6 +147,7 @@ compiled_action("character_data") {
 
 executable("character_data_generator") {
   sources = [
+    "text/character_emoji_data.h",
     "text/character_property.h",
     "text/character_property_data.h",
     "text/character_property_data_generator.cc",
@@ -961,8 +962,6 @@ component("platform") {
     "graphics/box_reflection.h",
     "graphics/canvas_2d_color_params.cc",
     "graphics/canvas_2d_color_params.h",
-    "graphics/canvas_2d_resource_provider.cc",
-    "graphics/canvas_2d_resource_provider.h",
     "graphics/canvas_drawable_paint_record.h",
     "graphics/canvas_drawable_paint_state.cc",
     "graphics/canvas_drawable_paint_state.h",
@@ -1553,6 +1552,7 @@ component("platform") {
     "text/character_break_iterator.cc",
     "text/character_break_iterator.h",
     "text/character_emoji.cc",
+    "text/character_emoji_data.h",
     "text/character_property.h",
     "text/character_property_data.h",
     "text/character_variation_sequences.cc",
@@ -2292,6 +2292,7 @@ source_set("blink_platform_unittests_sources") {
     "exported/web_thread_safe_data_test.cc",
     "fonts/bitmap_glyphs_block_list_test.cc",
     "fonts/font_cache_test.cc",
+    "fonts/font_custom_platform_data_test.cc",
     "fonts/font_description_test.cc",
     "fonts/font_fallback_iterator_test.cc",
     "fonts/font_family_test.cc",

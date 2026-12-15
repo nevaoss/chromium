@@ -180,6 +180,7 @@ source_set("impl") {
     "//chrome/browser/browsing_data:constants",
     "//chrome/browser/component_updater",
     "//chrome/browser/content_settings:content_settings_factory",
+    "//chrome/browser/dino",
     "//chrome/browser/domain_reliability",
     "//chrome/browser/glic/public:request_headers",
     "//chrome/browser/policy:path_parser",
@@ -453,6 +454,7 @@ source_set("unit_tests") {
     ":test_support",
     "//base",
     "//base/test:test_support",
+    "//chrome/browser/dino",
     "//chrome/browser/prefs:util",
     "//chrome/common:constants",
     "//chrome/test:test_support",
@@ -599,6 +601,7 @@ if (!is_android) {
     }
     if (enable_device_bound_sessions) {
       sources += [ "device_bound_sessions_browsertest.cc" ]
+      deps += [ "//chrome/browser/prefs:util" ]
     }
     if (enable_reporting) {
       sources += [ "reporting_browsertest.cc" ]

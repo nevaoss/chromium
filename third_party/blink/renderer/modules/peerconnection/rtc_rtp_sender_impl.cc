@@ -4,7 +4,6 @@
 
 #include "third_party/blink/renderer/modules/peerconnection/rtc_rtp_sender_impl.h"
 
-#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -42,6 +41,7 @@
 #include "third_party/webrtc/api/rtp_parameters.h"
 #include "third_party/webrtc/api/rtp_sender_interface.h"
 #include "third_party/webrtc/api/scoped_refptr.h"
+#include "third_party/webrtc/api/sframe/sframe_encryptor_interface.h"
 
 namespace blink {
 
@@ -298,6 +298,8 @@ class RTCRtpSenderImpl::RTCRtpSenderInternal
       new_parameters.encodings[i].scalability_mode = encoding.scalability_mode;
       new_parameters.encodings[i].adaptive_ptime = encoding.adaptive_ptime;
       new_parameters.encodings[i].codec = encoding.codec;
+      new_parameters.encodings[i].encoding_complexity =
+          encoding.encoding_complexity;
       new_parameters.encodings[i].request_key_frame =
           encoding.request_key_frame;
     }
@@ -358,6 +360,17 @@ class RTCRtpSenderImpl::RTCRtpSenderInternal
         std::move(bitrate_callback));
     return scoped_refptr<webrtc::EncodedAudioFrameInjectorInterface>(
         webrtc_injector.get());
+  }
+
+  webrtc::RTCErrorOr<scoped_refptr<webrtc::SframeEncryptorInterface>>
+  CreateSframeEncryptor(const webrtc::SframeEncryptorInit& init) {
+    DCHECK(main_task_runner_->BelongsToCurrentThread());
+    auto sframe_encryptor = webrtc_sender_->CreateSframeEncryptorOrError(init);
+    if (!sframe_encryptor.ok()) {
+      return sframe_encryptor.MoveError();
+    }
+    return scoped_refptr<webrtc::SframeEncryptorInterface>(
+        sframe_encryptor.value().get());
   }
 
   RTCEncodedAudioStreamTransformer* GetEncodedAudioStreamTransformer() const {
@@ -600,6 +613,12 @@ RTCRtpSenderImpl::CreateEncodedAudioFrameInjector(
     webrtc::TargetBitrateCallback bitrate_callback) {
   return internal_->CreateEncodedAudioFrameInjector(
       std::move(bitrate_callback));
+}
+
+webrtc::RTCErrorOr<scoped_refptr<webrtc::SframeEncryptorInterface>>
+RTCRtpSenderImpl::CreateSframeEncryptor(
+    const webrtc::SframeEncryptorInit& init) {
+  return internal_->CreateSframeEncryptor(init);
 }
 
 }  // namespace blink

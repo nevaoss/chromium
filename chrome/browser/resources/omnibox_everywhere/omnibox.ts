@@ -37,9 +37,9 @@ import {ModelMode, ToolMode} from '//resources/mojo/components/omnibox/composebo
 import type {InputState} from '//resources/mojo/components/omnibox/composebox/composebox_query.mojom-webui.js';
 import {MenuSourceType} from '//resources/mojo/ui/base/mojom/menu_source_type.mojom-webui.js';
 
-import {OmniboxEverywhereBrowserProxyImpl} from './browser_proxy.js';
 import {getCss} from './omnibox.css.js';
 import {getHtml} from './omnibox.html.js';
+import {browserProxyFactory} from './omnibox_everywhere.mojom-webui.js';
 import type {OmniboxEverywhereProfileIconElement} from './profile_icon.js';
 
 
@@ -450,8 +450,14 @@ export class OmniboxEverywhereOmniboxElement extends
   // Event handlers
   //========================================================================
 
-  protected onInputFocusin_() {
+  protected onInputFocusin_(e: FocusEvent) {
     this.pageHandler_.onFocusChanged(true);
+    // Report text input focus (not the slotted compose button) to the app.
+    // A `focusin` moving between two controls inside this shadow tree is not
+    // dispatched past it, so the app cannot observe it directly.
+    if (e.composedPath().includes(this.$.input.inputElement)) {
+      this.fire('text-input-focused');
+    }
   }
 
   override stepCyclesSelection(
@@ -468,6 +474,10 @@ export class OmniboxEverywhereOmniboxElement extends
 
   protected isLensSearchVirtualFocused_(): boolean {
     return this.selection.state === SelectionLineState.kFocusedButtonLensSearch;
+  }
+
+  protected isProfileVirtualFocused_(): boolean {
+    return this.selection.state === SelectionLineState.kFocusedButtonProfile;
   }
 
   override getAvailableSelections(result: AutocompleteResult|null):
@@ -490,6 +500,15 @@ export class OmniboxEverywhereOmniboxElement extends
         actionIndex: 0,
       });
     }
+    // The profile button is selectable only when it opens the profile menu.
+    // It renders last, so Tab reaches it last.
+    if (this.$.profileIcon.isMenuEnabled) {
+      available.push({
+        line: -1,
+        state: SelectionLineState.kFocusedButtonProfile,
+        actionIndex: 0,
+      });
+    }
     return available;
   }
 
@@ -500,6 +519,8 @@ export class OmniboxEverywhereOmniboxElement extends
         return this.i18n('voiceSearchButtonLabel');
       case SelectionLineState.kFocusedButtonLensSearch:
         return this.i18n('lensSearchButtonLabel');
+      case SelectionLineState.kFocusedButtonProfile:
+        return this.$.profileIcon.getA11yLabel();
       default:
         return super.getSelectionA11yLabel(match, selection);
     }
@@ -520,6 +541,11 @@ export class OmniboxEverywhereOmniboxElement extends
           this.shadowRoot.querySelector<HTMLElement>('#lensSearchButton');
       assert(button);
       button.click();
+      return true;
+    }
+    if (this.isProfileVirtualFocused_()) {
+      e.preventDefault();
+      this.$.profileIcon.toggleMenu();
       return true;
     }
     return super.handleVirtualFocusEnter(e);
@@ -731,7 +757,7 @@ export class OmniboxEverywhereOmniboxElement extends
     // `rect` is in WebUI viewport coordinates (CSS DIPs); the browser converts
     // it to screen coordinates to anchor the native menu.
     const rect = this.$.overflowMenuButton.getBoundingClientRect();
-    OmniboxEverywhereBrowserProxyImpl.getInstance().handler.showOverflowMenu(
+    browserProxyFactory.getInstance().handler.showOverflowMenu(
         {
           x: Math.round(rect.left),
           y: Math.round(rect.top),
@@ -850,13 +876,12 @@ export class OmniboxEverywhereOmniboxElement extends
     const rect = e?.detail?.anchorRect ||
         this.shadowRoot?.querySelector('#context')?.getBoundingClientRect();
     if (rect) {
-      OmniboxEverywhereBrowserProxyImpl.getInstance()
-          .handler.showContextActionMenu({
-            x: Math.round(rect.x),
-            y: Math.round(rect.y),
-            width: Math.round(rect.width),
-            height: Math.round(rect.height),
-          });
+      browserProxyFactory.getInstance().handler.showContextActionMenu({
+        x: Math.round(rect.x),
+        y: Math.round(rect.y),
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
+      });
     }
   }
 
@@ -884,6 +909,25 @@ export class OmniboxEverywhereOmniboxElement extends
 
   onOverflowMenuClosed() {
     this.isOverflowMenuOpen = false;
+  }
+
+  // `cr-action-menu` returns focus to the profile button when the profile menu
+  // closes. While the dropdown is visible, keys act on the virtual selection,
+  // so move focus back to the input. The input's blur cleared the selection's
+  // screen reader label, so narrate the profile button again if it still has
+  // virtual focus. The menu also closes after this element is removed (e.g.
+  // when switching to the composebox) and when Omnibox Everywhere hides or,
+  // in persistent mode, stays visible but inactive; leave focus and narration
+  // alone then.
+  protected onProfileMenuClose_() {
+    if (!this.isConnected || document.hidden || !this.isActive ||
+        !this.virtualFocusEnabled || !this.dropdownIsVisible) {
+      return;
+    }
+    this.focusInput();
+    if (this.isProfileVirtualFocused_()) {
+      this.narrateSelection(this.selection);
+    }
   }
 
   override onInputWrapperFocusout(e: FocusEvent) {

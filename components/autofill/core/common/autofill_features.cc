@@ -175,13 +175,6 @@ DEFINE_FEATURE_WITH_MOBILE_COUNTRY_RESTRICTION(kAutofillAiAvailableByDefault);
 // If enabled, AutofillAi entities will be deduped on every major milestone.
 DEFINE_FEATURE_WITH_MOBILE_COUNTRY_RESTRICTION(kAutofillAiDedupeEntities);
 
-#if BUILDFLAG(IS_ANDROID)
-// When enabled, the entity save/update prompt displays an edit button that
-// opens the entity editor on click.
-BASE_FEATURE(kAutofillAiEditEntitiesFromSaveUpdatePrompt,
-             base::FEATURE_DISABLED_BY_DEFAULT);
-#endif  // BUILDFLAG(IS_ANDROID)
-
 // If enabled, no GeoIp requirements are imposed for AutofillAi.
 // Note that this feature can be modified as follows (all assuming that
 // `kAutofillAiIgnoreGeoIp` is enabled):
@@ -841,7 +834,7 @@ BASE_FEATURE(kAutofillFixStateCountryMisclassification,
 
 // Enables pre-launch metrics for one-time passwords (OTPs) received in Gmail.
 BASE_FEATURE(kAutofillGmailOtpPreLaunchMetrics,
-             base::FEATURE_DISABLED_BY_DEFAULT);
+             base::FEATURE_ENABLED_BY_DEFAULT);
 
 // When enabled, Greek regexes are used for parsing in branded builds.
 BASE_FEATURE(kAutofillGreekRegexes, base::FEATURE_ENABLED_BY_DEFAULT);
@@ -941,6 +934,13 @@ BASE_FEATURE(kAutofillMoveSmallFormLogicToClient,
 // If enabled, the new suggestion generation logic is used.
 // TODO(crbug.com/409962888): Remove once launched.
 BASE_FEATURE(kAutofillNewSuggestionGeneration,
+             base::FEATURE_ENABLED_BY_DEFAULT);
+
+// When enabled, `SuggestionType::kAddressEntryOnTyping` suggestions are offered
+// even if `FormFieldData::should_autocomplete()` is false
+// (`autocomplete="off"`), matching regular address suggestions.
+// TODO(crbug.com/585485879): Remove when launched.
+BASE_FEATURE(kAutofillOnTypingIgnoresAutocompleteOff,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
 // When enabled, only single-field forms can be considered search forms (in
@@ -954,6 +954,13 @@ BASE_FEATURE(kAutofillOnlyConsiderSingleFieldFormsAsSearchForms,
 // TODO(crbug.com/479905438) Remove once launched.
 BASE_FEATURE(kAutofillOptimizeIsNormalizedNameVariantOf,
              base::FEATURE_ENABLED_BY_DEFAULT);
+
+// When enabled, launches asynchronous suggestion generators first and uses
+// `SuggestionBarrierCallback` to eagerly cancel lower-priority non-mergeable
+// generators once a higher-priority source returns suggestions.
+// TODO(crbug.com/409962888): Remove once launched.
+BASE_FEATURE(kAutofillOptimizeSuggestionGeneration,
+             base::FEATURE_DISABLED_BY_DEFAULT);
 
 // When enabled, uses the tab-scoped `OtpCoordinator` and per-frame
 // `OtpTabToFrameOrchestrator` instead of `OtpManagerImpl`.
@@ -986,45 +993,16 @@ BASE_FEATURE(kAutofillPersonalizationAndTrustAutofillAiSurvey,
              base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kAutofillPersonalizationAndTrustCreditCardSurvey,
              base::FEATURE_DISABLED_BY_DEFAULT);
-BASE_FEATURE(kAutofillPersonalizationAndTrustFedCmSurvey,
+BASE_FEATURE(kAutofillPersonalizationAndTrustFedCmAcceptedSurvey,
              base::FEATURE_DISABLED_BY_DEFAULT);
-// The FedCM surveys share a single feature, but require different trigger IDs.
-// Since Finch does not allow duplicate parameter names within a group, each
-// survey uses a separately named "en_site_id" parameter.
-BASE_FEATURE_PARAM(std::string,
-                   kAutofillPersonalizationAndTrustFedCmSurveyAcceptedTriggerId,
-                   &kAutofillPersonalizationAndTrustFedCmSurvey,
-                   "accepted_en_site_id",
-                   "");
-BASE_FEATURE_PARAM(
-    std::string,
-    kAutofillPersonalizationAndTrustFedCmSurveyAutoReauthnTriggerId,
-    &kAutofillPersonalizationAndTrustFedCmSurvey,
-    "auto_reauthn_en_site_id",
-    "");
-BASE_FEATURE_PARAM(
-    std::string,
-    kAutofillPersonalizationAndTrustFedCmSurveyDismissedTriggerId,
-    &kAutofillPersonalizationAndTrustFedCmSurvey,
-    "dismissed_en_site_id",
-    "");
-BASE_FEATURE(kAutofillPersonalizationAndTrustOneTimePasswordSurvey,
+BASE_FEATURE(kAutofillPersonalizationAndTrustFedCmAutoReauthnSurvey,
              base::FEATURE_DISABLED_BY_DEFAULT);
-// The OTP surveys share a single feature, but require different trigger IDs.
-// Since Finch does not allow duplicate parameter names within a group, each
-// survey uses a separately named "en_site_id" parameter.
-BASE_FEATURE_PARAM(
-    std::string,
-    kAutofillPersonalizationAndTrustOneTimePasswordSurveyFilledTriggerId,
-    &kAutofillPersonalizationAndTrustOneTimePasswordSurvey,
-    "filled_en_site_id",
-    "");
-BASE_FEATURE_PARAM(
-    std::string,
-    kAutofillPersonalizationAndTrustOneTimePasswordSurveyDismissedTriggerId,
-    &kAutofillPersonalizationAndTrustOneTimePasswordSurvey,
-    "dismissed_en_site_id",
-    "");
+BASE_FEATURE(kAutofillPersonalizationAndTrustFedCmDismissedSurvey,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kAutofillPersonalizationAndTrustOneTimePasswordDismissedSurvey,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kAutofillPersonalizationAndTrustOneTimePasswordFilledSurvey,
+             base::FEATURE_DISABLED_BY_DEFAULT);
 
 // Controls whether Autofill may fill across origins.
 // In payment forms, the cardholder name field is often on the merchant's origin
@@ -1058,6 +1036,18 @@ BASE_FEATURE(kAutofillPopupDontAcceptNonVisibleEnoughSuggestion,
 // guards against double destruction or showing while hiding.
 // TODO(crbug.com/524084900): Remove when launched.
 BASE_FEATURE(kAutofillPopupUseDeleteSoon, base::FEATURE_DISABLED_BY_DEFAULT);
+
+// When enabled, `FormFiller::FillOrPreviewForm()` runs the bookkeeping of fills
+// after `AutofillDriver::ApplyFormAction()` (cache updates, undo history, fill
+// log events, metrics and observer notifications) in a separate task instead of
+// synchronously. Previews always notify observers synchronously. Disabled by
+// default because observers are then notified about fills
+// (`AutofillManager::Observer::OnFillOrPreviewForm()`) one task later, e.g.,
+// after the suggestions were hidden.
+// TODO(crbug.com/582269824): Remove when the asynchronous bookkeeping has
+// launched.
+BASE_FEATURE(kAutofillPostTaskAfterFillOrPreviewForm,
+             base::FEATURE_DISABLED_BY_DEFAULT);
 
 // Controls whether iframe subqueries use their host form's structural
 // signature and omit main-form-only metadata.

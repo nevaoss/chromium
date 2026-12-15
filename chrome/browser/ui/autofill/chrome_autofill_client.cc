@@ -853,6 +853,15 @@ void ChromeAutofillClient::ShowAutofillSettings(
         chrome::ShowSettingsSubPage(browser, chrome::kPaymentsSubPage);
         return;
       case SuggestionType::kManageLoyaltyCard:
+        if (base::FeatureList::IsEnabled(
+                features::kAutofillEnableOffersAndLoyaltyCardsSettings)) {
+          base::UmaHistogramEnumeration(
+              "Autofill.YourSavedInfoSettingsPage.VisitReferrer",
+              autofill_metrics::AutofillSettingsReferrer::kFillingFlowDropdown);
+          chrome::ShowSettingsSubPage(browser,
+                                      chrome::kOffersAndLoyaltyCardsSubPage);
+          return;
+        }
         static constexpr std::string_view kValuableManagementUrl =
             "https://wallet.google.com/"
             "wallet?p=loyalty&utm_source=chrome&utm_medium=redirect&utm_"
@@ -1523,10 +1532,11 @@ void ChromeAutofillClient::ShowEmailVerifiedToast(const GURL& issuer) {
 void ChromeAutofillClient::ShowEmailVerificationPopup(
     const gfx::RectF& element_bounds,
     const url::Origin& issuer_origin,
+    const gfx::Image& issuer_logo,
     const std::u16string& email,
     base::OnceCallback<void(EmailVerificationPermissionUiStatus)> callback) {
-  GetEmailVerificationController()->ShowPopup(element_bounds, issuer_origin,
-                                              email, std::move(callback));
+  GetEmailVerificationController()->ShowPopup(
+      element_bounds, issuer_origin, issuer_logo, email, std::move(callback));
 }
 
 void ChromeAutofillClient::HideEmailVerificationPopup() {
@@ -1941,7 +1951,7 @@ void ChromeAutofillClient::OnActorTaskStateChange(actor::ActorTask& task) {
   // completion should be issued before the `ActorTask` gets removed.
   if (actor::ActorTask::IsCompletedState(state)) {
     if (actor_autofill_manager_) {
-      actor_autofill_manager_->set_active_actor_task(std::nullopt);
+      actor_autofill_manager_->OnActorTaskStateChanged(std::nullopt);
     }
     return;
   }
@@ -1956,10 +1966,11 @@ void ChromeAutofillClient::OnActorTaskStateChange(actor::ActorTask& task) {
 
   // TODO(crbug.com/469428128): Evaluate whether
   // `actor::ActorTask::State::kCreated` state should enable the actor mode.
-  GetActorAutofillManager()->set_active_actor_task(
+  GetActorAutofillManager()->OnActorTaskStateChanged(
       ActorAutofillManager::ActorTaskInfo{
           .conversation_id = task.source_info().id.value_or(""),
           .task_id = task_id,
+          .is_under_user_control = task.IsUnderUserControl(),
       });
 
   // If the task was just created, known forms should be reparsed to ensure that

@@ -6,6 +6,7 @@
 
 #include "third_party/blink/renderer/bindings/core/v8/v8_object_builder.h"
 #include "third_party/blink/renderer/core/dom/document.h"
+#include "third_party/blink/renderer/core/html/html_element.h"
 #include "third_party/blink/renderer/core/performance_entry_names.h"
 #include "third_party/blink/renderer/core/timing/performance.h"
 
@@ -14,8 +15,8 @@ namespace blink {
 // static
 PerformanceContainerTiming* PerformanceContainerTiming::Create(
     const gfx::Rect& intersection_rect,
-    double size,
-    Element* root_element,
+    uint64_t size,
+    HTMLElement* root_element,
     const AtomicString& identifier,
     Element* last_painted_element,
     DOMWindow* source) {
@@ -26,8 +27,8 @@ PerformanceContainerTiming* PerformanceContainerTiming::Create(
 
 PerformanceContainerTiming::PerformanceContainerTiming(
     const gfx::Rect& intersection_rect,
-    double size,
-    Element* root_element,
+    uint64_t size,
+    HTMLElement* root_element,
     const AtomicString& identifier,
     Element* last_painted_element,
     DOMWindow* source)
@@ -80,7 +81,7 @@ void PerformanceContainerTiming::FinalizeEntry(
   FinalizeEntry(paint_timing_info, navigation_id);
 }
 
-Element* PerformanceContainerTiming::rootElement() const {
+HTMLElement* PerformanceContainerTiming::rootElement() const {
   return Performance::CanExposeNode(root_element_, source()) ? root_element_
                                                              : nullptr;
 }
@@ -101,7 +102,7 @@ std::unique_ptr<TracedValue> PerformanceContainerTiming::ToTracedValue() const {
   traced_value->SetDouble("rectTop", intersection_rect_->top());
   traced_value->SetDouble("rectWidth", intersection_rect_->width());
   traced_value->SetDouble("rectHeight", intersection_rect_->height());
-  traced_value->SetDouble("size", size_);
+  traced_value->SetDouble("size", static_cast<double>(size_));
   traced_value->SetString("identifier", identifier_);
   return traced_value;
 }
@@ -110,7 +111,7 @@ void PerformanceContainerTiming::BuildJSONValue(
     V8ObjectBuilder& builder) const {
   PerformanceEntry::BuildJSONValue(builder);
   builder.Add("intersectionRect", intersection_rect_.Get());
-  builder.AddNumber("size", size_);
+  builder.AddInteger("size", size_);
   builder.AddString("identifier", identifier_);
   builder.AddNumber("firstRenderTime", first_render_time_);
 }

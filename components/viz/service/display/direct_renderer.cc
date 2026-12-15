@@ -56,6 +56,33 @@
 
 namespace viz {
 
+namespace {
+
+#if BUILDFLAG(IS_WIN)
+// Heuristic to guess if a render pass is the root pass of a web contents
+// surface. We check if it's large enough and close to two edges of the window.
+bool IsLikelyWebPageContent(const AggregatedRenderPass& render_pass,
+                            const AggregatedRenderPass& root_render_pass) {
+  if (!render_pass.is_from_surface_root_pass) {
+    return false;
+  }
+
+  gfx::Rect root_rect = root_render_pass.output_rect;
+  gfx::Rect pass_rect = cc::MathUtil::MapEnclosingClippedRect(
+      render_pass.transform_to_root_target, render_pass.output_rect);
+  pass_rect.Intersect(root_rect);
+
+  if (root_rect.IsEmpty() ||
+      pass_rect.size().Area64() < root_rect.size().Area64() / 4) {
+    return false;
+  }
+
+  return true;
+}
+#endif
+
+}  // namespace
+
 DirectRenderer::DrawingFrame::DrawingFrame() = default;
 DirectRenderer::DrawingFrame::~DrawingFrame() = default;
 
@@ -104,10 +131,10 @@ gfx::AxisTransform2d DirectRenderer::CalculateTargetToDeviceTransform(
 
 gfx::Rect DirectRenderer::MoveFromDrawToWindowSpace(
     const gfx::Rect& draw_rect) const {
-  gfx::Rect window_rect = draw_rect;
-  window_rect -=
-      current_frame()->current_render_pass->output_rect.OffsetFromOrigin();
-  return window_rect;
+  return gfx::Rect(
+      draw_rect.origin() -
+          current_frame()->current_render_pass->output_rect.OffsetFromOrigin(),
+      draw_rect.size());
 }
 
 std::optional<const DrawQuad*> DirectRenderer::CanPassBeDrawnDirectly(
@@ -590,8 +617,9 @@ void DirectRenderer::DrawRenderPassAndExecuteCopyRequests(
     // possible result bounds. If there will be zero pixels of output or the
     // scaling ratio was not reasonable, do not proceed.
     gfx::Rect output_rect = render_pass->output_rect;
-    if (request->has_area())
+    if (request->has_area()) {
       output_rect.Intersect(request->area());
+    }
 
     copy_output::RenderPassGeometry geometry;
     geometry.result_bounds =
@@ -607,17 +635,20 @@ void DirectRenderer::DrawRenderPassAndExecuteCopyRequests(
         request->result_format() == CopyOutputRequest::ResultFormat::RGBA
             ? geometry.result_bounds
             : media::MinimallyShrinkRectForI420(geometry.result_bounds);
-    if (request->has_result_selection())
+    if (request->has_result_selection()) {
       geometry.result_selection.Intersect(request->result_selection());
-    if (geometry.result_selection.IsEmpty())
+    }
+
+    if (geometry.result_selection.IsEmpty()) {
       continue;
+    }
 
     geometry.sampling_bounds = MoveFromDrawToWindowSpace(output_rect);
 
-    geometry.readback_offset =
-        MoveFromDrawToWindowSpace(geometry.result_selection +
-                                  output_rect.OffsetFromOrigin())
-            .OffsetFromOrigin();
+    geometry.readback_offset = geometry.sampling_bounds.OffsetFromOrigin() +
+                               geometry.result_selection.OffsetFromOrigin();
+    CHECK_GE(geometry.readback_offset.x(), 0);
+    CHECK_GE(geometry.readback_offset.y(), 0);
 
     // Tracked element rects should be transformed to the coordinate space of
     // the result bitmap from the CopyOutputRequest.
@@ -636,7 +667,9 @@ void DirectRenderer::DrawRenderPassAndExecuteCopyRequests(
                                static_cast<float>(request->scale_to().y()) /
                                    request->scale_from().y());
         }
-        pass_to_result.Translate(-output_rect.OffsetFromOrigin());
+        // Cast origin to Vector2dF before negation to avoid overflow.
+        pass_to_result.Translate(
+            -gfx::Vector2dF(output_rect.OffsetFromOrigin()));
 
         // Combined transform that maps from the root target space to the
         // coordinate space of the result bitmap.
@@ -838,7 +871,12 @@ bool DirectRenderer::CanSkipRenderPass(
         !render_pass->copy_requests.empty()) {
       return false;
     }
-    return IsRenderPassResourceAllocated(render_pass->id);
+    // Reuse the backing only if the drawn rect matches the `output_rect`.
+    // This is similar to handling within ComputeScissorRectForRenderPass, and
+    // avoids awkward situations where `output_rect` is larger than
+    // drawn rect.
+    return GetRenderPassBackingDrawnRect(render_pass->id) ==
+           render_pass->output_rect;
   }
 
   return false;
@@ -860,8 +898,10 @@ DirectRenderer::CalculateRenderPassRequirements(
           output_surface_->capabilities().dc_support_level)) {
     // Windows also can support scanout backings for non-root passes to optimize
     // partially delegated compositing iff they will not be read in Viz.
-    requirements.is_scanout |= render_pass->is_from_surface_root_pass &&
-                               !render_pass->will_backing_be_read_by_viz;
+    requirements.is_scanout |=
+        IsLikelyWebPageContent(*render_pass,
+                               *current_frame()->root_render_pass) &&
+        !render_pass->will_backing_be_read_by_viz;
   }
 
   // When kBufferQueuePerRenderPass is enabled, all scanout passes use

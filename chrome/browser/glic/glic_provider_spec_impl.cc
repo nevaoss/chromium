@@ -15,6 +15,7 @@
 #include "base/no_destructor.h"
 #include "base/notreached.h"
 #include "build/build_config.h"
+#include "chrome/browser/glic/gemini_enterprise/geic_url_allowlist.h"
 #include "chrome/browser/glic/glic_fre_store_impl.h"
 #include "chrome/browser/glic/host/guest_util.h"
 #include "chrome/browser/glic/public/features.h"
@@ -40,6 +41,10 @@
 #include "net/base/url_util.h"
 #include "pdf/buildflags.h"
 #include "url/gurl.h"
+
+#if BUILDFLAG(IS_ANDROID)
+#include "components/guest_view/common/guest_view_features.h"  // nogncheck
+#endif
 
 namespace glic {
 
@@ -74,12 +79,14 @@ namespace {
 // Appended by `GetLocalizedGuestURL()` from Chrome's UI locale.
 constexpr char kLocaleParam[] = "hl";
 
-// Returns `guest_url` without `hl`, so the key survives UI language changes.
-// Other params may identify the GE instance, so they are kept. Persisted; must
-// not change.
+// Returns `guest_url` without `hl` or `idp`, so the key survives UI language
+// changes and migrating between direct and BYOID-wrapped URLs. Other params may
+// identify the GE instance, so they are kept. Persisted; must not change.
 std::string GuestUrlToKey(const GURL& guest_url) {
   GURL key =
       net::AppendOrReplaceQueryParameter(guest_url, kLocaleParam, std::nullopt);
+  key = net::AppendOrReplaceQueryParameter(
+      key, geic::kWorkforceProviderQueryParam, std::nullopt);
   if (key.query().empty()) {
     // AppendOrReplaceQueryParameter() always sets a query, so drop the empty
     // "?" it leaves when no other params remain.
@@ -149,7 +156,7 @@ class GeminiGlicProviderSpec final : public GlicProviderSpec {
   std::string_view GetMetricsInfix() const override { return "Consumer"; }
   bool IsActuationSupported() const override { return true; }
   bool RequiresNoWebview() const override { return false; }
-  GURL GetGuestUrl(Profile* profile) const override {
+  GURL GetUnlocalizedGuestUrl(Profile* profile) const override {
     auto* command_line = base::CommandLine::ForCurrentProcess();
     bool has_glic_guest_url =
         command_line->HasSwitch(::switches::kGlicGuestURL);
@@ -162,7 +169,11 @@ class GeminiGlicProviderSpec final : public GlicProviderSpec {
       LOG(ERROR) << "No glic guest url";
       return GURL();
     }
-    return GetLocalizedGuestURL(MaybeAppendAuthUser(url, profile));
+    return MaybeAppendAuthUser(url, profile);
+  }
+  GURL GetGuestUrl(Profile* profile) const override {
+    GURL url = GetUnlocalizedGuestUrl(profile);
+    return url.is_empty() ? url : GetLocalizedGuestURL(url);
   }
   bool SupportsAnchoredEntryPoint() const override { return true; }
   const GlicFreStore& GetFreStore() const override { return *fre_store_; }
@@ -223,7 +234,22 @@ class GeminiGlicProviderSpec final : public GlicProviderSpec {
       case GlicFeature::kAiOverlay:
       case GlicFeature::kPersonalContext:
         return true;
+      case GlicFeature::kTextSelectionContextMenu:
+        return base::FeatureList::IsEnabled(
+            features::kGlicTextSelectionContextMenu);
       case GlicFeature::kSkills:
+#if BUILDFLAG(IS_ANDROID)
+        // Android only supports the WebView V2 UI, which relies on <webview>
+        // handling autosize in logical pixels: the host page is generally
+        // zoomed on Android (the OS font scale is folded into the default
+        // zoom).
+        if (!base::FeatureList::IsEnabled(
+                ::features::kSkillsWebViewV2Enabled) ||
+            !base::FeatureList::IsEnabled(
+                guest_view::kGuestViewAutoSizeInLogicalPixels)) {
+          return false;
+        }
+#endif
         return base::FeatureList::IsEnabled(::features::kSkillsEnabled);
       case GlicFeature::kMarketingAutoOpen:
         return base::FeatureList::IsEnabled(features::kGlicMarketingAutoOpen);
@@ -264,8 +290,16 @@ class GeminiGlicProviderSpec final : public GlicProviderSpec {
     return features::PopulateMarketingAutoOpenFeatureParams(
         features::kGlicMarketingAutoOpen);
   }
+  GlicTextSelectionContextMenuFeatureParams
+  GetTextSelectionContextMenuFeatureParams() const override {
+    return features::PopulateTextSelectionContextMenuFeatureParams(
+        features::kGlicTextSelectionContextMenu);
+  }
   bool SupportsSsr() const override {
     return base::FeatureList::IsEnabled(features::kGlicSsr);
+  }
+  bool SupportsApiBundleResource() const override {
+    return base::FeatureList::IsEnabled(features::kGlicApiBundleResource);
   }
   bool PinOnBindEnabled() const override { return true; }
 
@@ -300,12 +334,16 @@ class GeminiEnterpriseGlicProviderSpec final : public GlicProviderSpec {
     return base::FeatureList::IsEnabled(features::kGeicActuation);
   }
   bool RequiresNoWebview() const override { return true; }
-  GURL GetGuestUrl(Profile* profile) const override {
+  GURL GetUnlocalizedGuestUrl(Profile* profile) const override {
     if (guest_url_.is_empty()) {
       VLOG(1) << "GEiC is enabled but no guest URL was provided.";
       return GURL();
     }
-    return GetLocalizedGuestURL(guest_url_);
+    return guest_url_;
+  }
+  GURL GetGuestUrl(Profile* profile) const override {
+    GURL url = GetUnlocalizedGuestUrl(profile);
+    return url.is_empty() ? url : GetLocalizedGuestURL(url);
   }
   // The anchored error state shows consumer copy and help links.
   // TODO(b/576834093): Support anchoring with GEiC error states.
@@ -342,6 +380,7 @@ class GeminiEnterpriseGlicProviderSpec final : public GlicProviderSpec {
       case GlicFeature::kAiOverlay:
       case GlicFeature::kDynamicChromeTools:
       case GlicFeature::kPersonalContext:
+      case GlicFeature::kTextSelectionContextMenu:
         return false;
     }
     NOTREACHED();
@@ -365,9 +404,16 @@ class GeminiEnterpriseGlicProviderSpec final : public GlicProviderSpec {
       const override {
     return {};
   }
+  GlicTextSelectionContextMenuFeatureParams
+  GetTextSelectionContextMenuFeatureParams() const override {
+    return {};
+  }
   // TODO(b/576365433): Enable `kGeicSsr` once the webapp supports it.
   bool SupportsSsr() const override {
     return base::FeatureList::IsEnabled(features::kGeicSsr);
+  }
+  bool SupportsApiBundleResource() const override {
+    return base::FeatureList::IsEnabled(features::kGeicApiBundleResource);
   }
   // GEiC uses explicit single-tab attachment; tabs created via CreateTab or
   // link clicks (e.g. Send feedback, Help, citations) should not be auto-pinned

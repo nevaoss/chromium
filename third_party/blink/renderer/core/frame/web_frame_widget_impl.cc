@@ -36,6 +36,8 @@
 #include <utility>
 
 #include "base/auto_reset.h"
+#include "base/check.h"
+#include "base/check_op.h"
 #include "base/containers/to_vector.h"
 #include "base/debug/crash_logging.h"
 #include "base/debug/dump_without_crashing.h"
@@ -43,6 +45,7 @@
 #include "base/functional/function_ref.h"
 #include "base/metrics/histogram_functions.h"
 #include "base/metrics/histogram_macros.h"
+#include "base/no_destructor.h"
 #include "base/numerics/safe_conversions.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
@@ -51,6 +54,7 @@
 #include "cc/animation/animation_host.h"
 #include "cc/base/features.h"
 #include "cc/input/browser_controls_offset_tag_modifications.h"
+#include "cc/metrics/scroll_timing_buffer.h"
 #include "cc/trees/compositor_commit_data.h"
 #include "cc/trees/layer_tree_frame_sink.h"
 #include "cc/trees/layer_tree_host.h"
@@ -84,6 +88,7 @@
 #include "third_party/blink/renderer/core/core_initializer.h"
 #include "third_party/blink/renderer/core/css/media_value_change.h"
 #include "third_party/blink/renderer/core/css/properties/longhands.h"
+#include "third_party/blink/renderer/core/dom/document.h"
 #include "third_party/blink/renderer/core/dom/dom_node_ids.h"
 #include "third_party/blink/renderer/core/dom/element.h"
 #include "third_party/blink/renderer/core/dom/element_traversal.h"
@@ -114,9 +119,11 @@
 #include "third_party/blink/renderer/core/exported/web_settings_impl.h"
 #include "third_party/blink/renderer/core/exported/web_view_impl.h"
 #include "third_party/blink/renderer/core/frame/local_dom_window.h"
+#include "third_party/blink/renderer/core/frame/local_frame.h"
 #include "third_party/blink/renderer/core/frame/local_frame_metrics_aggregator.h"
 #include "third_party/blink/renderer/core/frame/local_frame_view.h"
 #include "third_party/blink/renderer/core/frame/remote_frame_client.h"
+#include "third_party/blink/renderer/core/frame/remote_frame_owner.h"
 #include "third_party/blink/renderer/core/frame/screen.h"
 #include "third_party/blink/renderer/core/frame/screen_metrics_emulator.h"
 #include "third_party/blink/renderer/core/frame/settings.h"
@@ -183,6 +190,7 @@
 #include "third_party/blink/renderer/platform/wtf/allocator/allocator.h"
 #include "third_party/blink/renderer/platform/wtf/cross_thread_functional.h"
 #include "third_party/blink/renderer/platform/wtf/functional.h"
+#include "third_party/blink/renderer/platform/wtf/wtf.h"
 #include "third_party/perfetto/include/perfetto/tracing/track.h"
 #include "third_party/perfetto/include/perfetto/tracing/track_event_args.h"
 #include "ui/base/dragdrop/mojom/drag_drop_types.mojom-blink.h"
@@ -287,6 +295,8 @@ using ::ui::mojom::blink::DragOperation;
 #if !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_IOS)
 constexpr base::TimeDelta kWindowingControlsChangeTimeout = base::Seconds(5);
 #endif
+
+constexpr base::TimeDelta kScrollTimingRetryDelay = base::Milliseconds(100);
 
 void ForEachLocalFrameControlledByWidget(
     LocalFrame* frame,
@@ -404,9 +414,10 @@ bool IsElementNotNullAndEditable(Element* element) {
 
 bool& InputDisabledPerBrowsingContextGroup(
     const base::UnguessableToken& token) {
+  DCHECK(IsMainThread());
   using BrowsingContextGroupMap = std::map<base::UnguessableToken, bool>;
-  DEFINE_STATIC_LOCAL(BrowsingContextGroupMap, values, ());
-  return values[token];
+  static base::NoDestructor<BrowsingContextGroupMap> values;
+  return (*values)[token];
 }
 
 // Get the root editable HTMLElement container that supports stylus handwriting.
@@ -573,6 +584,7 @@ void WebFrameWidgetImpl::Close(DetachReason detach_reason) {
     animation_frame_timing_monitor_.Clear();
   }
 
+  scroll_timing_retry_.Cancel();
   mutator_dispatcher_ = nullptr;
   local_root_ = nullptr;
   // Shut down the widget, but potentially delay the release of the resources
@@ -770,10 +782,14 @@ void WebFrameWidgetImpl::DragTargetDrop(const WebDragData& web_drag_data,
   }
 }
 
-void WebFrameWidgetImpl::DragSourceEndedAt(const gfx::PointF& point_in_viewport,
-                                           const gfx::PointF& screen_point,
-                                           DragOperation operation,
-                                           base::OnceClosure callback) {
+void WebFrameWidgetImpl::DragSourceEndedAt(
+    const std::optional<gfx::PointF>& point_in_viewport,
+    const std::optional<gfx::PointF>& screen_point,
+    DragOperation operation,
+    base::OnceClosure callback) {
+  // If the drag ended at a point in the viewport, then the screen point
+  // should also be set.
+  CHECK_EQ(point_in_viewport.has_value(), screen_point.has_value());
   base::ScopedClosureRunner callback_runner(std::move(callback));
   base::ScopedClosureRunner runner(
       BindOnce(&WebFrameWidgetImpl::DragSourceSystemDragEnded,
@@ -783,19 +799,21 @@ void WebFrameWidgetImpl::DragSourceEndedAt(const gfx::PointF& point_in_viewport,
     return;
   }
 
-  WebMouseEvent fake_mouse_move(
-      WebInputEvent::Type::kMouseMove,
-      GetPage()->GetVisualViewport().ViewportToRootFrame(point_in_viewport),
-      screen_point, WebPointerProperties::Button::kLeft, 0,
-      WebInputEvent::kNoModifiers, base::TimeTicks::Now(),
-      ui::mojom::blink::MenuSourceType::kNone,
-      local_root_->GetFrame()
-          ->GetPage()
-          ->GetDragController()
-          .drag_pointer_id()
-          .value_or(WebMouseEvent::kMousePointerId));
-
-  fake_mouse_move.SetFrameScale(1);
+  std::optional<WebMouseEvent> fake_mouse_move;
+  if (point_in_viewport) {
+    fake_mouse_move.emplace(
+        WebInputEvent::Type::kMouseMove,
+        GetPage()->GetVisualViewport().ViewportToRootFrame(*point_in_viewport),
+        *screen_point, WebPointerProperties::Button::kLeft, 0,
+        WebInputEvent::kNoModifiers, base::TimeTicks::Now(),
+        ui::mojom::blink::MenuSourceType::kNone,
+        local_root_->GetFrame()
+            ->GetPage()
+            ->GetDragController()
+            .drag_pointer_id()
+            .value_or(WebMouseEvent::kMousePointerId));
+    fake_mouse_move->SetFrameScale(1);
+  }
   local_root_->GetFrame()->GetEventHandler().DragSourceEndedAt(fake_mouse_move,
                                                                operation);
 }
@@ -959,6 +977,10 @@ void WebFrameWidgetImpl::UpdateRenderThrottlingStatusForSubFrame(
   // display_locked into the value of subtree throttled here; display_locked
   // should be maintained as a separate bit and transmitted between render
   // processes.
+  if (auto* frame_owner =
+          DynamicTo<RemoteFrameOwner>(LocalRootImpl()->GetFrame()->Owner())) {
+    frame_owner->SetIsDisplayLocked(display_locked);
+  }
   LocalRootImpl()->GetFrameView()->UpdateRenderThrottlingStatus(
       is_throttled, subtree_throttled, display_locked, /*recurse=*/true);
 }
@@ -1651,8 +1673,90 @@ void WebFrameWidgetImpl::UpdateCompositorScrollState(
   }
 
   if (commit_data.scroll_end_data.done_containers.size()) {
+    ReadScrollTimingRecordsOnScrollEnd();
     SendEndOfScrollEvents(commit_data);
   }
+}
+
+void WebFrameWidgetImpl::ReadScrollTimingRecordsOnScrollEnd() {
+  if (!ReadScrollTimingRecords(/*force=*/false) ||
+      scroll_timing_retry_.IsActive()) {
+    return;
+  }
+  CHECK(local_root_);
+  CHECK(local_root_->GetFrame());
+  // Records for the ended scroll are published after its presentation.
+  scroll_timing_retry_ = PostDelayedCancellableTask(
+      *local_root_->GetFrame()->GetTaskRunner(TaskType::kPerformanceTimeline),
+      FROM_HERE,
+      BindOnce(base::IgnoreResult(&WebFrameWidgetImpl::ReadScrollTimingRecords),
+               WrapWeakPersistent(this), /*force=*/false),
+      kScrollTimingRetryDelay);
+}
+
+cc::ScrollTimingBufferConsumer* WebFrameWidgetImpl::ScrollTimingConsumer()
+    const {
+  cc::LayerTreeHost* host =
+      widget_base_ ? widget_base_->LayerTreeHost() : nullptr;
+  return host ? host->scroll_timing_buffer_consumer() : nullptr;
+}
+
+bool WebFrameWidgetImpl::ReadScrollTimingRecords(bool force) {
+  cc::ScrollTimingBufferConsumer* consumer = ScrollTimingConsumer();
+  if (!consumer) {
+    return false;
+  }
+  CHECK(local_root_);
+  CHECK(local_root_->GetFrame());
+  Document* document = local_root_->GetFrame()->GetDocument();
+  if (!document || document != scroll_timing_document_) {
+    // The unread records may belong to a previous document.
+    ResetScrollTimingForNewDocument();
+    return false;
+  }
+  if (!document->IsActive() ||
+      document->domWindow()->IsContextFrozenOrPaused()) {
+    return false;
+  }
+  WindowPerformance* performance =
+      DOMWindowPerformance::performance(*document->domWindow());
+  if (!force && performance->IsScrollTimingBufferFull() &&
+      !performance->HasObserverFor(PerformanceEntry::kScroll)) {
+    return false;
+  }
+
+  cc::ScrollTimingBufferConsumer::Snapshot snapshot = consumer->ReadRecords();
+  for (const cc::ScrollTimingInfo& record : snapshot.records) {
+    if (record.start_time < scroll_timing_cutoff_) {
+      continue;
+    }
+    // Unresolved targets may belong to another document. Never attribute
+    // another document's scrolls to the current timeline.
+    Node* target =
+        View()->FindNodeFromScrollableCompositorElementId(record.element_id);
+    if (!target || &target->GetDocument() != document) {
+      continue;
+    }
+    performance->AddScrollTiming(record.start_time, record.end_time,
+                                 record.input_type, target);
+  }
+  return true;
+}
+
+void WebFrameWidgetImpl::ResetScrollTimingForNewDocument() {
+  CHECK(local_root_);
+  CHECK(local_root_->GetFrame());
+  scroll_timing_retry_.Cancel();
+  scroll_timing_document_ = local_root_->GetFrame()->GetDocument();
+  // Gestures that started earlier may have scrolled a previous document.
+  scroll_timing_cutoff_ = base::TimeTicks::Now();
+  if (cc::ScrollTimingBufferConsumer* consumer = ScrollTimingConsumer()) {
+    consumer->ReadRecords();
+  }
+}
+
+void WebFrameWidgetImpl::ImportScrollTimingRecords() {
+  ReadScrollTimingRecords(/*force=*/true);
 }
 
 void WebFrameWidgetImpl::UpdateAnimatedImageState(
@@ -1751,6 +1855,7 @@ void WebFrameWidgetImpl::Trace(Visitor* visitor) const {
   visitor->Trace(device_emulator_);
   visitor->Trace(animation_frame_timing_monitor_);
   visitor->Trace(unbounded_surface_state_);
+  visitor->Trace(scroll_timing_document_);
   AnimationFrameTimingMonitor::Client::Trace(visitor);
 }
 
@@ -2840,6 +2945,7 @@ void WebFrameWidgetImpl::InitializeCompositingInternal(
       previous_widget ? static_cast<WebFrameWidgetImpl*>(previous_widget)
                             ->widget_base_.get()
                       : nullptr);
+  ResetScrollTimingForNewDocument();
 
   probe::DidInitializeFrameWidget(local_root_->GetFrame());
   local_root_->GetFrame()->NotifyFrameWidgetCreated();
@@ -4836,6 +4942,7 @@ void WebFrameWidgetImpl::DidNavigate() {
   if (RuntimeEnabledFeatures::UnboundedElementEnabled()) {
     OnDismissed();
   }
+  ResetScrollTimingForNewDocument();
 }
 
 void WebFrameWidgetImpl::FlushInputForTesting(base::OnceClosure done_callback) {
@@ -5918,15 +6025,15 @@ WebFrameWidgetImpl::ScreenOrientationOverride() {
 }
 
 void WebFrameWidgetImpl::WasHidden() {
-  ForEachLocalFrameControlledByWidget(local_root_->GetFrame(),
-                                      [](WebLocalFrameImpl* local_frame) {
-                                        local_frame->Client()->WasHidden();
-                                      });
+  ForEachLocalFrameControlledByWidget(
+      local_root_->GetFrame(),
+      [](WebLocalFrameImpl* local_frame) { local_frame->WasHidden(); });
 
   if (animation_frame_timing_monitor_) {
     animation_frame_timing_monitor_->Shutdown();
     animation_frame_timing_monitor_.Clear();
   }
+  scroll_timing_retry_.Cancel();
 
   if (RuntimeEnabledFeatures::UnboundedElementEnabled() &&
       unbounded_surface_state_) {
@@ -5935,10 +6042,9 @@ void WebFrameWidgetImpl::WasHidden() {
 }
 
 void WebFrameWidgetImpl::WasShown(bool was_evicted) {
-  ForEachLocalFrameControlledByWidget(local_root_->GetFrame(),
-                                      [](WebLocalFrameImpl* local_frame) {
-                                        local_frame->Client()->WasShown();
-                                      });
+  ForEachLocalFrameControlledByWidget(
+      local_root_->GetFrame(),
+      [](WebLocalFrameImpl* local_frame) { local_frame->WasShown(); });
   if (was_evicted) {
     ForEachRemoteFrameControlledByWidget(
         // On eviction, the last SurfaceId is invalidated. We need to

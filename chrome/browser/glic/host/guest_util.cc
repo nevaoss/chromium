@@ -305,9 +305,16 @@ void PrepareGlicGuestWebContents(content::WebContents& guest_contents,
                                  GlicWebContentsManager& contents_manager) {
   GlicGuestObserver::CreateForWebContents(guest_contents, contents_manager);
 
-  if (guest_contents.GetPrimaryMainFrame()) {
-    GlicProcessUserData::MarkProcess(
-        guest_contents.GetPrimaryMainFrame()->GetProcess());
+  content::RenderFrameHost* rfh = guest_contents.GetPrimaryMainFrame();
+  if (GlicKeyedService::IsNoWebviewEnabled(
+          guest_contents.GetBrowserContext())) {
+    if (rfh && rfh->GetProcess()->IsPrivileged()) {
+      GlicProcessUserData::MarkProcess(rfh->GetProcess());
+    }
+  } else {
+    if (rfh && rfh->GetProcess()->IsForGuestsOnly()) {
+      GlicProcessUserData::MarkProcess(rfh->GetProcess());
+    }
   }
 
   PrefsTabHelper::CreateForWebContents(&guest_contents);
@@ -671,9 +678,15 @@ GURL GetLocalizedGuestURL(const GURL& guest_url) {
   if (net::GetValueForKeyInQuery(guest_url, "hl", &unused_output)) {
     return guest_url;
   }
-  std::string application_locale = g_browser_process->GetApplicationLocale();
-  std::string google_locale = google_util::GetGoogleLocale(application_locale);
-  return net::AppendQueryParameter(guest_url, "hl", google_locale);
+  std::string locale;
+  if (PrefService* local_state = g_browser_process->local_state()) {
+    locale = local_state->GetString(prefs::kGlicUiLocaleOverride);
+  }
+  if (locale.empty()) {
+    locale = g_browser_process->GetApplicationLocale();
+  }
+  return net::AppendQueryParameter(guest_url, "hl",
+                                   google_util::GetGoogleLocale(locale));
 }
 
 bool IsGlicWebUI(const content::WebContents* web_contents) {
@@ -1326,7 +1339,7 @@ void ShowPasteBlockDialogIfNeeded(content::WebContents* web_contents) {
 }
 
 bool ShouldBlockPasteForRestrictedCopyImpl(
-    bool has_source_browser_context,
+    content::BrowserContext* source_browser_context,
     content::WebContents* destination_web_contents,
     const ui::ClipboardSequenceNumberToken& seqno) {
   if (!destination_web_contents || !IsGlicGuest(destination_web_contents) ||
@@ -1340,8 +1353,22 @@ bool ShouldBlockPasteForRestrictedCopyImpl(
       return true;
     case data_controls::CopyRestrictionLevel::kOngoingScan:
       return true;
-    case data_controls::CopyRestrictionLevel::kKeptInManagedChrome:
-      if (!has_source_browser_context) {
+    case data_controls::CopyRestrictionLevel::kKeptInManagedBrowser:
+      // The data can be pasted anywhere in the browser as long as the source
+      // `BrowserContext` that the policy was applied to is still alive, which
+      // keeps that policy applicable.
+      if (!source_browser_context) {
+        ShowPasteBlockDialogIfNeeded(destination_web_contents);
+        return true;
+      }
+      return false;
+    case data_controls::CopyRestrictionLevel::kKeptInManagedProfile:
+      // The data can only be pasted into the profile it was copied from, so
+      // the source `BrowserContext` must still be alive and be the one Glic
+      // runs in. Pasting into another profile's Glic is blocked, like pasting
+      // into another profile's tabs is.
+      if (source_browser_context !=
+          destination_web_contents->GetBrowserContext()) {
         ShowPasteBlockDialogIfNeeded(destination_web_contents);
         return true;
       }
@@ -1506,7 +1533,8 @@ bool IsClipboardPasteAllowed(const content::ClipboardEndpoint& source,
         return false;
       };
 
-  if (source.browser_context() != destination.browser_context()) {
+  if (!base::FeatureList::IsEnabled(features::kGlicCrossProfileTransfer) &&
+      source.browser_context() != destination.browser_context()) {
     return notify_and_fail(
         GlicPasteFailedEligibilityReason::kCrossProfile,
         mojom::DataTransferActionsBlockedReason::kCrossProfile);
@@ -1546,8 +1574,7 @@ bool MaybeBlockPasteForRestrictedCopy(
     const ui::ClipboardMetadata& metadata) {
 #if BUILDFLAG(ENTERPRISE_DATA_CONTROLS)
   return ShouldBlockPasteForRestrictedCopyImpl(
-      /*has_source_browser_context=*/source.browser_context() != nullptr,
-      destination.web_contents(), metadata.seqno);
+      source.browser_context(), destination.web_contents(), metadata.seqno);
 #else
   return false;
 #endif  // BUILDFLAG(ENTERPRISE_DATA_CONTROLS)
@@ -1578,9 +1605,8 @@ WrapClipboardPasteAllowedCallback(
          std::optional<content::ClipboardPasteData> allowed_data) {
         if (allowed_data.has_value() &&
             ShouldBlockPasteForRestrictedCopyImpl(
-                /*has_source_browser_context=*/static_cast<bool>(
-                    source_browser_context),
-                destination_web_contents.get(), seqno)) {
+                source_browser_context.get(), destination_web_contents.get(),
+                seqno)) {
           std::move(inner_callback).Run(std::nullopt);
           return;
         }

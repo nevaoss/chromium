@@ -30,6 +30,7 @@
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/time/time.h"
+#include "build/buildflag.h"
 #include "cc/base/features.h"
 #include "cc/layers/texture_layer.h"
 #include "cc/paint/display_item_list.h"
@@ -339,6 +340,10 @@ class CanvasRenderingContext2DTestBase : public ::testing::Test,
 
   CanvasRenderingContext2DState& GetContext2DState() {
     return Context2D()->GetState();
+  }
+
+  CanvasHibernationHandler* GetHibernationHandler() const {
+    return Context2D()->GetHibernationHandler();
   }
 
   void DrawSomething() {
@@ -2145,7 +2150,7 @@ TEST_P(CanvasRenderingContext2DTestAccelerated,
   CreateContext();
   Context2D()->InitializeBacking();
 
-  auto& handler = CHECK_DEREF(Context2D()->GetHibernationHandler());
+  auto& handler = CHECK_DEREF(GetHibernationHandler());
   ASSERT_FALSE(handler.IsHibernating());
 
   GetDocument().GetPage()->SetVisibilityState(
@@ -2169,7 +2174,7 @@ TEST_P(CanvasRenderingContext2DTestAccelerated,
   CreateContext();
   Context2D()->InitializeBacking();
 
-  auto& handler = CHECK_DEREF(Context2D()->GetHibernationHandler());
+  auto& handler = CHECK_DEREF(GetHibernationHandler());
   ASSERT_FALSE(handler.IsHibernating());
   base::ByteSize active_size = Context2D()->AllocatedBufferSize();
   EXPECT_GT(active_size, base::ByteSize(0));
@@ -2257,7 +2262,7 @@ TEST_P(CanvasRenderingContext2DTestAccelerated,
   CanvasRenderingContext::GetCanvasPerformanceMonitor().ResetForTesting();
   WaitForHibernation();
 
-  auto& handler = CHECK_DEREF(Context2D()->GetHibernationHandler());
+  auto& handler = CHECK_DEREF(GetHibernationHandler());
   EXPECT_TRUE(handler.IsHibernating());
   EXPECT_FALSE(Context2D()->clear_frame());
 
@@ -2292,7 +2297,7 @@ TEST_P(CanvasRenderingContext2DTestAccelerated,
   CanvasRenderingContext::GetCanvasPerformanceMonitor().ResetForTesting();
   WaitForHibernation();
 
-  auto& handler = CHECK_DEREF(Context2D()->GetHibernationHandler());
+  auto& handler = CHECK_DEREF(GetHibernationHandler());
   EXPECT_TRUE(handler.IsHibernating());
   EXPECT_FALSE(Context2D()->clear_frame());
 
@@ -2311,7 +2316,7 @@ TEST_P(CanvasRenderingContext2DTestAccelerated, NoHibernationForSmallCanvas) {
   canvas_element_->SetSize(gfx::Size(64, 64));
   Context2D()->InitializeBacking();
   ASSERT_EQ(CanvasElement().GetRasterModeForCanvas2D(), RasterMode::kGPU);
-  auto& handler = CHECK_DEREF(Context2D()->GetHibernationHandler());
+  auto& handler = CHECK_DEREF(GetHibernationHandler());
 
   {
     base::test::ScopedFeatureList scoped_feature_list;
@@ -2344,7 +2349,7 @@ TEST_P(CanvasRenderingContext2DTestAccelerated, AlwaysHibernateLargeCanvas) {
   canvas_element_->SetSize(gfx::Size(200, 200));
   Context2D()->InitializeBacking();
   ASSERT_EQ(CanvasElement().GetRasterModeForCanvas2D(), RasterMode::kGPU);
-  auto& handler = CHECK_DEREF(Context2D()->GetHibernationHandler());
+  auto& handler = CHECK_DEREF(GetHibernationHandler());
 
   SetDocumentVisibility(GetDocument(), PageVisibilityState::kHidden);
   WaitForHibernation();
@@ -2360,7 +2365,7 @@ TEST_P(CanvasRenderingContext2DTestAccelerated,
   Context2D()->InitializeBacking();
   EXPECT_EQ(CanvasElement().GetRasterModeForCanvas2D(), RasterMode::kGPU);
 
-  auto& handler = CHECK_DEREF(Context2D()->GetHibernationHandler());
+  auto& handler = CHECK_DEREF(GetHibernationHandler());
   EXPECT_FALSE(handler.IsHibernating());
 
   // Verify that going to the background triggers hibernation asynchronously.
@@ -2401,7 +2406,7 @@ TEST_P(CanvasRenderingContext2DTestAccelerated,
   scoped_feature_list.InitWithFeatures({features::kCanvas2DHibernation}, {});
   CreateContext();
   Context2D()->InitializeBacking();
-  CanvasHibernationHandler* handler = Context2D()->GetHibernationHandler();
+  CanvasHibernationHandler* handler = GetHibernationHandler();
   viz::TestContextSupport* context_support = test_context_provider_->support();
 
   EXPECT_FALSE(handler->IsHibernating());
@@ -2429,7 +2434,7 @@ TEST_P(CanvasRenderingContext2DTestAccelerated,
   scoped_feature_list.InitWithFeatures({features::kCanvas2DHibernation}, {});
   CreateContext();
   Context2D()->InitializeBacking();
-  CanvasHibernationHandler* handler = Context2D()->GetHibernationHandler();
+  CanvasHibernationHandler* handler = GetHibernationHandler();
   viz::TestContextSupport* context_support = test_context_provider_->support();
 
   EXPECT_FALSE(handler->IsHibernating());
@@ -2476,7 +2481,7 @@ TEST_P(CanvasRenderingContext2DTestAccelerated,
   Context2D()->InitializeBacking();
   EXPECT_EQ(CanvasElement().GetRasterModeForCanvas2D(), RasterMode::kGPU);
 
-  auto& handler = CHECK_DEREF(Context2D()->GetHibernationHandler());
+  auto& handler = CHECK_DEREF(GetHibernationHandler());
   EXPECT_FALSE(handler.IsHibernating());
 
   // Verify that going to the background triggers hibernation asynchronously.
@@ -2544,7 +2549,7 @@ TEST_P(CanvasRenderingContext2DTestAccelerated, TeardownEndsHibernation) {
   Context2D()->InitializeBacking();
   EXPECT_EQ(CanvasElement().GetRasterModeForCanvas2D(), RasterMode::kGPU);
 
-  auto& handler = CHECK_DEREF(Context2D()->GetHibernationHandler());
+  auto& handler = CHECK_DEREF(GetHibernationHandler());
   EXPECT_FALSE(handler.IsHibernating());
 
   // Verify that going to the background triggers hibernation asynchronously.
@@ -2587,7 +2592,7 @@ TEST_P(CanvasRenderingContext2DTestAccelerated,
   Context2D()->InitializeBacking();
   EXPECT_EQ(CanvasElement().GetRasterModeForCanvas2D(), RasterMode::kGPU);
 
-  auto& handler = CHECK_DEREF(Context2D()->GetHibernationHandler());
+  auto& handler = CHECK_DEREF(GetHibernationHandler());
   EXPECT_FALSE(handler.IsHibernating());
 
   // Verify that going to the background triggers hibernation asynchronously.
@@ -2668,7 +2673,7 @@ TEST_P(CanvasRenderingContext2DTestAccelerated,
   CreateContext();
   Context2D()->InitializeBacking();
   EXPECT_EQ(CanvasElement().GetRasterModeForCanvas2D(), RasterMode::kGPU);
-  auto& handler = CHECK_DEREF(Context2D()->GetHibernationHandler());
+  auto& handler = CHECK_DEREF(GetHibernationHandler());
 
   // Hide the page and run hibernation task.
   SetDocumentVisibility(GetDocument(), PageVisibilityState::kHidden);
@@ -2735,7 +2740,7 @@ TEST_P(CanvasRenderingContext2DTestAccelerated,
   Context2D()->InitializeBacking();
   EXPECT_EQ(CanvasElement().GetRasterModeForCanvas2D(), RasterMode::kGPU);
 
-  auto& handler = CHECK_DEREF(Context2D()->GetHibernationHandler());
+  auto& handler = CHECK_DEREF(GetHibernationHandler());
   EXPECT_FALSE(handler.IsHibernating());
 
   // Verify that going to the background triggers hibernation asynchronously.
@@ -2783,7 +2788,7 @@ TEST_P(CanvasRenderingContext2DTestAccelerated, ContextLossAbortsHibernation) {
 
   EXPECT_TRUE(Context2D()->IsBackingValid());
 
-  auto& handler = CHECK_DEREF(Context2D()->GetHibernationHandler());
+  auto& handler = CHECK_DEREF(GetHibernationHandler());
   EXPECT_FALSE(handler.IsHibernating());
 
   // Simulate GPU context loss.
@@ -2826,7 +2831,7 @@ TEST_P(CanvasRenderingContext2DTestAccelerated,
   CreateContext();
   Context2D()->InitializeBacking();
   EXPECT_EQ(CanvasElement().GetRasterModeForCanvas2D(), RasterMode::kGPU);
-  auto& handler = CHECK_DEREF(Context2D()->GetHibernationHandler());
+  auto& handler = CHECK_DEREF(GetHibernationHandler());
 
   // Hide the page and run hibernation task.
   SetDocumentVisibility(GetDocument(), PageVisibilityState::kHidden);
@@ -2867,7 +2872,7 @@ TEST_P(CanvasRenderingContext2DTestAccelerated,
   CreateContext();
   Context2D()->InitializeBacking();
   EXPECT_EQ(CanvasElement().GetRasterModeForCanvas2D(), RasterMode::kGPU);
-  auto& handler = CHECK_DEREF(Context2D()->GetHibernationHandler());
+  auto& handler = CHECK_DEREF(GetHibernationHandler());
 
   // Hide the page and run hibernation task.
   SetDocumentVisibility(GetDocument(), PageVisibilityState::kHidden);
@@ -2909,7 +2914,7 @@ TEST_P(CanvasRenderingContext2DTestAccelerated,
   CreateContext();
   Context2D()->InitializeBacking();
   EXPECT_EQ(CanvasElement().GetRasterModeForCanvas2D(), RasterMode::kGPU);
-  auto& handler = CHECK_DEREF(Context2D()->GetHibernationHandler());
+  auto& handler = CHECK_DEREF(GetHibernationHandler());
 
   // Hide the page and run hibernation task.
   SetDocumentVisibility(GetDocument(), PageVisibilityState::kHidden);
@@ -2952,7 +2957,7 @@ TEST_P(CanvasRenderingContext2DTestAccelerated,
   CreateContext();
   Context2D()->InitializeBacking();
   EXPECT_EQ(CanvasElement().GetRasterModeForCanvas2D(), RasterMode::kGPU);
-  auto& handler = CHECK_DEREF(Context2D()->GetHibernationHandler());
+  auto& handler = CHECK_DEREF(GetHibernationHandler());
 
   // Hide the page and run hibernation task.
   SetDocumentVisibility(GetDocument(), PageVisibilityState::kHidden);
@@ -2990,7 +2995,7 @@ TEST_P(CanvasRenderingContext2DTestAccelerated,
   CreateContext();
   Context2D()->InitializeBacking();
   EXPECT_EQ(CanvasElement().GetRasterModeForCanvas2D(), RasterMode::kGPU);
-  auto& handler = CHECK_DEREF(Context2D()->GetHibernationHandler());
+  auto& handler = CHECK_DEREF(GetHibernationHandler());
 
   // Hide the page and run hibernation task.
   SetDocumentVisibility(GetDocument(), PageVisibilityState::kHidden);
@@ -3019,7 +3024,7 @@ TEST_P(CanvasRenderingContext2DTestAccelerated, ResizeEndsHibernation) {
   CreateContext();
   Context2D()->InitializeBacking();
   EXPECT_EQ(CanvasElement().GetRasterModeForCanvas2D(), RasterMode::kGPU);
-  auto& handler = CHECK_DEREF(Context2D()->GetHibernationHandler());
+  auto& handler = CHECK_DEREF(GetHibernationHandler());
 
   // Hide the page and run hibernation task.
   SetDocumentVisibility(GetDocument(), PageVisibilityState::kHidden);
@@ -3048,7 +3053,7 @@ TEST_P(CanvasRenderingContext2DTestAccelerated, ResetEndsHibernation) {
   const MemoryManagedPaintRecorder* initial_recorder = Context2D()->Recorder();
   ASSERT_NE(initial_recorder, nullptr);
   EXPECT_EQ(CanvasElement().GetRasterModeForCanvas2D(), RasterMode::kGPU);
-  auto& handler = CHECK_DEREF(Context2D()->GetHibernationHandler());
+  auto& handler = CHECK_DEREF(GetHibernationHandler());
 
   // Hide the page and run hibernation task.
   SetDocumentVisibility(GetDocument(), PageVisibilityState::kHidden);
@@ -3076,7 +3081,7 @@ TEST_P(CanvasRenderingContext2DTestAccelerated, ResizeAbortsHibernation) {
   CreateContext();
   Context2D()->InitializeBacking();
   EXPECT_EQ(CanvasElement().GetRasterModeForCanvas2D(), RasterMode::kGPU);
-  auto& handler = CHECK_DEREF(Context2D()->GetHibernationHandler());
+  auto& handler = CHECK_DEREF(GetHibernationHandler());
 
   // Hide the page and run hibernation task.
   SetDocumentVisibility(GetDocument(), PageVisibilityState::kHidden);
@@ -3108,7 +3113,7 @@ TEST_P(CanvasRenderingContext2DTestAccelerated, ResetDoesntAbortHibernation) {
   CreateContext();
   Context2D()->InitializeBacking();
   EXPECT_EQ(CanvasElement().GetRasterModeForCanvas2D(), RasterMode::kGPU);
-  auto& handler = CHECK_DEREF(Context2D()->GetHibernationHandler());
+  auto& handler = CHECK_DEREF(GetHibernationHandler());
 
   // Hide the page and run hibernation task.
   SetDocumentVisibility(GetDocument(), PageVisibilityState::kHidden);
@@ -3244,7 +3249,7 @@ TEST_P(CanvasRenderingContext2DTestAccelerated,
   // is present, while GPU compositing is necessary for hibernation to succeed.
   ASSERT_TRUE(SetUpFullAccelerationAndCcLayer(CanvasElement(), Context2D()));
 
-  auto& handler = CHECK_DEREF(Context2D()->GetHibernationHandler());
+  auto& handler = CHECK_DEREF(GetHibernationHandler());
   EXPECT_FALSE(handler.IsHibernating());
 
   // Verify that going to the background triggers hibernation asynchronously.
@@ -3278,7 +3283,7 @@ TEST_P(CanvasRenderingContext2DTestAccelerated,
   CreateContext();
   Context2D()->InitializeBacking();
 
-  auto& handler = CHECK_DEREF(Context2D()->GetHibernationHandler());
+  auto& handler = CHECK_DEREF(GetHibernationHandler());
 
   EXPECT_FALSE(handler.is_encoded());
   EXPECT_FALSE(handler.IsHibernating());
@@ -3317,7 +3322,7 @@ TEST_P(CanvasRenderingContext2DTestAccelerated,
   ASSERT_TRUE(Context2D()->InitializeBacking());
   ASSERT_EQ(CanvasElement().GetRasterModeForCanvas2D(), RasterMode::kGPU);
 
-  auto& handler = CHECK_DEREF(Context2D()->GetHibernationHandler());
+  auto& handler = CHECK_DEREF(GetHibernationHandler());
   ASSERT_FALSE(handler.is_encoded());
   ASSERT_FALSE(handler.IsHibernating());
 
@@ -3427,7 +3432,7 @@ TEST_P(CanvasRenderingContext2DTestAccelerated, HibernationWithUnclosedLayer) {
   SetDocumentVisibility(GetDocument(), PageVisibilityState::kHidden);
   WaitForHibernation();
   Mock::VerifyAndClearExpectations(test_raster_interface());
-  EXPECT_TRUE(Context2D()->GetHibernationHandler()->IsHibernating());
+  EXPECT_TRUE(GetHibernationHandler()->IsHibernating());
   EXPECT_EQ(Context2D()->Recorder(), initial_recorder);
 
   // Hibernating should have rastered paint ops preceding `beginLayer`.
@@ -3780,6 +3785,49 @@ TEST_P(CanvasRenderingContext2DTestLowLatency, LowLatencyIsSingleBuffered) {
   EXPECT_TRUE(frame2_resource);
   EXPECT_EQ(frame1_resource->GetSharedImageForTesting(),
             frame2_resource->GetSharedImageForTesting());
+}
+
+TEST_P(CanvasRenderingContext2DTestLowLatency, TaintedCanvasSnapshot) {
+  NonThrowableExceptionState exception_state;
+  CreateContext(CanvasRenderingContext2DTestBase::kLowLatency);
+  Context2D()->InitializeBacking();
+  Context2D()->fillRect(0, 0, 10, 10);
+
+  scoped_refptr<ExportedCanvasResource> pre_taint_resource =
+      Context2D()->PaintRenderingResultsToResource(kBackBuffer,
+                                                   FlushReason::kOther);
+  ASSERT_TRUE(pre_taint_resource);
+
+  // Snapshot returns a copy of the resource.
+  scoped_refptr<StaticBitmapImage> pre_taint_snapshot =
+      CanvasElement().Snapshot(kBackBuffer);
+  ASSERT_TRUE(pre_taint_snapshot);
+  EXPECT_NE(pre_taint_snapshot->GetSharedImage(),
+            pre_taint_resource->GetSharedImageForTesting());
+
+  // Taint the single-buffered canvas by drawing a cross-origin image.
+  FakeImageSource cross_origin_source(
+      {.size = gfx::Size(10, 10), .would_taint_origin = true});
+  Context2D()->drawImage(&cross_origin_source, 0, 0, 10, 10, 0, 0, 10, 10,
+                         exception_state);
+
+  // The single-buffered resource is the same as before, but it's now tainted.
+  scoped_refptr<ExportedCanvasResource> post_taint_resource =
+      Context2D()->PaintRenderingResultsToResource(kBackBuffer,
+                                                   FlushReason::kOther);
+  ASSERT_TRUE(post_taint_resource);
+  ASSERT_EQ(post_taint_resource->GetSharedImageForTesting(),
+            pre_taint_resource->GetSharedImageForTesting());
+  ASSERT_FALSE(CanvasElement().OriginClean());
+
+  // A new snapshot must be tainted.
+  scoped_refptr<StaticBitmapImage> post_taint_snapshot =
+      CanvasElement().Snapshot(kBackBuffer);
+  ASSERT_TRUE(post_taint_snapshot);
+  EXPECT_FALSE(post_taint_snapshot->OriginClean());
+
+  // The snapshot acquired before tainting must remain origin-clean.
+  EXPECT_TRUE(pre_taint_snapshot->OriginClean());
 }
 
 #if BUILDFLAG(IS_WIN)

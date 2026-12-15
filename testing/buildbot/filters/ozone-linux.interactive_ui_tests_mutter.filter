@@ -1,18 +1,11 @@
 # TODO(crbug.com/40759171): implement the feature for Wayland.
 -GlobalCommandsApiTest.GlobalCommand
 
-# Wayland compositors don't let a client activate an already-mapped window
-# without an activation token from user input, so BaseWindow::Activate() can't
-# switch between two shown browser windows. See crbug.com/483363917 for context.
--GlobalBrowserCollectionTest.TestObservationWithSingleProfile
--GlobalBrowserCollectionTest.TestObservationWithMultipleProfiles
-
 # Failing interactive ui tests
 -BookmarkBarViewTest29.DNDToEmptyMenu
 -BookmarkBarViewTest7.DNDToDifferentMenu
 -BookmarkBarViewTest8.DNDBackToOriginatingMenu
 -BrowserFocusTest.BackgroundBrowserDontStealFocus
--CaptionBubbleControllerViewsTest.BubblePositioningSmallNonBrowserContext
 -ChromeVisibilityObserverInteractiveTest.VisibilityTest
 -DesktopWidgetTestInteractive.DesktopNativeWidgetWithModalTransientChild
 -DesktopWindowTreeHostPlatformImplTest.CaptureEventForwarding
@@ -36,8 +29,8 @@
 
 # These cannot work because they rely on receiving key events during a DnD session, which isn't
 # possible on Linux Wayland.
--TabDragging/DetachToBrowserTabDragControllerTest.KeyPressShouldEndDragTest/*
--TabDragging/DetachToBrowserTabDragControllerTest.Revert*
+-TabDragging/DetachToBrowserTabDragController*Test.KeyPressShouldEndDragTest/*
+-TabDragging/DetachToBrowserTabDragController*Test.Revert*
 
 # TODO(crbug.com/334413759) The test can fail due to delays in omnibox popup
 # being launched when it is an accelerated bubble and so the subsequent click

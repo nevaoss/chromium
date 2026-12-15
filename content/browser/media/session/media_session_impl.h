@@ -232,6 +232,8 @@ class MediaSessionImpl : public MediaSession,
   CONTENT_EXPORT const media_session::MediaMetadata& GetMediaSessionMetadata()
       override;
 
+  CONTENT_EXPORT void RebuildAndNotifyMetadataChanged() override;
+
   // Returns the current media session actions synchronously for a one-off
   // request.
   std::vector<media_session::mojom::MediaSessionAction>
@@ -512,10 +514,6 @@ class MediaSessionImpl : public MediaSession,
   // Rebuilds |actions_| and notifies observers if they have changed.
   void RebuildAndNotifyActionsChanged();
 
-  // Rebuilds |metadata_| and |images_| and notifies observers if they have
-  // changed.
-  void RebuildAndNotifyMetadataChanged();
-
 #if BUILDFLAG(IS_CHROMEOS)
   void BuildPlaceholderMetadata(
       media_session::MediaMetadata& metadata,
@@ -524,6 +522,7 @@ class MediaSessionImpl : public MediaSession,
 
   void BuildMetadata(media_session::MediaMetadata& metadata,
                      std::vector<media_session::MediaImage>& artwork);
+  void MaybeApplyPlayerMetadata(media_session::MediaMetadata& metadata);
 
   bool IsPictureInPictureAvailable() const;
   bool IsVideoFrameAvailable() const;

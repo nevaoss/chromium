@@ -257,7 +257,7 @@ vars = {
   # luci-go CIPD package version.
   # Make sure the revision is uploaded by infra-packagers builder.
   # https://ci.chromium.org/p/infra-internal/g/infra-packagers/console
-  'luci_go': 'git_revision:c28a961510f2dd6b4ffddf446eaf6efee0782ff7',
+  'luci_go': 'git_revision:d84a4344b08a25658c6a7cd656f52252efaff7c1',
 
   # This can be overridden, e.g. with custom_vars, to build clang from HEAD
   # instead of downloading the prebuilt pinned revision.
@@ -287,7 +287,7 @@ vars = {
   # binary available on `PATH`, or absolute path.
   'reapi_credential_helper': Str(''),
   # siso CIPD package version.
-  'siso_version': 'git_revision:59d84e3b054313652b74928f5a9c550f4a951723',
+  'siso_version': 'git_revision:3025be9c477069426f08b8235e9545d5b20afd0f',
 
   # CPython 3 CIPD package version for Siso hermetic toolchain.
   'cpython3_version': 'version:3@3.11.9.chromium.38',
@@ -297,11 +297,11 @@ vars = {
   'rewrapper_cfg_project': Str(''),
 
   # screen-ai CIPD packages
-  'screen_ai_linux': 'version:153.07',
-  'screen_ai_macos_amd64': 'version:153.07',
-  'screen_ai_macos_arm64': 'version:153.07',
-  'screen_ai_windows_amd64': 'version:153.07',
-  'screen_ai_windows_386': 'version:153.07',
+  'screen_ai_linux': 'version:153.08',
+  'screen_ai_macos_amd64': 'version:153.08',
+  'screen_ai_macos_arm64': 'version:153.08',
+  'screen_ai_windows_amd64': 'version:153.08',
+  'screen_ai_windows_386': 'version:153.08',
 
   # download libaom test data
   'download_libaom_testdata': False,
@@ -323,19 +323,19 @@ vars = {
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling V8
   # and whatever else without interference from each other.
-  'src_internal_revision': '1afa38b57adf7b65c24b69cd8379cc28de7104ce',
+  'src_internal_revision': 'cbea15382430992b5aced007c18bfa12e10a21ee',
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling Skia
   # and whatever else without interference from each other.
-  'skia_revision': '9aa2513a4ac9783ad90114c6d5e1585abaeb412d',
+  'skia_revision': '503a380ebecc6c23ed197e8c00269337088a702f',
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling V8
   # and whatever else without interference from each other.
-  'v8_revision': '3a9bde4a09da10a59bb8b2c86952f3ea62cb7391',
+  'v8_revision': '251630153c1f0ed8736b4fd06e0105cb5355d37c',
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling ANGLE
   # and whatever else without interference from each other.
-  'angle_revision': '46278dac0606351eed2561f285128fdadd7deb5c',
+  'angle_revision': '46005797c554ed7712b9f60939d231e00572e309',
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling SwiftShader
   # and whatever else without interference from each other.
@@ -343,11 +343,11 @@ vars = {
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling PDFium
   # and whatever else without interference from each other.
-  'pdfium_revision': '99da130a26ad610843d041a509efd8ea68cc05b7',
+  'pdfium_revision': '20e2d231bbebb05b545f752571fe21bce9550764',
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling BoringSSL
   # and whatever else without interference from each other.
-  'boringssl_revision': '583980e24fddd61ebf6c82a7ce33caceb4e353ea',
+  'boringssl_revision': '26584e7a10cc0ffa4df14f4eb7f90e5b44b37ffe',
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling Fuchsia sdk
   # and whatever else without interference from each other.
@@ -355,7 +355,7 @@ vars = {
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling googletest
   # and whatever else without interference from each other.
-  'googletest_revision': '24990589481d2ed05602a304bee5ca716273762a',
+  'googletest_revision': 'a46a6012a133c7c0929fdae55b321c2fe65f3c5f',
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling lss
   # and whatever else without interference from each other.
@@ -367,11 +367,11 @@ vars = {
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling freetype
   # and whatever else without interference from each other.
-  'freetype_revision': 'a5877f48fff8dd6cf8d53c505ce055499376aee2',
+  'freetype_revision': '6065d6a40effdef3d5756642378c2b683dfc51d5',
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling HarfBuzz
   # and whatever else without interference from each other.
-  'harfbuzz_revision': '9baef4fc09866ad3ec65ccead2091bc9787c6a1d',
+  'harfbuzz_revision': '8aef2337b5fd3b9fc53d33b32db95ebf422d1e6c',
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling Emoji Segmenter
   # and whatever else without interference from each other.
@@ -383,15 +383,15 @@ vars = {
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling catapult
   # and whatever else without interference from each other.
-  'catapult_revision': '8480c1b861182c18ebae6af35c007aa56d5dbd4a',
+  'catapult_revision': '3caf17ab2fa1a49a68032c403aed4d9713b0d319',
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling CrossBench
   # and whatever else without interference from each other.
-  'crossbench_revision': '9c8fdc904db8dac9c5d91ba3e7758a44bf07add7',
+  'crossbench_revision': '550b0fc06ad7843872e089ddae04e29868c21f90',
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling CrossBench
   # and whatever else without interference from each other.
-  'crossbench_web_tests_revision': 'ad2ed0343ad66ffa0155c06c86c4c79af262af86',
+  'crossbench_web_tests_revision': '1577a2e54c4d1aa0f986274457617c92cf4c5503',
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling libFuzzer
   # and whatever else without interference from each other.
@@ -399,7 +399,7 @@ vars = {
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling fuzztest
   # and whatever else without interference from each other.
-  'fuzztest_revision': '0cc187c1c6e9a857991b1b3e1214e18a1ea7ca13',
+  'fuzztest_revision': '5f4474e9d9286e9cf40e309979abe19069d8acde',
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling domato
   # and whatever else without interference from each other.
@@ -407,7 +407,7 @@ vars = {
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling devtools-frontend
   # and whatever else without interference from each other.
-  'devtools_frontend_revision': '7f623908d749f82ef9975ca0caf7353d0b58e0f9',
+  'devtools_frontend_revision': '25809b78a85b9d29389d267310818c241382f3ac',
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling libprotobuf-mutator
   # and whatever else without interference from each other.
@@ -425,7 +425,7 @@ vars = {
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling android_deps_autorolled_version
   # and whatever else without interference from each other.
-  'android_deps_autorolled_version': 'airkYw5t9gREViA0-LuxX6pECDY39vbQ6k4LfvBeou0C',
+  'android_deps_autorolled_version': 'VncpTu_wd6kAFU-1xzuPb4824nLLTxZV5AmZVGvM-qQC',
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling android_sdk_emulator_version
   # and whatever else without interference from each other.
@@ -445,7 +445,7 @@ vars = {
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling feed
   # and whatever else without interference from each other.
-  'dawn_revision': 'e327e2a60b08179ee8a04056f58dad8ca4b69b5f',
+  'dawn_revision': '8f21d51d79b15e49d0b7458db30254ec4305ad39',
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling feed
   # and whatever else without interference from each other.
@@ -461,7 +461,7 @@ vars = {
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling libexpat
   # and whatever else without interference from each other.
-  'libexpat_revision': 'a851869e111c06fbcdc89edf639abf5fc2b6deba',
+  'libexpat_revision': 'a76b1174c1ea52abb639a4c69d52b630a8a106a2',
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling jetstream-main
   # and whatever else without interference from each other.
@@ -481,11 +481,11 @@ vars = {
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling crabbyavif
   # and whatever else without interference from each other.
-  'crabbyavif_revision': '23650976ed67ccb68eb2cb95f809f2ecf00ca8bf',
+  'crabbyavif_revision': 'a9f4777f5da0087a01cdb8e1cfa5d1369ef8fac9',
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling openh264rs
   # and whatever else without interference from each other.
-  'openh264rs_revision': '2449f95940a399df7dc6369b71341b7588dfda8c',
+  'openh264rs_revision': '17bcbb11cfd6e6065c56b4c5b62fc442275b31b0',
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling Speedometer main
   # and whatever else without interference from each other.
@@ -529,7 +529,7 @@ vars = {
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling feed
   # and whatever else without interference from each other.
-  'libcxxabi_revision':    'de3f73284c8614bb9408e45d70649f8e7933172e',
+  'libcxxabi_revision':    '8e42446dd61148a66220123297964bd3856e7cf9',
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling feed
   # and whatever else without interference from each other.
@@ -537,7 +537,7 @@ vars = {
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling feed
   # and whatever else without interference from each other.
-  'clang_format_revision':    'a5bc718d465e842f6e637749a718748284b5ef80',
+  'clang_format_revision':    '0ca48e889615842946cdcc09c4e7ee976dc36444',
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling feed
   # and whatever else without interference from each other.
@@ -545,7 +545,7 @@ vars = {
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling ffmpeg
   # and whatever else without interference from each other.
-  'ffmpeg_revision': '53a707254426e7e01f2873eb8175def1b9e681ab',
+  'ffmpeg_revision': '09dee08662c5d06155391829174a8fd2e8c0556d',
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling webpagereplay
   # and whatever else without interference from each other.
@@ -553,11 +553,11 @@ vars = {
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling llvm-libc
   # and whatever else without interference from each other.
-  'llvm_libc_revision':    '8002d0374e1bbee4a64bd7cc54d65b4557eb6064',
+  'llvm_libc_revision':    '7d33739396cb4cfdebcbc02958c8fa133411d69f',
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling llvm-libc
   # and whatever else without interference from each other.
-  'compiler_rt_revision': '573e9eeb879ea8a607a9a5e536cfad2edef17297',
+  'compiler_rt_revision': '72b9dd94874a2b3e4991aade2c8d49f41e8be84d',
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling clusterfuzz-data
   # and whatever else without interference from each other.
@@ -565,18 +565,24 @@ vars = {
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling agents-internal
   # and whatever else without interference from each other.
-  'agents_internal_revision': '4fd2920b271aa4f58f5294b2d24e2a21612dd40a',
+  'agents_internal_revision': '5bbf8f7c3b5cbc477770c7a63071a2ca4937b35b',
   # Three lines of non-changing comments so that
   # the commit queue can handle CLs rolling agents-public
   # and whatever else without interference from each other.
-  'agents_public_revision': 'cb9a677477902a5d11da4de9bfcb32be70e7d8ac',
+  'agents_public_revision': 'ab85c358032bec093f83f1bba41c5df73eda58a3',
 
   # If you change this, also update the libc++ revision in
   # //buildtools/deps_revisions.gni.
-  'libcxx_revision':       'd816ed0274edb2f8ae2a514584476dfa7acfbca1',
+  'libcxx_revision':       '64f64c14ae2f4653af875bd172462a4c5e6afe18',
 
   # GN CIPD package version.
-  'gn_version': 'git_revision:24d41137fac7ea2828590181ebd8284fe7437253',
+  'gn_version': 'git_revision:ddc6c4ae595393d43b38e62f2e2baa7661af716f',
+
+  # CIPD version of the src/third_party/swift-toolchain/* packages. Override
+  # it in .gclient custom_vars to try a different Swift release without
+  # editing DEPS. Keep `swiftc_version` in build/toolchain/apple/toolchain.gni
+  # in sync when changing it here.
+  'swift_toolchain_version': 'version:2@6.4.0-release',
 
   # ninja CIPD package.
   'ninja_package': 'infra/3pp/tools/ninja/',
@@ -935,171 +941,171 @@ deps = {
     'condition': 'not llvm_force_head_revision',
     'objects': [
       {
-        'object_name': 'Linux_x64/clang-android-runtime-library-llvmorg-24-init-17044-gc3223914-1.tar.xz',
-        'sha256sum': '32ee6479e6758449e8f333067f7835f2245d5ee01da2aa4374a1997e9dfc1467',
-        'size_bytes': 6184780,
-        'generation': 1793384407072490,
+        'object_name': 'Linux_x64/clang-android-runtime-library-llvmorg-24-init-17044-gc3223914-44.tar.xz',
+        'sha256sum': 'bea93eea0f0d33149181d35bef62b40bf2f2d3a250b8795203452612e094311b',
+        'size_bytes': 6185700,
+        'generation': 1794833717956028,
         'condition': 'checkout_android and non_git_source',
       },
       {
-        'object_name': 'Linux_x64/clang-linux-runtime-library-llvmorg-24-init-17044-gc3223914-1.tar.xz',
-        'sha256sum': '8f8f87d059257ec0269a01d9d47426c87144d2a0fea0647ce9943788a2af0f90',
-        'size_bytes': 3143420,
-        'generation': 1793384414073093,
+        'object_name': 'Linux_x64/clang-linux-runtime-library-llvmorg-24-init-17044-gc3223914-44.tar.xz',
+        'sha256sum': 'be82e97db146fff5215e0e9904bb29c09814273072faa0ab6a207862b7b2309d',
+        'size_bytes': 3147516,
+        'generation': 1794833723660778,
         'condition': 'checkout_linux and not host_os == "linux"',
       },
       {
-        'object_name': 'Linux_x64/clang-llvmorg-24-init-17044-gc3223914-1.tar.xz',
-        'sha256sum': '4312432fd57f94766b62264161ec4afabeaca066fc812cf038efa88c154ef4da',
-        'size_bytes': 58862184,
-        'generation': 1793384402930380,
+        'object_name': 'Linux_x64/clang-llvmorg-24-init-17044-gc3223914-44.tar.xz',
+        'sha256sum': 'a31e783cc7a769cda4ea20271eaeff06b9fc332ae4c9de12dda75051080d14d3',
+        'size_bytes': 58982236,
+        'generation': 1794833715213086,
         'condition': 'host_os == "linux" and non_git_source',
       },
       {
-        'object_name': 'Linux_x64/clang-tidy-llvmorg-24-init-17044-gc3223914-1.tar.xz',
-        'sha256sum': '6d4e813a19448c111c955316a2572c179a15f2f3062762a14064c782f90a01d2',
-        'size_bytes': 15217164,
-        'generation': 1793384403254249,
+        'object_name': 'Linux_x64/clang-tidy-llvmorg-24-init-17044-gc3223914-44.tar.xz',
+        'sha256sum': 'af9b26a22da7a2b27850b369748910ff60c444d72319c7048de447ef88322290',
+        'size_bytes': 15209704,
+        'generation': 1794833715266379,
         'condition': 'host_os == "linux" and checkout_clang_tidy and non_git_source',
       },
       {
-        'object_name': 'Linux_x64/clangd-llvmorg-24-init-17044-gc3223914-1.tar.xz',
-        'sha256sum': '2d1d3d1212be660a26d0d554f449756be0ea5e03bab0df0598bf23cb140956f7',
-        'size_bytes': 15589656,
-        'generation': 1793384403591262,
+        'object_name': 'Linux_x64/clangd-llvmorg-24-init-17044-gc3223914-44.tar.xz',
+        'sha256sum': '0bfb0c04ca70b82b5b4b52c8c7e9d5e3cff91850468118a02d031b4e95b46a16',
+        'size_bytes': 15597576,
+        'generation': 1794833715415237,
         'condition': 'host_os == "linux" and checkout_clangd and non_git_source',
       },
       {
-        'object_name': 'Linux_x64/llvm-code-coverage-llvmorg-24-init-17044-gc3223914-1.tar.xz',
-        'sha256sum': 'a11f7b0a33accd98f3555e0591226745cc10e341141ed99eca0928accf0621a3',
-        'size_bytes': 2436360,
-        'generation': 1793384403738488,
+        'object_name': 'Linux_x64/llvm-code-coverage-llvmorg-24-init-17044-gc3223914-44.tar.xz',
+        'sha256sum': '920fe40bb3956a166904a1b5b9f384efcf45931c6dba5a0d86abf6394866ae6b',
+        'size_bytes': 2433816,
+        'generation': 1794833715583607,
         'condition': 'host_os == "linux" and checkout_clang_coverage_tools and non_git_source',
       },
       {
-        'object_name': 'Linux_x64/llvmobjdump-llvmorg-24-init-17044-gc3223914-1.tar.xz',
-        'sha256sum': '0060c82105b8062ea0f405a087d035248748b75bf46ea3dc1050b8b5a479dbd6',
-        'size_bytes': 6027024,
-        'generation': 1793384403555966,
+        'object_name': 'Linux_x64/llvmobjdump-llvmorg-24-init-17044-gc3223914-44.tar.xz',
+        'sha256sum': '1bf655fced1ae306887053e4fe2beeeba849fd1195b3ffa12c6dfe402a2cf258',
+        'size_bytes': 6016224,
+        'generation': 1794833715455205,
         'condition': '((checkout_linux or checkout_mac or checkout_ios or checkout_android) and host_os == "linux") and non_git_source',
       },
       {
-        'object_name': 'Mac/clang-llvmorg-24-init-17044-gc3223914-1.tar.xz',
-        'sha256sum': '595970106910ebbfa2d1051661a79c7fa728ee6ec211283b0e01909f009b4d1e',
-        'size_bytes': 55194960,
-        'generation': 1793384415945083,
+        'object_name': 'Mac/clang-llvmorg-24-init-17044-gc3223914-44.tar.xz',
+        'sha256sum': '52aaffd468cde0c24b3f860a46dcdd7f73f4df366e71f1b34c5aa550c62e2896',
+        'size_bytes': 55480904,
+        'generation': 1794833725133079,
         'condition': 'host_os == "mac" and host_cpu == "x64"',
       },
       {
-        'object_name': 'Mac/clang-mac-runtime-library-llvmorg-24-init-17044-gc3223914-1.tar.xz',
-        'sha256sum': '48f1a4d40fc7463441f9e8a9ddf54b45a3cafdac6cf3ab6075758ed23ded797a',
-        'size_bytes': 998172,
-        'generation': 1793384425501560,
+        'object_name': 'Mac/clang-mac-runtime-library-llvmorg-24-init-17044-gc3223914-44.tar.xz',
+        'sha256sum': '90c2479cba25290290fbe67e9efbcbaa7e497395501bb55eebe5d7d6130b43eb',
+        'size_bytes': 1284876,
+        'generation': 1794833733096619,
         'condition': '(checkout_mac or checkout_ios) and not host_os == "mac" and non_git_source',
       },
       {
-        'object_name': 'Mac/clang-tidy-llvmorg-24-init-17044-gc3223914-1.tar.xz',
-        'sha256sum': 'cfa97d32b7f7b343c74dc55161cf014fce4c1eebb8a27df95ed584ddc2a6e76c',
-        'size_bytes': 14480288,
-        'generation': 1793384416238915,
+        'object_name': 'Mac/clang-tidy-llvmorg-24-init-17044-gc3223914-44.tar.xz',
+        'sha256sum': '67707b0311552351b347ca04189a3081149e61a8d174bcd05ec0167fdc5259ba',
+        'size_bytes': 14483084,
+        'generation': 1794833725136212,
         'condition': 'host_os == "mac" and host_cpu == "x64" and checkout_clang_tidy',
       },
       {
-        'object_name': 'Mac/clangd-llvmorg-24-init-17044-gc3223914-1.tar.xz',
-        'sha256sum': '3b68fc2802e86cc6d5b9f38f10467009b20dd9945322c9388da97da17291cb2e',
-        'size_bytes': 15585584,
-        'generation': 1793384415828461,
+        'object_name': 'Mac/clangd-llvmorg-24-init-17044-gc3223914-44.tar.xz',
+        'sha256sum': '170a636c2ba2a32c9977281eca8362f21a346c2a1915afa0938cdf282e6cff6f',
+        'size_bytes': 15580492,
+        'generation': 1794833725103282,
         'condition': 'host_os == "mac" and host_cpu == "x64" and checkout_clangd',
       },
       {
-        'object_name': 'Mac/llvm-code-coverage-llvmorg-24-init-17044-gc3223914-1.tar.xz',
-        'sha256sum': '3c8eea01decf23c09930c5c90d8ce71c0c4e6c16c55745c3690c36d844b3acd5',
-        'size_bytes': 2315240,
-        'generation': 1793384416331029,
+        'object_name': 'Mac/llvm-code-coverage-llvmorg-24-init-17044-gc3223914-44.tar.xz',
+        'sha256sum': '12dd78fdb19aae1efc43fd98483a01e06a4db5dc58c429ee90c5c3a7f7f26171',
+        'size_bytes': 2315196,
+        'generation': 1794833725273209,
         'condition': 'host_os == "mac" and host_cpu == "x64" and checkout_clang_coverage_tools',
       },
       {
-        'object_name': 'Mac/llvmobjdump-llvmorg-24-init-17044-gc3223914-1.tar.xz',
-        'sha256sum': 'fec5be8f8004d80edd6e296f53cf4778c242bfac5b1ac6c0e9ea4b78dd1eb0c8',
-        'size_bytes': 5594628,
-        'generation': 1793384416226284,
+        'object_name': 'Mac/llvmobjdump-llvmorg-24-init-17044-gc3223914-44.tar.xz',
+        'sha256sum': '4985031c93339f8f615a6b198382775afcb2d8125c50783b00e9ab3fe3c4c530',
+        'size_bytes': 5593832,
+        'generation': 1794833725110862,
         'condition': 'host_os == "mac" and host_cpu == "x64"',
       },
       {
-        'object_name': 'Mac_arm64/clang-llvmorg-24-init-17044-gc3223914-1.tar.xz',
-        'sha256sum': 'f9294be515a0096120c497bdb70374e3846baa244f039a68444ff44899510c74',
-        'size_bytes': 45274068,
-        'generation': 1793384427206205,
+        'object_name': 'Mac_arm64/clang-llvmorg-24-init-17044-gc3223914-44.tar.xz',
+        'sha256sum': '512496e957dcfcf97482381300681d98bce304dd0f3e8719c0524f667c0a9573',
+        'size_bytes': 45552864,
+        'generation': 1794833734638062,
         'condition': 'host_os == "mac" and host_cpu == "arm64"',
       },
       {
-        'object_name': 'Mac_arm64/clang-tidy-llvmorg-24-init-17044-gc3223914-1.tar.xz',
-        'sha256sum': 'b795d7826fb1fc3bef96a1713e8044b4913de7c92236d34c033e6a8f32777203',
-        'size_bytes': 12358856,
-        'generation': 1793384427590392,
+        'object_name': 'Mac_arm64/clang-tidy-llvmorg-24-init-17044-gc3223914-44.tar.xz',
+        'sha256sum': '44aa309a7417d9347e405030cd1a650ad1a6231f8a5d3fe0993e73de4b29dda7',
+        'size_bytes': 12365184,
+        'generation': 1794833734819728,
         'condition': 'host_os == "mac" and host_cpu == "arm64" and checkout_clang_tidy',
       },
       {
-        'object_name': 'Mac_arm64/clangd-llvmorg-24-init-17044-gc3223914-1.tar.xz',
-        'sha256sum': '9f3f32d406487c6b0f92bb24b1860ceb711b3e37a784625f75a75a548a34ec17',
-        'size_bytes': 12333736,
-        'generation': 1793384427386293,
+        'object_name': 'Mac_arm64/clangd-llvmorg-24-init-17044-gc3223914-44.tar.xz',
+        'sha256sum': '92f26f14a0b1156c52ff64837727c948068bdf40e330fa2bfac765365acdbdae',
+        'size_bytes': 12337476,
+        'generation': 1794833734827833,
         'condition': 'host_os == "mac" and host_cpu == "arm64" and checkout_clangd',
       },
       {
-        'object_name': 'Mac_arm64/llvm-code-coverage-llvmorg-24-init-17044-gc3223914-1.tar.xz',
-        'sha256sum': 'c0fa17ce0edaa3986bd5d44e0f40a133fbef4824f75497464f9744a9e4675c61',
-        'size_bytes': 1903036,
-        'generation': 1793384427772052,
+        'object_name': 'Mac_arm64/llvm-code-coverage-llvmorg-24-init-17044-gc3223914-44.tar.xz',
+        'sha256sum': '616e30cc5806864702bade532c27d676af565c3ffe03195a5e946a79caaf3934',
+        'size_bytes': 1903168,
+        'generation': 1794833735020194,
         'condition': 'host_os == "mac" and host_cpu == "arm64" and checkout_clang_coverage_tools',
       },
       {
-        'object_name': 'Mac_arm64/llvmobjdump-llvmorg-24-init-17044-gc3223914-1.tar.xz',
-        'sha256sum': '208ced05108b28a843fd0c9835d8995ce78a8f32e1e809115e39909c43afb64d',
-        'size_bytes': 5283112,
-        'generation': 1793384427695807,
+        'object_name': 'Mac_arm64/llvmobjdump-llvmorg-24-init-17044-gc3223914-44.tar.xz',
+        'sha256sum': 'a1d9db6ab011da6377743cfe9cc3da593eb06ab52a226af0a979184bb4e083d9',
+        'size_bytes': 5281812,
+        'generation': 1794833734902450,
         'condition': 'host_os == "mac" and host_cpu == "arm64"',
       },
       {
-        'object_name': 'Win/clang-llvmorg-24-init-17044-gc3223914-1.tar.xz',
-        'sha256sum': '357f648893f20ac66fac54d8d6b993c7077cffb06146083c646913d89e53636d',
-        'size_bytes': 53275320,
-        'generation': 1793384439281141,
+        'object_name': 'Win/clang-llvmorg-24-init-17044-gc3223914-44.tar.xz',
+        'sha256sum': 'a6efa6027c28fd042464127d66be8349e2e8e5e5c3ef461a7bc97ead8d1c741d',
+        'size_bytes': 53250072,
+        'generation': 1794833744190080,
         'condition': 'host_os == "win"',
       },
       {
-        'object_name': 'Win/clang-tidy-llvmorg-24-init-17044-gc3223914-1.tar.xz',
-        'sha256sum': '06d6b936e51347b63a363da75e1ba14045d060f2b2ec47944761b5ebe7a3b96c',
-        'size_bytes': 15525416,
-        'generation': 1793384439306896,
+        'object_name': 'Win/clang-tidy-llvmorg-24-init-17044-gc3223914-44.tar.xz',
+        'sha256sum': '58ac944857843e591f7d791c13b814469abd2135d7f8c732c4066716322ea7d4',
+        'size_bytes': 15513996,
+        'generation': 1794833744196839,
         'condition': 'host_os == "win" and checkout_clang_tidy',
       },
       {
-        'object_name': 'Win/clang-win-runtime-library-llvmorg-24-init-17044-gc3223914-1.tar.xz',
-        'sha256sum': '164186406bb6e504d5fb63be872e311a67a70c5d07fbc6bac6ec927d2c7c5f01',
-        'size_bytes': 2713256,
-        'generation': 1793384448865528,
+        'object_name': 'Win/clang-win-runtime-library-llvmorg-24-init-17044-gc3223914-44.tar.xz',
+        'sha256sum': 'ed22218691535d715e51bb451e8239081ca9b4ba3d33b782efe51a9b1a13ea12',
+        'size_bytes': 2712712,
+        'generation': 1794833752141257,
         'condition': 'checkout_win and not host_os == "win"',
       },
       {
-        'object_name': 'Win/clangd-llvmorg-24-init-17044-gc3223914-1.tar.xz',
-        'sha256sum': '74c47234002a5a918b91108c8587fdf97177e7f498ac5c38e00ee223c3a456ff',
-        'size_bytes': 15977568,
-        'generation': 1793384439340015,
+        'object_name': 'Win/clangd-llvmorg-24-init-17044-gc3223914-44.tar.xz',
+        'sha256sum': 'd69b396eaf241440454dcc2256b596a0eeb589666ce056f3e52fefc0d9ae2c5d',
+        'size_bytes': 15978948,
+        'generation': 1794833744355788,
        'condition': 'host_os == "win" and checkout_clangd',
       },
       {
-        'object_name': 'Win/llvm-code-coverage-llvmorg-24-init-17044-gc3223914-1.tar.xz',
-        'sha256sum': '072fd0708bd28d18ad713495b1489d41d77b092242330125c6995347ef866d03',
-        'size_bytes': 2617424,
-        'generation': 1793384439683656,
+        'object_name': 'Win/llvm-code-coverage-llvmorg-24-init-17044-gc3223914-44.tar.xz',
+        'sha256sum': '1b5c213713f0a1955e325a7f3692bd01190d450ec471326fb6c5bb643b71f85b',
+        'size_bytes': 2618244,
+        'generation': 1794833744449509,
         'condition': 'host_os == "win" and checkout_clang_coverage_tools',
       },
       {
-        'object_name': 'Win/llvmobjdump-llvmorg-24-init-17044-gc3223914-1.tar.xz',
-        'sha256sum': '55a6c6c8c141a1726ee4cabf6340fbb983d838cd860b82adf571977594e99e4a',
-        'size_bytes': 6129952,
-        'generation': 1793384439573178,
+        'object_name': 'Win/llvmobjdump-llvmorg-24-init-17044-gc3223914-44.tar.xz',
+        'sha256sum': 'c46edb94fd33a601040d2856263884eb17cb9d09ce4896da5e7c85731d076fcf',
+        'size_bytes': 6130872,
+        'generation': 1794833744433672,
         'condition': '(checkout_linux or checkout_mac or checkout_android) and host_os == "win"',
       },
     ]
@@ -1406,7 +1412,7 @@ deps = {
       'packages': [
         {
           'package': 'chromium/third_party/updater/chrome_linux64',
-          'version': 'version:2@157.0.8089.0',
+          'version': 'version:2@159.0.8140.0',
         },
       ],
   },
@@ -1417,7 +1423,7 @@ deps = {
       'packages': [
         {
           'package': 'chromium/third_party/updater/chrome_mac_universal',
-          'version': 'version:2@157.0.8089.0',
+          'version': 'version:2@159.0.8140.0',
         },
       ],
   },
@@ -1428,7 +1434,7 @@ deps = {
       'packages': [
         {
           'package': 'chromium/third_party/updater/chrome_mac_universal_prod',
-          'version': 'version:2@157.0.8089.0',
+          'version': 'version:2@159.0.8140.0',
         },
       ],
   },
@@ -1439,7 +1445,7 @@ deps = {
       'packages': [
         {
           'package': 'chromium/third_party/updater/chrome_win_arm64',
-          'version': 'version:2@157.0.8089.0',
+          'version': 'version:2@159.0.8140.0',
         },
       ],
   },
@@ -1450,7 +1456,7 @@ deps = {
       'packages': [
         {
           'package': 'chromium/third_party/updater/chrome_win_x86',
-          'version': 'version:2@157.0.8089.0',
+          'version': 'version:2@159.0.8140.0',
         },
       ],
   },
@@ -1461,7 +1467,7 @@ deps = {
       'packages': [
         {
           'package': 'chromium/third_party/updater/chrome_win_x86_64',
-          'version': 'version:2@157.0.8089.0',
+          'version': 'version:2@159.0.8140.0',
         },
       ],
   },
@@ -1539,7 +1545,7 @@ deps = {
       'packages': [
         {
           'package': 'chromium/third_party/updater/chromium_linux64',
-          'version': 'version:2@1737005',
+          'version': 'version:2@1741013',
         },
       ],
   },
@@ -1550,7 +1556,7 @@ deps = {
       'packages': [
         {
           'package': 'chromium/third_party/updater/chromium_mac_amd64',
-          'version': 'version:2@1737028',
+          'version': 'version:2@1741006',
         },
       ],
   },
@@ -1561,7 +1567,7 @@ deps = {
       'packages': [
         {
           'package': 'chromium/third_party/updater/chromium_mac_arm64',
-          'version': 'version:2@1737016',
+          'version': 'version:2@1741002',
         },
       ],
   },
@@ -1572,7 +1578,7 @@ deps = {
       'packages': [
         {
           'package': 'chromium/third_party/updater/chromium_win_arm64',
-          'version': 'version:2@1737047',
+          'version': 'version:2@1741080',
         },
       ],
   },
@@ -1583,7 +1589,7 @@ deps = {
       'packages': [
         {
           'package': 'chromium/third_party/updater/chromium_win_x86',
-          'version': 'version:2@1737023',
+          'version': 'version:2@1741003',
         },
       ],
   },
@@ -1594,7 +1600,7 @@ deps = {
       'packages': [
         {
           'package': 'chromium/third_party/updater/chromium_win_x86_64',
-          'version': 'version:2@1737019',
+          'version': 'version:2@1741012',
         },
       ],
   },
@@ -1694,7 +1700,7 @@ deps = {
       'packages': [
         {
           'package': 'chromium/third_party/enterprise_companion/chromium_linux64',
-          'version': '1zzdHWY_cL9EV48XwsIx9dt8_t3WIR0-8zlPxKA8QWwC',
+          'version': '88B5lCGOnDRH_IyyrZx9PJz56OWS24A913YokCdCgXkC',
         },
       ],
   },
@@ -1705,7 +1711,7 @@ deps = {
       'packages': [
         {
           'package': 'chromium/third_party/enterprise_companion/chromium_mac_amd64',
-          'version': 'tX5brFDFh_09Djj7Yfs2MRHejKuh5kFlPe_r86C-XHMC',
+          'version': 'BoYslEpsDQM2UFvSi1nLLn1Mv5uOhnB4HXgjR6xfum4C',
         },
       ],
   },
@@ -1716,7 +1722,7 @@ deps = {
       'packages': [
         {
           'package': 'chromium/third_party/enterprise_companion/chromium_mac_arm64',
-          'version': 'OSc3ziB9am37GPal9fpxo9pTJIrNdEvl2CwB-ogzXQMC',
+          'version': 'sp5HKQ3HXgLsQ-W6LKqiJpzIz33SlA--B1QgpOQs3tMC',
         },
       ],
   },
@@ -1727,7 +1733,7 @@ deps = {
       'packages': [
         {
           'package': 'chromium/third_party/enterprise_companion/chromium_win_x86',
-          'version': 'cULTVt00UU6inUxuuZe6IuwUeVFliajq2-tNs46OlEAC',
+          'version': 'gJgQDNcbXyprHmHVcTPeuVYJ_fc7G4LMznUY0Jga4eMC',
         },
       ],
   },
@@ -1738,7 +1744,7 @@ deps = {
       'packages': [
         {
           'package': 'chromium/third_party/enterprise_companion/chromium_win_x86_64',
-          'version': 'Xk8P_6-ePC6Z5y3zwzPLFzPacrt6GH2kiSy9vg3UHSUC',
+          'version': 'qF7XIZLu1d8Q8q1DjnBB9WbK_rb1pFRVmxgxZxM0bfoC',
         },
       ],
   },
@@ -1774,7 +1780,7 @@ deps = {
     'packages': [
       {
         'package': 'chromium/chrome/test/data/variations/cipd',
-        'version': 'IEiFr8jxqWTTKwJRb1UQiNsi7tke0SiBYTypgrOj74sC',
+        'version': 'ZblOxDfTVMDlFzSBY6QME86XuxRrJJ7IwONcHN2nf5kC',
       },
     ],
     'condition': 'non_git_source',
@@ -1786,12 +1792,12 @@ deps = {
 
   'src/clank': {
     'url': Var('chrome_git') + '/clank/internal/apps.git' + '@' +
-    '7dc2811548e8a20189f4810191081ed7cbdeb9fd',
+    'f4bc9256be3478b1c2f0ff548e7620890f29f879',
     'condition': 'checkout_android and checkout_src_internal',
   },
 
   'src/docs/website': {
-    'url': Var('chromium_git') + '/website.git' + '@' + '8dc34bc900a80ee817d5e967ef22fb8f30175c5b',
+    'url': Var('chromium_git') + '/website.git' + '@' + 'fafd96a584426168eefe9b01a45ba2ecb6754c0f',
   },
 
   'src/ios/third_party/earl_grey2/src': {
@@ -1800,7 +1806,7 @@ deps = {
   },
 
   'src/ios/third_party/edo/src': {
-      'url': Var('chromium_git') + '/external/github.com/google/eDistantObject.git' + '@' + '2bbd17fe3acacc199efd2c758b1b8044acd9ee05',
+      'url': Var('chromium_git') + '/external/github.com/google/eDistantObject.git' + '@' + 'cbc0842a4bec0d64582ddffc14b353658127cd4e',
       'condition': 'checkout_ios',
   },
 
@@ -1890,7 +1896,7 @@ deps = {
     'packages': [
       {
           'package': 'chromium/third_party/androidx',
-          'version': '1doBnHE1fZ2FqoNJrj8OJAqYxj-MB-lccXDe3xbS5fUC',
+          'version': 'sqWq4_6LgRvZOjPCYyCUtTiTTUEa_26-qK98lZ3fRCIC',
       },
     ],
     'condition': 'checkout_android and non_git_source',
@@ -1972,7 +1978,7 @@ deps = {
       'packages': [
           {
                'package': 'chromium/third_party/android_build_tools/error_prone',
-               'version': 'c93kLThXuMwTaLjHOeXxMVfLXQMwJVmEvH008CA_O9MC',
+               'version': '-hqNSzEf1PSXvFDwsSAo6D62PnifYaKRKtRfeB4XcLkC',
           },
       ],
       'condition': 'checkout_android and non_git_source',
@@ -1994,7 +2000,7 @@ deps = {
       'packages': [
           {
                'package': 'chromium/third_party/android_build_tools/lint',
-               'version': 'qGUQ2eyPKmS76AX1fyzzNpV3waj9XWu7RCere0uQoFUC',
+               'version': 'lmlN9pdAsxjiCPrznbOF7jwZD-Mb6YxYdIq8Ih6SFKoC',
           },
       ],
       'condition': 'checkout_android and non_git_source',
@@ -2005,7 +2011,7 @@ deps = {
       'packages': [
           {
                'package': 'chromium/third_party/android_build_tools/manifest_merger',
-               'version': 'r210EZVHGOLD6PgqyMpRe9DHMckVbi4c15VXmfQaLskC',
+               'version': '-PBjbltAiPy21733nduNO7Cd5GoG3jHC44PuSN_kJ3wC',
           },
       ],
       'condition': 'checkout_android and non_git_source',
@@ -2055,6 +2061,9 @@ deps = {
 
   'src/third_party/anonymous_tokens/src':
     Var('chromium_git') + '/external/github.com/google/anonymous-tokens.git' + '@' + '1ae8df5e40bab28959cc182c2c0d88923059e278',
+
+  'src/third_party/tink/src':
+    Var('chromium_git') + '/external/github.com/tink-crypto/tink-cc.git' + '@' + '113291f16bfd99127332ece4928878cff70e940e',
 
 
     'src/third_party/blink/renderer/core/css/perftest_data': {
@@ -2212,7 +2221,7 @@ deps = {
   # Tools used when building Chrome for Chrome OS. This affects both the Simple
   # Chrome workflow, as well as the chromeos-chrome ebuild.
   'src/third_party/chromite': {
-      'url': Var('chromium_git') + '/chromiumos/chromite.git' + '@' + '3478bc5a8a705212d0730078dfba12c4d9ec1fe5',
+      'url': Var('chromium_git') + '/chromiumos/chromite.git' + '@' + '8ad749f4533e9f709aebb8f91e66c3f5f5a2d8a9',
       'condition': 'checkout_chromeos',
   },
 
@@ -2233,7 +2242,7 @@ deps = {
 
   # For Linux and Chromium OS.
   'src/third_party/cros_system_api': {
-      'url': Var('chromium_git') + '/chromiumos/platform2/system_api.git' + '@' + '582576a8547c2c335b85535f88233e7cea1c37d7',
+      'url': Var('chromium_git') + '/chromiumos/platform2/system_api.git' + '@' + 'dfe5a85e26a50177f023b4d3a46f6e4ecae3a2a2',
       'condition': 'checkout_linux or checkout_chromeos',
   },
 
@@ -2244,19 +2253,19 @@ deps = {
     Var('chromium_git') + '/chromium/web-tests.git' + '@' + Var('crossbench_web_tests_revision'),
 
   'src/third_party/depot_tools':
-    Var('chromium_git') + '/chromium/tools/depot_tools.git' + '@' + '1afcf0756e47f3a6ee82d7736b9fcda2d57b268e',
+    Var('chromium_git') + '/chromium/tools/depot_tools.git' + '@' + 'ec77017fb3e090ff02bffb9c6980ebcdd3006ddc',
 
   'src/third_party/devtools-frontend/src':
     Var('chromium_git') + '/devtools/devtools-frontend' + '@' + Var('devtools_frontend_revision'),
 
   'src/third_party/ds_store/src':
-    Var('chromium_git') + '/external/github.com/dmgbuild/ds_store.git' + '@' + 'd1749706bde0b1b7a3a0f3528df79322b5c69e8e',
+    Var('chromium_git') + '/external/github.com/dmgbuild/ds_store.git' + '@' + 'e94c714c6d1cd25e17eae5597e405eec5ba184b9',
 
   'src/third_party/dragonbox/src':
     Var('chromium_git') + '/external/github.com/jk-jeon/dragonbox.git' + '@' + 'beeeef91cf6fef89a4d4ba5e95d47ca64ccb3a44',
 
   'src/third_party/eigen3/src':
-    Var('chromium_git') + '/external/gitlab.com/libeigen/eigen.git' + '@' + '1cf2f018d85b220526160e34aa316c6bd89cd38f',
+    Var('chromium_git') + '/external/gitlab.com/libeigen/eigen.git' + '@' + '97ae35a459a6f0e811e9dd82aa11051794f64c1c',
 
   'src/third_party/emoji-metadata/src': {
     'url': Var('chromium_git') + '/external/github.com/googlefonts/emoji-metadata' + '@' + '173b9b26e8fcbcbe64e1ecbf073a21a96b95c6b1',
@@ -2281,7 +2290,7 @@ deps = {
     Var('chromium_git') + '/external/github.com/fastfloat/fast_float.git' + '@' + 'dbeabeeb3e6791cb96994c2a7a084c36e62ccfb2',
 
   'src/third_party/federated_compute/src':
-    Var('chromium_git') + '/external/github.com/google-parfait/federated-compute.git' + '@' + '84ee1e5e8102b9dbcc700a738428342b85e05df0',
+    Var('chromium_git') + '/external/github.com/google-parfait/federated-compute.git' + '@' + 'b72c315ebd3227c0c1e0581c8d6c4e95bdcfc66b',
 
   'src/third_party/ffmpeg':
     Var('chromium_git') + '/chromium/third_party/ffmpeg.git' + '@' + Var('ffmpeg_revision'),
@@ -2314,7 +2323,7 @@ deps = {
   },
 
   'src/third_party/gvdb/src': {
-      'url': Var('chromium_git') + '/external/gitlab.gnome.org/GNOME/gvdb.git' + '@' + 'c6f2359cc1d00f16e0a0e2527fa0bc1882b8b5ab',
+      'url': Var('chromium_git') + '/external/gitlab.gnome.org/GNOME/gvdb.git' + '@' + '93b9891602b0428e1303ba6e94b46de6a11314f8',
       'condition': 'checkout_linux and checkout_mutter',
   },
 
@@ -2345,7 +2354,7 @@ deps = {
     Var('chromium_git') + '/external/github.com/khaledhosny/ots.git' + '@' + Var('ots_revision'),
 
   'src/third_party/libgav1/src':
-    Var('chromium_git') + '/codecs/libgav1.git' + '@' + '4ad433700e5d7c45df3d6146b7c92c8945c19e64',
+    Var('chromium_git') + '/codecs/libgav1.git' + '@' + 'f04f53c2004fc0d6b727b3bde3725ad90ac05fc8',
 
   'src/third_party/google-truth/src': {
       'url': Var('chromium_git') + '/external/github.com/google/truth.git' + '@' + '8931d65997b243689888da8daf7561bedf63d848',
@@ -2563,7 +2572,7 @@ deps = {
   },
 
   'src/third_party/leveldatabase/src':
-    Var('chromium_git') + '/external/leveldb.git' + '@' + 'bb74ef739973a70ca9f0d90788a1da89b788c0ad',
+    Var('chromium_git') + '/external/leveldb.git' + '@' + '29465588d3dfdc80fba5e198037582b8fdb5dd60',
 
   'src/third_party/libFuzzer/src':
     Var('chromium_git') + '/external/github.com/llvm/llvm-project/compiler-rt/lib/fuzzer.git' + '@' +  Var('libfuzzer_revision'),
@@ -2578,7 +2587,7 @@ deps = {
     Var('chromium_git') + '/external/libaddressinput.git' + '@' + '81eb9628382b07d371d8ea0b11badf7de3857fd5',
 
   'src/third_party/libaom/source/libaom':
-    Var('aomedia_git') + '/aom.git' + '@' +  '2187a67588dff3fff499bed8068de15229b5327e',
+    Var('aomedia_git') + '/aom.git' + '@' +  'b98ccec5779f836f37e75a1baae1114dad44626e',
 
   'src/third_party/crabbyavif/src':
     Var('chromium_git') + '/external/github.com/webmproject/CrabbyAvif.git' + '@' + Var('crabbyavif_revision'),
@@ -2674,18 +2683,13 @@ deps = {
   },
 
   'src/third_party/libphonenumber/src':
-    Var('chromium_git') + '/external/libphonenumber.git' + '@' + '981600cc587fb87483ad294a61daa187afc64b2c',
+    Var('chromium_git') + '/external/libphonenumber.git' + '@' + '36931eec42d4f57335ebf0360d6cb7eec1300d50',
 
   'src/third_party/libprotobuf-mutator/src':
     Var('chromium_git') + '/external/github.com/google/libprotobuf-mutator.git' + '@' +  Var('libprotobuf-mutator'),
 
   'src/third_party/libsrtp':
     Var('chromium_git') + '/chromium/deps/libsrtp.git' + '@' + 'cd5d177bf1fde755ddb4c7f0d9ff7693f8b49e5e',
-
-  'src/third_party/libunwindstack_tmp': {
-      'url': Var('chromium_git') + '/chromium/src/third_party/libunwindstack.git' + '@' + 'f1d37918397daa1afd6f21de6e6a4c5ab0bee53b',
-      'condition': 'checkout_android',
-  },
 
   'src/third_party/libva-fake-driver/src':
     Var('chromium_git') + '/chromiumos/platform/libva-fake-driver.git' + '@' + '04f902b9ba9f8083b19d22e7b55591bbcaae31c0',
@@ -2694,7 +2698,7 @@ deps = {
     Var('chromium_git') + '/webm/libvpx.git' + '@' +  'd3335af9e8ec27395f66206be08e786e3de05e60',
 
   'src/third_party/libwebm/source':
-    Var('chromium_git') + '/webm/libwebm.git' + '@' + 'a7c6662c68a90af18dd53dbb1f4262a346e9a547',
+    Var('chromium_git') + '/webm/libwebm.git' + '@' + '4bb96e97f390299a22902ee4e2b754c6a4b31572',
 
   'src/third_party/libwebp/src':
     Var('chromium_git') + '/webm/libwebp.git' + '@' +  '68dd1c3040d500f56fe7ffb754b1813fb64b5887',
@@ -2730,11 +2734,11 @@ deps = {
   },
 
   'src/third_party/mac_alias/src': {
-      'url': Var('chromium_git') + '/external/github.com/dmgbuild/mac_alias.git' + '@' + '9b5bdf511f82cace8411dd1f3f75bf9731024765',
+      'url': Var('chromium_git') + '/external/github.com/dmgbuild/mac_alias.git' + '@' + '3d53f2e464b02735b030f6f6601ac48ceb596e36',
   },
 
   'src/third_party/material_color_utilities/src': {
-      'url': Var('chromium_git') + '/external/github.com/material-foundation/material-color-utilities.git' + '@' + 'bd811e4ca2ab94c4ce3cadc89c19b1820b9704b3',
+      'url': Var('chromium_git') + '/external/github.com/material-foundation/material-color-utilities.git' + '@' + '194144d75ed7d34f06264a625e086db81a7ab9aa',
   },
 
   'src/third_party/microsoft_dxheaders/src': {
@@ -2782,7 +2786,7 @@ deps = {
 
   'src/third_party/nasm': {
       'url': Var('chromium_git') + '/chromium/deps/nasm.git' + '@' +
-      '525a09a813be0f75b646ee93fc2a31c27b87d722'
+      '54b1dcf7995006337c54f6862fd6f77a01e23e4e'
   },
 
   'src/third_party/neon_2_sse/src':
@@ -2826,7 +2830,7 @@ deps = {
     Var('chromium_git') + '/chromium/third_party/openh264rs.git' + '@' + Var('openh264rs_revision'),
 
   'src/third_party/openscreen/src':
-    Var('chromium_git') + '/openscreen' + '@' + '9cc98d8b469d6ed85d0e077a5cf430d55dde2a52',
+    Var('chromium_git') + '/openscreen' + '@' + '82b1bfff0931eddc6b2389486b3bbea292387111',
 
   'src/third_party/openxr/src': {
     'url': Var('chromium_git') + '/external/github.com/KhronosGroup/OpenXR-SDK' + '@' + '75c53b6e853dc12c7b3c771edc9c9c841b15faaa',
@@ -2852,7 +2856,7 @@ deps = {
     Var('pdfium_git') + '/pdfium.git' + '@' +  Var('pdfium_revision'),
 
   'src/third_party/perfetto':
-    Var('chromium_git') + '/external/github.com/google/perfetto.git' + '@' + '127f0fd760a1304d51e445411f9efd6e9b9e5ed2',
+    Var('chromium_git') + '/external/github.com/google/perfetto.git' + '@' + '831d3934ff48880e397db63866b9c951b8aa3f53',
 
   'src/base/tracing/test/data': {
     'bucket': 'perfetto',
@@ -3050,7 +3054,7 @@ deps = {
       'packages': [
           {
               'package': 'chromium/third_party/r8',
-              'version': '_g4PuSmHqDoHr2tisn-rmRfuAht-Aa1hI3YMK8s4AC4C',
+              'version': 'B8f_W1xP1WseG_vAnkGa_vxTc4THzhU56JzVvewsCQAC',
           },
       ],
       'condition': 'checkout_android and non_git_source',
@@ -3082,10 +3086,10 @@ deps = {
     Var('chromium_git') + '/external/github.com/dcleblanc/safeint.git' + '@' + '72f0745e26091af6d1186fd91426377f16688ba7',
 
   'src/third_party/search_engines_data/resources':
-    Var('chromium_git') + '/external/search_engines_data.git' + '@' + '5dc9f1afd38a8ac2b26b1972eb4fc1bbd5754e8c',
+    Var('chromium_git') + '/external/search_engines_data.git' + '@' + '54e52a25f58421c226805a39507a42e2ff364b28',
 
   'src/third_party/search_engines_data/resources_internal': {
-    'url': Var('chrome_git') + '/external/search_engines_data_internal.git' + '@' + '348335df388bf9a9634bca40a487e5ac07fc949b',
+    'url': Var('chrome_git') + '/external/search_engines_data_internal.git' + '@' + 'dda6fda662d4bf52bba710d9a40877fcd74b06a4',
     'condition': 'checkout_src_internal',
   },
 
@@ -3133,14 +3137,36 @@ deps = {
   'src/third_party/swiftshader':
     Var('swiftshader_git') + '/SwiftShader.git' + '@' +  Var('swiftshader_revision'),
 
-  'src/third_party/swift-toolchain': {
+  'src/third_party/swift-toolchain/linux-amd64': {
+      'packages': [
+          {
+              'package': 'chromium/tools/swift-toolchain/linux-amd64',
+              'version': Var('swift_toolchain_version'),
+          },
+      ],
+      'condition': 'checkout_ios and host_os == "linux" and non_git_source',
+      'dep_type': 'cipd',
+  },
+
+  'src/third_party/swift-toolchain/mac-amd64': {
       'packages': [
           {
               'package': 'chromium/tools/swift-toolchain/mac-amd64',
-              'version': 'version:2@5.8-release',
+              'version': Var('swift_toolchain_version'),
           },
       ],
-      'condition': 'host_os == mac',
+      'condition': 'host_os == "mac" and host_cpu == "x64"',
+      'dep_type': 'cipd',
+  },
+
+  'src/third_party/swift-toolchain/mac-arm64': {
+      'packages': [
+          {
+              'package': 'chromium/tools/swift-toolchain/mac-arm64',
+              'version': Var('swift_toolchain_version'),
+          },
+      ],
+      'condition': 'host_os == "mac" and host_cpu == "arm64"',
       'dep_type': 'cipd',
   },
 
@@ -3171,7 +3197,7 @@ deps = {
       'packages': [
           {
               'package': 'chromium/third_party/turbine',
-              'version': 'b3fPtzl9WgwMPjOjzK9PXT60jVPSU_snUux_tmDvjYUC',
+              'version': 'IMKBqBkK9i70kO_pJLAWq9cDEur7ZFvNc_GDS3jHvAYC',
           },
       ],
       'condition': 'checkout_android and non_git_source',
@@ -3225,16 +3251,16 @@ deps = {
       ],
   },
 
-  'src/third_party/vulkan-deps': '{chromium_git}/vulkan-deps@660bf91094b915981a3748b26ba096db48c6459c',
-  'src/third_party/glslang/src': '{chromium_git}/external/github.com/KhronosGroup/glslang@ff6ad3c77a2cc2fdea329b4a1d5425c82bc56a1f',
+  'src/third_party/vulkan-deps': '{chromium_git}/vulkan-deps@d9d921433c7bc3f7c0224df8a9ec229ec700a419',
+  'src/third_party/glslang/src': '{chromium_git}/external/github.com/KhronosGroup/glslang@b954d8e76c10d5bbf238f0d9847442615ac19f4a',
   'src/third_party/spirv-cross/src': '{chromium_git}/external/github.com/KhronosGroup/SPIRV-Cross@b8fcf307f1f347089e3c46eb4451d27f32ebc8d3',
-  'src/third_party/spirv-headers/src': '{chromium_git}/external/github.com/KhronosGroup/SPIRV-Headers@6efe5ae6b7c6ad29da3f2cc3f164b9c3d72b78b1',
-  'src/third_party/spirv-tools/src': '{chromium_git}/external/github.com/KhronosGroup/SPIRV-Tools@251c437ef506157c139f77f5525c02223bc78868',
-  'src/third_party/vulkan-headers/src': '{chromium_git}/external/github.com/KhronosGroup/Vulkan-Headers@88487f687f3100ebe1d3559a8a34d971ee85b977',
-  'src/third_party/vulkan-loader/src': '{chromium_git}/external/github.com/KhronosGroup/Vulkan-Loader@0a55950deb11bb5e9dd86c7260403bfd29ac678e',
+  'src/third_party/spirv-headers/src': '{chromium_git}/external/github.com/KhronosGroup/SPIRV-Headers@5c6004e758e0c80185ef2cee93ae5c10fa342a5b',
+  'src/third_party/spirv-tools/src': '{chromium_git}/external/github.com/KhronosGroup/SPIRV-Tools@727277f679857e5a680cf559586268b2df35c48d',
+  'src/third_party/vulkan-headers/src': '{chromium_git}/external/github.com/KhronosGroup/Vulkan-Headers@b26454f3ccd67e704117a39295fa13935fd3804c',
+  'src/third_party/vulkan-loader/src': '{chromium_git}/external/github.com/KhronosGroup/Vulkan-Loader@18eca82e1dd3e3925ffcd9e76dcb87afad94b0ba',
   'src/third_party/vulkan-tools/src': '{chromium_git}/external/github.com/KhronosGroup/Vulkan-Tools@1d3fbab1ff5abce9f3eb9f3e7fcf66f455ae4475',
   'src/third_party/vulkan-utility-libraries/src': '{chromium_git}/external/github.com/KhronosGroup/Vulkan-Utility-Libraries@5a873d3b75d38ef6a0833589ce3603d63f3f6a9c',
-  'src/third_party/vulkan-validation-layers/src': '{chromium_git}/external/github.com/KhronosGroup/Vulkan-ValidationLayers@13e1d19f50d0c645408a128fec1718ce85cc9a3e',
+  'src/third_party/vulkan-validation-layers/src': '{chromium_git}/external/github.com/KhronosGroup/Vulkan-ValidationLayers@1289e670b89b3a20162357e44c8e88c4caf4b146',
 
   'src/third_party/vulkan_memory_allocator':
     Var('chromium_git') + '/external/github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git' + '@' + '82a9d47e4f9d91f0e32d2b6acd9714fcee1933a0',
@@ -3268,13 +3294,13 @@ deps = {
     Var('chromium_git') + '/external/khronosgroup/webgl.git' + '@' + '714857a28445e8f5d8d6ae1c78498578009534d8',
 
   'src/third_party/webgpu-cts/src':
-    Var('chromium_git') + '/external/github.com/gpuweb/cts.git' + '@' + '3cc5b73f1c3f1c568bcebd3cbf069cc1aa90a931',
+    Var('chromium_git') + '/external/github.com/gpuweb/cts.git' + '@' + 'bbbace157b39af787b92e005748629af525ad6a3',
 
   'src/third_party/webpagereplay':
     Var('chromium_git') + '/webpagereplay.git' + '@' + Var('webpagereplay_revision'),
 
   'src/third_party/webrtc':
-    Var('webrtc_git') + '/src.git' + '@' + 'e4a4215db3a8c8b1aff750938951d8044303619a',
+    Var('webrtc_git') + '/src.git' + '@' + '075063e021711eeef8a8ae43a0e9664f0b9ab7dc',
 
   # Wuffs' canonical repository is at github.com/google/wuffs, but we use
   # Skia's mirror of Wuffs, the same as in upstream Skia's DEPS file.
@@ -3403,7 +3429,7 @@ deps = {
     'packages': [
       {
         'package': 'chromeos_internal/apps/boca_receiver_app/app',
-        'version': 'EoVVNUVZ-KNo2NWQfHNYgPcoC88zhe23kPnDNQG3qdsC',
+        'version': 'f8fr3kkYfQEkgKhP9ceKVdBhwnkw_E6pziNtariidygC',
       },
     ],
     'condition': 'checkout_chromeos and checkout_src_internal',
@@ -3414,7 +3440,7 @@ deps = {
     'packages': [
       {
         'package': 'chromeos_internal/apps/boca_app/app',
-        'version': 'uX30iZzZrr8YR7_SzKerQ9BvLWCcaAGqE1R_9UCM4_wC',
+        'version': '63SN3OJp-bLnqs8Bwf9kSP_v_iEqI8IkUYKPI5-QiwQC',
       },
     ],
     'condition': 'checkout_chromeos and checkout_src_internal',
@@ -3425,7 +3451,7 @@ deps = {
     'packages': [
       {
         'package': 'chromeos_internal/apps/help_app/app',
-        'version': 'p5ZxLTYP1CC4kslPnjR-_3_a5-2bqD34LOfGzC2fDL8C',
+        'version': 'bGEz92Zoad5husbO04vT_TVyz6LY0mQmk3eu1J0Lm6cC',
       },
     ],
     'condition': 'checkout_chromeos and checkout_src_internal',
@@ -3436,7 +3462,7 @@ deps = {
     'packages': [
       {
         'package': 'chromeos_internal/apps/media_app/app',
-        'version': 'RRXn5siOSuVO1sPqt1oNdGObDipgWJGOha4K8r49vowC',
+        'version': '2OB57FVJcUzFfvus7SqnO_oK6upGaw5Fc-98AVFGDyAC',
       },
     ],
     'condition': 'checkout_chromeos and checkout_src_internal',
@@ -3469,7 +3495,7 @@ deps = {
     'packages': [
       {
         'package': 'chromeos_internal/apps/projector_app/app',
-        'version': 'Prdi5lW2pCO3jxCxxGjIExee7Fwcn5Qt1R7xyViR8aMC',
+        'version': 'e0j3Z_vo6XHcH18JvFyoFPMgz3lei6Wh2pTQscagp30C',
       },
     ],
     'condition': 'checkout_chromeos and checkout_src_internal',
@@ -3586,13 +3612,13 @@ deps = {
 
   'src/chrome/browser/glic/e2e_test/internal': {
       'url': Var('chrome_git') + '/chrome/browser/glic/test/internal.git' + '@' +
-        '270e17f070b408e31b70bae1caba4754a61196da',
+        'a3a4d4331f0dfa73521570b7fb893508c500d2d1',
       'condition': 'checkout_glic_e2e_tests',
   },
 
   'src/chrome/browser/indigo/resources/internal': {
       'url': Var('chrome_git') + '/chrome/browser/indigo/resources/internal.git' + '@' +
-        '6534657dae358a9886959472663f6bb8fcc419c0',
+        'fc1e0914aa9b7e4ddcc90189490721d4d784007a',
       'condition': 'checkout_src_internal',
   },
 
@@ -3813,7 +3839,7 @@ deps = {
 
   'src/components/optimization_guide/internal': {
       'url': Var('chrome_git') + '/chrome/components/optimization_guide.git' + '@' +
-        'e8701cf9e611f287b5e709d125b6b58834cfc89b',
+        '49686267f992ad7f65c53219e71aada6b9ea8f0c',
       'condition': 'checkout_src_internal',
   },
 
@@ -3873,7 +3899,7 @@ deps = {
 
   'src/components/vector_icons/google_chrome': {
       'url': Var('chrome_git') + '/chrome/vector_icons/google_chrome.git' + '@' +
-        'cda3a7d9464a2325a24a3d62b8448dcd612bffeb',
+        '1e6cff3c552c618569c7c7afc549002f98b5a49b',
       'condition': 'checkout_src_internal',
   },
 
@@ -3891,7 +3917,7 @@ deps = {
 
   'src/ios_internal':  {
       'url': Var('chrome_git') + '/chrome/ios_internal.git' + '@' +
-        '9e423b62a6632c406bee11c75d75772ca440a748',
+        '4ff36c9a20338e9bb53f18d65aa82d5211e47da1',
       'condition': 'checkout_ios and checkout_src_internal',
   },
 
@@ -4348,13 +4374,6 @@ hooks = [
     'pattern': '.',
     'action': ['python3', 'src/build/util/lastchange.py',
                '-o', 'src/build/util/LASTCHANGE'],
-  },
-  {
-    # Update MINIBRANCH.
-    'name': 'minibranch',
-    'pattern': '.',
-    'action': ['python3', 'src/build/util/lastchange.py',
-               '--minibranch-out', 'src/build/util/MINIBRANCH'],
   },
   {
     # Update lastchange_commit_position.h (only for CrOS).

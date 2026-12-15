@@ -62,12 +62,15 @@ bool ContainerTiming::ContributesToContainerTiming(Element* element) {
   // The paint attribution tracker, populated during the pre-paint walk (which
   // runs before paint), keys images by their generating node and text by its
   // aggregation node, which is exactly `element` either way.
-  ContainerTimingPaintAttributionTracker* tracker =
-      From(*window).PaintAttributionTracker();
-  return tracker->GetContainerRootFor(element) != nullptr;
+  ContainerTiming& container_timing = From(*window);
+  if (container_timing.has_seen_input_or_scroll_) {
+    return false;
+  }
+  return container_timing.PaintAttributionTracker()->GetContainerRootFor(
+             element) != nullptr;
 }
 
-ContainerTiming::Record::Record(Element* container_root,
+ContainerTiming::Record::Record(HTMLElement* container_root,
                                 const AtomicString& identifier)
     : container_root_(container_root), identifier_(identifier) {}
 
@@ -125,7 +128,7 @@ void ContainerTiming::Record::Trace(Visitor* visitor) const {
 }
 
 ContainerTiming::Record* ContainerTiming::GetOrCreateRecord(
-    Element* container_root) {
+    HTMLElement* container_root) {
   Record* record = nullptr;
   auto it = container_root_records_.find(container_root);
 
@@ -142,7 +145,7 @@ ContainerTiming::Record* ContainerTiming::GetOrCreateRecord(
 }
 
 void ContainerTiming::MaybeUpdateContainerRootIdentifier(
-    Element* element,
+    HTMLElement* element,
     const AtomicString& new_value) {
   auto it = container_root_records_.find(element);
   if (it != container_root_records_.end()) {
@@ -157,19 +160,26 @@ void ContainerTiming::MaybeUpdateContainerRootIdentifier(
   }
 }
 
-void ContainerTiming::OnContainerRootDisconnected(Element* element) {
+void ContainerTiming::OnContainerRootDisconnected(HTMLElement* element) {
   container_root_records_.erase(element);
 }
 
 void ContainerTiming::OnElementPainted(Element& element,
                                        const gfx::RectF& intersection_rect) {
+  // ElementTiming also calls this for elements registered for element timing,
+  // which ContributesToContainerTiming() did not filter.
+  // TODO(crbug.com/559075199): Make this a CHECK once ContainerTiming and
+  // ElementTiming are decoupled.
+  if (has_seen_input_or_scroll_) {
+    return;
+  }
   // The tracker only maps elements that are actually attributed to a container
   // root. A null result means this paint (e.g. a text record that only exists
   // for element timing) is not under any container root and must be ignored.
   //
   // TODO(crbug.com/559075199): decoupling ContainerTiming from ElementTiming
   // would let this become a CHECK.
-  Element* container_root =
+  HTMLElement* container_root =
       paint_attribution_tracker_->GetContainerRootFor(&element);
   if (!container_root) {
     return;

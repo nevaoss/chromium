@@ -86,6 +86,7 @@
 #include "chrome/common/chrome_features.h"
 #include "chrome/common/chrome_switches.h"
 #include "chrome/common/webui_url_constants.h"
+#include "chrome/test/base/browser_created_waiter.h"
 #include "components/content_settings/core/common/content_settings_types.h"
 #include "components/enterprise/buildflags/buildflags.h"
 #include "components/favicon/content/content_favicon_driver.h"
@@ -2533,7 +2534,7 @@ IN_PROC_BROWSER_TEST_P(GlicApiTestWithBlankInstanceDelay,
   ExecuteJsTest();
 
   // Close Glic to trigger the blank instance removal check.
-  instance->CloseAllEmbedders();
+  instance->CloseAllEmbedders({});
   ASSERT_OK(WaitForGlicClose());
 
   // Wait for the blank instance removal timer (configured to 100ms in this
@@ -3162,7 +3163,7 @@ IN_PROC_BROWSER_TEST_P(GlicApiTest, DISABLED_testInitializeFailsWindowOpen) {
       {.params = base::Value(base::DictValue().Set("failWith", "error"))});
   ASSERT_OK(WaitForWebUiState(mojom::WebUiState::kError));
 
-  GetOnlyGlicInstance()->CloseAllEmbedders();
+  GetOnlyGlicInstance()->CloseAllEmbedders({});
   ASSERT_OK(WaitForGlicClose());
 
   ToggleGlicForActiveTab();
@@ -3300,25 +3301,36 @@ IN_PROC_BROWSER_TEST_P(GlicApiTest, testInitializeFailsAfterReload) {
   }
 }
 
-// TODO(https://crbug.com/516659596): Re-enable on Linux builds.
-#if BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_LINUX) || \
-    !defined(NDEBUG)
-#define MAYBE_testNoClientCreated DISABLED_testNoClientCreated
-#else
-#define MAYBE_testNoClientCreated testNoClientCreated
-#endif
-IN_PROC_BROWSER_TEST_P(GlicApiTestWithFastTimeout, MAYBE_testNoClientCreated) {
-#if defined(SLOW_BINARY)
-  GTEST_SKIP() << "skip timeout test for slow binary";
-#else
-  ASSERT_OK(OpenGlicForActiveTab());
+IN_PROC_BROWSER_TEST_P(GlicApiTest, testNoClientCreated) {
+  glic::GlicHistogramTester histogram_tester;
+  ASSERT_OK_AND_ASSIGN(GlicInstanceImpl* instance, OpenGlicForActiveTab());
   ExecuteJsTest();
+  ASSERT_FALSE(instance->host().IsWebClientConnected());
+  ASSERT_FALSE(instance->host().client_load_error_reason().has_value());
+
   if (ExpectsNoWebview()) {
+    auto* manager = static_cast<GlicNoWebviewContentsManager*>(
+        instance->host().contents_manager());
+    ASSERT_TRUE(manager);
+    ASSERT_TRUE(manager->loading_timer_for_testing().IsRunning());
+    manager->loading_timer_for_testing().FireNow();
     ASSERT_OK(WaitForErrorPanelType(mojom::ErrorPanelType::kError));
   } else {
+    content::WebContents* webui_contents = instance->host().webui_contents();
+    ASSERT_TRUE(webui_contents);
+    ASSERT_TRUE(content::WaitForLoadStop(webui_contents));
+    ASSERT_TRUE(content::ExecJs(
+        webui_contents,
+        "window.appRouter.glicController."
+        "expireClientLoadTimeoutForTesting();"));
     ASSERT_OK(WaitForWebUiState(mojom::WebUiState::kError));
+    EXPECT_THAT(histogram_tester.GetAllSamples("Glic.PanelWebUiState.Error"),
+                BucketsAre(Bucket(4 /*TIMEOUT_LOADING_CLIENT*/, 1)));
   }
-#endif
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return instance->host().client_load_error_reason() ==
+           ClientLoadErrorReason::kClientLoadTimeout;
+  }));
 }
 
 // TODO(crbug.com/565561978): Failing on ChromeOS, too.
@@ -3662,14 +3674,7 @@ IN_PROC_BROWSER_TEST_P(GlicApiTestUserStatusCheckTest,
   EXPECT_LE(user_status_fetch_count_, 4u);
 }
 
-// TODO(crbug.com/565863579): Flaky timeout on Android waiting for
-// GlicHostRegistry in ExecuteJsTest.
-#if BUILDFLAG(IS_ANDROID)
-#define MAYBE_testInitializeFails DISABLED_testInitializeFails
-#else
-#define MAYBE_testInitializeFails testInitializeFails
-#endif
-IN_PROC_BROWSER_TEST_P(GlicApiTest, MAYBE_testInitializeFails) {
+IN_PROC_BROWSER_TEST_P(GlicApiTest, testInitializeFails) {
   service()->enabling().SetCompletedFre(prefs::FreStatus::kNotStarted);
   glic::GlicHistogramTester histogram_tester;
   ASSERT_OK(OpenGlicForActiveTab());
@@ -4053,7 +4058,11 @@ IN_PROC_BROWSER_TEST_P(GlicApiTest, testPopupOpens) {
   content::TestNavigationObserver observer(GURL("https://www.chromium.org"));
   observer.WatchExistingWebContents();
   observer.StartWatchingNewWebContents();
+  BrowserCreatedWaiter popup_waiter;
   ExecuteJsTest();
+  BrowserWindowInterface* popup = popup_waiter.Wait();
+  ASSERT_TRUE(popup);
+  EXPECT_EQ(popup->GetType(), BrowserWindowInterface::TYPE_POPUP);
   observer.Wait();
   EXPECT_EQ(GetPopupCount(), 1);
 }
@@ -4799,14 +4808,7 @@ IN_PROC_BROWSER_TEST_P(GlicApiTestWebAuthnInWarmedGuest,
 }
 #endif  // !BUILDFLAG(IS_ANDROID)
 
-// TODO(crbug.com/449764057): Flakes/fails on all platforms except windows.
-#if BUILDFLAG(IS_WIN)
-#define MAYBE_testGetPageMetadataOnNavigation testGetPageMetadataOnNavigation
-#else
-#define MAYBE_testGetPageMetadataOnNavigation \
-  DISABLED_testGetPageMetadataOnNavigation
-#endif
-IN_PROC_BROWSER_TEST_P(GlicApiTest, MAYBE_testGetPageMetadataOnNavigation) {
+IN_PROC_BROWSER_TEST_P(GlicApiTest, testGetPageMetadataOnNavigation) {
   ASSERT_TRUE(content::NavigateToURL(
       GetTabListInterface()->GetActiveTab()->GetContents(),
       embedded_test_server()->GetURL("/glic/browser_tests/test.html")));
@@ -5146,10 +5148,11 @@ IN_PROC_BROWSER_TEST_P(GlicApiTest,
   glic::GlicHistogramTester histogram_tester;
   ContinueJsTest();
   histogram_tester.ExpectBucketCount("Glic.Api.RequestCounts.CreateTab",
-                                     GlicRequestEvent::kRequestReceived, 1);
+                                     mojom::GlicRequestEvent::kRequestReceived,
+                                     1);
   histogram_tester.ExpectBucketCount(
       "Glic.Api.RequestCounts.CreateTab",
-      GlicRequestEvent::kRequestReceivedWhileInactive, 1);
+      mojom::GlicRequestEvent::kRequestReceivedWhileInactive, 1);
 }
 
 class GlicApiTestWithGeminiActOnWebPolicy : public GlicApiTest {

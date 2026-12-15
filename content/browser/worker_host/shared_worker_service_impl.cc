@@ -19,11 +19,13 @@
 #include "base/metrics/histogram_functions.h"
 #include "base/observer_list.h"
 #include "base/timer/elapsed_timer.h"
+#include "content/browser/cross_origin_storage/cross_origin_storage_types.h"
 #include "content/browser/devtools/shared_worker_devtools_agent_host.h"
 #include "content/browser/loader/file_url_loader_factory.h"
 #include "content/browser/security/cpsp/child_process_security_policy_impl.h"
 #include "content/browser/service_worker/service_worker_client.h"
 #include "content/browser/service_worker/service_worker_main_resource_handle.h"
+#include "content/browser/service_worker/service_worker_security_utils.h"
 #include "content/browser/storage_partition_impl.h"
 #include "content/browser/web_contents/web_contents_impl.h"
 #include "content/browser/worker_host/shared_worker_host.h"
@@ -45,11 +47,13 @@
 #include "mojo/public/cpp/bindings/remote.h"
 #include "net/base/isolation_info.h"
 #include "net/cookies/site_for_cookies.h"
+#include "net/http/http_response_headers.h"
 #include "net/storage_access_api/status.h"
 #include "services/network/public/cpp/permissions_policy/permissions_policy.h"
 #include "services/network/public/cpp/permissions_policy/permissions_policy_features_bitset.h"
 #include "services/network/public/mojom/fetch_api.mojom.h"
 #include "services/network/public/mojom/permissions_policy/permissions_policy_feature.mojom.h"
+#include "services/network/public/mojom/url_response_head.mojom.h"
 #include "third_party/blink/public/common/features.h"
 #include "third_party/blink/public/common/messaging/message_port_channel.h"
 #include "third_party/blink/public/common/storage_key/storage_key.h"
@@ -335,7 +339,7 @@ void SharedWorkerServiceImpl::ConnectToWorker(
     }
     if (base::FeatureList::IsEnabled(
             blink::features::kPermissionsPolicyForSharedWorkers)) {
-      if (host->instance().permissions_policy() != info->permissions_policy) {
+      if (host->instance().allow_parameter() != info->permissions_policy) {
         ScriptLoadFailed(
             std::move(client),
             "Failed to connect an existing shared worker because the allow "
@@ -526,6 +530,29 @@ SharedWorkerHost* SharedWorkerServiceImpl::CreateWorker(
     return nullptr;
   }
 
+  // Workers created via `StorageAccessHandle.SharedWorker()` pass a
+  // `storage_key_override`, and their requests are eligible to use the
+  // storage-access grant.
+  net::StorageAccessApiStatus storage_access_api_status =
+      storage_key_override.has_value()
+          ? net::StorageAccessApiStatus::kAccessViaAPI
+          : net::StorageAccessApiStatus::kNone;
+
+  base::flat_set<url::Origin> creator_cos_scope_ceiling;
+  if (base::FeatureList::IsEnabled(blink::features::kCrossOriginStorage)) {
+    if (creator.lifecycle_state() !=
+            RenderFrameHostImpl::LifecycleStateImpl::kSpeculative &&
+        creator.lifecycle_state() !=
+            RenderFrameHostImpl::LifecycleStateImpl::kPendingCommit &&
+        creator.GetLastCommittedURL().SchemeIsHTTPOrHTTPS()) {
+      if (const network::mojom::URLResponseHead* response =
+              creator.GetLastResponseHead()) {
+        creator_cos_scope_ceiling =
+            ParseCrossOriginStorageAllowOrigin(response->headers.get());
+      }
+    }
+  }
+
   // Create the host. We need to do this even before starting the worker,
   // because we are about to bounce to the IO thread. If another ConnectToWorker
   // request arrives in the meantime, it finds and reuses the host instead of
@@ -534,22 +561,31 @@ SharedWorkerHost* SharedWorkerServiceImpl::CreateWorker(
       worker_hosts_.insert(std::make_unique<SharedWorkerHost>(
           this, instance, std::move(site_instance),
           std::move(content_security_policies),
-          creator.policy_container_host()->Clone()));
+          creator.policy_container_host()->Clone(), storage_access_api_status,
+          std::move(creator_cos_scope_ceiling), creator.GetWeakDocumentPtr()));
   CHECK(insertion_result.second, base::NotFatalUntil::M160);
   SharedWorkerHost* host = insertion_result.first->get();
   shared_worker_hosts_[host->token()] = host;
 
+  base::WeakPtr<ServiceWorkerClient> parent_service_worker_client =
+      creator.GetLastCommittedServiceWorkerClient();
+  if (parent_service_worker_client &&
+      !service_worker_security_utils::
+          AreOriginsCompatibleForServiceWorkerClient(
+              instance.creator_storage_key().origin(),
+              parent_service_worker_client->key().origin())) {
+    parent_service_worker_client = nullptr;
+  }
   std::string fetch_event_client_id;
-  if (creator.GetLastCommittedServiceWorkerClient()) {
-    fetch_event_client_id =
-        creator.GetLastCommittedServiceWorkerClient()->client_uuid();
+  if (parent_service_worker_client) {
+    fetch_event_client_id = parent_service_worker_client->client_uuid();
   }
 
   auto service_worker_handle =
       std::make_unique<ServiceWorkerMainResourceHandle>(
           storage_partition_->GetServiceWorkerContext(), base::DoNothing(),
           std::move(fetch_event_client_id),
-          creator.GetLastCommittedServiceWorkerClient());
+          std::move(parent_service_worker_client));
   auto* service_worker_handle_raw = service_worker_handle.get();
   host->SetServiceWorkerHandle(std::move(service_worker_handle));
 
@@ -572,11 +608,6 @@ SharedWorkerHost* SharedWorkerServiceImpl::CreateWorker(
   // Cloning before std::move() so that the object can be used in two functions.
   auto cloned_outside_fetch_client_settings_object =
       outside_fetch_client_settings_object.Clone();
-
-  net::StorageAccessApiStatus storage_access_api_status =
-      storage_key_override.has_value()
-          ? net::StorageAccessApiStatus::kAccessViaAPI
-          : net::StorageAccessApiStatus::kNone;
 
   // TODO(mmenke): The site-for-cookies and NetworkAnonymizationKey arguments
   // leak data across NetworkIsolationKeys and allow same-site cookies to be

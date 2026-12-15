@@ -6,8 +6,8 @@
 #define THIRD_PARTY_BLINK_RENDERER_MODULES_PEERCONNECTION_RTC_PEER_CONNECTION_HANDLER_H_
 
 #include <stddef.h>
+#include <stdint.h>
 
-#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -341,10 +341,12 @@ class MODULES_EXPORT RTCPeerConnectionHandler {
   void CreateOfferOnSignalingThread(
       webrtc::CreateSessionDescriptionObserver* observer,
       webrtc::PeerConnectionInterface::RTCOfferAnswerOptions offer_options,
+      bool capture_synchronous_failure,
       blink::TransceiverStateSurfacer* transceiver_state_surfacer);
   void CreateAnswerOnSignalingThread(
       webrtc::CreateSessionDescriptionObserver* observer,
-      webrtc::PeerConnectionInterface::RTCOfferAnswerOptions answer_options);
+      webrtc::PeerConnectionInterface::RTCOfferAnswerOptions answer_options,
+      bool capture_synchronous_failure);
   Vector<std::unique_ptr<blink::RTCRtpSenderImpl>>::iterator FindSender(
       uintptr_t id);
   Vector<std::unique_ptr<blink::RTCRtpReceiverImpl>>::iterator FindReceiver(

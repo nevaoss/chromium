@@ -26,9 +26,6 @@
 #import "components/password_manager/core/browser/ui/affiliated_group.h"
 #import "components/password_manager/core/browser/ui/credential_ui_entry.h"
 #import "components/password_manager/core/browser/ui/password_check_referrer.h"
-#import "components/password_manager/core/common/password_manager_pref_names.h"
-#import "components/prefs/pref_service.h"
-#import "components/signin/public/identity_manager/objc/identity_manager_observer_bridge.h"
 #import "components/strings/grit/components_strings.h"
 #import "components/sync/service/sync_service.h"
 #import "components/sync/service/sync_service_utils.h"
@@ -139,59 +136,19 @@ bool IsPasswordCheckTappable(PasswordCheckUIState passwordCheckState) {
   }
 }
 
-// TODO(crbug.com/40261300): Remove when CredentialUIEntry operator== is fixed.
-template <typename T>
-bool AreNotesEqual(const T& lhs, const T& rhs) {
-  return std::ranges::equal(lhs, rhs, {},
-                            &password_manager::CredentialUIEntry::note,
-                            &password_manager::CredentialUIEntry::note);
-}
-
-bool AreNotesEqual(const std::vector<password_manager::AffiliatedGroup>& lhs,
-                   const std::vector<password_manager::AffiliatedGroup>& rhs) {
-  return std::ranges::equal(
-      lhs, rhs,
-      AreNotesEqual<base::span<const password_manager::CredentialUIEntry>>,
-      &password_manager::AffiliatedGroup::GetCredentials,
-      &password_manager::AffiliatedGroup::GetCredentials);
-}
-
-template <typename T>
-bool AreStoresEqual(const T& lhs, const T& rhs) {
-  return std::ranges::equal(lhs, rhs, {},
-                            &password_manager::CredentialUIEntry::stored_in,
-                            &password_manager::CredentialUIEntry::stored_in);
-}
-
-bool AreStoresEqual(const std::vector<password_manager::AffiliatedGroup>& lhs,
-                    const std::vector<password_manager::AffiliatedGroup>& rhs) {
-  return std::ranges::equal(
-      lhs, rhs,
-      AreStoresEqual<base::span<const password_manager::CredentialUIEntry>>,
-      &password_manager::AffiliatedGroup::GetCredentials,
-      &password_manager::AffiliatedGroup::GetCredentials);
-}
-
-template <typename T>
-bool AreIssuesEqual(const T& lhs, const T& rhs) {
-  return std::ranges::equal(
-      lhs, rhs, {}, &password_manager::CredentialUIEntry::password_issues,
-      &password_manager::CredentialUIEntry::password_issues);
-}
-
-bool AreIssuesEqual(const std::vector<password_manager::AffiliatedGroup>& lhs,
-                    const std::vector<password_manager::AffiliatedGroup>& rhs) {
-  return std::ranges::equal(
-      lhs, rhs,
-      AreIssuesEqual<base::span<const password_manager::CredentialUIEntry>>,
-      &password_manager::AffiliatedGroup::GetCredentials,
-      &password_manager::AffiliatedGroup::GetCredentials);
+// Appends `identifier` at the next consecutive section index in `model` and
+// records the index in `appendedSections`.
+void AppendSectionToModel(TableViewModel* model,
+                          NSMutableIndexSet* appendedSections,
+                          PasswordSectionIdentifier identifier) {
+  NSInteger sectionIndex = appendedSections.count;
+  [model insertSectionWithIdentifier:identifier atIndex:sectionIndex];
+  [appendedSections addIndex:sectionIndex];
 }
 
 }  // namespace
 
 @interface PasswordManagerViewController () <
-    IdentityManagerObserving,
     PopoverLabelViewControllerDelegate,
     TableViewIllustratedEmptyViewDelegate>
 
@@ -235,9 +192,6 @@ bool AreIssuesEqual(const std::vector<password_manager::AffiliatedGroup>& lhs,
 // Indicates whether the check button should be shown or not.
 @property(nonatomic, assign) BOOL shouldShowCheckButton;
 
-// The PrefService passed to this instance.
-@property(nonatomic, assign) PrefService* prefService;
-
 // The header for save passwords switch section.
 @property(nonatomic, readonly)
     TableViewLinkHeaderFooterItem* manageAccountLinkItem;
@@ -275,9 +229,8 @@ bool AreIssuesEqual(const std::vector<password_manager::AffiliatedGroup>& lhs,
   std::vector<password_manager::CredentialUIEntry> _blockedSites;
   // The list of the user's saved grouped passwords.
   std::vector<password_manager::AffiliatedGroup> _affiliatedGroups;
-  // IdentityManager Observer.
-  std::unique_ptr<signin::IdentityManagerObserverBridge>
-      _identityManagerObserver;
+  // Boolean indicating whether adding new passwords is allowed.
+  BOOL _allowsAddPassword;
   // Boolean indicating if password forms have been received for the first time.
   // Used to show a loading indicator while waiting for the store response.
   BOOL _didReceivePasswords;
@@ -329,17 +282,9 @@ bool AreIssuesEqual(const std::vector<password_manager::AffiliatedGroup>& lhs,
 
 #pragma mark - Initialization
 
-- (instancetype)initWithIdentityManager:
-                    (signin::IdentityManager*)identityManager
-                            prefService:(PrefService*)prefService
-                 shouldOpenInSearchMode:(BOOL)shouldOpenInSearchMode {
+- (instancetype)initWithShouldOpenInSearchMode:(BOOL)shouldOpenInSearchMode {
   self = [super initWithStyle:ChromeTableViewStyle()];
   if (self) {
-    _prefService = prefService;
-    _identityManagerObserver =
-        std::make_unique<signin::IdentityManagerObserverBridge>(identityManager,
-                                                                self);
-
     self.shouldDisableDoneButtonOnEdit = YES;
     self.searchTerm = @"";
 
@@ -350,12 +295,6 @@ bool AreIssuesEqual(const std::vector<password_manager::AffiliatedGroup>& lhs,
     [self updateUIForEditState];
   }
   return self;
-}
-
-- (void)dealloc {
-  // Not an invariant due to possible race conditions. DCHECKing for debugging
-  // purposes. See crbug.com/40067451.
-  DCHECK(!_identityManagerObserver.get());
 }
 
 - (void)setMostRecentlyUpdatedPasswordDetails:
@@ -538,48 +477,7 @@ bool AreIssuesEqual(const std::vector<password_manager::AffiliatedGroup>& lhs,
 
   // Don't show sections hidden when search controller is displayed.
   if (!_tableIsInSearchMode) {
-    // Manage account header.
-    [model addSectionWithIdentifier:SectionIdentifierManageAccountHeader];
-    [model setHeader:self.manageAccountLinkItem
-        forSectionWithIdentifier:SectionIdentifierManageAccountHeader];
-
-    // Trusted Vault widget promo.
-    if (_shouldShowTrustedVaultWidgetPromo) {
-      [model addSectionWithIdentifier:SectionIdentifierTrustedVaultWidgetPromo];
-      [model addItem:self.trustedVaultWidgetPromoItem
-          toSectionWithIdentifier:SectionIdentifierTrustedVaultWidgetPromo];
-      [self recordTrustedVaultWidgetPromoImpression];
-    }
-
-    // Widget promo.
-    if (_shouldShowPasswordManagerWidgetPromo) {
-      [model addSectionWithIdentifier:SectionIdentifierWidgetPromo];
-      [model addItem:self.widgetPromoItem
-          toSectionWithIdentifier:SectionIdentifierWidgetPromo];
-    }
-
-    // Password check.
-    [model addSectionWithIdentifier:SectionIdentifierPasswordCheck];
-
-    [self updatePasswordCheckStatusLabelWithState:_passwordCheckState];
-    [model addItem:self.passwordProblemsItem
-        toSectionWithIdentifier:SectionIdentifierPasswordCheck];
-
-    [self updatePasswordCheckButtonWithState:_passwordCheckState];
-
-    // Only add check button if the current PasswordCheckUIState requires the
-    // button to be shown.
-    if (self.shouldShowCheckButton) {
-      [model addItem:self.checkForProblemsItem
-          toSectionWithIdentifier:SectionIdentifierPasswordCheck];
-    }
-
-    // Add Password button.
-    if ([self allowsAddPassword]) {
-      [model addSectionWithIdentifier:SectionIdentifierAddPasswordButton];
-      [model addItem:self.addPasswordItem
-          toSectionWithIdentifier:SectionIdentifierAddPasswordButton];
-    }
+    [self insertUpperSectionsInModel];
   }
 
   // Saved passwords.
@@ -716,18 +614,10 @@ bool AreIssuesEqual(const std::vector<password_manager::AffiliatedGroup>& lhs,
 
 - (void)reportDismissalUserAction {
   base::RecordAction(base::UserMetricsAction("MobilePasswordsSettingsClose"));
-  _identityManagerObserver.reset();
 }
 
 - (void)reportBackUserAction {
   base::RecordAction(base::UserMetricsAction("MobilePasswordsSettingsBack"));
-  _identityManagerObserver.reset();
-}
-
-- (void)settingsWillBeDismissed {
-  CHECK(self.prefService);
-  _identityManagerObserver.reset();
-  self.prefService = nullptr;
 }
 
 #pragma mark - Items
@@ -955,6 +845,19 @@ bool AreIssuesEqual(const std::vector<password_manager::AffiliatedGroup>& lhs,
   }
 }
 
+- (void)setAllowsAddPassword:(BOOL)allowsAddPassword {
+  if (_allowsAddPassword == allowsAddPassword) {
+    return;
+  }
+  _allowsAddPassword = allowsAddPassword;
+
+  // Reload data to update the add password button. No need to reload before the
+  // view is loaded, as loading the view triggers a data reload.
+  if (self.viewLoaded) {
+    [self reloadData];
+  }
+}
+
 - (void)setAffiliatedGroups:
             (const std::vector<password_manager::AffiliatedGroup>&)
                 affiliatedGroups
@@ -970,15 +873,8 @@ bool AreIssuesEqual(const std::vector<password_manager::AffiliatedGroup>& lhs,
     _affiliatedGroups = affiliatedGroups;
     [self hideLoadingSpinnerBackground];
   } else {
-    // The AffiliatedGroup equality operator ignores the password stores, but
-    // this UI cares, see password_manager::ShouldShowLocalOnlyIcon().
-    // The AffiliatedGroup equality operator ignores password notes, but the UI
-    // should be updated so that any changes to just notes are visible.
     if (_affiliatedGroups == affiliatedGroups &&
-        _blockedSites == blockedSites &&
-        AreStoresEqual(_affiliatedGroups, affiliatedGroups) &&
-        AreIssuesEqual(_affiliatedGroups, affiliatedGroups) &&
-        AreNotesEqual(_affiliatedGroups, affiliatedGroups)) {
+        _blockedSites == blockedSites) {
       return;
     }
 
@@ -1142,98 +1038,12 @@ bool AreIssuesEqual(const std::vector<password_manager::AffiliatedGroup>& lhs,
 
   [self hideScrim];
   [self searchForTerm:@""];
-  // Recover save passwords switch section.
-  TableViewModel* model = self.tableViewModel;
+  // Recover sections hidden during search mode.
   [self.tableView
       performBatchUpdates:^{
-        int sectionIndex = 0;
-        NSMutableArray<NSIndexPath*>* rowsIndexPaths =
-            [[NSMutableArray alloc] init];
-
-        // Add manage account header.
-        [model insertSectionWithIdentifier:SectionIdentifierManageAccountHeader
-                                   atIndex:sectionIndex];
-        [model setHeader:self.manageAccountLinkItem
-            forSectionWithIdentifier:SectionIdentifierManageAccountHeader];
-        [self.tableView
-              insertSections:[NSIndexSet indexSetWithIndex:sectionIndex]
-            withRowAnimation:UITableViewRowAnimationFade];
-
-        sectionIndex++;
-        // Add the trusted vault promo section.
-        if (_shouldShowTrustedVaultWidgetPromo) {
-          [model insertSectionWithIdentifier:
-                     SectionIdentifierTrustedVaultWidgetPromo
-                                     atIndex:sectionIndex];
-          [self.tableView
-                insertSections:[NSIndexSet indexSetWithIndex:sectionIndex]
-              withRowAnimation:UITableViewRowAnimationFade];
-          [model addItem:self.trustedVaultWidgetPromoItem
-              toSectionWithIdentifier:SectionIdentifierTrustedVaultWidgetPromo];
-
-          sectionIndex++;
-        }
-
-        // Add widget promo section.
-        if (_shouldShowPasswordManagerWidgetPromo) {
-          [model insertSectionWithIdentifier:SectionIdentifierWidgetPromo
-                                     atIndex:sectionIndex];
-          [self.tableView
-                insertSections:[NSIndexSet indexSetWithIndex:sectionIndex]
-              withRowAnimation:UITableViewRowAnimationFade];
-          [model addItem:self.widgetPromoItem
-              toSectionWithIdentifier:SectionIdentifierWidgetPromo];
-
-          sectionIndex++;
-        }
-
-        // Add "Password check" section.
-        [model insertSectionWithIdentifier:SectionIdentifierPasswordCheck
-                                   atIndex:sectionIndex];
-        NSInteger checkSection =
-            [model sectionForSectionIdentifier:SectionIdentifierPasswordCheck];
-
-        [self.tableView
-              insertSections:[NSIndexSet indexSetWithIndex:sectionIndex]
-            withRowAnimation:UITableViewRowAnimationFade];
-        [model addItem:self.passwordProblemsItem
-            toSectionWithIdentifier:SectionIdentifierPasswordCheck];
-        [rowsIndexPaths addObject:[NSIndexPath indexPathForRow:0
-                                                     inSection:checkSection]];
-        // Only add check button if the current PasswordCheckUIState requires
-        // the button to be shown.
-        if (self.shouldShowCheckButton) {
-          [model addItem:self.checkForProblemsItem
-              toSectionWithIdentifier:SectionIdentifierPasswordCheck];
-
-          [rowsIndexPaths addObject:[NSIndexPath indexPathForRow:1
-                                                       inSection:checkSection]];
-        }
-        sectionIndex++;
-
-        // Add "Add Password" button.
-        if ([self allowsAddPassword]) {
-          [model insertSectionWithIdentifier:SectionIdentifierAddPasswordButton
-                                     atIndex:sectionIndex];
-          [self.tableView
-                insertSections:[NSIndexSet indexSetWithIndex:sectionIndex]
-              withRowAnimation:UITableViewRowAnimationFade];
-          [model addItem:self.addPasswordItem
-              toSectionWithIdentifier:SectionIdentifierAddPasswordButton];
-          [rowsIndexPaths
-              addObject:
-                  [NSIndexPath
-                      indexPathForRow:0
-                            inSection:
-                                [model
-                                    sectionForSectionIdentifier:
-                                        SectionIdentifierAddPasswordButton]]];
-          sectionIndex++;
-        }
-
-        [self.tableView insertRowsAtIndexPaths:rowsIndexPaths
-                              withRowAnimation:UITableViewRowAnimationFade];
-
+        NSIndexSet* insertedSections = [self insertUpperSectionsInModel];
+        [self.tableView insertSections:insertedSections
+                      withRowAnimation:UITableViewRowAnimationFade];
         _tableIsInSearchMode = NO;
       }
                completion:nil];
@@ -1259,6 +1069,62 @@ bool AreIssuesEqual(const std::vector<password_manager::AffiliatedGroup>& lhs,
 }
 
 #pragma mark - Private methods
+
+// Inserts the upper sections (above saved passwords) into `self.tableViewModel`
+// starting at index 0 and returns the inserted section indices.
+- (NSIndexSet*)insertUpperSectionsInModel {
+  TableViewModel* model = self.tableViewModel;
+  NSMutableIndexSet* insertedSections = [NSMutableIndexSet indexSet];
+
+  // Manage account header.
+  AppendSectionToModel(model, insertedSections,
+                       SectionIdentifierManageAccountHeader);
+  [model setHeader:self.manageAccountLinkItem
+      forSectionWithIdentifier:SectionIdentifierManageAccountHeader];
+
+  // Trusted Vault widget promo.
+  if (_shouldShowTrustedVaultWidgetPromo) {
+    AppendSectionToModel(model, insertedSections,
+                         SectionIdentifierTrustedVaultWidgetPromo);
+    [model addItem:self.trustedVaultWidgetPromoItem
+        toSectionWithIdentifier:SectionIdentifierTrustedVaultWidgetPromo];
+    [self recordTrustedVaultWidgetPromoImpression];
+  }
+
+  // Widget promo.
+  if (_shouldShowPasswordManagerWidgetPromo) {
+    AppendSectionToModel(model, insertedSections, SectionIdentifierWidgetPromo);
+    [model addItem:self.widgetPromoItem
+        toSectionWithIdentifier:SectionIdentifierWidgetPromo];
+  }
+
+  // Password check.
+  AppendSectionToModel(model, insertedSections, SectionIdentifierPasswordCheck);
+  // Must run before adding `self.passwordProblemsItem` to `model` so
+  // `-reconfigureCellsForItems:` remains a no-op during `performBatchUpdates:`
+  // before `self.tableView` inserts the section.
+  [self updatePasswordCheckStatusLabelWithState:self.passwordCheckState];
+  [model addItem:self.passwordProblemsItem
+      toSectionWithIdentifier:SectionIdentifierPasswordCheck];
+
+  [self updatePasswordCheckButtonWithState:self.passwordCheckState];
+  // Only add check button if the current `PasswordCheckUIState` requires the
+  // button to be shown.
+  if (self.shouldShowCheckButton) {
+    [model addItem:self.checkForProblemsItem
+        toSectionWithIdentifier:SectionIdentifierPasswordCheck];
+  }
+
+  // Add Password button.
+  if (_allowsAddPassword) {
+    AppendSectionToModel(model, insertedSections,
+                         SectionIdentifierAddPasswordButton);
+    [model addItem:self.addPasswordItem
+        toSectionWithIdentifier:SectionIdentifierAddPasswordButton];
+  }
+
+  return insertedSections;
+}
 
 // Attempts to show the Level Up Password Checkup IPH bubble.
 - (void)maybeShowLevelUpWalkthroughIPH {
@@ -1907,17 +1773,6 @@ bool AreIssuesEqual(const std::vector<password_manager::AffiliatedGroup>& lhs,
   }
 }
 
-- (bool)allowsAddPassword {
-  if (!self.prefService) {
-    return NO;
-  }
-  // If the settings are managed by enterprise policy and the password manager
-  // is not enabled, there won't be any add functionality.
-  const char* prefName = password_manager::prefs::kCredentialsEnableService;
-  return !self.prefService->IsManagedPreference(prefName) ||
-         self.prefService->GetBoolean(prefName);
-}
-
 // Configures the title of this ViewController.
 - (void)setUpTitle {
   self.title = l10n_util::GetNSString(IDS_IOS_PASSWORD_MANAGER);
@@ -2273,7 +2128,7 @@ bool AreIssuesEqual(const std::vector<password_manager::AffiliatedGroup>& lhs,
     case ItemTypeCheckForProblemsButton:
       return self.checkForProblemsItem.isEnabled;
     case ItemTypeAddPasswordButton:
-      return [self allowsAddPassword];
+      return _allowsAddPassword;
     case ItemTypeWidgetPromo:
     case ItemTypeTrustedVaultWidgetPromo:
       return NO;
@@ -2392,20 +2247,12 @@ bool AreIssuesEqual(const std::vector<password_manager::AffiliatedGroup>& lhs,
   }
 }
 
-#pragma mark - IdentityManagerObserving
-
-- (void)primaryAccountDidChange:
-    (const signin::PrimaryAccountChangeEvent&)event {
-  [self reloadData];
-}
-
 #pragma mark - UIAdaptivePresentationControllerDelegate
 
 - (void)presentationControllerDidDismiss:
     (UIPresentationController*)presentationController {
   base::RecordAction(
       base::UserMetricsAction("IOSPasswordsSettingsCloseWithSwipe"));
-  _identityManagerObserver.reset();
 }
 
 #pragma mark - TableViewIllustratedEmptyViewDelegate

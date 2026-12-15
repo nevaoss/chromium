@@ -110,8 +110,6 @@ class CORE_EXPORT AXObjectCache : public GarbageCollected<AXObjectCache> {
   virtual void RemoveAXObjectsInLayoutSubtree(LayoutObject*) = 0;
   virtual void RemovePopup(Document*) = 0;
 
-  virtual const Element* RootAXEditableElement(const Node*) = 0;
-
   // Called when aspects of the style (e.g. color, alignment) change.
   virtual void StyleChanged(const LayoutObject*,
                             bool visibility_or_inertness_changed = false) = 0;
@@ -239,7 +237,7 @@ class CORE_EXPORT AXObjectCache : public GarbageCollected<AXObjectCache> {
       size_t max_nodes,
       base::TimeDelta timeout,
       ui::AXTreeUpdate*,
-      std::set<ui::AXSerializationErrorFlag>* out_error) = 0;
+      ui::AXSerializationErrorFlagSet* out_error) = 0;
 
   // Recompute the entire tree and reserialize it.
   // This method is useful when something that potentially affects most of the

@@ -20,7 +20,7 @@ import type {
   Bluetooth,
   Browser,
   BrowsingContext,
-  Cdp,
+  GoogCdp,
   Emulation,
   Input,
   Network,
@@ -71,6 +71,9 @@ export interface BidiCommandParameterParser {
   parseSimulateGattDisconnectionParameters(
     params: unknown,
   ): Bluetooth.SimulateGattDisconnectionParameters;
+  parseSimulateGattMtuChangeParameters(
+    params: unknown,
+  ): Bluetooth.SimulateGattMtuChangeParameters;
   parseSimulatePreconnectedPeripheralParameters(
     params: unknown,
   ): Bluetooth.SimulatePreconnectedPeripheralParameters;
@@ -132,9 +135,9 @@ export interface BidiCommandParameterParser {
 
   // CDP module
   // keep-sorted start block=yes
-  parseGetSessionParams(params: unknown): Cdp.GetSessionParameters;
-  parseResolveRealmParams(params: unknown): Cdp.ResolveRealmParameters;
-  parseSendCommandParams(params: unknown): Cdp.SendCommandParameters;
+  parseGetSessionParams(params: unknown): GoogCdp.GetSessionParameters;
+  parseResolveRealmParams(params: unknown): GoogCdp.ResolveRealmParameters;
+  parseSendCommandParams(params: unknown): GoogCdp.SendCommandParameters;
   // keep-sorted end
 
   // Emulation module

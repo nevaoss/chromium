@@ -31,9 +31,11 @@
 #import "ios/chrome/browser/intelligence/actor/public/actor_task_intervention_delegate.h"
 #import "ios/chrome/browser/intelligence/actor/public/actor_task_updates_observer.h"
 #import "ios/chrome/browser/intelligence/actor/public/actor_types.h"
+#import "ios/chrome/browser/intelligence/actor/test/controllable_actor_tool.h"
 #import "ios/chrome/browser/intelligence/actor/test/fake_actor_task_intervention_delegate.h"
 #import "ios/chrome/browser/intelligence/actor/tools/model/actor_tool_factory.h"
 #import "ios/chrome/browser/intelligence/actor/tools/model/actor_tool_request.h"
+#import "ios/chrome/browser/intelligence/actor/tools/utils/profile_context_resolver.h"
 #import "ios/chrome/browser/intelligence/actor/util/actor_test_utils.h"
 #import "ios/chrome/browser/intelligence/features/features.h"
 #import "ios/chrome/browser/shared/model/browser/browser_list.h"
@@ -321,21 +323,31 @@ class ActorTaskTest : public PlatformTest {
         {kEnableBackgroundContinuedProcessing});
     profile_ = TestProfileIOS::Builder().Build();
     journal_ = std::make_unique<AggregatedJournal>();
-    tool_factory_ = std::make_unique<ActorToolFactory>(profile_.get());
+    tool_factory_ = CreateToolFactory();
+    profile_context_resolver_ =
+        std::make_unique<ProfileContextResolver>(profile_.get());
 
     task_ = std::make_unique<ActorTask>(
         ActorTaskId(1), "Test Task", TestSource(),
         /*allow_incognito_web_states=*/false, journal_.get(),
-        tool_factory_.get(), BrowserListFactory::GetForProfile(profile_.get()),
+        tool_factory_.get(), profile_context_resolver_.get(),
+        BrowserListFactory::GetForProfile(profile_.get()),
         /*policy_checker=*/nullptr, base::DoNothing());
   }
 
   void TearDown() override {
     task_.reset();
+    profile_context_resolver_.reset();
     tool_factory_.reset();
     journal_.reset();
     profile_.reset();
     PlatformTest::TearDown();
+  }
+
+  // Returns the factory used by the task to create tools. Overridden by
+  // fixtures that drive tool execution by hand.
+  virtual std::unique_ptr<ActorToolFactory> CreateToolFactory() {
+    return std::make_unique<ActorToolFactory>(profile_.get());
   }
 
   void AddControlledWebState(base::WeakPtr<web::WebState> web_state) {
@@ -391,6 +403,7 @@ class ActorTaskTest : public PlatformTest {
   std::unique_ptr<TestProfileIOS> profile_;
   std::unique_ptr<AggregatedJournal> journal_;
   std::unique_ptr<ActorToolFactory> tool_factory_;
+  std::unique_ptr<ProfileContextResolver> profile_context_resolver_;
   std::unique_ptr<ActorTask> task_;
 };
 
@@ -1360,6 +1373,7 @@ TEST_F(ActorTaskTest, KeepRenderProcessAliveFollowsControlState) {
   auto scoped_task = std::make_unique<ActorTask>(
       ActorTaskId(42), "Scoped Task", TestSource(),
       /*allow_incognito_web_states=*/false, journal_.get(), tool_factory_.get(),
+      profile_context_resolver_.get(),
       BrowserListFactory::GetForProfile(profile_.get()),
       /*policy_checker=*/nullptr, base::DoNothing());
   scoped_task->Act({}, "update", base::DoNothing());
@@ -1554,6 +1568,7 @@ TEST_F(ActorTaskBackgroundingTest, DestructorFinalizesBackgroundTask) {
   auto task = std::make_unique<ActorTask>(
       ActorTaskId(1), "Test Task", TestSource(),
       /*allow_incognito_web_states=*/false, journal_.get(), tool_factory_.get(),
+      profile_context_resolver_.get(),
       BrowserListFactory::GetForProfile(profile_.get()),
       /*policy_checker=*/nullptr, base::DoNothing());
   task->background_worker()->SetContext(context);
@@ -1698,6 +1713,7 @@ TEST_F(ActorTaskTest,
   auto task = std::make_unique<ActorTask>(
       ActorTaskId(1), "Test Task", TestSource(),
       /*allow_incognito_web_states=*/false, journal_.get(), tool_factory_.get(),
+      profile_context_resolver_.get(),
       BrowserListFactory::GetForProfile(profile_.get()),
       /*policy_checker=*/nullptr, base::DoNothing());
 
@@ -1966,13 +1982,39 @@ TEST_F(ActorTaskTest, InterruptWaitingUserConfirmationSyncResolution) {
   EXPECT_EQ(state_after_completion, ActorTaskState::kWaitingOnUser);
 }
 
+// Test fixture for tool interrupts, driving a tool whose validation and
+// execution are completed by hand.
+class ActorTaskToolInterruptTest : public ActorTaskTest {
+ protected:
+  std::unique_ptr<ActorToolFactory> CreateToolFactory() override {
+    return std::make_unique<ControllableActorToolFactory>(profile_.get(),
+                                                          hooks_);
+  }
+
+  // Starts a single-action sequence. Returns once the tool is executing.
+  void StartActionAndWaitForExecuting() {
+    std::vector<std::unique_ptr<ActorToolRequest>> actions;
+    actions.push_back(MakeSuccessfulActorToolRequest());
+    task_->Act(std::move(actions), "test update", base::DoNothing());
+    ASSERT_TRUE(base::test::RunUntil(
+        [this]() { return !hooks_.validate_callback.is_null(); }));
+    std::move(hooks_.validate_callback).Run(ToolExecutionResult::Ok());
+    ASSERT_TRUE(base::test::RunUntil(
+        [this]() { return !hooks_.execute_callback.is_null(); }));
+    ASSERT_EQ(task_->GetState(), ActorTaskState::kActing);
+  }
+
+  ControllableToolHooks hooks_;
+};
+
 // Tests that a tool interrupt transitions the task to `kWaitingOnUser` without
 // prompting.
-TEST_F(ActorTaskTest, InterruptForToolWaitsOnUserWithoutPrompting) {
+TEST_F(ActorTaskToolInterruptTest,
+       InterruptForToolWaitsOnUserWithoutPrompting) {
   FakeActorTaskInterventionDelegate* delegate =
       [[FakeActorTaskInterventionDelegate alloc] init];
   task_->SetInterventionDelegate(delegate);
-  SetTaskState(ActorTaskState::kActing);
+  ASSERT_NO_FATAL_FAILURE(StartActionAndWaitForExecuting());
 
   task_->engine().InterruptFromTool();
   FlushCurrentSequence();
@@ -1982,10 +2024,13 @@ TEST_F(ActorTaskTest, InterruptForToolWaitsOnUserWithoutPrompting) {
 }
 
 // Tests that a tool interrupt leaves a task outside executing states unchanged.
-TEST_F(ActorTaskTest, InterruptForToolIgnoredWhenNotExecuting) {
+TEST_F(ActorTaskToolInterruptTest, InterruptForToolIgnoredWhenNotExecuting) {
+  ASSERT_NO_FATAL_FAILURE(StartActionAndWaitForExecuting());
   SetTaskState(ActorTaskState::kPausedByUser);
 
   task_->engine().InterruptFromTool();
+  // Drain the sequence, since an ignored interrupt has no observable signal.
+  FlushCurrentSequence();
 
   EXPECT_EQ(task_->GetState(), ActorTaskState::kPausedByUser);
 }
@@ -2321,6 +2366,7 @@ TEST_F(ActorTaskTest, TtcTaskSourceKeepsTabHelperInactive) {
       ActorTaskId(42), "TTC Task",
       TaskSourceInfo(TaskSourceInfo::Client::kTtc, /*id=*/std::nullopt),
       /*allow_incognito_web_states=*/false, journal_.get(), tool_factory_.get(),
+      profile_context_resolver_.get(),
       BrowserListFactory::GetForProfile(profile_.get()),
       /*policy_checker=*/nullptr, base::DoNothing());
 
@@ -2343,4 +2389,132 @@ TEST_F(ActorTaskTest, TtcTaskSourceKeepsTabHelperInactive) {
   EXPECT_EQ(ActorControlState::kInactive, tab_helper->GetControlState());
 }
 
+// Tests that `ConfirmNavigationToOrigin` invokes the registered callback
+// synchronously and posts the decision reply asynchronously.
+TEST_F(ActorTaskTest, ConfirmNavigationToOrigin_ForwardsRequestAndDecision) {
+  bool callback_invoked = false;
+  std::optional<url::Origin> received_origin;
+
+  task_->SetNavigationConfirmationCallback(base::BindLambdaForTesting(
+      [&](const url::Origin& origin,
+          NavigationConfirmationDecisionCallback decision_callback) {
+        callback_invoked = true;
+        received_origin = origin;
+        std::move(decision_callback).Run(true);
+      }));
+
+  const url::Origin target_origin =
+      url::Origin::Create(GURL("https://www.airline.com"));
+  base::test::TestFuture<bool> decision_future;
+  task_->ConfirmNavigationToOrigin(target_origin,
+                                   decision_future.GetCallback());
+
+  // The outbound request runs synchronously, while the decision reply is posted
+  // so it never re-enters the caller on the same stack frame
+  EXPECT_TRUE(callback_invoked);
+  EXPECT_FALSE(decision_future.IsReady());
+
+  EXPECT_TRUE(decision_future.Get());
+  ASSERT_TRUE(received_origin.has_value());
+  EXPECT_EQ(target_origin, *received_origin);
+}
+
+// Tests that `ConfirmNavigationToOrigin` fails closed synchronously when
+// `SetNavigationConfirmationCallback` is not called.
+TEST_F(ActorTaskTest, ConfirmNavigationToOrigin_WithoutCallback_FailsClosed) {
+  const url::Origin target_origin =
+      url::Origin::Create(GURL("https://www.airline.com"));
+
+  base::test::TestFuture<bool> no_callback_future;
+  task_->ConfirmNavigationToOrigin(target_origin,
+                                   no_callback_future.GetCallback());
+  EXPECT_TRUE(no_callback_future.IsReady());
+  EXPECT_FALSE(no_callback_future.Get());
+}
+
+// Tests that `ConfirmNavigationToOrigin` fails closed synchronously without
+// invoking the callback when the task is stopped.
+TEST_F(ActorTaskTest, ConfirmNavigationToOrigin_AfterStop_FailsClosed) {
+  const url::Origin target_origin =
+      url::Origin::Create(GURL("https://www.airline.com"));
+
+  bool callback_invoked = false;
+  task_->SetNavigationConfirmationCallback(base::BindLambdaForTesting(
+      [&](const url::Origin& origin,
+          NavigationConfirmationDecisionCallback decision_callback) {
+        callback_invoked = true;
+        std::move(decision_callback).Run(true);
+      }));
+
+  task_->Stop(ActorTaskStoppedReason::kStoppedByUser);
+  base::test::TestFuture<bool> stopped_future;
+  task_->ConfirmNavigationToOrigin(target_origin, stopped_future.GetCallback());
+
+  EXPECT_TRUE(stopped_future.IsReady());
+  EXPECT_FALSE(stopped_future.Get());
+  EXPECT_FALSE(callback_invoked);
+}
+
+// Tests that `ConfirmNavigationToOrigin` fails closed when the task is stopped
+// while the confirmation request is in flight, even if the external callback
+// later resolves with `true`.
+TEST_F(ActorTaskTest, ConfirmNavigationToOrigin_StopWhileInFlight_FailsClosed) {
+  const url::Origin target_origin =
+      url::Origin::Create(GURL("https://www.airline.com"));
+
+  base::test::TestFuture<NavigationConfirmationDecisionCallback>
+      in_flight_future;
+  task_->SetNavigationConfirmationCallback(base::BindLambdaForTesting(
+      [&](const url::Origin& origin,
+          NavigationConfirmationDecisionCallback decision_callback) {
+        in_flight_future.SetValue(std::move(decision_callback));
+      }));
+
+  base::test::TestFuture<bool> decision_future;
+  task_->ConfirmNavigationToOrigin(target_origin,
+                                   decision_future.GetCallback());
+
+  // Wait until the outbound request has been delivered and is in flight.
+  NavigationConfirmationDecisionCallback in_flight_callback =
+      in_flight_future.Take();
+  EXPECT_FALSE(decision_future.IsReady());
+
+  // Stop the task while the confirmation request is still in flight, then
+  // resolve the in-flight callback with `true`.
+  task_->Stop(ActorTaskStoppedReason::kStoppedByUser);
+  std::move(in_flight_callback).Run(/*permission_granted=*/true);
+
+  EXPECT_FALSE(decision_future.Get());
+}
+
+// Tests that `ConfirmNavigationToOrigin` fails closed when the callback is
+// cleared via `SetNavigationConfirmationCallback({})` while a request is in
+// flight, even if the previous callback later resolves with `true`.
+TEST_F(ActorTaskTest,
+       ConfirmNavigationToOrigin_ClearCallbackWhileInFlight_FailsClosed) {
+  const url::Origin target_origin =
+      url::Origin::Create(GURL("https://www.airline.com"));
+  base::test::TestFuture<NavigationConfirmationDecisionCallback>
+      in_flight_future;
+  task_->SetNavigationConfirmationCallback(base::BindLambdaForTesting(
+      [&](const url::Origin& origin,
+          NavigationConfirmationDecisionCallback decision_callback) {
+        in_flight_future.SetValue(std::move(decision_callback));
+      }));
+
+  base::test::TestFuture<bool> decision_future;
+  task_->ConfirmNavigationToOrigin(target_origin,
+                                   decision_future.GetCallback());
+
+  NavigationConfirmationDecisionCallback in_flight_callback =
+      in_flight_future.Take();
+  EXPECT_FALSE(decision_future.IsReady());
+
+  // Clear the callback while the confirmation request is in flight, then
+  // resolve the in-flight callback with `true`.
+  task_->SetNavigationConfirmationCallback({});
+  std::move(in_flight_callback).Run(/*permission_granted=*/true);
+
+  EXPECT_FALSE(decision_future.Get());
+}
 }  // namespace actor

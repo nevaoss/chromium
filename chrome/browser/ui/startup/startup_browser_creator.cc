@@ -9,9 +9,11 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <tuple>
 #include <utility>
 
 #include "apps/switches.h"
+#include "base/auto_reset.h"
 #include "base/command_line.h"
 #include "base/debug/dump_without_crashing.h"
 #include "base/feature_list.h"
@@ -140,6 +142,10 @@
 #include "chrome/credential_provider/common/gcp_strings.h"
 #endif  // BUILDFLAG(IS_WIN)
 
+#if BUILDFLAG(IS_LINUX)
+#include "base/nix/xdg_util.h"
+#endif
+
 #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN)
 #include "chrome/browser/headless/headless_mode_util.h"
 #include "chrome/browser/ui/startup/web_app_info_recorder_utils.h"
@@ -214,6 +220,26 @@ bool CanOpenProfileOnStartup(StartupProfileInfo profile_info) {
 #endif
 }
 
+#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC)
+// Returns the `OmniboxEverywhereController` that should handle startup, or null
+// if `command_line` lacks --omnibox-everywhere or Omnibox Everywhere is
+// unavailable or disabled (e.g. by the SearchFromDesktopEnabled policy). When
+// null, startup ignores the switch, so existing Omnibox Everywhere shortcuts
+// open a browser window instead of exiting with no UI.
+omnibox_everywhere::OmniboxEverywhereController*
+GetOmniboxEverywhereControllerForStartup(
+    const base::CommandLine& command_line) {
+  if (!command_line.HasSwitch(switches::kOmniboxEverywhere) ||
+      !base::FeatureList::IsEnabled(omnibox::kOmniboxEverywhere) ||
+      !g_browser_process || !g_browser_process->GetFeatures()) {
+    return nullptr;
+  }
+  omnibox_everywhere::OmniboxEverywhereController* controller =
+      g_browser_process->GetFeatures()->omnibox_everywhere_controller();
+  return controller && controller->IsEnabled() ? controller : nullptr;
+}
+#endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC)
+
 #if !BUILDFLAG(IS_CHROMEOS)
 StartupProfileMode GetStartupProfileMode(
     ProfileManager* profile_manager,
@@ -247,11 +273,13 @@ StartupProfileMode GetStartupProfileMode(
     return StartupProfileMode::kBrowserWindow;
   }
 
+#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC)
   // Don't show the picker if Omnibox Everywhere is explicitly requested to
   // open. `OmniboxEverywhereController` will decide which profile to load.
-  if (command_line.HasSwitch(switches::kOmniboxEverywhere)) {
+  if (GetOmniboxEverywhereControllerForStartup(command_line)) {
     return StartupProfileMode::kBrowserWindow;
   }
+#endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC)
 
 #if BUILDFLAG(IS_WIN)
   // Don't show the picker if trying to uninstall an app. This URL param should
@@ -785,8 +813,21 @@ void StartupBrowserCreator::LaunchBrowser(
                restore_tabbed_browser);
   }
   in_synchronous_profile_launch_ = false;
+#if BUILDFLAG(IS_LINUX)
+  if (!launching_last_opened_profiles_) {
+    DiscardLeftoverActivationTokenIfNeeded();
+  }
+#endif
   ProfileLaunchObserver::AddLaunched(profile);
 }
+
+#if BUILDFLAG(IS_LINUX)
+void StartupBrowserCreator::DiscardLeftoverActivationTokenIfNeeded() {
+  if (std::exchange(discard_activation_token_after_launch_, false)) {
+    std::ignore = base::nix::TakeXdgActivationToken();
+  }
+}
+#endif
 
 void StartupBrowserCreator::LaunchBrowserForLastProfiles(
     const base::CommandLine& command_line,
@@ -1369,16 +1410,11 @@ bool StartupBrowserCreator::ProcessCmdLineImpl(
 #endif  // BUILDFLAG(IS_WIN)
 
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC)
-  const bool is_omnibox_everywhere_enabled =
-      command_line.HasSwitch(switches::kOmniboxEverywhere) &&
-      base::FeatureList::IsEnabled(omnibox::kOmniboxEverywhere) &&
-      g_browser_process && g_browser_process->GetFeatures() &&
-      g_browser_process->GetFeatures()->omnibox_everywhere_controller();
-  if (is_omnibox_everywhere_enabled) {
-    return g_browser_process->GetFeatures()
-        ->omnibox_everywhere_controller()
-        ->InvokeForStartup(omnibox_everywhere::InvocationSource::kCommandLine,
-                           /*fallback_profile=*/privacy_safe_profile);
+  if (auto* omnibox_everywhere_controller =
+          GetOmniboxEverywhereControllerForStartup(command_line)) {
+    return omnibox_everywhere_controller->InvokeForStartup(
+        omnibox_everywhere::InvocationSource::kCommandLine,
+        /*fallback_profile=*/privacy_safe_profile);
   }
 #endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC)
 
@@ -1472,6 +1508,11 @@ void StartupBrowserCreator::ProcessLastOpenedProfiles(
                                                  switch_pair.second);
   }
 
+#if BUILDFLAG(IS_LINUX)
+  base::AutoReset<bool> launching_last_opened_profiles(
+      &launching_last_opened_profiles_, true);
+#endif
+
   // Launch the profiles in the order they became active.
   for (Profile* profile : last_opened_profiles) {
     CHECK(!profile->IsGuestSession(), base::NotFatalUntil::M162);
@@ -1512,6 +1553,12 @@ void StartupBrowserCreator::ProcessLastOpenedProfiles(
     // We've launched at least one browser.
     process_startup = chrome::startup::IsProcessStartup::kNo;
   }
+
+#if BUILDFLAG(IS_LINUX)
+  // Only discard the launch token once every profile has had a chance to open
+  // a new window that consumes it.
+  DiscardLeftoverActivationTokenIfNeeded();
+#endif
 
 // Set the |last_used_profile| to activate if a browser is launched for at
 // least one profile. Otherwise, show UserManager.

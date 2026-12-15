@@ -1255,6 +1255,10 @@ class CORE_EXPORT LayoutObject : public GarbageCollected<LayoutObject>,
     NOT_DESTROYED();
     return false;
   }
+  virtual bool IsSVGRect() const {
+    NOT_DESTROYED();
+    return false;
+  }
   virtual bool IsSVGTextPath() const {
     NOT_DESTROYED();
     return false;
@@ -3101,6 +3105,10 @@ class CORE_EXPORT LayoutObject : public GarbageCollected<LayoutObject>,
         GetDocument().GetExecutionContext()));
     should_inherit_container_timing_root_ = should_inherit;
   }
+
+  // The value of PhysicalFragment::IsHiddenDueToLayout() has changed for this
+  // object’s fragments.
+  void MarkIsHiddenDueToLayoutChanged();
 
   // Painters can use const methods only, except for these explicitly declared
   // methods.

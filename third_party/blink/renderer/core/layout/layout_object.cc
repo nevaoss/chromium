@@ -34,8 +34,10 @@
 #include <utility>
 
 #include "base/auto_reset.h"
+#include "base/check.h"
 #include "base/debug/crash_logging.h"
 #include "base/debug/dump_without_crashing.h"
+#include "base/no_destructor.h"
 #include "partition_alloc/partition_alloc.h"
 #include "services/network/public/cpp/permissions_policy/permissions_policy.h"
 #include "services/network/public/mojom/permissions_policy/permissions_policy_feature.mojom-blink.h"
@@ -163,6 +165,7 @@
 #include "third_party/blink/renderer/platform/wtf/text/format.h"
 #include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
 #include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
+#include "third_party/blink/renderer/platform/wtf/wtf.h"
 #include "third_party/blink/renderer/platform/wtf/wtf_size_t.h"
 #include "third_party/skia/include/docs/SkPDFDocument.h"
 #include "ui/gfx/geometry/rect_conversions.h"
@@ -3487,13 +3490,14 @@ void LayoutObject::UpdateFirstLineImageObservers(
     return;
   }
 
+  DCHECK(IsMainThread());
   using FirstLineStyleMap =
       HeapHashMap<WeakMember<const LayoutObject>, Member<const ComputedStyle>>;
   using FirstLineStyleMapHolder = DisallowNewWrapper<FirstLineStyleMap>;
-  DEFINE_STATIC_LOCAL(Persistent<FirstLineStyleMapHolder>,
-                      first_line_style_map_holder,
-                      (MakeGarbageCollected<FirstLineStyleMapHolder>()));
-  auto& first_line_style_map = first_line_style_map_holder->Value();
+  static base::NoDestructor<Persistent<FirstLineStyleMapHolder>>
+      first_line_style_map_holder(
+          MakeGarbageCollected<FirstLineStyleMapHolder>());
+  auto& first_line_style_map = (*first_line_style_map_holder)->Value();
   DCHECK_EQ(registered_as_first_line_image_observer_,
             first_line_style_map.Contains(this));
   const auto* old_first_line_style = registered_as_first_line_image_observer_
@@ -3812,6 +3816,24 @@ void LayoutObject::ApplyFirstLineChanges(const ComputedStyle* old_style) {
       old_style && old_style->HasPseudoElementStyle(kPseudoIdFirstLine);
   bool has_new_first_line_style =
       Style().HasPseudoElementStyle(kPseudoIdFirstLine);
+  const LayoutBlock* ancestor_first_line_block = nullptr;
+  if (!has_old_first_line_style && !has_new_first_line_style && old_style &&
+      Parent() && ChildrenInline() && CanHaveFirstLineOrLetter() &&
+      GetDocument().GetStyleEngine().UsesFirstLineRules() &&
+      RuntimeEnabledFeatures::FirstLineBoxDecorationInkOverflowEnabled()) {
+    for (const LayoutBlock* block =
+             To<LayoutBlock>(this)->FirstLineStyleParentBlock();
+         block; block = block->FirstLineStyleParentBlock()) {
+      if (block->Style().HasPseudoElementStyle(kPseudoIdFirstLine)) {
+        ancestor_first_line_block = block;
+        break;
+      }
+    }
+    if (ancestor_first_line_block) {
+      has_old_first_line_style = true;
+      has_new_first_line_style = true;
+    }
+  }
   if (!has_old_first_line_style && !has_new_first_line_style)
     return;
 
@@ -3819,13 +3841,26 @@ void LayoutObject::ApplyFirstLineChanges(const ComputedStyle* old_style) {
   bool has_diff = false;
   bool first_line_highlight_changed = false;
   if (Parent() && has_old_first_line_style && has_new_first_line_style) {
-    if (const auto* old_first_line_style =
-            old_style->GetCachedPseudoElementStyle(kPseudoIdFirstLine)) {
+    const ComputedStyle* old_first_line_style =
+        old_style->GetCachedPseudoElementStyle(kPseudoIdFirstLine);
+    if (ancestor_first_line_block &&
+        (!old_first_line_style ||
+         old_first_line_style->IsEnsuredInDisplayNone())) {
+      old_first_line_style =
+          ancestor_first_line_block->GetUncachedPseudoElementStyle(
+              StyleRequest(kPseudoIdFirstLine, old_style));
+    }
+    if (old_first_line_style) {
       if (const auto* new_first_line_style = FirstLineStyleWithoutFallback()) {
         diff = old_first_line_style->VisualInvalidationDiff(
             GetDocument(), *new_first_line_style);
         diff = AdjustForCompositableAnimationPaint(
             old_first_line_style, new_first_line_style, GetNode(), diff);
+        if (diff.background_color_changed &&
+            RuntimeEnabledFeatures::
+                FirstLineBoxDecorationInkOverflowEnabled()) {
+          diff.SetNeedsNormalPaintInvalidation();
+        }
         // Highlight pseudo styles are stored  in StyleHighlightData and are
         // intentionally ignored by VisualInvalidationDiff, because highlight
         // repaints are normally driven by HighlightRegistry.
@@ -5790,6 +5825,12 @@ void LayoutObject::MarkContainerTimingChanged() {
       {PrePaintSubtreeWalkReason::kContainerTimingContext});
 }
 
+void LayoutObject::MarkIsHiddenDueToLayoutChanged() {
+  NOT_DESTROYED();
+  SetNeedsPrePaintSubtreeWalk(
+      {PrePaintSubtreeWalkReason::kIsHiddenDueToLayout});
+}
+
 // Note about ::first-letter pseudo-element:
 //   When an element has ::first-letter pseudo-element, first letter characters
 //   are taken from |Text| node and first letter characters are considered
@@ -5993,7 +6034,15 @@ void LayoutObject::InvalidateSubtreePositionTry(bool mark_style_dirty) {
 bool LayoutObject::IsBackdropForOverscrollAreaParent() const {
   NOT_DESTROYED();
   const auto* pseudo = DynamicTo<PseudoElement>(GetNode());
-  return pseudo && pseudo->GetPseudoId() == kPseudoIdOverscrollBackdrop;
+  if (!pseudo || pseudo->GetPseudoId() != kPseudoIdBackdrop) {
+    return false;
+  }
+  const LayoutObject* parent = Parent();
+  const PseudoElement* overscroll_parent =
+      pseudo->UltimateOriginatingElement().GetPseudoElement(
+          kPseudoIdOverscrollAreaParent);
+  return parent && overscroll_parent &&
+         overscroll_parent->GetLayoutObject() == parent;
 }
 
 bool LayoutObject::IsCanvasOrInCanvasSubtree() const {

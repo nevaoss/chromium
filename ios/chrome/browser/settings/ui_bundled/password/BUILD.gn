@@ -18,6 +18,8 @@ source_set("password") {
     ":ui",
     "//components/feature_engagement/public",
     "//components/password_manager/core/browser",
+    "//components/password_manager/core/common",
+    "//components/prefs",
     "//components/strings",
     "//components/sync/service",
     "//ios/chrome/app/strings",
@@ -80,6 +82,8 @@ source_set("common") {
 
 source_set("ui") {
   sources = [
+    "password_filter_chips_header_item.h",
+    "password_filter_chips_header_item.mm",
     "password_manager_view_controller+Testing.h",
     "password_manager_view_controller.h",
     "password_manager_view_controller.mm",
@@ -102,9 +106,6 @@ source_set("ui") {
     "//components/password_manager/core/browser",
     "//components/password_manager/core/browser/ui",
     "//components/password_manager/core/browser/ui:credential_ui_entry",
-    "//components/password_manager/core/common",
-    "//components/prefs",
-    "//components/signin/public/identity_manager/objc",
     "//components/strings",
     "//components/sync/service",
     "//ios/chrome/app/strings",
@@ -117,6 +118,7 @@ source_set("ui") {
     "//ios/chrome/browser/settings/ui_bundled:settings_root_constants",
     "//ios/chrome/browser/settings/ui_bundled/cells",
     "//ios/chrome/browser/settings/ui_bundled/elements:enterprise_info_popover_view_controller",
+    "//ios/chrome/browser/settings/ui_bundled/password/resources",
     "//ios/chrome/browser/shared/model/application_context",
     "//ios/chrome/browser/shared/model/url:constants",
     "//ios/chrome/browser/shared/public/commands",
@@ -201,6 +203,7 @@ source_set("password_utils") {
 source_set("unit_tests") {
   testonly = true
   sources = [
+    "password_filter_chips_header_item_unittest.mm",
     "password_manager_view_controller_unittest.mm",
     "password_utils_unittest.mm",
     "passwords_coordinator_unittest.mm",
@@ -222,9 +225,11 @@ source_set("unit_tests") {
     "//components/password_manager/core/browser:password_form",
     "//components/password_manager/core/browser:test_support",
     "//components/password_manager/core/browser/leak_detection:test_support",
+    "//components/password_manager/core/common",
     "//components/password_manager/core/common:features",
     "//components/signin/public/identity_manager/objc",
     "//components/strings",
+    "//components/sync_preferences:test_support",
     "//ios/chrome/app/strings",
     "//ios/chrome/browser/affiliations/model",
     "//ios/chrome/browser/authentication/trusted_vault_reauthentication/coordinator",
@@ -256,6 +261,7 @@ source_set("unit_tests") {
     "//ios/chrome/browser/sync/model:test_support",
     "//ios/chrome/common/ui/colors",
     "//ios/chrome/common/ui/table_view:cells_constants",
+    "//ios/chrome/common/ui/util",
     "//ios/chrome/test:test_support",
     "//ios/chrome/test/fakes",
     "//ios/web/public/test",
@@ -297,7 +303,6 @@ source_set("eg_app_support+eg2") {
     "password_settings_app_interface.mm",
   ]
   deps = [
-    ":password",
     "//base",
     "//base/test:test_support",
     "//components/autofill/core/common",

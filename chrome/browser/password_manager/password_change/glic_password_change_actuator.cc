@@ -4,11 +4,13 @@
 
 #include "chrome/browser/password_manager/password_change/glic_password_change_actuator.h"
 
+#include <memory>
 #include <set>
 #include <string>
 #include <string_view>
 #include <utility>
 
+#include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/json/json_reader.h"
 #include "base/strings/string_util.h"
@@ -17,7 +19,6 @@
 #include "chrome/browser/actor/actor_keyed_service.h"
 #include "chrome/browser/actor/actor_proto_conversion.h"
 #include "chrome/browser/actor/execution_engine.h"
-#include "chrome/browser/affiliations/affiliation_service_factory.h"
 #include "chrome/browser/glic/actor/glic_actor_task_manager.h"
 #include "chrome/browser/glic/experimental_triggering/glic_experimental_triggering_manager.h"
 #include "chrome/browser/glic/public/glic_instance.h"
@@ -30,13 +31,19 @@
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/common/actor_webui.mojom.h"
 #include "chrome/grit/browser_resources.h"
-#include "components/affiliations/core/browser/affiliation_service.h"
 #include "components/affiliations/core/browser/affiliation_utils.h"
 #include "components/autofill/core/browser/logging/log_manager.h"
 #include "components/origin_gating/core/task_policy_config.h"
 #include "components/password_manager/core/browser/actor_login/password_change_from_checkup_actor_login_service.h"
 #include "components/password_manager/core/browser/browser_save_password_progress_logger.h"
+#include "components/password_manager/core/browser/form_fetcher.h"
+#include "components/password_manager/core/browser/leak_detection_dialog_utils.h"
+#include "components/password_manager/core/browser/password_change/change_password_generation_util.h"
+#include "components/password_manager/core/browser/password_form.h"
+#include "components/password_manager/core/browser/password_form_manager.h"
+#include "components/password_manager/core/browser/password_generation_frame_helper.h"
 #include "components/password_manager/core/browser/password_manager_client.h"
+#include "components/password_manager/core/browser/password_manager_driver.h"
 #include "components/password_manager/core/browser/password_manager_util.h"
 #include "components/password_manager/core/browser/password_store/password_form_converters.h"
 #include "components/password_manager/core/browser/password_string.h"
@@ -155,22 +162,27 @@ origin_gating::TaskPolicyConfig BuildPasswordChangeContainerConfig(
           optimization_guide::proto::RuleMetadata::CAPABILITY_NAVIGATE));
 }
 
-affiliations::FacetURI GetFacetURI(const GURL& url) {
-  return affiliations::FacetURI::FromPotentiallyInvalidSpec(
-      url.GetWithEmptyPath().spec());
-}
-
 }  // namespace
 
 GlicPasswordChangeActuator::GlicPasswordChangeActuator(
+    password_manager::LeakedPasswordDetails leak_details,
+    content::WebContents* originator)
+    : credential_(password_manager::FromPasswordForm(
+          std::move(leak_details.credentials))),
+      change_password_url_match_(
+          std::move(leak_details.change_password_url_match).value()),
+      originator_(originator ? originator->GetWeakPtr() : nullptr) {
+  CHECK(change_password_url_match_.change_password_url.is_valid());
+}
+
+GlicPasswordChangeActuator::GlicPasswordChangeActuator(
     password_manager::StoredCredential credential,
-    content::WebContents* originator,
-    Profile* profile,
-    GURL change_password_url)
-    : change_password_url_(std::move(change_password_url)),
-      credential_(std::move(credential)),
-      originator_(originator ? originator->GetWeakPtr() : nullptr),
-      profile_(profile) {}
+    content::WebContents* originator)
+    : credential_(std::move(credential)),
+      change_password_url_match_(credential_.url),
+      originator_(originator ? originator->GetWeakPtr() : nullptr) {
+  CHECK(change_password_url_match_.change_password_url.is_valid());
+}
 
 GlicPasswordChangeActuator::~GlicPasswordChangeActuator() {
   ResetInternalState(actor::ActorTask::StoppedReason::kShutdown);
@@ -182,37 +194,7 @@ void GlicPasswordChangeActuator::Start() {
     return;
   }
 
-  GURL target_url =
-      change_password_url_.is_empty() ? credential_.url : change_password_url_;
-  if (affiliations::AffiliationService* affiliation_service =
-          GetAffiliationService()) {
-    affiliation_service->GetAffiliationsAndBranding(
-        GetFacetURI(target_url),
-        base::BindOnce(&GlicPasswordChangeActuator::OnAffiliationsReceived,
-                       weak_ptr_factory_.GetWeakPtr(), target_url));
-  } else {
-    OnAffiliationsReceived(target_url, {}, /*success=*/false);
-  }
-}
-
-void GlicPasswordChangeActuator::OnAffiliationsReceived(
-    const GURL& target_url,
-    const affiliations::AffiliatedFacets& results,
-    bool success) {
-  if (!originator_ || !success) {
-    NotifyStateChanged(PasswordChangeActuator::State::kPasswordChangeFailed);
-    return;
-  }
-
-  for (const auto& facet : results) {
-    if (facet.uri.IsValidWebFacetURI()) {
-      allowed_origins_.emplace(GURL(facet.uri.canonical_spec()));
-    }
-  }
-  GlicPasswordChangeActuator::StartActuation(target_url);
-}
-
-void GlicPasswordChangeActuator::StartActuation(const GURL& target_url) {
+  const GURL& target_url = change_password_url_match_.change_password_url;
   std::string site_domain(target_url.host());
   std::string reach_form_prompt = GetReachFormPrompt(
       site_domain, base::UTF16ToUTF8(credential_.username_value));
@@ -328,19 +310,56 @@ void GlicPasswordChangeActuator::OpenPasswordChangeTab(
   }
 
   if (originator) {
-    GURL target_url = change_password_url_.is_empty() ? credential_.url
-                                                      : change_password_url_;
-    originator->OpenURL(
-        content::OpenURLParams::CreateBrowserInitiated(
-            target_url, ui::mojom::WindowOpenDisposition::kNewForegroundTab,
-            ui::PAGE_TRANSITION_LINK),
-        /*navigation_handle_callback=*/{});
+    originator->OpenURL(content::OpenURLParams::CreateBrowserInitiated(
+                            change_password_url_match_.change_password_url,
+                            ui::mojom::WindowOpenDisposition::kNewForegroundTab,
+                            ui::PAGE_TRANSITION_LINK),
+                        /*navigation_handle_callback=*/{});
   }
 }
 
-password_manager::PasswordString
-GlicPasswordChangeActuator::GetGeneratedPassword() const {
-  return generated_password_;
+PasswordChangeActuator::NewPasswordResult
+GlicPasswordChangeActuator::GetOrGenerateNewPassword(
+    password_manager::PasswordFormManager* form_manager) {
+  using Error = password_manager::PasswordChangeCredentialsProvider::Error;
+  if (generated_password_.has_value()) {
+    return *generated_password_;
+  }
+  if (!form_manager) {
+    return base::unexpected(Error::kGenerationFailed);
+  }
+
+  const password_manager::PasswordForm* parsed_form =
+      form_manager->GetParsedObservedForm();
+  CHECK(parsed_form);
+  base::WeakPtr<password_manager::PasswordManagerDriver> driver =
+      form_manager->GetDriver();
+  password_manager::PasswordGenerationFrameHelper* generation_helper =
+      driver ? driver->GetPasswordGenerationHelper() : nullptr;
+  if (!generation_helper) {
+    return base::unexpected(Error::kGenerationFailed);
+  }
+
+  generated_password_ = password_manager::GeneratePasswordForChangePasswordForm(
+                            *parsed_form, *generation_helper)
+                            .password;
+
+  // Keep a copy of the form manager to promote the backup password once the
+  // password change succeeds.
+  form_manager_ = form_manager->Clone();
+
+  // Save the generated password as a backup of the credential being changed,
+  // so that it isn't lost if the website accepts it but Chrome doesn't save
+  // it.
+  password_manager::PasswordForm form_to_save(*parsed_form);
+  form_to_save.username_value = credential_.username_value;
+  form_to_save.password_value = credential_.password_value;
+  password_manager::PasswordFormManager::PresaveGeneratedPasswordAsBackup(
+      *form_manager_, std::move(form_to_save), *generated_password_);
+  // Refetch the credentials so that `form_manager_` is aware of the backup.
+  form_manager_->GetFormFetcher()->Fetch();
+
+  return *generated_password_;
 }
 
 void GlicPasswordChangeActuator::AddObserver(
@@ -354,9 +373,6 @@ void GlicPasswordChangeActuator::RemoveObserver(
 }
 
 glic::GlicKeyedService* GlicPasswordChangeActuator::GetGlicService() {
-  if (profile_) {
-    return glic::GlicKeyedService::Get(profile_);
-  }
   if (originator_) {
     return glic::GlicKeyedService::Get(
         Profile::FromBrowserContext(originator_->GetBrowserContext()));
@@ -401,15 +417,20 @@ void GlicPasswordChangeActuator::OnActorTaskStateChanged(
              .GetOriginGatingChecker()
              .task_policy_config_slot()
              .has_value());
-  allowed_origins_.emplace(credential_.url);
-  if (change_password_url_.is_valid()) {
-    allowed_origins_.emplace(change_password_url_);
+  std::set<net::SchemefulSite> allowed_origins;
+  allowed_origins.emplace(credential_.url);
+  allowed_origins.emplace(change_password_url_match_.change_password_url);
+  for (const affiliations::FacetURI& facet_uri :
+       change_password_url_match_.affiliations) {
+    if (facet_uri.IsValidWebFacetURI()) {
+      allowed_origins.emplace(GURL(facet_uri.canonical_spec()));
+    }
   }
 
   task.GetExecutionEngine()
       .GetOriginGatingChecker()
       .task_policy_config_slot()
-      .Assign(BuildPasswordChangeContainerConfig(allowed_origins_));
+      .Assign(BuildPasswordChangeContainerConfig(allowed_origins));
 
   if (auto logger = GetLoggerIfAvailable(originator_.get())) {
     logger->LogMessage(
@@ -426,7 +447,6 @@ void GlicPasswordChangeActuator::CloseGlicSession() {
 
 void GlicPasswordChangeActuator::ResetInternalState(
     actor::ActorTask::StoppedReason stop_reason) {
-  allowed_origins_.clear();
   weak_ptr_factory_.InvalidateWeakPtrs();
   if (actuation_web_contents_) {
     actor::ActorKeyedService* actor_service =
@@ -562,16 +582,4 @@ void GlicPasswordChangeActuator::OnUpdate(
           return;
       }
   }
-}
-
-affiliations::AffiliationService*
-GlicPasswordChangeActuator::GetAffiliationService() {
-  if (profile_) {
-    return AffiliationServiceFactory::GetForProfile(profile_);
-  }
-  if (originator_) {
-    return AffiliationServiceFactory::GetForProfile(
-        Profile::FromBrowserContext(originator_->GetBrowserContext()));
-  }
-  return nullptr;
 }

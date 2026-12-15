@@ -94,6 +94,7 @@
 #include "chrome/browser/ui/browser_window_state.h"
 #include "chrome/browser/ui/browser_window_theme_observer/browser_window_theme_observer.h"
 #include "chrome/browser/ui/color/chrome_color_id.h"
+#include "chrome/browser/ui/color/chrome_color_provider_utils.h"
 #include "chrome/browser/ui/dialogs/browser_dialogs.h"
 #include "chrome/browser/ui/exclusive_access/exclusive_access_bubble_type.h"
 #include "chrome/browser/ui/exclusive_access/exclusive_access_context.h"
@@ -130,7 +131,6 @@
 #include "chrome/browser/ui/tabs/organizer/organizer_panel_utils.h"
 #include "chrome/browser/ui/tabs/public/tab_dialog_manager.h"
 #include "chrome/browser/ui/tabs/saved_tab_groups/collaboration_messaging_tab_data.h"
-#include "chrome/browser/ui/tabs/tab_change_type.h"
 #include "chrome/browser/ui/tabs/tab_enums.h"
 #include "chrome/browser/ui/tabs/tab_group_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_api/tab_strip_service_feature.h"
@@ -1444,7 +1444,6 @@ bool BrowserView::ShouldDrawTabStrokes() const {
   // enough contrast, fall back to a stroke.  Always compute the contrast ratio
   // against the active frame color, to avoid toggling the stroke on and off as
   // the window activation state changes.
-  constexpr float kMinimumContrastRatioForOutlines = 1.3f;
   const SkColor background_color = TabStyle::Get()->GetTabBackgroundColor(
       TabStyle::TabSelectionState::kActive, /*hovered=*/false,
       /*frame_active=*/true, GetColorProvider());
@@ -1452,7 +1451,7 @@ bool BrowserView::ShouldDrawTabStrokes() const {
       GetFrameView()->GetFrameColor(BrowserFrameActiveState::kActive);
   const float contrast_ratio =
       color_utils::GetContrastRatio(background_color, frame_color);
-  return contrast_ratio < kMinimumContrastRatioForOutlines;
+  return contrast_ratio < kMinimumActiveTabContrastRatio;
 #endif  // !BUILDFLAG(IS_CHROMEOS)
 }
 
@@ -1719,9 +1718,19 @@ void BrowserView::Show() {
 }
 
 void BrowserView::ShowInactive() {
-  if (!browser_widget_->IsVisible()) {
-    browser_widget_->ShowInactive();
+  // Attempts to show closed windows should no-op.
+  if (browser_widget_->IsClosed() || browser_widget_->IsVisible()) {
+    return;
   }
+
+  if (auto* manager = InitialWebUIManager::From(browser())) {
+    if (manager->RequestDeferShow(base::BindOnce(
+            &BrowserView::ShowInactive, weak_ptr_factory_.GetWeakPtr()))) {
+      return;
+    }
+  }
+
+  browser_widget_->ShowInactive();
 }
 
 void BrowserView::Hide() {
@@ -1743,12 +1752,18 @@ void BrowserView::SetBounds(const gfx::Rect& bounds) {
     return;
   }
 
+  // `bounds` excludes the invisible frame insets, but the widget's bounds
+  // include them.
+  gfx::Rect widget_bounds = bounds;
+  widget_bounds.Inset(
+      -browser_widget_->GetInvisibleFrameInsets(/*restored=*/true));
+
   // If the BrowserFrameView has been created, give it a chance to handle the
   // BrowserWidget's bounds change.
   if (auto* const frame_view = GetFrameView()) {
-    frame_view->SetFrameBounds(bounds);
+    frame_view->SetFrameBounds(widget_bounds);
   } else {
-    browser_widget_->SetBounds(bounds);
+    browser_widget_->SetBounds(widget_bounds);
   }
 }
 
@@ -1775,17 +1790,6 @@ void BrowserView::Activate() {
       return;
     }
   }
-
-#if BUILDFLAG(IS_LINUX)
-  // Ozone platform windows ignore activation requests while unmapped, so
-  // activating a window that was never shown would leave the previously active
-  // window active. Show the window instead, which also activates it. This
-  // matches Mac, where activating a hidden window shows it.
-  if (!browser_widget_->IsVisible()) {
-    Show();
-    return;
-  }
-#endif
 
 #if !BUILDFLAG(IS_WIN) && !BUILDFLAG(IS_CHROMEOS)
   // Update the list managed by `BrowserList` synchronously the same way
@@ -2210,6 +2214,7 @@ gfx::Rect BrowserView::GetRestoredBounds() const {
   gfx::Rect bounds;
   ui::mojom::WindowShowState state = ui::mojom::WindowShowState::kDefault;
   browser_widget_->GetWindowPlacement(&bounds, &state);
+  bounds.Inset(browser_widget_->GetInvisibleFrameInsets(/*restored=*/true));
   return bounds;
 }
 
@@ -2221,7 +2226,9 @@ ui::mojom::WindowShowState BrowserView::GetRestoredState() const {
 }
 
 gfx::Rect BrowserView::GetBounds() const {
-  return browser_widget_->GetWindowBoundsInScreen();
+  gfx::Rect bounds = browser_widget_->GetWindowBoundsInScreen();
+  bounds.Inset(browser_widget_->GetInvisibleFrameInsets(/*restored=*/false));
+  return bounds;
 }
 
 gfx::Size BrowserView::GetContentsSize() const {
@@ -2305,6 +2312,18 @@ void BrowserView::FullscreenStateChanging() {
   if (browser_widget_->IsClosed()) {
     return;
   }
+
+#if BUILDFLAG(IS_MAC)
+  // On Mac, AppKit can initiate a fullscreen exit directly (e.g. clicking the
+  // green traffic-light button) without going through
+  // FullscreenController::ExitFullscreenModeInternal(). Notify
+  // FullscreenController now so tab/content fullscreen state is cleared on exit
+  // before ProcessFullscreen() / PrepareFullscreen() updates immersive mode
+  // and layouts.
+  ExclusiveAccessManager::From(browser_)
+      ->fullscreen_controller()
+      ->WindowFullscreenStateChanging();
+#endif  // BUILDFLAG(IS_MAC)
 
   if (base::FeatureList::IsEnabled(features::kAsyncFullscreenWindowState)) {
     PrepareFullscreen(IsFullscreen());
@@ -3075,6 +3094,12 @@ void BrowserView::DidFinishNavigation(
   }
 }
 
+void BrowserView::DidStopLoading() {
+  if (content::WebContents* contents = GetActiveWebContents()) {
+    UpdateAccessibleURLForRootView(contents->GetURL());
+  }
+}
+
 void BrowserView::TouchModeChanged() {
 #if BUILDFLAG(IS_CHROMEOS)
   if (ui::TouchUiController::Get()->touch_ui()) {
@@ -3630,21 +3655,6 @@ void BrowserView::OnSplitTabChanged(const SplitTabChange& change) {
   }
 }
 
-void BrowserView::OnTabChangedAt(tabs::TabInterface* tab,
-                                 TabChangeType change_type) {
-  content::WebContents* contents = tab->GetContents();
-
-  if (change_type != TabChangeType::kLoadingOnly || contents->IsLoading()) {
-    return;
-  }
-
-  if (contents != GetActiveWebContents()) {
-    return;
-  }
-
-  UpdateAccessibleURLForRootView(contents->GetURL());
-}
-
 void BrowserView::OnTabBlockedStateChanged(tabs::TabInterface* tab) {
   if (auto* container = multi_contents_view_->GetContentsContainerViewFor(
           tab->GetContents())) {
@@ -4136,8 +4146,12 @@ void BrowserView::SaveWindowPlacement(const gfx::Rect& bounds,
                                       ui::mojom::WindowShowState show_state) {
   CHECK(ShouldSaveWindowPlacement(), base::NotFatalUntil::M162);
 
-  WidgetDelegate::SaveWindowPlacement(bounds, show_state);
+  // The saved bounds are window bounds, which exclude the invisible frame
+  // insets, so they round-trip through GetSavedWindowPlacement().
   gfx::Rect saved_bounds = bounds;
+  saved_bounds.Inset(
+      browser_widget_->GetInvisibleFrameInsets(/*restored=*/true));
+  WidgetDelegate::SaveWindowPlacement(saved_bounds, show_state);
   if (chrome::SavedBoundsAreContentBounds(browser_.get())) {
     // Invert the transformation done in GetSavedWindowPlacement().
     gfx::Size client_size = GetFrameView()->GetBoundsForClientView().size();
@@ -4154,6 +4168,10 @@ bool BrowserView::GetSavedWindowPlacement(
     gfx::Rect* bounds,
     ui::mojom::WindowShowState* show_state) const {
   chrome::GetSavedWindowBoundsAndShowState(browser_.get(), bounds, show_state);
+  // The saved bounds are window bounds. Convert them to widget bounds, which
+  // include the invisible frame insets.
+  const gfx::Insets invisible_frame_insets =
+      browser_widget_->GetInvisibleFrameInsets(/*restored=*/true);
   // TODO(crbug.com/40092782): Generalize this code for app and non-app popups?
   if (chrome::SavedBoundsAreContentBounds(browser_.get()) &&
       browser_->GetType() == BrowserWindowInterface::Type::TYPE_POPUP) {
@@ -4175,6 +4193,10 @@ bool BrowserView::GetSavedWindowPlacement(
     gfx::Rect rect =
         browser_widget_->non_client_view()->GetWindowBoundsForClientBounds(
             *bounds);
+    // GetWindowBoundsForClientBounds() returns widget bounds, which include
+    // the invisible frame insets, but the code below and the conversion after
+    // this block work with window bounds.
+    rect.Inset(invisible_frame_insets);
     rect.set_origin(bounds->origin());
 
     // Set a default popup origin if the x/y coordinates are 0 and the original
@@ -4196,6 +4218,7 @@ bool BrowserView::GetSavedWindowPlacement(
     *bounds = rect;
     *show_state = ui::mojom::WindowShowState::kNormal;
   }
+  bounds->Inset(-invisible_frame_insets);
 
   // We return true because we can _always_ locate reasonable bounds using the
   // WindowSizer, and we don't want to trigger the Window's built-in "size to
@@ -5769,7 +5792,19 @@ void BrowserView::RequestFullscreen(bool fullscreen, int64_t display_id) {
               if (view && view->browser_widget()) {
                 // Adjust restored bounds to be on-screen, in case the original
                 // screen was disconnected or repositioned during fullscreen.
-                view->browser_widget()->SetBoundsConstrained(bounds);
+                // `bounds` excludes the invisible frame insets, so constrain
+                // it before converting it to widget bounds.
+                gfx::Rect widget_bounds = bounds;
+                const gfx::Rect work_area = display::Screen::Get()
+                                                ->GetDisplayMatching(bounds)
+                                                .work_area();
+                if (!work_area.IsEmpty()) {
+                  widget_bounds.AdjustToFit(work_area);
+                }
+                widget_bounds.Inset(
+                    -view->browser_widget()->GetInvisibleFrameInsets(
+                        /*restored=*/true));
+                view->browser_widget()->SetBounds(widget_bounds);
                 if (maximize) {
                   view->Maximize();
                 }
@@ -5783,8 +5818,7 @@ void BrowserView::RequestFullscreen(bool fullscreen, int64_t display_id) {
       if (was_maximized) {
         Restore();
       }
-      SetBounds({display.work_area().origin(),
-                 browser_widget_->GetWindowBoundsInScreen().size()});
+      SetBounds({display.work_area().origin(), GetBounds().size()});
     }
   }
   browser_widget_->SetFullscreen(fullscreen);

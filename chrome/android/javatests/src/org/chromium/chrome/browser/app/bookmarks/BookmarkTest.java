@@ -40,7 +40,6 @@ import static org.chromium.chrome.browser.url_constants.UrlConstantResolver.getO
 import static org.chromium.components.browser_ui.widget.highlight.ViewHighlighterTestUtils.checkHighlightOff;
 import static org.chromium.components.browser_ui.widget.highlight.ViewHighlighterTestUtils.checkHighlightPulse;
 import static org.chromium.ui.test.util.MockitoHelper.doCallback;
-import static org.chromium.ui.test.util.ViewUtils.onViewWaiting;
 
 import android.os.Build;
 import android.text.TextUtils;
@@ -144,6 +143,7 @@ import org.chromium.content_public.browser.test.util.TouchCommon;
 import org.chromium.net.test.EmbeddedTestServer;
 import org.chromium.ui.accessibility.AccessibilityStateTestHelper;
 import org.chromium.ui.base.DeviceFormFactor;
+import org.chromium.ui.display.DisplayUtil;
 import org.chromium.ui.listmenu.ListMenuButton;
 import org.chromium.ui.modelutil.MVCListAdapter.ListItem;
 import org.chromium.ui.modelutil.MVCListAdapter.ModelList;
@@ -392,10 +392,8 @@ public class BookmarkTest {
                 () -> {
                     mBookmarkManagerOpener.showBookmarkManager(
                             mActivityTestRule.getActivity(),
-                            mActivityTestRule
-                                    .getActivity()
-                                    .getActivityTab(),
-                            mActivityTestRule.getProfile(false),
+                            mActivityTestRule.getActivity().getActivityTab(),
+                            mActivityTestRule.getProfile(/* incognito= */ false),
                             mBookmarkModel.getMobileFolderId());
                 });
 
@@ -421,7 +419,7 @@ public class BookmarkTest {
                         mBookmarkManagerOpener.showBookmarkManager(
                                 mActivityTestRule.getActivity(),
                                 mActivityTestRule.getActivityTab(),
-                                mActivityTestRule.getProfile(false),
+                                mActivityTestRule.getProfile(/* incognito= */ false),
                                 mBookmarkModel.getMobileFolderId()));
 
         // Verify that a new tab was opened.
@@ -446,6 +444,117 @@ public class BookmarkTest {
                                         .getSpec()
                                         .contains("chrome-native://bookmarks/"),
                                 Matchers.is(true)));
+    }
+
+    @Test
+    @SmallTest
+    @Restriction({DeviceFormFactor.PHONE})
+    @EnableFeatures(ChromeFeatureList.ANDROID_DESKTOP_BOOKMARK_LAYOUT)
+    public void testUnfoldMovesBookmarkActivityToTab() {
+        BookmarkTestUtil.loadEmptyPartnerBookmarksForTesting(mBookmarkModel);
+        BookmarkTestUtil.waitForBookmarkModelLoaded();
+        ChromeTabbedActivity cta = mActivityTestRule.getActivity();
+        Tab parentTab = mActivityTestRule.getActivityTab();
+        int initialTabCount = runOnUiThreadBlocking(cta.getTabModelSelector()::getTotalTabCount);
+        String folderUrl =
+                runOnUiThreadBlocking(
+                        () -> {
+                            mBookmarkManagerOpener.showBookmarkManager(
+                                    cta,
+                                    parentTab,
+                                    mActivityTestRule.getProfile(/* incognito= */ false),
+                                    mBookmarkModel.getMobileFolderId());
+                            return BookmarkUiState.createFolderUrl(
+                                            mBookmarkModel.getMobileFolderId())
+                                    .toString();
+                        });
+        mBookmarkActivity = BookmarkTestUtil.waitForBookmarkActivity();
+
+        // Simulate an unfold, then restore the phone width so the tabbed activity isn't affected.
+        runOnUiThreadBlocking(
+                () -> {
+                    int phoneWidth = DisplayUtil.getCurrentSmallestScreenWidth(mBookmarkActivity);
+                    try {
+                        DisplayUtil.setCurrentSmallestScreenWidthForTesting(
+                                DeviceFormFactor.MINIMUM_TABLET_WIDTH_DP);
+                        mBookmarkActivity.onConfigurationChanged(
+                                mBookmarkActivity.getResources().getConfiguration());
+                    } finally {
+                        DisplayUtil.setCurrentSmallestScreenWidthForTesting(phoneWidth);
+                    }
+                    assertTrue(mBookmarkActivity.isFinishing());
+                });
+
+        CriteriaHelper.pollUiThread(
+                () -> {
+                    Criteria.checkThat(
+                            cta.getTabModelSelector().getTotalTabCount(), is(initialTabCount + 1));
+                    Tab tab = cta.getActivityTab();
+                    Criteria.checkThat(tab, Matchers.notNullValue());
+                    Criteria.checkThat(tab.getUrl().getSpec(), is(folderUrl));
+                    Criteria.checkThat(tab.getParentId(), is(parentTab.getId()));
+                });
+    }
+
+    @Test
+    @SmallTest
+    @Restriction({DeviceFormFactor.PHONE})
+    @EnableFeatures(ChromeFeatureList.ANDROID_DESKTOP_BOOKMARK_LAYOUT)
+    public void testUnfoldWithEditActivityDefersSwapUntilResumed() throws ExecutionException {
+        BookmarkTestUtil.loadEmptyPartnerBookmarksForTesting(mBookmarkModel);
+        BookmarkTestUtil.waitForBookmarkModelLoaded();
+        BookmarkId bookmarkId = addBookmark(TEST_PAGE_TITLE_GOOGLE, mTestUrlA);
+        ChromeTabbedActivity cta = mActivityTestRule.getActivity();
+        Tab parentTab = mActivityTestRule.getActivityTab();
+        int initialTabCount = runOnUiThreadBlocking(cta.getTabModelSelector()::getTotalTabCount);
+        String folderUrl =
+                runOnUiThreadBlocking(
+                        () -> {
+                            mBookmarkManagerOpener.showBookmarkManager(
+                                    cta,
+                                    parentTab,
+                                    mActivityTestRule.getProfile(/* incognito= */ false),
+                                    mBookmarkModel.getMobileFolderId());
+                            return BookmarkUiState.createFolderUrl(
+                                            mBookmarkModel.getMobileFolderId())
+                                    .toString();
+                        });
+        mBookmarkActivity = BookmarkTestUtil.waitForBookmarkActivity();
+
+        runOnUiThreadBlocking(
+                () ->
+                        mBookmarkManagerOpener.startEditActivity(
+                                mBookmarkActivity,
+                                mActivityTestRule.getProfile(/* incognito= */ false),
+                                bookmarkId));
+        BookmarkEditActivity editActivity = BookmarkTestUtil.waitForEditActivity();
+
+        runOnUiThreadBlocking(
+                () -> {
+                    int phoneWidth = DisplayUtil.getCurrentSmallestScreenWidth(mBookmarkActivity);
+                    try {
+                        DisplayUtil.setCurrentSmallestScreenWidthForTesting(
+                                DeviceFormFactor.MINIMUM_TABLET_WIDTH_DP);
+                        mBookmarkActivity.onConfigurationChanged(
+                                mBookmarkActivity.getResources().getConfiguration());
+                    } finally {
+                        DisplayUtil.setCurrentSmallestScreenWidthForTesting(phoneWidth);
+                    }
+                    assertFalse(mBookmarkActivity.isFinishing());
+                });
+
+        runOnUiThreadBlocking(editActivity::finish);
+
+        CriteriaHelper.pollUiThread(
+                () -> {
+                    Criteria.checkThat(mBookmarkActivity.isFinishing(), is(true));
+                    Criteria.checkThat(
+                            cta.getTabModelSelector().getTotalTabCount(), is(initialTabCount + 1));
+                    Tab tab = cta.getActivityTab();
+                    Criteria.checkThat(tab, Matchers.notNullValue());
+                    Criteria.checkThat(tab.getUrl().getSpec(), is(folderUrl));
+                    Criteria.checkThat(tab.getParentId(), is(parentTab.getId()));
+                });
     }
 
     @Test
@@ -1307,7 +1416,7 @@ public class BookmarkTest {
         BookmarkTestUtil.openMobileBookmarks(mItemsContainer, mDelegate, mBookmarkModel);
 
         // Ensure that the sign-in promo is visible before testing its draggability.
-        onViewWaiting(withId(R.id.signin_promo_view_container));
+        waitForView(withId(R.id.signin_promo_view_container));
         ViewHolder promo = getViewHolderAtIndex(1);
         ImprovedBookmarkRow row = getNthBookmarkRow(1);
         startSelectionThroughMoreMenu(row);
@@ -1350,7 +1459,7 @@ public class BookmarkTest {
         // and not the promo. The test only passed while the model list happened to still be empty
         // when the index was computed; a warm batched process populates it sooner. Look the promo
         // up by its view type instead so the row under test is always the promo.
-        onViewWaiting(withId(R.id.signin_promo_view_container));
+        waitForView(withId(R.id.signin_promo_view_container));
         View promo = getViewHolderAtIndex(getSigninPromoIndex()).itemView;
         TouchCommon.longPressView(promo);
         RecyclerViewTestUtils.waitForStableMvcRecyclerView(mItemsContainer);
@@ -1499,13 +1608,11 @@ public class BookmarkTest {
         if (DeviceInfo.isDesktop()) {
             onView(withText(startsWith("Mobile bookmarks"))).check(doesNotExist());
         } else {
-            onViewWaiting(allOf(withText(startsWith("Mobile bookmarks")), isDisplayed()));
+            waitForView(withText(startsWith("Mobile bookmarks")));
         }
-        onViewWaiting(
-                allOf(
-                        withText(startsWith("Reading list")),
-                        isDescendantOfA(withId(R.id.selectable_list_recycler_view)),
-                        isDisplayed()));
+        waitForView(
+                withText(startsWith("Reading list")),
+                isDescendantOfA(withId(R.id.selectable_list_recycler_view)));
         onView(
                         allOf(
                                 withText(startsWith("Bookmarks bar")),

@@ -21,6 +21,7 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -42,6 +43,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnit;
 import org.mockito.junit.MockitoRule;
@@ -54,8 +56,11 @@ import org.chromium.chrome.browser.cookies.CookiesFetcher;
 import org.chromium.chrome.browser.cookies.CookiesFetcherJni;
 import org.chromium.chrome.browser.flags.ActivityType;
 import org.chromium.chrome.browser.privacy.settings.PrivacyPreferencesManagerImpl;
+import org.chromium.chrome.browser.profiles.Profile;
 import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.chrome.browser.tab.TabObserver;
+import org.chromium.chrome.browser.tabmodel.TabModelSelector;
+import org.chromium.chrome.browser.tabmodel.TabReparentingParams;
 import org.chromium.components.prefs.PrefService;
 import org.chromium.components.user_prefs.UserPrefsJni;
 import org.chromium.content_public.browser.WebContents;
@@ -259,6 +264,90 @@ public class CustomTabActivityTabControllerUnitTest {
 
         verify(env.tabFactory, never()).createTab(any(), any(), any());
         verify(env.tabModel, never()).addTab(any(), anyInt(), anyInt(), anyInt());
+    }
+
+    /**
+     * Sets up an off-the-record Custom Tab restored from a bundle with a cipher key, using a mock
+     * {@link CookiesFetcher}, and returns that mock.
+     */
+    private CookiesFetcher setUpOffTheRecordRestoreWithCipherKey(Tab savedTab) {
+        env.saveTab(savedTab);
+        mTabController = env.createTabController();
+        when(env.intentDataProvider.isOffTheRecord()).thenReturn(true);
+        when(env.cipherFactory.restoreFromBundle(any())).thenReturn(true);
+
+        CookiesFetcher mockFetcher = mock(CookiesFetcher.class);
+        mTabController.setCookiesFetcherForTesting(mockFetcher);
+        return mockFetcher;
+    }
+
+    @Test
+    public void skipsCookieRestore_IfOffTheRecordTabAwaitsReparenting() {
+        env.isOffTheRecord = true;
+        Tab savedTab = env.prepareTab();
+        CookiesFetcher mockFetcher = setUpOffTheRecordRestoreWithCipherKey(savedTab);
+        env.setOffTheRecordProfileExists(true);
+        env.addTabAwaitingReparenting(savedTab);
+
+        mTabController.setUpInitialTab(null);
+        mTabController.finishNativeInitialization();
+
+        verify(mockFetcher, never()).restoreCookies(any());
+        assertEquals(savedTab, env.tabProvider.getTab());
+        assertEquals(TabCreationMode.RESTORED, env.tabProvider.getInitialTabCreationMode());
+    }
+
+    @Test
+    public void restoresCookies_IfProfileExistsButNoTabAwaitsReparenting() {
+        // After process death, startup code may create the profile before
+        // finishNativeInitialization(). The cookies must still be restored from the file.
+        env.isOffTheRecord = true;
+        Tab savedTab = env.prepareTab();
+        CookiesFetcher mockFetcher = setUpOffTheRecordRestoreWithCipherKey(savedTab);
+        env.setOffTheRecordProfileExists(true);
+
+        mTabController.setUpInitialTab(null);
+        mTabController.finishNativeInitialization();
+
+        ArgumentCaptor<Runnable> callbackCaptor = ArgumentCaptor.forClass(Runnable.class);
+        verify(mockFetcher).restoreCookies(callbackCaptor.capture());
+        assertNull(env.tabProvider.getTab());
+
+        callbackCaptor.getValue().run();
+        assertEquals(savedTab, env.tabProvider.getTab());
+    }
+
+    @Test
+    public void restoresCookies_IfTabAwaitingReparentingUsesAnotherProfile() {
+        env.isOffTheRecord = true;
+        Tab savedTab = env.prepareTab();
+        CookiesFetcher mockFetcher = setUpOffTheRecordRestoreWithCipherKey(savedTab);
+        env.setOffTheRecordProfileExists(true);
+        Tab otherTab = env.prepareTab();
+        when(otherTab.getId()).thenReturn(2);
+        when(otherTab.getProfile()).thenReturn(mock(Profile.class));
+        env.addTabAwaitingReparenting(otherTab);
+
+        mTabController.setUpInitialTab(null);
+        mTabController.finishNativeInitialization();
+
+        verify(mockFetcher).restoreCookies(any());
+        assertNull(env.tabProvider.getTab());
+    }
+
+    @Test
+    public void restoresCookies_IfProfileDoesNotExist() {
+        env.isOffTheRecord = true;
+        Tab savedTab = env.prepareTab();
+        CookiesFetcher mockFetcher = setUpOffTheRecordRestoreWithCipherKey(savedTab);
+        env.setOffTheRecordProfileExists(false);
+        env.addTabAwaitingReparenting(savedTab);
+
+        mTabController.setUpInitialTab(null);
+        mTabController.finishNativeInitialization();
+
+        verify(mockFetcher).restoreCookies(any());
+        assertNull(env.tabProvider.getTab());
     }
 
     @Test
@@ -473,6 +562,32 @@ public class CustomTabActivityTabControllerUnitTest {
     }
 
     @Test
+    public void usesTabFromIntent_RunsFinalizeCallbackAndDetachesBeforeAddTab() {
+        Tab tab = env.prepareTransferredTab();
+        TabModelSelector sourceSelector = mock(TabModelSelector.class);
+        Runnable finalizeCallback = mock(Runnable.class);
+        AsyncTabParamsManagerSingleton.getInstance().remove(tab.getId());
+        AsyncTabParamsManagerSingleton.getInstance()
+                .add(tab.getId(), new TabReparentingParams(tab, sourceSelector, finalizeCallback));
+        doAnswer(
+                        invocation -> {
+                            Runnable callback = invocation.getArgument(1);
+                            if (callback != null) callback.run();
+                            return null;
+                        })
+                .when(env.reparentingTask)
+                .finish(any(), any());
+
+        mTabController.setUpInitialTab(null);
+        mTabController.finishNativeInitialization();
+
+        InOrder inOrder = inOrder(finalizeCallback, sourceSelector, env.tabModel);
+        inOrder.verify(finalizeCallback).run();
+        inOrder.verify(sourceSelector).detachTabForReparenting(tab);
+        inOrder.verify(env.tabModel).addTab(eq(tab), anyInt(), anyInt(), anyInt());
+    }
+
+    @Test
     public void doesNotUseTabFromIntent_IfNotInAsyncParamsManager() {
         Tab tab = env.prepareTransferredTab();
         AsyncTabParamsManagerSingleton.getInstance().remove(tab.getId());
@@ -533,5 +648,28 @@ public class CustomTabActivityTabControllerUnitTest {
         assertNotNull(env.tabProvider.getTab());
 
         verify(mTabController, never()).updateIntentInTab(any(), anyBoolean());
+    }
+
+    @Test
+    public void restoresAllTabsInOrder_WhenMultipleTabsSaved() {
+        Tab openerTab = env.prepareTab();
+        when(openerTab.getId()).thenReturn(101);
+        when(openerTab.getParentId()).thenReturn(Tab.INVALID_TAB_ID);
+        Tab childTab = env.prepareTab();
+        when(childTab.getId()).thenReturn(102);
+        when(childTab.getParentId()).thenReturn(101);
+
+        env.saveTab(childTab);
+        when(env.tabModel.iterator()).thenAnswer(inv -> List.of(openerTab, childTab).iterator());
+        when(env.tabModel.getTabById(101)).thenReturn(openerTab);
+
+        mTabController.setUpInitialTab(null);
+        mTabController.finishNativeInitialization();
+
+        verify(env.tabModelOrchestrator).loadState(false, false, null);
+        verify(env.tabModelOrchestrator).restoreTabs(true);
+        assertEquals(childTab, env.tabProvider.getTab());
+        verify(mTabController).updateIntentInTab(eq(openerTab), eq(true));
+        verify(mTabController, never()).updateIntentInTab(eq(childTab), anyBoolean());
     }
 }

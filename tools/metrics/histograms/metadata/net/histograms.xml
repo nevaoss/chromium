@@ -219,6 +219,14 @@ chromium-metrics-reviews@google.com.
 
 <!-- LINT.ThenChange(//net/quic/quic_migration_attempt_context.h:QuicMigrationAttemptCause) -->
 
+<variants name="QuicMigrationFallbackType">
+  <variant name=""
+      summary="Recorded for all migration attempts (including IPv6-to-IPv4
+               fallbacks)."/>
+  <variant name=".V6ToV4Fallback"
+      summary="For IPv6-to-IPv4 fallback attempts only."/>
+</variants>
+
 <!-- LINT.IfChange(QuicSocketConfigStep) -->
 
 <variants name="QuicSocketConfigStep">
@@ -1093,7 +1101,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="HttpCache.Pattern{CachedResourceType}" enum="HttpCachePattern"
-    expires_after="2027-03-14">
+    expires_after="2027-05-16">
   <owner>morlovich@chromium.org</owner>
   <owner>jkarlin@chromium.org</owner>
   <summary>
@@ -2224,17 +2232,6 @@ chromium-metrics-reviews@google.com.
   </token>
 </histogram>
 
-<histogram name="Net.DeviceBoundSessions.RefreshChallengeCount"
-    units="challenges" expires_after="2027-04-11">
-  <owner>drubery@chromium.org</owner>
-  <owner>chrome-counter-abuse-alerts@google.com</owner>
-  <summary>
-    This records the number of challenge signings done during one Device Bound
-    Session refresh (https://github.com/w3c/webappsec-dbsc/blob/main/README.md).
-    This is logged at the end of each session refresh.
-  </summary>
-</histogram>
-
 <histogram name="Net.DeviceBoundSessions.RefreshDuration" units="ms"
     expires_after="2027-10-07">
   <owner>oussamajb@google.com</owner>
@@ -2281,6 +2278,30 @@ chromium-metrics-reviews@google.com.
     (https://github.com/w3c/webappsec-dbsc/blob/main/README.md#refresh-procedure)
     when we reject a refresh due to exceeding the refresh quota.
   </summary>
+</histogram>
+
+<histogram
+    name="Net.DeviceBoundSessions.RefreshRequestCount.{CachedChallengeState}"
+    units="requests" expires_after="2027-11-01">
+  <owner>alexilin@chromium.org</owner>
+  <owner>oussamajb@google.com</owner>
+  <owner>chrome-counter-abuse-alerts@google.com</owner>
+  <summary>
+    Records the number of HTTP request/response round-trips made during one
+    Device Bound Session
+    (https://github.com/w3c/webappsec-dbsc/blob/main/README.md#refresh-procedure)
+    refresh. Transient network or proxy error retries within a single challenge
+    round-trip are not counted as separate round-trips. Logged at the end of
+    each session refresh (recording 0 if the refresh fails before sending any
+    HTTP request). Recorded only if the fetcher was created with
+    {CachedChallengeState}.
+  </summary>
+  <token key="CachedChallengeState">
+    <variant name="InitialCachedChallenge"
+        summary="an initial cached challenge from a prior response"/>
+    <variant name="NoInitialCachedChallenge"
+        summary="no initial cached challenge"/>
+  </token>
 </histogram>
 
 <histogram name="Net.DeviceBoundSessions.RefreshResult{RefreshType}"
@@ -4085,7 +4106,9 @@ chromium-metrics-reviews@google.com.
   <summary>
     The number of logical HTTP cache invalidation filters successfully loaded
     from persistent disk storage at startup. Recorded once at NetworkContext
-    startup when initializing the LogicalInvalidationStore.
+    startup when initializing the LogicalInvalidationStore. From M160, this
+    metric is only recorded when net::features::kLogicalClearHttpCache is
+    enabled.
   </summary>
 </histogram>
 
@@ -4097,7 +4120,8 @@ chromium-metrics-reviews@google.com.
     Records the result of loading the disk persistence file for logical HTTP
     cache invalidation filters (e.g. success, file not found, or corrupt).
     Recorded once at NetworkContext startup when initializing the
-    LogicalInvalidationStore.
+    LogicalInvalidationStore. From M160, this metric is only recorded when
+    net::features::kLogicalClearHttpCache is enabled.
   </summary>
 </histogram>
 
@@ -4122,7 +4146,8 @@ chromium-metrics-reviews@google.com.
     The time taken to asynchronously load and deserialize logical HTTP cache
     invalidation filters from persistent disk storage via background thread.
     Recorded once at NetworkContext startup when initializing the
-    LogicalInvalidationStore.
+    LogicalInvalidationStore. From M160, this metric is only recorded when
+    net::features::kLogicalClearHttpCache is enabled.
   </summary>
 </histogram>
 
@@ -4172,10 +4197,11 @@ chromium-metrics-reviews@google.com.
     Whether the save that follows the startup load of the logical HTTP cache
     invalidation filters was skipped because the stored list was already
     current. Recorded once per network context that has a persistence directory,
-    when the initial load completes. A save is only required when a filter was
-    added or removed while that load was still in flight, so this is expected to
-    be overwhelmingly &quot;Skipped&quot;; a low skip rate would mean the
-    startup write is not in fact avoidable.
+    when the initial load completes. From M160, this metric is only recorded
+    when net::features::kLogicalClearHttpCache is enabled. A save is only
+    required when a filter was added or removed while that load was still in
+    flight, so this is expected to be overwhelmingly &quot;Skipped&quot;; a low
+    skip rate would mean the startup write is not in fact avoidable.
   </summary>
 </histogram>
 
@@ -5478,142 +5504,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Net.Quic.Migration.Attempt.Eligible" enum="BooleanSuccess"
-    expires_after="2027-08-01">
-  <owner>stefanoduo@google.com</owner>
-  <owner>src/net/quic/OWNERS</owner>
-  <summary>
-    Records whether an eligible QUIC connection migration attempt succeeded or
-    failed. Ineligible and superseded attempts are not recorded here. Failures
-    are broken down by reason in Net.Quic.Migration.Attempt.FailureReason.
-  </summary>
-</histogram>
-
-<histogram name="Net.Quic.Migration.Attempt.Eligible.ByTrigger.{Trigger}"
-    enum="BooleanSuccess" expires_after="2027-08-01">
-  <owner>stefanoduo@google.com</owner>
-  <owner>src/net/quic/OWNERS</owner>
-  <summary>
-    Same as Net.Quic.Migration.Attempt.Eligible, but partitioned by the
-    migration cause {Trigger}.
-  </summary>
-  <token key="Trigger" variants="QuicMigrationAttemptCause"/>
-</histogram>
-
-<histogram
-    name="Net.Quic.Migration.Attempt.FailureReason.ByTrigger.{Trigger}{HostType}"
-    enum="QuicMigrationAttemptFailureReason" expires_after="2027-08-01">
-  <owner>stefanoduo@google.com</owner>
-  <owner>src/net/quic/OWNERS</owner>
-  <summary>
-    Same as Net.Quic.Migration.Attempt.FailureReason, but partitioned by the
-    migration cause {Trigger}. {HostType}
-  </summary>
-  <token key="Trigger" variants="QuicMigrationAttemptCause"/>
-  <token key="HostType">
-    <variant name=""/>
-    <variant name=".GoogleHost" summary="For Google hosts only."/>
-  </token>
-</histogram>
-
-<histogram name="Net.Quic.Migration.Attempt.FailureReason{HostType}"
-    enum="QuicMigrationAttemptFailureReason" expires_after="2027-04-04">
-  <owner>stefanoduo@google.com</owner>
-  <owner>src/net/quic/OWNERS</owner>
-  <summary>
-    Records the failure reason for eligible QUIC connection migration attempts
-    that failed. {HostType}
-  </summary>
-  <token key="HostType">
-    <variant name=""/>
-    <variant name=".GoogleHost" summary="For Google hosts only."/>
-  </token>
-</histogram>
-
-<histogram name="Net.Quic.Migration.Attempt.Ineligible"
-    enum="QuicMigrationAttemptIneligibleReason" expires_after="2027-08-01">
-  <owner>stefanoduo@google.com</owner>
-  <owner>src/net/quic/OWNERS</owner>
-  <summary>
-    Records the reason a QUIC connection was ineligible for migration when an
-    event occurred that would otherwise trigger migration. Recorded at the time
-    migration eligibility check fails.
-  </summary>
-</histogram>
-
-<histogram name="Net.Quic.Migration.Attempt.Ineligible.ByTrigger.{Trigger}"
-    enum="QuicMigrationAttemptIneligibleReason" expires_after="2027-08-01">
-  <owner>stefanoduo@google.com</owner>
-  <owner>src/net/quic/OWNERS</owner>
-  <summary>
-    Same as Net.Quic.Migration.Attempt.Ineligible, but partitioned by the
-    migration cause {Trigger}.
-  </summary>
-  <token key="Trigger" variants="QuicMigrationAttemptCause"/>
-</histogram>
-
-<histogram name="Net.Quic.Migration.Attempt.SocketConfigError.NetError"
-    enum="NetErrorCodes" expires_after="2027-08-01">
-  <owner>stefanoduo@google.com</owner>
-  <owner>src/net/quic/OWNERS</owner>
-  <summary>
-    Records the net error code when socket configuration failed during an
-    eligible QUIC connection migration attempt.
-  </summary>
-</histogram>
-
-<histogram
-    name="Net.Quic.Migration.Attempt.SocketConfigError.NetError.ByStep.{Step}"
-    enum="NetErrorCodes" expires_after="2027-08-01">
-  <owner>stefanoduo@google.com</owner>
-  <owner>src/net/quic/OWNERS</owner>
-  <summary>
-    Same as Net.Quic.Migration.Attempt.SocketConfigError.NetError, but
-    partitioned by the socket configuration step {Step}. We expect the majority
-    (all?) of the failures to be in the connect step, so this should be
-    deprecated shortly after verifying that belief.
-  </summary>
-  <token key="Step" variants="QuicSocketConfigStep"/>
-</histogram>
-
-<histogram
-    name="Net.Quic.Migration.Attempt.SocketConfigError.NetError.ByTrigger.{Trigger}"
-    enum="NetErrorCodes" expires_after="2027-08-01">
-  <owner>stefanoduo@google.com</owner>
-  <owner>src/net/quic/OWNERS</owner>
-  <summary>
-    Same as Net.Quic.Migration.Attempt.SocketConfigError.NetError, but
-    partitioned by the migration cause {Trigger}.
-  </summary>
-  <token key="Trigger" variants="QuicMigrationAttemptCause"/>
-</histogram>
-
-<histogram name="Net.Quic.Migration.Attempt.SocketConfigError.Step"
-    enum="QuicSocketConfigStep" expires_after="2027-08-01">
-  <owner>stefanoduo@google.com</owner>
-  <owner>src/net/quic/OWNERS</owner>
-  <summary>
-    Records the socket configuration step that failed during an eligible QUIC
-    connection migration attempt. We expect the majority (all?) of the failures
-    to be in the connect step, so this should be deprecated shortly after
-    verifying that belief.
-  </summary>
-</histogram>
-
-<histogram
-    name="Net.Quic.Migration.Attempt.SocketConfigError.Step.ByTrigger.{Trigger}"
-    enum="QuicSocketConfigStep" expires_after="2027-08-01">
-  <owner>stefanoduo@google.com</owner>
-  <owner>src/net/quic/OWNERS</owner>
-  <summary>
-    Same as Net.Quic.Migration.Attempt.SocketConfigError.Step, but partitioned
-    by the migration cause {Trigger}. We expect the majority (all?) of the
-    failures to be in the connect step, so this should be deprecated shortly
-    after verifying that belief.
-  </summary>
-  <token key="Trigger" variants="QuicMigrationAttemptCause"/>
-</histogram>
-
 <histogram name="Net.Quic.Migration.Attempt.SpuriousOutcome" enum="Boolean"
     expires_after="2027-08-01">
   <owner>stefanoduo@google.com</owner>
@@ -5626,35 +5516,19 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Net.Quic.Migration.Attempt.Superseded"
-    enum="QuicMigrationAttemptCause" expires_after="2027-08-01">
+<histogram name="Net.Quic.Migration.Attempt.V6ToV4Fallback.CanFallback"
+    enum="Boolean" expires_after="2027-08-01">
   <owner>stefanoduo@google.com</owner>
   <owner>src/net/quic/OWNERS</owner>
   <summary>
-    Records the type of migration attempts that superseded another QUIC
-    connection migration attempt.
-  </summary>
-</histogram>
-
-<histogram name="Net.Quic.Migration.Attempt.Superseded.ByTrigger.{Trigger}"
-    enum="QuicMigrationAttemptCause" expires_after="2027-08-01">
-  <owner>stefanoduo@google.com</owner>
-  <owner>src/net/quic/OWNERS</owner>
-  <summary>
-    Same as Net.Quic.Migration.Attempt.Superseded, but partitioned by the
-    migration cause {Trigger} of the superseded attempt.
-  </summary>
-  <token key="Trigger" variants="QuicMigrationAttemptCause"/>
-</histogram>
-
-<histogram name="Net.Quic.Migration.Attempt.UnclassifiedOutcome" enum="Boolean"
-    expires_after="2027-08-01">
-  <owner>stefanoduo@google.com</owner>
-  <owner>src/net/quic/OWNERS</owner>
-  <summary>
-    Records when a QuicMigrationAttemptContext is destroyed without having an
-    explicit outcome set while its associated QuicChromiumClientSession is still
-    alive. This should never happen and indicates a bug.
+    Records whether a usable DNS-resolved IPv4 fallback address is available
+    when an IPv6 QUIC connection migration attempt fails socket configuration.
+    Only recorded when kEnableQuicV6ToV4Migration is enabled and the initial
+    socket configuration for an IPv6 network migration (i.e. not a port change,
+    server preferred address or multi-port migration) fails at the connect step
+    with ERR_ADDRESS_UNREACHABLE. True if a fallback IPv4 address is present
+    and, when the current peer address is publicly routable, the fallback IPv4
+    address is publicly routable too.
   </summary>
 </histogram>
 
@@ -5679,6 +5553,199 @@ chromium-metrics-reviews@google.com.
     partitioned by the migration cause {Trigger}.
   </summary>
   <token key="Trigger" variants="WaitForNewNetworkCause"/>
+</histogram>
+
+<histogram name="Net.Quic.Migration.Attempt{FallbackType}.Eligible"
+    enum="BooleanSuccess" expires_after="2027-08-01">
+  <owner>stefanoduo@google.com</owner>
+  <owner>src/net/quic/OWNERS</owner>
+  <summary>
+    Records whether an eligible QUIC connection migration attempt succeeded or
+    failed. Ineligible and superseded attempts are not recorded here. Failures
+    are broken down by reason in Net.Quic.Migration.Attempt.FailureReason.
+    {FallbackType}
+  </summary>
+  <token key="FallbackType" variants="QuicMigrationFallbackType"/>
+</histogram>
+
+<histogram
+    name="Net.Quic.Migration.Attempt{FallbackType}.Eligible.ByTrigger.{Trigger}"
+    enum="BooleanSuccess" expires_after="2027-08-01">
+  <owner>stefanoduo@google.com</owner>
+  <owner>src/net/quic/OWNERS</owner>
+  <summary>
+    Same as Net.Quic.Migration.Attempt.Eligible, but partitioned by the
+    migration cause {Trigger}. {FallbackType}
+  </summary>
+  <token key="FallbackType" variants="QuicMigrationFallbackType"/>
+  <token key="Trigger" variants="QuicMigrationAttemptCause"/>
+</histogram>
+
+<histogram
+    name="Net.Quic.Migration.Attempt{FallbackType}.FailureReason.ByTrigger.{Trigger}{HostType}"
+    enum="QuicMigrationAttemptFailureReason" expires_after="2027-08-01">
+  <owner>stefanoduo@google.com</owner>
+  <owner>src/net/quic/OWNERS</owner>
+  <summary>
+    Same as Net.Quic.Migration.Attempt.FailureReason, but partitioned by the
+    migration cause {Trigger}. {FallbackType} {HostType}
+  </summary>
+  <token key="FallbackType" variants="QuicMigrationFallbackType"/>
+  <token key="Trigger" variants="QuicMigrationAttemptCause"/>
+  <token key="HostType">
+    <variant name=""/>
+    <variant name=".GoogleHost" summary="For Google hosts only."/>
+  </token>
+</histogram>
+
+<histogram
+    name="Net.Quic.Migration.Attempt{FallbackType}.FailureReason{HostType}"
+    enum="QuicMigrationAttemptFailureReason" expires_after="2027-08-01">
+  <owner>stefanoduo@google.com</owner>
+  <owner>src/net/quic/OWNERS</owner>
+  <summary>
+    Records the failure reason for eligible QUIC connection migration attempts
+    that failed. {FallbackType} {HostType}
+  </summary>
+  <token key="FallbackType" variants="QuicMigrationFallbackType"/>
+  <token key="HostType">
+    <variant name=""/>
+    <variant name=".GoogleHost" summary="For Google hosts only."/>
+  </token>
+</histogram>
+
+<histogram name="Net.Quic.Migration.Attempt{FallbackType}.Ineligible"
+    enum="QuicMigrationAttemptIneligibleReason" expires_after="2027-08-01">
+  <owner>stefanoduo@google.com</owner>
+  <owner>src/net/quic/OWNERS</owner>
+  <summary>
+    Records the reason a QUIC connection was ineligible for migration when an
+    event occurred that would otherwise trigger migration, or became ineligible
+    mid-flight (e.g. session was closed). Recorded at the time migration
+    eligibility check fails or when an in-flight attempt becomes ineligible.
+    Pre-attempt eligibility failures are only recorded in the unsuffixed
+    histogram; the .V6ToV4Fallback variant only captures fallback attempts that
+    became ineligible mid-flight. {FallbackType}
+  </summary>
+  <token key="FallbackType" variants="QuicMigrationFallbackType"/>
+</histogram>
+
+<histogram
+    name="Net.Quic.Migration.Attempt{FallbackType}.Ineligible.ByTrigger.{Trigger}"
+    enum="QuicMigrationAttemptIneligibleReason" expires_after="2027-08-01">
+  <owner>stefanoduo@google.com</owner>
+  <owner>src/net/quic/OWNERS</owner>
+  <summary>
+    Same as Net.Quic.Migration.Attempt.Ineligible, but partitioned by the
+    migration cause {Trigger}. {FallbackType}
+  </summary>
+  <token key="FallbackType" variants="QuicMigrationFallbackType"/>
+  <token key="Trigger" variants="QuicMigrationAttemptCause"/>
+</histogram>
+
+<histogram
+    name="Net.Quic.Migration.Attempt{FallbackType}.SocketConfigError.NetError"
+    enum="NetErrorCodes" expires_after="2027-08-01">
+  <owner>stefanoduo@google.com</owner>
+  <owner>src/net/quic/OWNERS</owner>
+  <summary>
+    Records the net error code when socket configuration failed during an
+    eligible QUIC connection migration attempt. {FallbackType}
+  </summary>
+  <token key="FallbackType" variants="QuicMigrationFallbackType"/>
+</histogram>
+
+<histogram
+    name="Net.Quic.Migration.Attempt{FallbackType}.SocketConfigError.NetError.ByStep.{Step}"
+    enum="NetErrorCodes" expires_after="2027-08-01">
+  <owner>stefanoduo@google.com</owner>
+  <owner>src/net/quic/OWNERS</owner>
+  <summary>
+    Same as Net.Quic.Migration.Attempt.SocketConfigError.NetError, but
+    partitioned by the socket configuration step {Step}. We expect the majority
+    (all?) of the failures to be in the connect step, so this should be
+    deprecated shortly after verifying that belief. {FallbackType}
+  </summary>
+  <token key="FallbackType" variants="QuicMigrationFallbackType"/>
+  <token key="Step" variants="QuicSocketConfigStep"/>
+</histogram>
+
+<histogram
+    name="Net.Quic.Migration.Attempt{FallbackType}.SocketConfigError.NetError.ByTrigger.{Trigger}"
+    enum="NetErrorCodes" expires_after="2027-08-01">
+  <owner>stefanoduo@google.com</owner>
+  <owner>src/net/quic/OWNERS</owner>
+  <summary>
+    Same as Net.Quic.Migration.Attempt.SocketConfigError.NetError, but
+    partitioned by the migration cause {Trigger}. {FallbackType}
+  </summary>
+  <token key="FallbackType" variants="QuicMigrationFallbackType"/>
+  <token key="Trigger" variants="QuicMigrationAttemptCause"/>
+</histogram>
+
+<histogram
+    name="Net.Quic.Migration.Attempt{FallbackType}.SocketConfigError.Step"
+    enum="QuicSocketConfigStep" expires_after="2027-08-01">
+  <owner>stefanoduo@google.com</owner>
+  <owner>src/net/quic/OWNERS</owner>
+  <summary>
+    Records the socket configuration step that failed during an eligible QUIC
+    connection migration attempt. We expect the majority (all?) of the failures
+    to be in the connect step, so this should be deprecated shortly after
+    verifying that belief. {FallbackType}
+  </summary>
+  <token key="FallbackType" variants="QuicMigrationFallbackType"/>
+</histogram>
+
+<histogram
+    name="Net.Quic.Migration.Attempt{FallbackType}.SocketConfigError.Step.ByTrigger.{Trigger}"
+    enum="QuicSocketConfigStep" expires_after="2027-08-01">
+  <owner>stefanoduo@google.com</owner>
+  <owner>src/net/quic/OWNERS</owner>
+  <summary>
+    Same as Net.Quic.Migration.Attempt.SocketConfigError.Step, but partitioned
+    by the migration cause {Trigger}. We expect the majority (all?) of the
+    failures to be in the connect step, so this should be deprecated shortly
+    after verifying that belief. {FallbackType}
+  </summary>
+  <token key="FallbackType" variants="QuicMigrationFallbackType"/>
+  <token key="Trigger" variants="QuicMigrationAttemptCause"/>
+</histogram>
+
+<histogram name="Net.Quic.Migration.Attempt{FallbackType}.Superseded"
+    enum="QuicMigrationAttemptCause" expires_after="2027-08-01">
+  <owner>stefanoduo@google.com</owner>
+  <owner>src/net/quic/OWNERS</owner>
+  <summary>
+    Records the type of migration attempts that superseded another QUIC
+    connection migration attempt. {FallbackType}
+  </summary>
+  <token key="FallbackType" variants="QuicMigrationFallbackType"/>
+</histogram>
+
+<histogram
+    name="Net.Quic.Migration.Attempt{FallbackType}.Superseded.ByTrigger.{Trigger}"
+    enum="QuicMigrationAttemptCause" expires_after="2027-08-01">
+  <owner>stefanoduo@google.com</owner>
+  <owner>src/net/quic/OWNERS</owner>
+  <summary>
+    Same as Net.Quic.Migration.Attempt.Superseded, but partitioned by the
+    migration cause {Trigger} of the superseded attempt. {FallbackType}
+  </summary>
+  <token key="FallbackType" variants="QuicMigrationFallbackType"/>
+  <token key="Trigger" variants="QuicMigrationAttemptCause"/>
+</histogram>
+
+<histogram name="Net.Quic.Migration.Attempt{FallbackType}.UnclassifiedOutcome"
+    enum="Boolean" expires_after="2027-08-01">
+  <owner>stefanoduo@google.com</owner>
+  <owner>src/net/quic/OWNERS</owner>
+  <summary>
+    Records when a QuicMigrationAttemptContext is destroyed without having an
+    explicit outcome set while its associated QuicChromiumClientSession is still
+    alive. This should never happen and indicates a bug. {FallbackType}
+  </summary>
+  <token key="FallbackType" variants="QuicMigrationFallbackType"/>
 </histogram>
 
 <histogram name="Net.QuicActiveSessionCount.{GoingAwayReason}" units="sesions"
@@ -6216,7 +6283,10 @@ chromium-metrics-reviews@google.com.
   <summary>
     The number of pending stream requests aborted when the session is closed.
     Pending streams are those which could not be created immediately because
-    there were too many active streams.
+    there were too many active streams. Pending requests that were already
+    failed with ERR_QUIC_GOAWAY_REQUEST_CAN_BE_RETRIED (and retried by the
+    caller) because the session received an HTTP/3 GOAWAY before closing are not
+    counted.
   </summary>
 </histogram>
 
@@ -6964,29 +7034,6 @@ chromium-metrics-reviews@google.com.
     confirmation from the server, measured only for servers responding with the
     Server Padding extension.
   </summary>
-</histogram>
-
-<histogram
-    name="Net.QuicSession.HandshakeConfirmedTime.TrustAnchorIDs{IsResumption}"
-    units="Milliseconds" expires_after="2026-08-02">
-  <owner>estark@chromium.org</owner>
-  <owner>davidben@chromium.org</owner>
-  <owner>src/net/quic/OWNERS</owner>
-  <summary>
-    The elapsed time between starting the crypto handshake, and receiving
-    confirmation from the server, measured only for servers that advertise TLS
-    Trust Anchor IDs in DNS, {IsResumption}.
-
-    Warning: this histogram was expired from 2025-10-26 to 2026-02-12; data may
-    be missing.
-  </summary>
-  <token key="IsResumption">
-    <variant name=""
-        summary="aggregated across new connections and resumption"/>
-    <variant name=".NewConnection" summary="on a new connection"/>
-    <variant name=".Resumption"
-        summary="on a connection that Chrome is attempting to resume"/>
-  </token>
 </histogram>
 
 <histogram name="Net.QuicSession.HandshakeTimeout.PathDegradingDetected"
@@ -7927,6 +7974,20 @@ chromium-metrics-reviews@google.com.
   <summary>
     The time a QUIC connection from invalid stale dns result takes to do Crypto
     handshake. This starts on DoConnect and ends when the connection finishes.
+  </summary>
+</histogram>
+
+<histogram name="Net.QuicSession.StartupLocalAddressCheck"
+    enum="QuicStartupLocalAddressCheck" expires_after="2027-06-01">
+  <owner>ricea@chromium.org</owner>
+  <owner>src/net/quic/OWNERS</owner>
+  <summary>
+    Recorded at most once per QuicSessionPool lifetime when the first
+    default-network UDP socket is configured. Reports whether
+    HttpServerProperties had a persisted local IP address from a previous
+    session where QUIC worked, and if so, whether the new socket's local address
+    matched it (allowing 0-RTT to proceed without waiting for a fresh handshake
+    confirmation).
   </summary>
 </histogram>
 
@@ -9262,7 +9323,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Net.SpdySession.AlpsAcceptChEntries" enum="AcceptChEntries"
-    expires_after="2027-03-14">
+    expires_after="2027-05-16">
   <owner>bnc@chromium.org</owner>
   <owner>src/net/OWNERS</owner>
   <summary>

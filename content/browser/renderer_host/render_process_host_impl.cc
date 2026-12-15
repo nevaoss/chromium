@@ -166,6 +166,7 @@
 #include "content/public/browser/tracing_support.h"
 #include "content/public/browser/weak_document_ptr.h"
 #include "content/public/browser/webrtc_log.h"
+#include "content/public/browser/webui_config_map.h"
 #include "content/public/common/content_client.h"
 #include "content/public/common/content_features.h"
 #include "content/public/common/content_switches.h"
@@ -1265,12 +1266,6 @@ void LogDelayReasonForFastShutdown(
       "BrowserRenderProcessHost.FastShutdownIfPossible.DelayReason", reason);
 }
 
-void LogDelayReasonForCleanup(
-    const RenderProcessHostImpl::DelayShutdownReason& reason) {
-  UMA_HISTOGRAM_ENUMERATION("BrowserRenderProcessHost.Cleanup.DelayReason",
-                            reason);
-}
-
 #if BUILDFLAG(ENABLE_OOP_VIDEO_DECODER)
 RenderProcessHostImpl::VideoDecoderFactoryCreationCB&
 GetVideoDecoderFactoryCreationCB() {
@@ -1340,10 +1335,10 @@ bool IsUnusedAndTiedToBrowsingInstance(
   // reuse from unrelated windows (such as when over the process limit), this
   // will disqualify any initial processes in unrelated windows.
   //
-  // This check is important for certain chrome://*.top-chrome/ WebUI cases (see
-  // `IsWebUIAndUsesTLDForProcessLockURL()`), which need to only reuse available
-  // existing top-chrome WebUI processes, but should not attempt to reuse an
-  // unused process from an unrelated blank tab.
+  // This check is important for WebUIs that share a process lock host (see
+  // `WebUIConfig::process_lock_host()`), which should only reuse existing
+  // processes with the same lock, not an unused process from an unrelated blank
+  // tab.
   bool stays_in_existing_browsing_instance = false;
   host->ForEachRenderFrameHost([&stays_in_existing_browsing_instance,
                                 &isolation_context](RenderFrameHost* rfh) {
@@ -1700,15 +1695,10 @@ RenderProcessHost* RenderProcessHostImpl::CreateRenderProcessHost(
     flags |= RenderProcessFlags::kDisallowV8FeatureFlagOverrides;
   }
 
-#if !BUILDFLAG(IS_ANDROID)
-  if (site_instance) {
-    const GURL& site_url =
-        site_instance->GetSecurityPrincipal().GetDeprecatedSiteURL();
-    if (GetContentClient()->browser()->IsTopChromeWebUIURL(site_url)) {
-      flags |= RenderProcessFlags::kForTopChromeWebUI;
-    }
+  if (site_instance && GetContentClient()->browser()->IsTopChromeWebUIURL(
+                           site_instance->GetSiteInfo().site_url())) {
+    flags |= RenderProcessFlags::kForTopChromeWebUI;
   }
-#endif  // !BUILDFLAG(IS_ANDROID)
 
   return new RenderProcessHostImpl(browser_context, storage_partition_impl,
                                    flags, is_spare_renderer,
@@ -2005,6 +1995,8 @@ bool RenderProcessHostImpl::Init() {
   is_initialized_ = true;
   is_dead_ = false;
   sent_render_process_ready_ = false;
+  process_launched_time_ = base::TimeTicks();
+  startup_timings_ = StartupTimings{};
 
   // We may reach Init() during process death notification (e.g.
   // RenderProcessExited on some observer). In this case the Channel may be
@@ -2058,9 +2050,11 @@ bool RenderProcessHostImpl::Init() {
   FieldTrialSynchronizer::UpdateRendererVariationsHeader(this);
 
 #if BUILDFLAG(IS_ANDROID)
-  // Initialize the java audio manager so that media session tests will pass.
-  // See internal b/29872494.
-  static_cast<media::AudioManagerAndroid*>(media::AudioManager::Get())
+  // Eagerly initialize AudioManagerAndroid (originally added for media session
+  // tests in https://crbug.com/620479, and now relied on in production). Obtain
+  // it from BrowserMainLoop since AudioManager::Get() may return a test
+  // instance created after the real AudioManager.
+  static_cast<media::AudioManagerAndroid*>(BrowserMainLoop::GetAudioManager())
       ->InitializeIfNeeded();
 #endif  // BUILDFLAG(IS_ANDROID)
 
@@ -2119,6 +2113,7 @@ bool RenderProcessHostImpl::Init() {
     // on starting in-process-render-thread.
     // So put it here to trigger Channel initialization earlier to enable
     // in-process-render-thread using Channel there.
+    startup_timings_.init_start = base::TimeTicks::Now();
     for (auto* observer : GetAllCreationObservers()) {
       observer->OnRenderProcessHostCreated(this);
     }
@@ -2192,6 +2187,7 @@ bool RenderProcessHostImpl::Init() {
             ? metrics_memory_region_
             : nullptr,
         tracing_config_memory_region_, tracing_output_memory_region_);
+    startup_timings_.init_start = child_process_launcher_->init_start_time();
 
     // Send initialization messages to the renderer, before any other messages
     // that might need them (e.g. navigation commits).
@@ -3097,6 +3093,11 @@ base::TimeTicks RenderProcessHostImpl::GetProcessLaunchedTime() const {
   return process_launched_time_;
 }
 
+const RenderProcessHost::StartupTimings&
+RenderProcessHostImpl::GetStartupTimings() const {
+  return startup_timings_;
+}
+
 std::string RenderProcessHostImpl::GetKeepAliveDurations() const {
   CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M152);
   std::stringstream result;
@@ -3799,13 +3800,8 @@ bool RenderProcessHostImpl::ShouldPauseChannelUntilProcessLaunched() {
   if (base::FeatureList::IsEnabled(
           features::kSkipIPCChannelPausingForNonGuests)) {
     if (features::kSkipIPCChannelPausingForNonGuestsInternalWebUiOnly.Get()) {
-#if !BUILDFLAG(IS_ANDROID)
       // Skip pausing if we're on initial WebUI, so return false in that case.
       return !IsForTopChromeWebUI();
-#else
-      // We're definitely not on initial WebUI, so return true to pause.
-      return true;
-#endif
     }
     // Skip pausing in all cases.
     return false;
@@ -3864,8 +3860,9 @@ void RenderProcessHostImpl::AppendRendererCommandLine(
   GetContentClient()->browser()->AppendExtraCommandLineSwitches(
       command_line, GetDeprecatedID());
 
-  if (IsPdf())
+  if (IsPdf()) {
     command_line->AppendSwitch(switches::kPdfRenderer);
+  }
 
 #if BUILDFLAG(IS_WIN)
   if (command_line->HasSwitch(kExtensionProcess)) {
@@ -4585,7 +4582,6 @@ void RenderProcessHostImpl::Cleanup() {
   base::UmaHistogramBoolean("BrowserRenderProcessHost.Cleanup.Total", true);
   // Keep the one renderer thread around forever in single process mode.
   if (run_renderer_in_process()) {
-    LogDelayReasonForCleanup(DelayShutdownReason::kSingleProcess);
     return;
   }
 
@@ -4599,7 +4595,6 @@ void RenderProcessHostImpl::Cleanup() {
                 "RenderProcessHostImpl::Cleanup : within_process_died_observer",
                 ChromeTrackEvent::kRenderProcessHost, *this);
     delayed_cleanup_needed_ = true;
-    LogDelayReasonForCleanup(DelayShutdownReason::kObserver);
     return;
   }
   delayed_cleanup_needed_ = false;
@@ -4628,7 +4623,6 @@ void RenderProcessHostImpl::Cleanup() {
               ctx.event<ChromeTrackEvent>()->set_render_process_host_cleanup();
           proto->set_listener_count(listeners_.size());
         });
-    LogDelayReasonForCleanup(DelayShutdownReason::kListener);
     return;
   }
   if (keep_alive_ref_count_ > 0) {
@@ -4641,7 +4635,6 @@ void RenderProcessHostImpl::Cleanup() {
               ctx.event<ChromeTrackEvent>()->set_render_process_host_cleanup();
           proto->set_keep_alive_ref_count(keep_alive_ref_count_);
         });
-    LogDelayReasonForCleanup(DelayShutdownReason::kFetchKeepAlive);
     return;
   }
   if (shutdown_delay_ref_count_ > 0) {
@@ -4653,7 +4646,6 @@ void RenderProcessHostImpl::Cleanup() {
               ctx.event<ChromeTrackEvent>()->set_render_process_host_cleanup();
           proto->set_shutdown_delay_ref_count(shutdown_delay_ref_count_);
         });
-    LogDelayReasonForCleanup(DelayShutdownReason::kShutdownDelay);
     return;
   }
   if (worker_ref_count_ > 0) {
@@ -4665,7 +4657,6 @@ void RenderProcessHostImpl::Cleanup() {
               ctx.event<ChromeTrackEvent>()->set_render_process_host_cleanup();
           proto->set_worker_ref_count(worker_ref_count_);
         });
-    LogDelayReasonForCleanup(DelayShutdownReason::kWorker);
     return;
   }
   if (pending_reuse_ref_count_ > 0) {
@@ -4677,7 +4668,6 @@ void RenderProcessHostImpl::Cleanup() {
               ctx.event<ChromeTrackEvent>()->set_render_process_host_cleanup();
           proto->set_pending_reuse_ref_count(pending_reuse_ref_count_);
         });
-    LogDelayReasonForCleanup(DelayShutdownReason::kPendingReuse);
     return;
   }
   if (navigation_state_keepalive_count_ > 0) {
@@ -4691,11 +4681,8 @@ void RenderProcessHostImpl::Cleanup() {
           proto->set_navigation_state_keepalive_count(
               navigation_state_keepalive_count_);
         });
-    LogDelayReasonForCleanup(DelayShutdownReason::kNavigationStateKeepAlive);
     return;
   }
-
-  LogDelayReasonForCleanup(DelayShutdownReason::kNoDelay);
 
   // If there are listeners but they do not include any live RenderFrameHosts
   // (and there aren't other reasons to keep the process around), then it is
@@ -5580,20 +5567,17 @@ RenderProcessHost* RenderProcessHostImpl::GetProcessHostForSiteInstance(
         FindEmptyBackgroundHostForReuse(browser_context, site_instance);
   }
 
+  // WebUIs that specify a shared process lock host should try to share an
+  // existing RenderProcessHost with other WebUIs using the same lock host.
+  if (!render_process_host && WebUIConfigMap::GetInstance()
+                                  .GetProcessLockHost(site_info.site_url())
+                                  .has_value()) {
+    render_process_host = GetExistingProcessHost(site_instance);
+  }
+
   if (render_process_host) {
     site_instance->set_process_assignment(
         SiteInstanceProcessAssignment::REUSED_EXISTING_PROCESS);
-  }
-
-  // See if the embedder prefers using an existing process.
-  if (!render_process_host &&
-      GetContentClient()->browser()->ShouldTryToUseExistingProcessHost(
-          browser_context, site_info.site_url())) {
-    render_process_host = GetExistingProcessHost(site_instance);
-    if (render_process_host) {
-      site_instance->set_process_assignment(
-          SiteInstanceProcessAssignment::REUSED_EXISTING_PROCESS);
-    }
   }
 
   // If not (or if none found), see if the spare RenderProcessHost can be used.
@@ -6245,6 +6229,15 @@ void RenderProcessHostImpl::OnProcessLaunched() {
     return;
 
   process_launched_time_ = base::TimeTicks::Now();
+  if (child_process_launcher_) {
+    startup_timings_.launch_begin =
+        child_process_launcher_->launch_begin_time();
+    startup_timings_.launch_complete =
+        child_process_launcher_->launch_complete_time();
+  } else {
+    startup_timings_.launch_begin = process_launched_time_;
+    startup_timings_.launch_complete = process_launched_time_;
+  }
 
 #if BUILDFLAG(IS_ANDROID)
   next_launch_for_initial_outermost_main_frame_ = false;

@@ -1550,6 +1550,10 @@ void LocalFrameMojoHandler::AddResourceTimingEntryForFailedSubframeNavigation(
     response.SetEncodedDataLength(-1);
   }
   response.SetHttpStatusCode(response_code);
+  if (!mime_type.empty()) {
+    response.SetHttpHeaderField(http_names::kContentType,
+                                AtomicString(mime_type));
+  }
   if (!normalized_server_timing.empty()) {
     response.SetHttpHeaderField(http_names::kServerTiming,
                                 AtomicString(normalized_server_timing));
@@ -1568,6 +1572,10 @@ void LocalFrameMojoHandler::GetScrollPosition(
     GetScrollPositionCallback callback) {
   std::move(callback).Run(gfx::ToFlooredPoint(
       frame_->LocalFrameRoot().View()->LayoutViewport()->ScrollPosition()));
+}
+
+void LocalFrameMojoHandler::SetWantErrorMessageStackTrace() {
+  frame_->SetWantErrorMessageStackTrace();
 }
 
 void LocalFrameMojoHandler::RequestFullscreenVideoElement() {

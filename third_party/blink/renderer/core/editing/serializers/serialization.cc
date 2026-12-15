@@ -103,7 +103,6 @@
 #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
 #include "third_party/blink/renderer/platform/weborigin/kurl.h"
 #include "third_party/blink/renderer/platform/wtf/functional.h"
-#include "third_party/blink/renderer/platform/wtf/std_lib_extras.h"
 #include "third_party/blink/renderer/platform/wtf/text/line_ending.h"
 #include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
 
@@ -174,7 +173,9 @@ void CompleteUrls(DocumentFragment& fragment, const String& base_url) {
         // "javascript:" URL. Not reachable from current callers, since the
         // parser strips such attributes when scripting content is disallowed.
         KURL completed_url(parsed_base_url, attribute.Value());
-        if (completed_url.ProtocolIsJavaScript()) {
+        // Keep the raw spelling so reparsing retains dangling-markup detection.
+        if (completed_url.ProtocolIsJavaScript() ||
+            completed_url.PotentiallyDanglingMarkup()) {
           continue;
         }
         changes.push_back(AttributeChange(&element, attribute.GetName(),

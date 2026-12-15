@@ -9,8 +9,9 @@
 #include <optional>
 
 #include "base/functional/callback.h"
+#include "base/functional/function_ref.h"
 #include "chrome/browser/ui/omnibox/omnibox_popup_view.h"
-#include "chrome/browser/ui/views/omnibox/omnibox_popup_full_presenter.h"
+#include "chrome/browser/ui/views/omnibox/omnibox_popup_host.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_view_webui.h"
 #include "chrome/browser/ui/webui/omnibox_popup/mojom/omnibox_popup.mojom-forward.h"
 #include "content/public/browser/web_contents_observer.h"
@@ -23,23 +24,16 @@ class NavigationHandle;
 class LocationBar;
 class OmniboxController;
 class OmniboxView;
-class OmniboxPopupPresenterDelegate;
 class OmniboxPopupHandler;
 
 class OmniboxPopupViewFullWebUI : public OmniboxPopupViewWebUI,
                                   public content::WebContentsObserver {
  public:
+  // `on_ready_callback` runs when the WebUI's page handler first connects.
   OmniboxPopupViewFullWebUI(
       OmniboxView* omnibox_view,
       OmniboxController* controller,
       LocationBar* location_bar,
-      OmniboxPopupPresenterDelegate& presenter_delegate,
-      base::RepeatingClosure on_ready_callback = base::RepeatingClosure());
-  OmniboxPopupViewFullWebUI(
-      OmniboxView* omnibox_view,
-      OmniboxController* controller,
-      LocationBar* location_bar,
-      OmniboxPopupPresenterDelegate& presenter_delegate,
       std::unique_ptr<OmniboxPopupHost> popup_host,
       base::RepeatingClosure on_ready_callback = base::RepeatingClosure());
   OmniboxPopupViewFullWebUI(const OmniboxPopupViewFullWebUI&) = delete;
@@ -74,6 +68,7 @@ class OmniboxPopupViewFullWebUI : public OmniboxPopupViewWebUI,
   // `SetFocus(false)` Mojo IPC to ensure DOM input focus in the WebUI is
   // cleared.
   void OnBlur() override;
+  void ClearSavedSelectionForFocusChange() override;
   bool RequestWebUIContextMenu(const gfx::Point& screen_point,
                                ui::mojom::MenuSourceType source_type) override;
   // Called when the WebUI page handler establishes its Mojo connection.
@@ -93,19 +88,28 @@ class OmniboxPopupViewFullWebUI : public OmniboxPopupViewWebUI,
   // messy.
   bool is_focused() const { return focused_; }
 
+  // The Full popup's blur sequence: accepts any temporary text while user
+  // input is in progress as the user's draft, tells the WebUI it lost focus
+  // (`edit_model->popup_view()->OnBlur()`, when the popup view is still
+  // registered), which saves its selection, reverts unedited text (see
+  // `OmniboxEditModel::RevertUneditedText()`), runs `move_focus` (the host's
+  // own focus change, e.g. clearing views focus or focusing the page), blurs
+  // the edit model, and closes the popup unless the edit model holds a draft.
+  // Static so a host can still run the rest of the sequence while the popup
+  // view is tearing down.
+  static void BlurOmnibox(OmniboxController& controller,
+                          base::FunctionRef<void()> move_focus);
+
   const OmniboxPopupHandler* popup_handler_for_testing() {
     return GetPopupHandler();
   }
 
- private:
-  OmniboxPopupViewFullWebUI(
-      OmniboxView* omnibox_view,
-      OmniboxController* controller,
-      LocationBar* location_bar,
-      OmniboxPopupPresenterDelegate& presenter_delegate,
-      std::unique_ptr<OmniboxPopupFullPresenter> presenter,
-      base::RepeatingClosure on_ready_callback);
+  // True if the WebUI has been sent the current tab's state.
+  bool has_sent_state_for_testing() const {
+    return last_sent_text_.has_value();
+  }
 
+ private:
   // Gets the OmniboxPopupHandler associated with this view's WebUI.
   OmniboxPopupHandler* GetPopupHandler();
 
@@ -118,7 +122,7 @@ class OmniboxPopupViewFullWebUI : public OmniboxPopupViewWebUI,
   void SyncNativeStateToWebUIImpl(
       omnibox_popup::mojom::MatchesUpdate matches_update,
       bool show_full_url,
-      std::optional<OmniboxPopupFullPresenter::FocusStateToRestore>
+      std::optional<OmniboxPopupHost::FocusStateToRestore>
           focus_state_to_restore);
 
   // Caches the last text string sent to the WebUI to avoid redundant IPCs.
@@ -134,6 +138,15 @@ class OmniboxPopupViewFullWebUI : public OmniboxPopupViewWebUI,
   // overriding selections the user subsequently made inside the WebUI popup.
   // Null after a state reset (e.g., tab switch, popup reopen).
   std::optional<gfx::Range> last_consumed_native_selection_;
+
+  // The selection and unelided state saved when the omnibox is blurred, and
+  // restored when it's focused again, as `OmniboxViewViews` does with its own
+  // `saved_selection_for_focus_change_`. Saved per tab in `OmniboxState`.
+  // TODO(b/574630952): Restore the selection after a modal dialog from these
+  // too, so `OmniboxPopupFullPresenter` only tracks whether the dialog
+  // interrupted focus, and remove `FocusStateToRestore`'s selection.
+  gfx::Range saved_selection_for_focus_change_ = gfx::Range::InvalidRange();
+  bool saved_show_full_url_for_focus_change_ = false;
 
   bool has_completed_first_tab_changed_ = false;
   bool is_reverting_ = false;

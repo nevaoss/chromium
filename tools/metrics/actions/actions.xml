@@ -768,6 +768,8 @@ should be able to be added at any place in this file.
   <variant name="_NewTabTip" summary="For NewTabTip feature."/>
   <variant name="_NotificationPermissionPromo"
       summary="For the OS notification permission prompt on Android."/>
+  <variant name="_NtpFuseboxAnimation"
+      summary="Gate for the NTP Fusebox search box animation."/>
   <variant name="_OmniboxAskGLensIcon"
       summary="In product help for the Lens icon in the omnibox popup."/>
   <variant name="_OmniboxEverywhereLensPromo"
@@ -1134,6 +1136,7 @@ should be able to be added at any place in this file.
   <variant name=".GenerativeThemes" summary="Generative Themes"/>
   <variant name=".GenerativeTheming" summary="Generative Theming"/>
   <variant name=".GlicWhatsNewLuminous" summary="Gemini in Chrome: Luminous"/>
+  <variant name=".GlicWhatsNewQuizzes" summary="Gemini in Chrome: Quizzes"/>
   <variant name=".GoogleLens" summary="Google Lens"/>
   <variant name=".Googlepayreauth" summary="Google Pay Re-auth"/>
   <variant name=".HeadlessLiveCaption" summary="Headless Live Caption"/>
@@ -9379,15 +9382,6 @@ should be able to be added at any place in this file.
   </description>
 </action>
 
-<action name="Compose.StartedSession.SelectionNudge">
-  <owner>perrier@chromium.org</owner>
-  <owner>chrome-compose-frontend@google.com</owner>
-  <description>
-    Records when a Compose session is started from the selection nudge. This is
-    emitted once when a session is created.
-  </description>
-</action>
-
 <action name="ConfirmNotToOrderSpringCharger">
   <owner>Please list the metric's owners. Add more owner tags as needed.</owner>
   <description>Please enter the description of this user action.</description>
@@ -13918,6 +13912,17 @@ should be able to be added at any place in this file.
   </description>
 </action>
 
+<action name="Glic.Fre.FirstResponse">
+  <owner>markeh@google.com</owner>
+  <owner>wry@chromium.org</owner>
+  <description>
+    Logged when the response to the first input submitted after accepting the
+    FRE stops (completed, stopped by the user, or stopped by the client), at
+    most once per acceptance and only if Chrome is not restarted in between. The
+    counterpart of Glic.Fre.InputSubmitted.
+  </description>
+</action>
+
 <action name="Glic.Fre.InputSubmitted">
   <owner>birnie@google.com</owner>
   <owner>erikchen@chromium.org</owner>
@@ -13933,6 +13938,18 @@ should be able to be added at any place in this file.
   <description>
     Logged when a Glic instance is opened for the first time while the user has
     not yet consented to the FRE and the FRE opt-in will be shown.
+  </description>
+</action>
+
+<action name="Glic.Fre.NativeFreTriggered">
+  <owner>alexiswu@google.com</owner>
+  <owner>ritikagup@google.com</owner>
+  <description>
+    Logged each time a Glic panel open is routed to the Android native FRE for a
+    profile that has not consented. Logged once per panel open, not on re-show
+    after a tab switch or peek. Android only. Subtract from
+    Glic.Onboarding.OptInImpression (logged for native and web FRE) to estimate
+    web FRE impressions.
   </description>
 </action>
 
@@ -18391,6 +18408,15 @@ should be able to be added at any place in this file.
   </description>
 </action>
 
+<action name="ManualFallback_CreditCard_SelectCvc">
+  <owner>tmartino@chromium.org</owner>
+  <owner>olivierrobin@chromium.org</owner>
+  <owner>bling-transactions@google.com</owner>
+  <description>
+    The user tapped on a credit card CVC in the Credit Card Fallback view.
+  </description>
+</action>
+
 <action name="ManualFallback_CreditCard_SelectExpirationMonth">
   <owner>tmartino@chromium.org</owner>
   <owner>olivierrobin@chromium.org</owner>
@@ -18704,6 +18730,16 @@ should be able to be added at any place in this file.
   <owner>siyua@chromium.org</owner>
   <description>
     The user tapped on a virtual card number in the Credit Card Fallback view.
+  </description>
+</action>
+
+<action name="ManualFallback_VirtualCard_SelectCvc">
+  <owner>chbannon@google.com</owner>
+  <owner>siyua@chromium.org</owner>
+  <owner>bling-transactions@google.com</owner>
+  <description>
+    The user tapped on the CVC of a virtual card in the Credit Card Fallback
+    view.
   </description>
 </action>
 
@@ -22102,6 +22138,14 @@ should be able to be added at any place in this file.
   </description>
 </action>
 
+<action name="MobileMenuAskGoogleAboutThisPage">
+  <owner>ender@google.com</owner>
+  <owner>chrome-omnibox-team@google.com</owner>
+  <description>
+    User pressed 'Ask Google about this page' in the app menu.
+  </description>
+</action>
+
 <action name="MobileMenuBack">
   <owner>aurimas@chromium.org</owner>
   <description>User pressed the back icon in the app menu.</description>
@@ -23447,6 +23491,20 @@ should be able to be added at any place in this file.
   <description>
     Reported when a web page is loaded with edge to edge drawing enabled for the
     page. Android only.
+  </description>
+</action>
+
+<action name="MobilePageLoadedWithTopToEdge" not_user_triggered="true">
+  <owner>aixba@chromium.org</owner>
+  <owner>dmurph@chromium.org</owner>
+  <owner>edge-to-edge@chromium.org</owner>
+  <description>
+    Reported when a page finishes loading in a non-Custom-Tab activity on a
+    supported phone configuration with the tab opted into top edge-to-edge (e.g.
+    viewport-fit=cover web page or customized-background NTP) while the top
+    edge-to-edge feature is enabled, mirroring MobilePageLoadedWithToEdge. Does
+    not account for transient UI suppressions such as fullscreen or status
+    indicator visibility. Android only.
   </description>
 </action>
 
@@ -29225,6 +29283,12 @@ should be able to be added at any place in this file.
   <description>Settings: Keyboard settings</description>
 </action>
 
+<action name="Options_ShowOffersAndLoyaltyCards">
+  <owner>wilsonlow@google.com</owner>
+  <owner>payments-autofill-team@google.com</owner>
+  <description>Settings: Show offers and loyalty cards page</description>
+</action>
+
 <action name="Options_ShowPasswordCheck">
   <owner>kazinova@google.com</owner>
   <owner>vsemeniuk@google.com</owner>
@@ -34423,14 +34487,6 @@ should be able to be added at any place in this file.
   </description>
 </action>
 
-<action name="Settings.SuggestionsFromGemini">
-  <owner>alimariam@google.com</owner>
-  <owner>bling-transactions@google.com</owner>
-  <description>
-    Reported when user navigates to Suggestions from Gemini Settings. iOS only.
-  </description>
-</action>
-
 <action name="Settings.SuggestionsFromGeminiHelpImprove">
   <owner>alimariam@google.com</owner>
   <owner>bling-transactions@google.com</owner>
@@ -37356,6 +37412,15 @@ should be able to be added at any place in this file.
   <description>
     Recorded on sign in start from access point
     signin_metrics::AccessPoint::kOIDCRedirectionInterception.
+  </description>
+</action>
+
+<action name="Signin_Signin_FromOtherDeviceTabsMenu">
+  <owner>ankushkush@google.com</owner>
+  <owner>chrome-sync-dev@google.com</owner>
+  <description>
+    Recorded on sign in start from access point
+    signin_metrics::AccessPoint::kOtherDeviceTabsMenu.
   </description>
 </action>
 

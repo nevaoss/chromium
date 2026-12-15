@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <cstdint>
 #include <optional>
 #include <ranges>
 #include <utility>
@@ -232,13 +231,13 @@ class AutoBuildHelper final : public NativeEventListener {
 
 namespace {
 
-String ReplaceUnpairedSurrogates(const String& node_text) {
+String ReplaceUnpairedSurrogates(const StringView& node_text) {
   if (!RuntimeEnabledFeatures::AIPageContentConvertNodeTextToUtf8Enabled()) {
-    return node_text;
+    return node_text.ToString();
   }
 
   if (node_text.IsNull() || node_text.empty()) {
-    return node_text;
+    return node_text.ToString();
   }
 
   // These strings need to be converted between formats (mojom, protobuf, etc)
@@ -256,7 +255,7 @@ String ReplaceUnpairedSurrogates(const String& node_text) {
   // Strings that are already in 8 bit representation (like Latin1 encoding)
   // can't contain unpaired surrogates, so we can return those transparently.
   if (node_text.Is8Bit()) {
-    return node_text;
+    return node_text.ToString();
   }
 
   return String::FromUtf8(
@@ -264,7 +263,7 @@ String ReplaceUnpairedSurrogates(const String& node_text) {
 }
 
 String ConvertNodeTextToUtf8(const AtomicString& node_text) {
-  return ReplaceUnpairedSurrogates(node_text.GetString());
+  return ReplaceUnpairedSurrogates(node_text);
 }
 
 // Coordinate mapping flags
@@ -361,24 +360,16 @@ gfx::Rect ComputeVisibleBoundingBox(
       LocalFrameView* root_view =
           frame ? frame->LocalFrameRoot().View() : nullptr;
       LocalFrameView* viewport_view = root_view ? root_view : view;
-      // LocalFrameView::ViewportWidth/Height are in CSS/layout pixels (only
-      // adjusted for absolute zoom), while `visual_viewport_relative_rect` is
-      // produced by MapToVisualRectInAncestorSpace() in
-      // visual-viewport-relative BlinkSpace/device pixels. Convert the
-      // viewport size into BlinkSpace to ensure we clamp in a consistent
-      // coordinate space.
-      float viewport_width_blink = viewport_view->ViewportWidth();
-      float viewport_height_blink = viewport_view->ViewportHeight();
-      if (frame) {
-        if (FrameWidget* widget = frame->GetWidgetForLocalRoot()) {
-          viewport_width_blink =
-              widget->DIPsToBlinkSpace(viewport_view->ViewportWidth());
-          viewport_height_blink =
-              widget->DIPsToBlinkSpace(viewport_view->ViewportHeight());
-        }
-      }
-      gfx::RectF local_root_viewport_rect_in_blink_space(
-          0, 0, viewport_width_blink, viewport_height_blink);
+      // `visual_viewport_relative_rect` is produced by
+      // MapToVisualRectInAncestorSpace() in visual-viewport-relative
+      // BlinkSpace: device pixels, which include the page zoom. Clamp against
+      // the viewport's size in that same space, which is
+      // LocalFrameView::GetLayoutSize(). ViewportWidth() and ViewportHeight()
+      // are that size in CSS pixels, and those are only DIPs, which
+      // FrameWidget::DIPsToBlinkSpace() could convert back, while the page is
+      // not zoomed.
+      const gfx::RectF local_root_viewport_rect_in_blink_space{
+          gfx::SizeF(viewport_view->GetLayoutSize())};
 
 #if DCHECK_IS_ON()
       gfx::RectF unclamped_rect = visual_viewport_relative_rect;
@@ -1247,7 +1238,7 @@ String NormalizeLabelCandidate(const StringView& text) {
   if (text.SubstringContainsOnlyWhitespaceOrEmpty(0, text.length())) {
     return String();
   }
-  return ReplaceUnpairedSurrogates(text.ToString());
+  return ReplaceUnpairedSurrogates(text);
 }
 
 // Reads the first <title> or <desc> child of this element. Does not use titles
@@ -1763,7 +1754,7 @@ void ProcessRootMathNode(const MathMLElement& mathml_element,
   StringBuilder builder;
   if (SerializeMathMLNode(mathml_element, builder, /*depth=*/1,
                           /*should_preserve_whitespace=*/false)) {
-    String serialized = ReplaceUnpairedSurrogates(builder.ToString());
+    String serialized = ReplaceUnpairedSurrogates(builder);
     const size_t byte_size = serialized.Utf8().length();
     if (byte_size <= kMaxStrippedMathMLBytes) {
       base::UmaHistogramCounts1M(
@@ -1821,7 +1812,7 @@ void ProcessTableNode(const LayoutTable& layout_table,
           table_name.Append(layout_text->TransformedText());
         }
       }
-      table_data->table_name = ReplaceUnpairedSurrogates(table_name.ToString());
+      table_data->table_name = ReplaceUnpairedSurrogates(table_name);
     }
   }
   attributes.table_data = std::move(table_data);

@@ -6,7 +6,9 @@
 #define CHROME_BROWSER_ACTOR_ACTOR_KEYED_SERVICE_H_
 
 #include <compare>
+#include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -23,6 +25,7 @@
 #include "base/supports_user_data.h"
 #include "base/timer/timer.h"
 #include "base/types/expected.h"
+#include "base/types/optional_ref.h"
 #include "base/types/pass_key.h"
 #include "chrome/browser/actor/actor_surface_handle.h"
 #include "chrome/browser/actor/actor_task.h"
@@ -49,6 +52,10 @@ class Profile;
 namespace content {
 class BrowserContext;
 }  // namespace content
+
+namespace optimization_guide::proto {
+class AgentContainerConfig;
+}  // namespace optimization_guide::proto
 
 namespace actor {
 class AggregatedJournalFileSerializer;
@@ -127,10 +134,22 @@ class ActorKeyedService : public KeyedService,
 
   using AllowedSchemes = ActorTask::AllowedSchemes;
 
+  // Used by CreateTaskWithOptions() only when the new task has no initial
+  // surface. kHeaded creates no surface. kHeadless creates a headless surface
+  // for the task.
+  enum class ExecutionMode {
+    kHeaded,
+    kHeadless,
+  };
+
   // Starts a new task with an execution engine and returns the new task's id.
   // `options`, when provided, contains information used to initialize the task.
   // The provided `policy_checker` and `ui_state_manager` must be non-null and
   // must outlive the ActorTask.
+  //
+  // If `execution_mode` is kHeadless and `options` has no initial surface,
+  // CreateTaskWithOptions() creates a headless surface for the task. This
+  // service destroys the surface when the task completes.
   TaskId CreateTask(
       const TaskSourceInfo& source_info,
       const EnterprisePolicyChecker* policy_checker,
@@ -143,7 +162,10 @@ class ActorKeyedService : public KeyedService,
       actor::ui::ActorUiStateManagerInterface* ui_state_manager,
       std::optional<glic::mojom::InvocationSource> initial_invocation_source =
           std::nullopt,
-      AllowedSchemes allowed_schemes = AllowedSchemes::kRequireHttpsOrHttp);
+      AllowedSchemes allowed_schemes = AllowedSchemes::kRequireHttpsOrHttp,
+      base::optional_ref<const optimization_guide::proto::AgentContainerConfig>
+          agent_container_config = std::nullopt,
+      ExecutionMode execution_mode = ExecutionMode::kHeaded);
   TaskId CreateTaskForTesting(
       std::unique_ptr<actor::ui::UiEventDispatcher> ui_event_dispatcher,
       const TaskSourceInfo& source_info,
@@ -190,23 +212,35 @@ class ActorKeyedService : public KeyedService,
   // not refer to a tab-backed surface.
   void DestroyHeadlessActorSurface(ActorSurfaceHandle actor_surface_handle);
 
-#if !BUILDFLAG(IS_ANDROID)
   // Moves the page of the headless surface owned by `owner` into a new tab at
   // the end of `window`'s tab strip and selects it (`window` isn't activated).
   // The surface keeps its handle. On success, the tab strip owns the page,
   // `owner` is empty, and the new tab is returned. Returns nullptr and leaves
   // `owner` unchanged if `owner` is empty or no longer headless, or if `window`
-  // is closing, isn't a normal window, or belongs to another profile. Desktop
-  // only: on Android, a failed insert would destroy the page.
+  // is closing, isn't a normal window, or belongs to another profile.
+  // TODO(b/573589111): Make this work on Android, where a failed insert
+  // destroys the page.
   tabs::TabInterface* PromoteHeadlessActorSurface(
       ScopedHeadlessActorSurface& owner,
       BrowserWindowInterface& window);
-#endif  // !BUILDFLAG(IS_ANDROID)
+
+  // Moves the page of the tab-backed surface `actor_surface_handle` out of its
+  // tab and keeps it as a headless page; the tab is closed (and its window too,
+  // if it was the last tab). The surface keeps its handle and ActorTabData. On
+  // success, the caller owns the page through the returned object, as with
+  // CreateHeadlessActorSurface().
+  // TODO(b/573589111): Verify and test this on Android.
+  [[nodiscard]] std::optional<ScopedHeadlessActorSurface>
+  DemoteTabToHeadlessActorSurface(ActorSurfaceHandle actor_surface_handle);
 
   // Lets tests call the ActorSurfaceRegistry methods reserved for this class.
   static base::PassKey<ActorKeyedService> GetPassKeyForTesting() {
     return base::PassKey<ActorKeyedService>();
   }
+
+  // Lets tests check which pages the headless manager owns.
+  HeadlessWebContentsManager& GetHeadlessWebContentsManagerForTesting()
+      LIFETIME_BOUND;
 
   // The shared browser tool registry for the associated profile.
   const ToolRegistry& tool_registry() const LIFETIME_BOUND {
@@ -383,15 +417,6 @@ class ActorKeyedService : public KeyedService,
   base::CallbackListSubscription AddPendingTaskAddedCallback(
       PendingTaskAddedCallback callback);
 
-#if BUILDFLAG(IS_ANDROID)
-  using EnsureForegroundServiceStartedCallback =
-      base::RepeatingCallback<void(const std::string&)>;
-  base::CallbackListSubscription AddForegroundServiceStartedCallback(
-      EnsureForegroundServiceStartedCallback callback);
-  void EnsureForegroundServiceStarted(
-      const std::string& glic_trigger_message_id);
-#endif
-
   base::WeakPtr<ActorKeyedService> GetWeakPtr();
 
  private:
@@ -417,7 +442,15 @@ class ActorKeyedService : public KeyedService,
       base::WeakPtr<ActorTaskDelegate> delegate,
       actor::ui::ActorUiStateManagerInterface* ui_state_manager,
       std::optional<glic::mojom::InvocationSource> initial_invocation_source,
-      AllowedSchemes allowed_schemes);
+      AllowedSchemes allowed_schemes,
+      base::optional_ref<const optimization_guide::proto::AgentContainerConfig>
+          agent_container_config = std::nullopt,
+      ExecutionMode execution_mode = ExecutionMode::kHeaded);
+
+  void AssignAgentContainerConfig(
+      ActorTask& task,
+      const optimization_guide::proto::AgentContainerConfig&
+          agent_container_config);
 
   // The callback used for ExecutorEngine::Act.
   void OnActionsFinished(
@@ -459,6 +492,10 @@ class ActorKeyedService : public KeyedService,
   // destroyed.
   base::flat_set<ActorSurfaceHandle> headless_actor_surfaces_being_destroyed_;
 
+  // Headless surfaces that CreateTaskImpl() created for tasks, keyed by task
+  // ID. NotifyTaskStateChanged() destroys a surface when its task completes.
+  std::map<TaskId, ScopedHeadlessActorSurface> task_headless_surfaces_;
+
   // Registered with `TransportService` when `kBrowserActuator` is
   // enabled, and unregistered and destroyed in `Shutdown()` after tasks are
   // cleared.
@@ -498,11 +535,6 @@ class ActorKeyedService : public KeyedService,
   // Expiry for the `ExternalTriggerToken` entry only. The state itself lives
   // in `pending_tasks_`.
   base::OneShotTimer external_trigger_expiry_;
-
-#if BUILDFLAG(IS_ANDROID)
-  base::RepeatingCallbackList<void(const std::string&)>
-      ensure_foreground_service_started_callbacks_;
-#endif
 
   // Owns this.
   raw_ptr<Profile> profile_;

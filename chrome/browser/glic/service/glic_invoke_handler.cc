@@ -156,6 +156,10 @@ std::string_view ClientLoadErrorReasonToDiagnosticString(
       return "GUEST_API_NOT_ALLOWED";
     case ClientLoadErrorReason::kPendingProviderChange:
       return "PENDING_PROVIDER_CHANGE";
+    case ClientLoadErrorReason::kGuestHttpClientError:
+      return "GUEST_HTTP_CLIENT_ERROR";
+    case ClientLoadErrorReason::kGuestHttpServerError:
+      return "GUEST_HTTP_SERVER_ERROR";
   }
   NOTREACHED();
 }
@@ -581,11 +585,19 @@ void GlicInvokeHandler::Invoke() {
           weak_ptr_factory_.GetWeakPtr()));
 
   // The feature mode and embedder type were set on `metrics_` by the
-  // coordinator while resolving this invocation. The client load state is
-  // captured here, before any task has run, so it reflects what the
-  // invocation inherited rather than what it caused.
+  // coordinator while resolving this invocation. The client load state and
+  // FRE state are captured here, before any task has run, so they reflect
+  // what the invocation inherited rather than what it caused.
   client_load_state_at_start_ = instance_->host().client_load_state();
   metrics_->SetClientLoadStateAtStart(*client_load_state_at_start_);
+  metrics_->SetFreStateAtStart(GlicInvokeFreState{
+      .preexisting_fre_status =
+          GlicEnabling::GetCompletedFre(instance_->profile()),
+      .fre_override = options_.fre_override,
+      .wait_mode = options_.fre_completion_wait_mode,
+      .requires_client_invoke = requires_client_invoke_,
+      .waits_for_fre = NeedsFreCompletion(),
+  });
   metrics_->RecordStarted();
   instance_->instance_metrics().SetActiveInvocationId(
       metrics_->GetInvocationId());
@@ -643,6 +655,13 @@ void GlicInvokeHandler::OnSuccess() {
     main_task_->NotifySequenceCompleted(/*success=*/true);
   }
 
+  // A show-only invocation completes when the host stops on the sign-in panel
+  // (`SignInBehavior::kCompletes`), leaving the host in `kError` (`kSignIn`).
+  if (instance_->host().client_load_state() == ClientLoadState::kError &&
+      instance_->host().client_load_error_reason().has_value()) {
+    metrics_->SetClientLoadErrorReason(
+        *instance_->host().client_load_error_reason());
+  }
   metrics_->RecordSuccess(GetLastActiveTaskType());
   instance_->instance_metrics().SetActiveInvocationId(std::nullopt);
 
@@ -677,6 +696,13 @@ void GlicInvokeHandler::OnError(GlicInvokeError error) {
   }
 
   const std::optional<GlicTaskType> last_active_task = GetLastActiveTaskType();
+  const std::optional<ClientLoadErrorReason> client_load_error_reason =
+      instance_->host().client_load_state() == ClientLoadState::kError
+          ? instance_->host().client_load_error_reason()
+          : std::nullopt;
+  if (client_load_error_reason.has_value()) {
+    metrics_->SetClientLoadErrorReason(*client_load_error_reason);
+  }
   metrics_->RecordError(error, last_active_task);
   instance_->instance_metrics().SetActiveInvocationId(std::nullopt);
 
@@ -685,10 +711,6 @@ void GlicInvokeHandler::OnError(GlicInvokeError error) {
         FROM_HERE, base::BindOnce(std::move(options_.on_error), error));
   }
   if (options_.on_error_with_diagnostics_) {
-    const std::optional<ClientLoadErrorReason> client_load_error_reason =
-        instance_->host().client_load_state() == ClientLoadState::kError
-            ? instance_->host().client_load_error_reason()
-            : std::nullopt;
     base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE,
         base::BindOnce(std::move(options_.on_error_with_diagnostics_), error,

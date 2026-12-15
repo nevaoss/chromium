@@ -685,8 +685,7 @@ ResolvedFrameData* SurfaceAggregator::GetResolvedFrame(
         auto& prev_resolved_frame = prev_resolved_frame_iter->second;
         if (prev_resolved_frame.is_valid()) {
           prev_frame_index = prev_resolved_frame.previous_frame_index();
-          prev_root_pass_id =
-              prev_resolved_frame.GetRootRenderPassData().remapped_id();
+          prev_root_pass_id = prev_resolved_frame.TakeRootRenderPassId();
         }
       }
     }
@@ -1647,9 +1646,6 @@ void SurfaceAggregator::RemoveDuplicateRenderPasses() {
                   }
 
                   AggregatedRenderPass* first_pass = it->second;
-
-                  LOG(ERROR)
-                      << "Duplicate Render Pass id=" << first_pass->id.value();
 
                   // Sanity check that the duplicate came from the same source.
                   CHECK_EQ(first_pass->output_rect, render_pass->output_rect);

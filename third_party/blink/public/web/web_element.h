@@ -205,8 +205,14 @@ class BLINK_EXPORT WebElement : public WebNode {
 
   // Returns the image contents of this element or a null SkBitmap if there
   // isn't any. For <canvas> elements, returns a null SkBitmap if the canvas is
-  // not origin-clean.
+  // not origin-clean. For standalone SVG documents, updates the lifecycle
+  // and rasterizes the current document; returns an empty bitmap if the
+  // document cannot be rendered.
   SkBitmap ImageContents();
+
+  // Returns true if this element is a <canvas> element whose content is
+  // origin-clean.
+  bool IsCanvasOriginClean() const;
 
   // Returns a copy of original image data of this element or an empty vector
   // if there isn't any.

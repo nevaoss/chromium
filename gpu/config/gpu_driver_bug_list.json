@@ -724,7 +724,6 @@
         }
       },
       "features": [
-        "disable_accelerated_vp8_decode",
         "disable_accelerated_vp9_decode"
       ]
     },
@@ -1476,21 +1475,6 @@
       ]
     },
     {
-      "id": 344,
-      "description": "VP8 decoding crashes before Windows 10 Fall Creators Update.",
-      "cr_bugs": [1094840],
-      "os": {
-        "type": "win",
-        "version": {
-          "op": "<",
-          "value": "10.0.16299"
-        }
-      },
-      "features": [
-        "disable_accelerated_vp8_decode"
-      ]
-    },
-    {
       "id": 345,
       "description": "Disable DecodeSwapChain for Intel Gen9 and older devices",
       "cr_bugs": [1107403],
@@ -1972,7 +1956,6 @@
       ],
       "features": [
         "disable_accelerated_av1_decode",
-        "disable_accelerated_vp8_decode",
         "disable_accelerated_vp9_decode"
       ]
     },
@@ -1990,7 +1973,6 @@
       ],
       "features": [
         "disable_accelerated_av1_decode",
-        "disable_accelerated_vp8_decode",
         "disable_accelerated_vp9_decode"
       ]
     },
@@ -3492,6 +3474,19 @@
       "gl_vendor": "freedreno",
       "features": [
         "max_num_hw_video_decoders_15"
+      ]
+    },
+    {
+      "id": 510,
+      "cr_bugs": [583539379, 585798267],
+      "description": "Work around an Intel D3D12 driver issue by keeping the video upload buffers mapped and clearing them before release.",
+      "os": {
+        "type": "win"
+      },
+      "vendor_id": "0x8086",
+      "multi_gpu_category": "active",
+      "features": [
+        "d3d12_persistent_upload_buffer_map"
       ]
     }
   ]

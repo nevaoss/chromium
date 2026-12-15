@@ -6,7 +6,6 @@
 
 #include <tuple>
 
-#include "base/base64.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
 #include "base/strings/strcat.h"
@@ -15,19 +14,21 @@
 #include "base/test/scoped_feature_list.h"
 #include "base/test/test_future.h"
 #include "base/uuid.h"
+#include "build/build_config.h"
 #include "chrome/browser/autocomplete/aim_eligibility_service_factory.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_cookie_synchronizer.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_eligibility_manager.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_internals.mojom.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_permission_controller.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_service_factory.h"
+#include "chrome/browser/contextual_tasks/contextual_tasks_test_utils.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_toolbar.mojom.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_base.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_post_rearchitecture.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_service.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_service_factory.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_utils.h"
-#include "chrome/browser/contextual_tasks/list_accounts_response.pb.h"
+#include "chrome/browser/contextual_tasks/contextual_tasks_web_contents_user_data.h"
 #include "chrome/browser/contextual_tasks/mock_contextual_tasks_page.h"
 #include "chrome/browser/contextual_tasks/mock_contextual_tasks_panel_controller.h"
 #include "chrome/browser/contextual_tasks/mock_contextual_tasks_ui_service.h"
@@ -40,7 +41,6 @@
 #include "mojo/public/cpp/bindings/receiver.h"
 #include "mojo/public/cpp/bindings/remote.h"
 #if !BUILDFLAG(IS_ANDROID)
-#include "chrome/browser/contextual_tasks/contextual_tasks_web_contents_user_data.h"
 #include "chrome/browser/ui/actions/chrome_action_id.h"  // nogncheck
 #include "chrome/browser/ui/actions/chrome_actions.h"    // nogncheck
 #include "chrome/browser/ui/toolbar/pinned_toolbar/pinned_toolbar_actions_model.h"  // nogncheck
@@ -81,6 +81,7 @@
 #include "content/public/test/test_renderer_host.h"
 #include "content/public/test/test_web_ui.h"
 #include "content/public/test/web_contents_tester.h"
+#include "google_apis/gaia/gaia_auth_test_util.h"
 #include "google_apis/gaia/gaia_constants.h"
 #include "google_apis/gaia/gaia_urls.h"
 #include "net/base/url_util.h"
@@ -145,6 +146,10 @@ class MockContextualTasksComposeboxHandler
               GetSelectedTabIds,
               (),
               (const, override));
+  MOCK_METHOD(void,
+              AddFileContextFromBytes,
+              (std::string, std::string, std::string),
+              (override));
 };
 
 class MockTaskInfoDelegate : public TaskInfoDelegate {
@@ -427,6 +432,7 @@ class ContextualTasksUiTest : public ChromeRenderViewHostTestHarness {
 
   void SetUp() override {
     ChromeRenderViewHostTestHarness::SetUp();
+    SKIP_IF_CONTEXTUAL_TASKS_UNSUPPORTED();
 
     testing_profile_manager_ = std::make_unique<TestingProfileManager>(
         TestingBrowserProcess::GetGlobal());
@@ -499,6 +505,11 @@ class ContextualTasksUiTest : public ChromeRenderViewHostTestHarness {
   }
 
   void TearDown() override {
+    if (IsSkipped()) {
+      // SetUp() skipped the test after setting up the harness.
+      ChromeRenderViewHostTestHarness::TearDown();
+      return;
+    }
     embedded_web_contents_ = nullptr;
     service_for_nav_ = nullptr;
     contextual_tasks_service_ = nullptr;
@@ -1519,6 +1530,57 @@ TEST_F(ContextualTasksUiTest, SetComposeboxHandler) {
 
   // Reset the handler in the controller before it goes out of scope to avoid
   // dangling pointer.
+  controller.SetComposeboxHandler(nullptr);
+}
+
+TEST_F(ContextualTasksUiTest, AddImageContextFromBytes_Immediate) {
+  content::TestWebUI web_ui;
+  web_ui.set_web_contents(embedded_web_contents_.get());
+  ContextualTasksUI controller(&web_ui);
+
+  auto handler = std::make_unique<MockContextualTasksComposeboxHandler>();
+  auto* handler_ptr = handler.get();
+  controller.SetComposeboxHandler(handler_ptr);
+
+  EXPECT_CALL(*handler_ptr,
+              AddFileContextFromBytes("image.png", "image/png", "bytes"))
+      .Times(1);
+  controller.AddImageContextFromBytes("image.png", "image/png", "bytes");
+
+  EXPECT_EQ(ContextualTasksWebContentsUserData::FromWebContents(
+                embedded_web_contents_.get()),
+            nullptr);
+
+  controller.SetComposeboxHandler(nullptr);
+}
+
+TEST_F(ContextualTasksUiTest, AddImageContextFromBytes_Queued) {
+  content::TestWebUI web_ui;
+  web_ui.set_web_contents(embedded_web_contents_.get());
+  ContextualTasksUI controller(&web_ui);
+
+  auto handler = std::make_unique<MockContextualTasksComposeboxHandler>();
+  auto* handler_ptr = handler.get();
+  EXPECT_CALL(*handler_ptr,
+              AddFileContextFromBytes(testing::_, testing::_, testing::_))
+      .Times(0);
+
+  controller.AddImageContextFromBytes("image.png", "image/png", "bytes");
+  testing::Mock::VerifyAndClearExpectations(handler_ptr);
+
+  EXPECT_CALL(*handler_ptr,
+              AddFileContextFromBytes("image.png", "image/png", "bytes"))
+      .Times(1);
+  controller.SetComposeboxHandler(handler_ptr);
+  testing::Mock::VerifyAndClearExpectations(handler_ptr);
+
+  // Drained once; subsequent handler attachment must not replay it.
+  EXPECT_CALL(*handler_ptr,
+              AddFileContextFromBytes(testing::_, testing::_, testing::_))
+      .Times(0);
+  controller.SetComposeboxHandler(nullptr);
+  controller.SetComposeboxHandler(handler_ptr);
+
   controller.SetComposeboxHandler(nullptr);
 }
 
@@ -5489,6 +5551,9 @@ TEST_F(ContextualTasksUiTest, ProfileIndicator_LoadTimeDataPopulated) {
 }
 
 TEST_F(ContextualTasksUiTest, ProfileIndicator_IncognitoSignedOutInitially) {
+  base::test::ScopedFeatureList scoped_feature_list{
+      kContextualTasksSidePanelRearchitecture};
+
   // Even if the parent regular profile is signed in to Chrome and the web,
   // an Incognito profile with no Gaia cookies should not show the indicator.
   AccountInfo account_info = identity_test_env()->MakePrimaryAccountAvailable(
@@ -5529,6 +5594,9 @@ TEST_F(ContextualTasksUiTest, ProfileIndicator_IncognitoSignedOutInitially) {
 
 TEST_F(ContextualTasksUiTest,
        ProfileIndicator_IncognitoWebSignedInAndCookieChange) {
+  base::test::ScopedFeatureList scoped_feature_list{
+      kContextualTasksSidePanelRearchitecture};
+
   const std::string list_accounts_url =
       GaiaUrls::GetInstance()
           ->ListAccountsURLWithSource(
@@ -5587,21 +5655,29 @@ TEST_F(ContextualTasksUiTest,
   EXPECT_EQ(account_count_future.Take(), 0u);
   EXPECT_EQ(test_url_loader_factory_.NumPending(), 0);
 
-  // Simulate signing in to google.com in Incognito: build a binary
-  // ListAccountsResponse where account 1 includes `display_name` and
-  // `photo_url`, and account 2 omits them to test the placeholder fallback.
-  contextual_tasks::ListAccountsResponse list_accounts_response;
-  contextual_tasks::Account* account1 = list_accounts_response.add_account();
-  account1->set_display_name("Incognito User 1");
-  account1->set_display_email("incognito1@example.com");
-  account1->set_photo_url("https://lh3.googleusercontent.com/a/photo1.jpg");
-  account1->set_obfuscated_id("gaia_incog_1");
-  contextual_tasks::Account* account2 = list_accounts_response.add_account();
-  account2->set_display_email("incognito2@example.com");
-  account2->set_obfuscated_id("gaia_incog_2");
+  // Simulate signing in to google.com in Incognito: build a /ListAccounts
+  // response where account 1 includes `display_name` and `photo_url`, and
+  // account 2 omits them to test the placeholder fallback.
   test_url_loader_factory_.AddResponse(
       list_accounts_url,
-      base::Base64Encode(list_accounts_response.SerializeAsString()));
+      gaia::CreateListAccountsResponseInBinaryFormat({
+          {
+              .email = "incognito1@example.com",
+              .gaia_id = GaiaId("gaia_incog_1"),
+              .valid = true,
+              .signed_out = false,
+              .verified = true,
+              .display_name = "Incognito User 1",
+              .photo_url = "https://lh3.googleusercontent.com/a/photo1.jpg",
+          },
+          {
+              .email = "incognito2@example.com",
+              .gaia_id = GaiaId("gaia_incog_2"),
+              .valid = true,
+              .signed_out = false,
+              .verified = true,
+          },
+      }));
 
   network::mojom::CookieManager* cookie_manager =
       otr_profile->GetDefaultStoragePartition()

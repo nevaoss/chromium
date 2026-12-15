@@ -28,6 +28,8 @@
 #include "build/branding_buildflags.h"
 #include "components/component_updater/component_updater_service_internal.h"
 #include "components/component_updater/pref_names.h"
+#include "components/component_updater/timer_update_scheduler.h"
+#include "components/component_updater/update_scheduler.h"
 #include "components/prefs/testing_pref_service.h"
 #include "components/update_client/crx_update_item.h"
 #include "components/update_client/test_configurator.h"
@@ -51,10 +53,8 @@ using ::testing::AnyNumber;
 using ::testing::ElementsAre;
 using ::testing::InSequence;
 using ::testing::Invoke;
-using ::testing::Mock;
 using ::testing::Return;
 using ::testing::UnorderedElementsAre;
-using ::testing::Unused;
 
 class MockInstaller : public update_client::CrxInstaller {
  public:
@@ -139,8 +139,7 @@ class MockUpdateScheduler : public UpdateScheduler {
               Schedule,
               (base::TimeDelta initial_delay,
                base::TimeDelta delay,
-               const UserTask& user_task,
-               const OnStopTaskCallback& on_stop),
+               const UserTask& user_task),
               (override));
   MOCK_METHOD(void, Stop, (), (override));
 };
@@ -198,24 +197,16 @@ class ComponentUpdaterTest : public testing::Test {
   MockUpdateScheduler& scheduler() { return *scheduler_; }
 
  protected:
-  // `time_source` selects the time source of the task environment; the metered
-  // connection tests use mock time to run the delayed resumption of updates.
-  explicit ComponentUpdaterTest(
-      base::test::TaskEnvironment::TimeSource time_source);
-
   void RunThreads();
   void TriggerUpdateComplete(const std::string& id);
 
   base::test::TaskEnvironment& task_environment() { return task_environment_; }
 
  private:
-  void RunUpdateTask(const UpdateScheduler::UserTask& user_task);
-  void Schedule(base::TimeDelta initial_delay,
-                base::TimeDelta delay,
-                const UpdateScheduler::UserTask& user_task,
-                const UpdateScheduler::OnStopTaskCallback& on_stop);
-
-  base::test::TaskEnvironment task_environment_;
+  // With mock time, timers such as the update checks of `timer_scheduler_` fire
+  // as soon as the test is idle, without waiting for their delay.
+  base::test::TaskEnvironment task_environment_{
+      base::test::TaskEnvironment::TimeSource::MOCK_TIME};
   base::RunLoop runloop_;
 
   std::unique_ptr<TestingPrefServiceSimple> pref_ =
@@ -223,6 +214,10 @@ class ComponentUpdaterTest : public testing::Test {
   scoped_refptr<TestConfigurator> config_;
   scoped_refptr<MockUpdateClient> update_client_ =
       base::MakeRefCounted<MockUpdateClient>();
+  // Runs the update checks scheduled with `scheduler_`, unless a test overrides
+  // the default actions of `scheduler_`. Must outlive `component_updater_`,
+  // whose destructor stops it.
+  TimerUpdateScheduler timer_scheduler_;
   std::unique_ptr<ComponentUpdateService> component_updater_;
   raw_ptr<MockUpdateScheduler> scheduler_;
 };
@@ -265,17 +260,15 @@ std::unique_ptr<ComponentUpdateService> TestComponentUpdateServiceFactory(
       /*update_checks_disabled=*/false);
 }
 
-ComponentUpdaterTest::ComponentUpdaterTest()
-    : ComponentUpdaterTest(base::test::TaskEnvironment::TimeSource::DEFAULT) {}
-
-ComponentUpdaterTest::ComponentUpdaterTest(
-    base::test::TaskEnvironment::TimeSource time_source)
-    : task_environment_(time_source) {
+ComponentUpdaterTest::ComponentUpdaterTest() {
   EXPECT_CALL(update_client(), AddObserver(_));
   auto scheduler = std::make_unique<MockUpdateScheduler>();
   scheduler_ = scheduler.get();
-  ON_CALL(*scheduler_, Schedule(_, _, _, _))
-      .WillByDefault(Invoke(this, &ComponentUpdaterTest::Schedule));
+  ON_CALL(*scheduler_, Schedule(_, _, _))
+      .WillByDefault(
+          Invoke(&timer_scheduler_, &TimerUpdateScheduler::Schedule));
+  ON_CALL(*scheduler_, Stop())
+      .WillByDefault(Invoke(&timer_scheduler_, &TimerUpdateScheduler::Stop));
   RegisterComponentUpdateServicePrefs(pref_->registry());
   update_client::RegisterPrefs(pref_->registry());
   config_ = base::MakeRefCounted<TestConfigurator>(pref_.get());
@@ -308,30 +301,6 @@ void ComponentUpdaterTest::TriggerUpdateComplete(const std::string& id) {
 
   ASSERT_TRUE(update_callback);
   std::move(update_callback).Run(update_client::Error::NONE);
-}
-
-void ComponentUpdaterTest::RunUpdateTask(
-    const UpdateScheduler::UserTask& user_task) {
-  task_environment_.GetMainThreadTaskRunner()->PostTask(
-      FROM_HERE, base::BindRepeating(
-                     [](const UpdateScheduler::UserTask& user_task,
-                        ComponentUpdaterTest* test) {
-                       user_task.Run(base::BindOnce(
-                           [](const UpdateScheduler::UserTask& user_task,
-                              ComponentUpdaterTest* test) {
-                             test->RunUpdateTask(user_task);
-                           },
-                           user_task, base::Unretained(test)));
-                     },
-                     user_task, base::Unretained(this)));
-}
-
-void ComponentUpdaterTest::Schedule(
-    base::TimeDelta initial_delay,
-    base::TimeDelta delay,
-    const UpdateScheduler::UserTask& user_task,
-    const UpdateScheduler::OnStopTaskCallback& on_stop) {
-  RunUpdateTask(user_task);
 }
 
 TEST_F(ComponentUpdaterTest, AddObserver) {
@@ -370,7 +339,7 @@ TEST_F(ComponentUpdaterTest, RegisterComponent) {
 
   EXPECT_CALL(update_client(), IsUpdating(id1));
   EXPECT_CALL(update_client(), Stop());
-  EXPECT_CALL(scheduler(), Schedule(_, _, _, _));
+  EXPECT_CALL(scheduler(), Schedule(_, _, _));
   EXPECT_CALL(scheduler(), Stop());
 
   EXPECT_TRUE(component_updater().RegisterComponent(
@@ -401,7 +370,7 @@ TEST_F(ComponentUpdaterTest, OnDemandUpdate) {
   base::HistogramTester ht;
 
   // Don't run periodic update task.
-  ON_CALL(scheduler(), Schedule(_, _, _, _)).WillByDefault(Return());
+  ON_CALL(scheduler(), Schedule(_, _, _)).WillByDefault(Return());
 
   auto& cus = component_updater();
 
@@ -418,7 +387,7 @@ TEST_F(ComponentUpdaterTest, OnDemandUpdate) {
   // components have registered, calls `Update` corresponding to each `OnDemand`
   // invocation, and calls to `Stop` when the mocks are torn down.
   LoopHandler loop_handler(2, quit_closure());
-  EXPECT_CALL(scheduler(), Schedule(_, _, _, _));
+  EXPECT_CALL(scheduler(), Schedule(_, _, _));
   EXPECT_CALL(update_client(), Update(_, _, _, /*is_foreground=*/true, _))
       .WillOnce(Invoke(&loop_handler, &LoopHandler::OnUpdate));
   EXPECT_CALL(update_client(), Update(_, _, _, /*is_foreground=*/false, _))
@@ -513,13 +482,13 @@ TEST_F(ComponentUpdaterTest, MaybeThrottle) {
   base::HistogramTester ht;
 
   // Don't run periodic update task.
-  ON_CALL(scheduler(), Schedule(_, _, _, _)).WillByDefault(Return());
+  ON_CALL(scheduler(), Schedule(_, _, _)).WillByDefault(Return());
 
   LoopHandler loop_handler(1, quit_closure());
   EXPECT_CALL(update_client(), Update(_, _, _, /*is_foreground=*/true, _))
       .WillOnce(Invoke(&loop_handler, &LoopHandler::OnUpdate));
   EXPECT_CALL(update_client(), Stop());
-  EXPECT_CALL(scheduler(), Schedule(_, _, _, _));
+  EXPECT_CALL(scheduler(), Schedule(_, _, _));
   EXPECT_CALL(scheduler(), Stop());
 
   EXPECT_TRUE(component_updater().RegisterComponent(
@@ -737,6 +706,47 @@ TEST_F(ComponentUpdaterTest,
   EXPECT_TRUE(item.component);
 }
 
+TEST_F(ComponentUpdaterTest, PendingUnregistrationIsDrainedAfterProcessing) {
+  const std::string id1 = "abagagagagagagagagagagagagagagag";
+  const std::string id2 = "jebgalgnebhfojomionfpkfelancnnkf";
+  auto installer1 = base::MakeRefCounted<MockInstaller>();
+  auto installer2 = base::MakeRefCounted<MockInstaller>();
+  EXPECT_CALL(*installer1, Uninstall()).WillOnce(Return(true));
+  EXPECT_CALL(*installer2, Uninstall()).Times(0);
+
+  EXPECT_TRUE(component_updater().RegisterComponent(
+      {.app_id = id1,
+       .public_key_hash = base::ToVector(update_client::abag_hash),
+       .version = base::Version("1.0"),
+       .installer = installer1,
+       .requires_network_encryption = false,
+       .supports_group_policy_enable_component_updates = true}));
+  EXPECT_TRUE(component_updater().RegisterComponent(
+      {.app_id = id2,
+       .public_key_hash = base::ToVector(update_client::jebg_hash),
+       .version = base::Version("0.9"),
+       .installer = installer2,
+       .requires_network_encryption = false,
+       .supports_group_policy_enable_component_updates = true}));
+
+  EXPECT_CALL(update_client(), IsUpdating(id1)).WillOnce(Return(true));
+  EXPECT_TRUE(component_updater().UnregisterComponent(id1));
+
+  // Still updating: `id1` stays pending.
+  EXPECT_CALL(update_client(), IsUpdating(id1)).WillOnce(Return(true));
+  TriggerUpdateComplete(id1);
+  CrxUpdateItem item;
+  EXPECT_TRUE(component_updater().GetComponentDetails(id1, &item));
+
+  // Finished updating: `id1` is uninstalled and drained from the pending list.
+  EXPECT_CALL(update_client(), IsUpdating(id1)).WillOnce(Return(false));
+  TriggerUpdateComplete(id2);
+  EXPECT_FALSE(component_updater().GetComponentDetails(id1, &item));
+
+  EXPECT_CALL(update_client(), IsUpdating(id1)).Times(0);
+  TriggerUpdateComplete(id2);
+}
+
 TEST_F(ComponentUpdaterTest, Cancel) {
   const std::string id = "jebgalgnebhfojomionfpkfelancnnkf";
   EXPECT_CALL(update_client(), Cancel(id)).WillOnce(Return(true));
@@ -746,14 +756,8 @@ TEST_F(ComponentUpdaterTest, Cancel) {
 }
 
 // Tests the behavior of the component updater when the cost of the connection
-// changes. The tests run with mock time so that the delayed resumption of the
-// updates deferred by a metered connection is deterministic.
+// changes.
 class ComponentUpdaterMeteredTest : public ComponentUpdaterTest {
- public:
-  ComponentUpdaterMeteredTest()
-      : ComponentUpdaterTest(
-            base::test::TaskEnvironment::TimeSource::MOCK_TIME) {}
-
  protected:
   using ComponentState = ::update_client::ComponentState;
   using ConnectionCost = ::net::NetworkChangeNotifier::ConnectionCost;
@@ -764,8 +768,8 @@ class ComponentUpdaterMeteredTest : public ComponentUpdaterTest {
 
   void SetUp() override {
     // Don't run the periodic update task.
-    ON_CALL(scheduler(), Schedule(_, _, _, _)).WillByDefault(Return());
-    EXPECT_CALL(scheduler(), Schedule(_, _, _, _)).Times(AnyNumber());
+    ON_CALL(scheduler(), Schedule(_, _, _)).WillByDefault(Return());
+    EXPECT_CALL(scheduler(), Schedule(_, _, _)).Times(AnyNumber());
     EXPECT_CALL(update_client(), Stop());
     EXPECT_CALL(scheduler(), Stop());
     // Component updates are enabled, so that `UPDATE_DISABLED` can only come

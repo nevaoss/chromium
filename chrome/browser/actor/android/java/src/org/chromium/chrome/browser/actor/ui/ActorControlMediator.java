@@ -46,19 +46,13 @@ public class ActorControlMediator {
      */
     void setContent(String title, PeekViewUiState state, @Nullable String stepProgress) {
         String customDescription = !TextUtils.isEmpty(stepProgress) ? stepProgress : null;
-        mModel.set(TabBottomSheetPeekProperties.PEEK_ICON_ID, state.peekIconResId);
         mModel.set(TabBottomSheetPeekProperties.TITLE_TEXT, title);
-        mModel.set(
-                TabBottomSheetPeekProperties.TITLE_TEXT_APPEARANCE_ID,
-                state.getTitleTextAppearanceResId());
         mModel.set(TabBottomSheetPeekProperties.DESCRIPTION_TEXT_ID, state.descriptionResId);
         mModel.set(TabBottomSheetPeekProperties.DESCRIPTION_TEXT, customDescription);
         mModel.set(
-                TabBottomSheetPeekProperties.DESCRIPTION_VISIBILITY,
-                state.getDescriptionVisibility());
+                TabBottomSheetPeekProperties.DESCRIPTION_VISIBILITY, state.descriptionVisibility);
         mModel.set(TabBottomSheetPeekProperties.ACTION_BUTTON_TEXT_ID, state.buttonTextResId);
-        mModel.set(
-                TabBottomSheetPeekProperties.ACTION_BUTTON_VISIBILITY, state.getButtonVisibility());
+        mModel.set(TabBottomSheetPeekProperties.ACTION_BUTTON_VISIBILITY, state.buttonVisibility);
         mModel.set(TabBottomSheetPeekProperties.ACTION_BUTTON_ICON_ID, state.buttonIconResId);
         mModel.set(
                 TabBottomSheetPeekProperties.ACTION_BUTTON_BACKGROUND_TINT_ID,
@@ -101,7 +95,7 @@ public class ActorControlMediator {
                             ? context.getString(state.descriptionResId)
                             : "";
         }
-        if (state.getDescriptionVisibility() == View.VISIBLE && !TextUtils.isEmpty(desc)) {
+        if (state.descriptionVisibility == View.VISIBLE && !TextUtils.isEmpty(desc)) {
             if (sb.length() > 0) {
                 sb.append(", ");
             }

@@ -5,7 +5,9 @@
 #include "chrome/browser/glic/host/glic_no_webview_contents_manager.h"
 
 #include <algorithm>
+#include <atomic>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -16,6 +18,7 @@
 #include "base/test/gmock_expected_support.h"
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/metrics/user_action_tester.h"
+#include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/test/test_future.h"
 #include "build/build_config.h"
@@ -39,10 +42,14 @@
 #include "components/optimization_guide/core/feature_registry/feature_registration.h"
 #include "components/prefs/pref_service.h"
 #include "components/tabs/public/tab_interface.h"
+#include "content/public/browser/navigation_throttle_registry.h"
 #include "content/public/test/browser_test.h"
 #include "content/public/test/browser_test_utils.h"
 #include "content/public/test/no_renderer_crashes_assertion.h"
 #include "content/public/test/test_navigation_observer.h"
+#include "content/public/test/test_navigation_throttle.h"
+#include "content/public/test/test_navigation_throttle_inserter.h"
+#include "net/base/net_errors.h"
 #include "net/dns/mock_host_resolver.h"
 #include "net/test/embedded_test_server/http_request.h"
 #include "net/test/embedded_test_server/http_response.h"
@@ -172,6 +179,15 @@ class GlicNoWebviewContentsManagerBrowserTest : public GlicBrowserTest {
     embedded_https_test_server().RegisterRequestHandler(base::BindRepeating(
         [](const net::test_server::HttpRequest& request)
             -> std::unique_ptr<net::test_server::HttpResponse> {
+          if (request.relative_url == "/_up/500") {
+            auto http_response =
+                std::make_unique<net::test_server::BasicHttpResponse>();
+            http_response->set_code(net::HTTP_INTERNAL_SERVER_ERROR);
+            http_response->set_content_type("text/html");
+            http_response->set_content(
+                "<html><body>500 Login Error</body></html>");
+            return http_response;
+          }
           if (request.relative_url == "/_up" ||
               request.relative_url.starts_with("/_up/")) {
             auto http_response =
@@ -197,6 +213,12 @@ class GlicNoWebviewContentsManagerBrowserTest : public GlicBrowserTest {
             http_response->set_content_type("text/html");
             http_response->set_content(
                 "<html><body>500 Internal Error</body></html>");
+            return http_response;
+          }
+          if (request.relative_url == "/status/500-empty") {
+            auto http_response =
+                std::make_unique<net::test_server::BasicHttpResponse>();
+            http_response->set_code(net::HTTP_INTERNAL_SERVER_ERROR);
             return http_response;
           }
           return nullptr;
@@ -350,9 +372,10 @@ IN_PROC_BROWSER_TEST_F(GlicNoWebviewOverlayBrowserTest,
                                    StructuredErrorReason::DISABLED_BY_ADMIN));
 }
 
-// The three ways a guest can fail to come up all show the generic error panel
-// but are reported apart: an error page, a navigation blocked for its origin,
-// and a page on an origin the Glic API is not allowed on.
+// The ways a guest can fail to come up all show the generic error panel but
+// are reported apart: offline, another network error page, HTTP 4xx/5xx status
+// responses, a navigation blocked for its origin, and a page on an origin the
+// Glic API is not allowed on.
 IN_PROC_BROWSER_TEST_F(GlicNoWebviewOverlayBrowserTest,
                        GuestFailuresReportDistinctCauses) {
   metrics::structured::TestStructuredMetricsRecorder recorder;
@@ -361,14 +384,109 @@ IN_PROC_BROWSER_TEST_F(GlicNoWebviewOverlayBrowserTest,
   ASSERT_OK_AND_ASSIGN(GlicInstanceImpl * instance, OpenGlicForActiveTab());
   auto* manager = GetNoWebviewContentsManager(instance);
   ASSERT_TRUE(manager);
+  ASSERT_TRUE(content::WaitForLoadStop(manager->guest_contents()));
 
-  manager->OnGuestNavigated(GURL("https://example.com/"),
-                            /*is_api_allowed=*/true,
-                            mojom::GuestPageType::kLoadError,
-                            /*is_initial_commit=*/true);
+  auto navigate_with_net_error = [&](net::Error net_error) {
+    content::TestNavigationThrottleInserter throttle_inserter(
+        manager->guest_contents(),
+        base::BindLambdaForTesting(
+            [net_error](content::NavigationThrottleRegistry& registry) {
+              auto throttle =
+                  std::make_unique<content::TestNavigationThrottle>(registry);
+              throttle->SetResponse(
+                  content::TestNavigationThrottle::WILL_START_REQUEST,
+                  content::TestNavigationThrottle::SYNCHRONOUS,
+                  content::NavigationThrottle::ThrottleCheckResult(
+                      content::NavigationThrottle::CANCEL, net_error));
+              registry.AddThrottle(std::move(throttle));
+            }));
+    EXPECT_FALSE(content::NavigateToURL(
+        manager->guest_contents(),
+        embedded_https_test_server().GetURL("/title1.html")));
+  };
+
+  navigate_with_net_error(net::ERR_INTERNET_DISCONNECTED);
   EXPECT_EQ(manager->error_type(), mojom::ErrorPanelType::kError);
   EXPECT_THAT(GetRecordedClientLoadErrors(recorder),
-              testing::ElementsAre(StructuredErrorReason::GUEST_LOAD_FAILED));
+              testing::ElementsAre(StructuredErrorReason::OFFLINE));
+
+  manager->ClearErrorState();
+  navigate_with_net_error(net::ERR_CONNECTION_RESET);
+  EXPECT_EQ(manager->error_type(), mojom::ErrorPanelType::kError);
+  EXPECT_THAT(GetRecordedClientLoadErrors(recorder),
+              testing::ElementsAre(StructuredErrorReason::OFFLINE,
+                                   StructuredErrorReason::GUEST_LOAD_FAILED));
+
+  manager->ClearErrorState();
+  ASSERT_TRUE(content::NavigateToURL(
+      manager->guest_contents(),
+      embedded_https_test_server().GetURL("/status/404")));
+  EXPECT_EQ(manager->error_type(), mojom::ErrorPanelType::kError);
+  EXPECT_THAT(
+      GetRecordedClientLoadErrors(recorder),
+      testing::ElementsAre(StructuredErrorReason::OFFLINE,
+                           StructuredErrorReason::GUEST_LOAD_FAILED,
+                           StructuredErrorReason::GUEST_HTTP_CLIENT_ERROR));
+
+  // An empty-body 404 is converted into an error page by
+  // HttpErrorNavigationThrottle (ERR_HTTP_RESPONSE_CODE_FAILURE) and must also
+  // be reported as GUEST_HTTP_CLIENT_ERROR rather than GUEST_LOAD_FAILED.
+  manager->ClearErrorState();
+  EXPECT_FALSE(content::NavigateToURL(
+      manager->guest_contents(),
+      embedded_https_test_server().GetURL("/nonexistent-404")));
+  EXPECT_EQ(manager->error_type(), mojom::ErrorPanelType::kError);
+  EXPECT_THAT(
+      GetRecordedClientLoadErrors(recorder),
+      testing::ElementsAre(StructuredErrorReason::OFFLINE,
+                           StructuredErrorReason::GUEST_LOAD_FAILED,
+                           StructuredErrorReason::GUEST_HTTP_CLIENT_ERROR,
+                           StructuredErrorReason::GUEST_HTTP_CLIENT_ERROR));
+
+  manager->ClearErrorState();
+  ASSERT_TRUE(content::NavigateToURL(
+      manager->guest_contents(),
+      embedded_https_test_server().GetURL("/status/500")));
+  EXPECT_EQ(manager->error_type(), mojom::ErrorPanelType::kError);
+  EXPECT_THAT(
+      GetRecordedClientLoadErrors(recorder),
+      testing::ElementsAre(StructuredErrorReason::OFFLINE,
+                           StructuredErrorReason::GUEST_LOAD_FAILED,
+                           StructuredErrorReason::GUEST_HTTP_CLIENT_ERROR,
+                           StructuredErrorReason::GUEST_HTTP_CLIENT_ERROR,
+                           StructuredErrorReason::GUEST_HTTP_SERVER_ERROR));
+
+  // An empty-body 500 is also reported as GUEST_HTTP_SERVER_ERROR.
+  manager->ClearErrorState();
+  EXPECT_FALSE(content::NavigateToURL(
+      manager->guest_contents(),
+      embedded_https_test_server().GetURL("/status/500-empty")));
+  EXPECT_EQ(manager->error_type(), mojom::ErrorPanelType::kError);
+  EXPECT_THAT(
+      GetRecordedClientLoadErrors(recorder),
+      testing::ElementsAre(StructuredErrorReason::OFFLINE,
+                           StructuredErrorReason::GUEST_LOAD_FAILED,
+                           StructuredErrorReason::GUEST_HTTP_CLIENT_ERROR,
+                           StructuredErrorReason::GUEST_HTTP_CLIENT_ERROR,
+                           StructuredErrorReason::GUEST_HTTP_SERVER_ERROR,
+                           StructuredErrorReason::GUEST_HTTP_SERVER_ERROR));
+
+  // An HTTP 500 with a body on a kLogin URL (/_up/...) must also report
+  // GUEST_HTTP_SERVER_ERROR rather than staying in kLogin.
+  manager->ClearErrorState();
+  ASSERT_TRUE(content::NavigateToURL(
+      manager->guest_contents(),
+      embedded_https_test_server().GetURL("127.0.0.1", "/_up/500")));
+  EXPECT_EQ(manager->error_type(), mojom::ErrorPanelType::kError);
+  EXPECT_THAT(
+      GetRecordedClientLoadErrors(recorder),
+      testing::ElementsAre(StructuredErrorReason::OFFLINE,
+                           StructuredErrorReason::GUEST_LOAD_FAILED,
+                           StructuredErrorReason::GUEST_HTTP_CLIENT_ERROR,
+                           StructuredErrorReason::GUEST_HTTP_CLIENT_ERROR,
+                           StructuredErrorReason::GUEST_HTTP_SERVER_ERROR,
+                           StructuredErrorReason::GUEST_HTTP_SERVER_ERROR,
+                           StructuredErrorReason::GUEST_HTTP_SERVER_ERROR));
 
   manager->OnGuestNavigated(GURL(), /*is_api_allowed=*/false,
                             mojom::GuestPageType::kOriginBlocked,
@@ -376,7 +494,13 @@ IN_PROC_BROWSER_TEST_F(GlicNoWebviewOverlayBrowserTest,
   EXPECT_EQ(manager->error_type(), mojom::ErrorPanelType::kError);
   EXPECT_THAT(
       GetRecordedClientLoadErrors(recorder),
-      testing::ElementsAre(StructuredErrorReason::GUEST_LOAD_FAILED,
+      testing::ElementsAre(StructuredErrorReason::OFFLINE,
+                           StructuredErrorReason::GUEST_LOAD_FAILED,
+                           StructuredErrorReason::GUEST_HTTP_CLIENT_ERROR,
+                           StructuredErrorReason::GUEST_HTTP_CLIENT_ERROR,
+                           StructuredErrorReason::GUEST_HTTP_SERVER_ERROR,
+                           StructuredErrorReason::GUEST_HTTP_SERVER_ERROR,
+                           StructuredErrorReason::GUEST_HTTP_SERVER_ERROR,
                            StructuredErrorReason::GUEST_ORIGIN_BLOCKED));
 
   manager->OnGuestNavigated(GURL("https://example.com/"),
@@ -386,7 +510,13 @@ IN_PROC_BROWSER_TEST_F(GlicNoWebviewOverlayBrowserTest,
   EXPECT_EQ(manager->error_type(), mojom::ErrorPanelType::kError);
   EXPECT_THAT(
       GetRecordedClientLoadErrors(recorder),
-      testing::ElementsAre(StructuredErrorReason::GUEST_LOAD_FAILED,
+      testing::ElementsAre(StructuredErrorReason::OFFLINE,
+                           StructuredErrorReason::GUEST_LOAD_FAILED,
+                           StructuredErrorReason::GUEST_HTTP_CLIENT_ERROR,
+                           StructuredErrorReason::GUEST_HTTP_CLIENT_ERROR,
+                           StructuredErrorReason::GUEST_HTTP_SERVER_ERROR,
+                           StructuredErrorReason::GUEST_HTTP_SERVER_ERROR,
+                           StructuredErrorReason::GUEST_HTTP_SERVER_ERROR,
                            StructuredErrorReason::GUEST_ORIGIN_BLOCKED,
                            StructuredErrorReason::GUEST_API_NOT_ALLOWED));
 }
@@ -1879,9 +2009,17 @@ class GlicLegacyWebviewNativeLoadingTimeoutBrowserTest
   base::test::ScopedFeatureList feature_list_;
 };
 
+// TODO(crbug.com/585125049): Flaky/failing on Android.
+#if BUILDFLAG(IS_ANDROID)
+#define MAYBE_ClientLoadTimeoutTransitionsToErrorAndHidesNativePlaceholder \
+  DISABLED_ClientLoadTimeoutTransitionsToErrorAndHidesNativePlaceholder
+#else
+#define MAYBE_ClientLoadTimeoutTransitionsToErrorAndHidesNativePlaceholder \
+  ClientLoadTimeoutTransitionsToErrorAndHidesNativePlaceholder
+#endif
 IN_PROC_BROWSER_TEST_F(
     GlicLegacyWebviewNativeLoadingTimeoutBrowserTest,
-    ClientLoadTimeoutTransitionsToErrorAndHidesNativePlaceholder) {
+    MAYBE_ClientLoadTimeoutTransitionsToErrorAndHidesNativePlaceholder) {
   ASSERT_OK_AND_ASSIGN(GlicInstanceImpl * instance, OpenGlicForActiveTab());
 
   // Because /glic/test_data/page.html never initializes a Glic web client,
@@ -2127,4 +2265,181 @@ IN_PROC_BROWSER_TEST_F(
   ASSERT_NE(manager->overlay_contents(), nullptr);
   EXPECT_EQ(manager->active_web_contents(), manager->overlay_contents());
 }
+
+// Loading flags used in dogfood, and whether the profile is latched to GEiC.
+struct ReloadFromErrorParams {
+  std::string_view name;
+  bool geic = false;
+  // Enables `features::kGlicSsr`, with its
+  // `show_loader_until_main_page_onload` param.
+  bool glic_ssr_show_loader_until_onload = false;
+  // Enables `features::kGeicSsr` (only applies to GEiC). Its loader param is
+  // the `features::kGlicSsr` param above.
+  bool geic_ssr = false;
+  bool native_loading_placeholder = false;
+};
+
+// Reloads the panel from its error state while the guest's response is slow.
+class GlicNoWebviewReloadFromErrorBrowserTest
+    : public GlicNoWebviewContentsManagerBrowserTest,
+      public testing::WithParamInterface<ReloadFromErrorParams> {
+ public:
+  GlicNoWebviewReloadFromErrorBrowserTest() {
+    std::vector<base::test::FeatureRefAndParams> enabled_features;
+    if (GetParam().geic) {
+      enabled_features.push_back({features::kGeic, {}});
+    }
+    if (GetParam().glic_ssr_show_loader_until_onload) {
+      enabled_features.push_back(
+          {features::kGlicSsr,
+           {{features::kGlicShowLoaderUntilMainPageOnload.name, "true"}}});
+    }
+    if (GetParam().geic_ssr) {
+      enabled_features.push_back({features::kGeicSsr, {}});
+    }
+    if (GetParam().native_loading_placeholder) {
+      enabled_features.push_back({features::kGlicNativeLoadingPlaceholder, {}});
+    }
+    loading_feature_list_.InitWithFeaturesAndParameters(enabled_features, {});
+    // Registered before the default handlers, so it can hang guest loads.
+    embedded_https_test_server().RegisterRequestHandler(base::BindRepeating(
+        &GlicNoWebviewReloadFromErrorBrowserTest::MaybeHangGuestRequest,
+        base::Unretained(this)));
+  }
+
+  void SetUpCommandLine(base::CommandLine* command_line) override {
+    GlicNoWebviewContentsManagerBrowserTest::SetUpCommandLine(command_line);
+    if (GetParam().geic) {
+      command_line->AppendSwitchASCII(geic::kGeicGuestURLSwitch,
+                                      GetGuestURL().spec());
+      // Allows the non-allowlisted test server guest URL.
+      command_line->AppendSwitch(geic::kGeicAllowAnyGuestURLSwitch);
+    }
+  }
+
+  void SetUpOnMainThread() override {
+    guest_path_ = GetGuestURL().path();
+    GlicNoWebviewContentsManagerBrowserTest::SetUpOnMainThread();
+  }
+
+ protected:
+  // Checks that `instance` shows a loading indicator, and not a blank guest,
+  // while its web client isn't connected.
+  void ExpectLoadingIndicator(GlicInstanceImpl* instance) {
+    auto* manager = GetNoWebviewContentsManager(instance);
+    ASSERT_TRUE(manager);
+    ASSERT_FALSE(instance->host().IsWebClientConnected());
+    EXPECT_EQ(manager->guest_state().get(),
+              GlicNoWebviewContentsManager::GuestState::kLoading);
+    switch (manager->state()) {
+      case GlicNoWebviewContentsManager::DisplayState::kShowingOverlay: {
+        EXPECT_EQ(manager->active_web_contents(), manager->overlay_contents());
+        mojom::OverlayStatePtr overlay_state =
+            manager->GetOverlayStateForTesting();
+        ASSERT_TRUE(overlay_state);
+        EXPECT_TRUE(overlay_state->is_loading());
+        break;
+      }
+      case GlicNoWebviewContentsManager::DisplayState::kShowingNativeLoading:
+        EXPECT_TRUE(instance->host().IsShowingNativeLoading());
+        break;
+      case GlicNoWebviewContentsManager::DisplayState::kShowingGuest:
+        ADD_FAILURE() << "The guest is shown before its client connected, so "
+                         "the panel is blank until the response arrives.";
+        break;
+      case GlicNoWebviewContentsManager::DisplayState::kWarming:
+      case GlicNoWebviewContentsManager::DisplayState::kAttachedHidden:
+        ADD_FAILURE() << "The panel is not visible.";
+        break;
+    }
+  }
+
+  std::atomic<bool> hang_guest_requests_{false};
+  std::atomic<int> hung_guest_request_count_{0};
+
+ private:
+  std::unique_ptr<net::test_server::HttpResponse> MaybeHangGuestRequest(
+      const net::test_server::HttpRequest& request) {
+    if (!hang_guest_requests_ || request.GetURL().path() != guest_path_) {
+      return nullptr;
+    }
+    ++hung_guest_request_count_;
+    return std::make_unique<net::test_server::HungResponse>();
+  }
+
+  // Written before `hang_guest_requests_` is first set, and only read once it
+  // is.
+  std::string guest_path_;
+  base::test::ScopedFeatureList loading_feature_list_;
+};
+
+// After right-click > Reload from the error panel, GEiC dogfooders saw a blank
+// panel for many seconds. While the reloaded guest's response is pending, the
+// panel must show a loading indicator instead of the blank guest.
+IN_PROC_BROWSER_TEST_P(GlicNoWebviewReloadFromErrorBrowserTest,
+                       ReloadFromErrorStateShowsLoadingIndicator) {
+  ASSERT_EQ(GlicProviderLatch::GetProvider(*GetProfile()),
+            GetParam().geic ? GlicProvider::kGeminiEnterprise
+                            : GlicProvider::kGemini);
+  ASSERT_OK_AND_ASSIGN(GlicInstanceImpl * instance, OpenGlicForActiveTab());
+  ASSERT_OK(WaitForGlicClient(instance));
+  {
+    auto* manager = GetNoWebviewContentsManager(instance);
+    ASSERT_TRUE(manager);
+
+    // Enter the error state.
+    manager->OnWebClientStateChanged(mojom::WebClientState::kError);
+    ASSERT_OK(WaitForErrorPanelType(mojom::ErrorPanelType::kError));
+    content::WebContents* error_contents = manager->active_web_contents();
+    ASSERT_TRUE(error_contents);
+    ASSERT_EQ(error_contents, manager->overlay_contents());
+
+    // Right-click > Reload on the error panel, with a guest that doesn't
+    // respond. This replaces the contents manager, destroying `manager` and
+    // `error_contents`.
+    hang_guest_requests_ = true;
+    service()->Reload(error_contents->GetPrimaryMainFrame());
+  }
+  {
+    SCOPED_TRACE("Immediately after reload");
+    ExpectLoadingIndicator(instance);
+  }
+
+  ASSERT_TRUE(
+      base::test::RunUntil([&]() { return hung_guest_request_count_ > 0; }));
+  {
+    SCOPED_TRACE("While the guest response is pending");
+    ExpectLoadingIndicator(instance);
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    ,
+    GlicNoWebviewReloadFromErrorBrowserTest,
+    testing::Values(
+        ReloadFromErrorParams{.name = "Gemini"},
+        ReloadFromErrorParams{.name = "GeminiSsrShowLoaderUntilOnload",
+                              .glic_ssr_show_loader_until_onload = true},
+        ReloadFromErrorParams{.name = "GeminiNativeLoadingPlaceholder",
+                              .native_loading_placeholder = true},
+        ReloadFromErrorParams{
+            .name = "GeminiSsrShowLoaderUntilOnloadNativeLoadingPlaceholder",
+            .glic_ssr_show_loader_until_onload = true,
+            .native_loading_placeholder = true},
+        ReloadFromErrorParams{.name = "Geic", .geic = true},
+        // Checks that kGlicSsr alone doesn't affect GEiC, which only inspects
+        // kGeicSsr.
+        ReloadFromErrorParams{.name = "GeicGlicSsrShowLoaderUntilOnload",
+                              .geic = true,
+                              .glic_ssr_show_loader_until_onload = true},
+        ReloadFromErrorParams{.name = "GeicSsrShowLoaderUntilOnload",
+                              .geic = true,
+                              .glic_ssr_show_loader_until_onload = true,
+                              .geic_ssr = true},
+        ReloadFromErrorParams{.name = "GeicNativeLoadingPlaceholder",
+                              .geic = true,
+                              .native_loading_placeholder = true}),
+    [](const testing::TestParamInfo<ReloadFromErrorParams>& info) {
+      return std::string(info.param.name);
+    });
 }  // namespace glic

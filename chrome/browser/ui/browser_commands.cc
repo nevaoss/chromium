@@ -546,11 +546,17 @@ BrowserWindowInterface* CreateNewBrowser(BrowserWindowInterface* browser,
 }
 
 tabs::TabInterface* GetMruTab(BrowserWindowInterface* browser) {
+  TabStripModel* model = browser->GetTabStripModel();
+  std::optional<tab_groups::TabGroupId> focused_group =
+      model->GetFocusedGroup();
   tabs::TabInterface* mru_tab = nullptr;
   base::Time max_time = base::Time::Min();
 
-  for (tabs::TabInterface* tab : *browser->GetTabStripModel()) {
-    if (tab->IsActivated()) {
+  for (tabs::TabInterface* tab : *model) {
+    if (tab->IsActivated() ||
+        (focused_group.has_value() &&
+         !tabs::TabStripModelSelectionState::IsTabValidInFocusedGroup(
+             tab, focused_group))) {
       continue;
     }
     auto* lifecycle_unit =

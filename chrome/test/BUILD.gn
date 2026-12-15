@@ -421,7 +421,6 @@ group("test_support") {
       "//ash/webui/firmware_update_ui:url_constants",
       "//ash/webui/graduation:url_constants",
       "//ash/webui/os_feedback_ui:url_constants",
-      "//ash/webui/personalization_app:test_support",
       "//ash/webui/print_management:url_constants",
       "//ash/webui/scanning:url_constants",
       "//ash/webui/shortcut_customization_ui:url_constants",
@@ -435,6 +434,7 @@ group("test_support") {
       "//chrome/browser/ash/settings:test_support",
       "//chrome/browser/ash/system_web_apps",
       "//chrome/browser/ui/views/frame:immersive_mode_tester",
+      "//chrome/test/base:web_ui_test_support",
       "//chromeos/ash/components/account_manager",
       "//chromeos/ash/components/dbus/session_manager",
       "//chromeos/ash/components/dbus/userdataauth",
@@ -688,6 +688,7 @@ if (is_android) {
       "//chrome/browser/engagement:android_browsertests",
       "//chrome/browser/enterprise/data_controls",
       "//chrome/browser/enterprise/data_controls:android_browsertests",
+      "//chrome/browser/enterprise/net:browser_test_support_java",
       "//chrome/browser/enterprise/platform_auth:android_browsertests",
       "//chrome/browser/enterprise/platform_auth:features",
       "//chrome/browser/enterprise/platform_auth:test_utils",
@@ -1014,6 +1015,7 @@ if (is_android) {
     if (is_desktop_android) {
       deps += [
         "//chrome/browser/ui/android:browser_tests",
+        "//chrome/browser/ui/bookmarks/controllers/android:browser_tests",
         "//chrome/browser/ui/browser_window:browser_tests",
         "//chrome/browser/ui/browser_window/internal:android_browsertests",
         "//chrome/browser/ui/browser_window/test:android_browser_test_support",
@@ -1177,6 +1179,9 @@ if (is_android) {
       "//chrome/browser/android/customtabs:java",
       "//chrome/browser/android/metrics:base_java",
       "//chrome/browser/tabmodel:java",
+      "//chrome/browser/tabpersistence:java",
+      "//chrome/browser/ui/android/multiwindow:java",
+      "//components/background_task_scheduler:background_task_scheduler_java",
       "//components/crash/android:java",
       "//components/module_installer/android:module_installer_java",
       "//content/public/android:content_java",
@@ -1509,7 +1514,6 @@ if (!is_android) {
       "//chrome:browser_tests_pak",
       "//chrome/browser/resources/media/mei_preload:component",
       "//chrome/browser/web_applications/isolated_web_apps/key_distribution/preload:component",
-      "//chrome/test/data/cast:generate_test_files",
       "//components/policy/proto",
       "//testing:test_scripts_shared",
       "//testing/buildbot/filters:browser_tests_filters",
@@ -2520,6 +2524,7 @@ test("unit_tests") {
     "//chrome/browser/device_reauth:unit_tests",
     "//chrome/browser/devtools:unit_tests",
     "//chrome/browser/digital_credentials:unit_tests",
+    "//chrome/browser/dino:unit_tests",
     "//chrome/browser/downgrade:unit_tests",
     "//chrome/browser/download:unit_tests",
     "//chrome/browser/engagement:unit_tests",
@@ -2556,6 +2561,7 @@ test("unit_tests") {
     "//chrome/browser/idle:unit_tests",
     "//chrome/browser/infobars:unit_tests",
     "//chrome/browser/language:unit_tests",
+    "//chrome/browser/launchpad:unit_tests",
     "//chrome/browser/loader:unit_tests",
     "//chrome/browser/login_detection:unit_tests",
     "//chrome/browser/lookalikes:unit_tests",
@@ -2599,6 +2605,7 @@ test("unit_tests") {
     "//chrome/browser/profiles:unit_tests",
     "//chrome/browser/push_messaging:unit_tests",
     "//chrome/browser/pwc:unit_tests",
+    "//chrome/browser/readaloud:unit_tests",
     "//chrome/browser/regional_capabilities:unit_tests",
     "//chrome/browser/safe_browsing:unit_tests",
     "//chrome/browser/search:unit_tests",
@@ -2893,7 +2900,6 @@ test("unit_tests") {
       "//chrome/browser/partnerbookmarks:unit_tests",
       "//chrome/browser/password_manager/android:unit_tests",
       "//chrome/browser/password_manager/android/grouped_affiliations:unit_tests",
-      "//chrome/browser/readaloud:unit_tests",
       "//chrome/browser/reading_list/android:unit_tests",
       "//chrome/browser/regional_capabilities/android:test_utils_java",
       "//chrome/browser/safe_browsing/android:test_support_java",
@@ -3614,54 +3620,10 @@ if (is_chromeos) {
   # These tests are only meant to run on an FYI bot because they
   # test against live sites, as a way to catch potential regressions.
   test("accessibility_live_site_tests") {
-    ldflags = []
-
     deps = [
-      ":test_support",
-      "//chrome:packed_resources",
-      "//chrome:resources",
-      "//chrome:strings",
-      "//chrome/browser",
       "//chrome/browser/ash/accessibility:live_site_tests",
-      "//chrome/browser/devtools",
-      "//chrome/renderer",
-      "//chrome/test/base:chrome_test_launcher",
-      "//chrome/test/base:chrome_test_suite",
       "//chrome/test/base:interactive_ui_tests_runner",
-      "//components/resources",
-      "//components/sync",
-      "//components/sync:test_support",
-      "//content/test:test_support",
-      "//crypto:test_support",
-      "//extensions/buildflags",
-      "//google_apis:test_support",
-      "//net",
-      "//net:net_resources",
-      "//net:test_support",
-      "//skia",
-      "//testing/gmock",
-      "//testing/gtest",
-      "//third_party/hunspell",
-      "//third_party/icu",
-      "//third_party/libpng:libpng_for_testonly",
-      "//ui/base:test_support",
-      "//ui/events:test_support",
-      "//ui/ozone",
-      "//ui/platform_window/common",
-      "//ui/resources:ui_test_pak",
-      "//ui/web_dialogs:test_support",
     ]
-
-    if (is_linux) {
-      deps += [ "//ui/linux:display_server_utils" ]
-    }
-
-    if (enable_extensions) {
-      deps += [
-        "//google_apis/common:test_support",
-        "//google_apis/drive",
-      ]
-    }
   }
 }
 

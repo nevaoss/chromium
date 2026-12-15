@@ -44,6 +44,7 @@
 #include "base/check_op.h"
 #include "base/logging.h"
 #include "base/memory/ptr_util.h"
+#include "base/no_destructor.h"
 #include "base/notreached.h"
 #include "base/numerics/safe_conversions.h"
 #include "build/build_config.h"
@@ -127,8 +128,8 @@ class PooledHarfBuzzBuffer {
   using Pool = Vector<hb::unique_ptr<hb_buffer_t>, kInlineCapacity>;
 
   static Pool& GetPool() {
-    DEFINE_THREAD_SAFE_STATIC_LOCAL(ThreadSpecific<Pool>, pool, ());
-    return *pool;
+    static base::NoDestructor<ThreadSpecific<Pool>> pool;
+    return **pool;
   }
 
   hb::unique_ptr<hb_buffer_t> buffer_;
@@ -180,7 +181,7 @@ void CheckShapeResultRange(const ShapeResult* result,
   log.Append(", result=");
   result->ToString(&log);
 
-  NOTREACHED() << log.ToString();
+  NOTREACHED() << StringView(log);
 }
 #endif
 
@@ -1091,8 +1092,7 @@ void HarfBuzzShaper::ShapeSegment(
         result->AddUnsafeToBreak(han_kerning.UnsafeToBreakBefore());
         han_kerning.ClearUnsafeToBreakBefore();
       }
-      if (!range_data->reshape_queue.empty() &&
-          RuntimeEnabledFeatures::TextSpacingTrimFallbackEnabled()) {
+      if (!range_data->reshape_queue.empty()) {
         han_kerning.PrepareFallback(text_);
       }
     }
@@ -1113,6 +1113,9 @@ ShapeResult* HarfBuzzShaper::Shape(const Font* font,
   const wtf_size_t length = end - start;
   ShapeResult* result =
       MakeGarbageCollected<ShapeResult>(start, length, direction);
+  if (!length) {
+    return result;
+  }
   RangeContext range_data(font, direction, start, end);
   if (text_.Is8Bit()) {
     // 8-bit text is guaranteed to be horizontal latin-1.
@@ -1166,6 +1169,9 @@ ShapeResult* HarfBuzzShaper::Shape(
   const wtf_size_t length = end - start;
   ShapeResult* result =
       MakeGarbageCollected<ShapeResult>(start, length, direction);
+  if (!length) {
+    return result;
+  }
   RangeContext range_data(font, direction, start, end, options);
   for (const RunSegmenter::RunSegmenterRange& segmented_range : ranges) {
     DCHECK_GE(segmented_range.end, segmented_range.start);
@@ -1195,6 +1201,9 @@ ShapeResult* HarfBuzzShaper::Shape(
   const wtf_size_t length = end - start;
   ShapeResult* result =
       MakeGarbageCollected<ShapeResult>(start, length, direction);
+  if (!length) {
+    return result;
+  }
   RangeContext range_data(font, direction, start, end, options);
   ShapeSegment(&range_data, pre_segmented, result);
 
@@ -1215,6 +1224,9 @@ void HarfBuzzShaper::GetGlyphData(const SimpleFontData& font_data,
                                   bool is_horizontal,
                                   TextDirection direction,
                                   GlyphDataList& glyphs) {
+  if (text_.empty()) {
+    return;
+  }
   PooledHarfBuzzBuffer pooled_hb_buffer;
   hb_buffer_t* hb_buffer = pooled_hb_buffer.Get();
   hb_buffer_set_language(hb_buffer, locale.HarfbuzzLanguage());

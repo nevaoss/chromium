@@ -17,8 +17,10 @@
 #include "base/test/task_environment.h"
 #include "base/time/time.h"
 #include "base/types/expected.h"
+#include "build/build_config.h"
 #include "chrome/browser/context_hub/record_replay/recording_artifacts.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/profiles/profile_keyed_service_factory.h"
 #include "chrome/browser/ui/browser_manager_service.h"
 #include "chrome/browser/ui/browser_manager_service_factory.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
@@ -46,6 +48,12 @@
 #include "third_party/blink/public/common/input/web_pointer_properties.h"
 #include "ui/base/test/mock_base_window.h"
 #include "url/gurl.h"
+
+#if BUILDFLAG(IS_CHROMEOS)
+#include "chrome/browser/speech/cros_speech_recognition_service_factory.h"
+#else
+#include "chrome/browser/speech/speech_recognition_service_factory.h"
+#endif
 
 namespace context_hub {
 namespace {
@@ -120,9 +128,53 @@ class TestBrowserInstance {
   base::RepeatingCallbackList<void(BrowserWindowInterface*)> close_callbacks_;
 };
 
+class TestSkillRecordingServiceObserver
+    : public SkillRecordingService::Observer {
+ public:
+  TestSkillRecordingServiceObserver() = default;
+  TestSkillRecordingServiceObserver(const TestSkillRecordingServiceObserver&) =
+      delete;
+  TestSkillRecordingServiceObserver& operator=(
+      const TestSkillRecordingServiceObserver&) = delete;
+  ~TestSkillRecordingServiceObserver() override = default;
+
+  // SkillRecordingService::Observer:
+  void OnTranscriptUpdate(const std::string& text,
+                          base::TimeDelta timestamp,
+                          bool is_final) override {
+    last_text_ = text;
+    last_timestamp_ = timestamp;
+    last_is_final_ = is_final;
+    update_count_++;
+  }
+
+  const std::string& last_text() const { return last_text_; }
+  base::TimeDelta last_timestamp() const { return last_timestamp_; }
+  bool last_is_final() const { return last_is_final_; }
+  int update_count() const { return update_count_; }
+
+ private:
+  std::string last_text_;
+  base::TimeDelta last_timestamp_;
+  bool last_is_final_ = false;
+  int update_count_ = 0;
+};
+
 class SkillRecordingServiceTest : public testing::Test {
  public:
-  SkillRecordingServiceTest() = default;
+  SkillRecordingServiceTest() {
+#if BUILDFLAG(IS_CHROMEOS)
+    CrosSpeechRecognitionServiceFactory::GetInstanceForTest()
+        ->SetTestingFactory(&profile_,
+                            ProfileKeyedServiceFactory::TestingFactory());
+#else
+    SpeechRecognitionServiceFactory::GetInstanceForTest()->SetTestingFactory(
+        &profile_, ProfileKeyedServiceFactory::TestingFactory());
+#endif
+  }
+  SkillRecordingServiceTest(const SkillRecordingServiceTest&) = delete;
+  SkillRecordingServiceTest& operator=(const SkillRecordingServiceTest&) =
+      delete;
   ~SkillRecordingServiceTest() override = default;
 
  protected:
@@ -198,6 +250,7 @@ TEST_F(SkillRecordingServiceTest, OnScreenshotCapturedWithValidResult) {
   EXPECT_EQ(result.actions[0].type, SkillRecordingActionType::kLeftClick);
   EXPECT_EQ(result.actions[0].description, "Mouse Clicked at X:10, Y:20");
   EXPECT_EQ(result.actions[0].timestamp, base::Milliseconds(150));
+  EXPECT_TRUE(result.actions[0].current_url.is_empty());
   EXPECT_EQ(result.actions[0].screenshot_jpeg_bytes,
             std::string("\x01\x02\x03\x04", 4));
 
@@ -371,6 +424,28 @@ TEST_F(SkillRecordingServiceTest, RecordsLeftMouseClicksOnHttpOrHttpsTab) {
   EXPECT_EQ(result.actions[0].type, SkillRecordingActionType::kLeftClick);
   EXPECT_EQ(result.actions[0].description, "Mouse Clicked at X:42, Y:84");
   EXPECT_EQ(result.actions[0].timestamp, base::Milliseconds(150));
+  EXPECT_EQ(result.actions[0].current_url, GURL("https://example.com/page"));
+}
+
+TEST_F(SkillRecordingServiceTest, SanitizesRecordedUrls) {
+  TestBrowserInstance browser(&profile_);
+  content::WebContents* tab = AddTab(
+      &browser, GURL("https://user:pass@example.com/page?q=secret#section"));
+
+  service_.StartRecording();
+  SimulateMouseDown(tab, 10.0f, 20.0f);
+
+  // Navigate to a URL whose path exceeds `kMaxRecordedUrlLength` (500 chars);
+  // the path should be cleared while preserving the origin.
+  content::WebContentsTester::For(tab)->NavigateAndCommit(
+      GURL("https://example.com/" + std::string(500, 'a')));
+  SimulateMouseDown(tab, 30.0f, 40.0f);
+
+  service_.StopRecording();
+  const RecordingArtifacts& result = service_.artifacts();
+  ASSERT_EQ(result.actions.size(), 2u);
+  EXPECT_EQ(result.actions[0].current_url, GURL("https://example.com/page"));
+  EXPECT_EQ(result.actions[1].current_url, GURL("https://example.com/"));
 }
 
 TEST_F(SkillRecordingServiceTest, IgnoresNonLeftMouseButtonClicks) {
@@ -453,7 +528,9 @@ TEST_F(SkillRecordingServiceTest,
   const RecordingArtifacts& result = service_.artifacts();
   ASSERT_EQ(result.actions.size(), 2u);
   EXPECT_EQ(result.actions[0].description, "Mouse Clicked at X:33, Y:44");
+  EXPECT_EQ(result.actions[0].current_url, GURL("https://example.com/window2"));
   EXPECT_EQ(result.actions[1].description, "Mouse Clicked at X:77, Y:88");
+  EXPECT_EQ(result.actions[1].current_url, GURL("https://example.com/window1"));
 }
 
 TEST_F(SkillRecordingServiceTest, IgnoresClicksFromOtherProfiles) {
@@ -505,6 +582,90 @@ TEST_F(SkillRecordingServiceTest,
   const RecordingArtifacts& result = service_.artifacts();
   ASSERT_EQ(result.actions.size(), 1u);
   EXPECT_EQ(result.actions[0].description, "Mouse Clicked at X:50, Y:60");
+  EXPECT_EQ(result.actions[0].current_url,
+            GURL("https://example.com/replacement"));
+}
+
+TEST_F(SkillRecordingServiceTest, ForwardsTranscriptUpdatesToObservers) {
+  TestSkillRecordingServiceObserver observer;
+  service_.AddObserver(&observer);
+
+  // Transcript updates while not recording are ignored.
+  service_.OnTranscriptUpdateForTesting("ignored before start",
+                                        base::Milliseconds(100),
+                                        /*is_final=*/true);
+  EXPECT_EQ(observer.update_count(), 0);
+  EXPECT_TRUE(service_.artifacts().transcripts.empty());
+
+  service_.StartRecording();
+
+  // Partial transcripts are forwarded to observers but not stored in
+  // `artifacts().transcripts`.
+  service_.OnTranscriptUpdateForTesting("hello", base::Milliseconds(100),
+                                        /*is_final=*/false);
+  EXPECT_EQ(observer.update_count(), 1);
+  EXPECT_EQ(observer.last_text(), "hello");
+  EXPECT_EQ(observer.last_timestamp(), base::Milliseconds(100));
+  EXPECT_FALSE(observer.last_is_final());
+  EXPECT_TRUE(service_.artifacts().transcripts.empty());
+
+  // Whitespace-only finalized transcripts are ignored when storing in
+  // `artifacts().transcripts`.
+  service_.OnTranscriptUpdateForTesting("   \t\n  ", base::Milliseconds(200),
+                                        /*is_final=*/true);
+  EXPECT_EQ(observer.update_count(), 2);
+  EXPECT_TRUE(service_.artifacts().transcripts.empty());
+
+  // Finalized transcripts are trimmed and stored in `artifacts().transcripts`,
+  // and forwarded to observers.
+  service_.OnTranscriptUpdateForTesting("  hello world \n",
+                                        base::Milliseconds(250),
+                                        /*is_final=*/true);
+  EXPECT_EQ(observer.update_count(), 3);
+  EXPECT_EQ(observer.last_text(), "  hello world \n");
+  EXPECT_EQ(observer.last_timestamp(), base::Milliseconds(250));
+  EXPECT_TRUE(observer.last_is_final());
+  ASSERT_EQ(service_.artifacts().transcripts.size(), 1u);
+  EXPECT_EQ(service_.artifacts().transcripts[0].text, "hello world");
+  EXPECT_EQ(service_.artifacts().transcripts[0].timestamp,
+            base::Milliseconds(250));
+
+  service_.RemoveObserver(&observer);
+  service_.OnTranscriptUpdateForTesting("ignored after remove",
+                                        base::Milliseconds(400),
+                                        /*is_final=*/false);
+  EXPECT_EQ(observer.update_count(), 3);
+
+  service_.StopRecording();
+
+  service_.OnTranscriptUpdateForTesting("ignored after stop",
+                                        base::Milliseconds(500),
+                                        /*is_final=*/true);
+  EXPECT_EQ(observer.update_count(), 3);
+  EXPECT_EQ(service_.artifacts().transcripts.size(), 1u);
+
+  // Starting a new recording session clears transcripts from the previous
+  // session.
+  service_.StartRecording();
+  EXPECT_TRUE(service_.artifacts().transcripts.empty());
+  service_.StopRecording();
+}
+
+TEST_F(SkillRecordingServiceTest, CapsRecordedTranscriptsAtMaxLimit) {
+  service_.StartRecording();
+  for (size_t i = 0; i < RecordingArtifacts::kMaxRecordedTranscripts; ++i) {
+    service_.OnTranscriptUpdateForTesting("Segment", base::Milliseconds(100),
+                                          /*is_final=*/true);
+  }
+  service_.OnTranscriptUpdateForTesting("Overflow segment",
+                                        base::Milliseconds(200),
+                                        /*is_final=*/true);
+
+  service_.StopRecording();
+  const RecordingArtifacts& result = service_.artifacts();
+  ASSERT_EQ(result.transcripts.size(),
+            RecordingArtifacts::kMaxRecordedTranscripts);
+  EXPECT_EQ(result.transcripts.back().text, "Segment");
 }
 
 }  // namespace

@@ -273,13 +273,31 @@ chromium-metrics-reviews@google.com.
   </token>
 </histogram>
 
-<histogram name="Display.External.BlockZeroSerialNumberType"
-    enum="BlockZeroSerialNumberType" expires_after="2027-01-21">
-  <owner>gildekel@chromium.org</owner>
+<histogram name="Display.External.BlockZeroSerialNumberType2"
+    enum="EdidSerialNumberType" expires_after="2027-11-01">
+  <owner>oshima@chromium.org</owner>
   <owner>chromeos-gfx-display@google.com</owner>
   <summary>
-    The type of serial number retrieved from block zero of a display's EDID
-    during EDID parsing.
+    The type of serial number retrieved from block zero of an external display's
+    EDID. Recorded each time an external display's EDID is parsed. A repeating
+    pattern is a 1 or 2 byte unit repeated (e.g. 0x01010101 or 0x12121212).
+  </summary>
+</histogram>
+
+<histogram name="Display.External.DescriptorBlockSerialNumberType"
+    enum="EdidSerialNumberType" expires_after="2027-11-01">
+  <owner>oshima@chromium.org</owner>
+  <owner>chromeos-gfx-display@google.com</owner>
+  <summary>
+    The type of serial number retrieved from the serial number descriptor block
+    of an external display's EDID. Recorded each time an external display's EDID
+    is parsed. Trailing padding (whitespace and NUL bytes) is ignored. Missing
+    means there is no serial number descriptor or its text is empty. Too short
+    means the text has 4 or fewer characters. A repeating pattern is a 1 or 2
+    character unit repeated (e.g. &quot;00000&quot; or &quot;121212&quot;). A
+    sequential pattern is digits counting up from 0 or 1, or letters counting up
+    from a or A, or the reverse of either (e.g. &quot;0123456789&quot;,
+    &quot;54321&quot; or &quot;abcdef&quot;).
   </summary>
 </histogram>
 
@@ -316,9 +334,26 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram
+    name="Display.MultipleDisplays.GenerateId.SerialNumberIdentifierCollision"
+    enum="BooleanDisplayIdCollision" expires_after="2027-11-01">
+  <owner>oshima@chromium.org</owner>
+  <owner>chromeos-gfx-display@google.com</owner>
+  <summary>
+    Whether two or more connected external displays produced the same serial
+    number based identifier. The identifier consists of the manufacturer ID,
+    product ID and the EDID serial numbers that are not placeholders (missing, a
+    repeating pattern, a sequential pattern or too short). This may occur when
+    identical displays use the same fixed serial number, or when the same
+    display is connected more than once. Recorded every time Chrome OS detects a
+    change in display configuration and two or more connected external displays
+    have such an identifier.
+  </summary>
+</histogram>
+
 <histogram name="Display.ParseEdidFailure" enum="ParseEdidFailure"
-    expires_after="2027-01-21">
-  <owner>gildekel@chromium.org</owner>
+    expires_after="2027-11-01">
+  <owner>oshima@chromium.org</owner>
   <owner>chromeos-gfx-display@google.com</owner>
   <summary>
     Type of failure that occurs during EDID parsing. Typically the failure is
@@ -828,12 +863,15 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="GPU.Dawn.InfoCollectionTimeMS" units="ms"
-    expires_after="2026-04-28">
+    expires_after="2027-05-06">
+  <owner>arthursonzogni@chromium.org</owner>
+  <owner>cwallez@chromium.org</owner>
   <owner>enga@chromium.org</owner>
   <owner>mdb.webgpu-dev-team@google.com</owner>
   <summary>
     Measures the time to collect Dawn information during GPU info collection.
-    NOTE: metric expired from 2024-06-25 to 2025-05-01.
+    NOTE: metric expired from 2024-06-25 to 2025-05-01 and from 2026-04-28 to
+    2026-11-10.
   </summary>
 </histogram>
 
@@ -914,27 +952,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="GPU.DirectComposition.HardwareOverlaysSupported"
-    enum="BooleanOverlaySupported" expires_after="2026-02-22">
-  <owner>magchen@chromium.org</owner>
-  <owner>chrome-gpu-metric-alerts@chromium.org</owner>
-  <summary>
-    True if the GPU driver supports hardware overlays. Recorded during Chrome
-    GPU initialization and each time the overlay caps change.
-  </summary>
-</histogram>
-
-<histogram name="GPU.DirectComposition.IsUnderlay" enum="BooleanUnderlay"
-    expires_after="2026-01-14">
-  <owner>magchen@chromium.org</owner>
-  <owner>zmo@chromium.org</owner>
-  <owner>chrome-gpu-metric-alerts@chromium.org</owner>
-  <summary>
-    Recorded for each video quad during the video playback whether it is an
-    underlay or an overlay.
-  </summary>
-</histogram>
-
 <histogram name="GPU.DirectComposition.OverlayFormatUsed3" enum="DXGI_FORMAT"
     expires_after="2024-07-21">
   <owner>magchen@chromium.org</owner>
@@ -970,34 +987,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram
-    name="GPU.DirectComposition.SwapChainCreationResult3.SoftwareProtected.{SoftwareProtectedType}"
-    enum="Hresult" expires_after="2025-06-08">
-  <owner>magchen@chromium.org</owner>
-  <owner>zmo@chromium.org</owner>
-  <owner>chrome-gpu-metric-alerts@chromium.org</owner>
-  <summary>
-    Whether creating swap chain for protected video succeeded. Recorded once per
-    swap chain creation.
-  </summary>
-  <token key="SoftwareProtectedType">
-    <variant name="HasOverlaySupport" summary="HasOverlaySupport"/>
-    <variant name="NoOverlaySupport" summary="NoOverlaySupport"/>
-  </token>
-</histogram>
-
-<histogram
-    name="GPU.DirectComposition.SwapChainCreationResult3.{GPUProtectedVideoType}"
-    enum="Hresult" expires_after="2025-06-08">
-  <owner>magchen@chromium.org</owner>
-  <owner>zmo@chromium.org</owner>
-  <owner>chrome-gpu-metric-alerts@chromium.org</owner>
-  <summary>
-    Whether creating swap chain for protected video succeeded. Recorded once per
-    swap chain creation.
-  </summary>
-</histogram>
-
 <histogram name="GPU.DirectComposition.SwapChainFormat3" enum="DXGI_FORMAT"
     expires_after="2024-01-14">
   <owner>magchen@chromium.org</owner>
@@ -1022,7 +1011,7 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="GPU.DrDcEnabled" enum="Boolean" expires_after="2026-11-15">
+<histogram name="GPU.DrDcEnabled" enum="Boolean" expires_after="2027-05-15">
   <owner>magchen@chromium.org</owner>
   <owner>chrome-gpu-metric-alerts@chromium.org</owner>
   <summary>
@@ -1516,7 +1505,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Gpu.GrCompileShaderUs" units="microseconds"
-    expires_after="2027-03-14">
+    expires_after="2027-05-16">
   <owner>geofflang@chromium.org</owner>
   <owner>chrome-gpu-metric-alerts@chromium.org</owner>
   <summary>
@@ -1527,7 +1516,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Gpu.GrLinkProgramUs" units="microseconds"
-    expires_after="2027-03-14">
+    expires_after="2027-05-16">
   <owner>geofflang@chromium.org</owner>
   <owner>chrome-gpu-metric-alerts@chromium.org</owner>
   <summary>
@@ -1657,7 +1646,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Gpu.Metal.FamilyMac" enum="MetalFamilyMac"
-    expires_after="2027-03-14">
+    expires_after="2027-05-16">
   <owner>cwallez@chromium.org</owner>
   <owner>chrome-gpu-metric-alerts@chromium.org</owner>
   <summary>
@@ -1863,17 +1852,6 @@ chromium-metrics-reviews@google.com.
     <variant name="Load"/>
     <variant name="Store"/>
   </token>
-</histogram>
-
-<histogram name="GPU.Presentation.FrameHandlesAnimationOrInteraction"
-    enum="FrameHandlingType" expires_after="2026-11-22">
-  <owner>magchen@chromium.org</owner>
-  <owner>vmiura@chromium.org</owner>
-  <owner>chrome-gpu-metric-alerts@chromium.org</owner>
-  <summary>
-    Recorded when a display frame is swapped in Viz. It records whether the
-    current frame is handling interaction, animation, both, or none.
-  </summary>
 </histogram>
 
 <histogram name="GPU.Presentation.VSyncCallbackDelay" units="microseconds"
@@ -2318,7 +2296,9 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="GPU.{GraphiteDawnOrWebGPU}.HasGpuAdapter" enum="Boolean"
-    expires_after="2026-07-26">
+    expires_after="2027-05-06">
+  <owner>arthursonzogni@chromium.org</owner>
+  <owner>cwallez@chromium.org</owner>
   <owner>cduvall@chromium.org</owner>
   <owner>mdb.webgpu-dev-team@google.com</owner>
   <summary>
@@ -2355,8 +2335,9 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="GPU.{GraphiteDawnOrWebGPU}.Support" enum="WebGPUSupport"
-    expires_after="2027-04-25">
-  <owner>cwallez@google.com</owner>
+    expires_after="2027-05-06">
+  <owner>arthursonzogni@chromium.org</owner>
+  <owner>cwallez@chromium.org</owner>
   <owner>enga@google.com</owner>
   <owner>kainino@google.com</owner>
   <owner>mdb.webgpu-dev-team@google.com</owner>

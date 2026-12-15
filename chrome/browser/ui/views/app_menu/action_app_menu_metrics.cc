@@ -203,10 +203,6 @@ void ActionAppMenuMetrics::LogMenuActionWithId(actions::ActionId action_id) {
     case kActionOpenOtherDeviceTab:
       RecordAction(MENU_ACTION_OTHER_DEVICE_TAB, "OpenOtherDeviceTab");
       break;
-    case kActionRecentTabsLoginForDeviceTabs:
-      RecordAction(MENU_ACTION_RECENT_TABS_LOGIN_FOR_DEVICE_TABS,
-                   "LoginForDeviceTabs");
-      break;
     case kActionRecentTabsSeeDeviceTabs:
       RecordAction(MENU_ACTION_RECENT_TABS_SEE_DEVICE_TABS, "SeeDeviceTabs");
       break;
@@ -443,6 +439,10 @@ void ActionAppMenuMetrics::LogMenuActionWithId(actions::ActionId action_id) {
       break;
     case kActionShowTravel:
       RecordAction(MENU_ACTION_SHOW_TRAVEL, "ShowTravel");
+      break;
+    case kActionShowOffersAndLoyaltyCards:
+      RecordAction(MENU_ACTION_SHOW_OFFERS_AND_LOYALTY_CARDS,
+                   "ShowOffersAndLoyaltyCards");
       break;
 
     case kActionPerformance:

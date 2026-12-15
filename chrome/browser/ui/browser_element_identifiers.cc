@@ -38,8 +38,6 @@ DEFINE_ELEMENT_IDENTIFIER_VALUE(kContentsSeparatorLeadingEdgeElementId);
 DEFINE_ELEMENT_IDENTIFIER_VALUE(kContentsSeparatorTopCornerElementId);
 DEFINE_ELEMENT_IDENTIFIER_VALUE(kContentsSeparatorTopEdgeElementId);
 DEFINE_ELEMENT_IDENTIFIER_VALUE(kContentsSeparatorTrailingEdgeElementId);
-DEFINE_ELEMENT_IDENTIFIER_VALUE(
-    kContextualTasksEphemeralToolbarButtonElementId);
 DEFINE_ELEMENT_IDENTIFIER_VALUE(kContextualTasksFaviconsElementId);
 DEFINE_ELEMENT_IDENTIFIER_VALUE(kContextualTasksPageActionElementId);
 DEFINE_ELEMENT_IDENTIFIER_VALUE(kContextualTasksScrimViewElementId);
@@ -128,6 +126,8 @@ DEFINE_ELEMENT_IDENTIFIER_VALUE(
 DEFINE_ELEMENT_IDENTIFIER_VALUE(
     kPinnedToolbarActionShowSidePanelLensOverlayResultsElementId);
 DEFINE_ELEMENT_IDENTIFIER_VALUE(kPinnedToolbarActionTtcElementId);
+DEFINE_ELEMENT_IDENTIFIER_VALUE(
+    kPinnedToolbarActionGlicSmartSelectionElementId);
 DEFINE_ELEMENT_IDENTIFIER_VALUE(kPriceInsightsChipElementId);
 DEFINE_ELEMENT_IDENTIFIER_VALUE(kPriceTrackingBookmarkViewElementId);
 DEFINE_ELEMENT_IDENTIFIER_VALUE(kPriceTrackingChipElementId);

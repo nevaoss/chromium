@@ -9,10 +9,15 @@ import type {OmniboxPopupSearchboxElement} from './omnibox_popup_searchbox.js';
 export function getHtml(this: OmniboxPopupSearchboxElement) {
   return html`
 <div id="inputWrapper" @focusout="${this.onInputWrapperFocusout}"
-    @keydown="${this.onInputWrapperKeydown}">
+    @keydown="${this.onInputWrapperKeydown}"
+    @keyup="${this.onInputWrapperKeyup_}"
+    ?unbounded="${this.unboundedSupported_}"
+    @beforetoggle="${this.onInputWrapperBeforetoggle_}">
   <cr-searchbox-input id="input" exportparts="searchbox-input, mirror"
       url-emphasis-enabled ?dropdown-is-visible="${this.dropdownIsVisible}"
-      ?multi-line-enabled="${this.multiLineEnabled}" placeholder-text=""
+      ?multi-line-enabled="${this.multiLineEnabled}"
+      ?clip-selection-listbox="${this.unboundedSupported_}"
+      placeholder-text="${this.computeInputPlaceholderText_()}"
       searchbox-aria-description="${this.searchboxAriaDescription}"
       searchbox-icon="${this.searchboxIcon_}"
       .selectedMatch="${this.computeSelectedMatchForInput_()}"
@@ -68,6 +73,8 @@ export function getHtml(this: OmniboxPopupSearchboxElement) {
         compose-icon="${this.aimButtonConfig_.icon}"
         ?has-virtual-focus="${this.isAiModeVirtualFocused()}"
         ?dropdown-is-visible="${this.dropdownIsVisible}"
+        @focusin="${this.onComposeButtonFocusin_}"
+        @focusout="${this.onComposeButtonFocusout_}"
         @compose-click="${this.onComposeClick_}">
     </cr-searchbox-compose-button>
   </cr-searchbox-input>

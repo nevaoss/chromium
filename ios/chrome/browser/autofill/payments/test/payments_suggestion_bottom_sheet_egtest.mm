@@ -13,6 +13,7 @@
 #import "components/autofill/core/common/autofill_payments_features.h"
 #import "components/autofill/ios/common/features.h"
 #import "components/strings/grit/components_strings.h"
+#import "ios/chrome/browser/authentication/test/signin_earl_grey.h"
 #import "ios/chrome/browser/autofill/authentication/test/authentication_egtest_util.h"
 #import "ios/chrome/browser/autofill/manual_fill/test/manual_fill_matchers.h"
 #import "ios/chrome/browser/autofill/model/features.h"
@@ -23,6 +24,7 @@
 #import "ios/chrome/browser/metrics/model/metrics_app_interface.h"
 #import "ios/chrome/browser/settings/ui_bundled/settings_root_table_constants.h"
 #import "ios/chrome/browser/shared/ui/bottom_sheet/bottom_sheet_util.h"
+#import "ios/chrome/browser/signin/model/fake_system_identity.h"
 #import "ios/chrome/grit/ios_strings.h"
 #import "ios/chrome/test/earl_grey/chrome_actions.h"
 #import "ios/chrome/test/earl_grey/chrome_earl_grey.h"
@@ -93,6 +95,9 @@ id<GREYMatcher> KeyboardAccessoryCreditCardSuggestionChip() {
 - (void)setUp {
   [super setUp];
 
+  [SigninEarlGrey
+      signinWithFakeIdentity:[FakeSystemIdentity fakeIdentityWithMissingNames]];
+
   // Set up server.
   net::test_server::RegisterDefaultHandlers(self.testServer);
   GREYAssertTrue(self.testServer->Start(), @"Server did not start.");
@@ -121,12 +126,6 @@ id<GREYMatcher> KeyboardAccessoryCreditCardSuggestionChip() {
 
 - (AppLaunchConfiguration)appConfigurationForTestCase {
   AppLaunchConfiguration config;
-  if ([self isRunningTest:@selector
-            (testOpenPaymentsBottomSheetUseCreditCardOnV3)] ||
-      [self isRunningTest:@selector
-            (testAttemptToOpenPaymentsBottomSheetWithoutCreditCardOnV3)]) {
-    config.features_enabled.push_back(kAutofillPaymentsSheetV3Ios);
-  }
   if ([self isRunningTest:
                 @selector(
                     testPaymentsBottomSheetNotShownAfterFieldTypeChanges)]) {
@@ -230,6 +229,9 @@ void CheckAutofillSuggestionAcceptedIndexMetricsCount(
   // overridden for the tests to work. This will allow us to fill the textfields
   // on the web page.
   [AutofillAppInterface considerCreditCardFormSecureForTesting];
+
+  GREYAssertTrue([AutofillAppInterface waitForFormToBeCachedInMainFrame],
+                 @"Forms were not parsed and cached.");
 }
 
 // Loads a page on local host to test payment and autofocus.
@@ -351,43 +353,9 @@ void CheckAutofillSuggestionAcceptedIndexMetricsCount(
   [self verifyCreditCardInfosHaveBeenFilled:autofill::test::GetCreditCard()];
 }
 
-// Tests that the Payments Bottom Sheet V3 can fill the credit card information.
-- (void)testOpenPaymentsBottomSheetUseCreditCardOnV3 {
-  [self loadPaymentsPage];
-
-  [[EarlGrey selectElementWithMatcher:chrome_test_util::WebViewMatcher()]
-      performAction:chrome_test_util::TapWebElementWithId(kFormCardName)];
-
-  id<GREYMatcher> continueButton = WaitOnResponsiveContinueButton();
-
-  // Verify that the credit card is visible to the user.
-  [[EarlGrey selectElementWithMatcher:grey_text(_lastDigits)]
-      assertWithMatcher:grey_notNil()];
-
-  // Make sure the user is seeing 1 card on the bottom sheet.
-  GREYAssertEqual(1, [AutofillAppInterface localCreditCount],
-                  @"Wrong number of stored credit cards.");
-
-  [[EarlGrey selectElementWithMatcher:continueButton] performAction:grey_tap()];
-
-  // No histogram logged because there is only 1 credential shown to the user.
-  GREYAssertNil(
-      [MetricsAppInterface
-          expectTotalCount:0
-              forHistogram:@"Autofill.TouchToFill.CreditCard.SelectedIndex"],
-      @"Unexpected histogram error for touch to fill credit card selected");
-
-  // Verify that the acceptance of the card suggestion at index 0 was correctly
-  // recorded.
-  CheckAutofillSuggestionAcceptedIndexMetricsCount(/*suggestion_index=*/0);
-
-  // Verify that the page is filled properly.
-  [self verifyCreditCardInfosHaveBeenFilled:autofill::test::GetCreditCard()];
-}
-
 // Tests that the sheet isn't displayed when there are no credit card
-// suggestions for the credit card form, on V3.
-- (void)testAttemptToOpenPaymentsBottomSheetWithoutCreditCardOnV3 {
+// suggestions for the credit card form.
+- (void)testAttemptToOpenPaymentsBottomSheetWithoutCreditCard {
   [self loadPaymentsPage];
 
   // Clear the credit cards after the listeners are attached to be able to test

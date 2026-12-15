@@ -1536,6 +1536,16 @@ class GlicWebClientHandler
     host().instance_metrics().OnOptinImpression();
   }
 
+  void OnOptinRejected() override {
+    LogApiRequest(GlicHostApiRequestId::kOnOptinRejected);
+    host().instance_metrics().OnOptinRejected();
+  }
+
+  void OnUserInputHeldForOnboarding() override {
+    LogApiRequest(GlicHostApiRequestId::kOnUserInputHeldForOnboarding);
+    host().instance_metrics().OnUserInputHeldForOnboarding();
+  }
+
   void OnInputFocused() override {
     LogApiRequest(GlicHostApiRequestId::kOnInputFocused);
     host().instance_metrics().OnInputFocused();
@@ -1583,6 +1593,7 @@ class GlicWebClientHandler
     if (details) {
       cause = details->cause;
     }
+    glic_service_->metrics()->OnResponseStopped(cause);
     host().instance_metrics().OnResponseStopped(cause);
     host().instance_delegate().OnResponseStopped(cause);
   }
@@ -1663,6 +1674,8 @@ class GlicWebClientHandler
   void SetOnboardingCompleted() override {
     LogApiRequest(GlicHostApiRequestId::kSetOnboardingCompleted);
     host().instance_metrics().OnWebFreAccepted();
+    // Before CompleteOnboarding(), so the attempt is still unconsented.
+    host().instance_metrics().OnOnboardingCompleted();
     glic_service_->provider_spec().GetFreStore().CompleteOnboarding(profile_);
   }
 
@@ -1883,6 +1896,12 @@ class GlicWebClientHandler
       mojom::WebClientMode mode,
       mojom::PromptType prompt_type) override {
     OnUserInputSubmitted(mode, prompt_type);
+  }
+
+  GlicWebClientResponsivenessMonitor*
+  responsiveness_monitor_for_testing()  // IN-TEST
+      override {
+    return responsiveness_monitor_.get();
   }
 
  private:

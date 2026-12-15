@@ -38,11 +38,14 @@ import org.robolectric.annotation.Config;
 import org.chromium.base.DeviceInfo;
 import org.chromium.base.UnownedUserDataHost;
 import org.chromium.base.test.BaseRobolectricTestRunner;
+import org.chromium.base.test.util.HistogramWatcher;
 import org.chromium.components.browser_ui.bottomsheet.BottomSheetContent;
 import org.chromium.components.browser_ui.bottomsheet.BottomSheetController;
 import org.chromium.components.browser_ui.bottomsheet.BottomSheetController.SheetState;
 import org.chromium.components.browser_ui.bottomsheet.BottomSheetController.StateChangeReason;
 import org.chromium.components.browser_ui.bottomsheet.BottomSheetObserver;
+import org.chromium.components.browser_ui.bottomsheet.BottomSheetType;
+import org.chromium.components.browser_ui.bottomsheet.UserCriticalFeature;
 import org.chromium.ui.base.WindowAndroid;
 import org.chromium.ui.modaldialog.DialogDismissalCause;
 import org.chromium.ui.modaldialog.ModalDialogManager;
@@ -53,6 +56,7 @@ import org.chromium.ui.modelutil.PropertyModel;
 
 import java.lang.ref.WeakReference;
 import java.util.List;
+import java.util.Set;
 
 /** Unit tests for {@link AdaptiveUiControllerImpl}. */
 @RunWith(BaseRobolectricTestRunner.class)
@@ -173,10 +177,12 @@ public class AdaptiveUiControllerImplTest {
         assertEquals(
                 AdaptiveUiContainer.MODAL_DIALOG,
                 AdaptiveUiControllerImpl.selectContainer(
-                        AdaptiveUiContainer.BOTTOM_SHEET | AdaptiveUiContainer.MODAL_DIALOG));
+                        Set.of(
+                                AdaptiveUiContainer.BOTTOM_SHEET,
+                                AdaptiveUiContainer.MODAL_DIALOG)));
         assertEquals(
                 AdaptiveUiContainer.BOTTOM_SHEET,
-                AdaptiveUiControllerImpl.selectContainer(AdaptiveUiContainer.BOTTOM_SHEET));
+                AdaptiveUiControllerImpl.selectContainer(Set.of(AdaptiveUiContainer.BOTTOM_SHEET)));
     }
 
     @Test
@@ -185,17 +191,20 @@ public class AdaptiveUiControllerImplTest {
         assertEquals(
                 AdaptiveUiContainer.BOTTOM_SHEET,
                 AdaptiveUiControllerImpl.selectContainer(
-                        AdaptiveUiContainer.BOTTOM_SHEET | AdaptiveUiContainer.MODAL_DIALOG));
+                        Set.of(
+                                AdaptiveUiContainer.BOTTOM_SHEET,
+                                AdaptiveUiContainer.MODAL_DIALOG)));
         assertEquals(
                 AdaptiveUiContainer.MODAL_DIALOG,
-                AdaptiveUiControllerImpl.selectContainer(AdaptiveUiContainer.MODAL_DIALOG));
+                AdaptiveUiControllerImpl.selectContainer(Set.of(AdaptiveUiContainer.MODAL_DIALOG)));
     }
 
     @Test
-    public void testSelectContainer_SidePanelOnlyThrows() {
+    public void testSelectContainer_NoAllowedContainerThrows() {
+        Set<Integer> allowedContainers = Set.of();
         assertThrows(
                 IllegalArgumentException.class,
-                () -> AdaptiveUiControllerImpl.selectContainer(AdaptiveUiContainer.SIDE_PANEL));
+                () -> AdaptiveUiControllerImpl.selectContainer(allowedContainers));
     }
 
     @Test
@@ -204,15 +213,15 @@ public class AdaptiveUiControllerImplTest {
         DeviceInfo.setIsDesktopForTesting(/* isDesktop= */ false);
         AdaptiveUiEntry first = newEntry();
         mController.show(first);
-        verify(mObserver).onWillShow(AdaptiveUiContainer.BOTTOM_SHEET);
+        verify(mBottomSheetController).requestShowContent(any(), anyBoolean());
 
         DeviceInfo.setIsDesktopForTesting(/* isDesktop= */ true);
         mController.show(first);
-        verify(mObserver, never()).onWillShow(AdaptiveUiContainer.MODAL_DIALOG);
         verify(mModalDialogManager, never()).showDialog(any(), anyInt());
 
         mController.show(newEntry());
-        verify(mObserver).onWillShow(AdaptiveUiContainer.MODAL_DIALOG);
+        verify(mModalDialogManager).showDialog(any(), anyInt());
+        verify(mBottomSheetController).requestShowContent(any(), anyBoolean());
     }
 
     // ---------------------------------------------------------------------------------------
@@ -231,24 +240,23 @@ public class AdaptiveUiControllerImplTest {
         DeviceInfo.setIsDesktopForTesting(/* isDesktop= */ true);
         mController.show(newEntry());
         PropertyModel model = captureDialogModel(ModalDialogType.TAB);
-        verify(mObserver).onWillShow(AdaptiveUiContainer.MODAL_DIALOG);
-        verify(mObserver, never()).onShown();
+        verify(mObserver, never()).onShown(anyInt());
 
         ModalDialogManagerObserver dialogObserver = captureDialogObserver();
         dialogObserver.onDialogCreated(model, /* dialog= */ null);
         dialogObserver.onDialogShown(new View(mActivity));
 
-        verify(mObserver).onShown();
+        verify(mObserver).onShown(AdaptiveUiContainer.MODAL_DIALOG);
     }
 
     @Test
-    public void testDialog_HideRelaysFeatureReason() {
+    public void testDialog_DismissRelaysFeatureReason() {
         DeviceInfo.setIsDesktopForTesting(/* isDesktop= */ true);
         AdaptiveUiEntry entry = newEntry();
         mController.show(entry);
         PropertyModel model = captureDialogModel(ModalDialogType.TAB);
 
-        mController.hide(entry, DismissReason.PRIMARY_ACTION);
+        mController.dismiss(entry, DismissReason.PRIMARY_ACTION);
 
         verify(mModalDialogManager).dismissDialog(eq(model), anyInt());
         verify(mObserver).onDismissed(DismissReason.PRIMARY_ACTION);
@@ -271,17 +279,15 @@ public class AdaptiveUiControllerImplTest {
     // ---------------------------------------------------------------------------------------
 
     @Test
-    public void testSheet_OnWillShowBeforeRequestAndOnShownWhenVisible() {
+    public void testSheet_OnShownRelayedWhenContainerShowsIt() {
         DeviceInfo.setIsDesktopForTesting(/* isDesktop= */ false);
         mController.show(newEntry());
 
-        InOrder inOrder = inOrder(mObserver, mBottomSheetController);
-        inOrder.verify(mObserver).onWillShow(AdaptiveUiContainer.BOTTOM_SHEET);
-        inOrder.verify(mBottomSheetController).requestShowContent(any(), eq(/* animate= */ true));
-        verify(mObserver, never()).onShown();
+        verify(mBottomSheetController).requestShowContent(any(), eq(/* animate= */ true));
+        verify(mObserver, never()).onShown(anyInt());
 
         captureSheetObserver().onSheetContentChanged(captureSheetContent());
-        verify(mObserver).onShown();
+        verify(mObserver).onShown(AdaptiveUiContainer.BOTTOM_SHEET);
     }
 
     @Test
@@ -311,14 +317,14 @@ public class AdaptiveUiControllerImplTest {
     }
 
     @Test
-    public void testSheet_HideShowingSheetRelaysFeatureReason() {
+    public void testSheet_DismissShowingSheetRelaysFeatureReason() {
         DeviceInfo.setIsDesktopForTesting(/* isDesktop= */ false);
         AdaptiveUiEntry entry = newEntry();
         mController.show(entry);
         BottomSheetContent content = captureSheetContent();
         mCurrentSheetContent = content;
 
-        mController.hide(entry, DismissReason.SECONDARY_ACTION);
+        mController.dismiss(entry, DismissReason.SECONDARY_ACTION);
         verify(mBottomSheetController)
                 .hideContent(
                         eq(content),
@@ -351,12 +357,12 @@ public class AdaptiveUiControllerImplTest {
     // ---------------------------------------------------------------------------------------
 
     @Test
-    public void testHideAfterDismissalIsIgnored() {
+    public void testDismissAfterDismissalIsIgnored() {
         DeviceInfo.setIsDesktopForTesting(/* isDesktop= */ false);
         AdaptiveUiEntry entry = newEntry();
         mController.show(entry);
-        mController.hide(entry, DismissReason.CLOSE_BUTTON);
-        mController.hide(entry, DismissReason.CLOSE_BUTTON);
+        mController.dismiss(entry, DismissReason.CLOSE_BUTTON);
+        mController.dismiss(entry, DismissReason.CLOSE_BUTTON);
 
         verify(mObserver).onDismissed(anyInt());
     }
@@ -394,7 +400,7 @@ public class AdaptiveUiControllerImplTest {
         inOrder.verify(mModalDialogManager).dismissDialog(any(), anyInt());
         inOrder.verify(mBottomSheetController)
                 .hideContent(eq(content), eq(/* animate= */ false), anyInt());
-        verify(mObserver).onShown();
+        verify(mObserver).onShown(anyInt());
         verify(mObserver, times(2)).onDismissed(DismissReason.TAB_CLOSED);
     }
 
@@ -424,7 +430,7 @@ public class AdaptiveUiControllerImplTest {
         InOrder inOrder = inOrder(mModalDialogManager);
         inOrder.verify(mModalDialogManager).dismissDialog(eq(tabModel), anyInt());
         inOrder.verify(mModalDialogManager).dismissDialog(eq(appModel), anyInt());
-        verify(mObserver, times(2)).onShown();
+        verify(mObserver, times(2)).onShown(anyInt());
         verify(mObserver, times(2)).onDismissed(DismissReason.TAB_CLOSED);
     }
 
@@ -460,72 +466,8 @@ public class AdaptiveUiControllerImplTest {
                 .hideContent(eq(first), eq(/* animate= */ false), anyInt());
         inOrder.verify(mBottomSheetController)
                 .hideContent(eq(second), eq(/* animate= */ false), anyInt());
-        verify(mObserver, times(2)).onShown();
+        verify(mObserver, times(2)).onShown(anyInt());
         verify(mObserver, times(2)).onDismissed(DismissReason.TAB_CLOSED);
-    }
-
-    @Test
-    public void testHideFromOnWillShowSkipsTheContainer() {
-        DeviceInfo.setIsDesktopForTesting(/* isDesktop= */ false);
-        AdaptiveUiEntry entry = newEntry();
-        doAnswer(
-                        invocation -> {
-                            mController.hide(entry, DismissReason.CLOSE_BUTTON);
-                            return null;
-                        })
-                .when(mObserver)
-                .onWillShow(anyInt());
-
-        mController.show(entry);
-
-        verify(mObserver).onDismissed(DismissReason.CLOSE_BUTTON);
-        verify(mObserver, never()).onShown();
-        verify(mBottomSheetController, never()).requestShowContent(any(), anyBoolean());
-        verify(mModalDialogManager, never()).showDialog(any(), anyInt());
-    }
-
-    @Test
-    public void testDestroyFromOnWillShowSkipsTheContainer() {
-        DeviceInfo.setIsDesktopForTesting(/* isDesktop= */ true);
-        AdaptiveUiEntry entry = newEntry();
-        doAnswer(
-                        invocation -> {
-                            mController.destroy();
-                            return null;
-                        })
-                .when(mObserver)
-                .onWillShow(anyInt());
-
-        mController.show(entry);
-
-        verify(mObserver).onDismissed(DismissReason.TAB_CLOSED);
-        verify(mObserver, never()).onShown();
-        verify(mBottomSheetController, never()).requestShowContent(any(), anyBoolean());
-        verify(mModalDialogManager, never()).showDialog(any(), anyInt());
-    }
-
-    @Test
-    public void testHideAndShowAgainFromOnWillShowShowsOnce() {
-        DeviceInfo.setIsDesktopForTesting(/* isDesktop= */ false);
-        AdaptiveUiEntry entry = newEntry();
-        boolean[] reshown = new boolean[1];
-        doAnswer(
-                        invocation -> {
-                            if (reshown[0]) return null;
-                            reshown[0] = true;
-                            mController.hide(entry, DismissReason.CLOSE_BUTTON);
-                            mController.show(entry);
-                            return null;
-                        })
-                .when(mObserver)
-                .onWillShow(anyInt());
-
-        mController.show(entry);
-
-        // The nested show() created the presenter, so the outer one doesn't create another.
-        verify(mObserver, times(2)).onWillShow(AdaptiveUiContainer.BOTTOM_SHEET);
-        verify(mObserver).onDismissed(DismissReason.CLOSE_BUTTON);
-        verify(mBottomSheetController).requestShowContent(any(), anyBoolean());
     }
 
     @Test
@@ -533,10 +475,232 @@ public class AdaptiveUiControllerImplTest {
         DeviceInfo.setIsDesktopForTesting(/* isDesktop= */ false);
         AdaptiveUiEntry entry = newEntry();
         mController.show(entry);
-        mController.hide(entry, DismissReason.CLOSE_BUTTON);
+        mController.dismiss(entry, DismissReason.CLOSE_BUTTON);
 
         mController.show(entry);
 
         verify(mBottomSheetController, times(2)).requestShowContent(any(), anyBoolean());
+    }
+
+    @Test
+    public void testShow_ReturnsSheetRequestResult() {
+        DeviceInfo.setIsDesktopForTesting(/* isDesktop= */ false);
+        when(mBottomSheetController.requestShowContent(any(), anyBoolean()))
+                .thenReturn(true, false);
+
+        AdaptiveUiEntry first = newEntry();
+        assertEquals(Integer.valueOf(AdaptiveUiContainer.BOTTOM_SHEET), mController.show(first));
+        // Duplicate show on a showing or queued entry returns null.
+        assertNull(mController.show(first));
+
+        AdaptiveUiEntry second = newEntry();
+        assertNull(mController.show(second));
+    }
+
+    @Test
+    public void testShow_ReturnsDialogResult() {
+        DeviceInfo.setIsDesktopForTesting(/* isDesktop= */ true);
+        AdaptiveUiEntry queued = newEntry();
+        assertNull(mController.show(queued));
+
+        doAnswer(
+                        invocation -> {
+                            PropertyModel model = invocation.getArgument(0);
+                            for (ModalDialogManagerObserver o :
+                                    captureAllDialogObservers(/* expectedCount= */ 2)) {
+                                o.onDialogCreated(model, /* dialog= */ null);
+                            }
+                            return null;
+                        })
+                .when(mModalDialogManager)
+                .showDialog(any(), eq(ModalDialogType.TAB));
+        assertEquals(
+                Integer.valueOf(AdaptiveUiContainer.MODAL_DIALOG), mController.show(newEntry()));
+    }
+
+    @Test
+    public void testSheet_ForwardsPrecedenceToSheetType() {
+        DeviceInfo.setIsDesktopForTesting(/* isDesktop= */ false);
+        AdaptiveUiEntry entry =
+                new AdaptiveUiEntry.Builder(
+                                new PropertyModel.Builder(AdaptiveUiProperties.ALL_KEYS).build())
+                        .addAllowedContainer(AdaptiveUiContainer.BOTTOM_SHEET)
+                        .setSheetUserInitiated(true)
+                        .setSheetUserCritical(UserCriticalFeature.SECURE_PAYMENT_CONFIRMATION)
+                        .build();
+
+        mController.show(entry);
+
+        BottomSheetContent content = captureSheetContent();
+        BottomSheetType expected =
+                new BottomSheetType.Builder()
+                        .setModal(/* isModal= */ true)
+                        .setPersistent(false)
+                        .setUserInitiated(true)
+                        .setUserCritical(UserCriticalFeature.SECURE_PAYMENT_CONFIRMATION)
+                        .build();
+        assertEquals(expected, content.getSheetType());
+    }
+
+    @Test
+    public void testMetrics_ContainerShownAndDismissal() {
+        DeviceInfo.setIsDesktopForTesting(/* isDesktop= */ false);
+        when(mBottomSheetController.requestShowContent(any(), anyBoolean())).thenReturn(true);
+        HistogramWatcher sheetWatcher =
+                HistogramWatcher.newBuilder()
+                        .expectIntRecord(
+                                "Android.AdaptiveUi.ContainerShown",
+                                AdaptiveUiContainer.BOTTOM_SHEET)
+                        .expectBooleanRecord("Android.AdaptiveUi.EntryDeferred.BottomSheet", false)
+                        .expectNoRecords("Android.AdaptiveUi.DismissReasonBeforeShown.BottomSheet")
+                        .expectIntRecord(
+                                "Android.AdaptiveUi.DismissReason.BottomSheet",
+                                DismissReason.PRIMARY_ACTION)
+                        .build();
+
+        AdaptiveUiEntry sheetEntry = newEntry();
+        mController.show(sheetEntry);
+        BottomSheetContent content = captureSheetContent();
+        mCurrentSheetContent = content;
+        captureSheetObserver().onSheetContentChanged(content);
+        mController.dismiss(sheetEntry, DismissReason.PRIMARY_ACTION);
+        content.destroy();
+        sheetWatcher.assertExpected();
+
+        DeviceInfo.setIsDesktopForTesting(/* isDesktop= */ true);
+        doAnswer(
+                        invocation -> {
+                            PropertyModel model = invocation.getArgument(0);
+                            for (ModalDialogManagerObserver o :
+                                    captureAllDialogObservers(/* expectedCount= */ 1)) {
+                                o.onDialogCreated(model, /* dialog= */ null);
+                                o.onDialogShown(new View(mActivity));
+                            }
+                            return null;
+                        })
+                .when(mModalDialogManager)
+                .showDialog(any(), eq(ModalDialogType.TAB));
+        HistogramWatcher dialogWatcher =
+                HistogramWatcher.newBuilder()
+                        .expectIntRecord(
+                                "Android.AdaptiveUi.ContainerShown",
+                                AdaptiveUiContainer.MODAL_DIALOG)
+                        .expectBooleanRecord("Android.AdaptiveUi.EntryDeferred.ModalDialog", false)
+                        .expectNoRecords("Android.AdaptiveUi.DismissReasonBeforeShown.ModalDialog")
+                        .expectIntRecord(
+                                "Android.AdaptiveUi.DismissReason.ModalDialog",
+                                DismissReason.TAB_SWITCHED)
+                        .build();
+
+        mController.show(newEntry());
+        PropertyModel dialogModel = captureDialogModel(ModalDialogType.TAB);
+        dialogModel
+                .get(ModalDialogProperties.CONTROLLER)
+                .onDismiss(dialogModel, DialogDismissalCause.TAB_SWITCHED);
+        dialogWatcher.assertExpected();
+    }
+
+    @Test
+    public void testMetrics_DeferredAndDismissedBeforeShown() {
+        DeviceInfo.setIsDesktopForTesting(/* isDesktop= */ false);
+        when(mBottomSheetController.requestShowContent(any(), anyBoolean())).thenReturn(false);
+        HistogramWatcher sheetWatcher =
+                HistogramWatcher.newBuilder()
+                        .expectNoRecords("Android.AdaptiveUi.ContainerShown")
+                        .expectNoRecords("Android.AdaptiveUi.DismissReason.BottomSheet")
+                        .expectBooleanRecord("Android.AdaptiveUi.EntryDeferred.BottomSheet", true)
+                        .expectIntRecord(
+                                "Android.AdaptiveUi.DismissReasonBeforeShown.BottomSheet",
+                                DismissReason.CLOSE_BUTTON)
+                        .build();
+
+        AdaptiveUiEntry sheetEntry = newEntry();
+        mController.show(sheetEntry);
+        mController.dismiss(sheetEntry, DismissReason.CLOSE_BUTTON);
+        sheetWatcher.assertExpected();
+
+        DeviceInfo.setIsDesktopForTesting(/* isDesktop= */ true);
+        HistogramWatcher dialogWatcher =
+                HistogramWatcher.newBuilder()
+                        .expectNoRecords("Android.AdaptiveUi.ContainerShown")
+                        .expectNoRecords("Android.AdaptiveUi.DismissReason.ModalDialog")
+                        .expectBooleanRecord("Android.AdaptiveUi.EntryDeferred.ModalDialog", true)
+                        .expectIntRecord(
+                                "Android.AdaptiveUi.DismissReasonBeforeShown.ModalDialog",
+                                DismissReason.NAVIGATION)
+                        .build();
+
+        AdaptiveUiEntry dialogEntry = newEntry();
+        mController.show(dialogEntry);
+        mController.dismiss(dialogEntry, DismissReason.NAVIGATION);
+        dialogWatcher.assertExpected();
+    }
+
+    @Test
+    public void testMetrics_EntryDeferredSkippedWhenDismissedInsideShow() {
+        DeviceInfo.setIsDesktopForTesting(/* isDesktop= */ true);
+        doAnswer(
+                        invocation -> {
+                            PropertyModel model = invocation.getArgument(0);
+                            model.get(ModalDialogProperties.CONTROLLER)
+                                    .onDismiss(model, DialogDismissalCause.NOT_ATTACHED_TO_WINDOW);
+                            return null;
+                        })
+                .when(mModalDialogManager)
+                .showDialog(any(), eq(ModalDialogType.TAB));
+        HistogramWatcher droppedWatcher =
+                HistogramWatcher.newBuilder()
+                        .expectNoRecords("Android.AdaptiveUi.ContainerShown")
+                        .expectNoRecords("Android.AdaptiveUi.EntryDeferred.ModalDialog")
+                        .expectNoRecords("Android.AdaptiveUi.DismissReason.ModalDialog")
+                        .expectIntRecord(
+                                "Android.AdaptiveUi.DismissReasonBeforeShown.ModalDialog",
+                                DismissReason.TAB_CLOSED)
+                        .build();
+
+        mController.show(newEntry());
+        droppedWatcher.assertExpected();
+
+        AdaptiveUiEntry entry = newEntry();
+        doAnswer(
+                        invocation -> {
+                            mController.dismiss(entry, DismissReason.CLOSE_BUTTON);
+                            return null;
+                        })
+                .when(mObserver)
+                .onShown(anyInt());
+        doAnswer(
+                        invocation -> {
+                            PropertyModel model = invocation.getArgument(0);
+                            for (ModalDialogManagerObserver o :
+                                    captureAllDialogObservers(/* expectedCount= */ 2)) {
+                                o.onDialogCreated(model, /* dialog= */ null);
+                                o.onDialogShown(new View(mActivity));
+                            }
+                            return null;
+                        })
+                .when(mModalDialogManager)
+                .showDialog(any(), eq(ModalDialogType.TAB));
+        HistogramWatcher hiddenInOnShownWatcher =
+                HistogramWatcher.newBuilder()
+                        .expectIntRecord(
+                                "Android.AdaptiveUi.ContainerShown",
+                                AdaptiveUiContainer.MODAL_DIALOG)
+                        .expectNoRecords("Android.AdaptiveUi.EntryDeferred.ModalDialog")
+                        .expectNoRecords("Android.AdaptiveUi.DismissReasonBeforeShown.ModalDialog")
+                        .expectIntRecord(
+                                "Android.AdaptiveUi.DismissReason.ModalDialog",
+                                DismissReason.CLOSE_BUTTON)
+                        .build();
+
+        mController.show(entry);
+        hiddenInOnShownWatcher.assertExpected();
+    }
+
+    private List<ModalDialogManagerObserver> captureAllDialogObservers(int expectedCount) {
+        ArgumentCaptor<ModalDialogManagerObserver> captor =
+                ArgumentCaptor.forClass(ModalDialogManagerObserver.class);
+        verify(mModalDialogManager, times(expectedCount)).addObserver(captor.capture());
+        return captor.getAllValues();
     }
 }

@@ -87,9 +87,9 @@ class QuicSessionPool::AsyncDnsJob
   // it needs. Copied out of the results so that it stays valid across the
   // calls made while starting the attempt. Two candidates are the same when
   // they produce an identical QUIC handshake (`ip_endpoint`, `quic_version`,
-  // `metadata.ech_config_list`, and `metadata.trust_anchor_ids` match;
-  // `metadata.supported_protocol_alpns` and `metadata.target_name` only
-  // participate in `GetUsableEndpoints()` version selection).
+  // and `metadata.ech_config_list` match; `metadata.supported_protocol_alpns`
+  // and `metadata.target_name` only participate in `GetUsableEndpoints()`
+  // version selection).
   struct Candidate {
     bool operator==(const Candidate& other) const;
 
@@ -207,12 +207,12 @@ class QuicSessionPool::AsyncDnsJob
   // connector falls back to the other family once resolution finishes and its
   // preferred family is exhausted. Each candidate is handed out at most once
   // per job. The same IP listed under two ServiceEndpoints with different
-  // handshake-relevant parameters (e.g., ECH config, trust anchor IDs, or
-  // selected QUIC version) is two candidates, because those parameters can
-  // decide whether the handshake succeeds (for example, an attempt with a
-  // stale ECH config can fail where a plain A/AAAA endpoint to the same IP
-  // works). Endpoints that differ only in ALPN list or target name after QUIC
-  // version selection map to the same candidate.
+  // handshake-relevant parameters (e.g., ECH config or selected QUIC version)
+  // is two candidates, because those parameters can decide whether the
+  // handshake succeeds (for example, an attempt with a stale ECH config can
+  // fail where a plain A/AAAA endpoint to the same IP works). Endpoints that
+  // differ only in ALPN list or target name after QUIC version selection map to
+  // the same candidate.
   std::optional<Candidate> TakeNextCandidate(
       const EndpointConnector& connector);
 
@@ -254,6 +254,11 @@ class QuicSessionPool::AsyncDnsJob
   // Start(). Arms the slow timer when the primary connector has an attempt in
   // flight.
   void OnAttemptInFlight(const EndpointConnector& connector);
+
+  // Returns the first IPv4 address from the usable ServiceEndpoint that
+  // contains `ipv6_endpoint`, or std::nullopt if none is currently available.
+  std::optional<IPEndPoint> GetFallbackIpv4Address(
+      const IPEndPoint& ipv6_endpoint) const;
 
  private:
   static const char* SuccessSourceToCompletionReason(SuccessSource source);
@@ -301,6 +306,10 @@ class QuicSessionPool::AsyncDnsJob
   // when an attempt is in flight, or std::nullopt when the job is waiting for
   // more resolver results.
   std::optional<int> ProcessServiceEndpointResults();
+
+  // Updates in-flight IPv6 attempts in `state` with a fallback IPv4 address
+  // if one has become available in the resolver results.
+  void MaybeUpdateFallbackIpv4Addresses(ConnectionState& state);
 
   // Advances `connector` when it has no attempt in flight. Returns what the
   // connector returned, ERR_IO_PENDING when it kept the attempt it already

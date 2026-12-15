@@ -329,6 +329,14 @@ chromium-metrics-reviews@google.com.
   <int value="3" label="Account is uknown with an invalid token"/>
 </enum>
 
+<!-- LINT.IfChange(AccountSwitchingPromoEvent) -->
+
+<enum name="AccountSwitchingPromoEvent">
+  <int value="0" label="Eligible on startup"/>
+</enum>
+
+<!-- LINT.ThenChange(//ios/chrome/browser/authentication/account_switching_promo/model/account_switching_promo_metrics.h:AccountSwitchingPromoEvent) -->
+
 <!-- LINT.IfChange(AccountSwitchingSelectionOutcome) -->
 
 <enum name="AccountSwitchingSelectionOutcome">
@@ -612,6 +620,18 @@ chromium-metrics-reviews@google.com.
 </enum>
 
 <!-- LINT.ThenChange(//chrome/browser/signin/dice_intercepted_session_startup_helper.h:DiceLinkedAccountsNewProfileOAuthMultiLoginResult) -->
+
+<!-- LINT.IfChange(DiceLinkedAccountsSessionResult) -->
+
+<enum name="DiceLinkedAccountsSessionResult">
+  <int value="0" label="InitiatorFailed"/>
+  <int value="1" label="InitiatorSucceededSecondariesPartial"/>
+  <int value="2" label="Cancelled"/>
+  <int value="3" label="Aborted"/>
+  <int value="4" label="AllSucceeded"/>
+</enum>
+
+<!-- LINT.ThenChange(//chrome/browser/signin/dice_response_handler.h:DiceLinkedAccountsSessionResult) -->
 
 <!-- LINT.IfChange(DiceTokenBindingOutcome) -->
 
@@ -1396,6 +1416,7 @@ chromium-metrics-reviews@google.com.
   <int value="113" label="Gemini External App Store Event (iOS only)"/>
   <int value="114" label="Password Manager card (Desktop only)"/>
   <int value="115" label="Enterprise proxy (iOS only)"/>
+  <int value="116" label="Other device tabs menu (Desktop only)"/>
 </enum>
 
 <enum name="SigninAccountReconcilorState">
@@ -1531,13 +1552,6 @@ chromium-metrics-reviews@google.com.
 </enum>
 
 <!-- LINT.ThenChange(//components/signin/public/base/signin_metrics.h:SigninFunnelEvent) -->
-
-<enum name="SigninGaiaAuthFetcherIOSCookiesState">
-  <int value="0" label="No Cookies"/>
-  <int value="1" label="All Cookies Insecure"/>
-  <int value="2" label="All Cookies Secure"/>
-  <int value="3" label="Secure and Insecure Cookies"/>
-</enum>
 
 <enum name="SigninGaiaCookieManagerLogout">
   <int value="0" label="Request started"/>

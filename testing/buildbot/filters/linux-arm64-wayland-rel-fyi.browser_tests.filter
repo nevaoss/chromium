@@ -1,5 +1,4 @@
 # TODO(https://crbug.com/493612000): Tests are flaky on linux-arm64-wayland-rel-fyi.
--All/ExecutionEngineSkipBeforeUnloadBrowserTest.SkipBeforeUnloadDialogAndNavigate/ActorActive_SkipFeatureDisabled
 -BoundSessionCookieRefreshServiceImplBrowserTest.CookieRotationOnStartup
 -BrowserInstantControllerTest.DefaultSearchProviderChanged
 -BrowserSwitcherServiceTest.ExternalFirstFetchFailsButSecondWorks
@@ -21,7 +20,6 @@
 -All/WebAppBrowserTest.ManifestShareTarget/*
 -All/WebAppBrowserTest.ManifestShortcut/*
 -All/WebAppWebDXManifestBrowserTest.UsageMeasured/*
--WebViewTest.SelectShowHide/*
 
 # TODO(https://crbug.com/582849700): Flaky on linux-arm64-wayland-rel-fyi.
 -MultiContentsViewWebContentsReLayoutBrowserTest.EnterAndExitFullscreenInSplitTabShouldResizeTwoTimes

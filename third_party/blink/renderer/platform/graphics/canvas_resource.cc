@@ -76,9 +76,7 @@ BASE_FEATURE(kCanvasResourceIsWebGPUCompatible,
 CanvasResource::CanvasResource(
     scoped_refptr<gpu::ClientSharedImage> shared_image)
     : gpu::ClientImage(std::move(shared_image)),
-      owning_thread_ref_(base::PlatformThread::CurrentRef()),
-      owning_thread_task_runner_(
-          ThreadScheduler::Current()->CleanupTaskRunner()) {
+      owning_thread_ref_(base::PlatformThread::CurrentRef()) {
   subclass_manages_destruction_sync_token_ = true;
 }
 
@@ -88,31 +86,20 @@ void CanvasResource::DropRefOnOwningThread(
   CHECK(resource);
   DCHECK(!resource->is_cross_thread());
 
-  // Allow the resource to determine whether it wants to preserve itself for
-  // reuse.
-  auto* raw_resource = resource.get();
-  raw_resource->OnRefReturned(std::move(resource));
+  if (auto* client = resource->client_.get()) {
+    client->OnResourceRefReturned(std::move(resource));
+  }
 }
 
-// CanvasResourceSharedImage
-//==============================================================================
-
-CanvasResourceSharedImage::CanvasResourceSharedImage(
-    scoped_refptr<gpu::ClientSharedImage> shared_image)
-    : CanvasResource(shared_image) {}
-
-void CanvasResourceSharedImage::InitializeSoftware(
+void CanvasResource::InitializeSoftware(
     base::WeakPtr<Client> client,
     base::WeakPtr<WebGraphicsSharedImageInterfaceProvider>
-        shared_image_interface_provider,
-    const gfx::HDRMetadata& hdr_metadata) {
+        shared_image_interface_provider) {
   DCHECK(GetSharedImage());
   DCHECK(!is_initialized_);
   DCHECK(shared_image_interface_provider);
 
   client_ = std::move(client);
-  is_accelerated_ = false;
-  hdr_metadata_ = hdr_metadata;
 
   // This class doesn't currently have a way of verifying the sync token for
   // software SharedImages at the time of vending it in VerifySyncToken(),
@@ -128,20 +115,11 @@ void CanvasResourceSharedImage::InitializeSoftware(
   is_initialized_ = true;
 }
 
-void CanvasResourceSharedImage::Initialize(
-    base::WeakPtr<Client> client,
-    base::WeakPtr<WebGraphicsContext3DProviderWrapper> context_provider_wrapper,
-    const gfx::HDRMetadata& hdr_metadata,
-    bool is_accelerated) {
+void CanvasResource::Initialize(base::WeakPtr<Client> client) {
   DCHECK(GetSharedImage());
   DCHECK(!is_initialized_);
-  DCHECK(context_provider_wrapper);
-  DCHECK(context_provider_wrapper->ContextProvider().RasterInterface());
 
   client_ = std::move(client);
-  context_provider_wrapper_ = std::move(context_provider_wrapper);
-  is_accelerated_ = is_accelerated;
-  hdr_metadata_ = hdr_metadata;
 
   // Wait for the mailbox to be ready to be used.
   WaitSyncToken(GetSharedImage()->creation_sync_token());
@@ -149,15 +127,13 @@ void CanvasResourceSharedImage::Initialize(
   is_initialized_ = true;
 }
 
-scoped_refptr<CanvasResourceSharedImage>
-CanvasResourceSharedImage::CreateForTesting(
+scoped_refptr<CanvasResource> CanvasResource::CreateForTesting(
     gfx::Size size,
     viz::SharedImageFormat format,
     SkAlphaType alpha_type,
     const gfx::ColorSpace& color_space,
     gpu::SharedImageUsageSet shared_image_usage_flags,
     bool is_software,
-    bool is_accelerated,
     base::WeakPtr<Client> client,
     base::WeakPtr<WebGraphicsContext3DProviderWrapper> context_provider_wrapper,
     base::WeakPtr<WebGraphicsSharedImageInterfaceProvider>
@@ -169,39 +145,20 @@ CanvasResourceSharedImage::CreateForTesting(
       is_software
           ? shared_image_interface_provider->SharedImageInterface()
           : context_provider_wrapper->ContextProvider().SharedImageInterface();
-  auto image_pool = gpu::SharedImagePool<CanvasResourceSharedImage>::Create(
+  auto image_pool = gpu::SharedImagePool<CanvasResource>::Create(
       image_info, sii, "CanvasResourceSharedImage", /*max_pool_size=*/0);
 
   auto canvas_resource = image_pool->GetImage();
   if (is_software) {
-    DCHECK(!is_accelerated);
     canvas_resource->InitializeSoftware(
-        client, std::move(shared_image_interface_provider), gfx::HDRMetadata());
+        client, std::move(shared_image_interface_provider));
   } else {
-    canvas_resource->Initialize(client, context_provider_wrapper,
-                                gfx::HDRMetadata(), is_accelerated);
+    canvas_resource->Initialize(client);
   }
   return canvas_resource;
 }
 
-void CanvasResourceSharedImage::OnRefReturned(
-    scoped_refptr<CanvasResource>&& resource) {
-  // Create a downcast ref to the resource as a CanvasResourceSI to pass over to
-  // the provider.
-  auto downcast_ref = scoped_refptr<CanvasResourceSharedImage>(this);
-  CHECK_EQ(downcast_ref, resource);
-
-  // Reset the passed-in ref now that we've added a ref in `downcast_ref` to
-  // ensure that the provider sees the actual number of currently-outstanding
-  // refs (necessary for the provider to actually recycle the resource in the
-  // case where there this is the last outstanding ref).
-  resource.reset();
-  if (client_) {
-    client_->OnResourceRefReturned(std::move(downcast_ref));
-  }
-}
-
-SkImageInfo CanvasResourceSharedImage::CreateSkImageInfo() const {
+SkImageInfo CanvasResource::CreateSkImageInfo() const {
   auto size = GetSharedImage()->size();
   auto format = GetSharedImage()->format();
   auto color_space = GetSharedImage()->color_space();
@@ -211,7 +168,7 @@ SkImageInfo CanvasResourceSharedImage::CreateSkImageInfo() const {
                            color_space.ToSkColorSpace());
 }
 
-CanvasResourceSharedImage::~CanvasResourceSharedImage() {
+CanvasResource::~CanvasResource() {
   if (is_cross_thread()) {
     // Destroyed on wrong thread. This can happen when the thread of origin was
     // torn down, in which case the GPU context owning any underlying resources
@@ -225,8 +182,7 @@ CanvasResourceSharedImage::~CanvasResourceSharedImage() {
   }
 }
 
-void CanvasResourceSharedImage::UploadSoftwareRenderingResults(
-    SkSurface* sk_surface) {
+void CanvasResource::UploadSoftwareRenderingResults(SkSurface* sk_surface) {
   // Copy the rendering results from `sk_surface` to the SharedImage backing
   // this resource.
   auto scoped_mapping = GetSharedImage()->Map();
@@ -257,8 +213,7 @@ void CanvasResourceSharedImage::UploadSoftwareRenderingResults(
   }
 }
 
-void CanvasResourceSharedImage::WaitSyncToken(
-    const gpu::SyncToken& sync_token) {
+void CanvasResource::WaitSyncToken(const gpu::SyncToken& sync_token) {
   DCHECK(!is_cross_thread());
   if (sync_token.HasData()) {
     acquire_sync_token_ = sync_token;
@@ -266,14 +221,13 @@ void CanvasResourceSharedImage::WaitSyncToken(
   }
 }
 
-void CanvasResourceSharedImage::NotifyResourceLost() {
+void CanvasResource::NotifyResourceLost() {
   DCHECK(!is_cross_thread());
   resource_is_lost_ = true;
 }
 
-void CanvasResourceSharedImage::OnMemoryDump(
-    base::trace_event::ProcessMemoryDump* pmd,
-    const std::string& parent_path) const {
+void CanvasResource::OnMemoryDump(base::trace_event::ProcessMemoryDump* pmd,
+                                  const std::string& parent_path) const {
   scoped_refptr<gpu::ClientSharedImage> client_si = GetSharedImage();
 
   std::string dump_name =

@@ -226,7 +226,8 @@ class ManagePasswordsUIController
   void NavigateToPasswordChangeSettings() override;
   void OnMouseEntered() override;
   void OnMouseExited() override;
-  password_manager::ActionableError GetErrorBlockingSaving() const override;
+  std::optional<password_manager::ActionableError>
+  GetRecoverableErrorBlockingSaving() const override;
   void SavePasswordAfterErrorResolution(
       const std::u16string& username,
       const password_manager::PasswordString& password) override;
@@ -385,6 +386,17 @@ class ManagePasswordsUIController
   // Resets |bubble_status_| signalling that if the bubble was due to pop up,
   // it shouldn't anymore.
   void ClearPopUpFlagForBubble();
+
+  // Closes the process-global `PasswordBubbleViewBase` instance only if it is
+  // anchored to this tab's `web_contents()`, avoiding cross-tab or cross-window
+  // dismissal when unrelated tabs update their password state.
+  void CloseBubbleIfOwnedByThisTab();
+
+  // Returns true if a different browser window currently owns the
+  // process-global password bubble while this tab's browser window is
+  // unfocused, preventing automatic bubbles in background windows from stealing
+  // the active bubble.
+  bool IsBlockedByOtherWindowBubble() const;
 
   // Closes the account chooser gracefully so the callback is called. Closes the
   // password bubble. Then sets the state to MANAGE_STATE.

@@ -361,6 +361,7 @@
 <translation id="2015722694326466240">პაროლების სანახავად, პირველ რიგში, საჭიროა თქვენს მოწყობილობაზე საიდუმლო კოდის დაყენება.</translation>
 <translation id="201759455285471444">ჩანართების ჯგუფის გაფართოება.</translation>
 <translation id="2022431790688770637">Gemini-ს შემოთავაზებების მართვა</translation>
+<translation id="2023265063803387188">Gemini მიუწვდომელია ინკოგნიტო რეჟიმში</translation>
 <translation id="2031515492007104071">დონის ამაღლება</translation>
 <translation id="2044394949148788042">გახსენით ჩანართების ბადე</translation>
 <translation id="2044681667265133332">ანგარიშს <ph name="USER_EMAIL" /> მართავს <ph name="HOSTED_DOMAIN" /> და მან შეიძლება ნახოს გარკვეული ინფორმაცია. <ph name="BEGIN_LINK" />შეიტყვეთ მეტი<ph name="END_LINK" /></translation>
@@ -563,7 +564,6 @@
 <translation id="2664621323652615289">შეწყვეტა</translation>
 <translation id="2666092431469916601">ზედა</translation>
 <translation id="2669454659051515572">ჩამოტვირთული ფაილების ნახვას შეძლებს ამ მოწყობილობის ნებისმიერი მომხმარებელი</translation>
-<translation id="2671316366021598595">„<ph name="SITE_DOMAIN" />“-ს არ აქვს თქვენს კამერაზე წვდომის უფლება</translation>
 <translation id="2671423594960767771">ჯგუფის გაზიარება</translation>
 <translation id="2672512470874391563"><ph name="OWNER_NAME" /> • <ph name="DEVICE_NAME" /></translation>
 <translation id="2673183423393669407">გადახდა დროში განაწილებით</translation>
@@ -653,6 +653,7 @@
 <translation id="2969979262385602596">ვერ შევიდა. მოგვიანებით სცადეთ.</translation>
 <translation id="2975761176769946178">URL სავალდებულოა.</translation>
 <translation id="297667759942911166">ჩანართების ჯგუფებში თანამშრომლობა</translation>
+<translation id="2986080119218811913"><ph name="ACTOR_NAME" />-ზე დაბრუნება</translation>
 <translation id="298696743524648170">Chrome-ში Gemini-ს გამოსაყენებლად შედით Chrome-ში თქვენი Google ანგარიშით</translation>
 <translation id="2987670534697681860">დაადასტურეთ ვინაობა ამ მოწყობილობაზე თქვენს ყველა პაროლზე წვდომის მისაღებად.</translation>
 <translation id="2989523299700148168">ახლახან მონახულებული</translation>
@@ -913,6 +914,7 @@
 <translation id="3858860766373142691">სახელი</translation>
 <translation id="386224966259596343">შესაბამისი ფორმის შევსებისას, მომავალში, გექნებათ შესაძლებლობა, შეინახოთ ეს ინფორმაცია საფულეში.</translation>
 <translation id="3868495844258915202">სრული URL-ის ჩვენება</translation>
+<translation id="3870931306085184145"><ph name="DOMAIN" />-ისთვის შენახული პაროლები არ არის</translation>
 <translation id="3875783148670536197">ინსტრუქციის ნახვა</translation>
 <translation id="3878657761594430423">ფურცლის შემგროვებელი</translation>
 <translation id="3884810423191119660">უსაფრთხოდ შეინახეთ პაროლები, რომ მარტივად შეხვიდეთ საიტებსა და აპებში</translation>
@@ -1116,7 +1118,6 @@
 <translation id="4488754974567924717">თუ თქვენი პაროლები გატეხის შემთხვევებს გამოვავლენთ, გაცნობებთ</translation>
 <translation id="4489536976005181779">{count,plural, =1{გვერდი დაემატა თქვენს საკითხავ სიას თქვენს ანგარიშში ({email})}other{გვერდები დაემატა თქვენს საკითხავ სიას თქვენს ანგარიშში ({email})}}</translation>
 <translation id="4493604894403585654">შესული ხართ, როგორც <ph name="USER_EMAIL" /> სინქრონიზაციის ნებისმიერ დროს შეცვლა შეგიძლიათ პარამეტრებიდან. თქვენი ისტორიის მეშვეობით Google შეძლებს Search-ისა და სხვა სერვისების თქვენზე მორგებას.</translation>
-<translation id="4495251723189610737">თქვენი ჩეთები შეინახება Gemini-ს ისტორიაში. ისტორია მოიცავს თქვენს აუდიოს, Gemini Live ვიდეოებსა და ეკრანის გაზიარებებს, Gemini-სთვის გაზიარებულ ინფორმაციას (მაგალითად, მოთხოვნებს, <ph name="BEGIN_LINK" />ატვირთვებსა<ph name="END_LINK" /> და <ph name="BEGIN_LINK" />ეკრანებს<ph name="END_LINK" />), Gemini-ს პასუხებს, ამოცანებსა და ხელსაწყოების გამოძახებებს, გამოხმაურებას, ინფორმაციას იმ ვებსაიტებიდან, რომლებსაც Gemini-სთან ერთად სტუმრობთ, პროდუქტის გამოყენების მონაცემებს, თქვენი მოწყობილობის ზოგად მდებარეობას, IP მისამართს და თქვენს Google ანგარიშში მითითებულ სახლისა თუ სამსახურის მისამართებს. ის, ასევე, შეიძლება მოიცავდეს მონაცემებს იმ აპებიდან, რომლებსაც Gemini-ს უკავშირებთ.</translation>
 <translation id="4502423230170890588">ამ მოწყობილობიდან ამოშლა</translation>
 <translation id="4508486880075514067">სრულ ეკრანზე გაფართოება</translation>
 <translation id="4508750114462689118">შესვლის პრომო-ერთეულის დახურვა</translation>
@@ -1213,6 +1214,7 @@
 <translation id="479628432297359449">გსურთ ჩამოტვირთვის შეწყვეტა?</translation>
 <translation id="4796496140132859135">ჩანართების ჯგუფი. ჩაკეცილია.</translation>
 <translation id="4800912004582762296">დაწკაპუნება</translation>
+<translation id="4800930308997591052">გადართეთ <ph name="EMAIL" />-ზე, რომ შეუფერხებლად გააზიაროთ ჩანართები თქვენს მოწყობილობებს შორის და მიიღოთ თქვენი პაროლები, სანიშნეები და სხვა მონაცემები თქვენი Google ანგარიშიდან.</translation>
 <translation id="4802185666270672526">დესკტოპის საიტის მოთხოვნის დამალვა</translation>
 <translation id="4803185665210547709">მართავს თქვენი ორგანიზაცია.
 <ph name="BEGIN_LINK" />შეიტყვეთ მეტი<ph name="END_LINK" /></translation>
@@ -1289,6 +1291,7 @@
 <translation id="499122600724363620"><ph name="NAME" />, <ph name="EMAIL" />, მართავს თქვენი ორგანიზაცია.</translation>
 <translation id="4991383000638469704"><ph name="USER_NAME" />, <ph name="EMAIL" />. <ph name="AI_TIER" />.</translation>
 <translation id="4992255726304765516">ჩანართების ჯგუფის ფერი: <ph name="COLOR" /></translation>
+<translation id="500126251490468002">Google პაროლების მმართველს არ აქვს პაროლი ამ საიტისთვის. დაბრუნდით <ph name="ACTOR_NAME" />-ზე შესასვლელად ან დაამატეთ პაროლი Google პაროლების მმართველში.</translation>
 <translation id="5005498671520578047">პაროლის კოპირება</translation>
 <translation id="5007392906805964215">გადახედვა</translation>
 <translation id="5009127379503001909">გააგრძელეთ დათვალიერება</translation>
@@ -1311,7 +1314,6 @@
 <translation id="5061202435354361813">გააუმჯობესეთ დათვალიერების გამოცდილება</translation>
 <translation id="5062321486222145940">Google Drive-ის ინსტალაცია</translation>
 <translation id="5067540696062462445">ჩამოტვირთვები</translation>
-<translation id="5070314445039955096">საიტის (<ph name="SITE_DOMAIN" />) ნებართვები გადაყენდება და გახდება „გამორთული“, როცა ამ საიტს დატოვებთ</translation>
 <translation id="507187271399539513">{count,plural, =1{{count}-დან {position} გადახდის მეთოდი}other{{count}-დან {position} გადახდის მეთოდი}}</translation>
 <translation id="5075939510584558547">დაშიფვრის გარეშე შენახვა</translation>
 <translation id="5076534614343816664">ფასისთვის თვალის მიდევნება</translation>
@@ -1410,7 +1412,6 @@
 <translation id="5351613737248079168">Level Up-ის გამოსაყენებლად საჭიროა ავტორიზაცია</translation>
 <translation id="5352128922772839949">ფაილის შენახვა</translation>
 <translation id="5355191726083956201">გაძლიერებული დაცვა ჩართულია</translation>
-<translation id="5355871759168485600">„<ph name="SITE_DOMAIN" />“-ს აქვს თქვენი მიკროფონის გამოყენების ნებართვა, როდესაც ამ საიტს ეწვევით</translation>
 <translation id="5359436665022446585">ბმულის გახსნის უკეთესი გამოცდილება</translation>
 <translation id="536067926684072644">სანიშნეების ჩვენება</translation>
 <translation id="5364647308446127983">{count,plural, =1{{count} წვდომის გასაღების იმპორტი ვერ მოხერხდა}other{{count} წვდომის გასაღების იმპორტი ვერ მოხერხდა}}</translation>
@@ -1484,6 +1485,7 @@ Handoff ასევე უნდა იყოს ჩართული პა�
 <translation id="5612225021788368236">ნაგულისხმევი ბრაუზერის პრომოს დახურვა</translation>
 <translation id="561269594905823128">შეეხეთ: <ph name="BEGIN_BOLD" />თქვენი ფაილის არჩევა<ph name="END_BOLD" /></translation>
 <translation id="5613297089029360427">დალაგება უახლესის მიხედვით</translation>
+<translation id="561349411957324076">დასრულებულია</translation>
 <translation id="5614553682702429503">გსურთ პაროლის შენახვა?</translation>
 <translation id="5617769621178348890">ფაილების აპში გახსნა</translation>
 <translation id="5619871095170816857">ამ ბარათზე ნაჩვენებია გასული 24 საათის განმავლობაში თქვენს ყველა სინქრონიზებულ მოწყობილობაზე თქვენ მიერ ბოლოს გამოყენებული გახსნილი ჩანართი.</translation>
@@ -2148,6 +2150,7 @@ Handoff ასევე უნდა იყოს ჩართული პა�
 <translation id="7618220760967055820">აირჩიეთ, რომელი ღილაკი გამოჩნდეს ხელსაწყოთა ზოლში</translation>
 <translation id="7620522820075868385">გაუქმება</translation>
 <translation id="762078666799342162">წინა ჩამოტვირთვების ნახვა შეგიძლიათ <ph name="BEGIN_LINK" />ფაილებში<ph name="END_LINK" /></translation>
+<translation id="7636034359405891151">გააგრძელეთ იქიდან, სადაც შეჩერდით თქვენს კომპიუტერზე</translation>
 <translation id="7638584964844754484">საიდუმლო ფრაზა არასწორია</translation>
 <translation id="7639276194483401980">{COUNT,plural, =0{გატეხილი პაროლი}=1{{COUNT} გატეხილი პაროლი}other{{COUNT} გატეხილი პაროლი}}</translation>
 <translation id="7640669552036055091">ჩანართები Android-იდან</translation>
@@ -2333,7 +2336,6 @@ Handoff ასევე უნდა იყოს ჩართული პა�
 <translation id="8157532349231307196"><ph name="NUMBER_OF_ACCOUNTS" /> ანგარიში</translation>
 <translation id="8161614462829037225">განსაბლოკად გამოყენებული იყოს <ph name="BIOMETRIC_AUTHENITCATION_TYPE" /></translation>
 <translation id="8173034266693057059">სიგრძე</translation>
-<translation id="8181328232274170248">„<ph name="SITE_DOMAIN" />“-ს აქვს თქვენი კამერის გამოყენების უფლება, როდესაც ამ საიტს ეწვევით</translation>
 <translation id="8182037667962849780">{count,plural, =1{{website_1}-ისთვის}=2{{website_1}-ისა და {website_2}-ისთვის}=3{{website_1}-ის, {website_2}-ისა და 1 სხვისთვის}other{{website_1}-ის, {website_2}-ისა და {more_count} სხვისთვის}}</translation>
 <translation id="8184895727539791845">Gemini-სთვის თქვენი კამერის გამოყენების ნებართვის მისაცემად ჩართეთ კამერა iOS-ის პარამეტრებში</translation>
 <translation id="8185076488803799132">იმპორტი</translation>
@@ -2504,7 +2506,6 @@ Handoff ასევე უნდა იყოს ჩართული პა�
 <translation id="8674716540979958118">გატეხილი პაროლები გაქვთ</translation>
 <translation id="8679900250380464358">საკითხავ სიაში დამატება</translation>
 <translation id="8680787084697685621">ანგარიშზე შესვლის დეტალები მოძველებულია.</translation>
-<translation id="868648444055742370">„<ph name="SITE_DOMAIN" />“-ს არ აქვს თქვენს მიკროფონზე წვდომის უფლება</translation>
 <translation id="8690752723634292147">წაშლის დასტური</translation>
 <translation id="8692107307702113268">პაროლის სიგრძე აღემატება 1000 სიმბოლოს</translation>
 <translation id="8692689525339542358">ისარგებლეთ დაცვით სახიფათო საიტებისგან, ჩამოტვირთვებისა და გაფართოებებისგან.</translation>

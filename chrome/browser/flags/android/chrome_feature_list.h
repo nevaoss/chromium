@@ -106,7 +106,6 @@ BASE_DECLARE_FEATURE(kAsyncFirstFrameDrawn);
 BASE_DECLARE_FEATURE(kAsyncNotificationManager);
 BASE_DECLARE_FEATURE(kAsyncNotificationManagerForDownload);
 BASE_DECLARE_FEATURE(kAutomotiveBackButtonBarStreamline);
-BASE_DECLARE_FEATURE(kAuxiliarySearchDonation);
 BASE_DECLARE_FEATURE(kAuxiliarySearchHistoryDonation);
 BASE_DECLARE_FEATURE(kAvoidRecreateOnTouchscreenOrColorModeChange);
 BASE_DECLARE_FEATURE(kBackGestureReflectsDesktopBehavior);
@@ -313,7 +312,6 @@ BASE_DECLARE_FEATURE(kTabBottomSheetHalfHeight);
 BASE_DECLARE_FEATURE(kTabBottomSheetResizeWebview);
 BASE_DECLARE_FEATURE(kTabBottomSheetSmoothKeyboardResize);
 BASE_DECLARE_FEATURE(kTabClosureCommittedMethodRefactor);
-BASE_DECLARE_FEATURE(kTabClosureMethodRefactor);
 BASE_DECLARE_FEATURE(kTabGroupActionsSubmenus);
 BASE_DECLARE_FEATURE(kTabGroupContextMenuLiveTitleUpdate);
 BASE_DECLARE_FEATURE(kTabSearchForDesktop);
@@ -368,6 +366,7 @@ BASE_DECLARE_FEATURE(kUserEducationFramework);
 // Only takes effect while kUserEducationFramework is also enabled.
 BASE_DECLARE_FEATURE(kUserEducationInterruptiveCooldownGroup);
 BASE_DECLARE_FEATURE(kVerifyStartupSigninState);
+BASE_DECLARE_FEATURE(kVirtualKeyboardLiveHeightOnceSettled);
 BASE_DECLARE_FEATURE(kVirtualKeyboardResizesContentTransientOvershootFix);
 BASE_DECLARE_FEATURE(kVirtualKeyboardTransientInnerHeightFix);
 // TODO(crbug.com/543076349): When removing this flag, move navigation bar color
@@ -436,16 +435,6 @@ inline constexpr base::FeatureParam<int>
         &kAuxiliarySearchHistoryDonation,
         /*name=*/"auxiliary_search_history_donation_delay",
         /*default_value=*/base::Minutes(5).InSeconds()};
-
-inline constexpr base::FeatureParam<int> kAuxiliarySearchMaxBookmarksCountParam(
-    &kAuxiliarySearchDonation,
-    "auxiliary_search_max_donation_bookmark",
-    100);
-
-inline constexpr base::FeatureParam<size_t> kAuxiliarySearchMaxTabsCountParam(
-    &kAuxiliarySearchDonation,
-    "auxiliary_search_max_donation_tab",
-    100);
 
 inline constexpr base::FeatureParam<bool> kCCTNavigationalPrefetchHoldback(
     &kCCTNavigationalPrefetch,

@@ -10,14 +10,18 @@
 #include "base/run_loop.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/types/pass_key.h"
+#include "build/build_config.h"
 #include "chrome/browser/actor/actor_keyed_service.h"
 #include "chrome/browser/actor/actor_metrics.h"
 #include "chrome/browser/actor/actor_surface.h"
 #include "chrome/browser/actor/actor_tab_data.h"
 #include "chrome/browser/actor/headless_web_contents_manager.h"
+#include "chrome/browser/password_manager/chrome_password_manager_client.h"
 #include "chrome/test/base/testing_profile.h"
 #include "components/actor/core/actor_features.h"
+#include "components/autofill/content/browser/content_autofill_client.h"
 #include "components/optimization_guide/proto/features/common_quality_data.pb.h"
+#include "components/password_manager/content/browser/content_password_manager_driver_factory.h"
 #include "components/tabs/public/mock_tab_interface.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/web_contents.h"
@@ -98,6 +102,21 @@ TEST_F(ActorSurfaceRegistryTest,
   EXPECT_EQ(surface->GetWebContents()->GetDelegate(), headless_manager_.get());
   EXPECT_EQ(registry_->GetForHeadless(surface->GetWebContents()), surface);
   EXPECT_EQ(registry_->size(), 1u);
+}
+
+// Actor tools such as ChangePasswordTool, AttemptLoginTool and
+// AttemptFormFillingTool need the autofill and password manager clients. A tab
+// gets them from TabFeatures; a headless page gets them from the registry.
+TEST_F(ActorSurfaceRegistryTest, CreateHeadlessWebContentsAttachesToolHelpers) {
+  ActorSurface* surface = registry_->CreateHeadlessWebContents(TestPassKey());
+  ASSERT_TRUE(surface);
+  content::WebContents* contents = surface->GetWebContents();
+
+  EXPECT_TRUE(autofill::ContentAutofillClient::FromWebContents(contents));
+  EXPECT_TRUE(ChromePasswordManagerClient::FromWebContents(contents));
+  EXPECT_TRUE(
+      password_manager::ContentPasswordManagerDriverFactory::FromWebContents(
+          contents));
 }
 
 TEST_F(ActorSurfaceRegistryTest, DestroyHeadlessSurfaceDestroysContents) {
@@ -377,7 +396,15 @@ TEST_F(ActorSurfaceRegistryTest, FromTabReturnsTabSurfaceHandle) {
   EXPECT_EQ(actor_surface_handle.GetTabHandle(), tab_handle());
 }
 
-TEST_F(ActorSurfaceRegistryTest, FromTabWithIndependentHandles) {
+// TODO(crbug.com/585643254): Fails in batched runs on Android because the
+// global handle counters can make the tab and surface raw values coincide.
+#if BUILDFLAG(IS_ANDROID)
+#define MAYBE_FromTabWithIndependentHandles \
+  DISABLED_FromTabWithIndependentHandles
+#else
+#define MAYBE_FromTabWithIndependentHandles FromTabWithIndependentHandles
+#endif
+TEST_F(ActorSurfaceRegistryTest, MAYBE_FromTabWithIndependentHandles) {
   base::test::ScopedFeatureList feature_list;
   feature_list.InitAndDisableFeature(kUseTabHandleAsSurfaceHandle);
 

@@ -576,6 +576,7 @@ source_set("extensions") {
     "//chrome/browser/ui/webui:favicon_source",
     "//chrome/browser/ui/webui:theme_source",
     "//chrome/browser/ui/webui:webui_util",
+    "//chrome/browser/ui/webui/sanitized_image:sanitized_image_source",
     "//chrome/browser/undo",
     "//chrome/browser/update_client",
     "//chrome/common",
@@ -1362,7 +1363,6 @@ source_set("extensions") {
       # TODO(crbug.com/40230380): Find an appropriate spot for vpn_provider.
       "//chrome/browser/chromeos/extensions/vpn_provider",
       "//chrome/browser/chromeos/extensions/wm",
-      "//chrome/browser/chromeos/platform_keys",
       "//chrome/browser/chromeos/policy/dlp",
       "//chrome/browser/devtools",
       "//chrome/browser/nearby_sharing/common",
@@ -1928,6 +1928,7 @@ source_set("unit_tests") {
     "api/bookmarks/bookmarks_api_unittest.cc",
     "api/browsing_data/browsing_data_unittest.cc",
     "api/chrome_extensions_api_client_unittest.cc",
+    "api/declarative/declarative_api_unittest.cc",
     "api/declarative/rules_registry_service_unittest.cc",
     "api/declarative/rules_registry_with_cache_unittest.cc",
     "api/declarative_content/chrome_content_rules_registry_unittest.cc",
@@ -2147,6 +2148,10 @@ source_set("unit_tests") {
     deps += [ "//components/search" ]
   }
 
+  if (!is_android) {
+    deps += [ "//chrome/browser/ui/webui/top_chrome" ]
+  }
+
   if (!is_chromeos) {
     sources += [ "preinstalled_extensions_unittest.cc" ]
   }
@@ -2271,6 +2276,7 @@ source_set("unit_tests") {
       "//chrome/browser/ash/extensions",
       "//chrome/browser/ash/login/quick_unlock",
       "//chrome/browser/ash/login/smart_lock",
+      "//chrome/browser/ash/login/test:user_session_test_environment_delegate",
       "//chrome/browser/ash/login/users",
       "//chrome/browser/ash/printing",
       "//chrome/browser/ash/scanning",
@@ -2281,6 +2287,7 @@ source_set("unit_tests") {
       "//chrome/browser/prefs:util",
       "//chrome/browser/printing",
       "//chrome/test:test_support_unit",
+      "//chromeos/ash/components/browser_context_helper",
       "//chromeos/ash/components/disks:test_support",
       "//chromeos/ash/components/file_manager:constants",
       "//chromeos/ash/components/network:test_support",
@@ -2483,6 +2490,7 @@ source_set("browser_tests") {
     "extension_install_prompt_browsertest.cc",
     "extension_keybinding_browsertest.cc",
     "extension_modules_apitest.cc",
+    "extension_mojo_js_browsertest.cc",
     "extension_override_apitest.cc",
     "extension_secure_context_browsertest.cc",
     "extension_tab_util_browsertest.cc",
@@ -2589,6 +2597,7 @@ source_set("browser_tests") {
     "//chrome/browser/tab_list",
     "//chrome/browser/task_manager:test_support",
     "//chrome/browser/ui:browser_live_tab_context",
+    "//chrome/browser/ui:recently_audible_helper",
     "//chrome/browser/ui:ui_features",
     "//chrome/browser/ui:view_ids",
     "//chrome/browser/ui/autofill",
@@ -2659,6 +2668,7 @@ source_set("browser_tests") {
     "//extensions/strings",
     "//services/network/public/cpp:ip_address_space_overrides_test_utils",
     "//ui/base:ozone_buildflags",
+    "//ui/base:test_support",
     "//ui/base/idle",
     "//ui/base/idle:test_support",
     "//ui/menus",
@@ -2841,7 +2851,6 @@ source_set("browser_tests") {
       "//chrome/browser/chromeos/extensions/telemetry/api:browser_tests",
       "//chrome/browser/chromeos/extensions/vpn_provider",
       "//chrome/browser/chromeos/extensions/wm",
-      "//chrome/browser/chromeos/platform_keys",
       "//chrome/browser/chromeos/policy/dlp/test:test_support",
       "//chrome/browser/error_reporting:test_support",
       "//chrome/browser/extensions/api/enterprise_platform_keys_private:browser_tests",

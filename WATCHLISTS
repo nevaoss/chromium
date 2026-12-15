@@ -1225,10 +1225,13 @@
     },
     'desktop_composebox': {
       'filepath': '^chrome/browser/resources/new_tab_page/composebox/|'\
+                  '^chrome/browser/ui/webui/cr_components/composebox/|'\
                   '^chrome/browser/ui/webui/searchbox/composebox_handler.cc|'\
                   '^chrome/browser/ui/webui/searchbox/composebox_handler.h|'\
+                  '^chrome/test/data/webui/cr_components/composebox/|'\
                   '^chrome/test/data/webui/new_tab_page/composebox/|'\
-                  '^components/omnibox/composebox/',
+                  '^components/omnibox/composebox/|'\
+                  '^ui/webui/resources/cr_components/composebox/',
     },
     'desktop_in_product_help': {
       'filepath': 'components/feature_engagement/|'\
@@ -1262,7 +1265,8 @@
                   '^components/search_engines/'
     },
     'desktop_searchbox': {
-      'filepath': '^chrome/browser/ui/webui/searchbox/|'\
+      'filepath': '^chrome/browser/ui/webui/cr_components/searchbox/|'\
+                  '^chrome/browser/ui/webui/searchbox/|'\
                   '^chrome/test/data/webui/cr_components/searchbox/|'\
                   '^ui/webui/resources/cr_components/searchbox/',
     },
@@ -1615,6 +1619,9 @@
     },
     'ios_intelligence_actor_tools': {
       'filepath': 'ios/chrome/browser/intelligence/actor/tools'
+    },
+    'ios_location_bar_badge': {
+      'filepath': '^ios/chrome/browser/location_bar/badge/',
     },
     'ios_ntp': {
       'filepath': 'ios/chrome/browser/ntp/',
@@ -2765,7 +2772,7 @@
     'android_side_panel': ['clhager@google.com',
                            'linyuh+watch@google.com',
                            'nemco+watch@google.com',
-                           'shuyng@google.com'],
+                           'shuyng+watch-android-side-panel@google.com'],
     'android_split_view': ['aishwaryarj+watch-android-split-view@google.com',
                            'linyuh+watch-android-split-view@google.com',
                            'shuyng+watch-android-split-view@google.com'],
@@ -3161,6 +3168,7 @@
     'default_browser': ['alsan+watch@chromium.org',
                         'koretadaniel+watch@chromium.org'],
     'desktop_composebox': ['ananyaseelam+watch@google.com',
+                           'mfacey+watch@google.com',
                            'niharm+watch@google.com',
                            'omnibox-dev+watch@chromium.org',
                            'orinj+watch@chromium.org',
@@ -3172,7 +3180,8 @@
                         'omnibox-dev+watch@chromium.org',
                         'orinj+watch@chromium.org',
                         'pauladedeji+watch@google.com'],
-    'desktop_searchbox': ['niharm+watch@google.com',
+    'desktop_searchbox': ['mfacey+watch@google.com',
+                          'niharm+watch@google.com',
                           'omnibox-dev+watch@chromium.org',
                           'orinj+watch@chromium.org',
                           'pauladedeji+watch@google.com'],
@@ -3287,6 +3296,7 @@
     'ios_intelligence': ['adamta+watch@google.com'],
     'ios_intelligence_actor': ['ios-actor-watchlist@google.com'],
     'ios_intelligence_actor_tools': ['bling-ai-foundations-reviews-external@google.com'],
+    'ios_location_bar_badge': ['joemerramos+watch@google.com'],
     'ios_ntp': ['thegreenfrog+watch@chromium.org'],
     'ios_payments_autofill': ['slobodan+watch@chromium.org'],
     'ios_transactions': ['tmartino+transactions-watch@chromium.org'],

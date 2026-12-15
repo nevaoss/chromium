@@ -57,6 +57,7 @@
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
 #include "chrome/browser/ui/browser_window/public/create_browser_window.h"
+#include "chrome/browser/ui/recently_audible_helper.h"
 #include "chrome/browser/ui/tabs/saved_tab_groups/saved_tab_group_utils.h"
 #include "chrome/browser/ui/ui_features.h"
 #include "chrome/browser/ui/zoom/chrome_zoom_level_prefs.h"
@@ -76,6 +77,7 @@
 #include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/storage_partition.h"
+#include "content/public/browser/web_contents.h"
 #include "content/public/common/content_features.h"
 #include "content/public/common/url_constants.h"
 #include "content/public/test/browser_test.h"
@@ -106,11 +108,13 @@
 #include "testing/gtest/include/gtest/gtest.h"
 #include "third_party/abseil-cpp/absl/strings/str_format.h"
 #include "third_party/blink/public/common/page/page_zoom.h"
+#include "third_party/blink/public/mojom/picture_in_picture_window_options/picture_in_picture_window_options.mojom.h"
 #include "ui/base/base_window.h"
 #include "ui/base/device_form_factor.h"
 #include "ui/base/mojom/window_open_disposition.mojom.h"
 #include "ui/base/ozone_buildflags.h"
 #include "ui/base/page_transition_types.h"
+#include "ui/base/test/mock_base_window.h"
 #include "ui/display/display.h"
 #include "ui/display/screen.h"
 #include "ui/gfx/geometry/rect.h"
@@ -158,11 +162,7 @@
 #endif
 
 #if BUILDFLAG(ENABLE_PDF)
-#include "base/test/with_feature_override.h"
 #include "chrome/browser/pdf/pdf_extension_test_base.h"
-#include "chrome/browser/pdf/pdf_extension_test_util.h"
-#include "chrome/browser/pdf/test_mime_handler_stream_manager.h"
-#include "pdf/pdf_features.h"
 #endif
 
 #if BUILDFLAG(ENABLE_PLATFORM_APPS)
@@ -242,16 +242,16 @@ bool HasAnyPrivacySensitiveFields(const base::DictValue& dict) {
 class TestFunctionDispatcherDelegate
     : public extensions::ExtensionFunctionDispatcher::Delegate {
  public:
-  explicit TestFunctionDispatcherDelegate(BrowserWindowInterface* browser)
-      : browser_(browser) {}
+  explicit TestFunctionDispatcherDelegate(WindowController* window_controller)
+      : window_controller_(window_controller) {}
   ~TestFunctionDispatcherDelegate() override = default;
 
  private:
   extensions::WindowController* GetExtensionWindowController() override {
-    return BrowserExtensionWindowController::From(browser_);
+    return window_controller_;
   }
 
-  raw_ptr<BrowserWindowInterface> browser_;
+  raw_ptr<WindowController> window_controller_;
 };
 
 class ExtensionTabsTest : public ExtensionApiTest {
@@ -272,14 +272,23 @@ class ExtensionTabsTest : public ExtensionApiTest {
   std::optional<base::Value> RunFunctionWithDispatcherDelegateAndReturnValue(
       scoped_refptr<ExtensionFunction> function,
       const std::string& args,
-      BrowserWindowInterface* browser) {
+      WindowController* window_controller) {
     auto dispatcher = std::make_unique<extensions::ExtensionFunctionDispatcher>(
-        browser->GetProfile());
-    TestFunctionDispatcherDelegate dispatcher_delegate(browser);
+        window_controller->profile());
+    TestFunctionDispatcherDelegate dispatcher_delegate(window_controller);
     dispatcher->set_delegate(&dispatcher_delegate);
     return utils::RunFunctionWithDelegateAndReturnSingleResult(
         std::move(function), args, std::move(dispatcher),
         utils::FunctionMode::kNone);
+  }
+
+  std::optional<base::Value> RunFunctionWithDispatcherDelegateAndReturnValue(
+      scoped_refptr<ExtensionFunction> function,
+      const std::string& args,
+      BrowserWindowInterface* browser) {
+    return RunFunctionWithDispatcherDelegateAndReturnValue(
+        std::move(function), args,
+        BrowserExtensionWindowController::From(browser));
   }
 
   content::WebContents* OpenUrlAndWaitForLoad(const GURL& url) {
@@ -1225,6 +1234,56 @@ IN_PROC_BROWSER_TEST_F(ExtensionTabsTestWithApps,
       base::MakeRefCounted<TabsHighlightFunction>(),
       R"([{"windowId": $1, "tabs": 0}])");
   EXPECT_EQ(ExtensionTabUtil::kTabStripNotEditableError, error);
+}
+
+// Verifies that tabs.query() excludes Chrome App windows even when queried by
+// an owning extension (e.g. an allowlisted IME extension).
+IN_PROC_BROWSER_TEST_F(ExtensionTabsTestWithApps,
+                       TabsQueryExcludesAppWindowForOwningExtension) {
+  AppWindow* app_window = CreateTestAppWindow("{}");
+  const Extension* app = app_window->GetExtension();
+  ASSERT_TRUE(app);
+  const int app_window_id = app_window->session_id().id();
+
+  // Build a regular extension sharing the app's ID (modeling an allowlisted
+  // extension that owns an AppWindow, unlike a platform app for which browser
+  // windows are also hidden).
+  scoped_refptr<const Extension> owning_extension =
+      ExtensionBuilder("OwningExtension").SetID(app->id()).Build();
+  ASSERT_FALSE(owning_extension->is_platform_app());
+
+  WindowController* app_window_controller =
+      ExtensionTabUtil::GetControllerInProfileWithId(
+          profile(), app_window_id, /*also_match_incognito_profile=*/false,
+          /*error_message=*/nullptr);
+  ASSERT_TRUE(app_window_controller);
+  EXPECT_FALSE(app_window_controller->IsVisibleToTabsAPIForExtension(
+      owning_extension.get(), /*include_dev_tools_windows=*/false));
+
+  for (const Extension* caller : {owning_extension.get(), app}) {
+    auto targeted_query = base::MakeRefCounted<TabsQueryFunction>();
+    targeted_query->set_extension(caller);
+    base::ListValue targeted_tabs =
+        utils::ToList(utils::RunFunctionAndReturnSingleResult(
+            targeted_query.get(),
+            base::StringPrintf(R"([{"windowId": %d}])", app_window_id),
+            profile()));
+    EXPECT_TRUE(targeted_tabs.empty());
+  }
+
+  auto all_tabs_query = base::MakeRefCounted<TabsQueryFunction>();
+  all_tabs_query->set_extension(owning_extension.get());
+  base::ListValue all_tabs =
+      utils::ToList(utils::RunFunctionAndReturnSingleResult(
+          all_tabs_query.get(), R"([{}])", profile()));
+  EXPECT_EQ(static_cast<size_t>(GetTabListInterface()->GetTabCount()),
+            all_tabs.size());
+  for (const base::Value& tab_val : all_tabs) {
+    EXPECT_NE(api::tabs::TAB_ID_NONE, GetTabId(tab_val.GetDict()));
+    EXPECT_NE(app_window_id, GetTabWindowId(tab_val.GetDict()));
+  }
+
+  CloseAppWindow(app_window);
 }
 
 // Crashes on Mac/Win only.  http://crbug.com/40514319
@@ -2587,17 +2646,10 @@ IN_PROC_BROWSER_TEST_F(ExtensionTabsZoomTest,
 #if BUILDFLAG(ENABLE_EXTENSIONS)
 
 #if BUILDFLAG(ENABLE_PDF)
-class ExtensionApiPdfTest : public base::test::WithFeatureOverride,
-                            public PDFExtensionTestBase {
- public:
-  ExtensionApiPdfTest()
-      : base::test::WithFeatureOverride(chrome_pdf::features::kPdfOopif) {}
-
-  bool UseOopif() const override { return GetParam(); }
-};
+using ExtensionApiPdfTest = PDFExtensionTestBase;
 
 // Regression test for crbug.com/40085816.
-IN_PROC_BROWSER_TEST_P(ExtensionApiPdfTest, TemporaryAddressSpoof) {
+IN_PROC_BROWSER_TEST_F(ExtensionApiPdfTest, TemporaryAddressSpoof) {
   content::WebContents* first_web_contents = GetActiveWebContents();
   ASSERT_TRUE(first_web_contents);
   chrome::NewTab(browser(), NewTabTypes::kNoUserAction);
@@ -2607,32 +2659,14 @@ IN_PROC_BROWSER_TEST_P(ExtensionApiPdfTest, TemporaryAddressSpoof) {
       "/extensions/api_test/tabs/pdf_extension_test.html");
   content::TestNavigationManager navigation_manager(
       second_web_contents, GURL("http://www.facebook.com:83"));
-  ui_test_utils::NavigateToURLWithDisposition(
-      browser(), url, ui::mojom::WindowOpenDisposition::kCurrentTab,
-      ui_test_utils::BROWSER_TEST_WAIT_FOR_LOAD_STOP);
+  ASSERT_TRUE(LoadPdfInFirstChild(url));
 
-  // Ensure the PDF has loaded, and get the WebContents to click.
-  auto* web_contents_for_click = second_web_contents;
-  if (UseOopif()) {
-    ASSERT_TRUE(GetTestMimeHandlerStreamManager(second_web_contents)
-                    ->WaitUntilPdfLoadedInFirstChild());
-  } else {
-    ASSERT_TRUE(
-        pdf_extension_test_util::EnsurePDFHasLoaded(second_web_contents));
-
-    auto inner_web_contents = web_contents_for_click->GetInnerWebContents();
-    ASSERT_EQ(1U, inner_web_contents.size());
-    // With MimeHandlerViewInCrossProcessFrame input should directly route to
-    // the guest WebContents as there is no longer a BrowserPlugin involved.
-    web_contents_for_click = inner_web_contents[0];
-  }
-
-  // (400, 300) in `web_contents_for_click` translates to a different coordinate
+  // (400, 300) in `second_web_contents` translates to a different coordinate
   // in the PDF Viewer. The exact coordinate depends on the PDF Viewer's UI
   // layout. In the test PDF embedded in pdf_extension_test.html, the entire PDF
   // content area is a giant link to http://www.facebook.com:83. As long as this
   // click hits that link target, it triggers the navigation required for test.
-  content::SimulateMouseClickAt(web_contents_for_click, 0,
+  content::SimulateMouseClickAt(second_web_contents, 0,
                                 blink::WebMouseEvent::Button::kLeft,
                                 gfx::Point(400, 300));
 
@@ -2653,10 +2687,6 @@ IN_PROC_BROWSER_TEST_P(ExtensionApiPdfTest, TemporaryAddressSpoof) {
   // avoid a race during browser teardown (see crbug.com/41412718).
   ASSERT_TRUE(navigation_manager.WaitForNavigationFinished());
 }
-
-// TODO(crbug.com/40268279): Stop testing both modes after OOPIF PDF viewer
-// launches.
-INSTANTIATE_FEATURE_OVERRIDE_TEST_SUITE(ExtensionApiPdfTest);
 #endif  // BUILDFLAG(ENABLE_PDF)
 
 // Tests how chrome.windows.create behaves when setSelfAsOpener parameter is
@@ -5834,6 +5864,183 @@ IN_PROC_BROWSER_TEST_F(ExtensionTabsTest,
   ASSERT_NE(nullptr, tabs);
   ASSERT_EQ(1u, tabs->size());
   EXPECT_EQ(tab_id, (*tabs)[0].GetDict().FindInt("id"));
+}
+
+// Verifies that WindowsUpdateFunction updates bounds and focus on a standalone
+// WindowController's BaseWindow and rejects fullscreen/maximized/minimized
+// states for Picture-in-Picture windows.
+IN_PROC_BROWSER_TEST_F(ExtensionTabsTest,
+                       WindowsUpdate_UpdatesStandaloneBaseWindow) {
+  content::WebContents::CreateParams create_params(profile());
+  create_params.picture_in_picture_options =
+      blink::mojom::PictureInPictureWindowOptions();
+  std::unique_ptr<content::WebContents> web_contents =
+      content::WebContents::Create(create_params);
+  sessions::SessionTabHelper::CreateForWebContents(web_contents.get(),
+                                                   base::NullCallback());
+  const SessionID standalone_window_id = SessionID::NewUnique();
+  sessions::SessionTabHelper::FromWebContents(web_contents.get())
+      ->SetWindowID(standalone_window_id);
+
+  PictureInPictureWindowManager::GetInstance()->EnterDocumentPictureInPicture(
+      GetActiveWebContents(), web_contents.get());
+  ASSERT_TRUE(
+      PictureInPictureWindowManager::IsChildWebContents(web_contents.get()));
+
+  testing::NiceMock<ui::MockBaseWindow> base_window;
+  gfx::Rect bounds(0, 0, 200, 200);
+  bool is_active = false;
+  ON_CALL(base_window, GetBounds)
+      .WillByDefault(testing::ReturnPointee(&bounds));
+  ON_CALL(base_window, SetBounds).WillByDefault(testing::SaveArg<0>(&bounds));
+  ON_CALL(base_window, IsActive)
+      .WillByDefault(testing::ReturnPointee(&is_active));
+  ON_CALL(base_window, Activate)
+      .WillByDefault(testing::Assign(&is_active, true));
+#if BUILDFLAG(IS_ANDROID)
+  ON_CALL(base_window, CanResize)
+      .WillByDefault(testing::DoAll(
+          testing::SetArgReferee<0>(ui::WindowResizePrecheckResult::kOk),
+          testing::Return(true)));
+#endif
+  TestStandaloneWindowController standalone_controller(
+      &base_window, profile(), standalone_window_id, web_contents.get());
+
+  scoped_refptr<const Extension> extension =
+      ExtensionBuilder("WindowsUpdateStandaloneTest").Build();
+  {
+    auto function = base::MakeRefCounted<WindowsUpdateFunction>();
+    function->set_extension(extension.get());
+    std::string args = base::StringPrintf(
+        R"([%d, {"left": 50, "top": 60, "width": 320, "height": 240, )"
+        R"("focused": true}])",
+        standalone_window_id.id());
+    base::DictValue result =
+        utils::ToDict(utils::RunFunctionAndReturnSingleResult(function.get(),
+                                                              args, profile()));
+    EXPECT_EQ(gfx::Rect(50, 60, 320, 240), base_window.GetBounds());
+    EXPECT_TRUE(base_window.IsActive());
+    EXPECT_EQ(standalone_window_id.id(), result.FindInt("id"));
+    EXPECT_EQ(50, result.FindInt("left"));
+    EXPECT_EQ(60, result.FindInt("top"));
+    EXPECT_EQ(320, result.FindInt("width"));
+    EXPECT_EQ(240, result.FindInt("height"));
+    EXPECT_EQ(true, result.FindBool("focused"));
+  }
+
+  auto expect_disallowed_pip_states = [&]() {
+    for (const char* state : {
+             "fullscreen",
+             "maximized",
+             "minimized",
+#if BUILDFLAG(IS_CHROMEOS)
+             "locked-fullscreen",
+#endif
+         }) {
+      auto function = base::MakeRefCounted<WindowsUpdateFunction>();
+      function->set_extension(extension.get());
+      std::string args = base::StringPrintf(R"([%d, {"state": "%s"}])",
+                                            standalone_window_id.id(), state);
+      std::string error =
+          utils::RunFunctionAndReturnError(function.get(), args, profile());
+      EXPECT_EQ(tabs_constants::kNotAllowedForPictureInPictureError, error);
+    }
+  };
+
+  expect_disallowed_pip_states();
+
+  // Simulate async page unload during Document PiP teardown, where
+  // `PictureInPictureWindowManager` has already cleared its child pointer while
+  // the standalone `WindowController` remains registered.
+  PictureInPictureWindowManager::GetInstance()->ExitPictureInPicture();
+  ASSERT_FALSE(
+      PictureInPictureWindowManager::IsChildWebContents(web_contents.get()));
+  expect_disallowed_pip_states();
+}
+
+// Verifies that TabsQueryFunction returns the active tab of a standalone
+// WindowController across both targeted and untargeted queries.
+IN_PROC_BROWSER_TEST_F(ExtensionTabsTest,
+                       TabsQuery_StandaloneWindowIdReturnsTab) {
+  std::unique_ptr<content::WebContents> web_contents =
+      content::WebContents::Create(
+          content::WebContents::CreateParams(profile()));
+  sessions::SessionTabHelper::CreateForWebContents(web_contents.get(),
+                                                   base::NullCallback());
+  RecentlyAudibleHelper::CreateForWebContents(web_contents.get());
+  const SessionID standalone_window_id = SessionID::NewUnique();
+  sessions::SessionTabHelper::FromWebContents(web_contents.get())
+      ->SetWindowID(standalone_window_id);
+  const int tab_id = ExtensionTabUtil::GetTabId(web_contents.get());
+  ASSERT_NE(tab_id, api::tabs::TAB_ID_NONE);
+
+  TestStandaloneWindowController standalone_controller(
+      /*base_window=*/nullptr, profile(), standalone_window_id,
+      web_contents.get());
+
+  scoped_refptr<const Extension> extension =
+      ExtensionBuilder("TabsQueryStandaloneTest").Build();
+
+  std::string targeted_query =
+      base::StringPrintf(R"([{"windowId": %d}])", standalone_window_id.id());
+  base::ListValue targeted_tabs =
+      RunQueryFunction(extension.get(), targeted_query.c_str());
+  ASSERT_EQ(1u, targeted_tabs.size());
+  const base::DictValue& tab_dict = targeted_tabs[0].GetDict();
+  EXPECT_EQ(tab_id, tab_dict.FindInt("id"));
+  EXPECT_EQ(standalone_window_id.id(), tab_dict.FindInt("windowId"));
+  EXPECT_EQ(true, tab_dict.FindBool("active"));
+  EXPECT_EQ(true, tab_dict.FindBool("highlighted"));
+
+  // Untargeted queries and active/highlighted queries should include the
+  // standalone tab.
+  auto contains_standalone_tab = [&](const base::ListValue& tabs_list) {
+    for (const base::Value& val : tabs_list) {
+      if (val.GetDict().FindInt("id") == tab_id) {
+        return true;
+      }
+    }
+    return false;
+  };
+  EXPECT_TRUE(
+      contains_standalone_tab(RunQueryFunction(extension.get(), R"([{}])")));
+  EXPECT_TRUE(contains_standalone_tab(
+      RunQueryFunction(extension.get(), R"([{"active": true}])")));
+  EXPECT_TRUE(contains_standalone_tab(
+      RunQueryFunction(extension.get(), R"([{"highlighted": true}])")));
+
+  // When called from inside the standalone window, currentWindow queries should
+  // return its tab.
+  auto current_window_function = base::MakeRefCounted<TabsQueryFunction>();
+  current_window_function->set_extension(extension.get());
+  base::ListValue current_window_tabs =
+      utils::ToList(RunFunctionWithDispatcherDelegateAndReturnValue(
+          current_window_function.get(), R"([{"currentWindow": true}])",
+          &standalone_controller));
+  ASSERT_EQ(1u, current_window_tabs.size());
+  EXPECT_EQ(tab_id, current_window_tabs[0].GetDict().FindInt("id"));
+
+  // Tab-level filters should also be evaluated for standalone windows.
+  std::string inactive_query = base::StringPrintf(
+      R"([{"windowId": %d, "active": false}])", standalone_window_id.id());
+  EXPECT_TRUE(
+      RunQueryFunction(extension.get(), inactive_query.c_str()).empty());
+  std::string pinned_query = base::StringPrintf(
+      R"([{"windowId": %d, "pinned": true}])", standalone_window_id.id());
+  EXPECT_TRUE(RunQueryFunction(extension.get(), pinned_query.c_str()).empty());
+  std::string audible_query = base::StringPrintf(
+      R"([{"windowId": %d, "audible": true}])", standalone_window_id.id());
+  EXPECT_TRUE(RunQueryFunction(extension.get(), audible_query.c_str()).empty());
+  RecentlyAudibleHelper::FromWebContents(web_contents.get())
+      ->SetRecentlyAudibleForTesting();
+  EXPECT_EQ(1u,
+            RunQueryFunction(extension.get(), audible_query.c_str()).size());
+  RecentlyAudibleHelper::FromWebContents(web_contents.get())
+      ->SetNotRecentlyAudibleForTesting();
+
+  base::ListValue normal_tabs =
+      RunQueryFunction(extension.get(), R"([{"windowType": "normal"}])");
+  EXPECT_FALSE(contains_standalone_tab(normal_tabs));
 }
 
 }  // namespace extensions

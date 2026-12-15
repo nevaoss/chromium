@@ -82,6 +82,7 @@ import org.chromium.chrome.browser.compositor.overlay_panel.OverlayPanelManager;
 import org.chromium.chrome.browser.compositor.overlays.strip.StripLayoutHelperManager;
 import org.chromium.chrome.browser.contextmenu.ChromeContextMenuPopulator;
 import org.chromium.chrome.browser.contextmenu.ChromeContextMenuPopulatorFactory;
+import org.chromium.chrome.browser.contextual_tasks.ContextualTasksUtils;
 import org.chromium.chrome.browser.contextualsearch.ContextualSearchManager;
 import org.chromium.chrome.browser.contextualsearch.ContextualSearchManager.ContextualSearchTabPromotionDelegate;
 import org.chromium.chrome.browser.contextualsearch.ContextualSearchManagerSupplier;
@@ -812,6 +813,16 @@ public class RootUiCoordinator
                                                 .getAppMenuHandler()
                                                 .isAppMenuShowing();
                             }
+
+                            @Override
+                            public void notifyPageZoomUsed() {
+                                Profile profile = mProfileSupplier.get();
+                                if (profile != null) {
+                                    TrackerFactory.getTrackerForProfile(
+                                                    profile.getOriginalProfile())
+                                            .notifyEvent(EventConstants.PAGE_ZOOM_OPENED);
+                                }
+                            }
                         });
 
         mPageZoomBarCoordinator =
@@ -1383,7 +1394,12 @@ public class RootUiCoordinator
         assumeNonNull(mAdaptiveToolbarUiCoordinator);
         mAdaptiveToolbarUiCoordinator.onFinishNativeInitialization();
 
-        EdgeToEdgeUtils.recordEligibilityForEveryStart(mActivity);
+        EdgeToEdgeUtils.recordBottomEligibilityForEveryStart(mActivity);
+        if (supportsTopInset()) {
+            boolean topEligible = EdgeToEdgeUtils.recordTopEligibilityForEveryStart(mActivity);
+            UmaSessionStats.registerSyntheticFieldTrial(
+                    "EdgeToEdgeTopEligibility", topEligible ? "Eligible" : "Not Eligible");
+        }
 
         if (mWindowAndroid.getInsetObserver() != null
                 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
@@ -1505,7 +1521,7 @@ public class RootUiCoordinator
                         assertNonNull(getBottomSheetController()),
                         mActivityTabProvider,
                         mBrowserControlsManager,
-                        mToolbarThemeColorProvider);
+                        mTopUiThemeColorProvider);
         if (mReaderModeTabObserver != null) {
             mReaderModeTabObserver.destroy();
             mReaderModeTabObserver = null;
@@ -1842,6 +1858,7 @@ public class RootUiCoordinator
                         mProfileSupplier,
                         incognitoReauthCoordinatorFactory,
                         () -> mIsIncognitoReauthPendingOnRestore,
+                        mActivity::isChangingConfigurations,
                         mActivity.getTaskId());
         mIncognitoReauthControllerOneshotSupplier.set(mIncognitoReauthController);
     }
@@ -1976,6 +1993,14 @@ public class RootUiCoordinator
                 LensOverlayCoordinator.getOrCreateForTab(tab)
                         .start(LensOverlayInvocationSource.APP_MENU);
                 RecordUserAction.record("MobileMenuLensOverlay");
+            }
+            return true;
+        } else if (id == R.id.ask_google_about_page_menu_id) {
+            Tab tab = mActivityTabProvider.get();
+            if (tab != null && tab.getWebContents() != null) {
+                ContextualTasksUtils.openAskGoogleAboutThisPage(
+                        tab, LensOverlayInvocationSource.APP_MENU_ASK_GOOGLE);
+                RecordUserAction.record("MobileMenuAskGoogleAboutThisPage");
             }
             return true;
         } else if (id == R.id.share_menu_id || id == R.id.direct_share_menu_id) {
@@ -2717,10 +2742,13 @@ public class RootUiCoordinator
             mEdgeToEdgeControllerCreator = null;
         }
 
-        boolean eligible = EdgeToEdgeUtils.recordEligibilityOnCreate(mActivity);
+        boolean eligible = false;
+        if (shouldRecordBottomChinEligibilityOnCreate()) {
+            eligible = EdgeToEdgeUtils.recordEligibilityOnCreateForBottomChin(mActivity);
 
-        UmaSessionStats.registerSyntheticFieldTrial(
-                "EdgeToEdgeChinEligibility", eligible ? "Eligible" : "Not Eligible");
+            UmaSessionStats.registerSyntheticFieldTrial(
+                    "EdgeToEdgeChinEligibility", eligible ? "Eligible" : "Not Eligible");
+        }
 
         if (supportsEdgeToEdge()) {
             assert eligible || EdgeToEdgeUtils.isEdgelessTopInsetSupported(mActivity)
@@ -2753,6 +2781,20 @@ public class RootUiCoordinator
             }
             mEdgeToEdgeTopScalp = createEdgeToEdgeTopScalp();
         }
+    }
+
+    /**
+     * Returns whether bottom-chin {@code OnCreateController} eligibility metrics should be
+     * recorded. Returns {@code false} when {@link EdgeToEdgeController} is initialized solely for
+     * top edge-to-edge (e.g. on 3-button navigation phones), where the bottom chin is unsupported
+     * and recording would skew bottom-chin metrics in the {@code sEdgeToEdgeTopInset} Enabled arm.
+     */
+    private boolean shouldRecordBottomChinEligibilityOnCreate() {
+        boolean initializedSolelyForTop =
+                supportsTopInset()
+                        && EdgeToEdgeUtils.isEdgelessTopInsetSupported(mActivity)
+                        && !EdgeToEdgeUtils.isEdgeToEdgeBottomChinSupportedByDevice(mActivity);
+        return !initializedSolelyForTop;
     }
 
     private void recordIfMissingNavigationBar() {
@@ -3158,5 +3200,10 @@ public class RootUiCoordinator
 
     public void setScrimManagerForTesting(ScrimManager scrimManager) {
         mScrimManagerSupplier.set(scrimManager);
+    }
+
+    public @Nullable ReaderModeBottomSheetManager initReaderModeBottomSheetManagerForTesting() {
+        initReaderModeBottomSheetManager();
+        return mReaderModeBottomSheetManager;
     }
 }

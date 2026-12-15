@@ -37,13 +37,6 @@ namespace {
 constexpr char kNotifierCrostiniExportImportOperation[] =
     "crostini.export_operation";
 
-// Returns whether `type` is an export (backup), as opposed to an import
-// (restore).
-bool IsExport(ExportImportType type) {
-  return type == ExportImportType::EXPORT ||
-         type == ExportImportType::EXPORT_DISK_IMAGE;
-}
-
 }  // namespace
 
 CrostiniExportImportClickCloseDelegate::CrostiniExportImportClickCloseDelegate()
@@ -140,8 +133,8 @@ void CrostiniExportImportNotificationController::SetStatusCancelling() {
 }
 
 void CrostiniExportImportNotificationController::SetStatusDone() {
-  CHECK(status_ == Status::RUNNING || (type() == ExportImportType::IMPORT &&
-                                       status_ == Status::CANCELLING),
+  CHECK(status_ == Status::RUNNING ||
+            (!IsExport(type()) && status_ == Status::CANCELLING),
         base::NotFatalUntil::M160);
 
   status_ = Status::DONE;

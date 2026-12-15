@@ -410,6 +410,232 @@ class WaylandInputMethodContextV3Test : public WaylandTestSimple {
   raw_ptr<ZwpTextInputV3> text_input_v3_;
 };
 
+// text-input-v3 deletes around the current cursor, which may have moved since
+// the surrounding text was last sent, e.g. because of a commit.
+TEST_F(WaylandInputMethodContextV3Test, DeleteSurroundingTextAfterCommit) {
+  input_method_context_->SetSurroundingText(
+      u"Vi", gfx::Range(0, 2), gfx::Range::InvalidRange(), gfx::Range(2));
+  connection_->Flush();
+
+  PostToServerAndWait([](wl::TestWaylandServerThread* server) {
+    auto* text_input = server->text_input_manager_v3()->text_input();
+    zwp_text_input_v3_send_commit_string(text_input->resource(), "e");
+    zwp_text_input_v3_send_done(text_input->resource(), 1);
+  });
+  EXPECT_EQ(
+      input_method_context_->predicted_state_for_testing().surrounding_text,
+      u"Vie");
+
+  // The surrounding text has not been updated, so the deletion must be applied
+  // to the predicted state.
+  PostToServerAndWait([](wl::TestWaylandServerThread* server) {
+    auto* text_input = server->text_input_manager_v3()->text_input();
+    zwp_text_input_v3_send_delete_surrounding_text(text_input->resource(), 1,
+                                                   0);
+    zwp_text_input_v3_send_commit_string(text_input->resource(), "\u1eb9");
+    zwp_text_input_v3_send_done(text_input->resource(), 2);
+  });
+  EXPECT_EQ(
+      input_method_context_delegate_->last_on_delete_surrounding_text_args(),
+      (std::pair<size_t, size_t>(1, 0)));
+  EXPECT_EQ(
+      input_method_context_->predicted_state_for_testing().surrounding_text,
+      u"Vi\u1eb9");
+  EXPECT_EQ(input_method_context_->predicted_state_for_testing().selection,
+            gfx::Range(3));
+}
+
+// The surrounding text sent in response to done must reflect the applied input
+// events, even if the text input client has not updated it yet.
+TEST_F(WaylandInputMethodContextV3Test, PredictedSurroundingTextSentOnDone) {
+  input_method_context_->SetSurroundingText(
+      u"Vi", gfx::Range(0, 2), gfx::Range::InvalidRange(), gfx::Range(2));
+  connection_->Flush();
+
+  PostToServerAndWait([](wl::TestWaylandServerThread* server) {
+    auto* text_input = server->text_input_manager_v3()->text_input();
+    Mock::VerifyAndClearExpectations(text_input);
+    InSequence s;
+    EXPECT_CALL(*text_input, SetSurroundingText("Vie", gfx::Range(3)));
+    EXPECT_CALL(*text_input, Commit());
+    zwp_text_input_v3_send_commit_string(text_input->resource(), "e");
+    zwp_text_input_v3_send_done(text_input->resource(), 1);
+  });
+  connection_->Flush();
+  PostToServerAndWait([](wl::TestWaylandServerThread* server) {
+    auto* text_input = server->text_input_manager_v3()->text_input();
+    Mock::VerifyAndClearExpectations(text_input);
+    // The update from the text input client matches the predicted state, so
+    // it is not sent again.
+    EXPECT_CALL(*text_input, SetSurroundingText(_, _)).Times(0);
+  });
+  input_method_context_->SetSurroundingText(
+      u"Vie", gfx::Range(0, 3), gfx::Range::InvalidRange(), gfx::Range(3));
+  connection_->Flush();
+
+  // The input method replaces "e" with "\u00ea" based on the surrounding text.
+  PostToServerAndWait([](wl::TestWaylandServerThread* server) {
+    auto* text_input = server->text_input_manager_v3()->text_input();
+    Mock::VerifyAndClearExpectations(text_input);
+    InSequence s;
+    EXPECT_CALL(*text_input, SetSurroundingText("Vi\u00ea", gfx::Range(4)));
+    EXPECT_CALL(*text_input, Commit());
+    zwp_text_input_v3_send_delete_surrounding_text(text_input->resource(), 1,
+                                                   0);
+    zwp_text_input_v3_send_commit_string(text_input->resource(), "\u00ea");
+    zwp_text_input_v3_send_done(text_input->resource(), 2);
+  });
+  connection_->Flush();
+  PostToServerAndWait([](wl::TestWaylandServerThread* server) {
+    Mock::VerifyAndClearExpectations(
+        server->text_input_manager_v3()->text_input());
+  });
+}
+
+// The lengths are relative to the selection, even if it is reversed.
+TEST_F(WaylandInputMethodContextV3Test,
+       DeleteSurroundingTextReversedSelection) {
+  // Inline autocompletion: "e" was typed and "xample.com" is selected with
+  // the anchor at the end.
+  input_method_context_->SetSurroundingText(u"example.com", gfx::Range(0, 11),
+                                            gfx::Range::InvalidRange(),
+                                            gfx::Range(11, 1));
+  connection_->Flush();
+
+  PostToServerAndWait([](wl::TestWaylandServerThread* server) {
+    auto* text_input = server->text_input_manager_v3()->text_input();
+    zwp_text_input_v3_send_delete_surrounding_text(text_input->resource(), 1,
+                                                   0);
+    zwp_text_input_v3_send_commit_string(text_input->resource(), "\u00ea");
+    zwp_text_input_v3_send_done(text_input->resource(), 1);
+  });
+  EXPECT_EQ(
+      input_method_context_delegate_->last_on_delete_surrounding_text_args(),
+      (std::pair<size_t, size_t>(1, 0)));
+  EXPECT_EQ(
+      input_method_context_->predicted_state_for_testing().surrounding_text,
+      u"\u00ea");
+  EXPECT_EQ(input_method_context_->predicted_state_for_testing().selection,
+            gfx::Range(1));
+}
+
+TEST_F(WaylandInputMethodContextV3Test,
+       ConsecutiveDeleteSurroundingTextWithoutSetSurroundingText) {
+  // Initially select 'ef'.
+  input_method_context_->SetSurroundingText(u"abcdefghi", gfx::Range(0, 9),
+                                            gfx::Range::InvalidRange(),
+                                            gfx::Range(4, 6));
+  connection_->Flush();
+
+  // Delete 'def'.
+  PostToServerAndWait([](wl::TestWaylandServerThread* server) {
+    auto* text_input = server->text_input_manager_v3()->text_input();
+    zwp_text_input_v3_send_delete_surrounding_text(text_input->resource(), 1,
+                                                   0);
+    zwp_text_input_v3_send_done(text_input->resource(), 1);
+  });
+  EXPECT_EQ(
+      input_method_context_->predicted_state_for_testing().surrounding_text,
+      u"abcghi");
+  EXPECT_EQ(input_method_context_->predicted_state_for_testing().selection,
+            gfx::Range(3));
+
+  // Delete 'cgh'.
+  PostToServerAndWait([](wl::TestWaylandServerThread* server) {
+    auto* text_input = server->text_input_manager_v3()->text_input();
+    zwp_text_input_v3_send_delete_surrounding_text(text_input->resource(), 1,
+                                                   2);
+    zwp_text_input_v3_send_done(text_input->resource(), 2);
+  });
+  EXPECT_EQ(
+      input_method_context_->predicted_state_for_testing().surrounding_text,
+      u"abi");
+  EXPECT_EQ(input_method_context_->predicted_state_for_testing().selection,
+            gfx::Range(2));
+
+  // Delete 'abi'.
+  PostToServerAndWait([](wl::TestWaylandServerThread* server) {
+    auto* text_input = server->text_input_manager_v3()->text_input();
+    zwp_text_input_v3_send_delete_surrounding_text(text_input->resource(), 2,
+                                                   1);
+    zwp_text_input_v3_send_done(text_input->resource(), 3);
+  });
+  EXPECT_EQ(
+      input_method_context_->predicted_state_for_testing().surrounding_text,
+      u"");
+  EXPECT_EQ(input_method_context_->predicted_state_for_testing().selection,
+            gfx::Range(0));
+}
+
+TEST_F(WaylandInputMethodContextV3Test, DeleteSurroundingTextClampedToText) {
+  input_method_context_->SetSurroundingText(
+      u"abcd", gfx::Range(0, 4), gfx::Range::InvalidRange(), gfx::Range(1));
+  connection_->Flush();
+
+  PostToServerAndWait([](wl::TestWaylandServerThread* server) {
+    auto* text_input = server->text_input_manager_v3()->text_input();
+    zwp_text_input_v3_send_delete_surrounding_text(text_input->resource(), 100,
+                                                   1);
+    zwp_text_input_v3_send_done(text_input->resource(), 1);
+  });
+  EXPECT_EQ(
+      input_method_context_delegate_->last_on_delete_surrounding_text_args(),
+      (std::pair<size_t, size_t>(1, 1)));
+  EXPECT_EQ(
+      input_method_context_->predicted_state_for_testing().surrounding_text,
+      u"cd");
+
+  PostToServerAndWait([](wl::TestWaylandServerThread* server) {
+    auto* text_input = server->text_input_manager_v3()->text_input();
+    zwp_text_input_v3_send_delete_surrounding_text(text_input->resource(), 0,
+                                                   100);
+    zwp_text_input_v3_send_done(text_input->resource(), 2);
+  });
+  EXPECT_EQ(
+      input_method_context_delegate_->last_on_delete_surrounding_text_args(),
+      (std::pair<size_t, size_t>(0, 2)));
+  EXPECT_EQ(
+      input_method_context_->predicted_state_for_testing().surrounding_text,
+      u"");
+}
+
+TEST_F(WaylandInputMethodContextV3Test, DeleteSurroundingTextAroundPreedit) {
+  // Cursor between 'c' and 'd'.
+  input_method_context_->SetSurroundingText(
+      u"abcdefgh", gfx::Range(0, 8), gfx::Range::InvalidRange(), gfx::Range(3));
+  connection_->Flush();
+
+  // This adds "P1" preedit between 'c' and 'd'.
+  PostToServerAndWait([](wl::TestWaylandServerThread* server) {
+    auto* text_input = server->text_input_manager_v3()->text_input();
+    zwp_text_input_v3_send_preedit_string(text_input->resource(), "P1", 2, 2);
+    zwp_text_input_v3_send_done(text_input->resource(), 1);
+  });
+  EXPECT_EQ(
+      input_method_context_->predicted_state_for_testing().surrounding_text,
+      u"abcP1defgh");
+  EXPECT_EQ(input_method_context_->predicted_state_for_testing().composition,
+            gfx::Range(3, 5));
+
+  // The preedit "P1" is removed first, then 'c' to its left is deleted, then
+  // "C1" is committed, and finally the new preedit "P2" is inserted.
+  PostToServerAndWait([](wl::TestWaylandServerThread* server) {
+    auto* text_input = server->text_input_manager_v3()->text_input();
+    zwp_text_input_v3_send_preedit_string(text_input->resource(), "P2", 2, 2);
+    zwp_text_input_v3_send_delete_surrounding_text(text_input->resource(), 1,
+                                                   0);
+    zwp_text_input_v3_send_commit_string(text_input->resource(), "C1");
+    zwp_text_input_v3_send_done(text_input->resource(), 2);
+  });
+  EXPECT_EQ(
+      input_method_context_->predicted_state_for_testing().surrounding_text,
+      u"abC1P2defgh");
+  EXPECT_EQ(input_method_context_->predicted_state_for_testing().selection,
+            gfx::Range(6));
+  EXPECT_EQ(input_method_context_->predicted_state_for_testing().composition,
+            gfx::Range(4, 6));
+}
+
 TEST_F(WaylandInputMethodContextV3Test,
        ActivatePasswordFieldSendsContentTypeBeforeCommit) {
   PostToServerAndWait([](wl::TestWaylandServerThread* server) {
@@ -533,6 +759,132 @@ TEST_F(WaylandInputMethodContextV3Test,
   input_method_context_->SetCursorLocation(gfx::Rect(50, 20, 1, 1));
   connection_->Flush();
 
+  PostToServerAndWait([](wl::TestWaylandServerThread* server) {
+    Mock::VerifyAndClearExpectations(
+        server->text_input_manager_v3()->text_input());
+  });
+}
+
+// Bubbles are wl_subsurfaces, so zwp_text_input_v3.enter is only received for
+// their root window. Text input must still be enabled for a focused text input
+// client in a bubble when the root window has text input focus.
+TEST_F(WaylandInputMethodContextV3Test, ActivateDeactivateInBubble) {
+  MockWaylandPlatformWindowDelegate bubble_delegate(connection_.get());
+  auto bubble = CreateWaylandWindowWithParams(
+      PlatformWindowType::kBubble, gfx::Rect(10, 10, 50, 50), &bubble_delegate,
+      window_->GetWidget());
+  ASSERT_TRUE(bubble);
+  ASSERT_TRUE(bubble->AsWaylandBubble());
+
+  TestInputMethodContextDelegate bubble_ime_delegate(bubble->GetWidget());
+  TestKeyboardDelegate bubble_keyboard_delegate;
+  auto bubble_context = std::make_unique<WaylandInputMethodContext>(
+      connection_.get(), &bubble_keyboard_delegate, &bubble_ime_delegate);
+  bubble_context->SetTextInputV3ForTesting(text_input_v3_.get());
+  bubble_context->SetDesktopEnvironmentForTesting(
+      base::nix::DesktopEnvironment::DESKTOP_ENVIRONMENT_OTHER);
+
+  // Scenario 1: the root window already has text input focus when the text
+  // input client in the bubble is focused.
+  connection_->window_manager()->SetTextInputFocusedWindow(window_.get());
+  connection_->Flush();
+  PostToServerAndWait([](wl::TestWaylandServerThread* server) {
+    auto* zwp_text_input = server->text_input_manager_v3()->text_input();
+    EXPECT_CALL(*zwp_text_input, Enable()).Times(1);
+    EXPECT_CALL(*zwp_text_input, Disable()).Times(0);
+  });
+  LinuxInputMethodContext::TextInputClientAttributes attributes;
+  attributes.input_type = TEXT_INPUT_TYPE_TEXT;
+  bubble_context->UpdateFocus(true, TEXT_INPUT_TYPE_NONE, attributes,
+                              ui::TextInputClient::FOCUS_REASON_OTHER);
+  connection_->Flush();
+  PostToServerAndWait([](wl::TestWaylandServerThread* server) {
+    auto* zwp_text_input = server->text_input_manager_v3()->text_input();
+    Mock::VerifyAndClearExpectations(zwp_text_input);
+    EXPECT_CALL(*zwp_text_input, Enable()).Times(0);
+    EXPECT_CALL(*zwp_text_input, Disable()).Times(1);
+  });
+
+  // Losing text input focus on the root window disables text input.
+  connection_->window_manager()->SetTextInputFocusedWindow(nullptr);
+  connection_->Flush();
+  PostToServerAndWait([](wl::TestWaylandServerThread* server) {
+    auto* zwp_text_input = server->text_input_manager_v3()->text_input();
+    Mock::VerifyAndClearExpectations(zwp_text_input);
+    // Scenario 2: the root window regains text input focus while the text
+    // input client in the bubble is focused.
+    EXPECT_CALL(*zwp_text_input, Enable()).Times(1);
+    EXPECT_CALL(*zwp_text_input, Disable()).Times(0);
+  });
+  connection_->window_manager()->SetTextInputFocusedWindow(window_.get());
+  connection_->Flush();
+  PostToServerAndWait([](wl::TestWaylandServerThread* server) {
+    auto* zwp_text_input = server->text_input_manager_v3()->text_input();
+    Mock::VerifyAndClearExpectations(zwp_text_input);
+    EXPECT_CALL(*zwp_text_input, Enable()).Times(0);
+    EXPECT_CALL(*zwp_text_input, Disable()).Times(1);
+  });
+
+  // Blurring the text input client in the bubble disables text input.
+  attributes.input_type = TEXT_INPUT_TYPE_NONE;
+  bubble_context->UpdateFocus(true, TEXT_INPUT_TYPE_TEXT, attributes,
+                              ui::TextInputClient::FOCUS_REASON_NONE);
+  connection_->Flush();
+  PostToServerAndWait([](wl::TestWaylandServerThread* server) {
+    Mock::VerifyAndClearExpectations(
+        server->text_input_manager_v3()->text_input());
+  });
+}
+
+// zwp_text_input_v3.enter is received for an xdg_popup's own surface, so a
+// bubble parented to a popup must follow the popup's text input focus rather
+// than the root window's.
+TEST_F(WaylandInputMethodContextV3Test, ActivateDeactivateInBubbleOfPopup) {
+  MockWaylandPlatformWindowDelegate popup_delegate(connection_.get());
+  auto popup = CreateWaylandWindowWithParams(
+      PlatformWindowType::kMenu, gfx::Rect(10, 10, 100, 100), &popup_delegate,
+      window_->GetWidget());
+  ASSERT_TRUE(popup);
+  ASSERT_TRUE(popup->AsWaylandPopup());
+  MockWaylandPlatformWindowDelegate bubble_delegate(connection_.get());
+  auto bubble = CreateWaylandWindowWithParams(
+      PlatformWindowType::kBubble, gfx::Rect(10, 10, 50, 50), &bubble_delegate,
+      popup->GetWidget());
+  ASSERT_TRUE(bubble);
+  ASSERT_TRUE(bubble->AsWaylandBubble());
+
+  TestInputMethodContextDelegate bubble_ime_delegate(bubble->GetWidget());
+  TestKeyboardDelegate bubble_keyboard_delegate;
+  auto bubble_context = std::make_unique<WaylandInputMethodContext>(
+      connection_.get(), &bubble_keyboard_delegate, &bubble_ime_delegate);
+  bubble_context->SetTextInputV3ForTesting(text_input_v3_.get());
+  bubble_context->SetDesktopEnvironmentForTesting(
+      base::nix::DesktopEnvironment::DESKTOP_ENVIRONMENT_OTHER);
+
+  // The popup has text input focus: text input is enabled for the bubble.
+  connection_->window_manager()->SetTextInputFocusedWindow(popup.get());
+  connection_->Flush();
+  PostToServerAndWait([](wl::TestWaylandServerThread* server) {
+    auto* zwp_text_input = server->text_input_manager_v3()->text_input();
+    EXPECT_CALL(*zwp_text_input, Enable()).Times(1);
+    EXPECT_CALL(*zwp_text_input, Disable()).Times(0);
+  });
+  LinuxInputMethodContext::TextInputClientAttributes attributes;
+  attributes.input_type = TEXT_INPUT_TYPE_TEXT;
+  bubble_context->UpdateFocus(true, TEXT_INPUT_TYPE_NONE, attributes,
+                              ui::TextInputClient::FOCUS_REASON_OTHER);
+  connection_->Flush();
+  PostToServerAndWait([](wl::TestWaylandServerThread* server) {
+    auto* zwp_text_input = server->text_input_manager_v3()->text_input();
+    Mock::VerifyAndClearExpectations(zwp_text_input);
+    EXPECT_CALL(*zwp_text_input, Enable()).Times(0);
+    EXPECT_CALL(*zwp_text_input, Disable()).Times(1);
+  });
+
+  // Text input focus moves to the root window: text input is disabled for the
+  // bubble.
+  connection_->window_manager()->SetTextInputFocusedWindow(window_.get());
+  connection_->Flush();
   PostToServerAndWait([](wl::TestWaylandServerThread* server) {
     Mock::VerifyAndClearExpectations(
         server->text_input_manager_v3()->text_input());

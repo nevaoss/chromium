@@ -897,6 +897,18 @@ to monitor/debug fetching OAuth2 Token issues. -->
   </summary>
 </histogram>
 
+<histogram name="Signin.AccountSwitchingPromo.Events"
+    enum="AccountSwitchingPromoEvent" expires_after="2027-04-01">
+  <owner>arthurmilchior@chromium.org</owner>
+  <owner>chrome-signin-mobile-team@google.com</owner>
+  <summary>
+    Records lifecycle events for the iOS smart account switching full-screen
+    startup promo. Emitted at startup when eligible for display (reflecting
+    account and pair eligibility when registering with PromosManager, prior to
+    Feature Engagement throttling).
+  </summary>
+</histogram>
+
 <histogram name="Signin.AccountSwitchingPromo.SwitchedAwayWithin24Hours"
     enum="Boolean" expires_after="2027-04-01">
   <owner>arthurmilchior@chromium.org</owner>
@@ -2064,10 +2076,7 @@ prefs when the profile is loaded.  -->
   <summary>
     Records the decision (allow to show or block reason) for showing the
     cross-device sign-in promo. Recorded for {CrossDeviceSigninPromoEntryPoint}.
-    Logged once per trigger point (e.g. once per What's New page load when the
-    page requests its URL), even if the promo is deactivated. The What's New
-    page entry point skips the mobile device check, so HasMobileDevice is never
-    recorded for it.
+    Logged once per trigger point, even if the promo is deactivated.
   </summary>
   <token key="CrossDeviceSigninPromoEntryPoint"
       variants="CrossDeviceSigninPromoEntryPoint"/>
@@ -2232,6 +2241,32 @@ prefs when the profile is loaded.  -->
     is dropped.
   </summary>
   <token key="AccountCount" variants="NewProfileOAuthMultiLoginAccountCount"/>
+</histogram>
+
+<histogram name="Signin.Dice.LinkedAccounts.SessionResult{FetchMode}"
+    enum="DiceLinkedAccountsSessionResult" expires_after="2027-04-01">
+  <owner>msalama@chromium.org</owner>
+  <owner>chrome-signin-desktop-team@google.com</owner>
+  <summary>
+    Records the final outcome of the token fetches of a multi-account DICE
+    Linked Accounts sign-in session ({FetchMode}). Recorded once per session,
+    when all token fetches have completed or have been cancelled, or when the
+    session is destroyed with fetches still pending (e.g. at profile shutdown).
+    Fetch timeouts count as failures, see Signin.DiceTokenFetchResult for
+    timeouts.
+  </summary>
+<!-- LINT.IfChange(DiceLinkedAccountsFetchMode) -->
+
+  <token key="FetchMode">
+    <variant name="" summary="all fetch modes"/>
+    <variant name=".All"
+        summary="accounts connected to the primary account, all tokens
+                 fetched in parallel"/>
+    <variant name=".InitiatorFirst"
+        summary="initiator token fetched first, then the secondary accounts"/>
+  </token>
+<!-- LINT.ThenChange(//chrome/browser/signin/dice_response_handler.cc:GetFetchModeSuffix) -->
+
 </histogram>
 
 <histogram name="Signin.DiceAuthorizationCode" enum="BooleanPresent"
@@ -2463,19 +2498,6 @@ prefs when the profile is loaded.  -->
   </summary>
 </histogram>
 
-<histogram name="Signin.GaiaAuthFetcherIOS.CookiesState"
-    enum="SigninGaiaAuthFetcherIOSCookiesState" expires_after="2027-05-02">
-  <owner>msarda@chromium.org</owner>
-  <owner>alexilin@chromium.org</owner>
-  <summary>
-    Records whether the requests started from GaiaAuthFetcher include secure and
-    insecure cookies. This is required to investigate the issue
-    crbug.com/531646858.
-
-    Only logged on iOS.
-  </summary>
-</histogram>
-
 <histogram name="Signin.GaiaCookieManager.Logout"
     enum="SigninGaiaCookieManagerLogout" expires_after="never">
 <!-- expires-never: monitors logout requests to http://accounts.google.com/Logout endpoint -->
@@ -2541,7 +2563,7 @@ prefs when the profile is loaded.  -->
 
 <histogram
     name="Signin.GetAccounts.AndroidApiAvailabilityLatency.{Availability}"
-    units="ms" expires_after="2027-03-14">
+    units="ms" expires_after="2027-05-16">
   <owner>mlbipin@google.com</owner>
   <owner>chrome-signin-mobile-team@google.com</owner>
   <summary>
@@ -3494,13 +3516,16 @@ the browser and content area. -->
   </summary>
 </histogram>
 
-<histogram name="Signin.MagiChrome.HybridTransportSupported" enum="Boolean"
-    expires_after="2027-04-01">
+<histogram name="Signin.MagiChrome.HybridTransportSupported2"
+    enum="BooleanSupported" expires_after="2027-04-01">
   <owner>msalama@google.com</owner>
   <owner>chrome-signin-team@google.com</owner>
   <summary>
     Records whether the device supports Hybrid Transport (BLE) for MagiChrome.
-    Recorded when the Chrome sign-in URL is generated.
+    Recorded each time the Chrome sign-in page for signing in to Chrome (not for
+    reauthentication or adding a secondary account) loads in a tab or in the
+    profile picker. Not recorded when an existing sign-in tab is reused, or when
+    the page fails to load.
   </summary>
 </histogram>
 
@@ -3899,7 +3924,7 @@ Signin.OAuthMultiloginResponseStatus2{PartitionSuffix} one for a long enough tim
   <token key="Event" variants="ReauthFlowEvent"/>
 </histogram>
 
-<histogram name="Signin.Reauth.ProceedToChallengeResult"
+<histogram name="Signin.Reauth.ProceedToChallengeResult2"
     enum="ReauthProceedToChallengeResult" expires_after="2027-03-28">
   <owner>ddac@google.com</owner>
   <owner>chrome-signin-desktop-team@google.com</owner>
@@ -3907,8 +3932,9 @@ Signin.OAuthMultiloginResponseStatus2{PartitionSuffix} one for a long enough tim
     Records the outcome of checking the cookie jar to determine whether a DICE
     re-authentication tab can use `/AccountChooser` with `ptc=1` to skip the
     identifier page, or must fall back to `/AddSession` due to stale cookies or
-    a valid Gaia session. Recorded when opening a DICE re-authentication tab for
-    a known email with `ReauthSkipIdentifierPage` enabled.
+    a valid Gaia session. Recorded when opening a new DICE re-authentication tab
+    for a known email with `ReauthSkipIdentifierPage` enabled, but not when an
+    existing re-authentication tab is reused.
   </summary>
 </histogram>
 
@@ -5044,7 +5070,7 @@ kept as long as profile signout is possible -->
 </histogram>
 
 <histogram name="Signin.TokenBinding.BoundTokenPrevalence"
-    enum="TokenBindingBoundTokenPrevalence" expires_after="2027-03-14">
+    enum="TokenBindingBoundTokenPrevalence" expires_after="2027-05-16">
   <owner>alexilin@chromium.org</owner>
   <owner>ahijazi@chromium.org</owner>
   <owner>chrome-signin-team@google.com</owner>

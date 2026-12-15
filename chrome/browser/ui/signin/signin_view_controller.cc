@@ -9,11 +9,13 @@
 #include <utility>
 
 #include "base/check_deref.h"
+#include "base/check_op.h"
 #include "base/feature_list.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
 #include "base/functional/callback_helpers.h"
 #include "base/metrics/histogram_functions.h"
+#include "base/scoped_observation.h"
 #include "base/task/single_thread_task_runner.h"
 #include "build/build_config.h"
 #include "chrome/browser/browser_process.h"
@@ -68,6 +70,7 @@
 #include "chrome/browser/signin/logout_tab_helper.h"
 #include "chrome/browser/signin/signin_promo.h"
 #include "chrome/browser/sync/sync_service_factory.h"
+#include "chrome/browser/ui/browser_window/public/profile_browser_collection.h"
 #include "chrome/browser/ui/dialogs/browser_dialogs.h"
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
@@ -245,45 +248,130 @@ void HandleSignoutConfirmationChoice(
   }
 }
 
-GURL GetSigninUrlForDiceSigninTab(
+// Parameters of the Dice signin tab opened by
+// `SigninViewController::ShowEnableHistorySyncTab()` and
+// `SigninViewController::ShowDiceAddAccountTab()`.
+struct DiceSigninTabParams {
+  signin_metrics::Reason reason = signin_metrics::Reason::kUnknownReason;
+  std::string email_hint;
+  GURL redirect_url;
+  signin::Flow flow = signin::Flow::NONE;
+};
+
+// URL of the Gaia page loaded in the Dice signin tab, with the information
+// needed to record metrics if it is loaded.
+struct DiceSigninUrlInfo {
+  GURL url;
+  // Set if the cookie jar was checked to select the reauth URL.
+  std::optional<signin::ReauthProceedToChallengeResult>
+      reauth_proceed_to_challenge_result;
+};
+
+// Returns the URL of the Gaia page loaded in the Dice signin tab. Does not
+// record metrics: the caller records them if it loads the URL.
+DiceSigninUrlInfo GetSigninUrlForDiceSigninTab(
     const signin::IdentityManager& identity_manager,
-    signin_metrics::AccessPoint access_point,
-    signin_metrics::Reason signin_reason,
-    const std::string& email_hint,
-    const GURL& continue_url,
-    signin::Flow signin_flow = signin::Flow::NONE) {
+    const DiceSigninTabParams& params) {
+  // We would like to redirect to the NTP, but it's not possible through the
+  // `continue_url`, because Gaia cannot redirect to chrome:// URLs. Use the
+  // google base URL instead here, and the `DiceTabHelper` redirect to the NTP
+  // later.
+  // Note: Gaia rejects some continue URLs as invalid and responds with HTTP
+  // error 400. This seems to happen in particular if the continue URL is not a
+  // Google-owned domain. Chrome cannot enforce that only valid URLs are used,
+  // because the set of valid URLs is not specified.
+  const GURL continue_url =
+      (params.redirect_url.is_empty() ||
+       !params.redirect_url.SchemeIsHTTPOrHTTPS())
+          ? GURL(UIThreadSearchTermsData().GoogleBaseURLValue())
+          : params.redirect_url;
+
   // Use the add account URL if it's a reauthentication, or if we are adding a
   // secondary account and already have a primary account.
   // TODO(crbug.com/425645725): Investigates simplifying the params such as the
   // signin_reason and its available values.
   const bool is_reauth =
-      signin_reason == signin_metrics::Reason::kReauthentication;
+      params.reason == signin_metrics::Reason::kReauthentication;
 
   // For reauth, use `/AccountChooser` with the "Proceed To Challenge"
   // capability so Gaia skips the identifier page and directly shows the
   // challenge (e.g. password) page, unless the cookie jar shows that Gaia
   // would complete the flow without a new sign-in.
-  if (is_reauth && !email_hint.empty() &&
-      base::FeatureList::IsEnabled(switches::kReauthSkipIdentifierPage) &&
-      signin::CanReauthProceedToChallenge(
-          email_hint, identity_manager.GetAccountsInCookieJar())) {
-    return signin::GetChromeReauthURL({.email = email_hint,
-                                       .continue_url = continue_url,
-                                       .proceed_to_challenge = true});
+  std::optional<signin::ReauthProceedToChallengeResult> reauth_result;
+  if (is_reauth && !params.email_hint.empty() &&
+      base::FeatureList::IsEnabled(switches::kReauthSkipIdentifierPage)) {
+    reauth_result = signin::GetReauthProceedToChallengeResult(
+        params.email_hint, identity_manager.GetAccountsInCookieJar());
+    if (reauth_result ==
+            signin::ReauthProceedToChallengeResult::kProceedToChallenge ||
+        reauth_result ==
+            signin::ReauthProceedToChallengeResult::kAccountNotInCookies) {
+      return {.url = signin::GetChromeReauthURL({.email = params.email_hint,
+                                                 .continue_url = continue_url,
+                                                 .proceed_to_challenge = true}),
+              .reauth_proceed_to_challenge_result = reauth_result};
+    }
   }
 
   bool use_add_account_url =
       is_reauth ||
-      (signin_reason == signin_metrics::Reason::kAddSecondaryAccount &&
+      (params.reason == signin_metrics::Reason::kAddSecondaryAccount &&
        identity_manager.HasPrimaryAccount(signin::ConsentLevel::kSignin));
 
   if (use_add_account_url) {
-    return signin::GetAddAccountURLForDice(email_hint, continue_url);
+    return {
+        .url = signin::GetAddAccountURLForDice(params.email_hint, continue_url),
+        .reauth_proceed_to_challenge_result = reauth_result};
   }
 
-  signin::ChromeSyncUrlArgs sync_url_args{
-      .email = email_hint, .continue_url = continue_url, .flow = signin_flow};
-  return signin::GetChromeSyncURLForDice(sync_url_args);
+  signin::ChromeSyncUrlArgs sync_url_args{.email = params.email_hint,
+                                          .continue_url = continue_url,
+                                          .flow = params.flow};
+  return {.url = signin::GetChromeSyncURLForDice(sync_url_args)};
+}
+
+DiceSigninTabParams GetEnableHistorySyncTabParams(
+    const signin::IdentityManager& identity_manager,
+    const std::string& email_hint) {
+  DiceSigninTabParams params{
+      .reason = signin_metrics::Reason::kSigninPrimaryAccount,
+      .email_hint = email_hint,
+      .redirect_url = chrome::ChromeUINewTabURLAsGURL()};
+  if (identity_manager.HasPrimaryAccount(signin::ConsentLevel::kSync)) {
+    // Avoids asking for the Sync consent as it has been already given.
+    params.reason = signin_metrics::Reason::kReauthentication;
+    params.email_hint =
+        identity_manager.GetPrimaryAccountInfo(signin::ConsentLevel::kSync)
+            .email;
+    CHECK(email_hint.empty() ||
+              gaia::AreEmailsSame(email_hint, params.email_hint),
+          base::NotFatalUntil::M162);
+  }
+  return params;
+}
+
+DiceSigninTabParams GetDiceAddAccountTabParams(
+    const signin::IdentityManager& identity_manager,
+    signin_metrics::AccessPoint access_point,
+    const std::string& email_hint) {
+  DiceSigninTabParams params{
+      .reason =
+          identity_manager.HasPrimaryAccount(signin::ConsentLevel::kSignin)
+              ? signin_metrics::Reason::kAddSecondaryAccount
+              : signin_metrics::Reason::kSigninPrimaryAccount,
+      .email_hint = email_hint,
+      .flow = (access_point == signin_metrics::AccessPoint::kExtensions)
+                  ? signin::Flow::PROMO
+                  : signin::Flow::NONE};
+  if (!email_hint.empty() &&
+      !identity_manager.FindExtendedAccountInfoByEmailAddress(email_hint)
+           .IsEmpty()) {
+    // If the account is already known, this is a reauth. Besides metrics, this
+    // selects the reauth/add-account Gaia URL, and (when signed out) means the
+    // tab does not track a Chrome sign-in flow in `DiceTabHelper`.
+    params.reason = signin_metrics::Reason::kReauthentication;
+  }
+  return params;
 }
 
 ChromeSignoutConfirmationPromptVariant GetSignoutConfirmationPromptVariant(
@@ -307,26 +395,96 @@ ChromeSignoutConfirmationPromptVariant GetSignoutConfirmationPromptVariant(
   return ChromeSignoutConfirmationPromptVariant::kTooManyBookmarks;
 }
 
-class ScopedInterceptBubbleHandle
+#endif  // BUILDFLAG(ENABLE_DICE_SUPPORT)
+
+}  // namespace
+
+#if BUILDFLAG(ENABLE_DICE_SUPPORT)
+
+class SigninViewController::ScopedInterceptBubbleHandle
     : public ScopedWebSigninInterceptionBubbleHandle {
  public:
-  explicit ScopedInterceptBubbleHandle(
-      base::WeakPtr<DiceWebSigninInterceptionBubbleView> bubble)
-      : bubble_(std::move(bubble)) {}
+  explicit ScopedInterceptBubbleHandle(base::OnceClosure on_destroy)
+      : on_destroy_(std::move(on_destroy)) {}
 
   ~ScopedInterceptBubbleHandle() override {
-    if (bubble_) {
-      bubble_->Close();
+    if (on_destroy_) {
+      std::move(on_destroy_).Run();
     }
   }
 
  private:
-  base::WeakPtr<DiceWebSigninInterceptionBubbleView> bubble_;
+  base::OnceClosure on_destroy_;
+};
+
+class SigninViewController::PendingInterceptBubble
+    : public signin::IdentityManager::Observer {
+ public:
+  PendingInterceptBubble(
+      signin::IdentityManager* identity_manager,
+      const WebSigninInterceptor::Delegate::BubbleParameters& bubble_parameters,
+      base::OnceCallback<void(SigninInterceptionResult)> callback,
+      base::OnceClosure on_user_not_eligible)
+      : bubble_parameters_(bubble_parameters),
+        callback_(std::move(callback)),
+        on_user_not_eligible_(std::move(on_user_not_eligible)) {
+    if (identity_manager) {
+      identity_manager_observation_.Observe(identity_manager);
+    }
+  }
+
+  ~PendingInterceptBubble() override = default;
+
+  const WebSigninInterceptor::Delegate::BubbleParameters& bubble_parameters()
+      const {
+    return bubble_parameters_;
+  }
+
+  base::OnceCallback<void(SigninInterceptionResult)> TakeCallback() {
+    return std::move(callback_);
+  }
+
+  // signin::IdentityManager::Observer:
+  void OnPrimaryAccountChanged(
+      const signin::PrimaryAccountChangeEvent& event_details) override {
+    if (bubble_parameters_.IsChromeSignin() &&
+        event_details.GetEventTypeFor(signin::ConsentLevel::kSignin) ==
+            signin::PrimaryAccountChangeEvent::Type::kSet &&
+        on_user_not_eligible_) {
+      NotifyUserNotEligible();
+    }
+  }
+
+  void OnExtendedAccountInfoRemoved(const AccountInfo& info) override {
+    if (info.GetAccountId() ==
+            bubble_parameters_.intercepted_account.GetAccountId() &&
+        on_user_not_eligible_) {
+      NotifyUserNotEligible();
+    }
+  }
+
+  void OnIdentityManagerShutdown(
+      signin::IdentityManager* identity_manager) override {
+    identity_manager_observation_.Reset();
+  }
+
+ private:
+  void NotifyUserNotEligible() {
+    identity_manager_observation_.Reset();
+    base::OnceClosure callback = std::move(on_user_not_eligible_);
+    // `callback` destroys `this`; do not access members afterward.
+    std::move(callback).Run();
+  }
+
+  WebSigninInterceptor::Delegate::BubbleParameters bubble_parameters_;
+  base::OnceCallback<void(SigninInterceptionResult)> callback_;
+  base::OnceClosure on_user_not_eligible_;
+  base::ScopedObservation<signin::IdentityManager,
+                          signin::IdentityManager::Observer>
+      identity_manager_observation_{this};
 };
 
 #endif  // BUILDFLAG(ENABLE_DICE_SUPPORT)
-
-}  // namespace
 
 DEFINE_CLASS_ELEMENT_IDENTIFIER_VALUE(SigninViewController,
                                       kSignoutConfirmationDialogViewElementId);
@@ -356,6 +514,7 @@ SigninViewController::~SigninViewController() = default;
 
 void SigninViewController::TearDownPreBrowserWindowDestruction() {
   CloseModalSignin();
+  CloseBubbleSignin();
 #if BUILDFLAG(ENABLE_DICE_SUPPORT)
   CloseInterceptBubble();
 #endif
@@ -381,6 +540,53 @@ bool SigninViewController::IsNTPTab(content::WebContents* contents) {
   const GURL& contents_url = contents->GetVisibleURL();
   return contents_url == chrome::ChromeUINewTabURLAsGURL() ||
          search::IsInstantNTP(contents) || contents_url == url::kAboutBlankURL;
+}
+
+// static
+bool SigninViewController::HasDiceSigninTabForExtensions(
+    Profile* profile,
+    bool enable_history_sync,
+    const std::string& email_hint) {
+  CHECK(profile);
+  std::optional<GURL> signin_url;
+  bool found = false;
+  ProfileBrowserCollection::GetForProfile(profile)->ForEach(
+      [&](BrowserWindowInterface* browser) {
+        // Only check open tabbed browsers.
+        if (browser->GetType() != BrowserWindowInterface::TYPE_NORMAL ||
+            browser->IsDeleteScheduled()) {
+          return true;  // Continue iterating.
+        }
+        TabStripModel* tab_strip = browser->GetTabStripModel();
+        for (int tab_index = 0; tab_index < tab_strip->count(); ++tab_index) {
+          DiceTabHelper* tab_helper = DiceTabHelper::FromWebContents(
+              tab_strip->GetWebContentsAt(tab_index));
+          // Ignore tabs that are not currently on a Chrome signin page.
+          if (!tab_helper || !tab_helper->IsChromeSigninPage()) {
+            continue;
+          }
+          // Lazily compute the signin URL, as it may query the Gaia cookies.
+          if (!signin_url) {
+            const signin::IdentityManager& identity_manager =
+                CHECK_DEREF(IdentityManagerFactory::GetForProfile(profile));
+            const DiceSigninTabParams params =
+                enable_history_sync
+                    ? GetEnableHistorySyncTabParams(identity_manager,
+                                                    email_hint)
+                    : GetDiceAddAccountTabParams(
+                          identity_manager,
+                          signin_metrics::AccessPoint::kExtensions, email_hint);
+            signin_url =
+                GetSigninUrlForDiceSigninTab(identity_manager, params).url;
+          }
+          if (tab_helper->signin_url() == *signin_url) {
+            found = true;
+            return false;  // Stop iterating.
+          }
+        }
+        return true;  // Continue iterating.
+      });
+  return found;
 }
 
 void SigninViewController::ShowModalInterceptFirstRunExperienceDialog(
@@ -519,9 +725,64 @@ void SigninViewController::ShowCrossDeviceSigninQrBubble(
     base::OnceClosure closing_callback,
     CrossDeviceSigninPromoEntryPoint entry_point) {
   CloseBubbleSignin();
+  pending_qr_bubble_closing_callback_ = std::move(closing_callback);
+  signin::IdentityManager* identity_manager =
+      IdentityManagerFactory::GetForProfile(GetProfile());
+  const CoreAccountId expected_account_id =
+      identity_manager
+          ? identity_manager->GetPrimaryAccountId(signin::ConsentLevel::kSignin)
+          : CoreAccountId();
+  BrowserView* browser_view =
+      BrowserView::GetBrowserViewForBrowser(&browser_.get());
+  AvatarToolbarButtonInterface* avatar_button =
+      browser_view ? browser_view->toolbar_button_provider()
+                         ->GetAvatarToolbarButtonInterface()
+                   : nullptr;
+  if (avatar_button) {
+    qr_bubble_anchor_callback_.Reset(base::BindOnce(
+        &SigninViewController::OnCrossDeviceSigninQrBubbleAnchorResolved,
+        weak_ptr_factory_.GetWeakPtr(), std::move(qr_code_url), entry_point,
+        expected_account_id));
+    avatar_button->RunWhenVisible(qr_bubble_anchor_callback_.callback());
+    return;
+  }
+  OnCrossDeviceSigninQrBubbleAnchorResolved(
+      std::move(qr_code_url), entry_point, expected_account_id,
+      views::BubbleAnchor(), base::ScopedClosureRunner());
+}
+
+void SigninViewController::OnCrossDeviceSigninQrBubbleAnchorResolved(
+    GURL qr_code_url,
+    CrossDeviceSigninPromoEntryPoint entry_point,
+    const CoreAccountId& expected_account_id,
+    views::BubbleAnchor anchor,
+    base::ScopedClosureRunner keep_visible) {
+  // `RunWhenVisible()` can resolve asynchronously while an overflowed avatar
+  // button pops out. Re-verify that the same primary account is still signed in
+  // with a valid refresh token (matching `CrossDeviceSigninQrWebView`'s
+  // `IdentityManager::Observer` checks) before creating the bubble.
+  signin::IdentityManager* identity_manager =
+      IdentityManagerFactory::GetForProfile(GetProfile());
+  const CoreAccountId primary_account_id =
+      identity_manager
+          ? identity_manager->GetPrimaryAccountId(signin::ConsentLevel::kSignin)
+          : CoreAccountId();
+  if (expected_account_id.empty() ||
+      primary_account_id != expected_account_id ||
+      !identity_manager->HasAccountWithRefreshToken(primary_account_id) ||
+      identity_manager->HasAccountWithRefreshTokenInPersistentErrorState(
+          primary_account_id)) {
+    keep_visible.RunAndReset();
+    base::OnceClosure closing_callback =
+        std::move(pending_qr_bubble_closing_callback_);
+    if (closing_callback) {
+      std::move(closing_callback).Run();
+    }
+    return;
+  }
   auto delegate = ::CreateCrossDeviceSigninQrBubble(
-      &*browser_, std::move(qr_code_url), std::move(closing_callback),
-      entry_point);
+      &*browser_, anchor, std::move(keep_visible), std::move(qr_code_url),
+      std::move(pending_qr_bubble_closing_callback_), entry_point);
   bubble_widget_ = views::BubbleDialogDelegate::CreateBubble(
       delegate.release(),
       base::BindOnce(&SigninViewController::OnBubbleClosed, AsWeakPtr()));
@@ -532,18 +793,16 @@ SigninViewController::ShowSigninInterceptionBubble(
     const WebSigninInterceptor::Delegate::BubbleParameters& bubble_parameters,
     base::OnceCallback<void(SigninInterceptionResult)> callback) {
   CloseInterceptBubble();
-  CreateInterceptionBubble(bubble_parameters, std::move(callback));
-  return std::make_unique<ScopedInterceptBubbleHandle>(intercept_bubble_);
+  RequestInterceptionBubble(bubble_parameters, std::move(callback));
+  return std::make_unique<ScopedInterceptBubbleHandle>(
+      base::BindOnce(&SigninViewController::CloseInterceptBubble,
+                     intercept_bubble_weak_factory_.GetWeakPtr()));
 }
 
 void SigninViewController::ShowChromeSigninBubble(
     const AccountInfo& account,
     signin_metrics::AccessPoint access_point) {
   CloseInterceptBubble();
-  chrome_signin_bubble_callback_.Reset(
-      base::BindOnce(&SigninViewController::OnChromeSigninBubbleResult,
-                     weak_ptr_factory_.GetWeakPtr(),
-                     account.GetCoreAccountInfo(), access_point));
 
   std::optional<signin::AccountPreviewDataService::AccountPreviewPreference>
       account_preview_preference;
@@ -565,21 +824,62 @@ void SigninViewController::ShowChromeSigninBubble(
       /*primary_account=*/AccountInfo());
   bubble_parameters.account_preview_preference =
       std::move(account_preview_preference);
-  CreateInterceptionBubble(bubble_parameters,
-                           chrome_signin_bubble_callback_.callback());
+  RequestInterceptionBubble(
+      bubble_parameters,
+      base::BindOnce(&SigninViewController::OnChromeSigninBubbleResult,
+                     intercept_bubble_weak_factory_.GetWeakPtr(),
+                     account.GetCoreAccountInfo(), access_point));
 }
 
-void SigninViewController::CreateInterceptionBubble(
+void SigninViewController::RequestInterceptionBubble(
     const WebSigninInterceptor::Delegate::BubbleParameters& bubble_parameters,
     base::OnceCallback<void(SigninInterceptionResult)> callback) {
   CHECK(!intercept_bubble_);
-  views::BubbleAnchor anchor =
-      BrowserView::GetBrowserViewForBrowser(&browser_.get())
-          ->toolbar_button_provider()
-          ->GetAvatarToolbarButtonInterface()
-          ->GetBubbleAnchor(*browser_);
+  CHECK(!pending_intercept_bubble_);
+  pending_intercept_bubble_ = std::make_unique<PendingInterceptBubble>(
+      IdentityManagerFactory::GetForProfile(GetProfile()), bubble_parameters,
+      std::move(callback),
+      base::BindOnce(
+          &SigninViewController::DismissPendingInterceptBubbleForIneligibleUser,
+          intercept_bubble_weak_factory_.GetWeakPtr()));
+  BrowserView* browser_view =
+      BrowserView::GetBrowserViewForBrowser(&browser_.get());
+  AvatarToolbarButtonInterface* avatar_button =
+      browser_view ? browser_view->toolbar_button_provider()
+                         ->GetAvatarToolbarButtonInterface()
+                   : nullptr;
+  if (!avatar_button) {
+    OnInterceptionBubbleAnchorResolved(views::BubbleAnchor(),
+                                       base::ScopedClosureRunner());
+    return;
+  }
+  avatar_button->RunWhenVisible(
+      base::BindOnce(&SigninViewController::OnInterceptionBubbleAnchorResolved,
+                     intercept_bubble_weak_factory_.GetWeakPtr()));
+}
+
+void SigninViewController::OnInterceptionBubbleAnchorResolved(
+    views::BubbleAnchor anchor,
+    base::ScopedClosureRunner keep_visible) {
+  CHECK(!intercept_bubble_);
+  CHECK(pending_intercept_bubble_);
+  std::unique_ptr<PendingInterceptBubble> pending =
+      std::move(pending_intercept_bubble_);
   intercept_bubble_ = DiceWebSigninInterceptionBubbleView::CreateBubble(
-      &browser_.get(), anchor, bubble_parameters, std::move(callback));
+      &browser_.get(), anchor, pending->bubble_parameters(),
+      pending->TakeCallback(), std::move(keep_visible));
+}
+
+void SigninViewController::DismissPendingInterceptBubbleForIneligibleUser() {
+  CHECK(!intercept_bubble_);
+  CHECK(pending_intercept_bubble_);
+  intercept_bubble_weak_factory_.InvalidateWeakPtrs();
+  std::unique_ptr<PendingInterceptBubble> pending =
+      std::move(pending_intercept_bubble_);
+  DiceWebSigninInterceptionBubbleView::RecordInterceptionDismissed(
+      pending->bubble_parameters(), GetProfile(),
+      SigninInterceptionDismissReason::kUserNotEligible);
+  pending->TakeCallback().Run(SigninInterceptionResult::kDismissed);
 }
 
 void SigninViewController::OnChromeSigninBubbleResult(
@@ -594,18 +894,24 @@ void SigninViewController::OnChromeSigninBubbleResult(
 }
 
 void SigninViewController::CloseInterceptBubble() {
-  // Cancel any pending `OnChromeSigninBubbleResult()` callback. Closing the
-  // bubble widget is asynchronous: if a Chrome Signin bubble is preempted by a
-  // second bubble, `intercept_bubble_` is updated to point to the second bubble
-  // before the first widget is destroyed. When the first widget's teardown
-  // completes, `DiceWebSigninInterceptionBubbleView` invokes its callback with
-  // `kIgnored`; if not cancelled, `OnChromeSigninBubbleResult()` would run for
-  // the first bubble and call `CloseInterceptBubble()`, closing the second
-  // bubble.
-  chrome_signin_bubble_callback_.Cancel();
+  // Invalidate callbacks for the current interception bubble session (pending
+  // anchor resolution, `OnChromeSigninBubbleResult()`, and handle destruction).
+  // Closing a bubble widget is asynchronous: if a Chrome Signin bubble is
+  // preempted by a second bubble, `intercept_bubble_` points to the second
+  // bubble before the first widget is destroyed, so the first widget's late
+  // `kIgnored` callback must not close the second bubble.
+  intercept_bubble_weak_factory_.InvalidateWeakPtrs();
+  std::unique_ptr<PendingInterceptBubble> pending =
+      std::move(pending_intercept_bubble_);
   if (intercept_bubble_) {
     intercept_bubble_->Close();
     intercept_bubble_.reset();
+  }
+  if (pending) {
+    DiceWebSigninInterceptionBubbleView::RecordInterceptionResult(
+        pending->bubble_parameters(), GetProfile(),
+        SigninInterceptionResult::kIgnored);
+    pending->TakeCallback().Run(SigninInterceptionResult::kIgnored);
   }
 }
 
@@ -676,6 +982,11 @@ void SigninViewController::CloseModalSignin() {
 }
 
 void SigninViewController::CloseBubbleSignin() {
+#if BUILDFLAG(ENABLE_DICE_SUPPORT)
+  qr_bubble_anchor_callback_.Cancel();
+  base::OnceClosure closing_callback =
+      std::move(pending_qr_bubble_closing_callback_);
+#endif
   if (bubble_widget_) {
     // Extract the pointer so bubble_widget_ is nullified immediately.
     auto widget = std::move(bubble_widget_);
@@ -683,6 +994,11 @@ void SigninViewController::CloseBubbleSignin() {
     base::SingleThreadTaskRunner::GetCurrentDefault()->DeleteSoon(
         FROM_HERE, std::move(widget));
   }
+#if BUILDFLAG(ENABLE_DICE_SUPPORT)
+  if (closing_callback) {
+    std::move(closing_callback).Run();
+  }
+#endif
 }
 
 void SigninViewController::SetModalSigninHeight(int height) {
@@ -728,41 +1044,37 @@ void SigninViewController::ShowDiceSigninTab(
   }
 #endif
 
-  // We would like to redirect to the NTP, but it's not possible through the
-  // `continue_url`, because Gaia cannot redirect to chrome:// URLs. Use the
-  // google base URL instead here, and the `DiceTabHelper` redirect to the NTP
-  // later.
-  // Note: Gaia rejects some continue URLs as invalid and responds with HTTP
-  // error 400. This seems to happen in particular if the continue URL is not a
-  // Google-owned domain. Chrome cannot enforce that only valid URLs are used,
-  // because the set of valid URLs is not specified.
-  const GURL continue_url =
-      (redirect_url.is_empty() || !redirect_url.SchemeIsHTTPOrHTTPS())
-          ? GURL(UIThreadSearchTermsData().GoogleBaseURLValue())
-          : redirect_url;
-
-  const GURL signin_url = GetSigninUrlForDiceSigninTab(
-      *IdentityManagerFactory::GetForProfile(GetProfile()), access_point,
-      signin_reason, email_hint, continue_url, signin_flow);
+  const DiceSigninUrlInfo signin_url_info = GetSigninUrlForDiceSigninTab(
+      *IdentityManagerFactory::GetForProfile(GetProfile()),
+      {.reason = signin_reason,
+       .email_hint = email_hint,
+       .redirect_url = redirect_url,
+       .flow = signin_flow});
+  const GURL& signin_url = signin_url_info.url;
 
   // Check if there is already a signin-tab open.
   const int dice_tab_index = FindDiceSigninTab(GetTabStripModel(), signin_url);
   if (dice_tab_index != -1) {
-    if (access_point != signin_metrics::AccessPoint::kExtensions) {
-      // Extensions do not activate the tab to prevent misbehaving extensions
-      // from keeping the signin tab focused.
-      tab_strip_model_->ActivateTabAt(
-          dice_tab_index, TabStripUserGestureDetails(
-                              TabStripUserGestureDetails::GestureType::kOther));
+    // Extensions are handled earlier: `SigninUiDelegateImplDice` returns early
+    // when `HasDiceSigninTabForExtensions()` finds the tab.
+    CHECK_NE(access_point, signin_metrics::AccessPoint::kExtensions);
+    tab_strip_model_->ActivateTabAt(
+        dice_tab_index, TabStripUserGestureDetails(
+                            TabStripUserGestureDetails::GestureType::kOther));
 
-      // Update the access point of the signin tab, so that the next signin is
-      // recorded from the latest access point.
-      DiceTabHelper::FromWebContents(
-          tab_strip_model_->GetActiveTab()->GetContents())
-          ->SetAccessPoint(access_point);
-    }
+    // Update the access point of the signin tab, so that the next signin is
+    // recorded from the latest access point.
+    DiceTabHelper::FromWebContents(
+        tab_strip_model_->GetActiveTab()->GetContents())
+        ->SetAccessPoint(access_point);
     // Do not create a new signin tab, because there is already one.
     return;
+  }
+
+  // Record metrics only when opening a new signin tab, not when reusing one.
+  if (signin_url_info.reauth_proceed_to_challenge_result) {
+    signin::RecordReauthProceedToChallengeResult(
+        *signin_url_info.reauth_proceed_to_challenge_result);
   }
 
   ShowTabOverwritingNTP(&browser_.get(), GetTabStripModel(), signin_url);
@@ -794,47 +1106,21 @@ void SigninViewController::ShowEnableHistorySyncTab(
     signin_metrics::AccessPoint access_point,
     signin_metrics::PromoAction promo_action,
     const std::string& email_hint) {
-  signin_metrics::Reason reason = signin_metrics::Reason::kSigninPrimaryAccount;
-  std::string email_to_use = email_hint;
-  signin::IdentityManager* identity_manager =
-      IdentityManagerFactory::GetForProfile(GetProfile());
-  if (identity_manager->HasPrimaryAccount(signin::ConsentLevel::kSync)) {
-    // Avoids asking for the Sync consent as it has been already given.
-    reason = signin_metrics::Reason::kReauthentication;
-    email_to_use =
-        identity_manager->GetPrimaryAccountInfo(signin::ConsentLevel::kSync)
-            .email;
-    CHECK(email_hint.empty() || gaia::AreEmailsSame(email_hint, email_to_use),
-          base::NotFatalUntil::M162);
-  }
-  ShowDiceSigninTab(reason, access_point, promo_action, email_to_use,
-                    chrome::ChromeUINewTabURLAsGURL());
+  const DiceSigninTabParams params = GetEnableHistorySyncTabParams(
+      *IdentityManagerFactory::GetForProfile(GetProfile()), email_hint);
+  ShowDiceSigninTab(params.reason, access_point, promo_action,
+                    params.email_hint, params.redirect_url, params.flow);
 }
 
 void SigninViewController::ShowDiceAddAccountTab(
     signin_metrics::AccessPoint access_point,
     const std::string& email_hint) {
-  signin::IdentityManager* identity_manager =
-      IdentityManagerFactory::GetForProfile(GetProfile());
-  signin_metrics::Reason reason =
-      identity_manager->HasPrimaryAccount(signin::ConsentLevel::kSignin)
-          ? signin_metrics::Reason::kAddSecondaryAccount
-          : signin_metrics::Reason::kSigninPrimaryAccount;
-  if (!email_hint.empty() &&
-      !identity_manager->FindExtendedAccountInfoByEmailAddress(email_hint)
-           .IsEmpty()) {
-    // If the account is already known, this is a reauth. Besides metrics, this
-    // selects the reauth/add-account Gaia URL, and (when signed out) means the
-    // tab does not track a Chrome sign-in flow in `DiceTabHelper`.
-    reason = signin_metrics::Reason::kReauthentication;
-  }
-
-  signin::Flow flow = (access_point == signin_metrics::AccessPoint::kExtensions)
-                          ? signin::Flow::PROMO
-                          : signin::Flow::NONE;
-  ShowDiceSigninTab(reason, access_point,
+  const DiceSigninTabParams params = GetDiceAddAccountTabParams(
+      *IdentityManagerFactory::GetForProfile(GetProfile()), access_point,
+      email_hint);
+  ShowDiceSigninTab(params.reason, access_point,
                     signin_metrics::PromoAction::PROMO_ACTION_NO_SIGNIN_PROMO,
-                    email_hint, /*redirect_url=*/GURL(), flow);
+                    params.email_hint, params.redirect_url, params.flow);
 }
 
 void SigninViewController::ShowGaiaLogoutTab(

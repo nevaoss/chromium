@@ -473,7 +473,7 @@ void MaybeOutputReason(std::string* out, std::string_view message) {
   if (base::FeatureList::IsEnabled(
           features::kAutofillRegionalizedPrivatePassesUxRefine) &&
       capabilities
-              .must_show_equally_weighted_buttons_for_private_passes_in_chrome_autofill() ==
+              .must_show_equally_weighted_buttons_for_private_passes_in_autofill() ==
           signin::Tribool::kUnknown) {
     MaybeOutputReason(
         debug_message,
@@ -987,6 +987,32 @@ DenseSet<EntityType> GetAutofillAmbientAutofillSupportedEntityTypes() {
     supported_types.insert(EntityType(EntityTypeName::kDriversLicense));
   }
   return supported_types;
+}
+
+bool MustShowEquallyWeightedButtons(
+    const signin::IdentityManager* identity_manager,
+    EntityType entity_type) {
+  return GetWalletPassType(entity_type,
+                           EntityInstance::RecordType::kServerWallet) ==
+             EntityInstance::WalletPassType::kPrivate &&
+         MustShowEquallyWeightedButtonsForPrivatePasses(identity_manager);
+}
+
+bool MustShowEquallyWeightedButtonsForPrivatePasses(
+    const signin::IdentityManager* identity_manager) {
+  if (!base::FeatureList::IsEnabled(
+          features::kAutofillRegionalizedPrivatePassesUxRefine)) {
+    return false;
+  }
+  if (!identity_manager) {
+    return false;
+  }
+  const AccountInfo account_info = identity_manager->FindExtendedAccountInfo(
+      identity_manager->GetPrimaryAccountInfo(signin::ConsentLevel::kSignin));
+  const signin::Tribool must_show_equally_weighted_buttons =
+      account_info.GetAccountCapabilities()
+          .must_show_equally_weighted_buttons_for_private_passes_in_autofill();
+  return must_show_equally_weighted_buttons != signin::Tribool::kFalse;
 }
 
 }  // namespace autofill

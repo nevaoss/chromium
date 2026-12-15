@@ -78,6 +78,8 @@ struct ChromeMLModelData {
   PlatformFile encoder_cache_file = kInvalidPlatformFile;
   PlatformFile adapter_cache_file = kInvalidPlatformFile;
   PlatformFile program_cache_file = kInvalidPlatformFile;
+  PlatformFile mtp_drafter_cache_file = kInvalidPlatformFile;
+  PlatformFile mtp_drafter_program_cache_file = kInvalidPlatformFile;
 
   // Null-terminated model path pointing to the model to use. Only kApuBackend
   // provides this field. Other backends provide model through the
@@ -159,6 +161,11 @@ enum class ChromeMLGenerateStatus {
 
   // Generation failed because there was an error creating the constraint.
   kInvalidConstraint,
+
+  // Generation failed because the session's context window (KV cache) was
+  // exceeded, so the input could not be processed or no output could be
+  // generated. This is the last output.
+  kContextWindowExceeded,
 };
 using ChromeMLExecutionStatus = ChromeMLGenerateStatus;
 

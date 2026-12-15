@@ -4,8 +4,11 @@
 
 #include "chrome/browser/glic/service/metrics/glic_instance_metrics.h"
 
+#include <cstdint>
 #include <memory>
 #include <optional>
+#include <string>
+#include <vector>
 
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/metrics/user_action_tester.h"
@@ -26,6 +29,7 @@
 #include "chrome/browser/glic/service/glic_state_tracker.h"
 #include "chrome/browser/glic/service/metrics/metrics_types.h"
 #include "chrome/browser/glic/test_support/mock_glic_keyed_service.h"
+#include "chrome/browser/glic/test_support/structured_metrics_test_util.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/profiles/profile_manager.h"
 #include "chrome/browser/signin/identity_manager_factory.h"
@@ -35,6 +39,7 @@
 #include "chrome/test/base/testing_profile.h"
 #include "chrome/test/base/testing_profile_manager.h"
 #include "components/metrics/profile_metrics_service.h"
+#include "components/metrics/structured/buildflags/buildflags.h"
 #include "components/prefs/pref_service.h"
 #include "components/skills/public/skills_metrics.h"
 #include "components/split_tabs/split_tab_id.h"
@@ -47,6 +52,10 @@
 #include "testing/gtest/include/gtest/gtest.h"
 #include "ui/base/unowned_user_data/unowned_user_data_host.h"
 #include "ui/gfx/geometry/size.h"
+
+#if BUILDFLAG(STRUCTURED_METRICS_ENABLED)
+#include "components/metrics/structured/structured_events.h"
+#endif
 
 namespace glic {
 namespace {
@@ -3541,6 +3550,18 @@ TEST_F(GlicInstanceMetricsTest,
 }
 
 TEST_F(GlicInstanceMetricsTest,
+       NativeFreTriggered_RecordsActionOnlyForNativeFreOpen) {
+  metrics_.OnOpen(mojom::InvocationSource::kFre,
+                  ShowOptions::ForSidePanel(mock_tab_));
+  EXPECT_EQ(user_action_tester_.GetActionCount("Glic.Fre.NativeFreTriggered"),
+            0);
+
+  metrics_.OnOpen(mojom::InvocationSource::kFre, MakeNativeFreShowOptions());
+  EXPECT_EQ(user_action_tester_.GetActionCount("Glic.Fre.NativeFreTriggered"),
+            1);
+}
+
+TEST_F(GlicInstanceMetricsTest,
        NativeFreDismissOrError_SuppressesLoadingDismissAndActionableMetrics) {
   ShowOptions show_options = MakeNativeFreShowOptions();
 
@@ -3646,5 +3667,598 @@ TEST_F(GlicInstanceMetricsTest,
                                       1);
   histogram_tester_.ExpectTotalCount("Glic.Fre.AcceptToChatActionable", 2);
 }
+
+#if BUILDFLAG(STRUCTURED_METRICS_ENABLED)
+
+TEST_F(GlicInstanceMetricsTest,
+       OnClientLoadErrorRecordsStructuredReasonsAndInvocationId) {
+  using StructuredReason =
+      metrics::structured::events::v2::glic::GlicClientLoadErrorReason;
+  static constexpr struct {
+    ClientLoadErrorReason reason;
+    StructuredReason structured_reason;
+  } kCases[] = {
+      {ClientLoadErrorReason::kOffline, StructuredReason::OFFLINE},
+      {ClientLoadErrorReason::kGuestLoadFailed,
+       StructuredReason::GUEST_LOAD_FAILED},
+      {ClientLoadErrorReason::kGuestHttpClientError,
+       StructuredReason::GUEST_HTTP_CLIENT_ERROR},
+      {ClientLoadErrorReason::kGuestHttpServerError,
+       StructuredReason::GUEST_HTTP_SERVER_ERROR},
+  };
+
+  constexpr uint64_t kInvocationId = 42;
+  metrics_.SetActiveInvocationId(kInvocationId);
+
+  for (const auto& c : kCases) {
+    SCOPED_TRACE(static_cast<int>(c.reason));
+    ScopedStructuredEventCapture capture;
+    metrics_.OnClientLoadError(c.reason);
+    auto events = capture.GetEvents("ClientLoadError");
+    ASSERT_EQ(events.size(), 1u);
+    EXPECT_EQ(GetIntMetric(*events[0], "Reason"),
+              static_cast<int>(c.structured_reason));
+    EXPECT_EQ(GetIntMetric(*events[0], "InvocationId"),
+              static_cast<int64_t>(kInvocationId));
+  }
+}
+
+// FreImpression / FreDecision structured events. structured.xml
+// GlicFreDecision wire values; these must not change.
+constexpr int kFreAcceptedWireValue = 0;
+constexpr int kFreNoThanksWireValue = 1;
+constexpr int kFrePanelClosedWireValue = 2;
+constexpr int kFreInstanceDestroyedWireValue = 3;
+constexpr int kFreAcceptedElsewhereWireValue = 4;
+constexpr uint64_t kInvocationId = 0x1234567890abcdefULL;
+
+class GlicInstanceMetricsFreAttemptTest : public GlicInstanceMetricsTest {
+ public:
+  GlicInstanceMetricsFreAttemptTest() {
+    feature_list_.InitAndEnableFeature(features::kGlicOptInImpressionMetrics);
+    SetConsented(false);
+  }
+
+ protected:
+  void SetConsented(bool consented) {
+    profile_.GetPrefs()->SetInteger(
+        prefs::kGlicCompletedFre,
+        static_cast<int>(consented ? prefs::FreStatus::kCompleted
+                                   : prefs::FreStatus::kNotStarted));
+  }
+
+  // Opens the panel the way an invocation does: the handler sets the active
+  // invocation id before any task runs, then the show task opens the panel.
+  void OpenUnconsented() {
+    metrics_.SetActiveInvocationId(kInvocationId);
+    metrics_.OnVisibilityChanged(true);
+    metrics_.OnOpen(mojom::InvocationSource::kTopChromeButton,
+                    ShowOptions{FloatingShowOptions{}});
+    // A toggle invocation completes as soon as the panel is open.
+    metrics_.SetActiveInvocationId(std::nullopt);
+  }
+
+  void ShowFre() {
+    metrics_.OnOptinImpression();
+    metrics_.OnClientReady();
+  }
+
+  ScopedStructuredEventCapture capture_;
+
+ private:
+  base::test::ScopedFeatureList feature_list_;
+};
+
+TEST_F(GlicInstanceMetricsFreAttemptTest, ImpressionKeyedByOpeningInvocation) {
+  OpenUnconsented();
+  task_environment_.FastForwardBy(base::Milliseconds(300));
+  ShowFre();
+
+  auto events = capture_.GetEvents("FreImpression");
+  ASSERT_EQ(events.size(), 1u);
+  EXPECT_EQ(GetIntMetric(*events[0], "InvocationId"),
+            static_cast<int64_t>(kInvocationId));
+  EXPECT_EQ(GetIntMetric(*events[0], "InvocationSource"),
+            static_cast<int>(mojom::InvocationSource::kTopChromeButton));
+  EXPECT_EQ(GetIntMetric(*events[0], "ElapsedMs"), 300);
+}
+
+TEST_F(GlicInstanceMetricsFreAttemptTest, ImpressionRecordedOnceWhileVisible) {
+  OpenUnconsented();
+  ShowFre();
+  metrics_.OnOptinImpression();
+
+  EXPECT_EQ(capture_.GetEvents("FreImpression").size(), 1u);
+}
+
+// A warmed instance reports the impression before it is shown; the attempt
+// starts when the panel opens and records the impression then, not while
+// the instance sits in the warming pool.
+TEST_F(GlicInstanceMetricsFreAttemptTest, WarmedImpressionWaitsForOpen) {
+  metrics_.OnOptinImpression();
+  metrics_.OnClientReady();
+  EXPECT_TRUE(capture_.GetEvents("FreImpression").empty());
+
+  OpenUnconsented();
+
+  auto events = capture_.GetEvents("FreImpression");
+  ASSERT_EQ(events.size(), 1u);
+  EXPECT_EQ(GetIntMetric(*events[0], "InvocationId"),
+            static_cast<int64_t>(kInvocationId));
+  EXPECT_EQ(GetIntMetric(*events[0], "ElapsedMs"), 0);
+}
+
+TEST_F(GlicInstanceMetricsFreAttemptTest, NoAttemptWhenConsented) {
+  SetConsented(true);
+  OpenUnconsented();
+  ShowFre();
+  metrics_.OnClose();
+
+  EXPECT_TRUE(capture_.GetEvents("FreImpression").empty());
+  EXPECT_TRUE(capture_.GetEvents("FreDecision").empty());
+}
+
+TEST_F(GlicInstanceMetricsFreAttemptTest, AcceptedEndsAttempt) {
+  OpenUnconsented();
+  ShowFre();
+  task_environment_.FastForwardBy(base::Milliseconds(1500));
+  metrics_.OnOnboardingCompleted();
+  SetConsented(true);
+  metrics_.OnClose();
+
+  auto events = capture_.GetEvents("FreDecision");
+  ASSERT_EQ(events.size(), 1u);
+  EXPECT_EQ(GetIntMetric(*events[0], "Decision"), kFreAcceptedWireValue);
+  EXPECT_EQ(GetIntMetric(*events[0], "InvocationId"),
+            static_cast<int64_t>(kInvocationId));
+  EXPECT_EQ(GetIntMetric(*events[0], "InvocationSource"),
+            static_cast<int>(mojom::InvocationSource::kTopChromeButton));
+  EXPECT_EQ(GetIntMetric(*events[0], "ImpressionRecorded"), 1);
+  EXPECT_EQ(GetIntMetric(*events[0], "ElapsedMs"), 1500);
+}
+
+// "No thanks" closes the panel; the explicit decision must win over the
+// close that follows it.
+TEST_F(GlicInstanceMetricsFreAttemptTest, NoThanksIsNotPanelClosed) {
+  OpenUnconsented();
+  ShowFre();
+  metrics_.OnOptinRejected();
+  metrics_.OnClose();
+
+  auto events = capture_.GetEvents("FreDecision");
+  ASSERT_EQ(events.size(), 1u);
+  EXPECT_EQ(GetIntMetric(*events[0], "Decision"), kFreNoThanksWireValue);
+  EXPECT_EQ(GetIntMetric(*events[0], "InvocationId"),
+            static_cast<int64_t>(kInvocationId));
+}
+
+TEST_F(GlicInstanceMetricsFreAttemptTest, PanelClosedWithoutImpression) {
+  OpenUnconsented();
+  metrics_.OnClose();
+
+  auto events = capture_.GetEvents("FreDecision");
+  ASSERT_EQ(events.size(), 1u);
+  EXPECT_EQ(GetIntMetric(*events[0], "Decision"), kFrePanelClosedWireValue);
+  EXPECT_EQ(GetIntMetric(*events[0], "ImpressionRecorded"), 0);
+  EXPECT_EQ(GetIntMetric(*events[0], "InvocationId"),
+            static_cast<int64_t>(kInvocationId));
+}
+
+// Each open while unconsented is its own attempt with its own invocation.
+// The web client reports the opt-in impression once per load, so a reopen of
+// the same guest gets its impression from that earlier report.
+TEST_F(GlicInstanceMetricsFreAttemptTest, ReopenStartsNewAttempt) {
+  OpenUnconsented();
+  ShowFre();
+  metrics_.OnClose();
+  metrics_.OnVisibilityChanged(false);
+
+  metrics_.SetActiveInvocationId(kInvocationId + 1);
+  metrics_.OnVisibilityChanged(true);
+  metrics_.OnOpen(mojom::InvocationSource::kOsHotkey,
+                  ShowOptions{FloatingShowOptions{}});
+  metrics_.SetActiveInvocationId(std::nullopt);
+  metrics_.OnOnboardingCompleted();
+
+  auto impressions = capture_.GetEvents("FreImpression");
+  ASSERT_EQ(impressions.size(), 2u);
+  EXPECT_EQ(GetIntMetric(*impressions[1], "InvocationId"),
+            static_cast<int64_t>(kInvocationId + 1));
+  EXPECT_EQ(GetIntMetric(*impressions[1], "ElapsedMs"), 0);
+
+  auto events = capture_.GetEvents("FreDecision");
+  ASSERT_EQ(events.size(), 2u);
+  EXPECT_EQ(GetIntMetric(*events[0], "Decision"), kFrePanelClosedWireValue);
+  EXPECT_EQ(GetIntMetric(*events[1], "Decision"), kFreAcceptedWireValue);
+  EXPECT_EQ(GetIntMetric(*events[1], "ImpressionRecorded"), 1);
+  EXPECT_EQ(GetIntMetric(*events[1], "InvocationId"),
+            static_cast<int64_t>(kInvocationId + 1));
+  EXPECT_EQ(GetIntMetric(*events[1], "InvocationSource"),
+            static_cast<int>(mojom::InvocationSource::kOsHotkey));
+}
+
+// A reopen that shows the panel before it is visible records the impression
+// once the panel becomes visible, not at open.
+TEST_F(GlicInstanceMetricsFreAttemptTest, ReopenImpressionWaitsForVisible) {
+  OpenUnconsented();
+  ShowFre();
+  metrics_.OnClose();
+  metrics_.OnVisibilityChanged(false);
+
+  metrics_.SetActiveInvocationId(kInvocationId + 1);
+  metrics_.OnOpen(mojom::InvocationSource::kOsHotkey,
+                  ShowOptions{FloatingShowOptions{}});
+  EXPECT_EQ(capture_.GetEvents("FreImpression").size(), 1u);
+  task_environment_.FastForwardBy(base::Milliseconds(250));
+  metrics_.OnVisibilityChanged(true);
+
+  auto impressions = capture_.GetEvents("FreImpression");
+  ASSERT_EQ(impressions.size(), 2u);
+  EXPECT_EQ(GetIntMetric(*impressions[1], "ElapsedMs"), 250);
+}
+
+// A new guest document (reload or crash) has to report the impression again
+// before a reopened attempt counts one.
+TEST_F(GlicInstanceMetricsFreAttemptTest, GuestResetClearsReportedImpression) {
+  OpenUnconsented();
+  ShowFre();
+  metrics_.OnClose();
+  metrics_.OnVisibilityChanged(false);
+  metrics_.OnGuestReset();
+
+  metrics_.SetActiveInvocationId(kInvocationId + 1);
+  metrics_.OnVisibilityChanged(true);
+  metrics_.OnOpen(mojom::InvocationSource::kOsHotkey,
+                  ShowOptions{FloatingShowOptions{}});
+  EXPECT_EQ(capture_.GetEvents("FreImpression").size(), 1u);
+
+  metrics_.OnOptinImpression();
+  EXPECT_EQ(capture_.GetEvents("FreImpression").size(), 2u);
+}
+
+// The native FRE card is the consent screen: the impression is recorded on
+// open, before any web client is ready, and accepting it ends the attempt.
+TEST_F(GlicInstanceMetricsFreAttemptTest, NativeFreImpressionAndAccept) {
+  ShowOptions show_options = MakeNativeFreShowOptions();
+  show_options.invocation_source = mojom::InvocationSource::kFre;
+  metrics_.SetActiveInvocationId(kInvocationId);
+  metrics_.OnWillShow(show_options, /*has_conversation_id=*/false);
+  metrics_.OnVisibilityChanged(true);
+  metrics_.OnOpen(mojom::InvocationSource::kFre, show_options);
+
+  auto impressions = capture_.GetEvents("FreImpression");
+  ASSERT_EQ(impressions.size(), 1u);
+  EXPECT_EQ(GetIntMetric(*impressions[0], "InvocationId"),
+            static_cast<int64_t>(kInvocationId));
+
+  // GlicInstanceImpl::AcceptNativeFre() reports both.
+  metrics_.OnNativeFreAccepted();
+  metrics_.OnOnboardingCompleted();
+  SetConsented(true);
+  metrics_.OnClose();
+
+  auto events = capture_.GetEvents("FreDecision");
+  ASSERT_EQ(events.size(), 1u);
+  EXPECT_EQ(GetIntMetric(*events[0], "Decision"), kFreAcceptedWireValue);
+  EXPECT_EQ(GetIntMetric(*events[0], "ImpressionRecorded"), 1);
+}
+
+TEST_F(GlicInstanceMetricsFreAttemptTest, AcceptedElsewhere) {
+  OpenUnconsented();
+  ShowFre();
+  SetConsented(true);
+  metrics_.OnClose();
+
+  auto events = capture_.GetEvents("FreDecision");
+  ASSERT_EQ(events.size(), 1u);
+  EXPECT_EQ(GetIntMetric(*events[0], "Decision"),
+            kFreAcceptedElsewhereWireValue);
+}
+
+TEST_F(GlicInstanceMetricsFreAttemptTest,
+       WebImpressionRecordedWhenOptInUmaDisabled) {
+  base::test::ScopedFeatureList disabled_feature;
+  disabled_feature.InitAndDisableFeature(features::kGlicOptInImpressionMetrics);
+
+  OpenUnconsented();
+  ShowFre();
+  metrics_.OnOnboardingCompleted();
+
+  EXPECT_EQ(
+      user_action_tester_.GetActionCount("Glic.Onboarding.OptInImpression"), 0);
+  histogram_tester_.ExpectTotalCount(
+      "Glic.Onboarding.OptInImpression.FlowSource", 0);
+  ASSERT_EQ(capture_.GetEvents("FreImpression").size(), 1u);
+  auto decisions = capture_.GetEvents("FreDecision");
+  ASSERT_EQ(decisions.size(), 1u);
+  EXPECT_EQ(GetIntMetric(*decisions[0], "Decision"), kFreAcceptedWireValue);
+  EXPECT_EQ(GetIntMetric(*decisions[0], "ImpressionRecorded"), 1);
+}
+
+// Detach(), Attach(), and inactive-embedder closes call OnClose(false) while
+// the FRE remains open on another surface; they must not end the attempt.
+TEST_F(GlicInstanceMetricsFreAttemptTest,
+       InactiveEmbedderCloseKeepsAttemptOpen) {
+  OpenUnconsented();
+  ShowFre();
+  // Detach opens the floaty and closes the old side panel embedder.
+  metrics_.OnOpen(mojom::InvocationSource::kDetachAttachButton,
+                  ShowOptions{FloatingShowOptions{}});
+  metrics_.OnClose(/*is_active_embedder=*/false);
+  EXPECT_TRUE(capture_.GetEvents("FreDecision").empty());
+  EXPECT_EQ(capture_.GetEvents("FreImpression").size(), 1u);
+
+  // Attach deactivates the floaty before opening the side panel.
+  metrics_.OnClose(/*is_active_embedder=*/false);
+  metrics_.OnOpen(mojom::InvocationSource::kDetachAttachButton,
+                  ShowOptions::ForSidePanel(mock_tab_));
+  EXPECT_TRUE(capture_.GetEvents("FreDecision").empty());
+  EXPECT_EQ(capture_.GetEvents("FreImpression").size(), 1u);
+
+  metrics_.OnOnboardingCompleted();
+  auto events = capture_.GetEvents("FreDecision");
+  ASSERT_EQ(events.size(), 1u);
+  EXPECT_EQ(GetIntMetric(*events[0], "Decision"), kFreAcceptedWireValue);
+  EXPECT_EQ(GetIntMetric(*events[0], "ImpressionRecorded"), 1);
+  EXPECT_EQ(GetIntMetric(*events[0], "InvocationId"),
+            static_cast<int64_t>(kInvocationId));
+}
+
+TEST_F(GlicInstanceMetricsFreAttemptTest, InstanceDestroyedWhilePending) {
+  {
+    GlicInstanceMetrics metrics(&profile_metrics_service_, &profile_);
+    metrics.SetActiveInvocationId(kInvocationId);
+    metrics.OnVisibilityChanged(true);
+    metrics.OnOpen(mojom::InvocationSource::kTopChromeButton,
+                   ShowOptions{FloatingShowOptions{}});
+  }
+
+  auto events = capture_.GetEvents("FreDecision");
+  ASSERT_EQ(events.size(), 1u);
+  EXPECT_EQ(GetIntMetric(*events[0], "Decision"),
+            kFreInstanceDestroyedWireValue);
+  EXPECT_EQ(GetIntMetric(*events[0], "InvocationId"),
+            static_cast<int64_t>(kInvocationId));
+}
+
+// Like OnClose(), destruction after the profile consented through another
+// surface is not a pending FRE being lost.
+TEST_F(GlicInstanceMetricsFreAttemptTest,
+       InstanceDestroyedAfterConsentElsewhere) {
+  {
+    GlicInstanceMetrics metrics(&profile_metrics_service_, &profile_);
+    metrics.SetActiveInvocationId(kInvocationId);
+    metrics.OnVisibilityChanged(true);
+    metrics.OnOpen(mojom::InvocationSource::kTopChromeButton,
+                   ShowOptions{FloatingShowOptions{}});
+    SetConsented(true);
+  }
+
+  auto events = capture_.GetEvents("FreDecision");
+  ASSERT_EQ(events.size(), 1u);
+  EXPECT_EQ(GetIntMetric(*events[0], "Decision"),
+            kFreAcceptedElsewhereWireValue);
+}
+
+// A decision reported without an attempt in flight is still recorded, just
+// without an invocation to join it to.
+TEST_F(GlicInstanceMetricsFreAttemptTest, DecisionWithoutAttempt) {
+  metrics_.OnOnboardingCompleted();
+
+  auto events = capture_.GetEvents("FreDecision");
+  ASSERT_EQ(events.size(), 1u);
+  EXPECT_EQ(GetIntMetric(*events[0], "Decision"), kFreAcceptedWireValue);
+  EXPECT_EQ(GetIntMetric(*events[0], "InvocationId"), std::nullopt);
+  EXPECT_EQ(GetIntMetric(*events[0], "ElapsedMs"), std::nullopt);
+}
+
+#endif  // BUILDFLAG(STRUCTURED_METRICS_ENABLED)
+
+#if BUILDFLAG(STRUCTURED_METRICS_ENABLED)
+
+// TurnSubmitted / TurnTerminated structured events. structured.xml
+// GlicTurnEnd wire values; these must not change.
+constexpr int kTurnEndResponseCompletedWireValue = 0;
+constexpr int kTurnEndStoppedByUserWireValue = 1;
+constexpr int kTurnEndStoppedOtherWireValue = 2;
+constexpr int kTurnEndSupersededWireValue = 3;
+constexpr int kTurnEndInstanceDestroyedWireValue = 4;
+
+class GlicInstanceMetricsTurnEventsTest : public GlicInstanceMetricsTest {
+ public:
+  GlicInstanceMetricsTurnEventsTest() {
+    profile_.GetPrefs()->SetInteger(
+        prefs::kGlicCompletedFre,
+        static_cast<int>(prefs::FreStatus::kCompleted));
+    metrics_.OnVisibilityChanged(true);
+  }
+
+ protected:
+  void Submit() { Submit(mojom::PromptType::kTypedText); }
+  void Submit(mojom::PromptType prompt_type) {
+    metrics_.OnUserInputSubmitted(mojom::WebClientMode::kText, prompt_type);
+  }
+
+  ScopedStructuredEventCapture capture_;
+};
+
+TEST_F(GlicInstanceMetricsTurnEventsTest, SubmittedAndCompleted) {
+  // Simulate a toggle open whose invocation finishes as soon as the panel is
+  // open, before the user types a prompt.
+  metrics_.SetActiveInvocationId(kInvocationId);
+  metrics_.OnOpen(mojom::InvocationSource::kTopChromeButton,
+                  ShowOptions{FloatingShowOptions{}});
+  metrics_.SetActiveInvocationId(std::nullopt);
+  Submit(mojom::PromptType::kZeroStateSuggestions);
+  metrics_.DidRequestContextFromFocusedTab();
+  task_environment_.FastForwardBy(base::Milliseconds(400));
+  metrics_.OnResponseStarted();
+  task_environment_.FastForwardBy(base::Milliseconds(600));
+  metrics_.OnResponseStopped(mojom::ResponseStopCause::kUnknown);
+
+  auto submitted = capture_.GetEvents("TurnSubmitted");
+  ASSERT_EQ(submitted.size(), 1u);
+  EXPECT_EQ(GetIntMetric(*submitted[0], "InvocationId"),
+            static_cast<int64_t>(kInvocationId));
+  EXPECT_EQ(GetIntMetric(*submitted[0], "TurnSeq"), 1);
+  EXPECT_EQ(GetIntMetric(*submitted[0], "PreConsent"), 0);
+  EXPECT_EQ(GetIntMetric(*submitted[0], "PromptType"),
+            static_cast<int>(mojom::PromptType::kZeroStateSuggestions));
+  EXPECT_EQ(GetIntMetric(*submitted[0], "InputMode"),
+            static_cast<int>(mojom::WebClientMode::kText));
+
+  auto terminated = capture_.GetEvents("TurnTerminated");
+  ASSERT_EQ(terminated.size(), 1u);
+  EXPECT_EQ(GetIntMetric(*terminated[0], "InvocationId"),
+            static_cast<int64_t>(kInvocationId));
+  EXPECT_EQ(GetIntMetric(*terminated[0], "TurnSeq"), 1);
+  EXPECT_EQ(GetIntMetric(*terminated[0], "End"),
+            kTurnEndResponseCompletedWireValue);
+  EXPECT_EQ(GetIntMetric(*terminated[0], "HadContext"), 1);
+  EXPECT_EQ(GetIntMetric(*terminated[0], "TimeToResponseStartMs"), 400);
+  EXPECT_EQ(GetIntMetric(*terminated[0], "TimeToEndMs"), 1000);
+
+  // Closing the panel clears the open invocation id.
+  metrics_.OnClose();
+  Submit();
+  submitted = capture_.GetEvents("TurnSubmitted");
+  ASSERT_EQ(submitted.size(), 2u);
+  EXPECT_EQ(GetIntMetric(*submitted[1], "InvocationId"), std::nullopt);
+}
+
+TEST_F(GlicInstanceMetricsTurnEventsTest, StopCausesMapToEnds) {
+  Submit();
+  metrics_.OnResponseStopped(mojom::ResponseStopCause::kUser);
+  Submit();
+  metrics_.OnResponseStopped(mojom::ResponseStopCause::kOther);
+
+  auto terminated = capture_.GetEvents("TurnTerminated");
+  ASSERT_EQ(terminated.size(), 2u);
+  EXPECT_EQ(GetIntMetric(*terminated[0], "TurnSeq"), 1);
+  EXPECT_EQ(GetIntMetric(*terminated[0], "End"),
+            kTurnEndStoppedByUserWireValue);
+  EXPECT_EQ(GetIntMetric(*terminated[1], "TurnSeq"), 2);
+  EXPECT_EQ(GetIntMetric(*terminated[1], "End"), kTurnEndStoppedOtherWireValue);
+  // A stop without a prior OnResponseStarted() leaves TimeToResponseStartMs
+  // unset so pre-first-token failures and cancellations stay distinguishable.
+  EXPECT_EQ(GetIntMetric(*terminated[0], "TimeToResponseStartMs"),
+            std::nullopt);
+  EXPECT_EQ(GetIntMetric(*terminated[1], "TimeToResponseStartMs"),
+            std::nullopt);
+}
+
+// A turn the client never reports an outcome for is terminated when the next
+// input replaces it.
+TEST_F(GlicInstanceMetricsTurnEventsTest, SupersededTurn) {
+  Submit();
+  task_environment_.FastForwardBy(base::Milliseconds(5000));
+  Submit();
+  metrics_.OnResponseStopped(mojom::ResponseStopCause::kUnknown);
+
+  auto terminated = capture_.GetEvents("TurnTerminated");
+  ASSERT_EQ(terminated.size(), 2u);
+  EXPECT_EQ(GetIntMetric(*terminated[0], "TurnSeq"), 1);
+  EXPECT_EQ(GetIntMetric(*terminated[0], "End"), kTurnEndSupersededWireValue);
+  EXPECT_EQ(GetIntMetric(*terminated[0], "TimeToResponseStartMs"),
+            std::nullopt);
+  EXPECT_EQ(GetIntMetric(*terminated[0], "TimeToEndMs"), 5000);
+  EXPECT_EQ(GetIntMetric(*terminated[1], "TurnSeq"), 2);
+  EXPECT_EQ(GetIntMetric(*terminated[1], "End"),
+            kTurnEndResponseCompletedWireValue);
+}
+
+TEST_F(GlicInstanceMetricsTurnEventsTest, TerminatedOnceOnly) {
+  Submit();
+  metrics_.OnResponseStopped(mojom::ResponseStopCause::kUnknown);
+  // A second stop for the same turn, or a stop with no turn, adds nothing.
+  metrics_.OnResponseStopped(mojom::ResponseStopCause::kUnknown);
+
+  EXPECT_EQ(capture_.GetEvents("TurnTerminated").size(), 1u);
+}
+
+TEST_F(GlicInstanceMetricsTurnEventsTest, InstanceDestroyedWhilePending) {
+  {
+    GlicInstanceMetrics metrics(&profile_metrics_service_, &profile_);
+    metrics.OnVisibilityChanged(true);
+    metrics.OnUserInputSubmitted(mojom::WebClientMode::kText,
+                                 mojom::PromptType::kTypedText);
+    metrics.OnResponseStarted();
+  }
+
+  auto terminated = capture_.GetEvents("TurnTerminated");
+  ASSERT_EQ(terminated.size(), 1u);
+  EXPECT_EQ(GetIntMetric(*terminated[0], "End"),
+            kTurnEndInstanceDestroyedWireValue);
+  EXPECT_NE(GetIntMetric(*terminated[0], "TimeToResponseStartMs"),
+            std::nullopt);
+}
+
+TEST_F(GlicInstanceMetricsTurnEventsTest, PreConsentTurn) {
+  profile_.GetPrefs()->SetInteger(
+      prefs::kGlicCompletedFre,
+      static_cast<int>(prefs::FreStatus::kNotStarted));
+  Submit();
+  profile_.GetPrefs()->SetInteger(
+      prefs::kGlicCompletedFre, static_cast<int>(prefs::FreStatus::kCompleted));
+  metrics_.OnResponseStopped(mojom::ResponseStopCause::kUnknown);
+
+  auto submitted = capture_.GetEvents("TurnSubmitted");
+  ASSERT_EQ(submitted.size(), 1u);
+  EXPECT_EQ(GetIntMetric(*submitted[0], "PreConsent"), 1);
+  EXPECT_EQ(GetIntMetric(*submitted[0], "InvocationId"), std::nullopt);
+  auto terminated = capture_.GetEvents("TurnTerminated");
+  ASSERT_EQ(terminated.size(), 1u);
+  EXPECT_EQ(GetIntMetric(*terminated[0], "PreConsent"), 1);
+}
+
+// A message-first prompt is held by the client and released only after the
+// user consented, so the profile is already consented at submit time; the
+// hold report is what marks it pre-consent. It applies to that turn only.
+TEST_F(GlicInstanceMetricsTurnEventsTest, HeldPromptIsPreConsent) {
+  metrics_.OnUserInputHeldForOnboarding();
+  Submit();
+  metrics_.OnResponseStopped(mojom::ResponseStopCause::kUnknown);
+  Submit();
+  metrics_.OnResponseStopped(mojom::ResponseStopCause::kUnknown);
+
+  auto submitted = capture_.GetEvents("TurnSubmitted");
+  ASSERT_EQ(submitted.size(), 2u);
+  EXPECT_EQ(GetIntMetric(*submitted[0], "PreConsent"), 1);
+  EXPECT_EQ(GetIntMetric(*submitted[1], "PreConsent"), 0);
+  auto terminated = capture_.GetEvents("TurnTerminated");
+  ASSERT_EQ(terminated.size(), 2u);
+  EXPECT_EQ(GetIntMetric(*terminated[0], "PreConsent"), 1);
+  EXPECT_EQ(GetIntMetric(*terminated[1], "PreConsent"), 0);
+}
+
+// A hold that is never released in this open does not leak into the next
+// open's first turn.
+TEST_F(GlicInstanceMetricsTurnEventsTest, HeldPromptClearedOnClose) {
+  metrics_.OnUserInputHeldForOnboarding();
+  metrics_.OnClose();
+  metrics_.OnVisibilityChanged(false);
+  metrics_.OnVisibilityChanged(true);
+  Submit();
+
+  auto submitted = capture_.GetEvents("TurnSubmitted");
+  ASSERT_EQ(submitted.size(), 1u);
+  EXPECT_EQ(GetIntMetric(*submitted[0], "PreConsent"), 0);
+}
+
+// Inputs the instance metrics reject (hidden panel, response in progress)
+// are not turns.
+TEST_F(GlicInstanceMetricsTurnEventsTest, RejectedInputIsNotATurn) {
+  Submit();
+  metrics_.OnResponseStarted();
+  Submit();  // kInputSubmittedWhileResponseInProgress.
+  metrics_.OnResponseStopped(mojom::ResponseStopCause::kUnknown);
+  metrics_.OnVisibilityChanged(false);
+  Submit();  // kInputSubmittedWhileHidden.
+
+  EXPECT_EQ(capture_.GetEvents("TurnSubmitted").size(), 1u);
+  EXPECT_EQ(capture_.GetEvents("TurnTerminated").size(), 1u);
+}
+
+#endif  // BUILDFLAG(STRUCTURED_METRICS_ENABLED)
 
 }  // namespace glic

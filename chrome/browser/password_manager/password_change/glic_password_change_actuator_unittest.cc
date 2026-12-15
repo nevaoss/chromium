@@ -13,7 +13,7 @@
 #include "base/memory/raw_ptr.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/test/bind.h"
-#include "base/test/gmock_callback_support.h"
+#include "base/test/gmock_expected_support.h"
 #include "base/test/gmock_move_support.h"
 #include "base/test/test_future.h"
 #include "chrome/browser/actor/actor_keyed_service.h"
@@ -24,7 +24,6 @@
 #include "chrome/browser/actor/actor_task.h"
 #include "chrome/browser/actor/actor_test_util.h"
 #include "chrome/browser/actor/execution_engine.h"
-#include "chrome/browser/affiliations/affiliation_service_factory.h"
 #include "chrome/browser/glic/glic_profile_manager.h"
 #include "chrome/browser/glic/host/glic.mojom.h"
 #include "chrome/browser/glic/public/glic_enabling.h"
@@ -38,13 +37,27 @@
 #include "chrome/test/base/fake_profile_manager.h"
 #include "chrome/test/base/testing_browser_process.h"
 #include "chrome/test/base/testing_profile_manager.h"
+#include "components/affiliations/core/browser/affiliation_service.h"
+#include "components/affiliations/core/browser/affiliation_utils.h"
 #include "components/affiliations/core/browser/match_type.h"
-#include "components/affiliations/core/browser/mock_affiliation_service.h"
+#include "components/autofill/core/common/autofill_test_util.h"
+#include "components/autofill/core/common/form_data.h"
+#include "components/autofill/core/common/form_field_data.h"
+#include "components/autofill/core/common/signatures.h"
 #include "components/origin_gating/core/task_policy_config.h"
 #include "components/password_manager/core/browser/actor_login/password_change_from_checkup_actor_login_service.h"
+#include "components/password_manager/core/browser/fake_form_fetcher.h"
+#include "components/password_manager/core/browser/leak_detection_dialog_utils.h"
 #include "components/password_manager/core/browser/password_form.h"
+#include "components/password_manager/core/browser/password_form_manager.h"
+#include "components/password_manager/core/browser/password_form_prediction_waiter.h"
+#include "components/password_manager/core/browser/password_generation_frame_helper.h"
+#include "components/password_manager/core/browser/password_save_manager_impl.h"
+#include "components/password_manager/core/browser/password_store/mock_password_store_interface.h"
 #include "components/password_manager/core/browser/password_store/password_form_converters.h"
 #include "components/password_manager/core/browser/password_store/stored_credential.h"
+#include "components/password_manager/core/browser/stub_password_manager_client.h"
+#include "components/password_manager/core/browser/stub_password_manager_driver.h"
 #include "components/tabs/public/mock_tab_interface.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/web_contents_delegate.h"
@@ -84,8 +97,79 @@ class MockWebContentsDelegate : public content::WebContentsDelegate {
               (override));
 };
 
-password_manager::StoredCredential CreateTestCredential() {
-  GURL url(kTestUrl);
+class MockGenerationPasswordManagerClient
+    : public password_manager::StubPasswordManagerClient {
+ public:
+  MOCK_METHOD(password_manager::PasswordStoreInterface*,
+              GetProfilePasswordStore,
+              (),
+              (const, override));
+};
+
+class MockGenerationPasswordManagerDriver
+    : public password_manager::StubPasswordManagerDriver {
+ public:
+  MOCK_METHOD(password_manager::PasswordGenerationFrameHelper*,
+              GetPasswordGenerationHelper,
+              (),
+              (override));
+};
+
+class MockPasswordGenerationFrameHelper
+    : public password_manager::PasswordGenerationFrameHelper {
+ public:
+  using password_manager::PasswordGenerationFrameHelper::
+      PasswordGenerationFrameHelper;
+  MOCK_METHOD(autofill::PasswordRequirementsSpec,
+              GetPasswordRequirementsSpec,
+              (const GURL&,
+               autofill::password_generation::PasswordGenerationType,
+               autofill::FormSignature,
+               autofill::FieldSignature,
+               uint64_t),
+              (override));
+};
+
+// Creates a change password form with a current and a new password field.
+autofill::FormData CreateChangePasswordFormData() {
+  std::vector<autofill::FormFieldData> fields;
+  fields.push_back(autofill::test::CreateTestFormField(
+      /*label=*/"Password:", /*name=*/"password", /*value=*/"",
+      autofill::FormControlType::kInputPassword));
+  fields.back().set_renderer_id(autofill::FieldRendererId(1));
+  fields.back().set_is_enabled(true);
+  fields.push_back(autofill::test::CreateTestFormField(
+      /*label=*/"New Password:", /*name=*/"new-password", /*value=*/"",
+      autofill::FormControlType::kInputPassword));
+  fields.back().set_renderer_id(autofill::FieldRendererId(2));
+  fields.back().set_is_enabled(true);
+  autofill::FormData form;
+  form.set_url(GURL(kTestUrl));
+  form.set_fields(std::move(fields));
+  return form;
+}
+
+// Creates a login form with a username and a password field.
+autofill::FormData CreateLoginFormData() {
+  std::vector<autofill::FormFieldData> fields;
+  fields.push_back(autofill::test::CreateTestFormField(
+      /*label=*/"Username:", /*name=*/"username", /*value=*/"",
+      autofill::FormControlType::kInputText));
+  fields.back().set_renderer_id(autofill::FieldRendererId(1));
+  fields.back().set_is_enabled(true);
+  fields.push_back(autofill::test::CreateTestFormField(
+      /*label=*/"Password:", /*name=*/"password", /*value=*/"",
+      autofill::FormControlType::kInputPassword));
+  fields.back().set_renderer_id(autofill::FieldRendererId(2));
+  fields.back().set_is_enabled(true);
+  autofill::FormData form;
+  form.set_url(GURL(kTestUrl));
+  form.set_fields(std::move(fields));
+  return form;
+}
+
+password_manager::PasswordForm CreateTestForm(
+    const GURL& url = GURL(kTestUrl)) {
   password_manager::PasswordForm form;
   form.url = url;
   form.signon_realm = url::Origin::Create(url).GetURL().spec();
@@ -93,7 +177,23 @@ password_manager::StoredCredential CreateTestCredential() {
   form.password_value = password_manager::PasswordString(kTestPassword);
   form.in_store = password_manager::PasswordForm::Store::kProfileStore;
   form.match_type = affiliations::MatchType::kExact;
-  return password_manager::FromPasswordForm(std::move(form));
+  return form;
+}
+
+password_manager::StoredCredential CreateTestCredential() {
+  return password_manager::FromPasswordForm(CreateTestForm());
+}
+
+password_manager::LeakedPasswordDetails CreateTestLeakDetails(
+    const GURL& target_url,
+    const GURL& credential_url = GURL(kTestUrl),
+    std::vector<affiliations::FacetURI> affiliations = {}) {
+  return password_manager::LeakedPasswordDetails(
+      /*leak_type=*/0, CreateTestForm(credential_url),
+      /*in_account_store=*/false,
+      affiliations::AffiliationService::ChangePasswordUrlMatch(
+          target_url.is_valid() ? target_url : credential_url,
+          std::move(affiliations)));
 }
 
 }  // namespace
@@ -118,13 +218,6 @@ class GlicPasswordChangeActuatorTest : public ChromeRenderViewHostTestHarness {
                 &GlicPasswordChangeActuatorTest::CreateMockGlicService,
                 base::Unretained(
                     const_cast<GlicPasswordChangeActuatorTest*>(this)))},
-        TestingProfile::TestingFactory{
-            AffiliationServiceFactory::GetInstance(),
-            base::BindRepeating([](content::BrowserContext* context)
-                                    -> std::unique_ptr<KeyedService> {
-              return std::make_unique<
-                  NiceMock<affiliations::MockAffiliationService>>();
-            })},
     };
   }
 
@@ -159,11 +252,8 @@ class GlicPasswordChangeActuatorTest : public ChromeRenderViewHostTestHarness {
     ON_CALL(mock_web_contents_delegate_, OpenURLFromTab(web_contents(), _, _))
         .WillByDefault(Return(actuation_web_contents_.get()));
 
-    ON_CALL(mock_affiliation_service(), GetAffiliationsAndBranding)
-        .WillByDefault(base::test::RunOnceCallbackRepeatedly<1>(
-            affiliations::AffiliatedFacets(), true));
     actuator_ = std::make_unique<GlicPasswordChangeActuator>(
-        CreateTestCredential(), web_contents(), profile());
+        CreateTestCredential(), web_contents());
     actuator_->AddObserver(&mock_observer_);
   }
 
@@ -196,20 +286,16 @@ class GlicPasswordChangeActuatorTest : public ChromeRenderViewHostTestHarness {
 
   const origin_gating::TaskPolicyConfig& GetContainerConfig(
       const GURL& target_url = GURL(),
-      const GURL& credential_url = GURL(kTestUrl)) {
-    if (target_url.is_empty() && credential_url == GURL(kTestUrl)) {
+      const GURL& credential_url = GURL(kTestUrl),
+      std::vector<affiliations::FacetURI> affiliations = {}) {
+    if (target_url.is_empty() && credential_url == GURL(kTestUrl) &&
+        affiliations.empty()) {
       actuator_->Start();
     } else {
-      password_manager::PasswordForm form;
-      form.url = credential_url;
-      form.signon_realm = url::Origin::Create(credential_url).GetURL().spec();
-      form.username_value = kTestUsername;
-      form.password_value = password_manager::PasswordString(kTestPassword);
-      form.in_store = password_manager::PasswordForm::Store::kProfileStore;
-      form.match_type = affiliations::MatchType::kExact;
       custom_actuator_ = std::make_unique<GlicPasswordChangeActuator>(
-          password_manager::FromPasswordForm(std::move(form)), web_contents(),
-          profile(), target_url);
+          CreateTestLeakDetails(target_url, credential_url,
+                                std::move(affiliations)),
+          web_contents());
       custom_actuator_->Start();
     }
     actor::TaskId task_id = actor_service()->CreateTaskForTesting();
@@ -224,6 +310,9 @@ class GlicPasswordChangeActuatorTest : public ChromeRenderViewHostTestHarness {
     return slot.value();
   }
 
+  MockWebContentsDelegate& mock_web_contents_delegate() {
+    return mock_web_contents_delegate_;
+  }
   GlicPasswordChangeActuator* actuator() { return actuator_.get(); }
   NiceMock<MockPasswordChangeActuatorObserver>& observer() {
     return mock_observer_;
@@ -231,20 +320,6 @@ class GlicPasswordChangeActuatorTest : public ChromeRenderViewHostTestHarness {
   tabs::MockTabInterface& mock_actuation_tab() { return mock_actuation_tab_; }
   NiceMock<glic::MockGlicKeyedService>* mock_glic_service() {
     return mock_glic_service_;
-  }
-
-  affiliations::MockAffiliationService& mock_affiliation_service() {
-    return *static_cast<affiliations::MockAffiliationService*>(
-        AffiliationServiceFactory::GetForProfile(profile()));
-  }
-
-  void SetupAffiliations(const std::string& affiliated_realm) {
-    EXPECT_CALL(mock_affiliation_service(), GetAffiliationsAndBranding)
-        .WillOnce(base::test::RunOnceCallback<1>(
-            affiliations::AffiliatedFacets{affiliations::Facet(
-                affiliations::FacetURI::FromPotentiallyInvalidSpec(
-                    affiliated_realm))},
-            true));
   }
 
  private:
@@ -456,11 +531,14 @@ TEST_F(GlicPasswordChangeActuatorTest,
 }
 
 // Verifies that TaskPolicyConfig permits actuation and navigation on
-// affiliated web facets.
+// affiliated web facets and ignores non-web facets.
 TEST_F(GlicPasswordChangeActuatorTest, TaskPolicyConfigAllowsAffiliatedSites) {
   const std::string kAffiliatedRealm = "https://affiliated.com/";
-  SetupAffiliations(kAffiliatedRealm);
-  const auto& config = GetContainerConfig();
+  const auto& config = GetContainerConfig(
+      /*target_url=*/GURL(), /*credential_url=*/GURL(kTestUrl),
+      {affiliations::FacetURI::FromPotentiallyInvalidSpec(kAffiliatedRealm),
+       affiliations::FacetURI::FromCanonicalSpec(
+           "android://hash@com.affiliated.app")});
   const origin_gating::ClientTool kClickTool(
       optimization_guide::proto::RuleMetadata::CAPABILITY_CLICK);
 
@@ -477,64 +555,206 @@ TEST_F(GlicPasswordChangeActuatorTest, TaskPolicyConfigAllowsAffiliatedSites) {
       url::Origin::Create(GURL("https://attacker.com")), kClickTool));
 }
 
-// Verifies that when AffiliationService fails to return affiliations, the
-// observer is notified with kPasswordChangeFailed and actuation is not started.
+// Verifies that `Start()` opens the change-password URL stored in
+// `leak_details.change_password_url_match` rather than the credential URL.
 TEST_F(GlicPasswordChangeActuatorTest,
-       AffiliationFailureNotifiesPasswordChangeFailed) {
-  EXPECT_CALL(mock_affiliation_service(), GetAffiliationsAndBranding)
-      .WillOnce(base::test::RunOnceCallback<1>(
-          affiliations::AffiliatedFacets{
-              affiliations::Facet(affiliations::FacetURI::FromCanonicalSpec(
-                  "https://affiliated.com"))},
-          false));
+       StartOpensChangePasswordUrlFromLeakDetails) {
+  const GURL kChangePasswordUrl("https://fetched.example.com/settings");
+  const std::string kAffiliatedRealm = "https://affiliated.com/";
 
-  EXPECT_CALL(*mock_glic_service(),
-              InvokeWithAutoSubmit(
-                  testing::_, testing::Matcher<glic::GlicInvokeOptions>(_),
-                  testing::Matcher<glic::GlicInvokeWithAutoSubmitOptions>(_)))
-      .Times(0);
-  EXPECT_CALL(observer(),
-              OnActuationStateChanged(
-                  PasswordChangeActuator::State::kPasswordChangeFailed));
+  GlicPasswordChangeActuator leak_details_actuator(
+      CreateTestLeakDetails(kChangePasswordUrl, GURL(kTestUrl),
+                            {affiliations::FacetURI::FromPotentiallyInvalidSpec(
+                                kAffiliatedRealm)}),
+      web_contents());
 
-  actuator()->Start();
+  EXPECT_CALL(
+      mock_web_contents_delegate(),
+      OpenURLFromTab(
+          web_contents(),
+          testing::Field(&content::OpenURLParams::url, kChangePasswordUrl), _))
+      .WillOnce(Return(mock_actuation_tab().GetContents()));
+
+  leak_details_actuator.Start();
+
+  actor::TaskId task_id = actor_service()->CreateTaskForTesting();
+  actor::ActorTask* task = actor_service()->GetTask(task_id);
+  ASSERT_TRUE(task);
+  actor::AddTabToTask(mock_actuation_tab(), *task);
+  actor_service()->NotifyTaskStateChanged(*task);
+
+  const auto& slot = task->GetExecutionEngine()
+                         .GetOriginGatingChecker()
+                         .task_policy_config_slot();
+  ASSERT_TRUE(slot.has_value());
+
+  const origin_gating::ClientTool kClickTool(
+      optimization_guide::proto::RuleMetadata::CAPABILITY_CLICK);
+  EXPECT_TRUE(slot.value().IsActuationAllowed(
+      url::Origin::Create(kChangePasswordUrl), kClickTool));
+  EXPECT_TRUE(slot.value().IsActuationAllowed(
+      url::Origin::Create(GURL(kAffiliatedRealm)), kClickTool));
+  EXPECT_FALSE(slot.value().IsActuationAllowed(
+      url::Origin::Create(GURL("https://attacker.com")), kClickTool));
 }
 
-// Verifies that Start() requests affiliations for the target URL first and only
-// proceeds with actuation once OnAffiliationsReceived is invoked.
-TEST_F(GlicPasswordChangeActuatorTest,
-       StartRequestsAffiliationsForTargetUrlBeforeActuation) {
-  const GURL kTargetUrl("https://target-change-password.com/settings");
-  affiliations::AffiliationService::ResultCallback affiliation_callback;
+// Tests for `GlicPasswordChangeActuator::GetOrGenerateNewPassword()`.
+class GlicPasswordChangeActuatorNewPasswordTest
+    : public GlicPasswordChangeActuatorTest {
+ public:
+  void SetUp() override {
+    GlicPasswordChangeActuatorTest::SetUp();
+    ON_CALL(client_, GetProfilePasswordStore)
+        .WillByDefault(Return(password_store_.get()));
+    ON_CALL(driver_, GetPasswordGenerationHelper)
+        .WillByDefault(Return(&generation_helper_));
+  }
+
+  // Creates a form manager observing a change password form, which is aware
+  // of `stored_credentials`.
+  password_manager::PasswordFormManager* CreateFormManager(
+      const std::vector<password_manager::PasswordForm>& stored_credentials) {
+    return CreateFormManager(CreateChangePasswordFormData(),
+                             stored_credentials);
+  }
+
+  password_manager::PasswordFormManager* CreateFormManager(
+      const autofill::FormData& form_data,
+      const std::vector<password_manager::PasswordForm>& stored_credentials) {
+    form_manager_ = std::make_unique<password_manager::PasswordFormManager>(
+        &client_, driver_.AsWeakPtr(), form_data, &form_fetcher_,
+        std::make_unique<password_manager::PasswordSaveManagerImpl>(&client_),
+        /*metrics_recorder=*/nullptr);
+    form_fetcher_.SetBestMatches(stored_credentials);
+    form_fetcher_.SetNonFederated(stored_credentials);
+    form_fetcher_.NotifyFetchCompleted();
+    static_cast<password_manager::PasswordFormPredictionWaiter::Client*>(
+        form_manager_.get())
+        ->OnWaitCompleted();
+    return form_manager_.get();
+  }
+
+  password_manager::PasswordForm CreateStoredCredential(
+      std::u16string password) {
+    password_manager::PasswordForm credential;
+    credential.url = GURL(kTestUrl);
+    credential.signon_realm = GURL(kTestUrl).GetWithEmptyPath().spec();
+    credential.username_value = kTestUsername;
+    credential.password_value =
+        password_manager::PasswordString(std::move(password));
+    credential.match_type = affiliations::MatchType::kExact;
+    credential.in_store = password_manager::PasswordForm::Store::kProfileStore;
+    credential.scheme = password_manager::PasswordForm::Scheme::kHtml;
+    return credential;
+  }
+
+  MockGenerationPasswordManagerDriver& driver() { return driver_; }
+  MockPasswordGenerationFrameHelper& generation_helper() {
+    return generation_helper_;
+  }
+  password_manager::MockPasswordStoreInterface& password_store() {
+    return *password_store_;
+  }
+
+ private:
+  autofill::test::AutofillUnitTestEnvironment autofill_environment_;
+  NiceMock<MockGenerationPasswordManagerClient> client_;
+  scoped_refptr<password_manager::MockPasswordStoreInterface> password_store_ =
+      base::MakeRefCounted<
+          NiceMock<password_manager::MockPasswordStoreInterface>>();
+  NiceMock<MockGenerationPasswordManagerDriver> driver_;
+  NiceMock<MockPasswordGenerationFrameHelper> generation_helper_{&client_,
+                                                                 &driver_};
+  password_manager::FakeFormFetcher form_fetcher_;
+  std::unique_ptr<password_manager::PasswordFormManager> form_manager_;
+};
+
+TEST_F(GlicPasswordChangeActuatorNewPasswordTest,
+       GeneratesPasswordBasedOnRequirementsAndSavesBackup) {
+  password_manager::PasswordFormManager* form_manager =
+      CreateFormManager({CreateStoredCredential(kTestPassword)});
+  autofill::PasswordRequirementsSpec spec;
+  spec.set_max_length(10);
   EXPECT_CALL(
-      mock_affiliation_service(),
-      GetAffiliationsAndBranding(affiliations::FacetURI::FromCanonicalSpec(
-                                     "https://target-change-password.com"),
-                                 _))
-      .WillOnce([&](const affiliations::FacetURI&,
-                    affiliations::AffiliationService::ResultCallback callback) {
-        affiliation_callback = std::move(callback);
-      });
+      generation_helper(),
+      GetPasswordRequirementsSpec(
+          GURL(kTestUrl),
+          autofill::password_generation::PasswordGenerationType::kAutomatic, _,
+          _, _))
+      .WillOnce(Return(spec));
+  password_manager::StoredCredential saved_credential;
+  EXPECT_CALL(password_store(), UpdateLogin)
+      .WillOnce(MoveArg<0>(&saved_credential));
 
-  auto custom_actuator = std::make_unique<GlicPasswordChangeActuator>(
-      CreateTestCredential(), web_contents(), profile(), kTargetUrl);
+  PasswordChangeActuator::NewPasswordResult new_password =
+      actuator()->GetOrGenerateNewPassword(form_manager);
 
-  EXPECT_CALL(*mock_glic_service(),
-              InvokeWithAutoSubmit(
-                  testing::_, testing::Matcher<glic::GlicInvokeOptions>(_),
-                  testing::Matcher<glic::GlicInvokeWithAutoSubmitOptions>(_)))
-      .Times(0);
-  custom_actuator->Start();
-  ASSERT_TRUE(affiliation_callback);
+  ASSERT_TRUE(new_password.has_value());
+  EXPECT_EQ(new_password->size(), 10u);
+  EXPECT_EQ(saved_credential.username_value, kTestUsername);
+  EXPECT_EQ(saved_credential.password_value.value(), kTestPassword);
+  EXPECT_EQ(saved_credential.GetPasswordBackup(), new_password->value());
+  EXPECT_THAT(actuator()->GetOrGenerateNewPassword(/*form_manager=*/nullptr),
+              base::test::ValueIs(*new_password));
+}
 
-  EXPECT_CALL(*mock_glic_service(),
-              InvokeWithAutoSubmit(
-                  testing::_, testing::Matcher<glic::GlicInvokeOptions>(_),
-                  testing::Matcher<glic::GlicInvokeWithAutoSubmitOptions>(_)))
-      .Times(1);
-  std::move(affiliation_callback)
-      .Run(affiliations::AffiliatedFacets{affiliations::Facet(
-               affiliations::FacetURI::FromCanonicalSpec(
-                   "https://affiliated.com"))},
-           true);
+TEST_F(GlicPasswordChangeActuatorNewPasswordTest,
+       ReturnsAlreadyGeneratedPassword) {
+  password_manager::PasswordFormManager* form_manager =
+      CreateFormManager({CreateStoredCredential(kTestPassword)});
+  EXPECT_CALL(generation_helper(), GetPasswordRequirementsSpec).Times(1);
+  EXPECT_CALL(password_store(), UpdateLogin).Times(1);
+
+  PasswordChangeActuator::NewPasswordResult first_password =
+      actuator()->GetOrGenerateNewPassword(form_manager);
+  PasswordChangeActuator::NewPasswordResult second_password =
+      actuator()->GetOrGenerateNewPassword(form_manager);
+
+  ASSERT_TRUE(first_password.has_value());
+  EXPECT_FALSE(first_password->empty());
+  EXPECT_EQ(first_password, second_password);
+}
+
+TEST_F(GlicPasswordChangeActuatorNewPasswordTest,
+       UsesCurrentPasswordFieldWithoutNewPasswordField) {
+  const autofill::FormData form_data = CreateLoginFormData();
+  password_manager::PasswordFormManager* form_manager =
+      CreateFormManager(form_data, {CreateStoredCredential(kTestPassword)});
+  ASSERT_FALSE(
+      form_manager->GetParsedObservedForm()->new_password_element_renderer_id);
+  const autofill::FormFieldData& password_field = form_data.fields()[1];
+  EXPECT_CALL(
+      generation_helper(),
+      GetPasswordRequirementsSpec(
+          _, _, _, autofill::CalculateFieldSignatureForField(password_field),
+          password_field.max_length()));
+
+  PasswordChangeActuator::NewPasswordResult new_password =
+      actuator()->GetOrGenerateNewPassword(form_manager);
+
+  ASSERT_TRUE(new_password.has_value());
+  EXPECT_FALSE(new_password->empty());
+}
+
+TEST_F(GlicPasswordChangeActuatorNewPasswordTest,
+       NoPasswordWithoutFormManager) {
+  EXPECT_THAT(
+      actuator()->GetOrGenerateNewPassword(/*form_manager=*/nullptr),
+      base::test::ErrorIs(password_manager::PasswordChangeCredentialsProvider::
+                              Error::kGenerationFailed));
+}
+
+TEST_F(GlicPasswordChangeActuatorNewPasswordTest,
+       NoPasswordWithoutGenerationHelper) {
+  password_manager::PasswordFormManager* form_manager =
+      CreateFormManager({CreateStoredCredential(kTestPassword)});
+  EXPECT_CALL(driver(), GetPasswordGenerationHelper)
+      .WillRepeatedly(Return(nullptr));
+  EXPECT_CALL(password_store(), UpdateLogin).Times(0);
+  EXPECT_CALL(password_store(), AddLogin).Times(0);
+
+  EXPECT_THAT(
+      actuator()->GetOrGenerateNewPassword(form_manager),
+      base::test::ErrorIs(password_manager::PasswordChangeCredentialsProvider::
+                              Error::kGenerationFailed));
 }

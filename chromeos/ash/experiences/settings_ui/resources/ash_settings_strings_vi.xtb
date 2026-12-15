@@ -9,6 +9,7 @@
 <translation id="1010136228650201057">Mã hoá dữ liệu người dùng</translation>
 <translation id="1011003645819296594">Thiết bị đã lưu</translation>
 <translation id="1011355516189274711">Âm lượng giọng nói của tính năng chuyển văn bản sang lời nói</translation>
+<translation id="1012876632442809908">Thiết bị USB-C (cổng phía trước)</translation>
 <translation id="1015041505466489552">TrackPoint</translation>
 <translation id="1022719295563085177">Mặc định theo mạng</translation>
 <translation id="1026655690966755180">Thêm cổng</translation>
@@ -56,6 +57,7 @@
 <translation id="1148624853678088576">Bạn đã hoàn tất!</translation>
 <translation id="1149483087970735785">Công nghệ hỗ trợ</translation>
 <translation id="1150490752229770117">Đây là bản tự động cập nhật bảo mật và phần mềm mới nhất cho <ph name="DEVICE_TYPE" /> này. Để nhận các bản cập nhật trong tương lai, hãy nâng cấp lên mẫu thiết bị mới hơn. <ph name="LINK_BEGIN" />Tìm hiểu thêm<ph name="LINK_END" /></translation>
+<translation id="1152920704813762236">Giới thiệu về ChromeOS</translation>
 <translation id="1155816283571436363">Đang kết nối với điện thoại của bạn</translation>
 <translation id="1160800016654917722">Đã di chuyển cửa sổ xuống dưới và sang bên trái</translation>
 <translation id="1164015913575846413">alt + nhấp chuột</translation>
@@ -85,6 +87,7 @@
 <translation id="1245628370644070008">Khôi phục dữ liệu cục bộ</translation>
 <translation id="1247372569136754018">Micrô (bên trong)</translation>
 <translation id="1251366534849411931">Thiếu dấu ngoặc nhọn mở: <ph name="ERROR_LINE" /></translation>
+<translation id="1251578593170406502">Đang quét tìm mạng dữ liệu di động...</translation>
 <translation id="1254593899333212300">Kết nối Internet trực tiếp</translation>
 <translation id="1261380933454402672">Thông thường</translation>
 <translation id="1263733306853729545">Dùng phím <ph name="MINUS" /> và <ph name="EQUAL" /> để chuyển đến danh sách các tùy chọn</translation>
@@ -94,11 +97,13 @@
 <translation id="126768002343224824">16x</translation>
 <translation id="1275936815032730048">trình chạy + mũi tên phải</translation>
 <translation id="1280332775949918163">Di chuyển cửa sổ</translation>
+<translation id="1285625592773741684">Chế độ sử dụng dữ liệu hiện tại là Dữ liệu di động</translation>
 <translation id="1285815028662278915">Gói dữ liệu di động của bạn có thể không hỗ trợ điểm phát sóng. <ph name="BEGIN_LINK_LEARN_MORE" />Tìm hiểu thêm<ph name="END_LINK_LEARN_MORE" /></translation>
 <translation id="1288037062697528143">Chế độ Ánh sáng đêm sẽ tự động bật khi trời tối</translation>
 <translation id="1288300545283011870">Thuộc tính giọng nói</translation>
 <translation id="1291057703584594733">Khi bạn chọn một cử chỉ đã được chỉ định, cử chỉ đó sẽ bị xoá khỏi thao tác ban đầu.</translation>
 <translation id="1291421198328146277">Đặt lại phím</translation>
+<translation id="1293264513303784526">Thiết bị USB-C (cổng bên trái)</translation>
 <translation id="1293360286536751243">"<ph name="MAIN_GESTURE" />" có thể trùng lặp với "<ph name="CONFLICTING_GESTURE_ONE" />", "<ph name="CONFLICTING_GESTURE_TWO" />" và "<ph name="CONFLICTING_GESTURE_THREE" />". Hãy thử chọn một cử chỉ khác nếu được.</translation>
 <translation id="1293556467332435079">Tệp</translation>
 <translation id="1313405956111467313">Cấu hình proxy tự động</translation>
@@ -170,6 +175,7 @@
 <translation id="1536883206862903762">Tính năng này sẽ tắt các tiện ích và đặt lại chế độ cài đặt về chế độ mặc định, tức là chế độ an toàn. Thẻ, tệp và cookie sẽ được giữ nguyên. <ph name="LINK_BEGIN" />Tìm hiểu thêm<ph name="LINK_END" /></translation>
 <translation id="1537254971476575106">Phóng to toàn bộ màn hình</translation>
 <translation id="1539727654733007771">Bạn chưa thiết lập mạng di động nào. Hãy tải một <ph name="BEGIN_LINK" />hồ sơ<ph name="END_LINK" /> mới xuống.</translation>
+<translation id="1547295885616600893">ChromeOS có thể hoạt động được là nhờ <ph name="BEGIN_LINK_CROS_OSS" />phần mềm nguồn mở<ph name="END_LINK_CROS_OSS" /> bổ sung.</translation>
 <translation id="1547808936554660006">Tôi hiểu rằng các hồ sơ eSIM đã cài đặt sẽ không bị xóa bằng chức năng Powerwash</translation>
 <translation id="1549275686094429035">Đã bật ARC</translation>
 <translation id="1554640914375980459">Nháy sáng màn hình khi bạn nhận được thông báo. Hãy thận trọng khi sử dụng tính năng nháy sáng khi có thông báo nếu bạn nhạy cảm với ánh sáng.</translation>
@@ -215,6 +221,7 @@
 <translation id="1648528859488547844">Sử dụng Wi‑Fi hoặc mạng di động để xác định vị trí</translation>
 <translation id="1650407365859096313">Mở trong thẻ mới, trạng thái cấp quyền hiện tại là <ph name="PERMISSION_STATE" /></translation>
 <translation id="1652326691684645429">Bật tính năng Chia sẻ lân cận</translation>
+<translation id="1662146548738125461">Giới thiệu về ChromeOS Flex</translation>
 <translation id="1663698992894057019">Nâng cấp lên Chromebook mới để nhận bản cập nhật bảo mật và phần mềm mới nhất</translation>
 <translation id="1665328953287874063">Sử dụng mật khẩu hoặc mã PIN để mở khoá <ph name="DEVICE_TYPE" /> của bạn</translation>
 <translation id="1667842670298352129">Nghe văn bản cụ thể được đọc thành tiếng. Trước tiên, hãy chọn biểu tượng Chọn để nói ở cuối màn hình, sau đó bôi đen phần văn bản bạn muốn nghe. Bạn cũng có thể dùng phím tắt: Bôi đen văn bản rồi nhấn tổ hợp phím Tìm kiếm + S.</translation>
@@ -234,6 +241,7 @@
 <translation id="1719312230114180055">Lưu ý: Vân tay của bạn có thể kém an toàn hơn so với việc dùng mã PIN hoặc mật khẩu mạnh.</translation>
 <translation id="1724801751621173132">Chế độ nhập</translation>
 <translation id="1741190788710022490">Sạc thích ứng</translation>
+<translation id="1745732479023874451">Quản lý danh bạ</translation>
 <translation id="1751335846119670066">Giúp tôi đọc</translation>
 <translation id="1755601632425835748">Cỡ chữ</translation>
 <translation id="1761402971842586829">Đã liên kết lại <ph name="BUTTON_NAME" /> với <ph name="REMAPPING_OPTION" />.</translation>
@@ -263,7 +271,9 @@
 <translation id="184183613002882946">Không, chỉ dùng 1 công tắc</translation>
 <translation id="1842681835432895345">Loại trừ màn hình này khỏi chế độ phản chiếu</translation>
 <translation id="1848219224579402567">Đăng xuất khi đóng nắp</translation>
+<translation id="185970820835152459">Bạn có thể quản lý các Tài khoản Google đã đăng nhập của mình. Tài khoản Google của bạn được sử dụng cho trình duyệt Chromium, Cửa hàng Play, Gmail, v.v. Nếu bạn muốn thêm tài khoản cho người khác, chẳng hạn như thành viên gia đình, hãy thêm người dùng mới trên chiếc <ph name="DEVICE_TYPE" /> của bạn. <ph name="LINK_BEGIN" />Tìm hiểu thêm<ph name="LINK_END" /></translation>
 <translation id="1864400682872660285">Mát hơn</translation>
+<translation id="1864454756846565995">Thiết bị USB-C (cổng phía sau)</translation>
 <translation id="1866589962721094893">Cấp cho ứng dụng Android quyền kiểm soát thiết bị USB trên Chromebook này. Hệ thống sẽ yêu cầu cấp quyền mỗi lần bạn cắm thiết bị USB. Từng ứng dụng Android sẽ yêu cầu cấp thêm quyền.</translation>
 <translation id="1877377290348678128">Nhãn (không bắt buộc)</translation>
 <translation id="1877860345998737529">Gán công tắc cho hành động</translation>
@@ -286,6 +296,7 @@
 <translation id="1928696683969751773">Bản cập nhật</translation>
 <translation id="1938351510777341717">Lệnh bên ngoài</translation>
 <translation id="1940546824932169984">Thiết bị đã kết nối</translation>
+<translation id="1941410638996203291">Thời gian bắt đầu <ph name="TIME" /></translation>
 <translation id="1941553344801134989">Phiên bản: <ph name="APP_VERSION" /></translation>
 <translation id="1944921356641260203">Đã tìm thấy bản cập nhật</translation>
 <translation id="1948528728718281125">Các ứng dụng và trang web có quyền truy cập camera cũng như các dịch vụ của hệ thống có thể sử dụng camera</translation>
@@ -334,6 +345,7 @@
 <translation id="2091887806945687916">Âm thanh</translation>
 <translation id="2097950021134740304">Huỷ yêu cầu xoá gói thuê bao</translation>
 <translation id="2104166991923847969">Tự động tắt điểm phát sóng</translation>
+<translation id="2106831557840787829">ChromeOS Flex có thể hoạt động được là nhờ <ph name="BEGIN_LINK_CROS_OSS" />phần mềm nguồn mở<ph name="END_LINK_CROS_OSS" /> bổ sung, tương tự như <ph name="BEGIN_LINK_LINUX_OSS" />môi trường phát triển Linux<ph name="END_LINK_LINUX_OSS" />.</translation>
 <translation id="2114995631896158695">Chưa lắp thẻ SIM</translation>
 <translation id="2121825465123208577">Đổi kích thước</translation>
 <translation id="2127372758936585790">Bộ sạc công suất thấp</translation>
@@ -398,6 +410,7 @@
 <translation id="2314774579020744484">Ngôn ngữ được dùng khi dịch trang</translation>
 <translation id="2319459402137712349">Chọn một trường văn bản để mở bàn phím. Bạn cũng có thể chọn biểu tượng Bàn phím ở cuối màn hình.</translation>
 <translation id="2319993584768066746">Ảnh trên màn hình đăng nhập</translation>
+<translation id="2322622365472107569">Thời gian kết thúc <ph name="TIME" /></translation>
 <translation id="2323018538045954000">Các mạng Wi-Fi đã lưu</translation>
 <translation id="2325444234681128157">Ghi nhớ mật khẩu</translation>
 <translation id="2326188115274135041">Xác nhận mã PIN để bật tính năng tự động mở khóa</translation>
@@ -410,6 +423,7 @@
 <translation id="2357330829548294574">Xóa <ph name="USER_NAME" /></translation>
 <translation id="2359808026110333948">Tiếp tục</translation>
 <translation id="2363475280045770326">Có lỗi xảy ra khi lưu cấu hình</translation>
+<translation id="236939127352773362">Khi các thiết bị ở gần đang chia sẻ</translation>
 <translation id="237336063998926520">Sử dụng địa chỉ IP của bạn để xác định vị trí</translation>
 <translation id="2373499590298659902">Dùng phím "0" để nhấn và giữ nút chuột</translation>
 <translation id="2375406435414127095">Kết nối với điện thoại của bạn</translation>
@@ -480,6 +494,7 @@
 <translation id="2577127557293415225">Nhắm cả hai mắt một lát</translation>
 <translation id="258095186877893873">Lâu</translation>
 <translation id="2581786034175502848">Nhấn phím Shift 5 lần để bật lại</translation>
+<translation id="2581992808349413349">Dùng kết nối bảo mật để tra cứu địa chỉ IP của một trang web trong DNS (Hệ thống tên miền). Tuỳ chọn này sử dụng nhà cung cấp dịch vụ được quản lý tại <ph name="DNS_SERVER_TEMPLATE_WITH_IDENTIFIER" /></translation>
 <translation id="2584109212074498965">Không tìm thấy vé Kerberos. Hãy thử lại hoặc liên hệ với quản trị viên thiết bị của tổ chức bạn. (Mã lỗi <ph name="ERROR_CODE" />).</translation>
 <translation id="2584974473573720127">Quản lý quyền truy cập vào micrô của các trang web trong Chrome</translation>
 <translation id="2609980095400624569">Không thể thiết lập đường kết nối</translation>
@@ -554,6 +569,7 @@
 <translation id="2805770823691782631">Thông tin chi tiết bổ sung</translation>
 <translation id="2808985063107661499">"<ph name="MAIN_GESTURE" />" có thể trùng lặp với "<ph name="CONFLICTING_GESTURE_ONE" />" và "<ph name="CONFLICTING_GESTURE_TWO" />". Hãy thử chọn một cử chỉ khác nếu được.</translation>
 <translation id="2809346626032021864">Đọc</translation>
+<translation id="2811205483104563968">Tài khoản</translation>
 <translation id="2813094189969465044">Chế độ kiểm soát của cha mẹ</translation>
 <translation id="2817435998497102771">Đặt hình nền và phong cách</translation>
 <translation id="2818476747334107629">Chi tiết về máy in</translation>
@@ -561,6 +577,7 @@
 <translation id="2822634587701817431">Thu gọn / mở rộng</translation>
 <translation id="2833144527504272627">Điều hướng bằng con trỏ văn bản</translation>
 <translation id="2835177225987815960">Chế độ quét hiện tại của bạn sẽ được đặt lại, bao gồm cả mọi công tắc đã chỉ định và ưu tiên về tốc độ quét.</translation>
+<translation id="2844169650293029770">Thiết bị USB-C (cổng phía trước, bên trái)</translation>
 <translation id="2844809857160214557">Xem và quản lý các lệnh in</translation>
 <translation id="2849035674501872372">Tra cứu</translation>
 <translation id="2860710618359053450">Di chuyển hàm sang phải</translation>
@@ -699,11 +716,13 @@
 <translation id="3368922792935385530">Đã kết nối</translation>
 <translation id="3369067987974711168">Hiện thêm thao tác đối với cổng này</translation>
 <translation id="3370260763947406229">Tự động sửa lỗi</translation>
+<translation id="3371140690572404006">Thiết bị USB-C (cổng phía trước, bên phải)</translation>
 <translation id="3371351218553893534">Dòng quá dài: <ph name="ERROR_LINE" /></translation>
 <translation id="3378627645871606983">Quyền cấp cho Steam áp dụng cho tất cả trò chơi và ứng dụng trên Steam.</translation>
 <translation id="338323348408199233">Chặn lưu lượng truy cập không qua VPN</translation>
 <translation id="3385092118218578224"><ph name="DISPLAY_ZOOM" />%</translation>
 <translation id="3385172418915595177">Chế độ Độ chính xác của vị trí cung cấp thông tin chính xác hơn về vị trí cho các ứng dụng và dịch vụ. Để thực hiện việc này, Google định kỳ xử lý thông tin về cảm biến thiết bị và tín hiệu không dây từ thiết bị của bạn nhằm thu thập dữ liệu vị trí dựa trên tín hiệu không dây từ đám đông. Những thông tin này sẽ được sử dụng theo cách không xác định danh tính của bạn nhằm cải thiện độ chính xác của vị trí và các dịch vụ dựa trên vị trí. Ngoài ra, những thông tin này còn dùng để cải thiện, cung cấp và duy trì các dịch vụ của Google nói chung căn cứ trên lợi ích chính đáng của Google và bên thứ ba nhằm phục vụ nhu cầu của người dùng.</translation>
+<translation id="3387527074123400161">ChromiumOS</translation>
 <translation id="3388094447051599208">Khay giấy ra sắp đầy</translation>
 <translation id="3390013585654699824">Chi tiết ứng dụng</translation>
 <translation id="3390740059150071453">Nhìn sang trái</translation>
@@ -723,6 +742,7 @@
 <translation id="3441824746233675597">Giữ kín danh sách các trang web bạn truy cập sao cho những người có quyền truy cập vào dữ liệu lưu lượng truy cập Internet của bạn khó biết được hơn. <ph name="PRODUCT_NAME" /> dùng một kết nối bảo mật để tra cứu địa chỉ IP của mỗi trang web trong DNS (Hệ thống tên miền).</translation>
 <translation id="3442674350323953953">Cho phép Google dùng dữ liệu phần cứng của bạn để giúp cải thiện <ph name="DEVICE_OS" />. Nếu bạn từ chối, dữ liệu này vẫn sẽ được gửi tới Google để xác định các bản cập nhật thích hợp, nhưng sẽ không được lưu trữ hoặc sử dụng cho mục đích khác.</translation>
 <translation id="3445465968953598059">Điều khiển bằng khuôn mặt</translation>
+<translation id="3445925074670675829">Thiết bị USB-C</translation>
 <translation id="3448492834076427715">Cập nhật tài khoản</translation>
 <translation id="345078987193237421">Nếu bạn bật thì các ứng dụng, trang web có quyền truy cập camera và các dịch vụ hệ thống sẽ có thể sử dụng camera</translation>
 <translation id="3453082738208775226">Dọn dẹp bộ nhớ ngoại tuyến?</translation>
@@ -809,6 +829,7 @@
 <translation id="3699624789011381381">Địa chỉ email</translation>
 <translation id="3701028563242674350">Lắc con trỏ chuột để tăng kích thước</translation>
 <translation id="3703699162703116302">Đã làm mới phiếu</translation>
+<translation id="3703994572283698466">ChromeOS có thể hoạt động được là nhờ <ph name="BEGIN_LINK_CROS_OSS" />phần mềm nguồn mở<ph name="END_LINK_CROS_OSS" /> bổ sung, tương tự như <ph name="BEGIN_LINK_LINUX_OSS" />môi trường phát triển Linux<ph name="END_LINK_LINUX_OSS" />.</translation>
 <translation id="370649949373421643">Bật Wi-Fi</translation>
 <translation id="370665806235115550">Đang tải...</translation>
 <translation id="3707163604290651814">Hiện đăng nhập với tên <ph name="NAME" /></translation>
@@ -816,6 +837,7 @@
 <translation id="3711945201266135623">Tìm thấy <ph name="NUM_PRINTERS" /> máy in trên máy chủ máy in</translation>
 <translation id="371370241367527062">Micrô mặt trước</translation>
 <translation id="37143699183660101">Độ ổn định của con trỏ</translation>
+<translation id="3716540481907974026">Phiên bản ChromeOS Flex</translation>
 <translation id="372062398998492895">CUPS</translation>
 <translation id="3727843212509629024">Mã PIN không chính xác. Hãy thử lại</translation>
 <translation id="3728681439294129328">Định cấu hình địa chỉ mạng</translation>
@@ -837,6 +859,7 @@
 <translation id="3786834302860277193">Hiện dấu gạch chân khi soạn văn bản</translation>
 <translation id="3789841737615482174">Cài đặt</translation>
 <translation id="379509625511193653">Đang tắt</translation>
+<translation id="3795971588916395511">Google Chrome OS</translation>
 <translation id="3796215473395753611">alt + mũi tên lên</translation>
 <translation id="3798670284305777884">Loa (bên trong)</translation>
 <translation id="3799128412641261490">Cài đặt tính năng Tiếp cận bằng công tắc</translation>
@@ -876,6 +899,7 @@
 <translation id="3903187154317825986">Bàn phím tích hợp</translation>
 <translation id="3917644013202553949">Bộ nhớ không đủ để đồng bộ hoá tệp. Hãy thử giải phóng dung lượng.</translation>
 <translation id="3919229493046408863">Tắt thông báo khi có thiết bị ở gần</translation>
+<translation id="3923184630988645767">Chế độ sử dụng dữ liệu</translation>
 <translation id="3923494859158167397">Bạn chưa thiết lập mạng di động nào</translation>
 <translation id="3924145049010392604">Meta</translation>
 <translation id="3925926055063465902">Những người dùng khác trên thiết bị này cũng có thể sử dụng mạng này</translation>
@@ -901,8 +925,11 @@
 <translation id="3984862166739904574">Tính năng tra định nghĩa của Thông tin nhanh</translation>
 <translation id="3994075804072562819">Cấp cho <ph name="SPECIFIC_NAME" /> quyền kiểm soát thiết bị USB.</translation>
 <translation id="3994530503403062649">Tìm các nút trên máy tính bảng của bạn</translation>
+<translation id="3995138139523574647">Thiết bị USB-C (cổng phía sau, bên phải)</translation>
+<translation id="3997429360543082038">Giới thiệu về ChromiumOS</translation>
 <translation id="4001540981461989979">Làm nổi bật con trỏ chuột khi di chuyển</translation>
 <translation id="4005817994523282006">Phương pháp phát hiện múi giờ</translation>
+<translation id="4019629340646866719">ChromiumOS có thể hoạt động được là nhờ <ph name="BEGIN_LINK_CROS_OSS" />phần mềm nguồn mở<ph name="END_LINK_CROS_OSS" /> bổ sung, tương tự như <ph name="BEGIN_LINK_LINUX_OSS" />môi trường phát triển Linux<ph name="END_LINK_LINUX_OSS" />.</translation>
 <translation id="402184264550408568">(TCP)</translation>
 <translation id="4021909830315618592">Sao chép thông tin chi tiết về bản dựng</translation>
 <translation id="4028467762035011525">Thêm phương thức nhập</translation>
@@ -917,6 +944,7 @@
 <translation id="4050931325744810690">Để chuyển sang phương thức nhập mà bạn dùng gần đây nhất, hãy nhấn <ph name="KEY_CODES" /></translation>
 <translation id="4051177682900543628">tìm kiếm + mũi tên phải</translation>
 <translation id="405181879009056822">Chế độ cài đặt ChromeOS</translation>
+<translation id="4054070260844648638">Hiển thị với mọi người</translation>
 <translation id="4058720513957747556">AppSocket (TCP/IP)</translation>
 <translation id="4066207411788646768">Vui lòng kiểm tra kết nối của bạn để xem các máy in hiện có trong mạng</translation>
 <translation id="4068776064906523561">Vân tay đã lưu</translation>
@@ -972,6 +1000,7 @@
 <translation id="4243624244759495699"><ph name="LOCALE" />, Hạng <ph name="GRADE" /></translation>
 <translation id="4244238649050961491">Tìm thêm ứng dụng bút cảm ứng</translation>
 <translation id="4248401726442101648">Chưa kết nối máy ảnh nào</translation>
+<translation id="424864128008805179">Đăng xuất khỏi Chrome?</translation>
 <translation id="4249116869350613769">Trình tiết kiệm pin</translation>
 <translation id="4250229828105606438">Ảnh chụp màn hình</translation>
 <translation id="425411422794688815">Đã xảy ra lỗi. Hãy đảm bảo điện thoại của bạn ở gần, đã mở khoá, đang bật Bluetooth và Wi-Fi.</translation>
@@ -1001,6 +1030,7 @@
 <translation id="4312701113286993760">{COUNT,plural, =1{1 Tài khoản Google}other{<ph name="EXTRA_ACCOUNTS" /> Tài khoản Google}}</translation>
 <translation id="4314497418046265427">Làm việc năng suất hơn khi kết nối điện thoại với <ph name="DEVICE_TYPE" /></translation>
 <translation id="4314561087119792062">Thêm tên mới cho Điểm truy cập</translation>
+<translation id="4314815835985389558">Quản lý dữ liệu đồng bộ hóa</translation>
 <translation id="4320177379694898372">Không có kết nối Internet</translation>
 <translation id="4321179778687042513">ctrl</translation>
 <translation id="4325433082696797523">Bộ nhớ và nguồn điện</translation>
@@ -1087,6 +1117,7 @@
 <translation id="4600071396330666617">Số ý kiến đề xuất</translation>
 <translation id="4606933160360542263">Tổ hợp phím tuỳ chỉnh: <ph name="KEY_COMBINATION" /></translation>
 <translation id="4611619000650855880">Khi nút chuột trái được chọn, hãy dùng dấu "/" để nhấp đúp</translation>
+<translation id="4613863813562375431">Phiên bản ChromiumOS</translation>
 <translation id="461661862154729886">Nguồn điện</translation>
 <translation id="4617880081511131945">Không thiết lập được kết nối</translation>
 <translation id="4620757807254334872">chuột</translation>
@@ -1136,6 +1167,7 @@ Nhấn tổ hợp phím Ctrl + Alt + Giảm độ sáng để thu nhỏ.</transl
 <translation id="4777943778632837590">Định cấu hình các máy chủ định danh trong mạng</translation>
 <translation id="4779083564647765204">Thu phóng</translation>
 <translation id="4779766576531456629">Đổi tên mạng di động của eSIM</translation>
+<translation id="4789550509729954245">Hiện thông báo khi ở gần các thiết bị đang chia sẻ</translation>
 <translation id="4791037424585594169">(UDP)</translation>
 <translation id="4792290259143007505">Bật tính năng tăng tốc TrackPoint</translation>
 <translation id="479664067938200069">Các ứng dụng mà <ph name="APP_NAME" /> đã cài đặt</translation>
@@ -1196,6 +1228,7 @@ Nhấn tổ hợp phím Ctrl + Alt + Giảm độ sáng để thu nhỏ.</transl
 <translation id="4964544790384916627">Ghim cửa sổ</translation>
 <translation id="4964673849688379040">Đang kiểm tra...</translation>
 <translation id="4967571733817147990">Tuỳ chỉnh nút trên chuột</translation>
+<translation id="4970880042055371251">Phiên bản ChromeOS</translation>
 <translation id="4972129977812092092">Chỉnh sửa máy in</translation>
 <translation id="4975771730019223894">Huy hiệu ứng dụng</translation>
 <translation id="4979263087381759787">Tuỳ chọn cho nhà phát triển</translation>
@@ -1275,6 +1308,7 @@ Nhấn tổ hợp phím Ctrl + Alt + Giảm độ sáng để thu nhỏ.</transl
 <translation id="5193978546360574373">Thao tác này sẽ xoá quyền truy cập vào Google Drive trên Chromebook này, bao gồm cả quyền truy cập vào các tệp có thể sử dụng khi không có mạng</translation>
 <translation id="5196790039230503600">Dùng cử chỉ, rồi di chuyển đầu để cho biết bạn muốn thả mục ở đâu. Dùng lại cử chỉ này để thả mục.</translation>
 <translation id="5197255632782567636">Internet</translation>
+<translation id="5205484256512407285">Không bao giờ dùng dữ liệu di động để chuyển</translation>
 <translation id="5207949376430453814">Đánh dấu điểm chèn văn bản</translation>
 <translation id="5208926629108082192">Thông tin về mạng di động của thiết bị</translation>
 <translation id="5208988882104884956">Nửa độ rộng</translation>
@@ -1305,8 +1339,10 @@ Nhấn tổ hợp phím Ctrl + Alt + Giảm độ sáng để thu nhỏ.</transl
 <translation id="5324780743567488672">Tự động đặt múi giờ bằng cách sử dụng vị trí của bạn</translation>
 <translation id="5327248766486351172">Tên</translation>
 <translation id="5331568967879689647">Ứng dụng hệ thống trên ChromeOS</translation>
+<translation id="5331975486040154427">Thiết bị USB-C (cổng phía sau, bên trái)</translation>
 <translation id="5334113802138581043">Quyền truy cập micrô</translation>
 <translation id="5336689872433667741">Con trỏ và bàn di chuột</translation>
+<translation id="5337926771328966926">Thiết bị hiện có tên là <ph name="DEVICE_NAME" /></translation>
 <translation id="5340900621595888432">Gửi dữ liệu chẩn đoán và dữ liệu sử dụng</translation>
 <translation id="5369694795837229225">Thiết lập môi trường phát triển Linux</translation>
 <translation id="5377367976106153749">Bật quyền sử dụng máy ảnh?</translation>
@@ -1327,6 +1363,7 @@ Bạn có thể gán nhiều công tắc cho thao tác này.</translation>
 <translation id="5435274640623994081">Bật ghi nhật ký âm báo</translation>
 <translation id="5441133529460183413">Ứng dụng web được cài đặt qua trình duyệt Chrome</translation>
 <translation id="5445400788035474247">10x</translation>
+<translation id="5449551289610225147">Mật khẩu không hợp lệ</translation>
 <translation id="5450469615146335984">Chọn một phím tắt cho mỗi thao tác</translation>
 <translation id="5452446625764825792">Giờ đây, bạn có thể xem ứng dụng, nội dung nghe nhìn và ảnh gần đây có trên điện thoại của mình.</translation>
 <translation id="5452976525201205853"><ph name="LANGUAGE" /> (hoạt động khi không có mạng)</translation>
@@ -1444,6 +1481,7 @@ Bạn có thể gán nhiều công tắc cho thao tác này.</translation>
 <translation id="5833726373896279253">Chỉ chủ sở hữu mới có thể sửa đổi các chế độ cài đặt này:</translation>
 <translation id="5833746798680181492"><ph name="ALREADY_ASSIGNED_MESSAGE" /> <ph name="CONFLICTING_GESTURES_MESSAGE" /></translation>
 <translation id="583756221537636748">Hộp đựng</translation>
+<translation id="5840680448799937675">Tệp sẽ luôn được chia sẻ mà không dùng Internet</translation>
 <translation id="5841270259333717135">Định cấu hình Ethernet</translation>
 <translation id="5842497610951477805">Bật Bluetooth</translation>
 <translation id="5846200638699387931">Lỗi cú pháp về mối quan hệ: <ph name="ERROR_LINE" /></translation>
@@ -1480,6 +1518,7 @@ Bạn có thể gán nhiều công tắc cho thao tác này.</translation>
 <translation id="5924438086390153180">Hỏi trước khi sao chép hoặc di chuyển tệp Microsoft sang Google Drive</translation>
 <translation id="5939518447894949180">Đặt lại</translation>
 <translation id="594048410531370124">Không nhận dạng được phím. Hãy nhấn phím bất kỳ để <ph name="RESPONSE" />.</translation>
+<translation id="5942779427914696408">Phạm vi hiển thị của thiết bị</translation>
 <translation id="5945192511027649793">Tắt bàn di chuột</translation>
 <translation id="5947651424015173580">Nhấp đúp chuột</translation>
 <translation id="594993197557058302">Nhấn 1 – 4 phím bổ trợ (ctrl, alt, shift, tìm kiếm hoặc trình chạy) và 1 phím khác. Bạn cũng có thể chọn một phím duy nhất.</translation>
@@ -1491,10 +1530,12 @@ Bạn có thể gán nhiều công tắc cho thao tác này.</translation>
 <translation id="5961545272769624207">Chỉ định một cử chỉ</translation>
 <translation id="5968022600320704045">Không có kết quả tìm kiếm nào</translation>
 <translation id="5969728632630673489">Đã đóng thông báo phím tắt</translation>
+<translation id="5979353814339191480">Tùy chọn này áp dụng cho những Chromebook có khóa cứng mạng di động/gói dữ liệu hoặc áp dụng khi chia sẻ Internet với một điểm phát sóng di động</translation>
 <translation id="5985556342298151179">Ứng dụng Chrome do quản trị viên thiết bị của bạn cài đặt.</translation>
 <translation id="5986442691296752186">Cấp cho ứng dụng Linux quyền kiểm soát thiết bị USB.</translation>
 <translation id="598810097218913399">Xóa công tắc được gán</translation>
 <translation id="5988563937187882754">Nhìn sang phải</translation>
+<translation id="5990266201903445068">Chỉ Wi-Fi</translation>
 <translation id="5992225669837656567">Tất cả chuột đã bị ngắt kết nối</translation>
 <translation id="5999630716831179808">Giọng nói</translation>
 <translation id="6002458620803359783">Giọng nói ưu tiên</translation>
@@ -1509,6 +1550,7 @@ Bạn có thể gán nhiều công tắc cho thao tác này.</translation>
 <translation id="6045114302329202345">Nút TrackPoint chính</translation>
 <translation id="6048747414605857443">Chọn và tuỳ chỉnh giọng nói của tính năng chuyển văn bản sang lời nói cho ChromeVox và tính năng Chọn để nói</translation>
 <translation id="6050189528197190982">Thang độ xám</translation>
+<translation id="6054961935262556546">Thay đổi chế độ hiển thị</translation>
 <translation id="6059276912018042191">Các thẻ Chrome mở gần đây</translation>
 <translation id="6059925163896151826">Thiết bị USB</translation>
 <translation id="6064764629679333574">Nâng cấp âm thanh có độ phân giải thấp lên độ phân giải cao để cải thiện chất lượng âm thanh của micrô Bluetooth.</translation>
@@ -1567,6 +1609,7 @@ Bạn có thể gán nhiều công tắc cho thao tác này.</translation>
 <translation id="6265159465845424232">Hỏi trước khi sao chép hoặc di chuyển tệp Microsoft sang Microsoft OneDrive</translation>
 <translation id="6265687851677020761">Xóa cổng</translation>
 <translation id="6266532094411434237">Đang kết nối với <ph name="DEVICE" /></translation>
+<translation id="6268381023930128611">Đăng xuất khỏi Chromium?</translation>
 <translation id="6270309713620950855">Tắt tiếng thông báo nhắc nhở</translation>
 <translation id="6274089201566806618">Đang kết nối với <ph name="HOST_DEVICE_NAME" /></translation>
 <translation id="628352644014831790">4 giây</translation>
@@ -1616,8 +1659,10 @@ Bạn có thể gán nhiều công tắc cho thao tác này.</translation>
 <translation id="6444147596556711162">Sử dụng nút “Tiếp theo” và “Trước đó” để di chuyển giữa các mục trên màn hình</translation>
 <translation id="6452961788130242735">Vấn đề về mạng hoặc vùng không hợp lệ</translation>
 <translation id="6453921811609336127">Để chuyển sang phương thức nhập tiếp theo, hãy nhấn tổ hợp phím <ph name="BEGIN_SHORTCUT" /><ph name="BEGIN_CTRL" />Ctrl<ph name="END_CTRL" /><ph name="SEPARATOR1" /><ph name="BEGIN_SHIFT" />Shift<ph name="END_SHIFT" /><ph name="SEPARATOR2" /><ph name="BEGIN_SPACE" />Phím cách<ph name="END_SPACE" /><ph name="END_SHORTCUT" /></translation>
+<translation id="6461170143930046705">Đang tìm mạng...</translation>
 <translation id="6463488491707167747">Xoá từ điển này</translation>
 <translation id="6463596731306859179">Bạn thấy cửa sổ bật lên không mong muốn hoặc hành vi ngoài dự kiến khác? Đôi khi, các ứng dụng và tiện ích mà bạn cài đặt có thể âm thầm thay đổi chế độ cài đặt của ChromeOS.</translation>
+<translation id="6465841119675156448">Không dùng Internet</translation>
 <translation id="6467377768028664108">Khi đó, <ph name="DEVICE_TYPE" /> của bạn có thể:</translation>
 <translation id="6469557521904094793">Bật Mạng di động</translation>
 <translation id="6470120577693311302">Nháy sáng khi có thông báo</translation>
@@ -1631,6 +1676,7 @@ Bạn có thể gán nhiều công tắc cho thao tác này.</translation>
 <translation id="648204537326351595">Cho phép <ph name="SPECIFIC_NAME" /> truy cập vào micrô của bạn</translation>
 <translation id="6482559668224714696">Phóng to toàn màn hình</translation>
 <translation id="648927581764831596">Không có</translation>
+<translation id="6490471652906364588">Thiết bị USB-C (cổng bên phải)</translation>
 <translation id="6497784818439587832">Thay đổi kích thước hiển thị để thu nhỏ hoặc phóng to các mục trên màn hình</translation>
 <translation id="6497789971060331894">Đảo ngược hướng cuộn chuột</translation>
 <translation id="650185290742160385">Giảm ngưỡng</translation>
@@ -1668,6 +1714,7 @@ Bạn có thể gán nhiều công tắc cho thao tác này.</translation>
 <translation id="6626581113916585374">Chế độ hiệu ứng</translation>
 <translation id="6629951648264770593"><ph name="MODIFIER" /> + <ph name="KEY" /></translation>
 <translation id="6630452975878488444">Phím tắt chọn</translation>
+<translation id="6632473616050862500">ChromeOS Flex có thể hoạt động được là nhờ <ph name="BEGIN_LINK_CROS_OSS" />phần mềm nguồn mở<ph name="END_LINK_CROS_OSS" /> bổ sung.</translation>
 <translation id="6646476869708241165">Tắt tính năng Ghép nối nhanh</translation>
 <translation id="6647690760956378579">Nghe thử giọng nói tự nhiên</translation>
 <translation id="6650072551060208490"><ph name="ORIGIN_NAME" /> muốn xác nhận đó là bạn</translation>
@@ -1711,6 +1758,7 @@ Bạn có thể gán nhiều công tắc cho thao tác này.</translation>
 <translation id="6775163072363532304">Các thiết bị hiện có sẽ xuất hiện ở đây.</translation>
 <translation id="6776729248872343918">Bật tính năng Ghép nối nhanh</translation>
 <translation id="6777845730143344223">Tìm hiểu thêm về gói thuê bao Passpoint</translation>
+<translation id="6779406956731413166">ChromiumOS có thể hoạt động được là nhờ <ph name="BEGIN_LINK_CROS_OSS" />phần mềm nguồn mở<ph name="END_LINK_CROS_OSS" /> bổ sung.</translation>
 <translation id="6783036716881942511">Xoá thiết bị này?</translation>
 <translation id="6783667414610055871">Cài đặt Microsoft OneDrive</translation>
 <translation id="6785915470941880363">Cuộn ngược <ph name="LINK_BEGIN" />Tìm hiểu thêm<ph name="LINK_END" /></translation>
@@ -1795,6 +1843,7 @@ Bạn có thể gán nhiều công tắc cho thao tác này.</translation>
 <translation id="7090714929377281710">Tự động tắt điểm phát sóng</translation>
 <translation id="7092504544229909737">Không dùng được với ứng dụng Android</translation>
 <translation id="7093220653036489319">Thông tin nhanh</translation>
+<translation id="7098389117866926363">Thiết bị USB-C (cổng bên trái ở phía sau)</translation>
 <translation id="7099337801055912064">Không thể tải PPD có kích cỡ lớn. Kích cỡ tối đa là 250 kB.</translation>
 <translation id="7107609441453408294">Phát cùng một âm thanh qua tất cả các loa</translation>
 <translation id="7116931001458704701">Lắc để tìm con trỏ</translation>
@@ -1846,6 +1895,7 @@ Bạn có thể gán nhiều công tắc cho thao tác này.</translation>
 <translation id="7280649757394340890">Cài đặt giọng nói của tính năng chuyển văn bản sang lời nói</translation>
 <translation id="7282547042039404307">Mượt mà</translation>
 <translation id="7292195267473691167"><ph name="LOCALE" /> (<ph name="VARIANT" />)</translation>
+<translation id="7296210096911315575">Thông tin quan trọng về sử dụng và an toàn</translation>
 <translation id="7303485269821975179">Thiết lập mật khẩu của <ph name="DEVICE_TYPE" /></translation>
 <translation id="7304030187361489308">Cao</translation>
 <translation id="7308643132139167865">Ngôn ngữ cho trang web</translation>
@@ -1855,6 +1905,7 @@ Bạn có thể gán nhiều công tắc cho thao tác này.</translation>
 <translation id="7323315405936922211">Kích thước vùng con trỏ</translation>
 <translation id="7325209047678309347">Kẹt giấy</translation>
 <translation id="7331646370422660166">alt + mũi tên xuống</translation>
+<translation id="7345706641791090287">Xác nhận mật khẩu của bạn</translation>
 <translation id="7348093485538360975">Bàn phím ảo</translation>
 <translation id="7352651011704765696">Đã xảy ra lỗi</translation>
 <translation id="7360333718677093875">bộ chọn biểu tượng cảm xúc</translation>
@@ -1875,6 +1926,7 @@ Bạn có thể gán nhiều công tắc cho thao tác này.</translation>
 <translation id="7409599290172516453">Ảnh gần đây</translation>
 <translation id="7414464185801331860">18x</translation>
 <translation id="7417435070053325657"><ph name="BLOCKED_APPS_SIZE" />/<ph name="APPS_LIST_SIZE" /> ứng dụng bị chặn</translation>
+<translation id="7423425410216218516">Chế độ hiển thị này sẽ bật trong <ph name="MINUTES" /> phút</translation>
 <translation id="7423513079490750513">Xóa <ph name="INPUT_METHOD_NAME" /></translation>
 <translation id="7425037327577270384">Giúp tôi viết</translation>
 <translation id="7429415133937917139">Mô phỏng đầu ra của màn hình chữ nổi có thể làm mới
@@ -1922,11 +1974,13 @@ Bạn có thể gán nhiều công tắc cho thao tác này.</translation>
 <translation id="7578137152457315135">Các tùy chọn xác thực bằng vân tay</translation>
 <translation id="7578692661782707876">Vui lòng nhập mã xác nhận của bạn.</translation>
 <translation id="7582582252461552277">Thích mạng này</translation>
+<translation id="7582844466922312471">Dữ liệu di động</translation>
 <translation id="7587806318633605613">Nhật ký đề xuất</translation>
 <translation id="7590883480672980941">Cài đặt phương thức nhập</translation>
 <translation id="7592060599656252486">Một vài</translation>
 <translation id="7602173054665172958">Quản lý lệnh in</translation>
 <translation id="7605163396341021431">Cấp cho ứng dụng Android quyền kiểm soát thiết bị USB trên Chromebook này</translation>
+<translation id="7606334485649076285">Google ChromeOS Flex</translation>
 <translation id="7608810328871051088">Các tùy chọn Android</translation>
 <translation id="7611713099524036757">meta</translation>
 <translation id="7612655942094160088">Các tính năng trên điện thoại đã kết nối bật.</translation>
@@ -1937,12 +1991,14 @@ Bạn có thể gán nhiều công tắc cho thao tác này.</translation>
 <translation id="7632437836497571618">Sử dụng kết nối bảo mật để tra cứu các trang web</translation>
 <translation id="7634337648687970851">Chúng tôi hiện chưa hỗ trợ tính năng khôi phục dữ liệu cục bộ.</translation>
 <translation id="7640256527901510478">Số IMEI thiết bị của bạn là <ph name="IMEI_NUMBER" /> và số sê-ri thiết bị là <ph name="SERIAL_NUMBER" />. Những số này có thể được dùng để giúp kích hoạt dịch vụ.</translation>
+<translation id="7640308610547854367">Bạn đã quay về phiên bản trước của ChromeOS. Để tải bản cập nhật, vui lòng chờ cho đến khi có phiên bản tiếp theo.</translation>
 <translation id="7641513591566880111">Tên hồ sơ mới</translation>
 <translation id="764178579712141045">Đã thêm <ph name="USER_EMAIL" /></translation>
 <translation id="7645176681409127223"><ph name="USER_NAME" /> (chủ sở hữu)</translation>
 <translation id="7648048654005891115">Kiểu sơ đồ bàn phím</translation>
 <translation id="7649070708921625228">Trợ giúp</translation>
 <translation id="7650582458329409456">{COUNT,plural, =1{Đã thiết lập 1 vân tay}other{Đã thiết lập {COUNT} vân tay}}</translation>
+<translation id="7650677314924139716">Chế độ sử dụng dữ liệu hiện tại là Chỉ Wi-Fi</translation>
 <translation id="7651400349472467012">Có điểm phát sóng tức thì</translation>
 <translation id="7651784568388208829">Tiếp tục công việc trong Trung tâm điều khiển điện thoại</translation>
 <translation id="7658239707568436148">Huỷ</translation>
@@ -2033,6 +2089,7 @@ Nhấn một công tắc hoặc phím đã gán để xóa.</translation>
 <translation id="7911118814695487383">Linux</translation>
 <translation id="7912974581251770345">Bản dịch</translation>
 <translation id="7915457674565721553">Hãy kết nối Internet để thiết lập quyền kiểm soát của cha mẹ</translation>
+<translation id="7917876797003313048">Bạn có thể quản lý các Tài khoản Google đã đăng nhập của mình. Tài khoản Google của bạn sẽ được sử dụng cho trình duyệt Chrome, Cửa hàng Play, Gmail, v.v. Nếu bạn muốn thêm tài khoản cho người khác, chẳng hạn như thành viên gia đình, hãy thêm người dùng mới trên chiếc <ph name="DEVICE_TYPE" /> của bạn. <ph name="LINK_BEGIN" />Tìm hiểu thêm<ph name="LINK_END" /></translation>
 <translation id="7919210519031517829"><ph name="DURATION" /> giây</translation>
 <translation id="7920482456679570420">Thêm các từ mà bạn muốn tính năng kiểm tra lỗi chính tả bỏ qua</translation>
 <translation id="7921347341284348270">Bạn không xem được thông báo của điện thoại trên tài khoản được quản lý này. Hãy thử một tài khoản khác. <ph name="LINK_BEGIN" />Tìm hiểu thêm<ph name="LINK_END" /></translation>
@@ -2197,6 +2254,7 @@ Nhấn một công tắc hoặc phím đã gán để xóa.</translation>
 <translation id="8431977087510901105">Đã đặt lại chế độ cài đặt con trỏ</translation>
 <translation id="8437209419043462667">Hoa Kỳ</translation>
 <translation id="8439506636278576865">Đề xuất dịch trang bằng ngôn ngữ này</translation>
+<translation id="8449347986464073209">Xoá và đăng xuất</translation>
 <translation id="8451512073679317615">trợ lý</translation>
 <translation id="8455775311562941553">Đã kết nối với <ph name="HOST_DEVICE_NAME" /></translation>
 <translation id="8473540203671727883">Đọc to văn bản bên dưới con trỏ chuột</translation>
@@ -2224,6 +2282,7 @@ Nhấn một công tắc hoặc phím đã gán để xóa.</translation>
 <translation id="85486688517848470">Giữ phím Tìm kiếm để chuyển đổi chức năng của các phím hàng trên cùng</translation>
 <translation id="8551588720239073785">Cài đặt ngày và giờ</translation>
 <translation id="8553342806078037065">Quản lý những người khác</translation>
+<translation id="8554899698005018844">Không có ngôn ngữ nào</translation>
 <translation id="8555444629041783356">Tự động cập nhật lịch biểu hoàng hôn</translation>
 <translation id="8563043098557365232">Chỉ các dịch vụ hệ thống mới có thể sử dụng</translation>
 <translation id="8571687764447439720">Thêm vé Kerberos</translation>
@@ -2322,6 +2381,7 @@ Nhấn một công tắc hoặc phím đã gán để xóa.</translation>
 <translation id="8872774989979382243">Âm lượng đang tắt. Hãy bật âm lượng.</translation>
 <translation id="888256071122006425">Cài đặt chuột và bàn di chuột</translation>
 <translation id="8885449336974696155">Hãy báo cáo <ph name="BEGIN_LINK" />chế độ cài đặt hiện tại<ph name="END_LINK" /> để giúp chúng tôi cải thiện ChromeOS</translation>
+<translation id="8890170499370378450">Nhà mạng có thể tính phí dữ liệu di động</translation>
 <translation id="8890529496706615641">Không thể đổi tên hồ sơ. Vui lòng thử lại hoặc liên hệ với nhà mạng của bạn để được hỗ trợ kỹ thuật.</translation>
 <translation id="8894761918470382415">Ngăn thiết bị ngoại vi truy cập vào dữ liệu</translation>
 <translation id="8896830132794747524">Bạn di chuột càng nhanh, con trỏ di chuyển càng xa</translation>
@@ -2329,12 +2389,14 @@ Nhấn một công tắc hoặc phím đã gán để xóa.</translation>
 <translation id="8900413463156971200">Bật mạng di động</translation>
 <translation id="8902667442496790482">Mở mục cài đặt tính năng chọn để nói</translation>
 <translation id="8903733144777177139">Không cho phép truy cập vào micrô</translation>
+<translation id="8910222113987937043">Các thay đổi đối với dấu trang, lịch sử, mật khẩu và các cài đặt khác sẽ không được đồng bộ hóa với Tài khoản Google của bạn nữa. Tuy nhiên, dữ liệu hiện có của bạn sẽ vẫn được lưu trữ trong Tài khoản Google và có thể được quản lý trên <ph name="BEGIN_LINK" />Trang tổng quan Google<ph name="END_LINK" />.</translation>
 <translation id="8912810933860534797">Bật tính năng tự động quét</translation>
 <translation id="8922624386829239660">Di chuyển màn hình khi chuột chạm vào các cạnh màn hình</translation>
 <translation id="8929738682246584251">Bật/tắt kính lúp</translation>
 <translation id="8930622219860340959">Không dây</translation>
 <translation id="8931713990831679796">Các máy in này đã kết nối và sẵn sàng hoạt động. Hãy lưu máy in vào hồ sơ của bạn để truy cập dễ dàng hơn.</translation>
 <translation id="8932654652795262306">Thông tin chi tiết về tính năng Chia sẻ Internet tức thì</translation>
+<translation id="8938800817013097409">Thiết bị USB-C (cổng bên phải ở phía sau)</translation>
 <translation id="8940888110818450052">Lựa chọn đăng nhập</translation>
 <translation id="8944099748578356325">Sử dụng pin nhanh hơn (hiện tại là <ph name="BATTERY_PERCENTAGE" />%)</translation>
 <translation id="8945274638472141382">Kích thước biểu tượng</translation>
@@ -2347,6 +2409,7 @@ Nhấn một công tắc hoặc phím đã gán để xóa.</translation>
 <translation id="8978939272793553320"><ph name="DEVICE_NAME" /> đã bị ngắt kết nối</translation>
 <translation id="8980345560318123814">Báo cáo phản hồi</translation>
 <translation id="8981825781894055334">Sắp hết giấy</translation>
+<translation id="8984694057134206124">Tất cả mọi người sẽ nhìn thấy bạn trong <ph name="MINUTES" /> phút. <ph name="LINK_BEGIN" />Tìm hiểu thêm<ph name="LINK_END" /></translation>
 <translation id="8985561265504464578">Ngưỡng phát hiện</translation>
 <translation id="8986362086234534611">Quên</translation>
 <translation id="8991694323904646277">Không có máy ảnh</translation>
@@ -2393,6 +2456,7 @@ Nhấn một công tắc hoặc phím đã gán để xóa.</translation>
 <translation id="9098860402274800697">Xoá Google Play và các ứng dụng Android</translation>
 <translation id="910000385680858937">Được phép – <ph name="PERMISSION_DETAILS" />. Hãy kết nối micrô với thiết bị của bạn.</translation>
 <translation id="9100416672768993722">Để chuyển sang phương thức nhập mà bạn dùng gần đây nhất, hãy nhấn tổ hợp phím <ph name="BEGIN_SHORTCUT" /><ph name="BEGIN_CTRL" />Ctrl<ph name="END_CTRL" /><ph name="SEPARATOR" /><ph name="BEGIN_SPACE" />Phím cách<ph name="END_SPACE" /><ph name="END_SHORTCUT" /></translation>
+<translation id="9108072915170399168">Chế độ sử dụng dữ liệu hiện tại là Không dùng Internet</translation>
 <translation id="9108294543511800041">Giờ đây, bạn có thể xem thông báo, nội dung nghe nhìn và ảnh gần đây có trên điện thoại của mình.</translation>
 <translation id="9109122242323516435">Để giải phóng dung lượng, hãy xóa tệp khỏi bộ nhớ thiết bị.</translation>
 <translation id="9111330022786356709">Thêm hoặc định vị nút trên chuột</translation>
@@ -2429,6 +2493,7 @@ Nhấn một công tắc hoặc phím đã gán để xóa.</translation>
 <translation id="930893132043726269">Đang chuyển vùng</translation>
 <translation id="93393615658292258">Chỉ mật khẩu</translation>
 <translation id="942296794412775122">Bật/tắt micrô</translation>
+<translation id="945522503751344254">Gửi phản hồi</translation>
 <translation id="950307215746360464">Hướng dẫn thiết lập</translation>
 <translation id="952471655966876828">Thiết bị sẽ tự động kết nối khi bật hoặc đang sử dụng</translation>
 <translation id="956013912698841780">Nhấp chuột phải để tóm tắt nội dung, tra định nghĩa, viết lách tự tin hơn, tạo hình ảnh và làm nhiều việc khác. Tính năng này hiện được cung cấp có giới hạn.</translation>

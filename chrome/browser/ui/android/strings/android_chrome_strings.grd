@@ -211,6 +211,18 @@ CHAR_LIMIT guidelines:
       <message name="IDS_PREFS_SECTION_ADVANCED" desc='Title of "Advanced" section of preferences. [CHAR_LIMIT=32]'>
         Advanced
       </message>
+      <message name="IDS_PREFS_GROUP_USER_AND_ACCOUNT" desc='Name of the group of top-level settings about the user and their Google account, such as account and Google services. Shown as a header in settings search results. [CHAR_LIMIT=32]'>
+        User &amp; account
+      </message>
+      <message name="IDS_PREFS_GROUP_SAFETY_AND_PROTECTION" desc='Name of the group of top-level settings about safety and protection, such as privacy and security and passwords. Shown as a header in settings search results. [CHAR_LIMIT=32]'>
+        Safety &amp; protection
+      </message>
+      <message name="IDS_PREFS_GROUP_PERSONALIZATION" desc='Name of the group of top-level settings that personalize Chrome, such as search engine, appearance and notifications. Shown as a header in settings search results. [CHAR_LIMIT=32]'>
+        Personalization
+      </message>
+      <message name="IDS_PREFS_GROUP_SUPPORT" desc='Name of the group of top-level settings for general browser use and information, such as languages, downloads, accessibility and About Chrome. This is not customer help or a help center. Shown as a header in settings search results. [CHAR_LIMIT=32]'>
+        Support
+      </message>
       <message name="IDS_CCT_ALWAYS_OPEN_IN_BROWSER_TITLE" desc="Title for preference toggle in Settings to always open Custom Tabs in Chrome browser. [CHAR_LIMIT=40]">
         Always open custom tabs in Chrome
       </message>
@@ -1894,13 +1906,13 @@ Your Google account may have other forms of browsing history like searches and a
         Gemini
       </message>
       <message name="IDS_HISTORY_TIME_PERIOD_FILTER_CHIP_TEXT" desc="Text used in the time period filter chip when no option is selected. Selecting an option restricts the history results to entries visited within that time period, e.g. 'Yesterday' or 'Last week'.">
-        Time period
+        Date
       </message>
       <message name="IDS_HISTORY_FILTER_BY_TIME_PERIOD" desc="Text used in the header of the time period filter sheet, which lists time periods such as 'Yesterday' or 'Last week' to restrict the history results to.">
-        Filter by time period
+        Filter by date
       </message>
       <message name="IDS_HISTORY_RESET_FILTERS" desc="Text used in the button to reset all applied history filters.">
-        Clear all
+        Clear filters
       </message>
       <message name="IDS_HISTORY_IPH_BUBBLE_TEXT" desc="The message on the text bubble shown to educate users about the app history filter.">
         Search by app, date, and more.
@@ -2806,6 +2818,12 @@ To change this setting, <ph name="BEGIN_LINK">BEGIN_LINK</ph>delete the Chrome d
       <message name="IDS_DOWNLOAD_TRAY_ITEM_STATUS_DONE" desc="When a download is finished, let the user know.">
         Done
       </message>
+      <message name="IDS_DOWNLOAD_TRAY_HEADER" desc="Header text of the download tray, the popup listing recent downloads that opens from the download toolbar button.">
+        Recent download history
+      </message>
+      <message name="IDS_DOWNLOAD_TRAY_FULL_HISTORY" desc="Label in the download tray for the button that opens a full list of download history.">
+        Full download history
+      </message>
 
       <message name="IDS_INCOGNITO_DOWNLOAD_MESSAGE_TITLE" desc="Download title displayed in a prompt message when the user downloads a file in Incognito mode.">
         Download file?
@@ -3123,6 +3141,9 @@ To change this setting, <ph name="BEGIN_LINK">BEGIN_LINK</ph>delete the Chrome d
       </message>
       <message name="IDS_CONTEXTMENU_CREATE_QR_CODE" desc="Context sensitive menu item to create a QR code for the current page. [CHAR_LIMIT=35]">
         Create QR code for this page
+      </message>
+      <message name="IDS_CONTEXTMENU_ASK_GOOGLE_ABOUT_IMAGE" desc="Context sensitive menu item to open the Contextual Tasks side panel for the selected image. [CHAR_LIMIT=40]">
+        Ask Google about this image
       </message>
 
       <!-- Swipe refresh -->
@@ -5224,6 +5245,12 @@ To change this setting, <ph name="BEGIN_LINK">BEGIN_LINK</ph>delete the Chrome d
       <message name="IDS_PDF_DOWNLOAD" desc="Menu option to download the PDF document.">
         Download
       </message>
+      <message name="IDS_PDF_DOWNLOAD_ORIGINAL" desc="The label for the menu option to download the original, unedited PDF document (without user's changes).">
+        Without your changes
+      </message>
+      <message name="IDS_PDF_DOWNLOAD_EDITED" desc="The label for the menu option to download the edited PDF document (with user's changes).">
+        With your changes
+      </message>
       <message name="IDS_PDF_FIT_PAGE" desc="Menu option to fit the PDF page to the screen.">
         Fit to page
       </message>
@@ -7106,6 +7133,28 @@ To change this setting, <ph name="BEGIN_LINK">BEGIN_LINK</ph>delete the Chrome d
       <message name="IDS_ACCOUNT_SELECTION_DATA_SHARING_CONSENT" desc="The consent text shown to the user before sign up.">
         To continue, <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE">%1$s<ex>idp.com</ex></ph> will share your <ph name="FIELDS_STRING">%2$s<ex>name and email address</ex></ph> with this site. See this site's <ph name="BEGIN_LINK1">&lt;link_privacy_policy&gt;</ph>privacy policy<ph name="END_LINK1">&lt;/link_privacy_policy&gt;</ph> and <ph name="BEGIN_LINK2">&lt;link_terms_of_service&gt;</ph>terms of service<ph name="END_LINK2">&lt;/link_terms_of_service&gt;</ph>.
       </message>
+      <!-- TODO(crbug.com/571147733): Make the IDS_ACCOUNT_SELECTION_IDP_LINKS* strings translateable before launch. -->
+      <message name="IDS_ACCOUNT_SELECTION_IDP_LINKS_NO_PP" translateable="false" desc="Text shown to the user before sign up, below the consent text, when the identity provider has no privacy policy. The first link opens the user's account page on the identity provider's website. The second link opens the identity provider's terms of service.">
+        You can make changes in your <ph name="BEGIN_LINK1">&lt;link_idp_account&gt;</ph><ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE">%1$s<ex>idp.com</ex></ph> account<ph name="END_LINK1">&lt;/link_idp_account&gt;</ph>. See <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE">%1$s<ex>idp.com</ex></ph> <ph name="BEGIN_LINK2">&lt;link_idp_terms_of_service&gt;</ph>terms of service<ph name="END_LINK2">&lt;/link_idp_terms_of_service&gt;</ph>.
+      </message>
+      <message name="IDS_ACCOUNT_SELECTION_IDP_LINKS_NO_TOS" translateable="false" desc="Text shown to the user before sign up, below the consent text, when the identity provider has no terms of service. The first link opens the user's account page on the identity provider's website. The second link opens the identity provider's privacy policy.">
+        You can make changes in your <ph name="BEGIN_LINK1">&lt;link_idp_account&gt;</ph><ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE">%1$s<ex>idp.com</ex></ph> account<ph name="END_LINK1">&lt;/link_idp_account&gt;</ph>. See <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE">%1$s<ex>idp.com</ex></ph> <ph name="BEGIN_LINK2">&lt;link_idp_privacy_policy&gt;</ph>privacy policy<ph name="END_LINK2">&lt;/link_idp_privacy_policy&gt;</ph>.
+      </message>
+      <message name="IDS_ACCOUNT_SELECTION_IDP_LINKS" translateable="false" desc="Text shown to the user before sign up, below the consent text. The first link opens the user's account page on the identity provider's website. The other links open the identity provider's privacy policy and terms of service.">
+        You can make changes in your <ph name="BEGIN_LINK1">&lt;link_idp_account&gt;</ph><ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE">%1$s<ex>idp.com</ex></ph> account<ph name="END_LINK1">&lt;/link_idp_account&gt;</ph>. See <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE">%1$s<ex>idp.com</ex></ph> <ph name="BEGIN_LINK2">&lt;link_idp_privacy_policy&gt;</ph>privacy policy<ph name="END_LINK2">&lt;/link_idp_privacy_policy&gt;</ph> and <ph name="BEGIN_LINK3">&lt;link_idp_terms_of_service&gt;</ph>terms of service<ph name="END_LINK3">&lt;/link_idp_terms_of_service&gt;</ph>.
+      </message>
+      <message name="IDS_ACCOUNT_SELECTION_IDP_LINKS_NO_PP_OR_TOS" translateable="false" desc="Text shown to the user before sign up, below the consent text, when the identity provider has no privacy policy or terms of service. The link opens the user's account page on the identity provider's website.">
+        You can make changes in your <ph name="BEGIN_LINK">&lt;link_idp_account&gt;</ph><ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE">%1$s<ex>idp.com</ex></ph> account<ph name="END_LINK">&lt;/link_idp_account&gt;</ph>.
+      </message>
+      <message name="IDS_ACCOUNT_SELECTION_IDP_LINKS_NO_ACCOUNT_MANAGEMENT_OR_PP" translateable="false" desc="Text shown to the user before sign up, below the consent text, when the identity provider has no account page or privacy policy. The link opens the identity provider's terms of service.">
+        See <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE">%1$s<ex>idp.com</ex></ph> <ph name="BEGIN_LINK">&lt;link_idp_terms_of_service&gt;</ph>terms of service<ph name="END_LINK">&lt;/link_idp_terms_of_service&gt;</ph>.
+      </message>
+      <message name="IDS_ACCOUNT_SELECTION_IDP_LINKS_NO_ACCOUNT_MANAGEMENT_OR_TOS" translateable="false" desc="Text shown to the user before sign up, below the consent text, when the identity provider has no account page or terms of service. The link opens the identity provider's privacy policy.">
+        See <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE">%1$s<ex>idp.com</ex></ph> <ph name="BEGIN_LINK">&lt;link_idp_privacy_policy&gt;</ph>privacy policy<ph name="END_LINK">&lt;/link_idp_privacy_policy&gt;</ph>.
+      </message>
+      <message name="IDS_ACCOUNT_SELECTION_IDP_LINKS_NO_ACCOUNT_MANAGEMENT" translateable="false" desc="Text shown to the user before sign up, below the consent text, when the identity provider has no account page. The links open the identity provider's privacy policy and terms of service.">
+        See <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE">%1$s<ex>idp.com</ex></ph> <ph name="BEGIN_LINK1">&lt;link_idp_privacy_policy&gt;</ph>privacy policy<ph name="END_LINK1">&lt;/link_idp_privacy_policy&gt;</ph> and <ph name="BEGIN_LINK2">&lt;link_idp_terms_of_service&gt;</ph>terms of service<ph name="END_LINK2">&lt;/link_idp_terms_of_service&gt;</ph>.
+      </message>
       <message name="IDS_ACCOUNT_SELECTION_RETURNING_ACCOUNT_MESSAGE" desc="Message shown to the user when the FedCM multi IDP UI is being shown and the account has been used in this site before">
         <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE">%1$s<ex>idp.com</ex></ph> • You used on this site
       </message>
@@ -7224,6 +7273,9 @@ To change this setting, <ph name="BEGIN_LINK">BEGIN_LINK</ph>delete the Chrome d
       </message>
       <message name="IDS_ACCOUNT_SELECTION_MULTI_IDP_SHEET_TITLE_EXPLICIT_SIGNIN" desc="Header for sign in sheet. Sheet is shown to prompt user to sign in to a website using an account from one of several identity providers.">
         Sign in to <ph name="SITE_ETLD_PLUS_ONE">%1$s<ex>rp.example</ex></ph>
+      </message>
+      <message name="IDS_ACCOUNT_SELECTION_MULTI_IDP_SHEET_SUBTITLE" desc="Subtitle for the sign in sheet shown after the user clicks a sign in button on a website. Prompts the user to choose an account from one of several identity providers." translateable="false">
+        Choose an account to continue
       </message>
 
       <!-- Settings Bottom Bar strings -->

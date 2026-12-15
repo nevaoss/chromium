@@ -5,8 +5,10 @@
 #include "components/contextual_search/input_state_model.h"
 
 #include <memory>
+#include <string>
 #include <vector>
 
+#include "base/functional/bind.h"
 #include "base/memory/raw_ptr.h"
 #include "base/test/mock_callback.h"
 #include "base/test/scoped_feature_list.h"
@@ -16,6 +18,7 @@
 #include "components/contextual_search/mock_contextual_search_session_handle.h"
 #include "components/contextual_search/pref_names.h"
 #include "components/lens/lens_overlay_mime_type.h"
+#include "components/omnibox/common/composebox_features.h"
 #include "components/omnibox/common/input_state.h"
 #include "components/omnibox/common/omnibox_features.h"
 #include "components/prefs/pref_registry_simple.h"
@@ -1173,6 +1176,115 @@ TEST_F(InputStateModelTest, GetAdditionalQueryParams_DuplicateUdmMerges) {
                                             testing::Pair("udm", "50")));
 }
 
+// Tools with `disable_active_model_selection` omit the active model's
+// `aim_url_params` (like `arv`) and emit `udm=50`, while keeping `active_model`
+// intact when the tool is cleared.
+TEST_F(InputStateModelTest,
+       GetAdditionalQueryParams_DisableActiveModelSelectionOmitsArv) {
+  auto* deep_search_config = config_.add_tool_configs();
+  deep_search_config->set_tool(omnibox::ToolMode::TOOL_MODE_DEEP_SEARCH);
+  deep_search_config->set_disable_active_model_selection(true);
+  auto* deep_search_param = deep_search_config->add_aim_url_params();
+  deep_search_param->set_param_key("tool_param");
+  deep_search_param->set_param_value("1");
+
+  auto* gemini_pro_config = config_.add_model_configs();
+  gemini_pro_config->set_model(omnibox::ModelMode::MODEL_MODE_GEMINI_PRO);
+  auto* gemini_pro_udm = gemini_pro_config->add_aim_url_params();
+  gemini_pro_udm->set_param_key("udm");
+  gemini_pro_udm->set_param_value("50");
+  auto* gemini_pro_arv = gemini_pro_config->add_aim_url_params();
+  gemini_pro_arv->set_param_key("arv");
+  gemini_pro_arv->set_param_value("3");
+
+  input_state_model_ = std::make_unique<InputStateModel>(
+      session_handle_, config_, active_url_, /*is_off_the_record=*/false,
+      /*is_signed_in=*/false,
+      /*browser_identity_matches_aim_identity=*/false);
+  input_state_model_->SetPrefService(&pref_service_);
+  input_state_model_->SetActiveModel(omnibox::ModelMode::MODEL_MODE_GEMINI_PRO);
+  EXPECT_THAT(input_state_model_->GetAdditionalQueryParams(),
+              testing::UnorderedElementsAre(testing::Pair("udm", "50"),
+                                            testing::Pair("arv", "3")));
+
+  // Selecting a tool with `disable_active_model_selection` omits `arv=3` and
+  // emits `udm=50` + the tool's param while preserving `active_model`.
+  input_state_model_->SetActiveTool(omnibox::ToolMode::TOOL_MODE_DEEP_SEARCH);
+  EXPECT_EQ(input_state_model_->GetInputState().active_model,
+            omnibox::ModelMode::MODEL_MODE_GEMINI_PRO);
+  EXPECT_THAT(input_state_model_->GetAdditionalQueryParams(),
+              testing::UnorderedElementsAre(testing::Pair("tool_param", "1"),
+                                            testing::Pair("udm", "50")));
+
+  // Clearing the tool restores the preserved model's URL params.
+  input_state_model_->SetActiveTool(omnibox::ToolMode::TOOL_MODE_UNSPECIFIED);
+  EXPECT_EQ(input_state_model_->GetInputState().active_model,
+            omnibox::ModelMode::MODEL_MODE_GEMINI_PRO);
+  EXPECT_THAT(input_state_model_->GetAdditionalQueryParams(),
+              testing::UnorderedElementsAre(testing::Pair("udm", "50"),
+                                            testing::Pair("arv", "3")));
+}
+
+// Tools with `disable_active_model_selection` omit a model's `nem` param and
+// keep `udm=50`, restoring `nem` when the tool is cleared.
+TEST_F(InputStateModelTest,
+       GetAdditionalQueryParams_DisableActiveModelSelectionOmitsNem) {
+  auto* deep_search_config = config_.add_tool_configs();
+  deep_search_config->set_tool(omnibox::ToolMode::TOOL_MODE_DEEP_SEARCH);
+  deep_search_config->set_disable_active_model_selection(true);
+  auto* deep_search_param = deep_search_config->add_aim_url_params();
+  deep_search_param->set_param_key("tool_param");
+  deep_search_param->set_param_value("1");
+
+  auto* canvas_config = config_.add_tool_configs();
+  canvas_config->set_tool(omnibox::ToolMode::TOOL_MODE_CANVAS);
+  canvas_config->set_disable_active_model_selection(true);
+  auto* canvas_param = canvas_config->add_aim_url_params();
+  canvas_param->set_param_key("tool_param");
+  canvas_param->set_param_value("2");
+  auto* canvas_udm = canvas_config->add_aim_url_params();
+  canvas_udm->set_param_key("udm");
+  canvas_udm->set_param_value("50");
+
+  auto* gemini_pro_config = config_.add_model_configs();
+  gemini_pro_config->set_model(omnibox::ModelMode::MODEL_MODE_GEMINI_PRO);
+  auto* gemini_pro_param = gemini_pro_config->add_aim_url_params();
+  gemini_pro_param->set_param_key("nem");
+  gemini_pro_param->set_param_value("143");
+
+  input_state_model_ = std::make_unique<InputStateModel>(
+      session_handle_, config_, active_url_, /*is_off_the_record=*/false,
+      /*is_signed_in=*/false,
+      /*browser_identity_matches_aim_identity=*/false);
+  input_state_model_->SetPrefService(&pref_service_);
+  input_state_model_->SetActiveModel(omnibox::ModelMode::MODEL_MODE_GEMINI_PRO);
+  EXPECT_THAT(input_state_model_->GetAdditionalQueryParams(),
+              testing::UnorderedElementsAre(testing::Pair("nem", "143")));
+
+  // Tool without `udm` emits `udm=50` + tool param and omits `nem=143`.
+  input_state_model_->SetActiveTool(omnibox::ToolMode::TOOL_MODE_DEEP_SEARCH);
+  EXPECT_EQ(input_state_model_->GetInputState().active_model,
+            omnibox::ModelMode::MODEL_MODE_GEMINI_PRO);
+  EXPECT_THAT(input_state_model_->GetAdditionalQueryParams(),
+              testing::UnorderedElementsAre(testing::Pair("tool_param", "1"),
+                                            testing::Pair("udm", "50")));
+
+  // Tool already carrying `udm=50` keeps `udm=50` because `nem=143` is omitted.
+  input_state_model_->SetActiveTool(omnibox::ToolMode::TOOL_MODE_CANVAS);
+  EXPECT_EQ(input_state_model_->GetInputState().active_model,
+            omnibox::ModelMode::MODEL_MODE_GEMINI_PRO);
+  EXPECT_THAT(input_state_model_->GetAdditionalQueryParams(),
+              testing::UnorderedElementsAre(testing::Pair("tool_param", "2"),
+                                            testing::Pair("udm", "50")));
+
+  // Clearing the tool restores `nem=143`.
+  input_state_model_->SetActiveTool(omnibox::ToolMode::TOOL_MODE_UNSPECIFIED);
+  EXPECT_EQ(input_state_model_->GetInputState().active_model,
+            omnibox::ModelMode::MODEL_MODE_GEMINI_PRO);
+  EXPECT_THAT(input_state_model_->GetAdditionalQueryParams(),
+              testing::UnorderedElementsAre(testing::Pair("nem", "143")));
+}
+
 TEST_F(InputStateModelCompatibilityTest, PolicyDisablesInputs) {
   base::test::ScopedFeatureList feature_list;
   feature_list.InitWithFeatures({omnibox::kComposeboxDriveContextMenuOption},
@@ -2273,6 +2385,25 @@ TEST_F(InputStateModelDynamicAimTest, ColdStartDoesNotEnterAimMode) {
   EXPECT_EQ(ActiveModel(), omnibox::ModelMode::MODEL_MODE_UNSPECIFIED);
 }
 
+// Entering AI Mode before the model opts in or has its models shows the default
+// model once it does.
+TEST_F(InputStateModelDynamicAimTest, EnterAimModeShowsDefaultModel) {
+  input_state_model_ = std::make_unique<InputStateModel>(
+      session_handle_, omnibox::SearchboxConfig(), active_url_,
+      /*is_off_the_record=*/false, /*is_signed_in=*/false,
+      /*browser_identity_matches_aim_identity=*/false);
+  input_state_model_->EnterAimMode();
+  input_state_model_->EnableDynamicAimFulfillment();
+  input_state_model_->UpdateConfig(config_);
+  EXPECT_TRUE(WillFulfillInAim());
+  EXPECT_EQ(ActiveModel(), omnibox::ModelMode::MODEL_MODE_GEMINI_REGULAR);
+
+  // Clearing the model (e.g. on close) leaves AI Mode.
+  input_state_model_->SetActiveModel(
+      omnibox::ModelMode::MODEL_MODE_UNSPECIFIED);
+  EXPECT_FALSE(WillFulfillInAim());
+}
+
 // With no model shown, the default model's rule limits tools, since routing
 // picks that model if a tool switches the query to AI Mode.
 TEST_F(InputStateModelDynamicAimTest, DefaultModelRuleLimitsToolsWithoutModel) {
@@ -2300,6 +2431,166 @@ TEST_F(InputStateModelDynamicAimTest, CopyDoesNotKeepOptIn) {
   InputStateModel copy(*input_state_model_, session_handle_);
   EXPECT_FALSE(copy.dynamic_aim_fulfillment_enabled());
   EXPECT_TRUE(copy.GetInputState().will_fulfill_in_aim);
+}
+
+class InputStateModelHintTextTest : public InputStateModelTest {
+ protected:
+  static constexpr char kHintText[] = "What's on your mind?";
+  static constexpr char kPersonalizedHintText[] =
+      "Hi Camille, what's on your mind?";
+
+  void SetUp() override {
+    InputStateModelTest::SetUp();
+    config_.mutable_rule_set();
+    config_.set_hint_text(kHintText);
+    config_.set_personalized_hint_text(kPersonalizedHintText);
+  }
+
+  std::unique_ptr<InputStateModel> CreateModel(
+      bool is_off_the_record,
+      bool is_signed_in,
+      bool browser_identity_matches_aim_identity) {
+    return std::make_unique<InputStateModel>(
+        session_handle_, config_, active_url_, is_off_the_record, is_signed_in,
+        browser_identity_matches_aim_identity);
+  }
+};
+
+TEST_F(InputStateModelHintTextTest,
+       UsesPersonalizedHintTextWhenIdentityMatches) {
+  base::test::ScopedFeatureList feature_list(
+      omnibox::kComposeboxPersonalizedHintText);
+
+  std::unique_ptr<InputStateModel> model = CreateModel(
+      /*is_off_the_record=*/false, /*is_signed_in=*/true,
+      /*browser_identity_matches_aim_identity=*/true);
+  EXPECT_EQ(kPersonalizedHintText, model->GetInputState().hint_text);
+
+  InputStateModel copied_model(*model, session_handle_);
+  EXPECT_EQ(kPersonalizedHintText, copied_model.GetInputState().hint_text);
+}
+
+TEST_F(InputStateModelHintTextTest,
+       UsesDefaultHintTextWhenIdentityMismatchOrSignedOutOrOffTheRecord) {
+  base::test::ScopedFeatureList feature_list(
+      omnibox::kComposeboxPersonalizedHintText);
+
+  EXPECT_EQ(kHintText,
+            CreateModel(/*is_off_the_record=*/false, /*is_signed_in=*/true,
+                        /*browser_identity_matches_aim_identity=*/false)
+                ->GetInputState()
+                .hint_text);
+  EXPECT_EQ(kHintText,
+            CreateModel(/*is_off_the_record=*/false, /*is_signed_in=*/false,
+                        /*browser_identity_matches_aim_identity=*/false)
+                ->GetInputState()
+                .hint_text);
+  EXPECT_EQ(kHintText,
+            CreateModel(/*is_off_the_record=*/true, /*is_signed_in=*/true,
+                        /*browser_identity_matches_aim_identity=*/true)
+                ->GetInputState()
+                .hint_text);
+}
+
+TEST_F(InputStateModelHintTextTest,
+       UsesDefaultHintTextWhenPersonalizedHintTextIsEmpty) {
+  base::test::ScopedFeatureList feature_list(
+      omnibox::kComposeboxPersonalizedHintText);
+  config_.clear_personalized_hint_text();
+
+  std::unique_ptr<InputStateModel> model = CreateModel(
+      /*is_off_the_record=*/false, /*is_signed_in=*/true,
+      /*browser_identity_matches_aim_identity=*/true);
+  EXPECT_EQ(kHintText, model->GetInputState().hint_text);
+}
+
+TEST_F(InputStateModelHintTextTest, UsesDefaultHintTextWhenFeatureDisabled) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndDisableFeature(omnibox::kComposeboxPersonalizedHintText);
+
+  std::unique_ptr<InputStateModel> model = CreateModel(
+      /*is_off_the_record=*/false, /*is_signed_in=*/true,
+      /*browser_identity_matches_aim_identity=*/true);
+  EXPECT_EQ(kHintText, model->GetInputState().hint_text);
+}
+
+TEST_F(InputStateModelHintTextTest,
+       SetIdentityStateUpdatesHintTextAndNotifiesSubscribers) {
+  base::test::ScopedFeatureList feature_list(
+      omnibox::kComposeboxPersonalizedHintText);
+
+  std::unique_ptr<InputStateModel> model = CreateModel(
+      /*is_off_the_record=*/false, /*is_signed_in=*/false,
+      /*browser_identity_matches_aim_identity=*/false);
+  EXPECT_EQ(kHintText, model->GetInputState().hint_text);
+
+  int notify_count = 0;
+  std::string last_notified_hint_text;
+  auto subscription = model->Subscribe(base::BindRepeating(
+      [](int* count, std::string* last_hint, const InputState& state) {
+        (*count)++;
+        *last_hint = state.hint_text;
+      },
+      &notify_count, &last_notified_hint_text));
+
+  model->SetIdentityState(/*is_signed_in=*/true,
+                          /*browser_identity_matches_aim_identity=*/true);
+  EXPECT_EQ(1, notify_count);
+  EXPECT_EQ(kPersonalizedHintText, last_notified_hint_text);
+
+  model->SetIdentityState(/*is_signed_in=*/true,
+                          /*browser_identity_matches_aim_identity=*/false);
+  EXPECT_EQ(2, notify_count);
+  EXPECT_EQ(kHintText, last_notified_hint_text);
+}
+
+TEST_F(InputStateModelHintTextTest, UpdateConfigUpdatesPersonalizedHintText) {
+  base::test::ScopedFeatureList feature_list(
+      omnibox::kComposeboxPersonalizedHintText);
+
+  std::unique_ptr<InputStateModel> model = CreateModel(
+      /*is_off_the_record=*/false, /*is_signed_in=*/true,
+      /*browser_identity_matches_aim_identity=*/true);
+  ASSERT_EQ(kPersonalizedHintText, model->GetInputState().hint_text);
+
+  config_.set_personalized_hint_text("Hi Alex, what's on your mind?");
+  EXPECT_TRUE(model->UpdateConfig(config_));
+  EXPECT_EQ("Hi Alex, what's on your mind?", model->GetInputState().hint_text);
+}
+
+TEST_F(InputStateModelDynamicAimTest,
+       DisableActiveModelSelectionPreservesModel) {
+  AddModel(omnibox::ModelMode::MODEL_MODE_GEMINI_PRO, "nem", "143");
+  auto* deep_search_config = config_.add_tool_configs();
+  deep_search_config->set_tool(omnibox::ToolMode::TOOL_MODE_DEEP_SEARCH);
+  deep_search_config->set_disable_active_model_selection(true);
+  auto* deep_search_param = deep_search_config->add_aim_url_params();
+  deep_search_param->set_param_key("tool_param");
+  deep_search_param->set_param_value("1");
+  auto* deep_search_udm = deep_search_config->add_aim_url_params();
+  deep_search_udm->set_param_key("udm");
+  deep_search_udm->set_param_value("50");
+  input_state_model_->UpdateConfig(config_);
+  input_state_model_->EnableDynamicAimFulfillment();
+
+  input_state_model_->SetActiveModel(omnibox::ModelMode::MODEL_MODE_GEMINI_PRO);
+  ASSERT_TRUE(WillFulfillInAim());
+  ASSERT_EQ(ActiveModel(), omnibox::ModelMode::MODEL_MODE_GEMINI_PRO);
+
+  // Selecting the tool omits `nem=143` while preserving `active_model`.
+  input_state_model_->SetActiveTool(omnibox::ToolMode::TOOL_MODE_DEEP_SEARCH);
+  EXPECT_TRUE(WillFulfillInAim());
+  EXPECT_EQ(ActiveModel(), omnibox::ModelMode::MODEL_MODE_GEMINI_PRO);
+  EXPECT_THAT(input_state_model_->GetAdditionalQueryParams(),
+              testing::UnorderedElementsAre(testing::Pair("tool_param", "1"),
+                                            testing::Pair("udm", "50")));
+
+  // Clearing the tool keeps `active_model` and restores `nem=143`.
+  input_state_model_->SetActiveTool(omnibox::ToolMode::TOOL_MODE_UNSPECIFIED);
+  EXPECT_TRUE(WillFulfillInAim());
+  EXPECT_EQ(ActiveModel(), omnibox::ModelMode::MODEL_MODE_GEMINI_PRO);
+  EXPECT_THAT(input_state_model_->GetAdditionalQueryParams(),
+              testing::UnorderedElementsAre(testing::Pair("nem", "143")));
 }
 
 }  // namespace contextual_search

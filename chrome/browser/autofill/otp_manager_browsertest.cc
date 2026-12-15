@@ -9,7 +9,6 @@
 
 #include "base/base64.h"
 #include "base/command_line.h"
-#include "base/strings/strcat.h"
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
@@ -22,6 +21,7 @@
 #include "components/autofill/content/browser/test_autofill_manager_injector.h"
 #include "components/autofill/content/browser/test_content_autofill_client.h"
 #include "components/autofill/core/browser/crowdsourcing/autofill_crowdsourcing_manager.h"
+#include "components/autofill/core/browser/foundations/autofill_manager.h"
 #include "components/autofill/core/browser/foundations/browser_autofill_manager.h"
 #include "components/autofill/core/browser/foundations/browser_autofill_manager_test_api.h"
 #include "components/autofill/core/browser/foundations/test_autofill_manager_waiter.h"
@@ -265,8 +265,11 @@ IN_PROC_BROWSER_TEST_P(OtpManagerWithWebOtpApiBrowserTest,
                        content::EXECUTE_SCRIPT_DEFAULT_OPTIONS,
                        /*world_id=*/1));
     // As the WebOTP is asynchronous, wait until the use has been propagated.
-    ASSERT_TRUE(base::test::RunUntil(
-        [&] { return autofill_client().DocumentUsedWebOTP(); }));
+    ASSERT_TRUE(base::test::RunUntil([&] {
+      AutofillManager* manager =
+          autofill_client().GetAutofillManagerForPrimaryMainFrame();
+      return manager && manager->driver().DocumentUsedWebOtp();
+    }));
     // From this point on, Autofill should not suggest OTPs anymore.
   }
 
@@ -338,19 +341,15 @@ class OtpManagerGmailOtpBrowserTest : public OtpManagerBrowserTest,
                                       "123456", base::TimeTicks::Now(),
                                       std::string(sender_address)));
 
-    // `OtpCoordinator` uses `GmailOtpServiceImpl` (`GmailNonAgentic`), whereas
-    // `OtpManagerImpl` uses `GmailOtpRetriever` (`GmailAgentic`). Wait for the
-    // asynchronous sender domain check to complete.
-    const std::string_view histogram_prefix =
-        is_otp_coordinator_enabled() ? "OneTimeTokens.GmailNonAgentic."
-                                     : "OneTimeTokens.GmailAgentic.";
-    const std::string accepted_histogram = base::StrCat(
-        {histogram_prefix, "SenderDomainMatchAcceptedMatchType.Received"});
-    const std::string rejected_histogram = base::StrCat(
-        {histogram_prefix, "SenderDomainMatchRejectionReason.Received"});
+    // Wait for the asynchronous sender domain check to complete.
+    constexpr char kAcceptedHistogram[] =
+        "OneTimeTokens.GmailAutofill.SenderDomainMatchAcceptedMatchType."
+        "Received";
+    constexpr char kRejectedHistogram[] =
+        "OneTimeTokens.GmailAutofill.SenderDomainMatchRejectionReason.Received";
     ASSERT_TRUE(base::test::RunUntil([&] {
-      return !histogram_tester.GetAllSamples(accepted_histogram).empty() ||
-             !histogram_tester.GetAllSamples(rejected_histogram).empty();
+      return !histogram_tester.GetAllSamples(kAcceptedHistogram).empty() ||
+             !histogram_tester.GetAllSamples(kRejectedHistogram).empty();
     }));
 
     // Accepted tokens proactively trigger `AskForValuesToFill()` via
@@ -359,7 +358,7 @@ class OtpManagerGmailOtpBrowserTest : public OtpManagerBrowserTest,
     // triggers (`kProactiveUnfocusedOnAndroid`). When no proactive trigger is
     // expected, click/tap `#otp` to request suggestions.
     const bool accepted =
-        !histogram_tester.GetAllSamples(accepted_histogram).empty();
+        !histogram_tester.GetAllSamples(kAcceptedHistogram).empty();
 #if BUILDFLAG(IS_ANDROID)
     const bool expects_proactive_trigger =
         accepted && !is_otp_coordinator_enabled();

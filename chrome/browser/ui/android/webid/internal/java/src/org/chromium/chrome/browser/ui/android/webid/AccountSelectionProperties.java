@@ -32,6 +32,7 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /** Properties defined here reflect the state of the AccountSelection-components. */
@@ -132,8 +133,15 @@ class AccountSelectionProperties {
                 new ReadableBooleanPropertyKey("is_multiple_account_chooser");
         static final ReadableObjectPropertyKey<@Nullable Callback<View>> SET_FOCUS_VIEW_CALLBACK =
                 new ReadableObjectPropertyKey<>("set_focus_view_callback");
+        // Whether the header is for multiple IDPs: the sheet lists accounts of more than one, or
+        // it is the loading sheet of a request with multiple IDPs. False once the user has picked
+        // an account.
         static final ReadableBooleanPropertyKey IS_MULTIPLE_IDPS =
                 new ReadableBooleanPropertyKey("is_multiple_idps");
+        // Whether the request involves multiple IDPs. Unlike IS_MULTIPLE_IDPS, it stays set after
+        // the user picks an account.
+        static final ReadableBooleanPropertyKey IS_MULTIPLE_IDPS_REQUEST =
+                new ReadableBooleanPropertyKey("is_multiple_idps_request");
 
         static final PropertyKey[] ALL_KEYS = {
             CLOSE_ON_CLICK_LISTENER,
@@ -147,7 +155,8 @@ class AccountSelectionProperties {
             RP_MODE,
             IS_MULTIPLE_ACCOUNT_CHOOSER,
             SET_FOCUS_VIEW_CALLBACK,
-            IS_MULTIPLE_IDPS
+            IS_MULTIPLE_IDPS,
+            IS_MULTIPLE_IDPS_REQUEST
         };
 
         private HeaderProperties() {}
@@ -164,6 +173,14 @@ class AccountSelectionProperties {
             public final GURL mPrivacyPolicyUrl;
             public final Consumer<Context> mTermsOfServiceClickCallback;
             public final Consumer<Context> mPrivacyPolicyClickCallback;
+            // The identity provider's account management page, privacy policy and terms of
+            // service, shown as links below the disclosure text in the active mode container UI.
+            // Each is empty if it isn't shown.
+            public final GURL mIdpAccountManagementUrl;
+            public final GURL mIdpPrivacyPolicyUrl;
+            public final GURL mIdpTermsOfServiceUrl;
+            // Called with the URL of the identity provider's link that the user clicks.
+            public final BiConsumer<Context, GURL> mIdpLinkClickCallback;
             public final @Nullable Callback<View> mSetFocusViewCallback;
             public final @IdentityRequestDialogDisclosureField int[] mDisclosureFields;
 
@@ -173,6 +190,10 @@ class AccountSelectionProperties {
                     GURL privacyPolicyUrl,
                     Consumer<Context> termsOfServiceClickCallback,
                     Consumer<Context> privacyPolicyClickCallback,
+                    GURL idpAccountManagementUrl,
+                    GURL idpPrivacyPolicyUrl,
+                    GURL idpTermsOfServiceUrl,
+                    BiConsumer<Context, GURL> idpLinkClickCallback,
                     @Nullable Callback<View> setFocusViewCallback,
                     @IdentityRequestDialogDisclosureField int[] disclosureFields) {
                 mIdpForDisplay = idpForDisplay;
@@ -180,6 +201,10 @@ class AccountSelectionProperties {
                 mPrivacyPolicyUrl = privacyPolicyUrl;
                 mTermsOfServiceClickCallback = termsOfServiceClickCallback;
                 mPrivacyPolicyClickCallback = privacyPolicyClickCallback;
+                mIdpAccountManagementUrl = idpAccountManagementUrl;
+                mIdpPrivacyPolicyUrl = idpPrivacyPolicyUrl;
+                mIdpTermsOfServiceUrl = idpTermsOfServiceUrl;
+                mIdpLinkClickCallback = idpLinkClickCallback;
                 mSetFocusViewCallback = setFocusViewCallback;
                 mDisclosureFields = disclosureFields;
             }

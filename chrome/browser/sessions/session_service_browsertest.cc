@@ -8,6 +8,7 @@
 
 #include "base/run_loop.h"
 #include "base/task/single_thread_task_runner.h"
+#include "base/test/metrics/histogram_tester.h"
 #include "base/test/test_future.h"
 #include "base/threading/thread_restrictions.h"
 #include "build/build_config.h"
@@ -183,6 +184,7 @@ IN_PROC_BROWSER_TEST_F(SessionServiceBrowserTest, LogExit) {
 
 IN_PROC_BROWSER_TEST_F(SessionServiceBrowserTest,
                        ResetDuringLastWindowTeardownKeepsAllTabs) {
+  base::HistogramTester histogram_tester;
   auto keep_alive = std::make_unique<ScopedKeepAlive>(
       KeepAliveOrigin::SESSION_RESTORE, KeepAliveRestartOption::DISABLED);
   auto profile_keep_alive = std::make_unique<ScopedProfileKeepAlive>(
@@ -195,6 +197,16 @@ IN_PROC_BROWSER_TEST_F(SessionServiceBrowserTest,
   AddBlankTabAndShow(browser());
   SessionID window_id = browser()->GetSessionID();
 
+  helper.command_storage_manager()->Save();
+
+  // Crossing the rewrite threshold with the window open loses nothing.
+  for (int i = helper.command_storage_manager()->commands_since_reset();
+       i < SessionServiceBase::kWritesPerReset; ++i) {
+    service()->SetWindowVisibleOnAllWorkspaces(window_id, true);
+  }
+  histogram_tester.ExpectUniqueSample(
+      "Session.Counterfactual.RebuildWouldHaveDroppedTabs", false, 1);
+  // Performs and writes the deferred rewrite, restarting the count.
   helper.command_storage_manager()->Save();
 
   int current = helper.command_storage_manager()->commands_since_reset();
@@ -214,6 +226,8 @@ IN_PROC_BROWSER_TEST_F(SessionServiceBrowserTest,
 
   // Push past kWritesPerReset DURING teardown.
   service()->SetWindowVisibleOnAllWorkspaces(window_id, true);
+  histogram_tester.ExpectBucketCount(
+      "Session.Counterfactual.RebuildWouldHaveDroppedTabs", true, 1);
 
   // Finish closing the browser.
   CloseBrowserSynchronously(browser());
@@ -243,14 +257,23 @@ IN_PROC_BROWSER_TEST_F(SessionServiceBrowserTest,
 }
 
 IN_PROC_BROWSER_TEST_F(SessionServiceBrowserTest, EmptyWindowSaved) {
+  base::HistogramTester histogram_tester;
   BrowserWindowInterface* empty_browser = CreateBrowserWindow(
       BrowserWindowCreateParams(browser()->GetProfile(), true));
 
   ASSERT_EQ(0, empty_browser->GetTabStripModel()->count());
   service()->ResetFromCurrentBrowsers();
 
+  // A window that already had tabs at the rebuild is not counted.
+  std::ignore = AddTabAtIndexToBrowser(browser(), -1, GURL(url::kAboutBlankURL),
+                                       ui::PAGE_TRANSITION_TYPED);
+  histogram_tester.ExpectTotalCount(
+      "Session.Counterfactual.EmptyWindowTabWouldHaveBeenLost", 0);
+
   std::ignore = AddTabAtIndexToBrowser(
       empty_browser, -1, GURL(url::kAboutBlankURL), ui::PAGE_TRANSITION_TYPED);
+  histogram_tester.ExpectUniqueSample(
+      "Session.Counterfactual.EmptyWindowTabWouldHaveBeenLost", true, 1);
 
   sessions::CommandStorageManager* command_storage_manager =
       SessionServiceTestHelper(service()).command_storage_manager();
@@ -276,6 +299,7 @@ IN_PROC_BROWSER_TEST_F(SessionServiceBrowserTest, EmptyWindowSaved) {
 }
 
 IN_PROC_BROWSER_TEST_F(SessionServiceBrowserTest, NoRewriteOnSecondNavigation) {
+  base::HistogramTester histogram_tester;
   ASSERT_TRUE(
       ui_test_utils::NavigateToURL(browser(), GURL("data:text/html,first")));
 
@@ -297,8 +321,34 @@ IN_PROC_BROWSER_TEST_F(SessionServiceBrowserTest, NoRewriteOnSecondNavigation) {
   ASSERT_TRUE(
       ui_test_utils::NavigateToURL(browser(), GURL("data:text/html,second")));
   EXPECT_FALSE(helper.command_storage_manager()->pending_reset());
+  // The old code would not have rewritten here either.
+  histogram_tester.ExpectTotalCount("Session.Counterfactual.FullRewriteAvoided",
+                                    0);
 
   ASSERT_TRUE(
       ui_test_utils::NavigateToURL(browser(), GURL("data:text/html,third")));
   EXPECT_FALSE(helper.command_storage_manager()->pending_reset());
+  histogram_tester.ExpectUniqueSample(
+      "Session.Counterfactual.FullRewriteAvoided", true, 1);
+
+  // The old code's rewrite reset the bound, so it skipped the 4th page and
+  // rewrote again on the 5th.
+  ASSERT_TRUE(
+      ui_test_utils::NavigateToURL(browser(), GURL("data:text/html,fourth")));
+  histogram_tester.ExpectUniqueSample(
+      "Session.Counterfactual.FullRewriteAvoided", true, 1);
+  ASSERT_TRUE(
+      ui_test_utils::NavigateToURL(browser(), GURL("data:text/html,fifth")));
+  histogram_tester.ExpectUniqueSample(
+      "Session.Counterfactual.FullRewriteAvoided", true, 2);
+
+  // No rewrite is avoided when one is already pending.
+  ASSERT_TRUE(
+      ui_test_utils::NavigateToURL(browser(), GURL("data:text/html,sixth")));
+  helper.command_storage_manager()->Save();
+  helper.command_storage_manager()->set_pending_reset(true);
+  ASSERT_TRUE(
+      ui_test_utils::NavigateToURL(browser(), GURL("data:text/html,seventh")));
+  histogram_tester.ExpectUniqueSample(
+      "Session.Counterfactual.FullRewriteAvoided", true, 2);
 }

@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <utility>
 
 #include "base/check.h"
 #include "base/check_deref.h"
@@ -38,7 +39,6 @@
 #include "chrome/browser/glic/public/features.h"
 #include "chrome/browser/glic/public/glic_enabling.h"
 #include "chrome/browser/glic/public/glic_keyed_service.h"
-#include "chrome/browser/glic/public/glic_keyed_service_factory.h"
 #include "chrome/browser/glic/public/glic_provider_metrics.h"
 #include "chrome/browser/glic/public/glic_side_panel_coordinator.h"
 #include "chrome/browser/glic/service/glic_instance_helper.h"
@@ -106,6 +106,12 @@ constexpr base::MemoryConsumerTraits kGlicInstanceCoordinatorTraits(
     base::MemoryConsumerTraits::RecreateMemoryCost::kExpensive);
 }  // namespace
 
+// static
+GlicInstanceCoordinator* GlicInstanceCoordinator::Get(Profile* profile) {
+  auto* glic_service = GlicKeyedService::Get(profile);
+  return glic_service ? &glic_service->instance_coordinator() : nullptr;
+}
+
 GlicInstanceCoordinatorImpl::GlicInstanceCoordinatorImpl(
     Profile* profile,
     signin::IdentityManager* identity_manager,
@@ -118,6 +124,7 @@ GlicInstanceCoordinatorImpl::GlicInstanceCoordinatorImpl(
       service_(service),
       contextual_cueing_service_(contextual_cueing_service),
       memory_consumer_registration_(
+          std::in_place,
           kMemoryConsumerName,
           kGlicInstanceCoordinatorTraits,
           this,
@@ -360,7 +367,8 @@ GlicInstanceCoordinatorImpl::GetAllUnhibernatedWebContents() {
       result;
   for (const auto& entry : instances_) {
     if (entry.second && !entry.second->IsHibernated()) {
-      result.push_back({entry.second->host().webui_contents(),
+      auto* manager = entry.second->host().contents_manager();
+      result.push_back({manager ? manager->webui_contents() : nullptr,
                         entry.second->host().web_client_contents()});
     }
   }
@@ -386,6 +394,17 @@ bool GlicInstanceCoordinatorImpl::IsAnyPanelShowing() const {
 bool GlicInstanceCoordinatorImpl::IsConversationPresent(
     const std::string& conversation_id) const {
   return !!GetInstanceImplForConversationId(conversation_id);
+}
+
+bool GlicInstanceCoordinatorImpl::IsConversationPanelShowingForTab(
+    const std::string& conversation_id,
+    const tabs::TabInterface* tab) const {
+  if (const GlicInstanceImpl* instance =
+          GetInstanceImplForConversationId(conversation_id)) {
+    return instance->IsActiveEmbedder(FloatingEmbedderKey{}) ||
+           (tab && instance->IsShowingInSidePanel(*tab));
+  }
+  return false;
 }
 
 GlicInstanceCoordinator::ActivateTabResult
@@ -450,13 +469,14 @@ GlicInstance* GlicInstanceCoordinatorImpl::GetInstanceForTab(
   return GetInstanceImplForTab(tab);
 }
 
-GlicInstance* GlicInstanceCoordinatorImpl::GetInstanceForTabGroup(
-    tab_groups::TabGroupId group_id) const {
-  return GetInstanceImplForTabGroup(group_id);
-}
-
 GlicInstance* GlicInstanceCoordinatorImpl::ShowInstanceForTabGroup(
     tab_groups::TabGroupId group_id) {
+  // TODO(b/585281380): Route tab group invocations through Invoke() and remove
+  // ShowInstanceForTabGroup() from GlicInstanceCoordinator.
+  if (IsAnyBrowserLockedFullscreen()) {
+    return nullptr;
+  }
+
   GlicInstanceImpl* existing_instance = GetInstanceImplForTabGroup(group_id);
 
   if (existing_instance) {
@@ -512,6 +532,10 @@ bool GlicInstanceCoordinatorImpl::MaybeInvoke(BrowserWindowInterface* bwi,
 void GlicInstanceCoordinatorImpl::Show(BrowserWindowInterface* browser,
                                        mojom::InvocationSource source) {
   CHECK(GlicEnabling::ShouldShowGlicButton(profile_));
+
+  if (IsAnyBrowserLockedFullscreen()) {
+    return;
+  }
 
   // TODO(b/542727532): Follow up on whether MaybeInvoke is still needed and
   // remove if possible.
@@ -639,6 +663,7 @@ bool GlicInstanceCoordinatorImpl::MaybeStartWarming(
 }
 
 void GlicInstanceCoordinatorImpl::Shutdown() {
+  memory_consumer_registration_.reset();
   metrics_.OnShutdown();
 
   // Take ownership of the handlers to avoid iterator invalidation when
@@ -662,10 +687,21 @@ void GlicInstanceCoordinatorImpl::Shutdown() {
   hotkey_manager_.reset();
 }
 
-void GlicInstanceCoordinatorImpl::Close(const CloseOptions& options) {
-  // TODO(crbug.com/450286204): Determine whether there are cases where this
-  // should be able to close a side panel UI instead.
-  CloseFloaty(options);
+void GlicInstanceCoordinatorImpl::CloseAllForLockedFullscreen() {
+  std::vector<base::WeakPtr<GlicInstanceImpl>> instances;
+  instances.reserve(instances_.size());
+  for (auto& [id, instance] : instances_) {
+    instances.push_back(instance->GetWeakPtr());
+  }
+  for (const auto& instance : instances) {
+    if (!instance) {
+      continue;
+    }
+    CancelInvoke(instance.get());
+    instance->CancelTask();
+    instance->CloseAllEmbedders({.suppress_animations = true});
+    instance->Hibernate();
+  }
 }
 
 void GlicInstanceCoordinatorImpl::RemoveAllInstances(
@@ -739,6 +775,12 @@ base::WeakPtr<GlicInstanceImpl> GlicInstanceCoordinatorImpl::InvokeInternal(
       notify_error(GlicInvokeError::kProfileNotEnabled);
       return nullptr;
     }
+  }
+
+  if (IsAnyBrowserLockedFullscreen()) {
+    metrics->RecordError(GlicInvokeError::kLockedFullscreen);
+    notify_error(GlicInvokeError::kLockedFullscreen);
+    return nullptr;
   }
 
   // Validate against the requested surface, before it gets resolved and
@@ -988,16 +1030,6 @@ void GlicInstanceCoordinatorImpl::CloseAndShutdownInstanceWithFrame(
   }
 }
 
-void GlicInstanceCoordinatorImpl::CloseInstanceWithFrame(
-    content::RenderFrameHost* render_frame_host) {
-  for (auto& [id, instance] : instances_) {
-    if (instance->host().IsWebContentPresentAndMatches(render_frame_host)) {
-      instance->host().Close();
-      return;
-    }
-  }
-}
-
 void GlicInstanceCoordinatorImpl::ArchiveInstanceWithFrame(
     content::RenderFrameHost* render_frame_host) {
   for (auto& [id, instance] : instances_) {
@@ -1008,14 +1040,10 @@ void GlicInstanceCoordinatorImpl::ArchiveInstanceWithFrame(
   }
 }
 
-void GlicInstanceCoordinatorImpl::CloseFloaty(const CloseOptions& options) {
+void GlicInstanceCoordinatorImpl::CloseFloatingPanel() {
   if (auto* floaty_instance = GetInstanceWithFloaty()) {
-    floaty_instance->Close(FloatingEmbedderKey{}, options);
+    floaty_instance->Close(FloatingEmbedderKey{});
   }
-}
-
-bool GlicInstanceCoordinatorImpl::IsDetached() const {
-  return GetInstanceWithFloaty() != nullptr;
 }
 
 bool GlicInstanceCoordinatorImpl::IsPanelShowingForBrowser(
@@ -1250,7 +1278,6 @@ GlicInstanceCoordinatorImpl::CreateInstanceImpl(std::optional<InstanceId> id) {
       id ? *id : InstanceId::Create(coordinator_uid_, next_instance_index_++);
   return std::make_unique<GlicInstanceImpl>(
       profile_, instance_id, weak_ptr_factory_.GetWeakPtr(),
-      GlicKeyedServiceFactory::GetGlicKeyedService(profile_)->metrics(),
       contextual_cueing_service_);
 }
 
@@ -1534,7 +1561,7 @@ GlicInstanceImpl* GlicInstanceCoordinatorImpl::GetInstanceWithFloaty() const {
 }
 
 void GlicInstanceCoordinatorImpl::OnWillCreateFloaty() {
-  CloseFloaty();
+  CloseFloatingPanel();
 }
 
 void GlicInstanceCoordinatorImpl::OnTabEvent(const GlicTabEvent& event) {
@@ -1770,14 +1797,6 @@ void GlicInstanceCoordinatorImpl::MaybeStopListeningFloaty(
       mojom::MicrophoneStatus::kListening) {
     floaty_instance->host().StopMicrophone(base::DoNothing());
   }
-}
-
-std::string GlicInstanceCoordinatorImpl::DescribeForTesting() {
-  std::stringstream ss;
-  for (auto& inst : instances_) {
-    ss << inst.second->DescribeForTesting();  // IN-TEST
-  }
-  return ss.str();
 }
 
 Profile* GlicInstanceCoordinatorImpl::GetProfile() const {

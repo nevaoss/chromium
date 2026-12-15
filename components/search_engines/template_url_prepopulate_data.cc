@@ -25,6 +25,7 @@
 #include "components/prefs/pref_service.h"
 #include "components/regional_capabilities/program_settings.h"
 #include "components/regional_capabilities/regional_capabilities_utils.h"
+#include "components/search_engines/search_engine_type.h"
 #include "components/search_engines/search_engines_pref_names.h"
 #include "components/search_engines/search_engines_switches.h"
 #include "components/search_engines/template_url_data.h"
@@ -42,8 +43,28 @@ inline std::unique_ptr<TemplateURLData> PrepopulatedEngineToTemplateURLData(
   return TemplateURLDataFromPrepopulatedEngine(*engine);
 }
 
+std::vector<std::unique_ptr<TemplateURLData>>
+GetOverriddenTemplateURLDataNoMetrics(const PrefService& prefs) {
+  std::vector<std::unique_ptr<TemplateURLData>> t_urls;
+
+  const base::ListValue& list = prefs.GetList(prefs::kSearchProviderOverrides);
+
+  for (const base::Value& engine : list) {
+    if (engine.is_dict()) {
+      auto t_url = TemplateURLDataFromOverrideDictionary(engine.GetDict());
+      if (t_url) {
+        t_urls.push_back(std::move(t_url));
+      }
+    }
+  }
+
+  return t_urls;
+}
+
 // These values are persisted to logs. Entries should not be renumbered and
 // numeric values should never be reused.
+//
+// LINT.IfChange(SearchProviderOverrideStatus)
 enum class SearchProviderOverrideStatus {
   // No preferences are available for `prefs::kSearchProviderOverrides`.
   kNoPref = 0,
@@ -62,6 +83,7 @@ enum class SearchProviderOverrideStatus {
 
   kMaxValue = kIgnoredPref
 };
+// LINT.ThenChange(//tools/metrics/histograms/metadata/search/enums.xml:SearchProviderOverrideStatus)
 
 std::vector<std::unique_ptr<TemplateURLData>> GetOverriddenTemplateURLData(
     PrefService& prefs) {
@@ -70,17 +92,7 @@ std::vector<std::unique_ptr<TemplateURLData>> GetOverriddenTemplateURLData(
   const bool ignore_overrides =
       base::FeatureList::IsEnabled(switches::kIgnoreSearchProviderOverrides);
   if (!ignore_overrides) {
-    const base::ListValue& list =
-        prefs.GetList(prefs::kSearchProviderOverrides);
-
-    for (const base::Value& engine : list) {
-      if (engine.is_dict()) {
-        auto t_url = TemplateURLDataFromOverrideDictionary(engine.GetDict());
-        if (t_url) {
-          t_urls.push_back(std::move(t_url));
-        }
-      }
-    }
+    t_urls = GetOverriddenTemplateURLDataNoMetrics(prefs);
   }
 
   const bool has_pref = prefs.HasPrefPath(prefs::kSearchProviderOverrides);
@@ -172,6 +184,16 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
   registry->RegisterIntegerPref(prefs::kSearchProviderOverridesVersion, -1);
 }
 
+void RecordSearchProviderOverrideStatus(const PrefService& prefs) {
+  SearchProviderOverrideStatus status = SearchProviderOverrideStatus::kNoPref;
+  if (prefs.HasPrefPath(prefs::kSearchProviderOverrides)) {
+    status = GetOverriddenTemplateURLDataNoMetrics(prefs).empty()
+                 ? SearchProviderOverrideStatus::kEmptyPref
+                 : SearchProviderOverrideStatus::kPrefHasValidUrls;
+  }
+  base::UmaHistogramEnumeration("Search.SearchProviderOverrideStatus2", status);
+}
+
 int GetDataVersion(PrefService* prefs) {
   if (!base::FeatureList::IsEnabled(switches::kIgnoreSearchProviderOverrides) &&
       prefs && prefs->HasPrefPath(prefs::kSearchProviderOverridesVersion)) {
@@ -246,6 +268,18 @@ const PrepopulatedEngine* GetPrepopulatedEngineFromBuiltInData(
   return GetPrepopulatedEngineFromBuiltInDataImpl(
       [keyword](const PrepopulatedEngine* engine) {
         return keyword == engine->keyword;
+      },
+      regional_prepopulated_engines, regional_variants);
+}
+
+const PrepopulatedEngine* GetPrepopulatedEngineFromBuiltInData(
+    SearchEngineType engine_type,
+    const std::vector<raw_ptr<const PrepopulatedEngine>>&
+        regional_prepopulated_engines,
+    const std::vector<raw_ptr<const PrepopulatedEngine>>& regional_variants) {
+  return GetPrepopulatedEngineFromBuiltInDataImpl(
+      [engine_type](const PrepopulatedEngine* engine) {
+        return engine->type == engine_type;
       },
       regional_prepopulated_engines, regional_variants);
 }

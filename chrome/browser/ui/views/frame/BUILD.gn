@@ -236,7 +236,10 @@ if (is_chromeos) {
       "//ui/aura",
     ]
     deps = [
+      ":browser_view_header",
       "//ash",
+      "//ash/constants",
+      "//ash/public/cpp",
       "//chrome/browser/ui/color:color_headers",
       "//chromeos/constants",
       "//chromeos/ui/base",
@@ -305,6 +308,7 @@ if (is_chromeos) {
       "//chrome/browser/profiles:profile",
       "//chrome/browser/search",
       "//chrome/browser/ssl",
+      "//chrome/browser/ui:tab_ui_helper",
       "//chrome/browser/ui/browser_window",
       "//chrome/browser/ui/tabs:tab_enums",
       "//chrome/browser/ui/tabs:tab_strip",
@@ -313,6 +317,7 @@ if (is_chromeos) {
       "//chrome/browser/ui/views/omnibox",
       "//chrome/common:constants",
       "//components/permissions",
+      "//components/tabs:public",
       "//content/public/browser",
       "//extensions/common:common_constants",
       "//ui/aura",
@@ -836,6 +841,7 @@ source_set("browser_view") {
     "//chrome/browser/ui/browser_window:create_browser_window",
     "//chrome/browser/ui/browser_window_theme_observer",
     "//chrome/browser/ui/color:color_headers",
+    "//chrome/browser/ui/color:mixers",
     "//chrome/browser/ui/dialogs:browser_dialogs",
     "//chrome/browser/ui/exclusive_access",
     "//chrome/browser/ui/find_bar",
@@ -1081,6 +1087,7 @@ source_set("web_contents_close_handler") {
 
 source_set("browser_native_widget") {
   public = [ "browser_native_widget.h" ]
+  sources = [ "browser_native_widget.cc" ]
   public_deps = [
     "//build:buildflag_header_h",
     "//content/public/browser",
@@ -2271,6 +2278,7 @@ source_set("browser_tests") {
     "//chrome/browser/ui/actions:actions_util",
     "//chrome/browser/ui/browser_web_contents_delegate",
     "//chrome/browser/ui/find_bar",
+    "//chrome/browser/ui/fullscreen",
     "//chrome/browser/ui/tabs/organizer",
     "//chrome/browser/ui/views:tab_modal_confirm_dialog_views",
     "//chrome/browser/ui/views/accessibility:dump_accessibility_events_views_browsertest_base",
@@ -2339,6 +2347,7 @@ source_set("browser_tests") {
     deps += [
       ":browser_frame_view_mac",
       "//chrome/browser/ui:browser_commands_mac",
+      "//chrome/browser/ui:fullscreen_util_mac",
       "//ui/base:test_support",
       "//ui/events:test_support",
     ]
@@ -2461,6 +2470,7 @@ source_set("interactive_ui_tests") {
     "//chrome/browser/ui:browser_tabstrip",
     "//chrome/browser/ui/animation",
     "//chrome/browser/ui/focus",
+    "//chrome/browser/ui/fullscreen",
     "//chrome/browser/ui/location_bar",
     "//chrome/browser/ui/omnibox",
     "//chrome/browser/ui/side_panel:side_panel_views_dependent",
@@ -2520,6 +2530,7 @@ source_set("interactive_ui_tests") {
       ":browser_native_widget_mac",
       ":immersive_mode_controller_mac",
       "//chrome/browser/ui:browser_commands_mac",
+      "//chrome/browser/ui:fullscreen_util_mac",
       "//chrome/browser/ui/views:find_bar_views",
       "//components/remote_cocoa/app_shim",
       "//components/remote_cocoa/common:mojo",
@@ -2641,6 +2652,7 @@ if (is_linux) {
       "//build/config/linux/dbus:buildflags",
       "//ui/base/mojom:ui_base_types",
       "//ui/linux:linux_ui",
+      "//ui/platform_window",
       "//ui/views",
     ]
     if (use_dbus) {
@@ -2723,6 +2735,7 @@ if (is_linux) {
     deps = [
       ":opaque_browser_frame_view_layout",
       "//build:buildflag_header_h",
+      "//ui/gfx",
       "//ui/gfx/geometry",
       "//ui/linux:linux_ui",
       "//ui/views",

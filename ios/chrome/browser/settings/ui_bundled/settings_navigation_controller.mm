@@ -48,7 +48,6 @@
 #import "ios/chrome/browser/settings/ui_bundled/notifications/notifications_coordinator.h"
 #import "ios/chrome/browser/settings/ui_bundled/password/password_details/password_details_coordinator.h"
 #import "ios/chrome/browser/settings/ui_bundled/password/password_details/password_details_coordinator_delegate.h"
-#import "ios/chrome/browser/settings/ui_bundled/password/password_details/password_details_table_view_controller.h"
 #import "ios/chrome/browser/settings/ui_bundled/password/password_settings/password_settings_coordinator.h"
 #import "ios/chrome/browser/settings/ui_bundled/password/password_settings/password_settings_coordinator_delegate.h"
 #import "ios/chrome/browser/settings/ui_bundled/password/passwords_coordinator.h"
@@ -1790,16 +1789,12 @@ NSString* const kSettingsDoneButtonId = @"kSettingsDoneButtonId";
   [self.notificationsCoordinator showTrackingPrice];
 }
 
-- (void)showAutofillSettings {
+- (void)showAutofillSettingsFromNotice {
   _autofillSettingsCoordinator = [[AutofillSettingsCoordinator alloc]
       initWithBaseNavigationController:self
                                browser:self.browser];
   _autofillSettingsCoordinator.delegate = self;
   [_autofillSettingsCoordinator start];
-}
-
-- (void)showAutofillSettingsFromNotice {
-  [self showAutofillSettings];
 }
 
 - (void)showSuggestionsFromGemini {

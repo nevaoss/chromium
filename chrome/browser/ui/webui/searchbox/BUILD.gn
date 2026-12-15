@@ -2,6 +2,7 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
+import("//build/config/ui.gni")
 import("//components/signin/features.gni")
 import("//ui/webui/webui_features.gni")
 
@@ -252,6 +253,7 @@ source_set("unit_tests") {
       "//chrome/browser/ui/views/drive_picker_host",
       "//chrome/browser/ui/webui/cr_components/composebox",
       "//chrome/browser/ui/webui/drive_picker_host",
+      "//chrome/browser/ui/webui/top_chrome",
       "//chrome/common",
       "//components/contextual_search/internal:test_support",
       "//components/contextual_tasks/public",
@@ -361,8 +363,10 @@ if (enable_webui_ntp && !is_android) {
       "//components/signin/public/identity_manager:test_support",
       "//content/public/browser",
       "//content/test:test_support",
+      "//third_party/blink/public/common:headers",
       "//ui/accessibility",
       "//ui/base",
+      "//ui/base:ozone_buildflags",
       "//ui/base/clipboard",
       "//ui/base/emoji",
       "//ui/events:test_support",
@@ -379,6 +383,10 @@ if (enable_webui_ntp && !is_android) {
         "//chrome/browser/ui/views/bubble",
       ]
     }
+    if (is_mac) {
+      deps +=
+          [ "//chrome/browser/ui/views/omnibox:native_widget_mac_test_util" ]
+    }
     if (enable_dice_support && !is_mac) {
       deps += [
         "//chrome/browser/profiles:profile",
@@ -386,6 +394,16 @@ if (enable_webui_ntp && !is_android) {
         "//chrome/browser/ui/browser_window:create_browser_window",
         "//chrome/browser/ui/signin",
       ]
+    }
+    if (use_aura) {
+      deps += [
+        "//chrome/test/base:drag_and_drop_test_utils",
+        "//ui/aura",
+        "//ui/aura:test_support",
+      ]
+    }
+    if (use_ozone) {
+      deps += [ "//ui/ozone" ]
     }
   }
 }

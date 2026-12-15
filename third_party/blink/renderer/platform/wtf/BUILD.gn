@@ -120,7 +120,6 @@ component("wtf") {
     "stack_util.cc",
     "stack_util.h",
     "static_constructors.h",
-    "std_lib_extras.h",
     "text/ascii_ctype.h",
     "text/ascii_fast_path.cc",
     "text/ascii_fast_path.h",
@@ -311,7 +310,9 @@ test("wtf_unittests") {
   deps = [ ":wtf_unittests_sources" ]
   fuzztests = [
     "TextCodecUtf8FuzzTest.DecodeFastPathMatchesLegacy",
+    "TextCodecUtf8FuzzTest.DecodeSimdutfFastPathMatchesLegacy",
     "TextCodecUtf8FuzzTest.DecodeStreamingFastPathMatchesLegacy",
+    "TextCodecUtf8FuzzTest.DecodeStreamingSimdutfFastPathMatchesLegacy",
   ]
 }
 
@@ -333,6 +334,7 @@ test("wtf_perf_tests") {
     "//base/test:test_support",
     "//testing/gmock",
     "//testing/gtest",
+    "//third_party/blink/public/common",
   ]
 }
 
@@ -428,6 +430,7 @@ source_set("wtf_unittests_sources") {
     "//base/test:test_support",
     "//testing/gmock",
     "//testing/gtest",
+    "//third_party/blink/public/common",
     "//third_party/fuzztest",
   ]
 

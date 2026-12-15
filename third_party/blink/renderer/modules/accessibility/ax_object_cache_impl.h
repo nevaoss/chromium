@@ -312,8 +312,6 @@ class MODULES_EXPORT AXObjectCacheImpl : public AXObjectCacheBase {
     bool was_in_cached_attribute_values_update_;
   };
 
-  const Element* RootAXEditableElement(const Node*) override;
-
   // Called when aspects of the style (e.g. color, alignment) change.
   void StyleChanged(const LayoutObject*,
                     bool visibility_or_inertness_changed) override;
@@ -629,7 +627,7 @@ class MODULES_EXPORT AXObjectCacheImpl : public AXObjectCacheBase {
       size_t max_nodes,
       base::TimeDelta timeout,
       ui::AXTreeUpdate*,
-      std::set<ui::AXSerializationErrorFlag>* out_error) override;
+      ui::AXSerializationErrorFlagSet* out_error) override;
 
   // Marks an object as dirty to be serialized in the next serialization.
   // If |subtree| is true, the entire subtree is dirty.
@@ -1167,7 +1165,6 @@ class MODULES_EXPORT AXObjectCacheImpl : public AXObjectCacheBase {
   AXID AssociateAXID(AXObject*, AXID use_axid = 0);
 
   void TextChanged(Node*);
-  bool NodeIsTextControl(const Node*);
   AXObject* NearestExistingAncestor(Node*);
 
   Settings* GetSettings();
@@ -1235,8 +1232,6 @@ class MODULES_EXPORT AXObjectCacheImpl : public AXObjectCacheBase {
   void SetMaxPendingUpdatesForTesting(wtf_size_t max_pending_updates) {
     max_pending_updates_ = max_pending_updates;
   }
-
-  void UpdateNumTreeUpdatesQueuedBeforeLayoutHistogram();
 
   // Invalidates the bounding boxes of fixed or sticky positioned objects which
   // should be updated when the scroll offset is changed. Like
