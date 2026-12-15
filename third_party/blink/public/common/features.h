@@ -594,13 +594,6 @@ BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kHeapVectorPromptlyFree);
 // If enabled, allows the browser to render new content in place of an image.
 BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kImageReplacement);
 
-#if !BUILDFLAG(IS_ANDROID)
-// If enabled, the initial WebUI will not interact with extensions. This feature
-// intends to optimize performance by reducting extension related tasks.
-// See crbug.com/450192387.
-BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kInitialWebUIWithoutExtensions);
-#endif  // !BUILDFLAG(IS_ANDROID)
-
 // If enabled, the initial WebUI surface will sync with the browser without
 // deferring the browser view show.
 BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kInitialWebUISurfaceSync);
@@ -1142,65 +1135,6 @@ BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kLocalResourceCodeCache);
 BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kLowLatencyUsageSupportedForCanvas);
 #endif
 
-// If enabled, async scripts will be run on a lower priority task queue.
-// See https://crbug.com/1348467.
-BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kLowPriorityAsyncScriptExecution);
-// The minimum amount of the physical memory (GB) to use
-// kLowPriorityAsyncScriptExecution.
-BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE_PARAM(
-    double,
-    kMinimumPhysicalMemoryForLowPriorityAsyncScriptExecution);
-// The timeout value for kLowPriorityAsyncScriptExecution. Async scripts run on
-// lower priority queue until this timeout elapsed.
-BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE_PARAM(
-    base::TimeDelta,
-    kTimeoutForLowPriorityAsyncScriptExecution);
-// kLowPriorityAsyncScriptExecution will be disabled after document elapsed more
-// than |low_pri_async_exec_feature_limit|. Zero value means no limit.
-BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE_PARAM(
-    base::TimeDelta,
-    kLowPriorityAsyncScriptExecutionFeatureLimitParam);
-// kLowPriorityAsyncScriptExecution will be applied only for cross site scripts.
-BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE_PARAM(
-    bool,
-    kLowPriorityAsyncScriptExecutionCrossSiteOnlyParam);
-// kLowPriorityAsyncScriptExecution will be applied only for main frame's
-// scripts.
-BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE_PARAM(
-    bool,
-    kLowPriorityAsyncScriptExecutionMainFrameOnlyParam);
-// kLowPriorityAsyncScriptExecution will be excluded for async scripts that
-// influence LCP element. Requires the following features enabled as a
-// pre-requisite: kLCPCriticalPathPredictor, kLCPScriptObserver and
-// kLowPriorityAsyncScriptExecution.
-BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE_PARAM(
-    bool,
-    kLowPriorityAsyncScriptExecutionExcludeLcpInfluencersParam);
-// kLowPriorityAsyncScriptExecution will be disabled when LCP element is
-// not detected in Html. Requires kLCPCriticalPathPredictor experiment to be
-// enabled for this to work.
-BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE_PARAM(
-    bool,
-    kLowPriorityAsyncScriptExecutionDisableWhenLcpNotInHtmlParam);
-BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE_PARAM(
-    AsyncScriptExperimentalSchedulingTarget,
-    kLowPriorityAsyncScriptExecutionTargetParam);
-BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE_PARAM(
-    bool,
-    kLowPriorityAsyncScriptExecutionExcludeNonParserInsertedParam);
-BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE_PARAM(
-    bool,
-    kLowPriorityAsyncScriptExecutionExcludeDocumentWriteParam);
-BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE_PARAM(
-    bool,
-    kLowPriorityAsyncScriptExecutionOptOutLowFetchPriorityHintParam);
-BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE_PARAM(
-    bool,
-    kLowPriorityAsyncScriptExecutionOptOutAutoFetchPriorityHintParam);
-BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE_PARAM(
-    bool,
-    kLowPriorityAsyncScriptExecutionOptOutHighFetchPriorityHintParam);
-
 // A feature to enable the new value-based, multi-tiered pruning strategy
 // for the MemoryCache's strong references.
 BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kMemoryCacheIntelligentPruning);
@@ -1317,9 +1251,6 @@ BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE_PARAM(int,
 BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(
     kNavigationPredictorNewViewportFeatures);
 
-// Disables forced frame updates for web tests. Used by web test runner only.
-BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kNoForcedFrameUpdatesForWebTests);
-
 // Don't throttle frames that are same-agent with with a visible frame.
 BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kNoThrottlingVisibleAgent);
 
@@ -1343,11 +1274,6 @@ BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kOriginAgentClusterDefaultEnabled);
 BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kPath2DPaintCache);
 
 BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kPaintHolding);
-
-// When enabled, paint timing ignores all out-of-lifecycle paints, e.g. printing
-// paint preview, etc.
-BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(
-    kPaintTimingIngnoreOutOfLifecyclePaints);
 
 #if BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_CHROMEOS)
 BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE_PARAM(

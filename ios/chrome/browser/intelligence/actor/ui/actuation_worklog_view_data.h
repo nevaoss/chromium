@@ -65,9 +65,6 @@ enum class ActuationWorklogItemStyle {
 // Optional icon image.
 @property(nonatomic, strong, readonly) UIImage* icon;
 
-// True if this node is currently active.
-@property(nonatomic, assign, readonly, getter=isActive) BOOL active;
-
 // The layout style of this node.
 @property(nonatomic, assign, readonly) ActuationWorklogItemStyle style;
 
@@ -81,50 +78,40 @@ enum class ActuationWorklogItemStyle {
                      subtitle:(NSString*)subtitle
                          icon:(UIImage*)icon
                         style:(ActuationWorklogItemStyle)style
-                       active:(BOOL)active
                 accessoryItem:(ActuationWorklogAccessoryItem*)accessoryItem
     NS_DESIGNATED_INITIALIZER;
 
 - (instancetype)initWithTitle:(NSString*)title
                      subtitle:(NSString*)subtitle
                          icon:(UIImage*)icon
-                        style:(ActuationWorklogItemStyle)style
-                       active:(BOOL)active;
+                        style:(ActuationWorklogItemStyle)style;
 
 - (instancetype)init NS_UNAVAILABLE;
 
 #pragma mark - Factory Constructors
 
 // Creates a simple timeline step with a dot indicator.
-+ (instancetype)simpleItemWithTitle:(NSString*)title active:(BOOL)active;
++ (instancetype)simpleItemWithTitle:(NSString*)title;
 
 // Creates a labeled timeline step.
 + (instancetype)labeledItemWithTitle:(NSString*)title
                             subtitle:(NSString*)subtitle
-                                icon:(UIImage*)icon
-                              active:(BOOL)active;
+                                icon:(UIImage*)icon;
 
 // Creates a card layout step without an accessory item.
 + (instancetype)cardItemWithTitle:(NSString*)title
                          subtitle:(NSString*)subtitle
-                             icon:(UIImage*)icon
-                           active:(BOOL)active;
+                             icon:(UIImage*)icon;
 
 // Creates a card layout step with a nested accessory item.
 + (instancetype)cardItemWithTitle:(NSString*)title
                          subtitle:(NSString*)subtitle
                              icon:(UIImage*)icon
-                           active:(BOOL)active
                     accessoryItem:(ActuationWorklogAccessoryItem*)accessoryItem;
 
 // Creates a freeform text-only item without timeline decoration. `text` is
 // exposed through `title`.
 + (instancetype)freeformItemWithText:(NSString*)text;
-
-#pragma mark - Helpers
-
-// Returns a copy of the item with the active state updated.
-- (instancetype)withActive:(BOOL)active;
 
 @end
 
@@ -230,6 +217,14 @@ enum class InterventionActionIdentifier : NSInteger {
 
 @end
 
+// Action of the header's primary button.
+enum class ActuationHeaderPrimaryAction {
+  // Pauses the running task.
+  kPause,
+  // Stops the task.
+  kStop,
+};
+
 // View data object describing the text displayed in the actuation header.
 @interface ActuationHeaderContent : NSObject
 
@@ -288,9 +283,14 @@ enum class InterventionActionIdentifier : NSInteger {
 // rendered by every UI observing the task.
 @interface ActuationWorklogState : NSObject
 
-// Whether actuation is actively executing.
+// Whether actuation is actively executing. While it is, the last entry is the
+// step in progress.
 @property(nonatomic, assign, readonly, getter=isActuationActive)
     BOOL actuationActive;
+
+// Action of the header's primary button.
+@property(nonatomic, assign, readonly)
+    ActuationHeaderPrimaryAction headerPrimaryAction;
 
 // Header content to display in each display mode.
 @property(nonatomic, strong, readonly)
@@ -315,6 +315,7 @@ enum class InterventionActionIdentifier : NSInteger {
 // `suggestions` must not be empty.
 - (instancetype)
     initWithActuationActive:(BOOL)actuationActive
+        headerPrimaryAction:(ActuationHeaderPrimaryAction)headerPrimaryAction
               headerContent:(ActuationHeaderContentVariants*)headerContent
                     entries:(NSArray<ActuationWorklogEntry*>*)entries
                intervention:(ActuationInterventionData*)intervention

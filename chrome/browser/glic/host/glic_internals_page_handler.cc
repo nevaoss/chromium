@@ -45,8 +45,7 @@
 #include "chrome/browser/glic/public/glic_keyed_service.h"
 #include "chrome/browser/glic/public/glic_keyed_service_factory.h"
 #include "chrome/browser/glic/public/glic_passkeys.h"
-#include "chrome/browser/glic/public/glic_provider.h"
-#include "chrome/browser/glic/public/glic_provider_latch.h"
+#include "chrome/browser/glic/public/glic_provider_change.h"
 #include "chrome/browser/glic/public/glic_provider_spec.h"
 #include "chrome/browser/glic/service/glic_instance_coordinator_impl.h"
 #include "chrome/browser/glic/suggestions/contextual_cueing_features.h"
@@ -299,6 +298,8 @@ std::string InvocationSourceToString(glic::mojom::InvocationSource source) {
       return "kActorTool";
     case glic::mojom::InvocationSource::kActivityListBubble:
       return "kActivityListBubble";
+    case glic::mojom::InvocationSource::kHistoryPageCriticalActionChatLinkout:
+      return "kHistoryPageCriticalActionChatLinkout";
   }
   LOG(ERROR) << "Unexpected value for InvocationSource: "
              << static_cast<int>(source);
@@ -544,13 +545,6 @@ void LogGlicInvokeOptions(const GlicInvokeOptions& options,
   LOG(WARNING) << "GlicInvokeOptions {\n" << ss.str() << "}";
 }
 
-mojom::GlicProviderType GetProviderType(Profile& profile) {
-  return GlicProviderLatch::GetProvider(profile) ==
-                 GlicProvider::kGeminiEnterprise
-             ? mojom::GlicProviderType::kGeminiEnterprise
-             : mojom::GlicProviderType::kGemini;
-}
-
 std::vector<mojom::LocaleOptionPtr> BuildAvailableUiLocales() {
   std::vector<mojom::LocaleOptionPtr> options;
   base::flat_set<std::string> seen_codes;
@@ -633,6 +627,9 @@ void GlicInternalsPageHandler::GetInternalsDataPayload(
         local_state->GetString(prefs::kGlicUiLocaleOverride);
   }
   config->available_ui_locales = BuildAvailableUiLocales();
+  config->guest_url_query_params = std::string(
+      ApplyGuestUrlQueryParams(browser_context_, GURL("https://example.com"))
+          .query());
 
   payload->show_error_allowed =
       profile->GetPrefs()->GetBoolean(prefs::kGlicShowErrorAllowed);
@@ -827,7 +824,11 @@ void GlicInternalsPageHandler::GetInternalsDataPayload(
 
   payload->tiered_rollout_info = std::move(tiered_rollout_info);
 
-  payload->provider = GetProviderType(*profile);
+  payload->provider = GetGlicProviderSpec(profile).GetProviderKey(
+                          GlicProviderKeyPasskeyProvider::GetPassKey()) ==
+                              GlicProviderKey::Gemini()
+                          ? mojom::GlicProviderType::kGemini
+                          : mojom::GlicProviderType::kGeminiEnterprise;
 
   std::move(callback).Run(std::move(payload));
 }
@@ -1004,11 +1005,14 @@ void GlicInternalsPageHandler::TriggerInvokeFromInternalsAction(
     if (mojo_options->show_panel.has_value()) {
       auto_submit_options.show_panel = mojo_options->show_panel.value();
     }
-    active_test_instance_ = service->InvokeWithAutoSubmit(
-        InvokeWithAutoSubmitPasskeyProvider::GetPassKey(), std::move(options),
-        std::move(auto_submit_options));
+    active_test_instance_ =
+        service
+            ->InvokeWithAutoSubmit(
+                InvokeWithAutoSubmitPasskeyProvider::GetPassKey(),
+                std::move(options), std::move(auto_submit_options))
+            .instance();
   } else {
-    active_test_instance_ = service->Invoke(std::move(options));
+    active_test_instance_ = service->Invoke(std::move(options)).instance();
   }
 }
 
@@ -1156,6 +1160,11 @@ void GlicInternalsPageHandler::SetUiLocaleOverride(
   local_state->SetString(prefs::kGlicUiLocaleOverride,
                          google_locale.tag_string());
   std::move(callback).Run(true);
+}
+
+void GlicInternalsPageHandler::SetGuestUrlQueryParams(
+    const std::string& query_params) {
+  SetGuestUrlQueryParamsFromString(browser_context_, query_params);
 }
 
 }  // namespace glic

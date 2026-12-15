@@ -571,6 +571,9 @@ export enum HostCapability {
   NO_WEBVIEW = 19,
   // Indicates that the host supports Send Tab to Self APIs.
   SEND_TAB_TO_SELF = 20,
+  // Indicates that the host supports isolated-world JavaScript execution for
+  // browser actuation.
+  EXECUTE_JS = 21,
 }
 
 // Lists capabilities that the glic web client may support.
@@ -765,7 +768,8 @@ export enum InvocationSource {
   TAB_CONTEXT_MENU = 41,
   // From Web Continuity.
   WEB_CONTINUITY = 42,
-  // From the history page chat linkout.
+  // From the visit-level "Go to Gemini chat" item in a chrome://history entry's
+  // menu. Opens the conversation at its default position.
   HISTORY_PAGE_CHAT_LINKOUT = 43,
   // From the Context Hub topics UI.
   CONTEXT_HUB_TOPICS = 44,
@@ -784,6 +788,9 @@ export enum InvocationSource {
   ACTOR_TOOL = 49,
   // User clicked a conversation row in the activity list bubble.
   ACTIVITY_LIST_BUBBLE = 50,
+  // From the "Open chat" button on a chrome://history critical action row.
+  // Targets the turn where the action happened, when known.
+  HISTORY_PAGE_CRITICAL_ACTION_CHAT_LINKOUT = 51,
 }
 
 // Target for actuation.
@@ -1146,6 +1153,30 @@ export declare interface CreateActorTabOptions {
   // Determines if the new tab should be created in the background or not. If
   // not provided, defaults to `false`.
   openInBackground?: boolean;
+}
+
+// Optional parameters for `GlicBrowserHost#performActions`.
+export declare interface PerformActionsOptions {
+  // Opaque identifier of the conversation turn initiating these actions. Once
+  // the host starts executing the actions, it is stored on the critical
+  // actions (e.g. downloads) logged for the task until the next accepted
+  // `performActions` call. It is intended for reopening the conversation at
+  // this turn. Older hosts ignore it.
+  //
+  // Contract for the web client:
+  // * It must be the ID of the user-visible response turn that should be
+  //   reopened. Pass the same ID for every `performActions` call of that turn
+  //   (e.g. all actuation rounds of one prompt); the turn associated with the
+  //   task only changes when the ID does.
+  // * It must be at most 512 bytes.
+  // * It must be sent on every `performActions` call for the task. Omitting it,
+  //   or passing an empty or longer ID, clears the turn associated with the
+  //   task, so critical actions logged for these actions are recorded without
+  //   a turn rather than attributed to an earlier turn.
+  // * Calls that are rejected, or superseded by a later call, before any of
+  //   their actions run leave the turn previously associated with the task
+  //   unchanged.
+  turnId?: string;
 }
 
 // Options used to customize region capture.

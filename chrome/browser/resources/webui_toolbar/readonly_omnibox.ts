@@ -585,6 +585,9 @@ export class ReadonlyOmniboxElement extends CrLitElement {
         } else {
           this.selectAllBackwards();
         }
+        // Make sure we stop accepting incremental selection updates from
+        // browser at this point.
+        ++this.omniboxViewState.uiVersion;
       }
       // It's important this is done after updating the selection since that
       // prevents inline completion, which isn't desired for these shortcuts.
@@ -1496,11 +1499,11 @@ export class ReadonlyOmniboxElement extends CrLitElement {
     }
   }
 
-  protected getAriaLabel_(): string {
+  private getAriaLabel_(): string {
     return loadTimeData.getString('locationAccName');
   }
 
-  protected getAriaKeyShortcut_(): string {
+  private getAriaKeyShortcut_(): string {
     // <if expr="not is_macosx">
     return 'Ctrl+L';
     // </if>

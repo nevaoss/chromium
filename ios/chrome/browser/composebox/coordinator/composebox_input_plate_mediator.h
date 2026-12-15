@@ -14,7 +14,6 @@
 #import "components/contextual_search/internal/ios/composebox_context_upload_observer_bridge.h"
 #import "components/contextual_tasks/public/query_contextualizer.h"
 #import "ios/chrome/browser/composebox/coordinator/composebox_input_state_manager.h"
-#import "ios/chrome/browser/composebox/coordinator/composebox_mode_holder.h"
 #import "ios/chrome/browser/composebox/coordinator/composebox_omnibox_client_delegate.h"
 #import "ios/chrome/browser/composebox/public/composebox_entrypoint.h"
 #import "ios/chrome/browser/composebox/ui/composebox_input_plate_consumer.h"
@@ -103,7 +102,6 @@ class ContextualSearchSessionHandle;
              persistTabContextAgent:
                  (PersistTabContextBrowserAgent*)persistTabContextAgent
                         isIncognito:(BOOL)isIncognito
-                         modeHolder:(ComposeboxModeHolder*)modeHolder
                  templateURLService:(TemplateURLService*)templateURLService
               aimEligibilityService:
                   (AimEligibilityService*)aimEligibilityService
@@ -159,6 +157,12 @@ class ContextualSearchSessionHandle;
 
 // Sets the active tool mode to `toolMode`.
 - (void)setToolMode:(omnibox::ToolMode)toolMode;
+
+// Selects `toolMode` in the input state manager, or toggles back to the
+// entrypoint's default mode if `toolMode` is already active, recording
+// associated selection metrics.
+- (void)toggleToolMode:(omnibox::ToolMode)toolMode
+      activationSource:(AiModeActivationSource)activationSource;
 
 // Sets the `model` to use in queries, specifying whether the choice was caused
 // by an `explicitUserAction` (e.g. picked from the menu).

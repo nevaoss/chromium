@@ -105,6 +105,7 @@ source_set("flags") {
     "//ios/chrome/browser/intelligence/features",
     "//ios/chrome/browser/intelligence/page_classification:features",
     "//ios/chrome/browser/lens/ui_bundled:features",
+    "//ios/chrome/browser/live_activity/public:features",
     "//ios/chrome/browser/ntp/ui_bundled:feature_flags",
     "//ios/chrome/browser/omnibox/public:features",
     "//ios/chrome/browser/page_info/features",
@@ -113,7 +114,7 @@ source_set("flags") {
     "//ios/chrome/browser/policy/model:constants",
     "//ios/chrome/browser/policy/model:policy_util",
     "//ios/chrome/browser/popup_menu/overflow_menu/public:features",
-    "//ios/chrome/browser/settings/ui_bundled/password:features",
+    "//ios/chrome/browser/settings/password/public:features",
     "//ios/chrome/browser/shared/public/features",
     "//ios/chrome/browser/shared/public/features:system_flags",
     "//ios/chrome/browser/snapshots/model:features",
@@ -143,6 +144,7 @@ source_set("client_side") {
   sources = [
     "ios_chrome_field_trials.h",
     "ios_chrome_field_trials.mm",
+    "ios_chrome_runtime_mutable_features.mm",
   ]
   deps = [
     "//base",

@@ -20,7 +20,12 @@ import {z} from 'zod';
 
 import {InvalidArgumentException} from '../protocol/protocol.js';
 
-import {GoogCdp, parseObject} from './protocol-parser.js';
+import {
+  GoogBrowsingContext,
+  GoogCdp,
+  GoogSession,
+  parseObject,
+} from './protocol-parser.js';
 
 describe('parseObject', () => {
   const schema = z.object({
@@ -158,6 +163,88 @@ describe('GoogCdp', () => {
     it('should throw if the realm is not a string', () => {
       assert.throws(
         () => GoogCdp.parseResolveRealmRequest({realm: 1}),
+        InvalidArgumentException,
+      );
+    });
+  });
+});
+
+describe('GoogBrowsingContext', () => {
+  describe('parseGetAccessibilityTreeParams', () => {
+    it('should parse the context', () => {
+      const result: unknown =
+        GoogBrowsingContext.parseGetAccessibilityTreeParams({
+          context: 'context-1',
+        });
+      assert.deepEqual(result, {context: 'context-1', 'goog:params': {}});
+    });
+
+    it('should throw if the context is missing', () => {
+      assert.throws(
+        () => GoogBrowsingContext.parseGetAccessibilityTreeParams({}),
+        InvalidArgumentException,
+      );
+    });
+
+    it('should throw if the context is not a string', () => {
+      assert.throws(
+        () =>
+          GoogBrowsingContext.parseGetAccessibilityTreeParams({context: 123}),
+        InvalidArgumentException,
+      );
+    });
+  });
+});
+
+describe('GoogSession', () => {
+  describe('parseSetAclRequest', () => {
+    it('should parse an ACL with a reason', () => {
+      const params = {
+        acl: {
+          default: {commands: ['browsingContext.getTree']},
+          perNavigable: {
+            'context-1': {commands: ['browsingContext.navigate']},
+          },
+        },
+        reason: 'Fill in the checkout form.',
+      };
+
+      const result: unknown = GoogSession.parseSetAclRequest(params);
+      assert.deepEqual(result, {...params, 'goog:params': {}});
+    });
+
+    it('should parse an empty ACL without a reason', () => {
+      const result: unknown = GoogSession.parseSetAclRequest({acl: {}});
+      assert.deepEqual(result, {acl: {}, 'goog:params': {}});
+    });
+
+    it('should throw if the ACL is missing', () => {
+      assert.throws(
+        () => GoogSession.parseSetAclRequest({}),
+        InvalidArgumentException,
+      );
+    });
+
+    it('should throw if the ACL is null', () => {
+      assert.throws(
+        () => GoogSession.parseSetAclRequest({acl: null}),
+        InvalidArgumentException,
+      );
+    });
+
+    it('should throw if the commands are not an array', () => {
+      assert.throws(
+        () =>
+          GoogSession.parseSetAclRequest({
+            acl: {default: {commands: 'browsingContext.getTree'}},
+          }),
+        InvalidArgumentException,
+      );
+    });
+
+    it('should throw if the reason is not a string', () => {
+      assert.throws(
+        () => GoogSession.parseSetAclRequest({acl: {}, reason: 1}),
         InvalidArgumentException,
       );
     });

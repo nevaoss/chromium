@@ -153,6 +153,7 @@ import org.chromium.components.tab_group_sync.SavedTabGroupTab;
 import org.chromium.components.tab_group_sync.TabGroupSyncService;
 import org.chromium.components.tab_group_sync.TabGroupUiActionHandler;
 import org.chromium.components.tab_groups.TabGroupColorPickerUtils;
+import org.chromium.components.tab_groups.TabGroupId;
 import org.chromium.components.tab_groups.TabGroupsFeatureMap;
 import org.chromium.content_public.browser.LoadUrlParams;
 import org.chromium.content_public.browser.WebContents;
@@ -412,14 +413,20 @@ public class TabContextMenuCoordinatorUnitTest {
         when(mTabModelSelector.getModel(false)).thenReturn(mTabModel);
         when(mTabModelSelector.getModel(true)).thenReturn(mTabModel);
         when(mTabModel.getTabUngrouper()).thenReturn(mTabUngrouper);
-        when(mTabModel.getAllTabGroupIds()).thenReturn(Set.of(TAB_GROUP_ID));
-        when(mTabModel.getTabCountForGroup(TAB_GROUP_ID)).thenReturn(1);
-        when(mTabModel.getTabsInGroup(TAB_GROUP_ID)).thenReturn(Collections.singletonList(mTab1));
-        when(mTabModel.getTabGroupColor(TAB_GROUP_ID)).thenReturn(TAB_GROUP_INDICATOR_COLOR_ID);
-        when(mTabModel.getTabGroupColorWithFallback(TAB_GROUP_ID))
+        when(mTabModel.getAllTabGroupIds())
+                .thenReturn(Set.of(TabGroupId.fromRawToken(TAB_GROUP_ID)));
+        when(mTabModel.getTabCountForGroup(TabGroupId.fromOptionalToken(TAB_GROUP_ID)))
+                .thenReturn(1);
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(TAB_GROUP_ID)))
+                .thenReturn(Collections.singletonList(mTab1));
+        when(mTabModel.getTabGroupColor(TabGroupId.fromRawToken(TAB_GROUP_ID)))
                 .thenReturn(TAB_GROUP_INDICATOR_COLOR_ID);
-        when(mTabModel.containsTabGroup(TAB_GROUP_ID)).thenReturn(true);
-        when(mTabModel.getTabGroupTitle(TAB_GROUP_ID)).thenReturn(TAB_GROUP_TITLE);
+        when(mTabModel.getTabGroupColorWithFallback(TabGroupId.fromRawToken(TAB_GROUP_ID)))
+                .thenReturn(TAB_GROUP_INDICATOR_COLOR_ID);
+        when(mTabModel.containsTabGroup(TabGroupId.fromOptionalToken(TAB_GROUP_ID)))
+                .thenReturn(true);
+        when(mTabModel.getTabGroupTitle(TabGroupId.fromRawToken(TAB_GROUP_ID)))
+                .thenReturn(TAB_GROUP_TITLE);
         mTotalTabCountSupplier = ObservableSuppliers.createNonNull(3);
         when(mTabModel.getTabCountSupplier()).thenReturn(mTotalTabCountSupplier);
         when(mMultiInstanceManager.getCurrentInstanceId()).thenReturn(INSTANCE_ID_1);
@@ -1227,7 +1234,7 @@ public class TabContextMenuCoordinatorUnitTest {
     @Feature("Tab Strip Context Menu")
     @SuppressWarnings("DirectInvocationOnMock")
     public void testAddToGroupSubmenu_fallbackTabGroupName() {
-        when(mTabModel.getTabGroupTitle(TAB_GROUP_ID)).thenReturn("");
+        when(mTabModel.getTabGroupTitle(TabGroupId.fromRawToken(TAB_GROUP_ID))).thenReturn("");
         MultiWindowUtils.setInstanceCountForTesting(1);
         mSavedTabGroup.title = "";
         var modelList = new ModelList();
@@ -1247,7 +1254,7 @@ public class TabContextMenuCoordinatorUnitTest {
     public void testAddToGroupSubmenu_fallbackTabGroupName_incognito() {
         setupWithIncognito(true);
         initializeCoordinatorForTesting(TabStripLayoutType.HORIZONTAL);
-        when(mTabModel.getTabGroupTitle(TAB_GROUP_ID)).thenReturn("");
+        when(mTabModel.getTabGroupTitle(TabGroupId.fromRawToken(TAB_GROUP_ID))).thenReturn("");
         MultiWindowUtils.setInstanceCountForTesting(1);
         mSavedTabGroup.title = "";
         var modelList = new ModelList();
@@ -1423,8 +1430,10 @@ public class TabContextMenuCoordinatorUnitTest {
         TabContextMenuCoordinator coordinator = createCoordinatorWithUiActionHandler();
 
         when(mTab1.isClosing()).thenReturn(true);
-        when(mTabModel.getAllTabGroupIds()).thenReturn(Set.of(TAB_GROUP_ID));
-        when(mTabModel.containsTabGroup(TAB_GROUP_ID)).thenReturn(false);
+        when(mTabModel.getAllTabGroupIds())
+                .thenReturn(Set.of(TabGroupId.fromRawToken(TAB_GROUP_ID)));
+        when(mTabModel.containsTabGroup(TabGroupId.fromOptionalToken(TAB_GROUP_ID)))
+                .thenReturn(false);
         List<Tab> tabList = List.of(mTab1, mTabOutsideOfGroup);
         when(mTabList.iterator()).thenAnswer(invocation -> tabList.iterator());
 
@@ -1566,7 +1575,9 @@ public class TabContextMenuCoordinatorUnitTest {
         when(tab2.getTabGroupId()).thenReturn(token2);
         when(tab2.getUrl()).thenReturn(EXAMPLE_URL);
 
-        when(mTabModel.getAllTabGroupIds()).thenReturn(Set.of(token1, token2));
+        when(mTabModel.getAllTabGroupIds())
+                .thenReturn(
+                        Set.of(TabGroupId.fromRawToken(token1), TabGroupId.fromRawToken(token2)));
         when(mTabModel.getTabById(101)).thenReturn(tab1);
         when(mTabModel.getTabById(102)).thenReturn(tab2);
         when(mTabModel.getCount()).thenReturn(2);
@@ -1624,11 +1635,14 @@ public class TabContextMenuCoordinatorUnitTest {
         TabModel tabModelWindow2 = Mockito.mock(TabModel.class);
         when(mTabWindowManager.getTabModelSelectorById(INSTANCE_ID_2)).thenReturn(selectorWindow2);
         when(selectorWindow2.getModel(false)).thenReturn(tabModelWindow2);
-        when(tabModelWindow2.getTabGroupTitle(tabGroupId2)).thenReturn("Window 2 Group");
-        when(tabModelWindow2.getTabGroupColorWithFallback(tabGroupId2))
+        when(tabModelWindow2.getTabGroupTitle(TabGroupId.fromRawToken(tabGroupId2)))
+                .thenReturn("Window 2 Group");
+        when(tabModelWindow2.getTabGroupColorWithFallback(TabGroupId.fromRawToken(tabGroupId2)))
                 .thenReturn(TAB_GROUP_INDICATOR_COLOR_ID);
-        when(tabModelWindow2.containsTabGroup(tabGroupId2)).thenReturn(true);
-        when(tabModelWindow2.getTabsInGroup(tabGroupId2)).thenReturn(List.of(mTab2));
+        when(tabModelWindow2.containsTabGroup(TabGroupId.fromOptionalToken(tabGroupId2)))
+                .thenReturn(true);
+        when(tabModelWindow2.getTabsInGroup(TabGroupId.fromOptionalToken(tabGroupId2)))
+                .thenReturn(List.of(mTab2));
 
         mTabModel.addTab(
                 mTab1,

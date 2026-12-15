@@ -1893,7 +1893,6 @@
       property_methods: ["ParseSingleValue", "CSSValueFromComputedStyleInternal"],
       inherited: true,
       font: true,
-      runtime_flag: "FontLanguageOverride",
       priority: 1,
       keywords: ["normal"],
       typedom_types: ["Keyword"],
@@ -4858,6 +4857,7 @@
     {
       name: "opacity",
       property_methods: ["ParseSingleValue", "CSSValueFromComputedStyleInternal"],
+      style_builder_custom_functions: ["inherit"],
       interpolable: true,
       compositable: true,
       tracks_animated_source: true,
@@ -5515,9 +5515,8 @@
       field_template: "keyword",
       keywords: ["normal", "flex-visual", "flex-flow", "grid-rows", "grid-columns", "grid-order", "source-order"],
       runtime_enabled_keywords: {
-        CSSGridLanesLayout: [
-          "grid-lanes-flow", "grid-lanes-track", "grid-lanes-order"
-        ],
+        CSSGridLanesCrossTrackReadingFlow: ["grid-lanes-flow"],
+        CSSGridLanesLayout: ["grid-lanes-track", "grid-lanes-order"],
       },
       typedom_types: ["Keyword"],
       default_value: "normal",
@@ -7024,7 +7023,7 @@
       default_value: "nullptr",
       field_template: "external",
       include_paths: ["third_party/blink/renderer/core/style/style_view_transition_name.h"],
-      keywords: ["none", "auto"],
+      keywords: ["none", "auto", "match-element"],
       // `auto` is an experimental keyword and currently behind the
       // CSSViewTransitionNameAuto flag. Since it is not fully supported yet,
       // it is not being exposed to devtools.

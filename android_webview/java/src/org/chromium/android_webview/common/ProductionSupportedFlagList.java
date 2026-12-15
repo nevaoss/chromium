@@ -307,6 +307,10 @@ public final class ProductionSupportedFlagList {
                         + " a field is detected as a COUNTRY when it should be a STATE or vice"
                         + " versa."),
         Flag.baseFeature(
+                AutofillFeatures.AUTOFILL_DEFER_SAME_DOCUMENT_SUBMISSION_INFERENCE,
+                "When enabled, defers same-document navigation form submission inference"
+                        + " to avoid forcing synchronous style and layout updates."),
+        Flag.baseFeature(
                 AutofillFeatures.AUTOFILL_DELAY_APC_FOR_PREDICTIONS,
                 "APC will be delayed by up to 1 second to give Autofill time to generate"
                         + " predictions."),
@@ -369,6 +373,10 @@ public final class ProductionSupportedFlagList {
         Flag.baseFeature(
                 AutofillFeatures.AUTOFILL_STRICTER_PHONE_EXTENSION_REGEX,
                 "When enabled, applies a stricter phone extension regex to avoid false"
+                        + " positives."),
+        Flag.baseFeature(
+                AutofillFeatures.AUTOFILL_IMPROVE_ZIP_CODE_REGEX_PRECISION,
+                "When enabled, stricter zip code regex patterns are applied to avoid false"
                         + " positives."),
         Flag.baseFeature(
                 FeatureConstants.KEYBOARD_ACCESSORY_PAYMENT_VIRTUAL_CARD_FEATURE,
@@ -990,7 +998,6 @@ public final class ProductionSupportedFlagList {
                 AwFeatures.WEBVIEW_ENABLE_API_CALL_USER_ACTIONS,
                 "Enables recording user actions for API calls."),
         Flag.baseFeature("PrefetchUseContentRefactor"),
-        Flag.baseFeature("LowPriorityAsyncScriptExecution"),
         Flag.baseFeature("WebViewPrefetchHighestPrefetchPriority"),
         Flag.baseFeature(
                 BlinkFeatures.BLINK_LIFECYCLE_SCRIPT_FORBIDDEN,
@@ -1389,9 +1396,6 @@ public final class ProductionSupportedFlagList {
                 "When enabled, WebView uses the nonembedded low entropy source for layered studies."
                         + " This requires 2 restarts of the WebView-based app to take effect."),
         Flag.baseFeature(
-                "StructuredHeadersInRust",
-                "Enables the Rust-based structured headers parser instead of C++."),
-        Flag.baseFeature(
                 AwFeatures.WEBVIEW_INIT_IN_CONSTRUCTOR,
                 "When enabled, WebView initialization runs during the WebViewChromium constructor"
                         + " instead of waiting for init() to be called."),
@@ -1610,6 +1614,16 @@ public final class ProductionSupportedFlagList {
         Flag.baseFeature(
                 BlinkFeatures.SIMDUTF_TEXT_CODEC_UTF8_DECODE,
                 "When enabled, parses the HTML UTF-8 text with simdutf"),
+        Flag.baseFeature(
+                "V8Flag_always_specialize_for_script_context",
+                "Auto-generated flag for V8Flag_always_specialize_for_script_context."),
+        Flag.baseFeature(
+                NetworkServiceFeatures.ORB_SNIFFERS_IN_RUST,
+                "Enables the Rust-based ORB content sniffers instead of C++."),
+        Flag.baseFeature(
+                AwFeatures.WEBVIEW_PRESERVE_GOOGLE_ACCOUNT_MIRRORING,
+                "When enabled, preserves Google Account mirroring configuration when WebView"
+                        + " adopts a new native WebContents (e.g., for popup windows)."),
         // Add new commandline switches and features above. The final entry should have a
         // trailing comma for cleaner diffs.
     };

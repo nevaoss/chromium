@@ -107,7 +107,7 @@
     {
         "name": "biometric",
         "group": "androidx.biometric",
-        "version": "1.4.0-beta01"
+        "version": "1.4.0-rc01"
     },
     {
         "name": "browser",
@@ -342,7 +342,7 @@
     {
         "name": "concurrent-futures",
         "group": "androidx.concurrent",
-        "version": "1.4.0-alpha01"
+        "version": "1.4.0-beta01"
     },
     {
         "name": "concurrent-futures-ktx",
@@ -787,7 +787,7 @@
     {
         "name": "lifecycle-viewmodel-savedstate-android",
         "group": "androidx.lifecycle",
-        "version": "2.12.0-alpha05"
+        "version": "2.12.0-alpha06"
     },
     {
         "name": "loader",
@@ -852,7 +852,7 @@
     {
         "name": "mediarouter",
         "group": "androidx.mediarouter",
-        "version": "1.9.0-rc01"
+        "version": "1.9.0"
     },
     {
         "name": "multidex",
@@ -1167,12 +1167,12 @@
     {
         "name": "tracing",
         "group": "androidx.tracing",
-        "version": "2.1.0-SNAPSHOT"
+        "version": "2.1.0-alpha01"
     },
     {
         "name": "tracing-android",
         "group": "androidx.tracing",
-        "version": "2.1.0-SNAPSHOT"
+        "version": "2.1.0-alpha01"
     },
     {
         "name": "tracing-ktx",
@@ -1567,22 +1567,22 @@
     {
         "name": "error_prone_annotation",
         "group": "com.google.errorprone",
-        "version": "2.52.0"
+        "version": "2.53.0"
     },
     {
         "name": "error_prone_annotations",
         "group": "com.google.errorprone",
-        "version": "2.52.0"
+        "version": "2.53.0"
     },
     {
         "name": "error_prone_check_api",
         "group": "com.google.errorprone",
-        "version": "2.52.0"
+        "version": "2.53.0"
     },
     {
         "name": "error_prone_test_helpers",
         "group": "com.google.errorprone",
-        "version": "2.52.0"
+        "version": "2.53.0"
     },
     {
         "name": "firebase-annotations",
@@ -1647,7 +1647,7 @@
     {
         "name": "google-java-format",
         "group": "com.google.googlejavaformat",
-        "version": "1.37.0"
+        "version": "2.0.0"
     },
     {
         "name": "failureaccess",
@@ -2147,17 +2147,17 @@
     {
         "name": "annotations",
         "group": "org.robolectric",
-        "version": "4.18"
+        "version": "4.18.1"
     },
     {
         "name": "junit",
         "group": "org.robolectric",
-        "version": "4.18"
+        "version": "4.18.1"
     },
     {
         "name": "nativeruntime",
         "group": "org.robolectric",
-        "version": "4.18"
+        "version": "4.18.1"
     },
     {
         "name": "nativeruntime-dist-compat",
@@ -2167,47 +2167,47 @@
     {
         "name": "pluginapi",
         "group": "org.robolectric",
-        "version": "4.18"
+        "version": "4.18.1"
     },
     {
         "name": "plugins-maven-dependency-resolver",
         "group": "org.robolectric",
-        "version": "4.18"
+        "version": "4.18.1"
     },
     {
         "name": "resources",
         "group": "org.robolectric",
-        "version": "4.18"
+        "version": "4.18.1"
     },
     {
         "name": "robolectric",
         "group": "org.robolectric",
-        "version": "4.18"
+        "version": "4.18.1"
     },
     {
         "name": "sandbox",
         "group": "org.robolectric",
-        "version": "4.18"
+        "version": "4.18.1"
     },
     {
         "name": "shadowapi",
         "group": "org.robolectric",
-        "version": "4.18"
+        "version": "4.18.1"
     },
     {
         "name": "shadows-framework",
         "group": "org.robolectric",
-        "version": "4.18"
+        "version": "4.18.1"
     },
     {
         "name": "utils",
         "group": "org.robolectric",
-        "version": "4.18"
+        "version": "4.18.1"
     },
     {
         "name": "utils-reflector",
         "group": "org.robolectric",
-        "version": "4.18"
+        "version": "4.18.1"
     },
     {
         "name": "safere",

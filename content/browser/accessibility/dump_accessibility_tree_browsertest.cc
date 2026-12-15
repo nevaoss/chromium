@@ -79,6 +79,9 @@ void DumpAccessibilityTreeTest::SetUpCommandLine(
   // Enable AOMAriaRelationshipProperties
   command_line->AppendSwitchASCII(switches::kEnableBlinkFeatures,
                                   "AOMAriaRelationshipProperties");
+  // Enable ariaOwnsElements, which is still behind its own flag.
+  command_line->AppendSwitchASCII(switches::kEnableBlinkFeatures,
+                                  "AOMAriaRelationshipPropertiesAriaOwns");
   // Enable headingoffset/headingreset attributes
   command_line->AppendSwitchASCII(switches::kEnableBlinkFeatures,
                                   "HeadingOffset");
@@ -154,6 +157,9 @@ void DumpAccessibilityTreeTest::ChooseFeatures(
   // Enable UIA MathML support on Windows.
   enabled_features->emplace_back(features::kUiaMathMlSupport);
 #endif  // BUILDFLAG(IS_WIN)
+#if BUILDFLAG(IS_ANDROID)
+  disabled_features->emplace_back(features::kAccessibilityAndroidMath);
+#endif  // BUILDFLAG(IS_ANDROID)
   DumpAccessibilityTestBase::ChooseFeatures(enabled_features,
                                             disabled_features);
 }
@@ -1078,6 +1084,16 @@ IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest,
 IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest,
                        AccessibilityAriaControlsReferenceTarget) {
   RunAriaTest(FILE_PATH_LITERAL("aria-controls-reference-target.html"));
+}
+
+IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest,
+                       AccessibilityAriaOwnsElements) {
+  RunAriaTest(FILE_PATH_LITERAL("ariaOwnsElements.html"));
+}
+
+IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest,
+                       AccessibilityAriaOwnsElementsInternals) {
+  RunAriaTest(FILE_PATH_LITERAL("ariaOwnsElements-internals.html"));
 }
 
 IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest,
@@ -2737,6 +2753,13 @@ IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest,
                        AccessibilityCustomElementWithAriaOwnsInsideSlot) {
   RunHtmlTest(
       FILE_PATH_LITERAL("custom-element-with-aria-owns-inside-slot.html"));
+}
+
+IN_PROC_BROWSER_TEST_P(
+    DumpAccessibilityTreeTest,
+    AccessibilityCustomElementWithAriaOwnsElementsCrossShadow) {
+  RunHtmlTest(FILE_PATH_LITERAL(
+      "custom-element-with-ariaOwnsElements-cross-shadow.html"));
 }
 
 IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest, AccessibilityEm) {
@@ -4457,6 +4480,18 @@ IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest,
   }
 #endif
   RunHtmlTest(FILE_PATH_LITERAL("no-source-video.html"));
+}
+
+IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest,
+                       AccessibilityNoSourceVideoAuthorName) {
+#if BUILDFLAG(IS_MAC)
+  // The /blink test pass is different on macOS than on other platforms. See
+  // https://crbug.com/1314896.
+  if (GetParam() == ui::AXApiType::kBlink) {
+    return;
+  }
+#endif
+  RunHtmlTest(FILE_PATH_LITERAL("no-source-video-author-name.html"));
 }
 
 IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest, AccessibilityVideoControls) {

@@ -18,6 +18,7 @@ import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.TextView;
 
+import androidx.annotation.ChecksSdkIntAtLeast;
 import androidx.appcompat.widget.Toolbar.OnMenuItemClickListener;
 import androidx.recyclerview.widget.LinearLayoutManager;
 
@@ -33,7 +34,6 @@ import org.chromium.chrome.browser.IntentHandler;
 import org.chromium.chrome.browser.document.ChromeLauncherActivity;
 import org.chromium.chrome.browser.flags.ChromeFeatureList;
 import org.chromium.chrome.browser.history.FilterSheetCoordinator.FilterItem;
-import org.chromium.chrome.browser.history.HistoryManagerToolbar.InfoHeaderPref;
 import org.chromium.chrome.browser.incognito.IncognitoUtils;
 import org.chromium.chrome.browser.preferences.Pref;
 import org.chromium.chrome.browser.profiles.Profile;
@@ -110,6 +110,7 @@ public class HistoryManager
 
     private boolean mIsSearching;
 
+    @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     public static boolean isAppSpecificHistoryEnabled() {
         return ChromeFeatureList.sAppSpecificHistory.isEnabled()
                 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE;
@@ -235,8 +236,8 @@ public class HistoryManager
                         showAppFilter,
                         shouldClusterByDomain,
                         openHistoryItemCallback,
-                        new ChromeAsyncTabLauncher(/* incognito= */ false),
-                        new ChromeAsyncTabLauncher(/* incognito= */ true));
+                        new ChromeAsyncTabLauncher(/* incognito= */ false, mActivity),
+                        new ChromeAsyncTabLauncher(/* incognito= */ true, mActivity));
         mSelectableListLayout.initializeRecyclerView(
                 mContentManager.getAdapter(),
                 mContentManager.getRecyclerView(),

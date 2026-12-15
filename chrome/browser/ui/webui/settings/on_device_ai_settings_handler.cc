@@ -41,6 +41,7 @@ struct VisibleCapabilityRow {
     base::DictValue item;
     item.Set("id", static_cast<int>(base_model));
     item.Set("status", static_cast<int>(status));
+    item.Set("category", static_cast<int>(metadata.category));
     item.Set("categoryTitle", metadata.category_title);
     item.Set("description", metadata.category_description);
     item.Set("modelName", metadata.model_display_name);
@@ -182,7 +183,8 @@ void OnDeviceAiSettingsHandler::HandleDeleteOnDeviceAiCapability(
           static_cast<int>(optimization_guide::OnDeviceBaseModel::kMaxValue)) {
     auto base_model =
         static_cast<optimization_guide::OnDeviceBaseModel>(*base_model_int);
-    if (optimization_guide::GetOnDeviceModelCategory(base_model).has_value()) {
+    if (optimization_guide::GetOnDeviceModelUiMetadata(base_model)
+            .has_value()) {
       if (optimization_guide::OnDeviceModelControl* model_control =
               GetModelControl()) {
         model_control->UninstallCapability(base_model);
@@ -221,7 +223,6 @@ void OnDeviceAiSettingsHandler::OnCapabilitiesLoaded(
     const std::string& callback_id,
     std::vector<optimization_guide::OnDeviceModelControl::ModelInfo> models) {
   std::vector<VisibleCapabilityRow> rows;
-  base::ByteSize total_size;
 
   for (const auto& model : models) {
     std::optional<optimization_guide::OnDeviceModelUiMetadata> metadata =
@@ -229,13 +230,11 @@ void OnDeviceAiSettingsHandler::OnCapabilitiesLoaded(
     if (!metadata) {
       continue;
     }
-    base::ByteSize model_size(model.size_bytes);
-    total_size += model_size;
     rows.push_back(VisibleCapabilityRow{
         .base_model = model.base_model,
         .status = model.status,
         .metadata = std::move(*metadata),
-        .size = model_size,
+        .size = base::ByteSize(model.size_bytes),
     });
   }
 
@@ -250,10 +249,7 @@ void OnDeviceAiSettingsHandler::OnCapabilitiesLoaded(
     capabilities_list.Append(row.ToDict());
   }
 
-  base::DictValue response;
-  response.Set("totalSize", ui::FormatBytes(total_size));
-  response.Set("capabilities", std::move(capabilities_list));
-  ResolveJavascriptCallback(base::Value(callback_id), response);
+  ResolveJavascriptCallback(base::Value(callback_id), capabilities_list);
 }
 
 void OnDeviceAiSettingsHandler::SendOnDeviceAiEnabledChange() {

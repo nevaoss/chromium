@@ -326,12 +326,6 @@ inline constexpr char kAutofillPaymentsFieldSwappingDescription[] =
     "When enabled, swapping autofilled payment suggestions would result"
     "in overriding all of the payments fields with the swapped profile data";
 
-inline constexpr char kAutofillPaymentsSheetV2Name[] =
-    "Enable the payments suggestion bottom sheet V2";
-inline constexpr char kAutofillPaymentsSheetV2Description[] =
-    "When enabled, the V2 of the payments suggestion bottom sheet will be "
-    "used.";
-
 inline constexpr char kAutofillPruneSuggestionsName[] =
     "Autofill Prune Suggestions";
 inline constexpr char kAutofillPruneSuggestionsDescription[] =
@@ -392,12 +386,6 @@ inline constexpr char kBWGPromoConsentName[] = "BWG Promo Consent";
 inline constexpr char kBWGPromoConsentDescription[] =
     "Whether the promo consent flow is composed of a single or a double screen "
     "view.";
-
-inline constexpr char kBackgroundRefreshRegressionTestName[] =
-    "Background Refresh Regression Test";
-inline constexpr char kBackgroundRefreshRegressionTestDescription[] =
-    "Enables the Background Refresh Regression Test with multiple arms "
-    "to test various refresh and persistence parameters.";
 
 inline constexpr char kBestFeaturesScreenInFirstRunName[] =
     "Display Best Features screen in the FRE";
@@ -804,6 +792,12 @@ inline constexpr char kEnableFuseboxKeyboardAccessoryName[] =
 inline constexpr char kEnableFuseboxKeyboardAccessoryDescription[] =
     "Enables parts or all of omnibox keyboard accessory.";
 
+inline constexpr char kEnableIosLiveActivityManagerName[] =
+    "Enable iOS Live Activity Manager";
+inline constexpr char kEnableIosLiveActivityManagerDescription[] =
+    "When enabled, activates management for iOS Live Activities (no "
+    "user-visible effect).";
+
 inline constexpr char kEnableLensInOmniboxCopiedImageName[] =
     "Enable Google Lens in the Omnibox for Copied Images";
 inline constexpr char kEnableLensInOmniboxCopiedImageDescription[] =
@@ -1045,6 +1039,13 @@ inline constexpr char kHttpsUpgradesDescription[] =
     "When enabled, eligible navigations will automatically be upgraded to "
     "HTTPS.";
 
+inline constexpr char kIOSActorSuppressDialogsName[] =
+    "iOS Actor Suppress Dialogs";
+inline constexpr char kIOSActorSuppressDialogsDescription[] =
+    "When enabled, permission-gated web API requests (such as camera, "
+    "microphone, and geolocation) made while an AI agent is acting on the "
+    "tab are automatically denied without prompting the user.";
+
 inline constexpr char kIOSActorToolsName[] = "iOS Actor Tools";
 inline constexpr char kIOSActorToolsDescription[] =
     "Enables all actor tools on iOS.";
@@ -1180,12 +1181,6 @@ inline constexpr char kIOSPasswordManagerSortAndFilterName[] =
     "Password Manager Sort and Filter";
 inline constexpr char kIOSPasswordManagerSortAndFilterDescription[] =
     "Enables sorting and credential filter chips in the Password Manager UI.";
-
-inline constexpr char kIOSProactivePasswordGenerationBottomSheetName[] =
-    "IOS Proactive Password Generation Bottom Sheet";
-inline constexpr char kIOSProactivePasswordGenerationBottomSheetDescription[] =
-    "Enables the display of the proactive password generation bottom sheet on "
-    "IOS.";
 
 inline constexpr char kIOSProvidesAppNotificationSettingsName[] =
     "IOS Provides App Notification Settings";
@@ -1782,11 +1777,6 @@ inline constexpr char kProactiveSuggestionsFrameworkDescription[] =
     "When enabled, consolidates omnibox proactive suggestions (Reader Mode, "
     "Translate, Price History, etc.) into a unified badge system with "
     "centralized settings access through the AI Hub Page Tools.";
-
-inline constexpr char kProactiveSuggestionsFrameworkPopupBlockerName[] =
-    "Popup Blocker";
-inline constexpr char kProactiveSuggestionsFrameworkPopupBlockerDescription[] =
-    "Enables the popup blocker feature row in the Page Action Menu.";
 
 inline constexpr char kRecoverTabsOfLastClosedWindowName[] =
     "Recover Tabs of last closed window";

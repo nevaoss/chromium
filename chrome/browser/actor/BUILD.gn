@@ -1,6 +1,7 @@
 # Copyright 2025 The Chromium Authors
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
+import("//build/config/ui.gni")
 import("//chrome/common/features.gni")
 
 if (is_android) {
@@ -35,10 +36,12 @@ source_set("actor") {
     "actor_tab_data.h",
     "actor_task.h",
     "actor_task_metadata.h",
+    "actor_task_options.h",
     "actor_util.h",
     "enterprise_policy_checker.h",
     "execution_engine.h",
     "headless_web_contents_manager.h",
+    "javascript_dialog_interceptor.h",
     "site_policy.h",
     "tab_annotation_manager.h",
     "tab_observation_controller.h",
@@ -64,6 +67,7 @@ source_set("actor") {
     "tools/password_manager/attempt_login/attempt_login_tool_request.h",
     "tools/password_manager/change_password/change_password_tool_request.h",
     "tools/perform_search_tool_request.h",
+    "tools/screenshot_tool_result.h",
     "tools/script_tool_request.h",
     "tools/scroll_to_tool_request.h",
     "tools/scroll_tool_request.h",
@@ -112,8 +116,10 @@ source_set("actor") {
     "//components/policy/core/browser",
     "//components/stream_transport/public",
     "//components/tabs:public",
+    "//content/public/browser",
     "//third_party/blink/public/mojom:mojom_platform_headers",
     "//ui/base/unowned_user_data",
+    "//ui/gfx/geometry",
   ]
 
   if (!skip_android_unmigrated_actor_files) {
@@ -125,7 +131,6 @@ source_set("actor") {
     public_deps += [
       "//chrome/browser/actor/resources:browser_resources",
       "//chrome/browser/actor/ui:states",
-      "//content/public/browser",
       "//content/public/common:buildflags",
     ]
   }
@@ -155,12 +160,16 @@ source_set("impl") {
     "actor_tab_close_skip_beforeunload_user_data.cc",
     "actor_task.cc",
     "actor_task_metadata.cc",
+    "actor_task_options.cc",
     "actor_util.cc",
     "aggregated_journal_render_frame_binder.cc",
     "aggregated_journal_render_frame_binder.h",
     "enterprise_policy_checker.cc",
     "execution_engine.cc",
+    "headless_page_host.cc",
+    "headless_page_host.h",
     "headless_web_contents_manager.cc",
+    "javascript_dialog_interceptor.cc",
     "site_policy.cc",
     "tab_annotation_manager.cc",
     "tab_observation_controller.cc",
@@ -228,6 +237,7 @@ source_set("impl") {
     "tools/password_manager/change_password/change_password_tool.h",
     "tools/password_manager/change_password/change_password_tool_request.cc",
     "tools/perform_search_tool_request.cc",
+    "tools/screenshot_tool_result.cc",
     "tools/script_tool_host.cc",
     "tools/script_tool_host.h",
     "tools/script_tool_request.cc",
@@ -316,6 +326,7 @@ source_set("impl") {
     "//components/favicon/core",
     "//components/feature_engagement/public",
     "//components/history/core/browser",
+    "//components/javascript_dialogs",
     "//components/lookalikes/core",
     "//components/one_time_tokens/core/browser",
     "//components/optimization_guide/proto:optimization_guide_proto",
@@ -376,6 +387,13 @@ source_set("impl") {
     deps += [
       "//chrome/browser/ui:browser_commands",
       "//chrome/browser/ui:browser_window_header",
+      "//chrome/browser/ui/waap:window_creation",
+    ]
+  }
+  if (use_aura) {
+    deps += [
+      "//ui/views",
+      "//ui/views/controls/webview",
     ]
   }
 }
@@ -484,18 +502,20 @@ source_set("unit_tests") {
     "actor_metrics_unittest.cc",
     "actor_navigation_throttle_unittest.cc",
     "actor_proto_conversion_unittest.cc",
+    "actor_surface_impl_unittest.cc",
     "actor_surface_registry_unittest.cc",
-    "actor_surface_unittest.cc",
     "actor_tab_data_unittest.cc",
     "actor_task_metadata_unittest.cc",
     "actor_task_unittest.cc",
     "actor_test_util_unittest.cc",
     "execution_engine_unittest.cc",
     "headless_web_contents_manager_unittest.cc",
+    "javascript_dialog_interceptor_unittest.cc",
     "tab_annotation_manager_unittest.cc",
     "tab_observation_strategy_unittest.cc",
     "tools/autofill/attempt_form_filling/attempt_form_filling_tool_request_unittest.cc",
     "tools/click_tool_request_unittest.cc",
+    "tools/execute_js_tool_host_unittest.cc",
     "tools/execute_js_tool_request_unittest.cc",
     "tools/file_picker_interceptor_unittest.cc",
     "tools/file_upload_tool_request_unittest.cc",
@@ -508,6 +528,7 @@ source_set("unit_tests") {
     "tools/password_manager/attempt_login/attempt_login_tool_request_unittest.cc",
     "tools/password_manager/change_password/change_password_tool_request_unittest.cc",
     "tools/password_manager/change_password/change_password_tool_unittest.cc",
+    "tools/screenshot_tool_result_unittest.cc",
     "tools/tool_request_unittest.cc",
     "tools/tool_result_unittest.cc",
     "tools/type_tool_request_unittest.cc",
@@ -533,6 +554,7 @@ source_set("unit_tests") {
     "//chrome/browser/optimization_guide",
     "//chrome/browser/optimization_guide:test_support",
     "//chrome/browser/password_manager",
+    "//chrome/browser/preloading:prefs",
     "//chrome/browser/stream_transport",
     "//chrome/test:test_support",
     "//chrome/test/base:chrome_render_view_host_test_harness",
@@ -547,6 +569,7 @@ source_set("unit_tests") {
     "//components/critical_actions/core/browser",
     "//components/history/core/browser",
     "//components/history/core/test",
+    "//components/javascript_dialogs",
     "//components/optimization_guide/proto:optimization_guide_proto",
     "//components/optimization_guide/proto:optimization_guide_proto_fuzzable",
     "//components/password_manager/content/browser",
@@ -556,6 +579,7 @@ source_set("unit_tests") {
     "//components/stream_transport/public:service",
     "//components/tabs:test_support",
     "//components/ukm:test_support",
+    "//content/public/browser",
     "//testing/gtest",
     "//third_party/fuzztest",
     "//url",
@@ -568,7 +592,6 @@ source_set("unit_tests") {
       "//chrome/browser/ui/tabs:tab_strip",
       "//chrome/browser/ui/tabs:test_support",
       "//components/tabs:public",
-      "//content/public/browser",
     ]
   }
   data = [ "//tools/metrics/histograms/metadata/actor/histograms.xml" ]
@@ -617,6 +640,7 @@ source_set("browser_tests") {
     "actor_keyed_service_browsertest.cc",
     "actor_keyed_service_browsertest.h",
     "actor_util_browsertest.cc",
+    "javascript_dialog_interceptor_browsertest.cc",
     "tools/execute_js_tool_browsertest.cc",
     "tools/open_known_page_tool_browsertest.cc",
     "tools/open_url_tool_browsertest.cc",

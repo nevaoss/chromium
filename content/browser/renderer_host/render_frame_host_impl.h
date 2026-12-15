@@ -1331,8 +1331,9 @@ class CONTENT_EXPORT RenderFrameHostImpl
 
   // Request a one-time snapshot of the accessibility tree without changing
   // the accessibility mode.
-  void RequestAXTreeSnapshot(AXTreeSnapshotCallback callback,
-                             mojom::SnapshotAccessibilityTreeParamsPtr params);
+  void RequestAXTreeSnapshot(
+      AXTreeSnapshotCallback callback,
+      blink::mojom::SnapshotAccessibilityTreeParamsPtr params);
 
   // Resets the accessibility serializer in the renderer.
   void AccessibilityReset();
@@ -2520,6 +2521,7 @@ class CONTENT_EXPORT RenderFrameHostImpl
   void DidHaveFormEdit() override;
   void DidHaveUserEdit() override;
   void DidOpenDocumentInputStream(const GURL& url) override;
+  void DidCommitDocumentReplacement() override;
   enum class UnboundedElementAuth {
     kDenied,
     kAllowedOpenWeb,
@@ -2575,6 +2577,7 @@ class CONTENT_EXPORT RenderFrameHostImpl
   void SuppressXSLTDeprecationBanner() override;
   void OnFirstContentfulPaint(base::TimeTicks presentation_time) override;
   void OnLargestContentfulPaint(base::TimeTicks presentation_time) override;
+  void UpdateEncoding(const std::string& encoding) override;
   void SetStorageAccessApiStatus(net::StorageAccessApiStatus status) override;
   std::unique_ptr<download::DownloadUrlParameters> CreateDownloadUrlParameters(
       const GURL& url,
@@ -3523,7 +3526,6 @@ class CONTENT_EXPORT RenderFrameHostImpl
       mojom::DidCommitProvisionalLoadParamsPtr params,
       mojom::DidCommitSameDocumentNavigationParamsPtr same_document_params)
       override;
-  void DidCommitDocumentReplacement() override;
   // |initiator_navigation_state_keep_alive_handle| is needed to ensure that the
   // NavigationStateKeepAlive of the initiator RenderFrameHost can still be
   // retrieved even if the RenderFrameHost has been deleted.
@@ -3550,7 +3552,6 @@ class CONTENT_EXPORT RenderFrameHostImpl
                      const std::string& unique_name) override;
   void DidInferColorScheme(
       blink::mojom::PreferredColorScheme color_scheme) override;
-  void UpdateEncoding(const std::string& encoding) override;
   void UpdateState(const blink::PageState& state) override;
   void OpenURL(blink::mojom::OpenURLParamsPtr params) override;
   void DidStopLoading() override;
@@ -3711,9 +3712,9 @@ class CONTENT_EXPORT RenderFrameHostImpl
       blink::mojom::HitTestResponsePtr hit_test_response);
 
   // Callback that will be called as a response to the call to the method
-  // content::mojom::RenderAccessibility::SnapshotAccessibilityTree(). The
-  // |callback| passed will be invoked after the renderer has responded with a
-  // standalone snapshot of the accessibility tree as |snapshot|.
+  // blink::mojom::LocalFrame::SnapshotAccessibilityTree(). The |callback|
+  // passed will be invoked after the renderer has responded with a standalone
+  // snapshot of the accessibility tree as |snapshot|.
   void RequestAXTreeSnapshotCallback(AXTreeSnapshotCallback callback,
                                      const ui::AXTreeUpdate& snapshot);
 
@@ -4128,6 +4129,10 @@ class CONTENT_EXPORT RenderFrameHostImpl
   // Sets the embedding token corresponding to the document in this
   // RenderFrameHost.
   void SetEmbeddingToken(const base::UnguessableToken& embedding_token);
+
+  // Detaches `browser_accessibility_manager_` from its parent manager and
+  // resets it.
+  void ResetBrowserAccessibilityManager();
 
   // Records a DocumentCreated UKM event. Called after the navigation has
   // committed.
@@ -4772,14 +4777,16 @@ class CONTENT_EXPORT RenderFrameHostImpl
 
   std::unique_ptr<service_manager::InterfaceProvider> remote_interfaces_;
 
+  // A mapping of each AXNodeID managed by `browser_accessibility_manager_`,
+  // which is only unique within its renderer, to an AXUniqueId, which is unique
+  // within the scope of the web contents. Declared before
+  // `browser_accessibility_manager_` so it outlives the manager
+  // (`OnAXNodeDeleted`).
+  absl::flat_hash_map<ui::AXNodeID, ui::AXUniqueId> ax_unique_ids_;
+
   // The object managing the accessibility tree for this frame.
   std::unique_ptr<ui::BrowserAccessibilityManager>
       browser_accessibility_manager_;
-
-  // A mapping of each AXNodeID managed by `browser_accessibility_manager_`,
-  // which is only unique within its renderer, to an AXUniqueId, which is unique
-  // within the scope of the web contents.
-  absl::flat_hash_map<ui::AXNodeID, ui::AXUniqueId> ax_unique_ids_;
 
   // This is the value of the reset token expected for accessibility messages.
   // Any message with a different reset token will be dropped.

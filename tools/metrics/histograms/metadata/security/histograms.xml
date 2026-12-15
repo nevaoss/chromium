@@ -161,16 +161,6 @@ chromium-metrics-reviews@google.com.
   </token>
 </histogram>
 
-<histogram name="OSCrypt.FreedesktopSecretKeyProvider.InitStatus"
-    enum="FreedesktopSecretKeyProviderInitStatus" expires_after="2025-12-17">
-  <owner>thomasanderson@chromium.org</owner>
-  <owner>thestig@chromium.org</owner>
-  <summary>
-    The broad outcome of the org.freedesktop.secrets OSCrypt Async Key Provider
-    initialization, recorded once during browser startup (Linux only).
-  </summary>
-</histogram>
-
 <histogram name="OSCrypt.Mac.FindGenericPasswordError"
     enum="MacSecurityFrameworkOSStatus" expires_after="2027-04-18">
   <owner>avi@chromium.org</owner>
@@ -634,19 +624,6 @@ chromium-metrics-reviews@google.com.
   <summary>
     Tracks status of AboutThisSite queries. Recorded every time PageInfo is
     opened and information about a site is requested.
-  </summary>
-</histogram>
-
-<histogram name="Security.PageInfo.Cookies.HasFPSInfo" enum="Boolean"
-    expires_after="2025-09-10">
-  <owner>tommasin@chromium.org</owner>
-  <owner>sauski@google.com</owner>
-  <owner>olesiamarukhno@google.com</owner>
-  <summary>
-    Tracks whether the FPS section was shown in the Cookies subpage. Recorded
-    every time Cookie subpage from PageInfo is opened.
-
-    Note: This histogram was expired from M119 until M136.
   </summary>
 </histogram>
 

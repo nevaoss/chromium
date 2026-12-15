@@ -636,6 +636,7 @@ chromium-metrics-reviews@google.com.
   <int value="111" label="OnTooltipHidden"/>
   <int value="112" label="OnOptinRejected"/>
   <int value="113" label="OnUserInputHeldForOnboarding"/>
+  <int value="114" label="SetGuestUrlQueryParam"/>
 </enum>
 
 <!-- LINT.ThenChange(//chrome/browser/glic/public/glic_api_metrics.h:GlicHostApiRequestId) -->
@@ -817,7 +818,7 @@ chromium-metrics-reviews@google.com.
   <int value="40" label="Reshow inactive"/>
   <int value="41" label="Tab context menu"/>
   <int value="42" label="Web Continuity"/>
-  <int value="43" label="History page chat linkout"/>
+  <int value="43" label="History page entry menu 'Go to Gemini chat' linkout"/>
   <int value="44" label="Context Hub topics"/>
   <int value="45" label="Context Hub AutoTodos"/>
   <int value="46" label="Context menu link"/>
@@ -825,6 +826,9 @@ chromium-metrics-reviews@google.com.
   <int value="48" label="Context menu text selection"/>
   <int value="49" label="From a actor GeminiPanelTool"/>
   <int value="50" label="From the activity list bubble"/>
+  <int value="51"
+      label="History page critical action row 'Open chat' linkout (opens at
+             the recorded turn)"/>
 </enum>
 
 <!-- LINT.ThenChange(//chrome/common/glic_enums.mojom:InvocationSource) -->
@@ -917,6 +921,22 @@ chromium-metrics-reviews@google.com.
 </enum>
 
 <!-- LINT.ThenChange(//chrome/browser/glic/service/metrics/glic_metrics_session_manager.h:GlicMultiInstanceSessionEndReason) -->
+
+<!-- LINT.IfChange(GlicNativeFreSelection) -->
+
+<enum name="GlicNativeFreSelection">
+  <int value="0" label="Native"/>
+  <int value="1" label="Web (explicit FRE override)"/>
+  <int value="2" label="Web (special-case web FRE)"/>
+  <int value="3" label="Web (profile ineligible, or feature off)">
+    The profile is not eligible for the native FRE, or GlicNativeFreAndroid is
+    off. In the control group, this bucket has the invocations that the enabled
+    group records as Native. Ineligible profiles do not query the feature.
+  </int>
+  <int value="4" label="Already consented (not recorded)"/>
+</enum>
+
+<!-- LINT.ThenChange(//chrome/browser/glic/service/glic_invoke_preparation.h:GlicNativeFreSelection) -->
 
 <!-- LINT.IfChange(GlicOnboardingFunnelStep) -->
 
@@ -1335,10 +1355,18 @@ chromium-metrics-reviews@google.com.
   <int value="170" label="Web Continuity, attached, audio mode."/>
   <int value="171" label="Web Continuity, detached, text mode."/>
   <int value="172" label="Web Continuity, detached, audio mode."/>
-  <int value="173" label="History page chat linkout, attached, text mode."/>
-  <int value="174" label="History page chat linkout, attached, audio mode."/>
-  <int value="175" label="History page chat linkout, detached, text mode."/>
-  <int value="176" label="History page chat linkout, detached, audio mode."/>
+  <int value="173"
+      label="History page entry menu 'Go to Gemini chat' linkout, attached,
+             text mode."/>
+  <int value="174"
+      label="History page entry menu 'Go to Gemini chat' linkout, attached,
+             audio mode."/>
+  <int value="175"
+      label="History page entry menu 'Go to Gemini chat' linkout, detached,
+             text mode."/>
+  <int value="176"
+      label="History page entry menu 'Go to Gemini chat' linkout, detached,
+             audio mode."/>
   <int value="177" label="Context Hub topics, attached, text mode."/>
   <int value="178" label="Context Hub topics, attached, audio mode."/>
   <int value="179" label="Context Hub topics, detached, text mode."/>
@@ -1367,6 +1395,18 @@ chromium-metrics-reviews@google.com.
   <int value="202" label="From activity list bubble, attached, audio mode."/>
   <int value="203" label="From activity list bubble, detached, text mode."/>
   <int value="204" label="From activity list bubble, detached, audio mode."/>
+  <int value="205"
+      label="History page critical action row 'Open chat' linkout, attached,
+             text mode."/>
+  <int value="206"
+      label="History page critical action row 'Open chat' linkout, attached,
+             audio mode."/>
+  <int value="207"
+      label="History page critical action row 'Open chat' linkout, detached,
+             text mode."/>
+  <int value="208"
+      label="History page critical action row 'Open chat' linkout, detached,
+             audio mode."/>
 </enum>
 
 <!-- LINT.ThenChange(//chrome/browser/glic/service/metrics/metrics_types.h:ResponseSegmentation) -->
@@ -1555,6 +1595,17 @@ chromium-metrics-reviews@google.com.
 
 <!-- LINT.ThenChange(//chrome/browser/glic/host/glic_warming_scheduler.cc:GlicWarmingSchedulerSchedulingMethod) -->
 
+<!-- LINT.IfChange(GlicWayfindingCueResult) -->
+
+<enum name="GlicWayfindingCueResult">
+  <int value="0" label="Would cue"/>
+  <int value="1" label="Not eligible"/>
+  <int value="2" label="Not enough time between cues"/>
+  <int value="3" label="Profile cap reached"/>
+</enum>
+
+<!-- LINT.ThenChange(//chrome/browser/glic/service/glic_wayfinding_controller.h:GlicWayfindingCueResult) -->
+
 <!-- LINT.IfChange(GlicWebClientLifecycleEvent) -->
 
 <enum name="GlicWebClientLifecycleEvent">
@@ -1619,6 +1670,18 @@ chromium-metrics-reviews@google.com.
 </enum>
 
 <!-- LINT.ThenChange(//chrome/browser/resources/glic/webview.ts:WebviewExitReason) -->
+
+<!-- LINT.IfChange(GlicWiggleDetectorType) -->
+
+<enum name="GlicWiggleDetectorType">
+  <int value="0" label="Level 0"/>
+  <int value="1" label="Level 1"/>
+  <int value="2" label="Level 2"/>
+  <int value="3" label="Level 3"/>
+  <int value="4" label="Legacy shake"/>
+</enum>
+
+<!-- LINT.ThenChange(//chrome/browser/glic/selection/wiggle_detector_factory.h:GlicWiggleDetectorType) -->
 
 <!-- LINT.IfChange(GlicYoutubeSummarizeVideoZSSResult) -->
 

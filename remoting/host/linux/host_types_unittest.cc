@@ -39,7 +39,6 @@ class HostTypeTest : public testing::Test {
   void SetUp() override {
     ASSERT_TRUE(temp_dir_.CreateUniqueTempDir());
     routing_config_path_ = temp_dir_.GetPath().Append("session_routing.json");
-    backup_path_ = temp_dir_.GetPath().Append("session_routing.json.bak");
     env_.emplace(routing_config_path_);
     record_path_ = env_->GetHostTypeRecordPath();
   }
@@ -69,10 +68,10 @@ class HostTypeTest : public testing::Test {
 
   const HostType* single_process() { return HostType::Find("single-process"); }
   const HostType* gdm_managed() { return HostType::Find("gdm-managed"); }
+  const HostType* custom() { return HostType::Find("custom"); }
 
   base::ScopedTempDir temp_dir_;
   base::FilePath routing_config_path_;
-  base::FilePath backup_path_;
   base::FilePath record_path_;
   std::optional<FakeHostTypeEnvironment> env_;
 };
@@ -82,6 +81,8 @@ TEST_F(HostTypeTest, Properties) {
   EXPECT_TRUE(single_process()->requires_local_user());
   EXPECT_TRUE(gdm_managed()->is_multi_process());
   EXPECT_FALSE(gdm_managed()->requires_local_user());
+  EXPECT_TRUE(custom()->is_multi_process());
+  EXPECT_TRUE(custom()->requires_local_user());
 }
 
 TEST_F(HostTypeTest, IsUnitActive_TrueForRunningOrStartingUnit) {
@@ -223,13 +224,50 @@ TEST_F(HostTypeTest, GetFallbackConfigured_MultiProcessConfig_GdmManaged) {
   EXPECT_EQ(HostType::GetFallbackConfigured(*env_), gdm_managed());
 }
 
-// gdm-managed is the only multi-process host type for now, so it is also used
-// if there is a routing file.
-TEST_F(HostTypeTest, GetFallbackConfigured_RoutingFile_InterimGdmManaged) {
+TEST_F(HostTypeTest, GetFallbackConfigured_RoutingFile_Custom) {
   WriteFileWithMode(env_->GetMultiProcessConfigPath(), "{}");
   WriteRoutingConfig("{}");
 
-  EXPECT_EQ(HostType::GetFallbackConfigured(*env_), gdm_managed());
+  EXPECT_EQ(HostType::GetFallbackConfigured(*env_), custom());
+}
+
+TEST_F(HostTypeTest, GetFallbackConfigured_AnyRoutingFile_Custom) {
+  WriteFileWithMode(env_->GetMultiProcessConfigPath(), "{}");
+  for (std::string_view content :
+       {R"({"sessionUser": "testuser"})",
+        R"({"createRemoteUserSessions": true})", "not json"}) {
+    SCOPED_TRACE(content);
+    WriteRoutingConfig(content);
+
+    EXPECT_EQ(HostType::GetFallbackConfigured(*env_), custom());
+  }
+}
+
+TEST_F(HostTypeTest, GetFallbackConfigured_AutoSessionRoutingFile_Custom) {
+  // Without a record, any routing file means custom.
+  WriteFileWithMode(env_->GetMultiProcessConfigPath(), "{}");
+  WriteRoutingConfig(
+      R"({"sessionUser": "testuser", "createRemoteUserSessions": true})");
+
+  EXPECT_EQ(HostType::GetFallbackConfigured(*env_), custom());
+}
+
+TEST_F(HostTypeTest, GetFallbackConfigured_DanglingRoutingFileSymlink_Custom) {
+  WriteFileWithMode(env_->GetMultiProcessConfigPath(), "{}");
+  ASSERT_TRUE(base::CreateSymbolicLink(
+      temp_dir_.GetPath().Append("missing.json"), routing_config_path_));
+
+  EXPECT_EQ(HostType::GetFallbackConfigured(*env_), custom());
+}
+
+TEST_F(HostTypeTest,
+       GetFallbackConfigured_BothHosts_MultiProcessUnitEnabled_Custom) {
+  WriteFileWithMode(env_->GetMultiProcessConfigPath(), "{}");
+  WriteRoutingConfig("{}");
+  env_->SetUnitEnabled(kMultiProcessUnit);
+  env_->SetUnitEnabled(kSingleProcessUnit);
+
+  EXPECT_EQ(HostType::GetFallbackConfigured(*env_), custom());
 }
 
 TEST_F(HostTypeTest, GetFallbackConfigured_SingleProcessUnitEnabledOrActive) {
@@ -448,6 +486,29 @@ TEST_F(HostTypeTest, ValidateStartHostHookContext) {
       HostTypeContext(*env_, kUserName, /*is_corp_host=*/true)));
 }
 
+TEST_F(HostTypeTest, StopUnitsMatching_ExceptUnit_LeavesExceptUnitUntouched) {
+  class TestHostType : public HostType {
+   public:
+    using HostType::StopUnitsMatching;
+  };
+
+  env_->SetUnitActive("test@user1.service");
+  env_->SetUnitEnabled("test@user1.service");
+  env_->SetUnitActive("test@user2.service");
+  env_->SetUnitEnabled("test@user2.service");
+
+  EXPECT_TRUE(TestHostType::StopUnitsMatching(
+      *env_, "test@*.service", /*active_unit_warning=*/{},
+      /*except_unit=*/"test@user2.service"));
+
+  EXPECT_FALSE(env_->IsUnitEnabled("test@user1.service"));
+  EXPECT_FALSE(env_->IsUnitActive("test@user1.service"));
+  EXPECT_TRUE(env_->IsUnitEnabled("test@user2.service"));
+  EXPECT_TRUE(env_->IsUnitActive("test@user2.service"));
+  EXPECT_THAT(env_->unit_operations(),
+              ElementsAre("disable test@user1.service"));
+}
+
 TEST_F(HostTypeTest,
        SingleProcessStartHook_FailsIfMultiProcessUnitFailsToStop) {
   env_->SetUnitActive(kMultiProcessUnit);
@@ -523,7 +584,6 @@ TEST_F(HostTypeTest, GdmManagedStartHook_StartsUnitIfRoutingFileAbsent) {
   EXPECT_THAT(env_->unit_operations(),
               ElementsAre(base::StrCat({"enable ", kMultiProcessUnit})));
   EXPECT_FALSE(base::PathExists(routing_config_path_));
-  EXPECT_FALSE(base::PathExists(backup_path_));
 }
 
 TEST_F(HostTypeTest, GdmManagedStartHook_SucceedsIfRoutingDirectoryAbsent) {
@@ -588,18 +648,17 @@ TEST_F(HostTypeTest, GdmManagedStartHook_FailsIfUnitsCannotBeListed) {
   EXPECT_EQ(ReadContent(routing_config_path_), "{}");
 }
 
-TEST_F(HostTypeTest, GdmManagedStartHook_BacksUpRoutingFile) {
+TEST_F(HostTypeTest, GdmManagedStartHook_DeletesRoutingFile) {
   WriteRoutingConfig(R"({"sessionUser": "testuser"})");
 
   EXPECT_TRUE(gdm_managed()->RunStartHostHook(
       HostTypeContext(*env_, "", /*is_corp_host=*/false)));
 
   EXPECT_FALSE(base::PathExists(routing_config_path_));
-  EXPECT_EQ(ReadContent(backup_path_), R"({"sessionUser": "testuser"})");
   EXPECT_TRUE(env_->IsUnitActive(kMultiProcessUnit));
 }
 
-TEST_F(HostTypeTest, GdmManagedStartHook_MovesDanglingSymlink) {
+TEST_F(HostTypeTest, GdmManagedStartHook_DeletesDanglingSymlink) {
   base::FilePath target = temp_dir_.GetPath().Append("missing.json");
   ASSERT_TRUE(base::CreateSymbolicLink(target, routing_config_path_));
 
@@ -607,24 +666,22 @@ TEST_F(HostTypeTest, GdmManagedStartHook_MovesDanglingSymlink) {
       HostTypeContext(*env_, "", /*is_corp_host=*/false)));
 
   EXPECT_FALSE(base::IsLink(routing_config_path_));
-  EXPECT_TRUE(base::IsLink(backup_path_));
   EXPECT_FALSE(base::PathExists(target));
 }
 
-TEST_F(HostTypeTest, GdmManagedStartHook_FailsIfBackupFails) {
-  // A directory can't replace a file, so the backup fails.
-  WriteRoutingConfig("{}");
-  ASSERT_TRUE(base::CreateDirectory(backup_path_));
-  ASSERT_TRUE(base::WriteFile(backup_path_.Append("file"), "x"));
+TEST_F(HostTypeTest, GdmManagedStartHook_FailsIfDeleteFails) {
+  // base::DeleteFile() fails on a non-empty directory.
+  ASSERT_TRUE(base::CreateDirectory(routing_config_path_));
+  ASSERT_TRUE(base::WriteFile(routing_config_path_.Append("file"), "x"));
 
   EXPECT_FALSE(gdm_managed()->RunStartHostHook(
       HostTypeContext(*env_, "", /*is_corp_host=*/false)));
 
-  EXPECT_EQ(ReadContent(routing_config_path_), "{}");
+  EXPECT_TRUE(base::DirectoryExists(routing_config_path_));
   EXPECT_THAT(env_->unit_operations(), IsEmpty());
 }
 
-TEST_F(HostTypeTest, GdmManagedStopHook_StopsUnitAndBacksUpRoutingFile) {
+TEST_F(HostTypeTest, GdmManagedStopHook_StopsUnitAndDeletesRoutingFile) {
   env_->SetUnitActive(kMultiProcessUnit);
   env_->SetUnitEnabled(kMultiProcessUnit);
   WriteRoutingConfig("{}");
@@ -637,7 +694,6 @@ TEST_F(HostTypeTest, GdmManagedStopHook_StopsUnitAndBacksUpRoutingFile) {
   EXPECT_FALSE(env_->IsUnitActive(kMultiProcessUnit));
   EXPECT_FALSE(env_->IsUnitEnabled(kMultiProcessUnit));
   EXPECT_FALSE(base::PathExists(routing_config_path_));
-  EXPECT_EQ(ReadContent(backup_path_), "{}");
 }
 
 TEST_F(HostTypeTest, GdmManagedStopHook_KeepsRoutingFileIfUnitFailsToStop) {
@@ -649,7 +705,6 @@ TEST_F(HostTypeTest, GdmManagedStopHook_KeepsRoutingFileIfUnitFailsToStop) {
       HostTypeContext(*env_, "", /*is_corp_host=*/false)));
 
   EXPECT_EQ(ReadContent(routing_config_path_), "{}");
-  EXPECT_FALSE(base::PathExists(backup_path_));
 }
 
 TEST_F(HostTypeTest, SingleProcessStartHook_AlreadySetUp_OnlyStartsHostUnit) {
@@ -784,18 +839,6 @@ TEST_F(HostTypeTest, GdmManagedStopHook_SucceedsWithoutRoutingFile) {
 
   EXPECT_FALSE(env_->IsUnitActive(kMultiProcessUnit));
   EXPECT_FALSE(base::PathExists(routing_config_path_));
-  EXPECT_FALSE(base::PathExists(backup_path_));
-}
-
-TEST_F(HostTypeTest, GdmManagedStopHook_OverwritesExistingBackup) {
-  WriteRoutingConfig("{}");
-  ASSERT_TRUE(base::WriteFile(backup_path_, "old"));
-
-  EXPECT_TRUE(gdm_managed()->RunStopHostHook(
-      HostTypeContext(*env_, "", /*is_corp_host=*/false)));
-
-  EXPECT_FALSE(base::PathExists(routing_config_path_));
-  EXPECT_EQ(ReadContent(backup_path_), "{}");
 }
 
 }  // namespace

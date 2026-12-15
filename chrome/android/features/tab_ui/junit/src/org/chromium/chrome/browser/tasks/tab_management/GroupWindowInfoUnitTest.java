@@ -36,6 +36,7 @@ import org.chromium.components.tab_group_sync.LocalTabGroupId;
 import org.chromium.components.tab_group_sync.SavedTabGroup;
 import org.chromium.components.tab_group_sync.SavedTabGroupTab;
 import org.chromium.components.tab_groups.TabGroupColorId;
+import org.chromium.components.tab_groups.TabGroupId;
 import org.chromium.url.JUnitTestGURLs;
 
 import java.util.Collections;
@@ -146,11 +147,14 @@ public class GroupWindowInfoUnitTest {
         when(mTab2.isClosing()).thenReturn(false);
         when(mTab2.getTimestampMillis()).thenReturn(2000L);
 
-        when(mTabModel.containsTabGroup(groupId)).thenReturn(true);
-        when(mTabModel.getTabCountForGroup(groupId)).thenReturn(2);
-        when(mTabModel.getTabGroupColorWithFallback(groupId)).thenReturn(TabGroupColorId.ORANGE);
-        when(mTabModel.getTabsInGroup(groupId)).thenReturn(List.of(mTab1, mTab2));
-        when(mTabModel.getTabGroupTitle(groupId)).thenReturn("Local Group Title");
+        when(mTabModel.containsTabGroup(TabGroupId.fromOptionalToken(groupId))).thenReturn(true);
+        when(mTabModel.getTabCountForGroup(TabGroupId.fromOptionalToken(groupId))).thenReturn(2);
+        when(mTabModel.getTabGroupColorWithFallback(TabGroupId.fromRawToken(groupId)))
+                .thenReturn(TabGroupColorId.ORANGE);
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(groupId)))
+                .thenReturn(List.of(mTab1, mTab2));
+        when(mTabModel.getTabGroupTitle(TabGroupId.fromRawToken(groupId)))
+                .thenReturn("Local Group Title");
 
         GroupWindowInfo info =
                 GroupWindowInfo.forLocalGroup(
@@ -185,11 +189,13 @@ public class GroupWindowInfoUnitTest {
         when(mTab2.isClosing()).thenReturn(true);
         when(mTab2.getTimestampMillis()).thenReturn(3000L);
 
-        when(mTabModel.containsTabGroup(groupId)).thenReturn(true);
-        when(mTabModel.getTabCountForGroup(groupId)).thenReturn(2);
-        when(mTabModel.getTabGroupColorWithFallback(groupId)).thenReturn(TabGroupColorId.GREY);
-        when(mTabModel.getTabsInGroup(groupId)).thenReturn(List.of(mTab1, mTab2));
-        when(mTabModel.getTabGroupTitle(groupId)).thenReturn("");
+        when(mTabModel.containsTabGroup(TabGroupId.fromOptionalToken(groupId))).thenReturn(true);
+        when(mTabModel.getTabCountForGroup(TabGroupId.fromOptionalToken(groupId))).thenReturn(2);
+        when(mTabModel.getTabGroupColorWithFallback(TabGroupId.fromRawToken(groupId)))
+                .thenReturn(TabGroupColorId.GREY);
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(groupId)))
+                .thenReturn(List.of(mTab1, mTab2));
+        when(mTabModel.getTabGroupTitle(TabGroupId.fromRawToken(groupId))).thenReturn("");
 
         GroupWindowInfo info =
                 GroupWindowInfo.forLocalGroup(
@@ -220,11 +226,14 @@ public class GroupWindowInfoUnitTest {
         when(mTab2.isClosing()).thenReturn(false);
         when(mTab2.getTimestampMillis()).thenReturn(1000L);
 
-        when(mTabModel.containsTabGroup(groupId)).thenReturn(true);
-        when(mTabModel.getTabCountForGroup(groupId)).thenReturn(2);
-        when(mTabModel.getTabGroupColorWithFallback(groupId)).thenReturn(TabGroupColorId.PURPLE);
-        when(mTabModel.getTabsInGroup(groupId)).thenReturn(List.of(mTab1, mTab2));
-        when(mTabModel.getTabGroupTitle(groupId)).thenReturn("Active partially closing");
+        when(mTabModel.containsTabGroup(TabGroupId.fromOptionalToken(groupId))).thenReturn(true);
+        when(mTabModel.getTabCountForGroup(TabGroupId.fromOptionalToken(groupId))).thenReturn(2);
+        when(mTabModel.getTabGroupColorWithFallback(TabGroupId.fromRawToken(groupId)))
+                .thenReturn(TabGroupColorId.PURPLE);
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(groupId)))
+                .thenReturn(List.of(mTab1, mTab2));
+        when(mTabModel.getTabGroupTitle(TabGroupId.fromRawToken(groupId)))
+                .thenReturn("Active partially closing");
 
         GroupWindowInfo info =
                 GroupWindowInfo.forLocalGroup(
@@ -249,11 +258,14 @@ public class GroupWindowInfoUnitTest {
         when(mTab1.getUrl()).thenReturn(JUnitTestGURLs.URL_1);
         when(mTab1.getTimestampMillis()).thenReturn(3000L);
 
-        when(mTabModel.containsTabGroup(groupId)).thenReturn(true);
-        when(mTabModel.getTabCountForGroup(groupId)).thenReturn(1);
-        when(mTabModel.getTabGroupColorWithFallback(groupId)).thenReturn(TabGroupColorId.BLUE);
-        when(mTabModel.getTabsInGroup(groupId)).thenReturn(List.of(mTab1));
-        when(mTabModel.getTabGroupTitle(groupId)).thenReturn("Local Explicit State");
+        when(mTabModel.containsTabGroup(TabGroupId.fromOptionalToken(groupId))).thenReturn(true);
+        when(mTabModel.getTabCountForGroup(TabGroupId.fromOptionalToken(groupId))).thenReturn(1);
+        when(mTabModel.getTabGroupColorWithFallback(TabGroupId.fromRawToken(groupId)))
+                .thenReturn(TabGroupColorId.BLUE);
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(groupId)))
+                .thenReturn(List.of(mTab1));
+        when(mTabModel.getTabGroupTitle(TabGroupId.fromRawToken(groupId)))
+                .thenReturn("Local Explicit State");
 
         GroupWindowInfo info =
                 GroupWindowInfo.forLocalGroup(
@@ -298,10 +310,13 @@ public class GroupWindowInfoUnitTest {
         when(mTab2.getTimestampMillis()).thenReturn(8000L);
 
         when(mComprehensiveModel.iterator()).thenAnswer(inv -> List.of(mTab1, mTab2).iterator());
-        when(mTabModel.getTabsInGroup(token)).thenReturn(Collections.emptyList());
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(token)))
+                .thenReturn(Collections.emptyList());
         when(mTabModel.getComprehensiveModel()).thenReturn(mComprehensiveModel);
-        when(mTabModel.getTabGroupTitle(token)).thenReturn("Live Local Title");
-        when(mTabModel.getTabGroupColorWithFallback(token)).thenReturn(TabGroupColorId.ORANGE);
+        when(mTabModel.getTabGroupTitle(TabGroupId.fromRawToken(token)))
+                .thenReturn("Live Local Title");
+        when(mTabModel.getTabGroupColorWithFallback(TabGroupId.fromRawToken(token)))
+                .thenReturn(TabGroupColorId.ORANGE);
 
         GroupWindowInfo info =
                 GroupWindowInfo.forSyncedGroup(
@@ -323,7 +338,7 @@ public class GroupWindowInfoUnitTest {
         assertEquals(9000L, info.lastModifiedTimeMs);
 
         // When local rawTitle is empty, should fall back to savedGroup.title.
-        when(mTabModel.getTabGroupTitle(token)).thenReturn("");
+        when(mTabModel.getTabGroupTitle(TabGroupId.fromRawToken(token))).thenReturn("");
         GroupWindowInfo infoFallbackSaved =
                 GroupWindowInfo.forSyncedGroup(
                         mContext,
@@ -360,7 +375,8 @@ public class GroupWindowInfoUnitTest {
         when(mTab1.getTabGroupId()).thenReturn(token);
         when(mTab1.isClosing()).thenReturn(true);
         when(mComprehensiveModel.iterator()).thenAnswer(inv -> List.of(mTab1).iterator());
-        when(mTabModel.getTabsInGroup(token)).thenReturn(Collections.emptyList());
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(token)))
+                .thenReturn(Collections.emptyList());
         when(mTabModel.getComprehensiveModel()).thenReturn(mComprehensiveModel);
 
         GroupWindowInfo info =
@@ -381,11 +397,14 @@ public class GroupWindowInfoUnitTest {
     @DisableFeatures(ChromeFeatureList.CROSS_WINDOW_TAB_GROUP_OPERATIONS)
     public void testForLocalGroup_flagDisabled_matchesBaseline() {
         Token groupId = Token.createRandom();
-        when(mTabModel.getTabCountForGroup(groupId)).thenReturn(3);
-        when(mTabModel.containsTabGroup(groupId)).thenReturn(true);
-        when(mTabModel.getTabGroupTitle(groupId)).thenReturn("Local Explicit");
-        when(mTabModel.getTabGroupColorWithFallback(groupId)).thenReturn(TabGroupColorId.BLUE);
-        when(mTabModel.getTabsInGroup(groupId)).thenReturn(Collections.emptyList());
+        when(mTabModel.getTabCountForGroup(TabGroupId.fromOptionalToken(groupId))).thenReturn(3);
+        when(mTabModel.containsTabGroup(TabGroupId.fromOptionalToken(groupId))).thenReturn(true);
+        when(mTabModel.getTabGroupTitle(TabGroupId.fromRawToken(groupId)))
+                .thenReturn("Local Explicit");
+        when(mTabModel.getTabGroupColorWithFallback(TabGroupId.fromRawToken(groupId)))
+                .thenReturn(TabGroupColorId.BLUE);
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(groupId)))
+                .thenReturn(Collections.emptyList());
 
         GroupWindowInfo info =
                 GroupWindowInfo.forLocalGroup(
@@ -413,9 +432,11 @@ public class GroupWindowInfoUnitTest {
 
         when(mTab1.getTabGroupId()).thenReturn(token);
         when(mTab1.getUrl()).thenReturn(JUnitTestGURLs.URL_1);
-        when(mTabModel.getTabsInGroup(token)).thenReturn(List.of(mTab1));
-        when(mTabModel.getTabGroupTitle(token)).thenReturn("Active Group");
-        when(mTabModel.getTabGroupColorWithFallback(token)).thenReturn(TabGroupColorId.BLUE);
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(token)))
+                .thenReturn(List.of(mTab1));
+        when(mTabModel.getTabGroupTitle(TabGroupId.fromRawToken(token))).thenReturn("Active Group");
+        when(mTabModel.getTabGroupColorWithFallback(TabGroupId.fromRawToken(token)))
+                .thenReturn(TabGroupColorId.BLUE);
 
         GroupWindowInfo info =
                 GroupWindowInfo.forSyncedGroup(
@@ -446,7 +467,7 @@ public class GroupWindowInfoUnitTest {
         when(mTab4.getUrl()).thenReturn(JUnitTestGURLs.RED_1);
         when(mTab5.getUrl()).thenReturn(JUnitTestGURLs.RED_2);
 
-        when(mTabModel.getTabsInGroup(token))
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(token)))
                 .thenReturn(List.of(mTab1, mTab2, mTab3, mTab4, mTab5));
 
         GroupWindowInfo info =
@@ -496,10 +517,12 @@ public class GroupWindowInfoUnitTest {
         when(mTab1.isClosing()).thenReturn(false);
         when(mTab1.getTimestampMillis()).thenReturn(1000L);
 
-        when(mTabModel.containsTabGroup(groupId)).thenReturn(true);
-        when(mTabModel.getTabCountForGroup(groupId)).thenReturn(1);
-        when(mTabModel.getTabGroupColorWithFallback(groupId)).thenReturn(TabGroupColorId.ORANGE);
-        when(mTabModel.getTabGroupTitle(groupId)).thenReturn("Local Group Title");
+        when(mTabModel.containsTabGroup(TabGroupId.fromOptionalToken(groupId))).thenReturn(true);
+        when(mTabModel.getTabCountForGroup(TabGroupId.fromOptionalToken(groupId))).thenReturn(1);
+        when(mTabModel.getTabGroupColorWithFallback(TabGroupId.fromRawToken(groupId)))
+                .thenReturn(TabGroupColorId.ORANGE);
+        when(mTabModel.getTabGroupTitle(TabGroupId.fromRawToken(groupId)))
+                .thenReturn("Local Group Title");
 
         List<Tab> preResolvedTabs = List.of(mTab1);
         GroupWindowInfo info =
@@ -513,7 +536,7 @@ public class GroupWindowInfoUnitTest {
         assertEquals(1, info.tabCount);
         assertEquals(List.of(JUnitTestGURLs.URL_1), info.faviconUrls);
         assertEquals(1000L, info.lastModifiedTimeMs);
-        verify(mTabModel, never()).getTabsInGroup(groupId);
+        verify(mTabModel, never()).getTabsInGroup(TabGroupId.fromOptionalToken(groupId));
     }
 
     @Test
@@ -549,7 +572,7 @@ public class GroupWindowInfoUnitTest {
         assertEquals(1, info.tabCount);
         assertEquals(List.of(JUnitTestGURLs.URL_1), info.faviconUrls);
         assertEquals(123456789L, info.lastModifiedTimeMs);
-        verify(mTabModel, never()).getTabsInGroup(token);
+        verify(mTabModel, never()).getTabsInGroup(TabGroupId.fromOptionalToken(token));
     }
 
     @Test
@@ -559,10 +582,11 @@ public class GroupWindowInfoUnitTest {
         when(mTab1.isClosing()).thenReturn(false);
         when(mTab1.getTimestampMillis()).thenReturn(1000L);
 
-        when(mTabModel.containsTabGroup(groupId)).thenReturn(true);
-        when(mTabModel.getTabCountForGroup(groupId)).thenReturn(1);
-        when(mTabModel.getTabGroupColorWithFallback(groupId)).thenReturn(TabGroupColorId.ORANGE);
-        when(mTabModel.getTabGroupTitle(groupId)).thenReturn("");
+        when(mTabModel.containsTabGroup(TabGroupId.fromOptionalToken(groupId))).thenReturn(true);
+        when(mTabModel.getTabCountForGroup(TabGroupId.fromOptionalToken(groupId))).thenReturn(1);
+        when(mTabModel.getTabGroupColorWithFallback(TabGroupId.fromRawToken(groupId)))
+                .thenReturn(TabGroupColorId.ORANGE);
+        when(mTabModel.getTabGroupTitle(TabGroupId.fromRawToken(groupId))).thenReturn("");
 
         List<Tab> preResolvedTabs = List.of(mTab1);
         GroupWindowInfo info =
@@ -570,6 +594,6 @@ public class GroupWindowInfoUnitTest {
                         mContext, mTabModel, groupId, GroupWindowState.IN_CURRENT, preResolvedTabs);
 
         assertEquals("1 tab", info.title);
-        verify(mTabModel, never()).getTabsInGroup(groupId);
+        verify(mTabModel, never()).getTabsInGroup(TabGroupId.fromOptionalToken(groupId));
     }
 }

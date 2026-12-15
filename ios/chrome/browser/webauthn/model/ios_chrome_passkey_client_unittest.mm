@@ -25,6 +25,7 @@
 #import "components/webauthn/ios/ios_passkey_client_commands.h"
 #import "ios/chrome/browser/credential_provider/model/credential_provider_buildflags.h"
 #import "ios/chrome/browser/shared/model/profile/test/test_profile_ios.h"
+#import "ios/chrome/browser/shared/model/profile/test/testing_factories.h"
 #import "ios/chrome/browser/shared/public/commands/command_dispatcher.h"
 #import "ios/chrome/browser/signin/model/identity_manager_factory.h"
 #import "ios/chrome/browser/signin/model/identity_test_environment_browser_state_adaptor.h"
@@ -100,24 +101,20 @@ using ::testing::Return;
 constexpr int32_t kDeviceAuthorizationKeyVersion = 1;
 constexpr std::string_view kDeviceAuthorizationKey = "device_authorization_key";
 
-std::unique_ptr<KeyedService> BuildMockDeviceAuthorizationService(
-    ProfileIOS* profile) {
-  return std::make_unique<webauthn::MockDeviceAuthorizationService>();
-}
-
 class IOSChromePasskeyClientTest : public PlatformTest {
  public:
   IOSChromePasskeyClientTest() {
     TestProfileIOS::Builder builder;
     builder.AddTestingFactory(
         IdentityManagerFactory::GetInstance(),
-        base::BindRepeating(IdentityTestEnvironmentBrowserStateAdaptor::
-                                BuildIdentityManagerForTests));
+        base::BindOnce(IdentityTestEnvironmentBrowserStateAdaptor::
+                           BuildIdentityManagerForTests));
     builder.AddTestingFactory(SyncServiceFactory::GetInstance(),
-                              base::BindRepeating(&CreateMockSyncService));
+                              base::BindOnce(&CreateMockSyncService));
     builder.AddTestingFactory(
         IOSDeviceAuthorizationServiceFactory::GetInstance(),
-        base::BindRepeating(&BuildMockDeviceAuthorizationService));
+        base::BindOnce(
+            &std::make_unique<webauthn::MockDeviceAuthorizationService>));
     profile_ = std::move(builder).Build();
 
     fake_web_state_.SetBrowserState(profile_.get());
@@ -269,11 +266,8 @@ TEST_F(IOSChromePasskeyClientTest, PasswordSyncDisabled) {
 // Tests that passkey saving is disabled when sync service is null.
 TEST_F(IOSChromePasskeyClientTest, SyncServiceNull) {
   TestProfileIOS::Builder builder;
-  builder.AddTestingFactory(
-      SyncServiceFactory::GetInstance(),
-      base::BindOnce([](ProfileIOS*) -> std::unique_ptr<KeyedService> {
-        return nullptr;
-      }));
+  builder.AddTestingFactory(SyncServiceFactory::GetInstance(),
+                            KeyedServiceTestingFactoryIOS{});
   auto profile = std::move(builder).Build();
   web::FakeWebState fake_web_state;
   fake_web_state.SetBrowserState(profile.get());
@@ -506,11 +500,8 @@ TEST_F(IOSChromePasskeyClientTest,
 // authorization service is null.
 TEST_F(IOSChromePasskeyClientTest, DeviceAuthorizationServiceNull) {
   TestProfileIOS::Builder builder;
-  builder.AddTestingFactory(
-      IOSDeviceAuthorizationServiceFactory::GetInstance(),
-      base::BindOnce([](ProfileIOS*) -> std::unique_ptr<KeyedService> {
-        return nullptr;
-      }));
+  builder.AddTestingFactory(IOSDeviceAuthorizationServiceFactory::GetInstance(),
+                            KeyedServiceTestingFactoryIOS{});
   auto profile = std::move(builder).Build();
   web::FakeWebState fake_web_state;
   fake_web_state.SetBrowserState(profile.get());

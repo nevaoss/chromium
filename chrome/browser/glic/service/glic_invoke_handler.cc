@@ -160,6 +160,24 @@ std::string_view ClientLoadErrorReasonToDiagnosticString(
       return "GUEST_HTTP_CLIENT_ERROR";
     case ClientLoadErrorReason::kGuestHttpServerError:
       return "GUEST_HTTP_SERVER_ERROR";
+    case ClientLoadErrorReason::kGuestProcessCrashed:
+      return "GUEST_PROCESS_CRASHED";
+    case ClientLoadErrorReason::kGuestProcessKilled:
+      return "GUEST_PROCESS_KILLED";
+    case ClientLoadErrorReason::kGuestProcessOom:
+      return "GUEST_PROCESS_OOM";
+    case ClientLoadErrorReason::kGuestProcessLaunchFailed:
+      return "GUEST_PROCESS_LAUNCH_FAILED";
+    case ClientLoadErrorReason::kGuestProcessIntegrityFailure:
+      return "GUEST_PROCESS_INTEGRITY_FAILURE";
+    case ClientLoadErrorReason::kClientLoadTimeoutNavigationInProgress:
+      return "CLIENT_LOAD_TIMEOUT_NAVIGATION_IN_PROGRESS";
+    case ClientLoadErrorReason::kClientLoadTimeoutNavigationNotCommitted:
+      return "CLIENT_LOAD_TIMEOUT_NAVIGATION_NOT_COMMITTED";
+    case ClientLoadErrorReason::kClientLoadTimeoutBeforeOnload:
+      return "CLIENT_LOAD_TIMEOUT_BEFORE_ONLOAD";
+    case ClientLoadErrorReason::kClientLoadTimeoutAfterOnload:
+      return "CLIENT_LOAD_TIMEOUT_AFTER_ONLOAD";
   }
   NOTREACHED();
 }

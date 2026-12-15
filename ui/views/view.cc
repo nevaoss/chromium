@@ -1929,7 +1929,7 @@ ui::EventTarget* View::GetParentTarget() {
 }
 
 std::unique_ptr<ui::EventTargetIterator> View::GetChildIterator() const {
-  return std::make_unique<ui::EventTargetIteratorPtrImpl<View>>(children_);
+  return ui::MakeEventTargetIterator(children_);
 }
 
 ui::EventTargeter* View::GetEventTargeter() {
@@ -2376,14 +2376,17 @@ bool View::HandleAccessibleAction(const ui::AXActionData& action_data) {
       break;
     case ax::mojom::Action::kDoDefault: {
       const gfx::Point center = GetLocalBounds().CenterPoint();
+      ViewTracker tracker(this);
       ui::MouseEvent press(ui::EventType::kMousePressed, center, center,
                            ui::EventTimeForNow(), ui::EF_LEFT_MOUSE_BUTTON,
                            ui::EF_LEFT_MOUSE_BUTTON);
       OnEvent(&press);
-      ui::MouseEvent release(ui::EventType::kMouseReleased, center, center,
-                             ui::EventTimeForNow(), ui::EF_LEFT_MOUSE_BUTTON,
-                             ui::EF_LEFT_MOUSE_BUTTON);
-      OnEvent(&release);
+      if (tracker.view()) {
+        ui::MouseEvent release(ui::EventType::kMouseReleased, center, center,
+                               ui::EventTimeForNow(), ui::EF_LEFT_MOUSE_BUTTON,
+                               ui::EF_LEFT_MOUSE_BUTTON);
+        OnEvent(&release);
+      }
       return true;
     }
     case ax::mojom::Action::kFocus:
@@ -3471,6 +3474,14 @@ void View::DoRemoveChildView(View* view,
   // want to know the view's new preferred size, minimum size, etc.
   if (HasLayoutManager()) {
     GetLayoutManager()->ViewRemoved(this, view);
+  }
+
+  // Notify the FocusManager once for the detached subtree, before the
+  // per-descendant removal notifications below.
+  if (widget) {
+    if (FocusManager* focus_manager = widget->GetFocusManager()) {
+      focus_manager->ViewRemoved(view, new_parent);
+    }
   }
 
   view->PropagateRemoveNotifications(this, new_parent, is_removed_from_widget);

@@ -21,6 +21,7 @@ import org.jni_zero.JNINamespace;
 import org.jni_zero.JniType;
 import org.jni_zero.NativeMethods;
 
+import org.chromium.base.AconfigFlaggedApiDelegate;
 import org.chromium.base.ApplicationState;
 import org.chromium.base.ApplicationStatus;
 import org.chromium.base.Callback;
@@ -36,6 +37,7 @@ import org.chromium.base.TraceEvent;
 import org.chromium.base.library_loader.IRelroLibInfo;
 import org.chromium.base.library_loader.LibraryLoader;
 import org.chromium.base.library_loader.LibraryLoader.MultiProcessMediator;
+import org.chromium.base.metrics.RecordHistogram;
 import org.chromium.base.process_launcher.ChildConnectionAllocator;
 import org.chromium.base.process_launcher.ChildProcessConnection;
 import org.chromium.base.process_launcher.ChildProcessLauncher;
@@ -434,10 +436,14 @@ public final class ChildProcessLauncherHelperImpl {
         boolean reducePriorityOnBackground = false;
         if (!ContentSwitches.SWITCH_RENDERER_PROCESS.equals(processType)) {
             if (ContentSwitches.SWITCH_GPU_PROCESS.equals(processType)) {
+                AconfigFlaggedApiDelegate delegate = AconfigFlaggedApiDelegate.getInstance();
+                boolean useSandboxedGpuProcess =
+                        delegate != null
+                                && delegate.isIsolatedGpuProcessEnabled()
+                                && ChildProcessLauncherHelperImplJni.get()
+                                        .isSandboxedGpuProcessEnabled();
                 serviceType =
-                        ChildProcessLauncherHelperImplJni.get().isSandboxedGpuProcessEnabled()
-                                ? ServiceType.SANDBOXED_GPU
-                                : ServiceType.PRIVILEGED;
+                        useSandboxedGpuProcess ? ServiceType.SANDBOXED_GPU : ServiceType.PRIVILEGED;
                 reducePriorityOnBackground =
                         ContentFeatureMap.isEnabled(
                                 ContentFeatures.REDUCE_GPU_PRIORITY_ON_BACKGROUND);
@@ -469,7 +475,29 @@ public final class ChildProcessLauncherHelperImpl {
                         binderCallback,
                         isSpareRenderer,
                         isForOutermostMainFrame);
-        helper.start();
+        boolean started = helper.start();
+        if (serviceType == ServiceType.SANDBOXED_GPU) {
+            RecordHistogram.recordBooleanHistogram(
+                    "Android.ChildProcessLauncher.SandboxedGpuBindSuccess", started);
+            if (!started) {
+                Log.w(
+                        TAG,
+                        "Failed to bind sandboxed GPU process, falling back to privileged"
+                                + " process.");
+                helper =
+                        new ChildProcessLauncherHelperImpl(
+                                nativePointer,
+                                commandLine,
+                                filesToBeMapped,
+                                ServiceType.PRIVILEGED,
+                                reducePriorityOnBackground,
+                                canUseWarmUpConnection,
+                                binderCallback,
+                                isSpareRenderer,
+                                isForOutermostMainFrame);
+                helper.start();
+            }
+        }
 
         if (serviceType == ServiceType.SANDBOXED && !sCheckedServiceGroupImportance) {
             sCheckedServiceGroupImportance = true;
@@ -676,8 +704,11 @@ public final class ChildProcessLauncherHelperImpl {
                             "Create a new sandboxed GPU ChildConnectionAllocator with package name"
                                     + " = %s",
                             packageName);
+                    boolean retryOnTimeout =
+                            ContentFeatureMap.isEnabled(
+                                    ContentFeatures.ANDROID_FALLBACK_TO_NEXT_SLOT);
                     sSandboxedGpuChildConnectionAllocator =
-                            ChildConnectionAllocator.createVariableSize(
+                            ChildConnectionAllocator.createNonZygoteVariableSize(
                                     context,
                                     LauncherThread.getHandler(),
                                     /* freeSlotCallback= */ null,
@@ -685,6 +716,8 @@ public final class ChildProcessLauncherHelperImpl {
                                     ChildProcessCreationParamsImpl.getSandboxedGpuServicesName(),
                                     bindToCaller,
                                     bindAsExternalService,
+                                    retryOnTimeout,
+                                    /* allowBindFailure= */ true,
                                     /* isSandboxedForHistograms= */ true,
                                     ChildConnectionAllocator.MAX_VARIABLE_ALLOCATED);
                 }
@@ -877,12 +910,14 @@ public final class ChildProcessLauncherHelperImpl {
                 });
     }
 
-    private void start() {
-        mLauncher.start(
-                /* setupConnection= */ true,
-                /* queueIfNoFreeConnection= */ true,
-                getBindingStateFromImportance());
+    private boolean start() {
+        boolean started =
+                mLauncher.start(
+                        /* setupConnection= */ true,
+                        /* queueIfNoFreeConnection= */ mServiceType != ServiceType.SANDBOXED_GPU,
+                        getBindingStateFromImportance());
         mStartTimeMs = System.currentTimeMillis();
+        return started;
     }
 
     private @ChildBindingState int getBindingStateFromImportance() {

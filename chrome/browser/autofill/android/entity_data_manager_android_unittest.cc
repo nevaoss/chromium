@@ -4,8 +4,10 @@
 
 #include "chrome/browser/autofill/android/entity_data_manager_android.h"
 
+#include <array>
 #include <memory>
 #include <optional>
+#include <utility>
 
 #include "base/android/jni_android.h"
 #include "base/android/jni_array.h"
@@ -22,6 +24,8 @@
 #include "chrome/browser/autofill/android/entity_data_manager_android_test_api.h"
 #include "chrome/browser/autofill/android/entity_instance_android.h"
 #include "chrome/test/base/testing_profile.h"
+#include "components/account_settings/account_settings.h"
+#include "components/account_settings/mock_account_setting_service.h"
 #include "components/autofill/core/browser/data_manager/autofill_ai/entity_data_manager.h"
 #include "components/autofill/core/browser/data_model/autofill_ai/entity_instance.h"
 #include "components/autofill/core/browser/data_model/autofill_ai/entity_type.h"
@@ -52,8 +56,11 @@ namespace {
 using ::base::test::RunOnceCallback;
 using ::testing::_;
 using ::testing::DoAll;
+using ::testing::ElementsAreArray;
 using ::testing::NiceMock;
 using ::testing::Optional;
+using ::testing::Ref;
+using ::testing::Return;
 using ::testing::SaveArg;
 
 class MockWebDataServiceObserver
@@ -90,11 +97,20 @@ class EntityDataManagerAndroidTest : public testing::Test {
         /*obj=*/nullptr,
         /*google_groups_manager=*/nullptr, &prefs_,
         identity_test_env_.identity_manager(), &sync_service_,
-        /*account_setting_service=*/nullptr, &consent_auditor_,
+        &account_setting_service_, &consent_auditor_,
         /*personal_context_eligibility_service=*/nullptr,
         /*subscription_eligibility_service=*/nullptr,
         /*is_off_the_record=*/false, &mock_wallet_pass_access_manager_,
         entity_data_manager_.get());
+  }
+
+  void SetUpWalletPublicPassStorageEligibility() {
+    identity_test_env_.MakePrimaryAccountAvailable(
+        "test@example.com", signin::ConsentLevel::kSignin);
+    ON_CALL(
+        account_setting_service_,
+        GetBoolean(Ref(account_settings::kWalletPrivacyContextualSurfacing)))
+        .WillByDefault(Return(true));
   }
 
   EntityDataManager& entity_data_manager() { return *entity_data_manager_; }
@@ -105,8 +121,14 @@ class EntityDataManagerAndroidTest : public testing::Test {
   JNIEnv* env() { return env_.get(); }
 
  protected:
+  base::test::ScopedFeatureList scoped_feature_list_{
+      {features::kAutofillAiWalletPrivatePasses,
+       wallet::features::kWalletApiPrivatePassesConsent,
+       features::kAutofillEnableAutofillSettingsEnterprisePolicy}};
   base::test::TaskEnvironment task_environment_;
   signin::IdentityTestEnvironment identity_test_env_;
+  NiceMock<account_settings::MockAccountSettingService>
+      account_setting_service_;
   consent_auditor::FakeConsentAuditor consent_auditor_;
   sync_preferences::TestingPrefServiceSyncable prefs_;
   syncer::TestSyncService sync_service_;
@@ -164,7 +186,7 @@ TEST_F(EntityDataManagerAndroidTest,
                                        /*requires_reauth_to_see=*/false);
   entity_data_manager_android_->AddOrUpdateEntityInstance(
       env(), jni_zero::ToJniType(env(), entity_android),
-      /*description_string_id=*/0, /*accept_button_string_id=*/0,
+      /*description_string_ids=*/{}, /*accept_button_string_id=*/0,
       base::android::ToJavaByteArray(env(), raw_token), base::DoNothing());
   webdata_helper_.WaitUntilIdle();
 }
@@ -172,19 +194,13 @@ TEST_F(EntityDataManagerAndroidTest,
 // Test that when save to wallet fails, it falls back to local save.
 TEST_F(EntityDataManagerAndroidTest,
        AddOrUpdate_WalletSaveFails_FallbackToLocal) {
-  base::test::ScopedFeatureList feature_list;
-  feature_list.InitWithFeatures(
-      {features::kAutofillAiWalletPrivatePasses,
-       wallet::features::kWalletApiPrivatePassesConsent},
-      {});
-
   identity_test_env_.MakePrimaryAccountAvailable("test@example.com",
                                                  signin::ConsentLevel::kSignin);
 
   EntityInstance entity = test::GetPassportEntityInstance(
       {.record_type = EntityInstance::RecordType::kServerWallet});
 
-  const int kDescriptionId = 123;
+  constexpr std::array kDescriptionIds = {123, 234};
   const int kAcceptButtonId = 456;
 
   consent_auditor::ConsentAuditor::SessionId session_id_consent;
@@ -205,7 +221,7 @@ TEST_F(EntityDataManagerAndroidTest,
   EXPECT_CALL(on_local_save_callback, Run);
 
   test_api(*entity_data_manager_android_)
-      .AddOrUpdateEntityInstance(entity, entity.record_type(), kDescriptionId,
+      .AddOrUpdateEntityInstance(entity, entity.record_type(), kDescriptionIds,
                                  kAcceptButtonId, on_local_save_callback.Get());
   webdata_helper_.WaitUntilIdle();
 
@@ -214,19 +230,13 @@ TEST_F(EntityDataManagerAndroidTest,
                   EntityInstance::RecordType::kLocal)));
   EXPECT_EQ(session_id_consent, session_id_api);
   EXPECT_EQ(consent.confirmation_grd_id(), kAcceptButtonId);
-  EXPECT_EQ(consent.description_grd_ids(0), kDescriptionId);
+  EXPECT_THAT(consent.description_grd_ids(), ElementsAreArray(kDescriptionIds));
 }
 
 // Test that when save to wallet succeeds, it is saved as a wallet
 // entity.
 TEST_F(EntityDataManagerAndroidTest,
        AddOrUpdate_WalletSaveSucceeds_SavedAsWallet) {
-  base::test::ScopedFeatureList feature_list;
-  feature_list.InitWithFeatures(
-      {features::kAutofillAiWalletPrivatePasses,
-       wallet::features::kWalletApiPrivatePassesConsent},
-      {});
-
   identity_test_env_.MakePrimaryAccountAvailable("test@example.com",
                                                  signin::ConsentLevel::kSignin);
 
@@ -235,7 +245,7 @@ TEST_F(EntityDataManagerAndroidTest,
   // Simulate the server returning a masked version of the entity.
   EntityInstance saved_entity = test::MaskEntityInstance(entity);
 
-  const int kDescriptionId = 123;
+  constexpr std::array kDescriptionIds = {123, 234};
   const int kAcceptButtonId = 456;
 
   // Expect that consent is logged and that the correct session ID if forward
@@ -255,7 +265,7 @@ TEST_F(EntityDataManagerAndroidTest,
   EXPECT_CALL(on_local_save_callback, Run).Times(0);
 
   test_api(*entity_data_manager_android_)
-      .AddOrUpdateEntityInstance(entity, entity.record_type(), kDescriptionId,
+      .AddOrUpdateEntityInstance(entity, entity.record_type(), kDescriptionIds,
                                  kAcceptButtonId, on_local_save_callback.Get());
   webdata_helper_.WaitUntilIdle();
 
@@ -265,16 +275,13 @@ TEST_F(EntityDataManagerAndroidTest,
   EXPECT_EQ(instances[0].guid(), entity.guid());
   EXPECT_EQ(session_id_consent, session_id_api);
   EXPECT_EQ(consent.confirmation_grd_id(), kAcceptButtonId);
-  EXPECT_EQ(consent.description_grd_ids(0), kDescriptionId);
+  EXPECT_THAT(consent.description_grd_ids(), ElementsAreArray(kDescriptionIds));
 }
 
 // Test that when targeted record type is wallet but the entity is local
 // (e.g. due to ineligibility after user turning of sync), it is saved locally.
 TEST_F(EntityDataManagerAndroidTest,
        AddOrUpdate_UserTargetedWalletButBecameIneligible_SavedLocally) {
-  base::test::ScopedFeatureList feature_list{
-      features::kAutofillAiWalletPrivatePasses};
-
   EntityInstance entity = test::GetPassportEntityInstance(
       {.record_type = EntityInstance::RecordType::kLocal});
 
@@ -288,7 +295,7 @@ TEST_F(EntityDataManagerAndroidTest,
   test_api(*entity_data_manager_android_)
       .AddOrUpdateEntityInstance(
           entity, EntityInstance::RecordType::kServerWallet,
-          /*description_string_id=*/0,
+          /*description_string_ids=*/{},
           /*accept_button_string_id=*/0, on_local_save_callback.Get());
   webdata_helper_.WaitUntilIdle();
 
@@ -412,9 +419,6 @@ TEST_F(EntityDataManagerAndroidTest,
 
 TEST_F(EntityDataManagerAndroidTest,
        GetIsAutofillAiEntityTypeDisabledByEnterprisePolicy) {
-  base::test::ScopedFeatureList feature_list{
-      features::kAutofillEnableAutofillSettingsEnterprisePolicy};
-
   EXPECT_FALSE(entity_data_manager_android_
                    ->GetIsAutofillAiEntityTypeDisabledByEnterprisePolicy(
                        env(), static_cast<int>(EntityTypeName::kPassport)));
@@ -463,6 +467,8 @@ TEST_F(EntityDataManagerAndroidTest, IsEligibleForWalletNotice) {
 }
 
 TEST_F(EntityDataManagerAndroidTest, PreloadDetailsForUpsertPass) {
+  SetUpWalletPublicPassStorageEligibility();
+
   EXPECT_CALL(mock_wallet_pass_access_manager(),
               PreloadDetailsForUpsertPass(EntityType(EntityTypeName::kVehicle)))
       .Times(1);
@@ -476,7 +482,38 @@ TEST_F(EntityDataManagerAndroidTest, PreloadDetailsForUpsertPass) {
 }
 
 TEST_F(EntityDataManagerAndroidTest,
+       PreloadDetailsForUpsertPass_IneligibleForWalletStorage) {
+  EXPECT_CALL(mock_wallet_pass_access_manager(), PreloadDetailsForUpsertPass)
+      .Times(0);
+
+  // Signed-out user is ineligible.
+  entity_data_manager_android_->PreloadDetailsForUpsertPass(
+      env(), std::to_underlying(EntityTypeName::kVehicle));
+
+  // Signed-in user with `kWalletPrivacyContextualSurfacing` disabled is
+  // ineligible.
+  identity_test_env_.MakePrimaryAccountAvailable("test@example.com",
+                                                 signin::ConsentLevel::kSignin);
+  ON_CALL(account_setting_service_,
+          GetBoolean(Ref(account_settings::kWalletPrivacyContextualSurfacing)))
+      .WillByDefault(Return(false));
+  entity_data_manager_android_->PreloadDetailsForUpsertPass(
+      env(), std::to_underlying(EntityTypeName::kVehicle));
+
+  // User with `kWalletPrivacyContextualSurfacing` enabled but
+  // `kAutofillAiTravelEntitiesEnabled` disabled is ineligible.
+  ON_CALL(account_setting_service_,
+          GetBoolean(Ref(account_settings::kWalletPrivacyContextualSurfacing)))
+      .WillByDefault(Return(true));
+  prefs_.SetBoolean(prefs::kAutofillAiTravelEntitiesEnabled, false);
+  entity_data_manager_android_->PreloadDetailsForUpsertPass(
+      env(), std::to_underlying(EntityTypeName::kVehicle));
+}
+
+TEST_F(EntityDataManagerAndroidTest,
        ExtractPreloadedDetailsForUpsertPass_EligibleUserSuccess) {
+  SetUpWalletPublicPassStorageEligibility();
+
   // Include non-UTF-8 bytes (`\xff\xfe`) to verify binary `bytes` handling.
   WalletPassAccessManager::GetDetailsForUpsertPassResponse expected_response{
       .legal_message_lines = {TestLegalMessageLine("Legal message")},
@@ -485,7 +522,7 @@ TEST_F(EntityDataManagerAndroidTest,
   EXPECT_CALL(mock_wallet_pass_access_manager(),
               ExtractPreloadedDetailsForUpsertPass(
                   EntityType(EntityTypeName::kVehicle)))
-      .WillOnce(testing::Return(expected_response));
+      .WillOnce(Return(expected_response));
 
   std::optional<WalletPassAccessManager::GetDetailsForUpsertPassResponse>
       response =
@@ -495,7 +532,7 @@ TEST_F(EntityDataManagerAndroidTest,
   // Verify that `ToJniType` converts raw binary bytes to a Java byte array.
   EXPECT_TRUE(jni_zero::ToJniType(env(), *response));
 
-  // Invalid entity type returns std::nullopt without calling the manager.
+  // Invalid entity type returns `std::nullopt` without calling the manager.
   EXPECT_CALL(mock_wallet_pass_access_manager(),
               ExtractPreloadedDetailsForUpsertPass)
       .Times(0);
@@ -505,14 +542,49 @@ TEST_F(EntityDataManagerAndroidTest,
 }
 
 TEST_F(EntityDataManagerAndroidTest,
+       ExtractPreloadedDetailsForUpsertPass_IneligibleForWalletStorage) {
+  EXPECT_CALL(mock_wallet_pass_access_manager(),
+              ExtractPreloadedDetailsForUpsertPass)
+      .Times(0);
+
+  // Signed-out user returns `std::nullopt`.
+  EXPECT_EQ(entity_data_manager_android_->ExtractPreloadedDetailsForUpsertPass(
+                env(), std::to_underlying(EntityTypeName::kVehicle)),
+            std::nullopt);
+
+  // Signed-in user with `kWalletPrivacyContextualSurfacing` disabled returns
+  // `std::nullopt`.
+  identity_test_env_.MakePrimaryAccountAvailable("test@example.com",
+                                                 signin::ConsentLevel::kSignin);
+  ON_CALL(account_setting_service_,
+          GetBoolean(Ref(account_settings::kWalletPrivacyContextualSurfacing)))
+      .WillByDefault(Return(false));
+  EXPECT_EQ(entity_data_manager_android_->ExtractPreloadedDetailsForUpsertPass(
+                env(), std::to_underlying(EntityTypeName::kVehicle)),
+            std::nullopt);
+
+  // User with `kWalletPrivacyContextualSurfacing` enabled but
+  // `kAutofillAiTravelEntitiesEnabled` disabled returns `std::nullopt`.
+  ON_CALL(account_setting_service_,
+          GetBoolean(Ref(account_settings::kWalletPrivacyContextualSurfacing)))
+      .WillByDefault(Return(true));
+  prefs_.SetBoolean(prefs::kAutofillAiTravelEntitiesEnabled, false);
+  EXPECT_EQ(entity_data_manager_android_->ExtractPreloadedDetailsForUpsertPass(
+                env(), std::to_underlying(EntityTypeName::kVehicle)),
+            std::nullopt);
+}
+
+TEST_F(EntityDataManagerAndroidTest,
        ExtractPreloadedDetailsForUpsertPass_IneligibleUserReturnsEmptyDetails) {
+  SetUpWalletPublicPassStorageEligibility();
+
   WalletPassAccessManager::GetDetailsForUpsertPassResponse response{
       .user_eligibility =
           WalletPassAccessManager::UserEligibility::kIneligible};
   EXPECT_CALL(mock_wallet_pass_access_manager(),
               ExtractPreloadedDetailsForUpsertPass(
                   EntityType(EntityTypeName::kVehicle)))
-      .WillOnce(testing::Return(response));
+      .WillOnce(Return(response));
 
   EXPECT_EQ(entity_data_manager_android_->ExtractPreloadedDetailsForUpsertPass(
                 env(), static_cast<int>(EntityTypeName::kVehicle)),
@@ -522,6 +594,8 @@ TEST_F(EntityDataManagerAndroidTest,
 TEST_F(
     EntityDataManagerAndroidTest,
     ExtractPreloadedDetailsForUpsertPass_EligibleUserWithMissingDetailsReturnsNullopt) {
+  SetUpWalletPublicPassStorageEligibility();
+
   // Missing `legal_message_lines`.
   WalletPassAccessManager::GetDetailsForUpsertPassResponse
       missing_legal_message{
@@ -536,8 +610,8 @@ TEST_F(
   EXPECT_CALL(mock_wallet_pass_access_manager(),
               ExtractPreloadedDetailsForUpsertPass(
                   EntityType(EntityTypeName::kVehicle)))
-      .WillOnce(testing::Return(missing_legal_message))
-      .WillOnce(testing::Return(missing_token));
+      .WillOnce(Return(missing_legal_message))
+      .WillOnce(Return(missing_token));
 
   EXPECT_EQ(entity_data_manager_android_->ExtractPreloadedDetailsForUpsertPass(
                 env(), static_cast<int>(EntityTypeName::kVehicle)),

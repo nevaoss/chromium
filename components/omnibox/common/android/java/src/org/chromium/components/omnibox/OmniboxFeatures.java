@@ -7,6 +7,7 @@ package org.chromium.components.omnibox;
 import android.content.Context;
 import android.os.Build;
 
+import androidx.annotation.ChecksSdkIntAtLeast;
 import androidx.annotation.IntDef;
 
 import org.chromium.base.ResettersForTesting;
@@ -77,6 +78,7 @@ public class OmniboxFeatures {
     // Each flag created via newFlag() will be automatically added to this list.
     private static final List<CachedFlag> sCachedFlags = new ArrayList<>();
     private static final List<CachedFeatureParam<?>> sCachedParams = new ArrayList<>();
+    private static @Nullable Boolean sUrlBarAimNaturalTextImeForTesting;
 
     public static final CachedFlag sTouchDownTriggerForPrefetch =
             newFlag(
@@ -105,6 +107,11 @@ public class OmniboxFeatures {
             newFlag(
                     OmniboxFeatureList.URL_BAR_NO_HANDWRITING_BOUNDS_ABOVE,
                     FeatureState.ENABLED_IN_PROD);
+
+    public static final CachedFlag sUrlBarAimNaturalTextIme =
+            newFlag(
+                    OmniboxFeatureList.OMNIBOX_URL_BAR_AIM_NATURAL_TEXT_IME,
+                    FeatureState.DISABLED_IN_PROD);
 
     public static final CachedFlag sXGeoFailClosedOnPreciseLeak =
             newFlag(
@@ -276,11 +283,6 @@ public class OmniboxFeatures {
     public static final CachedFlag sPreviewMatchFavicons =
             newFlag(OmniboxFeatureList.EXACT_MATCH_FAVICONS, FeatureState.ENABLED_IN_PROD);
 
-    public static final CachedFlag sServeJavaCachedZeroSuggest =
-            newFlag(
-                    OmniboxFeatureList.SERVE_JAVA_CACHED_ZERO_SUGGEST,
-                    FeatureState.DISABLED_IN_PROD);
-
     public static final CachedFlag sResetSuggestionsScroll =
             newFlag(OmniboxFeatureList.RESET_SUGGESTIONS_SCROLL, FeatureState.DISABLED_IN_PROD);
 
@@ -425,6 +427,7 @@ public class OmniboxFeatures {
      * Returns whether off-main-thread (OMT) prefetch of search suggestions upon touch down is
      * enabled on Android.
      */
+    @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.BAKLAVA)
     public static boolean isPrefetchSelectedSuggestionsOmtAndroidEnabled() {
         return sPrefetchSelectedSuggestionsOmtAndroid.isEnabled()
                 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA;
@@ -444,6 +447,11 @@ public class OmniboxFeatures {
         return sOmniboxAimOpenInNewTab.isEnabled();
     }
 
+    /** Returns whether the AI Mode button stays visible in AI Mode and doubles as send button. */
+    public static boolean isStatefulAiModeButtonEnabled() {
+        return OmniboxCapabilities.isDesktopPlatform() && sOmniboxStatefulAiModeButton.isEnabled();
+    }
+
     private static @Nullable Boolean sDebounceKeyboardVisibilityForTesting;
 
     /** Returns whether keyboard visibility transitions should be debounced. */
@@ -458,6 +466,23 @@ public class OmniboxFeatures {
     public static void setDebounceKeyboardVisibilityForTesting(@Nullable Boolean value) {
         sDebounceKeyboardVisibilityForTesting = value;
         ResettersForTesting.register(() -> sDebounceKeyboardVisibilityForTesting = null);
+    }
+
+    /**
+     * Returns whether the UrlBar should switch IME configuration between URL entry and natural text
+     * composition based on the active request type.
+     */
+    public static boolean isUrlBarAimNaturalTextImeEnabled() {
+        if (sUrlBarAimNaturalTextImeForTesting != null) {
+            return sUrlBarAimNaturalTextImeForTesting;
+        }
+        return sUrlBarAimNaturalTextIme.isEnabled();
+    }
+
+    /** Modifies the output of {@link #isUrlBarAimNaturalTextImeEnabled()} for testing. */
+    public static void setUrlBarAimNaturalTextImeForTesting(@Nullable Boolean value) {
+        sUrlBarAimNaturalTextImeForTesting = value;
+        ResettersForTesting.register(() -> sUrlBarAimNaturalTextImeForTesting = null);
     }
 
     /**

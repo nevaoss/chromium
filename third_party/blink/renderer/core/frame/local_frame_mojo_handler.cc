@@ -5,7 +5,6 @@
 #include "third_party/blink/renderer/core/frame/local_frame_mojo_handler.h"
 
 #include "base/command_line.h"
-#include "base/metrics/histogram_functions.h"
 #include "base/numerics/safe_conversions.h"
 #include "base/time/time.h"
 #include "base/unguessable_token.h"
@@ -38,6 +37,7 @@
 #include "third_party/blink/renderer/bindings/core/v8/script_function.h"
 #include "third_party/blink/renderer/bindings/core/v8/v8_fullscreen_options.h"
 #include "third_party/blink/renderer/bindings/core/v8/v8_oom.h"
+#include "third_party/blink/renderer/core/accessibility/ax_object_cache.h"
 #include "third_party/blink/renderer/core/dom/element_traversal.h"
 #include "third_party/blink/renderer/core/dom/focus_params.h"
 #include "third_party/blink/renderer/core/dom/ignore_opens_during_unload_count_incrementer.h"
@@ -70,6 +70,7 @@
 #include "third_party/blink/renderer/core/inspector/console_message.h"
 #include "third_party/blink/renderer/core/inspector/main_thread_debugger.h"
 #include "third_party/blink/renderer/core/layout/layout_embedded_content.h"
+#include "third_party/blink/renderer/core/loader/frame_loader.h"
 #include "third_party/blink/renderer/core/loader/mixed_content_checker.h"
 #include "third_party/blink/renderer/core/messaging/message_port.h"
 #include "third_party/blink/renderer/core/navigation_api/navigation_api.h"
@@ -89,6 +90,8 @@
 #include "third_party/blink/renderer/platform/scheduler/public/post_cross_thread_task.h"
 #include "third_party/blink/renderer/platform/widget/frame_widget.h"
 #include "third_party/blink/renderer/platform/wtf/cross_thread_functional.h"
+#include "ui/accessibility/ax_mode.h"
+#include "ui/accessibility/ax_tree_update.h"
 
 #if BUILDFLAG(IS_MAC)
 #include "base/apple/foundation_util.h"
@@ -373,6 +376,9 @@ LocalFrameMojoHandler::LocalFrameMojoHandler(blink::LocalFrame& frame)
   registry->AddAssociatedInterface(BindRepeating(
       &LocalFrameMojoHandler::BindOutsideContextCSPViolationReporterReceiver,
       WrapWeakPersistent(this)));
+  registry->AddAssociatedInterface(
+      BindRepeating(&LocalFrameMojoHandler::BindAutoplayConfigurationReceiver,
+                    WrapWeakPersistent(this)));
 }
 
 void LocalFrameMojoHandler::Trace(Visitor* visitor) const {
@@ -389,6 +395,7 @@ void LocalFrameMojoHandler::Trace(Visitor* visitor) const {
   visitor->Trace(main_frame_receiver_);
   visitor->Trace(fullscreen_video_receiver_);
   visitor->Trace(outside_context_csp_violation_reporter_receiver_);
+  visitor->Trace(autoplay_configuration_receiver_);
   visitor->Trace(device_posture_receiver_);
 }
 
@@ -404,6 +411,7 @@ void LocalFrameMojoHandler::DidDetachFrame() {
   local_frame_receiver_.reset();
   main_frame_receiver_.reset();
   outside_context_csp_violation_reporter_receiver_.reset();
+  autoplay_configuration_receiver_.reset();
   // TODO(tkent): Should we reset other receivers?
 }
 
@@ -526,6 +534,21 @@ void LocalFrameMojoHandler::BindOutsideContextCSPViolationReporterReceiver(
   outside_context_csp_violation_reporter_receiver_.Bind(
       std::move(receiver), frame_->GetTaskRunner(TaskType::kNetworking));
   outside_context_csp_violation_reporter_receiver_.SetFilter(
+      std::make_unique<ActiveURLMessageFilter>(frame_));
+}
+
+void LocalFrameMojoHandler::BindAutoplayConfigurationReceiver(
+    mojo::PendingAssociatedReceiver<mojom::blink::AutoplayConfigurationClient>
+        receiver) {
+  if (frame_->IsDetached()) {
+    return;
+  }
+
+  autoplay_configuration_receiver_.reset();
+  autoplay_configuration_receiver_.Bind(
+      std::move(receiver),
+      frame_->GetTaskRunner(TaskType::kInternalNavigationAssociated));
+  autoplay_configuration_receiver_.SetFilter(
       std::make_unique<ActiveURLMessageFilter>(frame_));
 }
 
@@ -1238,9 +1261,6 @@ void LocalFrameMojoHandler::HandleRendererDebugURL(const KURL& url) {
 
 void LocalFrameMojoHandler::GetCanonicalUrlForSharing(
     GetCanonicalUrlForSharingCallback callback) {
-#if BUILDFLAG(IS_ANDROID)
-  base::TimeTicks start_time = base::TimeTicks::Now();
-#endif
   KURL canon_url;
   HTMLLinkElement* link_element = GetDocument()->LinkCanonical();
   if (link_element) {
@@ -1256,10 +1276,6 @@ void LocalFrameMojoHandler::GetCanonicalUrlForSharing(
   }
   std::move(callback).Run(canon_url.IsNull() ? std::nullopt
                                              : std::make_optional(canon_url));
-#if BUILDFLAG(IS_ANDROID)
-  base::UmaHistogramMicrosecondsTimes("Blink.Frame.GetCanonicalUrlRendererTime",
-                                      base::TimeTicks::Now() - start_time);
-#endif
 }
 
 void LocalFrameMojoHandler::GetOpenGraphMetadata(
@@ -1578,6 +1594,16 @@ void LocalFrameMojoHandler::SetWantErrorMessageStackTrace() {
   frame_->SetWantErrorMessageStackTrace();
 }
 
+void LocalFrameMojoHandler::SnapshotAccessibilityTree(
+    mojom::blink::SnapshotAccessibilityTreeParamsPtr params,
+    SnapshotAccessibilityTreeCallback callback) {
+  ui::AXTreeUpdate response;
+  AXObjectCache::SnapshotAccessibilityTree(
+      GetDocument(), base::saturated_cast<size_t>(params->max_nodes),
+      params->timeout, &response, ui::AXMode(params->ax_mode));
+  std::move(callback).Run(response);
+}
+
 void LocalFrameMojoHandler::RequestFullscreenVideoElement() {
   // Find the first video element of the frame.
   for (auto* child = frame_->GetDocument()->documentElement(); child;
@@ -1632,5 +1658,11 @@ void LocalFrameMojoHandler::PerformFullContentSpellCheck() {
   frame_->PerformFullContentSpellCheck();
 }
 #endif
+
+void LocalFrameMojoHandler::AddAutoplayFlags(
+    const scoped_refptr<const SecurityOrigin>& origin,
+    int32_t flags) {
+  frame_->Loader().AddAutoplayFlags(origin, flags);
+}
 
 }  // namespace blink

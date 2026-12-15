@@ -13,17 +13,12 @@ tast.secagentd.FileEvents.cookies
 tast.secagentd.FileEvents.user_fs
 tast.secagentd.FileEvents.auth_factors
 tast.secagentd.FileEvents.user_credential
-tast.secagentd.NetworkEvents.relaxed_tcp
-tast.secagentd.NetworkEvents.relaxed_udp
 
 # b/555605549
 tast.camera.CCAUISmoke.fake_vcd
 
 # b/580937362
 tast.hwsec.CrossVersionChromeLogin.ti50_r120
-
-# b/580727944
-tast.crostini.AppFirefoxNonalphanumericInput.bookworm_clamshell_stable
 
 # b/576091588
 tast.bruschetta.CopyPaste.x11_to_x11

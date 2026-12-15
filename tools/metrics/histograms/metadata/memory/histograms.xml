@@ -1344,16 +1344,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Memory.Discardable.LargeAllocationFromFreelist"
-    enum="BooleanLargeAllocationFromFreelist" expires_after="2023-03-19">
-  <owner>thiabaud@google.com</owner>
-  <owner>lizeb@chromium.org</owner>
-  <summary>
-    Boolean metric which tracks whether or not large chunks of discardable
-    memory are allocated from the freelist or via IPC.
-  </summary>
-</histogram>
-
 <histogram name="Memory.Discardable.LockingSuccess"
     enum="BooleanLockingSuccess" expires_after="2023-05-07">
   <owner>thiabaud@google.com</owner>
@@ -1371,16 +1361,6 @@ chromium-metrics-reviews@google.com.
   <summary>
     Virtual memory used by ClientDiscardableMemoryManager in the foreground
     only. Recorded during |OnMemoryDump|.
-  </summary>
-</histogram>
-
-<histogram name="Memory.DiscardableAllocationSize" units="KB"
-    expires_after="2023-03-19">
-  <owner>reveman@chromium.org</owner>
-  <owner>thiabaud@google.com</owner>
-  <summary>
-    The discardable memory allocation size in KB. Recorded each time a new
-    discardable memory instance is created.
   </summary>
 </histogram>
 
@@ -2102,24 +2082,6 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram
-    name="Memory.Experimental.UserLevelMemoryPressureSignal.RendererPrivateMemoryFootprintBefore"
-    units="MB" expires_after="2022-05-01">
-  <owner>keishi@chromium.org</owner>
-  <owner>tasak@chromium.org</owner>
-  <summary>
-    The renderer process' private memory footprint right before a memory
-    pressure signal is generated.
-
-    This memory footprint metric cannot be compared across platforms because
-    each platform relies on platform-level APIs for accounting. As such, though
-    this attempts to measure private memory footprint as best as possible, it
-    does not measure the same thing on each platform. We have not found a good
-    way to compare any system level memory metric across platforms due to the
-    different nature of memory management on each platform.
-  </summary>
-</histogram>
-
-<histogram
     name="Memory.Experimental.UserLevelMemoryPressureSignal.TotalPrivateMemoryFootprintVisibleOrHigherPriorityRenderersAfter"
     units="MB" expires_after="2024-05-05">
   <owner>tasak@google.com</owner>
@@ -2614,18 +2576,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Memory.ParkableImage.OnDiskSize.5min" units="KiB"
-    expires_after="2024-06-30">
-  <owner>thiabaud@google.com</owner>
-  <owner>lizeb@chromium.org</owner>
-  <summary>
-    Size of encoded image data of ParkableImages that are on disk. Collected
-    once, 5 minutes after the first ParkableImage is created.
-
-    This histogram was expired before 2024-03-19, be careful of missing data.
-  </summary>
-</histogram>
-
 <histogram name="Memory.ParkableImage.Read.Latency" units="microseconds"
     expires_after="2024-06-30">
   <owner>thiabaud@google.com</owner>
@@ -2660,28 +2610,6 @@ chromium-metrics-reviews@google.com.
     the first ParkableImage is created.
 
     This histogram was expired before 2024-03-19, be careful of missing data.
-  </summary>
-</histogram>
-
-<histogram name="Memory.ParkableImage.TotalSize.5min" units="KiB"
-    expires_after="2024-06-30">
-  <owner>thiabaud@google.com</owner>
-  <owner>lizeb@chromium.org</owner>
-  <summary>
-    Total size of encoded image data of ParkableImages. Collected once, 5
-    minutes after the first ParkableImage is created.
-
-    This histogram was expired before 2024-03-19, be careful of missing data.
-  </summary>
-</histogram>
-
-<histogram name="Memory.ParkableImage.TotalWriteTime.5min" units="ms"
-    expires_after="2024-06-30">
-  <owner>thiabaud@google.com</owner>
-  <owner>lizeb@chromium.org</owner>
-  <summary>
-    Total time spent writing images to disk. Collected once, 5 minutes after the
-    first ParkableImage is created.
   </summary>
 </histogram>
 
@@ -2754,18 +2682,6 @@ chromium-metrics-reviews@google.com.
     on clients with low-resolution clocks, which means these reports will be
     biased against a portion of the population on Windows. See
     Windows.HasHighResolutionTimeTicks for the affected sample.
-
-    This histogram was expired before 2024-03-19, be careful of missing data.
-  </summary>
-</histogram>
-
-<histogram name="Memory.ParkableString.Decompression.ThroughputMBps"
-    units="MBps" expires_after="2025-02-10">
-  <owner>lizeb@chromium.org</owner>
-  <owner>thiabaud@google.com</owner>
-  <summary>
-    Original size of a compressed ParkableString, recorded at decompression
-    time.
 
     This histogram was expired before 2024-03-19, be careful of missing data.
   </summary>

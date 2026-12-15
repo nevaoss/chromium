@@ -93,6 +93,12 @@ BASE_FEATURE(kAndroidKeepProfilePartitionDirsInCacheDir,
 BASE_FEATURE(kAndroidMultiprofileStartupData,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
+// When enabled, renderers for Top Chrome WebUIs (e.g. the tab strip new tab
+// button) do not create URL loader throttles for their resource requests.
+// Android counterpart of kWebUIReloadButtonBypassLoaderThrottles.
+BASE_FEATURE(kAndroidTopChromeWebUIBypassLoaderThrottles,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+
 // Blocks navigations to content:// URIs served by Chrome's own
 // android:exported="false" content providers. Kill switch for
 // https://crbug.com/496190746.
@@ -180,8 +186,16 @@ BASE_FEATURE(kPreinstalledWebAppAlwaysMigrateForTesting,
              base::FEATURE_DISABLED_BY_DEFAULT);
 #endif
 
-// Controls the enablement of structured metrics on Windows, Linux, and Mac.
-BASE_FEATURE(kChromeStructuredMetrics, base::FEATURE_ENABLED_BY_DEFAULT);
+// Controls the enablement of structured metrics on Windows, Linux, Mac, and
+// Android. Disabled by default on Android while it is being rolled out there;
+// enabled everywhere else.
+BASE_FEATURE(kChromeStructuredMetrics,
+#if BUILDFLAG(IS_ANDROID)
+             base::FEATURE_DISABLED_BY_DEFAULT
+#else
+             base::FEATURE_ENABLED_BY_DEFAULT
+#endif
+);
 
 #if !BUILDFLAG(IS_ANDROID)
 // Enables the chrome://craft page.
@@ -1071,10 +1085,6 @@ BASE_FEATURE(kGoogleSearchAiModeWorkspace, base::FEATURE_ENABLED_BY_DEFAULT);
 // otherwise. This is meant for development and test purposes only.
 BASE_FEATURE(kPrivacyGuideForceAvailable, base::FEATURE_DISABLED_BY_DEFAULT);
 
-#if BUILDFLAG(ENABLE_PDF)
-BASE_FEATURE(kPdfGlicSummarizeFre, base::FEATURE_DISABLED_BY_DEFAULT);
-#endif
-
 #if !BUILDFLAG(IS_ANDROID)
 // Enables or disables the Happiness Tracking System demo mode for Desktop
 // Chrome.
@@ -1305,6 +1315,27 @@ const base::FeatureParam<std::string> kIndigoSavedUrl{
 const base::FeatureParam<std::string> kIndigoScopes{
     &kIndigo, "indigo_scopes",
     "https://www.googleapis.com/auth/userinfo.email"};
+// Enforces the region lists below. Until this is enabled, availability is
+// restricted to supported regions by Finch filters instead.
+// TODO(b/585609452): Enable by default once Finch configs that enable Indigo
+// for other regions specify region params, then remove this feature.
+BASE_FEATURE(kIndigoRegionFiltering, base::FEATURE_DISABLED_BY_DEFAULT);
+const base::FeatureParam<std::string> kIndigoEnabledCountries{
+    &kIndigo, "indigo_enabled_countries", "us"};
+const base::FeatureParam<std::string> kIndigoDisabledCountries{
+    &kIndigo, "indigo_disabled_countries", ""};
+const base::FeatureParam<std::string> kIndigoEnabledLocales{
+    &kIndigo, "indigo_enabled_locales", "en-US"};
+const base::FeatureParam<std::string> kIndigoDisabledLocales{
+    &kIndigo, "indigo_disabled_locales", ""};
+constexpr base::FeatureParam<IndigoCountryMatch>::Option
+    kIndigoCountryMatchOptions[] = {
+        {IndigoCountryMatch::kSession, "session"},
+        {IndigoCountryMatch::kSessionOrPermanent, "session_or_permanent"},
+};
+const base::FeatureParam<IndigoCountryMatch> kIndigoCountryMatch{
+    &kIndigo, "indigo_country_match", IndigoCountryMatch::kSessionOrPermanent,
+    &kIndigoCountryMatchOptions};
 
 const base::FeatureParam<bool> kIndigoContextualCueingV2OverrideUcbScoring{
     &kIndigoContextualCueingV2,
@@ -1333,6 +1364,11 @@ const base::FeatureParam<base::TimeDelta> kIndigoGeneratedImageCacheLifetime{
 // Enables context menu copy and save actions to operate on Indigo replacement
 // images.
 BASE_FEATURE(kIndigoContextMenuCopy, base::FEATURE_DISABLED_BY_DEFAULT);
+
+// Lets the Indigo toolbar follow a visible copy of the replaced image when the
+// primary isn't painted, was removed, or a much larger copy overlaps it.
+BASE_FEATURE(kIndigoToolbarFollowsReplacedImage,
+             base::FEATURE_DISABLED_BY_DEFAULT);
 
 // A feature that controls whether Instant uses a spare renderer.
 BASE_FEATURE(kInstantUsesSpareRenderer, base::FEATURE_DISABLED_BY_DEFAULT);
@@ -1545,9 +1581,6 @@ BASE_FEATURE(kOverridePrefetchOnSingleton, base::FEATURE_DISABLED_BY_DEFAULT);
 // Allows Chrome to do preconnect when prerender fails.
 BASE_FEATURE(kPrerenderFallbackToPreconnect, base::FEATURE_DISABLED_BY_DEFAULT);
 
-// Shows a confirmation dialog when updates to a PWAs icon has been detected.
-BASE_FEATURE(kPwaUpdateDialogForIcon, base::FEATURE_DISABLED_BY_DEFAULT);
-
 // Enables using quiet prompts for notification permission requests.
 BASE_FEATURE(kQuietNotificationPrompts, base::FEATURE_ENABLED_BY_DEFAULT);
 
@@ -1752,6 +1785,14 @@ BASE_FEATURE(kProcessPerSiteForDSE,
              base::FEATURE_ENABLED_BY_DEFAULT
 #endif
 );
+
+#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
+// Uses native resolution for system proxy baselines on Windows and macOS.
+// Linux builds with D-Bus support use the XDG portal resolver directly.
+// TODO(crbug.com/40111093): Restrict Linux native resolution to system proxy
+// configurations as well.
+BASE_FEATURE(kSystemProxyResolver, base::FEATURE_DISABLED_BY_DEFAULT);
+#endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 
 // Disable downloads of unsafe file types over insecure transports if initiated
 // from a secure page. As of M89, mixed downloads are blocked on all platforms.
@@ -2018,6 +2059,13 @@ BASE_FEATURE_ENUM_PARAM(TopChromeWebUIPrerenderingMemoryPressureLevel,
 // per-profile spares.
 BASE_FEATURE_PARAM(bool,
                    kTopChromeWebUIPrerenderingUnbound,
+                   &kTopChromeWebUIPrerendering,
+                   false);
+// Whether to build a spare toolbar before the first window opens, so that the
+// startup window adopts it instead of building its own. Refills after a take
+// do not read this param.
+BASE_FEATURE_PARAM(bool,
+                   kTopChromeWebUIPrerenderingAtStartup,
                    &kTopChromeWebUIPrerendering,
                    false);
 // Switches location bar over to a WebUI implementation.

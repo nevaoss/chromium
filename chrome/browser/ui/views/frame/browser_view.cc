@@ -416,6 +416,7 @@
 #include "chrome/browser/taskbar/taskbar_decorator_win.h"
 #include "chrome/browser/win/jumplist.h"
 #include "chrome/browser/win/jumplist_factory.h"
+#include "content/public/browser/browser_thread.h"
 #include "ui/gfx/color_palette.h"
 #include "ui/gfx/win/hwnd_util.h"
 #include "ui/native_theme/native_theme_win.h"
@@ -1058,10 +1059,9 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
   // JumpList is created asynchronously with a low priority to not delay the
   // startup.
   if (JumpList::Enabled()) {
-    content::BrowserThread::PostBestEffortTask(
-        FROM_HERE, base::SingleThreadTaskRunner::GetCurrentDefault(),
-        base::BindOnce(&BrowserView::CreateJumpList,
-                       weak_ptr_factory_.GetWeakPtr()));
+    content::GetUIThreadTaskRunner({base::TaskPriority::BEST_EFFORT})
+        ->PostTask(FROM_HERE, base::BindOnce(&BrowserView::CreateJumpList,
+                                             weak_ptr_factory_.GetWeakPtr()));
   }
 #endif
 
@@ -1941,7 +1941,8 @@ void BrowserView::UpdateTitleBar() {
     web_app_window_title_->SetText(GetWindowTitle());
     InvalidateLayout();
   }
-  if (!IsLoadingAnimationRunning() && CanChangeWindowIcon()) {
+  if ((!IsLoadingAnimationRunning() || GetIsFloatingType()) &&
+      CanChangeWindowIcon()) {
     browser_widget_->UpdateWindowIcon();
   }
 }
@@ -2474,6 +2475,9 @@ void BrowserView::UpdateToolbar(content::WebContents* contents) {
   // We may end up here during destruction.
   if (toolbar_) {
     toolbar_->Update(contents);
+  }
+  if (GetIsFloatingType() && browser_widget_) {
+    browser_widget_->UpdateWindowIcon();
   }
   for (ContentsContainerView* contents_container :
        multi_contents_view_->contents_container_views()) {
@@ -3655,9 +3659,13 @@ void BrowserView::OnSplitTabChanged(const SplitTabChange& change) {
   }
 }
 
-void BrowserView::OnTabBlockedStateChanged(tabs::TabInterface* tab) {
+void BrowserView::OnTabBlockedStateChanged(tabs::TabHandle tab) {
+  tabs::TabInterface* tab_interface = tab.Get();
+  if (!tab_interface) {
+    return;
+  }
   if (auto* container = multi_contents_view_->GetContentsContainerViewFor(
-          tab->GetContents())) {
+          tab_interface->GetContents())) {
     container->contents_view()->UpdateIsBlockedByModal();
   }
 }
@@ -6071,18 +6079,14 @@ void BrowserView::ShowIncognitoClearBrowsingDataDialog() {
   CHECK(ToolbarButtonProvider::From(browser_));
   IncognitoClearBrowsingDataDialogCoordinator::From(browser())->Show(
       IncognitoClearBrowsingDataDialog::Type::kDefaultBubble,
-      ToolbarButtonProvider::From(browser_)
-          ->GetAvatarToolbarButtonInterface()
-          ->GetBubbleAnchor(*browser()));
+      ToolbarButtonProvider::From(browser_)->GetAvatarToolbarButtonInterface());
 }
 
 void BrowserView::ShowIncognitoHistoryDisclaimerDialog() {
   CHECK(ToolbarButtonProvider::From(browser_));
   IncognitoClearBrowsingDataDialogCoordinator::From(browser())->Show(
       IncognitoClearBrowsingDataDialog::Type::kHistoryDisclaimerBubble,
-      ToolbarButtonProvider::From(browser_)
-          ->GetAvatarToolbarButtonInterface()
-          ->GetBubbleAnchor(*browser()));
+      ToolbarButtonProvider::From(browser_)->GetAvatarToolbarButtonInterface());
 }
 
 void BrowserView::UpdateWebAppStatusIconsVisiblity() {

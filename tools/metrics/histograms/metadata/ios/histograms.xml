@@ -348,6 +348,25 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram name="IOS.Actor.Dialog.Suppressed" enum="IOSActorSuppressedDialog"
+    expires_after="2027-05-17">
+  <owner>kaklilu@google.com</owner>
+  <owner>bling-ai-foundations@google.com</owner>
+  <summary>
+    Records that a web prompt, dialog, or permission request from a page was
+    suppressed without prompting the user, because an actor task was acting on
+    the tab at the time.
+
+    Recorded once per suppressed dialog or permission request. For media
+    permissions, WebKit delivers camera and microphone as a single decision
+    request, so a page asking for both records one sample under the combined
+    bucket.
+
+    Permission requests denied earlier by parental controls are attributed there
+    and are deliberately absent from this histogram.
+  </summary>
+</histogram>
+
 <histogram name="IOS.Actor.ExecutionEngine.Action.ResultCode"
     enum="ActionResultCode" expires_after="2027-04-15">
   <owner>kaklilu@google.com</owner>
@@ -420,7 +439,9 @@ chromium-metrics-reviews@google.com.
   <owner>kaklilu@google.com</owner>
   <owner>bling-ai-foundations@google.com</owner>
   <summary>
-    Records the final outcome of an iOS page stability monitoring check.
+    Records the final outcome of an iOS page stability monitoring check,
+    including timeouts, frame destruction, requester cancellations, and
+    JavaScript dispatch or execution errors.
 
     Page stability indicates that the web page is 'stable' (i.e. DOM mutations
     have ceased or settled within configured thresholds) so that the Actor can
@@ -2355,10 +2376,10 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="IOS.DocumentDownload.ConflictResolution"
-    enum="DocumentDownloadConflictResolution" expires_after="2026-12-28">
+    enum="DocumentDownloadConflictResolution" expires_after="2027-05-02">
   <owner>qpubert@google.com</owner>
   <owner>olivierrobin@chromium.org</owner>
-  <owner>bling-team@google.com</owner>
+  <owner>bling-squid-squad@google.com</owner>
   <summary>
     Whether there was already a download in progress when starting a document
     download and how it was resolved.
@@ -2369,7 +2390,7 @@ chromium-metrics-reviews@google.com.
     expires_after="2027-05-02">
   <owner>qpubert@google.com</owner>
   <owner>olivierrobin@chromium.org</owner>
-  <owner>bling-team@google.com</owner>
+  <owner>bling-squid-squad@google.com</owner>
   <summary>The final state of the document download.</summary>
 </histogram>
 
@@ -2377,23 +2398,23 @@ chromium-metrics-reviews@google.com.
     expires_after="2027-05-02">
   <owner>qpubert@google.com</owner>
   <owner>olivierrobin@chromium.org</owner>
-  <owner>bling-team@google.com</owner>
+  <owner>bling-squid-squad@google.com</owner>
   <summary>The mime type of a document downloaded from Preview.</summary>
 </histogram>
 
 <histogram name="IOS.DocumentDownload.SizeInMB" units="MB"
-    expires_after="2026-12-28">
+    expires_after="2027-05-02">
   <owner>qpubert@google.com</owner>
   <owner>olivierrobin@chromium.org</owner>
-  <owner>bling-team@google.com</owner>
+  <owner>bling-squid-squad@google.com</owner>
   <summary>The size of a document downloaded from Preview (in MB).</summary>
 </histogram>
 
 <histogram name="IOS.DocumentDownload.StateAtNavigation"
-    enum="DocumentDownloadState" expires_after="2026-12-28">
+    enum="DocumentDownloadState" expires_after="2027-05-02">
   <owner>qpubert@google.com</owner>
   <owner>olivierrobin@chromium.org</owner>
-  <owner>bling-team@google.com</owner>
+  <owner>bling-squid-squad@google.com</owner>
   <summary>
     The state of the download when the user navigates out of the document.
   </summary>
@@ -6496,7 +6517,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="IOS.PasswordManager.TrustedVaultKeyRetrievalPromo.Action"
-    enum="PromoWithTrustedVaultKeyRetrievalAction" expires_after="2026-07-19">
+    enum="PromoWithTrustedVaultKeyRetrievalAction" expires_after="2027-03-01">
   <owner>ylahodiuk@google.com</owner>
   <owner>rgod@google.com</owner>
   <summary>
@@ -6505,6 +6526,8 @@ chromium-metrics-reviews@google.com.
     upon' event per a single 'Displayed' event (this can make the interpretation
     harder as we are not be able to distinguish 100 display with 1 activation
     each, or 100 display with 50 having 2 activations and 50 without any).
+    Warning: this histogram was expired from 2026-07-19 to 2026-11-18; data may
+    be missing.
   </summary>
 </histogram>
 

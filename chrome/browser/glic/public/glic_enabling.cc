@@ -49,6 +49,7 @@
 #include "chrome/browser/glic/public/glic_provider_latch_factory.h"
 #include "chrome/browser/glic/public/glic_provider_metrics.h"
 #include "chrome/browser/glic/public/glic_provider_spec.h"
+#include "chrome/browser/glic/public/glic_provider_switch_notice.h"
 #include "chrome/browser/global_features.h"
 #include "chrome/browser/metrics/chrome_feature_list_creator.h"
 #include "chrome/browser/metrics/chrome_metrics_service_accessor.h"
@@ -247,30 +248,6 @@ bool IsCountryInList(
             base::EqualsCaseInsensitiveASCII(c, session_country_code));
   });
 }
-
-#if BUILDFLAG(IS_ANDROID)
-// IsCountryInList() with the current variations countries.
-bool IsCurrentCountryInList(base::span<const std::string> country_list) {
-  return IsCountryInList(country_list, GetVariationsPermanentCountryCode(),
-                         GetVariationsSessionCountryCode());
-}
-
-// Native FRE is restricted to the `enabled_countries` param of
-// kGlicNativeFreAndroid; other regions use Web FRE.
-bool IsCountryEligibleForNativeFre() {
-  if (base::CommandLine::ForCurrentProcess()->HasSwitch(::switches::kGlicDev)) {
-    return true;
-  }
-  const std::vector<std::string> enabled_countries =
-      GetFieldTrialParamAsSplitString(features::kGlicNativeFreAndroid,
-                                      "enabled_countries",
-                                      kDefaultEnabledCountries);
-  if (enabled_countries.size() == 1 && enabled_countries[0] == "*") {
-    return true;
-  }
-  return IsCurrentCountryInList(enabled_countries);
-}
-#endif  // BUILDFLAG(IS_ANDROID)
 
 // Evaluates the enabled/disabled country lists configured via the params of
 // `feature`. Assumes that `feature` is enabled. The result is recorded to
@@ -1798,10 +1775,6 @@ bool GlicEnabling::IsProfileEligibleForNativeFre(Profile* profile) {
 #if !BUILDFLAG(IS_ANDROID)
   return false;
 #else
-  if (!base::FeatureList::IsEnabled(features::kGlicNativeFreAndroid)) {
-    return false;
-  }
-
   if (!profile || !profile->IsRegularProfile() || !IsReadyForProfile(profile)) {
     return false;
   }
@@ -1829,7 +1802,8 @@ bool GlicEnabling::IsProfileEligibleForNativeFre(Profile* profile) {
     }
   }
 
-  return IsCountryEligibleForNativeFre();
+  // Query last: this activates the Finch study.
+  return base::FeatureList::IsEnabled(features::kGlicNativeFreAndroid);
 #endif  // !BUILDFLAG(IS_ANDROID)
 }
 
@@ -2110,6 +2084,7 @@ void GlicEnabling::UpdateEnabledStatus() {
 }
 
 void GlicEnabling::UpdateConsentStatus() {
+  OnLatchedProviderFreStatusChanged(*profile_);
   RegisterDefaultHotkeyScopeSyntheticTrial(profile_);
   consent_changed_callback_list_.Notify();
   show_settings_page_changed_callback_list_.Notify();

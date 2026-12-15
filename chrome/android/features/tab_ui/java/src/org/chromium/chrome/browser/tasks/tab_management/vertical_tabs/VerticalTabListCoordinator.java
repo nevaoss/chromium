@@ -69,6 +69,7 @@ import org.chromium.chrome.browser.tab_ui.MultiThumbnailCardProvider;
 import org.chromium.chrome.browser.tab_ui.TabContentManager;
 import org.chromium.chrome.browser.tab_ui.TabListFaviconProvider;
 import org.chromium.chrome.browser.tab_ui.TabListMode;
+import org.chromium.chrome.browser.tab_ui.TabSwitcherUtils;
 import org.chromium.chrome.browser.tab_ui.undo_tab_close_snackbar.UndoBarThrottle;
 import org.chromium.chrome.browser.tabmodel.NextTabSelectionUtil;
 import org.chromium.chrome.browser.tabmodel.TabClosingSource;
@@ -105,6 +106,7 @@ import org.chromium.chrome.browser.tasks.tab_management.TabSwitcherDragHandler.D
 import org.chromium.chrome.browser.tasks.tab_management.TabUiFeatureUtilities;
 import org.chromium.chrome.browser.tasks.tab_management.TabUiUtils;
 import org.chromium.chrome.browser.tasks.tab_management.data_provider.GroupedTabListDataProvider;
+import org.chromium.chrome.browser.tasks.tab_management.data_provider.TabListDataProvider;
 import org.chromium.chrome.browser.tasks.tab_management.pinned_tabs.PinnedTabGridMediator;
 import org.chromium.chrome.browser.tasks.tab_management.vertical_tabs.VerticalExternalViewDragDropReorderStrategy.DropTargetResult;
 import org.chromium.chrome.browser.tasks.tab_management.vertical_tabs.VerticalTabItemHoverController.TabHoverListener;
@@ -117,6 +119,7 @@ import org.chromium.components.browser_ui.desktop_windowing.DesktopWindowStateMa
 import org.chromium.components.browser_ui.desktop_windowing.DesktopWindowStateManager.AppHeaderObserver;
 import org.chromium.components.browser_ui.util.motion.MotionEventInfo;
 import org.chromium.components.browser_ui.widget.gesture.BackPressHandler;
+import org.chromium.components.tab_groups.TabGroupId;
 import org.chromium.ui.accessibility.KeyboardFocusUtil;
 import org.chromium.ui.base.ActivityResultTracker;
 import org.chromium.ui.base.WindowAndroid;
@@ -605,7 +608,8 @@ public class VerticalTabListCoordinator {
         mDataProvider =
                 TabUiFeatureUtilities.isTabUiDataVirtualizationEnabled(TabListLayoutType.NESTED)
                         ? new GroupedTabListDataProvider(
-                                tabModelSelector.getCurrentTabModelSupplier(),
+                                TabListDataProvider.createSingleModelListSupplier(
+                                        tabModelSelector.getCurrentTabModelSupplier()),
                                 /* supportsGroupExpansion= */ true)
                         : null;
         TabListConfig tabListConfig =
@@ -621,9 +625,12 @@ public class VerticalTabListCoordinator {
                         .setDataProvider(mDataProvider)
                         .build();
 
-        // The tab search button is only shown when tab search is enabled, matching the
-        // horizontal tab strip.
+        // The tab search button opens the tab search overlay when enabled, matching the horizontal
+        // tab strip. When the overlay is disabled, fall back to the grid tab switcher (Hub) search
+        // as long as the grid tab switcher is available; otherwise hide the button entirely since
+        // it would have no functional target.
         boolean isTabSearchEnabled = ChromeFeatureList.sTabSearchForDesktop.isEnabled();
+        boolean isHubSearchAvailable = !TabSwitcherUtils.isGridTabSwitcherDisabled();
         mContainerModel =
                 new PropertyModel.Builder(VerticalTabListProperties.ALL_KEYS)
                         .with(
@@ -631,11 +638,15 @@ public class VerticalTabListCoordinator {
                                 v -> {
                                     RecordUserAction.record(
                                             "Android.VerticalTabs.SearchButtonClicked");
-                                    verticalTabsActionDelegate.openTabSearch();
+                                    if (isTabSearchEnabled) {
+                                        verticalTabsActionDelegate.openTabSearch();
+                                    } else {
+                                        verticalTabsActionDelegate.openHubSearch();
+                                    }
                                 })
                         .with(
                                 VerticalTabListProperties.IS_SEARCH_BUTTON_VISIBLE,
-                                isTabSearchEnabled)
+                                isTabSearchEnabled || isHubSearchAvailable)
                         .with(
                                 VerticalTabListProperties.ON_NEW_TAB_CLICK_LISTENER,
                                 v -> handleNewTabButtonClick())
@@ -1352,7 +1363,8 @@ public class VerticalTabListCoordinator {
                     @Nullable Tab firstGroupTab = null;
                     if (isGroupHeader) {
                         tabGroupId = assumeNonNull(model.get(TabProperties.TAB_GROUP_HEADER_ID));
-                        List<Tab> groupTabs = tabModel.getTabsInGroup(tabGroupId);
+                        List<Tab> groupTabs =
+                                tabModel.getTabsInGroup(TabGroupId.fromOptionalToken(tabGroupId));
                         if (groupTabs.isEmpty()) return;
                         firstGroupTab = groupTabs.get(0);
                     } else {
@@ -1364,7 +1376,9 @@ public class VerticalTabListCoordinator {
 
                         // Do not allow dragging out the last tab in a group.
                         // (To be handled when dragging out tab groups is enabled).
-                        if (tabModel.getTabCountForGroup(tab.getTabGroupId()) == 1) {
+                        if (tabModel.getTabCountForGroup(
+                                        TabGroupId.fromOptionalToken(tab.getTabGroupId()))
+                                == 1) {
                             return;
                         }
                     }
@@ -1702,7 +1716,8 @@ public class VerticalTabListCoordinator {
                     int indexInGroup = 0;
 
                     if (destGroupId != null) {
-                        List<Tab> groupTabs = tabModel.getTabsInGroup(destGroupId);
+                        List<Tab> groupTabs =
+                                tabModel.getTabsInGroup(TabGroupId.fromOptionalToken(destGroupId));
                         if (groupTabs.isEmpty()) {
                             destGroupId = null;
                         } else {
@@ -1726,7 +1741,7 @@ public class VerticalTabListCoordinator {
                     if (destGroupId != null) {
                         tabModel.mergeListOfTabsToExistingGroup(
                                 Collections.singletonList(tab),
-                                destGroupId,
+                                TabGroupId.fromRawToken(destGroupId),
                                 indexInGroup,
                                 TabGroupMergeNotificationType.DONT_NOTIFY);
                     }
@@ -1788,7 +1803,8 @@ public class VerticalTabListCoordinator {
             if (TabProperties.isTabGroupHeader(model)) {
                 Token groupId = model.get(TabProperties.TAB_GROUP_HEADER_ID);
                 if (groupId != null) {
-                    draggedTabs.addAll(tabModel.getTabsInGroup(groupId));
+                    draggedTabs.addAll(
+                            tabModel.getTabsInGroup(TabGroupId.fromOptionalToken(groupId)));
                 }
             } else {
                 int tabId = model.get(TabProperties.TAB_ID);
@@ -2109,7 +2125,9 @@ public class VerticalTabListCoordinator {
         mRecyclerView.post(
                 () -> {
                     TabModel currentModel = mTabModelSelector.getCurrentModel();
-                    if (currentModel == null || !currentModel.containsTabGroup(tabGroupId)) {
+                    if (currentModel == null
+                            || !currentModel.containsTabGroup(
+                                    TabGroupId.fromOptionalToken(tabGroupId))) {
                         return;
                     }
 
@@ -2129,10 +2147,12 @@ public class VerticalTabListCoordinator {
         if (tabGroupId == null) return false;
 
         TabModel currentModel = mTabModelSelector.getCurrentModel();
-        if (currentModel == null || !currentModel.containsTabGroup(tabGroupId)) {
+        if (currentModel == null
+                || !currentModel.containsTabGroup(TabGroupId.fromOptionalToken(tabGroupId))) {
             return false;
         }
-        List<Tab> tabsInGroup = currentModel.getTabsInGroup(tabGroupId);
+        List<Tab> tabsInGroup =
+                currentModel.getTabsInGroup(TabGroupId.fromOptionalToken(tabGroupId));
         if (tabsInGroup.isEmpty()) {
             return false;
         }

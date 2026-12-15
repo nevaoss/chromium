@@ -225,6 +225,7 @@
 #include "chrome/browser/ui/webui/chrome_web_ui_controller_factory.h"
 #include "chrome/browser/ui/webui/internal_debug_pages_disabled/internal_debug_pages_disabled_ui.h"
 #include "chrome/browser/ui/webui/log_web_ui_url.h"
+#include "chrome/browser/ui/webui/webui_url_utils.h"
 #include "chrome/browser/universal_web_contents_observers.h"
 #include "chrome/browser/usb/chrome_usb_delegate.h"
 #include "chrome/browser/vr/vr_tab_helper.h"
@@ -252,7 +253,6 @@
 #include "chrome/common/secure_origin_allowlist.h"
 #include "chrome/common/url_constants.h"
 #include "chrome/common/webui_url_constants.h"
-#include "chrome/common/webui_url_utils.h"
 #include "chrome/installer/util/google_update_settings.h"
 #include "components/actor/core/actor_features.h"
 #include "components/autofill/core/common/autofill_features.h"
@@ -560,6 +560,7 @@
 #include "chrome/common/chrome_descriptors_android.h"
 #include "components/browser_ui/accessibility/android/font_size_prefs_android.h"
 #include "components/crash/content/browser/child_exit_observer_android.h"
+#include "components/payments/content/android/payment_handler_window_android.h"
 #include "components/viz/common/features.h"
 #include "content/public/browser/android/java_interfaces.h"
 #include "services/service_manager/public/cpp/interface_provider.h"
@@ -571,12 +572,10 @@
 #if !BUILDFLAG(IS_ANDROID)
 #include "chrome/browser/actor/actor_keyed_service.h"
 #include "chrome/browser/actor/actor_keyed_service_factory.h"
-#include "chrome/browser/child_module/child_module_manager.h"
 #include "chrome/browser/devtools/chrome_devtools_manager_delegate.h"
 #include "chrome/browser/digital_credentials/digital_identity_provider_desktop.h"
 #include "chrome/browser/direct_sockets/chrome_direct_sockets_delegate.h"
 #include "chrome/browser/glic/public/features.h"
-#include "chrome/browser/global_features.h"
 #include "chrome/browser/headless/headless_command_processor.h"
 #include "chrome/browser/indigo/onboarding/indigo_onboarding_dialog.h"
 #include "chrome/browser/loader/features.h"
@@ -620,6 +619,11 @@
 #include "services/network/public/mojom/permissions_policy/permissions_policy_feature.mojom.h"
 #include "third_party/blink/public/mojom/installedapp/related_application.mojom.h"
 #endif  // !BUILDFLAG(IS_ANDROID)
+
+#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
+#include "chrome/browser/child_module/child_module_manager.h"
+#include "chrome/browser/global_features.h"
+#endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
 
 #if BUILDFLAG(IS_CHROMEOS)
 #include "ash/constants/webui_url_constants.h"
@@ -767,6 +771,7 @@
 #if BUILDFLAG(ENABLE_OFFLINE_PAGES)
 #include "chrome/browser/offline_pages/offline_page_tab_helper.h"
 #include "chrome/browser/offline_pages/offline_page_url_loader_request_interceptor.h"
+#include "chrome/browser/offline_pages/offline_page_url_loader_throttle.h"
 #endif
 
 #if BUILDFLAG(ENABLE_ON_DEVICE_TRANSLATION)
@@ -2828,11 +2833,9 @@ bool ChromeContentBrowserClient::ShouldUrlUseApplicationIsolationLevel(
   return false;
 }
 
-#if !BUILDFLAG(IS_ANDROID)
 bool ChromeContentBrowserClient::IsInitialWebUIURL(const GURL& url) {
   return waap::IsForInitialWebUI(url);
 }
-#endif  // !BUILDFLAG(IS_ANDROID)
 
 bool ChromeContentBrowserClient::IsTopChromeWebUIURL(const GURL& url) {
   return ::IsTopChromeWebUIURL(url);
@@ -3949,10 +3952,10 @@ std::string ChromeContentBrowserClient::GetWebUIHostnameForCodeCacheMetrics(
 }
 
 bool ChromeContentBrowserClient::IsWebUIBundledCodeCachingEnabled(
-    const GURL& webui_lock_url) const {
+    const GURL& site_url) const {
   // Enable bundled code caching only for top-chrome WebUI hosts.
   return base::FeatureList::IsEnabled(features::kWebUIBundledCodeCache) &&
-         ::IsTopChromeWebUIURL(webui_lock_url);
+         ::IsTopChromeWebUIURL(site_url);
 }
 
 base::flat_map<GURL, int>
@@ -6252,6 +6255,13 @@ ChromeContentBrowserClient::CreateURLLoaderThrottles(
   Profile* profile = Profile::FromBrowserContext(browser_context);
   CHECK(profile, base::NotFatalUntil::M163);
 
+#if BUILDFLAG(ENABLE_OFFLINE_PAGES)
+  // Strip internal X-Chrome-offline headers before network dispatch or
+  // redirect.
+  result.push_back(
+      std::make_unique<offline_pages::OfflinePageURLLoaderThrottle>());
+#endif
+
   // TopChromeWebUIProfile only hosts Top Chrome WebUIs, and does not have the
   // keyed services and prefs that the throttles below depend on.
   if (profile->IsTopChromeWebUIProfile()) {
@@ -7311,12 +7321,12 @@ bool ChromeContentBrowserClient::AllowRenderingMhtmlOverHttp(
     content::NavigationUIData* navigation_ui_data) {
 #if BUILDFLAG(ENABLE_OFFLINE_PAGES)
   // It is OK to load the saved offline copy, in MHTML format.
-  ChromeNavigationUIData* chrome_navigation_ui_data =
-      static_cast<ChromeNavigationUIData*>(navigation_ui_data);
+  const ChromeNavigationUIData* chrome_navigation_ui_data =
+      static_cast<const ChromeNavigationUIData*>(navigation_ui_data);
   if (!chrome_navigation_ui_data) {
     return false;
   }
-  offline_pages::OfflinePageNavigationUIData* offline_page_data =
+  const offline_pages::OfflinePageNavigationUIData* offline_page_data =
       chrome_navigation_ui_data->GetOfflinePageNavigationUIData();
   return offline_page_data && offline_page_data->is_offline_page();
 #else
@@ -7759,6 +7769,29 @@ bool ChromeContentBrowserClient::HandleWebUI(
     replacements.SetPathStr(chrome::kChromeUISearchSettingsPath);
     *url = url->ReplaceComponents(replacements);
   }
+
+  if (features::IsSettingsRefresh2026Enabled() &&
+      url->SchemeIs(content::kChromeUIScheme) &&
+      url->host() == chrome::kChromeUISettingsHost) {
+    static constexpr auto kSettingsRedirects =
+        base::MakeFixedFlatMap<std::string_view, std::string_view>({
+            {chrome::kPeopleSubPage, "/"},
+            {chrome::kDefaultBrowserSubPage, "/"},
+            {chrome::kOnStartupSubPage, chrome::kGeneralSubPage},
+            {chrome::kDownloadsSubPage, chrome::kGeneralSubPage},
+            {chrome::kSystemSubPage, chrome::kGeneralSubPage},
+            {chrome::kResetSubPage, chrome::kGeneralSubPage},
+            {chrome::kFontsSubPage, chrome::kAccessibilityFontSubPage},
+        });
+    const std::string_view sub_page =
+        base::TrimString(url->path(), "/", base::TRIM_ALL);
+    const auto it = kSettingsRedirects.find(sub_page);
+    if (it != kSettingsRedirects.end()) {
+      GURL::Replacements replacements;
+      replacements.SetPathStr(it->second);
+      *url = url->ReplaceComponents(replacements);
+    }
+  }
 #endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) ||
         // BUILDFLAG(IS_CHROMEOS)
 
@@ -7822,6 +7855,18 @@ bool ChromeContentBrowserClient::ShowPaymentHandlerWindow(
     const std::optional<gfx::Size>& preferred_web_contents_size,
     base::OnceCallback<void(bool, int, int)> callback) {
 #if BUILDFLAG(IS_ANDROID)
+  if (base::FeatureList::IsEnabled(
+          blink::features::kPaymentHandlerStaticCustomSize)) {
+    // Android only uses the height; the sheet is always full width.
+    payments::android::ShowPaymentHandlerWindow(
+        url,
+        preferred_web_contents_size
+            ? std::make_optional(preferred_web_contents_size->height())
+            : std::nullopt,
+        std::move(callback));
+    return true;
+  }
+  // Fall back to opening the window via ServiceTabLauncher.
   return false;
 #else
   payments::PaymentRequestDisplayManagerFactory::GetInstance()
@@ -9184,12 +9229,8 @@ base::FilePath ChromeContentBrowserClient::GetChildProcessPath(
     if (!base::apple::AmIBundled()) {
       return base::FilePath();
     }
-    std::string_view child_suffix =
-        base::FeatureList::IsEnabled(features::kAperitifHelpers)
-            ? " (Aperitif Alerts)"
-            : chrome::kMacHelperSuffixAlerts;
-    std::string child_base_name =
-        base::StrCat({chrome::kHelperProcessExecutableName, child_suffix});
+    std::string child_base_name = base::StrCat(
+        {chrome::kHelperProcessExecutableName, chrome::kMacHelperSuffixAlerts});
     // Parallel to SetUpBundleOverrides(), helper executables reside in the
     // "Helpers" directory within the versioned framework bundle as
     // `<child_base_name>.app/Contents/MacOS/<child_base_name>`.

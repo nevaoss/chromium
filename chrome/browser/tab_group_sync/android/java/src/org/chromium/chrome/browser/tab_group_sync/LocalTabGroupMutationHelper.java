@@ -29,6 +29,7 @@ import org.chromium.components.tab_group_sync.OpeningSource;
 import org.chromium.components.tab_group_sync.SavedTabGroup;
 import org.chromium.components.tab_group_sync.SavedTabGroupTab;
 import org.chromium.components.tab_group_sync.TabGroupSyncService;
+import org.chromium.components.tab_groups.TabGroupId;
 import org.chromium.url.GURL;
 
 import java.util.ArrayList;
@@ -113,7 +114,7 @@ public class LocalTabGroupMutationHelper {
         assert tabGroupId != null;
         updateTabGroupVisuals(tabGroup, tabGroupId);
         // Remote group should start collapsed. Do this after the merge to avoid auto expand.
-        mTabModel.setTabGroupCollapsed(tabGroupId, true);
+        mTabModel.setTabGroupCollapsed(TabGroupId.fromRawToken(tabGroupId), true);
 
         // Notify sync backend about IDs of the newly created group and tabs.
         LocalTabGroupId localTabGroupId = TabGroupSyncUtils.getLocalTabGroupId(rootTab);
@@ -164,7 +165,7 @@ public class LocalTabGroupMutationHelper {
         assert tabGroup.localId != null;
 
         Token tabGroupId = tabGroup.localId.tabGroupId;
-        List<Tab> tabs = mTabModel.getTabsInGroup(tabGroupId);
+        List<Tab> tabs = mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(tabGroupId));
         assert !tabs.isEmpty();
         if (tabs.isEmpty()) {
             LogUtils.log(TAG, "Found no tabs in the local group");
@@ -198,7 +199,7 @@ public class LocalTabGroupMutationHelper {
         // If the tab doesn't exist yet, create a new one.
         int groupStartIndex = mTabModel.indexOf(tabs.get(0));
         Tab parent = tabs.get(0);
-        boolean wasCollapsed = mTabModel.getTabGroupCollapsed(tabGroupId);
+        boolean wasCollapsed = mTabModel.getTabGroupCollapsed(TabGroupId.fromRawToken(tabGroupId));
         for (int i = 0; i < tabGroup.savedTabs.size(); i++) {
             SavedTabGroupTab savedTab = tabGroup.savedTabs.get(i);
             int desiredTabModelIndex = groupStartIndex + i;
@@ -237,7 +238,7 @@ public class LocalTabGroupMutationHelper {
         updateTabGroupVisuals(tabGroup, tabGroupId);
         // TODO(crbug.com/346406221): This currently causes the layout strip to flicker as events
         // still escape the filter and kick off animations. Rework somehow to avoid.
-        mTabModel.setTabGroupCollapsed(tabGroupId, wasCollapsed);
+        mTabModel.setTabGroupCollapsed(TabGroupId.fromRawToken(tabGroupId), wasCollapsed);
     }
 
     /** Helper method to create a tab with a given URL and add it to the tab group. */
@@ -277,13 +278,13 @@ public class LocalTabGroupMutationHelper {
     public void closeTabGroup(LocalTabGroupId localGroupId, @ClosingSource int closingSource) {
         LogUtils.log(TAG, "closeTabGroup " + localGroupId);
         Token tabGroupId = localGroupId.tabGroupId;
-        assert mTabModel.containsTabGroup(tabGroupId);
+        assert mTabModel.containsTabGroup(TabGroupId.fromOptionalToken(tabGroupId));
 
         SavedTabGroup group = mTabGroupSyncService.getGroup(localGroupId);
         boolean isCollaboration = group != null && !TextUtils.isEmpty(group.collaborationId);
 
         // Close the tabs.
-        List<Tab> tabs = mTabModel.getTabsInGroup(tabGroupId);
+        List<Tab> tabs = mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(tabGroupId));
         mTabModel
                 .getTabRemover()
                 .forceCloseTabs(
@@ -359,7 +360,9 @@ public class LocalTabGroupMutationHelper {
         }
 
         List<Tab> tabsNotInSync = new ArrayList<>();
-        for (Tab localTab : mTabModel.getTabsInGroup(savedTabGroup.localId.tabGroupId)) {
+        for (Tab localTab :
+                mTabModel.getTabsInGroup(
+                        TabGroupId.fromOptionalToken(savedTabGroup.localId.tabGroupId))) {
             if (!savedTabIds.contains(localTab.getId())) {
                 tabsNotInSync.add(localTab);
             }
@@ -404,7 +407,8 @@ public class LocalTabGroupMutationHelper {
 
     private void updateTabGroupVisuals(SavedTabGroup tabGroup, Token tabGroupId) {
         mTabModel.setTabGroupTitle(
-                tabGroupId, tabGroup.title == null ? UNSET_TAB_GROUP_TITLE : tabGroup.title);
-        mTabModel.setTabGroupColor(tabGroupId, tabGroup.color);
+                TabGroupId.fromRawToken(tabGroupId),
+                tabGroup.title == null ? UNSET_TAB_GROUP_TITLE : tabGroup.title);
+        mTabModel.setTabGroupColor(TabGroupId.fromRawToken(tabGroupId), tabGroup.color);
     }
 }

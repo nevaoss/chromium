@@ -6,6 +6,7 @@ package org.chromium.chrome.browser.customtabs.content;
 
 import static org.chromium.build.NullUtil.assertNonNull;
 import static org.chromium.build.NullUtil.assumeNonNull;
+import static org.chromium.chrome.browser.customtabs.content.CustomTabActivityNavigationController.FinishReason.OPEN_IN_BROWSER;
 import static org.chromium.chrome.browser.customtabs.content.CustomTabActivityNavigationController.FinishReason.OTHER;
 import static org.chromium.chrome.browser.customtabs.content.CustomTabActivityNavigationController.FinishReason.REPARENTING;
 import static org.chromium.chrome.browser.customtabs.content.CustomTabActivityNavigationController.FinishReason.USER_NAVIGATION;
@@ -19,6 +20,7 @@ import android.os.Bundle;
 import android.provider.Browser;
 import android.text.TextUtils;
 
+import androidx.annotation.ChecksSdkIntAtLeast;
 import androidx.annotation.IntDef;
 import androidx.core.app.ActivityOptionsCompat;
 
@@ -170,6 +172,7 @@ public class CustomTabActivityNavigationController
             };
 
     /** Whether the feature of predictive back gesture is supported. */
+    @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.BAKLAVA)
     public static boolean supportsPredictiveBackGesture() {
         return (sVersionForTesting == null ? Build.VERSION.SDK_INT : sVersionForTesting)
                 >= Build.VERSION_CODES.BAKLAVA;
@@ -533,10 +536,21 @@ public class CustomTabActivityNavigationController
                     TimeUtils.uptimeMillis());
         }
         if (mIsFinishing) {
-            mTabController.closeAndForgetTab();
+            if (shouldRetainTabsOnFinish()) {
+                mTabController.retainTabsOnFinish();
+            } else {
+                mTabController.closeAndForgetTab();
+            }
         } else {
             mTabController.saveState();
         }
+    }
+
+    private boolean shouldRetainTabsOnFinish() {
+        if (mFinishReason == REPARENTING || mFinishReason == OPEN_IN_BROWSER) {
+            return false;
+        }
+        return mIntentDataProvider.isTabbedCctEnabled();
     }
 
     @Override

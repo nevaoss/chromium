@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "base/atomic_sequence_num.h"
+#include "base/byte_size.h"
 #include "base/format_macros.h"
 #include "base/functional/bind.h"
 #include "base/memory/discardable_memory.h"
@@ -99,11 +100,6 @@ constexpr base::MemoryConsumerTraits kMemoryConsumerTraits(
     base::MemoryConsumerTraits::IsStateful::kNo);
 
 }  // namespace
-
-constexpr base::TimeDelta
-    ClientDiscardableSharedMemoryManager::kMinAgeForScheduledPurge;
-constexpr base::TimeDelta
-    ClientDiscardableSharedMemoryManager::kScheduledPurgeInterval;
 
 ClientDiscardableSharedMemoryManager::DiscardableMemoryImpl::
     DiscardableMemoryImpl(
@@ -271,7 +267,8 @@ void ClientDiscardableSharedMemoryManager::OnReleaseMemory() {
 
 std::unique_ptr<base::DiscardableMemory>
 ClientDiscardableSharedMemoryManager::AllocateLockedDiscardableMemory(
-    size_t size) {
+    base::ByteSize byte_size) {
+  const size_t size = static_cast<size_t>(byte_size.InBytes());
   base::AutoLock lock(lock_);
 
   if (!is_purge_scheduled_) {
@@ -284,13 +281,6 @@ ClientDiscardableSharedMemoryManager::AllocateLockedDiscardableMemory(
   }
 
   DCHECK_NE(size, 0u);
-
-  auto size_in_kb = static_cast<base::HistogramBase::Sample32>(size / 1024);
-  UMA_HISTOGRAM_CUSTOM_COUNTS("Memory.DiscardableAllocationSize",
-                              size_in_kb,  // In KiB
-                              1,
-                              4 * 1024 * 1024,  // 4 GiB
-                              50);
 
   // Round up to multiple of page size, failing if `size` is so large that this
   // would overflow.
@@ -340,11 +330,6 @@ ClientDiscardableSharedMemoryManager::AllocateLockedDiscardableMemory(
     }
 
     free_span->set_is_locked(true);
-
-    if (pages >= allocation_pages) {
-      UMA_HISTOGRAM_BOOLEAN("Memory.Discardable.LargeAllocationFromFreelist",
-                            true);
-    }
 
     // Memory usage is guaranteed to have changed after having removed
     // at least one span from the free lists.
@@ -397,12 +382,7 @@ ClientDiscardableSharedMemoryManager::AllocateLockedDiscardableMemory(
         leftover->first_block() * base::GetPageSize(),
         leftover->num_blocks() * base::GetPageSize());
     leftover->set_is_locked(false);
-    heap_->MergeIntoFreeListsClean(std::move(leftover));
-  }
-
-  if (pages >= allocation_pages) {
-    UMA_HISTOGRAM_BOOLEAN("Memory.Discardable.LargeAllocationFromFreelist",
-                          false);
+    heap_->MergeIntoFreeLists(std::move(leftover));
   }
 
   MemoryUsageChanged(heap_->GetSize(), heap_->GetFreelistSize());
@@ -428,9 +408,9 @@ bool ClientDiscardableSharedMemoryManager::OnMemoryDump(
   return heap_->OnMemoryDump(args, pmd);
 }
 
-size_t ClientDiscardableSharedMemoryManager::GetBytesAllocated() const {
+base::ByteSize ClientDiscardableSharedMemoryManager::GetAllocatedSize() const {
   base::AutoLock lock(lock_);
-  return GetBytesAllocatedLocked();
+  return base::ByteSize(GetBytesAllocatedLocked());
 }
 
 size_t ClientDiscardableSharedMemoryManager::GetBytesAllocatedLocked() const {
@@ -552,7 +532,6 @@ void ClientDiscardableSharedMemoryManager::UnlockAndReleaseMemory(
     DiscardableMemoryImpl* memory,
     std::unique_ptr<DiscardableSharedMemoryHeap::Span> span) {
   memory->manager_->lock_.AssertAcquired();
-  // lock_.AssertAcquired();
   if (memory->is_locked()) {
     UnlockSpan(span.get());
   }

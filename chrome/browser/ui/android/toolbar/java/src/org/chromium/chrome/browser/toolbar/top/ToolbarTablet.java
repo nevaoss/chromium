@@ -306,6 +306,7 @@ public class ToolbarTablet extends ToolbarLayout {
     public void onTintChanged(
             @Nullable ColorStateList tint,
             @Nullable ColorStateList activityFocusTint,
+            float unfocusedAlpha,
             @BrandedColorScheme int brandedColorScheme) {
         ImageViewCompat.setImageTintList(mHomeButton, activityFocusTint);
         if (mOptionalButton != null && mOptionalButtonUsesTint) {
@@ -1102,6 +1103,10 @@ public class ToolbarTablet extends ToolbarLayout {
                 int availableWidth, Collection<Animator> animators) {
             return updateVisibility(availableWidth);
         }
+    }
+
+    boolean isTtcButtonWantedForTesting() {
+        return mTtcButtonWanted;
     }
 
     @Override

@@ -69,6 +69,7 @@
 #include "url/gurl.h"
 
 #if BUILDFLAG(IS_ANDROID)
+#include "base/containers/enum_set.h"
 #include "components/webauthn/android/webauthn_cred_man_delegate.h"
 #endif  // BUILDFLAG(IS_ANDROID)
 
@@ -136,20 +137,20 @@ std::optional<PasswordStoreBackendError> GetErrorForErrorMessage(
     return std::nullopt;
   }
 
-  base::flat_set<PasswordStoreBackendErrorType> supported_error_types = {
-      PasswordStoreBackendErrorType::kAuthErrorResolvable,
-      PasswordStoreBackendErrorType::kAuthErrorUnresolvable,
-      PasswordStoreBackendErrorType::kKeyRetrievalRequired,
-      PasswordStoreBackendErrorType::kEmptySecurityDomain,
-      PasswordStoreBackendErrorType::kIrretrievableSecurityDomain,
-  };
+  static constexpr base::EnumSet<PasswordStoreBackendErrorType>
+      kSupportedErrorTypes = {
+          PasswordStoreBackendErrorType::kAuthErrorResolvable,
+          PasswordStoreBackendErrorType::kAuthErrorUnresolvable,
+          PasswordStoreBackendErrorType::kKeyRetrievalRequired,
+          PasswordStoreBackendErrorType::kEmptySecurityDomain,
+          PasswordStoreBackendErrorType::kIrretrievableSecurityDomain,
+      };
 
   if (account_store_backend_error.has_value() &&
-      supported_error_types.contains(
-          account_store_backend_error.value().type)) {
+      kSupportedErrorTypes.Has(account_store_backend_error.value().type)) {
     return account_store_backend_error;
   } else if (profile_store_backend_error.has_value() &&
-             supported_error_types.contains(
+             kSupportedErrorTypes.Has(
                  profile_store_backend_error.value().type)) {
     // This is possible only before the store split. This needs to be removed
     // after the profile store starts to be used only for non-syncing passwords.
@@ -1417,25 +1418,28 @@ void PasswordFormManager::UpdateBackupPassword(
     const std::u16string& backup_password) {
   CHECK(parsed_submitted_form_);
   parsed_submitted_form_->SetPasswordBackupNote(backup_password);
+  parsed_submitted_form_->type = PasswordForm::Type::kChangeSubmission;
   CreatePendingCredentials();
 }
 
-void PasswordFormManager::PresaveGeneratedPasswordAsBackup(
-    const PasswordFormManager& form_manager,
+void PasswordFormManager::SaveWithBackupPassword(
     PasswordForm form,
-    const PasswordString& generated_password) {
-  CHECK(!form.password_value.empty());
+    const PasswordString& primary_password,
+    const PasswordString& backup_password) {
+  CHECK(!primary_password.empty());
+  CHECK(!backup_password.empty());
   CHECK(!form.username_value.empty());
-  form.SetPasswordBackupNote(generated_password.value());
-  // Create a temporary manager to avoid changing the state of |this|.
-  // TODO(crbug.com/422125487): Fix metrics duplication.
-  std::unique_ptr<PasswordFormManager> temporary_password_form_manager =
-      form_manager.Clone();
-  temporary_password_form_manager->parsed_submitted_form_ =
-      std::make_unique<PasswordForm>(std::move(form));
-  temporary_password_form_manager->is_submitted_ = true;
-  temporary_password_form_manager->CreatePendingCredentials();
-  temporary_password_form_manager->Save();
+  form.password_value = primary_password;
+  // Required by `PasswordToSave()` and `VotesUploader::UploadPasswordVote()`
+  // when `HasNewPasswordElement()` is true; cleared otherwise.
+  form.new_password_value =
+      form.HasNewPasswordElement() ? primary_password : PasswordString();
+  form.SetPasswordBackupNote(backup_password.value());
+  form.type = PasswordForm::Type::kChangeSubmission;
+  parsed_submitted_form_ = std::make_unique<PasswordForm>(std::move(form));
+  is_submitted_ = true;
+  CreatePendingCredentials();
+  Save();
 }
 
 void PasswordFormManager::PresaveGeneratedPasswordInternal(

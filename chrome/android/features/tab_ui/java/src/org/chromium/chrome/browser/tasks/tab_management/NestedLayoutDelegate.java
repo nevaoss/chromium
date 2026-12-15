@@ -22,7 +22,6 @@ import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
 import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.chrome.browser.tab.TabLaunchType;
-import org.chromium.chrome.browser.tabmodel.TabGroupUtils;
 import org.chromium.chrome.browser.tabmodel.TabList;
 import org.chromium.chrome.browser.tabmodel.TabModel;
 import org.chromium.chrome.browser.tasks.tab_management.TabListModel.CardProperties.ModelType;
@@ -30,6 +29,7 @@ import org.chromium.chrome.tab_ui.R;
 import org.chromium.components.tab_group_sync.EitherId.EitherGroupId;
 import org.chromium.components.tab_group_sync.LocalTabGroupId;
 import org.chromium.components.tab_groups.TabGroupColorId;
+import org.chromium.components.tab_groups.TabGroupId;
 import org.chromium.ui.accessibility.AccessibilityState;
 import org.chromium.ui.modelutil.PropertyModel;
 
@@ -65,7 +65,7 @@ class NestedLayoutDelegate extends TabListLayoutDelegate {
         Token targetTabGroupId = tab.getTabGroupId();
 
         if (targetTabGroupId != null
-                && tabModel.getTabGroupCollapsed(targetTabGroupId)
+                && tabModel.getTabGroupCollapsed(TabGroupId.fromRawToken(targetTabGroupId))
                 && mModelList.indexFromTabGroupId(targetTabGroupId) != TabModel.INVALID_TAB_INDEX) {
             // Hidden if the group is collapsed and a valid header exists.
             return TabList.INVALID_TAB_INDEX;
@@ -140,7 +140,9 @@ class NestedLayoutDelegate extends TabListLayoutDelegate {
             mMediator.updateTabGroupTitle(groupId);
 
             if (newIndex == TabList.INVALID_TAB_INDEX
-                    || mMediator.getCurrentTabModelChecked().getTabGroupCollapsed(groupId)) {
+                    || mMediator
+                            .getCurrentTabModelChecked()
+                            .getTabGroupCollapsed(TabGroupId.fromRawToken(groupId))) {
                 return newIndex;
             }
         }
@@ -171,8 +173,8 @@ class NestedLayoutDelegate extends TabListLayoutDelegate {
     void onTabClose(Tab tab) {
         TabModel tabModel = mMediator.getCurrentTabModelChecked();
         Token tabGroupId = tab.getTabGroupId();
-        if (tabGroupId != null && tabModel.containsTabGroup(tabGroupId)) {
-            updateTabGroupHeaderId(tabGroupId);
+        if (tabGroupId != null
+                && tabModel.containsTabGroup(TabGroupId.fromOptionalToken(tabGroupId))) {
             mMediator.updateTabGroupTitle(tabGroupId);
         }
 
@@ -225,9 +227,6 @@ class NestedLayoutDelegate extends TabListLayoutDelegate {
 
     @Override
     public void didMoveTabOutOfGroup(Tab movedTab, Token oldTabGroupId) {
-        if (!isRemovingTabGroup(oldTabGroupId)) {
-            updateTabGroupHeaderId(oldTabGroupId);
-        }
         syncChildTab(movedTab, oldTabGroupId);
     }
 
@@ -245,7 +244,7 @@ class NestedLayoutDelegate extends TabListLayoutDelegate {
         if (sourceUiIndex == TabModel.INVALID_TAB_INDEX) return;
 
         TabModel tabModel = mMediator.getCurrentTabModelChecked();
-        int tabCount = tabModel.getTabCountForGroup(tabGroupId);
+        int tabCount = tabModel.getTabCountForGroup(TabGroupId.fromRawToken(tabGroupId));
         if (tabCount == 0) return;
 
         int itemsToMove = 1;
@@ -279,7 +278,9 @@ class NestedLayoutDelegate extends TabListLayoutDelegate {
         if (tabGroupId != null) {
             model.set(TabProperties.TAB_GROUP_ID, tabGroupId);
             TabModel tabModel = mMediator.getCurrentTabModelChecked();
-            @TabGroupColorId int colorId = tabModel.getTabGroupColorWithFallback(tabGroupId);
+            @TabGroupColorId
+            int colorId =
+                    tabModel.getTabGroupColorWithFallback(TabGroupId.fromRawToken(tabGroupId));
             mMediator.updateTabGroupProperties(model, tabGroupId, colorId);
         } else {
             mMediator.clearTabGroupProperties(model);
@@ -349,26 +350,11 @@ class NestedLayoutDelegate extends TabListLayoutDelegate {
         }
     }
 
-    // TODO(crbug.com/517544602): Setting TabProperties.TAB_ID on group headers should be
-    // deprecated in favor of Token, but removing this breaks Vertical Tabs group drag-and-drop and
-    // expansion.
-    private void updateTabGroupHeaderId(Token tabGroupId) {
-        int headerIndex = mModelList.indexFromTabGroupId(tabGroupId);
-        if (headerIndex == TabModel.INVALID_TAB_INDEX) return;
-
-        int firstTabId =
-                TabGroupUtils.getFirstTabIdInGroup(
-                        mMediator.getCurrentTabModelChecked(), tabGroupId);
-        if (firstTabId != Tab.INVALID_TAB_ID) {
-            mModelList.get(headerIndex).model.set(TabProperties.TAB_ID, firstTabId);
-        }
-    }
-
     private void removeChildTabs(Token tabGroupId) {
         int headerIndex = mModelList.indexFromTabGroupId(tabGroupId);
         if (headerIndex == TabModel.INVALID_TAB_INDEX) return;
         TabModel tabModel = mMediator.getCurrentTabModelChecked();
-        int childCount = tabModel.getTabCountForGroup(tabGroupId);
+        int childCount = tabModel.getTabCountForGroup(TabGroupId.fromRawToken(tabGroupId));
 
         for (int i = 0; i < childCount; i++) {
             if (headerIndex + 1 < mModelList.size()) {
@@ -414,7 +400,7 @@ class NestedLayoutDelegate extends TabListLayoutDelegate {
     @Override
     boolean isGroupCollapsed(Token tabGroupId) {
         TabModel tabModel = mMediator.getCurrentTabModelChecked();
-        return tabModel.getTabGroupCollapsed(tabGroupId);
+        return tabModel.getTabGroupCollapsed(TabGroupId.fromRawToken(tabGroupId));
     }
 
     @Override

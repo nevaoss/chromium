@@ -104,6 +104,7 @@ chromium-metrics-reviews@google.com.
   <variant name="SetClientStorageItem"/>
   <variant name="SetClosedCaptioningSetting"/>
   <variant name="SetContextAccessIndicator"/>
+  <variant name="SetGuestUrlQueryParam"/>
   <variant name="SetLocationPermissionState"/>
   <variant name="SetMaximumNumberOfPinnedTabs"/>
   <variant name="SetMicrophonePermissionState"/>
@@ -192,6 +193,7 @@ chromium-metrics-reviews@google.com.
   <variant name="Fre"/>
   <variant name="HandoffButton"/>
   <variant name="HistoryPageChatLinkout"/>
+  <variant name="HistoryPageCriticalActionChatLinkout"/>
   <variant name="IndigoPageAction"/>
   <variant name="Iph"/>
   <variant name="NavigationCapture"/>
@@ -398,16 +400,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Glic.Api.GetImageBytesFromTab.Error"
-    enum="GlicGetContextFromTabError" expires_after="2026-11-29">
-  <owner>linnan@chromium.org</owner>
-  <owner>shivanisha@chromium.org</owner>
-  <summary>
-    Records errors that occurred while attempting to retrieve image bytes from
-    an arbitrary tab.
-  </summary>
-</histogram>
-
 <histogram name="Glic.Api.RequestCounts.{ApiRequestType}"
     enum="GlicRequestEvent" expires_after="2027-04-11">
 <!-- Allowed unsplittable: recorded on every API call across many
@@ -478,28 +470,6 @@ ApiRequestType variants; see go/geic-metrics-split. -->
     Records a use counter histogram. Each sample represents a single
     RecordUseCounter call the front end has made.
   </summary>
-</histogram>
-
-<histogram name="Glic.Api.{TabContextOperation}.Error.{Mode}"
-    enum="GlicGetContextFromTabError" expires_after="2027-04-11">
-  <owner>carlosk@chromium.org</owner>
-  <owner>harringtond@chromium.org</owner>
-  <owner>birnie@google.com</owner>
-  <owner>bokan@chromium.org</owner>
-  <summary>
-    Records errors that occurred while attempting to extract tab context using
-    {TabContextOperation} while the web client was in {Mode}.
-  </summary>
-  <token key="TabContextOperation">
-    <variant name="GetContextForActorFromTab"
-        summary="GetContextForActorFromTab (context from an arbitrary tab for
-                 an actor)"/>
-    <variant name="GetContextFromFocusedTab"
-        summary="GetContextFromFocusedTab (context from the focused tab)"/>
-    <variant name="GetContextFromTab"
-        summary="GetContextFromTab (context from an arbitrary tab)"/>
-  </token>
-  <token key="Mode" variants="WebClientMode"/>
 </histogram>
 
 <histogram name="Glic.Auth.CheckAuthBeforeLoadOutcome"
@@ -637,7 +607,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic.CountryFilteringResult2.{AccountType}"
-    enum="GlicFilteringResult" expires_after="2026-11-29">
+    enum="GlicFilteringResult" expires_after="2027-05-12">
   <owner>harringtond@chromium.org</owner>
   <owner>carlosk@chromium.org</owner>
   <summary>
@@ -1290,7 +1260,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic.LocaleFilteringResult" enum="GlicFilteringResult"
-    expires_after="2026-08-01">
+    expires_after="2027-05-12">
   <owner>harringtond@chromium.org</owner>
   <owner>carlosk@chromium.org</owner>
   <summary>
@@ -1748,28 +1718,6 @@ ApiRequestType variants; see go/geic-metrics-split. -->
   </summary>
 </histogram>
 
-<histogram name="Glic.Response.ClosedCaptionsShown" enum="Boolean"
-    expires_after="2026-01-15">
-  <owner>sanaakbani@google.com</owner>
-  <owner>carlosk@chromium.org</owner>
-  <summary>
-    Records if closed captions were being shown at the moment when glic returns
-    a response to the user. Records true if the closed captions pref was enabled
-    by the user; records false otherwise (an error condition).
-  </summary>
-</histogram>
-
-<histogram name="Glic.Response.Rated" enum="BooleanPositive"
-    expires_after="2027-04-11">
-  <owner>carlosk@chromium.org</owner>
-  <owner>harringtond@chromium.org</owner>
-  <owner>erikchen@chromium.org</owner>
-  <summary>
-    Recorded anytime a response is rated. There is no guarantee of correlation
-    with any other Response.* metrics. This exists for diagnostic purposes only.
-  </summary>
-</histogram>
-
 <histogram name="Glic.ScrollTo.ErrorReason" enum="GlicScrollToErrorReason"
     expires_after="2027-01-15">
   <owner>liuwilliam@google.com</owner>
@@ -1897,19 +1845,6 @@ ApiRequestType variants; see go/geic-metrics-split. -->
   <owner>vollick@chromium.org</owner>
   <summary>
     Recorded after an attempt is made to share an image with glic.
-  </summary>
-</histogram>
-
-<histogram name="Glic.TabContext.UploadTime" units="ms"
-    expires_after="2026-11-04">
-  <owner>carlosk@chromium.org</owner>
-  <owner>harringtond@chromium.org</owner>
-  <summary>
-    Recorded when the glic web client reports that it has completed uploading
-    all necessary tab context. Reports the time taken to upload. Note that
-    upload may happen none or many times for any given query, and this may
-    report the wrong timings if the web client performs concurrent upload
-    operations.
   </summary>
 </histogram>
 
@@ -2056,6 +1991,17 @@ ApiRequestType variants; see go/geic-metrics-split. -->
   <token key="GlicProvider" variants="GlicProvider"/>
 </histogram>
 
+<histogram name="Glic{GlicProvider}.Api.GetImageBytesFromTab.Error"
+    enum="GlicGetContextFromTabError" expires_after="2026-11-29">
+  <owner>linnan@chromium.org</owner>
+  <owner>shivanisha@chromium.org</owner>
+  <summary>
+    Records errors that occurred while attempting to retrieve image bytes from
+    an arbitrary tab. Scope: {GlicProvider}.
+  </summary>
+  <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
 <histogram name="Glic{GlicProvider}.Api.NotifyPanelWillOpen"
     enum="GlicWebClientMode" expires_after="2027-04-11">
   <owner>carlosk@chromium.org</owner>
@@ -2089,6 +2035,30 @@ ApiRequestType variants; see go/geic-metrics-split. -->
     actually shown. Recorded after all filtering (URL matching,
     show_interstitial check, and allowlist check) has passed.
   </summary>
+  <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
+<histogram name="Glic{GlicProvider}.Api.{TabContextOperation}.Error.{Mode}"
+    enum="GlicGetContextFromTabError" expires_after="2027-04-11">
+  <owner>carlosk@chromium.org</owner>
+  <owner>harringtond@chromium.org</owner>
+  <owner>birnie@google.com</owner>
+  <owner>bokan@chromium.org</owner>
+  <summary>
+    Records errors that occurred while attempting to extract tab context using
+    {TabContextOperation} while the web client was in {Mode}. Scope:
+    {GlicProvider}.
+  </summary>
+  <token key="TabContextOperation">
+    <variant name="GetContextForActorFromTab"
+        summary="GetContextForActorFromTab (context from an arbitrary tab for
+                 an actor)"/>
+    <variant name="GetContextFromFocusedTab"
+        summary="GetContextFromFocusedTab (context from the focused tab)"/>
+    <variant name="GetContextFromTab"
+        summary="GetContextFromTab (context from an arbitrary tab)"/>
+  </token>
+  <token key="Mode" variants="WebClientMode"/>
   <token key="GlicProvider" variants="GlicProvider"/>
 </histogram>
 
@@ -2374,6 +2344,24 @@ ApiRequestType variants; see go/geic-metrics-split. -->
   <token key="GlicProvider" variants="GlicProvider"/>
 </histogram>
 
+<histogram name="Glic{GlicProvider}.Fre.Android.SelectionOutcome"
+    enum="GlicNativeFreSelection" expires_after="2027-05-01">
+  <owner>alexiswu@google.com</owner>
+  <owner>ritikagup@google.com</owner>
+  <owner>glic+metrics@google.com</owner>
+  <summary>
+    Android only. Recorded when Chrome starts a Glic invocation for a profile
+    that has not accepted the FRE. Not recorded for an invocation that Chrome
+    rejects before it starts (for example, because another invocation is in
+    progress). Not recorded when Chrome shows an existing panel again without a
+    new invocation (for example, on a tab switch). An invocation on a panel that
+    is already open is recorded. Records if Chrome selected the native FRE, or
+    the reason why it selected the web FRE. Recorded for all clients, in or out
+    of the GlicNativeFreAndroid experiment. Scope: {GlicProvider}.
+  </summary>
+  <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
 <histogram name="Glic{GlicProvider}.Fre.Dismissed.InvocationSource"
     enum="GlicInvocationSource" expires_after="2027-04-11">
   <owner>erikchen@chromium.org</owner>
@@ -2438,19 +2426,6 @@ ApiRequestType variants; see go/geic-metrics-split. -->
     {GlicProvider}.
   </summary>
   <token key="Suffix" variants="ProfileEnablementSuffix"/>
-  <token key="GlicProvider" variants="GlicProvider"/>
-</histogram>
-
-<histogram name="Glic{GlicProvider}.Host.OpenedInRegularTab" enum="Boolean"
-    expires_after="2026-11-29">
-  <owner>carlosk@chromium.org</owner>
-  <owner>birnie@chromium.org</owner>
-  <summary>
-    Histogram that records whether the Glic WebUI is being opened in a regular
-    browser tab (records true; expected for development purposes) instead of its
-    expected container types (records false). Recorded when the web client is
-    about to be notified about it being opened.
-  </summary>
   <token key="GlicProvider" variants="GlicProvider"/>
 </histogram>
 
@@ -3157,6 +3132,43 @@ ApiRequestType variants; see go/geic-metrics-split. -->
   <token key="GlicProvider" variants="GlicProvider"/>
 </histogram>
 
+<histogram
+    name="Glic{GlicProvider}.Instance.TimeToSubmittable.Inactive.{EmbedderType}"
+    units="ms" expires_after="2027-11-01">
+  <owner>bryantchandler@chromium.org</owner>
+  <owner>birnie@google.com</owner>
+  <summary>
+    Measures the time from opening the Glic panel until the guest emits
+    performance.mark(&quot;gemini.submittable&quot;) (ready to submit a prompt),
+    for panels backgrounded before that mark. Recorded at most once per guest
+    document in {EmbedderType}. Not recorded for opens gated on upfront
+    first-run consent (neither during the FRE nor after consent is granted in
+    that open); inline pre-consent opens where the composer loads directly are
+    included. Scope: {GlicProvider}.
+  </summary>
+  <token key="EmbedderType" variants="EmbedderType"/>
+  <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
+<histogram name="Glic{GlicProvider}.Instance.TimeToSubmittable.{EmbedderType}"
+    units="ms" expires_after="2027-11-01">
+  <owner>bryantchandler@chromium.org</owner>
+  <owner>birnie@google.com</owner>
+  <summary>
+    Measures the time from opening the Glic panel until a compositor frame is
+    presented after the guest emits
+    performance.mark(&quot;gemini.submittable&quot;) (ready to submit a prompt).
+    If that frame is submitted while the panel is briefly hidden, ends when the
+    panel is shown again. Recorded at most once per guest document in
+    {EmbedderType} across both cold and pre-warmed opens. Not recorded for opens
+    gated on upfront first-run consent (neither during the FRE nor after consent
+    is granted in that open); inline pre-consent opens where the composer loads
+    directly are included. Scope: {GlicProvider}.
+  </summary>
+  <token key="EmbedderType" variants="EmbedderType"/>
+  <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
 <histogram name="Glic{GlicProvider}.Instance.TotalActiveDuration" units="ms"
     expires_after="2027-05-09">
   <owner>birnie@google.com</owner>
@@ -3688,6 +3700,33 @@ ApiRequestType variants; see go/geic-metrics-split. -->
   <token key="GlicProvider" variants="GlicProvider"/>
 </histogram>
 
+<histogram name="Glic{GlicProvider}.Response.ClosedCaptionsShown"
+    enum="Boolean" expires_after="2027-05-17">
+  <owner>sanaakbani@google.com</owner>
+  <owner>carlosk@chromium.org</owner>
+  <summary>
+    Records if closed captions were being shown at the moment when glic returns
+    a response to the user. Records true if the closed captions pref was enabled
+    by the user; records false otherwise (an error condition). Warning: this
+    histogram was expired from 2026-01-15 to 2026-11-17; data may be missing.
+    Scope: {GlicProvider}.
+  </summary>
+  <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
+<histogram name="Glic{GlicProvider}.Response.Rated" enum="BooleanPositive"
+    expires_after="2027-04-11">
+  <owner>carlosk@chromium.org</owner>
+  <owner>harringtond@chromium.org</owner>
+  <owner>erikchen@chromium.org</owner>
+  <summary>
+    Recorded anytime a response is rated. There is no guarantee of correlation
+    with any other Response.* metrics. This exists for diagnostic purposes only.
+    Scope: {GlicProvider}.
+  </summary>
+  <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
 <histogram name="Glic{GlicProvider}.Response.Segmentation"
     enum="GlicResponseSegmentation" expires_after="2027-04-18">
   <owner>iwells@google.com</owner>
@@ -3882,6 +3921,20 @@ ApiRequestType variants; see go/geic-metrics-split. -->
     Records the number of unique Glic instances a tab was pinned to during its
     lifetime. Recorded when the tab is destroyed, but only if it was pinned to
     at least one instance.
+  </summary>
+  <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
+<histogram name="Glic{GlicProvider}.TabContext.UploadTime" units="ms"
+    expires_after="2027-05-17">
+  <owner>carlosk@chromium.org</owner>
+  <owner>harringtond@chromium.org</owner>
+  <summary>
+    Recorded when the glic web client reports that it has completed uploading
+    all necessary tab context. Reports the time taken to upload. Note that
+    upload may happen none or many times for any given query, and this may
+    report the wrong timings if the web client performs concurrent upload
+    operations. Scope: {GlicProvider}.
   </summary>
   <token key="GlicProvider" variants="GlicProvider"/>
 </histogram>
@@ -4322,6 +4375,22 @@ ApiRequestType variants; see go/geic-metrics-split. -->
   <token key="GlicProvider" variants="GlicProvider"/>
 </histogram>
 
+<histogram name="Glic{GlicProvider}.Wayfinding.CueResult"
+    enum="GlicWayfindingCueResult" expires_after="2027-06-30">
+  <owner>parkstella@google.com</owner>
+  <owner>andreaxg@google.com</owner>
+  <summary>
+    Recorded on desktop when the user leaves a Glic side panel (via the panel's
+    close button or Esc, or by switching to a tab where Glic is not showing)
+    while kGlicAskGeminiWayfinding is enabled. Records whether the profile would
+    get the Ask Gemini Wayfinding cue, or why not. Toggling Glic closed via the
+    Ask Gemini button, closing the browser window, and programmatic closes (e.g.
+    a conversation switch or side panel replacement) are not recorded. Scope:
+    {GlicProvider}.
+  </summary>
+  <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
 <histogram name="Glic{GlicProvider}.WebContentContextMenu.Enabled"
     enum="Boolean" expires_after="2027-04-11">
   <owner>basiaz@google.com</owner>
@@ -4358,6 +4427,61 @@ ApiRequestType variants; see go/geic-metrics-split. -->
     <variant name="TextSelection" summary="a text selection"/>
     <variant name="TextSelectionWithLink"
         summary="a text selection with click target that is a link"/>
+  </token>
+</histogram>
+
+<histogram name="Glic{GlicProvider}.Wiggle.ActiveMouseMinutes"
+    enum="BooleanHit" expires_after="M166">
+  <owner>liuwilliam@chromium.org</owner>
+  <owner>dtapuska@chromium.org</owner>
+  <owner>glic-dev@google.com</owner>
+  <summary>
+    Recorded on desktop with value true once for each minute in which the mouse
+    moved over a shareable tab in a Glic-enabled signed-in profile, while the
+    GlicShakeTrigger &quot;should_count&quot; param is on. A minute starts at
+    the first mouse move after the previous one ended, and is tracked per
+    profile. The total count is the denominator for Glic.Wiggle.Detected. Scope:
+    {GlicProvider}.
+  </summary>
+  <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
+<histogram name="Glic{GlicProvider}.Wiggle.Detected"
+    enum="GlicWiggleDetectorType" expires_after="M166">
+  <owner>liuwilliam@chromium.org</owner>
+  <owner>dtapuska@chromium.org</owner>
+  <owner>glic-dev@google.com</owner>
+  <summary>
+    Recorded on desktop each time a mouse wiggle detector detects a wiggle over
+    a shareable tab in a Glic-enabled signed-in profile while the
+    GlicShakeTrigger &quot;should_count&quot; param is on, with the detector
+    that detected it. With that param, every available detector runs on the same
+    mouse movement only to count wiggles. Scope: {GlicProvider}.
+  </summary>
+  <token key="GlicProvider" variants="GlicProvider"/>
+</histogram>
+
+<histogram name="Glic{GlicProvider}.Wiggle.FollowedUp.{DetectorType}"
+    enum="Boolean" expires_after="M166">
+  <owner>liuwilliam@chromium.org</owner>
+  <owner>dtapuska@chromium.org</owner>
+  <owner>glic-dev@google.com</owner>
+  <summary>
+    Recorded on desktop once for each wiggle detected by the {DetectorType}
+    detector while the GlicShakeTrigger &quot;should_count&quot; param is on:
+    true if, within 10 seconds of the detection, the user opened this tab's glic
+    side panel or selected text in the tab where it was detected; false
+    otherwise, including when the tab closed first. Not recorded while the
+    wiggle trigger itself is enabled, since its region capture would count as a
+    follow-up. Scope: {GlicProvider}.
+  </summary>
+  <token key="GlicProvider" variants="GlicProvider"/>
+  <token key="DetectorType">
+    <variant name="LegacyShake" summary="Legacy shake"/>
+    <variant name="Level0" summary="Level 0"/>
+    <variant name="Level1" summary="Level 1"/>
+    <variant name="Level2" summary="Level 2"/>
+    <variant name="Level3" summary="Level 3"/>
   </token>
 </histogram>
 

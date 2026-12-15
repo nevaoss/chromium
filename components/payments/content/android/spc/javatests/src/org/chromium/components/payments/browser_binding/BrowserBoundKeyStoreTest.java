@@ -15,6 +15,7 @@ import static org.junit.Assume.assumeTrue;
 
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyInfo;
 import android.security.keystore.KeyProperties;
 
@@ -29,13 +30,17 @@ import org.junit.runner.RunWith;
 import org.chromium.base.FeatureOverrides;
 import org.chromium.base.test.BaseJUnit4ClassRunner;
 import org.chromium.base.test.util.Batch;
+import org.chromium.base.test.util.Features.DisableFeatures;
 import org.chromium.base.test.util.Features.EnableFeatures;
 import org.chromium.blink.mojom.PublicKeyCredentialParameters;
 import org.chromium.blink.mojom.PublicKeyCredentialType;
+import org.chromium.build.annotations.Nullable;
 import org.chromium.components.payments.PaymentFeatureList;
 
 import java.security.KeyFactory;
 import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.KeyStore;
 import java.security.Signature;
 import java.security.interfaces.ECPublicKey;
 import java.util.Arrays;
@@ -46,6 +51,14 @@ import java.util.List;
 @Batch(Batch.UNIT_TESTS)
 @EnableFeatures(PaymentFeatureList.SECURE_PAYMENT_CONFIRMATION_BBKS_ALLOW_TEE_STORAGE)
 public class BrowserBoundKeyStoreTest {
+    private static final List<PublicKeyCredentialParameters> ALLOWED_ALGORITHMS =
+            Arrays.asList(
+                    createCredentialParameters(
+                            /* algorithmIdentifier= */ BrowserBoundKey.COSE_ALGORITHM_ES256));
+    private static final byte[] BBK_ID = new byte[] {0x0a, 0x0b, 0x0c, 0x0d};
+
+    private static @Nullable Boolean sIsTeeKeystoreHardwareBacked;
+
     private static boolean isStrongBoxAvailable() {
         return InstrumentationRegistry.getInstrumentation()
                 .getTargetContext()
@@ -65,10 +78,38 @@ public class BrowserBoundKeyStoreTest {
         return isStrongBoxAvailable() || isHardwareKeyStoreAvailable();
     }
 
-    private static final List<PublicKeyCredentialParameters> ALLOWED_ALGORITHMS =
-            Arrays.asList(
-                    createCredentialParameters(
-                            /* algorithmIdentifier= */ BrowserBoundKey.COSE_ALGORITHM_ES256));
+    /** Returns whether an EC key created with the Android KeyStore is stored in a TEE. */
+    @RequiresApi(Build.VERSION_CODES.S)
+    private static boolean isTeeKeystoreHardwareBacked() throws Exception {
+        if (sIsTeeKeystoreHardwareBacked != null) {
+            return sIsTeeKeystoreHardwareBacked;
+        }
+        final String probeAlias = "spcbbk_test_tee_probe";
+        KeyPairGenerator generator =
+                KeyPairGenerator.getInstance(
+                        KeyProperties.KEY_ALGORITHM_EC, BrowserBoundKeyStore.ANDROID_KEY_STORE);
+        generator.initialize(
+                new KeyGenParameterSpec.Builder(probeAlias, KeyProperties.PURPOSE_SIGN)
+                        .setDigests(KeyProperties.DIGEST_SHA256)
+                        .build());
+        KeyPair keyPair = generator.generateKeyPair();
+        try {
+            KeyInfo keyInfo =
+                    KeyFactory.getInstance(
+                                    keyPair.getPrivate().getAlgorithm(),
+                                    BrowserBoundKeyStore.ANDROID_KEY_STORE)
+                            .getKeySpec(keyPair.getPrivate(), KeyInfo.class);
+            int securityLevel = keyInfo.getSecurityLevel();
+            sIsTeeKeystoreHardwareBacked =
+                    securityLevel == KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT
+                            || securityLevel == KeyProperties.SECURITY_LEVEL_UNKNOWN_SECURE;
+            return sIsTeeKeystoreHardwareBacked;
+        } finally {
+            KeyStore keyStore = KeyStore.getInstance(BrowserBoundKeyStore.ANDROID_KEY_STORE);
+            keyStore.load(null);
+            keyStore.deleteEntry(probeAlias);
+        }
+    }
 
     private static PublicKeyCredentialParameters createCredentialParameters(
             int algorithmIdentifier) {
@@ -77,8 +118,6 @@ public class BrowserBoundKeyStoreTest {
         params.algorithmIdentifier = algorithmIdentifier;
         return params;
     }
-
-    private static final byte[] BBK_ID = new byte[] {0x0a, 0x0b, 0x0c, 0x0d};
 
     @After
     public void removeBbk() {
@@ -90,7 +129,14 @@ public class BrowserBoundKeyStoreTest {
     @RequiresApi(Build.VERSION_CODES.P)
     public void testCreatesNewEcKey() throws Exception {
         assumeTrue(isHardwareBackedKeyAvailable());
-        BrowserBoundKeyStore.setAllowSoftwareKeysForTesting(true);
+        // Emulators declare a hardware keystore but create software keys, so allow those keys here
+        // to still exercise the non-StrongBox path on them. Devices with real StrongBox or TEE
+        // hardware keep the override off so they test the production behaviour.
+        if (!isStrongBoxAvailable()
+                && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                && !isTeeKeystoreHardwareBacked()) {
+            BrowserBoundKeyStore.setAllowSoftwareKeysForTesting(true);
+        }
         BrowserBoundKeyStore browserBoundKeyStore = BrowserBoundKeyStore.getInstance();
 
         BrowserBoundKey bbk =
@@ -109,9 +155,13 @@ public class BrowserBoundKeyStoreTest {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             if (isStrongBoxAvailable()) {
                 assertEquals(KeyProperties.SECURITY_LEVEL_STRONGBOX, keyInfo.getSecurityLevel());
+            } else if (isTeeKeystoreHardwareBacked()) {
+                int securityLevel = keyInfo.getSecurityLevel();
+                assertTrue(
+                        "Unexpected security level: " + securityLevel,
+                        securityLevel == KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT
+                                || securityLevel == KeyProperties.SECURITY_LEVEL_UNKNOWN_SECURE);
             } else {
-                // Non-StrongBox bots in the test fleet are emulators with software-backed keystores
-                // (allowed via setAllowSoftwareKeysForTesting(true)).
                 assertEquals(KeyProperties.SECURITY_LEVEL_SOFTWARE, keyInfo.getSecurityLevel());
             }
         } else {
@@ -121,9 +171,10 @@ public class BrowserBoundKeyStoreTest {
 
     @Test
     @RequiresApi(Build.VERSION_CODES.S)
-    public void testDoesNotCreateSoftwareKeyWhenTeeKeystoreIsNotHardwareBacked() {
+    public void testDoesNotCreateSoftwareKeyWhenTeeKeystoreIsNotHardwareBacked() throws Exception {
         assumeFalse(isStrongBoxAvailable());
         assumeTrue(isHardwareKeyStoreAvailable());
+        assumeFalse(isTeeKeystoreHardwareBacked());
         BrowserBoundKeyStore browserBoundKeyStore = BrowserBoundKeyStore.getInstance();
 
         BrowserBoundKey bbk =
@@ -131,8 +182,7 @@ public class BrowserBoundKeyStoreTest {
                         BBK_ID, ALLOWED_ALGORITHMS);
 
         assertNull(bbk);
-        // Allow software keys so that a leftover software key would be found.
-        BrowserBoundKeyStore.setAllowSoftwareKeysForTesting(true);
+        // Check that the rejected key was deleted rather than left in the keystore.
         assertNull(
                 browserBoundKeyStore.getOrCreateBrowserBoundKeyForCredentialId(
                         BBK_ID, Arrays.asList()));
@@ -161,11 +211,13 @@ public class BrowserBoundKeyStoreTest {
         BrowserBoundKey bbk1 =
                 browserBoundKeyStore.getOrCreateBrowserBoundKeyForCredentialId(
                         BBK_ID, ALLOWED_ALGORITHMS);
+        assertNotNull(bbk1);
 
         // Provide an empty list of algorithms expecting the existing key to be returned.
         BrowserBoundKey bbk2 =
                 browserBoundKeyStore.getOrCreateBrowserBoundKeyForCredentialId(
                         BBK_ID, Arrays.asList());
+        assertNotNull(bbk2);
         byte[] signature2 = bbk2.sign(clientData);
 
         // Verify the BBK2's signature using BBK1's public key.
@@ -173,6 +225,31 @@ public class BrowserBoundKeyStoreTest {
         signature.initVerify(bbk1.getKeyPairForTesting().getPublic());
         signature.update(clientData);
         assertTrue(signature.verify(signature2));
+    }
+
+    @Test
+    @RequiresApi(Build.VERSION_CODES.P)
+    @DisableFeatures(PaymentFeatureList.SECURE_PAYMENT_CONFIRMATION_BBKS_ALLOW_TEE_STORAGE)
+    public void testCreatesStrongBoxKeyWhenTeeStorageDisabled() throws Exception {
+        assumeTrue(isStrongBoxAvailable());
+        BrowserBoundKeyStore browserBoundKeyStore = BrowserBoundKeyStore.getInstance();
+
+        BrowserBoundKey bbk =
+                browserBoundKeyStore.getOrCreateBrowserBoundKeyForCredentialId(
+                        BBK_ID, ALLOWED_ALGORITHMS);
+
+        assertNotNull(bbk);
+        KeyPair keyPair = bbk.getKeyPairForTesting();
+        KeyFactory keyFactory =
+                KeyFactory.getInstance(
+                        keyPair.getPrivate().getAlgorithm(),
+                        BrowserBoundKeyStore.ANDROID_KEY_STORE);
+        KeyInfo keyInfo = keyFactory.getKeySpec(keyPair.getPrivate(), KeyInfo.class);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            assertEquals(KeyProperties.SECURITY_LEVEL_STRONGBOX, keyInfo.getSecurityLevel());
+        } else {
+            assertTrue(keyInfo.isInsideSecureHardware());
+        }
     }
 
     @Test

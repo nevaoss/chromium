@@ -35,12 +35,14 @@
 #include "content/public/test/render_view_test.h"
 #include "pdf/accessibility_structs.h"
 #include "pdf/pdf_accessibility_action_handler.h"
+#include "pdf/pdf_accessibility_image_fetcher.h"
 #include "pdf/pdf_features.h"
 #include "third_party/blink/public/web/web_ax_object.h"
 #include "third_party/blink/public/web/web_element.h"
 #include "third_party/blink/public/web/web_local_frame.h"
 #include "third_party/blink/public/web/web_settings.h"
 #include "third_party/blink/public/web/web_view.h"
+#include "third_party/skia/include/core/SkBitmap.h"
 #include "ui/accessibility/accessibility_features.h"
 #include "ui/accessibility/ax_action_data.h"
 #include "ui/accessibility/ax_enums.mojom.h"
@@ -59,7 +61,6 @@
 #include "ui/strings/grit/auto_image_annotation_strings.h"
 
 #if BUILDFLAG(ENABLE_SCREEN_AI_SERVICE)
-#include "third_party/skia/include/core/SkBitmap.h"
 #include "ui/accessibility/ax_node_data.h"
 #include "ui/accessibility/ax_tree_id.h"
 #include "ui/accessibility/ax_tree_update.h"
@@ -411,6 +412,20 @@ class TestPdfAccessibilityActionHandler
   chrome_pdf::AccessibilityActionData received_action_data_;
 };
 
+class TestPdfAccessibilityImageFetcher
+    : public chrome_pdf::PdfAccessibilityImageFetcher {
+ public:
+  TestPdfAccessibilityImageFetcher() = default;
+  ~TestPdfAccessibilityImageFetcher() override = default;
+
+  // chrome_pdf::PdfAccessibilityImageFetcher:
+  SkBitmap GetImageBitmap(uint32_t page_index,
+                          int32_t page_object_index,
+                          uint32_t max_image_dimension) override {
+    return SkBitmap();
+  }
+};
+
 struct ImagePosition {
   int32_t page_index;
   int32_t page_object_index;
@@ -428,9 +443,11 @@ class TestPdfAccessibilityTree : public PdfAccessibilityTree {
  public:
   TestPdfAccessibilityTree(
       content::RenderFrame* render_frame,
-      chrome_pdf::PdfAccessibilityActionHandler* action_handler)
+      chrome_pdf::PdfAccessibilityActionHandler* action_handler,
+      chrome_pdf::PdfAccessibilityImageFetcher* image_fetcher)
       : PdfAccessibilityTree(render_frame,
                              action_handler,
+                             image_fetcher,
                              /*plugin_container=*/nullptr) {
     ForcePluginAXObjectForTesting(blink::WebAXObject::FromWebNode(
         render_frame->GetWebFrame()->GetDocument().Body()));
@@ -587,7 +604,7 @@ class PdfAccessibilityTreeTest : public content::RenderViewTest {
     ASSERT_TRUE(render_frame->GetRenderAccessibility());
 
     pdf_accessibility_tree_ = std::make_unique<TestPdfAccessibilityTree>(
-        render_frame, &action_handler_);
+        render_frame, &action_handler_, &image_fetcher_);
     WaitForThreadTasks();
   }
 
@@ -876,6 +893,7 @@ class PdfAccessibilityTreeTest : public content::RenderViewTest {
   chrome_pdf::AccessibilityPageObjects page_objects_;
   std::unique_ptr<TestPdfAccessibilityTree> pdf_accessibility_tree_;
   TestPdfAccessibilityActionHandler action_handler_;
+  TestPdfAccessibilityImageFetcher image_fetcher_;
 };
 
 TEST_F(PdfAccessibilityTreeTest, TestEmptyPDFPage) {
@@ -7737,6 +7755,35 @@ TEST_F(PdfAccessibilityTreeTest, HeuristicOrderedListLowerAlphaContinuesPastH) {
       ListStartReason::kLowerAlphaStartsAboveA, 1);
 }
 
+// A new list starting at "x." is lettered, since "x" would start partway
+// through a Roman numeral list.
+TEST_F(PdfAccessibilityTreeTest, HeuristicOrderedListLowerAlphaStartsAtX) {
+  base::HistogramTester histogram_tester;
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {::features::kPdfAccessibilityHeuristicEnhancements},
+      {chrome_pdf::features::kPdfTags});
+
+  const ui::AXNode* page = SetUpUniformHeuristicPage(
+      {"x.", "Item X", "y.", "Item Y", "z.", "Item Z"},
+      {
+          gfx::RectF(30.0f, 20.0f, 20.0f, 12.0f),
+          gfx::RectF(55.0f, 20.0f, 60.0f, 12.0f),
+          gfx::RectF(30.0f, 35.0f, 20.0f, 12.0f),
+          gfx::RectF(55.0f, 35.0f, 60.0f, 12.0f),
+          gfx::RectF(30.0f, 50.0f, 20.0f, 12.0f),
+          gfx::RectF(55.0f, 50.0f, 60.0f, 12.0f),
+      });
+  ASSERT_NE(nullptr, page);
+  ASSERT_EQ(1u, page->GetChildCount());
+
+  CheckOrderedList(page->GetChildAtIndex(0u), {"Item X", "Item Y", "Item Z"},
+                   {"x. ", "y. ", "z. "});
+  histogram_tester.ExpectUniqueSample(
+      "Accessibility.PdfHeuristics.ListStartReason",
+      ListStartReason::kLowerAlphaStartsAboveA, 1);
+}
+
 // A lone letter followed by a period (e.g. "v." in a case name) needs the next
 // letter to confirm a list, and abbreviations such as "e.g." aren't markers.
 TEST_F(PdfAccessibilityTreeTest,
@@ -7803,6 +7850,307 @@ TEST_F(PdfAccessibilityTreeTest,
 
   CheckOrderedList(page->GetChildAtIndex(0u),
                    {"See clausea) for details", "Second"}, {"1. ", "2. "});
+}
+
+TEST_F(PdfAccessibilityTreeTest, HeuristicOrderedListLowerRomanMarkers) {
+  base::HistogramTester histogram_tester;
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {::features::kPdfAccessibilityHeuristicEnhancements},
+      {chrome_pdf::features::kPdfTags});
+
+  const ui::AXNode* page =
+      SetUpUniformHeuristicPage({"i.", "Item i", "ii.", "Item ii", "iii.",
+                                 "Item iii", "iv.", "Item iv", "v.", "Item v"},
+                                {
+                                    gfx::RectF(30.0f, 20.0f, 20.0f, 12.0f),
+                                    gfx::RectF(55.0f, 20.0f, 60.0f, 12.0f),
+                                    gfx::RectF(30.0f, 35.0f, 20.0f, 12.0f),
+                                    gfx::RectF(55.0f, 35.0f, 60.0f, 12.0f),
+                                    gfx::RectF(30.0f, 50.0f, 20.0f, 12.0f),
+                                    gfx::RectF(55.0f, 50.0f, 60.0f, 12.0f),
+                                    gfx::RectF(30.0f, 65.0f, 20.0f, 12.0f),
+                                    gfx::RectF(55.0f, 65.0f, 60.0f, 12.0f),
+                                    gfx::RectF(30.0f, 80.0f, 20.0f, 12.0f),
+                                    gfx::RectF(55.0f, 80.0f, 60.0f, 12.0f),
+                                });
+  ASSERT_NE(nullptr, page);
+  ASSERT_EQ(1u, page->GetChildCount());
+
+  CheckOrderedList(page->GetChildAtIndex(0u),
+                   {"Item i", "Item ii", "Item iii", "Item iv", "Item v"},
+                   {"i. ", "ii. ", "iii. ", "iv. ", "v. "});
+  histogram_tester.ExpectUniqueSample(
+      "Accessibility.PdfHeuristics.ListStartReason",
+      ListStartReason::kLowerRomanStartsAtI, 1);
+}
+
+TEST_F(PdfAccessibilityTreeTest,
+       HeuristicOrderedListParenthesizedLowerRomanMarkers) {
+  base::HistogramTester histogram_tester;
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {::features::kPdfAccessibilityHeuristicEnhancements},
+      {chrome_pdf::features::kPdfTags});
+
+  const ui::AXNode* page = SetUpUniformHeuristicPage(
+      {"(i) First", "(ii) Second"}, {
+                                        gfx::RectF(30.0f, 40.0f, 90.0f, 12.0f),
+                                        gfx::RectF(30.0f, 57.0f, 110.0f, 12.0f),
+                                    });
+  ASSERT_NE(nullptr, page);
+  ASSERT_EQ(1u, page->GetChildCount());
+
+  CheckOrderedList(page->GetChildAtIndex(0u), {"First", "Second"},
+                   {"(i) ", "(ii) "});
+  histogram_tester.ExpectUniqueSample(
+      "Accessibility.PdfHeuristics.ListStartReason",
+      ListStartReason::kLowerRomanStartsAtI, 1);
+}
+
+// Indented "(i)" items nest under "1." items, and "2." resumes the outer list.
+TEST_F(PdfAccessibilityTreeTest,
+       HeuristicOrderedListLowerRomanNestedInDecimal) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {::features::kPdfAccessibilityHeuristicEnhancements},
+      {chrome_pdf::features::kPdfTags});
+
+  const ui::AXNode* page =
+      SetUpUniformHeuristicPage({"1.", "Item 1", "(i)", "Subitem i", "(ii)",
+                                 "Subitem ii", "2.", "Item 2"},
+                                {
+                                    gfx::RectF(30.0f, 40.0f, 10.0f, 12.0f),
+                                    gfx::RectF(45.0f, 40.0f, 60.0f, 12.0f),
+                                    gfx::RectF(50.0f, 53.0f, 20.0f, 12.0f),
+                                    gfx::RectF(75.0f, 53.0f, 60.0f, 12.0f),
+                                    gfx::RectF(50.0f, 66.0f, 20.0f, 12.0f),
+                                    gfx::RectF(75.0f, 66.0f, 60.0f, 12.0f),
+                                    gfx::RectF(30.0f, 79.0f, 10.0f, 12.0f),
+                                    gfx::RectF(45.0f, 79.0f, 60.0f, 12.0f),
+                                });
+  ASSERT_NE(nullptr, page);
+  ASSERT_EQ(1u, page->GetChildCount());
+
+  const ui::AXNode* top_list = page->GetChildAtIndex(0u);
+  ASSERT_NE(nullptr, top_list);
+  ASSERT_EQ(2u, top_list->GetChildCount());
+  const ui::AXNode* nested_list = CheckListItemWithNestedList(
+      top_list->GetChildAtIndex(0u), "Item 1", "1. ", "ol");
+  CheckOrderedList(nested_list, {"Subitem i", "Subitem ii"}, {"(i) ", "(ii) "});
+  CheckListItem(top_list->GetChildAtIndex(1u), "Item 2", "2. ");
+}
+
+// Indented "(i)" items nest under "(a)" items as Roman numerals, since they
+// don't line up with "(a)".
+TEST_F(PdfAccessibilityTreeTest,
+       HeuristicOrderedListLowerRomanNestedInLowerAlpha) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {::features::kPdfAccessibilityHeuristicEnhancements},
+      {chrome_pdf::features::kPdfTags});
+
+  const ui::AXNode* page =
+      SetUpUniformHeuristicPage({"(a)", "Item a", "(i)", "Subitem i", "(ii)",
+                                 "Subitem ii", "(b)", "Item b"},
+                                {
+                                    gfx::RectF(30.0f, 40.0f, 15.0f, 12.0f),
+                                    gfx::RectF(50.0f, 40.0f, 60.0f, 12.0f),
+                                    gfx::RectF(55.0f, 53.0f, 15.0f, 12.0f),
+                                    gfx::RectF(75.0f, 53.0f, 60.0f, 12.0f),
+                                    gfx::RectF(55.0f, 66.0f, 15.0f, 12.0f),
+                                    gfx::RectF(75.0f, 66.0f, 60.0f, 12.0f),
+                                    gfx::RectF(30.0f, 79.0f, 15.0f, 12.0f),
+                                    gfx::RectF(50.0f, 79.0f, 60.0f, 12.0f),
+                                });
+  ASSERT_NE(nullptr, page);
+  ASSERT_EQ(1u, page->GetChildCount());
+
+  const ui::AXNode* top_list = page->GetChildAtIndex(0u);
+  ASSERT_NE(nullptr, top_list);
+  ASSERT_EQ(2u, top_list->GetChildCount());
+  const ui::AXNode* nested_list = CheckListItemWithNestedList(
+      top_list->GetChildAtIndex(0u), "Item a", "(a) ", "ol");
+  CheckOrderedList(nested_list, {"Subitem i", "Subitem ii"}, {"(i) ", "(ii) "});
+  CheckListItem(top_list->GetChildAtIndex(1u), "Item b", "(b) ");
+}
+
+// Indented "i." items nest under "h." as Roman numerals, and "i." in line with
+// "h." resumes the outer list as a letter.
+TEST_F(PdfAccessibilityTreeTest, HeuristicOrderedListLowerRomanNestedUnderH) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {::features::kPdfAccessibilityHeuristicEnhancements},
+      {chrome_pdf::features::kPdfTags});
+
+  const ui::AXNode* page = SetUpUniformHeuristicPage(
+      {"h.", "Item H", "i.", "Subitem i", "ii.", "Subitem ii", "i.", "Item I"},
+      {
+          gfx::RectF(30.0f, 40.0f, 20.0f, 12.0f),
+          gfx::RectF(55.0f, 40.0f, 60.0f, 12.0f),
+          gfx::RectF(60.0f, 53.0f, 20.0f, 12.0f),
+          gfx::RectF(85.0f, 53.0f, 60.0f, 12.0f),
+          gfx::RectF(60.0f, 66.0f, 20.0f, 12.0f),
+          gfx::RectF(85.0f, 66.0f, 60.0f, 12.0f),
+          gfx::RectF(30.0f, 79.0f, 20.0f, 12.0f),
+          gfx::RectF(55.0f, 79.0f, 60.0f, 12.0f),
+      });
+  ASSERT_NE(nullptr, page);
+  ASSERT_EQ(1u, page->GetChildCount());
+
+  const ui::AXNode* top_list = page->GetChildAtIndex(0u);
+  ASSERT_NE(nullptr, top_list);
+  ASSERT_EQ(2u, top_list->GetChildCount());
+  const ui::AXNode* nested_list = CheckListItemWithNestedList(
+      top_list->GetChildAtIndex(0u), "Item H", "h. ", "ol");
+  CheckOrderedList(nested_list, {"Subitem i", "Subitem ii"}, {"i. ", "ii. "});
+  CheckListItem(top_list->GetChildAtIndex(1u), "Item I", "i. ");
+}
+
+// "v." after "iv." is a Roman numeral, not a letter. A list may start above
+// "i".
+TEST_F(PdfAccessibilityTreeTest,
+       HeuristicOrderedListLowerRomanContinuesPastIV) {
+  base::HistogramTester histogram_tester;
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {::features::kPdfAccessibilityHeuristicEnhancements},
+      {chrome_pdf::features::kPdfTags});
+
+  const ui::AXNode* page = SetUpUniformHeuristicPage(
+      {"iv.", "Item iv", "v.", "Item v", "vi.", "Item vi"},
+      {
+          gfx::RectF(30.0f, 20.0f, 20.0f, 12.0f),
+          gfx::RectF(55.0f, 20.0f, 60.0f, 12.0f),
+          gfx::RectF(30.0f, 35.0f, 20.0f, 12.0f),
+          gfx::RectF(55.0f, 35.0f, 60.0f, 12.0f),
+          gfx::RectF(30.0f, 50.0f, 20.0f, 12.0f),
+          gfx::RectF(55.0f, 50.0f, 60.0f, 12.0f),
+      });
+  ASSERT_NE(nullptr, page);
+  ASSERT_EQ(1u, page->GetChildCount());
+
+  CheckOrderedList(page->GetChildAtIndex(0u), {"Item iv", "Item v", "Item vi"},
+                   {"iv. ", "v. ", "vi. "});
+  histogram_tester.ExpectUniqueSample(
+      "Accessibility.PdfHeuristics.ListStartReason",
+      ListStartReason::kLowerRomanStartsAboveI, 1);
+}
+
+// "x." after "ix." is a Roman numeral, not a letter, and numerals past ten
+// continue the list.
+TEST_F(PdfAccessibilityTreeTest,
+       HeuristicOrderedListLowerRomanContinuesPastIX) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {::features::kPdfAccessibilityHeuristicEnhancements},
+      {chrome_pdf::features::kPdfTags});
+
+  const ui::AXNode* page =
+      SetUpUniformHeuristicPage({"viii.", "Item viii", "ix.", "Item ix", "x.",
+                                 "Item x", "xi.", "Item xi"},
+                                {
+                                    gfx::RectF(30.0f, 20.0f, 20.0f, 12.0f),
+                                    gfx::RectF(55.0f, 20.0f, 60.0f, 12.0f),
+                                    gfx::RectF(30.0f, 33.0f, 20.0f, 12.0f),
+                                    gfx::RectF(55.0f, 33.0f, 60.0f, 12.0f),
+                                    gfx::RectF(30.0f, 46.0f, 20.0f, 12.0f),
+                                    gfx::RectF(55.0f, 46.0f, 60.0f, 12.0f),
+                                    gfx::RectF(30.0f, 59.0f, 20.0f, 12.0f),
+                                    gfx::RectF(55.0f, 59.0f, 60.0f, 12.0f),
+                                });
+  ASSERT_NE(nullptr, page);
+  ASSERT_EQ(1u, page->GetChildCount());
+
+  CheckOrderedList(page->GetChildAtIndex(0u),
+                   {"Item viii", "Item ix", "Item x", "Item xi"},
+                   {"viii. ", "ix. ", "x. ", "xi. "});
+}
+
+// "v." after a lettered sublist follows the Roman list it lines up with, not
+// the innermost lettered list.
+TEST_F(PdfAccessibilityTreeTest,
+       HeuristicOrderedListLowerRomanWithLowerAlphaSublist) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {::features::kPdfAccessibilityHeuristicEnhancements},
+      {chrome_pdf::features::kPdfTags});
+
+  const ui::AXNode* page = SetUpUniformHeuristicPage(
+      {"iv.", "Item iv", "a.", "Subitem A", "b.", "Subitem B", "v.", "Item v"},
+      {
+          gfx::RectF(30.0f, 40.0f, 20.0f, 12.0f),
+          gfx::RectF(55.0f, 40.0f, 60.0f, 12.0f),
+          gfx::RectF(60.0f, 53.0f, 20.0f, 12.0f),
+          gfx::RectF(85.0f, 53.0f, 60.0f, 12.0f),
+          gfx::RectF(60.0f, 66.0f, 20.0f, 12.0f),
+          gfx::RectF(85.0f, 66.0f, 60.0f, 12.0f),
+          gfx::RectF(30.0f, 79.0f, 20.0f, 12.0f),
+          gfx::RectF(55.0f, 79.0f, 60.0f, 12.0f),
+      });
+  ASSERT_NE(nullptr, page);
+  ASSERT_EQ(1u, page->GetChildCount());
+
+  const ui::AXNode* top_list = page->GetChildAtIndex(0u);
+  ASSERT_NE(nullptr, top_list);
+  ASSERT_EQ(2u, top_list->GetChildCount());
+  const ui::AXNode* nested_list = CheckListItemWithNestedList(
+      top_list->GetChildAtIndex(0u), "Item iv", "iv. ", "ol");
+  CheckOrderedList(nested_list, {"Subitem A", "Subitem B"}, {"a. ", "b. "});
+  CheckListItem(top_list->GetChildAtIndex(1u), "Item v", "v. ");
+}
+
+// Non-standard numerals aren't markers, and a lone "vi." needs "vii." to
+// confirm a list.
+TEST_F(PdfAccessibilityTreeTest, HeuristicOrderedListLowerRomanNotList) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {::features::kPdfAccessibilityHeuristicEnhancements},
+      {chrome_pdf::features::kPdfTags});
+
+  const ui::AXNode* page = SetUpUniformHeuristicPage(
+      {"iiii. Not a list", "vx. Not a list", "vi. Not a list"},
+      {
+          gfx::RectF(30.0f, 20.0f, 160.0f, 12.0f),
+          gfx::RectF(30.0f, 33.0f, 140.0f, 12.0f),
+          gfx::RectF(30.0f, 46.0f, 140.0f, 12.0f),
+      });
+  ASSERT_NE(nullptr, page);
+  ASSERT_EQ(1u, page->GetChildCount());
+
+  CheckParagraph(page->GetChildAtIndex(0u),
+                 "iiii. Not a listvx. Not a listvi. Not a list");
+}
+
+// An out-of-sequence Roman numeral ends the item instead of being absorbed as
+// wrapped text, like "4." after "2.".
+TEST_F(PdfAccessibilityTreeTest,
+       HeuristicOrderedListLowerRomanOutOfSequenceEndsItem) {
+  base::HistogramTester histogram_tester;
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {::features::kPdfAccessibilityHeuristicEnhancements},
+      {chrome_pdf::features::kPdfTags});
+
+  const ui::AXNode* page = SetUpUniformHeuristicPage(
+      {"i.", "Item i", "ii.", "Item ii", "iv.", "Item iv"},
+      {
+          gfx::RectF(30.0f, 20.0f, 20.0f, 12.0f),
+          gfx::RectF(55.0f, 20.0f, 60.0f, 12.0f),
+          gfx::RectF(30.0f, 33.0f, 20.0f, 12.0f),
+          gfx::RectF(55.0f, 33.0f, 60.0f, 12.0f),
+          gfx::RectF(30.0f, 46.0f, 20.0f, 12.0f),
+          gfx::RectF(55.0f, 46.0f, 60.0f, 12.0f),
+      });
+  ASSERT_NE(nullptr, page);
+  ASSERT_EQ(2u, page->GetChildCount());
+
+  CheckOrderedList(page->GetChildAtIndex(0u), {"Item i", "Item ii"},
+                   {"i. ", "ii. "});
+  CheckParagraph(page->GetChildAtIndex(1u), "iv.Item iv");
+  histogram_tester.ExpectUniqueSample(
+      "Accessibility.PdfHeuristics.ListEndReason",
+      ListEndReason::kOutOfSequenceMarker, 1);
 }
 
 TEST_F(PdfAccessibilityTreeTest, HeuristicOrderedListThreeDigitMarkers) {
@@ -9531,6 +9879,7 @@ TEST_F(PdfAccessibilityTreeTest,
 }
 
 TEST_F(PdfAccessibilityTreeTest, HeuristicGridTableRejectsTableWithLink) {
+  base::HistogramTester histogram_tester;
   base::test::ScopedFeatureList feature_list;
   feature_list.InitWithFeatures(
       {::features::kPdfAccessibilityHeuristicEnhancements},
@@ -9562,9 +9911,13 @@ TEST_F(PdfAccessibilityTreeTest, HeuristicGridTableRejectsTableWithLink) {
   for (size_t i = 0; i < page->GetChildCount(); ++i) {
     EXPECT_NE(ax::mojom::Role::kTable, page->GetChildAtIndex(i)->GetRole());
   }
+  histogram_tester.ExpectUniqueSample(
+      "Accessibility.PdfHeuristics.GridTableCandidateOutcome",
+      TableCandidateOutcome::kHasAnnotation, 1);
 }
 
 TEST_F(PdfAccessibilityTreeTest, HeuristicGridTableRejectsTableWithHighlight) {
+  base::HistogramTester histogram_tester;
   base::test::ScopedFeatureList feature_list;
   feature_list.InitWithFeatures(
       {::features::kPdfAccessibilityHeuristicEnhancements},
@@ -9594,10 +9947,14 @@ TEST_F(PdfAccessibilityTreeTest, HeuristicGridTableRejectsTableWithHighlight) {
   for (size_t i = 0; i < page->GetChildCount(); ++i) {
     EXPECT_NE(ax::mojom::Role::kTable, page->GetChildAtIndex(i)->GetRole());
   }
+  histogram_tester.ExpectUniqueSample(
+      "Accessibility.PdfHeuristics.GridTableCandidateOutcome",
+      TableCandidateOutcome::kHasAnnotation, 1);
 }
 
 TEST_F(PdfAccessibilityTreeTest,
        HeuristicGridTableRejectsTableWithFormGraphic) {
+  base::HistogramTester histogram_tester;
   base::test::ScopedFeatureList feature_list;
   feature_list.InitWithFeatures(
       {::features::kPdfAccessibilityHeuristicEnhancements},
@@ -9629,6 +9986,9 @@ TEST_F(PdfAccessibilityTreeTest,
   for (size_t i = 0; i < page->GetChildCount(); ++i) {
     EXPECT_NE(ax::mojom::Role::kTable, page->GetChildAtIndex(i)->GetRole());
   }
+  histogram_tester.ExpectUniqueSample(
+      "Accessibility.PdfHeuristics.GridTableCandidateOutcome",
+      TableCandidateOutcome::kHasAnnotation, 1);
 }
 
 TEST_F(PdfAccessibilityTreeTest,

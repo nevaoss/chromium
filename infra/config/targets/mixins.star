@@ -2006,17 +2006,6 @@ targets.mixin(
     ),
 )
 
-# Pixel 8
-targets.mixin(
-    name = "shiba",
-    swarming = targets.swarming(
-        dimensions = {
-            "device_type": "shiba",
-            "os": "Android",
-        },
-    ),
-)
-
 targets.mixin(
     name = "out_dir_arg",
     args = [
@@ -2119,6 +2108,18 @@ targets.mixin(
     ),
 )
 
+# Pixel 9 on Android 15
+targets.mixin(
+    name = "tokay_on_15",
+    swarming = targets.swarming(
+        dimensions = {
+            "device_type": "tokay",
+            "device_os": "AP4A.241205.013",  # Android 15
+            "os": "Android",
+        },
+    ),
+)
+
 targets.mixin(
     name = "updater-default-pool",
     swarming = targets.swarming(
@@ -2218,7 +2219,6 @@ targets.mixin(
         "--initialize-webgpu-adapter-at-startup-timeout-ms=60000",
     ],
     linux_args = [
-        "--no-xvfb",
         "--additional-driver-flag=--enable-features=Vulkan",
     ],
     merge = targets.merge(
@@ -2518,12 +2518,12 @@ targets.mixin(
     name = "xcode_27_beta",
     args = [
         "--xcode-build-version",
-        "27c5020n",
+        "27c5035i",
     ],
     swarming = targets.swarming(
         named_caches = [
             swarming.cache(
-                name = "xcode_ios_27c5020n",
+                name = "xcode_ios_27c5035i",
                 path = "Xcode.app",
             ),
         ],

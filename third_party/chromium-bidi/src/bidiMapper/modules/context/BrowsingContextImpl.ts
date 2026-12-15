@@ -22,6 +22,7 @@ import {
   BrowsingContext,
   ChromiumBidi,
   type Emulation,
+  type GoogBrowsingContext,
   InvalidArgumentException,
   InvalidSelectorException,
   NoSuchElementException,
@@ -66,6 +67,11 @@ interface CdpEventSubscriber {
   ): void;
 }
 
+// Shared across all BrowsingContextImpl instances (including sibling Mapper
+// instances in the same tab) so internal helper sandboxes stay hidden across
+// mappers.
+const HIDDEN_SANDBOX = uuidv4();
+
 export class BrowsingContextImpl {
   static readonly LOGGER_PREFIX: `${LogType.debug}:browsingContext` =
     `${LogType.debug}:browsingContext` as const;
@@ -75,8 +81,6 @@ export class BrowsingContextImpl {
   /** The ID of this browsing context. */
   readonly #id: BrowsingContext.BrowsingContext;
   readonly userContext: string;
-  // Used for running helper scripts.
-  readonly #hiddenSandbox = uuidv4();
   // Maps active CDP download GUIDs initiated in this context to their info from
   // `Browser.downloadWillBegin`. Required to populate `browsingContext.downloadEnd`
   // because CDP's `Browser.downloadProgress` event only provides `guid`, `state`,
@@ -139,7 +143,7 @@ export class BrowsingContextImpl {
     this.#originalOpener = originalOpener;
 
     // Register helper realm as hidden, so that it will not be reported to the user.
-    this.#realmStorage.hiddenSandboxes.add(this.#hiddenSandbox);
+    this.#realmStorage.hiddenSandboxes.add(HIDDEN_SANDBOX);
 
     this.#navigationTracker = new NavigationTracker(
       url,
@@ -291,12 +295,33 @@ export class BrowsingContextImpl {
       // just return,
       return;
     }
+    if (parentId === null) {
+      return;
+    }
+    const parent = this.#browsingContextStorage.findContext(parentId);
+    if (parent === undefined) {
+      this.#logger?.(LogType.debugError)?.(
+        `Parent context ${parentId} not found`,
+      );
+      return;
+    }
+    // Reject parents that are descendants of this context to prevent cycles in
+    // `top` and `allChildren`.
+    for (
+      let ancestor: BrowsingContextImpl | null = parent;
+      ancestor !== null;
+      ancestor = ancestor.parent
+    ) {
+      if (ancestor === this) {
+        this.#logger?.(LogType.debugError)?.(
+          `Parent context ${parentId} would create a cycle for ${this.id}`,
+        );
+        return;
+      }
+    }
 
     this.#parentId = parentId;
-
-    if (!this.isTopLevelContext()) {
-      this.parent!.addChild(this.id);
-    }
+    parent.addChild(this.id);
     // The top-level context is known only now: move the dialog listeners to
     // its CDP target.
     this.#initListeners();
@@ -379,7 +404,7 @@ export class BrowsingContextImpl {
 
   /** Returns a sandbox for internal helper scripts which is not exposed to the user.*/
   async getOrCreateHiddenSandbox(): Promise<Realm> {
-    return await this.#getOrCreateSandboxInternal(this.#hiddenSandbox);
+    return await this.#getOrCreateSandboxInternal(HIDDEN_SANDBOX);
   }
 
   /** Returns a sandbox which is exposed to user. */
@@ -918,14 +943,30 @@ export class BrowsingContextImpl {
         this.id,
       );
 
+      const handlePromptAutomatically = (accept: boolean) => {
+        void this.handleUserPrompt(accept).catch((error) => {
+          // Another Mapper instance or session teardown may have already
+          // closed the dialog or detached the session while this command was
+          // in flight.
+          if (
+            !this.#cdpTarget.cdpClient.isCloseError(error) &&
+            !(error as {message?: string})?.message?.includes(
+              'No dialog is showing',
+            )
+          ) {
+            this.#logger?.(LogType.debugError)?.(error);
+          }
+        });
+      };
+
       switch (promptHandler) {
         // Based on `unhandledPromptBehavior`, check if the prompt should be handled
         // automatically (`accept`, `dismiss`) or wait for the user to do it.
         case Session.UserPromptHandlerType.Accept:
-          void this.handleUserPrompt(true);
+          handlePromptAutomatically(true);
           break;
         case Session.UserPromptHandlerType.Dismiss:
-          void this.handleUserPrompt(false);
+          handlePromptAutomatically(false);
           break;
         case Session.UserPromptHandlerType.Ignore:
           break;
@@ -2124,6 +2165,191 @@ export class BrowsingContextImpl {
     return {
       nodes: resultNodes.filter((result) => result.type === 'node'),
     };
+  }
+
+  /**
+   * Returns the accessibility tree of the document of this context. The tree
+   * does not include the documents of the child contexts.
+   */
+  async getAccessibilityTree(): Promise<GoogBrowsingContext.GetAccessibilityTreeResult> {
+    // `Accessibility.enable` keeps the accessibility node IDs consistent
+    // between the calls.
+    await this.#cdpTarget.cdpClient.sendCommand('Accessibility.enable');
+
+    // A shared ID contains the document ID. Read the document ID before the
+    // CDP command and compare it after the command. A different value shows
+    // that the context navigated, and the nodes can belong to the previous
+    // document.
+    const documentId = this.#loaderId;
+    if (documentId === undefined) {
+      throw new UnsupportedOperationException(
+        `Context ${this.id} has no document`,
+      );
+    }
+    const {nodes: axNodes} = await this.#cdpTarget.cdpClient.sendCommand(
+      'Accessibility.getFullAXTree',
+      {frameId: this.id},
+    );
+    if (documentId !== this.#loaderId) {
+      throw new UnsupportedOperationException(
+        `Context ${this.id} navigated during the command`,
+      );
+    }
+    return {root: this.#buildAccessibilityTree(axNodes, documentId)};
+  }
+
+  /**
+   * Returns true if the CDP node is the root node of the document of a child
+   * context. Only the root node of a document has the `frameId` attribute.
+   */
+  #isChildDocumentAxNode(axNode: Protocol.Accessibility.AXNode): boolean {
+    return axNode.frameId !== undefined && axNode.frameId !== this.id;
+  }
+
+  #buildAccessibilityTree(
+    axNodes: Protocol.Accessibility.AXNode[],
+    documentId: string,
+  ): GoogBrowsingContext.AccessibilityNode {
+    const axNodesById = new Map<string, Protocol.Accessibility.AXNode>();
+    for (const axNode of axNodes) {
+      axNodesById.set(axNode.nodeId, axNode);
+    }
+    const axRoot = axNodes.find(
+      (axNode) =>
+        axNode.parentId === undefined && !this.#isChildDocumentAxNode(axNode),
+    );
+    if (axRoot === undefined) {
+      throw new UnsupportedOperationException(
+        `Context ${this.id} has no accessibility tree`,
+      );
+    }
+
+    // CDP returns also the ignored nodes. The accessibility tree does not
+    // contain them. The result contains the root node and each node that is
+    // not ignored. The tree excludes the documents of the child contexts.
+    const nodesById = new Map<string, GoogBrowsingContext.AccessibilityNode>();
+    for (const axNode of axNodes) {
+      if (
+        this.#isChildDocumentAxNode(axNode) ||
+        (axNode.ignored && axNode !== axRoot)
+      ) {
+        continue;
+      }
+      nodesById.set(
+        axNode.nodeId,
+        this.#toAccessibilityNode(axNode, documentId),
+      );
+    }
+
+    for (const [nodeId, node] of nodesById) {
+      node.children.push(
+        ...this.#getAccessibilityNodeChildren(
+          axNodesById.get(nodeId)!,
+          axNodesById,
+          nodesById,
+        ),
+      );
+    }
+    return nodesById.get(axRoot.nodeId)!;
+  }
+
+  /**
+   * Returns the children of the given CDP node in the result tree, in tree
+   * order.
+   *
+   * `nodesById` contains only the nodes of the result tree. A CDP child node
+   * that is not in `nodesById` is an ignored node. The children of the ignored
+   * node replace the ignored node. The replacement applies again to each
+   * ignored node below. For example, the CDP tree
+   *
+   *   list
+   *   ├── none (ignored)
+   *   │   ├── listitem "A"
+   *   │   └── listitem "B"
+   *   └── listitem "C"
+   *
+   * gives the children `listitem "A"`, `listitem "B"`, `listitem "C"` for the
+   * `list` node.
+   *
+   * The method uses a stack and not recursion, because a chain of ignored
+   * nodes can be long.
+   */
+  #getAccessibilityNodeChildren(
+    axNode: Protocol.Accessibility.AXNode,
+    axNodesById: Map<string, Protocol.Accessibility.AXNode>,
+    nodesById: Map<string, GoogBrowsingContext.AccessibilityNode>,
+  ): GoogBrowsingContext.AccessibilityNode[] {
+    const children: GoogBrowsingContext.AccessibilityNode[] = [];
+    // The stack contains the IDs of the CDP nodes to examine. The last element
+    // is the next node in tree order.
+    const pendingIds = [...(axNode.childIds ?? [])].reverse();
+    while (pendingIds.length > 0) {
+      const axChild = axNodesById.get(pendingIds.pop()!);
+      if (axChild === undefined || this.#isChildDocumentAxNode(axChild)) {
+        continue;
+      }
+      const child = nodesById.get(axChild.nodeId);
+      if (child !== undefined) {
+        children.push(child);
+        continue;
+      }
+      // The child is an ignored node. Examine its children in its place.
+      pendingIds.push(...[...(axChild.childIds ?? [])].reverse());
+    }
+    return children;
+  }
+
+  #toAccessibilityNode(
+    axNode: Protocol.Accessibility.AXNode,
+    documentId: string,
+  ): GoogBrowsingContext.AccessibilityNode {
+    const toText = (value: unknown) =>
+      typeof value === 'string' ? value : JSON.stringify(value);
+
+    const node: GoogBrowsingContext.AccessibilityNode = {
+      accessibilityId: axNode.nodeId,
+      children: [],
+    };
+    const properties: Record<string, string> = {};
+    for (const property of axNode.properties ?? []) {
+      const {value, relatedNodes} = property.value;
+      if (relatedNodes !== undefined) {
+        // The data of a relation property is in `relatedNodes`. The value is
+        // the space-separated list of the shared IDs of the related DOM nodes.
+        properties[property.name] = relatedNodes
+          .map((related) =>
+            getSharedId(this.id, documentId, related.backendDOMNodeId),
+          )
+          .join(' ');
+      } else if (value !== undefined) {
+        properties[property.name] = toText(value);
+      }
+    }
+    // The node type has no `description` and `value` fields. Add them to the
+    // properties.
+    if (
+      axNode.description?.value !== undefined &&
+      axNode.description.value !== ''
+    ) {
+      properties['description'] = toText(axNode.description.value);
+    }
+    if (axNode.value?.value !== undefined) {
+      properties['value'] = toText(axNode.value.value);
+    }
+
+    if (axNode.name?.value !== undefined && axNode.name.value !== '') {
+      node.name = toText(axNode.name.value);
+    }
+    if (Object.keys(properties).length > 0) {
+      node.properties = properties;
+    }
+    if (axNode.role?.value !== undefined) {
+      node.role = toText(axNode.role.value);
+    }
+    if (axNode.backendDOMNodeId !== undefined) {
+      node.sharedId = getSharedId(this.id, documentId, axNode.backendDOMNodeId);
+    }
+    return node;
   }
 
   #getAllRelatedCdpTargets() {

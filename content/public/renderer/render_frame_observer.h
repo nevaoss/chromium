@@ -24,7 +24,6 @@
 #include "third_party/blink/public/common/subresource_load_metrics.h"
 #include "third_party/blink/public/common/tokens/tokens.h"
 #include "third_party/blink/public/common/use_counter/use_counter_feature.h"
-#include "third_party/blink/public/mojom/devtools/console_message.mojom-shared.h"
 #include "third_party/blink/public/mojom/frame/lifecycle.mojom.h"
 #include "third_party/blink/public/mojom/loader/resource_load_info.mojom-shared.h"
 #include "third_party/blink/public/mojom/scroll/scroll_enums.mojom-shared.h"
@@ -158,19 +157,6 @@ class CONTENT_EXPORT RenderFrameObserver {
   // more details.
   virtual void WillDetach(blink::DetachReason detach_reason) {}
 
-  // Called when we receive a console message from Blink for which we requested
-  // extra details (like the stack trace). |message| is the error message,
-  // |source| is the Blink-reported source of the error (either external or
-  // internal), and |stack_trace| is the stack trace of the error in a
-  // human-readable format (each frame is formatted as
-  // "\n    at function_name (source:line_number:column_number)").
-  virtual void DetailedConsoleMessageAdded(
-      const std::u16string& message,
-      const std::u16string& source,
-      const std::u16string& stack_trace,
-      uint32_t line_number,
-      blink::mojom::ConsoleMessageLevel level) {}
-
   // Called when an interesting (from document lifecycle perspective),
   // compositor-driven layout had happened. This is a reasonable hook to use
   // to inspect the document and layout information, since it is in a clean
@@ -180,23 +166,6 @@ class CONTENT_EXPORT RenderFrameObserver {
 
   // Notification when the First Scroll Delay becomes available.
   virtual void DidObserveFirstScrollDelay(base::TimeDelta first_scroll_delay) {}
-
-  // Notification when the renderer uses subresources.
-  // It is called when there is a subresouce load. The reported values via
-  // arguments are cumulative. They are NOT a difference from the previous call.
-  //
-  // TODO(crbug.com/404425954): `DidObserveSubresourceLoad()` is going to be
-  // deprecated. Use `SetSubresourceLoadCallback()` in `RenderFrame` instead.
-  virtual void DidObserveSubresourceLoad(
-      const blink::SubresourceLoadMetrics& subresource_load_metrics) {}
-
-  // Notification when the renderer observes a new use counter usage during a
-  // page load. This is used for UseCounter metrics.
-  //
-  // TODO(crbug.com/404425954): `DidObserveNewFeatureUsage()` is going to be
-  // deprecated. Use `SetNewFeatureUsageCallback()` in `RenderFrame` instead.
-  virtual void DidObserveNewFeatureUsage(
-      const blink::UseCounterFeature& feature) {}
 
   // Notification when the renderer a response started, completed or canceled.
   // Complete or Cancel is guaranteed to be called for a response that started.

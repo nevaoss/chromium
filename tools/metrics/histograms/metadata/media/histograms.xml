@@ -914,6 +914,19 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram name="Media.Android.MediaCodec.OutputFrame.Eligibility"
+    enum="MediaCodecOutputFrameEligibility" expires_after="2027-09-01">
+  <owner>philyan@chromium.org</owner>
+  <owner>media-dev-uma@chromium.org</owner>
+  <summary>
+    Android: whether a MediaCodec video decoder instance can use OutputFrames
+    (block model output), or the first reason it can't. Recorded once per codec
+    instance when the codec is configured, only on Android 17 26Q4+ with the
+    MediaCodecBlockModel feature enabled. NoBlockModel then means that the
+    decoder uses a MediaCrypto while MediaCodecBlockModelEncrypted is disabled.
+  </summary>
+</histogram>
+
 <histogram name="Media.Android.MediaCodec.VideoInputExceedsMaxCapacity"
     enum="Boolean" expires_after="2027-03-24">
   <owner>sobek@google.com</owner>
@@ -2586,6 +2599,32 @@ chromium-metrics-reviews@google.com.
   <summary>
     Records the error code associated with a failed Symphonia audio decoder
     decoding attempt.
+  </summary>
+</histogram>
+
+<histogram name="Media.Audio.Symphonia.DemuxerFallbackContainer"
+    enum="MediaContainers" expires_after="2027-08-01">
+  <owner>jophba@chromium.org</owner>
+  <owner>media-dev-uma@chromium.org</owner>
+  <summary>
+    Records the container of media that SymphoniaDemuxer handed to FFmpegDemuxer
+    instead of demuxing, each time that happens. For the
+    FallbackSniffedContainerDisabled outcome of
+    Media.Audio.Symphonia.DemuxerInitResult, this is the container found at the
+    start of the stream. For the other fallback outcomes, it is the container
+    that Symphonia found.
+  </summary>
+</histogram>
+
+<histogram name="Media.Audio.Symphonia.DemuxerInitResult"
+    enum="SymphoniaDemuxerInitResult" expires_after="2027-08-01">
+  <owner>jophba@chromium.org</owner>
+  <owner>media-dev-uma@chromium.org</owner>
+  <summary>
+    Records the outcome of each SymphoniaDemuxer initialization: whether
+    Symphonia demuxed the media, fell back to FFmpegDemuxer (and why), or failed
+    with an error. SymphoniaDemuxer is only used when the kSymphoniaDemuxing
+    feature is enabled.
   </summary>
 </histogram>
 
@@ -5230,16 +5269,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Media.GetDisplayMedia.Constraints.SelfBrowserSurface"
-    enum="GetDisplayMediaIncludeExcludeConstraint" expires_after="2023-05-07">
-  <owner>eladalon@chromium.org</owner>
-  <owner>fbeaufort@chromium.org</owner>
-  <summary>
-    Records whether getDisplayMedia was called with the selfBrowserSurface
-    constraint.
-  </summary>
-</histogram>
-
 <histogram name="Media.GetDisplayMedia.Constraints.SuppressLocalAudioPlayback"
     enum="GetDisplayMediaBooleanConstraint" expires_after="2023-05-07">
   <owner>eladalon@chromium.org</owner>
@@ -5248,16 +5277,6 @@ chromium-metrics-reviews@google.com.
   <summary>
     Records whether getDisplayMedia was called with the
     suppressLocalAudioPlayback constraint.
-  </summary>
-</histogram>
-
-<histogram name="Media.GetDisplayMedia.Constraints.SurfaceSwitching"
-    enum="GetDisplayMediaIncludeExcludeConstraint" expires_after="2023-05-07">
-  <owner>eladalon@chromium.org</owner>
-  <owner>fbeaufort@chromium.org</owner>
-  <summary>
-    Records whether getDisplayMedia was called with the surfaceSwitching
-    constraint.
   </summary>
 </histogram>
 
@@ -5283,8 +5302,10 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.GetDisplayMedia.RequiresUserActivationResult"
-    enum="GetDisplayMediaTransientActivation" expires_after="2025-03-14">
-  <owner>eladalon@chromium.org</owner>
+    enum="GetDisplayMediaTransientActivation" expires_after="2027-11-12">
+  <owner>tovep@chromium.org</owner>
+  <owner>agpalak@chromium.org</owner>
+  <owner>kron@chromium.org</owner>
   <owner>fbeaufort@chromium.org</owner>
   <owner>hendrich@chromium.org</owner>
   <summary>
@@ -5293,6 +5314,9 @@ chromium-metrics-reviews@google.com.
     once `blink::features::kGetDisplayMediaRequiresUserActivation` is enabled
     and can be bypassed with the `ScreenCaptureWithoutGestureAllowedForOrigins`
     policy.
+
+    Warning: this histogram was expired from 2025-03-14 to 2026-11-12; data may
+    be missing.
   </summary>
 </histogram>
 
@@ -5784,7 +5808,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.MediaDevices.GetAllScreensMedia.Result3"
-    enum="UserMediaRequestResult" expires_after="2026-12-31">
+    enum="UserMediaRequestResult" expires_after="2027-11-15">
   <owner>simonha@google.com</owner>
   <owner>rtc-meet-in-chrome@google.com</owner>
   <summary>
@@ -8354,7 +8378,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.VideoCapture.CreateDeviceSuccessLatency" units="ms"
-    expires_after="2027-05-09">
+    expires_after="2027-11-15">
   <owner>herre@google.com</owner>
   <owner>rtc-meet-in-chrome@google.com</owner>
   <summary>
@@ -8380,7 +8404,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.VideoCapture.Device.Opened.PixelFormat"
-    enum="VideoPixelFormatUnion" expires_after="2027-01-03">
+    enum="VideoPixelFormatUnion" expires_after="2027-11-15">
   <owner>bryantchandler@chromium.org</owner>
   <owner>openscreen-eng@google.com</owner>
   <summary>
@@ -8390,7 +8414,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.VideoCapture.Device.SupportedPixelFormat"
-    enum="VideoPixelFormatUnion" expires_after="2027-01-03">
+    enum="VideoPixelFormatUnion" expires_after="2027-11-15">
   <owner>eshr@google.com</owner>
   <owner>handellm@google.com</owner>
   <owner>bryantchandler@chromium.org</owner>
@@ -8423,7 +8447,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.VideoCapture.Error" enum="VideoCaptureError"
-    expires_after="2027-05-09">
+    expires_after="2027-11-15">
   <owner>hiroh@chromium.org</owner>
   <owner>chromeos-gfx-video@chromium.org</owner>
   <owner>guidou@chromium.org</owner>
@@ -8531,7 +8555,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.VideoCapture.Start" enum="Boolean"
-    expires_after="2026-11-22">
+    expires_after="2027-11-15">
   <owner>toprice@chromium.org</owner>
   <owner>guidou@chromium.org</owner>
   <summary>
@@ -8541,7 +8565,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.VideoCapture.StartErrorCode{ApiType}"
-    enum="VideoCaptureError" expires_after="2027-04-11">
+    enum="VideoCaptureError" expires_after="2027-11-15">
   <owner>agpalak@chromium.org</owner>
   <owner>toprice@chromium.org</owner>
   <owner>rtc-meet-in-chrome@google.com</owner>
@@ -8558,7 +8582,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.VideoCapture.StartOutcome"
-    enum="VideoCaptureStartOutcome" expires_after="2027-04-18">
+    enum="VideoCaptureStartOutcome" expires_after="2027-11-15">
   <owner>toprice@chromium.org</owner>
   <owner>guidou@chromium.org</owner>
   <summary>
@@ -10013,6 +10037,17 @@ chromium-metrics-reviews@google.com.
     Records when the GPU context for the MirroringGpuFactoriesFactory instance
     is lost. This should prompt a renegotiation without that hardware encoder
     configuration being offered.
+  </summary>
+</histogram>
+
+<histogram name="MediaRouter.MirroringService.LoweredHardwareFrameRate"
+    enum="VideoCodec" expires_after="2027-08-01">
+  <owner>jophba@chromium.org</owner>
+  <owner>openscreen-eng@google.com</owner>
+  <summary>
+    Records the video codec when a hardware encoder fails above 30 FPS during a
+    mirroring session, prompting an in-place fallback to 30 FPS hardware
+    encoding before denylisting the codec.
   </summary>
 </histogram>
 

@@ -175,7 +175,6 @@ public class ToolbarPositionController implements OnSharedPreferenceChangeListen
     private @Nullable EdgeToEdgeController mEdgeToEdgeController;
     private @Nullable Callback<EdgeToEdgeController> mEdgeToEdgeControllerCallback;
     private int mTopInset;
-    private boolean mIsFirstPositionChange;
 
     private final SettableNonNullObservableSupplier<Integer> mCurrentPosition;
     private final NonNullObservableSupplier<Integer> mKeyboardHeightSupplier;
@@ -275,7 +274,6 @@ public class ToolbarPositionController implements OnSharedPreferenceChangeListen
         mActiveTabSupplier = activeTabSupplier;
         mTopAnchorViewIdSupplier = topAnchorViewIdSupplier;
 
-        mIsFirstPositionChange = true;
         mHairlineHeight =
                 context.getResources().getDimensionPixelSize(R.dimen.toolbar_hairline_height);
 
@@ -287,7 +285,12 @@ public class ToolbarPositionController implements OnSharedPreferenceChangeListen
         mIsFindInPageShowingObserver = (showing) -> updateCurrentPosition();
         mIsPictureInPictureShowingObserver = (showing) -> updateCurrentPosition();
         mKeyboardVisibilityListener =
-                (showing) -> updateCurrentPosition(/* prefStateChanged= */ false);
+                new KeyboardVisibilityListener() {
+                    @Override
+                    public void keyboardObscuringChanged(boolean isObscuring) {
+                        updateCurrentPosition(/* prefStateChanged= */ false);
+                    }
+                };
 
         mIsNtpWithFakeboxShowingSupplier.addSyncObserverAndPostIfNonNull(mIsNtpShowingObserver);
         mIsTabSwitcherFinishedShowingSupplier.addSyncObserverAndPostIfNonNull(
@@ -376,9 +379,12 @@ public class ToolbarPositionController implements OnSharedPreferenceChangeListen
 
                     @Override
                     public void onBrowserControlsOffsetUpdate(int layerYOffset) {
-                        if (mLayerVisibility == LayerVisibility.VISIBLE) {
+                        if (mLayerVisibility != LayerVisibility.HIDDEN) {
                             mLayerOffset = layerYOffset;
-                            updateViewOffset(this, mToolbarProgressBarContainer);
+
+                            if (mCurrentPosition.get() == ControlsPosition.BOTTOM) {
+                                updateViewOffset(this, mToolbarProgressBarContainer);
+                            }
                         }
                     }
                 };
@@ -391,7 +397,12 @@ public class ToolbarPositionController implements OnSharedPreferenceChangeListen
         mKeyboardHeightProgressBarCallback =
                 (height) -> updateViewOffset(mProgressBarLayer, mToolbarProgressBarContainer);
         mKeyboardVisibilityViewOffsetCallback =
-                (showing) -> updateViewOffset(mBottomToolbarLayer, mControlContainer.getView());
+                new KeyboardVisibilityListener() {
+                    @Override
+                    public void keyboardObscuringChanged(boolean isObscuring) {
+                        updateViewOffset(mBottomToolbarLayer, mControlContainer.getView());
+                    }
+                };
         mFormFieldViewOffsetCallback =
                 (focused) -> updateViewOffset(mProgressBarLayer, mToolbarProgressBarContainer);
         mControlContainerTranslationCallback =
@@ -698,8 +709,6 @@ public class ToolbarPositionController implements OnSharedPreferenceChangeListen
         if (newControlsPosition == ControlsPosition.BOTTOM && mProfileSupplier.get() != null) {
             UserPrefs.get(mProfileSupplier.get()).setBoolean(BOTTOM_OMNIBOX_EVER_USED_PREF, true);
         }
-
-        mIsFirstPositionChange = false;
     }
 
     @VisibleForTesting
@@ -925,19 +934,12 @@ public class ToolbarPositionController implements OnSharedPreferenceChangeListen
     }
 
     /**
-     * Forces toolbar's layout update and capture a new toolbar bitmap when toolbar position changes
-     * to bottom. Skips the first time when the toolbar position is set, as well as if the active
-     * Tab is a NTP.
+     * Forces a toolbar layout update and bitmap capture when the toolbar moves to the bottom on a
+     * non-NTP tab.
      */
     @VisibleForTesting
     void maybeForceBottomToolbarLayoutUpdateAndCapture(boolean isNtpShowing) {
         if (!mIsNtpCustomizationV2Enabled) return;
-
-        if (mIsFirstPositionChange) {
-            // Skips forcing capture the first time when toolbar position is set.
-            // The value of mIsFirstPositionChange will be updated in the updateCurrentPosition().
-            return;
-        }
 
         if (mEnableLogs) {
             Log.i(TAG, "Current %s showing a NTP", isNtpShowing ? "is" : "isn't");
@@ -984,11 +986,13 @@ public class ToolbarPositionController implements OnSharedPreferenceChangeListen
         // During toolbar swiping, it is possible that the toolbar's layout has been forced to
         // update before its position is moved to the bottom. In this case, skips calling
         // doSynchronousLayoutAndCapture() again.
-        if (isLayoutChanged || mControlContainerHeight > laidOutHeight) {
-            // Also recapture when only the height is stale: the last bitmap still contains the
-            // edge-to-edge top padding, and the compositor keeps drawing it above the bottom
-            // toolbar until something else invalidates the toolbar, which may never happen on a
-            // static page.
+        if (isLayoutChanged
+                || mControlContainerHeight > laidOutHeight
+                || mControlContainer.getToolbarCaptureHeight() > laidOutHeight) {
+            // Also recapture when only the height or the last capture is stale: the last bitmap
+            // still contains the edge-to-edge top padding, and the compositor keeps drawing it
+            // above the bottom toolbar until something else invalidates the toolbar, which may
+            // never happen on a static page or when browser controls are locked.
             mControlContainer.doSynchronousLayout(/* forceCaptureAfterLayout= */ true);
         }
     }
@@ -1060,10 +1064,6 @@ public class ToolbarPositionController implements OnSharedPreferenceChangeListen
             mLayerVisibility = targetVisibility;
         }
         return changed;
-    }
-
-    public boolean getIsFirstPositionChangeForTesting() {
-        return mIsFirstPositionChange;
     }
 
     // Applies the progress bar's TOP-position anchor + gravity. Invoked reactively via

@@ -2371,6 +2371,41 @@ TEST_F(InputStateModelDynamicAimTest, AttachmentsRouteByMode) {
   EXPECT_TRUE(WillFulfillInAim());
 }
 
+TEST_F(InputStateModelDynamicAimTest, ServerSrpInputModeUsedWhenEnabled) {
+  input_state_model_->EnableDynamicAimFulfillment();
+
+  // With use_server_input_rules disabled (default), server mode is ignored.
+  input_state_model_->SetServerSrpInputMode(SrpInputMode::kMultiImage);
+  EXPECT_EQ(input_state_model_->server_srp_input_mode(),
+            SrpInputMode::kMultiImage);
+  // Default Finch mode is single_image, so 2 images go to AIM.
+  SetInputs(/*images=*/2);
+  EXPECT_TRUE(WillFulfillInAim());
+
+  // Enable use_server_input_rules:
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndEnableFeatureWithParameters(
+      omnibox::kDynamicAimFulfillment, {{"use_server_input_rules", "true"}});
+
+  // Clear model back to SRP mode with 2 images:
+  input_state_model_->SetActiveModel(
+      omnibox::ModelMode::MODEL_MODE_UNSPECIFIED);
+  // Server mode is kMultiImage, so 2 images stay on SRP!
+  EXPECT_FALSE(WillFulfillInAim());
+  EXPECT_EQ(ActiveModel(), omnibox::ModelMode::MODEL_MODE_UNSPECIFIED);
+
+  // Changing server mode to kSingleImage flips 2 images to AIM.
+  input_state_model_->SetServerSrpInputMode(SrpInputMode::kSingleImage);
+  EXPECT_TRUE(WillFulfillInAim());
+
+  // If server mode is cleared (std::nullopt), falls back to Finch mode
+  // (single_image).
+  input_state_model_->SetActiveModel(
+      omnibox::ModelMode::MODEL_MODE_UNSPECIFIED);
+  input_state_model_->SetServerSrpInputMode(std::nullopt);
+  EXPECT_TRUE(WillFulfillInAim());
+}
+
 // Before the first server config, queries go to AI Mode without entering it.
 TEST_F(InputStateModelDynamicAimTest, ColdStartDoesNotEnterAimMode) {
   input_state_model_ = std::make_unique<InputStateModel>(
@@ -2591,6 +2626,29 @@ TEST_F(InputStateModelDynamicAimTest,
   EXPECT_EQ(ActiveModel(), omnibox::ModelMode::MODEL_MODE_GEMINI_PRO);
   EXPECT_THAT(input_state_model_->GetAdditionalQueryParams(),
               testing::UnorderedElementsAre(testing::Pair("nem", "143")));
+}
+
+// The submit decision matches the routing, with the tool and model params.
+TEST_F(InputStateModelDynamicAimTest, GetFulfillmentDecision) {
+  input_state_model_->SetActiveTool(omnibox::ToolMode::TOOL_MODE_IMAGE_GEN);
+
+  // Not opted in: AIM with today's params.
+  FulfillmentDecision decision = input_state_model_->GetFulfillmentDecision();
+  EXPECT_TRUE(decision.will_fulfill_in_aim);
+  EXPECT_EQ(decision.url_params,
+            input_state_model_->GetAdditionalQueryParams());
+
+  // Opted in: Create Images goes to SRP with only its own params.
+  input_state_model_->EnableDynamicAimFulfillment();
+  decision = input_state_model_->GetFulfillmentDecision();
+  EXPECT_FALSE(decision.will_fulfill_in_aim);
+  EXPECT_EQ(decision.url_params, (UrlParams{{"imgn", "1"}}));
+
+  // Canvas goes to AIM.
+  input_state_model_->SetActiveTool(omnibox::ToolMode::TOOL_MODE_CANVAS);
+  decision = input_state_model_->GetFulfillmentDecision();
+  EXPECT_TRUE(decision.will_fulfill_in_aim);
+  EXPECT_EQ(decision.url_params, (UrlParams{{"udm", "50"}}));
 }
 
 }  // namespace contextual_search

@@ -31,6 +31,7 @@
 #include "components/component_updater/timer_update_scheduler.h"
 #include "components/component_updater/update_scheduler.h"
 #include "components/prefs/testing_pref_service.h"
+#include "components/update_client/cancellation.h"
 #include "components/update_client/crx_update_item.h"
 #include "components/update_client/test_configurator.h"
 #include "components/update_client/test_installer.h"
@@ -43,6 +44,7 @@
 
 namespace component_updater {
 
+using CancelMode = ::update_client::CancelMode;
 using Configurator = ::update_client::Configurator;
 using Result = ::update_client::CrxInstaller::Result;
 using TestConfigurator = ::update_client::TestConfigurator;
@@ -112,7 +114,10 @@ class MockUpdateClient : public UpdateClient {
               (const, override));
   MOCK_METHOD(bool, IsUpdating, (const std::string& id), (const, override));
   MOCK_METHOD(void, Stop, (), (override));
-  MOCK_METHOD(bool, Cancel, (const std::string& id), (override));
+  MOCK_METHOD(bool,
+              Cancel,
+              (const std::string& id, CancelMode mode),
+              (override));
   MOCK_METHOD(void,
               SendPing,
               (const CrxComponent& crx_component,
@@ -747,12 +752,20 @@ TEST_F(ComponentUpdaterTest, PendingUnregistrationIsDrainedAfterProcessing) {
   TriggerUpdateComplete(id2);
 }
 
-TEST_F(ComponentUpdaterTest, Cancel) {
+// Forwards `mode` and passes through the return value of
+// `UpdateClient::Cancel()`.
+TEST_F(ComponentUpdaterTest, CancelForwardsMode) {
   const std::string id = "jebgalgnebhfojomionfpkfelancnnkf";
-  EXPECT_CALL(update_client(), Cancel(id)).WillOnce(Return(true));
+  EXPECT_CALL(update_client(), Cancel(id, CancelMode::kDeletePartialDownload))
+      .WillOnce(Return(true));
+  EXPECT_CALL(update_client(), Cancel(id, CancelMode::kKeepPartialDownload))
+      .WillOnce(Return(false));
   EXPECT_CALL(update_client(), Stop());
   EXPECT_CALL(scheduler(), Stop());
-  EXPECT_TRUE(component_updater().Cancel(id));
+  EXPECT_TRUE(
+      component_updater().Cancel(id, CancelMode::kDeletePartialDownload));
+  EXPECT_FALSE(
+      component_updater().Cancel(id, CancelMode::kKeepPartialDownload));
 }
 
 // Tests the behavior of the component updater when the cost of the connection
@@ -869,8 +882,9 @@ TEST_F(ComponentUpdaterMeteredTest, MeteredConnectionStopsDownloads) {
   SetUpdateState(kComponent3, ComponentState::kUpdating);
 
   base::RunLoop run_loop;
-  EXPECT_CALL(update_client(), Cancel(kComponent1))
-      .WillOnce([&run_loop](const std::string&) {
+  EXPECT_CALL(update_client(),
+              Cancel(kComponent1, CancelMode::kKeepPartialDownload))
+      .WillOnce([&run_loop](const std::string&, CancelMode) {
         run_loop.Quit();
         return true;
       });
@@ -878,8 +892,8 @@ TEST_F(ComponentUpdaterMeteredTest, MeteredConnectionStopsDownloads) {
   // that is past its download are cancelled. All components are visited in
   // the single notification that cancels `kComponent1`, so quitting the loop
   // on that cancellation is enough to verify the two negative expectations.
-  EXPECT_CALL(update_client(), Cancel(kComponent2)).Times(0);
-  EXPECT_CALL(update_client(), Cancel(kComponent3)).Times(0);
+  EXPECT_CALL(update_client(), Cancel(kComponent2, _)).Times(0);
+  EXPECT_CALL(update_client(), Cancel(kComponent3, _)).Times(0);
 
   SetConnectionCost(net::NetworkChangeNotifier::CONNECTION_COST_METERED);
   run_loop.Run();
@@ -900,8 +914,9 @@ TEST_F(ComponentUpdaterMeteredTest, UnmeteredConnectionResumesStoppedDownload) {
     EXPECT_CALL(update_client(), Update(ElementsAre(kComponent1), _, _,
                                         /*is_foreground=*/true, _))
         .WillOnce(Return());
-    EXPECT_CALL(update_client(), Cancel(kComponent1))
-        .WillOnce([&cancel_loop](const std::string&) {
+    EXPECT_CALL(update_client(),
+                Cancel(kComponent1, CancelMode::kKeepPartialDownload))
+        .WillOnce([&cancel_loop](const std::string&, CancelMode) {
           cancel_loop.Quit();
           return true;
         });
@@ -958,14 +973,16 @@ TEST_F(ComponentUpdaterMeteredTest,
                                      update_client::Callback callback) {
           second_callback = std::move(callback);
         });
-    EXPECT_CALL(update_client(), Cancel(kComponent1))
-        .WillOnce([&second_callback, &cancel_loop](const std::string&) {
-          base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
-              FROM_HERE, base::BindOnce(std::move(second_callback),
-                                        update_client::Error::NONE));
-          cancel_loop.Quit();
-          return true;
-        });
+    EXPECT_CALL(update_client(),
+                Cancel(kComponent1, CancelMode::kKeepPartialDownload))
+        .WillOnce(
+            [&second_callback, &cancel_loop](const std::string&, CancelMode) {
+              base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+                  FROM_HERE, base::BindOnce(std::move(second_callback),
+                                            update_client::Error::NONE));
+              cancel_loop.Quit();
+              return true;
+            });
     EXPECT_CALL(update_client(), Update(ElementsAre(kComponent1), _, _,
                                         /*is_foreground=*/true, _))
         .WillOnce(
@@ -1074,6 +1091,48 @@ TEST_F(ComponentUpdaterMeteredTest,
   task_environment().FastForwardBy(base::Minutes(1));
 }
 
+// A downloading component whose unregistration is pending is cancelled with
+// `kDeletePartialDownload` (not `kKeepPartialDownload`) and is not deferred
+// when the connection becomes metered.
+TEST_F(ComponentUpdaterMeteredTest,
+       MeteredConnectionDeletesPartialDownloadForPendingUnregistration) {
+  ASSERT_TRUE(component_updater().RegisterComponent(MakeRegistration(
+      kComponent1, /*allow_updates_on_metered_connection=*/false)));
+  ASSERT_TRUE(component_updater().RegisterComponent(MakeRegistration(
+      kComponent2, /*allow_updates_on_metered_connection=*/false)));
+  SetUpdateState(kComponent1, ComponentState::kDownloading);
+  SetUpdateState(kComponent2, ComponentState::kDownloading);
+
+  EXPECT_CALL(update_client(), IsUpdating(kComponent2)).WillOnce(Return(true));
+  EXPECT_TRUE(component_updater().UnregisterComponent(kComponent2));
+
+  base::RunLoop cancel_loop;
+  int cancel_count = 0;
+  auto on_cancel = [&cancel_loop, &cancel_count](const std::string&,
+                                                 CancelMode) {
+    if (++cancel_count == 2) {
+      cancel_loop.Quit();
+    }
+    return true;
+  };
+  EXPECT_CALL(update_client(),
+              Cancel(kComponent1, CancelMode::kKeepPartialDownload))
+      .WillOnce(on_cancel);
+  EXPECT_CALL(update_client(),
+              Cancel(kComponent2, CancelMode::kDeletePartialDownload))
+      .WillOnce(on_cancel);
+
+  SetConnectionCost(net::NetworkChangeNotifier::CONNECTION_COST_METERED);
+  cancel_loop.Run();
+
+  // Only `kComponent1` was deferred and resumes when unmetered.
+  EXPECT_CALL(update_client(), Update(ElementsAre(kComponent1), _, _,
+                                      /*is_foreground=*/false, _))
+      .Times(1);
+  SetConnectionCost(net::NetworkChangeNotifier::CONNECTION_COST_UNMETERED);
+  task_environment().FastForwardBy(base::Seconds(5));
+}
+
 // Resuming several deferred components batches the background updates into one
 // call while sending foreground updates individually.
 TEST_F(ComponentUpdaterMeteredTest,
@@ -1095,8 +1154,9 @@ TEST_F(ComponentUpdaterMeteredTest,
   EXPECT_CALL(update_client(),
               Update(ElementsAre(kComponent3), _, _, /*is_foreground=*/true, _))
       .WillOnce(Return());
-  EXPECT_CALL(update_client(), Cancel(kComponent3))
-      .WillOnce([&cancel_loop](const std::string&) {
+  EXPECT_CALL(update_client(),
+              Cancel(kComponent3, CancelMode::kKeepPartialDownload))
+      .WillOnce([&cancel_loop](const std::string&, CancelMode) {
         cancel_loop.Quit();
         return true;
       });
@@ -1231,8 +1291,9 @@ TEST_F(ComponentUpdaterMeteredTest, DeferredForegroundUpdateStaysForeground) {
                                      update_client::Callback callback) {
           update_callback = std::move(callback);
         });
-    EXPECT_CALL(update_client(), Cancel(kComponent1))
-        .WillOnce([&update_callback](const std::string&) {
+    EXPECT_CALL(update_client(),
+                Cancel(kComponent1, CancelMode::kKeepPartialDownload))
+        .WillOnce([&update_callback](const std::string&, CancelMode) {
           base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
               FROM_HERE, base::BindOnce(std::move(update_callback),
                                         update_client::Error::NONE));
@@ -1348,8 +1409,9 @@ TEST_F(ComponentUpdaterMeteredTest,
                                update_client::Callback callback) {
         k2_callback = std::move(callback);
       });
-  EXPECT_CALL(update_client(), Cancel(kComponent2))
-      .WillOnce([&k2_callback, &cancel_loop](const std::string&) {
+  EXPECT_CALL(update_client(),
+              Cancel(kComponent2, CancelMode::kKeepPartialDownload))
+      .WillOnce([&k2_callback, &cancel_loop](const std::string&, CancelMode) {
         base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
             FROM_HERE,
             base::BindOnce(std::move(k2_callback), update_client::Error::NONE));

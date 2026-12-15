@@ -8,6 +8,7 @@ import static org.chromium.build.NullUtil.assumeNonNull;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.util.Pair;
 import android.util.SparseBooleanArray;
 
@@ -26,6 +27,7 @@ import org.chromium.base.task.SequencedTaskRunner;
 import org.chromium.base.task.TaskRunner;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
+import org.chromium.chrome.browser.browserservices.intents.BrowserServicesIntentDataProvider;
 import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.chrome.browser.tab_ui.TabContentManager;
 import org.chromium.chrome.browser.tabmodel.TabModel;
@@ -56,6 +58,24 @@ public class CustomTabTabPersistencePolicy implements TabPersistencePolicy {
 
     private static final String KEY_CUSTOM_TAB_ACTIVITY_ID =
             "org.chromium.chrome.browser.customtabs.ACTIVITY_ID";
+
+    /** Prefix of the metadata file tag for active, live Custom Tabs. */
+    static final String ACTIVE_METADATA_TAG_PREFIX = "_active_";
+
+    /** Prefix of the metadata file tag for retired Custom Tabs. */
+    private static final String RETIRED_METADATA_TAG_PREFIX = "_retired_";
+
+    /** Full filename prefix for active Custom Tab metadata files ({@code tab_state_active_}). */
+    static final String ACTIVE_METADATA_FILE_PREFIX =
+            TabMetadataFileManager.SAVED_METADATA_FILE_PREFIX + ACTIVE_METADATA_TAG_PREFIX;
+
+    /** Full filename prefix for retired Custom Tab metadata files ({@code tab_state_retired_}). */
+    public static final String RETIRED_METADATA_FILE_PREFIX =
+            TabMetadataFileManager.SAVED_METADATA_FILE_PREFIX + RETIRED_METADATA_TAG_PREFIX;
+
+    /** Filename of the canonical metadata file holding closed tabs for the app/account. */
+    public static final String APP_METADATA_FILE_NAME =
+            TabMetadataFileManager.SAVED_METADATA_FILE_PREFIX + "_app";
 
     /**
      * Prevents two clean up tasks from getting created simultaneously. Also protects against
@@ -93,24 +113,42 @@ public class CustomTabTabPersistencePolicy implements TabPersistencePolicy {
     private final String mActivityId;
     private final boolean mShouldRestore;
     private final boolean mIsLegacyRestore;
+    private final boolean mIsTabbedCct;
+    private final @Nullable String mClientPackageName;
+    private final @Nullable String mAccountId;
 
     private @Nullable AsyncTask<@Nullable Void> mInitializationTask;
     private @Nullable SequencedTaskRunner mTaskRunner;
+    private volatile @Nullable File mStateDirectory;
     private boolean mDestroyed;
 
-    public CustomTabTabPersistencePolicy(Activity activity, @Nullable Bundle savedInstanceState) {
+    public CustomTabTabPersistencePolicy(
+            Activity activity,
+            @Nullable Bundle savedInstanceState,
+            @Nullable BrowserServicesIntentDataProvider intentDataProvider) {
         mTaskId = activity.getTaskId();
+        mIsTabbedCct = intentDataProvider != null && intentDataProvider.isTabbedCctEnabled();
+        if (mIsTabbedCct) {
+            assumeNonNull(intentDataProvider);
+            mClientPackageName = resolveClientPackageName(intentDataProvider);
+            mAccountId = intentDataProvider.getTabbedCctAccountId();
+        } else {
+            mClientPackageName = null;
+            mAccountId = null;
+        }
+
         String savedActivityId =
                 savedInstanceState != null
                         ? savedInstanceState.getString(KEY_CUSTOM_TAB_ACTIVITY_ID)
                         : null;
         if (savedActivityId != null) {
             sSavedActivityIds.remove(savedActivityId);
+            mActivityId = savedActivityId;
+        } else if (mIsTabbedCct) {
+            mActivityId = ACTIVE_METADATA_TAG_PREFIX + mTaskId + "_" + UUID.randomUUID().toString();
+        } else {
+            mActivityId = mTaskId + "_" + UUID.randomUUID().toString();
         }
-        mActivityId =
-                savedActivityId != null
-                        ? savedActivityId
-                        : mTaskId + "_" + UUID.randomUUID().toString();
         mShouldRestore = savedInstanceState != null;
         mIsLegacyRestore = mShouldRestore && savedActivityId == null;
     }
@@ -128,10 +166,31 @@ public class CustomTabTabPersistencePolicy implements TabPersistencePolicy {
         mActivityId = Integer.toString(taskId);
         mShouldRestore = shouldRestore;
         mIsLegacyRestore = false;
+        mIsTabbedCct = false;
+        mClientPackageName = null;
+        mAccountId = null;
+    }
+
+    private static @Nullable String resolveClientPackageName(
+            BrowserServicesIntentDataProvider intentDataProvider) {
+        String packageName = intentDataProvider.getClientPackageName();
+        return !TextUtils.isEmpty(packageName)
+                ? packageName
+                : intentDataProvider.getClientPackageNameIdentitySharing();
+    }
+
+    /** Returns the verified client package name, or null if not in tabbed CCT mode. */
+    @Nullable String getClientPackageName() {
+        return mClientPackageName;
+    }
+
+    /** Returns the account ID from the launch intent, or null if not set. */
+    @Nullable String getAccountId() {
+        return mAccountId;
     }
 
     /** Returns the unique identifier for this Custom Tab activity's tab persistence state. */
-    public String getActivityId() {
+    String getActivityId() {
         return mActivityId;
     }
 
@@ -155,7 +214,14 @@ public class CustomTabTabPersistencePolicy implements TabPersistencePolicy {
 
     @Override
     public File getOrCreateStateDirectory() {
-        return TabStateDirectory.getOrCreateCustomTabModeStateDirectory();
+        if (mStateDirectory == null) {
+            mStateDirectory =
+                    mIsTabbedCct
+                            ? TabStateDirectory.getOrCreateCustomTabAppStateDirectory(
+                                    assumeNonNull(mClientPackageName), mAccountId)
+                            : TabStateDirectory.getOrCreateCustomTabModeStateDirectory();
+        }
+        return mStateDirectory;
     }
 
     @Override
@@ -289,18 +355,54 @@ public class CustomTabTabPersistencePolicy implements TabPersistencePolicy {
         mTaskRunner = taskRunner;
     }
 
+    @Override
+    public @Nullable SequencedTaskRunner getTaskRunner() {
+        return mTaskRunner;
+    }
+
     /** Triggers an async deletion of the tab state metadata file. */
     public void deleteMetadataStateFileAsync() {
         sSavedActivityIds.remove(mActivityId);
         assert mTaskRunner != null;
         mTaskRunner.execute(
                 () -> {
+                    waitForInitializationToFinish();
                     File stateDir = getOrCreateStateDirectory();
                     File metadataFile = new File(stateDir, getMetadataFileName());
                     if (metadataFile.exists() && !metadataFile.delete()) {
                         Log.e(TAG, "Failed to delete file: %s", metadataFile);
                     }
                 });
+    }
+
+    /**
+     * Triggers an async rename of the active metadata file ({@code
+     * tab_state_active_<taskId>_<uuid>}) to a retired metadata file ({@code
+     * tab_state_retired_<taskId>_<uuid>_<timestamp>}).
+     */
+    public void retireMetadataStateFileAsync() {
+        sSavedActivityIds.remove(mActivityId);
+        assert mTaskRunner != null;
+        mTaskRunner.execute(
+                () -> {
+                    waitForInitializationToFinish();
+                    File stateDir = getOrCreateStateDirectory();
+                    File metadataFile = new File(stateDir, getMetadataFileName());
+                    if (!metadataFile.exists()) return;
+                    String retiredFileName = getRetiredMetadataFileName(System.currentTimeMillis());
+                    File retiredFile = new File(stateDir, retiredFileName);
+                    if (!metadataFile.renameTo(retiredFile)) {
+                        Log.e(TAG, "Failed to retire file: %s to %s", metadataFile, retiredFile);
+                    }
+                });
+    }
+
+    private String getRetiredMetadataFileName(long timestampMillis) {
+        String idSuffix =
+                mActivityId.startsWith(ACTIVE_METADATA_TAG_PREFIX)
+                        ? mActivityId.substring(ACTIVE_METADATA_TAG_PREFIX.length())
+                        : mActivityId;
+        return RETIRED_METADATA_FILE_PREFIX + idSuffix + "_" + timestampMillis;
     }
 
     /**
@@ -367,6 +469,7 @@ public class CustomTabTabPersistencePolicy implements TabPersistencePolicy {
         private final Callback<TabPersistenceFileInfo> mTabDataToDeleteCallback;
 
         private @Nullable Set<Integer> mUnreferencedTabIds;
+        private @Nullable Set<Integer> mAppReferencedTabIds;
         private @Nullable List<File> mDeletableMetadataFiles;
         private @Nullable Map<File, SparseBooleanArray> mTabIdsByMetadataFile;
 
@@ -393,6 +496,7 @@ public class CustomTabTabPersistencePolicy implements TabPersistencePolicy {
 
             mTabIdsByMetadataFile = new HashMap<>();
             mUnreferencedTabIds = new HashSet<>();
+            mAppReferencedTabIds = new HashSet<>();
 
             File[] stateFiles = getOrCreateStateDirectory().listFiles();
             if (stateFiles == null) return null;
@@ -401,20 +505,29 @@ public class CustomTabTabPersistencePolicy implements TabPersistencePolicy {
             Set<Integer> allReferencedTabIds = new HashSet<>();
             List<File> metadataFiles = new ArrayList<>();
             for (File file : stateFiles) {
-                if (TabMetadataFileManager.isMetadataFile(file.getName())) {
-                    metadataFiles.add(file);
-
+                String fileName = file.getName();
+                if (TabMetadataFileManager.isMetadataFile(fileName)) {
                     SparseBooleanArray tabIds = new SparseBooleanArray();
-                    mTabIdsByMetadataFile.put(file, tabIds);
                     getTabsFromStateFile(tabIds, file);
+                    boolean isAppMetadataFile = APP_METADATA_FILE_NAME.equals(fileName);
                     for (int i = 0; i < tabIds.size(); i++) {
-                        allReferencedTabIds.add(tabIds.keyAt(i));
+                        int tabId = tabIds.keyAt(i);
+                        allReferencedTabIds.add(tabId);
+                        if (isAppMetadataFile) {
+                            mAppReferencedTabIds.add(tabId);
+                        }
+                    }
+                    // Never mark the canonical per-app metadata file for deletion; its lifecycle is
+                    // managed by CustomTabAppTabModelOrchestrator.
+                    if (!isAppMetadataFile) {
+                        metadataFiles.add(file);
+                        mTabIdsByMetadataFile.put(file, tabIds);
                     }
                     continue;
                 }
 
                 Pair<Integer, Boolean> tabInfo =
-                        TabStateFileManager.parseInfoFromFilename(file.getName());
+                        TabStateFileManager.parseInfoFromFilename(fileName);
                 if (tabInfo == null) continue;
                 allTabIds.add(tabInfo.first);
             }
@@ -438,6 +551,7 @@ public class CustomTabTabPersistencePolicy implements TabPersistencePolicy {
             }
 
             assumeNonNull(mUnreferencedTabIds);
+            assumeNonNull(mAppReferencedTabIds);
             assumeNonNull(mDeletableMetadataFiles);
             assumeNonNull(mTabIdsByMetadataFile);
             if (mUnreferencedTabIds.isEmpty() && mDeletableMetadataFiles.isEmpty()) {
@@ -477,7 +591,11 @@ public class CustomTabTabPersistencePolicy implements TabPersistencePolicy {
                 SparseBooleanArray unusedTabIds = mTabIdsByMetadataFile.get(metadataFile);
                 if (unusedTabIds == null) continue;
                 for (int j = 0; j < unusedTabIds.size(); j++) {
-                    tabDataToDelete.addTabStateFileInfo(unusedTabIds.keyAt(j), false);
+                    int tabId = unusedTabIds.keyAt(j);
+                    if (liveTabIds.contains(tabId) || mAppReferencedTabIds.contains(tabId)) {
+                        continue;
+                    }
+                    tabDataToDelete.addTabStateFileInfo(tabId, false);
                 }
             }
 

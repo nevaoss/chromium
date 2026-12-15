@@ -77,12 +77,13 @@ class Origin;
 
 namespace actor {
 
-struct ActionResultWithLatencyInfo;
 class ActorSurface;
 class ActorTask;
 class AutofillSelectionDialogEventHandler;
+struct InterceptedJavaScriptDialog;
 class ToolRequest;
 class ToolResult;
+struct ToolResultWithLatencyInfo;
 namespace ui {
 class UiEventDispatcher;
 }
@@ -217,10 +218,15 @@ class ExecutionEngine : public ToolDelegate,
   void FailCurrentTool(mojom::ActionResultCode reason) override;
 
   // Performs the given tool actions and invokes the callback when completed.
+  // `on_actions_accepted`, which may be null, runs once `actions` are accepted,
+  // right before the first of them starts. It doesn't run if `actions` are
+  // rejected because an action sequence is already in progress. If it stops or
+  // pauses the task, or destroys this engine, `actions` don't start.
   using ActCallback =
-      base::OnceCallback<void(std::vector<ActionResultWithLatencyInfo>,
+      base::OnceCallback<void(std::vector<ToolResultWithLatencyInfo>,
                               TabObservationStrategy)>;
   void Act(std::vector<std::unique_ptr<ToolRequest>>&& actions,
+           base::OnceClosure on_actions_accepted,
            ActCallback callback);
 
   // Invalidated anytime `action_sequence_` is reset.
@@ -392,10 +398,17 @@ class ExecutionEngine : public ToolDelegate,
   void PostToolCreate(mojom::ActionResultPtr result);
   void FinishedUiPreInvoke(mojom::ActionResultPtr result);
   void FinishedToolInvoke(ToolResult tool_result);
+  void FinishToolInvokeWithDialogs(
+      ToolResult tool_result,
+      std::vector<InterceptedJavaScriptDialog> javascript_dialogs);
   void FinishedUiPostInvoke(mojom::ActionResultPtr result);
 
   void CompleteActions(mojom::ActionResultPtr result,
                        std::optional<size_t> action_index);
+  void CompleteActions(
+      ToolResult tool_result,
+      std::optional<size_t> action_index,
+      std::vector<InterceptedJavaScriptDialog> javascript_dialogs);
 
   // Returns the next action that will be started when ExecuteNextAction is
   // reached.
@@ -422,6 +435,24 @@ class ExecutionEngine : public ToolDelegate,
   // `ActorSurfaceHandle::Get()` is profile-agnostic, so it must not be used to
   // resolve a handle from the client before the target has been validated.
   ActorSurface* GetSurfaceForValidation(const ToolRequest& request);
+
+  // Returns the WebContents whose JavaScriptDialogInterceptor corresponds to
+  // `action` (its explicit validation surface, or the task's most recently
+  // actuated surface when `action` has no target surface).
+  content::WebContents* GetWebContentsForDialogAttachment(
+      const ToolRequest& action);
+
+  // Drains and returns any JavaScript dialogs intercepted on `action`'s
+  // WebContents during this action.
+  std::vector<InterceptedJavaScriptDialog> TakeInterceptedJavaScriptDialogs(
+      const ToolRequest& action);
+
+  // Returns the shared PageStabilityConfig to defer observation for the
+  // currently executing action when `kActorStabilizeOncePerBundle` is enabled
+  // and the next queued action can reuse the same observation delayer; returns
+  // `std::nullopt` if the current action must wait immediately.
+  std::optional<ObservationDelayController::PageStabilityConfig>
+  GetDeferredObservationConfig() const;
 
   void LogNavigationGating(const url::Origin& source,
                            base::optional_ref<const url::Origin> initiator,
@@ -523,8 +554,13 @@ class ExecutionEngine : public ToolDelegate,
   // completes.
   std::optional<mojom::ActionResultCode> external_tool_failure_reason_;
 
+  // True while `CompleteActions()` is draining a pending deferred observation.
+  // Prevents `TabsCanOpenNewWebContents()` and `FailCurrentTool()` from
+  // treating a tool as still in progress.
+  bool is_settling_pending_observation_ = false;
+
   // The results for actions so far.
-  std::vector<ActionResultWithLatencyInfo> action_results_;
+  std::vector<ToolResultWithLatencyInfo> action_results_;
 
   // Manages the registration lifetime of this engine's OriginGatingChecker with
   // the OriginGatingService. Automatically unregisters the checker upon

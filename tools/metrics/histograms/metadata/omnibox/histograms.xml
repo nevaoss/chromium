@@ -1486,18 +1486,6 @@ Keep consistent with active providers. Doesn't need to include every provider in
   </summary>
 </histogram>
 
-<histogram name="Omnibox.CompanyEntityImageAblated" enum="Boolean"
-    expires_after="2025-08-04">
-  <owner>jennserrano@google.com</owner>
-  <owner>chrome-desktop-search@google.com</owner>
-  <summary>
-    Records whether any company entity image was ablated. This histogram is
-    logged to once per autocomplete pass when there exists a suggestion of
-    entity type. Recorded after attempting to find matching domains between a
-    historical URL and a company entity website URI.
-  </summary>
-</histogram>
-
 <histogram name="Omnibox.ContextMenu.AnimationShown.ContextualTasks"
     enum="Boolean" expires_after="2027-08-01">
   <owner>dhruvkathpalia@google.com</owner>
@@ -1859,23 +1847,6 @@ Keep consistent with active providers. Doesn't need to include every provider in
     short).
 
     Only recorded if the provider was interrupted (e.g. due to a new input).
-  </summary>
-</histogram>
-
-<histogram name="Omnibox.DocumentSuggest.TotalTime.NotInterrupted" units="ms"
-    expires_after="2025-03-09">
-  <owner>manukh@chromium.org</owner>
-  <owner>jdonnelly@chromium.org</owner>
-  <summary>
-    Measures the duration between when the provider begins (after a debouncing
-    delay) and ends.
-
-    Recorded at most once per processed provider request. This will be a subset
-    of times document suggestions were requested, as 1) the provider is
-    debounced, and 2) some provider requests are filtered (e.g. input too
-    short).
-
-    Only recorded if the provider was not interrupted (e.g. due to a new input).
   </summary>
 </histogram>
 
@@ -4360,62 +4331,6 @@ Keep consistent with active providers. Doesn't need to include every provider in
   </summary>
 </histogram>
 
-<histogram name="Omnibox.RichAutocompletion.Triggered"
-    enum="OmniboxRichAutocompletionType" expires_after="2025-09-14">
-  <owner>manukh@chromium.org</owner>
-  <owner>jdonnelly@chromium.org</owner>
-  <owner>chrome-desktop-search@google.com</owner>
-  <summary>
-    Measures the number of sessions for which each type of rich autocompletion
-    triggered; does not measure the number of times each type of rich
-    autocompletion triggered.
-
-    As the user types into the omnibox, the omnibox suggestions are updated.
-    Some of those suggestions may have rich autocompletion. No suggestion may
-    have multiple types of rich autocompletion. A type of rich autocompletion is
-    considered triggered only if the default suggestion has rich autocompletion.
-    If a non-default suggestion has rich autocompletion, does not suffice. If
-    any input during the session triggered a rich autocompletion type, that type
-    is considered triggered for the entire session.
-
-    Recorded multiple times per omnibox session (i.e. per user selecting a
-    suggestion). Recorded once for each type of rich autocompletion that
-    triggered during the session (i.e. while the user was typing their input).
-    If a rich autocompletion type triggered multiple times during the session
-    (very common), it will be logged exactly once. Hence, it's impossible for
-    any single bucket's count to be larger than the count of omnibox sessions or
-    Omnibox.RichAutocompletion.Triggered.Any. If multiple rich autocompletion
-    types triggered during the session (less common), each will be logged.
-    Hence, it's possible for the total count of this histogram to be larger than
-    the count of omnibox sessions.
-  </summary>
-</histogram>
-
-<histogram name="Omnibox.RichAutocompletion.Triggered.Any" enum="Boolean"
-    expires_after="2025-09-14">
-  <owner>manukh@chromium.org</owner>
-  <owner>jdonnelly@chromium.org</owner>
-  <owner>chrome-desktop-search@google.com</owner>
-  <summary>
-    Measures the number of sessions for which any type of rich autocompletion
-    triggered.
-
-    As the user types into the omnibox, the omnibox suggestions are updated.
-    Some of those suggestions may have rich autocompletion. No suggestion may
-    have multiple types of rich autocompletion. A type of rich autocompletion is
-    considered triggered only if the default suggestion has rich autocompletion.
-    If a non-default suggestion has rich autocompletion, does not suffice. If
-    any input during the session triggered a rich autocompletion type, that type
-    is considered triggered for the entire session.
-
-    The related &quot;Omnibox.RichAutocompletion.Triggered&quot; histogram
-    breaks down the trigger count for each rich autocompletion type.
-
-    Recorded exactly once per omnibox session (i.e. per user selecting a
-    suggestion).
-  </summary>
-</histogram>
-
 <histogram name="Omnibox.ScrollToTLD.Duration" units="ms"
     expires_after="2027-10-01">
   <owner>ender@google.com</owner>
@@ -4858,27 +4773,6 @@ Keep consistent with active providers. Doesn't need to include every provider in
     <variant name="SearchTerms"/>
     <variant name="Unknown"/>
   </token>
-</histogram>
-
-<histogram name="Omnibox.SuggestionUsed.ResumeJourneyCTR"
-    enum="BooleanSelected" expires_after="2025-09-14">
-  <owner>manukh@chromium.org</owner>
-  <owner>chrome-journeys@google.com</owner>
-  <summary>
-    Emitted when the user uses the omnibox to go somewhere AND the &quot;Resume
-    Journey&quot; chip was offered in any position.
-
-    This metric records &quot;Selected&quot; if the offered action chip was
-    selected, and records &quot;Not Selected&quot; if the offered action chip
-    was not selected.
-
-    Therefore the &quot;Selected&quot; bucket proportion is the CTR of the
-    action chip. The count of this bucket matches the sum of
-    Omnibox.SuggestionUsed.ResumeJourney.
-
-    The total count of both buckets is how many times we've offered the chip
-    total, and matches the sum of Omnibox.ResumeJourneyShown.
-  </summary>
 </histogram>
 
 <histogram name="Omnibox.SuggestionUsed.RichAutocompletion"

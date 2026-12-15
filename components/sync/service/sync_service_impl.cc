@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <utility>
 
+#include "base/check.h"
 #include "base/check_is_test.h"
 #include "base/command_line.h"
 #include "base/containers/flat_set.h"
@@ -30,17 +31,20 @@
 #include "components/signin/public/base/gaia_id_hash.h"
 #include "components/signin/public/base/signin_metrics.h"
 #include "components/signin/public/base/signin_switches.h"
+#include "components/signin/public/identity_manager/account_capabilities.h"
 #include "components/signin/public/identity_manager/account_info.h"
 #include "components/signin/public/identity_manager/account_managed_status_finder_outcome.h"
 #include "components/signin/public/identity_manager/accounts_in_cookie_jar_info.h"
 #include "components/signin/public/identity_manager/identity_manager.h"
 #include "components/signin/public/identity_manager/identity_utils.h"
 #include "components/signin/public/identity_manager/primary_account_mutator.h"
+#include "components/signin/public/identity_manager/tribool.h"
 #include "components/sync/base/command_line_switches.h"
 #include "components/sync/base/custom_passphrase_bootstrap_token.h"
 #include "components/sync/base/data_type.h"
 #include "components/sync/base/data_type_histogram.h"
 #include "components/sync/base/features.h"
+#include "components/sync/base/passphrase_enums.h"
 #include "components/sync/base/stop_source.h"
 #include "components/sync/base/sync_util.h"
 #include "components/sync/base/user_selectable_type.h"
@@ -560,12 +564,10 @@ void SyncServiceImpl::TryStart() {
   // encryptor is available. The first call to TryStartImpl() that succeeds
   // will create the engine, and subsequent ones will be no-ops.
   os_crypt_async_->GetInstance(base::BindOnce(&SyncServiceImpl::TryStartImpl,
-                                              weak_factory_.GetWeakPtr(),
-                                              base::TimeTicks::Now()));
+                                              weak_factory_.GetWeakPtr()));
 }
 
 void SyncServiceImpl::TryStartImpl(
-    base::TimeTicks try_start_time,
     scoped_refptr<os_crypt_async::Encryptor> encryptor) {
   base::Time deferral_time;
   std::swap(deferring_first_start_since_, deferral_time);
@@ -575,9 +577,6 @@ void SyncServiceImpl::TryStartImpl(
   }
 
   CHECK(encryptor);
-
-  base::UmaHistogramTimes("Sync.EncryptorReceivedTime",
-                          base::TimeTicks::Now() - try_start_time);
 
   crypto_.SetEncryptor(encryptor);
 
@@ -1507,6 +1506,17 @@ CustomPassphraseBootstrapToken SyncServiceImpl::GetEncryptionBootstrapToken(
 bool SyncServiceImpl::IsCustomPassphraseAllowed() const {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   return sync_client_->IsCustomPassphraseAllowed();
+}
+
+void SyncServiceImpl::IsTrustedVaultEnrollmentPossible(
+    base::OnceCallback<void(bool)> callback) const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!SatisfiesLocalTrustedVaultEnrollmentPrerequisites()) {
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(std::move(callback), false));
+    return;
+  }
+  crypto_.IsTrustedVaultEnrollmentPossible(std::move(callback));
 }
 
 SyncPrefs::SyncAccountState SyncServiceImpl::GetSyncAccountStateForPrefs()
@@ -2493,6 +2503,27 @@ void SyncServiceImpl::GetLocalDataDescriptionsImpl(
   }
 
   data_type_manager_->GetLocalDataDescriptions(types, std::move(callback));
+}
+
+bool SyncServiceImpl::SatisfiesLocalTrustedVaultEnrollmentPrerequisites()
+    const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (IsLocalSyncEnabled() || GetTransportState() != TransportState::ACTIVE ||
+      crypto_.GetPassphraseType() != PassphraseType::kKeystorePassphrase) {
+    return false;
+  }
+  CHECK(identity_manager_);
+  CoreAccountInfo primary_account = GetAccountInfo();
+  if (primary_account.IsEmpty()) {
+    return false;
+  }
+  AccountInfo account_info =
+      identity_manager_->FindExtendedAccountInfo(primary_account);
+  if (account_info.IsEmpty()) {
+    return false;
+  }
+  return account_info.GetAccountCapabilities()
+             .is_trusted_vault_passphrase_eligible() == signin::Tribool::kTrue;
 }
 
 void SyncServiceImpl::TriggerLocalDataMigration(DataTypeSet types) {

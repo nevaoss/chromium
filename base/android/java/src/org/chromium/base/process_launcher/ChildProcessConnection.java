@@ -23,11 +23,9 @@ import androidx.annotation.VisibleForTesting;
 
 import org.chromium.base.ApkInfo;
 import org.chromium.base.ChildBindingState;
-import org.chromium.base.JavaExceptionReporter;
 import org.chromium.base.Log;
 import org.chromium.base.MemoryPressureListener;
 import org.chromium.base.PackageUtils;
-import org.chromium.base.ThreadUtils;
 import org.chromium.base.TraceEvent;
 import org.chromium.base.library_loader.IRelroLibInfo;
 import org.chromium.base.memory.SelfFreezeCallback;
@@ -315,6 +313,7 @@ public class ChildProcessConnection {
             Bundle serviceBundle,
             @Nullable String instanceName,
             boolean independentFallback,
+            boolean allowBindFailure,
             boolean isSandboxedForHistograms) {
         this(
                 context,
@@ -326,6 +325,7 @@ public class ChildProcessConnection {
                 /* connectionFactory= */ null,
                 instanceName,
                 independentFallback,
+                allowBindFailure,
                 isSandboxedForHistograms);
     }
 
@@ -340,6 +340,7 @@ public class ChildProcessConnection {
             @Nullable ChildServiceConnectionFactory connectionFactory,
             @Nullable String instanceName,
             boolean independentFallback,
+            boolean allowBindFailure,
             boolean isSandboxedForHistograms) {
         mLauncherHandler = new Handler();
         mLauncherExecutor =
@@ -376,7 +377,8 @@ public class ChildProcessConnection {
                                     mLauncherHandler,
                                     mLauncherExecutor,
                                     delegate,
-                                    instanceName);
+                                    instanceName,
+                                    allowBindFailure);
                         }
                     };
         }
@@ -508,9 +510,10 @@ public class ChildProcessConnection {
 
     // This is the same as start, but returns a boolean whether bind succeeded. Also on failure,
     // no method is called on |serviceCallback| so the allocation can be tried again. This is
-    // package private and is meant to be used by Android10WorkaroundAllocatorImpl. See comment
-    // there for details.
+    // package private and is meant to be used by Android10WorkaroundAllocatorImpl and
+    // VariableSizeAllocatorImpl when |allowBindFailure| is true.
     boolean tryStart(@ChildBindingState int initialBindingState, ServiceCallback serviceCallback) {
+        assert initialBindingState != ChildBindingState.UNBOUND;
         try {
             TraceEvent.begin("ChildProcessConnection.tryStart");
             assert isRunningOnLauncherThread();
@@ -911,11 +914,13 @@ public class ChildProcessConnection {
         }
     }
 
+    // LINT.IfChange
     @IntDef({
         ServiceNames.JAVA_SANDBOXED,
         ServiceNames.NATIVE_ONLY_SANDBOXED,
         ServiceNames.PRIVILEGED,
-        ServiceNames.OTHER
+        ServiceNames.OTHER,
+        ServiceNames.SANDBOXED_GPU
     })
     @Target(ElementType.TYPE_USE)
     @Retention(RetentionPolicy.SOURCE)
@@ -924,8 +929,11 @@ public class ChildProcessConnection {
         int NATIVE_ONLY_SANDBOXED = 1;
         int PRIVILEGED = 2;
         int OTHER = 3;
-        int NUM_ENTRIES = 4;
+        int SANDBOXED_GPU = 4;
+        int NUM_ENTRIES = 5;
     }
+
+    // LINT.ThenChange(//tools/metrics/histograms/metadata/android/enums.xml)
 
     private static final String NATIVE_SANDBOXED_SERVICE =
             "org.chromium.content.app.NativeOnlySandboxedProcessService";
@@ -933,18 +941,13 @@ public class ChildProcessConnection {
             "org.chromium.content.app.SandboxedProcessService";
     private static final String PRIVILEGED_SERVICE =
             "org.chromium.content.app.PrivilegedProcessService";
+    private static final String SANDBOXED_GPU_SERVICE =
+            "org.chromium.content.app.SandboxedGpuProcessService";
 
     private void fallbackService() {
         assert mFallbackServiceName != null;
         @ServiceNames int serviceName;
         String className = mFallbackServiceName.getClassName();
-        if (mServiceName.getClassName().startsWith(NATIVE_SANDBOXED_SERVICE)) {
-            ThreadUtils.postOnUiThread(
-                    () ->
-                            JavaExceptionReporter.reportException(
-                                    new Throwable(
-                                            "Fallback from NativeOnlySandboxedProcessService")));
-        }
         // Don't use the exact match because service names have a number as a suffix.
         if (className.startsWith(SANDBOXED_SERVICE)) {
             serviceName = ServiceNames.JAVA_SANDBOXED;
@@ -952,6 +955,8 @@ public class ChildProcessConnection {
             serviceName = ServiceNames.NATIVE_ONLY_SANDBOXED;
         } else if (className.startsWith(PRIVILEGED_SERVICE)) {
             serviceName = ServiceNames.PRIVILEGED;
+        } else if (className.startsWith(SANDBOXED_GPU_SERVICE)) {
+            serviceName = ServiceNames.SANDBOXED_GPU;
         } else {
             serviceName = ServiceNames.OTHER;
         }

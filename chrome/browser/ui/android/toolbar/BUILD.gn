@@ -27,6 +27,7 @@ android_library("adaptive_features_java") {
   deps = [
     "//base:base_java",
     "//chrome/browser/actor/android:java",
+    "//chrome/browser/contextual_tasks:utils_java",
     "//chrome/browser/flags:java",
     "//chrome/browser/glic:public_java",
     "//chrome/browser/preferences:java",
@@ -241,6 +242,7 @@ android_library("core_java") {
     ":optional_button_java",
     ":variation_utils_java",
     "//base:base_java",
+    "//base:base_shared_preferences_java",
     "//base:service_loader_java",
     "//base:supplier_java",
     "//build/android:build_java",
@@ -476,6 +478,7 @@ android_resources("java_resources") {
     "//chrome/browser/ui/android/theme:java_resources",
     "//components/browser_ui/styles/android:java_resources",
     "//components/browser_ui/widget/android:java_resources",
+    "//components/strings:components_strings_grd",
     "//ui/android:ui_java_resources",
   ]
 }
@@ -575,6 +578,7 @@ robolectric_library("junit") {
     "//chrome/browser/tabwindow:java",
     "//chrome/browser/tips/android:java_resources",
     "//chrome/browser/tips/android:public_java",
+    "//chrome/browser/ttc/android:entry_point_java",
     "//chrome/browser/ui/android/actions:java",
     "//chrome/browser/ui/android/appmenu:java",
     "//chrome/browser/ui/android/bars_common:java",

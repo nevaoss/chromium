@@ -2153,6 +2153,13 @@ static_library("test_support") {
     ]
   }
 
+  if (use_dawn) {
+    sources += [
+      "graphics/gpu/webgpu_native_test_support.cc",
+      "graphics/gpu/webgpu_native_test_support.h",
+    ]
+  }
+
   configs += [
     ":blink_platform_pch",
     "//third_party/blink/renderer:config",
@@ -2194,6 +2201,9 @@ static_library("test_support") {
     "//third_party/blink/renderer/modules",
     "//third_party/blink/renderer/platform/network:test_support",
   ]
+  if (use_dawn) {
+    deps += [ "//third_party/dawn/src/dawn/native" ]
+  }
   allow_circular_includes_from =
       [ "//third_party/blink/renderer/platform/loader:test_support" ]
 
@@ -2240,6 +2250,7 @@ if (enable_nocompile_tests) {
   nocompile_source_set("blink_platform_nocompile_tests") {
     sources = [
       "heap/test/heap_bind_nocompile.nc",
+      "wtf/allocator/allocator_nocompile.nc",
       "wtf/cross_thread_functional_nocompile.nc",
       "wtf/functional_nocompile.nc",
       "wtf/text/string_view_nocompile.nc",
@@ -2365,14 +2376,13 @@ source_set("blink_platform_unittests_sources") {
     "graphics/decoding_image_generator_test.cc",
     "graphics/deferred_image_decoder_test_wo_platform.cc",
     "graphics/dom_node_id_traits_test.cc",
+    "graphics/exported_canvas_resource_test.cc",
     "graphics/filters/fe_composite_test.cc",
     "graphics/filters/fe_turbulence_test.cc",
     "graphics/filters/image_filter_builder_test.cc",
     "graphics/gpu/drawing_buffer_test.cc",
     "graphics/gpu/shared_gpu_context_test.cc",
     "graphics/gpu/webgl_image_conversion_test.cc",
-    "graphics/gpu/webgpu_native_test_support.cc",
-    "graphics/gpu/webgpu_native_test_support.h",
     "graphics/gpu/webgpu_shared_image_cache_test.cc",
     "graphics/graphics_context_test.cc",
     "graphics/image_decoder_wrapper_test.cc",

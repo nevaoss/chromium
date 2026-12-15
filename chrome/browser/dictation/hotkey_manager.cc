@@ -8,8 +8,11 @@
 #include <utility>
 
 #include "base/check.h"
+#include "base/feature_list.h"
 #include "base/functional/bind.h"
 #include "chrome/browser/dictation/dictation_keyed_service.h"
+#include "chrome/browser/dictation/features.h"
+#include "chrome/browser/dictation/hotkey_hold_watcher.h"
 #include "chrome/browser/dictation/logging.h"
 #include "chrome/browser/dictation/metrics.h"
 #include "chrome/browser/dictation/scoped_global_hotkey.h"
@@ -17,18 +20,19 @@
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
+#include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/common/pref_names.h"
 #include "components/prefs/pref_service.h"
 #include "ui/base/accelerators/command.h"
 #include "ui/base/accelerators/global_accelerator_listener/global_accelerator_listener.h"
+#include "ui/views/widget/widget.h"
 
 namespace dictation {
 
-ui::Accelerator GetDictationHotkeyFromPrefs(Profile* profile) {
-  CHECK(profile);
+namespace {
 
-  const std::string accelerator_str =
-      profile->GetPrefs()->GetString(prefs::kVoiceTypingHotkey);
+ui::Accelerator ParseValidDictationAccelerator(
+    const std::string& accelerator_str) {
   if (accelerator_str.empty()) {
     return ui::Accelerator();
   }
@@ -47,13 +51,6 @@ ui::Accelerator GetDictationHotkeyFromPrefs(Profile* profile) {
   return accelerator;
 }
 
-bool IsListeningState(SessionState state) {
-  return state == SessionState::kStreamInitializing ||
-         state == SessionState::kTranscribing;
-}
-
-namespace {
-
 ui::GlobalAcceleratorListener* g_global_listener_for_testing = nullptr;
 
 ui::GlobalAcceleratorListener* GetGlobalListener() {
@@ -63,6 +60,26 @@ ui::GlobalAcceleratorListener* GetGlobalListener() {
 }
 
 }  // namespace
+
+ui::Accelerator GetDictationHotkeyFromPrefs(Profile* profile) {
+  CHECK(profile);
+  return ParseValidDictationAccelerator(
+      profile->GetPrefs()->GetString(prefs::kVoiceTypingHotkey));
+}
+
+ui::Accelerator GetDictationPressAndHoldHotkeyFromPrefs(Profile* profile) {
+  CHECK(profile);
+  if (!base::FeatureList::IsEnabled(kDictationPressAndHold)) {
+    return ui::Accelerator();
+  }
+  return ParseValidDictationAccelerator(
+      profile->GetPrefs()->GetString(prefs::kVoiceTypingPressAndHoldHotkey));
+}
+
+bool IsListeningState(SessionState state) {
+  return state == SessionState::kStreamInitializing ||
+         state == SessionState::kTranscribing;
+}
 
 HotkeyManager::HotkeyManager(
     Profile* profile,
@@ -75,11 +92,16 @@ HotkeyManager::HotkeyManager(
   CHECK(registration_delegate_);
 
   pref_registrar_.Init(profile_->GetPrefs());
-  pref_registrar_.Add(prefs::kVoiceTypingHotkey,
-                      base::BindRepeating(&HotkeyManager::OnHotkeyPrefChanged,
-                                          base::Unretained(this)));
+  pref_registrar_.Add(
+      prefs::kVoiceTypingHotkey,
+      base::BindRepeating(&HotkeyManager::OnToggleHotkeyPrefChanged,
+                          base::Unretained(this)));
+  pref_registrar_.Add(
+      prefs::kVoiceTypingPressAndHoldHotkey,
+      base::BindRepeating(&HotkeyManager::OnPressAndHoldHotkeyPrefChanged,
+                          base::Unretained(this)));
 
-  UpdateRegistration();
+  UpdateHotkeyRegistrations();
   UpdateGlobalRegistration();
 }
 
@@ -95,7 +117,58 @@ HotkeyManager::SetGlobalAcceleratorListenerForTesting(
 
 void HotkeyManager::OnSessionStateChanged(SessionState state) {
   listening_ = IsListeningState(state);
+  if (!listening_) {
+    hold_watcher_.reset();
+  }
   UpdateGlobalRegistration();
+}
+
+void HotkeyManager::StartHoldWatcher() {
+  const ui::Accelerator hold_accelerator =
+      GetDictationPressAndHoldHotkeyFromPrefs(profile_);
+  CHECK(!hold_accelerator.IsEmpty());
+
+  BrowserWindowInterface* const browser =
+      GlobalBrowserCollection::GetInstance()->GetLastActiveBrowser();
+  if (!browser || browser->GetProfile() != profile_) {
+    return;
+  }
+  tabs::TabInterface* const tab = browser->GetActiveTabInterface();
+  BrowserView* const browser_view =
+      BrowserView::GetBrowserViewForBrowser(browser);
+  views::Widget* const widget =
+      browser_view ? browser_view->GetWidget() : nullptr;
+  if (!tab || !widget || !widget->GetNativeWindow()) {
+    return;
+  }
+
+  const bool is_shared_hotkey =
+      hold_accelerator == GetDictationHotkeyFromPrefs(profile_);
+  const base::TimeDelta hold_threshold =
+      is_shared_hotkey ? kDictationSharedHotkeyPressAndHoldThreshold.Get()
+                       : kDictationPressAndHoldThreshold.Get();
+
+  // `base::Unretained(this)` is safe because `this` owns `hold_watcher_`.
+  hold_watcher_ = std::make_unique<HotkeyHoldWatcher>(
+      *browser, *tab, *widget, hold_accelerator,
+      base::BindOnce(&HotkeyManager::OnHotkeyHoldEnded, base::Unretained(this)),
+      hold_threshold);
+}
+
+void HotkeyManager::OnHotkeyHoldEnded(
+    std::optional<DictationStreamEndTrigger> trigger) {
+  hold_watcher_.reset();
+  UpdateGlobalRegistration();
+
+  // If `trigger` is nullopt, the key was released before the hold threshold,
+  // so Dictation stays active in toggle mode.
+  if (!trigger.has_value()) {
+    return;
+  }
+  if (SessionController* const controller = service().session_controller();
+      controller && controller->attached_stream_provider()) {
+    controller->EndDictationStream(*trigger);
+  }
 }
 
 DictationKeyedService& HotkeyManager::service() {
@@ -105,6 +178,29 @@ DictationKeyedService& HotkeyManager::service() {
 }
 
 bool HotkeyManager::AcceleratorPressed(const ui::Accelerator& accelerator) {
+  if (accelerator.IsRepeat() || is_hold_watcher_active()) {
+    return true;
+  }
+  const ui::Accelerator hold_accelerator =
+      GetDictationPressAndHoldHotkeyFromPrefs(profile_);
+  if (!hold_accelerator.IsEmpty() && accelerator == hold_accelerator) {
+    // Construct `hold_watcher_` before triggering the session so that
+    // `UpdateGlobalRegistration()` sees `hold_watcher_` and defers registering
+    // the OS-wide global hotkey while the hold watcher is active.
+    StartHoldWatcher();
+    if (!service().PressAndHoldHotkeyHandler() || !listening_) {
+      hold_watcher_.reset();
+      UpdateGlobalRegistration();
+    } else if (!hold_watcher_) {
+      // If `PressAndHoldHotkeyHandler()` switched from a previous session in
+      // another window (which briefly transitioned through a non-listening
+      // state and cleared `hold_watcher_`), recreate it for the new session.
+      StartHoldWatcher();
+      UpdateGlobalRegistration();
+    }
+    return true;
+  }
+  CHECK(accelerator == GetDictationHotkeyFromPrefs(profile_));
   service().ToggleHotkeyHandler();
   return true;
 }
@@ -113,26 +209,42 @@ bool HotkeyManager::CanHandleAccelerators() const {
   return true;
 }
 
-void HotkeyManager::OnHotkeyPrefChanged() {
-  UpdateRegistration();
+void HotkeyManager::OnToggleHotkeyPrefChanged() {
+  UpdateHotkeyRegistrations();
   UpdateGlobalRegistration();
 }
 
-void HotkeyManager::UpdateRegistration() {
-  hotkey_registration_.reset();
+void HotkeyManager::OnPressAndHoldHotkeyPrefChanged() {
+  UpdateHotkeyRegistrations();
+}
 
-  const ui::Accelerator accelerator = GetDictationHotkeyFromPrefs(profile_);
-  if (accelerator.IsEmpty()) {
-    return;
+void HotkeyManager::UpdateHotkeyRegistrations() {
+  toggle_hotkey_registration_.reset();
+  press_and_hold_hotkey_registration_.reset();
+
+  const ui::Accelerator toggle_accelerator =
+      GetDictationHotkeyFromPrefs(profile_);
+  if (!toggle_accelerator.IsEmpty()) {
+    toggle_hotkey_registration_ =
+        registration_delegate_->CreateScopedHotkeyRegistration(
+            profile_, toggle_accelerator, *this);
   }
 
-  hotkey_registration_ = registration_delegate_->CreateScopedHotkeyRegistration(
-      profile_, accelerator, *this);
+  const ui::Accelerator hold_accelerator =
+      GetDictationPressAndHoldHotkeyFromPrefs(profile_);
+  // When both modes use the same hotkey, `toggle_hotkey_registration_` already
+  // registers the accelerator on the FocusManager for `*this`.
+  if (!hold_accelerator.IsEmpty() && hold_accelerator != toggle_accelerator) {
+    press_and_hold_hotkey_registration_ =
+        registration_delegate_->CreateScopedHotkeyRegistration(
+            profile_, hold_accelerator, *this);
+  }
 }
 
 void HotkeyManager::UpdateGlobalRegistration() {
   const ui::Accelerator accelerator =
-      listening_ ? GetDictationHotkeyFromPrefs(profile_) : ui::Accelerator();
+      (listening_ && !hold_watcher_) ? GetDictationHotkeyFromPrefs(profile_)
+                                     : ui::Accelerator();
   if (accelerator.IsEmpty()) {
     global_hotkey_.reset();
     return;

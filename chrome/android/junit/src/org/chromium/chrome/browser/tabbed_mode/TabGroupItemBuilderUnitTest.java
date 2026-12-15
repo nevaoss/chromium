@@ -68,6 +68,7 @@ import org.chromium.components.tab_group_sync.SavedTabGroup;
 import org.chromium.components.tab_group_sync.SavedTabGroupTab;
 import org.chromium.components.tab_group_sync.TabGroupSyncService;
 import org.chromium.components.tab_groups.TabGroupColorId;
+import org.chromium.components.tab_groups.TabGroupId;
 import org.chromium.components.tab_groups.TabGroupsFeatureMap;
 import org.chromium.ui.modelutil.MVCListAdapter.ListItem;
 import org.chromium.url.GURL;
@@ -131,8 +132,9 @@ public class TabGroupItemBuilderUnitTest {
                 .thenAnswer(
                         inv -> {
                             TabModel model = (TabModel) inv.getMock();
-                            Set<Token> ids = model.getAllTabGroupIds();
-                            return ids.contains(inv.getArgument(0));
+                            TabGroupId groupId = inv.getArgument(0);
+                            Set<TabGroupId> ids = model.getAllTabGroupIds();
+                            return ids.contains(groupId);
                         });
 
         mTabGroupItemBuilder =
@@ -152,9 +154,10 @@ public class TabGroupItemBuilderUnitTest {
         Token token1 = new Token(1L, 1L);
         when(tabModel.getCount()).thenReturn(2);
         when(tabModel.getTabGroupCount()).thenReturn(1);
-        when(tabModel.getAllTabGroupIds()).thenReturn(Set.of(token1));
-        when(tabModel.getTabGroupTitle(token1)).thenReturn("Group 1");
-        when(tabModel.getTabGroupColorWithFallback(token1)).thenReturn(TabGroupColorId.BLUE);
+        when(tabModel.getAllTabGroupIds()).thenReturn(Set.of(TabGroupId.fromRawToken(token1)));
+        when(tabModel.getTabGroupTitle(TabGroupId.fromRawToken(token1))).thenReturn("Group 1");
+        when(tabModel.getTabGroupColorWithFallback(TabGroupId.fromRawToken(token1)))
+                .thenReturn(TabGroupColorId.BLUE);
 
         Tab tab = Mockito.mock(Tab.class);
         when(tab.getId()).thenReturn(101);
@@ -166,18 +169,21 @@ public class TabGroupItemBuilderUnitTest {
         when(tab.isDestroyed()).thenReturn(false);
         when(tab.getUserDataHost()).thenReturn(new UserDataHost());
 
-        when(tabModel.getTabsInGroup(token1)).thenReturn(Arrays.asList(tab));
+        when(tabModel.getTabsInGroup(TabGroupId.fromOptionalToken(token1)))
+                .thenReturn(Arrays.asList(tab));
 
         return tab;
     }
 
     @Test
+    @DisableFeatures(ChromeFeatureList.TAB_GROUP_ACTIONS_SUBMENUS)
     public void testTabGroupsSubmenu_WithGroups() {
         Token token1 = new Token(1L, 1L);
         when(mTabModel.getTabGroupCount()).thenReturn(1);
-        when(mTabModel.getAllTabGroupIds()).thenReturn(Set.of(token1));
-        when(mTabModel.getTabGroupTitle(token1)).thenReturn("Group 1");
-        when(mTabModel.getTabGroupColorWithFallback(token1)).thenReturn(TabGroupColorId.BLUE);
+        when(mTabModel.getAllTabGroupIds()).thenReturn(Set.of(TabGroupId.fromRawToken(token1)));
+        when(mTabModel.getTabGroupTitle(TabGroupId.fromRawToken(token1))).thenReturn("Group 1");
+        when(mTabModel.getTabGroupColorWithFallback(TabGroupId.fromRawToken(token1)))
+                .thenReturn(TabGroupColorId.BLUE);
 
         Tab tab1 = Mockito.mock(Tab.class);
         when(tab1.getId()).thenReturn(101);
@@ -189,7 +195,8 @@ public class TabGroupItemBuilderUnitTest {
         when(tab2.getTitle()).thenReturn("Tab 2");
         when(tab2.getUrl()).thenReturn(JUnitTestGURLs.URL_2);
 
-        when(mTabModel.getTabsInGroup(token1)).thenReturn(Arrays.asList(tab1, tab2));
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(token1)))
+                .thenReturn(Arrays.asList(tab1, tab2));
 
         when(mTab.getUrl()).thenReturn(JUnitTestGURLs.EXAMPLE_URL);
 
@@ -235,6 +242,7 @@ public class TabGroupItemBuilderUnitTest {
     }
 
     @Test
+    @DisableFeatures(ChromeFeatureList.TAB_GROUP_ACTIONS_SUBMENUS)
     public void testTabGroupsSubmenu_Favicons_GroupedNonIncognito() {
         setUpMockTabGroup(mTabModel, /* isIncognito= */ false, /* hasGroupId= */ true);
         GURL tabUrl = JUnitTestGURLs.URL_1;
@@ -280,6 +288,7 @@ public class TabGroupItemBuilderUnitTest {
     }
 
     @Test
+    @DisableFeatures(ChromeFeatureList.TAB_GROUP_ACTIONS_SUBMENUS)
     public void testTabGroupsSubmenu_Favicons_GroupedIncognito() {
         when(mTabModelSelector.isIncognitoSelected()).thenReturn(true);
         when(mTabModelSelector.getCurrentModel()).thenReturn(mIncognitoTabModel);
@@ -357,7 +366,7 @@ public class TabGroupItemBuilderUnitTest {
     public void testBuildTabGroupsParentItem_NullCurrentTab_WithGroups() {
         Token token1 = new Token(1L, 1L);
         when(mTabModel.getTabGroupCount()).thenReturn(1);
-        when(mTabModel.getAllTabGroupIds()).thenReturn(Set.of(token1));
+        when(mTabModel.getAllTabGroupIds()).thenReturn(Set.of(TabGroupId.fromRawToken(token1)));
 
         assertTrue(mTabGroupItemBuilder.shouldShowTabGroupsParentItem(/* currentTab= */ null));
 
@@ -382,7 +391,9 @@ public class TabGroupItemBuilderUnitTest {
 
         // Case 1: Tab is in token1, model has token1 and token2 (other group exists).
         when(mTab.getTabGroupId()).thenReturn(token1);
-        when(mTabModel.getAllTabGroupIds()).thenReturn(Set.of(token1, token2));
+        when(mTabModel.getAllTabGroupIds())
+                .thenReturn(
+                        Set.of(TabGroupId.fromRawToken(token1), TabGroupId.fromRawToken(token2)));
         ListItem item1 = mTabGroupItemBuilder.buildAddToGroupItem(mTab, /* showIcon= */ false);
         assertEquals(
                 mContext.getString(R.string.menu_move_tab_to_group),
@@ -390,7 +401,7 @@ public class TabGroupItemBuilderUnitTest {
 
         // Case 2: Tab is not in group, model has token1 (other group exists).
         when(mTab.getTabGroupId()).thenReturn(null);
-        when(mTabModel.getAllTabGroupIds()).thenReturn(Set.of(token1));
+        when(mTabModel.getAllTabGroupIds()).thenReturn(Set.of(TabGroupId.fromRawToken(token1)));
         ListItem item2 = mTabGroupItemBuilder.buildAddToGroupItem(mTab, /* showIcon= */ false);
         assertEquals(
                 mContext.getString(R.string.menu_add_tab_to_group),
@@ -404,11 +415,13 @@ public class TabGroupItemBuilderUnitTest {
 
         // Tab in token1, model only has token1 -> false (no other group).
         when(mTab.getTabGroupId()).thenReturn(token1);
-        when(mTabModel.getAllTabGroupIds()).thenReturn(Set.of(token1));
+        when(mTabModel.getAllTabGroupIds()).thenReturn(Set.of(TabGroupId.fromRawToken(token1)));
         assertFalse(mTabGroupItemBuilder.shouldShowAddToGroup(mTab));
 
         // Tab in token1, model has token1 and token2 -> true.
-        when(mTabModel.getAllTabGroupIds()).thenReturn(Set.of(token1, token2));
+        when(mTabModel.getAllTabGroupIds())
+                .thenReturn(
+                        Set.of(TabGroupId.fromRawToken(token1), TabGroupId.fromRawToken(token2)));
         assertTrue(mTabGroupItemBuilder.shouldShowAddToGroup(mTab));
 
         // Tab not in group, model has no groups -> false.
@@ -417,7 +430,7 @@ public class TabGroupItemBuilderUnitTest {
         assertFalse(mTabGroupItemBuilder.shouldShowAddToGroup(mTab));
 
         // Tab not in group, model has token1 -> true.
-        when(mTabModel.getAllTabGroupIds()).thenReturn(Set.of(token1));
+        when(mTabModel.getAllTabGroupIds()).thenReturn(Set.of(TabGroupId.fromRawToken(token1)));
         assertTrue(mTabGroupItemBuilder.shouldShowAddToGroup(mTab));
     }
 
@@ -427,10 +440,13 @@ public class TabGroupItemBuilderUnitTest {
         Token token2 = new Token(2L, 2L);
 
         when(mTab.getTabGroupId()).thenReturn(token1);
-        when(mTabModel.getAllTabGroupIds()).thenReturn(Set.of(token1, token2));
-        doReturn(true).when(mTabModel).containsTabGroup(token2);
-        when(mTabModel.getTabGroupTitle(token2)).thenReturn("Group 2");
-        when(mTabModel.getTabGroupColorWithFallback(token2)).thenReturn(TabGroupColorId.BLUE);
+        when(mTabModel.getAllTabGroupIds())
+                .thenReturn(
+                        Set.of(TabGroupId.fromRawToken(token1), TabGroupId.fromRawToken(token2)));
+        doReturn(true).when(mTabModel).containsTabGroup(TabGroupId.fromOptionalToken(token2));
+        when(mTabModel.getTabGroupTitle(TabGroupId.fromRawToken(token2))).thenReturn("Group 2");
+        when(mTabModel.getTabGroupColorWithFallback(TabGroupId.fromRawToken(token2)))
+                .thenReturn(TabGroupColorId.BLUE);
 
         ListItem addToGroupItem =
                 mTabGroupItemBuilder.buildAddToGroupItem(mTab, /* showIcon= */ true);
@@ -657,6 +673,7 @@ public class TabGroupItemBuilderUnitTest {
     }
 
     @Test
+    @DisableFeatures(ChromeFeatureList.TAB_GROUP_ACTIONS_SUBMENUS)
     @EnableFeatures(ChromeFeatureList.CROSS_WINDOW_TAB_GROUP_OPERATIONS)
     public void testBuildTabGroupsParentItem_withGroupWindowChecker_crossWindow() {
         Token token1 = Token.createRandom();
@@ -697,8 +714,9 @@ public class TabGroupItemBuilderUnitTest {
         List<Tab> tabs = List.of(tab1);
         when(tabList.iterator()).thenAnswer(invocation -> tabs.iterator());
         when(mTabModel.getComprehensiveModel()).thenReturn(tabList);
-        when(mTabModel.getTabsInGroup(token1)).thenReturn(List.of(tab1));
-        when(mTabModel.getTabsInGroup(token2)).thenReturn(List.of());
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(token1)))
+                .thenReturn(List.of(tab1));
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(token2))).thenReturn(List.of());
 
         // TabWindowManager has group2 in window 2.
         TabWindowManagerSingleton.setTabWindowManagerForTesting(mTabWindowManager);
@@ -707,8 +725,9 @@ public class TabGroupItemBuilderUnitTest {
         when(mTabWindowManager.getTabModelSelectorById(2)).thenReturn(mSelectorWindow2);
         when(mSelectorWindow2.getModel(false)).thenReturn(mModelWindow2);
         when(mModelWindow2.getTabModelType()).thenReturn(TabModelType.STANDARD);
-        when(mModelWindow2.containsTabGroup(token2)).thenReturn(true);
-        when(mModelWindow2.getTabsInGroup(token2)).thenReturn(List.of(tab2));
+        when(mModelWindow2.containsTabGroup(TabGroupId.fromOptionalToken(token2))).thenReturn(true);
+        when(mModelWindow2.getTabsInGroup(TabGroupId.fromOptionalToken(token2)))
+                .thenReturn(List.of(tab2));
 
         when(mTab.getUrl()).thenReturn(JUnitTestGURLs.EXAMPLE_URL);
 
@@ -750,17 +769,21 @@ public class TabGroupItemBuilderUnitTest {
 
         Token token1 = new Token(1L, 1L);
         when(mIncognitoTabModel.getTabGroupCount()).thenReturn(1);
-        when(mIncognitoTabModel.getAllTabGroupIds()).thenReturn(Set.of(token1));
-        when(mIncognitoTabModel.containsTabGroup(token1)).thenReturn(true);
-        when(mIncognitoTabModel.getTabGroupTitle(token1)).thenReturn("Incognito Group");
-        when(mIncognitoTabModel.getTabGroupColorWithFallback(token1))
+        when(mIncognitoTabModel.getAllTabGroupIds())
+                .thenReturn(Set.of(TabGroupId.fromRawToken(token1)));
+        when(mIncognitoTabModel.containsTabGroup(TabGroupId.fromOptionalToken(token1)))
+                .thenReturn(true);
+        when(mIncognitoTabModel.getTabGroupTitle(TabGroupId.fromRawToken(token1)))
+                .thenReturn("Incognito Group");
+        when(mIncognitoTabModel.getTabGroupColorWithFallback(TabGroupId.fromRawToken(token1)))
                 .thenReturn(TabGroupColorId.GREY);
 
         Tab tab1 = Mockito.mock(Tab.class);
         when(tab1.getId()).thenReturn(101);
         when(tab1.getTitle()).thenReturn("Incognito Tab");
         when(tab1.getUrl()).thenReturn(JUnitTestGURLs.URL_1);
-        when(mIncognitoTabModel.getTabsInGroup(token1)).thenReturn(List.of(tab1));
+        when(mIncognitoTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(token1)))
+                .thenReturn(List.of(tab1));
 
         when(mTab.getUrl()).thenReturn(JUnitTestGURLs.EXAMPLE_URL);
         when(mTab.isIncognito()).thenReturn(true);
@@ -819,6 +842,7 @@ public class TabGroupItemBuilderUnitTest {
     }
 
     @Test
+    @DisableFeatures(ChromeFeatureList.TAB_GROUP_ACTIONS_SUBMENUS)
     @EnableFeatures(
             ChromeFeatureList.CROSS_WINDOW_TAB_GROUP_OPERATIONS + ":remote_group_operations/true")
     public void testBuildTabGroupsParentItem_withGroupWindowChecker_remoteGroup() {
@@ -1047,6 +1071,7 @@ public class TabGroupItemBuilderUnitTest {
     }
 
     @Test
+    @DisableFeatures(ChromeFeatureList.TAB_GROUP_ACTIONS_SUBMENUS)
     @EnableFeatures(
             ChromeFeatureList.CROSS_WINDOW_TAB_GROUP_OPERATIONS + ":remote_group_operations/true")
     public void testBuildTabGroupsParentItem_withGroupWindowChecker_closingGroup() {
@@ -1062,8 +1087,10 @@ public class TabGroupItemBuilderUnitTest {
 
         when(mTabGroupSyncService.getAllGroupIds()).thenReturn(new String[] {"closing_id"});
         when(mTabGroupSyncService.getGroup("closing_id")).thenReturn(closingGroup);
-        when(mTabModel.getTabGroupTitle(token1)).thenReturn("Live Closing Group");
-        when(mTabModel.getTabGroupColorWithFallback(token1)).thenReturn(TabGroupColorId.RED);
+        when(mTabModel.getTabGroupTitle(TabGroupId.fromRawToken(token1)))
+                .thenReturn("Live Closing Group");
+        when(mTabModel.getTabGroupColorWithFallback(TabGroupId.fromRawToken(token1)))
+                .thenReturn(TabGroupColorId.RED);
 
         when(mClosingTab.getTabGroupId()).thenReturn(token1);
         when(mClosingTab.getId()).thenReturn(101);
@@ -1072,7 +1099,7 @@ public class TabGroupItemBuilderUnitTest {
         when(mClosingTab.isClosing()).thenReturn(true);
 
         // Non-closing model returns empty list for closing group.
-        when(mTabModel.getTabsInGroup(token1)).thenReturn(List.of());
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(token1))).thenReturn(List.of());
 
         List<Tab> tabs = List.of(mClosingTab);
         when(mComprehensiveTabList.getCount()).thenReturn(1);
@@ -1116,6 +1143,7 @@ public class TabGroupItemBuilderUnitTest {
     }
 
     @Test
+    @DisableFeatures(ChromeFeatureList.TAB_GROUP_ACTIONS_SUBMENUS)
     @EnableFeatures(
             ChromeFeatureList.CROSS_WINDOW_TAB_GROUP_OPERATIONS + ":remote_group_operations/true")
     public void testBuildTabGroupsParentItem_closingGroupInAnotherWindow() {
@@ -1133,7 +1161,7 @@ public class TabGroupItemBuilderUnitTest {
                 .thenReturn(new String[] {"closing_cross_window_id"});
         when(mTabGroupSyncService.getGroup("closing_cross_window_id")).thenReturn(closingGroup);
 
-        when(mTabModel.getTabsInGroup(token1)).thenReturn(List.of());
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(token1))).thenReturn(List.of());
         when(mComprehensiveTabList.iterator()).thenAnswer(invocation -> List.<Tab>of().iterator());
         when(mTabModel.getComprehensiveModel()).thenReturn(mComprehensiveTabList);
         when(mTabModel.isIncognito()).thenReturn(false);
@@ -1155,9 +1183,12 @@ public class TabGroupItemBuilderUnitTest {
         when(mComprehensiveModelWindow2.iterator())
                 .thenAnswer(invocation -> List.of(mClosingTab).iterator());
         when(mModelWindow2.getComprehensiveModel()).thenReturn(mComprehensiveModelWindow2);
-        when(mModelWindow2.getTabsInGroup(token1)).thenReturn(List.of());
-        when(mModelWindow2.getTabGroupTitle(token1)).thenReturn("Live Window 2 Closing Group");
-        when(mModelWindow2.getTabGroupColorWithFallback(token1)).thenReturn(TabGroupColorId.BLUE);
+        when(mModelWindow2.getTabsInGroup(TabGroupId.fromOptionalToken(token1)))
+                .thenReturn(List.of());
+        when(mModelWindow2.getTabGroupTitle(TabGroupId.fromRawToken(token1)))
+                .thenReturn("Live Window 2 Closing Group");
+        when(mModelWindow2.getTabGroupColorWithFallback(TabGroupId.fromRawToken(token1)))
+                .thenReturn(TabGroupColorId.BLUE);
 
         when(mTab.getUrl()).thenReturn(JUnitTestGURLs.EXAMPLE_URL);
 
@@ -1212,7 +1243,7 @@ public class TabGroupItemBuilderUnitTest {
 
         when(mTabGroupSyncService.getAllGroupIds()).thenReturn(new String[] {"hidden_id"});
         when(mTabGroupSyncService.getGroup("hidden_id")).thenReturn(hiddenGroup);
-        when(mTabModel.getTabsInGroup(token1)).thenReturn(List.of());
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(token1))).thenReturn(List.of());
         when(mComprehensiveTabList.iterator())
                 .thenAnswer(invocation -> Collections.emptyIterator());
         when(mTabModel.getComprehensiveModel()).thenReturn(mComprehensiveTabList);
@@ -1221,7 +1252,8 @@ public class TabGroupItemBuilderUnitTest {
         when(mTabWindowManager.findWindowIdForTabGroup(eq(token1), anyBoolean())).thenReturn(2);
         when(mTabWindowManager.getTabModelSelectorById(2)).thenReturn(mSelectorWindow2);
         when(mSelectorWindow2.getModel(false)).thenReturn(mModelWindow2);
-        when(mModelWindow2.containsTabGroup(token1)).thenReturn(false);
+        when(mModelWindow2.containsTabGroup(TabGroupId.fromOptionalToken(token1)))
+                .thenReturn(false);
 
         when(mTab.getUrl()).thenReturn(JUnitTestGURLs.EXAMPLE_URL);
 
@@ -1256,7 +1288,7 @@ public class TabGroupItemBuilderUnitTest {
 
         when(mTabGroupSyncService.getAllGroupIds()).thenReturn(new String[] {"hidden_id"});
         when(mTabGroupSyncService.getGroup("hidden_id")).thenReturn(hiddenGroup);
-        when(mTabModel.getTabsInGroup(token1)).thenReturn(List.of());
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(token1))).thenReturn(List.of());
         when(mComprehensiveTabList.iterator())
                 .thenAnswer(invocation -> Collections.emptyIterator());
         when(mTabModel.getComprehensiveModel()).thenReturn(mComprehensiveTabList);
@@ -1265,7 +1297,8 @@ public class TabGroupItemBuilderUnitTest {
         when(mTabWindowManager.findWindowIdForTabGroup(eq(token1), anyBoolean())).thenReturn(2);
         when(mTabWindowManager.getTabModelSelectorById(2)).thenReturn(mSelectorWindow2);
         when(mSelectorWindow2.getModel(false)).thenReturn(mModelWindow2);
-        when(mModelWindow2.containsTabGroup(token1)).thenReturn(false);
+        when(mModelWindow2.containsTabGroup(TabGroupId.fromOptionalToken(token1)))
+                .thenReturn(false);
 
         when(mTab.getUrl()).thenReturn(JUnitTestGURLs.EXAMPLE_URL);
 
@@ -1307,7 +1340,7 @@ public class TabGroupItemBuilderUnitTest {
 
         when(mTabGroupSyncService.getAllGroupIds()).thenReturn(new String[] {"headless_id"});
         when(mTabGroupSyncService.getGroup("headless_id")).thenReturn(headlessGroup);
-        when(mTabModel.getTabsInGroup(token1)).thenReturn(List.of());
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(token1))).thenReturn(List.of());
         when(mComprehensiveTabList.iterator())
                 .thenAnswer(invocation -> Collections.emptyIterator());
         when(mTabModel.getComprehensiveModel()).thenReturn(mComprehensiveTabList);
@@ -1317,7 +1350,7 @@ public class TabGroupItemBuilderUnitTest {
         when(mTabWindowManager.getTabModelSelectorById(2)).thenReturn(mSelectorWindow2);
         when(mSelectorWindow2.getModel(false)).thenReturn(mModelWindow2);
         when(mModelWindow2.getTabModelType()).thenReturn(TabModelType.HEADLESS);
-        when(mModelWindow2.containsTabGroup(token1)).thenReturn(true);
+        when(mModelWindow2.containsTabGroup(TabGroupId.fromOptionalToken(token1))).thenReturn(true);
 
         when(mTab.getUrl()).thenReturn(JUnitTestGURLs.EXAMPLE_URL);
 
@@ -1352,7 +1385,7 @@ public class TabGroupItemBuilderUnitTest {
 
         when(mTabGroupSyncService.getAllGroupIds()).thenReturn(new String[] {"headless_id"});
         when(mTabGroupSyncService.getGroup("headless_id")).thenReturn(headlessGroup);
-        when(mTabModel.getTabsInGroup(token1)).thenReturn(List.of());
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(token1))).thenReturn(List.of());
         when(mComprehensiveTabList.iterator())
                 .thenAnswer(invocation -> Collections.emptyIterator());
         when(mTabModel.getComprehensiveModel()).thenReturn(mComprehensiveTabList);
@@ -1362,7 +1395,7 @@ public class TabGroupItemBuilderUnitTest {
         when(mTabWindowManager.getTabModelSelectorById(2)).thenReturn(mSelectorWindow2);
         when(mSelectorWindow2.getModel(false)).thenReturn(mModelWindow2);
         when(mModelWindow2.getTabModelType()).thenReturn(TabModelType.HEADLESS);
-        when(mModelWindow2.containsTabGroup(token1)).thenReturn(true);
+        when(mModelWindow2.containsTabGroup(TabGroupId.fromOptionalToken(token1))).thenReturn(true);
 
         when(mTab.getUrl()).thenReturn(JUnitTestGURLs.EXAMPLE_URL);
 
@@ -1412,7 +1445,10 @@ public class TabGroupItemBuilderUnitTest {
     }
 
     @Test
-    @DisableFeatures(ChromeFeatureList.CROSS_WINDOW_TAB_GROUP_OPERATIONS)
+    @DisableFeatures({
+        ChromeFeatureList.CROSS_WINDOW_TAB_GROUP_OPERATIONS,
+        ChromeFeatureList.TAB_GROUP_ACTIONS_SUBMENUS
+    })
     public void testBuildTabGroupsParentItem_crossWindowDisabled_onlyCurrentGroupIncluded() {
         Token tokenCurrent = new Token(1L, 1L);
         Token tokenAnother = new Token(2L, 2L);
@@ -1487,7 +1523,7 @@ public class TabGroupItemBuilderUnitTest {
 
         when(mTabGroupSyncService.getAllGroupIds()).thenReturn(new String[] {"headless_id"});
         when(mTabGroupSyncService.getGroup("headless_id")).thenReturn(headlessGroup);
-        when(mTabModel.getTabsInGroup(token1)).thenReturn(List.of());
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(token1))).thenReturn(List.of());
         when(mComprehensiveTabList.iterator())
                 .thenAnswer(invocation -> Collections.emptyIterator());
         when(mTabModel.getComprehensiveModel()).thenReturn(mComprehensiveTabList);
@@ -1497,8 +1533,9 @@ public class TabGroupItemBuilderUnitTest {
         when(mTabWindowManager.getTabModelSelectorById(2)).thenReturn(mSelectorWindow2);
         when(mSelectorWindow2.getModel(false)).thenReturn(mModelWindow2);
         when(mModelWindow2.getTabModelType()).thenReturn(TabModelType.HEADLESS);
-        when(mModelWindow2.containsTabGroup(token1)).thenReturn(true);
-        when(mModelWindow2.getTabsInGroup(token1)).thenReturn(List.of());
+        when(mModelWindow2.containsTabGroup(TabGroupId.fromOptionalToken(token1))).thenReturn(true);
+        when(mModelWindow2.getTabsInGroup(TabGroupId.fromOptionalToken(token1)))
+                .thenReturn(List.of());
 
         when(mTab.getUrl()).thenReturn(JUnitTestGURLs.EXAMPLE_URL);
 
@@ -1516,6 +1553,7 @@ public class TabGroupItemBuilderUnitTest {
     }
 
     @Test
+    @DisableFeatures(ChromeFeatureList.TAB_GROUP_ACTIONS_SUBMENUS)
     public void testBuildSubmenuForSpecificGroup_incognito_buildsTabsFromModel() {
         when(mTabModelSelector.isIncognitoSelected()).thenReturn(true);
         when(mTabModelSelector.getCurrentModel()).thenReturn(mIncognitoTabModel);
@@ -1523,10 +1561,13 @@ public class TabGroupItemBuilderUnitTest {
 
         Token token1 = new Token(1L, 1L);
         when(mIncognitoTabModel.getTabGroupCount()).thenReturn(1);
-        when(mIncognitoTabModel.getAllTabGroupIds()).thenReturn(Set.of(token1));
-        when(mIncognitoTabModel.containsTabGroup(token1)).thenReturn(true);
-        when(mIncognitoTabModel.getTabGroupTitle(token1)).thenReturn("Incognito Group");
-        when(mIncognitoTabModel.getTabGroupColorWithFallback(token1))
+        when(mIncognitoTabModel.getAllTabGroupIds())
+                .thenReturn(Set.of(TabGroupId.fromRawToken(token1)));
+        when(mIncognitoTabModel.containsTabGroup(TabGroupId.fromOptionalToken(token1)))
+                .thenReturn(true);
+        when(mIncognitoTabModel.getTabGroupTitle(TabGroupId.fromRawToken(token1)))
+                .thenReturn("Incognito Group");
+        when(mIncognitoTabModel.getTabGroupColorWithFallback(TabGroupId.fromRawToken(token1)))
                 .thenReturn(TabGroupColorId.GREY);
 
         Tab tab1 =
@@ -1536,7 +1577,8 @@ public class TabGroupItemBuilderUnitTest {
                         JUnitTestGURLs.URL_1,
                         token1,
                         /* isOffTheRecord= */ true);
-        when(mIncognitoTabModel.getTabsInGroup(token1)).thenReturn(List.of(tab1));
+        when(mIncognitoTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(token1)))
+                .thenReturn(List.of(tab1));
 
         // Even if TabGroupSyncService has sync groups, incognito must ignore it and use local
         // model.
@@ -1567,6 +1609,7 @@ public class TabGroupItemBuilderUnitTest {
     }
 
     @Test
+    @DisableFeatures(ChromeFeatureList.TAB_GROUP_ACTIONS_SUBMENUS)
     @EnableFeatures({
         ChromeFeatureList.CROSS_WINDOW_TAB_GROUP_OPERATIONS + ":remote_group_operations/true"
     })
@@ -1876,8 +1919,10 @@ public class TabGroupItemBuilderUnitTest {
         when(mTabWindowManager.getTabModelSelectorById(2)).thenReturn(mSelectorWindow2);
         when(mSelectorWindow2.getModel(false)).thenReturn(mModelWindow2);
         when(mModelWindow2.isIncognito()).thenReturn(false);
-        when(mModelWindow2.containsTabGroup(tokenWindow2)).thenReturn(true);
-        when(mModelWindow2.getTabsInGroup(tokenWindow2)).thenReturn(List.of(tabWindow2));
+        when(mModelWindow2.containsTabGroup(TabGroupId.fromOptionalToken(tokenWindow2)))
+                .thenReturn(true);
+        when(mModelWindow2.getTabsInGroup(TabGroupId.fromOptionalToken(tokenWindow2)))
+                .thenReturn(List.of(tabWindow2));
 
         SavedTabGroup anotherGroup =
                 createLocalSavedTabGroup(
@@ -1993,10 +2038,13 @@ public class TabGroupItemBuilderUnitTest {
         Token token1 = new Token(1L, 1L);
         Token token2 = new Token(2L, 2L);
         when(mTab.getTabGroupId()).thenReturn(token1);
-        when(mTabModel.getAllTabGroupIds()).thenReturn(Set.of(token1, token2));
-        doReturn(true).when(mTabModel).containsTabGroup(token2);
-        when(mTabModel.getTabGroupTitle(token2)).thenReturn("Group 2");
-        when(mTabModel.getTabGroupColorWithFallback(token2)).thenReturn(TabGroupColorId.BLUE);
+        when(mTabModel.getAllTabGroupIds())
+                .thenReturn(
+                        Set.of(TabGroupId.fromRawToken(token1), TabGroupId.fromRawToken(token2)));
+        doReturn(true).when(mTabModel).containsTabGroup(TabGroupId.fromOptionalToken(token2));
+        when(mTabModel.getTabGroupTitle(TabGroupId.fromRawToken(token2))).thenReturn("Group 2");
+        when(mTabModel.getTabGroupColorWithFallback(TabGroupId.fromRawToken(token2)))
+                .thenReturn(TabGroupColorId.BLUE);
 
         ListItem addToGroupItem =
                 mTabGroupItemBuilder.buildAddToGroupItem(mTab, /* showIcon= */ false);
@@ -2048,6 +2096,134 @@ public class TabGroupItemBuilderUnitTest {
                 findItemById(specificGroupSubmenu, R.id.tab_group_delete_group_menu_id);
         assertNotNull(deleteGroupActionItem);
         assertEquals(AppMenuHandler.AppMenuItemType.TAB_GROUP_NO_ICON, deleteGroupActionItem.type);
+    }
+
+    @Test
+    @EnableFeatures({
+        ChromeFeatureList.TAB_GROUP_ACTIONS_SUBMENUS,
+        ChromeFeatureList.CROSS_WINDOW_TAB_GROUP_OPERATIONS
+    })
+    public void testBuildSubmenuForSpecificGroup_openInNewWindowDisabled_headlessWindow() {
+        MultiWindowUtils.setMultiInstanceApi31EnabledForTesting(true);
+        Token tokenWindow2 = new Token(2L, 2L);
+        setupAnotherWindowGroup(tokenWindow2, TabModelType.HEADLESS);
+
+        TabGroupItemBuilder builder = createBuilder();
+        ListItem parentItem = builder.buildTabGroupsParentItem(mTab);
+        ListItem groupItem =
+                findItemById(getGroupSubmenuItems(parentItem), R.id.tab_group_menu_item_id);
+        assertNotNull(groupItem);
+        List<ListItem> items = getGroupSubmenuItems(groupItem);
+
+        ListItem openItem = findItemById(items, R.id.tab_group_open_group_menu_id);
+        assertNotNull(openItem);
+        assertTrue(openItem.model.get(AppMenuItemProperties.ENABLED));
+
+        ListItem openInNewWindowItem =
+                findItemById(items, R.id.tab_group_open_in_new_window_menu_id);
+        assertNotNull(openInNewWindowItem);
+        assertFalse(openInNewWindowItem.model.get(AppMenuItemProperties.ENABLED));
+    }
+
+    @Test
+    @EnableFeatures({
+        ChromeFeatureList.TAB_GROUP_ACTIONS_SUBMENUS,
+        ChromeFeatureList.CROSS_WINDOW_TAB_GROUP_OPERATIONS
+    })
+    public void testBuildSubmenuForSpecificGroup_openInNewWindowEnabled_standardOtherWindow() {
+        MultiWindowUtils.setMultiInstanceApi31EnabledForTesting(true);
+        Token tokenWindow2 = new Token(2L, 2L);
+        setupAnotherWindowGroup(tokenWindow2, TabModelType.STANDARD);
+
+        TabGroupItemBuilder builder = createBuilder();
+        ListItem parentItem = builder.buildTabGroupsParentItem(mTab);
+        ListItem groupItem =
+                findItemById(getGroupSubmenuItems(parentItem), R.id.tab_group_menu_item_id);
+        assertNotNull(groupItem);
+        List<ListItem> items = getGroupSubmenuItems(groupItem);
+
+        ListItem openInNewWindowItem =
+                findItemById(items, R.id.tab_group_open_in_new_window_menu_id);
+        assertNotNull(openInNewWindowItem);
+        assertTrue(openInNewWindowItem.model.get(AppMenuItemProperties.ENABLED));
+    }
+
+    @Test
+    @EnableFeatures({
+        ChromeFeatureList.TAB_GROUP_ACTIONS_SUBMENUS,
+        ChromeFeatureList.CROSS_WINDOW_TAB_GROUP_OPERATIONS + ":remote_group_operations/true"
+    })
+    public void testBuildSubmenuForSpecificGroup_openInNewWindowEnabled_hidden() {
+        MultiWindowUtils.setMultiInstanceApi31EnabledForTesting(true);
+        when(mTab.getUrl()).thenReturn(JUnitTestGURLs.EXAMPLE_URL);
+
+        SavedTabGroup hiddenGroup =
+                createRemoteSavedTabGroup(
+                        "sync_hidden",
+                        "Hidden Group",
+                        TabGroupColorId.RED,
+                        200L,
+                        List.of(
+                                createSavedTab(
+                                        "sync_hidden_tab",
+                                        "Hidden Tab",
+                                        JUnitTestGURLs.URL_2,
+                                        null)));
+
+        when(mTabGroupSyncService.getAllGroupIds()).thenReturn(new String[] {"sync_hidden"});
+        when(mTabGroupSyncService.getGroup("sync_hidden")).thenReturn(hiddenGroup);
+
+        TabGroupItemBuilder builder = createBuilder();
+        ListItem parentItem = builder.buildTabGroupsParentItem(mTab);
+        ListItem groupItem =
+                findItemById(getGroupSubmenuItems(parentItem), R.id.tab_group_menu_item_id);
+        assertNotNull(groupItem);
+        List<ListItem> items = getGroupSubmenuItems(groupItem);
+
+        ListItem openInNewWindowItem =
+                findItemById(items, R.id.tab_group_open_in_new_window_menu_id);
+        assertNotNull(openInNewWindowItem);
+        assertTrue(openInNewWindowItem.model.get(AppMenuItemProperties.ENABLED));
+    }
+
+    @Test
+    @EnableFeatures({
+        ChromeFeatureList.TAB_GROUP_ACTIONS_SUBMENUS,
+        ChromeFeatureList.CROSS_WINDOW_TAB_GROUP_OPERATIONS
+    })
+    public void testBuildSubmenuForSpecificGroup_openGroupDisabled_nullSyncId() {
+        MultiWindowUtils.setMultiInstanceApi31EnabledForTesting(true);
+        Token tokenWindow2 = new Token(2L, 2L);
+        when(mTab.getUrl()).thenReturn(JUnitTestGURLs.EXAMPLE_URL);
+
+        Tab tabWindow2 =
+                createMockTab(201, "Another Tab", JUnitTestGURLs.URL_2, tokenWindow2, false);
+        TabWindowManagerSingleton.setTabWindowManagerForTesting(mTabWindowManager);
+        when(mTabWindowManager.getAllTabModelSelectors())
+                .thenReturn(List.of(mTabModelSelector, mSelectorWindow2));
+        when(mTabWindowManager.findWindowIdForTabGroup(eq(tokenWindow2), anyBoolean()))
+                .thenReturn(2);
+        when(mTabWindowManager.getTabModelSelectorById(2)).thenReturn(mSelectorWindow2);
+        when(mSelectorWindow2.getModel(false)).thenReturn(mModelWindow2);
+        when(mModelWindow2.getTabModelType()).thenReturn(TabModelType.STANDARD);
+        when(mModelWindow2.getAllTabGroupIds())
+                .thenReturn(Set.of(TabGroupId.fromRawToken(tokenWindow2)));
+        when(mModelWindow2.getTabGroupTitle(TabGroupId.fromRawToken(tokenWindow2)))
+                .thenReturn("Another Group");
+        when(mModelWindow2.getTabGroupColorWithFallback(TabGroupId.fromRawToken(tokenWindow2)))
+                .thenReturn(TabGroupColorId.RED);
+        when(mModelWindow2.getTabsInGroup(TabGroupId.fromOptionalToken(tokenWindow2)))
+                .thenReturn(List.of(tabWindow2));
+
+        ListItem parentItem = mTabGroupItemBuilder.buildTabGroupsParentItem(mTab);
+        ListItem groupItem =
+                findItemById(getGroupSubmenuItems(parentItem), R.id.tab_group_menu_item_id);
+        assertNotNull(groupItem);
+        List<ListItem> items = getGroupSubmenuItems(groupItem);
+
+        ListItem openItem = findItemById(items, R.id.tab_group_open_group_menu_id);
+        assertNotNull(openItem);
+        assertFalse(openItem.model.get(AppMenuItemProperties.ENABLED));
     }
 
     private TabGroupItemBuilder createBuilder() {
@@ -2150,10 +2326,14 @@ public class TabGroupItemBuilderUnitTest {
         Tab tabCurrent =
                 createMockTab(101, "Current Tab", JUnitTestGURLs.URL_1, tokenCurrent, false);
         when(mTabModel.getTabGroupCount()).thenReturn(1);
-        when(mTabModel.getAllTabGroupIds()).thenReturn(Set.of(tokenCurrent));
-        when(mTabModel.getTabGroupTitle(tokenCurrent)).thenReturn("Current Group");
-        when(mTabModel.getTabGroupColorWithFallback(tokenCurrent)).thenReturn(TabGroupColorId.BLUE);
-        when(mTabModel.getTabsInGroup(tokenCurrent)).thenReturn(List.of(tabCurrent));
+        when(mTabModel.getAllTabGroupIds())
+                .thenReturn(Set.of(TabGroupId.fromRawToken(tokenCurrent)));
+        when(mTabModel.getTabGroupTitle(TabGroupId.fromRawToken(tokenCurrent)))
+                .thenReturn("Current Group");
+        when(mTabModel.getTabGroupColorWithFallback(TabGroupId.fromRawToken(tokenCurrent)))
+                .thenReturn(TabGroupColorId.BLUE);
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(tokenCurrent)))
+                .thenReturn(List.of(tabCurrent));
 
         SavedTabGroup currentGroup =
                 createLocalSavedTabGroup(
@@ -2179,8 +2359,10 @@ public class TabGroupItemBuilderUnitTest {
         when(mTabWindowManager.getTabModelSelectorById(2)).thenReturn(mSelectorWindow2);
         when(mSelectorWindow2.getModel(false)).thenReturn(mModelWindow2);
         when(mModelWindow2.isIncognito()).thenReturn(false);
-        when(mModelWindow2.containsTabGroup(tokenAnother)).thenReturn(true);
-        when(mModelWindow2.getTabsInGroup(tokenAnother)).thenReturn(List.of(tabWindow2));
+        when(mModelWindow2.containsTabGroup(TabGroupId.fromOptionalToken(tokenAnother)))
+                .thenReturn(true);
+        when(mModelWindow2.getTabsInGroup(TabGroupId.fromOptionalToken(tokenAnother)))
+                .thenReturn(List.of(tabWindow2));
 
         SavedTabGroup anotherGroup =
                 createLocalSavedTabGroup(
@@ -2216,7 +2398,8 @@ public class TabGroupItemBuilderUnitTest {
         when(mClosingTab.getUrl()).thenReturn(JUnitTestGURLs.URL_2);
         when(mClosingTab.getTabGroupId()).thenReturn(tokenClosing);
         when(mClosingTab.isClosing()).thenReturn(true);
-        when(mTabModel.getTabsInGroup(tokenClosing)).thenReturn(List.of());
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(tokenClosing)))
+                .thenReturn(List.of());
 
         List<Tab> comprehensiveTabs = List.of(tabCurrent, mClosingTab);
         when(mComprehensiveTabList.getCount()).thenReturn(2);
@@ -2249,5 +2432,41 @@ public class TabGroupItemBuilderUnitTest {
         when(mTabGroupSyncService.getGroup("sync_hidden")).thenReturn(hiddenGroup);
 
         when(mTab.getUrl()).thenReturn(JUnitTestGURLs.EXAMPLE_URL);
+    }
+
+    private void setupAnotherWindowGroup(Token tokenWindow2, @TabModelType int tabModelType) {
+        when(mTab.getUrl()).thenReturn(JUnitTestGURLs.EXAMPLE_URL);
+
+        Tab tabWindow2 =
+                createMockTab(201, "Another Tab", JUnitTestGURLs.URL_2, tokenWindow2, false);
+        TabWindowManagerSingleton.setTabWindowManagerForTesting(mTabWindowManager);
+        when(mTabWindowManager.findWindowIdForTabGroup(tokenWindow2)).thenReturn(2);
+        when(mTabWindowManager.findWindowIdForTabGroup(eq(tokenWindow2), anyBoolean()))
+                .thenReturn(2);
+        when(mTabWindowManager.getTabModelSelectorById(2)).thenReturn(mSelectorWindow2);
+        when(mSelectorWindow2.getModel(false)).thenReturn(mModelWindow2);
+        when(mModelWindow2.isIncognito()).thenReturn(false);
+        when(mModelWindow2.getTabModelType()).thenReturn(tabModelType);
+        when(mModelWindow2.containsTabGroup(TabGroupId.fromOptionalToken(tokenWindow2)))
+                .thenReturn(true);
+        when(mModelWindow2.getTabsInGroup(TabGroupId.fromOptionalToken(tokenWindow2)))
+                .thenReturn(List.of(tabWindow2));
+
+        SavedTabGroup anotherGroup =
+                createLocalSavedTabGroup(
+                        "sync_another",
+                        tokenWindow2,
+                        "Another Group",
+                        TabGroupColorId.RED,
+                        200L,
+                        List.of(
+                                createSavedTab(
+                                        "sync_another_tab",
+                                        "Another Tab",
+                                        JUnitTestGURLs.URL_2,
+                                        201)));
+
+        when(mTabGroupSyncService.getAllGroupIds()).thenReturn(new String[] {"sync_another"});
+        when(mTabGroupSyncService.getGroup("sync_another")).thenReturn(anotherGroup);
     }
 }

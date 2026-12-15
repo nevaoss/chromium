@@ -117,12 +117,13 @@
 #import "ios/chrome/browser/intelligence/features/features.h"
 #import "ios/chrome/browser/intelligence/page_classification/features.h"
 #import "ios/chrome/browser/lens/ui_bundled/features.h"
+#import "ios/chrome/browser/live_activity/public/features.h"
 #import "ios/chrome/browser/ntp/ui_bundled/new_tab_page_feature.h"
 #import "ios/chrome/browser/omnibox/public/omnibox_ui_features.h"
 #import "ios/chrome/browser/policy/model/policy_util.h"
 #import "ios/chrome/browser/policy/model/reporting/features.h"
 #import "ios/chrome/browser/popup_menu/overflow_menu/public/features.h"
-#import "ios/chrome/browser/settings/ui_bundled/password/password_manager_ui_features.h"
+#import "ios/chrome/browser/settings/password/public/password_manager_ui_features.h"
 #import "ios/chrome/browser/shared/public/features/features.h"
 #import "ios/chrome/browser/shared/public/features/system_flags.h"
 #import "ios/chrome/browser/snapshots/model/features.h"
@@ -810,31 +811,6 @@ constexpr FeatureEntry::FeatureVariation kFeedSwipeInProductHelpVariations[] = {
      kFeedSwipeInProductHelpStaticInSecondRun, nullptr},
     {"- Animated IPH", kFeedSwipeInProductHelpAnimated, nullptr}};
 
-constexpr FeatureEntry::FeatureParam kBackgroundRefreshRegressionTestControl[] =
-    {{"regression_test_arm", "control"}};
-constexpr FeatureEntry::FeatureParam
-    kBackgroundRefreshRegressionTestBaseline[] = {
-        {"regression_test_arm", "baseline"}};
-constexpr FeatureEntry::FeatureParam
-    kBackgroundRefreshRegressionTestShortPersistenceDelay[] = {
-        {"regression_test_arm", "short-persistence-delay"}};
-constexpr FeatureEntry::FeatureParam
-    kBackgroundRefreshRegressionTestLongRefreshInterval[] = {
-        {"regression_test_arm", "long-refresh-interval"}};
-constexpr FeatureEntry::FeatureParam
-    kBackgroundRefreshRegressionTestNoBeacon[] = {
-        {"regression_test_arm", "no-beacon"}};
-
-constexpr FeatureEntry::FeatureVariation
-    kBackgroundRefreshRegressionTestVariations[] = {
-        {"Control", kBackgroundRefreshRegressionTestControl, nullptr},
-        {"Baseline", kBackgroundRefreshRegressionTestBaseline, nullptr},
-        {"Short Persistence Delay",
-         kBackgroundRefreshRegressionTestShortPersistenceDelay, nullptr},
-        {"Long Refresh Interval",
-         kBackgroundRefreshRegressionTestLongRefreshInterval, nullptr},
-        {"No Beacon", kBackgroundRefreshRegressionTestNoBeacon, nullptr}};
-
 constexpr FeatureEntry::FeatureParam kBestOfAppFREArm1[] = {{"variant", "1"}};
 constexpr FeatureEntry::FeatureParam kBestOfAppFREArm2[] = {{"variant", "2"}};
 constexpr FeatureEntry::FeatureParam kBestOfAppFREArm3[] = {{"variant", "3"}};
@@ -941,14 +917,6 @@ constexpr FeatureEntry::FeatureParam kPageActionMenuDirectEntryPoint[] = {
 constexpr FeatureEntry::FeatureVariation kPageActionMenuVariations[] = {
     {"Direct Entry Point", kPageActionMenuDirectEntryPoint, nullptr},
 };
-
-constexpr FeatureEntry::FeatureParam
-    kProactiveSuggestionsFrameworkPopupBlockerParam[] = {
-        {kProactiveSuggestionsFrameworkPopupBlocker, "true"}};
-constexpr FeatureEntry::FeatureVariation
-    kProactiveSuggestionsFrameworkVariations[] = {
-        {"Popup Blocker", kProactiveSuggestionsFrameworkPopupBlockerParam,
-         nullptr}};
 
 // LINT.IfChange(DataSharingVersioningChoices)
 constexpr FeatureEntry::Choice kDataSharingVersioningStateChoices[] = {
@@ -1788,12 +1756,6 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
     {"enable-feed-ablation", flag_descriptions::kEnableFeedAblationName,
      flag_descriptions::kEnableFeedAblationDescription, flags_ui::kOsIos,
      FEATURE_VALUE_TYPE(kEnableFeedAblation)},
-    {"ios-proactive-password-generation-bottom-sheet",
-     flag_descriptions::kIOSProactivePasswordGenerationBottomSheetName,
-     flag_descriptions::kIOSProactivePasswordGenerationBottomSheetDescription,
-     flags_ui::kOsIos,
-     FEATURE_VALUE_TYPE(password_manager::features::
-                            kIOSProactivePasswordGenerationBottomSheet)},
     {"omnibox-zero-suggest-prefetching-on-srp",
      flag_descriptions::kOmniboxZeroSuggestPrefetchingOnSRPName,
      flag_descriptions::kOmniboxZeroSuggestPrefetchingOnSRPDescription,
@@ -1951,13 +1913,6 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
     {"app-background-refresh-ios", flag_descriptions::kAppBackgroundRefreshName,
      flag_descriptions::kAppBackgroundRefreshDescription, flags_ui::kOsIos,
      FEATURE_VALUE_TYPE(kEnableAppBackgroundRefresh)},
-    {"background-refresh-regression-test",
-     flag_descriptions::kBackgroundRefreshRegressionTestName,
-     flag_descriptions::kBackgroundRefreshRegressionTestDescription,
-     flags_ui::kOsIos,
-     FEATURE_WITH_PARAMS_VALUE_TYPE(kBackgroundRefreshRegressionTest,
-                                    kBackgroundRefreshRegressionTestVariations,
-                                    "BackgroundRefreshRegressionTest")},
     {"autofill-reject-form-submissions-without-user-gesture",
      flag_descriptions::kAutofillRejectFormSubmissionsWithoutUserGestureName,
      flag_descriptions::
@@ -2003,10 +1958,6 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
          kAutofillThrottleFilteredDocumentFormScanIos,
          kAutofillThrottleFilteredDocFormScanVariations,
          "AutofillThrottleFilteredDocumentFormScan")},
-    {"autofill-payments-sheet-v2",
-     flag_descriptions::kAutofillPaymentsSheetV2Name,
-     flag_descriptions::kAutofillPaymentsSheetV2Description, flags_ui::kOsIos,
-     FEATURE_VALUE_TYPE(kAutofillPaymentsSheetV2Ios)},
     {"lens-bypass-compression-for-c2pa",
      flag_descriptions::kLensBypassCompressionForC2paName,
      flag_descriptions::kLensBypassCompressionForC2paDescription,
@@ -2129,10 +2080,7 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
     {"proactive-suggestions-framework",
      flag_descriptions::kProactiveSuggestionsFrameworkName,
      flag_descriptions::kProactiveSuggestionsFrameworkDescription,
-     flags_ui::kOsIos,
-     FEATURE_WITH_PARAMS_VALUE_TYPE(kProactiveSuggestionsFramework,
-                                    kProactiveSuggestionsFrameworkVariations,
-                                    "ProactiveSuggestionsFramework")},
+     flags_ui::kOsIos, FEATURE_VALUE_TYPE(kProactiveSuggestionsFramework)},
     {"ask-gemini-chip-ignore-criteria",
      flag_descriptions::kAskGeminiChipIgnoreCriteriaName,
      flag_descriptions::kAskGeminiChipIgnoreCriteriaDescription,
@@ -3159,17 +3107,20 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
     {"gemini-native-header", flag_descriptions::kGeminiNativeHeaderName,
      flag_descriptions::kGeminiNativeHeaderDescription, flags_ui::kOsIos,
      FEATURE_VALUE_TYPE(kGeminiNativeHeader)},
+    {"ios-actor-suppress-dialogs",
+     flag_descriptions::kIOSActorSuppressDialogsName,
+     flag_descriptions::kIOSActorSuppressDialogsDescription, flags_ui::kOsIos,
+     FEATURE_VALUE_TYPE(kActorSuppressDialogs)},
+    {"enable-live-activity-manager",
+     flag_descriptions::kEnableIosLiveActivityManagerName,
+     flag_descriptions::kEnableIosLiveActivityManagerDescription,
+     flags_ui::kOsIos, FEATURE_VALUE_TYPE(kIOSLiveActivityManager)},
 });
 
 bool SkipConditionalFeatureEntry(const flags_ui::FeatureEntry& entry) {
   return false;
 }
 
-flags_ui::FlagsState& GetGlobalFlagsState() {
-  static base::NoDestructor<flags_ui::FlagsState> flags_state(kFeatureEntries,
-                                                              nullptr);
-  return *flags_state;
-}
 // Creates the experimental test policies map, used by AsyncPolicyLoader and
 // PolicyLoaderIOS to locally enable policies.
 NSMutableDictionary* CreateExperimentalTestingPolicies() {
@@ -3398,6 +3349,12 @@ NSMutableDictionary* CreateExperimentalTestingPolicies() {
 
 }  // namespace
 
+flags_ui::FlagsState& GetGlobalFlagsState() {
+  static base::NoDestructor<flags_ui::FlagsState> flags_state(kFeatureEntries,
+                                                              nullptr);
+  return *flags_state;
+}
+
 // Add all switches from experimental flags to `command_line`.
 void AppendSwitchesFromExperimentalSettings(base::CommandLine* command_line) {
   NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
@@ -3481,20 +3438,6 @@ void AppendSwitchesFromExperimentalSettings(base::CommandLine* command_line) {
   }
 
   ios::provider::AppendSwitchesFromExperimentalSettings(defaults, command_line);
-}
-
-void ConvertFlagsToSwitches(flags_ui::FlagsStorage* flags_storage,
-                            base::CommandLine* command_line) {
-  GetGlobalFlagsState().ConvertFlagsToSwitches(
-      flags_storage, command_line, flags_ui::kAddSentinels,
-      switches::kEnableFeatures, switches::kDisableFeatures);
-}
-
-std::vector<std::string> RegisterAllFeatureVariationParameters(
-    flags_ui::FlagsStorage* flags_storage,
-    base::FeatureList* feature_list) {
-  return GetGlobalFlagsState().RegisterAllFeatureVariationParameters(
-      flags_storage, feature_list);
 }
 
 void GetFlagFeatureEntries(flags_ui::FlagsStorage* flags_storage,

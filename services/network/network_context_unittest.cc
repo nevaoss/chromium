@@ -5043,7 +5043,7 @@ TEST_F(NetworkContextTest, ClearHostCache) {
           base::TimeTicks::Now(), base::Days(1));
     }
     // Sanity check.
-    EXPECT_EQ(std::size(kDomains) * 2, host_cache->entries().size());
+    EXPECT_EQ(std::size(kDomains) * 2, host_cache->size());
 
     // Set up and run the filter, according to |test_case|.
     mojom::ClearDataFilterPtr clear_data_filter;
@@ -5075,7 +5075,7 @@ TEST_F(NetworkContextTest, ClearHostCache) {
       }
     }
 
-    EXPECT_EQ(host_cache->entries().size(), expected_cached);
+    EXPECT_EQ(host_cache->size(), expected_cached);
   }
 }
 
@@ -12169,21 +12169,18 @@ TEST_F(NetworkContextTestWithMockTime, EnableTrustTokensWithStoreOnDisk) {
 
 class NetworkContextExpectBadMessageTest : public NetworkContextTest {
  public:
-  NetworkContextExpectBadMessageTest() {
-    mojo::SetDefaultProcessErrorHandler(
-        base::BindLambdaForTesting([&](const std::string&) {
-          EXPECT_FALSE(got_bad_message_);
-          got_bad_message_ = true;
-        }));
-  }
-  ~NetworkContextExpectBadMessageTest() override {
-    mojo::SetDefaultProcessErrorHandler(base::NullCallback());
-  }
+  NetworkContextExpectBadMessageTest() = default;
+  ~NetworkContextExpectBadMessageTest() override = default;
 
  protected:
   void AssertBadMessage() { EXPECT_TRUE(got_bad_message_); }
 
   bool got_bad_message_ = false;
+  mojo::ScopedDefaultProcessErrorHandlerForTesting error_handler_{
+      base::BindLambdaForTesting([&](const std::string&) {
+        EXPECT_FALSE(got_bad_message_);
+        got_bad_message_ = true;
+      })};
 };
 
 TEST_F(NetworkContextExpectBadMessageTest,

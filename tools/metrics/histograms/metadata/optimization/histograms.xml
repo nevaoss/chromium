@@ -50,8 +50,6 @@ chromium-metrics-reviews@google.com.
   <variant name="SummarizerSmallExpert"
       summary="Summarizer Small Expert base model"/>
   <variant name="Unknown" summary="Unknown base model"/>
-  <variant name="V3Nano"
-      summary="General nano V3 served by the single model component"/>
   <variant name="V3NanoCpu" summary="Nano V3 with CPU backend"/>
   <variant name="V3NanoGpu" summary="Nano V3 with GPU backend"/>
 </variants>
@@ -1470,47 +1468,6 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram
-    name="OptimizationGuide.ModelExecution.OnDeviceModelInstallCriteria.{Event}.{Criteria}"
-    enum="Boolean" expires_after="2027-04-14">
-  <owner>holte@chromium.org</owner>
-  <owner>wittman@chromium.org</owner>
-  <summary>
-    Records evaluation of various criteria required for on-device model
-    installation. {Event}
-  </summary>
-  <token key="Criteria">
-    <variant name="All" summary="All criteria have been met"/>
-    <variant name="DeviceCapability"
-        summary="The device is capable of running an on-device model"/>
-    <variant name="DiskSpace"
-        summary="There is sufficient disk space to install"/>
-    <variant name="EnabledByEnterprisePolicy"
-        summary="model installation is enabled by enterprise policy"/>
-    <variant name="EnabledByFeature"
-        summary="model installation is enabled by feature"/>
-    <variant name="EnabledByUserSetting"
-        summary="model installation is enabled by user setting"/>
-    <variant name="FeatureUse"
-        summary="There has been recent feature use that could benefit from an
-                 on-device model"/>
-    <variant name="IsBackground"
-        summary="The install mode is background (as opposed to on-demand)"/>
-  </token>
-  <token key="Event">
-    <variant name="AtAttemptedUse"
-        summary="Recorded when a feature is being used that could benefit
-                 from the on-device model."/>
-    <variant name="AtRegistration"
-        summary="Recorded once shortly after startup, regardless of whether
-                 the on-device model is currently installed."/>
-    <variant name="InitialInstall"
-        summary="Recorded when the model is first eligible for install. This
-                 is not recorded for users who have already installed the
-                 model."/>
-  </token>
-</histogram>
-
-<histogram
     name="OptimizationGuide.ModelExecution.OnDeviceModelInstalledAtRegistrationTime.{BaseModel}"
     enum="Boolean" expires_after="2027-04-14">
   <owner>holte@chromium.org</owner>
@@ -1544,6 +1501,48 @@ chromium-metrics-reviews@google.com.
     Records the reason of uninstalling the on-device model. Recorded once an
     on-device base model is uninstalled.
   </summary>
+  <token key="BaseModel" variants="BaseModel"/>
+</histogram>
+
+<histogram
+    name="OptimizationGuide.ModelExecution.OnDeviceModelUpdateAttemptOutcome.{BaseModel}"
+    enum="OnDeviceModelUpdateAttemptOutcome" expires_after="2027-04-18">
+  <owner>zekunjiang@google.com</owner>
+  <owner>wittman@chromium.org</owner>
+  <summary>
+    Records the outcome of a component update attempt for {BaseModel}. Recorded
+    each time a base model component registered by ManifestAssetManager reaches
+    a terminal state (updated, already-up-to-date, or update error).
+  </summary>
+  <token key="BaseModel" variants="BaseModel"/>
+</histogram>
+
+<histogram
+    name="OptimizationGuide.ModelExecution.OnDeviceModelUpdateErrorCode.{ErrorCategory}.{BaseModel}"
+    units="error_code" expires_after="2027-04-18">
+  <owner>zekunjiang@google.com</owner>
+  <owner>wittman@chromium.org</owner>
+  <summary>
+    Records the error_code from component updater when an on-device base model
+    component update attempt fails for {BaseModel} in category {ErrorCategory}.
+    Recorded each time a base model component registered by ManifestAssetManager
+    reaches an error state during update. Values correspond to the
+    category-specific enums in components/update_client/update_client_errors.h
+    (plus negative net::Error and HTTP status codes for Download and
+    UpdateCheck, and Windows HRESULT codes for Download).
+  </summary>
+<!-- LINT.IfChange(OnDeviceModelUpdateErrorCategory) -->
+
+  <token key="ErrorCategory">
+    <variant name="Download" summary="Download error"/>
+    <variant name="Install" summary="Install error"/>
+    <variant name="Installer" summary="Installer error"/>
+    <variant name="Service" summary="Service error"/>
+    <variant name="Unpack" summary="Unpack error"/>
+    <variant name="UpdateCheck" summary="Update check error"/>
+  </token>
+<!-- LINT.ThenChange(//components/optimization_guide/core/model_execution/manifest_broker/manifest_asset_manager.cc:OnDeviceModelUpdateErrorCategory) -->
+
   <token key="BaseModel" variants="BaseModel"/>
 </histogram>
 
@@ -2537,8 +2536,9 @@ chromium-metrics-reviews@google.com.
   <owner>alexmt@chromium.org</owner>
   <owner>chrome-intelligence-core@google.com</owner>
   <summary>
-    Records the number of active observers for page content extraction during a
-    cross-document navigation. Recorded once per cross-document navigation.
+    Records the number of active observers and subscribers for page content
+    extraction during a cross-document navigation. Recorded once per
+    cross-document navigation.
   </summary>
 </histogram>
 

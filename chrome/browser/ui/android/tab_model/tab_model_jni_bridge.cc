@@ -48,15 +48,23 @@
 #include "components/content_settings/core/browser/host_content_settings_map.h"
 #include "components/content_settings/core/common/content_settings.h"
 #include "components/content_settings/core/common/content_settings_types.h"
+#include "components/performance_manager/public/graph/page_node.h"
+#include "components/performance_manager/public/performance_manager.h"
 #include "components/sessions/core/session_id.h"
+#include "components/split_tabs/android/split_tab_id_jni_conversion.h"
+#include "components/split_tabs/android/split_tab_visual_data_jni_conversion.h"
+#include "components/split_tabs/split_tab_id.h"
 #include "components/split_tabs/split_tab_visual_data.h"
+#include "components/tab_groups/android/tab_group_id_jni_conversion.h"
 #include "components/tab_groups/tab_group_id.h"
 #include "components/tab_groups/tab_group_visual_data.h"
 #include "components/tabs/public/tab_interface.h"
 #include "components/tabs/public/tab_strip_collection.h"
+#include "content/public/browser/android/additional_navigation_params_android.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
+#include "content/public/common/child_process_id.h"
 #include "content/public/common/content_features.h"
 #include "content/public/common/resource_request_body_android.h"
 #include "content/public/common/url_constants.h"
@@ -186,12 +194,11 @@ void TabModelJniBridge::MoveTabToWindowForTesting(
 }
 
 bool TabModelJniBridge::MoveTabGroupToWindowForTesting(
-    const base::Token& group_id,
+    tab_groups::TabGroupId group_id,
     BrowserWindowInterface* browser_window,
     int new_index) {
   SessionID destination_window_id = browser_window->GetSessionID();
-  return MoveTabGroupToWindow(tab_groups::TabGroupId::FromRawToken(group_id),
-                              destination_window_id, new_index);
+  return MoveTabGroupToWindow(group_id, destination_window_id, new_index);
 }
 
 bool TabModelJniBridge::IsThisTabListEditable() {
@@ -362,6 +369,28 @@ tabs::TabInterface* TabModelJniBridge::CreateTab(
   return new_tab;
 }
 
+tabs::TabInterface* TabModelJniBridge::CreateFrozenTab(
+    int index,
+    const base::android::JavaRef<jobject>& web_contents_state_buffer,
+    int web_contents_state_version,
+    TabLaunchType type,
+    bool should_pin) {
+  if (GetTabModelType() != TabModelType::kArchived || IsOffTheRecord() ||
+      !web_contents_state_buffer) {
+    return nullptr;
+  }
+
+  JNIEnv* env = AttachCurrentThread();
+  ScopedJavaLocalRef<jobject> jobj = java_object_.get(env);
+  if (jobj.is_null()) {
+    return nullptr;
+  }
+
+  return Java_TabModelJniBridge_createFrozenTab(
+      env, jobj, web_contents_state_buffer, web_contents_state_version, index,
+      static_cast<int>(type), should_pin);
+}
+
 void TabModelJniBridge::HandlePopupNavigation(TabAndroid* parent,
                                               NavigateParams* params) {
   CHECK_EQ(params->source_contents, parent->web_contents(),
@@ -386,11 +415,21 @@ void TabModelJniBridge::HandlePopupNavigation(TabAndroid* parent,
   ScopedJavaLocalRef<jobject> jobj = java_object_.get(env);
   ScopedJavaLocalRef<jobject> jpost_data =
       content::ConvertResourceRequestBodyToJavaObject(env, params->post_data);
+  ScopedJavaLocalRef<jobject> jadditional_navigation_params;
+  if (params->initiator_frame_token.has_value() ||
+      params->initiator_navigation_state) {
+    jadditional_navigation_params =
+        content::CreateJavaAdditionalNavigationParams(
+            env, params->initiator_frame_token,
+            content::ChildProcessId::FromUnsafeValue(
+                params->initiator_process_id),
+            params->initiator_navigation_state);
+  }
   Java_TabModelJniBridge_openNewTab(
       env, jobj, parent, url, params->initiator_origin, params->extra_headers,
       jpost_data, static_cast<int>(disposition),
       params->opened_by_another_window, params->is_renderer_initiated,
-      params->user_gesture);
+      params->user_gesture, jadditional_navigation_params);
 }
 
 WebContents* TabModelJniBridge::GetWebContentsAt(int index) const {
@@ -514,11 +553,17 @@ void TabModelJniBridge::BroadcastSessionRestoreComplete() {
         continue;
       }
       if (content::WebContents* contents = GetWebContentsAt(i)) {
-        // Filter out tabs with empty/uncommitted URLs (e.g. initial NTP) to
-        // avoid DCHECK failures in BackgroundTabLoadingPolicy, and only queue
-        // tabs that actually need reload.
+        // Filter out tabs with empty/uncommitted URLs (e.g. initial NTP) or
+        // tabs that only need reload after already committing a navigation or
+        // being scheduled with BackgroundTabLoadingPolicy (e.g. across activity
+        // recreation/reparenting or after a background renderer kill/discard).
+        base::WeakPtr<performance_manager::PageNode> page_node =
+            performance_manager::PerformanceManager::
+                GetPrimaryPageNodeForWebContents(contents);
         if (!contents->GetLastCommittedURL().is_empty() &&
-            contents->GetController().NeedsReload()) {
+            contents->GetController().NeedsReload() &&
+            contents->GetPrimaryMainFrame()->GetLastCommittedURL().is_empty() &&
+            page_node && page_node->GetMainFrameUrl().is_empty()) {
           background_tabs.push_back(contents);
         }
       }
@@ -789,7 +834,7 @@ void TabModelJniBridge::UnpinTab(tabs::TabHandle tab) {
 bool TabModelJniBridge::ContainsTabGroup(tab_groups::TabGroupId group_id) {
   JNIEnv* env = AttachCurrentThread();
   ScopedJavaLocalRef<jobject> jobj = java_object_.get(env);
-  return Java_TabModelJniBridge_containsTabGroup(env, jobj, group_id.token());
+  return Java_TabModelJniBridge_containsTabGroup(env, jobj, group_id);
 }
 
 std::vector<tab_groups::TabGroupId> TabModelJniBridge::ListTabGroups() {
@@ -809,10 +854,9 @@ std::vector<tab_groups::TabGroupId> TabModelJniBridge::ListTabGroups() {
 }
 
 std::set<split_tabs::SplitTabId> TabModelJniBridge::ListSplits() {
-  // TODO(https://crbug.com/480192698): Implement this once split tabs are
-  // supported on Desktop Android.
-  NOTIMPLEMENTED();
-  return {};
+  JNIEnv* env = AttachCurrentThread();
+  ScopedJavaLocalRef<jobject> jobj = java_object_.get(env);
+  return Java_TabModelJniBridge_listSplits(env, jobj);
 }
 
 std::optional<TabGroupVisualData> TabModelJniBridge::GetTabGroupVisualData(
@@ -821,16 +865,16 @@ std::optional<TabGroupVisualData> TabModelJniBridge::GetTabGroupVisualData(
   ScopedJavaLocalRef<jobject> jobj = java_object_.get(env);
 
   const std::u16string title =
-      Java_TabModelJniBridge_getTabGroupTitle(env, jobj, group_id.token());
+      Java_TabModelJniBridge_getTabGroupTitle(env, jobj, group_id);
   const int color =
-      Java_TabModelJniBridge_getTabGroupColor(env, jobj, group_id.token());
+      Java_TabModelJniBridge_getTabGroupColor(env, jobj, group_id);
 
   if (title.empty() && color == kInvalidTabGroupColorId) {
     return std::nullopt;
   }
 
   const bool collapsed =
-      Java_TabModelJniBridge_getTabGroupCollapsed(env, jobj, group_id.token());
+      Java_TabModelJniBridge_getTabGroupCollapsed(env, jobj, group_id);
 
   const TabGroupColorId color_id = (color == kInvalidTabGroupColorId)
                                        ? tab_groups::TabGroupColorId::kGrey
@@ -841,10 +885,9 @@ std::optional<TabGroupVisualData> TabModelJniBridge::GetTabGroupVisualData(
 
 std::optional<split_tabs::SplitTabVisualData>
 TabModelJniBridge::GetSplitTabVisualData(split_tabs::SplitTabId split_id) {
-  // TODO(https://crbug.com/480192698): Implement this once split tabs are
-  // supported on Desktop Android.
-  NOTIMPLEMENTED();
-  return std::nullopt;
+  JNIEnv* env = AttachCurrentThread();
+  ScopedJavaLocalRef<jobject> jobj = java_object_.get(env);
+  return Java_TabModelJniBridge_getSplitTabVisualData(env, jobj, split_id);
 }
 
 gfx::Range TabModelJniBridge::GetTabGroupTabIndices(
@@ -876,10 +919,15 @@ std::optional<tab_groups::TabGroupId> TabModelJniBridge::CreateTabGroup(
 std::optional<split_tabs::SplitTabId> TabModelJniBridge::CreateSplit(
     const std::vector<tabs::TabHandle>& tabs,
     const split_tabs::SplitTabVisualData& visual_data) {
-  // TODO(https://crbug.com/480192698): Implement this once split tabs are
-  // supported on Desktop Android.
-  NOTIMPLEMENTED();
-  return std::nullopt;
+  std::vector<TabAndroid*> tabs_in_split = GetAllTabsFromHandles(tabs);
+  if (tabs_in_split.size() != tabs.size()) {
+    return std::nullopt;
+  }
+
+  JNIEnv* env = AttachCurrentThread();
+  ScopedJavaLocalRef<jobject> jobj = java_object_.get(env);
+  return Java_TabModelJniBridge_createSplit(env, jobj, tabs_in_split,
+                                            visual_data);
 }
 
 void TabModelJniBridge::SetTabGroupVisualData(
@@ -953,7 +1001,7 @@ void TabModelJniBridge::MoveGroupTo(tab_groups::TabGroupId group_id,
   if (index >= range[0]) {
     index += tab_group_width - 1;
   }
-  Java_TabModelJniBridge_moveGroupToIndex(env, jobj, group_id.token(), index);
+  Java_TabModelJniBridge_moveGroupToIndex(env, jobj, group_id, index);
 }
 
 void TabModelJniBridge::MoveTabToWindow(tabs::TabHandle tab,
@@ -988,7 +1036,7 @@ bool TabModelJniBridge::MoveTabGroupToWindow(tab_groups::TabGroupId group_id,
   JNIEnv* env = AttachCurrentThread();
   ScopedJavaLocalRef<jobject> jobj = java_object_.get(env);
   return Java_TabModelJniBridge_moveTabGroupToWindowInternal(
-      env, jobj, group_id.token(), window_android, destination_index);
+      env, jobj, group_id, window_android, destination_index);
 }
 
 // static

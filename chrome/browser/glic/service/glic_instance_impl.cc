@@ -930,6 +930,7 @@ void GlicInstanceImpl::OnResponseStopped(mojom::ResponseStopCause cause) {
 
 void GlicInstanceImpl::OnInteractionModeChange(mojom::WebClientMode new_mode) {
   interaction_mode_ = new_mode;
+  instance_metrics_.SetWebClientMode(new_mode);
   sharing_manager_coordinator_.UpdateState(GetPanelState()->kind,
                                            interaction_mode_);
   ContextAccessIndicatorChanged(host().IsContextAccessIndicatorEnabled());
@@ -1729,6 +1730,12 @@ void GlicInstanceImpl::MaybeInitializeHiddenClient(
 
   host_.NotifyWindowIntentToShow();
   NotifyPanelWillOpen(invocation_source, std::nullopt, fre_override);
+}
+
+void GlicInstanceImpl::OnUserLeftPanel(BrowserWindowInterface& window) {
+  if (coordinator_delegate_) {
+    coordinator_delegate_->OnUserLeftPanel(window);
+  }
 }
 
 void GlicInstanceImpl::DidCloseFor(EmbedderKey key,

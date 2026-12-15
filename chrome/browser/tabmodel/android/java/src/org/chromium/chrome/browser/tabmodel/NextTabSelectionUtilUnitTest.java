@@ -28,6 +28,7 @@ import org.chromium.chrome.browser.profiles.Profile;
 import org.chromium.chrome.browser.tab.MockTab;
 import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.chrome.browser.tabmodel.NextTabPolicy.NextTabPolicySupplier;
+import org.chromium.components.tab_groups.TabGroupId;
 
 import java.util.Collections;
 import java.util.List;
@@ -101,7 +102,9 @@ public class NextTabSelectionUtilUnitTest {
         for (Tab tab : tabsInGroup) {
             ((MockTab) tab).setTabGroupId(tabGroupId);
         }
-        lenient().when(model.getTabsInGroup(tabGroupId)).thenReturn(tabsInGroup);
+        lenient()
+                .when(model.getTabsInGroup(TabGroupId.fromOptionalToken(tabGroupId)))
+                .thenReturn(tabsInGroup);
     }
 
     private void setCurrentTab(Tab tab) {
@@ -335,7 +338,7 @@ public class NextTabSelectionUtilUnitTest {
         Tab tab1 = createTab();
         Tab tab2 = createTab();
 
-        when(mTabModel.getTabGroupCollapsed(groupId)).thenReturn(true);
+        when(mTabModel.getTabGroupCollapsed(TabGroupId.fromRawToken(groupId))).thenReturn(true);
         setUpTabsInTabModel(mTabModel, List.of(tab0, tab1, tab2));
 
         Tab result = NextTabSelectionUtil.findNearbyNotClosingTab(mTabModel, 1, List.of(tab1));
@@ -411,7 +414,7 @@ public class NextTabSelectionUtilUnitTest {
         Tab tab3 = createTab();
         setUpTabsInTabModel(mTabModel, List.of(tab0, tab1, tab2, tab3));
         setUpTabGroup(mTabModel, groupId, List.of(tab1, tab2));
-        when(mTabModel.getTabGroupCollapsed(groupId)).thenReturn(true);
+        when(mTabModel.getTabGroupCollapsed(TabGroupId.fromRawToken(groupId))).thenReturn(true);
 
         setCurrentTab(tab2);
         assertEquals(tab3, getNextTabIfClosed(mTabModel, tab2, false));

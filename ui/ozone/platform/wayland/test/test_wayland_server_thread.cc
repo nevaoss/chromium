@@ -121,6 +121,16 @@ bool TestWaylandServerThread::Start() {
     return false;
   }
 
+  if (config_.supports_tablet) {
+    if (!zwp_tablet_manager_.Initialize(display_.get())) {
+      return false;
+    }
+    if (config_.supports_cursor_shape &&
+        !wp_cursor_shape_manager_.Initialize(display_.get())) {
+      return false;
+    }
+  }
+
   if (!seat_.Initialize(display_.get()))
     return false;
 
@@ -168,6 +178,14 @@ bool TestWaylandServerThread::Start() {
   }
   if (config_.supports_session_management &&
       !xx_session_manager_.Initialize(display_.get())) {
+    return false;
+  }
+  if (config_.supports_xdg_output &&
+      !zxdg_output_manager_.Initialize(display_.get())) {
+    return false;
+  }
+  if (config_.supports_xdg_decoration &&
+      !zxdg_decoration_manager_v1_.Initialize(display_.get())) {
     return false;
   }
 

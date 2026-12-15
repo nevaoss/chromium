@@ -354,10 +354,14 @@ bool IdentityDialogController::ShowAccountsDialog(
       new_accounts.push_back(account);
     }
   }
-  // Do not modify any member variables if the accounts dialog is not shown
-  // because the caller may have destroyed this object.
+  // Do not access any member variables if the accounts dialog is not shown or
+  // if showing it destroyed this object, e.g. because the dialog was dismissed
+  // right away.
+  base::WeakPtr<IdentityDialogController> weak_this =
+      weak_ptr_factory_.GetWeakPtr();
   if (account_view_->Show(rp_data, identity_provider_data, accounts, rp_mode,
-                          new_accounts)) {
+                          new_accounts) &&
+      weak_this) {
     if (on_account_selection_) {
       // `OnAccountSelected()` may be called synchronously from `Show()`, e.g.
       // after the IdP login pop-up. Only set this estimate if
@@ -418,10 +422,15 @@ bool IdentityDialogController::ShowFailureDialog(
   //   TODO: If the failure dialog is already being shown, notify user that
   //   sign-in attempt failed.
 
-  // Do not modify any member variables if the failure dialog is not shown
-  // because the caller may have destroyed this object.
+  // Do not access any member variables if the failure dialog is not shown
+  // because the caller may have destroyed this object. `ShowFailureDialog()` is
+  // not known to destroy `this` when returning true, but check `weak_this` as a
+  // preventative measure.
+  base::WeakPtr<IdentityDialogController> weak_this =
+      weak_ptr_factory_.GetWeakPtr();
   if (account_view_->ShowFailureDialog(rp_data, idp_for_display, rp_context,
-                                       rp_mode, idp_metadata)) {
+                                       rp_mode, idp_metadata) &&
+      weak_this) {
     DidInvokeShowUi();
     NotifyEmbedderOfResult(FederatedLoginResult::kAccountNotLoggedIn);
     return true;
@@ -452,10 +461,14 @@ bool IdentityDialogController::ShowErrorDialog(
     return false;
   }
 
-  // Do not modify any member variables if the error dialog is not shown
-  // because the caller may have destroyed this object.
+  // Do not access any member variables if the error dialog is not shown or if
+  // showing it destroyed this object, e.g. because the dialog was dismissed
+  // right away.
+  base::WeakPtr<IdentityDialogController> weak_this =
+      weak_ptr_factory_.GetWeakPtr();
   if (account_view_->ShowErrorDialog(rp_data, idp_for_display, rp_context,
-                                     rp_mode, idp_metadata, error)) {
+                                     rp_mode, idp_metadata, error) &&
+      weak_this) {
     DidInvokeShowUi();
     NotifyEmbedderOfResult(FederatedLoginResult::kIdpReturnedError);
     return true;
@@ -482,11 +495,19 @@ bool IdentityDialogController::ShowLoadingDialog(
     NotifyEmbedderOfResult(FederatedLoginResult::kFrameNotActive);
     return false;
   }
-  // Because the loading dialog is not interactable, we do not count it for
-  // did_show_ui_, as it is not useful for IDPs in calculating a click-through
-  // rate.
+
+  // Do not access any member variables if the loading dialog is not shown, as
+  // `account_view_->ShowLoadingDialog()` may have called `OnDismiss()` and
+  // destroyed `this`. It is not known to destroy `this` when returning true,
+  // but check `weak_this` as a preventative measure.
+  base::WeakPtr<IdentityDialogController> weak_this =
+      weak_ptr_factory_.GetWeakPtr();
   if (account_view_->ShowLoadingDialog(rp_data, idp_for_display, rp_context,
-                                       rp_mode)) {
+                                       rp_mode) &&
+      weak_this) {
+    // Because the loading dialog is not interactable, we do not count it for
+    // `did_show_ui_`, as it is not useful for IDPs in calculating a
+    // click-through rate.
     did_show_loading_ui_ = true;
     return true;
   }
@@ -548,7 +569,11 @@ bool IdentityDialogController::ShowNativeAppUi(
     return false;
   }
 
-  if (account_view_->ShowNativeAppUi(request_options)) {
+  // Preventative check: do not access any member variables if the native app
+  // UI is not initiated or if `ShowNativeAppUi()` destroyed this object.
+  base::WeakPtr<IdentityDialogController> weak_this =
+      weak_ptr_factory_.GetWeakPtr();
+  if (account_view_->ShowNativeAppUi(request_options) && weak_this) {
     DidInvokeShowUi();
     return true;
   }
@@ -679,6 +704,10 @@ std::string IdentityDialogController::GetTitle() const {
 
 std::optional<std::string> IdentityDialogController::GetSubtitle() const {
   return account_view_->GetSubtitle();
+}
+
+bool IdentityDialogController::IsAmbientBubbleUsed() const {
+  return account_view_ && account_view_->IsAmbientBubbleUsed();
 }
 
 gfx::NativeView IdentityDialogController::GetNativeView() {

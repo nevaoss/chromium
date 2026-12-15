@@ -45,6 +45,7 @@
 #include "components/prefs/testing_pref_service.h"
 #include "components/services/unzip/in_process_unzipper.h"
 #include "components/update_client/activity_data_service.h"
+#include "components/update_client/cancellation.h"
 #include "components/update_client/crx_downloader_factory.h"
 #include "components/update_client/crx_update_item.h"
 #include "components/update_client/network.h"
@@ -754,7 +755,7 @@ TEST_F(UpdateClientTest, OneCrxNoUpdate) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       ADD_FAILURE();
       return base::DoNothing();
     }
@@ -815,7 +816,8 @@ TEST_F(UpdateClientTest, CancelUnknownIdReturnsFalse) {
       base::MakeRefCounted<UpdateClientImpl>(
           config(), base::MakeRefCounted<MockPingManagerImpl>(config()),
           mock_update_checker_factory.GetFactory());
-  EXPECT_FALSE(update_client->Cancel("jebgalgnebhfojomionfpkfelancnnkf"));
+  EXPECT_FALSE(update_client->Cancel("jebgalgnebhfojomionfpkfelancnnkf",
+                                     CancelMode::kDeletePartialDownload));
 }
 
 // Cancelling the id of a queued update cancels that CRX only: the running
@@ -875,7 +877,7 @@ TEST_F(UpdateClientTest, CancelQueuedUpdate) {
 
    private:
     ~MockCrxDownloader() override = default;
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       ADD_FAILURE();
       return base::DoNothing();
     }
@@ -916,7 +918,8 @@ TEST_F(UpdateClientTest, CancelQueuedUpdate) {
       base::BindRepeating(&MockCrxStateChangeReceiver::Receive, receiver),
       /*is_foreground=*/true, ExpectErrorThenQuit(second_loop, Error::NONE));
 
-  EXPECT_TRUE(update_client->Cancel("abagagagagagagagagagagagagagagag"));
+  EXPECT_TRUE(update_client->Cancel("abagagagagagagagagagagagagagagag",
+                                    CancelMode::kDeletePartialDownload));
 
   first_loop.Run();
   second_loop.Run();
@@ -968,7 +971,7 @@ TEST_F(UpdateClientTest, CancelDuringUpdateCheck) {
 
    private:
     ~MockCrxDownloader() override = default;
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       ADD_FAILURE();
       return base::DoNothing();
     }
@@ -999,7 +1002,8 @@ TEST_F(UpdateClientTest, CancelDuringUpdateCheck) {
         .WillOnce([&update_client] {
           // Cancel the update during the update check.
           EXPECT_TRUE(
-              update_client->Cancel("jebgalgnebhfojomionfpkfelancnnkf"));
+              update_client->Cancel("jebgalgnebhfojomionfpkfelancnnkf",
+                                    CancelMode::kDeletePartialDownload));
         });
     EXPECT_CALL(observer, OnEvent(Truly([](const CrxUpdateItem& item) {
                   return item.id == "jebgalgnebhfojomionfpkfelancnnkf" &&
@@ -1076,7 +1080,7 @@ TEST_F(UpdateClientTest, CancelWithQueuedPingAndCheckTasks) {
 
    private:
     ~MockCrxDownloader() override = default;
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       ADD_FAILURE();
       return base::DoNothing();
     }
@@ -1113,8 +1117,10 @@ TEST_F(UpdateClientTest, CancelWithQueuedPingAndCheckTasks) {
       base::BindRepeating(&MockCrxStateChangeReceiver::Receive, receiver),
       /*is_foreground=*/true, ExpectErrorThenQuit(check_loop, Error::NONE));
 
-  EXPECT_TRUE(update_client->Cancel("jebgalgnebhfojomionfpkfelancnnkf"));
-  EXPECT_TRUE(update_client->Cancel("abagagagagagagagagagagagagagagag"));
+  EXPECT_TRUE(update_client->Cancel("jebgalgnebhfojomionfpkfelancnnkf",
+                                    CancelMode::kDeletePartialDownload));
+  EXPECT_TRUE(update_client->Cancel("abagagagagagagagagagagagagagagag",
+                                    CancelMode::kDeletePartialDownload));
 
   update_loop.Run();
   ping_loop.Run();
@@ -1127,9 +1133,25 @@ TEST_F(UpdateClientTest, CancelWithQueuedPingAndCheckTasks) {
   EXPECT_EQ(static_cast<int>(ServiceError::CANCELLED), items.back().error_code);
 }
 
-// Cancelling the id of a running update cancels its download and the update
-// ends in an error state.
-TEST_F(UpdateClientTest, CancelRunningUpdateCancelsActiveDownload) {
+class UpdateClientCancelModeTest
+    : public UpdateClientTest,
+      public testing::WithParamInterface<CancelMode> {};
+
+INSTANTIATE_TEST_SUITE_P(All,
+                         UpdateClientCancelModeTest,
+                         testing::Values(CancelMode::kDeletePartialDownload,
+                                         CancelMode::kKeepPartialDownload),
+                         [](const testing::TestParamInfo<CancelMode>& info) {
+                           return info.param ==
+                                          CancelMode::kDeletePartialDownload
+                                      ? "Delete"
+                                      : "Keep";
+                         });
+
+// Cancelling the id of a running update cancels its download, propagating the
+// first call's `CancelMode` to the downloader, and the update ends in an error
+// state.
+TEST_P(UpdateClientCancelModeTest, CancelRunningUpdateCancelsActiveDownload) {
   class DataCallbackMock {
    public:
     static void Callback(
@@ -1153,12 +1175,13 @@ TEST_F(UpdateClientTest, CancelRunningUpdateCancelsActiveDownload) {
   // A downloader that never completes on its own and expects to be cancelled.
   class MockCrxDownloader : public CrxDownloader {
    public:
-    MockCrxDownloader() = default;
+    explicit MockCrxDownloader(CancelMode expected_mode)
+        : expected_mode_(expected_mode) {}
 
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       EXPECT_EQ("/download/jebgalgnebhfojomionfpkfelancnnkf.crx",
                 url.GetPath());
       base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
@@ -1170,7 +1193,8 @@ TEST_F(UpdateClientTest, CancelRunningUpdateCancelsActiveDownload) {
                             base::WrapRefCounted(this), url);
     }
 
-    void Cancel(const GURL& url) {
+    void Cancel(const GURL& url, CancelMode mode) {
+      EXPECT_EQ(expected_mode_, mode);
       DownloadMetrics download_metrics;
       download_metrics.url = url;
       download_metrics.downloader = DownloadMetrics::kNone;
@@ -1185,6 +1209,8 @@ TEST_F(UpdateClientTest, CancelRunningUpdateCancelsActiveDownload) {
                                     base::Unretained(this), true, result,
                                     download_metrics));
     }
+
+    const CancelMode expected_mode_;
   };
 
   class MockPingManager : public MockPingManagerImpl {
@@ -1204,7 +1230,9 @@ TEST_F(UpdateClientTest, CancelRunningUpdateCancelsActiveDownload) {
     }
   };
 
-  SetMockCrxDownloader<MockCrxDownloader>();
+  config()->SetCrxDownloaderFactory(
+      base::MakeRefCounted<MockCrxDownloaderFactory>(
+          base::MakeRefCounted<MockCrxDownloader>(GetParam())));
   scoped_refptr<UpdateClient> update_client =
       base::MakeRefCounted<UpdateClientImpl>(
           config(), base::MakeRefCounted<MockPingManager>(config()),
@@ -1226,10 +1254,17 @@ TEST_F(UpdateClientTest, CancelRunningUpdateCancelsActiveDownload) {
                          item.state == ComponentState::kDownloading;
                 })))
         .Times(AtLeast(1))
-        .WillRepeatedly([&update_client] {
-          // Cancel the update during the download.
+        .WillRepeatedly([&update_client, mode = GetParam()] {
+          // Cancel the update during the download; a repeated call with a
+          // different mode must not override the first call's mode.
+          const CancelMode other_mode =
+              mode == CancelMode::kDeletePartialDownload
+                  ? CancelMode::kKeepPartialDownload
+                  : CancelMode::kDeletePartialDownload;
           EXPECT_TRUE(
-              update_client->Cancel("jebgalgnebhfojomionfpkfelancnnkf"));
+              update_client->Cancel("jebgalgnebhfojomionfpkfelancnnkf", mode));
+          EXPECT_TRUE(update_client->Cancel("jebgalgnebhfojomionfpkfelancnnkf",
+                                            other_mode));
         });
     EXPECT_CALL(observer, OnEvent(Truly([](const CrxUpdateItem& item) {
                   return item.id == "jebgalgnebhfojomionfpkfelancnnkf" &&
@@ -1295,7 +1330,7 @@ TEST_F(UpdateClientTest, TwoCrxUpdateNoUpdate) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       DownloadMetrics download_metrics;
       download_metrics.url = url;
       download_metrics.downloader = DownloadMetrics::kNone;
@@ -1478,7 +1513,7 @@ TEST_F(UpdateClientTest, TwoCrxUpdateFirstServerIgnoresSecond) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       DownloadMetrics download_metrics;
       download_metrics.url = url;
       download_metrics.downloader = DownloadMetrics::kNone;
@@ -1646,7 +1681,7 @@ TEST_F(UpdateClientTest, TwoCrxUpdateNoCrxComponentData) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       DownloadMetrics download_metrics;
       base::FilePath path;
       Result result;
@@ -1792,7 +1827,7 @@ TEST_F(UpdateClientTest, TwoCrxUpdateNoCrxComponentDataAtAll) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       ADD_FAILURE();
       return base::DoNothing();
     }
@@ -1888,7 +1923,7 @@ TEST_F(UpdateClientTest, TwoCrxUpdateDownloadTimeout) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       DownloadMetrics download_metrics;
       base::FilePath path;
       Result result;
@@ -2225,7 +2260,7 @@ TEST_F(UpdateClientTest, OneCrxDiffUpdate) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       DownloadMetrics download_metrics;
       base::FilePath path;
       Result result;
@@ -2533,7 +2568,7 @@ TEST_F(UpdateClientTest, OneCrxInstallError) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       DownloadMetrics download_metrics;
       download_metrics.url = url;
       download_metrics.downloader = DownloadMetrics::kNone;
@@ -2839,7 +2874,7 @@ TEST_F(UpdateClientTest, OneCrxDiffUpdateFailsFullUpdateSucceeds) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       DownloadMetrics download_metrics;
       base::FilePath path;
       Result result;
@@ -3099,7 +3134,7 @@ TEST_F(UpdateClientTest, OneCrxNoUpdateQueuedCall) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       ADD_FAILURE();
       return base::DoNothing();
     }
@@ -3208,7 +3243,7 @@ TEST_F(UpdateClientTest, OneCrxInstall) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       DownloadMetrics download_metrics;
       base::FilePath path;
       Result result;
@@ -3363,7 +3398,7 @@ TEST_F(UpdateClientTest, OneCrxInstallNoCrxComponentData) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       ADD_FAILURE();
       return base::DoNothing();
     }
@@ -3477,7 +3512,7 @@ TEST_F(UpdateClientTest, ConcurrentInstallSameCRX) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       ADD_FAILURE();
       return base::DoNothing();
     }
@@ -3564,7 +3599,7 @@ TEST_F(UpdateClientTest, EmptyIdList) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       ADD_FAILURE();
       return base::DoNothing();
     }
@@ -3622,7 +3657,7 @@ TEST_F(UpdateClientTest, DiskFull) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       ADD_FAILURE();
       return base::DoNothing();
     }
@@ -3880,7 +3915,7 @@ TEST_F(UpdateClientTest, DiskFullDiff) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       DownloadMetrics download_metrics;
       base::FilePath path;
       Result result;
@@ -4100,7 +4135,7 @@ TEST_P(SendPingTest, SendPingTestCases) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       return base::DoNothing();
     }
   };
@@ -4208,7 +4243,7 @@ TEST_F(UpdateClientTest, RetryAfter) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       ADD_FAILURE();
       return base::DoNothing();
     }
@@ -4337,7 +4372,7 @@ TEST_F(UpdateClientTest, TwoCrxUpdateOneUpdateDisabled) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       DownloadMetrics download_metrics;
       base::FilePath path;
       Result result;
@@ -4507,7 +4542,7 @@ TEST_F(UpdateClientTest, OneCrxUpdateDownloadTimeout) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       DownloadMetrics download_metrics;
       download_metrics.url = url;
       download_metrics.downloader = DownloadMetrics::kNone;
@@ -4676,7 +4711,7 @@ TEST_F(UpdateClientTest, OneCrxUpdateCheckFails) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       ADD_FAILURE();
       return base::DoNothing();
     }
@@ -4831,7 +4866,7 @@ TEST_F(UpdateClientTest, OneCrxErrorUnknownApp) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       ADD_FAILURE();
       return base::DoNothing();
     }
@@ -5005,7 +5040,7 @@ TEST_F(UpdateClientTest, ActionRun_Install) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       DownloadMetrics download_metrics;
       base::FilePath path;
       Result result;
@@ -5135,7 +5170,7 @@ TEST_F(UpdateClientTest, ActionRun_NoUpdate) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       ADD_FAILURE();
       return base::DoNothing();
     }
@@ -5298,7 +5333,7 @@ TEST_F(UpdateClientTest, CustomAttributeNoUpdate) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       ADD_FAILURE();
       return base::DoNothing();
     }
@@ -5413,7 +5448,7 @@ TEST_F(UpdateClientTest, CancelInstallBeforeTaskStart) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       DownloadMetrics download_metrics;
       base::FilePath path;
       Result result;
@@ -5483,7 +5518,8 @@ TEST_F(UpdateClientTest, CancelInstallBeforeTaskStart) {
   EXPECT_EQ(0u, items.size());
 }
 
-// Tests cancellation of an install before the component installer runs.
+// Tests cancellation of an install before the component installer runs, and
+// verifies that `Install()`'s cancel closure passes `kDeletePartialDownload`.
 TEST_F(UpdateClientTest, CancelInstallBeforeInstall) {
   class DataCallbackMock {
    public:
@@ -5512,7 +5548,7 @@ TEST_F(UpdateClientTest, CancelInstallBeforeInstall) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       DownloadMetrics download_metrics;
       base::FilePath path;
       Result result;
@@ -5543,8 +5579,11 @@ TEST_F(UpdateClientTest, CancelInstallBeforeInstall) {
           FROM_HERE, base::BindOnce(&MockCrxDownloader::OnDownloadComplete,
                                     base::Unretained(this), true, result,
                                     download_metrics));
-      return base::DoNothing();
+      EXPECT_CALL(cancel_callback_, Run(CancelMode::kDeletePartialDownload));
+      return cancel_callback_.Get();
     }
+
+    base::MockCallback<CancelCallback> cancel_callback_;
   };
 
   class MockPingManager : public MockPingManagerImpl {
@@ -5651,7 +5690,7 @@ TEST_F(UpdateClientTest, CancelInstallBeforeDownload) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       DownloadMetrics download_metrics;
       base::FilePath path;
       Result result;
@@ -5804,7 +5843,7 @@ TEST_F(UpdateClientTest, CheckForUpdate_NoUpdate) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       ADD_FAILURE();
       return base::DoNothing();
     }
@@ -5884,7 +5923,7 @@ TEST_F(UpdateClientTest, CheckForUpdate_UpdateAvailable) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       ADD_FAILURE();
       return base::DoNothing();
     }
@@ -5999,7 +6038,7 @@ TEST_F(UpdateClientTest, CheckForUpdate_QueueChecks) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       ADD_FAILURE();
       return base::DoNothing();
     }
@@ -6125,7 +6164,7 @@ TEST_F(UpdateClientTest, CheckForUpdate_Stop) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       ADD_FAILURE();
       return base::DoNothing();
     }
@@ -6195,7 +6234,7 @@ TEST_F(UpdateClientTest, CheckForUpdate_Errors) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       ADD_FAILURE();
       return base::DoNothing();
     }
@@ -6299,7 +6338,7 @@ TEST_F(UpdateClientTest, UpdateCheck_UpdateDisabled) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       ADD_FAILURE();
       return base::DoNothing();
     }
@@ -6417,7 +6456,7 @@ TEST_F(UpdateClientTest, OneCrxCachedUpdate) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       DownloadMetrics download_metrics;
       download_metrics.url = url;
       download_metrics.downloader = DownloadMetrics::kNone;
@@ -6635,7 +6674,7 @@ TEST_F(UpdateClientTest, UnsupportedOperationType) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       ADD_FAILURE() << "Intentionally forcing download to fail here.";
       return base::DoNothing();
     }
@@ -6939,7 +6978,7 @@ TEST_F(UpdateClientTest,
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       ADD_FAILURE();
       return base::DoNothing();
     }
@@ -7089,7 +7128,7 @@ TEST_F(UpdateClientTest, Install_StopCancelsActiveDownload) {
    private:
     ~MockCrxDownloader() override = default;
 
-    base::OnceClosure DoStartDownload(const GURL& url) override {
+    CancelCallback DoStartDownload(const GURL& url) override {
       DownloadMetrics download_metrics;
       base::FilePath path;
       Result result;
@@ -7121,11 +7160,12 @@ TEST_F(UpdateClientTest, Install_StopCancelsActiveDownload) {
                                     base::Unretained(this), true, result,
                                     download_metrics));
 
-      EXPECT_CALL(cancel_callback_, Run()).Times(testing::AtLeast(1));
+      EXPECT_CALL(cancel_callback_, Run(CancelMode::kDeletePartialDownload))
+          .Times(testing::AtLeast(1));
       return cancel_callback_.Get();
     }
 
-    base::MockCallback<base::OnceClosure> cancel_callback_;
+    base::MockCallback<CancelCallback> cancel_callback_;
   };
 
   class MockPingManager : public MockPingManagerImpl {

@@ -305,6 +305,7 @@ source_set("impl") {
       "//chrome/browser/ui:scoped_tabbed_browser_displayer",
       "//chrome/browser/ui/hats",
       "//chrome/browser/ui/views/download",
+      "//chrome/browser/ui/waap:window_creation",
       "//chrome/browser/ui/web_applications",
       "//chrome/browser/ui/window_feature_controller",
       "//chrome/common:chrome_features",
@@ -334,6 +335,7 @@ source_set("impl") {
 
     deps += [
       "//ash/public/cpp",
+      "//ash/strings",
       "//chrome/browser/apps/app_service",
       "//chrome/browser/ash/drive",
       "//chrome/browser/ash/file_manager",
@@ -559,12 +561,14 @@ source_set("unit_tests") {
   if (is_chromeos) {
     sources += [ "notification/download_item_notification_unittest.cc" ]
     deps += [
+      "//ash/strings",
       "//chrome/browser/apps/app_service",
       "//chrome/browser/apps/app_service:test_support",
       "//chrome/browser/ash/policy/dlp",
       "//chrome/browser/ash/policy/skyvault",
       "//chrome/browser/chromeos/policy/dlp",
       "//chrome/browser/chromeos/policy/dlp/test:test_support",
+      "//chromeos/ash/components/browser_context_helper",
       "//chromeos/ash/components/disks:test_support",
     ]
   }
@@ -615,7 +619,10 @@ if (!is_android) {
 
     if (is_chromeos) {
       sources += [ "notification/download_notification_browsertest.cc" ]
-      deps += [ "//chromeos/dbus/dlp" ]
+      deps += [
+        "//ash/strings",
+        "//chromeos/dbus/dlp",
+      ]
     }
 
     if (!is_chromeos && !is_android) {

@@ -161,6 +161,7 @@
 #include "third_party/blink/renderer/core/timing/event_timing.h"
 #include "third_party/blink/renderer/core/timing/window_performance.h"
 #include "third_party/blink/renderer/platform/cursors.h"
+#include "third_party/blink/renderer/platform/fonts/font_cache.h"
 #include "third_party/blink/renderer/platform/graphics/color.h"
 #include "third_party/blink/renderer/platform/graphics/graphics_context.h"
 #include "third_party/blink/renderer/platform/graphics/paint/paint_record_builder.h"
@@ -7633,6 +7634,10 @@ TEST_F(WebViewTest, ApplyWebPreferencesSkipsPrewarmingEmptyFontFamilies) {
   empty_font_prefs.fantasy_font_family_map.clear();
   empty_font_prefs.math_font_family_map.clear();
 
+#if BUILDFLAG(IS_ANDROID)
+  EXPECT_EQ(FontCache::GetFontPrewarmer(), nullptr);
+#endif
+
   {
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_ANDROID)
     test::ScopedTestFontPrewarmer prewarmer;
@@ -8060,6 +8065,7 @@ TEST_F(WebViewTest, DetachPluginInLayout) {
       return new ScriptInDestroyPlugin(Frame(), params, &plugin_destroyed_);
     }
 
+    // frame_test_helpers::TestWebFrameClient overrides:
     void DidAddMessageToConsole(const WebConsoleMessage& message,
                                 const WebString& source_name,
                                 unsigned source_line,
@@ -8288,7 +8294,7 @@ class MockClockAdvancingWebFrameClient
       base::TimeDelta event_handling_delay)
       : task_environment_(task_environment),
         event_handling_delay_(event_handling_delay) {}
-  // WebLocalFrameClient overrides:
+  // frame_test_helpers::TestWebFrameClient overrides:
   void DidAddMessageToConsole(const WebConsoleMessage& message,
                               const WebString& source_name,
                               unsigned source_line,
@@ -8641,8 +8647,8 @@ TEST_F(WebViewTest, PopupConstrainedByLineOfDeathAndWorkArea) {
     html.Append("<option>Option</option>");
   }
   html.Append("</select>");
-  frame_test_helpers::LoadHTMLString(web_view->MainFrameImpl(),
-                                     html.ToString().Utf8(), base_url);
+  frame_test_helpers::LoadHTMLString(web_view->MainFrameImpl(), html.Utf8(),
+                                     base_url);
 
   // Set up an 800x600 screen with a 40px taskbar at the bottom (work area
   // height 560) and position the main frame widget near the bottom of the
@@ -8705,8 +8711,8 @@ TEST_F(WebViewTest, PopupBrowserConstrainedResize) {
                        : "<option>Long option text</option>");
   }
   html.Append("</select>");
-  frame_test_helpers::LoadHTMLString(web_view->MainFrameImpl(),
-                                     html.ToString().Utf8(), base_url);
+  frame_test_helpers::LoadHTMLString(web_view->MainFrameImpl(), html.Utf8(),
+                                     base_url);
 
   blink::VisualProperties visual_properties;
   visual_properties.screen_infos = display::ScreenInfos(display::ScreenInfo());

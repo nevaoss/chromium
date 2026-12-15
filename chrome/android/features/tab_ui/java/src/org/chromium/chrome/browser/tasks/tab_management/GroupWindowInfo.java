@@ -17,6 +17,7 @@ import org.chromium.chrome.browser.tabmodel.TabModel;
 import org.chromium.components.tab_group_sync.SavedTabGroup;
 import org.chromium.components.tab_group_sync.SavedTabGroupTab;
 import org.chromium.components.tab_groups.TabGroupColorId;
+import org.chromium.components.tab_groups.TabGroupId;
 import org.chromium.url.GURL;
 
 import java.util.ArrayList;
@@ -142,7 +143,9 @@ public class GroupWindowInfo {
         boolean hasLocalTabs = !localTabs.isEmpty();
         boolean existsLocally =
                 localGroupId != null
-                        && (hasLocalTabs || localTabModel.containsTabGroup(localGroupId));
+                        && (hasLocalTabs
+                                || localTabModel.containsTabGroup(
+                                        TabGroupId.fromOptionalToken(localGroupId)));
 
         int tabCount = resolveTabCount(localTabModel, localGroupId, localTabs, savedGroup);
         String title =
@@ -185,8 +188,8 @@ public class GroupWindowInfo {
         }
         if (localTabModel != null
                 && localGroupId != null
-                && localTabModel.containsTabGroup(localGroupId)) {
-            int count = localTabModel.getTabCountForGroup(localGroupId);
+                && localTabModel.containsTabGroup(TabGroupId.fromRawToken(localGroupId))) {
+            int count = localTabModel.getTabCountForGroup(TabGroupId.fromRawToken(localGroupId));
             if (count > 0) {
                 return count;
             }
@@ -204,7 +207,7 @@ public class GroupWindowInfo {
             List<Tab> localTabs) {
         String title = null;
         if (existsLocally && localGroupId != null) {
-            title = localTabModel.getTabGroupTitle(localGroupId);
+            title = localTabModel.getTabGroupTitle(TabGroupId.fromRawToken(localGroupId));
         }
         if (savedGroup == null) {
             if (!TextUtils.isEmpty(title)) {
@@ -228,7 +231,8 @@ public class GroupWindowInfo {
             @Nullable SavedTabGroup savedGroup,
             boolean hasLocalData) {
         if (hasLocalData && localTabModel != null && localGroupId != null) {
-            return localTabModel.getTabGroupColorWithFallback(localGroupId);
+            return localTabModel.getTabGroupColorWithFallback(
+                    TabGroupId.fromRawToken(localGroupId));
         }
         return savedGroup != null ? savedGroup.color : TabGroupColorId.GREY;
     }
@@ -280,8 +284,8 @@ public class GroupWindowInfo {
 
     /**
      * Returns the list of local {@link Tab}s belonging to {@code groupId}. If the group is
-     * detached/pending closure (so {@link TabModel#getTabsInGroup(Token)} returns empty), falls
-     * back to filtering {@link TabModel#getComprehensiveModel()}.
+     * detached/pending closure (so {@link TabModel#getTabsInGroup(TabGroupId)} returns empty),
+     * falls back to filtering {@link TabModel#getComprehensiveModel()}.
      *
      * @param tabModel The tab model containing tabs.
      * @param groupId The target tab group ID.
@@ -292,7 +296,7 @@ public class GroupWindowInfo {
         if (tabModel == null || groupId == null) {
             return Collections.emptyList();
         }
-        List<Tab> tabs = tabModel.getTabsInGroup(groupId);
+        List<Tab> tabs = tabModel.getTabsInGroup(TabGroupId.fromOptionalToken(groupId));
         if (tabs != null && !tabs.isEmpty()) {
             return tabs;
         }

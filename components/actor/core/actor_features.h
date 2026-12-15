@@ -165,6 +165,11 @@ BASE_DECLARE_FEATURE(kActorScriptToolTransientUserActivation);
 BASE_DECLARE_FEATURE(kActorScriptToolIdValidation);
 
 BASE_DECLARE_FEATURE(kActorExecuteJsTool);
+// When enabled, JavaScript dialogs (`alert`, `confirm`, `prompt`) triggered on
+// WebContents controlled by an active actor task are intercepted and
+// auto-dismissed at the browser layer, and their type and message are recorded
+// on the action result.
+BASE_DECLARE_FEATURE(kActorInterceptJavaScriptDialogs);
 
 // Guards the new Actor Task invocation source completion metrics.
 BASE_DECLARE_FEATURE(kActorRecordInvocationSourceCompletionMetrics);
@@ -185,6 +190,11 @@ extern const base::FeatureParam<base::TimeDelta> kActorObservationDelayLcp;
 extern const base::FeatureParam<base::TimeDelta>
     kActorObservationDelayAutofillPredictionsTimeout;
 
+// When enabled, defers page stabilization across consecutive same-tab,
+// same-local-root page actions in a bundle and waits once at the end of the
+// bundle (or at a bundle boundary).
+BASE_DECLARE_FEATURE(kActorStabilizeOncePerBundle);
+
 // Tool execution delay and timeout parameters for Actor.
 BASE_DECLARE_FEATURE(kActorPageToolTimeout);
 extern const base::FeatureParam<base::TimeDelta> kActorPageToolTimeoutParam;
@@ -194,6 +204,11 @@ extern const base::FeatureParam<base::TimeDelta> kActorClickDelayParam;
 
 BASE_DECLARE_FEATURE(kActorTypeToolEnterDelay);
 extern const base::FeatureParam<base::TimeDelta> kActorTypeToolEnterDelayParam;
+
+// Throttles frame delivery for offscreen-rendered pages on Android to
+// `kActorOffscreenFrameInterval`.
+BASE_DECLARE_FEATURE(kActorThrottleOffscreenFrameRate);
+BASE_DECLARE_FEATURE_PARAM(base::TimeDelta, kActorOffscreenFrameInterval);
 
 }  // namespace actor
 

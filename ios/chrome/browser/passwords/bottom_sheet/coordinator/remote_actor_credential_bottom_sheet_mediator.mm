@@ -4,8 +4,6 @@
 
 #import "ios/chrome/browser/passwords/bottom_sheet/coordinator/remote_actor_credential_bottom_sheet_mediator.h"
 
-#import <UIKit/UIKit.h>
-
 #import <memory>
 #import <optional>
 #import <utility>
@@ -17,7 +15,6 @@
 #import "base/functional/callback.h"
 #import "base/memory/raw_ptr.h"
 #import "base/strings/sys_string_conversions.h"
-#import "base/time/time.h"
 #import "base/timer/timer.h"
 #import "base/types/expected.h"
 #import "components/autofill/core/browser/suggestions/suggestion.h"
@@ -33,6 +30,7 @@
 #import "ios/chrome/browser/passwords/model/remote_actor/proto/remote_actor_password_upload_request.pb.h"
 #import "ios/chrome/browser/passwords/model/remote_actor/remote_actor_credential_sharing_delegate_bridge.h"
 #import "ios/chrome/browser/passwords/password_suggestion/ui/password_suggestion_utils.h"
+#import "ios/chrome/browser/shared/ui/util/accessibility_util.h"
 #import "ios/chrome/common/ui/favicon/favicon_constants.h"
 #import "url/gurl.h"
 #import "url/origin.h"
@@ -40,16 +38,6 @@
 namespace {
 
 using password_manager::RemoteActorCredentialSharingResult;
-
-// Time to wait before finishing the flow in the success confirmation state.
-// Matches the autofill save bottom sheets.
-constexpr base::TimeDelta kConfirmationDismissDelay = base::Seconds(1.5);
-
-// Time to wait before finishing the flow in the success confirmation state when
-// VoiceOver is running. Longer than `kConfirmationDismissDelay` to give
-// VoiceOver enough time to read the announcement.
-constexpr base::TimeDelta kConfirmationDismissDelayIfVoiceOverRunning =
-    base::Seconds(5);
 
 }  // namespace
 
@@ -99,6 +87,9 @@ constexpr base::TimeDelta kConfirmationDismissDelayIfVoiceOverRunning =
   // Timer delaying the end of a successful flow so the confirmation checkmark
   // is visible before the bottom sheet is dismissed.
   base::OneShotTimer _confirmationTimer;
+
+  // Overrides `GetConfirmationDismissDelay()` in tests.
+  std::optional<base::TimeDelta> _confirmationFallbackDelayForTesting;
 }
 
 - (instancetype)
@@ -237,6 +228,18 @@ constexpr base::TimeDelta kConfirmationDismissDelayIfVoiceOverRunning =
   [self.delegate mediator:self didFinishWithResult:result];
 }
 
+- (void)didFinishConfirmationAnnouncement {
+  if (_confirmationTimer.IsRunning()) {
+    [self finishWithSuccess];
+  }
+}
+
+#pragma mark - Testing
+
+- (void)setConfirmationFallbackDelayForTesting:(base::TimeDelta)delay {
+  _confirmationFallbackDelayForTesting = delay;
+}
+
 #pragma mark - Private
 
 // Returns the requested domain formatted for display, or an empty string if the
@@ -295,19 +298,24 @@ constexpr base::TimeDelta kConfirmationDismissDelayIfVoiceOverRunning =
   [self.delegate mediator:self didFinishWithResult:result];
 }
 
-// Shows the success checkmark and finishes the flow once it has been visible
-// long enough.
+// Shows the success checkmark and finishes the flow once VoiceOver finishes its
+// announcement, or after a delay (used as a fallback when VoiceOver is
+// running).
 - (void)showConfirmation {
-  [_consumer showConfirmationState];
-
+  // `_confirmationTimer` must be running before
+  // `[_consumer showConfirmationState]` posts the accessibility announcement,
+  // because `didFinishConfirmationAnnouncement` checks
+  // `_confirmationTimer.IsRunning()` and would otherwise ignore an immediate
+  // completion callback.
   __weak __typeof(self) weakSelf = self;
   _confirmationTimer.Start(FROM_HERE,
-                           UIAccessibilityIsVoiceOverRunning()
-                               ? kConfirmationDismissDelayIfVoiceOverRunning
-                               : kConfirmationDismissDelay,
+                           _confirmationFallbackDelayForTesting.value_or(
+                               GetConfirmationDismissDelay()),
                            base::BindOnce(^{
                              [weakSelf finishWithSuccess];
                            }));
+
+  [_consumer showConfirmationState];
 }
 
 // Notifies the delegate that the credential was shared successfully.

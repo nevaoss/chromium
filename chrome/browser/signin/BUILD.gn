@@ -27,7 +27,6 @@ source_set("signin") {
     "header_modification_delegate_impl.h",
     "identity_manager_factory.h",
     "signin_error_controller_factory.h",
-    "signin_hats_util.h",
     "signin_metrics_service_factory.h",
     "signin_policy_service.h",
     "signin_policy_service_factory.h",
@@ -52,6 +51,8 @@ source_set("signin") {
 
   if (enable_dice_support) {
     public += [
+      "account_switching_manager.h",
+      "account_switching_manager_factory.h",
       "cross_device_signin_promo_manager.h",
       "dice_intercepted_session_startup_helper.h",
       "dice_response_handler.h",
@@ -126,6 +127,7 @@ source_set("signin") {
     public += [
       "accounts_policy_manager.h",
       "accounts_policy_manager_factory.h",
+      "signin_hats_util.h",
     ]
   }
 
@@ -201,7 +203,6 @@ source_set("impl") {
     "header_modification_delegate_impl.cc",
     "identity_manager_factory.cc",
     "signin_error_controller_factory.cc",
-    "signin_hats_util.cc",
     "signin_metrics_service_factory.cc",
     "signin_policy_service.cc",
     "signin_policy_service_factory.cc",
@@ -247,6 +248,8 @@ source_set("impl") {
 
   if (enable_dice_support) {
     sources += [
+      "account_switching_manager.cc",
+      "account_switching_manager_factory.cc",
       "cross_device_signin_promo_manager.cc",
       "dice_intercepted_session_startup_helper.cc",
       "dice_response_handler.cc",
@@ -397,8 +400,10 @@ source_set("impl") {
     sources += [
       "accounts_policy_manager.cc",
       "accounts_policy_manager_factory.cc",
+      "signin_hats_util.cc",
     ]
     deps += [
+      "//chrome/browser/ui:browser_manager_service",
       "//chrome/browser/ui/startup",
       "//chrome/browser/ui/webui:profile_helper",
     ]
@@ -690,6 +695,7 @@ source_set("unit_tests") {
 
   if (enable_dice_support) {
     sources += [
+      "account_switching_manager_unittest.cc",
       "cross_device_signin_promo_manager_unittest.cc",
       "dice_intercepted_session_startup_helper_unittest.cc",
       "dice_response_handler_factory_unittest.cc",
@@ -832,8 +838,10 @@ if (!is_android) {
         "//chrome/browser/profiles:profile",
         "//chrome/browser/search_engines",
         "//chrome/browser/sync",
+        "//chrome/browser/ui:browser_window_header",
         "//chrome/browser/ui:simple_message_box_internal",
         "//chrome/browser/ui:ui_features",
+        "//chrome/browser/ui/browser_active_state_manager",
         "//chrome/browser/ui/hats:test_support",
         "//chrome/browser/ui/signin",
         "//chrome/browser/ui/views/profiles:dice_web_signin_interception_bubble_view",
@@ -858,6 +866,8 @@ if (!is_android) {
         "//google_apis",
         "//testing/gmock",
         "//testing/gtest",
+        "//ui/views",
+        "//ui/views:test_support",
       ]
 
       if (is_win) {

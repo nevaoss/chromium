@@ -2,6 +2,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
+#include <string_view>
+
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
@@ -128,7 +130,8 @@ class ServerThemeMatchChecker
   ServerThemeMatchChecker& operator=(const ServerThemeMatchChecker&) = delete;
 
   // FakeServer::Observer overrides.
-  void OnCommit(syncer::DataTypeSet committed_data_types) override;
+  void OnCommit(std::string_view committer_cache_guid,
+                syncer::DataTypeSet committed_data_types) override;
 
   // StatusChangeChecker overrides.
   bool IsExitConditionSatisfied(std::ostream* os) override;
@@ -143,6 +146,7 @@ ServerThemeMatchChecker::ServerThemeMatchChecker(const Matcher& matcher)
 ServerThemeMatchChecker::~ServerThemeMatchChecker() = default;
 
 void ServerThemeMatchChecker::OnCommit(
+    std::string_view committer_cache_guid,
     syncer::DataTypeSet committed_data_types) {
   if (committed_data_types.Has(syncer::THEMES)) {
     CheckExitCondition();
@@ -172,14 +176,7 @@ class SingleClientThemesSyncTest
     : public SyncTest,
       public testing::WithParamInterface<SyncTest::SetupSyncMode> {
  public:
-  SingleClientThemesSyncTest() : SyncTest(SINGLE_CLIENT) {
-    if (GetSetupSyncMode() == SetupSyncMode::kSyncTransportOnly) {
-      // `kEnablePreferencesAccountStorage` is used to enable themes in
-      // transport mode alongside some other data types.
-      scoped_feature_list_.InitAndEnableFeature(
-          switches::kEnablePreferencesAccountStorage);
-    }
-  }
+  SingleClientThemesSyncTest() : SyncTest(SINGLE_CLIENT) {}
   ~SingleClientThemesSyncTest() override = default;
 
   bool TestUsesSelfNotifications() override { return false; }
@@ -190,9 +187,6 @@ class SingleClientThemesSyncTest
 
  protected:
   base::HistogramTester histogram_tester_;
-
- private:
-  base::test::ScopedFeatureList scoped_feature_list_;
 };
 
 INSTANTIATE_TEST_SUITE_P(,

@@ -68,8 +68,8 @@ class UrlBarViewBinder {
         } else if (propertyKey == UrlBarProperties.HINT_TEXT_COLOR) {
             view.setHintTextColor(model.get(UrlBarProperties.HINT_TEXT_COLOR));
         } else if (propertyKey == UrlBarProperties.INCOGNITO_COLORS_ENABLED) {
-            final boolean incognitoColorsEnabled =
-                    model.get(UrlBarProperties.INCOGNITO_COLORS_ENABLED);
+            boolean incognitoColorsEnabled = model.get(UrlBarProperties.INCOGNITO_COLORS_ENABLED);
+            view.setIncognitoColorsEnabled(incognitoColorsEnabled);
             updateHighlightColor(view, incognitoColorsEnabled);
             updateCursorAndSelectHandleColor(view, incognitoColorsEnabled);
         } else if (propertyKey == UrlBarProperties.KEY_DOWN_LISTENER) {
@@ -120,6 +120,8 @@ class UrlBarViewBinder {
                     model.get(UrlBarProperties.TEXT_WRAPPED_CALLBACK));
         } else if (propertyKey == UrlBarProperties.URL_DIRECTION_LISTENER) {
             view.setUrlDirectionListener(model.get(UrlBarProperties.URL_DIRECTION_LISTENER));
+        } else if (propertyKey == UrlBarProperties.USE_NATURAL_TEXT_IME) {
+            view.setUseNaturalTextIme(model.get(UrlBarProperties.USE_NATURAL_TEXT_IME));
         } else if (propertyKey == UrlBarProperties.USE_SMALL_TEXT) {
             boolean useSmallText = model.get(UrlBarProperties.USE_SMALL_TEXT);
             // Small text mode is used in a state where available vertical space is much lower and

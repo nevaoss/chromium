@@ -10,7 +10,7 @@
 
 #include "base/callback_list.h"
 #include "base/check.h"
-#include "base/containers/flat_set.h"
+#include "base/containers/fixed_flat_set.h"
 #include "base/functional/bind.h"
 #include "base/i18n/case_conversion.h"
 #include "base/i18n/rtl.h"
@@ -42,6 +42,7 @@
 #include "ui/gfx/native_ui_types.h"
 #include "ui/native_theme/native_theme.h"
 #include "ui/views/accessibility/view_accessibility.h"
+#include "ui/views/controls/button/button.h"
 #include "ui/views/controls/button/menu_button.h"
 #include "ui/views/controls/menu/menu_config.h"
 #include "ui/views/controls/menu/menu_controller_delegate.h"
@@ -52,6 +53,8 @@
 #include "ui/views/controls/menu/menu_scroll_view_container.h"
 #include "ui/views/controls/menu/menu_types.h"
 #include "ui/views/controls/menu/submenu_view.h"
+#include "ui/views/controls/prefix_delegate.h"
+#include "ui/views/controls/prefix_selector.h"
 #include "ui/views/controls/textfield/textfield.h"
 #include "ui/views/drag_utils.h"
 #include "ui/views/focus/focus_manager.h"
@@ -210,16 +213,6 @@ bool ShouldIgnoreScreenBoundsForMenus() {
   return !ui::OzonePlatform::GetInstance()
               ->GetPlatformProperties()
               .supports_global_screen_coordinates;
-#else
-  return false;
-#endif
-}
-
-bool PlatformSetsParentForNonTopLevelWindows() {
-#if BUILDFLAG(IS_OZONE)
-  return ui::OzonePlatform::GetInstance()
-      ->GetPlatformProperties()
-      .set_parent_for_non_top_level_windows;
 #else
   return false;
 #endif
@@ -709,6 +702,131 @@ struct MenuController::SelectByCharDetails {
   std::optional<Match> next_match;
 };
 
+class MenuController::MenuPrefixDelegate final : public PrefixDelegate {
+ public:
+  explicit MenuPrefixDelegate(MenuController* controller)
+      : controller_(controller),
+        prefix_selector_(this, /*host_view=*/nullptr) {}
+
+  MenuPrefixDelegate(const MenuPrefixDelegate&) = delete;
+  MenuPrefixDelegate& operator=(const MenuPrefixDelegate&) = delete;
+  ~MenuPrefixDelegate() = default;
+
+  void SelectByPrefix(SubmenuView* submenu, const std::u16string& text) {
+    if (submenu_tracker_.view() != submenu) {
+      submenu_tracker_.SetView(submenu);
+      prefix_selector_.OnViewBlur();
+    }
+    BuildElements(submenu);
+    prefix_selector_.InsertText(
+        text,
+        ui::TextInputClient::InsertTextCursorBehavior::kMoveCursorAfterText);
+    elements_.clear();
+  }
+
+  bool ShouldContinueSelection(const SubmenuView* submenu) const {
+    return submenu_tracker_.view() == submenu &&
+           prefix_selector_.ShouldContinueSelection();
+  }
+
+  void set_tick_clock_for_testing(const base::TickClock* clock) {
+    prefix_selector_.set_tick_clock_for_testing(clock);  // IN-TEST
+  }
+
+  // PrefixDelegate:
+  size_t GetRowCount() override { return elements_.size(); }
+
+  std::optional<size_t> GetSelectedRow() override {
+    for (size_t i = 0; i < elements_.size(); ++i) {
+      if (!elements_[i].item->GetVisible()) {
+        continue;
+      }
+      const MenuItemView* const button_submenu =
+          elements_[i].button
+              ? elements_[i].button->GetProperty(kSubmenuItemKey)
+              : nullptr;
+      const bool item_selected =
+          elements_[i].item->IsSelected() ||
+          (button_submenu && button_submenu->IsSelected());
+      if (!item_selected) {
+        continue;
+      }
+      if (controller_->GetHotTrackedButtonIn(elements_[i].item) ==
+          elements_[i].button) {
+        return i;
+      }
+    }
+    return std::nullopt;
+  }
+
+  void SetSelectedRow(std::optional<size_t> index) override {
+    if (!index.has_value()) {
+      return;
+    }
+    CHECK_LT(*index, elements_.size());
+    MenuItemView* const item = elements_[*index].item;
+    Button* const button = elements_[*index].button;
+    // Clear raw_ptrs before selecting, as selection may destroy the menu.
+    elements_.clear();
+    controller_->SelectItemAndHotTrackButton(item, button);
+  }
+
+  std::u16string GetTextForRow(size_t index) override {
+    CHECK_LT(index, elements_.size());
+    const PrefixElement& element = elements_[index];
+    if (!element.item->GetEnabled() || !element.item->GetVisible()) {
+      return std::u16string();
+    }
+    if (element.button) {
+      const std::u16string* const prefix_text =
+          element.button->GetProperty(kMenuPrefixTextKey);
+      return prefix_text ? *prefix_text : std::u16string();
+    }
+    return MenuItemView::GetAccessibleNameForMenuItem(
+        element.item->title(), std::u16string(),
+        element.item->new_badge_type());
+  }
+
+ private:
+  // An interactable element for prefix selection: either a menu item (`button`
+  // is null) or a focusable button inside a menu item.
+  struct PrefixElement {
+    raw_ptr<MenuItemView> item = nullptr;
+    raw_ptr<Button> button = nullptr;
+  };
+
+  void BuildElements(SubmenuView* submenu) {
+    elements_.clear();
+    for (MenuItemView* child : submenu->GetMenuItems()) {
+      const bool is_selectable =
+          child->GetTriggerActionWithNonIconChildViews() ||
+          child->HasSubmenu() || child->NonIconChildViewsCount() == 0;
+      std::vector<Button*> buttons;
+      bool has_prefix_button = false;
+      if (!child->children().empty() && child->GetVisible() &&
+          child->GetEnabled()) {
+        buttons = MenuController::GetFocusableButtonsIn(child);
+        has_prefix_button = std::ranges::any_of(buttons, [](Button* button) {
+          const std::u16string* prefix_text =
+              button->GetProperty(kMenuPrefixTextKey);
+          return prefix_text && !prefix_text->empty();
+        });
+      }
+      if (is_selectable || !has_prefix_button) {
+        elements_.push_back({child, nullptr});
+      }
+      for (Button* button : buttons) {
+        elements_.push_back({child, button});
+      }
+    }
+  }
+
+  const raw_ptr<MenuController> controller_;
+  ViewTracker submenu_tracker_;
+  PrefixSelector prefix_selector_;
+  std::vector<PrefixElement> elements_;
+};
+
 // MenuController:State ------------------------------------------------------
 
 MenuController::State::State() = default;
@@ -1025,6 +1143,17 @@ void MenuController::FocusTextfield(Textfield* text_input) {
 void MenuController::ClearFocusedTextfield() {
   Textfield* focused = GetFocusedTextfield();
   if (!focused) {
+    return;
+  }
+  ScopedDeletionGuard guard(AsWeakPtr());
+  // The platform ends the IME session when the Textfield blurs. A composition
+  // left in it would still be there when focus returns, and the menu would
+  // leave keys such as Backspace to an IME that is no longer composing.
+  focused->ConfirmCompositionText(/*keep_selection=*/false);
+  // Confirming runs TextfieldController callbacks, which can close the menu or
+  // blur or remove the Textfield.
+  focused = GetFocusedTextfield();
+  if (destroy_pending_ || !focused) {
     return;
   }
   if (FocusManager* focus_manager = focused->GetFocusManager()) {
@@ -1676,7 +1805,7 @@ int MenuController::OnDragUpdated(SubmenuView* source,
   // Accessibility events fired as a result of the selection changing may have
   // closed the menu and deleted `this`. Guard against that.
   if (destroy_pending_) {
-    return drop_operation;
+    return ui::DragDropTypes::DRAG_NONE;
   }
   SetDropMenuItem(menu_item, drop_position);
   last_drop_operation_ = drop_operation;
@@ -1695,6 +1824,7 @@ void MenuController::OnDragExited(SubmenuView* source) {
 views::View::DropCallback MenuController::GetDropCallback(
     SubmenuView* source,
     const ui::DropTargetEvent& event) {
+  ScopedDeletionGuard guard(AsWeakPtr());
   MenuItemView* drop_target =
       static_cast<MenuItemView*>(drop_target_tracker_.view());
   CHECK(drop_target, base::NotFatalUntil::M163);
@@ -1873,11 +2003,10 @@ ui::PostDispatchAction MenuController::OnWillDispatchKeyEvent(
   const bool has_focused_text_input = HasFocusedTextfield();
 
 #if BUILDFLAG(IS_MAC)
-  // Keep the menu open for Ctrl/Alt/Cmd text-editing shortcuts (e.g. Cmd+A,
-  // Option+Arrow) while a menu-hosted Textfield has focus.
-  // TODO(crbug.com/558862328): Revisit once crrev.com/c/8621202 lands; it adds
-  // macOS text input for menu-hosted Textfields, and no menu hosts one before
-  // then.
+  // Keep the menu open for Ctrl/Alt/Cmd text and system shortcuts (e.g. Cmd+A,
+  // Option+Arrow, Ctrl+Cmd+Space) while a menu-hosted Textfield has focus;
+  // shortcuts that resolve to browser commands cancel the menu in
+  // BrowserNativeWidgetMac::ExecuteCommand().
   if (!has_focused_text_input && AcceleratorShouldCancelMenu(accelerator)) {
     Cancel(ExitType::kAll);
     return ui::POST_DISPATCH_PERFORM_DEFAULT;
@@ -1900,9 +2029,10 @@ ui::PostDispatchAction MenuController::OnWillDispatchKeyEvent(
   }
 
   if (IsEditableCombobox() || has_focused_text_input) {
-    const base::flat_set<ui::KeyboardCode> kKeysThatDontPropagate = {
-        ui::VKEY_DOWN, ui::VKEY_UP, ui::VKEY_ESCAPE, ui::VKEY_F4,
-        ui::VKEY_RETURN};
+    static constexpr auto kKeysThatDontPropagate =
+        base::MakeFixedFlatSet<ui::KeyboardCode>({ui::VKEY_DOWN, ui::VKEY_UP,
+                                                  ui::VKEY_ESCAPE, ui::VKEY_F4,
+                                                  ui::VKEY_RETURN});
     if (!kKeysThatDontPropagate.contains(event->key_code()) &&
         (!has_focused_text_input || event->key_code() != ui::VKEY_TAB)) {
       if (has_focused_text_input) {
@@ -1953,6 +2083,12 @@ std::optional<ui::PostDispatchAction> MenuController::RouteKeyEventToTextfield(
 }
 
 void MenuController::UpdateSubmenuSelection(SubmenuView* submenu) {
+  // The pointer has not moved, so it does not take the selection, and with it
+  // the focus, from a focused Textfield. See the matching guard for
+  // synthesized moves in OnMouseMoved().
+  if (HasFocusedTextfield()) {
+    return;
+  }
   if (submenu->IsShowing()) {
     HandleMouseLocation(
         submenu,
@@ -1989,6 +2125,11 @@ void MenuController::OnWidgetDestroying(Widget* widget) {
 
 bool MenuController::IsCancelAllTimerRunningForTest() {
   return cancel_all_timer_.IsRunning();
+}
+
+void MenuController::SetPrefixSelectorTickClockForTesting(
+    const base::TickClock* clock) {
+  prefix_delegate_->set_tick_clock_for_testing(clock);  // IN-TEST
 }
 
 void MenuController::SetShowing(bool showing) {
@@ -2602,6 +2743,7 @@ MenuController::MenuController(bool for_drop,
                                internal::MenuControllerDelegate* delegate)
     : for_drop_(for_drop),
       result_(nullptr),
+      prefix_delegate_(std::make_unique<MenuPrefixDelegate>(this)),
       active_mouse_view_tracker_(std::make_unique<ViewTracker>()),
       alert_animation_(this) {
   delegate_stack_.push_back(delegate);
@@ -3114,20 +3256,6 @@ void MenuController::OpenMenuImpl(MenuItemView* item, bool show) {
             last_menu_item->SubmenuIsShowing()) {
           params.context = last_menu_item->GetSubmenu()->GetWidget();
         } else {
-          // Do not hide submenus where the parent is the top-level menu; this
-          // fixes a case where context menus from empty bookmark folders can't
-          // be dismissed. See crbug.com/446647004. This issue will eventually
-          // cause a crash. See crbug.com/446633193.
-          if (state_.menu_type == MenuType::kMenuItemContextMenu &&
-              PlatformSetsParentForNonTopLevelWindows() &&
-              last_menu_item->SubmenuIsShowing() &&
-              last_menu_item->GetParentMenuItem()) {
-            // Before showing the new menu, ensure submenu of the last menu item
-            // is hidden on platforms like Linux Wayland where destroyed popup
-            // needs to be topmost. Without this, clicking on an item in the new
-            // menu leads to a crash.
-            last_menu_item->GetSubmenu()->Hide();
-          }
           params.context = last_menu_item->GetWidget();
         }
       } else {
@@ -3208,10 +3336,27 @@ void MenuController::MenuChildrenChanged(MenuItemView* item) {
       return;
     }
   }
+  // A focused Textfield in a row of `item` that survived the change keeps the
+  // selection. Moving the selection to `item` would blur the Textfield, which
+  // detaches it from the InputMethod and ends an in-progress IME composition.
+  MenuItemView* new_selection = item;
+  int selection_types = SELECTION_OPEN_SUBMENU | SELECTION_UPDATE_IMMEDIATELY;
+  if (Textfield* text_input = GetFocusedTextfield()) {
+    MenuItemView* text_input_item = nullptr;
+    for (View* v = text_input->parent(); v && !text_input_item;
+         v = v->parent()) {
+      text_input_item = AsViewClass<MenuItemView>(v);
+    }
+    if (text_input_item && text_input_item->GetParentMenuItem() == item &&
+        text_input_item->GetWidget()) {
+      new_selection = text_input_item;
+      selection_types = SELECTION_DEFAULT | SELECTION_UPDATE_IMMEDIATELY;
+    }
+  }
   // Setting the selection can indirectly destroy this object via accessibility
   // system callbacks and activation changes. This should be rare but must be
   // protected against.
-  SetSelection(item, SELECTION_OPEN_SUBMENU | SELECTION_UPDATE_IMMEDIATELY);
+  SetSelection(new_selection, selection_types);
   if (!destroy_pending_ && item->HasSubmenu()) {
     OpenMenuImpl(item, false);
   }
@@ -3971,20 +4116,15 @@ MenuController::SelectByCharDetails MenuController::FindChildForMnemonic(
       record_candidate({i, nullptr},
                        child == pending_state_.item && !hot_button_,
                        match_function(child, key));
-      for (View* v = GetInitialFocusableView(child, /*forward=*/true); v;
-           v = GetNextFocusableView(child, v, /*forward=*/true)) {
-        if (Button* button = Button::AsButton(v)) {
-          const char16_t button_mnemonic =
-              button->GetProperty(kMenuMnemonicKey);
-          const bool button_matches = check_button_mnemonics &&
-                                      button_mnemonic != 0 &&
-                                      base::i18n::ToLower(std::u16string_view(
-                                          &button_mnemonic, 1))[0] == key;
-          record_candidate(
-              {i, button},
-              child == pending_state_.item && hot_button_ == button,
-              button_matches);
-        }
+      for (Button* button : GetFocusableButtonsIn(child)) {
+        const char16_t button_mnemonic = button->GetProperty(kMenuMnemonicKey);
+        const bool button_matches =
+            check_button_mnemonics && button_mnemonic != 0 &&
+            base::i18n::ToLower(std::u16string_view(&button_mnemonic, 1))[0] ==
+                key;
+        record_candidate({i, button},
+                         child == pending_state_.item && hot_button_ == button,
+                         button_matches);
       }
     }
   }
@@ -4004,13 +4144,9 @@ void MenuController::AcceptOrSelect(MenuItemView* parent,
     const SelectByCharDetails::Match match = details.first_match.value();
     MenuItemView* item = submenu->GetMenuItemAt(match.item_index);
     if (match.button) {
-      ViewTracker button_tracker(match.button);
-      SetSelection(item, SELECTION_DEFAULT);
-      if (!destroy_pending_ && button_tracker) {
-        SetHotTrackedButton(match.button);
-        if (!destroy_pending_) {
-          SendAcceleratorToHotTrackedView(0);
-        }
+      SelectItemAndHotTrackButton(item, match.button);
+      if (!destroy_pending_ && hot_button_) {
+        SendAcceleratorToHotTrackedView(0);
       }
     } else if (item->HasSubmenu()) {
       SetSelection(item, SELECTION_OPEN_SUBMENU | SELECTION_UPDATE_IMMEDIATELY);
@@ -4022,11 +4158,8 @@ void MenuController::AcceptOrSelect(MenuItemView* parent,
         (!details.index_of_item.has_value() || !details.next_match.has_value())
             ? details.first_match.value()
             : details.next_match.value();
-    ViewTracker button_tracker(match.button);
-    SetSelection(submenu->GetMenuItemAt(match.item_index), SELECTION_DEFAULT);
-    if (!destroy_pending_) {
-      SetHotTrackedButton(static_cast<Button*>(button_tracker.view()));
-    }
+    SelectItemAndHotTrackButton(submenu->GetMenuItemAt(match.item_index),
+                                match.button);
   }
 }
 
@@ -4070,9 +4203,7 @@ void MenuController::SelectByChar(char16_t character) {
 
   if (IsReadonlyCombobox() ||
       MenuConfig::instance().all_menus_use_prefix_selection) {
-    item->GetSubmenu()->GetPrefixSelector()->InsertText(
-        char_array,
-        ui::TextInputClient::InsertTextCursorBehavior::kMoveCursorAfterText);
+    prefix_delegate_->SelectByPrefix(item->GetSubmenu(), char_array);
   } else {
     // If no mnemonics found, look at first character of titles.
     details = FindChildForMnemonic(item, key, &TitleMatchesMnemonic);
@@ -4574,12 +4705,37 @@ Button* MenuController::GetHotTrackedButtonIn(const MenuItemView* item) const {
   return hot_button_.get();
 }
 
+// static
+std::vector<Button*> MenuController::GetFocusableButtonsIn(MenuItemView* item) {
+  std::vector<Button*> buttons;
+  for (View* v = GetInitialFocusableView(item, /*forward=*/true); v;
+       v = GetNextFocusableView(item, v, /*forward=*/true)) {
+    Button* const button = Button::AsButton(v);
+    // GetButtonForView() walks up to ancestors, so several focusable views
+    // can map to the same button.
+    if (button && !GetEnclosingTextfield(button->parent())) {
+      buttons.push_back(button);
+    }
+  }
+  return buttons;
+}
+
+void MenuController::SelectItemAndHotTrackButton(MenuItemView* item,
+                                                 Button* button) {
+  ScopedDeletionGuard guard(AsWeakPtr());
+  ViewTracker button_tracker(button);
+  SetSelection(item, SELECTION_DEFAULT);
+  if (!destroy_pending_) {
+    SetHotTrackedButton(static_cast<Button*>(button_tracker.view()));
+  }
+}
+
 bool MenuController::ShouldContinuePrefixSelection() const {
   MenuItemView* item = pending_state_.item;
   if (!item->SubmenuIsShowing()) {
     item = item->GetParentMenuItem();
   }
-  return item->GetSubmenu()->GetPrefixSelector()->ShouldContinueSelection();
+  return prefix_delegate_->ShouldContinueSelection(item->GetSubmenu());
 }
 
 void MenuController::RegisterAlertedItem(MenuItemView* item) {

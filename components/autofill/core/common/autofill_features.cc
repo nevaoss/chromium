@@ -613,6 +613,15 @@ BASE_FEATURE(kAutofillCustomFormControlExtraction,
 BASE_FEATURE(kAutofillCustomFormControlScripts,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
+// When enabled, `FormSubmissionTracker::DidFinishSameDocumentNavigation()`
+// defers `FireSubmissionIfFormDisappear()` to a posted task so that synchronous
+// `history.pushState()` or `history.replaceState()` calls after DOM mutations
+// do not force a synchronous style and layout update via
+// `blink::WebNode::IsFocusable()`.
+// TODO(crbug.com/582024873): Remove when launched.
+BASE_FEATURE(kAutofillDeferSameDocumentSubmissionInference,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+
 // If enabled, `FormPredictionsTracker` will wait up to 1 second
 // for Autofill to finish parsing forms pesent on a given tab before capturing
 // APC. For more context see: go/autofill-actor-mode-implementation
@@ -645,6 +654,13 @@ BASE_FEATURE(kAutofillDisallowCountryCodeFilling,
 BASE_FEATURE(kAutofillDisallowMoreHyphenLikeLabels,
              base::FEATURE_DISABLED_BY_DEFAULT);
 // LINT.ThenChange(//components/autofill/ios/form_util/resources/autofill_form_features.ts:autofill_disallow_more_hyphen_like_labels)
+
+// When enabled, Email Verification Protocol (EVP) verification is triggered
+// when the user manually types an email address and the field loses focus.
+// TODO(crbug.com/585632611): Clean up or enable once triggering EVP via typing
+// is ready to launch.
+BASE_FEATURE(kAutofillEmailVerificationOnTyping,
+             base::FEATURE_DISABLED_BY_DEFAULT);
 
 // Controls an ablation study in which autofill for addresses and payment data
 // can be suppressed.
@@ -822,6 +838,13 @@ BASE_FEATURE(kAutofillExtractShadowDomIframes,
 BASE_FEATURE(kAutofillFixLabelGenerationForStreetAddress,
              base::FEATURE_ENABLED_BY_DEFAULT);
 
+// When enabled, `data_util::ParseMonthFromString()` checks both standalone and
+// format month names with digit/word boundaries and falls back to English month
+// names for empty, invalid, or non-English locales.
+// TODO(crbug.com/584249423): Clean up when launched.
+BASE_FEATURE(kAutofillFixParseMonthFromString,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+
 // When enabled, the rewriter uses updated rewrite rules.
 // TODO(crbug.com/445863287): Cleanup when launched.
 BASE_FEATURE(kAutofillFixRewriterRules, base::FEATURE_ENABLED_BY_DEFAULT);
@@ -867,6 +890,13 @@ BASE_FEATURE(kAutofillIgnoreLayoutInducedScrollEvents,
 // an absence of NAME_LAST_FIRST.
 // TODO(crbug.com/400995432): Clean-up when launched.
 BASE_FEATURE(kAutofillImproveClassificationForTwoWordLastNames,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+
+// When enabled, stricter `ZIP_CODE` regex patterns are applied in English and
+// Portuguese to avoid misclassifying unrelated code fields (e.g. OTP or promo
+// codes) as `ADDRESS_HOME_ZIP`.
+// TODO(crbug.com/586788282): Remove when launched.
+BASE_FEATURE(kAutofillImproveZipCodeRegexPrecision,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
 // If enabled, global rules are applied to rewrite empty string values like
@@ -1191,6 +1221,11 @@ BASE_FEATURE_PARAM(std::string,
                    &kAutofillUKMExperimentalFields,
                    "autofill_experimental_regex_bucket4",
                    "");
+
+// Controls whether structural form signatures are uploaded for subforms and
+// whether uploads are marked with `is_subform`.
+BASE_FEATURE(kAutofillUploadPerIframeStructuralSignatures,
+             base::FEATURE_DISABLED_BY_DEFAULT);
 
 // Enables using a custom address model for India, overriding the legacy one.
 BASE_FEATURE(kAutofillUseINAddressModel, base::FEATURE_DISABLED_BY_DEFAULT);

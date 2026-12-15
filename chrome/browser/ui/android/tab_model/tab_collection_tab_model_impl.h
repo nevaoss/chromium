@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "base/memory/raw_ptr.h"
+#include "components/tab_groups/tab_group_id.h"
 #include "third_party/jni_zero/jni_zero.h"
 
 class Profile;
@@ -69,19 +70,19 @@ class TabCollectionTabModelImpl {
 
   // Moves the tab group to a the new index. Returns the final index of the
   // group.
-  int MoveTabGroupTo(const base::Token& tab_group_id, int to_index);
+  int MoveTabGroupTo(const tab_groups::TabGroupId& tab_group_id, int to_index);
 
   // Returns the tabs in a group. If the group is not found, returns an empty
   // vector.
   std::vector<TabAndroid*> GetTabsInGroup(
-      const base::Token& tab_group_id) const;
+      const tab_groups::TabGroupId& tab_group_id) const;
 
   // Returns the number of tabs in a group. If the group is not found, returns
   // 0.
-  int GetTabCountForGroup(const base::Token& tab_group_id) const;
+  int GetTabCountForGroup(const tab_groups::TabGroupId& tab_group_id) const;
 
   // Returns whether a tab group with tabs exists.
-  bool TabGroupExists(const base::Token& tab_group_id) const;
+  bool TabGroupExists(const tab_groups::TabGroupId& tab_group_id) const;
 
   // Returns the number of individual tabs and tab groups.
   int GetIndividualTabAndGroupCount() const;
@@ -96,15 +97,16 @@ class TabCollectionTabModelImpl {
 
   // Update tab group visual data.
   void UpdateTabGroupVisualData(
-      const base::Token& tab_group_id,
+      const tab_groups::TabGroupId& tab_group_id,
       const std::optional<std::u16string>& tab_group_title,
       const std::optional<int32_t>& j_color_id,
       const std::optional<bool>& is_collapsed);
 
   // Getters for tab group visual data.
-  std::u16string GetTabGroupTitle(const base::Token& tab_group_id) const;
-  int32_t GetTabGroupColor(const base::Token& tab_group_id) const;
-  bool GetTabGroupCollapsed(const base::Token& tab_group_id) const;
+  std::u16string GetTabGroupTitle(
+      const tab_groups::TabGroupId& tab_group_id) const;
+  int32_t GetTabGroupColor(const tab_groups::TabGroupId& tab_group_id) const;
+  bool GetTabGroupCollapsed(const tab_groups::TabGroupId& tab_group_id) const;
 
   // Checks if a detached tab group exists.
   bool DetachedTabGroupExists(const base::Token& tab_group_id) const;
@@ -116,7 +118,7 @@ class TabCollectionTabModelImpl {
   std::vector<TabAndroid*> GetAllTabs() const;
 
   // Gets a list of all tab group IDs.
-  std::vector<base::Token> GetAllTabGroupIds() const;
+  std::vector<tab_groups::TabGroupId> GetAllTabGroupIds() const;
 
   // Gets a list of representative tabs.
   std::vector<TabAndroid*> GetRepresentativeTabList() const;

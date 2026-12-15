@@ -278,7 +278,7 @@ BASE_FEATURE(kWebViewMemoryProfilingClient, base::FEATURE_DISABLED_BY_DEFAULT);
 
 // Migrates WebView's visited links database to the new partitioned database
 // structure without performing actual partitioning.
-BASE_FEATURE(kWebViewMigrateVisitedLinks, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kWebViewMigrateVisitedLinks, base::FEATURE_ENABLED_BY_DEFAULT);
 
 // When enabled, passive mixed content (Audio/Video/Image subresources loaded
 // over HTTP on HTTPS sites) will be autoupgraded to HTTPS, and the load will be
@@ -355,6 +355,11 @@ BASE_FEATURE(kWebViewPrefetchPruneStaleWrappers,
 // Kill switch for reporting `PreloadServingMetrics` for WebView.
 BASE_FEATURE(kWebViewPreloadServingMetrics, base::FEATURE_ENABLED_BY_DEFAULT);
 
+// Kill switch for preserving Google Account mirroring configuration when
+// AwContents adopts a new native instance (e.g., for popup windows).
+BASE_FEATURE(kWebViewPreserveGoogleAccountMirroring,
+             base::FEATURE_ENABLED_BY_DEFAULT);
+
 // When enabled, preconnect requests trigger compression dictionary prewarming.
 BASE_FEATURE(kWebViewPrewarmDictionaryOnPreconnect,
              base::FEATURE_DISABLED_BY_DEFAULT);
@@ -394,13 +399,13 @@ BASE_FEATURE(kWebViewRecordAppCacheHistograms,
 
 // Reduce when the app's copy of the finch seed expires. This makes WebView more
 // aggressive in requesting a new copy of its finch seed.
-BASE_FEATURE(kWebViewReducedSeedExpiration, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kWebViewReducedSeedExpiration, base::FEATURE_ENABLED_BY_DEFAULT);
 
 // This flag reduces the minimum amount of time before WebView can request a new
 // seed. This, in conjunction with kWebViewReducedSeedExpiration, should mean
 // more up-to-date copies of finch seeds.
 BASE_FEATURE(kWebViewReducedSeedRequestPeriod,
-             base::FEATURE_DISABLED_BY_DEFAULT);
+             base::FEATURE_ENABLED_BY_DEFAULT);
 
 // This enables reducing webview user-agent android version and device model.
 BASE_FEATURE(kWebViewReduceUAAndroidVersionDeviceModel,

@@ -12,6 +12,8 @@
 #include "base/containers/to_vector.h"
 #include "base/feature_list.h"
 #include "base/files/file_path.h"
+#include "base/metrics/histogram_functions.h"
+#include "base/strings/strcat.h"
 #include "base/strings/to_string.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
@@ -37,6 +39,7 @@
 #include "chrome/browser/page_content_annotations/multi_source_page_context_fetcher.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/selection/features.h"
+#include "chrome/browser/signin/identity_manager_factory.h"
 #include "chrome/browser/ui/actions/chrome_action_id.h"
 #include "chrome/browser/ui/browser_actions.h"
 #include "chrome/browser/ui/browser_element_identifiers.h"
@@ -58,6 +61,8 @@
 #include "components/optimization_guide/core/feature_registry/feature_keys.h"
 #include "components/optimization_guide/proto/features/smart_selection_suggestions.pb.h"
 #include "components/page_content_annotations/content/page_context_fetcher_options.h"
+#include "components/signin/public/base/consent_level.h"
+#include "components/signin/public/identity_manager/identity_manager.h"
 #include "components/tabs/public/tab_interface.h"
 #include "components/vector_icons/vector_icons.h"
 #include "components/viz/common/frame_sinks/copy_output_result.h"
@@ -413,13 +418,8 @@ void SelectionOverlayController::OnSidePanelStateChanged(
 }
 
 void SelectionOverlayController::PostHandSessionToPanel() {
-  // Don't hand off a text selection: `GlicSelectionObserver` already sends the
-  // text to the panel, and adopting the session would add a duplicate
-  // screenshot chip.
-  // TODO(b:579078690): Clean this up once text and region selections use one
-  // path.
   if (session_->owner != Session::Owner::kDirect ||
-      session_->handoff_to_panel_pending || HasOnlyTextSelection()) {
+      session_->handoff_to_panel_pending) {
     return;
   }
   session_->handoff_to_panel_pending = true;
@@ -484,6 +484,8 @@ bool SelectionOverlayController::IsSidePanelOpen() const {
 }
 
 void SelectionOverlayController::TabDeactivated(tabs::TabInterface* tab) {
+  // Time spent in the background is not render latency, so drop the sample.
+  session_->show_requested_time = base::TimeTicks();
   if (state() == State::kBackground) {
     return;
   }
@@ -589,22 +591,21 @@ void SelectionOverlayController::MaybeAdoptPrewarmedOverlay() {
     return;
   }
   MaybeStartOverlayWebUI();
-  BindPendingPageHandler();
+  session_->prewarm_ready = BindPendingPageHandler();
 }
 
-void SelectionOverlayController::BindPendingPageHandler() {
+bool SelectionOverlayController::BindPendingPageHandler() {
   views::WebView* web_view = GetOverlayWebView();
   if (!web_view || !web_view->GetWebContents()) {
-    return;
+    return false;
   }
   content::WebUI* web_ui = web_view->GetWebContents()->GetWebUI();
   if (!web_ui || !web_ui->GetController()) {
-    return;
+    return false;
   }
-  if (auto* untrusted_ui =
-          web_ui->GetController()->GetAs<SelectionOverlayUntrustedUI>()) {
-    untrusted_ui->BindPendingPageHandler();
-  }
+  auto* untrusted_ui =
+      web_ui->GetController()->GetAs<SelectionOverlayUntrustedUI>();
+  return untrusted_ui && untrusted_ui->BindPendingPageHandler();
 }
 
 void SelectionOverlayController::BindOverlay(
@@ -767,6 +768,13 @@ bool SelectionOverlayController::CanStartSession() {
     LOG(ERROR) << "Tab has active actuation task: " << web_contents->GetURL();
     return false;
   }
+  auto* identity_manager =
+      IdentityManagerFactory::GetForProfile(tab_->GetProfile());
+  if (!identity_manager ||
+      !identity_manager->HasPrimaryAccount(signin::ConsentLevel::kSignin)) {
+    LOG(ERROR) << "Not signed in for " << web_contents->GetURL();
+    return false;
+  }
   if (!IsPageContextEligible()) {
     LOG(ERROR) << "Page context is not eligible for " << web_contents->GetURL();
     return false;
@@ -799,6 +807,11 @@ void SelectionOverlayController::Show(mojom::TabContextOptionsPtr options,
 }
 
 void SelectionOverlayController::ShowImpl(mojom::TabContextOptionsPtr options) {
+  if (session_->entry_point == ::selection::EntryPoint::kInlineCue) {
+    // The chip click reaches here synchronously, after `CanStartSession()`, so
+    // this is the click time for accepted clicks only.
+    session_->show_requested_time = base::TimeTicks::Now();
+  }
   session_->options = std::move(options);
   if (IsSelectionOverlayPromptEnabled() && session_->entry_point.has_value()) {
     session_->metrics_logger.emplace(*session_->entry_point,
@@ -1299,8 +1312,7 @@ void SelectionOverlayController::AdjustRegion(
   }
 
   if (GlicSidePanelCoordinator::IsShowing(tab_)) {
-    // A text session with the panel open wasn't handed off at the start. Hand
-    // it off once the user draws a region.
+    // Retry in case the panel hasn't taken the session yet.
     PostHandSessionToPanel();
   }
   SyncRegions(/*should_focus_panel=*/!is_using_keyboard);
@@ -1762,6 +1774,21 @@ void SelectionOverlayController::OpenDogfoodFeedback() {
           },
           weak_factory_.GetWeakPtr(), url));
   Close();
+}
+
+void SelectionOverlayController::NotifyOverlayRendered() {
+  if (session_->show_requested_time.is_null()) {
+    return;
+  }
+  CHECK(session_->entry_point == ::selection::EntryPoint::kInlineCue);
+  // Recorded once per session; later calls from the renderer are ignored.
+  // Justification: Measures local overlay startup before any Glic provider is
+  // involved, and stays with the other SmartSelection.* metrics.
+  base::UmaHistogramTimes(
+      base::StrCat({"SmartSelection.InlineCue.ClickToOverlayRenderedTime.",
+                    session_->prewarm_ready ? "Ready" : "NotReady"}),
+      base::TimeTicks::Now() - session_->show_requested_time);
+  session_->show_requested_time = base::TimeTicks();
 }
 
 void SelectionOverlayController::Reset() {

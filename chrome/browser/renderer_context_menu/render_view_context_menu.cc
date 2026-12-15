@@ -81,6 +81,7 @@
 #include "chrome/browser/indigo/indigo_page_action_controller.h"
 #include "chrome/browser/indigo/resources/grit/indigo_strings.h"
 #include "chrome/browser/language/language_model_manager_factory.h"
+#include "chrome/browser/lens/region_search/lens_region_search_helper.h"
 #include "chrome/browser/media/router/media_router_feature.h"
 #include "chrome/browser/navigation_predictor/navigation_predictor_features.h"
 #include "chrome/browser/navigation_predictor/navigation_predictor_keyed_service.h"
@@ -110,6 +111,7 @@
 #include "chrome/browser/search_engines/template_url_service_factory.h"
 #include "chrome/browser/send_tab_to_self/send_tab_to_self_util.h"
 #include "chrome/browser/sharing_hub/sharing_hub_features.h"
+#include "chrome/browser/signin/identity_manager_factory.h"
 #include "chrome/browser/spellchecker/spellcheck_service.h"
 #include "chrome/browser/supervised_user/supervised_user_url_filtering_service_factory.h"
 #include "chrome/browser/sync/send_tab_to_self_sync_service_factory.h"
@@ -181,7 +183,6 @@
 #include "components/autofill/core/common/password_generation_util.h"
 #include "components/autofill/core/common/unique_ids.h"
 #include "components/compose/buildflags.h"
-#include "components/compose/core/browser/compose_features.h"
 #include "components/contextual_tasks/public/features.h"
 #include "components/custom_handlers/protocol_handler.h"
 #include "components/download/public/common/download_url_parameters.h"
@@ -221,6 +222,8 @@
 #include "components/services/app_service/public/cpp/app_launch_util.h"
 #include "components/sessions/content/session_tab_helper.h"
 #include "components/sharing_message/features.h"
+#include "components/signin/public/base/consent_level.h"
+#include "components/signin/public/identity_manager/identity_manager.h"
 #include "components/spellcheck/browser/pref_names.h"
 #include "components/spellcheck/browser/spellcheck_host_metrics.h"
 #include "components/spellcheck/common/spellcheck_common.h"
@@ -695,7 +698,7 @@ int UmaEnumForCommand(int key, UmaEnumIdLookupType type) {
        {IDC_CONTENT_CONTEXT_ARCHIVE_GLIC, 158},
        // Removed: {IDC_CONTENT_CONTEXT_INSPECTELEMENT_WITH_GEMINI, 159},
        {IDC_CONTENT_CONTEXT_INSPECTELEMENT_WITH_DEVTOOLS, 160},
-       {IDC_CONTENT_CONTEXT_AUTOFILL_FALLBACK_AT_MEMORY, 161},
+       // Removed: {IDC_CONTENT_CONTEXT_AUTOFILL_FALLBACK_AT_MEMORY, 161},
        {IDC_CONTENT_CONTEXT_GLIC, 162},
        {IDC_CONTENT_CONTEXT_VIDEO_FRAME, 163},
        {IDC_CONTENT_CONTEXT_LISTEN_TO_THIS_PAGE, 164},
@@ -1673,20 +1676,20 @@ Profile* RenderViewContextMenu::GetProfile() const {
 
 int RenderViewContextMenu::GetSearchForImageIdc() const {
   if (base::FeatureList::IsEnabled(lens::features::kLensStandalone) &&
-      search::DefaultSearchProviderIsGoogle(GetProfile())) {
+      lens::IsDefaultSearchProviderGoogleForLens(GetProfile())) {
     return IDC_CONTENT_CONTEXT_SEARCHLENSFORIMAGE;
   }
   return IDC_CONTENT_CONTEXT_SEARCHWEBFORIMAGE;
 }
 
 int RenderViewContextMenu::GetRegionSearchIdc() const {
-  return search::DefaultSearchProviderIsGoogle(GetProfile())
+  return lens::IsDefaultSearchProviderGoogleForLens(GetProfile())
              ? IDC_CONTENT_CONTEXT_LENS_REGION_SEARCH
              : IDC_CONTENT_CONTEXT_WEB_REGION_SEARCH;
 }
 
 int RenderViewContextMenu::GetSearchForVideoFrameIdc() const {
-  return search::DefaultSearchProviderIsGoogle(GetProfile())
+  return lens::IsDefaultSearchProviderGoogleForLens(GetProfile())
              ? IDC_CONTENT_CONTEXT_SEARCHLENSFORVIDEOFRAME
              : IDC_CONTENT_CONTEXT_SEARCHWEBFORVIDEOFRAME;
 }
@@ -1721,7 +1724,7 @@ const TemplateURL* RenderViewContextMenu::GetImageSearchProvider() const {
 
 std::u16string RenderViewContextMenu::GetImageSearchProviderName(
     const TemplateURL* provider) const {
-  if (search::DefaultSearchProviderIsGoogle(GetProfile())) {
+  if (lens::IsDefaultSearchProviderGoogleForLens(GetProfile())) {
     // The image search branding label should always be 'Google'.
     return provider->short_name();
   }
@@ -2425,11 +2428,6 @@ void RenderViewContextMenu::AppendSearchWebForImageItems() {
     return;
   }
 
-  const auto* provider = GetImageSearchProvider();
-  if (!provider) {
-    return;
-  }
-
   const int search_for_image_idc = GetSearchForImageIdc();
   auto* entry_point_controller =
       GetBrowser() ? lens::LensOverlayEntryPointController::From(GetBrowser())
@@ -2445,6 +2443,10 @@ void RenderViewContextMenu::AppendSearchWebForImageItems() {
         search_for_image_idc, IDS_LENS_OVERLAY_IMAGE_ENTRYPOINT_LABEL_ALT3,
         icon);
   } else {
+    const auto* provider = GetImageSearchProvider();
+    if (!provider) {
+      return;
+    }
     menu_model_.AddItemWithIcon(
         search_for_image_idc,
         l10n_util::GetStringFUTF16(IDS_CONTENT_CONTEXT_SEARCHLENSFORIMAGE,
@@ -3226,12 +3228,6 @@ void RenderViewContextMenu::AppendSpellingAndSearchSuggestionItems() {
       menu_model_.SetElementIdentifierAt(
           menu_model_.GetIndexOfCommandId(IDC_CONTEXT_COMPOSE).value(),
           kComposeMenuItem);
-
-      // TODO(b/303646344): Remove new feature tag when no longer new.
-      menu_model_.SetIsNewFeatureAt(
-          menu_model_.GetItemCount() - 1,
-          UserEducationService::MaybeShowNewBadge(
-              GetBrowserContext(), compose::features::kEnableCompose));
       render_separator = true;
     }
 
@@ -3529,7 +3525,7 @@ void RenderViewContextMenu::AppendRegionSearchItem() {
     const int resource_id = IDS_CONTENT_CONTEXT_LENS_REGION_SEARCH;
 
     ui::ImageModel fallback_icon = icon;
-    if (!search::DefaultSearchProviderIsGoogle(GetProfile())) {
+    if (!lens::IsDefaultSearchProviderGoogleForLens(GetProfile())) {
       fallback_icon = ui::ImageModel();
     }
 
@@ -5209,8 +5205,6 @@ void RenderViewContextMenu::ExecOpenCompose() {
             frame_token,
             autofill::FieldRendererId(params_.field_renderer_id.value())),
         compose::ComposeManagerImpl::UiEntryPoint::kContextMenu);
-    BrowserUserEducationInterface::From(GetBrowser())
-        ->NotifyNewBadgeFeatureUsed(compose::features::kEnableCompose);
   } else {
     compose::LogOpenComposeDialogResult(
         compose::OpenComposeDialogResult::kNoContentAutofillDriver);
@@ -6007,9 +6001,12 @@ void RenderViewContextMenu::MaybeAppendOpenGlicItem(bool add_separator) {
 }
 
 bool RenderViewContextMenu::CanAppendGlicSmartSuggestionItem() const {
+  auto* identity_manager = IdentityManagerFactory::GetForProfile(GetProfile());
   return base::FeatureList::IsEnabled(features::kGlicSuggestionContextMenu) &&
          IsNormalBrowser() && !IsAnyGlicWebContents(this) &&
          glic::GlicEnabling::IsEnabledForProfile(GetProfile()) &&
+         identity_manager &&
+         identity_manager->HasPrimaryAccount(signin::ConsentLevel::kSignin) &&
          IsPageContextEligible(embedder_web_contents_);
 }
 
@@ -6271,7 +6268,7 @@ bool RenderViewContextMenu::CanPartiallyTranslate() {
 }
 
 void RenderViewContextMenu::MaybePrepareForLensQuery() {
-  if (!search::DefaultSearchProviderIsGoogle(GetProfile())) {
+  if (!lens::IsDefaultSearchProviderGoogleForLens(GetProfile())) {
     return;
   }
 
@@ -6411,6 +6408,22 @@ bool RenderViewContextMenu::CanAppendRegionSearchItem() const {
   return GetImageSearchProvider() != nullptr;
 }
 
+bool RenderViewContextMenu::CanAppendSearchWebForImageItem() const {
+  if (!params_.has_image_contents || !IsSearchAllowedByPolicy()) {
+    return false;
+  }
+
+  auto* entry_point_controller =
+      GetBrowser() ? lens::LensOverlayEntryPointController::From(GetBrowser())
+                   : nullptr;
+  if (entry_point_controller && entry_point_controller->IsEnabled() &&
+      lens::features::UseLensOverlayForImageSearch()) {
+    return entry_point_controller->AreVisible();
+  }
+
+  return GetImageSearchProvider() != nullptr;
+}
+
 bool RenderViewContextMenu::CanAppendGlicShareImageItem() const {
   if (!IsNormalBrowser() || glic_item_shown_ ||
       !params_.selection_text.empty()) {
@@ -6467,8 +6480,7 @@ void RenderViewContextMenu::AppendLensGeminiSection() {
   bool can_image_search =
       content_type_->SupportsGroup(
           ContextMenuContentType::ITEM_GROUP_SEARCHWEBFORIMAGE) &&
-      params_.has_image_contents && IsSearchAllowedByPolicy() &&
-      GetImageSearchProvider() != nullptr;
+      CanAppendSearchWebForImageItem();
 
   if (!can_region && !can_glic && !can_indigo && !can_image_search) {
     return;
@@ -6504,6 +6516,9 @@ void RenderViewContextMenu::AppendRevisedTextSelectionSection() {
     // Link + Selection case
     AppendCopyItem();
     AppendLinkToTextItems();
+    AppendSaveToMemoryBanksItem();
+    AppendPrintItem();
+    AppendTranslateOrPartialTranslateItem();
 
     menu_model_.AddSeparator(ui::NORMAL_SEPARATOR);
 
@@ -6518,11 +6533,6 @@ void RenderViewContextMenu::AppendRevisedTextSelectionSection() {
     if (glic_item_shown_ || HasSearchProviderItem(menu_model_)) {
       menu_model_.AddSeparator(ui::NORMAL_SEPARATOR);
     }
-
-    AppendSaveToMemoryBanksItem();
-    AppendPrintItem();
-
-    AppendTranslateOrPartialTranslateItem();
   } else {
     // Pure Selection case
     AppendCopyItem();

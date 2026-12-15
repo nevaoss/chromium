@@ -195,7 +195,9 @@ const PrintableSubEntry kU002F[] = {
     {DomCode::BACKQUOTE, false, false, kAny, kAny, VKEY_OEM_7},
     {DomCode::BACKSLASH, false, false, kAny, kAny, VKEY_OEM_5},
     {DomCode::SLASH, false, false, kAny, kAny, VKEY_OEM_2},
-    {DomCode::CONTROL_RIGHT, false, false, kAny, kAny, VKEY_RCONTROL},
+    // Brazilian ABNT2 (IntlRo) and ThinkPad (ControlRight) layouts.
+    {DomCode::INTL_RO, false, false, kAny, kAny, VKEY_OEM_2},
+    {DomCode::CONTROL_RIGHT, false, false, kAny, kAny, VKEY_OEM_2},
     {DomCode::DIGIT3, true, false, 0x0033, kAny, VKEY_3},       // 3
     {DomCode::DIGIT3, true, false, 0x003F, kAny, VKEY_OEM_2},   // ?
     {DomCode::DIGIT0, true, false, 0x0030, kAny, VKEY_0},       // 0
@@ -671,6 +673,39 @@ bool IsControlCharacter(uint32_t character) {
   return (character < 0x20) || (character > 0x7E && character < 0xA0);
 }
 
+KeyboardCode FallbackKeyboardCode(DomCode dom_code, DomKey dom_key) {
+  if (dom_code == DomCode::NONE) {
+    dom_code = UsLayoutDomKeyToDomCode(dom_key);
+  }
+  return DomCodeToUsLayoutNonLocatedKeyboardCode(dom_code);
+}
+
+// Returns true for modifier, lock and group-switching keysyms (the same ranges
+// as IsModifierKey() in keyboard_code_conversion_x.cc). Their function is
+// defined by the layout rather than by the physical key, so the US layout VKEY
+// of the physical key (e.g. VKEY_MENU for AltRight) must not be used for them.
+bool IsModifierKeysym(xkb_keysym_t keysym) {
+  return (keysym >= XKB_KEY_Shift_L && keysym <= XKB_KEY_Hyper_R) ||
+         (keysym >= XKB_KEY_ISO_Lock && keysym <= XKB_KEY_ISO_Level5_Lock) ||
+         keysym == XKB_KEY_Mode_switch || keysym == XKB_KEY_Num_Lock;
+}
+
+// Returns the VKEY for a non-printable keysym with DOM key |dom_key|, falling
+// back to the US layout VKEY for non-modifier keysyms.
+KeyboardCode NonPrintableKeyboardCode(DomCode dom_code,
+                                      DomKey dom_key,
+                                      xkb_keysym_t keysym) {
+  // Match X11, which maps ISO_Level5_Shift to VKEY_OEM_8.
+  if (keysym == XKB_KEY_ISO_Level5_Shift) {
+    return VKEY_OEM_8;
+  }
+  KeyboardCode key_code = NonPrintableDomKeyToKeyboardCode(dom_key);
+  if (key_code == VKEY_UNKNOWN && !IsModifierKeysym(keysym)) {
+    key_code = FallbackKeyboardCode(dom_code, dom_key);
+  }
+  return key_code;
+}
+
 }  // anonymous namespace
 
 XkbKeyCodeConverter::XkbKeyCodeConverter() {
@@ -784,11 +819,7 @@ bool XkbKeyboardLayoutEngine::Lookup(DomCode dom_code,
                << KeycodeConverter::DomCodeToCodeString(dom_code) << "'";
     return false;
   }
-  xkb_mod_mask_t xkb_flags = EventFlagsToXkbFlags(flags);
-  // Obtain keysym and character.
-  xkb_keysym_t xkb_keysym;
-  uint32_t character = 0;
-  if (!XkbLookup(xkb_keycode, xkb_flags, &xkb_keysym, &character)) {
+  if (!LookupXkbKeycode(dom_code, xkb_keycode, flags, dom_key, key_code)) {
     // If we do not have matching legacy Xkb keycode for the Dom code,
     // we could be dealing with a newer application launcher or similar
     // key. Let's see if we have a basic mapping for it.
@@ -798,7 +829,30 @@ bool XkbKeyboardLayoutEngine::Lookup(DomCode dom_code,
       *dom_key = DomKey::UNIDENTIFIED;
       *key_code = DomCodeToUsLayoutNonLocatedKeyboardCode(dom_code);
     }
-    return true;
+  }
+  return true;
+}
+
+bool XkbKeyboardLayoutEngine::LookupNativeKeycode(
+    uint32_t native_keycode,
+    int flags,
+    DomKey* dom_key,
+    KeyboardCode* key_code) const {
+  return LookupXkbKeycode(KeycodeConverter::XkbKeycodeToDomCode(native_keycode),
+                          native_keycode, flags, dom_key, key_code);
+}
+
+bool XkbKeyboardLayoutEngine::LookupXkbKeycode(DomCode dom_code,
+                                               xkb_keycode_t xkb_keycode,
+                                               int flags,
+                                               DomKey* dom_key,
+                                               KeyboardCode* key_code) const {
+  xkb_mod_mask_t xkb_flags = EventFlagsToXkbFlags(flags);
+  // Obtain keysym and character.
+  xkb_keysym_t xkb_keysym;
+  uint32_t character = 0;
+  if (!XkbLookup(xkb_keycode, xkb_flags, &xkb_keysym, &character)) {
+    return false;
   }
 
 #if BUILDFLAG(IS_CHROMEOS)
@@ -837,15 +891,14 @@ bool XkbKeyboardLayoutEngine::Lookup(DomCode dom_code,
     // Non-character key. (We only support NUL as ^@ and ^2.)
     *dom_key = NonPrintableXKeySymToDomKey(xkb_keysym);
     if (*dom_key != DomKey::NONE) {
-      *key_code = NonPrintableDomKeyToKeyboardCode(*dom_key);
-      if (*key_code == VKEY_UNKNOWN)
-        *key_code = DomCodeToUsLayoutNonLocatedKeyboardCode(dom_code);
+      *key_code = NonPrintableKeyboardCode(dom_code, *dom_key, xkb_keysym);
       return true;
     }
     if (character == 0) {
       if ((flags & kNonShiftlikeModifiers) == 0) {
         *dom_key = DomKey::UNIDENTIFIED;
-        *key_code = DomCodeToUsLayoutNonLocatedKeyboardCode(dom_code);
+        *key_code = NonPrintableKeyboardCode(dom_code, DomKey::UNIDENTIFIED,
+                                             xkb_keysym);
         return true;
       }
       // XKB's Control transformation maps some printable keys to NUL (e.g.
@@ -885,8 +938,9 @@ bool XkbKeyboardLayoutEngine::Lookup(DomCode dom_code,
   if (*key_code == VKEY_UNKNOWN) {
     *key_code = DifficultKeyboardCode(dom_code, flags, xkb_keycode, xkb_flags,
                                       xkb_keysym, character);
-    if (*key_code == VKEY_UNKNOWN)
-      *key_code = DomCodeToUsLayoutNonLocatedKeyboardCode(dom_code);
+    if (*key_code == VKEY_UNKNOWN) {
+      *key_code = FallbackKeyboardCode(dom_code, *dom_key);
+    }
   }
   return true;
 }
@@ -1006,6 +1060,18 @@ int XkbKeyboardLayoutEngine::UpdateModifiers(uint32_t depressed,
   }
   layout_index_ = group;
   return xkb_modifier_converter_.UiFlagsFromMask(mask);
+}
+
+bool XkbKeyboardLayoutEngine::HasKeymap() const {
+  return xkb_state_ != nullptr;
+}
+
+bool XkbKeyboardLayoutEngine::KeyRepeats(xkb_keycode_t xkb_keycode) const {
+  if (!xkb_state_) {
+    return false;
+  }
+  return xkb_keymap_key_repeats(xkb_state_get_keymap(xkb_state_.get()),
+                                xkb_keycode) != 0;
 }
 
 DomCode XkbKeyboardLayoutEngine::GetDomCodeByKeysym(
@@ -1155,6 +1221,14 @@ KeyboardCode XkbKeyboardLayoutEngine::DifficultKeyboardCode(
   if ((simple != std::end(kSimpleMap)) &&
       (simple->plain_character == plain_character)) {
     return simple->key_code;
+  }
+
+  if (dom_code == DomCode::NONE) {
+    // Without a DomCode, kMultiMap cannot match and characters like space are
+    // not in kSimpleMap either. Fall back to the US layout DomCode for the
+    // unmodified character.
+    return DomCodeToUsLayoutNonLocatedKeyboardCode(
+        UsLayoutDomKeyToDomCode(DomKey::FromCharacter(plain_character)));
   }
 
   return VKEY_UNKNOWN;

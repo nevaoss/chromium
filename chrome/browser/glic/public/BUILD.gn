@@ -61,10 +61,23 @@ source_set("provider") {
   ]
   public_deps = [
     "//base",
+    "//chrome/browser/glic/gemini_enterprise:guest_url",
     "//url",
   ]
   deps = [
     "//chrome/browser/profiles:profile",
     "//content/public/browser",
   ]
+}
+
+# Records Glic histograms split by provider. Kept apart from
+# //chrome/browser/glic so that targets it depends on can record them too.
+source_set("provider_metrics") {
+  visibility = [ "//chrome/browser/glic/*" ]
+  sources = [
+    "glic_provider_metrics.cc",
+    "glic_provider_metrics.h",
+  ]
+  public_deps = [ "//base" ]
+  deps = [ ":provider" ]
 }

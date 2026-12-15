@@ -41,11 +41,13 @@ ci/Dawn Linux x64 Builder
 ci/Dawn Linux x64 DEPS Builder
 ci/Dawn Linux x64 DEPS Release (Intel UHD 630)
 ci/Dawn Linux x64 DEPS Release (NVIDIA)
+ci/Dawn Linux x64 DEPS Release (Software)
 ci/Dawn Linux x64 Experimental Release (Intel UHD 630)
 ci/Dawn Linux x64 Experimental Release (NVIDIA GTX 1660)
 ci/Dawn Linux x64 Release (Intel UHD 630)
 ci/Dawn Linux x64 Release (Intel UHD 770)
 ci/Dawn Linux x64 Release (NVIDIA)
+ci/Dawn Linux x64 Release (Software)
 ci/Dawn Mac arm64 Builder
 ci/Dawn Mac arm64 DEPS Builder
 ci/Dawn Mac arm64 DEPS Release (Apple M2)
@@ -60,6 +62,10 @@ ci/Dawn Mac x64 Experimental Release (Intel)
 ci/Dawn Mac x64 Release (AMD Radeon Pro 555X)
 ci/Dawn Mac x64 Release (AMD)
 ci/Dawn Mac x64 Release (Intel)
+ci/Dawn Win x64 DEPS Release (Software)
+ci/Dawn Win x64 Release (Software)
+ci/Dawn Win x86 DEPS Release (Software)
+ci/Dawn Win x86 Release (Software)
 ci/Dawn Win10 x64 ASAN Builder
 ci/Dawn Win10 x64 Builder
 ci/Dawn Win10 x64 DEPS Builder
@@ -273,6 +279,7 @@ ci/android-15-x64-rel
 ci/android-16-x64-dbg-tests
 ci/android-16-x64-leakcanary-rel
 ci/android-16-x64-rel
+ci/android-17-x64-rel
 ci/android-androidx-packager
 ci/android-angle-chromium-arm64-builder
 ci/android-angle-chromium-arm64-pixel2
@@ -452,6 +459,7 @@ try/android-15-x64-rel
 try/android-16-x64-dbg
 try/android-16-x64-leakcanary-rel
 try/android-16-x64-rel
+try/android-17-x64-rel
 try/android-angle-chromium-try
 try/android-arm-compile-dbg
 try/android-arm64-compile-dbg
@@ -490,6 +498,7 @@ try/android-desktop-arm64-official
 try/android-desktop-x64-clobber-rel
 try/android-desktop-x64-official
 try/android-desktop-x64-rel
+try/android-desktop-x64-rel-17-tests
 try/android-official
 try/android-webview-10-x86-rel-tests
 try/android-webview-12-x64-dbg

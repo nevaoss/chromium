@@ -25,6 +25,7 @@ export class TestToolbarUiHandler extends TestBrowserProxy implements
     super([
       'adjustOmniboxTextForCopy',
       'executeExtensionAction',
+      'focusOut',
       'getInitialState',
       'invokePinnedToolbarAction',
       'moveExtensionAction',
@@ -70,6 +71,10 @@ export class TestToolbarUiHandler extends TestBrowserProxy implements
   getInitialState(): Promise<InitialState> {
     this.methodCalled('getInitialState');
     return new Promise<never>(() => {});
+  }
+
+  focusOut(reverse: boolean) {
+    this.methodCalled('focusOut', [reverse]);
   }
 
   showContextMenu(
@@ -309,6 +314,10 @@ export class TestToolbarBrowserProxy extends TestBrowserProxy implements
 
   removeShowSplitTabsContextMenuListener(
       _handle: ShowSplitTabsContextMenuHandle) {}
+
+  flushBrowserControlsHandlerForTesting(): Promise<void> {
+    return Promise.resolve();
+  }
 
   flushToolbarUiHandlerForTesting(): Promise<void> {
     return Promise.resolve();

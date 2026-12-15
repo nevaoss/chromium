@@ -15,8 +15,8 @@
 #include "base/i18n/number_formatting.h"
 #include "base/memory/raw_ptr.h"
 #include "base/run_loop.h"
+#include "base/scoped_observation.h"
 #include "base/strings/utf_string_conversions.h"
-#include "base/task/single_thread_task_runner.h"
 #include "base/test/bind.h"
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/metrics/user_action_tester.h"
@@ -74,7 +74,6 @@
 #include "chrome/browser/ui/views/app_menu/app_menu_zoom_view.h"
 #include "chrome/browser/ui/views/app_menu/recent_tabs_dynamic_menu.h"
 #include "chrome/browser/ui/views/chrome_layout_provider.h"
-#include "chrome/browser/ui/views/frame/app_menu_button.h"
 #include "chrome/browser/user_education/user_education_service.h"
 #include "chrome/browser/user_education/user_education_service_factory.h"
 #include "chrome/grit/branded_strings.h"
@@ -108,6 +107,9 @@
 #include "ui/base/dragdrop/drop_target_event.h"
 #include "ui/base/dragdrop/mojom/drag_drop_types.mojom.h"
 #include "ui/base/dragdrop/os_exchange_data.h"
+#include "ui/base/ime/composition_text.h"
+#include "ui/base/ime/input_method.h"
+#include "ui/base/ime/text_input_client.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/base/mojom/window_open_disposition.mojom-shared.h"
 #include "ui/compositor/layer_tree_owner.h"
@@ -140,12 +142,14 @@
 #include "ui/views/controls/menu/submenu_view.h"
 #include "ui/views/controls/separator.h"
 #include "ui/views/controls/textfield/textfield.h"
+#include "ui/views/focus/focus_manager.h"
 #include "ui/views/style/platform_style.h"
 #include "ui/views/style/typography.h"
 #include "ui/views/style/typography_provider.h"
 #include "ui/views/test/ax_event_counter.h"
 #include "ui/views/test/button_test_api.h"
 #include "ui/views/test/menu_test_utils.h"
+#include "ui/views/view.h"
 #include "ui/views/view_class_properties.h"
 #include "ui/views/view_observer.h"
 #include "ui/views/view_utils.h"
@@ -177,20 +181,6 @@ actions::BaseAction* AddChildBeforeFooter(
   return app_menu_root->AddChildAt(std::move(action),
                                    std::distance(children.begin(), footer));
 }
-
-class TestAppMenuButton : public AppMenuButton {
- public:
-  explicit TestAppMenuButton(BrowserWindowInterface* browser)
-      : AppMenuButton(views::Button::PressedCallback()), browser_(browser) {}
-  ~TestAppMenuButton() override = default;
-
-  void ShowMenuWithFlags(int run_types) override {
-    RunActionMenu(browser_, run_types);
-  }
-
- private:
-  raw_ptr<BrowserWindowInterface> browser_;
-};
 
 class ActionAppMenuTest : public ActionAppMenuTestBase {
  public:
@@ -427,71 +417,6 @@ TEST_F(ActionAppMenuTest, RunAndCloseMenu) {
   EXPECT_CALL(on_menu_closed, Run()).Times(1);
   menu.CloseMenu();
   EXPECT_FALSE(menu.IsShowing());
-}
-
-TEST_F(ActionAppMenuTest, AppMenuButtonCloseMenuDefersActionMenuReset) {
-  base::test::ScopedFeatureList scoped_feature_list(features::kAppMenuGlowUp);
-
-  auto local_window =
-      std::make_unique<testing::NiceMock<MockBrowserWindowInterface>>();
-  test_tab_strip_model_delegate_.SetBrowserWindowInterface(local_window.get());
-  ON_CALL(*local_window, GetProfile())
-      .WillByDefault(testing::Return(profile_.get()));
-  ON_CALL(*local_window, GetTabStripModel())
-      .WillByDefault(testing::Return(tab_strip_model_.get()));
-  ON_CALL(testing::Const(*local_window), GetTabStripModel())
-      .WillByDefault(testing::Return(tab_strip_model_.get()));
-  ON_CALL(*local_window, GetFeatures())
-      .WillByDefault(testing::ReturnRef(features_));
-  ON_CALL(testing::Const(*local_window), GetFeatures())
-      .WillByDefault(testing::ReturnRef(features_));
-  ON_CALL(*local_window, GetWindow())
-      .WillByDefault(testing::Return(&mock_base_window_));
-
-  auto local_actions = std::make_unique<BrowserActions>(local_window.get());
-
-  std::unique_ptr<views::Widget> local_widget =
-      CreateTestWidget(views::Widget::InitParams::CLIENT_OWNS_WIDGET);
-  auto* test_button = local_widget->SetContentsView(
-      std::make_unique<TestAppMenuButton>(local_window.get()));
-
-  // 1. Normal close: menu closes, and the deferred task resets
-  // action_app_menu().
-  test_button->ShowMenuWithFlags(views::MenuRunner::NO_FLAGS);
-  EXPECT_TRUE(test_button->IsMenuShowing());
-  EXPECT_NE(test_button->action_app_menu(), nullptr);
-
-  test_button->CloseMenu();
-  EXPECT_FALSE(test_button->IsMenuShowing());
-  EXPECT_NE(test_button->action_app_menu(), nullptr);
-
-  base::RunLoop normal_close_run_loop;
-  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
-      FROM_HERE, normal_close_run_loop.QuitClosure());
-  normal_close_run_loop.Run();
-  EXPECT_EQ(test_button->action_app_menu(), nullptr);
-
-  // 2. Shutdown case: menu closes, but the button and window are destroyed
-  // before the deferred task runs. Destroying the button cleans up
-  // action_app_menu() synchronously, and the pending task safely no-ops.
-  test_button->ShowMenuWithFlags(views::MenuRunner::NO_FLAGS);
-  EXPECT_TRUE(test_button->IsMenuShowing());
-  EXPECT_NE(test_button->action_app_menu(), nullptr);
-
-  test_button->CloseMenu();
-  EXPECT_FALSE(test_button->IsMenuShowing());
-  EXPECT_NE(test_button->action_app_menu(), nullptr);
-
-  local_widget.reset();
-  test_tab_strip_model_delegate_.SetBrowserWindowInterface(
-      &mock_window_interface_);
-  local_actions.reset();
-  local_window.reset();
-
-  base::RunLoop shutdown_run_loop;
-  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
-      FROM_HERE, shutdown_run_loop.QuitClosure());
-  shutdown_run_loop.Run();
 }
 
 // On Windows, opening the menu from the keyboard selects the first item.
@@ -1605,6 +1530,106 @@ TEST_F(ActionAppMenuTest, ZoomChildActionsInvocation) {
   testing::Mock::VerifyAndClearExpectations(&mock_action_invoked_);
 }
 
+// Zoom in/out keep the menu open, but the fullscreen button closes the menu
+// before entering fullscreen. Regression test for crbug.com/575916890.
+TEST_F(ActionAppMenuTest, ZoomFullscreenButtonClosesMenuBeforeExecuting) {
+  testing::InSequence s;
+  base::MockCallback<base::RepeatingClosure> on_menu_closed;
+
+  ActionAppMenu menu(&mock_window_interface_, on_menu_closed.Get());
+  menu.RunMenu(button_->button_controller(), views::MenuRunner::NO_FLAGS);
+  ASSERT_TRUE(menu.IsShowing());
+
+  views::MenuItemView* root = menu.root_menu_item_for_testing();
+  ASSERT_TRUE(root);
+  views::MenuItemView* zoom_item = root->GetMenuItemByID(kActionZoomSubmenu);
+  ASSERT_TRUE(zoom_item);
+  auto* zoom_view =
+      views::AsViewClass<AppMenuZoomView>(zoom_item->children()[0]);
+  ASSERT_TRUE(zoom_view);
+
+  EXPECT_CALL(mock_action_invoked_,
+              Call(kActionZoomPlus, testing::_, testing::_))
+      .Times(1);
+  views::test::ButtonTestApi(zoom_view->zoom_plus_button_for_testing())
+      .NotifyDefaultMouseClick();
+  EXPECT_TRUE(menu.IsShowing());
+
+  // The fullscreen button is the last child of the zoom row.
+  auto* fullscreen_button =
+      views::AsViewClass<views::ImageButton>(zoom_view->children().back());
+  ASSERT_TRUE(fullscreen_button);
+
+  // The menu must close before the fullscreen action runs.
+  EXPECT_CALL(on_menu_closed, Run()).Times(1);
+  EXPECT_CALL(mock_action_invoked_,
+              Call(kActionFullscreen, testing::_, testing::_))
+      .Times(1);
+  views::test::ButtonTestApi(fullscreen_button).NotifyDefaultMouseClick();
+
+  EXPECT_FALSE(menu.IsShowing());
+}
+
+// Entering immersive fullscreen on ChromeOS and macOS synchronously calls
+// AppMenuButton::CloseMenu(), which destroys ActionAppMenu from inside the
+// deferred kActionFullscreen callback in ActionAppMenu::OnMenuClosed() while
+// MenuController defers MenuRunnerImpl destruction on the stack.
+TEST_F(ActionAppMenuTest, ZoomFullscreenButtonDestroyingMenuOnClose) {
+  widget_->Show();
+  testing::InSequence s;
+  base::MockCallback<base::RepeatingClosure> on_menu_closed;
+
+  auto menu = std::make_unique<ActionAppMenu>(&mock_window_interface_,
+                                              on_menu_closed.Get());
+  menu->RunMenu(button_->button_controller(), views::MenuRunner::NO_FLAGS);
+  ASSERT_TRUE(menu->IsShowing());
+
+  views::MenuItemView* root = menu->root_menu_item_for_testing();
+  ASSERT_TRUE(root);
+  views::MenuItemView* zoom_item = root->GetMenuItemByID(kActionZoomSubmenu);
+  ASSERT_TRUE(zoom_item);
+  zoom_item->ScrollViewToVisible();
+  auto* zoom_view =
+      views::AsViewClass<AppMenuZoomView>(zoom_item->children()[0]);
+  ASSERT_TRUE(zoom_view);
+  auto* fullscreen_button =
+      views::AsViewClass<views::ImageButton>(zoom_view->children().back());
+  ASSERT_TRUE(fullscreen_button);
+
+  views::Widget* menu_widget = zoom_view->GetWidget();
+  ASSERT_TRUE(menu_widget);
+  menu_widget->LayoutRootViewIfNecessary();
+
+  EXPECT_CALL(on_menu_closed, Run()).Times(1);
+  EXPECT_CALL(mock_action_invoked_,
+              Call(kActionFullscreen, testing::_, testing::_))
+      .Times(1)
+      .WillOnce([&](actions::ActionId, actions::ActionItem*,
+                    actions::ActionInvocationContext) {
+        menu->CloseMenu();
+        menu.reset();
+        views::test::ButtonTestApi(fullscreen_button).NotifyDefaultMouseClick();
+      });
+
+  const gfx::Point point_in_screen =
+      fullscreen_button->GetBoundsInScreen().CenterPoint();
+  gfx::Point point_in_menu = point_in_screen;
+  views::View::ConvertPointFromScreen(menu_widget->GetRootView(),
+                                      &point_in_menu);
+
+  ui::MouseEvent press_event(
+      ui::EventType::kMousePressed, point_in_menu, point_in_screen,
+      base::TimeTicks(), ui::EF_LEFT_MOUSE_BUTTON, ui::EF_LEFT_MOUSE_BUTTON);
+  menu_widget->OnMouseEvent(&press_event);
+
+  ui::MouseEvent release_event(
+      ui::EventType::kMouseReleased, point_in_menu, point_in_screen,
+      base::TimeTicks(), ui::EF_LEFT_MOUSE_BUTTON, ui::EF_LEFT_MOUSE_BUTTON);
+  menu_widget->OnMouseEvent(&release_event);
+
+  EXPECT_EQ(menu, nullptr);
+}
+
 TEST_F(ActionAppMenuTest, ColorTokensValidInDarkMode) {
   widget_->SetColorModeOverride(ui::ColorProviderKey::ColorMode::kDark);
 
@@ -1878,61 +1903,6 @@ TEST_F(ActionAppMenuTest, ZoomLabelAccessibilityAnnouncementOnZoomChange) {
   menu.CloseMenu();
 }
 #endif  // !BUILDFLAG(IS_MAC)
-
-// Regression test for crbug.com/575090745: Firing a synchronous native
-// accessibility event during zoom label text updates can spin the Windows COM
-// STA message pump and re-entrantly close and destroy the menu.
-TEST_F(ActionAppMenuTest, ZoomLabelUpdateSurvivesReentrantMenuDestruction) {
-  content::RenderViewHostTestEnabler rvh_test_enabler;
-  tabs::MockTabInterface mock_tab;
-  std::unique_ptr<content::WebContents> web_contents =
-      content::WebContentsTester::CreateTestWebContents(profile_.get(),
-                                                        nullptr);
-  zoom::ZoomController::CreateForWebContents(web_contents.get());
-
-  EXPECT_CALL(mock_window_interface_, GetActiveTabInterface())
-      .WillRepeatedly(testing::Return(&mock_tab));
-  EXPECT_CALL(mock_tab, GetContents())
-      .WillRepeatedly(testing::Return(web_contents.get()));
-
-  auto menu = std::make_unique<ActionAppMenu>(&mock_window_interface_,
-                                              base::DoNothing());
-  menu->RunMenu(button_->button_controller(), views::MenuRunner::NO_FLAGS);
-  ASSERT_TRUE(menu->IsShowing());
-
-  views::MenuItemView* const root = menu->root_menu_item_for_testing();
-  ASSERT_TRUE(root);
-
-  views::MenuItemView* zoom_item = root->GetMenuItemByID(kActionZoomSubmenu);
-  ASSERT_TRUE(zoom_item);
-
-  auto* zoom_view =
-      views::AsViewClass<AppMenuZoomView>(zoom_item->children()[0]);
-  ASSERT_TRUE(zoom_view);
-
-  views::Label* const zoom_label = zoom_view->zoom_label_for_testing();
-  ASSERT_NE(zoom_label, nullptr);
-
-  // Simulate a UIA client re-entrantly invoking AppMenuButton::CloseMenu()
-  // during the kTextChanged accessibility event raise inside Label::SetText().
-  zoom_label->GetViewAccessibility().set_accessibility_events_callback(
-      base::BindLambdaForTesting(
-          [&menu](const ui::AXPlatformNodeDelegate*, ax::mojom::Event event) {
-            if (event == ax::mojom::Event::kTextChanged && menu) {
-              menu->CloseMenu();
-              menu.reset();
-            }
-          }));
-
-  actions::ActionItem* normal_action =
-      actions::ActionManager::Get().FindAction(kActionZoomNormal, nullptr);
-  ASSERT_TRUE(normal_action);
-
-  normal_action->SetText(base::FormatPercent(200));
-  EXPECT_EQ(zoom_label->GetText(), base::FormatPercent(200));
-  EXPECT_TRUE(menu->IsShowing());
-  menu->CloseMenu();
-}
 
 TEST_F(ActionAppMenuTest, FullscreenActionUpdatesAccessibilityName) {
   base::MockCallback<base::RepeatingClosure> on_menu_closed;
@@ -2854,9 +2824,24 @@ TEST_F(ActionAppMenuWithSearchTest, SearchQueryShowsOnlyResults) {
   EXPECT_TRUE(GetSearchIcon(search_bar)->GetVisible());
 
   // Results are flat, full-width rows: no card insets, one line is kMedium.
+  const auto* provider = ChromeLayoutProvider::Get();
   EXPECT_EQ(result->GetHighlightInsets(), gfx::Insets());
-  EXPECT_EQ(result->height(), ChromeLayoutProvider::Get()->GetDistanceMetric(
+  EXPECT_EQ(result->height(), provider->GetDistanceMetric(
                                   DISTANCE_ACTION_APP_MENU_MEDIUM_ITEM_HEIGHT));
+  // The title starts after the icon and the search results' wider gap, so the
+  // row is as wide as that start, the title and the trailing padding.
+  const views::SubmenuView* const results_submenu = root->GetSubmenu();
+  const int title_start =
+      results_submenu->content_start() +
+      provider->GetDistanceMetric(DISTANCE_ACTION_APP_MENU_DEFAULT_ICON_SIZE) +
+      provider->GetDistanceMetric(
+          DISTANCE_ACTION_APP_MENU_SEARCH_ICON_LABEL_SPACING);
+  EXPECT_EQ(
+      result->GetDimensions().standard_width,
+      title_start +
+          gfx::GetStringWidth(result->title(),
+                              *menu.GetLabelFontList(result->GetCommand())) +
+          results_submenu->trailing_padding());
 
   // The matched text is highlighted and not treated as a mnemonic.
   EXPECT_EQ(result->title(), u"Downloads");
@@ -3253,6 +3238,8 @@ TEST_F(ActionAppMenuWithSearchTest, SearchResultsPreserveCheckableItems) {
           browser_actions_->root_action_item());
   ASSERT_NE(always_show_action, nullptr);
   always_show_action->SetChecked(true);
+  always_show_action->SetImage(
+      ui::ImageModel::FromVectorIcon(kRocketLaunchIcon, ui::kColorIcon));
 
   base::MockCallback<base::RepeatingClosure> on_menu_closed;
   ActionAppMenu menu(&mock_window_interface_, on_menu_closed.Get());
@@ -3289,6 +3276,14 @@ TEST_F(ActionAppMenuWithSearchTest, SearchResultsPreserveCheckableItems) {
   EXPECT_EQ(menu.GetSecondaryLabelFontList(always_show->GetCommand()),
             &views::TypographyProvider::Get().GetFont(
                 views::style::CONTEXT_LABEL, views::style::STYLE_BODY_5));
+  // The icon sits on the title line, not in the middle of the two lines.
+  views::ImageView* const icon_view = always_show->icon_view();
+  ASSERT_NE(icon_view, nullptr);
+  const int title_height =
+      menu.GetLabelFontList(always_show->GetCommand())->GetHeight();
+  EXPECT_EQ(icon_view->y(),
+            expected_margin + (title_height - icon_view->height()) / 2);
+  EXPECT_LT(icon_view->y(), (always_show->height() - icon_view->height()) / 2);
 
   views::MenuItemView* always_hide =
       root->GetMenuItemByID(kActionBookmarkBarSubmenuAlwaysHide);
@@ -3420,6 +3415,122 @@ TEST_F(ActionAppMenuWithSearchTest, EscapeAndDeletingQueryRestoreNormalMenu) {
   menu.CloseMenu();
 }
 
+// Counts how often the search field loses focus. The menu puts focus back on
+// the field after a rebuild, so checking HasFocus() afterwards cannot tell
+// whether it was blurred in between.
+class SearchFieldBlurCounter : public views::FocusChangeListener {
+ public:
+  explicit SearchFieldBlurCounter(views::Textfield* search_field)
+      : search_field_(search_field) {
+    focus_observation_.Observe(search_field->GetFocusManager());
+  }
+  ~SearchFieldBlurCounter() override = default;
+
+  int blur_count() const { return blur_count_; }
+
+  // views::FocusChangeListener:
+  void OnDidChangeFocus(views::View* focused_before,
+                        views::View* focused_now) override {
+    if (focused_before == search_field_ && focused_now != search_field_) {
+      ++blur_count_;
+    }
+  }
+
+ private:
+  const raw_ptr<views::Textfield> search_field_;
+  int blur_count_ = 0;
+  base::ScopedObservation<views::FocusManager, views::FocusChangeListener>
+      focus_observation_{this};
+};
+
+// Records whether a row for `kActionPrint` is added to the observed submenu.
+// Only the full menu has that row, so it tells a rebuild of the full menu
+// apart from a rebuild of the search results.
+class FullMenuRowObserver : public views::ViewObserver {
+ public:
+  explicit FullMenuRowObserver(views::View* submenu) {
+    observation_.Observe(submenu);
+  }
+  ~FullMenuRowObserver() override = default;
+
+  bool full_menu_row_added() const { return full_menu_row_added_; }
+
+  // views::ViewObserver:
+  void OnChildViewAdded(views::View* observed_view,
+                        views::View* child) override {
+    auto* item = views::AsViewClass<views::MenuItemView>(child);
+    if (item && item->GetCommand() == kActionPrint) {
+      full_menu_row_added_ = true;
+    }
+  }
+
+ private:
+  bool full_menu_row_added_ = false;
+  base::ScopedObservation<views::View, views::ViewObserver> observation_{this};
+};
+
+// Regression test: an IME composition (e.g. pinyin) in
+// the search field must survive the menu rebuild that each query change
+// triggers, and later composition updates and the commit must not rebuild the
+// full menu on the way to the new results, which resized the menu for a frame.
+TEST_F(ActionAppMenuWithSearchTest, ImeCompositionSurvivesSearchResultRebuild) {
+  ActionAppMenu menu(&mock_window_interface_, base::DoNothing());
+  menu.RunMenu(button_->button_controller(), views::MenuRunner::NO_FLAGS);
+  ASSERT_TRUE(menu.IsShowing());
+
+  views::Textfield* search_field =
+      GetSearchField(menu.search_bar_for_testing());
+  ASSERT_NE(search_field, nullptr);
+  views::MenuItemView* root = menu.root_menu_item_for_testing();
+
+  search_field->RequestFocus();
+  ASSERT_TRUE(search_field->HasFocus());
+  ui::InputMethod* input_method = search_field->GetInputMethod();
+  ASSERT_NE(input_method, nullptr);
+  ASSERT_EQ(input_method->GetTextInputClient(), search_field);
+
+  SearchFieldBlurCounter counter(search_field);
+
+  // The first pinyin letter is below the minimum query length, so the menu is
+  // not rebuilt.
+  ui::CompositionText composition;
+  composition.text = u"n";
+  search_field->SetCompositionText(composition);
+  EXPECT_NE(root->GetMenuItemByID(kActionPrint), nullptr);
+  EXPECT_EQ(counter.blur_count(), 0);
+
+  // The second letter makes the query long enough to search, which rebuilds
+  // the rows below the search bar. The IME must not be interrupted.
+  composition.text = u"ni";
+  search_field->SetCompositionText(composition);
+  ASSERT_EQ(root->GetMenuItemByID(kActionPrint), nullptr);
+  EXPECT_EQ(counter.blur_count(), 0);
+  EXPECT_EQ(input_method->GetTextInputClient(), search_field);
+  EXPECT_TRUE(search_field->HasCompositionText());
+
+  // With results showing, updating the composition and committing it must go
+  // straight to the new results, without the full menu in between.
+  FullMenuRowObserver row_observer(root->GetSubmenu());
+  composition.text = u"nih";
+  search_field->SetCompositionText(composition);
+  EXPECT_FALSE(row_observer.full_menu_row_added());
+  EXPECT_EQ(root->GetMenuItemByID(kActionNewTab), nullptr);
+  EXPECT_EQ(counter.blur_count(), 0);
+
+  // Committing different text shows its results: "New Tab" is a result row
+  // for "new", while the normal menu has it as a block button, not a row.
+  search_field->InsertText(
+      u"new",
+      ui::TextInputClient::InsertTextCursorBehavior::kMoveCursorAfterText);
+  EXPECT_FALSE(row_observer.full_menu_row_added());
+  EXPECT_NE(root->GetMenuItemByID(kActionNewTab), nullptr);
+  EXPECT_EQ(root->GetMenuItemByID(kActionPrint), nullptr);
+  EXPECT_FALSE(search_field->HasCompositionText());
+  EXPECT_EQ(counter.blur_count(), 0);
+
+  menu.CloseMenu();
+}
+
 TEST_F(ActionAppMenuWithSearchTest, SearchResultsKeepMenuWidth) {
   actions::ActionItem* payment_methods_action =
       actions::ActionManager::Get().FindAction(
@@ -3522,6 +3633,13 @@ TEST_F(ActionAppMenuWithSearchTest,
           kActionUpgradeDialog, browser_actions_->root_action_item());
   ASSERT_NE(upgrade_action, nullptr);
   upgrade_action->SetVisible(true);
+  // Give the search result an icon, so the results have an icon column.
+  actions::ActionItem* downloads_action =
+      actions::ActionManager::Get().FindAction(
+          kActionShowDownloadsPage, browser_actions_->root_action_item());
+  ASSERT_NE(downloads_action, nullptr);
+  downloads_action->SetImage(
+      ui::ImageModel::FromVectorIcon(kRocketLaunchIcon, ui::kColorIcon));
 
   base::MockCallback<base::RepeatingClosure> on_menu_closed;
   ActionAppMenu menu(&mock_window_interface_, on_menu_closed.Get());
@@ -3562,6 +3680,13 @@ TEST_F(ActionAppMenuWithSearchTest,
   EXPECT_EQ(upgrade_item->parent(), header);
   EXPECT_EQ(search_row->parent(), header);
   EXPECT_EQ(header->GetIndexOf(search_row), search_row_index_at_open);
+  // The notification's text starts at the menu's shared label start. That
+  // keeps the normal gap after the icon column: the search results' wider gap
+  // applies to the result rows only.
+  ASSERT_GT(submenu->icon_area_width(), 0);
+  EXPECT_EQ(submenu->label_start(),
+            submenu->content_start() + submenu->icon_area_width() +
+                views::MenuConfig::instance().icon_label_spacing);
 
   views::test::ButtonTestApi(GetClearButton(search_bar))
       .NotifyDefaultMouseClick();
@@ -3578,112 +3703,6 @@ TEST_F(ActionAppMenuWithSearchTest,
   menu.CloseMenu();
 }
 
-TEST_F(ActionAppMenuWithSearchTest, CloseMenuDuringLiveRebuildIsDeferred) {
-  struct CloseOnRowAdded : views::ViewObserver {
-    CloseOnRowAdded(views::View* submenu,
-                    std::unique_ptr<ActionAppMenu>* menu,
-                    const bool* closed_flag,
-                    base::OnceClosure quit_loop)
-        : menu(menu),
-          closed_flag(closed_flag),
-          quit_loop(std::move(quit_loop)) {
-      observation.Observe(submenu);
-    }
-    void OnChildViewAdded(views::View* observed_view,
-                          views::View* child) override {
-      if (!triggered) {
-        triggered = true;
-        observation.Reset();
-        (*menu)->CloseMenu();
-        auto task_runner = base::SingleThreadTaskRunner::GetCurrentDefault();
-        task_runner->DeleteSoon(FROM_HERE, std::move(*menu));
-        task_runner->PostTask(FROM_HERE, std::move(quit_loop));
-        EXPECT_EQ(*menu, nullptr);
-        EXPECT_FALSE(*closed_flag);
-      }
-    }
-    void OnViewIsDeleting(views::View* observed_view) override {
-      observation.Reset();
-    }
-    raw_ptr<std::unique_ptr<ActionAppMenu>> menu;
-    raw_ptr<const bool> closed_flag;
-    base::OnceClosure quit_loop;
-    bool triggered = false;
-    base::ScopedObservation<views::View, views::ViewObserver> observation{this};
-  };
-
-  // Closing and scheduling deletion inside ShowSearchResults() on keystroke.
-  {
-    widget_->Show();
-    base::MockCallback<base::RepeatingClosure> on_menu_closed;
-    auto menu = std::make_unique<ActionAppMenu>(&mock_window_interface_,
-                                                on_menu_closed.Get());
-    menu->RunMenu(button_->button_controller(), views::MenuRunner::NO_FLAGS);
-    ASSERT_TRUE(menu->IsShowing());
-
-    views::MenuItemView* root = menu->root_menu_item_for_testing();
-    views::MenuController* controller = root->GetMenuController();
-    ASSERT_NE(controller, nullptr);
-    AppMenuSearchBarView* search_bar = menu->search_bar_for_testing();
-    search_bar->SetText(u"Newx");
-    GetSearchField(search_bar)->RequestFocus();
-    ASSERT_TRUE(controller->HasFocusedTextfield());
-
-    base::RunLoop run_loop;
-    bool closed_callback_ran = false;
-    EXPECT_CALL(on_menu_closed, Run()).Times(1).WillOnce([&] {
-      closed_callback_ran = true;
-    });
-    CloseOnRowAdded close_observer(root->GetSubmenu(), &menu,
-                                   &closed_callback_ran,
-                                   run_loop.QuitClosure());
-
-    ui::KeyEvent back_event(ui::EventType::kKeyPressed, ui::VKEY_BACK,
-                            ui::EF_NONE);
-    controller->OnWillDispatchKeyEvent(&back_event);
-    EXPECT_EQ(search_bar->GetText(), u"New");
-
-    EXPECT_EQ(menu, nullptr);
-    EXPECT_TRUE(close_observer.triggered);
-    EXPECT_TRUE(closed_callback_ran);
-    run_loop.Run();
-  }
-
-  // Closing and scheduling deletion inside RestoreMenu() without MenuController
-  // initially on the stack.
-  {
-    base::MockCallback<base::RepeatingClosure> on_menu_closed;
-    auto menu = std::make_unique<ActionAppMenu>(&mock_window_interface_,
-                                                on_menu_closed.Get());
-    menu->RunMenu(button_->button_controller(), views::MenuRunner::NO_FLAGS);
-    ASSERT_TRUE(menu->IsShowing());
-
-    views::MenuItemView* root = menu->root_menu_item_for_testing();
-    AppMenuSearchBarView* search_bar = menu->search_bar_for_testing();
-    search_bar->SetText(u"Downloads");
-
-    base::RunLoop run_loop;
-    bool closed_callback_ran = false;
-    EXPECT_CALL(on_menu_closed, Run()).Times(1).WillOnce([&] {
-      closed_callback_ran = true;
-    });
-    CloseOnRowAdded close_observer(root->GetSubmenu(), &menu,
-                                   &closed_callback_ran,
-                                   run_loop.QuitClosure());
-
-    views::test::ButtonTestApi(GetClearButton(search_bar))
-        .NotifyDefaultMouseClick();
-
-    EXPECT_EQ(menu, nullptr);
-    EXPECT_TRUE(close_observer.triggered);
-    EXPECT_TRUE(closed_callback_ran);
-    run_loop.Run();
-  }
-}
-
-// Flat (search) headers all keep the default top margin: only card headers
-// after the first get the doubled margin that separates card groups. After the
-// normal menu is restored, its headers get 8dp / 16dp again.
 TEST_F(ActionAppMenuWithSearchTest, FlatHeadersKeepDefaultMargin) {
   base::MockCallback<base::RepeatingClosure> on_menu_closed;
   ActionAppMenu menu(&mock_window_interface_, on_menu_closed.Get());
@@ -3715,7 +3734,7 @@ TEST_F(ActionAppMenuWithSearchTest, FlatHeadersKeepDefaultMargin) {
     section->AddChild(actions::ActionItem::Builder().SetText(title).Build());
     results->AddChild(std::move(section));
   }
-  menu.ShowSearchResults(results.get(), /*old_results=*/nullptr);
+  menu.ShowSearchResults(results.get());
 
   std::vector<views::MenuItemView*> flat_titles = root_titles();
   ASSERT_EQ(flat_titles.size(), 2u);
@@ -3724,7 +3743,7 @@ TEST_F(ActionAppMenuWithSearchTest, FlatHeadersKeepDefaultMargin) {
 
   // Restoring the normal menu (the results were injected directly, so call the
   // delegate method) brings back the card header spacing.
-  menu.RestoreMenu(/*old_results=*/nullptr);
+  menu.RestoreMenu();
   std::vector<views::MenuItemView*> card_titles = root_titles();
   ASSERT_GE(card_titles.size(), 2u);
   EXPECT_EQ(card_titles[0]->GetTopMargin(), header_margin);

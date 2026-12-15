@@ -14,18 +14,17 @@ namespace password_manager::features {
 #if !BUILDFLAG(IS_ANDROID)
 // Enables sharing credentials with Gemini (`RemoteActorType::kGemini`) by
 // uploading them to Passbox and granting the actor permission to use them.
-BASE_FEATURE(kRemoteActorCredentialSharing,
+BASE_FEATURE(kRemoteActorCredentialSharing, base::FEATURE_ENABLED_BY_DEFAULT);
+
+// Enables sharing credentials with Search Agent (`RemoteActorType::kSearch`)
+// by uploading them to Passbox and granting the actor permission to use them.
+BASE_FEATURE(kRemoteActorCredentialSharingSearch,
 #if BUILDFLAG(IS_IOS)
              base::FEATURE_DISABLED_BY_DEFAULT
 #else
              base::FEATURE_ENABLED_BY_DEFAULT
 #endif
 );
-
-// Enables sharing credentials with Search Agent (`RemoteActorType::kSearch`)
-// by uploading them to Passbox and granting the actor permission to use them.
-BASE_FEATURE(kRemoteActorCredentialSharingSearch,
-             base::FEATURE_DISABLED_BY_DEFAULT);
 
 // Optional JSON dictionary overriding Gemini (`RemoteActorType::kGemini`)
 // configuration and origin allowlists. Supported keys:

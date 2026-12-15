@@ -8,7 +8,6 @@
 #include <string>
 #include <vector>
 
-#include "base/command_line.h"
 #include "base/functional/bind.h"
 #include "base/run_loop.h"
 #include "base/task/sequenced_task_runner.h"
@@ -31,15 +30,17 @@
 #include "components/page_content_annotations/content/page_content_extraction_service.h"
 #include "components/page_content_annotations/core/page_content_extraction_types.h"
 #include "components/tabs/public/tab_interface.h"
+#include "components/ttc/app/public/tab_context_info.h"
+#include "components/ttc/app/public/test_utils.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
-#include "content/public/common/content_switches.h"
 #include "content/public/common/referrer.h"
 #include "content/public/test/browser_test.h"
 #include "content/public/test/browser_test_utils.h"
 #include "net/dns/mock_host_resolver.h"
 #include "net/test/embedded_test_server/embedded_test_server.h"
+#include "pdf/buildflags.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "ui/base/page_transition_types.h"
@@ -126,18 +127,6 @@ class PageContextMonitorBrowserTest : public TtcCoreBrowserTestBase {
   ~PageContextMonitorBrowserTest() override = default;
 
   // TtcCoreBrowserTestBase:
-  void SetUpCommandLine(base::CommandLine* command_line) override {
-    TtcCoreBrowserTestBase::SetUpCommandLine(command_line);
-#if BUILDFLAG(IS_ANDROID)
-    // Test devices are often offline. The offline status indicator that appears
-    // a few seconds after startup resizes the top controls, which asserts if
-    // the controls are not fully shown at that moment (e.g. during a tab
-    // switch). See crbug.com/574927722.
-    command_line->AppendSwitch(
-        switches::kForceOnlineConnectionStateForIndicator);
-#endif
-  }
-
   void SetUpOnMainThread() override {
     // Serves /cross-site/<host>/<path>. Must be set up before the base class
     // starts the server.
@@ -291,7 +280,7 @@ IN_PROC_BROWSER_TEST_F(PageContextMonitorBrowserTest, ActiveTabChanged) {
   {
     base::test::TestFuture<void> initial_sent;
     EXPECT_CALL(*conversation(),
-                SendContextUpdate(second_url, "OK", testing::_))
+                SendContextUpdate(TabContextIs(second_url, "OK"), testing::_))
         .WillOnce(base::test::RunOnceClosure(initial_sent.GetCallback()));
     EXPECT_TRUE(initial_sent.Wait());
     EXPECT_TRUE(testing::Mock::VerifyAndClearExpectations(conversation()));
@@ -300,7 +289,8 @@ IN_PROC_BROWSER_TEST_F(PageContextMonitorBrowserTest, ActiveTabChanged) {
   auto tab_changed = ExpectPageChange();
   base::test::TestFuture<void> first_tab_sent;
   EXPECT_CALL(*conversation(),
-              SendContextUpdate(first_url, "Title Of Awesomeness", testing::_))
+              SendContextUpdate(TabContextIs(first_url, "Title Of Awesomeness"),
+                                testing::_))
       .WillOnce(base::test::RunOnceClosure(first_tab_sent.GetCallback()));
   tab_list()->ActivateTab(first_tab->GetHandle());
   EXPECT_TRUE(tab_changed.Wait());
@@ -317,7 +307,8 @@ IN_PROC_BROWSER_TEST_F(PageContextMonitorBrowserTest, ActiveTabChanged) {
 
   auto switched_back = ExpectPageChange();
   base::test::TestFuture<void> second_tab_sent;
-  EXPECT_CALL(*conversation(), SendContextUpdate(second_url, "OK", testing::_))
+  EXPECT_CALL(*conversation(),
+              SendContextUpdate(TabContextIs(second_url, "OK"), testing::_))
       .WillOnce(base::test::RunOnceClosure(second_tab_sent.GetCallback()));
   tab_list()->ActivateTab(second_tab->GetHandle());
   EXPECT_TRUE(switched_back.Wait());
@@ -402,10 +393,11 @@ IN_PROC_BROWSER_TEST_F(PageContextMonitorBrowserTest,
     ASSERT_TRUE(conversation());
     base::test::TestFuture<void> context_updated;
     // Only the page's origin may be sent, without its title or content.
-    auto& expectation =
-        EXPECT_CALL(*conversation(),
-                    SendContextUpdate(url::Origin::Create(url).GetURL(),
-                                      std::string(), IsEmptyPageContent()));
+    auto& expectation = EXPECT_CALL(
+        *conversation(),
+        SendContextUpdate(TabContextIs(url::Origin::Create(url).GetURL(),
+                                       std::string(), std::string()),
+                          IsEmptyPageContent()));
     if (wait_for_context_update) {
       expectation.WillOnce(
           base::test::RunOnceClosure(context_updated.GetCallback()));
@@ -467,7 +459,7 @@ IN_PROC_BROWSER_TEST_F(PageContextMonitorBrowserTest,
   auto navigated = ExpectPageChange();
   base::test::TestFuture<void> sent;
   EXPECT_CALL(*conversation(),
-              SendContextUpdate(supported_url, "OK", testing::_))
+              SendContextUpdate(TabContextIs(supported_url, "OK"), testing::_))
       .WillOnce(base::test::RunOnceClosure(sent.GetCallback()));
   ASSERT_TRUE(content::NavigateToURL(web_contents(), supported_url));
   EXPECT_TRUE(navigated.Wait());
@@ -485,7 +477,9 @@ IN_PROC_BROWSER_TEST_F(PageContextMonitorBrowserTest,
   StartSession();
   {
     base::test::TestFuture<void> sent;
-    EXPECT_CALL(*conversation(), SendContextUpdate(url, "OK", testing::_))
+    EXPECT_CALL(
+        *conversation(),
+        SendContextUpdate(TabContextIs(url, "OK", "text/html"), testing::_))
         .WillOnce(base::test::RunOnceClosure(sent.GetCallback()));
     EXPECT_TRUE(sent.Wait());
     EXPECT_TRUE(testing::Mock::VerifyAndClearExpectations(conversation()));
@@ -499,7 +493,8 @@ IN_PROC_BROWSER_TEST_F(PageContextMonitorBrowserTest,
     base::test::TestFuture<void> sent;
     EXPECT_CALL(
         *conversation(),
-        SendContextUpdate(second_url, "Title Of Awesomeness", testing::_))
+        SendContextUpdate(TabContextIs(second_url, "Title Of Awesomeness"),
+                          testing::_))
         .WillOnce(base::test::RunOnceClosure(sent.GetCallback()));
 
     ASSERT_TRUE(content::NavigateToURL(web_contents(), second_url));
@@ -517,7 +512,8 @@ IN_PROC_BROWSER_TEST_F(PageContextMonitorBrowserTest,
     base::test::TestFuture<void> sent;
     EXPECT_CALL(
         *conversation(),
-        SendContextUpdate(second_url, "Title Of Awesomeness", testing::_))
+        SendContextUpdate(TabContextIs(second_url, "Title Of Awesomeness"),
+                          testing::_))
         .WillOnce(base::test::RunOnceClosure(sent.GetCallback()));
     EXPECT_TRUE(sent.Wait());
     EXPECT_TRUE(testing::Mock::VerifyAndClearExpectations(conversation()));
@@ -549,8 +545,10 @@ IN_PROC_BROWSER_TEST_F(PageContextMonitorBrowserTest,
     ttc_service().StartSession();
     ASSERT_TRUE(conversation());
     // Only the page's origin may be sent, without its title or content.
-    EXPECT_CALL(*conversation(), SendContextUpdate(testing::_, std::string(),
-                                                   IsEmptyPageContent()))
+    EXPECT_CALL(*conversation(),
+                SendContextUpdate(
+                    TabContextIs(testing::_, std::string(), std::string()),
+                    IsEmptyPageContent()))
         .Times(testing::AnyNumber());
     EXPECT_TRUE(ExpectPageChange().Wait());
   };
@@ -564,7 +562,7 @@ IN_PROC_BROWSER_TEST_F(PageContextMonitorBrowserTest,
   {
     base::test::TestFuture<void> sent;
     EXPECT_CALL(*conversation(),
-                SendContextUpdate(allowed_url, "OK", testing::_))
+                SendContextUpdate(TabContextIs(allowed_url, "OK"), testing::_))
         .WillOnce(base::test::RunOnceClosure(sent.GetCallback()));
     EXPECT_TRUE(sent.Wait());
     EXPECT_TRUE(testing::Mock::VerifyAndClearExpectations(conversation()));
@@ -603,7 +601,8 @@ IN_PROC_BROWSER_TEST_F(PageContextMonitorBrowserTest,
   // invalidate the context and send context for the new page.
   auto navigated = ExpectPageChange();
   base::test::TestFuture<void> sent;
-  EXPECT_CALL(*conversation(), SendContextUpdate(allowed_url, "OK", testing::_))
+  EXPECT_CALL(*conversation(),
+              SendContextUpdate(TabContextIs(allowed_url, "OK"), testing::_))
       .WillOnce(base::test::RunOnceClosure(sent.GetCallback()));
   ASSERT_TRUE(content::NavigateToURL(web_contents(), allowed_url));
   EXPECT_TRUE(navigated.Wait());
@@ -620,7 +619,8 @@ IN_PROC_BROWSER_TEST_F(PageContextMonitorBrowserTest,
   StartSession();
   {
     base::test::TestFuture<void> sent;
-    EXPECT_CALL(*conversation(), SendContextUpdate(url, "OK", testing::_))
+    EXPECT_CALL(*conversation(),
+                SendContextUpdate(TabContextIs(url, "OK"), testing::_))
         .WillOnce(base::test::RunOnceClosure(sent.GetCallback()));
     EXPECT_TRUE(sent.Wait());
     EXPECT_TRUE(testing::Mock::VerifyAndClearExpectations(conversation()));
@@ -628,8 +628,9 @@ IN_PROC_BROWSER_TEST_F(PageContextMonitorBrowserTest,
 
   base::test::TestFuture<void> sent;
   EXPECT_CALL(*conversation(),
-              SendContextUpdate(url::Origin::Create(url).GetURL(),
-                                std::string(), IsEmptyPageContent()))
+              SendContextUpdate(TabContextIs(url::Origin::Create(url).GetURL(),
+                                             std::string(), std::string()),
+                                IsEmptyPageContent()))
       .WillOnce(base::test::RunOnceClosure(sent.GetCallback()));
   content::CrashTab(web_contents());
   EXPECT_TRUE(sent.Wait());
@@ -655,8 +656,10 @@ IN_PROC_BROWSER_TEST_F(PageContextMonitorBrowserTest,
     ttc_service().StartSession();
     ASSERT_TRUE(conversation());
     // Only the page's origin may be sent, without its title or content.
-    EXPECT_CALL(*conversation(), SendContextUpdate(testing::_, std::string(),
-                                                   IsEmptyPageContent()))
+    EXPECT_CALL(*conversation(),
+                SendContextUpdate(
+                    TabContextIs(testing::_, std::string(), std::string()),
+                    IsEmptyPageContent()))
         .Times(testing::AnyNumber());
     EXPECT_TRUE(ExpectPageChange().Wait());
   };
@@ -695,7 +698,8 @@ IN_PROC_BROWSER_TEST_F(PageContextMonitorBrowserTest,
 
   auto navigated = ExpectPageChange();
   base::test::TestFuture<void> sent;
-  EXPECT_CALL(*conversation(), SendContextUpdate(allowed_url, "OK", testing::_))
+  EXPECT_CALL(*conversation(),
+              SendContextUpdate(TabContextIs(allowed_url, "OK"), testing::_))
       .WillOnce(base::test::RunOnceClosure(sent.GetCallback()));
   ASSERT_TRUE(content::NavigateToURL(web_contents(), allowed_url));
   EXPECT_TRUE(navigated.Wait());
@@ -708,8 +712,10 @@ IN_PROC_BROWSER_TEST_F(PageContextMonitorBrowserTest,
       actor::EnterprisePolicyChecker::UrlBlockReason::kExplicitlyBlocked);
   ASSERT_FALSE(IsUrlSupported(blocked_url, raw_checker));
 
-  EXPECT_CALL(*conversation(), SendContextUpdate(testing::_, std::string(),
-                                                 IsEmptyPageContent()))
+  EXPECT_CALL(
+      *conversation(),
+      SendContextUpdate(TabContextIs(testing::_, std::string(), std::string()),
+                        IsEmptyPageContent()))
       .Times(testing::AnyNumber());
   navigated = ExpectPageChange();
   ASSERT_TRUE(content::NavigateToURL(web_contents(), blocked_url));
@@ -747,9 +753,10 @@ IN_PROC_BROWSER_TEST_F(PageContextMonitorBrowserTest,
   optimization_guide::proto::AnnotatedPageContent page_content;
   base::test::TestFuture<void> sent;
   EXPECT_CALL(*conversation(),
-              SendContextUpdate(url, "cross-site iframe test", testing::_))
+              SendContextUpdate(TabContextIs(url, "cross-site iframe test"),
+                                testing::_))
       .WillOnce(
-          [&](const GURL&, const std::string&,
+          [&](const TabContextInfo&,
               const optimization_guide::proto::AnnotatedPageContent& apc) {
             page_content = apc;
             sent.SetValue();
@@ -784,8 +791,9 @@ IN_PROC_BROWSER_TEST_F(PageContextMonitorBrowserTest,
 
   {
     base::test::TestFuture<void> initial_sent;
-    EXPECT_CALL(*conversation(),
-                SendContextUpdate(url, "Icon Button Test", testing::_))
+    EXPECT_CALL(
+        *conversation(),
+        SendContextUpdate(TabContextIs(url, "Icon Button Test"), testing::_))
         .WillOnce(base::test::RunOnceClosure(initial_sent.GetCallback()));
     EXPECT_TRUE(initial_sent.Wait());
     EXPECT_TRUE(testing::Mock::VerifyAndClearExpectations(conversation()));
@@ -793,10 +801,11 @@ IN_PROC_BROWSER_TEST_F(PageContextMonitorBrowserTest,
 
   optimization_guide::proto::AnnotatedPageContent page_content;
   base::test::TestFuture<void> refreshed_sent;
-  EXPECT_CALL(*conversation(),
-              SendContextUpdate(url, "Icon Button Test", testing::_))
+  EXPECT_CALL(
+      *conversation(),
+      SendContextUpdate(TabContextIs(url, "Icon Button Test"), testing::_))
       .WillOnce(
-          [&](const GURL&, const std::string&,
+          [&](const TabContextInfo&,
               const optimization_guide::proto::AnnotatedPageContent& apc) {
             page_content = apc;
             refreshed_sent.SetValue();
@@ -822,6 +831,71 @@ IN_PROC_BROWSER_TEST_F(PageContextMonitorBrowserTest,
   EXPECT_THAT(CollectText(*button), testing::IsEmpty());
   EXPECT_EQ(button->content_attributes().label(), "Search");
 }
+
+#if BUILDFLAG(ENABLE_PDF)
+// A PDF, for which PCES provides no APC, must send its URL, title and MIME
+// type without any content: when navigated to during a session, when the user
+// speaks, and when a session starts on it.
+IN_PROC_BROWSER_TEST_F(PageContextMonitorBrowserTest, PdfSendsMimeType) {
+  const GURL html_url = embedded_test_server()->GetURL("/simple.html");
+  ASSERT_TRUE(content::NavigateToURL(web_contents(), html_url));
+  StartSession();
+  {
+    base::test::TestFuture<void> sent;
+    EXPECT_CALL(*conversation(),
+                SendContextUpdate(TabContextIs(html_url, "OK", "text/html"),
+                                  testing::_))
+        .WillOnce(base::test::RunOnceClosure(sent.GetCallback()));
+    EXPECT_TRUE(sent.Wait());
+    EXPECT_TRUE(testing::Mock::VerifyAndClearExpectations(conversation()));
+  }
+
+  const GURL pdf_url = embedded_test_server()->GetURL("/pdf/test.pdf");
+  // test.pdf has no title in its metadata, so the PDF viewer titles the page
+  // with its file name.
+  constexpr char kPdfTitle[] = "test.pdf";
+  auto expect_pdf_context = [&](base::test::TestFuture<void>& sent,
+                                auto title_matcher) {
+    EXPECT_CALL(*conversation(),
+                SendContextUpdate(
+                    TabContextIs(pdf_url, title_matcher, "application/pdf"),
+                    IsEmptyPageContent()))
+        .WillOnce(base::test::RunOnceClosure(sent.GetCallback()));
+  };
+
+  // Navigating to a PDF invalidates the context and sends the PDF's. This is
+  // sent at commit, before the PDF viewer may have set the page's title.
+  {
+    auto navigated = ExpectPageChange();
+    base::test::TestFuture<void> sent;
+    expect_pdf_context(sent, testing::_);
+    ASSERT_TRUE(content::NavigateToURL(web_contents(), pdf_url));
+    EXPECT_TRUE(navigated.Wait());
+    EXPECT_TRUE(sent.Wait());
+    EXPECT_TRUE(testing::Mock::VerifyAndClearExpectations(conversation()));
+  }
+  ASSERT_TRUE(base::test::RunUntil(
+      [&]() { return web_contents()->GetTitle() == u"test.pdf"; }));
+
+  // The user speaking refreshes it.
+  {
+    base::test::TestFuture<void> sent;
+    expect_pdf_context(sent, kPdfTitle);
+    ttc_service().session_controller()->OnSpeakerChanged(Speaker::kUser);
+    EXPECT_TRUE(sent.Wait());
+    EXPECT_TRUE(testing::Mock::VerifyAndClearExpectations(conversation()));
+  }
+
+  // A new session started on the PDF sends it.
+  ttc_service().EndSession();
+  StartSession();
+  {
+    base::test::TestFuture<void> sent;
+    expect_pdf_context(sent, kPdfTitle);
+    EXPECT_TRUE(sent.Wait());
+  }
+}
+#endif  // BUILDFLAG(ENABLE_PDF)
 
 }  // namespace
 }  // namespace ttc

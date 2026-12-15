@@ -66,9 +66,10 @@ ToProtoVerbalization(ToolDefinition::Verbalization verbalization) {
 }
 
 // Encodes `response` as the JSON object the server expects: successful calls
-// report {"status": "ok"} alongside any tool-specific values, and failures
-// report {"error": {"message": <message>, "code": <numeric actor error code>}},
-// where each of `message` and `code` is present only if set on the error.
+// report {"status": "ok"} alongside any tool-specific values, unless the tool
+// reports a "status" of its own, and failures report
+// {"error": {"message": <message>, "code": <numeric actor error code>}}, where
+// each of `message` and `code` is present only if set on the error.
 base::DictValue ToResponseDict(ToolResponse response) {
   if (!response.Ok()) {
     const ToolError& error = response.error();
@@ -91,7 +92,11 @@ base::DictValue ToResponseDict(ToolResponse response) {
   }
 
   base::DictValue dict = std::move(response).TakeResult();
-  dict.Set("status", "ok");
+  // A tool's own status says more than "ok", e.g. get_pointer's
+  // "no_active_pointer". The server tells failures by the "error" key.
+  if (!dict.contains("status")) {
+    dict.Set("status", "ok");
+  }
   return dict;
 }
 
@@ -280,10 +285,10 @@ void TtcMesClient::Connect(Observer* observer) {
     }
   }
 
-  SendFrame(setup_frame);
   setup_timer_.Start(
       FROM_HERE, kTtcSetupTimeout.Get(),
       base::BindOnce(&TtcMesClient::OnSetupTimeout, base::Unretained(this)));
+  SendFrame(setup_frame);
 }
 
 void TtcMesClient::OnConnectionStateChanged(
@@ -309,18 +314,28 @@ void TtcMesClient::OnConnectionStateChanged(
   }
   if (state == optimization_guide::RemoteModelExecutionSession::
                    ConnectionState::kDisconnected) {
-    observer_->OnBackendClosed();
+    setup_timer_.Stop();
+    if (disconnect_reason != optimization_guide::RemoteModelExecutionSession::
+                                 DisconnectReason::kError) {
+      observer_->OnBackendClosed();
+    }
   }
 }
 
 void TtcMesClient::OnStreamingResult(
     optimization_guide::OptimizationGuideModelStreamingResult result) {
   if (!result.response.has_value()) {
+    setup_timer_.Stop();
+    const auto model_error = result.response.error().error();
     RecordServerResponseError(
         "ModelExecutionError",
-        base::StrCat({"execution error ",
-                      base::ToString(result.response.error().error())}));
-    observer_->OnBackendError(ErrorCode::kInternalBackendError);
+        base::StrCat({"execution error ", base::ToString(model_error)}));
+    observer_->OnBackendError(
+        model_error ==
+                optimization_guide::OptimizationGuideModelExecutionError::
+                    ModelExecutionError::kPermissionDenied
+            ? ErrorCode::kPermissionDenied
+            : ErrorCode::kInternalBackendError);
     return;
   }
 
@@ -568,15 +583,16 @@ void TtcMesClient::SendTextInput(const std::string& text) {
 }
 
 void TtcMesClient::SendContextUpdate(
-    const GURL& url,
-    const std::string& title,
+    const TabContextInfo& tab,
     const optimization_guide::proto::AnnotatedPageContent& apc) {
   optimization_guide::proto::TtcClientFrame frame;
   frame.set_client_timestamp_ms(
       base::Time::Now().InMillisecondsSinceUnixEpoch());
   auto* ctx = frame.mutable_context_update();
-  ctx->mutable_active_tab()->set_url(url.spec());
-  ctx->mutable_active_tab()->set_title(title);
+  auto* active_tab = ctx->mutable_active_tab();
+  active_tab->set_url(tab.url.spec());
+  active_tab->set_title(tab.title);
+  active_tab->set_mime_type(tab.mime_type);
   if (apc.ByteSizeLong() > 0) {
     *ctx->mutable_annotated_page_content() = apc;
   }
@@ -829,6 +845,7 @@ void TtcMesClient::LogClientFrame(
       const auto& ctx = frame.context_update();
       details.Add("url", ctx.active_tab().url())
           .Add("title", ctx.active_tab().title())
+          .Add("mime_type", ctx.active_tab().mime_type())
           .Add("annotated_page_content_bytes",
                ctx.annotated_page_content().ByteSizeLong());
       break;
@@ -1021,6 +1038,15 @@ void TtcMesClient::Log(std::string_view event_name,
 void TtcMesClient::Close() {
   setup_timer_.Stop();
   if (session_) {
+    // Let the server know the client is ending the session, unless the
+    // connection is already gone.
+    if (is_transport_connected_) {
+      optimization_guide::proto::TtcClientFrame frame;
+      frame.set_client_timestamp_ms(
+          base::Time::Now().InMillisecondsSinceUnixEpoch());
+      frame.mutable_close_request();
+      SendFrame(frame);
+    }
     session_->RemoveObserver(this);
     session_.reset();
   }

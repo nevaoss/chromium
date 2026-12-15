@@ -49,10 +49,6 @@ class WebLocalFrame;
 class WebView;
 }  // namespace blink
 
-namespace content {
-class AXTreeSnapshotter;
-}
-
 namespace printing {
 
 class MetafileSkia;
@@ -574,7 +570,7 @@ class PrintRenderFrameHelper
     const std::vector<uint32_t>& pages_to_render() const;
     size_t pages_rendered_count() const;
     MetafileSkia* metafile();
-    ContentProxySet* typeface_content_info();
+    TypefaceSerializationContext* typeface_content_info();
     ImageSerializationContext* image_content_info();
 
    private:
@@ -597,7 +593,7 @@ class PrintRenderFrameHelper
     std::unique_ptr<PrepareFrameAndViewForPrint> prep_frame_view_;
 
     // The typefaces encountered in the content during document serialization.
-    ContentProxySet typeface_content_info_;
+    TypefaceSerializationContext typeface_content_info_;
 
     // The images encountered in the content during document serialization.
     ImageSerializationContext image_content_info_;
@@ -669,13 +665,6 @@ class PrintRenderFrameHelper
   int ipc_nesting_level_ = 0;
   bool render_frame_gone_ = false;
   bool delete_pending_ = false;
-
-  // If tagged PDF exporting is enabled, we also need to capture an
-  // accessibility tree and store it in the metafile. AXTreeSnapshotter should
-  // stay alive through the duration of printing one document, because text
-  // drawing commands are only annotated with a DOMNodeId if accessibility
-  // is enabled.
-  std::unique_ptr<content::AXTreeSnapshotter> snapshotter_;
 
   // Used for two reasons:
   // * To give the document time to finish loading any pending resources that

@@ -39,7 +39,9 @@ import org.chromium.chrome.browser.preferences.ChromePreferenceKeys;
 import org.chromium.chrome.browser.profiles.Profile;
 import org.chromium.chrome.browser.profiles.ProfileProvider;
 import org.chromium.chrome.browser.tips.TipsPromoProperties.FeatureTipPromoData;
+import org.chromium.chrome.browser.ui.messages.snackbar.Snackbar;
 import org.chromium.chrome.browser.ui.messages.snackbar.SnackbarManager;
+import org.chromium.chrome.browser.ui.messages.snackbar.SnackbarManager.SnackbarController;
 import org.chromium.chrome.browser.ui.signin.BottomSheetSigninAndHistorySyncConfig;
 import org.chromium.chrome.browser.ui.signin.account_picker.AccountPickerBottomSheetStrings;
 import org.chromium.chrome.browser.ui.signin.history_sync.HistorySyncConfig;
@@ -392,6 +394,58 @@ public class TipsUtils {
     }
 
     /**
+     * Refreshes the cached answer to whether the Magic Stack Tips notifications opt-in card can be
+     * shown. Magic Stack ranking needs the answer synchronously, but the channel lookup is async.
+     *
+     * <p>Users who declined the opt-in sheet stay eligible, since a blocked channel still counts as
+     * not enabled: the card is passive and is the only in-app way back after a decline. Users with
+     * app notifications off are not eligible.
+     *
+     * @param sharedPreferences The {@link SharedPreferencesManager} to write the cached state to.
+     */
+    public static void updateTipsNotificationsOptInEligibilityPref(
+            SharedPreferencesManager sharedPreferences) {
+        if (!isTipsNotificationsFeatureAvailable()) {
+            writeOptInEligibilityPrefIfChanged(sharedPreferences, false);
+            return;
+        }
+
+        // Accepting is permanent and acceptOptIn() already cleared the pref, so there is nothing
+        // left to refresh.
+        if (sharedPreferences.readBoolean(
+                ChromePreferenceKeys.TIPS_NOTIFICATIONS_OPT_IN_PROMO_ACCEPTED, false)) {
+            return;
+        }
+
+        if (!areAppNotificationsEnabled()) {
+            writeOptInEligibilityPrefIfChanged(sharedPreferences, false);
+            return;
+        }
+
+        areTipsNotificationsEnabled(
+                (enabled) -> {
+                    // Read again, since the user may have accepted during the lookup.
+                    boolean accepted =
+                            sharedPreferences.readBoolean(
+                                    ChromePreferenceKeys.TIPS_NOTIFICATIONS_OPT_IN_PROMO_ACCEPTED,
+                                    false);
+                    writeOptInEligibilityPrefIfChanged(
+                            sharedPreferences,
+                            areAppNotificationsEnabled() && !enabled && !accepted);
+                });
+    }
+
+    private static void writeOptInEligibilityPrefIfChanged(
+            SharedPreferencesManager sharedPreferences, boolean eligible) {
+        if (sharedPreferences.readBoolean(
+                        ChromePreferenceKeys.TIPS_NOTIFICATIONS_OPT_IN_ELIGIBLE, false)
+                != eligible) {
+            sharedPreferences.writeBoolean(
+                    ChromePreferenceKeys.TIPS_NOTIFICATIONS_OPT_IN_ELIGIBLE, eligible);
+        }
+    }
+
+    /**
      * Check if both app-level and tips notifications are enabled.
      *
      * @param callback Callback to return the result.
@@ -425,6 +479,60 @@ public class TipsUtils {
                 .getNotificationChannel(
                         ChromeChannelDefinitions.ChannelId.TIPS_V2,
                         (NotificationChannel channel) -> callback.onResult(channel != null));
+    }
+
+    /**
+     * Opts the user in to Tips notifications. Records the acceptance and creates the notification
+     * channel if it doesn't exist. Notifications may still not be fully on afterwards, e.g. because
+     * app-level notifications are off; callers should then send the user to the notification
+     * settings with {@link #launchTipsNotificationsSettings(Context)} if their UI is still around.
+     *
+     * @param context The current context.
+     * @param sharedPreferences The {@link SharedPreferencesManager} to record the acceptance in.
+     * @param onComplete Called with whether Tips notifications are enabled once the opt-in is done.
+     */
+    public static void acceptOptIn(
+            Context context,
+            SharedPreferencesManager sharedPreferences,
+            Callback<Boolean> onComplete) {
+        sharedPreferences.writeBoolean(
+                ChromePreferenceKeys.TIPS_NOTIFICATIONS_OPT_IN_PROMO_ACCEPTED, true);
+        // Accepting opt-in immediately disqualifies the Magic Stack card.
+        sharedPreferences.writeBoolean(
+                ChromePreferenceKeys.TIPS_NOTIFICATIONS_OPT_IN_ELIGIBLE, false);
+        isTipsChannelCreated(
+                channelExists -> {
+                    if (!channelExists) {
+                        // For first time opt-in, initialize the notification channel as enabled.
+                        createNotificationChannel(context);
+                    }
+
+                    // Verify if notifications are fully enabled (both app-level and channel).
+                    areTipsNotificationsEnabled(onComplete);
+                });
+    }
+
+    /**
+     * Shows the snackbar confirming that Tips notifications are on, with an action to manage them.
+     *
+     * @param context The current context.
+     * @param snackbarManager The {@link SnackbarManager} to show the snackbar with.
+     */
+    public static void showOptInSnackbar(Context context, SnackbarManager snackbarManager) {
+        snackbarManager.showSnackbar(
+                Snackbar.make(
+                                context.getString(R.string.tips_opt_in_snackbar_message),
+                                new SnackbarController() {
+                                    @Override
+                                    public void onAction(@Nullable Object actionData) {
+                                        launchTipsNotificationsSettings(context);
+                                    }
+                                },
+                                Snackbar.TYPE_NOTIFICATION,
+                                Snackbar.UMA_TIPS_OPT_IN)
+                        .setAction(
+                                context.getString(R.string.tips_opt_in_snackbar_action_text),
+                                /* actionData= */ null));
     }
 
     /**

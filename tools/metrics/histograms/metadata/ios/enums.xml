@@ -286,6 +286,17 @@ chromium-metrics-reviews@google.com.
 
 <!-- LINT.ThenChange(/ios/chrome/browser/intelligence/actor/metrics/actor_background_task_metrics.h:IOSActorBackgroundTaskIneligibilityReason) -->
 
+<!-- LINT.IfChange(IOSActorSuppressedDialog) -->
+
+<enum name="IOSActorSuppressedDialog">
+  <int value="0" label="Camera permission"/>
+  <int value="1" label="Microphone permission"/>
+  <int value="2" label="Camera and microphone permission"/>
+  <int value="3" label="Geolocation permission"/>
+</enum>
+
+<!-- LINT.ThenChange(//ios/chrome/browser/intelligence/actor/util/actor_dialog_utils.h:IOSActorSuppressedDialog) -->
+
 <enum name="IOSAddressValidationOutcome">
   <int value="0" label="Address is valid for Long Press"/>
   <int value="1" label="Address is valid for One Tap"/>
@@ -469,6 +480,8 @@ chromium-metrics-reviews@google.com.
   <int value="3" label="Payment"/>
   <int value="4" label="EnhancedBrowsing"/>
   <int value="5" label="Lens"/>
+  <int value="6" label="TabGroups"/>
+  <int value="7" label="PriceTracking"/>
 </enum>
 
 <!-- LINT.ThenChange(//components/desktop_to_mobile_promos/promos_types.h:PromoType) -->
@@ -1687,7 +1700,7 @@ chromium-metrics-reviews@google.com.
 
 <enum name="IOSPageActionMenuFeatureType">
   <int value="0" label="Translate"/>
-  <int value="1" label="PopupBlocker"/>
+  <int value="1" label="(Obsolete) PopupBlocker"/>
   <int value="2" label="CameraPermission"/>
   <int value="3" label="MicrophonePermission"/>
   <int value="4" label="(Obsolete) PriceTracking"/>
@@ -1720,11 +1733,16 @@ chromium-metrics-reviews@google.com.
 <!-- LINT.IfChange(IOSPageStabilityOutcome) -->
 
 <enum name="IOSPageStabilityOutcome">
-  <int value="0" label="kUnknown"/>
-  <int value="1" label="kStable"/>
-  <int value="2" label="kStableBeforeMinDelay"/>
-  <int value="3" label="kTimeout"/>
-  <int value="4" label="kWebFrameGoingAway"/>
+  <int value="0" label="Unknown page stability outcome"/>
+  <int value="1" label="Page deemed as stable"/>
+  <int value="2"
+      label="Page deemed as stable before the minimum wait duration"/>
+  <int value="3" label="Page stability check timed out"/>
+  <int value="4"
+      label="Web frame went away before the page stability check finished"/>
+  <int value="5"
+      label="Page stability check cancelled while the web frame was alive"/>
+  <int value="6" label="Page stability check failed with a JavaScript error"/>
 </enum>
 
 <!-- LINT.ThenChange(//ios/chrome/browser/intelligence/actor/tools/model/ios_page_stability_metrics.h:IOSPageStabilityOutcome) -->
@@ -1757,6 +1775,7 @@ chromium-metrics-reviews@google.com.
   <int value="2" label="Denied by saved setting (no prompt)"/>
   <int value="3" label="Blocked by parental controls (no prompt)"/>
   <int value="4" label="Denied in background (no prompt)"/>
+  <int value="5" label="Denied during actor actuation (no prompt)"/>
 </enum>
 
 <!-- LINT.ThenChange(//ios/chrome/browser/permissions/model/permissions_metrics.h:IOSPermissionRequestResolution) -->
@@ -2724,7 +2743,7 @@ chromium-metrics-reviews@google.com.
   <int value="1" label="Acted upon"/>
 </enum>
 
-<!-- LINT.ThenChange(/ios/chrome/browser/settings/ui_bundled/password/passwords_table_view_constants.h:PromoWithTrustedVaultKeyRetrievalAction) -->
+<!-- LINT.ThenChange(/ios/chrome/browser/settings/password/public/passwords_table_view_constants.h:PromoWithTrustedVaultKeyRetrievalAction) -->
 
 <!-- LINT.IfChange(PushNotificationClientId) -->
 

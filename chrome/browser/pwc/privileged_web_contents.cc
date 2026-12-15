@@ -202,6 +202,8 @@ PrivilegedWebContents::PrivilegedWebContents(
   // profile's default partition so the component shares the live cookie jar.
   content::WebContents::CreateParams params(browser_context);
   params.initially_hidden = options.initially_hidden;
+  params.desired_renderer_state =
+      content::WebContents::CreateParams::kNoRendererProcess;
   content::WebContents::PrivilegedParams privileged_params;
   privileged_params.feature_id = policy_.content_feature_id();
   privileged_params.disallow_service_worker_control =
@@ -235,6 +237,9 @@ bool PrivilegedWebContents::EmbedderDelegate::HandleKeyboardEvent(
 
 void PrivilegedWebContents::EmbedderDelegate::ContentsZoomChange(bool zoom_in) {
 }
+
+void PrivilegedWebContents::EmbedderDelegate::
+    DidChangeCloseSignalInterceptStatus() {}
 
 void PrivilegedWebContents::EmbedderDelegate::RequestMediaAccessPermission(
     content::WebContents* web_contents,
@@ -369,6 +374,12 @@ std::optional<double> PrivilegedWebContents::GetOverrideZoomLevel(
     return std::nullopt;
   }
   return override_zoom_level_;
+}
+
+void PrivilegedWebContents::DidChangeCloseSignalInterceptStatus() {
+  if (embedder_delegate_) {
+    embedder_delegate_->DidChangeCloseSignalInterceptStatus();
+  }
 }
 
 void PrivilegedWebContents::RequestMediaAccessPermission(

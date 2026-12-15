@@ -50,9 +50,11 @@ source_set("unit_tests") {
   testonly = true
   sources = [ "location_bar_badge_view_controller_unittest.mm" ]
   deps = [
+    ":constants",
     ":ui",
     "//base",
     "//base/test:test_support",
+    "//ios/chrome/browser/badges/ui_bundled",
     "//ios/chrome/browser/contextual_panel/entrypoint/ui",
     "//ios/chrome/browser/contextual_panel/model:public",
     "//ios/chrome/browser/intelligence/features",

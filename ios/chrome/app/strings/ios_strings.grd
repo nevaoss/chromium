@@ -368,6 +368,9 @@
       <message name="IDS_IOS_ACTOR_INPUT_PLATE_SEND_ACCESSIBILITY_LABEL" desc="Accessibility label, read by VoiceOver, of the icon-only button that sends the text the user typed in reply to the actor. [iOS only]">
         Send
       </message>
+      <message name="IDS_IOS_ACTOR_OVERLAY_INTERACTION_LIMITED_SNACKBAR" desc="Snackbar message shown when the user taps on the page or disabled navigation buttons while Gemini is actively performing a task on the tab, explaining that they must stop the task or wait for Gemini to finish before interacting with the site. [iOS only]">
+        To interact with this site, stop the current task or wait for Gemini to finish working
+      </message>
       <message name="IDS_IOS_ACTOR_WORKLOG_CHIP_CLICKING" desc="Worklog chip label indicating the actor is clicking an element on the page. [iOS only]">
         Clicking
       </message>
@@ -418,6 +421,18 @@
       </message>
       <message name="IDS_IOS_ACTOR_WORKLOG_SUGGESTIONS_PAYMENT_TITLE" desc="Title of worklog card prompting the user to fill payment info. [iOS only]">
         Filling payment info
+      </message>
+      <message name="IDS_IOS_ACTOR_WORKLOG_TASK_CONTINUES" desc="Title of the worklog step shown when an actor task resumes after the user responded. [iOS only]">
+        Task continues
+      </message>
+      <message name="IDS_IOS_ACTOR_WORKLOG_TASK_ENDED" desc="Title of the worklog step shown when an actor task ends. [iOS only]">
+        Task ended
+      </message>
+      <message name="IDS_IOS_ACTOR_WORKLOG_USER_RESPONDED_TITLE" desc="Title of the worklog step shown when the user responds to the actor, either by typing a message or by tapping a button. [iOS only]">
+        You responded
+      </message>
+      <message name="IDS_IOS_ACTOR_WORKLOG_USER_RESPONSE" desc="Subtitle of the worklog step shown when the user responds to the actor, quoting the user's typed message or the label of the tapped button. [iOS only]">
+        “<ph name="RESPONSE">$1<ex>Allow</ex></ph>”
       </message>
       <message name="IDS_IOS_ADDRESSES_NOT_ENCRYPTED_DIALOG_TEXT" desc="Text of a dialog shown to users when they turn on the ability to use and save addresses in their Google Account. This is shown to users who encrypt their data with their own passphrase in order to explain that addresses they will save in the future will not be encrypted. [iOS only]">
         Addresses aren't encrypted with your passphrase. This lets you use them in other Google services.
@@ -491,9 +506,6 @@
       <message name="IDS_IOS_AIM_SNACKBAR_UNDO_BUTTON" desc="Title of the undo button in the close snackbar in AIM assistant.">
         Undo
       </message>
-      <message name="IDS_IOS_AI_HUB_ALWAYS_SHOW_POPUPS_ACCESSIBILITY_LABEL" desc="The accessibility label for the button to always show pop-ups on this site in the AI hub.">
-        Always show pop-ups on this site
-      </message>
       <message name="IDS_IOS_AI_HUB_CAMERA_PERMISSION_ALWAYS_ALLOWED_EXPLANATION" desc="Explanation text shown under the camera permission row of the AI hub when the site is always allowed to use the camera.">
         <ph name="SITE_DOMAIN">$1<ex>camera.com</ex></ph> is allowed to use your camera whenever you visit this site
       </message>
@@ -553,15 +565,6 @@
       </message>
       <message name="IDS_IOS_AI_HUB_PERMISSION_SITE_EXPLANATION" desc="Explanation text for site permissions in the AI hub showing which site the permissions apply to.">
         <ph name="SITE_DOMAIN">$1<ex>camera.com</ex></ph> permissions will reset to off when you leave this site
-      </message>
-      <message name="IDS_IOS_AI_HUB_POPUP_ALWAYS_SHOW_BUTTON_LABEL" desc="The button label for always showing pop-ups in the Pop-up blocker feature of the AI hub.">
-        Always show
-      </message>
-      <message name="IDS_IOS_AI_HUB_POPUP_BLOCKER_COUNT_SUBTITLE" desc="A subtitle showing the number of blocked pop-ups in the AI hub. The number shows how many pop-ups were blocked.">
-        (<ph name="COUNT">$1<ex>2</ex></ph>)
-      </message>
-      <message name="IDS_IOS_AI_HUB_POPUP_BLOCKER_LABEL" desc="The button label for the Pop-up blocker feature of the AI hub.">
-        Pop-ups blocked
       </message>
       <message name="IDS_IOS_AI_HUB_READER_MODE_LABEL" desc="The button label for the Reader mode entry point of the AI hub.">
         Reading Mode
@@ -3544,7 +3547,7 @@ To continue from your computer, switch to <ph name="OTHER_EMAIL">$2<ex>john.doe@
         The best of Google, built for iPad
       </message>
       <message name="IDS_IOS_FIRST_RUN_DEFAULT_BROWSER_SCREEN_SWITCHER_LENS_ROW" desc="Text of the row on the Android switcher Default Browser screen in First Run explaining Google Lens integration [iOS only]">
-        Search anything on your screen with Lens
+        Search what you see with Lens
       </message>
       <message name="IDS_IOS_FIRST_RUN_DEFAULT_BROWSER_SCREEN_SWITCHER_YOUTUBE_MAPS_ROW" desc="Text of the row on the Android switcher Default Browser screen in First Run explaining YouTube and Google Maps links integration [iOS only]">
         Quickly open links in YouTube, Maps, and more

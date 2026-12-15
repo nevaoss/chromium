@@ -56,7 +56,6 @@ import "third_party/blink/public/mojom/webpreferences/web_preferences.mojom";
 import "third_party/blink/public/mojom/widget/platform_widget.mojom";
 import "third_party/blink/public/mojom/widget/visual_properties.mojom";
 import "third_party/blink/public/mojom/window_features/window_features.mojom";
-import "ui/accessibility/mojom/ax_tree_update.mojom";
 import "ui/base/mojom/window_open_disposition.mojom";
 import "ui/gfx/geometry/mojom/geometry.mojom";
 import "url/mojom/origin.mojom";
@@ -387,24 +386,6 @@ interface FrameHTMLSerializerHandler {
   Done();
 };
 
-struct SnapshotAccessibilityTreeParams {
-  // See ui/accessibility/ax_mode.h for valid values of |ax_mode|.
-  uint32 ax_mode;
-
-  // The maximum number of nodes to snapshot before exiting early.
-  // Note that this is not a hard limit; once this limit is reached a
-  // few more nodes may be added in order to ensure a well-formed
-  // tree is returned. Use 0 for no max. The corresponding C++ code
-  // uses size_t.
-  uint64 max_nodes;
-
-  // The maximum amount of time to spend snapshotting the tree. Like
-  // max_nodes, this is not a hard limit, and once this limit is reached
-  // a few more nodes may be added in order to ensure a well-formed tree.
-  // Use 0 for no timeout.
-  mojo_base.mojom.TimeDelta timeout;
-};
-
 // An enumeration specifying the reason of the frame deletion.
 enum FrameDeleteIntention {
   // The frame being deleted isn't a (speculative) main frame.
@@ -486,11 +467,6 @@ interface Frame {
 
   GetInterfaceProvider(
       pending_receiver<service_manager.mojom.InterfaceProvider> interfaces);
-
-  // Requests a one-time snapshot of the accessibility tree without enabling
-  // accessibility if it wasn't already enabled.
-  SnapshotAccessibilityTree(SnapshotAccessibilityTreeParams params)
-      => (ax.mojom.AXTreeUpdate snapshot);
 
   // Get HTML data by serializing the target frame and replacing all resource
   // links with a path to the local copy passed in the message payload. In order
@@ -787,13 +763,6 @@ interface FrameHost {
       DidCommitProvisionalLoadParams params,
       DidCommitSameDocumentNavigationParams same_document_params);
 
-  // Sent by the renderer when it replaces the frame's document with a new one
-  // without a navigation that commits in the browser: the result of a
-  // javascript: URL, of an XSLT transform, or of discarding the frame. The
-  // browser keeps its document (e.g. the DocumentToken stays the same), but
-  // must drop state that is tied to the replaced document in the renderer.
-  DidCommitDocumentReplacement();
-
   // Sent by the renderer to request a navigation.
   // |blob_url_token| should be non-null when this is a navigation to a blob:
   // URL. The token will then be used to look up the blob associated with the
@@ -851,10 +820,6 @@ interface FrameHost {
 
   // Sent when the frame changes its window.name.
   DidChangeName(string name, string unique_name);
-
-  // Change the encoding name of the page in UI when the page has detected
-  // proper encoding name. Sent for top-level frames.
-  UpdateEncoding(string encoding_name);
 
   // Updates information to determine whether a user gesture should carryover to
   // future navigations. This is needed so navigations within a certain

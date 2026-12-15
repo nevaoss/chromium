@@ -192,6 +192,7 @@ suite('ToolbarAppTest', () => {
       splitTabsIndicatorWidth: 10,
       splitTabsIndicatorHeight: 10,
       splitTabsIndicatorSpacing: 10,
+      webUIToolbarFullyEnabled: false,
     });
   });
 
@@ -682,12 +683,77 @@ suite('ToolbarAppTest', () => {
     await checkLinearGradientRing(true);
   });
 
-  test('GetAvailableWidth', async () => {
+  // Tests getAvailableWidth(), toolbarWidthFitsInWindow() and
+  // toolbarWidthMatchesWindowWidth() with real element sizes, by adding a
+  // spacer of a known width to the toolbar.
+  test('AvailableWidth', async () => {
+    // These methods are only used when the toolbar is fully enabled, which
+    // also sizes the toolbar to its contents, so the spacer's width affects the
+    // toolbar's width. Disable all optional controls, so the toolbar's own
+    // layout logic only resizes the location bar, which is always present when
+    // fully enabled.
+    loadTimeData.overrideValues({
+      webUIToolbarFullyEnabled: true,
+      enableReloadButton: false,
+      enableSplitTabsButton: false,
+      enableHomeButton: false,
+      enableBackForwardButtons: false,
+      enablePinnedToolbarActions: false,
+      enableAvatarButton: false,
+    });
     app = document.createElement('toolbar-app');
     document.body.appendChild(app);
     await microtasksFinished();
 
-    assertEquals(window.innerWidth - app.clientWidth, app.getAvailableWidth());
+    // Everything below is synchronous, so the toolbar's own layout logic,
+    // which runs asynchronously, can't interfere. It may already have run,
+    // sizing the location bar to fill the window, so shrink the location bar
+    // to make the toolbar narrower than the window.
+    app.shadowRoot.querySelector('location-bar')!.setToMinWidth();
+
+    // Since the spacer is added with no width, the gap before it is included
+    // in `initialAvailableWidth`, and changing the spacer's width changes the
+    // available width by exactly the same amount.
+    const spacer = document.createElement('div');
+    spacer.style.flexShrink = '0';
+    spacer.style.width = '0px';
+    app.shadowRoot.appendChild(spacer);
+
+    const initialAvailableWidth = app.getAvailableWidth();
+    assertEquals(
+        window.innerWidth - app.getBoundingClientRect().width,
+        initialAvailableWidth);
+    assertTrue(
+        initialAvailableWidth >= 1,
+        `Toolbar must be narrower than the window: ${initialAvailableWidth}`);
+
+    // Layout may round widths to a fraction of a pixel (currently 1/64 in
+    // Blink, though this test do not depend on that), so the available width
+    // may differ slightly from the requested one. Only assume that the rounding
+    // error is well under LAYOUT_TOLERANCE_PX, and use values that are either
+    // well within or well outside of the tolerance.
+    const MAX_ROUNDING_ERROR_PX = 0.02;
+    const testCases = [
+      {availableWidth: 0, fits: true, matches: true},
+      // Well within LAYOUT_TOLERANCE_PX of 0.
+      {availableWidth: 0.01, fits: true, matches: true},
+      {availableWidth: -0.01, fits: true, matches: true},
+      // Well outside LAYOUT_TOLERANCE_PX of 0.
+      {availableWidth: 0.25, fits: true, matches: false},
+      {availableWidth: -0.25, fits: false, matches: false},
+      {availableWidth: 1, fits: true, matches: false},
+      {availableWidth: -1, fits: false, matches: false},
+    ];
+    for (const {availableWidth, fits, matches} of testCases) {
+      spacer.style.width = `${initialAvailableWidth - availableWidth}px`;
+      const message = `Requested available width: ${availableWidth}`;
+      assertTrue(
+          Math.abs(app.getAvailableWidth() - availableWidth) <
+              MAX_ROUNDING_ERROR_PX,
+          `${message}, actual: ${app.getAvailableWidth()}`);
+      assertEquals(fits, app.toolbarWidthFitsInWindow(), message);
+      assertEquals(matches, app.toolbarWidthMatchesWindowWidth(), message);
+    }
   });
 
   test('AvatarButtonAnchorHighlightDoesNotPulse', async () => {
@@ -730,9 +796,11 @@ suite('ToolbarAppTest', () => {
     avatarButton.hasHelpBubble = true;
     await microtasksFinished();
 
+    const prefersReducedMotion =
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     assertTrue(innerChip.classList.contains('help-anchor-highlight'));
     assertEquals(
-        'pulse',
+        prefersReducedMotion ? 'none' : 'pulse',
         window.getComputedStyle(visualTarget, '::before').animationName);
     assertEquals(
         '1', window.getComputedStyle(visualTarget, '::before').opacity);
@@ -1618,6 +1686,8 @@ suite('ToolbarAppTest', () => {
     await app.updateComplete;
 
     assertEquals(undefined, window.__webuiToolbarBoundProfile);
+    assertFalse(app.hasAttribute('awaiting-bind'));
+    assertFalse(app.inert);
     assertEquals(1, document.adoptedStyleSheets.length);
     assertEquals(
         'rgb(1, 2, 3)',
@@ -1631,13 +1701,15 @@ suite('ToolbarAppTest', () => {
     assertEquals(0, document.adoptedStyleSheets.length);
   });
 
-  test('UnboundPreDomContentLoadedInitialStateAppliesColorsCss', async () => {
+  test('BoundBeforeCommitAppliesColorsCssWithoutGate', async () => {
     loadTimeData.overrideValues({
       enableGlicButton: true,
       enableAvatarButton: true,
       enableHomeButton: true,
     });
     document.adoptedStyleSheets = [];
+    // A window that binds the spare before commit overwrites `initialState`
+    // with its bound values, without `isUnbound`.
     browserProxy.setInitialState({
       initialWebUISurfaceSyncEnabled: true,
       isFallbackPrewarming: true,
@@ -1647,7 +1719,6 @@ suite('ToolbarAppTest', () => {
       homeButtonShouldBeShown: true,
       isProfileEligibleForGlic: true,
       canShowAvatarForProfile: true,
-      isUnbound: true,
       colorsCss: ':root { --test-pre-dcl-color: rgb(90, 80, 70); }',
     });
 
@@ -1655,6 +1726,8 @@ suite('ToolbarAppTest', () => {
     document.body.appendChild(app);
     await app.updateComplete;
 
+    assertFalse(app.hasAttribute('awaiting-bind'));
+    assertFalse(app.inert);
     assertEquals(1, document.adoptedStyleSheets.length);
     assertEquals(
         'rgb(90, 80, 70)',
@@ -1664,13 +1737,138 @@ suite('ToolbarAppTest', () => {
     assertTrue(!!app.shadowRoot.querySelector('#glic-button'));
     assertTrue(!!app.shadowRoot.querySelector('#avatar'));
 
-    // Re-applying the same diff at commit leaves the sheet as is.
-    window.__webuiToolbarApplyBoundProfile!({
-      colorsCss: ':root { --test-pre-dcl-color: rgb(90, 80, 70); }',
-      isProfileEligibleForGlic: true,
-      canShowAvatarForProfile: true,
-      homeButtonShouldBeShown: true,
+    // Simulate `DidFinishNavigation()` running `kApplyBoundProfileFn` at
+    // commit: a page that read the overwritten `initialState` ignores it
+    // without leaking `window.__webuiToolbarBoundProfile`.
+    const fallbackApply =
+        (state: NonNullable<Window['__webuiToolbarBoundProfile']>) => {
+          window.__webuiToolbarBoundProfile = state;
+        };
+    (window.__webuiToolbarApplyBoundProfile ?? fallbackApply)({
+      colorsCss: ':root { --test-pre-dcl-color: rgb(1, 2, 3); }',
+      isProfileEligibleForGlic: false,
+      canShowAvatarForProfile: false,
+      homeButtonShouldBeShown: false,
     });
+    assertEquals(undefined, window.__webuiToolbarBoundProfile);
+    assertEquals(1, document.adoptedStyleSheets.length);
+    assertEquals(
+        'rgb(90, 80, 70)',
+        getComputedStyle(document.documentElement)
+            .getPropertyValue('--test-pre-dcl-color')
+            .trim());
+    assertTrue(!!app.shadowRoot.querySelector('#glic-button'));
+    assertTrue(!!app.shadowRoot.querySelector('#avatar'));
+
+    ColorChangeUpdater.forDocument().eventTarget.dispatchEvent(
+        new CustomEvent(COLOR_PROVIDER_CHANGED));
+    assertEquals(0, document.adoptedStyleSheets.length);
+
+    // Reconnecting after a theme change does not re-apply stale `colorsCss`
+    // from `initialState`.
+    document.body.removeChild(app);
+    document.body.appendChild(app);
+    await app.updateComplete;
+    assertEquals(0, document.adoptedStyleSheets.length);
+    document.body.removeChild(app);
+
+    // Pre-commit bind with no `colorsCss` (`isFallbackPrewarming` only) also
+    // clears any pre-connect stashed diff and ignores commit-time sends.
+    window.__webuiToolbarBoundProfile = {isProfileEligibleForGlic: false};
+    browserProxy.setInitialState({
+      initialWebUISurfaceSyncEnabled: true,
+      isFallbackPrewarming: true,
+      isNavigationLoading: false,
+      backButtonEnabled: false,
+      forwardButtonEnabled: false,
+      homeButtonShouldBeShown: false,
+      isProfileEligibleForGlic: true,
+      canShowAvatarForProfile: false,
+    });
+    app = document.createElement('toolbar-app');
+    document.body.appendChild(app);
+    await app.updateComplete;
+
+    assertFalse(app.hasAttribute('awaiting-bind'));
+    assertFalse(app.inert);
+    assertEquals(undefined, window.__webuiToolbarBoundProfile);
+    assertTrue(!!app.shadowRoot.querySelector('#glic-button'));
+    (window.__webuiToolbarApplyBoundProfile ?? fallbackApply)({});
+    assertEquals(undefined, window.__webuiToolbarBoundProfile);
+  });
+
+  test('UnboundGateHidesContentUntilBind', async () => {
+    // A toolbar that did not start unbound has no gate.
+    browserProxy.setInitialState({
+      initialWebUISurfaceSyncEnabled: false,
+    });
+    app = document.createElement('toolbar-app');
+    document.body.appendChild(app);
+    await app.updateComplete;
+    assertFalse(app.hasAttribute('awaiting-bind'));
+    assertFalse(app.inert);
+    assertEquals('1', getComputedStyle(app).opacity);
+    document.body.removeChild(app);
+
+    browserProxy.setInitialState({
+      initialWebUISurfaceSyncEnabled: true,
+      isFallbackPrewarming: true,
+      isNavigationLoading: false,
+      isProfileEligibleForGlic: false,
+      canShowAvatarForProfile: false,
+      isUnbound: true,
+    });
+    app = document.createElement('toolbar-app');
+    document.body.appendChild(app);
+    await app.updateComplete;
+    assertTrue(app.hasAttribute('awaiting-bind'));
+    assertTrue(app.inert);
+    assertEquals('0', getComputedStyle(app).opacity);
+    // The content is rendered, only hidden.
+    assertTrue(!!app.shadowRoot.querySelector('#reload'));
+
+    // A bind message with no differing field still lifts the gate, before the
+    // next frame.
+    window.__webuiToolbarApplyBoundProfile!({});
+    assertFalse(app.hasAttribute('awaiting-bind'));
+    assertFalse(app.inert);
+    assertEquals('1', getComputedStyle(app).opacity);
+
+    // Reattaching after the bind does not hide the content again.
+    document.body.removeChild(app);
+    document.body.appendChild(app);
+    await app.updateComplete;
+    assertFalse(app.hasAttribute('awaiting-bind'));
+    assertFalse(app.inert);
+  });
+
+  test('UnboundToolbarStateBeforeBindKeepsBoundColorsCss', async () => {
+    document.adoptedStyleSheets = [];
+    browserProxy.setInitialState({
+      initialWebUISurfaceSyncEnabled: true,
+      isFallbackPrewarming: true,
+      isNavigationLoading: false,
+      isProfileEligibleForGlic: false,
+      canShowAvatarForProfile: false,
+      isUnbound: true,
+    });
+    app = document.createElement('toolbar-app');
+    document.body.appendChild(app);
+    await app.updateComplete;
+
+    // Receiving initial `ToolbarState` while still unbound does not start
+    // `ColorChangeUpdater` early, so the bind message's adopted sheet stays
+    // until `COLOR_PROVIDER_CHANGED`.
+    browserProxy.fireToolbarStateListener([], createMockToolbarState());
+    await app.updateComplete;
+    assertTrue(app.hasAttribute('awaiting-bind'));
+    assertTrue(app.inert);
+
+    window.__webuiToolbarApplyBoundProfile!({
+      colorsCss: ':root { --test-late-bind-color: rgb(10, 20, 30); }',
+    });
+    assertFalse(app.hasAttribute('awaiting-bind'));
+    assertFalse(app.inert);
     assertEquals(1, document.adoptedStyleSheets.length);
 
     ColorChangeUpdater.forDocument().eventTarget.dispatchEvent(

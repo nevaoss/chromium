@@ -48,7 +48,6 @@ using testing::Eq;
 using testing::Optional;
 using testing::WithArg;
 
-using InterstitialType = content::DigitalIdentityInterstitialType;
 using UiWarningLevel = content::DigitalIdentityProvider::UiWarningLevel;
 using DigitalCredentialCreateRequestPtr =
     blink::mojom::DigitalCredentialCreateRequestPtr;
@@ -658,6 +657,75 @@ base::Value GenerateDpcExample3() {
   return ParseJsonAndCheck(kJson);
 }
 
+base::Value GenerateDpcExample4() {
+  constexpr char kJson[] = R"({
+    "client_metadata": {
+      "vp_formats_supported": {
+        "dc+sd-jwt": {
+          "sd-jwt_alg_values": [
+            "ES256"
+          ]
+        }
+      }
+    },
+    "dcql_query": {
+      "credentials": [
+        {
+          "format": "dc+sd-jwt",
+          "id": "cred1",
+          "meta": {
+            "vct_values": [
+              "com.emvco.dpc.card"
+            ]
+          }
+        }
+      ]
+    },
+    "nonce": "6rPwjPmOvxXn2Q0w4Z7TuHy45_13yKIqTFyF4vLC1s8",
+    "response_mode": "dc_api",
+    "response_type": "vp_token",
+    "transaction_data": [
+      "eyJ0eXBlIjogInVybjpldWRpOnNjYTpwYXltZW50OjEiLCAiY3JlZGVudGlhbF9pZHMiOiBbImNyZWQxIl0sICJ0cmFuc2FjdGlvbl9kYXRhX2hhc2hlc19hbGciOiBbInNoYS0yNTYiXSwgInBheWxvYWQiOiB7InBheWVlIjogeyJuYW1lIjogIlJvY2sgTGVnZW5kcyIsICJpZCI6ICJQYXllZS1pZC0xMjMifSwgInRyYW5zYWN0aW9uX2lkIjogIjEyMzQ1Njc4OTAiLCAiYW1vdW50X2Rpc3BsYXkiOiAiJCA1OTIuNjgifX0="
+    ]
+  })";
+  return ParseJsonAndCheck(kJson);
+}
+
+base::Value GenerateDpcExample5() {
+  constexpr char kJson[] = R"({
+    "client_metadata": {
+      "vp_formats_supported": {
+        "mso_mdoc": {
+          "deviceauth_alg_values": [
+            -7
+          ],
+          "issuerauth_alg_values": [
+            -7
+          ]
+        }
+      }
+    },
+    "dcql_query": {
+      "credentials": [
+        {
+          "format": "mso_mdoc",
+          "id": "cred1",
+          "meta": {
+            "doctype_value": "com.emvco.dpc.card"
+          }
+        }
+      ]
+    },
+    "nonce": "JCK8iJuwBQyish5jmcCYIxNBT76ZYfVZliKzrcZMCTw",
+    "response_mode": "dc_api",
+    "response_type": "vp_token",
+    "transaction_data": [
+      "eyJ0eXBlIjogInVybjpldWRpOnNjYTpwYXltZW50OjEiLCAiY3JlZGVudGlhbF9pZHMiOiBbImNyZWQxIl0sICJ0cmFuc2FjdGlvbl9kYXRhX2hhc2hlc19hbGciOiBbInNoYS0yNTYiXSwgInBheWxvYWQiOiB7ImFtb3VudCI6IDEyLjUsICJjdXJyZW5jeSI6ICJVU0QiLCAicGF5ZWUiOiB7Im5hbWUiOiAiUm9jayBMZWdlbmRzIiwgImlkIjogIlBheWVlLWlkLTEyMyJ9LCAidHJhbnNhY3Rpb25faWQiOiAiMTIzNDU2Nzg5MCJ9fQ=="
+    ]
+  })";
+  return ParseJsonAndCheck(kJson);
+}
+
 base::Value GenerateDpcExample1WithOtherData() {
   constexpr char kJson[] = R"({
     "client_metadata": {
@@ -1131,6 +1199,94 @@ TEST_F(DigitalIdentityRequestImplUiWarningLevelTest,
 }
 
 TEST_F(DigitalIdentityRequestImplUiWarningLevelTest,
+       Openid4VpProtocolDCQL_ComputeUiWarningLevel_DpcExample4) {
+  EXPECT_EQ(ComputeUiWarningLevel(kOpenid4vpProtocol, GenerateDpcExample4()),
+            UiWarningLevel::kHintNoIssues);
+}
+
+TEST_F(DigitalIdentityRequestImplUiWarningLevelTest,
+       Openid4VpProtocolDCQL_ComputeUiWarningLevel_DpcExample5) {
+  EXPECT_EQ(ComputeUiWarningLevel(kOpenid4vpProtocol, GenerateDpcExample5()),
+            UiWarningLevel::kHintNoIssues);
+}
+
+TEST_F(
+    DigitalIdentityRequestImplUiWarningLevelTest,
+    Openid4VpProtocolDCQL_ComputeUiWarningLevel_DpcWithUnparsableClaim_RequiresCaution) {
+  base::Value request = ParseJsonAndCheck(R"({
+    "dcql_query": {
+      "credentials": [
+        {
+          "format": "dc+sd-jwt",
+          "id": "cred1",
+          "meta": {
+            "vct_values": [
+              "com.emvco.dpc.card"
+            ]
+          },
+          "claims": [
+            {
+              "path": ["given_name"]
+            },
+            {
+              "path": ["nationalities", null]
+            }
+          ]
+        }
+      ]
+    }
+  })");
+  EXPECT_EQ(ComputeUiWarningLevel(kOpenid4vpProtocol, std::move(request)),
+            UiWarningLevel::kHintCaution);
+}
+
+TEST_F(
+    DigitalIdentityRequestImplUiWarningLevelTest,
+    Openid4VpProtocolDCQL_ComputeUiWarningLevel_DpcMixedWithNonDpcVct_RequiresCaution) {
+  base::Value request = ParseJsonAndCheck(R"({
+    "dcql_query": {
+      "credentials": [
+        {
+          "format": "dc+sd-jwt",
+          "id": "cred1",
+          "meta": {
+            "vct_values": [
+              "com.emvco.dpc.card",
+              "eu.europa.ec.eudiw.pid.1"
+            ]
+          }
+        }
+      ]
+    }
+  })");
+  EXPECT_EQ(ComputeUiWarningLevel(kOpenid4vpProtocol, std::move(request)),
+            UiWarningLevel::kHintCaution);
+}
+
+TEST_F(
+    DigitalIdentityRequestImplUiWarningLevelTest,
+    Openid4VpProtocolDCQL_ComputeUiWarningLevel_MdlWithSpoofedDpcVct_RequiresCaution) {
+  base::Value request = ParseJsonAndCheck(R"({
+    "dcql_query": {
+      "credentials": [
+        {
+          "format": "mso_mdoc",
+          "id": "cred1",
+          "meta": {
+            "doctype_value": "org.iso.18013.5.1.mDL",
+            "vct_values": [
+              "com.emvco.dpc.card"
+            ]
+          }
+        }
+      ]
+    }
+  })");
+  EXPECT_EQ(ComputeUiWarningLevel(kOpenid4vpProtocol, std::move(request)),
+            UiWarningLevel::kHintCaution);
+}
+
+TEST_F(DigitalIdentityRequestImplUiWarningLevelTest,
        Openid4VpProtocolDCQL_ComputeUiWarningLevel_DpcExample1WithOtherData) {
   EXPECT_EQ(ComputeUiWarningLevel(kOpenid4vpProtocol,
                                   GenerateDpcExample1WithOtherData()),
@@ -1340,6 +1496,13 @@ class DigitalIdentityRequestImplWithCreationEnabledTest
     return digital_identity_request_impl_.get();
   }
 
+  // Exposes the bound Mojo remote so tests can send subsequent requests after
+  // `CompleteRequestWithStatus()` invalidates `digital_identity_request_impl_`
+  // (`WeakPtr`), while the `DocumentService` stays alive in BFCache.
+  mojo::Remote<blink::mojom::DigitalIdentityRequest>& request_remote() {
+    return request_remote_;
+  }
+
  private:
   base::test::ScopedFeatureList scoped_feature_list_{
       features::kWebIdentityDigitalCredentialsCreation};
@@ -1470,9 +1633,8 @@ class DigitalIdentityRequestImplTest : public RenderViewHostTestHarness {
         *web_contents()->GetPrimaryMainFrame(),
         request_remote_.BindNewPipeAndPassReceiver());
 
-    // Tests in this fixture don't test the dialog behavior.
-    scoped_feature_list_.InitAndEnableFeatureWithParameters(
-        features::kWebIdentityDigitalCredentials, {{"dialog", "no_dialog"}});
+    scoped_feature_list_.InitAndEnableFeature(
+        features::kWebIdentityDigitalCredentials);
   }
 
   void TearDown() override {
@@ -1569,10 +1731,6 @@ TEST_F(DigitalIdentityRequestImplTest,
 }
 
 TEST_F(DigitalIdentityRequestImplTest, GetPassesCautionWarningLevelToProvider) {
-  base::test::ScopedFeatureList feature_list;
-  feature_list.InitAndEnableFeatureWithParameters(
-      features::kWebIdentityDigitalCredentials, {{"dialog", ""}});
-
   DigitalCredentialGetRequestPtr digital_credential_request =
       DigitalCredentialGetRequest::New();
   digital_credential_request->protocol = kOpenid4vpProtocol;
@@ -1583,15 +1741,6 @@ TEST_F(DigitalIdentityRequestImplTest, GetPassesCautionWarningLevelToProvider) {
 
   EXPECT_CALL(*mock_digital_identity_provider(), IsLastCommittedOriginLowRisk)
       .WillOnce(testing::Return(false));
-  EXPECT_CALL(
-      *mock_digital_identity_provider(),
-      ShowDigitalIdentityInterstitial(_, _, InterstitialType::kLowRisk, _))
-      .WillOnce(WithArg<3>(
-          [](DigitalIdentityProvider::DigitalIdentityInterstitialCallback
-                 callback) {
-            std::move(callback).Run(RequestStatusForMetrics::kSuccess);
-            return base::OnceClosure();
-          }));
   EXPECT_CALL(*mock_digital_identity_provider(),
               Get(_, _, _, UiWarningLevel::kHintCaution, _));
   digital_identity_request_impl()->Get(std::move(requests), base::DoNothing());
@@ -1809,9 +1958,8 @@ class DigitalIdentityRequestImplProviderResetTest
   void SetUp() override {
     RenderViewHostTestHarness::SetUp();
     NavigateAndCommit(GURL("https://example.com"));
-    // Skip the interstitial so provider_->Get() is reached synchronously.
-    scoped_feature_list_.InitAndEnableFeatureWithParameters(
-        features::kWebIdentityDigitalCredentials, {{"dialog", "no_dialog"}});
+    scoped_feature_list_.InitAndEnableFeature(
+        features::kWebIdentityDigitalCredentials);
 
     browser_client_ =
         std::make_unique<WebContentsDestroyingBrowserClient>(base::BindOnce(
@@ -1835,9 +1983,8 @@ class DigitalIdentityRequestImplProviderResetTest
 // DigitalIdentityRequestImpl::CompleteRequestWithStatus(). If destroying the
 // DigitalIdentityProvider synchronously destroys the WebContents that hosts the
 // requesting frame, the DocumentService base class will `delete this` while
-// CompleteRequestWithStatus() is still executing, and the subsequent accesses
-// to `update_interstitial_on_abort_callback_` and `callback_` are
-// use-after-free.
+// CompleteRequestWithStatus() is still executing, and the subsequent access to
+// `callback_` would be a use-after-free.
 //
 // This test models that destruction directly: the provider's destructor
 // synchronously deletes the harness WebContents. Under ASAN this surfaces as a
@@ -2302,6 +2449,94 @@ TEST_F(DigitalIdentityRequestImplTest, OpaqueOriginBlocked) {
   request_remote()->Get(std::move(requests), base::DoNothing());
   EXPECT_EQ("DigitalIdentityRequest is not allowed in opaque origins.",
             bad_message_observer.WaitForBadMessage());
+}
+
+// Verifies that an in-flight `Get()` request is synchronously canceled (and any
+// late provider response is ignored) when the frame enters BackForwardCache.
+TEST_F(DigitalIdentityRequestImplTest,
+       CancelsInFlightGetWhenFrameEntersBackForwardCache) {
+  const std::string kProtocol = "protocol";
+  DigitalCredentialGetRequestPtr digital_credential_request =
+      DigitalCredentialGetRequest::New();
+  digital_credential_request->protocol = kProtocol;
+  base::DictValue request_data;
+  request_data.Set("data", "request data");
+  digital_credential_request->data = base::Value(std::move(request_data));
+  std::vector<DigitalCredentialGetRequestPtr> requests;
+  requests.push_back(std::move(digital_credential_request));
+
+  DigitalIdentityCallback saved_callback;
+  EXPECT_CALL(*mock_digital_identity_provider(), Get)
+      .WillOnce(WithArg<4>([&saved_callback](DigitalIdentityCallback callback) {
+        saved_callback = std::move(callback);
+      }));
+
+  base::RunLoop run_loop;
+  base::MockCallback<GetCallback> callback;
+  EXPECT_CALL(callback, Run(RequestDigitalIdentityStatus::kErrorCanceled,
+                            Eq(std::nullopt), _))
+      .WillOnce(base::test::RunOnceClosure(run_loop.QuitClosure()));
+
+  digital_identity_request_impl()->Get(std::move(requests), callback.Get());
+  ASSERT_TRUE(saved_callback);
+
+  // Entering BackForwardCache synchronously aborts the request and destroys the
+  // provider (dismissing platform UI). Reset the raw pointer first.
+  reset_provider_pointer();
+  static_cast<RenderFrameHostImpl*>(main_rfh())
+      ->SetLifecycleState(
+          RenderFrameHostImpl::LifecycleStateImpl::kInBackForwardCache);
+  ASSERT_FALSE(main_rfh()->IsActive());
+  run_loop.Run();
+
+  // A late provider completion after BFCache entry must be ignored.
+  base::DictValue token_data;
+  token_data.Set("token", "secret_token");
+  std::move(saved_callback)
+      .Run(DigitalCredential(kProtocol, base::Value(std::move(token_data))));
+}
+
+// Verifies that an in-flight `Create()` request is canceled on BFCache entry
+// and that new `Create()` calls over the live Mojo pipe while inactive fail.
+TEST_F(DigitalIdentityRequestImplWithCreationEnabledTest,
+       CancelsInFlightCreateWhenFrameEntersBackForwardCache) {
+  DigitalCredentialCreateRequestPtr digital_credential_request =
+      DigitalCredentialCreateRequest::New();
+  digital_credential_request->protocol = kOpenid4vpProtocol;
+  base::DictValue request_data;
+  request_data.Set("data", "request data");
+  digital_credential_request->data = base::Value(std::move(request_data));
+  std::vector<DigitalCredentialCreateRequestPtr> requests;
+  requests.push_back(std::move(digital_credential_request));
+
+  base::MockCallback<DigitalIdentityRequestImpl::CreateCallback> callback;
+  EXPECT_CALL(callback, Run(RequestDigitalIdentityStatus::kErrorCanceled,
+                            Eq(std::nullopt), _));
+
+  digital_identity_request_impl()->Create(std::move(requests), callback.Get());
+
+  static_cast<RenderFrameHostImpl*>(main_rfh())
+      ->SetLifecycleState(
+          RenderFrameHostImpl::LifecycleStateImpl::kInBackForwardCache);
+  ASSERT_FALSE(main_rfh()->IsActive());
+  testing::Mock::VerifyAndClearExpectations(&callback);
+
+  // Subsequent Create() calls while inactive must also fail immediately even
+  // when fake UI is enabled.
+  DigitalCredentialCreateRequestPtr inactive_request =
+      DigitalCredentialCreateRequest::New();
+  inactive_request->protocol = kOpenid4vpProtocol;
+  inactive_request->data = base::Value(base::DictValue());
+  std::vector<DigitalCredentialCreateRequestPtr> inactive_requests;
+  inactive_requests.push_back(std::move(inactive_request));
+
+  base::MockCallback<DigitalIdentityRequestImpl::CreateCallback>
+      inactive_callback;
+  EXPECT_CALL(inactive_callback,
+              Run(RequestDigitalIdentityStatus::kError, Eq(std::nullopt), _));
+  request_remote()->Create(std::move(inactive_requests),
+                           inactive_callback.Get());
+  request_remote().FlushForTesting();
 }
 
 }  // namespace content

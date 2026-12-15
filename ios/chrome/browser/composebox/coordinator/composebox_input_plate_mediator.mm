@@ -248,8 +248,8 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   // The observer bridge for context upload status.
   std::unique_ptr<ComposeboxContextUploadObserverBridge>
       _composeboxObserverBridge;
-  // The different modes for the composebox.
-  ComposeboxModeHolder* _modeHolder;
+  // The latest computed UI input state snapshot.
+  ComposeboxUIInputState* _uiInputState;
   // The web state list.
   raw_ptr<WebStateList> _webStateList;
   // The observer bridge for the WebStateList.
@@ -370,7 +370,6 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
              persistTabContextAgent:
                  (PersistTabContextBrowserAgent*)persistTabContextAgent
                         isIncognito:(BOOL)isIncognito
-                         modeHolder:(ComposeboxModeHolder*)modeHolder
                  templateURLService:(TemplateURLService*)templateURLService
               aimEligibilityService:
                   (AimEligibilityService*)aimEligibilityService
@@ -435,8 +434,6 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
     _webStateDeferredExecutor.delegate = self;
     _persistTabContextAgent = persistTabContextAgent;
     _isIncognito = isIncognito;
-    _modeHolder = modeHolder;
-    _previousMode = _modeHolder.mode;
     _templateURLService = templateURLService;
     _searchEngineObserver =
         std::make_unique<SearchEngineObserverBridge>(self, _templateURLService);
@@ -448,7 +445,6 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
         _profile ? IdentityManagerFactory::GetForProfile(_profile) : nullptr;
     _stateManager = [[ComposeboxInputStateManager alloc]
          initWithWebStateList:_webStateList
-                   modeHolder:_modeHolder
                   prefService:_prefService
         aimEligibilityService:_aimEligibilityService
               identityManager:identityManager
@@ -458,6 +454,8 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
                   isIncognito:_isIncognito];
     _stateManager.delegate = self;
     _stateManager.items = _items;
+    _uiInputState = [self computeUIInputState];
+    _previousMode = _uiInputState.activeTool;
 
     contextual_tasks::ContextualTasksService* tasksService =
         IOSContextualTasksServiceFactory::GetForProfile(_profile);
@@ -481,7 +479,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 - (void)disconnect {
   DCHECK_CALLED_ON_VALID_SEQUENCE(_sequenceChecker);
   [self recordSessionEndMetrics];
-  _modeHolder = nil;
+  _uiInputState = nil;
   _faviconLoader = nullptr;
   _webStateDeferredExecutor = nil;
   _persistTabContextAgent = nullptr;
@@ -538,11 +536,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
     [self extractFaviconForCurrentTab];
   }
 
-  if (self.isCobrowse && _modeHolder.isRegularSearch) {
-    [self setToolMode:omnibox::ToolMode::TOOL_MODE_AIM];
-  }
-
-  [self commitUIUpdates];
+  [self updateUIInputState];
 }
 
 - (BOOL)canAddMoreAttachments {
@@ -712,6 +706,12 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 
 - (ComposeboxUIInputState*)currentUIInputState {
   DCHECK_CALLED_ON_VALID_SEQUENCE(_sequenceChecker);
+  return _uiInputState;
+}
+
+// Computes a fresh UI input state snapshot from `_stateManager`.
+- (ComposeboxUIInputState*)computeUIInputState {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(_sequenceChecker);
   return [_stateManager
       computeUIInputStateWithFavicon:_currentTabFavicon
                  attachedWebStateIDs:[self
@@ -728,7 +728,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
     _awaitingAttachmentSignals = YES;
   }
 
-  _modeHolder.mode = params.toolMode;
+  [self setToolMode:params.toolMode];
 
   if (params.modelMode != omnibox::ModelMode::MODEL_MODE_UNSPECIFIED) {
     [self setModel:params.modelMode explicitUserAction:YES];
@@ -745,6 +745,12 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 
 - (void)setToolMode:(omnibox::ToolMode)toolMode {
   [_stateManager setActiveToolMode:toolMode];
+}
+
+- (void)toggleToolMode:(omnibox::ToolMode)toolMode
+      activationSource:(AiModeActivationSource)activationSource {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(_sequenceChecker);
+  [_stateManager toggleToolMode:toolMode activationSource:activationSource];
 }
 
 - (void)setModel:(omnibox::ModelMode)model
@@ -846,7 +852,8 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   // If the session is null, or if this is a regular search with no attachments,
   // the contextual session is bypassed and a standard search URL is generated.
   BOOL isRegularSearchWithoutContext =
-      [_modeHolder isRegularSearch] && (!_items || _items.empty);
+      _uiInputState.activeTool == ComposeboxMode::kRegularSearch &&
+      (!_items || _items.empty);
   if (!_contextualSearchSession || isRegularSearchWithoutContext) {
     if (_templateURLService) {
       GURL URL = GetDefaultSearchURLForSearchTerms(_templateURLService,
@@ -870,7 +877,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
       search_url_request_info = std::make_unique<
           ComposeboxQueryController::CreateSearchUrlRequestInfo>();
   search_url_request_info->search_url_type =
-      [_modeHolder isRegularSearch]
+      _uiInputState.activeTool == ComposeboxMode::kRegularSearch
           ? contextual_search::ContextualSearchContextController::
                 SearchUrlType::kStandard
           : contextual_search::ContextualSearchContextController::
@@ -1589,10 +1596,10 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
       /*fallback_to_google_server=*/true, faviconLoadedBlock);
 }
 
-// Updates the cached favicon image and commits UI updates.
+// Updates the cached favicon image and refreshes the UI input state.
 - (void)setCachedCurrentTabFavicon:(UIImage*)image {
   _currentTabFavicon = image;
-  [self commitUIUpdates];
+  [self updateUIInputState];
 }
 
 // Attaches the active WebState's tab content to the input plate upon explicit
@@ -2139,7 +2146,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 // Returns YES if an AIM query should invoke the Assistant directly
 // instead of routing through the standard search navigation flow.
 - (BOOL)shouldInvokeAssistantForAIMQuery {
-  return _modeHolder.mode == ComposeboxMode::kAIM && !_isIncognito &&
+  return _uiInputState.activeTool == ComposeboxMode::kAIM && !_isIncognito &&
          IsAimCobrowseAddTabEligible(_aimEligibilityService, _prefService) &&
          [self isActiveTabAttached];
 }
@@ -2185,9 +2192,9 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   [self.URLLoader loadURLParams:params];
 }
 
-// Returns the current AutocompleteRequestType based on _modeHolder.mode
+// Returns the current AutocompleteRequestType based on the UI input state.
 - (AutocompleteRequestType)currentAutocompleteRequestType {
-  switch (_modeHolder.mode) {
+  switch (_uiInputState.activeTool) {
     case ComposeboxMode::kRegularSearch:
       return AutocompleteRequestType::kSearch;
     case ComposeboxMode::kAIM:
@@ -2263,7 +2270,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
                                                   mimeTypes:types];
 }
 
-// Reloads the displayed suggestions based on the attachments/modeHolder.
+// Reloads the displayed suggestions based on the attachments and active tool.
 - (void)reloadSuggestions {
   if (_entrypoint == ComposeboxEntrypoint::kCobrowse) {
     return;
@@ -2307,6 +2314,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
     item.leadingIconImage = faviconImage;
     [self.consumer updateState:item.state
          forItemWithIdentifier:item.identifier];
+    [self updateUIInputState];
   }
 }
 
@@ -2564,18 +2572,9 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
     }
   }
 
-  std::set<ComposeboxMode> modesAllowingCompact;
-  if (self.isCobrowse) {
-    modesAllowingCompact = {ComposeboxMode::kAIM,
-                            ComposeboxMode::kRegularSearch};
-  } else {
-    modesAllowingCompact = {ComposeboxMode::kRegularSearch};
-  }
-
-  BOOL alwaysExpandedForCurrentMode =
-      !modesAllowingCompact.contains(_modeHolder.mode);
-
-  BOOL requiresExpansion = _isMultiline || alwaysExpandedForCurrentMode;
+  // Selecting a tool keeps the input plate expanded so the tool stays visible.
+  BOOL toolExplicitlySelected = !_uiInputState.defaultToolActive;
+  BOOL requiresExpansion = _isMultiline || toolExplicitlySelected;
   return !requiresExpansion;
 }
 
@@ -2617,7 +2616,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
     return;
   }
 
-  switch (_modeHolder.mode) {
+  switch (_uiInputState.activeTool) {
     case ComposeboxMode::kRegularSearch:
       [self recordNavigationInitiated];
       [self.URLLoader loadURLParams:URLLoadParams];
@@ -2657,7 +2656,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 }
 
 - (ComposeboxMode)composeboxMode {
-  return _modeHolder.mode;
+  return _uiInputState.activeTool;
 }
 
 #pragma mark - Private helpers
@@ -2730,8 +2729,10 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   // plus button is hidden, the user can still use multimodal actions from other
   // sources such as drag and drop.
   BOOL hidePlusButton = NO;
+  BOOL isRegularSearch =
+      _uiInputState.activeTool == ComposeboxMode::kRegularSearch;
   if (IsComposeboxConditionalPlusButtonEnabled() && !self.isCobrowse &&
-      _modeHolder.isRegularSearch && compactMode) {
+      isRegularSearch && compactMode) {
     BOOL isPreEditURL = !_userInputInProgress && _hasText;
     BOOL isURLQuery = _userInputInProgress && _hasText && !_isSearchQuery;
     hidePlusButton = isURLQuery;
@@ -2757,7 +2758,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
       showLeadingImage ? kLeadingImage : kNone;
 
   ComposeboxInputPlateControls modeSwitchButton;
-  switch (_modeHolder.mode) {
+  switch (_uiInputState.activeTool) {
     case ComposeboxMode::kAIM:
       modeSwitchButton = allowsAIMControl ? kAIM : kNone;
       break;
@@ -2800,7 +2801,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
        trailingAction);
 
   [self.consumer updateVisibleControls:visibleControls];
-  BOOL shouldDisableSending = !_modeHolder.isRegularSearch && !canSend;
+  BOOL shouldDisableSending = !isRegularSearch && !canSend;
   [self.consumer disableSending:shouldDisableSending];
 }
 
@@ -2820,13 +2821,13 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   _compact = compact;
 }
 
-/// Updates the consumer UI input state.
+/// Recomputes `_uiInputState` and pushes updated controls and state to the
+/// consumer. Does not notify `self.delegate` so favicon, item, and WebState
+/// refreshes don't recreate `ComposeboxMenuCoordinator` while a menu is open.
 - (void)updateUIInputState {
-  ComposeboxUIInputState* state = [_stateManager
-      computeUIInputStateWithFavicon:_currentTabFavicon
-                 attachedWebStateIDs:[self
-                                         attachedWebStateIDsInCurrentContext]];
-  [self.consumer setUIInputState:state];
+  _uiInputState = [self computeUIInputState];
+  [self commitUIUpdates];
+  [self.consumer setUIInputState:_uiInputState];
 }
 
 // Pushes the batched UI updates to the consumer.
@@ -2835,7 +2836,6 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 
   [self updateButtonsVisibility];
   [self updateCompactMode];
-  [self updateUIInputState];
 
   _isUpdatingCompactMode = NO;
 }
@@ -2873,13 +2873,16 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
         recordTextEditedBeforeAiMode:(_userInputInProgress && _hasText)];
   }
   _previousMode = mode;
+  _uiInputState = [self computeUIInputState];
   [self reloadSuggestions];
 }
 
 - (void)inputStateManagerDidUpdateUIState:
     (ComposeboxInputStateManager*)manager {
+  _uiInputState = [self computeUIInputState];
   [self.delegate inputStateManagerDidUpdateUIState];
   [self commitUIUpdates];
+  [self.consumer setUIInputState:_uiInputState];
 }
 
 #pragma mark - SearchEngineObserving
@@ -2914,8 +2917,14 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 - (void)composeboxInputItemCollectionDidUpdateItems:
     (ComposeboxInputItemCollection*)composeboxInputItemCollection {
   [self updateConsumerItems];
-  [self commitUIUpdates];
+  ComposeboxUIInputState* previousState = _uiInputState;
   [_stateManager onItemsUpdated];
+  // `_stateManager` may synchronously switch tool mode and replace
+  // `_uiInputState` via `-inputStateManagerDidUpdateUIState:`. Refresh now
+  // only if it didn't.
+  if (_uiInputState == previousState) {
+    [self updateUIInputState];
+  }
   [self maybeRunPendingSendCallback];
 }
 
@@ -3012,6 +3021,26 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 
 #pragma mark - WebStateListObserving
 
+// Refreshes the current-tab favicon, auto-attached tab item, and cached UI
+// input state after the active WebState changes, navigates, or finishes
+// loading.
+- (void)handleActiveWebStateUpdatedResettingFavicon:(BOOL)resetFavicon {
+  if (resetFavicon) {
+    _currentTabFavicon = nil;
+  }
+  if (!_currentTabFavicon && [self canAttachActiveTab]) {
+    [self extractFaviconForCurrentTab];
+  }
+  ComposeboxUIInputState* previousState = _uiInputState;
+  [self updateAutoAttachedCurrentTabIfNeeded];
+  // Auto-attaching or detaching the current tab may synchronously replace
+  // `_uiInputState` via the item-collection update callback. Refresh now only
+  // if it didn't.
+  if (_uiInputState == previousState) {
+    [self updateUIInputState];
+  }
+}
+
 - (void)didChangeWebStateList:(WebStateList*)webStateList
                        change:(const WebStateListChange&)change
                        status:(const WebStateListStatus&)status {
@@ -3021,7 +3050,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   }
 
   if (status.active_web_state_change()) {
-    [self updateAutoAttachedCurrentTabIfNeeded];
+    [self handleActiveWebStateUpdatedResettingFavicon:YES];
   }
 
   switch (change.type()) {
@@ -3054,12 +3083,14 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   if (_entrypoint != ComposeboxEntrypoint::kCobrowse) {
     return;
   }
-  if (!navigationContext || (navigationContext->HasCommitted() &&
-                             !navigationContext->IsSameDocument())) {
+  BOOL committedCrossDocument =
+      !navigationContext || (navigationContext->HasCommitted() &&
+                             !navigationContext->IsSameDocument());
+  if (committedCrossDocument) {
     [self handleNavigatedWebState:webState];
   }
   if (_webStateList && webState == _webStateList->GetActiveWebState()) {
-    [self updateAutoAttachedCurrentTabIfNeeded];
+    [self handleActiveWebStateUpdatedResettingFavicon:committedCrossDocument];
   }
 }
 
@@ -3068,7 +3099,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
     return;
   }
   if (_webStateList && webState == _webStateList->GetActiveWebState()) {
-    [self updateAutoAttachedCurrentTabIfNeeded];
+    [self handleActiveWebStateUpdatedResettingFavicon:NO];
   }
 }
 

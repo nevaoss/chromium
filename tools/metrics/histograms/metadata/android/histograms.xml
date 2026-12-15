@@ -121,6 +121,26 @@ chromium-metrics-reviews@google.com.
   <variant name="Waived" summary="strongest binding of Waived"/>
 </variants>
 
+<variants name="ContextMenuAndroidTypes">
+  <variant name="" summary=""/>
+  <variant name=".Image"
+      summary="The context menu was shown for a (non-link) image."/>
+  <variant name=".ImageLink"
+      summary="The context menu was shown for an image which is also a link."/>
+  <variant name=".Link"
+      summary="The context menu was shown for a (non-image) link"/>
+  <variant name=".LinkWithInterestFor"
+      summary="The context menu was shown for a link (image or non-image)
+               that has the `interestfor` attribute."/>
+  <variant name=".Other"
+      summary="The context menu was shown in a context other than those
+               explicitly enumerated (e.g. audio or plugin/embed elements)."/>
+  <variant name=".Page" summary="The context menu was shown for a page."/>
+  <variant name=".SharedHighlightingInteraction"
+      summary="The context menu was shown from tap on highlighted text."/>
+  <variant name=".Video" summary="The context menu was shown for a video"/>
+</variants>
+
 <variants name="GridTabSwitcherAnimationType">
   <variant name="Expand" summary="Grid to Tab"/>
   <variant name="Shrink" summary="Tab to Grid"/>
@@ -618,7 +638,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.AppLaunchDrawBlocker.ActiveTabAvailable" units="ms"
-    expires_after="2026-12-31">
+    expires_after="2027-05-02">
   <owner>mfiaz@google.com</owner>
   <owner>clank-tab-dev@google.com</owner>
   <summary>
@@ -1798,6 +1818,17 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram name="Android.ChildProcessLauncher.SandboxedGpuBindSuccess"
+    enum="BooleanSuccess" expires_after="2027-05-16">
+  <owner>boliu@chromium.org</owner>
+  <owner>kbr@chromium.org</owner>
+  <summary>
+    Records whether binding a sandboxed GPU process succeeded. Recorded in
+    ChildProcessLauncherHelperImpl on every attempt to launch a sandboxed GPU
+    process.
+  </summary>
+</histogram>
+
 <histogram name="Android.ChildProcessRanking.{RankType}.Count" units="count"
     expires_after="2026-12-06">
   <owner>kawasin@google.com</owner>
@@ -2598,16 +2629,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Android.Event.ActionDown" enum="InputDeviceSource"
-    expires_after="2026-12-27">
-  <owner>mvanouwerkerk@chromium.org</owner>
-  <owner>src/android_webview/OWNERS</owner>
-  <owner>src/chrome/android/OWNERS</owner>
-  <summary>
-    Records the input device source for the action down touch event.
-  </summary>
-</histogram>
-
 <histogram
     name="Android.FamilyLinkUser.LocalApprovalParentAuthenticationError.{Flow}"
     units="Status error codes raised in GMS Core" expires_after="2026-11-01">
@@ -2852,6 +2873,51 @@ chromium-metrics-reviews@google.com.
     Reports under which context (incognito or non-incognito) and visual
     component (search box or loupe) Hub Search is entered through. This includes
     tablet specific data which only has the loupe icon enabled.
+  </summary>
+</histogram>
+
+<histogram name="Android.ImmersiveMode.EntryMethod"
+    enum="ImmersiveModeEntryMethod" expires_after="2027-05-15">
+  <owner>eleanorlee@google.com</owner>
+  <owner>twellington@chromium.org</owner>
+  <summary>
+    Records the entry method used to enter Browser immersive mode (e.g., via the
+    3-dot app menu fullscreen button or keyboard shortcut). Recorded once each
+    time Browser immersive mode is entered.
+  </summary>
+</histogram>
+
+<histogram name="Android.ImmersiveMode.NavigationsPerSession" units="count"
+    expires_after="2027-05-15">
+  <owner>eleanorlee@google.com</owner>
+  <owner>twellington@chromium.org</owner>
+  <summary>
+    Records the number of committed cross-document primary main frame
+    navigations that occurred while remaining in a single Browser immersive mode
+    session (excluding page reloads and initial New Tab Page loads when opening
+    a new tab). Recorded once when exiting Browser immersive mode.
+  </summary>
+</histogram>
+
+<histogram name="Android.ImmersiveMode.SessionDuration" units="ms"
+    expires_after="2027-05-15">
+  <owner>eleanorlee@google.com</owner>
+  <owner>twellington@chromium.org</owner>
+  <summary>
+    Records the total duration (in milliseconds) of a Browser immersive mode
+    session. Recorded once when exiting Browser immersive mode.
+  </summary>
+</histogram>
+
+<histogram name="Android.ImmersiveMode.TabSwitchesPerSession" units="count"
+    expires_after="2027-05-15">
+  <owner>eleanorlee@google.com</owner>
+  <owner>twellington@chromium.org</owner>
+  <summary>
+    Records the number of tab switches (TabHidingType.CHANGED_TABS) that
+    occurred while remaining in a single Browser immersive mode session (does
+    not differentiate between Ctrl + Tab, Ctrl + T, Ctrl + W, etc.). Recorded
+    once when exiting Browser immersive mode.
   </summary>
 </histogram>
 
@@ -3964,7 +4030,9 @@ chromium-metrics-reviews@google.com.
     Records the number of startup URLs configured to open when the
     restore-on-startup preference is set to open specific pages (URLS). Recorded
     once per browser process session when startup URLs are evaluated for a
-    regular window on Android devices where startup preference sync is enabled.
+    regular window on Android devices where startup preference sync or the
+    On-startup Settings UI is enabled. See also
+    Settings.StartupPageLoadSettings2 for the configured startup preference.
   </summary>
 </histogram>
 
@@ -3975,8 +4043,10 @@ chromium-metrics-reviews@google.com.
   <summary>
     Records the session startup policy evaluated when claiming the startup
     policy for a regular window on cold startup on Android devices where startup
-    preference sync is enabled. Distinguishes between an unset preference
-    (defaulting to restoring the last session) and explicitly synced policies.
+    preference sync or the On-startup Settings UI is enabled. Distinguishes
+    between an unset preference (defaulting to restoring the last session) and
+    explicitly configured or synced policies; see also
+    Settings.StartupPageLoadSettings2 for cross-platform preference comparison.
   </summary>
 </histogram>
 
@@ -4121,7 +4191,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.MultiWindowMode.DraggedTabOpenedNewWindow"
-    enum="Boolean" expires_after="2026-11-29">
+    enum="Boolean" expires_after="2027-11-29">
   <owner>aishwaryarj@google.com</owner>
   <owner>wenyufu@chromium.org</owner>
   <owner>clank-large-form-factors@google.com</owner>
@@ -5017,29 +5087,6 @@ chromium-metrics-reviews@google.com.
     Android.Omnibox.SuggestionView.SessionViewsCreated.
 
     Note: There is a recording gap between: 2026.07-2026.08.
-  </summary>
-</histogram>
-
-<histogram name="Android.Omnibox.UsedSuggestionFromCache" enum="Boolean"
-    expires_after="2027-10-01">
-  <owner>ender@google.com</owner>
-  <owner>chrome-mobile-search@google.com</owner>
-  <summary>
-    Records whether users interacted with suggestion originating from Java
-    cache.
-
-    Android presents the Cached suggestions for a brief time before the Native
-    libraries become available, replacing these with a fresh content as soon as
-    Autocomplete subsystem serves them. This histogram records all the events
-    where the cached suggestions were shown for an extended period of time -
-    long enough for the User to identify and interact with a suggestion of their
-    choice.
-
-    Recorded every time the User initiates navigation using the Omnibox or the
-    Suggestions list, regardless of context.
-
-    Note: starting Chrome 118 this is recorded for every Autocomplete action
-    requiring native AutocompleteMatch instance.
   </summary>
 </histogram>
 
@@ -9330,12 +9377,13 @@ chromium-metrics-reviews@google.com.
   <owner>jdeabreu@chromium.org</owner>
   <owner>src/android_webview/OWNERS</owner>
   <summary>
-    Recorded whenever an embedder calls WebView#saveState, for each navigation
-    entry saved, records whether any headers are associated with the entry. This
-    is logged even if the feature to save the headers to saveState is disabled.
-    This data will be used to check that no headers are currently being passed
-    through via AwContents#loadUrl or any other flow and that headers are being
-    passed through once the new AwContents#navigate method is being used.
+    Recorded whenever an embedder calls WebView#saveState or
+    WebViewCompat#serializeState, for each navigation entry saved, records
+    whether any headers are associated with the entry. This is logged even if
+    the feature to save the headers to saveState is disabled. This data will be
+    used to check that no headers are currently being passed through via
+    AwContents#loadUrl or any other flow and that headers are being passed
+    through once the new AwContents#navigate method is being used.
   </summary>
 </histogram>
 
@@ -10597,6 +10645,58 @@ chromium-metrics-reviews@google.com.
     Warning: this histogram was expired from 2022-12-04 to 2023-09-07; data may
     be missing.
   </summary>
+</histogram>
+
+<histogram name="ContextMenu.LensSupportStatus" enum="LensSupportStatus"
+    expires_after="2027-04-04">
+  <owner>benwgold@google.com</owner>
+  <owner>lens-chrome@google.com</owner>
+  <summary>
+    Whether the user supports the Lens intent and if not, the reason why.
+    Recorded only if the feature is enabled when the long-press context menu is
+    shown for an image.
+  </summary>
+</histogram>
+
+<histogram name="ContextMenu.SelectedOptionAndroid{Type}"
+    enum="ContextMenuOptionAndroid" expires_after="never">
+<!-- expires-never: part of top-line metric (internal: go/chrome-browser-nsm) -->
+
+<!-- expires-never: part of vital metric ChromeSearch.Actions -->
+
+  <owner>twellington@chromium.org</owner>
+  <owner>clank-app-team@google.com</owner>
+  <summary>
+    {Type}
+
+    The option that the user selected from a context menu on Android. This is
+    logged on Android only; check out ContextMenu.SelectedOptionIOS for iOS, and
+    ContextMenu.SelectedOptionDesktop for desktop. Note that if a menu is
+    invoked on mixed content, only one of the submetrics receives the log; read
+    the code to determine which one.
+  </summary>
+  <token key="Type" variants="ContextMenuAndroidTypes"/>
+</histogram>
+
+<histogram name="ContextMenu.Shown{Type}" enum="BooleanPresent"
+    expires_after="2027-04-11">
+  <owner>mpearson@chromium.org</owner>
+  <owner>twellington@chromium.org</owner>
+  <owner>clank-app-team@google.com</owner>
+  <summary>
+    {Type}
+
+    Recorded when a context menu is shown, sliced by whether a web contents was
+    present. (It generally should be; indeed, this code path should not be
+    followed when it is absent. For instance, invoking a context menu from the
+    new tab page or from the sad tab page will not cause an emission to this
+    histogram.) Note that this refers to link context menus, not the
+    cut-copy-paste context menus that can appear during long presses on text on
+    a web page or long presses in the omnibox. This is an Android-only metric;
+    compare with RenderViewContextMenu.Shown and RenderViewContextMenu.Used on
+    desktop.
+  </summary>
+  <token key="Type" variants="ContextMenuAndroidTypes"/>
 </histogram>
 
 <histogram name="GestureNavigation.Activated2"

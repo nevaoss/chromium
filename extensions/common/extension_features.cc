@@ -101,6 +101,8 @@ BASE_FEATURE(kApiDesktopAndroidNativeMessaging,
 BASE_FEATURE(kApiDesktopAndroidNativeMessagingBypassExtensionAllowlist,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
+BASE_FEATURE(kApiSidebar, base::FEATURE_DISABLED_BY_DEFAULT);
+
 ///////////////////////////////////////////////////////////////////////////////
 // Other Features
 ///////////////////////////////////////////////////////////////////////////////
@@ -200,6 +202,8 @@ BASE_FEATURE(kExtensionsToolbarZeroState, base::FEATURE_DISABLED_BY_DEFAULT);
 
 BASE_FEATURE(kForceWebRequestProxyForTest, base::FEATURE_DISABLED_BY_DEFAULT);
 
+BASE_FEATURE(kInitialWebUIWithoutExtensions, base::FEATURE_DISABLED_BY_DEFAULT);
+
 BASE_FEATURE(kLaunchWindowsNativeHostsDirectly,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
@@ -282,12 +286,6 @@ BASE_FEATURE_PARAM(bool,
                    &kSearchEngineExplicitChoiceDialog,
                    "escapable",
                    false);
-
-BASE_FEATURE_PARAM(bool,
-                   kSearchEngineExplicitChoiceDialogUnlimitedShows,
-                   &kSearchEngineExplicitChoiceDialog,
-                   "unlimited_shows",
-                   true);
 
 BASE_FEATURE(kSearchEngineUnconditionalDialog,
              base::FEATURE_DISABLED_BY_DEFAULT);

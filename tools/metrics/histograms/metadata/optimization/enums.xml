@@ -127,10 +127,10 @@ chromium-metrics-reviews@google.com.
 
 <enum name="InstalledModel">
   <int value="0" label="Unknown"/>
-  <int value="1" label="XXS"/>
-  <int value="2" label="XS"/>
-  <int value="3" label="v2Nano"/>
-  <int value="4" label="v3Nano"/>
+  <int value="1" label="(Obsolete) XXS"/>
+  <int value="2" label="(Obsolete) XS"/>
+  <int value="3" label="(Obsolete) v2Nano"/>
+  <int value="4" label="(Obsolete) v3Nano"/>
   <int value="5" label="v3NanoCpu"/>
   <int value="6" label="v3NanoGpu"/>
   <int value="7" label="Gemma4"/>
@@ -173,6 +173,24 @@ chromium-metrics-reviews@google.com.
 </enum>
 
 <!-- LINT.ThenChange(//components/optimization_guide/core/model_execution/manifest_broker/manifest.h:UninstallReason) -->
+
+<!-- LINT.IfChange(OnDeviceModelUpdateAttemptOutcome) -->
+
+<enum name="OnDeviceModelUpdateAttemptOutcome">
+  <int value="0" label="Succeeded"/>
+  <int value="1" label="UpToDate"/>
+  <int value="2" label="DiskFull"/>
+  <int value="3" label="Cancelled"/>
+  <int value="4" label="PolicyOrMeteredSkipped"/>
+  <int value="5" label="CleanInstallDirFailed"/>
+  <int value="6" label="DownloadError"/>
+  <int value="7" label="UnpackError"/>
+  <int value="8" label="InstallError"/>
+  <int value="9" label="UpdateCheckError"/>
+  <int value="10" label="ServiceError"/>
+</enum>
+
+<!-- LINT.ThenChange(//components/optimization_guide/core/model_execution/manifest_broker/manifest_asset_manager.h:OnDeviceModelUpdateAttemptOutcome) -->
 
 <enum name="OnDeviceModelValidationResult">
   <int value="0" label="Unknown"/>

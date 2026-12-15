@@ -428,19 +428,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Browser.ERP.MetricsReporting.EventMetricEnqueued"
-    enum="EnterpriseCloudReportingMetricEventType" expires_after="2024-12-04">
-  <owner>nancylanxiao@google.com</owner>
-  <owner>xanth@google.com</owner>
-  <owner>domfc@google.com</owner>
-  <owner>cbe-cep-eng@google.com</owner>
-  <summary>
-    Recorded when the MetricEventObserverManager enqueues an event metric. It
-    counts occurences of the event type that was extracted from the event
-    payload.
-  </summary>
-</histogram>
-
 <histogram name="Browser.ERP.MetricsReporting.{MetricCollector}NoMetricData"
     enum="EnterpriseCloudReportingDestination" expires_after="2027-05-01">
   <owner>nancylanxiao@google.com</owner>
@@ -1472,15 +1459,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="BrowserRenderProcessHost.Cleanup.Total" enum="Boolean"
-    expires_after="2024-04-28">
-  <owner>mych@chromium.org</owner>
-  <owner>bfcache-dev@chromium.org</owner>
-  <summary>
-    Records true when an attempt is made to clean up a RenderProcessHost.
-  </summary>
-</histogram>
-
 <histogram name="BrowserRenderProcessHost.DisconnectedAlive"
     enum="RendererType" expires_after="never">
 <!-- expires-never: For monitoring stability regressions. -->
@@ -1629,13 +1607,6 @@ chromium-metrics-reviews@google.com.
     Recorded when RenderProcessHostImpl::GetProcessHostForSiteInstance is
     called.
   </summary>
-</histogram>
-
-<histogram name="BrowserRenderProcessHost.SpareCount" units="spares"
-    expires_after="2025-08-24">
-  <owner>pmonette@chromium.org</owner>
-  <owner>catan-team@chromium.org</owner>
-  <summary>Count of spare renderers. Recorded every 2 minutes.</summary>
 </histogram>
 
 <histogram name="BrowserRenderProcessHost.SpareProcessDelayTime" units="ms"
@@ -2134,16 +2105,6 @@ chromium-metrics-reviews@google.com.
     Whether there is a wildcard (&quot;*&quot;) rule in the
     BrowserSwitcherUrlList policy. Measured when the BrowserSwitcherUrlList
     policy gets updated. Desktop Chrome only.
-  </summary>
-</histogram>
-
-<histogram name="DigitalAssetLinks.NumFingerprints" units="NumFingerprints"
-    expires_after="M116">
-  <owner>swestphal@chromium.org</owner>
-  <owner>rayankans@chromium.org</owner>
-  <summary>
-    Records the number of fingerprints in assetlinks.json for every performed
-    Digital Asset Link validation with a valid `sha256_cert_fingerprints`-entry.
   </summary>
 </histogram>
 

@@ -31,6 +31,7 @@
 #include <math.h>
 
 #include <ostream>
+#include <ranges>
 
 #include "base/auto_reset.h"
 #include "base/containers/span.h"
@@ -60,6 +61,7 @@
 #include "third_party/blink/renderer/core/dom/indexed_pseudo_element.h"
 #include "third_party/blink/renderer/core/dom/shadow_root.h"
 #include "third_party/blink/renderer/core/dom/slot_assignment_engine.h"
+#include "third_party/blink/renderer/core/dom/slot_assignment_recalc_in_progress_scope.h"
 #include "third_party/blink/renderer/core/editing/character_range_mapper.h"
 #include "third_party/blink/renderer/core/editing/editing_utilities.h"
 #include "third_party/blink/renderer/core/editing/frame_selection.h"
@@ -1970,7 +1972,7 @@ String AXObject::KeyboardShortcut() const {
       modifier_string_builder.Append("Shift+");
     if (modifiers & WebInputEvent::kMetaKey)
       modifier_string_builder.Append("Win+");
-    *modifier_string = modifier_string_builder.ToString();
+    *modifier_string = modifier_string_builder.ReleaseString();
   }
 
   return StrCat({*modifier_string, access_key});
@@ -5045,7 +5047,7 @@ String AXObject::SimplifyName(const String& str,
   if (has_after_space) {
     result.Append(' ');
   }
-  return result.ToString();
+  return result.ReleaseString();
 }
 
 String AXObject::ComputedName(ax::mojom::blink::NameFrom* name_from_out) const {
@@ -5580,7 +5582,7 @@ String AXObject::TextFromElements(
     return String();
   if (related_objects)
     *related_objects = local_related_objects;
-  return accumulated_text.ToString();
+  return accumulated_text.ReleaseString();
 }
 
 // static
@@ -6769,6 +6771,26 @@ const AXObject::AXObjectVector AXObject::UnignoredChildrenSlow() {
   // ignored objects ,those are the ones that are one level deep.
 
   AXObjectVector unignored_children;
+  if (RuntimeEnabledFeatures::AccessibilityLinearUnignoredChildrenEnabled()) {
+    // Collect the children in order, replacing each ignored child with its own
+    // children. A stack of the children left to visit avoids stepping between
+    // siblings, which searches the parent's child list each time and made this
+    // quadratic.
+    AXObjectVector pending;
+    pending.append_range(std::views::reverse(CachedChildrenIncludingIgnored()));
+    while (!pending.empty()) {
+      AXObject* child = pending.back();
+      pending.pop_back();
+      if (child->IsIgnored()) {
+        pending.append_range(
+            std::views::reverse(child->CachedChildrenIncludingIgnored()));
+        continue;
+      }
+      unignored_children.push_back(child);
+    }
+    return unignored_children;
+  }
+
   AXObject* child = FirstChildIncludingIgnored();
   while (child && child != this) {
     if (child->IsIgnored()) {
@@ -7295,7 +7317,7 @@ void AXObject::SetNeedsToUpdateChildren(bool update) {
 
 // static
 bool AXObject::CanSafelyUseFlatTreeTraversalNow(Document& document) {
-  return !document.IsFlatTreeTraversalForbidden() &&
+  return !SlotAssignmentRecalcInProgressScope::IsFlatTreeTraversalForbidden() &&
          !document.GetSlotAssignmentEngine().HasPendingSlotAssignmentRecalc();
 }
 
@@ -8831,13 +8853,37 @@ bool AXObject::HasARIAOwns(Element* element) {
   // from all users does not actually get to own anything, per
   // AXRelationCache::IsValidOwner().
 
+  // An aria-owns content attribute on the element takes precedence over
+  // ElementInternals, even when it is empty. This matches
+  // Element::ElementsFromAttributeOrInternals(), which is what
+  // AXRelationCache::UpdateAriaOwnsWithCleanLayout() uses to resolve the owned
+  // children. FastGetAttribute() is used rather than AriaAttribute() because
+  // the latter falls back to ElementInternals.
   const AtomicString& aria_owns =
-      AriaAttribute(*element, html_names::kAriaOwnsAttr);
+      element->FastGetAttribute(html_names::kAriaOwnsAttr);
+  if (!aria_owns.IsNull()) {
+    // Either IDs, or element references set via ariaOwnsElements on the
+    // element. The ariaOwnsElements setter leaves an empty aria-owns content
+    // attribute behind.
+    return !aria_owns.empty() ||
+           element->HasExplicitlySetAttrAssociatedElements(
+               html_names::kAriaOwnsAttr);
+  }
 
-  // TODO(accessibility): do we need to check !AriaOwnsElements.empty() ? Is
-  // that fundamentally different from HasExplicitlySetAttrAssociatedElements()?
-  return !aria_owns.empty() || element->HasExplicitlySetAttrAssociatedElements(
-                                   html_names::kAriaOwnsAttr);
+  const ElementInternals* internals = element->GetElementInternals();
+  if (!internals) {
+    return false;
+  }
+
+  // IDs set via ElementInternals.
+  if (!GetInternalsAttribute(*element, html_names::kAriaOwnsAttr).empty()) {
+    return true;
+  }
+
+  // Element references set via ariaOwnsElements on ElementInternals.
+  const FrozenArray<Element>* internals_owns_elements =
+      internals->GetElementArrayAttribute(html_names::kAriaOwnsAttr);
+  return internals_owns_elements && !internals_owns_elements->empty();
 }
 
 // static

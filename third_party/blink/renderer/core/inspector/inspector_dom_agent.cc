@@ -68,6 +68,7 @@
 #include "third_party/blink/renderer/core/dom/pseudo_element.h"
 #include "third_party/blink/renderer/core/dom/range.h"
 #include "third_party/blink/renderer/core/dom/shadow_root.h"
+#include "third_party/blink/renderer/core/dom/slot_assignment_recalc_in_progress_scope.h"
 #include "third_party/blink/renderer/core/dom/static_node_list.h"
 #include "third_party/blink/renderer/core/dom/text.h"
 #include "third_party/blink/renderer/core/dom/xml_document.h"
@@ -1046,11 +1047,28 @@ protocol::Response InspectorDOMAgent::getTopLayerElements(
     return protocol::Response::ServerError("DOM agent hasn't been enabled");
 
   *result = std::make_unique<protocol::Array<int>>();
-  for (const auto& document : Documents()) {
+  const HeapVector<Member<Document>> documents = Documents();
+  // Pushing a node to the frontend can serialize <slot> elements, which
+  // recalculates the slot assignment. That can remove elements from the top
+  // layer, e.g. the ::backdrop of a dialog that is no longer slotted. So push
+  // from a copy of each list, and do it for all documents before collecting
+  // any ids, since pushing a node in a subframe also serializes its ancestors
+  // in the parent document.
+  for (const auto& document : documents) {
+    const HeapVector<Member<Element>> elements = document->TopLayerElements();
+    for (const auto& element : elements) {
+      if (element->IsInTopLayer()) {
+        PushNodePathToFrontend(element);
+      }
+    }
+  }
+  // Report the elements that are in the top layer now. Looking up a bound id
+  // has no side effects, so the lists cannot change during this pass.
+  for (const auto& document : documents) {
     for (const auto& element : document->TopLayerElements()) {
-      int node_id = PushNodePathToFrontend(element);
-      if (node_id)
+      if (int node_id = BoundNodeId(element)) {
         (*result)->emplace_back(node_id);
+      }
     }
   }
 
@@ -2762,9 +2780,8 @@ InspectorDOMAgent::BuildDistributedNodesForSlot(HTMLSlotElement* slot_element) {
   // while a slot assignment recalc is already running (e.g. a paused debugger
   // session inspecting DOM). Synchronous protocol commands still recalc on
   // demand, including for detached trees.
-  const bool skip_recalc =
-      suppress_slot_assignment_recalc_ ||
-      slot_element->GetDocument().IsInSlotAssignmentRecalc();
+  const bool skip_recalc = suppress_slot_assignment_recalc_ ||
+                           SlotAssignmentRecalcInProgressScope::IsActive();
   const HeapVector<Member<Node>>& nodes =
       skip_recalc ? slot_element->AssignedNodesNoRecalc()
                   : slot_element->AssignedNodes();

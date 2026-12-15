@@ -39,11 +39,10 @@ const base::Feature* const kFeaturesExposedToJava[] = {
     &switches::kMigrateAccountManagerDelegate,
     &switches::kFullscreenSigninMediatorStateMachine,
     &switches::kFullscreenSignInPromoUseDate,
+    &switches::kGaiaAndAvatarCustomization,
     &switches::kHandleMdmErrorsForDasherAccountsOnAndroid,
     &switches::kSmartEmailLineBreaking,
     &switches::kSupportWebSigninAddSession,
-    &switches::kSignOutDeletesBrowsingData,
-    &switches::kSignOutOfChrome,
     &switches::kSkipRefreshTokenCheckInIdentityManager,
     &switches::kChromeAndroidIdentitySurveyFirstRun,
     &switches::kChromeAndroidIdentitySurveyWeb,
@@ -57,7 +56,6 @@ const base::Feature* const kFeaturesExposedToJava[] = {
     &switches::kSigninButtonProfileMenuErrorCard,
     &switches::kSigninButtonProfileMenuRefinements,
     &switches::kSigninLevelUpButton,
-    &switches::kSwitchToIncognitoInSettings,
 };
 
 // static

@@ -36,6 +36,7 @@
 #include "base/test/scoped_feature_list.h"
 #include "base/test/test_future.h"
 #include "base/threading/thread_restrictions.h"
+#include "base/timer/timer.h"
 #include "base/values.h"
 #include "build/build_config.h"
 #include "chrome/app/chrome_command_ids.h"
@@ -137,6 +138,7 @@
 #include "components/omnibox/browser/omnibox_client.h"
 #include "components/omnibox/browser/omnibox_popup_selection.h"
 #include "components/omnibox/browser/omnibox_pref_names.h"
+#include "components/omnibox/browser/omnibox_text_util.h"
 #include "components/omnibox/browser/page_classification_functions.h"
 #include "components/omnibox/common/composebox_features.h"
 #include "components/omnibox/common/omnibox_features.h"
@@ -171,6 +173,7 @@
 #include "third_party/blink/public/common/page/drag_operation.h"
 #include "third_party/metrics_proto/omnibox_event.pb.h"
 #include "third_party/omnibox_proto/aim_eligibility_response.pb.h"
+#include "third_party/omnibox_proto/groups.pb.h"
 #include "ui/accessibility/ax_action_data.h"
 #include "ui/base/clipboard/clipboard.h"
 #include "ui/base/clipboard/clipboard_buffer.h"
@@ -195,9 +198,11 @@
 #include "ui/events/event_constants.h"
 #include "ui/events/event_utils.h"
 #include "ui/events/keycodes/keyboard_codes.h"
+#include "ui/gfx/canvas.h"
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/point_conversions.h"
 #include "ui/gfx/geometry/point_f.h"
+#include "ui/gfx/geometry/size.h"
 #include "ui/gfx/render_text.h"
 #include "ui/gfx/text_constants.h"
 #include "ui/shell_dialogs/fake_select_file_dialog.h"
@@ -347,6 +352,31 @@ DEFINE_LOCAL_STATE_IDENTIFIER_VALUE(ContextMenuClipboardTextObserver,
                                     kContextMenuClipboardText);
 #endif  // !BUILDFLAG(IS_MAC)
 
+// Non-nesting delay observer for Kombucha sequences. Avoids spinning a nested
+// `base::RunLoop` inside a `Do()` step, which on macOS can deadlock
+// `MessagePumpCFRunLoopBase::delayed_work_timer_` when the step runs inside
+// `RunDelayedWorkTimer()`.
+class DelayElapsedStateObserver : public ui::test::StateObserver<bool> {
+ public:
+  explicit DelayElapsedStateObserver(base::TimeDelta delay) {
+    timer_.Start(FROM_HERE, delay,
+                 base::BindOnce(&DelayElapsedStateObserver::OnTimerFired,
+                                base::Unretained(this)));
+  }
+  ~DelayElapsedStateObserver() override = default;
+
+  // ui::test::StateObserver<bool>:
+  bool GetStateObserverInitialState() const override { return false; }
+
+ private:
+  void OnTimerFired() { OnStateObserverStateChanged(true); }
+
+  base::OneShotTimer timer_;
+};
+
+DEFINE_LOCAL_STATE_IDENTIFIER_VALUE(DelayElapsedStateObserver,
+                                    kPopupTransitionLockoutElapsed);
+
 #if BUILDFLAG(IS_CHROMEOS)
 // Returns the first `views::Button` in the view tree rooted at `root` (searched
 // depth-first, starting with `root` itself) whose tooltip is `tooltip`, or null
@@ -402,20 +432,13 @@ class FullWebUIOmniboxInteractiveTestBase
  protected:
   auto GetActivePopupWebView() {
     return base::BindLambdaForTesting([this]() -> views::View* {
-      auto* browser_view = BrowserView::GetBrowserViewForBrowser(browser());
-      if (!browser_view || !browser_view->GetLocationBar()) {
-        return nullptr;
-      }
-      auto* popup_view = static_cast<OmniboxPopupViewWebUI*>(
-          browser_view->GetLocationBar()->GetOmniboxPopupView());
-      if (!popup_view || !popup_view->popup_host()) {
-        return nullptr;
-      }
-      return popup_view->popup_host()->GetWebUIContent();
+      return GetPopupWebUIContentForBrowser(browser());
     });
   }
 
-  auto CheckWebUIInputFocus(bool expected_focus) {
+  auto CheckWebUIInputFocus(
+      bool expected_focus,
+      ui::ElementIdentifier popup_web_view = kPopupWebView) {
     DEFINE_LOCAL_CUSTOM_ELEMENT_EVENT_TYPE(kWebUIInputFocusChanged);
     StateChange focus_changed;
     focus_changed.event = kWebUIInputFocusChanged;
@@ -434,7 +457,7 @@ class FullWebUIOmniboxInteractiveTestBase
             })",
         expected_focus ? "true" : "false");
     focus_changed.continue_across_navigation = true;
-    return WaitForStateChange(kPopupWebView, focus_changed);
+    return WaitForStateChange(popup_web_view, focus_changed);
   }
 
   auto WaitForLocationBarFocusRingHidden() {
@@ -714,7 +737,9 @@ class FullWebUIOmniboxInteractiveTestBase
         WaitForOmniboxFocus(true));
   }
 
-  auto WaitForWebUIInputValue(const std::string& expected_value) {
+  auto WaitForWebUIInputValue(
+      const std::string& expected_value,
+      ui::ElementIdentifier popup_web_view = kPopupWebView) {
     DEFINE_LOCAL_CUSTOM_ELEMENT_EVENT_TYPE(kWebUIInputValueChanged);
     StateChange value_changed;
     value_changed.event = kWebUIInputValueChanged;
@@ -722,7 +747,7 @@ class FullWebUIOmniboxInteractiveTestBase
     value_changed.test_function = base::StringPrintf(
         "(el) => el && el.value === '%s'", expected_value.c_str());
     value_changed.continue_across_navigation = true;
-    return WaitForStateChange(kPopupWebView, value_changed);
+    return WaitForStateChange(popup_web_view, value_changed);
   }
 
   auto InputWebUIText(const std::string& text) {
@@ -828,6 +853,23 @@ class FullWebUIOmniboxInteractiveTestBase
         ClickMouse());
   }
 
+  // Waits until `element` is rendered and lies entirely inside the viewport of
+  // a popup WebView (`kPopupWebView` or `kAimPopupWebView`). The popup widget
+  // resizes to fit its content after the content lays out, so an element in a
+  // newly added row can have a size while it is still outside the widget, where
+  // `ClickPopupElement()` can't target it.
+  auto WaitForPopupElementInViewport(const ui::ElementIdentifier& contents_id,
+                                     const DeepQuery& element) {
+    return InAnyContext(WaitForJsConditionAt(contents_id, element, R"((el) => {
+      if (!el) {
+        return false;
+      }
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && r.left >= 0 && r.top >= 0 &&
+             r.right <= window.innerWidth && r.bottom <= window.innerHeight;
+    })"));
+  }
+
   auto ClearWebUIText() {
     return Steps(InAnyContext(ExecuteJsAt(kPopupWebView, kWebUIInput,
                                           R"(el => {
@@ -864,18 +906,26 @@ class FullWebUIOmniboxInteractiveTestBase
                                 "el.selectionEnd === el.value.length");
   }
 
-  // Sends a real key press to the popup for each character of `text`, which
-  // must be lowercase ASCII letters. Unlike `InputWebUIText()`, which sets the
+  // Sends a real key press to a popup WebView (`kPopupWebView` or
+  // `kAimPopupWebView`) for each character of `text`, which must be lowercase
+  // ASCII letters, digits, or spaces. Unlike `InputWebUIText()`, which sets the
   // input's value from JS, this goes through the platform's key event routing
   // to the popup widget and Blink's text editing, as real typing does.
-  auto TypeWebUITextWithKeyPresses(std::string_view text) {
+  auto TypeWebUITextWithKeyPresses(
+      std::string_view text,
+      const ui::ElementIdentifier& contents_id = kPopupWebView) {
     MultiStep steps;
     for (const char c : text) {
-      CHECK(base::IsAsciiLower(c));
-      AddStep(steps, InAnyContext(SendKeyPress(
-                         kPopupWebView,
-                         static_cast<ui::KeyboardCode>(ui::VKEY_A + (c - 'a')),
-                         ui::EF_NONE)));
+      ui::KeyboardCode key;
+      if (c == ' ') {
+        key = ui::VKEY_SPACE;
+      } else if (base::IsAsciiLower(c)) {
+        key = static_cast<ui::KeyboardCode>(ui::VKEY_A + (c - 'a'));
+      } else {
+        CHECK(base::IsAsciiDigit(c));
+        key = static_cast<ui::KeyboardCode>(ui::VKEY_0 + (c - '0'));
+      }
+      AddStep(steps, InAnyContext(SendKeyPress(contents_id, key, ui::EF_NONE)));
     }
     return steps;
   }
@@ -1032,17 +1082,20 @@ class FullWebUIOmniboxInteractiveTestBase
 
   // Waits for the 100ms popup transition state lock that
   // `LocationBarView::OnPopupStateChanged` uses to suppress rapid popup
-  // transitions.
-  // TODO(b/514810983): Remove this helper once the transition lock is removed
-  // from `LocationBarView`.
+  // transitions. Uses a non-nested Kombucha state observer rather than a nested
+  // `base::RunLoop` so the outer `RunLoop` can unwind out of
+  // `MessagePumpCFRunLoopBase::RunDelayedWorkTimer()` on macOS before the timer
+  // fires.
+  // TODO(crbug.com/514810983): Remove this helper once the transition lock is
+  // removed from `LocationBarView`.
   auto WaitForPopupTransitionLockout(
       base::TimeDelta delay = base::Milliseconds(150)) {
-    return Do([delay]() {
-      base::RunLoop run_loop(base::RunLoop::Type::kNestableTasksAllowed);
-      base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(
-          FROM_HERE, run_loop.QuitClosure(), delay);
-      run_loop.Run();
-    });
+    auto steps =
+        Steps(ObserveState(kPopupTransitionLockoutElapsed, std::move(delay)),
+              WaitForState(kPopupTransitionLockoutElapsed, true),
+              StopObservingState(kPopupTransitionLockoutElapsed));
+    AddDescriptionPrefix(steps, "WaitForPopupTransitionLockout()");
+    return steps;
   }
 
   // Opens a New Tab Page, whose permanent text is empty, and waits for the
@@ -1110,16 +1163,28 @@ class FullWebUIOmniboxInteractiveTestBase
     });
   }
 
-  // Returns `target_browser`'s popup widget, or null if there is none (it is
-  // destroyed on hide when `kOmniboxFullWebUIDestroyWidgetOnHide` is enabled).
-  static views::Widget* GetPopupWidget(BrowserWindowInterface* target_browser) {
+  static OmniboxController* GetOmniboxController(
+      BrowserWindowInterface* target_browser) {
+    auto* view = BrowserView::GetBrowserViewForBrowser(target_browser);
+    auto* location_bar = view ? view->GetLocationBar() : nullptr;
+    return location_bar ? location_bar->GetOmniboxController() : nullptr;
+  }
+
+  static OmniboxPopupWebUIBaseContent* GetPopupWebUIContentForBrowser(
+      BrowserWindowInterface* target_browser) {
     auto* view = BrowserView::GetBrowserViewForBrowser(target_browser);
     auto* location_bar = view ? view->GetLocationBar() : nullptr;
     OmniboxPopupView* popup_view =
         location_bar ? location_bar->GetOmniboxPopupView() : nullptr;
     OmniboxPopupHost* host = popup_view ? popup_view->popup_host() : nullptr;
+    return host ? host->GetWebUIContent() : nullptr;
+  }
+
+  // Returns `target_browser`'s popup widget, or null if there is none (it is
+  // destroyed on hide when `kOmniboxFullWebUIDestroyWidgetOnHide` is enabled).
+  static views::Widget* GetPopupWidget(BrowserWindowInterface* target_browser) {
     OmniboxPopupWebUIBaseContent* content =
-        host ? host->GetWebUIContent() : nullptr;
+        GetPopupWebUIContentForBrowser(target_browser);
     return content ? content->GetWidget() : nullptr;
   }
 
@@ -1435,7 +1500,8 @@ class FullWebUIOmniboxInteractiveTest
     : public FullWebUIOmniboxInteractiveTestBase,
       public testing::WithParamInterface<bool> {
  public:
-  FullWebUIOmniboxInteractiveTest() {
+  explicit FullWebUIOmniboxInteractiveTest(
+      std::optional<bool> enable_desktop_widget = std::nullopt) {
     std::vector<base::test::FeatureRef> enabled_features = {
         omnibox::internal::kWebUIOmniboxFullPopup};
     std::vector<base::test::FeatureRef> disabled_features = {
@@ -1451,6 +1517,10 @@ class FullWebUIOmniboxInteractiveTest
     } else {
       disabled_features.push_back(features::kWebUIToolbar);
       disabled_features.push_back(features::kWebUILocationBar);
+    }
+    if (enable_desktop_widget.has_value()) {
+      (*enable_desktop_widget ? enabled_features : disabled_features)
+          .push_back(features::kOmniboxPopupDesktopWidget);
     }
     feature_list_.InitWithFeatures(enabled_features, disabled_features);
   }
@@ -1952,9 +2022,153 @@ class FullWebUIOmniboxInteractiveTest
         "WaitForBrowserWidgetActive");
   }
 
+  // Waits until `TemplateURLService` has loaded and the WebUI searchbox's
+  // `KeywordModeManager` has received both the default search engine keyword
+  // and its matching `InputKeywordModel` entry.
+  auto WaitForDefaultSearchKeywordReady() {
+    return Steps(
+        Do([this]() {
+          search_test_utils::WaitForTemplateURLServiceToLoad(
+              TemplateURLServiceFactory::GetForProfile(
+                  browser()->GetProfile()));
+        }),
+        WaitForJsConditionAt(
+            kPopupWebView, kPopupSearchbox,
+            "(el) => {"
+            "  const dse = el?.keywordModeManager?.defaultSearchEngineKeyword;"
+            "  return !!dse && el.keywordModeManager.availableKeywordModels"
+            "      .some(m => m.keyword.toLowerCase() === dse.toLowerCase());"
+            "}"));
+  }
+
+  // Asserts that the popup is in "Search Google" keyword mode with an empty
+  // input, types `query` with real key presses, presses Enter, and verifies
+  // navigation to the Google search results page for `query`.
+  auto VerifyDefaultSearchKeywordModeAndCommitSearch(std::string_view query) {
+    static const DeepQuery kInputKeywordChip = {
+        "omnibox-full-app", "omnibox-popup-searchbox", "cr-searchbox-input",
+        "#keyword"};
+    const std::string query_str(query);
+    return Steps(
+        WaitForPopupActive(), WaitForWebUIKeywordMode(true),
+        WaitForMatch(kPopupWebView, kInputKeywordChip, "Search Google"),
+        InAnyContext(WaitForWebUIInputValue("")),
+        InAnyContext(CheckWebUIInputSelection(0, 0)), WaitForOmniboxText(u""),
+        CheckUserInputInProgress(true), TypeWebUITextWithKeyPresses(query),
+        InAnyContext(WaitForWebUIInputValue(query_str)),
+        WaitForOmniboxText(base::ASCIIToUTF16(query)),
+        WaitForWebUIKeywordMode(true), WaitForEditModelKeywordSelected(true),
+        CheckResult(
+            [this]() {
+              const auto* dse = TemplateURLServiceFactory::GetForProfile(
+                                    browser()->GetProfile())
+                                    ->GetDefaultSearchProvider();
+              return dse &&
+                     GetOmniboxControllerForTest()->edit_model()->keyword() ==
+                         dse->keyword();
+            },
+            true, "CheckDefaultSearchProviderKeywordSelected"),
+        WaitForJsConditionAt(
+            kPopupWebView, kPopupSearchbox,
+            base::StringPrintf("(el) => !!el && el.dropdownIsVisible && "
+                               "el.result?.input === %s",
+                               base::GetQuotedJSONString(query).c_str())),
+        InAnyContext(SendKeyPress(kPopupWebView, ui::VKEY_RETURN, ui::EF_NONE)
+                         .SetMustRemainVisible(false)),
+        WaitForGoogleSearch(kTab1, {{"q", query_str}}),
+        InAnyContext(WaitForHide(OmniboxPopupPresenter::kRoundedResultsFrame)),
+        WaitForOmniboxFocus(false));
+  }
+
+  // Opens an HTTPS page, blurs the omnibox so the webpage holds focus, sends
+  // `key` + `modifiers` to the browser window to enter "Search Google" keyword
+  // mode, then types "cats" and commits the search with Enter.
+  void RunFocusSearchShortcutFromPageThenSearch(ui::KeyboardCode key,
+                                                int modifiers) {
+    ASSERT_TRUE(embedded_https_test_server().Start());
+    const GURL url = embedded_https_test_server().GetURL("/title1.html");
+    const std::string display_url = url.spec().substr(strlen("https://"));
+
+    RunTestSequence(
+        OpenInitialTabAndFocusOmnibox(kTab1, url),
+        WaitForWebUIInputValue(display_url), WaitForDefaultSearchKeywordReady(),
+        ClickWebPageBody(kTab1),
+        InAnyContext(WaitForHide(OmniboxPopupPresenter::kRoundedResultsFrame)),
+        UninstrumentWebContents(kPopupWebView), WaitForOmniboxFocus(false),
+        WaitForBrowserWidgetActive(), WaitForPopupTransitionLockout(),
+        SendKeyPress(kBrowserViewElementId, key, modifiers),
+        InAnyContext(WaitForShow(OmniboxPopupPresenter::kRoundedResultsFrame)),
+        InAnyContext(
+            InstrumentNonTabWebView(kPopupWebView, GetActivePopupWebView())),
+        WaitForOmniboxFocus(true), WaitForPopupActive(),
+        VerifyDefaultSearchKeywordModeAndCommitSearch("cats"));
+  }
+
+  // Opens an HTTPS page, clicks the unfocused omnibox so the popup opens on an
+  // unedited steady-state URL, sends `key` + `modifiers` to the popup to enter
+  // "Search Google" keyword mode, then types "cats" and commits the search with
+  // Enter.
+  void RunFocusSearchShortcutWhileFocusedThenSearch(ui::KeyboardCode key,
+                                                    int modifiers) {
+    ASSERT_TRUE(embedded_https_test_server().Start());
+    const GURL url = embedded_https_test_server().GetURL("/title1.html");
+    const std::string display_url = url.spec().substr(strlen("https://"));
+
+    RunTestSequence(
+        WaitForBrowserActive(), AddInstrumentedTab(kTab1, url),
+        WaitForWebContentsReady(kTab1), ClickUnfocusedOmnibox(),
+        WaitForPopupReady(), WaitForWebUIInputValue(display_url),
+        InAnyContext(CheckWebUIInputSelection(0, display_url.length())),
+        CheckUserInputInProgress(false), WaitForDefaultSearchKeywordReady(),
+        WaitForPopupActive(),
+        InAnyContext(SendKeyPress(kPopupWebView, key, modifiers)),
+        VerifyDefaultSearchKeywordModeAndCommitSearch("cats"));
+  }
+
   auto CheckFindBarFocused() {
     return CheckResult([this]() { return GetFindBar()->HasFocus(); }, true,
                        "CheckFindBarFocused");
+  }
+
+  // Verifies that switching tabs gives focus back to the find bar in one tab
+  // and to the omnibox in the other, as
+  // `FindBarViewsUiTest.FocusRestoreOnTabSwitch` does for the Views omnibox.
+  void RunFindBarFocusRestoreOnTabSwitchTest() {
+    base::AutoReset<bool> disable_animations =
+        FindBarHost::SetEnableAnimationsForTesting(false);
+    auto show_find_bar_and_search = [this](std::u16string text) {
+      return Steps(Do([this]() { FindBarController::From(browser())->Show(); }),
+                   PollUntil(
+                       [this]() {
+                         return GetFindBar()->IsFindBarVisible() &&
+                                GetFindBar()->HasFocus();
+                       },
+                       "WaitForFindBarFocused"),
+                   EnterText(FindBarView::kTextField, std::move(text)));
+    };
+
+    RunTestSequence(
+        // Open tab A (index 1) and search for "a".
+        WaitForBrowserActive(),
+        AddInstrumentedTab(kTab1, GURL("chrome://version/")),
+        WaitForWebContentsReady(kTab1), WaitForPopupTransitionLockout(),
+        show_find_bar_and_search(u"a"),
+        // Open tab B (index 2), search for "b", then focus its omnibox.
+        AddInstrumentedTab(kTab2, GURL("chrome://version/")),
+        WaitForWebContentsReady(kTab2), WaitForPopupTransitionLockout(),
+        show_find_bar_and_search(u"b"),
+        SendKeyPress(kBrowserViewElementId, ui::VKEY_L,
+                     ui::EF_PLATFORM_ACCELERATOR),
+        WaitForPopupActive(),
+        // Select tab A. Its find bar gets focus back, and keeps it.
+        SwitchTab(kTabStripElementId, 1), WaitForPopupDismissed(),
+        WaitForBrowserWidgetActive(),
+        PollUntil([this]() { return GetFindBar()->HasFocus(); },
+                  "WaitForFindBarFocusedInTabA"),
+        WaitForPopupTransitionLockout(), CheckFindBarFocused(),
+        // Select tab B. Its omnibox gets focus back, and keeps it.
+        SwitchTab(kTabStripElementId, 2), WaitForPopupActive(),
+        WaitForPopupTransitionLockout(), WaitForPopupActive());
   }
 
   // Waits until the active tab's find session searches for `text` and has
@@ -2038,6 +2252,39 @@ class FullWebUIOmniboxInteractiveTest
     return Steps(CheckResult([this]() { return browser_painted_as_inactive_; },
                              false, "CheckBrowserNeverPaintedAsInactive"),
                  Do([this]() { paint_as_active_subscription_ = {}; }));
+  }
+
+  auto WaitForNoWebUIFocusRing() {
+    return InAnyContext(WaitForJsConditionAt(
+        kPopupWebView, kPopupSearchbox,
+        "(el) => {\n"
+        "  if (!el || el.hasAttribute('is-logically-focused_')) {\n"
+        "    return false;\n"
+        "  }\n"
+        "  const wrapper = el.shadowRoot.querySelector('#inputWrapper');\n"
+        "  if (!wrapper || wrapper.matches(':focus-within')) {\n"
+        "    return false;\n"
+        "  }\n"
+        "  const boxShadow = getComputedStyle(wrapper).boxShadow;\n"
+        "  return !/0px 0px 0px 1px(,|$)/.test(boxShadow);\n"
+        "}"));
+  }
+
+  auto CheckNoLocationBarFocusRing() {
+    return If(
+        [this]() {
+          return BrowserView::GetBrowserViewForBrowser(browser())
+                     ->GetLocationBarView() != nullptr;
+        },
+        Then(WaitForLocationBarFocusRingHidden(),
+             CheckLocationBarFocusRing(false)));
+  }
+
+  auto ClickUnfocusedWebUIInput() {
+    return InSameContextAs(
+        kPopupWebView,
+        MoveMouseTo(kPopupWebView, DeepQueryToRelativePosition(kWebUIInput)),
+        ClickMouse(ui_controls::LEFT, /*release=*/false), ReleaseMouse());
   }
 
  private:
@@ -2330,9 +2577,10 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
     (defined(MEMORY_SANITIZER) || defined(ADDRESS_SANITIZER) || \
      defined(THREAD_SANITIZER) || !defined(NDEBUG))
   if (IsWebUIToolbarEnabled()) {
-    GTEST_SKIP() << "TODO(b/578703415): With the WebUI toolbar, the typed "
-                    "character flakily never shows up in the WebUI input on "
-                    "Linux sanitizer and debug builds.";
+    GTEST_SKIP()
+        << "TODO(crbug.com/578703415): With the WebUI toolbar, the typed "
+           "character flakily never shows up in the WebUI input on "
+           "Linux sanitizer and debug builds.";
   }
 #endif
   ASSERT_TRUE(embedded_https_test_server().Start());
@@ -2652,6 +2900,68 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
       WaitForGoogleSearch(kTab1, {{"q", "hello"}}));
 }
 
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest, DraftingFlowOnNtp) {
+  RunTestSequence(
+      // 1. Start on the initial NTP with the omnibox focused.
+      FocusOmniboxOnInitialNtp(kTab1), WaitForPopupActive(),
+      CheckPageClassification(&omnibox::IsNTPPage),
+      InAnyContext(WaitForWebUIInputValue("")),
+
+      // 2. Type "hello world" with real key presses; suggestions open.
+      TypeWebUITextWithKeyPresses("hello"),
+      InAnyContext(SendKeyPress(kPopupWebView, ui::VKEY_SPACE, ui::EF_NONE)),
+      TypeWebUITextWithKeyPresses("world"),
+      InAnyContext(WaitForWebUIInputValue("hello world")),
+      WaitForOmniboxText(u"hello world"), CheckUserInputInProgress(true),
+      WaitForVerbatimMatch(kPopupWebView, kDefaultMatchSuggestion,
+                           "hello world"),
+      WaitForMatch(kPopupWebView, kFirstSuggestionMatchPrimaryText,
+                   "suggestion-1"),
+      WaitForJsConditionAt(kPopupWebView, kPopupSearchbox,
+                           "(el) => el && el.dropdownIsVisible"),
+
+      // 3. Click outside: dropdown closes, draft stays with no focus ring.
+      ClickWebPageBody(kTab1),
+      WaitForJsConditionAt(kPopupWebView, kPopupSearchbox,
+                           "(el) => el && !el.dropdownIsVisible"),
+      InAnyContext(WaitForShow(OmniboxPopupPresenter::kRoundedResultsFrame)),
+      CheckPopupState(OmniboxPopupState::kFull),
+      WaitForVisibleOmniboxUnfocused(),
+      InAnyContext(WaitForWebUIInputValue("hello world")),
+      WaitForOmniboxText(u"hello world"), CheckUserInputInProgress(true),
+      InAnyContext(CheckWebUIInputSelection(0, 0)), WaitForNoWebUIFocusRing(),
+      CheckNoLocationBarFocusRing(),
+
+      // 4. Click back in: full text is selected and dropdown stays closed.
+      WaitForPopupToStopForwardingMouseEvents(), ClickUnfocusedWebUIInput(),
+      WaitForOmniboxFocus(true), WaitForPopupActive(),
+      InAnyContext(WaitForWebUIInputValue("hello world")),
+      InAnyContext(CheckWebUIInputSelection(0, 11)),
+      WaitForJsConditionAt(kPopupWebView, kPopupSearchbox,
+                           "(el) => el && !el.dropdownIsVisible"),
+      WaitForInputWrapperFocusRing(true),
+
+      // 5. Click before "world" (offset 6): caret is placed there.
+      ClickWebUIInputAtCharOffset(6), WaitForOmniboxFocus(true),
+      InAnyContext(WaitForWebUIInputValue("hello world")),
+      InAnyContext(CheckWebUIInputSelection(6, 6)),
+      WaitForJsConditionAt(kPopupWebView, kPopupSearchbox,
+                           "(el) => el && !el.dropdownIsVisible"),
+
+      // 6. Type at the caret: text inserts in place and suggestions reopen.
+      TypeWebUITextWithKeyPresses("big"),
+      InAnyContext(SendKeyPress(kPopupWebView, ui::VKEY_SPACE, ui::EF_NONE)),
+      InAnyContext(WaitForWebUIInputValue("hello big world")),
+      InAnyContext(CheckWebUIInputSelection(10, 10)),
+      WaitForOmniboxText(u"hello big world"),
+      WaitForVerbatimMatch(kPopupWebView, kDefaultMatchSuggestion,
+                           "hello big world"),
+      WaitForMatch(kPopupWebView, kFirstSuggestionMatchPrimaryText,
+                   "suggestion-1"),
+      WaitForJsConditionAt(kPopupWebView, kPopupSearchbox,
+                           "(el) => el && el.dropdownIsVisible"));
+}
+
 // Verifies that entering keyword mode by clicking the keyword chip on the NTP
 // and then clicking outside on the webpage body keeps keyword mode in both the
 // WebUI and the edit model, and keeps the popup open. Keyword mode is an
@@ -2741,6 +3051,70 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
       WaitForEditModelKeywordSelected(false), WaitForOmniboxFocus(true));
 }
 #endif  // BUILDFLAG(IS_MAC)
+
+// Verifies that typing "?" on a clean omnibox enters "Search Google" keyword
+// mode, strips the "?" from the input, and then typing "cats" + Enter commits a
+// Google search for "cats".
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
+                       KeywordModeViaQuestionMarkThenSearch) {
+  RunTestSequence(OpenNtpAndWaitForPopupReady(kTab1), WaitForPopupActive(),
+                  WaitForDefaultSearchKeywordReady(),
+                  InAnyContext(SendKeyPress(kPopupWebView, ui::VKEY_OEM_2,
+                                            ui::EF_SHIFT_DOWN)),
+                  VerifyDefaultSearchKeywordModeAndCommitSearch("cats"));
+}
+
+#if !BUILDFLAG(IS_MAC)
+// Verifies that pressing Ctrl+K while the webpage has focus opens the popup in
+// "Search Google" keyword mode (clearing the permanent URL), and then typing
+// "cats" + Enter commits a Google search for "cats".
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
+                       KeywordModeViaCtrlKFromPageThenSearch) {
+  RunFocusSearchShortcutFromPageThenSearch(ui::VKEY_K, ui::EF_CONTROL_DOWN);
+}
+
+// Verifies that pressing Ctrl+K while the popup is focused on an unedited URL
+// enters "Search Google" keyword mode (clearing the permanent URL), and then
+// typing "cats" + Enter commits a Google search for "cats".
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
+                       KeywordModeViaCtrlKWhileFocusedThenSearch) {
+  RunFocusSearchShortcutWhileFocusedThenSearch(ui::VKEY_K, ui::EF_CONTROL_DOWN);
+}
+
+// Verifies that pressing Ctrl+E while the webpage has focus opens the popup in
+// "Search Google" keyword mode (clearing the permanent URL), and then typing
+// "cats" + Enter commits a Google search for "cats".
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
+                       KeywordModeViaCtrlEFromPageThenSearch) {
+  RunFocusSearchShortcutFromPageThenSearch(ui::VKEY_E, ui::EF_CONTROL_DOWN);
+}
+
+// Verifies that pressing Ctrl+E while the popup is focused on an unedited URL
+// enters "Search Google" keyword mode (clearing the permanent URL), and then
+// typing "cats" + Enter commits a Google search for "cats".
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
+                       KeywordModeViaCtrlEWhileFocusedThenSearch) {
+  RunFocusSearchShortcutWhileFocusedThenSearch(ui::VKEY_E, ui::EF_CONTROL_DOWN);
+}
+#else   // !BUILDFLAG(IS_MAC)
+// Verifies that pressing Cmd+Option+F while the webpage has focus opens the
+// popup in "Search Google" keyword mode (clearing the permanent URL), and then
+// typing "cats" + Enter commits a Google search for "cats".
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
+                       KeywordModeViaCmdOptionFFromPageThenSearch) {
+  RunFocusSearchShortcutFromPageThenSearch(
+      ui::VKEY_F, ui::EF_COMMAND_DOWN | ui::EF_ALT_DOWN);
+}
+
+// Verifies that pressing Cmd+Option+F while the popup is focused on an unedited
+// URL enters "Search Google" keyword mode (clearing the permanent URL), and
+// then typing "cats" + Enter commits a Google search for "cats".
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
+                       KeywordModeViaCmdOptionFWhileFocusedThenSearch) {
+  RunFocusSearchShortcutWhileFocusedThenSearch(
+      ui::VKEY_F, ui::EF_COMMAND_DOWN | ui::EF_ALT_DOWN);
+}
+#endif  // !BUILDFLAG(IS_MAC)
 
 // Verifies focusing the omnibox without typing a draft, selecting a portion of
 // the URL text, switching away to another tab, and switching back restores
@@ -3033,7 +3407,7 @@ class FullWebUIOmniboxFocusRestoreInteractiveTest
   // loop can't be exercised.
   bool CanTestTabDragging() {
     if (IsWebUIToolbarEnabled()) {
-      // TODO(b/586611488): Support the WebUI location bar.
+      // TODO(crbug.com/586611488): Support the WebUI location bar.
       return false;
     }
 #if BUILDFLAG(IS_OZONE)
@@ -3167,7 +3541,7 @@ class FullWebUIOmniboxFocusRestoreInteractiveTest
     // comes before the deactivation blurs the omnibox, leaves the omnibox
     // focused with the popup inactive. Restore the location bar's focus the
     // same way here.
-    // TODO(b/567944511): Remove once Aura restores omnibox focus on
+    // TODO(crbug.com/567944511): Remove once Aura restores omnibox focus on
     // reactivation.
     RunTestSequence(
         PollUntil(
@@ -3232,7 +3606,8 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxFocusRestoreInteractiveTest,
 IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxFocusRestoreInteractiveTest,
                        FocusRestoreAfterBlurRestoresSelection) {
   if (IsWebUIToolbarEnabled()) {
-    GTEST_SKIP() << "TODO(b/586611488): Support the WebUI location bar.";
+    GTEST_SKIP()
+        << "TODO(crbug.com/586611488): Support the WebUI location bar.";
   }
   RunTestSequence(
       SetUpTabsWithOmniboxSelection(2, 7),
@@ -3255,7 +3630,8 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxFocusRestoreInteractiveTest,
 IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxFocusRestoreInteractiveTest,
                        NativeSelectionAfterBlurReplacesSavedSelection) {
   if (IsWebUIToolbarEnabled()) {
-    GTEST_SKIP() << "TODO(b/586611488): Support the WebUI location bar.";
+    GTEST_SKIP()
+        << "TODO(crbug.com/586611488): Support the WebUI location bar.";
   }
   RunTestSequence(
       SetUpTabsWithOmniboxSelection(5, 5),
@@ -3280,7 +3656,8 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxFocusRestoreInteractiveTest,
 IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxFocusRestoreInteractiveTest,
                        NavigationAfterBlurDropsSavedSelection) {
   if (IsWebUIToolbarEnabled()) {
-    GTEST_SKIP() << "TODO(b/586611488): Support the WebUI location bar.";
+    GTEST_SKIP()
+        << "TODO(crbug.com/586611488): Support the WebUI location bar.";
   }
   const std::string new_text = "chrome://credits";
   RunTestSequence(
@@ -3307,7 +3684,8 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxFocusRestoreInteractiveTest,
 IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxFocusRestoreInteractiveTest,
                        SameDocumentNavigationAfterBlurDropsSavedSelection) {
   if (IsWebUIToolbarEnabled()) {
-    GTEST_SKIP() << "TODO(b/586611488): Support the WebUI location bar.";
+    GTEST_SKIP()
+        << "TODO(crbug.com/586611488): Support the WebUI location bar.";
   }
   auto permanent_text = [this]() {
     return GetOmniboxControllerForTest()
@@ -3350,7 +3728,8 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxFocusRestoreInteractiveTest,
 IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxFocusRestoreInteractiveTest,
                        NonUserInitiatedFocusLocationAfterBlurSelectsAll) {
   if (IsWebUIToolbarEnabled()) {
-    GTEST_SKIP() << "TODO(b/586611488): Support the WebUI location bar.";
+    GTEST_SKIP()
+        << "TODO(crbug.com/586611488): Support the WebUI location bar.";
   }
   RunTestSequence(
       SetUpTabsWithOmniboxSelection(2, 6),
@@ -3449,6 +3828,70 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxFocusRestoreInteractiveTest,
             WaitForOmniboxFocus(true), WaitForWebUIInputValue(full_url),
             InAnyContext(CheckWebUIInputSelection(caret, caret))),
       /*wait_for_dragged_webui=*/true);
+}
+
+// Verifies that dragging a tab with a focused omnibox out and dropping it into
+// a new window leaves the new window's omnibox unfocused, as the Views omnibox
+// is blurred when a tab drag starts.
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxFocusRestoreInteractiveTest,
+                       TabDragIntoNewWindowLeavesOmniboxUnfocused) {
+  if (!CanTestTabDragging()) {
+    GTEST_SKIP() << "Tab dragging with a move loop isn't supported.";
+  }
+  RunTestSequence(SetUpTabsWithOmniboxSelection(2, 7));
+
+  gfx::Point start_point;
+  TabDragController* controller = StartTabDrag(1, &start_point);
+  ASSERT_TRUE(controller);
+
+  // Drop the tab once the new window is shown, which ends the move loop.
+  bool did_drop = false;
+  base::RepeatingClosure drop;
+  drop = base::BindLambdaForTesting([&]() {
+    if (did_drop || !TabDragController::IsActive()) {
+      return;
+    }
+    if (!GetOtherBrowser()) {
+      base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(FROM_HERE,
+                                                                  drop);
+      return;
+    }
+    did_drop = true;
+    controller->EndDrag(EndDragReason::kComplete);
+  });
+  controller->SetDragLoopDoneCallbackForTesting(
+      base::BindLambdaForTesting([&]() { drop.Run(); }));
+  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(FROM_HERE, drop);
+  ASSERT_EQ(TabDragController::Liveness::kDeleted,
+            controller->Drag(start_point + gfx::Vector2d(20, 200)));
+
+  RunTestSequence(
+      PollUntil(
+          [this]() {
+            BrowserWindowInterface* dragged_browser = GetOtherBrowser();
+            if (!dragged_browser) {
+              return false;
+            }
+            OmniboxPopupView* popup_view =
+                BrowserWindow::FromBrowser(dragged_browser)
+                    ->GetLocationBar()
+                    ->GetOmniboxPopupView();
+            return popup_view && popup_view->IsPopupHandlerReady();
+          },
+          "WaitForDraggedWindowWebUI"),
+      Do([]() { content::RunAllTasksUntilIdle(); }),
+      CheckResult(
+          [this]() {
+            LocationBar* location_bar =
+                BrowserWindow::FromBrowser(GetOtherBrowser())->GetLocationBar();
+            return location_bar->GetOmniboxController()
+                       ->edit_model()
+                       ->has_focus() ||
+                   location_bar->GetOmniboxController()
+                           ->popup_state_manager()
+                           ->popup_state() == OmniboxPopupState::kFull;
+          },
+          false, "CheckDraggedWindowOmniboxUnfocused"));
 }
 
 // Verifies that dragging a tab with an unfocused omnibox out into a new window
@@ -3631,8 +4074,8 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest, ClickMatch) {
           WaitForElementToRender(kPopupWebView, kFirstSuggestionMatch)),
       // Click the first suggestion. This uses a JS click because
       // `ClickElement()` first waits for the popup's first paint event, and
-      // that wait flakily times out (b/567193967). The click navigates and
-      // hides the popup, so don't wait for the script to finish.
+      // that wait flakily times out (crbug.com/567193967). The click navigates
+      // and hides the popup, so don't wait for the script to finish.
       InAnyContext(ExecuteJsAt(kPopupWebView, kFirstSuggestionMatch,
                                "el => el.click()",
                                ExecuteJsMode::kFireAndForget)),
@@ -3832,6 +4275,126 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest, TabSwitchKeepsPopup) {
                    popup_view->popup_host()->IsShown();
           },
           true, "PopupIsShown"));
+}
+
+// Verifies that switching to a tab in another window from a closing NTP with
+// an unload listener activates and keeps active the target window rather than
+// re-activating the source window when the deferred NTP close completes.
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
+                       SwitchToTabFromClosingNtpActivatesOtherWindow) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  const GURL target_url = embedded_test_server()->GetURL("/title1.html");
+  const GURL fg_url = embedded_test_server()->GetURL("/simple.html");
+  const GURL second_url = embedded_test_server()->GetURL("/title2.html");
+  DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kSecondPopupWebView);
+  const DeepQuery kSwitchToTabChip = {
+      "omnibox-full-app", "omnibox-popup-searchbox", "cr-searchbox-dropdown",
+      "cr-searchbox-match[has-action]", "cr-searchbox-action#action"};
+
+  // Open the switch target as a background tab in the first window.
+  AddTypedUrlToHistory(target_url);
+  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), target_url));
+
+  auto is_second_popup_active = [this]() {
+    auto* popup_widget = GetPopupWidget(second_browser_);
+    auto* controller = GetOmniboxController(second_browser_);
+    return popup_widget && popup_widget->IsVisible() &&
+           popup_widget->IsActive() && controller &&
+           controller->edit_model()->has_focus();
+  };
+
+  RunTestSequence(
+      WaitForBrowserActive(), AddInstrumentedTab(kTab1, fg_url),
+      WaitForWebContentsReady(kTab1), CheckActiveTabIndex(1),
+      // Open a second window with a background tab and a closing NTP that has
+      // an unload listener, then focus its omnibox.
+      OpenAndActivateSecondBrowserWindow(), Do([this, second_url]() {
+        ASSERT_TRUE(ui_test_utils::NavigateToURL(second_browser_, second_url));
+        chrome::ExecuteCommand(second_browser_, IDC_NEW_TAB);
+      }),
+      PollUntil(
+          [this]() {
+            return second_browser_->GetTabStripModel()->count() == 2 &&
+                   second_browser_->GetTabStripModel()->active_index() == 1;
+          },
+          "WaitForSecondNtpTabCreated"),
+      Do([this, is_second_popup_active]() {
+        content::WebContents* ntp =
+            second_browser_->GetTabStripModel()->GetActiveWebContents();
+        ASSERT_TRUE(ntp);
+        ASSERT_TRUE(content::WaitForLoadStop(ntp));
+        ASSERT_TRUE(content::ExecJs(
+            ntp, "window.addEventListener('unload', () => {});"));
+        if (!is_second_popup_active()) {
+          chrome::ExecuteCommand(second_browser_, IDC_FOCUS_LOCATION);
+        }
+      }),
+      PollUntil(is_second_popup_active, "WaitForSecondPopupActive"),
+      InAnyContext(InstrumentNonTabWebView(
+          kSecondPopupWebView,
+          base::BindLambdaForTesting([this]() -> views::View* {
+            return GetPopupWebUIContentForBrowser(second_browser_);
+          }))),
+      InSameContextAs(
+          kSecondPopupWebView,
+          WaitForWebContentsReady(kSecondPopupWebView,
+                                  GURL(chrome::kChromeUIOmniboxPopupURL))),
+      CheckWebUIInputFocus(true, kSecondPopupWebView),
+      // Type the target URL's title and click the switch-to-tab chip.
+      TypeWebUITextWithKeyPresses("title1", kSecondPopupWebView),
+      InAnyContext(WaitForWebUIInputValue("title1", kSecondPopupWebView)),
+      WaitForPopupElementInViewport(kSecondPopupWebView, kSwitchToTabChip),
+      ClickPopupElement(kSecondPopupWebView, kSwitchToTabChip),
+      // The deferred NTP close finishes after the first window is shown; verify
+      // the first window switches to the target tab and stays active.
+      PollUntil(
+          [this]() {
+            return second_browser_->GetTabStripModel()->count() == 1;
+          },
+          "WaitForClosingNtpDetached"),
+      PollUntil(
+          [this, target_url]() {
+            return browser()
+                       ->tab_strip_model()
+                       ->GetActiveWebContents()
+                       ->GetLastCommittedURL() == target_url;
+          },
+          "WaitForTargetTabActivated"),
+      PollUntil(
+          [this]() {
+            return BrowserView::GetBrowserViewForBrowser(browser())
+                ->GetWidget()
+                ->IsActive();
+          },
+          "WaitForTargetWindowActive"),
+      CheckResult([this]() { return IsBrowserOrPopupActive(second_browser_); },
+                  false, "SourceWindowInactive"));
+}
+
+// Verifies that switching tabs inside the active browser window while the Full
+// WebUI popup is focused restores focus to the newly active tab's page.
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
+                       SwitchTabInActiveWindowWithPopupFocusedFocusesPage) {
+  RunTestSequence(
+      OpenInitialTabAndFocusOmnibox(kTab1, GURL("chrome://version/")),
+      AddInstrumentedTab(kTab2, GURL("chrome://credits/")),
+      WaitForWebContentsReady(kTab2), ClickWebPageBody(kTab2),
+      WaitForOmniboxFocus(false), UninstrumentWebContents(kPopupWebView),
+      SwitchTabAndRestorePopup(kTabStripElementId, 1), WaitForPopupActive(),
+      WaitForOmniboxFocus(true), SwitchTab(kTabStripElementId, 2),
+      WaitForPopupDismissed(), WaitForOmniboxFocus(false),
+      WaitForBrowserWidgetActive(),
+      PollUntil(
+          [this]() {
+            auto* browser_view =
+                BrowserView::GetBrowserViewForBrowser(browser());
+            auto* focus_manager =
+                browser_view ? browser_view->GetFocusManager() : nullptr;
+            return focus_manager &&
+                   focus_manager->GetFocusedView() ==
+                       browser_view->GetActiveContentsWebView();
+          },
+          "WaitForTab2PageFocused"));
 }
 
 // Verifies that opening a new tab (which auto-focuses the omnibox) keeps the
@@ -4041,7 +4604,7 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
 // omnibox focus and preserves the cursor / selection position rather than
 // selecting all text, and that typing afterwards still goes into the omnibox
 // at that position.
-// TODO(b/567944511): Enable on Windows.
+// TODO(crbug.com/567944511): Enable on Windows.
 #if BUILDFLAG(IS_WIN)
 #define MAYBE_ClickTopChromeWithDraftPreservesCursorPosition \
   DISABLED_ClickTopChromeWithDraftPreservesCursorPosition
@@ -4106,8 +4669,8 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
 
 // Verifies that switching to another browser window dismisses the popup and
 // reactivating the original window restores omnibox focus and selection.
-// TODO(b/567944511): Enable on Windows, Linux, and ChromeOS once omnibox focus
-// is restored on window reactivation there. See
+// TODO(crbug.com/567944511): Enable on Windows, Linux, and ChromeOS once
+// omnibox focus is restored on window reactivation there. See
 // `OmniboxPopupFullPresenter::BlurForWindowDeactivation()`.
 #if BUILDFLAG(IS_MAC)
 #define MAYBE_ReactivatingWindowRestoresOmniboxFocus \
@@ -4130,12 +4693,83 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
       WaitForOmniboxFocus(true), CheckWebUIInputSelection(0, 16));
 }
 
+// Verifies that switching to another browser window and back restores the
+// unelided URL and a partial selection of it.
+// TODO(crbug.com/567944511): Enable on Windows, Linux, and ChromeOS once
+// omnibox focus is restored on window reactivation there.
+#if BUILDFLAG(IS_MAC)
+#define MAYBE_ReactivatingWindowRestoresUnelidedPartialSelection \
+  ReactivatingWindowRestoresUnelidedPartialSelection
+#else
+#define MAYBE_ReactivatingWindowRestoresUnelidedPartialSelection \
+  DISABLED_ReactivatingWindowRestoresUnelidedPartialSelection
+#endif
+IN_PROC_BROWSER_TEST_P(
+    FullWebUIOmniboxInteractiveTest,
+    MAYBE_ReactivatingWindowRestoresUnelidedPartialSelection) {
+  ASSERT_TRUE(embedded_https_test_server().Start());
+  const GURL url = embedded_https_test_server().GetURL("/title1.html");
+  const std::string full_url = url.spec();
+  const std::string display_url = full_url.substr(strlen("https://"));
+  const size_t click_offset = display_url.find("title1");
+  ASSERT_NE(click_offset, std::string::npos);
+  const size_t word_offset = full_url.find("title1");
+  ASSERT_NE(word_offset, std::string::npos);
+  const size_t word_end = word_offset + strlen("title1");
+
+  RunTestSequence(
+      WaitForBrowserActive(), AddInstrumentedTab(kTab1, url),
+      WaitForWebContentsReady(kTab1), WaitForPopupDismissed(),
+      ClickUnfocusedOmnibox(), WaitForPopupReady(),
+      WaitForWebUIInputValue(display_url),
+      WaitForPopupToStopForwardingMouseEvents(),
+      // Click inside the elided URL to unelide it, then select "title1".
+      ClickWebUIInputAtCharOffset(click_offset),
+      WaitForWebUIInputValue(full_url),
+      SelectWebUIInputRange(word_offset, word_end),
+      CheckWebUIInputSelection(word_offset, word_end),
+      OpenAndActivateSecondBrowserWindow(), WaitForPopupDismissed(),
+      // Reactivate the original browser window.
+      ReactivateBrowserWindow(),
+      // Omnibox logical and WebUI input focus should be restored with the
+      // unelided URL and partial selection preserved.
+      WaitForOmniboxFocus(true), WaitForWebUIInputValue(full_url),
+      CheckWebUIInputSelection(word_offset, word_end));
+}
+
+// Verifies that switching to another browser window and back while the omnibox
+// has focus and a draft restores the draft's caret position, rather than
+// selecting all or moving the caret to the start.
+// TODO(crbug.com/567944511): Enable on Windows, Linux, and ChromeOS once
+// omnibox focus is restored on window reactivation there.
+#if BUILDFLAG(IS_MAC)
+#define MAYBE_ReactivatingWindowRestoresDraftCaret \
+  ReactivatingWindowRestoresDraftCaret
+#else
+#define MAYBE_ReactivatingWindowRestoresDraftCaret \
+  DISABLED_ReactivatingWindowRestoresDraftCaret
+#endif
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
+                       MAYBE_ReactivatingWindowRestoresDraftCaret) {
+  RunTestSequence(
+      OpenInitialTabAndFocusOmnibox(kTab1, GURL("chrome://version/")),
+      InAnyContext(WaitForShow(OmniboxPopupPresenter::kRoundedResultsFrame)),
+      ClearWebUIText(), InputWebUIText("example text"),
+      WaitForOmniboxFocus(true), SelectWebUIInputRange(3, 3),
+      OpenAndActivateSecondBrowserWindow(), WaitForVisibleOmniboxUnfocused(),
+      // Reactivate the original browser window.
+      ReactivateBrowserWindow(),
+      InAnyContext(WaitForShow(OmniboxPopupPresenter::kRoundedResultsFrame)),
+      WaitForWebUIInputValue("example text"), WaitForOmniboxFocus(true),
+      CheckWebUIInputSelection(3, 3));
+}
+
 // Verifies that switching to another browser window dismisses the popup, and
 // reactivating the original window focuses the web contents without reopening
 // the popup.
-// TODO(b/567944511): Replace with `ReactivatingWindowRestoresOmniboxFocus` once
-// omnibox focus is restored on window reactivation on Windows, Linux, and
-// ChromeOS.
+// TODO(crbug.com/567944511): Replace with
+// `ReactivatingWindowRestoresOmniboxFocus` once omnibox focus is restored on
+// window reactivation on Windows, Linux, and ChromeOS.
 #if !BUILDFLAG(IS_MAC)
 // TODO(crbug.com/569788689): Re-enable this test
 #if BUILDFLAG(IS_LINUX)
@@ -4222,21 +4856,22 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
       OpenInitialTabAndFocusOmnibox(kTab1, GURL("chrome://version/")),
       InAnyContext(WaitForShow(OmniboxPopupPresenter::kRoundedResultsFrame)),
       ClearWebUIText(), InputWebUIText("example text"),
-      WaitForOmniboxFocus(true), OpenAndActivateSecondBrowserWindow(),
-      WaitForVisibleOmniboxUnfocused(),
+      WaitForOmniboxFocus(true), CheckWebUIInputSelection(12, 12),
+      OpenAndActivateSecondBrowserWindow(), WaitForVisibleOmniboxUnfocused(),
       // Reactivate directly via the popup widget.
       ReactivatePopupWidget(),
       InAnyContext(WaitForShow(OmniboxPopupPresenter::kRoundedResultsFrame)),
-      WaitForWebUIInputValue("example text"), WaitForOmniboxFocus(true));
+      WaitForWebUIInputValue("example text"), WaitForOmniboxFocus(true),
+      CheckWebUIInputSelection(12, 12));
 }
 
 // Verifies that clicking the tab strip of an inactive browser window with an
 // uncommitted draft activates the window and restores omnibox focus.
 // Disabled on Linux because Xvfb has no window manager, so clicks don't
 // activate windows.
-// TODO(b/552482504): Fix this test on Windows.
-// TODO(b/567944511): Fix this test on ChromeOS, where clicking the tab strip
-// of the reactivated window doesn't restore omnibox focus.
+// TODO(crbug.com/552482504): Fix this test on Windows.
+// TODO(crbug.com/567944511): Fix this test on ChromeOS, where clicking the tab
+// strip of the reactivated window doesn't restore omnibox focus.
 // TODO(crbug.com/569045384): Fix this test on Mac.
 IN_PROC_BROWSER_TEST_P(
     FullWebUIOmniboxInteractiveTest,
@@ -4409,8 +5044,9 @@ IN_PROC_BROWSER_TEST_P(
     FullWebUIOmniboxInteractiveTest,
     DISABLED_ExitingFullscreenHidesDraftPopupTypedInFullscreen) {
   if (IsWebUIToolbarEnabled()) {
-    GTEST_SKIP() << "TODO(b/577150359): With the WebUI toolbar, the popup "
-                    "isn't closed in fullscreen or reopened after.";
+    GTEST_SKIP()
+        << "TODO(crbug.com/577150359): With the WebUI toolbar, the popup "
+           "isn't closed in fullscreen or reopened after.";
   }
   bool saw_close = false;
   base::CallbackListSubscription subscription;
@@ -4554,8 +5190,10 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
 
 // Verifies that the popup stays over the location bar as the immersive reveal
 // slides top chrome out and back in.
+// TODO(crbug.com/587117044): Flaky/failing on ChromeOS with WebUIToolbarEnabled
+// due to WaitForPopupAlignedAfterHide timing out.
 IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
-                       PopupFollowsLocationBarDuringImmersiveReveal) {
+                       DISABLED_PopupFollowsLocationBarDuringImmersiveReveal) {
   // The popup widget's offset from the location bar, if the popup is open.
   auto get_popup_offset = [this]() -> std::optional<gfx::Vector2d> {
     views::Widget* popup_widget = GetPopupWidget(browser());
@@ -4707,7 +5345,8 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
 
 // Verifies that clicking the app menu's full screen button with the omnibox
 // focused on the NTP blurs the omnibox, so that immersive fullscreen hides top
-// chrome instead of keeping it revealed for the focused popup. See b/581620681.
+// chrome instead of keeping it revealed for the focused popup. See
+// crbug.com/581620681.
 IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
                        FullscreenFromAppMenuBlursFocusedOmnibox) {
   static constexpr char kFullscreenButton[] = "FullscreenButton";
@@ -4762,6 +5401,54 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
       WaitForPopupState(OmniboxPopupState::kNone),
       WaitForPopupTransitionLockout(),
       CheckPopupState(OmniboxPopupState::kNone), WaitForOmniboxFocus(false));
+}
+
+// Verifies that tapping the app menu button with the omnibox focused opens the
+// app menu. Aura activates the browser window when the touch begins, which
+// restores focus to the location bar and requests focus for the popup, but the
+// menu only opens when the touch is released. Activating the popup in between
+// lost the tap (crbug.com/586343035).
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
+                       TapAppMenuWithFocusedOmniboxOpensMenu) {
+  if (IsWebUIToolbarEnabled()) {
+    // A touch on the WebUI toolbar goes to its page and doesn't activate the
+    // browser window, so it doesn't race with the popup's focus request.
+    GTEST_SKIP() << "Needs the Views app menu button.";
+  }
+  RunTestSequence(
+      FocusOmniboxOnInitialNtp(kTab1), WaitForPopupActive(), Do([this]() {
+        BrowserView* browser_view =
+            BrowserView::GetBrowserViewForBrowser(browser());
+        views::View* app_menu_button =
+            views::ElementTrackerViews::GetInstance()->GetFirstMatchingView(
+                kToolbarAppMenuButtonElementId,
+                browser_view->GetElementContext(), /*require_visible=*/true);
+        ASSERT_TRUE(app_menu_button);
+        ui::test::EventGenerator generator(
+            browser_view->GetNativeWindow()->GetRootWindow());
+        generator.set_current_screen_location(
+            app_menu_button->GetBoundsInScreen().CenterPoint());
+        generator.PressTouch();
+        // The touch activated the browser window, which restored focus to the
+        // location bar, which posted a focus request for the popup. Run the
+        // request, which is queued ahead of the quit task. It must not
+        // activate the popup while the touch is down.
+        ASSERT_TRUE(browser_view->GetWidget()->IsActive());
+        base::RunLoop run_loop(base::RunLoop::Type::kNestableTasksAllowed);
+        base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+            FROM_HERE, run_loop.QuitClosure());
+        run_loop.Run();
+        views::Widget* popup_widget = GetPopupWidget(browser());
+        ASSERT_TRUE(popup_widget);
+        EXPECT_FALSE(popup_widget->IsActive());
+        generator.ReleaseTouch();
+      }),
+      InAnyContext(WaitForShow(AppMenuModel::kMoreToolsMenuItem)),
+      // Closing the menu hands focus back to the popup.
+      InAnyContext(
+          SendKeyPress(kBrowserViewElementId, ui::VKEY_ESCAPE, ui::EF_NONE)),
+      InAnyContext(WaitForHide(AppMenuModel::kMoreToolsMenuItem)),
+      WaitForPopupActive());
 }
 
 #endif  // BUILDFLAG(IS_CHROMEOS)
@@ -5614,7 +6301,7 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
 // opens the menu (without ZPS collision dismissing it) and closes suggestions,
 // and closing the App Menu restores keyboard focus and typing ability to the
 // Full WebUI Omnibox.
-// TODO(b/552482504): Fix this test.
+// TODO(crbug.com/552482504): Fix this test.
 IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
                        DISABLED_AppMenuOpenAndCloseLifecycle) {
   const ui::ElementContext browser_context =
@@ -5669,7 +6356,7 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
 
 // Verifies that dragging the mouse across the WebUI Omnibox input
 // produces a non-empty text selection highlight.
-// TODO(b/552482504): Fix this test.
+// TODO(crbug.com/552482504): Fix this test.
 IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
                        DISABLED_MouseDragHighlightsInputText) {
   RunTestSequence(
@@ -5882,10 +6569,10 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
                 ->GetLastCommittedURL();
           },
           GURL("chrome://version/"), "CheckOriginalTabUrl"),
-      // TODO(b/568378107): With the WebUI toolbar, the omnibox keeps focus
-      // after the full popup closes, so returning to the original tab reopens
-      // the popup. Check the original tab with the WebUI toolbar too once that
-      // is fixed.
+      // TODO(crbug.com/568378107): With the WebUI toolbar, the omnibox keeps
+      // focus after the full popup closes, so returning to the original tab
+      // reopens the popup. Check the original tab with the WebUI toolbar too
+      // once that is fixed.
       If([this]() { return !IsWebUIToolbarEnabled(); },
          Then(SwitchTab(kTabStripElementId, 1),
               WaitForOmniboxReverted(u"chrome://version"),
@@ -6287,7 +6974,7 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
 
 // Verifies that pressing Ctrl+N / Cmd+N while the WebUI Omnibox is focused
 // opens a new browser window.
-// TODO(b/552482504): Fix this test.
+// TODO(crbug.com/552482504): Fix this test.
 IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
                        DISABLED_NewWindowShortcutWithWebUIOmniboxFocused) {
   ui_test_utils::BrowserCreatedObserver observer;
@@ -6391,9 +7078,8 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
 IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
                        TabTraversalOpensAndFocusesWebUIPopup) {
   if (features::IsWebUILocationBarEnabled()) {
-    GTEST_SKIP()
-        << "TODO(b/567196600): Ensure this test works properly when WebUI "
-           "toolbar is enabled.";
+    GTEST_SKIP() << "TODO(crbug.com/567196600): Ensure this test works "
+                    "properly when WebUI toolbar is enabled.";
   }
   RunTestSequence(
       OpenInitialTabAndFocusOmnibox(kTab1, GURL("chrome://version/")),
@@ -6462,8 +7148,9 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
 IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
                        ShiftTabTraversalOpensAndFocusesWebUIPopup) {
   if (features::IsWebUILocationBarEnabled()) {
-    GTEST_SKIP() << "TODO(b/567196736): Ensure this test works properly when "
-                    "WebUI toolbar is enabled.";
+    GTEST_SKIP()
+        << "TODO(crbug.com/567196736): Ensure this test works properly when "
+           "WebUI toolbar is enabled.";
   }
   RunTestSequence(
       OpenInitialTabAndFocusOmnibox(kTab1, GURL("chrome://version/")),
@@ -6599,8 +7286,9 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
 IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
                        ShiftTabPastOmniboxClosesWebUIPopup) {
   if (IsWebUIToolbarEnabled()) {
-    GTEST_SKIP() << "TODO(b/567215920): Ensure this test works properly when "
-                    "WebUI toolbar is enabled.";
+    GTEST_SKIP()
+        << "TODO(crbug.com/567215920): Ensure this test works properly when "
+           "WebUI toolbar is enabled.";
   }
   RunTestSequence(
       OpenInitialTabAndFocusOmnibox(kTab1, GURL("chrome://version/")),
@@ -6636,8 +7324,9 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
 IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
                        FocusLocationBarAfterBlurSelectsAll) {
   if (IsWebUIToolbarEnabled()) {
-    GTEST_SKIP() << "TODO(b/571374047): Ensure this test works properly when "
-                    "WebUI toolbar is enabled.";
+    GTEST_SKIP()
+        << "TODO(crbug.com/571374047): Ensure this test works properly when "
+           "WebUI toolbar is enabled.";
   }
   RunTestSequence(
       // 1. Open the WebUI omnibox.
@@ -6708,8 +7397,9 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
 IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
                        FocusTraversalToUnfocusedDraftSelectsAll) {
   if (IsWebUIToolbarEnabled()) {
-    GTEST_SKIP() << "TODO(b/575892351): Ensure this test works properly when "
-                    "WebUI toolbar is enabled.";
+    GTEST_SKIP()
+        << "TODO(crbug.com/575892351): Ensure this test works properly when "
+           "WebUI toolbar is enabled.";
   }
   RunTestSequence(
       OpenInitialTabAndFocusOmnibox(kTab1, GURL("chrome://version/")),
@@ -7184,7 +7874,7 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
 
 // Verifies that when a navigation occurs while the omnibox is focused (the user
 // is actively typing), the draft is NOT dismissed, popup remains kFull, and
-// user_input_in_progress remains true (b/527512550).
+// user_input_in_progress remains true (crbug.com/527512550).
 IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
                        PageNavigationWhileOmniboxFocusedKeepsDraft) {
   ASSERT_TRUE(embedded_test_server()->Start());
@@ -7252,8 +7942,9 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
 IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
                        FullscreenClosesPopupAndReopensForDraft) {
   if (IsWebUIToolbarEnabled()) {
-    GTEST_SKIP() << "TODO(b/577150359): With the WebUI toolbar, the popup "
-                    "isn't closed in fullscreen or reopened after.";
+    GTEST_SKIP()
+        << "TODO(crbug.com/577150359): With the WebUI toolbar, the popup "
+           "isn't closed in fullscreen or reopened after.";
   }
   RunTestSequence(
       OpenInitialTabAndFocusOmnibox(kTab1, GURL("chrome://version/")),
@@ -7276,8 +7967,9 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
 IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
                        FullscreenTabSwitchKeepsPopupClosedUntilExit) {
   if (IsWebUIToolbarEnabled()) {
-    GTEST_SKIP() << "TODO(b/577150359): With the WebUI toolbar, the popup "
-                    "isn't closed in fullscreen or reopened after.";
+    GTEST_SKIP()
+        << "TODO(crbug.com/577150359): With the WebUI toolbar, the popup "
+           "isn't closed in fullscreen or reopened after.";
   }
   RunTestSequence(
       OpenInitialTabAndFocusOmnibox(kTab1, GURL("chrome://version/")),
@@ -7309,8 +8001,9 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
 IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
                        FullscreenNavigationDiscardsDraft) {
   if (IsWebUIToolbarEnabled()) {
-    GTEST_SKIP() << "TODO(b/577150359): With the WebUI toolbar, the popup "
-                    "isn't closed in fullscreen or reopened after.";
+    GTEST_SKIP()
+        << "TODO(crbug.com/577150359): With the WebUI toolbar, the popup "
+           "isn't closed in fullscreen or reopened after.";
   }
   ASSERT_TRUE(embedded_test_server()->Start());
   const GURL url_a = embedded_test_server()->GetURL("/title1.html");
@@ -7358,8 +8051,9 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
 IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
                        MAYBE_FullscreenClosesUnfocusedDraftPopupAndReopensIt) {
   if (IsWebUIToolbarEnabled()) {
-    GTEST_SKIP() << "TODO(b/577150359): With the WebUI toolbar, the popup "
-                    "isn't closed in fullscreen or reopened after.";
+    GTEST_SKIP()
+        << "TODO(crbug.com/577150359): With the WebUI toolbar, the popup "
+           "isn't closed in fullscreen or reopened after.";
   }
   [[maybe_unused]] bool is_mac = BUILDFLAG(IS_MAC);
   bool saw_close = false;
@@ -7404,8 +8098,9 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
 IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
                        FullscreenKeepsPopupClosedWithoutDraft) {
   if (IsWebUIToolbarEnabled()) {
-    GTEST_SKIP() << "TODO(b/577150359): With the WebUI toolbar, the popup "
-                    "isn't closed in fullscreen or reopened after.";
+    GTEST_SKIP()
+        << "TODO(crbug.com/577150359): With the WebUI toolbar, the popup "
+           "isn't closed in fullscreen or reopened after.";
   }
   RunTestSequence(
       OpenInitialTabAndFocusOmnibox(kTab1, GURL("chrome://version/")),
@@ -7434,8 +8129,9 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
 IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
                        DISABLED_TabFullscreenKeepsDraftPopupClosedUntilExit) {
   if (IsWebUIToolbarEnabled()) {
-    GTEST_SKIP() << "TODO(b/577150359): With the WebUI toolbar, the popup "
-                    "isn't closed in fullscreen or reopened after.";
+    GTEST_SKIP()
+        << "TODO(crbug.com/577150359): With the WebUI toolbar, the popup "
+           "isn't closed in fullscreen or reopened after.";
   }
   auto set_tab_fullscreen = [this](bool fullscreen) {
     content::WebContents* const web_contents =
@@ -7477,7 +8173,7 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
 
 // Verifies that opening the find bar (Ctrl/Cmd+F) while the omnibox is focused
 // blurs the omnibox, closes the popup, and sends key presses to the find bar,
-// as with the Views omnibox. See b/566211508.
+// as with the Views omnibox. See crbug.com/566211508.
 IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
                        FindBarTakesFocusAndKeyPresses) {
   base::AutoReset<bool> disable_animations =
@@ -7575,47 +8271,45 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
       CheckFindBarFocused(), CheckUserInputInProgress(true));
 }
 
-// Verifies that switching tabs gives focus back to the find bar in one tab and
-// to the omnibox in the other, as `FindBarViewsUiTest.FocusRestoreOnTabSwitch`
-// does for the Views omnibox.
-IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
-                       FindBarFocusRestoreOnTabSwitch) {
-  base::AutoReset<bool> disable_animations =
-      FindBarHost::SetEnableAnimationsForTesting(false);
-  auto show_find_bar_and_search = [this](std::u16string text) {
-    return Steps(Do([this]() { FindBarController::From(browser())->Show(); }),
-                 PollUntil(
-                     [this]() {
-                       return GetFindBar()->IsFindBarVisible() &&
-                              GetFindBar()->HasFocus();
-                     },
-                     "WaitForFindBarFocused"),
-                 EnterText(FindBarView::kTextField, std::move(text)));
-  };
+class FullWebUIOmniboxDesktopWidgetEnabledInteractiveTest
+    : public FullWebUIOmniboxInteractiveTest {
+ public:
+  FullWebUIOmniboxDesktopWidgetEnabledInteractiveTest()
+      : FullWebUIOmniboxInteractiveTest(/*enable_desktop_widget=*/true) {}
+};
 
-  RunTestSequence(
-      // Open tab A (index 1) and search for "a".
-      WaitForBrowserActive(),
-      AddInstrumentedTab(kTab1, GURL("chrome://version/")),
-      WaitForWebContentsReady(kTab1), WaitForPopupTransitionLockout(),
-      show_find_bar_and_search(u"a"),
-      // Open tab B (index 2), search for "b", then focus its omnibox.
-      AddInstrumentedTab(kTab2, GURL("chrome://version/")),
-      WaitForWebContentsReady(kTab2), WaitForPopupTransitionLockout(),
-      show_find_bar_and_search(u"b"),
-      SendKeyPress(kBrowserViewElementId, ui::VKEY_L,
-                   ui::EF_PLATFORM_ACCELERATOR),
-      WaitForPopupActive(),
-      // Select tab A. Its find bar gets focus back, and keeps it.
-      SwitchTab(kTabStripElementId, 1), WaitForPopupDismissed(),
-      WaitForBrowserWidgetActive(),
-      PollUntil([this]() { return GetFindBar()->HasFocus(); },
-                "WaitForFindBarFocusedInTabA"),
-      WaitForPopupTransitionLockout(), CheckFindBarFocused(),
-      // Select tab B. Its omnibox gets focus back, and keeps it.
-      SwitchTab(kTabStripElementId, 2), WaitForPopupActive(),
-      WaitForPopupTransitionLockout(), WaitForPopupActive());
+class FullWebUIOmniboxDesktopWidgetDisabledInteractiveTest
+    : public FullWebUIOmniboxInteractiveTest {
+ public:
+  FullWebUIOmniboxDesktopWidgetDisabledInteractiveTest()
+      : FullWebUIOmniboxInteractiveTest(/*enable_desktop_widget=*/false) {}
+};
+
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxDesktopWidgetEnabledInteractiveTest,
+                       FindBarFocusRestoreOnTabSwitch) {
+  RunFindBarFocusRestoreOnTabSwitchTest();
 }
+
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxDesktopWidgetDisabledInteractiveTest,
+                       FindBarFocusRestoreOnTabSwitch) {
+  RunFindBarFocusRestoreOnTabSwitchTest();
+}
+
+INSTANTIATE_TEST_SUITE_P(All,
+                         FullWebUIOmniboxDesktopWidgetEnabledInteractiveTest,
+                         testing::Bool(),
+                         [](const testing::TestParamInfo<bool>& info) {
+                           return info.param ? "WebUIToolbarEnabled"
+                                             : "WebUIToolbarDisabled";
+                         });
+
+INSTANTIATE_TEST_SUITE_P(All,
+                         FullWebUIOmniboxDesktopWidgetDisabledInteractiveTest,
+                         testing::Bool(),
+                         [](const testing::TestParamInfo<bool>& info) {
+                           return info.param ? "WebUIToolbarEnabled"
+                                             : "WebUIToolbarDisabled";
+                         });
 
 #if defined(USE_AURA)
 // Verifies that right-clicking the page while the omnibox is focused on the New
@@ -7623,7 +8317,7 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
 // Aura, and that the browser window keeps activation while the page's context
 // menu is shown. If the popup took activation back before the menu was shown, a
 // click on a menu item (e.g. "Inspect") would reactivate the browser window and
-// cancel the menu before its command ran. See b/580819291.
+// cancel the menu before its command ran. See crbug.com/580819291.
 IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
                        RightClickPageOnNtpBlursOmniboxAndKeepsContextMenu) {
   auto is_browser_widget_active = [this]() {
@@ -8031,7 +8725,8 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
 // Verifies that ArrowDown and ArrowUp step through match lines (skipping
 // auxiliary buttons), wrap around from the last match to the first and from
 // the first match to the last, and mirror each selected match's text in the
-// WebUI input.
+// WebUI input while keeping focus in the input and the caret at the end of the
+// text.
 //
 // Typing `kTypedText` produces these matches, in this order:
 //   [0] `kTypedText`: the search-what-you-typed default match.
@@ -8046,11 +8741,14 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
   static constexpr char kSuggestion2[] = "suggestion-2";
 
   // Waits until match `expected_line` is selected (in the WebUI and the
-  // browser) and its text, `expected_input`, fills the WebUI input.
+  // browser) and its text, `expected_input`, fills the WebUI input with focus
+  // remaining in the input and the caret collapsed at the end of the text.
   auto wait_for_line_selected = [this](size_t expected_line,
                                        const std::string& expected_input) {
     return Steps(
-        WaitForWebUIInputValue(expected_input),
+        WaitForWebUIInputValue(expected_input), CheckOmniboxFocus(true),
+        InAnyContext(CheckWebUIInputSelection(expected_input.length(),
+                                              expected_input.length())),
         WaitForJsConditionAt(
             kPopupWebView, kPopupSearchbox,
             base::StringPrintf(
@@ -8097,6 +8795,59 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
       wait_for_line_selected(1, kSuggestion1),
       InAnyContext(SendKeyPress(kPopupWebView, ui::VKEY_UP, ui::EF_NONE)),
       wait_for_line_selected(0, kTypedText));
+}
+
+// Verifies that after arrowing through suggestions, focus remains in the WebUI
+// input with the caret at the end of each selected suggestion's text, and
+// typing immediately with real key presses appends to the selected suggestion
+// and updates the suggestions.
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
+                       TypingAfterArrowingAppendsToSelectedSuggestion) {
+  static constexpr char kTypedText[] = "ffffff";
+  static constexpr char kSuggestion1[] = "suggestion-1";
+  static constexpr char kSuggestion2[] = "suggestion-2";
+  static constexpr char kAppended[] = "example";
+  const std::string expected_appended = base::StrCat({kSuggestion1, kAppended});
+
+  auto check_caret_at_end = [this](const std::string& text) {
+    return Steps(
+        InAnyContext(WaitForWebUIInputValue(text)), CheckOmniboxFocus(true),
+        InAnyContext(CheckWebUIInputSelection(text.length(), text.length())));
+  };
+
+  RunTestSequence(
+      OpenNtpAndWaitForPopupReady(kTab1),
+      TypeWebUITextWithKeyPresses(kTypedText), check_caret_at_end(kTypedText),
+      WaitForMatch(kPopupWebView, kFirstSuggestionMatchPrimaryText,
+                   kSuggestion1),
+      WaitForJsConditionAt(kPopupWebView, kPopupSearchbox,
+                           "(el) => el && el.dropdownIsVisible && "
+                           "el.result?.matches?.length === 3"),
+
+      // Arrow down through the suggestions and back up onto `kSuggestion1`,
+      // verifying focus and caret-at-end after each step.
+      InAnyContext(SendKeyPress(kPopupWebView, ui::VKEY_DOWN, ui::EF_NONE)),
+      check_caret_at_end(kSuggestion1),
+      InAnyContext(SendKeyPress(kPopupWebView, ui::VKEY_DOWN, ui::EF_NONE)),
+      check_caret_at_end(kSuggestion2),
+      InAnyContext(SendKeyPress(kPopupWebView, ui::VKEY_UP, ui::EF_NONE)),
+      check_caret_at_end(kSuggestion1),
+
+      // Without taking any other action, type "example" with real key presses;
+      // it appends to `kSuggestion1` and updates the suggestions.
+      TypeWebUITextWithKeyPresses(kAppended),
+      check_caret_at_end(expected_appended),
+      WaitForVerbatimMatch(kPopupWebView, kDefaultMatchSuggestion,
+                           expected_appended),
+      WaitForJsConditionAt(
+          kPopupWebView, kPopupSearchbox,
+          base::StringPrintf(
+              "(el) => el && el.dropdownIsVisible && "
+              "el.result?.input === '%s' && el.selection?.line === 0 && "
+              "el.selection.state === 1",
+              expected_appended.c_str())),
+      WaitForOmniboxText(base::ASCIIToUTF16(expected_appended)),
+      CheckUserInputInProgress(true));
 }
 
 // Verifies character-by-character cursor movement with ArrowLeft / ArrowRight,
@@ -8422,6 +9173,43 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxZpsInteractiveTest,
                   WaitForPopupDismissed(),
                   CheckPopupState(OmniboxPopupState::kNone),
                   CheckUserInputInProgress(false), WaitForOmniboxText(u""));
+}
+
+// Verifies that while arrowing down and up through zero-prefix suggestions of
+// different lengths on the NTP, focus stays in the WebUI input with the caret
+// at the end of each suggestion's text, and typing "example" right after
+// selecting a suggestion appends to its text and updates the suggestions.
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxZpsInteractiveTest,
+                       ArrowThroughZpsKeepsCaretAtEndAndTypingAppends) {
+  static constexpr char kAppended[] = "example";
+  const std::string expected_appended = base::StrCat({kZpsMatch0, kAppended});
+
+  auto check_caret_at_end = [this](const std::string& text) {
+    return Steps(
+        InAnyContext(WaitForWebUIInputValue(text)), CheckOmniboxFocus(true),
+        InAnyContext(CheckWebUIInputSelection(text.length(), text.length())));
+  };
+
+  RunTestSequence(
+      FocusOmniboxOnNtpAndWaitForZps(), check_caret_at_end(""),
+
+      // Arrow down through both ZPS matches and back up to the first; focus
+      // stays in the input and the caret tracks each match's end.
+      PressKey(ui::VKEY_DOWN), check_caret_at_end(kZpsMatch0),
+      PressKey(ui::VKEY_DOWN), check_caret_at_end(kZpsMatch1),
+      PressKey(ui::VKEY_UP), check_caret_at_end(kZpsMatch0),
+
+      // Without taking any other action, type "example"; it appends to
+      // `kZpsMatch0` and replaces the ZPS dropdown with suggestions for the
+      // appended query.
+      TypeWebUITextWithKeyPresses(kAppended),
+      check_caret_at_end(expected_appended),
+      WaitForVerbatimMatch(kPopupWebView, kDefaultMatchSuggestion,
+                           expected_appended),
+      WaitForMatch(kPopupWebView, kFirstSuggestionMatchPrimaryText,
+                   "suggestion-1"),
+      WaitForOmniboxText(base::ASCIIToUTF16(expected_appended)),
+      CheckUserInputInProgress(true));
 }
 
 INSTANTIATE_TEST_SUITE_P(All,
@@ -8867,14 +9655,13 @@ class FullWebUIOmniboxDragInteractiveTest
 
   auto SetUpDragDropClient() {
     return Do([this]() {
-      // The popup's widget is a `NativeWidgetAura` in the browser window, so
-      // its web contents start drags through the drag and drop client of the
-      // browser window's root window.
+      // The popup's web contents start drags through the drag and drop client
+      // of the popup's root window. That's the browser window's root, unless
+      // the popup is a desktop widget with its own root.
+      views::Widget* const popup_widget = GetPopupWidget(browser());
+      ASSERT_TRUE(popup_widget);
       aura::Window* const root_window =
-          BrowserView::GetBrowserViewForBrowser(browser())
-              ->GetWidget()
-              ->GetNativeWindow()
-              ->GetRootWindow();
+          popup_widget->GetNativeWindow()->GetRootWindow();
       drag_drop_client_ = std::make_unique<TestDragDropClient>(root_window);
       event_generator_ =
           std::make_unique<ui::test::EventGenerator>(root_window);
@@ -8941,6 +9728,32 @@ class FullWebUIOmniboxDragInteractiveTest
       EXPECT_EQ(ui::DragDropTypes::DRAG_COPY | ui::DragDropTypes::DRAG_MOVE |
                     ui::DragDropTypes::DRAG_LINK,
                 drag_drop_client_->allowed_operations());
+    });
+  }
+
+  // Checks that the drag that `StartDraggingFromWebUIInput()` started carries
+  // what the native omnibox drags for `selected_text`: a selection that starts
+  // at the start of the omnibox's text and isn't all of the page's unedited
+  // text. The native omnibox gets the URL to drag for it, if any, from the
+  // autocomplete classifier. The WebUI omnibox can't use the classifier while
+  // a drag starts, and parses the text instead.
+  auto CheckDragMatchesNativeOmnibox(const std::string& selected_text) {
+    return Do([this, selected_text]() {
+      OmniboxClient* const client = GetOmniboxControllerForTest()->client();
+      std::u16string text = base::UTF8ToUTF16(selected_text);
+      GURL url;
+      bool write_url = false;
+      // What `OmniboxViewViews::OnWriteDragData()` gets from
+      // `OmniboxEditModel::AdjustTextForCopy()` once
+      // `OmniboxViewViews::OnMouseDragged()` has closed the popup.
+      omnibox::AdjustTextForCopy(
+          /*sel_min=*/0, &text, /*has_user_modified_text=*/true,
+          /*is_keyword_selected=*/false, /*current_popup_match=*/std::nullopt,
+          client->GetNavigationEntryURL(), client->GetAutocompleteClassifier(),
+          client->GetPageClassification(/*is_prefetch=*/false),
+          client->GetContextualTasksInnerFrameURL(), &url, &write_url);
+      EXPECT_EQ(text, drag_drop_client_->dragged_text());
+      EXPECT_EQ(write_url ? url : GURL(), drag_drop_client_->dragged_url());
     });
   }
 
@@ -9203,8 +10016,9 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxDragInteractiveTest,
                   ReleaseDraggingMouse(), ResetDragDropClient());
 }
 
-// Verifies that, like in the native omnibox, dragging only part of the page's
-// URL out of the omnibox drags that text rather than the URL.
+// Verifies that, like in the native omnibox, dragging part of the page's URL
+// that doesn't start at its start out of the omnibox drags that text rather
+// than a URL.
 IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxDragInteractiveTest, DragPartOfUrlOut) {
   ASSERT_TRUE(embedded_https_test_server().Start());
   const GURL url = embedded_https_test_server().GetURL("/title1.html");
@@ -9222,6 +10036,77 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxDragInteractiveTest, DragPartOfUrlOut) {
       }),
       StartDraggingFromWebUIInput(start + 2), CheckDraggedText(u"title1"),
       ReleaseDraggingMouse(), ResetDragDropClient());
+}
+
+// Verifies that, like in the native omnibox, dragging part of the page's URL
+// that starts at its start and has all of its host out of the omnibox drags
+// the URL that this text stands for, which a drop target can also link to.
+// The URL has the scheme of the page, which the omnibox doesn't show.
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxDragInteractiveTest, DragStartOfUrlOut) {
+  ASSERT_TRUE(embedded_https_test_server().Start());
+  const GURL url = embedded_https_test_server().GetURL("/title1.html");
+  // Steady-state display text strips the https:// scheme.
+  const std::string display_url = url.spec().substr(strlen("https://"));
+  // The host and the port of the URL.
+  const std::string host_port = display_url.substr(0, display_url.find('/'));
+
+  RunTestSequence(OpenTabAndFocusOmniboxOnUrl(url, display_url),
+                  SelectWebUIText(0, host_port.length()), SetUpDragDropClient(),
+                  Do([this]() {
+                    drag_drop_client_->SetDrop(ui::mojom::DragOperation::kCopy);
+                  }),
+                  StartDraggingFromWebUIInput(2),
+                  CheckDraggedUrl(url.GetWithEmptyPath()),
+                  CheckDragMatchesNativeOmnibox(host_port),
+                  ReleaseDraggingMouse(), ResetDragDropClient());
+}
+
+// Verifies that, like in the native omnibox, dragging the user's text out of
+// the omnibox drags a URL if the text stands for one on the host of the page,
+// here the URL of another page of its site, with the scheme of the page.
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxDragInteractiveTest,
+                       DragTypedUrlOnPageHostOut) {
+  ASSERT_TRUE(embedded_https_test_server().Start());
+  const GURL url = embedded_https_test_server().GetURL("/title1.html");
+  // Steady-state display text strips the https:// scheme.
+  const std::string display_url = url.spec().substr(strlen("https://"));
+  const GURL typed_url = embedded_https_test_server().GetURL("/title2.html");
+  const std::string text = typed_url.spec().substr(strlen("https://"));
+
+  RunTestSequence(OpenTabAndFocusOmniboxOnUrl(url, display_url),
+                  InputWebUIText(text), SelectWebUIText(0, text.length()),
+                  SetUpDragDropClient(), Do([this]() {
+                    drag_drop_client_->SetDrop(ui::mojom::DragOperation::kCopy);
+                  }),
+                  StartDraggingFromWebUIInput(2), CheckDraggedUrl(typed_url),
+                  CheckDragMatchesNativeOmnibox(text), ReleaseDraggingMouse(),
+                  ResetDragDropClient(),
+                  // The omnibox keeps the user's text.
+                  InAnyContext(CheckJsResultAt(kPopupWebView, kWebUIInput,
+                                               "(el) => el.value", text)),
+                  CheckUserInputInProgress(true));
+}
+
+// Verifies that, like in the native omnibox, dragging the user's text out of
+// the omnibox drags the text itself if it stands for a URL on another host
+// than the page's, here on "localhost" rather than "127.0.0.1".
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxDragInteractiveTest,
+                       DragTypedUrlOnOtherHostOutDragsText) {
+  ASSERT_TRUE(embedded_https_test_server().Start());
+  const GURL url = embedded_https_test_server().GetURL("/title1.html");
+  // Steady-state display text strips the https:// scheme.
+  const std::string display_url = url.spec().substr(strlen("https://"));
+  const std::string text =
+      base::StrCat({"localhost:", url.port(), "/title1.html"});
+
+  RunTestSequence(
+      OpenTabAndFocusOmniboxOnUrl(url, display_url), InputWebUIText(text),
+      SelectWebUIText(0, text.length()), SetUpDragDropClient(), Do([this]() {
+        drag_drop_client_->SetDrop(ui::mojom::DragOperation::kCopy);
+      }),
+      StartDraggingFromWebUIInput(2), CheckDraggedText(base::UTF8ToUTF16(text)),
+      CheckDragMatchesNativeOmnibox(text), ReleaseDraggingMouse(),
+      ResetDragDropClient());
 }
 
 // Verifies that, like in the native omnibox, dropping text dragged out of the
@@ -9424,6 +10309,133 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxFakeGoogleSrpInteractiveTest,
 
 INSTANTIATE_TEST_SUITE_P(All,
                          FullWebUIOmniboxFakeGoogleSrpInteractiveTest,
+                         testing::Bool(),
+                         [](const testing::TestParamInfo<bool>& info) {
+                           return info.param ? "WebUIToolbarEnabled"
+                                             : "WebUIToolbarDisabled";
+                         });
+
+class FullWebUIOmniboxSrpDraftingInteractiveTest
+    : public FullWebUIOmniboxInteractiveTest {
+ public:
+  void SetUpCommandLine(base::CommandLine* command_line) override {
+    FullWebUIOmniboxInteractiveTest::SetUpCommandLine(command_line);
+    embedded_https_test_server().RegisterRequestHandler(
+        base::BindRepeating(&ServeSearchResultsPage));
+    ASSERT_TRUE(embedded_https_test_server().InitializeAndListen());
+    command_line->AppendSwitchASCII(
+        switches::kGoogleBaseURL,
+        embedded_https_test_server().base_url().spec());
+  }
+
+ protected:
+  void PreRunTestOnMainThread() override {
+    embedded_https_test_server().StartAcceptingConnections();
+    FullWebUIOmniboxInteractiveTest::PreRunTestOnMainThread();
+  }
+
+  auto WaitForTestServerSearchCommitted(const std::string& expected_query) {
+    return PollUntil(
+        [this, expected_query]() {
+          content::WebContents* contents =
+              browser()->tab_strip_model()->GetActiveWebContents();
+          if (!contents || contents->IsLoading()) {
+            return false;
+          }
+          const GURL& url = contents->GetLastCommittedURL();
+          std::string query;
+          return url.host() == embedded_https_test_server().base_url().host() &&
+                 url.path() == "/search" &&
+                 net::GetValueForKeyInQuery(url, "q", &query) &&
+                 query == expected_query;
+        },
+        "WaitForTestServerSearchCommitted");
+  }
+
+ private:
+  static std::unique_ptr<net::test_server::HttpResponse> ServeSearchResultsPage(
+      const net::test_server::HttpRequest& request) {
+    if (request.GetURL().path() != "/search") {
+      return nullptr;
+    }
+    auto response = std::make_unique<net::test_server::BasicHttpResponse>();
+    response->set_content_type("text/html");
+    response->set_content("<title>Search results</title>Search results");
+    return response;
+  }
+};
+
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxSrpDraftingInteractiveTest,
+                       DraftingFlowOnSrp) {
+  RunTestSequence(
+      // 1. Search for "cats" from the initial NTP to land on a Google SRP.
+      FocusOmniboxOnInitialNtp(kTab1), WaitForPopupActive(),
+      TypeWebUITextWithKeyPresses("cats"),
+      InAnyContext(WaitForWebUIInputValue("cats")),
+      WaitForVerbatimMatch(kPopupWebView, kDefaultMatchSuggestion, "cats"),
+      InAnyContext(SendKeyPress(kPopupWebView, ui::VKEY_RETURN, ui::EF_NONE)
+                       .SetMustRemainVisible(false)),
+      WaitForTestServerSearchCommitted("cats"), WaitForWebContentsReady(kTab1),
+      WaitForPopupDismissed(), WaitForPopupState(OmniboxPopupState::kNone),
+      CheckUserInputInProgress(false), UninstrumentWebContents(kPopupWebView),
+      CheckPageClassification(&omnibox::IsSearchResultsPage),
+
+      // 2. Click the unfocused omnibox on the "cats" SRP and type "dogs" with
+      // real key presses; suggestions open.
+      ClickUnfocusedOmnibox(), WaitForPopupReady(), WaitForPopupActive(),
+      WaitForWebUIInputAllSelected(), WaitForPopupToStopForwardingMouseEvents(),
+      TypeWebUITextWithKeyPresses("dogs"),
+      InAnyContext(WaitForWebUIInputValue("dogs")), WaitForOmniboxText(u"dogs"),
+      CheckUserInputInProgress(true),
+      WaitForVerbatimMatch(kPopupWebView, kDefaultMatchSuggestion, "dogs"),
+      WaitForMatch(kPopupWebView, kFirstSuggestionMatchPrimaryText,
+                   "suggestion-1"),
+      WaitForJsConditionAt(kPopupWebView, kPopupSearchbox,
+                           "(el) => el && el.dropdownIsVisible"),
+
+      // 3. Click outside: dropdown closes, "dogs" draft stays with no focus
+      // ring.
+      ClickWebPageBody(kTab1),
+      WaitForJsConditionAt(kPopupWebView, kPopupSearchbox,
+                           "(el) => el && !el.dropdownIsVisible"),
+      InAnyContext(WaitForShow(OmniboxPopupPresenter::kRoundedResultsFrame)),
+      CheckPopupState(OmniboxPopupState::kFull),
+      WaitForVisibleOmniboxUnfocused(),
+      InAnyContext(WaitForWebUIInputValue("dogs")), WaitForOmniboxText(u"dogs"),
+      CheckUserInputInProgress(true),
+      InAnyContext(CheckWebUIInputSelection(0, 0)), WaitForNoWebUIFocusRing(),
+      CheckNoLocationBarFocusRing(),
+
+      // 4. Click back in: full text "dogs" is selected and dropdown stays
+      // closed.
+      ClickUnfocusedWebUIInput(), WaitForOmniboxFocus(true),
+      WaitForPopupActive(), InAnyContext(WaitForWebUIInputValue("dogs")),
+      InAnyContext(CheckWebUIInputSelection(0, 4)),
+      WaitForJsConditionAt(kPopupWebView, kPopupSearchbox,
+                           "(el) => el && !el.dropdownIsVisible"),
+      WaitForInputWrapperFocusRing(true),
+
+      // 5. Click mid-word (offset 2): caret is placed there.
+      ClickWebUIInputAtCharOffset(2), WaitForOmniboxFocus(true),
+      InAnyContext(WaitForWebUIInputValue("dogs")),
+      InAnyContext(CheckWebUIInputSelection(2, 2)),
+      WaitForJsConditionAt(kPopupWebView, kPopupSearchbox,
+                           "(el) => el && !el.dropdownIsVisible"),
+
+      // 6. Type at the caret: text inserts in place and suggestions reopen.
+      TypeWebUITextWithKeyPresses("x"),
+      InAnyContext(WaitForWebUIInputValue("doxgs")),
+      InAnyContext(CheckWebUIInputSelection(3, 3)),
+      WaitForOmniboxText(u"doxgs"),
+      WaitForVerbatimMatch(kPopupWebView, kDefaultMatchSuggestion, "doxgs"),
+      WaitForMatch(kPopupWebView, kFirstSuggestionMatchPrimaryText,
+                   "suggestion-1"),
+      WaitForJsConditionAt(kPopupWebView, kPopupSearchbox,
+                           "(el) => el && el.dropdownIsVisible"));
+}
+
+INSTANTIATE_TEST_SUITE_P(All,
+                         FullWebUIOmniboxSrpDraftingInteractiveTest,
                          testing::Bool(),
                          [](const testing::TestParamInfo<bool>& info) {
                            return info.param ? "WebUIToolbarEnabled"
@@ -10097,10 +11109,10 @@ class FullWebUIOmniboxAimInteractiveTestBase
         InAnyContext(WaitForElementToRender(kPopupWebView, kComposeButton)),
         // Click the compose button with a DOM click rather than a real mouse
         // click. A real click first waits for the popup's first paint event,
-        // which flakily never arrives (b/567193967). It can also be swallowed:
-        // for 500 ms after it is shown, the popup forwards mouse events over
-        // the location bar, where the compose button sits, to the browser
-        // window beneath it (see `OmniboxPopupFullPresenter::Show()`).
+        // which flakily never arrives (crbug.com/567193967). It can also be
+        // swallowed: for 500 ms after it is shown, the popup forwards mouse
+        // events over the location bar, where the compose button sits, to the
+        // browser window beneath it (see `OmniboxPopupFullPresenter::Show()`).
         // `detail: 1` marks the click as a mouse click, as a real one would.
         // The click hides the popup, so don't wait for the script to finish.
         InSameContext(
@@ -10155,6 +11167,7 @@ class FullWebUIOmniboxAimInteractiveTest
                            omnibox::kAimServerEligibilityEnabled,
                            omnibox::kAimFuseboxEligibilityCheckEnabled,
                            omnibox::kComposeboxPersistentAimButtonOmnibox,
+                           omnibox::kComposeboxPersistentAimButtonWithX,
                            features::kWebUILocationBar});
   }
 
@@ -10163,7 +11176,8 @@ class FullWebUIOmniboxAimInteractiveTest
 };
 
 // Verifies that with the dropdown collapsed, Tab to the AI mode button removes
-// the popup's ring without the native ring showing around it (b/578919558).
+// the popup's ring without the native ring showing around it
+// (crbug.com/578919558).
 IN_PROC_BROWSER_TEST_F(FullWebUIOmniboxAimInteractiveTest,
                        NoLocationBarFocusRingWithAimButtonFocused) {
   if (!BrowserView::GetBrowserViewForBrowser(browser())->GetLocationBarView()) {
@@ -10208,9 +11222,9 @@ IN_PROC_BROWSER_TEST_F(FullWebUIOmniboxAimInteractiveTest,
       InAnyContext(WaitForElementToRender(kAimPopupWebView, kCancelIcon)),
       ClickPopupElement(kAimPopupWebView, kCancelIcon), WaitForAimPopupHidden(),
       WaitForWebUIInputValue(kOriginalUrl), WaitForOmniboxFocus(true),
-      // TODO(b/564894332): When a URL is restored to the Omnibox, the cursor
-      // should be at the end of the text (kQuery.length(), kQuery.length()),
-      // not the beginning.
+      // TODO(crbug.com/564894332): When a URL is restored to the Omnibox, the
+      // cursor should be at the end of the text (kQuery.length(),
+      // kQuery.length()), not the beginning.
       CheckWebUIInputSelection(0, kOriginalUrl.length()));
 }
 
@@ -10267,7 +11281,7 @@ IN_PROC_BROWSER_TEST_F(FullWebUIOmniboxAimInteractiveTest,
 
 // Opening multiple New Tab Pages rapidly while the Full WebUI omnibox popup is
 // already open and focused should keep the AIM entrypoint button visible on
-// every new tab (regression test for b/563421197).
+// every new tab (regression test for crbug.com/563421197).
 IN_PROC_BROWSER_TEST_F(FullWebUIOmniboxAimInteractiveTest,
                        AimButtonRemainsVisibleAcrossRapidNewTabs) {
   RunTestSequence(
@@ -10289,7 +11303,8 @@ IN_PROC_BROWSER_TEST_F(FullWebUIOmniboxAimInteractiveTest,
 
 // Switching back and forth between tabs where the omnibox is focused should
 // keep the AIM entrypoint button visible in the Full WebUI popup (regression
-// test for b/563421197 after keeping the popup on screen across tab switches).
+// test for crbug.com/563421197 after keeping the popup on screen across tab
+// switches).
 IN_PROC_BROWSER_TEST_F(FullWebUIOmniboxAimInteractiveTest,
                        AimButtonRemainsVisibleAcrossTabSwitch) {
   RunTestSequence(
@@ -10320,7 +11335,7 @@ IN_PROC_BROWSER_TEST_F(FullWebUIOmniboxAimInteractiveTest,
 // Opening a New Tab Page while the Full WebUI omnibox popup is open and
 // focused with the AIM button showing must never tell the page to hide the AIM
 // button, even transiently. A transient hide shows up as the button flickering
-// on new tab creation (regression test for b/563370558).
+// on new tab creation (regression test for crbug.com/563370558).
 IN_PROC_BROWSER_TEST_F(FullWebUIOmniboxAimInteractiveTest,
                        AimButtonNotHiddenTransientlyOnNewTab) {
   RunTestSequence(
@@ -10421,6 +11436,422 @@ IN_PROC_BROWSER_TEST_F(FullWebUIOmniboxAimInteractiveTest,
           },
           true, "StaysOnNtp"));
 }
+
+// Starts on about:blank, so the omnibox is empty only once a test clears it.
+class FullWebUIOmniboxAimHintInteractiveTest
+    : public FullWebUIOmniboxAimInteractiveTest {
+ public:
+  FullWebUIOmniboxAimHintInteractiveTest() {
+    set_open_about_blank_on_browser_launch(true);
+  }
+
+ protected:
+  auto WaitForAimHint() {
+    return InAnyContext(WaitForJsConditionAt(
+        kPopupWebView, kWebUIInput,
+        "(el) => el.matches(':placeholder-shown') && el.placeholder === "
+        "'\\u21E5 Press tab then enter to ask AI Mode'"));
+  }
+
+  auto CheckAimHintImpressions(int expected_impressions) {
+    return CheckResult(
+        [this]() {
+          return browser()->GetProfile()->GetPrefs()->GetInteger(
+              omnibox::kAimHintTotalImpressions);
+        },
+        expected_impressions);
+  }
+
+  // Paints the Views omnibox that the popup covers, like a frame does.
+  auto PaintViewsOmnibox() {
+    return Do([this]() {
+      gfx::Canvas canvas(gfx::Size(200, 200), 1.0f, true);
+      BrowserView::GetBrowserViewForBrowser(browser())
+          ->GetLocationBarView()
+          ->omnibox_view()
+          ->OnPaint(&canvas);
+    });
+  }
+
+  // Blurs and refocuses the empty omnibox, which starts another focus session.
+  auto RefocusEmptyOmnibox() {
+    return Steps(
+        ClickWebPageBody(kTab1),
+        InAnyContext(WaitForHide(OmniboxPopupPresenter::kRoundedResultsFrame)),
+        UninstrumentWebContents(kPopupWebView),
+        FocusOmniboxAndWaitForPopupReady(), WaitForWebUIInputValue(""));
+  }
+};
+
+// The focused, empty input shows the AIM hint, counting one impression per
+// focus session, until its impression limits are reached.
+IN_PROC_BROWSER_TEST_F(FullWebUIOmniboxAimHintInteractiveTest,
+                       ShowsHintOncePerFocusSessionWithinLimits) {
+  RunTestSequence(
+      SetAimEligibleResponse(),
+      OpenInitialTabAndFocusOmnibox(kTab1, GURL("chrome://version/")),
+      CheckAimHintImpressions(0),
+      // Clearing the input shows the hint. Only the popup counts the
+      // impression, not the Views omnibox that it covers.
+      ClearWebUIText(), WaitForAimHint(), PaintViewsOmnibox(),
+      CheckAimHintImpressions(1),
+      // Showing the hint again in the same focus session doesn't count.
+      InputWebUIText("a"), ClearWebUIText(), WaitForAimHint(),
+      CheckAimHintImpressions(1),
+      // The next focus session counts another impression.
+      RefocusEmptyOmnibox(), WaitForAimHint(), CheckAimHintImpressions(2),
+      // At the total impression limit, the browser no longer returns the hint.
+      Do([this]() {
+        browser()->GetProfile()->GetPrefs()->SetInteger(
+            omnibox::kAimHintTotalImpressions, 15);
+      }),
+      RefocusEmptyOmnibox(),
+      InAnyContext(WaitForElementToRender(kPopupWebView, kComposeButton)),
+      InAnyContext(CheckJsResultAt(
+          kPopupWebView, kPopupSearchbox,
+          "async (el) => {"
+          "  const {hint} = await el.popupPageHandler_.requestAimHint();"
+          "  return hint + el.$.input.inputElement.placeholder;"
+          "}",
+          "")),
+      CheckAimHintImpressions(15));
+}
+
+class FullWebUIOmniboxAimPopupFlowsInteractiveTest
+    : public FullWebUIOmniboxAimInteractiveTestBase,
+      public testing::WithParamInterface<bool> {
+ public:
+  FullWebUIOmniboxAimPopupFlowsInteractiveTest() {
+    std::vector<base::test::FeatureRefAndParams> enabled_features =
+        GetEnabledFeatures(/*force_enable_aim=*/true);
+    enabled_features.emplace_back(omnibox::kAimUsePecApi,
+                                  base::FieldTrialParams());
+    std::vector<base::test::FeatureRef> disabled_features = {
+        omnibox::internal::kWebUIOmniboxPopup,
+        omnibox::kAimServerEligibilityEnabled,
+        omnibox::kAimFuseboxEligibilityCheckEnabled,
+        omnibox::kComposeboxPersistentAimButtonOmnibox,
+        omnibox::kComposeboxPersistentAimButtonWithX,
+        // Avoids macOS status bar item creation hangs during flakiness checks.
+        omnibox::kOmniboxEverywhere};
+    if (IsWebUIToolbarEnabled()) {
+      enabled_features.emplace_back(features::kInitialWebUI,
+                                    base::FieldTrialParams());
+      enabled_features.emplace_back(features::kWebUIToolbar,
+                                    base::FieldTrialParams());
+    } else {
+      disabled_features.push_back(features::kWebUIToolbar);
+      disabled_features.push_back(features::kWebUILocationBar);
+    }
+    feature_list_.InitWithFeaturesAndParameters(enabled_features,
+                                                disabled_features);
+  }
+  ~FullWebUIOmniboxAimPopupFlowsInteractiveTest() override = default;
+
+  bool IsWebUIToolbarEnabled() const { return GetParam(); }
+
+  void SetUpOnMainThread() override {
+    FullWebUIOmniboxAimInteractiveTestBase::SetUpOnMainThread();
+    // Replace `SearchboxInteractiveTestMixin`'s default suggest interceptor so
+    // zero-prefix requests return `GROUP_MIA_RECOMMENDATIONS` (45000) matches
+    // that `DesktopComposeboxZpsSection` retains for AI Mode ZPS, distinct from
+    // typed query suggestions.
+    TearDownUrlLoaderInterceptor();
+    omnibox::GroupsInfo groups_info;
+    (*groups_info.mutable_group_configs())[omnibox::GROUP_MIA_RECOMMENDATIONS];
+    const std::string encoded_groups_info =
+        base::Base64Encode(groups_info.SerializeAsString());
+    aim_url_loader_interceptor_ =
+        std::make_unique<content::URLLoaderInterceptor>(base::BindRepeating(
+            [](const std::string& encoded_groups_info,
+               content::URLLoaderInterceptor::RequestParams* params) {
+              if (params->url_request.url.path() != "/complete/s" &&
+                  params->url_request.url.path() != "/complete/search") {
+                return false;
+              }
+              std::string query;
+              std::string q_param;
+              if (net::GetValueForKeyInQuery(params->url_request.url, "q",
+                                             &q_param)) {
+                query = base::UnescapeURLComponent(
+                    q_param, base::UnescapeRule::REPLACE_PLUS_WITH_SPACE);
+              }
+              const std::string response_json =
+                  query.empty()
+                      ? base::StringPrintf(
+                            R"()]}'
+["", ["%s", "%s"], ["", ""], [], {
+  "google:groupsinfo": "%s",
+  "google:suggestdetail": [{"zl": %d}, {"zl": %d}],
+  "google:suggestrelevance": [601, 600],
+  "google:suggesttype": ["QUERY", "QUERY"]
+}])",
+                            kAimZps1, kAimZps2, encoded_groups_info.c_str(),
+                            omnibox::GROUP_MIA_RECOMMENDATIONS,
+                            omnibox::GROUP_MIA_RECOMMENDATIONS)
+                      : base::StringPrintf(
+                            R"()]}'\n["%s", ["suggestion-1", "suggestion-2"]])",
+                            query.c_str());
+              constexpr std::string_view kHeaders =
+                  "HTTP/1.1 200 OK\nContent-Type: application/json\n\n";
+              content::URLLoaderInterceptor::WriteResponse(
+                  kHeaders, response_json, params->client.get());
+              return true;
+            },
+            encoded_groups_info));
+  }
+
+  void TearDownOnMainThread() override {
+    aim_url_loader_interceptor_.reset();
+    FullWebUIOmniboxAimInteractiveTestBase::TearDownOnMainThread();
+  }
+
+ protected:
+  static constexpr char kAimZps1[] = "aim-zps-1";
+  static constexpr char kAimZps2[] = "aim-zps-2";
+
+  const DeepQuery kAimComposebox = {"omnibox-aim-app", "#composebox"};
+  const DeepQuery kAimFirstZpsMatchPrimaryText = {
+      "omnibox-aim-app", "#composebox", "#matches", "#match0", "#primaryText"};
+  const DeepQuery kAimSecondZpsMatchPrimaryText = {
+      "omnibox-aim-app", "#composebox", "#matches", "#match1", "#primaryText"};
+
+  auto WaitForAutocompleteDone() {
+    return PollUntil(
+        [this]() {
+          auto* controller = GetOmniboxControllerForTest();
+          return controller && controller->autocomplete_controller()->done();
+        },
+        "WaitForAutocompleteDone");
+  }
+
+  auto CheckAimInputFocus(bool expected_focus) {
+    DEFINE_LOCAL_CUSTOM_ELEMENT_EVENT_TYPE(kAimInputFocusChanged);
+    StateChange focus_changed;
+    focus_changed.event = kAimInputFocusChanged;
+    focus_changed.where = kAimInput;
+    focus_changed.test_function = base::StringPrintf(
+        R"((el) => {
+              let is_focused = false;
+              if (el && el.ownerDocument.hasFocus()) {
+                let active = el.ownerDocument.activeElement;
+                while (active?.shadowRoot?.activeElement) {
+                  active = active.shadowRoot.activeElement;
+                }
+                is_focused = (active === el);
+              }
+              return is_focused === %s;
+            })",
+        expected_focus ? "true" : "false");
+    focus_changed.continue_across_navigation = true;
+    return InAnyContext(WaitForStateChange(kAimPopupWebView, focus_changed));
+  }
+
+  // Waits until the AI Mode composebox dropdown is visible and renders the AI
+  // Mode zero-prefix suggestions (`GROUP_MIA_RECOMMENDATIONS`).
+  auto WaitForAimZpsShown() {
+    return Steps(
+        WaitForMatch(kAimPopupWebView, kAimFirstZpsMatchPrimaryText, kAimZps1),
+        WaitForMatch(kAimPopupWebView, kAimSecondZpsMatchPrimaryText, kAimZps2),
+        WaitForJsConditionAt(
+            kAimPopupWebView, kAimComposebox,
+            "(el) => !!el && el.showDropdown && !el.shouldHideDropdown() && "
+            "el.result?.matches?.length >= 2"));
+  }
+
+  // Opens the AI Mode popup from the focused Full WebUI popup by clicking
+  // `#composeButton` with a real mouse click once the initial mouse-forwarding
+  // window ends.
+  auto ClickComposeButtonToOpenAimPopup() {
+    return Steps(
+        InAnyContext(WaitForOmniboxAimStateReady(kPopupWebView)),
+        InAnyContext(WaitForElementToRender(kPopupWebView, kComposeButton)),
+        WaitForPopupToStopForwardingMouseEvents(),
+        ClickPopupElement(kPopupWebView, kComposeButton),
+        UninstrumentWebContents(kPopupWebView), WaitForAimPopupReady(),
+        InAnyContext(WaitForElementToRender(kAimPopupWebView, kAimInput)),
+        CheckAimInputFocus(true));
+  }
+
+ private:
+  base::test::ScopedFeatureList feature_list_;
+  std::unique_ptr<content::URLLoaderInterceptor> aim_url_loader_interceptor_;
+};
+
+// Clicking the AI Mode button with empty input opens the AI Mode popup with an
+// empty focused composebox input and AI Mode zero-prefix suggestions.
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxAimPopupFlowsInteractiveTest,
+                       ClickAimButtonWithEmptyInputOpensAimPopupWithZps) {
+  RunTestSequence(
+      SetAimEligibleResponse(), FocusOmniboxOnInitialNtp(kTab1),
+      ClickComposeButtonToOpenAimPopup(),
+      InAnyContext(WaitForAimInputValue(kAimPopupWebView, kAimInput, "")),
+      WaitForAimZpsShown());
+}
+
+// Focusing the AI Mode button with Tab and pressing Enter with empty input
+// opens the AI Mode popup with AI Mode zero-prefix suggestions.
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxAimPopupFlowsInteractiveTest,
+                       TabEnterAimButtonWithEmptyInputOpensAimPopupWithZps) {
+  RunTestSequence(
+      SetAimEligibleResponse(), FocusOmniboxOnInitialNtp(kTab1),
+      InAnyContext(WaitForOmniboxAimStateReady(kPopupWebView)),
+      InAnyContext(WaitForElementToRender(kPopupWebView, kComposeButton)),
+      WaitForAutocompleteDone(),
+      InAnyContext(SendKeyPress(kPopupWebView, ui::VKEY_TAB, ui::EF_NONE)),
+      WaitForJsConditionAt(
+          kPopupWebView, kPopupSearchbox,
+          "(el) => !!el && (el.isAiModeVirtualFocused() || "
+          "el.shadowRoot?.activeElement === el.$.composeButton)"),
+      InAnyContext(SendKeyPress(kPopupWebView, ui::VKEY_RETURN, ui::EF_NONE)
+                       .SetMustRemainVisible(false)),
+      UninstrumentWebContents(kPopupWebView), WaitForAimPopupReady(),
+      InAnyContext(WaitForElementToRender(kAimPopupWebView, kAimInput)),
+      CheckAimInputFocus(true),
+      InAnyContext(WaitForAimInputValue(kAimPopupWebView, kAimInput, "")),
+      WaitForAimZpsShown());
+}
+
+// Typing a query and clicking the AI Mode button with a real mouse click
+// navigates directly to the AI Mode results page (`udm=50`).
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxAimPopupFlowsInteractiveTest,
+                       ClickAimButtonWithInputNavigatesToAiMode) {
+  static constexpr char kQuery[] = "aimquery";
+  RunTestSequence(
+      SetAimEligibleResponse(), FocusOmniboxOnInitialNtp(kTab1),
+      InAnyContext(WaitForOmniboxAimStateReady(kPopupWebView)),
+      TypeWebUITextWithKeyPresses(kQuery),
+      InAnyContext(WaitForWebUIInputValue(kQuery)),
+      WaitForMatch(kPopupWebView, kFirstSuggestionMatchPrimaryText,
+                   "suggestion-1"),
+      InAnyContext(WaitForElementToRender(kPopupWebView, kComposeButton)),
+      WaitForPopupToStopForwardingMouseEvents(),
+      ClickPopupElement(kPopupWebView, kComposeButton),
+      WaitForGoogleSearch(kTab1, {{"q", kQuery}, {"udm", "50"}}),
+      WaitForPopupState(OmniboxPopupState::kNone));
+}
+
+// Typing a query, pressing Tab to focus the AI Mode button, and pressing Enter
+// navigates directly to the AI Mode results page (`udm=50`) rather than opening
+// the AI Mode popup or performing a standard web search.
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxAimPopupFlowsInteractiveTest,
+                       TabEnterAimButtonWithInputNavigatesToAiMode) {
+  static constexpr char kQuery[] = "aimquery";
+  RunTestSequence(
+      SetAimEligibleResponse(), FocusOmniboxOnInitialNtp(kTab1),
+      InAnyContext(WaitForOmniboxAimStateReady(kPopupWebView)),
+      TypeWebUITextWithKeyPresses(kQuery),
+      InAnyContext(WaitForWebUIInputValue(kQuery)),
+      WaitForMatch(kPopupWebView, kFirstSuggestionMatchPrimaryText,
+                   "suggestion-1"),
+      WaitForAutocompleteDone(),
+      InAnyContext(WaitForElementToRender(kPopupWebView, kComposeButton)),
+      InAnyContext(SendKeyPress(kPopupWebView, ui::VKEY_TAB, ui::EF_NONE)),
+      WaitForJsConditionAt(kPopupWebView, kPopupSearchbox,
+                           "(el) => !!el && el.isAiModeVirtualFocused()"),
+      InAnyContext(WaitForWebUIInputValue(kQuery)),
+      InAnyContext(SendKeyPress(kPopupWebView, ui::VKEY_RETURN, ui::EF_NONE)
+                       .SetMustRemainVisible(false)),
+      WaitForGoogleSearch(kTab1, {{"q", kQuery}, {"udm", "50"}}),
+      WaitForPopupState(OmniboxPopupState::kNone));
+}
+
+// Pressing Escape repeatedly from the AI Mode popup with typed text on a web
+// page unwinds step by step:
+//   1. Closes the AI Mode popup and hands the draft back to the focused Full
+//      WebUI omnibox input (dropdown collapsed).
+//   2. Clears the draft and restores the page's permanent URL (selected) while
+//      keeping the omnibox focused.
+//   3. Closes the Full WebUI popup and blurs the omnibox back to steady state.
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxAimPopupFlowsInteractiveTest,
+                       EscapeFromAimPopupUnwindsInThreeStages) {
+  embedded_https_test_server().SetSSLConfig(net::EmbeddedTestServer::CERT_OK);
+  ASSERT_TRUE(embedded_https_test_server().Start());
+  const GURL page_url = embedded_https_test_server().GetURL("/title1.html");
+  const std::string display_url = page_url.spec().substr(strlen("https://"));
+  static constexpr char kDraft[] = "aim draft";
+  static constexpr int kDraftLength = std::char_traits<char>::length(kDraft);
+
+  RunTestSequence(
+      SetAimEligibleResponse(), OpenInitialTabAndFocusOmnibox(kTab1, page_url),
+      ClickComposeButtonToOpenAimPopup(),
+      TypeWebUITextWithKeyPresses(kDraft, kAimPopupWebView),
+      InAnyContext(WaitForAimInputValue(kAimPopupWebView, kAimInput, kDraft)),
+      InAnyContext(WaitForAimSubmitEnabled(kAimPopupWebView)),
+
+      // Stage 1: Escape closes the AIM popup and transfers the draft to the
+      // focused Full WebUI omnibox with the dropdown hidden.
+      InAnyContext(SendKeyPress(kAimPopupWebView, ui::VKEY_ESCAPE, ui::EF_NONE)
+                       .SetMustRemainVisible(false)),
+      WaitForAimPopupHidden(), WaitForPopupReady(),
+      WaitForPopupState(OmniboxPopupState::kFull),
+      WaitForWebUIInputValue(kDraft),
+      WaitForJsConditionAt(kPopupWebView, kPopupSearchbox,
+                           "(el) => !!el && !el.dropdownIsVisible"),
+      WaitForOmniboxFocus(true),
+      InAnyContext(CheckWebUIInputSelection(kDraftLength, kDraftLength)),
+      CheckUserInputInProgress(true),
+
+      // Stage 2: Escape clears the transferred draft and restores the permanent
+      // page URL while keeping the omnibox focused.
+      WaitForPopupTransitionLockout(),
+      InAnyContext(SendKeyPress(kPopupWebView, ui::VKEY_ESCAPE, ui::EF_NONE)),
+      WaitForWebUIInputValue(display_url),
+      InAnyContext(CheckWebUIInputSelection(0, display_url.length())),
+      WaitForOmniboxFocus(true), CheckUserInputInProgress(false),
+
+      // Stage 3: Escape blurs the omnibox and closes the Full WebUI popup back
+      // to steady state.
+      WaitForPopupTransitionLockout(),
+      InAnyContext(SendKeyPress(kPopupWebView, ui::VKEY_ESCAPE, ui::EF_NONE)
+                       .SetMustRemainVisible(false)),
+      InAnyContext(WaitForHide(OmniboxPopupPresenter::kRoundedResultsFrame)),
+      WaitForOmniboxReverted(base::UTF8ToUTF16(display_url)),
+      WaitForOmniboxFocus(false));
+}
+
+// Clicking the classic `#cancelIcon` ("X") in the AI Mode popup with text
+// clears the text and shows AI Mode ZPS while keeping the AI Mode popup open
+// and focused; clicking "X" again with empty input closes the AI Mode popup and
+// returns focus to the cleared Full WebUI omnibox input row.
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxAimPopupFlowsInteractiveTest,
+                       CancelIconClearsTextToAimZpsThenClosesToOmnibox) {
+  static constexpr char kDraft[] = "aim draft";
+
+  RunTestSequence(
+      SetAimEligibleResponse(), FocusOmniboxOnInitialNtp(kTab1),
+      ClickComposeButtonToOpenAimPopup(), WaitForAimZpsShown(),
+      TypeWebUITextWithKeyPresses(kDraft, kAimPopupWebView),
+      InAnyContext(WaitForAimInputValue(kAimPopupWebView, kAimInput, kDraft)),
+      InAnyContext(WaitForAimSubmitEnabled(kAimPopupWebView)),
+      InAnyContext(WaitForElementToRender(kAimPopupWebView, kCancelIcon)),
+
+      // First "X" click (with text): clears the composebox text, keeps the AIM
+      // popup open and focused, and displays AI Mode ZPS.
+      ClickPopupElement(kAimPopupWebView, kCancelIcon),
+      CheckPopupState(OmniboxPopupState::kAim),
+      InAnyContext(WaitForAimInputValue(kAimPopupWebView, kAimInput, "")),
+      CheckAimInputFocus(true), WaitForAimZpsShown(),
+
+      // Second "X" click (empty input): closes the AIM popup and returns to the
+      // focused, cleared Full WebUI omnibox input row.
+      InAnyContext(WaitForElementToRender(kAimPopupWebView, kCancelIcon)),
+      ClickPopupElement(kAimPopupWebView, kCancelIcon), WaitForAimPopupHidden(),
+      WaitForPopupReady(), WaitForPopupState(OmniboxPopupState::kFull),
+      WaitForWebUIInputValue(""),
+      WaitForJsConditionAt(kPopupWebView, kPopupSearchbox,
+                           "(el) => !!el && !el.dropdownIsVisible"),
+      WaitForOmniboxFocus(true), InAnyContext(CheckWebUIInputSelection(0, 0)),
+      CheckUserInputInProgress(false));
+}
+
+INSTANTIATE_TEST_SUITE_P(All,
+                         FullWebUIOmniboxAimPopupFlowsInteractiveTest,
+                         testing::Bool(),
+                         [](const testing::TestParamInfo<bool>& info) {
+                           return info.param ? "WebUIToolbarEnabled"
+                                             : "WebUIToolbarDisabled";
+                         });
 
 class FullWebUIOmniboxSimplificationInteractiveTest
     : public FullWebUIOmniboxAimInteractiveTestBase {

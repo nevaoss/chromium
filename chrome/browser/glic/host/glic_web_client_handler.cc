@@ -663,24 +663,6 @@ class GlicWebClientHandler
             base::BindRepeating(&GlicWebClientHandler::OnResponsivenessChanged,
                                 base::Unretained(this)));
     responsiveness_monitor_->Start();
-    // If chrome://glic is opened in a tab for testing, send a synthetic open
-    // signal.
-    if (!base::FeatureList::IsEnabled(features::kGlicTabGroups) &&
-        host_->webui_contents() != host().webui_contents()) {
-      mojom::PanelOpeningDataPtr panel_opening_data =
-          mojom::PanelOpeningData::New();
-      panel_opening_data->panel_state =
-          host().instance().GetPanelState()->Clone();
-      panel_opening_data->invocation_source =
-          mojom::InvocationSource::kUnsupported;
-      metric_reporter_.RecordBoolean("Host.OpenedInRegularTab", true);
-      web_client_->NotifyPanelWillOpen(std::move(panel_opening_data),
-                                       base::DoNothing());
-      host()
-          .instance_delegate()
-          .skills_manager()
-          .NotifyPanelOpenedOrActivated();
-    }
   }
 
   void CreateTab(const ::GURL& url,
@@ -836,7 +818,6 @@ class GlicWebClientHandler
 
   void OnModeChange(glic::mojom::WebClientMode new_mode) override {
     LogApiRequest(GlicHostApiRequestId::kOnModeChange);
-    glic_service_->metrics()->SetWebClientMode(new_mode);
     host().OnInteractionModeChange(new_mode);
   }
 
@@ -874,7 +855,7 @@ class GlicWebClientHandler
     if (ftd.unfocused_tab()) {
       CHECK(!ftd.focus());
       // Fail early if the active tab is un-focusable.
-      glic_service_->metrics()->LogGetContextFromFocusedTabError(
+      host().instance_metrics().LogGetContextFromFocusedTabError(
           GlicGetContextFromTabError::kPermissionDenied);
       std::move(callback).Run(
           mojom::GetContextResult::NewErrorReason("permission denied"));
@@ -890,8 +871,9 @@ class GlicWebClientHandler
         tab_handle, *options,
         base::BindOnce(
             &LogErrorAndUnwrapContextResult,
-            base::BindOnce(&GlicMetrics::LogGetContextFromFocusedTabError,
-                           base::Unretained(glic_service_->metrics())))
+            base::BindOnce(
+                &GlicInstanceMetrics::LogGetContextFromFocusedTabError,
+                host().instance_metrics().GetWeakPtr()))
             .Then(std::move(callback)));
   }
 
@@ -906,8 +888,8 @@ class GlicWebClientHandler
         tabs::TabHandle(tab_id), *options,
         base::BindOnce(
             &LogErrorAndUnwrapContextResult,
-            base::BindOnce(&GlicMetrics::LogGetContextFromTabError,
-                           base::Unretained(glic_service_->metrics())))
+            base::BindOnce(&GlicInstanceMetrics::LogGetContextFromTabError,
+                           host().instance_metrics().GetWeakPtr()))
             .Then(std::move(callback)));
   }
 
@@ -921,8 +903,8 @@ class GlicWebClientHandler
         tabs::TabHandle(tab_id), document_id, dom_node_id,
         base::BindOnce(
             &LogErrorAndUnwrapImageBytesResult,
-            base::BindOnce(&GlicMetrics::LogGetImageBytesFromTabError,
-                           base::Unretained(glic_service_->metrics())))
+            base::BindOnce(&GlicInstanceMetrics::LogGetImageBytesFromTabError,
+                           host().instance_metrics().GetWeakPtr()))
             .Then(std::move(callback)));
   }
 
@@ -1115,6 +1097,14 @@ class GlicWebClientHandler
     std::move(callback).Run();
   }
 
+  void SetGuestUrlQueryParam(const std::string& key,
+                             const std::optional<std::string>& value,
+                             SetGuestUrlQueryParamCallback callback) override {
+    LogApiRequest(GlicHostApiRequestId::kSetGuestUrlQueryParam);
+    glic::SetGuestUrlQueryParam(profile_, key, value);
+    std::move(callback).Run();
+  }
+
   void GetSendTabToSelfDevices(
       GetSendTabToSelfDevicesCallback callback) override {
     LogApiRequest(GlicHostApiRequestId::kGetSendTabToSelfDevices);
@@ -1166,7 +1156,7 @@ class GlicWebClientHandler
       return;
     }
 
-    glic_service_->metrics()->OnActivateTabFromInstance(tab);
+    host().instance_metrics().OnActivateTabFromInstance(tab);
     contents->GetDelegate()->ActivateContents(contents);
   }
 
@@ -1566,12 +1556,12 @@ class GlicWebClientHandler
 
   void OnContextUploadStarted() override {
     LogApiRequest(GlicHostApiRequestId::kOnContextUploadStarted);
-    glic_service_->metrics()->OnContextUploadStarted();
+    host().instance_metrics().OnContextUploadStarted();
   }
 
   void OnContextUploadCompleted() override {
     LogApiRequest(GlicHostApiRequestId::kOnContextUploadCompleted);
-    glic_service_->metrics()->OnContextUploadCompleted();
+    host().instance_metrics().OnContextUploadCompleted();
   }
 
   void OnReaction(mojom::MetricUserInputReactionType reaction_type) override {
@@ -1600,7 +1590,7 @@ class GlicWebClientHandler
 
   void OnSessionTerminated() override {
     LogApiRequest(GlicHostApiRequestId::kOnSessionTerminated);
-    glic_service_->metrics()->OnSessionTerminated();
+    host().instance_metrics().OnSessionTerminated();
   }
 
   void OnTurnCompleted(glic::mojom::WebClientModel model,
@@ -1611,12 +1601,12 @@ class GlicWebClientHandler
 
   void OnResponseRated(bool positive) override {
     LogApiRequest(GlicHostApiRequestId::kOnResponseRated);
-    glic_service_->metrics()->OnResponseRated(positive);
+    host().instance_metrics().OnResponseRated(positive);
   }
 
   void OnClosedCaptionsShown() override {
     LogApiRequest(GlicHostApiRequestId::kOnClosedCaptionsShown);
-    glic_service_->metrics()->LogClosedCaptionsShown();
+    host().instance_metrics().LogClosedCaptionsShown();
   }
 
   void OnActionSubmitted(bool is_retry) override {
@@ -1694,7 +1684,6 @@ class GlicWebClientHandler
   void PanelWillOpen(glic::mojom::PanelOpeningDataPtr panel_opening_data,
                      PanelWillOpenCallback done) override {
     host().SetInvocationSource(panel_opening_data->invocation_source);
-    metric_reporter_.RecordBoolean("Host.OpenedInRegularTab", false);
     // Computed before the async hop; the Profile may be gone when the callback
     // runs.
 
@@ -1702,13 +1691,17 @@ class GlicWebClientHandler
         std::move(panel_opening_data),
         base::BindOnce(
             [](GlicMetricReporter reporter, PanelWillOpenCallback done,
-               GlicMetrics* metrics, glic::mojom::OpenPanelInfoPtr info) {
+               base::WeakPtr<GlicInstanceMetrics> instance_metrics,
+               glic::mojom::OpenPanelInfoPtr info) {
               reporter.RecordEnumeration("Api.NotifyPanelWillOpen",
                                          info->web_client_mode);
-              metrics->SetWebClientMode(info->web_client_mode);
+              if (instance_metrics) {
+                instance_metrics->SetWebClientMode(info->web_client_mode);
+              }
               std::move(done).Run(std::move(info));
             },
-            metric_reporter_, std::move(done), glic_service_->metrics()));
+            metric_reporter_, std::move(done),
+            host().instance_metrics().GetWeakPtr()));
     host().instance_delegate().skills_manager().NotifyPanelOpenedOrActivated();
   }
 

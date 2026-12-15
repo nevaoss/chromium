@@ -676,6 +676,19 @@ public class ChromeTabCreatorTest {
                     }
 
                     @Override
+                    public boolean shouldReload() {
+                        return false;
+                    }
+
+                    @Override
+                    public Runnable getFinalizeCallback() {
+                        return null;
+                    }
+
+                    @Override
+                    public void detachFromOriginalModel() {}
+
+                    @Override
                     public void destroy() {}
                 };
 

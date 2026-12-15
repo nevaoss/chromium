@@ -30,6 +30,27 @@ public interface AsyncTabParams {
     /** Returns the tab that would be reparenting through this {@link AsyncTabParams}. */
     @Nullable Tab getTabToReparent();
 
+    /**
+     * Returns whether the tab to reparent should be reloaded once attached during activity
+     * recreation.
+     */
+    boolean shouldReload();
+
+    /** Returns the callback to run once tab reparenting has finished, if any. */
+    @Nullable Runnable getFinalizeCallback();
+
+    /** Detaches the tab to reparent from its source {@link TabModelSelector}, if still pending. */
+    void detachFromOriginalModel();
+
     /** Destroy any internal fields if it is necessary. */
     void destroy();
+
+    /**
+     * Destroy any internal fields other than {@link #getLoadUrlParams()}, for callers that transfer
+     * ownership of {@link #getLoadUrlParams()} onward.
+     */
+    default void destroyPreservingLoadUrlParams() {
+        assert getLoadUrlParams() == null;
+        destroy();
+    }
 }

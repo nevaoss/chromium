@@ -317,7 +317,7 @@ public class NewTabAnimationLayoutUnitTest {
         when(mCurrentTab.isNativePage()).thenReturn(true);
 
         mNewTabAnimationLayout.show(FAKE_TIME, /* animate= */ true);
-        verify(mTabContentManager).cacheTabThumbnail(mCurrentTab);
+        verify(mTabContentManager).cacheTabThumbnail(mCurrentTab, /* deferUntilNextFrame= */ false);
     }
 
     @Test
@@ -329,7 +329,7 @@ public class NewTabAnimationLayoutUnitTest {
         when(mTabModelSelector.getCurrentTab()).thenReturn(mCurrentTab);
         mNewTabAnimationLayout.show(FAKE_TIME, /* animate= */ true);
 
-        verify(mTabContentManager, never()).cacheTabThumbnail(mCurrentTab);
+        verify(mTabContentManager, never()).cacheTabThumbnail(any(), anyBoolean());
     }
 
     @Test
@@ -419,6 +419,36 @@ public class NewTabAnimationLayoutUnitTest {
         assertNull(findChildView(NewForegroundTabAnimationHostView.class));
         verify(mTabModelSelector).selectModel(false);
         assertTrue(mNewTabAnimationLayout.isStartingToHide());
+    }
+
+    @Test
+    public void testOnTabCreated_tabCreatedInForeground_tabRemovedBeforeAnimationFinished() {
+        mNewTabAnimationLayout.setNextTabIdForTesting(CURRENT_TAB_ID);
+        mNewTabAnimationLayout.onTabCreated(
+                FAKE_TIME,
+                NEW_TAB_ID,
+                /* index= */ 1,
+                CURRENT_TAB_ID,
+                /* newIsIncognito= */ true,
+                /* background= */ false,
+                /* originX= */ 0f,
+                /* originY= */ 0f);
+
+        assertTrue(mNewTabAnimationLayout.isRunningAnimations());
+        assertNotNull(findChildView(NewForegroundTabAnimationHostView.class));
+
+        // Simulate the new tab being closed/removed while the expand animation is in flight.
+        when(mTabModel.getTabById(NEW_TAB_ID)).thenReturn(null);
+
+        RobolectricUtil.runAllBackgroundAndUi();
+
+        assertFalse(mNewTabAnimationLayout.isRunningAnimations());
+        assertNull(findChildView(NewForegroundTabAnimationHostView.class));
+        verify(mTabModelSelector, never()).selectModel(anyBoolean());
+        assertTrue(mNewTabAnimationLayout.isStartingToHide());
+
+        mNewTabAnimationLayout.doneHiding();
+        verify(mTabModel, never()).setIndex(anyInt(), anyInt());
     }
 
     @Test

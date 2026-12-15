@@ -54,6 +54,7 @@ import org.chromium.chrome.test.ChromeJUnit4ClassRunner;
 import org.chromium.chrome.test.transit.ChromeTransitTestRules;
 import org.chromium.chrome.test.transit.FreshCtaTransitTestRule;
 import org.chromium.components.tab_groups.TabGroupColorId;
+import org.chromium.components.tab_groups.TabGroupId;
 
 import java.util.List;
 
@@ -284,8 +285,8 @@ public class TabbedModeTabModelStoreTest {
                                     mTabModel.getTabByIdChecked(tabId1),
                                     TabGroupMergeNotificationType.NOTIFY_IF_NOT_NEW_GROUP);
                             Token id = mTabModel.getTabById(tabId1).getTabGroupId();
-                            mTabModel.setTabGroupTitle(id, newTitle);
-                            mTabModel.setTabGroupColor(id, newColor);
+                            mTabModel.setTabGroupTitle(TabGroupId.fromRawToken(id), newTitle);
+                            mTabModel.setTabGroupColor(TabGroupId.fromRawToken(id), newColor);
                             return id;
                         });
 
@@ -418,7 +419,9 @@ public class TabbedModeTabModelStoreTest {
                             assertNotNull(groupIdInternal);
 
                             TabClosureParams params =
-                                    TabClosureParams.forCloseTabGroup(mTabModel, groupIdInternal)
+                                    TabClosureParams.forCloseTabGroup(
+                                                    mTabModel,
+                                                    TabGroupId.fromRawToken(groupIdInternal))
                                             .allowUndo(true)
                                             .build();
                             mTabModel.getTabRemover().closeTabs(params, /* allowDialog= */ false);
@@ -466,7 +469,7 @@ public class TabbedModeTabModelStoreTest {
                                     mTabModel.getTabByIdChecked(tabId1),
                                     TabGroupMergeNotificationType.NOTIFY_IF_NOT_NEW_GROUP);
                             Token id = mTabModel.getTabById(tabId1).getTabGroupId();
-                            mTabModel.setTabGroupCollapsed(id, true);
+                            mTabModel.setTabGroupCollapsed(TabGroupId.fromRawToken(id), true);
                             return id;
                         });
 
@@ -530,7 +533,8 @@ public class TabbedModeTabModelStoreTest {
                             Token id = mTabModel.getTabById(tabId1).getTabGroupId();
                             assertNotNull(id);
                             TabClosureParams params =
-                                    TabClosureParams.forCloseTabGroup(mTabModel, id)
+                                    TabClosureParams.forCloseTabGroup(
+                                                    mTabModel, TabGroupId.fromRawToken(id))
                                             .allowUndo(false)
                                             .build();
                             mTabModel.getTabRemover().closeTabs(params, /* allowDialog= */ false);
@@ -612,7 +616,7 @@ public class TabbedModeTabModelStoreTest {
                             mTabModel.getTabByIdChecked(tabId0),
                             TabGroupMergeNotificationType.NOTIFY_IF_NOT_NEW_GROUP);
                     Token tabGroupId = mTabModel.getTabById(tabId0).getTabGroupId();
-                    mTabModel.moveGroupToIndex(tabGroupId, 2);
+                    mTabModel.moveGroupToIndex(TabGroupId.fromRawToken(tabGroupId), 2);
                 });
 
         StorageLoadedData data = loadAllDataSync(WINDOW_TAG, false);

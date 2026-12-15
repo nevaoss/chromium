@@ -595,6 +595,17 @@ export class GlicInternalsAppElement extends CrLitElement {
         this.data_!.config.preprodGuestUrl, this.data_!.config.prodGuestUrl);
   }
 
+  protected onGuestUrlQueryParamsInputChange(e: Event) {
+    this.data_!.config.guestUrlQueryParams =
+        (e.target as HTMLInputElement).value;
+  }
+
+  protected onSaveGuestUrlQueryParamsClick_() {
+    this.browserProxy_.handler.setGuestUrlQueryParams(
+        this.data_!.config.guestUrlQueryParams);
+    this.fetchInternalsData_();
+  }
+
   protected onWebContinuityInputChange(e: Event) {
     this.data_!.config.webContinuityOriginatingHostUrl =
         (e.target as HTMLInputElement).value;
@@ -706,7 +717,7 @@ export class GlicInternalsAppElement extends CrLitElement {
     this.refreshOpenTabs_();
   }
 
-  protected getChromeVersion_(): string {
+  private getChromeVersion_(): string {
     if (loadTimeData.isInitialized()) {
       try {
         const browserVersion = loadTimeData.getString('browserVersion');
@@ -731,7 +742,7 @@ export class GlicInternalsAppElement extends CrLitElement {
     return match?.[1] ?? 'Unknown';
   }
 
-  protected getDiagnosticsMarkdown_(): string {
+  private getDiagnosticsMarkdown_(): string {
     if (!this.data_) {
       return '# Glic Internals Diagnostics\n\nNo diagnostics data available.';
     }
@@ -991,7 +1002,7 @@ export class GlicInternalsAppElement extends CrLitElement {
     }
   }
 
-  protected async refreshOpenTabs_() {
+  private async refreshOpenTabs_() {
     const {tabTitles} = await this.browserProxy_.handler.getOpenTabs();
     this.availableTabs_ = tabTitles;
     this.invokeSpecificTabIndex_ = 0;

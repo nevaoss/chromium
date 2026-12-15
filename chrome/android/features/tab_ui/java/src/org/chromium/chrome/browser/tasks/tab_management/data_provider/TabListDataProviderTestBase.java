@@ -20,6 +20,7 @@ import org.mockito.junit.MockitoJUnit;
 import org.mockito.junit.MockitoRule;
 
 import org.chromium.base.Token;
+import org.chromium.base.supplier.NonNullObservableSupplier;
 import org.chromium.base.supplier.ObservableSuppliers;
 import org.chromium.base.supplier.SettableNullableObservableSupplier;
 import org.chromium.build.annotations.Nullable;
@@ -34,6 +35,7 @@ import org.chromium.chrome.browser.tabmodel.TabGroupObserver.DidRemoveTabGroupRe
 import org.chromium.chrome.browser.tabmodel.TabList;
 import org.chromium.chrome.browser.tabmodel.TabModel;
 import org.chromium.chrome.browser.tabmodel.TabModelObserver;
+import org.chromium.components.tab_groups.TabGroupId;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -90,6 +92,11 @@ abstract class TabListDataProviderTestBase {
         stubBackedTabModel(mOtherTabModel, mOtherModelTabs);
     }
 
+    /** Returns a new list supplier that follows {@link #mTabModelSupplier}. */
+    NonNullObservableSupplier<List<TabModel>> createTabModelListSupplier() {
+        return TabListDataProvider.createSingleModelListSupplier(mTabModelSupplier);
+    }
+
     /** Makes {@code model} answer index and lookup queries from the live {@code tabs} list. */
     void stubBackedTabModel(TabModel model, List<Tab> tabs) {
         when(model.isTabStateInitialized()).thenReturn(true);
@@ -119,27 +126,28 @@ abstract class TabListDataProviderTestBase {
         when(model.getTabGroupCollapsed(any()))
                 .thenAnswer(
                         invocation -> {
-                            Token tabGroupId = invocation.getArgument(0);
-                            return mCollapsed.getOrDefault(tabGroupId, true);
+                            TabGroupId tabGroupId = invocation.getArgument(0);
+                            return mCollapsed.getOrDefault(
+                                    TabGroupId.toOptionalToken(tabGroupId), true);
                         });
         when(model.containsTabGroup(any()))
                 .thenAnswer(
                         invocation -> {
-                            Token tabGroupId = invocation.getArgument(0);
+                            TabGroupId tabGroupId = invocation.getArgument(0);
                             if (tabGroupId == null) return false;
                             for (Tab tab : tabs) {
-                                if (tabGroupId.equals(tab.getTabGroupId())) return true;
+                                if (tabGroupId.getToken().equals(tab.getTabGroupId())) return true;
                             }
                             return false;
                         });
         when(model.getTabsInGroup(any()))
                 .thenAnswer(
                         invocation -> {
-                            Token tabGroupId = invocation.getArgument(0);
+                            TabGroupId tabGroupId = invocation.getArgument(0);
                             if (tabGroupId == null) return List.of();
                             List<Tab> groupTabs = new ArrayList<>();
                             for (Tab tab : tabs) {
-                                if (tabGroupId.equals(tab.getTabGroupId())) {
+                                if (tabGroupId.getToken().equals(tab.getTabGroupId())) {
                                     groupTabs.add(tab);
                                 }
                             }
@@ -148,11 +156,11 @@ abstract class TabListDataProviderTestBase {
         when(model.getTabCountForGroup(any()))
                 .thenAnswer(
                         invocation -> {
-                            Token tabGroupId = invocation.getArgument(0);
+                            TabGroupId tabGroupId = invocation.getArgument(0);
                             if (tabGroupId == null) return 0;
                             int count = 0;
                             for (Tab tab : tabs) {
-                                if (tabGroupId.equals(tab.getTabGroupId())) count++;
+                                if (tabGroupId.getToken().equals(tab.getTabGroupId())) count++;
                             }
                             return count;
                         });

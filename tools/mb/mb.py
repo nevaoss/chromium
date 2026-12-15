@@ -253,6 +253,31 @@ class MetaBuildWrapper:
     subp.set_defaults(func=self.CmdAnalyze)
 
     subp = subps.add_parser(
+      'check',
+      description='Run "gn check" on the given ninja targets and their '
+      'transitive dependencies.',
+    )
+    AddCommonOptions(subp)
+    subp.add_argument(
+      '--check-generated',
+      action='store_true',
+      help='Also check the generated files found in the build dir.',
+    )
+    subp.add_argument(
+      '--error-limit',
+      type=int,
+      help='Maximum number of errors to print (-1 for no limit).',
+    )
+    subp.add_argument('path', help='path build was generated into.')
+    subp.add_argument(
+      'targets',
+      nargs='+',
+      help='ninja targets or GN labels to check, e.g. the targets that were '
+      'compiled.',
+    )
+    subp.set_defaults(func=self.CmdCheck)
+
+    subp = subps.add_parser(
       'export',
       description='Print out the expanded configuration '
       'for each builder as a JSON object.',
@@ -605,6 +630,23 @@ class MetaBuildWrapper:
   def CmdAnalyze(self):
     vals = self.Lookup()
     return self.RunGNAnalyze(vals)
+
+  def CmdCheck(self):
+    err, labels = self.MapTargetsToLabels(
+      self.ReadIsolateMap(), self.args.targets, compile_only=True
+    )
+    if err:
+      raise MBErr(err)
+
+    cmd = self.GNCmd('check', self.args.path)
+    if 'all' not in labels:
+      cmd += sorted(set(labels)) + ['--with-transitive-deps']
+    if self.args.check_generated:
+      cmd.append('--check-generated')
+    if self.args.error_limit is not None:
+      cmd.append('--error-limit=%d' % self.args.error_limit)
+    ret, _, _ = self.Run(cmd, capture_output=False)
+    return ret
 
   def CmdExport(self):
     obj = self._ToJsonish()
@@ -1712,10 +1754,6 @@ class MetaBuildWrapper:
             'ChromeEnterpriseCompanion_test.app/',
             'Chromium Framework.framework/',
             'Chromium Helper (Alerts).app/',
-            'Chromium Helper (Aperitif).app/',
-            'Chromium Helper (Aperitif Alerts).app/',
-            'Chromium Helper (Aperitif GPU).app/',
-            'Chromium Helper (Aperitif Renderer).app/',
             'Chromium Helper (GPU).app/',
             'Chromium Helper (Renderer).app/',
             'Chromium Helper.app/',
@@ -1729,10 +1767,6 @@ class MetaBuildWrapper:
             'Google Chrome for Testing.app/',
             'Google Chrome Framework.framework/',
             'Google Chrome Helper (Alerts).app/',
-            'Google Chrome Helper (Aperitif).app/',
-            'Google Chrome Helper (Aperitif Alerts).app/',
-            'Google Chrome Helper (Aperitif GPU).app/',
-            'Google Chrome Helper (Aperitif Renderer).app/',
             'Google Chrome Helper (GPU).app/',
             'Google Chrome Helper (Renderer).app/',
             'Google Chrome Helper.app/',
@@ -1745,6 +1779,7 @@ class MetaBuildWrapper:
             'blink_test_plugin.plugin/',
             'corb_test_plugin.plugin/',
             'obj/tools/grit/brotli_mac_asan_workaround/',
+            'obj/tools/grit/zstd_mac_asan_workaround/',
             'ppapi_tests.plugin/',
             'quarantine_enabled_app.app/',
             'registration_test_app_bundle.app/',
@@ -1795,7 +1830,21 @@ class MetaBuildWrapper:
 
     return 0
 
-  def MapTargetsToLabels(self, isolate_map, targets):
+  def MapTargetsToLabels(self, isolate_map, targets, compile_only=False):
+    """Maps ninja targets to GN labels.
+
+    Args:
+      isolate_map: The isolate map, see ReadIsolateMap().
+      targets: The ninja targets. "all" and labels are kept as is.
+      compile_only: If False, other targets must be isolate map entries of a
+        known type, since the callers isolate them. If True, the targets are
+        only compiled, so "<dir>:<name>" (the phony rule for a full label, see
+        "gn help ninja_rules") and entries of type "unknown" are mapped too.
+
+    Returns:
+      (err, labels): the errors for targets that could not be mapped, and the
+      labels.
+    """
     labels = []
     err = ''
 
@@ -1804,9 +1853,11 @@ class MetaBuildWrapper:
         labels.append(target)
       elif target.startswith('//'):
         labels.append(target)
+      elif compile_only and ':' in target:
+        labels.append('//' + target)
       else:
         if target in isolate_map:
-          if isolate_map[target]['type'] == 'unknown':
+          if isolate_map[target]['type'] == 'unknown' and not compile_only:
             err += 'test target "%s" type is unknown\n' % target
           else:
             labels.append(isolate_map[target]['label'])
@@ -2109,7 +2160,6 @@ class MetaBuildWrapper:
         {
           'status': 'No dependency',
           'compile_targets': [],
-          'gn_labels': [],
           'test_targets': [],
         },
         output_path,
@@ -2166,32 +2216,27 @@ class MetaBuildWrapper:
       if 'invalid_targets' in gn_outp:
         outp['invalid_targets'] = gn_outp['invalid_targets']
       if 'compile_targets' in gn_outp:
-        # compile_targets are ninja targets to build. gn_labels are the GN
-        # labels of what the caller builds, for tools such as "gn check" that
-        # take labels: the compile targets and the affected test targets.
-        labels = gn_outp['compile_targets']
         all_input_compile_targets = sorted(
           set(inp['test_targets'] + inp['additional_compile_targets'])
         )
-        all_input_labels = (
-          gn_inp['test_targets'] + gn_inp['additional_compile_targets']
-        )
 
-        if 'all' in labels:
-          # If we're building 'all', we can throw away the rest of the targets
-          # since they're redundant.
-          compile_targets = ['all']
-          gn_labels = ['all']
-        elif any("(" in label for label in labels):
-          # crbug.com/736215: When GN returns targets back, for targets in
-          # the default toolchain, GN will have generated a phony ninja
-          # target matching the label, and so we can safely (and easily)
-          # transform any GN label into the matching ninja target. For
-          # targets in other toolchains, though, GN doesn't generate the
-          # phony targets, and we don't know how to turn the labels into
-          # compile targets. In this case, we also conservatively give up
-          # and build everything. Probably the right thing to do here is
-          # to have GN return the compile targets directly.
+        # If we're building 'all', we can throw away the rest of the targets
+        # since they're redundant.
+        if 'all' in gn_outp['compile_targets']:
+          outp['compile_targets'] = ['all']
+        else:
+          outp['compile_targets'] = gn_outp['compile_targets']
+
+        # crbug.com/736215: When GN returns targets back, for targets in
+        # the default toolchain, GN will have generated a phony ninja
+        # target matching the label, and so we can safely (and easily)
+        # transform any GN label into the matching ninja target. For
+        # targets in other toolchains, though, GN doesn't generate the
+        # phony targets, and we don't know how to turn the labels into
+        # compile targets. In this case, we also conservatively give up
+        # and build everything. Probably the right thing to do here is
+        # to have GN return the compile targets directly.
+        if any("(" in target for target in outp['compile_targets']):
           self.Print(
             (
               'WARNING: targets with non-default toolchains were '
@@ -2199,11 +2244,11 @@ class MetaBuildWrapper:
             ),
             file=sys.stderr,
           )
-          compile_targets = all_input_compile_targets
-          gn_labels = all_input_labels
+          outp['compile_targets'] = all_input_compile_targets
         else:
-          compile_targets = [label.replace('//', '') for label in labels]
-          gn_labels = labels + gn_outp.get('test_targets', [])
+          outp['compile_targets'] = [
+            label.replace('//', '') for label in outp['compile_targets']
+          ]
 
         # Windows has a maximum command line length of 8k; even Linux
         # maxes out at 128k; if analyze returns a *really long* list of
@@ -2215,7 +2260,7 @@ class MetaBuildWrapper:
         # https://crbug.com/946266
         max_cmd_length_kb = 64 if platform.system() == 'Linux' else 7
 
-        if len(' '.join(compile_targets)) > max_cmd_length_kb * 1024:
+        if len(' '.join(outp['compile_targets'])) > max_cmd_length_kb * 1024:
           self.Print(
             'WARNING: Too many compile targets were affected.', file=sys.stderr
           )
@@ -2226,13 +2271,7 @@ class MetaBuildWrapper:
             ),
             file=sys.stderr,
           )
-          compile_targets = all_input_compile_targets
-          gn_labels = all_input_labels
-
-        outp['compile_targets'] = compile_targets
-        outp['gn_labels'] = (
-          ['all'] if 'all' in gn_labels else sorted(set(gn_labels))
-        )
+          outp['compile_targets'] = all_input_compile_targets
 
       if 'test_targets' in gn_outp:
         outp['test_targets'] = [

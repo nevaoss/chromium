@@ -172,6 +172,10 @@ BASE_FEATURE(kCacheStorageOpaqueResponseCredentialedForCorp,
 // This should avoid a possible stall due to frames not being presented.
 BASE_FEATURE(kCDPScreenshotNewSurface, base::FEATURE_DISABLED_BY_DEFAULT);
 
+// Killswitch for clamping the size of renderer-supplied popup bounds to a
+// fixed maximum. See https://crbug.com/544041106.
+BASE_FEATURE(kClampPopupBounds, base::FEATURE_ENABLED_BY_DEFAULT);
+
 // Killswitch for treating a visually non-empty CompositorFrame in an initial
 // empty document as an access to that document, which stops the omnibox from
 // showing a renderer-initiated pending URL. See https://crbug.com/40055319.
@@ -399,7 +403,7 @@ BASE_FEATURE(kRemoveRendererProcessLimit, base::FEATURE_ENABLED_BY_DEFAULT);
 // https://crbug.com/329027914
 BASE_FEATURE(
     kPartitionAllocSchedulerLoopQuarantineTaskObserverForBrowserUIThread,
-    base::FEATURE_ENABLED_BY_DEFAULT);
+    base::FEATURE_DISABLED_BY_DEFAULT);
 
 // Killswitch for prefetch devtools UA override (crbug.com/422193319).
 BASE_FEATURE(kPrefetchDevtoolsUserAgentOverride,
@@ -431,6 +435,12 @@ BASE_FEATURE(kIsSuitableForUrlInfoEarlyReturnHoldback,
 
 // When enabled, child process will not terminate itself when IPC is reset.
 BASE_FEATURE(kKeepChildProcessAfterIPCReset, base::FEATURE_DISABLED_BY_DEFAULT);
+
+// Kill switch. When enabled, an Aura view keeps its LocalSurfaceId across its
+// first navigation while it has shown no content, so that a surface the
+// browser already embeds is the one the renderer draws into.
+BASE_FEATURE(kKeepLocalSurfaceIdOnFirstNavigation,
+             base::FEATURE_ENABLED_BY_DEFAULT);
 
 // When navigating away from a previously committed unassigned NavigationEntry
 // (e.g., chrome-native://newtab/ on Android), only replace its SiteInstance if
@@ -668,10 +678,6 @@ BASE_FEATURE(kPrivacySandboxAdsAPIsM1Override,
 BASE_FEATURE(kContinueGestureOnLosingFocus, base::FEATURE_DISABLED_BY_DEFAULT);
 #endif
 
-// Make sendBeacon throw for a Blob with a non simple type.
-BASE_FEATURE(kSendBeaconThrowForBlobWithNonSimpleType,
-             base::FEATURE_DISABLED_BY_DEFAULT);
-
 // When enabled, try to reuse an unlocked renderer process when COOP swap is
 // happening on prerender initial navigation. Please see crbug.com/41492112 for
 // more details.
@@ -876,6 +882,16 @@ BASE_FEATURE(kServiceWorkerSoftUpdateOnFunctionalEvent,
 BASE_FEATURE(kServiceWorkerStrictContextValidation,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
+// When enabled, NavigationControllerImpl reads a frame's FrameNavigationEntry
+// from its own last_committed_frame_entry() instead of from
+// GetLastCommittedEntry(), when updating session history. The two differ while
+// a multi-frame history navigation is partially committed. This acts as a kill
+// switch for https://crbug.com/560754831.
+// Owner: arthursonzogni@chromium.org
+// TODO(crbug.com/560754831): Expires after the M163 branch cut. Remove it then.
+BASE_FEATURE(kSessionHistoryUseFrameCommittedEntry,
+             base::FEATURE_ENABLED_BY_DEFAULT);
+
 // If enabled, the browser process will derive the secure context state of a
 // SharedWorker connection from its own authoritative ground truth
 // (PolicyContainerHost) instead of trusting the renderer-supplied parameter.
@@ -981,6 +997,11 @@ BASE_FEATURE(kWebUIInProcessResourceLoading, base::FEATURE_ENABLED_BY_DEFAULT);
 // deep-clones during navigation commit.
 BASE_FEATURE(kWebUIOptimizeLocalResourceLoaderConfig,
              base::FEATURE_ENABLED_BY_DEFAULT);
+
+// Writes WebUI resource bytes synchronously into a payload-sized Mojo data
+// pipe when they fit in the pipe capacity, instead of streaming them through
+// `mojo::DataPipeProducer` on the `ThreadPool`.
+BASE_FEATURE(kWebUISyncDataPipeWrite, base::FEATURE_DISABLED_BY_DEFAULT);
 
 // Enables WebOTP calls in cross-origin iframes if allowed by Permissions
 // Policy.

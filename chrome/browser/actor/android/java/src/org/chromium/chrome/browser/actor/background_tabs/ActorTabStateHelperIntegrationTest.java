@@ -20,8 +20,8 @@ import org.chromium.base.ThreadUtils;
 import org.chromium.base.Token;
 import org.chromium.base.test.util.CommandLineFlags;
 import org.chromium.base.test.util.DoNotBatch;
-import org.chromium.chrome.browser.actor.ActorBackgroundActuationManager;
 import org.chromium.chrome.browser.actor.ActorKeyedServiceFactory;
+import org.chromium.chrome.browser.actor.BackgroundSessionTabRestorer;
 import org.chromium.chrome.browser.actor.BackgroundTabPool;
 import org.chromium.chrome.browser.actor.BackgroundTabPoolManager;
 import org.chromium.chrome.browser.actor.LiveBackgroundTab;
@@ -37,9 +37,9 @@ import org.chromium.chrome.browser.tabwindow.TabWindowManager;
 import org.chromium.chrome.test.ChromeJUnit4ClassRunner;
 import org.chromium.chrome.test.ChromeTabbedActivityTestRule;
 import org.chromium.chrome.test.util.ChromeTabUtils;
+import org.chromium.components.tab_groups.TabGroupId;
 import org.chromium.ui.base.WindowAndroid;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -141,7 +141,8 @@ public class ActorTabStateHelperIntegrationTest {
 
                     Token tabGroupId = Token.createRandom();
                     List<Tab> groupTabs = Arrays.asList(mTab, tab1, tab2);
-                    tabModel.createTabGroupForTabGroupSync(groupTabs, tabGroupId);
+                    tabModel.createTabGroupForTabGroupSync(
+                            groupTabs, TabGroupId.fromRawToken(tabGroupId));
 
                     Tab placeholder1 =
                             ActorTabStateHelper.createAndInsertPlaceholder(tab1, tabModel);
@@ -271,9 +272,6 @@ public class ActorTabStateHelperIntegrationTest {
                                     mTab, placeholder.getId(), 0, activeWindowId);
                     BackgroundSession session = new BackgroundSession(tabData, /* taskId= */ 100);
 
-                    List<BackgroundSession> backgroundSessions = new ArrayList<>();
-                    backgroundSessions.add(session);
-
                     Profile profile = selector.getModel(false).getProfile();
                     BackgroundTabPool pool = BackgroundTabPoolManager.acquire(profile);
                     try {
@@ -286,15 +284,16 @@ public class ActorTabStateHelperIntegrationTest {
                         pool.addLiveTab(liveTab);
 
                         // Execute restoration
-                        List<BackgroundSession> sessionsToRemove =
-                                ActorBackgroundActuationManager
-                                        .restoreActiveWindowBackgroundTabsForTesting(
-                                                selector,
-                                                activeWindowId,
-                                                window,
-                                                backgroundSessions,
-                                                delegateFactory);
-                        backgroundSessions.removeAll(sessionsToRemove);
+                        int restoredCount =
+                                BackgroundSessionTabRestorer.restoreSessionsIntoWindow(
+                                        List.of(session),
+                                        selector,
+                                        activeWindowId,
+                                        window,
+                                        delegateFactory,
+                                        /* waitDurationMs= */ 0,
+                                        /* isColdStart= */ false);
+                        assertEquals(1, restoredCount);
                     } finally {
                         BackgroundTabPoolManager.release(pool);
                     }
@@ -304,7 +303,7 @@ public class ActorTabStateHelperIntegrationTest {
                     assertEquals(1, tabModel.getCount());
                     assertEquals(mTab, tabModel.getTabAt(0));
                     assertEquals(mTab, TabModelUtils.getCurrentTab(tabModel));
-                    assertTrue(backgroundSessions.isEmpty());
+                    assertTrue(session.getTabDataList().isEmpty());
                 });
     }
 
@@ -343,9 +342,6 @@ public class ActorTabStateHelperIntegrationTest {
                                     mTab, placeholder.getId(), 0, windowId);
                     BackgroundSession session = new BackgroundSession(tabData, /* taskId= */ 100);
 
-                    List<BackgroundSession> backgroundSessions = new ArrayList<>();
-                    backgroundSessions.add(session);
-
                     Profile profile = selector.getModel(false).getProfile();
                     BackgroundTabPool pool = BackgroundTabPoolManager.acquire(profile);
                     try {
@@ -358,15 +354,16 @@ public class ActorTabStateHelperIntegrationTest {
                         pool.addLiveTab(liveTab);
 
                         // Execute restoration
-                        List<BackgroundSession> sessionsToRemove =
-                                ActorBackgroundActuationManager
-                                        .restoreActiveWindowBackgroundTabsForTesting(
-                                                selector,
-                                                windowId,
-                                                window,
-                                                backgroundSessions,
-                                                delegateFactory);
-                        backgroundSessions.removeAll(sessionsToRemove);
+                        int restoredCount =
+                                BackgroundSessionTabRestorer.restoreSessionsIntoWindow(
+                                        List.of(session),
+                                        selector,
+                                        windowId,
+                                        window,
+                                        delegateFactory,
+                                        /* waitDurationMs= */ 0,
+                                        /* isColdStart= */ false);
+                        assertEquals(1, restoredCount);
                     } finally {
                         BackgroundTabPoolManager.release(pool);
                     }
@@ -376,7 +373,7 @@ public class ActorTabStateHelperIntegrationTest {
                     // - Placeholder tab is destroyed and removed from model
                     assertEquals(1, tabModel.getCount());
                     assertEquals(mTab, tabModel.getTabAt(0));
-                    assertTrue(backgroundSessions.isEmpty());
+                    assertTrue(session.getTabDataList().isEmpty());
                 });
     }
 }

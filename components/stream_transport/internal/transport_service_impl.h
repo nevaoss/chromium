@@ -19,8 +19,13 @@ namespace network {
 class SharedURLLoaderFactory;
 }  // namespace network
 
+namespace google::protobuf {
+class MessageLite;
+}  // namespace google::protobuf
+
 namespace stream_transport {
 
+class ClientSessionStarter;
 class SessionStreamRecorderFactory;
 class TransportChannelImpl;
 
@@ -46,6 +51,11 @@ class TransportServiceImpl : public TransportService,
   TransportSession* CreateSession(std::string_view session_id,
                                   InitIngressSource ingress_source) override;
   TransportSession* GetSession(std::string_view session_id) override;
+  TransportSession* StartClientSession(
+      std::string_view session_id,
+      PayloadType payload_type,
+      const google::protobuf::MessageLite& message,
+      StartClientSessionCallback callback) override;
   SessionStreamRecorderFactory* GetStreamRecorderFactory() override;
 
   // signin::IdentityManager::Observer:
@@ -68,6 +78,7 @@ class TransportServiceImpl : public TransportService,
       session_stream_recorder_factory_;
 
   std::unique_ptr<TransportChannelImpl> channel_;
+  std::unique_ptr<ClientSessionStarter> client_session_starter_;
 
   base::ScopedObservation<signin::IdentityManager,
                           signin::IdentityManager::Observer>

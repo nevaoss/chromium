@@ -10,9 +10,11 @@
 #include <utility>
 
 #include "base/auto_reset.h"
+#include "base/check_op.h"
 #include "base/feature_list.h"
 #include "base/files/file_path.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/location.h"
 #include "base/metrics/histogram_functions.h"
 #include "base/no_destructor.h"
@@ -361,7 +363,8 @@ END_METADATA
 WebUIToolbarWebView::WebUIToolbarWebView(
     BrowserWindowInterface* browser,
     chrome::BrowserCommandController* controller,
-    std::unique_ptr<WebUILocationBar> location_bar)
+    std::unique_ptr<WebUILocationBar> location_bar,
+    views::AccessiblePaneView* pane)
     : browser_(browser),
       controller_(controller),
       icon_table_(this),
@@ -384,7 +387,8 @@ WebUIToolbarWebView::WebUIToolbarWebView(
       clock_(base::DefaultTickClock::GetInstance()),
       touch_ui_subscription_(ui::TouchUiController::Get()->RegisterCallback(
           base::BindRepeating(&WebUIToolbarWebView::OnTouchUiChanged,
-                              base::Unretained(this)))) {
+                              base::Unretained(this)))),
+      pane_(pane) {
   base::trace_event::EmitNamedTrigger("webui-toolbar-constructor");
   last_queued_state_.split_tabs_control_state =
       toolbar_ui_api::mojom::SplitTabsControlState::New();
@@ -436,6 +440,8 @@ WebUIToolbarWebView::WebUIToolbarWebView(
       toolbar_ui_api::mojom::GlicButtonState::New();
   last_queued_state_.glic_actor_task_icon_state =
       toolbar_ui_api::mojom::GlicActorTaskIconState::New();
+  last_queued_state_.keyboard_navigable =
+      webui_toolbar::IsKeyboardNavigableByDefault();
 
   SetLayoutManager(std::make_unique<views::FillLayout>());
 
@@ -517,6 +523,12 @@ WebUIToolbarWebView::WebUIToolbarWebView(
         std::make_unique<browser_controls_api::BrowserControlsAdapterImpl>(
             browser, controller);
   }
+
+  if (pane_) {
+    pane_subscription_ = pane_->AddPaneFocusChangedCallback(
+        base::BindRepeating(&WebUIToolbarWebView::OnPaneHasFocusChanged,
+                            weak_ptr_factory_.GetWeakPtr()));
+  }
 }
 
 WebUIToolbarWebView::~WebUIToolbarWebView() {
@@ -524,6 +536,7 @@ WebUIToolbarWebView::~WebUIToolbarWebView() {
 }
 
 void WebUIToolbarWebView::DestroyWebContents() {
+  page_init_hold_for_testing_ = PageInitHoldState::kDestroyed;
   if (auto* ui = GetWebUIToolbarUI()) {
     ui->DependenciesDestroying();
   }
@@ -726,6 +739,11 @@ void WebUIToolbarWebView::OnWillChangeFocus(views::View* focused_before,
   }
 }
 
+void WebUIToolbarWebView::OnKeyboardAccessibleChanged(
+    bool keyboard_accessible) {
+  OnKeyboardNavigableMaybeChanged();
+}
+
 void WebUIToolbarWebView::HandleContextMenu(
     toolbar_ui_api::mojom::ContextMenuType menu_type,
     const gfx::RectF& bounds_in_css_pixels,
@@ -914,6 +932,17 @@ void WebUIToolbarWebView::MaybeInitializePageDependentControls() {
 }
 
 void WebUIToolbarWebView::OnPageInitialized() {
+  switch (page_init_hold_for_testing_) {
+    case PageInitHoldState::kNotHeld:
+      break;
+    case PageInitHoldState::kAwaitingPageInit:
+    case PageInitHoldState::kPageInitHeld:
+      page_init_hold_for_testing_ = PageInitHoldState::kPageInitHeld;
+      return;
+    case PageInitHoldState::kDestroyed:
+      return;
+  }
+
   SetInitializationState(InitializationState::kInitialized);
   MaybeInitializePageDependentControls();
 
@@ -1164,6 +1193,9 @@ void WebUIToolbarWebView::DidStartNavigation(
   if (!navigation_handle->IsInPrimaryMainFrame()) {
     return;
   }
+  if (page_init_hold_for_testing_ == PageInitHoldState::kPageInitHeld) {
+    page_init_hold_for_testing_ = PageInitHoldState::kAwaitingPageInit;
+  }
   // Transition back to pending if we are already initialized (e.g. reload).
   if (initialization_state_ == InitializationState::kInitialized) {
     SetInitializationState(InitializationState::kPending);
@@ -1255,6 +1287,9 @@ void WebUIToolbarWebView::PrimaryMainFrameRenderProcessGone(
   // The reported draggable area is stale once the renderer is gone; it is
   // reported again once the WebUI is reloaded.
   draggable_region_.reset();
+  if (page_init_hold_for_testing_ == PageInitHoldState::kPageInitHeld) {
+    page_init_hold_for_testing_ = PageInitHoldState::kAwaitingPageInit;
+  }
 
   // TODO(crbug.com/474228715): update the enum definition from
   // //base/process/kill.h to be a enum class, and add IFTTT lint.
@@ -1394,8 +1429,8 @@ void WebUIToolbarWebView::OverflowButtonClicked(
     media_control_.OnClicked();
     return;
   } else if (identifier == kToolbarAvatarButtonElementId) {
-    // ButtonPressed() makes the button visible before showing any bubble
-    // anchored to it.
+    // Bubbles anchored to the button (such as the profile menu) make it
+    // visible before showing.
     avatar_control_.ButtonPressed(/*is_source_accelerator=*/false);
     return;
   }
@@ -1489,7 +1524,22 @@ views::FlexSpecification WebUIToolbarWebView::GetFlexSpecification(
 
 void WebUIToolbarWebView::AdjustForToolbarFocus() {
   if (GetFocusManager()->GetFocusedView() == web_view_) {
-    web_view_->web_contents()->FocusThroughTabTraversal(/*reverse=*/false);
+    // Since ToolbarView called SetPaneFocus, if we're the first focusable thing
+    // we should have focus now without any attempts to adjust DOM focus.
+    // Set it via our own interface so we get a chance to adjust
+    // keyboard_navigable; asking Blink to do it would race since it would use
+    // a different mojo pipe.
+    OnFocusRequested(
+        toolbar_ui_api::mojom::FocusRequestTarget::kFirstFocusable);
+  }
+}
+
+void WebUIToolbarWebView::AdjustForPaneFocus() {
+  if (GetFocusManager()->GetFocusedView() == web_view_) {
+    if (location_bar_) {
+      location_bar_->FocusLocation(/*is_user_initiated=*/true,
+                                   /*clear_focus_if_failed=*/false);
+    }
   }
 }
 
@@ -1575,6 +1625,27 @@ base::ScopedClosureRunner WebUIToolbarWebView::SetTickClockForTesting(
 
 views::WebView* WebUIToolbarWebView::GetWebViewForTesting() {
   return web_view_;
+}
+
+base::ScopedClosureRunner
+WebUIToolbarWebView::HoldPageInitializationForTesting() {
+  CHECK_EQ(page_init_hold_for_testing_, PageInitHoldState::kNotHeld);
+  CHECK_NE(initialization_state_, InitializationState::kInitialized);
+  page_init_hold_for_testing_ = PageInitHoldState::kAwaitingPageInit;
+  return base::ScopedClosureRunner(base::BindOnce(
+      &WebUIToolbarWebView::ReleaseHeldPageInitializationForTesting,
+      weak_ptr_factory_.GetWeakPtr()));
+}
+
+void WebUIToolbarWebView::ReleaseHeldPageInitializationForTesting() {
+  if (page_init_hold_for_testing_ == PageInitHoldState::kDestroyed) {
+    return;
+  }
+  if (std::exchange(page_init_hold_for_testing_, PageInitHoldState::kNotHeld) ==
+      PageInitHoldState::kPageInitHeld) {
+    CHECK(web_contents());
+    OnPageInitialized();
+  }
 }
 
 WebUIToolbarUI* WebUIToolbarWebView::GetWebUIToolbarUI() const {
@@ -1901,6 +1972,35 @@ void WebUIToolbarWebView::RequestFocusForTarget(
   MaybeFlushPendingFocusRequest();
 }
 
+void WebUIToolbarWebView::FocusOut(bool reverse) {
+  auto* focus_manager = GetFocusManager();
+  if (!focus_manager || focus_manager->GetFocusedView() != web_view_) {
+    return;
+  }
+  focus_manager->AdvanceFocus(reverse);
+}
+
+void WebUIToolbarWebView::OnKeyboardNavigableMaybeChanged() {
+  bool should_be_key_navigable = false;
+#if BUILDFLAG(IS_MAC)
+  if (auto* focus_manager = GetFocusManager()) {
+    should_be_key_navigable = focus_manager->keyboard_accessible();
+  }
+#else
+  if (pane_) {
+    should_be_key_navigable = pane_->pane_has_focus();
+  }
+#endif
+  if (last_queued_state_.keyboard_navigable != should_be_key_navigable) {
+    last_queued_state_.keyboard_navigable = should_be_key_navigable;
+    PostPushToolbarState();
+  }
+}
+
+void WebUIToolbarWebView::OnPaneHasFocusChanged(bool) {
+  OnKeyboardNavigableMaybeChanged();
+}
+
 void WebUIToolbarWebView::OnInternalWebViewFocused() {
   const bool had_pending_focus_request = pending_focus_request_.has_value();
   MaybeFlushPendingFocusRequest();
@@ -1939,6 +2039,10 @@ void WebUIToolbarWebView::MaybeFlushPendingFocusRequest() {
     const toolbar_ui_api::mojom::FocusRequestTarget target =
         *std::exchange(pending_focus_request_, std::nullopt);
     if (WebUIToolbarUI* web_ui = GetWebUIToolbarUI()) {
+      // We need to push out any pending state request before adjusting
+      // focus, since it may affect which things are focusable (at least
+      // via keyboard_navigable bit, but possibly other things).
+      FlushPendingToolbarState();
       web_ui->OnFocusRequested(target);
     }
     return;
@@ -2075,7 +2179,7 @@ void WebUIToolbarWebView::PushToolbarState() {
   }
 }
 
-void WebUIToolbarWebView::FlushPendingToolbarStateForTesting() {
+void WebUIToolbarWebView::FlushPendingToolbarState() {
   if (!state_push_weak_ptr_factory_.HasWeakPtrs()) {
     return;  // No push is pending.
   }
@@ -2139,6 +2243,15 @@ gfx::Size WebUIToolbarWebView::ComputeLayout(
 
   const int size = GetLayoutConstant(LayoutConstant::kToolbarButtonHeight);
   const int gap = GetLayoutConstant(LayoutConstant::kToolbarIconDefaultMargin);
+  const gfx::Insets default_insets =
+      ::GetLayoutInsets(LayoutInset::TOOLBAR_INTERIOR_MARGIN);
+  // The WebUI toolbar spans the toolbar's full height, including the vertical
+  // interior margins, which ToolbarView lets it overlap through
+  // views::kInternalPaddingKey. CSS vertically centers the controls. This
+  // leaves room for things drawn just outside a control, like outset focus
+  // rings, which the viewport would clip if the WebUI toolbar were only as tall
+  // as the controls.
+  const int height = size + default_insets.height();
   int width = button_count * size;
   if (button_count > 0) {
     width += (button_count - 1) * gap;
@@ -2161,14 +2274,10 @@ gfx::Size WebUIToolbarWebView::ComputeLayout(
 
   // TODO(crbug.com/517948314): This isn't sizing the forward button correctly.
   if (features::IsWebUIBackForwardButtonEnabled()) {
-    const gfx::Insets default_insets =
-        ::GetLayoutInsets(LayoutInset::TOOLBAR_INTERIOR_MARGIN);
     width += GetMirrored() ? default_insets.right() : default_insets.left();
   }
 
   if (features::IsWebUIAppMenuButtonEnabled()) {
-    const gfx::Insets default_insets =
-        ::GetLayoutInsets(LayoutInset::TOOLBAR_INTERIOR_MARGIN);
     width += GetMirrored() ? default_insets.left() : default_insets.right();
   }
 
@@ -2302,11 +2411,11 @@ gfx::Size WebUIToolbarWebView::ComputeLayout(
       button_overflow_info->location_bar_width +=
           available_width.value() - width;
     }
-    return gfx::Size(available_width.value(), size);
+    return gfx::Size(available_width.value(), height);
   }
 
   // Otherwise, return the width of all buttons that we want to display.
-  return gfx::Size(width, size);
+  return gfx::Size(width, height);
 }
 
 void WebUIToolbarWebView::UpdateButtonOverflowState() {

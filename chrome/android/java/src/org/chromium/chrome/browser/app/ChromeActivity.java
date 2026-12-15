@@ -1259,13 +1259,25 @@ public abstract class ChromeActivity extends AsyncInitializationActivity
         return true;
     }
 
+    private boolean isIncognitoReauthPending(Tab tab) {
+        if (tab.isIncognitoBranded() && mRootUiCoordinator != null) {
+            var incognitoReauthController =
+                    mRootUiCoordinator.getIncognitoReauthControllerSupplier().get();
+            return incognitoReauthController != null
+                    && incognitoReauthController.isIncognitoReauthPending();
+        }
+        return false;
+    }
+
     private void onActivityShown() {
         maybeRemoveWindowBackground();
 
         Tab tab = getActivityTab();
-        if (tab != null) {
-            if (tab.isHidden() && shouldShowTabOnActivityShown()) {
-                tab.show(TabSelectionType.FROM_USER);
+        if (tab != null && !isIncognitoReauthPending(tab)) {
+            if (tab.isHidden()) {
+                if (shouldShowTabOnActivityShown()) {
+                    tab.show(TabSelectionType.FROM_USER);
+                }
             } else {
                 // The visible Tab's renderer process may have died after the activity was
                 // paused. Ensure that it's restored appropriately.
@@ -1657,7 +1669,7 @@ public abstract class ChromeActivity extends AsyncInitializationActivity
         mLaunchCause = LaunchCauseMetrics.LaunchCause.UNINITIALIZED;
         Tab tab = getActivityTab();
         if (tab != null) {
-            getTabContentManager().cacheTabThumbnail(tab);
+            getTabContentManager().cacheTabThumbnail(tab, /* deferUntilNextFrame= */ false);
         }
         getManualFillingComponent().onPause();
         super.onPauseWithNative();
@@ -2198,7 +2210,7 @@ public abstract class ChromeActivity extends AsyncInitializationActivity
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (ChromeFeatureList.sAndroidUnifiedKeyboardShortcuts.isEnabled()) {
+        if (UiAndroidFeatureList.sAndroidUnifiedKeyboardShortcuts.isEnabled()) {
             if (mBrowserShortcutManager != null
                     && !(getCurrentFocus() instanceof ContentView)
                     && mBrowserShortcutManager.preHandleKeyEvent(event)
@@ -2215,7 +2227,7 @@ public abstract class ChromeActivity extends AsyncInitializationActivity
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         // Execute non-reserved browser shortcuts after focused Android Views and web content
         // decline the event.
-        if (ChromeFeatureList.sAndroidUnifiedKeyboardShortcuts.isEnabled()
+        if (UiAndroidFeatureList.sAndroidUnifiedKeyboardShortcuts.isEnabled()
                 && mBrowserShortcutManager != null
                 && mBrowserShortcutManager.handleKeyEvent(event)) {
             return true;
@@ -2236,7 +2248,7 @@ public abstract class ChromeActivity extends AsyncInitializationActivity
         // First evaluate hardware accelerators (e.g. Alt+G, user-customizable shortcuts,
         // or extensions shortcuts) that may have bypassed dispatchKeyEvent because the soft
         // keyboard (IME) is active and intercepting hardware keys.
-        if (ChromeFeatureList.sAndroidUnifiedKeyboardShortcuts.isEnabled()) {
+        if (UiAndroidFeatureList.sAndroidUnifiedKeyboardShortcuts.isEnabled()) {
             @KeyEventPreHandleResult
             int result = assumeNonNull(mBrowserShortcutManager).preHandleKeyEvent(event);
             if (result != KeyEventPreHandleResult.NOT_HANDLED) {
@@ -2250,7 +2262,7 @@ public abstract class ChromeActivity extends AsyncInitializationActivity
         // and send hardware key events directly to the InputConnection. In that case, those
         // events will eventually enter Chrome's PreHandleKeyboardEvent pipeline. We must
         // explicitly call this method here in order to allow the browser to handle the
-        // shortcut before the page in some cases (e.g. F6).
+        // shortcut before the page in some cases (e.g. Ctrl+Tab).
         Boolean dispatchResult =
                 KeyboardShortcuts.dispatchKeyEvent(
                         event,
@@ -2411,7 +2423,7 @@ public abstract class ChromeActivity extends AsyncInitializationActivity
         var windowAndroid = getWindowAndroid();
         assumeNonNull(windowAndroid);
 
-        if (ChromeFeatureList.sAndroidUnifiedKeyboardShortcuts.isEnabled()) {
+        if (UiAndroidFeatureList.sAndroidUnifiedKeyboardShortcuts.isEnabled()) {
             mBrowserShortcutManager =
                     new BrowserShortcutManager(
                             windowAndroid,

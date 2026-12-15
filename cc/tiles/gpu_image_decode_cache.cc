@@ -12,6 +12,7 @@
 #include <string>
 #include <utility>
 
+#include "base/byte_size.h"
 #include "base/command_line.h"
 #include "base/containers/span.h"
 #include "base/debug/alias.h"
@@ -2001,8 +2002,9 @@ void GpuImageDecodeCache::DecodeImageIfNecessary(
       auto* allocator = base::DiscardableMemoryAllocator::GetInstance();
       std::unique_ptr<base::DiscardableMemory> backing_memory =
           allocator->AllocateLockedDiscardableMemoryWithRetryOrDie(
-              info.size, base::BindOnce(&GpuImageDecodeCache::ClearCache,
-                                        base::Unretained(this)));
+              base::ByteSize(info.size),
+              base::BindOnce(&GpuImageDecodeCache::ClearCache,
+                             base::Unretained(this)));
 
       // Do the decode.
       if (info.yuva.has_value()) {
@@ -2025,8 +2027,12 @@ void GpuImageDecodeCache::DecodeImageIfNecessary(
       } else {
         // Decode as RGB.
         DCHECK(info.rgba.has_value());
-        SkImageInfo image_info =
-            info.rgba->makeColorSpace(ColorSpaceForImageDecode(draw_image));
+        // Gainmap channels are numeric gain values, not color-managed RGB.
+        sk_sp<SkColorSpace> decode_color_space;
+        if (aux_image != AuxImage::kGainmap) {
+          decode_color_space = ColorSpaceForImageDecode(draw_image);
+        }
+        SkImageInfo image_info = info.rgba->makeColorSpace(decode_color_space);
         SkPixmap pixmap(image_info, backing_memory->data(),
                         image_info.minRowBytes());
         if (DrawAndScaleImageRGB(draw_image, aux_image, pixmap,

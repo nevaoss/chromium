@@ -4968,7 +4968,6 @@ const CSSValue* FontLanguageOverride::ParseSingleValue(
     CSSParserTokenStream& stream,
     const CSSParserContext& context,
     CSSParserLocalContext& local_context) const {
-  DCHECK(RuntimeEnabledFeatures::FontLanguageOverrideEnabled());
   return css_parsing_utils::ConsumeFontLanguageOverride(stream, context);
 }
 
@@ -4977,7 +4976,6 @@ const CSSValue* FontLanguageOverride::CSSValueFromComputedStyleInternal(
     const LayoutObject*,
     bool,
     CSSValuePhase) const {
-  DCHECK(RuntimeEnabledFeatures::FontLanguageOverrideEnabled());
   return ComputedStyleUtils::ValueForFontLanguageOverride(style);
 }
 
@@ -7723,8 +7721,20 @@ const CSSValue* Opacity::CSSValueFromComputedStyleInternal(
     const LayoutObject*,
     bool allow_visited_style,
     CSSValuePhase value_phase) const {
+  if (style.OpacityIsAuto()) {
+    return CSSIdentifierValue::Create(CSSValueID::kAuto);
+  }
   return CSSNumericLiteralValue::Create(style.Opacity(),
                                         CSSPrimitiveValue::UnitType::kNumber);
+}
+
+void Opacity::ApplyInherit(StyleResolverState& state) const {
+  auto& builder = state.StyleBuilder();
+  builder.SetOpacity(state.ParentStyle()->Opacity());
+  builder.SetOpacityIsAuto(state.IsForHighlight() &&
+                           state.ParentStyle()->OpacityIsAuto());
+  builder.CopyAnimatedSourceFrom(CSSPropertyID::kOpacity, state.ParentStyle(),
+                                 /*has_untracked_dependencies=*/false);
 }
 
 const CSSValue* Order::CSSValueFromComputedStyleInternal(
@@ -8350,11 +8360,11 @@ const CSSValue* ViewTransitionName::ParseSingleValue(
   }
   if (stream.Peek().Id() == CSSValueID::kAuto) {
     return RuntimeEnabledFeatures::CSSViewTransitionAutoNameEnabled()
-               ? css_parsing_utils::ConsumeIdent(stream)
+               ? css_parsing_utils::ConsumeScopedKeywordValue(stream)
                : nullptr;
   }
   if (stream.Peek().Id() == CSSValueID::kMatchElement) {
-    return css_parsing_utils::ConsumeIdent(stream);
+    return css_parsing_utils::ConsumeScopedKeywordValue(stream);
   }
   return css_parsing_utils::ConsumeCustomIdent(stream, context, local_context);
 }
@@ -8416,9 +8426,11 @@ const CSSValue* ViewTransitionGroup::ParseSingleValue(
     const CSSParserContext& context,
     CSSParserLocalContext& local_context) const {
   auto id = stream.Peek().Id();
-  if (id == CSSValueID::kNormal || id == CSSValueID::kNearest ||
-      id == CSSValueID::kContain) {
+  if (id == CSSValueID::kNormal) {
     return css_parsing_utils::ConsumeIdent(stream);
+  }
+  if (id == CSSValueID::kNearest || id == CSSValueID::kContain) {
+    return css_parsing_utils::ConsumeScopedKeywordValue(stream);
   }
   return css_parsing_utils::ConsumeCustomIdent(stream, context, local_context);
 }

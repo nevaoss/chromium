@@ -12,7 +12,6 @@
 #include <utility>
 #include <vector>
 
-#include "base/android/device_info.h"
 #include "base/command_line.h"
 #include "base/containers/span.h"
 #include "base/files/scoped_temp_dir.h"
@@ -139,6 +138,7 @@
 #endif
 
 #if BUILDFLAG(IS_ANDROID)
+#include "base/android/device_info.h"
 #include "base/i18n/rtl.h"
 #include "chrome/browser/autofill/mock_manual_filling_view.h"
 #include "chrome/browser/keyboard_accessory/android/manual_filling_controller_impl.h"
@@ -3090,8 +3090,7 @@ class ChromePasswordManagerClientEnterpriseLoginTest
         actor::ui::NewMockUiEventDispatcher(),
         actor::TaskSourceInfo(actor::TaskSourceInfo::Client::kGlic,
                               kConversationId),
-        &policy_checker_, actor::webui::mojom::TaskOptions::New(),
-        /*delegate=*/nullptr);
+        &policy_checker_);
     actor_service->GetTask(task_id)->AddTab(
         mock_tab_.GetHandle(), /*stop_task_on_detach=*/true, base::DoNothing());
     return task_id;

@@ -25,6 +25,8 @@
 #import "components/signin/public/base/signin_metrics.h"
 #import "components/signin/public/base/signin_pref_names.h"
 #import "components/signin/public/base/signin_switches.h"
+#import "components/signin/public/browser/account_switching_promo_metrics.h"
+#import "components/signin/public/browser/account_switching_promo_prefs.h"
 #import "components/signin/public/identity_manager/account_capabilities_test_mutator.h"
 #import "components/signin/public/identity_manager/account_info.h"
 #import "components/signin/public/identity_manager/identity_manager.h"
@@ -34,8 +36,6 @@
 #import "ios/chrome/app/profile/profile_init_stage.h"
 #import "ios/chrome/app/profile/profile_state.h"
 #import "ios/chrome/app/profile/profile_state_test_utils.h"
-#import "ios/chrome/browser/authentication/account_switching_promo/model/account_switching_promo_metrics.h"
-#import "ios/chrome/browser/authentication/account_switching_promo/model/account_switching_promo_prefs.h"
 #import "ios/chrome/browser/feature_engagement/model/tracker_factory.h"
 #import "ios/chrome/browser/promos_manager/model/constants.h"
 #import "ios/chrome/browser/promos_manager/model/mock_promos_manager.h"
@@ -63,27 +63,6 @@
 #import "testing/gmock/include/gmock/gmock.h"
 #import "testing/gtest/include/gtest/gtest.h"
 #import "testing/platform_test.h"
-
-namespace {
-
-// Factory returning a test `AccountPreviewDataService`.
-std::unique_ptr<KeyedService> BuildTestAccountPreviewDataService(
-    ProfileIOS* profile) {
-  return std::make_unique<signin::TestAccountPreviewDataService>();
-}
-
-// Factory returning a mock `feature_engagement::Tracker`.
-std::unique_ptr<KeyedService> BuildMockTracker(ProfileIOS* profile) {
-  return std::make_unique<
-      testing::NiceMock<feature_engagement::test::MockTracker>>();
-}
-
-// Factory returning a mock `PromosManager`.
-std::unique_ptr<KeyedService> BuildMockPromosManager(ProfileIOS* profile) {
-  return std::make_unique<MockPromosManager>();
-}
-
-}  // namespace
 
 class AccountSwitchingPromoSceneAgentTest : public PlatformTest {
  public:
@@ -136,14 +115,19 @@ class AccountSwitchingPromoSceneAgentTest : public PlatformTest {
         AuthenticationServiceFactory::GetInstance(),
         AuthenticationServiceFactory::GetDefaultFactory());
     builder.AddTestingFactory(SyncServiceFactory::GetInstance(),
-                              base::BindRepeating(&CreateTestSyncService));
+                              base::BindOnce(&CreateTestSyncService));
     builder.AddTestingFactory(
         AccountPreviewDataServiceFactory::GetInstance(),
-        base::BindRepeating(&BuildTestAccountPreviewDataService));
-    builder.AddTestingFactory(feature_engagement::TrackerFactory::GetInstance(),
-                              base::BindRepeating(&BuildMockTracker));
-    builder.AddTestingFactory(PromosManagerFactory::GetInstance(),
-                              base::BindRepeating(&BuildMockPromosManager));
+        base::BindOnce(
+            &std::make_unique<signin::TestAccountPreviewDataService>));
+    builder.AddTestingFactory(
+        feature_engagement::TrackerFactory::GetInstance(),
+        base::BindOnce(
+            &std::make_unique<
+                testing::NiceMock<feature_engagement::test::MockTracker>>));
+    builder.AddTestingFactory(
+        PromosManagerFactory::GetInstance(),
+        base::BindOnce(&std::make_unique<MockPromosManager>));
     profile_ = profile_manager_.AddProfileWithBuilder(std::move(builder));
 
     scene_state_ = [[FakeSceneState alloc] initWithProfile:profile_];
@@ -208,9 +192,10 @@ class AccountSwitchingPromoSceneAgentTest : public PlatformTest {
 TEST_F(AccountSwitchingPromoSceneAgentTest,
        NotifiesFeatureEngagementOnPrimarySigninAndRegistersPromoOnce) {
   base::HistogramTester histogram_tester;
-  EXPECT_CALL(*mock_tracker_,
-              NotifyEvent(feature_engagement::events::
-                              kIOSAccountSwitchingPrimaryAccountChanged))
+  EXPECT_CALL(
+      *mock_tracker_,
+      NotifyEvent(
+          feature_engagement::events::kAccountSwitchingPrimaryAccountChanged))
       .Times(1);
   SetUpEligibleAccounts([FakeSystemIdentity fakeIdentity1],
                         [FakeSystemIdentity fakeIdentity2]);
@@ -236,9 +221,10 @@ TEST_F(AccountSwitchingPromoSceneAgentTest,
        DoesNotNotifyFeatureEngagementOnSignout) {
   SetUpEligibleAccounts([FakeSystemIdentity fakeIdentity1],
                         [FakeSystemIdentity fakeIdentity2]);
-  EXPECT_CALL(*mock_tracker_,
-              NotifyEvent(feature_engagement::events::
-                              kIOSAccountSwitchingPrimaryAccountChanged))
+  EXPECT_CALL(
+      *mock_tracker_,
+      NotifyEvent(
+          feature_engagement::events::kAccountSwitchingPrimaryAccountChanged))
       .Times(0);
   authentication_service_->SignOut(signin_metrics::ProfileSignout::kTest);
 }
@@ -248,9 +234,10 @@ TEST_F(AccountSwitchingPromoSceneAgentTest,
 TEST_F(AccountSwitchingPromoSceneAgentTest,
        DoesNotNotifyFeatureEngagementAfterUIDisabled) {
   scene_state_.UIEnabled = NO;
-  EXPECT_CALL(*mock_tracker_,
-              NotifyEvent(feature_engagement::events::
-                              kIOSAccountSwitchingPrimaryAccountChanged))
+  EXPECT_CALL(
+      *mock_tracker_,
+      NotifyEvent(
+          feature_engagement::events::kAccountSwitchingPrimaryAccountChanged))
       .Times(0);
   FakeSystemIdentity* primary = [FakeSystemIdentity fakeIdentity1];
   FakeSystemIdentityManager::FromSystemIdentityManager(

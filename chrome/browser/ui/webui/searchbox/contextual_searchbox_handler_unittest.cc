@@ -112,6 +112,7 @@
 #include "mojo/public/cpp/test_support/test_utils.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "third_party/omnibox_proto/aim_eligibility_response.pb.h"
 #include "third_party/webrtc/modules/desktop_capture/desktop_capturer.h"
 #include "third_party/webrtc/modules/desktop_capture/desktop_frame.h"
 #include "ui/base/base_window.h"
@@ -129,6 +130,8 @@
 #endif  // BUILDFLAG(IS_MAC)
 
 using contextual_search::SessionState;
+using SearchUrlType =
+    contextual_search::ContextualSearchContextController::SearchUrlType;
 
 namespace {
 constexpr char kClientUploadDurationQueryParameter[] = "cud";
@@ -310,6 +313,7 @@ class FakeContextualSearchboxHandler : public ContextualSearchboxHandler {
         ->NotifySessionStateChanged(session_state);
   }
 
+  using ContextualSearchboxHandler::ContextualizeQueryAndOpenUrl;
   using ContextualSearchboxHandler::InitializeInputStateModel;
 
   contextual_search::InputStateModel* input_state_model() {
@@ -2838,6 +2842,139 @@ TEST_F(ContextualSearchboxHandlerTest, OptInToDynamicAimFulfillment) {
   handler().InitializeInputStateModel();
   ASSERT_TRUE(handler().input_state_model());
   EXPECT_TRUE(handler().input_state_model()->dynamic_aim_fulfillment_enabled());
+}
+
+// Opted in, a query with nothing that needs AIM opens the Search results page
+// without `udm`, and the session isn't handed to the tab.
+TEST_F(ContextualSearchboxHandlerTest, DynamicAimFulfillment_QueryToSrp) {
+  handler().OptInToDynamicAimFulfillment();
+  SearchUrlType search_url_type = SearchUrlType::kAim;
+  EXPECT_CALL(query_controller(), CreateSearchUrl)
+      .WillOnce([&](auto&& request_info,
+                    base::OnceCallback<void(GURL)> callback) {
+        search_url_type = request_info->search_url_type;
+        EXPECT_FALSE(request_info->additional_params.contains("udm"));
+        std::move(callback).Run(GURL("https://www.google.com/search?q=query"));
+      });
+
+  SubmitQueryAndWaitForNavigation();
+  EXPECT_EQ(search_url_type, SearchUrlType::kSrp);
+  auto* helper =
+      ContextualSearchWebContentsHelper::FromWebContents(web_contents());
+  EXPECT_FALSE(helper && helper->session_handle());
+}
+
+// Opted in, a query in AI Mode (here, a picked model) still opens AIM.
+TEST_F(ContextualSearchboxHandlerTest, DynamicAimFulfillment_AimModeToAim) {
+  handler().OptInToDynamicAimFulfillment();
+  handler().input_state_model()->SetActiveModel(omnibox::MODEL_MODE_GEMINI_PRO);
+  SearchUrlType search_url_type = SearchUrlType::kSrp;
+  EXPECT_CALL(query_controller(), CreateSearchUrl)
+      .WillOnce([&](auto&& request_info, auto callback) {
+        search_url_type = request_info->search_url_type;
+      });
+
+  handler().SubmitQuery(kQueryText, 1, false, false, false, false,
+                        /*is_voice_search=*/false);
+  EXPECT_EQ(search_url_type, SearchUrlType::kAim);
+}
+
+// Opted in, a submitted match follows its own params: the typed query's match
+// (no `udm`) opens SRP with its params kept, and an AI Mode suggestion opens
+// AIM.
+TEST_F(ContextualSearchboxHandlerTest, DynamicAimFulfillment_MatchParams) {
+  handler().OptInToDynamicAimFulfillment();
+  std::vector<std::pair<SearchUrlType, std::map<std::string, std::string>>>
+      requests;
+  EXPECT_CALL(query_controller(), CreateSearchUrl)
+      .Times(2)
+      .WillRepeatedly([&](auto&& request_info, auto callback) {
+        requests.emplace_back(request_info->search_url_type,
+                              request_info->additional_params);
+      });
+
+  auto submit_match = [&](std::map<std::string, std::string> params) {
+    handler().ContextualizeQueryAndOpenUrl(
+        kQueryText, ui::mojom::WindowOpenDisposition::kCurrentTab,
+        omnibox::UNKNOWN_AIM_ENTRY_POINT, std::move(params),
+        /*is_voice_search=*/false);
+  };
+  submit_match({{"oq", "query"}});
+  submit_match({{"oq", "query"}, {"udm", "50"}});
+
+  ASSERT_EQ(requests.size(), 2u);
+  EXPECT_EQ(requests[0].first, SearchUrlType::kSrp);
+  EXPECT_EQ(requests[0].second,
+            (std::map<std::string, std::string>{{"oq", "query"}}));
+  EXPECT_EQ(requests[1].first, SearchUrlType::kAim);
+  EXPECT_EQ(requests[1].second.at("udm"), "50");
+}
+
+// A handler that didn't opt in keeps today's AIM URL, even if its model was
+// opted in by another handler.
+TEST_F(ContextualSearchboxHandlerTest, DynamicAimFulfillment_NotOptedIn) {
+  handler().input_state_model()->EnableDynamicAimFulfillment();
+  SearchUrlType search_url_type = SearchUrlType::kSrp;
+  EXPECT_CALL(query_controller(), CreateSearchUrl)
+      .WillOnce([&](auto&& request_info, auto callback) {
+        search_url_type = request_info->search_url_type;
+        EXPECT_EQ(request_info->additional_params.at("udm"), "50");
+      });
+
+  handler().SubmitQuery(kQueryText, 1, false, false, false, false,
+                        /*is_voice_search=*/false);
+  EXPECT_EQ(search_url_type, SearchUrlType::kAim);
+}
+
+TEST_F(ContextualSearchboxHandlerTest, PassesServerSrpInputModeToModel) {
+  auto* aim_service = static_cast<MockAimEligibilityService*>(
+      AimEligibilityServiceFactory::GetForProfile(profile()));
+  ASSERT_TRUE(aim_service);
+
+  omnibox::AimEligibilityResponse response;
+  response.set_srp_input_mode(
+      omnibox::AimEligibilityResponse::SRP_INPUT_MODE_MULTI_IMAGE);
+  EXPECT_CALL(*aim_service, GetMostRecentResponse())
+      .WillRepeatedly(testing::ReturnRef(response));
+
+  // Without opt-in, model does not receive the server mode.
+  ASSERT_TRUE(handler().input_state_model());
+  EXPECT_EQ(handler().input_state_model()->server_srp_input_mode(),
+            std::nullopt);
+
+  // Opt-in passes the server mode from the response.
+  handler().OptInToDynamicAimFulfillment();
+  EXPECT_EQ(handler().input_state_model()->server_srp_input_mode(),
+            contextual_search::SrpInputMode::kMultiImage);
+
+  // When eligibility changes, the updated mode is forwarded.
+  omnibox::AimEligibilityResponse updated_response;
+  updated_response.set_srp_input_mode(
+      omnibox::AimEligibilityResponse::SRP_INPUT_MODE_NONE);
+  EXPECT_CALL(*aim_service, GetMostRecentResponse())
+      .WillRepeatedly(testing::ReturnRef(updated_response));
+  handler().OnAimEligibilityChanged();
+  EXPECT_EQ(handler().input_state_model()->server_srp_input_mode(),
+            contextual_search::SrpInputMode::kNone);
+
+  // If the field is unset, server_srp_input_mode is cleared.
+  omnibox::AimEligibilityResponse empty_response;
+  EXPECT_CALL(*aim_service, GetMostRecentResponse())
+      .WillRepeatedly(testing::ReturnRef(empty_response));
+  handler().OnAimEligibilityChanged();
+  EXPECT_EQ(handler().input_state_model()->server_srp_input_mode(),
+            std::nullopt);
+
+  // If the server sends an unknown/newer enum value, it falls back to
+  // kAnyCombinationAllTypes.
+  omnibox::AimEligibilityResponse unknown_response;
+  unknown_response.set_srp_input_mode(
+      static_cast<omnibox::AimEligibilityResponse::SrpInputMode>(999));
+  EXPECT_CALL(*aim_service, GetMostRecentResponse())
+      .WillRepeatedly(testing::ReturnRef(unknown_response));
+  handler().OnAimEligibilityChanged();
+  EXPECT_EQ(handler().input_state_model()->server_srp_input_mode(),
+            contextual_search::SrpInputMode::kAnyCombinationAllTypes);
 }
 
 TEST_F(ContextualSearchboxHandlerTest, SubmitQueryWithAdditionalParams) {

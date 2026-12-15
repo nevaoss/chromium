@@ -1830,8 +1830,6 @@ void AutocompleteController::PostProcessMatches() {
   // rich autocompleted.
   const auto top_match_rich_autocompletion_type =
       TopMatchRichAutocompletionType(internal_result_);
-  triggered_feature_service_->RichAutocompletionTypeTriggered(
-      top_match_rich_autocompletion_type);
   if (top_match_rich_autocompletion_type !=
       AutocompleteMatch::RichAutocompletionType::kNone) {
     triggered_feature_service_->FeatureTriggered(
@@ -2958,7 +2956,6 @@ void AutocompleteController::MaybeRemoveCompanyEntityImages(
     return;
   }
 
-  bool image_ablated = false;
   if (!history_domain.empty()) {
     for (auto it = iter; it != result->matches_.end(); it++) {
       // Do not attempt to change image to search loupe if not an entity
@@ -2970,11 +2967,9 @@ void AutocompleteController::MaybeRemoveCompanyEntityImages(
       if (history_domain == GetDomain(*it)) {
         it->image_url = GURL();
         it->image_dominant_color.clear();
-        image_ablated = true;
       }
     }
   }
-  base::UmaHistogramBoolean("Omnibox.CompanyEntityImageAblated", image_ablated);
 }
 
 void AutocompleteController::MaybeCleanSuggestionsForKeywordMode(

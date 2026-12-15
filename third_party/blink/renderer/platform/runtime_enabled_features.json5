@@ -273,6 +273,11 @@
       status: "experimental",
     },
     {
+      // Kill switch for the linear walk in AXObject::UnignoredChildrenSlow().
+      name: "AccessibilityLinearUnignoredChildren",
+      status: "stable",
+    },
+    {
       // Use a minimum role of group on elements that are keyboard-focusable.
       // See https://w3c.github.io/html-aam/#minimum-role.
       name: "AccessibilityMinRoleTabbable",
@@ -393,6 +398,12 @@
     // When enabled, redact elements with --webkit-text-security.
     {
       name: "AIPageContentElementCSSRedaction",
+      status: "stable",
+    },
+    // Emit generic elements in actionable mode when they carry an explicit
+    // semantic ARIA role or explicit ARIA label.
+    {
+      name: "AIPageContentEmitInterestingAria",
       status: "stable",
     },
     {
@@ -527,7 +538,13 @@
       // Gates access to the thinking mode enhancement for "AIPromptAPI".
       // This feature alone does not expose any "AIPromptAPI" feature access.
       name: "AIPromptAPIThinkingMode",
-      status: "experimental",
+      status: {
+        "Win": "experimental",
+        "Mac": "experimental",
+        "Linux": "experimental",
+        "ChromeOS": "experimental",
+        "default": "",
+      },
     },
     {
       // Gates access to the tool use (function calling) enhancement for
@@ -816,6 +833,12 @@
       status: "experimental",
     },
     {
+      // Exposes WorkletPerformance on AudioWorkletGlobalScope.performance.
+      // https://chromestatus.com/feature/5108412173123584
+      name: "AudioWorkletPerformance",
+      status: "test",
+    },
+    {
       name: "AudioWorkletProcessorErrorEventType",
       status: "stable",
     },
@@ -934,10 +957,6 @@
     },
     {
       name: "BackForwardCacheUpdateNotRestoredReasonsName",
-      status: "stable",
-    },
-    {
-      name: "BackgroundClipTextDecoration",
       status: "stable",
     },
     {
@@ -1457,6 +1476,12 @@
       name: "CompositeHoverStyle",
     },
     {
+      // Kill switch for compositing SVG transform animations under non-default
+      // zoom (e.g. high-DPI device scale factor or CSS zoom).
+      name: "CompositeZoomedSVGTransformAnimations",
+      status: "stable",
+    },
+    {
       name: "CompositingDecisionAtAnimationPhaseBoundaries"
     },
     {
@@ -1736,12 +1761,6 @@
       status: "stable",
     },
     {
-      // Attempts to "fold" a calc() value to NaN or +/-Infinity when producing
-      // a CalculationValue. Can produce incorrect results if the expression
-      // contains percentages.
-      name: "CSSCalcEarlyNaNAndInfFolding",
-    },
-    {
       // Support CSS Values Level 4 calc simplification and serialization
       // as specified in the specs below.
       // https://drafts.csswg.org/css-values-4/#calc-simplification
@@ -1771,8 +1790,23 @@
       status: "test",
     },
     {
+      // color-mix() with one color, or with more than two colors.
+      // https://drafts.csswg.org/css-color-5/#color-mix
+      // https://crbug.com/407806416
+      name: "CSSColorMixVariadic",
+      status: "experimental",
+    },
+    {
       name: "CSSColorTypedOM",
       status: "experimental",
+    },
+    {
+      // Kill switch for the CHECK() for a clean tree in
+      // StyleResolver::ComputeValue().
+      // NOTE: turning this flag off will introduce use-after-free issues with
+      // potential security impact.
+      name: "CSSComputeValueCHECK",
+      status: "stable",
     },
     // https://drafts.csswg.org/css-values-5/#progress
     // container-progress()
@@ -1864,6 +1898,13 @@
       status: "stable",
     },
     {
+      // Cross-track reading order for `reading-flow: grid-lanes-flow`.
+      // https://drafts.csswg.org/css-display-4/#reading-flow
+      name: "CSSGridLanesCrossTrackReadingFlow",
+      status: "experimental",
+      depends_on: ["CSSGridLanesLayout"],
+    },
+    {
       name: "CSSGridLanesLayout",
       status: "experimental",
       public: true,
@@ -1945,11 +1986,6 @@
       name: "CSSLineClampAsShorthand",
       depends_on: ["CSSLineClamp"],
       status: "test"
-    },
-    {
-      name: "CSSLineClampLineBreakingEllipsis",
-      depends_on: ["CSSLineClamp"],
-      status: "experimental",
     },
     {
       // https://chromestatus.com/feature/5095153430822912
@@ -2063,6 +2099,10 @@
     {
       name: "CSSProgressNotationNoClamp",
       status: "experimental",
+    },
+    {
+      name: "CSSPropertyDescriptorsOptional",
+      status: "test",
     },
     {
       // For ::column pseudo-element for fragment styling.
@@ -2382,6 +2422,12 @@
       // Ship in M150, should be removed in M152.
       // ChromeStatus: https://chromestatus.com/feature/5183671737909248
       name: "CSSZoomAnimation",
+      status: "stable",
+    },
+    {
+      // Switches descendants cursors to LayoutObject traversal for culled
+      // inlines with few descendants.
+      name: "CulledInlineDescendantsTraversal",
       status: "stable",
     },
     {
@@ -2846,7 +2892,7 @@
       // See https://crbug.com/40943926 and
       // https://html.spec.whatwg.org/multipage/dnd.html#security-risks-in-the-drag-and-drop-model
       name: "DragThresholdRequiresMouseMovement",
-      status: "stable",
+      status: "test"
     },
     {
       // See: crrev.com/c/7874048
@@ -3192,16 +3238,13 @@
       // the support of the browser process to fully enable the feature.
       // Enabling this runtime enabled feature alone has no effect.
       public: true,
-      status: "stable",
     },
     {
       name: "FencedFramesAPIChanges",
       // Various new IDL attributes on the <fencedframe> element (such as
       // `config`, `sandbox`, and `allow`).
-      base_feature_status: "enabled",
+      base_feature_status: "disabled",
       copied_from_base_feature_if: "enabled_or_overridden",
-      status: "stable",
-
     },
     {
       // Allows fenced frames to access unpartioned data via Shared Storage in
@@ -3449,6 +3492,12 @@
       name: "FocusResetEvent",
       status: "experimental",
     },
+    // Offset adjust the focus ring's outer stroke radius.
+    // see http://crbug.com/556789070.
+    {
+      name: "FocusRingOffsetAdjustedOuterRadius",
+      status: "stable",
+    },
     {
       // Respects explicit outline colors for focus rings in dark mode and uses
       // an off-white default. https://issues.chromium.org/issues/480978106
@@ -3461,7 +3510,7 @@
     },
     {
       name: "FontationsPrinting",
-      status: "stable",
+      status: "experimental",
     },
     {
       name: "FontDataServiceForCSSLocalFonts",
@@ -3487,11 +3536,6 @@
     },
     {
       name: "FontFormatAvar2",
-      status: "stable",
-    },
-    {
-      // crbug.com/41170551
-      name: "FontLanguageOverride",
       status: "stable",
     },
     {
@@ -4649,6 +4693,14 @@
       name: "ModuleMapDoNotCacheFailedFetch",
       status: "stable",
     },
+    // Checks that an existing module map entry's integrity metadata matches
+    // the consumer's integrity metadata before reusing the entry.
+    // https://github.com/whatwg/html/pull/12922
+    // https://crbug.com/502822515 https://crbug.com/556858866
+    {
+      name: "ModuleMapMatchIntegrity",
+      status: "stable",
+    },
     // ModulePreloadReferrer enables modulepreload to send proper referrer
     // headers as specified in the HTML spec.
     // https://crbug.com/441933555
@@ -5714,6 +5766,13 @@
       status: "stable",
     },
     {
+      // Kill switch for https://crbug.com/575023846. Divides ResizeObserver's
+      // CSS-pixel sizes by the zoom in float instead of truncating the result
+      // to LayoutUnit (1/64px) precision.
+      name: "ResizeObserverUnroundedZoomAdjustedSizes",
+      status: "stable",
+    },
+    {
       name: "ResourceTimingInitiator",
       status: "experimental",
     },
@@ -5960,11 +6019,6 @@
       name: "ScreenDetailedHdrHeadroom",
       status: "experimental",
     },
-    {
-      // crbug.com/406917902
-      name: "ScriptBasedOnUnicodeBlock",
-      status: "stable",
-    },
     // WebSpeech API with both speech recognition and synthesis functionality
     // is not fully enabled on all platforms.
     {
@@ -6058,13 +6112,6 @@
     },
     {
       name: "ScrollVisibilityHiddenScrollers",
-      status: "stable",
-    },
-    // Allows CSS styling of browser search results.
-    // https://issues.chromium.org/issues/339298411
-    // https://chromestatus.com/feature/5195073796177920
-    {
-      name: "SearchTextHighlightPseudo",
       status: "stable",
     },
     // SecurePaymentConfirmation has shipped on some platforms, but its
@@ -6167,6 +6214,15 @@
       status: "stable",
     },
     {
+      // Makes more minor tweaks to some edge cases for <selectedcontent>
+      // elements.
+      // https://github.com/whatwg/html/pull/13005
+      // Enabled in M160, can be removed in M163.
+      name: "SelectedcontentSpec3",
+      depends_on: ["SelectedcontentSpec2"],
+      status: "stable",
+    },
+    {
       // See https://crbug.com/40664519
       // Disabled due to UI freeze issues, see https://crbug.com/448833953.
       name: "SelectionAndFocusedVisiblePositionMatch",
@@ -6244,12 +6300,6 @@
       // customizable trigger button through the flat tree.
       // See https://chromestatus.com/feature/5127427618635776
       name: "SelectUsesFlatTree",
-    },
-    {
-      name: "SendBeaconThrowForBlobWithNonSimpleType",
-      public: true,
-      status: "stable",
-      base_feature: "none",
     },
     {
       name: "SendEarlyLastBeginMainFrame",
@@ -6468,6 +6518,13 @@
       // context.
       name: "SkipCompositingStaticBackdropFilterAnimation",
       status: "stable",
+    },
+    {
+      // Kill switch for not dispatching DOMActivate when there are no listeners
+      // for it. Nothing else handles it once activation behavior is cleaned up.
+      name: "SkipDOMActivateWithoutListeners",
+      status: "stable",
+      depends_on: ["CleanUpActivationBehavior"],
     },
     {
       // Improves performance of event dispatching by skipping the capture
@@ -6792,11 +6849,6 @@
       status: "experimental",
     },
     {
-      // Don't accept the empty string as a valid value in some cases.
-      name: "SvgEmptyAttributeStringParsingFix",
-      status: "stable",
-    },
-    {
       // getBBox() returns the empty rect for shapes that are not rendered,
       // i.e. zero/negative geometry or a non-rendered ancestor.
       name: "SvgEmptyBBoxForNonRendered",
@@ -6964,6 +7016,11 @@
     {
       name: "TableIsAutoFixedLayout",
       status: "test",
+    },
+    {
+      // Kill switch for crbug.com/40507408.
+      name: "TableWhitespaceAfterInline",
+      status: "stable",
     },
     {
       name: "TabSizeInRubyBase",
@@ -7515,6 +7572,10 @@
     {
       name: "ViewTransitionScopedChildRestrictedElements",
       status: "test",
+    },
+    {
+      name: "ViewTransitionShadowRoots",
+      status: "experimental",
     },
     {
       // Kill switch. Doesn't generate the ::view-transition pseudo-element
@@ -8306,6 +8367,7 @@
       // the origin trial when the base::Feature is disabled.
       name: "WindowOpenSplitTab",
       origin_trial_feature_name: "WindowOpenSplitTab",
+      origin_trial_allows_third_party: true,
       status: "experimental",
       base_feature_status: "enabled",
       copied_from_base_feature_if: "overridden",

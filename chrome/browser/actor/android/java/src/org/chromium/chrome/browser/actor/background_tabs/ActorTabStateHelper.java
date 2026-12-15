@@ -42,6 +42,7 @@ import org.chromium.components.tab_group_sync.LocalTabGroupId;
 import org.chromium.components.tab_group_sync.SavedTabGroup;
 import org.chromium.components.tab_group_sync.SavedTabGroupTab;
 import org.chromium.components.tab_group_sync.TabGroupSyncService;
+import org.chromium.components.tab_groups.TabGroupId;
 import org.chromium.ui.base.WindowAndroid;
 
 import java.util.ArrayList;
@@ -185,7 +186,11 @@ public class ActorTabStateHelper {
         int placeholderId = TabIdManager.getInstance().generateValidId(Tab.INVALID_TAB_ID);
 
         Tab placeholderTab =
-                tabCreator.createFrozenTab(originalState, placeholderId, originalIndex + 1);
+                tabCreator.createFrozenTab(
+                        originalState,
+                        placeholderId,
+                        originalIndex + 1,
+                        TabLaunchType.FROM_RESTORE);
 
         if (placeholderTab != null) {
             transferGroupAndPinState(originalTab, placeholderTab, model, originalIndex);
@@ -231,7 +236,7 @@ public class ActorTabStateHelper {
             int indexInGroup = model.getIndexOfTabInGroup(sourceTab);
             model.mergeListOfTabsToExistingGroup(
                     Collections.singletonList(destinationTab),
-                    tabGroupId,
+                    TabGroupId.fromRawToken(tabGroupId),
                     indexInGroup + 1,
                     TabGroupMergeNotificationType.DONT_NOTIFY);
         }
@@ -303,7 +308,10 @@ public class ActorTabStateHelper {
             int destinationTabId) {
         if (syncService == null || !ActorUtils.isTabGroupSyncHandlingEnabled()) return;
         LocalTabGroupId localTabGroupId = TabGroupSyncUtils.getLocalTabGroupId(sourceTab);
-        if (localTabGroupId == null || !model.containsTabGroup(localTabGroupId.tabGroupId)) return;
+        if (localTabGroupId == null
+                || !model.containsTabGroup(TabGroupId.fromRawToken(localTabGroupId.tabGroupId))) {
+            return;
+        }
 
         SavedTabGroup savedGroup = syncService.getGroup(localTabGroupId);
         if (savedGroup == null) return;

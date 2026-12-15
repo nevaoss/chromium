@@ -9,17 +9,16 @@
 #include "third_party/blink/renderer/core/display_lock/display_lock_document_state.h"
 #include "third_party/blink/renderer/core/display_lock/display_lock_utilities.h"
 #include "third_party/blink/renderer/core/dom/element_traversal.h"
-#include "third_party/blink/renderer/core/dom/flat_tree_traversal_forbidden_scope.h"
 #include "third_party/blink/renderer/core/dom/node.h"
 #include "third_party/blink/renderer/core/dom/node_traversal.h"
 #include "third_party/blink/renderer/core/dom/shadow_root.h"
 #include "third_party/blink/renderer/core/dom/slot_assignment_engine.h"
 #include "third_party/blink/renderer/core/dom/slot_assignment_recalc_forbidden_scope.h"
+#include "third_party/blink/renderer/core/dom/slot_assignment_recalc_in_progress_scope.h"
 #include "third_party/blink/renderer/core/html/forms/html_opt_group_element.h"
 #include "third_party/blink/renderer/core/html/forms/html_select_element.h"
 #include "third_party/blink/renderer/core/html/html_details_element.h"
 #include "third_party/blink/renderer/core/html/html_slot_element.h"
-#include "third_party/blink/renderer/core/html/nesting_level_incrementer.h"
 #include "third_party/blink/renderer/core/inspector/console_message.h"
 #include "third_party/blink/renderer/core/paint/paint_layer.h"
 
@@ -224,17 +223,48 @@ SlotAssignment::SlotAssignment(ShadowRoot& owner)
 }
 
 void SlotAssignment::SetNeedsAssignmentRecalc() {
+  // Recalc side effects must not dirty slot assignment (rule R4 in
+  // slot_assignment.h).
+  SlotAssignmentRecalcInProgressScope::CheckNotActive(
+      SlotAssignmentInvariant::kNoAssignmentDirtying);
   needs_assignment_recalc_ = true;
+  owner_->GetDocument().GetSlotAssignmentEngine().AddShadowRootNeedingRecalc(
+      *owner_);
   if (owner_->isConnected()) {
-    owner_->GetDocument().GetSlotAssignmentEngine().AddShadowRootNeedingRecalc(
-        *owner_);
     owner_->GetDocument().ScheduleLayoutTreeUpdateIfNeeded();
   }
 }
 
 void SlotAssignment::RecalcAssignment() {
-  if (!needs_assignment_recalc_)
+  if (!needs_assignment_recalc_) {
     return;
+  }
+  SlotAssignment::RecalcShadowRoots(owner_->GetDocument()
+                                        .GetSlotAssignmentEngine()
+                                        .CollectShadowRootsToRecalc(*owner_));
+}
+
+// static
+void SlotAssignment::RecalcShadowRoots(
+    const HeapVector<Member<ShadowRoot>>& roots) {
+  for (const Member<ShadowRoot>& root : roots) {
+    root->GetSlotAssignment().RecalcOwnAssignment();
+  }
+}
+
+void SlotAssignment::RecalcOwnAssignment() {
+  // Every root in the recalc list is dirty when RecalcShadowRoots() starts,
+  // but a root can be clean by the time it is reached: a side effect of an
+  // earlier root can read it through the flat tree, which starts a nested
+  // recalc of the rest of the list (rule R6 in slot_assignment.h). The next
+  // CL removes nested recalc, and with it this case.
+  if (!needs_assignment_recalc_) {
+    return;
+  }
+  // Recalc must not re-enter recalc, for this or any other shadow root (rule
+  // R4 in slot_assignment.h).
+  SlotAssignmentRecalcInProgressScope::CheckNotActive(
+      SlotAssignmentInvariant::kNoReentrantRecalc);
   // DidRecalcAssignedNodes() below can run script that re-enters here, which
   // would rebuild slots_ while the outer call is iterating it. Bail out; the
   // recalc stays pending and runs on the next lifecycle update. This is a
@@ -243,14 +273,16 @@ void SlotAssignment::RecalcAssignment() {
   if (in_recalc_assignment_) {
     return;
   }
+  // Recalc must not run while the tree is unstable (rule R5 in
+  // slot_assignment.h). Until reporting is enabled, keep the existing DCHECK.
+  SlotAssignmentRecalcInProgressScope::ReportViolationIf(
+      owner_->GetDocument().IsSlotAssignmentRecalcForbidden(),
+      SlotAssignmentInvariant::kNoRecalcWhileForbidden);
+  DCHECK(!owner_->GetDocument().IsSlotAssignmentRecalcForbidden());
   base::AutoReset<bool> in_recalc(&in_recalc_assignment_, true);
   {
-    NestingLevelIncrementer slot_assignment_recalc_depth(
-        owner_->GetDocument().SlotAssignmentRecalcDepth());
+    SlotAssignmentRecalcInProgressScope recalc_scope;
 
-#if DCHECK_IS_ON()
-    DCHECK(!owner_->GetDocument().IsSlotAssignmentRecalcForbidden());
-#endif
     // To detect recursive RecalcAssignment, which shouldn't happen.
     SlotAssignmentRecalcForbiddenScope forbid_slot_recalc(
         owner_->GetDocument());
@@ -267,8 +299,8 @@ void SlotAssignment::RecalcAssignment() {
       }
     }
 
-    FlatTreeTraversalForbiddenScope forbid_flat_tree_traversal(
-        owner_->GetDocument());
+    SlotAssignmentRecalcInProgressScope::ForbidFlatTreeTraversal
+        forbid_flat_tree_traversal;
 
     if (owner_->IsUserAgent() && owner_->IsManualSlotting()) {
       owner_->host().ManuallyAssignSlots();
@@ -338,11 +370,9 @@ void SlotAssignment::RecalcAssignment() {
       }
     }
 
-    if (owner_->isConnected()) {
-      owner_->GetDocument()
-          .GetSlotAssignmentEngine()
-          .RemoveShadowRootNeedingRecalc(*owner_);
-    }
+    owner_->GetDocument()
+        .GetSlotAssignmentEngine()
+        .RemoveShadowRootNeedingRecalc(*owner_);
 
     // Defense in depth: script is not supposed to run here, but
     // DidRecalcAssignedNodes() still can (crbug.com/574469802) and add or

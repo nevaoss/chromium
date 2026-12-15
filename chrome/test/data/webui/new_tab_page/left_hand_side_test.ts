@@ -6,14 +6,16 @@
 // loaded part of the NTP.
 import 'chrome://new-tab-page/lazy_load.js';
 
-import type {IframeElement, ThreadsRailElement} from 'chrome://new-tab-page/lazy_load.js';
+import type {IframeElement} from 'chrome://new-tab-page/lazy_load.js';
 import {LhsClientAction} from 'chrome://new-tab-page/lazy_load.js';
 import type {LeftHandSideElement} from 'chrome://new-tab-page/new_tab_page.js';
-import {COLOR_PROVIDER_CHANGED, ColorChangeUpdater, NtpLhsMessageType, WindowProxy} from 'chrome://new-tab-page/new_tab_page.js';
+import {COLOR_PROVIDER_CHANGED, ColorChangeUpdater, NtpLhsMessageType, ThreadsRailExpandedAction, TooltipPosition, WindowProxy} from 'chrome://new-tab-page/new_tab_page.js';
 import type {CrTooltipElement} from 'chrome://resources/cr_elements/cr_tooltip/cr_tooltip.js';
 import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
 import {PromiseResolver} from 'chrome://resources/js/promise_resolver.js';
 import {assertDeepEquals, assertEquals, assertFalse, assertNear, assertTrue} from 'chrome://webui-test/chai_assert.js';
+import type {MetricsTracker} from 'chrome://webui-test/metrics_test_support.js';
+import {fakeMetricsPrivate} from 'chrome://webui-test/metrics_test_support.js';
 import type {TestMock} from 'chrome://webui-test/test_mock.js';
 import {eventToPromise, microtasksFinished} from 'chrome://webui-test/test_util.js';
 
@@ -24,6 +26,7 @@ const EXPANDED_LHS_URL = `${EXPANDED_LHS_ORIGIN}/search?nem=341`;
 
 suite('NewTabPageLeftHandSideTest', () => {
   let leftHandSide: LeftHandSideElement;
+  let metrics: MetricsTracker;
   let windowProxy: TestMock<WindowProxy>;
 
   function getExpandedIframe(): IframeElement|null {
@@ -63,6 +66,9 @@ suite('NewTabPageLeftHandSideTest', () => {
 
   setup(() => {
     document.body.innerHTML = window.trustedTypes!.emptyHTML;
+    // Like new_tab_page.html, so that cr-tooltip's offsetParent (body) aligns
+    // with the initial containing block at x = 0.
+    document.body.style.margin = '0';
     // So that width and fade changes apply immediately instead of
     // transitioning.
     document.documentElement.style.setProperty('--cr-animations-disabled', '1');
@@ -71,15 +77,30 @@ suite('NewTabPageLeftHandSideTest', () => {
       lhsRailConfig: {items: []},
       threadsRailPreloadDebounceMs: 0,
     });
+    metrics = fakeMetricsPrivate();
     windowProxy = installMock(WindowProxy);
     // Prevents the iframe from actually loading the LHS page.
     windowProxy.setResultFor('createIframeSrc', '');
   });
 
   teardown(() => {
+    document.body.style.margin = '';
     document.documentElement.style.removeProperty('--cr-animations-disabled');
     document.documentElement.dir = '';
+    Reflect.deleteProperty(document, 'visibilityState');
   });
+
+  // Overrides document.visibilityState and fires visibilitychange. Passing
+  // false removes the override so that the native getter applies again.
+  function setDocumentHidden(hidden: boolean) {
+    if (hidden) {
+      Object.defineProperty(
+          document, 'visibilityState', {value: 'hidden', configurable: true});
+    } else {
+      Reflect.deleteProperty(document, 'visibilityState');
+    }
+    document.dispatchEvent(new Event('visibilitychange'));
+  }
 
   async function createLeftHandSide() {
     leftHandSide = document.createElement('cr-left-hand-side');
@@ -88,10 +109,7 @@ suite('NewTabPageLeftHandSideTest', () => {
   }
 
   async function expandLeftHandSide() {
-    const folded =
-        leftHandSide.shadowRoot.querySelector<HTMLElement>('#folded');
-    assertTrue(!!folded);
-    folded.click();
+    leftHandSide.$.folded.click();
     await microtasksFinished();
   }
 
@@ -117,10 +135,7 @@ suite('NewTabPageLeftHandSideTest', () => {
   test('renders folded rail', async () => {
     await createLeftHandSide();
 
-    const folded =
-        leftHandSide.shadowRoot.querySelector<ThreadsRailElement>('#folded');
-    assertTrue(!!folded);
-    assertEquals('CR-THREADS-RAIL', folded.tagName);
+    assertEquals('CR-THREADS-RAIL', leftHandSide.$.folded.tagName);
   });
 
   test('renders expanded LHS iframe on expand', async () => {
@@ -240,8 +255,7 @@ suite('NewTabPageLeftHandSideTest', () => {
   test('handles NTP_LHS_CLOSE message', async () => {
     await createLeftHandSide();
 
-    const folded =
-        leftHandSide.shadowRoot.querySelector<HTMLElement>('#folded')!;
+    const folded = leftHandSide.$.folded;
     assertTrue(folded.offsetWidth > 0 && folded.offsetWidth < 261);
     const collapsedWidth = `${folded.offsetWidth}px`;
 
@@ -270,8 +284,7 @@ suite('NewTabPageLeftHandSideTest', () => {
     await createLeftHandSide();
 
     assertFalse(!!getExpandedIframe());
-    const folded =
-        leftHandSide.shadowRoot.querySelector<HTMLElement>('#folded')!;
+    const folded = leftHandSide.$.folded;
     assertFalse(isGhostLoaderVisible());
     const collapsedWidth = `${folded.offsetWidth}px`;
 
@@ -315,12 +328,10 @@ suite('NewTabPageLeftHandSideTest', () => {
     await createLeftHandSide();
 
     assertFalse(!!getExpandedIframe());
-    const folded =
-        leftHandSide.shadowRoot.querySelector<HTMLElement>('#folded')!;
+    const folded = leftHandSide.$.folded;
     assertFalse(isGhostLoaderVisible());
 
-    folded.dispatchEvent(
-        new CustomEvent('expand-rail', {bubbles: true, composed: true}));
+    folded.fire('expand-rail');
     await microtasksFinished();
     assertEquals(1, windowProxy.getCallCount('ensureLazyLoaded'));
     const expanded = getExpandedIframe();
@@ -342,8 +353,7 @@ suite('NewTabPageLeftHandSideTest', () => {
       await createLeftHandSide();
 
       assertFalse(!!getExpandedIframe());
-      const folded =
-          leftHandSide.shadowRoot.querySelector<HTMLElement>('#folded')!;
+      const folded = leftHandSide.$.folded;
       const collapsedWidth = `${folded.offsetWidth}px`;
 
       // Hovering or focusing the folded rail preloads the expanded iframe
@@ -390,8 +400,7 @@ suite('NewTabPageLeftHandSideTest', () => {
           windowProxy.setResultFor('setTimeout', 42);
           await createLeftHandSide();
 
-          const folded =
-              leftHandSide.shadowRoot.querySelector<HTMLElement>('#folded')!;
+          const folded = leftHandSide.$.folded;
 
           folded.dispatchEvent(new Event(eventName));
           await microtasksFinished();
@@ -410,9 +419,47 @@ suite('NewTabPageLeftHandSideTest', () => {
         });
   });
 
-  ['pointerleave', 'focusout'].forEach(eventName => {
+  [{enterEvent: 'pointerenter', leaveEvent: 'pointerleave'},
+   {enterEvent: 'focusin', leaveEvent: 'focusout'},
+  ].forEach(({enterEvent, leaveEvent}) => {
+    test(`cancels preload timer on ${leaveEvent}`, async () => {
+      loadTimeData.overrideValues({
+        threadsRailPreloadDebounceMs: 100,
+      });
+      windowProxy.setResultFor('setTimeout', 42);
+      await createLeftHandSide();
+
+      const folded = leftHandSide.$.folded;
+
+      folded.dispatchEvent(new Event(enterEvent));
+      await microtasksFinished();
+      assertEquals(1, windowProxy.getCallCount('setTimeout'));
+
+      folded.dispatchEvent(new Event(leaveEvent));
+      await microtasksFinished();
+      assertEquals(1, windowProxy.getCallCount('clearTimeout'));
+      assertEquals(42, windowProxy.getArgs('clearTimeout')[0]);
+      assertEquals(0, windowProxy.getCallCount('ensureLazyLoaded'));
+      assertFalse(!!getExpandedIframe());
+    });
+  });
+
+  [{
+    firstEnter: 'pointerenter',
+    secondEnter: 'focusin',
+    firstLeave: 'pointerleave',
+    secondLeave: 'focusout',
+  },
+   {
+     firstEnter: 'focusin',
+     secondEnter: 'pointerenter',
+     firstLeave: 'focusout',
+     secondLeave: 'pointerleave',
+   },
+  ].forEach(({firstEnter, secondEnter, firstLeave, secondLeave}) => {
     test(
-        `cancels preload timer on ${eventName}`,
+        `keeps preload timer on ${firstLeave} while active until ${
+            secondLeave}`,
         async () => {
           loadTimeData.overrideValues({
             threadsRailPreloadDebounceMs: 100,
@@ -420,14 +467,20 @@ suite('NewTabPageLeftHandSideTest', () => {
           windowProxy.setResultFor('setTimeout', 42);
           await createLeftHandSide();
 
-          const folded =
-              leftHandSide.shadowRoot.querySelector<HTMLElement>('#folded')!;
+          const folded = leftHandSide.$.folded;
 
-          folded.dispatchEvent(new Event('pointerenter'));
+          folded.dispatchEvent(new Event(firstEnter));
+          folded.dispatchEvent(new Event(secondEnter));
           await microtasksFinished();
           assertEquals(1, windowProxy.getCallCount('setTimeout'));
 
-          folded.dispatchEvent(new Event(eventName));
+          // Ending only one interaction keeps the preload timer running.
+          folded.dispatchEvent(new Event(firstLeave));
+          await microtasksFinished();
+          assertEquals(0, windowProxy.getCallCount('clearTimeout'));
+
+          // Ending the remaining interaction cancels the preload timer.
+          folded.dispatchEvent(new Event(secondLeave));
           await microtasksFinished();
           assertEquals(1, windowProxy.getCallCount('clearTimeout'));
           assertEquals(42, windowProxy.getArgs('clearTimeout')[0]);
@@ -435,6 +488,62 @@ suite('NewTabPageLeftHandSideTest', () => {
           assertFalse(!!getExpandedIframe());
         });
   });
+
+  test('keeps preload timer when focus moves within the rail', async () => {
+    loadTimeData.overrideValues({
+      threadsRailPreloadDebounceMs: 100,
+    });
+    windowProxy.setResultFor('setTimeout', 42);
+    await createLeftHandSide();
+
+    const folded = leftHandSide.$.folded;
+    const child = document.createElement('button');
+    folded.appendChild(child);
+
+    folded.dispatchEvent(new FocusEvent('focusin'));
+    await microtasksFinished();
+    assertEquals(1, windowProxy.getCallCount('setTimeout'));
+
+    // Focus moves to another element inside the rail.
+    folded.dispatchEvent(new FocusEvent('focusout', {relatedTarget: child}));
+    await microtasksFinished();
+    assertEquals(0, windowProxy.getCallCount('clearTimeout'));
+
+    // Focus leaves the rail.
+    folded.dispatchEvent(new FocusEvent('focusout', {relatedTarget: null}));
+    await microtasksFinished();
+    assertEquals(1, windowProxy.getCallCount('clearTimeout'));
+    assertEquals(42, windowProxy.getArgs('clearTimeout')[0]);
+  });
+
+  test(
+      'keeps hover/focus interval when focus moves within the rail',
+      async () => {
+        await createLeftHandSide();
+        const folded = leftHandSide.$.folded;
+        const child = document.createElement('button');
+        folded.appendChild(child);
+
+        // Focus at t=100, move focus within the rail at t=300.
+        windowProxy.setResultFor('now', 100);
+        folded.dispatchEvent(new FocusEvent('focusin'));
+        windowProxy.setResultFor('now', 300);
+        folded.dispatchEvent(
+            new FocusEvent('focusout', {relatedTarget: child}));
+        folded.dispatchEvent(new FocusEvent('focusin'));
+        await microtasksFinished();
+
+        // Expand via keyboard at t=1000.
+        windowProxy.setResultFor('now', 1000);
+        folded.fire('expand-rail');
+        await microtasksFinished();
+
+        assertEquals(
+            1,
+            metrics.count(
+                'NewTabPage.ThreadsRail.LongestFocusDurationBeforeExpand',
+                900));
+      });
 
   test(
       'cancels pending preload timer and expands immediately on click',
@@ -445,8 +554,7 @@ suite('NewTabPageLeftHandSideTest', () => {
         windowProxy.setResultFor('setTimeout', 42);
         await createLeftHandSide();
 
-        const folded =
-            leftHandSide.shadowRoot.querySelector<HTMLElement>('#folded')!;
+        const folded = leftHandSide.$.folded;
 
         folded.dispatchEvent(new Event('pointerenter'));
         await microtasksFinished();
@@ -470,8 +578,7 @@ suite('NewTabPageLeftHandSideTest', () => {
         windowProxy.setResultFor('setTimeout', 42);
         await createLeftHandSide();
 
-        const folded =
-            leftHandSide.shadowRoot.querySelector<HTMLElement>('#folded')!;
+        const folded = leftHandSide.$.folded;
 
         folded.dispatchEvent(new Event('pointerenter'));
         await microtasksFinished();
@@ -483,26 +590,23 @@ suite('NewTabPageLeftHandSideTest', () => {
         assertEquals(1, windowProxy.getCallCount('setTimeout'));
       });
 
-  test(
-      'cancels pending preload timer when disconnected',
-      async () => {
-        loadTimeData.overrideValues({
-          threadsRailPreloadDebounceMs: 100,
-        });
-        windowProxy.setResultFor('setTimeout', 42);
-        await createLeftHandSide();
+  test('cancels pending preload timer when disconnected', async () => {
+    loadTimeData.overrideValues({
+      threadsRailPreloadDebounceMs: 100,
+    });
+    windowProxy.setResultFor('setTimeout', 42);
+    await createLeftHandSide();
 
-        const folded =
-            leftHandSide.shadowRoot.querySelector<HTMLElement>('#folded')!;
+    const folded = leftHandSide.$.folded;
 
-        folded.dispatchEvent(new Event('pointerenter'));
-        await microtasksFinished();
-        assertEquals(1, windowProxy.getCallCount('setTimeout'));
+    folded.dispatchEvent(new Event('pointerenter'));
+    await microtasksFinished();
+    assertEquals(1, windowProxy.getCallCount('setTimeout'));
 
-        leftHandSide.remove();
-        assertEquals(1, windowProxy.getCallCount('clearTimeout'));
-        assertEquals(42, windowProxy.getArgs('clearTimeout')[0]);
-      });
+    leftHandSide.remove();
+    assertEquals(1, windowProxy.getCallCount('clearTimeout'));
+    assertEquals(42, windowProxy.getArgs('clearTimeout')[0]);
+  });
 
   test(
       'waits for ensureLazyLoaded before stamping expanded iframe',
@@ -511,8 +615,7 @@ suite('NewTabPageLeftHandSideTest', () => {
         windowProxy.setResultFor('ensureLazyLoaded', lazyLoadResolver.promise);
         await createLeftHandSide();
 
-        const folded =
-            leftHandSide.shadowRoot.querySelector<HTMLElement>('#folded')!;
+        const folded = leftHandSide.$.folded;
         folded.click();
         await microtasksFinished();
         assertEquals(1, windowProxy.getCallCount('ensureLazyLoaded'));
@@ -544,16 +647,14 @@ suite('NewTabPageLeftHandSideTest', () => {
         });
         await createLeftHandSide();
 
-        const folded =
-            leftHandSide.shadowRoot.querySelector<ThreadsRailElement>(
-                '#folded')!;
+        const folded = leftHandSide.$.folded;
 
         assertFalse(!!getExpandedIframe());
         assertFalse(isGhostLoaderVisible());
 
         // Clicking FOCUS_REALBOX_AIM bubbles open-composebox without expanding.
         const newSearchButton =
-            folded.shadowRoot.querySelector<HTMLElement>('#railItem-1')!;
+            folded.shadowRoot.querySelector<HTMLElement>('[data-index="1"]')!;
         const whenOpenComposebox =
             eventToPromise('open-composebox', leftHandSide);
         newSearchButton.click();
@@ -566,7 +667,7 @@ suite('NewTabPageLeftHandSideTest', () => {
 
         // Clicking EXPAND_RAIL expands the LHS iframe.
         const expandButton =
-            folded.shadowRoot.querySelector<HTMLElement>('#railItem-0')!;
+            folded.shadowRoot.querySelector<HTMLElement>('[data-index="0"]')!;
         expandButton.click();
         await microtasksFinished();
         assertEquals(1, windowProxy.getCallCount('ensureLazyLoaded'));
@@ -586,7 +687,7 @@ suite('NewTabPageLeftHandSideTest', () => {
       });
 
   test(
-      'does not replay tooltip on NTP_LHS_CLOSE after expanding via rail item',
+      'suppresses stale hover on NTP_LHS_CLOSE after expanding via rail item',
       async () => {
         loadTimeData.overrideValues({
           lhsRailConfig: {
@@ -601,54 +702,31 @@ suite('NewTabPageLeftHandSideTest', () => {
         });
         await createLeftHandSide();
 
-        const folded =
-            leftHandSide.shadowRoot.querySelector<ThreadsRailElement>(
-                '#folded')!;
+        const folded = leftHandSide.$.folded;
         folded.dispatchEvent(new PointerEvent('pointerenter'));
         await microtasksFinished();
         postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY, width: 320});
         await microtasksFinished();
 
         const expandButton =
-            folded.shadowRoot.querySelector<HTMLElement>('#railItem-0')!;
-        const initialTooltip =
-            folded.shadowRoot.querySelector<CrTooltipElement>(
-                'cr-tooltip[for="railItem-0"]')!;
-        expandButton.dispatchEvent(new PointerEvent('pointerenter'));
-        await eventToPromise('animationend', initialTooltip.$.tooltip);
-        assertFalse(initialTooltip.$.tooltip.hidden);
-
-        // Clicking expand starts cr-tooltip's fade-out animation and makes
-        // #folded inert in the same turn, unmounting its tooltips.
+            folded.shadowRoot.querySelector<HTMLElement>('[data-index="0"]')!;
         expandButton.click();
         await microtasksFinished();
         assertTrue(folded.inert);
-        assertEquals(
-            0, folded.shadowRoot.querySelectorAll('cr-tooltip').length);
 
-        // Closing the expanded LHS restores #folded with fresh hidden tooltips
-        // while suppressing stale post-layout pointer hit-testing until the
-        // next real pointer move.
+        // Closing the expanded LHS restores #folded while suppressing stale
+        // post-layout pointer hit-testing until the next real pointer move.
         postLhsMessage({type: NtpLhsMessageType.NTP_LHS_CLOSE});
         await microtasksFinished();
         assertFalse(folded.inert);
         assertTrue(folded.hasAttribute('suppress-pointer-hover_'));
         assertEquals('none', getComputedStyle(expandButton).pointerEvents);
-        const restoredTooltip =
-            folded.shadowRoot.querySelector<CrTooltipElement>(
-                'cr-tooltip[for="railItem-0"]')!;
-        assertTrue(restoredTooltip.$.tooltip.hidden);
-        assertFalse(
-            restoredTooltip.$.tooltip.classList.contains('fade-in-animation'));
-        assertFalse(
-            restoredTooltip.$.tooltip.classList.contains('fade-out-animation'));
 
         // Once a real pointermove occurs, pointer hit-testing is restored.
         window.dispatchEvent(new PointerEvent('pointermove'));
         await microtasksFinished();
         assertFalse(folded.hasAttribute('suppress-pointer-hover_'));
         assertEquals('auto', getComputedStyle(expandButton).pointerEvents);
-        assertTrue(restoredTooltip.$.tooltip.hidden);
       });
 
   test(
@@ -656,8 +734,7 @@ suite('NewTabPageLeftHandSideTest', () => {
       async () => {
         await createLeftHandSide();
 
-        const folded =
-            leftHandSide.shadowRoot.querySelector<HTMLElement>('#folded')!;
+        const folded = leftHandSide.$.folded;
         assertTrue(folded.offsetWidth > 0 && folded.offsetWidth < 261);
         // The ghost loader is not in the DOM while the rail is folded.
         assertFalse(!!getGhostLoader());
@@ -676,17 +753,42 @@ suite('NewTabPageLeftHandSideTest', () => {
         assertEquals('261px', ghostLoader.style.width);
         // The ghost loader exposes a named, busy region to screen readers,
         // while its decorative placeholders stay hidden from the a11y tree.
+        // Only the close button is exposed.
         assertEquals('region', ghostLoader.getAttribute('role'));
         assertEquals('true', ghostLoader.getAttribute('aria-busy'));
         assertEquals(
             loadTimeData.getString('aimThreadsHistoryLabel'),
             ghostLoader.getAttribute('aria-label'));
         assertFalse(ghostLoader.hasAttribute('aria-hidden'));
+        assertFalse(ghostLoader.inert);
         assertTrue(!!ghostLoader.shadowRoot);
-        assertEquals(3, ghostLoader.shadowRoot.children.length);
-        for (const child of ghostLoader.shadowRoot.children) {
-          assertEquals('true', child.getAttribute('aria-hidden'));
+        const placeholders = ghostLoader.shadowRoot.querySelectorAll(
+            '.ghost-logo, .ghost-actions, .ghost-threads, .ghost-footer');
+        assertEquals(4, placeholders.length);
+        for (const placeholder of placeholders) {
+          assertEquals('true', placeholder.getAttribute('aria-hidden'));
         }
+        const closeButton =
+            ghostLoader.shadowRoot.querySelector<HTMLElement>('#closeButton');
+        assertTrue(!!closeButton);
+        assertFalse(!!closeButton.closest('[aria-hidden]'));
+        assertEquals(
+            loadTimeData.getString('aimThreadsCloseSidebarLabel'),
+            closeButton.getAttribute('aria-label'));
+        const closeTooltip =
+            ghostLoader.shadowRoot.querySelector<CrTooltipElement>(
+                '#closeTooltip');
+        assertTrue(!!closeTooltip);
+        assertEquals('closeButton', closeTooltip.for);
+        assertEquals(TooltipPosition.RIGHT, closeTooltip.position);
+        assertEquals(
+            loadTimeData.getString('aimThreadsCloseSidebarLabel'),
+            closeTooltip.textContent.trim());
+        closeTooltip.show();
+        assertNear(
+            closeButton.getBoundingClientRect().right + 16,
+            closeTooltip.$.tooltip.getBoundingClientRect().left,
+            LAYOUT_TOLERANCE_PX);
         assertEquals('261px', getHostWidthProperty());
 
         postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY, width: 320});
@@ -703,11 +805,75 @@ suite('NewTabPageLeftHandSideTest', () => {
         assertFalse(!!getGhostLoader());
       });
 
+  test('positions ghost loader close tooltip to the left in RTL', async () => {
+    document.documentElement.dir = 'rtl';
+    await createLeftHandSide();
+    await expandLeftHandSide();
+
+    const ghostLoader = getGhostLoader();
+    assertTrue(!!ghostLoader);
+    const closeButton =
+        ghostLoader.shadowRoot!.querySelector<HTMLElement>('#closeButton');
+    assertTrue(!!closeButton);
+    const closeTooltip =
+        ghostLoader.shadowRoot!.querySelector<CrTooltipElement>(
+            '#closeTooltip');
+    assertTrue(!!closeTooltip);
+    assertEquals(TooltipPosition.LEFT, closeTooltip.position);
+
+    closeTooltip.show();
+    const closeButtonRect = closeButton.getBoundingClientRect();
+    const tooltipRect = closeTooltip.$.tooltip.getBoundingClientRect();
+    const ghostLoaderRect = ghostLoader.getBoundingClientRect();
+    assertNear(
+        closeButtonRect.left - 16, tooltipRect.right, LAYOUT_TOLERANCE_PX);
+    assertTrue(tooltipRect.right < ghostLoaderRect.left);
+  });
+
+  test(
+      'closes rail from ghost loader close button when iframe does not load',
+      async () => {
+        await createLeftHandSide();
+
+        const folded = leftHandSide.$.folded;
+        const collapsedWidth = `${folded.offsetWidth}px`;
+
+        // The embedded page never sends NTP_LHS_READY, so the ghost loader
+        // stays up until the user closes it.
+        await expandLeftHandSide();
+        const ghostLoader = getGhostLoader();
+        assertTrue(!!ghostLoader);
+        assertTrue(isGhostLoaderVisible());
+        assertTrue(folded.inert);
+        assertEquals('auto', getComputedStyle(ghostLoader).pointerEvents);
+        const closeButton =
+            ghostLoader.shadowRoot!.querySelector<HTMLElement>('#closeButton');
+        assertTrue(!!closeButton);
+
+        closeButton.click();
+        await microtasksFinished();
+        assertFalse(!!getGhostLoader());
+        assertFalse(folded.inert);
+        assertEquals('visible', getComputedStyle(folded).visibility);
+        assertEquals(collapsedWidth, getHostWidthProperty());
+        const expanded = getExpandedIframe();
+        assertTrue(!!expanded);
+        assertTrue(expanded.hidden);
+
+        // If the embedded page loads after the user closed the rail, the rail
+        // stays folded.
+        postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY, width: 320});
+        await microtasksFinished();
+        assertFalse(expanded.hidden);
+        assertTrue(expanded.inert);
+        assertFalse(folded.inert);
+        assertEquals(collapsedWidth, getHostWidthProperty());
+      });
+
   test('toggles folded and expanded visibility on open and close', async () => {
     await createLeftHandSide();
 
-    const folded =
-        leftHandSide.shadowRoot.querySelector<HTMLElement>('#folded')!;
+    const folded = leftHandSide.$.folded;
     folded.dispatchEvent(new Event('pointerenter'));
     await microtasksFinished();
     postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY, width: 261});
@@ -763,14 +929,9 @@ suite('NewTabPageLeftHandSideTest', () => {
       async () => {
         await createLeftHandSide();
 
-        const folded =
-            leftHandSide.shadowRoot.querySelector<HTMLElement>('#folded')!;
-        // Neither :host nor #folded may create an absolute containing block or
-        // resting stacking context, so cr-tooltip inside #folded can overflow
-        // above #rhsContent.
+        // :host may not create an absolute containing block, so cr-tooltip
+        // inside #ghostLoader can overflow above #rhsContent.
         assertEquals('static', getComputedStyle(leftHandSide).position);
-        assertEquals('static', getComputedStyle(folded).position);
-        assertEquals('1', getComputedStyle(folded).opacity);
 
         await expandLeftHandSide();
         postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY, width: 261});
@@ -791,13 +952,12 @@ suite('NewTabPageLeftHandSideTest', () => {
             lhsRtlRect.right, expandedRtlRect.right, LAYOUT_TOLERANCE_PX);
       });
 
-  test(
-      'does not post NTP_LHS_SET_THEME while collapsed', async () => {
-        await createLeftHandSide();
-        ColorChangeUpdater.forDocument().eventTarget.dispatchEvent(
-            new CustomEvent(COLOR_PROVIDER_CHANGED));
-        assertEquals(0, windowProxy.getCallCount('postMessage'));
-      });
+  test('does not post NTP_LHS_SET_THEME while collapsed', async () => {
+    await createLeftHandSide();
+    ColorChangeUpdater.forDocument().eventTarget.dispatchEvent(
+        new CustomEvent(COLOR_PROVIDER_CHANGED));
+    assertEquals(0, windowProxy.getCallCount('postMessage'));
+  });
 
   function getHostWidthProperty(): string {
     return leftHandSide.style.getPropertyValue('--cr-left-hand-side-width');
@@ -842,16 +1002,73 @@ suite('NewTabPageLeftHandSideTest', () => {
     assertEquals(0, windowProxy.getCallCount('navigate'));
   });
 
+  const TEST_THEME_CSS_VARS: Record<string, string> = {
+    '--color-new-tab-page-threads-rail-primary-font': 'rgba(31, 31, 31, 1)',
+    '--color-new-tab-page-threads-rail-secondary-font': 'rgba(94, 94, 94, 1)',
+    '--color-new-tab-page-threads-rail-background': 'rgba(241, 243, 244, 1)',
+    '--color-new-tab-page-threads-rail-flyout-menu-background':
+        'rgba(255, 255, 255, 1)',
+    '--color-new-tab-page-threads-rail-surface-container':
+        'rgba(255, 255, 255, 1)',
+    '--color-new-tab-page-threads-rail-surface-container-high':
+        'rgba(243, 246, 252, 1)',
+    '--color-new-tab-page-threads-rail-surface-container-highest':
+        'rgba(31, 31, 31, 0.06)',
+    '--color-new-tab-page-threads-rail-primary': 'rgba(11, 87, 208, 1)',
+    '--color-new-tab-page-threads-rail-tooltip-container':
+        'rgba(255, 255, 255, 1)',
+    '--color-new-tab-page-threads-rail-hover-background':
+        'rgba(31, 31, 31, 0.06)',
+    '--color-new-tab-page-threads-rail-selected-background':
+        'rgba(31, 31, 31, 0.12)',
+    '--color-new-tab-page-threads-rail-loader-base': 'rgba(235, 239, 247, 1)',
+    '--color-new-tab-page-threads-rail-loader-highlight':
+        'rgba(225, 227, 225, 1)',
+    '--color-new-tab-page-threads-rail-brand-primary-font':
+        'rgba(31, 31, 31, 1)',
+    '--color-new-tab-page-threads-rail-brand-secondary-font':
+        'rgba(94, 94, 94, 1)',
+    '--color-new-tab-page-threads-rail-menu-open-background':
+        'rgba(31, 31, 31, 0.08)',
+    '--color-new-tab-page-threads-rail-container-background':
+        'rgba(242, 242, 242, 1)',
+    '--color-new-tab-page-threads-rail-divider': 'rgba(199, 199, 199, 1)',
+    '--color-new-tab-page-threads-rail-scrim': 'rgba(0, 0, 0, 0.6)',
+    '--color-new-tab-page-threads-rail-scrollbar-thumb': 'rgba(0, 0, 0, 0.62)',
+    '--color-new-tab-page-threads-rail-update-dot': 'rgba(11, 87, 208, 1)',
+  };
+
+  const EXPECTED_THEME_PALETTE = {
+    primaryFont: 'rgba(31, 31, 31, 1)',
+    secondaryFont: 'rgba(94, 94, 94, 1)',
+    railBackground: 'rgba(241, 243, 244, 1)',
+    flyoutMenuBackground: 'rgba(255, 255, 255, 1)',
+    surfaceContainer: 'rgba(255, 255, 255, 1)',
+    surfaceContainerHigh: 'rgba(243, 246, 252, 1)',
+    surfaceContainerHighest: 'rgba(31, 31, 31, 0.06)',
+    primary: 'rgba(11, 87, 208, 1)',
+    tooltipContainer: 'rgba(255, 255, 255, 1)',
+    hoverBackgroundColor: 'rgba(31, 31, 31, 0.06)',
+    selectedBackgroundColor: 'rgba(31, 31, 31, 0.12)',
+    loaderBaseColor: 'rgba(235, 239, 247, 1)',
+    loaderHighlightColor: 'rgba(225, 227, 225, 1)',
+    brandPrimaryFont: 'rgba(31, 31, 31, 1)',
+    brandSecondaryFont: 'rgba(94, 94, 94, 1)',
+    menuOpenBackgroundColor: 'rgba(31, 31, 31, 0.08)',
+    containerBackground: 'rgba(242, 242, 242, 1)',
+    dividerColor: 'rgba(199, 199, 199, 1)',
+    scrimColor: 'rgba(0, 0, 0, 0.6)',
+    scrollbarThumbColor: 'rgba(0, 0, 0, 0.62)',
+    updateDotColor: 'rgba(11, 87, 208, 1)',
+  };
+
   test('posts NTP_LHS_SET_THEME message on theme change', async () => {
     await createLeftHandSide();
     await expandLeftHandSide();
     leftHandSide.isDark = true;
-    leftHandSide.style.setProperty(
-        '--color-new-tab-page-threads-rail-primary-font',
-        'rgba(31, 31, 31, 1)');
-    leftHandSide.style.setProperty(
-        '--color-new-tab-page-threads-rail-background',
-        'rgba(241, 243, 244, 1)');
+    for (const [prop, val] of Object.entries(TEST_THEME_CSS_VARS)) {
+      leftHandSide.style.setProperty(prop, val);
+    }
 
     ColorChangeUpdater.forDocument().eventTarget.dispatchEvent(
         new CustomEvent(COLOR_PROVIDER_CHANGED));
@@ -865,10 +1082,7 @@ suite('NewTabPageLeftHandSideTest', () => {
     assertDeepEquals(
         {
           type: NtpLhsMessageType.NTP_LHS_SET_THEME,
-          theme: {
-            primaryFont: 'rgba(31, 31, 31, 1)',
-            railBackground: 'rgba(241, 243, 244, 1)',
-          },
+          theme: EXPECTED_THEME_PALETTE,
           isDark: true,
           iconSize: 20,
         },
@@ -880,12 +1094,9 @@ suite('NewTabPageLeftHandSideTest', () => {
     await createLeftHandSide();
     await expandLeftHandSide();
     leftHandSide.isDark = false;
-    leftHandSide.style.setProperty(
-        '--color-new-tab-page-threads-rail-primary-font',
-        'rgba(31, 31, 31, 1)');
-    leftHandSide.style.setProperty(
-        '--color-new-tab-page-threads-rail-background',
-        'rgba(241, 243, 244, 1)');
+    for (const [prop, val] of Object.entries(TEST_THEME_CSS_VARS)) {
+      leftHandSide.style.setProperty(prop, val);
+    }
 
     postLhsMessage({
       type: NtpLhsMessageType.NTP_LHS_READY,
@@ -902,14 +1113,590 @@ suite('NewTabPageLeftHandSideTest', () => {
     assertDeepEquals(
         {
           type: NtpLhsMessageType.NTP_LHS_SET_THEME,
-          theme: {
-            primaryFont: 'rgba(31, 31, 31, 1)',
-            railBackground: 'rgba(241, 243, 244, 1)',
-          },
+          theme: EXPECTED_THEME_PALETTE,
           isDark: false,
           iconSize: 20,
         },
         message);
     assertEquals(EXPANDED_LHS_ORIGIN, targetOrigin);
   });
+
+  test('records expanded iframe loaded and shown metrics', async () => {
+    await createLeftHandSide();
+    const folded = leftHandSide.$.folded;
+
+    assertEquals(
+        0, metrics.count('NewTabPage.ThreadsRail.ExpandedIframeLoaded'));
+    assertEquals(0, metrics.count('NewTabPage.ThreadsRail.ExpandedShown'));
+
+    // Preloading and receiving NTP_LHS_READY while collapsed records
+    // ExpandedIframeLoaded once without recording ExpandedShown.
+    folded.dispatchEvent(new Event('pointerenter'));
+    await microtasksFinished();
+    postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY, width: 320});
+    postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY, width: 280});
+    await microtasksFinished();
+    assertEquals(
+        1, metrics.count('NewTabPage.ThreadsRail.ExpandedIframeLoaded', true));
+    assertEquals(0, metrics.count('NewTabPage.ThreadsRail.ExpandedShown'));
+
+    // First expand records ExpandedShown.
+    folded.click();
+    await microtasksFinished();
+    assertEquals(
+        1, metrics.count('NewTabPage.ThreadsRail.ExpandedShown', true));
+
+    // Closing and re-expanding records ExpandedShown again without
+    // re-recording ExpandedIframeLoaded.
+    postLhsMessage({type: NtpLhsMessageType.NTP_LHS_CLOSE});
+    await microtasksFinished();
+    assertEquals(
+        1, metrics.count('NewTabPage.ThreadsRail.ExpandedShown', true));
+
+    folded.click();
+    await microtasksFinished();
+    assertEquals(
+        2, metrics.count('NewTabPage.ThreadsRail.ExpandedShown', true));
+    assertEquals(
+        1, metrics.count('NewTabPage.ThreadsRail.ExpandedIframeLoaded', true));
+  });
+
+  test(
+      'records ExpandedShown once when clicked repeatedly before ready',
+      async () => {
+        await createLeftHandSide();
+        const folded = leftHandSide.$.folded;
+
+        folded.click();
+        folded.click();
+        await microtasksFinished();
+        assertEquals(0, metrics.count('NewTabPage.ThreadsRail.ExpandedShown'));
+
+        postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY, width: 320});
+        await microtasksFinished();
+        assertEquals(
+            1, metrics.count('NewTabPage.ThreadsRail.ExpandedShown', true));
+        assertEquals(
+            1,
+            metrics.count('NewTabPage.ThreadsRail.ExpandedIframeLoaded', true));
+      });
+
+  test('records ExpandedAction metrics', async () => {
+    await createLeftHandSide();
+    await expandLeftHandSide();
+    postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY, width: 320});
+    await microtasksFinished();
+
+    // 1. NTP_LHS_NEW_THREAD records NEW_THREAD_CLICKED.
+    const whenOpenComposebox = eventToPromise('open-composebox', leftHandSide);
+    postLhsMessage({type: NtpLhsMessageType.NTP_LHS_NEW_THREAD});
+    await whenOpenComposebox;
+    assertEquals(1, metrics.count('NewTabPage.ThreadsRail.ExpandedAction'));
+    assertEquals(
+        1,
+        metrics.count(
+            'NewTabPage.ThreadsRail.ExpandedAction',
+            ThreadsRailExpandedAction.NEW_THREAD_CLICKED));
+
+    // 2. Invalid NTP_LHS_NAVIGATE URLs do not record NAVIGATE_CLICKED, while
+    // valid http(s) URLs do.
+    postLhsMessage({
+      type: NtpLhsMessageType.NTP_LHS_NAVIGATE,
+      url: 'javascript:alert(1)',
+    });
+    postLhsMessage({
+      type: NtpLhsMessageType.NTP_LHS_NAVIGATE,
+      url: 'https://www.google.com/search?q=hello',
+    });
+    assertEquals(2, metrics.count('NewTabPage.ThreadsRail.ExpandedAction'));
+    assertEquals(
+        1,
+        metrics.count(
+            'NewTabPage.ThreadsRail.ExpandedAction',
+            ThreadsRailExpandedAction.NAVIGATE_CLICKED));
+
+    // 3. NTP_LHS_CLOSE records CLOSE_CLICKED only while expanded.
+    postLhsMessage({type: NtpLhsMessageType.NTP_LHS_CLOSE});
+    postLhsMessage({type: NtpLhsMessageType.NTP_LHS_CLOSE});
+    await microtasksFinished();
+    assertEquals(3, metrics.count('NewTabPage.ThreadsRail.ExpandedAction'));
+    assertEquals(
+        1,
+        metrics.count(
+            'NewTabPage.ThreadsRail.ExpandedAction',
+            ThreadsRailExpandedAction.CLOSE_CLICKED));
+  });
+
+  test(
+      'records IframeLoadLatency once from iframe stamp to ready', async () => {
+        await createLeftHandSide();
+        const folded = leftHandSide.$.folded;
+
+        // Hover at t=100 stamps the expanded iframe (no debounce in tests).
+        windowProxy.setResultFor('now', 100);
+        folded.dispatchEvent(new Event('pointerenter'));
+        await microtasksFinished();
+        assertTrue(!!getExpandedIframe());
+
+        // Ready at t=400.
+        windowProxy.setResultFor('now', 400);
+        postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY});
+        await microtasksFinished();
+        assertEquals(
+            1, metrics.count('NewTabPage.ThreadsRail.IframeLoadLatency', 300));
+
+        // A repeated NTP_LHS_READY does not record again.
+        windowProxy.setResultFor('now', 900);
+        postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY});
+        await microtasksFinished();
+        assertEquals(
+            1, metrics.count('NewTabPage.ThreadsRail.IframeLoadLatency'));
+      });
+
+  test('records GhostLoaderShownDuration until iframe is ready', async () => {
+    await createLeftHandSide();
+    const folded = leftHandSide.$.folded;
+
+    // Click without prior hover at t=100 shows the ghost loader.
+    windowProxy.setResultFor('now', 100);
+    folded.click();
+    await microtasksFinished();
+    assertTrue(isGhostLoaderVisible());
+    assertEquals(
+        0, metrics.count('NewTabPage.ThreadsRail.GhostLoaderShownDuration'));
+
+    // Ready at t=600 replaces the ghost loader with the expanded iframe.
+    windowProxy.setResultFor('now', 600);
+    postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY});
+    await microtasksFinished();
+    assertFalse(isGhostLoaderVisible());
+    assertEquals(
+        1,
+        metrics.count('NewTabPage.ThreadsRail.GhostLoaderShownDuration', 500));
+    assertEquals(
+        1, metrics.count('NewTabPage.ThreadsRail.IframeLoadLatency', 500));
+  });
+
+  test('records GhostLoaderShownDuration until collapsed', async () => {
+    await createLeftHandSide();
+    const folded = leftHandSide.$.folded;
+
+    // Expand at t=100, collapse at t=300 before the iframe is ready.
+    windowProxy.setResultFor('now', 100);
+    folded.click();
+    await microtasksFinished();
+    windowProxy.setResultFor('now', 300);
+    postLhsMessage({type: NtpLhsMessageType.NTP_LHS_CLOSE});
+    await microtasksFinished();
+    assertEquals(
+        1,
+        metrics.count('NewTabPage.ThreadsRail.GhostLoaderShownDuration', 200));
+
+    // Expand again at t=1000; ready at t=1300 records a second sample.
+    windowProxy.setResultFor('now', 1000);
+    folded.click();
+    await microtasksFinished();
+    windowProxy.setResultFor('now', 1300);
+    postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY});
+    await microtasksFinished();
+    assertEquals(
+        1,
+        metrics.count('NewTabPage.ThreadsRail.GhostLoaderShownDuration', 300));
+    assertEquals(
+        2, metrics.count('NewTabPage.ThreadsRail.GhostLoaderShownDuration'));
+  });
+
+  test(
+      'does not record GhostLoaderShownDuration if iframe was ready',
+      async () => {
+        await createLeftHandSide();
+        const folded = leftHandSide.$.folded;
+
+        folded.dispatchEvent(new Event('pointerenter'));
+        await microtasksFinished();
+        postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY});
+        await microtasksFinished();
+
+        folded.click();
+        await microtasksFinished();
+        assertFalse(isGhostLoaderVisible());
+        assertEquals(
+            0,
+            metrics.count('NewTabPage.ThreadsRail.GhostLoaderShownDuration'));
+      });
+
+  test(
+      'records FirstExpandWasPreloaded false if iframe was not ready',
+      async () => {
+        await createLeftHandSide();
+        const folded = leftHandSide.$.folded;
+
+        // Hover stamps the expanded iframe, but it is not ready yet.
+        folded.dispatchEvent(new Event('pointerenter'));
+        await microtasksFinished();
+        folded.click();
+        await microtasksFinished();
+        assertTrue(isGhostLoaderVisible());
+        assertEquals(
+            1,
+            metrics.count(
+                'NewTabPage.ThreadsRail.FirstExpandWasPreloaded', false));
+
+        // Collapsing and expanding again before the iframe is ready does not
+        // record again.
+        postLhsMessage({type: NtpLhsMessageType.NTP_LHS_CLOSE});
+        await microtasksFinished();
+        folded.click();
+        await microtasksFinished();
+        assertEquals(
+            1, metrics.count('NewTabPage.ThreadsRail.FirstExpandWasPreloaded'));
+      });
+
+  test('records FirstExpandWasPreloaded true if iframe was ready', async () => {
+    await createLeftHandSide();
+    const folded = leftHandSide.$.folded;
+
+    folded.dispatchEvent(new Event('pointerenter'));
+    await microtasksFinished();
+    postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY});
+    await microtasksFinished();
+    assertEquals(
+        0, metrics.count('NewTabPage.ThreadsRail.FirstExpandWasPreloaded'));
+
+    folded.click();
+    await microtasksFinished();
+    assertFalse(isGhostLoaderVisible());
+    assertEquals(
+        1,
+        metrics.count('NewTabPage.ThreadsRail.FirstExpandWasPreloaded', true));
+
+    // Closing and re-expanding does not record again.
+    postLhsMessage({type: NtpLhsMessageType.NTP_LHS_CLOSE});
+    await microtasksFinished();
+    folded.click();
+    await microtasksFinished();
+    assertEquals(
+        1, metrics.count('NewTabPage.ThreadsRail.FirstExpandWasPreloaded'));
+  });
+
+  test(
+      'records longest completed hover in LongestFocusDurationBeforeExpand',
+      async () => {
+        await createLeftHandSide();
+        const folded = leftHandSide.$.folded;
+
+        // Hover for 300ms, leave, then hover for 150ms before expanding.
+        windowProxy.setResultFor('now', 100);
+        folded.dispatchEvent(new Event('pointerenter'));
+        windowProxy.setResultFor('now', 400);
+        folded.dispatchEvent(new Event('pointerleave'));
+        windowProxy.setResultFor('now', 1000);
+        folded.dispatchEvent(new Event('pointerenter'));
+        windowProxy.setResultFor('now', 1150);
+        folded.click();
+        await microtasksFinished();
+
+        assertEquals(
+            1,
+            metrics.count(
+                'NewTabPage.ThreadsRail.LongestFocusDurationBeforeExpand',
+                300));
+
+        // Subsequent expands do not record again.
+        postLhsMessage({type: NtpLhsMessageType.NTP_LHS_CLOSE});
+        await microtasksFinished();
+        windowProxy.setResultFor('now', 5000);
+        folded.click();
+        await microtasksFinished();
+        assertEquals(
+            1,
+            metrics.count(
+                'NewTabPage.ThreadsRail.LongestFocusDurationBeforeExpand'));
+      });
+
+  test('records active hover in LongestFocusDurationBeforeExpand', async () => {
+    await createLeftHandSide();
+    const folded = leftHandSide.$.folded;
+
+    // Hover for 100ms, leave, then hover for 500ms until expanding.
+    windowProxy.setResultFor('now', 100);
+    folded.dispatchEvent(new Event('pointerenter'));
+    windowProxy.setResultFor('now', 200);
+    folded.dispatchEvent(new Event('pointerleave'));
+    windowProxy.setResultFor('now', 1000);
+    folded.dispatchEvent(new Event('pointerenter'));
+    windowProxy.setResultFor('now', 1500);
+    folded.click();
+    await microtasksFinished();
+
+    assertEquals(
+        1,
+        metrics.count(
+            'NewTabPage.ThreadsRail.LongestFocusDurationBeforeExpand', 500));
+  });
+
+  test(
+      'keeps hover/focus interval on focusout while still hovered',
+      async () => {
+        await createLeftHandSide();
+        const folded = leftHandSide.$.folded;
+
+        // Focus at t=100, then hover at t=200.
+        windowProxy.setResultFor('now', 100);
+        folded.dispatchEvent(new FocusEvent('focusin'));
+        windowProxy.setResultFor('now', 200);
+        folded.dispatchEvent(new Event('pointerenter'));
+        await microtasksFinished();
+
+        // Clicking the rail background blurs the focused child before click.
+        windowProxy.setResultFor('now', 300);
+        folded.dispatchEvent(new FocusEvent('focusout'));
+        await microtasksFinished();
+
+        windowProxy.setResultFor('now', 1000);
+        folded.click();
+        await microtasksFinished();
+
+        assertEquals(
+            1,
+            metrics.count(
+                'NewTabPage.ThreadsRail.LongestFocusDurationBeforeExpand',
+                900));
+      });
+
+  test(
+      'keeps hover/focus interval on pointerleave while still focused',
+      async () => {
+        await createLeftHandSide();
+        const folded = leftHandSide.$.folded;
+
+        // Hover at t=100, then focus at t=200.
+        windowProxy.setResultFor('now', 100);
+        folded.dispatchEvent(new Event('pointerenter'));
+        windowProxy.setResultFor('now', 200);
+        folded.dispatchEvent(new FocusEvent('focusin'));
+        await microtasksFinished();
+
+        // Pointer leaves while the rail keeps focus.
+        windowProxy.setResultFor('now', 300);
+        folded.dispatchEvent(new Event('pointerleave'));
+        await microtasksFinished();
+
+        // Expand via keyboard at t=1000.
+        windowProxy.setResultFor('now', 1000);
+        folded.fire('expand-rail');
+        await microtasksFinished();
+
+        assertEquals(
+            1,
+            metrics.count(
+                'NewTabPage.ThreadsRail.LongestFocusDurationBeforeExpand',
+                900));
+      });
+
+  test(
+      'does not record LongestFocusDurationBeforeExpand without hover or focus',
+      async () => {
+        await createLeftHandSide();
+        const folded = leftHandSide.$.folded;
+
+        windowProxy.setResultFor('now', 100);
+        folded.click();
+        await microtasksFinished();
+
+        assertEquals(
+            0,
+            metrics.count(
+                'NewTabPage.ThreadsRail.LongestFocusDurationBeforeExpand'));
+      });
+
+  test('ends hover/focus interval when document becomes hidden', async () => {
+    await createLeftHandSide();
+    const folded = leftHandSide.$.folded;
+
+    // Hover at t=100, hide the page at t=400 and show it again at t=2000.
+    windowProxy.setResultFor('now', 100);
+    folded.dispatchEvent(new Event('pointerenter'));
+    windowProxy.setResultFor('now', 400);
+    setDocumentHidden(true);
+    windowProxy.setResultFor('now', 2000);
+    setDocumentHidden(false);
+
+    // Expanding at t=2100 only counts the hover until the page was hidden.
+    windowProxy.setResultFor('now', 2100);
+    folded.click();
+    await microtasksFinished();
+
+    assertEquals(
+        1,
+        metrics.count(
+            'NewTabPage.ThreadsRail.LongestFocusDurationBeforeExpand', 300));
+  });
+
+  test(
+      'cancels pending preload timer when document becomes hidden',
+      async () => {
+        loadTimeData.overrideValues({
+          threadsRailPreloadDebounceMs: 100,
+        });
+        windowProxy.setResultFor('setTimeout', 42);
+        await createLeftHandSide();
+
+        const folded = leftHandSide.$.folded;
+
+        folded.dispatchEvent(new Event('pointerenter'));
+        await microtasksFinished();
+        assertEquals(1, windowProxy.getCallCount('setTimeout'));
+
+        setDocumentHidden(true);
+        setDocumentHidden(false);
+        assertEquals(1, windowProxy.getCallCount('clearTimeout'));
+        assertEquals(42, windowProxy.getArgs('clearTimeout')[0]);
+      });
+
+  test(
+      'resets hover state when document becomes hidden without pointerleave',
+      async () => {
+        await createLeftHandSide();
+        const folded = leftHandSide.$.folded;
+
+        // Hover at t=100 and hide the page at t=200 without a pointerleave.
+        windowProxy.setResultFor('now', 100);
+        folded.dispatchEvent(new Event('pointerenter'));
+        windowProxy.setResultFor('now', 200);
+        setDocumentHidden(true);
+        windowProxy.setResultFor('now', 1000);
+        setDocumentHidden(false);
+
+        // Focus the rail at t=1000 and blur it at t=1500. The interval ends on
+        // focusout, since the stale hover state was reset.
+        folded.dispatchEvent(new FocusEvent('focusin'));
+        windowProxy.setResultFor('now', 1500);
+        folded.dispatchEvent(new FocusEvent('focusout'));
+        await microtasksFinished();
+
+        // Expanding at t=5000 only counts the 500ms focus interval.
+        windowProxy.setResultFor('now', 5000);
+        folded.click();
+        await microtasksFinished();
+
+        assertEquals(
+            1,
+            metrics.count(
+                'NewTabPage.ThreadsRail.LongestFocusDurationBeforeExpand',
+                500));
+      });
+
+  test('records LongestFocusDurationWithoutExpand on pagehide', async () => {
+    await createLeftHandSide();
+    const folded = leftHandSide.$.folded;
+
+    // Hover for 50ms, then for 600ms, without ever expanding.
+    windowProxy.setResultFor('now', 100);
+    folded.dispatchEvent(new Event('pointerenter'));
+    windowProxy.setResultFor('now', 150);
+    folded.dispatchEvent(new Event('pointerleave'));
+    windowProxy.setResultFor('now', 1000);
+    folded.dispatchEvent(new Event('pointerenter'));
+    windowProxy.setResultFor('now', 1600);
+    folded.dispatchEvent(new Event('pointerleave'));
+    await microtasksFinished();
+
+    windowProxy.setResultFor('now', 5000);
+    window.dispatchEvent(new Event('pagehide'));
+
+    assertEquals(
+        1,
+        metrics.count(
+            'NewTabPage.ThreadsRail.LongestFocusDurationWithoutExpand', 600));
+    assertEquals(
+        0,
+        metrics.count(
+            'NewTabPage.ThreadsRail.LongestFocusDurationBeforeExpand'));
+  });
+
+  test(
+      'records active hover in LongestFocusDurationWithoutExpand on pagehide',
+      async () => {
+        await createLeftHandSide();
+        const folded = leftHandSide.$.folded;
+
+        // Still hovered when the page is hidden and then unloaded.
+        windowProxy.setResultFor('now', 100);
+        folded.dispatchEvent(new Event('pointerenter'));
+        await microtasksFinished();
+        windowProxy.setResultFor('now', 800);
+        setDocumentHidden(true);
+        window.dispatchEvent(new Event('pagehide'));
+        setDocumentHidden(false);
+
+        assertEquals(
+            1,
+            metrics.count(
+                'NewTabPage.ThreadsRail.LongestFocusDurationWithoutExpand',
+                700));
+      });
+
+  test(
+      'skips LongestFocusDurationWithoutExpand if expanded or never hovered',
+      async () => {
+        await createLeftHandSide();
+        const folded = leftHandSide.$.folded;
+
+        // Never hovered or focused.
+        window.dispatchEvent(new Event('pagehide'));
+        assertEquals(
+            0,
+            metrics.count(
+                'NewTabPage.ThreadsRail.LongestFocusDurationWithoutExpand'));
+
+        // Hovered, then expanded.
+        windowProxy.setResultFor('now', 100);
+        folded.dispatchEvent(new Event('pointerenter'));
+        windowProxy.setResultFor('now', 400);
+        folded.click();
+        await microtasksFinished();
+        window.dispatchEvent(new Event('pagehide'));
+        assertEquals(
+            0,
+            metrics.count(
+                'NewTabPage.ThreadsRail.LongestFocusDurationWithoutExpand'));
+        assertEquals(
+            1,
+            metrics.count(
+                'NewTabPage.ThreadsRail.LongestFocusDurationBeforeExpand',
+                300));
+      });
+
+  test(
+      'does not record latency metrics if document was hidden during interval',
+      async () => {
+        await createLeftHandSide();
+        const folded = leftHandSide.$.folded;
+
+        // Expand at t=50, which stamps the iframe and shows the ghost loader.
+        windowProxy.setResultFor('now', 50);
+        folded.click();
+        await microtasksFinished();
+        assertTrue(isGhostLoaderVisible());
+
+        // Document becomes hidden at t=70 and visible again at t=80.
+        windowProxy.setResultFor('now', 70);
+        setDocumentHidden(true);
+        windowProxy.setResultFor('now', 80);
+        setDocumentHidden(false);
+
+        // Ready arrives at t=400. Both intervals started at 50 <=
+        // lastHiddenTime_ (70), so both samples are skipped.
+        windowProxy.setResultFor('now', 400);
+        postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY});
+        await microtasksFinished();
+        assertFalse(isGhostLoaderVisible());
+
+        assertEquals(
+            0, metrics.count('NewTabPage.ThreadsRail.IframeLoadLatency'));
+        assertEquals(
+            0,
+            metrics.count('NewTabPage.ThreadsRail.GhostLoaderShownDuration'));
+      });
 });

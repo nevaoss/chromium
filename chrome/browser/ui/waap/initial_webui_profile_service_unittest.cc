@@ -6,6 +6,7 @@
 
 #include <memory>
 #include <string>
+#include <utility>
 
 #include "base/callback_list.h"
 #include "base/memory/raw_ptr.h"
@@ -39,9 +40,13 @@
 #include "content/public/test/web_contents_tester.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "ui/base/base_window.h"
+#include "ui/base/mojom/window_show_state.mojom.h"
 #include "ui/base/pointer/touch_ui_controller.h"
 #include "ui/base/ui_base_features.h"
 #include "ui/color/color_provider_key.h"
+#include "ui/gfx/geometry/rect.h"
+#include "ui/gfx/native_ui_types.h"
 #include "ui/native_theme/native_theme.h"
 #include "ui/views/test/test_layout_provider.h"
 
@@ -55,8 +60,53 @@ using TakeResult = WebUIContentsPrerenderer::TakeResult;
 constexpr base::TimeDelta kPaintDeadline = base::Seconds(4);
 constexpr base::TimeDelta kRefillDelay = base::Milliseconds(500);
 
+class FakeBaseWindow : public ui::BaseWindow {
+ public:
+  void set_active(bool active) { active_ = active; }
+
+  // ui::BaseWindow:
+  bool IsActive() const override { return active_; }
+  bool IsMaximized() const override { return false; }
+  bool IsMinimized() const override { return false; }
+  bool IsFullscreen() const override { return false; }
+  gfx::NativeWindow GetNativeWindow() const override {
+    return gfx::NativeWindow();
+  }
+  gfx::Rect GetRestoredBounds() const override { return gfx::Rect(); }
+  ui::mojom::WindowShowState GetRestoredState() const override {
+    return ui::mojom::WindowShowState::kDefault;
+  }
+  gfx::Rect GetBounds() const override { return gfx::Rect(); }
+  void Show() override {}
+  void Hide() override {}
+  bool IsVisible() const override { return true; }
+  void ShowInactive() override {}
+  void Close() override {}
+  void Activate() override { active_ = true; }
+  void Deactivate() override { active_ = false; }
+  void Maximize() override {}
+  void Minimize() override {}
+  void Restore() override {}
+  void SetBounds(const gfx::Rect& bounds) override {}
+  void FlashFrame(bool flash) override {}
+  ui::ZOrderLevel GetZOrderLevel() const override {
+    return ui::ZOrderLevel::kNormal;
+  }
+  void SetZOrderLevel(ui::ZOrderLevel order) override {}
+
+ private:
+  bool active_ = false;
+};
+
 // A mock browser window that the browser collections track.
 struct TestBrowser {
+  TestBrowser() {
+    ON_CALL(window, GetWindow()).WillByDefault(testing::Return(&base_window));
+    ON_CALL(std::as_const(window), GetWindow())
+        .WillByDefault(testing::Return(&base_window));
+  }
+
+  FakeBaseWindow base_window;
   testing::NiceMock<MockBrowserWindowInterface> window;
   BrowserWindowInterface::DidBecomeActiveCallback activate_callback;
   BrowserWindowInterface::BrowserDidCloseCallback close_callback;
@@ -68,7 +118,7 @@ struct TestBrowser {
 class InitialWebUIProfileServiceRefillTest
     : public ChromeRenderViewHostTestHarness {
  public:
-  InitialWebUIProfileServiceRefillTest()
+  explicit InitialWebUIProfileServiceRefillTest(bool at_startup = false)
       : ChromeRenderViewHostTestHarness(
             base::test::TaskEnvironment::TimeSource::MOCK_TIME) {
     feature_list_.InitWithFeaturesAndParameters(
@@ -79,7 +129,9 @@ class InitialWebUIProfileServiceRefillTest
            {"WebUIReloadButtonProfilePrewarming", "true"}}},
          {features::kTopChromeWebUIPrerendering,
           {{"TopChromeWebUIPrerenderingDelay", "500ms"},
-           {"TopChromeWebUIPrerenderingPaintDeadline", "4s"}}}},
+           {"TopChromeWebUIPrerenderingPaintDeadline", "4s"},
+           {"TopChromeWebUIPrerenderingAtStartup",
+            at_startup ? "true" : "false"}}}},
         {});
   }
 
@@ -273,6 +325,50 @@ TEST_F(InitialWebUIProfileServiceRefillTest,
   EXPECT_FALSE(service()->IsSpareCurrent(*spare));
 }
 
+TEST_F(InitialWebUIProfileServiceRefillTest,
+       MaybeBuildStartupSpareRequiresStartupParam) {
+  CloseBrowser();
+  InitialWebUIProfileService::MaybeBuildStartupSpare(*profile());
+  EXPECT_FALSE(service()->has_toolbar_contents_for_testing());
+  EXPECT_FALSE(prerenderer()->is_refill_pending_for_testing());
+}
+
+class InitialWebUIProfileServiceStartupTest
+    : public InitialWebUIProfileServiceRefillTest {
+ public:
+  InitialWebUIProfileServiceStartupTest()
+      : InitialWebUIProfileServiceRefillTest(/*at_startup=*/true) {}
+};
+
+// With `TopChromeWebUIPrerenderingAtStartup`, a regular profile gets one spare
+// with no window open, and the first window adopts it and starts the refill.
+TEST_F(InitialWebUIProfileServiceStartupTest, FirstWindowAdoptsStartupSpare) {
+  // Startup has no window open.
+  CloseBrowser();
+
+  InitialWebUIProfileService::MaybeBuildStartupSpare(
+      *profile()->GetPrimaryOTRProfile(/*create_if_needed=*/true));
+  EXPECT_FALSE(service()->has_toolbar_contents_for_testing());
+
+  InitialWebUIProfileService::MaybeBuildStartupSpare(*profile());
+  content::WebContents* spare = service()->toolbar_web_contents_for_testing();
+  ASSERT_TRUE(spare);
+  InitialWebUIProfileService::MaybeBuildStartupSpare(*profile());
+  EXPECT_EQ(spare, service()->toolbar_web_contents_for_testing());
+  EXPECT_FALSE(prerenderer()->is_refill_pending_for_testing());
+
+  AddBrowser(other_browser_, BrowserWindowInterface::TYPE_NORMAL);
+  base::HistogramTester histogram_tester;
+  std::unique_ptr<content::WebContents> taken =
+      service()->TakeToolbarContents(*profile());
+  EXPECT_EQ(spare, taken.get());
+  histogram_tester.ExpectUniqueSample(kTakeResultHistogram,
+                                      TakeResult::kAdopted, 1);
+  EXPECT_TRUE(prerenderer()->is_refill_pending_for_testing());
+  task_environment()->FastForwardBy(kPaintDeadline + kRefillDelay);
+  EXPECT_TRUE(service()->has_toolbar_contents_for_testing());
+}
+
 TEST(InitialWebUIProfileServiceTest, PrerenderingRequiresFeaturesAndParams) {
   {
     base::test::ScopedFeatureList feature_list;
@@ -414,6 +510,17 @@ TEST_F(InitialWebUIProfileServiceNoRefillTest,
   EXPECT_FALSE(service()->TakeToolbarContents(*profile()));
 }
 
+TEST_F(InitialWebUIProfileServiceNoRefillTest,
+       MaybeBuildStartupSpareRequiresPrerendering) {
+  ASSERT_FALSE(InitialWebUIProfileService::IsPrerenderingEnabled());
+  ASSERT_FALSE(service()->toolbar_prerenderer_for_testing());
+  EXPECT_TRUE(service()->TakeToolbarContents(*profile()));
+  ASSERT_FALSE(service()->has_toolbar_contents_for_testing());
+
+  InitialWebUIProfileService::MaybeBuildStartupSpare(*profile());
+  EXPECT_FALSE(service()->has_toolbar_contents_for_testing());
+}
+
 class InitialWebUIProfileServiceParamsTest : public testing::Test {
  protected:
   void InitFeatures(const std::string& skip_memory_pressure,
@@ -464,7 +571,8 @@ class InitialWebUIProfileServiceUnboundTest
     : public ChromeRenderViewHostTestHarness {
  public:
   explicit InitialWebUIProfileServiceUnboundTest(
-      std::string evict_memory_pressure = "never")
+      std::string evict_memory_pressure = "never",
+      bool at_startup = false)
       : ChromeRenderViewHostTestHarness(
             base::test::TaskEnvironment::TimeSource::MOCK_TIME) {
     feature_list_.InitWithFeaturesAndParameters(
@@ -480,7 +588,9 @@ class InitialWebUIProfileServiceUnboundTest
            {"TopChromeWebUIPrerenderingPaintDeadline", "4s"},
            {"TopChromeWebUIPrerenderingEvictMemoryPressure",
             std::move(evict_memory_pressure)},
-           {"TopChromeWebUIPrerenderingUnbound", "true"}}}},
+           {"TopChromeWebUIPrerenderingUnbound", "true"},
+           {"TopChromeWebUIPrerenderingAtStartup",
+            at_startup ? "true" : "false"}}}},
         {});
   }
 
@@ -530,10 +640,12 @@ class InitialWebUIProfileServiceUnboundTest
 
   void ActivateBrowser(TestBrowser& browser) {
     ASSERT_TRUE(browser.activate_callback);
+    browser.base_window.set_active(true);
     browser.activate_callback.Run(&browser.window);
   }
 
   void CloseBrowser(TestBrowser& browser) {
+    browser.base_window.set_active(false);
     if (browser.close_callback) {
       std::move(browser.close_callback).Run(&browser.window);
     }
@@ -805,6 +917,58 @@ TEST_F(InitialWebUIProfileServiceUnboundEvictionTest,
   test_memory_consumer_registry_.NotifyReleaseMemory();
   EXPECT_FALSE(service()->has_toolbar_contents_for_testing());
   EXPECT_TRUE(spare_watcher.IsDestroyed());
+}
+
+class InitialWebUIProfileServiceUnboundStartupTest
+    : public InitialWebUIProfileServiceUnboundTest {
+ public:
+  InitialWebUIProfileServiceUnboundStartupTest()
+      : InitialWebUIProfileServiceUnboundTest("never", /*at_startup=*/true) {}
+};
+
+// With `TopChromeWebUIPrerenderingAtStartup`, the starting regular profile
+// seeds the one unbound spare with no window open, and the first window adopts
+// it.
+TEST_F(InitialWebUIProfileServiceUnboundStartupTest,
+       FirstWindowAdoptsStartupSpareSeededFromStartingProfile) {
+  CloseBrowser(browser_);
+  ASSERT_FALSE(service()->has_toolbar_contents_for_testing());
+
+  InitialWebUIProfileService::MaybeBuildStartupSpare(
+      *profile()->GetPrimaryOTRProfile(/*create_if_needed=*/true));
+  EXPECT_FALSE(service()->has_toolbar_contents_for_testing());
+
+  std::unique_ptr<TestingProfile> disallowed_profile =
+      TestingProfile::Builder().DisallowBrowserWindows().Build();
+  ASSERT_TRUE(disallowed_profile->IsRegularProfile());
+  ASSERT_FALSE(disallowed_profile->AllowsBrowserWindows());
+  InitialWebUIProfileService::MaybeBuildStartupSpare(*disallowed_profile);
+  EXPECT_FALSE(service()->has_toolbar_contents_for_testing());
+
+  TestingProfile starting_profile;
+  starting_profile.GetPrefs()->SetBoolean(prefs::kShowHomeButton, true);
+  InitialWebUIProfileService::MaybeBuildStartupSpare(starting_profile);
+  content::WebContents* spare = service()->toolbar_web_contents_for_testing();
+  ASSERT_TRUE(spare);
+  EXPECT_FALSE(webui::GetUserProfile(spare));
+  const auto* seed_data =
+      WebUIToolbarUnboundSeedUserData::FromWebContents(spare);
+  ASSERT_TRUE(seed_data);
+  EXPECT_TRUE(seed_data->home_button_should_be_shown());
+
+  // Only one spare exists process-wide.
+  InitialWebUIProfileService::MaybeBuildStartupSpare(*profile());
+  EXPECT_EQ(spare, service()->toolbar_web_contents_for_testing());
+
+  AddBrowser(other_browser_, profile(), BrowserWindowInterface::TYPE_NORMAL);
+  base::HistogramTester histogram_tester;
+  std::unique_ptr<content::WebContents> taken =
+      service()->TakeToolbarContents(*profile());
+  EXPECT_EQ(spare, taken.get());
+  EXPECT_EQ(profile(), webui::GetUserProfile(taken.get()));
+  histogram_tester.ExpectUniqueSample(kTakeResultHistogram,
+                                      TakeResult::kAdopted, 1);
+  EXPECT_TRUE(prerenderer()->is_refill_pending_for_testing());
 }
 
 }  // namespace

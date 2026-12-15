@@ -224,13 +224,6 @@ BASE_FEATURE_PARAM(bool,
                    &kRendererAccessibleHttpCache,
                    true);
 
-const base::FeatureParam<int> kAlternativePortForGloballyReachableCheck{
-    &kUseAlternativePortForGloballyReachableCheck,
-    "AlternativePortForGloballyReachableCheck", 443};
-
-BASE_FEATURE(kUseAlternativePortForGloballyReachableCheck,
-             base::FEATURE_DISABLED_BY_DEFAULT);
-
 BASE_FEATURE(kEnableIPv6ReachabilityOverride,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
@@ -420,6 +413,8 @@ BASE_FEATURE_PARAM(int,
 BASE_FEATURE(kTcpPortReuseMetricsWin, base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kTcpSocketIoCompletionPortWin, base::FEATURE_DISABLED_BY_DEFAULT);
+
+BASE_FEATURE(kSerializeSspiCalls, base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kDeferConnectionTypeAtStartup, base::FEATURE_DISABLED_BY_DEFAULT);
 #endif
@@ -1274,5 +1269,14 @@ BASE_FEATURE(kRustBrotliInNet, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kRestrictProxyPorts, base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kRejectHttp09FromHttpProxy, base::FEATURE_ENABLED_BY_DEFAULT);
+
+BASE_FEATURE(kValidateNegotiateTargetPrincipalHost,
+             base::FEATURE_ENABLED_BY_DEFAULT);
+
+BASE_FEATURE(kValidateNegotiateCnameAllowlist,
+             base::FEATURE_ENABLED_BY_DEFAULT);
+
+BASE_FEATURE(kAssumeQuicBrokenUntilVerifiedOnCurrentNetwork,
+             base::FEATURE_DISABLED_BY_DEFAULT);
 
 }  // namespace net::features

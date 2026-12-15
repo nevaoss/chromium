@@ -443,7 +443,7 @@ void ToolbarView::Init() {
   if (features::IsWebUIToolbarEnabled()) {
     toolbar_webview_ = AddChildView(std::make_unique<WebUIToolbarWebView>(
         browser_, chrome::BrowserCommandController::From(browser_),
-        std::move(webui_location_bar)));
+        std::move(webui_location_bar), /*pane=*/this));
   }
 
   if (!features::IsWebUIReloadButtonEnabled()) {
@@ -1028,6 +1028,10 @@ void ToolbarView::ShowActivityListBubbleAt(views::BubbleAnchor anchor) {
             &glic::GlicActivityListBubbleController::OnBubbleDestroyed,
             controller->GetWeakPtr()));
     activity_list_bubble_->Show(anchor);
+    // All rows may be skipped, in which case the bubble is not shown.
+    if (activity_list_bubble_->IsShowing()) {
+      controller->OnBubbleShown();
+    }
   }
 }
 
@@ -1590,6 +1594,17 @@ views::View* ToolbarView::GetDefaultFocusableChild() {
   return location_bar_view_;
 }
 
+void ToolbarView::RequestFocus() {
+  AccessiblePaneView::RequestFocus();
+
+  // The above call will focus a non-WebUI location bar, after checking our
+  // GetDefaultFocusableChild(), but for WebUI one we may need to ask it to
+  // adjust the DOM focus.
+  if (toolbar_webview_) {
+    toolbar_webview_->AdjustForPaneFocus();
+  }
+}
+
 void ToolbarView::InitLayout() {
   const int default_margin =
       GetLayoutConstant(LayoutConstant::kToolbarIconDefaultMargin);
@@ -1785,6 +1800,14 @@ void ToolbarView::LayoutCommon() {
     } else {
       interior_margin.set_right(0);
     }
+  }
+  // Let `toolbar_webview_` span the vertical interior margins, so outset focus
+  // rings and similar aren't clipped. Native children keep the margins.
+  if (toolbar_webview_) {
+    toolbar_webview_->SetProperty(
+        views::kInternalPaddingKey,
+        gfx::Insets::TLBR(interior_margin.top(), 0, interior_margin.bottom(),
+                          0));
   }
   layout_manager_->SetInteriorMargin(interior_margin);
 

@@ -22,9 +22,12 @@
 #include "chrome/browser/actor/actor_surface.h"
 #include "chrome/browser/actor/actor_surface_handle.h"
 #include "chrome/browser/actor/actor_surface_registry.h"
+#include "chrome/browser/actor/actor_util.h"
 #include "chrome/browser/actor/enterprise_policy_checker.h"
 #include "chrome/browser/actor/execution_engine.h"
+#include "chrome/browser/actor/javascript_dialog_interceptor.h"
 #include "chrome/browser/actor/tab_observation_strategy.h"
+#include "chrome/browser/actor/tools/tool_result.h"
 #include "chrome/browser/actor/ui/event_dispatcher.h"
 #include "chrome/browser/glic/public/glic_perf_traits_tracker.h"
 #include "chrome/browser/profiles/profile.h"
@@ -36,6 +39,7 @@
 #include "components/actor/core/actor_ui_mode.h"
 #include "components/actor/core/journal_details_builder.h"
 #include "components/actor/public/mojom/actor_types.mojom.h"
+#include "components/actor/transport/proto/actuation_transport.pb.h"
 #include "components/performance_manager/public/decorators/page_live_state_decorator.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/browser_thread.h"
@@ -172,17 +176,13 @@ void ActorTask::ActorControlledTabState::OnVisibilityChanged(
   task->RecomputeHasVisibleTab();
 }
 
-ActorTask::ActorTask(
-    base::PassKey<ActorKeyedService, ActorTask>,
-    ActorKeyedService& service,
-    TaskId id,
-    std::unique_ptr<ui::UiEventDispatcher> ui_event_dispatcher,
-    webui::mojom::TaskOptionsPtr options,
-    const TaskSourceInfo& source_info,
-    const EnterprisePolicyChecker* policy_checker,
-    base::WeakPtr<ActorTaskDelegate> delegate,
-    std::optional<glic::mojom::InvocationSource> initial_invocation_source,
-    AllowedSchemes allowed_schemes)
+ActorTask::ActorTask(base::PassKey<ActorKeyedService, ActorTask>,
+                     ActorKeyedService& service,
+                     TaskId id,
+                     std::unique_ptr<ui::UiEventDispatcher> ui_event_dispatcher,
+                     const TaskSourceInfo& source_info,
+                     const EnterprisePolicyChecker* policy_checker,
+                     const ActorTaskOptions& options)
     : service_(service),
       id_(id),
       source_info_(source_info),
@@ -190,23 +190,26 @@ ActorTask::ActorTask(
       action_tracker_for_metrics_(std::make_unique<ActionTrackerForMetrics>()),
       ui_event_dispatcher_(std::move(ui_event_dispatcher)),
       journal_(service_->GetJournal().GetSafeRef()),
-      title_(options && options->title.has_value() ? options->title.value()
-                                                   : ""),
-      duration_(options && options->duration.has_value() &&
-                        options->duration.value() ==
+      title_(options.webui_task_options
+                 ? options.webui_task_options->title.value_or("")
+                 : ""),
+      duration_(options.webui_task_options &&
+                        options.webui_task_options->duration ==
                             actor::webui::mojom::TaskDuration::kTransient
                     ? TaskDuration::kTransient
                     : TaskDuration::kDefault),
-      feature_mode_(options && options->feature_mode.has_value()
-                        ? options->feature_mode.value()
+      feature_mode_(options.webui_task_options
+                        ? options.webui_task_options->feature_mode.value_or(
+                              glic::mojom::FeatureMode::kUnspecified)
                         : glic::mojom::FeatureMode::kUnspecified),
-      initial_invocation_source_(initial_invocation_source),
+      skip_history_recording_(options.skip_history_recording),
+      glic_initial_invocation_source_(options.glic_initial_invocation_source),
       policy_checker_(*policy_checker),
-      delegate_(std::move(delegate)),
+      delegate_(options.delegate),
       ui_weak_ptr_factory_(ui_event_dispatcher_.get()) {
   CHECK(policy_checker);
   CHECK(!id_.is_null());
-  execution_engine_ = ExecutionEngine::Create(*this, allowed_schemes);
+  execution_engine_ = ExecutionEngine::Create(*this, options.allowed_schemes);
 }
 
 ActorTask::~ActorTask() {
@@ -221,16 +224,18 @@ std::unique_ptr<ActorTask> ActorTask::CreateForTesting(
     ActorKeyedService& service,
     TaskId id,
     std::unique_ptr<ui::UiEventDispatcher> ui_event_dispatcher,
-    webui::mojom::TaskOptionsPtr options,
     const TaskSourceInfo& source_info,
     const EnterprisePolicyChecker* policy_checker,
-    base::WeakPtr<ActorTaskDelegate> delegate,
-    std::optional<glic::mojom::InvocationSource> initial_invocation_source,
-    AllowedSchemes allowed_schemes) {
-  return std::make_unique<ActorTask>(
-      base::PassKey<ActorTask>(), service, id, std::move(ui_event_dispatcher),
-      std::move(options), source_info, policy_checker, std::move(delegate),
-      initial_invocation_source, allowed_schemes);
+    const ActorTaskOptions& options) {
+  // Service-level creation options are handled by ActorKeyedService and are
+  // ignored when constructing an ActorTask directly.
+  CHECK(options.execution_mode == proto::TargetSurface::HEADED);
+  CHECK(!options.agent_container_config.has_value());
+  CHECK(!options.webui_task_options ||
+        !options.webui_task_options->actuation_tab_id.has_value());
+  return std::make_unique<ActorTask>(base::PassKey<ActorTask>(), service, id,
+                                     std::move(ui_event_dispatcher),
+                                     source_info, policy_checker, options);
 }
 
 ExecutionEngine& ActorTask::GetExecutionEngine() const {
@@ -243,7 +248,7 @@ ActorTask::State ActorTask::GetState() const {
 }
 
 bool ActorTask::IsExperimentalTriggering() const {
-  return initial_invocation_source_ ==
+  return glic_initial_invocation_source_ ==
              glic::mojom::InvocationSource::kExperimentalTriggering ||
          feature_mode_ == glic::mojom::FeatureMode::kExperimentalTriggering ||
          source_info_.type == TaskSourceInfo::Client::kExperimentalActor;
@@ -374,11 +379,18 @@ void ActorTask::SetState(State new_state) {
     RecordActorTaskCompletion(
         stopped_reason_.value(), base::TimeTicks::Now() - create_time_,
         total_actor_controlled_active_time_, total_number_of_interruptions_,
-        total_number_of_actions_, initial_invocation_source_);
+        total_number_of_actions_, glic_initial_invocation_source_);
   }
 }
 
 void ActorTask::Act(std::vector<std::unique_ptr<ToolRequest>>&& actions,
+                    ActCallback callback) {
+  Act(std::move(actions), /*on_actions_accepted=*/base::OnceClosure(),
+      std::move(callback));
+}
+
+void ActorTask::Act(std::vector<std::unique_ptr<ToolRequest>>&& actions,
+                    base::OnceClosure on_actions_accepted,
                     ActCallback callback) {
   if (IsUnderUserControl()) {
     journal_->Log(GURL(), id(), "ActorTask::Act",
@@ -423,8 +435,12 @@ void ActorTask::Act(std::vector<std::unique_ptr<ToolRequest>>&& actions,
     }
   }
 
-  did_add_tabs_callback_.Reset(base::BindOnce(
-      &ActorTask::DidEarlyAddTabs, GetWeakPtr(), std::move(actions)));
+  // Resetting `did_add_tabs_callback_` cancels the tab-adding step of an
+  // earlier call that hasn't started its actions yet, so that call's
+  // `on_actions_accepted` never runs.
+  did_add_tabs_callback_.Reset(base::BindOnce(&ActorTask::DidEarlyAddTabs,
+                                              GetWeakPtr(), std::move(actions),
+                                              std::move(on_actions_accepted)));
   auto add_tabs_barrier = base::BarrierCallback<mojom::ActionResultPtr>(
       actor_surfaces_to_add.size(), did_add_tabs_callback_.callback());
   for (const ActorSurfaceHandle& actor_surface_handle : actor_surfaces_to_add) {
@@ -434,12 +450,12 @@ void ActorTask::Act(std::vector<std::unique_ptr<ToolRequest>>&& actions,
 }
 
 void ActorTask::OnFinishedAct(
-    std::vector<ActionResultWithLatencyInfo> action_results,
+    std::vector<ToolResultWithLatencyInfo> action_results,
     TabObservationStrategy observation_strategy) {
   mojom::ActionResultPtr result = MakeOkResult();
   for (const auto& action_result : action_results) {
-    if (!IsOk(action_result.result->code)) {
-      result = action_result.result->Clone();
+    if (!action_result.tool_result.Ok()) {
+      result = action_result.tool_result.deprecated_action_result()->Clone();
       break;
     }
   }
@@ -582,9 +598,27 @@ void ActorTask::Uninterrupt(State resumed_state) {
   if (GetState() != State::kWaitingOnUser) {
     return;
   }
+  const bool was_under_user_control = interrupted_task_needs_user_control_;
   interrupt_reason_ = std::nullopt;
   interrupted_task_needs_user_control_ = false;
   SetState(resumed_state);
+  if (was_under_user_control && IsUnderActorControl()) {
+    for (const auto& [actor_surface_handle, controlled_state] :
+         controlled_tabs_) {
+      content::WebContents* contents = controlled_state->web_contents();
+      if (!contents) {
+        // If the user navigated while interrupted with user control,
+        // PrimaryPageChanged() detached `controlled_state` from its
+        // WebContents. Resolve the current contents from the surface handle so
+        // any modal dialog opened on the post-navigation page is still
+        // dismissed.
+        contents = GetWebContentsIfSurfaceAlive(actor_surface_handle.Get());
+      }
+      if (contents) {
+        JavaScriptDialogInterceptor::DismissExistingTabModalDialog(*contents);
+      }
+    }
+  }
   execution_engine_->DidUninterruptTask();
 }
 
@@ -697,14 +731,7 @@ void ActorTask::AddActorSurface(ActorSurfaceHandle actor_surface_handle,
   // TODO(b/567721071): UI actually cares about visible tabs - determine how UI
   // events should be sent when in headless.
   if (actor_surface->IsTab()) {
-    // Notify the UI of the new tab.
-    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
-        FROM_HERE,
-        base::BindOnce(
-            &ui::UiEventDispatcher::OnActorTaskAsyncChange,
-            ui_weak_ptr_factory_.GetWeakPtr(),
-            ui::UiEventDispatcher::AddTab{.task_id = id_, .handle = tab_handle},
-            std::move(callback)));
+    NotifyUiOfAddedTab(tab_handle, std::move(callback));
   } else {
     base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE, base::BindOnce(std::move(callback), MakeOkResult()));
@@ -716,6 +743,43 @@ void ActorTask::AddActorSurface(ActorSurfaceHandle actor_surface_handle,
         FROM_HERE, base::BindOnce(&ActorTaskDelegate::OnTabAddedToTask,
                                   delegate_, id_, tab_handle));
   }
+}
+
+void ActorTask::OnActorSurfacePromoted(
+    ActorSurfaceHandle actor_surface_handle) {
+  ActorControlledTabState* state =
+      base::FindPtrOrNull(controlled_tabs_, actor_surface_handle);
+  if (!state) {
+    return;
+  }
+  ActorSurface* actor_surface = actor_surface_handle.Get();
+  CHECK(actor_surface && actor_surface->IsTab());
+  tabs::TabInterface* tab = actor_surface->GetTabHandle()->Get();
+  CHECK(tab);
+  const tabs::TabHandle tab_handle = tab->GetHandle();
+  journal_->Log(
+      GURL(), id(), "ActorTask::OnActorSurfacePromoted",
+      JournalDetailsBuilder().Add("tab_id", tab_handle.raw_value()).Build());
+
+  // Outside actor control, `DidTabEnterActorControl()` does this on resume.
+  if (IsActingOnActorSurface(actor_surface_handle)) {
+    ObserveTabDiscard(*state, *tab);
+  }
+  NotifyUiOfAddedTab(tab_handle, base::DoNothing());
+  // The delegate already got `OnTabAddedToTask()` when the surface was added,
+  // and hears about the new visible tab through
+  // `OnTaskTabsVisibilityChanged()`.
+  RecomputeHasVisibleTab();
+}
+
+void ActorTask::NotifyUiOfAddedTab(tabs::TabHandle tab_handle,
+                                   AddTabCallback callback) {
+  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE, base::BindOnce(&ui::UiEventDispatcher::OnActorTaskAsyncChange,
+                                ui_weak_ptr_factory_.GetWeakPtr(),
+                                ui::UiEventDispatcher::AddTab{
+                                    .task_id = id_, .handle = tab_handle},
+                                std::move(callback)));
 }
 
 // TODO(crbug.com/450524344): Add a test for this. Note that at this point the
@@ -743,6 +807,19 @@ void ActorTask::RemoveActorSurface(ActorSurfaceHandle actor_surface_handle) {
     // Record the tab visibility duration.
     UpdateVisibilityTimes();
     DidTabExitActorControl(actor_surface_handle);
+  } else if (auto it = controlled_tabs_.find(actor_surface_handle);
+             it != controlled_tabs_.end() && IsStateActorControlled(state_)) {
+    // When interrupted with user control, `state_` is still `kWaitingOnUser`
+    // (so `DidTabExitActorControl()` did not run on `Interrupt()`), while
+    // `IsActingOnActorSurface()` is false. Ensure any attached interceptor
+    // UserData is removed before dropping the surface from `controlled_tabs_`.
+    content::WebContents* contents = it->second->web_contents();
+    if (!contents) {
+      contents = GetWebContentsIfSurfaceAlive(actor_surface_handle.Get());
+    }
+    if (contents) {
+      MaybeRemoveJavaScriptDialogInterceptor(actor_surface_handle, *contents);
+    }
   }
   auto num_removed = controlled_tabs_.erase(actor_surface_handle);
   RecomputeHasVisibleTab();
@@ -830,6 +907,7 @@ void ActorTask::OnActorSurfaceWillDetach(
 
 void ActorTask::DidEarlyAddTabs(
     std::vector<std::unique_ptr<ToolRequest>>&& actions,
+    base::OnceClosure on_actions_accepted,
     std::vector<mojom::ActionResultPtr> add_tab_results) {
   // If any tabs failed to be added, return the first failing result and respond
   // with failure.
@@ -848,7 +926,7 @@ void ActorTask::DidEarlyAddTabs(
 
   action_tracker_for_metrics_->WillAct(actions);
 
-  execution_engine_->Act(std::move(actions),
+  execution_engine_->Act(std::move(actions), std::move(on_actions_accepted),
                          base::BindOnce(&ActorTask::OnFinishedAct,
                                         weak_ptr_factory_.GetWeakPtr()));
 }
@@ -985,14 +1063,20 @@ void ActorTask::DidTabEnterActorControl(
 
   // Only tabs discard their contents.
   if (tab) {
-    // TODO(crbug.com/450524344): Add a test for discarded content.
-    state->content_discarded_subscription =
-        tab->RegisterWillDiscardContents(base::BindRepeating(
-            &ActorTask::HandleDiscardContents, weak_ptr_factory_.GetWeakPtr()));
+    ObserveTabDiscard(*state, *tab);
   }
+  JavaScriptDialogInterceptor::DismissExistingTabModalDialog(*contents);
   DidContentsEnterActorControl(state, contents);
 
   RecomputeHasVisibleTab();
+}
+
+void ActorTask::ObserveTabDiscard(ActorControlledTabState& state,
+                                  tabs::TabInterface& tab) {
+  // TODO(crbug.com/450524344): Add a test for discarded content.
+  state.content_discarded_subscription =
+      tab.RegisterWillDiscardContents(base::BindRepeating(
+          &ActorTask::HandleDiscardContents, weak_ptr_factory_.GetWeakPtr()));
 }
 
 void ActorTask::DidContentsEnterActorControl(
@@ -1029,14 +1113,35 @@ void ActorTask::DidTabExitActorControl(
   // the state observes. It follows the tab's contents across discards.
   content::WebContents* contents = state->web_contents();
   if (!contents) {
+    // If `state` stopped observing its WebContents during an interruption with
+    // user control and was later reused after Uninterrupt(), still detach any
+    // interceptor attached to the surface's current WebContents.
+    if (content::WebContents* surface_contents =
+            GetWebContentsIfSurfaceAlive(actor_surface_handle.Get())) {
+      MaybeRemoveJavaScriptDialogInterceptor(actor_surface_handle,
+                                             *surface_contents);
+    }
     return;
   }
 
   // Reset focus and remove observers.
+  MaybeRemoveJavaScriptDialogInterceptor(actor_surface_handle, *contents);
   SetFocusState(contents, std::nullopt);
   state->SetContents(nullptr);
   state->content_discarded_subscription = {};
   DidContentsExitActorControl(state, contents);
+}
+
+void ActorTask::MaybeRemoveJavaScriptDialogInterceptor(
+    ActorSurfaceHandle actor_surface_handle,
+    content::WebContents& contents) {
+  for (const auto& [task_id, actor_task] : service_->GetActiveTasks()) {
+    if (actor_task != this &&
+        actor_task->IsActingOnActorSurface(actor_surface_handle)) {
+      return;
+    }
+  }
+  JavaScriptDialogInterceptor::RemoveForWebContents(contents);
 }
 
 void ActorTask::DidContentsExitActorControl(

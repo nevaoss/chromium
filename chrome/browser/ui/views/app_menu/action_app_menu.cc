@@ -4,6 +4,7 @@
 
 #include "chrome/browser/ui/views/app_menu/action_app_menu.h"
 
+#include <optional>
 #include <vector>
 
 #include "base/functional/bind.h"
@@ -28,6 +29,7 @@
 #include "chrome/browser/ui/views/app_menu/app_menu_search_controller.h"
 #include "chrome/browser/ui/views/app_menu/app_menu_zoom_view.h"
 #include "chrome/browser/ui/views/chrome_layout_provider.h"
+#include "ui/actions/action_id.h"
 #include "ui/actions/actions.h"
 #include "ui/base/class_property.h"
 #include "ui/base/dragdrop/mojom/drag_drop_types.mojom.h"
@@ -198,19 +200,19 @@ actions::ActionInvocationContext BuildActionInvocationContext(
       .Build();
 }
 
+// Cut, copy and paste act on whichever view has focus in the browser window.
+bool ActsOnFocusedView(const actions::ActionItem& action) {
+  const std::optional<actions::ActionId> action_id = action.GetActionId();
+  return action_id == actions::kActionCut ||
+         action_id == actions::kActionCopy ||
+         action_id == actions::kActionPaste;
+}
+
+bool IsRepeatableAction(std::optional<actions::ActionId> action_id) {
+  return action_id == kActionZoomMinus || action_id == kActionZoomPlus;
+}
+
 }  // namespace
-
-ActionAppMenu::ScopedCloseGuard::ScopedCloseGuard(ActionAppMenu* menu)
-    : menu_(menu) {
-  ++menu_->close_guard_depth_;
-}
-
-ActionAppMenu::ScopedCloseGuard::~ScopedCloseGuard() {
-  if (--menu_->close_guard_depth_ == 0 &&
-      std::exchange(menu_->close_deferred_, false)) {
-    menu_->OnMenuClosed(/*menu=*/nullptr);
-  }
-}
 
 ActionAppMenu::ActionAppMenu(BrowserWindowInterface* browser_window_interface,
                              base::RepeatingClosure on_menu_closed_callback)
@@ -231,7 +233,6 @@ ActionAppMenu::~ActionAppMenu() {
   search_bar_ = nullptr;
   command_to_action_map_.clear();
   search_controller_.reset();
-  old_search_results_.reset();
   menu_manager_.reset();
 }
 
@@ -317,7 +318,6 @@ void ActionAppMenu::UpdateMenuItem(actions::BaseAction* action,
   actions::BaseAction* old_parent_action = action->GetParent();
   CHECK(old_parent_action);
 
-  ScopedCloseGuard close_guard(this);
   views::MenuItemView* moved_item = GetMenuItemForAction(action);
   std::unique_ptr<actions::BaseAction> owned_action =
       old_parent_action->RemoveChild(action);
@@ -404,7 +404,6 @@ void ActionAppMenu::RebuildSubmenu(actions::ActionId submenu_id) {
   views::MenuItemView* const menu_item = root_->GetMenuItemByID(submenu_id);
   CHECK(menu_item && menu_item->HasSubmenu());
 
-  ScopedCloseGuard close_guard(this);
   views::SubmenuView* const submenu = menu_item->GetSubmenu();
   // Rows not built yet; WillShowMenu() builds them from the new actions.
   if (submenu->GetMenuItems().empty() && !submenu->IsShowing()) {
@@ -445,6 +444,12 @@ void ActionAppMenu::ExecuteCommand(int id, int mouse_event_flags) {
 
   metrics_.LogMenuAction(base_action);
 
+  // A row's action runs before OnMenuClosed() gives the browser window its
+  // focus back, which is too late for an action that needs that focus.
+  if (focus_controller_ && ActsOnFocusedView(*action_ptr)) {
+    focus_controller_->RestoreOwnerFocus();
+  }
+
   action_ptr->InvokeAction(
       BuildActionInvocationContext(base_action, mouse_event_flags));
 }
@@ -457,17 +462,11 @@ bool ActionAppMenu::ShouldExecuteCommandWithoutClosingMenu(int id,
   if (action_iterator == command_to_action_map_.end()) {
     return false;
   }
-  const std::optional<actions::ActionId> action_id =
-      action_iterator->second->GetActionItem()->GetActionId();
-  return action_id == kActionZoomMinus || action_id == kActionZoomPlus;
+  return IsRepeatableAction(
+      action_iterator->second->GetActionItem()->GetActionId());
 }
 
 void ActionAppMenu::OnMenuClosed(views::MenuItemView* menu) {
-  if (close_guard_depth_ > 0) {
-    close_deferred_ = true;
-    return;
-  }
-
   actions::ActionItem* action_to_execute = nullptr;
   actions::ActionInvocationContext action_context;
   if (action_to_execute_on_close_) {
@@ -500,10 +499,15 @@ void ActionAppMenu::OnMenuClosed(views::MenuItemView* menu) {
   // ActionItems, so execute the action first and reset search_controller
   // to avoid dangling pointers.
   if (action_to_execute) {
+    // The action may synchronously destroy `this` (for example, when entering
+    // immersive fullscreen).
+    base::WeakPtr<ActionAppMenu> weak_this = weak_ptr_factory_.GetWeakPtr();
     action_to_execute->InvokeAction(std::move(action_context));
+    if (!weak_this) {
+      return;
+    }
   }
   search_controller_.reset();
-  old_search_results_.reset();
 
   menu_manager_->OnMenuClosed();
 }
@@ -521,7 +525,6 @@ void ActionAppMenu::WillShowMenu(views::MenuItemView* menu) {
   }
 
   if (base_action && base_action->HasPopulateChildActionsCallback()) {
-    ScopedCloseGuard close_guard(this);
     PopulateMenu(menu, base_action);
   }
 }
@@ -679,11 +682,7 @@ bool ActionAppMenu::ShouldCloseOnDragDropCompleted() {
   return false;
 }
 
-void ActionAppMenu::ShowSearchResults(
-    actions::ActionItem* results,
-    std::unique_ptr<actions::ActionItem> old_results) {
-  ScopedCloseGuard close_guard(this);
-  old_search_results_ = std::move(old_results);
+void ActionAppMenu::ShowSearchResults(actions::ActionItem* results) {
   if (!menu_width_lock_) {
     menu_width_lock_ = LockMenuWidth();
   }
@@ -694,13 +693,9 @@ void ActionAppMenu::ShowSearchResults(
   showing_search_results_ = true;
   PopulateMenu(root_, results);
   root_->ChildrenChanged();
-  old_search_results_.reset();
 }
 
-void ActionAppMenu::RestoreMenu(
-    std::unique_ptr<actions::ActionItem> old_results) {
-  ScopedCloseGuard close_guard(this);
-  old_search_results_ = std::move(old_results);
+void ActionAppMenu::RestoreMenu() {
   base::ScopedClosureRunner preserve_focus =
       focus_controller_ ? focus_controller_->PreserveSearchBarFocus()
                         : base::ScopedClosureRunner();
@@ -709,7 +704,6 @@ void ActionAppMenu::RestoreMenu(
   PopulateItemsBelowSearchBar();
   menu_width_lock_.RunAndReset();
   root_->ChildrenChanged();
-  old_search_results_.reset();
 }
 
 bool ActionAppMenu::ShouldDragActivateChildButtons() const {
@@ -764,6 +758,15 @@ void ActionAppMenu::RemoveSubmenuActionsFromMap(
        parent_menu_item->GetSubmenu()->GetMenuItems()) {
     RemoveSubmenuActionsFromMap(child);
     command_to_action_map_.erase(child->GetCommand());
+  }
+}
+
+void ActionAppMenu::DispatchMenuCommand(actions::ActionId action_id,
+                                        int mouse_event_flags) {
+  if (IsRepeatableAction(action_id)) {
+    ExecuteCommand(action_id, mouse_event_flags);
+  } else {
+    CancelAndEvaluate(action_id, mouse_event_flags);
   }
 }
 
@@ -1033,6 +1036,9 @@ void ActionAppMenu::ConfigureMenuItem(views::MenuItemView* menu_item,
         child_base->GetProperty(AppMenuActionItem::kContainerColorKey);
 
     if (showing_search_results_) {
+      // Search results leave a wider gap between the icon and the text.
+      menu_item->SetIconLabelSpacing(provider->GetDistanceMetric(
+          DISTANCE_ACTION_APP_MENU_SEARCH_ICON_LABEL_SPACING));
       menu_item->SetMenuItemBackground(views::MenuItemView::MenuItemBackground(
           container_color, /*top_radius=*/0, /*bottom_radius=*/0,
           /*horizontal_margin=*/0));
@@ -1179,7 +1185,7 @@ void ActionAppMenu::PopulateCustomRow(views::MenuItemView* view_parent,
       view_parent->AddChildView(std::make_unique<AppMenuZoomView>(
           browser_window_interface_, &action_view_controller_,
           command_to_action_map_, custom_action_item,
-          base::BindRepeating(&ActionAppMenu::ExecuteCommand,
+          base::BindRepeating(&ActionAppMenu::DispatchMenuCommand,
                               weak_ptr_factory_.GetWeakPtr())));
       break;
 

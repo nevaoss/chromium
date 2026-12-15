@@ -339,9 +339,25 @@ public class WebContentsAccessibilityImpl extends AccessibilityNodeProviderCompa
         private static final UserDataFactory<WebContentsAccessibilityImpl> INSTANCE = new Factory();
     }
 
+    private static @Nullable UserDataFactory<WebContentsAccessibilityImpl> sFactoryForTesting;
+
+    /**
+     * Overrides the factory that {@link #fromWebContents} uses to create the instance for a
+     * WebContents, so that a test can supply its own instance (e.g. a Mockito mock) from the very
+     * first creation, instead of replacing a real instance after it has been created.
+     */
+    public static void setFactoryForTesting(
+            @Nullable UserDataFactory<WebContentsAccessibilityImpl> factory) {
+        sFactoryForTesting = factory;
+        ResettersForTesting.register(() -> sFactoryForTesting = null);
+    }
+
     public static @Nullable WebContentsAccessibilityImpl fromWebContents(WebContents webContents) {
         return webContents.getOrSetUserData(
-                WebContentsAccessibilityImpl.class, UserDataFactoryLazyHolder.INSTANCE);
+                WebContentsAccessibilityImpl.class,
+                sFactoryForTesting != null
+                        ? sFactoryForTesting
+                        : UserDataFactoryLazyHolder.INSTANCE);
     }
 
     public static WebContentsAccessibilityImpl fromDelegate(AccessibilityDelegate delegate) {
@@ -753,6 +769,11 @@ public class WebContentsAccessibilityImpl extends AccessibilityNodeProviderCompa
         WebContentsAccessibilityImplJni.get().signalEndOfTestForTesting(mNativeObj);
     }
 
+    public void resetEventStateForTesting() {
+        mEventDispatcher.resetForTesting();
+        mHistogramRecorder.resetForTesting();
+    }
+
     public void forceRecordUMAHistogramsForTesting() {
         mHistogramRecorder.recordEventsHistograms();
     }
@@ -980,9 +1001,8 @@ public class WebContentsAccessibilityImpl extends AccessibilityNodeProviderCompa
         // been passed to the Framework, which can handle clean-up on its end. We do not want to
         // delete |this| because the object is (largely) not WindowAndroid dependent.
         mNodeInfoCache.clear();
-        if (windowAndroid != null && windowAndroid.getContext().get() != null) {
-            mContext = windowAndroid.getContext().get();
-        }
+        Context newContext = windowAndroid != null ? windowAndroid.getContext().get() : null;
+        mContext = newContext != null ? newContext : ContextUtils.getApplicationContext();
 
         TraceEvent.end("WebContentsAccessibilityImpl.onWindowAndroidChanged");
     }

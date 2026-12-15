@@ -236,7 +236,7 @@ void WebrtcVideoEncoderVpx::Encode(std::unique_ptr<webrtc::DesktopFrame> frame,
 
   // Create or reconfigure the codec to match the size of |frame|.
   if (!codec_ || !frame_size.equals(previous_frame_size)) {
-    Configure(frame_size);
+    Configure(frame_size, params);
   }
 
   UpdateConfig(params);
@@ -246,21 +246,21 @@ void WebrtcVideoEncoderVpx::Encode(std::unique_ptr<webrtc::DesktopFrame> frame,
   PrepareImage(frame.get(), &updated_region);
 
   if (use_active_map_) {
-    if (params.clear_active_map || params.key_frame) {
-      active_map_data_.Clear();
-    }
-
     // VPX codecs do not use an active map for keyframes, but we still populate
     // |active_map_data_| with the full frame so subsequent top-off frames (with
     // clear_active_map = false) can top off the keyframe.
     if (params.key_frame) {
-      active_map_data_.Update(
-          webrtc::DesktopRegion(webrtc::DesktopRect::MakeSize(frame_size)));
+      active_map_data_.SetFull();
+      codec_active_map_enabled_ = false;
     } else {
-      active_map_data_.Update(updated_region);
-      if (vpx_codec_control(codec_.get(), VP8E_SET_ACTIVEMAP, &active_map_)) {
-        LOG(ERROR) << "Unable to apply active map";
+      if (params.clear_active_map) {
+        active_map_data_.Clear();
       }
+      active_map_data_.Update(updated_region);
+      const bool all_blocks_active =
+          active_map_data_.active_blocks() == active_map_data_.total_blocks();
+      const bool bypass_active_map = use_vp9_ && all_blocks_active;
+      SetCodecActiveMap(/*enable=*/!bypass_active_map);
     }
   }
 
@@ -344,7 +344,8 @@ WebrtcVideoEncoderVpx::WebrtcVideoEncoderVpx(bool use_vp9)
   }
 }
 
-void WebrtcVideoEncoderVpx::Configure(const webrtc::DesktopSize& size) {
+void WebrtcVideoEncoderVpx::Configure(const webrtc::DesktopSize& size,
+                                      const FrameParams& params) {
   DCHECK(use_vp9_ || !lossless_color_);
 
   if (use_vp9_) {
@@ -371,6 +372,7 @@ void WebrtcVideoEncoderVpx::Configure(const webrtc::DesktopSize& size) {
         .rows = active_map_data_.height(),
         .cols = active_map_data_.width(),
     };
+    codec_active_map_enabled_ = false;
   }
 
   // Fetch a default configuration for the desired codec.
@@ -387,6 +389,16 @@ void WebrtcVideoEncoderVpx::Configure(const webrtc::DesktopSize& size) {
   }
 
   config_.rc_target_bitrate = EncoderBitrateFilter::kDefaultMinimumBitrateKbps;
+  if (params.bitrate_kbps >= 0) {
+    bitrate_filter_.SetBandwidthEstimateKbps(params.bitrate_kbps);
+    config_.rc_target_bitrate = bitrate_filter_.GetTargetBitrateKbps();
+  }
+  if (params.vpx_min_quantizer >= 0) {
+    config_.rc_min_quantizer = params.vpx_min_quantizer;
+  }
+  if (params.vpx_max_quantizer >= 0) {
+    config_.rc_max_quantizer = params.vpx_max_quantizer;
+  }
 
   // Initialize or re-configure the codec with the custom configuration.
   if (!codec_) {
@@ -506,6 +518,19 @@ void WebrtcVideoEncoderVpx::PrepareImage(
       UNSAFE_TODO(base::span(image_->planes[2],
                              static_cast<size_t>(image_->stride[2]) * uv_rows)),
       image_->stride[2]);
+}
+
+void WebrtcVideoEncoderVpx::SetCodecActiveMap(bool enable) {
+  if (!enable && !codec_active_map_enabled_) {
+    return;
+  }
+  active_map_.active_map = enable ? active_map_data_.data() : nullptr;
+  if (vpx_codec_control(codec_.get(), VP8E_SET_ACTIVEMAP, &active_map_)) {
+    LOG(ERROR) << (enable ? "Unable to apply active map"
+                          : "Unable to disable active map");
+  } else {
+    codec_active_map_enabled_ = enable;
+  }
 }
 
 }  // namespace remoting

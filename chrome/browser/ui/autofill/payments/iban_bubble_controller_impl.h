@@ -113,7 +113,6 @@ class IbanBubbleControllerImpl
   explicit IbanBubbleControllerImpl(content::WebContents* web_contents);
 
   // AutofillBubbleControllerBase:
-  void DoShowBubble() override;
   using AutofillBubbleControllerBase::HideBubble;
 #if !BUILDFLAG(IS_ANDROID)
   std::optional<std::u16string> GetPageActionTooltipText() override;
@@ -121,6 +120,9 @@ class IbanBubbleControllerImpl
 
  private:
   friend class content::WebContentsUserData<IbanBubbleControllerImpl>;
+
+  // AutofillBubbleControllerBase:
+  AutofillBubbleBase* DoShowBubble() override;
 
   Profile* GetProfile();
 
@@ -146,6 +148,10 @@ class IbanBubbleControllerImpl
 
   // Logs metrics when the bubble is closed.
   void LogBubbleCloseMetrics(PaymentsUiClosedReason reason);
+
+  // Resets confirmation bubble state, updates the page action icon, and stops
+  // the auto-close timer.
+  void ResetConfirmationState();
 
   // Observer for when a bubble is created. Initialized only during tests.
   raw_ptr<ObserverForTest> observer_for_testing_ = nullptr;

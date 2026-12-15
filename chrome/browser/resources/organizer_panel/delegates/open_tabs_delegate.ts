@@ -16,7 +16,7 @@ import type {BrowserProxy, ProfileData, Tab, TabGroup, TabsRemovedInfo, TabUpdat
 import {browserProxyFactory} from '../tab_search.mojom-webui.js';
 import {TabAlertState} from '../tabs.mojom-webui.js';
 
-import {compareTimeDescending, getHostnameOrUrl, getSplitViewPrefixIcon, getTabCountText, removeListeners, tokenToString} from './tab_delegate_utils.js';
+import {compareTimeDescending, getHostnameOrUrl, getSplitViewPrefixIcon, getTabCountText, getTabPrefixIcon, removeListeners, tokenToString} from './tab_delegate_utils.js';
 
 // Trailing icon shown for tabs that are playing or muting audio.
 const AUDIO_ICON = 'organizer-panel:volume-up';
@@ -53,35 +53,22 @@ function getMostRecentTab(item: OpenTabsItem): Tab {
       item.tabs[0];
 }
 
-function tabIsAudioPlaying(tab: Tab): boolean {
-  return tab.alertStates.includes(TabAlertState.kAudioPlaying);
+function matchesAnyTab(
+    item: OpenTabsItem, predicate: (tab: Tab) => boolean): boolean {
+  return isSplitTab(item) ? item.tabs.some(predicate) : predicate(item.tab);
 }
 
-function tabIsAudioMuting(tab: Tab): boolean {
-  return tab.alertStates.includes(TabAlertState.kAudioMuting);
-}
-
-function tabHasAudioAlert(tab: Tab): boolean {
-  return tabIsAudioPlaying(tab) || tabIsAudioMuting(tab);
-}
-
-function isAudioPlaying(item: OpenTabsItem): boolean {
-  return isSplitTab(item) ? item.tabs.some(tabIsAudioPlaying) :
-                            tabIsAudioPlaying(item.tab);
-}
-
-function isAudioMuting(item: OpenTabsItem): boolean {
-  return isSplitTab(item) ? item.tabs.some(tabIsAudioMuting) :
-                            tabIsAudioMuting(item.tab);
+function hasAlertState(item: OpenTabsItem, state: TabAlertState): boolean {
+  return matchesAnyTab(item, tab => tab.alertStates.includes(state));
 }
 
 function hasAudioAlert(item: OpenTabsItem): boolean {
-  return isSplitTab(item) ? item.tabs.some(tabHasAudioAlert) :
-                            tabHasAudioAlert(item.tab);
+  return hasAlertState(item, TabAlertState.kAudioPlaying) ||
+      hasAlertState(item, TabAlertState.kAudioMuting);
 }
 
 export function isActive(item: OpenTabsItem): boolean {
-  return isSplitTab(item) ? item.tabs.some(tab => tab.active) : item.tab.active;
+  return matchesAnyTab(item, tab => tab.active);
 }
 
 export class OpenTabsDelegate implements
@@ -309,7 +296,7 @@ export class OpenTabsDelegate implements
     let ariaLabel: string[]|undefined;
     let closeAriaLabel: string;
     let extraSearchTerms: string[];
-    let prefixIcon: OrganizerListSectionItemIcon;
+    let prefixIcon: OrganizerListSectionItemIcon|undefined;
 
     if (isSplitTab(item)) {
       title = [loadTimeData.getString('splitView')];
@@ -327,14 +314,14 @@ export class OpenTabsDelegate implements
       title = [item.tab.title];
       closeAriaLabel = loadTimeData.getStringF('closeTab', item.tab.title);
       extraSearchTerms = [getHostnameOrUrl(item.tab.url)];
-      prefixIcon = {url: item.tab.url};
+      prefixIcon = getTabPrefixIcon(item.tab.url);
     }
 
     const description: OrganizerListSectionItemDescriptionPart[] = [];
     let statusText = getMostRecentTab(item).lastActiveElapsedText;
-    if (isAudioMuting(item)) {
+    if (hasAlertState(item, TabAlertState.kAudioMuting)) {
       statusText = loadTimeData.getString('audioMuted');
-    } else if (isAudioPlaying(item)) {
+    } else if (hasAlertState(item, TabAlertState.kAudioPlaying)) {
       statusText = loadTimeData.getString('currentlyPlaying');
     }
     if (statusText) {

@@ -21,7 +21,9 @@ import type {
   Browser,
   BrowsingContext,
   GoogCdp,
+  GoogSession,
   Emulation,
+  GoogBrowsingContext,
   Input,
   Network,
   Permissions,
@@ -140,6 +142,13 @@ export interface BidiCommandParameterParser {
   parseSendCommandParams(params: unknown): GoogCdp.SendCommandParameters;
   // keep-sorted end
 
+  // Goog BrowsingContext module
+  // keep-sorted start block=yes
+  parseGetAccessibilityTreeParams(
+    params: unknown,
+  ): GoogBrowsingContext.GetAccessibilityTreeParameters;
+  // keep-sorted end
+
   // Emulation module
   // keep-sorted start block=yes
   parseSetClientHintsOverrideParams(
@@ -254,6 +263,7 @@ export interface BidiCommandParameterParser {
 
   // Session module
   // keep-sorted start block=yes
+  parseSetAclParams(params: unknown): GoogSession.SetAclParameters;
   parseSubscribeParams(params: unknown): Session.SubscribeParameters;
   parseUnsubscribeParams(params: unknown): Session.UnsubscribeParameters;
   // keep-sorted end

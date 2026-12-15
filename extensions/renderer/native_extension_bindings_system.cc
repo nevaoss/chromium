@@ -36,6 +36,7 @@
 #include "extensions/common/mojom/event_dispatcher.mojom.h"
 #include "extensions/common/mojom/frame.mojom.h"
 #include "extensions/common/mojom/host_id.mojom.h"
+#include "extensions/common/mojom/response_wrapper.mojom.h"
 #include "extensions/common/permissions/permissions_data.h"
 #include "extensions/common/switches.h"
 #include "extensions/common/utils/extension_utils.h"
@@ -916,14 +917,14 @@ bool NativeExtensionBindingsSystem::HasEventListenerInContext(
 void NativeExtensionBindingsSystem::HandleResponse(
     int request_id,
     bool success,
-    const base::ListValue& response,
+    mojom::ResponseWrapperPtr response,
     const std::string& error,
     mojom::ExtraResponseDataPtr extra_data) {
   // Some API calls result in failure, but don't set an error. Use a generic and
   // unhelpful error string.
   // TODO(devlin): Track these down and fix them. See crbug.com/40485455.
   api_system_.CompleteRequest(
-      request_id, response,
+      request_id, response->get_list(),
       !success && error.empty() ? "Unknown error." : error,
       std::move(extra_data));
 }
@@ -977,10 +978,10 @@ void NativeExtensionBindingsSystem::BindingAccessor(
   // See https://crbug.com/41375376.
   v8::Context::Scope context_scope(context);
 
-  // We use info.DataV2() to store a real name here instead of using the
+  // We use info.Data() to store a real name here instead of using the
   // provided one to handle any weirdness from the caller (non-existent
   // strings, etc).
-  v8::Local<v8::String> api_name = info.DataV2().As<v8::String>();
+  v8::Local<v8::String> api_name = info.Data().As<v8::String>();
   v8::Local<v8::Object> binding = GetAPIHelper(context, api_name);
   if (!binding.IsEmpty())
     info.GetReturnValue().Set(binding);
@@ -994,7 +995,7 @@ void NativeExtensionBindingsSystem::ThrowDeveloperModeRestrictedError(
       isolate,
       base::StringPrintf(
           "The '%s' API is only available for users in developer mode.",
-          gin::V8ToString(isolate, info.DataV2().As<v8::Value>()).c_str()))));
+          gin::V8ToString(isolate, info.Data().As<v8::Value>()).c_str()))));
   return;
 }
 
@@ -1145,6 +1146,7 @@ void NativeExtensionBindingsSystem::SendRequest(
   auto params = mojom::RequestParams::New();
   params->name = request->method_name;
   params->arguments = std::move(request->arguments_list);
+  params->blobs = std::move(request->blobs);
   params->extension_id = script_context->GetExtensionID();
   params->source_url = url;
   params->context_type = script_context->context_type();

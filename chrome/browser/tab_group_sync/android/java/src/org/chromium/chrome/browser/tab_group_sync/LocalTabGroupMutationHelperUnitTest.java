@@ -59,6 +59,7 @@ import org.chromium.components.tab_group_sync.OpeningSource;
 import org.chromium.components.tab_group_sync.SavedTabGroup;
 import org.chromium.components.tab_group_sync.SavedTabGroupTab;
 import org.chromium.components.tab_group_sync.TabGroupSyncService;
+import org.chromium.components.tab_groups.TabGroupId;
 import org.chromium.url.GURL;
 
 import java.util.ArrayList;
@@ -106,7 +107,7 @@ public class LocalTabGroupMutationHelperUnitTest {
                 new LocalTabGroupMutationHelper(
                         mTabModel, mTabGroupSyncService, mTabCreationDelegate);
 
-        when(mTabModel.containsTabGroup(TOKEN_1)).thenReturn(true);
+        when(mTabModel.containsTabGroup(TabGroupId.fromOptionalToken(TOKEN_1))).thenReturn(true);
 
         doNothing().when(mTabGroupSyncService).recordTabGroupEvent(mEventDetailsCaptor.capture());
 
@@ -121,8 +122,8 @@ public class LocalTabGroupMutationHelperUnitTest {
         List<Tab> tabs = new ArrayList<>();
         tabs.add(mTab1);
         when(mTab1.getTabGroupId()).thenReturn(TOKEN_1);
-        when(mTabModel.getTabsInGroup(eq(TOKEN_1))).thenReturn(tabs);
-        when(mTabModel.containsTabGroup(TOKEN_1)).thenReturn(true);
+        when(mTabModel.getTabsInGroup(eq(TabGroupId.fromOptionalToken(TOKEN_1)))).thenReturn(tabs);
+        when(mTabModel.containsTabGroup(TabGroupId.fromOptionalToken(TOKEN_1))).thenReturn(true);
     }
 
     private Tab prepareTab(int tabId, Token tabGroupId) {
@@ -241,8 +242,9 @@ public class LocalTabGroupMutationHelperUnitTest {
         savedTabGroup.title = "Updated group";
         mLocalMutationHelper.updateTabGroup(savedTabGroup);
 
-        verify(mTabModel).setTabGroupTitle(eq(TOKEN_1), eq(savedTabGroup.title));
-        verify(mTabModel).setTabGroupColor(eq(TOKEN_1), anyInt());
+        verify(mTabModel)
+                .setTabGroupTitle(eq(TabGroupId.fromRawToken(TOKEN_1)), eq(savedTabGroup.title));
+        verify(mTabModel).setTabGroupColor(eq(TabGroupId.fromRawToken(TOKEN_1)), anyInt());
     }
 
     @Test
@@ -266,7 +268,7 @@ public class LocalTabGroupMutationHelperUnitTest {
     public void testUpdateTabGroup_AddTabsFromSync() {
         // One local group with one tab syncing.
         addOneTab();
-        when(mTabModel.getTabGroupCollapsed(TOKEN_1)).thenReturn(true);
+        when(mTabModel.getTabGroupCollapsed(TabGroupId.fromRawToken(TOKEN_1))).thenReturn(true);
 
         // One saved group with two tabs: both with no local mapping.
         SavedTabGroup savedTabGroup =
@@ -285,7 +287,7 @@ public class LocalTabGroupMutationHelperUnitTest {
         verify(mTabGroupSyncService, times(1))
                 .updateLocalTabId(eq(LOCAL_TAB_GROUP_ID_1), any(), eq(TAB_ID_1));
         inOrder.verify(mTabRemover).forceCloseTabs(argThat(params -> params.tabs.size() == 1));
-        inOrder.verify(mTabModel).setTabGroupCollapsed(TOKEN_1, true);
+        inOrder.verify(mTabModel).setTabGroupCollapsed(TabGroupId.fromRawToken(TOKEN_1), true);
     }
 
     @Test
@@ -374,8 +376,8 @@ public class LocalTabGroupMutationHelperUnitTest {
         // Group in TabModel has only the restored tab (placeholder was already replaced).
         List<Tab> tabs = new ArrayList<>();
         tabs.add(mTab2);
-        when(mTabModel.getTabsInGroup(eq(TOKEN_1))).thenReturn(tabs);
-        when(mTabModel.containsTabGroup(TOKEN_1)).thenReturn(true);
+        when(mTabModel.getTabsInGroup(eq(TabGroupId.fromOptionalToken(TOKEN_1)))).thenReturn(tabs);
+        when(mTabModel.containsTabGroup(TabGroupId.fromOptionalToken(TOKEN_1))).thenReturn(true);
 
         // SavedTabGroup from sync still refers to the old placeholder tab ID.
         SavedTabGroup savedTabGroup =

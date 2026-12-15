@@ -124,13 +124,9 @@ external/wpt/editing/other/typing-around-link-element-at-non-collapsed-selection
 external/wpt/editing/plaintext-only/paste.https.html*
 external/wpt/event-timing/modal-dialog-interrupt-paint.html
 external/wpt/event-timing/selection-autoscroll.html
-external/wpt/fedcm/fedcm-disconnect-errors.https.html
 external/wpt/fedcm/fedcm-disconnect-iframe.sub.https.html
 external/wpt/fedcm/fedcm-iframe.https.html
 external/wpt/fedcm/fedcm-manifest-not-in-list.https.html
-external/wpt/fedcm/fedcm-multi-idp/fedcm-multi-idp-mediation-optional.https.html
-external/wpt/fedcm/fedcm-multi-idp/fedcm-multi-idp-mediation-silent.https.html
-external/wpt/fedcm/fedcm-not-observed-by-service-worker.https.html
 external/wpt/fedcm/third-party-iframe/fedcm-third-party-iframe-active-mode.https.html
 external/wpt/fedcm/third-party-iframe/fedcm-third-party-iframe.https.html
 # https://github.com/web-platform-tests/wpt/issues/48078
@@ -148,11 +144,8 @@ external/wpt/html/browsers/browsing-the-web/overlapping-navigations-and-traversa
 external/wpt/html/browsers/browsing-the-web/unloading-documents/prompt/004.html
 external/wpt/html/browsers/browsing-the-web/unloading-documents/prompt-and-unload-script-closeable.html
 external/wpt/html/browsers/origin/cross-origin-objects/cross-origin-objects.html
-external/wpt/html/browsers/the-window-object/open-close/open-features-is-popup-condition.html*
-external/wpt/html/browsers/the-window-object/open-close/open-features-non-integer-width.html
-external/wpt/html/browsers/the-window-object/open-close/open-features-non-integer-innerwidth.html
-external/wpt/html/browsers/the-window-object/open-close/open-features-tokenization*
-external/wpt/html/browsers/the-window-object/window-open-popup-behavior.html
+external/wpt/html/browsers/the-window-object/open-close/open-features-tokenization-screenx-screeny.html
+external/wpt/html/browsers/the-window-object/open-close/open-features-tokenization-top-left.html
 external/wpt/html/canvas/element/filters/2d.filter.canvasFilterObject.dropShadow.tentative.html
 external/wpt/html/canvas/element/filters/2d.filter.layers.dropShadow.tentative.html
 external/wpt/html/canvas/element/manual/filters/svg-filter-lh-rlh.html
@@ -161,18 +154,9 @@ external/wpt/html/canvas/offscreen/filters/2d.filter.canvasFilterObject.dropShad
 external/wpt/html/canvas/offscreen/filters/2d.filter.layers.dropShadow.tentative.html
 external/wpt/html/canvas/offscreen/filters/2d.filter.layers.dropShadow.tentative.w.html
 external/wpt/html/cross-origin-opener-policy/javascript-url.https.html*
-external/wpt/html/interaction/focus/focusgroup/tentative/grid-navigation/rowspan.html
-external/wpt/html/interaction/focus/the-autofocus-attribute/first-reconnected.html
-external/wpt/html/interaction/focus/the-autofocus-attribute/not-on-first-task.html
-external/wpt/html/interaction/focus/the-autofocus-attribute/queue-non-focusable.html
 external/wpt/html/links/stylesheet/quirk-origin-check-recursive-import.html
-external/wpt/html/rendering/non-replaced-elements/form-controls/select-sizing-001.html
-external/wpt/html/rendering/non-replaced-elements/form-controls/text-transform.html
-external/wpt/html/rendering/pixel-length-attributes.html
 external/wpt/html/rendering/widgets/baseline-alignment-and-overflow.tentative.html
 external/wpt/html/rendering/widgets/input-time-content-size.html
-external/wpt/html/rendering/widgets/textarea-scrollbar-sizing-*
-external/wpt/html/rendering/widgets/the-select-element/option-empty-label-to-empty-string.html
 external/wpt/html/semantics/embedded-content/the-iframe-element/iframe-loading-lazy-iframe-loading-lazy-nav-form-submit.html
 external/wpt/html/semantics/embedded-content/the-iframe-element/iframe-loading-lazy-iframe-loading-lazy-nav-link-click-fragment.html
 external/wpt/html/semantics/embedded-content/the-iframe-element/iframe-loading-lazy-iframe-loading-lazy-nav-meta-refresh.optional.html
@@ -210,9 +194,6 @@ external/wpt/html/semantics/scripting-1/the-script-element/module/dynamic-import
 external/wpt/html/semantics/scripting-1/the-script-element/module/dynamic-import/microtasks/basic.any.html
 external/wpt/html/semantics/scripting-1/the-script-element/moving-between-documents/*
 external/wpt/html/semantics/text-level-semantics/the-bdi-element/*
-external/wpt/html/webappapis/microtask-queuing/queue-microtask-exceptions.any.*
-external/wpt/html/webappapis/scripting/events/event-handler-all-global-events.html
-external/wpt/html/webappapis/scripting/events/event-handler-onmove-02.tentative.html
 external/wpt/html/webappapis/scripting/processing-model-2/runtime-error-in-setInterval.html
 external/wpt/html/webappapis/scripting/processing-model-2/runtime-error-in-setTimeout.html
 external/wpt/inert/inert-iframe-hittest.html
@@ -407,7 +388,6 @@ virtual/disable-css-line-clamp/external/wpt/css/css-overflow/line-clamp/webkit-l
 virtual/disable-css-line-clamp/external/wpt/css/css-overflow/line-clamp/webkit-line-clamp-025.html
 virtual/disable-css-line-clamp/external/wpt/css/css-overflow/line-clamp/webkit-line-clamp-036.html
 virtual/fedcm-accounts-push/external/wpt/fedcm/fedcm-accounts-push/fedcm-identity-discovery.tentative.sub.https.html
-virtual/fedcm-register/external/wpt/fedcm/fedcm-register/fedcm-no-registered-idps.https.html
 virtual/fenced-frame-mparch/external/wpt/fenced-frame/history-length-fenced-navigations-replace-do-not-contribute-to-joint.https.html
 virtual/fenced-frame-mparch/external/wpt/fenced-frame/history-length-outer-page-navigation-not-reflected-in-fenced.https.html
 virtual/fenced-frame-mparch/external/wpt/fenced-frame/key-scrolling.https.html
@@ -430,8 +410,6 @@ virtual/no-auto-wpt-origin-isolation/external/wpt/html/semantics/embedded-conten
 virtual/no-auto-wpt-origin-isolation/external/wpt/html/semantics/embedded-content/the-iframe-element/iframe-loading-lazy-reload-navigation-reload.html
 virtual/no-auto-wpt-origin-isolation/external/wpt/html/semantics/embedded-content/the-iframe-element/iframe_sandbox_navigation_download_allow_downloads.sub.tentative.html
 virtual/no-auto-wpt-origin-isolation/external/wpt/html/semantics/embedded-content/the-iframe-element/iframe_sandbox_window_open_download_allow_downloads.tentative.html
-virtual/no-forced-frame-updates/external/wpt/html/browsers/browsing-the-web/history-traversal/pagereveal/order-in-bfcache-restore-iframe.html
-virtual/no-forced-frame-updates/external/wpt/html/dom/render-blocking/element-render-blocking-036.html
 virtual/produce-compile-hints/external/wpt/html/semantics/scripting-1/the-script-element/module/dynamic-import/delay-load-event.html
 virtual/produce-compile-hints/external/wpt/html/semantics/scripting-1/the-script-element/module/dynamic-import/microtasks/basic.any.html
 virtual/produce-compile-hints/external/wpt/html/semantics/scripting-1/the-script-element/moving-between-documents/after-prepare-*

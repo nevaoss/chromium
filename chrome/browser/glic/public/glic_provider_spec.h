@@ -6,13 +6,16 @@
 #define CHROME_BROWSER_GLIC_PUBLIC_GLIC_PROVIDER_SPEC_H_
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
 #include "base/containers/flat_set.h"
 #include "base/time/time.h"
+#include "chrome/browser/glic/gemini_enterprise/geic_guest_url.h"
 #include "chrome/browser/glic/public/glic_feature.h"
 #include "chrome/browser/glic/public/glic_provider.h"
+#include "chrome/browser/glic/public/glic_provider_change.h"
 #include "url/gurl.h"
 
 class Profile;
@@ -30,7 +33,7 @@ inline constexpr char kGeminiEnterpriseSettingsSectionId[] = "geminiEnterprise";
 inline constexpr char kGeminiGuestUrlKey[] = "gemini.google.com";
 
 struct GeicProviderInitOptions {
-  GURL guest_url;
+  std::optional<geic::GeicGuestUrl> guest_url;
   bool can_switch_between_gemini_providers = false;
 };
 
@@ -126,6 +129,20 @@ std::unique_ptr<const GlicProviderSpec> CreateGlicProviderSpec(
     GlicProvider provider,
     GeicProviderInitOptions geic_options);
 
+// Gemini Enterprise-specific provider configuration, exposed via
+// `GlicProviderSpec::GetGeicSpec()`.
+class GeicSpec {
+ public:
+  GeicSpec();
+  GeicSpec(const GeicSpec&) = delete;
+  GeicSpec& operator=(const GeicSpec&) = delete;
+  virtual ~GeicSpec();
+
+  // Returns the validated Gemini Enterprise guest URL, or `nullptr` if none is
+  // configured. The pointee is owned by this spec and lives as long as it does.
+  virtual const geic::GeicGuestUrl* GetGeicGuestUrl() const = 0;
+};
+
 class GlicProviderSpec {
  public:
   GlicProviderSpec() = default;
@@ -160,6 +177,10 @@ class GlicProviderSpec {
   // Returns the localized guest URL to load for `profile`, or an empty GURL
   // if none is configured.
   virtual GURL GetGuestUrl(Profile* profile) const = 0;
+  // Returns the Gemini Enterprise-specific spec, or `nullptr` for non-Gemini
+  // Enterprise providers. The pointee is owned by this `GlicProviderSpec` and
+  // lives as long as it does.
+  virtual const GeicSpec* GetGeicSpec() const = 0;
   // Whether the entry point stays visible, in an error state, for onboarded
   // profiles that fail a Glic requirement
   // (`features::kGlicAnchorEntryPointForOnboardedUsers`).
@@ -175,6 +196,13 @@ class GlicProviderSpec {
   // none. Gemini Enterprise: the latched guest URL without `hl` or `idp`.
   // Persisted; must not change.
   virtual std::string GetGuestUrlKey() const = 0;
+  // Identifies this provider for detecting provider changes. Restricted by
+  // `GlicProviderKeyPasskeyProvider`.
+  GlicProviderKey GetProviderKey(GlicProviderKeyPassKey) const {
+    return GetProviderKeyImpl();
+  }
+  // Like `GetProviderKey()`, for tests.
+  GlicProviderKey GetProviderKeyForTesting() const;
   // Whether the web client's data in the webview partition's localStorage is
   // copied into `GlicClientDataStorage` (see `MaybeMigrateGlicLocalStorage()`).
   // Only true for providers whose web client was ever loaded in the webview.
@@ -195,6 +223,11 @@ class GlicProviderSpec {
   // checks shared by all providers (the Glic feature, country, locale,
   // system and OS requirements and FRE consent) still apply.
   virtual bool RequiresGeminiAccountEligibility() const = 0;
+  // Whether this provider authenticates the guest via a Gemini Enterprise
+  // sign-in browser tab rather than Chrome profile primary-account reauth. Also
+  // lets the guest bind `mojom::GeminiEnterpriseHandler` to open its sign-in
+  // and connector OAuth tabs.
+  virtual bool UsesGeicSignIn() const = 0;
   // Returns whether `feature` is enabled for the profile if the provider
   // supports it, otherwise false. For the consumer provider, this checks the
   // feature's flag(s), if it has any. Callers still apply profile requirements
@@ -220,6 +253,10 @@ class GlicProviderSpec {
   // Whether daisy-chained tabs (e.g. tabs opened via CreateTab or link clicks)
   // are automatically pinned as shared context when bound to a Glic instance.
   virtual bool PinOnBindEnabled() const = 0;
+
+ private:
+  // Implements `GetProviderKey()`.
+  virtual GlicProviderKey GetProviderKeyImpl() const = 0;
 };
 
 }  // namespace glic

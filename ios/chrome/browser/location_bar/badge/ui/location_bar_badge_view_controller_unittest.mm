@@ -6,12 +6,15 @@
 
 #import "base/test/ios/wait_util.h"
 #import "base/test/scoped_feature_list.h"
+#import "ios/chrome/browser/badges/ui_bundled/badge_button_factory.h"
+#import "ios/chrome/browser/badges/ui_bundled/incognito_badge_view_controller.h"
 #import "ios/chrome/browser/contextual_panel/entrypoint/ui/contextual_panel_entrypoint_mutator.h"
 #import "ios/chrome/browser/contextual_panel/entrypoint/ui/contextual_panel_entrypoint_visibility_delegate.h"
 #import "ios/chrome/browser/contextual_panel/model/contextual_panel_item_configuration.h"
 #import "ios/chrome/browser/intelligence/features/features.h"
 #import "ios/chrome/browser/location_bar/badge/model/badge_type.h"
 #import "ios/chrome/browser/location_bar/badge/model/location_bar_badge_configuration.h"
+#import "ios/chrome/browser/location_bar/badge/ui/location_bar_badge_constants.h"
 #import "ios/chrome/browser/location_bar/badge/ui/location_bar_badge_item.h"
 #import "ios/chrome/browser/location_bar/badge/ui/location_bar_badge_mutator.h"
 #import "ios/chrome/browser/shared/public/features/features.h"
@@ -72,7 +75,17 @@ class LocationBarBadgeViewControllerTest : public PlatformTest {
                    displayState:display_state];
   }
 
+  // Configures `view_controller_` with an `IncognitoBadgeViewController`.
+  void ConfigureIncognitoBadgeViewController() {
+    BadgeButtonFactory* factory = [[BadgeButtonFactory alloc] init];
+    incognito_badge_view_controller_ =
+        [[IncognitoBadgeViewController alloc] initWithButtonFactory:factory];
+    view_controller_.incognitoBadgeViewController =
+        incognito_badge_view_controller_;
+  }
+
   LocationBarBadgeViewController* view_controller_;
+  IncognitoBadgeViewController* incognito_badge_view_controller_;
   id mock_mutator_;
   id mock_contextual_panel_mutator_;
 };
@@ -389,4 +402,154 @@ TEST_F(LocationBarBadgeViewControllerTest,
   UIButton* button =
       chrome_test_util::FindViewByClass<UIButton>(view_controller_.view);
   EXPECT_NSEQ(button.accessibilityIdentifier, nil);
+}
+
+// Tests that `separatorView` is configured and hidden by default.
+TEST_F(LocationBarBadgeViewControllerTest,
+       SeparatorViewConfiguredAndHiddenByDefault) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndEnableFeature(kLocationBarBadgeMigration);
+
+  [view_controller_ view];
+  UIView* separator_view = chrome_test_util::FindViewById(
+      view_controller_.view, kLocationBarBadgeSeparatorAccessibilityIdentifier);
+  ASSERT_NE(nil, separator_view);
+  EXPECT_TRUE(separator_view.hidden);
+}
+
+// Tests that `setBadgeItems:` displays the separator when items are present and
+// migration is enabled.
+TEST_F(LocationBarBadgeViewControllerTest,
+       SetBadgeItemsShowsSeparatorWhenItemsProvidedAndMigrationEnabled) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndEnableFeature(kLocationBarBadgeMigration);
+
+  [view_controller_ view];
+  LocationBarBadgeItem* badge_item = CreateBadgeItem(
+      [[UIImage alloc] init], LocationBarBadgeDisplayState::kCollapsed);
+
+  [view_controller_ setBadgeItems:@[ badge_item ]];
+
+  UIView* separator_view = chrome_test_util::FindViewById(
+      view_controller_.view, kLocationBarBadgeSeparatorAccessibilityIdentifier);
+  ASSERT_NE(nil, separator_view);
+  EXPECT_FALSE(view_controller_.view.hidden);
+  EXPECT_FALSE(separator_view.hidden);
+
+  // Clearing items should hide the separator along with the view.
+  [view_controller_ setBadgeItems:@[]];
+  EXPECT_TRUE(view_controller_.view.hidden);
+  EXPECT_TRUE(separator_view.hidden);
+}
+
+// Tests that `updateForFullscreenProgress:` hides the separator at progress 0
+// and restores visibility and full alpha at progress 1, even if items were
+// cleared while partially collapsed.
+TEST_F(LocationBarBadgeViewControllerTest,
+       UpdateForFullscreenProgressUpdatesSeparatorVisibilityAndAlpha) {
+  base::test::ScopedFeatureList feature_list(kLocationBarBadgeMigration);
+  [view_controller_ view];
+  LocationBarBadgeItem* badge_item = CreateBadgeItem(
+      [[UIImage alloc] init], LocationBarBadgeDisplayState::kCollapsed);
+  [view_controller_ setBadgeItems:@[ badge_item ]];
+
+  UIView* separator_view = chrome_test_util::FindViewById(
+      view_controller_.view, kLocationBarBadgeSeparatorAccessibilityIdentifier);
+  ASSERT_NE(nil, separator_view);
+
+  [view_controller_ updateForFullscreenProgress:0.0];
+  EXPECT_TRUE(separator_view.hidden);
+
+  // Clear items while collapsed, then restore fullscreen to 1.0 before
+  // re-adding a badge item.
+  [view_controller_ setBadgeItems:@[]];
+  [view_controller_ updateForFullscreenProgress:1.0];
+  [view_controller_ setBadgeItems:@[ badge_item ]];
+  EXPECT_FALSE(separator_view.hidden);
+  EXPECT_EQ(1.0, separator_view.alpha);
+}
+
+// Tests that `separatorView` is not created when migration is disabled.
+TEST_F(LocationBarBadgeViewControllerTest,
+       SeparatorViewNotCreatedWhenMigrationDisabled) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndDisableFeature(kLocationBarBadgeMigration);
+
+  [view_controller_ view];
+  EXPECT_EQ(nil, chrome_test_util::FindViewById(
+                     view_controller_.view,
+                     kLocationBarBadgeSeparatorAccessibilityIdentifier));
+}
+
+// Tests that `setBadgeItems:` displays the badge stack view and separator when
+// migration is enabled, independent of legacy `incognitoBadgeViewController`
+// visibility state.
+TEST_F(LocationBarBadgeViewControllerTest,
+       SetBadgeItemsShowsStackViewWhenLegacyIncognitoBadgeHidden) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndEnableFeature(kLocationBarBadgeMigration);
+
+  [view_controller_ view];
+  UIStackView* badge_stack_view = chrome_test_util::FindViewById<UIStackView>(
+      view_controller_.view, kLocationBarBadgeStackViewAccessibilityIdentifier);
+  ASSERT_NE(nil, badge_stack_view);
+
+  ConfigureIncognitoBadgeViewController();
+  // Showing the legacy incognito badge under migration does not mark the
+  // unified location bar badge visible before badge items arrive, and the
+  // legacy incognito view remains hidden.
+  [view_controller_ setIncognitoBadgeViewHidden:NO];
+  EXPECT_TRUE(view_controller_.view.hidden);
+  EXPECT_TRUE(incognito_badge_view_controller_.view.hidden);
+
+  LocationBarBadgeItem* badge_item = CreateBadgeItem(
+      [[UIImage alloc] init], LocationBarBadgeDisplayState::kCollapsed);
+  [view_controller_ setBadgeItems:@[ badge_item ]];
+
+  EXPECT_FALSE(view_controller_.view.hidden);
+  EXPECT_FALSE(badge_stack_view.hidden);
+  UIView* separator_view = chrome_test_util::FindViewById(
+      view_controller_.view, kLocationBarBadgeSeparatorAccessibilityIdentifier);
+  ASSERT_NE(nil, separator_view);
+  EXPECT_FALSE(separator_view.hidden);
+
+  // Hiding the legacy incognito badge under migration does not hide active
+  // badge items.
+  [view_controller_ setIncognitoBadgeViewHidden:YES];
+  EXPECT_FALSE(view_controller_.view.hidden);
+  EXPECT_FALSE(badge_stack_view.hidden);
+
+  // Clearing items should hide the badge, stack view, and separator.
+  [view_controller_ setBadgeItems:@[]];
+  EXPECT_TRUE(view_controller_.view.hidden);
+  EXPECT_TRUE(badge_stack_view.hidden);
+  EXPECT_TRUE(separator_view.hidden);
+}
+
+// Tests that the legacy incognito badge view drives badge and stack view
+// visibility when migration is disabled.
+TEST_F(LocationBarBadgeViewControllerTest,
+       LegacyIncognitoBadgeDrivesStackViewVisibilityWhenMigrationDisabled) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndDisableFeature(kLocationBarBadgeMigration);
+
+  [view_controller_ view];
+  UIStackView* badge_stack_view = chrome_test_util::FindViewById<UIStackView>(
+      view_controller_.view, kLocationBarBadgeStackViewAccessibilityIdentifier);
+  ASSERT_NE(nil, badge_stack_view);
+
+  ConfigureIncognitoBadgeViewController();
+  EXPECT_TRUE(view_controller_.view.hidden);
+  EXPECT_TRUE(badge_stack_view.hidden);
+
+  [view_controller_ setIncognitoBadgeViewHidden:NO];
+  EXPECT_FALSE(view_controller_.view.hidden);
+  EXPECT_FALSE(badge_stack_view.hidden);
+
+  [view_controller_ setIncognitoBadgeViewHidden:YES];
+  EXPECT_TRUE(view_controller_.view.hidden);
+  EXPECT_TRUE(badge_stack_view.hidden);
+  EXPECT_EQ(nil, chrome_test_util::FindViewById(
+                     view_controller_.view,
+                     kLocationBarBadgeSeparatorAccessibilityIdentifier));
 }

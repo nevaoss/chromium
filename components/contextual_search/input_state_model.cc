@@ -964,6 +964,19 @@ void InputStateModel::EnableDynamicAimFulfillment() {
   NotifySubscribers();
 }
 
+void InputStateModel::SetServerSrpInputMode(
+    std::optional<SrpInputMode> server_srp_input_mode) {
+  if (server_srp_input_mode_ == server_srp_input_mode) {
+    return;
+  }
+  server_srp_input_mode_ = server_srp_input_mode;
+  if (!dynamic_aim_fulfillment_enabled_) {
+    return;
+  }
+  UpdateDisabledState();
+  NotifySubscribers();
+}
+
 void InputStateModel::EnterAimMode() {
   aim_mode_active_ = true;
   UpdateDisabledState();
@@ -973,6 +986,7 @@ void InputStateModel::EnterAimMode() {
 void InputStateModel::RecomputeRouting() {
   if (!dynamic_aim_fulfillment_enabled_) {
     state_.will_fulfill_in_aim = true;
+    fulfillment_url_params_.clear();
     return;
   }
   std::vector<FileInfo> file_infos;
@@ -982,10 +996,14 @@ void InputStateModel::RecomputeRouting() {
     pending_tabs =
         GetPendingTabContextCount(*session_handle_, file_infos.size());
   }
+  const SrpInputMode srp_input_mode =
+      omnibox::kDynamicAimFulfillmentUseServerInputRules.Get() &&
+              server_srp_input_mode_.has_value()
+          ? *server_srp_input_mode_
+          : SrpInputModeFromFeatureParams();
   const FulfillmentDecision decision = ComputeFulfillment(
       state_, aim_mode_active_, CountAttachments(file_infos, pending_tabs),
-      EligibleAttachmentsForMode(SrpInputModeFromFeatureParams()),
-      has_valid_config_);
+      EligibleAttachmentsForMode(srp_input_mode), has_valid_config_);
   state_.will_fulfill_in_aim = decision.will_fulfill_in_aim;
   // Going to AIM enters AI Mode, unless it's only because no config has
   // arrived yet.
@@ -993,6 +1011,7 @@ void InputStateModel::RecomputeRouting() {
     aim_mode_active_ = true;
   }
   state_.active_model = decision.model;
+  fulfillment_url_params_ = decision.url_params;
 }
 
 void InputStateModel::UpdateHintText() {
@@ -1095,6 +1114,16 @@ std::map<std::string, std::string> InputStateModel::GetAdditionalQueryParams() {
 
 const InputState& InputStateModel::GetInputState() const {
   return state_;
+}
+
+FulfillmentDecision InputStateModel::GetFulfillmentDecision() {
+  FulfillmentDecision decision;
+  decision.will_fulfill_in_aim = state_.will_fulfill_in_aim;
+  decision.model = state_.active_model;
+  decision.url_params = dynamic_aim_fulfillment_enabled_
+                            ? fulfillment_url_params_
+                            : GetAdditionalQueryParams();
+  return decision;
 }
 
 void InputStateModel::SetLensCrop(const std::string& data_uri) {

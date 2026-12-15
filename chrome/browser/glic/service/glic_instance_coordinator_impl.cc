@@ -150,11 +150,13 @@ GlicInstanceCoordinatorImpl::GlicInstanceCoordinatorImpl(
       this, profile_, enabling);
   onboarding_tracker_ =
       std::make_unique<GlicOnboardingTracker>(profile_, enabling);
-  wayfinding_controller_ = std::make_unique<GlicWayfindingController>(
-      profile_->GetPrefs(),
-      /*was_opened_before=*/!profile_->GetPrefs()
-          ->GetTime(prefs::kGlicLastInvokedTime)
-          .is_null());
+  if (base::FeatureList::IsEnabled(features::kGlicAskGeminiWayfinding)) {
+    wayfinding_controller_ = std::make_unique<GlicWayfindingController>(
+        profile_->GetPrefs(),
+        /*was_opened_before=*/!profile_->GetPrefs()
+            ->GetTime(prefs::kGlicLastInvokedTime)
+            .is_null());
+  }
   metrics_.StartPeriodicMetricsRecording();
 }
 
@@ -289,6 +291,30 @@ void GlicInstanceCoordinatorImpl::OnFreOptInShown(ukm::SourceId source_id) {
   }
 }
 
+void GlicInstanceCoordinatorImpl::OnUserLeftPanel(
+    BrowserWindowInterface& window) {
+  // Glic may be reshown on the newly active tab, e.g. one it was already open
+  // in or one opened from a link in the panel, so check after that happens.
+  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE,
+      base::BindOnce(&GlicInstanceCoordinatorImpl::MaybeReportUserLeftPanel,
+                     weak_ptr_factory_.GetWeakPtr(), window.GetWeakPtr()));
+}
+
+void GlicInstanceCoordinatorImpl::MaybeReportUserLeftPanel(
+    base::WeakPtr<BrowserWindowInterface> window) {
+  if (!window || !wayfinding_controller_) {
+    return;
+  }
+  TabListInterface* tab_list = TabListInterface::From(window.get());
+  tabs::TabInterface* tab = tab_list ? tab_list->GetActiveTab() : nullptr;
+  if (!tab || GlicSidePanelCoordinator::IsShowing(tab)) {
+    return;
+  }
+  // Resolved now, not at construction, so the provider is known.
+  wayfinding_controller_->OnUserLeftPanel(GlicMetricReporter(profile_));
+}
+
 void GlicInstanceCoordinatorImpl::OnPrimaryAccountChanged(
     const signin::PrimaryAccountChangeEvent& event_details) {
   if (event_details.GetEventTypeFor(signin::ConsentLevel::kSignin) ==
@@ -410,6 +436,10 @@ bool GlicInstanceCoordinatorImpl::IsConversationPanelShowingForTab(
 GlicInstanceCoordinator::ActivateTabResult
 GlicInstanceCoordinatorImpl::ActivateTabWithConversation(
     const std::string& conversation_id) {
+  if (IsAnyBrowserLockedFullscreen()) {
+    return GlicInstanceCoordinator::ActivateTabResult::kLockedFullscreen;
+  }
+
   GlicInstanceImpl* instance =
       GetInstanceImplForConversationId(conversation_id);
   if (!instance) {
@@ -711,14 +741,14 @@ void GlicInstanceCoordinatorImpl::RemoveAllInstances(
   }
 }
 
-base::WeakPtr<GlicInstance> GlicInstanceCoordinatorImpl::Invoke(
+GlicInvocationHandle GlicInstanceCoordinatorImpl::Invoke(
     GlicInvokeOptions options) {
   return InvokeInternal(std::nullopt, std::move(options),
                         GlicInvokeWithAutoSubmitOptions(),
                         GlicInvokeEntryPath::kInvoke);
 }
 
-base::WeakPtr<GlicInstance> GlicInstanceCoordinatorImpl::InvokeWithAutoSubmit(
+GlicInvocationHandle GlicInstanceCoordinatorImpl::InvokeWithAutoSubmit(
     InvokeWithAutoSubmitPasskey auto_submit_passkey,
     GlicInvokeOptions options) {
   return InvokeInternal(auto_submit_passkey, std::move(options),
@@ -726,7 +756,7 @@ base::WeakPtr<GlicInstance> GlicInstanceCoordinatorImpl::InvokeWithAutoSubmit(
                         GlicInvokeEntryPath::kInvokeWithAutoSubmit);
 }
 
-base::WeakPtr<GlicInstance> GlicInstanceCoordinatorImpl::InvokeWithAutoSubmit(
+GlicInvocationHandle GlicInstanceCoordinatorImpl::InvokeWithAutoSubmit(
     InvokeWithAutoSubmitPasskey auto_submit_passkey,
     GlicInvokeOptions options,
     GlicInvokeWithAutoSubmitOptions auto_submit_options) {
@@ -735,7 +765,7 @@ base::WeakPtr<GlicInstance> GlicInstanceCoordinatorImpl::InvokeWithAutoSubmit(
                         GlicInvokeEntryPath::kInvokeWithAutoSubmit);
 }
 
-base::WeakPtr<GlicInstanceImpl> GlicInstanceCoordinatorImpl::InvokeInternal(
+GlicInvocationHandle GlicInstanceCoordinatorImpl::InvokeInternal(
     std::optional<InvokeWithAutoSubmitPasskey> auto_submit_passkey,
     GlicInvokeOptions options,
     GlicInvokeWithAutoSubmitOptions auto_submit_options,
@@ -946,11 +976,6 @@ base::WeakPtr<GlicInstanceImpl> GlicInstanceCoordinatorImpl::InvokeInternal(
       profile_, instance->GetSharingManagerInternal(), target_for_pinning,
       auto_submit_passkey.has_value(), options);
 
-  // Route eligible profiles to Android native FRE.
-  if (CanUseNativeFre(options, profile_)) {
-    options.fre_override = mojom::FreOverride::kNativeFre;
-  }
-
   // Only invocations that send an invoke message to the web client conflict
   // with each other. Invocations that merely show the UI can safely run
   // simultaneously with any other invocation on the same instance. The toggle
@@ -976,16 +1001,30 @@ base::WeakPtr<GlicInstanceImpl> GlicInstanceCoordinatorImpl::InvokeInternal(
     }
   }
 
+  // Route eligible profiles to Android native FRE. Keep after the rejections
+  // above: this logs, and can activate the Finch study.
+  const NativeFreSelectionOutcome fre_selection =
+      GetNativeFreSelectionOutcome(options, profile_);
+  metrics_.RecordNativeFreSelectionOutcome(fre_selection);
+  if (fre_selection == NativeFreSelectionOutcome::kNative) {
+    options.fre_override = mojom::FreOverride::kNativeFre;
+  }
+
   auto handler = std::make_unique<GlicInvokeHandler>(
       *instance, resolved_target, std::move(options),
       std::move(auto_submit_options), auto_submit_passkey, std::move(metrics),
       base::BindOnce(&GlicInstanceCoordinatorImpl::OnInvokeHandlerComplete,
                      base::Unretained(this)));
   GlicInvokeHandler* handler_ptr = handler.get();
+  base::WeakPtr<GlicInstance> weak_instance = instance->GetWeakPtr();
+  base::RepeatingClosure cancel_closure =
+      base::BindRepeating(&GlicInvokeHandler::Cancel, handler_ptr->GetWeakPtr(),
+                          GlicInvokeError::kCancelled);
   invoke_handlers_.emplace(instance, std::move(handler));
   handler_ptr->Invoke();
 
-  return instance->GetWeakPtr();
+  return GlicInvocationHandle(std::move(weak_instance),
+                              std::move(cancel_closure));
 }
 
 GlicInvokeHandler* GlicInstanceCoordinatorImpl::FindClientInvokeHandler(
@@ -1025,7 +1064,10 @@ void GlicInstanceCoordinatorImpl::CloseAndShutdownInstanceWithFrame(
   for (auto& [id, instance] : instances_) {
     if (instance &&
         instance->host().IsWebContentPresentAndMatches(render_frame_host)) {
+      // Shutdown() destroys the WebContents that owns `render_frame_host`, so
+      // it must not be used after this point.
       instance->Shutdown();
+      return;
     }
   }
 }
@@ -1187,7 +1229,7 @@ size_t GlicInstanceCoordinatorImpl::ComputeTargetMaxAwakeInstancesLimit()
   CHECK(base::FeatureList::IsEnabled(kGlicMaxAwakeInstances));
   const size_t baseline_limit =
       static_cast<size_t>(std::max(1, kGlicMaxAwakeInstancesLimit.Get()));
-  if (!base::FeatureList::IsEnabled(base::kStatefulMemoryPressure)) {
+  if (!base::ShouldUseStatefulMemoryPressure(kMemoryConsumerName)) {
     return baseline_limit;
   }
 
@@ -1319,13 +1361,14 @@ void GlicInstanceCoordinatorImpl::InvokeAndLogToggle(
   if (ShouldUseTrustFirstInlineFre(profile_)) {
     invoke_options.fre_override = mojom::FreOverride::kTrustFirstInline;
   }
-  auto weak_instance = InvokeInternal(std::nullopt, std::move(invoke_options),
-                                      GlicInvokeWithAutoSubmitOptions(),
-                                      GlicInvokeEntryPath::kToggle,
-                                      std::move(invocation_tracker));
-  if (weak_instance) {
-    weak_instance->instance_metrics().OnToggle(source, key,
-                                               /*is_showing=*/false);
+  GlicInvocationHandle handle = InvokeInternal(
+      std::nullopt, std::move(invoke_options),
+      GlicInvokeWithAutoSubmitOptions(), GlicInvokeEntryPath::kToggle,
+      std::move(invocation_tracker));
+  if (auto* instance =
+          static_cast<GlicInstanceImpl*>(handle.instance().get())) {
+    instance->instance_metrics().OnToggle(source, key,
+                                          /*is_showing=*/false);
   }
 }
 
@@ -1670,7 +1713,7 @@ void GlicInstanceCoordinatorImpl::OnUpdateMemoryLimit() {
   web_contents_warming_pool_->OnUpdateMemoryLimit(memory_limit());
 
   if (!base::FeatureList::IsEnabled(kGlicMaxAwakeInstances) ||
-      !base::FeatureList::IsEnabled(base::kStatefulMemoryPressure)) {
+      !base::ShouldUseStatefulMemoryPressure(kMemoryConsumerName)) {
     return;
   }
 
@@ -1683,7 +1726,7 @@ void GlicInstanceCoordinatorImpl::OnReleaseMemory() {
   web_contents_warming_pool_->OnReleaseMemory();
 
   if (!base::FeatureList::IsEnabled(kGlicMaxAwakeInstances) ||
-      !base::FeatureList::IsEnabled(base::kStatefulMemoryPressure)) {
+      !base::ShouldUseStatefulMemoryPressure(kMemoryConsumerName)) {
     if (memory_limit() <= base::kCriticalMemoryPressureThreshold) {
       TrimAwakeInstancesTo(0u);
     }

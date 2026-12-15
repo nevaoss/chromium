@@ -8,6 +8,7 @@ import android.content.Context;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewStub;
 import android.widget.ScrollView;
 
 import androidx.activity.OnBackPressedCallback;
@@ -19,6 +20,7 @@ import org.chromium.base.supplier.NonNullObservableSupplier;
 import org.chromium.base.supplier.ObservableSuppliers;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
+import org.chromium.components.browser_ui.adaptive_ui.AdaptiveUiProperties.SecondaryButtonBehavior;
 import org.chromium.components.browser_ui.bottomsheet.BottomSheetContent;
 import org.chromium.components.browser_ui.bottomsheet.BottomSheetController;
 import org.chromium.components.browser_ui.bottomsheet.BottomSheetController.SheetState;
@@ -28,9 +30,8 @@ import org.chromium.components.browser_ui.bottomsheet.BottomSheetType;
 import org.chromium.components.browser_ui.bottomsheet.UserCriticalFeature;
 import org.chromium.ui.modelutil.PropertyKey;
 import org.chromium.ui.modelutil.PropertyModel;
-import org.chromium.ui.modelutil.PropertyModel.ReadableBooleanPropertyKey;
+import org.chromium.ui.modelutil.PropertyModel.ReadableFloatPropertyKey;
 import org.chromium.ui.modelutil.PropertyModel.ReadableIntPropertyKey;
-import org.chromium.ui.modelutil.PropertyModel.ReadableObjectPropertyKey;
 import org.chromium.ui.modelutil.PropertyModelChangeProcessor;
 
 /**
@@ -48,15 +49,21 @@ import org.chromium.ui.modelutil.PropertyModelChangeProcessor;
 @NullMarked
 final class AdaptiveUiSheetCoordinator
         implements AdaptiveUiControllerImpl.Presenter, BottomSheetContent {
+    // Matches the bottom sheet's default half height ratio, which isn't public.
+    private static final float DEFAULT_HALF_HEIGHT_RATIO = 0.75f;
+
     private final PropertyModel mModel;
     private final @AdaptiveUiScope int mScope;
     private final boolean mIsUserInitiated;
     private final @UserCriticalFeature int mUserCriticalFeature;
+    private final @SheetState int mInitialState;
     private final BottomSheetController mBottomSheetController;
     private final Runnable mOnShown;
     private final Callback<Integer> mOnDismissed;
     private final View mContentView;
-    private final ScrollView mScrollView;
+    // The sheet's own scroll view around the description, custom view and footer. Null when the
+    // custom view scrolls itself: the body is then laid out without it.
+    private final @Nullable ScrollView mBodyScrollView;
     private final ViewGroup mCustomViewContainer;
     private final PropertyModelChangeProcessor<PropertyModel, View, PropertyKey> mChangeProcessor;
     private final BottomSheetObserver mSheetObserver =
@@ -126,6 +133,8 @@ final class AdaptiveUiSheetCoordinator
      * @param isUserInitiated Whether the sheet is triggered by an explicit user action.
      * @param userCriticalFeature The approved {@link UserCriticalFeature} for sheet precedence, or
      *     {@link UserCriticalFeature#NONE}.
+     * @param initialState The {@link SheetState} the sheet opens in: {@link SheetState#FULL} (sized
+     *     to its content) or {@link SheetState#HALF}.
      * @param bottomSheetController The window's {@link BottomSheetController} that shows the sheet.
      * @param onShown Runs once, when the {@link BottomSheetController} takes this content (the
      *     sheet starts opening). Not run again if the sheet is suppressed or re-queued and later
@@ -141,6 +150,7 @@ final class AdaptiveUiSheetCoordinator
             @AdaptiveUiScope int scope,
             boolean isUserInitiated,
             @UserCriticalFeature int userCriticalFeature,
+            @SheetState int initialState,
             BottomSheetController bottomSheetController,
             Runnable onShown,
             Callback<Integer> onDismissed) {
@@ -148,32 +158,40 @@ final class AdaptiveUiSheetCoordinator
         mScope = scope;
         mIsUserInitiated = isUserInitiated;
         mUserCriticalFeature = userCriticalFeature;
+        mInitialState = initialState;
         mBottomSheetController = bottomSheetController;
         mOnShown = onShown;
         mOnDismissed = onDismissed;
         // TODO(crbug.com/580967946): Confirm sheet layout and dimensions with UX.
         mContentView =
                 LayoutInflater.from(context).inflate(R.layout.adaptive_ui_sheet, /* root= */ null);
-        mScrollView = mContentView.findViewById(R.id.adaptive_ui_sheet_scroll_view);
+        // Inflating without a root drops the layout params of the XML root, and the sheet would
+        // then add this view as MATCH_PARENT. On phones a WRAP_CONTENT sheet lays its container
+        // out at the full container height and only shows the content's wrapped height, so a
+        // MATCH_PARENT view would push the button bar below the screen. A half sheet uses
+        // RESIZE_CONTENT, which sizes the container to the sheet, so its view fills it.
+        mContentView.setLayoutParams(
+                new ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        isHalfSheet()
+                                ? ViewGroup.LayoutParams.MATCH_PARENT
+                                : ViewGroup.LayoutParams.WRAP_CONTENT));
+        ViewStub bodyStub = mContentView.findViewById(R.id.adaptive_ui_sheet_body_stub);
+        bodyStub.setLayoutResource(
+                model.get(AdaptiveUiProperties.CUSTOM_VIEW_SCROLLS_ITSELF)
+                        ? R.layout.adaptive_ui_sheet_body_self_scrolling
+                        : R.layout.adaptive_ui_sheet_body);
+        bodyStub.inflate();
+        mBodyScrollView = mContentView.findViewById(R.id.adaptive_ui_sheet_scroll_view);
         mCustomViewContainer =
                 mContentView.findViewById(R.id.adaptive_ui_sheet_custom_view_container);
 
         mContentView
                 .findViewById(R.id.adaptive_ui_sheet_primary_button)
-                .setOnClickListener(
-                        v ->
-                                onActionButtonClicked(
-                                        AdaptiveUiProperties.ON_PRIMARY_BUTTON_CLICKED,
-                                        AdaptiveUiProperties.PRIMARY_BUTTON_KEEPS_OPEN,
-                                        DismissReason.PRIMARY_ACTION));
+                .setOnClickListener(v -> onPrimaryButtonClicked());
         mContentView
                 .findViewById(R.id.adaptive_ui_sheet_secondary_button)
-                .setOnClickListener(
-                        v ->
-                                onActionButtonClicked(
-                                        AdaptiveUiProperties.ON_SECONDARY_BUTTON_CLICKED,
-                                        AdaptiveUiProperties.SECONDARY_BUTTON_KEEPS_OPEN,
-                                        DismissReason.SECONDARY_ACTION));
+                .setOnClickListener(v -> onSecondaryButtonClicked());
         mContentView
                 .findViewById(R.id.adaptive_ui_sheet_close_button)
                 .setOnClickListener(v -> requestDismiss(DismissReason.CLOSE_BUTTON));
@@ -256,7 +274,11 @@ final class AdaptiveUiSheetCoordinator
 
     @Override
     public int getVerticalScrollOffset() {
-        return mScrollView.getScrollY();
+        if (mBodyScrollView != null) return mBodyScrollView.getScrollY();
+        // BottomSheetCoordinator#isContentScrolledToTop only checks `<= 0` (so a downward swipe
+        // scrolls inner content up before dragging the sheet), so returning 1 or 0 suffices.
+        View customView = mModel.get(AdaptiveUiProperties.CUSTOM_VIEW);
+        return customView != null && canScrollUp(customView) ? 1 : 0;
     }
 
     /**
@@ -288,8 +310,35 @@ final class AdaptiveUiSheetCoordinator
     }
 
     @Override
+    public boolean showHandlebar() {
+        return mModel.get(AdaptiveUiProperties.SHOW_SHEET_HANDLEBAR);
+    }
+
+    @Override
+    public float getHalfHeightRatio() {
+        // The BottomSheetController opens the sheet in its lowest enabled state, so enabling the
+        // half state makes the sheet open at the half height.
+        if (!isHalfSheet()) return HeightMode.DISABLED;
+        float halfRatio =
+                getCustomRatio(AdaptiveUiProperties.SHEET_HALF_HEIGHT_RATIO, HeightMode.DEFAULT);
+        // A half height above the full height would open the sheet above its full height.
+        assert (halfRatio == HeightMode.DEFAULT ? DEFAULT_HALF_HEIGHT_RATIO : halfRatio)
+                        <= getMaxResizeContentHeightRatio()
+                : "The half height ratio must not be above the full height ratio.";
+        return halfRatio;
+    }
+
+    @Override
     public float getFullHeightRatio() {
-        return HeightMode.WRAP_CONTENT;
+        // A WRAP_CONTENT full height disables the half state, so a half sheet resizes its content
+        // to the sheet height instead, which keeps the button bar on screen at the half height.
+        return isHalfSheet() ? HeightMode.RESIZE_CONTENT : HeightMode.WRAP_CONTENT;
+    }
+
+    @Override
+    public float getMaxResizeContentHeightRatio() {
+        // With RESIZE_CONTENT, this caps the full height of a half sheet.
+        return getCustomRatio(AdaptiveUiProperties.SHEET_FULL_HEIGHT_RATIO, MAX_HEIGHT_RATIO);
     }
 
     @Override
@@ -344,21 +393,47 @@ final class AdaptiveUiSheetCoordinator
         return getAccessibilityStringId(AdaptiveUiProperties.SHEET_CLOSED_ACCESSIBILITY_STRING_ID);
     }
 
+    /** Returns the ratio set for {@code key}, or {@code defaultRatio} if it's unset. */
+    private float getCustomRatio(ReadableFloatPropertyKey key, float defaultRatio) {
+        float ratio = mModel.get(key);
+        assert ratio >= 0f && ratio <= MAX_HEIGHT_RATIO : "Invalid sheet height ratio: " + ratio;
+        return ratio > 0f ? ratio : defaultRatio;
+    }
+
     /** Returns the string ID set for {@code key}, or the generic description if it's unset. */
     private @StringRes int getAccessibilityStringId(ReadableIntPropertyKey key) {
         int id = mModel.get(key);
         return id != 0 ? id : R.string.bottom_sheet_accessibility_description;
     }
 
-    private void onActionButtonClicked(
-            ReadableObjectPropertyKey<@Nullable Runnable> callbackKey,
-            ReadableBooleanPropertyKey keepsOpenKey,
-            @DismissReason int reason) {
+    private void onPrimaryButtonClicked() {
         if (isDismissing() || isWithinButtonTapProtectionPeriod()) return;
-        Runnable callback = mModel.get(callbackKey);
+        Runnable callback = mModel.get(AdaptiveUiProperties.ON_PRIMARY_BUTTON_CLICKED);
         if (callback != null) callback.run();
-        if (mModel.get(keepsOpenKey)) return;
-        requestDismiss(reason);
+        if (mModel.get(AdaptiveUiProperties.PRIMARY_BUTTON_KEEPS_OPEN)) return;
+        requestDismiss(DismissReason.PRIMARY_ACTION);
+    }
+
+    private void onSecondaryButtonClicked() {
+        if (isDismissing() || isWithinButtonTapProtectionPeriod()) return;
+        switch (mModel.get(AdaptiveUiProperties.SECONDARY_BUTTON_BEHAVIOR)) {
+            case SecondaryButtonBehavior.CLOSE:
+                requestDismiss(DismissReason.SECONDARY_ACTION);
+                return;
+            case SecondaryButtonBehavior.ACTION_THEN_STAY_OPEN:
+                runSecondaryButtonCallback();
+                return;
+            case SecondaryButtonBehavior.ACTION_THEN_DISMISS:
+            default:
+                runSecondaryButtonCallback();
+                requestDismiss(DismissReason.SECONDARY_ACTION);
+                return;
+        }
+    }
+
+    private void runSecondaryButtonCallback() {
+        Runnable callback = mModel.get(AdaptiveUiProperties.ON_SECONDARY_BUTTON_CLICKED);
+        if (callback != null) callback.run();
     }
 
     private boolean isWithinButtonTapProtectionPeriod() {
@@ -369,6 +444,29 @@ final class AdaptiveUiSheetCoordinator
         boolean blocked = now <= mTapProtectionStartTimestampMs + durationMs;
         mTapProtectionStartTimestampMs = now;
         return blocked;
+    }
+
+    /**
+     * Whether {@code view} or a visible descendant is scrolled down. Uses {@link
+     * View#canScrollVertically}({@code -1}) because {@code RecyclerView#getScrollY()} is always 0
+     * and {@code View#computeVerticalScrollOffset()} is protected.
+     */
+    private static boolean canScrollUp(View view) {
+        if (view.getVisibility() != View.VISIBLE) return false;
+        if (view.canScrollVertically(-1)) return true;
+        if (!(view instanceof ViewGroup group)) return false;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            if (canScrollUp(group.getChildAt(i))) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Whether the sheet opens at the half height. A half sheet takes its height from a ratio of the
+     * screen and resizes its content to fit; any other sheet wraps its content.
+     */
+    private boolean isHalfSheet() {
+        return mInitialState == SheetState.HALF;
     }
 
     private static boolean isSettledOpenState(@SheetState int state) {
@@ -410,6 +508,7 @@ final class AdaptiveUiSheetCoordinator
             case DismissReason.NAVIGATION:
             case DismissReason.TAB_SWITCHED:
             case DismissReason.TAB_CLOSED:
+            case DismissReason.DISMISSED_BY_FEATURE:
             default:
                 return StateChangeReason.NONE;
         }

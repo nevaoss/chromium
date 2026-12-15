@@ -77,6 +77,19 @@ import java.util.Set;
  */
 @NullMarked
 class AccountSelectionMediator {
+    /** Replaces the passive mode sheet with the active mode one. */
+    interface ActiveSheetSwitcher {
+        /**
+         * Replaces the passive mode sheet with the active mode sheet's request permission dialog
+         * for {@code account}, which the user selected in the passive mode sheet.
+         */
+        void switchToActiveSheetForPermission(
+                RelyingPartyData rpData,
+                List<Account> accounts,
+                List<IdentityProviderData> idpDataList,
+                Account account);
+    }
+
     private boolean mRegisteredObservers;
     private boolean mWasDismissed;
     private boolean mCanShowUi = true;
@@ -97,6 +110,8 @@ class AccountSelectionMediator {
     private final TabObserver mTabObserver;
     private final Context mContext;
     private final ModalDialogManager mModalDialogManager;
+    // Replaces the passive mode sheet with the active mode one. Non-null exactly in passive mode.
+    private final @Nullable ActiveSheetSwitcher mActiveSheetSwitcher;
 
     // Amount of time during which we ignore inputs. Note that this is timed from when we invoke the
     // methods to show the accounts, so it does include any time spent animating the sheet into
@@ -116,24 +131,29 @@ class AccountSelectionMediator {
     private @MonotonicNonNull IdentityCredentialTokenError mError;
     private @Nullable UkmRecorder mUkmRecorder;
 
-    // All of the user's accounts. Populated only when showAccounts() is invoked.
+    // All of the user's accounts. Populated only when `showAccounts()` or
+    // `showRequestPermissionFromPassiveSheet()` is invoked.
     private @MonotonicNonNull List<Account> mAccounts;
 
-    // All of the IDPs involved in the dialog. Populated only when showAccounts() is invoked, as
-    // otherwise `mIdpMetadataForLoginOrError` is used.
+    // All of the IDPs involved in the dialog. Populated only when `showAccounts()` or
+    // `showRequestPermissionFromPassiveSheet()` is invoked, as otherwise
+    // `mIdpMetadataForLoginOrError` is used.
     private @Nullable List<IdentityProviderData> mIdpDataListForShowAccounts;
 
     // The metadata of the IDP involved in the dialog when we show something different from
     // showAccounts(): mismatch UI or error dialog.
     private @Nullable IdentityProviderMetadata mIdpMetadataForLoginOrError;
 
-    // Whether the current state of the dialog involves multiple IDPs.
-    private boolean mIsMultipleIdps;
+    // Whether the current state of the dialog involves multiple IDPs: the loading sheet of a
+    // multi-IDP request, or a sheet whose accounts and IDPs span more than one IDP (in active mode,
+    // this includes IDPs that have no account rows). False once a multi-IDP dialog narrows to a
+    // single account's IDP (e.g. for the permission, verifying or error UI).
+    private boolean mIsShowingMultipleIdps;
 
-    // Whether the request involves multiple IDPs: the IDPs requested while the loading sheet is
-    // shown, then the IDPs passed to showAccounts(). Unlike `mIsMultipleIdps`, it stays set after
-    // the user picks an account.
-    private boolean mIsMultipleIdpsRequest;
+    // Whether this is a multi-IDP request: based on the IDPs requested while the loading sheet is
+    // shown, then on the IDPs passed to showAccounts(). Unlike `mIsShowingMultipleIdps`, it stays
+    // set after the dialog narrows to a single account's IDP.
+    private boolean mIsMultiIdpRequest;
 
     // The account that the user has selected.
     private @Nullable Account mSelectedAccount;
@@ -173,6 +193,10 @@ class AccountSelectionMediator {
     // could mean that the user successfully completed the login to IDP flow.
     private boolean mIsLoadingDialogLoginToIdpClosed;
 
+    // Whether this active mode sheet replaced the passive mode sheet of a passive mode request,
+    // through `showRequestPermissionFromPassiveSheet()`.
+    private boolean mSwitchedFromPassiveSheet;
+
     private final KeyboardVisibilityListener mKeyboardVisibilityListener =
             new KeyboardVisibilityListener() {
                 @Override
@@ -196,8 +220,10 @@ class AccountSelectionMediator {
             @RpMode.EnumType int rpMode,
             Context context,
             ModalDialogManager modalDialogManager,
-            boolean canShowUi) {
+            boolean canShowUi,
+            @Nullable ActiveSheetSwitcher activeSheetSwitcher) {
         assert tab != null;
+        assert (rpMode == RpMode.PASSIVE) == (activeSheetSwitcher != null);
         mTab = tab;
         assert delegate != null;
         mDelegate = delegate;
@@ -211,6 +237,7 @@ class AccountSelectionMediator {
         mModalDialogManager = modalDialogManager;
         mLastSheetSeen = mBottomSheetContent;
         mCanShowUi = canShowUi;
+        mActiveSheetSwitcher = activeSheetSwitcher;
         if (mTab != null && mTab.getWebContents() != null) {
             mUkmRecorder = new UkmRecorder(mTab.getWebContents(), "Blink.FedCm");
         }
@@ -418,13 +445,7 @@ class AccountSelectionMediator {
         showAccountsInternal(/* newAccounts= */ null);
     }
 
-    private PropertyModel createHeaderItem(
-            @HeaderType int headerType,
-            String rpForDisplay,
-            String iframeForDisplay,
-            @Nullable String idpForDisplay,
-            @RpContext.EnumType int rpContext,
-            Boolean isMultipleIdps) {
+    private PropertyModel createHeaderItem(String rpForDisplay, String iframeForDisplay) {
         Runnable closeOnClickRunnable = null;
         if (!mBottomSheetController.willShowFrameworkCloseButton(mBottomSheetContent)) {
             closeOnClickRunnable =
@@ -438,18 +459,18 @@ class AccountSelectionMediator {
                 .with(HeaderProperties.HEADER_ICON, mHeaderIcon)
                 .with(HeaderProperties.RP_BRAND_ICON, mRpBrandIcon)
                 .with(HeaderProperties.CLOSE_ON_CLICK_LISTENER, closeOnClickRunnable)
-                .with(HeaderProperties.IDP_FOR_DISPLAY, idpForDisplay)
+                .with(HeaderProperties.IDP_FOR_DISPLAY, mIdpForDisplay)
                 .with(HeaderProperties.RP_FOR_DISPLAY, rpForDisplay)
                 .with(HeaderProperties.IFRAME_FOR_DISPLAY, iframeForDisplay)
-                .with(HeaderProperties.TYPE, headerType)
-                .with(HeaderProperties.RP_CONTEXT, rpContext)
+                .with(HeaderProperties.TYPE, mHeaderType)
+                .with(HeaderProperties.RP_CONTEXT, mRpContext)
                 .with(HeaderProperties.RP_MODE, mRpMode)
                 .with(
                         HeaderProperties.IS_MULTIPLE_ACCOUNT_CHOOSER,
                         mSelectedAccount == null && mAccounts != null && mAccounts.size() > 1)
                 .with(HeaderProperties.SET_FOCUS_VIEW_CALLBACK, this::setFocusView)
-                .with(HeaderProperties.IS_MULTIPLE_IDPS, isMultipleIdps)
-                .with(HeaderProperties.IS_MULTIPLE_IDPS_REQUEST, mIsMultipleIdpsRequest)
+                .with(HeaderProperties.IS_SHOWING_MULTIPLE_IDPS, mIsShowingMultipleIdps)
+                .with(HeaderProperties.IS_MULTI_IDP_REQUEST, mIsMultiIdpRequest)
                 .build();
     }
 
@@ -524,16 +545,10 @@ class AccountSelectionMediator {
         return currentTime - mComponentShowTime > POTENTIALLY_UNINTENDED_INPUT_THRESHOLD;
     }
 
-    private boolean isValidBrandIcon(@Nullable Bitmap bitmap, boolean shouldCircleCrop) {
-        return bitmap != null
-                && bitmap.getWidth() == bitmap.getHeight()
-                && (!shouldCircleCrop
-                        || bitmap.getWidth()
-                                >= AccountSelectionBridge.getBrandIconMinimumSize(mRpMode));
-    }
-
     private void maybeRecordAccountChooserResult(int result) {
-        if (mAccountChooserState == null) return;
+        if (mRpMode != RpMode.ACTIVE || mSwitchedFromPassiveSheet || mAccountChooserState == null) {
+            return;
+        }
 
         RecordHistogram.recordEnumeratedHistogram(
                 "Blink.FedCm.Button.AccountChooserResult",
@@ -546,7 +561,9 @@ class AccountSelectionMediator {
     }
 
     private void maybeRecordLoadingDialogResult() {
-        if (mRpMode != RpMode.ACTIVE) return;
+        // Passive mode has no loading dialog, also when the active mode sheet replaced the passive
+        // mode one.
+        if (mRpMode != RpMode.ACTIVE || mSwitchedFromPassiveSheet) return;
 
         // mLoadingDialogState is set on dismissal e.g. tap scrim, back press or if the loading
         // dialog gets updated into an account chooser. If it hasn't been set but onDismissed is
@@ -572,7 +589,11 @@ class AccountSelectionMediator {
     }
 
     private void maybeRecordDisclosureDialogResult() {
-        if (mRpMode != RpMode.ACTIVE) return;
+        // Passive mode flows that switch to the active mode sheet are kept out of the `Button.*`
+        // active mode metrics.
+        // TODO(crbug.com/581372729): Record separate metrics for passive mode flows that switch to
+        // the active mode sheet.
+        if (mRpMode != RpMode.ACTIVE || mSwitchedFromPassiveSheet) return;
 
         // mDisclosureDialogState is set on dismissal e.g. tap scrim, back press or if the user
         // presses continue. If it hasn't been set but onDismissed is called while the disclosure
@@ -666,9 +687,62 @@ class AccountSelectionMediator {
         return true;
     }
 
+    /**
+     * Shows the request permission dialog for {@code account}, which the user selected in the
+     * passive mode sheet that this active mode sheet replaces. See {@link
+     * #shouldSwitchToActiveSheetForPermission(Account)}. The rest of the flow is handled like in
+     * active mode, e.g. back shows the account chooser for {@code accounts}. Only called right
+     * after this mediator is created.
+     */
+    void showRequestPermissionFromPassiveSheet(
+            RelyingPartyData rpData,
+            List<Account> accounts,
+            List<IdentityProviderData> idpDataList,
+            Account account) {
+        assert mRpMode == RpMode.ACTIVE;
+        assert mHeaderType == HeaderType.NONE;
+        assert !mWasDismissed;
+        // Only requests with a single identity provider switch to this sheet, see
+        // `shouldSwitchToActiveSheetForPermission()`.
+        assert idpDataList.size() == 1;
+        mSwitchedFromPassiveSheet = true;
+        mRpData = rpData;
+        mAccounts = accounts;
+        mIdpDataListForShowAccounts = idpDataList;
+        // Title the sheet with the identity provider of `account`.
+        IdentityProviderData idpData = account.getIdentityProviderData();
+        mIdpForDisplay = idpData.getIdpForDisplay();
+        mRpContext = idpData.getRpContext();
+        mSelectedAccount = account;
+        // This sheet is first shown on the request permission dialog, so `showContent()` doesn't
+        // notify the delegate that the accounts were displayed. The passive mode sheet already did.
+        // `mSwitchedFromPassiveSheet` also keeps this sheet out of the `Button.*` active mode
+        // metrics.
+        // TODO(crbug.com/581372729): Record separate metrics for passive mode flows that switch to
+        // the active mode sheet.
+        if (!showRequestPermissionModalSheet(account)) {
+            return;
+        }
+        setComponentShowTime(SystemClock.elapsedRealtime());
+    }
+
+    /** Whether this active mode sheet replaced the passive mode sheet of a passive mode request. */
+    boolean wasSwitchedFromPassiveSheet() {
+        return mSwitchedFromPassiveSheet;
+    }
+
     // Dismisses content without notifying the delegate. Should only be invoked during destruction.
     void close() {
-        if (!mWasDismissed) dismissContent();
+        if (!mWasDismissed) dismissContent(/* animate= */ true);
+    }
+
+    /**
+     * Like {@link #close()}, but hides this sheet without animation. The coordinator uses it when
+     * it replaces this sheet with a sheet for the other mode, so that the bottom sheet can show the
+     * new sheet right away instead of queueing it behind this one.
+     */
+    void closeWithoutAnimation() {
+        if (!mWasDismissed) dismissContent(/* animate= */ false);
     }
 
     boolean showAccounts(
@@ -683,8 +757,8 @@ class AccountSelectionMediator {
         mAccounts = accounts;
         mIdpDataListForShowAccounts = idpDataList;
         mIdpMetadataForLoginOrError = null;
-        setIsMultipleIdps(mIdpDataListForShowAccounts.size() > 1);
-        mIsMultipleIdpsRequest = mIdpDataListForShowAccounts.size() > 1;
+        setIsShowingMultipleIdps(mIdpDataListForShowAccounts.size() > 1);
+        mIsMultiIdpRequest = mIdpDataListForShowAccounts.size() > 1;
         mRpContext = mIdpDataListForShowAccounts.get(0).getRpContext();
         mSelectedAccount = null;
         mLoadingDialogState =
@@ -698,7 +772,7 @@ class AccountSelectionMediator {
         // updateSheet() selects the account for its continue button.
         if (mRpMode == RpMode.PASSIVE
                 && accounts.size() == 1
-                && !mIsMultipleIdps
+                && !mIsShowingMultipleIdps
                 && !mIdpDataListForShowAccounts
                         .get(0)
                         .getIdpMetadata()
@@ -825,7 +899,7 @@ class AccountSelectionMediator {
         mRpData = rpData;
         mIdpForDisplay = idpForDisplay;
         // Content passes an empty IDP when the request has multiple IDPs.
-        mIsMultipleIdpsRequest = idpForDisplay.isEmpty();
+        mIsMultiIdpRequest = idpForDisplay.isEmpty();
         mRpContext = rpContext;
         mHeaderType = HeaderProperties.HeaderType.LOADING;
         if (!updateSheet(
@@ -912,6 +986,40 @@ class AccountSelectionMediator {
         return mHeaderType;
     }
 
+    // Shows the account chooser if mSelectedAccount is null, or the sheet for the selected account
+    // (the confirmation sheet in passive mode) otherwise. Callers returning to the chooser need to
+    // clear mSelectedAccount first, as handleBackPress() does. Does not set the
+    // AccountChooserResult placeholder, which stays in showAccountsInternal().
+    private boolean showAccountChooser() {
+        mHeaderType = HeaderType.SIGN_IN;
+        // Show the selected account's IDP or only show the IDP if there is just one.
+        if (mSelectedAccount != null) {
+            mIdpForDisplay = mSelectedAccount.getIdentityProviderData().getIdpForDisplay();
+        } else if (assumeNonNull(mIdpDataListForShowAccounts).size() == 1) {
+            mIdpForDisplay = mIdpDataListForShowAccounts.get(0).getIdpForDisplay();
+        } else {
+            mIdpForDisplay = null;
+        }
+
+        // We want the accounts to be clickable if there is no preselected account or if it doesn't
+        // need permission, which happens when `getFields()` is empty. Otherwise, the continue
+        // button selects the preselected account, also when the sheet shows no disclosure text
+        // because `shouldSwitchToActiveSheetForPermission()` is true.
+        if (!updateSheet(
+                mSelectedAccount != null
+                        ? Arrays.asList(mSelectedAccount)
+                        : assertNonNull(mAccounts),
+                mSelectedAccount != null
+                        ? Collections.emptyList()
+                        : assertNonNull(mIdpDataListForShowAccounts),
+                /* areAccountsClickable= */ mSelectedAccount == null
+                        || mSelectedAccount.getFields().length == 0)) {
+            return false;
+        }
+        updateBackPressBehavior();
+        return true;
+    }
+
     private boolean showAccountsInternal(@Nullable List<Account> newAccounts) {
         // TODO(crbug.com/356665527): Handle multiple newly signed-in accounts.
         Account newlySignedInAccount =
@@ -951,37 +1059,16 @@ class AccountSelectionMediator {
             // request permission UI without disclosure text.
         }
 
-        mHeaderType = HeaderType.SIGN_IN;
-        // Show the selected account's IDP or only show the IDP if there is just one.
-        if (mSelectedAccount != null) {
-            mIdpForDisplay = mSelectedAccount.getIdentityProviderData().getIdpForDisplay();
-        } else if (assumeNonNull(mIdpDataListForShowAccounts).size() == 1) {
-            mIdpForDisplay = mIdpDataListForShowAccounts.get(0).getIdpForDisplay();
-        } else {
-            mIdpForDisplay = null;
-        }
-
-        // We want the accounts to be clickable if there is no preselected account or if we're not
-        // going to show the disclosure text, which happens when fields is empty.
-        if (!updateSheet(
-                mSelectedAccount != null
-                        ? Arrays.asList(mSelectedAccount)
-                        : assertNonNull(mAccounts),
-                mSelectedAccount != null
-                        ? Collections.emptyList()
-                        : assertNonNull(mIdpDataListForShowAccounts),
-                /* areAccountsClickable= */ mSelectedAccount == null
-                        || mSelectedAccount.getFields().length == 0)) {
+        if (!showAccountChooser()) {
             return false;
         }
-        updateBackPressBehavior();
 
         // This is a placeholder assuming the tab containing the account chooser will be closed.
         // This will be updated upon user action i.e. clicking on account row, use
         // other account button or swiped down. If we do not receive any of these actions by time
         // onDismissed() is called, it means our placeholder assumption is true i.e. the user has
         // closed the tab.
-        if (mRpMode == RpMode.ACTIVE) {
+        if (mRpMode == RpMode.ACTIVE && !mSwitchedFromPassiveSheet) {
             // If there was already an account chooser state from a previously shown account
             // chooser, record the outcome and reset the state.
             if (mAccountChooserState != null) {
@@ -1010,13 +1097,15 @@ class AccountSelectionMediator {
         for (Account account : accounts) {
             distinctIdps.add(account.getIdentityProviderData());
         }
-        setIsMultipleIdps(distinctIdps.size() > 1);
+        // The loading sheet has no accounts or IDPs to count, so it uses the IDPs of the request.
+        setIsShowingMultipleIdps(
+                mHeaderType == HeaderType.LOADING ? mIsMultiIdpRequest : distinctIdps.size() > 1);
         IdentityProviderData uniqueIdp =
                 distinctIdps.size() == 1 ? distinctIdps.iterator().next() : null;
 
         boolean isSingleAccountChooserActiveMode =
                 isSingleAccountChooser
-                        && !mIsMultipleIdps
+                        && !mIsShowingMultipleIdps
                         && mRpMode == RpMode.ACTIVE
                         && mHeaderType == HeaderType.SIGN_IN;
         boolean showUseDifferentAccountInSingleAccountChooserActiveMode =
@@ -1032,20 +1121,20 @@ class AccountSelectionMediator {
         // accept an empty list (crbug.com/586497366).
         boolean skipAddAccountRows =
                 showUseDifferentAccountInSingleAccountChooserActiveMode
-                        || (mRpMode == RpMode.ACTIVE && mIsMultipleIdpsRequest);
+                        || (mRpMode == RpMode.ACTIVE && mIsMultiIdpRequest);
         updateAccounts(accounts, identityProviders, areAccountsClickable, skipAddAccountRows);
         // TODO(crbug.com/575550088): Show the RP icon in active mode with multiple IDPs. Until
         // then, the header shows a fallback icon, see AccountSelectionViewBinder.bindHeaderView().
         Bitmap headerIcon = null;
         if (uniqueIdp != null) {
             headerIcon = uniqueIdp.getIdpMetadata().getBrandIconBitmap();
-        } else if (mIsMultipleIdps && mRpMode == RpMode.PASSIVE) {
+        } else if (mIsShowingMultipleIdps && mRpMode == RpMode.PASSIVE) {
             headerIcon = TabFavicon.getBitmap(mTab);
         }
         // With multiple IDPs, the RP icon is the one the IDP of this sheet provides, e.g. the IDP
         // of the account the user picked.
         IdentityProviderData rpBrandIconIdp = uniqueIdp;
-        if (!mIsMultipleIdpsRequest) {
+        if (!mIsMultiIdpRequest) {
             rpBrandIconIdp =
                     mIdpDataListForShowAccounts != null ? mIdpDataListForShowAccounts.get(0) : null;
         }
@@ -1064,7 +1153,11 @@ class AccountSelectionMediator {
         // The account that the continue button passes to `continueButtonCallback`, if any.
         Account continueButtonAccount = mSelectedAccount;
         if (mHeaderType == HeaderType.SIGN_IN && mSelectedAccount != null) {
-            isDataSharingConsentVisible = mSelectedAccount.getFields().length > 0;
+            // An account that switches to the active mode sheet for permission gets its disclosure
+            // text there instead.
+            isDataSharingConsentVisible =
+                    mSelectedAccount.getFields().length > 0
+                            && !shouldSwitchToActiveSheetForPermission(mSelectedAccount);
             continueButtonCallback = this::onClickAccountSelected;
         }
 
@@ -1166,7 +1259,8 @@ class AccountSelectionMediator {
         // In passive mode, the dragbar visibility depends on whether there are multiple IDPs or
         // not.
         mModel.set(
-                ItemProperties.DRAGBAR_HANDLE_VISIBLE, mRpMode == RpMode.ACTIVE || mIsMultipleIdps);
+                ItemProperties.DRAGBAR_HANDLE_VISIBLE,
+                mRpMode == RpMode.ACTIVE || mIsShowingMultipleIdps);
 
         mBottomSheetController.expandSheet();
         // When a user opens a page that invokes the FedCM API in a new tab, the tab will be hidden
@@ -1180,9 +1274,15 @@ class AccountSelectionMediator {
 
     private void updateHeader(
             @Nullable Bitmap headerIcon, boolean shouldCircleCrop, @Nullable Bitmap rpBrandIcon) {
-        mHeaderIcon = isValidBrandIcon(headerIcon, shouldCircleCrop) ? headerIcon : null;
+        mHeaderIcon =
+                AccountSelectionViewBinder.isValidBrandIcon(headerIcon, mRpMode, shouldCircleCrop)
+                        ? headerIcon
+                        : null;
         mRpBrandIcon =
-                isValidBrandIcon(rpBrandIcon, /* shouldCircleCrop= */ true) ? rpBrandIcon : null;
+                AccountSelectionViewBinder.isValidBrandIcon(
+                                rpBrandIcon, mRpMode, /* shouldCircleCrop= */ true)
+                        ? rpBrandIcon
+                        : null;
         String rpForDisplay = "";
         String iframeForDisplay = "";
         assumeNonNull(mRpData);
@@ -1190,17 +1290,7 @@ class AccountSelectionMediator {
             rpForDisplay = mRpData.getRpForDisplay();
             iframeForDisplay = mRpData.getIframeForDisplay();
         }
-        PropertyModel headerModel =
-                createHeaderItem(
-                        mHeaderType,
-                        rpForDisplay,
-                        iframeForDisplay,
-                        mIdpForDisplay,
-                        mRpContext,
-                        // The loading sheet has no accounts or IDPs to count.
-                        mHeaderType == HeaderType.LOADING
-                                ? mIsMultipleIdpsRequest
-                                : mIsMultipleIdps);
+        PropertyModel headerModel = createHeaderItem(rpForDisplay, iframeForDisplay);
         mModel.set(ItemProperties.HEADER, headerModel);
     }
 
@@ -1241,12 +1331,12 @@ class AccountSelectionMediator {
     }
 
     /** Requests to dismiss bottomsheet. */
-    void dismissContent() {
+    private void dismissContent(boolean animate) {
         mWasDismissed = true;
         KeyboardVisibilityDelegate.getInstance()
                 .removeKeyboardVisibilityListener(mKeyboardVisibilityListener);
         mTab.removeObserver(mTabObserver);
-        mBottomSheetController.hideContent(mBottomSheetContent, true);
+        mBottomSheetController.hideContent(mBottomSheetContent, animate);
         mBottomSheetController.removeObserver(mBottomSheetObserver);
         updateBackPressBehavior();
     }
@@ -1255,11 +1345,11 @@ class AccountSelectionMediator {
         Account account = accountModel.get(AccountProperties.ACCOUNT);
         final String displayName = account.getDisplayName();
         final Bitmap picture =
-                mIsMultipleIdps
+                mIsShowingMultipleIdps
                         ? account.getCircledBadgedPictureBitmap()
                         : account.getPictureBitmap();
         int avatarSize =
-                mIsMultipleIdps
+                mIsShowingMultipleIdps
                         ? mContext.getResources()
                                 .getDimensionPixelSize(
                                         R.dimen.account_selection_account_avatar_multi_idp_size)
@@ -1269,9 +1359,9 @@ class AccountSelectionMediator {
                 new AccountProperties.Avatar(displayName, picture, avatarSize));
     }
 
-    private void setIsMultipleIdps(boolean isMultipleIdps) {
-        mIsMultipleIdps = isMultipleIdps;
-        mBottomSheetContent.setIsMultipleIdps(isMultipleIdps);
+    private void setIsShowingMultipleIdps(boolean isShowingMultipleIdps) {
+        mIsShowingMultipleIdps = isShowingMultipleIdps;
+        mBottomSheetContent.setIsShowingMultipleIdps(isShowingMultipleIdps);
     }
 
     boolean wasDismissed() {
@@ -1334,14 +1424,16 @@ class AccountSelectionMediator {
         // There is an old selected account if an account was already selected from an account
         // chooser and it implies that this `onAccountSelected` call comes from a dialog containing
         // disclosure text or that the user has just signed into a new account on an IDP through
-        // FedCM.
+        // FedCM. It can also come from the passive mode single-account chooser, which shows no
+        // disclosure text when `shouldSwitchToActiveSheetForPermission()` is true.
         Account oldSelectedAccount = mSelectedAccount;
         mSelectedAccount = buttonData.mAccount;
+        boolean switchToActiveSheet = shouldSwitchToActiveSheetForPermission(mSelectedAccount);
 
         // If the account is selected from UI which shows the disclosure text or
         // if the browser doesn't need to request permission, skip the
         // disclosure UI and proceed to the verifying sheet.
-        if ((mRpMode == RpMode.PASSIVE && oldSelectedAccount != null)
+        if ((mRpMode == RpMode.PASSIVE && oldSelectedAccount != null && !switchToActiveSheet)
                 || mHeaderType == HeaderType.REQUEST_PERMISSION_MODAL
                 || mSelectedAccount.getFields().length == 0) {
             mDelegate.onAccountSelected(mSelectedAccount);
@@ -1349,8 +1441,21 @@ class AccountSelectionMediator {
             return;
         }
 
-        // At this point, the account is a non-returning user. If RP mode is button,
-        // we'd request permission through the request permission modal dialog.
+        // At this point, the account is a non-returning user. If
+        // `shouldSwitchToActiveSheetForPermission()` is true, replace the passive mode sheet with
+        // the active mode sheet's request permission dialog.
+        if (switchToActiveSheet) {
+            // The flow continues in the active mode sheet, so don't notify the delegate.
+            assumeNonNull(mActiveSheetSwitcher)
+                    .switchToActiveSheetForPermission(
+                            assumeNonNull(mRpData),
+                            assumeNonNull(mAccounts),
+                            assumeNonNull(mIdpDataListForShowAccounts),
+                            mSelectedAccount);
+            return;
+        }
+
+        // In active mode, show the request permission dialog.
         if (mRpMode == RpMode.ACTIVE) {
             showRequestPermissionModalSheet(mSelectedAccount);
             return;
@@ -1358,6 +1463,25 @@ class AccountSelectionMediator {
 
         // At this point, the account is a non-returning user and RP mode is widget.
         showAccountsInternal(/* newAccounts= */ null);
+    }
+
+    /**
+     * Returns whether selecting {@code account} in the passive mode sheet replaces it with the
+     * active mode sheet's request permission dialog, which also shows the identity provider's
+     * links, instead of asking for permission in the passive mode sheet. If so, the passive mode
+     * sheet doesn't show disclosure text for {@code account}. True only with `FedCmIdpLinks`, a
+     * single identity provider and an account that needs permission to share its fields.
+     */
+    private boolean shouldSwitchToActiveSheetForPermission(Account account) {
+        // Like on desktop, switching with multiple identity providers would also need
+        // `FedCmActiveModeMultipleIdentityProviders`, which Java can't read yet. So with several,
+        // the passive mode sheet asks for permission itself.
+        // TODO(crbug.com/584300659): Also switch with multiple identity providers, like desktop
+        // does since crrev.com/c/8778095.
+        return ChromeFeatureList.sFedCmIdpLinks.isEnabled()
+                && mRpMode == RpMode.PASSIVE
+                && account.getFields().length > 0
+                && assertNonNull(mIdpDataListForShowAccounts).size() == 1;
     }
 
     private void recordCloseSheetMetrics() {
@@ -1392,7 +1516,7 @@ class AccountSelectionMediator {
         maybeRecordLoadingDialogResult();
         maybeRecordDisclosureDialogResult();
         maybeRecordMismatchDialogResult();
-        dismissContent();
+        dismissContent(/* animate= */ true);
         mDelegate.onDismissed(dismissReason);
     }
 
@@ -1405,7 +1529,7 @@ class AccountSelectionMediator {
                                 isAccountClickable && !account.isFilteredOut()
                                         ? this::onClickAccountSelected
                                         : null)
-                        .with(AccountProperties.SHOW_IDP, mIsMultipleIdps)
+                        .with(AccountProperties.SHOW_IDP, mIsShowingMultipleIdps)
                         .build();
         requestAvatarImage(model);
         return model;
@@ -1431,7 +1555,7 @@ class AccountSelectionMediator {
     private PropertyModel createLoginBtnItem(IdentityProviderData identityProvider) {
         LoginButtonProperties.Properties properties =
                 new LoginButtonProperties.Properties(
-                        identityProvider, this::onLoginToIdP, mRpMode, mIsMultipleIdps);
+                        identityProvider, this::onLoginToIdP, mRpMode, mIsShowingMultipleIdps);
         return new PropertyModel.Builder(LoginButtonProperties.ALL_KEYS)
                 .with(LoginButtonProperties.PROPERTIES, properties)
                 .build();

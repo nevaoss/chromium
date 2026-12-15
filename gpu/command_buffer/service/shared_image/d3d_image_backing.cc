@@ -900,6 +900,11 @@ bool D3DImageBacking::CopyToStagingTexture() {
   // Flush any previously deferred Graphite commands to ensure the readback
   // doesn't contain stale data.
   FlushGraphiteCommandsIfNeeded();
+  if (!IsClearedInternal()) {
+    LOG(ERROR)
+        << "D3DImageBacking::CopyToStagingTexture: texture is not cleared";
+    return false;
+  }
   ID3D11Texture2D* staging_texture = GetOrCreateStagingTexture();
   if (!staging_texture) {
     return false;
@@ -1425,6 +1430,11 @@ wgpu::Texture D3DImageBacking::BeginAccessDawn(
     // and disable persistent access.
     InvalidatePersistentGraphiteDawnAccess();
   }
+  if (!write_access && !IsClearedInternal()) {
+    // This can happen if the deferred submission fails due to context loss.
+    LOG(ERROR) << "Attempt to read from an uninitialized SharedImage";
+    return nullptr;
+  }
 
   // The presence of d3d12_resource_ with D3D12 backend implies ProduceDawn
   // already took the graphite D3D11on12 path.
@@ -1535,10 +1545,6 @@ wgpu::Texture D3DImageBacking::BeginAccessDawn(
 void D3DImageBacking::EndAccessDawn(const wgpu::Device& device,
                                     wgpu::Texture texture) {
   DCHECK(texture);
-  if (dawn::native::IsTextureSubresourceInitialized(texture.Get(), 0, 1, 0,
-                                                    1)) {
-    SetCleared();
-  }
   AutoLock auto_lock(this);
 
   // If this is graphite access, and the access is already open, skip EndAccess
@@ -1546,6 +1552,10 @@ void D3DImageBacking::EndAccessDawn(const wgpu::Device& device,
   if (persistent_graphite_dawn_access_ &&
       persistent_graphite_dawn_access_->IsGraphiteDevice(device)) {
     DCHECK_EQ(persistent_graphite_dawn_access_->texture().Get(), texture.Get());
+    if (dawn::native::IsTextureSubresourceInitialized(texture.Get(), 0, 1, 0,
+                                                      1)) {
+      SetClearedInternal();
+    }
     persistent_graphite_dawn_access_->SetNeedFlushCommands(true);
 
     CheckForDawnDeviceLoss(
@@ -1576,8 +1586,15 @@ void D3DImageBacking::EndAccessDawn(const wgpu::Device& device,
   // EndAccess returns a null fence handle if the device was lost, but that's
   // OK since we check for it explicitly below.
   wgpu::SharedTextureMemoryEndAccessState end_state = {};
-  shared_texture_memory.EndAccess(texture.Get(), &end_state);
+  if (shared_texture_memory.EndAccess(texture.Get(), &end_state) !=
+      wgpu::Status::Success) {
+    LOG(ERROR) << "SharedTextureMemory::EndAccess() failed.";
+  }
   CHECK(end_state.fenceCount == end_state.signaledValueCount);
+
+  if (end_state.initialized) {
+    SetClearedInternal();
+  }
 
   D3DSharedFenceSet signaled_fences;
   if (use_cross_device_fence_synchronization()) {
@@ -1747,6 +1764,11 @@ bool D3DImageBacking::BeginAccessD3D(const D3DAccessObject& access_device,
   }
 
   if (!ValidateBeginAccess(write_access)) {
+    return false;
+  }
+  if (!write_access && !IsClearedInternal()) {
+    // This can happen if the deferred submission fails due to context loss.
+    LOG(ERROR) << "Attempt to read from an uninitialized SharedImage";
     return false;
   }
 
@@ -2147,7 +2169,7 @@ std::unique_ptr<WebNNTensorRepresentation> D3DImageBacking::ProduceWebNNTensor(
     SharedImageManager* manager,
     MemoryTypeTracker* tracker) {
   CHECK(usage().Has(SHARED_IMAGE_USAGE_WEBNN_SHARED_TENSOR));
-  DCHECK(d3d12_buffer_.Get() != nullptr);
+  CHECK(d3d12_buffer_.Get() != nullptr);
   return std::make_unique<WebNND3DTensorRepresentation>(manager, this, tracker);
 }
 
@@ -2213,6 +2235,8 @@ bool D3DImageBacking::PresentSwapChain() {
 
   // Flush any deferred Graphite submits before presentation.
   FlushGraphiteCommandsIfNeeded();
+  // The swapchain should already be cleared at creation.
+  CHECK(IsClearedInternal());
 
   TRACE_EVENT1("gpu", "D3DImageBacking::PresentSwapChain", "has_alpha",
                !SkAlphaTypeIsOpaque(alpha_type()));
@@ -2399,10 +2423,9 @@ void D3DImageBacking::FlushGraphiteCommandsIfNeeded() {
     return;
   }
 
-  if (dawn::native::IsTextureSubresourceInitialized(
-          persistent_graphite_dawn_access_->texture().Get(), 0, 1, 0, 1)) {
-    SetClearedRectInternal(gfx::Rect(size()));
-  }
+  const bool initialized = dawn::native::IsTextureSubresourceInitialized(
+      persistent_graphite_dawn_access_->texture().Get(), 0, 1, 0, 1);
+  SetClearedRectInternal(initialized ? gfx::Rect(size()) : gfx::Rect());
 }
 
 void D3DImageBacking::InvalidatePersistentGraphiteDawnAccess() {

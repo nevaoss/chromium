@@ -77,10 +77,15 @@ public class RedirectTabCreator extends ChromeTabCreator {
             @Nullable Tab parent,
             boolean openInTabGroup,
             @Nullable Intent intent) {
-        // Clean up AsyncTabParams with the tab to reparent if any.
+        // Clean up AsyncTabParams with the tab to reparent if any, while preserving the
+        // LoadUrlParams when params shares the instance being forwarded.
         AsyncTabParams params = mAsyncTabParamsManager.remove(IntentHandler.getTabId(intent));
         if (params != null) {
-            params.destroy();
+            if (params.getLoadUrlParams() == loadUrlParams) {
+                params.destroyPreservingLoadUrlParams();
+            } else {
+                params.destroy();
+            }
         }
 
         // Sanitize the url.
@@ -102,7 +107,8 @@ public class RedirectTabCreator extends ChromeTabCreator {
     }
 
     @Override
-    public @Nullable Tab createFrozenTab(TabState state, int id, int index) {
+    public @Nullable Tab createFrozenTab(
+            TabState state, int id, int index, @TabLaunchType int type) {
         AsyncTabParams params = mAsyncTabParamsManager.remove(id);
         if (params != null) {
             params.destroy();

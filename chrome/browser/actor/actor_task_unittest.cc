@@ -99,10 +99,11 @@ class ActorTaskTest : public testing::Test {
         });
 
     auto* service = ActorKeyedService::Get(profile_.get());
+    ActorTaskOptions options;
+    options.delegate = mock_delegate_.GetWeakPtr();
     TaskId task_id = service->CreateTaskForTesting(
         std::move(mock_ui_event_dispatcher), TestTaskSourceInfo(),
-        NoEnterprisePolicyChecker(), /*options=*/nullptr,
-        mock_delegate_.GetWeakPtr());
+        NoEnterprisePolicyChecker(), std::move(options));
     task_ = service->GetTask(task_id);
   }
 
@@ -230,9 +231,9 @@ TEST_F(ActorTaskTest, CustomToolInterruptsWithUserControl) {
 
   // 2. Perform an action using the fake tool.
   std::vector<std::unique_ptr<ToolRequest>> actions;
-  base::test::TestFuture<ToolCallback> on_invoke_future;
+  base::test::TestFuture<DeprecatedToolCallback> on_invoke_future;
   actions.push_back(std::make_unique<FakeToolRequest>(
-      base::BindLambdaForTesting([&](ToolCallback callback) {
+      base::BindLambdaForTesting([&](DeprecatedToolCallback callback) {
         task_->GetExecutionEngine().InterruptFromTool(
             /*retain_user_control=*/true);
         on_invoke_future.SetValue(std::move(callback));
@@ -603,7 +604,7 @@ TEST_F(ActorTaskTest, AdditionalTabObservations) {
 TEST_F(ActorTaskTest, CancelOngoingActions) {
   // Perform an action using FakeToolRequest.
   std::vector<std::unique_ptr<ToolRequest>> actions;
-  base::test::TestFuture<ToolCallback> on_invoke_future;
+  base::test::TestFuture<DeprecatedToolCallback> on_invoke_future;
   actions.push_back(
       std::make_unique<FakeToolRequest>(on_invoke_future.GetCallback(),
                                         /*on_destroy=*/base::DoNothing()));
@@ -627,7 +628,8 @@ TEST_F(ActorTaskTest, CancelOngoingActions) {
 
   // Verify the callback was invoked with task paused result.
   ASSERT_TRUE(future.Wait());
-  EXPECT_EQ(future.Get()[0].result->code, mojom::ActionResultCode::kTaskPaused);
+  EXPECT_EQ(future.Get()[0].tool_result.deprecated_action_result()->code,
+            mojom::ActionResultCode::kTaskPaused);
 }
 
 TEST_F(ActorTaskTest, ActEdgeCases) {
@@ -640,7 +642,7 @@ TEST_F(ActorTaskTest, ActEdgeCases) {
   ActResultFuture future_paused;
   task_->Act(std::move(actions), future_paused.GetCallback());
   ASSERT_TRUE(future_paused.Wait());
-  EXPECT_EQ(future_paused.Get()[0].result->code,
+  EXPECT_EQ(future_paused.Get()[0].tool_result.deprecated_action_result()->code,
             mojom::ActionResultCode::kTaskPaused);
 
   // Resume so we can stop it.
@@ -655,8 +657,9 @@ TEST_F(ActorTaskTest, ActEdgeCases) {
   ActResultFuture future_completed;
   task_->Act(std::move(actions_completed), future_completed.GetCallback());
   ASSERT_TRUE(future_completed.Wait());
-  EXPECT_EQ(future_completed.Get()[0].result->code,
-            mojom::ActionResultCode::kTaskWentAway);
+  EXPECT_EQ(
+      future_completed.Get()[0].tool_result.deprecated_action_result()->code,
+      mojom::ActionResultCode::kTaskWentAway);
 }
 
 TEST_F(ActorTaskTest, PauseEdgeCases) {
@@ -691,12 +694,12 @@ TEST_F(ActorTaskTest, InterruptEdgeCases) {
 TEST_F(ActorTaskTest, MultipleActions) {
   // 1. Perform multiple actions using FakeToolRequest.
   std::vector<std::unique_ptr<ToolRequest>> actions;
-  base::test::TestFuture<ToolCallback> on_invoke_future_1;
+  base::test::TestFuture<DeprecatedToolCallback> on_invoke_future_1;
   actions.push_back(
       std::make_unique<FakeToolRequest>(on_invoke_future_1.GetCallback(),
                                         /*on_destroy=*/base::DoNothing()));
 
-  base::test::TestFuture<ToolCallback> on_invoke_future_2;
+  base::test::TestFuture<DeprecatedToolCallback> on_invoke_future_2;
   actions.push_back(
       std::make_unique<FakeToolRequest>(on_invoke_future_2.GetCallback(),
                                         /*on_destroy=*/base::DoNothing()));
@@ -722,8 +725,138 @@ TEST_F(ActorTaskTest, MultipleActions) {
   // Verify the callback was invoked and both actions succeeded.
   ASSERT_TRUE(future.Wait());
   EXPECT_EQ(future.Get().size(), 2u);
-  EXPECT_EQ(future.Get()[0].result->code, mojom::ActionResultCode::kOk);
-  EXPECT_EQ(future.Get()[1].result->code, mojom::ActionResultCode::kOk);
+  EXPECT_EQ(future.Get()[0].tool_result.deprecated_action_result()->code,
+            mojom::ActionResultCode::kOk);
+  EXPECT_EQ(future.Get()[1].tool_result.deprecated_action_result()->code,
+            mojom::ActionResultCode::kOk);
+}
+
+// Returns a single action that is never expected to start.
+std::vector<std::unique_ptr<ToolRequest>> MakeActionsNotExpectedToStart(
+    ActorSurfaceHandle actor_surface_handle) {
+  std::vector<std::unique_ptr<ToolRequest>> actions;
+  actions.push_back(std::make_unique<FakeToolRequest>(
+      base::BindOnce(
+          [](DeprecatedToolCallback) { ADD_FAILURE() << "Tool invoked"; }),
+      /*on_destroy=*/base::DoNothing(), actor_surface_handle));
+  return actions;
+}
+
+// `on_actions_accepted` runs once the task has entered `kActing` for the
+// actions, before the first of them is invoked.
+TEST_F(ActorTaskTest, OnActionsAcceptedRunsBeforeFirstTool) {
+  std::vector<std::unique_ptr<ToolRequest>> actions;
+  base::test::TestFuture<DeprecatedToolCallback> on_invoke_future;
+  actions.push_back(
+      std::make_unique<FakeToolRequest>(on_invoke_future.GetCallback(),
+                                        /*on_destroy=*/base::DoNothing()));
+
+  bool accepted = false;
+  ActResultFuture future;
+  task_->Act(std::move(actions), base::BindLambdaForTesting([&] {
+               EXPECT_EQ(task_->GetState(), ActorTask::State::kActing);
+               EXPECT_FALSE(on_invoke_future.IsReady());
+               accepted = true;
+             }),
+             future.GetCallback());
+
+  ASSERT_TRUE(on_invoke_future.Wait());
+  EXPECT_TRUE(accepted);
+  std::move(on_invoke_future.Take()).Run(MakeOkResult());
+  ASSERT_TRUE(future.Wait());
+  EXPECT_EQ(future.Get()[0].tool_result.deprecated_action_result()->code,
+            mojom::ActionResultCode::kOk);
+}
+
+// If `on_actions_accepted` stops the task, the actions don't start and the
+// call reports that the task went away.
+TEST_F(ActorTaskTest, OnActionsAcceptedCanStopTask) {
+  ActResultFuture future;
+  task_->Act(MakeActionsNotExpectedToStart(ActorSurfaceHandle::Null()),
+             base::BindLambdaForTesting(
+                 [&] { task_->Stop(ActorTask::StoppedReason::kTaskComplete); }),
+             future.GetCallback());
+  ASSERT_TRUE(future.Wait());
+  EXPECT_EQ(future.Get()[0].tool_result.deprecated_action_result()->code,
+            mojom::ActionResultCode::kTaskWentAway);
+  // Run pending tasks, in case the actions start asynchronously. This also
+  // deletes the stopped task, along with its UI event dispatcher.
+  task_ = nullptr;
+  mock_ui_event_dispatcher_ = nullptr;
+  task_environment_.FastForwardBy(base::Seconds(1));
+}
+
+// If `on_actions_accepted` pauses the task, the actions don't start and the
+// call reports that the task was paused.
+TEST_F(ActorTaskTest, OnActionsAcceptedCanPauseTask) {
+  ActResultFuture future;
+  task_->Act(
+      MakeActionsNotExpectedToStart(ActorSurfaceHandle::Null()),
+      base::BindLambdaForTesting([&] { task_->Pause(/*from_actor=*/true); }),
+      future.GetCallback());
+  ASSERT_TRUE(future.Wait());
+  EXPECT_EQ(future.Get()[0].tool_result.deprecated_action_result()->code,
+            mojom::ActionResultCode::kTaskPaused);
+  // Run pending tasks, in case the actions start asynchronously.
+  task_environment_.FastForwardBy(base::Seconds(1));
+  ExpectState(ActorTask::State::kPausedByActor);
+}
+
+TEST_F(ActorTaskTest, OnActionsAcceptedNotRunWhenPausedOrStopped) {
+  task_->Pause(/*from_actor=*/true);
+  ActResultFuture paused_future;
+  task_->Act(MakeActionsNotExpectedToStart(ActorSurfaceHandle::Null()),
+             base::MakeExpectedNotRunClosure(FROM_HERE),
+             paused_future.GetCallback());
+  ASSERT_TRUE(paused_future.Wait());
+  EXPECT_EQ(paused_future.Get()[0].tool_result.deprecated_action_result()->code,
+            mojom::ActionResultCode::kTaskPaused);
+
+  task_->Resume();
+  task_->Stop(ActorTask::StoppedReason::kTaskComplete);
+  ActResultFuture stopped_future;
+  task_->Act(MakeActionsNotExpectedToStart(ActorSurfaceHandle::Null()),
+             base::MakeExpectedNotRunClosure(FROM_HERE),
+             stopped_future.GetCallback());
+  ASSERT_TRUE(stopped_future.Wait());
+  EXPECT_EQ(
+      stopped_future.Get()[0].tool_result.deprecated_action_result()->code,
+      mojom::ActionResultCode::kTaskWentAway);
+}
+
+TEST_F(ActorTaskTest, OnActionsAcceptedNotRunWhenAddingTabFails) {
+  ActResultFuture future;
+  // The handle resolves to no surface, so adding it fails.
+  task_->Act(
+      MakeActionsNotExpectedToStart(ActorSurfaceHandle::CreateForTesting()),
+      base::MakeExpectedNotRunClosure(FROM_HERE), future.GetCallback());
+  ASSERT_TRUE(future.Wait());
+  EXPECT_EQ(future.Get()[0].tool_result.deprecated_action_result()->code,
+            mojom::ActionResultCode::kTabWentAway);
+}
+
+// The execution engine rejects actions while it is still executing earlier
+// ones.
+TEST_F(ActorTaskTest, OnActionsAcceptedNotRunWhileOtherActionsInProgress) {
+  std::vector<std::unique_ptr<ToolRequest>> first_actions;
+  base::test::TestFuture<DeprecatedToolCallback> on_invoke_future;
+  first_actions.push_back(
+      std::make_unique<FakeToolRequest>(on_invoke_future.GetCallback(),
+                                        /*on_destroy=*/base::DoNothing()));
+  base::test::TestFuture<void> first_accepted;
+  ActResultFuture first_future;
+  task_->Act(std::move(first_actions), first_accepted.GetCallback(),
+             first_future.GetCallback());
+  ASSERT_TRUE(on_invoke_future.Wait());
+  EXPECT_TRUE(first_accepted.IsReady());
+
+  ActResultFuture second_future;
+  task_->Act(MakeActionsNotExpectedToStart(ActorSurfaceHandle::Null()),
+             base::MakeExpectedNotRunClosure(FROM_HERE),
+             second_future.GetCallback());
+  ASSERT_TRUE(second_future.Wait());
+  EXPECT_EQ(second_future.Get()[0].tool_result.deprecated_action_result()->code,
+            mojom::ActionResultCode::kExecutionEngineExistingAction);
 }
 
 class ActorTaskCompletionMetricsTest : public testing::Test {
@@ -758,20 +891,22 @@ TEST_F(ActorTaskCompletionMetricsTest,
        InvocationSourceCompletionMetrics_UniversalCart) {
   base::HistogramTester histograms;
 
-  auto task_options = actor::webui::mojom::TaskOptions::New();
-  task_options->title = "Completion Metrics Task";
+  ActorTaskOptions options;
+  options.webui_task_options = actor::webui::mojom::TaskOptions::New();
+  options.webui_task_options->title = "Completion Metrics Task";
+  options.delegate = mock_delegate_.GetWeakPtr();
+  options.glic_initial_invocation_source =
+      glic::mojom::InvocationSource::kUniversalCart;
 
   auto* service = ActorKeyedService::Get(profile_.get());
   auto mock_ui_event_dispatcher =
       std::make_unique<testing::NiceMock<ui::MockUiEventDispatcher>>();
   TaskId task_id = service->CreateTaskForTesting(
       std::move(mock_ui_event_dispatcher), TestTaskSourceInfo(),
-      NoEnterprisePolicyChecker(), std::move(task_options),
-      mock_delegate_.GetWeakPtr(),
-      glic::mojom::InvocationSource::kUniversalCart);
+      NoEnterprisePolicyChecker(), std::move(options));
   ActorTask* task = service->GetTask(task_id);
   ASSERT_NE(task, nullptr);
-  EXPECT_EQ(task->initial_invocation_source(),
+  EXPECT_EQ(task->glic_initial_invocation_source(),
             glic::mojom::InvocationSource::kUniversalCart);
 
   base::test::ScopedFeatureList feature_list;
@@ -790,19 +925,22 @@ TEST_F(ActorTaskCompletionMetricsTest,
        InvocationSourceCompletionMetrics_Other) {
   base::HistogramTester histograms;
 
-  auto task_options = actor::webui::mojom::TaskOptions::New();
-  task_options->title = "Completion Metrics Task";
+  ActorTaskOptions options;
+  options.webui_task_options = actor::webui::mojom::TaskOptions::New();
+  options.webui_task_options->title = "Completion Metrics Task";
+  options.delegate = mock_delegate_.GetWeakPtr();
+  options.glic_initial_invocation_source =
+      glic::mojom::InvocationSource::kOsButton;
 
   auto* service = ActorKeyedService::Get(profile_.get());
   auto mock_ui_event_dispatcher =
       std::make_unique<testing::NiceMock<ui::MockUiEventDispatcher>>();
   TaskId task_id = service->CreateTaskForTesting(
       std::move(mock_ui_event_dispatcher), TestTaskSourceInfo(),
-      NoEnterprisePolicyChecker(), std::move(task_options),
-      mock_delegate_.GetWeakPtr(), glic::mojom::InvocationSource::kOsButton);
+      NoEnterprisePolicyChecker(), std::move(options));
   ActorTask* task = service->GetTask(task_id);
   ASSERT_NE(task, nullptr);
-  EXPECT_EQ(task->initial_invocation_source(),
+  EXPECT_EQ(task->glic_initial_invocation_source(),
             glic::mojom::InvocationSource::kOsButton);
 
   base::test::ScopedFeatureList feature_list;
@@ -821,17 +959,19 @@ TEST_F(ActorTaskCompletionMetricsTest,
        InvocationSourceCompletionMetrics_Disabled) {
   base::HistogramTester histograms;
 
-  auto task_options = actor::webui::mojom::TaskOptions::New();
-  task_options->title = "Completion Metrics Task";
+  ActorTaskOptions options;
+  options.webui_task_options = actor::webui::mojom::TaskOptions::New();
+  options.webui_task_options->title = "Completion Metrics Task";
+  options.delegate = mock_delegate_.GetWeakPtr();
+  options.glic_initial_invocation_source =
+      glic::mojom::InvocationSource::kUniversalCart;
 
   auto* service = ActorKeyedService::Get(profile_.get());
   auto mock_ui_event_dispatcher =
       std::make_unique<testing::NiceMock<ui::MockUiEventDispatcher>>();
   TaskId task_id = service->CreateTaskForTesting(
       std::move(mock_ui_event_dispatcher), TestTaskSourceInfo(),
-      NoEnterprisePolicyChecker(), std::move(task_options),
-      mock_delegate_.GetWeakPtr(),
-      glic::mojom::InvocationSource::kUniversalCart);
+      NoEnterprisePolicyChecker(), std::move(options));
   ActorTask* task = service->GetTask(task_id);
   ASSERT_NE(task, nullptr);
 
@@ -851,19 +991,20 @@ TEST_F(ActorTaskCompletionMetricsTest,
        InvocationSourceCompletionMetrics_DefaultInvocationSource) {
   base::HistogramTester histograms;
 
-  auto task_options = actor::webui::mojom::TaskOptions::New();
-  task_options->title = "Completion Metrics Task";
+  ActorTaskOptions options;
+  options.webui_task_options = actor::webui::mojom::TaskOptions::New();
+  options.webui_task_options->title = "Completion Metrics Task";
+  options.delegate = mock_delegate_.GetWeakPtr();
 
   auto* service = ActorKeyedService::Get(profile_.get());
   auto mock_ui_event_dispatcher =
       std::make_unique<testing::NiceMock<ui::MockUiEventDispatcher>>();
   TaskId task_id = service->CreateTaskForTesting(
       std::move(mock_ui_event_dispatcher), TestTaskSourceInfo(),
-      NoEnterprisePolicyChecker(), std::move(task_options),
-      mock_delegate_.GetWeakPtr());
+      NoEnterprisePolicyChecker(), std::move(options));
   ActorTask* task = service->GetTask(task_id);
   ASSERT_NE(task, nullptr);
-  EXPECT_EQ(task->initial_invocation_source(), std::nullopt);
+  EXPECT_EQ(task->glic_initial_invocation_source(), std::nullopt);
 
   base::test::ScopedFeatureList feature_list;
   feature_list.InitAndEnableFeature(
@@ -1191,6 +1332,50 @@ TEST_F(ActorTaskSurfaceTest, DroppingSurfaceWithoutTabAfterShutdown) {
   EXPECT_TRUE(watcher.IsDestroyed());
 
   headless.reset();
+}
+
+// A call whose tab is still being added is superseded by a later call, so only
+// the later call's `on_actions_accepted` runs.
+TEST_F(ActorTaskTest, OnActionsAcceptedNotRunWhenSuperseded) {
+  // The first call waits for its tab to be added, which completes
+  // asynchronously. Its actions never start, so the tab needs no WebContents.
+  tabs::MockTabInterface mock_tab;
+  ON_CALL(mock_tab, GetProfile)
+      .WillByDefault(::testing::Return(profile_.get()));
+  registry().OnTabCreated(mock_tab);
+  ActResultFuture first_future;
+  task_->Act(MakeActionsNotExpectedToStart(
+                 ActorSurfaceHandle::From(mock_tab.GetHandle())),
+             base::MakeExpectedNotRunClosure(FROM_HERE),
+             first_future.GetCallback());
+
+  // The second call has no tab to add, so it starts its actions right away.
+  // Not running actions on a tab keeps its WebContents from being captured,
+  // which would take a wake lock whose asynchronous D-Bus reply can arrive
+  // after the test ends.
+  std::vector<std::unique_ptr<ToolRequest>> second_actions;
+  base::test::TestFuture<DeprecatedToolCallback> on_invoke_future;
+  second_actions.push_back(
+      std::make_unique<FakeToolRequest>(on_invoke_future.GetCallback(),
+                                        /*on_destroy=*/base::DoNothing()));
+  base::test::TestFuture<void> second_accepted;
+  ActResultFuture second_future;
+  task_->Act(std::move(second_actions), second_accepted.GetCallback(),
+             second_future.GetCallback());
+
+  ASSERT_TRUE(on_invoke_future.Wait());
+  EXPECT_TRUE(second_accepted.IsReady());
+  std::move(on_invoke_future.Take()).Run(MakeOkResult());
+  ASSERT_TRUE(second_future.Wait());
+  EXPECT_EQ(second_future.Get()[0].tool_result.deprecated_action_result()->code,
+            mojom::ActionResultCode::kOk);
+
+  // The first call's tab addition was posted before anything the second call
+  // posted, so it has completed by now. Its actions still never start.
+  EXPECT_FALSE(first_future.IsReady());
+
+  // Stop the task while `mock_tab` is still alive.
+  task_->Stop(ActorTask::StoppedReason::kTaskComplete);
 }
 
 }  // namespace

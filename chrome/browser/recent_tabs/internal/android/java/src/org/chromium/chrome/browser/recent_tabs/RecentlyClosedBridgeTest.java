@@ -57,6 +57,7 @@ import org.chromium.chrome.test.transit.ChromeTransitTestRules;
 import org.chromium.chrome.test.util.ChromeTabUtils;
 import org.chromium.components.sync.DataType;
 import org.chromium.components.sync.SyncService;
+import org.chromium.components.tab_groups.TabGroupId;
 import org.chromium.ui.mojom.WindowOpenDisposition;
 
 import java.util.ArrayList;
@@ -702,7 +703,8 @@ public class RecentlyClosedBridgeTest {
                             List.of(tabB),
                             tabA,
                             TabGroupMergeNotificationType.NOTIFY_IF_NOT_NEW_GROUP);
-                    mTabModel.setTabGroupTitle(tabA.getTabGroupId(), "Bar");
+                    mTabModel.setTabGroupTitle(
+                            TabGroupId.fromRawToken(tabA.getTabGroupId()), "Bar");
                     titles[1] = tabA.getTitle();
                     titles[0] = tabB.getTitle();
                     closeTabs(
@@ -741,7 +743,9 @@ public class RecentlyClosedBridgeTest {
         ThreadUtils.runOnUiThreadBlocking(
                 () -> {
                     Assert.assertEquals(
-                            "Bar", mTabModel.getTabGroupTitle(tabs.get(1).getTabGroupId()));
+                            "Bar",
+                            mTabModel.getTabGroupTitle(
+                                    TabGroupId.fromRawToken(tabs.get(1).getTabGroupId())));
                     Assert.assertTrue(mTabModel.isTabInTabGroup(tabs.get(1)));
                     Assert.assertEquals(
                             Arrays.asList(new Tab[] {tabs.get(1), tabs.get(2)}),
@@ -770,7 +774,8 @@ public class RecentlyClosedBridgeTest {
                             List.of(tabB, tabC),
                             tabA,
                             TabGroupMergeNotificationType.NOTIFY_IF_NOT_NEW_GROUP);
-                    mTabModel.setTabGroupTitle(tabA.getTabGroupId(), "Bar");
+                    mTabModel.setTabGroupTitle(
+                            TabGroupId.fromRawToken(tabA.getTabGroupId()), "Bar");
                     titles[1] = tabA.getTitle();
                     titles[0] = tabC.getTitle();
                     closeTabs(
@@ -832,7 +837,8 @@ public class RecentlyClosedBridgeTest {
                             List.of(tabB, tabC),
                             tabA,
                             TabGroupMergeNotificationType.NOTIFY_IF_NOT_NEW_GROUP);
-                    mTabModel.setTabGroupTitle(tabA.getTabGroupId(), "Bar");
+                    mTabModel.setTabGroupTitle(
+                            TabGroupId.fromRawToken(tabA.getTabGroupId()), "Bar");
                     titles[1] = tabA.getTitle();
                     titles[0] = tabC.getTitle();
                     closeTabs(
@@ -894,7 +900,8 @@ public class RecentlyClosedBridgeTest {
                             List.of(tabB),
                             tabA,
                             TabGroupMergeNotificationType.NOTIFY_IF_NOT_NEW_GROUP);
-                    mTabModel.setTabGroupTitle(tabA.getTabGroupId(), "Bar");
+                    mTabModel.setTabGroupTitle(
+                            TabGroupId.fromRawToken(tabA.getTabGroupId()), "Bar");
                     titles[0] = tabA.getTitle();
                     closeTabs(
                             TabClosureParams.closeTabs(List.of(tabA)).hideTabGroups(false).build());
@@ -940,7 +947,8 @@ public class RecentlyClosedBridgeTest {
         ThreadUtils.runOnUiThreadBlocking(
                 () -> {
                     mTabModel.createSingleTabGroup(tabA);
-                    mTabModel.setTabGroupTitle(tabA.getTabGroupId(), "Bar");
+                    mTabModel.setTabGroupTitle(
+                            TabGroupId.fromRawToken(tabA.getTabGroupId()), "Bar");
                     titles[0] = tabA.getTitle();
                     closeTabs(
                             TabClosureParams.closeTabs(List.of(tabA))
@@ -975,7 +983,9 @@ public class RecentlyClosedBridgeTest {
         ThreadUtils.runOnUiThreadBlocking(
                 () -> {
                     Assert.assertEquals(
-                            "Bar", mTabModel.getTabGroupTitle(tabs.get(1).getTabGroupId()));
+                            "Bar",
+                            mTabModel.getTabGroupTitle(
+                                    TabGroupId.fromRawToken(tabs.get(1).getTabGroupId())));
                     Assert.assertTrue(mTabModel.isTabInTabGroup(tabs.get(1)));
                 });
     }
@@ -993,7 +1003,8 @@ public class RecentlyClosedBridgeTest {
         ThreadUtils.runOnUiThreadBlocking(
                 () -> {
                     mTabModel.createSingleTabGroup(tabA);
-                    mTabModel.setTabGroupTitle(tabA.getTabGroupId(), "Bar");
+                    mTabModel.setTabGroupTitle(
+                            TabGroupId.fromRawToken(tabA.getTabGroupId()), "Bar");
                     titles[0] = tabA.getTitle();
                     closeTabs(
                             TabClosureParams.closeTabs(List.of(tabA)).hideTabGroups(false).build());
@@ -1026,7 +1037,9 @@ public class RecentlyClosedBridgeTest {
         ThreadUtils.runOnUiThreadBlocking(
                 () -> {
                     Assert.assertEquals(
-                            "Bar", mTabModel.getTabGroupTitle(tabs.get(1).getTabGroupId()));
+                            "Bar",
+                            mTabModel.getTabGroupTitle(
+                                    TabGroupId.fromRawToken(tabs.get(1).getTabGroupId())));
                     Assert.assertTrue(mTabModel.isTabInTabGroup(tabs.get(1)));
                 });
     }
@@ -1044,7 +1057,8 @@ public class RecentlyClosedBridgeTest {
         ThreadUtils.runOnUiThreadBlocking(
                 () -> {
                     mTabModel.createSingleTabGroup(tabA);
-                    mTabModel.setTabGroupTitle(tabA.getTabGroupId(), "Bar");
+                    mTabModel.setTabGroupTitle(
+                            TabGroupId.fromRawToken(tabA.getTabGroupId()), "Bar");
                     titles[0] = tabA.getTitle();
                     closeTabs(
                             TabClosureParams.closeTabs(List.of(tabA)).hideTabGroups(true).build());
@@ -1070,7 +1084,8 @@ public class RecentlyClosedBridgeTest {
         ThreadUtils.runOnUiThreadBlocking(
                 () -> {
                     mTabModel.createSingleTabGroup(tabA);
-                    mTabModel.setTabGroupTitle(tabA.getTabGroupId(), "Bar");
+                    mTabModel.setTabGroupTitle(
+                            TabGroupId.fromRawToken(tabA.getTabGroupId()), "Bar");
                     titles[0] = tabA.getTitle();
                     closeTabs(
                             TabClosureParams.closeTabs(List.of(tabA))
@@ -1108,7 +1123,8 @@ public class RecentlyClosedBridgeTest {
                             List.of(tabB, tabC),
                             tabA,
                             TabGroupMergeNotificationType.NOTIFY_IF_NOT_NEW_GROUP);
-                    mTabModel.setTabGroupTitle(tabA.getTabGroupId(), "Bar");
+                    mTabModel.setTabGroupTitle(
+                            TabGroupId.fromRawToken(tabA.getTabGroupId()), "Bar");
                     titles[2] = tabA.getTitle();
                     titles[1] = tabB.getTitle();
                     titles[0] = tabC.getTitle();
@@ -1153,7 +1169,9 @@ public class RecentlyClosedBridgeTest {
         ThreadUtils.runOnUiThreadBlocking(
                 () -> {
                     Assert.assertEquals(
-                            "Bar", mTabModel.getTabGroupTitle(tabs.get(1).getTabGroupId()));
+                            "Bar",
+                            mTabModel.getTabGroupTitle(
+                                    TabGroupId.fromRawToken(tabs.get(1).getTabGroupId())));
                     Assert.assertTrue(mTabModel.isTabInTabGroup(tabs.get(1)));
                     Assert.assertTrue(mTabModel.isTabInTabGroup(tabs.get(2)));
                     Assert.assertTrue(mTabModel.isTabInTabGroup(tabs.get(3)));
@@ -1181,7 +1199,9 @@ public class RecentlyClosedBridgeTest {
         ThreadUtils.runOnUiThreadBlocking(
                 () -> {
                     Assert.assertEquals(
-                            "Bar", mTabModel.getTabGroupTitle(tabs.get(1).getTabGroupId()));
+                            "Bar",
+                            mTabModel.getTabGroupTitle(
+                                    TabGroupId.fromRawToken(tabs.get(1).getTabGroupId())));
                     Assert.assertTrue(mTabModel.isTabInTabGroup(tabs.get(1)));
                     Assert.assertTrue(mTabModel.isTabInTabGroup(tabs.get(2)));
                     Assert.assertTrue(mTabModel.isTabInTabGroup(tabs.get(3)));
@@ -1272,7 +1292,8 @@ public class RecentlyClosedBridgeTest {
                             List.of(tabB),
                             tabA,
                             TabGroupMergeNotificationType.NOTIFY_IF_NOT_NEW_GROUP);
-                    mTabModel.setTabGroupTitle(tabA.getTabGroupId(), "Foo");
+                    mTabModel.setTabGroupTitle(
+                            TabGroupId.fromRawToken(tabA.getTabGroupId()), "Foo");
                     titles[2] = tabA.getTitle();
                     titles[1] = tabB.getTitle();
                     titles[0] = tabC.getTitle();
@@ -1315,7 +1336,9 @@ public class RecentlyClosedBridgeTest {
         ThreadUtils.runOnUiThreadBlocking(
                 () -> {
                     Assert.assertEquals(
-                            "Foo", mTabModel.getTabGroupTitle(tabs.get(1).getTabGroupId()));
+                            "Foo",
+                            mTabModel.getTabGroupTitle(
+                                    TabGroupId.fromRawToken(tabs.get(1).getTabGroupId())));
                     Assert.assertEquals(
                             Arrays.asList(new Tab[] {tabs.get(1), tabs.get(2)}),
                             mTabModel.getRelatedTabList(tabs.get(1).getId()));
@@ -1388,7 +1411,8 @@ public class RecentlyClosedBridgeTest {
                 () -> {
                     Assert.assertTrue(
                             TextUtils.isEmpty(
-                                    mTabModel.getTabGroupTitle(tabs.get(1).getTabGroupId())));
+                                    mTabModel.getTabGroupTitle(
+                                            TabGroupId.fromRawToken(tabs.get(1).getTabGroupId()))));
                     Assert.assertTrue(mTabModel.isTabInTabGroup(tabs.get(1)));
                     Assert.assertEquals(
                             Arrays.asList(new Tab[] {tabs.get(1), tabs.get(2)}),
@@ -1482,7 +1506,8 @@ public class RecentlyClosedBridgeTest {
                     Assert.assertTrue(mTabModel.isTabInTabGroup(tabs.get(1)));
                     Assert.assertTrue(
                             TextUtils.isEmpty(
-                                    mTabModel.getTabGroupTitle(tabs.get(1).getTabGroupId())));
+                                    mTabModel.getTabGroupTitle(
+                                            TabGroupId.fromRawToken(tabs.get(1).getTabGroupId()))));
                     Assert.assertEquals(
                             Arrays.asList(new Tab[] {tabs.get(1), tabs.get(2)}),
                             mTabModel.getRelatedTabList(tabs.get(1).getId()));
@@ -1721,9 +1746,11 @@ public class RecentlyClosedBridgeTest {
                             List.of(tabC),
                             tabB,
                             TabGroupMergeNotificationType.NOTIFY_IF_NOT_NEW_GROUP);
-                    mTabModel.setTabGroupTitle(tabB.getTabGroupId(), "Group 1");
+                    mTabModel.setTabGroupTitle(
+                            TabGroupId.fromRawToken(tabB.getTabGroupId()), "Group 1");
                     mTabModel.createSingleTabGroup(tabA);
-                    mTabModel.setTabGroupTitle(tabA.getTabGroupId(), "Group 2");
+                    mTabModel.setTabGroupTitle(
+                            TabGroupId.fromRawToken(tabA.getTabGroupId()), "Group 2");
                     group2Titles[0] = tabA.getTitle();
                     group1Titles[1] = tabB.getTitle();
                     group1Titles[0] = tabC.getTitle();
@@ -1761,7 +1788,9 @@ public class RecentlyClosedBridgeTest {
         ThreadUtils.runOnUiThreadBlocking(
                 () -> {
                     Assert.assertEquals(
-                            "Group 2", mTabModel.getTabGroupTitle(tabs.get(1).getTabGroupId()));
+                            "Group 2",
+                            mTabModel.getTabGroupTitle(
+                                    TabGroupId.fromRawToken(tabs.get(1).getTabGroupId())));
                     Assert.assertTrue(mTabModel.isTabInTabGroup(tabs.get(1)));
                 });
         tabCount = getRecentEntriesAndReturnActiveTabCount(recentEntries);
@@ -2105,7 +2134,10 @@ public class RecentlyClosedBridgeTest {
                     TabState state = TabStateExtractor.from(tab);
                     closeTabs(TabClosureParams.closeTab(tab).allowUndo(false).build());
                     frozen[0] =
-                            mActivity.getCurrentTabCreator().createFrozenTab(state, tab.getId(), 1);
+                            mActivity
+                                    .getCurrentTabCreator()
+                                    .createFrozenTab(
+                                            state, tab.getId(), 1, TabLaunchType.FROM_RESTORE);
                 });
         return frozen[0];
     }

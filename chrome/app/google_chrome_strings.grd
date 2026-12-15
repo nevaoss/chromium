@@ -389,9 +389,11 @@ chromium_strings.grd. -->
       <message name="IDS_TASK_MANAGER_CATEGORY_TABS_AND_EXTENSIONS_NAME" desc="The title of the 'Tabs and extensions' filter category." formatter_data="android_java">
         Tabs &amp; extensions
       </message>
-      <message name="IDS_TASK_MANAGER_CATEGORY_SYSTEM_NAME" desc="The title of the 'System' filter category on ChromeOS.">
-        System
-      </message>
+      <if expr="is_chromeos">
+        <message name="IDS_TASK_MANAGER_CATEGORY_SYSTEM_NAME" desc="The title of the 'System' filter category on ChromeOS.">
+          System
+        </message>
+      </if>
       <message name="IDS_TASK_MANAGER_CATEGORY_BROWSER_NAME" desc="The title of the 'System' filter category on Windows/Mac/Linux/Android desktop." formatter_data="android_java">
         Browser
       </message>
@@ -1450,59 +1452,6 @@ Google Chrome is unable to recover your settings.
         </message>
       </if>
 
-      <!-- Sync/sign-in error messages -->
-      <if expr="is_chromeos">
-        <if expr="reven">
-          <message name="IDS_SIGNIN_ERROR_SECONDARY_ACCOUNT_DISPLAY_SOURCE" desc="Context title shown in the notification header of sign-in error notification for ChromeOS Flex Secondary Accounts.">
-            ChromeOS Flex System
-          </message>
-          <message name="IDS_SYNC_SIGN_IN_ERROR_BUBBLE_VIEW_MESSAGE" desc="Message in the sign-in error notification when the user's sign-in credentials are out of date.">
-            ChromeOS Flex could not sync your data because your account sign-in details are out of date.
-          </message>
-          <message name="IDS_SYNC_SIGN_IN_ERROR_BUBBLE_VIEW_MESSAGE_2" desc="Message in the sign-in error notification when the user's sign-in credentials are out of date.">
-            ChromeOS Flex could not save Chrome data in your Google Account because your account sign-in details are out of date
-          </message>
-          <message name="IDS_SYNC_UNAVAILABLE_ERROR_BUBBLE_VIEW_MESSAGE" desc="Message in the sign-in error notification when sync is not available for their domain.">
-            ChromeOS Flex could not sync your data because Sync is not available for your domain.
-          </message>
-          <message name="IDS_SYNC_OTHER_SIGN_IN_ERROR_BUBBLE_VIEW_MESSAGE" desc="Message in the sign-in error notification when there's an error signing in.">
-            ChromeOS Flex could not sync your data due to an error signing in.
-          </message>
-          <message name="IDS_SYNC_OTHER_SIGN_IN_ERROR_BUBBLE_VIEW_MESSAGE_2" desc="Message in the sign-in error notification when there's an error signing in.">
-            ChromeOS Flex could not save Chrome data in your Google Account due to an error signing in
-          </message>
-        </if>
-        <if expr="not reven">
-          <message name="IDS_SIGNIN_ERROR_SECONDARY_ACCOUNT_DISPLAY_SOURCE" desc="Context title shown in the notification header of sign-in error notification for ChromeOS Secondary Accounts.">
-            ChromeOS System
-          </message>
-          <message name="IDS_SYNC_SIGN_IN_ERROR_BUBBLE_VIEW_MESSAGE" desc="Message in the sign-in error notification when the user's sign-in credentials are out of date.">
-            ChromeOS could not sync your data because your account sign-in details are out of date.
-          </message>
-          <message name="IDS_SYNC_SIGN_IN_ERROR_BUBBLE_VIEW_MESSAGE_2" desc="Message in the sign-in error notification when the user's sign-in credentials are out of date.">
-            ChromeOS could not save Chrome data in your Google Account because your account sign-in details are out of date
-          </message>
-          <message name="IDS_SYNC_UNAVAILABLE_ERROR_BUBBLE_VIEW_MESSAGE" desc="Message in the sign-in error notification when sync is not available for their domain.">
-            ChromeOS could not sync your data because Sync is not available for your domain.
-          </message>
-          <message name="IDS_SYNC_OTHER_SIGN_IN_ERROR_BUBBLE_VIEW_MESSAGE" desc="Message in the sign-in error notification when there's an error signing in.">
-            ChromeOS could not sync your data due to an error signing in.
-          </message>
-          <message name="IDS_SYNC_OTHER_SIGN_IN_ERROR_BUBBLE_VIEW_MESSAGE_2" desc="Message in the sign-in error notification when there's an error signing in.">
-            ChromeOS could not save Chrome data in your Google Account due to an error signing in
-          </message>
-        </if>
-        <message name="IDS_SYNC_PASSPHRASE_ERROR_BUBBLE_VIEW_MESSAGE_2" desc="Message in the sync error bubble view when the user needs to enter their sync passphrase.">
-          To use and save Chrome data in your Google Account, enter your passphrase
-        </message>
-        <message name="IDS_SYNC_NEEDS_KEYS_FOR_EVERYTHING_ERROR_BUBBLE_VIEW_MESSAGE_2" desc="Message in the sync error notification when the user needs to reauth to retrieve the sync encryption keys and resume sync.">
-          To use and save Chrome data in your Google Account, verify it's you
-        </message>
-        <message name="IDS_SYNC_RECOVERABILITY_DEGRADED_FOR_EVERYTHING_ERROR_BUBBLE_VIEW_MESSAGE_2" desc="Message in the sync error notification when the user needs to reauth to add recovery options, affecting all sync data.">
-          To make sure you can always use and save Chrome data in your Google Account, verify it's you
-        </message>
-      </if>
-
       <!-- Profile Menu -->
       <message name="IDS_PROFILE_MENU_SIGNIN_PROMO_BUTTON" meaning="Button" desc="Text for the button in the sign-in promo in the profile menu when the used is signed out.">
         Sign in to Chrome
@@ -1552,13 +1501,6 @@ Google Chrome is unable to recover your settings.
       <message name="IDS_QR_CODE_BUBBLE_SIGNIN_ON_PHONE_QR_CODE_ALT_TEXT" desc="Accessibility label for the QR code image in the cross-device sign-in promo bubble.">
         QR code to sign in to Chrome as <ph name="USER_NAME">$1<ex>Elisa Beckett</ex></ph>
       </message>
-
-      <!-- App list -->
-      <if expr="is_chromeos">
-        <message name="IDS_APP_LIST_EXTENSIONS_UNINSTALL" desc="Title text for the context menu item of a non-platform-app app list item that removes the app.">
-          Remove from Chrome...
-        </message>
-      </if>
 
       <message name="IDS_APP_ALSO_DELETE_APPS_DATA" desc="Checkbox text to ask the user during uninstall; Whether they want to remove associated data for the app being uninstalled. Only used when uninstalling an app associated with a particular website.">
         Remove this app's data from Chrome
@@ -2409,13 +2351,6 @@ Google Chrome is unable to recover your settings.
             Sign In to Chrome?
           </message>
         </if>
-      </if>
-
-      <!-- OOBE -->
-      <if expr="is_chromeos">
-        <message name="IDS_INSTALLING_UPDATE" desc="Label shown on the updates installation screen during OOBE">
-          Please wait while Chrome installs the latest system updates.
-        </message>
       </if>
 
       <!-- Native notifications for Windows 10 -->
@@ -3518,6 +3453,26 @@ If this page isn’t working as expected, try allowing optimization.
       </message>
       <message name="IDS_ENTERPRISE_DEVICE_SIGNALS_DISCLAIMER_SUBTITLE" desc="Subtitle of an enterprise device signals collection disclaimer modal dialog. The dialog is shown on Chrome startup to managed Chrome users who have not previously acknowledged device signals collection.">
         To secure your work on Chrome, your organization will be able to view or manage certain information when you’re signed-in to Chrome.
+      </message>
+
+      <!-- On-Device AI Page Action -->
+      <message name="IDS_ON_DEVICE_AI_READY_TITLE" desc="Omnibox chip label and bubble title shown when Chrome finishes downloading an on-device AI model for the first time.">
+        On-device AI is ready
+      </message>
+      <message name="IDS_ON_DEVICE_AI_ADDED_BUBBLE_BODY" desc="Body text of the bubble shown when Chrome finishes downloading an on-device AI model for the first time.">
+        Chrome added AI that runs on your device. Sites and Chrome can use it for features like:
+      </message>
+      <message name="IDS_ON_DEVICE_AI_FEATURE_GENERAL_PURPOSE_WRITING" desc="Label for the general-purpose writing feature enabled by the foundational on-device AI model.">
+        General-purpose writing
+      </message>
+      <message name="IDS_ON_DEVICE_AI_UPDATED_CHIP_LABEL" desc="Omnibox chip label shown when Chrome updates an on-device AI model.">
+        On-device AI updated
+      </message>
+      <message name="IDS_ON_DEVICE_AI_UPDATED_BUBBLE_TITLE" desc="Title of the bubble shown when Chrome updates an on-device AI model.">
+        On-device AI is up to date
+      </message>
+      <message name="IDS_ON_DEVICE_AI_UPDATED_BUBBLE_BODY" desc="Body text of the bubble shown when Chrome updates an on-device AI model.">
+        A new, more compact version of on-device AI is ready to use for tasks like summaries, proofreading, and more
       </message>
     </messages>
   </release>

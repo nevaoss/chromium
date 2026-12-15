@@ -126,6 +126,7 @@ constexpr net::NetworkTrafficAnnotationTag kTrafficAnnotationTag =
             "viewport (image bytes) and user interaction data (coordinates of "
             "a box within the screenshot or tapped object-id) are sent."
           destination: GOOGLE_OWNED_SERVICE
+          api_service_name: "lensfrontend-pa.googleapis.com"
           internal {
             contacts {
               email: "hujasonx@google.com"
@@ -2332,11 +2333,8 @@ std::string LensOverlayQueryController::EncodeVisualSearchInteractionLogData(
   parent_query_sent_ = true;
   std::string serialized_proto;
   CHECK(interaction_data.SerializeToString(&serialized_proto));
-  std::string encoded_proto;
-  base::Base64UrlEncode(serialized_proto,
-                        base::Base64UrlEncodePolicy::OMIT_PADDING,
-                        &encoded_proto);
-  return encoded_proto;
+  return base::Base64UrlEncode(serialized_proto,
+                               base::Base64UrlEncodePolicy::OMIT_PADDING);
 }
 
 lens::LensOverlayServerRequest

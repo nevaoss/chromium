@@ -701,9 +701,10 @@ BASE_FEATURE(kUrlBarWithoutLigatures, ENABLED);
 // the omnibox instead (b/514550853).
 BASE_FEATURE(kUrlBarNoHandwritingBoundsAbove, ENABLED);
 
-// If enabled, Java-cached ZPS will be served.
-// The cached ZPS made sense on sub-4GB Android Go devices
-BASE_FEATURE(kServeJavaCachedZeroSuggest, DISABLED);
+// When enabled, the UrlBar switches IME input type between URL entry
+// (TYPE_TEXT_VARIATION_URI) for conventional requests and natural text
+// composition for AI Mode requests, restarting input on transitions.
+BASE_FEATURE(kOmniboxUrlBarAimNaturalTextIme, DISABLED);
 
 // If enabled, OmniboxSuggestionsDropdown will force reset the scroll position
 // of the Omnibox suggestion list to the top during any re-layout.
@@ -755,6 +756,7 @@ static int64_t JNI_OmniboxFeatureMap_GetNativeMap(JNIEnv* env) {
       &kRichAutocompletion,
       &kUrlBarWithoutLigatures,
       &kUrlBarNoHandwritingBoundsAbove,
+      &kOmniboxUrlBarAimNaturalTextIme,
       &kPostDelayedTaskFocusTab,
       &kOmniboxMobileParityUpdateV2,
       &kOmniboxXGeoFailClosedOnPreciseLeak,
@@ -768,7 +770,6 @@ static int64_t JNI_OmniboxFeatureMap_GetNativeMap(JNIEnv* env) {
       &kOmniboxFuseboxUserEdTabPickerIph,
       &kOmniboxFuseboxUserEdFakeboxAnimation,
       &kOmniboxFuseboxUserEdGuidedTour,
-      &kServeJavaCachedZeroSuggest,
       &kAIMSuppressVerbatimMatch,
       &kAim3pEntrypoint,
       &kResetSuggestionsScroll,

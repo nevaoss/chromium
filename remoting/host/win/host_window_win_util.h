@@ -62,6 +62,10 @@ inline constexpr int kBaseHintFontSize = 14;
 inline constexpr int kBaseVerticalSpacing = 16;
 inline constexpr int kBaseButtonTopOffset = 72;
 
+// Preferred horizontal screen-edge margin (in 96-DPI base pixels) on each side
+// of the Disconnect button dialog before wrapping onto multiple lines.
+inline constexpr int kBaseButtonOuterMargin = 16;
+
 // Maximum width ratio (numerator / denominator) of the monitor width allocated
 // to centered text blocks on the backdrop before word-wrapping.
 inline constexpr int kMaxTextWidthNumerator = 4;
@@ -105,12 +109,10 @@ double GetSystemTextScaleFactor();
 // non-`Segoe UI` typeface whose default baseline may exceed 12px.
 double ComputeNonClientMessageFontScale(const LOGFONTW& message_font);
 
-// Scales a 96-DPI base font/control measurement by both `dpi` and `text_scale`
-// (clamped to `[kMinTextScaleFactor, kMaxTextScaleFactor]`) in a single
-// rounding step.
-int ScaleFontForDpiAndTextScale(int base_font_size,
-                                UINT dpi,
-                                double text_scale);
+// Scales a 96-DPI base pixel measurement (such as a font height or
+// text-dependent control dimension) by both `dpi` and `text_scale` (clamped to
+// `[kMinTextScaleFactor, kMaxTextScaleFactor]`) in a single rounding step.
+int ScaleForDpiAndTextScale(int value, UINT dpi, double text_scale);
 
 // Overrides `GetSystemTextScaleFactor()` in unit tests so font layout tests run
 // hermetically regardless of the host machine's accessibility settings.
@@ -169,13 +171,26 @@ bool GetControlTextWidth(HWND control,
                          bool is_rtl,
                          LONG* width);
 
+// Measures the multi-line word-wrapped pixel width and height of `text` within
+// `max_width` when rendered in `control`'s current font. Note that GDI
+// `DT_WORDBREAK` does not break within a single word, so `text_size->cx` may
+// exceed `max_width` when `text` contains an unbroken word wider than
+// `max_width`.
+bool MeasureControlWrappedText(HWND control,
+                               std::wstring_view text,
+                               bool is_rtl,
+                               LONG max_width,
+                               SIZE* text_size);
+
 // Loads a localized string resource from the current module's `STRINGTABLE`
 // using a zero-copy read-only resource pointer.
 std::wstring LoadModuleString(UINT resource_id);
 
-// Creates a GDI font derived from the system UI message font (via
-// `SPI_GETNONCLIENTMETRICS`) at the specified pixel height and weight so CJK,
-// Indic, and RTL scripts use the appropriate localized system font family and
+// Creates a GDI font using the localized typeface from the system UI message
+// font (`SPI_GETNONCLIENTMETRICS` `lfMessageFont`) while explicitly overriding
+// `lfHeight` to `-abs(pixel_height)` and `lfWeight` to `weight` (avoiding
+// double-scaling if `lfMessageFont` is already enlarged), so CJK, Indic, and
+// RTL scripts use the appropriate localized system font family and
 // `DEFAULT_CHARSET` GDI font linking.
 base::win::ScopedGDIObject<HFONT> CreateOverlayFont(int pixel_height,
                                                     LONG weight);
@@ -215,7 +230,7 @@ struct BackdropContentLayout {
 };
 
 // Computes the centered backdrop content layout for a `client_width` x
-// `client_height` surface at `dpi`. Shared by
+// `client_height` surface at `dpi` and `text_scale`. Shared by
 // `PrivacyOverlayWin::PaintBackdrop` and
 // `PrivacyOverlayWin::PositionDisconnectButton` (as well as unit tests) so
 // Disconnect button placement and backdrop text rendering never drift out of
@@ -224,6 +239,7 @@ BackdropContentLayout ComputeBackdropContentLayout(HDC dc,
                                                    int client_width,
                                                    int client_height,
                                                    UINT dpi,
+                                                   double text_scale,
                                                    bool is_rtl,
                                                    BackdropTextBlock title,
                                                    BackdropTextBlock body,

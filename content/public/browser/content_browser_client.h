@@ -39,7 +39,6 @@
 #include "content/public/browser/child_process_security_policy.h"
 #include "content/public/browser/clipboard_types.h"
 #include "content/public/browser/commit_deferring_condition.h"
-#include "content/public/browser/digital_identity_interstitial_type.h"
 #include "content/public/browser/digital_identity_provider.h"
 #include "content/public/browser/file_system_access_permission_context.h"
 #include "content/public/browser/frame_tree_node_id.h"
@@ -378,8 +377,10 @@ class CONTENT_EXPORT ContentBrowserClient {
   // "startup" the embedder has in mind). This may be called on any thread.
   // Note: prefer to simply post a task with BEST_EFFORT priority. This will
   // delay the task until higher priority tasks are finished, which includes
-  // critical startup tasks. The BrowserThread::PostBestEffortTask() helper can
-  // post a BEST_EFFORT task to an arbitrary task runner.
+  // critical startup tasks. If a task must run on an existing non-BEST_EFFORT
+  // TaskRunner, bounce it through a BEST_EFFORT TaskRunner first. For example:
+  // `base::ThreadPool::PostTask(FROM_HERE, {base::TaskPriority::BEST_EFFORT},
+  // base::BindPostTask(task_runner, ...))`.
   virtual void PostAfterStartupTask(
       const base::Location& from_here,
       const scoped_refptr<base::SequencedTaskRunner>& task_runner,
@@ -852,11 +853,9 @@ class CONTENT_EXPORT ContentBrowserClient {
       BrowserContext* browser_context,
       const GURL& url);
 
-#if !BUILDFLAG(IS_ANDROID)
   // Returns true if the given |url| is for the initial WebUI scheme used
   // by features like the WebUI reload button.
   virtual bool IsInitialWebUIURL(const GURL& url);
-#endif  // !BUILDFLAG(IS_ANDROID)
 
   // Returns true if the given `url` hosts a Top Chrome WebUI.
   // This allows the embedder to identify WebUIs that are part of the browser
@@ -1237,10 +1236,11 @@ class CONTENT_EXPORT ContentBrowserClient {
   virtual std::string GetWebUIHostnameForCodeCacheMetrics(
       const GURL& webui_url) const;
 
-  // Returns true if WebUI bundled code caching is supported for
-  // `webui_lock_url`.
-  virtual bool IsWebUIBundledCodeCachingEnabled(
-      const GURL& webui_lock_url) const;
+  // Returns true if WebUI bundled code caching is supported for `site_url`.
+  // This is evaluated once per renderer process, using the site URL the
+  // process was locked with. WebUIs that share a process lock (see
+  // `WebUIConfig::process_lock_host()`) must therefore return the same value.
+  virtual bool IsWebUIBundledCodeCachingEnabled(const GURL& site_url) const;
 
   // Gets a mapping from the WebUI resource URL to its corresponding bundled
   // bytecode cache resource ID. These mappings are used at load-time in

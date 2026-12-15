@@ -76,11 +76,11 @@ on it has completed. This also covers surfaces whose task was never created.
 and it can't be used after the task has completed. Surfaces still alive at
 profile shutdown are destroyed by `ActorKeyedService::Shutdown()`.
 
-**Surfaces created for a task.** A feature can instead pass
-`ExecutionMode::kHeadless` and no initial surface to
-`ActorKeyedService::CreateTaskWithOptions()`. `ActorKeyedService` then creates
-a headless surface for the task, holds its `ScopedHeadlessActorSurface`, and
-destroys the surface when the task completes.
+**Surfaces created for a task.** A feature can instead set
+`ActorTaskOptions::execution_mode` to `TargetSurface::HEADLESS` and pass no
+initial surface to `ActorKeyedService::CreateTaskWithOptions()`.
+`ActorKeyedService` then creates a headless surface for the task, holds its
+`ScopedHeadlessActorSurface`, and destroys the surface when the task completes.
 `ActorKeyedServiceAdapter::StartTask()` does this for a HEADLESS target without
 a surface ID.
 
@@ -92,7 +92,9 @@ stay alive until their owner destroys them.
 `ActorTabData` when its page moves, and ownership of the page moves with it:
 * `ActorKeyedService::PromoteHeadlessActorSurface()` takes the page from its
   `ScopedHeadlessActorSurface` and puts it into a new tab; the tab strip owns it
-  from then on.
+  from then on. Each task using the surface is then told through
+  `ActorTask::OnActorSurfacePromoted()`, which runs the tab-only setup the task
+  skipped while the page was headless.
 * `ActorKeyedService::DemoteTabToHeadlessActorSurface()` takes a tab's page
   out of the tab strip, closing the tab, and returns a
   `ScopedHeadlessActorSurface` that the caller owns, as if it had created the

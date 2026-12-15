@@ -22,6 +22,7 @@
 #include "base/test/bind.h"
 #include "base/test/gmock_callback_support.h"
 #include "base/test/gmock_expected_support.h"
+#include "base/test/scoped_feature_list.h"
 #include "base/test/task_environment.h"
 #include "base/test/test_file_util.h"
 #include "base/test/test_future.h"
@@ -211,6 +212,7 @@ class TestWebViewWebContentsDelegate : public WebContentsDelegate {
 }  // namespace
 
 using base::test::RunOnceCallback;
+using base::test::RunOnceCallbackRepeatedly;
 using blink::mojom::PermissionStatus;
 using HandleType = content::FileSystemAccessPermissionContext::HandleType;
 
@@ -251,6 +253,20 @@ class FileSystemAccessManagerImplTest : public testing::Test {
     manager_ = base::MakeRefCounted<FileSystemAccessManagerImpl>(
         file_system_context_, chrome_blob_context_, &permission_context_,
         /*off_the_record=*/false);
+
+    // `DeserializeHandle()` re-checks the sensitive-entry blocklist without a
+    // frame. Allow that by default so tests that are not about the blocklist
+    // stay focused; `DeserializeHandle_*` blocklist tests set stricter
+    // expectations, which take precedence.
+    EXPECT_CALL(
+        permission_context_,
+        ConfirmSensitiveEntryAccess_(
+            testing::_, testing::_, testing::_,
+            FileSystemAccessPermissionContext::AccessTrigger::kProgrammaticRead,
+            GlobalRenderFrameHostId(), testing::_))
+        .Times(testing::AnyNumber())
+        .WillRepeatedly(RunOnceCallbackRepeatedly<5>(
+            FileSystemAccessPermissionContext::SensitiveEntryResult::kAllowed));
 
     web_contents_ = web_contents_factory_.CreateWebContents(&browser_context_);
     static_cast<TestWebContents*>(web_contents_)->NavigateAndCommit(kTestURL);
@@ -420,6 +436,35 @@ class FileSystemAccessManagerImplTest : public testing::Test {
     return std::string(path_bytes.begin(), path_bytes.end());
   }
 
+  void ExpectDeserializeSensitiveEntryCheck(
+      const PathInfo& path_info,
+      HandleType handle_type,
+      FileSystemAccessPermissionContext::SensitiveEntryResult result) {
+    EXPECT_CALL(
+        permission_context_,
+        ConfirmSensitiveEntryAccess_(
+            kTestStorageKey.origin(), path_info, handle_type,
+            FileSystemAccessPermissionContext::AccessTrigger::kProgrammaticRead,
+            GlobalRenderFrameHostId(), testing::_))
+        .WillOnce(RunOnceCallback<5>(result));
+  }
+
+  FileSystemAccessHandleData MakeHandleData(
+      FileSystemAccessHandleData::HandleType handle_type,
+      const base::FilePath& root_path,
+      const base::FilePath& relative_path = base::FilePath(),
+      PathType path_type = PathType::kLocal) {
+    FileSystemAccessHandleData data;
+    data.set_handle_type(handle_type);
+    LocalFileData* file_data = path_type == PathType::kLocal
+                                   ? data.mutable_local()
+                                   : data.mutable_external();
+    file_data->set_root_path(SerializePathForTesting(root_path));
+    file_data->set_relative_path(SerializePathForTesting(relative_path));
+    file_data->set_origin(kTestStorageKey.origin().Serialize());
+    return data;
+  }
+
   FileSystemAccessTransferTokenImpl* DeserializeAndResolveToken(
       const FileSystemAccessHandleData& data) {
     std::string serialized_string;
@@ -480,22 +525,8 @@ class FileSystemAccessManagerImplTest : public testing::Test {
         std::move(file_system_access_entry->entry_handle->get_file()));
 
     // Check to see if the resulting FileSystemAccessFileHandle can read the
-    // contents of the file at `file_path`.
-    if (base::FeatureList::IsEnabled(
-            features::kFileSystemAccessDirectoryIterationBlocklistCheck)) {
-      const storage::FileSystemURL file_url =
-          manager_->CreateFileSystemURLFromPath(file_path_info);
-      EXPECT_CALL(permission_context_,
-                  ConfirmSensitiveEntryAccess_(
-                      kTestStorageKey.origin(),
-                      PathInfo(file_url.path(), file_path_info.display_name),
-                      HandleType::kFile,
-                      FileSystemAccessPermissionContext::AccessTrigger::
-                          kProgrammaticRead,
-                      frame_id_, testing::_))
-          .WillOnce(RunOnceCallback<5>(FileSystemAccessPermissionContext::
-                                           SensitiveEntryResult::kAllowed));
-    }
+    // contents of the file at `file_path`. Single-file drag-and-drop handles
+    // are exempt from the read-time sensitive entry access check.
     EXPECT_EQ(ReadStringFromFileRemote(std::move(file_handle)),
               expected_file_contents);
   }
@@ -814,7 +845,8 @@ TEST_F(FileSystemAccessManagerImplTest, CreateFileEntryFromPath_Permissions) {
   blink::mojom::FileSystemAccessEntryPtr entry =
       manager_->CreateFileEntryFromPath(
           binding_context_, kTestPathInfo,
-          FileSystemAccessPermissionContext::AccessTrigger::kOpen);
+          FileSystemAccessPermissionContext::AccessTrigger::kOpen,
+          FileSystemAccessEntryFactory::SensitiveEntryReadCheck::kEnforce);
   mojo::Remote<blink::mojom::FileSystemAccessFileHandle> handle(
       std::move(entry->entry_handle->get_file()));
 
@@ -846,7 +878,8 @@ TEST_F(FileSystemAccessManagerImplTest,
   blink::mojom::FileSystemAccessEntryPtr entry =
       manager_->CreateFileEntryFromPath(
           binding_context_, kTestPathInfo,
-          FileSystemAccessPermissionContext::AccessTrigger::kSave);
+          FileSystemAccessPermissionContext::AccessTrigger::kSave,
+          FileSystemAccessEntryFactory::SensitiveEntryReadCheck::kEnforce);
   mojo::Remote<blink::mojom::FileSystemAccessFileHandle> handle(
       std::move(entry->entry_handle->get_file()));
 
@@ -913,7 +946,8 @@ TEST_F(FileSystemAccessManagerImplTest,
   blink::mojom::FileSystemAccessEntryPtr entry =
       manager_->CreateFileEntryFromPath(
           binding_context_, kTestPathInfo,
-          FileSystemAccessPermissionContext::AccessTrigger::kProgrammaticWrite);
+          FileSystemAccessPermissionContext::AccessTrigger::kProgrammaticWrite,
+          FileSystemAccessEntryFactory::SensitiveEntryReadCheck::kEnforce);
   mojo::Remote<blink::mojom::FileSystemAccessFileHandle> handle(
       std::move(entry->entry_handle->get_file()));
 
@@ -973,7 +1007,8 @@ TEST_F(FileSystemAccessManagerImplTest,
   blink::mojom::FileSystemAccessEntryPtr open_entry =
       manager->CreateFileEntryFromPath(
           binding_context_, kTestPathInfo,
-          FileSystemAccessPermissionContext::AccessTrigger::kOpen);
+          FileSystemAccessPermissionContext::AccessTrigger::kOpen,
+          FileSystemAccessEntryFactory::SensitiveEntryReadCheck::kEnforce);
   mojo::Remote<blink::mojom::FileSystemAccessFileHandle> open_handle(
       std::move(open_entry->entry_handle->get_file()));
   EXPECT_EQ(PermissionStatus::GRANTED,
@@ -990,7 +1025,8 @@ TEST_F(FileSystemAccessManagerImplTest,
   blink::mojom::FileSystemAccessEntryPtr read_only_entry =
       manager->CreateFileEntryFromPath(
           binding_context_, kTestPathInfo,
-          FileSystemAccessPermissionContext::AccessTrigger::kProgrammaticRead);
+          FileSystemAccessPermissionContext::AccessTrigger::kProgrammaticRead,
+          FileSystemAccessEntryFactory::SensitiveEntryReadCheck::kEnforce);
   mojo::Remote<blink::mojom::FileSystemAccessFileHandle> read_only_handle(
       std::move(read_only_entry->entry_handle->get_file()));
   EXPECT_EQ(PermissionStatus::DENIED,
@@ -1005,7 +1041,8 @@ TEST_F(FileSystemAccessManagerImplTest,
   blink::mojom::FileSystemAccessEntryPtr read_write_entry =
       manager->CreateFileEntryFromPath(
           binding_context_, kTestPathInfo,
-          FileSystemAccessPermissionContext::AccessTrigger::kProgrammaticWrite);
+          FileSystemAccessPermissionContext::AccessTrigger::kProgrammaticWrite,
+          FileSystemAccessEntryFactory::SensitiveEntryReadCheck::kEnforce);
   mojo::Remote<blink::mojom::FileSystemAccessFileHandle> read_write_handle(
       std::move(read_write_entry->entry_handle->get_file()));
   EXPECT_EQ(PermissionStatus::DENIED,
@@ -1524,7 +1561,8 @@ TEST_F(FileSystemAccessManagerImplTest,
   blink::mojom::FileSystemAccessEntryPtr entry =
       manager_->CreateFileEntryFromPath(
           binding_context_, kTestPathInfo,
-          FileSystemAccessPermissionContext::AccessTrigger::kOpen);
+          FileSystemAccessPermissionContext::AccessTrigger::kOpen,
+          FileSystemAccessEntryFactory::SensitiveEntryReadCheck::kEnforce);
   mojo::Remote<blink::mojom::FileSystemAccessFileHandle> handle(
       std::move(entry->entry_handle->get_file()));
 
@@ -1633,7 +1671,8 @@ TEST_F(FileSystemAccessManagerImplTest, SerializeHandle_Native_SingleFile) {
   blink::mojom::FileSystemAccessEntryPtr entry =
       manager_->CreateFileEntryFromPath(
           binding_context_, kTestPathInfo,
-          FileSystemAccessPermissionContext::AccessTrigger::kOpen);
+          FileSystemAccessPermissionContext::AccessTrigger::kOpen,
+          FileSystemAccessEntryFactory::SensitiveEntryReadCheck::kEnforce);
   mojo::Remote<blink::mojom::FileSystemAccessFileHandle> handle(
       std::move(entry->entry_handle->get_file()));
 
@@ -1886,7 +1925,8 @@ TEST_F(FileSystemAccessManagerImplTest, SerializeHandle_ExternalFile) {
   blink::mojom::FileSystemAccessEntryPtr entry =
       manager_->CreateFileEntryFromPath(
           binding_context_, kTestPathInfo,
-          FileSystemAccessPermissionContext::AccessTrigger::kOpen);
+          FileSystemAccessPermissionContext::AccessTrigger::kOpen,
+          FileSystemAccessEntryFactory::SensitiveEntryReadCheck::kEnforce);
   mojo::Remote<blink::mojom::FileSystemAccessFileHandle> handle(
       std::move(entry->entry_handle->get_file()));
 
@@ -1946,7 +1986,8 @@ TEST_F(FileSystemAccessManagerImplTest,
   blink::mojom::FileSystemAccessEntryPtr entry =
       manager_->CreateFileEntryFromPath(
           other_binding_context, kTestPathInfo,
-          FileSystemAccessPermissionContext::AccessTrigger::kOpen);
+          FileSystemAccessPermissionContext::AccessTrigger::kOpen,
+          FileSystemAccessEntryFactory::SensitiveEntryReadCheck::kEnforce);
   mojo::Remote<blink::mojom::FileSystemAccessFileHandle> handle(
       std::move(entry->entry_handle->get_file()));
 
@@ -2056,7 +2097,8 @@ TEST_F(FileSystemAccessManagerImplTest,
   blink::mojom::FileSystemAccessEntryPtr entry =
       manager_->CreateFileEntryFromPath(
           other_binding_context, kTestPathInfo,
-          FileSystemAccessPermissionContext::AccessTrigger::kOpen);
+          FileSystemAccessPermissionContext::AccessTrigger::kOpen,
+          FileSystemAccessEntryFactory::SensitiveEntryReadCheck::kEnforce);
   mojo::Remote<blink::mojom::FileSystemAccessFileHandle> handle(
       std::move(entry->entry_handle->get_file()));
 
@@ -2153,6 +2195,8 @@ TEST_F(FileSystemAccessManagerImplTest,
       base::FilePath(FILE_PATH_LITERAL("sub/../../bar")),
       base::FilePath(FILE_PATH_LITERAL(".")),
       base::FilePath(FILE_PATH_LITERAL("./bar")),
+      base::FilePath(FILE_PATH_LITERAL("evil.lnk")),
+      base::FilePath(FILE_PATH_LITERAL("evil.lnk/child.txt")),
       dir_.GetPath().AppendASCII("bar"),
 #if BUILDFLAG(IS_WIN)
       base::FilePath(FILE_PATH_LITERAL("C:bar")),
@@ -2160,21 +2204,117 @@ TEST_F(FileSystemAccessManagerImplTest,
 #endif
   };
 
+  EXPECT_CALL(permission_context_, ConfirmSensitiveEntryAccess_).Times(0);
   EXPECT_CALL(permission_context_, GetReadPermissionGrant).Times(0);
   EXPECT_CALL(permission_context_, GetWritePermissionGrant).Times(0);
 
   for (auto handle_type : {FileSystemAccessHandleData::kFile,
                            FileSystemAccessHandleData::kDirectory}) {
     for (const auto& relative_path : invalid_relative_paths) {
-      FileSystemAccessHandleData data;
-      data.set_handle_type(handle_type);
-      data.mutable_local()->set_root_path(SerializePathForTesting(root_path));
-      data.mutable_local()->set_relative_path(
-          SerializePathForTesting(relative_path));
-      data.mutable_local()->set_origin(kTestStorageKey.origin().Serialize());
-      EXPECT_FALSE(DeserializeAndResolveToken(data)) << relative_path;
+      EXPECT_FALSE(DeserializeAndResolveToken(
+          MakeHandleData(handle_type, root_path, relative_path)))
+          << relative_path;
     }
   }
+}
+
+TEST_F(FileSystemAccessManagerImplTest,
+       DeserializeHandle_Native_SensitiveEntryBlocked) {
+  using SensitiveEntryResult =
+      FileSystemAccessPermissionContext::SensitiveEntryResult;
+  const PathInfo kSensitiveRoot(dir_.GetPath().AppendASCII("sensitive"));
+  EXPECT_CALL(permission_context_, GetReadPermissionGrant).Times(0);
+  EXPECT_CALL(permission_context_, GetWritePermissionGrant).Times(0);
+
+  for (const base::FilePath& rel_path :
+       {base::FilePath(), base::FilePath(FILE_PATH_LITERAL("child.txt"))}) {
+    ExpectDeserializeSensitiveEntryCheck(kSensitiveRoot, HandleType::kDirectory,
+                                         SensitiveEntryResult::kAbort);
+    EXPECT_FALSE(DeserializeAndResolveToken(
+        MakeHandleData(rel_path.empty() ? FileSystemAccessHandleData::kDirectory
+                                        : FileSystemAccessHandleData::kFile,
+                       kSensitiveRoot.path, rel_path)));
+  }
+
+  const PathInfo kAllowedRoot(dir_.GetPath().AppendASCII("allowed"));
+  const PathInfo kBlockedChild(kAllowedRoot.path.AppendASCII("secret"));
+  for (auto [proto_type, expected_type] :
+       {std::pair{FileSystemAccessHandleData::kFile, HandleType::kFile},
+        std::pair{FileSystemAccessHandleData::kDirectory,
+                  HandleType::kDirectory}}) {
+    ExpectDeserializeSensitiveEntryCheck(kAllowedRoot, HandleType::kDirectory,
+                                         SensitiveEntryResult::kAllowed);
+    ExpectDeserializeSensitiveEntryCheck(kBlockedChild, expected_type,
+                                         SensitiveEntryResult::kAbort);
+    EXPECT_FALSE(DeserializeAndResolveToken(
+        MakeHandleData(proto_type, kAllowedRoot.path,
+                       base::FilePath(FILE_PATH_LITERAL("secret")))));
+  }
+}
+
+TEST_F(FileSystemAccessManagerImplTest,
+       DeserializeHandle_External_SensitiveEntryCheck) {
+  using SensitiveEntryResult =
+      FileSystemAccessPermissionContext::SensitiveEntryResult;
+  const base::FilePath kExtRoot =
+      base::FilePath::FromUTF8Unsafe(kTestMountPoint).AppendASCII("allowed");
+  const PathInfo kExtPermissionRoot(PathType::kExternal, kExtRoot);
+  const PathInfo kLocalRoot(dir_.GetPath().AppendASCII("allowed"));
+  const PathInfo kLocalChild(kLocalRoot.path.AppendASCII("child.txt"));
+
+  ExpectDeserializeSensitiveEntryCheck(kLocalRoot, HandleType::kDirectory,
+                                       SensitiveEntryResult::kAbort);
+  EXPECT_CALL(permission_context_, GetReadPermissionGrant).Times(0);
+  EXPECT_CALL(permission_context_, GetWritePermissionGrant).Times(0);
+  EXPECT_FALSE(DeserializeAndResolveToken(
+      MakeHandleData(FileSystemAccessHandleData::kDirectory, kExtRoot,
+                     base::FilePath(), PathType::kExternal)));
+
+  ExpectDeserializeSensitiveEntryCheck(kLocalRoot, HandleType::kDirectory,
+                                       SensitiveEntryResult::kAllowed);
+  ExpectDeserializeSensitiveEntryCheck(kLocalChild, HandleType::kFile,
+                                       SensitiveEntryResult::kAllowed);
+  ExpectGetReadPermissionGrant(
+      kExtPermissionRoot,
+      FileSystemAccessPermissionContext::AccessTrigger::kLoadFromStorage,
+      HandleType::kDirectory);
+  ExpectGetWritePermissionGrant(
+      kExtPermissionRoot,
+      FileSystemAccessPermissionContext::AccessTrigger::kLoadFromStorage,
+      HandleType::kDirectory);
+
+  FileSystemAccessTransferTokenImpl* token =
+      DeserializeAndResolveToken(MakeHandleData(
+          FileSystemAccessHandleData::kFile, kExtRoot,
+          base::FilePath(FILE_PATH_LITERAL("child.txt")), PathType::kExternal));
+  ASSERT_TRUE(token);
+  EXPECT_EQ(storage::kFileSystemTypeExternal, token->url().mount_type());
+}
+
+TEST_F(FileSystemAccessManagerImplTest,
+       DeserializeHandle_Native_BlocklistCheckDisabled) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndDisableFeature(
+      features::kFileSystemAccessDeserializeBlocklistCheck);
+
+  const PathInfo kTestPathInfo(dir_.GetPath().AppendASCII("foobar"));
+  EXPECT_CALL(permission_context_, ConfirmSensitiveEntryAccess_).Times(0);
+  ExpectGetReadPermissionGrant(
+      kTestPathInfo,
+      FileSystemAccessPermissionContext::AccessTrigger::kLoadFromStorage,
+      HandleType::kDirectory);
+  ExpectGetWritePermissionGrant(
+      kTestPathInfo,
+      FileSystemAccessPermissionContext::AccessTrigger::kLoadFromStorage,
+      HandleType::kDirectory);
+
+  ASSERT_TRUE(DeserializeAndResolveToken(MakeHandleData(
+      FileSystemAccessHandleData::kDirectory, kTestPathInfo.path)));
+
+  // Unsafe `relative_path` components are still rejected unconditionally.
+  EXPECT_FALSE(DeserializeAndResolveToken(
+      MakeHandleData(FileSystemAccessHandleData::kFile, kTestPathInfo.path,
+                     base::FilePath(FILE_PATH_LITERAL("evil.lnk")))));
 }
 
 TEST_F(FileSystemAccessManagerImplTest,
@@ -2535,20 +2675,224 @@ TEST_F(FileSystemAccessManagerImplTest,
       std::move(file_system_access_entry->entry_handle->get_file()));
 
   // Check to see if the resulting FileSystemAccessFileHandle can read the
-  // contents of the file at `file_path`. Reading via `AsBlob()` performs a
-  // programmatic read sensitive entry access check.
-  if (base::FeatureList::IsEnabled(
-          features::kFileSystemAccessDirectoryIterationBlocklistCheck)) {
-    EXPECT_CALL(
-        permission_context_,
-        ConfirmSensitiveEntryAccess_(
-            kTestStorageKey.origin(), file_info, HandleType::kFile,
-            FileSystemAccessPermissionContext::AccessTrigger::kProgrammaticRead,
-            frame_id_, testing::_))
-        .WillOnce(RunOnceCallback<5>(
-            FileSystemAccessPermissionContext::SensitiveEntryResult::kAllowed));
-  }
+  // contents of the file at `file_path`. Single-file drag-and-drop handles
+  // skip the sensitive entry access check both at token redemption and on
+  // `AsBlob()`.
+  EXPECT_CALL(permission_context_, ConfirmSensitiveEntryAccess_).Times(0);
   EXPECT_EQ(ReadStringFromFileRemote(std::move(file_handle)), file_contents);
+}
+
+TEST_F(FileSystemAccessManagerImplTest,
+       GetEntryFromDataTransferToken_File_ReadAllowedWhenBlocklisted) {
+  base::FilePath file_path = dir_.GetPath().AppendASCII("dropped_file.txt");
+  const std::string file_contents = "Dropped from temp dir.";
+  ASSERT_TRUE(base::WriteFile(file_path, file_contents));
+  const PathInfo file_info(file_path);
+
+  mojo::PendingRemote<blink::mojom::FileSystemAccessDataTransferToken>
+      token_remote;
+  manager_->CreateFileSystemAccessDataTransferToken(
+      file_info, binding_context_.process_id(),
+      token_remote.InitWithNewPipeAndPassReceiver());
+
+  EXPECT_CALL(
+      permission_context_,
+      GetReadPermissionGrant(
+          kTestStorageKey.origin(), file_info, HandleType::kFile,
+          FileSystemAccessPermissionContext::AccessTrigger::kDragAndDrop))
+      .WillOnce(testing::Return(allow_grant_));
+  EXPECT_CALL(
+      permission_context_,
+      GetWritePermissionGrant(
+          kTestStorageKey.origin(), file_info, HandleType::kFile,
+          FileSystemAccessPermissionContext::AccessTrigger::kDragAndDrop))
+      .WillOnce(testing::Return(allow_grant_));
+
+  // Simulate the path being on the sensitive-entry blocklist: any read-time
+  // blocklist check would abort. Single-file drag-and-drop reads must skip it.
+  ON_CALL(
+      permission_context_,
+      ConfirmSensitiveEntryAccess_(
+          testing::_, testing::_, testing::_,
+          FileSystemAccessPermissionContext::AccessTrigger::kProgrammaticRead,
+          testing::_, testing::_))
+      .WillByDefault(RunOnceCallback<5>(
+          FileSystemAccessPermissionContext::SensitiveEntryResult::kAbort));
+  EXPECT_CALL(
+      permission_context_,
+      ConfirmSensitiveEntryAccess_(
+          testing::_, testing::_, testing::_,
+          FileSystemAccessPermissionContext::AccessTrigger::kProgrammaticRead,
+          testing::_, testing::_))
+      .Times(0);
+
+  base::test::TestFuture<blink::mojom::FileSystemAccessErrorPtr,
+                         blink::mojom::FileSystemAccessEntryPtr>
+      get_entry_future;
+  manager_remote_->GetEntryFromDataTransferToken(
+      std::move(token_remote), get_entry_future.GetCallback());
+  ASSERT_EQ(get_entry_future.Get<0>()->status,
+            blink::mojom::FileSystemAccessStatus::kOk);
+  auto file_system_access_entry = std::get<1>(get_entry_future.Take());
+  ASSERT_FALSE(file_system_access_entry.is_null());
+  ASSERT_TRUE(file_system_access_entry->entry_handle->is_file());
+  mojo::Remote<blink::mojom::FileSystemAccessFileHandle> file_handle(
+      std::move(file_system_access_entry->entry_handle->get_file()));
+
+  base::test::TestFuture<blink::mojom::FileSystemAccessErrorPtr,
+                         base::File::Info, blink::mojom::SerializedBlobPtr>
+      as_blob_future;
+  file_handle->AsBlob(
+      as_blob_future.GetCallback<blink::mojom::FileSystemAccessErrorPtr,
+                                 const base::File::Info&,
+                                 blink::mojom::SerializedBlobPtr>());
+  EXPECT_EQ(as_blob_future.Get<0>()->status,
+            blink::mojom::FileSystemAccessStatus::kOk);
+  EXPECT_FALSE(as_blob_future.Get<2>().is_null());
+
+  // Writes on the same handle must still consult the blocklist and fail when
+  // aborted.
+  EXPECT_CALL(
+      permission_context_,
+      ConfirmSensitiveEntryAccess_(
+          kTestStorageKey.origin(), file_info, HandleType::kFile,
+          FileSystemAccessPermissionContext::AccessTrigger::kProgrammaticWrite,
+          frame_id_, testing::_))
+      .WillOnce(RunOnceCallback<5>(
+          FileSystemAccessPermissionContext::SensitiveEntryResult::kAbort));
+
+  base::test::TestFuture<
+      blink::mojom::FileSystemAccessErrorPtr,
+      mojo::PendingRemote<blink::mojom::FileSystemAccessFileWriter>>
+      writer_future;
+  file_handle->CreateFileWriter(
+      /*keep_existing_data=*/false, /*auto_close=*/false,
+      blink::mojom::FileSystemAccessWritableFileStreamLockMode::kSiloed,
+      writer_future.GetCallback());
+  EXPECT_EQ(writer_future.Get<0>()->status,
+            blink::mojom::FileSystemAccessStatus::kSecurityError);
+}
+
+TEST_F(FileSystemAccessManagerImplTest,
+       CreateFileEntryFromPath_SkipReadBlocklistCheck) {
+  base::FilePath file_path = dir_.GetPath().AppendASCII("launched_file.txt");
+  const std::string file_contents = "Opened via file handler.";
+  ASSERT_TRUE(base::WriteFile(file_path, file_contents));
+  const PathInfo file_info(file_path);
+
+  EXPECT_CALL(permission_context_,
+              GetReadPermissionGrant(
+                  kTestStorageKey.origin(), file_info, HandleType::kFile,
+                  FileSystemAccessPermissionContext::AccessTrigger::kOpen))
+      .WillOnce(testing::Return(allow_grant_));
+  EXPECT_CALL(permission_context_,
+              GetWritePermissionGrant(
+                  kTestStorageKey.origin(), file_info, HandleType::kFile,
+                  FileSystemAccessPermissionContext::AccessTrigger::kOpen))
+      .WillOnce(testing::Return(allow_grant_));
+
+  EXPECT_CALL(
+      permission_context_,
+      ConfirmSensitiveEntryAccess_(
+          testing::_, testing::_, testing::_,
+          FileSystemAccessPermissionContext::AccessTrigger::kProgrammaticRead,
+          testing::_, testing::_))
+      .Times(0);
+
+  blink::mojom::FileSystemAccessEntryPtr entry =
+      manager_->CreateFileEntryFromPath(
+          binding_context_, file_info,
+          FileSystemAccessPermissionContext::AccessTrigger::kOpen,
+          FileSystemAccessEntryFactory::SensitiveEntryReadCheck::kSkip);
+  mojo::Remote<blink::mojom::FileSystemAccessFileHandle> handle(
+      std::move(entry->entry_handle->get_file()));
+
+  // Reading the launched handle directly skips the read blocklist check.
+  base::test::TestFuture<blink::mojom::FileSystemAccessErrorPtr,
+                         base::File::Info, blink::mojom::SerializedBlobPtr>
+      as_blob_future;
+  handle->AsBlob(
+      as_blob_future.GetCallback<blink::mojom::FileSystemAccessErrorPtr,
+                                 const base::File::Info&,
+                                 blink::mojom::SerializedBlobPtr>());
+  EXPECT_EQ(as_blob_future.Get<0>()->status,
+            blink::mojom::FileSystemAccessStatus::kOk);
+  EXPECT_FALSE(as_blob_future.Get<2>().is_null());
+
+  // Transferring the handle within the same origin preserves the exemption.
+  mojo::PendingRemote<blink::mojom::FileSystemAccessTransferToken> token_remote;
+  handle->Transfer(token_remote.InitWithNewPipeAndPassReceiver());
+  mojo::Remote<blink::mojom::FileSystemAccessFileHandle> transferred_handle;
+  manager_remote_->GetFileHandleFromToken(
+      std::move(token_remote), transferred_handle.BindNewPipeAndPassReceiver());
+  EXPECT_EQ(ReadStringFromFileRemote(std::move(transferred_handle)),
+            file_contents);
+
+  // Writes on the launched handle still enforce the sensitive-entry blocklist.
+  EXPECT_CALL(
+      permission_context_,
+      ConfirmSensitiveEntryAccess_(
+          kTestStorageKey.origin(), file_info, HandleType::kFile,
+          FileSystemAccessPermissionContext::AccessTrigger::kProgrammaticWrite,
+          frame_id_, testing::_))
+      .WillOnce(RunOnceCallback<5>(
+          FileSystemAccessPermissionContext::SensitiveEntryResult::kAbort));
+  base::test::TestFuture<
+      blink::mojom::FileSystemAccessErrorPtr,
+      mojo::PendingRemote<blink::mojom::FileSystemAccessFileWriter>>
+      writer_future;
+  handle->CreateFileWriter(
+      /*keep_existing_data=*/false, /*auto_close=*/false,
+      blink::mojom::FileSystemAccessWritableFileStreamLockMode::kSiloed,
+      writer_future.GetCallback());
+  EXPECT_EQ(writer_future.Get<0>()->status,
+            blink::mojom::FileSystemAccessStatus::kSecurityError);
+}
+
+TEST_F(FileSystemAccessManagerImplTest,
+       CreateFileEntryFromPath_EnforceReadBlocklistCheck) {
+  base::FilePath file_path = dir_.GetPath().AppendASCII("picked_file.txt");
+  ASSERT_TRUE(base::WriteFile(file_path, "Picked via file picker."));
+  const PathInfo file_info(file_path);
+
+  EXPECT_CALL(permission_context_,
+              GetReadPermissionGrant(
+                  kTestStorageKey.origin(), file_info, HandleType::kFile,
+                  FileSystemAccessPermissionContext::AccessTrigger::kOpen))
+      .WillOnce(testing::Return(allow_grant_));
+  EXPECT_CALL(permission_context_,
+              GetWritePermissionGrant(
+                  kTestStorageKey.origin(), file_info, HandleType::kFile,
+                  FileSystemAccessPermissionContext::AccessTrigger::kOpen))
+      .WillOnce(testing::Return(allow_grant_));
+
+  blink::mojom::FileSystemAccessEntryPtr entry =
+      manager_->CreateFileEntryFromPath(
+          binding_context_, file_info,
+          FileSystemAccessPermissionContext::AccessTrigger::kOpen,
+          FileSystemAccessEntryFactory::SensitiveEntryReadCheck::kEnforce);
+  mojo::Remote<blink::mojom::FileSystemAccessFileHandle> handle(
+      std::move(entry->entry_handle->get_file()));
+
+  EXPECT_CALL(
+      permission_context_,
+      ConfirmSensitiveEntryAccess_(
+          kTestStorageKey.origin(), file_info, HandleType::kFile,
+          FileSystemAccessPermissionContext::AccessTrigger::kProgrammaticRead,
+          frame_id_, testing::_))
+      .WillOnce(RunOnceCallback<5>(
+          FileSystemAccessPermissionContext::SensitiveEntryResult::kAbort));
+
+  base::test::TestFuture<blink::mojom::FileSystemAccessErrorPtr,
+                         base::File::Info, blink::mojom::SerializedBlobPtr>
+      as_blob_future;
+  handle->AsBlob(
+      as_blob_future.GetCallback<blink::mojom::FileSystemAccessErrorPtr,
+                                 const base::File::Info&,
+                                 blink::mojom::SerializedBlobPtr>());
+  EXPECT_EQ(as_blob_future.Get<0>()->status,
+            blink::mojom::FileSystemAccessStatus::kSecurityError);
+  EXPECT_TRUE(as_blob_future.Get<2>().is_null());
 }
 
 TEST_F(FileSystemAccessManagerImplTest,
@@ -4010,7 +4354,8 @@ TEST_F(FileSystemAccessManagerImplTest,
   blink::mojom::FileSystemAccessEntryPtr entry =
       manager_->CreateFileEntryFromPath(
           binding_context_, kTestPathInfo,
-          FileSystemAccessPermissionContext::AccessTrigger::kOpen);
+          FileSystemAccessPermissionContext::AccessTrigger::kOpen,
+          FileSystemAccessEntryFactory::SensitiveEntryReadCheck::kEnforce);
   mojo::Remote<blink::mojom::FileSystemAccessFileHandle> handle(
       std::move(entry->entry_handle->get_file()));
   mojo::PendingRemote<blink::mojom::FileSystemAccessTransferToken> token_remote;
@@ -4079,7 +4424,8 @@ TEST_F(
   blink::mojom::FileSystemAccessEntryPtr entry =
       manager_->CreateFileEntryFromPath(
           binding_context_, kTestPathInfo,
-          FileSystemAccessPermissionContext::AccessTrigger::kOpen);
+          FileSystemAccessPermissionContext::AccessTrigger::kOpen,
+          FileSystemAccessEntryFactory::SensitiveEntryReadCheck::kEnforce);
   mojo::Remote<blink::mojom::FileSystemAccessFileHandle> handle(
       std::move(entry->entry_handle->get_file()));
   mojo::PendingRemote<blink::mojom::FileSystemAccessTransferToken> token_remote;

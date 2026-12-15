@@ -23,18 +23,20 @@
 #include "third_party/protobuf/src/google/protobuf/message_lite.h"
 #include "url/gurl.h"
 
+class GoogleServiceAuthError;
+
+namespace net {
+class HttpResponseHeaders;
+}  // namespace net
+
 namespace network {
 class SharedURLLoaderFactory;
 }  // namespace network
 
 namespace signin {
+struct AccessTokenInfo;
 class IdentityManager;
 }  // namespace signin
-
-namespace endpoint_fetcher {
-class EndpointFetcher;
-struct EndpointResponse;
-}  // namespace endpoint_fetcher
 
 namespace browser_actuator {
 class ActuatorUpstreamMessage;
@@ -43,11 +45,12 @@ class ActuatorUpstreamMessage;
 namespace stream_transport {
 
 // Encapsulates the network logic to send upstream actuator messages to
-// OnePlatform via standard HTTPS POST requests (EndpointFetcher).
+// OnePlatform via authenticated HTTPS POST requests (`SimpleURLLoader`).
 class UpstreamMessageClient {
  public:
-  using SendCompleteCallback =
-      base::OnceCallback<void(bool success, int response_code)>;
+  // Invoked with the HTTP response status code (e.g. 200, 204, 409), or -1
+  // if rejected before dispatch or no HTTP response was received.
+  using SendCompleteCallback = base::OnceCallback<void(int http_status_code)>;
 
   UpstreamMessageClient(
       scoped_refptr<network::SharedURLLoaderFactory> url_loader_factory,
@@ -63,7 +66,7 @@ class UpstreamMessageClient {
   // the HTTPS POST to the server, and returns the assembled envelope. If the
   // request is rejected before network dispatch (e.g. untrustworthy endpoint or
   // pending-request cap reached), `callback` is invoked asynchronously with
-  // `(false, -1)` and the assembled envelope is still returned.
+  // -1 and the assembled envelope is still returned.
   virtual browser_actuator::ActuatorUpstreamMessage SendUpstreamMessage(
       std::string_view session_id,
       int64_t client_sequence_number,
@@ -79,19 +82,23 @@ class UpstreamMessageClient {
   size_t GetPendingRequestsCountForTesting() const;
 
  private:
-  void OnMessageSent(
-      endpoint_fetcher::EndpointFetcher* fetcher,
-      UpstreamRequestLog metrics_log,
-      SendCompleteCallback callback,
-      std::unique_ptr<endpoint_fetcher::EndpointResponse> response);
+  struct PendingRequest;
+
+  void StartAccessTokenFetch(PendingRequest* pending);
+  void OnAccessTokenFetched(PendingRequest* pending,
+                            GoogleServiceAuthError error,
+                            signin::AccessTokenInfo access_token_info);
+  void OnSimpleLoaderComplete(PendingRequest* pending,
+                              scoped_refptr<net::HttpResponseHeaders> headers);
+  void CompleteRequest(PendingRequest* pending,
+                       std::optional<int> http_status_code);
 
   const scoped_refptr<network::SharedURLLoaderFactory> url_loader_factory_;
   const raw_ptr<signin::IdentityManager> identity_manager_;
   const GURL endpoint_;
   const net::NetworkTrafficAnnotationTag traffic_annotation_;
 
-  base::flat_map<endpoint_fetcher::EndpointFetcher*,
-                 std::unique_ptr<endpoint_fetcher::EndpointFetcher>>
+  base::flat_map<PendingRequest*, std::unique_ptr<PendingRequest>>
       pending_requests_;
 
   SEQUENCE_CHECKER(sequence_checker_);

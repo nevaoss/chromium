@@ -104,6 +104,7 @@ import org.chromium.components.autofill.AutofillSelectionMenuItemHelper;
 import org.chromium.components.content_capture.OnscreenContentProvider;
 import org.chromium.components.embedder_support.application.ClassLoaderContextWrapperFactory;
 import org.chromium.components.embedder_support.util.TouchEventFilter;
+import org.chromium.components.embedder_support.util.UrlUtilities;
 import org.chromium.components.embedder_support.util.WebResourceResponseInfo;
 import org.chromium.components.navigation_interception.InterceptNavigationDelegate;
 import org.chromium.components.origin_matcher.OriginMatcher;
@@ -424,6 +425,7 @@ public class AwContents implements SmartClipProvider {
     // Owned by mDestroyConsumer, which destroys it on destroyNatives() or when this is GC'ed.
     private @Nullable JniUniquePtr<NativeAwContents> mNativeAwContents;
     private AwBrowserContext mBrowserContext;
+    private @Nullable AwDownloadHandler mDownloadHandler;
     private ViewGroup mContainerView;
     private volatile ViewGroup mPrimaryContainerView;
     private AwDrawFnImpl mDrawFunctor;
@@ -444,6 +446,7 @@ public class AwContents implements SmartClipProvider {
     private final AwWebContentsDelegateAdapter mWebContentsDelegate;
     private AwActionModeCallback mAwActionModeCallback;
     private @Nullable Consumer<GoogleAccountsEvent> mGoogleAccountsCallback;
+    private String mGoogleAccountsGaiaId = "";
     private final ShouldInterceptRequestMediator mShouldInterceptRequestMediator;
     private final AwContentsIoThreadClient mIoThreadClient;
     private final InterceptNavigationDelegateImpl mInterceptNavigationDelegate;
@@ -1617,10 +1620,10 @@ public class AwContents implements SmartClipProvider {
             mSettings.updateContext();
         }
 
-        WindowAndroidWrapper newWindowAndroid = getWindowAndroid(newContext);
+        WindowAndroidWrapper newWindowAndroid = getWindowAndroid(mContext);
         if (newWindowAndroid != mWindowAndroid) {
             mWindowAndroid = newWindowAndroid;
-            if (ContextUtils.activityFromContext(newContext) != null) {
+            if (ContextUtils.activityFromContext(mContext) != null) {
                 mWebContents.setTopLevelNativeWindow(mWindowAndroid.getWindowAndroid());
             } else {
                 mWebContents.setTopLevelNativeWindow(null);
@@ -1628,7 +1631,7 @@ public class AwContents implements SmartClipProvider {
             mDestroyConsumer.updateWindowAndroid(newWindowAndroid);
         }
         if (mAutofillProvider != null) {
-            mAutofillProvider.switchToContext(new WeakReference<>(newContext));
+            mAutofillProvider.switchToContext(new WeakReference<>(mContext));
         }
     }
 
@@ -1862,6 +1865,13 @@ public class AwContents implements SmartClipProvider {
         installWebContentsObservers();
         mSettings.setWebContents(mWebContents);
         mAwDarkMode.setWebContents(mWebContents);
+
+        if (mGoogleAccountsCallback != null
+                && AwFeatureMap.isEnabled(AwFeatures.WEBVIEW_PRESERVE_GOOGLE_ACCOUNT_MIRRORING)) {
+            AwContentsJni.get()
+                    .setGoogleAccountMirroringEnabled(
+                            mNativeAwContents, true, mGoogleAccountsGaiaId);
+        }
 
         if (SafeModeController.getInstance()
                 .isActionEnabled(SafeModeActionIds.DISABLE_ANDROID_AUTOFILL)) {
@@ -2634,6 +2644,15 @@ public class AwContents implements SmartClipProvider {
             throw headerException;
         }
 
+        if (params.referrer != null) {
+            GURL referrerUrl = new GURL(params.referrer);
+            // Only http(s) URLs can be sent as a referrer.
+            if (!referrerUrl.isValid() || !UrlUtilities.isHttpOrHttps(referrerUrl)) {
+                throw new IllegalArgumentException(
+                        "Referrer must be a valid http or https URL: " + params.referrer);
+            }
+        }
+
         if (AwFeatureMap.isEnabled(AwFeatures.WEBVIEW_NAVIGATE_DRAIN_PREFETCH)) {
             // Drain any pending prefetch requests from the queue.
             // TODO (crbug.com/363939616) Clean this up once prefetch infra supports bg thread.
@@ -2650,6 +2669,10 @@ public class AwContents implements SmartClipProvider {
         // crbug.com/40051073
         loadUrlParams.setRemoveExtraHeadersOnCrossOriginRedirect(true);
         loadUrlParams.setOverrideUserAgent(UserAgentOverrideOption.TRUE);
+        if (params.referrer != null) {
+            // Like loadUrl, use the default referrer policy (strict-origin-when-cross-origin).
+            loadUrlParams.setReferrer(new Referrer(params.referrer, ReferrerPolicy.DEFAULT));
+        }
 
         NavigationResult result = mNavigationController.loadUrl(loadUrlParams);
         NavigationHandle handle = result.getNavigationHandle();
@@ -3563,8 +3586,10 @@ public class AwContents implements SmartClipProvider {
         if (TRACE) Log.i(TAG, "%s configureGoogleAccountMirroring", this);
         if (isDestroyed(WARN)) return;
         mGoogleAccountsCallback = callback;
+        mGoogleAccountsGaiaId = gaiaId != null ? gaiaId : "";
         AwContentsJni.get()
-                .setGoogleAccountMirroringEnabled(mNativeAwContents, callback != null, gaiaId);
+                .setGoogleAccountMirroringEnabled(
+                        mNativeAwContents, callback != null, mGoogleAccountsGaiaId);
     }
 
     @CalledByNative
@@ -4105,20 +4130,33 @@ public class AwContents implements SmartClipProvider {
      * @return False if saving state failed.
      */
     public boolean saveState(Bundle outState, int maxSize, boolean includeForwardState) {
-        if (TRACE) Log.i(TAG, "%s saveState", this);
         if (isDestroyed(WARN) || outState == null) return false;
-        if (maxSize < 0) {
-            throw new IllegalArgumentException("maxSize can't be less than zero.");
-        }
 
-        byte[] state =
-                AwContentsJni.get().getOpaqueState(mNativeAwContents, maxSize, includeForwardState);
+        byte[] state = serializeState(maxSize, includeForwardState);
         if (state == null) return false;
 
         int stateSizeKb = state.length / 1024;
         RecordHistogram.recordCount1000Histogram("Android.WebView.SaveState.Size", stateSizeKb);
         outState.putByteArray(SAVE_RESTORE_STATE_KEY, state);
         return true;
+    }
+
+    /**
+     * Save the state of this AwContents into a byte array.
+     *
+     * @param maxSize a limit on the size of the state.
+     * @param includeForwardState whether to include state accessible through goForward (not
+     *     necessary for embedders without a forward button).
+     * @return The state, or null if saving state failed.
+     */
+    public @Nullable byte[] serializeState(int maxSize, boolean includeForwardState) {
+        if (TRACE) Log.i(TAG, "%s serializeState", this);
+        if (isDestroyed(WARN)) return null;
+        if (maxSize < 0) {
+            throw new IllegalArgumentException("maxSize can't be less than zero.");
+        }
+
+        return AwContentsJni.get().getOpaqueState(mNativeAwContents, maxSize, includeForwardState);
     }
 
     /** See {@link AwContents#saveState(Bundle, int, boolean)}. */
@@ -4133,11 +4171,24 @@ public class AwContents implements SmartClipProvider {
      * @return False if restoring state failed.
      */
     public boolean restoreState(Bundle inState) {
-        if (TRACE) Log.i(TAG, "%s restoreState", this);
         if (isDestroyed(WARN) || inState == null) return false;
 
         byte[] state = inState.getByteArray(SAVE_RESTORE_STATE_KEY);
         if (state == null) return false;
+
+        return restoreState(state);
+    }
+
+    /**
+     * Restore the state of this AwContents from a byte array.
+     *
+     * @param state The state to restore. It may come from an older WebView version. The state must
+     *     come from a byte array returned by {@link #serializeState(int, boolean)}.
+     * @return False if restoring state failed.
+     */
+    public boolean restoreState(byte[] state) {
+        if (TRACE) Log.i(TAG, "%s restoreState(byte[])", this);
+        if (isDestroyed(WARN) || state == null) return false;
 
         boolean result = AwContentsJni.get().restoreFromOpaqueState(mNativeAwContents, state);
 
@@ -4243,6 +4294,36 @@ public class AwContents implements SmartClipProvider {
             NetworkChangeNotifier.setAutoDetectConnectivityState(false);
             AwContentsJni.get().setJsOnlineProperty(mNativeAwContents, networkUp);
         }
+    }
+
+    /**
+     * Sets the handler for downloads started in this AwContents. While a handler is set, WebView
+     * runs the Chromium download engine for these downloads and hands each one to the handler as an
+     * {@link AwWebDownload}, which the handler saves with {@link AwWebDownload#saveTo} or rejects
+     * with {@link AwWebDownload#cancel()}. The legacy {@code DownloadListener} is not notified for
+     * downloads in this AwContents. Replaces any previously set handler.
+     *
+     * @see #clearDownloadHandler()
+     */
+    public void setDownloadHandler(AwDownloadHandler handler) {
+        ThreadUtils.assertOnUiThread();
+        if (TRACE) Log.i(TAG, "%s setDownloadHandler=%s", this, handler);
+        mDownloadHandler = handler;
+    }
+
+    /**
+     * Clears the handler set by {@link #setDownloadHandler}, restoring the legacy {@code
+     * DownloadListener} behavior for downloads started afterwards in this AwContents.
+     */
+    public void clearDownloadHandler() {
+        ThreadUtils.assertOnUiThread();
+        if (TRACE) Log.i(TAG, "%s clearDownloadHandler", this);
+        mDownloadHandler = null;
+    }
+
+    @CalledByNative
+    private boolean hasDownloadHandler() {
+        return mDownloadHandler != null;
     }
 
     /**
@@ -4396,6 +4477,26 @@ public class AwContents implements SmartClipProvider {
             @JniType("std::string") String path, long size, Callback<String> callback) {
         if (callback == null) return;
         AwThreadUtils.postToUiThreadLooper(callback.bind(size < 0 ? null : path));
+    }
+
+    @CalledByNative
+    private void onDownloadRequested(
+            JniUniquePtr<AwWebDownload.NativeAwWebDownload> nativeAwWebDownload,
+            @JniType("std::string") String url,
+            @JniType("std::string") String mimeType,
+            long contentLength,
+            @JniType("std::string") String suggestedFilename) {
+        AwWebDownload download =
+                new AwWebDownload(
+                        nativeAwWebDownload, url, mimeType, contentLength, suggestedFilename);
+        AwDownloadHandler handler = mDownloadHandler;
+        if (handler == null) {
+            download.cancel();
+            return;
+        }
+        // TODO(crbug.com/41474845): Block dangerous downloads by default instead of routing them
+        // to the embedder's handler.
+        handler.onDownloadRequested(download);
     }
 
     @CalledByNative
