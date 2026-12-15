@@ -11,7 +11,12 @@
 #include "base/synchronization/lock_subtle.h"
 #include "base/thread_annotations.h"
 #include "build/build_config.h"
+// TODO(neva_rust): Remove this workaround once Neva supports Rust build.
+#if BUILDFLAG(IS_NEVA_SUPPORT_RUST)
 #include "third_party/crubit/support/annotations.h"
+#else
+#define CRUBIT_NEVER_BITWISE_RELOCATABLE
+#endif
 
 #if EXPENSIVE_DCHECKS_ARE_ON()
 #include "base/compiler_specific.h"

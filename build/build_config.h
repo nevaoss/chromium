@@ -285,6 +285,9 @@
 #define BUILDFLAG_INTERNAL_IS_NEVA_APPRUNTIME() (0)
 #endif
 
+// TODO(neva_rust): Remove this workaround once Neva supports Rust build.
+#define BUILDFLAG_INTERNAL_IS_NEVA_SUPPORT_RUST() (0)
+
 #if __PTRAUTH__
 #define BUILDFLAG_INTERNAL_ARCH_CPU_PTRAUTH() (1)
 #else
