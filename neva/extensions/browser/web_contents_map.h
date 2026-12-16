@@ -100,7 +100,7 @@ class WebContentsMap {
 
   void UnregisterEventObserver(WebContentsEventObserver* observer);
 
-  std::vector<WebContentsEventObserver*>& GetEventObservers();
+  std::vector<base::raw_ptr<WebContentsEventObserver>>& GetEventObservers();
 
  private:
   friend struct base::DefaultSingletonTraits<WebContentsMap>;
@@ -110,7 +110,7 @@ class WebContentsMap {
   std::map<WebContentsItem*, content::WebContents*> items_;
   std::map<content::WebContents*, std::unique_ptr<extensions::ScriptExecutor>>
       script_executors_;
-  std::vector<WebContentsEventObserver*> event_observers_;
+  std::vector<base::raw_ptr<WebContentsEventObserver>> event_observers_;
 };
 
 }  // namespace neva
