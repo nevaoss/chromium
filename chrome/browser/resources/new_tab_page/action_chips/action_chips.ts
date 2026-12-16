@@ -10,6 +10,7 @@ import './icons.html.js';
 import type {TabUpload} from 'chrome://resources/cr_components/composebox/common.js';
 import {ToolMode} from 'chrome://resources/cr_components/composebox/composebox_query.mojom-webui.js';
 import type {CrActionMenuElement} from 'chrome://resources/cr_elements/cr_action_menu/cr_action_menu.js';
+import {I18nMixinLit} from 'chrome://resources/cr_elements/i18n_mixin_lit.js';
 import {getFaviconUrl} from 'chrome://resources/js/icon.js';
 import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
 import type {PropertyValues} from 'chrome://resources/lit/v3_0/lit.rollup.js';
@@ -54,10 +55,12 @@ export interface ActionChipsElement {
   };
 }
 
+const ActionChipsElementBase = I18nMixinLit(CrLitElement);
+
 /**
  * The element for displaying Action Chips.
  */
-export class ActionChipsElement extends CrLitElement {
+export class ActionChipsElement extends ActionChipsElementBase {
   static get is() {
     return 'ntp-action-chips';
   }
@@ -297,7 +300,7 @@ export class ActionChipsElement extends CrLitElement {
 
   // Returns a chrome://favicon2 URL, or, if the element is hosted in an
   // extension page, the extension's /_favicon/ URL.
-  protected getFaviconUrl_(url: string): string {
+  private getFaviconUrl_(url: string): string {
     const faviconUrl =
         new URL(getFaviconUrl(url, {size: 24, scaleFactor: '1x'}));
     faviconUrl.searchParams.set('showFallbackMonogram', '');
@@ -339,16 +342,6 @@ export class ActionChipsElement extends CrLitElement {
       fuseboxAction: chip.suggestTemplateInfo.fuseboxAction ?? undefined,
     });
   }
-
-  protected recentTabChipTitle_(chip: ActionChip) {
-    if (!chip.tab) {
-      return '';
-    }
-    const url = new URL(chip.tab.url);
-    const domain = url.hostname.replace(/^www\./, '');
-    return `${chip.suggestTemplateInfo.secondaryText?.text ?? ''} - ${domain}`;
-  }
-
 
   protected getChipSubtitle_(chip: ActionChip): string {
     return chip.suggestTemplateInfo.secondaryText?.text ?? '';

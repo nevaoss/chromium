@@ -88,7 +88,6 @@ static_library("login") {
     "//ash/constants",
     "//ash/login/resources:login_strings",
     "//base:i18n",
-    "//chrome/app:generated_resources",
     "//chrome/app/theme:theme_resources",
     "//chrome/browser:browser_process",
     "//chrome/browser:browser_process_platform_part",
@@ -258,6 +257,7 @@ source_set("browser_tests") {
     "//chrome/browser/profiles:profile",
     "//chrome/browser/ui:browser_window_header",
     "//chrome/browser/ui:chrome_pages",
+    "//chrome/browser/ui/webui",
     "//chrome/browser/ui/webui/ash/os_feedback_dialog",
     "//chrome/browser/ui/webui/ash/system_web_dialog",
     "//chrome/browser/ui/webui/feedback",
@@ -281,6 +281,9 @@ source_set("browser_tests") {
     "//ui/events:test_support",
     "//ui/views",
     "//ui/views:test_support",
+    "//ui/views/controls/webview",
+    "//ui/web_dialogs",
+    "//url",
   ]
 }
 

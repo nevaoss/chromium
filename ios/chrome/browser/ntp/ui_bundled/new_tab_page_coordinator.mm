@@ -57,7 +57,6 @@
 #import "ios/chrome/browser/bubble/ui_bundled/bubble_view_controller_presenter.h"
 #import "ios/chrome/browser/composebox/coordinator/composebox_availability.h"
 #import "ios/chrome/browser/composebox/coordinator/composebox_input_state_manager.h"
-#import "ios/chrome/browser/composebox/coordinator/composebox_mode_holder.h"
 #import "ios/chrome/browser/composebox/menu/coordinator/composebox_menu_coordinator.h"
 #import "ios/chrome/browser/composebox/model/ios_contextual_search_service_factory.h"
 #import "ios/chrome/browser/composebox/public/composebox_attachment_selection.h"
@@ -197,6 +196,7 @@
 #import "ios/web/public/navigation/navigation_manager.h"
 #import "ios/web/public/web_state_observer_bridge.h"
 #import "services/network/public/cpp/shared_url_loader_factory.h"
+#import "third_party/omnibox_proto/tool_mode.pb.h"
 #import "ui/base/l10n/l10n_util_mac.h"
 
 @interface NewTabPageCoordinator () <AccountMenuCoordinatorDelegate,
@@ -933,11 +933,8 @@
         lens::LensOverlayInvocationSource::kNtpContextualQuery);
   }
 
-  ComposeboxModeHolder* composeboxModeHolder =
-      [[ComposeboxModeHolder alloc] init];
   _composeboxInputStateManager = [[ComposeboxInputStateManager alloc]
        initWithWebStateList:self.browser->GetWebStateList()
-                 modeHolder:composeboxModeHolder
                 prefService:self.prefService
       aimEligibilityService:_aimEligibilityService
             identityManager:_identityManager
@@ -1104,8 +1101,6 @@
     (NewTabPageViewController*)NTPViewController {
   NTPViewController.layoutGuideCenter =
       LayoutGuideCenterForBrowser(self.browser);
-  NTPViewController.incognitoDisabled =
-      IsIncognitoModeDisabled(self.prefService);
   NTPViewController.mutator = self.NTPMediator;
   NTPViewController.feedHeaderViewController = self.feedHeaderViewController;
   NTPViewController.headerView = self.headerView;
@@ -2580,7 +2575,7 @@
   ComposeboxFocusParams* params = [[ComposeboxFocusParams alloc]
       initWithEntrypoint:ComposeboxEntrypoint::kNTPAttachImageButton
                    query:nil
-                toolMode:ComposeboxMode::kAIM
+                toolMode:omnibox::ToolMode::TOOL_MODE_AIM
                modelMode:omnibox::ModelMode::MODEL_MODE_UNSPECIFIED
           attachmentList:attachments];
 
@@ -2761,6 +2756,9 @@
 }
 
 - (void)openIncognitoSearch {
+  if (IsIncognitoModeDisabled(self.prefService)) {
+    return;
+  }
   RecordHomeAction(IOSHomeActionType::kQuickActionIncognito,
                    [self isStartSurface]);
   [self.NTPMetricsRecorder recordIncognitoTapped];

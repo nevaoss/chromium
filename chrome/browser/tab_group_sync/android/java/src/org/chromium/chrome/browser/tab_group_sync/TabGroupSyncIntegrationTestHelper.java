@@ -30,6 +30,7 @@ import org.chromium.components.sync.protocol.SavedTabGroup.SavedTabGroupColor;
 import org.chromium.components.sync.protocol.SavedTabGroupSpecifics;
 import org.chromium.components.sync.protocol.SavedTabGroupTab;
 import org.chromium.components.sync.protocol.SyncEntity;
+import org.chromium.components.tab_groups.TabGroupId;
 import org.chromium.url.GURL;
 
 import java.util.ArrayList;
@@ -370,10 +371,17 @@ public class TabGroupSyncIntegrationTestHelper {
     public void verifyGroupInfoMatchesLocalData(int index, GroupInfo expectedGroup) {
         TabModel tabModel = getTabModel();
         Token tabGroupId = getTabGroupIdAt(index);
-        String actualTitle = runOnUiThreadBlocking(() -> tabModel.getTabGroupTitle(tabGroupId));
+        String actualTitle =
+                runOnUiThreadBlocking(
+                        () -> tabModel.getTabGroupTitle(TabGroupId.fromRawToken(tabGroupId)));
         int actualColor =
-                runOnUiThreadBlocking(() -> tabModel.getTabGroupColorWithFallback(tabGroupId));
-        List<Tab> tabs = runOnUiThreadBlocking(() -> tabModel.getTabsInGroup(tabGroupId));
+                runOnUiThreadBlocking(
+                        () ->
+                                tabModel.getTabGroupColorWithFallback(
+                                        TabGroupId.fromRawToken(tabGroupId)));
+        List<Tab> tabs =
+                runOnUiThreadBlocking(
+                        () -> tabModel.getTabsInGroup(TabGroupId.fromOptionalToken(tabGroupId)));
 
         // group details
         assertEquals(

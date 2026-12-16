@@ -18,10 +18,11 @@ namespace optimization_guide {
 // tools/metrics/histograms/metadata/optimization/enums.xml.
 enum class OnDeviceBaseModel {
   kUnknown = 0,
-  kXxs = 1,
-  kXs = 2,
-  kV2Nano = 3,
-  kV3Nano = 4,
+  // Base models served by a legacy model manager, no longer emitted.
+  // kXxs = 1,
+  // kXs = 2,
+  // kV2Nano = 3,
+  // kV3Nano = 4,
   kV3NanoCpu = 5,
   kV3NanoGpu = 6,
   kGemma4 = 7,
@@ -59,6 +60,7 @@ std::string ConvertComponentKeyToUmaModelName(const std::string& key);
 // User-visible grouping of base models. Models that are not mapped to a
 // category return std::nullopt and are hidden from user-facing surfaces until
 // approved.
+// LINT.IfChange(OnDeviceModelCategory)
 enum class OnDeviceModelCategory {
   kGeneralPurpose = 0,
   kProofreading = 1,
@@ -66,6 +68,7 @@ enum class OnDeviceModelCategory {
   kLiveTranscription = 3,
   kMaxValue = kLiveTranscription,
 };
+// LINT.ThenChange(//chrome/browser/resources/settings/ai_page/on_device_ai_browser_proxy.ts:OnDeviceModelCategory)
 
 // Returns the user-visible category for `base_model`, or std::nullopt if the
 // model should be hidden from user-facing surfaces (e.g. unapproved Dev Trial

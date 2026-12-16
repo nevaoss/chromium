@@ -12,6 +12,7 @@ import {TrackedElementManager} from '//resources/js/tracked_element/tracked_elem
 import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
 import type {PropertyValues} from '//resources/lit/v3_0/lit.rollup.js';
 import type {MenuSourceType} from '//resources/mojo/ui/base/mojom/menu_source_type.mojom-webui.js';
+import {AnimationTracker} from '/shared/animation_tracker.js';
 import {ReloadInputType} from '/shared/browser_controls_api.mojom-webui.js';
 import type {ReloadInteractionMetadata} from '/shared/browser_controls_api.mojom-webui.js';
 import {TimerHelper} from '/shared/timer_helper.js';
@@ -65,6 +66,7 @@ export class ReloadButtonElement extends ReloadButtonElementBase {
       tooltip: {type: String, reflect: true},
       showStopIcon: {type: Boolean, reflect: true},
       isDisabled: {type: Boolean, reflect: true},
+      fakeDisabledForTesting: {type: Boolean},
       touchUi: {type: Boolean},
       glowUpEnabled: {type: Boolean},
     };
@@ -95,6 +97,9 @@ export class ReloadButtonElement extends ReloadButtonElementBase {
   // `disableStopIconTimer_` is running, or when the button is temporarily
   // disabled during Glow Up animations to prevent interruption.
   protected accessor isDisabled: boolean = false;
+
+  // Force disabled for tests outside normal logic.
+  protected accessor fakeDisabledForTesting: boolean = false;
 
   accessor touchUi: boolean = false;
   accessor glowUpEnabled: boolean =
@@ -141,7 +146,8 @@ export class ReloadButtonElement extends ReloadButtonElementBase {
     super();
     this.browserProxy_ = BrowserProxyImpl.getInstance();
     this.pressHandler_ = new PressHandler(
-        this.onLongPress_.bind(this), this.onShortPress_.bind(this));
+        this.onLongPress_.bind(this), this.onShortPress_.bind(this),
+        /*enableContextMenu=*/ true, this.canShowMenu_.bind(this));
     ColorChangeUpdater.forDocument().start();
   }
 
@@ -164,12 +170,21 @@ export class ReloadButtonElement extends ReloadButtonElementBase {
     this.removeEventListener('pointerleave', this.boundOnPointerleave_);
   }
 
+  // Whether the context menu may currently be shown. `state.canShowMenu` is
+  // false when the browser is in stop mode, but the displayed icon can lag
+  // behind that state due to the debounce timers. Matching Views, which icon is
+  // displayed is what matters. In particular, if loading stops while the stop
+  // icon is being pressed, the stop icon remains visible, and the menu should
+  // not be shown when the long press timer fires.
+  private canShowMenu_(): boolean {
+    return this.state.canShowMenu && !this.showStopIcon;
+  }
+
+  // Only called by `pressHandler_` when `canShowMenu_()` returns true.
   private onLongPress_(source: MenuSourceType) {
-    if (this.state.canShowMenu) {
-      this.browserProxy_.toolbarUIHandler.showContextMenu(
-          ContextMenuType.kReload, getContextMenuPosition(this), source,
-          /*showMenuToken=*/ null);
-    }
+    this.browserProxy_.toolbarUIHandler.showContextMenu(
+        ContextMenuType.kReload, getContextMenuPosition(this), source,
+        /*showMenuToken=*/ null);
   }
 
   private onShortPress_(e: PointerEvent) {
@@ -321,13 +336,13 @@ export class ReloadButtonElement extends ReloadButtonElementBase {
 
     // Determine if we should play animation
     // Normal transition if state changed.
-    let playAnimation = this.glowUpEnabled && this.animateTransitions_ &&
-        oldShowStopIcon !== this.showStopIcon;
+    const canAnimate = this.glowUpEnabled && AnimationTracker.showAnimations &&
+        this.animateTransitions_;
+    let playAnimation = canAnimate && oldShowStopIcon !== this.showStopIcon;
 
     // Double animation if we clicked reload but stayed in reload (fast load).
-    const playDoubleAnimation = this.glowUpEnabled &&
-        this.animateTransitions_ && !this.showStopIcon && !oldShowStopIcon &&
-        this.activeAnimation_ === 'none';
+    const playDoubleAnimation = canAnimate && !this.showStopIcon &&
+        !oldShowStopIcon && this.activeAnimation_ === 'none';
 
     if (playDoubleAnimation) {
       playAnimation = true;
@@ -465,7 +480,7 @@ export class ReloadButtonElement extends ReloadButtonElementBase {
     }
     if (this.pendingAnimation_ === 'end') {
       this.pendingAnimation_ = 'none';
-      if (!this.state.isNavigationLoading) {
+      if (!this.state.isNavigationLoading && AnimationTracker.showAnimations) {
         this.activeAnimation_ = 'end';
         this.requestUpdate();
         this.playAnimation_();
@@ -505,7 +520,7 @@ export class ReloadButtonElement extends ReloadButtonElementBase {
     if (this.isDisabled) {
       return;
     }
-    this.pressHandler_.onPointerdown(e, this.state.isNavigationLoading);
+    this.pressHandler_.onPointerdown(e);
   }
 
   /**

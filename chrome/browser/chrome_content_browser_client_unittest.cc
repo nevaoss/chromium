@@ -104,6 +104,7 @@
 #include "content/public/browser/child_process_security_policy.h"
 #include "content/public/browser/commit_deferring_condition.h"
 #include "content/public/browser/frame_tree_node_id.h"
+#include "content/public/browser/generated_code_cache_settings.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/prefetch_service_delegate.h"
@@ -165,11 +166,6 @@
 #endif
 
 #if !BUILDFLAG(IS_ANDROID)
-#include "base/files/file_util.h"
-#include "base/version.h"
-#include "chrome/browser/child_module/child_module_manager.h"
-#include "chrome/browser/child_module/child_module_paths.h"
-#include "chrome/browser/child_module/features.h"
 #include "chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.h"
 #include "chrome/browser/ui/chrome_pages.h"
 #include "chrome/browser/ui/webui/top_chrome/top_chrome_webui_profile.h"
@@ -179,12 +175,9 @@
 #include "chrome/browser/web_applications/web_app_provider.h"
 #include "chrome/browser/web_applications/web_app_registrar.h"
 #include "chrome/browser/web_applications/web_app_utils.h"
-#include "chrome/common/child_module/child_module_helper.h"
-#include "chrome/common/chrome_constants.h"
 #include "components/password_manager/core/common/password_manager_features.h"
 #include "components/tabs/public/mock_tab_interface.h"
 #include "components/tabs/public/tab_interface.h"
-#include "content/public/browser/child_process_host.h"
 #include "content/public/test/test_web_contents_factory.h"
 #include "media/base/picture_in_picture_events_info.h"
 #include "third_party/blink/public/mojom/installedapp/related_application.mojom.h"
@@ -192,6 +185,17 @@
 #else
 #include "base/system/sys_info.h"
 #endif
+
+#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
+#include "base/files/file_util.h"
+#include "base/version.h"
+#include "chrome/browser/child_module/child_module_manager.h"
+#include "chrome/browser/child_module/child_module_paths.h"
+#include "chrome/browser/child_module/features.h"
+#include "chrome/common/child_module/child_module_helper.h"
+#include "chrome/common/chrome_constants.h"
+#include "content/public/browser/child_process_host.h"
+#endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
 
 #if BUILDFLAG(ENABLE_CAPTIVE_PORTAL_DETECTION)
 #include "components/captive_portal/content/captive_portal_tab_helper.h"
@@ -1620,6 +1624,44 @@ TEST_F(ChromeContentSettingsRedirectTest, RedirectSearchSettingsURL) {
   GURL dest_url = search_engines_url;
   test_content_browser_client.HandleWebUI(&dest_url, &profile_);
   EXPECT_EQ(GURL("chrome://settings/search"), dest_url);
+}
+
+TEST_F(ChromeContentSettingsRedirectTest, RedirectSettingsRefresh2026URLs) {
+  TestChromeContentBrowserClient test_content_browser_client;
+  struct RedirectTestCase {
+    const char* source_url;
+    const char* target_url;
+  };
+  constexpr RedirectTestCase kTestCases[] = {
+      {"chrome://settings/people", "chrome://settings/"},
+      {"chrome://settings/defaultBrowser", "chrome://settings/"},
+      {"chrome://settings/onStartup", "chrome://settings/general"},
+      {"chrome://settings/downloads", "chrome://settings/general"},
+      {"chrome://settings/system", "chrome://settings/general"},
+      {"chrome://settings/reset", "chrome://settings/general"},
+      {"chrome://settings/fonts", "chrome://settings/accessibility/font"},
+  };
+
+  {
+    base::test::ScopedFeatureList disabled_feature_list;
+    disabled_feature_list.InitAndDisableFeature(features::kSettingsRefresh2026);
+    for (const auto& test_case : kTestCases) {
+      GURL dest_url(test_case.source_url);
+      test_content_browser_client.HandleWebUI(&dest_url, &profile_);
+      EXPECT_EQ(GURL(test_case.source_url), dest_url);
+    }
+  }
+
+  {
+    base::test::ScopedFeatureList enabled_feature_list;
+    enabled_feature_list.InitWithFeatures(
+        {features::kWebuiRefresh2026, features::kSettingsRefresh2026}, {});
+    for (const auto& test_case : kTestCases) {
+      GURL dest_url(test_case.source_url);
+      test_content_browser_client.HandleWebUI(&dest_url, &profile_);
+      EXPECT_EQ(GURL(test_case.target_url), dest_url);
+    }
+  }
 }
 
 #endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) ||
@@ -3792,6 +3834,8 @@ class ChromeContentBrowserClientDiskCacheDirTest
 
     testing_local_state()->RemoveManagedPref(prefs::kDiskCacheDir);
     testing_local_state()->ClearPref(prefs::kDiskCacheDir);
+    testing_local_state()->RemoveManagedPref(prefs::kDiskCacheSize);
+    testing_local_state()->ClearPref(prefs::kDiskCacheSize);
 
     default_dirs_ =
         GetNetworkContextsParentDirsForManagedPref(base::FilePath());
@@ -3803,6 +3847,8 @@ class ChromeContentBrowserClientDiskCacheDirTest
   void TearDown() override {
     testing_local_state()->RemoveManagedPref(prefs::kDiskCacheDir);
     testing_local_state()->ClearPref(prefs::kDiskCacheDir);
+    testing_local_state()->RemoveManagedPref(prefs::kDiskCacheSize);
+    testing_local_state()->ClearPref(prefs::kDiskCacheSize);
     ChromeContentBrowserClientTest::TearDown();
   }
 
@@ -3967,6 +4013,20 @@ TEST_F(ChromeContentBrowserClientDiskCacheDirTest,
   ChromeContentBrowserClient client;
   EXPECT_EQ(client.GetGeneratedCodeCacheSettings(&profile_).path(),
             default_code_cache_path_);
+}
+
+TEST_F(ChromeContentBrowserClientDiskCacheDirTest,
+       GetGeneratedCodeCacheSettingsRespectsDiskCacheSizePref) {
+  ChromeContentBrowserClient client;
+  EXPECT_EQ(client.GetGeneratedCodeCacheSettings(&profile_).size_in_bytes(), 0);
+
+  testing_local_state()->SetManagedPref(prefs::kDiskCacheSize,
+                                        base::Value(64 * 1024 * 1024));
+  EXPECT_EQ(client.GetGeneratedCodeCacheSettings(&profile_).size_in_bytes(),
+            64 * 1024 * 1024);
+
+  testing_local_state()->SetManagedPref(prefs::kDiskCacheSize, base::Value(0));
+  EXPECT_EQ(client.GetGeneratedCodeCacheSettings(&profile_).size_in_bytes(), 0);
 }
 
 TEST_F(ChromeContentBrowserClientDiskCacheDirTest,

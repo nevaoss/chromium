@@ -314,7 +314,8 @@ void VideoSender::InsertRawVideoFrame(
 
   number_of_frames_inserted_++;
   const CastStreamingFrameDropReason reason =
-      frame_sender_->ShouldDropNextFrame(duration_added_by_next_frame);
+      frame_sender_->ShouldDropNextFrame(duration_added_by_next_frame,
+                                         rtp_timestamp);
   const bool should_drop_frame =
       reason != CastStreamingFrameDropReason::kNotDropped;
   if (should_drop_frame) {
@@ -415,6 +416,17 @@ void VideoSender::SetTargetPlayoutDelay(
 
 base::TimeDelta VideoSender::GetTargetPlayoutDelay() const {
   return frame_sender_->GetTargetPlayoutDelay();
+}
+
+void VideoSender::SetMaxFrameRate(double max_frame_rate) {
+  CHECK(cast_environment_->CurrentlyOn(CastEnvironment::ThreadId::kMain));
+  CHECK_GT(max_frame_rate, 0.0);
+  frame_sender_->SetMaxFrameRate(max_frame_rate);
+  video_encoder_->SetMaxFrameRate(max_frame_rate);
+}
+
+double VideoSender::GetMaxFrameRate() const {
+  return frame_sender_->MaxFrameRate();
 }
 
 uint32_t VideoSender::GetEncoderBitrate() const {

@@ -28,6 +28,7 @@ import android.text.style.StyleSpan;
 import android.view.ViewConfiguration;
 import android.webkit.MimeTypeMap;
 
+import androidx.annotation.ChecksSdkIntAtLeast;
 import androidx.annotation.MainThread;
 import androidx.annotation.VisibleForTesting;
 
@@ -176,7 +177,7 @@ public class DownloadUtils {
             LoadUrlParams params = new LoadUrlParams(UrlConstants.DOWNLOADS_URL);
             ChromeAsyncTabLauncher delegate =
                     new ChromeAsyncTabLauncher(
-                            /* incognito= */ OtrProfileId.isOffTheRecord(otrProfileId));
+                            /* incognito= */ OtrProfileId.isOffTheRecord(otrProfileId), activity);
             delegate.launchNewTab(params, TabLaunchType.FROM_CHROME_UI, /* parent= */ tab);
         } else {
             DownloadActivityLauncher.getInstance()
@@ -229,6 +230,7 @@ public class DownloadUtils {
      *
      * @return True for using Jobs. False for using Foreground service.
      */
+    @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     public static boolean shouldUseUserInitiatedJobs() {
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE;
     }
@@ -672,7 +674,9 @@ public class DownloadUtils {
             if (encodedPdfUrl != null) {
                 LoadUrlParams params = new LoadUrlParams(encodedPdfUrl);
                 ChromeAsyncTabLauncher delegate =
-                        new ChromeAsyncTabLauncher(OtrProfileId.isOffTheRecord(req.mOtrProfileId));
+                        new ChromeAsyncTabLauncher(
+                                OtrProfileId.isOffTheRecord(req.mOtrProfileId),
+                                ContextUtils.activityFromContext(req.mContext));
                 delegate.launchNewTab(params, TabLaunchType.FROM_CHROME_UI, /* parent= */ null);
                 return true;
             }
@@ -792,7 +796,7 @@ public class DownloadUtils {
             String encodedPdfUrl = PdfUtils.encodePdfPageUrl(fileUri);
             assertNonNull(encodedPdfUrl);
             LoadUrlParams params = new LoadUrlParams(encodedPdfUrl);
-            ChromeAsyncTabLauncher delegate = new ChromeAsyncTabLauncher(isIncognito);
+            ChromeAsyncTabLauncher delegate = new ChromeAsyncTabLauncher(isIncognito, activity);
             delegate.launchNewTab(params, TabLaunchType.FROM_CHROME_UI, /* parent= */ null);
             return;
         }

@@ -1181,8 +1181,8 @@ IN_PROC_BROWSER_TEST_F(ExecutionEngineBrowserTest, CollectsMultipleToolVotes) {
       "example.com", "/actor/two_clicks.html");
   ASSERT_TRUE(content::NavigateToURL(web_contents(), url));
 
-  base::test::TestFuture<ToolCallback> on_invoke_future1;
-  base::test::TestFuture<ToolCallback> on_invoke_future2;
+  base::test::TestFuture<DeprecatedToolCallback> on_invoke_future1;
+  base::test::TestFuture<DeprecatedToolCallback> on_invoke_future2;
 
   std::unique_ptr<ToolRequest> tool1 = std::make_unique<FakeToolRequest>(
       on_invoke_future1.GetCallback(), base::OnceClosure(),
@@ -1290,7 +1290,7 @@ class ExecutionEngineUrlGatingBrowserTest : public InProcessBrowserTest {
     // The result should not be provided synchronously.
     EXPECT_FALSE(result.IsReady());
     ASSERT_EQ(result.Get().size(), 1u);
-    EXPECT_THAT(result.Get()[0].result->code,
+    EXPECT_THAT(result.Get()[0].tool_result.deprecated_action_result()->code,
                 Conditional(expected_allowed, mojom::ActionResultCode::kOk,
                             Not(mojom::ActionResultCode::kOk)));
   }

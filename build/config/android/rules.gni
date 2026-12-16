@@ -1098,12 +1098,18 @@ if (!is_robolectric && enable_java_templates) {
     foreach(_lib_dep, _lib_deps) {
       _expanded_lib_deps += [ get_label_info(_lib_dep, "label_no_toolchain") ]
     }
-    foreach(_group_name,
-            [
-              "assetres",
-              "header",
-              "host",
-            ]) {
+    _group_names = [
+      "assetres",
+      "header",
+      "host",
+    ]
+    if (!disable_android_lint) {
+      _group_names += [
+        "lint_annotations",
+        "lint_partials",
+      ]
+    }
+    foreach(_group_name, _group_names) {
       group("${target_name}__$_group_name") {
         deps = []
         foreach(_lib_dep, _expanded_lib_deps) {
@@ -2779,6 +2785,14 @@ if (!is_robolectric && enable_java_templates) {
         !_is_bundle_module && tiered_dex_assembly && !_proguard_enabled &&
         _min_sdk_version >= default_min_sdk_version
 
+    # Library partial results come from the default lint jar and the default
+    # min and target SDK (ObsoleteSdkInt, NewApi and targetSdk checks bake
+    # them in), so other apks analyze everything in their own lint step.
+    _lint_reuse_library_analysis =
+        _enable_lint && !defined(invoker.lint_jar_path) &&
+        "$_min_sdk_version" == "$default_min_sdk_version" &&
+        "$_target_sdk_version" == "$default_target_sdk_version"
+
     java_library_impl(_java_target_name) {
       forward_variables_from(invoker,
                              [
@@ -2802,7 +2816,6 @@ if (!is_robolectric && enable_java_templates) {
                                "native_lib_placeholders",
                                "parent_module_target",
                                "processor_args_javac",
-                               "skip_build_server",
                                "secondary_abi_loadable_modules",
                                "secondary_native_lib_placeholders",
                                "sources",
@@ -2816,6 +2829,7 @@ if (!is_robolectric && enable_java_templates) {
       version_code = _version_code
       version_name = _version_name
       enable_lint = _enable_lint
+      lint_reuse_library_analysis = _lint_reuse_library_analysis
       if (_is_bundle_module) {
         type = "android_app_bundle_module"
         res_size_info_path = _res_size_info_path
@@ -2877,11 +2891,6 @@ if (!is_robolectric && enable_java_templates) {
       }
       deps += _sanitizer_deps
       loadable_modules = _loadable_modules + _sanitizer_loadable_modules
-
-      if (defined(_allowlist_rtxt_path_path) && _is_bundle_module) {
-        # Used to write the file path to the target's .build_config.json only.
-        base_allowlist_rtxt_path = _allowlist_rtxt_path_path
-      }
     }
 
     if (_is_bundle_module) {
@@ -3176,7 +3185,7 @@ if (!is_robolectric && enable_java_templates) {
     }
 
     if (_enable_lint) {
-      android_lint("${target_name}__lint") {
+      android_lint_app_analysis("${target_name}__lint") {
         forward_variables_from(invoker,
                                [
                                  "lint_baseline_file",
@@ -3187,6 +3196,7 @@ if (!is_robolectric && enable_java_templates) {
         build_config = _build_config
         build_config_dep = ":$_build_config_target"
         manifest = _android_manifest
+        reuse_library_analysis = _lint_reuse_library_analysis
 
         # This will use library subtargets under-the-hood
         deps = [
@@ -3970,7 +3980,8 @@ if (!is_robolectric && enable_java_templates) {
 
       source_set("${_aidl_target}_native") {
         sources = _cpp_outputs + _header_outputs
-        deps = [ ":$_aidl_target" ]
+        public_deps = [ ":$_aidl_target" ]
+        deps = []
         if (defined(invoker.deps)) {
           foreach(_dep, invoker.deps) {
             deps += [ "${_dep}_native" ]
@@ -4609,6 +4620,11 @@ if (!is_robolectric && enable_java_templates) {
   #    is_multi_abi: If true will add a library placeholder for the missing ABI
   #      if either the primary or the secondary ABI has no native libraries set.
   #
+  #    add_64_bit_abi_placeholder: (optional): If true, adds a library
+  #      placeholder for the 64-bit counterpart of the 32-bit target_cpu to
+  #      each module that contains native libraries. Only valid when
+  #      target_cpu is 32-bit.
+  #
   #    default_modules_for_testing: (optional): A list of DFM that the wrapper
   #      script should install. This is for local testing only, and does not
   #      affect the actual DFM in production.
@@ -4832,6 +4848,7 @@ if (!is_robolectric && enable_java_templates) {
 
     _all_create_module_targets = []
     _all_module_zip_paths = []
+    _all_module_spec_paths = []
     _all_module_build_configs = []
     _all_module_unused_resources_deps = []
     foreach(_module, _modules) {
@@ -4888,24 +4905,23 @@ if (!is_robolectric && enable_java_templates) {
         }
       }
 
-      #
-      # Important: the bundle tool uses the module's zip filename as
-      # the internal module name inside the final bundle, in other words,
-      # this file *must* be named ${_module.name}.zip
       _create_module_target = "${_target_name}__${_module.name}__create"
-      _module_zip_path = "$target_out_dir/$target_name/${_module.name}.zip"
+      _module_zip_path =
+          "$target_out_dir/$target_name/${_module.name}.skeleton.zip"
+      _module_spec_path = "$target_out_dir/$target_name/${_module.name}.zipspec"
 
       create_android_app_bundle_module(_create_module_target) {
         forward_variables_from(invoker,
                                [
+                                 "add_64_bit_abi_placeholder",
                                  "is_multi_abi",
-                                 "uncompress_dex",
                                ])
         module_name = _module.name
         min_sdk_version = _min_sdk_version
         build_config = _module_build_config
         app_bundle_build_config = _build_config
         module_zip_path = _module_zip_path
+        module_spec_path = _module_spec_path
         if (!_proguard_enabled) {
           dex_path = _dex_path
           # dex_path is read from the build_config in the proguard case.
@@ -4942,6 +4958,7 @@ if (!is_robolectric && enable_java_templates) {
         "${_module_target}__compile_resources",
       ]
       _all_module_zip_paths += [ _module_zip_path ]
+      _all_module_spec_paths += [ _module_spec_path ]
       _all_module_build_configs += [ _module_build_config ]
       _all_module_unused_resources_deps += [
         "${_module_target}__compile_resources",
@@ -4952,6 +4969,8 @@ if (!is_robolectric && enable_java_templates) {
 
     _all_rebased_module_zip_paths =
         rebase_path(_all_module_zip_paths, root_build_dir)
+    _all_rebased_module_spec_paths =
+        rebase_path(_all_module_spec_paths, root_build_dir)
 
     _enable_language_splits = defined(invoker.enable_language_splits) &&
                               invoker.enable_language_splits
@@ -4977,15 +4996,20 @@ if (!is_robolectric && enable_java_templates) {
 
     action_with_pydeps(_bundle_target_name) {
       script = "//build/android/gyp/create_app_bundle.py"
-      inputs = _all_module_zip_paths + _all_module_build_configs +
-               [ _BUNDLETOOL_JAR_PATH ] + java_paths_for_inputs
+      inputs = _all_module_zip_paths + _all_module_spec_paths +
+               _all_module_build_configs + [ _BUNDLETOOL_JAR_PATH ] +
+               signflinger_inputs
       outputs = [ _bundle_path ]
+      depfile = "$target_gen_dir/$_bundle_target_name.d"
       deps = _all_create_module_targets + [ _build_config_target ]
       args = [
+        "--depfile",
+        rebase_path(depfile, root_build_dir),
         "--out-bundle=$_rebased_bundle_path",
         "--rtxt-out-path=$_rebased_bundle_path.R.txt",
         "--pathmap-out-path=$_rebased_bundle_path.pathmap.txt",
         "--module-zips=$_all_rebased_module_zip_paths",
+        "--module-specs=$_all_rebased_module_spec_paths",
       ]
       if (_split_dimensions != []) {
         args += [ "--split-dimensions=$_split_dimensions" ]
@@ -5003,6 +5027,7 @@ if (!is_robolectric && enable_java_templates) {
       }
 
       if (defined(invoker.rotation_config)) {
+        inputs += [ invoker.rotation_config ]
         args += [
           "--rotation-config",
           rebase_path(invoker.rotation_config, root_build_dir),
@@ -5013,10 +5038,6 @@ if (!is_robolectric && enable_java_templates) {
         args += [ "--warnings-as-errors" ]
       }
 
-      if (_enable_language_splits) {
-        args += [ "--base-allowlist-rtxt-path=@FileArg($_rebased_base_module_build_config:base_allowlist_rtxt_path)" ]
-        args += [ "--base-module-rtxt-path=@FileArg($_rebased_base_module_build_config:rtxt_path)" ]
-      }
       if (defined(invoker.validate_services) && invoker.validate_services) {
         args += [ "--validate-services" ]
       }

@@ -21,6 +21,10 @@
 #include "ui/actions/actions.h"
 #include "ui/base/ui_base_features.h"
 
+#if BUILDFLAG(IS_MAC)
+#include "ui/base/cocoa/appkit_utils.h"
+#endif
+
 namespace webui_toolbar {
 
 DECLARE_ELEMENT_IDENTIFIER_VALUE(kToolbarClearBrowsingDataElementId);
@@ -575,6 +579,8 @@ actions::ActionId MojomPageActionIdToActionId(
       return kActionWalletReminderNotice;
     case MojomPageActionId::kActionGmailOtpOptIn:
       return kActionGmailOtpOptIn;
+    case MojomPageActionId::kActionOnDeviceAi:
+      return kActionOnDeviceAi;
   }
   NOTREACHED();
 }
@@ -653,8 +659,21 @@ MojomPageActionId ActionIdToMojomPageActionId(actions::ActionId action_id) {
       return MojomPageActionId::kActionWalletReminderNotice;
     case kActionGmailOtpOptIn:
       return MojomPageActionId::kActionGmailOtpOptIn;
+    case kActionOnDeviceAi:
+      return MojomPageActionId::kActionOnDeviceAi;
   }
   NOTREACHED();
+}
+
+bool IsKeyboardNavigableByDefault() {
+#if BUILDFLAG(IS_MAC)
+  return ui::IsFullKeyboardAccessEnabled();
+#else
+  // On non-Mac platforms, keyboard navigability for toolbar is always off
+  // initially, and toggled on when a shortcut like IDC_FOCUS_TOOLBAR is used
+  // to get into it (but not IDC_FOCUS_LOCATION).
+  return false;
+#endif
 }
 
 }  // namespace webui_toolbar

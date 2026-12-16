@@ -815,8 +815,8 @@ BASE_FEATURE(kIPHiOSPromoLevelUpFeature, base::FEATURE_ENABLED_BY_DEFAULT);
 BASE_FEATURE(kIPHiOSPromoEphemeralThemeFeature,
              "IPH_iOSPromoEphemeralTheme",
              base::FEATURE_ENABLED_BY_DEFAULT);
-BASE_FEATURE(kIPHiOSPromoAccountSwitchingFeature,
-             "IPH_iOSPromoAccountSwitching",
+BASE_FEATURE(kIPHAccountSwitchingPromoFeature,
+             "IPH_AccountSwitchingPromo",
              base::FEATURE_ENABLED_BY_DEFAULT);
 BASE_FEATURE(kIPHiOSPromoSigninFullscreenFeature,
              "IPH_iOSPromoSigninFullscreen",
@@ -989,10 +989,6 @@ BASE_FEATURE(kIPHiOSHomepageCustomizationNewBadge,
 
 BASE_FEATURE(kIPHiOSBackgroundNewBadge,
              "IPH_iOSBackgroundNewBadge",
-             base::FEATURE_ENABLED_BY_DEFAULT);
-
-BASE_FEATURE(kIPHiOSOneTimeDefaultBrowserNotificationFeature,
-             "IPH_iOSOneTimeDefaultBrowserNotification",
              base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kIPHiOSAIHubNewBadge,

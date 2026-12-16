@@ -154,6 +154,22 @@
             ]
         }
     ],
+    "AccessibilityAndroidMath": [
+        {
+            "platforms": [
+                "android",
+                "android_webview"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled_20261112",
+                    "enable_features": [
+                        "AccessibilityAndroidMath"
+                    ]
+                }
+            ]
+        }
+    ],
     "AccessibilityGoogleTtsAutomaticReconnect": [
         {
             "platforms": [
@@ -512,6 +528,29 @@
             ]
         }
     ],
+    "AmbientAutofillSPII": [
+        {
+            "platforms": [
+                "android",
+                "android_desktop",
+                "chromeos",
+                "ios",
+                "linux",
+                "mac",
+                "windows"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled",
+                    "enable_features": [
+                        "AutofillAmbientAutofillDriversLicense",
+                        "AutofillAmbientAutofillPassport",
+                        "AutofillAmbientAutofillSpiiCache"
+                    ]
+                }
+            ]
+        }
+    ],
     "AndroidAdaptiveAffinityMode": [
         {
             "platforms": [
@@ -561,6 +600,21 @@
                     "name": "Enabled",
                     "enable_features": [
                         "AndroidAppRatingPrompt"
+                    ]
+                }
+            ]
+        }
+    ],
+    "AndroidAutofillRefetchManagerIfDisabled": [
+        {
+            "platforms": [
+                "android_webview"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled",
+                    "enable_features": [
+                        "AndroidAutofillRefetchManagerIfDisabled"
                     ]
                 }
             ]
@@ -770,6 +824,22 @@
             ]
         }
     ],
+    "AndroidKeyboardShortcutHints": [
+        {
+            "platforms": [
+                "android",
+                "android_desktop"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled",
+                    "enable_features": [
+                        "AndroidKeyboardShortcutHints"
+                    ]
+                }
+            ]
+        }
+    ],
     "AndroidMediaInsertion": [
         {
             "platforms": [
@@ -817,11 +887,19 @@
             "experiments": [
                 {
                     "name": "Enabled_20261110",
+                    "params": {
+                        "config": "CjsKOUV2ZW50TGF0ZW5jeS5HZXN0dXJlU2Nyb2xsVXBkYXRlLlRvdWNoc2NyZWVuLlRvdGFsTGF0ZW5jeQooCiZQYWdlTG9hZC5JbnRlcmFjdGl2ZVRpbWluZy5JbnB1dERlbGF5MwqAAQo2R3JhcGhpY3MuU21vb3RobmVzcy5QZXJjZW50RHJvcHBlZEZyYW1lczMuQWxsU2VxdWVuY2VzEkZXZWJVSS5Ub3BDaHJvbWUuR3JhcGhpY3MuU21vb3RobmVzcy5QZXJjZW50RHJvcHBlZEZyYW1lczMuQWxsU2VxdWVuY2Vz"
+                    },
                     "enable_features": [
                         "AndroidNewTabButtonTabstripWebUI",
+                        "AndroidTopChromeWebUIBypassLoaderThrottles",
                         "InitialWebUI",
+                        "InitialWebUISurfaceSync",
+                        "InitialWebUIWithoutExtensions",
+                        "WebUIBypassMojoConnections",
                         "WebUIToolbarFrameEvictionOptOut",
-                        "WebUiAndroidTheming"
+                        "WebUiAndroidTheming",
+                        "WebiumMetricsMapping"
                     ]
                 }
             ]
@@ -987,6 +1065,9 @@
             "experiments": [
                 {
                     "name": "Enabled_20260106",
+                    "params": {
+                        "animate_search_box": "true"
+                    },
                     "enable_features": [
                         "EnableSwipeToSwitchPane"
                     ]
@@ -1335,21 +1416,6 @@
                     "name": "Enabled_20260826",
                     "enable_features": [
                         "AntivirusTelemetryForDownloads"
-                    ]
-                }
-            ]
-        }
-    ],
-    "AperitifHelpers": [
-        {
-            "platforms": [
-                "mac"
-            ],
-            "experiments": [
-                {
-                    "name": "Enabled",
-                    "enable_features": [
-                        "AperitifHelpers"
                     ]
                 }
             ]
@@ -1730,7 +1796,9 @@
                 "chromeos",
                 "linux",
                 "mac",
-                "windows"
+                "windows",
+                "android",
+                "android_desktop"
             ],
             "experiments": [
                 {
@@ -2030,6 +2098,27 @@
             ]
         }
     ],
+    "AutofillDeferSameDocumentSubmissionInference": [
+        {
+            "platforms": [
+                "android",
+                "android_desktop",
+                "android_webview",
+                "chromeos",
+                "linux",
+                "mac",
+                "windows"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled",
+                    "enable_features": [
+                        "AutofillDeferSameDocumentSubmissionInference"
+                    ]
+                }
+            ]
+        }
+    ],
     "AutofillDelayApcForPredictions": [
         {
             "platforms": [
@@ -2087,6 +2176,24 @@
                     "name": "Enabled",
                     "enable_features": [
                         "AutofillEnableAutofillSettingsEnterprisePolicy"
+                    ]
+                }
+            ]
+        }
+    ],
+    "AutofillEnableCardholderNameFixFlow": [
+        {
+            "platforms": [
+                "chromeos",
+                "linux",
+                "mac",
+                "windows"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled",
+                    "enable_features": [
+                        "AutofillEnableCardholderNameFixFlow"
                     ]
                 }
             ]
@@ -2260,6 +2367,9 @@
                     "enable_features": [
                         "AutofillEnableWalletDirectOffers",
                         "AutofillEnableWalletDirectOffersNotificationBubble"
+                    ],
+                    "disable_features": [
+                        "IPH_AutofillWalletDirectOffers"
                     ]
                 }
             ]
@@ -2302,6 +2412,25 @@
                     "name": "Enabled",
                     "enable_features": [
                         "AutofillExtractShadowDomIframes"
+                    ]
+                }
+            ]
+        }
+    ],
+    "AutofillGmailOtpsDesktop": [
+        {
+            "platforms": [
+                "chromeos",
+                "linux",
+                "mac",
+                "windows"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled",
+                    "enable_features": [
+                        "AutofillOtpCoordinator",
+                        "AutofillShowGmailOtpSuggestions"
                     ]
                 }
             ]
@@ -2362,6 +2491,28 @@
                     "name": "Enabled",
                     "enable_features": [
                         "AutofillImproveClassificationForTwoWordLastNames"
+                    ]
+                }
+            ]
+        }
+    ],
+    "AutofillImproveZipCodeRegexPrecision": [
+        {
+            "platforms": [
+                "android",
+                "android_desktop",
+                "android_webview",
+                "chromeos",
+                "ios",
+                "linux",
+                "mac",
+                "windows"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled",
+                    "enable_features": [
+                        "AutofillImproveZipCodeRegexPrecision"
                     ]
                 }
             ]
@@ -2515,6 +2666,22 @@
                     "name": "Enabled",
                     "enable_features": [
                         "AutofillOptimizeSuggestionGeneration"
+                    ]
+                }
+            ]
+        }
+    ],
+    "AutofillOtpCoordinatorAndroid": [
+        {
+            "platforms": [
+                "android",
+                "android_desktop"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled",
+                    "enable_features": [
+                        "AutofillOtpCoordinator"
                     ]
                 }
             ]
@@ -2953,6 +3120,27 @@
                     "name": "Enabled",
                     "enable_features": [
                         "AutofillPrivateEventRouterObserveOnDemand"
+                    ]
+                }
+            ]
+        }
+    ],
+    "AutofillQueryPerIframeStructuralSignatures": [
+        {
+            "platforms": [
+                "android",
+                "android_webview",
+                "chromeos",
+                "ios",
+                "linux",
+                "mac",
+                "windows"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled",
+                    "enable_features": [
+                        "AutofillQueryPerIframeStructuralSignatures"
                     ]
                 }
             ]
@@ -3461,19 +3649,21 @@
             ]
         }
     ],
-    "BackgroundRefreshRegressionTest": [
+    "BackToAdIntervention": [
         {
             "platforms": [
-                "ios"
+                "android",
+                "android_desktop",
+                "chromeos",
+                "linux",
+                "mac",
+                "windows"
             ],
             "experiments": [
                 {
-                    "name": "Baseline",
-                    "params": {
-                        "regression_test_arm": "baseline"
-                    },
+                    "name": "Enabled",
                     "enable_features": [
-                        "BackgroundRefreshRegressionTest"
+                        "BackToAdIntervention"
                     ]
                 }
             ]
@@ -3986,13 +4176,7 @@
     "BuildTFLiteModelExecutionTaskOnLoadingThread": [
         {
             "platforms": [
-                "android",
-                "android_desktop",
-                "chromeos",
-                "ios",
-                "linux",
-                "mac",
-                "windows"
+                "ios"
             ],
             "experiments": [
                 {
@@ -4982,6 +5166,21 @@
             ]
         }
     ],
+    "ChromeStructuredMetricsAndroid": [
+        {
+            "platforms": [
+                "android"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled",
+                    "enable_features": [
+                        "ChromeStructuredMetrics"
+                    ]
+                }
+            ]
+        }
+    ],
     "ChromeWallpaperSearchLaunch": [
         {
             "platforms": [
@@ -5620,26 +5819,6 @@
             ]
         }
     ],
-    "ClientSideDetectionScamDetectionRequestWithUrl": [
-        {
-            "platforms": [
-                "android",
-                "android_desktop",
-                "chromeos",
-                "linux",
-                "mac",
-                "windows"
-            ],
-            "experiments": [
-                {
-                    "name": "Enabled",
-                    "enable_features": [
-                        "ClientSideDetectionScamDetectionRequestWithUrl"
-                    ]
-                }
-            ]
-        }
-    ],
     "ClientSideDetectionSecondForceRequestWithDelay": [
         {
             "platforms": [
@@ -5658,24 +5837,6 @@
                     },
                     "enable_features": [
                         "ClientSideDetectionSecondForceRequestWithDelay"
-                    ]
-                }
-            ]
-        }
-    ],
-    "ClientSideDetectionServerModelForScamDetectionDesktop": [
-        {
-            "platforms": [
-                "chromeos",
-                "linux",
-                "mac",
-                "windows"
-            ],
-            "experiments": [
-                {
-                    "name": "Enabled",
-                    "enable_features": [
-                        "ClientSideDetectionServerModelForScamDetectionDesktop"
                     ]
                 }
             ]
@@ -5715,27 +5876,6 @@
                     },
                     "enable_features": [
                         "ClientSideDetectionServerModelMultimodal"
-                    ]
-                }
-            ]
-        }
-    ],
-    "ClientSideDetectionTrickToBill": [
-        {
-            "platforms": [
-                "android",
-                "android_desktop",
-                "chromeos",
-                "ios",
-                "linux",
-                "mac",
-                "windows"
-            ],
-            "experiments": [
-                {
-                    "name": "Enabled",
-                    "enable_features": [
-                        "ClientSideDetectionTrickToBill"
                     ]
                 }
             ]
@@ -5832,29 +5972,6 @@
                     "name": "Enabled_Dogfood",
                     "enable_features": [
                         "ProductSpecificationsMqlsLogging"
-                    ]
-                }
-            ]
-        }
-    ],
-    "ComponentsBase32InRust": [
-        {
-            "platforms": [
-                "android",
-                "android_desktop",
-                "android_webview",
-                "chromeos",
-                "fuchsia",
-                "ios",
-                "linux",
-                "mac",
-                "windows"
-            ],
-            "experiments": [
-                {
-                    "name": "Enabled",
-                    "enable_features": [
-                        "ComponentsBase32InRust"
                     ]
                 }
             ]
@@ -6083,6 +6200,83 @@
             ]
         }
     ],
+    "CongestionCombined": [
+        {
+            "platforms": [
+                "windows"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled",
+                    "enable_features": [
+                        "BuildTFLiteModelExecutionTaskOnLoadingThread",
+                        "DisableDragDropForUnneededWidgets",
+                        "EagerlyResolveCoreDllsImports",
+                        "HarfBuzzZeroCopyFontTable",
+                        "I18nOptimizations",
+                        "LabelDefaultTooltipFastPath",
+                        "MojoFixGeometricBufferGrowth2",
+                        "OffloadUpdateRunningServicesWin",
+                        "PreReadIcuData",
+                        "PreventReentrantInternalSetBounds",
+                        "SystemCaptionStyleCaching"
+                    ]
+                }
+            ]
+        },
+        {
+            "platforms": [
+                "mac"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled",
+                    "enable_features": [
+                        "BuildTFLiteModelExecutionTaskOnLoadingThread",
+                        "HarfBuzzZeroCopyFontTable",
+                        "I18nOptimizations",
+                        "LabelDefaultTooltipFastPath",
+                        "MojoFixGeometricBufferGrowth2"
+                    ]
+                }
+            ]
+        },
+        {
+            "platforms": [
+                "chromeos",
+                "linux"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled",
+                    "enable_features": [
+                        "BuildTFLiteModelExecutionTaskOnLoadingThread",
+                        "DisableDragDropForUnneededWidgets",
+                        "I18nOptimizations",
+                        "LabelDefaultTooltipFastPath",
+                        "MojoFixGeometricBufferGrowth2",
+                        "PreventReentrantInternalSetBounds"
+                    ]
+                }
+            ]
+        },
+        {
+            "platforms": [
+                "android",
+                "android_desktop"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled",
+                    "enable_features": [
+                        "BuildTFLiteModelExecutionTaskOnLoadingThread",
+                        "I18nOptimizations",
+                        "MojoFixGeometricBufferGrowth2"
+                    ]
+                }
+            ]
+        }
+    ],
     "ConsistentLogoDoodleHeight": [
         {
             "platforms": [
@@ -6240,6 +6434,7 @@
                     "enable_features": [
                         "ApiContextualTasksPrivate",
                         "BackForwardCacheForComponentExtensionFrames",
+                        "ChildWindowRealignedOnWidgetMove",
                         "ContextualTasksRearchitecture",
                         "ContextualTasksSidePanelRearchitecture",
                         "ContextualTasksSingleTabMenuItem",
@@ -6649,6 +6844,26 @@
             ]
         }
     ],
+    "CrossWindowTabGroupOperations": [
+        {
+            "platforms": [
+                "android",
+                "android_desktop"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled_20261117",
+                    "params": {
+                        "remote_group_operations": "true"
+                    },
+                    "enable_features": [
+                        "CrossWindowTabGroupOperations",
+                        "TabGroupActionsSubmenus"
+                    ]
+                }
+            ]
+        }
+    ],
     "CustomizeChromeJourney": [
         {
             "platforms": [
@@ -6682,22 +6897,6 @@
                     "name": "Enabled",
                     "enable_features": [
                         "D3D11VideoDecoderUseSharedHandle"
-                    ]
-                }
-            ]
-        }
-    ],
-    "DbdPasswordRemovalOnAndroid": [
-        {
-            "platforms": [
-                "android",
-                "android_desktop"
-            ],
-            "experiments": [
-                {
-                    "name": "Enabled",
-                    "enable_features": [
-                        "DbdPasswordRemovalOnAndroid"
                     ]
                 }
             ]
@@ -6886,6 +7085,24 @@
             ]
         }
     ],
+    "DeferBackgroundTabLoadsWhileVisiblePageLoads": [
+        {
+            "platforms": [
+                "chromeos",
+                "linux",
+                "mac",
+                "windows"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled",
+                    "enable_features": [
+                        "DeferBackgroundTabLoadsWhileVisiblePageLoads"
+                    ]
+                }
+            ]
+        }
+    ],
     "DeferredDownloadHistoryLoading": [
         {
             "platforms": [
@@ -7028,14 +7245,11 @@
     "DesktopNtpShortcutsReorder": [
         {
             "platforms": [
-                "android",
+                "android_desktop",
                 "chromeos",
                 "linux",
                 "mac",
                 "windows"
-            ],
-            "form_factors": [
-                "desktop"
             ],
             "experiments": [
                 {
@@ -7211,6 +7425,24 @@
             ]
         }
     ],
+    "DevToolsUseGcaApi": [
+        {
+            "platforms": [
+                "chromeos",
+                "linux",
+                "mac",
+                "windows"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled",
+                    "enable_features": [
+                        "DevToolsUseGcaApi"
+                    ]
+                }
+            ]
+        }
+    ],
     "DeviceBoundSessionsDsePrewarmerMac": [
         {
             "platforms": [
@@ -7304,7 +7536,8 @@
                         "auto_session_end_delay": "300ms"
                     },
                     "enable_features": [
-                        "Dictation"
+                        "Dictation",
+                        "IPH_Dictation"
                     ]
                 }
             ]
@@ -7390,23 +7623,6 @@
                     "name": "Enabled",
                     "enable_features": [
                         "DisableComposeboxWarmupRequests"
-                    ]
-                }
-            ]
-        }
-    ],
-    "DisableDragDropForUnneededWidgets": [
-        {
-            "platforms": [
-                "chromeos",
-                "linux",
-                "windows"
-            ],
-            "experiments": [
-                {
-                    "name": "Enabled",
-                    "enable_features": [
-                        "DisableDragDropForUnneededWidgets"
                     ]
                 }
             ]
@@ -7923,21 +8139,6 @@
             ]
         }
     ],
-    "EagerlyResolveCoreDllsImports": [
-        {
-            "platforms": [
-                "windows"
-            ],
-            "experiments": [
-                {
-                    "name": "Enabled",
-                    "enable_features": [
-                        "EagerlyResolveCoreDllsImports"
-                    ]
-                }
-            ]
-        }
-    ],
     "EarlyCookieLoadOnPreconnect": [
         {
             "platforms": [
@@ -8040,27 +8241,6 @@
                     "name": "Enabled",
                     "enable_features": [
                         "EnableADPFWorkloadReset"
-                    ]
-                }
-            ]
-        }
-    ],
-    "EnableAccountPreviewDataFetchOptimizations": [
-        {
-            "platforms": [
-                "android",
-                "android_desktop",
-                "chromeos",
-                "ios",
-                "linux",
-                "mac",
-                "windows"
-            ],
-            "experiments": [
-                {
-                    "name": "Enabled",
-                    "enable_features": [
-                        "EnableAccountPreviewDataFetchOptimizations"
                     ]
                 }
             ]
@@ -9101,33 +9281,6 @@
             ]
         }
     ],
-    "FencedFramesDeprecation": [
-        {
-            "platforms": [
-                "android",
-                "android_desktop",
-                "chromeos",
-                "linux",
-                "mac",
-                "windows"
-            ],
-            "experiments": [
-                {
-                    "name": "Disabled",
-                    "disable_features": [
-                        "FencedFrames",
-                        "FencedFramesAPIChanges",
-                        "FencedFramesAutomaticBeaconCredentials",
-                        "FencedFramesCrossOriginAutomaticBeaconData",
-                        "FencedFramesCrossOriginEventReporting",
-                        "FencedFramesLocalUnpartitionedDataAccess",
-                        "FencedFramesReportEventHeaderChanges",
-                        "FencedFramesSrcPermissionsPolicy"
-                    ]
-                }
-            ]
-        }
-    ],
     "FetchAccountCapabilitiesOnRestartIos": [
         {
             "platforms": [
@@ -9358,22 +9511,6 @@
             ]
         }
     ],
-    "FormInputAccessoryIOS27InputAssistantHostViewWorkaround": [
-        {
-            "platforms": [
-                "ios"
-            ],
-            "experiments": [
-                {
-                    "name": "Enabled_20261005",
-                    "enable_features": [
-                        "FormInputAccessoryIOS27InputAssistantHostViewWorkaround"
-                    ],
-                    "min_os_version": "155"
-                }
-            ]
-        }
-    ],
     "FullscreenSignInPromoUseDate": [
         {
             "platforms": [
@@ -9429,6 +9566,7 @@
         {
             "platforms": [
                 "android",
+                "android_desktop",
                 "chromeos",
                 "ios",
                 "linux",
@@ -9461,6 +9599,22 @@
             ]
         }
     ],
+    "GaiaAndAvatarCustomizationAndroid": [
+        {
+            "platforms": [
+                "android",
+                "android_desktop"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled",
+                    "enable_features": [
+                        "GaiaAndAvatarCustomization"
+                    ]
+                }
+            ]
+        }
+    ],
     "GateMemoryMetricsOnVisibility": [
         {
             "platforms": [
@@ -9487,8 +9641,9 @@
             ],
             "experiments": [
                 {
-                    "name": "Enabled_20260430",
+                    "name": "Enabled_20261112",
                     "enable_features": [
+                        "GlicWarmOnGeminiWeb",
                         "GlicWebContinuity"
                     ]
                 }
@@ -9542,7 +9697,8 @@
                     "name": "Enabled_20261109",
                     "enable_features": [
                         "AnnotatedPageContentAutofillOtpRedactions",
-                        "GlicActorAutofillOneTimePassword"
+                        "GlicActorAutofillOneTimePassword",
+                        "GlicActorAutofillOneTimePasswordPslMatching"
                     ]
                 }
             ]
@@ -9710,6 +9866,28 @@
             ]
         }
     ],
+    "GlicColdWarmingAndroid": [
+        {
+            "platforms": [
+                "android",
+                "android_desktop"
+            ],
+            "form_factors": [
+                "desktop"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled_300s_20261027",
+                    "params": {
+                        "glic-warming-delay-ms": "300000"
+                    },
+                    "enable_features": [
+                        "GlicWarming"
+                    ]
+                }
+            ]
+        }
+    ],
     "GlicColdWarmingInitiallyHidden": [
         {
             "platforms": [
@@ -9725,23 +9903,6 @@
                     "enable_features": [
                         "GlicContentsInitiallyHidden",
                         "GlicWarming"
-                    ]
-                }
-            ]
-        }
-    ],
-    "GlicCookieSyncOnTokenChange": [
-        {
-            "platforms": [
-                "android",
-                "android_desktop"
-            ],
-            "experiments": [
-                {
-                    "name": "Enabled",
-                    "enable_features": [
-                        "GlicCookieSyncEarlyNoStartup",
-                        "GlicCookieSyncOnTokenChange"
                     ]
                 }
             ]
@@ -10001,12 +10162,7 @@
     "GlicNoWebview": [
         {
             "platforms": [
-                "android",
-                "android_desktop",
-                "chromeos",
-                "linux",
-                "mac",
-                "windows"
+                "chromeos"
             ],
             "experiments": [
                 {
@@ -10023,7 +10179,24 @@
             "platforms": [
                 "linux",
                 "mac",
-                "windows",
+                "windows"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled",
+                    "params": {
+                        "arm": "3"
+                    },
+                    "enable_features": [
+                        "PdfGlicSummarize"
+                    ]
+                }
+            ]
+        }
+    ],
+    "GlicPdfSummarizeButtonCros": [
+        {
+            "platforms": [
                 "chromeos"
             ],
             "experiments": [
@@ -10820,22 +10993,6 @@
             ]
         }
     ],
-    "HarfBuzzZeroCopyFontTable": [
-        {
-            "platforms": [
-                "mac",
-                "windows"
-            ],
-            "experiments": [
-                {
-                    "name": "Enabled",
-                    "enable_features": [
-                        "HarfBuzzZeroCopyFontTable"
-                    ]
-                }
-            ]
-        }
-    ],
     "HashPrefixRealTimeLookupsOnIncognitoAndGuest": [
         {
             "platforms": [
@@ -11018,21 +11175,6 @@
                     "enable_features": [
                         "GeminiLive",
                         "GeminiLiveDormantReasons"
-                    ]
-                }
-            ]
-        }
-    ],
-    "HeliosPageContextPdf": [
-        {
-            "platforms": [
-                "ios"
-            ],
-            "experiments": [
-                {
-                    "name": "Enabled",
-                    "enable_features": [
-                        "PageContextPdf"
                     ]
                 }
             ]
@@ -11267,13 +11409,7 @@
     "I18nOptimizations": [
         {
             "platforms": [
-                "android",
-                "android_desktop",
-                "chromeos",
-                "ios",
-                "linux",
-                "mac",
-                "windows"
+                "ios"
             ],
             "experiments": [
                 {
@@ -11352,21 +11488,6 @@
                     "name": "Enabled",
                     "enable_features": [
                         "AppSwitcherAISummarization"
-                    ]
-                }
-            ]
-        }
-    ],
-    "IOSAutofillIgnoreTabIndexForFocusability": [
-        {
-            "platforms": [
-                "ios"
-            ],
-            "experiments": [
-                {
-                    "name": "Enabled",
-                    "enable_features": [
-                        "AutofillIgnoreTabIndexForFocusabilityIos"
                     ]
                 }
             ]
@@ -11853,7 +11974,6 @@
                     "name": "Enabled",
                     "params": {
                         "fcp_population_name_contextual_cues": "chrome/private_insights/contextual_cues",
-                        "fcp_server_uri": "https://federatedcompute-pa.googleapis.com/",
                         "upload_interval": "30s"
                     },
                     "enable_features": [
@@ -12237,6 +12357,8 @@
                 {
                     "name": "Enabled",
                     "params": {
+                        "indigo_enabled_countries": "*",
+                        "indigo_enabled_locales": "*",
                         "indigo_saved_url": "https://www.google.com/saves"
                     },
                     "enable_features": [
@@ -12573,24 +12695,6 @@
             ]
         }
     ],
-    "LabelDefaultTooltipFastPath": [
-        {
-            "platforms": [
-                "chromeos",
-                "linux",
-                "mac",
-                "windows"
-            ],
-            "experiments": [
-                {
-                    "name": "Enabled",
-                    "enable_features": [
-                        "LabelDefaultTooltipFastPath"
-                    ]
-                }
-            ]
-        }
-    ],
     "LaunchOnStartup": [
         {
             "platforms": [
@@ -12671,7 +12775,8 @@
         {
             "platforms": [
                 "android",
-                "android_desktop"
+                "android_desktop",
+                "chromeos"
             ],
             "experiments": [
                 {
@@ -12725,8 +12830,6 @@
     "LensComposeboxIdentityDelegation": [
         {
             "platforms": [
-                "android",
-                "android_desktop",
                 "ios"
             ],
             "experiments": [
@@ -13123,6 +13226,31 @@
             ]
         }
     ],
+    "MemoryPurgeInBackground": [
+        {
+            "platforms": [
+                "android",
+                "android_desktop",
+                "chromeos",
+                "fuchsia",
+                "linux",
+                "mac",
+                "windows"
+            ],
+            "experiments": [
+                {
+                    "name": "PurgeAfter1Minute",
+                    "params": {
+                        "memory_purge_background_max_delay": "70s",
+                        "memory_purge_background_min_delay": "50s"
+                    },
+                    "enable_features": [
+                        "MemoryPurgeInBackground"
+                    ]
+                }
+            ]
+        }
+    ],
     "MenuSimplification": [
         {
             "platforms": [
@@ -13287,13 +13415,7 @@
     "MojoFixGeometricBufferGrowth2": [
         {
             "platforms": [
-                "android",
-                "android_desktop",
-                "android_webview",
-                "chromeos",
-                "linux",
-                "mac",
-                "windows"
+                "android_webview"
             ],
             "experiments": [
                 {
@@ -13911,6 +14033,30 @@
             ]
         }
     ],
+    "NtpNextScaledAIMerchAndroid": [
+        {
+            "platforms": [
+                "android",
+                "android_desktop"
+            ],
+            "form_factors": [
+                "desktop"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled_DirectNavigation_AddTab",
+                    "params": {
+                        "AddTabUploadDelayOnActionChipClick": "true"
+                    },
+                    "enable_features": [
+                        "NtpNextFeatures",
+                        "NtpScaledActionChips",
+                        "NtpScaledActionChipsSmall"
+                    ]
+                }
+            ]
+        }
+    ],
     "NtpRealboxCyclingPlaceholders": [
         {
             "platforms": [
@@ -14010,21 +14156,6 @@
                     "name": "Enabled",
                     "enable_features": [
                         "OffloadAcceptCHFrameCheck"
-                    ]
-                }
-            ]
-        }
-    ],
-    "OffloadUpdateRunningServicesWin": [
-        {
-            "platforms": [
-                "windows"
-            ],
-            "experiments": [
-                {
-                    "name": "Enabled",
-                    "enable_features": [
-                        "OffloadUpdateRunningServicesWin"
                     ]
                 }
             ]
@@ -14928,6 +15059,27 @@
             ]
         }
     ],
+    "OrbSniffersInRust": [
+        {
+            "platforms": [
+                "android",
+                "android_desktop",
+                "android_webview",
+                "chromeos",
+                "linux",
+                "mac",
+                "windows"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled",
+                    "enable_features": [
+                        "OrbSniffersInRust"
+                    ]
+                }
+            ]
+        }
+    ],
     "OrcaEnabled": [
         {
             "platforms": [
@@ -15029,27 +15181,6 @@
                     "name": "Enabled",
                     "enable_features": [
                         "PMLoadingPageVoterV2"
-                    ]
-                }
-            ]
-        }
-    ],
-    "PMProcessPriorityPolicy": [
-        {
-            "platforms": [
-                "chromeos",
-                "linux",
-                "mac",
-                "windows"
-            ],
-            "experiments": [
-                {
-                    "name": "PMProcessPriorityPolicy",
-                    "params": {
-                        "renderer_high_initial_priority": "true"
-                    },
-                    "enable_features": [
-                        "PMProcessPriorityPolicy"
                     ]
                 }
             ]
@@ -15619,7 +15750,21 @@
         {
             "platforms": [
                 "android",
-                "android_desktop",
+                "android_desktop"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled",
+                    "enable_features": [
+                        "PasswordSaveInContextErrorResolution"
+                    ]
+                }
+            ]
+        }
+    ],
+    "PasswordSaveInContextErrorResolutionV2": [
+        {
+            "platforms": [
                 "chromeos",
                 "linux",
                 "mac",
@@ -16125,21 +16270,6 @@
             ]
         }
     ],
-    "PreReadIcuData": [
-        {
-            "platforms": [
-                "windows"
-            ],
-            "experiments": [
-                {
-                    "name": "Enabled",
-                    "enable_features": [
-                        "PreReadIcuData"
-                    ]
-                }
-            ]
-        }
-    ],
     "PreReserveOfflineItemVector": [
         {
             "platforms": [
@@ -16528,23 +16658,6 @@
             ]
         }
     ],
-    "PreventReentrantInternalSetBounds": [
-        {
-            "platforms": [
-                "chromeos",
-                "linux",
-                "windows"
-            ],
-            "experiments": [
-                {
-                    "name": "Enabled",
-                    "enable_features": [
-                        "PreventReentrantInternalSetBounds"
-                    ]
-                }
-            ]
-        }
-    ],
     "PreventSaveUpdatePasswordOnFederatedLogin": [
         {
             "platforms": [
@@ -16666,6 +16779,26 @@
             ]
         }
     ],
+    "PrivateAiCloudflareProxyMobile": [
+        {
+            "platforms": [
+                "android",
+                "android_desktop",
+                "ios"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled_20261112",
+                    "params": {
+                        "proxy-url": "https://cp7.cloudflare.com"
+                    },
+                    "enable_features": [
+                        "PrivateAi"
+                    ]
+                }
+            ]
+        }
+    ],
     "PrivateAiUseTlsSession": [
         {
             "platforms": [
@@ -16701,7 +16834,6 @@
                         "fcp_enable_privacy_id_v2": "true",
                         "fcp_population_name_contextual_cues": "chrome/private_insights/contextual_cues",
                         "fcp_population_name_storage_access": "chrome/private_insights/storage_access",
-                        "fcp_server_uri": "https://federatedcompute-pa.googleapis.com/",
                         "fcp_use_attestation_transparency_verifier": "true",
                         "upload_interval": "10m"
                     },
@@ -17263,11 +17395,11 @@
             ],
             "experiments": [
                 {
-                    "name": "RedInterstitial_20241212",
+                    "name": "RedInterstitialProceed_20261117",
                     "params": {
-                        "RedWarningSurveyDidProceedFilter": "TRUE,FALSE",
-                        "RedWarningSurveyTriggerId": "ZdMdCoDc50ugnJ3q1cK0VwqVnKb6",
-                        "probability": "1.0"
+                        "RedWarningSurveyDidProceedFilter": "TRUE",
+                        "RedWarningSurveyTriggerId": "tFp5yLM9T0ugnJ3q1cK0QsMCryMd",
+                        "probability": "0.5"
                     },
                     "enable_features": [
                         "RedWarningSurvey"
@@ -17332,39 +17464,6 @@
                     "name": "Enabled",
                     "enable_features": [
                         "RelaunchWaitForParentProcess"
-                    ]
-                }
-            ]
-        }
-    ],
-    "RemoteActorCredentialSharing": [
-        {
-            "platforms": [
-                "ios"
-            ],
-            "experiments": [
-                {
-                    "name": "Enabled",
-                    "enable_features": [
-                        "RemoteActorCredentialSharing"
-                    ]
-                }
-            ]
-        }
-    ],
-    "RemoteActorCredentialSharingSearch": [
-        {
-            "platforms": [
-                "chromeos",
-                "linux",
-                "mac",
-                "windows"
-            ],
-            "experiments": [
-                {
-                    "name": "Enabled",
-                    "enable_features": [
-                        "RemoteActorCredentialSharingSearch"
                     ]
                 }
             ]
@@ -18012,9 +18111,6 @@
             "experiments": [
                 {
                     "name": "Enabled",
-                    "params": {
-                        "unlimited_shows": "false"
-                    },
                     "enable_features": [
                         "SearchEngineExplicitChoiceDialog",
                         "SearchEngineUnconditionalDialog"
@@ -18593,6 +18689,25 @@
                     "name": "Enabled",
                     "enable_features": [
                         "SingleVideoFrameRateThrottling"
+                    ]
+                }
+            ]
+        }
+    ],
+    "SiteTokenProviderTeamfood": [
+        {
+            "platforms": [
+                "android",
+                "chromeos",
+                "linux",
+                "mac",
+                "windows"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled_Teamfood",
+                    "enable_features": [
+                        "SiteTokenProviderEnabled"
                     ]
                 }
             ]
@@ -19327,21 +19442,6 @@
             ]
         }
     ],
-    "SystemCaptionStyleCaching": [
-        {
-            "platforms": [
-                "windows"
-            ],
-            "experiments": [
-                {
-                    "name": "Enabled",
-                    "enable_features": [
-                        "SystemCaptionStyleCaching"
-                    ]
-                }
-            ]
-        }
-    ],
     "SystemPdhMetrics": [
         {
             "platforms": [
@@ -19423,6 +19523,21 @@
             ]
         }
     ],
+    "TabPickerSelectTabsIPH": [
+        {
+            "platforms": [
+                "android"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled_20261119",
+                    "enable_features": [
+                        "IPH_TabPickerSelectTabs"
+                    ]
+                }
+            ]
+        }
+    ],
     "TabSearchJourney": [
         {
             "platforms": [
@@ -19491,6 +19606,25 @@
                     "name": "Enabled",
                     "enable_features": [
                         "TabStorageSqlitePrototype"
+                    ]
+                }
+            ]
+        }
+    ],
+    "TabStripUnification": [
+        {
+            "platforms": [
+                "chromeos",
+                "linux",
+                "mac",
+                "windows"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled",
+                    "enable_features": [
+                        "IPH_TabScrollButtonFeature",
+                        "TabStripUnification"
                     ]
                 }
             ]
@@ -19848,24 +19982,6 @@
                     },
                     "enable_features": [
                         "TranslateElementExperimentFeatures"
-                    ]
-                }
-            ]
-        }
-    ],
-    "TranslateLanguageSearchUIExperiment": [
-        {
-            "platforms": [
-                "chromeos",
-                "linux",
-                "mac",
-                "windows"
-            ],
-            "experiments": [
-                {
-                    "name": "Enabled_20260528",
-                    "enable_features": [
-                        "TranslateLanguageSearchUI"
                     ]
                 }
             ]
@@ -20369,67 +20485,6 @@
             ]
         }
     ],
-    "UseRustCborParser": [
-        {
-            "platforms": [
-                "android",
-                "android_desktop",
-                "android_webview",
-                "chromeos",
-                "fuchsia",
-                "ios",
-                "linux",
-                "mac",
-                "windows"
-            ],
-            "experiments": [
-                {
-                    "name": "Enabled",
-                    "enable_features": [
-                        "UseRustCborParser"
-                    ]
-                }
-            ]
-        }
-    ],
-    "UseRustCborWriter": [
-        {
-            "platforms": [
-                "android",
-                "android_desktop",
-                "android_webview",
-                "chromeos",
-                "fuchsia",
-                "ios",
-                "linux",
-                "mac",
-                "windows"
-            ],
-            "experiments": [
-                {
-                    "name": "Enabled",
-                    "enable_features": [
-                        "UseRustCborWriter"
-                    ]
-                }
-            ]
-        }
-    ],
-    "UseSCContentSharingPicker": [
-        {
-            "platforms": [
-                "mac"
-            ],
-            "experiments": [
-                {
-                    "name": "Enabled",
-                    "enable_features": [
-                        "UseSCContentSharingPicker"
-                    ]
-                }
-            ]
-        }
-    ],
     "UseStrongRefToSharedImageInterface": [
         {
             "platforms": [
@@ -20671,6 +20726,26 @@
                     "name": "Enabled_20261116",
                     "enable_features": [
                         "V8Flag_scavenger_direct_old_allocation"
+                    ]
+                }
+            ]
+        }
+    ],
+    "V8ScavengerFastGrowth": [
+        {
+            "platforms": [
+                "android",
+                "android_desktop",
+                "chromeos",
+                "linux",
+                "mac",
+                "windows"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled_20261118",
+                    "enable_features": [
+                        "V8Flag_scavenger_fast_growth"
                     ]
                 }
             ]
@@ -21819,9 +21894,61 @@
     "WebUIReloadButtonStudy": [
         {
             "platforms": [
-                "linux",
-                "mac",
                 "windows"
+            ],
+            "experiments": [
+                {
+                    "name": "EnabledWithSurfaceSync_20260902",
+                    "params": {
+                        "WebUIReloadButtonBypassLoaderThrottles": "true",
+                        "WebUIReloadButtonDeferBrowserViewShow": "false",
+                        "WebUIReloadButtonKeepVisibleUntilPaint": "true",
+                        "WebUIReloadButtonRestartUnresponsive": "true",
+                        "WebUIReloadButtonRestartUnresponsiveRenderersTimeout": "5s",
+                        "config": "CjsKOUV2ZW50TGF0ZW5jeS5HZXN0dXJlU2Nyb2xsVXBkYXRlLlRvdWNoc2NyZWVuLlRvdGFsTGF0ZW5jeQooCiZQYWdlTG9hZC5JbnRlcmFjdGl2ZVRpbWluZy5JbnB1dERlbGF5MwqAAQo2R3JhcGhpY3MuU21vb3RobmVzcy5QZXJjZW50RHJvcHBlZEZyYW1lczMuQWxsU2VxdWVuY2VzEkZXZWJVSS5Ub3BDaHJvbWUuR3JhcGhpY3MuU21vb3RobmVzcy5QZXJjZW50RHJvcHBlZEZyYW1lczMuQWxsU2VxdWVuY2Vz",
+                        "deadline_in_frames": "12000",
+                        "high_stream_priority": "true",
+                        "renderer_commit_delay_ms": "100000"
+                    },
+                    "enable_features": [
+                        "BypassOutdatedSurfaceActivation",
+                        "DeferHistoryBackendInit",
+                        "DeferLayoutDuringBrowserStartup",
+                        "DeferSessionStorageScavengingOnStartup",
+                        "DeferSpellcheckInitialization",
+                        "InitialWebUI",
+                        "InitialWebUISurfaceSync",
+                        "InitialWebUIWithoutExtensions",
+                        "InitialWebUIWithoutSpellCheckForNtp",
+                        "InitialWebUIWithoutTranslateForNtp",
+                        "LazyKeyedServiceInstantiation",
+                        "OmniboxAimPopupDeferCreation",
+                        "OmniboxWebUIPopupDeferCreation",
+                        "PerDependencyDeadlines",
+                        "PrioritizeCompositorTaskRunnerOnStartup",
+                        "PrioritizeResizeTaskRunnerOnStartup",
+                        "PrioritizeWebUINavigationURLLoader",
+                        "SendGPUChannelEarly",
+                        "SkipIPCChannelPausingForNonGuests",
+                        "TopChromeWebUISharedRenderer",
+                        "WebUIBackForwardButton",
+                        "WebUIBundledCodeCache",
+                        "WebUIBypassMojoConnections",
+                        "WebUIHomeButton",
+                        "WebUIInProcessResourceLoadingV2",
+                        "WebUILocationBar",
+                        "WebUIReloadButton",
+                        "WebUISplitTabsButton",
+                        "WebUIToolbarFrameEvictionOptOut",
+                        "WebiumMetricsMapping"
+                    ]
+                }
+            ]
+        },
+        {
+            "platforms": [
+                "linux",
+                "mac"
             ],
             "experiments": [
                 {
@@ -21867,6 +21994,24 @@
                         "WebUISplitTabsButton",
                         "WebUIToolbarFrameEvictionOptOut",
                         "WebiumMetricsMapping"
+                    ]
+                }
+            ]
+        }
+    ],
+    "WebUISyncDataPipeWrite": [
+        {
+            "platforms": [
+                "chromeos",
+                "linux",
+                "mac",
+                "windows"
+            ],
+            "experiments": [
+                {
+                    "name": "Enabled",
+                    "enable_features": [
+                        "WebUISyncDataPipeWrite"
                     ]
                 }
             ]
@@ -22146,21 +22291,6 @@
             ]
         }
     ],
-    "WebViewMigrateVisitedLinks": [
-        {
-            "platforms": [
-                "android_webview"
-            ],
-            "experiments": [
-                {
-                    "name": "Enabled",
-                    "enable_features": [
-                        "WebViewMigrateVisitedLinks"
-                    ]
-                }
-            ]
-        }
-    ],
     "WebViewMoveWorkToProviderInit": [
         {
             "platforms": [
@@ -22320,22 +22450,6 @@
                     },
                     "enable_features": [
                         "WebViewPurgeMemoryInBackground"
-                    ]
-                }
-            ]
-        }
-    ],
-    "WebViewReducedFinchTime": [
-        {
-            "platforms": [
-                "android_webview"
-            ],
-            "experiments": [
-                {
-                    "name": "BothEnabled",
-                    "enable_features": [
-                        "WebViewReducedSeedExpiration",
-                        "WebViewReducedSeedRequestPeriod"
                     ]
                 }
             ]

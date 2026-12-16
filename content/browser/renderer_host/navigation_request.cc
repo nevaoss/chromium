@@ -250,6 +250,7 @@
 #include "ui/compositor/compositor_lock.h"
 #include "url/origin.h"
 #include "url/url_constants.h"
+#include "url/url_util.h"
 
 #if BUILDFLAG(IS_ANDROID)
 #include "content/browser/renderer_host/navigation_transitions/navigation_entry_screenshot_cache.h"
@@ -919,6 +920,27 @@ bool IsMhtmlMimeType(const std::string& mime_type) {
          base::EqualsCaseInsensitiveASCII(mime_type, "message/rfc822");
 }
 
+// Returns whether an MHTML archive may be loaded from `url`. This matches the
+// schemes allowed by blink::MHTMLArchive::CanLoadArchive(): the schemes in
+// url::GetLocalSchemes() (file: plus embedder-registered ones, such as
+// externalfile: on ChromeOS), http(s), and content: on Android.
+// TODO(crbug.com/587464221): Share this with
+// blink::MHTMLArchive::CanLoadArchive().
+bool CanLoadMhtmlArchiveFromURL(const GURL& url) {
+  if (std::ranges::contains(url::GetLocalSchemes(), url.scheme())) {
+    return true;
+  }
+  if (url.SchemeIsHTTPOrHTTPS()) {
+    return true;
+  }
+#if BUILDFLAG(IS_ANDROID)
+  if (url.SchemeIs(url::kContentScheme)) {
+    return true;
+  }
+#endif  // BUILDFLAG(IS_ANDROID)
+  return false;
+}
+
 std::optional<base::SafeRef<RenderFrameHostImpl>>
 GetRenderFrameHostForBackForwardCacheRestore(FrameTreeNode* frame_tree_node,
                                              NavigationEntryImpl* entry) {
@@ -1458,9 +1480,7 @@ std::unique_ptr<NavigationRequest> NavigationRequest::CreateRendererInitiated(
           /*is_secure_context_root=*/false,
           blink::mojom::ScriptInjectionPolicy::kNone,
           /*can_use_device_bound_session_js_api=*/false);
-#if !BUILDFLAG(IS_ANDROID)
   CHECK(!GetContentClient()->browser()->IsInitialWebUIURL(common_params->url));
-#endif
 
   // CreateRendererInitiated() should only be triggered when the navigation is
   // initiated by a frame in the same process.
@@ -1838,7 +1858,6 @@ NavigationRequest::NavigationRequest(
   CheckSoftNavigationHeuristicsInvariants();
   ScopedCrashKeys crash_keys(*this);
 
-#if !BUILDFLAG(IS_ANDROID)
   // It should not be possible to navigate away from the initial WebUI page,
   // except when recovering from a crash. We allow navigating away to
   // about:blank if `kDebugTopChromeWebUI` is enabled so that DevTools can
@@ -1847,8 +1866,8 @@ NavigationRequest::NavigationRequest(
       GetContentClient()->browser()->IsInitialWebUIURL(
           frame_tree_node_->current_frame_host()
               ->GetSiteInstance()
-              ->GetSecurityPrincipal()
-              .GetDeprecatedSiteURL());
+              ->GetSiteInfo()
+              .site_url());
   if (current_rfh_is_initial_webui && !IsInitialWebUINavigation() &&
       !(base::FeatureList::IsEnabled(features::kDebugTopChromeWebUI) &&
         GetURL().IsAboutBlank())) {
@@ -1884,7 +1903,6 @@ NavigationRequest::NavigationRequest(
           is_navigating_from_initial_empty_document ||
           current_rfh_is_initial_webui);
   }
-#endif
 
   if (GetInitiatorFrameToken().has_value()) {
     RenderFrameHostImpl* initiator_rfh = RenderFrameHostImpl::FromFrameToken(
@@ -2346,11 +2364,23 @@ NavigationRequest::~NavigationRequest() {
     net_error_ = net::ERR_ABORTED;
   }
 
-  if (!early_navigation_failure_recorded_ && !response() &&
-      IsInPrimaryMainFrame() && net_error_ == net::ERR_ABORTED &&
-      CanRecordEarlyNavigationFailure()) {
-    DeclarativePerformanceObserver::RecordEarlyNavigationFailure(
-        this, GetStoragePartitionWithCurrentSiteInfo(), net::ERR_ABORTED);
+  if (!early_navigation_failure_recorded_ && IsInPrimaryMainFrame() &&
+      net_error_ == net::ERR_ABORTED && CanRecordEarlyNavigationFailure()) {
+    if (!response()) {
+      DeclarativePerformanceObserver::RecordEarlyNavigationFailure(
+          this, GetStoragePartitionWithCurrentSiteInfo(), net::ERR_ABORTED);
+    } else if (declarative_performance_observer_origin_ &&
+               // Only flush navigations directly aborted while waiting to
+               // process the response or commit; navigations cancelled or
+               // blocked by throttles or failing with network errors transition
+               // to `CANCELING` or `WILL_FAIL_REQUEST`, and committed
+               // navigations transition to `DID_COMMIT`.
+               (state_ == WILL_PROCESS_RESPONSE || state_ == READY_TO_COMMIT)) {
+      DeclarativePerformanceObserver::FlushAbortedPostHeaderNavigation(
+          this, *declarative_performance_observer_origin_,
+          GetStoragePartitionWithCurrentSiteInfo(),
+          response()->parsed_headers->reporting_endpoints);
+    }
   }
 
   // IMPORTANT NOTE: DO NOT return early from the destructor before this line.
@@ -5335,7 +5365,9 @@ void NavigationRequest::OnResponseStarted(
   RecordAddressSpaceFeature();
 
   const bool is_mhtml_archive = IsMhtmlMimeType(response_head_->mime_type);
-  if (is_mhtml_archive) {
+  const bool can_load_mhtml_archive =
+      is_mhtml_archive && CanLoadMhtmlArchiveFromURL(GetURL());
+  if (can_load_mhtml_archive) {
     is_mhtml_or_subframe_ = true;
   }
 
@@ -5526,6 +5558,24 @@ void NavigationRequest::OnResponseStarted(
   // MHTML document can't be framed into non-MHTML document (and vice versa).
   // The full page must load from the MHTML archive or none of it.
   if (is_mhtml_archive && !IsInMainFrame()) {
+    OnRequestFailedInternal(
+        network::URLLoaderCompletionStatus(net::ERR_BLOCKED_BY_RESPONSE),
+        false /* skip_throttles */, std::nullopt /* error_page_content */,
+        false /* collapse_frame */);
+    // DO NOT ADD CODE after this. The previous call to
+    // OnRequestFailedInternal has destroyed the NavigationRequest.
+    return;
+  }
+
+  // MHTML archives may only be rendered from the schemes that Blink can load
+  // them from. Subframes of an MHTML document are loaded from the archive and
+  // get special treatment in the browser (e.g., they stay in the main frame's
+  // SiteInstance), so the browser must not treat a document from any other
+  // scheme as MHTML. download_utils::MustDownload() usually turns such
+  // responses into downloads, and then we've already returned above because
+  // `response_should_be_rendered_` is false. But it doesn't cover all of them
+  // (e.g., responses without HttpResponseHeaders), so check this here too.
+  if (is_mhtml_archive && !can_load_mhtml_archive) {
     OnRequestFailedInternal(
         network::URLLoaderCompletionStatus(net::ERR_BLOCKED_BY_RESPONSE),
         false /* skip_throttles */, std::nullopt /* error_page_content */,
@@ -9739,6 +9789,22 @@ void NavigationRequest::WillProcessResponse() {
   EnterChildTraceEvent("WillProcessResponse", this);
   CHECK_EQ(state_, WILL_PROCESS_RESPONSE);
 
+  // Snapshot the canonical commit origin after all `OnResponseStarted()`
+  // security/rendering checks pass and while `net_error_` is still `net::OK`
+  // (before cancellation or `~NavigationRequest()` sets `net::ERR_ABORTED`,
+  // which makes `GetOriginToCommit()` return an error-page opaque origin).
+  // `GURL::SchemeIsCryptographic(origin->scheme())` matches
+  // `RenderFrameHostImpl`'s `SetDocumentReportingEndpoints()` gate and rejects
+  // all opaque origins (`scheme()` is empty) and non-rendered responses
+  // (`GetOriginToCommit()` returns `std::nullopt`).
+  if (IsInPrimaryMainFrame() && !IsPageActivation() &&
+      GetDeclarativePerformanceObserverPolicy()) {
+    if (std::optional<url::Origin> origin = GetOriginToCommit();
+        origin && GURL::SchemeIsCryptographic(origin->scheme())) {
+      declarative_performance_observer_origin_ = std::move(origin);
+    }
+  }
+
   processing_navigation_throttle_ = true;
   was_get_response_body_called_ = false;
   base::WeakPtr<NavigationRequest> this_ptr(weak_factory_.GetWeakPtr());
@@ -10900,15 +10966,18 @@ NavigationRequest::MakeDidCommitProvisionalLoadParamsForPrerenderActivation() {
     params->document_sequence_number = frame_entry->document_sequence_number();
   }
 
-  // insecure_request_policy field of the replication state is set during the
-  // navigation commit based on DidCommitProvisionalLoadParams. As prerendering
-  // activates existing page, copy its main frame replication state to ensure
-  // that the effective replication state doesn't change after activation.
+  // The insecure_request_policy and insecure_navigations_set fields are set
+  // during navigation commit based on DidCommitProvisionalLoadParams. As
+  // prerendering activates an existing page, copy its main frame replication
+  // state to ensure it doesn't change after activation.
   // TODO(crbug.com/40192974): replication state should belong to the Browsing
   // Instance Frame State.
   params->insecure_request_policy =
       prerender_navigation_state_->prerender_main_frame_replication_state
           .insecure_request_policy;
+  params->insecure_navigations_set =
+      prerender_navigation_state_->prerender_main_frame_replication_state
+          .insecure_navigations_set;
   return params;
 }
 
@@ -14003,11 +14072,7 @@ bool NavigationRequest::IsWaitingForAsyncBeforeUnload() const {
 }
 
 bool NavigationRequest::IsInitialWebUINavigation() {
-#if !BUILDFLAG(IS_ANDROID)
   return GetContentClient()->browser()->IsInitialWebUIURL(GetURL());
-#else
-  return false;
-#endif
 }
 
 perfetto::NamedTrack NavigationRequest::GetNavigationTracingTrack() const {

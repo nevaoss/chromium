@@ -52,7 +52,6 @@
 #include "ui/gfx/x/xproto.h"
 #include "ui/ozone/platform/x11/hit_test_x11.h"
 #include "ui/ozone/platform/x11/x11_window_manager.h"
-#include "ui/ozone/platform/x11/x11_wm_move_loop.h"
 #include "ui/platform_window/common/platform_window_defaults.h"
 #include "ui/platform_window/extensions/workspace_extension_delegate.h"
 #include "ui/platform_window/extensions/x11_extension_delegate.h"
@@ -241,6 +240,16 @@ x11::Window GetWindowForEvent(const x11::Event& xev) {
     return visibility->window;
   }
   return x11::Window::None;
+}
+
+// Returns true if a drag or move loop holds the active pointer grab.
+bool IsPointerGrabbedByMoveLoop() {
+  // Move loops grab the pointer on their own input window, which is not an
+  // X11Window.
+  const x11::Window grab_window = ui::GetActivePointerGrabWindow();
+  return grab_window != x11::Window::None &&
+         !X11WindowManager::GetInstance()->GetWindow(
+             static_cast<gfx::AcceleratedWidget>(grab_window));
 }
 
 }  // namespace
@@ -496,6 +505,17 @@ void X11Window::OnXWindowLostCapture() {
   platform_window_delegate_->OnLostCapture();
 }
 
+void X11Window::OnLostFocusToOtherWindow() {
+  if (!has_window_focus_ && !has_pointer_focus_) {
+    return;
+  }
+  BeforeActivationStateChanged();
+  has_window_focus_ = false;
+  has_pointer_focus_ = false;
+  pointer_focus_deferred_ = false;
+  AfterActivationStateChanged();
+}
+
 void X11Window::OnCursorUpdate() {
   platform_window_delegate_->OnCursorUpdate();
 }
@@ -675,6 +695,13 @@ void X11Window::SetCapture() {
   }
   X11WindowManager::GetInstance()->GrabEvents(this);
 
+  // A drag or move loop routes all events through itself while it runs, so
+  // capture needs no pointer grab then. Replacing the loop's grab would stop it
+  // from receiving the button release that ends it.
+  if (IsPointerGrabbedByMoveLoop()) {
+    return;
+  }
+
   // If the pointer is already in |xwindow_|, we will not get a crossing event
   // with a mode of NotifyGrab, so we must record the grab state manually.
   has_pointer_grab_ |=
@@ -686,7 +713,9 @@ void X11Window::ReleaseCapture() {
     return;
   }
 
-  UngrabPointer();
+  if (!IsPointerGrabbedByMoveLoop()) {
+    UngrabPointer();
+  }
   has_pointer_grab_ = false;
 
   X11WindowManager::GetInstance()->UngrabEvents(this);
@@ -859,9 +888,7 @@ void X11Window::Activate() {
         connection_->GetAtom("UTF8_STRING"), token.value());
   }
 
-  BeforeActivationStateChanged();
-
-  ignore_keyboard_input_ = false;
+  auto weak_this = weak_ptr_factory_.GetWeakPtr();
 
   // wmii says that it supports _NET_ACTIVE_WINDOW but does not.
   // https://code.google.com/p/wmii/issues/detail?id=266
@@ -874,6 +901,9 @@ void X11Window::Activate() {
   // override_redirect windows ignore _NET_ACTIVE_WINDOW.
   // https://crbug.com/940924
   if (wm_supports_active_window && !override_redirect_) {
+    BeforeActivationStateChanged();
+    ignore_keyboard_input_ = false;
+
     std::array<uint32_t, 5> data = {
         // We're an app.
         1,
@@ -893,6 +923,19 @@ void X11Window::Activate() {
     // would have raised an X error if the window is not mapped.
     connection_->SetInputFocus({x11::InputFocus::Parent, xwindow_, timestamp})
         .IgnoreError();
+    connection_->Flush();
+
+    // Clear focus on any other in-process X11Window before marking `this`
+    // active so two windows never report active simultaneously and the
+    // resulting FocusOut event on the old window becomes a no-op instead of
+    // firing a late deactivation after `this` closes.
+    X11WindowManager::GetInstance()->OnWindowFocused(this);
+    if (!weak_this) {
+      return;
+    }
+
+    BeforeActivationStateChanged();
+    ignore_keyboard_input_ = false;
     // At this point, we know we will receive focus, and some webdriver tests
     // depend on a window being IsActive() immediately after an Activate(), so
     // just set this state now.
@@ -1695,24 +1738,6 @@ void X11Window::DispatchHostWindowDragMovement(
 
 bool X11Window::RunMoveLoop(const gfx::Vector2d& drag_offset) {
   auto alive = weak_ptr_factory_.GetWeakPtr();
-  // The window manager ignores _NET_WM_MOVERESIZE for windows that it doesn't
-  // manage (override-redirect windows such as bubbles and non-activatable
-  // windows) and for hidden windows, so those keep using the client-driven
-  // move loop. This isn't a CHECK because RunMoveLoop() isn't limited to tab
-  // dragging. Each call picks its loop independently and the loops share no
-  // state, so a tab drag session may mix them.
-  if (!override_redirect_ && window_mapped_in_client_ &&
-      X11WmMoveLoop::IsSupported(*connection_)) {
-    wm_move_loop_ =
-        std::make_unique<X11WmMoveLoop>(*connection_, x_root_window_, xwindow_);
-    const bool moved =
-        wm_move_loop_->Run(drag_offset, window_mapped_in_server_);
-    if (alive) {
-      wm_move_loop_.reset();
-    }
-    return moved;
-  }
-
   const bool moved =
       x11_window_move_client_->RunMoveLoop(!HasCapture(), drag_offset);
   if (alive) {
@@ -1723,10 +1748,6 @@ bool X11Window::RunMoveLoop(const gfx::Vector2d& drag_offset) {
 }
 
 void X11Window::EndMoveLoop() {
-  if (wm_move_loop_) {
-    wm_move_loop_->End();
-    return;
-  }
   x11_window_move_client_->EndMoveLoop();
 }
 
@@ -2630,8 +2651,10 @@ void X11Window::OnWindowMapped() {
     should_maximize_after_map_ = false;
   }
   if (should_grab_pointer_after_map_) {
-    has_pointer_grab_ |=
-        (ui::GrabPointer(xwindow_, true, nullptr) == x11::GrabStatus::Success);
+    if (!IsPointerGrabbedByMoveLoop()) {
+      has_pointer_grab_ |= (ui::GrabPointer(xwindow_, true, nullptr) ==
+                            x11::GrabStatus::Success);
+    }
     should_grab_pointer_after_map_ = false;
   }
 }

@@ -32,6 +32,7 @@ import org.chromium.components.tab_group_sync.LocalTabGroupId;
 import org.chromium.components.tab_group_sync.SavedTabGroup;
 import org.chromium.components.tab_group_sync.TabGroupSyncService;
 import org.chromium.components.tab_groups.TabGroupColorId;
+import org.chromium.components.tab_groups.TabGroupId;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -180,7 +181,7 @@ public class HistoricalTabModelObserver implements TabModelObserver {
         @Nullable TabGroupSyncService tabGroupSyncService =
                 TabGroupSyncServiceFactory.getForProfile(profile);
 
-        LazyOneshotSupplier<Set<Token>> tabGroupIdsInComprehensiveModel =
+        LazyOneshotSupplier<Set<TabGroupId>> tabGroupIdsInComprehensiveModel =
                 mTabModel.getLazyAllTabGroupIds(tabs, /* includePendingClosures= */ true);
         for (Tab tab : tabs) {
             @Nullable Token tabGroupId = tab.getTabGroupId();
@@ -199,9 +200,10 @@ public class HistoricalTabModelObserver implements TabModelObserver {
             // group ID. If the entry is still present in the comprehensive model, the tab group is
             // not fully closing and we can proceed with the process of saving an event to recent
             // tabs.
-            if ((mTabModel.isTabGroupHiding(tabGroupId)
+            if ((mTabModel.isTabGroupHiding(TabGroupId.fromOptionalToken(tabGroupId))
                             || isCollaborationTabGroup(tabGroupSyncService, tabGroupId))
-                    && !assumeNonNull(tabGroupIdsInComprehensiveModel.get()).contains(tabGroupId)) {
+                    && !assumeNonNull(tabGroupIdsInComprehensiveModel.get())
+                            .contains(TabGroupId.fromRawToken(tabGroupId))) {
                 continue;
             }
 
@@ -216,9 +218,10 @@ public class HistoricalTabModelObserver implements TabModelObserver {
             }
 
             // A null title (default title) is handled in HistoricalTabSaver.
-            String title = mTabModel.getTabGroupTitle(tabGroupId);
+            String title = mTabModel.getTabGroupTitle(TabGroupId.fromRawToken(tabGroupId));
             // Give a tab group the first color in the color list as a placeholder.
-            @TabGroupColorId int color = mTabModel.getTabGroupColorWithFallback(tabGroupId);
+            @TabGroupColorId
+            int color = mTabModel.getTabGroupColorWithFallback(TabGroupId.fromRawToken(tabGroupId));
 
             List<Tab> groupTabs = new ArrayList<>();
             groupTabs.add(tab);
@@ -251,9 +254,10 @@ public class HistoricalTabModelObserver implements TabModelObserver {
         @Nullable Token tabGroupId = entry.getTabGroupId();
         if (tabGroupId == null) return false;
 
-        boolean groupExists = mTabModel.containsTabGroup(tabGroupId);
+        boolean groupExists = mTabModel.containsTabGroup(TabGroupId.fromOptionalToken(tabGroupId));
         if (groupExists) {
-            List<Tab> tabsInGroup = mTabModel.getTabsInGroup(tabGroupId);
+            List<Tab> tabsInGroup =
+                    mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(tabGroupId));
             if (tabsInGroup.size() != entry.getTabs().size()
                     || !entry.getTabs().containsAll(tabsInGroup)) {
                 // Case: Group information not lost yet (non-undoable closure). Rely on whether all
@@ -275,10 +279,10 @@ public class HistoricalTabModelObserver implements TabModelObserver {
         @Nullable Token tabGroupId = tab.getTabGroupId();
         if (tabGroupId == null) return false;
 
-        if (mTabModel.containsTabGroup(tabGroupId)) {
+        if (mTabModel.containsTabGroup(TabGroupId.fromOptionalToken(tabGroupId))) {
             // Case: Group information not lost yet (non-undoable closure). Rely on whether the tab
             // is the only tab in its tab group.
-            List<Tab> tabs = mTabModel.getTabsInGroup(tabGroupId);
+            List<Tab> tabs = mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(tabGroupId));
             return tabs.size() == 1 && tabs.contains(tab);
         } else {
             // Case: Group information already lost (undoable closure). Rely on whether the tab
@@ -310,7 +314,8 @@ public class HistoricalTabModelObserver implements TabModelObserver {
     private boolean hasHidingTabGroup(List<Tab> tabs) {
         for (Tab tab : tabs) {
             @Nullable Token groupId = tab.getTabGroupId();
-            if (groupId != null && mTabModel.isTabGroupHiding(groupId)) {
+            if (groupId != null
+                    && mTabModel.isTabGroupHiding(TabGroupId.fromOptionalToken(groupId))) {
                 return true;
             }
         }

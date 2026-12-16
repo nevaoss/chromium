@@ -65,9 +65,11 @@
 #include "ui/ozone/platform/wayland/host/wayland_event_source.h"
 #include "ui/ozone/platform/wayland/host/wayland_output.h"
 #include "ui/ozone/platform/wayland/host/wayland_output_manager.h"
+#include "ui/ozone/platform/wayland/host/wayland_popup.h"
 #include "ui/ozone/platform/wayland/host/wayland_seat.h"
 #include "ui/ozone/platform/wayland/host/wayland_subsurface.h"
 #include "ui/ozone/platform/wayland/host/wayland_toplevel_window.h"
+#include "ui/ozone/platform/wayland/host/xdg_popup.h"
 #include "ui/ozone/platform/wayland/mojom/wayland_overlay_config.mojom.h"
 #include "ui/ozone/platform/wayland/test/mock_pointer.h"
 #include "ui/ozone/platform/wayland/test/mock_surface.h"
@@ -768,6 +770,64 @@ TEST_P(WaylandWindowTest, GeometrySentOnTilingStateChange) {
   SendConfigureEvent(surface_id_, kBounds.size(), active);
   AdvanceFrameToCurrent(window_.get(), delegate_);
   VerifyAndClearExpectations();
+}
+
+// Regression test for crbug.com/586203821. A client-initiated resize must keep
+// the configured size of a tiled, maximized or fullscreen window, since the
+// compositor keeps the window at the configured size and the window would
+// otherwise only fill part of it.
+TEST_P(WaylandWindowTest, ClientResizeKeepsCompositorSize) {
+  constexpr gfx::Size kTileSize{796, 896};
+  constexpr gfx::Rect kRequestedBounds{600, 500};
+
+  EXPECT_CALL(delegate_, OnWindowTiledStateChanged(_))
+      .Times(testing::AnyNumber());
+  EXPECT_CALL(delegate_, OnWindowStateChanged(_, _))
+      .Times(testing::AnyNumber());
+
+  struct {
+    std::vector<xdg_toplevel_state> states;
+    gfx::Size expected_size;
+  } kTestCases[]{
+      {{XDG_TOPLEVEL_STATE_TILED_LEFT, XDG_TOPLEVEL_STATE_TILED_RIGHT,
+        XDG_TOPLEVEL_STATE_TILED_TOP, XDG_TOPLEVEL_STATE_TILED_BOTTOM},
+       kTileSize},
+      // A left half tile, as sent by e.g. Mutter and KWin.
+      {{XDG_TOPLEVEL_STATE_TILED_LEFT, XDG_TOPLEVEL_STATE_TILED_TOP,
+        XDG_TOPLEVEL_STATE_TILED_BOTTOM},
+       kTileSize},
+      // A top-left quarter tile.
+      {{XDG_TOPLEVEL_STATE_TILED_LEFT, XDG_TOPLEVEL_STATE_TILED_TOP},
+       kTileSize},
+      {{XDG_TOPLEVEL_STATE_TILED_LEFT}, kTileSize},
+      {{XDG_TOPLEVEL_STATE_MAXIMIZED}, kTileSize},
+      {{XDG_TOPLEVEL_STATE_FULLSCREEN}, kTileSize},
+      {{}, kRequestedBounds.size()},
+  };
+  for (const auto& test_case : kTestCases) {
+    auto states = InitializeWlArrayWithActivatedState();
+    for (const auto state : test_case.states) {
+      AddStateToWlArray(state, states.get());
+    }
+    SendConfigureEvent(surface_id_, kTileSize, states);
+    AdvanceFrameToCurrent(window_.get(), delegate_);
+    ASSERT_EQ(kTileSize, window_->GetBoundsInDIP().size());
+
+    PostToServerAndWait([id = surface_id_, size = test_case.expected_size](
+                            wl::TestWaylandServerThread* server) {
+      wl::MockSurface* mock_surface = server->GetObject<wl::MockSurface>(id);
+      ASSERT_TRUE(mock_surface);
+      wl::MockXdgSurface* xdg_surface = mock_surface->xdg_surface();
+      EXPECT_CALL(*xdg_surface, SetWindowGeometry(_))
+          .Times(testing::AnyNumber());
+      EXPECT_CALL(*xdg_surface, SetWindowGeometry(testing::Ne(gfx::Rect(size))))
+          .Times(0);
+    });
+    window_->SetBoundsInDIP(kRequestedBounds);
+    AdvanceFrameToCurrent(window_.get(), delegate_);
+    EXPECT_EQ(test_case.expected_size, window_->GetBoundsInDIP().size());
+    VerifyAndClearExpectations();
+  }
 }
 
 TEST_P(WaylandWindowTest, OnSequencePointClearsPreviousUnackedConfigures) {
@@ -4775,6 +4835,127 @@ TEST_P(WaylandWindowTest, MenuParentedToBubbleIsPopup) {
   EXPECT_FALSE(menu->AsWaylandBubble());
 }
 
+// Compositors such as Mutter dismiss a popup that neither overlaps nor touches
+// its parent. Verify that a menu requested as a child of a menu, but placed
+// over an open submenu of that menu, is parented to the submenu instead
+// (crbug.com/414635394), and that the requested parent is restored on hide.
+TEST_P(WaylandWindowTest, ReparentsMenuOutsideParentToOverlappedSubmenu) {
+  MockWaylandPlatformWindowDelegate menu_delegate(connection_.get());
+  auto menu = CreateWaylandWindowWithParams(
+      PlatformWindowType::kMenu, gfx::Rect(0, 0, 50, 100), &menu_delegate,
+      window_->GetWidget());
+  ASSERT_TRUE(menu);
+
+  // A submenu adjacent to the right edge of the menu.
+  MockWaylandPlatformWindowDelegate submenu_delegate(connection_.get());
+  auto submenu = CreateWaylandWindowWithParams(
+      PlatformWindowType::kMenu, gfx::Rect(50, 10, 50, 50), &submenu_delegate,
+      menu->GetWidget());
+  ASSERT_TRUE(submenu);
+  EXPECT_EQ(submenu->parent_window(), menu.get());
+
+  // A context menu over the submenu only, requested as a child of the menu.
+  MockWaylandPlatformWindowDelegate context_delegate(connection_.get());
+  auto context_menu = CreateWaylandWindowWithParams(
+      PlatformWindowType::kMenu, gfx::Rect(70, 20, 60, 60), &context_delegate,
+      menu->GetWidget());
+  ASSERT_TRUE(context_menu);
+  ASSERT_TRUE(context_menu->IsVisible());
+  EXPECT_EQ(context_menu->parent_window(), submenu.get());
+  EXPECT_EQ(context_menu->GetXdgParentWindow(), submenu.get());
+
+  // Hiding the submenu hides the context menu, and restores its parent.
+  submenu->Hide();
+  EXPECT_FALSE(context_menu->IsVisible());
+  EXPECT_EQ(context_menu->parent_window(), menu.get());
+
+  // A context menu that overlaps the menu keeps the menu as its parent, even
+  // if it also overlaps the submenu.
+  submenu->Show(false);
+  MockWaylandPlatformWindowDelegate context_delegate2(connection_.get());
+  auto context_menu2 = CreateWaylandWindowWithParams(
+      PlatformWindowType::kMenu, gfx::Rect(40, 20, 60, 60), &context_delegate2,
+      menu->GetWidget());
+  ASSERT_TRUE(context_menu2);
+  EXPECT_EQ(context_menu2->parent_window(), menu.get());
+}
+
+// A grabbing popup must be a child of the topmost grabbing popup. Verify that
+// with explicit grabs, a popup whose parent already has a grabbing child popup
+// does not take a grab.
+TEST_P(WaylandWindowTest, NoExplicitGrabIfParentHasGrabbingChild) {
+  base::test::ScopedCommandLine command_line;
+  command_line.GetProcessCommandLine()->AppendSwitch(
+      switches::kUseWaylandExplicitGrab);
+
+  PostToServerAndWait([](wl::TestWaylandServerThread* server) {
+    wl_seat_send_capabilities(server->seat()->resource(),
+                              WL_SEAT_CAPABILITY_POINTER);
+  });
+  constexpr uint32_t kPointerEnterSerial = 1;
+  constexpr uint32_t kButtonPressSerial = 2;
+  PostToServerAndWait([id = surface_id_](wl::TestWaylandServerThread* server) {
+    wl::MockSurface* toplevel_surface = server->GetObject<wl::MockSurface>(id);
+    wl_pointer_send_enter(server->seat()->pointer()->resource(),
+                          kPointerEnterSerial, toplevel_surface->resource(),
+                          wl_fixed_from_int(0), wl_fixed_from_int(0));
+    wl_pointer_send_button(server->seat()->pointer()->resource(),
+                           kButtonPressSerial, 1002, BTN_RIGHT,
+                           WL_POINTER_BUTTON_STATE_PRESSED);
+  });
+
+  MockWaylandPlatformWindowDelegate menu_delegate(connection_.get());
+  auto menu = CreateWaylandWindowWithParams(
+      PlatformWindowType::kMenu, gfx::Rect(0, 0, 50, 100), &menu_delegate,
+      window_->GetWidget());
+  ASSERT_TRUE(menu);
+  EXPECT_TRUE(menu->AsWaylandPopup()->xdg_popup()->has_grab());
+
+  MockWaylandPlatformWindowDelegate submenu_delegate(connection_.get());
+  auto submenu = CreateWaylandWindowWithParams(
+      PlatformWindowType::kMenu, gfx::Rect(50, 10, 50, 50), &submenu_delegate,
+      menu->GetWidget());
+  ASSERT_TRUE(submenu);
+  EXPECT_TRUE(submenu->AsWaylandPopup()->xdg_popup()->has_grab());
+
+  // A context menu over the menu while the submenu is open: the menu is not
+  // the topmost grabbing popup, so the context menu must not grab.
+  MockWaylandPlatformWindowDelegate context_delegate(connection_.get());
+  auto context_menu = CreateWaylandWindowWithParams(
+      PlatformWindowType::kMenu, gfx::Rect(5, 20, 60, 60), &context_delegate,
+      menu->GetWidget());
+  ASSERT_TRUE(context_menu);
+  EXPECT_EQ(context_menu->parent_window(), menu.get());
+  EXPECT_FALSE(context_menu->AsWaylandPopup()->xdg_popup()->has_grab());
+  const uint32_t context_surface_id =
+      context_menu->root_surface()->get_surface_id();
+  PostToServerAndWait(
+      [context_surface_id](wl::TestWaylandServerThread* server) {
+        auto* test_popup = GetTestXdgPopupByWindow(server, context_surface_id);
+        ASSERT_TRUE(test_popup);
+        EXPECT_EQ(test_popup->grab_serial(), 0u);
+      });
+  context_menu.reset();
+
+  // A context menu over the submenu only is parented to the submenu, which is
+  // the topmost grabbing popup, so it grabs.
+  MockWaylandPlatformWindowDelegate context_delegate2(connection_.get());
+  auto context_menu2 = CreateWaylandWindowWithParams(
+      PlatformWindowType::kMenu, gfx::Rect(70, 20, 60, 60), &context_delegate2,
+      menu->GetWidget());
+  ASSERT_TRUE(context_menu2);
+  EXPECT_EQ(context_menu2->parent_window(), submenu.get());
+  EXPECT_TRUE(context_menu2->AsWaylandPopup()->xdg_popup()->has_grab());
+  const uint32_t context2_surface_id =
+      context_menu2->root_surface()->get_surface_id();
+  PostToServerAndWait([context2_surface_id, kButtonPressSerial](
+                          wl::TestWaylandServerThread* server) {
+    auto* test_popup = GetTestXdgPopupByWindow(server, context2_surface_id);
+    ASSERT_TRUE(test_popup);
+    EXPECT_EQ(test_popup->grab_serial(), kButtonPressSerial);
+  });
+}
+
 TEST_P(WaylandWindowTest, ReattachesBackgroundOnShow) {
   EXPECT_TRUE(connection_->buffer_manager_host());
 
@@ -7516,6 +7697,218 @@ TEST_P(WaylandWindowTest,
   });
 }
 
+// Verifies that a WaylandBubble that is moved and resized at the same time (as
+// e.g. auto-resizing extension popups anchored at their right edge are) applies
+// the new subsurface position together with the frame of the new size, rather
+// than right away, so that the bubble doesn't jump. See crbug.com/397721334.
+TEST_P(WaylandWindowTest, WaylandBubblePositionAppliedWithResizedFrame) {
+  testing::NiceMock<MockWaylandPlatformWindowDelegate> bubble_delegate(
+      connection_.get());
+  auto wayland_bubble = CreateWaylandWindowWithParams(
+      PlatformWindowType::kBubble, gfx::Rect(100, 10, 50, 50), &bubble_delegate,
+      window_->GetWidget());
+  ASSERT_TRUE(wayland_bubble);
+  const uint32_t parent_surface_id = window_->root_surface()->get_surface_id();
+  const uint32_t bubble_surface_id =
+      wayland_bubble->root_surface()->get_surface_id();
+  const gfx::Point parent_origin = window_->GetBoundsInDIP().origin();
+
+  // Initialize `buffer_manager_gpu_` once; calling `CreateTestShmBuffer()`
+  // repeatedly rebinds the mojo interface and triggers `OnChannelDestroyed()`
+  // empty-frame commits on every open window.
+  ASSERT_TRUE(
+      CreateTestShmBuffer(gfx::Size(1, 1), wayland_bubble->root_surface()));
+  auto create_shm_buffer = [&](const gfx::Size& size, WaylandSurface* surface) {
+    const uint32_t buffer_id = ++buffer_id_gen_;
+    buffer_manager_gpu_->CreateShmBasedBuffer(
+        MakeFD(), size.width() * size.height() * 4, size, buffer_id);
+    WaylandBufferHandle* handle = nullptr;
+    EXPECT_TRUE(base::test::RunUntil([&]() {
+      handle = connection_->buffer_manager_host()->EnsureBufferHandle(
+          surface, buffer_id);
+      return handle != nullptr;
+    }));
+    return handle;
+  };
+
+  auto commit_frame = [&](const gfx::Size& size, int64_t viz_seq) {
+    auto* buffer = create_shm_buffer(size, wayland_bubble->root_surface());
+    ASSERT_TRUE(buffer);
+    std::vector<wl::WaylandOverlayConfig> overlays;
+    wl::WaylandOverlayConfig root_config;
+    root_config.z_order = INT32_MIN;
+    root_config.buffer_id = buffer->id();
+    root_config.bounds_rect = gfx::RectF(gfx::SizeF(size));
+    root_config.damage_region = gfx::Rect(size);
+    overlays.push_back(std::move(root_config));
+    wayland_bubble->CommitOverlays(++frame_id_gen_, gfx::FrameData(viz_seq),
+                                   overlays);
+    ASSERT_TRUE(base::test::RunUntil([&]() {
+      return wayland_bubble->root_surface()->buffer_id() == buffer->id();
+    }));
+    PostToServerAndWait(
+        [bubble_surface_id](wl::TestWaylandServerThread* server) {
+          server->GetObject<wl::MockSurface>(bubble_surface_id)
+              ->SendFrameCallback();
+        });
+    WaylandTestBase::SyncDisplay();
+  };
+  auto expect_position = [&](const gfx::Point& position) {
+    const gfx::Point position_in_parent =
+        position - parent_origin.OffsetFromOrigin();
+    PostToServerAndWait([bubble_surface_id, position_in_parent](
+                            wl::TestWaylandServerThread* server) {
+      auto* bubble_surface =
+          server->GetObject<wl::MockSurface>(bubble_surface_id);
+      ASSERT_TRUE(bubble_surface);
+      ASSERT_TRUE(bubble_surface->sub_surface());
+      EXPECT_EQ(bubble_surface->sub_surface()->position(),
+                gfx::PointF(position_in_parent));
+      EXPECT_FALSE(bubble_surface->sub_surface()->sync());
+    });
+  };
+
+  commit_frame(gfx::Size(50, 50), /*viz_seq=*/-1);
+  expect_position({100, 10});
+
+  // Moving without resizing needs no new frame, so the position is applied
+  // right away.
+  wayland_bubble->SetBoundsInDIP(gfx::Rect(90, 10, 50, 50));
+  connection_->Flush();
+  expect_position({90, 10});
+
+  // Resizing without moving must neither send set_position nor commit the
+  // parent.
+  PostToServerAndWait([parent_surface_id,
+                       bubble_surface_id](wl::TestWaylandServerThread* server) {
+    auto* parent_surface =
+        server->GetObject<wl::MockSurface>(parent_surface_id);
+    auto* bubble_surface =
+        server->GetObject<wl::MockSurface>(bubble_surface_id);
+    ASSERT_TRUE(parent_surface);
+    ASSERT_TRUE(bubble_surface);
+    ASSERT_TRUE(bubble_surface->sub_surface());
+    EXPECT_CALL(*bubble_surface->sub_surface(), SetPosition(_, _)).Times(0);
+    EXPECT_CALL(*parent_surface, Commit()).Times(0);
+  });
+  wayland_bubble->SetBoundsInDIP(gfx::Rect(90, 10, 50, 60));
+  const int64_t size_only_viz_seq = bubble_delegate.viz_seq();
+  connection_->Flush();
+  commit_frame(gfx::Size(50, 60), size_only_viz_seq);
+  PostToServerAndWait([parent_surface_id,
+                       bubble_surface_id](wl::TestWaylandServerThread* server) {
+    auto* parent_surface =
+        server->GetObject<wl::MockSurface>(parent_surface_id);
+    auto* bubble_surface =
+        server->GetObject<wl::MockSurface>(bubble_surface_id);
+    ASSERT_TRUE(parent_surface);
+    ASSERT_TRUE(bubble_surface);
+    testing::Mock::VerifyAndClearExpectations(parent_surface);
+    testing::Mock::VerifyAndClearExpectations(bubble_surface->sub_surface());
+  });
+  expect_position({90, 10});
+
+  // Growing to the left keeps the old position until the resized frame is
+  // played back.
+  wayland_bubble->SetBoundsInDIP(gfx::Rect(60, 10, 80, 70));
+  const int64_t resize_viz_seq = bubble_delegate.viz_seq();
+  connection_->Flush();
+  expect_position({90, 10});
+
+  // The new position, buffer attach, bubble commit, and parent commit must all
+  // occur in order while the subsurface is synchronized, before switching back
+  // to desynchronized mode.
+  PostToServerAndWait([parent_surface_id,
+                       bubble_surface_id](wl::TestWaylandServerThread* server) {
+    auto* parent_surface =
+        server->GetObject<wl::MockSurface>(parent_surface_id);
+    auto* bubble_surface =
+        server->GetObject<wl::MockSurface>(bubble_surface_id);
+    ASSERT_TRUE(parent_surface);
+    ASSERT_TRUE(bubble_surface);
+    auto* sub_surface = bubble_surface->sub_surface();
+    ASSERT_TRUE(sub_surface);
+    testing::InSequence seq;
+    EXPECT_CALL(*sub_surface, SetPosition(_, _)).WillOnce([sub_surface]() {
+      EXPECT_TRUE(sub_surface->sync());
+    });
+    EXPECT_CALL(*bubble_surface, Attach(_, _, _)).WillOnce([sub_surface]() {
+      EXPECT_TRUE(sub_surface->sync());
+    });
+    EXPECT_CALL(*bubble_surface, Commit()).WillOnce([sub_surface]() {
+      EXPECT_TRUE(sub_surface->sync());
+    });
+    EXPECT_CALL(*parent_surface, Commit()).WillOnce([sub_surface]() {
+      EXPECT_TRUE(sub_surface->sync());
+    });
+  });
+  commit_frame(gfx::Size(80, 70), resize_viz_seq);
+  PostToServerAndWait([parent_surface_id,
+                       bubble_surface_id](wl::TestWaylandServerThread* server) {
+    auto* parent_surface =
+        server->GetObject<wl::MockSurface>(parent_surface_id);
+    auto* bubble_surface =
+        server->GetObject<wl::MockSurface>(bubble_surface_id);
+    ASSERT_TRUE(parent_surface);
+    ASSERT_TRUE(bubble_surface);
+    testing::Mock::VerifyAndClearExpectations(parent_surface);
+    testing::Mock::VerifyAndClearExpectations(bubble_surface);
+    testing::Mock::VerifyAndClearExpectations(bubble_surface->sub_surface());
+  });
+  expect_position({60, 10});
+
+  // When a bubble's parent has not been configured yet, a pending frame is
+  // discarded without latching state or leaving the subsurface synchronized.
+  testing::NiceMock<MockWaylandPlatformWindowDelegate> unconfigured_delegate(
+      connection_.get());
+  PlatformWindowInitProperties parent_props(gfx::Rect(0, 0, 200, 200));
+  parent_props.type = PlatformWindowType::kWindow;
+  auto unconfigured_parent = unconfigured_delegate.CreateWaylandWindow(
+      connection_.get(), std::move(parent_props));
+  ASSERT_TRUE(unconfigured_parent);
+  unconfigured_parent->Show(false);
+  ASSERT_FALSE(unconfigured_parent->IsSurfaceConfigured());
+
+  testing::NiceMock<MockWaylandPlatformWindowDelegate>
+      unconfigured_bubble_delegate(connection_.get());
+  auto unconfigured_bubble = CreateWaylandWindowWithParams(
+      PlatformWindowType::kBubble, gfx::Rect(40, 10, 50, 50),
+      &unconfigured_bubble_delegate, unconfigured_parent->GetWidget());
+  ASSERT_TRUE(unconfigured_bubble);
+  ASSERT_FALSE(unconfigured_bubble->IsSurfaceConfigured());
+  const uint32_t unconfigured_bubble_surface_id =
+      unconfigured_bubble->root_surface()->get_surface_id();
+
+  unconfigured_bubble->SetBoundsInDIP(gfx::Rect(20, 10, 80, 50));
+  const int64_t unconfigured_viz_seq = unconfigured_bubble_delegate.viz_seq();
+  {
+    auto* buffer = create_shm_buffer(gfx::Size(80, 50),
+                                     unconfigured_bubble->root_surface());
+    ASSERT_TRUE(buffer);
+    std::vector<wl::WaylandOverlayConfig> overlays;
+    wl::WaylandOverlayConfig root_config;
+    root_config.z_order = INT32_MIN;
+    root_config.buffer_id = buffer->id();
+    root_config.bounds_rect = gfx::RectF(80, 50);
+    root_config.damage_region = gfx::Rect(80, 50);
+    overlays.push_back(std::move(root_config));
+    unconfigured_bubble->CommitOverlays(
+        ++frame_id_gen_, gfx::FrameData(unconfigured_viz_seq), overlays);
+    WaylandTestBase::SyncDisplay();
+  }
+  EXPECT_EQ(unconfigured_bubble->latched_state().bounds_dip,
+            gfx::Rect(40, 10, 50, 50));
+  PostToServerAndWait([unconfigured_bubble_surface_id](
+                          wl::TestWaylandServerThread* server) {
+    auto* bubble_surface =
+        server->GetObject<wl::MockSurface>(unconfigured_bubble_surface_id);
+    ASSERT_TRUE(bubble_surface);
+    ASSERT_TRUE(bubble_surface->sub_surface());
+    EXPECT_EQ(bubble_surface->sub_surface()->position(), gfx::PointF(40, 10));
+    EXPECT_FALSE(bubble_surface->sub_surface()->sync());
+  });
+}
+
 TEST_P(WaylandWindowTest, WaylandBubbleDirectDestroyGpuCrashAndNestedParent) {
   testing::NiceMock<MockWaylandPlatformWindowDelegate> bubble_delegate(
       connection_.get());
@@ -7710,6 +8103,197 @@ TEST_P(WaylandWindowTest, UiScale_InitializeBeforeFrameInsetsReady) {
                      kInitSerial);
   AdvanceFrameToCurrent(new_window.get(), init_delegate);
   VerifyAndClearExpectations(init_delegate, new_surface_id);
+}
+
+TEST_P(WaylandWindowTest, SecuritySurfaceBubbleStacksAboveTooltips) {
+  testing::NiceMock<MockWaylandPlatformWindowDelegate> sec_delegate(
+      connection_.get());
+  PlatformWindowInitProperties sec_props;
+  sec_props.bounds = gfx::Rect(20, 20, 120, 80);
+  sec_props.type = PlatformWindowType::kPopup;
+  sec_props.parent_widget = window_->GetWidget();
+  sec_props.is_security_surface = true;
+  auto sec_bubble =
+      sec_delegate.CreateWaylandWindow(connection_.get(), std::move(sec_props));
+  ASSERT_TRUE(sec_bubble);
+  ASSERT_TRUE(sec_bubble->AsWaylandBubble());
+  sec_bubble->Show(false);
+  connection_->Flush();
+
+  const uint32_t toplevel_surface_id =
+      window_->root_surface()->get_surface_id();
+  const uint32_t sec_surface_id = sec_bubble->root_surface()->get_surface_id();
+
+  // Both tooltips parented to the security bubble (e.g. inline Autofill popup
+  // controls) and tooltips parented to the toplevel window must become
+  // wl_subsurface siblings stacked below the security bubble.
+  for (gfx::AcceleratedWidget parent_widget :
+       {sec_bubble->GetWidget(), window_->GetWidget()}) {
+    testing::NiceMock<MockWaylandPlatformWindowDelegate> tooltip_delegate(
+        connection_.get());
+    PlatformWindowInitProperties tooltip_props;
+    tooltip_props.bounds = gfx::Rect(30, 30, 60, 20);
+    tooltip_props.type = PlatformWindowType::kTooltip;
+    tooltip_props.parent_widget = parent_widget;
+    auto tooltip = tooltip_delegate.CreateWaylandWindow(
+        connection_.get(), std::move(tooltip_props));
+    ASSERT_TRUE(tooltip);
+    EXPECT_TRUE(tooltip->AsWaylandBubble());
+    EXPECT_EQ(tooltip->parent_window(), window_.get());
+
+    const uint32_t tooltip_surface_id =
+        tooltip->root_surface()->get_surface_id();
+    PostToServerAndWait([sec_surface_id, tooltip_surface_id](
+                            wl::TestWaylandServerThread* server) {
+      auto* sec_surface = server->GetObject<wl::MockSurface>(sec_surface_id);
+      auto* tooltip_surface =
+          server->GetObject<wl::MockSurface>(tooltip_surface_id);
+      ASSERT_TRUE(sec_surface && sec_surface->sub_surface());
+      ASSERT_TRUE(tooltip_surface);
+      EXPECT_CALL(*sec_surface->sub_surface(),
+                  PlaceAbove(tooltip_surface->resource()))
+          .Times(1);
+    });
+
+    tooltip->Show(false);
+    connection_->Flush();
+
+    PostToServerAndWait([toplevel_surface_id, sec_surface_id,
+                         tooltip_surface_id](
+                            wl::TestWaylandServerThread* server) {
+      auto* toplevel_surface =
+          server->GetObject<wl::MockSurface>(toplevel_surface_id);
+      auto* sec_surface = server->GetObject<wl::MockSurface>(sec_surface_id);
+      auto* tooltip_surface =
+          server->GetObject<wl::MockSurface>(tooltip_surface_id);
+      ASSERT_TRUE(toplevel_surface);
+      ASSERT_TRUE(sec_surface && sec_surface->sub_surface());
+      ASSERT_TRUE(tooltip_surface && tooltip_surface->sub_surface());
+      EXPECT_FALSE(tooltip_surface->xdg_surface());
+      EXPECT_EQ(tooltip_surface->sub_surface()->parent_resource(),
+                toplevel_surface->resource());
+      Mock::VerifyAndClearExpectations(sec_surface->sub_surface());
+    });
+  }
+
+  // Once the security surface is hidden, tooltips resume using xdg_popup.
+  sec_bubble->Hide();
+  testing::NiceMock<MockWaylandPlatformWindowDelegate> popup_tooltip_delegate(
+      connection_.get());
+  auto popup_tooltip = CreateWaylandWindowWithParams(
+      PlatformWindowType::kTooltip, gfx::Rect(30, 30, 60, 20),
+      &popup_tooltip_delegate, window_->GetWidget());
+  ASSERT_TRUE(popup_tooltip);
+  EXPECT_TRUE(popup_tooltip->AsWaylandPopup());
+  const uint32_t popup_tooltip_id =
+      popup_tooltip->root_surface()->get_surface_id();
+  PostToServerAndWait([popup_tooltip_id](wl::TestWaylandServerThread* server) {
+    auto* surface = server->GetObject<wl::MockSurface>(popup_tooltip_id);
+    ASSERT_TRUE(surface && surface->xdg_surface());
+    EXPECT_TRUE(surface->xdg_surface()->xdg_popup());
+  });
+}
+
+TEST_P(WaylandWindowTest, SecuritySurfaceBubblesStayAboveNonSecurityBubble) {
+  auto create_security_bubble = [&](MockWaylandPlatformWindowDelegate& delegate,
+                                    const gfx::Rect& bounds) {
+    PlatformWindowInitProperties props;
+    props.bounds = bounds;
+    props.type = PlatformWindowType::kPopup;
+    props.parent_widget = window_->GetWidget();
+    props.is_security_surface = true;
+    auto bubble =
+        delegate.CreateWaylandWindow(connection_.get(), std::move(props));
+    bubble->Show(false);
+    return bubble;
+  };
+
+  testing::NiceMock<MockWaylandPlatformWindowDelegate> sec1_delegate(
+      connection_.get());
+  auto sec1 = create_security_bubble(sec1_delegate, gfx::Rect(10, 10, 50, 50));
+  testing::NiceMock<MockWaylandPlatformWindowDelegate> sec2_delegate(
+      connection_.get());
+  auto sec2 = create_security_bubble(sec2_delegate, gfx::Rect(20, 20, 50, 50));
+  connection_->Flush();
+
+  testing::NiceMock<MockWaylandPlatformWindowDelegate> normal_delegate(
+      connection_.get());
+  PlatformWindowInitProperties normal_props;
+  normal_props.bounds = gfx::Rect(15, 15, 50, 50);
+  normal_props.type = PlatformWindowType::kBubble;
+  normal_props.parent_widget = window_->GetWidget();
+  auto normal_bubble = normal_delegate.CreateWaylandWindow(
+      connection_.get(), std::move(normal_props));
+  ASSERT_TRUE(normal_bubble);
+
+  const uint32_t sec1_id = sec1->root_surface()->get_surface_id();
+  const uint32_t sec2_id = sec2->root_surface()->get_surface_id();
+  const uint32_t normal_id = normal_bubble->root_surface()->get_surface_id();
+  PostToServerAndWait(
+      [sec1_id, sec2_id, normal_id](wl::TestWaylandServerThread* server) {
+        auto* sec1_surface = server->GetObject<wl::MockSurface>(sec1_id);
+        auto* sec2_surface = server->GetObject<wl::MockSurface>(sec2_id);
+        auto* normal_surface = server->GetObject<wl::MockSurface>(normal_id);
+        ASSERT_TRUE(sec1_surface && sec1_surface->sub_surface());
+        ASSERT_TRUE(sec2_surface && sec2_surface->sub_surface());
+        ASSERT_TRUE(normal_surface);
+        testing::InSequence seq;
+        EXPECT_CALL(*sec1_surface->sub_surface(),
+                    PlaceAbove(normal_surface->resource()))
+            .Times(1);
+        EXPECT_CALL(*sec2_surface->sub_surface(),
+                    PlaceAbove(sec1_surface->resource()))
+            .Times(1);
+      });
+
+  normal_bubble->Show(false);
+  connection_->Flush();
+
+  PostToServerAndWait([sec1_id, sec2_id](wl::TestWaylandServerThread* server) {
+    Mock::VerifyAndClearExpectations(
+        server->GetObject<wl::MockSurface>(sec1_id)->sub_surface());
+    Mock::VerifyAndClearExpectations(
+        server->GetObject<wl::MockSurface>(sec2_id)->sub_surface());
+  });
+}
+
+// Only direct child security surfaces of the root window cause tooltips to be
+// created as wl_subsurfaces, since `WaylandBubble` can only restack siblings.
+TEST_P(WaylandWindowTest, NestedSecuritySurfaceBubbleKeepsTooltipPopup) {
+  testing::NiceMock<MockWaylandPlatformWindowDelegate> dialog_delegate(
+      connection_.get());
+  PlatformWindowInitProperties dialog_props;
+  dialog_props.bounds = gfx::Rect(10, 10, 200, 150);
+  dialog_props.type = PlatformWindowType::kBubble;
+  dialog_props.parent_widget = window_->GetWidget();
+  auto dialog = dialog_delegate.CreateWaylandWindow(connection_.get(),
+                                                    std::move(dialog_props));
+  ASSERT_TRUE(dialog && dialog->AsWaylandBubble());
+  dialog->Show(false);
+
+  testing::NiceMock<MockWaylandPlatformWindowDelegate> sec_delegate(
+      connection_.get());
+  PlatformWindowInitProperties sec_props;
+  sec_props.bounds = gfx::Rect(20, 20, 120, 80);
+  sec_props.type = PlatformWindowType::kPopup;
+  sec_props.parent_widget = dialog->GetWidget();
+  sec_props.is_security_surface = true;
+  auto sec_bubble =
+      sec_delegate.CreateWaylandWindow(connection_.get(), std::move(sec_props));
+  ASSERT_TRUE(sec_bubble && sec_bubble->AsWaylandBubble());
+  sec_bubble->Show(false);
+  connection_->Flush();
+
+  EXPECT_FALSE(window_->HasVisibleSecuritySurfaceBubble());
+  EXPECT_TRUE(dialog->HasVisibleSecuritySurfaceBubble());
+
+  testing::NiceMock<MockWaylandPlatformWindowDelegate> tooltip_delegate(
+      connection_.get());
+  auto tooltip = CreateWaylandWindowWithParams(
+      PlatformWindowType::kTooltip, gfx::Rect(30, 30, 60, 20),
+      &tooltip_delegate, window_->GetWidget());
+  ASSERT_TRUE(tooltip);
+  EXPECT_TRUE(tooltip->AsWaylandPopup());
 }
 
 INSTANTIATE_TEST_SUITE_P(XdgVersionStableTest,

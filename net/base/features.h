@@ -231,14 +231,6 @@ NET_EXPORT BASE_DECLARE_FEATURE(kRendererAccessibleHttpCache);
 NET_EXPORT BASE_DECLARE_FEATURE_PARAM(bool,
                                       kRendererAccessibleHttpCacheWalMode);
 
-// If the `kUseAlternativePortForGloballyReachableCheck` flag is enabled, the
-// globally reachable check will use the port number specified by
-// `kAlternativePortForGloballyReachableCheck` flag. Otherwise, the globally
-// reachable check will use 443 port.
-NET_EXPORT extern const base::FeatureParam<int>
-    kAlternativePortForGloballyReachableCheck;
-NET_EXPORT BASE_DECLARE_FEATURE(kUseAlternativePortForGloballyReachableCheck);
-
 // If enabled, overrides IPv6 reachability probe results based on the system's
 // IP addresses.
 NET_EXPORT BASE_DECLARE_FEATURE(kEnableIPv6ReachabilityOverride);
@@ -451,6 +443,11 @@ NET_EXPORT BASE_DECLARE_FEATURE(kTcpPortReuseMetricsWin);
 // Whether to use a TCP socket implementation which uses an IO completion
 // handler to be notified of completed reads and writes, instead of an event.
 NET_EXPORT BASE_DECLARE_FEATURE(kTcpSocketIoCompletionPortWin);
+
+// Runs all SSPI calls one at a time on one shared thread, off the network
+// thread (crbug.com/584383272). When disabled, each handler has its own
+// sequence.
+NET_EXPORT BASE_DECLARE_FEATURE(kSerializeSspiCalls);
 
 // Whether to defer the initial connection type computation from the
 // NetworkChangeNotifierWin constructor to an async call in
@@ -1225,6 +1222,31 @@ NET_EXPORT BASE_DECLARE_FEATURE(kRestrictProxyPorts);
 // TODO(crbug.com/574902296): Remove the `base::Feature` once it has been
 // verified safe.
 NET_EXPORT BASE_DECLARE_FEATURE(kRejectHttp09FromHttpProxy);
+
+// Enables validating in `HttpAuthHandlerNegotiate`, after a token is generated,
+// the host in the service principal that the auth mechanism actually targeted
+// (reported only by GSSAPI on POSIX), recording the result to UMA and NetLog.
+// Tokens that fail validation are rejected, to prevent unvetted ambient
+// credentials or delegation tickets from being sent when a GSSAPI library
+// canonicalizes the requested host via DNS. Disabling it skips querying the
+// target principal altogether.
+NET_EXPORT BASE_DECLARE_FEATURE(kValidateNegotiateTargetPrincipalHost);
+
+// Enables validating in `HttpAuthHandlerNegotiate` the canonical DNS name
+// (CNAME) of a server against the ambient-credential and delegation allowlists
+// before using it in the Kerberos service principal name (SPN), recording the
+// result to UMA and NetLog. A canonical name that fails validation is not used
+// for the SPN (falling back to the requested host) and nothing is delegated,
+// while one that passes has delegation clamped to what it allows. Disabling it
+// skips validation altogether.
+NET_EXPORT BASE_DECLARE_FEATURE(kValidateNegotiateCnameAllowlist);
+
+// When enabled, `QuicSessionPool` does not trust persisted `supports_quic`
+// state across restarts and resets `has_quic_ever_worked_on_current_network_`
+// across default-network and IP-address changes, so QUIC races immediately
+// with TCP (0ms main-job delay) and disables 0-RTT until a QUIC handshake
+// succeeds on the current network.
+NET_EXPORT BASE_DECLARE_FEATURE(kAssumeQuicBrokenUntilVerifiedOnCurrentNetwork);
 
 }  // namespace net::features
 

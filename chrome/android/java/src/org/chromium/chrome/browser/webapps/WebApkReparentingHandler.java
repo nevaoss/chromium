@@ -189,7 +189,13 @@ public class WebApkReparentingHandler {
         }
 
         AsyncTabParamsManagerSingleton.getInstance()
-                .add(tabId, new TabReparentingParams(tab, null));
+                .add(
+                        tabId,
+                        new TabReparentingParams(
+                                tab,
+                                /* sourceSelector= */ null,
+                                /* shouldReload= */ false,
+                                /* finalizeCallback= */ null));
 
         // Detach tab from old window
         ReparentingTask.from(tab).detach();

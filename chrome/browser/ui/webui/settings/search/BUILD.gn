@@ -9,6 +9,8 @@ source_set("search") {
   sources = [
     "appearance_section.cc",
     "appearance_section.h",
+    "privacy_section.cc",
+    "privacy_section.h",
     "security_section.cc",
     "security_section.h",
     "settings_search_handler.cc",
@@ -34,6 +36,13 @@ source_set("search") {
     "//ui/base",
   ]
 
+  if (!is_chromeos) {
+    deps += [
+      "//chrome/browser:browser_process",
+      "//chrome/browser/net",
+    ]
+  }
+
   if (is_linux) {
     deps += [
       "//components/prefs",
@@ -54,6 +63,7 @@ source_set("unit_tests") {
   testonly = true
   sources = [
     "appearance_section_unittest.cc",
+    "privacy_section_unittest.cc",
     "security_section_unittest.cc",
     "settings_search_handler_unittest.cc",
     "settings_search_registry_unittest.cc",
@@ -66,11 +76,15 @@ source_set("unit_tests") {
     "//base",
     "//base/test:test_support",
     "//chrome/app:generated_resources",
+    "//chrome/browser/net",
     "//chrome/browser/ui:ui_features",
     "//chrome/browser/ui/tabs/organizer",
     "//chrome/common",
     "//chrome/test:test_support",
+    "//chrome/test/base:testing_browser_process",
+    "//components/prefs",
     "//components/search",
+    "//components/universal_optout",
     "//content/test:test_support",
     "//mojo/public/cpp/bindings",
     "//testing/gmock",
@@ -84,6 +98,8 @@ source_set("unit_tests") {
       "//chrome/browser/ash/login/users:test_support",
       "//components/user_manager",
     ]
+  } else {
+    deps += [ "//components/prefs:test_support" ]
   }
 
   if (is_win) {
@@ -95,7 +111,6 @@ source_set("unit_tests") {
 
   if (is_linux) {
     deps += [
-      "//components/prefs",
       "//ui/color:color_provider_key",
       "//ui/ozone",
     ]

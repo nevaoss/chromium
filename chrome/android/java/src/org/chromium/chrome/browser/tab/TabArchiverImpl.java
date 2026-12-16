@@ -37,6 +37,7 @@ import org.chromium.chrome.browser.tasks.tab_management.TabShareUtils;
 import org.chromium.components.tab_group_sync.LocalTabGroupId;
 import org.chromium.components.tab_group_sync.SavedTabGroup;
 import org.chromium.components.tab_group_sync.TabGroupSyncService;
+import org.chromium.components.tab_groups.TabGroupId;
 import org.chromium.url.GURL;
 
 import java.util.ArrayList;
@@ -281,7 +282,10 @@ public class TabArchiverImpl implements TabArchiver {
             if (tabState == null) continue;
             Tab archivedTab =
                     mArchivedTabCreator.createFrozenTab(
-                            tabState, tabId, TabModel.INVALID_TAB_INDEX);
+                            tabState,
+                            tabId,
+                            TabModel.INVALID_TAB_INDEX,
+                            TabLaunchType.FROM_RESTORE);
             archivedTabs.add(archivedTab);
             singleTabsToClose.add(tab);
         }
@@ -316,7 +320,8 @@ public class TabArchiverImpl implements TabArchiver {
                     .closeTabs(
                             assumeNonNull(
                                             TabClosureParams.forCloseTabGroup(
-                                                    regularTabModel, tabGroupId))
+                                                    regularTabModel,
+                                                    TabGroupId.fromRawToken(tabGroupId)))
                                     .hideTabGroups(true)
                                     .allowUndo(false)
                                     .build(),
@@ -350,7 +355,10 @@ public class TabArchiverImpl implements TabArchiver {
             // Restore tab at the "start" of the list.
             Tab newTab =
                     tabCreator.createFrozenTab(
-                            tabState, tab.getId(), areTabsBeingOpened ? INVALID_TAB_INDEX : 0);
+                            tabState,
+                            tab.getId(),
+                            areTabsBeingOpened ? INVALID_TAB_INDEX : 0,
+                            TabLaunchType.FROM_RESTORE);
             if (newTab != null) {
                 // Update the timestamp so that the tab isn't immediately re-archived on the next
                 // pass.
@@ -561,7 +569,8 @@ public class TabArchiverImpl implements TabArchiver {
             return false;
         }
 
-        List<Tab> relatedTabList = regularTabModel.getTabsInGroup(tab.getTabGroupId());
+        List<Tab> relatedTabList =
+                regularTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(tab.getTabGroupId()));
         for (Tab relatedTab : relatedTabList) {
             if (!isTabEligibleForArchive(tabUrlToLastActiveTimestampMap, relatedTab)) {
                 return false;

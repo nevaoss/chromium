@@ -29,6 +29,7 @@
 #include "components/password_manager/core/browser/origin_credential_store.h"
 #include "components/password_manager/core/browser/passkey_credential.h"
 #include "components/password_manager/core/browser/password_manager_util.h"
+#include "components/password_manager/core/browser/password_string.h"
 #include "components/password_manager/core/browser/stub_password_manager_client.h"
 #include "components/webauthn/android/cred_man_support.h"
 #include "components/webauthn/android/webauthn_cred_man_delegate.h"
@@ -107,8 +108,9 @@ UiCredential CreatePasswordCredential(
     std::u16string password = kPassword,
     std::string origin = kExampleCom,
     std::optional<base::Time> last_used = std::nullopt) {
-  return UiCredential(username, password, url::Origin::Create(GURL(origin)),
-                      std::string(origin),
+  return UiCredential(username,
+                      password_manager::PasswordString(std::move(password)),
+                      url::Origin::Create(GURL(origin)), std::string(origin),
                       password_manager_util::GetLoginMatchType::kExact,
                       last_used.value_or(base::Time::Now() - base::Minutes(2)),
                       UiCredential::IsBackupCredential(false));
@@ -381,7 +383,8 @@ TEST_F(TouchToFillPasswordManagerWebAuthnDelegateTest,
                         /*should_show_hybrid_option=*/false,
                         /*is_immediate=*/true, SortingCallback()));
 
-  PasswordCredentialPair expected = {kUserName2, kPassword};
+  PasswordCredentialPair expected = {
+      kUserName2, password_manager::PasswordString(std::u16string(kPassword))};
   EXPECT_CALL(request_delegate(), OnPasswordCredentialSelected(expected));
   touch_to_fill_controller().OnCredentialSelected(password_credential);
 }
@@ -421,7 +424,8 @@ TEST_P(TouchToFillPasswordManagerWebAuthnDelegateReauthTest,
   EXPECT_CALL(*authenticator(), AuthenticateWithMessage)
       .WillOnce(RunOnceCallback<1>(true));
 
-  PasswordCredentialPair expected = {kUserName2, kPassword};
+  PasswordCredentialPair expected = {
+      kUserName2, password_manager::PasswordString(std::u16string(kPassword))};
   EXPECT_CALL(request_delegate(), OnPasswordCredentialSelected(expected));
   touch_to_fill_controller().OnCredentialSelected(password_credential);
 }
@@ -479,7 +483,8 @@ TEST_P(TouchToFillPasswordManagerWebAuthnDelegateReauthTest,
   EXPECT_CALL(*authenticator(), AuthenticateWithMessage).Times(0);
   EXPECT_CALL(*authenticator(), Cancel).Times(0);
 
-  PasswordCredentialPair expected = {kUserName2, kPassword};
+  PasswordCredentialPair expected = {
+      kUserName2, password_manager::PasswordString(std::u16string(kPassword))};
   EXPECT_CALL(request_delegate(), OnPasswordCredentialSelected(expected));
   touch_to_fill_controller().OnCredentialSelected(password_credential);
 }
@@ -507,7 +512,8 @@ TEST_P(TouchToFillPasswordManagerWebAuthnDelegateReauthTest,
       .WillRepeatedly(Return(ByMove(nullptr)));
   EXPECT_CALL(client(), IsReauthBeforeFillingRequiredLegacy).Times(0);
 
-  PasswordCredentialPair expected = {kUserName2, kPassword};
+  PasswordCredentialPair expected = {
+      kUserName2, password_manager::PasswordString(std::u16string(kPassword))};
   EXPECT_CALL(request_delegate(), OnPasswordCredentialSelected(expected));
   touch_to_fill_controller().OnCredentialSelected(password_credential);
 }

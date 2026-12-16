@@ -447,7 +447,7 @@ def _performance_browser_tests(
       '--ui-test-action-timeout=60000',
       '--ui-test-action-max-timeout=60000',
       '--test-launcher-timeout=60000',
-      '--gtest_filter=*/TabCapturePerformanceTest.*',
+      '--gtest_filter=*TabCapturePerformanceTest.*',
       *flags,
     ),
     estimated_runtime=estimated_runtime,
@@ -981,12 +981,38 @@ def _crossbench_shell_embedder(
   )
 
 
+@_register('js_bridge.embedder.crossbench')
+def _crossbench_js_bridge_embedder(
+  estimated_runtime: int = 2550, flags: tuple[str, ...] = ()
+):
+  return CrossbenchConfig(
+    'js_bridge.embedder.crossbench',
+    'embedder',
+    estimated_runtime=estimated_runtime,
+    flags=flags,
+    auto_enable_field_trials=False,
+  )
+
+
 @_register('notification.embedder.crossbench')
 def _crossbench_notification_embedder(
   estimated_runtime: int = 900, flags: tuple[str, ...] = ()
 ):
   return CrossbenchConfig(
     'notification.embedder.crossbench',
+    'embedder',
+    estimated_runtime=estimated_runtime,
+    flags=flags,
+    auto_enable_field_trials=False,
+  )
+
+
+@_register('p90.embedder.crossbench')
+def _crossbench_p90_embedder(
+  estimated_runtime: int = 900, flags: tuple[str, ...] = ()
+):
+  return CrossbenchConfig(
+    'p90.embedder.crossbench',
     'embedder',
     estimated_runtime=estimated_runtime,
     flags=flags,

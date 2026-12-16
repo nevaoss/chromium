@@ -8,7 +8,6 @@ import androidx.annotation.IntDef;
 
 import org.jni_zero.JniPtr;
 
-import org.chromium.base.Token;
 import org.chromium.base.metrics.RecordHistogram;
 import org.chromium.base.supplier.LazyOneshotSupplier;
 import org.chromium.base.supplier.NonNullObservableSupplier;
@@ -23,8 +22,11 @@ import org.chromium.chrome.browser.tab.TabLaunchType;
 import org.chromium.chrome.browser.tab.TabSelectionType;
 import org.chromium.chrome.browser.tabmodel.NextTabPolicy.NextTabPolicySupplier;
 import org.chromium.chrome.browser.tabmodel.undo.UndoClosureSnapshot;
+import org.chromium.components.split_tabs.SplitTabId;
+import org.chromium.components.split_tabs.SplitTabVisualData;
 import org.chromium.components.tab_group_sync.TabGroupUiActionHandler;
 import org.chromium.components.tab_groups.TabGroupColorId;
+import org.chromium.components.tab_groups.TabGroupId;
 import org.chromium.components.tabs.TabStripCollection;
 
 import java.lang.annotation.Retention;
@@ -401,10 +403,6 @@ public interface TabModel extends TabList {
     /** Duplicates the given tab. */
     @Nullable Tab duplicateTab(Tab tab);
 
-    // ---------------------------------------------------------------------------------------------
-    // Tab group methods.
-    // ---------------------------------------------------------------------------------------------
-
     /**
      * Subscribes a {@link TabModelObserver} to be notified about changes to a {@link TabModel}.
      *
@@ -439,7 +437,7 @@ public interface TabModel extends TabList {
      *
      * @deprecated Do not use representative tabs to model tab groups. Iterate over {@link TabModel}
      *     directly and group tabs by {@link Tab#getTabGroupId()}, or query {@link
-     *     #getAllTabGroupIds()} and {@link #getTabsInGroup(Token)}.
+     *     #getAllTabGroupIds()} and {@link #getTabsInGroup(TabGroupId)}.
      */
     // TODO(crbug.com/517544602): Delete when removing the flag.
     @Deprecated
@@ -461,7 +459,7 @@ public interface TabModel extends TabList {
      * the group.
      *
      * @deprecated Do not index into collapsed representative tab lists. Use {@link #getTabAt(int)}
-     *     for flat tab model indices or {@link #getTabsInGroup(Token)} for tab group members.
+     *     for flat tab model indices or {@link #getTabsInGroup(TabGroupId)} for tab group members.
      */
     // TODO(crbug.com/517544602): Delete when removing the flag.
     @Deprecated
@@ -484,10 +482,10 @@ public interface TabModel extends TabList {
      * Returns the number of tabs in the tab group with {@code tabGroupId} or 0 if the tab group
      * does not exist.
      */
-    int getTabCountForGroup(@Nullable Token tabGroupId);
+    int getTabCountForGroup(@Nullable TabGroupId tabGroupId);
 
     /** Returns whether a tab group exists with {@code tabGroupId}. */
-    boolean containsTabGroup(@Nullable Token tabGroupId);
+    boolean containsTabGroup(@Nullable TabGroupId tabGroupId);
 
     /**
      * Returns the list of {@link Tab}s that are grouped with the given {@code tabId}.
@@ -499,7 +497,7 @@ public interface TabModel extends TabList {
     List<Tab> getRelatedTabList(@TabId int tabId);
 
     /** Returns the list of tabs in a tab group or an empty list if the group does not exist. */
-    List<Tab> getTabsInGroup(@Nullable Token tabGroupId);
+    List<Tab> getTabsInGroup(@Nullable TabGroupId tabGroupId);
 
     /** Returns whether the given {@link Tab} is in a tab group. */
     boolean isTabInTabGroup(Tab tab);
@@ -512,23 +510,23 @@ public interface TabModel extends TabList {
      * tabGroupId}.
      *
      * @deprecated Do not rely on mutable last-shown representative tab state for tab groups.
-     *     Operate on {@link Token} {@code tabGroupId} and {@link #getTabsInGroup(Token)} directly,
-     *     or use {@link TabGroupUtils#getSelectedOrFirstTabInGroup(TabModel, Token)} or {@link
-     *     TabGroupUtils#getFirstTabIdInGroup(TabModel, Token)}.
+     *     Operate on {@link TabGroupId} {@code tabGroupId} and {@link #getTabsInGroup(TabGroupId)}
+     *     directly, or use {@link TabGroupUtils#getSelectedOrFirstTabInGroup(TabModel, Token)} or
+     *     {@link TabGroupUtils#getFirstTabIdInGroup(TabModel, Token)}.
      */
     // TODO(crbug.com/517544602): Delete once sAndroidTabUiRefactor launches.
     @Deprecated
     @TabId
-    int getGroupLastShownTabId(@Nullable Token tabGroupId);
+    int getGroupLastShownTabId(@Nullable TabGroupId tabGroupId);
 
     /**
      * Moves the tab group with {@code tabGroupId} to the position with {@code newIndex} in
      * TabModel.
      *
-     * @param tabGroupId The {@link Token} ID of the tab group being moved.
+     * @param tabGroupId The {@link TabGroupId} of the tab group being moved.
      * @param newIndex The new index in TabModel that the group is being moved to.
      */
-    void moveGroupToIndex(Token tabGroupId, int newIndex);
+    void moveGroupToIndex(TabGroupId tabGroupId, int newIndex);
 
     /**
      * Creates a tab group containing a single tab.
@@ -538,18 +536,17 @@ public interface TabModel extends TabList {
     void createSingleTabGroup(Tab tab);
 
     /**
-     * Creates a tab group with a preallocated {@link Token} for the TabGroupId.
+     * Creates a tab group with a preallocated {@link TabGroupId}.
      *
      * <p>This should only be used by the tab group sync service and related code. Ideally, this
      * would be locked down using a mechanism like {@code friend class} or some sort of access
      * token. However, for now this disclaimer will suffice.
      *
      * @param tabs The list of tabs to make a tab group from. An empty list will no-op.
-     * @param tabGroupId An externally minted tab group id token.
+     * @param tabGroupId An externally minted tab group id.
      */
-    void createTabGroupForTabGroupSync(List<Tab> tabs, Token tabGroupId);
+    void createTabGroupForTabGroupSync(List<Tab> tabs, TabGroupId tabGroupId);
 
-    /**
     /**
      * Appends a list of {@link Tab}s to the destination group that contains the {@code
      * destinationTab}. The {@link TabModel} ordering of the tabs in the given list is not
@@ -592,14 +589,14 @@ public interface TabModel extends TabList {
      * destinationGroupId}. No-ops if the group does not exist in the model.
      *
      * @param tabs List of {@link Tab}s to be merged. The ordering of this list is preserved.
-     * @param destinationGroupId The destination tab group ID {@link Token}.
+     * @param destinationGroupId The destination {@link TabGroupId}.
      * @param indexInGroup The index within the destination group to insert the tabs (clamped to the
      *     valid range [0, group_size]), or {@code null} to append at the end.
      * @param notify Whether or not to notify observers about the merging events.
      */
     void mergeListOfTabsToExistingGroup(
             List<Tab> tabs,
-            Token destinationGroupId,
+            TabGroupId destinationGroupId,
             @Nullable Integer indexInGroup,
             @TabGroupMergeNotificationType int notify);
 
@@ -624,13 +621,13 @@ public interface TabModel extends TabList {
     void undoGroupOperationExpired(UndoGroupMetadata undoGroupMetadata);
 
     /** Get all tab group IDs that are associated with tab groups. */
-    Set<Token> getAllTabGroupIds();
+    Set<TabGroupId> getAllTabGroupIds();
 
     /** Returns whether the tab state is initialized. */
     boolean isTabStateInitialized();
 
     /** Returns whether the tab group is being hidden. */
-    boolean isTabGroupHiding(@Nullable Token tabGroupId);
+    boolean isTabGroupHiding(@Nullable TabGroupId tabGroupId);
 
     /**
      * Returns a lazy oneshot supplier that generates all the tab group IDs except those requested
@@ -640,7 +637,7 @@ public interface TabModel extends TabList {
      * @param includePendingClosures Whether to include pending tab closures.
      * @return A lazy oneshot supplier containing all the tab group IDs.
      */
-    LazyOneshotSupplier<Set<Token>> getLazyAllTabGroupIds(
+    LazyOneshotSupplier<Set<TabGroupId>> getLazyAllTabGroupIds(
             List<Tab> tabsToExclude, boolean includePendingClosures);
 
     /**
@@ -648,20 +645,20 @@ public interface TabModel extends TabList {
      * TabGroupTitleUtils#UNSET_TAB_GROUP_TITLE} if a title is not set. Prefer {@link
      * TabGroupTitleUtils#getDisplayableTitle} in most cases.
      */
-    String getTabGroupTitle(Token tabGroupId);
+    String getTabGroupTitle(TabGroupId tabGroupId);
 
     /** Stores the given title for the tab group. */
-    void setTabGroupTitle(Token tabGroupId, String title);
+    void setTabGroupTitle(TabGroupId tabGroupId, String title);
 
     /** Deletes the stored title for the tab group, defaulting it back to "N tabs." */
-    void deleteTabGroupTitle(Token tabGroupId);
+    void deleteTabGroupTitle(TabGroupId tabGroupId);
 
     /**
      * This method fetches tab group colors id for the specified tab group. It will be a {@link
      * TabGroupColorId} if found, otherwise a {@link TabGroupColorUtils.INVALID_COLOR_ID} if there
      * is no color entry for the group.
      */
-    int getTabGroupColor(Token tabGroupId);
+    int getTabGroupColor(TabGroupId tabGroupId);
 
     /**
      * This method fetches tab group colors for the specified tab group. If the color does not
@@ -672,19 +669,39 @@ public interface TabModel extends TabList {
      * @return The color that should be used for this group.
      */
     @TabGroupColorId
-    int getTabGroupColorWithFallback(Token tabGroupId);
+    int getTabGroupColorWithFallback(TabGroupId tabGroupId);
 
     /** Stores the given color for the tab group. */
-    void setTabGroupColor(Token tabGroupId, @TabGroupColorId int color);
+    void setTabGroupColor(TabGroupId tabGroupId, @TabGroupColorId int color);
 
     /** Returns whether the tab group is expanded or collapsed. */
-    boolean getTabGroupCollapsed(Token tabGroupId);
+    boolean getTabGroupCollapsed(TabGroupId tabGroupId);
 
     /** Sets whether the tab group is expanded or collapsed. */
-    default void setTabGroupCollapsed(Token tabGroupId, boolean isCollapsed) {
+    default void setTabGroupCollapsed(TabGroupId tabGroupId, boolean isCollapsed) {
         setTabGroupCollapsed(tabGroupId, isCollapsed, /* animate= */ false);
     }
 
     /** Sets whether the tab group is expanded or collapsed, with optional animation. */
-    void setTabGroupCollapsed(Token tabGroupId, boolean isCollapsed, boolean animate);
+    void setTabGroupCollapsed(TabGroupId tabGroupId, boolean isCollapsed, boolean animate);
+
+    /**
+     * Creates a new Split View with the given {@code tabs} and {@code visualData}.
+     *
+     * @param tabs The existing {@link Tab}s in this {@link TabModel} to pair into Split View, in
+     *     pane order (for example, left/top to right/bottom).
+     * @param visualData Initial {@link SplitTabVisualData}.
+     * @return The {@link SplitTabId} for the new Split View, or {@code null} if a new Split View
+     *     can't be created.
+     */
+    @Nullable SplitTabId createSplit(List<Tab> tabs, SplitTabVisualData visualData);
+
+    /**
+     * Returns the {@link SplitTabData} for {@code splitTabId}, or {@code null} if {@code
+     * splitTabId} does not exist in this {@link TabModel}.
+     */
+    @Nullable SplitTabData getSplitTabData(SplitTabId splitTabId);
+
+    /** Returns the set of {@link SplitTabId}s in this {@link TabModel}. */
+    Set<SplitTabId> listSplits();
 }

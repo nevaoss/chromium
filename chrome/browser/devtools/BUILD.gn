@@ -261,7 +261,10 @@ static_library("devtools") {
       "//ui/base/mojom:ui_base_types",
       "//ui/shell_dialogs",
     ]
-    public_deps += [ "//chrome/browser/themes" ]
+    public_deps += [
+      "//chrome/browser/themes",
+      "//ui/native_theme",
+    ]
     if (!is_android) {
       deps += [
         "//chrome/browser:certificate_viewer",
@@ -629,6 +632,8 @@ source_set("unit_tests") {
     "//testing/gmock",
     "//testing/gtest",
     "//ui/base:test_support",
+    "//ui/native_theme",
+    "//ui/native_theme:test_support",
   ]
 
   if (enable_devtools_frontend) {
@@ -753,6 +758,7 @@ if (enable_devtools_frontend) {
       "//chrome/browser/search_engines",
       "//chrome/browser/sync/test/integration:sync_integration_test_support",
       "//chrome/browser/ui/autofill",
+      "//chrome/browser/ui/autofill:test_support",
       "//chrome/test:test_support",
       "//chrome/test/base:browser_test_waiters",
       "//chrome/test/base:chrome_test_utils",
@@ -766,6 +772,8 @@ if (enable_devtools_frontend) {
       "//content/test:test_support",
       "//testing/gtest",
       "//ui/compositor",
+      "//ui/native_theme",
+      "//ui/native_theme:test_support",
     ]
 
     if (!is_android) {
@@ -844,6 +852,7 @@ if (!is_android) {
       "protocol/devtools_extensions_browsertest.cc",
       "protocol/devtools_iwa_browsertest.cc",
       "protocol/devtools_pwa_browsertest.cc",
+      "protocol/devtools_tab_discard_browsertest.cc",
       "protocol/form_devtools_issues_browsertest.cc",
     ]
 
@@ -852,6 +861,7 @@ if (!is_android) {
       ":test_support",
       "//base",
       "//chrome/browser/badging",
+      "//chrome/browser/resource_coordinator",
       "//chrome/browser/ui:browser_window_deleter",
       "//chrome/browser/ui:browser_window_header",
       "//chrome/browser/ui/extensions",

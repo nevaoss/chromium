@@ -23,10 +23,6 @@
 # TODO(crbug.com/40758956): flaky fullscreen notification test
 -NotificationsTest.TestShouldDisplayMultiFullscreen
 
-# TODO(crbug.com/40923067): Enable when feature isn't buggy any more. (Used to pass with Weston 9,
-# but doesn't pass with Weston 12. Flaky on mutter as well.)
--FullscreenControlViewTest.MouseAndTouchInteraction_NoInterference
-
 # These cannot work because they rely on receiving key events during a DnD session, which isn't
 # possible on Linux Wayland.
 -TabDragging/DetachToBrowserTabDragController*Test.KeyPressShouldEndDragTest/*
@@ -36,3 +32,7 @@
 # being launched when it is an accelerated bubble and so the subsequent click
 # to unselect it can fail.
 -*/DragAndDropBrowserTest.DropUrlIntoOmnibox/*
+
+# TODO(crbug.com/587583567): Wayland does not support programmatic window
+# activation via BringBrowserWindowToFront() after opening the incognito window.
+-CommandsApiTest.IncognitoShortcutsIgnoredWhenNotAllowed

@@ -48,6 +48,7 @@ import type {HistoryIdentityState} from './browser_proxy.js';
 import {HistoryPageViewHistogram, HistorySignInState, SyncState} from './constants.js';
 import type {HistoryListElement} from './history_list.js';
 import type {HistoryToolbarElement} from './history_toolbar.js';
+import {eventToClickModifiers} from './mouse_event_util.js';
 import {Page, TABBED_PAGES} from './router.js';
 import type {HistoryRouterElement} from './router.js';
 import type {FooterInfo, HistorySideBarElement} from './side_bar.js';
@@ -89,7 +90,8 @@ function onDocumentClick(evt: Event) {
 
   if ((anchor.protocol === 'file:' || anchor.protocol === 'about:') &&
       (e.button === 0 || e.button === 1)) {
-    BrowserProxyImpl.getInstance().navigateToUrl(anchor.href, anchor.target, e);
+    BrowserProxyImpl.getInstance().handler.navigateToUrl(
+        anchor.href, anchor.target === '_blank', eventToClickModifiers(e));
     e.preventDefault();
   }
 }
@@ -211,6 +213,7 @@ export class HistoryAppElement extends HistoryAppElementBase {
     includeActorVisits: true,
     clientIds: [],
     timePeriodOptionId: TimePeriodOptionId.kAllTime,
+    domain: '',
   };
   protected accessor selectedPage_: string = Page.HISTORY;
   protected accessor selectedTab_: number =
@@ -827,6 +830,7 @@ export class HistoryAppElement extends HistoryAppElementBase {
 
   protected onDomainFilterSelected_(e: CustomEvent<{domain: string}>) {
     this.domain_ = e.detail.domain;
+    this.fireChangeQuery_();
   }
 
   protected onFilterChanged_(e: CustomEvent<{
@@ -834,18 +838,25 @@ export class HistoryAppElement extends HistoryAppElementBase {
     actorVisits: boolean,
     clientIds: string[],
     timePeriodOptionId: TimePeriodOptionId,
+    domain: string,
   }>) {
     this.includeUserVisits_ = e.detail.userVisits;
     this.includeActorVisits_ = e.detail.actorVisits;
     this.clientIds_ = e.detail.clientIds;
     this.selectedTimePeriodOptionId_ = e.detail.timePeriodOptionId;
+    this.domain_ = e.detail.domain;
 
+    this.fireChangeQuery_();
+  }
+
+  private fireChangeQuery_() {
     this.fire('change-query', {
       search: this.queryState_.searchTerm,
       includeActorVisits: this.includeActorVisits_,
       includeUserVisits: this.includeUserVisits_,
       clientIds: this.clientIds_,
       timePeriodOptionId: this.selectedTimePeriodOptionId_,
+      domain: this.domain_,
     });
   }
 

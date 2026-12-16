@@ -144,17 +144,6 @@ bool IsProactiveSuggestionsFrameworkEnabled() {
   return base::FeatureList::IsEnabled(kProactiveSuggestionsFramework);
 }
 
-const char kProactiveSuggestionsFrameworkPopupBlocker[] = "PopupBlocker";
-
-bool IsProactiveSuggestionsFrameworkPopupBlockerEnabled() {
-  if (!IsProactiveSuggestionsFrameworkEnabled()) {
-    return false;
-  }
-  return base::GetFieldTrialParamByFeatureAsBool(
-      kProactiveSuggestionsFramework,
-      kProactiveSuggestionsFrameworkPopupBlocker, false);
-}
-
 BASE_FEATURE(kAskGeminiChipIgnoreCriteria, base::FEATURE_DISABLED_BY_DEFAULT);
 
 bool IsAskGeminiChipIgnoreCriteriaEnabled() {
@@ -571,6 +560,18 @@ bool ActorDisablesInputDuringActuation() {
   return IsActorEnabled() && kActorDisableInputDuringActuation.Get();
 }
 
+BASE_FEATURE(kActorSuppressDialogs, base::FEATURE_ENABLED_BY_DEFAULT);
+
+bool IsActorSuppressDialogsEnabled() {
+  return base::FeatureList::IsEnabled(kActorSuppressDialogs);
+}
+
+BASE_FEATURE_PARAM(bool,
+                   kActorSuppressDialogsPermissionsFeatureParam,
+                   &kActorSuppressDialogs,
+                   kActorSuppressDialogsPermissionsParam,
+                   true);
+
 BASE_FEATURE(kActorOriginGating, base::FEATURE_DISABLED_BY_DEFAULT);
 
 bool IsActorOriginGatingEnabled() {
@@ -760,7 +761,7 @@ bool IsPageContextActionableOptimizationEnabled() {
   return base::FeatureList::IsEnabled(kPageContextActionableOptimization);
 }
 
-BASE_FEATURE(kPageContextPdf, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kPageContextPdf, base::FEATURE_ENABLED_BY_DEFAULT);
 
 bool IsPageContextPDFEnabled() {
   return base::FeatureList::IsEnabled(kPageContextPdf);

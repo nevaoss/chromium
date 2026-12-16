@@ -60,6 +60,7 @@
 #include "components/contextual_search/contextual_search_service.h"
 #include "components/contextual_search/contextual_search_session_handle.h"
 #include "components/contextual_search/input_state_model.h"
+#include "components/contextual_search/input_state_model_routing.h"
 #include "components/contextual_search/pref_names.h"
 #include "components/contextual_tasks/public/account_utils.h"
 #include "components/contextual_tasks/public/contextual_tasks_service.h"
@@ -72,6 +73,7 @@
 #include "components/lens/contextual_input.h"
 #include "components/lens/lens_bitmap_processing.h"
 #include "components/lens/lens_features.h"
+#include "components/omnibox/browser/aim_eligibility_service.h"
 #include "components/omnibox/browser/autocomplete_input.h"
 #include "components/omnibox/browser/autocomplete_match.h"
 #include "components/omnibox/browser/page_classification_functions.h"
@@ -93,6 +95,7 @@
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_observer.h"
 #include "content/public/common/url_constants.h"
+#include "third_party/omnibox_proto/aim_eligibility_response.pb.h"
 #include "third_party/omnibox_proto/searchbox_config.pb.h"
 #include "ui/base/base_window.h"
 #include "ui/base/mojom/ui_base_types.mojom-shared.h"
@@ -669,6 +672,9 @@ ContextualSearchboxHandler::ContextualSearchboxHandler(
   contextual_tasks_context_service_ =
       contextual_tasks::ContextualTasksContextServiceFactory::GetForProfile(
           profile);
+  if (contextual_tasks_context_service_ && IsSmartTabSharingActive()) {
+    contextual_tasks_context_service_->EnsureObservingPageEmbeddingsService();
+  }
   contextual_tasks_service_ =
       contextual_tasks::ContextualTasksServiceFactory::GetForProfile(profile);
   // It is safe to use base::Unretained(this) here because `desktop_delegate_`
@@ -960,6 +966,7 @@ void ContextualSearchboxHandler::OnAimEligibilityChanged() {
   if (config) {
     input_state_model_->UpdateConfig(*config);
   }
+  UpdateServerSrpInputMode();
 }
 
 contextual_search::ContextualSearchMetricsRecorder*
@@ -1072,6 +1079,9 @@ void ContextualSearchboxHandler::SetSmartTabSharingActive(bool active) {
     }
   }
   smart_tab_sharing_active_for_thread_ = active;
+  if (active && contextual_tasks_context_service_) {
+    contextual_tasks_context_service_->EnsureObservingPageEmbeddingsService();
+  }
   auto* session_handle = GetContextualSessionHandle();
   if (session_handle) {
     session_handle->OnSmartTabSharingToggled(active);
@@ -1851,6 +1861,34 @@ void ContextualSearchboxHandler::OptInToDynamicAimFulfillment() {
   opted_in_to_dynamic_aim_fulfillment_ = true;
   if (input_state_model_) {
     input_state_model_->EnableDynamicAimFulfillment();
+    UpdateServerSrpInputMode();
+  }
+}
+
+void ContextualSearchboxHandler::UpdateServerSrpInputMode() {
+  if (!input_state_model_ || !opted_in_to_dynamic_aim_fulfillment_) {
+    return;
+  }
+  auto* aim_eligibility_service =
+      AimEligibilityServiceFactory::GetForProfile(profile_);
+  if (!aim_eligibility_service) {
+    input_state_model_->SetServerSrpInputMode(std::nullopt);
+    return;
+  }
+  const omnibox::AimEligibilityResponse& response =
+      aim_eligibility_service->GetMostRecentResponse();
+  if (response.has_srp_input_mode()) {
+    if (omnibox::AimEligibilityResponse::SrpInputMode_IsValid(
+            response.srp_input_mode())) {
+      input_state_model_->SetServerSrpInputMode(
+          static_cast<contextual_search::SrpInputMode>(
+              response.srp_input_mode()));
+    } else {
+      input_state_model_->SetServerSrpInputMode(
+          contextual_search::SrpInputMode::kAnyCombinationAllTypes);
+    }
+  } else {
+    input_state_model_->SetServerSrpInputMode(std::nullopt);
   }
 }
 
@@ -1863,6 +1901,7 @@ void ContextualSearchboxHandler::InitializeInputStateModel() {
   // The model can be created or replaced here, so apply the opt-in to it.
   if (opted_in_to_dynamic_aim_fulfillment_) {
     input_state_model_->EnableDynamicAimFulfillment();
+    UpdateServerSrpInputMode();
   }
   input_state_model_->SetSmartTabSharingActive(IsSmartTabSharingActive());
   input_state_model_->TogglePermanentlyDisabledInputType(
@@ -2336,12 +2375,26 @@ void ContextualSearchboxHandler::ComputeAndOpenQueryUrl(
     omnibox::ChromeAimEntryPoint aim_entry_point,
     std::map<std::string, std::string> additional_params,
     bool is_voice_search) {
+  using SearchUrlType =
+      contextual_search::ContextualSearchContextController::SearchUrlType;
   auto* contextual_session_handle = GetContextualSessionHandle();
   if (contextual_session_handle) {
     // Upload the cached tab context if it exists.
     UploadSnapshotTabContextIfPresent();
 
-    if (input_state_model_) {
+    SearchUrlType search_url_type = SearchUrlType::kAim;
+    if (input_state_model_ && opted_in_to_dynamic_aim_fulfillment_) {
+      // The query goes where the input state model decided (AIM or SRP), unless
+      // its params ask for AIM (e.g. an AI Mode suggestion). Typed queries are
+      // submitted as their "search what you typed" match, with no `udm`.
+      contextual_search::FulfillmentDecision decision =
+          contextual_search::ResolveSubmitFulfillment(
+              input_state_model_->GetFulfillmentDecision(),
+              std::move(additional_params));
+      additional_params = std::move(decision.url_params);
+      search_url_type = decision.will_fulfill_in_aim ? SearchUrlType::kAim
+                                                     : SearchUrlType::kSrp;
+    } else if (input_state_model_) {
       for (auto const& [key, val] :
            // Appends url params for tool and model selection.
            input_state_model_->GetAdditionalQueryParams()) {
@@ -2357,6 +2410,7 @@ void ContextualSearchboxHandler::ComputeAndOpenQueryUrl(
     // associated with the query.
     search_url_request_info->query_start_time = base::Time::Now();
     search_url_request_info->query_text = query_text;
+    search_url_request_info->search_url_type = search_url_type;
     search_url_request_info->additional_params = additional_params;
     search_url_request_info->aim_entry_point = aim_entry_point;
     search_url_request_info->is_voice_search = is_voice_search;
@@ -2547,6 +2601,20 @@ void ContextualSearchboxHandler::ProcessContextAndOpenUrl(
   }
 
   auto* contextual_session_handle = GetContextualSessionHandle();
+
+  // A Search results page URL opens like a normal search: skip the AIM side
+  // panel and don't hand the session to the target tab, where a later AIM
+  // navigation would pick up its context.
+  if (opted_in_to_dynamic_aim_fulfillment_ &&
+      !contextual_search::UrlRoutesToAim(url)) {
+    OpenUrl(url, disposition, base::DoNothing());
+    if (base::FeatureList::IsEnabled(omnibox::kContextManagementInComposebox)) {
+      ClearFiles(/*should_block_auto_suggested_tabs=*/false,
+                 /*query_submitted=*/true);
+    }
+    contextual_session_handle->ClearSubmittedContextTokens();
+    return;
+  }
 
   auto* contextual_session_service =
       ContextualSearchServiceFactory::GetForProfile(profile_);

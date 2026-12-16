@@ -18,7 +18,7 @@
 #include "chromeos/components/quick_answers/public/cpp/constants.h"
 #include "chromeos/components/quick_answers/public/cpp/controller/quick_answers_controller.h"
 #include "chromeos/components/quick_answers/quick_answers_model.h"
-#include "chromeos/strings/grit/chromeos_strings.h"
+#include "chromeos/resources/grit/chromeos_strings.h"
 #include "content/public/common/content_switches.h"
 #include "content/public/test/browser_test.h"
 #include "ui/aura/window.h"
@@ -153,7 +153,7 @@ std::string GetScreenshotName(const std::string& test_name,
 //   --browser-ui-tests-verify-pixels \
 //   --skia-gold-local-png-write-directory=/tmp/qa_pixel_test ; \
 // cp /tmp/qa_pixel_test/quick_answers.${SCREENSHOT_NAME}.${VARIANT}.png \
-//   ./chromeos/chromeos_strings_grd/${MESSAGE_ID}.png
+//   ./chromeos/resources/chromeos_strings_grd/${MESSAGE_ID}.png
 //
 // See //docs/translation_screenshots.md on how to upload it.
 class QuickAnswersPixelTestBase

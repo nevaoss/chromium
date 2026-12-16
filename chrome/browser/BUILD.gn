@@ -1014,6 +1014,7 @@ source_set("core") {
     "chrome_content_browser_client_receiver_bindings.cc",
     "chrome_resource_bundle_helper.cc",
     "chrome_resource_bundle_helper.h",
+    "chrome_runtime_mutable_features.cc",
     "expired_flags_list.h",
     "file_select_helper.cc",
     "font_family_cache.cc",
@@ -1035,7 +1036,10 @@ source_set("core") {
     "universal_web_contents_observers.cc",
   ]
 
-  configs += [ "//build/config:precompiled_headers" ]
+  configs += [
+    "//build/config:precompiled_headers",
+    "//build/config/compiler:wglobal_constructors",
+  ]
   defines = [ "ZLIB_CONST" ]
 
   if (is_chrome_branded || use_official_enterprise_connectors_api_keys) {
@@ -1249,6 +1253,7 @@ source_set("core") {
     "//chrome/browser/ui/webui:chrome_web_ui_controller_factory",
     "//chrome/browser/ui/webui:configs",
     "//chrome/browser/ui/webui:log_web_ui_url",
+    "//chrome/browser/ui/webui:webui_url_utils",
     "//chrome/browser/ui/webui/actor_internals",
     "//chrome/browser/ui/webui/bluetooth_internals",
     "//chrome/browser/ui/webui/bluetooth_internals:mojo_bindings",
@@ -1566,7 +1571,6 @@ source_set("core") {
       "//chrome/browser/apps/link_capturing",
       "//chrome/browser/badging",
       "//chrome/browser/captive_portal",
-      "//chrome/browser/child_module",
       "//chrome/browser/device_api",
       "//chrome/browser/device_api:impl",
       "//chrome/browser/dictation",
@@ -1650,6 +1654,7 @@ source_set("core") {
     sources += [ "platform_util.cc" ]
     deps += [
       "//chrome/browser/browser_switcher",
+      "//chrome/browser/child_module",
       "//chrome/browser/default_browser",
       "//chrome/browser/ui/startup/default_browser_prompt",
       "//chrome/browser/ui/views/scheduled_restart",
@@ -1835,6 +1840,7 @@ source_set("core") {
       "//chrome/browser/ui/browser_window:create_browser_window",
       "//chrome/browser/ui/cocoa",
       "//chrome/browser/ui/views:color_provider_browser_helper",
+      "//chrome/browser/ui/waap:window_creation",
       "//chrome/browser/web_applications/os_integration/mac:web_app_shortcut_copier_lib",
       "//chrome/browser/webshare",
       "//chrome/browser/webshare:impl",
@@ -2209,7 +2215,7 @@ source_set("core") {
     ]
   }
 
-  if (enable_webui_tabstrip_ntb) {
+  if (is_android) {
     deps += [ "//chrome/browser/ui/webui/tabstrip_ntb" ]
   }
 }
@@ -2870,7 +2876,7 @@ source_set("browser") {
       "//chrome/browser/ui/webui/side_panel/customize_chrome:impl",
     ]
   }
-  if (enable_webui_ntp || enable_webui_tabstrip_ntb) {
+  if (enable_webui_ntp || is_android) {
     deps += [
       "//chrome/browser/ui/webui/top_chrome",
       "//chrome/browser/ui/webui/top_chrome:impl",
@@ -5093,9 +5099,14 @@ source_set("core_unit_tests") {
     }
   } else {
     deps += [
-      "//chrome/browser/child_module",
       "//chrome/browser/ui/webui/top_chrome",
       "//chrome/browser/web_applications:web_applications_test_support",
+    ]
+  }
+
+  if (is_win || is_mac || is_linux) {
+    deps += [
+      "//chrome/browser/child_module",
       "//chrome/common/child_module",
     ]
   }
@@ -5319,7 +5330,6 @@ if (!is_android) {
       "//content/test:browsertest_support",
       "//content/test:test_support",
       "//net:test_support",
-      "//pdf:features",
       "//services/network/public/cpp:ip_address_space_overrides_test_utils",
       "//storage/browser:test_support",
       "//testing/gtest",
@@ -5533,6 +5543,7 @@ if (is_android) {
       "//chrome/test:test_support_ui_android",
       "//chrome/test/base:chrome_test_utils",
       "//components/download/public/common:public",
+      "//components/site_token_provider",
       "//content/test:test_support",
       "//net:test_support",
       "//services/network:network_service",

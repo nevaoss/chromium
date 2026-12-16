@@ -3,7 +3,7 @@
 // found in the LICENSE file.
 
 import type {CrA11yAnnouncerMessagesSentEvent, HistoryAppElement, HistoryEntry, HistoryItemElement, HistoryListElement, HistoryToolbarElement} from 'chrome://history/history.js';
-import {BrowserProxyImpl, CriticalActionType, CrRouter, OpenConversationResult} from 'chrome://history/history.js';
+import {BrowserProxyImpl, CriticalActionType, CrRouter, OpenConversationResult, OpenConversationSource, TimePeriodOptionId} from 'chrome://history/history.js';
 import {webUIListenerCallback} from 'chrome://resources/js/cr.js';
 import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
 import {isMac} from 'chrome://resources/js/platform.js';
@@ -338,6 +338,8 @@ suite('HistoryListTest', function() {
     loadTimeData.overrideValues({
       isBrowsingHistoryFilterByActorEnabled: false,
       isBrowsingHistoryFilterByDeviceEnabled: false,
+      isBrowsingHistoryFilterByTimePeriodEnabled: false,
+      isBrowsingHistoryFilterByDomainEnabled: false,
     });
     await finishSetup([]);
     await microtasksFinished();
@@ -367,6 +369,8 @@ suite('HistoryListTest', function() {
     loadTimeData.overrideValues({
       isBrowsingHistoryFilterByActorEnabled: true,
       isBrowsingHistoryFilterByDeviceEnabled: true,
+      isBrowsingHistoryFilterByTimePeriodEnabled: true,
+      isBrowsingHistoryFilterByDomainEnabled: true,
     });
     await finishSetup([]);
     await microtasksFinished();
@@ -431,6 +435,71 @@ suite('HistoryListTest', function() {
         loadTimeData.getString('noMatchingResults'),
         element.$.noResults.textContent.trim());
 
+    // Filtering by time period alone when only time-period filtering is
+    // enabled.
+    loadTimeData.overrideValues({
+      isBrowsingHistoryFilterByActorEnabled: false,
+      isBrowsingHistoryFilterByDeviceEnabled: false,
+      isBrowsingHistoryFilterByTimePeriodEnabled: true,
+      isBrowsingHistoryFilterByDomainEnabled: false,
+    });
+    element.searchedTerm = '';
+    element.queryState = {
+      ...element.queryState,
+      includeUserVisits: true,
+      includeActorVisits: true,
+      clientIds: [],
+      timePeriodOptionId: TimePeriodOptionId.kAllTime,
+      domain: '',
+    };
+    await microtasksFinished();
+    assertFalse(element.$.noResults.hidden);
+    assertEquals(
+        loadTimeData.getString('noResults'),
+        element.$.noResults.textContent.trim());
+
+    element.queryState = {
+      ...element.queryState,
+      timePeriodOptionId: TimePeriodOptionId.kYesterday,
+    };
+    await microtasksFinished();
+    assertFalse(element.$.noResults.hidden);
+    assertEquals(
+        loadTimeData.getString('noMatchingResults'),
+        element.$.noResults.textContent.trim());
+
+    // Filtering by domain alone when only domain filtering is enabled.
+    loadTimeData.overrideValues({
+      isBrowsingHistoryFilterByActorEnabled: false,
+      isBrowsingHistoryFilterByDeviceEnabled: false,
+      isBrowsingHistoryFilterByTimePeriodEnabled: false,
+      isBrowsingHistoryFilterByDomainEnabled: true,
+    });
+    element.searchedTerm = '';
+    element.queryState = {
+      ...element.queryState,
+      includeUserVisits: true,
+      includeActorVisits: true,
+      clientIds: [],
+      timePeriodOptionId: TimePeriodOptionId.kAllTime,
+      domain: '',
+    };
+    await microtasksFinished();
+    assertFalse(element.$.noResults.hidden);
+    assertEquals(
+        loadTimeData.getString('noResults'),
+        element.$.noResults.textContent.trim());
+
+    element.queryState = {
+      ...element.queryState,
+      domain: 'example.com',
+    };
+    await microtasksFinished();
+    assertFalse(element.$.noResults.hidden);
+    assertEquals(
+        loadTimeData.getString('noMatchingResults'),
+        element.$.noResults.textContent.trim());
+
     // Resetting all filters and the search query restores the default
     // empty-state message.
     element.searchedTerm = '';
@@ -439,6 +508,8 @@ suite('HistoryListTest', function() {
       includeUserVisits: true,
       includeActorVisits: true,
       clientIds: [],
+      timePeriodOptionId: TimePeriodOptionId.kAllTime,
+      domain: '',
     };
     await microtasksFinished();
     assertFalse(element.$.noResults.hidden);
@@ -495,6 +566,10 @@ suite('HistoryListTest', function() {
       isBrowsingHistoryFilterByDomainEnabled: true,
     });
     await finishSetup(TEST_HISTORY_RESULTS);
+    let listChangeQueryFired = false;
+    element.addEventListener('change-query', () => {
+      listChangeQueryFired = true;
+    });
 
     const domainSelectedPromise =
         eventToPromise('domain-filter-selected', element);
@@ -506,6 +581,21 @@ suite('HistoryListTest', function() {
 
     const event = await domainSelectedPromise;
     assertEquals('www.google.com', event.detail.domain);
+    assertFalse(listChangeQueryFired);
+    await microtasksFinished();
+
+    element.$.sharedMenu.get().close();
+    items[0]!.$.menuButton.click();
+    await microtasksFinished();
+    assertTrue(element.shadowRoot.querySelector<HTMLElement>(
+                                     '#menuMoreButton')!.hidden);
+
+    element.$.sharedMenu.get().close();
+    items[1]!.$.menuButton.click();
+    await microtasksFinished();
+    assertFalse(
+        element.shadowRoot.querySelector<HTMLElement>(
+                              '#menuMoreButton')!.hidden);
   });
 
   test('ChangingSearchDeselectsItems', async function() {
@@ -675,7 +765,7 @@ suite('HistoryListTest', function() {
     reviewButton.click();
     await microtasksFinished();
 
-    const url = await testProxy.whenCalled('navigateToUrl');
+    const [url] = await testProxy.handler.whenCalled('navigateToUrl');
     assertEquals('https://myactivity.google.com/product/gemini', url);
   });
 
@@ -754,6 +844,7 @@ suite('HistoryListTest', function() {
             tooltip: 'Saved passwords',
             linkoutUrl: 'chrome://password-manager',
             actionType: CriticalActionType.kCredentialAccess,
+            canOpenChat: false,
           },
         ];
         await finishSetup([historyEntry]);
@@ -776,7 +867,7 @@ suite('HistoryListTest', function() {
         reviewButton.click();
         await microtasksFinished();
 
-        const url = await testProxy.whenCalled('navigateToUrl');
+        const [url] = await testProxy.handler.whenCalled('navigateToUrl');
         assertEquals('https://myactivity.google.com/product/gemini', url);
       });
 
@@ -795,6 +886,7 @@ suite('HistoryListTest', function() {
         tooltip: 'Downloads',
         linkoutUrl: 'chrome://downloads',
         actionType: CriticalActionType.kDownload,
+        canOpenChat: true,
       },
     ];
     await finishSetup([historyEntry]);
@@ -822,9 +914,10 @@ suite('HistoryListTest', function() {
     goToGeminiChatButton.click();
     await microtasksFinished();
 
-    const actionId =
+    const [actionId, source] =
         await testProxy.handler.whenCalled('openCriticalActionConversation');
     assertEquals('action-123', actionId);
+    assertEquals(OpenConversationSource.kEntryMenu, source);
     assertFalse(element.$.errorToast.open);
   });
 
@@ -847,6 +940,7 @@ suite('HistoryListTest', function() {
         tooltip: 'Downloads',
         linkoutUrl: 'chrome://downloads',
         actionType: CriticalActionType.kDownload,
+        canOpenChat: true,
       },
     ];
     await finishSetup([historyEntry]);
@@ -866,9 +960,10 @@ suite('HistoryListTest', function() {
     goToGeminiChatButton.click();
     await microtasksFinished();
 
-    const actionId =
+    const [actionId, source] =
         await testProxy.handler.whenCalled('openCriticalActionConversation');
     assertEquals('action-123', actionId);
+    assertEquals(OpenConversationSource.kEntryMenu, source);
     assertTrue(element.$.errorToast.open);
   });
 
@@ -888,6 +983,7 @@ suite('HistoryListTest', function() {
         tooltip: 'Downloads',
         linkoutUrl: 'chrome://downloads',
         actionType: CriticalActionType.kDownload,
+        canOpenChat: true,
       },
     ];
     await finishSetup([historyEntry]);
@@ -928,6 +1024,7 @@ suite('HistoryListTest', function() {
         tooltip: 'Saved passwords',
         linkoutUrl: 'chrome://password-manager',
         actionType: CriticalActionType.kCredentialAccess,
+        canOpenChat: true,
       },
     ];
     await finishSetup([historyEntry]);
@@ -946,9 +1043,10 @@ suite('HistoryListTest', function() {
     goToGeminiChatButton.click();
     await microtasksFinished();
 
-    const actionId =
+    const [actionId, source] =
         await testProxy.handler.whenCalled('openCriticalActionConversation');
     assertEquals('action-123', actionId);
+    assertEquals(OpenConversationSource.kEntryMenu, source);
     assertFalse(element.$.errorToast.open);
   });
 
@@ -1115,7 +1213,7 @@ suite('HistoryListTest', function() {
     await finishSetup([createHistoryEntry('2016-03-15', fileURL)]);
     const items = element.shadowRoot.querySelectorAll('history-item');
     items[0]!.$.link.click();
-    const url = await testProxy.whenCalled('navigateToUrl');
+    const [url] = await testProxy.handler.whenCalled('navigateToUrl');
     assertEquals(fileURL, url);
   });
 
@@ -1355,6 +1453,8 @@ suite('HistoryListTest', function() {
     loadTimeData.overrideValues({
       isBrowsingHistoryFilterByActorEnabled: false,
       isBrowsingHistoryFilterByDeviceEnabled: false,
+      isBrowsingHistoryFilterByTimePeriodEnabled: false,
+      isBrowsingHistoryFilterByDomainEnabled: false,
     });
     await finishSetup([]);
     assertFalse(element.$.noResults.hidden);

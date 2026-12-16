@@ -47,8 +47,8 @@ if (is_android) {
     deps = [
       "//components/vrp_flags:buildflags",
       "//third_party/rust/font_types/v0_12:lib",
-      "//third_party/rust/read_fonts/v0_46:lib",
-      "//third_party/rust/skrifa/v0_49:lib",
+      "//third_party/rust/read_fonts/v0_47:lib",
+      "//third_party/rust/skrifa/v0_50:lib",
     ]
   }
 }
@@ -3283,6 +3283,8 @@ source_set("browser") {
       "font_unique_name_lookup/font_unique_name_lookup_android.h",
       "font_unique_name_lookup/font_unique_name_lookup_service.cc",
       "font_unique_name_lookup/font_unique_name_lookup_service.h",
+      "haptics/haptics_manager_impl.cc",
+      "haptics/haptics_manager_impl.h",
       "media/android/browser_gpu_video_accelerator_factories.cc",
       "media/android/browser_gpu_video_accelerator_factories.h",
       "media/flinging_renderer.cc",
@@ -3376,6 +3378,7 @@ source_set("browser") {
       "//ui/android",
       "//ui/android:ui_android_jni_headers",
       "//ui/compositor",
+      "//ui/events:motionevent_jni_headers",
       "//ui/gfx/animation/keyframe",
       "//url",
     ]

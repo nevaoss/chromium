@@ -92,6 +92,7 @@ export class LocationIconElement extends LocationIconElementBase {
         attribute: 'glow-up-active',
       },
       displayText: {type: String},
+      buttonTabIndex: {type: Number},
     };
   }
 
@@ -112,6 +113,8 @@ export class LocationIconElement extends LocationIconElementBase {
   accessor glowUpEnabled: boolean = loadTimeData.getBoolean('enableGlowUp');
   accessor glowUpActive: boolean = false;
   accessor displayText: string = '';
+
+  accessor buttonTabIndex: number = 0;
 
   private dragStartX_: number = 0;
   private dragStartY_: number = 0;
@@ -228,19 +231,11 @@ export class LocationIconElement extends LocationIconElementBase {
       return;
     }
 
-    // An unclickable icon ignores presses, but still reports drags, like
-    // native Views, which closes the omnibox suggestions popup on a drag of
-    // the icon even when there is nothing to drag.
-    if (!this.clickable) {
-      if (e.button === 0) {
-        this.isDragging_ = false;
-        this.startDragTracking_(e);
-      }
-      return;
-    }
-
     // Only handle primary (left), auxiliary (middle), and secondary (right)
-    // clicks.
+    // clicks. Like native LocationIconView::OnMousePressed(), report every
+    // press even while unclickable (editing, empty omnibox, Super G), so
+    // middle-click paste-and-go and drags (which close the omnibox popup) still
+    // work. onClick_() blocks the click, like native IsTriggerableEvent().
     if (![0, 1, 2].includes(e.button)) {
       return;
     }
@@ -286,7 +281,7 @@ export class LocationIconElement extends LocationIconElementBase {
         () => this.onContainerLostPointerCapture_());
   }
 
-  protected onContainerPointerMove_(e: PointerEvent) {
+  private onContainerPointerMove_(e: PointerEvent) {
     if (this.activePointerId_ === null || this.isDragging_) {
       return;
     }
@@ -303,7 +298,7 @@ export class LocationIconElement extends LocationIconElementBase {
     }
   }
 
-  protected onContainerPointerUp_(e: PointerEvent) {
+  private onContainerPointerUp_(e: PointerEvent) {
     this.finishDrag_();
 
     // Native Mac converts Ctrl+LeftClick into a right click, which opens Page
@@ -316,11 +311,11 @@ export class LocationIconElement extends LocationIconElementBase {
     }
   }
 
-  protected onContainerPointerCancel_() {
+  private onContainerPointerCancel_() {
     this.finishDrag_();
   }
 
-  protected onContainerLostPointerCapture_() {
+  private onContainerLostPointerCapture_() {
     this.finishDrag_();
   }
 

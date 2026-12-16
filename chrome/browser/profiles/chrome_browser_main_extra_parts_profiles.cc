@@ -504,6 +504,7 @@
 #include "chrome/browser/notebooks/notebooks_service_factory.h"
 #include "chrome/browser/password_manager/factories/startup_passwords_import_service_factory.h"  // nogncheck (Desktop only)
 #include "chrome/browser/ui/omnibox/omnibox_everywhere_service_factory.h"
+#include "chrome/browser/webauthn/gpm_pin_service_factory.h"
 #include "chrome/browser/webauthn/passkey_unlock_manager_factory.h"
 #include "device/fido/public/features.h"
 #endif
@@ -550,6 +551,7 @@
 #endif
 
 #if BUILDFLAG(ENABLE_DICE_SUPPORT)
+#include "chrome/browser/signin/account_switching_manager_factory.h"
 #include "chrome/browser/signin/dice_response_handler_factory.h"
 #include "chrome/browser/signin/dice_web_signin_interceptor_factory.h"
 #endif
@@ -739,6 +741,9 @@ void ChromeBrowserMainExtraPartsProfiles::
   AccountPreviewDataServiceFactory::GetInstance();
   AccountReconcilorFactory::GetInstance();
   AccountSettingServiceFactory::GetInstance();
+#if BUILDFLAG(ENABLE_DICE_SUPPORT)
+  AccountSwitchingManagerFactory::GetInstance();
+#endif
   AtMemoryQueryServiceFactory::GetInstance();
 #if !BUILDFLAG(IS_ANDROID)
   AutoPictureInPictureHatsServiceFactory::GetInstance();
@@ -1576,6 +1581,9 @@ void ChromeBrowserMainExtraPartsProfiles::
   WebApkInstallServiceFactory::GetInstance();
 #endif
 #if !BUILDFLAG(IS_ANDROID)
+  if (base::FeatureList::IsEnabled(device::kWebAuthnLocalGpmPasskeys)) {
+    webauthn::GpmPinServiceFactory::GetInstance();
+  }
   webauthn::ImmediateRequestRateLimiterFactory::GetInstance();
 #endif
   WebDataServiceFactory::GetInstance();

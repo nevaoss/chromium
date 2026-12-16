@@ -15,6 +15,7 @@ import {HelpBubbleMixinLit} from 'chrome://resources/cr_components/help_bubble/h
 import type {SearchAnimatedGlowElement} from 'chrome://resources/cr_components/search/animated_glow.js';
 import {SearchboxBrowserProxy} from 'chrome://resources/cr_components/searchbox/searchbox_browser_proxy.js';
 import type {CrToastElement} from 'chrome://resources/cr_elements/cr_toast/cr_toast.js';
+import {I18nMixinLit} from 'chrome://resources/cr_elements/i18n_mixin_lit.js';
 import {assert, assertNotReached} from 'chrome://resources/js/assert.js';
 import type {ClickInfo} from 'chrome://resources/js/browser_command.mojom-webui.js';
 import {browserProxyFactory as browserCommandProxyFactory, Command} from 'chrome://resources/js/browser_command.mojom-webui.js';
@@ -45,7 +46,7 @@ import {ParentTrustedDocumentProxy} from './modules/microsoft_auth_frame_connect
 import type {PageCallbackRouter, PageHandlerInterface, Theme} from './new_tab_page.mojom-webui.js';
 import {browserProxyFactory as newTabPageProxyFactory, NtpBackgroundImageSource} from './new_tab_page.mojom-webui.js';
 import type {NtpComposeboxElement} from './ntp_composebox.js';
-import {ShowNtpPromosResult} from './ntp_promo.mojom-webui.js';
+import {BrowserPromoType, browserProxyFactory as ntpPromoProxyFactory, ShowNtpPromosResult} from './ntp_promo.mojom-webui.js';
 import type {NtpSearchboxElement} from './ntp_searchbox.js';
 import {$$, ActionChipsRetrievalState} from './utils.js';
 import {WindowProxy} from './window_proxy.js';
@@ -156,7 +157,7 @@ function recordShowBrowserPromosResult(result: ShowNtpPromosResult) {
 
 const PERMISSION_PROMPT_CSS_CLASS = 'permission-prompt-showing';
 
-const AppElementBase = HelpBubbleMixinLit(CrLitElement);
+const AppElementBase = HelpBubbleMixinLit(I18nMixinLit(CrLitElement));
 
 export interface AppElement {
   $: {
@@ -265,7 +266,7 @@ export class AppElement extends AppElementBase {
       shortcutsReorderEnabled_: {type: Boolean},
       modulesEnabled_: {type: Boolean},
 
-      browserPromoType_: {type: String},
+      browserPromoType_: {type: Number},
       showBrowserPromo_: {type: Boolean},
       caretAnimationsEnabled_: {type: Boolean},
       usePecApi_: {type: Boolean},
@@ -431,9 +432,9 @@ export class AppElement extends AppElementBase {
       loadTimeData.getBoolean('ntpShortcutsReorderEnabled');
   protected accessor modulesEnabled_: boolean =
       loadTimeData.getBoolean('modulesEnabled');
-  protected accessor browserPromoType_: string =
-      loadTimeData.getString('browserPromoType');
-  protected accessor showBrowserPromo_: boolean = false;
+  private accessor browserPromoType_: BrowserPromoType =
+      BrowserPromoType.kDisabled;
+  private accessor showBrowserPromo_: boolean = false;
   protected accessor modulesShownToUser: boolean = false;
   protected accessor microsoftModuleEnabled_: boolean =
       loadTimeData.getBoolean('microsoftModuleEnabled');
@@ -514,6 +515,7 @@ export class AppElement extends AppElementBase {
   private showWebstoreToastListenerId_: number|null = null;
   private pendingUndoToasts_: Array<{message: string, undo: () => void}> = [];
   private rhsWrapperResizeObserver_: ResizeObserver|null = null;
+  private browserPromoTypePromise_: Promise<void>;
 
   constructor() {
     performance.mark('app-creation-start');
@@ -527,6 +529,7 @@ export class AppElement extends AppElementBase {
     this.customizeButtonsHandler_ =
         customizeButtonsProxyFactory.getInstance().handler;
     this.backgroundManager_ = BackgroundManager.getInstance();
+    this.browserPromoTypePromise_ = this.initializeBrowserPromoType_();
     this.shouldPrintPerformance_ =
         new URLSearchParams(location.search).has('print_perf');
 
@@ -1054,7 +1057,7 @@ export class AppElement extends AppElementBase {
     this.pageHandler_.onContextualSearchIPHEngaged();
   }
 
-  protected async openComposebox_(state: ComposeboxState|null = null) {
+  private async openComposebox_(state: ComposeboxState|null = null) {
     const nextState: ComposeboxState = state ?? {
       text: '',
       files: [],
@@ -1096,7 +1099,7 @@ export class AppElement extends AppElementBase {
     await this.updateComplete;
   }
 
-  protected closeComposebox_() {
+  private closeComposebox_() {
     this.showComposebox_ = false;
   }
 
@@ -1117,7 +1120,7 @@ export class AppElement extends AppElementBase {
     this.containerFocused_ = false;
   }
 
-  protected onComposeboxOutsideClick_() {
+  private onComposeboxOutsideClick_() {
     if (this.composeboxOutsideClickEnabled_) {
       this.composeboxFocused_ = false;
     } else {
@@ -1218,7 +1221,7 @@ export class AppElement extends AppElementBase {
     }
   }
 
-  protected computeShowWallpaperSearchButton_() {
+  private computeShowWallpaperSearchButton_() {
     if (!this.wallpaperSearchButtonEnabled_) {
       return false;
     }
@@ -1593,27 +1596,42 @@ export class AppElement extends AppElementBase {
         ModuleLoadStatus.MODULE_LOAD_NOT_ATTEMPTED;
   }
 
-  protected computeShowBrowserPromo_(): boolean {
+  private computeShowBrowserPromo_(): boolean {
     return !this.modulesEnabled_ ||
         (this.modulesLoadedStatus_ !==
              ModuleLoadStatus.MODULE_LOAD_IN_PROGRESS &&
          !this.modulesShownToUser);
   }
 
-  protected recordBrowserPromoMetrics_() {
+  protected showIndividualPromos_(): boolean {
+    return this.showBrowserPromo_ &&
+        this.browserPromoType_ === BrowserPromoType.kSimple;
+  }
+
+  private async initializeBrowserPromoType_() {
+    if (!loadTimeData.getBoolean('browserPromosEnabled')) {
+      return;
+    }
+    const {type} =
+        await ntpPromoProxyFactory.getInstance().handler.getBrowserPromoType();
+    this.browserPromoType_ = type;
+  }
+
+  private async recordBrowserPromoMetrics_() {
     if (!this.showBrowserPromo_) {
       recordShowBrowserPromosResult(ShowNtpPromosResult.kNotShownDueToPolicy);
       return;
     }
 
+    await this.browserPromoTypePromise_;
     switch (this.browserPromoType_) {
-      case 'disabled':
+      case BrowserPromoType.kDisabled:
         recordShowBrowserPromosResult(ShowNtpPromosResult.kNotShownDueToPolicy);
         break;
-      case 'empty':
+      case BrowserPromoType.kEmpty:
         recordShowBrowserPromosResult(ShowNtpPromosResult.kNotShownNoPromos);
         break;
-      case 'simple':
+      case BrowserPromoType.kSimple:
         recordShowBrowserPromosResult(ShowNtpPromosResult.kShown);
         break;
       default:
@@ -1881,7 +1899,7 @@ export class AppElement extends AppElementBase {
     this.showUndoToast_(undoToastContext);
   }
 
-  protected showUndoToast_(
+  private showUndoToast_(
       undoToastContext: CustomEvent<{message: string, undo: () => void}>) {
     this.pendingUndoToasts_.push(undoToastContext.detail);
     this.processPendingUndoToasts_();

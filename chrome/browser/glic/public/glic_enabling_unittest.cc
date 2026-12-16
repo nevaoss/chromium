@@ -1058,8 +1058,8 @@ class GlicEnablingAnchorEntryPointTestBase : public testing::Test {
   GlicEnablingAnchorEntryPointTestBase() {
     // Force basic password store to avoid talking to Linux desktop keyring
     // services, which can run asynchronously and cause flakiness.
-    base::CommandLine::ForCurrentProcess()->AppendSwitchASCII("password-store",
-                                                              "basic");
+    scoped_command_line_.GetProcessCommandLine()->AppendSwitchASCII(
+        "password-store", "basic");
     scoped_feature_list_.InitWithFeatures(
         /*enabled_features=*/
         {
@@ -1089,13 +1089,19 @@ class GlicEnablingAnchorEntryPointTestBase : public testing::Test {
   }
 
   void SetUp() override {
-    base::CommandLine::ForCurrentProcess()->AppendSwitch(switches::kTestType);
+    scoped_command_line_.GetProcessCommandLine()->AppendSwitch(
+        switches::kTestType);
 #if BUILDFLAG(IS_ANDROID)
     if (base::android::android_info::sdk_int() <
         base::android::android_info::SDK_VERSION_S) {
       GTEST_SKIP() << "Glic requires Android S+";
     }
 #endif
+    // IsSystemRequirementMet() caches its answer in a function-local static,
+    // so it is settled by whichever test in the process asks first and does
+    // not see the feature state set up above. Pin it rather than depending on
+    // the order tests happen to run in.
+    GlicEnabling::SetSystemRequirementMetForTesting(true);
     raw_ptr<TestingProfileManager> testing_profile_manager =
         TestingBrowserProcess::GetGlobal()->SetUpGlobalFeaturesForTesting(
             /*profile_manager=*/true);
@@ -1145,6 +1151,7 @@ class GlicEnablingAnchorEntryPointTestBase : public testing::Test {
       identity_test_env_adaptor_;
 
  private:
+  base::test::ScopedCommandLine scoped_command_line_;
   content::BrowserTaskEnvironment task_environment_;
   base::test::ScopedFeatureList scoped_feature_list_;
 #if BUILDFLAG(IS_CHROMEOS)
@@ -1216,17 +1223,8 @@ TEST_F(GlicEnablingAnchorEntryPointTestBase, FeatureFlagDisablesAnchoring) {
               testing::IsEmpty());
 }
 
-// TODO(crbug.com/585643966): Fails in batched runs on Android (leaked
-// global state makes the profile ineligible).
-#if BUILDFLAG(IS_ANDROID)
-#define MAYBE_AnchoredButtonForIneligibleAccount \
-  DISABLED_AnchoredButtonForIneligibleAccount
-#else
-#define MAYBE_AnchoredButtonForIneligibleAccount \
-  AnchoredButtonForIneligibleAccount
-#endif
 TEST_F(GlicEnablingAnchorEntryPointTestBase,
-       MAYBE_AnchoredButtonForIneligibleAccount) {
+       AnchoredButtonForIneligibleAccount) {
   profile()->GetPrefs()->SetInteger(
       glic::prefs::kGlicCompletedFre,
       static_cast<int>(glic::prefs::FreStatus::kCompleted));
@@ -1366,17 +1364,8 @@ TEST_F(GlicEnablingAnchorEntryPointTestBase,
       GlicEnabling::EnablementForProfile(profile()).ShouldShowGlicButton());
 }
 
-// TODO(crbug.com/585643966): Fails in batched runs on Android (leaked
-// global state makes the profile ineligible).
-#if BUILDFLAG(IS_ANDROID)
-#define MAYBE_PrimaryAccountNotCapable_ReturnsIneligibleAccountWhenAnchored \
-  DISABLED_PrimaryAccountNotCapable_ReturnsIneligibleAccountWhenAnchored
-#else
-#define MAYBE_PrimaryAccountNotCapable_ReturnsIneligibleAccountWhenAnchored \
-  PrimaryAccountNotCapable_ReturnsIneligibleAccountWhenAnchored
-#endif
 TEST_F(GlicEnablingAnchorEntryPointTestBase,
-       MAYBE_PrimaryAccountNotCapable_ReturnsIneligibleAccountWhenAnchored) {
+       PrimaryAccountNotCapable_ReturnsIneligibleAccountWhenAnchored) {
   profile()->GetPrefs()->SetInteger(
       glic::prefs::kGlicCompletedFre,
       std::to_underlying(glic::prefs::FreStatus::kCompleted));
@@ -3563,7 +3552,6 @@ class GlicEnablingAnchorEntryPointCountryTest
   }
 
   void SetUp() override {
-    base::CommandLine::ForCurrentProcess()->AppendSwitch(switches::kTestType);
     variations::TestVariationsService::RegisterPrefs(local_state_.registry());
     metrics_state_manager_ = metrics::MetricsStateManager::Create(
         &local_state_, &enabled_state_provider_, std::wstring(),
@@ -3594,16 +3582,8 @@ class GlicEnablingAnchorEntryPointCountryTest
   std::unique_ptr<variations::TestVariationsService> variations_service_;
 };
 
-// TODO(crbug.com/585643966): Fails in batched runs on Android (leaked
-// global state makes the profile ineligible).
-#if BUILDFLAG(IS_ANDROID)
-#define MAYBE_AnchoredButtonForCountryDisabled \
-  DISABLED_AnchoredButtonForCountryDisabled
-#else
-#define MAYBE_AnchoredButtonForCountryDisabled AnchoredButtonForCountryDisabled
-#endif
 TEST_F(GlicEnablingAnchorEntryPointCountryTest,
-       MAYBE_AnchoredButtonForCountryDisabled) {
+       AnchoredButtonForCountryDisabled) {
   profile()->GetPrefs()->SetInteger(
       glic::prefs::kGlicCompletedFre,
       static_cast<int>(glic::prefs::FreStatus::kCompleted));
@@ -3641,17 +3621,8 @@ TEST_F(GlicEnablingAnchorEntryPointCountryTest,
               base::BucketsAre(base::Bucket(Reason::kCountryDisabled, 1)))));
 }
 
-// TODO(crbug.com/585643966): Fails in batched runs on Android (leaked
-// global state makes the profile ineligible).
-#if BUILDFLAG(IS_ANDROID)
-#define MAYBE_AnchoredButtonForMultipleIneligibilityReasons \
-  DISABLED_AnchoredButtonForMultipleIneligibilityReasons
-#else
-#define MAYBE_AnchoredButtonForMultipleIneligibilityReasons \
-  AnchoredButtonForMultipleIneligibilityReasons
-#endif
 TEST_F(GlicEnablingAnchorEntryPointCountryTest,
-       MAYBE_AnchoredButtonForMultipleIneligibilityReasons) {
+       AnchoredButtonForMultipleIneligibilityReasons) {
   profile()->GetPrefs()->SetInteger(
       glic::prefs::kGlicCompletedFre,
       static_cast<int>(glic::prefs::FreStatus::kCompleted));
@@ -4267,7 +4238,8 @@ TEST_F(GlicEnablingProfileEligibilityTest, IsAnyEntryPointEnabled) {
 }
 
 TEST_F(GlicEnablingProfileEligibilityTest, Provider_GeminiWhenGeicDisabled) {
-  EXPECT_EQ(GlicProviderLatch::GetProvider(*profile()), GlicProvider::kGemini);
+  EXPECT_EQ(GlicProviderLatch::GetProviderForTesting(*profile()),
+            GlicProvider::kGemini);
   EXPECT_TRUE(GlicEnabling::IsProfileEligible(profile()));
 }
 
@@ -4323,14 +4295,15 @@ class GlicEnablingGeicPolicyGlicDisabledTest
 };
 
 TEST_F(GlicEnablingGeicPolicyTest, Provider_GeminiEnterpriseWithPolicyUrl) {
-  EXPECT_EQ(GlicProviderLatch::GetProvider(*profile()),
+  EXPECT_EQ(GlicProviderLatch::GetProviderForTesting(*profile()),
             GlicProvider::kGeminiEnterprise);
   EXPECT_TRUE(GlicEnabling::IsProfileEligible(profile()));
 }
 
 TEST_F(GlicEnablingGeicPolicyFeatureDisabledTest,
        Provider_GeminiWhenGeicFeatureDisabledWithPolicyUrl) {
-  EXPECT_EQ(GlicProviderLatch::GetProvider(*profile()), GlicProvider::kGemini);
+  EXPECT_EQ(GlicProviderLatch::GetProviderForTesting(*profile()),
+            GlicProvider::kGemini);
   EXPECT_TRUE(GlicEnabling::IsProfileEligible(profile()));
 }
 
@@ -4338,7 +4311,7 @@ TEST_F(GlicEnablingGeicPolicyFeatureDisabledTest,
 TEST_F(GlicEnablingGeicPolicyGlicDisabledTest,
        Provider_GeminiEnterpriseLatchedButIneligibleForGlic) {
   EXPECT_FALSE(GlicEnabling::IsProfileEligible(profile()));
-  EXPECT_EQ(GlicProviderLatch::GetProvider(*profile()),
+  EXPECT_EQ(GlicProviderLatch::GetProviderForTesting(*profile()),
             GlicProvider::kGeminiEnterprise);
   EXPECT_EQ(GlicKeyedService::Get(profile()), nullptr);
 }
@@ -4436,7 +4409,8 @@ void ExpectConsumerProviderAndEnablement(Profile* profile) {
   ASSERT_TRUE(IdentityManagerFactory::GetForProfile(profile)
                   ->GetPrimaryAccountInfo(signin::ConsentLevel::kSignin)
                   .IsEmpty());
-  EXPECT_EQ(GlicProviderLatch::GetProvider(*profile), GlicProvider::kGemini);
+  EXPECT_EQ(GlicProviderLatch::GetProviderForTesting(*profile),
+            GlicProvider::kGemini);
   EXPECT_TRUE(GetGlicProviderSpec(profile).RequiresGeminiAccountEligibility());
 
   GlicEnabling::ProfileEnablement enablement =
@@ -4479,7 +4453,7 @@ TEST_F(GlicEnablingGeicPolicyTest,
   ASSERT_TRUE(IdentityManagerFactory::GetForProfile(profile())
                   ->GetPrimaryAccountInfo(signin::ConsentLevel::kSignin)
                   .IsEmpty());
-  EXPECT_EQ(GlicProviderLatch::GetProvider(*profile()),
+  EXPECT_EQ(GlicProviderLatch::GetProviderForTesting(*profile()),
             GlicProvider::kGeminiEnterprise);
   EXPECT_FALSE(
       GetGlicProviderSpec(profile()).RequiresGeminiAccountEligibility());
@@ -4594,7 +4568,7 @@ TEST_F(GlicEnablingGeicPolicyTest, Provider_LatchedAtCreation) {
       profile()->GetPrefs())
       ->RemoveManagedPref(prefs::kGlicGeminiEnterpriseUrl);
 
-  EXPECT_EQ(GlicProviderLatch::GetProvider(*profile()),
+  EXPECT_EQ(GlicProviderLatch::GetProviderForTesting(*profile()),
             GlicProvider::kGeminiEnterprise);
   EXPECT_EQ(
       GetGlicProviderSpec(profile()).GetGuestUrl(profile()),
@@ -4609,7 +4583,7 @@ TEST_F(GlicEnablingGeicPolicyTest, Provider_LatchedAtCreation) {
 TEST_F(GlicEnablingGeicPolicyTest, KeyedServicesBuildForGeicProfile) {
   EXPECT_TRUE(GlicKeyedServiceFactory::GetGlicKeyedService(profile(),
                                                            /*create=*/true));
-  EXPECT_EQ(GlicProviderLatch::GetProvider(*profile()),
+  EXPECT_EQ(GlicProviderLatch::GetProviderForTesting(*profile()),
             GlicProvider::kGeminiEnterprise);
 }
 
@@ -4617,7 +4591,7 @@ TEST_F(GlicEnablingGeicPolicyTest, KeyedServicesBuildForGeicProfile) {
 // profile that never completed the consumer FRE is enabled, consented and
 // ready.
 TEST_F(GlicEnablingGeicPolicyTest, GeicEnabledWithoutConsumerAccountChecks) {
-  ASSERT_EQ(GlicProviderLatch::GetProvider(*profile()),
+  ASSERT_EQ(GlicProviderLatch::GetProviderForTesting(*profile()),
             GlicProvider::kGeminiEnterprise);
   ASSERT_TRUE(identity_test_env_adaptor_->identity_test_env()
                   ->identity_manager()
@@ -4802,7 +4776,7 @@ class GlicEnablingGeicPolicyCountryCheckTest
 // (profile enablement, not the provider latch).
 TEST_F(GlicEnablingGeicPolicyCountryCheckTest, GeicUsesConsumerCountryFilter) {
   SetCountry("zz");
-  EXPECT_EQ(GlicProviderLatch::GetProvider(*profile()),
+  EXPECT_EQ(GlicProviderLatch::GetProviderForTesting(*profile()),
             GlicProvider::kGeminiEnterprise);
   EXPECT_TRUE(GlicEnabling::IsProfileEligible(profile()));
   GlicEnabling::ProfileEnablement enablement =
@@ -4847,7 +4821,7 @@ TEST_F(GlicEnablingGeicPolicyTest, GeicDoesNotSupportSkills) {
   base::test::ScopedFeatureList feature_list;
   feature_list.InitWithFeatures(
       {::features::kSkillsEnabled, ::features::kSkillsWebViewV2Enabled}, {});
-  ASSERT_EQ(GlicProviderLatch::GetProvider(*profile()),
+  ASSERT_EQ(GlicProviderLatch::GetProviderForTesting(*profile()),
             GlicProvider::kGeminiEnterprise);
   EXPECT_FALSE(
       GetGlicProviderSpec(profile()).SupportsFeature(GlicFeature::kSkills));
@@ -4858,7 +4832,8 @@ TEST_F(GlicEnablingGeicPolicyFeatureDisabledTest, ConsumerSupportsSkills) {
   base::test::ScopedFeatureList feature_list;
   feature_list.InitWithFeatures(
       {::features::kSkillsEnabled, ::features::kSkillsWebViewV2Enabled}, {});
-  ASSERT_EQ(GlicProviderLatch::GetProvider(*profile()), GlicProvider::kGemini);
+  ASSERT_EQ(GlicProviderLatch::GetProviderForTesting(*profile()),
+            GlicProvider::kGemini);
   EXPECT_TRUE(
       GetGlicProviderSpec(profile()).SupportsFeature(GlicFeature::kSkills));
 }
@@ -4867,7 +4842,7 @@ TEST_F(GlicEnablingGeicPolicyFeatureDisabledTest, ConsumerSupportsSkills) {
 // create the user status fetcher.
 TEST_F(GlicEnablingGeicPolicyTest, GeicDoesNotCreateUserStatusFetcher) {
   ASSERT_TRUE(base::FeatureList::IsEnabled(features::kGlicUserStatusCheck));
-  ASSERT_EQ(GlicProviderLatch::GetProvider(*profile()),
+  ASSERT_EQ(GlicProviderLatch::GetProviderForTesting(*profile()),
             GlicProvider::kGeminiEnterprise);
   GlicKeyedService* service =
       GlicKeyedServiceFactory::GetGlicKeyedService(profile(), /*create=*/true);
@@ -4881,7 +4856,8 @@ TEST_F(GlicEnablingGeicPolicyTest, GeicDoesNotCreateUserStatusFetcher) {
 TEST_F(GlicEnablingGeicPolicyFeatureDisabledTest,
        ConsumerCreatesUserStatusFetcher) {
   ASSERT_TRUE(base::FeatureList::IsEnabled(features::kGlicUserStatusCheck));
-  ASSERT_EQ(GlicProviderLatch::GetProvider(*profile()), GlicProvider::kGemini);
+  ASSERT_EQ(GlicProviderLatch::GetProviderForTesting(*profile()),
+            GlicProvider::kGemini);
   GlicKeyedService* service =
       GlicKeyedServiceFactory::GetGlicKeyedService(profile(), /*create=*/true);
   ASSERT_TRUE(service);

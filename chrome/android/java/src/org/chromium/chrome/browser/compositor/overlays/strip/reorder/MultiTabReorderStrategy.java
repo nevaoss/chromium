@@ -33,6 +33,7 @@ import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.chrome.browser.tabmodel.TabGroupMergeNotificationType;
 import org.chromium.chrome.browser.tabmodel.TabModel;
 import org.chromium.chrome.browser.tabmodel.TabModelUtils;
+import org.chromium.components.tab_groups.TabGroupId;
 import org.chromium.ui.base.LocalizationUtils;
 
 import java.util.ArrayList;
@@ -439,7 +440,7 @@ public class MultiTabReorderStrategy extends ReorderStrategyBase {
     }
 
     private boolean areAllTabsInGroupSelected(Token groupId) {
-        List<Tab> tabsInGroup = mModel.getTabsInGroup(groupId);
+        List<Tab> tabsInGroup = mModel.getTabsInGroup(TabGroupId.fromOptionalToken(groupId));
         if (tabsInGroup.isEmpty()) return false;
         for (Tab tab : tabsInGroup) {
             if (!mModel.isTabMultiSelected(tab.getId())) {
@@ -487,10 +488,11 @@ public class MultiTabReorderStrategy extends ReorderStrategyBase {
         Token destinationGroupId = primaryTab.getTabGroupId();
         if (destinationGroupId != null && mInteractingGroupIds.isEmpty()) {
             int primaryTabIndexInGroup =
-                    mModel.getTabsInGroup(destinationGroupId).indexOf(primaryTab);
+                    mModel.getTabsInGroup(TabGroupId.fromOptionalToken(destinationGroupId))
+                            .indexOf(primaryTab);
             mModel.mergeListOfTabsToExistingGroup(
                     convertStripTabsToTabs(mUnpinnedTabs),
-                    destinationGroupId,
+                    TabGroupId.fromRawToken(destinationGroupId),
                     /* indexInGroup= */ primaryTabIndexInGroup,
                     /* notify= */ TabGroupMergeNotificationType.DONT_NOTIFY);
         } else {
@@ -503,7 +505,9 @@ public class MultiTabReorderStrategy extends ReorderStrategyBase {
             int rightEdgeIndex = leftEdgeIndex;
             if (isTabInRetainedGroup(primaryTab)) {
                 List<Tab> primaryGroupTabs =
-                        mModel.getTabsInGroup(assumeNonNull(primaryTab.getTabGroupId()));
+                        mModel.getTabsInGroup(
+                                TabGroupId.fromOptionalToken(
+                                        assumeNonNull(primaryTab.getTabGroupId())));
                 leftPartitionIndex -= primaryGroupTabs.indexOf(primaryTab);
                 rightPartitionIndex = leftPartitionIndex + primaryGroupTabs.size() - 1;
                 leftEdgeIndex = mModel.indexOf(primaryGroupTabs.get(0));
@@ -555,7 +559,7 @@ public class MultiTabReorderStrategy extends ReorderStrategyBase {
     private int gatherItemToIndex(StripLayoutTab stripTab, int targetIndex) {
         Tab tab = assumeNonNull(mModel.getTabById(stripTab.getTabId()));
         if (isTabInRetainedGroup(tab)) {
-            Token groupId = assumeNonNull(tab.getTabGroupId());
+            TabGroupId groupId = TabGroupId.fromRawToken(assumeNonNull(tab.getTabGroupId()));
             if (mModel.indexOf(tab) != targetIndex) {
                 mModel.moveGroupToIndex(groupId, targetIndex);
             }
@@ -741,7 +745,8 @@ public class MultiTabReorderStrategy extends ReorderStrategyBase {
     private void moveAdjacentGroupPastBlock(
             StripLayoutGroupTitle adjGroupTitle, boolean isAdjPinned, boolean towardEnd) {
         int destinationIndex = getDestinationIndex(towardEnd, isAdjPinned);
-        mModel.moveGroupToIndex(adjGroupTitle.getTabGroupId(), destinationIndex);
+        mModel.moveGroupToIndex(
+                TabGroupId.fromRawToken(adjGroupTitle.getTabGroupId()), destinationIndex);
     }
 
     /**
@@ -772,7 +777,7 @@ public class MultiTabReorderStrategy extends ReorderStrategyBase {
         RecordUserAction.record("MobileToolbarReorderTab.TabsAddedToGroup");
         mModel.mergeListOfTabsToExistingGroup(
                 convertStripTabsToTabs(mUnpinnedTabs),
-                adjTitle.getTabGroupId(),
+                TabGroupId.fromRawToken(adjTitle.getTabGroupId()),
                 /* indexInGroup= */ towardEnd ? 0 : null,
                 /* notify= */ TabGroupMergeNotificationType.DONT_NOTIFY);
         animateGroupIndicatorForTabReorder(adjTitle, /* isMovingOutOfGroup= */ false, towardEnd);

@@ -702,7 +702,7 @@ config("compiler") {
     }
   }
 
-  # C11/C++11 compiler flags setup.
+  # C23/C++ compiler flags setup.
   # ---------------------------
   if (is_linux || is_chromeos || is_android || current_os == "aix") {
     # Since builds use -std=c* and not -std=gnu*, _GNU_SOURCE will not be
@@ -712,7 +712,9 @@ config("compiler") {
   }
 
   if (is_win) {
-    cflags_c += [ "/std:c11" ]
+    # clang-cl doesn't accept /std:c23, so use /std:clatest, which maps to
+    # C23 with the current toolchain.
+    cflags_c += [ "/std:clatest" ]
     if (use_cxx23) {
       cflags_cc += [ "/std:c++23preview" ]
     } else {
@@ -725,7 +727,7 @@ config("compiler") {
       cflags_cc += [ "/Zc:__cplusplus" ]
     }
   } else {
-    cflags_c += [ "-std=c11" ]
+    cflags_c += [ "-std=c23" ]
 
     if (use_cxx23) {
       cflags_cc += [ "-std=c++23" ]
@@ -1886,7 +1888,10 @@ config("tot_warnings") {
   # Entries should generally require both is_clang and llvm_force_head_revision,
   # but may have additional constraints as well (e.g. only some OSes)
   if (is_clang && llvm_force_head_revision) {
-    cflags += []
+    cflags += [
+      # TODO(crbug.com/587465567): Clean up violations and remove.
+      "-Wno-unsequenced-volatile",
+    ]
   }
 }
 
@@ -1898,6 +1903,7 @@ config("tot_warnings") {
 config("default_warnings") {
   cflags = []
   cflags_cc = []
+  cflags_objcc = []
   ldflags = []
   configs = []
 
@@ -2003,11 +2009,10 @@ config("default_warnings") {
       ]
     }
 
-    cflags_cc += [
-      # Disables for C++ only
-      "-Wno-invalid-offsetof",  # offsetof on non-standard-layout type
-                                # (crbug.com/40285259)
-    ]
+    # Offsetof on non-standard-layout type (see crbug.com/40285259).
+    # C++ and Objective-C++ only; GCC rejects this flag for C.
+    cflags_cc += [ "-Wno-invalid-offsetof" ]
+    cflags_objcc += [ "-Wno-invalid-offsetof" ]
   }
 
   if (is_clang) {

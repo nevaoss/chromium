@@ -78,19 +78,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Cookie.CookiePrefix.Subsampled" enum="CookiePrefix"
-    expires_after="2025-07-13">
-  <owner>estark@chromium.org</owner>
-  <summary>
-    Number of times a cookie was set with a name prefixed by
-    &quot;__Secure-&quot; or &quot;__Host-&quot; (prefixes reserved by
-    https://tools.ietf.org/html/draft-west-cookie-prefixes).
-
-    Subsampled to 1/1000. See kHistogramSampleProbability in
-    net/cookies/cookie_constants.h for details.
-  </summary>
-</histogram>
-
 <histogram name="Cookie.CookieSchemeRequestScheme" enum="CookieRequestScheme"
     expires_after="2027-05-12">
   <owner>chlily@chromium.org</owner>
@@ -237,20 +224,6 @@ chromium-metrics-reviews@google.com.
     Recorded once per call to CookieMonster::DeleteCanonicalCookie.
 
     Not reported for clients with low-resolution clocks.
-  </summary>
-</histogram>
-
-<histogram name="Cookie.DomainHasNonASCII" enum="Boolean"
-    expires_after="2024-11-17">
-  <owner>johannhof@chromium.org</owner>
-  <owner>src/net/cookies/OWNERS</owner>
-  <summary>
-    Whether a site tried to set a cookie with a Domain attribute that has at
-    least one non-ASCII character in it.
-
-    This metric is recorded everytime a cookie is created from a string (i.e.
-    when it is set via Set-Cookie or document.cookie write), regardless of
-    whether or not the cookie is ultimately stored.
   </summary>
 </histogram>
 
@@ -798,33 +771,6 @@ chromium-metrics-reviews@google.com.
     <variant name="Localhost"/>
     <variant name="RemoteHost"/>
   </token>
-</histogram>
-
-<histogram name="Cookie.RequestSameSiteContext.Subsampled"
-    enum="SameSiteCookieContext" expires_after="2025-07-13">
-  <owner>morlovich@chromium.org</owner>
-  <owner>src/net/cookies/OWNERS</owner>
-  <summary>
-    The same-site context of a request, i.e. the relationship between the
-    request and the navigational environment. Logged on every request to access
-    a cookie.
-
-    Subsampled to 1/1000. See kHistogramSampleProbability in
-    net/cookies/cookie_constants.h for details.
-  </summary>
-</histogram>
-
-<histogram name="Cookie.SameSiteAttributeValue.Subsampled"
-    enum="CookieSameSiteString" expires_after="2025-07-27">
-  <owner>miketaylr@chromium.org</owner>
-  <owner>src/net/cookies/OWNERS</owner>
-  <summary>
-    The value of the cookie's SameSite attribute, if any. This is logged once
-    per created cookie, upon parsing of the SameSite attribute from a string.
-
-    Subsampled to 1/1000. See kHistogramSampleProbability in
-    net/cookies/cookie_constants.h for details.
-  </summary>
 </histogram>
 
 <histogram name="Cookie.SameSiteNoneSizeBytes.Subsampled" units="bytes"

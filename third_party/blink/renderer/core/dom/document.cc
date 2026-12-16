@@ -189,6 +189,7 @@
 #include "third_party/blink/renderer/core/dom/slot_assignment.h"
 #include "third_party/blink/renderer/core/dom/slot_assignment_engine.h"
 #include "third_party/blink/renderer/core/dom/slot_assignment_recalc_forbidden_scope.h"
+#include "third_party/blink/renderer/core/dom/slot_assignment_recalc_in_progress_scope.h"
 #include "third_party/blink/renderer/core/dom/static_node_list.h"
 #include "third_party/blink/renderer/core/dom/text_diff_range.h"
 #include "third_party/blink/renderer/core/dom/transform_source.h"
@@ -2233,6 +2234,7 @@ void Document::DispatchDidReceiveTitle() {
   if (IsInMainFrame()) {
     String shortened_title = title_.substr(0, mojom::blink::kMaxTitleChars);
     GetFrame()->GetLocalFrameHostRemote().UpdateTitle(shortened_title);
+    GetPage()->GetChromeClient().UpdateEncoding(EncodingName());
     GetFrame()->GetPage()->GetPageScheduler()->OnTitleOrFaviconUpdated();
   }
   GetFrame()->Client()->DispatchDidReceiveTitle(title_);
@@ -3352,7 +3354,8 @@ void Document::NotifyDisplayLockChangedForSVGResources(const Element& element) {
   // `element` can only be a descendant of an SVG resource target if it has a
   // <foreignObject> flat-tree ancestor.
   const SVGForeignObjectElement* enclosing_foreign_object = nullptr;
-  if (element.isConnected() && !IsFlatTreeTraversalForbidden() &&
+  if (element.isConnected() &&
+      !SlotAssignmentRecalcInProgressScope::IsFlatTreeTraversalForbidden() &&
       !IsSlotAssignmentDirty()) {
     if (svg_extensions_ && svg_extensions_->MayContainForeignObjects()) {
       for (const Node& ancestor : FlatTreeTraversal::AncestorsOf(element)) {
@@ -4542,10 +4545,6 @@ bool Document::CheckCompletedInternal() {
 
   // No need to repeat if we've already notified this load as finished.
   if (!Loader()->SentDidFinishLoad()) {
-    if (GetFrame()->IsOutermostMainFrame()) {
-      GetViewportData().GetViewportDescription().ReportMobilePageStats(
-          GetFrame());
-    }
     Loader()->SetSentDidFinishLoad();
     GetFrame()->Client()->DispatchDidFinishLoad();
     // RenderFrameObservers may execute script, which could detach this frame.
@@ -5996,6 +5995,12 @@ bool Document::SetFocusedElement(Element* new_focused_element,
     return true;
   }
 
+  // Focus changes run FocusedElementChangeObservers and dispatch events, so
+  // they must not happen during slot assignment recalc (rule R3 in
+  // slot_assignment.h).
+  SlotAssignmentRecalcInProgressScope::CheckNotActive(
+      SlotAssignmentInvariant::kNoFocusChange);
+
   bool focus_change_blocked = false;
   Element* old_focused_element = focused_element_;
   focused_element_ = nullptr;
@@ -6902,6 +6907,8 @@ void Document::AddListenerTypeIfNeeded(const AtomicString& event_type,
     AddListenerType(kTransitionEndListener);
   } else if (event_type == event_type_names::kScroll) {
     AddListenerType(kScrollListener);
+  } else if (event_type == event_type_names::kDOMActivate) {
+    AddListenerType(kDOMActivateListener);
   } else if (event_type == event_type_names::kLoad) {
     if (Node* node = event_target.ToNode()) {
       if (IsA<HTMLStyleElement>(*node)) {

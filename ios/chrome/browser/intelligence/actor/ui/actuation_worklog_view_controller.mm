@@ -4,6 +4,7 @@
 
 #import "ios/chrome/browser/intelligence/actor/ui/actuation_worklog_view_controller.h"
 
+#import "base/notreached.h"
 #import "components/strings/grit/components_strings.h"
 #import "ios/chrome/browser/intelligence/actor/ui/actuation_intervention_view.h"
 #import "ios/chrome/browser/intelligence/actor/ui/actuation_suggestions_presenter.h"
@@ -22,8 +23,16 @@
 
 namespace {
 
-// Point size for the header close button symbol.
-constexpr CGFloat kCloseButtonPointSize = 14.0;
+// Point size for the header button symbols.
+constexpr CGFloat kHeaderButtonPointSize = 14.0;
+
+// Accessibility label of the header pause button.
+// TODO(crbug.com/573515833): Localize the string.
+NSString* const kPauseButtonTitle = @"Pause";
+
+// Identifiers of the accessory items in `_headerView`.
+NSString* const kCloseHeaderItemIdentifier = @"close";
+NSString* const kPauseHeaderItemIdentifier = @"pause";
 
 // Text used to measure the header as if it displayed a title and a subtitle.
 NSString* const kHeaderSizingPlaceholderText = @"Placeholder";
@@ -45,7 +54,8 @@ using intelligence::actor::kSpacingLarge;
 @interface ActuationWorklogViewController () <
     ActuationInterventionViewDelegate,
     ActuationWorklogCompactViewDelegate,
-    ActuationWorklogViewDelegate>
+    ActuationWorklogViewDelegate,
+    IntelligenceHeaderViewDelegate>
 @end
 
 @implementation ActuationWorklogViewController {
@@ -70,6 +80,8 @@ using intelligence::actor::kSpacingLarge;
   ActuationHeaderContentVariants* _headerContentVariants;
   // Offscreen header for content-independent height calculation.
   IntelligenceHeaderView* _sizingHeaderView;
+  // Action of the header's primary button.
+  ActuationHeaderPrimaryAction _headerPrimaryAction;
   // Intervention displayed by `_interventionView`, if any.
   ActuationInterventionData* _intervention;
 
@@ -82,6 +94,7 @@ using intelligence::actor::kSpacingLarge;
   self = [super initWithNibName:nil bundle:nil];
   if (self) {
     _displayMode = ActuationWorklogDisplayModeCompact;
+    _headerPrimaryAction = ActuationHeaderPrimaryAction::kStop;
     _actuationActive = NO;
   }
   return self;
@@ -137,8 +150,18 @@ using intelligence::actor::kSpacingLarge;
     return;
   }
   _actuationActive = active;
-  _headerView.loading = active;
+  _fullView.actuating = active;
+  _headerView.activity = active ? IntelligenceHeaderActivity::kActive
+                                : IntelligenceHeaderActivity::kIdle;
   [self updateVisibility];
+}
+
+- (void)setHeaderPrimaryAction:(ActuationHeaderPrimaryAction)action {
+  if (_headerPrimaryAction == action) {
+    return;
+  }
+  _headerPrimaryAction = action;
+  _headerView.primaryItem = [self createPrimaryItem];
 }
 
 - (void)setHeaderContentVariants:(ActuationHeaderContentVariants*)variants {
@@ -179,7 +202,8 @@ using intelligence::actor::kSpacingLarge;
 - (void)reset {
   _headerContentVariants = nil;
   [_headerView reset];
-  _headerView.primaryItem = [self createCloseItem];
+  _headerPrimaryAction = ActuationHeaderPrimaryAction::kStop;
+  _headerView.primaryItem = [self createPrimaryItem];
   [_compactView reset];
   [_fullView reset];
   [_scrollView setContentOffset:CGPointZero animated:NO];
@@ -218,31 +242,48 @@ using intelligence::actor::kSpacingLarge;
 
 #pragma mark - Private
 
-// Handles close button tap to request stopping the active actuation task.
-- (void)stopActuationButtonTapped {
-  [self.mutator stopActuation];
+// Creates the primary button accessory of `_headerView` for
+// `_headerPrimaryAction`.
+- (IntelligenceHeaderItem*)createPrimaryItem {
+  switch (_headerPrimaryAction) {
+    case ActuationHeaderPrimaryAction::kPause:
+      return [self createPauseItem];
+    case ActuationHeaderPrimaryAction::kStop:
+      return [self createCloseItem];
+  }
+}
+
+// Creates the pause button accessory for `_headerView`.
+- (IntelligenceHeaderItem*)createPauseItem {
+  // The mocks use the stop symbol for the pause button.
+  return [IntelligenceHeaderItem
+           itemWithIdentifier:kPauseHeaderItemIdentifier
+                         icon:SymbolWithPointSize(SymbolStopFill,
+                                                  kHeaderButtonPointSize)
+                        title:kPauseButtonTitle
+      accessibilityIdentifier:
+          kActuationHeaderPauseButtonAccessibilityIdentifier];
 }
 
 // Creates the close button accessory for `_headerView`.
 - (IntelligenceHeaderItem*)createCloseItem {
-  __weak __typeof(self) weakSelf = self;
-  UIAction* closeAction = [UIAction actionWithHandler:^(UIAction*) {
-    [weakSelf stopActuationButtonTapped];
-  }];
   return [IntelligenceHeaderItem
-                 itemWithIcon:SymbolWithPointSize(SymbolXMark,
-                                                  kCloseButtonPointSize)
+           itemWithIdentifier:kCloseHeaderItemIdentifier
+                         icon:SymbolWithPointSize(SymbolXMark,
+                                                  kHeaderButtonPointSize)
                         title:l10n_util::GetNSString(IDS_CLOSE)
-      accessibilityIdentifier:kActuationHeaderCloseButtonAccessibilityIdentifier
-                       action:closeAction];
+      accessibilityIdentifier:
+          kActuationHeaderCloseButtonAccessibilityIdentifier];
 }
 
 // Creates the view hierarchy.
 - (void)setupSubviews {
   _headerView = [[IntelligenceHeaderView alloc] initWithFrame:CGRectZero];
   _headerView.accessibilityIdentifier = kActuationHeaderAccessibilityIdentifier;
-  _headerView.loading = _actuationActive;
-  _headerView.primaryItem = [self createCloseItem];
+  _headerView.delegate = self;
+  _headerView.activity = _actuationActive ? IntelligenceHeaderActivity::kActive
+                                          : IntelligenceHeaderActivity::kIdle;
+  _headerView.primaryItem = [self createPrimaryItem];
   _headerView.translatesAutoresizingMaskIntoConstraints = NO;
   [self.view addSubview:_headerView];
 
@@ -263,6 +304,7 @@ using intelligence::actor::kSpacingLarge;
 
   _fullView = [[ActuationWorklogView alloc] initWithFrame:CGRectZero];
   _fullView.delegate = self;
+  _fullView.actuating = _actuationActive;
   _fullView.translatesAutoresizingMaskIntoConstraints = NO;
   [_scrollView addSubview:_fullView];
 
@@ -386,6 +428,19 @@ using intelligence::actor::kSpacingLarge;
 - (void)interventionView:(ActuationInterventionView*)view
         didTriggerAction:(ActuationInterventionAction*)action {
   [self.mutator didTriggerInterventionAction:action];
+}
+
+#pragma mark - IntelligenceHeaderViewDelegate
+
+- (void)headerView:(IntelligenceHeaderView*)headerView
+    didTriggerItemWithIdentifier:(NSString*)identifier {
+  if ([identifier isEqualToString:kCloseHeaderItemIdentifier]) {
+    [self.mutator stopActuation];
+  } else if ([identifier isEqualToString:kPauseHeaderItemIdentifier]) {
+    [self.mutator pauseActuation];
+  } else {
+    NOTREACHED();
+  }
 }
 
 @end

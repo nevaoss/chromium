@@ -12,6 +12,7 @@
 #import "components/autofill/core/common/autofill_prefs.h"
 #import "components/bookmarks/common/bookmark_pref_names.h"
 #import "components/bookmarks/managed/managed_bookmarks_policy_handler.h"
+#import "components/browsing_data/core/pref_names.h"
 #import "components/collaboration/public/pref_names.h"
 #import "components/commerce/core/pref_names.h"
 #import "components/component_updater/pref_names.h"
@@ -64,6 +65,7 @@
 #import "components/unified_consent/pref_names.h"
 #import "components/variations/pref_names.h"
 #import "components/variations/service/variations_service.h"
+#import "ios/chrome/browser/enterprise/data_protection/public/pref_names.h"
 #import "ios/chrome/browser/policy/model/browser_signin_policy_handler.h"
 #import "ios/chrome/browser/policy/model/gemini_spark_settings_policy_handler.h"
 #import "ios/chrome/browser/policy/model/new_tab_page_location_policy_handler.h"
@@ -84,6 +86,9 @@ constexpr auto kSimplePolicyMap = std::to_array<PolicyToPreferenceMapEntry>({
   { policy::key::kAllowChromeDataInBackups,
     prefs::kAllowChromeDataInBackups,
     base::Value::Type::BOOLEAN },
+  { policy::key::kAllowDeletingBrowserHistory,
+    prefs::kAllowDeletingBrowserHistory,
+    base::Value::Type::BOOLEAN },
   { policy::key::kAppStoreRatingEnabled,
     prefs::kAppStoreRatingPolicyEnabled,
     base::Value::Type::BOOLEAN },
@@ -101,6 +106,9 @@ constexpr auto kSimplePolicyMap = std::to_array<PolicyToPreferenceMapEntry>({
     base::Value::Type::BOOLEAN },
   { policy::key::kDisableSafeBrowsingProceedAnyway,
     prefs::kSafeBrowsingProceedAnywayDisabled,
+    base::Value::Type::BOOLEAN },
+  { policy::key::kDisableScreenshots,
+    enterprise_data_protection::kDisableScreenshots,
     base::Value::Type::BOOLEAN },
   { policy::key::kEditBookmarksEnabled,
     bookmarks::prefs::kEditBookmarksEnabled,
@@ -242,6 +250,9 @@ std::unique_ptr<policy::ConfigurationPolicyHandlerList> BuildPolicyHandlerList(
         entry.policy_name, entry.preference_path, entry.value_type));
   }
 
+  handlers->AddHandler(std::make_unique<policy::BooleanDisablingPolicyHandler>(
+      policy::key::kAllowDeletingBrowserHistory,
+      browsing_data::prefs::kDeleteBrowsingHistory));
   handlers->AddHandler(std::make_unique<policy::BooleanDisablingPolicyHandler>(
       policy::key::kAutofillAddressEnabled,
       autofill::prefs::kAutofillProfileEnabled));

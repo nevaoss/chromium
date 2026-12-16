@@ -163,6 +163,7 @@
 #include "third_party/blink/renderer/core/dom/scroll_marker_pseudo_element.h"
 #include "third_party/blink/renderer/core/dom/shadow_root.h"
 #include "third_party/blink/renderer/core/dom/slot_assignment.h"
+#include "third_party/blink/renderer/core/dom/slot_assignment_recalc_forbidden_scope.h"
 #include "third_party/blink/renderer/core/dom/space_split_string.h"
 #include "third_party/blink/renderer/core/dom/text.h"
 #include "third_party/blink/renderer/core/dom/user_action_element_traversal.h"
@@ -232,7 +233,6 @@
 #include "third_party/blink/renderer/core/html/html_table_rows_collection.h"
 #include "third_party/blink/renderer/core/html/html_template_element.h"
 #include "third_party/blink/renderer/core/html/menu_safe_triangle.h"
-#include "third_party/blink/renderer/core/html/nesting_level_incrementer.h"
 #include "third_party/blink/renderer/core/html/parser/fragment_parser.h"
 #include "third_party/blink/renderer/core/html/parser/html_element_stack.h"
 #include "third_party/blink/renderer/core/html/parser/html_parser_idioms.h"
@@ -4520,26 +4520,31 @@ void Element::MovedFrom(ContainerNode& old_parent) {
   DCHECK(!GetDocument().StatePreservingAtomicMoveInProgress());
 
   UpdateSubframeThrottlingAfterMove(*this);
+}
 
-  // `old_parent` can be the document.
-  if (!old_parent.IsElementNode()) {
+void Element::UpdateFocusWithinAfterMove(Element* old_focus_within_parent) {
+  DCHECK(!GetDocument().StatePreservingAtomicMoveInProgress());
+  DCHECK(old_focus_within_parent);
+  DCHECK(old_focus_within_parent->HasFocusWithin());
+
+  Element* new_focus_within_parent = UserActionElementTraversal::Next(*this);
+  if (old_focus_within_parent == new_focus_within_parent) {
     return;
   }
 
-  Element* focused_element = GetDocument().FocusedElement();
-  Element* new_parent_element = parentElement();
-  Element* old_parent_element = &To<Element>(old_parent);
-  if (focused_element && old_parent.HasFocusWithin() &&
-      contains(focused_element) && old_parent != *new_parent_element) {
-    Element* common_ancestor = To<Element>(old_parent_element->CommonAncestor(
-        *new_parent_element, UserActionElementParent));
+  Element* common_ancestor =
+      new_focus_within_parent
+          ? DynamicTo<Element>(old_focus_within_parent->CommonAncestor(
+                *new_focus_within_parent, UserActionElementParent))
+          : nullptr;
 
-    // The "focus within" flag is set separately on each ancestor, and affects
-    // the :focus-within CSS property. We set it to the right value here because
-    // we skipped the step that sets it on removal/insertion.
-    old_parent_element->SetHasFocusWithinUpToAncestor(
-        false, common_ancestor, /*need_snap_container_search=*/false);
-    new_parent_element->SetHasFocusWithinUpToAncestor(
+  // The "focus within" flag is set separately on each ancestor, and affects
+  // the :focus-within CSS property. We set it to the right value here because
+  // we skipped the step that sets it on removal/insertion.
+  old_focus_within_parent->SetHasFocusWithinUpToAncestor(
+      false, common_ancestor, /*need_snap_container_search=*/false);
+  if (new_focus_within_parent) {
+    new_focus_within_parent->SetHasFocusWithinUpToAncestor(
         true, common_ancestor, /*need_snap_container_search=*/false);
   }
 }
@@ -7102,10 +7107,7 @@ void Element::UpdateAncestorWithDirAuto(UpdateAncestorTraversal traversal) {
 
 ShadowRoot& Element::CreateAndAttachShadowRoot(ShadowRootMode type,
                                                SlotAssignmentMode mode) {
-#if DCHECK_IS_ON()
-  NestingLevelIncrementer slot_assignment_recalc_forbidden_scope(
-      GetDocument().SlotAssignmentRecalcForbiddenRecursionDepth());
-#endif
+  SlotAssignmentRecalcForbiddenScope forbid_slot_recalc(GetDocument());
   EventDispatchForbiddenScope assert_no_event_dispatch;
   ScriptForbiddenScope forbid_script;
 
@@ -7626,8 +7628,7 @@ const ComputedStyle* Element::RecalcHighlightStyles(
     }
   }
 
-  if (RuntimeEnabledFeatures::SearchTextHighlightPseudoEnabled() &&
-      new_style.HasPseudoElementStyle(kPseudoIdSearchText)) {
+  if (new_style.HasPseudoElementStyle(kPseudoIdSearchText)) {
     const ComputedStyle* highlight_parent_current =
         parent_highlights ? parent_highlights->SearchTextCurrent() : nullptr;
     if (ShouldRecalcHighlightPseudoStyle(highlight_recalc,
@@ -9867,22 +9868,11 @@ const ColumnPseudoElementsVector* Element::GetColumnPseudoElements() const {
 }
 
 void Element::ClearColumnPseudoElements(wtf_size_t to_keep) {
-  NodeRareData* data = RareData();
-  if (!data) {
-    return;
+  if (NodeRareData* data = RareData()) {
+    // Disposing each ::column also disposes its ::scroll-marker (see
+    // ColumnPseudoElement::Dispose()).
+    data->ClearColumnPseudoElements(to_keep);
   }
-  wtf_size_t idx = 0u;
-  if (const ColumnPseudoElementsVector* column_pseudo_elements =
-          data->GetColumnPseudoElements()) {
-    for (PseudoElement* column_pseudo_element : *column_pseudo_elements) {
-      if (++idx > to_keep) {
-        if (NodeRareData* column_data = column_pseudo_element->RareData()) {
-          column_data->ClearPseudoElements();
-        }
-      }
-    }
-  }
-  data->ClearColumnPseudoElements(to_keep);
 }
 
 void Element::SetScrollbarPseudoElementStylesDependOnFontMetrics(bool value) {
@@ -10845,11 +10835,6 @@ const ComputedStyle* Element::EnsureOwnComputedStyle(
     return element_style;
   }
 
-  if (pseudo_element_specifier == kPseudoIdSearchText &&
-      !RuntimeEnabledFeatures::SearchTextHighlightPseudoEnabled()) {
-    return nullptr;
-  }
-
   if (pseudo_element_specifier == kPseudoIdScrollMarker &&
       !style_recalc_context
            .has_scroller_ancestor_with_scroll_marker_group_property) {
@@ -10898,9 +10883,13 @@ const ComputedStyle* Element::EnsureOwnComputedStyle(
   if (IsHighlightPseudoElement(pseudo_element_specifier)) {
     const ComputedStyle* highlight_element_style = nullptr;
     if (Element* parent = LayoutTreeBuilderTraversal::ParentElement(*this)) {
+      const StyleHighlightData& parent_highlights =
+          parent->GetComputedStyle()->HighlightData();
       highlight_element_style =
-          parent->GetComputedStyle()->HighlightData().Style(
-              pseudo_element_specifier, pseudo_argument);
+          pseudo_element_specifier == kPseudoIdHighlight
+              ? parent_highlights.CustomHighlightOrUniversal(pseudo_argument)
+              : parent_highlights.Style(pseudo_element_specifier,
+                                        pseudo_argument);
     }
     style_request.parent_override = highlight_element_style;
     // All properties that apply to highlight pseudos are treated as inherited,
@@ -12527,6 +12516,8 @@ void Element::UpdateFocusgroupInShadowRootIfNeeded() {
 void Element::WillModifyAttribute(const QualifiedName& name,
                                   const AtomicString& old_value,
                                   const AtomicString& new_value) {
+  SlotAssignmentRecalcInProgressScope::CheckNotActive(
+      SlotAssignmentInvariant::kNoDOMMutation);
   if (name == html_names::kNameAttr) {
     UpdateName(old_value, new_value);
   }

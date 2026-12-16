@@ -4,6 +4,7 @@
 
 #include "media/filters/symphonia_demuxer.h"
 
+#include <array>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -16,6 +17,7 @@
 #include "base/files/scoped_temp_dir.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
+#include "base/memory/raw_ptr.h"
 #include "base/run_loop.h"
 #include "base/synchronization/lock.h"
 #include "base/task/sequenced_task_runner.h"
@@ -24,6 +26,7 @@
 #include "base/task/thread_pool/thread_pool_instance.h"
 #include "base/test/bind.h"
 #include "base/test/gmock_callback_support.h"
+#include "base/test/metrics/histogram_tester.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/test/task_environment.h"
 #include "base/test/test_future.h"
@@ -40,6 +43,9 @@
 #include "media/base/test_data_util.h"
 #include "media/base/timestamp_constants.h"
 #include "media/filters/demuxer_manager.h"
+#if BUILDFLAG(ENABLE_FFMPEG)
+#include "media/filters/ffmpeg_demuxer.h"
+#endif  // BUILDFLAG(ENABLE_FFMPEG)
 #include "media/filters/file_data_source.h"
 #include "media/filters/mock_demuxer_manager_client.h"
 #include "testing/gmock/include/gmock/gmock.h"
@@ -70,7 +76,8 @@ class UnknownSizeFileDataSource : public FileDataSource {
 
 // A `FileDataSource` that can hold reads until `Abort()` or `Stop()`, like a
 // slow network source. This makes races between in-flight blocking work and
-// teardown deterministic.
+// teardown deterministic. It also records whether it was stopped, since
+// `FileDataSource::Stop()` itself does nothing.
 class BlockingFileDataSource : public FileDataSource {
  public:
   // Holds every read issued after this call. Runs `on_read_held` when the first
@@ -125,8 +132,17 @@ class BlockingFileDataSource : public FileDataSource {
   }
 
   void Stop() override {
+    {
+      base::AutoLock lock(lock_);
+      stopped_ = true;
+    }
     ReleaseHeldRead();
     FileDataSource::Stop();
+  }
+
+  bool stopped() {
+    base::AutoLock lock(lock_);
+    return stopped_;
   }
 
  private:
@@ -148,13 +164,35 @@ class BlockingFileDataSource : public FileDataSource {
   bool fail_reads_ GUARDED_BY(lock_) = false;
   base::OnceClosure on_read_held_ GUARDED_BY(lock_);
   DataSource::ReadCB held_read_cb_ GUARDED_BY(lock_);
+  bool stopped_ GUARDED_BY(lock_) = false;
+};
+
+// The per-container `kSymphonia*Demuxing` features.
+std::vector<base::test::FeatureRef> SymphoniaContainerFeatures() {
+  return {kSymphoniaAacDemuxing, kSymphoniaFlacDemuxing, kSymphoniaIsomDemuxing,
+          kSymphoniaMkvDemuxing, kSymphoniaMp3Demuxing,  kSymphoniaOggDemuxing,
+          kSymphoniaRiffDemuxing};
+}
+
+// Sets feature state. Used as a base class so the state is set before a
+// fixture's `TaskEnvironment` starts threads that may read features.
+class ScopedFeatureState {
+ protected:
+  ScopedFeatureState(const std::vector<base::test::FeatureRef>& enabled,
+                     const std::vector<base::test::FeatureRef>& disabled) {
+    feature_list_.InitWithFeatures(enabled, disabled);
+  }
+
+ private:
+  base::test::ScopedFeatureList feature_list_;
 };
 
 }  // namespace
 
-class SymphoniaDemuxerTest : public testing::Test {
+class SymphoniaDemuxerTest : public testing::Test, public ScopedFeatureState {
  public:
-  SymphoniaDemuxerTest() = default;
+  SymphoniaDemuxerTest()
+      : SymphoniaDemuxerTest(SymphoniaContainerFeatures(), {}) {}
   ~SymphoniaDemuxerTest() override {
     if (demuxer_) {
       demuxer_->Stop();
@@ -174,8 +212,9 @@ class SymphoniaDemuxerTest : public testing::Test {
   }
 
   void CreateDemuxerForFile(const base::FilePath& path) {
-    auto data_source = std::make_unique<FileDataSource>();
+    auto data_source = std::make_unique<BlockingFileDataSource>();
     CHECK(data_source->Initialize(path));
+    file_data_source_ = data_source.get();
     CreateDemuxerForDataSource(std::move(data_source));
   }
 
@@ -186,14 +225,14 @@ class SymphoniaDemuxerTest : public testing::Test {
         base::DoNothing(),
         base::BindRepeating(&SymphoniaDemuxerTest::OnMediaTracksUpdated,
                             base::Unretained(this)),
-        media_log_.Clone());
+        media_log_.Clone(), allow_fallback_);
   }
 
   void InitializeDemuxer(PipelineStatus expected_status = PIPELINE_OK) {
     EXPECT_CALL(host_, SetDuration(_)).Times(AnyNumber());
     base::test::TestFuture<PipelineStatus> status;
     demuxer_->Initialize(&host_, status.GetCallback());
-    EXPECT_EQ(status.Get(), expected_status);
+    EXPECT_EQ(status.Get(), expected_status) << status.Get().message();
   }
 
   SymphoniaDemuxerStream* GetStream(DemuxerStream::Type type) {
@@ -253,17 +292,53 @@ class SymphoniaDemuxerTest : public testing::Test {
     }
   }
 
+  // Expects that the demuxer did not stop `data_source_`, so that another
+  // demuxer can still read it. Only for data sources made by
+  // `CreateDemuxerForFile()`.
+  void ExpectDataSourceNotStopped() {
+    EXPECT_FALSE(file_data_source_->stopped());
+    std::array<uint8_t, 4> buffer;
+    base::test::TestFuture<int> bytes_read;
+    data_source_->Read(0, buffer, bytes_read.GetCallback());
+    EXPECT_EQ(bytes_read.Get(), static_cast<int>(buffer.size()));
+  }
+
  protected:
   using ReadFuture = base::test::TestFuture<DemuxerStream::Status,
                                             DemuxerStream::DecoderBufferVector>;
 
+  SymphoniaDemuxerTest(const std::vector<base::test::FeatureRef>& enabled,
+                       const std::vector<base::test::FeatureRef>& disabled)
+      : ScopedFeatureState(enabled, disabled) {}
+
+  // Expects that initialization recorded `outcome` to UMA, and `container`
+  // as the fallback container if set.
+  void ExpectInitOutcome(SymphoniaDemuxer::InitOutcome outcome,
+                         std::optional<container_names::MediaContainerName>
+                             container = std::nullopt) {
+    histogram_tester_.ExpectUniqueSample(
+        "Media.Audio.Symphonia.DemuxerInitResult", outcome, 1);
+    if (container) {
+      histogram_tester_.ExpectUniqueSample(
+          "Media.Audio.Symphonia.DemuxerFallbackContainer", *container, 1);
+    } else {
+      histogram_tester_.ExpectTotalCount(
+          "Media.Audio.Symphonia.DemuxerFallbackContainer", 0);
+    }
+  }
+
   base::test::TaskEnvironment task_environment_;
+  base::HistogramTester histogram_tester_;
   base::ScopedTempDir temp_dir_;
   StrictMock<MockDemuxerHost> host_;
   NiceMock<MockMediaLog> media_log_;
   std::unique_ptr<FileDataSource> data_source_;
+  // `data_source_`, if made by `CreateDemuxerForFile()`.
+  raw_ptr<BlockingFileDataSource> file_data_source_ = nullptr;
   std::unique_ptr<SymphoniaDemuxer> demuxer_;
   std::unique_ptr<MediaTracks> media_tracks_;
+  // Passed to the demuxer created by `CreateDemuxer*()`.
+  bool allow_fallback_ = true;
   // Run when the demuxer publishes its tracks, which happens on the media
   // sequence after probing and before the first packet read is posted.
   base::OnceClosure on_media_tracks_updated_;
@@ -290,6 +365,7 @@ TEST_F(SymphoniaDemuxerTest, InitializeWav) {
   EXPECT_EQ(demuxer_->GetContainerForMetrics(),
             container_names::MediaContainerName::kContainerWAV);
   EXPECT_GE(demuxer_->GetMemoryUsage(), 0);
+  ExpectInitOutcome(SymphoniaDemuxer::InitOutcome::kSuccess);
 }
 
 TEST_F(SymphoniaDemuxerTest, ReadsAllPacketsWav) {
@@ -346,6 +422,67 @@ TEST_F(SymphoniaDemuxerTest, InitializeFlac) {
             container_names::MediaContainerName::kContainerFLAC);
 }
 
+TEST_F(SymphoniaDemuxerTest, FlacSampleFormatFollowsBitDepth) {
+  struct {
+    const char* filename;
+    SampleFormat expected;
+  } constexpr kCases[] = {
+      {"bear.flac", kSampleFormatS16},
+      {"sfx.flac", kSampleFormatS32},
+      {"sine-s32-stereo.flac", kSampleFormatS32},
+  };
+  for (const auto& test_case : kCases) {
+    SCOPED_TRACE(test_case.filename);
+    CreateDemuxer(test_case.filename);
+    InitializeDemuxer();
+    SymphoniaDemuxerStream* stream = GetStream(DemuxerStream::AUDIO);
+    ASSERT_NE(stream, nullptr);
+    EXPECT_EQ(stream->audio_decoder_config().sample_format(),
+              test_case.expected);
+    demuxer_->Stop();
+    demuxer_.reset();
+    testing::Mock::VerifyAndClearExpectations(&host_);
+  }
+}
+
+#if BUILDFLAG(ENABLE_FFMPEG)
+// SymphoniaDemuxer must report the same FLAC sample format as FFmpegDemuxer.
+TEST_F(SymphoniaDemuxerTest, FlacSampleFormatMatchesFFmpegDemuxer) {
+  for (const char* filename :
+       {"bear.flac", "sfx.flac", "sine-s32-stereo.flac"}) {
+    SCOPED_TRACE(filename);
+    FileDataSource data_source;
+    ASSERT_TRUE(data_source.Initialize(GetTestDataFilePath(filename)));
+    FFmpegDemuxer ffmpeg_demuxer(
+        base::SingleThreadTaskRunner::GetCurrentDefault(), &data_source,
+        base::DoNothing(), base::DoNothing(), &media_log_,
+        /*is_local_file=*/true);
+    EXPECT_CALL(host_, SetDuration(_)).Times(AnyNumber());
+    base::test::TestFuture<PipelineStatus> status;
+    ffmpeg_demuxer.Initialize(&host_, status.GetCallback());
+    ASSERT_EQ(status.Get(), PIPELINE_OK);
+    DemuxerStream* ffmpeg_stream = nullptr;
+    for (DemuxerStream* stream : ffmpeg_demuxer.GetAllStreams()) {
+      if (stream->type() == DemuxerStream::AUDIO) {
+        ffmpeg_stream = stream;
+      }
+    }
+    ASSERT_NE(ffmpeg_stream, nullptr);
+    ffmpeg_demuxer.Stop();
+
+    CreateDemuxer(filename);
+    InitializeDemuxer();
+    SymphoniaDemuxerStream* stream = GetStream(DemuxerStream::AUDIO);
+    ASSERT_NE(stream, nullptr);
+    EXPECT_EQ(stream->audio_decoder_config().sample_format(),
+              ffmpeg_stream->audio_decoder_config().sample_format());
+    demuxer_->Stop();
+    demuxer_.reset();
+    testing::Mock::VerifyAndClearExpectations(&host_);
+  }
+}
+#endif  // BUILDFLAG(ENABLE_FFMPEG)
+
 TEST_F(SymphoniaDemuxerTest, InitializeMp3) {
   CreateDemuxer("sfx.mp3");
   InitializeDemuxer();
@@ -365,13 +502,150 @@ TEST_F(SymphoniaDemuxerTest, InitializeMp3) {
 }
 
 TEST_F(SymphoniaDemuxerTest, InitializeFailsWithTruncatedHeader) {
-  CreateDemuxerWithContents("RIFF");
+  // A WAVE file header with no chunks after it. Symphonia recognizes the
+  // container but can't read it, which is an error rather than a fallback.
+  CreateDemuxerWithContents(std::string_view("RIFF\x04\0\0\0WAVE", 12));
   InitializeDemuxer(DEMUXER_ERROR_COULD_NOT_OPEN);
+  ExpectInitOutcome(SymphoniaDemuxer::InitOutcome::kError);
 }
 
-TEST_F(SymphoniaDemuxerTest, InitializeFailsWithInvalidData) {
+TEST_F(SymphoniaDemuxerTest, UnrecognizedContainerFallsBack) {
+  CreateDemuxerWithContents("GARBAGE NOT MEDIA DATA");
+  InitializeDemuxer(DEMUXER_ERROR_SYMPHONIA_UNSUPPORTED);
+  EXPECT_EQ(media_tracks_, nullptr);
+  ExpectInitOutcome(
+      SymphoniaDemuxer::InitOutcome::kFallbackSniffedContainerDisabled,
+      container_names::MediaContainerName::kContainerUnknown);
+
+  demuxer_->Stop();
+  ExpectDataSourceNotStopped();
+}
+
+TEST_F(SymphoniaDemuxerTest, VideoTrackFallsBack) {
+  CreateDemuxer("bear-320x240.webm");
+  InitializeDemuxer(DEMUXER_ERROR_SYMPHONIA_UNSUPPORTED);
+  EXPECT_EQ(media_tracks_, nullptr);
+  ExpectInitOutcome(SymphoniaDemuxer::InitOutcome::kFallbackVideoTrack,
+                    container_names::MediaContainerName::kContainerWEBM);
+
+  demuxer_->Stop();
+  ExpectDataSourceNotStopped();
+}
+
+class SymphoniaDemuxerRiffDisabledTest : public SymphoniaDemuxerTest {
+ public:
+  SymphoniaDemuxerRiffDisabledTest()
+      : SymphoniaDemuxerTest(/*enabled=*/{kSymphoniaFlacDemuxing},
+                             /*disabled=*/{kSymphoniaRiffDemuxing}) {}
+};
+
+TEST_F(SymphoniaDemuxerRiffDisabledTest, DisabledContainerFallsBack) {
+  CreateDemuxer("sfx_s16le.wav");
+  InitializeDemuxer(DEMUXER_ERROR_SYMPHONIA_UNSUPPORTED);
+  EXPECT_EQ(media_tracks_, nullptr);
+  ExpectInitOutcome(
+      SymphoniaDemuxer::InitOutcome::kFallbackSniffedContainerDisabled,
+      container_names::MediaContainerName::kContainerWAV);
+
+  demuxer_->Stop();
+  ExpectDataSourceNotStopped();
+}
+
+TEST_F(SymphoniaDemuxerRiffDisabledTest, EnabledContainerStillPlays) {
+  CreateDemuxer("sfx.flac");
+  InitializeDemuxer();
+  ExpectReadsAllPackets();
+}
+
+class SymphoniaDemuxerMp3OnlyTest : public SymphoniaDemuxerTest {
+ public:
+  SymphoniaDemuxerMp3OnlyTest()
+      : SymphoniaDemuxerTest(/*enabled=*/{kSymphoniaMp3Demuxing},
+                             /*disabled=*/{kSymphoniaFlacDemuxing}) {}
+};
+
+namespace {
+
+// Returns an empty ID3v2.4 tag.
+std::string EmptyId3v2Tag() {
+  return std::string("ID3\x04\0\0\0\0\0\0", 10);
+}
+
+std::string ReadTestFile(std::string_view name) {
+  std::string contents;
+  CHECK(base::ReadFileToString(GetTestDataFilePath(name), &contents));
+  return contents;
+}
+
+}  // namespace
+
+TEST_F(SymphoniaDemuxerMp3OnlyTest, FallsBackForId3TaggedAdts) {
+  // `DetermineContainer()` alone reports MP3 for anything after an ID3 tag.
+  // The ADTS data after the tag decides the container.
+  CreateDemuxerWithContents(EmptyId3v2Tag() + ReadTestFile("sfx.adts"));
+  InitializeDemuxer(DEMUXER_ERROR_SYMPHONIA_UNSUPPORTED);
+  ExpectInitOutcome(
+      SymphoniaDemuxer::InitOutcome::kFallbackSniffedContainerDisabled,
+      container_names::MediaContainerName::kContainerAAC);
+}
+
+TEST_F(SymphoniaDemuxerMp3OnlyTest, FallsBackWhenProbedContainerIsDisabled) {
+  // Two ID3 tags before FLAC data. The sniff skips only the first tag, so the
+  // stream looks like MP3, which is enabled, but Symphonia finds FLAC, which
+  // is not.
+  const std::string flac = ReadTestFile("sfx.flac");
+  ASSERT_EQ(container_names::DetermineContainer(
+                base::as_byte_span(EmptyId3v2Tag() + flac)),
+            container_names::MediaContainerName::kContainerMP3);
+
+  CreateDemuxerWithContents(EmptyId3v2Tag() + EmptyId3v2Tag() + flac);
+  InitializeDemuxer(DEMUXER_ERROR_SYMPHONIA_UNSUPPORTED);
+  EXPECT_EQ(media_tracks_, nullptr);
+  ExpectInitOutcome(
+      SymphoniaDemuxer::InitOutcome::kFallbackProbedContainerDisabled,
+      container_names::MediaContainerName::kContainerFLAC);
+}
+
+class SymphoniaDemuxerFlacOnlyTest : public SymphoniaDemuxerTest {
+ public:
+  SymphoniaDemuxerFlacOnlyTest()
+      : SymphoniaDemuxerTest(/*enabled=*/{kSymphoniaFlacDemuxing},
+                             /*disabled=*/{kSymphoniaMp3Demuxing}) {}
+};
+
+TEST_F(SymphoniaDemuxerFlacOnlyTest, PlaysId3TaggedFlac) {
+  CreateDemuxerWithContents(EmptyId3v2Tag() + ReadTestFile("sfx.flac"));
+  InitializeDemuxer();
+  ExpectInitOutcome(SymphoniaDemuxer::InitOutcome::kSuccess);
+}
+
+TEST_F(SymphoniaDemuxerRiffDisabledTest,
+       PlaysDisabledContainerWithoutFallback) {
+  allow_fallback_ = false;
+  CreateDemuxer("sfx_s16le.wav");
+  InitializeDemuxer();
+  ExpectReadsAllPackets();
+  ExpectInitOutcome(SymphoniaDemuxer::InitOutcome::kSuccess);
+}
+
+TEST_F(SymphoniaDemuxerTest, PlaysAudioOfVideoFileWithoutFallback) {
+  allow_fallback_ = false;
+  CreateDemuxer("bear-320x240.webm");
+  InitializeDemuxer();
+  ASSERT_NE(media_tracks_, nullptr);
+  ASSERT_EQ(media_tracks_->tracks().size(), 1u);
+  EXPECT_EQ(media_tracks_->tracks()[0]->type(), MediaTrack::Type::kAudio);
+}
+
+TEST_F(SymphoniaDemuxerTest, UnrecognizedContainerFailsWithoutFallback) {
+  allow_fallback_ = false;
   CreateDemuxerWithContents("GARBAGE NOT MEDIA DATA");
   InitializeDemuxer(DEMUXER_ERROR_COULD_NOT_OPEN);
+  ExpectInitOutcome(SymphoniaDemuxer::InitOutcome::kError);
+
+  // Without a fallback, stopping the demuxer stops the data source as usual.
+  demuxer_->Stop();
+  EXPECT_TRUE(file_data_source_->stopped());
 }
 
 TEST_F(SymphoniaDemuxerTest, StopAbortsPendingRead) {
@@ -594,7 +868,7 @@ TEST_F(SymphoniaDemuxerTest, SeekPastEndEndsStream) {
 }
 
 TEST_F(SymphoniaDemuxerTest, OnlyFirstAudioTrackStartsEnabled) {
-  CreateDemuxer("multitrack-3video-2audio.webm");
+  CreateDemuxer("multitrack-2audio.webm");
   InitializeDemuxer();
 
   std::vector<raw_ptr<DemuxerStream>> streams = demuxer_->GetAllStreams();
@@ -609,12 +883,36 @@ TEST_F(SymphoniaDemuxerTest, OnlyFirstAudioTrackStartsEnabled) {
   ASSERT_EQ(media_tracks_->tracks().size(), 2u);
   EXPECT_TRUE(media_tracks_->tracks()[0]->enabled());
   EXPECT_FALSE(media_tracks_->tracks()[1]->enabled());
+  EXPECT_EQ(media_tracks_->tracks()[0]->track_id(), MediaTrack::Id("1"));
+  EXPECT_EQ(media_tracks_->tracks()[1]->track_id(), MediaTrack::Id("2"));
   EXPECT_EQ(demuxer_->GetContainerForMetrics(),
             container_names::MediaContainerName::kContainerWEBM);
 
   // Packets for the disabled track are dropped rather than buffered.
   ExpectReadsAllPackets();
   EXPECT_EQ(disabled_stream->GetMemoryUsage(), 0);
+}
+
+TEST_F(SymphoniaDemuxerTest, NumbersTracksFromOne) {
+  // Ogg identifies tracks by stream serial number. Like `FFmpegDemuxer`, the
+  // track is reported as track 1 instead.
+  CreateDemuxer("sfx.ogg");
+  InitializeDemuxer();
+
+  ASSERT_NE(media_tracks_, nullptr);
+  ASSERT_EQ(media_tracks_->tracks().size(), 1u);
+  EXPECT_EQ(media_tracks_->tracks()[0]->track_id(), MediaTrack::Id("1"));
+  EXPECT_EQ(media_tracks_->tracks()[0]->stream_id(), 1);
+
+  SymphoniaDemuxerStream* stream = GetStream(DemuxerStream::AUDIO);
+  ASSERT_NE(stream, nullptr);
+  EXPECT_EQ(stream->media_track_id(), MediaTrack::Id("1"));
+
+  // Track changes use the same ID.
+  base::test::TestFuture<DemuxerStream*> enabled;
+  demuxer_->OnTracksChanged(DemuxerStream::AUDIO, MediaTrack::Id("1"),
+                            base::TimeDelta(), enabled.GetCallback());
+  EXPECT_EQ(enabled.Get(), stream);
 }
 
 TEST_F(SymphoniaDemuxerTest, UnknownDurationIsSetAtEndOfStream) {
@@ -649,7 +947,7 @@ TEST_F(SymphoniaDemuxerTest, ConstructedOnMainThreadAndUsedOnMediaSequence) {
       base::ThreadPool::CreateSequencedTaskRunner({});
   demuxer_ = std::make_unique<SymphoniaDemuxer>(
       media_task_runner, data_source_.get(), base::DoNothing(),
-      base::DoNothing(), media_log_.Clone());
+      base::DoNothing(), media_log_.Clone(), /*allow_fallback=*/true);
 
   EXPECT_CALL(host_, SetDuration(_));
   base::test::TestFuture<PipelineStatus> init_status;
@@ -670,12 +968,20 @@ TEST_F(SymphoniaDemuxerTest, ConstructedOnMainThreadAndUsedOnMediaSequence) {
 
 namespace {
 
-// Sets the state of `kSymphoniaDemuxing`. Used as a base class so the state is
-// set before `TaskEnvironment` starts threads that may read features.
+// Sets the state of `kSymphoniaDemuxing`, along with the WebM and WAV
+// demuxing features when enabled. Other containers, like FLAC, fall back to
+// FFmpegDemuxer. Used as a base class so the state is set before
+// `TaskEnvironment` starts threads that may read features.
 class ScopedSymphoniaDemuxingState {
  protected:
   explicit ScopedSymphoniaDemuxingState(bool enabled) {
-    feature_list_.InitWithFeatureState(kSymphoniaDemuxing, enabled);
+    if (enabled) {
+      feature_list_.InitWithFeatures(
+          {kSymphoniaDemuxing, kSymphoniaMkvDemuxing, kSymphoniaRiffDemuxing},
+          {});
+    } else {
+      feature_list_.InitAndDisableFeature(kSymphoniaDemuxing);
+    }
   }
 
  private:
@@ -691,24 +997,28 @@ constexpr bool kSymphoniaDemuxingStates[] = {true};
 
 }  // namespace
 
-// Tests `DemuxerManager` demuxer selection with `kSymphoniaDemuxing` enabled
-// (param true) or disabled (param false).
-class SymphoniaDemuxerManagerTest : public testing::TestWithParam<bool>,
-                                    public ScopedSymphoniaDemuxingState {
- public:
-  SymphoniaDemuxerManagerTest() : ScopedSymphoniaDemuxingState(GetParam()) {}
-
+// Shared setup for tests of `DemuxerManager` demuxer selection. Like in
+// `WebMediaPlayerImpl`, the demuxer is created on the main thread and driven on
+// a separate media sequence.
+class SymphoniaDemuxerManagerTestBase : public ScopedSymphoniaDemuxingState {
  protected:
-  // Has a `DemuxerManager` create a demuxer for `filename`, checks its type,
-  // initializes it on the media sequence, and stops it. Expectations on
-  // `client_` must be set first.
-  void CreateInitializeAndStopDemuxer(std::string_view filename) {
-    DemuxerManager manager(&client_, url::Origin(), media_task_runner_,
-                           &media_log_, /*demuxer_override=*/nullptr);
-    auto data_source = std::make_unique<FileDataSource>();
-    ASSERT_TRUE(data_source->Initialize(GetTestDataFilePath(filename)));
-    manager.SetDataSource(std::move(data_source));
+  explicit SymphoniaDemuxerManagerTestBase(bool symphonia_enabled)
+      : ScopedSymphoniaDemuxingState(symphonia_enabled) {}
 
+  // Creates `manager_`, which reads `filename`, and returns it.
+  DemuxerManager& CreateManager(std::string_view filename = "sfx_s16le.wav") {
+    manager_ = std::make_unique<DemuxerManager>(&client_, url::Origin(),
+                                                media_task_runner_, &media_log_,
+                                                /*demuxer_override=*/nullptr);
+    auto data_source = std::make_unique<BlockingFileDataSource>();
+    CHECK(data_source->Initialize(GetTestDataFilePath(filename)));
+    data_source_ = data_source.get();
+    manager_->SetDataSource(std::move(data_source));
+    return *manager_;
+  }
+
+  // Has `manager` create a demuxer for progressive playback, and returns it.
+  Demuxer* CreateDemuxer(DemuxerManager& manager) {
     Demuxer* demuxer = nullptr;
     PipelineStatus status = manager.CreateDemuxer(
         /*load_media_source=*/false, DataSource::METADATA,
@@ -718,23 +1028,21 @@ class SymphoniaDemuxerManagerTest : public testing::TestWithParam<bool>,
               demuxer = created_demuxer;
               return PipelineStatus(PIPELINE_OK);
             }));
-    ASSERT_EQ(status, PIPELINE_OK);
-    ASSERT_NE(demuxer, nullptr);
-    EXPECT_EQ(manager.GetDemuxerType(), GetParam()
-                                            ? DemuxerType::kSymphoniaDemuxer
-                                            : DemuxerType::kFFmpegDemuxer);
+    CHECK_EQ(status, PIPELINE_OK);
+    CHECK(demuxer);
+    return demuxer;
+  }
 
-    base::test::TestFuture<PipelineStatus> init_status;
+  PipelineStatus InitializeOnMediaSequence(Demuxer* demuxer) {
+    base::test::TestFuture<PipelineStatus> status;
     media_task_runner_->PostTask(
         FROM_HERE,
         base::BindOnce(&Demuxer::Initialize, base::Unretained(demuxer), &host_,
-                       init_status.GetSequenceBoundCallback()));
-    EXPECT_EQ(init_status.Get(), PIPELINE_OK);
+                       status.GetSequenceBoundCallback()));
+    return status.Take();
+  }
 
-    // The demuxer's tracks reach the client through `DemuxerManager` on the
-    // main thread.
-    tracks_added_.Run();
-
+  void StopOnMediaSequence(Demuxer* demuxer) {
     base::test::TestFuture<void> stopped;
     media_task_runner_->PostTaskAndReply(
         FROM_HERE, base::BindOnce(&Demuxer::Stop, base::Unretained(demuxer)),
@@ -743,13 +1051,42 @@ class SymphoniaDemuxerManagerTest : public testing::TestWithParam<bool>,
   }
 
   base::test::TaskEnvironment task_environment_;
-  // Like in `WebMediaPlayerImpl`, the demuxer is created on the main thread
-  // and driven on a separate media sequence.
   scoped_refptr<base::SequencedTaskRunner> media_task_runner_ =
       base::ThreadPool::CreateSequencedTaskRunner({});
   NiceMock<MockMediaLog> media_log_;
   NiceMock<MockDemuxerHost> host_;
   NiceMock<MockDemuxerManagerClient> client_;
+  std::unique_ptr<DemuxerManager> manager_;
+  // The data source made by `CreateManager()`, owned by `manager_`.
+  raw_ptr<BlockingFileDataSource> data_source_ = nullptr;
+};
+
+// Tests `DemuxerManager` demuxer selection with `kSymphoniaDemuxing` enabled
+// (param true) or disabled (param false).
+class SymphoniaDemuxerManagerTest : public testing::TestWithParam<bool>,
+                                    public SymphoniaDemuxerManagerTestBase {
+ public:
+  SymphoniaDemuxerManagerTest() : SymphoniaDemuxerManagerTestBase(GetParam()) {}
+
+ protected:
+  // Creates a demuxer for `filename`, checks its type, initializes it on the
+  // media sequence, waits for `tracks_added_`, and stops it. Expectations on
+  // `client_` must be set first.
+  void CreateInitializeAndStopDemuxer(std::string_view filename) {
+    DemuxerManager& manager = CreateManager(filename);
+    Demuxer* demuxer = CreateDemuxer(manager);
+    EXPECT_EQ(manager.GetDemuxerType(), GetParam()
+                                            ? DemuxerType::kSymphoniaDemuxer
+                                            : DemuxerType::kFFmpegDemuxer);
+    EXPECT_EQ(InitializeOnMediaSequence(demuxer), PIPELINE_OK);
+
+    // The demuxer's tracks reach the client through `DemuxerManager` on the
+    // main thread.
+    tracks_added_.Run();
+
+    StopOnMediaSequence(demuxer);
+  }
+
   // Quit once the expected `AddTrack()` calls have happened.
   base::RunLoop tracks_added_;
 };
@@ -762,22 +1099,14 @@ TEST_P(SymphoniaDemuxerManagerTest, CreatesAndInitializesDemuxer) {
 }
 
 TEST_P(SymphoniaDemuxerManagerTest, AddsEveryTrackOfMultiTrackFile) {
-  // The file has three video tracks and two audio tracks. SymphoniaDemuxer
-  // does not support video tracks yet (crbug.com/583934381), so only
-  // FFmpegDemuxer reports them.
   constexpr int kAudioTracks = 2;
-  const int video_tracks = GetParam() ? 0 : 3;
-  base::RepeatingClosure track_added = base::BarrierClosure(
-      kAudioTracks + video_tracks, tracks_added_.QuitClosure());
+  base::RepeatingClosure track_added =
+      base::BarrierClosure(kAudioTracks, tracks_added_.QuitClosure());
   EXPECT_CALL(client_,
               AddTrack(Property(&MediaTrack::type, MediaTrack::Type::kAudio)))
       .Times(kAudioTracks)
       .WillRepeatedly(RunClosure(track_added));
-  EXPECT_CALL(client_,
-              AddTrack(Property(&MediaTrack::type, MediaTrack::Type::kVideo)))
-      .Times(video_tracks)
-      .WillRepeatedly(RunClosure(track_added));
-  CreateInitializeAndStopDemuxer("multitrack-3video-2audio.webm");
+  CreateInitializeAndStopDemuxer("multitrack-2audio.webm");
 }
 
 INSTANTIATE_TEST_SUITE_P(All,
@@ -787,5 +1116,125 @@ INSTANTIATE_TEST_SUITE_P(All,
                            return info.param ? "SymphoniaEnabled"
                                              : "SymphoniaDisabled";
                          });
+
+#if BUILDFLAG(ENABLE_FFMPEG)
+// Tests the fallback to FFmpegDemuxer for a container that Symphonia demuxing
+// is not enabled for.
+class SymphoniaDemuxerManagerFallbackTest
+    : public testing::Test,
+      public SymphoniaDemuxerManagerTestBase {
+ public:
+  SymphoniaDemuxerManagerFallbackTest()
+      : SymphoniaDemuxerManagerTestBase(/*symphonia_enabled=*/true) {}
+};
+
+TEST_F(SymphoniaDemuxerManagerFallbackTest, FallsBackToFFmpegDemuxer) {
+  DemuxerManager& manager = CreateManager("sfx.flac");
+  Demuxer* demuxer = CreateDemuxer(manager);
+  ASSERT_EQ(manager.GetDemuxerType(), DemuxerType::kSymphoniaDemuxer);
+
+  PipelineStatus status = InitializeOnMediaSequence(demuxer);
+  EXPECT_EQ(status, DEMUXER_ERROR_SYMPHONIA_UNSUPPORTED);
+  testing::Mock::VerifyAndClearExpectations(&client_);
+
+  // Like the pipeline, stop the demuxer on the media sequence when the client
+  // stops for the demuxer reset.
+  EXPECT_CALL(client_, StopForDemuxerReset()).WillOnce([&] {
+    media_task_runner_->PostTask(
+        FROM_HERE, base::BindOnce(&Demuxer::Stop, base::Unretained(demuxer)));
+  });
+  base::test::TestFuture<void> restarted;
+  EXPECT_CALL(client_, RestartForDemuxerChange(/*is_hls=*/false))
+      .WillOnce(RunClosure(restarted.GetRepeatingCallback()));
+  manager.OnPipelineError(std::move(status));
+  ASSERT_TRUE(restarted.Wait());
+  EXPECT_FALSE(manager.GetDemuxerType().has_value());
+  testing::Mock::VerifyAndClearExpectations(&client_);
+
+  // Like `WebMediaPlayerImpl::RestartForDemuxerChange()`, create the demuxer
+  // again. FFmpegDemuxer reads the data source that SymphoniaDemuxer released
+  // without stopping.
+  base::test::TestFuture<void> track_added;
+  EXPECT_CALL(client_,
+              AddTrack(Property(&MediaTrack::type, MediaTrack::Type::kAudio)))
+      .WillOnce(RunClosure(track_added.GetRepeatingCallback()));
+  demuxer = CreateDemuxer(manager);
+  EXPECT_EQ(manager.GetDemuxerType(), DemuxerType::kFFmpegDemuxer);
+  EXPECT_FALSE(data_source_->stopped());
+  EXPECT_EQ(InitializeOnMediaSequence(demuxer), PIPELINE_OK);
+  ASSERT_TRUE(track_added.Wait());
+
+  StopOnMediaSequence(demuxer);
+}
+
+TEST_F(SymphoniaDemuxerManagerFallbackTest,
+       StopsDataSourceWhenFallbackIsDisallowed) {
+  DemuxerManager& manager = CreateManager("sfx.flac");
+  Demuxer* demuxer = CreateDemuxer(manager);
+  PipelineStatus status = InitializeOnMediaSequence(demuxer);
+  ASSERT_EQ(status, DEMUXER_ERROR_SYMPHONIA_UNSUPPORTED);
+  StopOnMediaSequence(demuxer);
+  EXPECT_FALSE(data_source_->stopped());
+  testing::Mock::VerifyAndClearExpectations(&client_);
+
+  // SymphoniaDemuxer released the data source without stopping it. With no
+  // fallback, DemuxerManager reports the error and stops the data source.
+  EXPECT_CALL(client_,
+              OnError(PipelineStatus(DEMUXER_ERROR_SYMPHONIA_UNSUPPORTED)));
+  EXPECT_CALL(client_, RestartForDemuxerChange(_)).Times(0);
+  manager.DisallowFallback();
+  manager.OnPipelineError(std::move(status));
+  EXPECT_TRUE(data_source_->stopped());
+}
+
+#if BUILDFLAG(ENABLE_HLS_DEMUXER)
+// An HLS manifest without an .m3u8 extension can fall back twice: from
+// SymphoniaDemuxer to FFmpegDemuxer, which detects HLS, and then to the HLS
+// demuxer.
+TEST_F(SymphoniaDemuxerManagerFallbackTest, FallsBackTwiceForHlsManifest) {
+  DemuxerManager& manager = CreateManager("hls/mp_ts_avc1.hls");
+  Demuxer* demuxer = CreateDemuxer(manager);
+  ASSERT_EQ(manager.GetDemuxerType(), DemuxerType::kSymphoniaDemuxer);
+  PipelineStatus status = InitializeOnMediaSequence(demuxer);
+  ASSERT_EQ(status, DEMUXER_ERROR_SYMPHONIA_UNSUPPORTED);
+  testing::Mock::VerifyAndClearExpectations(&client_);
+
+  // Fall back from SymphoniaDemuxer to FFmpegDemuxer, keeping the data source.
+  EXPECT_CALL(client_, StopForDemuxerReset()).WillOnce([&] {
+    media_task_runner_->PostTask(
+        FROM_HERE, base::BindOnce(&Demuxer::Stop, base::Unretained(demuxer)));
+  });
+  base::test::TestFuture<void> restarted_for_ffmpeg;
+  EXPECT_CALL(client_, RestartForDemuxerChange(/*is_hls=*/false))
+      .WillOnce(RunClosure(restarted_for_ffmpeg.GetRepeatingCallback()));
+  manager.OnPipelineError(std::move(status));
+  ASSERT_TRUE(restarted_for_ffmpeg.Wait());
+  testing::Mock::VerifyAndClearExpectations(&client_);
+
+  demuxer = CreateDemuxer(manager);
+  ASSERT_EQ(manager.GetDemuxerType(), DemuxerType::kFFmpegDemuxer);
+  status = InitializeOnMediaSequence(demuxer);
+  ASSERT_EQ(status, DEMUXER_ERROR_DETECTED_HLS);
+  EXPECT_FALSE(data_source_->stopped());
+
+  // Fall back from FFmpegDemuxer to the HLS demuxer, which frees the data
+  // source.
+  EXPECT_CALL(client_, StopForDemuxerReset()).WillOnce([&] {
+    media_task_runner_->PostTask(
+        FROM_HERE, base::BindOnce(&Demuxer::Stop, base::Unretained(demuxer)));
+  });
+  base::test::TestFuture<void> restarted_for_hls;
+  EXPECT_CALL(client_, RestartForDemuxerChange(/*is_hls=*/true))
+      .WillOnce(RunClosure(restarted_for_hls.GetRepeatingCallback()));
+  data_source_ = nullptr;
+  manager.OnPipelineError(std::move(status));
+  ASSERT_TRUE(restarted_for_hls.Wait());
+  testing::Mock::VerifyAndClearExpectations(&client_);
+
+  CreateDemuxer(manager);
+  EXPECT_EQ(manager.GetDemuxerType(), DemuxerType::kManifestDemuxer);
+}
+#endif  // BUILDFLAG(ENABLE_HLS_DEMUXER)
+#endif  // BUILDFLAG(ENABLE_FFMPEG)
 
 }  // namespace media

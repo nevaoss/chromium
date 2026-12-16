@@ -33,7 +33,7 @@ BASE_FEATURE(kAutofillFormSubmissionEventsInCaptureMode,
 
 // LINT.IfChange(autofill_ignore_tab_index_for_focusability_ios)
 BASE_FEATURE(kAutofillIgnoreTabIndexForFocusabilityIos,
-             base::FEATURE_DISABLED_BY_DEFAULT);
+             base::FEATURE_ENABLED_BY_DEFAULT);
 // LINT.ThenChange(//components/autofill/ios/form_util/resources/autofill_form_features.ts:autofill_ignore_tab_index_for_focusability_ios)
 
 BASE_FEATURE(kAutofillPaymentsSheetDetachInvalidatedListenersIos,
@@ -41,8 +41,6 @@ BASE_FEATURE(kAutofillPaymentsSheetDetachInvalidatedListenersIos,
 
 BASE_FEATURE(kAutofillPaymentsSheetStateless,
              base::FEATURE_DISABLED_BY_DEFAULT);
-
-BASE_FEATURE(kAutofillPaymentsSheetV2Ios, base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kAutofillRejectFormSubmissionsWithoutUserGesture,
              base::FEATURE_DISABLED_BY_DEFAULT);

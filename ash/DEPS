@@ -144,10 +144,10 @@ include_rules = [
   "+chromeos/ash/services/multidevice_setup/public",
   "+chromeos/ash/services/secure_channel/public",
   "+chromeos/ash/services/network_config/public",
+  "+chromeos/resources",
   "+chromeos/services/machine_learning/public",
   "+chromeos/services/network_config/public",
   "+chromeos/services/power/public",
-  "+chromeos/strings",
   "+chromeos/ui",
   "+chromeos/utils",
 

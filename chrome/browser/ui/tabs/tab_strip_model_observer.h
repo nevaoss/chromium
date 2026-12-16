@@ -32,6 +32,10 @@ namespace content {
 class WebContents;
 }
 
+namespace split_tabs {
+enum class SplitTabCreatedSource;
+}  // namespace split_tabs
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 // TabStripModelChange / TabStripSelectionChange
@@ -345,7 +349,8 @@ struct SplitTabChange {
   enum class SplitTabAddReason {
     kNewSplitTabAdded,
     kSplitTabUpdated,
-    kInsertedFromAnotherTabstrip
+    kInsertedFromAnotherTabstrip,
+    kSplitTabRestored,
   };
 
   enum class SplitTabRemoveReason {
@@ -365,9 +370,11 @@ struct SplitTabChange {
   };
 
   struct AddedChange : public Delta {
-    AddedChange(const std::vector<std::pair<tabs::TabInterface*, int>>& tabs,
-                SplitTabAddReason reason,
-                const split_tabs::SplitTabVisualData& visual_data);
+    AddedChange(
+        const std::vector<std::pair<tabs::TabInterface*, int>>& tabs,
+        SplitTabAddReason reason,
+        const split_tabs::SplitTabVisualData& visual_data,
+        std::optional<split_tabs::SplitTabCreatedSource> source = std::nullopt);
     ~AddedChange() override;
     AddedChange(const AddedChange&);
 
@@ -378,11 +385,15 @@ struct SplitTabChange {
       return visual_data_;
     }
     SplitTabAddReason reason() const { return reason_; }
+    std::optional<split_tabs::SplitTabCreatedSource> source() const {
+      return source_;
+    }
 
    private:
     std::vector<std::pair<tabs::TabInterface*, int>> tabs_;
     SplitTabAddReason reason_;
     split_tabs::SplitTabVisualData visual_data_;
+    std::optional<split_tabs::SplitTabCreatedSource> source_;
   };
 
   struct VisualsChange : public Delta {
@@ -542,11 +553,15 @@ class TabStripModelObserver {
   // permitted by the `TabStripModel::IsTabClosable` oracle.
   virtual void OnTabCloseCancelled(tabs::TabHandle tab);
 
-  // The specified Tab changed in some way. `tab`
-  // may be an entirely different object and the old value is no longer
-  // available by the time this message is delivered.
+  // Invoked when the UI or WebContents state of `tab` changes (such as
+  // loading state, title, favicon, attention indicator, or lifecycle state)
+  // via `NotifyTabChanged()`, `UpdateWebContentsState()`, or
+  // `SetTabNeedsAttention()`.
   //
   // See tab_change_type.h for a description of `change_type`.
+  virtual void OnTabChanged(tabs::TabHandle tab, TabChangeType change_type);
+
+  // Deprecated: prefer overriding `OnTabChanged`.
   virtual void OnTabChangedAt(tabs::TabInterface* tab,
                               TabChangeType change_type);
 
@@ -554,7 +569,7 @@ class TabStripModelObserver {
   virtual void OnTabPinnedStateChanged(tabs::TabHandle tab);
 
   // Invoked when the blocked state of a tab changes.
-  virtual void OnTabBlockedStateChanged(tabs::TabInterface* tab);
+  virtual void OnTabBlockedStateChanged(tabs::TabHandle tab);
 
   // Invoked when the audio state of a tab changes.
   virtual void OnTabAudioChanged(tabs::TabInterface* tab);
@@ -642,7 +657,7 @@ class TabStripModelObserver {
   virtual ~TabStripModelObserver();
 
  private:
-  std::set<raw_ptr<TabStripModel, SetExperimental>> observed_models_;
+  std::set<raw_ptr<TabStripModel>> observed_models_;
 };
 
 #endif  // CHROME_BROWSER_UI_TABS_TAB_STRIP_MODEL_OBSERVER_H_

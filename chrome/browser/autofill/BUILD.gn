@@ -81,6 +81,7 @@ static_library("autofill") {
   ]
   deps = [
     "//chrome/browser:browser_process",
+    "//chrome/browser:global_features",
     "//chrome/browser/account_settings",
     "//chrome/browser/affiliations",
     "//chrome/browser/history",
@@ -95,6 +96,7 @@ static_library("autofill") {
     "//chrome/browser/webdata_services",
     "//chrome/common:constants",
     "//components/account_settings",
+    "//components/application_locale_storage",
     "//components/image_fetcher/core",
     "//components/personal_context/core",
     "//components/prefs",
@@ -210,6 +212,7 @@ static_library("test_support") {
     "//chrome/browser/autofill",
     "//chrome/browser/profiles:profile",
     "//chrome/browser/ui/autofill",
+    "//chrome/browser/ui/autofill:test_support",
     "//components/autofill/content/browser",
     "//components/autofill/content/common/mojom",
     "//components/autofill/core/browser:test_support",
@@ -332,10 +335,7 @@ if (!is_android) {
 
     defines = [ "HAS_OUT_OF_PROC_TEST_RUNNER" ]
 
-    sources = [
-      "at_memory_interactive_uitest.cc",
-      "autofill_interactive_uitest.cc",
-    ]
+    sources = [ "autofill_interactive_uitest.cc" ]
 
     deps = [
       ":autofill",
@@ -350,10 +350,10 @@ if (!is_android) {
       "//chrome/browser/ui:browser_tabstrip",
       "//chrome/browser/ui:browser_window_header",
       "//chrome/browser/ui/autofill",
+      "//chrome/browser/ui/autofill:test_support",
       "//chrome/browser/ui/tabs:tab_strip",
       "//chrome/browser/ui/translate",
       "//chrome/browser/ui/translate:test_support",
-      "//chrome/browser/ui/views/autofill/popup:popup_view_views_test_api",
       "//chrome/common:chrome_features",
       "//chrome/common:non_code_constants",
       "//chrome/test:test_support",
@@ -483,6 +483,7 @@ source_set("unit_tests") {
     deps += [
       "//chrome/browser/sync",
       "//chrome/browser/ui/autofill",
+      "//components/account_settings:test_support",
     ]
   }
 }

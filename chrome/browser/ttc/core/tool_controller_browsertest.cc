@@ -16,9 +16,11 @@
 #include "base/base64.h"
 #include "base/callback_list.h"
 #include "base/command_line.h"
+#include "base/containers/span.h"
 #include "base/strings/strcat.h"
 #include "base/synchronization/waitable_event.h"
 #include "base/test/bind.h"
+#include "base/test/metrics/histogram_tester.h"
 #include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/test/test_future.h"
@@ -43,6 +45,7 @@
 #include "chrome/browser/actor/tools/site_based_search_tool_request.h"
 #include "chrome/browser/actor/tools/switch_tab_tool_request.h"
 #include "chrome/browser/actor/tools/tab_management_tool_request.h"
+#include "chrome/browser/actor/tools/tool_result.h"
 #include "chrome/browser/actor/tools/translate_page_tool_request.h"
 #include "chrome/browser/actor/tools/type_tool_request.h"
 #include "chrome/browser/actor/tools/window_management_tool_request.h"
@@ -54,6 +57,7 @@
 #include "chrome/browser/translate/chrome_translate_client.h"
 #include "chrome/browser/translate/translate_test_utils.h"
 #include "chrome/browser/ttc/core/features.h"
+#include "chrome/browser/ttc/core/get_pointer_metrics.h"
 #include "chrome/browser/ttc/core/pointer_tracker.h"
 #include "chrome/browser/ttc/core/session_controller.h"
 #include "chrome/browser/ttc/core/session_controller_impl.h"
@@ -80,9 +84,11 @@
 #include "components/translate/core/browser/language_state.h"
 #include "components/translate/core/common/translate_switches.h"
 #include "components/ttc/app/public/tool_types.h"
+#include "content/public/browser/host_zoom_map.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/render_widget_host.h"
+#include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/common/content_switches.h"
 #include "content/public/test/browser_test.h"
@@ -96,6 +102,7 @@
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
+#include "third_party/blink/public/common/page/page_zoom.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "ui/gfx/codec/jpeg_codec.h"
 #include "ui/gfx/geometry/point.h"
@@ -140,18 +147,6 @@ class ToolControllerBrowserTest : public TtcCoreBrowserTestBase {
   ~ToolControllerBrowserTest() override = default;
 
   // TtcCoreBrowserTestBase:
-  void SetUpCommandLine(base::CommandLine* command_line) override {
-    TtcCoreBrowserTestBase::SetUpCommandLine(command_line);
-#if BUILDFLAG(IS_ANDROID)
-    // Test devices are often offline. The offline status indicator that appears
-    // a few seconds after startup resizes the top controls, which asserts if
-    // the controls are not fully shown at that moment (e.g. during tab
-    // fullscreen or a tab switch). See crbug.com/574927722.
-    command_line->AppendSwitch(
-        switches::kForceOnlineConnectionStateForIndicator);
-#endif
-  }
-
   void SetUpOnMainThread() override {
     TtcCoreBrowserTestBase::SetUpOnMainThread();
     host_resolver()->AddRule("*", "127.0.0.1");
@@ -2917,9 +2912,9 @@ IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest, GetToolDefinitions) {
       actor_service->tool_registry().GetToolsByIds(expected_tool_ids);
   ASSERT_EQ(expected_tools.size(), expected_tool_ids.size());
 
-  // click_element, set_text, select_option, scroll_page, get_screenshot, and
-  // close_window where window tools are supported.
-  const size_t num_legacy_tools = window_tools_supported ? 6 : 5;
+  // click_element, set_text, select_option, scroll_page, get_screenshot,
+  // close_voice_interface, and close_window where window tools are supported.
+  const size_t num_legacy_tools = window_tools_supported ? 7 : 6;
   std::vector<ToolDefinition> tools = session_controller->GetToolDefinitions();
   ASSERT_EQ(tools.size(), expected_tools.size() + num_legacy_tools);
 
@@ -3069,8 +3064,18 @@ IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest, GetToolDefinitions) {
             ToolDefinition::Verbalization::kStandard);
   EXPECT_TRUE(get_screenshot.parameters_json_schema.empty());
 
+  const ToolDefinition& close_voice_interface =
+      tools[expected_tools.size() + 5];
+  EXPECT_EQ(close_voice_interface.name, "close_voice_interface");
+  EXPECT_FALSE(close_voice_interface.description.empty());
+  EXPECT_EQ(close_voice_interface.behavior,
+            ToolDefinition::Behavior::kBlocking);
+  EXPECT_EQ(close_voice_interface.verbalization,
+            ToolDefinition::Verbalization::kSilentAction);
+  EXPECT_TRUE(close_voice_interface.parameters_json_schema.empty());
+
   if (window_tools_supported) {
-    const ToolDefinition& close_window = tools[expected_tools.size() + 5];
+    const ToolDefinition& close_window = tools[expected_tools.size() + 6];
     EXPECT_EQ(close_window.name,
               actor::CloseWindowToolRequest::kModelFacingName);
     EXPECT_FALSE(close_window.description.empty());
@@ -3081,6 +3086,52 @@ IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest, GetToolDefinitions) {
     // definition this one takes no window_id.
     EXPECT_TRUE(close_window.parameters_json_schema.empty());
   }
+}
+
+IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest,
+                       CloseVoiceInterfaceEndsSession) {
+  ttc_service().StartSession();
+  SessionController* session_controller = ttc_service().session_controller();
+  ASSERT_TRUE(session_controller);
+
+  base::test::TestFuture<ToolResponse> future;
+  ToolRequest tool_request;
+  tool_request.name = "close_voice_interface";
+  session_controller->ProcessToolCall(std::move(tool_request),
+                                      future.GetCallback());
+
+  ToolResponse response = future.Take();
+  EXPECT_TRUE(response.Ok());
+  EXPECT_EQ(session_controller->GetSessionLifecycle(),
+            SessionLifecycle::kFinished);
+  EXPECT_TRUE(base::test::RunUntil(
+      [&]() { return !ttc_service().is_session_active(); }));
+}
+
+// Tool calls queued behind `close_voice_interface` are cancelled rather than
+// run against a finished session.
+IN_PROC_BROWSER_TEST_F(ToolControllerBatchBrowserTest,
+                       CloseVoiceInterfaceAbortsRestOfBatch) {
+  ToolRequest close_request;
+  close_request.name = "close_voice_interface";
+
+  base::test::TestFuture<ToolResponse> first_future;
+  base::test::TestFuture<ToolResponse> second_future;
+  base::test::TestFuture<ToolResponse> third_future;
+  std::vector<PendingToolCall> batch;
+  batch.emplace_back(MakeClickRequest(), first_future.GetCallback());
+  batch.emplace_back(std::move(close_request), second_future.GetCallback());
+  batch.emplace_back(MakeClickRequest(), third_future.GetCallback());
+  session_controller()->ProcessToolCallBatch(std::move(batch));
+
+  EXPECT_TRUE(first_future.Take().Ok());
+  EXPECT_TRUE(second_future.Take().Ok());
+  ToolResponse third_response = third_future.Take();
+  EXPECT_TOOL_ERROR(third_response,
+                    actor::mojom::ActionResultCode::kActionsCancelled);
+  EXPECT_EQ(1, GetClickCount());
+  EXPECT_TRUE(base::test::RunUntil(
+      [&]() { return !ttc_service().is_session_active(); }));
 }
 
 // get_pointer is behind kTtcGetPointer, off by default: the model is not
@@ -3149,8 +3200,78 @@ class ToolControllerGetPointerBrowserTest : public ToolControllerBrowserTest {
     return embedded_https_test_server().GetURL("example.com", "/title1.html");
   }
 
+  // Presses the mouse on the middle of the element that `selector` selects,
+  // calls get_pointer, and returns the text of the node that it found there.
+  // If any of that fails, or no node with text is found, fails the test with
+  // the reason and returns nothing.
+  std::string PointAtAndGetNodeText(SessionControllerImpl& controller,
+                                    std::string_view selector) {
+    // From the layout viewport's CSS pixels to the visual viewport's DIPs,
+    // however the page is zoomed, scaled and panned.
+    const content::EvalJsResult center = content::EvalJs(
+        web_contents(),
+        content::JsReplace(
+            "(() => {"
+            "  const r = document.querySelector($1).getBoundingClientRect();"
+            "  const v = visualViewport;"
+            "  const s = window.devicePixelRatio * v.scale / $2;"
+            "  return [Math.floor((r.left - v.offsetLeft + r.width / 2) * s),"
+            "          Math.floor((r.top - v.offsetTop + r.height / 2) * s)];"
+            "})()",
+            selector,
+            web_contents()->GetRenderWidgetHostView()->GetDeviceScaleFactor()));
+    if (!center.is_list() || center.ExtractList().size() != 2u ||
+        !center.ExtractList()[0].is_int() ||
+        !center.ExtractList()[1].is_int()) {
+      ADD_FAILURE() << "No position for " << selector << ": " << center;
+      return std::string();
+    }
+    // So that the press is the only place the session has seen the pointer:
+    // the machine's own pointer may be over the window.
+    controller.pointer_tracker()->Clear();
+    PressAt(gfx::Point(center.ExtractList()[0].GetInt(),
+                       center.ExtractList()[1].GetInt()));
+    base::test::TestFuture<ToolResponse> future;
+    CallGetPointer(controller, future);
+    ToolResponse response = future.Take();
+    if (!response.Ok()) {
+      const ToolError& error = response.error();
+      ADD_FAILURE() << "get_pointer failed for " << selector << ": code "
+                    << (error.code ? static_cast<int>(*error.code) : -1)
+                    << ", message: " << error.message.value_or("(none)");
+      return std::string();
+    }
+    const base::ListValue* points = response.GetResult().FindList("points");
+    const std::string* text =
+        points && !points->empty()
+            ? points->front().GetDict().FindStringByDottedPath("node.text")
+            : nullptr;
+    if (!text) {
+      ADD_FAILURE() << "No node with text at " << selector << ": "
+                    << response.GetResult().DebugString();
+      return std::string();
+    }
+    return *text;
+  }
+
  private:
   base::test::ScopedFeatureList scoped_feature_list_;
+};
+
+// Records the points that the get_pointer tool reports to the session's
+// observers.
+class PointerLocationsObserver : public SessionController::Observer {
+ public:
+  const std::vector<gfx::Point>& points() const { return points_; }
+
+  // SessionController::Observer:
+  void OnPointerLocationsReported(
+      base::span<const gfx::Point> points) override {
+    points_.assign(points.begin(), points.end());
+  }
+
+ private:
+  std::vector<gfx::Point> points_;
 };
 
 IN_PROC_BROWSER_TEST_F(ToolControllerGetPointerBrowserTest,
@@ -3168,6 +3289,10 @@ IN_PROC_BROWSER_TEST_F(ToolControllerGetPointerBrowserTest,
             ToolDefinition::Verbalization::kStandard);
   EXPECT_TRUE(get_pointer->parameters_json_schema.empty());
 
+  base::HistogramTester histograms;
+  actor::ActorJournalRecorder journal_recorder(
+      actor::ActorKeyedService::Get(profile())->GetJournal());
+
   // A button over the whole viewport, so that it is what is pointed at
   // however the page is laid out and scaled.
   ASSERT_TRUE(content::ExecJs(
@@ -3175,9 +3300,12 @@ IN_PROC_BROWSER_TEST_F(ToolControllerGetPointerBrowserTest,
       "document.body.innerHTML = \"<button style='position: fixed; left: 0; "
       "top: 0; width: 100%; height: 100%'>Buy</button>\";"));
   PressAt(gfx::Point(30, 18));
+  PointerLocationsObserver observer;
+  controller->AddObserver(&observer);
   base::test::TestFuture<ToolResponse> future;
   CallGetPointer(*controller, future);
   ToolResponse response = future.Take();
+  controller->RemoveObserver(&observer);
   ASSERT_TRUE(response.Ok());
 
   const base::DictValue& result = response.GetResult();
@@ -3194,10 +3322,29 @@ IN_PROC_BROWSER_TEST_F(ToolControllerGetPointerBrowserTest,
   EXPECT_THAT(node->FindString("text"), testing::Pointee(std::string("Buy")));
   EXPECT_FALSE(node->contains("dom_node_id"));
 
+  // The session's observers are told the same point, for the UI to show.
+  EXPECT_THAT(observer.points(), testing::ElementsAre(gfx::Point(30, 18)));
+
   ASSERT_TRUE(response.visual_content());
   EXPECT_EQ(response.visual_content()->mime_type, "image/jpeg");
   EXPECT_FALSE(
       gfx::JPEGCodec::Decode(response.visual_content()->image_data).isNull());
+
+  histograms.ExpectUniqueSample("Ttc.GetPointer.Outcome",
+                                GetPointerOutcome::kOk, 1);
+  histograms.ExpectTotalCount("Ttc.GetPointer.CaptureLatency", 1);
+  histograms.ExpectTotalCount("Ttc.GetPointer.TotalLatency", 1);
+  histograms.ExpectUniqueSample("Ttc.GetPointer.LocationCount", 1, 1);
+  histograms.ExpectUniqueSample("Ttc.GetPointer.ImageBytes",
+                                response.visual_content()->image_data.size(),
+                                1);
+  // The journal has what the call answered with.
+  const std::vector<actor::ActorJournalRecorder::Entry> entries =
+      journal_recorder.GetEntries("TtcGetPointer");
+  ASSERT_EQ(entries.size(), 1u);
+  EXPECT_THAT(entries[0].details,
+              testing::Contains(testing::Pair(
+                  "result", testing::HasSubstr("\"status\":\"ok\""))));
 }
 
 class ToolControllerGetPointerNodeIdentityBrowserTest
@@ -3245,6 +3392,7 @@ IN_PROC_BROWSER_TEST_F(ToolControllerGetPointerNodeIdentityBrowserTest,
 
 // A user whose pointer the session has not seen is not pointing.
 IN_PROC_BROWSER_TEST_F(ToolControllerGetPointerBrowserTest, NoActivePointer) {
+  base::HistogramTester histograms;
   SessionControllerImpl* controller = StartSessionAt(PageWithText());
   ASSERT_TRUE(controller);
   // The machine's own pointer may be over the window, and so have been seen.
@@ -3256,6 +3404,12 @@ IN_PROC_BROWSER_TEST_F(ToolControllerGetPointerBrowserTest, NoActivePointer) {
   EXPECT_EQ(response.GetResult(),
             base::DictValue().Set("status", "no_active_pointer"));
   EXPECT_FALSE(response.visual_content());
+
+  // Only the outcome is recorded for a call that is not answered with an
+  // image.
+  histograms.ExpectUniqueSample("Ttc.GetPointer.Outcome",
+                                GetPointerOutcome::kNoActivePointer, 1);
+  histograms.ExpectTotalCount("Ttc.GetPointer.TotalLatency", 0);
 }
 
 class ToolControllerGetPointerSelectionBrowserTest
@@ -3314,6 +3468,7 @@ IN_PROC_BROWSER_TEST_F(ToolControllerGetPointerSelectionBrowserTest,
 // Like get_screenshot, get_pointer does not capture pages that TTC may not
 // read.
 IN_PROC_BROWSER_TEST_F(ToolControllerGetPointerBrowserTest, DisallowedUrl) {
+  base::HistogramTester histograms;
   SessionControllerImpl* controller = StartSessionAt(GURL("chrome://version"));
   ASSERT_TRUE(controller);
   PressAt(gfx::Point(30, 18));
@@ -3321,12 +3476,68 @@ IN_PROC_BROWSER_TEST_F(ToolControllerGetPointerBrowserTest, DisallowedUrl) {
   CallGetPointer(*controller, future);
   ToolResponse response = future.Take();
   EXPECT_TOOL_ERROR(response, actor::mojom::ActionResultCode::kUrlBlocked);
+  histograms.ExpectUniqueSample("Ttc.GetPointer.Outcome",
+                                GetPointerOutcome::kPageNotAllowed, 1);
+}
+
+// What the user points at is found on a page that is zoomed in too: the
+// positions that the session tracks and the page content's geometry both take
+// the zoom into account.
+IN_PROC_BROWSER_TEST_F(ToolControllerGetPointerBrowserTest, ZoomedPage) {
+  SessionControllerImpl* controller = StartSessionAt(PageWithText());
+  ASSERT_TRUE(controller);
+
+  // Give the page two buttons, one near the top left of the viewport and one
+  // at its bottom right. The first is where it does not overlap where it
+  // would be without the zoom, so that it is only found there if both the
+  // pointer's position and the page content's geometry take the zoom into
+  // account.
+  //
+  // Also have the page laid out at the device's width, as pages made for
+  // phones are. A phone scales other pages down to fit its screen, and the
+  // page content of a scaled-down page lacks the z-order of nodes outside the
+  // top left of the viewport, so that a hit test of it misses them whatever
+  // the zoom is.
+  // TODO(crbug.com/585719868): Test a scaled-down page too once that is
+  // fixed.
+  ASSERT_TRUE(content::ExecJs(
+      web_contents(),
+      "document.head.insertAdjacentHTML('beforeend',"
+      "    `<meta name='viewport' content='width=device-width,"
+      "         initial-scale=1, minimum-scale=1'>`);"
+      "document.body.innerHTML ="
+      "    `<button id='near' style='position: fixed; left: 80px; top: 60px;"
+      "         width: 30px; height: 24px'>Near</button>"
+      "     <button id='far' style='position: fixed; right: 0; bottom: 0;"
+      "         width: 100px; height: 60px'>Far</button>`;"));
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return content::EvalJs(web_contents(), "visualViewport.scale")
+               .ExtractDouble() == 1.0;
+  }));
+
+  // Zoom in to 150%.
+  const double ratio_before =
+      content::EvalJs(web_contents(), "window.devicePixelRatio")
+          .ExtractDouble();
+  content::HostZoomMap::SetZoomLevel(web_contents(),
+                                     blink::ZoomFactorToZoomLevel(1.5));
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return content::EvalJs(web_contents(), "window.devicePixelRatio")
+               .ExtractDouble() > ratio_before;
+  }));
+
+  EXPECT_EQ(PointAtAndGetNodeText(*controller, "#near"), "Near");
+  // The page content used to leave out the geometry of nodes at the right and
+  // bottom of a zoomed-in page, as it clamped their boxes to a viewport that
+  // it took to be smaller than it is (crbug.com/585268204).
+  EXPECT_EQ(PointAtAndGetNodeText(*controller, "#far"), "Far");
 }
 
 // A capture that the page changes under is not reported, whether the capture
 // fails for it or completes first.
 IN_PROC_BROWSER_TEST_F(ToolControllerGetPointerBrowserTest,
                        PageChangedDuringCapture) {
+  base::HistogramTester histograms;
   SessionControllerImpl* controller = StartSessionAt(PageWithText());
   ASSERT_TRUE(controller);
   PressAt(gfx::Point(30, 18));
@@ -3346,6 +3557,8 @@ IN_PROC_BROWSER_TEST_F(ToolControllerGetPointerBrowserTest,
   ToolResponse response = future.Take();
   EXPECT_TOOL_ERROR(
       response, actor::mojom::ActionResultCode::kScreenshotCapturePageChanged);
+  histograms.ExpectUniqueSample("Ttc.GetPointer.Outcome",
+                                GetPointerOutcome::kPageChanged, 1);
 }
 
 // The session's actor task is started with the session and stopped when it
@@ -3432,21 +3645,22 @@ IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest,
 
   const actor::TaskId control_task_id = actor_service->CreateTaskWithOptions(
       actor::TaskSourceInfo(actor::TaskSourceInfo::Client::kTest, "control"),
-      actor::GetNullEnterprisePolicyChecker(), /*options=*/nullptr,
-      /*delegate=*/nullptr, actor::ui::ActorUiStateManager::Get(profile()));
+      actor::GetNullEnterprisePolicyChecker(),
+      actor::ui::ActorUiStateManager::Get(profile()));
 
   std::vector<std::unique_ptr<actor::ToolRequest>> actions;
   actions.push_back(std::make_unique<actor::NavigateToolRequest>(
       actor::ActorSurfaceHandle::From(tab->GetHandle()),
       embedded_https_test_server().GetURL("example.com", "/title2.html")));
-  base::test::TestFuture<std::vector<actor::ActionResultWithLatencyInfo>,
+  base::test::TestFuture<std::vector<actor::ToolResultWithLatencyInfo>,
                          actor::TabObservationStrategy>
       actions_result;
   actor_service->PerformActions(control_task_id, std::move(actions),
                                 actor::ActorTaskMetadata(),
                                 actions_result.GetCallback());
   ASSERT_TRUE(actions_result.Wait());
-  ASSERT_TRUE(actor::IsOk(*actions_result.Get<0>()[0].result));
+  ASSERT_TRUE(actor::IsOk(
+      *actions_result.Get<0>()[0].tool_result.deprecated_action_result()));
 
   // There should be actor UI showing now.
   EXPECT_NE(tab_controller->GetCurrentUiTabState(), actor::ui::UiTabState());

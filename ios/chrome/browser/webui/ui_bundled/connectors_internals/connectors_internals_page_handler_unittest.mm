@@ -45,6 +45,7 @@
 #import "ios/chrome/browser/policy/model/reporting/cloud_profile_reporting_service_ios.h"
 #import "ios/chrome/browser/policy/model/reporting/features.h"
 #import "ios/chrome/browser/shared/model/profile/test/test_profile_ios.h"
+#import "ios/chrome/browser/shared/model/profile/test/testing_factories.h"
 #import "ios/chrome/test/ios_chrome_scoped_testing_local_state.h"
 #import "ios/chrome/test/testing_application_context.h"
 #import "mojo/public/cpp/bindings/remote.h"
@@ -200,7 +201,7 @@ class ConnectorsInternalsPageHandlerTest : public PlatformTest {
     builder.AddTestingFactory(
         DeviceTrustServiceFactoryIOS::GetInstance(),
         base::BindOnce(
-            [](ProfileIOS* profile) -> std::unique_ptr<KeyedService> {
+            [](ProfileIOS& profile) {
               base::DictValue signals;
               signals.Set("test_signal_key", "test_signal_value");
               return std::make_unique<FakeDeviceTrustService>(
@@ -294,7 +295,7 @@ TEST_F(ConnectorsInternalsPageHandlerTest,
   builder.AddTestingFactory(
       enterprise_reporting::CloudProfileReportingServiceFactoryIOS::
           GetInstance(),
-      base::BindOnce([](ProfileIOS* profile) -> std::unique_ptr<KeyedService> {
+      base::BindOnce([](ProfileIOS& profile) {
         return std::make_unique<
             enterprise_reporting::CloudProfileReportingServiceIOS>(
             /*profile_id_service=*/nullptr,
@@ -535,18 +536,15 @@ TEST_F(ConnectorsInternalsPageHandlerTest,
   TestProfileIOS::Builder builder;
   builder.AddTestingFactory(
       DeviceTrustServiceFactoryIOS::GetInstance(),
-      base::BindOnce([](ProfileIOS* profile) -> std::unique_ptr<KeyedService> {
+      base::BindOnce([](ProfileIOS& profile) {
         base::DictValue signals;
         signals.Set("test_signal_key", "test_signal_value");
         return std::make_unique<FakeDeviceTrustService>(
             /*is_enabled=*/true, std::move(signals),
             DeviceTrustConnectorServiceFactoryIOS::GetForProfile(profile));
       }));
-  builder.AddTestingFactory(
-      IOSUserPermissionServiceFactory::GetInstance(),
-      base::BindOnce([](ProfileIOS* profile) -> std::unique_ptr<KeyedService> {
-        return nullptr;
-      }));
+  builder.AddTestingFactory(IOSUserPermissionServiceFactory::GetInstance(),
+                            KeyedServiceTestingFactoryIOS{});
   std::unique_ptr<TestProfileIOS> test_profile = std::move(builder).Build();
   SetManagementAuthority(test_profile.get(),
                          policy::EnterpriseManagementAuthority::CLOUD_DOMAIN);

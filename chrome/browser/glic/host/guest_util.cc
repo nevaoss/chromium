@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "base/command_line.h"
+#include "base/containers/adapters.h"
 #include "base/feature_list.h"
 #include "base/functional/bind.h"
 #include "base/logging.h"
@@ -18,6 +19,7 @@
 #include "base/memory/weak_ptr.h"
 #include "base/metrics/histogram_functions.h"
 #include "base/no_destructor.h"
+#include "base/strings/escape.h"
 #include "base/strings/pattern.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
@@ -27,11 +29,14 @@
 #include "base/task/single_thread_task_runner.h"
 #include "base/time/tick_clock.h"
 #include "base/time/time.h"
+#include "base/values.h"
 #include "base/version_info/version_info.h"
 #include "build/build_config.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/glic/actor/glic_actor_policy_checker.h"
 #include "chrome/browser/glic/common/glic_navigation.h"
+#include "chrome/browser/glic/gemini_enterprise/geic_sign_in_controller.h"
+#include "chrome/browser/glic/gemini_enterprise/geic_url_allowlist.h"
 #include "chrome/browser/glic/glic_hotkey.h"
 #include "chrome/browser/glic/glic_pref_names.h"
 #include "chrome/browser/glic/host/glic_client_data_storage.h"
@@ -53,6 +58,8 @@
 #include "chrome/browser/glic/suggestions/contextual_cueing_features.h"
 #include "chrome/browser/permissions/system/system_permission_settings.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/signin/identity_manager_factory.h"
+#include "chrome/browser/signin/signin_ui_util.h"
 #include "chrome/browser/skills/skills_service_factory.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
 #include "chrome/browser/ui/prefs/prefs_tab_helper.h"
@@ -60,6 +67,7 @@
 #include "chrome/common/chrome_features.h"
 #include "chrome/common/chrome_switches.h"
 #include "chrome/common/webui_url_constants.h"
+#include "components/actor/core/actor_features.h"
 #include "components/content_settings/core/common/content_settings_types.h"
 #include "components/enterprise/buildflags/buildflags.h"
 #include "components/google/core/common/google_util.h"
@@ -69,6 +77,10 @@
 #include "components/optimization_guide/content/browser/page_context_eligibility.h"
 #include "components/origin_matcher/origin_matcher.h"
 #include "components/prefs/pref_service.h"
+#include "components/prefs/scoped_user_pref_update.h"
+#include "components/signin/public/base/consent_level.h"
+#include "components/signin/public/base/signin_metrics.h"
+#include "components/signin/public/identity_manager/identity_manager.h"
 #include "components/skills/features.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/browser_context.h"
@@ -114,6 +126,7 @@
 
 #if BUILDFLAG(IS_ANDROID)
 #include "base/android/device_info.h"
+#include "chrome/browser/glic/android/settings/glic_navigation_utils_android.h"
 #include "ui/android/event_forwarder.h"
 #include "ui/android/view_android.h"
 #endif
@@ -131,13 +144,15 @@
 #if BUILDFLAG(ENTERPRISE_DATA_CONTROLS)
 #include "chrome/browser/enterprise/data_controls/data_controls_dialog_factory.h"
 #include "components/enterprise/data_controls/content/browser/last_replaced_clipboard_data.h"
+#endif  // BUILDFLAG(ENTERPRISE_DATA_CONTROLS)
 
-#if BUILDFLAG(IS_ANDROID)
+#if BUILDFLAG(ENTERPRISE_DATA_CONTROLS) && BUILDFLAG(IS_ANDROID)
 #include "chrome/browser/enterprise/data_controls/android_data_controls_dialog_factory.h"
-#else
+#endif  // BUILDFLAG(IS_ANDROID)
+
+#if BUILDFLAG(ENTERPRISE_DATA_CONTROLS) && !BUILDFLAG(IS_ANDROID)
 #include "chrome/browser/enterprise/data_controls/desktop_data_controls_dialog_factory.h"
 #endif  // BUILDFLAG(IS_ANDROID)
-#endif  // BUILDFLAG(ENTERPRISE_DATA_CONTROLS)
 
 namespace glic {
 
@@ -463,9 +478,136 @@ GlicWebClientManager* GetWebClientManagerForWebContents(
   return nullptr;
 }
 
+namespace {
+
+constexpr size_t kMaxGuestUrlQueryParamsCount = 32;
+constexpr size_t kMaxGuestUrlQueryParamLength = 256;
+
+// Browser-managed query parameters that cannot be overridden by the web client:
+// `hl` (UI locale), `authuser` (signed-in account email), and `configId` /
+// `location` / `idp` / `csesidx` (Gemini Enterprise in Chrome routing and auth
+// parameters).
+bool IsReservedGuestUrlQueryParamKey(std::string_view key) {
+  return key == "hl" || key == "authuser" || key == "configId" ||
+         key == "location" || key == geic::kWorkforceProviderQueryParam ||
+         key == geic::kSessionIndexQueryParam;
+}
+
+bool IsValidGuestUrlQueryParamKey(std::string_view key) {
+  return !key.empty() && key.size() <= kMaxGuestUrlQueryParamLength &&
+         !IsReservedGuestUrlQueryParamKey(key) &&
+         base::IsStringUTF8AllowingNoncharacters(key);
+}
+
+bool IsValidGuestUrlQueryParam(std::string_view key, std::string_view value) {
+  return IsValidGuestUrlQueryParamKey(key) &&
+         value.size() <= kMaxGuestUrlQueryParamLength &&
+         base::IsStringUTF8AllowingNoncharacters(value);
+}
+
+// `net::QueryIterator` only exposes `GetUnescapedValue()`, not an unescaped key
+// getter, so keys are unescaped with the same rules to avoid double-escaping
+// when `net::AppendOrReplaceQueryParameter()` re-encodes them.
+std::string UnescapeQueryComponent(std::string_view input) {
+  return base::UnescapeURLComponent(
+      input, base::UnescapeRule::SPACES | base::UnescapeRule::PATH_SEPARATORS |
+                 base::UnescapeRule::URL_SPECIAL_CHARS_EXCEPT_PATH_SEPARATORS |
+                 base::UnescapeRule::REPLACE_PLUS_WITH_SPACE);
+}
+
+}  // namespace
+
+GURL ApplyGuestUrlQueryParams(content::BrowserContext* browser_context,
+                              GURL url) {
+  if (!url.is_valid() ||
+      !base::FeatureList::IsEnabled(features::kGlicGuestUrlQueryParams)) {
+    return url;
+  }
+  Profile* profile = Profile::FromBrowserContext(browser_context);
+  const std::string guest_url_key =
+      GetGlicProviderSpec(profile).GetGuestUrlKey();
+  const base::DictValue* query_params =
+      profile->GetPrefs()
+          ->GetDict(prefs::kGlicGuestUrlQueryParams)
+          .FindDict(guest_url_key);
+  if (!query_params) {
+    return url;
+  }
+  for (const auto [key, value] : *query_params) {
+    if (value.is_string() && !IsReservedGuestUrlQueryParamKey(key)) {
+      url = net::AppendOrReplaceQueryParameter(url, key, value.GetString());
+    }
+  }
+  return url;
+}
+
 GURL GetGuestURL(content::BrowserContext* browser_context) {
   Profile* profile = Profile::FromBrowserContext(browser_context);
-  return GetGlicProviderSpec(profile).GetGuestUrl(profile);
+  return ApplyGuestUrlQueryParams(
+      browser_context, GetGlicProviderSpec(profile).GetGuestUrl(profile));
+}
+
+void SetGuestUrlQueryParam(content::BrowserContext* browser_context,
+                           std::string_view key,
+                           std::optional<std::string_view> value) {
+  if (!base::FeatureList::IsEnabled(features::kGlicGuestUrlQueryParams) ||
+      (value.has_value() ? !IsValidGuestUrlQueryParam(key, *value)
+                         : !IsValidGuestUrlQueryParamKey(key))) {
+    return;
+  }
+  Profile* profile = Profile::FromBrowserContext(browser_context);
+  const std::string guest_url_key =
+      GetGlicProviderSpec(profile).GetGuestUrlKey();
+  ScopedDictPrefUpdate update(profile->GetPrefs(),
+                              prefs::kGlicGuestUrlQueryParams);
+  base::DictValue* provider_dict = update->EnsureDict(guest_url_key);
+  if (value.has_value()) {
+    if (!provider_dict->contains(key) &&
+        provider_dict->size() >= kMaxGuestUrlQueryParamsCount) {
+      return;
+    }
+    provider_dict->Set(key, *value);
+  } else {
+    provider_dict->Remove(key);
+    if (provider_dict->empty()) {
+      update->Remove(guest_url_key);
+    }
+  }
+}
+
+void SetGuestUrlQueryParamsFromString(content::BrowserContext* browser_context,
+                                      std::string_view query_params) {
+  if (!base::FeatureList::IsEnabled(features::kGlicGuestUrlQueryParams)) {
+    return;
+  }
+  Profile* profile = Profile::FromBrowserContext(browser_context);
+  if (query_params.starts_with('?')) {
+    query_params.remove_prefix(1);
+  }
+  GURL::Replacements replacements;
+  replacements.SetQueryStr(query_params);
+  GURL url = GURL("https://example.com").ReplaceComponents(replacements);
+  base::DictValue dict;
+  for (net::QueryIterator it(url); !it.IsAtEnd(); it.Advance()) {
+    std::string key = UnescapeQueryComponent(it.GetKey());
+    const std::string& value = it.GetUnescapedValue();
+    if (!IsValidGuestUrlQueryParam(key, value)) {
+      continue;
+    }
+    if (!dict.contains(key) && dict.size() >= kMaxGuestUrlQueryParamsCount) {
+      continue;
+    }
+    dict.Set(key, value);
+  }
+  const std::string guest_url_key =
+      GetGlicProviderSpec(profile).GetGuestUrlKey();
+  ScopedDictPrefUpdate update(profile->GetPrefs(),
+                              prefs::kGlicGuestUrlQueryParams);
+  if (dict.empty()) {
+    update->Remove(guest_url_key);
+  } else {
+    update->Set(guest_url_key, std::move(dict));
+  }
 }
 
 base::TimeDelta GetMaxLoadingTime() {
@@ -514,12 +656,95 @@ bool IsOriginAllowedGlicApi(const url::Origin& origin,
   return cached_matcher->Matches(api_allowed_origins, origin);
 }
 
+bool IsPairedWorkforceAuthOrigin(const url::Origin& origin,
+                                 content::BrowserContext* browser_context) {
+  if (!browser_context || origin.opaque()) {
+    return false;
+  }
+  return geic::IsPairedWorkforceAuthPortalOrigin(origin,
+                                                 GetGuestURL(browser_context));
+}
+
+GURL GetLastWorkforceAuthPortalUrl(
+    content::NavigationHandle& navigation_handle) {
+  content::BrowserContext* browser_context =
+      navigation_handle.GetWebContents()->GetBrowserContext();
+  const std::vector<GURL>& chain = navigation_handle.GetRedirectChain();
+  for (const GURL& url : base::Reversed(chain)) {
+    if (url.SchemeIsHTTPOrHTTPS() &&
+        IsPairedWorkforceAuthOrigin(url::Origin::Create(url),
+                                    browser_context)) {
+      return url;
+    }
+  }
+  return GURL();
+}
+
+BlockedGuestNavigation ClassifyBlockedGuestNavigation(
+    content::NavigationHandle& navigation_handle) {
+  if (IsAdminBlockedUrl(navigation_handle.GetURL())) {
+    return {mojom::GuestPageType::kDisabledByAdmin, GURL()};
+  }
+  GURL workforce_auth_url = GetLastWorkforceAuthPortalUrl(navigation_handle);
+  if (workforce_auth_url.is_valid()) {
+    return {mojom::GuestPageType::kSignInRequired,
+            std::move(workforce_auth_url)};
+  }
+  return {mojom::GuestPageType::kOriginBlocked, GURL()};
+}
+
+base::CallbackListSubscription RegisterGlicSignInCompletedCallback(
+    Profile* profile,
+    base::RepeatingClosure on_geic_sign_in_completed) {
+  if (!profile || !GetGlicProviderSpec(profile).UsesGeicSignIn()) {
+    return {};
+  }
+  return GeicSignInController::GetForProfile(profile)
+      ->RegisterSignInCompletedCallback(std::move(on_geic_sign_in_completed));
+}
+
+void StartGlicSignIn(Profile* profile,
+                     content::WebContents* contents,
+                     base::OnceClosure on_geic_sign_in_completed) {
+  if (!profile) {
+    return;
+  }
+  if (GetGlicProviderSpec(profile).UsesGeicSignIn()) {
+    GeicSignInController::GetForProfile(profile)->StartSignIn(
+        GetGuestURL(profile), std::move(on_geic_sign_in_completed));
+    return;
+  }
+  auto* identity_manager = IdentityManagerFactory::GetForProfile(profile);
+  std::string email;
+  if (identity_manager) {
+    email =
+        identity_manager->GetPrimaryAccountInfo(signin::ConsentLevel::kSignin)
+            .email;
+  }
+#if !BUILDFLAG(IS_ANDROID)
+  signin_ui_util::ShowReauthForAccount(
+      profile, email, signin_metrics::AccessPoint::kGlicLaunchButton);
+#else
+  glic::ShowSignIn(profile, contents);
+#endif
+}
+
 bool IsGuestOriginAllowed(const url::Origin& origin,
                           content::BrowserContext* browser_context) {
   if (origin.opaque()) {
     return false;
   }
   if (IsOriginAllowedGlicApi(origin, browser_context)) {
+    return true;
+  }
+
+  // Allow 302 redirect transit through the Workforce Identity Auth Portal
+  // paired with the guest URL (e.g. auth.cloud.google /select-session,
+  // /refreshcookies, /submit) when GlicGuestNavigationThrottle is active.
+  // GlicGuestNavigationThrottle::WillProcessResponse prevents any document on
+  // this origin from committing in the guest.
+  if (base::FeatureList::IsEnabled(features::kGlicDisconnectedWebview) &&
+      IsPairedWorkforceAuthOrigin(origin, browser_context)) {
     return true;
   }
 
@@ -972,6 +1197,9 @@ void PopulateGlobalClientInitialState(mojom::WebClientInitialState* state,
           features::kGlicActorAutofillOneTimePassword)) {
     state->host_capabilities.push_back(
         mojom::HostCapability::kAttemptOtpFilling);
+  }
+  if (base::FeatureList::IsEnabled(actor::kActorExecuteJsTool)) {
+    state->host_capabilities.push_back(mojom::HostCapability::kExecuteJs);
   }
   if (GetGlicProviderSpec(profile).SupportsFeature(
           GlicFeature::kDynamicChromeTools)) {

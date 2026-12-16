@@ -255,6 +255,7 @@ import org.chromium.chrome.browser.recent_tabs.RecentlyClosedWindow;
 import org.chromium.chrome.browser.reengagement.ReengagementNotificationController;
 import org.chromium.chrome.browser.safety_hub.SafetyHubMagicStackBuilder;
 import org.chromium.chrome.browser.search_engines.SearchEngineChoiceNotification;
+import org.chromium.chrome.browser.search_engines.TemplateUrlServiceFactory;
 import org.chromium.chrome.browser.searchwidget.SearchActivityClientImpl;
 import org.chromium.chrome.browser.selection.ChromeSelectionDropdownMenuDelegate;
 import org.chromium.chrome.browser.settings.SettingsNavigationFactory;
@@ -411,6 +412,7 @@ import org.chromium.components.supervised_user.SupervisedUserConstants;
 import org.chromium.components.tab_group_sync.SavedTabGroup;
 import org.chromium.components.tab_group_sync.TabGroupSyncService;
 import org.chromium.components.tab_group_sync.TabGroupUiActionHandler;
+import org.chromium.components.tab_groups.TabGroupId;
 import org.chromium.components.user_prefs.UserPrefs;
 import org.chromium.components.webapps.ShortcutSource;
 import org.chromium.content_public.browser.LoadUrlParams;
@@ -783,6 +785,7 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
                         this::shouldIgnoreIntent,
                         this::isTablet,
                         this::isFromRecreating,
+                        () -> mIsRecreating,
                         mTabModelProfileSupplier,
                         new IncognitoRestoreAppLaunchDrawBlockerFactory(
                                 this::getSavedInstanceState,
@@ -1364,6 +1367,7 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
         Pair<TabSwitcher, Pane> result =
                 TabSwitcherPaneFactory.createTabSwitcherPane(
                         this,
+                        assertNonNull(getWindowAndroid()),
                         getLifecycleDispatcher(),
                         getProfileProviderSupplier(),
                         getTabModelSelector(),
@@ -1816,7 +1820,14 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
         mLocaleManager.startObservingPhoneChanges();
 
         // This call is not guarded by a feature flag.
-        SearchEngineChoiceNotification.handleSearchEngineChoice(this, getSnackbarManager());
+        getProfileProviderSupplier()
+                .runSyncOrOnAvailable(
+                        profileProvider ->
+                                SearchEngineChoiceNotification.handleSearchEngineChoice(
+                                        this,
+                                        getSnackbarManager(),
+                                        TemplateUrlServiceFactory.getForProfile(
+                                                profileProvider.getOriginalProfile())));
 
         if (!isWarmOnResume()) {
             getProfileProviderSupplier()
@@ -3832,6 +3843,24 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
             }
 
             @Override
+            public void optInToTipsNotifications() {
+                TipsUtils.acceptOptIn(
+                        ChromeTabbedActivity.this,
+                        ChromeSharedPreferences.getInstance(),
+                        enabled -> {
+                            if (isActivityFinishingOrDestroyed()) return;
+
+                            if (enabled) {
+                                TipsUtils.showOptInSnackbar(
+                                        ChromeTabbedActivity.this, getSnackbarManager());
+                            } else {
+                                TipsUtils.launchTipsNotificationsSettings(
+                                        ChromeTabbedActivity.this);
+                            }
+                        });
+            }
+
+            @Override
             public void showHistorySyncOptInLegacy(Runnable dismissHistorySyncModuleCallback) {
                 BottomSheetSigninAndHistorySyncConfig bottomSheetConfig =
                         createHistorySyncBottomSheetConfig();
@@ -3904,10 +3933,19 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
     }
 
     private VerticalTabsActionDelegate createVerticalTabsActionDelegate() {
-        return () -> {
-            if (mRootUiCoordinator != null) {
-                ((TabbedRootUiCoordinator) mRootUiCoordinator)
-                        .showTabSearchOverlay(TabSearchEntryPoint.VERTICAL_TABS);
+        return new VerticalTabsActionDelegate() {
+            @Override
+            public void openTabSearch() {
+                if (mRootUiCoordinator != null) {
+                    ((TabbedRootUiCoordinator) mRootUiCoordinator)
+                            .showTabSearchOverlay(TabSearchEntryPoint.VERTICAL_TABS);
+                }
+            }
+
+            @Override
+            public void openHubSearch() {
+                if (TabSwitcherUtils.isGridTabSwitcherDisabled()) return;
+                onMenuOrKeyboardAction(R.id.tab_search, /* fromMenu= */ false);
             }
         };
     }
@@ -4249,6 +4287,8 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
         }
 
         TipsUtils.scheduleOrCancelTipsNotification(getProfileProviderSupplier(), windowAndroid);
+        TipsUtils.updateTipsNotificationsOptInEligibilityPref(
+                ChromeSharedPreferences.getInstance());
 
         if (ChromeFeatureList.sAndroidStartupImprovements.isEnabled()) {
             if (FindsFeatures.sChromeFinds.isEnabled()) {
@@ -4564,7 +4604,11 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
             assert currentTab != null;
             var windowAndroid = assertNonNull(getWindowAndroid());
             QrCodeCoordinator qrCodeCoordinator =
-                    new QrCodeCoordinator(this, currentTab.getUrl().getSpec(), windowAndroid);
+                    new QrCodeCoordinator(
+                            this,
+                            currentTab.getUrl().getSpec(),
+                            windowAndroid,
+                            currentTab.getProfile());
             qrCodeCoordinator.show();
             RecordUserAction.record("MobileMenuQRCode");
             return true;
@@ -5487,7 +5531,7 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
                             IntentUtils.safeGetStringExtra(
                                     intent, IntentHandler.EXTRA_TAB_GROUP_TITLE);
                     if (groupTitle != null) {
-                        tabModel.setTabGroupTitle(groupId, groupTitle);
+                        tabModel.setTabGroupTitle(TabGroupId.fromRawToken(groupId), groupTitle);
                     }
                 }
             }

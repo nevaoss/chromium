@@ -344,27 +344,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Blink.Canvas.ContentChangeMode"
-    enum="BooleanContentChangeMode" expires_after="2025-04-01">
-  <owner>aaronhk@chromium.org</owner>
-  <owner>fserb@chromium.org</owner>
-  <summary>
-    Records whether the contents in the canvas buffer needed to be preserved via
-    a copy when replacing the target buffer for drawing a new frame. This metric
-    is recorded each time the target buffer needs to be replaced. It's recorded
-    once per frame.
-  </summary>
-</histogram>
-
-<histogram name="Blink.Canvas.CreateImageBitmapSource"
-    enum="CanvasCreateImageBitmapSource" expires_after="2025-04-01">
-  <owner>fserb@chromium.org</owner>
-  <owner>aaronhk@chromium.org</owner>
-  <summary>
-    The source from which an ImageBitmap is created by a createImageBitmap call.
-  </summary>
-</histogram>
-
 <histogram name="Blink.Canvas.GetImageData.WillReadFrequently"
     enum="BooleanWillReadFrequently" expires_after="2026-02-22">
   <owner>aaronhk@chromium.org</owner>
@@ -439,27 +418,11 @@ chromium-metrics-reviews@google.com.
   </token>
 </histogram>
 
-<histogram name="Blink.Canvas.ResourceProviderIsAccelerated"
-    enum="BooleanHardwareAccelerated" expires_after="2025-04-01">
-  <owner>aaronhk@chromium.org</owner>
-  <owner>fserb@chromium.org</owner>
-  <summary>Logs if the canvas resource provider is accelerated or not.</summary>
-</histogram>
-
 <histogram name="Blink.Canvas.ResourceProviderType"
     enum="CanvasResourceProviderType" expires_after="2026-08-30">
   <owner>aaronhk@chromium.org</owner>
   <owner>fserb@chromium.org</owner>
   <summary>Records the type of resource provider used for a canvas.</summary>
-</histogram>
-
-<histogram name="Blink.Canvas.ResourceProviderUsage"
-    enum="CanvasResourceProviderUsage" expires_after="2025-04-01">
-  <owner>aaronhk@chromium.org</owner>
-  <owner>fserb@chromium.org</owner>
-  <summary>
-    Records the requested resource usage for a canvas resource provider.
-  </summary>
 </histogram>
 
 <histogram name="Blink.Canvas.SqrtNumberOfPixels" units="sqrt(pixels)"
@@ -1337,16 +1300,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Blink.DigitalIdentityRequest.InterstitialClosedReason"
-    enum="DigitalIdentityInterstitialClosedReason" expires_after="2027-12-01">
-  <owner>mamir@chromium.org</owner>
-  <owner>web-identity-eng@google.com</owner>
-  <summary>
-    Records the reason that the digital identity interstitial dialog was
-    dismissed. Recorded when the dialog is dismissed.
-  </summary>
-</histogram>
-
 <histogram name="Blink.DigitalIdentityRequest.OpenId4VpResponseMode"
     enum="OpenId4VpResponseMode" expires_after="2027-04-11">
   <owner>mamir@chromium.org</owner>
@@ -1844,7 +1797,10 @@ chromium-metrics-reviews@google.com.
   <summary>
     Records the type of FedCM Android UI sheet that is being displayed when the
     user manually closes it. Records when the user closes this dialog, so at
-    most once per API call that results in UI being shown.
+    most once per API call that results in UI being shown. Only recorded for
+    sheets with a close button, so not recorded while the active mode sheet,
+    which has none, is shown instead of the passive mode sheet to request
+    permission.
   </summary>
 </histogram>
 
@@ -2934,19 +2890,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Blink.Frame.GetCanonicalUrlRendererTime" units="microseconds"
-    expires_after="2023-09-03">
-  <owner>carlosk@chromium.org</owner>
-  <owner>harringtond@chromium.org</owner>
-  <owner>feed@chromium.org</owner>
-  <summary>
-    Android only: The time spent by the renderer main thread to collect and send
-    back to the browser process a web page's canonical link. This is recorded
-    every time the renderer fulfills a request for this information. This
-    histogram is only logged in platforms with high-resolution clocks.
-  </summary>
-</histogram>
-
 <histogram name="Blink.HandleInputEvents.UpdateTime{BlinkUpdateTimeSuffixes}"
     units="microseconds" expires_after="2027-03-14">
   <owner>pdr@chromium.org</owner>
@@ -3981,36 +3924,8 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Blink.MemoryCache.RevalidationPolicy2.AsyncScript"
-    enum="RevalidationPolicy" expires_after="2026-11-15">
-  <owner>hiroshige@chromium.org</owner>
-  <owner>lizeb@chromium.org</owner>
-  <owner>gjc@chromium.org</owner>
-  <owner>loading-dev@chromium.org</owner>
-  <summary>
-    RevalidationPolicy used for non-preloading requests of async and defer
-    scripts. https://crbug.com/1043679 https://crbug.com/1376866 Warning: this
-    histogram was expired from 2021/10/25 to 2022/12/09; data may be missing.
-  </summary>
-</histogram>
-
-<histogram name="Blink.MemoryCache.RevalidationPolicy2.Dead.{ResourceType}"
-    enum="RevalidationPolicy" expires_after="2026-11-29">
-  <owner>hiroshige@chromium.org</owner>
-  <owner>gjc@chromium.org</owner>
-  <owner>loading-dev@chromium.org</owner>
-  <summary>
-    RevalidationPolicy used for requests that hit Resource only referenced from
-    MemoryCache for each resource type ({ResourceType}).
-    https://crbug.com/579496 Requests counted by this are also counted by
-    Blink.MemoryCache.RevalidationPolicy2 or
-    Blink.MemoryCache.RevalidationPolicy2.Preload. https://crbug.com/1376866
-  </summary>
-  <token key="ResourceType" variants="ResourceType"/>
-</histogram>
-
 <histogram name="Blink.MemoryCache.RevalidationPolicy2.Preload.{ResourceType}"
-    enum="RevalidationPolicy" expires_after="2026-11-29">
+    enum="RevalidationPolicy" expires_after="2027-06-30">
   <owner>hiroshige@chromium.org</owner>
   <owner>gjc@chromium.org</owner>
   <owner>loading-dev@chromium.org</owner>
@@ -4047,19 +3962,6 @@ chromium-metrics-reviews@google.com.
     when the document finishes parsing.
 
     This histogram only records metrics on machines with high-resolution clocks.
-  </summary>
-</histogram>
-
-<histogram name="Blink.MobileMetrics.BadTapTargetRatioExtractionSucceed"
-    enum="Boolean" expires_after="2023-05-07">
-  <owner>kumagi@google.com</owner>
-  <owner>gaul@google.com</owner>
-  <owner>paint-dev@google.com</owner>
-  <summary>
-    Whether element extraction phase succeed without consuming entire 4ms time
-    budget in MobileFriendlinessChecker::ComputeBadTapTargetsRatio() evaluation.
-    This metric recorded at 5 seconds after first MainFrame's commit and
-    periodically every 1 minutes after that.
   </summary>
 </histogram>
 
@@ -4836,8 +4738,8 @@ chromium-metrics-reviews@google.com.
   <summary>
     Record which task priority's task was run in
     `PostTaskWithLowPriorityUntilTimeout()` that uses LowerPriority task queue
-    and NormalPriority task queue. This is recorded when the
-    LowPriorityAsyncScriptExecution behavior is applied to async scripts.
+    and NormalPriority task queue. This is recorded when low-priority async
+    script execution is applied to async scripts.
   </summary>
 </histogram>
 
@@ -4848,9 +4750,9 @@ chromium-metrics-reviews@google.com.
   <owner>kouhei@chromium.org</owner>
   <improvement direction="LOWER_IS_BETTER"/>
   <summary>
-    Record when the LowPriorityAsyncScriptExecution behavior is applied to async
-    scripts. Measures the duration between when a script is ready to run, to
-    when the script is about to run.
+    Record when low-priority async script execution is applied to async scripts.
+    Measures the duration between when a script is ready to run, to when the
+    script is about to run.
   </summary>
 </histogram>
 
@@ -4862,10 +4764,9 @@ chromium-metrics-reviews@google.com.
   <owner>kouhei@chromium.org</owner>
   <improvement direction="LOWER_IS_BETTER"/>
   <summary>
-    Record when the LowPriorityAsyncScriptExecution behavior is applied to async
-    scripts, and {RaceTaskPriority} task was eventually run. Measures the
-    duration between when a script is ready to run, to when the script is about
-    to run.
+    Record when low-priority async script execution is applied to async scripts,
+    and {RaceTaskPriority} task was eventually run. Measures the duration
+    between when a script is ready to run, to when the script is about to run.
   </summary>
   <token key="RaceTaskPriority">
     <variant name="LowerPriority"/>
@@ -5183,6 +5084,21 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram name="Blink.TextCodecUtf8.DecodeTime" units="microseconds"
+    expires_after="2027-06-01">
+  <owner>gjc@google.com</owner>
+  <owner>chrome-loading@google.com</owner>
+  <improvement direction="LOWER_IS_BETTER"/>
+  <summary>
+    Wall-clock time spent in blink::TextCodecUtf8::Decode for inputs of at least
+    4 KiB. Recorded on a 0.1% random subsample of calls with at least 4096 input
+    bytes across all renderer threads (main thread, worker threads, and
+    background body/script decoding threads).
+
+    This histogram only records metrics on machines with high-resolution clocks.
+  </summary>
+</histogram>
+
 <histogram name="Blink.TextEncoder.Encode.FastPathResult"
     enum="TextEncoderFastPathResult" expires_after="2027-11-01">
   <owner>tjaneczko@google.com</owner>
@@ -5331,15 +5247,6 @@ chromium-metrics-reviews@google.com.
   <owner>feature-control@chromium.org</owner>
   <summary>
     Counts enforced DocumentPolicyViolationReport generated in a document.
-  </summary>
-</histogram>
-
-<histogram name="Blink.UseCounter.DocumentPolicy.ReportOnly"
-    enum="DocumentPolicyFeature" expires_after="2023-03-31">
-  <owner>iclelland@chromium.org</owner>
-  <owner>feature-control@chromium.org</owner>
-  <summary>
-    Counts report only DocumentPolicyViolationReport generated in a document.
   </summary>
 </histogram>
 

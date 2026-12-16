@@ -333,9 +333,13 @@ chromium-metrics-reviews@google.com.
 
 <enum name="AccountSwitchingPromoEvent">
   <int value="0" label="Eligible on startup"/>
+  <int value="1" label="Promo triggered"/>
+  <int value="2" label="Accepted"/>
+  <int value="3" label="Explicitly dismissed"/>
+  <int value="4" label="Ignored"/>
 </enum>
 
-<!-- LINT.ThenChange(//ios/chrome/browser/authentication/account_switching_promo/model/account_switching_promo_metrics.h:AccountSwitchingPromoEvent) -->
+<!-- LINT.ThenChange(//components/signin/public/browser/account_switching_promo_metrics.h:AccountSwitchingPromoEvent) -->
 
 <!-- LINT.IfChange(AccountSwitchingSelectionOutcome) -->
 
@@ -1417,6 +1421,8 @@ chromium-metrics-reviews@google.com.
   <int value="114" label="Password Manager card (Desktop only)"/>
   <int value="115" label="Enterprise proxy (iOS only)"/>
   <int value="116" label="Other device tabs menu (Desktop only)"/>
+  <int value="117" label="Account switching promo"/>
+  <int value="118" label="Profile menu switch account (Desktop only)"/>
 </enum>
 
 <enum name="SigninAccountReconcilorState">
@@ -1549,6 +1555,9 @@ chromium-metrics-reviews@google.com.
   <int value="9" label="DefaultAccountSelected"/>
   <int value="10" label="AccountPickerDismissed"/>
   <int value="11" label="AccountAdded"/>
+  <int value="12" label="ManagementNoticeShown"/>
+  <int value="13" label="ManagementNoticeAccepted"/>
+  <int value="14" label="ManagementNoticeDeclined"/>
 </enum>
 
 <!-- LINT.ThenChange(//components/signin/public/base/signin_metrics.h:SigninFunnelEvent) -->

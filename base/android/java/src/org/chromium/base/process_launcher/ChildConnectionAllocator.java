@@ -80,6 +80,7 @@ public abstract class ChildConnectionAllocator {
                 Bundle serviceBundle,
                 @Nullable String instanceName,
                 boolean independentFallback,
+                boolean allowBindFailure,
                 boolean isSandboxedForHistograms);
     }
 
@@ -95,6 +96,7 @@ public abstract class ChildConnectionAllocator {
                 Bundle serviceBundle,
                 @Nullable String instanceName,
                 boolean independentFallback,
+                boolean allowBindFailure,
                 boolean isSandboxedForHistograms) {
             return new ChildProcessConnection(
                     context,
@@ -105,6 +107,7 @@ public abstract class ChildConnectionAllocator {
                     serviceBundle,
                     instanceName,
                     independentFallback,
+                    allowBindFailure,
                     isSandboxedForHistograms);
         }
     }
@@ -248,6 +251,50 @@ public abstract class ChildConnectionAllocator {
                 fallbackServiceClassName,
                 bindToCaller,
                 bindAsExternalService,
+                /* independentFallback= */ false,
+                /* allowBindFailure= */ false,
+                maxAllocated,
+                isSandboxedForHistograms);
+    }
+
+    /**
+     * Creates a variable-sized allocator for non-zygote isolated services where {@code
+     * serviceClassName + "0"} is the primary service and (when {@code fallbackToNextSlot} is true)
+     * {@code serviceClassName + "1"} acts purely as an independent per-launch retry target without
+     * affecting {@code sAlwaysFallback} or applying app zygote workarounds. If {@code
+     * allowBindFailure} is true, binding exceptions are caught and {@link #allocate} returns null
+     * on bind failure instead of crashing or notifying {@code onChildProcessDied}.
+     */
+    public static ChildConnectionAllocator createNonZygoteVariableSize(
+            Context context,
+            Handler launcherHandler,
+            @Nullable Runnable freeSlotCallback,
+            String packageName,
+            String serviceClassName,
+            boolean bindToCaller,
+            boolean bindAsExternalService,
+            boolean retryOnTimeout,
+            boolean allowBindFailure,
+            boolean isSandboxedForHistograms,
+            int maxAllocated) {
+        checkServiceExists(context, packageName, serviceClassName);
+        // For non-zygote service declaration, which suffix is used makes no material difference, so
+        // abuse the zygote to non-zygote mechanism to implement this retry logic.
+        // Long term, since there are no longer zygote services that use FixedSizeAllocatorImpl and
+        // the numbered suffix, should just update suffixes to zygote/nonzygote instead of the
+        // opaque 0/1, and allow non-zygote declaration.
+        String fallbackServiceClassName =
+                retryOnTimeout ? serviceClassName + NON_ZYGOTE_SUFFIX : null;
+        return new VariableSizeAllocatorImpl(
+                launcherHandler,
+                freeSlotCallback,
+                packageName,
+                serviceClassName + ZYGOTE_SUFFIX,
+                fallbackServiceClassName,
+                bindToCaller,
+                bindAsExternalService,
+                /* independentFallback= */ true,
+                allowBindFailure,
                 maxAllocated,
                 isSandboxedForHistograms);
     }
@@ -293,6 +340,8 @@ public abstract class ChildConnectionAllocator {
                 null,
                 bindToCaller,
                 bindAsExternalService,
+                /* independentFallback= */ false,
+                /* allowBindFailure= */ false,
                 maxAllocated,
                 /* isSandboxedForHistograms= */ false);
     }
@@ -337,7 +386,8 @@ public abstract class ChildConnectionAllocator {
     }
 
     /**
-     * @return a bound connection, or null if there are no free slots.
+     * @return a bound connection, or null if there are no free slots or binding failed when
+     *     allowed.
      */
     public @Nullable ChildProcessConnection allocate(
             Context context,
@@ -439,6 +489,8 @@ public abstract class ChildConnectionAllocator {
 
     /** May return -1 if size is not fixed. */
     public abstract int getMaxNumberOfAllocations();
+
+    public abstract boolean isFreeConnectionAvailable();
 
     @VisibleForTesting
     public abstract boolean anyConnectionAllocated();
@@ -546,6 +598,7 @@ public abstract class ChildConnectionAllocator {
                             serviceBundle,
                             /* instanceName= */ null,
                             /* independentFallback= */ true,
+                            /* allowBindFailure= */ false,
                             mIsSandboxedForHistograms);
             mChildProcessConnections[slot] = connection;
             if (mFallbackSlots != null) {
@@ -589,9 +642,9 @@ public abstract class ChildConnectionAllocator {
             }
         }
 
-        @VisibleForTesting
+        @Override
         public boolean isFreeConnectionAvailable() {
-            return !mFreeConnectionIndices.isEmpty();
+            return mFreeConnectionIndices.size() >= (mFallbackSlots != null ? 2 : 1);
         }
 
         @Override
@@ -633,6 +686,8 @@ public abstract class ChildConnectionAllocator {
         // instances from another Chromium runtime in the same host application.
         // Keep these three lines stable to reduce downstream merge conflicts.
 
+        private final boolean mIndependentFallback;
+        private final boolean mAllowBindFailure;
         private final int mMaxAllocated;
         private final ArraySet<ChildProcessConnection> mAllocatedConnections = new ArraySet<>();
         private int mNextInstance;
@@ -646,6 +701,8 @@ public abstract class ChildConnectionAllocator {
                 @Nullable String fallbackServiceClassName,
                 boolean bindToCaller,
                 boolean bindAsExternalService,
+                boolean independentFallback,
+                boolean allowBindFailure,
                 int maxAllocated,
                 boolean isSandboxedForHistograms) {
             super(
@@ -658,6 +715,8 @@ public abstract class ChildConnectionAllocator {
                     bindAsExternalService,
                     isSandboxedForHistograms);
             assert maxAllocated > 0;
+            mIndependentFallback = independentFallback;
+            mAllowBindFailure = allowBindFailure;
             mMaxAllocated = maxAllocated;
         }
 
@@ -667,6 +726,9 @@ public abstract class ChildConnectionAllocator {
                 Bundle serviceBundle,
                 ChildProcessConnection.ServiceCallback serviceCallback,
                 @ChildBindingState int initialBindingState) {
+            if (mAllowBindFailure) {
+                return tryAllocate(context, serviceBundle, serviceCallback, initialBindingState);
+            }
             ChildProcessConnection connection = allocate(context, serviceBundle);
             if (connection == null) return null;
             mAllocatedConnections.add(connection);
@@ -698,8 +760,10 @@ public abstract class ChildConnectionAllocator {
                 fallbackServiceName = new ComponentName(mPackageName, mFallbackServiceClassName);
             }
             // Workaround OS bug in app zygote after splits are installed, disable zygote for the
-            // rest of this process. See crbug.com/579027312 for details.
-            if (haveSplitsChanged() && fallbackServiceName != null) {
+            // rest of this process. See crbug.com/579027312 for details. Skip for non-zygote
+            // allocators (`mIndependentFallback`), where fallback is purely a transient launch
+            // retry.
+            if (!mIndependentFallback && haveSplitsChanged() && fallbackServiceName != null) {
                 serviceName = fallbackServiceName;
                 fallbackServiceName = null;
             }
@@ -714,7 +778,8 @@ public abstract class ChildConnectionAllocator {
                             mBindAsExternalService,
                             serviceBundle,
                             instanceName,
-                            /* independentFallback= */ false,
+                            mIndependentFallback,
+                            mAllowBindFailure,
                             mIsSandboxedForHistograms);
             assert connection != null;
             return connection;
@@ -733,6 +798,11 @@ public abstract class ChildConnectionAllocator {
         @Override
         public int getMaxNumberOfAllocations() {
             return -1;
+        }
+
+        @Override
+        public boolean isFreeConnectionAvailable() {
+            return mAllocatedConnections.size() < mMaxAllocated;
         }
 
         @Override
@@ -787,6 +857,8 @@ public abstract class ChildConnectionAllocator {
                             null,
                             bindToCaller,
                             bindAsExternalService,
+                            /* independentFallback= */ false,
+                            /* allowBindFailure= */ false,
                             maxAllocated,
                             isSandboxedForHistograms);
             mNonZygoteAllocator =
@@ -798,6 +870,8 @@ public abstract class ChildConnectionAllocator {
                             null,
                             bindToCaller,
                             bindAsExternalService,
+                            /* independentFallback= */ false,
+                            /* allowBindFailure= */ false,
                             maxAllocated,
                             isSandboxedForHistograms);
         }
@@ -830,6 +904,11 @@ public abstract class ChildConnectionAllocator {
         @Override
         public int getMaxNumberOfAllocations() {
             return -1;
+        }
+
+        @Override
+        public boolean isFreeConnectionAvailable() {
+            return mNonZygoteAllocator.isFreeConnectionAvailable();
         }
 
         @Override

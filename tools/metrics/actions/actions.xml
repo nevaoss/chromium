@@ -232,6 +232,8 @@ should be able to be added at any place in this file.
   <variant name="" summary="aggregated"/>
   <variant name="_AccountSettingsHistorySync"
       summary="For the history opt-in toggle in account settings on Android."/>
+  <variant name="_AccountSwitchingPromo"
+      summary="For AccountSwitchingPromo feature."/>
   <variant name="_AdaptiveButtonInTopToolbarCustomization_AddToBookmarks"
       summary="For AdaptiveButtonInTopToolbarCustomization add to bookmarks
                feature."/>
@@ -635,8 +637,6 @@ should be able to be added at any place in this file.
   <variant name="_iOSLensPromoDesktop"
       summary="For iOSLensPromoDesktop feature"/>
   <variant name="_iOSNewIAPromoFeature" summary="For New IA promo on startup."/>
-  <variant name="_iOSOneTimeDefaultBrowserNotification"
-      summary="For iOSOneTimeDefaultBrowserNotification feature"/>
   <variant name="_iOSOverflowMenuCustomization"
       summary="For iOSOverflowMenuCustomization feature"/>
   <variant name="_IOSPageActionMenu" summary="For IOSPageActionMenu IPH"/>
@@ -654,8 +654,6 @@ should be able to be added at any place in this file.
       summary="For iOSPostDefaultAbandonmentPromo feature"/>
   <variant name="_iOSPriceTrackingDesktop"
       summary="For iOSPriceTrackingDesktopFeature"/>
-  <variant name="_iOSPromoAccountSwitching"
-      summary="For iOSPromoAccountSwitching feature"/>
   <variant name="_iOSPromoAllTabs"
       summary="For All Tabs default browser promo."/>
   <variant name="_iOSPromoAppStore" summary="For iOSPromoAppStore feature"/>
@@ -1122,6 +1120,7 @@ should be able to be added at any place in this file.
   <variant name=".TtcInactivityTimeout" summary="TTC inactivity timeout"/>
   <variant name=".TtcMicrophoneMuted" summary="TTC microphone muted"/>
   <variant name=".TtcNoMicrophoneError" summary="TTC no microphone error"/>
+  <variant name=".TtcPermissionDenied" summary="TTC permission denied"/>
 </variants>
 
 <variants name="UserEducation_WhatsNew_Module_Type">
@@ -13965,6 +13964,19 @@ should be able to be added at any place in this file.
   <description>
     Logged if the Glic FRE is shown. Logged as soon as the widget is visible.
     This occurs before the UI is fully loaded.
+  </description>
+</action>
+
+<action name="Glic.Fre.UnexpectedWebFre">
+  <owner>alexiswu@google.com</owner>
+  <owner>ritikagup@google.com</owner>
+  <description>
+    Logged each time the web client reports that it showed the opt-in screen
+    while Chrome shows the Android native FRE and waits for the user to accept
+    it, for a profile that has not consented. A report that arrives before the
+    native FRE opens (for example, from a warmed client) is not counted. Can be
+    logged more than once per panel open. Android only. Compare with
+    Glic.Fre.NativeFreTriggered (logged once per native FRE open).
   </description>
 </action>
 
@@ -33901,6 +33913,42 @@ should be able to be added at any place in this file.
   </description>
 </action>
 
+<action name="Settings.OnStartup.AddPage">
+  <owner>aishwaryarj@google.com</owner>
+  <owner>clank-large-form-factors@google.com</owner>
+  <description>
+    Reported when the user saves a new custom startup page URL in the Android
+    On-startup Settings UI.
+  </description>
+</action>
+
+<action name="Settings.OnStartup.EditPage">
+  <owner>aishwaryarj@google.com</owner>
+  <owner>clank-large-form-factors@google.com</owner>
+  <description>
+    Reported when the user saves an edited custom startup page URL in the
+    Android On-startup Settings UI.
+  </description>
+</action>
+
+<action name="Settings.OnStartup.RemovePage">
+  <owner>aishwaryarj@google.com</owner>
+  <owner>clank-large-form-factors@google.com</owner>
+  <description>
+    Reported when the user removes an existing custom startup page URL in the
+    Android On-startup Settings UI.
+  </description>
+</action>
+
+<action name="Settings.OnStartup.UseCurrentPages">
+  <owner>aishwaryarj@google.com</owner>
+  <owner>clank-large-form-factors@google.com</owner>
+  <description>
+    Reported when the user clicks &quot;Use current pages&quot; to replace the
+    configured startup URLs in the Android On-startup Settings UI.
+  </description>
+</action>
+
 <action name="Settings.OpenDefaultBrowserFromPassiveCell">
   <owner>cheickcisse@google.com</owner>
   <owner>bling-mony-pod@google.com</owner>
@@ -37088,6 +37136,15 @@ should be able to be added at any place in this file.
   </description>
 </action>
 
+<action name="Signin_Signin_FromAccountSwitchingPromo">
+  <owner>rsult@google.com</owner>
+  <owner>chrome-signin-team@google.com</owner>
+  <description>
+    Recorded on sign in start from access point
+    signin_metrics::AccessPoint::kAccountSwitchingPromo.
+  </description>
+</action>
+
 <action name="Signin_Signin_FromAddressBubble">
   <owner>droger@chromium.org</owner>
   <owner>chrome-signin-team@google.com</owner>
@@ -37481,6 +37538,15 @@ should be able to be added at any place in this file.
   <description>
     Recorded on sign in start from access point
     signin_metrics::AccessPoint::kProfileMenuPrimaryButton.
+  </description>
+</action>
+
+<action name="Signin_Signin_FromProfileMenuSwitchAccount">
+  <owner>rsult@google.com</owner>
+  <owner>chrome-signin-team@google.com</owner>
+  <description>
+    Recorded on sign in start from access point
+    signin_metrics::AccessPoint::kProfileMenuSwitchAccount.
   </description>
 </action>
 
@@ -39825,6 +39891,14 @@ should be able to be added at any place in this file.
   </description>
 </action>
 
+<action name="TabContextMenu_CopyLinks">
+  <owner>jackgeng@google.com</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>
+    User selected 'Copy link' or 'Copy links' from the tab context menu.
+  </description>
+</action>
+
 <action name="TabContextMenu_CopyURL">
   <owner>loubrett@google.com</owner>
   <owner>pwa-team@google.com</owner>
@@ -40873,6 +40947,14 @@ should be able to be added at any place in this file.
   <description>
     User changed the color of a group through the color picker in the tab group
     editor bubble.
+  </description>
+</action>
+
+<action name="TabGroups_TabGroupBubble_CopyLinks">
+  <owner>jackgeng@google.com</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <description>
+    User selected 'Copy links' from the tab group editor bubble.
   </description>
 </action>
 
@@ -42973,6 +43055,85 @@ should be able to be added at any place in this file.
   <owner>muyuanli@chromium.org</owner>
   <description>
     User launched voice interaction session through Search + Space.
+  </description>
+</action>
+
+<action name="VoiceTyping.ContextMenuInvocation">
+  <owner>amyasinghal@google.com</owner>
+  <owner>src/chrome/browser/dictation/OWNERS</owner>
+  <description>
+    Recorded when the user starts a Voice Typing session by clicking &quot;Talk
+    to type&quot; in the right-click context menu.
+  </description>
+</action>
+
+<action name="VoiceTyping.FirstRunExperience.Accepted">
+  <owner>amyasinghal@google.com</owner>
+  <owner>src/chrome/browser/dictation/OWNERS</owner>
+  <description>
+    Recorded when the user accepts the Voice Typing First Run Experience (FRE)
+    onboarding dialog.
+  </description>
+</action>
+
+<action name="VoiceTyping.FirstRunExperience.Dismissed">
+  <owner>amyasinghal@google.com</owner>
+  <owner>src/chrome/browser/dictation/OWNERS</owner>
+  <description>
+    Recorded when the user dismisses or cancels the Voice Typing First Run
+    Experience (FRE) onboarding dialog (e.g. clicking &quot;No thanks&quot;,
+    cancel, or pressing Esc).
+  </description>
+</action>
+
+<action name="VoiceTyping.HotkeyInvocation">
+  <owner>amyasinghal@google.com</owner>
+  <owner>src/chrome/browser/dictation/OWNERS</owner>
+  <description>
+    Recorded when the user starts a Voice Typing session using the keyboard
+    shortcut.
+  </description>
+</action>
+
+<action name="VoiceTyping.Stream.Cancelled">
+  <owner>amyasinghal@google.com</owner>
+  <owner>src/chrome/browser/dictation/OWNERS</owner>
+  <description>
+    Recorded when a Voice Typing stream ends before it starts listening
+    (transcribing), e.g. because the user cancelled, there was an error, or
+    focus changed.
+  </description>
+</action>
+
+<action name="VoiceTyping.Stream.Listening">
+  <owner>amyasinghal@google.com</owner>
+  <owner>src/chrome/browser/dictation/OWNERS</owner>
+  <description>
+    Recorded when a Voice Typing stream enters the transcribing state, meaning
+    the microphone is live and speech recognition is running.
+  </description>
+</action>
+
+<action name="VoiceTyping.TextCommitted">
+  <owner>amyasinghal@google.com</owner>
+  <owner>src/chrome/browser/dictation/OWNERS</owner>
+  <description>
+    Recorded when a Voice Typing stream that started transcribing finishes
+    inserting non-empty transcribed text into the target text field. Recorded at
+    most once per stream; mutually exclusive with VoiceTyping.TextNone.
+  </description>
+</action>
+
+<action name="VoiceTyping.TextNone">
+  <owner>amyasinghal@google.com</owner>
+  <owner>src/chrome/browser/dictation/OWNERS</owner>
+  <description>
+    Recorded when a Voice Typing stream that started transcribing ends without
+    committing any text into the target text field. This does not necessarily
+    indicate a failure: it includes streams that worked as intended but had no
+    text to insert, as well as speech recognition errors and streams torn down
+    (tab closed, session cancelled) before the commit completed. Recorded at
+    most once per stream; mutually exclusive with VoiceTyping.TextCommitted.
   </description>
 </action>
 

@@ -82,19 +82,6 @@ Regular profiles start at bucket 1, we don't consider non-regular profiles. -->
 
 <!-- LINT.ThenChange(//tools/metrics/histograms/metadata/settings/histograms.xml:Profile) -->
 
-<histogram name="Privacy.AFP.BlockList.CheckResult"
-    enum="AntiFingerprintingBlockListResult" expires_after="2024-04-01">
-  <owner>thesalsa@google.com</owner>
-  <owner>rizvis@google.com</owner>
-  <summary>
-    The result of checking the anti-fingerprinting blocklist for a URL and
-    deciding whether to block it. Recorded each time the blocklist is checked.
-
-    Only clients that have opted into the blocklist feature will emit this
-    metric.
-  </summary>
-</histogram>
-
 <histogram name="Privacy.ClearBrowsingData.TabsEnabled" enum="BooleanEnabled"
     expires_after="2026-11-15">
   <owner>zalmashni@google.com</owner>
@@ -590,19 +577,6 @@ Regular profiles start at bucket 1, we don't consider non-regular profiles. -->
     Records the parsing status of Privacy Sandbox APIs attestation file. Each
     time a Privacy Sandbox Attestation file is parsed, the status is recorded.
     The status can be success, or failure with reasons.
-  </summary>
-</histogram>
-
-<histogram name="PrivacySandbox.ProtectedAudience.JoiningTopFrameDisplayed"
-    enum="BooleanShown" expires_after="2025-01-05">
-  <owner>sauski@google.com</owner>
-  <owner>behamilton@chromium.org</owner>
-  <summary>
-    Records whether the joining site (including host fallback) for a Protected
-    Audience interest group was successfully displayed. True if it was, false if
-    the interest group was not displayed because no site or host could be
-    determined. Recorded on a per interest group data key basis when the user
-    opens the Protected Audience settings page.
   </summary>
 </histogram>
 

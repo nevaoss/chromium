@@ -45,6 +45,8 @@
 #include "services/network/public/cpp/permissions_policy/permissions_policy.h"
 #include "services/network/public/cpp/resource_request.h"
 #include "services/network/public/mojom/ip_address_space.mojom-blink.h"
+#include "services/network/public/mojom/link_header.mojom-blink.h"
+#include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "third_party/blink/public/common/features.h"
 #include "third_party/blink/public/common/loader/lcp_critical_path_predictor_util.h"
@@ -60,6 +62,7 @@
 #include "third_party/blink/renderer/platform/heap/member.h"
 #include "third_party/blink/renderer/platform/heap/thread_state.h"
 #include "third_party/blink/renderer/platform/loader/fetch/console_logger.h"
+#include "third_party/blink/renderer/platform/loader/fetch/early_hints_preload_entry.h"
 #include "third_party/blink/renderer/platform/loader/fetch/fetch_initiator_info.h"
 #include "third_party/blink/renderer/platform/loader/fetch/fetch_initiator_type_names.h"
 #include "third_party/blink/renderer/platform/loader/fetch/fetch_parameters.h"
@@ -842,7 +845,7 @@ TEST_P(ResourceFetcherTest, PreloadResourceTwice) {
       MockResource::Fetch(fetch_params_original, fetcher, nullptr);
   ASSERT_TRUE(resource);
   EXPECT_TRUE(resource->IsLinkPreload());
-  EXPECT_TRUE(fetcher->ContainsAsPreload(resource));
+  EXPECT_TRUE(fetcher->ContainsAsPreloadForTesting(resource));
   platform_->GetURLLoaderMockFactory()->ServeAsynchronousRequests();
 
   FetchParameters fetch_params =
@@ -850,10 +853,10 @@ TEST_P(ResourceFetcherTest, PreloadResourceTwice) {
   fetch_params.SetLinkPreload(true);
   Resource* new_resource = MockResource::Fetch(fetch_params, fetcher, nullptr);
   EXPECT_EQ(resource, new_resource);
-  EXPECT_TRUE(fetcher->ContainsAsPreload(resource));
+  EXPECT_TRUE(fetcher->ContainsAsPreloadForTesting(resource));
 
   fetcher->ClearPreloads(ResourceFetcher::kClearAllPreloads);
-  EXPECT_FALSE(fetcher->ContainsAsPreload(resource));
+  EXPECT_FALSE(fetcher->ContainsAsPreloadForTesting(resource));
   EXPECT_FALSE(MemoryCache::Get()->Contains(resource));
   EXPECT_TRUE(resource->IsUnusedPreload());
 }
@@ -964,13 +967,13 @@ TEST_P(ResourceFetcherTest, RepetitiveLinkPreloadShouldBeMerged) {
       MockResource::Fetch(fetch_params_for_preload, fetcher, nullptr);
   ASSERT_TRUE(resource1);
   EXPECT_TRUE(resource1->IsUnusedPreload());
-  EXPECT_TRUE(fetcher->ContainsAsPreload(resource1));
+  EXPECT_TRUE(fetcher->ContainsAsPreloadForTesting(resource1));
   platform_->GetURLLoaderMockFactory()->ServeAsynchronousRequests();
 
   // The second preload fetch returns the first preload.
   Resource* resource2 =
       MockResource::Fetch(fetch_params_for_preload, fetcher, nullptr);
-  EXPECT_TRUE(fetcher->ContainsAsPreload(resource1));
+  EXPECT_TRUE(fetcher->ContainsAsPreloadForTesting(resource1));
   EXPECT_TRUE(resource1->IsUnusedPreload());
   EXPECT_EQ(resource1, resource2);
 
@@ -978,7 +981,7 @@ TEST_P(ResourceFetcherTest, RepetitiveLinkPreloadShouldBeMerged) {
   Resource* resource3 =
       MockResource::Fetch(fetch_params_for_request, fetcher, nullptr);
   EXPECT_EQ(resource1, resource3);
-  EXPECT_FALSE(fetcher->ContainsAsPreload(resource1));
+  EXPECT_FALSE(fetcher->ContainsAsPreloadForTesting(resource1));
   EXPECT_FALSE(resource1->IsUnusedPreload());
 }
 
@@ -999,13 +1002,13 @@ TEST_P(ResourceFetcherTest, RepetitiveSpeculativePreloadShouldBeMerged) {
       MockResource::Fetch(fetch_params_for_preload, fetcher, nullptr);
   ASSERT_TRUE(resource1);
   EXPECT_TRUE(resource1->IsUnusedPreload());
-  EXPECT_TRUE(fetcher->ContainsAsPreload(resource1));
+  EXPECT_TRUE(fetcher->ContainsAsPreloadForTesting(resource1));
   platform_->GetURLLoaderMockFactory()->ServeAsynchronousRequests();
 
   // The second preload fetch returns the first preload.
   Resource* resource2 =
       MockResource::Fetch(fetch_params_for_preload, fetcher, nullptr);
-  EXPECT_TRUE(fetcher->ContainsAsPreload(resource1));
+  EXPECT_TRUE(fetcher->ContainsAsPreloadForTesting(resource1));
   EXPECT_TRUE(resource1->IsUnusedPreload());
   EXPECT_EQ(resource1, resource2);
 
@@ -1013,7 +1016,7 @@ TEST_P(ResourceFetcherTest, RepetitiveSpeculativePreloadShouldBeMerged) {
   Resource* resource3 =
       MockResource::Fetch(fetch_params_for_request, fetcher, nullptr);
   EXPECT_EQ(resource1, resource3);
-  EXPECT_FALSE(fetcher->ContainsAsPreload(resource1));
+  EXPECT_FALSE(fetcher->ContainsAsPreloadForTesting(resource1));
   EXPECT_FALSE(resource1->IsUnusedPreload());
 }
 
@@ -1038,13 +1041,13 @@ TEST_P(ResourceFetcherTest, SpeculativePreloadShouldBePromotedToLinkPreload) {
   ASSERT_TRUE(resource1);
   EXPECT_TRUE(resource1->IsUnusedPreload());
   EXPECT_FALSE(resource1->IsLinkPreload());
-  EXPECT_TRUE(fetcher->ContainsAsPreload(resource1));
+  EXPECT_TRUE(fetcher->ContainsAsPreloadForTesting(resource1));
   platform_->GetURLLoaderMockFactory()->ServeAsynchronousRequests();
 
   // The second preload fetch returns the first preload.
   Resource* resource2 =
       MockResource::Fetch(fetch_params_for_link_preload, fetcher, nullptr);
-  EXPECT_TRUE(fetcher->ContainsAsPreload(resource1));
+  EXPECT_TRUE(fetcher->ContainsAsPreloadForTesting(resource1));
   EXPECT_TRUE(resource1->IsUnusedPreload());
   EXPECT_TRUE(resource1->IsLinkPreload());
   EXPECT_EQ(resource1, resource2);
@@ -1053,7 +1056,7 @@ TEST_P(ResourceFetcherTest, SpeculativePreloadShouldBePromotedToLinkPreload) {
   Resource* resource3 =
       MockResource::Fetch(fetch_params_for_request, fetcher, nullptr);
   EXPECT_EQ(resource1, resource3);
-  EXPECT_FALSE(fetcher->ContainsAsPreload(resource1));
+  EXPECT_FALSE(fetcher->ContainsAsPreloadForTesting(resource1));
   EXPECT_FALSE(resource1->IsUnusedPreload());
   EXPECT_TRUE(resource1->IsLinkPreload());
 }
@@ -1104,7 +1107,7 @@ TEST_P(ResourceFetcherTest, LinkPreload304MatchClearsUnusedPreload) {
   ASSERT_TRUE(preload_resource);
   EXPECT_TRUE(preload_resource->IsLinkPreload());
   EXPECT_TRUE(preload_resource->IsUnusedPreload());
-  EXPECT_TRUE(fetcher->ContainsAsPreload(preload_resource));
+  EXPECT_TRUE(fetcher->ContainsAsPreloadForTesting(preload_resource));
 
   // Response returns 304 without body
   ResourceResponse response(url);
@@ -1121,7 +1124,7 @@ TEST_P(ResourceFetcherTest, LinkPreload304MatchClearsUnusedPreload) {
   EXPECT_NE(preload_resource, new_resource);
   // But preload_resource should be removed from preloads_ and not considered
   // unused.
-  EXPECT_FALSE(fetcher->ContainsAsPreload(preload_resource));
+  EXPECT_FALSE(fetcher->ContainsAsPreloadForTesting(preload_resource));
   EXPECT_FALSE(preload_resource->IsUnusedPreload());
 
   const auto& preload_records = fetcher->GetPreloadRecords();
@@ -1156,7 +1159,7 @@ TEST_P(ResourceFetcherTest, LinkPreload304NeverReferencedWarnsUnused) {
   ASSERT_TRUE(preload_resource);
   EXPECT_TRUE(preload_resource->IsLinkPreload());
   EXPECT_TRUE(preload_resource->IsUnusedPreload());
-  EXPECT_TRUE(fetcher->ContainsAsPreload(preload_resource));
+  EXPECT_TRUE(fetcher->ContainsAsPreloadForTesting(preload_resource));
 
   ResourceResponse response(url);
   response.SetHttpStatusCode(304);
@@ -1164,7 +1167,7 @@ TEST_P(ResourceFetcherTest, LinkPreload304NeverReferencedWarnsUnused) {
   preload_resource->FinishForTest();
 
   // The preload is never referenced by any subsequent request.
-  EXPECT_TRUE(fetcher->ContainsAsPreload(preload_resource));
+  EXPECT_TRUE(fetcher->ContainsAsPreloadForTesting(preload_resource));
   EXPECT_TRUE(preload_resource->IsUnusedPreload());
 
   const auto& preload_records = fetcher->GetPreloadRecords();
@@ -1212,7 +1215,7 @@ TEST_P(ResourceFetcherTest,
   ASSERT_TRUE(preload_resource);
   EXPECT_TRUE(preload_resource->IsLinkPreload());
   EXPECT_TRUE(preload_resource->IsUnusedPreload());
-  EXPECT_TRUE(fetcher->ContainsAsPreload(preload_resource));
+  EXPECT_TRUE(fetcher->ContainsAsPreloadForTesting(preload_resource));
 
   ResourceResponse response(url);
   response.SetHttpStatusCode(304);
@@ -1229,7 +1232,7 @@ TEST_P(ResourceFetcherTest,
   EXPECT_NE(preload_resource, new_resource);
   // Because parameters mismatched, preload_resource should NOT be cleared from
   // preloads_ and should remain unused.
-  EXPECT_TRUE(fetcher->ContainsAsPreload(preload_resource));
+  EXPECT_TRUE(fetcher->ContainsAsPreloadForTesting(preload_resource));
   EXPECT_TRUE(preload_resource->IsUnusedPreload());
 
   const auto& preload_records = fetcher->GetPreloadRecords();
@@ -1756,7 +1759,7 @@ TEST_P(ResourceFetcherTest, DuplicatePreloadAllowsPriorityChange) {
       MockResource::Fetch(fetch_params_for_preload, fetcher, nullptr);
   ASSERT_TRUE(resource1);
   EXPECT_TRUE(resource1->IsUnusedPreload());
-  EXPECT_TRUE(fetcher->ContainsAsPreload(resource1));
+  EXPECT_TRUE(fetcher->ContainsAsPreloadForTesting(resource1));
   EXPECT_EQ(ResourceLoadPriority::kLow,
             resource1->GetResourceRequest().Priority());
 
@@ -1770,7 +1773,7 @@ TEST_P(ResourceFetcherTest, DuplicatePreloadAllowsPriorityChange) {
   Resource* resource2 =
       MockResource::Fetch(fetch_params_for_preload2, fetcher, nullptr);
 
-  EXPECT_TRUE(fetcher->ContainsAsPreload(resource1));
+  EXPECT_TRUE(fetcher->ContainsAsPreloadForTesting(resource1));
   EXPECT_TRUE(resource1->IsUnusedPreload());
   EXPECT_EQ(resource1, resource2);
   EXPECT_EQ(ResourceLoadPriority::kHigh,
@@ -1782,7 +1785,7 @@ TEST_P(ResourceFetcherTest, DuplicatePreloadAllowsPriorityChange) {
   Resource* resource3 =
       MockResource::Fetch(fetch_params_for_request, fetcher, nullptr);
   EXPECT_EQ(resource1, resource3);
-  EXPECT_FALSE(fetcher->ContainsAsPreload(resource1));
+  EXPECT_FALSE(fetcher->ContainsAsPreloadForTesting(resource1));
   EXPECT_FALSE(resource1->IsUnusedPreload());
 }
 
@@ -2702,6 +2705,219 @@ TEST_P(ResourceFetcherTest, CrossWorldExtensionResourceMismatch) {
   CommonSchemeRegistry::RemoveURLSchemeAsExtensionForTest("chrome-extension");
 }
 
+namespace {
+
+// A `MockFetchContext` that records the names of reported resource timing
+// entries.
+class ResourceTimingRecordingFetchContext final : public MockFetchContext {
+ public:
+  void AddResourceTiming(mojom::blink::ResourceTimingInfoPtr info,
+                         const AtomicString& initiator_type) override {
+    reported_names_.push_back(info->name);
+  }
+
+  Vector<String> TakeReportedNames() { return std::move(reported_names_); }
+
+ private:
+  Vector<String> reported_names_;
+};
+
+}  // namespace
+
+// Tests that resources served from `MemoryCache` to another `ResourceFetcher`
+// (e.g. after a same-origin reload, or in a same-origin <iframe>) are subject
+// to the same resource timing restrictions as resources loaded from the
+// network.
+class ResourceFetcherMemoryCacheResourceTimingTest
+    : public ResourceFetcherTestBase {
+ protected:
+  // Creates a `ResourceFetcher` that records resource timing entries. All the
+  // fetchers created by a test share an origin, so they can reuse each other's
+  // `MemoryCache` entries.
+  ResourceFetcher* CreateRecordingFetcher() {
+    auto* fetcher = CreateFetcher(
+        *MakeGarbageCollected<TestResourceFetcherProperties>(origin_),
+        MakeGarbageCollected<ResourceTimingRecordingFetchContext>());
+    // `MemoryCache` hits are only reported when an observer is set.
+    fetcher->SetResourceLoadObserver(
+        MakeGarbageCollected<TestResourceLoadObserver>());
+    return fetcher;
+  }
+
+  void RegisterCacheableURL(const KURL& url) {
+    ResourceResponse response(url);
+    response.SetHttpStatusCode(200);
+    response.SetHttpHeaderField(http_names::kCacheControl,
+                                AtomicString("max-age=3600"));
+    platform_->GetURLLoaderMockFactory()->RegisterURL(
+        url, WrappedResourceResponse(response),
+        test::PlatformTestDataPath(kTestResourceFilename));
+  }
+
+  Resource* Fetch(FetchParameters& params, ResourceFetcher* fetcher) {
+    Resource* resource = MockResource::Fetch(params, fetcher, nullptr);
+    platform_->GetURLLoaderMockFactory()->ServeAsynchronousRequests();
+    return resource;
+  }
+
+  // Returns the names of the resource timing entries reported by `fetcher`
+  // since the last call, including the ones that are reported asynchronously.
+  Vector<String> TakeReportedNames(ResourceFetcher* fetcher) {
+    // `MemoryCache` hits are reported by a zero-delay timer, so run the tasks
+    // that are already due, without advancing time.
+    static_cast<scheduler::FakeTaskRunner*>(fetcher->GetTaskRunner().get())
+        ->AdvanceTimeAndRun(base::TimeDelta());
+    return static_cast<ResourceTimingRecordingFetchContext&>(fetcher->Context())
+        .TakeReportedNames();
+  }
+
+ private:
+  const scoped_refptr<const SecurityOrigin> origin_ =
+      SecurityOrigin::CreateUniqueOpaque();
+};
+
+TEST_F(ResourceFetcherMemoryCacheResourceTimingTest, HttpUrl) {
+  KURL url("http://127.0.0.1:8000/foo.png");
+  RegisterCacheableURL(url);
+
+  ResourceFetcher* fetcher1 = CreateRecordingFetcher();
+  FetchParameters params1 =
+      FetchParameters::CreateForTest(ResourceRequest(url));
+  Resource* resource = Fetch(params1, fetcher1);
+  ASSERT_TRUE(resource->IsLoaded());
+  EXPECT_THAT(TakeReportedNames(fetcher1),
+              testing::ElementsAre(url.GetString()));
+
+  ResourceFetcher* fetcher2 = CreateRecordingFetcher();
+  FetchParameters params2 =
+      FetchParameters::CreateForTest(ResourceRequest(url));
+  EXPECT_EQ(resource, Fetch(params2, fetcher2));
+  EXPECT_THAT(TakeReportedNames(fetcher2),
+              testing::ElementsAre(url.GetString()));
+}
+
+// Non-HTTP(S) URLs, e.g. web accessible extension resources, must not be
+// exposed to resource timing, as that would e.g. allow the page to detect
+// installed extensions.
+TEST_F(ResourceFetcherMemoryCacheResourceTimingTest, NonHttpUrl) {
+  KURL url("chrome-extension://1234/foo.png");
+  RegisterCacheableURL(url);
+
+  ResourceFetcher* fetcher1 = CreateRecordingFetcher();
+  FetchParameters params1 =
+      FetchParameters::CreateForTest(ResourceRequest(url));
+  Resource* resource = Fetch(params1, fetcher1);
+  ASSERT_TRUE(resource->IsLoaded());
+  EXPECT_THAT(TakeReportedNames(fetcher1), testing::IsEmpty());
+
+  ResourceFetcher* fetcher2 = CreateRecordingFetcher();
+  FetchParameters params2 =
+      FetchParameters::CreateForTest(ResourceRequest(url));
+  EXPECT_EQ(resource, Fetch(params2, fetcher2));
+  EXPECT_THAT(TakeReportedNames(fetcher2), testing::IsEmpty());
+}
+
+// Fetches initiated by isolated worlds (e.g. extension content scripts) must
+// not be exposed to resource timing.
+TEST_F(ResourceFetcherMemoryCacheResourceTimingTest, IsolatedWorld) {
+  KURL url("http://127.0.0.1:8000/foo.png");
+  RegisterCacheableURL(url);
+  DOMWrapperWorld* isolated_world = DOMWrapperWorld::EnsureIsolatedWorld(
+      /*v8::Isolate=*/nullptr, blink::kIsolatedWorldIdLimit - 1);
+
+  ResourceFetcher* fetcher1 = CreateRecordingFetcher();
+  FetchParameters params1{ResourceRequest(url),
+                          ResourceLoaderOptions(isolated_world)};
+  Resource* resource = Fetch(params1, fetcher1);
+  ASSERT_TRUE(resource->IsLoaded());
+  EXPECT_THAT(TakeReportedNames(fetcher1), testing::IsEmpty());
+
+  ResourceFetcher* fetcher2 = CreateRecordingFetcher();
+  FetchParameters params2{ResourceRequest(url),
+                          ResourceLoaderOptions(isolated_world)};
+  EXPECT_EQ(resource, Fetch(params2, fetcher2));
+  EXPECT_THAT(TakeReportedNames(fetcher2), testing::IsEmpty());
+}
+
+// Fetches initiated by origin-dirty style sheets must not be exposed to
+// resource timing, even when the cached resource was fetched by an
+// origin-clean context.
+TEST_F(ResourceFetcherMemoryCacheResourceTimingTest, OriginDirtyStyleSheet) {
+  KURL url("http://127.0.0.1:8000/foo.png");
+  RegisterCacheableURL(url);
+
+  ResourceFetcher* fetcher1 = CreateRecordingFetcher();
+  FetchParameters params1 =
+      FetchParameters::CreateForTest(ResourceRequest(url));
+  Resource* resource = Fetch(params1, fetcher1);
+  ASSERT_TRUE(resource->IsLoaded());
+  EXPECT_THAT(TakeReportedNames(fetcher1),
+              testing::ElementsAre(url.GetString()));
+
+  ResourceFetcher* fetcher2 = CreateRecordingFetcher();
+  FetchParameters params2 =
+      FetchParameters::CreateForTest(ResourceRequest(url));
+  params2.SetFromOriginDirtyStyleSheet(true);
+  EXPECT_EQ(resource, Fetch(params2, fetcher2));
+  EXPECT_THAT(TakeReportedNames(fetcher2), testing::IsEmpty());
+}
+
+// Conversely, an origin-clean fetch is reported, even when the cached resource
+// was fetched by an origin-dirty style sheet, as it would be when loaded from
+// the network.
+TEST_F(ResourceFetcherMemoryCacheResourceTimingTest,
+       OriginCleanFetchOfResourceFetchedByOriginDirtyStyleSheet) {
+  KURL url("http://127.0.0.1:8000/foo.png");
+  RegisterCacheableURL(url);
+
+  ResourceFetcher* fetcher1 = CreateRecordingFetcher();
+  FetchParameters params1 =
+      FetchParameters::CreateForTest(ResourceRequest(url));
+  params1.SetFromOriginDirtyStyleSheet(true);
+  Resource* resource = Fetch(params1, fetcher1);
+  ASSERT_TRUE(resource->IsLoaded());
+  EXPECT_THAT(TakeReportedNames(fetcher1), testing::IsEmpty());
+
+  ResourceFetcher* fetcher2 = CreateRecordingFetcher();
+  FetchParameters params2 =
+      FetchParameters::CreateForTest(ResourceRequest(url));
+  EXPECT_EQ(resource, Fetch(params2, fetcher2));
+  EXPECT_THAT(TakeReportedNames(fetcher2),
+              testing::ElementsAre(url.GetString()));
+}
+
+// `EmulateLoadStartedForInspector()` reports cached resources through the same
+// path as `MemoryCache` hits.
+TEST_F(ResourceFetcherMemoryCacheResourceTimingTest,
+       EmulateLoadStartedForInspector) {
+  KURL http_url("http://127.0.0.1:8000/foo.png");
+  KURL extension_url("chrome-extension://1234/foo.png");
+  RegisterCacheableURL(http_url);
+  RegisterCacheableURL(extension_url);
+
+  ResourceFetcher* fetcher1 = CreateRecordingFetcher();
+  FetchParameters http_params =
+      FetchParameters::CreateForTest(ResourceRequest(http_url));
+  Resource* http_resource = Fetch(http_params, fetcher1);
+  ASSERT_TRUE(http_resource->IsLoaded());
+  FetchParameters extension_params =
+      FetchParameters::CreateForTest(ResourceRequest(extension_url));
+  Resource* extension_resource = Fetch(extension_params, fetcher1);
+  ASSERT_TRUE(extension_resource->IsLoaded());
+
+  ResourceFetcher* fetcher2 = CreateRecordingFetcher();
+  fetcher2->EmulateLoadStartedForInspector(
+      http_resource, mojom::blink::RequestContextType::IMAGE,
+      network::mojom::RequestDestination::kImage,
+      fetch_initiator_type_names::kCSS);
+  fetcher2->EmulateLoadStartedForInspector(
+      extension_resource, mojom::blink::RequestContextType::IMAGE,
+      network::mojom::RequestDestination::kImage,
+      fetch_initiator_type_names::kCSS);
+  EXPECT_THAT(TakeReportedNames(fetcher2),
+              testing::ElementsAre(http_url.GetString()));
+}
+
 // Tests that a preloaded resource fetched via a Service Worker is not reused
 // by a request from a different script world, even if the URL and resource
 // type match.
@@ -2830,6 +3046,256 @@ TEST_P(ResourceFetcherTest, IsolatedWorldResourceWithIsolatedWorldCsp) {
   EXPECT_FALSE(resource->GetResourceRequest().GetSkipServiceWorker());
   EXPECT_EQ(resource->Options().TargetWorld(), isolated_world);
   EXPECT_EQ(resource->Options().WorldForCsp(), isolated_world);
+}
+
+// Link preloads initiated by isolated worlds (e.g. <link rel=preload> elements
+// inserted by extension content scripts) must not be exposed to the page via
+// the SpeculationMeasurement API, nor should their use be.
+TEST_P(ResourceFetcherTest, IsolatedWorldLinkPreloadIsNotRecorded) {
+  ScopedSpeculationMeasurementForTest enable_speculation_measurement(true);
+  auto* fetcher = CreateFetcher();
+  DOMWrapperWorld* isolated_world = DOMWrapperWorld::EnsureIsolatedWorld(
+      /*v8::Isolate=*/nullptr, blink::kIsolatedWorldIdLimit - 1);
+
+  KURL isolated_url("http://127.0.0.1:8000/isolated.png");
+  RegisterMockedURLLoad(isolated_url);
+  FetchParameters isolated_preload_params{
+      ResourceRequest(isolated_url),
+      ResourceLoaderOptions(/*world_for_csp=*/isolated_world)};
+  isolated_preload_params.SetLinkPreload(true);
+  Resource* isolated_preload =
+      MockResource::Fetch(isolated_preload_params, fetcher, nullptr);
+  ASSERT_TRUE(isolated_preload);
+  // The preload itself still happens.
+  EXPECT_TRUE(isolated_preload->IsUnusedPreload());
+  EXPECT_FALSE(fetcher->GetPreloadRecords().Contains(isolated_url));
+
+  // Using the preload from the isolated world doesn't record it either.
+  FetchParameters isolated_params{
+      ResourceRequest(isolated_url),
+      ResourceLoaderOptions(/*world_for_csp=*/isolated_world)};
+  Resource* isolated_resource =
+      MockResource::Fetch(isolated_params, fetcher, nullptr);
+  EXPECT_EQ(isolated_preload, isolated_resource);
+  EXPECT_FALSE(isolated_preload->IsUnusedPreload());
+  EXPECT_FALSE(fetcher->GetPreloadRecords().Contains(isolated_url));
+
+  // Main world link preloads are still recorded.
+  KURL main_url("http://127.0.0.1:8000/main.png");
+  RegisterMockedURLLoad(main_url);
+  FetchParameters main_preload_params =
+      FetchParameters::CreateForTest(ResourceRequest(main_url));
+  main_preload_params.SetLinkPreload(true);
+  Resource* main_preload =
+      MockResource::Fetch(main_preload_params, fetcher, nullptr);
+  ASSERT_TRUE(main_preload);
+  EXPECT_TRUE(main_preload->IsUnusedPreload());
+  EXPECT_TRUE(fetcher->GetPreloadRecords().Contains(main_url));
+  platform_->GetURLLoaderMockFactory()->ServeAsynchronousRequests();
+}
+
+// Preload records are keyed by URL alone, while preloads are matched by URL and
+// resource type. An isolated world using its own preload must not mark a main
+// world preload of the same URL (but of a different type) as used.
+TEST_P(ResourceFetcherTest,
+       IsolatedWorldPreloadUseDoesNotMarkMainWorldPreloadAsUsed) {
+  ScopedSpeculationMeasurementForTest enable_speculation_measurement(true);
+  auto* fetcher = CreateFetcher();
+  DOMWrapperWorld* isolated_world = DOMWrapperWorld::EnsureIsolatedWorld(
+      /*v8::Isolate=*/nullptr, blink::kIsolatedWorldIdLimit - 1);
+
+  KURL url("http://127.0.0.1:8000/foo.png");
+  RegisterMockedURLLoad(url);
+
+  // The main world preloads `url` as a raw resource.
+  ResourceRequest main_preload_request(url);
+  main_preload_request.SetRequestContext(
+      mojom::blink::RequestContextType::FETCH);
+  FetchParameters main_preload_params =
+      FetchParameters::CreateForTest(std::move(main_preload_request));
+  main_preload_params.SetLinkPreload(true);
+  Resource* main_preload =
+      RawResource::Fetch(main_preload_params, fetcher, nullptr);
+  ASSERT_TRUE(main_preload);
+  EXPECT_TRUE(main_preload->IsUnusedPreload());
+
+  // The isolated world preloads and uses `url` as a mock resource.
+  FetchParameters isolated_preload_params{
+      ResourceRequest(url),
+      ResourceLoaderOptions(/*world_for_csp=*/isolated_world)};
+  isolated_preload_params.SetLinkPreload(true);
+  Resource* isolated_preload =
+      MockResource::Fetch(isolated_preload_params, fetcher, nullptr);
+  ASSERT_TRUE(isolated_preload);
+  EXPECT_NE(main_preload, isolated_preload);
+  EXPECT_TRUE(isolated_preload->IsUnusedPreload());
+  FetchParameters isolated_params{
+      ResourceRequest(url),
+      ResourceLoaderOptions(/*world_for_csp=*/isolated_world)};
+  Resource* isolated_resource =
+      MockResource::Fetch(isolated_params, fetcher, nullptr);
+  EXPECT_EQ(isolated_preload, isolated_resource);
+  EXPECT_FALSE(isolated_preload->IsUnusedPreload());
+
+  // Only the main world preload is recorded, and it's still unused.
+  const auto& preload_records = fetcher->GetPreloadRecords();
+  EXPECT_EQ(preload_records.size(), 1u);
+  auto it = preload_records.find(url);
+  ASSERT_NE(it, preload_records.end());
+  EXPECT_EQ(it->value.as, "fetch");
+  EXPECT_FALSE(it->value.used_time.has_value());
+
+  // Using the main world preload from the main world marks it as used.
+  ResourceRequest main_request(url);
+  main_request.SetRequestContext(mojom::blink::RequestContextType::FETCH);
+  FetchParameters main_params =
+      FetchParameters::CreateForTest(std::move(main_request));
+  Resource* main_resource = RawResource::Fetch(main_params, fetcher, nullptr);
+  EXPECT_EQ(main_preload, main_resource);
+  EXPECT_FALSE(main_preload->IsUnusedPreload());
+  EXPECT_TRUE(it->value.used_time.has_value());
+  platform_->GetURLLoaderMockFactory()->ServeAsynchronousRequests();
+}
+
+// As preloads aren't partitioned by world, a main world link preload can be
+// merged into an isolated world's preload of the same resource. The main world
+// preload must still be recorded, under its own URL rather than the isolated
+// world's.
+TEST_P(ResourceFetcherTest,
+       MainWorldLinkPreloadMergedIntoIsolatedWorldPreloadIsRecorded) {
+  ScopedSpeculationMeasurementForTest enable_speculation_measurement(true);
+  auto* fetcher = CreateFetcher();
+  DOMWrapperWorld* isolated_world = DOMWrapperWorld::EnsureIsolatedWorld(
+      /*v8::Isolate=*/nullptr, blink::kIsolatedWorldIdLimit - 1);
+
+  KURL url("http://127.0.0.1:8000/foo.png");
+  KURL isolated_url("http://127.0.0.1:8000/foo.png#isolated");
+  RegisterMockedURLLoad(url);
+  RegisterMockedURLLoad(isolated_url);
+
+  FetchParameters isolated_preload_params{
+      ResourceRequest(isolated_url),
+      ResourceLoaderOptions(/*world_for_csp=*/isolated_world)};
+  isolated_preload_params.SetLinkPreload(true);
+  Resource* isolated_preload =
+      MockResource::Fetch(isolated_preload_params, fetcher, nullptr);
+  ASSERT_TRUE(isolated_preload);
+  EXPECT_TRUE(fetcher->GetPreloadRecords().empty());
+
+  FetchParameters main_preload_params =
+      FetchParameters::CreateForTest(ResourceRequest(url));
+  main_preload_params.SetLinkPreload(true);
+  Resource* main_preload =
+      MockResource::Fetch(main_preload_params, fetcher, nullptr);
+  EXPECT_EQ(isolated_preload, main_preload);
+
+  const auto& preload_records = fetcher->GetPreloadRecords();
+  EXPECT_EQ(preload_records.size(), 1u);
+  auto it = preload_records.find(url);
+  ASSERT_NE(it, preload_records.end());
+  EXPECT_FALSE(it->value.used_time.has_value());
+
+  // The isolated world using the preload doesn't mark it as used.
+  FetchParameters isolated_params{
+      ResourceRequest(isolated_url),
+      ResourceLoaderOptions(/*world_for_csp=*/isolated_world)};
+  Resource* isolated_resource =
+      MockResource::Fetch(isolated_params, fetcher, nullptr);
+  EXPECT_EQ(isolated_preload, isolated_resource);
+  EXPECT_FALSE(isolated_preload->IsUnusedPreload());
+  EXPECT_FALSE(it->value.used_time.has_value());
+  platform_->GetURLLoaderMockFactory()->ServeAsynchronousRequests();
+}
+
+// Uses of Early Hints preloads by isolated worlds must not be exposed to the
+// page via the SpeculationMeasurement API, neither directly via the `used`
+// timestamp, nor by keeping the page's own later use from being recorded.
+TEST_P(ResourceFetcherTest,
+       IsolatedWorldLoadDoesNotMarkEarlyHintsPreloadAsUsed) {
+  ScopedSpeculationMeasurementForTest enable_speculation_measurement(true);
+  auto* fetcher = CreateFetcher();
+  DOMWrapperWorld* isolated_world = DOMWrapperWorld::EnsureIsolatedWorld(
+      /*v8::Isolate=*/nullptr, blink::kIsolatedWorldIdLimit - 1);
+
+  KURL url("http://127.0.0.1:8000/foo.png");
+  RegisterMockedURLLoad(url);
+  HashMap<KURL, EarlyHintsPreloadEntry> early_hints_preloads;
+  early_hints_preloads.insert(
+      url, EarlyHintsPreloadEntry(
+               network::mojom::LinkAsAttribute::kImage,
+               network::mojom::CrossOriginAttribute::kUnspecified));
+  fetcher->SetEarlyHintsPreloadedResources(std::move(early_hints_preloads));
+
+  const auto& preload_records = fetcher->GetPreloadRecords();
+  auto it = preload_records.find(url);
+  ASSERT_NE(it, preload_records.end());
+  EXPECT_TRUE(it->value.early_hints);
+  EXPECT_FALSE(it->value.used_time.has_value());
+
+  FetchParameters isolated_params{
+      ResourceRequest(url),
+      ResourceLoaderOptions(/*world_for_csp=*/isolated_world)};
+  Resource* isolated_resource =
+      MockResource::Fetch(isolated_params, fetcher, nullptr);
+  ASSERT_TRUE(isolated_resource);
+  platform_->GetURLLoaderMockFactory()->ServeAsynchronousRequests();
+  EXPECT_TRUE(isolated_resource->IsLoaded());
+  EXPECT_FALSE(it->value.used_time.has_value());
+
+  // A later main world load of the same URL marks the preload as used.
+  FetchParameters main_params =
+      FetchParameters::CreateForTest(ResourceRequest(url));
+  Resource* main_resource = MockResource::Fetch(main_params, fetcher, nullptr);
+  ASSERT_TRUE(main_resource);
+  EXPECT_NE(isolated_resource, main_resource);
+  platform_->GetURLLoaderMockFactory()->ServeAsynchronousRequests();
+  EXPECT_TRUE(main_resource->IsLoaded());
+  EXPECT_TRUE(it->value.used_time.has_value());
+}
+
+// Receiving a response marks Early Hints preloads as used, but receiving a link
+// preload's own response must not mark it as used.
+TEST_P(ResourceFetcherTest, LinkPreloadResponseDoesNotMarkPreloadAsUsed) {
+  ScopedSpeculationMeasurementForTest enable_speculation_measurement(true);
+  auto* fetcher = CreateFetcher();
+  KURL url("http://127.0.0.1:8000/foo.png");
+  RegisterMockedURLLoad(url);
+
+  FetchParameters preload_params =
+      FetchParameters::CreateForTest(ResourceRequest(url));
+  preload_params.SetLinkPreload(true);
+  Resource* preload = MockResource::Fetch(preload_params, fetcher, nullptr);
+  ASSERT_TRUE(preload);
+  platform_->GetURLLoaderMockFactory()->ServeAsynchronousRequests();
+  EXPECT_TRUE(preload->IsLoaded());
+
+  const auto& preload_records = fetcher->GetPreloadRecords();
+  auto it = preload_records.find(url);
+  ASSERT_NE(it, preload_records.end());
+  EXPECT_FALSE(it->value.early_hints);
+  EXPECT_FALSE(it->value.used_time.has_value());
+}
+
+// Preconnects triggered by isolated worlds (e.g. <link rel=preconnect> elements
+// inserted by extension content scripts, or Link headers on responses to their
+// requests) must not be exposed to the page via the SpeculationMeasurement API.
+TEST_P(ResourceFetcherTest, IsolatedWorldPreconnectIsNotRecorded) {
+  ScopedSpeculationMeasurementForTest enable_speculation_measurement(true);
+  auto* fetcher = CreateFetcher();
+  DOMWrapperWorld* isolated_world = DOMWrapperWorld::EnsureIsolatedWorld(
+      /*v8::Isolate=*/nullptr, blink::kIsolatedWorldIdLimit - 1);
+
+  fetcher->RecordPreconnect(KURL("https://isolated.test/path"),
+                            kCrossOriginAttributeNotSet, /*early_hints=*/false,
+                            isolated_world);
+  EXPECT_TRUE(fetcher->GetPreconnectRecords().empty());
+
+  fetcher->RecordPreconnect(KURL("https://main.test/path"),
+                            kCrossOriginAttributeNotSet, /*early_hints=*/false,
+                            /*initiator_world=*/nullptr);
+  const auto& preconnect_records = fetcher->GetPreconnectRecords();
+  ASSERT_EQ(preconnect_records.size(), 1u);
+  EXPECT_EQ(preconnect_records.begin()->value.origin, "https://main.test");
 }
 
 namespace {

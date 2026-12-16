@@ -37,10 +37,8 @@ export interface BrowserProxy {
   recordTime(histogram: string, time: number): void;
   recordLongTime(histogram: string, time: number): void;
   recordSigninPendingOffered(accessPoint: AccessPoint): void;
-  navigateToUrl(url: string, target: string, e: MouseEvent): void;
   otherDevicesInitialized(): void;
   getInitialIdentityState(): Promise<HistoryIdentityState>;
-  startTurnOnSyncFlow(): void;
   getSyncedDevicesForFiltering(): Promise<{devices: Device[]}>;
   getTimePeriodOptions(): Promise<{options: TimePeriodOption[]}>;
 }
@@ -82,22 +80,12 @@ export class BrowserProxyImpl implements BrowserProxy {
     chrome.send('recordSigninPendingOffered', [accessPoint]);
   }
 
-  navigateToUrl(url: string, target: string, e: MouseEvent) {
-    chrome.send(
-        'navigateToUrl',
-        [url, target, e.button, e.altKey, e.ctrlKey, e.metaKey, e.shiftKey]);
-  }
-
   otherDevicesInitialized() {
     chrome.send('otherDevicesInitialized');
   }
 
   getInitialIdentityState(): Promise<HistoryIdentityState> {
     return sendWithPromise<HistoryIdentityState>('getInitialIdentityState');
-  }
-
-  startTurnOnSyncFlow() {
-    chrome.send('startTurnOnSyncFlow');
   }
 
   getSyncedDevicesForFiltering() {

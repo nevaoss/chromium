@@ -12,10 +12,12 @@
 #include <vector>
 
 #include "base/barrier_callback.h"
+#include "base/check_deref.h"
 #include "base/feature_list.h"
 #include "base/functional/callback.h"
 #include "base/functional/callback_helpers.h"
 #include "base/logging.h"
+#include "base/types/pass_key.h"
 #include "components/autofill/content/browser/bad_message.h"
 #include "components/autofill/content/browser/content_autofill_driver_factory.h"
 #include "components/autofill/content/browser/renderer_data_validation.h"
@@ -334,14 +336,18 @@ ContentAutofillDriver::ContentAutofillDriver(
     content::RenderFrameHost* render_frame_host,
     ContentAutofillDriverFactory* owner)
     : render_frame_host_(*render_frame_host), owner_(*owner) {
-  autofill_manager_ = GetAutofillClient().CreateManager(/*pass_key=*/{}, *this);
+  autofill_manager_ = owner_->client().CreateManager(/*pass_key=*/{}, *this);
 }
 
 ContentAutofillDriver::~ContentAutofillDriver() {
+  // Destroy the AutofillManager first because its destructor calls into `this`.
+  // That is known and accepted. See crbug.com/587056767 for pros and cons.
+  autofill_manager_.reset();
   owner_->router().UnregisterDriver(*this, /*driver_is_dying=*/true);
 }
 
-void ContentAutofillDriver::Reset(ContentAutofillDriverFactoryPassKey) {
+void ContentAutofillDriver::Reset(
+    base::PassKey<ContentAutofillDriverFactory> pass_key) {
   owner_->router().UnregisterDriver(*this, /*driver_is_dying=*/false);
 }
 
@@ -482,7 +488,7 @@ ContentAutofillClient& ContentAutofillDriver::GetAutofillClient() {
 }
 
 AutofillManager& ContentAutofillDriver::GetAutofillManager() {
-  return *autofill_manager_;
+  return CHECK_DEREF(autofill_manager_);
 }
 
 std::optional<LocalFrameToken> ContentAutofillDriver::Resolve(

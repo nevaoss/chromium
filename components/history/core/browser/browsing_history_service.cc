@@ -89,12 +89,10 @@ bool CanIncludeRemoteResults(const QueryOptions& options) {
   if (options.app_id != kNoAppIdFilter) {
     return false;
   }
-#if !BUILDFLAG(IS_IOS)
   // Actor visits are local-only, so actor-only queries never use remote.
   if (!options.include_user_visits) {
     return false;
   }
-#endif
   return true;
 }
 
@@ -375,14 +373,8 @@ void BrowsingHistoryService::QueryHistoryInternal(
       // If no remote results were needed, ShouldQueryRemote() should have
       // returned false and control flow wouldn't reach here.
       CHECK(options.max_count > 0);
-      // TODO(b:549736398): Update this to support remote history matching using
-      // both hostname_suffix and text_query at the same time.
-      const std::u16string remote_query =
-          !state->search_text.empty()
-              ? state->search_text
-              : base::UTF8ToUTF16(state->original_options.hostname_suffix);
       web_history_request_ = web_history_->QueryHistory(
-          remote_query, options,
+          state->search_text, options,
           base::BindOnce(&BrowsingHistoryService::WebHistoryQueryComplete,
                          weak_factory_.GetWeakPtr(), state, clock_->Now()),
           partial_traffic_annotation);
@@ -715,13 +707,9 @@ void BrowsingHistoryService::MergeDuplicateResults(
       current_day_midnight = entry.time.LocalMidnight();
     }
 
-#if !BUILDFLAG(IS_IOS)
     auto& current_day_entries = entry.is_actor_visit
                                     ? actor_current_day_entries
                                     : non_actor_current_day_entries;
-#else
-    auto& current_day_entries = non_actor_current_day_entries;
-#endif
     GroupingKey key{.url = entry.url, .app_id = entry.app_id};
 
     // Keep this visit if it's the first visit to this URL on the current day.
@@ -822,13 +810,9 @@ BrowsingHistoryService::GroupSimilarVisits(QueryHistoryState* state) {
       current_day_midnight = entry.time.LocalMidnight();
     }
 
-#if !BUILDFLAG(IS_IOS)
     auto& current_day_entries = entry.is_actor_visit
                                     ? actor_current_day_entries
                                     : non_actor_current_day_entries;
-#else
-    auto& current_day_entries = non_actor_current_day_entries;
-#endif
 
     // TODO(b/481272035): Use the domain name that matches the displayed domain
     // name in the UI.

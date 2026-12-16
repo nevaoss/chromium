@@ -10,13 +10,29 @@
 #include <utility>
 
 #include "base/check.h"
+#include "base/feature_list.h"
+#include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
 #include "base/strings/string_split.h"
+#include "base/time/clock.h"
+#include "base/time/time.h"
+#include "google_apis/gcm/base/gcm_features.h"
 #include "google_apis/gcm/engine/gcm_store.h"
 
 namespace gcm {
 
 namespace {
+
+// Client-side cache freshness threshold after which a cached registration/token
+// is treated as stale and re-validated with the server on the next
+// registration/token request (registrations do not expire on the server after 7
+// days).
+constexpr base::TimeDelta kTokenInvalidationInterval = base::Days(7);
+
+// Previously, GCMAccountMapper registered with this app ID. Any persisted
+// registration for it in GCMStore is obsolete and removed on load.
+// Deprecated in October 2026.
+constexpr char kDeprecatedGCMAccountMapperAppId[] = "com.google.android.gms";
 
 // Serializes `instance_id` and `extra_data` into "<instance_id>,<extra_data>".
 std::string SerializeInstanceIDData(const std::string& instance_id,
@@ -41,8 +57,9 @@ std::optional<std::pair<std::string, std::string>> DeserializeInstanceIDData(
 
 }  // namespace
 
-GCMRegistrationManagerImpl::GCMRegistrationManagerImpl(GCMStore& gcm_store)
-    : gcm_store_(gcm_store) {}
+GCMRegistrationManagerImpl::GCMRegistrationManagerImpl(GCMStore& gcm_store,
+                                                       base::Clock& clock)
+    : gcm_store_(gcm_store), clock_(clock) {}
 
 GCMRegistrationManagerImpl::~GCMRegistrationManagerImpl() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
@@ -51,12 +68,170 @@ GCMRegistrationManagerImpl::~GCMRegistrationManagerImpl() {
 void GCMRegistrationManagerImpl::OnRegistrationDataLoaded(
     const GCMStore::LoadResult& load_result) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  for (const auto& [key, value] : load_result.registrations) {
+    std::string registration_id;
+    scoped_refptr<RegistrationInfo> registration =
+        RegistrationInfo::BuildFromString(key, value, &registration_id);
+    // TODO(jianli): Add UMA to track the error case.
+    if (registration) {
+      registrations_.emplace(std::move(registration), registration_id);
+    }
+  }
+
   for (const auto& [key, value] : load_result.instance_id_data) {
     if (std::optional<std::pair<std::string, std::string>> data =
             DeserializeInstanceIDData(value)) {
       instance_id_data_[key] = *std::move(data);
     }
   }
+
+  RemoveDeprecatedData();
+}
+
+bool GCMRegistrationManagerImpl::HasStandaloneRegisteredApp() const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  return !registrations_.empty();
+}
+
+void GCMRegistrationManagerImpl::CancelPendingRequests() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  pending_registration_requests_.clear();
+  pending_requests_weak_ptr_factory_.InvalidateWeakPtrs();
+}
+
+std::optional<std::string> GCMRegistrationManagerImpl::GetCachedRegistrationId(
+    scoped_refptr<RegistrationInfo> registration_info) const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+
+  // `RegistrationInfoComparer` matches `GCMRegistrationInfo` by `app_id` alone
+  // and `InstanceIDTokenInfo` by `(app_id, authorized_entity, scope)`, so
+  // `sender_ids` and `last_validated` must be read from the cached map key
+  // (`registrations_iter->first`) rather than the lookup `registration_info`.
+  RegistrationInfoMap::const_iterator registrations_iter =
+      registrations_.find(registration_info);
+  if (registrations_iter == registrations_.end()) {
+    return std::nullopt;
+  }
+
+  // For GCM registration, also match the sender IDs since multiple
+  // registrations are not supported.
+  const GCMRegistrationInfo* gcm_registration_info =
+      GCMRegistrationInfo::FromRegistrationInfo(registration_info.get());
+  if (gcm_registration_info) {
+    const GCMRegistrationInfo* cached_gcm_registration_info =
+        GCMRegistrationInfo::FromRegistrationInfo(
+            registrations_iter->first.get());
+    CHECK(cached_gcm_registration_info);
+    if (gcm_registration_info->sender_ids !=
+        cached_gcm_registration_info->sender_ids) {
+      return std::nullopt;
+    }
+  }
+
+  // Do not reuse the cached registration if it has become stale.
+  base::TimeDelta time_since_last_validation =
+      clock_->Now() - registrations_iter->first->last_validated;
+  if (time_since_last_validation >= kTokenInvalidationInterval) {
+    return std::nullopt;
+  }
+
+  return registrations_iter->second;
+}
+
+void GCMRegistrationManagerImpl::AddPendingRegistrationRequest(
+    scoped_refptr<RegistrationInfo> registration_info,
+    std::unique_ptr<RegistrationRequest> request) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  pending_registration_requests_.emplace(std::move(registration_info),
+                                         std::move(request));
+}
+
+void GCMRegistrationManagerImpl::OnRegisterCompleted(
+    scoped_refptr<RegistrationInfo> registration_info,
+    RegisterCallback callback,
+    RegistrationRequest::Status status,
+    const std::string& registration_id) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+
+  GCMClient::Result result;
+  if (pending_registration_requests_.erase(registration_info) == 0) {
+    result = GCMClient::UNKNOWN_ERROR;
+  } else if (status == RegistrationRequest::INVALID_SENDER) {
+    result = GCMClient::INVALID_PARAMETER;
+  } else if (registration_id.empty()) {
+    // All other errors are currently treated as SERVER_ERROR (including
+    // REACHED_MAX_RETRIES due to the device being offline!).
+    result = GCMClient::SERVER_ERROR;
+  } else {
+    result = GCMClient::SUCCESS;
+  }
+
+  if (result == GCMClient::SUCCESS) {
+    // Cache it.
+    // Note that the existing cached record has to be removed first because
+    // otherwise the key value in registrations_ will not be updated. For GCM
+    // registrations, the key consists of pair of app_id and sender_ids though
+    // only app_id is used in the key comparison.
+    registrations_.erase(registration_info);
+    registration_info->last_validated = clock_->Now();
+    registrations_[registration_info] = registration_id;
+
+    // Save it in the persistent store.
+    gcm_store_->AddRegistration(
+        registration_info->GetSerializedKey(),
+        registration_info->GetSerializedValue(registration_id),
+        base::BindOnce(&GCMRegistrationManagerImpl::UpdateRegistrationCallback,
+                       weak_ptr_factory_.GetWeakPtr()));
+  }
+
+  std::move(callback).Run(
+      result == GCMClient::SUCCESS ? registration_id : std::string(), result);
+}
+
+bool GCMRegistrationManagerImpl::ValidateRegistration(
+    scoped_refptr<RegistrationInfo> registration_info,
+    const std::string& registration_id) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+
+  // Must have a cached registration.
+  RegistrationInfoMap::const_iterator registrations_iter =
+      registrations_.find(registration_info);
+  if (registrations_iter == registrations_.end()) {
+    return false;
+  }
+
+  // Cached registration ID must match.
+  const std::string& cached_registration_id = registrations_iter->second;
+  if (registration_id != cached_registration_id) {
+    return false;
+  }
+
+  // For GCM registration, also match the sender IDs since multiple
+  // registrations are not supported.
+  const GCMRegistrationInfo* gcm_registration_info =
+      GCMRegistrationInfo::FromRegistrationInfo(registration_info.get());
+  if (gcm_registration_info) {
+    const GCMRegistrationInfo* cached_gcm_registration_info =
+        GCMRegistrationInfo::FromRegistrationInfo(
+            registrations_iter->first.get());
+    CHECK(cached_gcm_registration_info);
+    if (gcm_registration_info->sender_ids !=
+        cached_gcm_registration_info->sender_ids) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+std::vector<std::string> GCMRegistrationManagerImpl::GetRegisteredAppIds()
+    const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  std::vector<std::string> app_ids;
+  for (const auto& [registration_info, registration_id] : registrations_) {
+    app_ids.push_back(registration_info->app_id);
+  }
+  return app_ids;
 }
 
 void GCMRegistrationManagerImpl::AddInstanceIDData(
@@ -96,6 +271,24 @@ GCMRegistrationManagerImpl::GetInstanceIDData(const std::string& app_id) const {
     return {};
   }
   return iter->second;
+}
+
+void GCMRegistrationManagerImpl::RemoveDeprecatedData() {
+  if (!base::FeatureList::IsEnabled(features::kGCMRemoveDeprecatedStoreData)) {
+    return;
+  }
+  auto deprecated_info = base::MakeRefCounted<GCMRegistrationInfo>();
+  deprecated_info->app_id = kDeprecatedGCMAccountMapperAppId;
+  if (registrations_.erase(deprecated_info)) {
+    gcm_store_->RemoveRegistration(kDeprecatedGCMAccountMapperAppId,
+                                   base::DoNothing());
+  }
+}
+
+void GCMRegistrationManagerImpl::UpdateRegistrationCallback(bool success) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  // TODO(crbug.com/40691191): Rebuild the store on write failure.
+  DCHECK(success);
 }
 
 }  // namespace gcm

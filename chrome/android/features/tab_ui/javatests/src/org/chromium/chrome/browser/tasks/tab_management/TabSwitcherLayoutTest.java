@@ -99,6 +99,7 @@ import org.chromium.chrome.test.util.ActivityTestUtils;
 import org.chromium.chrome.test.util.MenuUtils;
 import org.chromium.components.tab_groups.TabGroupColorId;
 import org.chromium.components.tab_groups.TabGroupColorPickerUtils;
+import org.chromium.components.tab_groups.TabGroupId;
 import org.chromium.content_public.browser.LoadUrlParams;
 import org.chromium.net.test.EmbeddedTestServer;
 import org.chromium.ui.KeyboardVisibilityDelegate;
@@ -874,7 +875,10 @@ public class TabSwitcherLayoutTest {
         List<Tab> tabGroup = getTabsAtIndices(0, 1);
         createTabGroup(cta, false, tabGroup);
         ThreadUtils.runOnUiThreadBlocking(
-                () -> tabModel.setTabGroupTitle(normalTabModel.getTabAt(0).getTabGroupId(), "Foo"));
+                () ->
+                        tabModel.setTabGroupTitle(
+                                TabGroupId.fromRawToken(normalTabModel.getTabAt(0).getTabGroupId()),
+                                "Foo"));
         verifyTabSwitcherCardCount(cta, 2);
 
         // Assert default color was set properly.
@@ -902,9 +906,14 @@ public class TabSwitcherLayoutTest {
                     assertEquals(tab0.getTabGroupId(), tab1.getTabGroupId());
                     assertEquals(tab0.getTabGroupId(), tab1.getTabGroupId());
                     assertNull(tab2.getTabGroupId());
-                    assertEquals("Foo", tabModel.getTabGroupTitle(tab1.getTabGroupId()));
                     assertEquals(
-                            nextSuggestedColorId, tabModel.getTabGroupColor(tab1.getTabGroupId()));
+                            "Foo",
+                            tabModel.getTabGroupTitle(
+                                    TabGroupId.fromRawToken(tab1.getTabGroupId())));
+                    assertEquals(
+                            nextSuggestedColorId,
+                            tabModel.getTabGroupColor(
+                                    TabGroupId.fromRawToken(tab1.getTabGroupId())));
                 });
     }
 
@@ -964,8 +973,12 @@ public class TabSwitcherLayoutTest {
         verifyTabSwitcherCardCount(cta, 3);
         ThreadUtils.runOnUiThreadBlocking(
                 () -> {
-                    tabModel.setTabGroupTitle(normalTabModel.getTabAt(3).getTabGroupId(), "Foo");
-                    tabModel.setTabGroupTitle(normalTabModel.getTabAt(1).getTabGroupId(), "Bar");
+                    tabModel.setTabGroupTitle(
+                            TabGroupId.fromRawToken(normalTabModel.getTabAt(3).getTabGroupId()),
+                            "Foo");
+                    tabModel.setTabGroupTitle(
+                            TabGroupId.fromRawToken(normalTabModel.getTabAt(1).getTabGroupId()),
+                            "Bar");
                 });
 
         // Assert default color 2 was set properly.
@@ -990,16 +1003,24 @@ public class TabSwitcherLayoutTest {
                 () -> {
                     assertEquals(
                             "Foo",
-                            tabModel.getTabGroupTitle(normalTabModel.getTabAt(4).getTabGroupId()));
+                            tabModel.getTabGroupTitle(
+                                    TabGroupId.fromRawToken(
+                                            normalTabModel.getTabAt(4).getTabGroupId())));
                     assertEquals(
                             "Bar",
-                            tabModel.getTabGroupTitle(normalTabModel.getTabAt(0).getTabGroupId()));
+                            tabModel.getTabGroupTitle(
+                                    TabGroupId.fromRawToken(
+                                            normalTabModel.getTabAt(0).getTabGroupId())));
                     assertEquals(
                             nextSuggestedColorId1,
-                            tabModel.getTabGroupColor(normalTabModel.getTabAt(4).getTabGroupId()));
+                            tabModel.getTabGroupColor(
+                                    TabGroupId.fromRawToken(
+                                            normalTabModel.getTabAt(4).getTabGroupId())));
                     assertEquals(
                             nextSuggestedColorId2,
-                            tabModel.getTabGroupColor(normalTabModel.getTabAt(0).getTabGroupId()));
+                            tabModel.getTabGroupColor(
+                                    TabGroupId.fromRawToken(
+                                            normalTabModel.getTabAt(0).getTabGroupId())));
                 });
     }
 
@@ -1081,7 +1102,9 @@ public class TabSwitcherLayoutTest {
         createTabGroup(cta, false, tabGroup);
         ThreadUtils.runOnUiThreadBlocking(
                 () -> {
-                    tabModel.setTabGroupTitle(normalTabModel.getTabAt(0).getTabGroupId(), "Foo");
+                    tabModel.setTabGroupTitle(
+                            TabGroupId.fromRawToken(normalTabModel.getTabAt(0).getTabGroupId()),
+                            "Foo");
                 });
         verifyTabSwitcherCardCount(cta, 2);
 
@@ -1103,7 +1126,9 @@ public class TabSwitcherLayoutTest {
                 () -> {
                     assertEquals(
                             "Foo",
-                            tabModel.getTabGroupTitle(normalTabModel.getTabAt(0).getTabGroupId()));
+                            tabModel.getTabGroupTitle(
+                                    TabGroupId.fromRawToken(
+                                            normalTabModel.getTabAt(0).getTabGroupId())));
                 });
 
         // Assert color still exists post snackbar dismissal.
@@ -1457,7 +1482,8 @@ public class TabSwitcherLayoutTest {
         return ThreadUtils.runOnUiThreadBlocking(
                 () -> {
                     TabModel tabModel = getCurrentModel();
-                    return tabModel.getTabGroupColor(tabModel.getTabAt(index).getTabGroupId());
+                    return tabModel.getTabGroupColor(
+                            TabGroupId.fromRawToken(tabModel.getTabAt(index).getTabGroupId()));
                 });
     }
 

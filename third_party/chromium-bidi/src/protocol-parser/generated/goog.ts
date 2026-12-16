@@ -27,36 +27,91 @@ import {BrowsingContext, Script} from './webdriver-bidi.js';
 export const GoogCommandSchema: z.ZodLazy<
   z.ZodUnion<
     readonly [
+      typeof GoogBrowsingContext.GetAccessibilityTreeSchema,
       typeof GoogCdp.GetSessionSchema,
       typeof GoogCdp.ResolveRealmSchema,
       typeof GoogCdp.SendCommandSchema,
+      typeof GoogSession.SetAclSchema,
     ]
   >
 > = z.lazy(() =>
   z.union([
+    GoogBrowsingContext.GetAccessibilityTreeSchema,
     GoogCdp.GetSessionSchema,
     GoogCdp.ResolveRealmSchema,
     GoogCdp.SendCommandSchema,
+    GoogSession.SetAclSchema,
   ]),
 );
 export const GoogResultSchema: z.ZodLazy<
   z.ZodUnion<
     readonly [
+      typeof GoogBrowsingContext.GetAccessibilityTreeResultSchema,
       typeof GoogCdp.GetSessionResultSchema,
       typeof GoogCdp.ResolveRealmResultSchema,
       typeof GoogCdp.SendCommandResultSchema,
+      typeof GoogSession.SetAclResultSchema,
     ]
   >
 > = z.lazy(() =>
   z.union([
+    GoogBrowsingContext.GetAccessibilityTreeResultSchema,
     GoogCdp.GetSessionResultSchema,
     GoogCdp.ResolveRealmResultSchema,
     GoogCdp.SendCommandResultSchema,
+    GoogSession.SetAclResultSchema,
   ]),
 );
 export const GoogEventSchema: z.ZodLazy<typeof GoogCdp.EventSchema> = z.lazy(
   () => GoogCdp.EventSchema,
 );
+export namespace GoogBrowsingContext {
+  export const AccessibilityNodeSchema: z.ZodType = z.lazy(() =>
+    z.object({
+      accessibilityId: z.string(),
+      children: z.array(GoogBrowsingContext.AccessibilityNodeSchema),
+      name: z.string().optional(),
+      properties: z.record(z.string(), z.string()).optional(),
+      role: z.string().optional(),
+      sharedId: Script.SharedIdSchema.optional(),
+    }),
+  );
+}
+export namespace GoogBrowsingContext {
+  export const GetAccessibilityTreeSchema: z.ZodLazy<
+    z.ZodObject<{
+      method: z.ZodLiteral<'goog:browsingContext.getAccessibilityTree'>;
+      params: typeof GoogBrowsingContext.GetAccessibilityTreeParametersSchema;
+    }>
+  > = z.lazy(() =>
+    z.object({
+      method: z.literal('goog:browsingContext.getAccessibilityTree'),
+      params: GoogBrowsingContext.GetAccessibilityTreeParametersSchema,
+    }),
+  );
+}
+export namespace GoogBrowsingContext {
+  export const GetAccessibilityTreeParametersSchema: z.ZodLazy<
+    z.ZodObject<{
+      context: typeof BrowsingContext.BrowsingContextSchema;
+    }>
+  > = z.lazy(() =>
+    z.object({
+      context: BrowsingContext.BrowsingContextSchema,
+    }),
+  );
+}
+export namespace GoogBrowsingContext {
+  export const GetAccessibilityTreeResultSchema: z.ZodLazy<
+    z.ZodObject<{
+      root: typeof GoogBrowsingContext.AccessibilityNodeSchema;
+    }>
+  > = z.lazy(() =>
+    z.object({
+      root: GoogBrowsingContext.AccessibilityNodeSchema,
+    }),
+  );
+}
 export namespace GoogCdp {
   export const SessionIdSchema: z.ZodLazy<z.ZodString> = z.lazy(() =>
     z.string(),
@@ -198,6 +253,89 @@ export namespace GoogCdp {
       event: z.string(),
       params: z.any(),
       session: GoogCdp.SessionIdSchema.optional(),
+    }),
+  );
+}
+export namespace GoogSession {
+  export const AclEntrySchema: z.ZodLazy<
+    z.ZodObject<{
+      commands: z.ZodOptional<z.ZodArray<z.ZodString>>;
+    }>
+  > = z.lazy(() =>
+    z.object({
+      commands: z.array(z.string()).optional(),
+    }),
+  );
+}
+export namespace GoogSession {
+  export const AclSchema: z.ZodLazy<
+    z.ZodObject<{
+      default: z.ZodOptional<typeof GoogSession.AclEntrySchema>;
+      perNavigable: z.ZodOptional<
+        z.ZodRecord<
+          typeof BrowsingContext.BrowsingContextSchema,
+          typeof GoogSession.AclEntrySchema
+        >
+      >;
+    }>
+  > = z.lazy(() =>
+    z.object({
+      default: GoogSession.AclEntrySchema.optional(),
+      perNavigable: z
+        .record(
+          BrowsingContext.BrowsingContextSchema,
+          GoogSession.AclEntrySchema,
+        )
+        .optional(),
+    }),
+  );
+}
+export namespace GoogSession {
+  export const SetAclSchema: z.ZodLazy<
+    z.ZodObject<{
+      method: z.ZodLiteral<'goog:session.setAcl'>;
+      params: typeof GoogSession.SetAclParametersSchema;
+    }>
+  > = z.lazy(() =>
+    z.object({
+      method: z.literal('goog:session.setAcl'),
+      params: GoogSession.SetAclParametersSchema,
+    }),
+  );
+}
+export namespace GoogSession {
+  export const SetAclParametersSchema: z.ZodLazy<
+    z.ZodObject<{
+      acl: typeof GoogSession.AclSchema;
+      reason: z.ZodOptional<z.ZodString>;
+    }>
+  > = z.lazy(() =>
+    z.object({
+      acl: GoogSession.AclSchema,
+      reason: z.string().optional(),
+    }),
+  );
+}
+export namespace GoogSession {
+  export const SetAclResultSchema: z.ZodLazy<
+    z.ZodObject<{
+      acl: typeof GoogSession.AclSchema;
+      denied: z.ZodOptional<
+        z.ZodObject<{
+          acl: typeof GoogSession.AclSchema;
+          reason: z.ZodOptional<z.ZodString>;
+        }>
+      >;
+    }>
+  > = z.lazy(() =>
+    z.object({
+      acl: GoogSession.AclSchema,
+      denied: z
+        .object({
+          acl: GoogSession.AclSchema,
+          reason: z.string().optional(),
+        })
+        .optional(),
     }),
   );
 }

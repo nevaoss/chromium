@@ -1272,7 +1272,7 @@ Unknown properties are collapsed to zero. -->
   <int value="6" label="Max nodes and timeout limits both reached"/>
 </enum>
 
-<!-- LINT.ThenChange(//content/renderer/accessibility/ax_tree_snapshotter_impl.cc:AXTreeSnapshotErrorReason) -->
+<!-- LINT.ThenChange(//third_party/blink/renderer/core/accessibility/ax_object_cache.cc:AXTreeSnapshotErrorReason) -->
 
 <!-- LINT.IfChange(CanvasAccessibilityHeuristicResult) -->
 
@@ -1757,7 +1757,7 @@ Unknown properties are collapsed to zero. -->
   <int value="16" label="Quit Chrome"/>
   <int value="17" label="Jump to omnibox"/>
   <int value="18" label="Jump to search"/>
-  <int value="19" label="Focus the next web contents pane (not implemented)"/>
+  <int value="19" label="Focus the next web contents pane"/>
   <int value="20" label="Scroll down (not implemented)"/>
   <int value="21" label="Scroll up (not implemented)"/>
   <int value="22" label="Place keyboard focus on the toolbar"/>
@@ -2185,6 +2185,9 @@ Unknown properties are collapsed to zero. -->
       label="CreateTranslator: Exceeded pending task count limitation"/>
   <int value="12" label="CreateTranslator: Unknown error"/>
   <int value="13" label="Translate RPC: Execution failed"/>
+  <int value="14" label="CreateTranslator: Library install failed"/>
+  <int value="15" label="CreateTranslator: Language pack download failed"/>
+  <int value="16" label="CreateTranslator: Not enough disk space"/>
 </enum>
 
 <!-- LINT.ThenChange(//components/live_caption/translation_dispatcher_on_device.h:OnDeviceTranslationErrorReason) -->

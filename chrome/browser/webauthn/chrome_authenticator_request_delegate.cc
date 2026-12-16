@@ -58,6 +58,7 @@
 #include "chrome/common/pref_names.h"
 #include "components/device_event_log/device_event_log.h"
 #include "components/password_manager/core/browser/features/password_features.h"
+#include "components/password_manager/core/browser/password_string.h"
 #include "components/password_manager/core/common/password_manager_pref_names.h"
 #include "components/pref_registry/pref_registry_syncable.h"
 #include "components/prefs/pref_service.h"
@@ -809,7 +810,7 @@ void ChromeAuthenticatorRequestDelegate::SetHints(
 void ChromeAuthenticatorRequestDelegate::MaybeStartPasswordFetch(
     const url::Origin& origin,
     bool synthesize_tai) {
-  if (PasswordsUsable() && GetRenderFrameHost()->IsInPrimaryMainFrame()) {
+  if (PasswordsUsable()) {
     if (!password_ui_controller_) {
       password_ui_controller_ =
           std::make_unique<PasswordCredentialUIController>(
@@ -1437,7 +1438,8 @@ void ChromeAuthenticatorRequestDelegate::OnPasswordSelected(
   if (password_fetcher_) {
     password_fetcher_->UpdateDateLastUsed(
         info.id.value_or(std::u16string()),
-        info.password.value_or(std::u16string()));
+        password_manager::PasswordString(
+            info.password.value_or(std::u16string())));
     password_fetcher_.reset();
   }
   if (password_selected_callback_) {
@@ -1458,9 +1460,8 @@ void ChromeAuthenticatorRequestDelegate::UpdateModelForTransportAvailability(
       tai.attestation_conveyance_preference;
   dialog_model_->ble_adapter_is_powered =
       tai.ble_status == device::FidoRequestHandlerBase::BleStatus::kOn;
-  dialog_model_->show_security_key_on_qr_sheet =
-      tai.available_transports.contains(
-          device::FidoTransportProtocol::kUsbHumanInterfaceDevice);
+  dialog_model_->show_security_key_on_qr_sheet = tai.available_transports.Has(
+      device::FidoTransportProtocol::kUsbHumanInterfaceDevice);
   dialog_model_->is_off_the_record = GetBrowserContext()->IsOffTheRecord();
   dialog_model_->platform_has_biometrics = tai.platform_has_biometrics;
 }

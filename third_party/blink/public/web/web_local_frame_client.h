@@ -147,7 +147,6 @@ class WebURLRequest;
 class WebURLResponse;
 class WebView;
 struct FramePolicy;
-struct WebConsoleMessage;
 struct ContextMenuData;
 struct WebPictureInPictureWindowOptions;
 struct WebPluginParams;
@@ -309,19 +308,6 @@ class BLINK_EXPORT WebLocalFrameClient {
   virtual void DidMatchCSS(
       const std::vector<WebString>& newly_matching_selectors,
       const std::vector<WebString>& stopped_matching_selectors) {}
-
-  // Console messages ----------------------------------------------------
-
-  // Whether or not we should report a detailed message for the given source.
-  virtual bool ShouldReportDetailedMessageForSource(const WebString& source) {
-    return false;
-  }
-
-  // A new message was added to the console.
-  virtual void DidAddMessageToConsole(const WebConsoleMessage&,
-                                      const WebString& source_name,
-                                      unsigned source_line,
-                                      const WebString& stack_trace) {}
 
   // Navigational queries ------------------------------------------------
 
@@ -580,19 +566,6 @@ class BLINK_EXPORT WebLocalFrameClient {
       base::TimeDelta first_scroll_delay,
       base::TimeTicks first_scroll_timestamp) {}
 
-  // UseCounter ----------------------------------------------------------
-  // A subresource load is observed.
-  // It is called when there is a subresouce load. The reported values via
-  // arguments are cumulative. They are NOT a difference from the previous call.
-  virtual void DidObserveSubresourceLoad(
-      const SubresourceLoadMetrics& subresource_load_metrics) {}
-
-  // Blink hits the code path for a certain UseCounterFeature for the first time
-  // on this frame. As a performance optimization, features already hit on other
-  // frames associated with the same page in the renderer are not currently
-  // reported.
-  virtual void DidObserveNewFeatureUsage(const UseCounterFeature&) {}
-
   // Script notifications ------------------------------------------------
 
   // Notifies that a new script context has been created for this frame.
@@ -757,11 +730,6 @@ class BLINK_EXPORT WebLocalFrameClient {
 
   virtual void OnFrameVisibilityChanged(mojom::FrameVisibility render_status) {}
 
-  // Called after a navigation which set the shared memory region for
-  // tracking dropped frames UKM.
-  virtual void SetUpSharedMemoryForDroppedFrames(
-      base::ReadOnlySharedMemoryRegion dropped_frames_memory) {}
-
   // Returns the last commited URL used for UKM. This is slightly different
   // than the document's URL because it will contain a data URL if a base URL
   // was used for its load or if an unreachable URL was used.
@@ -811,7 +779,6 @@ class BLINK_EXPORT WebLocalFrameClient {
       const WebURL& base_url) {
     return nullptr;
   }
-
 
   virtual base::ScopedClosureRunner CreateScopedClientNavigationThrottler() {
     return {};

@@ -282,7 +282,8 @@ class OnDeviceSession {
   // for use in later prompt templates based on the request. Calling this will
   // cancel any ongoing executions and invoke their 'callback' methods with
   // the 'kCancelled' error. `callback` will be called with either the number
-  // of tokens processed from `request` or an error.
+  // of tokens processed from `request` or an error, and may safely destroy
+  // `this` session.
   using SetInputCallback =
       base::OnceCallback<void(base::expected<size_t, OnDeviceError>)>;
   virtual void SetInput(MultimodalMessage request,
@@ -387,12 +388,18 @@ class OnDeviceModelControl {
   };
 
   // Installation status of a base model supported by the current manifest.
+  // LINT.IfChange(OnDeviceModelStatus)
   enum class ModelStatus {
     // Model is downloaded on disk and ready to serve requests.
     kReady = 0,
     // Model is supported on this device and available to be downloaded.
     kDownloadable = 1,
+    // Model is being downloaded for the first time.
+    kDownloading = 2,
+    // A new version of an already-installed model is being downloaded.
+    kUpdating = 3,
   };
+  // LINT.ThenChange(//chrome/browser/resources/settings/ai_page/on_device_ai_browser_proxy.ts:OnDeviceModelStatus)
 
   // Information about a base model in the manifest.
   struct ModelInfo {
@@ -414,11 +421,13 @@ class OnDeviceModelControl {
   virtual void UninstallModels() = 0;
 
   // Installs a specific base model capability identified by `base_model` along
-  // with any dependent adaptations and safety models.
+  // with any dependent adaptations and safety models. No-op unless the model
+  // is currently in `kDownloadable` status.
   virtual void InstallCapability(OnDeviceBaseModel base_model) = 0;
 
   // Uninstalls a specific base model capability identified by `base_model`
-  // along with any dependent adaptations and unshared safety models.
+  // along with any dependent adaptations and unshared safety models. No-op
+  // unless the model is currently in `kReady` status.
   virtual void UninstallCapability(OnDeviceBaseModel base_model) = 0;
 
   // Waits for broker initialization (raising manifest load priority), then

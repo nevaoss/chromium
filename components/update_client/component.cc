@@ -199,19 +199,16 @@ void Component::SetUpdateCheckResult(std::optional<ProtocolParser::App> result,
             weak_ptr_factory_.GetWeakPtr()),
         crx_component_->action_handler, result.value(),
         base::BindOnce(
-            base::BindOnce(
-                [](base::WeakPtr<Component> component,
-                   base::expected<
-                       base::OnceCallback<base::OnceClosure(
-                           base::OnceCallback<void(const CategorizedError&)>)>,
-                       CategorizedError> pipeline) {
-                  if (component) {
-                    component->pipeline_ = std::move(pipeline);
-                    return true;
-                  }
-                  return false;
-                },
-                weak_ptr_factory_.GetWeakPtr()))
+            [](base::WeakPtr<Component> component,
+               base::expected<PipelineStartCallback, CategorizedError>
+                   pipeline) {
+              if (component) {
+                component->pipeline_ = std::move(pipeline);
+                return true;
+              }
+              return false;
+            },
+            weak_ptr_factory_.GetWeakPtr())
             .Then(std::move(callback)));
   } else {
     pipeline_ = base::unexpected(

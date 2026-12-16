@@ -13,6 +13,7 @@
 
 #include "base/run_loop.h"
 #include "base/scoped_observation.h"
+#include "base/strings/strcat.h"
 #include "base/strings/stringprintf.h"
 #include "base/test/bind.h"
 #include "base/test/gmock_expected_support.h"
@@ -42,6 +43,7 @@
 #include "components/optimization_guide/core/feature_registry/feature_registration.h"
 #include "components/prefs/pref_service.h"
 #include "components/tabs/public/tab_interface.h"
+#include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_throttle_registry.h"
 #include "content/public/test/browser_test.h"
 #include "content/public/test/browser_test_utils.h"
@@ -53,6 +55,7 @@
 #include "net/dns/mock_host_resolver.h"
 #include "net/test/embedded_test_server/http_request.h"
 #include "net/test/embedded_test_server/http_response.h"
+#include "services/network/public/cpp/network_switches.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "url/gurl.h"
@@ -221,6 +224,24 @@ class GlicNoWebviewContentsManagerBrowserTest : public GlicBrowserTest {
             http_response->set_code(net::HTTP_INTERNAL_SERVER_ERROR);
             return http_response;
           }
+          if (request.relative_url == "/timeout/204") {
+            auto http_response =
+                std::make_unique<net::test_server::BasicHttpResponse>();
+            http_response->set_code(net::HTTP_NO_CONTENT);
+            return http_response;
+          }
+          if (request.relative_url == "/timeout/hung") {
+            return std::make_unique<net::test_server::HungResponse>();
+          }
+          if (request.relative_url == "/timeout/hung-subresource") {
+            auto http_response =
+                std::make_unique<net::test_server::BasicHttpResponse>();
+            http_response->set_code(net::HTTP_OK);
+            http_response->set_content_type("text/html");
+            http_response->set_content(
+                "<html><body><img src='/timeout/hung'></body></html>");
+            return http_response;
+          }
           return nullptr;
         }));
     embedded_https_test_server().ServeFilesFromSourceDirectory(
@@ -326,10 +347,11 @@ IN_PROC_BROWSER_TEST_F(GlicNoWebviewOverlayBrowserTest,
                                    StructuredErrorReason::CLIENT_ERROR));
 
   manager->OnGuestProcessGone(base::TERMINATION_STATUS_PROCESS_CRASHED);
-  EXPECT_THAT(GetRecordedClientLoadErrors(recorder),
-              testing::ElementsAre(StructuredErrorReason::GUEST_LOAD_FAILED,
-                                   StructuredErrorReason::CLIENT_ERROR,
-                                   StructuredErrorReason::GUEST_PROCESS_GONE));
+  EXPECT_THAT(
+      GetRecordedClientLoadErrors(recorder),
+      testing::ElementsAre(StructuredErrorReason::GUEST_LOAD_FAILED,
+                           StructuredErrorReason::CLIENT_ERROR,
+                           StructuredErrorReason::GUEST_PROCESS_CRASHED));
 
   manager->OnGuestNavigated(GURL("https://example.com/"),
                             /*is_api_allowed=*/true,
@@ -337,10 +359,11 @@ IN_PROC_BROWSER_TEST_F(GlicNoWebviewOverlayBrowserTest,
                             /*is_initial_commit=*/true);
   // A web login page is shown to the user directly rather than as an error, so
   // it is not reported.
-  EXPECT_THAT(GetRecordedClientLoadErrors(recorder),
-              testing::ElementsAre(StructuredErrorReason::GUEST_LOAD_FAILED,
-                                   StructuredErrorReason::CLIENT_ERROR,
-                                   StructuredErrorReason::GUEST_PROCESS_GONE));
+  EXPECT_THAT(
+      GetRecordedClientLoadErrors(recorder),
+      testing::ElementsAre(StructuredErrorReason::GUEST_LOAD_FAILED,
+                           StructuredErrorReason::CLIENT_ERROR,
+                           StructuredErrorReason::GUEST_PROCESS_CRASHED));
 
   manager->OnGuestNavigated(GURL("https://example.com/"),
                             /*is_api_allowed=*/false,
@@ -348,10 +371,11 @@ IN_PROC_BROWSER_TEST_F(GlicNoWebviewOverlayBrowserTest,
                             /*is_initial_commit=*/true);
   // A security interstitial page is shown to the user directly rather than as
   // an error, so it is not reported.
-  EXPECT_THAT(GetRecordedClientLoadErrors(recorder),
-              testing::ElementsAre(StructuredErrorReason::GUEST_LOAD_FAILED,
-                                   StructuredErrorReason::CLIENT_ERROR,
-                                   StructuredErrorReason::GUEST_PROCESS_GONE));
+  EXPECT_THAT(
+      GetRecordedClientLoadErrors(recorder),
+      testing::ElementsAre(StructuredErrorReason::GUEST_LOAD_FAILED,
+                           StructuredErrorReason::CLIENT_ERROR,
+                           StructuredErrorReason::GUEST_PROCESS_CRASHED));
 
   manager->OnGuestNavigated(GURL("https://example.com/"),
                             /*is_api_allowed=*/true,
@@ -360,7 +384,7 @@ IN_PROC_BROWSER_TEST_F(GlicNoWebviewOverlayBrowserTest,
   EXPECT_THAT(GetRecordedClientLoadErrors(recorder),
               testing::ElementsAre(StructuredErrorReason::GUEST_LOAD_FAILED,
                                    StructuredErrorReason::CLIENT_ERROR,
-                                   StructuredErrorReason::GUEST_PROCESS_GONE,
+                                   StructuredErrorReason::GUEST_PROCESS_CRASHED,
                                    StructuredErrorReason::DISABLED_BY_ADMIN));
 
   // A transient error does not replace a policy error, so it is not reported.
@@ -368,7 +392,7 @@ IN_PROC_BROWSER_TEST_F(GlicNoWebviewOverlayBrowserTest,
   EXPECT_THAT(GetRecordedClientLoadErrors(recorder),
               testing::ElementsAre(StructuredErrorReason::GUEST_LOAD_FAILED,
                                    StructuredErrorReason::CLIENT_ERROR,
-                                   StructuredErrorReason::GUEST_PROCESS_GONE,
+                                   StructuredErrorReason::GUEST_PROCESS_CRASHED,
                                    StructuredErrorReason::DISABLED_BY_ADMIN));
 }
 
@@ -519,6 +543,122 @@ IN_PROC_BROWSER_TEST_F(GlicNoWebviewOverlayBrowserTest,
                            StructuredErrorReason::GUEST_HTTP_SERVER_ERROR,
                            StructuredErrorReason::GUEST_ORIGIN_BLOCKED,
                            StructuredErrorReason::GUEST_API_NOT_ALLOWED));
+}
+
+IN_PROC_BROWSER_TEST_F(GlicNoWebviewOverlayBrowserTest,
+                       LoadingTimeoutStagesReportDistinctCauses) {
+  metrics::structured::TestStructuredMetricsRecorder recorder;
+  recorder.Initialize();
+
+  ASSERT_OK_AND_ASSIGN(GlicInstanceImpl * instance, OpenGlicForActiveTab());
+  auto* manager = GetNoWebviewContentsManager(instance);
+  ASSERT_TRUE(manager);
+  ASSERT_TRUE(content::WaitForLoadStop(manager->guest_contents()));
+
+  // 1. Committed regular page that completed onload without connecting a web
+  // client.
+  ASSERT_TRUE(manager->loading_timer_for_testing().IsRunning());
+  manager->loading_timer_for_testing().FireNow();
+  EXPECT_EQ(instance->host().client_load_error_reason(),
+            ClientLoadErrorReason::kClientLoadTimeoutAfterOnload);
+  EXPECT_THAT(GetRecordedClientLoadErrors(recorder),
+              testing::ElementsAre(
+                  StructuredErrorReason::CLIENT_LOAD_TIMEOUT_AFTER_ONLOAD));
+
+  // 2. Primary-main-frame navigation still in progress (both visible and while
+  // hidden, where OnLoadingTimeout() stops the guest navigation).
+  const GURL title_url = embedded_https_test_server().GetURL("/title1.html");
+  {
+    manager->ClearErrorState();
+    content::TestNavigationManager in_progress_nav(manager->guest_contents(),
+                                                   title_url);
+    manager->guest_contents()->GetController().LoadURLWithParams(
+        content::NavigationController::LoadURLParams(title_url));
+    ASSERT_TRUE(in_progress_nav.WaitForRequestStart());
+    ASSERT_TRUE(manager->loading_timer_for_testing().IsRunning());
+    manager->loading_timer_for_testing().FireNow();
+    manager->guest_contents()->Stop();
+    EXPECT_EQ(instance->host().client_load_error_reason(),
+              ClientLoadErrorReason::kClientLoadTimeoutNavigationInProgress);
+  }
+  {
+    manager->ClearErrorState();
+    manager->SetVisibility(content::Visibility::HIDDEN);
+    content::TestNavigationManager hidden_nav(manager->guest_contents(),
+                                              title_url);
+    manager->guest_contents()->GetController().LoadURLWithParams(
+        content::NavigationController::LoadURLParams(title_url));
+    ASSERT_TRUE(hidden_nav.WaitForRequestStart());
+    ASSERT_TRUE(manager->loading_timer_for_testing().IsRunning());
+    manager->loading_timer_for_testing().FireNow();
+    EXPECT_EQ(instance->host().client_load_error_reason(),
+              ClientLoadErrorReason::kClientLoadTimeoutNavigationInProgress);
+    manager->SetVisibility(content::Visibility::VISIBLE);
+  }
+  EXPECT_THAT(
+      GetRecordedClientLoadErrors(recorder),
+      testing::ElementsAre(
+          StructuredErrorReason::CLIENT_LOAD_TIMEOUT_AFTER_ONLOAD,
+          StructuredErrorReason::CLIENT_LOAD_TIMEOUT_NAVIGATION_IN_PROGRESS,
+          StructuredErrorReason::CLIENT_LOAD_TIMEOUT_NAVIGATION_IN_PROGRESS));
+
+  // 3. Primary-main-frame navigation that finished without committing (HTTP
+  // 204).
+  {
+    manager->ClearErrorState();
+    const GURL no_content_url =
+        embedded_https_test_server().GetURL("/timeout/204");
+    content::TestNavigationManager uncommitted_nav(manager->guest_contents(),
+                                                   no_content_url);
+    manager->guest_contents()->GetController().LoadURLWithParams(
+        content::NavigationController::LoadURLParams(no_content_url));
+    ASSERT_TRUE(uncommitted_nav.WaitForNavigationFinished());
+    EXPECT_FALSE(uncommitted_nav.was_committed());
+    EXPECT_NE(
+        manager->guest_contents()->GetPrimaryMainFrame()->GetLastCommittedURL(),
+        no_content_url);
+    ASSERT_TRUE(manager->loading_timer_for_testing().IsRunning());
+    manager->loading_timer_for_testing().FireNow();
+    EXPECT_EQ(instance->host().client_load_error_reason(),
+              ClientLoadErrorReason::kClientLoadTimeoutNavigationNotCommitted);
+  }
+  EXPECT_THAT(
+      GetRecordedClientLoadErrors(recorder),
+      testing::ElementsAre(
+          StructuredErrorReason::CLIENT_LOAD_TIMEOUT_AFTER_ONLOAD,
+          StructuredErrorReason::CLIENT_LOAD_TIMEOUT_NAVIGATION_IN_PROGRESS,
+          StructuredErrorReason::CLIENT_LOAD_TIMEOUT_NAVIGATION_IN_PROGRESS,
+          StructuredErrorReason::CLIENT_LOAD_TIMEOUT_NAVIGATION_NOT_COMMITTED));
+
+  // 4. Committed regular page whose primary main frame has not completed onload
+  // (subresource still loading).
+  {
+    manager->ClearErrorState();
+    const GURL hung_subresource_url =
+        embedded_https_test_server().GetURL("/timeout/hung-subresource");
+    content::TestNavigationObserver commit_observer(manager->guest_contents());
+    manager->guest_contents()->GetController().LoadURLWithParams(
+        content::NavigationController::LoadURLParams(hung_subresource_url));
+    commit_observer.WaitForNavigationFinished();
+    ASSERT_EQ(
+        manager->guest_contents()->GetPrimaryMainFrame()->GetLastCommittedURL(),
+        hung_subresource_url);
+    ASSERT_TRUE(manager->guest_contents()->IsLoading());
+    ASSERT_TRUE(manager->loading_timer_for_testing().IsRunning());
+    manager->loading_timer_for_testing().FireNow();
+    manager->guest_contents()->Stop();
+    EXPECT_EQ(instance->host().client_load_error_reason(),
+              ClientLoadErrorReason::kClientLoadTimeoutBeforeOnload);
+  }
+  ASSERT_TRUE(content::WaitForLoadStop(manager->guest_contents()));
+  EXPECT_THAT(
+      GetRecordedClientLoadErrors(recorder),
+      testing::ElementsAre(
+          StructuredErrorReason::CLIENT_LOAD_TIMEOUT_AFTER_ONLOAD,
+          StructuredErrorReason::CLIENT_LOAD_TIMEOUT_NAVIGATION_IN_PROGRESS,
+          StructuredErrorReason::CLIENT_LOAD_TIMEOUT_NAVIGATION_IN_PROGRESS,
+          StructuredErrorReason::CLIENT_LOAD_TIMEOUT_NAVIGATION_NOT_COMMITTED,
+          StructuredErrorReason::CLIENT_LOAD_TIMEOUT_BEFORE_ONLOAD));
 }
 #endif  // BUILDFLAG(STRUCTURED_METRICS_ENABLED)
 
@@ -1322,6 +1462,7 @@ IN_PROC_BROWSER_TEST_F(GlicNoWebviewOverlayBrowserTest,
   auto* manager = GetNoWebviewContentsManager(instance);
   ASSERT_TRUE(manager);
   ASSERT_TRUE(manager->overlay_contents());
+  ASSERT_TRUE(content::WaitForLoadStop(manager->guest_contents()));
 
   TestHostObserver observer(instance->host());
   EXPECT_FALSE(observer.last_error_reason().has_value());
@@ -1330,7 +1471,7 @@ IN_PROC_BROWSER_TEST_F(GlicNoWebviewOverlayBrowserTest,
   manager->loading_timer_for_testing().FireNow();
 
   EXPECT_EQ(observer.last_error_reason(),
-            ClientLoadErrorReason::kClientLoadTimeout);
+            ClientLoadErrorReason::kClientLoadTimeoutAfterOnload);
   EXPECT_EQ(observer.error_count(), 1);
   EXPECT_EQ(manager->error_type(), mojom::ErrorPanelType::kError);
   ASSERT_OK(WaitForErrorPanelType(mojom::ErrorPanelType::kError));
@@ -1549,13 +1690,18 @@ IN_PROC_BROWSER_TEST_F(GlicNoWebviewContentsManagerBrowserTest,
 
   content::ScopedAllowRendererCrashes scoped_allow_renderer_crashes;
   content::CrashTab(instance->host().web_client_contents());
+#if BUILDFLAG(IS_ANDROID)
+  constexpr auto kExpectedCrashReason =
+      ClientLoadErrorReason::kGuestProcessGone;
+#else
+  constexpr auto kExpectedCrashReason =
+      ClientLoadErrorReason::kGuestProcessKilled;
+#endif
   ASSERT_TRUE(base::test::RunUntil([&]() {
-    return std::ranges::contains(observer.reasons(),
-                                 ClientLoadErrorReason::kGuestProcessGone);
+    return std::ranges::contains(observer.reasons(), kExpectedCrashReason);
   }));
   EXPECT_EQ(instance->host().client_load_state(), ClientLoadState::kError);
-  EXPECT_EQ(instance->host().client_load_error_reason(),
-            ClientLoadErrorReason::kGuestProcessGone);
+  EXPECT_EQ(instance->host().client_load_error_reason(), kExpectedCrashReason);
 
   // Navigating to an in-page guest error (/sorry/) enters `kGuestError`, keeps
   // the host in `ClientLoadState::kError` with `kUnknown` as the active cause,
@@ -1657,7 +1803,7 @@ class GlicNoWebviewGeicSsrOverlayBrowserTest
 // `GlicProviderSpec::SupportsSsr()`).
 IN_PROC_BROWSER_TEST_F(GlicNoWebviewGeicSsrOverlayBrowserTest,
                        KeepsLoadingOverlayWithoutSsrSupport) {
-  ASSERT_EQ(GlicProviderLatch::GetProvider(*GetProfile()),
+  ASSERT_EQ(GlicProviderLatch::GetProviderForTesting(*GetProfile()),
             GlicProvider::kGeminiEnterprise);
 
   ASSERT_OK_AND_ASSIGN(GlicInstanceImpl * instance, OpenGlicForActiveTab());
@@ -2378,7 +2524,7 @@ class GlicNoWebviewReloadFromErrorBrowserTest
 // panel must show a loading indicator instead of the blank guest.
 IN_PROC_BROWSER_TEST_P(GlicNoWebviewReloadFromErrorBrowserTest,
                        ReloadFromErrorStateShowsLoadingIndicator) {
-  ASSERT_EQ(GlicProviderLatch::GetProvider(*GetProfile()),
+  ASSERT_EQ(GlicProviderLatch::GetProviderForTesting(*GetProfile()),
             GetParam().geic ? GlicProvider::kGeminiEnterprise
                             : GlicProvider::kGemini);
   ASSERT_OK_AND_ASSIGN(GlicInstanceImpl * instance, OpenGlicForActiveTab());
@@ -2442,4 +2588,208 @@ INSTANTIATE_TEST_SUITE_P(
     [](const testing::TestParamInfo<ReloadFromErrorParams>& info) {
       return std::string(info.param.name);
     });
+
+class GlicNoWebviewGeicSignInOverlayBrowserTest : public GlicBrowserTest {
+ public:
+  GlicNoWebviewGeicSignInOverlayBrowserTest() {
+    scoped_feature_list_.InitWithFeaturesAndParameters(
+        {{features::kGeic,
+          {{features::kGeicGuestURL.name,
+            "https://auth.cloud.google/signin/locations/global/workforcePools/"
+            "pool-1/providers/idp-1?continueUrl=https%3A%2F%2F"
+            "vertexaisearch.cloud.google%2Fhome%2Fcid%2Fcfg-1"}}},
+         {features::kGlicDisconnectedWebview, {}},
+         {features::kGlicNoWebview, {}}},
+        {});
+    embedded_https_test_server().SetCertHostnames(
+        {"vertexaisearch.cloud.google", "auth.cloud.google", "127.0.0.1"});
+    embedded_https_test_server().RegisterRequestHandler(base::BindRepeating(
+        &GlicNoWebviewGeicSignInOverlayBrowserTest::HandleRequest,
+        base::Unretained(this)));
+  }
+
+  void SetUpCommandLine(base::CommandLine* command_line) override {
+    GlicBrowserTest::SetUpCommandLine(command_line);
+    const int port = embedded_https_test_server().port();
+    command_line->AppendSwitchASCII(
+        network::switches::kHostResolverRules,
+        base::StringPrintf("MAP vertexaisearch.cloud.google 127.0.0.1:%d, "
+                           "MAP auth.cloud.google 127.0.0.1:%d",
+                           port, port));
+  }
+
+ private:
+  std::unique_ptr<net::test_server::HttpResponse> HandleRequest(
+      const net::test_server::HttpRequest& request) {
+    auto host_it = request.headers.find("Host");
+    const GURL url =
+        (host_it != request.headers.end() && !host_it->second.empty())
+            ? GURL(base::StrCat(
+                  {"https://", host_it->second, request.relative_url}))
+            : request.GetURL();
+    if (url.host() == "vertexaisearch.cloud.google" &&
+        url.path() == "/side-panel" &&
+        url.query().find("csesidx=") == std::string::npos) {
+      auto response = std::make_unique<net::test_server::BasicHttpResponse>();
+      response->set_code(net::HTTP_FOUND);
+      response->AddCustomHeader(
+          "Location",
+          "https://auth.cloud.google/select-session?continueUrl="
+          "https%3A%2F%2Fvertexaisearch.cloud.google%2Fside-panel");
+      return response;
+    }
+    if (url.host() == "auth.cloud.google" && url.path() == "/select-session") {
+      auto response = std::make_unique<net::test_server::BasicHttpResponse>();
+      response->set_code(net::HTTP_OK);
+      response->set_content_type("text/html");
+      response->set_content("<html><body>Workforce Auth Portal</body></html>");
+      return response;
+    }
+    if (url.host() == "vertexaisearch.cloud.google" &&
+        url.path() == "/side-panel" &&
+        url.query().find("csesidx=") != std::string::npos) {
+      auto response = std::make_unique<net::test_server::BasicHttpResponse>();
+      response->set_code(net::HTTP_OK);
+      response->set_content_type("text/html");
+      response->set_content(
+          "<!DOCTYPE html><html><body>"
+          "<script type=\"module\" "
+          "src=\"/glic/browser_tests/minimal_client.js\"></script>"
+          "</body></html>");
+      return response;
+    }
+    return nullptr;
+  }
+
+  base::test::ScopedFeatureList scoped_feature_list_;
+};
+
+IN_PROC_BROWSER_TEST_F(
+    GlicNoWebviewGeicSignInOverlayBrowserTest,
+    GeicSignInOverlayOpensAuthTabAndReloadsSidePanelWithCsesIdxOnCompletion) {
+  TabListInterface* tab_list = GetTabListInterface();
+  ASSERT_EQ(tab_list->GetTabCount(), 1);
+  tabs::TabInterface* initial_tab = tab_list->GetActiveTab();
+  ASSERT_TRUE(initial_tab);
+
+  ASSERT_OK_AND_ASSIGN(GlicInstanceImpl * instance, OpenGlicForActiveTab());
+  auto* manager = GetNoWebviewContentsManager(instance);
+  ASSERT_TRUE(manager);
+
+  // Opening Glic navigates to `/side-panel`, which redirects to
+  // `auth.cloud.google/select-session` (returning `200 OK`), and
+  // `GlicGuestNavigationThrottle::WillProcessResponse` cancels the response and
+  // shows the native Sign-In overlay.
+  ASSERT_OK(WaitForOverlayErrorPanel(mojom::ErrorPanelType::kSignIn, instance));
+
+  // Click Sign-In on the overlay: opens a foreground sign-in tab with
+  // `auth_popout=1` and `provider_name` attached.
+  tabs::TabInterface* signin_tab = nullptr;
+  {
+    GlicTestTabAddedWaiter waiter(GetProfile());
+    ClickOverlayElement(manager->overlay_contents(), "#signInButton");
+    signin_tab = waiter.Wait();
+  }
+  ASSERT_TRUE(signin_tab);
+  EXPECT_EQ(tab_list->GetTabCount(), 2);
+  EXPECT_EQ(tab_list->GetActiveTab(), signin_tab);
+  ASSERT_TRUE(content::WaitForLoadStop(signin_tab->GetContents()));
+
+  const GURL opened_url = signin_tab->GetContents()->GetLastCommittedURL();
+  EXPECT_EQ(opened_url.host(), "auth.cloud.google");
+  EXPECT_EQ(opened_url.path(), "/select-session");
+  EXPECT_NE(opened_url.query().find("provider_name=locations%2Fglobal%2F"
+                                    "workforcePools%2Fpool-1%2Fproviders%2F"
+                                    "idp-1"),
+            std::string::npos);
+  EXPECT_NE(opened_url.query().find("auth_popout%3D1"), std::string::npos);
+
+  // Simulate the user completing sign-in in the tab, which redirects back to
+  // `vertexaisearch.cloud.google/side-panel?...&csesidx=7&auth_popout=1`.
+  const GURL completed_url(
+      "https://vertexaisearch.cloud.google/side-panel?"
+      "configId=cfg-1&csesidx=7&auth_popout=1");
+  signin_tab->GetContents()->GetController().LoadURLWithParams(
+      content::NavigationController::LoadURLParams(completed_url));
+
+  // `GeicSignInController::SignInObserver` detects `csesidx=7`, closes the
+  // sign-in tab, restores focus to `initial_tab`, clears the sign-in error
+  // state, and reloads the side-panel guest with `&csesidx=7`.
+  ASSERT_OK(WaitForGlicClient(instance));
+  EXPECT_EQ(tab_list->GetTabCount(), 1);
+  EXPECT_EQ(tab_list->GetActiveTab(), initial_tab);
+  EXPECT_EQ(manager->error_type(), std::nullopt);
+  EXPECT_EQ(manager->guest_state().get(),
+            GlicNoWebviewContentsManager::GuestState::kReady);
+  if (auto* side_panel = GlicSidePanelCoordinator::GetForTab(initial_tab);
+      side_panel && side_panel->SupportsPeek()) {
+    // On non-desktop Android (`SupportsPeek()`), switching away to the sign-in
+    // tab and returning to `initial_tab` restores the bottom sheet in peek mode
+    // (`kAttachedHidden`); expand the side panel to display the guest.
+    instance->Show(ShowOptions::ForSidePanel(*initial_tab));
+  }
+  EXPECT_EQ(manager->state(),
+            GlicNoWebviewContentsManager::DisplayState::kShowingGuest);
+  EXPECT_NE(manager->guest_contents()->GetLastCommittedURL().query().find(
+                "csesidx=7"),
+            std::string::npos);
+}
+
+IN_PROC_BROWSER_TEST_F(
+    GlicNoWebviewGeicSignInOverlayBrowserTest,
+    GeicSignInOverlayReusesExistingSignInTabOnRepeatedClick) {
+  TabListInterface* tab_list = GetTabListInterface();
+  ASSERT_EQ(tab_list->GetTabCount(), 1);
+  tabs::TabInterface* initial_tab = tab_list->GetActiveTab();
+  ASSERT_TRUE(initial_tab);
+
+  ASSERT_OK_AND_ASSIGN(GlicInstanceImpl * instance, OpenGlicForActiveTab());
+  auto* manager = GetNoWebviewContentsManager(instance);
+  ASSERT_TRUE(manager);
+
+  ASSERT_OK(WaitForOverlayErrorPanel(mojom::ErrorPanelType::kSignIn, instance));
+
+  tabs::TabInterface* signin_tab = nullptr;
+  {
+    GlicTestTabAddedWaiter waiter(GetProfile());
+    manager->GetOverlayPageHandlerForTesting()->OnSignInClicked();
+    signin_tab = waiter.Wait();
+  }
+  ASSERT_TRUE(signin_tab);
+  ASSERT_TRUE(content::WaitForLoadStop(signin_tab->GetContents()));
+  EXPECT_EQ(tab_list->GetTabCount(), 2);
+  EXPECT_EQ(tab_list->GetActiveTab(), signin_tab);
+
+  // Switch back to the original tab and click Sign-In again: must reactivate
+  // the existing sign-in tab without opening a duplicate.
+  tab_list->ActivateTab(initial_tab->GetHandle());
+  ASSERT_EQ(tab_list->GetActiveTab(), initial_tab);
+
+  manager->GetOverlayPageHandlerForTesting()->OnSignInClicked();
+  EXPECT_EQ(tab_list->GetTabCount(), 2);
+  EXPECT_EQ(tab_list->GetActiveTab(), signin_tab);
+
+  // Because `GeicSignInController` is Profile-scoped, the sign-in tab and its
+  // observer survive `Host::Hibernate()` (e.g. during a slow >20s SSO flow),
+  // and completing sign-in wakes the host and loads the guest with `csesidx`.
+  instance->host().Hibernate();
+  EXPECT_FALSE(instance->host().IsAwake());
+
+  const GURL completed_url(
+      "https://vertexaisearch.cloud.google/side-panel?"
+      "configId=cfg-1&csesidx=9&auth_popout=1");
+  signin_tab->GetContents()->GetController().LoadURLWithParams(
+      content::NavigationController::LoadURLParams(completed_url));
+
+  ASSERT_OK(WaitForGlicClient(instance));
+  EXPECT_TRUE(instance->host().IsAwake());
+  EXPECT_EQ(tab_list->GetTabCount(), 1);
+  EXPECT_EQ(tab_list->GetActiveTab(), initial_tab);
+  auto* awakened_manager = GetNoWebviewContentsManager(instance);
+  ASSERT_TRUE(awakened_manager);
+  EXPECT_NE(
+      awakened_manager->guest_contents()->GetLastCommittedURL().query().find(
+          "csesidx=9"),
+      std::string::npos);
+}
 }  // namespace glic

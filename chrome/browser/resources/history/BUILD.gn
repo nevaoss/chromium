@@ -19,8 +19,6 @@ build_webui("build") {
     "images/compare_sync_promo_dark.svg",
     "images/list.svg",
     "images/list_old.svg",
-    "images/sign_in_promo.svg",
-    "images/sign_in_promo_dark.svg",
     "images/sync_history_promo.svg",
     "images/sync_history_promo_dark.svg",
   ]
@@ -39,6 +37,7 @@ build_webui("build") {
     "history_list.ts",
     "history_toolbar.html.ts",
     "history_toolbar.ts",
+    "mouse_event_util.ts",
     "query_manager.ts",
     "router.ts",
     "searched_label.html.ts",

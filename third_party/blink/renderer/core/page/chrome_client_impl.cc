@@ -326,6 +326,11 @@ void ChromeClientImpl::DidChangeBackgroundColor(SkColor4f background_color,
   web_view_->DidChangeBackgroundColor(background_color, color_adjust);
 }
 
+void ChromeClientImpl::UpdateEncoding(const String& encoding_name) {
+  DCHECK(web_view_);
+  web_view_->UpdateEncoding(encoding_name);
+}
+
 void ChromeClientImpl::RequestFrameWithoutVSyncFromRoot(LocalFrame& frame) {
   if (auto* widget = frame.GetWidgetForLocalRoot()) {
     widget->SendEarlyFinalBeginMainFrame();
@@ -469,15 +474,6 @@ void ChromeClientImpl::SetOverscrollBehavior(
       overscroll_behavior);
 }
 
-bool ChromeClientImpl::ShouldReportDetailedMessageForSource(
-    LocalFrame& local_frame,
-    const String& url) {
-  WebLocalFrameImpl* webframe =
-      WebLocalFrameImpl::FromFrame(local_frame.LocalFrameRoot());
-  return webframe && webframe->Client() &&
-         webframe->Client()->ShouldReportDetailedMessageForSource(url);
-}
-
 void ChromeClientImpl::AddMessageToConsole(LocalFrame* local_frame,
                                            mojom::ConsoleMessageSource source,
                                            mojom::ConsoleMessageLevel level,
@@ -491,12 +487,9 @@ void ChromeClientImpl::AddMessageToConsole(LocalFrame* local_frame,
         stack_trace);
   }
 
-  WebLocalFrameImpl* frame = WebLocalFrameImpl::FromFrame(local_frame);
-  if (frame && frame->Client()) {
-    frame->Client()->DidAddMessageToConsole(
-        WebConsoleMessage(static_cast<mojom::ConsoleMessageLevel>(level),
-                          message),
-        source_id, line_number, stack_trace);
+  if (WebLocalFrameImpl* frame = WebLocalFrameImpl::FromFrame(local_frame)) {
+    frame->DidAddMessageToConsole(WebConsoleMessage(level, message), source_id,
+                                  line_number, stack_trace);
   }
 }
 
@@ -1178,11 +1171,11 @@ void ChromeClientImpl::UnregisterFromCommitObservation(
   commit_observers_.erase(observer);
 }
 
-void ChromeClientImpl::WillCommitCompositorFrame() {
+void ChromeClientImpl::WillSnapshotCommitState() {
   // Make a copy since callbacks may modify the set as we're iterating it.
   auto observers = commit_observers_;
   for (auto& observer : observers)
-    observer->WillCommitCompositorFrame();
+    observer->WillSnapshotCommitState();
 }
 
 std::unique_ptr<cc::ScopedPauseRendering> ChromeClientImpl::PauseRendering(

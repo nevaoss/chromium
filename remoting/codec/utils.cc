@@ -12,18 +12,23 @@
 #include "base/check_op.h"
 #include "base/functional/bind.h"
 #include "base/functional/function_ref.h"
+#include "base/notreached.h"
 #include "base/system/sys_info.h"
 #include "base/task/post_job.h"
 #include "base/task/task_traits.h"
 #include "base/task/thread_pool/thread_pool_instance.h"
 #include "remoting/base/util.h"
+#include "third_party/libyuv/include/libyuv/convert_argb.h"
 #include "third_party/libyuv/include/libyuv/convert_from_argb.h"
+#include "third_party/webrtc/api/video/video_common.h"
 
 namespace remoting {
 
 namespace {
 
 using ConvertRectFn = base::FunctionRef<void(const webrtc::DesktopRect&)>;
+
+std::atomic<int> g_parallel_cpu_cap_override_for_testing{0};
 
 int64_t GetRegionPixelCount(const webrtc::DesktopRegion& region) {
   int64_t pixels = 0;
@@ -41,10 +46,45 @@ size_t GetMaxParallelWorkers(int64_t yuv_pixels) {
   constexpr int64_t kMaxWorkers = 8;
   constexpr int64_t kPixelsPerWorker = 128000;
   static_assert(kParallelYuvConversionPixelThreshold >= kPixelsPerWorker);
+  const int override_cap =
+      g_parallel_cpu_cap_override_for_testing.load(std::memory_order_relaxed);
   const int64_t cpu_cap =
-      std::max<int64_t>(1, (base::SysInfo::NumberOfProcessors() + 1) / 2);
+      override_cap > 0
+          ? override_cap
+          : std::max<int64_t>(1, (base::SysInfo::NumberOfProcessors() + 1) / 2);
   return static_cast<size_t>(
       std::min({cpu_cap, yuv_pixels / kPixelsPerWorker, kMaxWorkers}));
+}
+
+// Appends up to `num_strips` horizontal strips of `rect` with even Y-offsets so
+// parallel workers access disjoint 2x2 subsampled chroma rows.
+void AppendRectStrips(const webrtc::DesktopRect& rect,
+                      int num_strips,
+                      std::vector<webrtc::DesktopRect>& strips) {
+  const int clamped_strips =
+      std::clamp(num_strips, 1, std::max(1, rect.height() / 4));
+  int y0 = rect.top();
+  for (int s = 1; s <= clamped_strips; ++s) {
+    const int y1 =
+        (s == clamped_strips)
+            ? rect.bottom()
+            : rect.top() + RoundToTwosMultiple(static_cast<int>(
+                               (int64_t{rect.height()} * s) / clamped_strips));
+    if (y1 > y0) {
+      strips.push_back(
+          webrtc::DesktopRect::MakeLTRB(rect.left(), y0, rect.right(), y1));
+      y0 = y1;
+    }
+  }
+}
+
+std::vector<webrtc::DesktopRect> SplitRectIntoStrips(
+    const webrtc::DesktopRect& rect,
+    size_t target_strips) {
+  std::vector<webrtc::DesktopRect> strips;
+  strips.reserve(target_strips);
+  AppendRectStrips(rect, static_cast<int>(target_strips), strips);
+  return strips;
 }
 
 // Splits `region` into ~`target_strips` horizontal strips with even Y-offsets
@@ -58,24 +98,10 @@ std::vector<webrtc::DesktopRect> SplitRegionIntoStrips(
   for (webrtc::DesktopRegion::Iterator r(region); !r.IsAtEnd(); r.Advance()) {
     const webrtc::DesktopRect& rect = r.rect();
     const int64_t rect_pixels = int64_t{rect.width()} * rect.height();
-    const int num_strips = std::clamp<int>(
-        static_cast<int>((rect_pixels * static_cast<int64_t>(target_strips) +
-                          total_pixels - 1) /
-                         total_pixels),
-        1, std::max(1, rect.height() / 4));
-    int y0 = rect.top();
-    for (int s = 1; s <= num_strips; ++s) {
-      const int y1 =
-          (s == num_strips)
-              ? rect.bottom()
-              : rect.top() + RoundToTwosMultiple(static_cast<int>(
-                                 (int64_t{rect.height()} * s) / num_strips));
-      if (y1 > y0) {
-        strips.push_back(
-            webrtc::DesktopRect::MakeLTRB(rect.left(), y0, rect.right(), y1));
-        y0 = y1;
-      }
-    }
+    const int num_strips = static_cast<int>(
+        (rect_pixels * static_cast<int64_t>(target_strips) + total_pixels - 1) /
+        total_pixels);
+    AppendRectStrips(rect, num_strips, strips);
   }
   return strips;
 }
@@ -209,6 +235,135 @@ void ConvertDesktopFrameRegionToYuv(const webrtc::DesktopFrame& frame,
        r.Advance()) {
     convert_rect(r.rect());
   }
+}
+
+void ConvertDesktopFrameToNv12(const webrtc::DesktopFrame& frame,
+                               base::span<uint8_t> y_data,
+                               int y_stride,
+                               base::span<uint8_t> uv_data,
+                               int uv_stride) {
+  if (frame.size().is_empty()) {
+    return;
+  }
+  CHECK_EQ(frame.pixel_format(), webrtc::FOURCC_ARGB);
+  const int width = frame.size().width();
+  const int height = frame.size().height();
+  const int uv_rows = (height + 1) / 2;
+  const int uv_row_bytes = ((width + 1) / 2) * 2;
+  CHECK_GE(y_stride, width);
+  CHECK_GE(uv_stride, uv_row_bytes);
+  CHECK_GE(y_data.size(), static_cast<size_t>(y_stride) * (height - 1) +
+                              static_cast<size_t>(width));
+  CHECK_GE(uv_data.size(), static_cast<size_t>(uv_stride) * (uv_rows - 1) +
+                               static_cast<size_t>(uv_row_bytes));
+
+  auto convert_strip = [&](const webrtc::DesktopRect& rect) {
+    DCHECK_EQ(rect.left(), 0);
+    DCHECK_EQ(rect.top() % 2, 0);
+    const size_t y_offset = static_cast<size_t>(y_stride) * rect.top();
+    const size_t uv_offset = static_cast<size_t>(uv_stride) * (rect.top() / 2);
+    libyuv::ARGBToNV12(frame.GetFrameDataAtPos(rect.top_left()), frame.stride(),
+                       y_data.subspan(y_offset).data(), y_stride,
+                       uv_data.subspan(uv_offset).data(), uv_stride,
+                       rect.width(), rect.height());
+  };
+
+  const webrtc::DesktopRect full_rect =
+      webrtc::DesktopRect::MakeSize(frame.size());
+  const int64_t pixels = int64_t{width} * height;
+  const size_t max_workers = GetMaxParallelWorkers(pixels);
+  if (max_workers > 1) {
+    const std::vector<webrtc::DesktopRect> strips =
+        SplitRectIntoStrips(full_rect, max_workers * 2);
+    if (strips.size() > 1) {
+      RunStripsInParallel(strips, max_workers, convert_strip);
+      return;
+    }
+  }
+
+  convert_strip(full_rect);
+}
+
+void ConvertYuvToDesktopFrame(base::span<const uint8_t> y_data,
+                              int y_stride,
+                              base::span<const uint8_t> u_data,
+                              int u_stride,
+                              base::span<const uint8_t> v_data,
+                              int v_stride,
+                              bool is_i444,
+                              webrtc::FourCC output_fourcc,
+                              webrtc::DesktopFrame& rgb_frame) {
+  if (rgb_frame.size().is_empty()) {
+    return;
+  }
+  CHECK(rgb_frame.data());
+  const auto convert_fn = [&] {
+    switch (output_fourcc) {
+      case webrtc::FOURCC_ARGB:
+        return is_i444 ? &libyuv::I444ToARGB : &libyuv::I420ToARGB;
+      case webrtc::FOURCC_ABGR:
+        return is_i444 ? &libyuv::I444ToABGR : &libyuv::I420ToABGR;
+      default:
+        NOTREACHED();
+    }
+  }();
+  const int width = rgb_frame.size().width();
+  const int height = rgb_frame.size().height();
+  const int uv_width = is_i444 ? width : (width + 1) / 2;
+  const int uv_height = is_i444 ? height : (height + 1) / 2;
+  CHECK_GE(rgb_frame.stride(), width * webrtc::DesktopFrame::kBytesPerPixel);
+  CHECK_GE(y_stride, width);
+  CHECK_GE(u_stride, uv_width);
+  CHECK_GE(v_stride, uv_width);
+  CHECK_GE(y_data.size(), static_cast<size_t>(y_stride) * (height - 1) +
+                              static_cast<size_t>(width));
+  CHECK_GE(u_data.size(), static_cast<size_t>(u_stride) * (uv_height - 1) +
+                              static_cast<size_t>(uv_width));
+  CHECK_GE(v_data.size(), static_cast<size_t>(v_stride) * (uv_height - 1) +
+                              static_cast<size_t>(uv_width));
+
+  auto convert_strip = [&](const webrtc::DesktopRect& rect) {
+    DCHECK_EQ(rect.left(), 0);
+    DCHECK(is_i444 || rect.top() % 2 == 0);
+    const int uv_top = is_i444 ? rect.top() : rect.top() / 2;
+    const size_t y_offset = static_cast<size_t>(y_stride) * rect.top();
+    const size_t u_offset = static_cast<size_t>(u_stride) * uv_top;
+    const size_t v_offset = static_cast<size_t>(v_stride) * uv_top;
+    convert_fn(y_data.subspan(y_offset).data(), y_stride,
+               u_data.subspan(u_offset).data(), u_stride,
+               v_data.subspan(v_offset).data(), v_stride,
+               rgb_frame.GetFrameDataAtPos(rect.top_left()), rgb_frame.stride(),
+               rect.width(), rect.height());
+  };
+
+  const webrtc::DesktopRect full_rect =
+      webrtc::DesktopRect::MakeSize(rgb_frame.size());
+  const int64_t pixels = int64_t{width} * height;
+  const size_t max_workers = GetMaxParallelWorkers(pixels);
+  if (max_workers > 1) {
+    const std::vector<webrtc::DesktopRect> strips =
+        SplitRectIntoStrips(full_rect, max_workers * 2);
+    if (strips.size() > 1) {
+      RunStripsInParallel(strips, max_workers, convert_strip);
+      return;
+    }
+  }
+
+  convert_strip(full_rect);
+}
+
+ScopedParallelConversionCpuCapForTesting::
+    ScopedParallelConversionCpuCapForTesting(int max_workers)
+    : previous_override_(g_parallel_cpu_cap_override_for_testing.exchange(
+          max_workers,
+          std::memory_order_relaxed)) {
+  CHECK_GT(max_workers, 0);
+}
+
+ScopedParallelConversionCpuCapForTesting::
+    ~ScopedParallelConversionCpuCapForTesting() {
+  g_parallel_cpu_cap_override_for_testing.store(previous_override_,
+                                                std::memory_order_relaxed);
 }
 
 }  // namespace remoting

@@ -5,15 +5,21 @@
 import 'chrome://webui-toolbar.top-chrome/webui_toolbar.js';
 import 'chrome://webui-toolbar.top-chrome/lazy_load.js';
 
-import {assertEquals, assertFalse, assertTrue} from 'chrome://webui-test/chai_assert.js';
+import {assertEquals, assertFalse, assertGT, assertTrue} from 'chrome://webui-test/chai_assert.js';
 import {microtasksFinished} from 'chrome://webui-test/test_util.js';
 import type {AvatarButtonElement} from 'chrome://webui-toolbar.top-chrome/lazy_load.js';
-import {AvatarToolbarButtonState, BrowserProxyImpl} from 'chrome://webui-toolbar.top-chrome/webui_toolbar.js';
+import {AvatarToolbarButtonState, BrowserProxyImpl, ToolbarAppElement} from 'chrome://webui-toolbar.top-chrome/webui_toolbar.js';
 
 import {TestToolbarBrowserProxy} from './test_toolbar_browser_proxy.js';
 
 // Height of the button, and also the width of the collapsed button.
 const BUTTON_HEIGHT = 34;
+
+// Returns the narrowest window width at which a toolbar of width `width` is
+// considered to fit, given the toolbar's tolerance for roundoff error.
+function minWindowWidthToFit(width: number): number {
+  return Math.ceil(width - ToolbarAppElement.LAYOUT_TOLERANCE_PX);
+}
 
 // A point at which the button's display mode changes. See getDisplayMode().
 interface Transition {
@@ -52,8 +58,10 @@ suite('AvatarButtonTest', function() {
     toolbar.style.setProperty('--toolbar-icon-default-margin', '0px');
     const getAvatarWidth = () => avatar.getBoundingClientRect().width;
     Object.assign(toolbar, {
-      getAvailableWidth: () => windowWidth - Math.round(getAvatarWidth()),
-      getExactAvailableWidth: () => windowWidth - getAvatarWidth(),
+      getAvailableWidth: () => windowWidth - getAvatarWidth(),
+      // Use the real implementation, which calls getAvailableWidth() above.
+      toolbarWidthFitsInWindow:
+          ToolbarAppElement.prototype.toolbarWidthFitsInWindow,
     });
     document.body.appendChild(toolbar);
 
@@ -116,8 +124,7 @@ suite('AvatarButtonTest', function() {
     // widths are exact.
     const transitions: Transition[] = [
       {
-        // The fake toolbar rounds widths, like the real one.
-        width: Math.round(fullWidth),
+        width: minWindowWidthToFit(fullWidth),
         mode: 'full',
         narrowerMode: 'text',
       },
@@ -224,7 +231,7 @@ suite('AvatarButtonTest', function() {
           textWidth - 2 >= ellipsisWidth,
           `"${text}" is ${textWidth}px wide, ellipsis is ${ellipsisWidth}px`);
 
-      const width = Math.round(fullWidth);
+      const width = minWindowWidthToFit(fullWidth);
       layout(width);
       assertEquals('full', getDisplayMode(), `"${text}" at width ${width}`);
       layout(width - 1);
@@ -313,5 +320,49 @@ suite('AvatarButtonTest', function() {
     avatar.$.button.click();
     assertEquals(
         1, testBrowserProxy.toolbarUIHandler.getCallCount('showAvatarMenu'));
+  });
+
+  // `#text` relies on `toolbar-chip-button`'s `::slotted(*)` reduced-motion
+  // rule (`toolbar_chip_button.css`) to suppress its 200ms transition.
+  test('RespectsReducedMotion', async function() {
+    const prefersReducedMotion =
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    avatar.state = {...avatar.state, text: ''};
+    await avatar.updateComplete;
+    await avatar.$.button.updateComplete;
+    // Flush the collapsed style while `initial-load` still suppresses
+    // transitions, so removing `initial-load` starts from the collapsed
+    // baseline instead of triggering a collapse transition at t=0.
+    avatar.$.text.getBoundingClientRect();
+    assertEquals(0, avatar.$.text.getAnimations().length);
+    avatar.classList.remove('initial-load');
+
+    // Await Lit microtasks rather than microtasksFinished() (setTimeout) so a
+    // slow frame cannot finish the 200ms transition before getAnimations().
+    avatar.state = {...avatar.state, text: 'Work Profile'};
+    await avatar.updateComplete;
+    await avatar.$.button.updateComplete;
+    const expandedWidth = avatar.$.text.getBoundingClientRect().width;
+    if (prefersReducedMotion) {
+      assertEquals(0, avatar.$.text.getAnimations().length);
+      assertGT(expandedWidth, 0);
+      assertEquals('1', getComputedStyle(avatar.$.text).opacity);
+    } else {
+      assertGT(avatar.$.text.getAnimations().length, 0);
+    }
+
+    for (const anim of avatar.$.text.getAnimations()) {
+      anim.finish();
+    }
+    avatar.state = {...avatar.state, text: ''};
+    await avatar.updateComplete;
+    await avatar.$.button.updateComplete;
+    avatar.$.text.getBoundingClientRect();
+    if (prefersReducedMotion) {
+      assertEquals(0, avatar.$.text.getAnimations().length);
+      assertEquals('0', getComputedStyle(avatar.$.text).opacity);
+    } else {
+      assertGT(avatar.$.text.getAnimations().length, 0);
+    }
   });
 });

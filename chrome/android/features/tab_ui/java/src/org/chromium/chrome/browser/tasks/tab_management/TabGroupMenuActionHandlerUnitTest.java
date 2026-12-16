@@ -69,6 +69,7 @@ import org.chromium.components.tab_group_sync.SavedTabGroup;
 import org.chromium.components.tab_group_sync.SavedTabGroupTab;
 import org.chromium.components.tab_group_sync.TabGroupSyncService;
 import org.chromium.components.tab_group_sync.TabGroupUiActionHandler;
+import org.chromium.components.tab_groups.TabGroupId;
 import org.chromium.components.tab_groups.TabGroupsFeatureMap;
 import org.chromium.components.user_prefs.UserPrefs;
 import org.chromium.components.user_prefs.UserPrefsJni;
@@ -200,8 +201,10 @@ public class TabGroupMenuActionHandlerUnitTest {
         TabModelSelector otherSelector = mock(TabModelSelector.class);
         TabModel otherModel = mock(TabModel.class);
         when(otherSelector.getModel(false)).thenReturn(otherModel);
-        when(otherModel.getAllTabGroupIds()).thenReturn(Collections.singleton(otherGroupId));
-        when(otherModel.containsTabGroup(otherGroupId)).thenReturn(true);
+        when(otherModel.getAllTabGroupIds())
+                .thenReturn(Collections.singleton(TabGroupId.fromRawToken(otherGroupId)));
+        when(otherModel.containsTabGroup(TabGroupId.fromOptionalToken(otherGroupId)))
+                .thenReturn(true);
         when(tabWindowManager.getAllTabModelSelectors()).thenReturn(List.of(otherSelector));
         ThreadUtils.runOnUiThreadBlocking(
                 () -> TabWindowManagerSingleton.setTabWindowManagerForTesting(tabWindowManager));
@@ -255,15 +258,16 @@ public class TabGroupMenuActionHandlerUnitTest {
         UserActionTester actionTester = new UserActionTester();
         Token groupId = Token.createRandom();
         Tab destTab = mock(Tab.class);
-        when(mTabModel.getTabsInGroup(groupId)).thenReturn(List.of(destTab));
-        when(mTabModel.containsTabGroup(groupId)).thenReturn(true);
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(groupId)))
+                .thenReturn(List.of(destTab));
+        when(mTabModel.containsTabGroup(TabGroupId.fromOptionalToken(groupId))).thenReturn(true);
 
         assertTrue(mHandler.handleAddToExistingGroupAction(mTab, groupId, /* syncGroupId= */ null));
 
         verify(mTabModel)
                 .mergeListOfTabsToExistingGroup(
                         eq(List.of(mTab)),
-                        eq(groupId),
+                        eq(TabGroupId.fromRawToken(groupId)),
                         /* indexInGroup= */ isNull(),
                         eq(TabGroupMergeNotificationType.NOTIFY_IF_NOT_NEW_GROUP));
         assertTrue(actionTester.getActions().contains("MobileMenuAddToExistingGroup"));
@@ -334,8 +338,9 @@ public class TabGroupMenuActionHandlerUnitTest {
         when(groupTab.getId()).thenReturn(1);
         when(groupTab.getTabGroupId()).thenReturn(groupId);
         when(groupTab.getUrl()).thenReturn(JUnitTestGURLs.URL_1);
-        when(mTabModel.containsTabGroup(groupId)).thenReturn(true);
-        when(mTabModel.getTabsInGroup(groupId)).thenReturn(List.of(groupTab));
+        when(mTabModel.containsTabGroup(TabGroupId.fromOptionalToken(groupId))).thenReturn(true);
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(groupId)))
+                .thenReturn(List.of(groupTab));
 
         TabWindowManager tabWindowManager = mock(TabWindowManager.class);
         when(tabWindowManager.findWindowIdForTabGroup(groupId)).thenReturn(0);
@@ -366,8 +371,9 @@ public class TabGroupMenuActionHandlerUnitTest {
         Token groupId = Token.createRandom();
         Tab groupTab = mock(Tab.class);
         TabRemover tabRemover = mock(TabRemover.class);
-        when(mTabModel.containsTabGroup(groupId)).thenReturn(true);
-        when(mTabModel.getTabsInGroup(groupId)).thenReturn(List.of(groupTab));
+        when(mTabModel.containsTabGroup(TabGroupId.fromOptionalToken(groupId))).thenReturn(true);
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(groupId)))
+                .thenReturn(List.of(groupTab));
         when(mTabModel.getTabRemover()).thenReturn(tabRemover);
 
         assertTrue(mHandler.handleDeleteGroupAction(groupId, /* syncGroupId= */ null));

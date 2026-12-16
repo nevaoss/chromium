@@ -23,7 +23,6 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/metrics/histogram_functions.h"
-#include "base/metrics/histogram_macros.h"
 #include "base/notreached.h"
 #include "base/numerics/checked_math.h"
 #include "base/numerics/safe_conversions.h"
@@ -200,6 +199,7 @@ BaseRenderingContext2D::BaseRenderingContext2D(
                     attrs.alpha),
       max_pinned_image_bytes_(
           static_cast<size_t>(features::kMaxPinnedImageKB.Get()) * 1024) {
+  FlushForImageListener::Get()->AddObserver(this);
   UpdateRecordingLimits(/*is_graphite=*/false);
 }
 
@@ -215,6 +215,13 @@ BaseRenderingContext2D::~BaseRenderingContext2D() {
   if (sw_image_provider_context_provider_wrapper_) {
     sw_image_provider_context_provider_wrapper_->RemoveObserver(this);
   }
+}
+
+void BaseRenderingContext2D::Dispose() {
+  FlushForImageListener::Get()->RemoveObserver(this);
+  ResetBacking();
+  ResetRecorder();
+  CanvasRenderingContext::Dispose();
 }
 
 const MemoryManagedPaintRecorder* BaseRenderingContext2D::Recorder() const {
@@ -277,8 +284,8 @@ void BaseRenderingContext2D::ResetSharedImagePool() {
   if (!image_pool_) {
     return;
   }
-  UMA_HISTOGRAM_EXACT_LINEAR("Blink.Canvas.MaximumInflightResources",
-                             max_inflight_resources_, 20);
+  base::UmaHistogramExactLinear("Blink.Canvas.MaximumInflightResources",
+                                max_inflight_resources_, 20);
   resource_client_weak_ptr_factory_.InvalidateWeakPtrs();
   image_pool_.reset();
   resource_.reset();
@@ -667,19 +674,12 @@ void BaseRenderingContext2D::CreateSoftwareSurface() {
 
 void BaseRenderingContext2D::RecordBackingHistograms() {
   CHECK(HasBacking());
-  // Note: The histogram names date back to historical usage of
+  // Note: The histogram name dates back to historical usage of
   // CanvasResourceProvider for both SharedImage and bitmap backings.
-  if (image_pool_) {
-    base::UmaHistogramBoolean("Blink.Canvas.ResourceProviderIsAccelerated",
-                              is_accelerated_);
-    base::UmaHistogramEnumeration("Blink.Canvas.ResourceProviderType",
-                                  CanvasResourceProviderType::kSharedImage);
-  } else {
-    base::UmaHistogramBoolean("Blink.Canvas.ResourceProviderIsAccelerated",
-                              false);
-    base::UmaHistogramEnumeration("Blink.Canvas.ResourceProviderType",
-                                  CanvasResourceProviderType::kBitmap);
-  }
+  base::UmaHistogramEnumeration("Blink.Canvas.ResourceProviderType",
+                                image_pool_
+                                    ? CanvasResourceProviderType::kSharedImage
+                                    : CanvasResourceProviderType::kBitmap);
 }
 
 void BaseRenderingContext2D::OnMemoryDump(
@@ -891,8 +891,6 @@ void BaseRenderingContext2D::EnsureResourceReadyForDraw() {
       is_cleared_ = false;
     }
 
-    UMA_HISTOGRAM_BOOLEAN("Blink.Canvas.ContentChangeMode",
-                          must_preserve_content_on_copy_on_write_);
     // By default, the contents of the new resource must be preserved on a
     // subsequent CopyOnWrite.
     must_preserve_content_on_copy_on_write_ = true;
@@ -1950,7 +1948,7 @@ String BaseRenderingContext2D::font() const {
       ComputedStyleUtils::ValueForFontFamily(font_description.Family())
           ->CssText());
 
-  return serialized_font.ToString();
+  return serialized_font.ReleaseString();
 }
 
 bool BaseRenderingContext2D::WillSetFont() const {
@@ -2149,8 +2147,8 @@ void BaseRenderingContext2D::fillGlyphRun(const GlyphRun* glyph_run,
       shaped_text->GetText(), glyph_run->x() + x, glyph_run->y() + y,
       CanvasRenderingContext2DState::kFillPaintType,
       V8CanvasTextAlign::Enum::kLeft, shaped_text->ContextTextBaseline(),
-      glyph_run->start(), glyph_run->end(), nullptr, shaped_text->GetFont(),
-      shaped_text->Direction());
+      glyph_run->start(), glyph_run->end(), /*max_width=*/nullptr,
+      shaped_text->GetFont(), glyph_run);
 }
 
 void BaseRenderingContext2D::strokeGlyphRun(const GlyphRun* glyph_run,
@@ -2163,8 +2161,8 @@ void BaseRenderingContext2D::strokeGlyphRun(const GlyphRun* glyph_run,
       shaped_text->GetText(), glyph_run->x() + x, glyph_run->y() + y,
       CanvasRenderingContext2DState::kStrokePaintType,
       V8CanvasTextAlign::Enum::kLeft, shaped_text->ContextTextBaseline(),
-      glyph_run->start(), glyph_run->end(), nullptr, shaped_text->GetFont(),
-      shaped_text->Direction());
+      glyph_run->start(), glyph_run->end(), /*max_width=*/nullptr,
+      shaped_text->GetFont(), glyph_run);
 }
 
 void BaseRenderingContext2D::fillGlyphRuns(
@@ -2196,12 +2194,20 @@ void BaseRenderingContext2D::DrawTextInternal(
     unsigned run_end,
     double* max_width,
     const Font* cluster_font,
-    std::optional<TextDirection> direction_override) {
+    const GlyphRun* glyph_run) {
   if (!std::isfinite(x) || !std::isfinite(y)) {
     return;
   }
   if (max_width && (!std::isfinite(*max_width) || *max_width <= 0)) {
     return;
+  }
+  const ShapedText* shaped_text = nullptr;
+  const PlainTextNode* shaped_node = nullptr;
+  if (glyph_run != nullptr) {
+    shaped_text = glyph_run->GetShapedText();
+    DCHECK(shaped_text);
+    shaped_node = shaped_text->GetPlainTextNode();
+    DCHECK(shaped_node);
   }
 
   HTMLCanvasElement* canvas = HostAsHTMLCanvasElement();
@@ -2230,16 +2236,17 @@ void BaseRenderingContext2D::DrawTextInternal(
   // FIXME: Need to turn off font smoothing.
 
   const ComputedStyle* computed_style =
-      canvas ? canvas->EnsureComputedStyle() : nullptr;
+      (!shaped_text && canvas) ? canvas->EnsureComputedStyle() : nullptr;
   CanvasRenderingContextHost* host = GetCanvasRenderingContextHost();
-  // Glyph runs must be bidi-resolved exactly as they were by shapeText(): the
-  // current context direction and the canvas unicode-bidi do not apply.
+  // Glyph runs must be bidi-resolved and shaped exactly as they were by
+  // shapeText(): the current context direction and canvas unicode-bidi do not
+  // apply
   TextDirection direction =
-      direction_override
-          ? *direction_override
+      shaped_text
+          ? shaped_text->Direction()
           : ToTextDirection(GetState().GetDirection(), host, computed_style);
   bool is_rtl = direction == TextDirection::kRtl;
-  bool bidi_override = !direction_override && computed_style &&
+  bool bidi_override = !shaped_text && computed_style &&
                        IsOverride(computed_style->GetUnicodeBidi());
 
   // Obtain `paint_canvas` and `state` after `AccessFont`,
@@ -2255,16 +2262,26 @@ void BaseRenderingContext2D::DrawTextInternal(
   const CanvasRenderingContext2DState& state = GetState();
 
   PlainTextPainter& text_painter = host->GetPlainTextPainter();
-  TextRun text_run(text, direction, bidi_override);
   // Draw the item text at the correct point.
   gfx::PointF location(ClampTo<float>(x), ClampTo<float>(y));
   gfx::RectF bounds;
   double font_width = 0;
-  if (run_start == 0 && run_end == text.length()) [[likely]] {
-    font_width = text_painter.ComputeInlineSize(text_run, *font, &bounds);
+  if (glyph_run != nullptr) {
+    font_width = glyph_run->width();
+    bounds = shaped_text->ComputeGlyphBoundsForRange(run_start, run_end);
+    // Shift full-text origin bounds into the local coordinate space of this
+    // glyph run, whose draw origin is already offset by glyph_run->x()
+    const float run_visual_left =
+        static_cast<float>(glyph_run->x()) + shaped_text->TextAlignDx();
+    bounds.Offset(-run_visual_left, 0.0f);
   } else {
-    font_width = text_painter.ComputeSubInlineSize(text_run, run_start, run_end,
-                                                   *font, &bounds);
+    TextRun text_run(text, direction, bidi_override);
+    if (run_start == 0 && run_end == text.length()) [[likely]] {
+      font_width = text_painter.ComputeInlineSize(text_run, *font, &bounds);
+    } else {
+      font_width = text_painter.ComputeSubInlineSize(text_run, run_start,
+                                                     run_end, *font, &bounds);
+    }
   }
 
   bool use_max_width = (max_width && *max_width < font_width);
@@ -2335,10 +2352,9 @@ void BaseRenderingContext2D::DrawTextInternal(
 
   Draw<OverdrawOp::kNone>(
       /*draw_func=*/
-      [font, text = std::move(text), direction, bidi_override, location,
-       run_start, run_end, canvas, &text_painter](MemoryManagedPaintCanvas* c,
-                                                  const cc::PaintFlags* flags) {
-        TextRun text_run(text, direction, bidi_override);
+      [font, shaped_node, text = std::move(text), direction, bidi_override,
+       location, run_start, run_end, canvas, &text_painter](
+          MemoryManagedPaintCanvas* c, const cc::PaintFlags* flags) {
         // Font::DrawType::kGlyphsAndClusters is required for printing to PDF,
         // otherwise the character to glyph mapping will not be reversible,
         // which prevents text data from being extracted from PDF files or
@@ -2351,6 +2367,12 @@ void BaseRenderingContext2D::DrawTextInternal(
         Font::DrawType draw_type = (canvas && canvas->IsPrinting())
                                        ? Font::DrawType::kGlyphsAndClusters
                                        : Font::DrawType::kGlyphsOnly;
+        if (shaped_node) {
+          text_painter.DrawNode(*shaped_node, run_start, run_end, *font, *c,
+                                location, *flags, draw_type);
+          return;
+        }
+        TextRun text_run(text, direction, bidi_override);
         text_painter.DrawWithBidiReorder(text_run, run_start, run_end, *font,
                                          Font::kUseFallbackIfFontNotReady, *c,
                                          location, *flags, draw_type);
@@ -2846,6 +2868,14 @@ void BaseRenderingContext2D::SetOriginTainted() {
 
 bool BaseRenderingContext2D::OriginClean() const {
   return Host() ? Host()->OriginClean() : true;
+}
+
+int BaseRenderingContext2D::Width() const {
+  return Host()->Size().width();
+}
+
+int BaseRenderingContext2D::Height() const {
+  return Host()->Size().height();
 }
 
 CanvasRenderingContextHost*

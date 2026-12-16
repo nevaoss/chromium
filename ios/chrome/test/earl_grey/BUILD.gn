@@ -52,6 +52,7 @@ source_set("unit_tests") {
   sources = [ "duo_simulator_util_unittest.mm" ]
   deps = [
     ":duo_simulator_util",
+    "//ios/chrome/test:test_support",
     "//testing/gtest",
   ]
   frameworks = [ "UIKit.framework" ]
@@ -191,7 +192,7 @@ source_set("eg_app_support+eg2") {
     "//ios/chrome/browser/autocomplete/model",
     "//ios/chrome/browser/autofill/model",
     "//ios/chrome/browser/autofill/model/automation:eg_app_support+eg2",
-    "//ios/chrome/browser/autofill/ui_bundled:eg_app_support+eg2",
+    "//ios/chrome/browser/autofill/test:eg_app_support+eg2",
     "//ios/chrome/browser/autofill/ui_bundled:ui",
     "//ios/chrome/browser/bookmarks/public:constants",
     "//ios/chrome/browser/bookmarks/test:eg_app_support+eg2",
@@ -296,6 +297,7 @@ source_set("eg_app_support+eg2") {
     "//ios/chrome/browser/settings/google_services/public",
     "//ios/chrome/browser/settings/google_services/test:eg_app_support+eg2",
     "//ios/chrome/browser/settings/manage_accounts/public",
+    "//ios/chrome/browser/settings/password/public:password_constants",
     "//ios/chrome/browser/settings/ui_bundled",
     "//ios/chrome/browser/settings/ui_bundled:constants",
     "//ios/chrome/browser/settings/ui_bundled:eg_app_support+eg2",
@@ -310,7 +312,6 @@ source_set("eg_app_support+eg2") {
     "//ios/chrome/browser/settings/ui_bundled/notifications:constants",
     "//ios/chrome/browser/settings/ui_bundled/notifications/tracking_price:constants",
     "//ios/chrome/browser/settings/ui_bundled/password:eg_app_support+eg2",
-    "//ios/chrome/browser/settings/ui_bundled/password:password_constants",
     "//ios/chrome/browser/settings/ui_bundled/password/password_settings:password_settings_constants",
     "//ios/chrome/browser/settings/ui_bundled/password/passwords_in_other_apps:eg_app_support+eg2",
     "//ios/chrome/browser/settings/ui_bundled/privacy:privacy_constants",

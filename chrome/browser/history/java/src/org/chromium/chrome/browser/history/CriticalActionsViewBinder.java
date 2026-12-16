@@ -5,39 +5,28 @@
 package org.chromium.chrome.browser.history;
 
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.TextView;
 
-import org.chromium.base.Callback;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat;
+
 import org.chromium.build.annotations.NullMarked;
-import org.chromium.build.annotations.Nullable;
+import org.chromium.chrome.browser.history.CriticalActionsProperties.Expansion;
 import org.chromium.ui.modelutil.PropertyKey;
 import org.chromium.ui.modelutil.PropertyModel;
 
 /** ViewBinder for the critical actions section of a history row and its action items. */
 @NullMarked
 class CriticalActionsViewBinder {
-    /**
-     * Views and setters of the host history row that {@link #bindRow} updates. The setters are
-     * callbacks because the row (HistoryItemView) lives in chrome_java, which this target can't
-     * depend on.
-     */
+    /** Views and expansion animator of the host history row that {@link #bindRow} updates. */
     static class ViewHolder {
         final ImageView mExpandIcon;
-        final ViewGroup mPanelContainer;
-        final Callback<@Nullable Runnable> mSetRowClickHandler;
-        final Callback<@Nullable CharSequence> mSetRowClickAccessibilityLabel;
+        final CriticalActionsExpansionAnimator mExpansionAnimator;
 
-        ViewHolder(
-                ImageView expandIcon,
-                ViewGroup panelContainer,
-                Callback<@Nullable Runnable> setRowClickHandler,
-                Callback<@Nullable CharSequence> setRowClickAccessibilityLabel) {
+        ViewHolder(ImageView expandIcon, CriticalActionsExpansionAnimator expansionAnimator) {
             mExpandIcon = expandIcon;
-            mPanelContainer = panelContainer;
-            mSetRowClickHandler = setRowClickHandler;
-            mSetRowClickAccessibilityLabel = setRowClickAccessibilityLabel;
+            mExpansionAnimator = expansionAnimator;
         }
     }
 
@@ -51,18 +40,20 @@ class CriticalActionsViewBinder {
         } else if (key == CriticalActionsProperties.EXPAND_ICON_CONTENT_DESCRIPTION) {
             holder.mExpandIcon.setContentDescription(
                     model.get(CriticalActionsProperties.EXPAND_ICON_CONTENT_DESCRIPTION));
-        } else if (key == CriticalActionsProperties.EXPAND_ICON_ROTATION) {
-            holder.mExpandIcon.setRotation(
-                    model.get(CriticalActionsProperties.EXPAND_ICON_ROTATION));
-        } else if (key == CriticalActionsProperties.PANEL_VISIBLE) {
-            holder.mPanelContainer.setVisibility(
-                    model.get(CriticalActionsProperties.PANEL_VISIBLE) ? View.VISIBLE : View.GONE);
-        } else if (key == CriticalActionsProperties.ROW_CLICK_HANDLER) {
-            holder.mSetRowClickHandler.onResult(
-                    model.get(CriticalActionsProperties.ROW_CLICK_HANDLER));
-        } else if (key == CriticalActionsProperties.ROW_CLICK_ACCESSIBILITY_LABEL) {
-            holder.mSetRowClickAccessibilityLabel.onResult(
-                    model.get(CriticalActionsProperties.ROW_CLICK_ACCESSIBILITY_LABEL));
+        } else if (key == CriticalActionsProperties.EXPANSION) {
+            Expansion expansion = model.get(CriticalActionsProperties.EXPANSION);
+            holder.mExpansionAnimator.setExpanded(expansion.expanded, expansion.animate);
+        } else if (key == CriticalActionsProperties.EXPAND_ICON_CLICK_HANDLER) {
+            Runnable handler = model.get(CriticalActionsProperties.EXPAND_ICON_CLICK_HANDLER);
+            holder.mExpandIcon.setOnClickListener(handler == null ? null : v -> handler.run());
+            holder.mExpandIcon.setClickable(handler != null);
+        } else if (key == CriticalActionsProperties.EXPAND_ICON_CLICK_ACCESSIBILITY_LABEL) {
+            // The chevron is a plain button, so replacing its accessibility delegate is safe.
+            ViewCompat.replaceAccessibilityAction(
+                    holder.mExpandIcon,
+                    AccessibilityActionCompat.ACTION_CLICK,
+                    model.get(CriticalActionsProperties.EXPAND_ICON_CLICK_ACCESSIBILITY_LABEL),
+                    null);
         }
     }
 

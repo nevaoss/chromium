@@ -12,6 +12,7 @@
 
 #include "base/test/gmock_expected_support.h"
 #include "base/test/scoped_feature_list.h"
+#include "build/build_config.h"
 #include "chrome/browser/glic/glic_pref_names.h"
 #include "chrome/browser/glic/host/context/glic_delegating_sharing_manager.h"
 #include "chrome/browser/glic/host/glic.mojom.h"
@@ -32,6 +33,14 @@
 #include "testing/gtest/include/gtest/gtest.h"
 #include "ui/base/unowned_user_data/scoped_unowned_user_data.h"
 #include "ui/base/unowned_user_data/unowned_user_data_host.h"
+
+#if BUILDFLAG(IS_ANDROID)
+#include "base/feature_list.h"
+#include "base/metrics/field_trial.h"
+#include "base/test/scoped_command_line.h"
+#include "chrome/browser/glic/public/glic_enabling.h"
+#include "chrome/common/chrome_switches.h"
+#endif
 
 namespace glic {
 
@@ -244,6 +253,74 @@ TEST_F(GlicInvokePreparationTest, HasSpecialCaseWebFre) {
     EXPECT_TRUE(HasSpecialCaseWebFre(default_options));
   }
 }
+
+#if BUILDFLAG(IS_ANDROID)
+TEST_F(GlicInvokePreparationTest,
+       GetNativeFreSelectionOutcome_PrecedenceAndTrialActivation) {
+  GlicEnabling::ScopedBypassEnablementChecksForTesting bypass_enablement;
+  base::test::ScopedCommandLine scoped_command_line;
+  scoped_command_line.GetProcessCommandLine()->AppendSwitch(
+      ::switches::kGlicDev);
+
+  {
+    base::test::ScopedFeatureList feature_list;
+    feature_list.InitWithFeaturesAndParameters(
+        {{features::kGlicNativeFreAndroid, {}}},
+        {features::kGlicMessageFirstFre, features::kGlicActionFirstFRE});
+
+    base::FieldTrial* trial =
+        base::FeatureList::GetFieldTrial(features::kGlicNativeFreAndroid);
+    ASSERT_TRUE(trial);
+    ASSERT_FALSE(base::FieldTrialList::IsTrialActive(trial->trial_name()));
+
+    GlicInvokeOptions override_options(mojom::InvocationSource::kUniversalCart);
+    override_options.fre_override = mojom::FreOverride::kTrustFirstInline;
+
+    profile_.GetPrefs()->SetInteger(
+        prefs::kGlicCompletedFre,
+        static_cast<int>(prefs::FreStatus::kCompleted));
+    EXPECT_EQ(GetNativeFreSelectionOutcome(override_options, &profile_),
+              NativeFreSelectionOutcome::kAlreadyConsented);
+    EXPECT_FALSE(base::FieldTrialList::IsTrialActive(trial->trial_name()));
+
+    profile_.GetPrefs()->SetInteger(
+        prefs::kGlicCompletedFre,
+        static_cast<int>(prefs::FreStatus::kNotStarted));
+
+    EXPECT_EQ(GetNativeFreSelectionOutcome(override_options, &profile_),
+              NativeFreSelectionOutcome::kWebFreOverride);
+    EXPECT_FALSE(base::FieldTrialList::IsTrialActive(trial->trial_name()));
+
+    GlicInvokeOptions native_override_options(
+        mojom::InvocationSource::kUniversalCart);
+    native_override_options.fre_override = mojom::FreOverride::kNativeFre;
+    EXPECT_EQ(GetNativeFreSelectionOutcome(native_override_options, &profile_),
+              NativeFreSelectionOutcome::kNative);
+    EXPECT_FALSE(base::FieldTrialList::IsTrialActive(trial->trial_name()));
+
+    GlicInvokeOptions special_case_options(
+        mojom::InvocationSource::kUniversalCart);
+    EXPECT_EQ(GetNativeFreSelectionOutcome(special_case_options, &profile_),
+              NativeFreSelectionOutcome::kWebSpecialCase);
+    EXPECT_FALSE(base::FieldTrialList::IsTrialActive(trial->trial_name()));
+
+    GlicInvokeOptions default_options(mojom::InvocationSource::kOsButton);
+    EXPECT_EQ(GetNativeFreSelectionOutcome(default_options, &profile_),
+              NativeFreSelectionOutcome::kNative);
+    EXPECT_TRUE(base::FieldTrialList::IsTrialActive(trial->trial_name()));
+  }
+
+  {
+    base::test::ScopedFeatureList disabled_feature;
+    disabled_feature.InitWithFeatures(
+        {}, {features::kGlicNativeFreAndroid, features::kGlicMessageFirstFre,
+             features::kGlicActionFirstFRE});
+    GlicInvokeOptions default_options(mojom::InvocationSource::kOsButton);
+    EXPECT_EQ(GetNativeFreSelectionOutcome(default_options, &profile_),
+              NativeFreSelectionOutcome::kWebIneligibleOrDisabled);
+  }
+}
+#endif  // BUILDFLAG(IS_ANDROID)
 
 class FakeSharingManager : public GlicDelegatingSharingManagerBase {
  public:

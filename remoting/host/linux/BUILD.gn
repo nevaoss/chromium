@@ -194,16 +194,42 @@ static_library("utils") {
 
 source_set("host_types") {
   sources = [
+    "auto_session_host_type.cc",
+    "auto_session_host_type.h",
+    "custom_host_type.cc",
+    "custom_host_type.h",
+    "gdm_managed_host_type.cc",
+    "gdm_managed_host_type.h",
     "host_type_environment.cc",
     "host_type_environment.h",
     "host_types.cc",
     "host_types.h",
+    "unit_session_host_type.cc",
+    "unit_session_host_type.h",
   ]
   public_deps = [ "//base" ]
   deps = [
     ":secure_file_reader",
     ":session_routing_config",
     "//remoting/base:os_utils",
+  ]
+}
+
+source_set("host_type_migrator") {
+  sources = [
+    "host_type_migrator.cc",
+    "host_type_migrator.h",
+  ]
+  public_deps = [
+    ":host_types",
+    "//base",
+    "//remoting/base:os_utils",
+  ]
+  deps = [
+    "//remoting/base",
+    "//remoting/host:common",
+    "//remoting/host/setup:common",
+    "//remoting/protocol",
   ]
 }
 
@@ -249,15 +275,13 @@ source_set("session_routing_config") {
 source_set("remoting_migrate_host_main_impl") {
   sources = [ "migrate_host_main.cc" ]
   deps = [
+    ":host_type_migrator",
     ":host_types",
     ":remoting_migrate_host_main_headers",
     "//base",
-    "//remoting/base",
     "//remoting/base:logging",
-    "//remoting/host:common",
+    "//remoting/base:os_utils",
     "//remoting/host:host_main_headers",
-    "//remoting/host/base",
-    "//remoting/host/setup:common",
   ]
 }
 
@@ -522,8 +546,10 @@ source_set("unit_tests") {
 
   sources = [
     "audio_pipe_reader_unittest.cc",
+    "auto_session_host_type_unittest.cc",
     "certificate_watcher_unittest.cc",
     "created_session_tracker_unittest.cc",
+    "custom_host_type_unittest.cc",
     "fake_capture_stream.cc",
     "fake_capture_stream.h",
     "gdbus_connection_ref_unittest.cc",
@@ -534,6 +560,7 @@ source_set("unit_tests") {
     "gnome_lock_state_tracker_unittest.cc",
     "gvariant_ref_unittest.cc",
     "gvariant_type_unittest.cc",
+    "host_type_migrator_unittest.cc",
     "host_types_unittest.cc",
     "peer_connection_bpf_policy_linux_unittest.cc",
     "peer_connection_landlock_policy_linux_unittest.cc",
@@ -547,6 +574,7 @@ source_set("unit_tests") {
     "test_util.cc",
     "test_util.h",
     "unicode_to_keysym_unittest.cc",
+    "unit_session_host_type_unittest.cc",
     "user_desktop_session_backend_unittest.cc",
     "user_session_eligibility_unittest.cc",
     "x11_character_injector_unittest.cc",
@@ -569,6 +597,7 @@ source_set("unit_tests") {
   configs += [ "//build/config/linux/dbus" ]
 
   deps = [
+    ":host_type_migrator",
     ":host_types",
     ":host_types_test_util",
     ":platform_impls",

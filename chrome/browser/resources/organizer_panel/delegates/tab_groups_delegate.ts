@@ -2,12 +2,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-import '//resources/cr_elements/cr_icon/cr_icon.js';
 import '/tab_group_shared/tab_group_dot.js';
-import '../icons.html.js';
-import '../organizer_list_section_item.js';
 
-import {CrUrlListItemSize} from '//resources/cr_elements/cr_url_list_item/cr_url_list_item.js';
 import {assert} from '//resources/js/assert.js';
 import {loadTimeData} from '//resources/js/load_time_data.js';
 import type {TemplateResult} from '//resources/lit/v3_0/lit.rollup.js';
@@ -16,10 +12,11 @@ import {TabGroupDotSize} from '/tab_group_shared/tab_group_dot.js';
 
 import type {OrganizerAction, OrganizerListSectionClient, OrganizerListSectionDelegate, OrganizerSection} from '../organizer_list_section_delegate.js';
 import type {OrganizerListSectionItem} from '../organizer_list_section_item.js';
+import {OrganizerListSectionItemIconType} from '../organizer_list_section_item.js';
 import type {BrowserProxy, TabGroup} from '../tab_groups.mojom-webui.js';
 import {browserProxyFactory} from '../tab_groups.mojom-webui.js';
 
-import {removeListeners} from './tab_delegate_utils.js';
+import {getCompactZeroState, removeListeners} from './tab_delegate_utils.js';
 
 export class TabGroupsDelegate implements
     OrganizerListSectionDelegate<TabGroup> {
@@ -72,18 +69,9 @@ export class TabGroupsDelegate implements
   }
 
   getZeroState(): TemplateResult {
-    const item: OrganizerListSectionItem<unknown> = {
-      title: [loadTimeData.getString('createTabGroup')],
-      prefixIcon: {
-        element: html`<cr-icon icon="organizer-panel:library-add"></cr-icon>`,
-      },
-      size: CrUrlListItemSize.COMPACT,
-    };
-    return html`
-      <organizer-list-section-item .item="${item}"
-          @click="${this.onCreateTabGroupClick_}">
-      </organizer-list-section-item>
-    `;
+    return getCompactZeroState(
+        loadTimeData.getString('createTabGroup'), 'organizer-panel:library-add',
+        this.onCreateTabGroupClick_);
   }
 
   shouldAlwaysShowZeroState(): boolean {
@@ -174,6 +162,7 @@ export class TabGroupsDelegate implements
                [stateText]) :
           undefined,
       prefixIcon: {
+        type: OrganizerListSectionItemIconType.ELEMENT,
         element: html`<tab-group-dot .color="${group.color}"
             .filled="${group.isOpen}"
             .size="${TabGroupDotSize.LARGE}"></tab-group-dot>`,

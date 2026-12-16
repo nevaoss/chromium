@@ -24,6 +24,10 @@
 #include "ui/ozone/platform/wayland/host/zwp_text_input_v1.h"
 #include "ui/ozone/platform/wayland/host/zwp_text_input_v3.h"
 
+namespace base {
+class Environment;
+}
+
 namespace ui {
 
 class WaylandConnection;
@@ -124,6 +128,10 @@ class WaylandInputMethodContext : public LinuxInputMethodContext,
   void CreateTextInput();
   void Focus(bool skip_virtual_keyboard_update);
   void Blur(bool skip_virtual_keyboard_update);
+  // Commits the character of |key_event| as text if it is outside the BMP.
+  // Returns whether the event was consumed.
+  bool MaybeCommitNonBmpCharacter(const KeyEvent& key_event);
+
   void UpdatePreeditText(const std::u16string& preedit_text);
   bool WindowHasTextInputFocusForTextInputV3() const;
   bool WindowIsActiveForTextInputV1() const;
@@ -221,6 +229,11 @@ class WaylandInputMethodContext : public LinuxInputMethodContext,
   // Keeps modifiers_map sent from the wayland compositor.
   std::vector<std::string> modifiers_map_;
 };
+
+// Returns whether Dead<acute> followed by c should compose c with cedilla,
+// as GTK does for pt_BR locales and with its "cedilla" input method. Exposed
+// for testing.
+bool ShouldComposeCedillaForDeadAcuteC(base::Environment& env);
 
 }  // namespace ui
 

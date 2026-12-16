@@ -5,6 +5,8 @@
 source_set("custom_ui") {
   sources = [
     "gemini_block_data_types.h",
+    "gemini_browser_actuation_confirmation_card.h",
+    "gemini_browser_actuations_block.h",
     "gemini_custom_ui_delegate.h",
     "gemini_custom_ui_handler.h",
     "gemini_custom_ui_handler.mm",
@@ -42,6 +44,8 @@ source_set("model") {
     "gemini_session_handler.h",
     "gemini_session_handler.mm",
     "gemini_shared_tabs_manager.h",
+    "gemini_snackbar_data_types.h",
+    "gemini_snackbar_data_types.mm",
     "gemini_suggestion_delegate.h",
     "gemini_suggestion_handler.h",
     "gemini_suggestion_handler.mm",

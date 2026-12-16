@@ -590,6 +590,18 @@ _BANNED_IOS_EGTEST_FUNCTIONS: Sequence[BanRule] = (
     ),
 )
 
+_BANNED_CPP_TEST_FUNCTIONS: Sequence[BanRule] = (
+    BanRule(
+        r'/\bSetDefaultProcessErrorHandler\s*\(',
+        (
+            'Do not use mojo::SetDefaultProcessErrorHandler in tests.',
+            'Use mojo::ScopedDefaultProcessErrorHandlerForTesting instead.',
+        ),
+        True,
+        excluded_paths=(_THIRD_PARTY_EXCEPT_BLINK,),
+    ),
+)
+
 _BANNED_CPP_FUNCTIONS: Sequence[BanRule] = (
     BanRule(
         r'/\b(TimeTicks::UnixEpoch|SetSharedUnixEpoch)\b',
@@ -4207,6 +4219,17 @@ def CheckNoBannedPatterns(input_api, output_api):
 
     CheckFilesForFormat(
         file_filter=lambda f: (
+            f.UnixLocalPath().endswith(cpp_extensions)
+            and any(
+                input_api.re.match(p, f.UnixLocalPath())
+                for p in _TEST_CODE_EXCLUDED_PATHS
+            )
+        ),
+        ban_rules=_BANNED_CPP_TEST_FUNCTIONS,
+    )
+
+    CheckFilesForFormat(
+        file_filter=lambda f: (
             f.LocalPath().endswith(cpp_extensions)
             and _treat_deprecated_sync_consent_as_error(f, input_api)
         ),
@@ -5408,12 +5431,17 @@ def CheckUserActionUpdate(input_api, output_api):
 def _ImportJSONCommentEater(input_api):
     import sys
 
-    sys.path = sys.path + [
-        input_api.os_path.join(
-            input_api.PresubmitLocalPath(), 'tools', 'json_comment_eater'
-        )
-    ]
-    import json_comment_eater
+    original_sys_path = sys.path
+    try:
+        sys.path = sys.path + [
+            input_api.os_path.join(
+                input_api.PresubmitLocalPath(), 'tools', 'json_comment_eater'
+            )
+        ]
+        import json_comment_eater
+    finally:
+        # Restore sys.path to what it was before.
+        sys.path = original_sys_path
 
     return json_comment_eater
 

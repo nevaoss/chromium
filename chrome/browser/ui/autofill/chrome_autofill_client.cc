@@ -7,7 +7,6 @@
 #include <utility>
 
 #include "base/check.h"
-#include "base/check_is_test.h"
 #include "base/command_line.h"
 #include "base/containers/flat_set.h"
 #include "base/containers/to_vector.h"
@@ -20,7 +19,6 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/metrics/histogram_functions.h"
 #include "base/metrics/user_metrics.h"
-#include "base/no_destructor.h"
 #include "base/notimplemented.h"
 #include "base/notreached.h"
 #include "base/rand_util.h"
@@ -31,7 +29,9 @@
 #include "base/time/time.h"
 #include "build/build_config.h"
 #include "chrome/browser/account_settings/account_setting_service_factory.h"
+#include "chrome/browser/actor/actor_critical_action_logger.h"
 #include "chrome/browser/actor/actor_keyed_service.h"
+#include "chrome/browser/actor/actor_surface_handle.h"
 #include "chrome/browser/actor/actor_task.h"
 #include "chrome/browser/affiliations/affiliation_service_factory.h"
 #include "chrome/browser/autofill/address_normalizer_factory.h"
@@ -268,14 +268,6 @@ namespace autofill {
 
 namespace {
 
-ChromeAutofillClient::DeviceAuthAvailabilityCheckerFactoryForTesting&
-GetDeviceAuthAvailabilityCheckerFactoryForTesting() {
-  static base::NoDestructor<
-      ChromeAutofillClient::DeviceAuthAvailabilityCheckerFactoryForTesting>
-      factory;
-  return *factory;
-}
-
 AutoselectFirstSuggestion ShouldAutofillPopupAutoselectFirstSuggestion(
     AutofillSuggestionTriggerSource source) {
   return AutoselectFirstSuggestion(
@@ -430,11 +422,6 @@ void ChromeAutofillClient::ShowAutofillAtMemoryPromo() {
   }
 }
 #endif
-
-ChromeAutofillClient::AtMemoryCopyPasteObserver&
-ChromeAutofillClient::at_memory_copy_paste_observer() {
-  return at_memory_copy_paste_observer_;
-}
 
 base::WeakPtr<AutofillClient> ChromeAutofillClient::GetWeakPtr() {
   return weak_ptr_factory_.GetWeakPtr();
@@ -1230,13 +1217,6 @@ ChromeAutofillClient::GetAutofillSnackbarController() {
   return autofill_snackbar_controller_impl_.get();
 }
 
-void ChromeAutofillClient::SetAutofillSnackbarControllerImplForTesting(
-    std::unique_ptr<AutofillSnackbarControllerImpl>
-        autofill_snackbar_controller_impl) {
-  autofill_snackbar_controller_impl_ =
-      std::move(autofill_snackbar_controller_impl);
-}
-
 void ChromeAutofillClient::ShowAutofillAiLoadingDialog() {
   GetAutofillDialogController()->ShowLoadingDialog(
       l10n_util::GetStringUTF16(IDS_AUTOFILL_AI_LOADING_DIALOG_LABEL),
@@ -1278,13 +1258,6 @@ ChromeAutofillClient::GetAutofillMessageController() {
   return autofill_message_controller_.get();
 }
 
-void ChromeAutofillClient::SetTouchToFillAutofillControllerForTesting(
-    std::unique_ptr<TouchToFillAutofillController>
-        touch_to_fill_autofill_controller) {
-  touch_to_fill_autofill_controller_ =
-      std::move(touch_to_fill_autofill_controller);
-}
-
 bool ChromeAutofillClient::ShowAmbientAutofillNotice(
     base::WeakPtr<TouchToFillAutofillDelegate> delegate) {
   if (!touch_to_fill_autofill_controller_) {
@@ -1313,14 +1286,9 @@ void ChromeAutofillClient::HideTouchToFillAutofillNotice() {
 #endif
 
 // static
-base::AutoReset<
-    ChromeAutofillClient::DeviceAuthAvailabilityCheckerFactoryForTesting>
-ChromeAutofillClient::SetDeviceAuthAvailabilityCheckerFactoryForTesting(
-    DeviceAuthAvailabilityCheckerFactoryForTesting factory) {
-  CHECK_IS_TEST();
-  return base::AutoReset<DeviceAuthAvailabilityCheckerFactoryForTesting>(
-      &GetDeviceAuthAvailabilityCheckerFactoryForTesting(), std::move(factory));
-}
+constinit const ChromeAutofillClient::
+    DeviceAuthAvailabilityCheckerFactoryForTesting* ChromeAutofillClient::
+        device_auth_availability_checker_factory_for_testing_ = nullptr;
 
 std::unique_ptr<device_reauth::DeviceAuthenticator>
 ChromeAutofillClient::GetDeviceAuthenticator(std::string histogram) const {
@@ -1339,9 +1307,8 @@ ChromeAutofillClient::GetDeviceAuthenticator(std::string histogram) const {
 
 std::unique_ptr<device_reauth::DeviceAuthAvailabilityChecker>
 ChromeAutofillClient::GetDeviceAuthAvailabilityChecker() const {
-  if (const DeviceAuthAvailabilityCheckerFactoryForTesting& factory =
-          GetDeviceAuthAvailabilityCheckerFactoryForTesting()) {
-    return factory.Run();
+  if (device_auth_availability_checker_factory_for_testing_) {
+    return device_auth_availability_checker_factory_for_testing_->Run();
   }
 #if BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN) || \
     BUILDFLAG(IS_CHROMEOS)
@@ -1519,13 +1486,8 @@ tabs::TabInterface* ChromeAutofillClient::GetTabInterface() {
   return tabs::TabInterface::MaybeGetFromContents(web_contents());
 }
 
-EmailVerificationController*
-ChromeAutofillClient::GetEmailVerificationController() {
-  return email_verification_controller_.get();
-}
-
 void ChromeAutofillClient::ShowEmailVerifiedToast(const GURL& issuer) {
-  GetEmailVerificationController()->HidePopup(
+  email_verification_controller_->HidePopup(
       EmailVerificationController::CompletionStatus::kVerified, issuer);
 }
 
@@ -1535,22 +1497,21 @@ void ChromeAutofillClient::ShowEmailVerificationPopup(
     const gfx::Image& issuer_logo,
     const std::u16string& email,
     base::OnceCallback<void(EmailVerificationPermissionUiStatus)> callback) {
-  GetEmailVerificationController()->ShowPopup(
+  email_verification_controller_->ShowPopup(
       element_bounds, issuer_origin, issuer_logo, email, std::move(callback));
 }
 
 void ChromeAutofillClient::HideEmailVerificationPopup() {
-  GetEmailVerificationController()->HidePopup();
+  email_verification_controller_->HidePopup();
 }
 
 void ChromeAutofillClient::ShowEmailVerificationLoadingToast(
     base::OnceClosure cancel_callback) {
-  GetEmailVerificationController()->ShowLoadingToast(
-      std::move(cancel_callback));
+  email_verification_controller_->ShowLoadingToast(std::move(cancel_callback));
 }
 
 void ChromeAutofillClient::ShowEmailVerificationErrorToast() {
-  GetEmailVerificationController()->HidePopup(
+  email_verification_controller_->HidePopup(
       EmailVerificationController::CompletionStatus::kError);
 }
 
@@ -1942,11 +1903,11 @@ void ChromeAutofillClient::OnActorTaskStateChange(actor::ActorTask& task) {
                               : std::nullopt;
 
   if (active_task && active_task->task_id != task_id) {
-    // The update is for an actor that isn't working on the current tab.
+    // The update is for an actor that isn't working on the current page.
     return;
   }
 
-  // The actor task on this tab has finished.
+  // The actor task on this page has finished.
   // TODO(crbug.com/472336281): The state changes leading to the task
   // completion should be issued before the `ActorTask` gets removed.
   if (actor::ActorTask::IsCompletedState(state)) {
@@ -1956,10 +1917,9 @@ void ChromeAutofillClient::OnActorTaskStateChange(actor::ActorTask& task) {
     return;
   }
 
-  const tabs::TabInterface* tab_interface = GetTabInterface();
-  if (tab_interface && !task.HasActorSurface(actor::ActorSurfaceHandle::From(
-                           tab_interface->GetHandle()))) {
-    // The status update is for an actor that isn't interacting with this tab.
+  // If the task isn't related to the web_contents, skip it.
+  if (!task.HasActorSurface(actor::ActorSurfaceHandle::From(web_contents()))) {
+    // The status update is for an actor that isn't interacting with this page.
     // The value of `is_actor_mode_` shouldn't be updated.
     return;
   }
@@ -1971,6 +1931,9 @@ void ChromeAutofillClient::OnActorTaskStateChange(actor::ActorTask& task) {
           .conversation_id = task.source_info().id.value_or(""),
           .task_id = task_id,
           .is_under_user_control = task.IsUnderUserControl(),
+          .critical_action_logger_supports_task_source =
+              actor::ActorCriticalActionLogger::IsTaskSourceSupported(
+                  task.source_info().type),
       });
 
   // If the task was just created, known forms should be reparsed to ensure that

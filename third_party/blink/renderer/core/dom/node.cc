@@ -74,12 +74,14 @@
 #include "third_party/blink/renderer/core/dom/shadow_root.h"
 #include "third_party/blink/renderer/core/dom/slot_assignment.h"
 #include "third_party/blink/renderer/core/dom/slot_assignment_engine.h"
+#include "third_party/blink/renderer/core/dom/slot_assignment_recalc_in_progress_scope.h"
 #include "third_party/blink/renderer/core/dom/static_node_list.h"
 #include "third_party/blink/renderer/core/dom/template_content_document_fragment.h"
 #include "third_party/blink/renderer/core/dom/text.h"
 #include "third_party/blink/renderer/core/dom/text_visitor.h"
 #include "third_party/blink/renderer/core/dom/tree_scope_adopter.h"
 #include "third_party/blink/renderer/core/dom/user_action_element_set.h"
+#include "third_party/blink/renderer/core/dom/user_action_element_traversal.h"
 #include "third_party/blink/renderer/core/editing/editing_behavior.h"
 #include "third_party/blink/renderer/core/editing/editing_utilities.h"
 #include "third_party/blink/renderer/core/editing/editor.h"
@@ -795,6 +797,13 @@ void Node::moveBefore(Node* new_child,
   GetDocument().SetStatePreservingAtomicMoveInProgress(true);
 
   ContainerNode* old_parent = new_child->parentNode();
+  auto* moved_element = DynamicTo<Element>(new_child);
+  Element* focused = GetDocument().FocusedElement();
+  Element* old_focus_within_parent = nullptr;
+  if (focused && moved_element &&
+      moved_element->IsShadowIncludingInclusiveAncestorOf(*focused)) {
+    old_focus_within_parent = UserActionElementTraversal::Next(*moved_element);
+  }
 
   insertBefore(new_child, ref_child, exception_state);
   GetDocument().SetStatePreservingAtomicMoveInProgress(false);
@@ -805,6 +814,9 @@ void Node::moveBefore(Node* new_child,
 
   DCHECK(old_parent);
   new_child->MovedFrom(*old_parent);
+  if (old_focus_within_parent && old_focus_within_parent->HasFocusWithin()) {
+    moved_element->UpdateFocusWithinAfterMove(old_focus_within_parent);
+  }
 }
 
 Node* Node::replaceChild(Node* new_child,
@@ -3520,6 +3532,12 @@ DispatchEventResult Node::DispatchDOMActivateEvent(int detail,
 #if DCHECK_IS_ON()
   DCHECK(!EventDispatchForbiddenScope::IsEventDispatchForbidden());
 #endif
+  // Only listeners can observe DOMActivate, so don't dispatch it if there are
+  // none.
+  if (RuntimeEnabledFeatures::SkipDOMActivateWithoutListenersEnabled() &&
+      !GetDocument().HasListenerType(Document::kDOMActivateListener)) {
+    return DispatchEventResult::kNotCanceled;
+  }
   UIEvent& event = *UIEvent::Create();
   // DOMActivate inherits bubbles from the underlying event to prevent
   // activation behavior of parent elements from running when it doesn't bubble.
@@ -3710,6 +3728,10 @@ HTMLSlotElement* Node::AssignedSlot() const {
     return nullptr;
   }
 
+  SlotAssignmentRecalcInProgressScope::ReportViolationIf(
+      SlotAssignmentRecalcInProgressScope::IsFlatTreeTraversalForbidden(),
+      SlotAssignmentInvariant::kNoFlatTreeAccessWhileForbidden);
+
   // TODO(hayato): Node::AssignedSlot() shouldn't be called while
   // in executing RecalcAssignment(), however, unfortunately,
   // that could happen as follows:
@@ -3722,8 +3744,8 @@ HTMLSlotElement* Node::AssignedSlot() const {
   // in the long term.
   //
   // If we can remove such code path, we don't need to check
-  // IsInSlotAssignmentRecalc() here.
-  if (GetDocument().IsInSlotAssignmentRecalc()) {
+  // SlotAssignmentRecalcInProgressScope::IsActive() here.
+  if (SlotAssignmentRecalcInProgressScope::IsActive()) {
     // FlatTreeNodeData is not realiable here. Entering slow path.
     return root->AssignedSlotFor(*this);
   }
@@ -3747,7 +3769,8 @@ HTMLSlotElement* Node::AssignedSlot() const {
 }
 
 // Used when assignment recalc is forbidden, i.e., DetachLayoutTree().
-// Returned assignedSlot is not guaranteed up to date.
+// Returned assignedSlot is not guaranteed up to date (see "Stale accessors" in
+// slot_assignment.h).
 HTMLSlotElement* Node::AssignedSlotWithoutRecalc() const {
   if (!GetSlotAssignmentRoot()) {
     return nullptr;

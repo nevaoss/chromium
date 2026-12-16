@@ -16,10 +16,8 @@
 #include "base/feature_list.h"
 #include "base/files/scoped_temp_dir.h"
 #include "base/functional/callback_helpers.h"
-#include "base/memory/memory_pressure_listener.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
-#include "base/memory_coordinator/scoped_memory_pressure_level_override.h"
 #include "base/metrics/metrics_hashes.h"
 #include "base/run_loop.h"
 #include "base/scoped_observation.h"
@@ -63,6 +61,7 @@
 #include "content/browser/preloading/prerender/prerender_metrics.h"
 #include "content/browser/preloading/prerender/prerender_no_vary_search_hint_commit_deferring_condition.h"
 #include "content/browser/preloading/speculation_rules/speculation_rules_util.h"
+#include "content/browser/renderer_host/browsing_context_state.h"
 #include "content/browser/renderer_host/frame_tree_node.h"
 #include "content/browser/renderer_host/navigation_request.h"
 #include "content/browser/renderer_host/navigation_throttle_runner.h"
@@ -143,8 +142,10 @@
 #include "third_party/blink/public/common/navigation/preloading_headers.h"
 #include "third_party/blink/public/mojom/browser_interface_broker.mojom.h"
 #include "third_party/blink/public/mojom/frame/frame.mojom.h"
+#include "third_party/blink/public/mojom/frame/frame_replication_state.mojom.h"
 #include "third_party/blink/public/mojom/frame/fullscreen.mojom.h"
 #include "third_party/blink/public/mojom/page/display_cutout.mojom.h"
+#include "third_party/blink/public/mojom/security_context/insecure_request_policy.mojom.h"
 #include "ui/base/mojom/window_open_disposition.mojom-shared.h"
 #include "ui/color/color_id.h"
 #include "ui/events/base_event_utils.h"
@@ -155,6 +156,11 @@
 
 #if BUILDFLAG(IS_MAC)
 #include "base/mac/mac_util.h"
+#endif
+
+#if !BUILDFLAG(IS_ANDROID)
+#include "base/memory/memory_pressure_level.h"
+#include "base/memory_coordinator/scoped_memory_pressure_level_override.h"
 #endif
 
 using ::testing::Exactly;
@@ -7685,7 +7691,7 @@ IN_PROC_BROWSER_TEST_F(PrerenderBrowserTest,
 
   // Set up the error handler for bad mojo messages.
   std::string bad_message_error;
-  mojo::SetDefaultProcessErrorHandler(
+  mojo::ScopedDefaultProcessErrorHandlerForTesting error_handler(
       base::BindLambdaForTesting([&](const std::string& error) {
         EXPECT_FALSE(error.empty());
         EXPECT_TRUE(bad_message_error.empty());
@@ -13706,10 +13712,10 @@ IN_PROC_BROWSER_TEST_F(MultiplePrerendersBrowserTest,
     AddPrerender(prerender_url);
   }
 
-  // Emulate moderate-level memory pressure event. This shouldn't cancel
+  // Emulate moderate-level memory pressure state. This shouldn't cancel
   // prerendering.
-  base::MemoryPressureListener::NotifyMemoryPressure(
-      base::MEMORY_PRESSURE_LEVEL_MODERATE);
+  base::ScopedMemoryPressureLevelOverride memory_pressure_level_override;
+  memory_pressure_level_override.SetLevel(base::MEMORY_PRESSURE_LEVEL_MODERATE);
 
   // Run the message loop to give a chance to unexpectedly cancel prerendering
   // due to some bug.
@@ -13740,10 +13746,10 @@ IN_PROC_BROWSER_TEST_F(MultiplePrerendersBrowserTest,
         *web_contents(), host_id));
   }
 
-  // Emulate critical-level memory pressure event. This should cancel
+  // Emulate critical-level memory pressure state. This should cancel
   // prerendering.
-  base::MemoryPressureListener::NotifyMemoryPressure(
-      base::MEMORY_PRESSURE_LEVEL_CRITICAL);
+  base::ScopedMemoryPressureLevelOverride memory_pressure_level_override;
+  memory_pressure_level_override.SetLevel(base::MEMORY_PRESSURE_LEVEL_CRITICAL);
   for (auto& observer : observers) {
     observer->WaitForDestroyed();
   }
@@ -14974,6 +14980,69 @@ IN_PROC_BROWSER_TEST_F(PrerenderBrowserTest, VerifyPrerenderProcessVisibility) {
   // Expect the change in the ChildProcessLauncherPriority to increase priority.
   EXPECT_NE(prerender_process_host->GetPriority(),
             base::Process::Priority::kBestEffort);
+}
+
+class PrerenderSameDocumentOriginInvariantsBrowserTest
+    : public PrerenderBrowserTest {
+ public:
+  PrerenderSameDocumentOriginInvariantsBrowserTest() {
+    feature_list_.InitWithFeatures(
+        {features::kEnforceSameDocumentOriginInvariants,
+         blink::features::kTreatMhtmlInitialDocumentLoadsAsCrossDocument},
+        {});
+  }
+
+ private:
+  base::test::ScopedFeatureList feature_list_;
+};
+
+IN_PROC_BROWSER_TEST_F(PrerenderSameDocumentOriginInvariantsBrowserTest,
+                       ActivatePageWithDynamicInsecureNavigationsSet) {
+  const GURL initial_url = GetUrl("/empty.html");
+  const GURL prerendering_url = GetUrl("/title1.html");
+  ASSERT_TRUE(NavigateToURL(shell(), initial_url));
+
+  PrerenderHostId host_id = AddPrerender(prerendering_url);
+  RenderFrameHostImpl* prerender_rfh = GetPrerenderedMainFrameHost(host_id);
+  ASSERT_TRUE(prerender_rfh->browsing_context_state()
+                  ->current_replication_state()
+                  .insecure_navigations_set.empty());
+
+  // Change the set after commit, without a same-document navigation that would
+  // refresh the saved commit parameters.
+  ASSERT_TRUE(ExecJs(prerender_rfh, R"(
+    const meta = document.createElement('meta');
+    meta.httpEquiv = 'Content-Security-Policy';
+    meta.content = 'upgrade-insecure-requests';
+    document.head.appendChild(meta);
+  )"));
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return !prerender_rfh->browsing_context_state()
+                ->current_replication_state()
+                .insecure_navigations_set.empty();
+  }));
+  const auto expected_set = prerender_rfh->browsing_context_state()
+                                ->current_replication_state()
+                                .insecure_navigations_set;
+
+  test::PrerenderHostObserver host_observer(*web_contents(), prerendering_url);
+  NavigatePrimaryPage(prerendering_url);
+  ASSERT_TRUE(host_observer.was_activated());
+  ASSERT_EQ(prerender_rfh, current_frame_host());
+  ASSERT_EQ(expected_set, prerender_rfh->browsing_context_state()
+                              ->current_replication_state()
+                              .insecure_navigations_set);
+  EXPECT_EQ(blink::mojom::InsecureRequestPolicy::kUpgradeInsecureRequests,
+            prerender_rfh->browsing_context_state()
+                ->current_replication_state()
+                .insecure_request_policy);
+
+  TestNavigationObserver same_document_navigation(web_contents());
+  ASSERT_TRUE(ExecJs(prerender_rfh, "history.pushState({}, '', '#same-doc')"));
+  same_document_navigation.Wait();
+  EXPECT_EQ(prerendering_url.Resolve("#same-doc"),
+            prerender_rfh->GetLastCommittedURL());
+  EXPECT_TRUE(prerender_rfh->IsRenderFrameLive());
 }
 
 class PrerenderSpecificRequestHeadersBrowserTest : public PrerenderBrowserTest {

@@ -347,6 +347,10 @@ public class Features {
     // WebViewCompat.saveState
     public static final String SAVE_STATE = "SAVE_STATE";
 
+    // WebViewCompat.serializeState
+    // WebViewCompat.restoreState(WebView, byte[])
+    public static final String SERIALIZE_STATE = "SERIALIZE_STATE";
+
     // Navigation & navigation client set/getter and callbacks:
     //
     // WebView.getWebViewNavigation
@@ -498,6 +502,10 @@ public class Features {
     // Prefetch queue is drained prior to loading the URL in the WebView Navigate method.
     public static final String WEBVIEW_NAVIGATE_DRAIN_PREFETCH = "WEBVIEW_NAVIGATE_DRAIN_PREFETCH";
 
+    // NavigationParameters.Builder#setReferrer
+    // NavigationParametersBoundaryInterface.getReferrer
+    public static final String WEBVIEW_NAVIGATE_REFERRER = "WEBVIEW_NAVIGATE_REFERRER";
+
     // WebSettingsCompat.setDownloadFaviconsEnabled
     // WebSettingsCompat.getDownloadFaviconsEnabled
     public static final String DOWNLOAD_FAVICONS_ENABLED = "DOWNLOAD_FAVICONS_ENABLED";
@@ -567,4 +575,7 @@ public class Features {
     // WebSettingsCompat.setWebGraphicsEnabled
     // WebSettingsCompat.getWebGraphicsEnabled
     public static final String WEB_GRAPHICS_ENABLED = "WEB_GRAPHICS_ENABLED";
+
+    // WebGPU.getWGPUProcGetProcAddress
+    public static final String WEBGPU = "WEBGPU";
 }

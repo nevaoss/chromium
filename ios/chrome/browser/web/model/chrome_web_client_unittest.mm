@@ -132,10 +132,6 @@ constexpr char kEnterpriseProxyUrl[] = "https://proxy.example.com/";
 // enterprise proxy error.
 constexpr NSInteger kEnterpriseProxyErrorCode = 1;
 
-std::unique_ptr<KeyedService> BuildMockEnterpriseProxyService(ProfileIOS*) {
-  return std::make_unique<
-      testing::NiceMock<enterprise_net::MockEnterpriseProxyService>>();
-}
 }  // namespace
 
 class ChromeWebClientTest : public PlatformTest {
@@ -661,8 +657,10 @@ class ChromeWebClientEnterpriseProxyTest : public PlatformTest {
         {});
 
     TestProfileIOS::Builder builder;
-    builder.AddTestingFactory(EnterpriseProxyServiceFactoryIOS::GetInstance(),
-                              base::BindOnce(&BuildMockEnterpriseProxyService));
+    builder.AddTestingFactory(
+        EnterpriseProxyServiceFactoryIOS::GetInstance(),
+        base::BindOnce(&std::make_unique<testing::NiceMock<
+                           enterprise_net::MockEnterpriseProxyService>>));
     builder.AddTestingFactory(
         EnterpriseProxyErrorServiceFactoryIOS::GetInstance(),
         EnterpriseProxyErrorServiceFactoryIOS::GetDefaultFactory());
@@ -945,14 +943,13 @@ TEST_F(ChromeWebClientTest, GetExtensionController) API_AVAILABLE(ios(18.4)) {
   TestProfileIOS::Builder builder;
   builder.AddTestingFactory(
       ExtensionServiceFactory::GetInstance(),
-      base::BindRepeating(
-          [](ProfileIOS* profile) -> std::unique_ptr<KeyedService> {
-            auto service = std::make_unique<ExtensionServiceImpl>(
-                CHECK_DEREF(profile->GetPrefs()),
-                web::ExtensionController::Create());
-            service->Initialize(web::UniversalOptOutState::kEnabled);
-            return service;
-          }));
+      base::BindOnce([](ProfileIOS& profile) {
+        auto service = std::make_unique<ExtensionServiceImpl>(
+            CHECK_DEREF(profile.GetPrefs()),
+            web::ExtensionController::Create());
+        service->Initialize(web::UniversalOptOutState::kEnabled);
+        return service;
+      }));
   auto profile_with_service = std::move(builder).Build();
   ExtensionService* service =
       ExtensionServiceFactory::GetForProfile(profile_with_service.get());
@@ -1031,14 +1028,13 @@ API_AVAILABLE(ios(18.4)) {
   TestProfileIOS::Builder builder;
   builder.AddTestingFactory(
       ExtensionServiceFactory::GetInstance(),
-      base::BindRepeating(
-          [](ProfileIOS* profile) -> std::unique_ptr<KeyedService> {
-            auto service = std::make_unique<ExtensionServiceImpl>(
-                CHECK_DEREF(profile->GetPrefs()),
-                web::ExtensionController::Create());
-            service->Initialize(web::UniversalOptOutState::kNotEligible);
-            return service;
-          }));
+      base::BindOnce([](ProfileIOS& profile) {
+        auto service = std::make_unique<ExtensionServiceImpl>(
+            CHECK_DEREF(profile.GetPrefs()),
+            web::ExtensionController::Create());
+        service->Initialize(web::UniversalOptOutState::kNotEligible);
+        return service;
+      }));
   auto profile_with_service = std::move(builder).Build();
   ExtensionService* service =
       ExtensionServiceFactory::GetForProfile(profile_with_service.get());

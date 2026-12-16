@@ -33,13 +33,21 @@
 #include "chrome/browser/ttc/core/ttc_keyed_service.h"
 #include "chrome/browser/ttc/core/ttc_page_context_monitor.h"
 #include "chrome/browser/ttc/core/voice_focused_contents_tracker.h"
+#include "chrome/services/speech/buildflags/buildflags.h"
 #include "components/actor/core/journal_details_builder.h"
 #include "components/optimization_guide/proto/features/common_quality_data.pb.h"
 #include "components/ttc/app/public/conversation.h"
+#include "components/ttc/app/public/tab_context_info.h"
+#include "content/public/browser/page.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
+#include "ui/gfx/geometry/point.h"
 #include "url/gurl.h"
 #include "url/origin.h"
+
+#if BUILDFLAG(ENABLE_SPEECH_SERVICE)
+#include "chrome/browser/ttc/core/hotl/soda_hotl_installer.h"
+#endif
 
 namespace ttc {
 
@@ -110,6 +118,9 @@ SessionControllerImpl::SessionControllerImpl(
     pointer_tracker_ = std::make_unique<PointerTracker>(
         PointerTrackerConfigFromFeatureParams());
   }
+#if BUILDFLAG(ENABLE_SPEECH_SERVICE)
+  hotl::PrecacheSodaForHotl(CHECK_DEREF(service.profile()));
+#endif
   voice_focused_contents_tracker_observation_.Observe(
       voice_focused_contents_tracker_.get());
 
@@ -332,6 +343,13 @@ ToolResponse SessionControllerImpl::NotifyToolExecutionCompleted(
   return response;
 }
 
+void SessionControllerImpl::NotifyPointerLocationsReported(
+    base::span<const gfx::Point> points) {
+  for (SessionController::Observer& observer : observers_) {
+    observer.OnPointerLocationsReported(points);
+  }
+}
+
 void SessionControllerImpl::NotifyTranscriptsUpdated() {
   // A finished session no longer reports transcripts.
   if (session_lifecycle_ == SessionLifecycle::kFinished) {
@@ -437,33 +455,44 @@ void SessionControllerImpl::EnsureActorTaskCreated() {
 }
 
 void SessionControllerImpl::OnPageContextFetched(
+    content::Page& page,
     const PageContextResult& result) {
+  // `page` is guaranteed to be the primary page of
+  // `GetVoiceFocusedWebContents()` because:
+  //
+  //  a) `page_context_monitor_` is guaranteed to be monitoring
+  //     `GetVoiceFocusedWebContents()`
+  //  b) `page_context_monitor_` will only run this callback with the primary
+  //     page of its observed WebContents
+  content::WebContents* contents = GetVoiceFocusedWebContents();
+  CHECK(contents);
+  CHECK_EQ(&contents->GetPrimaryPage(), &page);
+
   if (!result.has_value()) {
     // Replace the model's context with just the tab, so that it doesn't keep
-    // using context of a page that's no longer shown. Only share the origin of
-    // a page whose context may not be shared.
+    // using context of a page that's no longer shown, or whose content isn't
+    // available (e.g. a PDF). Only share the origin of a page whose context
+    // may not be shared.
     // TODO(b/555804152): Tell the model why there's no page content.
-    content::WebContents* contents = GetVoiceFocusedWebContents();
-    if (!contents) {
-      return;
-    }
-    content::RenderFrameHost* main_frame = contents->GetPrimaryMainFrame();
-    if (result.error() == page_content_annotations::FetchPageContextError::
-                              kPageContextNotEligible) {
-      conversation_->SendContextUpdate(
-          main_frame->GetLastCommittedOrigin().GetURL(),
-          /*title=*/std::string(), /*apc=*/{});
-    } else {
-      conversation_->SendContextUpdate(main_frame->GetLastCommittedURL(),
-                                       base::UTF16ToUTF8(contents->GetTitle()),
-                                       /*apc=*/{});
-    }
+    content::RenderFrameHost& main_frame = page.GetMainDocument();
+    const TabContextInfo tab =
+        result.error() == page_content_annotations::FetchPageContextError::
+                              kPageContextNotEligible
+            ? TabContextInfo(main_frame.GetLastCommittedOrigin().GetURL(),
+                             /*title=*/std::string(),
+                             /*mime_type=*/std::string())
+            : TabContextInfo(main_frame.GetLastCommittedURL(),
+                             base::UTF16ToUTF8(contents->GetTitle()),
+                             page.GetContentsMimeType());
+    conversation_->SendContextUpdate(tab, /*apc=*/{});
     return;
   }
   const optimization_guide::proto::AnnotatedPageContent& apc =
       result->annotated_page_content->data;
-  conversation_->SendContextUpdate(GURL(apc.main_frame_data().url()),
-                                   apc.main_frame_data().title(), apc);
+  conversation_->SendContextUpdate(
+      TabContextInfo(GURL(apc.main_frame_data().url()),
+                     apc.main_frame_data().title(), page.GetContentsMimeType()),
+      apc);
 }
 
 void SessionControllerImpl::OnInactivityTimeout() {

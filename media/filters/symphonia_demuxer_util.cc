@@ -4,6 +4,9 @@
 
 #include "media/filters/symphonia_demuxer_util.h"
 
+#include "base/feature_list.h"
+#include "media/base/media_switches.h"
+
 namespace media {
 
 AudioCodec SymphoniaCodecToAudioCodec(SymphoniaCodec codec) {
@@ -41,7 +44,8 @@ AudioCodec SymphoniaCodecToAudioCodec(SymphoniaCodec codec) {
   }
 }
 
-SampleFormat SymphoniaCodecToSampleFormat(SymphoniaCodec codec) {
+SampleFormat SymphoniaCodecToSampleFormat(SymphoniaCodec codec,
+                                          uint32_t bits_per_sample) {
   switch (codec) {
     case SymphoniaCodec::PcmU8:
       return kSampleFormatU8;
@@ -64,8 +68,12 @@ SampleFormat SymphoniaCodecToSampleFormat(SymphoniaCodec codec) {
     case SymphoniaCodec::PcmF32Planar:
       return kSampleFormatPlanarF32;
 
-    // Compressed audio decoded to S16 by default in Symphonia decoder.
+    // FLAC deeper than 16 bits (for example, 24-bit) decodes to 32-bit signed
+    // linear PCM in both Symphonia and Chromium decoders.
     case SymphoniaCodec::Flac:
+      return bits_per_sample > 16 ? kSampleFormatS32 : kSampleFormatS16;
+
+    // Compressed audio decoded to S16 by default in Symphonia decoder.
     case SymphoniaCodec::Mp3:
     case SymphoniaCodec::Vorbis:
     case SymphoniaCodec::Aac:
@@ -104,6 +112,37 @@ container_names::MediaContainerName SymphoniaFormatNameToContainerName(
     return container_names::MediaContainerName::kContainerWEBM;
   }
   return container_names::MediaContainerName::kContainerUnknown;
+}
+
+bool IsSymphoniaDemuxingEnabledForContainer(
+    container_names::MediaContainerName container) {
+  using container_names::MediaContainerName;
+  // Only containers that this build of Symphonia can read. It has no ADTS
+  // (`kSymphoniaAacDemuxing`) or AIFF reader.
+  const base::Feature* feature = nullptr;
+  switch (container) {
+    case MediaContainerName::kContainerFLAC:
+      feature = &kSymphoniaFlacDemuxing;
+      break;
+    case MediaContainerName::kContainerMOV:
+      feature = &kSymphoniaIsomDemuxing;
+      break;
+    case MediaContainerName::kContainerWEBM:
+      feature = &kSymphoniaMkvDemuxing;
+      break;
+    case MediaContainerName::kContainerMP3:
+      feature = &kSymphoniaMp3Demuxing;
+      break;
+    case MediaContainerName::kContainerOgg:
+      feature = &kSymphoniaOggDemuxing;
+      break;
+    case MediaContainerName::kContainerWAV:
+      feature = &kSymphoniaRiffDemuxing;
+      break;
+    default:
+      return false;
+  }
+  return base::FeatureList::IsEnabled(*feature);
 }
 
 }  // namespace media

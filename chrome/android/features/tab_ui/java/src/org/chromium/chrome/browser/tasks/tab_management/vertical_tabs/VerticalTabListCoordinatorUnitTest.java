@@ -158,6 +158,7 @@ import org.chromium.components.commerce.core.ShoppingService;
 import org.chromium.components.data_sharing.DataSharingService;
 import org.chromium.components.tab_group_sync.TabGroupSyncService;
 import org.chromium.components.tab_groups.TabGroupColorId;
+import org.chromium.components.tab_groups.TabGroupId;
 import org.chromium.components.tab_groups.TabGroupsFeatureMap;
 import org.chromium.ui.KeyboardVisibilityDelegate;
 import org.chromium.ui.base.ActivityResultTracker;
@@ -824,8 +825,10 @@ public class VerticalTabListCoordinatorUnitTest {
     public void testTabGroupHeaderInteraction_LaunchesGroupHeaderContextMenu() {
         TabListRecyclerView recyclerViewSpy = setupMockRecyclerViewWithTab(mMockTab1, TAB_ID_1);
         when(mMockTab1.getTabGroupId()).thenReturn(TAB_GROUP_ID);
-        when(mTabModel.containsTabGroup(TAB_GROUP_ID)).thenReturn(true);
-        when(mTabModel.getTabsInGroup(TAB_GROUP_ID)).thenReturn(List.of(mMockTab1));
+        when(mTabModel.containsTabGroup(TabGroupId.fromOptionalToken(TAB_GROUP_ID)))
+                .thenReturn(true);
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(TAB_GROUP_ID)))
+                .thenReturn(List.of(mMockTab1));
 
         assertNull(mCoordinator.getTabGroupContextMenuCoordinatorForTesting());
 
@@ -877,8 +880,10 @@ public class VerticalTabListCoordinatorUnitTest {
         when(mTabModel.getCount()).thenReturn(1);
         when(mTabModel.getTabAt(0)).thenReturn(tab);
         when(mTabModel.isTabInTabGroup(tab)).thenReturn(true);
-        when(mTabModel.containsTabGroup(TAB_GROUP_ID)).thenReturn(true);
-        when(mTabModel.getTabsInGroup(TAB_GROUP_ID)).thenReturn(List.of(tab));
+        when(mTabModel.containsTabGroup(TabGroupId.fromOptionalToken(TAB_GROUP_ID)))
+                .thenReturn(true);
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(TAB_GROUP_ID)))
+                .thenReturn(List.of(tab));
 
         createCoordinator();
         mActivity.setContentView(mCoordinator.getView());
@@ -1066,7 +1071,8 @@ public class VerticalTabListCoordinatorUnitTest {
                 (SimpleRecyclerViewAdapter) recyclerViewSpy.getAdapter();
         PropertyModel groupPropertyModel = adapter.getModelList().get(0).model;
         groupPropertyModel.set(TabProperties.TAB_GROUP_HEADER_ID, TAB_GROUP_ID);
-        when(mTabModel.containsTabGroup(TAB_GROUP_ID)).thenReturn(false);
+        when(mTabModel.containsTabGroup(TabGroupId.fromOptionalToken(TAB_GROUP_ID)))
+                .thenReturn(false);
 
         when(recyclerViewSpy.findChildViewUnder(200f, 150f)).thenReturn(mMockChildView);
         when(recyclerViewSpy.getChildAdapterPosition(mMockChildView)).thenReturn(0);
@@ -1091,9 +1097,11 @@ public class VerticalTabListCoordinatorUnitTest {
         PropertyModel groupPropertyModel = adapter.getModelList().get(0).model;
         groupPropertyModel.set(TabProperties.TAB_GROUP_HEADER_ID, TAB_GROUP_ID);
 
-        when(mTabModel.containsTabGroup(TAB_GROUP_ID)).thenReturn(true);
+        when(mTabModel.containsTabGroup(TabGroupId.fromOptionalToken(TAB_GROUP_ID)))
+                .thenReturn(true);
         when(mMockTab1.isClosing()).thenReturn(true);
-        when(mTabModel.getTabsInGroup(TAB_GROUP_ID)).thenReturn(List.of(mMockTab1));
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(TAB_GROUP_ID)))
+                .thenReturn(List.of(mMockTab1));
 
         when(recyclerViewSpy.findChildViewUnder(200f, 150f)).thenReturn(mMockChildView);
         when(recyclerViewSpy.getChildAdapterPosition(mMockChildView)).thenReturn(0);
@@ -1141,18 +1149,19 @@ public class VerticalTabListCoordinatorUnitTest {
         final boolean[] collapsedState = {true};
         doAnswer(invocation -> collapsedState[0])
                 .when(mTabModel)
-                .getTabGroupCollapsed(any(Token.class));
+                .getTabGroupCollapsed(any(TabGroupId.class));
         doAnswer(
                         invocation -> {
+                            TabGroupId tabGroupId = invocation.getArgument(0);
                             collapsedState[0] = invocation.getArgument(1);
                             for (TabGroupObserver observer : mTabGroupObservers) {
                                 observer.didChangeTabGroupCollapsed(
-                                        invocation.getArgument(0), collapsedState[0], false);
+                                        tabGroupId.getToken(), collapsedState[0], false);
                             }
                             return null;
                         })
                 .when(mTabModel)
-                .setTabGroupCollapsed(any(Token.class), anyBoolean(), anyBoolean());
+                .setTabGroupCollapsed(any(TabGroupId.class), anyBoolean(), anyBoolean());
 
         createCoordinator();
         TabListRecyclerView recycler =
@@ -1232,7 +1241,8 @@ public class VerticalTabListCoordinatorUnitTest {
     public void testTabGroupHeaderActionButton_NullGroupId_ReturnsNull() {
         Tab tab = prepareMockTab(mMockTab1, TAB_ID_1);
         setupMockTabGroup(TAB_GROUP_ID, List.of(tab));
-        when(mTabModel.getTabGroupCollapsed(TAB_GROUP_ID)).thenReturn(true);
+        when(mTabModel.getTabGroupCollapsed(TabGroupId.fromRawToken(TAB_GROUP_ID)))
+                .thenReturn(true);
 
         boolean[] ungroupedAfterTitle = {false};
         when(tab.getTabGroupId()).thenAnswer(_ -> ungroupedAfterTitle[0] ? null : TAB_GROUP_ID);
@@ -1242,7 +1252,7 @@ public class VerticalTabListCoordinatorUnitTest {
                             return "Group";
                         })
                 .when(mTabModel)
-                .getTabGroupTitle(TAB_GROUP_ID);
+                .getTabGroupTitle(TabGroupId.fromRawToken(TAB_GROUP_ID));
 
         createCoordinator();
         TabListRecyclerView recycler =
@@ -1263,18 +1273,19 @@ public class VerticalTabListCoordinatorUnitTest {
         final boolean[] collapsedState = {false};
         doAnswer(invocation -> collapsedState[0])
                 .when(mTabModel)
-                .getTabGroupCollapsed(any(Token.class));
+                .getTabGroupCollapsed(any(TabGroupId.class));
         doAnswer(
                         invocation -> {
+                            TabGroupId tabGroupId = invocation.getArgument(0);
                             collapsedState[0] = invocation.getArgument(1);
                             for (TabGroupObserver observer : mTabGroupObservers) {
                                 observer.didChangeTabGroupCollapsed(
-                                        invocation.getArgument(0), collapsedState[0], false);
+                                        tabGroupId.getToken(), collapsedState[0], false);
                             }
                             return null;
                         })
                 .when(mTabModel)
-                .setTabGroupCollapsed(any(Token.class), anyBoolean(), anyBoolean());
+                .setTabGroupCollapsed(any(TabGroupId.class), anyBoolean(), anyBoolean());
 
         createCoordinator();
         TabListRecyclerView recycler =
@@ -1313,7 +1324,7 @@ public class VerticalTabListCoordinatorUnitTest {
         tabModel.get(TabProperties.TAB_CLICK_LISTENER)
                 .run(mMockChildView, TAB_ID_1, /* triggeringMotion= */ null);
         verify(mTabModel, never())
-                .setTabGroupCollapsed(any(Token.class), anyBoolean(), anyBoolean());
+                .setTabGroupCollapsed(any(TabGroupId.class), anyBoolean(), anyBoolean());
         assertFalse(tabModel.get(TabProperties.IS_COLLAPSED));
     }
 
@@ -1331,7 +1342,7 @@ public class VerticalTabListCoordinatorUnitTest {
                 .get(TabProperties.TAB_CLICK_LISTENER)
                 .run(mMockChildView, "sync_id_123", /* triggeringMotion= */ null);
         verify(mTabModel, never())
-                .setTabGroupCollapsed(any(Token.class), anyBoolean(), anyBoolean());
+                .setTabGroupCollapsed(any(TabGroupId.class), anyBoolean(), anyBoolean());
     }
 
     @Test
@@ -1385,25 +1396,44 @@ public class VerticalTabListCoordinatorUnitTest {
 
     @Test
     @EnableFeatures(ChromeFeatureList.TAB_SEARCH_FOR_DESKTOP)
-    public void testTabSearchButtonClick_TabSearchForALEnabled() {
-        createCoordinator();
-        View tabSearchButton = mCoordinator.getView().findViewById(R.id.tab_search_button);
-        assertNotNull(tabSearchButton);
-        assertEquals(View.VISIBLE, tabSearchButton.getVisibility());
-        UserActionTester userActionTester = new UserActionTester();
-        tabSearchButton.performClick();
-        verify(mVerticalTabsActionDelegate).openTabSearch();
-        assertTrue(
-                userActionTester.getActions().contains("Android.VerticalTabs.SearchButtonClicked"));
-        userActionTester.tearDown();
+    public void testTabSearchButton_TabSearchEnabled_OpensTabSearch() {
+        DeviceInfo.setIsDesktopForTesting(false);
+        clickTabSearchButtonAndVerify(/* expectTabSearch= */ true);
+    }
+
+    @Test
+    @EnableFeatures({
+        ChromeFeatureList.TAB_SEARCH_FOR_DESKTOP,
+        ChromeFeatureList.DISABLE_GRID_TAB_SWITCHER
+    })
+    public void testTabSearchButton_TabSearchEnabled_GtsDisabled_OpensTabSearch() {
+        DeviceInfo.setIsDesktopForTesting(true);
+        clickTabSearchButtonAndVerify(/* expectTabSearch= */ true);
     }
 
     @Test
     @DisableFeatures(ChromeFeatureList.TAB_SEARCH_FOR_DESKTOP)
-    public void testTabSearchButton_TabSearchForALDisabled_Hidden() {
-        createCoordinator();
-        View tabSearchButton = mCoordinator.getView().findViewById(R.id.tab_search_button);
-        assertNotNull(tabSearchButton);
+    public void testTabSearchButton_TabSearchDisabled_NonDesktop_OpensHubSearch() {
+        DeviceInfo.setIsDesktopForTesting(false);
+        clickTabSearchButtonAndVerify(/* expectTabSearch= */ false);
+    }
+
+    @Test
+    @DisableFeatures({
+        ChromeFeatureList.TAB_SEARCH_FOR_DESKTOP,
+        ChromeFeatureList.DISABLE_GRID_TAB_SWITCHER
+    })
+    public void testTabSearchButton_TabSearchDisabled_DesktopGtsEnabled_OpensHubSearch() {
+        DeviceInfo.setIsDesktopForTesting(true);
+        clickTabSearchButtonAndVerify(/* expectTabSearch= */ false);
+    }
+
+    @Test
+    @DisableFeatures(ChromeFeatureList.TAB_SEARCH_FOR_DESKTOP)
+    @EnableFeatures(ChromeFeatureList.DISABLE_GRID_TAB_SWITCHER)
+    public void testTabSearchButton_TabSearchDisabled_GtsDisabled_Hidden() {
+        DeviceInfo.setIsDesktopForTesting(true);
+        View tabSearchButton = createCoordinatorAndGetTabSearchButton();
         assertEquals(View.GONE, tabSearchButton.getVisibility());
         verifyNoInteractions(mVerticalTabsActionDelegate);
     }
@@ -1757,17 +1787,18 @@ public class VerticalTabListCoordinatorUnitTest {
 
         doAnswer(
                         invocation -> {
-                            Token token = invocation.getArgument(0);
+                            TabGroupId tabGroupId = invocation.getArgument(0);
                             boolean collapsed = invocation.getArgument(1);
                             for (TabGroupObserver observer : mTabGroupObservers) {
                                 observer.didChangeTabGroupCollapsed(
-                                        token, collapsed, /* animate= */ false);
+                                        tabGroupId.getToken(), collapsed, /* animate= */ false);
                             }
                             return null;
                         })
                 .when(mTabModel)
-                .setTabGroupCollapsed(eq(groupId), anyBoolean(), anyBoolean());
-        when(mTabModel.getTabGroupCollapsed(groupId)).thenReturn(true);
+                .setTabGroupCollapsed(
+                        eq(TabGroupId.fromRawToken(groupId)), anyBoolean(), anyBoolean());
+        when(mTabModel.getTabGroupCollapsed(TabGroupId.fromRawToken(groupId))).thenReturn(true);
 
         mIsVerticalTabsActiveSupplier.set(true);
         createCoordinator();
@@ -1794,7 +1825,9 @@ public class VerticalTabListCoordinatorUnitTest {
 
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks();
 
-        verify(mTabModel).setTabGroupCollapsed(eq(groupId), eq(false), anyBoolean());
+        verify(mTabModel)
+                .setTabGroupCollapsed(
+                        eq(TabGroupId.fromRawToken(groupId)), eq(false), anyBoolean());
         verify(spyLayoutManager, never()).scrollToPositionWithOffset(anyInt(), anyInt());
         verify(spyLayoutManager, never()).scrollToPosition(anyInt());
     }
@@ -2352,7 +2385,8 @@ public class VerticalTabListCoordinatorUnitTest {
         Tab tab1 = prepareMockTab(mMockTab1, TAB_ID_1);
         when(tab1.getTabGroupId()).thenReturn(TAB_GROUP_ID);
         when(mTabModel.getTabById(TAB_ID_1)).thenReturn(tab1);
-        when(mTabModel.getTabCountForGroup(TAB_GROUP_ID)).thenReturn(1);
+        when(mTabModel.getTabCountForGroup(TabGroupId.fromOptionalToken(TAB_GROUP_ID)))
+                .thenReturn(1);
 
         createCoordinator();
         PropertyModel model = createTabPropertyModel();
@@ -2850,8 +2884,9 @@ public class VerticalTabListCoordinatorUnitTest {
         when(mTabModel.getTabById(TAB_ID_1)).thenReturn(unpinnedTab);
         when(mTabModel.getCount()).thenReturn(1);
         when(mTabModel.getTabAt(0)).thenReturn(unpinnedTab);
-        when(mTabModel.containsTabGroup(tabGroupId)).thenReturn(true);
-        when(mTabModel.getTabsInGroup(tabGroupId)).thenReturn(List.of(unpinnedTab));
+        when(mTabModel.containsTabGroup(TabGroupId.fromOptionalToken(tabGroupId))).thenReturn(true);
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(tabGroupId)))
+                .thenReturn(List.of(unpinnedTab));
 
         createCoordinator();
 
@@ -3329,8 +3364,10 @@ public class VerticalTabListCoordinatorUnitTest {
         Tab tab2 = prepareMockTab(mMockTab2, TAB_ID_2);
         setupMockTabGroup(tabGroupId, List.of(tab1, tab2));
         when(mTabModel.getCount()).thenReturn(2);
-        when(mTabModel.getTabGroupColor(tabGroupId)).thenReturn(TabGroupColorId.GREY);
-        when(mTabModel.getTabGroupTitle(tabGroupId)).thenReturn("Test Group");
+        when(mTabModel.getTabGroupColor(TabGroupId.fromRawToken(tabGroupId)))
+                .thenReturn(TabGroupColorId.GREY);
+        when(mTabModel.getTabGroupTitle(TabGroupId.fromRawToken(tabGroupId)))
+                .thenReturn("Test Group");
 
         createCoordinator();
         PropertyModel model = createTabPropertyModel();
@@ -3694,7 +3731,7 @@ public class VerticalTabListCoordinatorUnitTest {
         verify(mTabModel)
                 .mergeListOfTabsToExistingGroup(
                         eq(Collections.singletonList(draggedTab)),
-                        eq(groupId),
+                        eq(TabGroupId.fromRawToken(groupId)),
                         eq(0),
                         eq(TabGroupMergeNotificationType.DONT_NOTIFY));
 
@@ -3962,7 +3999,7 @@ public class VerticalTabListCoordinatorUnitTest {
         verify(mTabModel)
                 .mergeListOfTabsToExistingGroup(
                         eq(Collections.singletonList(draggedTab)),
-                        eq(destGroupId),
+                        eq(TabGroupId.fromRawToken(destGroupId)),
                         eq(0),
                         eq(TabGroupMergeNotificationType.DONT_NOTIFY));
 
@@ -4028,7 +4065,7 @@ public class VerticalTabListCoordinatorUnitTest {
         verify(mTabModel)
                 .mergeListOfTabsToExistingGroup(
                         eq(Collections.singletonList(draggedTab)),
-                        eq(groupId),
+                        eq(TabGroupId.fromRawToken(groupId)),
                         eq(1),
                         eq(TabGroupMergeNotificationType.DONT_NOTIFY));
 
@@ -4094,7 +4131,7 @@ public class VerticalTabListCoordinatorUnitTest {
         verify(mTabModel)
                 .mergeListOfTabsToExistingGroup(
                         eq(Collections.singletonList(draggedTab)),
-                        eq(groupId),
+                        eq(TabGroupId.fromRawToken(groupId)),
                         eq(2),
                         eq(TabGroupMergeNotificationType.DONT_NOTIFY));
 
@@ -4674,9 +4711,11 @@ public class VerticalTabListCoordinatorUnitTest {
             when(mTabModel.getTabById(tab.getId())).thenReturn(tab);
             when(mTabModel.isTabInTabGroup(tab)).thenReturn(true);
         }
-        when(mTabModel.containsTabGroup(groupId)).thenReturn(true);
-        when(mTabModel.getTabsInGroup(groupId)).thenReturn(tabsInGroup);
-        when(mTabModel.getTabCountForGroup(groupId)).thenReturn(tabsInGroup.size());
+        when(mTabModel.containsTabGroup(TabGroupId.fromOptionalToken(groupId))).thenReturn(true);
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(groupId)))
+                .thenReturn(tabsInGroup);
+        when(mTabModel.getTabCountForGroup(TabGroupId.fromOptionalToken(groupId)))
+                .thenReturn(tabsInGroup.size());
         when(mTabModel.getRepresentativeTabList()).thenReturn(List.of(firstTab));
     }
 
@@ -5504,5 +5543,28 @@ public class VerticalTabListCoordinatorUnitTest {
                 nonOriginatingDelegate,
                 delegate);
         return delegate;
+    }
+
+    private View createCoordinatorAndGetTabSearchButton() {
+        createCoordinator();
+        View tabSearchButton = mCoordinator.getView().findViewById(R.id.tab_search_button);
+        assertNotNull(tabSearchButton);
+        return tabSearchButton;
+    }
+
+    /**
+     * Creates the coordinator, asserts the tab search button is visible, clicks it, and verifies
+     * the click is recorded and routed to exactly one of tab search or Hub search.
+     */
+    private void clickTabSearchButtonAndVerify(boolean expectTabSearch) {
+        View tabSearchButton = createCoordinatorAndGetTabSearchButton();
+        assertEquals(View.VISIBLE, tabSearchButton.getVisibility());
+        UserActionTester userActionTester = new UserActionTester();
+        tabSearchButton.performClick();
+        verify(mVerticalTabsActionDelegate, times(expectTabSearch ? 1 : 0)).openTabSearch();
+        verify(mVerticalTabsActionDelegate, times(expectTabSearch ? 0 : 1)).openHubSearch();
+        assertTrue(
+                userActionTester.getActions().contains("Android.VerticalTabs.SearchButtonClicked"));
+        userActionTester.tearDown();
     }
 }

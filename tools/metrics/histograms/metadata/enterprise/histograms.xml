@@ -2740,7 +2740,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.Dlp.FilesUnknownAccessLevel"
-    units="EnterpriseDlpPolicyLevel" expires_after="2026-12-28">
+    enum="EnterpriseDlpPolicyLevel" expires_after="2027-12-28">
   <owner>poromov@google.com</owner>
   <owner>chromeos-dlp@google.com</owner>
   <summary>
@@ -2960,7 +2960,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.Dlp.ScreenshotWarnShutdownOverride" enum="Boolean"
-    expires_after="2026-12-28">
+    expires_after="2027-12-28">
   <owner>aidazolic@chromium.org</owner>
   <owner>chromeos-dlp@google.com</owner>
   <summary>
@@ -3974,7 +3974,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.LocalAuthFactorsPolicy.PasswordComplexity"
-    enum="LocalAuthFactorsComplexity" expires_after="2026-12-31">
+    enum="LocalAuthFactorsComplexity" expires_after="2027-11-18">
   <owner>fahadmansoor@google.com</owner>
   <owner>chromeos-commercial-identity@google.com</owner>
   <summary>
@@ -5034,6 +5034,76 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram name="Enterprise.SecureGateway.Routing.ApplyTime" units="ms"
+    expires_after="2027-11-01">
+  <owner>dmytriievd@google.com</owner>
+  <owner>bling-enterprise@google.com</owner>
+  <summary>
+    Records the time from a change of the Secure Gateway routing rules given to
+    WebKit's proxy configuration until the resulting proxy configurations are
+    set on WebKit's website data store, which includes translating the rules and
+    mapping them to native proxy configurations on a background thread. Not
+    recorded for rules replaced by a newer change before being set, nor when the
+    rules are set again without having changed. Only recorded on iOS.
+  </summary>
+</histogram>
+
+<histogram name="Enterprise.SecureGateway.Routing.MatchDomainCount"
+    units="matchers" expires_after="2027-11-01">
+  <owner>dmytriievd@google.com</owner>
+  <owner>bling-enterprise@google.com</owner>
+  <summary>
+    Records the total number of destination matchers (domains, IP addresses and
+    subnets) of the Secure Gateway routing rules given to WebKit's proxy
+    configuration. Recorded with Enterprise.SecureGateway.Routing.RuleCount.
+    Only recorded on iOS.
+  </summary>
+</histogram>
+
+<histogram name="Enterprise.SecureGateway.Routing.NativeConfigCount"
+    units="configurations" expires_after="2027-11-01">
+  <owner>dmytriievd@google.com</owner>
+  <owner>bling-enterprise@google.com</owner>
+  <summary>
+    Records the number of native proxy configurations set on WebKit's website
+    data store for the Secure Gateway routing rules, once they are set after the
+    rules change. There is one configuration per rule with a proxy: the rules
+    connecting directly only exclude their domains from the configurations of
+    the rules after them, so 0 means that no traffic goes through Secure
+    Gateway. Not recorded for rules replaced by a newer change before being set,
+    nor when the rules are set again without having changed. Only recorded on
+    iOS.
+  </summary>
+</histogram>
+
+<histogram name="Enterprise.SecureGateway.Routing.RuleCount" units="rules"
+    expires_after="2027-11-01">
+  <owner>dmytriievd@google.com</owner>
+  <owner>bling-enterprise@google.com</owner>
+  <summary>
+    Records the number of Secure Gateway routing rules given to WebKit's proxy
+    configuration, each time they or the number of rules left out of it (see
+    Enterprise.SecureGateway.Routing.UnsupportedRuleCount) change: when routes
+    are first fetched or restored from the cache in a session, when they are
+    updated, and when they are removed (0). Also 0 when WebKit supports none of
+    the rules. Not recorded for profiles without routes, nor when a route
+    refresh returns the same rules. Only recorded on iOS.
+  </summary>
+</histogram>
+
+<histogram name="Enterprise.SecureGateway.Routing.UnsupportedRuleCount"
+    units="rules" expires_after="2027-11-01">
+  <owner>dmytriievd@google.com</owner>
+  <owner>bling-enterprise@google.com</owner>
+  <summary>
+    Records the number of Secure Gateway routing rules left out of WebKit's
+    proxy configuration because none of their proxies is supported. WebKit only
+    supports HTTP and HTTPS CONNECT proxies, e.g. not SOCKS5. A rule that also
+    lists DIRECT isn't left out: it connects directly instead. Recorded with
+    Enterprise.SecureGateway.Routing.RuleCount. Only recorded on iOS.
+  </summary>
+</histogram>
+
 <histogram name="Enterprise.SecurityReport.User.Mode"
     enum="SecuritySignalsMode" expires_after="2027-01-02">
   <owner>xzonghan@chromium.org</owner>
@@ -5872,12 +5942,17 @@ chromium-metrics-reviews@google.com.
 
 <histogram name="Enterprise.UserPolicyChromeOS.ReregistrationResult"
     enum="EnterpriseUserPolicyChromeOSReregistrationResult"
-    expires_after="2026-06-28">
+    expires_after="2027-11-18">
   <owner>hendrich@chromium.org</owner>
   <owner>rbock@google.com</owner>
   <owner>chromeos-commercial-remote-management@google.com</owner>
   <owner>managed-devices@google.com</owner>
-  <summary>Re-registration results after failed policy fetch.</summary>
+  <summary>
+    Re-registration results after failed policy fetch.
+
+    Warning: this histogram was expired from 2026-06-28 to 2026-11-18; data may
+    be missing.
+  </summary>
 </histogram>
 
 <histogram

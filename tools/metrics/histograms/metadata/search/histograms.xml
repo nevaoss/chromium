@@ -1537,7 +1537,7 @@ https://chromium.googlesource.com/chromium/src/tools/+/HEAD/metrics/histograms/R
 </histogram>
 
 <histogram name="Search.iOS.SelectDefaultSearchEngine"
-    enum="OmniboxSearchEngineType" expires_after="2026-11-29">
+    enum="OmniboxSearchEngineType" expires_after="2027-05-29">
   <owner>gambard@chromium.org</owner>
   <summary>
     When an iOS user changes the default search engine in chrome Settings,
@@ -2159,19 +2159,6 @@ https://chromium.googlesource.com/chromium/src/tools/+/HEAD/metrics/histograms/R
     (present, verified, and meets minimum version requirement) or the first
     check which failed. Recorded asynchronously when SearchPromotionManager
     initializes and queries PEH eligibility. Only recorded on Windows.
-  </summary>
-</histogram>
-
-<histogram name="Search.SearchProviderOverrideStatus"
-    enum="SearchProviderOverrideStatus" expires_after="2027-03-21">
-  <owner>dgn@chromium.org</owner>
-  <owner>droger@chromium.org</owner>
-  <summary>
-    The status of the preference where the search engine overrides provided by
-    the Chrome distribution channel are loaded. It is recorded every time we put
-    together a list of built-in search engines providers, which can happen
-    multiple times per run, when initially loading search engines for the
-    omnibox, showing a search engine choice screen or settings screen, etc.
   </summary>
 </histogram>
 

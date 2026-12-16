@@ -27,6 +27,7 @@ import type {PropertyValues} from 'chrome://resources/lit/v3_0/lit.rollup.js';
 import {BrowserProxyImpl} from './browser_proxy.js';
 import type {HistoryIdentityState} from './browser_proxy.js';
 import {HistorySignInState, SYNCED_TABS_HISTOGRAM_NAME, SyncedTabsHistogram, SyncState} from './constants.js';
+import {eventToClickModifiers} from './mouse_event_util.js';
 import type {HistorySyncedDeviceCardElement} from './synced_device_card.js';
 import {getCss} from './synced_device_manager.css.js';
 import {getHtml} from './synced_device_manager.html.js';
@@ -51,7 +52,6 @@ export interface HistorySyncedDeviceManagerElement {
   $: {
     menu: CrLazyRenderLitElement<CrActionMenuElement>,
     noSyncedTabs: HTMLElement,
-    signInGuide: HTMLElement,
   };
 }
 
@@ -128,9 +128,6 @@ export class HistorySyncedDeviceManagerElement extends
   };
   accessor searchTerm: string = '';
   accessor sessionList: ForeignSession[]|null = null;
-
-  protected readonly replaceSyncPromosWithSignInPromos_: boolean =
-      loadTimeData.getBoolean('replaceSyncPromosWithSignInPromos');
 
   override connectedCallback() {
     super.connectedCallback();
@@ -254,10 +251,6 @@ export class HistorySyncedDeviceManagerElement extends
     };
   }
 
-  protected onTurnOnSyncClick_() {
-    BrowserProxyImpl.getInstance().startTurnOnSyncFlow();
-  }
-
   // <if expr="not is_chromeos">
   protected onTurnOnHistorySyncClick_() {
     BrowserProxyImpl.getInstance().handler.turnOnHistorySync(
@@ -334,8 +327,9 @@ export class HistorySyncedDeviceManagerElement extends
     assert(menu);
     this.actionMenuModel_ = null;
     menu.close();
-    BrowserProxyImpl.getInstance().navigateToUrl(
-        loadTimeData.getString('deviceTabVisibilitySettingsUrl'), '_blank', e);
+    BrowserProxyImpl.getInstance().handler.navigateToUrl(
+        loadTimeData.getString('deviceTabVisibilitySettingsUrl'), true,
+        eventToClickModifiers(e));
   }
 
   clearSyncedDevicesForTest() {
@@ -347,12 +341,13 @@ export class HistorySyncedDeviceManagerElement extends
   }
 
 
+  // <if expr="not is_chromeos">
   protected isSignInState_(state: HistorySignInState): boolean {
     return this.historyIdentityState_.signIn === state;
   }
 
   protected shouldShowHistorySyncOptIn_(): boolean {
-    return this.replaceSyncPromosWithSignInPromos_ &&
+    return !this.guestSession_ && this.signInAllowed_ &&
         !this.isTabsSyncDisabled_() &&
         !(this.isSignInState_(HistorySignInState.SIGNED_IN) &&
           this.isTabsSyncTurnedOn_());
@@ -361,8 +356,18 @@ export class HistorySyncedDeviceManagerElement extends
   protected isTabsSyncTurnedOn_(): boolean {
     return this.historyIdentityState_.tabsSync === SyncState.TURNED_ON;
   }
+  // </if>
+  // <if expr="is_chromeos">
+  private isSignInState_(state: HistorySignInState): boolean {
+    return this.historyIdentityState_.signIn === state;
+  }
 
-  protected isTabsSyncDisabled_(): boolean {
+  private isTabsSyncTurnedOn_(): boolean {
+    return this.historyIdentityState_.tabsSync === SyncState.TURNED_ON;
+  }
+  // </if>
+
+  private isTabsSyncDisabled_(): boolean {
     return this.historyIdentityState_.tabsSync === SyncState.DISABLED;
   }
 
@@ -376,21 +381,6 @@ export class HistorySyncedDeviceManagerElement extends
 
     return this.isSignInState_(HistorySignInState.SIGNED_IN) &&
         this.isTabsSyncTurnedOn_() && this.syncedDevices_.length === 0;
-  }
-
-  /**
-   * Shows the signin guide when the user is not signed in, signin is allowed
-   * and not in a guest session.
-   */
-  protected showSignInGuide_(): boolean {
-    const show = this.isSignInState_(HistorySignInState.SIGNED_OUT) &&
-        !this.guestSession_ && this.signInAllowed_;
-    if (show) {
-      BrowserProxyImpl.getInstance().recordAction(
-          'Signin_Impression_FromRecentTabs');
-    }
-
-    return show;
   }
 
   /**
@@ -453,17 +443,10 @@ export class HistorySyncedDeviceManagerElement extends
 
     this.fire('history-view-changed');
 
-    if (this.replaceSyncPromosWithSignInPromos_) {
-      // User signed out, syncing without tabs, or disabled sync in general =>
-      // clear synced device list.
-      if (this.isSignInState_(HistorySignInState.SIGNED_OUT) ||
-          this.isTabsSyncDisabled_()) {
-        this.clearDisplayedSyncedDevices_();
-        this.sessionList = null;
-        return;
-      }
-    } else if (this.isSignInState_(HistorySignInState.SIGNED_OUT)) {
-      // User signed out, clear synced device list and show the sign in promo.
+    // User signed out, syncing without tabs, or disabled sync in general =>
+    // clear synced device list.
+    if (this.isSignInState_(HistorySignInState.SIGNED_OUT) ||
+        this.isTabsSyncDisabled_()) {
       this.clearDisplayedSyncedDevices_();
       this.sessionList = null;
       return;
@@ -477,10 +460,6 @@ export class HistorySyncedDeviceManagerElement extends
   }
 
   private maybeRecordSigninPendingOffered_() {
-    if (!this.replaceSyncPromosWithSignInPromos_) {
-      return;
-    }
-
     // Reset the flag if the state changes away from SIGNED_IN_PAUSED.
     if (!this.isSignInState_(HistorySignInState.SIGN_IN_PENDING)) {
       this.signinPausedImpressionRecorded_ = false;

@@ -5,12 +5,14 @@
 #include "chrome/browser/ui/webui/omnibox_popup/omnibox_popup_handler.h"
 
 #include <memory>
+#include <utility>
 
 #include "base/functional/bind.h"
 #include "base/memory/raw_ptr.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/test_future.h"
+#include "base/time/time.h"
 #include "build/branding_buildflags.h"
 #include "chrome/browser/autocomplete/chrome_autocomplete_scheme_classifier.h"
 #include "chrome/browser/search_engines/template_url_service_factory.h"
@@ -21,6 +23,10 @@
 #include "chrome/browser/ui/webui/searchbox/searchbox_test_utils.h"
 #include "chrome/browser/ui/webui/top_chrome/top_chrome_web_ui_controller_test_support.h"
 #include "chrome/test/base/chrome_render_view_host_test_harness.h"
+#include "components/omnibox/browser/autocomplete_controller.h"
+#include "components/omnibox/browser/fake_autocomplete_provider_client.h"
+#include "components/omnibox/browser/mock_aim_eligibility_service.h"
+#include "components/omnibox/browser/omnibox_pref_names.h"
 #include "components/omnibox/browser/omnibox_prefs.h"
 #include "components/omnibox/browser/test_omnibox_client.h"
 #include "components/prefs/testing_pref_service.h"
@@ -171,6 +177,55 @@ TEST_F(OmniboxPopupHandlerTest, OnInputLocaleChanged) {
   page_.FlushForTesting();
 }
 
+// Sends an input state with `latency_journey` and returns the journey that
+// the page received with it.
+omnibox_popup::mojom::LatencyJourneyPtr SendInputStateWithLatencyJourney(
+    OmniboxPopupHandler& handler,
+    testing::NiceMock<MockOmniboxPopupPage>& page,
+    omnibox_popup::mojom::LatencyJourneyPtr latency_journey) {
+  omnibox_popup::mojom::LatencyJourneyPtr received;
+  EXPECT_CALL(page, SetInputState(testing::_))
+      .WillOnce([&](omnibox_popup::mojom::OmniboxInputStatePtr state) {
+        received = std::move(state->latency_journey);
+      });
+  handler.SetInputState("https://example.com/", gfx::Range(0, 20),
+                        /*user_input_in_progress=*/false,
+                        "https://example.com/", /*is_focused=*/true,
+                        "example.com", /*show_full_url=*/false,
+                        omnibox_popup::mojom::MatchesUpdate::kDefault,
+                        /*keyword_model=*/nullptr, /*is_tab_switch=*/false,
+                        std::move(latency_journey));
+  page.FlushForTesting();
+  testing::Mock::VerifyAndClearExpectations(&page);
+  return received;
+}
+
+TEST_F(OmniboxPopupHandlerTest, SetInputStateSendsLatencyJourney) {
+  // Arrange
+  const base::TimeTicks start_time = base::TimeTicks::Now();
+
+  // Act
+  const omnibox_popup::mojom::LatencyJourneyPtr received =
+      SendInputStateWithLatencyJourney(
+          *handler_, page_,
+          omnibox_popup::mojom::LatencyJourney::New("Test.Histogram",
+                                                    start_time));
+
+  // Assert
+  ASSERT_TRUE(received);
+  EXPECT_EQ(received->histogram_name, "Test.Histogram");
+  EXPECT_EQ(received->start_time, start_time);
+}
+
+TEST_F(OmniboxPopupHandlerTest, SetInputStateWithoutLatencyJourney) {
+  // Act
+  const omnibox_popup::mojom::LatencyJourneyPtr received =
+      SendInputStateWithLatencyJourney(*handler_, page_, nullptr);
+
+  // Assert
+  EXPECT_FALSE(received);
+}
+
 TEST_F(OmniboxPopupHandlerTest, SyncsDefaultSearchProvider) {
   EXPECT_CALL(page_,
               SetDefaultSearchProvider(testing::_, testing::_, testing::_));
@@ -197,6 +252,59 @@ TEST_F(OmniboxPopupHandlerTest,
                  testing::_, omnibox_popup::mojom::PlaceholderType::kNone, ""));
   handler_->NotifyDefaultSearchProviderChanged();
   page_.FlushForTesting();
+}
+
+// The handler is constructed without an `OmniboxController` in this fixture,
+// so there is no omnibox whose AIM hint could be shown.
+TEST_F(OmniboxPopupHandlerTest, RequestsNoAimHintWithoutController) {
+  base::test::TestFuture<const std::string&> hint;
+  handler_->RequestAimHint(hint.GetCallback());
+  EXPECT_EQ("", hint.Get());
+}
+
+// Only the full WebUI omnibox gets the AIM hint from the handler, which then
+// records an impression of it.
+TEST_F(OmniboxPopupHandlerTest, RequestsAimHintOnlyForFullWebUIOmnibox) {
+  auto client = std::make_unique<TestOmniboxClient>();
+  TestingPrefServiceSimple pref_service;
+  omnibox::RegisterProfilePrefs(pref_service.registry());
+  EXPECT_CALL(*client, GetPrefs())
+      .WillRepeatedly(testing::Return(&pref_service));
+  EXPECT_CALL(testing::Const(*client), GetPrefs())
+      .WillRepeatedly(testing::Return(&pref_service));
+  auto omnibox_controller =
+      std::make_unique<OmniboxController>(std::move(client));
+  auto test_omnibox_view =
+      std::make_unique<TestOmniboxView>(omnibox_controller.get());
+  omnibox_controller->edit_model()->set_view(test_omnibox_view.get());
+  // Make AIM eligible and focus the omnibox, so that its placeholder is the
+  // AIM hint.
+  auto* provider_client = static_cast<FakeAutocompleteProviderClient*>(
+      omnibox_controller->autocomplete_controller()
+          ->autocomplete_provider_client());
+  EXPECT_CALL(*provider_client->mock_aim_eligibility_service(), IsAimEligible())
+      .WillRepeatedly(testing::Return(true));
+  omnibox_controller->edit_model()->OnSetFocus(/*control_down=*/false);
+  testing::NiceMock<MockOmniboxPopupPage> local_page;
+  handler_ = std::make_unique<OmniboxPopupHandler>(
+      mojo::PendingReceiver<omnibox_popup::mojom::PageHandler>(),
+      local_page.BindAndGetRemote(), web_contents(), omnibox_controller.get());
+
+  base::test::TestFuture<const std::string&> classic_omnibox_hint;
+  handler_->RequestAimHint(classic_omnibox_hint.GetCallback());
+  EXPECT_EQ("", classic_omnibox_hint.Get());
+  EXPECT_EQ(0, pref_service.GetInteger(omnibox::kAimHintTotalImpressions));
+
+  test_omnibox_view->set_is_full_webui_omnibox(true);
+  base::test::TestFuture<const std::string&> hint;
+  handler_->RequestAimHint(hint.GetCallback());
+  EXPECT_EQ(u"\u21E5 Press tab then enter to ask AI Mode",
+            base::UTF8ToUTF16(hint.Get()));
+  EXPECT_EQ(1, pref_service.GetInteger(omnibox::kAimHintTotalImpressions));
+
+  // Reset the handler to avoid dangling raw_ptr to the local
+  // omnibox_controller.
+  handler_.reset();
 }
 
 TEST_F(OmniboxPopupHandlerTest, SyncsDefaultSearchProviderPlaceholder) {

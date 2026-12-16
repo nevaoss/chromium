@@ -1697,7 +1697,7 @@ class WebUIToolbarLifecycleBrowserTest : public InProcessBrowserTest {
       LifecycleTestSetup& setup) {
     auto toolbar_view = std::make_unique<WebUIToolbarWebView>(
         &setup.mock_browser, chrome::BrowserCommandController::From(browser()),
-        /*location_bar=*/nullptr);
+        /*location_bar=*/nullptr, /*pane=*/nullptr);
     toolbar_view->ToolbarInitialized();
     return toolbar_view;
   }
@@ -2344,7 +2344,7 @@ IN_PROC_BROWSER_TEST_F(WebUIToolbarWebViewStabilityTest,
   // 1. Setup: Create the view.
   auto webui_toolbar_view = std::make_unique<WebUIToolbarWebView>(
       browser(), chrome::BrowserCommandController::From(browser()),
-      /*location_bar=*/nullptr);
+      /*location_bar=*/nullptr, /*pane=*/nullptr);
 
   content::WebContents* web_contents =
       webui_toolbar_view->GetWebViewForTesting()->GetWebContents();
@@ -2825,7 +2825,7 @@ IN_PROC_BROWSER_TEST_F(WebUIToolbarWebViewBrowserTest,
   };
 
   // Start with no pending push.
-  toolbar->FlushPendingToolbarStateForTesting();
+  toolbar->FlushPendingToolbarState();
   ASSERT_FALSE(is_push_pending());
 
   base::SimpleTestTickClock clock;
@@ -3288,6 +3288,15 @@ IN_PROC_BROWSER_TEST_F(WebUIToolbarWebViewBrowserTest,
   }));
   EXPECT_FALSE(top_container->IsPositionInWindowCaption(
       in_top_container(reload_center)));
+
+  // The WebUI toolbar spans the toolbar's vertical interior margins, so the
+  // strips above and below the controls are part of the draggable region too.
+  ASSERT_GT(reload_top * zoom, 1);
+  ASSERT_LT(reload_bottom * zoom, web_view->height() - 1);
+  EXPECT_TRUE(top_container->IsPositionInWindowCaption(
+      in_top_container(gfx::Point(reload_center.x(), 0))));
+  EXPECT_TRUE(top_container->IsPositionInWindowCaption(
+      in_top_container(gfx::Point(reload_center.x(), web_view->height() - 1))));
 }
 
 class WebUIToolbarLocationBarBrowserTest
@@ -4682,6 +4691,20 @@ IN_PROC_BROWSER_TEST_F(WebUIToolbarWebViewBrowserTest, RequestAccessButton) {
       extensions_bar::mojom::ExtensionActionId::NewRequestAccessButton(
           container->request_access_sequence_number_ - 1));
   EXPECT_FALSE(container->IsRequestAccessButtonShowingConfirmation());
+
+  // Pressing the button right after it was shown, changed or moved, as would
+  // happen if a click was aimed at whatever occupied its spot a moment ago,
+  // does nothing.
+  container->request_access_input_protector_.MaybeUpdateViewProtectedTimeStamp(
+      /*force=*/true);
+  container->ExecuteUserAction(
+      extensions_bar::mojom::ExtensionActionId::NewRequestAccessButton(
+          container->request_access_sequence_number_));
+  EXPECT_FALSE(container->IsRequestAccessButtonShowingConfirmation());
+
+  // Clear the protection so that the following click isn't dropped for having
+  // been made too soon after the button appeared.
+  container->request_access_input_protector_.ResetForTesting();
 
   // Click on request access button in WebUI.
   LeftClickExtensionButton(web_contents,
@@ -8112,6 +8135,48 @@ IN_PROC_BROWSER_TEST_F(WebUIToolbarFullyEnabledBrowserTest,
 
   AssertNoJsErrors();
 }
+
+// Tests that pressing an overflowed avatar button that has an explicit action
+// runs the action immediately, without waiting for the button to be shown.
+// ChromeOS only shows the avatar button for Incognito and Guest profiles, whose
+// button states outrank explicit states, so explicit actions never run there.
+#if !BUILDFLAG(IS_CHROMEOS)
+IN_PROC_BROWSER_TEST_F(WebUIToolbarFullyEnabledBrowserTest,
+                       AvatarExplicitActionRunsWhileOverflowed) {
+  BrowserWindowInterface* target_browser = browser();
+  InstallErrorListener();
+
+  ASSERT_TRUE(WaitForTrackedElementVisible(kToolbarAvatarButtonElementId,
+                                           target_browser));
+  AvatarToolbarButtonInterface* avatar =
+      GetWebUIToolbar(target_browser)->GetAvatarToolbarButtonInterface();
+  ASSERT_TRUE(avatar);
+
+  int action_count = 0;
+  base::ScopedClosureRunner reset_explicit_state =
+      avatar->SetExplicitButtonState(
+          u"Avatar button text",
+          /*accessibility_label=*/std::nullopt,
+          base::BindLambdaForTesting(
+              [&](bool /*is_source_accelerator*/) { ++action_count; }));
+
+  ASSERT_EQ(SetSpacerWidth(target_browser->GetWindow()->GetBounds().width(),
+                           target_browser),
+            true);
+  ASSERT_TRUE(WaitForTrackedElementHidden(kToolbarAvatarButtonElementId,
+                                          target_browser));
+
+  avatar->ButtonPressed(/*is_source_accelerator=*/false);
+  EXPECT_EQ(action_count, 1);
+
+  // Explicit actions don't anchor UI to the button, so it stays overflowed.
+  ASSERT_TRUE(FlushWebUIToolbarPipes(target_browser));
+  EXPECT_FALSE(
+      GetTrackedElement(kToolbarAvatarButtonElementId, target_browser));
+
+  AssertNoJsErrors();
+}
+#endif  // !BUILDFLAG(IS_CHROMEOS)
 
 IN_PROC_BROWSER_TEST_F(WebUIToolbarFullyEnabledBrowserTest,
                        AvatarRunWhenVisibleDuringInitialLoad) {

@@ -30,6 +30,7 @@
 #include "chrome/browser/ui/browser_commands.h"
 #include "chrome/browser/ui/browser_tabstrip.h"
 #include "chrome/browser/ui/browser_window.h"
+#include "chrome/browser/ui/waap/window_creation.h"
 #include "url/url_constants.h"
 #endif
 
@@ -88,7 +89,7 @@ WindowManagementTool::WindowManagementTool(Action action,
 
 WindowManagementTool::~WindowManagementTool() = default;
 
-void WindowManagementTool::Validate(ToolCallback callback) {
+void WindowManagementTool::Validate(DeprecatedToolCallback callback) {
   switch (action_) {
     case Action::kCreate:
       break;
@@ -116,7 +117,7 @@ void WindowManagementTool::Validate(ToolCallback callback) {
   std::move(callback).Run(MakeOkResult());
 }
 
-void WindowManagementTool::Invoke(ToolCallback callback) {
+void WindowManagementTool::Invoke(DeprecatedToolCallback callback) {
   // The callback is invoked from observing changes to the
   // BrowserWindowInterface instance.
   callback_ = std::move(callback);
@@ -135,7 +136,10 @@ void WindowManagementTool::Invoke(ToolCallback callback) {
           base::BindOnce(&WindowManagementTool::OnBrowserWindowCreated,
                          weak_ptr_factory_.GetWeakPtr()));
 #else
-      BrowserWindowInterface* browser = CreateBrowserWindow(std::move(params));
+      BrowserWindowInterface* browser =
+          waap::CreateBrowserWindowAndRecordCreationSource(
+              std::move(params),
+              waap::NewWindowCreationSource::kNewEmptyWindow);
       content::WebContents* web_contents =
           chrome::AddAndReturnTabAt(browser, GURL(url::kAboutBlankURL),
                                     /*index=*/-1, /*foreground=*/true);
@@ -260,8 +264,9 @@ WindowManagementTool::GetObservationDelayer(
   return nullptr;
 }
 
-void WindowManagementTool::UpdateTaskBeforeInvoke(ActorTask& task,
-                                                  ToolCallback callback) const {
+void WindowManagementTool::UpdateTaskBeforeInvoke(
+    ActorTask& task,
+    DeprecatedToolCallback callback) const {
   if (action_ == Action::kClose) {
     // If closing a window, ensure all acting tabs in this window are removed
     // from the acting set. In particular, this ensures the task isn't stopped

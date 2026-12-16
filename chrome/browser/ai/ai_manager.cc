@@ -12,7 +12,6 @@
 #include <vector>
 
 #include "base/check.h"
-#include "base/containers/fixed_flat_set.h"
 #include "base/containers/flat_set.h"
 #include "base/feature_list.h"
 #include "base/functional/bind.h"
@@ -27,6 +26,7 @@
 #include "base/types/expected.h"
 #include "base/types/optional_ref.h"
 #include "base/types/pass_key.h"
+#include "build/branding_buildflags.h"
 #include "build/build_config.h"
 #include "chrome/browser/ai/ai_context_bound_object.h"
 #include "chrome/browser/ai/ai_context_bound_object_set.h"
@@ -65,6 +65,7 @@
 #include "mojo/public/cpp/bindings/pending_remote.h"
 #include "mojo/public/cpp/bindings/remote_set.h"
 #include "services/network/public/mojom/permissions_policy/permissions_policy_feature.mojom.h"
+#include "services/on_device_model/public/cpp/buildflags.h"
 #include "services/on_device_model/public/cpp/capabilities.h"
 #include "services/on_device_model/public/cpp/features.h"
 #include "services/on_device_model/public/mojom/download_observer.mojom.h"
@@ -85,6 +86,12 @@
 #include "chrome/browser/ai/ai_embedding_gemma_v1_decision_model.h"
 #include "chrome/browser/ai/ai_language_model_decision_model.h"
 #endif  // !BUILDFLAG(IS_ANDROID)
+
+#if BUILDFLAG(USE_ON_DEVICE_MODEL_SERVICE) && BUILDFLAG(GOOGLE_CHROME_BRANDING)
+#include "chrome/browser/ai/ai_page_action_controller.h"
+#include "components/tabs/public/tab_interface.h"
+#include "content/public/browser/web_contents.h"
+#endif
 
 using blink::mojom::AILanguageCodePtr;
 
@@ -135,9 +142,6 @@ const char kOnDeviceAiSettingsDisabledWarning[] =
     "enable \"On-device AI\" in chrome://settings/ai.";
 
 const char kModelVersionParam[] = "model_version";
-
-// Eagerly initializes other downloadable APIs when any session type is created.
-BASE_FEATURE(kBuiltInAIEagerInit, base::FEATURE_ENABLED_BY_DEFAULT);
 
 blink::mojom::ModelAvailabilityCheckResult
 ConvertModelNotSupportedReasonToModelAvailabilityCheckResult(
@@ -209,6 +213,7 @@ ConvertModelEligibilityReasonToModelAvailabilityCheckResult(
     case optimization_guide::mojom::ModelUnavailableReason::kPendingUsage:
       return blink::mojom::ModelAvailabilityCheckResult::kDownloadable;
     case optimization_guide::mojom::ModelUnavailableReason::kNotSupported:
+    case optimization_guide::mojom::ModelUnavailableReason::kTransientError:
       return ConvertModelNotSupportedReasonToModelAvailabilityCheckResult(
           detailed_reason);
   }
@@ -272,6 +277,19 @@ bool UsesThinkingMode(
           blink::mojom::AILanguageModelThinkingEffort::kNone;
   return sets_effort || HasThoughtType(options.expected_inputs) ||
          HasThoughtType(options.expected_outputs);
+}
+
+// Returns whether streaming thought outputs to the page is enabled. Gated
+// behind `enable_thought_outputs` separately from hidden thinking effort.
+bool IsThoughtOutputsEnabled() {
+  // Keep `const` (not `constexpr`): `kAIPromptAPIThinkingMode` is `dllimport`
+  // on Windows component builds, so its address is not a constant expression.
+  const base::FeatureParam<bool> kEnableThoughtOutputs{
+      &blink::features::kAIPromptAPIThinkingMode, "enable_thought_outputs",
+      false};
+  return base::FeatureList::IsEnabled(
+             blink::features::kAIPromptAPIThinkingMode) &&
+         kEnableThoughtOutputs.Get();
 }
 
 on_device_model::Capabilities GetExpectedInputCapabilities(
@@ -606,8 +624,8 @@ bool IsLanguageInSet(const blink::mojom::AILanguageCodePtr& language,
 // Checks if the provided options satisfy the requirements for the 'speed'
 // performance preference:
 // 1. Languages must be supported for speed preference.
-// 2. Type must be TLDR or KeyPoints. 3. Length must be short or medium.
-// 4. `shared_context` must not be specified.
+// 2. Type must not be Teaser.
+// 3. `shared_context` must not be specified.
 // TODO(crbug.com/508631503): In the long term, model configs should express
 // the subset of supported options, and this matching code should be more
 // generalized.
@@ -617,7 +635,6 @@ enum class SpeedPreferenceIncompatibilityReason {
   kContextLanguageNotSupported,
   kSharedContextNotSupported,
   kTypeNotSupported,
-  kLengthNotSupported,
   kManifestBrokerDisabled,
 };
 
@@ -654,16 +671,9 @@ IsSpeedPreferenceCompatible(
         SpeedPreferenceIncompatibilityReason::kSharedContextNotSupported);
   }
 
-  if (options->type != blink::mojom::AISummarizerType::kTLDR &&
-      options->type != blink::mojom::AISummarizerType::kKeyPoints) {
+  if (options->type == blink::mojom::AISummarizerType::kTeaser) {
     return base::unexpected(
         SpeedPreferenceIncompatibilityReason::kTypeNotSupported);
-  }
-
-  if (options->length != blink::mojom::AISummarizerLength::kShort &&
-      options->length != blink::mojom::AISummarizerLength::kMedium) {
-    return base::unexpected(
-        SpeedPreferenceIncompatibilityReason::kLengthNotSupported);
   }
 
   return base::ok();
@@ -822,11 +832,6 @@ std::vector<AIManager::DecisionModelBackend> GetEnabledDecisionModelBackends() {
 
 }  // namespace
 
-// Feature flag for enabling foundational models in the AI API, requires the
-// field param kModelVersionParam to specify the model version. Example:
-// --enable-features=AIApiFoundationalModel:model_version/v4
-BASE_FEATURE(kAIApiFoundationalModel, base::FEATURE_DISABLED_BY_DEFAULT);
-
 AIManager::AIManager(content::BrowserContext* browser_context,
                      content::RenderFrameHost* rfh)
     : context_bound_object_set_(GetPriorityFromVisibility(rfh)),
@@ -908,10 +913,12 @@ void AIManager::CanCreateLanguageModel(
       }
       input_capabilities.Put(on_device_model::CapabilityFlags::kToolUse);
     }
-    // Check if Thinking Mode is used without the feature flag.
-    if (UsesThinkingMode(*options) &&
-        !base::FeatureList::IsEnabled(
-            blink::features::kAIPromptAPIThinkingMode)) {
+    // Check if Thinking Mode or thought outputs are used without their flags.
+    if ((UsesThinkingMode(*options) &&
+         !base::FeatureList::IsEnabled(
+             blink::features::kAIPromptAPIThinkingMode)) ||
+        (HasThoughtType(options->expected_outputs) &&
+         !IsThoughtOutputsEnabled())) {
       std::move(callback).Run(blink::mojom::ModelAvailabilityCheckResult::
                                   kUnavailableModelAdaptationNotAvailable);
       return;
@@ -1111,10 +1118,12 @@ void AIManager::CreateLanguageModelInternal(
     receivers_.ReportBadMessage("Invalid output types");
     return;
   }
-  // Check if Thinking Mode is used without the feature flag.
-  if (UsesThinkingMode(*options) &&
-      !base::FeatureList::IsEnabled(
-          blink::features::kAIPromptAPIThinkingMode)) {
+  // Check if Thinking Mode or thought outputs are used without their flags.
+  if ((UsesThinkingMode(*options) &&
+       !base::FeatureList::IsEnabled(
+           blink::features::kAIPromptAPIThinkingMode)) ||
+      (HasThoughtType(options->expected_outputs) &&
+       !IsThoughtOutputsEnabled())) {
     mojo::Remote<blink::mojom::AIManagerCreateLanguageModelClient>
         client_remote(std::move(client));
     on_device_ai::SendClientRemoteError(
@@ -1144,6 +1153,7 @@ void AIManager::CreateLanguageModelInternal(
   model_client->solution().CreateSession(
       session.InitWithNewPipeAndPassReceiver(), params.Clone());
 
+  const auto base_model = model_client->base_model();
   auto model = std::make_unique<AILanguageModel>(
       context_bound_object_set_, std::move(params), std::move(model_client),
       std::move(session),
@@ -1161,10 +1171,7 @@ void AIManager::CreateLanguageModelInternal(
                     std::move(client));
 
   context_bound_object_set_.AddContextBoundObject(std::move(model));
-
-  tried_init_.insert(optimization_guide::mojom::OnDeviceFeature::kPromptApi);
-  // Eagerly initialize other features, now that one successfully initialized.
-  MaybeTryEagerInit();
+  OnModelSessionCreated(base_model);
 }
 
 void AIManager::CanCreateSummarizer(
@@ -1335,7 +1342,6 @@ AIManager::CreateSummarizerSessionCallback(
     mojo::PendingRemote<blink::mojom::AIManagerCreateSummarizerClient> client) {
   optimization_guide::MultimodalMessage initial_request =
       AISummarizer::ToInitialRequest(options);
-  tried_init_.insert(optimization_guide::mojom::OnDeviceFeature::kSummarize);
 
   return base::BindOnce(&AIManager::OnSessionCreated<
                             AISummarizer, blink::mojom::AISummarizer,
@@ -1419,8 +1425,6 @@ void AIManager::CreateProofreader(
                          blink::mojom::AIProofreaderCreateOptionsPtr>,
                      weak_factory_.GetWeakPtr(), std::move(options),
                      /*initial_request=*/std::nullopt, std::move(client));
-  tried_init_.insert(
-      optimization_guide::mojom::OnDeviceFeature::kProofreaderApi);
   model_broker_client_->CreateSession(
       optimization_guide::mojom::OnDeviceFeature::kProofreaderApi,
       ::optimization_guide::SessionConfigParams{}, std::move(callback));
@@ -1559,8 +1563,6 @@ void AIManager::CreateWriter(
                                    blink::mojom::AIWriterCreateOptionsPtr>,
       weak_factory_.GetWeakPtr(), std::move(options),
       std::move(initial_request), std::move(client));
-  tried_init_.insert(
-      optimization_guide::mojom::OnDeviceFeature::kWritingAssistanceApi);
   if (base::FeatureList::IsEnabled(
           optimization_guide::kOptimizationGuideManifestBroker)) {
     model_broker_client_->GetConfig(
@@ -1661,8 +1663,6 @@ void AIManager::CreateRewriter(
                                    blink::mojom::AIRewriterCreateOptionsPtr>,
       weak_factory_.GetWeakPtr(), std::move(options),
       std::move(initial_request), std::move(client));
-  tried_init_.insert(
-      optimization_guide::mojom::OnDeviceFeature::kWritingAssistanceApi);
   if (base::FeatureList::IsEnabled(
           optimization_guide::kOptimizationGuideManifestBroker)) {
     model_broker_client_->GetConfig(
@@ -1792,8 +1792,7 @@ void AIManager::OnSessionCreated(
     return;
   }
 
-  // Eagerly initialize other features, now that one successfully initialized.
-  MaybeTryEagerInit();
+  OnModelSessionCreated(session->GetBaseModel());
 
   if (initial_request.has_value()) {
     auto initial_request_copy = initial_request.value().Clone();
@@ -1886,24 +1885,19 @@ void AIManager::OnInitialInputSet(
   client_remote->OnResult(std::move(pending_remote), context_window);
 }
 
-void AIManager::MaybeTryEagerInit() {
-  if (!base::FeatureList::IsEnabled(kBuiltInAIEagerInit)) {
-    return;
-  }
-  // Initialize other features when one is used. This presumes a large common
-  // model download completed with the first feature usage, and other features
-  // just need lightweight configuration downloads to become readily available
-  // for usage on this device.
-  AIContextBoundObjectSet empty(on_device_model::mojom::Priority::kBackground);
-  for (optimization_guide::mojom::OnDeviceFeature feature :
-       {optimization_guide::mojom::OnDeviceFeature::kPromptApi,
-        optimization_guide::mojom::OnDeviceFeature::kSummarize,
-        optimization_guide::mojom::OnDeviceFeature::kWritingAssistanceApi}) {
-    // TODO(crbug.com/447192715): Gate on runtime determined component size.
-    if (tried_init_.insert(feature).second && model_broker_client_) {
-      model_broker_client_->RequestAssetsFor(feature);
+void AIManager::OnModelSessionCreated(
+    optimization_guide::OnDeviceBaseModel base_model) {
+#if BUILDFLAG(USE_ON_DEVICE_MODEL_SERVICE) && BUILDFLAG(GOOGLE_CHROME_BRANDING)
+  if (auto* web_contents = content::WebContents::FromRenderFrameHost(
+          rfh_.AsRenderFrameHostIfValid())) {
+    if (auto* tab = tabs::TabInterface::MaybeGetFromContents(web_contents)) {
+      if (auto* controller =
+              AIPageActionController::From(tab->GetBrowserWindowInterface())) {
+        controller->OnModelSessionCreated(base_model, tab);
+      }
     }
   }
+#endif
 }
 
 template <typename OptionsPtrType>
@@ -2337,14 +2331,12 @@ void AIManager::OnDecisionModelLanguageModelReady(
         client_remote->OnSessionCreated(std::move(pending_remote));
       },
       std::move(client_remote), std::move(pending_remote));
+  const auto base_model = model_client->base_model();
   context_bound_object_set_.AddContextBoundObject(
       std::make_unique<AILanguageModelDecisionModel>(
-          context_bound_object_set_, std::move(schema), model_client,
+          context_bound_object_set_, std::move(schema), std::move(model_client),
           std::move(receiver), std::move(on_ready)));
-
-  tried_init_.insert(optimization_guide::mojom::OnDeviceFeature::kPromptApi);
-  // Eagerly initialize other features, now that one successfully initialized.
-  MaybeTryEagerInit();
+  OnModelSessionCreated(base_model);
 }
 
 void AIManager::CreateEmbeddingGemmaV1DecisionModel(

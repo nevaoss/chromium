@@ -41,6 +41,7 @@
 #include "base/memory/read_only_shared_memory_region.h"
 #include "base/memory/structured_shared_memory.h"
 #include "base/memory/unsafe_shared_memory_region.h"
+#include "base/memory_coordinator/memory_pressure_source.h"
 #include "base/message_loop/message_pump_type.h"
 #include "base/metrics/histogram_base.h"
 #include "base/metrics/histogram_functions.h"
@@ -1691,7 +1692,7 @@ RenderProcessHost* RenderProcessHostImpl::CreateRenderProcessHost(
 
   if (site_instance &&
       GetContentClient()->browser()->DisallowV8FeatureFlagOverridesForSite(
-          site_instance->GetSiteInfo().GetProcessLockURL())) {
+          site_instance->GetSiteInfo().site_url())) {
     flags |= RenderProcessFlags::kDisallowV8FeatureFlagOverrides;
   }
 
@@ -2325,8 +2326,12 @@ void RenderProcessHostImpl::InitializeChannelProxy() {
 
   // Must register after binding `child_process_`.
   if (!run_renderer_in_process()) {
-    memory_pressure_listener_registration_.emplace(
-        base::MemoryPressureListenerTag::kRenderProcessHostImpl, this);
+    if (auto* memory_pressure_source = base::MemoryPressureSource::MaybeGet()) {
+      memory_pressure_subscription_ =
+          memory_pressure_source->AddCallback(base::BindRepeating(
+              &RenderProcessHostImpl::OnMemoryPressureLevelUpdated,
+              base::Unretained(this)));
+    }
   }
 }
 
@@ -2995,7 +3000,7 @@ void RenderProcessHostImpl::RegisterCoordinatorClient(
   coordinator_connector_receiver_.reset();
 }
 
-void RenderProcessHostImpl::OnMemoryPressure(
+void RenderProcessHostImpl::OnMemoryPressureLevelUpdated(
     base::MemoryPressureLevel memory_pressure_level) {
   // Match the existing behavior of only sending the memory pressure level on
   // select platforms.
@@ -3374,6 +3379,9 @@ void RenderProcessHostImpl::ShutdownForBadMessage(
     std::string site_isolation_mode;
     if (SiteIsolationPolicy::UseDedicatedProcessesForAllSites())
       site_isolation_mode += "spp ";
+    if (SiteIsolationPolicy::UseDedicatedProcessesForAllSitesExceptAds()) {
+      site_isolation_mode += "spp-ads ";
+    }
     if (SiteIsolationPolicy::AreIsolatedOriginsEnabled())
       site_isolation_mode += "io ";
     if (SiteIsolationPolicy::IsStrictOriginIsolationEnabled())
@@ -3721,7 +3729,7 @@ void RenderProcessHostImpl::NotifyRendererOfLockedStateUpdate() {
           switches::kDisableWebSecurity));
 
   if (GetContentClient()->browser()->IsWebUIBundledCodeCachingEnabled(
-          process_lock.GetProcessLockURL())) {
+          process_lock.site_url())) {
     auto url_to_code_cache_map =
         GetContentClient()->browser()->GetWebUIResourceUrlToCodeCacheMap();
     if (!url_to_code_cache_map.empty()) {
@@ -4579,7 +4587,6 @@ void RenderProcessHostImpl::Cleanup() {
   TRACE_EVENT("shutdown", "RenderProcessHostImpl::Cleanup",
               ChromeTrackEvent::kRenderProcessHost, *this);
   CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M152);
-  base::UmaHistogramBoolean("BrowserRenderProcessHost.Cleanup.Total", true);
   // Keep the one renderer thread around forever in single process mode.
   if (run_renderer_in_process()) {
     return;
@@ -5083,7 +5090,7 @@ bool RenderProcessHostImpl::IsSuitableHost(
   // can't be reused.
   if (host->DisallowV8FeatureFlagOverrides() !=
       GetContentClient()->browser()->DisallowV8FeatureFlagOverridesForSite(
-          site_info.GetProcessLockURL())) {
+          site_info.site_url())) {
     return false;
   }
 

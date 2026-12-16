@@ -432,6 +432,9 @@ class ContextualSearchboxHandler
       std::map<std::string, std::string> additional_params,
       bool is_voice_search);
 
+  // When this handler opted in to dynamic AIM fulfillment, opens AIM or the
+  // Search results page as the input state model and `additional_params`
+  // decide.
   void ComputeAndOpenQueryUrl(
       const std::string& query_text,
       ui::mojom::WindowOpenDisposition disposition,
@@ -604,6 +607,10 @@ class ContextualSearchboxHandler
 
   std::unique_ptr<ContextualSearchboxTabFaviconHelper> tab_favicon_helper_;
   base::CallbackListSubscription aim_eligibility_subscription_;
+
+  // Passes the server SRP input mode from `AimEligibilityService` to the
+  // `InputStateModel` if opted in to dynamic AIM fulfillment.
+  void UpdateServerSrpInputMode();
 
   // Whether `OptInToDynamicAimFulfillment()` was called.
   bool opted_in_to_dynamic_aim_fulfillment_ = false;

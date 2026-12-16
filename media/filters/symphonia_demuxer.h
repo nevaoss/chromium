@@ -11,6 +11,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "base/functional/callback.h"
@@ -64,7 +65,8 @@ struct SymphoniaTrackInfo;
 // - Seeking, aborting reads, and enabling/disabling tracks.
 //
 // What does not work yet:
-// - Video tracks - ignored; TODO(crbug.com/583934381).
+// - Video tracks - files with video fall back (see below), or are played audio
+//   only if no fallback is available; TODO(crbug.com/583934381).
 // - Encrypted media - `encrypted_media_init_data_cb` is never invoked;
 //   TODO(crbug.com/583935700).
 // - Mid-stream config changes (TODO(crbug.com/583935452),
@@ -77,11 +79,33 @@ struct SymphoniaTrackInfo;
 //   current demuxing position; TODO(crbug.com/583935964).
 class MEDIA_EXPORT SymphoniaDemuxer : public Demuxer {
  public:
+  // Outcome of `Initialize()`, recorded to the
+  // Media.Audio.Symphonia.DemuxerInitResult histogram. These values are
+  // persisted to logs. Entries should not be renumbered and numeric values
+  // should never be reused.
+  // LINT.IfChange(SymphoniaDemuxerInitResult)
+  enum class InitOutcome {
+    kSuccess = 0,
+    kFallbackSniffedContainerDisabled = 1,
+    kFallbackProbedContainerDisabled = 2,
+    kFallbackVideoTrack = 3,
+    kError = 4,
+    kMaxValue = kError,
+  };
+  // LINT.ThenChange(//tools/metrics/histograms/metadata/media/enums.xml:SymphoniaDemuxerInitResult)
+
+  // If `allow_fallback` is true, initialization reports
+  // `DEMUXER_ERROR_SYMPHONIA_UNSUPPORTED` for media that Symphonia demuxing is
+  // not enabled for (see `IsSymphoniaDemuxingEnabledForContainer()`) or that
+  // has a video track, after releasing `data_source` without stopping it, so
+  // the owner can play it with another demuxer. If false, Symphonia demuxes
+  // whatever it can, and other media fails with a regular error.
   SymphoniaDemuxer(const scoped_refptr<base::SequencedTaskRunner>& task_runner,
                    DataSource* data_source,
                    const EncryptedMediaInitDataCB& encrypted_media_init_data_cb,
                    MediaTracksUpdatedCB media_tracks_updated_cb,
-                   std::unique_ptr<MediaLog> media_log);
+                   std::unique_ptr<MediaLog> media_log,
+                   bool allow_fallback);
 
   SymphoniaDemuxer(const SymphoniaDemuxer&) = delete;
   SymphoniaDemuxer& operator=(const SymphoniaDemuxer&) = delete;
@@ -124,14 +148,28 @@ class MEDIA_EXPORT SymphoniaDemuxer : public Demuxer {
     rust::Box<SymphoniaDemuxerBridge> demuxer_bridge;
   };
 
-  // The probe result, or Symphonia's error message if probing failed.
-  using InitResultOrError = base::expected<InitResult, std::string>;
+  // Why initialization failed on the blocking task runner.
+  struct InitFailure {
+    // `DEMUXER_ERROR_SYMPHONIA_UNSUPPORTED` means Symphonia demuxing is not
+    // enabled for `sniffed_container`.
+    PipelineStatus status;
+    // The container found at the start of the stream, or `kContainerUnknown`
+    // if the stream could not be read.
+    container_names::MediaContainerName sniffed_container =
+        container_names::MediaContainerName::kContainerUnknown;
+  };
+
+  // The probe result, or why initialization failed.
+  using InitResultOrError = base::expected<InitResult, InitFailure>;
 
   // Runs on `blocking_task_runner`. Asks Symphonia to probe the container
-  // read through `source_bridge`.
+  // read through `source_bridge`. If `allow_fallback` is true, first checks
+  // that Symphonia demuxing is enabled for the container at the start of the
+  // stream.
   static InitResultOrError InitializeOnBlockingSequence(
       const scoped_refptr<base::SequencedTaskRunner>& blocking_task_runner,
-      SymphoniaDataSourceBridge* source_bridge);
+      SymphoniaDataSourceBridge* source_bridge,
+      bool allow_fallback);
 
   // Creates a stream for an audio `track`, adding it to `media_tracks`. Tracks
   // with an unsupported codec or an invalid config are skipped.
@@ -157,10 +195,20 @@ class MEDIA_EXPORT SymphoniaDemuxer : public Demuxer {
   // Reports a fatal error to the `DemuxerHost`.
   void OnDemuxerError(PipelineStatus status);
 
+  // Completes initialization with `DEMUXER_ERROR_SYMPHONIA_UNSUPPORTED` so that
+  // `DemuxerManager` falls back to FFmpegDemuxer, and records `outcome` and
+  // `container` to UMA. Releases `data_source_` without stopping it, so the
+  // fallback demuxer can read it.
+  void FailInitializationForFallback(
+      InitOutcome outcome,
+      container_names::MediaContainerName container,
+      std::string_view reason);
+
   const scoped_refptr<base::SequencedTaskRunner> media_task_runner_;
   const scoped_refptr<base::SequencedTaskRunner> blocking_task_runner_;
   const MediaTracksUpdatedCB media_tracks_updated_cb_;
   const std::unique_ptr<MediaLog> media_log_;
+  const bool allow_fallback_;
 
   raw_ptr<DataSource> data_source_ = nullptr;
   raw_ptr<DemuxerHost> host_ = nullptr;

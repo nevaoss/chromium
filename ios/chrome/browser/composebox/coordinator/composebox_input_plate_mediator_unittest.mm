@@ -48,7 +48,6 @@
 #import "ios/chrome/browser/cobrowse/shared/metrics/assistant_aim_metrics_constants.h"
 #import "ios/chrome/browser/cobrowse/shared/metrics/assistant_aim_metrics_recorder.h"
 #import "ios/chrome/browser/composebox/coordinator/composebox_input_plate_mediator+testing.h"
-#import "ios/chrome/browser/composebox/coordinator/composebox_mode_holder.h"
 #import "ios/chrome/browser/composebox/coordinator/composebox_url_loader.h"
 #import "ios/chrome/browser/composebox/debugger/composebox_debugger_event.h"
 #import "ios/chrome/browser/composebox/debugger/composebox_debugger_logger.h"
@@ -115,6 +114,9 @@
 @property(nonatomic, assign) BOOL showedSnackbarForItemUploadDidFail;
 @property(nonatomic, assign) NSUInteger reloadAutocompleteCallCount;
 @property(nonatomic, assign) BOOL lastReloadAutocompleteRestarting;
+@property(nonatomic, weak) ComposeboxInputPlateMediator* mediator;
+@property(nonatomic, strong) ComposeboxUIInputState* lastDelegateUIInputState;
+@property(nonatomic, assign) NSUInteger uiStateUpdateCallCount;
 @end
 
 @implementation TestComposeboxInputPlateMediatorDelegate
@@ -130,6 +132,8 @@
   _showedSnackbarForItemUploadDidFail = YES;
 }
 - (void)inputStateManagerDidUpdateUIState {
+  _uiStateUpdateCallCount++;
+  _lastDelegateUIInputState = [self.mediator currentUIInputState];
 }
 @end
 
@@ -294,9 +298,9 @@ class ComposeboxInputPlateMediatorTest : public PlatformTest {
  protected:
   explicit ComposeboxInputPlateMediatorTest(
       web::WebTaskEnvironment::TimeSource time_source)
-      : task_environment_(time_source),
-        scoped_variations_ids_provider_(
-            variations::VariationsIdsProvider::Mode::kUseSignedInState) {}
+      : scoped_variations_ids_provider_(
+            variations::VariationsIdsProvider::Mode::kUseSignedInState),
+        task_environment_(time_source) {}
   void SetUp() override {
     PlatformTest::SetUp();
     omnibox::RegisterProfilePrefs(pref_service_.registry());
@@ -520,6 +524,24 @@ class ComposeboxInputPlateMediatorTest : public PlatformTest {
     return web_state_ptr;
   }
 
+  // Returns the `omnibox::ToolMode` corresponding to `mode`.
+  omnibox::ToolMode ToolModeForComposeboxMode(ComposeboxMode mode) {
+    switch (mode) {
+      case ComposeboxMode::kAIM:
+        return omnibox::ToolMode::TOOL_MODE_AIM;
+      case ComposeboxMode::kImageGeneration:
+        return omnibox::ToolMode::TOOL_MODE_IMAGE_GEN;
+      case ComposeboxMode::kCanvas:
+        return omnibox::ToolMode::TOOL_MODE_CANVAS;
+      case ComposeboxMode::kDeepSearch:
+        return omnibox::ToolMode::TOOL_MODE_DEEP_SEARCH;
+      case ComposeboxMode::kPTM:
+        return omnibox::ToolMode::TOOL_MODE_GEMINI_PRO;
+      case ComposeboxMode::kRegularSearch:
+        return omnibox::ToolMode::TOOL_MODE_UNSPECIFIED;
+    }
+  }
+
   // Creates a `ComposeboxInputPlateMediator` configured with `session`,
   // `entrypoint`, and `mode`. The caller is responsible for calling
   // `-disconnect` on the returned mediator before teardown.
@@ -530,8 +552,6 @@ class ComposeboxInputPlateMediatorTest : public PlatformTest {
       CobrowseBrowserAgent* cobrowse_browser_agent = nullptr,
       id<BrowserCoordinatorCommands> browser_coordinator_handler = nil,
       id<SceneCommands> scene_handler = nil) {
-    ComposeboxModeHolder* mode_holder = [[ComposeboxModeHolder alloc] init];
-    mode_holder.mode = mode;
     ComposeboxInputPlateMediator* mediator =
         [[ComposeboxInputPlateMediator alloc]
             initWithContextualSearchSession:std::move(session)
@@ -539,7 +559,6 @@ class ComposeboxInputPlateMediatorTest : public PlatformTest {
                               faviconLoader:nullptr
                      persistTabContextAgent:nullptr
                                 isIncognito:NO
-                                 modeHolder:mode_holder
                          templateURLService:template_url_service()
                       aimEligibilityService:aim_eligibility_service_.get()
                                 prefService:&pref_service_
@@ -550,16 +569,30 @@ class ComposeboxInputPlateMediatorTest : public PlatformTest {
                                  entrypoint:entrypoint];
     [mediator
         setPageContextWrapperFactoryForTesting:page_context_wrapper_factory_];
+    if (mode != ComposeboxMode::kRegularSearch) {
+      [mediator setToolMode:ToolModeForComposeboxMode(mode)];
+      EXPECT_EQ([mediator composeboxMode], mode);
+    }
     return mediator;
   }
 
-  // Creates a `ComposeboxInputPlateMediator` without a contextual search
-  // session, configured with `entrypoint` and `mode`. The caller is responsible
-  // for calling `-disconnect` on the returned mediator before teardown.
+  // Creates a `ComposeboxInputPlateMediator` configured with `entrypoint` and
+  // `mode`. Creates a backing contextual search session when `mode` requires
+  // server input state initialization. The caller is responsible for calling
+  // `-disconnect` on the returned mediator before teardown.
   ComposeboxInputPlateMediator* CreateMediator(
       ComposeboxEntrypoint entrypoint = ComposeboxEntrypoint::kCobrowse,
       ComposeboxMode mode = ComposeboxMode::kRegularSearch) {
-    return CreateMediator(/*session=*/nullptr, entrypoint, mode);
+    std::unique_ptr<contextual_search::ContextualSearchSessionHandle> session;
+    if (mode != ComposeboxMode::kRegularSearch) {
+      auto config_params = std::make_unique<
+          contextual_search::ContextualSearchContextController::ConfigParams>();
+      session = service_->CreateSession(
+          std::move(config_params),
+          contextual_search::ContextualSearchSource::kUnknown, std::nullopt);
+      session->CheckSearchContentSharingSettings(&pref_service_);
+    }
+    return CreateMediator(std::move(session), entrypoint, mode);
   }
 
   void SetCreateImageEligible(bool createImagesEligible,
@@ -626,6 +659,7 @@ class ComposeboxInputPlateMediatorTest : public PlatformTest {
     scoped_feature_list_.InitWithFeatures(enabled_features, disabled_features);
   }
 
+  variations::test::ScopedVariationsIdsProvider scoped_variations_ids_provider_;
   web::WebTaskEnvironment task_environment_;
   TestingPrefServiceSimple pref_service_;
   base::RepeatingClosure aim_eligibility_callback_;
@@ -651,7 +685,6 @@ class ComposeboxInputPlateMediatorTest : public PlatformTest {
   ComposeboxInputPlateMediator* mediator_;
   base::test::ScopedFeatureList scoped_feature_list_;
   omnibox::SearchboxConfig searchbox_config_;
-  variations::test::ScopedVariationsIdsProvider scoped_variations_ids_provider_;
 };
 
 TEST_F(ComposeboxInputPlateMediatorTest, ShowsSendButtonWithAttachments) {
@@ -824,6 +857,43 @@ TEST_F(ComposeboxInputPlateMediatorTest,
   EXPECT_TRUE([consumer_ showsControls:ComposeboxInputPlateControls::kPlus]);
 }
 
+// Tests that selecting a tool leaves compact mode, which shows the leading
+// image again.
+TEST_F(ComposeboxInputPlateMediatorTest, SelectingToolLeavesCompactMode) {
+  SetAIMEligible(true);
+  SetDSEGoogle(true);
+  SetCanvasEligible(true);
+  SetOmniboxText(u"some text");
+  ASSERT_FALSE(
+      [consumer_ showsControls:ComposeboxInputPlateControls::kLeadingImage]);
+
+  [mediator_ setToolMode:omnibox::ToolMode::TOOL_MODE_CANVAS];
+
+  EXPECT_TRUE(
+      [consumer_ showsControls:ComposeboxInputPlateControls::kLeadingImage]);
+}
+
+// Tests that toggling a server tool without a dedicated `ComposeboxMode` in
+// Cobrowse leaves compact mode, enabling multimodal controls.
+TEST_F(ComposeboxInputPlateMediatorTest,
+       TogglingServerToolInCobrowseLeavesCompactMode) {
+  [mediator_ disconnect];
+  SetAIMEligible(true);
+  SetDSEGoogle(true);
+  mediator_ =
+      CreateMediator(ComposeboxEntrypoint::kCobrowse, ComposeboxMode::kAIM);
+  mediator_.consumer = consumer_;
+  SetToolAllowed(omnibox::ToolMode::TOOL_MODE_DEEP_BROWSE);
+  ForwardSearchboxConfig();
+  SetOmniboxText(u"some text");
+  ASSERT_FALSE([consumer_ showsControls:ComposeboxInputPlateControls::kPlus]);
+
+  [mediator_ toggleToolMode:omnibox::ToolMode::TOOL_MODE_DEEP_BROWSE
+           activationSource:AiModeActivationSource::kToolMenu];
+
+  EXPECT_TRUE([consumer_ showsControls:ComposeboxInputPlateControls::kPlus]);
+}
+
 // Tests that the mediator forwards background/foreground notifications to the
 // contextual search session.
 TEST_F(ComposeboxInputPlateMediatorTest,
@@ -957,7 +1027,7 @@ TEST_F(ComposeboxInputPlateMediatorTest, AwaitingSignalsSetOnFocus) {
   ComposeboxFocusParams* params = [[ComposeboxFocusParams alloc]
       initWithEntrypoint:ComposeboxEntrypoint::kOther
                    query:nil
-                toolMode:ComposeboxMode::kRegularSearch
+                toolMode:omnibox::ToolMode::TOOL_MODE_UNSPECIFIED
                modelMode:omnibox::ModelMode::MODEL_MODE_UNSPECIFIED
           attachmentList:selection];
 
@@ -984,7 +1054,7 @@ TEST_F(ComposeboxInputPlateMediatorTest, AwaitingSignalsClearedOnItemRemoval) {
   ComposeboxFocusParams* params = [[ComposeboxFocusParams alloc]
       initWithEntrypoint:ComposeboxEntrypoint::kOther
                    query:nil
-                toolMode:ComposeboxMode::kRegularSearch
+                toolMode:omnibox::ToolMode::TOOL_MODE_UNSPECIFIED
                modelMode:omnibox::ModelMode::MODEL_MODE_UNSPECIFIED
           attachmentList:selection];
 
@@ -1021,7 +1091,7 @@ TEST_F(ComposeboxInputPlateMediatorTest, AwaitingSignalsClearedOnItemError) {
   ComposeboxFocusParams* params = [[ComposeboxFocusParams alloc]
       initWithEntrypoint:ComposeboxEntrypoint::kOther
                    query:nil
-                toolMode:ComposeboxMode::kRegularSearch
+                toolMode:omnibox::ToolMode::TOOL_MODE_UNSPECIFIED
                modelMode:omnibox::ModelMode::MODEL_MODE_UNSPECIFIED
           attachmentList:selection];
 
@@ -1059,7 +1129,7 @@ TEST_F(ComposeboxInputPlateMediatorTest,
   ComposeboxFocusParams* params = [[ComposeboxFocusParams alloc]
       initWithEntrypoint:ComposeboxEntrypoint::kOther
                    query:nil
-                toolMode:ComposeboxMode::kRegularSearch
+                toolMode:omnibox::ToolMode::TOOL_MODE_UNSPECIFIED
                modelMode:omnibox::ModelMode::MODEL_MODE_UNSPECIFIED
           attachmentList:selection];
 
@@ -1099,7 +1169,7 @@ TEST_F(ComposeboxInputPlateMediatorTest, LogsOmniboxMetricOnNTP) {
   ComposeboxFocusParams* params = [[ComposeboxFocusParams alloc]
       initWithEntrypoint:ComposeboxEntrypoint::kOther
                    query:nil
-                toolMode:ComposeboxMode::kRegularSearch
+                toolMode:omnibox::ToolMode::TOOL_MODE_UNSPECIFIED
                modelMode:omnibox::ModelMode::MODEL_MODE_UNSPECIFIED
           attachmentList:nil];
   [mediator_ applyFocusParams:params];
@@ -1135,7 +1205,7 @@ TEST_F(ComposeboxInputPlateMediatorTest, LogsOmniboxMetricOnStartSurface) {
   ComposeboxFocusParams* params = [[ComposeboxFocusParams alloc]
       initWithEntrypoint:ComposeboxEntrypoint::kOther
                    query:nil
-                toolMode:ComposeboxMode::kRegularSearch
+                toolMode:omnibox::ToolMode::TOOL_MODE_UNSPECIFIED
                modelMode:omnibox::ModelMode::MODEL_MODE_UNSPECIFIED
           attachmentList:nil];
   [mediator_ applyFocusParams:params];
@@ -1169,6 +1239,7 @@ TEST_F(ComposeboxInputPlateMediatorTest,
   NewTabPageTabHelper::FromWebState(active_web_state)
       ->SetShowStartSurface(false);
 
+  SetAIMEligible(true);
   ComposeboxInputPlateMediator* test_mediator =
       CreateMediator(ComposeboxEntrypoint::kNTPFakebox, ComposeboxMode::kAIM);
   FakeComposeboxURLLoader* fake_loader = [[FakeComposeboxURLLoader alloc] init];
@@ -1181,6 +1252,8 @@ TEST_F(ComposeboxInputPlateMediatorTest,
                        destinationURL:GURL("https://google.com")
                         URLLoadParams:load_params
                          isSearchType:YES];
+  ASSERT_TRUE(
+      base::test::RunUntil([&]() { return fake_loader.loadedURL.is_valid(); }));
 
   histogram_tester.ExpectUniqueSample(
       kActionOnHomeHistogram, static_cast<int>(IOSHomeActionType::kOmnibox), 1);
@@ -1309,6 +1382,7 @@ TEST_F(ComposeboxInputPlateMediatorTest,
   ON_CALL(*raw_mock, GetController())
       .WillByDefault(testing::Return(real_controller));
 
+  SetAIMEligible(true);
   ComposeboxInputPlateMediator* test_mediator =
       CreateMediator(std::move(mock_session), ComposeboxEntrypoint::kOther,
                      ComposeboxMode::kAIM);
@@ -3759,4 +3833,112 @@ TEST_F(ComposeboxInputPlateMediatorMockTimeTest,
   EXPECT_FALSE(delegate_.showedSnackbarForItemUploadDidFail);
   EXPECT_FALSE(cobrowse_consumer_.sendPending);
 }
+
+// Tests that applying `ComposeboxFocusParams` with a non-unspecified `toolMode`
+// selects that tool in the mediator.
+TEST_F(ComposeboxInputPlateMediatorTest, ApplyFocusParamsSelectsToolMode) {
+  SetAIMEligible(true);
+  SetDSEGoogle(true);
+  SetCreateImageEligible(true);
+  ComposeboxFocusParams* params = [[ComposeboxFocusParams alloc]
+      initWithEntrypoint:ComposeboxEntrypoint::kNTPImageGenerationButton
+                   query:nil
+                toolMode:omnibox::ToolMode::TOOL_MODE_IMAGE_GEN
+               modelMode:omnibox::ModelMode::MODEL_MODE_UNSPECIFIED
+          attachmentList:nil];
+
+  [mediator_ applyFocusParams:params];
+
+  EXPECT_EQ([mediator_ composeboxMode], ComposeboxMode::kImageGeneration);
+}
+
+// Tests that `currentUIInputState` returns the cached `ComposeboxUIInputState`
+// snapshot and updates it before notifying the delegate.
+TEST_F(ComposeboxInputPlateMediatorTest,
+       CurrentUIInputStateReturnsCachedSnapshotUpdatedBeforeDelegateCallback) {
+  SetAIMEligible(true);
+  SetDSEGoogle(true);
+  SetCreateImageEligible(true);
+  TestComposeboxInputPlateMediatorDelegate* delegate =
+      [[TestComposeboxInputPlateMediatorDelegate alloc] init];
+  delegate.mediator = mediator_;
+  mediator_.delegate = delegate;
+  ComposeboxUIInputState* initial_state = [mediator_ currentUIInputState];
+  ASSERT_EQ(initial_state, [mediator_ currentUIInputState]);
+  ASSERT_EQ(initial_state.activeTool, ComposeboxMode::kRegularSearch);
+
+  [mediator_ setToolMode:omnibox::ToolMode::TOOL_MODE_IMAGE_GEN];
+
+  ComposeboxUIInputState* updated_state = [mediator_ currentUIInputState];
+  EXPECT_EQ(updated_state, [mediator_ currentUIInputState]);
+  EXPECT_EQ(delegate.lastDelegateUIInputState, updated_state);
+  EXPECT_EQ(updated_state.activeTool, ComposeboxMode::kImageGeneration);
+}
+
+// Tests that omnibox text changes update input-plate controls without
+// recomputing `currentUIInputState` or re-notifying the delegate.
+TEST_F(ComposeboxInputPlateMediatorTest,
+       CurrentUIInputStatePreservedAcrossOmniboxTextUpdates) {
+  SetAIMEligible(true);
+  SetDSEGoogle(true);
+  TestComposeboxInputPlateMediatorDelegate* delegate =
+      [[TestComposeboxInputPlateMediatorDelegate alloc] init];
+  delegate.mediator = mediator_;
+  mediator_.delegate = delegate;
+  ComposeboxUIInputState* initial_state = [mediator_ currentUIInputState];
+  ASSERT_EQ(delegate.uiStateUpdateCallCount, 0u);
+
+  SetOmniboxText(u"some text");
+
+  EXPECT_EQ([mediator_ currentUIInputState], initial_state);
+  EXPECT_EQ(delegate.uiStateUpdateCallCount, 0u);
+  EXPECT_FALSE(
+      [consumer_ showsControls:ComposeboxInputPlateControls::kLeadingImage]);
+}
+
+// Tests that `currentUIInputState` refreshes current-tab attachment eligibility
+// when switching the active tab in Cobrowse while unfocused.
+TEST_F(ComposeboxInputPlateMediatorTest,
+       CurrentUIInputStateRefreshesOnUnfocusedCobrowseActiveTabSwitch) {
+  SetAIMEligible(true);
+  SetDSEGoogle(true);
+  searchbox_config_.mutable_rule_set()->add_allowed_input_types(
+      omnibox::INPUT_TYPE_BROWSER_TAB);
+  ForwardSearchboxConfig();
+
+  auto config_params = std::make_unique<
+      contextual_search::ContextualSearchContextController::ConfigParams>();
+  auto session = service_->CreateSession(
+      std::move(config_params),
+      contextual_search::ContextualSearchSource::kUnknown, std::nullopt);
+  session->CheckSearchContentSharingSettings(&pref_service_);
+  ComposeboxInputPlateMediator* mediator =
+      CreateMediator(std::move(session), ComposeboxEntrypoint::kCobrowse,
+                     ComposeboxMode::kAIM);
+  mediator.consumer = consumer_;
+  ForwardSearchboxConfig();
+  base::ScopedClosureRunner disconnect_runner(base::BindOnce(^{
+    [mediator disconnect];
+  }));
+
+  web::FakeWebState* ntp_tab =
+      static_cast<web::FakeWebState*>(web_state_list_->GetActiveWebState());
+  ASSERT_TRUE(ntp_tab);
+  ntp_tab->SetVisibleURL(GURL("chrome://newtab/"));
+  web::FakeNavigationContext ntp_nav;
+  ntp_nav.SetHasCommitted(true);
+  ntp_tab->OnNavigationFinished(&ntp_nav);
+  ASSERT_TRUE([[mediator currentUIInputState]
+      isAttachmentHidden:ComposeboxAttachmentOption::kCurrentTab]);
+
+  auto extractable_tab = std::make_unique<web::FakeWebState>();
+  PrepareForAutoAttachment(extractable_tab.get());
+  web_state_list_->InsertWebState(
+      std::move(extractable_tab),
+      WebStateList::InsertionParams::AtIndex(1).Activate());
+
+  EXPECT_FALSE([[mediator currentUIInputState]
+      isAttachmentHidden:ComposeboxAttachmentOption::kCurrentTab]);
+}
+
 }  // namespace

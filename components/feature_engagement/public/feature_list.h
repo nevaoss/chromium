@@ -298,8 +298,8 @@ DEFINE_VARIATION_PARAM(kIPHiOSPromoEphemeralThemeFeature,
 DEFINE_VARIATION_PARAM(kIPHiOSPromoContextualDefaultBrowserGeminiFeature,
                        "IPH_iOSPromoContextualDefaultBrowserGemini");
 DEFINE_VARIATION_PARAM(kIPHiOSPromoLevelUpFeature, "IPHiOSPromoLevelUpFeature");
-DEFINE_VARIATION_PARAM(kIPHiOSPromoAccountSwitchingFeature,
-                       "IPH_iOSPromoAccountSwitching");
+DEFINE_VARIATION_PARAM(kIPHAccountSwitchingPromoFeature,
+                       "IPH_AccountSwitchingPromo");
 DEFINE_VARIATION_PARAM(kIPHiOSPromoSigninFullscreenFeature,
                        "IPH_iOSPromoSigninFullscreen");
 DEFINE_VARIATION_PARAM(kIPHiOSPromoPostRestoreFeature,
@@ -369,8 +369,6 @@ DEFINE_VARIATION_PARAM(kIPHiOSDefaultBrowserBannerPromoFeature,
                        "IPH_iOSDefaultBrowserBannerPromoFeature");
 DEFINE_VARIATION_PARAM(kIPHiOSDefaultBrowserOffCyclePromoFeature,
                        "IPH_iOSDefaultBrowserOffCyclePromo");
-DEFINE_VARIATION_PARAM(kIPHiOSOneTimeDefaultBrowserNotificationFeature,
-                       "IPH_iOSOneTimeDefaultBrowserNotification");
 DEFINE_VARIATION_PARAM(kIPHiOSReminderNotificationsOverflowMenuBubbleFeature,
                        "IPH_iOSReminderNotificationsOverflowMenuBubbleFeature");
 DEFINE_VARIATION_PARAM(

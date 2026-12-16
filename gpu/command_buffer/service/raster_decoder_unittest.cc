@@ -20,6 +20,7 @@
 #include "base/memory/ptr_util.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/raw_span.h"
+#include "build/build_config.h"
 #include "cc/paint/paint_cache.h"
 #include "cc/paint/paint_flags.h"
 #include "cc/paint/paint_op.h"
@@ -295,8 +296,7 @@ class RasterDecoderOOPTest : public testing::Test, public DecoderClient {
         this, command_buffer_service_.get(), &outputter_, gpu_feature_info_,
         GpuPreferences(), /*memory_tracker=*/nullptr, &shared_image_manager_,
         context_state_, /*is_privileged=*/true);
-    CHECK_EQ(decoder->Initialize(/*lose_context_when_out_of_memory=*/false),
-             ContextResult::kSuccess);
+    CHECK_EQ(decoder->Initialize(), ContextResult::kSuccess);
     return decoder;
   }
 
@@ -1246,8 +1246,7 @@ TEST_F(RasterDecoderOOPTest, MakeCurrentAndDestroyWithGrContextTypeNone) {
       this, &command_buffer_service, &outputter_, gpu_feature_info_,
       GpuPreferences(), /*memory_tracker=*/nullptr, &shared_image_manager_,
       none_context_state, /*is_privileged=*/true);
-  ASSERT_EQ(decoder->Initialize(/*lose_context_when_out_of_memory=*/false),
-            ContextResult::kSuccess);
+  ASSERT_EQ(decoder->Initialize(), ContextResult::kSuccess);
 
   // Simulate another GL context becoming current on the thread before
   // RasterDecoder is destroyed.
@@ -1277,7 +1276,16 @@ class TestFontBufferClient : public ClientFontManager::Client {
 
 }  // namespace
 
-TEST_F(RasterDecoderOOPTest, DeserializesFontsWhenBeginRasterFails) {
+#if BUILDFLAG(IS_FUCHSIA) && defined(ARCH_CPU_ARM64) && !defined(NDEBUG)
+// SwiftShader crashes when running this test on ARM64 debug builds on Fuchsia,
+// see crbug.com/40194695.
+#define MAYBE_DeserializesFontsWhenBeginRasterFails \
+  DISABLED_DeserializesFontsWhenBeginRasterFails
+#else
+#define MAYBE_DeserializesFontsWhenBeginRasterFails \
+  DeserializesFontsWhenBeginRasterFails
+#endif
+TEST_F(RasterDecoderOOPTest, MAYBE_DeserializesFontsWhenBeginRasterFails) {
   absl::Cleanup purge_fonts = [] { SkGraphics::PurgeFontCache(); };
   int32_t raster_shm_id = 0;
   int32_t font_shm_id = 0;

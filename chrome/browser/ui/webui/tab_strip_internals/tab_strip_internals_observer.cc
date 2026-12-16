@@ -141,8 +141,8 @@ void TabStripInternalsObserver::OnSplitTabChanged(
   FireUpdate();
 }
 
-void TabStripInternalsObserver::OnTabChangedAt(tabs::TabInterface* /*tab*/,
-                                               TabChangeType /*change_type*/) {
+void TabStripInternalsObserver::OnTabChanged(tabs::TabHandle /*tab*/,
+                                             TabChangeType /*change_type*/) {
   FireUpdate();
 }
 
@@ -152,7 +152,7 @@ void TabStripInternalsObserver::OnTabPinnedStateChanged(
 }
 
 void TabStripInternalsObserver::OnTabBlockedStateChanged(
-    tabs::TabInterface* /*tab*/) {
+    tabs::TabHandle /*tab*/) {
   FireUpdate();
 }
 

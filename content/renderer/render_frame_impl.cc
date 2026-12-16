@@ -84,7 +84,6 @@
 #include "content/public/renderer/render_frame_visitor.h"
 #include "content/public/renderer/render_thread.h"
 #include "content/public/renderer/window_features_converter.h"
-#include "content/renderer/accessibility/ax_tree_snapshotter_impl.h"
 #include "content/renderer/accessibility/render_accessibility_impl.h"
 #include "content/renderer/accessibility/render_accessibility_manager.h"
 #include "content/renderer/agent_scheduling_group.h"
@@ -2169,15 +2168,6 @@ void RenderFrameImpl::OnAssociatedInterfaceRequest(
   }
 }
 
-void RenderFrameImpl::BindAutoplayConfiguration(
-    mojo::PendingAssociatedReceiver<blink::mojom::AutoplayConfigurationClient>
-        receiver) {
-  autoplay_configuration_receiver_.reset();
-  autoplay_configuration_receiver_.Bind(
-      std::move(receiver),
-      GetTaskRunner(blink::TaskType::kInternalNavigationAssociated));
-}
-
 void RenderFrameImpl::BindFrameBindingsControl(
     mojo::PendingAssociatedReceiver<mojom::FrameBindingsControl> receiver) {
   frame_bindings_control_receiver_.Bind(
@@ -2329,15 +2319,6 @@ void RenderFrameImpl::Delete(mojom::FrameDeleteIntention intent) {
   frame_->Detach();
 }
 
-void RenderFrameImpl::SnapshotAccessibilityTree(
-    mojom::SnapshotAccessibilityTreeParamsPtr params,
-    SnapshotAccessibilityTreeCallback callback) {
-  ui::AXTreeUpdate response;
-  AXTreeSnapshotterImpl snapshotter(this, ui::AXMode(params->ax_mode));
-  snapshotter.Snapshot(params->max_nodes, params->timeout, &response);
-  std::move(callback).Run(response);
-}
-
 void RenderFrameImpl::GetSerializedHtmlWithLocalLinks(
     const base::flat_map<GURL, base::FilePath>& url_map,
     const base::flat_map<blink::FrameToken, base::FilePath>& frame_token_map,
@@ -2376,11 +2357,6 @@ RenderFrame* RenderFrameImpl::GetMainRenderFrame() {
 
 RenderAccessibility* RenderFrameImpl::GetRenderAccessibility() {
   return render_accessibility_manager_->GetRenderAccessibilityImpl();
-}
-
-std::unique_ptr<AXTreeSnapshotter> RenderFrameImpl::CreateAXTreeSnapshotter(
-    ui::AXMode ax_mode) {
-  return std::make_unique<AXTreeSnapshotterImpl>(this, ax_mode);
 }
 
 blink::WebLocalFrame* RenderFrameImpl::GetWebFrame() {
@@ -2457,20 +2433,6 @@ void RenderFrameImpl::AddMessageToConsole(
 
 bool RenderFrameImpl::IsPasting() {
   return GetLocalRootWebFrameWidget()->IsPasting();
-}
-
-// blink::mojom::AutoplayConfigurationClient implementation
-// --------------------------
-
-void RenderFrameImpl::AddAutoplayFlags(const url::Origin& origin,
-                                       const int32_t flags) {
-  // If the origin is the same as the previously stored flags then we should
-  // merge the two sets of flags together.
-  if (autoplay_flags_.first == origin) {
-    autoplay_flags_.second |= flags;
-  } else {
-    autoplay_flags_ = std::make_pair(origin, flags);
-  }
 }
 
 // blink::mojom::ResourceLoadInfoNotifier implementation
@@ -3937,26 +3899,6 @@ void RenderFrameImpl::DidMatchCSS(
   }
 }
 
-bool RenderFrameImpl::ShouldReportDetailedMessageForSource(
-    const blink::WebString& source) {
-  return GetContentClient()->renderer()->ShouldReportDetailedMessageForSource(
-      source.Utf16());
-}
-
-void RenderFrameImpl::DidAddMessageToConsole(
-    const blink::WebConsoleMessage& message,
-    const blink::WebString& source_name,
-    unsigned source_line,
-    const blink::WebString& stack_trace) {
-  if (ShouldReportDetailedMessageForSource(source_name)) {
-    for (auto& observer : observers_) {
-      observer.DetailedConsoleMessageAdded(
-          message.text.Utf16(), source_name.Utf16(), stack_trace.Utf16(),
-          source_line, message.level);
-    }
-  }
-}
-
 void RenderFrameImpl::DidCreateDocumentLoader(
     blink::WebDocumentLoader* document_loader) {
   DocumentState* document_state =
@@ -4135,9 +4077,6 @@ void RenderFrameImpl::DidCommitNavigation(
           : nullptr,
       nullptr /* same_document_params */, GetWebFrame()->GetEmbeddingToken());
 
-  // Check whether we have new encoding name.
-  UpdateEncoding(frame_, frame_->View()->PageEncoding().Utf8());
-
   NotifyObserversOfNavigationCommit(transition);
 
   std::ignore = document_state->TakeNavigationState();
@@ -4147,8 +4086,6 @@ void RenderFrameImpl::DidCommitNavigation(
 
 void RenderFrameImpl::DidCommitDocumentReplacementNavigation(
     blink::WebDocumentLoader* document_loader) {
-  GetFrameHost()->DidCommitDocumentReplacement();
-
   // TODO(crbug.com/40581836): figure out which of the following observer
   // calls are necessary, if any.
   for (auto& observer : observers_) {
@@ -4241,9 +4178,6 @@ void RenderFrameImpl::DidReceiveTitle(const blink::WebString& title) {
           process_label_id_, frame_title);
     }
   }
-
-  // Also check whether we have new encoding name.
-  UpdateEncoding(frame_, frame_->View()->PageEncoding().Utf8());
 }
 
 void RenderFrameImpl::DidDispatchDOMContentLoadedEvent() {
@@ -4253,9 +4187,6 @@ void RenderFrameImpl::DidDispatchDOMContentLoadedEvent() {
   for (auto& observer : observers_) {
     observer.DidDispatchDOMContentLoadedEvent();
   }
-
-  // Check whether we have new encoding name.
-  UpdateEncoding(frame_, frame_->View()->PageEncoding().Utf8());
 }
 
 void RenderFrameImpl::RunScriptsAtDocumentReady() {
@@ -4747,27 +4678,6 @@ void RenderFrameImpl::DidReceiveTransferSizeUpdate(
   }
 }
 
-void RenderFrameImpl::DidObserveSubresourceLoad(
-    const blink::SubresourceLoadMetrics& subresource_load_metrics) {
-  if (subresource_load_callback_) {
-    subresource_load_callback_.Run(subresource_load_metrics);
-  } else {
-    for (auto& observer : observers_) {
-      observer.DidObserveSubresourceLoad(subresource_load_metrics);
-    }
-  }
-}
-
-void RenderFrameImpl::SetNewFeatureUsageCallback(
-    NewFeatureUsageCallback callback) {
-  new_feature_usage_callback_ = std::move(callback);
-}
-
-void RenderFrameImpl::SetSubresourceLoadCallback(
-    SubresourceLoadCallback callback) {
-  subresource_load_callback_ = std::move(callback);
-}
-
 void RenderFrameImpl::SetLoadFromMemoryCacheCallback(
     LoadFromMemoryCacheCallback callback) {
   load_from_memory_cache_callback_ = std::move(callback);
@@ -4786,19 +4696,6 @@ void RenderFrameImpl::SetDidCompleteResponseCallback(
 void RenderFrameImpl::SetDidCancelResponseCallback(
     DidCancelResponseCallback callback) {
   did_cancel_response_callback_ = std::move(callback);
-}
-
-void RenderFrameImpl::DidObserveNewFeatureUsage(
-    const blink::UseCounterFeature& feature) {
-  TRACE_EVENT("navigation", "RenderFrameImpl::DidObserveNewFeatureUsage",
-              perfetto::Flow::FromPointer(this));
-  if (new_feature_usage_callback_) {
-    new_feature_usage_callback_.Run(feature);
-  } else {
-    for (auto& observer : observers_) {
-      observer.DidObserveNewFeatureUsage(feature);
-    }
-  }
 }
 
 void RenderFrameImpl::DidCreateScriptContext(v8::Local<v8::Context> context,
@@ -5300,20 +5197,6 @@ void RenderFrameImpl::UpdateStateForCommit(
     // This forces zoom factor to be propagated to the blink core frame.
     auto& widget = CHECK_DEREF(GetLocalRootWebFrameWidget());
     widget.SetZoomLevel(widget.GetZoomLevel());
-  }
-
-  // If we are a top frame navigation to another document we should clear any
-  // existing autoplay flags on the Page. This is because flags are stored at
-  // the page level so subframes would only add to them.
-  if (!frame_->Parent() && !navigation_state->WasWithinSameDocument()) {
-    GetWebView()->ClearAutoplayFlags();
-  }
-
-  // Set the correct autoplay flags on the Page and wipe the cached origin so
-  // this will not be used incorrectly.
-  if (url::Origin(frame_->GetSecurityOrigin()) == autoplay_flags_.first) {
-    GetWebView()->AddAutoplayFlags(autoplay_flags_.second);
-    autoplay_flags_.first = url::Origin();
   }
 }
 
@@ -6126,20 +6009,6 @@ RenderFrameImpl::CreateLoaderFactoryBundle(
   return loader_factories;
 }
 
-void RenderFrameImpl::UpdateEncoding(WebFrame* frame,
-                                     const std::string& encoding_name) {
-  // Only update main frame's encoding_name.
-  if (!frame->Parent()) {
-    // TODO(crbug.com/40188381): Move `UpdateEncoding()` to the
-    // `LocalMainFrameHost` interface where it makes sense. That is not a simple
-    // as just migrating the method, since upon main frame creation we attempt
-    // to send the encoding information before
-    // `WebViewImpl::local_main_frame_host_remote_` is set-up, which breaks
-    // things.`
-    GetFrameHost()->UpdateEncoding(encoding_name);
-  }
-}
-
 void RenderFrameImpl::SyncSelectionIfRequired(blink::SyncCondition force_sync) {
   std::u16string text;
   size_t offset;
@@ -6668,12 +6537,6 @@ media::MediaPermission* RenderFrameImpl::GetMediaPermission() {
 }
 
 void RenderFrameImpl::RegisterMojoInterfaces() {
-  // TODO(dcheng): Fold this interface into mojom::Frame.
-  GetAssociatedInterfaceRegistry()
-      ->AddInterface<blink::mojom::AutoplayConfigurationClient>(
-          base::BindRepeating(&RenderFrameImpl::BindAutoplayConfiguration,
-                              weak_factory_.GetWeakPtr()));
-
   GetAssociatedInterfaceRegistry()->AddInterface<mojom::FrameBindingsControl>(
       base::BindRepeating(&RenderFrameImpl::BindFrameBindingsControl,
                           weak_factory_.GetWeakPtr()));

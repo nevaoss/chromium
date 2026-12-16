@@ -28,6 +28,7 @@
 #include "chrome/browser/personal_context/personal_context_eligibility_service_factory.h"
 #include "chrome/browser/ssl/chrome_security_state_util.h"
 #include "chrome/browser/ui/autofill/autofill_popup_controller_impl.h"
+#include "chrome/browser/ui/autofill/chrome_autofill_client_test_api.h"
 #include "chrome/browser/ui/autofill/edit_address_profile_dialog_controller_impl.h"
 #include "chrome/browser/ui/autofill/popup_controller_common.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_features.h"
@@ -122,9 +123,13 @@
 #include "ui/android/window_android.h"
 #else  // BUILDFLAG(IS_ANDROID)
 #include "chrome/browser/account_settings/account_setting_service_factory.h"
+#include "chrome/browser/actor/actor_keyed_service.h"
 #include "chrome/browser/actor/actor_keyed_service_factory.h"
 #include "chrome/browser/actor/actor_keyed_service_fake.h"
+#include "chrome/browser/actor/actor_surface.h"
+#include "chrome/browser/actor/actor_surface_handle.h"
 #include "chrome/browser/actor/actor_surface_registry.h"
+#include "chrome/browser/actor/actor_task.h"
 #include "chrome/browser/glic/glic_profile_manager.h"
 #include "chrome/browser/glic/host/glic.mojom.h"
 #include "chrome/browser/glic/public/glic_enabling.h"
@@ -146,6 +151,7 @@
 #include "chrome/browser/ui/hats/mock_hats_service.h"
 #include "chrome/test/base/testing_browser_process.h"
 #include "chrome/test/base/testing_profile_manager.h"
+#include "components/actor/core/task_source_info.h"
 #include "components/tabs/public/mock_tab_interface.h"
 #include "components/tabs/public/tab_interface.h"
 #endif  //   BUILDFLAG(IS_ANDROID)
@@ -229,12 +235,6 @@ class TestChromeAutofillClient : public ChromeAutofillClient {
   explicit TestChromeAutofillClient(content::WebContents* web_contents)
       : ChromeAutofillClient(web_contents) {}
   ~TestChromeAutofillClient() override = default;
-
-  using ChromeAutofillClient::GetEmailVerificationController;
-#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
-    BUILDFLAG(IS_CHROMEOS)
-  using ChromeAutofillClient::at_memory_copy_paste_observer;
-#endif
 };
 
 class ChromeAutofillClientTest : public ChromeRenderViewHostTestHarness {
@@ -280,7 +280,7 @@ class ChromeAutofillClientTest : public ChromeRenderViewHostTestHarness {
         .WillByDefault(Return(false));
     ON_CALL(*autofill_field_promo_controller_, GetFeaturePromo)
         .WillByDefault(ReturnRef(feature_promo));
-    client()->SetAutofillFieldPromoTesting(
+    test_api(*client()).set_autofill_field_promo_controller(
         std::move(autofill_field_promo_controller));
   }
 #endif  // !BUILDFLAG(IS_ANDROID)
@@ -922,6 +922,111 @@ TEST_F(ChromeAutofillClientTestWithMockWindow,
   EXPECT_TRUE(client()->IsTabInActorMode());
 }
 
+class ChromeAutofillClientActorTaskSourceTest
+    : public ChromeAutofillClientTestWithMockWindow {
+ protected:
+  // Starts a task created by `source_info`, adds it to the tab and notifies
+  // the client about the task state.
+  void StartTaskOnTab(const actor::TaskSourceInfo& source_info) {
+    auto* actor_service = static_cast<actor::ActorKeyedServiceFake*>(
+        actor::ActorKeyedService::Get(profile()));
+    ASSERT_TRUE(actor_service);
+
+    MockContentAutofillDriver* mock_driver =
+        (*driver_injector_)[web_contents()];
+    ASSERT_TRUE(mock_driver);
+    EXPECT_CALL(*mock_driver, TriggerFormExtractionInAllFrames)
+        .Times(::testing::AnyNumber());
+
+    actor::TaskId task_id =
+        actor_service->CreateTaskWithSourceInfoForTesting(source_info);
+    actor::ActorTask* task = actor_service->GetTask(task_id);
+    ASSERT_TRUE(task);
+    actor_service->GetSurfaceRegistry().OnTabCreated(mock_tab_interface());
+    task->AddTab(mock_tab_interface().GetHandle(),
+                 /*stop_task_on_detach=*/true, base::DoNothing());
+
+    actor_service->NotifyTaskStateChanged(*task);
+  }
+
+  std::optional<ActorAutofillManager::ActorTaskInfo> active_actor_task() {
+    return client()->GetActorAutofillManager()->active_actor_task();
+  }
+};
+
+// Tests that `OnActorTaskStateChange()` marks a Glic task's source as
+// supported, so that its fills are logged as critical actions.
+TEST_F(ChromeAutofillClientActorTaskSourceTest,
+       OnActorTaskStateChange_GlicTaskSourceIsSupported) {
+  StartTaskOnTab(actor::TaskSourceInfo(actor::TaskSourceInfo::Client::kGlic,
+                                       "conversation-123"));
+
+  ASSERT_TRUE(active_actor_task());
+  EXPECT_TRUE(active_actor_task()->critical_action_logger_supports_task_source);
+}
+
+// Tests that `OnActorTaskStateChange()` marks a non-Glic task's source as
+// unsupported, so that its fills are not logged as critical actions, while the
+// tab stays in actor mode.
+TEST_F(ChromeAutofillClientActorTaskSourceTest,
+       OnActorTaskStateChange_NonGlicTaskSourceIsNotSupported) {
+  StartTaskOnTab(actor::TaskSourceInfo(
+      actor::TaskSourceInfo::Client::kExperimentalActor, std::nullopt));
+
+  ASSERT_TRUE(active_actor_task());
+  EXPECT_FALSE(
+      active_actor_task()->critical_action_logger_supports_task_source);
+  EXPECT_TRUE(client()->IsTabInActorMode());
+}
+
+// Tests that `OnActorTaskStateChange()` on a page without a tab (a headless
+// actor page) only picks up tasks that act on that page.
+TEST_F(ChromeAutofillClientTestWithMockWindow,
+       OnActorTaskStateChange_HeadlessPageIgnoresTasksOnOtherPages) {
+  actor::ActorKeyedServiceFake* actor_service =
+      static_cast<actor::ActorKeyedServiceFake*>(
+          actor::ActorKeyedService::Get(profile()));
+  ASSERT_TRUE(actor_service);
+
+  actor::ScopedHeadlessActorSurface headless =
+      actor_service->CreateHeadlessActorSurface();
+  const actor::ActorSurfaceHandle headless_handle =
+      headless.actor_surface_handle();
+  content::WebContents* headless_contents =
+      headless_handle.Get()->GetWebContents();
+  TestChromeAutofillClient* headless_client = client(headless_contents);
+  ASSERT_TRUE(headless_client);
+  ASSERT_FALSE(tabs::TabInterface::MaybeGetFromContents(headless_contents));
+
+  // A task acting on the tab must not put the headless page in actor mode.
+  actor::TaskId tab_task_id = actor_service->CreateTaskForTesting();
+  actor::ActorTask* tab_task = actor_service->GetTask(tab_task_id);
+  ASSERT_TRUE(tab_task);
+  actor_service->GetSurfaceRegistry().OnTabCreated(mock_tab_interface());
+  tab_task->AddTab(mock_tab_interface().GetHandle(),
+                   /*stop_task_on_detach=*/true, base::DoNothing());
+  actor_service->NotifyTaskStateChanged(*tab_task);
+
+  EXPECT_TRUE(client()->IsTabInActorMode());
+  EXPECT_FALSE(headless_client->IsTabInActorMode());
+
+  // A task acting on the headless page puts it in actor mode.
+  actor::TaskId headless_task_id = actor_service->CreateTaskForTesting();
+  actor::ActorTask* headless_task = actor_service->GetTask(headless_task_id);
+  ASSERT_TRUE(headless_task);
+  headless_task->AddActorSurface(headless_handle,
+                                 /*stop_task_on_detach=*/false,
+                                 base::DoNothing());
+  actor_service->NotifyTaskStateChanged(*headless_task);
+
+  ASSERT_TRUE(headless_client->GetActorAutofillManager()->active_actor_task());
+  EXPECT_EQ(
+      headless_client->GetActorAutofillManager()->active_actor_task()->task_id,
+      headless_task_id);
+  EXPECT_EQ(client()->GetActorAutofillManager()->active_actor_task()->task_id,
+            tab_task_id);
+}
+
 #endif  //  !BUILDFLAG(IS_ANDROID)
 
 #if (BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
@@ -1075,10 +1180,13 @@ TEST_F(ChromeAutofillClientTestWithMockWindow,
       sessions::SessionTabHelper::DelegateLookup());
 
   // Copy on the first tab, and paste on the second tab.
-  incognito_main_client->at_memory_copy_paste_observer()
+  test_api(*incognito_main_client)
+      .at_memory_copy_paste_observer()
       .OnTextCopiedToClipboard(
           incognito_main_web_contents->GetPrimaryMainFrame(), u"some text");
-  incognito_secondary_client->at_memory_copy_paste_observer().OnPaste();
+  test_api(*incognito_secondary_client)
+      .at_memory_copy_paste_observer()
+      .OnPaste();
 }
 
 // Tests that `AtMemoryCopyPasteObserver` tracks copy/paste signals and
@@ -1131,9 +1239,9 @@ TEST_F(ChromeAutofillClientTestWithMockWindow,
       sessions::SessionTabHelper::DelegateLookup());
 
   // Copy on the first tab, and paste on the second tab.
-  client()->at_memory_copy_paste_observer().OnTextCopiedToClipboard(
+  test_api(*client()).at_memory_copy_paste_observer().OnTextCopiedToClipboard(
       web_contents()->GetPrimaryMainFrame(), u"some text");
-  secondary_client->at_memory_copy_paste_observer().OnPaste();
+  test_api(*secondary_client).at_memory_copy_paste_observer().OnPaste();
 }
 
 // Tests that `AtMemoryCopyPasteObserver` detects hotkey paste events via
@@ -1175,7 +1283,7 @@ TEST_F(ChromeAutofillClientTestWithMockWindow,
       sessions::SessionTabHelper::DelegateLookup());
 
   // Copy on the first tab.
-  client()->at_memory_copy_paste_observer().OnTextCopiedToClipboard(
+  test_api(*client()).at_memory_copy_paste_observer().OnTextCopiedToClipboard(
       web_contents()->GetPrimaryMainFrame(), u"some text");
 
   // Simulate Ctrl+V / Cmd+V via `DidGetUserInteraction` on the second tab.
@@ -1197,8 +1305,9 @@ TEST_F(ChromeAutofillClientTestWithMockWindow,
       ->SimulateFocusedElementChanged(/*is_editable_element=*/true,
                                       /*is_richly_editable_element=*/false);
 
-  secondary_client->at_memory_copy_paste_observer().DidGetUserInteraction(
-      paste_event);
+  test_api(*secondary_client)
+      .at_memory_copy_paste_observer()
+      .DidGetUserInteraction(paste_event);
 }
 
 // Tests that `AtMemoryCopyPasteObserver` does not trigger the promo when a
@@ -1233,7 +1342,7 @@ TEST_F(ChromeAutofillClientTestWithMockWindow,
       sessions::SessionTabHelper::DelegateLookup());
 
   // Copy on the first tab.
-  client()->at_memory_copy_paste_observer().OnTextCopiedToClipboard(
+  test_api(*client()).at_memory_copy_paste_observer().OnTextCopiedToClipboard(
       web_contents()->GetPrimaryMainFrame(), u"some text");
 
   // Simulate Ctrl+V / Cmd+V via `DidGetUserInteraction` on the second tab.
@@ -1248,8 +1357,9 @@ TEST_F(ChromeAutofillClientTestWithMockWindow,
 
   // No content editable is focused by default.
 
-  secondary_client->at_memory_copy_paste_observer().DidGetUserInteraction(
-      paste_event);
+  test_api(*secondary_client)
+      .at_memory_copy_paste_observer()
+      .DidGetUserInteraction(paste_event);
 }
 
 #endif  // (BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) ||
@@ -1279,7 +1389,7 @@ TEST_F(ChromeAutofillClientTest, HideSuggestions_ProductFilter) {
   testing::NiceMock<MockAutofillPopupController> mock_controller;
   ON_CALL(mock_controller, GetMainFillingProduct)
       .WillByDefault(Return(FillingProduct::kAddress));
-  client()->set_suggestion_controller_for_testing(mock_controller.GetWeakPtr());
+  test_api(*client()).set_suggestion_controller(mock_controller.GetWeakPtr());
 
   // Attempt to hide with a non-matching product filter should be ignored.
   EXPECT_CALL(mock_controller, Hide).Times(0);
@@ -1301,7 +1411,7 @@ TEST_F(ChromeAutofillClientTest,
   testing::NiceMock<MockAutofillPopupController> mock_controller;
   mock_controller.set_anchor_frame_token(token1);
 
-  client()->set_suggestion_controller_for_testing(mock_controller.GetWeakPtr());
+  test_api(*client()).set_suggestion_controller(mock_controller.GetWeakPtr());
 
   std::vector<SelectOption> options = {{.value = u"val", .text = u"txt"}};
 
@@ -1437,7 +1547,7 @@ TEST_F(ChromeAutofillClientTest, ShowTapjackingProtector) {
       *mock_protector,
       Show(AutofillTapjackingProtector::AuthorizationType::kPayments, _));
 
-  client()->SetAutofillTapjackingProtectorImplForTesting(
+  test_api(*client()).set_autofill_tapjacking_protector(
       std::move(mock_protector));
 
   base::MockCallback<AutofillTapjackingProtector::AuthorizationCallback>
@@ -1470,7 +1580,7 @@ TEST_F(ChromeAutofillClientTest,
   auto mock_bridge =
       std::make_unique<MockEmailVerificationBottomSheetBridge>(web_contents());
   MockEmailVerificationBottomSheetBridge* bridge_ptr = mock_bridge.get();
-  test_api(*client()->GetEmailVerificationController())
+  test_api(*test_api(*client()).email_verification_controller())
       .set_bottom_sheet_bridge(std::move(mock_bridge));
 
   EXPECT_CALL(*bridge_ptr, ShowJavaBottomSheet);
@@ -1554,7 +1664,7 @@ TEST_F(ChromeAutofillClientTest, GetOtpCoordinator_FeatureDisabled) {
 class ChromeAutofillClientReauthAvailabilityTest : public testing::Test {
  protected:
   using CheckerFactory =
-      ChromeAutofillClient::DeviceAuthAvailabilityCheckerFactoryForTesting;
+      ChromeAutofillClientTestApi::DeviceAuthAvailabilityCheckerFactory;
 
   std::unique_ptr<TestingProfile> BuildProfileWithEntityDataManager() {
     return TestingProfile::Builder()
@@ -1611,9 +1721,8 @@ class ChromeAutofillClientReauthAvailabilityTest : public testing::Test {
        password_manager::features::kDeviceReauthRefactor},
       {}};
   base::MockCallback<CheckerFactory> checker_factory_;
-  base::AutoReset<CheckerFactory> reset_checker_factory_{
-      ChromeAutofillClient::SetDeviceAuthAvailabilityCheckerFactoryForTesting(
-          checker_factory_.Get())};
+  ChromeAutofillClientTestApi::ScopedDeviceAuthAvailabilityCheckerFactory
+      scoped_checker_factory_{checker_factory_.Get()};
 };
 
 TEST_F(ChromeAutofillClientReauthAvailabilityTest,

@@ -32,7 +32,7 @@ public class EntityEditorCoordinator {
          * The user committed changes by pressing the "Done" button.
          *
          * @param entityInstance the entity instance with all updates applied.
-         * @param descriptionStringId the resource ID of the string used to describe the storage
+         * @param descriptionStringIds the resource IDs of the strings used to describe the storage
          *     used.
          * @param acceptButtonStringId the resource ID of the string used as the accept button for
          *     the consent.
@@ -41,14 +41,9 @@ public class EntityEditorCoordinator {
          */
         default void onDone(
                 EntityInstance entityInstance,
-                int descriptionStringId,
+                int[] descriptionStringIds,
                 int acceptButtonStringId,
-                byte @Nullable [] legalMessageToken) {
-            onDone(entityInstance, descriptionStringId, acceptButtonStringId);
-        }
-
-        default void onDone(
-                EntityInstance entityInstance, int descriptionStringId, int acceptButtonStringId) {}
+                byte @Nullable [] legalMessageToken) {}
 
         /**
          * The user has confirmed deletion of this entity instance.
@@ -108,20 +103,6 @@ public class EntityEditorCoordinator {
         PropertyModelChangeProcessor.create(
                 mEditorModel, mEditorView, EntityEditorViewBinder::bindEditorDialogView);
         mEditorModel.set(VISIBLE, true);
-    }
-
-    /**
-     * Check if current editor dialog is visible to the user.
-     *
-     * @return true if this editor is visible to the user, false otherwise.
-     */
-    public boolean isShowing() {
-        return mEditorView.isShowing();
-    }
-
-    /** Dismiss currently visible editor dialog. */
-    public void dismiss() {
-        mEditorView.dismiss();
     }
 
     EntityEditorView getEntityEditorViewForTest() {

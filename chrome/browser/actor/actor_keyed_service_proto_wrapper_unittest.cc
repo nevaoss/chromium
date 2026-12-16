@@ -7,12 +7,16 @@
 #include <utility>
 #include <vector>
 
+#include "base/test/bind.h"
 #include "base/test/test_future.h"
 #include "base/time/time.h"
 #include "chrome/browser/actor/actor_keyed_service.h"
 #include "chrome/browser/actor/actor_task.h"
 #include "chrome/browser/actor/enterprise_policy_checker.h"
 #include "chrome/browser/actor/tab_observation_controller.h"
+#include "chrome/browser/actor/tools/click_tool_request.h"
+#include "chrome/browser/actor/tools/execute_js_tool_request.h"
+#include "chrome/browser/actor/tools/tool_result.h"
 #include "chrome/common/actor.mojom.h"
 #include "chrome/common/actor/action_result.h"
 #include "chrome/test/base/testing_profile.h"
@@ -41,7 +45,7 @@ class ActorKeyedServiceProtoWrapperTest : public testing::Test {
 
   static optimization_guide::proto::ActionsResult BuildActionsResult(
       base::TimeTicks start_time,
-      const std::vector<ActionResultWithLatencyInfo>& action_results,
+      const std::vector<ToolResultWithLatencyInfo>& action_results,
       ObservationResult& observation_result) {
     return ActorKeyedServiceProtoWrapper::BuildActionsResult(
         start_time, action_results, observation_result);
@@ -104,6 +108,51 @@ TEST_F(ActorKeyedServiceProtoWrapperTest,
 }
 
 TEST_F(ActorKeyedServiceProtoWrapperTest,
+       PerformActionsRunsOnActionsAcceptedForAcceptedActions) {
+  TaskId task_id = CreateTask();
+
+  optimization_guide::proto::Actions actions;
+  actions.set_task_id(task_id.value());
+  actions.add_actions()->mutable_wait()->set_wait_time_ms(0);
+
+  base::test::TestFuture<void> accepted;
+  base::test::TestFuture<optimization_guide::proto::ActionsResult> future;
+  wrapper_.PerformActions(actions, accepted.GetCallback(),
+                          future.GetCallback());
+
+  EXPECT_EQ(future.Get().action_result(),
+            static_cast<int32_t>(mojom::ActionResultCode::kOk));
+  EXPECT_TRUE(accepted.IsReady());
+}
+
+TEST_F(ActorKeyedServiceProtoWrapperTest,
+       PerformActionsDoesNotRunOnActionsAcceptedForRejectedActions) {
+  // Unknown task.
+  optimization_guide::proto::Actions unknown_task_actions;
+  unknown_task_actions.set_task_id(9999);
+  unknown_task_actions.add_actions()->mutable_wait()->set_wait_time_ms(0);
+  base::test::TestFuture<optimization_guide::proto::ActionsResult>
+      unknown_task_future;
+  wrapper_.PerformActions(unknown_task_actions,
+                          base::MakeExpectedNotRunClosure(FROM_HERE),
+                          unknown_task_future.GetCallback());
+  EXPECT_EQ(unknown_task_future.Get().action_result(),
+            static_cast<int32_t>(mojom::ActionResultCode::kTaskWentAway));
+
+  // Actions that fail to convert.
+  optimization_guide::proto::Actions invalid_actions;
+  invalid_actions.set_task_id(CreateTask().value());
+  invalid_actions.add_actions()->mutable_click()->set_tab_id(1);
+  base::test::TestFuture<optimization_guide::proto::ActionsResult>
+      invalid_actions_future;
+  wrapper_.PerformActions(invalid_actions,
+                          base::MakeExpectedNotRunClosure(FROM_HERE),
+                          invalid_actions_future.GetCallback());
+  EXPECT_EQ(invalid_actions_future.Get().action_result(),
+            static_cast<int32_t>(mojom::ActionResultCode::kClickMissingTarget));
+}
+
+TEST_F(ActorKeyedServiceProtoWrapperTest,
        CollectObservationsRejectsUnknownAndObservesActiveTask) {
   base::test::TestFuture<optimization_guide::proto::ActionsResult>
       unknown_future;
@@ -130,7 +179,7 @@ TEST_F(ActorKeyedServiceProtoWrapperTest,
       MakeOkResultWithMessage(/*requires_page_stabilization=*/true, "done");
   ok_result->execution_end_time = start_time + base::Milliseconds(25);
 
-  std::vector<ActionResultWithLatencyInfo> action_results;
+  std::vector<ToolResultWithLatencyInfo> action_results;
   action_results.emplace_back(start_time + base::Milliseconds(5),
                               start_time + base::Milliseconds(40),
                               std::move(ok_result));
@@ -197,7 +246,7 @@ TEST_F(ActorKeyedServiceProtoWrapperTest,
                  /*requires_page_stabilization=*/false, "tab closed");
   err_result->execution_end_time = start_time + base::Milliseconds(10);
 
-  std::vector<ActionResultWithLatencyInfo> action_results;
+  std::vector<ToolResultWithLatencyInfo> action_results;
   action_results.emplace_back(start_time, start_time + base::Milliseconds(10),
                               std::move(err_result));
 
@@ -211,6 +260,101 @@ TEST_F(ActorKeyedServiceProtoWrapperTest,
   EXPECT_EQ(result.error_message(), "tab closed");
   ASSERT_EQ(result.extra_information_size(), 1);
   EXPECT_TRUE(result.extra_information(0).empty());
+}
+
+TEST_F(ActorKeyedServiceProtoWrapperTest,
+       BuildActionsResultPropagatesJavaScriptDialogs) {
+  using ProtoDialog =
+      optimization_guide::proto::ExecuteJsResult::JavaScriptDialog;
+  base::TimeTicks start_time = base::TimeTicks::Now();
+  mojom::ActionResultPtr ok_result = MakeOkResult();
+  ok_result->execute_js_response =
+      mojom::ExecuteJsResponse::New("null", /*truncated=*/false,
+                                    /*js_error_message=*/std::nullopt,
+                                    /*console_logs=*/"");
+
+  mojom::ActionResultPtr err_result =
+      MakeResult(mojom::ActionResultCode::kExecuteJsScriptFailed,
+                 /*requires_page_stabilization=*/false, "boom");
+  err_result->execute_js_response = mojom::ExecuteJsResponse::New(
+      /*result=*/"", /*truncated=*/false, "Error: boom",
+      /*console_logs=*/"");
+
+  mojom::ActionResultPtr click_result = MakeOkResult();
+
+  mojom::ActionResultPtr nav_err_result =
+      MakeResult(mojom::ActionResultCode::kExecuteJsNavigated,
+                 /*requires_page_stabilization=*/false, "navigated");
+
+  std::vector<ToolResultWithLatencyInfo> action_results;
+  action_results.emplace_back(
+      start_time, start_time + base::Milliseconds(5), std::move(ok_result),
+      ExecuteJsToolRequest::kName,
+      std::vector<InterceptedJavaScriptDialog>{
+          {JavaScriptDialogType::kAlert, "Waitlist confirmed"},
+      });
+  action_results.emplace_back(
+      start_time + base::Milliseconds(5), start_time + base::Milliseconds(10),
+      std::move(click_result), ClickToolRequest::kName,
+      std::vector<InterceptedJavaScriptDialog>{
+          {JavaScriptDialogType::kAlert, "click dialog ignored"},
+      });
+  action_results.emplace_back(
+      start_time + base::Milliseconds(10), start_time + base::Milliseconds(15),
+      std::move(err_result), ExecuteJsToolRequest::kName,
+      std::vector<InterceptedJavaScriptDialog>{
+          {JavaScriptDialogType::kConfirm, "Proceed?"},
+      });
+
+  ObservationResult observation_result;
+  optimization_guide::proto::ActionsResult result =
+      BuildActionsResult(start_time, action_results, observation_result);
+
+  ASSERT_EQ(result.execute_js_results_size(), 2);
+  EXPECT_EQ(result.execute_js_results(0).index_of_execute_js_action(), 0);
+  ASSERT_EQ(result.execute_js_results(0).javascript_dialogs_size(), 1);
+  EXPECT_EQ(result.execute_js_results(0).javascript_dialogs(0).type(),
+            ProtoDialog::TYPE_ALERT);
+  EXPECT_EQ(result.execute_js_results(0).javascript_dialogs(0).dialog_message(),
+            "Waitlist confirmed");
+
+  EXPECT_EQ(result.execute_js_results(1).index_of_execute_js_action(), 2);
+  EXPECT_EQ(result.execute_js_results(1).js_error_message(), "Error: boom");
+  ASSERT_EQ(result.execute_js_results(1).javascript_dialogs_size(), 1);
+  EXPECT_EQ(result.execute_js_results(1).javascript_dialogs(0).type(),
+            ProtoDialog::TYPE_CONFIRM);
+  EXPECT_EQ(result.execute_js_results(1).javascript_dialogs(0).dialog_message(),
+            "Proceed?");
+
+  ASSERT_EQ(result.extra_information_size(), 3);
+  EXPECT_TRUE(result.extra_information(0).empty());
+  EXPECT_TRUE(result.extra_information(1).empty());
+  EXPECT_TRUE(result.extra_information(2).empty());
+  EXPECT_EQ(result.error_message(), "boom");
+
+  // An ExecuteJS failure without an execute_js_response (e.g. due to
+  // navigation) still propagates dialogs via `tool_name`.
+  std::vector<ToolResultWithLatencyInfo> nav_results;
+  nav_results.emplace_back(start_time, start_time + base::Milliseconds(5),
+                           std::move(nav_err_result),
+                           ExecuteJsToolRequest::kName,
+                           std::vector<InterceptedJavaScriptDialog>{
+                               {JavaScriptDialogType::kPrompt, "Before nav?"},
+                           });
+  ObservationResult nav_observation;
+  optimization_guide::proto::ActionsResult nav_proto =
+      BuildActionsResult(start_time, nav_results, nav_observation);
+
+  ASSERT_EQ(nav_proto.execute_js_results_size(), 1);
+  EXPECT_EQ(nav_proto.execute_js_results(0).index_of_execute_js_action(), 0);
+  EXPECT_FALSE(nav_proto.execute_js_results(0).has_result());
+  EXPECT_FALSE(nav_proto.execute_js_results(0).has_js_error_message());
+  ASSERT_EQ(nav_proto.execute_js_results(0).javascript_dialogs_size(), 1);
+  EXPECT_EQ(nav_proto.execute_js_results(0).javascript_dialogs(0).type(),
+            ProtoDialog::TYPE_PROMPT);
+  EXPECT_EQ(
+      nav_proto.execute_js_results(0).javascript_dialogs(0).dialog_message(),
+      "Before nav?");
 }
 
 }  // namespace

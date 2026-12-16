@@ -35,6 +35,28 @@ TEST_F(ActuationWorklogViewDataBuildersTest, TestNoChipForToolType) {
   EXPECT_FALSE(ActuationWorklogChipForToolType(kUnknown));
 }
 
+// Tests that the header's primary action is pause for a pausable task, and stop
+// for any other task.
+TEST_F(ActuationWorklogViewDataBuildersTest,
+       TestHeaderPrimaryActionForTaskState) {
+  const std::pair<actor::ActorTaskState, ActuationHeaderPrimaryAction>
+      kExpectations[] = {
+          {kInit, ActuationHeaderPrimaryAction::kPause},
+          {kActing, ActuationHeaderPrimaryAction::kPause},
+          {kReflecting, ActuationHeaderPrimaryAction::kPause},
+          {kWaitingOnUser, ActuationHeaderPrimaryAction::kPause},
+          {kPausedByActor, ActuationHeaderPrimaryAction::kStop},
+          {kPausedByUser, ActuationHeaderPrimaryAction::kStop},
+          {kCancelled, ActuationHeaderPrimaryAction::kStop},
+          {kFinished, ActuationHeaderPrimaryAction::kStop},
+          {kFailed, ActuationHeaderPrimaryAction::kStop},
+      };
+  for (const auto& [state, action] : kExpectations) {
+    SCOPED_TRACE(static_cast<int>(state));
+    EXPECT_EQ(ActuationHeaderPrimaryActionForTaskState(state), action);
+  }
+}
+
 // Tests that while the task runs, including while paused, the minimized header
 // shows the task title above the current step, and the other modes only show
 // the task title.
@@ -89,6 +111,38 @@ TEST_F(ActuationWorklogViewDataBuildersTest, TestHeaderContentShowsStatus) {
       EXPECT_FALSE(content.subtitle);
     }
   }
+}
+
+// Tests that the user response item quotes the response.
+TEST_F(ActuationWorklogViewDataBuildersTest, TestItemForUserResponse) {
+  ActuationWorklogItem* item = ActuationWorklogItemForUserResponse(@"Allow");
+
+  EXPECT_NSEQ(item.title, l10n_util::GetNSString(
+                              IDS_IOS_ACTOR_WORKLOG_USER_RESPONDED_TITLE));
+  EXPECT_NSEQ(
+      item.subtitle,
+      l10n_util::GetNSStringF(IDS_IOS_ACTOR_WORKLOG_USER_RESPONSE, u"Allow"));
+  EXPECT_TRUE(item.icon);
+}
+
+// Tests the content of the task continues item.
+TEST_F(ActuationWorklogViewDataBuildersTest, TestItemForTaskContinues) {
+  ActuationWorklogItem* item = ActuationWorklogItemForTaskContinues();
+
+  EXPECT_NSEQ(item.title,
+              l10n_util::GetNSString(IDS_IOS_ACTOR_WORKLOG_TASK_CONTINUES));
+  EXPECT_FALSE(item.subtitle);
+  EXPECT_TRUE(item.icon);
+}
+
+// Tests the content of the task ended item.
+TEST_F(ActuationWorklogViewDataBuildersTest, TestItemForTaskEnded) {
+  ActuationWorklogItem* item = ActuationWorklogItemForTaskEnded();
+
+  EXPECT_NSEQ(item.title,
+              l10n_util::GetNSString(IDS_IOS_ACTOR_WORKLOG_TASK_ENDED));
+  EXPECT_FALSE(item.subtitle);
+  EXPECT_TRUE(item.icon);
 }
 
 }  // namespace

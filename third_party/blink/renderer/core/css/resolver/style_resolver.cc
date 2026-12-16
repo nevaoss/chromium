@@ -30,6 +30,7 @@
 
 #include "third_party/blink/renderer/core/css/resolver/style_resolver.h"
 
+#include <algorithm>
 #include <optional>
 #include <ranges>
 
@@ -40,6 +41,7 @@
 #include "third_party/blink/public/web/web_print_page_description.h"
 #include "third_party/blink/public/web/web_print_params.h"
 #include "third_party/blink/renderer/core/animation/css/compositor_keyframe_value_factory.h"
+#include "third_party/blink/renderer/core/animation/css/css_animation_data.h"
 #include "third_party/blink/renderer/core/animation/css/css_animations.h"
 #include "third_party/blink/renderer/core/animation/document_animations.h"
 #include "third_party/blink/renderer/core/animation/element_animations.h"
@@ -95,6 +97,7 @@
 #include "third_party/blink/renderer/core/dom/first_letter_pseudo_element.h"
 #include "third_party/blink/renderer/core/dom/flat_tree_traversal.h"
 #include "third_party/blink/renderer/core/dom/layout_tree_builder_traversal.h"
+#include "third_party/blink/renderer/core/dom/named_animation_trigger_map.h"
 #include "third_party/blink/renderer/core/dom/node-inl.h"
 #include "third_party/blink/renderer/core/dom/shadow_root.h"
 #include "third_party/blink/renderer/core/dom/space_split_string.h"
@@ -130,6 +133,7 @@
 #include "third_party/blink/renderer/core/page/scrolling/snap_coordinator.h"
 #include "third_party/blink/renderer/core/probe/core_probes.h"
 #include "third_party/blink/renderer/core/style/computed_style_constants.h"
+#include "third_party/blink/renderer/core/style/scoped_css_name.h"
 #include "third_party/blink/renderer/core/style/style_initial_data.h"
 #include "third_party/blink/renderer/core/style_property_shorthand.h"
 #include "third_party/blink/renderer/core/svg/svg_element.h"
@@ -318,6 +322,22 @@ bool IsAnimationStyleChange(Element& element) {
     return element_animations->IsAnimationStyleChange();
   }
   return false;
+}
+
+// Whether the element declares named triggers (e.g. via timeline-trigger) or
+// still has triggers from a previous style.
+bool HasNamedTriggers(const StyleResolverState& state) {
+  if (const CSSAnimationData* data = state.StyleBuilder().Animations()) {
+    if (std::ranges::any_of(
+            data->TimelineTriggerNameList(),
+            [](const Member<const ScopedCSSName>& name) { return !!name; })) {
+      return true;
+    }
+  }
+  const NamedAnimationTriggerMap* triggers =
+      state.GetAnimatingElement() ? state.GetAnimatingElement()->NamedTriggers()
+                                  : nullptr;
+  return triggers && !triggers->empty();
 }
 
 #if DCHECK_IS_ON()
@@ -1562,15 +1582,10 @@ bool StyleResolver::ValidPrecomputedHoverDiff(
   // on/off for text-decorations on the compositor.
   TextDecorationLine hover_line = builder.GetTextDecorationLine();
   TextDecorationLine line = style.GetTextDecorationLine();
-  if (hover_line == TextDecorationLine::kNone ||
-      line == TextDecorationLine::kNone) {
-    return true;
-  }
-  const StyleColor& hover_color = builder.TextDecorationColor();
-  const StyleColor& color = style.TextDecorationColor();
-  if ((hover_color.IsAbsoluteColor() &&
-       hover_color.GetColor().IsFullyTransparent()) ||
-      (color.IsAbsoluteColor() && color.GetColor().IsFullyTransparent())) {
+  if (!ComputedStyle::IsVisibleTextDecoration(hover_line,
+                                              builder.TextDecorationColor()) ||
+      !ComputedStyle::IsVisibleTextDecoration(line,
+                                              style.TextDecorationColor())) {
     return true;
   }
   // At this point, we know the text-decoration will render both when hovered
@@ -2824,6 +2839,15 @@ bool StyleResolver::ApplyAnimatedStyle(
         state.AnimationUpdate(), *animating_element, state.StyleBuilder());
   }
 
+  // Animation style changes reuse the base style, so they can't change the
+  // declared triggers.
+  if (RuntimeEnabledFeatures::AnimationTriggerEnabled() &&
+      state.CanTriggerAnimations() &&
+      !IsAnimationStyleChange(*animating_element) && HasNamedTriggers(state)) {
+    CSSAnimations::CalculateNamedTriggerUpdate(
+        state.AnimationUpdate(), *animating_element, state.StyleBuilder());
+  }
+
   if (!HasAnimationsOrTransitions(state)) {
     return false;
   }
@@ -2875,7 +2899,10 @@ bool StyleResolver::ApplyAnimatedStyle(
       filter = filter.Add(CSSProperty::kValidForMarker);
     }
     if (IsHighlightPseudoElement(state.StyleBuilder().StyleType())) {
-      filter = filter.Add(CSSProperty::kValidForHighlight);
+      filter = filter.Add(
+          RuntimeEnabledFeatures::CSSCustomHighlightExtensionsEnabled()
+              ? CSSProperty::kValidForHighlightWithExtensions
+              : CSSProperty::kValidForHighlight);
     }
     filter = filter.Add(CSSProperty::kNotAnimation);
 
@@ -3270,18 +3297,20 @@ const CSSValue* StyleResolver::ComputeValue(
     CSSToLengthConversionData::Flags& flags,
     bool& has_random,
     bool& has_attr) {
-  if (!element || !element->GetComputedStyle()) {
+  if (!element) {
     return nullptr;
   }
-  Document& document = element->GetDocument();
-  document.GetStyleEngine().UpdateViewportSize();
-  StyleResolverState state(document, *element);
-  // Constructing StyleResolverState resolves flat tree ancestors and may
-  // recalculate slot assignments, detaching unslotted elements.
   const ComputedStyle* base_style = element->GetComputedStyle();
   if (!base_style) {
     return nullptr;
   }
+  Document& document = element->GetDocument();
+  document.GetStyleEngine().UpdateViewportSize();
+  // Doing style resolution on a dirty tree is dangerous.
+  // Slot re-assignments may cause UAF.
+  CHECK(!RuntimeEnabledFeatures::CSSComputeValueCHECKEnabled() ||
+        document.InStyleRecalc() || !document.NeedsLayoutTreeUpdate());
+  StyleResolverState state(document, *element);
   state.EnsureParentStyle();
   STACK_UNINITIALIZED StyleCascade cascade(state);
   state.CreateNewClonedStyle(*base_style);

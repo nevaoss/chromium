@@ -6,11 +6,13 @@
 #define CHROME_BROWSER_GLIC_BROWSER_UI_GLIC_MODAL_H_
 
 #include <memory>
+#include <optional>
 #include <string>
 
 #include "base/functional/callback.h"
 #include "build/build_config.h"
 #include "ui/base/interaction/element_identifier.h"
+#include "ui/color/color_id.h"
 #include "ui/gfx/geometry/size.h"
 #include "url/gurl.h"
 
@@ -23,7 +25,9 @@ class View;
 #endif
 
 namespace content {
+class NavigationHandle;
 class WebContents;
+class WebUI;
 }  // namespace content
 
 namespace tabs {
@@ -88,6 +92,11 @@ class GlicModal {
     // WebUI's async content (e.g. embedded <webview>) finishes rendering.
     bool suppress_first_auto_resize = false;
 
+    // If true, closes the modal when the hosting tab's primary main frame
+    // commits a cross-site navigation (matching
+    // `tabs::TabDialogManager::Params::close_on_navigate`).
+    bool close_on_navigate = false;
+
     // Android portrait & landscape max dimensions in dp (used when
     // BUILDFLAG(IS_ANDROID)).
     gfx::Size portrait_max_size_dp = gfx::Size(380, 567);
@@ -95,6 +104,26 @@ class GlicModal {
 
     // Whether to show a native overlay close button on Android.
     bool show_android_close_button = false;
+
+    // Whether to close the modal on Android when the hosting tab becomes hidden
+    // (e.g. another tab is brought to the foreground). When false, the modal
+    // stays up over the window like any window-scoped `ModalDialogType.APP`
+    // dialog. Ignored on Desktop, where `tabs::TabDialogManager` hides the
+    // modal while its tab is in the background and reshows it when the tab is
+    // reactivated.
+    bool close_on_android_tab_hidden = true;
+
+    // Optional ColorProvider color ID for the modal / bottom-sheet surface
+    // background. When unset, uses the platform default dialog/WebUI surface
+    // background.
+    std::optional<ui::ColorId> background_color_id;
+
+    // TODO(b/586590010): Remove once the <600dp experimental opt-in -> Glic
+    // bottom-sheet transition is finalized and
+    // `kGlicExperimentalOptInBottomSheet` is enabled by default. When true on
+    // Android, presents inside `ModalDialogManager` even on `<600dp` compact
+    // windows instead of `BottomSheetController`.
+    bool deprecated_always_use_modal_dialog = false;
 
     // Whether the WebView should be set as the initially focused view and
     // requested to focus when the primary main frame finishes loading.
@@ -107,10 +136,13 @@ class GlicModal {
     // Defaults to `GlicModal::kDialogElementId`.
     ui::ElementIdentifier element_identifier;
 
-    // Invoked synchronously after the modal WebContents is created and initial
-    // navigation has started, allowing the caller to initialize the
-    // WebUIController (e.g. `SkillsUI::InitializeDialog`).
-    base::OnceCallback<void(content::WebContents*)> on_webui_created;
+    // Invoked with the WebUI for `content_url` once its navigation is ready to
+    // commit, allowing the caller to initialize the WebUIController (e.g.
+    // `SkillsUI::InitializeDialog`). This is before the page can run or request
+    // any resources or interfaces, but the WebUI isn't yet the WebContents'
+    // committed WebUI (WebContents::GetWebUI()). Only invoked for the first
+    // navigation, and not if it doesn't commit a WebUI.
+    base::OnceCallback<void(content::WebUI*)> on_webui_created;
 
     // Invoked when the modal is closed (either programmatically via `Close()`
     // or dismissed by the user).
@@ -148,6 +180,13 @@ class GlicModal {
 #if BUILDFLAG(IS_ANDROID)
   virtual void SimulateDismissingForTesting() = 0;
 #endif
+
+  // For GlicModal implementations' ReadyToCommitNavigation(): runs
+  // `on_webui_created` (see Params::on_webui_created) with the WebUI the first
+  // primary main frame navigation will commit, if any, and clears it.
+  static void MaybeRunOnWebUICreated(
+      content::NavigationHandle* navigation_handle,
+      base::OnceCallback<void(content::WebUI*)>& on_webui_created);
 
  protected:
   GlicModal() = default;

@@ -23,7 +23,6 @@
 #import "components/signin/public/identity_manager/objc/identity_manager_observer_bridge.h"
 #import "components/strings/grit/components_strings.h"
 #import "ios/chrome/browser/composebox/coordinator/composebox_constants.h"
-#import "ios/chrome/browser/composebox/coordinator/composebox_mode_holder.h"
 #import "ios/chrome/browser/composebox/menu/coordinator/composebox_menu_shared_tab.h"
 #import "ios/chrome/browser/composebox/public/features.h"
 #import "ios/chrome/browser/composebox/shared/metrics/composebox_metrics_recorder.h"
@@ -65,7 +64,7 @@ UIImage* FallbackIconForModel(omnibox::ModelMode model) {
   }
 }
 
-// Returns the input plate control for the given tool mode.
+// Returns the legacy `ComposeboxMode` matching `tool_mode`, if one exists.
 std::optional<ComposeboxMode> ModeForToolMode(omnibox::ToolMode tool_mode) {
   using enum ComposeboxMode;
   switch (tool_mode) {
@@ -82,6 +81,16 @@ std::optional<ComposeboxMode> ModeForToolMode(omnibox::ToolMode tool_mode) {
     default:
       return std::nullopt;
   }
+}
+
+// Returns the outward `ComposeboxMode` for `tool_mode` while UI consumers still
+// read `ComposeboxMode`, mapping unmapped server tools to
+// `ComposeboxMode::kAIM`.
+ComposeboxMode ComposeboxModeForToolMode(omnibox::ToolMode tool_mode) {
+  if (tool_mode == omnibox::ToolMode::TOOL_MODE_UNSPECIFIED) {
+    return ComposeboxMode::kRegularSearch;
+  }
+  return ModeForToolMode(tool_mode).value_or(ComposeboxMode::kAIM);
 }
 
 // Returns the tool mode for the given composebox `mode`.
@@ -160,18 +169,34 @@ omnibox::InputType InputTypeForAttachmentOption(
       return omnibox::INPUT_TYPE_DRIVE;
   }
 }
+
+// Returns the server `InputType` corresponding to an attached `item_type`.
+omnibox::InputType InputTypeForItemType(ComposeboxInputItemType item_type) {
+  using enum ComposeboxInputItemType;
+  switch (item_type) {
+    case kComposeboxInputItemTypeImage:
+      return omnibox::INPUT_TYPE_LENS_IMAGE;
+    case kComposeboxInputItemTypePDF:
+    case kComposeboxInputItemTypeRawFile:
+      return omnibox::INPUT_TYPE_LENS_FILE;
+    case kComposeboxInputItemTypeTab:
+      return omnibox::INPUT_TYPE_BROWSER_TAB;
+    case kComposeboxInputItemTypeDrive:
+      return omnibox::INPUT_TYPE_DRIVE;
+  }
+}
 }  // namespace
 
-@interface ComposeboxInputStateManager () <ComposeboxModeObserver,
-                                           IdentityManagerObserving,
+@interface ComposeboxInputStateManager () <IdentityManagerObserving,
                                            SearchEngineObserving>
 @end
 
 @implementation ComposeboxInputStateManager {
   // The entrypoint from which the composebox was opened.
   ComposeboxEntrypoint _entrypoint;
-  // The mode holder to read the active mode.
-  ComposeboxModeHolder* _modeHolder;
+  // The active tool mode: `TOOL_MODE_UNSPECIFIED` in regular search,
+  // `TOOL_MODE_AIM` in plain AI Mode, or the active server tool.
+  omnibox::ToolMode _activeToolMode;
   // The active model, or `MODEL_MODE_UNSPECIFIED` when no model is explicitly
   // selected (e.g. in regular search). Unlike `InputStateModel`, which only
   // models AIM state and always keeps a concrete active model, this manager
@@ -218,7 +243,6 @@ omnibox::InputType InputTypeForAttachmentOption(
 
 - (instancetype)
      initWithWebStateList:(WebStateList*)webStateList
-               modeHolder:(ComposeboxModeHolder*)modeHolder
               prefService:(PrefService*)prefService
     aimEligibilityService:(AimEligibilityService*)aimEligibilityService
           identityManager:(signin::IdentityManager*)identityManager
@@ -233,8 +257,6 @@ omnibox::InputType InputTypeForAttachmentOption(
     // when server-side config becomes available via the input state model.
     _cachedUIConfig = [ComposeboxUIConfig localFallbackUIConfig];
     _webStateList = webStateList;
-    _modeHolder = modeHolder;
-    [_modeHolder addObserver:self];
     _prefService = prefService;
     _aimEligibilityService = aimEligibilityService;
     _identityManager = identityManager;
@@ -249,6 +271,7 @@ omnibox::InputType InputTypeForAttachmentOption(
       _sessionHandle = sessionHandle->AsWeakPtr();
     }
     _entrypoint = entrypoint;
+    _activeToolMode = [self defaultToolMode];
     _isIncognito = isIncognito;
 
     if (_templateURLService) {
@@ -284,8 +307,6 @@ omnibox::InputType InputTypeForAttachmentOption(
   _identityManager = nullptr;
   _templateURLService = nullptr;
   _sessionHandle.reset();
-  [_modeHolder removeObserver:self];
-  _modeHolder = nil;
   _searchEngineObserver.reset();
   _aimEligibilitySubscription = {};
   _metricsRecorder = nil;
@@ -295,20 +316,39 @@ omnibox::InputType InputTypeForAttachmentOption(
   if (![self canSelectToolMode:toolMode]) {
     return;
   }
-  if (toolMode == omnibox::ToolMode::TOOL_MODE_UNSPECIFIED) {
-    _modeHolder.mode = [self defaultTool];
+  omnibox::ToolMode nextToolMode =
+      toolMode == omnibox::ToolMode::TOOL_MODE_UNSPECIFIED
+          ? [self defaultToolMode]
+          : toolMode;
+  if (_activeToolMode == nextToolMode) {
     return;
   }
-  if (std::optional<ComposeboxMode> mode = ModeForToolMode(toolMode)) {
-    _modeHolder.mode = *mode;
+  _activeToolMode = nextToolMode;
+  [self handleToolModeChange];
+}
+
+- (void)toggleToolMode:(omnibox::ToolMode)toolMode
+      activationSource:(AiModeActivationSource)activationSource {
+  if (self.activeToolMode == toolMode) {
+    [self setActiveToolMode:[self defaultToolMode]];
+    return;
+  }
+  if (![self canSelectToolMode:toolMode]) {
+    return;
+  }
+  [self setActiveToolMode:toolMode];
+  if (toolMode == omnibox::ToolMode::TOOL_MODE_AIM) {
+    [self.metricsRecorder recordAiModeActivationSource:activationSource];
+  }
+  if (toolMode != omnibox::ToolMode::TOOL_MODE_UNSPECIFIED) {
+    [self.metricsRecorder recordToolSelected:toolMode];
   }
 }
 
 - (omnibox::ModelMode)activeModel {
   // `InputStateModel` keeps its default model active even in regular search,
   // where no model applies on the client.
-  if ([self activeMode] == ComposeboxMode::kRegularSearch ||
-      !_inputStateModel) {
+  if ([self isRegularSearch] || !_inputStateModel) {
     return omnibox::ModelMode::MODEL_MODE_UNSPECIFIED;
   }
   return _inputStateModel->GetInputState().active_model;
@@ -337,7 +377,7 @@ omnibox::InputType InputTypeForAttachmentOption(
 
   // Only when the user explicitly picked the advanced model in regular mode
   // do the switch to AIM.
-  BOOL switchToAIM = explicitUserAction && _modeHolder.isRegularSearch;
+  BOOL switchToAIM = explicitUserAction && [self isRegularSearch];
   if (switchToAIM) {
     [self setActiveToolMode:omnibox::ToolMode::TOOL_MODE_AIM];
     [self.metricsRecorder
@@ -362,7 +402,7 @@ omnibox::InputType InputTypeForAttachmentOption(
 - (void)onItemsUpdated {
   // AI mode is implicitly enabled by items attachment.
   BOOL shouldSwitchToAIM =
-      self.items && !self.items.empty && _modeHolder.isRegularSearch;
+      self.items && !self.items.empty && [self isRegularSearch];
   if (shouldSwitchToAIM) {
     [self setActiveToolMode:omnibox::ToolMode::TOOL_MODE_AIM];
     [self.metricsRecorder
@@ -423,10 +463,6 @@ omnibox::InputType InputTypeForAttachmentOption(
   return search::DefaultSearchProviderIsGoogle(_templateURLService);
 }
 
-- (BOOL)canSelectTool:(ComposeboxMode)mode {
-  return [self isToolAllowed:mode] && ![self isToolDisabled:mode];
-}
-
 - (BOOL)canSelectModel:(omnibox::ModelMode)model {
   return [self isModelAllowed:model] && ![self isModelDisabled:model];
 }
@@ -443,17 +479,7 @@ omnibox::InputType InputTypeForAttachmentOption(
     availableSlots = totalLimit - items.count;
   }
 
-  switch ([self activeMode]) {
-    case ComposeboxMode::kImageGeneration: {
-      // For ImageGeneration, allow 1 image if no images are present, otherwise
-      // 0.
-      return self.items.hasImage
-                 ? 0
-                 : MIN(availableSlots, kAttachmentLimitForImageGeneration);
-    }
-    default:
-      return availableSlots;
-  }
+  return availableSlots;
 }
 
 - (NSUInteger)remainingNumberOfImagesAllowed {
@@ -521,7 +547,8 @@ omnibox::InputType InputTypeForAttachmentOption(
   state.remainingNumberOfImagesAllowed = [self remainingNumberOfImagesAllowed];
   state.maxTabAttachmentCount = [self maxTabAttachmentCount];
 
-  state.activeTool = [self activeMode];
+  state.activeTool = ComposeboxModeForToolMode(self.activeToolMode);
+  state.defaultToolActive = self.activeToolMode == [self defaultToolMode];
 
   state.uiConfig = _cachedUIConfig;
 
@@ -571,15 +598,18 @@ omnibox::InputType InputTypeForAttachmentOption(
   std::unordered_set<ComposeboxMode> disabledTools;
 
   // The default/implicit tool is not displayed as an option.
-  ComposeboxMode defaultMode = [self defaultTool];
+  omnibox::ToolMode defaultToolMode = [self defaultToolMode];
+  // Iterates over `ComposeboxMode` for now; this will be migrated to
+  // `omnibox::ToolMode` once the UI consumers have been updated.
   for (ComposeboxMode mode : ComposeboxModeSet::All()) {
-    if (mode == defaultMode) {
+    omnibox::ToolMode toolMode = ToolModeForComposeboxMode(mode);
+    if (toolMode == defaultToolMode) {
       continue;
     }
-    if ([self isToolAllowed:mode]) {
+    if ([self isToolModeAllowed:toolMode]) {
       allowedTools.insert(mode);
     }
-    if ([self isToolDisabled:mode]) {
+    if ([self isToolModeDisabled:toolMode]) {
       disabledTools.insert(mode);
     }
   }
@@ -622,34 +652,28 @@ omnibox::InputType InputTypeForAttachmentOption(
   }
 }
 
-#pragma mark - ComposeboxModeObserver
+#pragma mark - Tool Mode Management
 
-- (void)composeboxModeDidChange:(ComposeboxMode)mode {
-  if (![self canSelectTool:mode]) {
-    _modeHolder.mode = [self defaultTool];
-    // Return early as setting mode triggers a new call.
-    return;
-  }
-
-  // Set active tool mode triggers input state update.
-  omnibox::ToolMode toolMode = ToolModeForComposeboxMode(mode);
-  [self setActiveToolInInputState:toolMode];
-
+// Updates the underlying C++ model, invalidates disallowed attachments, and
+// notifies the delegate after `_activeToolMode` changes.
+- (void)handleToolModeChange {
+  [self setActiveToolInInputState:self.activeToolMode];
   [self updateModelOnModeChange];
 
   // Invalidate items/attachments for the current mode.
   NSArray<ComposeboxInputItem*>* invalidatedItems =
       [self invalidItemsInActiveMode];
 
-  [self.delegate inputStateManager:self
-                     didChangeMode:mode
-            invalidatedAttachments:invalidatedItems];
+  [self.delegate
+           inputStateManager:self
+               didChangeMode:ComposeboxModeForToolMode(self.activeToolMode)
+      invalidatedAttachments:invalidatedItems];
   [self.delegate inputStateManagerDidUpdateUIState:self];
 }
 
-/// Updates the active model on mode change.
+/// Updates the active model on tool mode change.
 - (void)updateModelOnModeChange {
-  if ([_modeHolder isRegularSearch]) {
+  if ([self isRegularSearch]) {
     // Clear the model selection when switching to regular search.
     [self setActiveModel:omnibox::ModelMode::MODEL_MODE_UNSPECIFIED
         explicitUserAction:NO];
@@ -661,36 +685,25 @@ omnibox::InputType InputTypeForAttachmentOption(
 }
 
 // Returns items (attachments) that are invalid (incompatible with the current
-// mode) and pending deletion.
+// tool mode or active tool rule) and pending deletion.
 - (NSArray<ComposeboxInputItem*>*)invalidItemsInActiveMode {
   NSMutableArray<ComposeboxInputItem*>* invalidatedItems =
       [NSMutableArray array];
+  NSArray<ComposeboxInputItem*>* containedItems = self.items.containedItems;
 
-  switch ([self activeMode]) {
-    case ComposeboxMode::kImageGeneration: {
-      // Image generation only accepts one image, invalidate the other items.
-      ComposeboxInputItem* imageToKeep = nil;
-      for (ComposeboxInputItem* item in self.items.containedItems) {
-        BOOL hasImageType =
-            item.type == ComposeboxInputItemType::kComposeboxInputItemTypeImage;
-        BOOL shouldReuseItem = hasImageType && !imageToKeep;
-        if (shouldReuseItem) {
-          imageToKeep = item;
-          continue;
-        }
-
-        [invalidatedItems addObject:item];
-      }
-      break;
+  if ([self isRegularSearch]) {
+    // Invalidate all items.
+    if (containedItems) {
+      [invalidatedItems addObjectsFromArray:containedItems];
     }
-    case ComposeboxMode::kRegularSearch:
-      // Invalidate all items.
-      if (self.items.containedItems) {
-        [invalidatedItems addObjectsFromArray:self.items.containedItems];
-      }
-      break;
-    default:
-      break;
+    return invalidatedItems;
+  }
+
+  for (ComposeboxInputItem* item in containedItems) {
+    if (![self
+            isInputTypeAllowedByActiveTool:InputTypeForItemType(item.type)]) {
+      [invalidatedItems addObject:item];
+    }
   }
 
   return invalidatedItems;
@@ -763,22 +776,10 @@ omnibox::InputType InputTypeForAttachmentOption(
   [self.delegate inputStateManagerDidUpdateUIState:self];
 }
 
-// Returns YES if the given mode matches the tool mode with leeway.
-- (BOOL)isMode:(ComposeboxMode)mode matchingTool:(omnibox::ToolMode)tool {
-  switch (mode) {
-    case ComposeboxMode::kRegularSearch:
-    case ComposeboxMode::kAIM:
-      // Both RegularSearch and AIM map to TOOL_MODE_UNSPECIFIED.
-      return tool == omnibox::ToolMode::TOOL_MODE_UNSPECIFIED;
-    default:
-      return ToolModeForComposeboxMode(mode) == tool;
-  }
-}
-
 // Returns `YES` if the given `model` matches `modelMode`.
 - (BOOL)isModel:(omnibox::ModelMode)model
     matchingModelMode:(omnibox::ModelMode)modelMode {
-  if ([self activeMode] == ComposeboxMode::kRegularSearch) {
+  if ([self isRegularSearch]) {
     // Any model is valid in regular search.
     return YES;
   }
@@ -796,22 +797,21 @@ omnibox::InputType InputTypeForAttachmentOption(
   if (!_inputState.has_value()) {
     return;
   }
-  ComposeboxMode currentMode = [self activeMode];
-  // Local and inputStateModel matches.
-  if ([self isMode:currentMode matchingTool:_inputState->active_tool]) {
+  omnibox::ToolMode activeToolMode = self.activeToolMode;
+  if (![self canSelectToolMode:activeToolMode]) {
+    [self setActiveToolMode:[self defaultToolMode]];
     return;
   }
-
-  omnibox::ToolMode targetToolMode = ToolModeForComposeboxMode(currentMode);
-
-  BOOL localOptionValid = [self canSelectTool:currentMode];
-  if (localOptionValid) {
-    // Local is valid, update inputStateModel.
-    [self setActiveToolInInputState:targetToolMode];
-  } else {
-    // Local is not valid, reset to default.
-    _modeHolder.mode = [self defaultTool];
+  // Sync local and `inputState` tools (`TOOL_MODE_AIM` isn't supported in
+  // `_inputState` and maps to `TOOL_MODE_UNSPECIFIED`).
+  omnibox::ToolMode expectedInputStateTool =
+      activeToolMode == omnibox::ToolMode::TOOL_MODE_AIM
+          ? omnibox::ToolMode::TOOL_MODE_UNSPECIFIED
+          : activeToolMode;
+  if (expectedInputStateTool == _inputState->active_tool) {
+    return;
   }
+  [self setActiveToolInInputState:activeToolMode];
 }
 
 // Synchronizes the local active model with the server-side input state,
@@ -888,71 +888,75 @@ omnibox::InputType InputTypeForAttachmentOption(
   return YES;
 }
 
-// Whether the given `toolMode` can be selected.
-- (BOOL)canSelectToolMode:(omnibox::ToolMode)toolMode {
-  if (toolMode == omnibox::ToolMode::TOOL_MODE_UNSPECIFIED) {
+// Whether `inputType` is compatible with the active tool's `ToolConfig` rule,
+// ignoring attachment count limits and model restrictions.
+- (BOOL)isInputTypeAllowedByActiveTool:(omnibox::InputType)inputType {
+  if ([self isRegularSearch]) {
+    return NO;
+  }
+  const omnibox::ToolConfig* config =
+      [self toolConfigForToolMode:self.activeToolMode];
+  if (!config || !config->has_rule() ||
+      config->rule().allow_all_input_types()) {
     return YES;
   }
-  std::optional<ComposeboxMode> mode = ModeForToolMode(toolMode);
-  return mode.has_value() && [self canSelectTool:*mode];
+  return std::ranges::contains(config->rule().allowed_input_types(), inputType);
 }
 
-// Whether the given tool mode is allowed.
-- (BOOL)isToolAllowed:(ComposeboxMode)mode {
-  if (mode == [self defaultTool]) {
+// Whether the given `toolMode` can be selected.
+- (BOOL)canSelectToolMode:(omnibox::ToolMode)toolMode {
+  if (toolMode == omnibox::ToolMode::TOOL_MODE_UNSPECIFIED ||
+      toolMode == [self defaultToolMode]) {
     return YES;
   }
+  return
+      [self isToolModeAllowed:toolMode] && ![self isToolModeDisabled:toolMode];
+}
 
-  // All tools are gated by AI omnibox eligibility.
+// Whether the given `toolMode` is allowed.
+- (BOOL)isToolModeAllowed:(omnibox::ToolMode)toolMode {
+  if (toolMode == [self defaultToolMode]) {
+    return YES;
+  }
   if (![self isEligibleToAIM] || !_inputState.has_value()) {
     return NO;
   }
-
-  switch (mode) {
-    case ComposeboxMode::kImageGeneration:
-      return std::ranges::contains(_inputState->allowed_tools,
-                                   omnibox::ToolMode::TOOL_MODE_IMAGE_GEN);
-    case ComposeboxMode::kCanvas:
-      return std::ranges::contains(_inputState->allowed_tools,
-                                   omnibox::ToolMode::TOOL_MODE_CANVAS);
-    case ComposeboxMode::kDeepSearch:
-      return std::ranges::contains(_inputState->allowed_tools,
-                                   omnibox::ToolMode::TOOL_MODE_DEEP_SEARCH);
-    case ComposeboxMode::kPTM:
-      return std::ranges::contains(_inputState->allowed_tools,
-                                   omnibox::ToolMode::TOOL_MODE_GEMINI_PRO);
-    case ComposeboxMode::kAIM:
-      return YES;
-    case ComposeboxMode::kRegularSearch:
+  switch (toolMode) {
+    case omnibox::ToolMode::TOOL_MODE_AIM:
+    case omnibox::ToolMode::TOOL_MODE_UNSPECIFIED:
       return _entrypoint != ComposeboxEntrypoint::kCobrowse;
+    default:
+      return std::ranges::contains(_inputState->allowed_tools, toolMode);
   }
 }
 
-// Whether the given tool mode is disabled.
-- (BOOL)isToolDisabled:(ComposeboxMode)mode {
-  if ([self activeMode] == mode || !_inputState.has_value()) {
-    // Allows the user to exit the active mode.
+// Returns the server `ToolConfig` matching `toolMode`, or `nullptr` if absent.
+- (const omnibox::ToolConfig*)toolConfigForToolMode:
+    (omnibox::ToolMode)toolMode {
+  if (!_inputState.has_value() ||
+      toolMode == omnibox::ToolMode::TOOL_MODE_UNSPECIFIED ||
+      toolMode == omnibox::ToolMode::TOOL_MODE_AIM) {
+    // Plain AI Mode (`TOOL_MODE_AIM`) has no server `ToolConfig`; its input
+    // type limits and compatibility rules (`RuleSet` counts and active
+    // `ModelRule` restrictions) are still enforced via `_inputState`.
+    return nullptr;
+  }
+  for (const omnibox::ToolConfig& candidate : _inputState->tool_configs) {
+    if (candidate.tool() == toolMode) {
+      return &candidate;
+    }
+  }
+  return nullptr;
+}
+
+// Whether the given `toolMode` is disabled.
+- (BOOL)isToolModeDisabled:(omnibox::ToolMode)toolMode {
+  if (toolMode == self.activeToolMode || !_inputState.has_value() ||
+      toolMode == omnibox::ToolMode::TOOL_MODE_AIM ||
+      toolMode == omnibox::ToolMode::TOOL_MODE_UNSPECIFIED) {
     return NO;
   }
-
-  using enum ComposeboxMode;
-  switch (mode) {
-    case kImageGeneration:
-      return std::ranges::contains(_inputState->disabled_tools,
-                                   omnibox::ToolMode::TOOL_MODE_IMAGE_GEN);
-    case kCanvas:
-      return std::ranges::contains(_inputState->disabled_tools,
-                                   omnibox::ToolMode::TOOL_MODE_CANVAS);
-    case kDeepSearch:
-      return std::ranges::contains(_inputState->disabled_tools,
-                                   omnibox::ToolMode::TOOL_MODE_DEEP_SEARCH);
-    case kPTM:
-      return std::ranges::contains(_inputState->disabled_tools,
-                                   omnibox::ToolMode::TOOL_MODE_GEMINI_PRO);
-    case kAIM:
-    case kRegularSearch:
-      return NO;
-  }
+  return std::ranges::contains(_inputState->disabled_tools, toolMode);
 }
 
 // Whether the given `model` is allowed.
@@ -972,6 +976,13 @@ omnibox::InputType InputTypeForAttachmentOption(
   return std::ranges::contains(_inputState->allowed_models, model);
 }
 
+// Whether the active tool's `ToolConfig` disables active model selection.
+- (BOOL)isModelSelectionDisabledByActiveTool {
+  const omnibox::ToolConfig* activeToolConfig =
+      [self toolConfigForToolMode:self.activeToolMode];
+  return activeToolConfig && activeToolConfig->disable_active_model_selection();
+}
+
 // Whether the given `model` is disabled.
 - (BOOL)isModelDisabled:(omnibox::ModelMode)model {
   if (!_inputState.has_value()) {
@@ -988,6 +999,7 @@ omnibox::InputType InputTypeForAttachmentOption(
     return @[];
   }
   omnibox::ModelMode activeModel = self.activeModel;
+  BOOL disableModelSelection = [self isModelSelectionDisabledByActiveTool];
 
   NSMutableArray<ComposeboxModelItem*>* items = [NSMutableArray array];
   for (const omnibox::ModelConfig& config : _inputState->model_configs) {
@@ -1003,8 +1015,9 @@ omnibox::InputType InputTypeForAttachmentOption(
         initWithModelMode:model
                     title:title
                      icon:[self iconForModelConfig:config]
-                 selected:model == activeModel
-                 disabled:[self isModelDisabled:model]];
+                 selected:!disableModelSelection && model == activeModel
+                 disabled:disableModelSelection ||
+                          [self isModelDisabled:model]];
     [items addObject:item];
   }
   return items;
@@ -1024,9 +1037,9 @@ omnibox::InputType InputTypeForAttachmentOption(
 
 #pragma mark - InputState Helpers
 
-// Returns the current active mode from the mode holder.
-- (ComposeboxMode)activeMode {
-  return _modeHolder.mode;
+// Whether the composebox is currently in regular search.
+- (BOOL)isRegularSearch {
+  return self.activeToolMode == omnibox::ToolMode::TOOL_MODE_UNSPECIFIED;
 }
 
 // Sets the active model in input state model.
@@ -1085,25 +1098,20 @@ omnibox::InputType InputTypeForAttachmentOption(
 
 #pragma mark - Eligibility & Availability
 
-/// Returns the default model for the active mode.
+/// Returns the default model for the active tool mode.
 - (omnibox::ModelMode)defaultModel {
-  if ([self activeMode] == ComposeboxMode::kRegularSearch) {
-    return omnibox::ModelMode::MODEL_MODE_UNSPECIFIED;
-  }
-  if (!_inputState.has_value()) {
+  if ([self isRegularSearch] || !_inputState.has_value()) {
     return omnibox::ModelMode::MODEL_MODE_UNSPECIFIED;
   }
   return _inputState->GetDefaultModel();
 }
 
-/// Returns the default mode/tool that is implicit in the context. The tool is
-/// not displayed in the input menu.
-- (ComposeboxMode)defaultTool {
-  if (_entrypoint == ComposeboxEntrypoint::kCobrowse) {
-    return ComposeboxMode::kAIM;
-  } else {
-    return ComposeboxMode::kRegularSearch;
-  }
+/// Returns the default tool mode implicit in the entrypoint (`TOOL_MODE_AIM`
+/// in Cobrowse, `TOOL_MODE_UNSPECIFIED` otherwise).
+- (omnibox::ToolMode)defaultToolMode {
+  return _entrypoint == ComposeboxEntrypoint::kCobrowse
+             ? omnibox::ToolMode::TOOL_MODE_AIM
+             : omnibox::ToolMode::TOOL_MODE_UNSPECIFIED;
 }
 
 /// Whether the user is eligible to share content (enterprise policy).
@@ -1127,10 +1135,14 @@ omnibox::InputType InputTypeForAttachmentOption(
   }
 
   BOOL canSearchWithAI = [self isEligibleToAIM];
-  BOOL canCreateImage = [self isToolAllowed:ComposeboxMode::kImageGeneration];
-  BOOL canUseCanvas = [self isToolAllowed:ComposeboxMode::kCanvas];
-  BOOL canUseDeepSearch = [self isToolAllowed:ComposeboxMode::kDeepSearch];
-  BOOL canUsePTM = [self isToolAllowed:ComposeboxMode::kPTM];
+  BOOL canCreateImage =
+      [self isToolModeAllowed:omnibox::ToolMode::TOOL_MODE_IMAGE_GEN];
+  BOOL canUseCanvas =
+      [self isToolModeAllowed:omnibox::ToolMode::TOOL_MODE_CANVAS];
+  BOOL canUseDeepSearch =
+      [self isToolModeAllowed:omnibox::ToolMode::TOOL_MODE_DEEP_SEARCH];
+  BOOL canUsePTM =
+      [self isToolModeAllowed:omnibox::ToolMode::TOOL_MODE_GEMINI_PRO];
   return canUseCanvas || canCreateImage || canUseDeepSearch || canUsePTM ||
          canSearchWithAI;
 }

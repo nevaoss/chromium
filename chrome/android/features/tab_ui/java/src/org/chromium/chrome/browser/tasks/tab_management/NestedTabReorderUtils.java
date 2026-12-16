@@ -11,6 +11,7 @@ import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.chrome.browser.tabmodel.TabGroupMergeNotificationType;
 import org.chromium.chrome.browser.tabmodel.TabGroupUtils;
 import org.chromium.chrome.browser.tabmodel.TabModel;
+import org.chromium.components.tab_groups.TabGroupId;
 import org.chromium.ui.modelutil.MVCListAdapter.ListItem;
 import org.chromium.ui.modelutil.PropertyModel;
 
@@ -83,7 +84,8 @@ public class NestedTabReorderUtils {
                 boolean isDraggingDown = distance > 0;
 
                 Tab currentTab = tabModel.getTabById(currentTabId);
-                List<Tab> destTabs = tabModel.getTabsInGroup(destGroupId);
+                List<Tab> destTabs =
+                        tabModel.getTabsInGroup(TabGroupId.fromOptionalToken(destGroupId));
                 Tab destinationTab =
                         (isDestGroupHeader && !destTabs.isEmpty())
                                 ? destTabs.get(0)
@@ -145,7 +147,8 @@ public class NestedTabReorderUtils {
         if ((isGroup || isStandaloneTab) && destGroupId != null) {
             // Tab groups should maintain the boundaries of target tab groups
             // so they do not split other groups during drags.
-            List<Tab> destinationTabGroup = tabModel.getTabsInGroup(destGroupId);
+            List<Tab> destinationTabGroup =
+                    tabModel.getTabsInGroup(TabGroupId.fromOptionalToken(destGroupId));
             if (!destinationTabGroup.isEmpty()) {
                 destinationIndex =
                         distance >= 0
@@ -186,7 +189,8 @@ public class NestedTabReorderUtils {
             boolean isGroup) {
         if (isGroup) {
             if (currentGroupId != null) {
-                tabModel.moveGroupToIndex(currentGroupId, destinationIndex);
+                tabModel.moveGroupToIndex(
+                        TabGroupId.fromRawToken(currentGroupId), destinationIndex);
             }
         } else {
             tabModel.moveTab(currentTabId, destinationIndex);
@@ -373,7 +377,8 @@ public class NestedTabReorderUtils {
             return false;
         }
         Token groupId = getTabGroupId(model);
-        return groupId != null && tabModel.getTabCountForGroup(groupId) == 1;
+        return groupId != null
+                && tabModel.getTabCountForGroup(TabGroupId.fromRawToken(groupId)) == 1;
     }
 
     // =============================================================================================

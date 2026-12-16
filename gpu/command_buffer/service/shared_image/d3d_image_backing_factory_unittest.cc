@@ -300,6 +300,46 @@ class D3DImageBackingFactoryTest
     CheckSkiaPixels(scoped_read_access.get(), size, expected_color);
   }
 
+  std::unique_ptr<SharedImageRepresentationFactoryRef> CreateSharedImage(
+      gpu::SharedImageUsageSet usage,
+      const gfx::Size& size = gfx::Size(1, 1),
+      viz::SharedImageFormat format = viz::SinglePlaneFormat::kRGBA_8888,
+      const gfx::ColorSpace& color_space = gfx::ColorSpace::CreateSRGB()) {
+    auto backing = shared_image_factory_->CreateSharedImage(
+        Mailbox::Generate(),
+        {format, size, color_space, kTopLeft_GrSurfaceOrigin,
+         kPremul_SkAlphaType, usage, "TestLabel"},
+        gpu::kNullSurfaceHandle, /*is_thread_safe=*/false);
+    if (!backing) {
+      return nullptr;
+    }
+    return shared_image_manager_.Register(std::move(backing),
+                                          memory_type_tracker_.get());
+  }
+
+  wgpu::Device CreateDawnD3D12Device() {
+    static constexpr auto kTimedWaitAny =
+        wgpu::InstanceFeatureName::TimedWaitAny;
+    wgpu::InstanceDescriptor instance_desc = {
+        .requiredFeatureCount = 1,
+        .requiredFeatures = &kTimedWaitAny,
+    };
+    dawn::native::Instance instance(&instance_desc);
+
+    wgpu::RequestAdapterOptions adapter_options;
+    adapter_options.backendType = wgpu::BackendType::D3D12;
+    std::vector<dawn::native::Adapter> adapters =
+        instance.EnumerateAdapters(&adapter_options);
+    if (adapters.empty()) {
+      return nullptr;
+    }
+
+    wgpu::DeviceDescriptor device_descriptor;
+    device_descriptor.requiredFeatureCount = std::size(kRequiredFeatures);
+    device_descriptor.requiredFeatures = kRequiredFeatures;
+    return wgpu::Device::Acquire(adapters[0].CreateDevice(&device_descriptor));
+  }
+
   void CheckDawnPixels(
       DawnImageRepresentation::ScopedAccess* scoped_read_access,
       const wgpu::Instance& instance,
@@ -493,9 +533,12 @@ void D3DImageBackingFactoryTest::CheckDawnPixels(
     const std::vector<uint8_t>& expected_color) const {
   wgpu::Texture texture(scoped_read_access->texture());
 
-  uint32_t buffer_stride = static_cast<uint32_t>(
-      base::bits::AlignUpDeprecatedDoNotUse(size.width() * 4, 256));
-  size_t buffer_size = static_cast<size_t>(size.height()) * buffer_stride;
+  base::CheckedNumeric<size_t> width = size.width();
+  base::CheckedNumeric<size_t> height = size.height();
+
+  uint32_t buffer_stride = base::bits::AlignUp(width * 4, 256u).ValueOrDie<uint32_t>();
+  size_t buffer_size = (height * buffer_stride).ValueOrDie<size_t>();
+
   wgpu::BufferDescriptor buffer_desc{
       .usage = wgpu::BufferUsage::CopyDst | wgpu::BufferUsage::MapRead,
       .size = buffer_size};
@@ -896,6 +939,61 @@ TEST_P(D3DImageBackingFactoryTest, UnclearDawn_SkiaFails) {
   ASSERT_NE(skia_representation, nullptr);
 
   // Expect BeginScopedReadAccess to fail because sharedImage is uninitialized
+  std::unique_ptr<SkiaImageRepresentation::ScopedReadAccess>
+      scoped_read_access =
+          skia_representation->BeginScopedReadAccess(nullptr, nullptr);
+  EXPECT_EQ(scoped_read_access, nullptr);
+}
+
+// Regression test for crbug.com/577360270: queue.WriteTexture() sets Dawn's
+// subresource initialized bit eagerly, while device.Destroy() drops the write.
+// EndAccessDawn() must use SharedTextureMemoryEndAccessState::initialized so
+// the backing stays uncleared and Skia refuses read access.
+TEST_P(D3DImageBackingFactoryTest,
+       DawnWriteTextureDestroyBeforeEndAccess_SkiaFails) {
+  std::unique_ptr<SharedImageRepresentationFactoryRef> factory_ref =
+      CreateSharedImage(SHARED_IMAGE_USAGE_DISPLAY_READ |
+                        SHARED_IMAGE_USAGE_WEBGPU_WRITE);
+  ASSERT_NE(factory_ref, nullptr);
+
+  wgpu::Device device = CreateDawnD3D12Device();
+  ASSERT_NE(device, nullptr);
+  {
+    auto dawn_representation =
+        shared_image_representation_factory_->ProduceDawn(
+            factory_ref->mailbox(), device, wgpu::BackendType::D3D12, {},
+            context_state_);
+    ASSERT_TRUE(dawn_representation);
+
+    auto dawn_scoped_access = dawn_representation->BeginScopedAccess(
+        wgpu::TextureUsage::CopyDst,
+        SharedImageRepresentation::AllowUnclearedAccess::kYes);
+    ASSERT_TRUE(dawn_scoped_access);
+
+    wgpu::Texture texture(dawn_scoped_access->texture());
+    const std::array<uint8_t, 4> write_data = {0, 255, 0, 255};
+    wgpu::TexelCopyTextureInfo dst = {
+        .texture = texture,
+    };
+    wgpu::TexelCopyBufferLayout data_layout = {
+        .bytesPerRow = 4,
+        .rowsPerImage = 1,
+    };
+    wgpu::Extent3D write_size = {1, 1, 1};
+    device.GetQueue().WriteTexture(&dst, write_data.data(), write_data.size(),
+                                   &data_layout, &write_size);
+
+    // Destroy the device before ending access so the passive WriteTexture copy
+    // is discarded without executing.
+    device.Destroy();
+  }
+
+  EXPECT_FALSE(factory_ref->IsCleared());
+
+  auto skia_representation = shared_image_representation_factory_->ProduceSkia(
+      factory_ref->mailbox(), context_state_);
+  ASSERT_NE(skia_representation, nullptr);
+
   std::unique_ptr<SkiaImageRepresentation::ScopedReadAccess>
       scoped_read_access =
           skia_representation->BeginScopedReadAccess(nullptr, nullptr);
@@ -2433,6 +2531,83 @@ TEST_P(D3DImageBackingFactoryTest, ReadbackAfterSkiaWrite) {
           << "Mismatch at pixel " << i << " component " << j;
     }
   }
+}
+
+// Verifies that if a deferred Graphite write does not initialize the Dawn
+// texture (e.g. due to a failed submission on OOM, see
+// https://crbug.com/578796878), flushing Graphite commands marks the backing
+// as uncleared and prevents uninitialized reads.
+TEST_P(D3DImageBackingFactoryTest, UninitializedAfterFailedDeferredSkiaWrite) {
+  if (!context_state_->IsGraphiteDawnD3D11()) {
+    GTEST_SKIP() << "Persistent Graphite Dawn access is only enabled on D3D11";
+  }
+
+  const auto format = viz::SinglePlaneFormat::kRGBA_8888;
+  const gfx::Size size(4, 4);
+  const auto color_space = gfx::ColorSpace::CreateSRGB();
+  const gpu::SharedImageUsageSet usage =
+      SHARED_IMAGE_USAGE_DISPLAY_READ | SHARED_IMAGE_USAGE_DISPLAY_WRITE |
+      SHARED_IMAGE_USAGE_GLES2_READ | SHARED_IMAGE_USAGE_CPU_READ;
+  const auto mailbox = Mailbox::Generate();
+
+  auto owned_backing = shared_image_factory_->CreateSharedImage(
+      mailbox,
+      {format, size, color_space, kTopLeft_GrSurfaceOrigin, kPremul_SkAlphaType,
+       usage, "TestLabel"},
+      kNullSurfaceHandle, /*is_thread_safe=*/false);
+  ASSERT_TRUE(owned_backing);
+  SharedImageBacking* backing = owned_backing.get();
+
+  auto factory_ref = shared_image_manager_.Register(std::move(owned_backing),
+                                                    memory_type_tracker_.get());
+  ASSERT_TRUE(factory_ref);
+
+  auto skia_representation = shared_image_representation_factory_->ProduceSkia(
+      mailbox, context_state_);
+  ASSERT_TRUE(skia_representation);
+
+  // Begin and end a Skia write access without recording/flushing commands that
+  // initialize the Dawn texture, while marking the representation as cleared.
+  {
+    auto scoped_write_access = skia_representation->BeginScopedWriteAccess(
+        /*begin_semaphores=*/nullptr, /*end_semaphores=*/nullptr,
+        SharedImageRepresentation::AllowUnclearedAccess::kYes);
+    ASSERT_TRUE(scoped_write_access);
+    skia_representation->SetCleared();
+  }
+  EXPECT_TRUE(backing->IsCleared());
+
+  // ReadbackToMemory flushes deferred Graphite commands, sees the Dawn texture
+  // is still uninitialized, resets the cleared rect, and fails.
+  const size_t num_pixels = size.width() * size.height();
+  std::vector<uint8_t> readback_pixels(num_pixels * 4, 0);
+  auto info =
+      SkImageInfo::Make(size.width(), size.height(), kRGBA_8888_SkColorType,
+                        kPremul_SkAlphaType, color_space.ToSkColorSpace());
+  std::vector<SkPixmap> pixmaps = {
+      SkPixmap(info, readback_pixels.data(), info.minRowBytes())};
+  EXPECT_FALSE(backing->ReadbackToMemory(pixmaps));
+  EXPECT_FALSE(backing->IsCleared());
+
+  // Repeat for a GL read access via BeginAccessD3D.
+  {
+    auto scoped_write_access = skia_representation->BeginScopedWriteAccess(
+        /*begin_semaphores=*/nullptr, /*end_semaphores=*/nullptr,
+        SharedImageRepresentation::AllowUnclearedAccess::kYes);
+    ASSERT_TRUE(scoped_write_access);
+    skia_representation->SetCleared();
+  }
+  EXPECT_TRUE(backing->IsCleared());
+
+  auto gl_representation =
+      shared_image_representation_factory_->ProduceGLTexturePassthrough(
+          mailbox);
+  ASSERT_TRUE(gl_representation);
+  auto scoped_gl_read = gl_representation->BeginScopedAccess(
+      GL_SHARED_IMAGE_ACCESS_MODE_READ_CHROMIUM,
+      SharedImageRepresentation::AllowUnclearedAccess::kNo);
+  EXPECT_FALSE(scoped_gl_read);
+  EXPECT_FALSE(backing->IsCleared());
 }
 
 TEST_P(D3DImageBackingFactoryTest, CanCreateScanoutBacking) {

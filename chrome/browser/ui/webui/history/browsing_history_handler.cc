@@ -8,6 +8,7 @@
 
 #include <optional>
 #include <set>
+#include <string_view>
 
 #include "base/check_deref.h"
 #include "base/check_op.h"
@@ -54,6 +55,7 @@
 #include "components/bookmarks/browser/bookmark_utils.h"
 #include "components/critical_actions/core/browser/critical_action_service.h"
 #include "components/critical_actions/core/browser/critical_action_types.h"
+#include "components/critical_actions/core/browser/features.h"
 #include "components/favicon/core/fallback_url_util.h"
 #include "components/favicon/core/large_icon_service.h"
 #include "components/favicon_base/favicon_url_parser.h"
@@ -77,11 +79,19 @@
 #include "components/sync_device_info/device_info.h"
 #include "components/sync_device_info/device_info_sync_service.h"
 #include "components/sync_device_info/device_info_tracker.h"
+#include "content/public/browser/page_navigator.h"
 #include "content/public/browser/url_data_source.h"
+#include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_ui.h"
+#include "mojo/public/cpp/bindings/message.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/base/l10n/time_format.h"
+#include "ui/base/mojom/window_open_disposition.mojom.h"
+#include "ui/base/page_transition_types.h"
+#include "ui/base/window_open_disposition_utils.h"
 #include "ui/webui/resources/cr_components/history/history.mojom.h"
+#include "url/gurl.h"
+#include "url/url_constants.h"
 
 #if !BUILDFLAG(IS_ANDROID)
 #include "chrome/browser/signin/signin_ui_util.h"
@@ -125,12 +135,59 @@ history::mojom::AccountInfoPtr CreateAccountInfoDataMojo(
 }
 #endif
 
-constexpr char kOpenConversationResultHistogram[] =
-    "CriticalActions.OpenConversationResult";
+// LINT.IfChange(OpenConversationSourceToHistogramSuffix)
+std::string_view OpenConversationSourceToHistogramSuffix(
+    history::mojom::OpenConversationSource source) {
+  switch (source) {
+    case history::mojom::OpenConversationSource::kEntryMenu:
+      return "EntryMenu";
+    case history::mojom::OpenConversationSource::kCriticalActionRow:
+      return "CriticalActionRow";
+  }
+  NOTREACHED();
+}
+// LINT.ThenChange(//tools/metrics/histograms/metadata/critical_actions/histograms.xml:OpenConversationSource)
+
+// Returns the Glic invocation source to open a conversation with for a request
+// from `source`. `GlicLinkoutHandler` derives from it whether the conversation
+// is opened at the entry's anchored turn: only
+// `kHistoryPageCriticalActionChatLinkout` targets the turn, while the entry
+// menu's visit-level `kHistoryPageChatLinkout` opens the conversation at its
+// default position.
+glic::mojom::InvocationSource GetGlicInvocationSource(
+    history::mojom::OpenConversationSource source) {
+  switch (source) {
+    case history::mojom::OpenConversationSource::kEntryMenu:
+      return glic::mojom::InvocationSource::kHistoryPageChatLinkout;
+    case history::mojom::OpenConversationSource::kCriticalActionRow:
+      // `kCriticalActionRow` is meant for a per-row entry point that is only
+      // offered when action-level chat linkouts are enabled, but the renderer
+      // is not trusted to enforce that. When the flag is off, fall back to the
+      // entry-menu behavior: still open the conversation (like "Go to Gemini
+      // chat", which is also only gated in the UI), but without targeting the
+      // anchored turn and without the new invocation source, so neither leaks
+      // out from behind the flag.
+      if (!critical_actions::features::IsActionLevelChatLinkoutsEnabled()) {
+        return glic::mojom::InvocationSource::kHistoryPageChatLinkout;
+      }
+      return glic::mojom::InvocationSource::
+          kHistoryPageCriticalActionChatLinkout;
+  }
+  NOTREACHED();
+}
 
 void RecordOpenConversationResult(
+    history::mojom::OpenConversationSource source,
     critical_actions::OpenConversationResult result) {
-  base::UmaHistogramEnumeration(kOpenConversationResultHistogram, result);
+  base::UmaHistogramEnumeration(
+      base::StrCat({"CriticalActions.OpenConversationResult.",
+                    OpenConversationSourceToHistogramSuffix(source)}),
+      result);
+}
+
+void RecordOpenConversationHasAnchor(bool has_anchor) {
+  base::UmaHistogramBoolean(
+      "CriticalActions.OpenConversation.HasConversationAnchor", has_anchor);
 }
 
 // Identifiers for the type of device from which a history entry originated.
@@ -398,6 +455,7 @@ history::mojom::HistoryEntryPtr HistoryEntryToMojom(
     action_mojom->tooltip = action.GetTooltip();
     action_mojom->action_type =
         static_cast<history::mojom::CriticalActionType>(action.action_type);
+    action_mojom->can_open_chat = !action.conversation_id.empty();
     result_mojom->critical_actions.push_back(std::move(action_mojom));
   }
 
@@ -511,6 +569,7 @@ void BrowsingHistoryHandler::QueryHistory(
     bool include_user_visits,
     bool include_actor_visits,
     const std::vector<std::string>& client_ids,
+    const std::string& domain,
     QueryHistoryCallback callback) {
   // Reset the query history continuation callback. Since it is repopulated in
   // OnQueryComplete(), it cannot be reset earlier, as the early return above
@@ -525,7 +584,7 @@ void BrowsingHistoryHandler::QueryHistory(
   query_history_callback_ = std::move(callback);
 
   SendHistoryQuery(max_count, query, begin_time, end_time, include_user_visits,
-                   include_actor_visits, client_ids);
+                   include_actor_visits, client_ids, domain);
 }
 
 void BrowsingHistoryHandler::SendHistoryQuery(
@@ -535,7 +594,8 @@ void BrowsingHistoryHandler::SendHistoryQuery(
     std::optional<base::Time> end_time,
     bool include_user_visits,
     bool include_actor_visits,
-    const std::vector<std::string>& client_ids) {
+    const std::vector<std::string>& client_ids,
+    const std::string& domain) {
   query_timer_ = base::ElapsedTimer();
   history::QueryOptions options;
   options.max_count = max_count;
@@ -546,21 +606,27 @@ void BrowsingHistoryHandler::SendHistoryQuery(
   options.duplicate_policy = history::QueryOptions::KEEP_ALL_DUPLICATES;
   options.include_actor_visits = include_actor_visits;
   options.include_user_visits = include_user_visits;
-  const std::string kHostPrefix = "host:";
-  std::vector<std::string_view> tokens = base::SplitStringPiece(
-      query, " ", base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY);
-  std::vector<std::string_view> other_tokens;
-  for (std::string_view token : tokens) {
-    if (options.hostname_suffix.empty() && token.starts_with(kHostPrefix)) {
-      options.hostname_suffix =
-          std::string(token.substr(kHostPrefix.length()));
-    } else {
-      other_tokens.push_back(token);
+  std::string text_query;
+  if (base::FeatureList::IsEnabled(history::kBrowsingHistoryFilterByDomain)) {
+    base::TrimWhitespaceASCII(query, base::TRIM_ALL, &text_query);
+    options.hostname_suffix = domain;
+  } else {
+    const std::string kHostPrefix = "host:";
+    std::vector<std::string_view> tokens = base::SplitStringPiece(
+        query, " ", base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY);
+    std::vector<std::string_view> other_tokens;
+    for (std::string_view token : tokens) {
+      if (options.hostname_suffix.empty() && token.starts_with(kHostPrefix)) {
+        options.hostname_suffix =
+            std::string(token.substr(kHostPrefix.length()));
+      } else {
+        other_tokens.push_back(token);
+      }
     }
-  }
-  std::string text_query = base::JoinString(other_tokens, " ");
+    text_query = base::JoinString(other_tokens, " ");
 
-  query_hostname_suffix_ = options.hostname_suffix;
+    query_hostname_suffix_ = options.hostname_suffix;
+  }
 
   if (begin_time.has_value()) {
     options.begin_time = begin_time.value();
@@ -661,6 +727,24 @@ void BrowsingHistoryHandler::TurnOnHistorySync(
   // promos are disabled on those platforms.
   NOTREACHED();
 #endif
+}
+
+void BrowsingHistoryHandler::NavigateToUrl(
+    const GURL& url,
+    bool open_in_new_tab,
+    ui::mojom::ClickModifiersPtr modifiers) {
+  if (!url.is_valid() || url.SchemeIs(url::kJavaScriptScheme)) {
+    mojo::ReportBadMessage("Invalid URL for NavigateToUrl.");
+    return;
+  }
+  ui::mojom::WindowOpenDisposition disposition = ui::DispositionFromClick(
+      modifiers->middle_button, modifiers->alt_key, modifiers->ctrl_key,
+      modifiers->meta_key, modifiers->shift_key,
+      open_in_new_tab ? ui::mojom::WindowOpenDisposition::kNewForegroundTab
+                      : ui::mojom::WindowOpenDisposition::kCurrentTab);
+  web_contents_->OpenURL(content::OpenURLParams::CreateBrowserInitiated(
+                             url, disposition, ui::PAGE_TRANSITION_LINK),
+                         /*navigation_handle_callback=*/{});
 }
 
 #if BUILDFLAG(IS_ANDROID)
@@ -868,8 +952,12 @@ void BrowsingHistoryHandler::OnQueryComplete(
   auto results_info = history::mojom::HistoryQuery::New();
   // The items which are to be written into results_info_ are also
   // described in ui/webui/resources/cr_components/history/history.mojom.
-  // For host-only queries (`search_text` empty), fall back to
-  // `query_hostname_suffix_` so the frontend detects search mode.
+  // When `kBrowsingHistoryFilterByDomain` is disabled, fall back to
+  // `query_hostname_suffix_` for legacy host-only queries (`search_text` empty)
+  // so the frontend detects search mode. When enabled, `query_hostname_suffix_`
+  // is never populated.
+  // TODO(crbug.com/584210521): Remove the `query_hostname_suffix_` fallback
+  // once `kBrowsingHistoryFilterByDomain` is launched.
   results_info->term = !query_results_info.search_text.empty()
                            ? base::UTF16ToUTF8(query_results_info.search_text)
                            : query_hostname_suffix_;
@@ -968,9 +1056,11 @@ void BrowsingHistoryHandler::OnExtendedAccountInfoUpdated(
 
 void BrowsingHistoryHandler::OpenCriticalActionConversation(
     const std::string& critical_action_id,
+    history::mojom::OpenConversationSource source,
     OpenCriticalActionConversationCallback callback) {
   if (critical_action_id.empty()) {
     RecordOpenConversationResult(
+        source,
         critical_actions::OpenConversationResult::kErrorInvalidActionEntry);
     std::move(callback).Run(
         history::mojom::OpenConversationResult::kErrorInvalidActionEntry);
@@ -981,7 +1071,7 @@ void BrowsingHistoryHandler::OpenCriticalActionConversation(
       critical_actions::CriticalActionFactory::GetForProfile(profile_);
   if (!critical_action_service) {
     RecordOpenConversationResult(
-        critical_actions::OpenConversationResult::kErrorInternal);
+        source, critical_actions::OpenConversationResult::kErrorInternal);
     std::move(callback).Run(
         history::mojom::OpenConversationResult::kErrorInternal);
     return;
@@ -991,7 +1081,7 @@ void BrowsingHistoryHandler::OpenCriticalActionConversation(
       critical_action_id,
       base::BindOnce(
           &BrowsingHistoryHandler::OnCriticalActionRetrievedForLinkout,
-          weak_factory_.GetWeakPtr(), std::move(callback)));
+          weak_factory_.GetWeakPtr(), source, std::move(callback)));
 }
 
 void BrowsingHistoryHandler::GetTimePeriodOptions(
@@ -1015,27 +1105,38 @@ void BrowsingHistoryHandler::GetTimePeriodOptions(
 }
 
 void BrowsingHistoryHandler::OnCriticalActionRetrievedForLinkout(
+    history::mojom::OpenConversationSource source,
     OpenCriticalActionConversationCallback callback,
     std::optional<critical_actions::CriticalActionEntry> entry) {
   if (!entry) {
     RecordOpenConversationResult(
+        source,
         critical_actions::OpenConversationResult::kErrorInvalidActionEntry);
     std::move(callback).Run(
         history::mojom::OpenConversationResult::kErrorInvalidActionEntry);
     return;
   }
 
+  // Anchors are only stored while action-level chat linkouts are enabled, and
+  // only the per-row "Open chat" button opens the conversation at the anchored
+  // turn, so only record whether one exists for that source while the flag is
+  // on.
+  if (source == history::mojom::OpenConversationSource::kCriticalActionRow &&
+      critical_actions::features::IsActionLevelChatLinkoutsEnabled()) {
+    RecordOpenConversationHasAnchor(!entry->conversation_anchor_id.empty());
+  }
+
   critical_actions::GlicLinkoutHandler::GetInstance()->OpenConversation(
-      web_contents_, *entry,
-      glic::mojom::InvocationSource::kHistoryPageChatLinkout,
+      web_contents_, *entry, GetGlicInvocationSource(source),
       base::BindOnce(
-          [](OpenCriticalActionConversationCallback cb,
+          [](history::mojom::OpenConversationSource source,
+             OpenCriticalActionConversationCallback cb,
              critical_actions::OpenConversationResult result) {
-            RecordOpenConversationResult(result);
+            RecordOpenConversationResult(source, result);
             std::move(cb).Run(
                 static_cast<history::mojom::OpenConversationResult>(result));
           },
-          std::move(callback)));
+          source, std::move(callback)));
 }
 
 void BrowsingHistoryHandler::GetSyncedDevicesForFiltering(

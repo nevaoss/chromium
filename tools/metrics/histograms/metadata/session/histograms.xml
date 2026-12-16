@@ -1308,7 +1308,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Session.WebStates.NativeRestoreHasFetchers"
-    enum="BooleanHasFetchers" expires_after="2026-12-31">
+    enum="BooleanHasFetchers" expires_after="2027-12-31">
   <owner>justincohen@chromium.org</owner>
   <owner>michaeldo@chromium.org</owner>
   <summary>
@@ -1318,7 +1318,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Session.WebStates.NativeRestoreSession" enum="BooleanSuccess"
-    expires_after="2026-12-31">
+    expires_after="2027-12-31">
   <owner>justincohen@chromium.org</owner>
   <owner>michaeldo@chromium.org</owner>
   <summary>
@@ -1329,7 +1329,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Session.WebStates.NativeRestoreSessionFromCache"
-    enum="BooleanSuccess" expires_after="2026-12-31">
+    enum="BooleanSuccess" expires_after="2027-12-31">
   <owner>justincohen@chromium.org</owner>
   <owner>michaeldo@chromium.org</owner>
   <summary>
@@ -1340,7 +1340,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Session.WebStates.NativeRestoreSessionFromCacheHasData"
-    enum="BooleanHasData" expires_after="2026-12-31">
+    enum="BooleanHasData" expires_after="2027-12-31">
   <owner>justincohen@chromium.org</owner>
   <owner>michaeldo@chromium.org</owner>
   <summary>
@@ -1351,7 +1351,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Session.WebStates.NativeRestoreSessionHasData"
-    enum="BooleanHasData" expires_after="2026-12-31">
+    enum="BooleanHasData" expires_after="2027-12-31">
   <owner>justincohen@chromium.org</owner>
   <owner>michaeldo@chromium.org</owner>
   <summary>
@@ -1375,6 +1375,21 @@ chromium-metrics-reviews@google.com.
     Large values for this histogram is indicative of jank for the user as the
     main thread is blocked for the duration reported in the histogram in one
     giant operation.
+  </summary>
+</histogram>
+
+<histogram name="Session.WindowClosing.CommittedPendingCloseCountedAsOpen"
+    enum="Boolean" expires_after="2027-11-09">
+  <owner>dljames@chromium.org</owner>
+  <owner>musalmaan@chromium.org</owner>
+  <summary>
+    Recorded once per tracked browser window when it starts closing in
+    SessionService::WindowClosing(). Records true when closing the last open
+    browser window is misidentified as a non-last window close because a
+    different window whose pending close was already committed is still in the
+    process of closing, causing both windows to be marked closed and not
+    restorable in the next session. Records false on all other tracked browser
+    window closes.
   </summary>
 </histogram>
 

@@ -24,8 +24,6 @@
 #include "chrome/browser/glic/public/features.h"
 #include "chrome/browser/glic/public/glic_enabling.h"
 #include "chrome/browser/glic/public/glic_fre_store.h"
-#include "chrome/browser/glic/public/glic_provider.h"
-#include "chrome/browser/glic/public/glic_provider_latch.h"
 #include "chrome/browser/glic/public/glic_provider_spec.h"
 #include "chrome/browser/glic/service/glic_instance_impl.h"
 #include "chrome/browser/glic/test_support/glic_browser_test.h"
@@ -116,7 +114,6 @@ class GlicInternalsGeicBrowserTest : public GlicInternalsBrowserTest {
 IN_PROC_BROWSER_TEST_F(GlicInternalsBrowserTest,
                        RevokeGlicConsentResetsConsumerFreAndLocalState) {
   Profile* profile = chrome_test_utils::GetProfile(this);
-  ASSERT_EQ(GlicProviderLatch::GetProvider(*profile), GlicProvider::kGemini);
   profile->GetPrefs()->SetInteger(
       prefs::kGlicCompletedFre,
       std::to_underlying(prefs::FreStatus::kCompleted));
@@ -137,8 +134,6 @@ IN_PROC_BROWSER_TEST_F(GlicInternalsBrowserTest,
 IN_PROC_BROWSER_TEST_F(GlicInternalsGeicBrowserTest,
                        RevokeGlicConsentResetsGeicFre) {
   Profile* profile = chrome_test_utils::GetProfile(this);
-  ASSERT_EQ(GlicProviderLatch::GetProvider(*profile),
-            GlicProvider::kGeminiEnterprise);
   GetGlicProviderSpec(profile).GetFreStore().SetStatus(
       profile, prefs::FreStatus::kCompleted);
   ASSERT_TRUE(GlicEnabling::HasConsentedForProfile(profile));
@@ -166,9 +161,6 @@ IN_PROC_BROWSER_TEST_F(GlicInternalsGeicBrowserTest,
 }
 
 IN_PROC_BROWSER_TEST_F(GlicInternalsBrowserTest, ReportsGeminiProvider) {
-  Profile* profile = chrome_test_utils::GetProfile(this);
-  ASSERT_EQ(GlicProviderLatch::GetProvider(*profile), GlicProvider::kGemini);
-
   mojom::InternalsDataPayloadPtr data =
       GetInternalsData(chrome_test_utils::GetActiveWebContents(this));
 
@@ -178,8 +170,6 @@ IN_PROC_BROWSER_TEST_F(GlicInternalsBrowserTest, ReportsGeminiProvider) {
 
 IN_PROC_BROWSER_TEST_F(GlicInternalsGeicBrowserTest, ReportsGeicProvider) {
   Profile* profile = chrome_test_utils::GetProfile(this);
-  ASSERT_EQ(GlicProviderLatch::GetProvider(*profile),
-            GlicProvider::kGeminiEnterprise);
   content::WebContents* contents =
       chrome_test_utils::GetActiveWebContents(this);
 
@@ -221,6 +211,41 @@ IN_PROC_BROWSER_TEST_F(GlicInternalsBrowserTest,
   EXPECT_FALSE(contents->GetWebUI()->GetController()->GetAs<GlicUI>());
 
   EXPECT_EQ(true, content::EvalJs(contents, kWaitForInternalsLoaded));
+}
+
+IN_PROC_BROWSER_TEST_F(GlicInternalsBrowserTest, GuestUrlQueryParams) {
+  content::WebContents* contents =
+      chrome_test_utils::GetActiveWebContents(this);
+  ASSERT_TRUE(contents);
+
+  mojo::Remote<mojom::InternalsPageHandler> remote;
+  GlicInternalsPageHandler handler(contents,
+                                   remote.BindNewPipeAndPassReceiver());
+
+  // Initially empty.
+  {
+    base::test::TestFuture<mojom::InternalsDataPayloadPtr> future;
+    remote->GetInternalsDataPayload(future.GetCallback());
+    EXPECT_TRUE(future.Take()->config->guest_url_query_params.empty());
+  }
+
+  // Set query parameters.
+  remote->SetGuestUrlQueryParams("foo=bar&forced_rollout_stage=dogfood");
+  {
+    base::test::TestFuture<mojom::InternalsDataPayloadPtr> future;
+    remote->GetInternalsDataPayload(future.GetCallback());
+    auto payload = future.Take();
+    EXPECT_EQ(payload->config->guest_url_query_params,
+              "foo=bar&forced_rollout_stage=dogfood");
+  }
+
+  // Clear all params by setting empty string.
+  remote->SetGuestUrlQueryParams("");
+  {
+    base::test::TestFuture<mojom::InternalsDataPayloadPtr> future;
+    remote->GetInternalsDataPayload(future.GetCallback());
+    EXPECT_TRUE(future.Take()->config->guest_url_query_params.empty());
+  }
 }
 
 IN_PROC_BROWSER_TEST_F(GlicInternalsBrowserTest,

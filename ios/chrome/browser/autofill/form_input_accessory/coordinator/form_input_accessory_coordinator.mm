@@ -208,10 +208,6 @@ void UndoInSessionSuppressedEntity(
 @property(nonatomic, strong)
     UITapGestureRecognizer* formInputAccessoryTapRecognizer;
 
-// The layout guide installed in the base view controller on which to anchor the
-// potential IPH bubble.
-@property(nonatomic, strong) UILayoutGuide* layoutGuide;
-
 @end
 
 @implementation FormInputAccessoryCoordinator {
@@ -230,6 +226,11 @@ void UndoInSessionSuppressedEntity(
   // Modal alert.
   AlertCoordinator* _alertCoordinator;
 
+  // Expanded manual fill coordinators, most recently started last. There can
+  // be more than one while a dismissed popover finishes animating out.
+  NSMutableArray<ExpandedManualFillCoordinator*>*
+      _expandedManualFillCoordinators;
+
   // The navigation controller presenting the Autofill AI sources bottom sheet.
   UINavigationController* _sourcesNavigationController;
 }
@@ -238,6 +239,7 @@ void UndoInSessionSuppressedEntity(
                                    browser:(Browser*)browser {
   self = [super initWithBaseViewController:viewController browser:browser];
   if (self) {
+    _expandedManualFillCoordinators = [NSMutableArray array];
     CommandDispatcher* dispatcher = browser->GetCommandDispatcher();
     [dispatcher startDispatchingToTarget:self
                              forProtocol:@protocol(SecurityAlertCommands)];
@@ -295,10 +297,6 @@ void UndoInSessionSuppressedEntity(
       _formInputAccessoryMediator;
   _formInputAccessoryViewController.contextMenuHandler = self;
 
-  self.layoutGuide =
-      [layoutGuideCenter makeLayoutGuideNamed:kAutofillFirstSuggestionGuide];
-  [self.baseViewController.view addLayoutGuide:self.layoutGuide];
-
   auto autofillProviderGetter = base::BindRepeating(
       [](web::WebState* webState) -> id<FormSuggestionProvider> {
         if (auto* tabHelper = AutofillTabHelper::FromWebState(webState);
@@ -324,7 +322,6 @@ void UndoInSessionSuppressedEntity(
   // seems to cause watchdog kills. See crbug.com/40918951.
   if (SceneState* sceneState = self.browser->GetSceneState();
       sceneState.activationLevel > SceneActivationLevelDisconnected) {
-    [self.layoutGuide.owningView removeLayoutGuide:self.layoutGuide];
     [self.formInputAccessoryTapRecognizer.view
         removeGestureRecognizer:self.formInputAccessoryTapRecognizer];
     [_formInputAccessoryMediator reloadFirstResponderInputViews];
@@ -338,8 +335,6 @@ void UndoInSessionSuppressedEntity(
 
   [_brandingCoordinator stop];
   _brandingCoordinator = nil;
-
-  self.layoutGuide = nil;
 }
 
 - (void)reset {
@@ -361,16 +356,17 @@ void UndoInSessionSuppressedEntity(
 
   [self stopManualFillAllPasswordCoordinator];
 
-  [self dismissAlertCoordinator];
   [self dismissSourcesSheetAnimated:NO];
 }
 
 - (void)stopChildren {
   _formInputAccessoryMediator.formInputInteractionDelegate = nil;
-  for (ChromeCoordinator* coordinator in self.childCoordinators) {
+  for (ExpandedManualFillCoordinator* coordinator in
+           _expandedManualFillCoordinators) {
     [coordinator stop];
   }
-  [self.childCoordinators removeAllObjects];
+  [_expandedManualFillCoordinators removeAllObjects];
+  [self dismissAlertCoordinator];
 }
 
 // Starts the expanded manual fill coordinator and displays its view controller.
@@ -408,7 +404,7 @@ void UndoInSessionSuppressedEntity(
     [_formInputAccessoryMediator reloadFirstResponderInputViews];
   }
 
-  [self.childCoordinators addObject:expandedManualFillCoordinator];
+  [_expandedManualFillCoordinators addObject:expandedManualFillCoordinator];
 }
 
 #pragma mark - FormInputAccessoryMediatorHandler
@@ -891,9 +887,9 @@ void UndoInSessionSuppressedEntity(
   // If a new coordinator has already been started before the previous popover
   // finished its dismissal animation, only stop and remove the dismissed
   // coordinator rather than resetting the newly started one.
-  if (self.childCoordinators.lastObject != coordinator) {
+  if (_expandedManualFillCoordinators.lastObject != coordinator) {
     [coordinator stop];
-    [self.childCoordinators removeObject:coordinator];
+    [_expandedManualFillCoordinators removeObject:coordinator];
     return;
   }
   [self reset];
@@ -932,9 +928,12 @@ void UndoInSessionSuppressedEntity(
 #pragma mark - CRWResponderInputView
 
 - (UIView*)inputView {
+  if (!_formInputViewController) {
+    return nil;
+  }
   return [ManualFillUtil shouldUsePopover:_formInputAccessoryViewController]
              ? nil
-             : self.formInputViewController.view;
+             : _formInputViewController.view;
 }
 
 - (UIView*)inputAccessoryView {
@@ -968,7 +967,6 @@ void UndoInSessionSuppressedEntity(
 
 - (void)dismissAlertCoordinator {
   [_alertCoordinator stop];
-  [self.childCoordinators removeObject:_alertCoordinator];
   _alertCoordinator = nil;
 }
 
@@ -1009,7 +1007,6 @@ void UndoInSessionSuppressedEntity(
                          browser:self.browser
                            title:title
                          message:message];
-  [self.childCoordinators addObject:_alertCoordinator];
 
   __weak __typeof__(self) weakSelf = self;
 
@@ -1115,12 +1112,13 @@ void UndoInSessionSuppressedEntity(
   NSString* message = l10n_util::GetNSStringF(
       IDS_IOS_MANUAL_FALLBACK_SELECT_PASSWORD_DIALOG_MESSAGE, origin);
 
+  // Stop any previous alert before replacing it.
+  [self dismissAlertCoordinator];
   _alertCoordinator = [[AlertCoordinator alloc]
       initWithBaseViewController:self.baseViewController
                          browser:self.browser
                            title:title
                          message:message];
-  [self.childCoordinators addObject:_alertCoordinator];
 
   __weak __typeof__(self) weakSelf = self;
 
@@ -1219,18 +1217,24 @@ void UndoInSessionSuppressedEntity(
 
 // Checks if the bubble should be presented and acts on it.
 - (void)tryPresentingBubbleFor:(SuggestionFeatureForIPH)featureForIPH {
+  UIView* baseView = self.baseViewController.view;
+  CGRect anchorFrame = [LayoutGuideCenterForBrowser(self.browser)
+      frameOfReferencedViewUnderName:kAutofillFirstSuggestionGuide
+                     convertedToView:baseView];
+  // The first suggestion is no longer on screen (e.g. it was accepted or the
+  // keyboard was dismissed), so there is nothing to anchor the IPH to.
+  if (CGRectIsEmpty(anchorFrame)) {
+    return;
+  }
+
   BubbleViewControllerPresenter* bubblePresenter =
       [self newBubbleViewControllerPresenterFor:featureForIPH];
-
-  // Get the anchor point for the bubble.
-  CGRect anchorFrame = self.layoutGuide.layoutFrame;
   CGPoint anchorPoint =
       CGPointMake(CGRectGetMidX(anchorFrame),
                   CGRectGetMinY(anchorFrame) + kIPHVerticalOffset);
 
   // Discard if it doesn't fit in the view as it is currently shown.
-  if (![bubblePresenter canPresentInView:self.baseViewController.view
-                             anchorPoint:anchorPoint]) {
+  if (![bubblePresenter canPresentInView:baseView anchorPoint:anchorPoint]) {
     return;
   }
 

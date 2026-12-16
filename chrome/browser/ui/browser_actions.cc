@@ -246,7 +246,7 @@
 #if BUILDFLAG(IS_CHROMEOS)
 #include "chrome/browser/ui/ash/multi_user/multi_user_context_menu.h"
 #include "chrome/browser/ui/browser_commands_chromeos.h"
-#include "chromeos/strings/grit/chromeos_strings.h"
+#include "chromeos/resources/grit/chromeos_strings.h"
 #endif
 #include "chrome/browser/ui/lens/lens_search_controller.h"
 #include "components/lens/lens_overlay_invocation_source.h"
@@ -254,6 +254,7 @@
 #include "components/vector_icons/vector_icons.h"
 #include "components/webapps/browser/installable/installable_metrics.h"
 #include "printing/buildflags/buildflags.h"
+#include "services/on_device_model/public/cpp/buildflags.h"
 #include "third_party/omnibox_proto/chrome_aim_entry_point.pb.h"
 #include "ui/accessibility/accessibility_features.h"
 #include "ui/actions/actions.h"
@@ -284,6 +285,10 @@
 #include "chrome/browser/signin/account_preview_data_service_factory.h"
 #include "chrome/browser/ui/signin/signin_view_controller.h"
 #endif  // BUILDFLAG(ENABLE_DICE_SUPPORT)
+
+#if BUILDFLAG(USE_ON_DEVICE_MODEL_SERVICE) && BUILDFLAG(GOOGLE_CHROME_BRANDING)
+#include "chrome/browser/ai/ai_page_action_controller.h"
+#endif
 
 namespace {
 
@@ -2586,6 +2591,8 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
             features::kGlicSelectionOverlayPromptBox) &&
         glic::GetGlicProviderSpec(bwi->GetProfile())
             .SupportsFeature(glic::GlicFeature::kCaptureRegion)) {
+      auto* identity_manager =
+          IdentityManagerFactory::GetForProfileIfExists(bwi->GetProfile());
       root_action_item_->AddChild(
           ChromeMenuAction(
               base::BindRepeating(
@@ -2610,6 +2617,9 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
               IDS_GLIC_TOOLBAR_ASK_ABOUT_THIS_LABEL,
               IDS_GLIC_TOOLBAR_ASK_ABOUT_THIS_LABEL,
               vector_icons::kCropAutoIcon)
+              .SetVisible(identity_manager &&
+                          identity_manager->HasPrimaryAccount(
+                              signin::ConsentLevel::kSignin))
               .Build());
     }
   }
@@ -3050,6 +3060,7 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
           .SetImage(ui::ImageModel::FromVectorIcon(
               features::IsRoundedIconsEnabled() ? kFullscreenIcon
                                                 : kFullscreenRefreshOldIcon))
+          .AddSynonyms(GetSynonymsForAction(IDS_ACTION_SYNONYMS_FULLSCREEN))
           .Build());
 
   root_action_item_->AddChild(
@@ -3822,6 +3833,7 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
           .SetImage(ui::ImageModel::FromVectorIcon(
               features::IsRoundedIconsEnabled() ? kAddIcon
                                                 : kZoomPlusMenuRefreshOldIcon))
+          .AddSynonyms(GetSynonymsForAction(IDS_ACTION_SYNONYMS_ZOOM_PLUS))
           .Build());
 
   root_action_item_->AddChild(
@@ -3838,6 +3850,7 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
           .SetImage(ui::ImageModel::FromVectorIcon(
               features::IsRoundedIconsEnabled() ? kRemoveIcon
                                                 : kZoomMinusMenuRefreshOldIcon))
+          .AddSynonyms(GetSynonymsForAction(IDS_ACTION_SYNONYMS_ZOOM_MINUS))
           .Build());
 
   root_action_item_->AddChild(
@@ -4171,7 +4184,7 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
             kActionShowOffersAndLoyaltyCards,
             IDS_OFFERS_AND_LOYALTY_CARDS_SUBMENU_OPTION,
             IDS_OFFERS_AND_LOYALTY_CARDS_SUBMENU_OPTION,
-            vector_icons::kLoyaltyProgramsIcon,
+            vector_icons::kSellIcon,
             /*is_pinnable=*/false)
             .Build());
   }
@@ -5414,6 +5427,27 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
             /*is_pinnable=*/true)
             .Build());
   }
+
+#if BUILDFLAG(USE_ON_DEVICE_MODEL_SERVICE) && BUILDFLAG(GOOGLE_CHROME_BRANDING)
+  if (base::FeatureList::IsEnabled(kOnDeviceAiPageAction)) {
+    root_action_item_->AddChild(
+        actions::ActionItem::Builder(
+            base::BindRepeating(
+                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
+                   actions::ActionInvocationContext) {
+                  if (auto* controller = AIPageActionController::From(bwi)) {
+                    controller->ShowBubble(item);
+                  }
+                },
+                bwi))
+            .SetActionId(kActionOnDeviceAi)
+            .SetText(l10n_util::GetStringUTF16(IDS_ON_DEVICE_AI_READY_TITLE))
+            .SetTooltipText(
+                l10n_util::GetStringUTF16(IDS_ON_DEVICE_AI_READY_TITLE))
+            .SetImage(ui::ImageModel::FromVectorIcon(kScreensaverAutoIcon))
+            .Build());
+  }
+#endif
 #endif  // !BUILDFLAG(IS_ANDROID)
 }
 

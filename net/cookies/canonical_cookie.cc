@@ -349,15 +349,6 @@ std::unique_ptr<CanonicalCookie> CanonicalCookie::Create(
     return nullptr;
   }
 
-  if (collect_metrics) {
-    // Record warning for non-ASCII octecs in the Domain attribute.
-    // This should lead to rejection of the cookie in the future.
-    base::UmaHistogramBoolean(
-        "Cookie.DomainHasNonASCII.Subsampled",
-        parsed_cookie.Domain() &&
-            !base::IsStringASCII(parsed_cookie.Domain().value()));
-  }
-
   // Record some histograms about nameless cookies. (See also
   // Cookie.Parse.EmptyNameParseType* below.)
   UMA_HISTOGRAM_BOOLEAN("Cookie.Parse.EmptyName", parsed_cookie.Name().empty());
@@ -397,10 +388,6 @@ std::unique_ptr<CanonicalCookie> CanonicalCookie::Create(
   bool is_cookie_prefix_valid =
       cookie_util::IsCookiePrefixValid(prefix, url, parsed_cookie);
 
-  if (collect_metrics) {
-    base::UmaHistogramEnumeration("Cookie.CookiePrefix.Subsampled", prefix);
-  }
-
   if (parsed_cookie.Name() == "") {
     is_cookie_prefix_valid =
         !cookie_util::HasHiddenPrefixName(parsed_cookie.Value());
@@ -436,7 +423,7 @@ std::unique_ptr<CanonicalCookie> CanonicalCookie::Create(
   if (!status->IsInclude())
     return nullptr;
 
-  auto [samesite, samesite_string] = parsed_cookie.SameSite();
+  CookieSameSite samesite = parsed_cookie.SameSite().first;
 
   // The next two sections set the source_scheme_ and source_port_. Normally
   // these are taken directly from the url's scheme and port but if the url
@@ -503,8 +490,6 @@ std::unique_ptr<CanonicalCookie> CanonicalCookie::Create(
         net::CookieInclusionStatus::ExclusionReason::EXCLUDE_FAILURE_TO_STORE);
     return nullptr;
   }
-
-  RecordCookieSameSiteAttributeValueHistogram(samesite_string);
 
   // Record histograms about nameless cookies if the cookie was created
   // successfully.
@@ -915,16 +900,10 @@ bool CanonicalCookie::IsWebEquivalentTo(const CanonicalCookie& other) const {
 
 void CanonicalCookie::PostIncludeForRequestURL(
     const CookieAccessResult& access_result,
-    const CookieOptions& options_used,
-    CookieOptions::SameSiteCookieContext::ContextType
-        cookie_inclusion_context_used) const {
+    const CookieOptions& options_used) const {
   if (!base::ShouldRecordSubsampledMetric(kHistogramSampleProbability)) {
     return;
   }
-
-  base::UmaHistogramEnumeration(
-      "Cookie.RequestSameSiteContext", cookie_inclusion_context_used,
-      CookieOptions::SameSiteCookieContext::ContextType::COUNT);
 
   if (access_result.status.IsInclude()) {
     base::UmaHistogramEnumeration(

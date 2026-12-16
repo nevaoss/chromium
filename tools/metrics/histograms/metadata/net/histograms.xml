@@ -85,6 +85,8 @@ chromium-metrics-reviews@google.com.
   <variant name="AttestedRegistration"
       summary="attested session registration (aik_required, which is only
                parsed with the DeviceBoundSessionsForSingleSignOn feature)"/>
+  <variant name="GenerateKey"
+      summary="Secure-Session-GenerateKey key certification"/>
   <variant name="Refresh" summary="session refresh"/>
   <variant name="Registration" summary="non-attested session registration"/>
 </variants>
@@ -2658,7 +2660,7 @@ chromium-metrics-reviews@google.com.
 <histogram name="Net.DNS.DnsConfig.SecureDnsMode" enum="SecureDnsModeDetails"
     expires_after="2027-04-11">
   <owner>horo@chromium.org</owner>
-  <owner>src/net/dns/OWNERS</owner>
+  <owner>src/net/OWNERS</owner>
   <summary>
     Records details of the secure DNS mode used to configure the host resolver
     at construction of the network service.
@@ -2698,7 +2700,7 @@ chromium-metrics-reviews@google.com.
 <histogram name="Net.DNS.DnsPlatformAndroidAttempt.FdAlreadyReadable"
     enum="Boolean" expires_after="2027-05-22">
   <owner>stefanoduo@chromium.org</owner>
-  <owner>src/net/dns/OWNERS</owner>
+  <owner>src/net/OWNERS</owner>
   <summary>
     Whether the file descriptor returned by android_res_nquery was already
     readable as soon as it was returned. Reported when starting a platform DNS
@@ -2709,7 +2711,7 @@ chromium-metrics-reviews@google.com.
 <histogram name="Net.DNS.DnsPlatformAndroidAttempt.ResponseSize.{QueryType}"
     units="bytes" expires_after="2027-05-22">
   <owner>stefanoduo@chromium.org</owner>
-  <owner>src/net/dns/OWNERS</owner>
+  <owner>src/net/OWNERS</owner>
   <summary>
     The size of the DNS response in bytes returned by android_res_nresult for
     {QueryType} resource records. Reported when successfully reading a platform
@@ -2721,7 +2723,7 @@ chromium-metrics-reviews@google.com.
 <histogram name="Net.DNS.DnsTask.AdditionalHttps.Requested"
     enum="AdditionalHttpsRecordStatus" expires_after="2027-05-09">
   <owner>awillia@chromium.org</owner>
-  <owner>src/net/dns/OWNERS</owner>
+  <owner>src/net/OWNERS</owner>
   <summary>
     Status of HTTPS DNS records received as additional records in a DnsTask
     querying for HTTPS. This would represent a recurssive resolver that is
@@ -2733,7 +2735,7 @@ chromium-metrics-reviews@google.com.
 <histogram name="Net.DNS.DnsTask.PartialAddressSuccess" enum="Boolean"
     expires_after="2027-05-22">
   <owner>stefanoduo@chromium.org</owner>
-  <owner>src/net/dns/OWNERS</owner>
+  <owner>src/net/OWNERS</owner>
   <summary>
     Whether a successful DnsTask had one of its address (A or AAAA) transactions
     fail while the sibling address transaction succeeded with usable addresses.
@@ -2790,7 +2792,7 @@ chromium-metrics-reviews@google.com.
 <histogram name="Net.DNS.DnsTransaction.Insecure.{DohProviderId}FailureTime"
     units="ms" expires_after="2027-04-18">
   <owner>awillia@chromium.org</owner>
-  <owner>src/net/dns/OWNERS</owner>
+  <owner>src/net/OWNERS</owner>
   <summary>
     Duration of time taken by an insecure DnsTransaction to fail.
     {DohProviderId}
@@ -2800,7 +2802,7 @@ chromium-metrics-reviews@google.com.
 <histogram name="Net.DNS.DnsTransaction.Insecure.{DohProviderId}SuccessTime"
     units="ms" expires_after="2027-04-18">
   <owner>awillia@chromium.org</owner>
-  <owner>src/net/dns/OWNERS</owner>
+  <owner>src/net/OWNERS</owner>
   <summary>
     Duration of time taken by an insecure DnsTransaction to succeed.
     {DohProviderId}
@@ -2811,7 +2813,7 @@ chromium-metrics-reviews@google.com.
     name="Net.DNS.DnsTransaction.SecureNotValidated.{DohProviderId}FailureError"
     enum="NetErrorCodes" expires_after="2027-04-18">
   <owner>awillia@chromium.org</owner>
-  <owner>src/net/dns/OWNERS</owner>
+  <owner>src/net/OWNERS</owner>
   <summary>
     Counts of specific error codes returned by secure DnsTransactions to a DoH
     server that is unavailable or has unknown availability. These transactions
@@ -2824,7 +2826,7 @@ chromium-metrics-reviews@google.com.
     name="Net.DNS.DnsTransaction.SecureValidated.{DohProviderId}FailureError"
     enum="NetErrorCodes" expires_after="2027-04-04">
   <owner>awillia@chromium.org</owner>
-  <owner>src/net/dns/OWNERS</owner>
+  <owner>src/net/OWNERS</owner>
   <summary>
     Counts of specific error codes returned by secure DnsTransactions to an
     available DoH server. A DoH server is available if a probe has been
@@ -2837,7 +2839,7 @@ chromium-metrics-reviews@google.com.
     name="Net.DNS.DnsTransaction.SecureValidated.{DohProviderId}FailureTime"
     units="ms" expires_after="2027-05-09">
   <owner>awillia@chromium.org</owner>
-  <owner>src/net/dns/OWNERS</owner>
+  <owner>src/net/OWNERS</owner>
   <summary>
     Duration of time taken by a secure DnsTransaction to an available DoH server
     to fail. A DoH server is available if a probe has been successfully
@@ -2850,7 +2852,7 @@ chromium-metrics-reviews@google.com.
     name="Net.DNS.DnsTransaction.SecureValidated.{DohProviderId}SuccessTime"
     units="ms" expires_after="2027-04-18">
   <owner>awillia@chromium.org</owner>
-  <owner>src/net/dns/OWNERS</owner>
+  <owner>src/net/OWNERS</owner>
   <summary>
     Duration of time taken by a secure DnsTransaction to an available DoH server
     to succeed. A DoH server is available if a probe has been successfully
@@ -2954,7 +2956,7 @@ chromium-metrics-reviews@google.com.
 <histogram name="Net.DNS.DnsTransaction.{QueryType}.LookupResult"
     enum="NetErrorCodes" expires_after="2027-05-09">
   <owner>stefanoduo@google.com</owner>
-  <owner>src/net/dns/OWNERS</owner>
+  <owner>src/net/OWNERS</owner>
   <summary>
     Net error codes resulting from completed or aborted DnsTransactions querying
     for {QueryType} resource records. Recorded across all resolution modes when
@@ -2967,7 +2969,7 @@ chromium-metrics-reviews@google.com.
     name="Net.DNS.DnsTransaction.{QueryType}.LookupResult.ClassicTruncatedAndTcpRetried"
     enum="NetErrorCodes" expires_after="2027-05-09">
   <owner>stefanoduo@google.com</owner>
-  <owner>src/net/dns/OWNERS</owner>
+  <owner>src/net/OWNERS</owner>
   <summary>
     Net error codes resulting from completed or aborted classic (Do53)
     DnsTransactions querying for {QueryType} resource records that experienced
@@ -2980,7 +2982,7 @@ chromium-metrics-reviews@google.com.
 <histogram name="Net.DNS.DnsTransaction.{QueryType}.LookupResult.{AttemptMode}"
     enum="NetErrorCodes" expires_after="2027-05-09">
   <owner>stefanoduo@google.com</owner>
-  <owner>src/net/dns/OWNERS</owner>
+  <owner>src/net/OWNERS</owner>
   <summary>
     Net error codes resulting from completed or aborted DnsTransactions querying
     for {QueryType} resource records using {AttemptMode}. Recorded when a
@@ -2998,7 +3000,7 @@ chromium-metrics-reviews@google.com.
     enum="FallbackFromSecureTransactionPreferredReason"
     expires_after="2027-04-04">
   <owner>bcb@chromium.org</owner>
-  <owner>src/net/dns/OWNERS</owner>
+  <owner>src/net/OWNERS</owner>
   <summary>
     Records the reason for falling back from a secure DNS transaction to an
     insecure one. This is recorded every time HostResolverManager::PushDnsTasks
@@ -3431,7 +3433,7 @@ chromium-metrics-reviews@google.com.
 <histogram name="Net.DNS.ProbeSequence.ConfigChange.Failure.AttemptTime"
     units="ms" expires_after="2024-07-22">
   <owner>awillia@chromium.org</owner>
-  <owner>src/net/dns/OWNERS</owner>
+  <owner>src/net/OWNERS</owner>
   <summary>
     Duration of time taken by a probe attempt to fail. The time is measured
     since the probe sequence was initiated due to a DNS config change.
@@ -3441,7 +3443,7 @@ chromium-metrics-reviews@google.com.
 <histogram name="Net.DNS.ProbeSequence.ConfigChange.Success.AttemptTime"
     units="ms" expires_after="2024-09-22">
   <owner>awillia@chromium.org</owner>
-  <owner>src/net/dns/OWNERS</owner>
+  <owner>src/net/OWNERS</owner>
   <summary>
     Duration of time taken by a probe attempt to succeed. The time is measured
     since the probe sequence was initiated due to a DNS config change.
@@ -3451,7 +3453,7 @@ chromium-metrics-reviews@google.com.
 <histogram name="Net.DNS.ProbeSequence.NetworkChange.Failure.AttemptTime"
     units="ms" expires_after="2024-07-22">
   <owner>awillia@chromium.org</owner>
-  <owner>src/net/dns/OWNERS</owner>
+  <owner>src/net/OWNERS</owner>
   <summary>
     Duration of time taken by a probe attempt to fail. The time is measured
     since the probe sequence was initiated due to a network change.
@@ -3461,7 +3463,7 @@ chromium-metrics-reviews@google.com.
 <histogram name="Net.DNS.ProbeSequence.NetworkChange.Success.AttemptTime"
     units="ms" expires_after="2024-12-08">
   <owner>awillia@chromium.org</owner>
-  <owner>src/net/dns/OWNERS</owner>
+  <owner>src/net/OWNERS</owner>
   <summary>
     Duration of time taken by a probe attempt to succeed. The time is measured
     since the probe sequence was initiated due to a network change.
@@ -3630,7 +3632,7 @@ chromium-metrics-reviews@google.com.
 <histogram name="Net.DNS.UI.ProbeAttemptSuccess" enum="Boolean"
     expires_after="2023-12-17">
   <owner>awillia@chromium.org</owner>
-  <owner>src/net/dns/OWNERS</owner>
+  <owner>src/net/OWNERS</owner>
   <summary>
     Records the outcome of a DoH probe attempt on the first valid entry in the
     custom text field.
@@ -3640,7 +3642,7 @@ chromium-metrics-reviews@google.com.
 <histogram name="Net.DNS.UI.ValidationAttemptSuccess" enum="Boolean"
     expires_after="2024-10-28">
   <owner>awillia@chromium.org</owner>
-  <owner>src/net/dns/OWNERS</owner>
+  <owner>src/net/OWNERS</owner>
   <summary>
     Records the outcome of a formatting validation attempt on the custom text
     field.
@@ -3650,7 +3652,7 @@ chromium-metrics-reviews@google.com.
 <histogram name="Net.DNS.UpgradeConfig.DotUpgradeSucceeded" enum="Boolean"
     expires_after="2027-02-07">
   <owner>awillia@chromium.org</owner>
-  <owner>src/net/dns/OWNERS</owner>
+  <owner>src/net/OWNERS</owner>
   <summary>
     True if upgrade to DoH from a DoT hostname was attempted and succeeded.
     False if it was attempted and failed.
@@ -3660,7 +3662,7 @@ chromium-metrics-reviews@google.com.
 <histogram name="Net.DNS.UpgradeConfig.HasPublicInsecureNameserver"
     enum="Boolean" expires_after="2026-09-20">
   <owner>awillia@chromium.org</owner>
-  <owner>src/net/dns/OWNERS</owner>
+  <owner>src/net/OWNERS</owner>
   <summary>
     True if there was at least one public nameserver during an attempt to
     upgrade to DoH from insecure DNS. False if there were no public nameservers
@@ -3674,7 +3676,7 @@ chromium-metrics-reviews@google.com.
 <histogram name="Net.DNS.UpgradeConfig.Ineligible.DohSpecified" enum="Boolean"
     expires_after="2026-05-14">
   <owner>awillia@chromium.org</owner>
-  <owner>src/net/dns/OWNERS</owner>
+  <owner>src/net/OWNERS</owner>
   <summary>
     True if upgrade to DoH was not attempted because the DoH config was already
     specified. False if upgrade to DoH was not attempted for some other reason.
@@ -3684,7 +3686,7 @@ chromium-metrics-reviews@google.com.
 <histogram name="Net.DNS.UpgradeConfig.Ineligible.UnhandledOptions"
     enum="Boolean" expires_after="2026-05-14">
   <owner>awillia@chromium.org</owner>
-  <owner>src/net/dns/OWNERS</owner>
+  <owner>src/net/OWNERS</owner>
   <summary>
     True if upgrade to DoH was not attempted because of unhandled options in the
     system config. False if upgrade to DoH was not attempted for some other
@@ -3695,7 +3697,7 @@ chromium-metrics-reviews@google.com.
 <histogram name="Net.DNS.UpgradeConfig.InsecureUpgradeSucceeded" enum="Boolean"
     expires_after="2027-01-24">
   <owner>awillia@chromium.org</owner>
-  <owner>src/net/dns/OWNERS</owner>
+  <owner>src/net/OWNERS</owner>
   <summary>
     True if upgrade to DoH from insecure DNS was attempted and succeeded. False
     if it was attempted and failed.
@@ -3706,7 +3708,7 @@ chromium-metrics-reviews@google.com.
     enum="Boolean" expires_after="2026-12-06">
   <owner>kaklilu@chromium.org</owner>
   <owner>awillia@chromium.org</owner>
-  <owner>src/net/dns/OWNERS</owner>
+  <owner>src/net/OWNERS</owner>
   <summary>
     Recorded if upgrading to DoH from insecure DNS was attempted, failed, then
     succeeded using the fallback DoH server config. This is only emitted when
@@ -3720,7 +3722,7 @@ chromium-metrics-reviews@google.com.
     enum="DnsConfigLocalNameserverState" expires_after="2027-02-28">
   <owner>kaklilu@chromium.org</owner>
   <owner>awillia@chromium.org</owner>
-  <owner>src/net/dns/OWNERS</owner>
+  <owner>src/net/OWNERS</owner>
   <summary>
     Breaks down what kinds of local nameservers (if any) are on the DNS config
     when Chrome has tried and failed to upgrade it to DoH from insecure DNS.
@@ -4025,6 +4027,37 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram name="Net.HttpAuth.NegotiateCnameValidationResult"
+    enum="NegotiateCnameValidationResult" expires_after="2027-05-01">
+  <owner>ydago@chromium.org</owner>
+  <owner>seblalancette@chromium.org</owner>
+  <owner>src/net/OWNERS</owner>
+  <summary>
+    Recorded when Negotiate authentication resolves a DNS CNAME canonical name
+    for a server (non-proxy) request while ValidateNegotiateCnameAllowlist is
+    enabled. Reports whether the canonical host matched the challenged origin,
+    passed policy allowlists (with or without clamping delegation), used default
+    Windows dotless-intranet zone behavior, or was rejected.
+  </summary>
+</histogram>
+
+<histogram name="Net.HttpAuth.NegotiateTargetPrincipalValidationResult"
+    enum="NegotiateTargetHostValidationResult" expires_after="2027-05-01">
+  <owner>ydago@chromium.org</owner>
+  <owner>seblalancette@chromium.org</owner>
+  <owner>src/net/OWNERS</owner>
+  <summary>
+    Recorded each time Negotiate server authentication generates a token and the
+    authentication mechanism reports a target service principal (GSSAPI on
+    POSIX), while the ValidateNegotiateTargetPrincipalHost feature is enabled.
+    Reports whether the principal host matched the challenged origin or matched
+    policy allowlists for a canonicalized host, or why the principal could not
+    be queried or parsed, or failed allowlist/delegation validation. If only
+    delegation is disallowed for the principal host on the first token, records
+    clamped delegation, and the regenerated token records another sample.
+  </summary>
+</histogram>
+
 <histogram name="Net.HttpAuth.SchemeAllowedByAllSchemesPolicy"
     enum="HttpAuthSchemeAllowedTarget" expires_after="2027-02-01">
   <owner>ydago@chromium.org</owner>
@@ -4143,10 +4176,14 @@ chromium-metrics-reviews@google.com.
   <owner>deepakr@chromium.org</owner>
   <owner>net-dev@chromium.org</owner>
   <summary>
-    The time taken to asynchronously load and deserialize logical HTTP cache
-    invalidation filters from persistent disk storage via background thread.
-    Recorded once at NetworkContext startup when initializing the
-    LogicalInvalidationStore. From M160, this metric is only recorded when
+    The time taken on the background thread to synchronously read and
+    deserialize logical HTTP cache invalidation filters from persistent disk
+    storage. Recorded once at NetworkContext startup when
+    LogicalInvalidationStore successfully loads filters from disk; missing or
+    corrupt files are counted by Net.HttpCache.LogicalInvalidation.LoadResult
+    instead. From M160, this metric only measures synchronous background-thread
+    duration (prior to M160, it measured end-to-end async load duration across
+    all load outcomes) and is only recorded when
     net::features::kLogicalClearHttpCache is enabled.
   </summary>
 </histogram>
@@ -4471,9 +4508,9 @@ chromium-metrics-reviews@google.com.
   <summary>
     Records the status of Linux system proxy resolution requests, which are
     resolved by the org.freedesktop.portal.ProxyResolver XDG desktop portal when
-    --use-system-proxy-resolver is passed. Recorded for every proxy resolution
-    request made through the Linux system proxy resolver. Aborted requests
-    (e.g., during browser shutdown) are not recorded.
+    the SystemProxyResolver feature is enabled. Recorded for every proxy
+    resolution request made through the Linux system proxy resolver. Aborted
+    requests (e.g., during browser shutdown) are not recorded.
   </summary>
 </histogram>
 
@@ -10012,6 +10049,35 @@ chromium-metrics-reviews@google.com.
 
     Warning: this histogram was expired from 2025-02-10 to 2025-06-25; data may
     be missing.
+  </summary>
+</histogram>
+
+<histogram name="Net.SSLClientCertSignResult" enum="SSLClientCertSignResult"
+    expires_after="2027-10-30">
+  <owner>seblalancette@chromium.org</owner>
+  <owner>davidben@chromium.org</owner>
+  <owner>src/net/ssl/OWNERS</owner>
+  <summary>
+    Records the result returned by SSLPrivateKey::Sign when a private key
+    signing operation completes on an active socket during TLS client
+    certificate authentication (not recorded if the socket disconnects while
+    signing is pending), distinguishing normal non-empty signatures, explicit
+    signing errors, and buggy providers that report success with a 0-byte
+    signature.
+  </summary>
+</histogram>
+
+<histogram name="Net.SSLClientCertSupportedAlgorithmsEmpty" enum="BooleanEmpty"
+    expires_after="2027-10-30">
+  <owner>seblalancette@chromium.org</owner>
+  <owner>davidben@chromium.org</owner>
+  <owner>src/net/ssl/OWNERS</owner>
+  <summary>
+    Recorded each time a TLS server requests a client certificate (during a
+    non-resumption handshake where ECH was not rejected) and a client
+    certificate and private key are configured to be sent. Records whether the
+    private key's list of supported signature algorithms (snapshotted when the
+    SSLPrivateKey handle was constructed) is empty.
   </summary>
 </histogram>
 

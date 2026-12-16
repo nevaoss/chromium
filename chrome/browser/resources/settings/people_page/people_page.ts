@@ -132,8 +132,6 @@ export class SettingsPeoplePageElement extends SettingsPeoplePageElementBase {
       primaryAccountEmail_: {type: String},
       primaryAccountIconUrl_: {type: String},
 
-      replaceSyncPromosWithSignInPromos_: {type: Boolean},
-
       // <if expr="not is_chromeos">
       shouldShowGoogleAccount_: {type: Boolean},
       showImportDataDialog_: {type: Boolean},
@@ -154,8 +152,6 @@ export class SettingsPeoplePageElement extends SettingsPeoplePageElementBase {
   protected accessor isProfileActionable_: boolean =
       !isChromeOS || loadTimeData.getBoolean('isAccountManagerEnabled');
   protected accessor profileName_: string = '';
-  private accessor replaceSyncPromosWithSignInPromos_: boolean =
-      loadTimeData.getBoolean('replaceSyncPromosWithSignInPromos');
   protected accessor primaryAccountName_: string = '';
   private accessor primaryAccountEmail_: string = '';
   protected accessor primaryAccountIconUrl_: string = '';
@@ -338,7 +334,7 @@ export class SettingsPeoplePageElement extends SettingsPeoplePageElementBase {
   }
 
   protected shouldLinkToAccountSettingsPage_(): boolean {
-    return this.replaceSyncPromosWithSignInPromos_ && !!this.syncStatus &&
+    return !!this.syncStatus &&
         this.syncStatus.signedInState === SignedInState.SIGNED_IN;
   }
 
@@ -378,7 +374,6 @@ export class SettingsPeoplePageElement extends SettingsPeoplePageElementBase {
     this.primaryAccountEmail_ = accounts[0].email;
     this.primaryAccountIconUrl_ = accounts[0].avatarImage!;
   }
-  // </if>
 
   /**
    * Open URL for managing your Google Account.
@@ -388,6 +383,7 @@ export class SettingsPeoplePageElement extends SettingsPeoplePageElementBase {
         loadTimeData.getString('googleAccountUrl'));
     chrome.metricsPrivate.recordUserAction('ManageGoogleAccount_Clicked');
   }
+  // </if>
 
   /**
    * @return A CSS image-set for multiple scale factors.
@@ -412,12 +408,6 @@ export class SettingsPeoplePageElement extends SettingsPeoplePageElementBase {
     }
     // </if>
     return '';
-  }
-
-  protected shouldHideSyncSetupLinkRow_() {
-    return this.replaceSyncPromosWithSignInPromos_ &&
-        (!this.syncStatus ||
-         this.syncStatus.signedInState !== SignedInState.SYNCING);
   }
 
   protected getAccountRowSubtitle_(): string {
@@ -480,16 +470,13 @@ export class SettingsPeoplePageElement extends SettingsPeoplePageElementBase {
         triggerId = 'sync-setup';
         break;
       case 'account':
-        assert(loadTimeData.getBoolean('replaceSyncPromosWithSignInPromos'));
         triggerId = 'account-subpage-row';
         break;
       case 'deviceTabVisibility':
-        assert(loadTimeData.getBoolean('replaceSyncPromosWithSignInPromos'));
         assert(loadTimeData.getBoolean('enableDeviceTabVisibilitySettings'));
         triggerId = 'account-subpage-row';
         break;
       case 'googleServices':
-        assert(loadTimeData.getBoolean('replaceSyncPromosWithSignInPromos'));
         triggerId = 'google-services';
         break;
       // <if expr="not is_chromeos">

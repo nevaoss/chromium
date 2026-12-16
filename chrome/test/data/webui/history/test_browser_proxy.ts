@@ -23,7 +23,6 @@ export class TestHistoryBrowserProxy extends BaseTestBrowserProxy implements
   constructor() {
     super([
       'getInitialIdentityState',
-      'navigateToUrl',
       'otherDevicesInitialized',
       'recordAction',
       'recordBooleanHistogram',
@@ -31,7 +30,6 @@ export class TestHistoryBrowserProxy extends BaseTestBrowserProxy implements
       'recordLongTime',
       'recordSigninPendingOffered',
       'recordTime',
-      'startTurnOnSyncFlow',
     ]);
 
     this.handler = TestMock.fromClass(HistoryPageHandlerRemote);
@@ -97,10 +95,6 @@ export class TestHistoryBrowserProxy extends BaseTestBrowserProxy implements
     this.initialIdentityState_ = identityState;
   }
 
-  navigateToUrl(url: string, _target: string, _e: MouseEvent) {
-    this.methodCalled('navigateToUrl', url);
-  }
-
   otherDevicesInitialized() {
     this.methodCalled('otherDevicesInitialized');
   }
@@ -144,10 +138,6 @@ export class TestHistoryBrowserProxy extends BaseTestBrowserProxy implements
 
   recordSigninPendingOffered(accessPoint: AccessPoint) {
     this.methodCalled('recordSigninPendingOffered', accessPoint);
-  }
-
-  startTurnOnSyncFlow() {
-    this.methodCalled('startTurnOnSyncFlow');
   }
 
   getSyncedDevicesForFiltering(): Promise<{devices: Device[]}> {

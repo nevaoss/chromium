@@ -26,10 +26,10 @@
 #include "chrome/browser/actor/actor_navigation_throttle.h"
 #include "chrome/browser/actor/actor_surface_handle.h"
 #include "chrome/browser/actor/actor_task_delegate.h"
+#include "chrome/browser/actor/actor_task_options.h"
 #include "chrome/browser/actor/execution_engine.h"
 #include "chrome/browser/actor/tools/tool_request.h"
 #include "chrome/browser/glic/host/glic.mojom-forward.h"
-#include "chrome/common/actor_webui.mojom-forward.h"
 #include "chrome/common/glic_enums.mojom.h"
 #include "components/actor/core/actor_ui_mode.h"
 #include "components/actor/core/aggregated_journal.h"
@@ -54,7 +54,7 @@ class TabObservationStrategy;
 namespace ui {
 class UiEventDispatcher;
 }
-struct ActionResultWithLatencyInfo;
+struct ToolResultWithLatencyInfo;
 
 // Represents a task that Chrome is executing on behalf of the user.
 //
@@ -72,25 +72,20 @@ struct ActionResultWithLatencyInfo;
 class ActorTask : public base::SupportsUserData {
  public:
   using ActCallback =
-      base::OnceCallback<void(std::vector<ActionResultWithLatencyInfo>,
+      base::OnceCallback<void(std::vector<ToolResultWithLatencyInfo>,
                               TabObservationStrategy)>;
 
   using AllowedSchemes = ExecutionEngine::AllowedSchemes;
 
   // Created only via ActorKeyedService::CreateTask or the CreateForTesting
   // method in this class.
-  ActorTask(
-      base::PassKey<ActorKeyedService, ActorTask>,
-      ActorKeyedService& service,
-      TaskId id,
-      std::unique_ptr<ui::UiEventDispatcher> ui_event_dispatcher,
-      webui::mojom::TaskOptionsPtr options,
-      const TaskSourceInfo& source_info,
-      const EnterprisePolicyChecker* policy_checker,
-      base::WeakPtr<ActorTaskDelegate> delegate = nullptr,
-      std::optional<glic::mojom::InvocationSource> initial_invocation_source =
-          std::nullopt,
-      AllowedSchemes allowed_schemes = AllowedSchemes::kRequireHttpsOrHttp);
+  ActorTask(base::PassKey<ActorKeyedService, ActorTask>,
+            ActorKeyedService& service,
+            TaskId id,
+            std::unique_ptr<ui::UiEventDispatcher> ui_event_dispatcher,
+            const TaskSourceInfo& source_info,
+            const EnterprisePolicyChecker* policy_checker,
+            const ActorTaskOptions& options);
   ~ActorTask() override;
 
   ActorTask() = delete;
@@ -101,13 +96,9 @@ class ActorTask : public base::SupportsUserData {
       ActorKeyedService& service,
       TaskId id,
       std::unique_ptr<ui::UiEventDispatcher> ui_event_dispatcher,
-      webui::mojom::TaskOptionsPtr options,
       const TaskSourceInfo& source_info,
       const EnterprisePolicyChecker* policy_checker,
-      base::WeakPtr<ActorTaskDelegate> delegate,
-      std::optional<glic::mojom::InvocationSource> initial_invocation_source =
-          std::nullopt,
-      AllowedSchemes allowed_schemes = AllowedSchemes::kRequireHttpsOrHttp);
+      const ActorTaskOptions& options);
 
   TaskId id() const { return id_; }
 
@@ -125,9 +116,13 @@ class ActorTask : public base::SupportsUserData {
 
   glic::mojom::FeatureMode feature_mode() const { return feature_mode_; }
 
-  std::optional<glic::mojom::InvocationSource> initial_invocation_source()
+  // Returns true if navigations and critical actions performed during the task
+  // should be excluded from Chrome history and critical action logging.
+  bool skip_history_recording() const { return skip_history_recording_; }
+
+  std::optional<glic::mojom::InvocationSource> glic_initial_invocation_source()
       const {
-    return initial_invocation_source_;
+    return glic_initial_invocation_source_;
   }
 
   bool IsExperimentalTriggering() const;
@@ -225,6 +220,14 @@ class ActorTask : public base::SupportsUserData {
   base::Time GetEndTime() const;
 
   void Act(std::vector<std::unique_ptr<ToolRequest>>&& actions,
+           ActCallback callback);
+  // Same as above, but also runs `on_actions_accepted` once the execution
+  // engine accepts `actions`, right before the first of them starts. It never
+  // runs if `actions` are rejected (e.g. because the task is paused, stopped or
+  // already executing other actions, or a tab can't be added), or if a later
+  // call to `Act()` supersedes this one before `actions` start.
+  void Act(std::vector<std::unique_ptr<ToolRequest>>&& actions,
+           base::OnceClosure on_actions_accepted,
            ActCallback callback);
 
   // Converts stopped_reason to the final state of the task.
@@ -367,6 +370,14 @@ class ActorTask : public base::SupportsUserData {
   // the surface was added with `stop_task_on_detach`.
   void OnActorSurfaceWillDetach(ActorSurfaceHandle actor_surface_handle);
 
+  // Called when a headless surface in this task's set has become a tab
+  // (`ActorKeyedService::PromoteHeadlessActorSurface()`). Runs the tab-only
+  // setup that `AddActorSurface()` skips for a headless surface: tells the UI
+  // about the tab, even while the task is paused, recomputes tab visibility,
+  // and, while under actor control, follows the tab's contents across
+  // discards. Does nothing if the surface isn't in the set.
+  void OnActorSurfacePromoted(ActorSurfaceHandle actor_surface_handle);
+
   const std::string& step_progress() const { return step_progress_; }
   void SetStepProgress(std::string step_progress);
   // Sends UiEventDispatcher::ActRequested, which tells ActorUiStateManager
@@ -411,11 +422,25 @@ class ActorTask : public base::SupportsUserData {
   void DidContentsEnterActorControl(ActorControlledTabState* state,
                                     content::WebContents* contents);
 
+  // Makes `state` follow `tab`'s contents when the tab discards them.
+  void ObserveTabDiscard(ActorControlledTabState& state,
+                         tabs::TabInterface& tab);
+
+  // Tells the UI that `tab_handle` was added to this task. `callback` runs once
+  // the UI is done.
+  void NotifyUiOfAddedTab(tabs::TabHandle tab_handle, AddTabCallback callback);
+
   // Transitions the tab from being actor controlled back to user being able to
   // interact with in.
   void DidTabExitActorControl(ActorSurfaceHandle actor_surface_handle);
   void DidContentsExitActorControl(ActorControlledTabState* state,
                                    content::WebContents* contents);
+
+  // Removes the JavaScriptDialogInterceptor UserData from `contents` unless
+  // another active task is still acting on `actor_surface_handle`.
+  void MaybeRemoveJavaScriptDialogInterceptor(
+      ActorSurfaceHandle actor_surface_handle,
+      content::WebContents& contents);
 
   // Returns true if the surface does not exist or belongs to a different
   // profile than the task, and logs an error to the journal.
@@ -428,7 +453,7 @@ class ActorTask : public base::SupportsUserData {
                              content::WebContents* old_contents,
                              content::WebContents* new_contents);
 
-  void OnFinishedAct(std::vector<ActionResultWithLatencyInfo> action_results,
+  void OnFinishedAct(std::vector<ToolResultWithLatencyInfo> action_results,
                      TabObservationStrategy observation_strategy);
 
   void ResetToObserveTabsSet();
@@ -441,6 +466,7 @@ class ActorTask : public base::SupportsUserData {
   void UpdateVisibilityTimes();
 
   void DidEarlyAddTabs(std::vector<std::unique_ptr<ToolRequest>>&& actions,
+                       base::OnceClosure on_actions_accepted,
                        std::vector<mojom::ActionResultPtr> add_tab_results);
 
   State state_ = State::kCreated;
@@ -478,9 +504,14 @@ class ActorTask : public base::SupportsUserData {
   // The feature mode for the task.
   const glic::mojom::FeatureMode feature_mode_;
 
+  // Whether navigations and critical actions performed during the task should
+  // be excluded from Chrome history and critical action logging.
+  const bool skip_history_recording_ = false;
+
   // Invocation source that first opened the Glic instance this task was
   // created from. nullopt for tasks not created via Glic.
-  const std::optional<glic::mojom::InvocationSource> initial_invocation_source_;
+  const std::optional<glic::mojom::InvocationSource>
+      glic_initial_invocation_source_;
 
   // The callback to notify the client of the result of calling Act().
   ActCallback callback_for_act_;

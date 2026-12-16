@@ -7,9 +7,10 @@
 #import "base/base64url.h"
 #import "components/autofill/core/common/unique_ids.h"
 #import "components/autofill/ios/browser/autofill_util.h"
+#import "components/webauthn/core/browser/gpm_user_verification_policy.h"
 #import "components/webauthn/core/browser/webauthn_security_utils.h"
-#import "device/fido/fido_user_verification_requirement.h"
 #import "device/fido/public/fido_constants.h"
+#import "device/fido/public/fido_types.h"
 
 namespace webauthn {
 
@@ -92,12 +93,10 @@ base::expected<const std::string, PasskeysParsingError> ValidateString(
 
 // Encodes a byte vector to base 64 URL encoded string.
 std::string Base64UrlEncode(base::span<const uint8_t> input) {
-  std::string output;
   // Omit padding, according to the spec. See:
   // https://w3c.github.io/webauthn/#base64url-encoding
-  base::Base64UrlEncode(input, base::Base64UrlEncodePolicy::OMIT_PADDING,
-                        &output);
-  return output;
+  return base::Base64UrlEncode(input,
+                               base::Base64UrlEncodePolicy::OMIT_PADDING);
 }
 
 // Decodes a base 64 URL encoded string into a data vector.
@@ -196,10 +195,7 @@ device::UserVerificationRequirement ToUserVerificationRequirement(
     return device::UserVerificationRequirement::kPreferred;
   }
 
-  // TODO(crbug.com/460484682): Merge this code with
-  // ShouldPerformUserVerificationForPreference().
-  return device::ConvertToUserVerificationRequirement(*user_verification)
-      .value_or(device::UserVerificationRequirement::kPreferred);
+  return UserVerificationRequirementFromString(*user_verification);
 }
 
 // Converts the provided booleans to a PasskeyRequestParams::RequestType enum.

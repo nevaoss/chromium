@@ -64,6 +64,9 @@ public class AutocompleteEditText extends EditTextWithLeading
     /** Whether {@link #beginReparenting()} put the view into the temporarily-detached state. */
     private boolean mTemporarilyDetachedForReparenting;
 
+    private boolean mIncognitoColorsEnabled;
+    private @Nullable SiteSearchChipDrawable mSiteSearchChipDrawable;
+
     public AutocompleteEditText(Context context, AttributeSet attrs) {
         super(context, attrs);
         addTextWatcherForPaste();
@@ -494,15 +497,54 @@ public class AutocompleteEditText extends EditTextWithLeading
     public void setInputIsMultilineEligible(boolean isMultilineEligible) {}
 
     @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        if (w == oldw || mSiteSearchChipDrawable == null) return;
+
+        int targetWidth = computeSiteSearchChipWidth(mSiteSearchChipDrawable, w);
+        if (targetWidth == mSiteSearchChipDrawable.getBounds().width()) return;
+
+        mSiteSearchChipDrawable.setBounds(
+                0, 0, targetWidth, mSiteSearchChipDrawable.getIntrinsicHeight());
+        Drawable[] drawables = getCompoundDrawablesRelative();
+        setCompoundDrawablesRelative(
+                mSiteSearchChipDrawable, drawables[1], drawables[2], drawables[3]);
+    }
+
+    /** Sets whether to use incognito colors. */
+    public void setIncognitoColorsEnabled(boolean incognitoColorsEnabled) {
+        if (mIncognitoColorsEnabled == incognitoColorsEnabled) return;
+        mIncognitoColorsEnabled = incognitoColorsEnabled;
+        if (mSiteSearchChipDrawable != null) {
+            mSiteSearchChipDrawable.setIncognitoColorsEnabled(
+                    getContext(), mIncognitoColorsEnabled);
+        }
+    }
+
+    private static int computeSiteSearchChipWidth(Drawable drawable, int viewWidth) {
+        int width = drawable.getIntrinsicWidth();
+        if (viewWidth > 0) {
+            width = Math.min(width, viewWidth / 2);
+        }
+        return width;
+    }
+
+    @Override
     public void setSiteSearchChip(@Nullable String keyword) {
-        SiteSearchChipDrawable drawable = null;
         if (keyword != null) {
             // TODO(crbug.com/459590224): convert keyword to templateUrl.FullName() or equivalent.
-            drawable = new SiteSearchChipDrawable(getContext(), keyword);
-            drawable.setBounds(0, 0, drawable.getIntrinsicWidth(), drawable.getIntrinsicHeight());
+            mSiteSearchChipDrawable =
+                    new SiteSearchChipDrawable(getContext(), keyword, mIncognitoColorsEnabled);
+            mSiteSearchChipDrawable.setLayoutDirection(getLayoutDirection());
+            int width = computeSiteSearchChipWidth(mSiteSearchChipDrawable, getWidth());
+            mSiteSearchChipDrawable.setBounds(
+                    0, 0, width, mSiteSearchChipDrawable.getIntrinsicHeight());
+        } else {
+            mSiteSearchChipDrawable = null;
         }
         Drawable[] drawables = getCompoundDrawablesRelative();
-        setCompoundDrawablesRelative(drawable, drawables[1], drawables[2], drawables[3]);
+        setCompoundDrawablesRelative(
+                mSiteSearchChipDrawable, drawables[1], drawables[2], drawables[3]);
     }
 
     public void maybeAcceptInlineSuggestion(KeyEvent event) {

@@ -266,7 +266,11 @@ public class TabPersistentStoreImpl implements TabPersistentStore {
         mTabIdsToRestore = new HashSet<>();
         mObservers = new ObserverList<>();
         @TaskTraits int taskTraits = TaskTraits.USER_BLOCKING_MAY_BLOCK;
-        mSequencedTaskRunner = PostTask.createSequencedTaskRunner(taskTraits);
+        SequencedTaskRunner policyTaskRunner = mPersistencePolicy.getTaskRunner();
+        mSequencedTaskRunner =
+                policyTaskRunner != null
+                        ? policyTaskRunner
+                        : PostTask.createSequencedTaskRunner(taskTraits);
         mPrefetchTabListToMergeTasks = new ArrayList<>();
         mMergedFileNames = new HashSet<>();
 
@@ -803,7 +807,9 @@ public class TabPersistentStoreImpl implements TabPersistentStore {
             tabState.legacyFileToDelete = null;
         }
         // This may not create a frozen tab for reparenting cases which is misleading.
-        Tab tab = tabCreator.createFrozenTab(tabState, tabToRestore.id, restoredIndex);
+        Tab tab =
+                tabCreator.createFrozenTab(
+                        tabState, tabToRestore.id, restoredIndex, TabLaunchType.FROM_RESTORE);
         if (tab != null && tabState.shouldMigrate) {
             mTabsToMigrate.add(tab);
         }

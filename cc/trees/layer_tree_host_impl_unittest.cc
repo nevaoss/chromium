@@ -13,6 +13,7 @@
 #include <optional>
 #include <utility>
 
+#include "base/containers/to_vector.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
 #include "base/memory/memory_pressure_listener.h"
@@ -85,6 +86,8 @@
 #include "cc/trees/layer_tree_host_impl_test_base.h"
 #include "cc/trees/layer_tree_impl.h"
 #include "cc/trees/mutator_host.h"
+#include "cc/trees/property_ids.h"
+#include "cc/trees/property_tree.h"
 #include "cc/trees/render_frame_metadata.h"
 #include "cc/trees/render_frame_metadata_observer.h"
 #include "cc/trees/scroll_node.h"
@@ -114,12 +117,15 @@
 #include "media/base/media.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "third_party/skia/include/core/SkBlendMode.h"
 #include "third_party/skia/include/core/SkMallocPixelRef.h"
 #include "ui/base/ui_base_features.h"
 #include "ui/events/types/scroll_input_type.h"
 #include "ui/gfx/animation/keyframe/keyframed_animation_curve.h"
 #include "ui/gfx/animation/keyframe/timing_function.h"
+#include "ui/gfx/geometry/mask_filter_info.h"
 #include "ui/gfx/geometry/point_conversions.h"
+#include "ui/gfx/geometry/rrect_f.h"
 #include "ui/gfx/geometry/size_conversions.h"
 #include "ui/gfx/geometry/test/geometry_util.h"
 #include "ui/gfx/geometry/transform_operations.h"
@@ -14499,19 +14505,120 @@ TEST_P(UnifiedScrollingTest, UnreliableHitTestOnNonOpaqueToHitTestScroller) {
   }
 }
 
+TEST_P(UnifiedScrollingTest, ScrollbarLayerClippedByMask) {
+  CreateScroller({}, HitTestOpaqueness::kOpaque);
+  auto* scrollbar_layer = AddLayer<PaintedScrollbarLayerImpl>(
+      host_impl_->active_tree(), ScrollbarOrientation::kVertical, false, true);
+  const int isolation_id = CreateEffectNode(ScrollerLayer()).id;
+  SetupScrollbarLayer(ScrollerLayer(), scrollbar_layer);
+  scrollbar_layer->SetHitTestOpaqueness(HitTestOpaqueness::kOpaque);
+  scrollbar_layer->SetBounds(gfx::Size(10, 50));
+  scrollbar_layer->SetOffsetToTransformParent(gfx::Vector2dF(40, 0));
+  UpdateDrawProperties(host_impl_->active_tree());
+
+  EXPECT_TRUE(ScrollerLayer()->OpaqueToHitTest());
+  EXPECT_TRUE(scrollbar_layer->OpaqueToHitTest());
+
+  // A `kDstIn` child effect without a layer, as Blink emits for a synthesized
+  // clip when nothing under it draws.
+  EffectTree& effect_tree = GetPropertyTrees()->effect_tree_mutable();
+  int mask_effect_id = effect_tree.Insert(EffectNode(), isolation_id);
+  effect_tree.MutableNode(mask_effect_id).blend_mode = SkBlendMode::kDstIn;
+  effect_tree.set_needs_update(true);
+  host_impl_->active_tree()->set_needs_update_draw_properties();
+  UpdateDrawProperties(host_impl_->active_tree());
+
+  EXPECT_FALSE(ScrollerLayer()->OpaqueToHitTest());
+  EXPECT_FALSE(scrollbar_layer->OpaqueToHitTest());
+
+  ScrollStatus status = GetInputHandler().ScrollBegin(
+      BeginState(gfx::Point(45, 20), gfx::Vector2d(0, 10),
+                 ui::ScrollInputType::kWheel)
+          .get(),
+      ui::ScrollInputType::kWheel);
+  EXPECT_EQ(ScrollThread::kScrollOnImplThread, status.thread);
+  EXPECT_EQ(MainThreadHitTestReasons{MainThreadHitTestReason::kFailedHitTest},
+            status.main_thread_hit_test_reasons);
+
+  // Without the mask, the hit on the scrollbar is reliable again.
+  effect_tree.MutableNode(mask_effect_id).blend_mode = SkBlendMode::kSrcOver;
+  effect_tree.set_needs_update(true);
+  host_impl_->active_tree()->set_needs_update_draw_properties();
+  UpdateDrawProperties(host_impl_->active_tree());
+
+  EXPECT_TRUE(ScrollerLayer()->OpaqueToHitTest());
+  EXPECT_TRUE(scrollbar_layer->OpaqueToHitTest());
+
+  status = GetInputHandler().ScrollBegin(
+      BeginState(gfx::Point(45, 20), gfx::Vector2d(0, 10),
+                 ui::ScrollInputType::kWheel)
+          .get(),
+      ui::ScrollInputType::kWheel);
+  EXPECT_EQ(ScrollThread::kScrollOnImplThread, status.thread);
+  EXPECT_TRUE(status.main_thread_hit_test_reasons.empty());
+  EXPECT_EQ(ScrollerNode(), CurrentlyScrollingNode());
+}
+
+TEST_P(UnifiedScrollingTest,
+       EmittedClipMaskOnEscapingLayerForcesMainThreadHitTest) {
+  CreateScroller({}, HitTestOpaqueness::kOpaque);
+
+  // An opaque masked layer over the scroller that does not scroll with it. A
+  // hit inside its bounds can be outside the mask shape.
+  LayerImpl* overlay_layer = AddLayerInActiveTree();
+  overlay_layer->SetBounds(gfx::Size(100, 100));
+  overlay_layer->SetDrawsContent(true);
+  overlay_layer->SetHitTestOpaqueness(HitTestOpaqueness::kOpaque);
+  CopyProperties(OuterViewportScrollLayer(), overlay_layer);
+  EffectNode& isolation = CreateEffectNode(overlay_layer);
+  isolation.render_surface_reason = RenderSurfaceReason::kClipPath;
+  const int isolation_id = isolation.id;
+
+  LayerImpl* mask_layer = AddLayerInActiveTree();
+  mask_layer->SetBounds(gfx::Size(100, 100));
+  mask_layer->SetDrawsContent(true);
+  mask_layer->SetHitTestOpaqueness(HitTestOpaqueness::kMixed);
+  CopyProperties(OuterViewportScrollLayer(), mask_layer);
+  mask_layer->SetEffectTreeIndex(isolation_id);
+  CreateEffectNode(mask_layer).blend_mode = SkBlendMode::kDstIn;
+  UpdateDrawProperties(host_impl_->active_tree());
+
+  EXPECT_FALSE(overlay_layer->OpaqueToHitTest());
+
+  ScrollStatus status = ScrollBegin(gfx::Vector2d(0, 10));
+  EXPECT_EQ(ScrollThread::kScrollOnImplThread, status.thread);
+  EXPECT_EQ(MainThreadHitTestReasons{MainThreadHitTestReason::kFailedHitTest},
+            status.main_thread_hit_test_reasons);
+}
+
+TEST_P(UnifiedScrollingTest,
+       RootFastRoundedCornerMakesLayerNonOpaqueToHitTest) {
+  CreateScroller({}, HitTestOpaqueness::kOpaque);
+  EffectNode& root_effect =
+      GetPropertyTrees()->effect_tree_mutable().MutableNode(
+          kContentsRootPropertyNodeId);
+  root_effect.is_fast_rounded_corner = true;
+  root_effect.mask_filter_info =
+      gfx::MaskFilterInfo(gfx::RRectF(0, 0, 100, 100, 10));
+
+  EXPECT_FALSE(ScrollerLayer()->OpaqueToHitTest());
+}
+
 TEST_P(UnifiedScrollingTest, ScrollbarLayerClippedByRoundedCorner) {
   CreateScroller({}, HitTestOpaqueness::kMixed);
   auto* scrollbar_layer = AddLayer<PaintedScrollbarLayerImpl>(
       host_impl_->active_tree(), ScrollbarOrientation::kVertical, false, true);
-  CreateEffectNode(ScrollerLayer()).node_or_ancestor_has_fast_rounded_corner =
-      true;
+  EffectNode& effect = CreateEffectNode(ScrollerLayer());
+  effect.is_fast_rounded_corner = true;
+  effect.mask_filter_info = gfx::MaskFilterInfo(gfx::RRectF(0, 0, 100, 100, 5));
   SetupScrollbarLayer(ScrollerLayer(), scrollbar_layer);
+  scrollbar_layer->SetHitTestOpaqueness(HitTestOpaqueness::kOpaque);
   scrollbar_layer->SetBounds(gfx::Size(10, 50));
   scrollbar_layer->SetOffsetToTransformParent(gfx::Vector2dF(40, 0));
 
   // Hit test on the scrollbar layer is not reliable because of the rounded
   // corner.
-  auto status = GetInputHandler().ScrollBegin(
+  ScrollStatus status = GetInputHandler().ScrollBegin(
       BeginState(gfx::Point(45, 20), gfx::Vector2d(0, 10),
                  ui::ScrollInputType::kWheel)
           .get(),
@@ -16740,6 +16847,47 @@ class UnboundedElementTest : public LayerTreeHostImplTest {
     settings.enable_unbounded_element = true;
     return settings;
   }
+
+ protected:
+  struct FramePassIds {
+    std::vector<viz::CompositorRenderPassId> main;
+    std::vector<viz::CompositorRenderPassId> unbounded;
+  };
+
+  // Adds a layer under `parent` that draws a quad into its own render surface.
+  LayerImpl* AddSurfaceLayer(LayerImpl* parent, RenderSurfaceReason reason) {
+    auto* layer = AddLayer<SolidColorLayerImpl>(host_impl_->active_tree());
+    layer->SetBounds(gfx::Size(10, 10));
+    layer->SetDrawsContent(true);
+    layer->SetBackgroundColor(SkColors::kRed);
+    CopyProperties(parent, layer);
+    CreateEffectNode(layer).render_surface_reason = reason;
+    return layer;
+  }
+
+  static viz::CompositorRenderPassId PassId(LayerImpl* layer) {
+    return GetRenderSurface(layer)->render_pass_id();
+  }
+
+  // Draws a frame and returns the render pass ids of the main and unbounded
+  // frames, in draw order.
+  FramePassIds DrawFrameAndGetPassIds() {
+    UpdateDrawProperties(host_impl_->active_tree());
+    auto args = viz::CreateBeginFrameArgsForTesting(
+        BEGINFRAME_FROM_HERE, viz::BeginFrameArgs::kManualSourceId, 1,
+        base::TimeTicks() + base::Milliseconds(1));
+    host_impl_->WillBeginImplFrame(args);
+    TestFrameData frame;
+    EXPECT_EQ(DrawResult::kSuccess, host_impl_->PrepareToDraw(&frame));
+    FramePassIds ids{
+        base::ToVector(frame.render_passes, &viz::CompositorRenderPass::id),
+        base::ToVector(frame.unbounded_render_passes,
+                       &viz::CompositorRenderPass::id)};
+    host_impl_->DrawLayers(&frame);
+    host_impl_->DidDrawAllLayers(frame);
+    host_impl_->DidFinishImplFrame(args);
+    return ids;
+  }
 };
 INSTANTIATE_COMMIT_TO_TREE_BASE_TEST_P(UnboundedElementTest,
                                        CommitToActiveTree,
@@ -16833,6 +16981,181 @@ TEST_P(UnboundedElementTest, HasDamageWithUnboundedElementOutsideViewport) {
   host_impl_->DrawLayers(&damaged_frame);
   host_impl_->DidDrawAllLayers(damaged_frame);
   host_impl_->DidFinishImplFrame(args2);
+}
+
+class UnboundedFrameDamageTest : public UnboundedElementTest {
+ protected:
+  static viz::LocalSurfaceId MakeId(uint32_t parent_seq) {
+    return viz::LocalSurfaceId(
+        parent_seq, 1, base::UnguessableToken::CreateForTesting(1u, 2u));
+  }
+
+  void AddUnboundedLayer(const gfx::Size& size) {
+    auto* root = SetupDefaultRootLayer(gfx::Size(100, 100));
+    unbounded_layer_ = AddLayerInActiveTree();
+    unbounded_layer_->SetBounds(size);
+    unbounded_layer_->SetDrawsContent(true);
+    unbounded_layer_->SetHitTestOpaqueness(HitTestOpaqueness::kOpaque);
+    CopyProperties(root, unbounded_layer_);
+    CreateEffectNode(unbounded_layer_).render_surface_reason =
+        RenderSurfaceReason::kUnboundedElement;
+    UpdateDrawProperties(host_impl_->active_tree());
+  }
+
+  void SetUnboundedSink(const viz::LocalSurfaceId& id) {
+    auto sink = FakeLayerTreeFrameSink::CreateSoftware();
+    unbounded_sink_ = sink.get();
+    host_impl_->SetUnboundedFrameSink(std::move(sink), id);
+  }
+
+  // Sets up a 50x50 unbounded layer whose frames go to `unbounded_sink_`,
+  // submitting under `id`.
+  void SetUpUnboundedLayer(const viz::LocalSurfaceId& id) {
+    AddUnboundedLayer(gfx::Size(50, 50));
+    SetUnboundedSink(id);
+  }
+
+  void SetUnboundedBounds(const gfx::Size& size) {
+    unbounded_layer_->SetBounds(size);
+    UpdateDrawProperties(host_impl_->active_tree());
+  }
+
+  void DrawFrame() {
+    auto args = viz::CreateBeginFrameArgsForTesting(
+        BEGINFRAME_FROM_HERE, viz::BeginFrameArgs::kManualSourceId, seq_,
+        base::TimeTicks() + base::Milliseconds(seq_));
+    ++seq_;
+    host_impl_->WillBeginImplFrame(args);
+    TestFrameData frame;
+    frame.begin_frame_ack = viz::BeginFrameAck(args, true);
+    EXPECT_EQ(DrawResult::kSuccess, host_impl_->PrepareToDraw(&frame));
+    host_impl_->DrawLayers(&frame);
+    host_impl_->DidDrawAllLayers(frame);
+    host_impl_->DidFinishImplFrame(args);
+  }
+
+  const viz::CompositorRenderPass& LastUnboundedRootPass() {
+    CHECK(unbounded_sink_->last_sent_frame());
+    return *unbounded_sink_->last_sent_frame()->render_pass_list.back();
+  }
+
+  raw_ptr<LayerImpl> unbounded_layer_ = nullptr;
+  raw_ptr<FakeLayerTreeFrameSink> unbounded_sink_ = nullptr;
+  uint64_t seq_ = 1;
+};
+INSTANTIATE_COMMIT_TO_TREE_BASE_TEST_P(UnboundedFrameDamageTest,
+                                       CommitToActiveTree,
+                                       CommitToPendingTree);
+
+TEST_P(UnboundedFrameDamageTest, FrameSinkAfterFirstDrawForcesFullDamage) {
+  // The surface can be drawn, consuming its damage, before the frame sink
+  // arrives.
+  AddUnboundedLayer(gfx::Size(50, 50));
+  DrawFrame();
+
+  SetUnboundedSink(MakeId(1));
+  DrawFrame();
+  EXPECT_EQ(1u, unbounded_sink_->num_sent_frames());
+  EXPECT_EQ(gfx::Rect(0, 0, 50, 50), LastUnboundedRootPass().damage_rect);
+  EXPECT_TRUE(LastUnboundedRootPass().has_damage_from_contributing_content);
+}
+
+TEST_P(UnboundedFrameDamageTest, GrowBeforeNewLocalSurfaceIdIsClamped) {
+  SetUpUnboundedLayer(MakeId(1));
+  DrawFrame();
+
+  // Viz rejects size changes under the same LocalSurfaceId, so the frame is
+  // clamped to the previous size.
+  SetUnboundedBounds(gfx::Size(50, 120));
+  DrawFrame();
+  EXPECT_EQ(gfx::Rect(0, 0, 50, 50), LastUnboundedRootPass().output_rect);
+  EXPECT_EQ(gfx::Rect(0, 0, 50, 50), LastUnboundedRootPass().damage_rect);
+
+  // The clamped frame consumed the resize damage, so the first frame under
+  // the new LocalSurfaceId must still be fully damaged.
+  host_impl_->SetUnboundedLocalSurfaceId(MakeId(2));
+  DrawFrame();
+  EXPECT_EQ(gfx::Rect(0, 0, 50, 120), LastUnboundedRootPass().output_rect);
+  EXPECT_EQ(gfx::Rect(0, 0, 50, 120), LastUnboundedRootPass().damage_rect);
+  EXPECT_TRUE(LastUnboundedRootPass().has_damage_from_contributing_content);
+}
+
+TEST_P(UnboundedFrameDamageTest, ViewportDamageDoesNotForceFullDamage) {
+  SetUpUnboundedLayer(MakeId(1));
+  DrawFrame();
+
+  // Partial main viewport damage doesn't expand partial unbounded damage.
+  host_impl_->SetViewportDamage(gfx::Rect(5, 5, 10, 10));
+  unbounded_layer_->UnionUpdateRect(gfx::Rect(15, 15, 25, 25));
+  DrawFrame();
+  EXPECT_EQ(gfx::Rect(15, 15, 25, 25), LastUnboundedRootPass().damage_rect);
+
+  // Main viewport damage alone doesn't damage the unbounded frame.
+  host_impl_->SetViewportDamage(gfx::Rect(5, 5, 10, 10));
+  DrawFrame();
+  EXPECT_EQ(gfx::Rect(), LastUnboundedRootPass().damage_rect);
+  EXPECT_FALSE(LastUnboundedRootPass().has_damage_from_contributing_content);
+}
+
+TEST_P(UnboundedFrameDamageTest,
+       ClampedResizeDoesNotForceFullDamageOnSubsequentFrames) {
+  SetUpUnboundedLayer(MakeId(1));
+  DrawFrame();
+
+  // Resize before a new LocalSurfaceId arrives; this frame is clamped.
+  SetUnboundedBounds(gfx::Size(50, 120));
+  DrawFrame();
+
+  // Subsequent frames under the same LocalSurfaceId where only the main
+  // viewport is damaged must not force full damage on the unbounded frame.
+  host_impl_->SetViewportDamage(gfx::Rect(5, 5, 10, 10));
+  DrawFrame();
+  EXPECT_EQ(gfx::Rect(0, 0, 50, 50), LastUnboundedRootPass().output_rect);
+  EXPECT_EQ(gfx::Rect(), LastUnboundedRootPass().damage_rect);
+  EXPECT_FALSE(LastUnboundedRootPass().has_damage_from_contributing_content);
+}
+
+// A render surface inside an unbounded element (e.g. for a pressed button's
+// ripple) draws into the unbounded frame, so its render pass must be in that
+// frame too. Viz rejects a frame whose CompositorRenderPassDrawQuad references
+// a render pass it doesn't contain.
+TEST_P(UnboundedElementTest, DescendantRenderSurfaceInUnboundedFrame) {
+  auto* root = SetupDefaultRootLayer(gfx::Size(100, 100));
+  auto* unbounded =
+      AddSurfaceLayer(root, RenderSurfaceReason::kUnboundedElement);
+  auto* child = AddSurfaceLayer(unbounded, RenderSurfaceReason::kTest);
+  // Two levels down, so the whole render target chain is walked.
+  auto* grandchild = AddSurfaceLayer(child, RenderSurfaceReason::kTest);
+  auto* sibling = AddSurfaceLayer(root, RenderSurfaceReason::kTest);
+
+  FramePassIds ids = DrawFrameAndGetPassIds();
+  EXPECT_THAT(ids.unbounded, ElementsAre(PassId(grandchild), PassId(child),
+                                         PassId(unbounded)));
+  // A surface outside the unbounded element stays in the main frame.
+  EXPECT_THAT(ids.main, ElementsAre(PassId(sibling), PassId(root)));
+}
+
+// When only a surface inside the unbounded element draws a pass (here for a
+// copy request, while the element itself is transparent), the pass stays in
+// the main frame and the unbounded frame is empty.
+TEST_P(UnboundedElementTest,
+       CopyRequestInsideHiddenUnboundedElementStaysInMainFrame) {
+  auto* root = SetupDefaultRootLayer(gfx::Size(100, 100));
+  auto* unbounded =
+      AddSurfaceLayer(root, RenderSurfaceReason::kUnboundedElement);
+  GetEffectNode(unbounded)->opacity = 0.f;
+  auto* child = AddSurfaceLayer(unbounded, RenderSurfaceReason::kCopyRequest);
+  EffectNode* child_node = GetEffectNode(child);
+  child_node->has_copy_request = true;
+  host_impl_->active_tree()
+      ->property_trees()
+      ->effect_tree_mutable()
+      .AddCopyRequest(child_node->id,
+                      viz::CopyOutputRequest::CreateStubForTesting());
+
+  FramePassIds ids = DrawFrameAndGetPassIds();
+  EXPECT_THAT(ids.unbounded, IsEmpty());
+  EXPECT_THAT(ids.main, ElementsAre(PassId(child), PassId(root)));
 }
 
 TEST_P(LayerTreeHostImplTest, CollectTrackedElementRects) {

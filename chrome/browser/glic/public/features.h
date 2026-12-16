@@ -186,6 +186,12 @@ BASE_DECLARE_FEATURE(kGeicApiBundleResource);
 // `kGeic`.
 BASE_DECLARE_FEATURE(kGeicProviderChangePrompt);
 
+// After a relaunch that switched the Glic provider (e.g. the admin added,
+// removed or changed the `GeminiEnterpriseUrl` policy), tells the user once that
+// they've been switched. Independent of `kGeicProviderChangePrompt`. Requires
+// `kGeic`.
+BASE_DECLARE_FEATURE(kGeicProviderSwitchNotice);
+
 BASE_DECLARE_FEATURE(kGlicHotkeyLocalScope);
 BASE_DECLARE_FEATURE(kGlicKeyboardPrint);
 
@@ -233,6 +239,10 @@ BASE_DECLARE_FEATURE(kGlicWebActuationDisclosureCountryVariant);
 BASE_DECLARE_FEATURE(kGlicExperimentalOptInDialogNonScrollable);
 
 #if BUILDFLAG(IS_ANDROID)
+// TODO(b/586590010): Enable by default and remove once the <600dp experimental
+// opt-in -> Glic bottom-sheet transition is finalized with UX.
+BASE_DECLARE_FEATURE(kGlicExperimentalOptInBottomSheet);
+
 // Enables the native FRE on Android.
 BASE_DECLARE_FEATURE(kGlicNativeFreAndroid);
 #endif  // BUILDFLAG(IS_ANDROID)
@@ -254,6 +264,8 @@ extern const base::FeatureParam<bool> kGlicShowLoaderUntilMainPageOnload;
 
 BASE_DECLARE_FEATURE(kGlicClientDataStorage);
 
+BASE_DECLARE_FEATURE(kGlicGuestUrlQueryParams);
+
 BASE_DECLARE_FEATURE(kGlicShowNotTellTutorials);
 extern const base::FeatureParam<int> kGlicShowNotTellTutorialsArm;
 
@@ -266,11 +278,20 @@ BASE_DECLARE_FEATURE(kGlicExperimentalTriggeringOsNotificationUpdatedStrings);
 BASE_DECLARE_FEATURE(kGlicRecordPeriodicInstanceCountMetrics);
 
 BASE_DECLARE_FEATURE(kGlicWhatsNewLuminous);
-
 BASE_DECLARE_FEATURE(kGlicBrowserCommandFallback);
 BASE_DECLARE_FEATURE_PARAM(std::string, kGlicBrowserCommandFallbackUrl);
 
 BASE_DECLARE_FEATURE(kGlicWhatsNewQuizzes);
+
+// Enabled alongside a What's New module feature flag to invoke Glic via
+// `GlicKeyedService::Invoke` when the module's CTA is clicked.
+// `kGlicBrowserCommandInvokePrompt` pre-fills (without submitting) the prompt.
+// Because this parameter provides a single unlocalized string, any Finch study
+// setting a non-empty prompt must be locale-filtered.
+// TODO(crbug.com/586567250): Temporary stopgap for M159; replace with
+// per-module prompt support.
+BASE_DECLARE_FEATURE(kGlicBrowserCommandInvoke);
+BASE_DECLARE_FEATURE_PARAM(std::string, kGlicBrowserCommandInvokePrompt);
 
 // Test only. When enabled, Android drops incoming Glic experimental triggering
 // TriggerActuationRequest messages without replying or acking, as if the FCM

@@ -424,7 +424,6 @@ chromium-metrics-reviews@google.com.
   <variant name="BatchSelectOptionChange"/>
   <variant name="DidChangeScrollOffsetImpl"/>
   <variant name="DidDispatchDomContentLoadedEvent"/>
-  <variant name="DidReceiveKeyDown"/>
   <variant name="EmitFormIssuesToDevtools"/>
   <variant name="ExtractForm"/>
   <variant name="ExtractForms"/>
@@ -1006,18 +1005,6 @@ Called by update_autofill_enums.py. This is a manual comment.-->
     histogram captures the number of days that have passed since the selected
     autocomplete entry was last submitted on a website. I.e., the distribution
     of time between uses of an &quot;active&quot; autocomplete entry.
-  </summary>
-</histogram>
-
-<histogram name="Autocomplete.Events2" enum="AutocompleteEvents"
-    expires_after="M144">
-  <owner>battre@chromium.org</owner>
-  <owner>chrome-autofill-alerts@google.com</owner>
-  <summary>
-    THIS METRIC IS DEPRECRATED BECAUSE THE SHOWN BUCKET IS INFLATED, USE
-    Autocomplete.Events3 INSTEAD. Autocomplete events which are recorded when
-    the user interacts with suggestions served from Autocomplete. The histogram
-    is recorded when an autocomplete suggestion is shown, selected or deleted.
   </summary>
 </histogram>
 
@@ -4027,6 +4014,25 @@ Called by update_autofill_enums.py. This is a manual comment.-->
     cardholder name update prompt. The prompt offers to save the cardholder name
     entered in a checkout form to a server card that has no cardholder name.
     Logged when the user accepts the prompt.
+  </summary>
+</histogram>
+
+<histogram name="Autofill.CardholderNameUpdateFlow.Eligibility"
+    enum="AutofillCardholderNameUpdateFlowEligibility"
+    expires_after="2027-04-30">
+  <owner>siyua@chromium.org</owner>
+  <owner>payments-autofill-team@google.com</owner>
+  <summary>
+    Records the eligibility of a form-extracted masked server card for the
+    cardholder name update flow, which offers to save the cardholder name
+    entered in a checkout form to a server card that has no cardholder name.
+    Logged when a submitted form is imported with a matched masked server card
+    and the card is excluded from the flow (e.g. the server card already has a
+    name, the extracted name or CVC is missing or invalid, virtual card
+    enrollment is offered for a card that would otherwise be eligible, or the
+    offer is blocked by the strike database), or when the
+    GetDetailsForUpdateCard preflight request completes. Not logged when credit
+    card upload is disabled or when the form is submitted on a Google domain.
   </summary>
 </histogram>
 
@@ -8384,6 +8390,29 @@ Called by update_autofill_enums.py. This is a manual comment.-->
     The number of query requests sent to the Autofill server in a sliding
     60-second window. This is recorded with every request that is not served
     from cache.
+  </summary>
+</histogram>
+
+<histogram name="Autofill.Query.UniqueFormSignaturesCount" units="signatures"
+    expires_after="2027-05-10">
+  <owner>pawelstus@google.com</owner>
+  <owner>chrome-autofill-alerts@google.com</owner>
+  <summary>
+    The number of unique form signatures included in an Autofill query request.
+    Recorded with every query request sent to the Autofill server that is not
+    served from the in-memory or HTTP cache.
+  </summary>
+</histogram>
+
+<histogram name="Autofill.Query.UniqueStructuralSignaturesCount"
+    units="signatures" expires_after="2027-05-10">
+  <owner>pawelstus@google.com</owner>
+  <owner>chrome-autofill-alerts@google.com</owner>
+  <summary>
+    The number of unique structural form signatures included in an Autofill
+    query request (forms without a structural signature set are ignored).
+    Recorded with every query request sent to the Autofill server that is not
+    served from the in-memory or HTTP cache.
   </summary>
 </histogram>
 

@@ -3478,6 +3478,8 @@ interface GPUSubgroupMatrixConfig
     getter M
     getter N
     getter componentType
+    getter maxSubgroupSize
+    getter minSubgroupSize
     getter resultComponentType
     method constructor
 interface GPUSupportedFeatures
@@ -6123,6 +6125,7 @@ interface LanguageModel : EventTarget
     getter contextWindow
     getter oncontextoverflow
     getter samplingMode
+    getter thinkingEffort
     method append
     method clone
     method constructor
@@ -10834,8 +10837,8 @@ interface Tool
     getter name
     getter origin
     getter outputSchema
+    getter source
     getter title
-    getter window
     method constructor
 interface ToolActivatedEvent : Event
     attribute @@toStringTag

@@ -122,6 +122,7 @@ shared_gpu.try_.linux_optional_builder(
         "ci/Dawn Linux x64 DEPS Builder",
         "ci/Dawn Linux x64 DEPS Release (Intel UHD 630)",
         "ci/Dawn Linux x64 DEPS Release (NVIDIA)",
+        "ci/Dawn Linux x64 DEPS Release (Software)",
     ],
     gn_args = "ci/Dawn Linux x64 DEPS Builder",
     cq_settings = try_.cq_settings(
@@ -178,6 +179,7 @@ shared_gpu.try_.win_optional_builder(
         "ci/Dawn Win10 x64 DEPS Builder",
         "ci/Dawn Win10 x64 DEPS Release (Intel)",
         "ci/Dawn Win10 x64 DEPS Release (NVIDIA)",
+        "ci/Dawn Win x64 DEPS Release (Software)",
     ],
     gn_args = "ci/Dawn Win10 x64 DEPS Builder",
     cq_settings = try_.cq_settings(
@@ -197,6 +199,7 @@ shared_gpu.try_.win_optional_builder(
         "ci/Dawn Win10 x86 DEPS Builder",
         "ci/Dawn Win10 x86 DEPS Release (Intel)",
         "ci/Dawn Win10 x86 DEPS Release (NVIDIA)",
+        "ci/Dawn Win x86 DEPS Release (Software)",
     ],
     gn_args = "ci/Dawn Win10 x86 DEPS Builder",
     check_for_flakiness = False,
@@ -328,6 +331,7 @@ shared_gpu.try_.linux_rate_limited_builder(
         "ci/Dawn Linux x64 Builder",
         "ci/Dawn Linux x64 Release (Intel UHD 630)",
         "ci/Dawn Linux x64 Release (NVIDIA)",
+        "ci/Dawn Linux x64 Release (Software)",
     ],
     gn_args = "ci/Dawn Linux x64 Builder",
     # Occasionally receives bursty CQ traffic from the Dawn repo, so increase
@@ -551,6 +555,7 @@ shared_gpu.try_.win_rate_limited_builder(
         "ci/Dawn Win10 x64 Builder",
         "ci/Dawn Win10 x64 Release (Intel)",
         "ci/Dawn Win10 x64 Release (NVIDIA)",
+        "ci/Dawn Win x64 Release (Software)",
     ],
     gn_args = "ci/Dawn Win10 x64 Builder",
     # Occasionally receives bursty CQ traffic from the Dawn repo, so increase
@@ -584,6 +589,7 @@ shared_gpu.try_.win_manual_builder(
         "ci/Dawn Win10 x86 Builder",
         "ci/Dawn Win10 x86 Release (Intel)",
         "ci/Dawn Win10 x86 Release (NVIDIA)",
+        "ci/Dawn Win x86 Release (Software)",
     ],
     gn_args = "ci/Dawn Win10 x86 Builder",
     test_presentation = resultdb.test_presentation(

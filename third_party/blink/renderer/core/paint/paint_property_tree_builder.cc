@@ -2876,25 +2876,6 @@ void FragmentPaintPropertyTreeBuilder::UpdateCssClip() {
     context_.current.clip = properties_->CssClip();
 }
 
-static std::optional<FloatRoundedRect> PathToRRect(const Path& path) {
-  const SkPath sk_path = path.GetSkPath();
-  if (sk_path.isInverseFillType()) {
-    return std::nullopt;
-  }
-  SkRect rect;
-  if (sk_path.isRect(&rect)) {
-    return FloatRoundedRect(gfx::SkRectToRectF(rect));
-  }
-  SkRRect rrect;
-  if (sk_path.isRRect(&rrect)) {
-    return FloatRoundedRect(rrect);
-  }
-  if (sk_path.isOval(&rect)) {
-    return FloatRoundedRect(SkRRect::MakeOval(rect));
-  }
-  return std::nullopt;
-}
-
 void FragmentPaintPropertyTreeBuilder::UpdateClipPathClip() {
   if (NeedsPaintPropertyUpdate()) {
     DCHECK(!precise_clip_path_rect_.has_value());
@@ -2965,7 +2946,7 @@ void FragmentPaintPropertyTreeBuilder::UpdateClipPathClip() {
               CompositingReason::kViewTransitionElementDescendantWithClipPath};
           if (!full_context_.direct_compositing_reasons.HasAny(
                   view_transition_reasons)) {
-            rrect = PathToRRect(*path);
+            rrect = path->MaybeConvertToFloatRoundedRect();
           }
           ClipPaintPropertyNode::State state(
               *context_.current.transform, *precise_clip_path_rect_,
@@ -4350,6 +4331,25 @@ void FragmentPaintPropertyTreeBuilder::UpdateForObjectLocation(
         context_.current.paint_offset + box_model.StickyPositionOffset();
     ResetPaintOffset(total_offset -
                      PhysicalOffset(ToRoundedVector2d(total_offset)));
+    // The remainder tracks the scroll offset, so it moves composited sticky
+    // content within its layer on every scroll frame. As with a directly
+    // composited PaintOffsetTranslation (see crbug.com/833083), ignore the
+    // sub-pixel movement for paint invalidation to avoid re-rastering the
+    // layer on every frame, at the cost of imperfect pixel snapping until
+    // the content repaints for another reason.
+    if (full_context_.direct_compositing_reasons.Has(
+            CompositingReason::kStickyPosition) &&
+        properties_ && properties_->StickyTranslation() &&
+        properties_->PaintOffsetTranslation()) {
+      DCHECK_EQ(gfx::Point(), ToRoundedPoint(fragment_data_.PaintOffset()));
+      context_.current
+          .directly_composited_container_paint_offset_subpixel_delta =
+          context_.current.paint_offset - fragment_data_.PaintOffset();
+    } else {
+      context_.current
+          .directly_composited_container_paint_offset_subpixel_delta =
+          PhysicalOffset();
+    }
   }
 
   PhysicalOffset paint_offset_delta =

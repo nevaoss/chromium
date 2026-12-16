@@ -35,6 +35,11 @@ struct GridLanesItemPlacementData
   // child's consumed block size to detect expansion without mutating placement.
   LayoutUnit total_block_size;
 
+  // Border-box extent in the stacking axis before fragmentation. In column
+  // grid-lanes this will match total_block_size, but in row grid-lanes it may
+  // differ.
+  LayoutUnit stacking_axis_length;
+
   // Total border-box size for stacking-axis stretch during fragmentation.
   // This size may expand as a result of fragmentation break rules. An unset
   // value means no stretch, unlike a fixed size of zero.
@@ -47,6 +52,9 @@ struct GridLanesItemPlacementData
   // Index of the item's fragment in the container builder during normal layout.
   // Unset during fragmentation collection.
   wtf_size_t builder_child_index = kNotFound;
+
+  // Cached by gap-decoration collection for spanners placed first in a lane.
+  std::optional<bool> has_preceding_item_in_spanned_lanes;
 };
 
 // Item and placement data for a single grid lanes item. With dense packing,
@@ -111,6 +119,9 @@ struct GridLaneData {
   bool has_unfinished_items = false;
   // How far unstarted items (or row tracks) are pushed down by fragmentation.
   LayoutUnit item_offset_adjustment;
+  // Cumulative row growth from fragmentation, persisted across fragments
+  // without modifying shared track geometry.
+  LayoutUnit row_block_size_adjustment;
 
   HeapVector<Member<GridLanesItemData>> item_data;
 };

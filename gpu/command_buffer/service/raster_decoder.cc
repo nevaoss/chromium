@@ -22,6 +22,7 @@
 #include "base/containers/flat_map.h"
 #include "base/containers/span.h"
 #include "base/debug/crash_logging.h"
+#include "base/feature.h"
 #include "base/feature_list.h"
 #include "base/functional/bind.h"
 #include "base/logging.h"
@@ -170,16 +171,23 @@ class ScopedGLErrorSuppressor {
 // BeginRasterCHROMIUM and EndRasterCHROMIUM. They do not invalidate
 // GrDirectContext state tracking.
 bool AllowedBetweenBeginEndRaster(CommandId command) {
+  // Kill switch, remove after M160 stable.
+  static BASE_FEATURE(kAllowFlushDuringBeginEndRaster,
+                      base::FEATURE_DISABLED_BY_DEFAULT);
+  static bool allow_flush_during_begin_end_raster =
+      base::FeatureList::IsEnabled(kAllowFlushDuringBeginEndRaster);
+
   switch (command) {
     case kCreateTransferCacheEntryINTERNAL:
     case kDeleteTransferCacheEntryINTERNAL:
     case kEndRasterCHROMIUM:
-    case kFinish:
-    case kFlush:
     case kGetError:
     case kRasterCHROMIUM:
     case kUnlockTransferCacheEntryINTERNAL:
       return true;
+    case kFinish:
+    case kFlush:
+      return allow_flush_during_begin_end_raster;
     default:
       return false;
   }
@@ -484,7 +492,7 @@ class RasterDecoderImpl final : public RasterDecoder,
   ~RasterDecoderImpl() override;
 
   // RasterDecoder implementation.
-  ContextResult Initialize(bool lose_context_when_out_of_memory) override;
+  ContextResult Initialize() override;
   int GetRasterDecoderId() const override;
   int DecoderIdForTest() override;
   ServiceTransferCache* GetTransferCacheForTest() override;
@@ -888,9 +896,6 @@ class RasterDecoderImpl final : public RasterDecoder,
 
   gles2::GLES2Util util_;
 
-  // An optional behaviour to lose the context when OOM.
-  bool lose_context_when_out_of_memory_ = false;
-
   std::unique_ptr<gles2::GPUTracer> gpu_tracer_;
   static constexpr int gpu_trace_level_ = 2;
   bool gpu_trace_commands_ = false;
@@ -1045,8 +1050,7 @@ base::WeakPtr<DecoderContext> RasterDecoderImpl::AsWeakPtr() {
   return weak_ptr_factory_.GetWeakPtr();
 }
 
-ContextResult RasterDecoderImpl::Initialize(
-    bool lose_context_when_out_of_memory) {
+ContextResult RasterDecoderImpl::Initialize() {
   TRACE_EVENT0("gpu", "RasterDecoderImpl::Initialize");
   DCHECK(shared_context_state_->IsCurrent(nullptr));
 
@@ -1061,8 +1065,6 @@ ContextResult RasterDecoderImpl::Initialize(
   // Create GPU Tracer for timing values.
   gpu_tracer_ = std::make_unique<gles2::GPUTracer>(
       this, shared_context_state_->GrContextIsGL());
-
-  lose_context_when_out_of_memory_ = lose_context_when_out_of_memory;
 
   CHECK_GL_ERROR();
 
@@ -1676,7 +1678,7 @@ void RasterDecoderImpl::OnContextLostError() {
 }
 
 void RasterDecoderImpl::OnOutOfMemoryError() {
-  if (lose_context_when_out_of_memory_ && !WasContextLost()) {
+  if (!WasContextLost()) {
     if (!shared_context_state_->CheckResetStatus(/*needs_gl=*/false)) {
       MarkContextLost(error::kOutOfMemory);
     }
@@ -2059,34 +2061,27 @@ void RasterDecoderImpl::DoWritePixelsINTERNAL(GLint x_offset,
   DCHECK(surface);
 
   if (!begin_semaphores.empty()) {
-    bool result =
-        surface->wait(begin_semaphores.size(), begin_semaphores.data(),
-                      /*deleteSemaphoresAfterWait=*/false);
-    if (!result) {
-      LOCAL_SET_GL_ERROR(GL_INVALID_OPERATION, "glWritePixels",
-                         "Unable to obtain write access to dest shared image.");
-      dest_scoped_access->ApplyBackendSurfaceEndState();
-      return;
-    }
+    // Wait will only fail if the context is abandoned, in which case it
+    // doesn't matter that it failed.
+    surface->wait(begin_semaphores.size(), begin_semaphores.data(),
+                  /*deleteSemaphoresAfterWait=*/false);
   }
 
   auto* canvas = surface->getCanvas();
-  bool written =
-      canvas->writePixels(src_info, pixel_data, row_bytes, x_offset, y_offset);
-  if (!written) {
-    LOCAL_SET_GL_ERROR(GL_INVALID_OPERATION, "glWritePixels",
-                       "Failed to write pixels to SkCanvas");
-    dest_scoped_access->ApplyBackendSurfaceEndState();
-    return;
-  }
-
   bool success =
-      shared_context_state_->FlushWriteAccess(dest_scoped_access.get());
+      canvas->writePixels(src_info, pixel_data, row_bytes, x_offset, y_offset);
+
+  // Always flush and submit, even on write failure, to avoid leaving open work
+  // on the SkSurface.
+  success &= shared_context_state_->FlushWriteAccess(dest_scoped_access.get());
   success &= shared_context_state_->SubmitIfNecessary(
       std::move(end_semaphores),
       dest_scoped_access->NeedGraphiteContextSubmit());
-
-  if (success && !dest_shared_image->IsCleared()) {
+  if (!success) {
+    LOCAL_SET_GL_ERROR(GL_INVALID_OPERATION, "glWritePixels",
+                       "Failed to write pixels to SkCanvas");
+    return;
+  } else if (!dest_shared_image->IsCleared()) {
     if (gl_api) {
       GLenum error = DrainGLErrors(gl_api);
       if (error != GL_NO_ERROR) {

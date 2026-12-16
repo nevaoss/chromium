@@ -114,8 +114,11 @@ import org.chromium.components.collaboration.messaging.MessagingBackendService;
 import org.chromium.components.data_sharing.DataSharingService;
 import org.chromium.components.feature_engagement.Tracker;
 import org.chromium.components.tab_group_sync.TabGroupSyncService;
+import org.chromium.components.tab_groups.TabGroupId;
 import org.chromium.components.tab_groups.TabGroupsFeatureMap;
+import org.chromium.ui.KeyboardVisibilityDelegate;
 import org.chromium.ui.base.TestActivity;
+import org.chromium.ui.base.WindowAndroid;
 import org.chromium.ui.modaldialog.ModalDialogManager;
 import org.chromium.ui.modelutil.PropertyModel;
 import org.chromium.ui.widget.ViewRectProvider;
@@ -169,6 +172,8 @@ public class TabSwitcherPaneCoordinatorUnitTest {
     @Mock private PriceWelcomeMessageController mPriceWelcomeMessageController;
     @Mock private MultiInstanceOrchestrator mMultiInstanceOrchestrator;
     @Mock private TabWindowManager mTabWindowManager;
+    @Mock private WindowAndroid mWindowAndroid;
+    @Mock private KeyboardVisibilityDelegate mKeyboardVisibilityDelegate;
 
     private final SettableNonNullObservableSupplier<Boolean> mHubSearchBoxVisibilitySupplier =
             ObservableSuppliers.createNonNull(false);
@@ -232,6 +237,7 @@ public class TabSwitcherPaneCoordinatorUnitTest {
 
         BookmarkModel.setInstanceForTesting(mBookmarkModel);
         mHubSearchBoxVisibilitySupplier.set(false);
+        when(mWindowAndroid.getKeyboardDelegate()).thenReturn(mKeyboardVisibilityDelegate);
 
         mActivityScenarioRule.getScenario().onActivity(this::onActivityCreated);
     }
@@ -257,6 +263,7 @@ public class TabSwitcherPaneCoordinatorUnitTest {
         mCoordinator =
                 new TabSwitcherPaneCoordinator(
                         activity,
+                        mWindowAndroid,
                         mProfileProvider,
                         mTabModelSupplier,
                         mTabContentManager,
@@ -312,7 +319,8 @@ public class TabSwitcherPaneCoordinatorUnitTest {
                 tab, index, TabLaunchType.FROM_CHROME_UI, TabCreationState.LIVE_IN_FOREGROUND);
         Token tabGroupId = new Token(1L, 2L);
         tab.setTabGroupId(tabGroupId);
-        when(mTabModel.getTabsInGroup(tabGroupId)).thenReturn(List.of(tab));
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(tabGroupId)))
+                .thenReturn(List.of(tab));
         controller.resetWithListOfTabs(Collections.singletonList(tab));
 
         return controller;
@@ -740,7 +748,9 @@ public class TabSwitcherPaneCoordinatorUnitTest {
     @Test
     public void testGetTabGridDialogAnimationSourceView_UnknownGroup_ReturnsNull() {
         Token unknownGroupId = new Token(123L, 456L);
-        doReturn(Collections.emptyList()).when(mTabModel).getTabsInGroup(unknownGroupId);
+        doReturn(Collections.emptyList())
+                .when(mTabModel)
+                .getTabsInGroup(TabGroupId.fromOptionalToken(unknownGroupId));
 
         assertNull(mCoordinator.getTabGridDialogAnimationSourceView(unknownGroupId));
     }
@@ -780,7 +790,9 @@ public class TabSwitcherPaneCoordinatorUnitTest {
                 TabCreationState.LIVE_IN_FOREGROUND);
         tab.setTabGroupId(tabGroupId);
         doReturn(true).when(mTabModel).isTabInTabGroup(tab);
-        doReturn(List.of(tab)).when(mTabModel).getTabsInGroup(tabGroupId);
+        doReturn(List.of(tab))
+                .when(mTabModel)
+                .getTabsInGroup(TabGroupId.fromOptionalToken(tabGroupId));
         doReturn(List.of(tab)).when(mTabModel).getRelatedTabList(1);
         mCoordinator.resetWithListOfTabs(List.of(tab));
     }

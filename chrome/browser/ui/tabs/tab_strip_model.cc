@@ -64,6 +64,7 @@
 #include "chrome/browser/ui/tabs/split_tab_metrics.h"
 #include "chrome/browser/ui/tabs/tab_change_type.h"
 #include "chrome/browser/ui/tabs/tab_close_types_data.h"
+#include "chrome/browser/ui/tabs/tab_copy_links_helper.h"
 #include "chrome/browser/ui/tabs/tab_enums.h"
 #include "chrome/browser/ui/tabs/tab_group_desktop.h"
 #include "chrome/browser/ui/tabs/tab_group_model.h"
@@ -231,6 +232,7 @@ bool ShouldActivateWindowForContextMenuCommand(
     case TabStripModel::CommandAiModeCreateNewThread:
     case TabStripModel::CommandAiModeUnshare:
     case TabStripModel::CommandToggleFocusGroup:
+    case TabStripModel::CommandCopyLinks:
       return true;
   }
 }
@@ -1385,8 +1387,9 @@ int TabStripModel::GetIndexOfWebContents(const WebContents* contents) const {
 
 void TabStripModel::NotifyTabChanged(tabs::TabInterface* tab,
                                      TabChangeType change_type) {
+  const tabs::TabHandle handle = tab->GetHandle();
   for (auto& observer : observers_) {
-    observer.OnTabChangedAt(tab, change_type);
+    observer.OnTabChanged(handle, change_type);
   }
 }
 
@@ -1401,8 +1404,9 @@ void TabStripModel::UpdateWebContentsState(content::WebContents* contents,
   tabs::TabInterface* tab = GetTabForWebContents(contents);
   CHECK(tab);
 
+  const tabs::TabHandle handle = tab->GetHandle();
   for (auto& observer : observers_) {
-    observer.OnTabChangedAt(tab, change_type);
+    observer.OnTabChanged(handle, change_type);
   }
 }
 
@@ -1595,7 +1599,7 @@ void TabStripModel::SetTabBlocked(tabs::TabHandle tab, bool blocked) {
   }
   tab_model->SetBlocked(blocked);
   for (auto& observer : observers_) {
-    observer.OnTabBlockedStateChanged(tab_model);
+    observer.OnTabBlockedStateChanged(tab);
   }
 }
 
@@ -2215,7 +2219,7 @@ split_tabs::SplitTabId TabStripModel::AddToNewSplit(
   split_tabs::SplitTabId split_id = split_tabs::SplitTabId::GenerateNew();
 
   AddToSplitImpl(split_id, indices, pivot_index, visual_data,
-                 SplitTabChange::SplitTabAddReason::kNewSplitTabAdded);
+                 SplitTabChange::SplitTabAddReason::kNewSplitTabAdded, source);
   split_tabs::LogSplitViewCreatedUKM(this, split_id);
 
   if (auto* const user_ed = BrowserUserEducationInterface::From(
@@ -2259,7 +2263,7 @@ void TabStripModel::RestoreSplit(split_tabs::SplitTabId split_id,
   // and split is the last step, the API should be resilient to potential
   // changes.
   AddToSplitImpl(split_id, indices, indices[0], visual_data,
-                 SplitTabChange::SplitTabAddReason::kNewSplitTabAdded);
+                 SplitTabChange::SplitTabAddReason::kSplitTabRestored);
 
   CompleteModelUpdateTransaction();
 }
@@ -2887,10 +2891,11 @@ void TabStripModel::NotifySplitTabCreated(
     split_tabs::SplitTabId split_id,
     const std::vector<std::pair<tabs::TabInterface*, int>>& tabs_with_indices,
     SplitTabChange::SplitTabAddReason reason,
-    const split_tabs::SplitTabVisualData& visual_data) {
-  SplitTabChange change(
-      this, split_id,
-      SplitTabChange::AddedChange(tabs_with_indices, reason, visual_data));
+    const split_tabs::SplitTabVisualData& visual_data,
+    std::optional<split_tabs::SplitTabCreatedSource> source) {
+  SplitTabChange change(this, split_id,
+                        SplitTabChange::AddedChange(tabs_with_indices, reason,
+                                                    visual_data, source));
 
   for (auto& observer : observers_) {
     observer.OnSplitTabChanged(change);
@@ -3166,6 +3171,21 @@ bool TabStripModel::IsContextMenuCommandEnabled(
         return alert_controller &&
                alert_controller->IsAlertActive(tabs::TabAlert::kAiModeSharing);
       });
+    }
+
+    case CommandCopyLinks: {
+      if (!base::FeatureList::IsEnabled(features::kTabCopyLinks)) {
+        return false;
+      }
+      std::vector<tabs::TabHandle> tabs = GetTabsForCommand(context_tab);
+      for (tabs::TabHandle tab : tabs) {
+        tabs::TabInterface* tab_ptr = tab.Get();
+        if (tab_ptr && tab_ptr->GetContents() &&
+            !tabs::GetURLForTabCopy(tab_ptr->GetContents()).is_empty()) {
+          return true;
+        }
+      }
+      return false;
     }
 
     case CommandCopyURL:
@@ -3605,6 +3625,28 @@ void TabStripModel::ExecuteContextMenuCommand(tabs::TabHandle context_tab,
       base::UmaHistogramCounts100("Glic.TabContextMenu.UnpinnedTabs",
                                   tabs.size());
       delegate_->GlicUnpinTabsFromAllConversations(tabs);
+      break;
+    }
+
+    case CommandCopyLinks: {
+      if (!IsContextMenuCommandEnabled(context_tab, CommandCopyLinks)) {
+        return;
+      }
+      base::UmaHistogramCounts1000(
+          "Tab.ContextMenu.CopyLinks.SelectedTabsCount",
+          selection_model_.size());
+      base::RecordAction(UserMetricsAction("TabContextMenu_CopyLinks"));
+
+      std::vector<tabs::TabHandle> tabs = GetTabsForCommand(context_tab);
+      std::vector<content::WebContents*> web_contents;
+      for (tabs::TabHandle tab : tabs) {
+        tabs::TabInterface* tab_ptr = tab.Get();
+        if (tab_ptr && tab_ptr->GetContents()) {
+          web_contents.push_back(tab_ptr->GetContents());
+        }
+      }
+
+      tabs::CopyLinks(delegate()->GetBrowserWindowInterface(), web_contents);
       break;
     }
 
@@ -5074,7 +5116,8 @@ split_tabs::SplitTabId TabStripModel::AddToSplitImpl(
     const std::vector<int>& indices,
     int pivot_index,
     split_tabs::SplitTabVisualData visual_data,
-    SplitTabChange::SplitTabAddReason reason) {
+    SplitTabChange::SplitTabAddReason reason,
+    std::optional<split_tabs::SplitTabCreatedSource> source) {
   std::vector<tabs::TabInterface*> tabs = {};
   for (int i : indices) {
     tabs::TabInterface* tab = GetTabAtIndex(i);
@@ -5121,7 +5164,8 @@ split_tabs::SplitTabId TabStripModel::AddToSplitImpl(
              selection);
   }
 
-  NotifySplitTabCreated(split_id, tabs_with_indices, reason, visual_data);
+  NotifySplitTabCreated(split_id, tabs_with_indices, reason, visual_data,
+                        source);
   return split_id;
 }
 

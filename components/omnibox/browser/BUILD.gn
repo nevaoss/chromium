@@ -454,6 +454,7 @@ static_library("browser") {
     "//third_party/re2",
     "//ui/base",
     "//ui/gfx",
+    "//ui/webui:buildflags",
   ]
 
   if (is_android) {
@@ -472,6 +473,11 @@ static_library("browser") {
     ]
   } else {
     deps += [ "//components/keep_alive_registry" ]
+  }
+
+  # The suggest inventory fallback serves the NTP action chips, which only
+  # exist in the WebUI NTP.
+  if (enable_webui_ntp) {
     sources += [
       "suggest_inventory_fallback_prompts.h",
       "suggest_inventory_fallback_utils.cc",
@@ -606,12 +612,6 @@ static_library("location_bar") {
 }
 
 if (is_android) {
-  proto_java_library("autocomplete_proto_java") {
-    sources = [ "android/autocomplete.proto" ]
-    proto_path = "../../../"
-    deps = [ "//third_party/omnibox_proto:omnibox_proto_java" ]
-  }
-
   android_resources("java_resources") {
     sources = [
       "android/java/res/color-night/omnibox_popover_suggestion_bg_color.xml",
@@ -691,7 +691,6 @@ if (is_android) {
 
     resources_package = "org.chromium.components.omnibox"
     deps = [
-      ":autocomplete_proto_java",
       ":java_resources",
       "//base:base_java",
       "//build/android:build_java",
@@ -1031,10 +1030,11 @@ source_set("unit_tests") {
     "//testing/gtest",
     "//ui/base:test_support",
     "//ui/gfx:test_support",
+    "//ui/webui:buildflags",
     "//url",
   ]
 
-  if (!is_android) {
+  if (enable_webui_ntp) {
     sources += [ "suggest_inventory_fallback_utils_unittest.cc" ]
   }
 

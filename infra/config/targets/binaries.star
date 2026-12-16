@@ -1062,28 +1062,28 @@ targets.binaries.console_test_launcher(
 
 targets.binaries.generated_script(
     name = "devtools_api_tests",
-    label = "//third_party/devtools-frontend/src/test/api:devtools_api_tests",
+    label = "//:devtools_api_tests",
     skip_usage_check = True,
     module_scheme = "mocha",
 )
 
 targets.binaries.generated_script(
     name = "devtools_e2e_tests",
-    label = "//third_party/devtools-frontend/src/test/e2e:devtools_e2e_tests",
+    label = "//:devtools_e2e_tests",
     skip_usage_check = True,
     module_scheme = "mocha",
 )
 
 targets.binaries.generated_script(
     name = "devtools_node_unit_tests",
-    label = "//third_party/devtools-frontend/src/test/unit:devtools_node_unit_tests",
+    label = "//:devtools_node_unit_tests",
     skip_usage_check = True,
     module_scheme = "mocha",
 )
 
 targets.binaries.generated_script(
     name = "devtools_unit_tests",
-    label = "//third_party/devtools-frontend/src/test/unit:devtools_unit_tests",
+    label = "//:devtools_unit_tests",
     skip_usage_check = True,
     module_scheme = "mocha",
 )
@@ -1997,7 +1997,7 @@ targets.binaries.script(
         "--ui-test-action-timeout=60000",
         "--ui-test-action-max-timeout=60000",
         "--test-launcher-timeout=60000",
-        "--gtest_filter=*/TabCapturePerformanceTest.*",
+        "--gtest_filter=*TabCapturePerformanceTest.*",
     ],
 )
 

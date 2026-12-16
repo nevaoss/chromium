@@ -649,7 +649,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Platform.DlcService.InstallResult"
-    enum="DlcService.InstallResult" expires_after="2026-12-31">
+    enum="DlcService.InstallResult" expires_after="2027-11-16">
   <owner>kimjae@chromium.org</owner>
   <owner>chromeos-core-services@google.com</owner>
   <summary>
@@ -659,7 +659,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Platform.DlcService.TotalUsedMBytes" units="MiB"
-    expires_after="2026-12-31">
+    expires_after="2027-11-16">
   <owner>kimjae@chromium.org</owner>
   <owner>chromeos-core-services@google.com</owner>
   <summary>
@@ -670,7 +670,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Platform.DlcService.UninstallResult"
-    enum="DlcService.UninstallResult" expires_after="2026-12-31">
+    enum="DlcService.UninstallResult" expires_after="2027-11-16">
   <owner>kimjae@chromium.org</owner>
   <owner>chromeos-core-services@google.com</owner>
   <summary>
@@ -762,16 +762,6 @@ chromium-metrics-reviews@google.com.
     pseudonymization, succesfully or not. Design doc: go/cros-fbpreprocessord-dd
   </summary>
   <token key="FirmwareType" variants="FirmwareTypes"/>
-</histogram>
-
-<histogram name="Platform.Featured.BootAttemptsSinceLastSafeSeed"
-    units="number of boot attempts" expires_after="2025-10-06">
-  <owner>shraash@google.com</owner>
-  <owner>chromeos-data-eng@google.com</owner>
-  <summary>
-    Records number of boot attempts on a device since receiving a variations
-    safe seed from Chrome. This value is reported every time a device boots.
-  </summary>
 </histogram>
 
 <histogram name="Platform.FileDescriptors.Count" units="count"
@@ -968,8 +958,8 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Platform.FlexPartitionSize.{Partition}" units="MiB"
-    expires_after="2026-11-29">
-  <owner>nicholasbishop@google.com</owner>
+    expires_after="2027-11-29">
+  <owner>tbrandston@google.com</owner>
   <owner>chromeos-flex-eng@google.com</owner>
   <summary>
     A sparse histogram of the size (in MiB) of the partition labeled

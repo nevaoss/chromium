@@ -44,6 +44,7 @@ import org.chromium.components.tab_group_sync.LocalTabGroupId;
 import org.chromium.components.tab_group_sync.SavedTabGroup;
 import org.chromium.components.tab_group_sync.SavedTabGroupTab;
 import org.chromium.components.tab_group_sync.TabGroupSyncService;
+import org.chromium.components.tab_groups.TabGroupId;
 
 import java.util.List;
 
@@ -123,12 +124,16 @@ public class TabUngrouperImplUnitTest {
         Tab tab0 = mTabModel.addTab(id);
         Token tabGroupId = TAB_GROUP_ID.tabGroupId;
         tab0.setTabGroupId(tabGroupId);
-        when(mTabModel.getTabsInGroup(tabGroupId)).thenReturn(List.of(tab0));
-        when(mTabModel.getTabCountForGroup(tabGroupId)).thenReturn(1);
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(tabGroupId)))
+                .thenReturn(List.of(tab0));
+        when(mTabModel.getTabCountForGroup(TabGroupId.fromOptionalToken(tabGroupId))).thenReturn(1);
         when(mTabModel.isTabInTabGroup(tab0)).thenReturn(true);
 
         mTabUngrouperImpl.ungroupTabGroup(
-                tabGroupId, /* trailing= */ true, /* allowDialog= */ true, mListener);
+                TabGroupId.fromRawToken(tabGroupId),
+                /* trailing= */ true,
+                /* allowDialog= */ true,
+                mListener);
         verify(mTabModelRemover).doTabRemovalFlow(mHandlerCaptor.capture(), eq(true));
         TabModelRemoverFlowHandler handler = mHandlerCaptor.getValue();
 
@@ -160,7 +165,7 @@ public class TabUngrouperImplUnitTest {
         verify(mOnResult).onResult(ActionConfirmationResult.IMMEDIATE_CONTINUE);
 
         handler.performAction();
-        verify(mTabModel).notifyWillRemoveTabGroup(tabGroupId);
+        verify(mTabModel).notifyWillRemoveTabGroup(TabGroupId.fromRawToken(tabGroupId));
         verify(mTabModel).moveTabOutOfGroupInDirection(id, /* trailing= */ true);
 
         verifyNoMoreInteractions(mListener);
@@ -173,13 +178,17 @@ public class TabUngrouperImplUnitTest {
         Tab tab0 = mTabModel.addTab(id);
         Token tabGroupId = TAB_GROUP_ID.tabGroupId;
         tab0.setTabGroupId(tabGroupId);
-        when(mTabModel.getTabsInGroup(tabGroupId)).thenReturn(List.of(tab0));
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(tabGroupId)))
+                .thenReturn(List.of(tab0));
         // Simulate a placeholder tab keeping the group alive (total count 2 != tabs to ungroup 1).
-        when(mTabModel.getTabCountForGroup(tabGroupId)).thenReturn(2);
+        when(mTabModel.getTabCountForGroup(TabGroupId.fromOptionalToken(tabGroupId))).thenReturn(2);
         when(mTabModel.isTabInTabGroup(tab0)).thenReturn(true);
 
         mTabUngrouperImpl.ungroupTabGroup(
-                tabGroupId, /* trailing= */ true, /* allowDialog= */ true, mListener);
+                TabGroupId.fromRawToken(tabGroupId),
+                /* trailing= */ true,
+                /* allowDialog= */ true,
+                mListener);
         verify(mTabModelRemover).doTabRemovalFlow(mHandlerCaptor.capture(), eq(true));
         TabModelRemoverFlowHandler handler = mHandlerCaptor.getValue();
 
@@ -195,11 +204,15 @@ public class TabUngrouperImplUnitTest {
         Tab tab0 = mTabModel.addTab(id);
         Token tabGroupId = TAB_GROUP_ID.tabGroupId;
         tab0.setTabGroupId(tabGroupId);
-        when(mTabModel.getTabsInGroup(tabGroupId)).thenReturn(List.of(tab0));
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(tabGroupId)))
+                .thenReturn(List.of(tab0));
         when(mTabModel.isTabInTabGroup(tab0)).thenReturn(true);
 
         mTabUngrouperImpl.ungroupTabGroup(
-                tabGroupId, /* trailing= */ true, /* allowDialog= */ true, mListener);
+                TabGroupId.fromRawToken(tabGroupId),
+                /* trailing= */ true,
+                /* allowDialog= */ true,
+                mListener);
         verify(mTabModelRemover).doTabRemovalFlow(mHandlerCaptor.capture(), eq(true));
         TabModelRemoverFlowHandler handler = mHandlerCaptor.getValue();
 
@@ -242,11 +255,15 @@ public class TabUngrouperImplUnitTest {
         Tab tab0 = mTabModel.addTab(id);
         Token tabGroupId = TAB_GROUP_ID.tabGroupId;
         tab0.setTabGroupId(tabGroupId);
-        when(mTabModel.getTabsInGroup(tabGroupId)).thenReturn(List.of(tab0));
+        when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(tabGroupId)))
+                .thenReturn(List.of(tab0));
         when(mTabModel.isTabInTabGroup(tab0)).thenReturn(true);
 
         mTabUngrouperImpl.ungroupTabGroup(
-                tabGroupId, /* trailing= */ false, /* allowDialog= */ true, mListener);
+                TabGroupId.fromRawToken(tabGroupId),
+                /* trailing= */ false,
+                /* allowDialog= */ true,
+                mListener);
         verify(mTabModelRemover).doTabRemovalFlow(mHandlerCaptor.capture(), eq(true));
         TabModelRemoverFlowHandler handler = mHandlerCaptor.getValue();
 

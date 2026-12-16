@@ -11,7 +11,7 @@ import 'chrome://resources/cr_elements/cr_toast/cr_toast.js';
 import './history_item.js';
 
 import type {HistoryEntry, HistoryQuery, PageCallbackRouter, QueryState} from 'chrome://resources/cr_components/history/history.mojom-webui.js';
-import {OpenConversationResult, TimePeriodOptionId} from 'chrome://resources/cr_components/history/history.mojom-webui.js';
+import {OpenConversationResult, OpenConversationSource, TimePeriodOptionId} from 'chrome://resources/cr_components/history/history.mojom-webui.js';
 import {getInstance as getAnnouncerInstance} from 'chrome://resources/cr_elements/cr_a11y_announcer/cr_a11y_announcer.js';
 import type {CrActionMenuElement} from 'chrome://resources/cr_elements/cr_action_menu/cr_action_menu.js';
 import type {CrDialogElement} from 'chrome://resources/cr_elements/cr_dialog/cr_dialog.js';
@@ -29,6 +29,7 @@ import {BROWSING_GAP_TIME, VisitContextMenuAction} from './constants.js';
 import type {HistoryItemElement} from './history_item.js';
 import {getCss} from './history_list.css.js';
 import {getHtml} from './history_list.html.js';
+import {eventToClickModifiers} from './mouse_event_util.js';
 
 export interface ActionMenuModel {
   index: number;
@@ -160,6 +161,7 @@ export class HistoryListElement extends HistoryListElementBase {
     includeActorVisits: true,
     clientIds: [],
     timePeriodOptionId: TimePeriodOptionId.kAllTime,
+    domain: '',
   };
   accessor scrollTarget: HTMLElement = document.documentElement;
   accessor scrollOffset: number = 0;
@@ -557,9 +559,11 @@ export class HistoryListElement extends HistoryListElementBase {
       this.fire(
           'domain-filter-selected',
           {domain: this.actionMenuModel_!.item.domain});
+    } else {
+      this.fire(
+          'change-query',
+          {search: 'host:' + this.actionMenuModel_!.item.domain});
     }
-    this.fire(
-        'change-query', {search: 'host:' + this.actionMenuModel_!.item.domain});
     this.actionMenuModel_ = null;
     this.closeMenu_();
   }
@@ -602,7 +606,8 @@ export class HistoryListElement extends HistoryListElementBase {
 
     if (actionId) {
       const {result} = await BrowserProxyImpl.getInstance()
-                           .handler.openCriticalActionConversation(actionId);
+                           .handler.openCriticalActionConversation(
+                               actionId, OpenConversationSource.kEntryMenu);
       if (result !== OpenConversationResult.kSuccess) {
         this.$.errorToast.show();
       }
@@ -621,8 +626,9 @@ export class HistoryListElement extends HistoryListElementBase {
     this.recordContextMenuActionsHistogram_(
         VisitContextMenuAction.REVIEW_GEMINI_ACTIVITY_CLICKED);
 
-    BrowserProxyImpl.getInstance().navigateToUrl(
-        loadTimeData.getString('myActivityGeminiAppsUrl'), '_blank', e);
+    BrowserProxyImpl.getInstance().handler.navigateToUrl(
+        loadTimeData.getString('myActivityGeminiAppsUrl'), true,
+        eventToClickModifiers(e));
     this.closeMenu_();
   }
 
@@ -790,7 +796,9 @@ export class HistoryListElement extends HistoryListElementBase {
 
   private isHistoryFilteringEnabled_(): boolean {
     return loadTimeData.getBoolean('isBrowsingHistoryFilterByActorEnabled') ||
-        loadTimeData.getBoolean('isBrowsingHistoryFilterByDeviceEnabled');
+        loadTimeData.getBoolean('isBrowsingHistoryFilterByDeviceEnabled') ||
+        loadTimeData.getBoolean('isBrowsingHistoryFilterByTimePeriodEnabled') ||
+        this.isFilterByDomainEnabled_();
   }
 
   private hasActiveFilter_(): boolean {
@@ -800,7 +808,8 @@ export class HistoryListElement extends HistoryListElementBase {
          !this.queryState.includeActorVisits);
     return hasActiveActorDropdownFilter ||
         this.queryState.clientIds.length > 0 ||
-        this.queryState.timePeriodOptionId !== TimePeriodOptionId.kAllTime;
+        this.queryState.timePeriodOptionId !== TimePeriodOptionId.kAllTime ||
+        this.queryState.domain !== '';
   }
 
   protected noResultsMessage_(): string {
@@ -815,6 +824,10 @@ export class HistoryListElement extends HistoryListElementBase {
   }
 
   protected canSearchMoreFromSite_(): boolean {
+    if (this.isFilterByDomainEnabled_()) {
+      return this.queryState.domain === '' ||
+          this.queryState.domain !== this.actionMenuModel_?.item.domain;
+    }
     return this.searchedTerm === '' ||
         this.searchedTerm !== this.actionMenuModel_?.item.domain;
   }

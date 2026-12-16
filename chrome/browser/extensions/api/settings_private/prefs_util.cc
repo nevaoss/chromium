@@ -438,8 +438,6 @@ const PrefsUtil::TypedPrefMap& PrefsUtil::GetAllowlistedKeys() {
   (*s_allowlist)[::prefs::kDnsOverHttpsMode] = settings_api::PrefType::kString;
   (*s_allowlist)[::prefs::kDnsOverHttpsTemplates] =
       settings_api::PrefType::kString;
-  (*s_allowlist)[::prefs::kDnsOverHttpsAutomaticModeFallbackToDoh] =
-      settings_api::PrefType::kBoolean;
 #if BUILDFLAG(IS_CHROMEOS)
   (*s_allowlist)[ash::prefs::kDnsOverHttpsSalt] =
       settings_api::PrefType::kString;
@@ -1398,8 +1396,6 @@ const PrefsUtil::TypedPrefMap& PrefsUtil::GetAllowlistedKeys() {
       settings_api::PrefType::kNumber;
 
   // Glic prefs
-  (*s_allowlist)[glic::prefs::kGlicAssistantSelection] =
-      settings_api::PrefType::kNumber;
   (*s_allowlist)[glic::prefs::kGlicPinnedToTabstrip] =
       settings_api::PrefType::kBoolean;
   (*s_allowlist)[glic::prefs::kGlicLauncherEnabled] =
@@ -1431,6 +1427,8 @@ const PrefsUtil::TypedPrefMap& PrefsUtil::GetAllowlistedKeys() {
 
   // Dictation / Voice typing prefs
   (*s_allowlist)[prefs::kVoiceTypingHotkey] = settings_api::PrefType::kString;
+  (*s_allowlist)[prefs::kVoiceTypingPressAndHoldHotkey] =
+      settings_api::PrefType::kString;
 
   return *s_allowlist;
 }

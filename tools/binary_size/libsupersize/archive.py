@@ -21,12 +21,14 @@ import archive_util
 import data_quality
 import describe
 import dex
+import dex_disassembly
 import dir_metadata
 import file_format
 import function_signature
 import json_config_parser
 import models
 import native
+import native_disassembly
 import pakfile
 import parallel
 import path_util
@@ -675,9 +677,9 @@ def AddArguments(parser):
   )
   parser.add_argument('--url', help='Value for the "url" build_config entry.')
   parser.add_argument(
-    '--format-v2',
+    '--save-disassembly',
     action='store_true',
-    help='Save in experimental .size v2 (zstd binary) format.',
+    help='Save normalized disassembly for top 10 largest symbols.',
   )
   _AddContainerArguments(parser, is_top_args=True)
 
@@ -1422,6 +1424,18 @@ def Run(top_args, on_config_error):
       container_specs, build_config, json_config, apk_file_manager
     )
 
+  if top_args.save_disassembly:
+    input_dir = (
+      top_args.output_directory
+      or os.path.dirname(_IdentifyInputFile(top_args, on_config_error))
+      or '.'
+    )
+    resolver = path_util.PathResolver(input_dir)
+    dex_disassembly.AddSizeInfoDisassembly(size_info, resolver)
+    native_disassembly.AddSizeInfoDisassembly(
+      size_info, resolver, output_directory=top_args.output_directory
+    )
+
   if logging.getLogger().isEnabledFor(logging.DEBUG):
     for line in data_quality.DescribeSizeInfoCoverage(size_info):
       logging.debug(line)
@@ -1433,9 +1447,7 @@ def Run(top_args, on_config_error):
     )
 
   logging.info('Saving result to %s', top_args.size_file)
-  file_format.SaveSizeInfo(
-    size_info, top_args.size_file, use_v2=top_args.format_v2
-  )
+  file_format.SaveSizeInfo(size_info, top_args.size_file)
   size_in_mb = os.path.getsize(top_args.size_file) / 1024.0 / 1024.0
   logging.info('Done. File size is %.2fMiB.', size_in_mb)
 

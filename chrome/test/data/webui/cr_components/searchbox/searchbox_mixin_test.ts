@@ -587,6 +587,127 @@ suite('SearchboxMixinTest', () => {
         assertEquals(1, testProxy.handler.getCallCount('stopAutocomplete'));
       });
 
+  test(
+      'onInputWrapperFocusout resets virtual-focus button selection to kNormal',
+      async () => {
+        element.virtualFocusEnabledOverride = true;
+        element.isAimButtonVisibleOverride = true;
+        const mockInput = element.getInputElement();
+        await simulateUserTextInput(mockInput, 'hello');
+
+        const matches = [
+          createSearchMatch({
+            allowedToBeDefaultMatch: true,
+            fillIntoEdit: 'hello',
+          }),
+          createUrlMatch(),
+        ];
+        element.onAutocompleteResultChanged(createAutocompleteResult({
+          queryId: element.activeQueryId,
+          input: 'hello',
+          matches,
+        }));
+        await microtasksFinished();
+        assertTrue(element.dropdownIsVisible);
+
+        const composeButton =
+            element.shadowRoot.querySelector('cr-searchbox-compose-button')!;
+        let composeClicked = false;
+        composeButton.addEventListener('compose-click', () => {
+          composeClicked = true;
+        });
+
+        // Select a match-bound virtual-focus button (line 0, AI Mode) and blur.
+        element.setSelection({
+          line: 0,
+          state: SelectionLineState.kFocusedButtonAim,
+          actionIndex: 0,
+        });
+        await microtasksFinished();
+        assertTrue(composeButton.hasAttribute('has-virtual-focus'));
+
+        element.getWrapperElement().dispatchEvent(new FocusEvent('focusout', {
+          relatedTarget: document.body,
+          bubbles: true,
+          composed: true,
+        }));
+        await microtasksFinished();
+
+        assertFalse(element.dropdownIsVisible);
+        assertDeepEquals(
+            {line: 0, state: SelectionLineState.kNormal, actionIndex: 0},
+            element.selection);
+        assertFalse(composeButton.hasAttribute('has-virtual-focus'));
+
+        // Pressing Enter afterwards navigates to the match instead of
+        // activating the previously focused button.
+        mockInput.inputElement.dispatchEvent(createKeyboardEvent('Enter'));
+        await microtasksFinished();
+        assertFalse(composeClicked);
+        const navArgs =
+            await testProxy.handler.whenCalled('openAutocompleteMatch');
+        assertEquals(0, navArgs.line);
+
+        // Select a line -1 virtual-focus button (e.g. profile / voice / Lens)
+        // and verify blur preserves line -1 while clearing the button state.
+        await simulateUserTextInput(mockInput, 'world');
+        element.onAutocompleteResultChanged(createAutocompleteResult({
+          queryId: element.activeQueryId,
+          input: 'world',
+          matches,
+        }));
+        await microtasksFinished();
+        element.setSelection({
+          line: -1,
+          state: SelectionLineState.kFocusedButtonProfile,
+          actionIndex: 0,
+        });
+        await microtasksFinished();
+
+        element.getWrapperElement().dispatchEvent(new FocusEvent('focusout', {
+          relatedTarget: document.body,
+          bubbles: true,
+          composed: true,
+        }));
+        await microtasksFinished();
+
+        assertDeepEquals(kDefaultSelection, element.selection);
+
+        // Keyword mode selection is preserved on blur.
+        const keywordMatch = createSearchMatch({
+          allowedToBeDefaultMatch: true,
+          fillIntoEdit: 'youtube.com cats',
+          keywordModel: createMatchKeywordModel({
+            type: KeywordType.kChip,
+            keyword: 'youtube.com',
+            chipHint: 'Search YouTube',
+          }),
+        });
+        await simulateUserTextInput(mockInput, 'youtube.com cats');
+        element.onAutocompleteResultChanged(createAutocompleteResult({
+          queryId: element.activeQueryId,
+          input: 'youtube.com cats',
+          matches: [keywordMatch],
+        }));
+        await microtasksFinished();
+        mockInput.inputElement.dispatchEvent(createKeyboardEvent('Tab'));
+        await microtasksFinished();
+        assertDeepEquals(
+            {line: 0, state: SelectionLineState.kKeywordMode, actionIndex: 0},
+            element.selection);
+
+        element.getWrapperElement().dispatchEvent(new FocusEvent('focusout', {
+          relatedTarget: document.body,
+          bubbles: true,
+          composed: true,
+        }));
+        await microtasksFinished();
+
+        assertDeepEquals(
+            {line: 0, state: SelectionLineState.kKeywordMode, actionIndex: 0},
+            element.selection);
+      });
+
   test('pressing Enter on input navigates to the selected match', async () => {
     const mockInput = element.getInputElement();
     await simulateUserTextInput(mockInput, 'hello ');
@@ -650,11 +771,96 @@ suite('SearchboxMixinTest', () => {
     assertTrue(enterEvent.defaultPrevented);
     await microtasksFinished();
 
-    const args =
-        await testProxy.handler.whenCalled('openPopupSelectionWithDisposition');
+    const args = await testProxy.handler.whenCalled('openPopupSelection');
     // The default match isn't previewed, so Ctrl+Enter uses the input.
     assertEquals(-1, args.selection.line);
     assertEquals(SelectionLineState.kCtrlEnter, args.selection.state);
+  });
+
+  test('pressing Ctrl+Enter with modifiers forwards them', async () => {
+    element.shouldAppendDotCom = true;
+    const mockInput = element.getInputElement();
+    const modifierCombos: Array<Partial<KeyboardEventInit>> = [
+      {shiftKey: true},
+      {altKey: true},
+      {altKey: true, shiftKey: true},
+      {metaKey: true},
+      {metaKey: true, shiftKey: true},
+    ];
+    for (const modifiers of modifierCombos) {
+      testProxy.handler.reset();
+      await simulateUserTextInput(mockInput, 'hello');
+      element.onAutocompleteResultChanged(createAutocompleteResult({
+        queryId: element.activeQueryId,
+        input: 'hello',
+        matches: [
+          createSearchMatch(
+              {allowedToBeDefaultMatch: true, fillIntoEdit: 'hello'}),
+          createUrlMatch(),
+        ],
+      }));
+      await microtasksFinished();
+      assertTrue(element.dropdownIsVisible);
+
+      mockInput.inputElement.dispatchEvent(
+          createKeyboardEvent('Control', {ctrlKey: true}));
+      const enterEvent =
+          createKeyboardEvent('Enter', {ctrlKey: true, ...modifiers});
+      mockInput.inputElement.dispatchEvent(enterEvent);
+      assertTrue(enterEvent.defaultPrevented);
+      await microtasksFinished();
+
+      // The other modifiers don't prevent adding 'www.' and '.com'; they're
+      // forwarded to compute the disposition.
+      assertEquals(0, testProxy.handler.getCallCount('openAutocompleteMatch'));
+      assertEquals(1, testProxy.handler.getCallCount('openPopupSelection'));
+      const args = testProxy.handler.getArgs('openPopupSelection')[0];
+      assertEquals(-1, args.selection.line);
+      assertEquals(SelectionLineState.kCtrlEnter, args.selection.state);
+      assertTrue(args.modifiers.ctrlKey);
+      assertEquals(!!modifiers.altKey, args.modifiers.altKey);
+      assertEquals(!!modifiers.metaKey, args.modifiers.metaKey);
+      assertEquals(!!modifiers.shiftKey, args.modifiers.shiftKey);
+    }
+  });
+
+  test('pressing modifier keys with Ctrl does not consume Ctrl', async () => {
+    element.shouldAppendDotCom = true;
+    const mockInput = element.getInputElement();
+    await simulateUserTextInput(mockInput, 'hello');
+    element.onAutocompleteResultChanged(createAutocompleteResult({
+      queryId: element.activeQueryId,
+      input: 'hello',
+      matches: [
+        createSearchMatch(
+            {allowedToBeDefaultMatch: true, fillIntoEdit: 'hello'}),
+        createUrlMatch(),
+      ],
+    }));
+    await microtasksFinished();
+    assertTrue(element.dropdownIsVisible);
+
+    // Press Ctrl, then Shift and Alt while holding Ctrl, then Enter, like a
+    // user pressing Ctrl+Alt+Shift+Enter.
+    mockInput.inputElement.dispatchEvent(
+        createKeyboardEvent('Control', {ctrlKey: true}));
+    mockInput.inputElement.dispatchEvent(
+        createKeyboardEvent('Shift', {ctrlKey: true, shiftKey: true}));
+    mockInput.inputElement.dispatchEvent(createKeyboardEvent(
+        'Alt', {ctrlKey: true, shiftKey: true, altKey: true}));
+    await microtasksFinished();
+    const enterEvent = createKeyboardEvent(
+        'Enter', {ctrlKey: true, shiftKey: true, altKey: true});
+    mockInput.inputElement.dispatchEvent(enterEvent);
+    assertTrue(enterEvent.defaultPrevented);
+    await microtasksFinished();
+
+    assertEquals(0, testProxy.handler.getCallCount('openAutocompleteMatch'));
+    const args = await testProxy.handler.whenCalled('openPopupSelection');
+    assertEquals(SelectionLineState.kCtrlEnter, args.selection.state);
+    assertTrue(args.modifiers.ctrlKey);
+    assertTrue(args.modifiers.shiftKey);
+    assertTrue(args.modifiers.altKey);
   });
 
   test('pressing Ctrl+Enter on input too quickly', async () => {
@@ -688,10 +894,8 @@ suite('SearchboxMixinTest', () => {
 
     // Opens the input with '.com' appended right away, instead of the stale
     // preview, or waiting for the matches to open the default match.
-    assertEquals(
-        1, testProxy.handler.getCallCount('openPopupSelectionWithDisposition'));
-    const args =
-        testProxy.handler.getArgs('openPopupSelectionWithDisposition')[0];
+    assertEquals(1, testProxy.handler.getCallCount('openPopupSelection'));
+    const args = testProxy.handler.getArgs('openPopupSelection')[0];
     assertEquals(-1, args.selection.line);
     assertEquals(SelectionLineState.kCtrlEnter, args.selection.state);
 
@@ -740,8 +944,6 @@ suite('SearchboxMixinTest', () => {
     await microtasksFinished();
 
     assertEquals(0, testProxy.handler.getCallCount('openPopupSelection'));
-    assertEquals(
-        0, testProxy.handler.getCallCount('openPopupSelectionWithDisposition'));
     const args = await testProxy.handler.whenCalled('openAutocompleteMatch');
     assertEquals(0, args.line);
     assertEquals(matches[0]!.destinationUrl, args.url);
@@ -771,10 +973,7 @@ suite('SearchboxMixinTest', () => {
         assertTrue(enterEvent.defaultPrevented);
         await microtasksFinished();
 
-        assertEquals(
-            0,
-            testProxy.handler.getCallCount(
-                'openPopupSelectionWithDisposition'));
+        assertEquals(0, testProxy.handler.getCallCount('openPopupSelection'));
         const args =
             await testProxy.handler.whenCalled('openAutocompleteMatch');
         assertEquals(0, args.line);
@@ -3694,8 +3893,7 @@ suite('SearchboxMixinVirtualFocusTest', () => {
     await microtasksFinished();
 
     assertTrue(ctrlEnterEvent.defaultPrevented);
-    const args =
-        await testProxy.handler.whenCalled('openPopupSelectionWithDisposition');
+    const args = await testProxy.handler.whenCalled('openPopupSelection');
     assertEquals(0, args.selection.line);
     assertEquals(SelectionLineState.kCtrlEnter, args.selection.state);
   });
@@ -4202,7 +4400,6 @@ suite('SearchboxMixinVirtualFocusTest', () => {
   test(
       'two tabs from contextual-entrypoint reach virtual AI mode focus',
       async () => {
-        loadTimeData.overrideValues({realboxVirtualFocusNavigation: true});
         element.virtualFocusEnabledOverride = true;
         element.isAimButtonVisibleOverride = true;
         element.dropdownIsVisible = true;
@@ -4252,7 +4449,6 @@ suite('SearchboxMixinVirtualFocusTest', () => {
   test(
       'ArrowDown through instant keyword mode matches enters keyword mode',
       async () => {
-        loadTimeData.overrideValues({realboxVirtualFocusNavigation: true});
         element.virtualFocusEnabledOverride = true;
 
         const mockInput = element.getInputElement();
@@ -4316,7 +4512,6 @@ suite('SearchboxMixinVirtualFocusTest', () => {
   test(
       'Tab key in Virtual Focus activates keyword mode on keyword chip',
       async () => {
-        loadTimeData.overrideValues({realboxVirtualFocusNavigation: true});
         element.virtualFocusEnabledOverride = true;
 
         const mockInput = element.getInputElement();
@@ -4376,7 +4571,6 @@ suite('SearchboxMixinVirtualFocusTest', () => {
   test(
       'Enter on keyword chip opens the selection only with text after keyword',
       async () => {
-        loadTimeData.overrideValues({realboxVirtualFocusNavigation: true});
         element.virtualFocusEnabledOverride = true;
 
         const mockInput = element.getInputElement();
@@ -4698,7 +4892,8 @@ suite('SearchboxMixinVirtualFocusTest', () => {
       ],
     }));
 
-    element.openCtrlEnterMatch(0);
+    element.openCtrlEnterMatch(
+        0, createKeyboardEvent('Enter', {ctrlKey: true}));
     assertFalse(element.keywordModeManager.isInKeywordMode);
   });
 

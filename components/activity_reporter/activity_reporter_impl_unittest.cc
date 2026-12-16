@@ -2,6 +2,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
+#include "components/activity_reporter/activity_reporter_impl.h"
+
 #include <memory>
 #include <optional>
 #include <string>
@@ -15,17 +17,24 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/test/bind.h"
 #include "base/test/metrics/histogram_tester.h"
+#include "base/test/simple_test_clock.h"
 #include "base/test/task_environment.h"
+#include "base/test/test_future.h"
+#include "base/time/clock.h"
 #include "base/time/time.h"
+#include "base/version.h"
 #include "base/version_info/channel.h"
+#include "base/version_info/version_info.h"
 #include "components/activity_reporter/activity_reporter.h"
 #include "components/activity_reporter/activity_reporter_for_testing.h"
+#include "components/activity_reporter/buildflags.h"
 #include "components/activity_reporter/constants.h"
 #include "components/prefs/pref_registry_simple.h"
 #include "components/prefs/pref_service.h"
 #include "components/prefs/testing_pref_service.h"
 #include "components/prefs/testing_pref_store.h"
 #include "components/update_client/activity_data_service.h"
+#include "components/update_client/cancellation.h"
 #include "components/update_client/network.h"
 #include "components/update_client/persisted_data.h"
 #include "components/update_client/update_client.h"
@@ -38,6 +47,8 @@ namespace activity_reporter {
 namespace {
 
 using ::testing::_;
+
+using CrxComponents = std::vector<std::optional<update_client::CrxComponent>>;
 
 // Stands in for the prefs that the real update client writes during an update
 // check; the mock writes nothing, so tests dirty this pref to have something
@@ -78,7 +89,10 @@ class MockUpdateClient : public update_client::UpdateClient {
               (const, override));
   MOCK_METHOD(bool, IsUpdating, (const std::string& id), (const, override));
   MOCK_METHOD(void, Stop, (), (override));
-  MOCK_METHOD(bool, Cancel, (const std::string& id), (override));
+  MOCK_METHOD(bool,
+              Cancel,
+              (const std::string& id, update_client::CancelMode mode),
+              (override));
   MOCK_METHOD(void,
               SendPing,
               (const update_client::CrxComponent& crx_component,
@@ -96,13 +110,13 @@ class MockUpdateClient : public update_client::UpdateClient {
 
 std::unique_ptr<ActivityReporter> CreateReporterForPrefs(
     PrefService* pref_service) {
-  return CreateActivityReporter(
+  return CreateActivityReporterImpl(
       base::BindRepeating([](PrefService* prefs) { return prefs; },
                           pref_service),
-      nullptr,
+      /*network_fetcher_factory=*/nullptr,
       base::BindRepeating([] { return version_info::Channel::UNKNOWN; }),
       base::BindRepeating([] { return std::string("TEST"); }),
-      base::DoNothing(), false);
+      base::DoNothing(), /*per_user_install=*/false);
 }
 
 }  // namespace
@@ -111,6 +125,18 @@ class ActivityReporterImplTest : public testing::Test {
  protected:
   ActivityReporterImplTest() {
     pref_service_.registry()->RegisterIntegerPref(kTestPref, 0);
+  }
+
+  // Creates a reporter that uses the prefs and update client of this fixture,
+  // and reads the time from `clock`.
+  std::unique_ptr<ActivityReporter> CreateReporter(const base::Clock* clock) {
+    return CreateActivityReporterForTesting(
+        base::BindLambdaForTesting(
+            [this]() -> PrefService* { return provided_pref_service_; }),
+        mock_update_client_,
+        base::BindRepeating([] { return version_info::Channel::UNKNOWN; }),
+        base::BindRepeating([] { return std::string("TEST"); }),
+        base::DoNothing(), clock);
   }
 
   // Dirties `kTestPref` (with a new value each call, so the pref store has a
@@ -144,16 +170,10 @@ class ActivityReporterImplTest : public testing::Test {
   scoped_refptr<MockUpdateClient> mock_update_client_ =
       base::MakeRefCounted<MockUpdateClient>();
   std::unique_ptr<ActivityReporter> activity_reporter_ =
-      CreateActivityReporterForTesting(
-          base::BindLambdaForTesting(
-              [this]() -> PrefService* { return provided_pref_service_; }),
-          mock_update_client_,
-          base::BindRepeating([] { return version_info::Channel::UNKNOWN; }),
-          base::BindRepeating([] { return std::string("TEST"); }),
-          base::DoNothing());
+      CreateReporter(task_environment_.GetMockClock());
 };
 
-TEST_F(ActivityReporterImplTest, ReportActive_Throttling) {
+TEST_F(ActivityReporterImplTest, ReportActiveThrottles) {
   int call_count = 0;
   EXPECT_CALL(*mock_update_client_, CheckForUpdate(_, _, _, _, _))
       .Times(2)
@@ -165,7 +185,7 @@ TEST_F(ActivityReporterImplTest, ReportActive_Throttling) {
             ++call_count;
             EXPECT_EQ(id, kChromeActivityId);
             std::move(crx_data_callback)
-                .Run({std::string{kChromeActivityId}}, base::DoNothing());
+                .Run({std::string(kChromeActivityId)}, base::DoNothing());
           });
 
   // The first report should go through.
@@ -182,7 +202,8 @@ TEST_F(ActivityReporterImplTest, ReportActive_Throttling) {
   EXPECT_EQ(call_count, 2);
 }
 
-TEST_F(ActivityReporterImplTest, ReportActive_ComponentData) {
+TEST_F(ActivityReporterImplTest, ReportActiveSendsComponentData) {
+  base::test::TestFuture<const CrxComponents&> components_future;
   EXPECT_CALL(*mock_update_client_, CheckForUpdate(_, _, _, _, _))
       .WillOnce(
           [&](const std::string& id,
@@ -191,19 +212,21 @@ TEST_F(ActivityReporterImplTest, ReportActive_ComponentData) {
               update_client::Callback) {
             EXPECT_EQ(id, kChromeActivityId);
             std::move(crx_data_callback)
-                .Run({std::string{kChromeActivityId}},
-                     base::BindOnce(
-                         [](const std::vector<std::optional<
-                                update_client::CrxComponent>>& components) {
-                           ASSERT_EQ(components.size(), 1u);
-                           ASSERT_TRUE(components[0].has_value());
-                           EXPECT_EQ(components[0]->app_id, kChromeActivityId);
-                           EXPECT_EQ(components[0]->brand, "TEST");
-                           EXPECT_EQ(components[0]->channel, "unknown");
-                           EXPECT_FALSE(components[0]->updates_enabled);
-                         }));
+                .Run({std::string(kChromeActivityId)},
+                     components_future.GetCallback());
           });
   activity_reporter_->ReportActive();
+
+  ASSERT_TRUE(components_future.IsReady());
+  const CrxComponents& components = components_future.Get();
+  ASSERT_EQ(components.size(), 1u);
+  ASSERT_TRUE(components[0].has_value());
+  EXPECT_EQ(components[0]->app_id, kChromeActivityId);
+  ASSERT_TRUE(components[0]->version.IsValid());
+  EXPECT_EQ(components[0]->version, version_info::GetVersion());
+  EXPECT_EQ(components[0]->brand, "TEST");
+  EXPECT_EQ(components[0]->channel, "unknown");
+  EXPECT_FALSE(components[0]->updates_enabled);
 }
 
 TEST_F(ActivityReporterImplTest, ReportActiveCommitsPendingWrite) {
@@ -375,6 +398,88 @@ TEST_F(ActivityReporterImplTest, InitialDateLastActiveStateInvalid) {
   histogram_tester.ExpectUniqueSample(
       "ActivityReporter.InitialDateLastActiveState",
       InitialDateLastActiveState::kInvalid, 1);
+}
+
+TEST_F(ActivityReporterImplTest, ReportActiveIgnoresLastReportInFuture) {
+  // The task environment's mock clock can't move back, so this test uses its
+  // own clock and reporter.
+  base::SimpleTestClock clock;
+  clock.SetNow(base::Time::Now());
+  std::unique_ptr<ActivityReporter> reporter = CreateReporter(&clock);
+  int call_count = 0;
+  EXPECT_CALL(*mock_update_client_, CheckForUpdate(_, _, _, _, _))
+      .WillRepeatedly([&] { ++call_count; });
+
+  reporter->ReportActive();
+  EXPECT_EQ(call_count, 1);
+
+  // Move the clock back a day, which puts the last report in the future.
+  clock.Advance(-base::Days(1));
+  reporter->ReportActive();
+  EXPECT_EQ(call_count, 2);
+
+  // The throttle restarts from the new time: it drops reports for 5 hours,
+  // then lets the next one through.
+  reporter->ReportActive();
+  EXPECT_EQ(call_count, 2);
+  clock.Advance(base::Hours(5) - base::Seconds(1));
+  reporter->ReportActive();
+  EXPECT_EQ(call_count, 2);
+  clock.Advance(base::Seconds(1));
+  reporter->ReportActive();
+  EXPECT_EQ(call_count, 3);
+}
+
+TEST_F(ActivityReporterImplTest, ReportActiveThrottlesAfterSmallStepBack) {
+  base::SimpleTestClock clock;
+  clock.SetNow(base::Time::Now());
+  std::unique_ptr<ActivityReporter> reporter = CreateReporter(&clock);
+  int call_count = 0;
+  EXPECT_CALL(*mock_update_client_, CheckForUpdate(_, _, _, _, _))
+      .WillRepeatedly([&] { ++call_count; });
+
+  reporter->ReportActive();
+  EXPECT_EQ(call_count, 1);
+  clock.Advance(base::Hours(1));
+  reporter->ReportActive();
+  EXPECT_EQ(call_count, 1);
+
+  // Move the clock back 30 minutes. The last report is still in the past, so
+  // the throttle holds until the clock reads 5 hours after it.
+  clock.Advance(-base::Minutes(30));
+  reporter->ReportActive();
+  EXPECT_EQ(call_count, 1);
+  clock.Advance(base::Hours(4) + base::Minutes(29));
+  reporter->ReportActive();
+  EXPECT_EQ(call_count, 1);
+  clock.Advance(base::Minutes(1));
+  reporter->ReportActive();
+  EXPECT_EQ(call_count, 2);
+}
+
+TEST(ActivityReporterFactoryTest, CreatesRealReporterOnlyWithReportActivity) {
+  base::test::TaskEnvironment task_environment;
+  TestingPrefServiceSimple pref_service;
+  update_client::RegisterPrefs(pref_service.registry());
+
+  base::HistogramTester histogram_tester;
+  std::unique_ptr<ActivityReporter> reporter = CreateActivityReporter(
+      base::BindRepeating([](PrefService* prefs) { return prefs; },
+                          &pref_service),
+      /*network_fetcher_factory=*/nullptr,
+      base::BindRepeating([] { return version_info::Channel::UNKNOWN; }),
+      base::BindRepeating([] { return std::string("TEST"); }),
+      base::DoNothing(), /*per_user_install=*/false);
+  ASSERT_TRUE(reporter);
+  reporter.reset();
+  // Only the real reporter records `ActivityReporter.IncompleteReports` when
+  // destroyed.
+#if BUILDFLAG(REPORT_ACTIVITY)
+  histogram_tester.ExpectUniqueSample("ActivityReporter.IncompleteReports", 0,
+                                      1);
+#else
+  histogram_tester.ExpectTotalCount("ActivityReporter.IncompleteReports", 0);
+#endif
 }
 
 }  // namespace activity_reporter
