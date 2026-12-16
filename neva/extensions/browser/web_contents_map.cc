@@ -241,7 +241,8 @@ void WebContentsMap::UnregisterEventObserver(
   }
 }
 
-std::vector<WebContentsEventObserver*>& WebContentsMap::GetEventObservers() {
+std::vector<base::raw_ptr<WebContentsEventObserver>>&
+WebContentsMap::GetEventObservers() {
   return event_observers_;
 }
 
