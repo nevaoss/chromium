@@ -704,11 +704,12 @@ void WebSettingsImpl::SetDoNotUpdateSelectionOnMutatingSelectionRange(
   settings_->SetDoNotUpdateSelectionOnMutatingSelectionRange(enabled);
 }
 
-#if BUILDFLAG(IS_NEVA_APPRUNTIME)
+// Neva specific settings parameter.
 void WebSettingsImpl::SetDisallowScrollbarsInMainFrame(bool disallow) {
+  #if BUILDFLAG(IS_NEVA_APPRUNTIME)
   settings_->SetDisallowScrollbarsInMainFrame(disallow);
+  #endif
 }
-#endif
 
 void WebSettingsImpl::SetLowPriorityIframesThreshold(
     WebEffectiveConnectionType effective_connection_type) {
