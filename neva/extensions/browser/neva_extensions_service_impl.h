@@ -130,7 +130,7 @@ class NevaExtensionsServiceImpl : public KeyedService,
 
   std::string preferred_language_;
 
-  std::vector<TabEventObserver*> tab_event_observers_;
+  std::vector<base::raw_ptr<TabEventObserver>> tab_event_observers_;
 
   void HandleCloseExtensionHost(extensions::ExtensionHost* host);
   void HandleUpdateExtensionPopup(extensions::ExtensionHost* host,
