@@ -53,7 +53,6 @@ std::unique_ptr<WaylandWindow> WaylandWindow::Create(
     case PlatformWindowType::kTooltip:
       if (auto* parent = connection->window_manager()->GetWindow(
               properties.parent_widget)) {
-<<<<<<< HEAD
         ///@name IS_NEVA_APPRUNTIME
         ///@{
         if (connection->extensions()) {
@@ -63,9 +62,6 @@ std::unique_ptr<WaylandWindow> WaylandWindow::Create(
             break;
         }
         ///@}
-        if (properties.type == PlatformWindowType::kTooltip &&
-            parent->AsWaylandBubble()) {
-=======
         WaylandWindow* root_parent = parent->GetRootParentWindow();
         if (!parent->AsWaylandPopup() &&
             root_parent->HasVisibleSecuritySurfaceBubble()) {
@@ -79,7 +75,6 @@ std::unique_ptr<WaylandWindow> WaylandWindow::Create(
           window = std::make_unique<WaylandBubble>(delegate, connection,
                                                    root_parent);
         } else if (parent->AsWaylandBubble()) {
->>>>>>> 160.0.8173.0~1
           // A bubble is a wl_subsurface, so an xdg_popup for its tooltip would
           // have to use the bubble's xdg_toplevel as its parent. xdg_positioner
           // doesn't allow the anchor rect to extend outside the parent's window
@@ -99,6 +94,15 @@ std::unique_ptr<WaylandWindow> WaylandWindow::Create(
     case PlatformWindowType::kMenu:
       if (auto* parent = connection->window_manager()->GetWindow(
               properties.parent_widget)) {
+        ///@name IS_NEVA_APPRUNTIME
+        ///@{
+        if (connection->extensions()) {
+          window = connection->extensions()->CreateWaylandWindow(delegate,
+                                                                 connection);
+          if (window)
+            break;
+        }
+        ///@}
         window = std::make_unique<WaylandPopup>(delegate, connection, parent);
       } else {
         DLOG(WARNING) << "Failed to determine parent for menu window.";

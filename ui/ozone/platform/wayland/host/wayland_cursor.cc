@@ -27,7 +27,6 @@
 
 namespace ui {
 
-<<<<<<< HEAD
 #if BUILDFLAG(IS_WEBOS)
 constexpr int kWebOSCursorWidth = 256;
 constexpr int kWebOSCursorHeight = 256;
@@ -44,13 +43,8 @@ SkBitmap CreateTransparentBitmap(int width, int height) {
 }
 #endif
 
-WaylandCursor::WaylandCursor(WaylandPointer* pointer,
-                             WaylandConnection* connection)
-    : pointer_(pointer),
-=======
 WaylandCursor::WaylandCursor(Device* device, WaylandConnection* connection)
     : device_(device),
->>>>>>> 160.0.8173.0~1
       connection_(connection),
       pointer_surface_(connection->CreateSurface()) {}
 
@@ -137,7 +131,6 @@ void WaylandCursor::SetStaticPlatformShape(wl_cursor* cursor_data,
 }
 
 void WaylandCursor::HideCursor() {
-<<<<<<< HEAD
 #if BUILDFLAG(IS_WEBOS)
   // NOTE(neva): Passing a nullptr for the bitmap buffer on
   // wl_pointer_set_cursor() to hide the cursor doesn't work with webOS
@@ -168,16 +161,10 @@ void WaylandCursor::HideCursor() {
   auto* address = buffer.get();
   buffers_.emplace(address, std::move(buffer));
 #else  // BUILDFLAG(IS_WEBOS)
-  auto pointer_enter_serial =
-      connection_->serial_tracker().GetSerial(wl::SerialType::kMouseEnter);
-  if (!pointer_enter_serial) {
-    VLOG(1) << "Failed to hide cursor. No mouse enter serial found.";
-=======
   CHECK(device_, base::NotFatalUntil::M163);
   auto serial = device_->GetCursorSerial();
   if (!serial) {
     VLOG(1) << "Failed to hide cursor. No serial found.";
->>>>>>> 160.0.8173.0~1
     return;
   }
 
@@ -239,20 +226,15 @@ void WaylandCursor::AttachAndCommit(wl_buffer* buffer,
     return;
   }
 
-<<<<<<< HEAD
-  CHECK(pointer_, base::NotFatalUntil::M163);
-
 // TODO(neva): Workaround to fix cursor enlarging on webOS when clicking
 // (touching) the screen.
 // Need to investigate why the webOS behaviour is different from the upstream.
-// Bug: http://clm.lge.com/issue/browse/NEVA-8311
-#if BUILDFLAG(IS_NEVA_APPRUNTIME) && BUILDFLAG(IS_WEBOS)
-  wl_pointer_set_cursor(pointer_->wl_object(), pointer_enter_serial->value,
-                        pointer_surface_.get(), hotspot_x_dip, hotspot_y_dip);
-#endif  // BUILDFLAG(IS_NEVA_APPRUNTIME) && BUILDFLAG(IS_WEBOS)
+// Bug: NEVA-8311
+#if BUILDFLAG(IS_WEBOS)
+  device_->SetCursorSurface(*serial, pointer_surface_.get(), hotspot_x_dip,
+                            hotspot_y_dip);
+#endif  // BUILDFLAG(IS_WEBOS)
 
-=======
->>>>>>> 160.0.8173.0~1
   wl_surface_damage(pointer_surface_.get(), 0, 0, buffer_width, buffer_height);
   // Note: should the offset be non-zero, use wl_surface_offset() to set it.
   wl_surface_attach(pointer_surface_.get(), buffer, 0, 0);
@@ -276,16 +258,14 @@ void WaylandCursor::AttachAndCommit(wl_buffer* buffer,
 
 #if BUILDFLAG(IS_WEBOS)
 void WaylandCursor::SetLSMCursorAndCommit(const gfx::Point& hotspot_in_dips) {
-  auto pointer_enter_serial =
-      connection_->serial_tracker().GetSerial(wl::SerialType::kMouseEnter);
-  if (!pointer_enter_serial) {
-    LOG(ERROR) << __func__ << " No mouse enter serial found.";
+  auto serial = device_->GetCursorSerial();
+  if (!serial) {
+    LOG(ERROR) << __func__ << " Failed to set LSM cursor. No serial found.";
     return;
   }
 
-  wl_pointer_set_cursor(pointer_->wl_object(), pointer_enter_serial->value,
-                        pointer_surface_.get(), hotspot_in_dips.x(),
-                        hotspot_in_dips.y());
+  device_->SetCursorSurface(*serial, pointer_surface_.get(),
+                            hotspot_in_dips.x(), hotspot_in_dips.y());
   wl_surface_commit(pointer_surface_.get());
 
   connection_->Flush();
