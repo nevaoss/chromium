@@ -70,7 +70,6 @@
 #include "third_party/blink/public/platform/web_graphics_shared_image_interface_provider.h"
 #include "third_party/blink/public/web/blink.h"
 #include "third_party/blink/renderer/platform/graphics/accelerated_static_bitmap_image.h"
-#include "third_party/blink/renderer/platform/graphics/canvas_resource.h"
 #include "third_party/blink/renderer/platform/graphics/exported_canvas_resource.h"
 #include "third_party/blink/renderer/platform/graphics/gpu/canvas_utils.h"
 #include "third_party/blink/renderer/platform/graphics/gpu/extensions_3d_util.h"
@@ -692,7 +691,12 @@ void DrawingBuffer::MailboxReleasedSoftware(
     scoped_refptr<gpu::ClientImage> resource,
     const gpu::SyncToken& sync_token,
     bool lost_resource) {
-  resource->SetReleaseSyncToken(sync_token);
+  // Ignore an empty SyncToken so we do not clobber `creation_sync_token` (or a
+  // prior verified SyncToken), e.g., when an ExportedCanvasResource is dropped
+  // before reaching Viz.
+  if (sync_token.HasData()) {
+    resource->SetReleaseSyncToken(sync_token);
+  }
   if (destruction_in_progress_ || lost_resource || is_hidden_ || !pool) {
     return;
   }
@@ -907,11 +911,14 @@ scoped_refptr<ExportedCanvasResource> DrawingBuffer::ExportCanvasResource() {
     return nullptr;
   }
 
-  CHECK(IsUsingGpuCompositing());
+  const bool using_gpu_compositing = IsUsingGpuCompositing();
   gpu::SyncToken sync_token;
   viz::ReleaseCallback out_release_callback;
   scoped_refptr<gpu::ClientSharedImage> client_si =
-      ExportSharedImageFromBackBuffer(sync_token, &out_release_callback);
+      using_gpu_compositing
+          ? ExportSharedImageFromBackBuffer(sync_token, &out_release_callback)
+          : ExportSoftwareSharedImageFromBackBuffer(sync_token,
+                                                    &out_release_callback);
   if (!client_si) {
     return nullptr;
   }
@@ -919,9 +926,11 @@ scoped_refptr<ExportedCanvasResource> DrawingBuffer::ExportCanvasResource() {
   return base::MakeRefCounted<ExportedCanvasResource>(
       client_si, sync_token,
       viz::TransferableResource::ResourceSource::kDrawingBuffer, hdr_metadata_,
-      context_provider_->GetWeakPtr(), /*accelerated_raster=*/true,
+      using_gpu_compositing ? context_provider_->GetWeakPtr() : nullptr,
+      /*accelerated_raster=*/using_gpu_compositing,
       /*wait_sync_token=*/base::NullCallback(), std::move(out_release_callback),
-      /*use_legacy_external_canvas_resource_bitmap_path=*/true);
+      /*use_legacy_external_canvas_resource_bitmap_path=*/
+      using_gpu_compositing);
 }
 
 DrawingBuffer::ColorBuffer::ColorBuffer(

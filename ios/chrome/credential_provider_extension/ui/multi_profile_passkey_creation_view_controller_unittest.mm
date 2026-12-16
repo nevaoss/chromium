@@ -55,7 +55,8 @@ class MultiProfilePasskeyCreationViewControllerTest : public PlatformTest {
   // Writes favicon attributes containing `image` to the favicon folder and
   // returns the file name to use as the credential's favicon key.
   NSString* WriteFaviconWithImage(UIImage* image) {
-    NSString* key = @"favicon_key";
+    NSString* key =
+        @"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
     NSURL* file_url = [base::apple::FilePathToNSURL(favicon_folder_.GetPath())
         URLByAppendingPathComponent:key
                         isDirectory:NO];
@@ -160,15 +161,25 @@ TEST_F(MultiProfilePasskeyCreationViewControllerTest,
 // read.
 TEST_F(MultiProfilePasskeyCreationViewControllerTest,
        MissingFaviconKeepsDefaultIcon) {
+  // A valid favicon file key (64 hex characters) not backed by a file.
+  NSString* const kMissingFaviconKey =
+      @"BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
   MultiProfilePasskeyCreationViewController* controller =
-      CreateController(@"missing_favicon_key");
+      CreateController(kMissingFaviconKey);
   FaviconView* favicon_view = FindFaviconView(controller.view);
   ASSERT_TRUE(favicon_view);
 
-  // Give the failed fetch time to complete. This is best-effort: the fetch
-  // completion isn't observable from the test, and the default icon is
-  // displayed both before and after it.
-  base::test::ios::SpinRunLoopWithMinDelay(base::Milliseconds(100));
+  // Favicons are fetched on a serial queue and completions are invoked
+  // asynchronously on the main queue, so once this second fetch's completion
+  // runs, the controller's fetch has already been handled.
+  __block bool done = false;
+  FetchFaviconAsync(kMissingFaviconKey, ^(FaviconAttributes*) {
+    done = true;
+  });
+  ASSERT_TRUE(base::test::ios::WaitUntilConditionOrTimeout(
+      base::test::ios::kWaitForFileOperationTimeout, ^{
+        return done;
+      }));
 
   EXPECT_TRUE(DisplayedImage(favicon_view));
 }

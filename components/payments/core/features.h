@@ -125,6 +125,14 @@ BASE_DECLARE_FEATURE(kPaymentRequestEnforceLNAWithClientSecurityState);
 // allowance.
 BASE_DECLARE_FEATURE(kPaymentRequestResetActivationlessShowOnReload);
 
+// Used to control whether the Page Info icon in Payment Handler dialog headers
+// follows the HTML head <meta name="theme-color">.
+BASE_DECLARE_FEATURE(kPaymentHandlerPageInfoThemeColor);
+
+// Used to control whether checkout and order confirmation telemetry is
+// collected on allowlisted merchant navigations.
+BASE_DECLARE_FEATURE(kCheckoutTelemetry);
+
 }  // namespace features
 }  // namespace payments
 

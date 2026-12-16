@@ -397,8 +397,11 @@ class CONTENT_EXPORT WebContentsDelegate {
                             const DropData& data,
                             blink::DragOperationsMask operations_allowed);
 
-  // Shows the repost form confirmation dialog box.
-  virtual void ShowRepostFormWarningDialog(WebContents* source) {}
+  // Shows the repost form confirmation dialog box. Returns false if the
+  // embedder cannot show the dialog. An embedder that returns true must
+  // call NavigationController::ContinuePendingReload() or
+  // NavigationController::CancelPendingReload() when the user responds.
+  virtual bool ShowRepostFormWarningDialog(WebContents* source);
 
   // Allows delegate to override navigation to the history entries.
   // Returns true to allow WebContents to continue with the default processing.
@@ -1015,7 +1018,7 @@ class CONTENT_EXPORT WebContentsDelegate {
   void Detach(WebContents* source);
 
   // The WebContents that this is currently a delegate for.
-  std::set<raw_ptr<WebContents, SetExperimental>> attached_contents_;
+  std::set<raw_ptr<WebContents>> attached_contents_;
 };
 
 }  // namespace content

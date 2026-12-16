@@ -342,7 +342,6 @@
 #include "components/safe_browsing/core/common/features.h"
 #include "components/safe_browsing/core/common/hashprefix_realtime/hash_realtime_utils.h"
 #include "components/safe_browsing/core/common/safe_browsing_prefs.h"
-#include "components/search/ntp_features.h"
 #include "components/search_engines/search_engines_switches.h"
 #include "components/security_state/core/security_state.h"
 #include "components/site_isolation/features.h"
@@ -638,8 +637,8 @@
 #include "chrome/browser/media/webrtc/multi_capture/multi_capture_usage_indicator_service_factory.h"
 #include "chrome/browser/policy/system_features_disable_list_policy_handler.h"
 #include "chrome/browser/web_applications/chromeos_web_app_experiments.h"
-#include "chrome/common/chromeos/extensions/chromeos_system_extension_info.h"
 #include "chromeos/ash/components/quickoffice/quickoffice_prefs.h"
+#include "chromeos/ash/experiences/extensions/common/telemetry/chromeos_system_extension_info.h"
 #include "chromeos/components/kiosk/kiosk_utils.h"
 #include "chromeos/constants/chromeos_features.h"
 #include "third_party/cros_system_api/switches/chrome_switches.h"
@@ -1243,6 +1242,20 @@ bool ShouldHonorPolicies() {
 const char kDisableSandboxExternalProtocolSwitch[] =
     "disable-sandbox-external-protocols";
 
+// Direct launch schemes (google-chrome:, chromium:) are not supported on
+// Android.
+#if BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || \
+    BUILDFLAG(IS_WIN)
+// Opens the inner URL of a direct launch scheme URL (e.g. google-chrome:) in
+// `web_contents`, if it still exists.
+void OpenDirectLaunchUrl(base::WeakPtr<content::WebContents> web_contents,
+                         const content::OpenURLParams& params) {
+  if (web_contents) {
+    web_contents->OpenURL(params, /*navigation_handle_callback=*/{});
+  }
+}
+#endif
+
 void LaunchURL(
     base::WeakPtr<ChromeContentBrowserClient> client,
     const GURL& url,
@@ -1389,23 +1402,58 @@ void MaybeAppendSecureOriginsAllowlistSwitch(base::CommandLine* cmdline) {
   }
 }
 
-#if BUILDFLAG(IS_WIN) && !defined(COMPONENT_BUILD) && \
-    !defined(ADDRESS_SANITIZER)
+#if BUILDFLAG(IS_WIN)
+#if BUILDFLAG(ENABLE_SEPARATE_RENDERER_BINARY) || \
+    (!defined(COMPONENT_BUILD) && !defined(ADDRESS_SANITIZER))
 // Returns true if the current process was launched from `chrome.exe`.
 bool IsLaunchedFromChromeExe() {
   base::FilePath exe_path;
   return base::PathService::Get(base::FILE_EXE, &exe_path) &&
          exe_path.BaseName().value() == chrome::kBrowserProcessExecutableName;
 }
+#endif
 
+// Selects the renderer module for `process` (recording any staged dynamic
+// patch on `ChildModuleManager` once per launch) and appends the switches
+// instructing `chrome.exe` which renderer DLL to load. `process` may be null.
+void SelectAndAppendRendererModuleSwitches(
+    base::CommandLine& command_line,
+    content::RenderProcessHost* process) {
+  if (process) {
+    if (child_module::ChildModuleManager* child_module_manager =
+            g_browser_process->GetFeatures()->child_module_manager()) {
+      if (base::optional_ref<const child_module::ChildModuleManager::Module>
+              module = child_module_manager->SelectModuleForProcess(
+                  process->GetID())) {
+        command_line.AppendSwitchASCII(switches::kChildModuleVersion,
+                                       module->version.GetString());
+        // The renderer cannot compute the user path component identifying the
+        // directory that holds the patch, so provide it.
+        command_line.AppendSwitchPath(
+            switches::kChildModuleUserPathComponent,
+            child_module::GetUserPathComponentFromRendererBinaryPath(
+                module->renderer_binary_path));
+        return;
+      }
+    }
+  }
+#if BUILDFLAG(ENABLE_SEPARATE_RENDERER_BINARY)
+  if (IsLaunchedFromChromeExe() &&
+      base::FeatureList::IsEnabled(features::kSeparateRendererBinary)) {
+    command_line.AppendSwitch(switches::kSeparateRendererBinary);
+  }
+#endif
+}
+
+#if !defined(COMPONENT_BUILD) && !defined(ADDRESS_SANITIZER)
 // Returns the full path to `module_name` in the current module's directory
 // (which is the versioned sub-directory for proper installs, or the executable
 // directory for dev builds). The identified file is not guaranteed to exist.
 base::FilePath GetModulePath(std::wstring_view module_name) {
   return base::PathService::CheckedGet(base::DIR_MODULE).Append(module_name);
 }
-#endif  // BUILDFLAG(IS_WIN) && !defined(COMPONENT_BUILD) &&
-        // !defined(ADDRESS_SANITIZER)
+#endif  // !defined(COMPONENT_BUILD) && !defined(ADDRESS_SANITIZER)
+#endif  // BUILDFLAG(IS_WIN)
 
 void MaybeAddCondition(
     std::unique_ptr<content::CommitDeferringCondition> maybe_condition,
@@ -2424,15 +2472,6 @@ void ChromeContentBrowserClient::OverrideNavigationParams(
     // Use AUTO_BOOKMARK for clicks on tiles of the new tab page,
     // consistent with native implementations like Android's.
     *transition = ui::PAGE_TRANSITION_AUTO_BOOKMARK;
-    if (!base::FeatureList::IsEnabled(
-            ntp_features::kNtpDisableBrowserInitiatedLinks)) {
-      // Reset the renderer-initiated flag, referrer, and initiator origin so
-      // that security features (like Sec-Fetch-Site and SameSite-cookies)
-      // treat the navigation as browser-initiated.
-      *is_renderer_initiated = false;
-      *referrer = content::Referrer();
-      *initiator_origin = std::nullopt;
-    }
   }
 }
 
@@ -3162,23 +3201,7 @@ void ChromeContentBrowserClient::AppendExtraCommandLineSwitches(
 #endif
 
 #if BUILDFLAG(IS_WIN)
-    if (process) {
-      if (child_module::ChildModuleManager* child_module_manager =
-              g_browser_process->GetFeatures()->child_module_manager()) {
-        if (base::optional_ref<const child_module::ChildModuleManager::Module>
-                module = child_module_manager->SelectModuleForProcess(
-                    process->GetID())) {
-          command_line->AppendSwitchASCII(switches::kChildModuleVersion,
-                                          module->version.GetString());
-          // The renderer cannot compute the user path component identifying the
-          // directory that holds the patch, so provide it.
-          command_line->AppendSwitchPath(
-              switches::kChildModuleUserPathComponent,
-              child_module::GetUserPathComponentFromRendererBinaryPath(
-                  module->renderer_binary_path));
-        }
-      }
-    }
+    SelectAndAppendRendererModuleSwitches(*command_line, process);
 #endif
 
     MaybeCopyDisableWebRtcEncryptionSwitch(command_line, browser_command_line,
@@ -3263,7 +3286,7 @@ void ChromeContentBrowserClient::AppendExtraCommandLineSwitches(
         switches::kEnableExperimentalWebAssemblyFeatures,
         embedder_support::kOriginTrialDisabledFeatures,
         embedder_support::kOriginTrialPublicKey,
-        switches::kReaderModeHeuristics,
+        switches::kDistillerHeuristics,
         sync_tab_context::kTabContextAllowedOriginSwitch,
         translate::switches::kTranslateSecurityOrigin,
     };
@@ -5650,14 +5673,15 @@ ChromeContentBrowserClient::GetRendererSandboxPolicyExtension(
   }
 
 #if BUILDFLAG(ENABLE_SEPARATE_RENDERER_BINARY)
-  return RendererSandboxPolicyExtension{
-      .extra_dll = GetModulePath(chrome::kRendererDll),
-  };
-#else
+  if (base::FeatureList::IsEnabled(features::kSeparateRendererBinary)) {
+    return RendererSandboxPolicyExtension{
+        .extra_dll = GetModulePath(chrome::kRendererDll),
+    };
+  }
+#endif
   return RendererSandboxPolicyExtension{
       .extra_dll = GetModulePath(chrome::kBrowserResourcesDll),
   };
-#endif
 #endif  // defined(COMPONENT_BUILD) || defined(ADDRESS_SANITIZER)
 }
 
@@ -7003,10 +7027,11 @@ void ChromeContentBrowserClient::WillCreateURLLoaderFactory(
   if (type == URLLoaderFactoryType::kDocumentSubResource) {
     contextual_tasks::ContextualTasksSubresourceProxyingURLLoaderFactory::
         MaybeProxyRequest(browser_context, isolation_info, factory_builder);
-    if (is_for_network_service) {
-      glic::GlicSubresourceProxyingURLLoaderFactory::MaybeProxyRequest(
-          frame, request_initiator, factory_builder);
-    }
+  }
+
+  if (is_for_network_service) {
+    glic::MaybeProxyURLLoaderFactory(frame, type, request_initiator,
+                                     factory_builder);
   }
 
 #if BUILDFLAG(ENTERPRISE_CLOUD_CONTENT_ANALYSIS)
@@ -7116,7 +7141,8 @@ ChromeContentBrowserClient::
 }
 
 bool ChromeContentBrowserClient::WillInterceptWebSocket(
-    content::RenderFrameHost* frame) {
+    content::RenderFrameHost* frame,
+    content::BrowserContext* browser_context) {
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
   if (!frame) {
     return false;
@@ -7591,6 +7617,8 @@ bool ChromeContentBrowserClient::HandleExternalProtocol(
     mojo::PendingRemote<network::mojom::URLLoaderFactory>* out_factory) {
   CHECK(content::BrowserThread::CurrentlyOn(content::BrowserThread::UI));
 
+  // Direct launch schemes (google-chrome:, chromium:) are not supported on
+  // Android.
 #if BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || \
     BUILDFLAG(IS_WIN)
   // Handle the google-chrome:// scheme (and chromium://).
@@ -7632,7 +7660,17 @@ bool ChromeContentBrowserClient::HandleExternalProtocol(
         // launches) to prevent it from being treated as a privileged
         // browser-initiated navigation.
         params.initiator_origin = initiating_origin.value_or(url::Origin());
-        web_contents->OpenURL(params, /*navigation_handle_callback=*/{});
+        // This is called synchronously from within the NavigationURLLoader of
+        // the navigation to the direct launch URL. OpenURL may synchronously
+        // start a new navigation in the same frame (e.g. if the disposition is
+        // rewritten to kCurrentTab), which would destroy the NavigationRequest
+        // and its NavigationURLLoader while they are still on the stack.
+        // Defer the navigation to avoid this. See https://crbug.com/589323185
+        // and https://crbug.com/361600654.
+        content::GetUIThreadTaskRunner({})->PostTask(
+            FROM_HERE,
+            base::BindOnce(&OpenDirectLaunchUrl, web_contents->GetWeakPtr(),
+                           std::move(params)));
         return true;
       }
     }
@@ -9213,11 +9251,13 @@ base::FilePath ChromeContentBrowserClient::GetChildProcessPath(
       }
     }
 #if BUILDFLAG(ENABLE_SEPARATE_RENDERER_BINARY)
-    CHECK(no_zygote)
-        << "--no-zygote is required when running separate renderer binary";
-    base::FilePath child_path;
-    if (base::PathService::Get(base::DIR_EXE, &child_path)) {
-      return child_path.Append(chrome::kRendererProcessExecutableName);
+    if (base::FeatureList::IsEnabled(features::kSeparateRendererBinary)) {
+      CHECK(no_zygote)
+          << "--no-zygote is required when running separate renderer binary";
+      base::FilePath child_path;
+      if (base::PathService::Get(base::DIR_EXE, &child_path)) {
+        return child_path.Append(chrome::kRendererProcessExecutableName);
+      }
     }
 #endif  // BUILDFLAG(ENABLE_SEPARATE_RENDERER_BINARY)
   }

@@ -6,7 +6,10 @@
 
 #include <memory>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "base/base_paths.h"
@@ -67,7 +70,9 @@
 #include "components/keyed_service/content/browser_context_dependency_manager.h"
 #include "components/keyed_service/core/keyed_service.h"
 #include "components/keyed_service/core/service_access_type.h"
+#include "components/optimization_guide/core/feature_registry/feature_keys.h"
 #include "components/optimization_guide/core/model_execution/model_broker_client.h"
+#include "components/optimization_guide/core/model_execution/optimization_guide_model_execution_error.h"
 #include "components/optimization_guide/core/optimization_guide_features.h"
 #include "components/optimization_guide/proto/features/context_hub.pb.h"
 #include "components/passage_embeddings/core/passage_embeddings_test_util.h"
@@ -114,7 +119,13 @@
 #include "chrome/test/base/chrome_render_view_host_test_harness.h"  // nogncheck
 #include "chrome/test/base/testing_browser_process.h"
 #include "chrome/test/base/testing_profile_manager.h"
+#include "components/optimization_guide/core/model_execution/remote_model_executor.h"
+#include "components/optimization_guide/core/model_quality/model_quality_log_entry.h"
+#include "components/optimization_guide/core/optimization_guide_proto_util.h"
 #include "components/page_content_annotations/content/page_context_fetcher.h"  // nogncheck
+#include "components/prefs/pref_service.h"              // nogncheck
+#include "components/skills/features.h"                 // nogncheck
+#include "components/skills/public/skills_prefs.h"      // nogncheck
 #include "components/tabs/public/mock_tab_interface.h"  // nogncheck
 #include "components/tabs/public/tab_interface.h"       // nogncheck
 #include "ui/base/accelerators/accelerator.h"
@@ -145,6 +156,9 @@ using ::testing::Not;
 using ::testing::VariantWith;
 
 #if !BUILDFLAG(IS_ANDROID)
+using ::testing::HasSubstr;
+using ::testing::WithArg;
+
 class MockTabProvider : public ContextHubPageHandler::TabProvider {
  public:
   MOCK_METHOD(std::vector<content::WebContents*>, GetTabs, (), (override));
@@ -4239,10 +4253,11 @@ TEST_F(ContextHubPageHandlerTest,
 TEST_F(ContextHubPageHandlerTest,
        OpenUrlsInTabGroup_FeaturesDisabled_ReportsBadMessage) {
   base::test::ScopedFeatureList feature_list;
-  feature_list.InitWithFeatures({},
-                                {browser::context_hub::mojom::kAutoTodos,
-                                 browser::context_hub::mojom::kTopics,
-                                 browser::context_hub::mojom::kSmartSearch});
+  feature_list.InitWithFeatures(
+      {},
+      {browser::context_hub::mojom::kAutoTodos, launchpad::features::kLaunchpad,
+       browser::context_hub::mojom::kTopics,
+       browser::context_hub::mojom::kSmartSearch});
 
   EXPECT_CALL(*mock_tab_provider_, OpenUrlsInTabGroup(_, _)).Times(0);
 
@@ -4252,17 +4267,18 @@ TEST_F(ContextHubPageHandlerTest,
                                base::DoNothing());
 
   EXPECT_EQ(
-      "OpenUrlsInTabGroup cannot be called without AutoTodos, Topics, or "
-      "SmartSearch enabled.",
+      "OpenUrlsInTabGroup cannot be called without AutoTodos, Launchpad, "
+      "Topics, or SmartSearch enabled.",
       bad_message_observer.WaitForBadMessage());
 }
 
 TEST_F(ContextHubPageHandlerTest,
        OpenUrlsInTabGroup_AutoTodosOnlyEnabled_Succeeds) {
   base::test::ScopedFeatureList feature_list;
-  feature_list.InitWithFeatures({browser::context_hub::mojom::kAutoTodos},
-                                {browser::context_hub::mojom::kTopics,
-                                 browser::context_hub::mojom::kSmartSearch});
+  feature_list.InitWithFeatures(
+      {browser::context_hub::mojom::kAutoTodos},
+      {launchpad::features::kLaunchpad, browser::context_hub::mojom::kTopics,
+       browser::context_hub::mojom::kSmartSearch});
 
   std::vector<GURL> opened_urls;
   EXPECT_CALL(*mock_tab_provider_, OpenUrlsInTabGroup("History Todo", _))
@@ -4273,6 +4289,29 @@ TEST_F(ContextHubPageHandlerTest,
 
   base::test::TestFuture<bool> future;
   handler_->OpenUrlsInTabGroup("History Todo", {GURL("https://example.com/a")},
+                               future.GetCallback());
+
+  EXPECT_TRUE(future.Get());
+  EXPECT_THAT(opened_urls, testing::ElementsAre(GURL("https://example.com/a")));
+}
+
+TEST_F(ContextHubPageHandlerTest,
+       OpenUrlsInTabGroup_LaunchpadOnlyEnabled_Succeeds) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures({launchpad::features::kLaunchpad},
+                                {browser::context_hub::mojom::kAutoTodos,
+                                 browser::context_hub::mojom::kTopics,
+                                 browser::context_hub::mojom::kSmartSearch});
+
+  std::vector<GURL> opened_urls;
+  EXPECT_CALL(*mock_tab_provider_, OpenUrlsInTabGroup("History Task", _))
+      .WillOnce([&](const std::string&, base::span<const GURL> urls) {
+        opened_urls.assign(urls.begin(), urls.end());
+        return true;
+      });
+
+  base::test::TestFuture<bool> future;
+  handler_->OpenUrlsInTabGroup("History Task", {GURL("https://example.com/a")},
                                future.GetCallback());
 
   EXPECT_TRUE(future.Get());
@@ -4343,6 +4382,12 @@ TEST_F(ContextHubPageHandlerTest,
 // service through GlicKeyedService::Get().
 class ContextHubPageHandlerGlicTest : public ChromeRenderViewHostTestHarness {
  protected:
+  ContextHubPageHandlerGlicTest() {
+    feature_list_.InitWithFeatures({browser::context_hub::mojom::kRecordReplay,
+                                    ::features::kSkillsEnabled},
+                                   {});
+  }
+
   void SetUp() override {
     // GlicKeyedService is created eagerly along with the profile and reaches
     // for the global ProfileManager, so this has to exist before the harness
@@ -4351,6 +4396,7 @@ class ContextHubPageHandlerGlicTest : public ChromeRenderViewHostTestHarness {
         TestingBrowserProcess::GetGlobal());
     ASSERT_TRUE(profile_manager_->SetUp());
 
+    LaunchpadServiceFactory::GetInstance();
     ChromeRenderViewHostTestHarness::SetUp();
 
     // Real tabs always carry a SessionTabHelper, and creating one keeps the
@@ -4390,11 +4436,38 @@ class ContextHubPageHandlerGlicTest : public ChromeRenderViewHostTestHarness {
   std::unique_ptr<TestingProfile> CreateTestingProfile() override {
     TestingProfile::Builder builder;
     builder.AddTestingFactory(
+        PersonalContextServiceFactory::GetInstance(),
+        base::BindRepeating([](content::BrowserContext* context)
+                                -> std::unique_ptr<KeyedService> {
+          return std::make_unique<
+              personal_context::MockPersonalContextService>();
+        }));
+    builder.AddTestingFactory(
         glic::GlicKeyedServiceFactory::GetInstance(),
         base::BindRepeating(
             &ContextHubPageHandlerGlicTest::CreateMockGlicService,
             base::Unretained(this)));
+    builder.AddTestingFactory(
+        OptimizationGuideKeyedServiceFactory::GetInstance(),
+        base::BindRepeating([](content::BrowserContext* context)
+                                -> std::unique_ptr<KeyedService> {
+          return std::make_unique<MockOptimizationGuideKeyedService>();
+        }));
+#if BUILDFLAG(IS_CHROMEOS)
+    builder.AddTestingFactory(
+        CrosSpeechRecognitionServiceFactory::GetInstanceForTest(),
+        BrowserContextKeyedServiceFactory::TestingFactory());
+#else
+    builder.AddTestingFactory(
+        SpeechRecognitionServiceFactory::GetInstanceForTest(),
+        BrowserContextKeyedServiceFactory::TestingFactory());
+#endif
     return builder.Build();
+  }
+
+  MockOptimizationGuideKeyedService* GetMockOptimizationGuideService() {
+    return static_cast<MockOptimizationGuideKeyedService*>(
+        OptimizationGuideKeyedServiceFactory::GetForProfile(profile()));
   }
 
   std::unique_ptr<KeyedService> CreateMockGlicService(
@@ -4438,7 +4511,7 @@ class ContextHubPageHandlerGlicTest : public ChromeRenderViewHostTestHarness {
                    glic::GlicInvokeWithAutoSubmitOptions auto_submit_options) {
               captured_options_ = std::move(options);
               captured_auto_submit_options_ = std::move(auto_submit_options);
-              return base::WeakPtr<glic::GlicInstance>();
+              return showing_instance_.GetWeakPtr();
             });
   }
 
@@ -4450,6 +4523,33 @@ class ContextHubPageHandlerGlicTest : public ChromeRenderViewHostTestHarness {
         .WillByDefault(testing::Return(&showing_instance_));
   }
 
+  void RecordSampleAction() {
+    SkillRecordingService* service =
+        SkillRecordingServiceFactory::GetForProfile(profile());
+    ASSERT_NE(service, nullptr);
+    service->StartRecording();
+    service->CaptureAction(
+        browser::context_hub::mojom::SkillRecordingActionType::kLeftClick,
+        "Step 1: Click Submit");
+    service->StopRecording();
+  }
+
+  void ExpectMesSkillResponse(std::string_view response_text) {
+    optimization_guide::proto::ContextHubResponse response;
+    response.mutable_memory_bank_chat_response()->set_text_response(
+        response_text);
+
+    EXPECT_CALL(
+        *GetMockOptimizationGuideService(),
+        ExecuteModel(optimization_guide::ModelBasedCapabilityKey::kContextHub,
+                     _, _, _))
+        .WillOnce(RunOnceCallback<3>(
+            optimization_guide::OptimizationGuideModelExecutionResult(
+                base::ok(optimization_guide::AnyWrapProto(response)), nullptr),
+            nullptr));
+  }
+
+  base::test::ScopedFeatureList feature_list_;
   // Constructed by default so that most tests exercise the enabled path. Tests
   // covering the disabled path reset it.
   std::optional<glic::GlicEnabling::ScopedBypassEnablementChecksForTesting>
@@ -4678,6 +4778,44 @@ TEST_F(ContextHubPageHandlerGlicTest, RunTodoTaskFailsWhenNotHostedInTab) {
   base::test::TestFuture<bool> future;
   handler_->RunTodoTask("Task: Reply to Alice", future.GetCallback());
   EXPECT_FALSE(future.Get());
+}
+
+class ContextHubPageHandlerGlicLaunchpadTest
+    : public ContextHubPageHandlerGlicTest {
+ private:
+  base::test::ScopedFeatureList feature_list_{launchpad::features::kLaunchpad};
+};
+
+TEST_F(ContextHubPageHandlerGlicLaunchpadTest,
+       RunTodoTaskDelegatesToLaunchpadServiceWhenEnabled) {
+  ASSERT_NE(LaunchpadServiceFactory::GetForProfile(profile()), nullptr);
+
+  AttachWebContentsToTab();
+  ExpectInvokeWithAutoSubmitCapturingOptions();
+
+  base::test::TestFuture<bool> future;
+  handler_->RunTodoTask("Book apartment tour https://example.com/a",
+                        future.GetCallback());
+  EXPECT_TRUE(future.Get());
+
+  ASSERT_TRUE(captured_options_.has_value());
+  EXPECT_EQ(captured_options_->GetInvocationSource(),
+            glic::mojom::InvocationSource::kContextHubAutoTodos);
+  EXPECT_THAT(
+      captured_options_->prompts,
+      testing::ElementsAre("Book apartment tour https://example.com/a"));
+  EXPECT_EQ(captured_options_->feature_mode,
+            glic::mojom::FeatureMode::kActuation);
+  EXPECT_THAT(captured_options_->target.actuation_target,
+              ::testing::VariantWith<glic::mojom::ActuationTarget>(
+                  glic::mojom::ActuationTarget::kAgentDecides));
+  EXPECT_TRUE(std::holds_alternative<glic::NewConversation>(
+      captured_options_->target.conversation));
+  EXPECT_TRUE(std::holds_alternative<glic::DefaultSurface>(
+      captured_options_->target.surface));
+
+  ASSERT_TRUE(captured_auto_submit_options_.has_value());
+  EXPECT_TRUE(captured_auto_submit_options_->show_panel);
 }
 
 TEST_F(ContextHubPageHandlerTest, OpenContextHubPage_Success) {
@@ -5499,6 +5637,194 @@ TEST_F(ContextHubPageHandlerTest, StartAndStopSkillRecording_ServiceDisabled) {
   auto session_data = future.Take();
   ASSERT_TRUE(session_data);
   EXPECT_TRUE(session_data->actions.empty());
+
+  base::test::TestFuture<const std::string&> generate_future;
+  disabled_handler.GenerateSkillFromRecording(generate_future.GetCallback());
+  EXPECT_EQ(generate_future.Get(), "");
+}
+
+TEST_F(ContextHubPageHandlerTest,
+       GenerateSkillFromRecording_DelegatesToService) {
+  SkillRecordingService* service =
+      SkillRecordingServiceFactory::GetForProfile(&profile_);
+  ASSERT_NE(service, nullptr);
+  service->StartRecording();
+  service->CaptureAction(
+      browser::context_hub::mojom::SkillRecordingActionType::kLeftClick,
+      "Step 1: Click Submit");
+  service->StopRecording();
+
+  optimization_guide::proto::ContextHubResponse response;
+  response.mutable_memory_bank_chat_response()->set_text_response(
+      "Compiled Skill: 1. Click Submit");
+
+  EXPECT_CALL(*GetMockOptimizationGuideService(), ExecuteModel(_, _, _, _))
+      .WillOnce(RunOnceCallback<3>(
+          optimization_guide::OptimizationGuideModelExecutionResult(
+              base::ok(optimization_guide::AnyWrapProto(response)), nullptr),
+          nullptr));
+
+  base::test::TestFuture<const std::string&> future;
+  handler_->GenerateSkillFromRecording(future.GetCallback());
+  EXPECT_EQ(future.Get(), "Compiled Skill: 1. Click Submit");
+}
+
+TEST_F(ContextHubPageHandlerTest,
+       GenerateSkillFromRecording_ShutdownWhileMojoCallInFlight) {
+  SkillRecordingService* service =
+      SkillRecordingServiceFactory::GetForProfile(&profile_);
+  ASSERT_NE(service, nullptr);
+  service->StartRecording();
+  service->CaptureAction(
+      browser::context_hub::mojom::SkillRecordingActionType::kLeftClick,
+      "Step 1: Click Submit");
+  service->StopRecording();
+
+  MockPage connected_page;
+  mojo::Remote<browser::context_hub::mojom::PageHandler> handler_remote;
+  ContextHubPageHandler connected_handler(
+      connected_page.BindAndGetRemote(),
+      handler_remote.BindNewPipeAndPassReceiver(), &profile_, nullptr,
+      std::make_unique<MockTabProvider>());
+
+  base::test::TestFuture<
+      optimization_guide::OptimizationGuideModelExecutionResultCallback>
+      execute_called_future;
+  EXPECT_CALL(*GetMockOptimizationGuideService(), ExecuteModel(_, _, _, _))
+      .WillOnce(WithArg<3>(
+          [&](optimization_guide::OptimizationGuideModelExecutionResultCallback
+                  callback) {
+            execute_called_future.SetValue(std::move(callback));
+          }));
+
+  base::test::TestFuture<const std::string&> future;
+  handler_remote->GenerateSkillFromRecording(future.GetCallback());
+  optimization_guide::OptimizationGuideModelExecutionResultCallback
+      held_callback = execute_called_future.Take();
+  EXPECT_FALSE(future.IsReady());
+
+  // Shutting down `SkillRecordingService` while the Mojo pipe is still bound
+  // must resolve the pending Mojo callback with an empty string instead of
+  // dropping it uninvoked.
+  service->Shutdown();
+  EXPECT_EQ(future.Get(), "");
+
+  std::move(held_callback)
+      .Run(optimization_guide::OptimizationGuideModelExecutionResult(),
+           nullptr);
+}
+
+TEST_F(ContextHubPageHandlerGlicTest,
+       GenerateSkillFromRecordingInvokesGlicWithPrompt) {
+  AttachWebContentsToTab();
+  glic::SetFRECompletion(profile(), glic::prefs::FreStatus::kNotStarted);
+  ExpectInvokeCapturingOptions();
+  RecordSampleAction();
+  ExpectMesSkillResponse("Compiled Skill: 1. Click Submit");
+
+  base::test::TestFuture<const std::string&> future;
+  handler_->GenerateSkillFromRecording(future.GetCallback());
+  EXPECT_EQ(future.Get(), "Compiled Skill: 1. Click Submit");
+
+  ASSERT_TRUE(captured_options_.has_value());
+  EXPECT_EQ(captured_options_->GetInvocationSource(),
+            glic::mojom::InvocationSource::kContextHubRecordReplay);
+  EXPECT_THAT(
+      captured_options_->prompts,
+      ElementsAre(AllOf(HasSubstr("Help me create and save a Chrome skill"),
+                        HasSubstr("Compiled Skill: 1. Click Submit"))));
+  EXPECT_FALSE(captured_options_->pin_on_bind);
+  EXPECT_TRUE(captured_options_->disable_zss);
+  EXPECT_TRUE(captured_options_->wait_for_panel_open);
+  EXPECT_FALSE(captured_options_->supersede_if_in_progress);
+  EXPECT_EQ(captured_options_->timeout, base::Minutes(5));
+  EXPECT_TRUE(std::holds_alternative<glic::NewConversation>(
+      captured_options_->target.conversation));
+  ASSERT_TRUE(std::holds_alternative<tabs::TabHandle>(
+      captured_options_->target.surface));
+  EXPECT_EQ(std::get<tabs::TabHandle>(captured_options_->target.surface),
+            mock_tab_.GetHandle());
+}
+
+TEST_F(ContextHubPageHandlerGlicTest,
+       GenerateSkillFromRecordingUsesDefaultTimeoutWhenFreCompleted) {
+  AttachWebContentsToTab();
+  glic::SetFRECompletion(profile(), glic::prefs::FreStatus::kCompleted);
+  ExpectInvokeCapturingOptions();
+  RecordSampleAction();
+  ExpectMesSkillResponse("Compiled Skill: 1. Click Submit");
+
+  base::test::TestFuture<const std::string&> future;
+  handler_->GenerateSkillFromRecording(future.GetCallback());
+  EXPECT_EQ(future.Get(), "Compiled Skill: 1. Click Submit");
+
+  ASSERT_TRUE(captured_options_.has_value());
+  EXPECT_FALSE(captured_options_->timeout.has_value());
+}
+
+TEST_F(ContextHubPageHandlerGlicTest,
+       GenerateSkillFromRecordingReturnsSkillWithoutInvokingWhenGlicDisabled) {
+  AttachWebContentsToTab();
+  scoped_glic_bypass_.reset();
+  EXPECT_CALL(*mock_glic_service(), Invoke(_)).Times(0);
+  RecordSampleAction();
+  ExpectMesSkillResponse("Compiled Skill: 1. Click Submit");
+
+  base::test::TestFuture<const std::string&> future;
+  handler_->GenerateSkillFromRecording(future.GetCallback());
+  EXPECT_EQ(future.Get(), "Compiled Skill: 1. Click Submit");
+}
+
+TEST_F(
+    ContextHubPageHandlerGlicTest,
+    GenerateSkillFromRecordingReturnsSkillWithoutInvokingWhenSkillsDisabled) {
+  AttachWebContentsToTab();
+  profile()->GetPrefs()->SetBoolean(skills::prefs::kChromeSkillsEnabled, false);
+  EXPECT_CALL(*mock_glic_service(), Invoke(_)).Times(0);
+  RecordSampleAction();
+  ExpectMesSkillResponse("Compiled Skill: 1. Click Submit");
+
+  base::test::TestFuture<const std::string&> future;
+  handler_->GenerateSkillFromRecording(future.GetCallback());
+  EXPECT_EQ(future.Get(), "Compiled Skill: 1. Click Submit");
+}
+
+TEST_F(
+    ContextHubPageHandlerGlicTest,
+    GenerateSkillFromRecordingReturnsSkillWithoutInvokingWhenNotHostedInTab) {
+  EXPECT_CALL(*mock_glic_service(), Invoke(_)).Times(0);
+  RecordSampleAction();
+  ExpectMesSkillResponse("Compiled Skill: 1. Click Submit");
+
+  base::test::TestFuture<const std::string&> future;
+  handler_->GenerateSkillFromRecording(future.GetCallback());
+  EXPECT_EQ(future.Get(), "Compiled Skill: 1. Click Submit");
+}
+
+TEST_F(ContextHubPageHandlerGlicTest,
+       GenerateSkillFromRecordingDoesNotInvokeGlicOnMesFailure) {
+  AttachWebContentsToTab();
+  EXPECT_CALL(*mock_glic_service(), Invoke(_)).Times(0);
+  RecordSampleAction();
+
+  EXPECT_CALL(
+      *GetMockOptimizationGuideService(),
+      ExecuteModel(optimization_guide::ModelBasedCapabilityKey::kContextHub, _,
+                   _, _))
+      .WillOnce(RunOnceCallback<3>(
+          optimization_guide::OptimizationGuideModelExecutionResult(
+              base::unexpected(
+                  optimization_guide::OptimizationGuideModelExecutionError::
+                      FromModelExecutionError(
+                          optimization_guide::
+                              OptimizationGuideModelExecutionError::
+                                  ModelExecutionError::kGenericFailure)),
+              nullptr),
+          nullptr));
+
+  base::test::TestFuture<const std::string&> future;
+  handler_->GenerateSkillFromRecording(future.GetCallback());
+  EXPECT_EQ(future.Get(), "");
 }
 #endif  // !BUILDFLAG(IS_ANDROID)
 

@@ -204,6 +204,7 @@ ActorTask::ActorTask(base::PassKey<ActorKeyedService, ActorTask>,
                         : glic::mojom::FeatureMode::kUnspecified),
       skip_history_recording_(options.skip_history_recording),
       glic_initial_invocation_source_(options.glic_initial_invocation_source),
+      retain_tabs_after_act_(options.retain_tabs_after_act),
       policy_checker_(*policy_checker),
       delegate_(options.delegate),
       ui_weak_ptr_factory_(ui_event_dispatcher_.get()) {
@@ -484,16 +485,28 @@ void ActorTask::OnFinishedAct(
   // The callback may already have been called, if the task was stopped or
   // paused.
   if (callback_for_act_) {
-    // A task can finish while still in `kCreated` if early tab addition fails
-    // before transitioning to `kActing`. Interruption (`kWaitingOnUser`) can
-    // happen while acting, but completion is deferred until the task is
-    // uninterrupted back to `kActing`.
+    // A task can finish while still in `kCreated` or `kReflecting` if early tab
+    // addition fails before transitioning to `kActing`. Interruption
+    // (`kWaitingOnUser`) can happen while acting, but completion is deferred
+    // until the task is uninterrupted back to `kActing`.
     // TODO(crbug.com/584658141): CHECK-exclusion: Convert to a CHECK once we
     // are confident it won't be triggered.
-    DCHECK(state_ == State::kCreated || state_ == State::kActing);
+    DCHECK(state_ == State::kCreated || state_ == State::kActing ||
+           state_ == State::kReflecting);
     action_tracker_for_metrics_->OnFinishedAct(*result);
-    std::move(callback_for_act_)
-        .Run(std::move(action_results), std::move(observation_strategy));
+    // Remove surfaces before running the callback, which may call `Act()`
+    // again. Take the callback first in case removing a surface stops or pauses
+    // the task.
+    ActCallback callback = std::move(callback_for_act_);
+    base::WeakPtr<ActorTask> weak_this = GetWeakPtr();
+    ClearTabStateIfNotRetainingTabs();
+    std::move(callback).Run(std::move(action_results),
+                            std::move(observation_strategy));
+    // The callback may have destroyed the task or called Act() again. A new
+    // call owns the state from here.
+    if (!weak_this || callback_for_act_) {
+      return;
+    }
   }
 
   if (state_ == State::kActing) {
@@ -510,10 +523,11 @@ void ActorTask::Stop(StoppedReason stop_reason) {
   }
 
   if (callback_for_act_) {
-    // A task can be stopped while still in `kCreated` if an Act request is
-    // waiting on asynchronous tab addition before transitioning to `kActing`.
+    // A task can be stopped while still in `kCreated` or `kReflecting` if an
+    // Act request is waiting on asynchronous tab addition before transitioning
+    // to `kActing`.
     CHECK(state_ == State::kActing || state_ == State::kWaitingOnUser ||
-              state_ == State::kCreated,
+              state_ == State::kCreated || state_ == State::kReflecting,
           base::NotFatalUntil::M161);
     mojom::ActionResultPtr result = MakeResult(result_code);
     action_tracker_for_metrics_->OnFinishedAct(*result);
@@ -552,10 +566,11 @@ void ActorTask::Pause(bool from_actor) {
   // Invoke the callback before changing states so that the client sees the Act
   // result before seeing the state transition.
   if (callback_for_act_) {
-    // A task can be paused while still in `kCreated` if an Act request is
-    // waiting on asynchronous tab addition before transitioning to `kActing`.
+    // A task can be paused while still in `kCreated` or `kReflecting` if an Act
+    // request is waiting on asynchronous tab addition before transitioning to
+    // `kActing`.
     CHECK(state_ == State::kActing || state_ == State::kWaitingOnUser ||
-              state_ == State::kCreated,
+              state_ == State::kCreated || state_ == State::kReflecting,
           base::NotFatalUntil::M161);
     mojom::ActionResultPtr result =
         MakeResult(mojom::ActionResultCode::kTaskPaused);
@@ -565,6 +580,9 @@ void ActorTask::Pause(bool from_actor) {
   }
 
   CancelOngoingActions(mojom::ActionResultCode::kTaskPaused);
+  // `OnFinishedAct()` does not clear tabs for a paused call, since the
+  // callback has already run.
+  ClearTabStateIfNotRetainingTabs();
   if (from_actor) {
     SetState(State::kPausedByActor);
   } else {
@@ -716,9 +734,30 @@ void ActorTask::AddActorSurface(ActorSurfaceHandle actor_surface_handle,
   }
 
   const tabs::TabHandle tab_handle = actor_surface_handle.GetTabHandle();
+  if (const ActorTask* controlling_task =
+          service_->GetTaskFromActorSurface(actor_surface_handle)) {
+    journal_->Log(GURL(), id(), "ActorTask::AddTab",
+                  JournalDetailsBuilder()
+                      .Add("tab_id", tab_handle.raw_value())
+                      .Add("existing_task_id", controlling_task->id().value())
+                      .AddError("Tab already controlled by another task")
+                      .Build());
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE,
+        base::BindOnce(
+            std::move(callback),
+            MakeResult(mojom::ActionResultCode::kTabOwnedByAnotherTask,
+                       /*requires_page_stabilization=*/false,
+                       "The tab is already controlled by another task.")));
+    return;
+  }
+
   journal_->Log(
       GURL(), id(), "ActorTask::AddTab",
-      JournalDetailsBuilder().Add("tab_id", tab_handle.raw_value()).Build());
+      JournalDetailsBuilder()
+          .AddActorSurface(actor_surface_handle.raw_value(),
+                           actor_surface_handle.GetTabHandle().raw_value())
+          .Build());
 
   controlled_tabs_.emplace(
       actor_surface_handle,
@@ -759,7 +798,10 @@ void ActorTask::OnActorSurfacePromoted(
   const tabs::TabHandle tab_handle = tab->GetHandle();
   journal_->Log(
       GURL(), id(), "ActorTask::OnActorSurfacePromoted",
-      JournalDetailsBuilder().Add("tab_id", tab_handle.raw_value()).Build());
+      JournalDetailsBuilder()
+          .AddActorSurface(actor_surface_handle.raw_value(),
+                           actor_surface_handle.GetTabHandle().raw_value())
+          .Build());
 
   // Outside actor control, `DidTabEnterActorControl()` does this on resume.
   if (IsActingOnActorSurface(actor_surface_handle)) {
@@ -828,7 +870,10 @@ void ActorTask::RemoveActorSurface(ActorSurfaceHandle actor_surface_handle) {
     const tabs::TabHandle tab_handle = actor_surface_handle.GetTabHandle();
     journal_->Log(
         GURL(), id(), "ActorTask::RemoveTab",
-        JournalDetailsBuilder().Add("tab_id", tab_handle.raw_value()).Build());
+        JournalDetailsBuilder()
+            .AddActorSurface(actor_surface_handle.raw_value(),
+                             actor_surface_handle.GetTabHandle().raw_value())
+            .Build());
 
     // Notify the UI of the tab removal.
     // We call this synchronously since a Stop will destroy the ActorTask
@@ -858,10 +903,12 @@ void ActorTask::ObserveActorSurfaceOnce(
     return;
   }
 
-  const tabs::TabHandle tab_handle = actor_surface_handle.GetTabHandle();
   journal_->Log(
       GURL(), id(), "ObserveTabOnce",
-      JournalDetailsBuilder().Add("tab_id", tab_handle.raw_value()).Build());
+      JournalDetailsBuilder()
+          .AddActorSurface(actor_surface_handle.raw_value(),
+                           actor_surface_handle.GetTabHandle().raw_value())
+          .Build());
 
   auto itr = to_observe_tabs_
                  .emplace(actor_surface_handle,
@@ -899,7 +946,8 @@ void ActorTask::OnActorSurfaceWillDetach(
   journal_->Log(
       GURL(), id(), "Acting Tab Deleted",
       JournalDetailsBuilder()
-          .Add("tab_id", actor_surface_handle.GetTabHandle().raw_value())
+          .AddActorSurface(actor_surface_handle.raw_value(),
+                           actor_surface_handle.GetTabHandle().raw_value())
           .Build());
 
   service_->StopTask(id(), StoppedReason::kTabDetached);
@@ -966,6 +1014,17 @@ void ActorTask::RecomputeHasVisibleTab() {
     delegate_->OnTaskTabsVisibilityChanged(id_, has_visible_tab_);
   }
   service_->NotifyTaskVisibilityChanged(*this);
+}
+
+void ActorTask::ClearTabStateIfNotRetainingTabs() {
+  if (retain_tabs_after_act_) {
+    return;
+  }
+  while (!controlled_tabs_.empty()) {
+    RemoveActorSurface(controlled_tabs_.begin()->first);
+  }
+  ResetToObserveTabsSet();
+  ResetAdditionalTabObservations();
 }
 
 void ActorTask::ResetToObserveTabsSet() {
@@ -1168,7 +1227,8 @@ bool ActorTask::CheckCrossProfileAndLog(ActorSurface* actor_surface,
     journal_->Log(
         GURL(), id(), method_name,
         JournalDetailsBuilder()
-            .Add("tab_id", actor_surface_handle.GetTabHandle().raw_value())
+            .AddActorSurface(actor_surface_handle.raw_value(),
+                             actor_surface_handle.GetTabHandle().raw_value())
             .AddError(!actor_surface ? "Tab does not exist"
                                      : "Cross-profile access denied")
             .Build());
@@ -1231,6 +1291,11 @@ void ActorTask::SetStepProgress(std::string step_progress) {
 void ActorTask::OnActRequested() {
   ui_event_dispatcher_->OnActorTaskSyncChange(
       ui::UiEventDispatcher::ActRequested{.task_id = id_});
+}
+
+void ActorTask::SetDelegateForTesting(
+    base::WeakPtr<ActorTaskDelegate> delegate) {
+  delegate_ = std::move(delegate);
 }
 
 // static

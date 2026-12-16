@@ -252,7 +252,7 @@ void ActorService::SetNavigationConfirmationCallback(
 void ActorService::InterruptTask(
     ActorTaskId task_id,
     InterruptRequest request,
-    ActorTaskResultCallback<InterruptTaskResult> callback) {
+    InterventionResultCallback<InterruptTaskResult> callback) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   EnqueueCommand(&ActorService::DoInterruptTask, task_id, std::move(request),
                  std::move(callback));
@@ -262,15 +262,6 @@ void ActorService::StopTask(ActorTaskId task_id,
                             ActorTaskStoppedReason reason) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   EnqueueCommand(&ActorService::DoStopTask, task_id, reason);
-}
-
-// TODO(crbug.com/517583120): Remove when the temporary actuation prototype is
-// cleaned up.
-void ActorService::StopAllTasks() {
-  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  for (const auto& [task_id, task] : active_tasks_) {
-    StopTask(task_id, ActorTaskStoppedReason::kStoppedByUser);
-  }
 }
 
 bool ActorService::AddTaskUpdatesObserver(
@@ -464,14 +455,14 @@ void ActorService::StartTabObservation(ActorTaskId task_id,
 void ActorService::DoInterruptTask(
     ActorTaskId task_id,
     InterruptRequest request,
-    ActorTaskResultCallback<InterruptTaskResult> callback) {
+    InterventionResultCallback<InterruptTaskResult> callback) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   ActorTask* task = FindActiveTask(task_id);
   if (!task) {
-    PostReply(
-        base::BindOnce(std::move(callback),
-                       ActorTaskResult<InterruptTaskResult>(
-                           base::unexpected(ActorTaskError::kTaskWentAway))));
+    PostReply(base::BindOnce(
+        std::move(callback),
+        InterventionResult<InterruptTaskResult>(
+            base::unexpected(InterventionError::kTaskWentAway))));
     return;
   }
   task->Interrupt(
@@ -481,18 +472,18 @@ void ActorService::DoInterruptTask(
 
 void ActorService::OnInterruptCompleted(
     ActorTaskId task_id,
-    ActorTaskResultCallback<InterruptTaskResult> callback,
-    ActorTaskResult<InterruptResponse> result) {
+    InterventionResultCallback<InterruptTaskResult> callback,
+    InterventionResult<InterruptResponse> result) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   // `ActorTask` already posted `result`, so reply without `PostReply()`.
-  if (!result.has_value()) {
-    std::move(callback).Run(base::unexpected(result.error()));
-    return;
-  }
-  // The task may have stopped since the user answered.
+  // Check the task first so a stop beats a posted answer or delegate error.
   ActorTask* task = FindActiveTask(task_id);
   if (!task) {
-    std::move(callback).Run(base::unexpected(ActorTaskError::kTaskWentAway));
+    std::move(callback).Run(base::unexpected(InterventionError::kTaskWentAway));
+    return;
+  }
+  if (!result.has_value()) {
+    std::move(callback).Run(base::unexpected(result.error()));
     return;
   }
   web::WebState* web_state = GetFirstLiveControlledWebState(*task);
@@ -512,11 +503,11 @@ void ActorService::OnInterruptObservationComplete(
     ActorTaskId task_id,
     web::WebStateID web_state_id,
     InterruptResponse response,
-    ActorTaskResultCallback<InterruptTaskResult> callback,
+    InterventionResultCallback<InterruptTaskResult> callback,
     PageContextWrapperCallbackResponse page_context_response) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   if (!FindActiveTask(task_id)) {
-    std::move(callback).Run(base::unexpected(ActorTaskError::kTaskWentAway));
+    std::move(callback).Run(base::unexpected(InterventionError::kTaskWentAway));
     return;
   }
   std::move(callback).Run(InterruptTaskResult(

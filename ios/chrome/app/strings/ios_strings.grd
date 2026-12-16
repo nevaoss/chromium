@@ -392,6 +392,18 @@
       <message name="IDS_IOS_ACTOR_WORKLOG_CHIP_WAITING" desc="Worklog chip label indicating the actor is waiting. [iOS only]">
         Waiting
       </message>
+      <message name="IDS_IOS_ACTOR_WORKLOG_NAVIGATION_CONFIRMATION_CONTINUE_BUTTON" desc="Primary button label allowing Gemini to continue navigating to a sensitive site. [iOS only]">
+        Continue
+      </message>
+      <message name="IDS_IOS_ACTOR_WORKLOG_NAVIGATION_CONFIRMATION_DECLINE_BUTTON" desc="Secondary button label declining Gemini navigation to a sensitive site. [iOS only]">
+        Don't use this site
+      </message>
+      <message name="IDS_IOS_ACTOR_WORKLOG_NAVIGATION_CONFIRMATION_SUBTITLE" desc="Subtitle in the actuation worklog explaining that Gemini is about to act on a site that may have sensitive info. [iOS only]">
+        Gemini is about to act on a site that may have your sensitive info
+      </message>
+      <message name="IDS_IOS_ACTOR_WORKLOG_NAVIGATION_CONFIRMATION_TITLE" desc="Title in the actuation worklog asking the user whether to let Gemini navigate to a specific domain. [iOS only]">
+        Let Gemini go to <ph name="SITE_DOMAIN">$1<ex>healthequity.com</ex></ph>?
+      </message>
       <message name="IDS_IOS_ACTOR_WORKLOG_SUGGESTIONS_ADDRESS_TITLE" desc="Title of worklog card prompting the user to select an address. [iOS only]">
         Select address
       </message>
@@ -1248,33 +1260,6 @@
       </message>
       <message name="IDS_IOS_BEST_FEATURES_PASSWORDS_IN_OTHER_APPS_TITLE" desc="Title for the Passwords in other apps Chrome iOS Best Features Promo">
         Passwords in other apps
-      </message>
-      <message name="IDS_IOS_BEST_FEATURES_PRICE_TRACKING_ANIMATION_TEXT_1" desc="Text featured on the Price Tracking animation used by Chrome iOS Best Features.">
-        Smart Watch
-      </message>
-      <message name="IDS_IOS_BEST_FEATURES_PRICE_TRACKING_ANIMATION_TEXT_2" desc="Text featured on the Price Tracking animation used by Chrome iOS Best Features. The rendered text is 'Price $100 - $150'">
-        Price &#36;100 - &#36;180
-      </message>
-      <message name="IDS_IOS_BEST_FEATURES_PRICE_TRACKING_ANIMATION_TEXT_3" desc="Text featured on the Price Tracking animation used by Chrome iOS Best Features.">
-        Track Price
-      </message>
-      <message name="IDS_IOS_BEST_FEATURES_PRICE_TRACKING_CAPTION" desc="Caption for the Price Tracking button on the Chrome iOS Best Features Promo">
-        Track price drops of products
-      </message>
-      <message name="IDS_IOS_BEST_FEATURES_PRICE_TRACKING_STEP_1" desc="The first step to use the price tracking feature">
-        Go to the page of a product
-      </message>
-      <message name="IDS_IOS_BEST_FEATURES_PRICE_TRACKING_STEP_2" desc="The second step to use the price tracking feature">
-        In the address bar, tap price history to see price changes over time
-      </message>
-      <message name="IDS_IOS_BEST_FEATURES_PRICE_TRACKING_STEP_3" desc="The third step to use the price tracking feature">
-        To track the product, tap Track
-      </message>
-      <message name="IDS_IOS_BEST_FEATURES_PRICE_TRACKING_SUBTITLE" desc="Subtitle for the Price Tracking Chrome iOS Best Features Promo">
-        Track prices of products and get alerts when the price drops on any site
-      </message>
-      <message name="IDS_IOS_BEST_FEATURES_PRICE_TRACKING_TITLE" desc="Title for the Price Tracking Chrome iOS Best Features Promo">
-        Price tracking and insights
       </message>
       <message name="IDS_IOS_BEST_FEATURES_SHARE_PASSWORDS_ANIMATION_TEXT_1" desc="Text featured on the Share Passwords animation used by Chrome iOS Best Features.">
         Share Your Passwords
@@ -3549,6 +3534,9 @@ To continue from your computer, switch to <ph name="OTHER_EMAIL">$2<ex>john.doe@
       <message name="IDS_IOS_FIRST_RUN_DEFAULT_BROWSER_SCREEN_SWITCHER_LENS_ROW" desc="Text of the row on the Android switcher Default Browser screen in First Run explaining Google Lens integration [iOS only]">
         Search what you see with Lens
       </message>
+      <message name="IDS_IOS_FIRST_RUN_DEFAULT_BROWSER_SCREEN_SWITCHER_SAFE_BROWSING_ROW" desc="Text of the row on the Android switcher Default Browser screen in First Run explaining that Chrome protects the user from unsafe websites. Shown instead of the Google Lens row when Lens is not available on the device [iOS only]">
+        Protect yourself from unsafe sites
+      </message>
       <message name="IDS_IOS_FIRST_RUN_DEFAULT_BROWSER_SCREEN_SWITCHER_YOUTUBE_MAPS_ROW" desc="Text of the row on the Android switcher Default Browser screen in First Run explaining YouTube and Google Maps links integration [iOS only]">
         Quickly open links in YouTube, Maps, and more
       </message>
@@ -3632,6 +3620,12 @@ To continue from your computer, switch to <ph name="OTHER_EMAIL">$2<ex>john.doe@
       </message>
       <message name="IDS_IOS_GEMINI_ACCORDION_EXPANDED" desc="Accessibility value spoken to signify that the focused accordion row is expanded. [iOS only].">
         Expanded
+      </message>
+      <message name="IDS_IOS_GEMINI_CONFIRMATION_CARD_BUTTON" desc="Label of the button on the card Gemini shows in the chat before it starts a browsing task on the user's behalf. Tapping it also sends this exact text as the user's message to Gemini, so the translation must match the 'Start task' button of the Gemini web app exactly since the server only recognizes those translations. [iOS only]">
+        Start task
+      </message>
+      <message name="IDS_IOS_GEMINI_CONFIRMATION_CARD_TITLE" desc="Title of the card Gemini shows in the chat before it starts a browsing task on the user's behalf, above a description of the planned task and the button to start it. [iOS only]">
+        Review task
       </message>
       <message name="IDS_IOS_GEMINI_CONSENT_CONNECTED_SERVICES_BODY" desc="Connected services body text for the Gemini Consent page.">
         To provide tailored help, Gemini shares some of your data (like parts of your chats, location, and other relevant info) with other Google services, like Maps and Flights. These services may use that info to improve, even if you later delete your Gemini history. Learn more in the <ph name="BEGIN_LINK">BEGIN_LINK</ph>Gemini Apps Privacy Hub<ph name="END_LINK">END_LINK</ph>.
@@ -3913,9 +3907,6 @@ To continue from your computer, switch to <ph name="OTHER_EMAIL">$2<ex>john.doe@
       </message>
       <message name="IDS_IOS_GEOLOCATION_SYSTEM_PERMISSION_INFOBAR_BANNER_TITLE" desc="Title for the banner infobar shown when a website requests location permissions while system location access is denied. [iOS only]">
         Allow Geolocation?
-      </message>
-      <message name="IDS_IOS_GOOGLE_ACCOUNTS_MANAGEMENT_FROM_ACCOUNT_SETTINGS_TITLE" desc="Title of a page that shows all accounts on the user's device and lets them add, remove and otherwise manage their accounts. Avoid long strings given the limited space between surrounding buttons.">
-        Accounts on this device
       </message>
       <message name="IDS_IOS_GOOGLE_ACCOUNT_SETTINGS_BATCH_UPLOAD_BUTTON_ITEM" desc="Title shown on the batch upload button item. [iOS only]">
         Save in account…
@@ -5296,9 +5287,6 @@ You can restart anytime.
       <message name="IDS_IOS_MANAGE_SYNC_PERSONALIZE_GOOGLE_SERVICES_TITLE_EEA" desc="This is the title of a setting that directs users to other settings where they can control how Chrome history can be used to personalize other Google services. It appears in Chrome’s Advanced Sync settings and is before the “Control how browsing history is used with your other data across Google services” string. “Linking” refers to the ability to link Google services; this verb should align with the verb for the branded term “linked Google services” in Glossary Manager: https://localization.google.com/glossary/termset?gid=27517723&amp;tsid=517bace2. [CHAR_LIMIT=30]">
         Personalization &amp; linking
       </message>
-      <message name="IDS_IOS_MANAGE_YOUR_GOOGLE_ACCOUNT_TITLE" desc="Title for the view in the Settings to open 'Google Account' web page.">
-        Manage your Google Account
-      </message>
       <message name="IDS_IOS_MANUAL_FALLBACK_ADDRESS_CELL_INDEX" desc="Accessibility label for the address suggestions in the manual fallback view to indicate the position of the address suggestion in the list of address suggestions.">
         {count, plural,
              =1 {{position} of {count} address}
@@ -5634,7 +5622,7 @@ You can restart anytime.
         Not available on your device
       </message>
       <message name="IDS_IOS_NTP_QUICK_ACTIONS_ADD" desc="The title of the attach image button in the quick actions buttons in NTP. Used to attach an image to a prompt. [iOS only]">
-        Add
+        Add images
       </message>
       <message name="IDS_IOS_NTP_QUICK_ACTIONS_AIM" desc="The title of the AI Mode button in the quick actions buttons in NTP">
         AI Mode
@@ -5788,9 +5776,6 @@ You can restart anytime.
       </message>
       <message name="IDS_IOS_OPTIONS_ACCOUNTS_ADD_ACCOUNT_BUTTON" desc="The title of the Add account button on the accounts settings screen [iOS only] [30em]">
         Add account…
-      </message>
-      <message name="IDS_IOS_OPTIONS_ACCOUNTS_DESCRIPTION" desc="Text informing the user of the accounts they are signed in to Chrome with [iOS only] [150em]">
-        Signed in to Google as
       </message>
       <message name="IDS_IOS_OPTIONS_ACCOUNTS_RESTRICTED_IDENTITIES" desc="Message shown in the settings account switcher when enterprise policy has restricted some unseen identities. [iOS only]">
         Your organization allows you to sign in only with certain accounts. Accounts that aren't allowed are hidden. <ph name="BEGIN_LINK">BEGIN_LINK</ph>Learn more<ph name="END_LINK">END_LINK</ph>
@@ -7220,9 +7205,6 @@ Handoff must also be enabled in the General section of Settings, and your device
       <message name="IDS_IOS_REMOTE_ACTOR_NO_PASSWORD_DIALOG_TITLE" desc="Title of the remote actor credential sharing bottom sheet, shown when there is no saved password for the site. [iOS only]">
         No saved passwords for <ph name="DOMAIN">$1<ex>example.com</ex></ph>
       </message>
-      <message name="IDS_IOS_REMOVE_ACCOUNT_ALERT_TITLE" desc="Title of the alert view when the remove account button is clicked.">
-        Remove account <ph name="USER_EMAIL">$1<ex>janedoe@google.com</ex></ph>?
-      </message>
       <message name="IDS_IOS_REMOVE_ACCOUNT_LABEL" desc="Button label for removing an account.">
         Remove
       </message>
@@ -7525,6 +7507,18 @@ Handoff must also be enabled in the General section of Settings, and your device
       </message>
       <message name="IDS_IOS_SAFETY_CHECK_TITLE_UPDATE_CHROME" desc="Tag label title displayed for the Safety Check module in the Magic Stack when the Update Chrome check finds an issue. [iOS only]">
         Update your Browser
+      </message>
+      <message name="IDS_IOS_SAFETY_PROMO_KEEP_PASSWORDS_SAFE" desc="Text on the iOS Safety promo sheet explaining that Chrome keeps the user's passwords safe. [iOS only]">
+        Keep your passwords safe
+      </message>
+      <message name="IDS_IOS_SAFETY_PROMO_PROTECT_UNSAFE_SITES" desc="Text on the iOS Safety promo sheet explaining that Chrome protects the user from unsafe sites. [iOS only]">
+        Protect yourself from unsafe sites
+      </message>
+      <message name="IDS_IOS_SAFETY_PROMO_START_BROWSING_BUTTON" desc="Primary button label on the iOS Safety promo sheet that dismisses the promo to start browsing. [iOS only]">
+        Start browsing
+      </message>
+      <message name="IDS_IOS_SAFETY_PROMO_SYNC_SAFE_BROWSING" desc="Text on the iOS Safety promo sheet explaining that Safe Browsing preferences sync across devices. [iOS only]">
+        Sync safe browsing preferences across devices
       </message>
       <message name="IDS_IOS_SAFE_BROWSING_ENHANCED_OFF_INFOBAR_TITLE" desc="The title to display in an infobar when Enhanced protection is disabled by sync.">
         Enhanced protection is off
@@ -8406,9 +8400,6 @@ Handoff must also be enabled in the General section of Settings, and your device
       </message>
       <message name="IDS_IOS_SHOW_DETAILS_ACTION_TITLE" desc="Title of the action used to show the details of a selected item. [iOS only]">
         Show Details
-      </message>
-      <message name="IDS_IOS_SHOW_FULL_URL_BUTTON_ACCESSIBILITY_LABEL" desc="Accessibility Label of a button which will initiate the popup message with the full URL in the web context menu. [iOS only]">
-        Show full URL
       </message>
       <message name="IDS_IOS_SHOW_LINK_PREVIEWS" desc="Title for the view and option in Settings for showing link previews. [Length: unlimited] [iOS only]" meaning="Title for the Chrome Settings option for showing link previews. [Length: unlimited]">
         Show link previews

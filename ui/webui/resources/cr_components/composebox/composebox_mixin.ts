@@ -389,7 +389,6 @@ export const ComposeboxEmbedderMixin =
         private pendingTabSuggestionNeedsRefresh_: boolean = false;
         accessor transcript: string = '';
         private fuseboxChipHint_: string|null = null;
-        private selectAllOnStateUpdate_: boolean = false;
         showTypedSuggest: boolean =
             loadTimeData.getBoolean('composeboxShowTypedSuggest');
         // Tracks the latest query sent for autocompletion. Used to filter out
@@ -611,12 +610,6 @@ export const ComposeboxEmbedderMixin =
                 this.hasValidQuery() && this.fileUploadsComplete;
           }
 
-          if (changedPrivateProperties.has('canSubmitFilesAndInput')) {
-            this.fire('can-submit-files-and-input-changed', {
-              canSubmitFilesAndInput: this.canSubmitFilesAndInput,
-            });
-          }
-
           // Hold `willFulfillInAim` steady while `submitting` (so clearing
           // inputs on submit or entering AI Mode on SEND does not flash the UI
           // before navigation), and reconcile once `submitting` clears.
@@ -633,9 +626,6 @@ export const ComposeboxEmbedderMixin =
                  this.inputState.allowedInputTypes.length > 0);
             this.inToolMode =
                 this.inputState.activeTool !== ToolMode.kUnspecified;
-            this.dispatchEvent(new CustomEvent('input-state-changed', {
-              detail: {inputState: this.inputState},
-            }));
           }
 
           if (changedPrivateProperties.has('attachedContext') ||
@@ -714,9 +704,6 @@ export const ComposeboxEmbedderMixin =
               this.getInputElement().resetHeight();
               this.input = this.lastQueriedInput;
             }
-          }
-          if (changedPrivateProperties.has('attachedContext')) {
-            this.dispatchEvent(new CustomEvent('on-context-files-changed'));
           }
           if (changedPrivateProperties.has('smartComposeInlineHint')) {
             if (this.smartComposeAnnounceTimeout_ !== null) {
@@ -1746,7 +1733,9 @@ export const ComposeboxEmbedderMixin =
           if (action?.queryActionOverride) {
             switch (action.queryActionOverride) {
               case QueryActionOverride.kHint:
-                this.fuseboxChipHint_ = request.suggestion;
+                // An empty suggestion keeps the default placeholder instead of
+                // blanking it.
+                this.fuseboxChipHint_ = request.suggestion || null;
                 this.updateInputPlaceholder();
                 text = '';
                 break;
@@ -1767,8 +1756,6 @@ export const ComposeboxEmbedderMixin =
             smartTabSharingActive: false,
             // </if>
           };
-          this.selectAllOnStateUpdate_ =
-              action?.queryActionOverride === QueryActionOverride.kPaste;
           this.state = fuseboxActionState;
 
           if (action?.preselectedInputSource) {
@@ -1819,8 +1806,6 @@ export const ComposeboxEmbedderMixin =
         }
 
         async updateState(state: Partial<ComposeboxState>) {
-          const selectAll = this.selectAllOnStateUpdate_;
-          this.selectAllOnStateUpdate_ = false;
           if (!this.inputState) {
             // Block submission across the `getInputState()` await when the
             // state carries delayed tabs; their own guards start only below.
@@ -1911,20 +1896,12 @@ export const ComposeboxEmbedderMixin =
               model = this.getDefaultModel_();
             }
             // With dynamic AIM fulfillment, a model enters AI Mode and no model
-            // leaves it, including AI Mode left over from an outside-click
-            // close.
+            // leaves it, including AI Mode left over from an outside click on
+            // a composebox with content.
             this.getSearchboxHandler().setActiveModelMode(
                 model, /*isSetByAim=*/ false);
           }
           this.updateInputPlaceholder();
-
-          await this.updateComplete;
-          if (selectAll && state === this.state) {
-            await this.getInputElement().updateComplete;
-            if (state === this.state) {
-              this.getInputElement().selectAll();
-            }
-          }
         }
 
         async onContextMenuClosed() {
@@ -2003,14 +1980,6 @@ export const ComposeboxEmbedderMixin =
         }
 
         onVoiceSearchButtonClick() {
-          const isSystemVoiceSearchEnabled =
-              loadTimeData.valueExists('isSystemVoiceSearchEnabled') &&
-              loadTimeData.getBoolean('isSystemVoiceSearchEnabled');
-          if (isSystemVoiceSearchEnabled) {
-            this.getPageHandler().startPlatformVoiceRecognition();
-            return;
-          }
-
           if (this.inVoiceSearchMode) {
             return;
           }

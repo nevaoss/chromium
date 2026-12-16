@@ -457,6 +457,9 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
 
         // History service is not keyed for Incognito profiles and {@link HistoryServiceFactory}
         // explicitly redirects to use regular profile for Incognito case.
+        if (sProviderForTests != null && historyProvider != sProviderForTests) {
+            historyProvider.destroy();
+        }
         mHistoryAdapter =
                 new HistoryAdapter(
                         this,
@@ -781,7 +784,6 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
     @SuppressWarnings(
             "unchecked") // ViewHolder param from override; always SelectableItemViewHolder.
     public void bindViewHolderForHistoryItem(ViewHolder holder, HistoryItem item) {
-        item.setHistoryManager(this);
         SelectableItemViewHolder<HistoryItem> selectableHolder =
                 (SelectableItemViewHolder<HistoryItem>) holder;
         selectableHolder.displayItem(item);

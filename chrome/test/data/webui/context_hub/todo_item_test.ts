@@ -40,6 +40,17 @@ function createGmailRef(messageUrl: string, subject = 'Mail'): SourceReference {
   };
 }
 
+function createSearchQueryRef(
+    query: string, searchUrl: string = ''): SourceReference {
+  return {
+    searchQuery: {
+      query,
+      searchUrl,
+      timestamp: {internalValue: 0n},
+    },
+  };
+}
+
 suite('TodoItem', () => {
   let handler: TestMock<PageHandlerRemote>&PageHandlerRemote;
   let openWindowProxy: TestOpenWindowProxy;
@@ -102,6 +113,35 @@ suite('TodoItem', () => {
     assertEquals('Related Tabs', label);
     assertDeepEquals(['https://example.com/a'], urls);
   });
+
+  test(
+      'search query references render as inline links to the browser-provided search URL',
+      async () => {
+        const searchUrl =
+            'https://www.google.com/search?q=renew+passport+online&sourceid=chrome';
+        await createItem([
+          createSearchQueryRef('renew passport online', searchUrl),
+          // Empty queries have nothing to show and are dropped.
+          createSearchQueryRef('   ', 'https://www.google.com/search?q='),
+          // References without a search URL have nothing to open and are
+          // dropped.
+          createSearchQueryRef('passport photo requirements'),
+        ]);
+
+        const links = item.shadowRoot.querySelectorAll<HTMLAnchorElement>(
+            '.todo-metadata .reference-link');
+        assertEquals(1, links.length);
+        assertEquals('renew passport online', links[0]!.textContent.trim());
+        // The URL comes from the browser as-is; the WebUI never builds one.
+        assertEquals(searchUrl, links[0]!.getAttribute('href'));
+
+        const openTabButton = query<CrButtonElement>('#openTabButton')!;
+        assertFalse(openTabButton.disabled);
+        openTabButton.click();
+
+        const [, urls] = await handler.whenCalled('openUrlsInTabGroup');
+        assertDeepEquals([searchUrl], urls);
+      });
 
   test(
       'open tab falls back to opening individual tabs on failure', async () => {
@@ -328,6 +368,49 @@ suite('TodoItem', () => {
 
         assertEquals(0, handler.getCallCount('runTodoTask'));
       });
+  test('hides run task button when kAutoTodos is disabled', async () => {
+    loadTimeData.overrideValues({kAutoTodos: false, can_act_on_web: true});
+    await createItem(
+        [createHistoryRef('https://example.com/a')], 'Book apartment tour');
+
+    assertNull(query('#runTaskButton'));
+  });
+
+  test('disable_feedback disables thumb buttons', async () => {
+    item = document.createElement('todo-item');
+    item.id = 'task-1';
+    item.heading = 'Review doc';
+    item.feedbackMode = true;
+    let feedbackChangedCount = 0;
+    item.addEventListener('feedback-changed', () => {
+      feedbackChangedCount++;
+    });
+    document.body.appendChild(item);
+    await microtasksFinished();
+
+    const thumbsUp = query<CrIconButtonElement>('#thumbsUp')!;
+    const thumbsDown = query<CrIconButtonElement>('#thumbsDown')!;
+
+    // Setting `disable_feedback` guards `onThumbClick_()` immediately, even
+    // before Lit flushes `disabled` onto `<cr-icon-button>`.
+    item.disable_feedback = true;
+    thumbsUp.click();
+    thumbsDown.click();
+    await microtasksFinished();
+
+    assertTrue(thumbsUp.disabled);
+    assertTrue(thumbsDown.disabled);
+    assertEquals('none', getComputedStyle(thumbsUp).pointerEvents);
+    assertEquals('none', getComputedStyle(thumbsDown).pointerEvents);
+
+    thumbsUp.click();
+    thumbsDown.click();
+    await microtasksFinished();
+
+    assertEquals(0, handler.getCallCount('setTodoFeedback'));
+    assertEquals(0, handler.getCallCount('deleteTodoFeedback'));
+    assertEquals(0, feedbackChangedCount);
+  });
 });
 
 suite('AiTaskbox', () => {

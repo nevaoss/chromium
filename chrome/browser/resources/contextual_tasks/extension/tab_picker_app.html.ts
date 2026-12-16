@@ -31,35 +31,50 @@ ${this.shouldShowSingleTabItem_() ? html`
     ` : ''}
   </button>
 ` : ''}
-<button id="shareTabsTrigger" class="dropdown-item"
-    role="${this.isStsActiveRow_() ? 'menuitemcheckbox' : 'menuitem'}"
-    aria-checked="${this.isStsActiveRow_() ? 'true' : nothing}"
-    aria-haspopup="${this.isStsActiveRow_() ? nothing : 'menu'}"
-    aria-expanded="${this.isStsActiveRow_() ? nothing : this.tabMenuOpen}"
-    @pointerenter="${this.onShareTabsRowPointerenter_}"
-    @pointermove="${this.onShareTabsRowPointermove_}"
-    @pointerdown="${this.onShareTabsRowPointerdown_}"
-    @pointerleave="${this.onShareTabsRowPointerleave_}"
-    @focus="${this.onShareTabsRowFocus_}" @click="${this.onShareTabsRowClick_}"
-    @keydown="${this.onShareTabsRowKeydown_}">
-  <cr-icon
-      icon="${this.isStsActiveRow_() ? 'composebox:screensaverAuto' :
-                                       'composebox:tab'}">
-  </cr-icon>
-  <span class="tab-title">
-    ${this.isStsActiveRow_() ? this.getShareOpenTabsText_() :
-                             this.sharingTabsText_}
-  </span>
-  ${this.isStsActiveRow_() ? html`
-    <cr-icon id="smartTabSharingActiveCheck" class="share-tabs-check"
-        icon="cr:check">
+<div class="share-tabs-row">
+  <button id="shareTabsTrigger" class="dropdown-item"
+      role="${this.isStsActiveRow_() ? 'menuitemcheckbox' : 'menuitem'}"
+      aria-checked="${this.isStsActiveRow_() ? 'true' : nothing}"
+      aria-haspopup="${this.isStsActiveRow_() ? nothing : 'menu'}"
+      aria-expanded="${this.isStsActiveRow_() ? nothing : this.tabMenuOpen}"
+      @pointerenter="${this.onShareTabsRowPointerenter_}"
+      @pointermove="${this.onShareTabsRowPointermove_}"
+      @pointerdown="${this.onShareTabsRowPointerdown_}"
+      @pointerleave="${this.onShareTabsRowPointerleave_}"
+      @focus="${this.onShareTabsRowFocus_}"
+      @click="${this.onShareTabsRowClick_}"
+      @keydown="${this.onShareTabsRowKeydown_}">
+    <cr-icon
+        icon="${this.isStsActiveRow_() ? 'composebox:screensaverAuto' :
+                                         'composebox:tab'}">
     </cr-icon>
-  ` : html`
-    <composebox-favicon-group .tabs="${this.selectedTabs}">
-    </composebox-favicon-group>
-    <cr-icon class="share-tabs-arrow" icon="cr:chevron-right"></cr-icon>
-  `}
-</button>
+    <span class="tab-title">
+      ${this.isStsActiveRow_() ? this.getShareOpenTabsText_() :
+                               this.sharingTabsText_}
+    </span>
+    ${this.isStsActiveRow_() ? html`
+      <cr-icon id="smartTabSharingActiveCheck" class="share-tabs-check"
+          icon="cr:check">
+      </cr-icon>
+    ` : html`
+      <composebox-favicon-group .tabs="${this.selectedTabs}">
+      </composebox-favicon-group>
+      <cr-icon class="share-tabs-arrow" icon="cr:chevron-right"></cr-icon>
+    `}
+  </button>
+  ${this.dogfoodFeedbackEnabled ? html`
+    <cr-icon-button id="dogfoodFeedbackButton"
+        title="$i18n{dogfoodFeedbackTooltip}"
+        aria-label="$i18n{dogfoodFeedbackTooltip}"
+        @pointerenter="${this.onDogfoodFeedbackPointerenter_}"
+        @pointermove="${this.onDogfoodFeedbackPointermove_}"
+        @pointerdown="${this.onDogfoodFeedbackPointerdown_}"
+        @pointerleave="${this.onDogfoodFeedbackPointerleave_}"
+        @focus="${this.onDogfoodFeedbackFocus_}"
+        @click="${this.onDogfoodFeedbackClick_}">
+    </cr-icon-button>
+  ` : ''}
+</div>
 
 <cr-action-menu id="tabMenu" role-description="menu" non-modal
     @close="${this.onMenuClose_}"
@@ -91,23 +106,23 @@ ${this.shouldShowSingleTabItem_() ? html`
       </h4>
     ` : ''}
   ` : ''}
-  ${this.tabSuggestions.map((tab, index) => html`
+  ${this.tabSuggestions.map((item, index) => html`
     <div class="suggestion-container" role="presentation">
-      <button class="dropdown-item" ?disabled="${this.isTabDisabled_(tab)}"
-          role="menuitem" title="${tab.title}" data-index="${index}"
-          aria-label="${tab.title}" @click="${this.onTabClick_}">
-        <cr-composebox-tab-favicon .url="${tab.url}" .tabId="${tab.tabId}"
-            .isSubmitted="${this.isTabSelected_(tab)}">
+      <button class="dropdown-item" ?disabled="${this.isTabDisabled_(item)}"
+          role="menuitem" title="${item.title}" data-index="${index}"
+          aria-label="${item.title}" @click="${this.onTabClick_}">
+        <cr-composebox-tab-favicon .url="${item.url}" .tabId="${item.tabId}"
+            .isSubmitted="${this.isTabSelected_(item)}">
         </cr-composebox-tab-favicon>
         <span class="tab-title-group">
-          <span class="tab-title">${tab.title}</span>
-          ${this.isRecentTab_(tab.tabId) ? html`
+          <span class="tab-title">${item.title}</span>
+          ${this.isRecentTab_(item.tabId) ? html`
             <span class="recent-tabs-suffix">
               · ${this.getRecentTabsSuffix_()}
             </span>
           ` : ''}
         </span>
-        ${this.isTabSelected_(tab) ? html`
+        ${this.isTabSelected_(item) ? html`
           <cr-icon class="share-tabs-check" icon="cr:check"></cr-icon>
         ` : ''}
       </button>

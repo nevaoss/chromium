@@ -77,6 +77,12 @@ OnDeviceTranslationErrorReason ToOnDeviceTranslationErrorReason(
     case Error::kNotEnoughDiskSpace:
       return OnDeviceTranslationErrorReason::
           kCreateTranslatorNotEnoughDiskSpace;
+    case Error::kOffline:
+      return OnDeviceTranslationErrorReason::kCreateTranslatorOffline;
+    case Error::kDataSaverEnabled:
+      return OnDeviceTranslationErrorReason::kCreateTranslatorDataSaverEnabled;
+    case Error::kUnsupportedDevice:
+      return OnDeviceTranslationErrorReason::kCreateTranslatorUnsupportedDevice;
   }
   return OnDeviceTranslationErrorReason::kCreateTranslatorUnknownError;
 }
@@ -159,6 +165,12 @@ void TranslationDispatcherOnDevice::OnCanTranslate(
       ResetCreationAndNotifyFailure(
           std::move(callback), OnDeviceTranslationErrorReason::
                                    kCanTranslateExceedsServiceCountLimitation);
+      return;
+    case OnDeviceTranslationController::CanTranslateResult::
+        kNoUnsupportedDevice:
+      ResetCreationAndNotifyFailure(
+          std::move(callback),
+          OnDeviceTranslationErrorReason::kCanTranslateUnsupportedDevice);
       return;
   }
 }

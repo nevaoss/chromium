@@ -113,15 +113,18 @@ chromium-metrics-reviews@google.com.
   <variant name="SetSyntheticExperimentState"/>
   <variant name="SetTabContextPermissionState"/>
   <variant name="ShowBrowseSkillsUi"/>
+  <variant name="ShowDrivePicker"/>
   <variant name="ShowManageSkillsUi"/>
   <variant name="ShowProfilePicker"/>
   <variant name="StopActorTask"/>
+  <variant name="SubscribeToActionFirstSuggestions"/>
   <variant name="SubscribeToCaptureRegion"/>
   <variant name="SubscribeToPageMetadata"/>
   <variant name="SubscribeToPinCandidates"/>
   <variant name="SubscribeToTabData"/>
   <variant name="SubscribeToTabFavicon"/>
   <variant name="SubscribeToZoomLevel"/>
+  <variant name="SwitchAssistant"/>
   <variant name="SwitchConversation"/>
   <variant name="UninterruptActorTask"/>
   <variant name="UnpinAllTabs"/>
@@ -171,6 +174,17 @@ chromium-metrics-reviews@google.com.
 
 <!-- LINT.ThenChange(//chrome/browser/glic/gemini_enterprise/gemini_enterprise.mojom:AuthTabPurpose, //chrome/browser/glic/gemini_enterprise/glic_gemini_enterprise_manager.cc:GeicAuthTabPurposeSuffix) -->
 
+<!-- LINT.IfChange(GlicAssistantTarget) -->
+
+<variants name="GlicAssistantTarget">
+  <variant name="GeminiConsumer" summary="consumer Gemini in Chrome (GiC)"/>
+  <variant name="GeminiEnterprise"
+      summary="Gemini Enterprise in Chrome (GEiC)"/>
+  <variant name="Unknown" summary="an unknown or unsupported assistant target"/>
+</variants>
+
+<!-- LINT.ThenChange(//chrome/browser/glic/host/glic.mojom:AssistantTarget, //chrome/browser/glic/host/glic_assistant_switcher.cc:GlicAssistantTargetSuffix) -->
+
 <!-- LINT.IfChange(GlicInvocationSource) -->
 
 <variants name="GlicInvocationSource">
@@ -184,6 +198,7 @@ chromium-metrics-reviews@google.com.
   <variant name="AutoOpenedForPdf"/>
   <variant name="CaptureRegionHotkey"/>
   <variant name="ContextHubAutoTodos"/>
+  <variant name="ContextHubRecordReplay"/>
   <variant name="ContextHubTopics"/>
   <variant name="ConversationSwitch"/>
   <variant name="DaisyChainOnFollowLink"/>
@@ -319,6 +334,17 @@ chromium-metrics-reviews@google.com.
     client calls openAuthTab (or the deprecated openSignInTab).
   </summary>
   <token key="Purpose" variants="GeicAuthTabPurpose"/>
+</histogram>
+
+<histogram name="Geic.SelectRolloutStage.Result"
+    enum="GeicSelectRolloutStageResult" expires_after="2027-06-01">
+  <owner>landry@google.com</owner>
+  <owner>glic-dev@google.com</owner>
+  <summary>
+    Records the result of a Gemini Enterprise in Chrome (GEiC) web client
+    request to switch the active Finch rollout stage. Recorded each time the web
+    client calls selectRolloutStage.
+  </summary>
 </histogram>
 
 <histogram name="Glic.Actor.JournalEvent.{EventType}" units="ms"
@@ -756,6 +782,32 @@ ApiRequestType variants; see go/geic-metrics-split. -->
   </summary>
 </histogram>
 
+<histogram name="Glic.DrivePicker.Outcome" enum="GlicDrivePickerOutcome"
+    expires_after="2027-05-23">
+<!-- Allowed unsplittable: The Drive picker is only supported for the consumer Gemini provider. -->
+
+  <owner>birnie@google.com</owner>
+  <owner>glic-dev@google.com</owner>
+  <summary>
+    Records how a request from the Glic web client to show Chrome's modal Google
+    Drive picker ended. Recorded once per request, when the request resolves:
+    immediately if it is rejected before the picker opens (for example by
+    policy, sign-in state, or because another picker is open), or otherwise when
+    the user picks files or cancels, the picker dialog or the Glic panel closes,
+    the picker fails, or the picker is aborted because policy, consent, or the
+    signed-in account changed while it was open.
+
+    Not recorded when the browser rejects the call before it reaches the picker:
+    on Android, where the picker is unavailable, or when the Drive picker is
+    unsupported for the profile. The &quot;Unsupported&quot; bucket is therefore
+    not expected in practice.
+
+    Pressing Escape closes the dialog widget directly without triggering an
+    in-picker cancel callback, so it is recorded as &quot;Picker dialog closed
+    without a result&quot; rather than &quot;Cancelled by user&quot;.
+  </summary>
+</histogram>
+
 <histogram name="Glic.EntryPoint.Status" enum="GlicEntryPointStatus"
     expires_after="2027-04-04">
   <owner>sanaakbani@google.com</owner>
@@ -996,7 +1048,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic.Fre.UserInput.InvocationSource"
-    enum="GlicInvocationSource" expires_after="2027-03-21">
+    enum="GlicInvocationSource" expires_after="2027-05-23">
   <owner>erikchen@google.com</owner>
   <owner>perrier@google.com</owner>
   <summary>
@@ -1101,17 +1153,6 @@ ApiRequestType variants; see go/geic-metrics-split. -->
     Records for how long the web client was kept in an unresponsive state.
     Recorded when the state is swtiching from unresponsive to any other
     supported state.
-  </summary>
-</histogram>
-
-<histogram name="Glic.Host.WebView.AutoPlay" enum="WebViewAutoPlayProgress"
-    expires_after="2026-08-09">
-  <owner>carlosk@chromium.org</owner>
-  <owner>dewittj@google.com</owner>
-  <summary>
-    Debug histogram that tracks the internal steps that lead to the granting of
-    AutoPlay permissions to the renderer frame hosting Glic's embedded webview.
-    Samples are recorded when their respective events take place.
   </summary>
 </histogram>
 
@@ -1271,7 +1312,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic.Media.SharedContextLength" units="bytes"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>ahmedmoussa@google.com</owner>
   <owner>chrome-bluefin@google.com</owner>
   <summary>
@@ -1447,7 +1488,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic.PageContextFetcher.GetScreenshotError"
-    enum="CopyFromSurfaceError" expires_after="2027-03-21">
+    enum="CopyFromSurfaceError" expires_after="2027-05-23">
   <owner>bokan@google.com</owner>
   <owner>dtapuska@google.com</owner>
   <owner>chrome-synapse-team@google.com</owner>
@@ -1501,7 +1542,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic.PageContextFetcher.ScreenshotRedacted" enum="Boolean"
-    expires_after="2027-03-14">
+    expires_after="2027-05-23">
   <owner>linnan@google.com</owner>
   <owner>shivanisha@google.com</owner>
   <owner>chrome-synapse-team@google.com</owner>
@@ -1992,7 +2033,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.Api.GetImageBytesFromTab.Error"
-    enum="GlicGetContextFromTabError" expires_after="2026-11-29">
+    enum="GlicGetContextFromTabError" expires_after="2027-05-17">
   <owner>linnan@chromium.org</owner>
   <owner>shivanisha@chromium.org</owner>
   <summary>
@@ -2589,7 +2630,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 
 <histogram
     name="Glic{GlicProvider}.Instance.Floaty.UserResizeEnded.{Dimension}"
-    units="DIPs" expires_after="2027-03-21">
+    units="DIPs" expires_after="2027-05-23">
   <owner>birnie@google.com</owner>
   <owner>perrier@google.com</owner>
   <summary>
@@ -2602,7 +2643,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 
 <histogram
     name="Glic{GlicProvider}.Instance.Floaty.UserResizeStarted.{Dimension}"
-    units="DIPs" expires_after="2027-03-21">
+    units="DIPs" expires_after="2027-05-23">
   <owner>birnie@google.com</owner>
   <owner>perrier@google.com</owner>
   <summary>
@@ -2692,7 +2733,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.Instance.Metrics.Error{Cause}"
-    enum="GlicInstanceMetricsError" expires_after="2027-03-21">
+    enum="GlicInstanceMetricsError" expires_after="2027-05-23">
   <owner>birnie@google.com</owner>
   <owner>perrier@google.com</owner>
   <summary>
@@ -2986,7 +3027,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.Instance.TabPinTrigger"
-    enum="GlicPinTrigger" expires_after="2027-03-21">
+    enum="GlicPinTrigger" expires_after="2027-05-23">
   <owner>sanaakbani@google.com</owner>
   <owner>birnie@google.com</owner>
   <summary>
@@ -2997,7 +3038,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.Instance.TabUnpinTrigger"
-    enum="GlicUnpinTrigger" expires_after="2027-03-21">
+    enum="GlicUnpinTrigger" expires_after="2027-05-23">
   <owner>sanaakbani@google.com</owner>
   <owner>birnie@google.com</owner>
   <summary>
@@ -3230,7 +3271,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.Instance.TotalVisibleDuration" units="ms"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>birnie@google.com</owner>
   <owner>perrier@google.com</owner>
   <summary>
@@ -3546,6 +3587,8 @@ ApiRequestType variants; see go/geic-metrics-split. -->
     <variant name="Offline" summary="offline error panel"/>
     <variant name="PendingProviderChange"
         summary="pending provider change (relaunch prompt) error panel"/>
+    <variant name="ProviderSwitchNotice"
+        summary="provider switch notice panel"/>
     <variant name="SignIn" summary="sign-in error panel"/>
     <variant name="Unavailable" summary="unavailable error panel"/>
   </token>
@@ -3739,7 +3782,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.ScrollTo.SessionCount" units="count"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>liuwilliam@google.com</owner>
   <owner>adithyas@google.com</owner>
   <summary>
@@ -3888,6 +3931,19 @@ ApiRequestType variants; see go/geic-metrics-split. -->
   <token key="GlicProvider" variants="GlicProvider"/>
 </histogram>
 
+<histogram name="Glic{GlicProvider}.SwitchAssistant.Result.{Target}"
+    enum="GlicSwitchAssistantResult" expires_after="2027-07-04">
+  <owner>ssalbiz@google.com</owner>
+  <owner>glic-dev@google.com</owner>
+  <summary>
+    Records the result of a Glic web client request to switch the active
+    assistant provider to {Target} and relaunch the browser. Recorded each time
+    the web client calls switchAssistant. Scope: {GlicProvider}.
+  </summary>
+  <token key="GlicProvider" variants="GlicProvider"/>
+  <token key="Target" variants="GlicAssistantTarget"/>
+</histogram>
+
 <histogram name="Glic{GlicProvider}.Tab.DaisyChainDepth" units="count"
     expires_after="2027-04-11">
   <owner>birnie@google.com</owner>
@@ -3902,7 +3958,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.Tab.InstanceBindCount" units="count"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>birnie@google.com</owner>
   <owner>carlosk@chromium.org</owner>
   <summary>
@@ -3914,7 +3970,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.Tab.InstancePinCount" units="count"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>birnie@google.com</owner>
   <owner>carlosk@chromium.org</owner>
   <summary>
@@ -4381,12 +4437,12 @@ ApiRequestType variants; see go/geic-metrics-split. -->
   <owner>andreaxg@google.com</owner>
   <summary>
     Recorded on desktop when the user leaves a Glic side panel (via the panel's
-    close button or Esc, or by switching to a tab where Glic is not showing)
-    while kGlicAskGeminiWayfinding is enabled. Records whether the profile would
-    get the Ask Gemini Wayfinding cue, or why not. Toggling Glic closed via the
-    Ask Gemini button, closing the browser window, and programmatic closes (e.g.
-    a conversation switch or side panel replacement) are not recorded. Scope:
-    {GlicProvider}.
+    close button or Esc, by switching to a tab where Glic is not showing, or by
+    closing its tab) while kGlicAskGeminiWayfinding is enabled. Records whether
+    the profile would get the Ask Gemini Wayfinding cue, or why not. Toggling
+    Glic closed via the Ask Gemini button, closing the browser window, and
+    programmatic closes (e.g. a conversation switch or side panel replacement)
+    are not recorded. Scope: {GlicProvider}.
   </summary>
   <token key="GlicProvider" variants="GlicProvider"/>
 </histogram>

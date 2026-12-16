@@ -80,6 +80,7 @@ import java.lang.annotation.RetentionPolicy;
     FeatureConstants.INSTANCE_SWITCHER,
     FeatureConstants.INTERRUPTIVE_IPH_COOLDOWN_GROUP,
     FeatureConstants.IPH_EXTENSIONS_MANAGE_APP_MENU_FEATURE,
+    FeatureConstants.IPH_EXTENSIONS_MANAGE_SITE_ACCESS_TUTORIAL,
     FeatureConstants.IPH_EXTENSIONS_MANAGE_TOOLBAR_FEATURE,
     FeatureConstants.IPH_EXTENSIONS_PINNED_BY_DEFAULT_FEATURE,
     FeatureConstants.IPH_INCOGNITO_INDICATOR_CLOSE_ALL_WINDOWS,
@@ -107,6 +108,7 @@ import java.lang.annotation.RetentionPolicy;
     FeatureConstants.NEW_TAB_PAGE_THEME_CUSTOMIZATION_MAGIC_STACK_FEATURE,
     FeatureConstants.NOTIFICATION_PERMISSION_PROMO_FEATURE,
     FeatureConstants.NTP_FUSEBOX_ANIMATION_FEATURE,
+    FeatureConstants.ON_STARTUP_SETTINGS_NEW_LABEL,
     FeatureConstants.PAGE_INFO_FEATURE,
     FeatureConstants.PAGE_INFO_STORE_INFO_FEATURE,
     FeatureConstants.PAGE_SUMMARY_PDF_MENU_FEATURE,
@@ -325,6 +327,12 @@ public @interface FeatureConstants {
     String IPH_EXTENSIONS_MANAGE_APP_MENU_FEATURE = "IPH_ExtensionsManageAppMenu";
 
     /**
+     * An IPH feature that informs users how to manage site access for a newly installed extension
+     * whose permissions are withheld on click.
+     */
+    String IPH_EXTENSIONS_MANAGE_SITE_ACCESS_TUTORIAL = "IPH_ExtensionsManageSiteAccessTutorial";
+
+    /**
      * An IPH feature that shows after the first extension is installed to inform users to manage
      * their extensions in the toolbar.
      */
@@ -405,6 +413,8 @@ public @interface FeatureConstants {
 
     /** An IPH feature to animate the NTP search box (+) button and hint text. */
     String NTP_FUSEBOX_ANIMATION_FEATURE = "IPH_NtpFuseboxAnimation";
+
+    String ON_STARTUP_SETTINGS_NEW_LABEL = "IPH_OnStartupSettingsNewLabel";
 
     /** An IPH feature to inform about changing permissions in PageInfo. */
     String PAGE_INFO_FEATURE = "IPH_PageInfo";

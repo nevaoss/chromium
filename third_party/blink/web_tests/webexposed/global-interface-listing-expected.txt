@@ -2481,6 +2481,7 @@ interface EditContext : EventTarget
     getter oncharacterboundsupdate
     getter oncompositionend
     getter oncompositionstart
+    getter oncontextrequest
     getter ontextformatupdate
     getter ontextupdate
     getter selectionEnd
@@ -2489,6 +2490,7 @@ interface EditContext : EventTarget
     method attachedElements
     method characterBounds
     method constructor
+    method invalidate
     method updateCharacterBounds
     method updateControlBounds
     method updateSelection
@@ -2497,6 +2499,7 @@ interface EditContext : EventTarget
     setter oncharacterboundsupdate
     setter oncompositionend
     setter oncompositionstart
+    setter oncontextrequest
     setter ontextformatupdate
     setter ontextupdate
 interface Element : Node
@@ -6955,6 +6958,8 @@ interface MutationObserver
     method takeRecords
 interface MutationRecord
     attribute @@toStringTag
+    getter activeTemplateAttributes
+    getter activeTemplateStatus
     getter addedNodes
     getter attributeName
     getter attributeNamespace
@@ -13169,6 +13174,7 @@ interface XRFrame
     attribute @@toStringTag
     getter detectedMeshes
     getter detectedPlanes
+    getter predictedDisplayTime
     getter session
     getter trackedAnchors
     method constructor
@@ -13230,6 +13236,7 @@ interface XRInputSource
     getter hand
     getter handedness
     getter profiles
+    getter skipRendering
     getter targetRayMode
     getter targetRaySpace
     method constructor

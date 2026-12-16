@@ -7,6 +7,7 @@
 #import <algorithm>
 #import <array>
 #import <optional>
+#import <string>
 #import <string_view>
 
 #import "base/check.h"
@@ -133,15 +134,6 @@ bool IsPageActionMenuAuthFlowEnabled() {
   return IsPageActionMenuEnabled() &&
 
          base::FeatureList::IsEnabled(kPageActionMenuAuthFlow);
-}
-
-BASE_FEATURE(kProactiveSuggestionsFramework, base::FEATURE_ENABLED_BY_DEFAULT);
-
-bool IsProactiveSuggestionsFrameworkEnabled() {
-  if (!IsPageActionMenuEnabled()) {
-    return false;
-  }
-  return base::FeatureList::IsEnabled(kProactiveSuggestionsFramework);
 }
 
 BASE_FEATURE(kAskGeminiChipIgnoreCriteria, base::FEATURE_DISABLED_BY_DEFAULT);
@@ -357,6 +349,8 @@ bool IsGeminiEligibilityAblationEnabled() {
 
 BASE_FEATURE(kGeminiLive, base::FEATURE_DISABLED_BY_DEFAULT);
 
+BASE_FEATURE(kEnableGeminiLiveInBottomSheet, base::FEATURE_DISABLED_BY_DEFAULT);
+
 BASE_FEATURE_PARAM(bool,
                    kGeminiLiveSkipIntro,
                    &kGeminiLive,
@@ -371,6 +365,12 @@ BASE_FEATURE_PARAM(bool,
 
 bool IsGeminiLiveEnabled() {
   if (!IsPageActionMenuEnabled()) {
+    return false;
+  }
+  // Disable live for users with IOSGeminiBottomSheetMigration unless
+  // explicitly enabled.
+  if (IsIOSGeminiBottomSheetMigrationEnabled() &&
+      !base::FeatureList::IsEnabled(kEnableGeminiLiveInBottomSheet)) {
     return false;
   }
   return base::FeatureList::IsEnabled(kGeminiLive);
@@ -580,6 +580,8 @@ bool IsActorOriginGatingEnabled() {
 
 const char kActorOriginGatingExplicitParam[] = "gate_explicit_navigation";
 const char kActorOriginGatingImplicitParam[] = "gate_implicit_navigation";
+const char kActorOriginGatingPromptUserForNavigationToNewOriginsParam[] =
+    "prompt_user_for_navigation_to_new_origins";
 
 BASE_FEATURE_PARAM(bool,
                    kActorOriginGatingExplicitFeatureParam,
@@ -593,6 +595,12 @@ BASE_FEATURE_PARAM(bool,
                    kActorOriginGatingImplicitParam,
                    true);  // Default to true when kActorOriginGating is enabled
 
+BASE_FEATURE_PARAM(bool,
+                   kActorOriginGatingPromptUserForNavigationToNewOrigins,
+                   &kActorOriginGating,
+                   kActorOriginGatingPromptUserForNavigationToNewOriginsParam,
+                   false);
+
 bool IsActorOriginGatingForExplicitNavigationEnabled() {
   return IsActorOriginGatingEnabled() &&
          kActorOriginGatingExplicitFeatureParam.Get();
@@ -601,6 +609,91 @@ bool IsActorOriginGatingForExplicitNavigationEnabled() {
 bool IsActorOriginGatingForImplicitNavigationEnabled() {
   return IsActorOriginGatingEnabled() &&
          kActorOriginGatingImplicitFeatureParam.Get();
+}
+
+bool ShouldPromptUserForActorNavigationToNewOrigins() {
+  return IsActorOriginGatingEnabled() &&
+         kActorOriginGatingPromptUserForNavigationToNewOrigins.Get();
+}
+
+BASE_FEATURE(kActorBackgroundedSceneRenderingMode,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+
+const char kActorBackgroundedSceneBackgroundRenderingEnabledParam[] =
+    "background_rendering_enabled";
+const char kActorBackgroundedSceneCustomSnapshotEnabledParam[] =
+    "custom_snapshot_enabled";
+const char kActorBackgroundedSceneRenderingModeRefreshIntervalParam[] =
+    "refresh_interval";
+const char kActorBackgroundedSceneRenderingModeActiveInForegroundParam[] =
+    "active_in_foreground";
+const char kActorBackgroundedSceneRenderingModeBlockedIOSVersionsParam[] =
+    "blocked_ios_versions";
+
+BASE_FEATURE_PARAM(bool,
+                   kActorBackgroundedSceneBackgroundRenderingEnabled,
+                   &kActorBackgroundedSceneRenderingMode,
+                   kActorBackgroundedSceneBackgroundRenderingEnabledParam,
+                   true);
+
+BASE_FEATURE_PARAM(bool,
+                   kActorBackgroundedSceneCustomSnapshotEnabled,
+                   &kActorBackgroundedSceneRenderingMode,
+                   kActorBackgroundedSceneCustomSnapshotEnabledParam,
+                   true);
+
+BASE_FEATURE_PARAM(base::TimeDelta,
+                   kActorBackgroundedSceneRenderingModeRefreshInterval,
+                   &kActorBackgroundedSceneRenderingMode,
+                   kActorBackgroundedSceneRenderingModeRefreshIntervalParam,
+                   base::Seconds(90));
+
+BASE_FEATURE_PARAM(bool,
+                   kActorBackgroundedSceneRenderingModeActiveInForeground,
+                   &kActorBackgroundedSceneRenderingMode,
+                   kActorBackgroundedSceneRenderingModeActiveInForegroundParam,
+                   false);
+
+BASE_FEATURE_PARAM(std::string,
+                   kActorBackgroundedSceneRenderingModeBlockedIOSVersions,
+                   &kActorBackgroundedSceneRenderingMode,
+                   kActorBackgroundedSceneRenderingModeBlockedIOSVersionsParam,
+                   "");
+
+bool IsActorBackgroundedSceneRenderingModeEnabled() {
+  return IsActorEnabled() &&
+         base::FeatureList::IsEnabled(kActorBackgroundedSceneRenderingMode);
+}
+
+bool IsActorBackgroundedSceneBackgroundRenderingEnabled() {
+  return IsActorBackgroundedSceneRenderingModeEnabled() &&
+         kActorBackgroundedSceneBackgroundRenderingEnabled.Get();
+}
+
+bool IsActorBackgroundedSceneCustomSnapshotEnabled() {
+  return IsActorBackgroundedSceneRenderingModeEnabled() &&
+         kActorBackgroundedSceneCustomSnapshotEnabled.Get();
+}
+
+base::TimeDelta GetActorBackgroundedSceneRenderingModeRefreshInterval() {
+  if (!IsActorBackgroundedSceneRenderingModeEnabled()) {
+    return base::TimeDelta();
+  }
+
+  return kActorBackgroundedSceneRenderingModeRefreshInterval.Get();
+}
+
+bool IsActorBackgroundedSceneRenderingModeActiveInForeground() {
+  return IsActorBackgroundedSceneRenderingModeEnabled() &&
+         kActorBackgroundedSceneRenderingModeActiveInForeground.Get();
+}
+
+std::string GetActorBackgroundedSceneRenderingModeBlockedIOSVersions() {
+  if (!IsActorBackgroundedSceneRenderingModeEnabled()) {
+    return "";
+  }
+
+  return kActorBackgroundedSceneRenderingModeBlockedIOSVersions.Get();
 }
 
 BASE_FEATURE(kModelBasedPageClassification, base::FEATURE_DISABLED_BY_DEFAULT);
@@ -1016,4 +1109,10 @@ BASE_FEATURE(kGeminiNativeHeader, base::FEATURE_DISABLED_BY_DEFAULT);
 bool IsGeminiNativeHeaderEnabled() {
   return IsIOSGeminiBottomSheetMigrationEnabled() &&
          base::FeatureList::IsEnabled(kGeminiNativeHeader);
+}
+
+BASE_FEATURE(kGeminiModelQualityClientID, base::FEATURE_DISABLED_BY_DEFAULT);
+
+bool IsGeminiModelQualityClientIDEnabled() {
+  return base::FeatureList::IsEnabled(kGeminiModelQualityClientID);
 }

@@ -213,6 +213,7 @@ static_library("browser") {
     "//components/safe_browsing/core/common",
     "//components/safe_browsing/core/common:safe_browsing_prefs",
     "//components/strings",
+    "//components/trusted_vault",
     "//components/url_formatter",
     "//services/metrics/public/cpp:metrics_cpp",
     "//services/metrics/public/cpp:ukm_builders",
@@ -277,6 +278,26 @@ static_library("browser") {
       "password_reuse_manager_signin_notifier_impl.h",
     ]
   }
+}
+
+source_set("change_password_filling_helper") {
+  sources = [
+    "password_change/change_password_filling_helper.cc",
+    "password_change/change_password_filling_helper.h",
+  ]
+  public_deps = [
+    "//base",
+    "//components/actor/public/mojom:mojo_bindings_shared",
+    "//components/autofill/core/common",
+    "//url",
+  ]
+  deps = [
+    ":browser",
+    ":password_string",
+    "//components/password_manager/core/browser/actor_login:frame_util",
+    "//mojo/public/cpp/bindings",
+    "//third_party/abseil-cpp:absl",
+  ]
 }
 
 if (is_android) {
@@ -448,6 +469,10 @@ static_library("test_support") {
     "mock_password_reuse_manager.h",
     "mock_webauthn_credentials_delegate.cc",
     "mock_webauthn_credentials_delegate.h",
+    "password_change/mock_password_change_credentials_provider.cc",
+    "password_change/mock_password_change_credentials_provider.h",
+    "password_change/mock_password_change_service.cc",
+    "password_change/mock_password_change_service.h",
     "password_manager_test_utils.cc",
     "password_manager_test_utils.h",
     "stub_credentials_filter.cc",
@@ -536,6 +561,7 @@ source_set("unit_tests") {
     "origin_credential_store_unittest.cc",
     "passkey_credential_unittest.cc",
     "password_autofill_manager_unittest.cc",
+    "password_change/change_password_filling_helper_unittest.cc",
     "password_change/change_password_generation_util_unittest.cc",
     "password_change_backup_password_cleaner_unittest.cc",
     "password_counter_unittest.cc",
@@ -600,6 +626,7 @@ source_set("unit_tests") {
   }
 
   deps = [
+    ":change_password_filling_helper",
     ":test_support",
     "//build:branding_buildflags",
     "//build:chromecast_buildflags",
@@ -631,6 +658,7 @@ source_set("unit_tests") {
     "//components/signin/public/base",
     "//components/strings",
     "//components/sync_preferences:test_support",
+    "//components/trusted_vault",
     "//components/ukm:test_support",
     "//components/url_formatter",
     "//device/fido",

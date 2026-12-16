@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-import {foreignTabsBrowserProxyFactory, ForeignTabsDelegate, ForeignTabsPageHandlerRemote, OrganizerListSectionItemIconType} from 'chrome://organizer-panel.top-chrome/organizer_panel.js';
+import {foreignTabsBrowserProxyFactory, ForeignTabsDelegate, ForeignTabsPageHandlerRemote, OrganizerListSectionItemIconType, OrganizerPanelAction, SectionId} from 'chrome://organizer-panel.top-chrome/organizer_panel.js';
 import type {ForeignTab, OrganizerListSectionItemElement} from 'chrome://organizer-panel.top-chrome/organizer_panel.js';
 import type {CrIconElement} from 'chrome://resources/cr_elements/cr_icon/cr_icon.js';
 import {assert} from 'chrome://resources/js/assert.js';
@@ -45,7 +45,7 @@ suite('ForeignTabsDelegateTest', () => {
 
   setup(() => {
     loadTimeData.resetForTesting({
-      tabsOnOtherDevices: 'Tabs on other devices',
+      tabsOnOtherDevices: 'Tabs by device',
       signInOnPhone: 'Sign in on your phone',
     });
     mockHandler = TestMock.fromClass(ForeignTabsPageHandlerRemote);
@@ -58,10 +58,11 @@ suite('ForeignTabsDelegateTest', () => {
   });
 
   test('returns id and localized header', () => {
-    assertEquals('cross-device-tabs', delegate.getId());
-    assertEquals('Tabs on other devices', delegate.getHeader());
-    assertEquals('CrossDeviceTabs', delegate.getHistogramSectionName());
-    assertEquals('OpenCrossDeviceTab', delegate.getItemClickAction());
+    assertEquals(SectionId.kCrossDeviceTabs, delegate.getId());
+    assertEquals('Tabs by device', delegate.getHeader());
+    assertEquals(
+        OrganizerPanelAction.kOpenCrossDeviceTab,
+        delegate.getItemClickAction());
   });
 
   test(

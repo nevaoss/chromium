@@ -95,6 +95,25 @@ chrome_internal_verifier(
     ),
 )
 
+chrome_internal_verifier(
+    bucket = "try.security",
+    builder = "vuln-scan-dispatcher",
+    cq_settings = try_.cq_settings(
+        on_default_cq = True,
+    ),
+    owner_whitelist = ["mdb/potassium-katabolism-team"],
+)
+
+chrome_internal_verifier(
+    bucket = "try.security",
+    builder = "vuln-scan-dispatcher-exp",
+    cq_settings = try_.cq_settings(
+        experiment_percentage = 10,
+        on_default_cq = True,
+    ),
+    owner_whitelist = ["googlers"],
+)
+
 ### Optional builders ###
 
 chrome_internal_verifier(
@@ -460,6 +479,8 @@ optimization_guide_cq_settings = try_.cq_settings(
         "components/optimization_guide/.+",
         "services/on_device_model/.+",
         "testing/buildbot/internal.optimization_guide.json",
+        "third_party/blink/public/mojom/ai/.+",
+        "third_party/blink/renderer/modules/ai/.+",
         "third_party/blink/web_tests/external/wpt/ai/.+",
         "third_party/blink/web_tests/AIExpectations.*",
     ],
@@ -508,16 +529,6 @@ chrome_internal_verifier(
 
 chrome_internal_verifier(
     builder = "test-tablet",
-)
-
-chrome_internal_verifier(
-    bucket = "try.security",
-    builder = "vuln-scan-dispatcher",
-    cq_settings = try_.cq_settings(
-        experiment_percentage = 25,
-        on_default_cq = True,
-    ),
-    owner_whitelist = ["googlers"],
 )
 
 chrome_internal_verifier(

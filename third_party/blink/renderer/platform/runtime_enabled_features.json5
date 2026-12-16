@@ -406,6 +406,11 @@
       name: "AIPageContentEmitInterestingAria",
       status: "stable",
     },
+    // Emit <label>, <legend>, <caption>, and <figcaption> with kLabel.
+    {
+      name: "AIPageContentIncludeLabel",
+      status: "stable",
+    },
     {
       name: "AIPageContentIncludeMathML",
       status: "stable",
@@ -1143,6 +1148,12 @@
       status: "stable",
     },
     {
+      // Kill switch for freeing unused 2D canvas recording memory when the
+      // page is hidden.
+      name: "Canvas2dShrinkRecordingWhenHidden",
+      status: "stable",
+    },
+    {
       // https://github.com/WICG/html-in-canvas/blob/main/README.md
       // Note the API name has changed to `drawElementImage`.
       name: "CanvasDrawElement",
@@ -1209,6 +1220,7 @@
       // Enables icon-only mode for capability elements.
       // https://issues.chromium.org/issues/514564817
       name: "CapabilityElementIconOnlyMode",
+      status: "experimental",
     },
     {
       // Considers the full previous code point (not one UTF-16 code unit) for
@@ -1309,6 +1321,12 @@
       // attribute and referrer on the spec.
       name: "CDTNewReferrerAndReferrerPolicyHandling",
       status: "experimental",
+    },
+    {
+      // Kill switch for deciding breaks between Latin-1 characters in 16-bit
+      // text without ICU in CharacterBreakIterator.
+      name: "CharacterBreakIteratorFastPath",
+      status: "stable",
     },
     {
       name: "CheckableInputTypeLayoutInline",
@@ -1459,6 +1477,10 @@
       public: true,
     },
     {
+      name: "CompositeColorAnimation",
+      depends_on: ["TrackAnimatedSources"],
+    },
+    {
       name: "CompositedSelectionUpdate",
       public: true,
       status: {
@@ -1569,6 +1591,10 @@
     {
       name: "ContentIndex",
       status:  {"Android": "stable", "default": "experimental"},
+    },
+    {
+      name: "ContentVisibilityMediaPlayback",
+      status: "experimental",
     },
     {
       name: "ContextMenu",
@@ -2674,17 +2700,6 @@
       status: "experimental",
     },
     {
-      // Prevents the change event from being fired within
-      // HTMLFieldSetElement::ChildrenChanged because we aren't supposed to
-      // fire events during mutations like that.
-      // https://issues.chromium.org/issues/523756329
-      // https://issues.chromium.org/issues/523748081
-      // https://issues.chromium.org/issues/523737685
-      // Enabled in 151, safe to remove in 153.
-      name: "DisableFormControlChangeEventDuringMutation",
-      status: "stable",
-    },
-    {
       name: "DisallowSpecialSchemeOnNonSpecialUrl",
       status: "stable",
     },
@@ -2826,6 +2841,7 @@
     // Enables Document Policy for DedicatedWorkers.
     {
       name: "DocumentPolicyInDedicatedWorker",
+      origin_trial_feature_name: "JSSelfProfilingInDedicatedWorker",
       status: "experimental",
     },
     {
@@ -2931,6 +2947,12 @@
       settable_from_internals: true
     },
     {
+      // See https://crbug.com/574145399 and
+      // https://github.com/w3c/edit-context/issues/156
+      name: "EditContextOnDemand",
+      status: "experimental",
+    },
+    {
       // Update EditContext selectionStart/End before TextUpdateEvent while
       // handling deletion. See https://crbug.com/529413105
       name: "EditContextSelectionUpdateBeforeTextUpdateEvent",
@@ -3017,6 +3039,13 @@
     },
     {
       name: "EndpointInclusiveCommitStyles",
+      status: "stable",
+    },
+    {
+      // Reports violations of the slot assignment recalc rules (R1-R7 in the
+      // SlotAssignment class comment in slot_assignment.h). Violations are
+      // fatal in all builds. Kill switch.
+      name: "EnforceSlotAssignmentInvariants",
       status: "stable",
     },
     // When enabled, the LCP algorithm ignores image entropy for the first
@@ -3510,7 +3539,7 @@
     },
     {
       name: "FontationsPrinting",
-      status: "experimental",
+      status: "stable",
     },
     {
       name: "FontDataServiceForCSSLocalFonts",
@@ -3589,7 +3618,7 @@
     {
       name: "FractionalScrollOffsets",
       implied_by: ["FractionalScrollOffsetsForWebAPI"],
-      status: "experimental",
+      status: "stable",
     },
     {
       // https://crbug.com/40384509.
@@ -4391,6 +4420,13 @@
       depends_on: ["WebSocketOptionBag"],
     },
     {
+      // Kill switch for https://crbug.com/41293729 which makes the
+      // location.protocol setter stop navigating for non-HTTP(S) schemes,
+      // as required by the HTML spec.
+      name: "LocationProtocolSetterHttpOnly",
+      status: "stable",
+    },
+    {
       name: "LockedMode",
       status: "test",
       // Enabled by features::kLockedMode.
@@ -4510,12 +4546,6 @@
       // Enables MathMLAnchorElement
       name: "MathMLAnchorElement",
       status: "experimental",
-    },
-    {
-      // Enables mirroring for stretchy and large MathML operators when
-      // the text direction is right to left.
-      name: "MathMLOperatorRTLMirroring",
-      status: "stable",
     },
     {
       name:"MeasureMemory",
@@ -4749,11 +4779,9 @@
       status: "stable",
     },
     {
-      // Clamp a column-count:auto multicol container's max-content inline
-      // size to column-width per css-sizing-4. Kill switch for
-      // crbug.com/41459384.
-      name: "MulticolColumnWidthMaxContentClamp",
-      status: "stable",
+      // https://github.com/WICG/declarative-partial-updates/blob/main/template-mutation-observer-explainer.md
+      name: "MutationObserverActiveTemplate",
+      status: "experimental",
     },
     {
       // Support Nastaliq script. crbug.com/569667449
@@ -5282,9 +5310,21 @@
       status: "experimental",
     },
     {
+      name: "PermissionsPolicyForDedicatedWorkers",
+      status: "experimental",
+    },
+    {
       name: "PermissionsPolicyForSharedWorkers",
       status: "experimental",
       public: true,
+    },
+    {
+      name: "PermissionsPolicyForWorkers",
+      base_feature: "none",
+      implied_by: [
+        "PermissionsPolicyForDedicatedWorkers",
+        "PermissionsPolicyForSharedWorkers",
+      ],
     },
     {
       name: "PermissionsRequestRevoke",
@@ -5503,6 +5543,7 @@
     {
       // When enabled, dedicated workers can use profiler API
       name: "ProfilerAPIForDedicatedWorker",
+      origin_trial_feature_name: "JSSelfProfilingInDedicatedWorker",
       status: "experimental",
     },
     // Promisify programmatic scroll methods in Element and Window.
@@ -5605,13 +5646,6 @@
       // Defense-in-depth mitigation that strips read-back disallowed (e.g.,
       // cross-origin) content when drawing elements with html-in-canvas.
       name: "ReadBackDisallowedMitigation",
-      status: "stable",
-    },
-    {
-      // getType() on a ClipboardItem triggers the
-      // clipboard read operation, implementing lazy loading for clipboard data.
-      // Chrome status entry - https://chromestatus.com/feature/5203433409871872
-      name: "ReadClipboardDataOnClipboardItemGetType",
       status: "stable",
     },
     {
@@ -5908,6 +5942,10 @@
       origin_trial_feature_name: "RTCDiagnosticLogging",
       status: "experimental",
     },
+    {
+      name: "RTCRequireSessionDescriptionType",
+      status: "experimental",
+    },
     // Enables the use of |RTCRtpEncodingParameters.codec|
     {
       name: "RTCRtpEncodingParametersCodec",
@@ -5924,6 +5962,10 @@
     {
       name: "RTCRtpScriptTransform",
       status: "stable",
+    },
+    {
+      name: "RTCRtpScriptTransformerGenerateKeyFrame",
+      status: "experimental",
     },
     {
       name: "RTCRtpTransport",
@@ -5947,6 +5989,13 @@
       // breaking, so a ruby wraps at an earlier break opportunity first.
       // https://crbug.com/580840306
       name: "RubyOverflowWrapDeferToOuterLine",
+      status: "stable",
+    },
+    {
+      // Prevents PositionLeadingFloats from positioning floats inside ruby
+      // columns, and verifies leading float item indices match in
+      // LineBreaker::HandleFloat. https://crbug.com/589800513
+      name: "RubySkipLeadingFloats",
       status: "stable",
     },
     {
@@ -6255,6 +6304,12 @@
       status: "stable",
     },
     {
+      // Skip pseudo-element inline leaves in AbstractLineBox::PositionForPoint.
+      // See https://crbug.com/589812279
+      name: "SelectionLineSkipPseudoElement",
+      status: "stable",
+    },
+    {
       // https://issues.chromium.org/issues/40502558
       name: "SelectionRemoveRangeNotFoundError",
       status: "stable",
@@ -6534,6 +6589,12 @@
     },
     {
       name: "SkipHtmlInterchangeInForeignContent",
+      status: "stable",
+    },
+    {
+      // Kill switch for not generating ::before and ::after on images showing
+      // primary content.
+      name: "SkipImageBeforeAfterForPrimaryContent",
       status: "stable",
     },
     {
@@ -8375,6 +8436,13 @@
     {
       // Fixes an issue where Ctrl+Right Arrow skips punctuation before a newline.
       name: "WordSkipSpacesPunctuationFix",
+      status: "stable",
+    },
+    {
+      // Runs worker requestAnimationFrame callbacks directly in the BeginFrame
+      // task so that a microtask checkpoint happens between callbacks, matching
+      // window behavior. Kill switch for https://crbug.com/419327007.
+      name: "WorkerRafRunsInBeginFrameTask",
       status: "stable",
     },
     {

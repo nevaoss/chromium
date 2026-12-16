@@ -386,6 +386,7 @@ Chỉ những người có cụm mật khẩu mới đọc được dữ liệu 
 <translation id="2496180316473517155">Nhật ký duyệt web</translation>
 <translation id="250020030759455918">Trong Chrome, bạn sẽ thấy trạng thái đăng nhập, dữ liệu duyệt web và dữ liệu trang web trên <ph name="SITE_NAME" /></translation>
 <translation id="2501278716633472235">Quay lại</translation>
+<translation id="2505742559092758182">{COUNT,plural, =1{Đang tải # tệp xuống}other{Đang tải # tệp xuống}}</translation>
 <translation id="2510106555128151389">Đang cài đặt <ph name="WEBAPK_NAME" />...</translation>
 <translation id="2512234228327349533">Tìm các lựa chọn mua sản phẩm</translation>
 <translation id="2513403576141822879">Bạn có thể xem thêm tùy chọn cài đặt liên quan đến quyền riêng tư, bảo mật và hoạt động thu thập dữ liệu trong phần <ph name="BEGIN_LINK" />Đồng bộ hóa và dịch vụ của Google<ph name="END_LINK" /></translation>
@@ -530,6 +531,7 @@ Chỉ những người có cụm mật khẩu mới đọc được dữ liệu 
 <translation id="3036750288708366620"><ph name="BEGIN_LINK" />Nhận trợ giúp<ph name="END_LINK" /></translation>
 <translation id="3037177537145227281">Đang theo dõi giá</translation>
 <translation id="3037517125981011456">Hiện lời nhắc đăng nhập vào Chrome</translation>
+<translation id="3038505649933066250">Lọc theo ngày</translation>
 <translation id="3044436568790455247">Đã mở bảng "Chọn một thiết bị" trên toàn màn hình.</translation>
 <translation id="3057938290530993634">Nhấn và giữ để ghim những trang web bạn truy cập nhiều nhất, giúp dễ dàng truy cập vào lần tới</translation>
 <translation id="3060635849835183725">{BOOKMARKS_COUNT,plural, =1{<ph name="BOOKMARKS_COUNT_ONE" /> dấu trang}other{<ph name="BOOKMARKS_COUNT_MANY" /> dấu trang}}</translation>
@@ -576,6 +578,7 @@ Chỉ những người có cụm mật khẩu mới đọc được dữ liệu 
 <translation id="3243650379537999343">Vẽ</translation>
 <translation id="3244271242291266297">MM</translation>
 <translation id="3245429137663807393">Nếu bạn cũng chia sẻ báo cáo sử dụng của Chrome, các báo cáo đó sẽ bao gồm cả những URL bạn truy cập</translation>
+<translation id="3248185426436836442">Đang chờ xử lý</translation>
 <translation id="3250563604907490871">Nội dung mô tả hình ảnh sẽ tiếp tục hiển thị khi bạn kết nối Wi-Fi</translation>
 <translation id="3254409185687681395">Đánh dấu trang này</translation>
 <translation id="3265093782546847662">Tất cả trang của <ph name="DOMAIN" /></translation>
@@ -695,6 +698,7 @@ Chỉ những người có cụm mật khẩu mới đọc được dữ liệu 
 <translation id="3740290940447881599">Hãy chắc chắn rằng bạn tin tưởng trang web này</translation>
 <translation id="3740525748616366977">Không dùng được tính năng Tìm kiếm bằng giọng nói trên thiết bị này</translation>
 <translation id="3749289110408117711">Tên tệp</translation>
+<translation id="3751708358601675711">Chỉnh sửa tính năng theo dõi giá</translation>
 <translation id="3756823472711156529">Khôi phục nhóm</translation>
 <translation id="3759306015475526475">Quản lý chế độ cài đặt dữ liệu về mức sử dụng và sự cố</translation>
 <translation id="3763110477555836428">Khi bạn thanh toán bằng thẻ này, số thẻ ảo sẽ được điền để bảo vệ thông tin thật của bạn. Quản lý trong Google Wallet. <ph name="BEGIN_LINK1" />Tìm hiểu thêm về thẻ ảo<ph name="END_LINK1" /></translation>
@@ -1124,7 +1128,6 @@ Tài khoản Google của bạn có thể có các dạng nhật ký duyệt web
 <translation id="5370504953185181057"><ph name="TAB_TITLE" />, Thẻ ẩn danh đang chia sẻ được ghim</translation>
 <translation id="5375374982898812658">Bạn sẽ mất ngay quyền truy cập vào nhóm thẻ "<ph name="GROUP_NAME" />" và nhóm thẻ này sẽ bị xoá khỏi mọi thiết bị của bạn</translation>
 <translation id="537865165090710757">Lưu và chia sẻ</translation>
-<translation id="5390367025924544771"><ph name="WEBSITE_ORIGIN" /> muốn sử dụng thông tin cá nhân trong ví điện tử của bạn. Bạn chỉ nên tiếp tục nếu tin tưởng trang web này. Các trang web nguy hiểm có thể lừa bạn tiết lộ những thông tin như tên pháp lý hoặc mã số giấy tờ tuỳ thân.</translation>
 <translation id="5395376160638294582">Đảm bảo bạn luôn có thể sử dụng dữ liệu Chrome trong Tài khoản Google của mình</translation>
 <translation id="5397794290049113714">Bạn</translation>
 <translation id="539881862970320163">Đề xuất sử dụng mật khẩu mạnh. Bàn phím đang ẩn.</translation>
@@ -1136,6 +1139,7 @@ Tài khoản Google của bạn có thể có các dạng nhật ký duyệt web
 <translation id="5415871492522952905">Bạn sẽ thấy nhật ký và thẻ trên tất cả thiết bị để có thể tiếp tục làm những việc còn dang dở</translation>
 <translation id="542073632571549028"><ph name="MEMBER_FULL_NAME" /> (<ph name="EMAIL" />) sẽ mất quyền truy cập vào nhóm thẻ "<ph name="GROUP_NAME" />" ngay lập tức</translation>
 <translation id="5424588387303617268">Còn trống <ph name="GIGABYTES" /> GB</translation>
+<translation id="5430861625274552852">Hỏi về nội dung của một trang hoặc so sánh giữa các thẻ</translation>
 <translation id="543271133149552180"><ph name="TAB_TITLE" />: Thẻ ẩn danh được chọn cùng với nhiều thẻ khác và đang ở chế độ hình trong hình</translation>
 <translation id="5436928407363358055">Hãy đồng bộ hoá nhật ký và thẻ để dễ dàng xem tiếp nội dung đang xem dở</translation>
 <translation id="5438292632479953702">Tải xuống lần nữa</translation>
@@ -1172,6 +1176,7 @@ Tài khoản Google của bạn có thể có các dạng nhật ký duyệt web
 <translation id="557018954714092179">Tạo thư mục mới</translation>
 <translation id="5578795271662203820">Tìm ảnh này trên <ph name="SEARCH_ENGINE" /></translation>
 <translation id="558563010977877295">Mở một trang hoặc một tập hợp các trang cụ thể</translation>
+<translation id="5594132774273121146">Người dùng và tài khoản</translation>
 <translation id="5596627076506792578">Tuỳ chọn khác</translation>
 <translation id="5599455543593328020">Chế độ ẩn danh</translation>
 <translation id="5601180634394228718">Để xem thêm các chế độ cài đặt khác có sử dụng dữ liệu để cải thiện trải nghiệm Chrome của bạn, hãy truy cập vào <ph name="BEGIN_LINK" />Các dịch vụ của Google<ph name="END_LINK" />.</translation>
@@ -1229,6 +1234,7 @@ Tài khoản Google của bạn có thể có các dạng nhật ký duyệt web
 <translation id="583281660410589416">Không xác định</translation>
 <translation id="5833984609253377421">Chia sẻ đường liên kết</translation>
 <translation id="5839058148541733625">Trò chơi khủng long trên Chrome</translation>
+<translation id="5839059463554891940">An toàn và bảo vệ</translation>
 <translation id="5841444063256914865">Bạn vẫn muốn tải "<ph name="FILE_NAME" />" xuống?</translation>
 <translation id="5847265694842662173">Chrome đã ngăn các trang web gửi thông báo do đó là trang web lạm dụng và không còn sử dụng</translation>
 <translation id="5848257610304005265">Mở tệp PDF bằng <ph name="APP_NAME" />?</translation>
@@ -1345,7 +1351,6 @@ Ví dụ: một số trang web có thể phản hồi yêu cầu này bằng cá
 <translation id="6259107733340311168">Bảng dưới cùng chứa tuyên bố từ chối trách nhiệm về tín hiệu doanh nghiệp đã mở trên toàn màn hình</translation>
 <translation id="6260260490042862943">Kiểm soát trang web</translation>
 <translation id="6264376385120300461">Vẫn tải xuống</translation>
-<translation id="6264485186158353794">Quay lại trang an toàn</translation>
 <translation id="6267106249090587268">Thông báo <ph name="SEPARATOR" /> Chrome đã loại bỏ các quyền này do nội dung rác hoặc nội dung lừa đảo</translation>
 <translation id="6276708887952587684">Xem nguồn trang</translation>
 <translation id="62768169905160414">Sao chép khung video</translation>
@@ -1464,7 +1469,6 @@ Ví dụ: một số trang web có thể phản hồi yêu cầu này bằng cá
 <translation id="6659594942844771486">Thẻ</translation>
 <translation id="666731172850799929">Mở trong <ph name="APP_NAME" /></translation>
 <translation id="6669390930482049506">Thông báo cho tôi</translation>
-<translation id="6670742294143102726">Chọn một hoặc nhiều thẻ để thêm vào nội dung tìm kiếm</translation>
 <translation id="6671495933530132209">Sao chép ảnh</translation>
 <translation id="6672697278890207089">Nhập cụm mật khẩu của bạn</translation>
 <translation id="6675622031235530028">Giữ Ctrl+Q để thoát</translation>
@@ -1730,6 +1734,7 @@ Ví dụ: một số trang web có thể phản hồi yêu cầu này bằng cá
 <translation id="7597601275223325603">{NUMBER_OF_TABS,plural, =1{<ph name="TABS_COUNT_ONE" /> thẻ chuẩn}other{<ph name="TABS_COUNT_MANY" /> thẻ chuẩn}}</translation>
 <translation id="7603168929588204083">Ngày không hợp lệ</translation>
 <translation id="7605594153474022051">Đồng bộ hóa không hoạt động</translation>
+<translation id="7607002721634913082">Đã tạm dừng</translation>
 <translation id="7608245556672190037">Đã mở bảng chọn tham gia Chrome Finds trên toàn màn hình</translation>
 <translation id="7612619742409846846">Đã đăng nhập vào Google bằng</translation>
 <translation id="7612989789287281429">Đang đăng nhập…</translation>
@@ -1838,6 +1843,7 @@ Ví dụ: một số trang web có thể phản hồi yêu cầu này bằng cá
 <translation id="800155843932969169">Tạo và lưu trữ mật khẩu một cách an toàn, đăng nhập nhanh hơn và phát hiện các vấn đề về bảo mật mật khẩu để bảo vệ bạn</translation>
 <translation id="8004582292198964060">Trình duyệt</translation>
 <translation id="8006630792898017994">Phím cách hoặc phím Tab</translation>
+<translation id="802154636333426148">Tải xuống không thành công</translation>
 <translation id="8023190977980579548"><ph name="TAB_TITLE" />, Thẻ ẩn danh đang chia sẻ được ghim và được chọn cùng với nhiều thẻ khác</translation>
 <translation id="8025972204417227828">Thêm mới</translation>
 <translation id="8027863900915310177">Chọn vị trí lưu tệp tải xuống</translation>
@@ -1845,6 +1851,7 @@ Ví dụ: một số trang web có thể phản hồi yêu cầu này bằng cá
 <translation id="8032569120109842252">Đang theo dõi</translation>
 <translation id="8035522026858423976"><ph name="TAB_TITLE" />, Thẻ ẩn danh đã tắt tiếng được chọn</translation>
 <translation id="8036587585440959897">Một số tiện ích có thể thêm công cụ tìm kiếm vào Chrome.</translation>
+<translation id="803703704549420287">Xoá bộ lọc</translation>
 <translation id="8037750541064988519">Còn <ph name="DAYS" /> ngày</translation>
 <translation id="8037801708772278989">Vừa kiểm tra xong</translation>
 <translation id="804335162455518893">Không tìm thấy thẻ SD</translation>

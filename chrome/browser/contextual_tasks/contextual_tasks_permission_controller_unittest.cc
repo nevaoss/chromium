@@ -4,17 +4,23 @@
 
 #include "chrome/browser/contextual_tasks/contextual_tasks_permission_controller.h"
 
+#include <string>
+
+#include "base/scoped_observation.h"
 #include "base/test/bind.h"
 #include "base/test/metrics/histogram_tester.h"
+#include "base/test/scoped_feature_list.h"
 #include "base/test/task_environment.h"
 #include "base/time/time.h"
 #include "chrome/browser/content_settings/page_specific_content_settings_delegate.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_location_bar.h"
 #include "chrome/browser/contextual_tasks/mock_contextual_tasks_panel_controller.h"
+#include "chrome/browser/ui/browser_content_setting_bubble_model_delegate.h"
 #include "chrome/browser/ui/browser_window/test/mock_browser_window_interface.h"
 #include "chrome/browser/ui/content_settings/content_setting_image_model.h"
 #include "chrome/browser/ui/location_bar/location_bar_override_data.h"
 #include "chrome/browser/ui/views/permissions/chip/chip_controller.h"
+#include "chrome/browser/ui/views/permissions/chip/permission_chip_interface.h"
 #include "chrome/browser/ui/views/permissions/chip/permission_chip_theme.h"
 #include "chrome/browser/ui/views/permissions/chip/permission_dashboard_controller.h"
 #include "chrome/browser/ui/views/permissions/chip/webui_permission_chip.h"
@@ -22,6 +28,7 @@
 #include "chrome/grit/generated_resources.h"
 #include "chrome/test/base/chrome_render_view_host_test_harness.h"
 #include "components/content_settings/browser/page_specific_content_settings.h"
+#include "components/contextual_tasks/public/features.h"
 #include "components/permissions/permission_prompt.h"
 #include "components/permissions/permission_request_manager.h"
 #include "components/permissions/permission_uma_constants.h"
@@ -40,18 +47,43 @@
 
 namespace contextual_tasks {
 
+namespace {
+
+class MockPermissionChipObserver : public PermissionChipInterface::Observer {
+ public:
+  MOCK_METHOD(void, OnMousePressed, (), (override));
+};
+
+}  // namespace
+
 class ContextualTasksPermissionControllerTest
     : public ChromeRenderViewHostTestHarness {
  public:
-  ContextualTasksPermissionControllerTest()
+  explicit ContextualTasksPermissionControllerTest(
+      bool enable_rearchitecture = true)
       : ChromeRenderViewHostTestHarness(
-            base::test::TaskEnvironment::TimeSource::MOCK_TIME) {}
-
+            base::test::TaskEnvironment::TimeSource::MOCK_TIME) {
+    if (enable_rearchitecture) {
+      feature_list_.InitAndEnableFeature(
+          kContextualTasksSidePanelRearchitecture);
+    } else {
+      feature_list_.InitAndDisableFeature(
+          kContextualTasksSidePanelRearchitecture);
+    }
+  }
   void SetUp() override {
     ChromeRenderViewHostTestHarness::SetUp();
 
     ON_CALL(mock_browser_window_, GetUnownedUserDataHost())
         .WillByDefault(testing::ReturnRef(unowned_user_data_host_));
+    ON_CALL(testing::Const(mock_browser_window_), GetUnownedUserDataHost())
+        .WillByDefault(testing::ReturnRef(unowned_user_data_host_));
+
+    mock_panel_controller_ =
+        std::make_unique<testing::NiceMock<MockContextualTasksPanelController>>(
+            &mock_browser_window_);
+    ON_CALL(*mock_panel_controller_, IsPanelOpenForContextualTask())
+        .WillByDefault(testing::Return(true));
 
     controller_ = std::make_unique<ContextualTasksPermissionController>(
         &mock_browser_window_);
@@ -61,6 +93,7 @@ class ContextualTasksPermissionControllerTest
 
   void TearDown() override {
     controller_.reset();
+    mock_panel_controller_.reset();
     ChromeRenderViewHostTestHarness::TearDown();
   }
 
@@ -68,13 +101,20 @@ class ContextualTasksPermissionControllerTest
     return controller_.get();
   }
 
+  MockContextualTasksPanelController& mock_panel_controller() {
+    return *mock_panel_controller_;
+  }
+
   MockBrowserWindowInterface* mock_browser_window() {
     return &mock_browser_window_;
   }
 
  private:
+  base::test::ScopedFeatureList feature_list_;
   ui::UnownedUserDataHost unowned_user_data_host_;
   testing::NiceMock<MockBrowserWindowInterface> mock_browser_window_;
+  std::unique_ptr<testing::NiceMock<MockContextualTasksPanelController>>
+      mock_panel_controller_;
   std::unique_ptr<ContextualTasksPermissionController> controller_;
 };
 
@@ -198,6 +238,27 @@ TEST_F(ContextualTasksPermissionControllerTest, ForwardsChipInteractions) {
   controller()->OnChipPointerExited(
       toolbar_ui_api::mojom::LhsChipIdentifier::kPermissionRequest);
   EXPECT_FALSE(request_chip->IsMouseHovered());
+
+  testing::StrictMock<MockPermissionChipObserver> request_observer;
+  testing::StrictMock<MockPermissionChipObserver> indicator_observer;
+  base::ScopedObservation<PermissionChipInterface,
+                          PermissionChipInterface::Observer>
+      request_observation(&request_observer);
+  base::ScopedObservation<PermissionChipInterface,
+                          PermissionChipInterface::Observer>
+      indicator_observation(&indicator_observer);
+  request_observation.Observe(request_chip);
+  indicator_observation.Observe(dashboard->indicator_chip());
+
+  EXPECT_CALL(request_observer, OnMousePressed());
+  controller()->OnChipMousePressed(
+      toolbar_ui_api::mojom::LhsChipIdentifier::kPermissionRequest);
+  testing::Mock::VerifyAndClearExpectations(&request_observer);
+
+  EXPECT_CALL(indicator_observer, OnMousePressed());
+  controller()->OnChipMousePressed(
+      toolbar_ui_api::mojom::LhsChipIdentifier::kPermissionIndicator);
+  testing::Mock::VerifyAndClearExpectations(&indicator_observer);
 }
 
 // Switching the active task invalidates the chips' tokens even if their
@@ -543,19 +604,17 @@ TEST_F(ContextualTasksPermissionControllerTest,
   histogram_tester.ExpectTotalCount("ContextualTasks.PermissionChip.Impression",
                                     5);
 
-  // When a panel controller is present and the side panel is closed, state
-  // pushes do not record impressions and reset the last-seen chip type so that
-  // re-opening the side panel records the visible chip.
-  testing::NiceMock<MockContextualTasksPanelController> mock_panel_controller(
-      mock_browser_window());
-  ON_CALL(mock_panel_controller, IsPanelOpenForContextualTask())
+  // When the side panel is closed, state pushes do not record impressions and
+  // reset the last-seen chip type so that re-opening the side panel records the
+  // visible chip.
+  ON_CALL(mock_panel_controller(), IsPanelOpenForContextualTask())
       .WillByDefault(testing::Return(false));
   indicator_chip->SetTheme(PermissionChipTheme::kInUseActivityIndicator);
   task_environment()->RunUntilIdle();
   histogram_tester.ExpectTotalCount("ContextualTasks.PermissionChip.Impression",
                                     5);
 
-  ON_CALL(mock_panel_controller, IsPanelOpenForContextualTask())
+  ON_CALL(mock_panel_controller(), IsPanelOpenForContextualTask())
       .WillByDefault(testing::Return(true));
   controller()->PushStateToWebUI();
   task_environment()->RunUntilIdle();
@@ -619,11 +678,7 @@ TEST_F(ContextualTasksPermissionControllerTest,
   const GURL url("https://example.com");
   std::unique_ptr<content::WebContents> toolbar_web_contents =
       CreateTestWebContents();
-  testing::NiceMock<MockContextualTasksPanelController> mock_panel_controller(
-      mock_browser_window());
-  ON_CALL(mock_panel_controller, IsPanelOpenForContextualTask())
-      .WillByDefault(testing::Return(true));
-  ON_CALL(mock_panel_controller, GetToolbarWebContents())
+  ON_CALL(mock_panel_controller(), GetToolbarWebContents())
       .WillByDefault(testing::Return(toolbar_web_contents.get()));
 
   ContextualTasksLocationBar* location_bar =
@@ -742,15 +797,13 @@ TEST_F(
       web_contents(),
       std::make_unique<PageSpecificContentSettingsDelegate>(web_contents()));
 
-  // Even if cached toolbar WebContents exist from a prior open, a closed side
-  // panel has no live view to deliver screen-reader alerts.
+  // While the side panel is closed, `CanAnnounceAlert()` is false and indicator
+  // updates (along with `Show` metrics) are suppressed completely.
   std::unique_ptr<content::WebContents> toolbar_web_contents =
       CreateTestWebContents();
-  testing::NiceMock<MockContextualTasksPanelController> mock_panel_controller(
-      mock_browser_window());
-  ON_CALL(mock_panel_controller, IsPanelOpenForContextualTask())
+  ON_CALL(mock_panel_controller(), IsPanelOpenForContextualTask())
       .WillByDefault(testing::Return(false));
-  ON_CALL(mock_panel_controller, GetToolbarWebContents())
+  ON_CALL(mock_panel_controller(), GetToolbarWebContents())
       .WillByDefault(testing::Return(toolbar_web_contents.get()));
 
   ContextualTasksLocationBar* location_bar =
@@ -764,6 +817,21 @@ TEST_F(
   pscs->OnMediaStreamPermissionSet(
       url, {content_settings::PageSpecificContentSettings::kMicrophoneAccessed,
             content_settings::PageSpecificContentSettings::kMicrophoneBlocked});
+
+  EXPECT_FALSE(
+      location_bar->permission_dashboard()->indicator_chip()->GetVisible());
+  histogram_tester.ExpectTotalCount(
+      "Permissions.ActivityIndicator.LHS.AudioCapture.Show", 0);
+
+  // When the panel is open before `GetToolbarWebContents()` is ready,
+  // `CanAnnounceAlert()` remains false: the indicator updates once without
+  // flipping `AccessibilityWasNotified()`.
+  ON_CALL(mock_panel_controller(), IsPanelOpenForContextualTask())
+      .WillByDefault(testing::Return(true));
+  ON_CALL(mock_panel_controller(), GetToolbarWebContents())
+      .WillByDefault(testing::Return(nullptr));
+  EXPECT_FALSE(location_bar->CanAnnounceAlert());
+  controller()->RefreshContentSettingsIcons();
 
   PermissionDashboardController* dashboard_controller =
       location_bar->GetPermissionDashboardController();
@@ -895,9 +963,7 @@ TEST_F(ContextualTasksPermissionControllerTest,
   // timer keeps running.
   std::unique_ptr<content::WebContents> toolbar_web_contents =
       CreateTestWebContents();
-  testing::NiceMock<MockContextualTasksPanelController> mock_panel_controller(
-      mock_browser_window());
-  ON_CALL(mock_panel_controller, GetToolbarWebContents())
+  ON_CALL(mock_panel_controller(), GetToolbarWebContents())
       .WillByDefault(testing::Return(toolbar_web_contents.get()));
   permissions::PermissionRequestManager::CreateForWebContents(web_contents());
   FakePermissionPromptDelegate fake_delegate(web_contents(), url);
@@ -936,6 +1002,119 @@ TEST_F(ContextualTasksPermissionControllerTest,
   EXPECT_EQ(quiet_delegate.prompt_shown_count(), 0);
   EXPECT_TRUE(chip_controller->is_collapse_timer_running_for_testing());
   chip_controller->ResetPermissionPromptChip();
+}
+
+class ContextualTasksPermissionControllerRearchitectureDisabledTest
+    : public ContextualTasksPermissionControllerTest {
+ public:
+  ContextualTasksPermissionControllerRearchitectureDisabledTest()
+      : ContextualTasksPermissionControllerTest(
+            /*enable_rearchitecture=*/false) {}
+};
+
+TEST_F(ContextualTasksPermissionControllerRearchitectureDisabledTest,
+       DoesNotCreateLocationBarOrOverrideData) {
+  EXPECT_EQ(controller()->GetLocationBarForTesting(), nullptr);
+  EXPECT_EQ(
+      location_bar::LocationBarOverrideData::FromWebContents(web_contents()),
+      nullptr);
+  EXPECT_EQ(location_bar::GetLocationBarForWebContents(web_contents()),
+            nullptr);
+
+  base::HistogramTester histogram_tester;
+  const GURL url("https://example.com");
+  NavigateAndCommit(url);
+  content_settings::PageSpecificContentSettings::CreateForWebContents(
+      web_contents(),
+      std::make_unique<PageSpecificContentSettingsDelegate>(web_contents()));
+  content_settings::PageSpecificContentSettings* pscs =
+      content_settings::PageSpecificContentSettings::GetForFrame(
+          web_contents()->GetPrimaryMainFrame());
+  ASSERT_TRUE(pscs);
+  pscs->OnMediaStreamPermissionSet(
+      url, {content_settings::PageSpecificContentSettings::kMicrophoneAccessed,
+            content_settings::PageSpecificContentSettings::kMicrophoneBlocked});
+
+  EXPECT_FALSE(pscs->IsIndicatorVisible(ContentSettingsType::MEDIASTREAM_MIC));
+  histogram_tester.ExpectTotalCount(
+      "Permissions.ActivityIndicator.LHS.AudioCapture.Show", 0);
+
+  controller()->Update(nullptr);
+  controller()->Update(web_contents());
+  task_environment()->RunUntilIdle();
+
+  controller()->OnChipClicked(
+      toolbar_ui_api::mojom::LhsChipIdentifier::kPermissionRequest,
+      /*is_mouse_interaction=*/true, /*state_token=*/0);
+  histogram_tester.ExpectTotalCount("ContextualTasks.PermissionChip.Impression",
+                                    0);
+  histogram_tester.ExpectTotalCount("ContextualTasks.PermissionChip.Click", 0);
+
+  controller()->UnregisterWebContents(web_contents());
+  EXPECT_EQ(
+      location_bar::LocationBarOverrideData::FromWebContents(web_contents()),
+      nullptr);
+}
+
+TEST_F(ContextualTasksPermissionControllerTest,
+       LocationBarResolvesBubbleModelDelegate) {
+  ContextualTasksLocationBar* location_bar =
+      controller()->GetLocationBarForTesting();
+  ASSERT_TRUE(location_bar);
+
+  EXPECT_EQ(location_bar->GetContentSettingBubbleModelDelegate(), nullptr);
+  BrowserContentSettingBubbleModelDelegate bubble_model_delegate(
+      mock_browser_window());
+  ContentSettingBubbleModelDelegate* delegate =
+      location_bar->GetContentSettingBubbleModelDelegate();
+  ASSERT_NE(delegate, nullptr);
+
+  EXPECT_CALL(
+      mock_panel_controller(),
+      OpenUrlInNewTab(GURL("https://support.google.com/chrome/answer/3220216")))
+      .Times(1);
+  delegate->ShowLearnMorePage(ContentSettingsType::NOTIFICATIONS);
+}
+
+TEST_F(ContextualTasksPermissionControllerTest,
+       IndicatorAnnouncementOmitsAddressBarHint) {
+  std::unique_ptr<content::WebContents> toolbar_web_contents =
+      CreateTestWebContents();
+  ON_CALL(mock_panel_controller(), GetToolbarWebContents())
+      .WillByDefault(testing::Return(toolbar_web_contents.get()));
+
+  ContextualTasksLocationBar* location_bar =
+      controller()->GetLocationBarForTesting();
+  ASSERT_TRUE(location_bar);
+  ASSERT_TRUE(location_bar->CanAnnounceAlert());
+  EXPECT_FALSE(location_bar->ShouldAnnounceAddressBarHint());
+
+  const std::u16string expected_announcement =
+      l10n_util::GetStringUTF16(IDS_MICROPHONE_BLOCKED);
+  const std::u16string address_bar_hint =
+      l10n_util::GetStringUTF16(IDS_A11Y_OMNIBOX_CHIP_HINT);
+  ASSERT_FALSE(expected_announcement.empty());
+  ASSERT_FALSE(address_bar_hint.empty());
+
+  std::u16string captured_announcement;
+  EXPECT_CALL(mock_panel_controller(), AnnounceAlert(testing::_))
+      .WillOnce(testing::SaveArg<0>(&captured_announcement));
+
+  const GURL url("https://example.com");
+  NavigateAndCommit(url);
+  content_settings::PageSpecificContentSettings::CreateForWebContents(
+      web_contents(),
+      std::make_unique<PageSpecificContentSettingsDelegate>(web_contents()));
+  content_settings::PageSpecificContentSettings* pscs =
+      content_settings::PageSpecificContentSettings::GetForFrame(
+          web_contents()->GetPrimaryMainFrame());
+  ASSERT_TRUE(pscs);
+  pscs->OnMediaStreamPermissionSet(
+      url, {content_settings::PageSpecificContentSettings::kMicrophoneAccessed,
+            content_settings::PageSpecificContentSettings::kMicrophoneBlocked});
+
+  EXPECT_EQ(captured_announcement, expected_announcement);
+  EXPECT_EQ(captured_announcement.find(address_bar_hint), std::u16string::npos);
 }
 
 }  // namespace contextual_tasks

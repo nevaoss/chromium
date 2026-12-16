@@ -55,7 +55,9 @@
 #include "components/autofill/content/renderer/form_autofill_util.h"
 #include "components/autofill/content/renderer/form_cache.h"
 #include "components/autofill/content/renderer/form_submission_tracker.h"
+#if !BUILDFLAG(IS_ANDROID)
 #include "components/autofill/content/renderer/javascript_autofill_tracker.h"
+#endif
 #include "components/autofill/content/renderer/password_autofill_agent.h"
 #include "components/autofill/content/renderer/password_generation_agent.h"
 #include "components/autofill/content/renderer/suggestion_properties.h"
@@ -211,8 +213,7 @@ bool ShowPredictions(const WebDocument& document,
         "\nform id: ",
         base::UTF16ToUTF8(form.data.id_attribute()),
         "\nform button titles: ",
-        base::UTF16ToUTF8(GetButtonTitlesString(form_util::GetButtonTitles(
-            form_element, /*button_titles_cache=*/nullptr))),
+        base::UTF16ToUTF8(GetButtonTitlesString(form.data.button_titles())),
         "\nfield frame token: ",
         frame_token.ToString(),
         "\nform renderer id: ",
@@ -564,11 +565,15 @@ AutofillAgent::AutofillAgent(
       password_generation_agent_(std::move(password_generation_agent)),
       replace_form_element_observer_(base::FeatureList::IsEnabled(
           features::kAutofillReplaceFormElementObserver)),
-      email_verification_handler_(this),
+      email_verification_handler_(this)
+#if !BUILDFLAG(IS_ANDROID)
+      ,
       javascript_autofill_tracker_(
           render_frame->GetWebFrame(),
           base::BindRepeating(&AutofillAgent::OnJavaScriptAutofillDetected,
-                              base::Unretained(this))) {
+                              base::Unretained(this)))
+#endif
+{
   render_frame->GetWebFrame()->SetAutofillClient(this);
   if (password_autofill_agent_) {
     password_autofill_agent_->Init(this);
@@ -597,7 +602,6 @@ void AutofillAgent::BindPendingReceiver(
 }
 
 void AutofillAgent::EnableCustomFormControlScripts(
-    int32_t world_id,
     blink::AssociatedInterfaceRegistry& registry) {
   CHECK(base::FeatureList::IsEnabled(
       features::kAutofillCustomFormControlScripts));
@@ -605,7 +609,7 @@ void AutofillAgent::EnableCustomFormControlScripts(
     return;
   }
   custom_form_control_agent_ =
-      std::make_unique<CustomFormControlAgent>(this, world_id, registry);
+      std::make_unique<CustomFormControlAgent>(this, registry);
 }
 
 CustomFormControlScriptExecutor*
@@ -629,6 +633,7 @@ void AutofillAgent::Reset() {
   last_queried_element_id_ = {};
   is_popup_possibly_visible_ = false;
   form_cache_.Reset();
+  button_titles_cache_.clear();
   is_dom_content_loaded_ = false;
   select_option_change_batch_timer_.clear();
   datalist_option_change_batch_timer_.Stop();
@@ -641,7 +646,9 @@ void AutofillAgent::Reset() {
   input_warnings_.has_warned = false;
   input_warnings_.remove_listeners.clear();
   email_verification_handler_.Reset();
+#if !BUILDFLAG(IS_ANDROID)
   javascript_autofill_tracker_.Reset();
+#endif
   // Runs Blink's observer disconnection closure
   // (`VisibilityObserver::Disconnect()`) before being reset.
   form_element_intersection_observer_.RunAndReset();
@@ -864,16 +871,6 @@ void AutofillAgent::FocusedElementChanged(
     autofill_driver->FocusOnNonFormField();
     handle_focus_change();
   }
-
-  // TODO(crbug.com/370301890): Notify PasswordAutofillAgent about
-  // focus-on-non-form-field elements. This is a temporary hack and must be
-  // moved to PasswordAutofillAgent::FocusedElementChanged().
-  if (base::FeatureList::IsEnabled(
-          features::kAutofillAtMemorySupportContenteditableOnAndroid) &&
-      password_autofill_agent_) {
-    password_autofill_agent_->FocusedElementChangedWithCustomSemantics(
-        new_focused_element, /*pass_key=*/{});
-  }
 }
 
 void AutofillAgent::ObserveCaret(WebElement element) {
@@ -948,7 +945,9 @@ void AutofillAgent::OnDestruct() {
     custom_form_control_agent_->OnDestruct();
   }
   weak_ptr_factory_.InvalidateWeakPtrs();
+#if !BUILDFLAG(IS_ANDROID)
   javascript_autofill_tracker_.Reset();
+#endif
   base::SingleThreadTaskRunner::GetCurrentDefault()->DeleteSoon(FROM_HERE,
                                                                 this);
 }
@@ -1124,14 +1123,13 @@ void AutofillAgent::OnSelectControlSelectionChanged(
   }
 }
 
-bool AutofillAgent::DidReceiveKeyDown(const WebElement& element,
-                                      const WebKeyboardEvent& event) {
-  DCHECK(form_util::MaybeWasOwnedByFrame(element, unsafe_render_frame()));
+void AutofillAgent::TextFieldDidReceiveKeyDown(
+    const WebInputElement& input_element,
+    const WebKeyboardEvent& event) {
+  DCHECK(form_util::MaybeWasOwnedByFrame(input_element, unsafe_render_frame()));
 
-  if (auto input_element = element.DynamicTo<WebInputElement>();
-      input_element && input_element.IsTextField() &&
-      (event.windows_key_code == ui::VKEY_DOWN ||
-       event.windows_key_code == ui::VKEY_UP)) {
+  if (event.windows_key_code == ui::VKEY_DOWN ||
+      event.windows_key_code == ui::VKEY_UP) {
     // Arrow Down/Up on text-type <input> opens the classical Autofill popup.
     std::optional<PasswordSuggestionRequest> password_request =
         password_autofill_agent_
@@ -1144,10 +1142,7 @@ bool AutofillAgent::DidReceiveKeyDown(const WebElement& element,
         input_element,
         AutofillSuggestionTriggerSource::kTextFieldDidReceiveKeyDown,
         /*form_cache=*/{}, password_request);
-    return false;  // Do not prevent default.
   }
-
-  return false;
 }
 
 void AutofillAgent::OpenTextDataListChooser(const WebInputElement& element) {
@@ -2271,7 +2266,9 @@ void AutofillAgent::DidReceiveLeftMouseDownOrGestureTapInNode(
 
 void AutofillAgent::DidReceiveLeftPointerDownBeforeDispatch(
     const blink::WebNode& target_node) {
+#if !BUILDFLAG(IS_ANDROID)
   javascript_autofill_tracker_.HandlePointerdown(target_node);
+#endif
 }
 
 void AutofillAgent::SelectControlSelectionChanged(
@@ -2434,7 +2431,9 @@ void AutofillAgent::JavaScriptSetValue(WebFormControlElement element,
                                        const WebString& old_value,
                                        bool was_autofilled,
                                        bool value_changed) {
+#if !BUILDFLAG(IS_ANDROID)
   javascript_autofill_tracker_.OnJavaScriptSetValue(element, old_value);
+#endif
 
   if (!form_util::IsAccessible(element) || !value_changed) {
     return;
@@ -2495,6 +2494,7 @@ mojom::AutofillDriver* AutofillAgent::unsafe_autofill_driver() {
   return autofill_driver_.get();
 }
 
+#if !BUILDFLAG(IS_ANDROID)
 void AutofillAgent::OnJavaScriptAutofillDetected(
     blink::WebFormControlElement trigger_field,
     std::vector<mojom::JavaScriptFieldModificationPtr> field_modifications,
@@ -2511,5 +2511,6 @@ void AutofillAgent::OnJavaScriptAutofillDetected(
     }
   }
 }
+#endif
 
 }  // namespace autofill

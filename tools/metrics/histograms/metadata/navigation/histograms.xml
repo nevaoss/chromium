@@ -880,7 +880,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Navigation.CommitRenderFrame" units="ms"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>rakina@chromium.org</owner>
   <owner>chrome-security-architecture@google.com</owner>
   <summary>
@@ -1283,26 +1283,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Navigation.GestureTransition.{Scenario}"
-    enum="NavigationRequestSchemeType" expires_after="M140">
-  <owner>lazzzis@google.com</owner>
-  <owner>clank-app-team@google.com</owner>
-  <summary>
-    Record the scheme type of the new commit when a new commit happens
-    {Scenario}.
-  </summary>
-  <token key="Scenario">
-    <variant name="NewCommitInPrimaryMainFrame"
-        summary="in primary main frame"/>
-    <variant name="NewCommitWhileDisplayingCanceledAnimation"
-        summary="while a canceled animation is displaying"/>
-    <variant name="NewCommitWhileDisplayingCrossFadeAnimation"
-        summary="while a cross fade animation is displaying"/>
-    <variant name="NewCommitWhileWaitingForNewRendererToDraw"
-        summary="while waiting for new renderer to draw"/>
-  </token>
-</histogram>
-
 <histogram name="Navigation.GetFrameHostForNavigation" units="ms"
     expires_after="2027-05-09">
   <owner>rakina@chromium.org</owner>
@@ -1444,7 +1424,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Navigation.IsGuest" enum="NavigationIsGuest"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>alexmos@chromium.org</owner>
   <owner>creis@chromium.org</owner>
   <owner>wjmaclean@chromium.org</owner>
@@ -1493,7 +1473,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Navigation.IsSameSiteInstance{NavigationFrameType}"
-    enum="NavigationIsSameSiteInstance" expires_after="2027-01-24">
+    enum="NavigationIsSameSiteInstance" expires_after="2027-05-23">
   <owner>arthursonzogni@chromium.org</owner>
   <owner>clamy@chromium.org</owner>
   <owner>nasko@chromium.org</owner>
@@ -1684,7 +1664,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Navigation.MainframeSameDocumentNavigationCommitToPresentFirstFrame"
-    units="ms" expires_after="2027-03-21">
+    units="ms" expires_after="2027-05-23">
   <owner>liuwilliam@chromium.org</owner>
   <owner>chrome-seamless-core@google.com</owner>
   <summary>
@@ -2024,20 +2004,6 @@ chromium-metrics-reviews@google.com.
     <variant name="OnReceiveResponse"/>
   </token>
   <token key="FrameType" variants="FrameTypes"/>
-</histogram>
-
-<histogram name="Navigation.ReadyToCommitUntilCommit2{NavigationTypeTiming}"
-    units="ms" expires_after="2023-03-05">
-  <owner>clamy@chromium.org</owner>
-  <owner>nasko@chromium.org</owner>
-  <summary>
-    The time needed to commit a navigation once it is ready to commit. This is
-    the time between ReadyToCommit and DidFinishNavigation (for a navigation
-    that commits).
-
-    Warning: this histogram was expired after M85 and brought back 2021-04-13;
-    data may be missing. {NavigationTypeTiming}
-  </summary>
 </histogram>
 
 <histogram name="Navigation.RegisterNavigationThrottlesTime.{FrameType}"
@@ -2998,7 +2964,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Navigation.URLLoader.HasClientHintsControllerDelegate"
-    enum="Boolean" expires_after="2027-03-21">
+    enum="Boolean" expires_after="2027-05-23">
   <owner>yyanagisawa@chromium.org</owner>
   <owner>chrome-loading@google.com</owner>
   <summary>
@@ -3728,7 +3694,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Prerender.Experimental.ActivationTransitionMismatch{PreloadingTriggerType}"
-    enum="NavigationPageTransitionDecodedType" expires_after="2027-03-16">
+    enum="NavigationPageTransitionDecodedType" expires_after="2027-05-23">
   <owner>nhiroki@chromium.org</owner>
   <owner>chrome-prerendering@google.com</owner>
   <summary>

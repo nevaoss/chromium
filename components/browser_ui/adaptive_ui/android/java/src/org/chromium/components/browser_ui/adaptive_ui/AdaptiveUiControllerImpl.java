@@ -11,9 +11,11 @@ import org.chromium.base.DeviceInfo;
 import org.chromium.base.metrics.RecordHistogram;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
+import org.chromium.components.browser_ui.adaptive_ui.AdaptiveUiProperties.Delegate;
 import org.chromium.components.browser_ui.bottomsheet.BottomSheetController;
 import org.chromium.ui.base.WindowAndroid;
 import org.chromium.ui.modaldialog.ModalDialogManager;
+import org.chromium.ui.modelutil.PropertyModel;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -31,8 +33,9 @@ import java.util.Set;
  * <p>Each {@link #show} creates one {@link Presenter} ({@link AdaptiveUiDialogCoordinator} or
  * {@link AdaptiveUiSheetCoordinator}) for the entry. This class keeps no queue: the container
  * ({@link ModalDialogManager} or {@link BottomSheetController}) owns the queue, and the coordinator
- * may wait in it. This class picks the container and turns the coordinator's callbacks into {@link
- * AdaptiveUiObserver} calls.
+ * may wait in it. This class picks the container and forwards the coordinator's callbacks to the
+ * entry's {@link AdaptiveUiProperties#DELEGATE} ({@link Delegate#onShown} and {@link
+ * Delegate#onDismissed}).
  */
 @NullMarked
 public final class AdaptiveUiControllerImpl implements AdaptiveUiController {
@@ -145,22 +148,20 @@ public final class AdaptiveUiControllerImpl implements AdaptiveUiController {
                     recordDismissalMetrics(container, reason, dismissedBeforeShown);
                     notifyDismissed(entry, reason);
                 };
+        PropertyModel model = entry.getPropertyModel();
         Presenter presenter =
                 container == AdaptiveUiContainer.MODAL_DIALOG
                         ? new AdaptiveUiDialogCoordinator(
                                 mContext,
-                                entry.getPropertyModel(),
+                                model,
                                 entry.getScope(),
                                 mModalDialogManager,
                                 onShown,
                                 onDismissed)
                         : new AdaptiveUiSheetCoordinator(
                                 mContext,
-                                entry.getPropertyModel(),
+                                model,
                                 entry.getScope(),
-                                entry.isSheetUserInitiated(),
-                                entry.getSheetUserCriticalFeature(),
-                                entry.getSheetInitialState(),
                                 mBottomSheetController,
                                 onShown,
                                 onDismissed);
@@ -226,12 +227,12 @@ public final class AdaptiveUiControllerImpl implements AdaptiveUiController {
     }
 
     private static void notifyShown(AdaptiveUiEntry entry, @AdaptiveUiContainer int container) {
-        AdaptiveUiObserver observer = entry.getObserver();
-        if (observer != null) observer.onShown(container);
+        Delegate delegate = entry.getPropertyModel().get(AdaptiveUiProperties.DELEGATE);
+        if (delegate != null) delegate.onShown(container);
     }
 
     private static void notifyDismissed(AdaptiveUiEntry entry, @DismissReason int reason) {
-        AdaptiveUiObserver observer = entry.getObserver();
-        if (observer != null) observer.onDismissed(reason);
+        Delegate delegate = entry.getPropertyModel().get(AdaptiveUiProperties.DELEGATE);
+        if (delegate != null) delegate.onDismissed(reason);
     }
 }

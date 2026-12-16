@@ -203,7 +203,7 @@ source_set("impl") {
 
   if (is_chromeos) {
     deps += [
-      "//chromeos/strings",
+      "//chromeos/resources:strings",
       "//chromeos/ui/frame",
     ]
   }
@@ -265,7 +265,7 @@ if (toolkit_views) {
       "//components/bookmarks/browser",
       "//components/bookmarks/common",
       "//components/bookmarks/test",
-      "//components/enterprise/isolated_mode",
+      "//components/enterprise/isolated_mode:test_support",
       "//components/favicon/core/test:test_support",
       "//components/history/core/common",
       "//components/prefs",
@@ -318,6 +318,7 @@ if (toolkit_views) {
       "//chrome/test:test_support",
       "//components/bookmarks/browser",
       "//components/bookmarks/test",
+      "//components/enterprise/isolated_mode:test_support",
       "//components/history/core/common",
       "//components/prefs",
       "//components/signin/public/base",

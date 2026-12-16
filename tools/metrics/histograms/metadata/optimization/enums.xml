@@ -158,6 +158,16 @@ chromium-metrics-reviews@google.com.
   <int value="9" label="Failed to load library"/>
 </enum>
 
+<!-- LINT.IfChange(OnDeviceModelRegistrationMode) -->
+
+<enum name="OnDeviceModelRegistrationMode">
+  <int value="0" label="ForegroundOnDemand"/>
+  <int value="1" label="DeferredMeteredConnection"/>
+  <int value="2" label="PassiveBackground"/>
+</enum>
+
+<!-- LINT.ThenChange(//components/optimization_guide/core/model_execution/manifest_broker/manifest_asset_manager.h:OnDeviceModelRegistrationMode) -->
+
 <!-- LINT.IfChange(OnDeviceModelUninstallReason) -->
 
 <enum name="OnDeviceModelUninstallReason">
@@ -208,6 +218,18 @@ chromium-metrics-reviews@google.com.
   <int value="3" label="Failed with transient error"/>
   <int value="4" label="Failed with persistent error"/>
 </enum>
+
+<!-- LINT.IfChange(OptimizationGuideAndroidManifestLoadResult) -->
+
+<enum name="OptimizationGuideAndroidManifestLoadResult">
+  <int value="0" label="Success"/>
+  <int value="1" label="File read failed"/>
+  <int value="2" label="Config parse failed"/>
+  <int value="3" label="Missing model execution feature"/>
+  <int value="4" label="Unexpected model execution feature"/>
+</enum>
+
+<!-- LINT.ThenChange(//components/optimization_guide/core/model_execution/android/android_manifest.h:LoadResult) -->
 
 <enum name="OptimizationGuideExecutionStatus">
   <int value="0" label="Unknown"/>

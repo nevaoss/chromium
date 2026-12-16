@@ -4,7 +4,7 @@
 
 import 'chrome://organizer-panel.top-chrome/organizer_panel.js';
 
-import {INITIAL_ITEM_COUNT, organizerPanelBrowserProxyFactory, OrganizerPanelPageHandlerRemote, OrganizerSectionMenuOption, OrganizerSectionToggleAction, SearchApiProxyImpl} from 'chrome://organizer-panel.top-chrome/organizer_panel.js';
+import {INITIAL_ITEM_COUNT, OrganizerPanelAction, organizerPanelBrowserProxyFactory, OrganizerPanelPageHandlerRemote, OrganizerSectionMenuOption, OrganizerSectionToggleAction, SearchApiProxyImpl, SectionId} from 'chrome://organizer-panel.top-chrome/organizer_panel.js';
 import type {OrganizerListSectionElement, OrganizerListSectionItem, OrganizerListSectionItemElement, OrganizerPanelPageRemote} from 'chrome://organizer-panel.top-chrome/organizer_panel.js';
 import type {CrCollapseElement} from 'chrome://resources/cr_elements/cr_collapse/cr_collapse.js';
 import {html} from 'chrome://resources/lit/v3_0/lit.rollup.js';
@@ -18,7 +18,6 @@ import {TestSearchApiProxy} from './test_search_api_proxy.js';
 import {TestSectionDelegate} from './test_section_delegate.js';
 
 suite('OrganizerListSectionTest', () => {
-  const originalMatchMedia = window.matchMedia;
   let listSection: OrganizerListSectionElement;
   let mockHandler: TestMock<OrganizerPanelPageHandlerRemote>&
       OrganizerPanelPageHandlerRemote;
@@ -45,7 +44,6 @@ suite('OrganizerListSectionTest', () => {
 
   teardown(() => {
     document.body.innerHTML = window.trustedTypes!.emptyHTML;
-    window.matchMedia = originalMatchMedia;
   });
 
   test('renders header and items from delegate', async () => {
@@ -106,8 +104,8 @@ suite('OrganizerListSectionTest', () => {
       {title: ['Tab 3'], description: [{text: 'tab3.com'}]},
       {title: ['Tab 4'], description: [{text: 'tab4.com'}]},
     ];
-    listSection.delegate =
-        new TestSectionDelegate('Open Tabs', items, undefined, 'open-tabs');
+    listSection.delegate = new TestSectionDelegate(
+        'Open Tabs', items, undefined, SectionId.kOpenTabs);
     await microtasksFinished();
 
     const header = listSection.$.header;
@@ -129,7 +127,8 @@ suite('OrganizerListSectionTest', () => {
     assertFalse(itemsContainer.opened);
     assertEquals(1, mockHandler.getCallCount('setSectionExpanded'));
     assertDeepEquals(
-        ['open-tabs', false], mockHandler.getArgs('setSectionExpanded')[0]);
+        [SectionId.kOpenTabs, false],
+        mockHandler.getArgs('setSectionExpanded')[0]);
 
     header.$.expandButton.click();
     await microtasksFinished();
@@ -138,7 +137,8 @@ suite('OrganizerListSectionTest', () => {
     assertTrue(itemsContainer.opened);
     assertEquals(2, mockHandler.getCallCount('setSectionExpanded'));
     assertDeepEquals(
-        ['open-tabs', true], mockHandler.getArgs('setSectionExpanded')[1]);
+        [SectionId.kOpenTabs, true],
+        mockHandler.getArgs('setSectionExpanded')[1]);
   });
 
   test(
@@ -149,14 +149,15 @@ suite('OrganizerListSectionTest', () => {
         const items: Array<OrganizerListSectionItem<unknown>> = [
           {title: ['Tab 1'], description: [{text: 'tab1.com'}]},
         ];
-        listSection.delegate =
-            new TestSectionDelegate('Open Tabs', items, undefined, 'open-tabs');
+        listSection.delegate = new TestSectionDelegate(
+            'Open Tabs', items, undefined, SectionId.kOpenTabs);
         await microtasksFinished();
 
         const header = listSection.$.header;
         const itemsContainer =
             listSection.shadowRoot.querySelector<CrCollapseElement>('#items')!;
-        assertEquals('open-tabs', mockHandler.getArgs('getSectionState')[0]);
+        assertEquals(
+            SectionId.kOpenTabs, mockHandler.getArgs('getSectionState')[0]);
         assertFalse(header.expanded);
         assertFalse(itemsContainer.opened);
         assertEquals(0, mockHandler.getCallCount('setSectionExpanded'));
@@ -168,8 +169,8 @@ suite('OrganizerListSectionTest', () => {
         const items: Array<OrganizerListSectionItem<unknown>> = [
           {title: ['Tab 1'], description: [{text: 'tab1.com'}]},
         ];
-        listSection.delegate =
-            new TestSectionDelegate('Open Tabs', items, undefined, 'open-tabs');
+        listSection.delegate = new TestSectionDelegate(
+            'Open Tabs', items, undefined, SectionId.kOpenTabs);
         await microtasksFinished();
 
         const header = listSection.$.header;
@@ -179,7 +180,7 @@ suite('OrganizerListSectionTest', () => {
         assertTrue(itemsContainer.opened);
 
         remotePage.onSectionsStateChanged(
-            {'open-tabs': {expanded: false, showAll: false}});
+            {[SectionId.kOpenTabs]: {expanded: false, showAll: false}});
         await microtasksFinished();
 
         assertFalse(header.expanded);
@@ -187,7 +188,7 @@ suite('OrganizerListSectionTest', () => {
         assertEquals(0, mockHandler.getCallCount('setSectionExpanded'));
 
         remotePage.onSectionsStateChanged(
-            {'open-tabs': {expanded: true, showAll: false}});
+            {[SectionId.kOpenTabs]: {expanded: true, showAll: false}});
         await microtasksFinished();
 
         assertTrue(header.expanded);
@@ -205,8 +206,8 @@ suite('OrganizerListSectionTest', () => {
           {title: ['Tab 4'], description: [{text: 'tab4.com'}]},
           {title: ['Tab 5'], description: [{text: 'tab5.com'}]},
         ];
-        listSection.delegate =
-            new TestSectionDelegate('Open Tabs', items, undefined, 'open-tabs');
+        listSection.delegate = new TestSectionDelegate(
+            'Open Tabs', items, undefined, SectionId.kOpenTabs);
         await microtasksFinished();
 
         const header = listSection.$.header;
@@ -229,7 +230,8 @@ suite('OrganizerListSectionTest', () => {
         assertEquals(5, renderedItems.length);
         assertEquals(1, mockHandler.getCallCount('setSectionShowAll'));
         assertDeepEquals(
-            ['open-tabs', true], mockHandler.getArgs('setSectionShowAll')[0]);
+            [SectionId.kOpenTabs, true],
+            mockHandler.getArgs('setSectionShowAll')[0]);
         assertTrue(header.showAll);
 
         header.$.menuButton.click();
@@ -242,7 +244,8 @@ suite('OrganizerListSectionTest', () => {
         assertEquals(INITIAL_ITEM_COUNT, renderedItems.length);
         assertEquals(2, mockHandler.getCallCount('setSectionShowAll'));
         assertDeepEquals(
-            ['open-tabs', false], mockHandler.getArgs('setSectionShowAll')[1]);
+            [SectionId.kOpenTabs, false],
+            mockHandler.getArgs('setSectionShowAll')[1]);
         assertFalse(header.showAll);
 
         listSection.searchQuery = 'Tab';
@@ -271,8 +274,8 @@ suite('OrganizerListSectionTest', () => {
           {title: ['Tab 4']},
           {title: ['Tab 5']},
         ];
-        listSection.delegate =
-            new TestSectionDelegate('Open Tabs', items, undefined, 'open-tabs');
+        listSection.delegate = new TestSectionDelegate(
+            'Open Tabs', items, undefined, SectionId.kOpenTabs);
         await microtasksFinished();
 
         let renderedItems = listSection.shadowRoot.querySelectorAll(
@@ -293,7 +296,7 @@ suite('OrganizerListSectionTest', () => {
           {title: ['Tab 5']},
         ];
         listSection.delegate = new TestSectionDelegate(
-            'Open Tabs', oneAudioItems, undefined, 'open-tabs');
+            'Open Tabs', oneAudioItems, undefined, SectionId.kOpenTabs);
         await microtasksFinished();
 
         renderedItems = listSection.shadowRoot.querySelectorAll(
@@ -317,7 +320,7 @@ suite('OrganizerListSectionTest', () => {
           {title: ['Tab 5']},
         ];
         listSection.delegate = new TestSectionDelegate(
-            'Open Tabs', fourAudioItems, undefined, 'open-tabs');
+            'Open Tabs', fourAudioItems, undefined, SectionId.kOpenTabs);
         await microtasksFinished();
 
         renderedItems = listSection.shadowRoot.querySelectorAll(
@@ -338,7 +341,7 @@ suite('OrganizerListSectionTest', () => {
           {title: ['Tab 1']},
         ];
         listSection.delegate = new TestSectionDelegate(
-            'Open Tabs', fiveAudioItems, undefined, 'open-tabs');
+            'Open Tabs', fiveAudioItems, undefined, SectionId.kOpenTabs);
         await microtasksFinished();
 
         renderedItems = listSection.shadowRoot.querySelectorAll(
@@ -357,7 +360,7 @@ suite('OrganizerListSectionTest', () => {
           {title: ['Audio Tab 1'], alwaysShow: true},
         ];
         listSection.delegate = new TestSectionDelegate(
-            'Open Tabs', trailingAudioItems, undefined, 'open-tabs');
+            'Open Tabs', trailingAudioItems, undefined, SectionId.kOpenTabs);
         await microtasksFinished();
 
         renderedItems = listSection.shadowRoot.querySelectorAll(
@@ -379,7 +382,7 @@ suite('OrganizerListSectionTest', () => {
           {title: ['Tab 4']},
         ];
         listSection.delegate = new TestSectionDelegate(
-            'Open Tabs', interleavedItems, undefined, 'open-tabs');
+            'Open Tabs', interleavedItems, undefined, SectionId.kOpenTabs);
         await microtasksFinished();
 
         renderedItems = listSection.shadowRoot.querySelectorAll(
@@ -403,13 +406,14 @@ suite('OrganizerListSectionTest', () => {
           {title: ['Tab 4'], description: [{text: 'tab4.com'}]},
           {title: ['Tab 5'], description: [{text: 'tab5.com'}]},
         ];
-        listSection.delegate =
-            new TestSectionDelegate('Open Tabs', items, undefined, 'open-tabs');
+        listSection.delegate = new TestSectionDelegate(
+            'Open Tabs', items, undefined, SectionId.kOpenTabs);
         await microtasksFinished();
 
         const renderedItems = listSection.shadowRoot.querySelectorAll(
             'organizer-list-section-item');
-        assertEquals('open-tabs', mockHandler.getArgs('getSectionState')[0]);
+        assertEquals(
+            SectionId.kOpenTabs, mockHandler.getArgs('getSectionState')[0]);
         assertEquals(5, renderedItems.length);
         assertEquals(0, mockHandler.getCallCount('setSectionShowAll'));
         assertTrue(listSection.$.header.showAll);
@@ -425,8 +429,8 @@ suite('OrganizerListSectionTest', () => {
           {title: ['Tab 4'], description: [{text: 'tab4.com'}]},
           {title: ['Tab 5'], description: [{text: 'tab5.com'}]},
         ];
-        listSection.delegate =
-            new TestSectionDelegate('Open Tabs', items, undefined, 'open-tabs');
+        listSection.delegate = new TestSectionDelegate(
+            'Open Tabs', items, undefined, SectionId.kOpenTabs);
         await microtasksFinished();
 
         let renderedItems = listSection.shadowRoot.querySelectorAll(
@@ -435,7 +439,7 @@ suite('OrganizerListSectionTest', () => {
         assertFalse(listSection.$.header.showAll);
 
         remotePage.onSectionsStateChanged(
-            {'open-tabs': {expanded: true, showAll: true}});
+            {[SectionId.kOpenTabs]: {expanded: true, showAll: true}});
         await microtasksFinished();
 
         renderedItems = listSection.shadowRoot.querySelectorAll(
@@ -445,7 +449,7 @@ suite('OrganizerListSectionTest', () => {
         assertTrue(listSection.$.header.showAll);
 
         remotePage.onSectionsStateChanged(
-            {'open-tabs': {expanded: true, showAll: false}});
+            {[SectionId.kOpenTabs]: {expanded: true, showAll: false}});
         await microtasksFinished();
 
         renderedItems = listSection.shadowRoot.querySelectorAll(
@@ -967,7 +971,7 @@ suite('OrganizerListSectionTest', () => {
           {title: ['Tab Group 4']},
         ];
         listSection.delegate = new TestSectionDelegate(
-            'Tab groups', items, zeroState, 'tab-groups', true);
+            'Tab groups', items, zeroState, SectionId.kTabGroups, true);
         await microtasksFinished();
 
         const itemsContainer =
@@ -1027,33 +1031,44 @@ suite('OrganizerListSectionTest', () => {
   });
 
   test('records ToggleAction and MenuAction histograms', async () => {
-    listSection.delegate =
-        new TestSectionDelegate('Open Tabs', [{title: ['Tab 1']}]);
-    await microtasksFinished();
-
-    const header = listSection.$.header;
-    const toggleHistogram = 'Tabs.Organizer.Section.OpenTabs.ToggleAction';
-    header.$.expandButton.click();
-    await microtasksFinished();
-    assertEquals(
-        1,
-        metrics.count(toggleHistogram, OrganizerSectionToggleAction.COLLAPSE));
-
-    header.$.expandButton.click();
-    await microtasksFinished();
-    assertEquals(
-        1, metrics.count(toggleHistogram, OrganizerSectionToggleAction.EXPAND));
-
-    const menuHistogram = 'Tabs.Organizer.Section.OpenTabs.MenuAction';
-    for (const [button, option] of [
-             [header.$.showAllButton, OrganizerSectionMenuOption.SHOW_ALL],
-             [header.$.showSomeButton, OrganizerSectionMenuOption.SHOW_SOME],
+    for (const [sectionId, histogramName] of [
+             [SectionId.kCrossDeviceTabs, 'CrossDeviceTabs'],
+             [SectionId.kOpenTabs, 'OpenTabs'],
+             [SectionId.kRecentlyClosed, 'RecentlyClosed'],
+             [SectionId.kTabGroups, 'TabGroups'],
     ] as const) {
-      header.$.menuButton.click();
+      listSection.delegate = new TestSectionDelegate(
+          histogramName, [{title: ['Tab 1']}], undefined, sectionId);
       await microtasksFinished();
-      button.click();
+
+      const header = listSection.$.header;
+      const toggleHistogram =
+          `Tabs.Organizer.Section.${histogramName}.ToggleAction`;
+      header.$.expandButton.click();
       await microtasksFinished();
-      assertEquals(1, metrics.count(menuHistogram, option));
+      assertEquals(
+          1,
+          metrics.count(
+              toggleHistogram, OrganizerSectionToggleAction.COLLAPSE));
+
+      header.$.expandButton.click();
+      await microtasksFinished();
+      assertEquals(
+          1,
+          metrics.count(toggleHistogram, OrganizerSectionToggleAction.EXPAND));
+
+      const menuHistogram =
+          `Tabs.Organizer.Section.${histogramName}.MenuAction`;
+      for (const [button, option] of [
+               [header.$.showAllButton, OrganizerSectionMenuOption.SHOW_ALL],
+               [header.$.showSomeButton, OrganizerSectionMenuOption.SHOW_SOME],
+      ] as const) {
+        header.$.menuButton.click();
+        await microtasksFinished();
+        button.click();
+        await microtasksFinished();
+        assertEquals(1, metrics.count(menuHistogram, option));
+      }
     }
   });
 
@@ -1110,14 +1125,14 @@ suite('OrganizerListSectionTest', () => {
     mockHandler.setPromiseResolveFor(
         'getSectionState', {state: {expanded: false, showAll: false}});
     listSection.delegate = new TestSectionDelegate(
-        'Open Tabs', [{title: ['Tab 1']}], undefined, 'open-tabs');
+        'Open Tabs', [{title: ['Tab 1']}], undefined, SectionId.kOpenTabs);
     await microtasksFinished();
 
     remotePage.onSectionsStateChanged(
-        {'open-tabs': {expanded: true, showAll: true}});
+        {[SectionId.kOpenTabs]: {expanded: true, showAll: true}});
     await microtasksFinished();
     remotePage.onSectionsStateChanged(
-        {'open-tabs': {expanded: false, showAll: false}});
+        {[SectionId.kOpenTabs]: {expanded: false, showAll: false}});
     await microtasksFinished();
 
     listSection.searchQuery = 'Tab';
@@ -1178,14 +1193,10 @@ suite('OrganizerListSectionTest', () => {
             0,
             metrics.count(
                 'Tabs.Organizer.WebUI.IndexOfSwitchTabInFilteredList'));
-        assertEquals(
-            1,
-            metrics.count(
-                'Tabs.Organizer.WebUI.TimeToSwitchTabInUnfilteredList'));
-        assertEquals(
-            0,
-            metrics.count(
-                'Tabs.Organizer.WebUI.TimeToSwitchTabInFilteredList'));
+        assertEquals(1, mockHandler.getCallCount('recordTimeToAction'));
+        assertDeepEquals(
+            [OrganizerPanelAction.kSwitchTab, false],
+            mockHandler.getArgs('recordTimeToAction')[0]);
 
         listItems[2]!.shadowRoot.querySelector<HTMLElement>(
                                     '#actionButton')!.click();
@@ -1198,13 +1209,10 @@ suite('OrganizerListSectionTest', () => {
             0,
             metrics.count(
                 'Tabs.Organizer.WebUI.IndexOfCloseTabInFilteredList'));
-        assertEquals(
-            1,
-            metrics.count(
-                'Tabs.Organizer.WebUI.TimeToCloseTabInUnfilteredList'));
-        assertEquals(
-            0,
-            metrics.count('Tabs.Organizer.WebUI.TimeToCloseTabInFilteredList'));
+        assertEquals(2, mockHandler.getCallCount('recordTimeToAction'));
+        assertDeepEquals(
+            [OrganizerPanelAction.kCloseTab, false],
+            mockHandler.getArgs('recordTimeToAction')[1]);
 
         // Filter items and verify filtered index and time are recorded.
         listSection.searchQuery = 'YouTube';
@@ -1219,10 +1227,10 @@ suite('OrganizerListSectionTest', () => {
             1,
             metrics.count(
                 'Tabs.Organizer.WebUI.IndexOfSwitchTabInFilteredList', 1));
-        assertEquals(
-            1,
-            metrics.count(
-                'Tabs.Organizer.WebUI.TimeToSwitchTabInFilteredList'));
+        assertEquals(3, mockHandler.getCallCount('recordTimeToAction'));
+        assertDeepEquals(
+            [OrganizerPanelAction.kSwitchTab, true],
+            mockHandler.getArgs('recordTimeToAction')[2]);
 
         listItems[0]!.shadowRoot.querySelector<HTMLElement>(
                                     '#actionButton')!.click();
@@ -1231,9 +1239,10 @@ suite('OrganizerListSectionTest', () => {
             1,
             metrics.count(
                 'Tabs.Organizer.WebUI.IndexOfCloseTabInFilteredList', 0));
-        assertEquals(
-            1,
-            metrics.count('Tabs.Organizer.WebUI.TimeToCloseTabInFilteredList'));
+        assertEquals(4, mockHandler.getCallCount('recordTimeToAction'));
+        assertDeepEquals(
+            [OrganizerPanelAction.kCloseTab, true],
+            mockHandler.getArgs('recordTimeToAction')[3]);
       });
 
   test(
@@ -1268,55 +1277,18 @@ suite('OrganizerListSectionTest', () => {
             0,
             metrics.count(
                 'Tabs.Organizer.WebUI.IndexOfSwitchTabInUnfilteredList'));
-        assertEquals(
-            0,
-            metrics.count(
-                'Tabs.Organizer.WebUI.TimeToCloseTabInUnfilteredList'));
-        assertEquals(
-            0,
-            metrics.count(
-                'Tabs.Organizer.WebUI.TimeToSwitchTabInUnfilteredList'));
+        assertEquals(0, mockHandler.getCallCount('recordTimeToAction'));
 
         listItems[0]!.click();
         assertEquals(
             1,
             metrics.count(
                 'Tabs.Organizer.WebUI.IndexOfSwitchTabInUnfilteredList', 0));
-        assertEquals(
-            1,
-            metrics.count(
-                'Tabs.Organizer.WebUI.TimeToSwitchTabInUnfilteredList'));
+        assertEquals(1, mockHandler.getCallCount('recordTimeToAction'));
+        assertDeepEquals(
+            [OrganizerPanelAction.kSwitchTab, false],
+            mockHandler.getArgs('recordTimeToAction')[0]);
       });
-
-  test('sets no-animation on cr-collapse for reduced motion', async () => {
-    const reducedMotionQuery =
-        Object.assign(new EventTarget(), {matches: true});
-    window.matchMedia = (query: string) => {
-      if (query === '(prefers-reduced-motion: reduce)') {
-        return reducedMotionQuery as unknown as MediaQueryList;
-      }
-      return originalMatchMedia.call(window, query);
-    };
-
-    document.body.innerHTML = window.trustedTypes!.emptyHTML;
-    const section = document.createElement('organizer-list-section');
-    document.body.appendChild(section);
-    await microtasksFinished();
-
-    const itemsContainer =
-        section.shadowRoot.querySelector<CrCollapseElement>('#items')!;
-    assertTrue(itemsContainer.noAnimation);
-
-    reducedMotionQuery.matches = false;
-    reducedMotionQuery.dispatchEvent(new Event('change'));
-    await microtasksFinished();
-    assertFalse(itemsContainer.noAnimation);
-
-    reducedMotionQuery.matches = true;
-    reducedMotionQuery.dispatchEvent(new Event('change'));
-    await microtasksFinished();
-    assertTrue(itemsContainer.noAnimation);
-  });
 
   test('defers delegate init until connected to DOM', async () => {
     const detachedSection = document.createElement('organizer-list-section');

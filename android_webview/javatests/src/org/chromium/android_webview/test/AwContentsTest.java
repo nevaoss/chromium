@@ -12,9 +12,11 @@ import static org.chromium.android_webview.test.OnlyRunIn.ProcessMode.MULTI_PROC
 import static org.chromium.android_webview.test.OnlyRunIn.ProcessMode.SINGLE_PROCESS;
 
 import android.annotation.SuppressLint;
+import android.app.Activity;
 import android.content.ComponentCallbacks2;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.content.Intent;
 import android.content.MutableContextWrapper;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -83,6 +85,10 @@ import org.chromium.base.test.util.Features;
 import org.chromium.base.test.util.HistogramWatcher;
 import org.chromium.base.test.util.MaxAndroidSdkLevel;
 import org.chromium.base.test.util.MinAndroidSdkLevel;
+import org.chromium.components.content_capture.ContentCaptureConsumer;
+import org.chromium.components.content_capture.ContentCaptureFrame;
+import org.chromium.components.content_capture.FrameSession;
+import org.chromium.components.content_capture.OnscreenContentProvider;
 import org.chromium.components.signin.GAIAServiceType;
 import org.chromium.content_public.browser.test.util.RenderProcessHostUtils;
 import org.chromium.content_public.browser.test.util.TouchCommon;
@@ -936,7 +942,7 @@ public class AwContentsTest extends AwParameterizedTest {
     /**
      * Verifies that SharedWorker is not exposed in WebView.
      *
-     * Note: It is OK to delete this test if you are consciously enabling SharedWorker in WebView
+     * <p>Note: It is OK to delete this test if you are consciously enabling SharedWorker in WebView
      * and have fixed related issues. For example, see crbug.com/575037727.
      */
     @Test
@@ -2216,6 +2222,102 @@ public class AwContentsTest extends AwParameterizedTest {
     @Test
     @MediumTest
     @Feature({"AndroidWebView"})
+    public void testReparentAwContentsContentCapture() throws Throwable {
+        mActivityTestRule.startBrowserProcess();
+        TestAwContentsClient client = new TestAwContentsClient();
+        AwTestContainerView oldView =
+                mActivityTestRule.createAwTestContainerViewOnMainSync(client, false);
+        CallbackHelper capturedHelper = new CallbackHelper();
+
+        ThreadUtils.runOnUiThreadBlocking(
+                () -> {
+                    AwContents awContents = oldView.getAwContents();
+                    OnscreenContentProvider provider =
+                            new OnscreenContentProvider(
+                                    oldView.getContext(), oldView, awContents.getWebContents());
+                    // On devices with a platform ContentCapture service, PlatformContentCapture-
+                    // Consumer retains the old View's ContentCaptureSession (and thus Activity).
+                    // Add a consumer referencing oldView so this leak check runs even on devices
+                    // without a ContentCapture service enabled.
+                    provider.addConsumer(
+                            new ContentCaptureConsumer() {
+                                @Override
+                                public void onContentCaptureFlushed(
+                                        FrameSession parentFrame,
+                                        ContentCaptureFrame contentCaptureFrame) {}
+
+                                @Override
+                                public void onContentCaptured(
+                                        FrameSession parentFrame,
+                                        ContentCaptureFrame contentCaptureFrame) {
+                                    capturedHelper.notifyCalled();
+                                }
+
+                                @Override
+                                public void onContentUpdated(
+                                        FrameSession parentFrame,
+                                        ContentCaptureFrame contentCaptureFrame) {}
+
+                                @Override
+                                public void onSessionRemoved(FrameSession session) {}
+
+                                @Override
+                                public void onContentRemoved(
+                                        FrameSession session, long[] removedIds) {}
+
+                                @Override
+                                public void onTitleUpdated(ContentCaptureFrame mainFrame) {}
+
+                                @Override
+                                public void onFaviconUpdated(ContentCaptureFrame mainFrame) {}
+
+                                @Override
+                                public boolean shouldCapture(String[] urls) {
+                                    return oldView.getContext() != null;
+                                }
+                            });
+                    awContents.setOnscreenContentProvider(provider);
+                });
+
+        mActivityTestRule.loadDataSync(
+                oldView.getAwContents(),
+                client.getOnPageFinishedHelper(),
+                "<html><body><p>Hello</p></body></html>",
+                "text/html",
+                false);
+        capturedHelper.waitForCallback(0);
+
+        AwTestContainerView newView = mActivityTestRule.reparentAwContents(oldView);
+        Assert.assertNotNull(newView);
+    }
+
+    @Test
+    @SmallTest
+    @Feature({"AndroidWebView"})
+    public void testAdoptCancelsPendingIntents() throws Throwable {
+        mActivityTestRule.startBrowserProcess();
+        AwTestContainerView oldView =
+                mActivityTestRule.createAwTestContainerViewOnMainSync(mContentsClient);
+        AwContents awContents = oldView.getAwContents();
+        List<Integer> results = new ArrayList<>();
+        // AwTestContainerView doesn't actually start an Activity, so the request stays pending.
+        ThreadUtils.runOnUiThreadBlocking(
+                () ->
+                        Assert.assertTrue(
+                                awContents.startActivityForResult(
+                                        new Intent(),
+                                        (resultCode, data) -> results.add(resultCode))));
+
+        // The result would be delivered to the old container view, so moving the AwContents to
+        // another Activity cancels the request.
+        mActivityTestRule.reparentAwContents(oldView);
+        ThreadUtils.runOnUiThreadBlocking(
+                () -> Assert.assertEquals(List.of(Activity.RESULT_CANCELED), results));
+    }
+
+    @Test
+    @MediumTest
+    @Feature({"AndroidWebView"})
     public void testAdoptPreservesSizeUntilLaidOut() throws Throwable {
         mActivityTestRule.startBrowserProcess();
         List<Pair<Integer, Integer>> sizes = new ArrayList<>();
@@ -2272,6 +2374,35 @@ public class AwContentsTest extends AwParameterizedTest {
                     laidOutView.layout(0, 0, 300, 200);
                     newView.getAwContents().adopt(laidOutView, newView.getInternalAccessDelegate());
                     Assert.assertEquals(List.of(Pair.create(300, 200)), sizes);
+                });
+    }
+
+    @Test
+    @SmallTest
+    @Feature({"AndroidWebView"})
+    public void testAdoptAttachedContainer() throws Throwable {
+        mActivityTestRule.startBrowserProcess();
+        AwTestContainerView oldView =
+                mActivityTestRule.createAwTestContainerViewOnMainSync(mContentsClient);
+        FrameLayout attachedView =
+                ThreadUtils.runOnUiThreadBlocking(
+                        () -> {
+                            FrameLayout view = new FrameLayout(mActivityTestRule.getActivity());
+                            mActivityTestRule.getActivity().addView(view);
+                            return view;
+                        });
+        CriteriaHelper.pollUiThread(attachedView::isAttachedToWindow);
+
+        ThreadUtils.runOnUiThreadBlocking(
+                () -> {
+                    ((ViewGroup) oldView.getParent()).removeView(oldView);
+                    oldView.getAwContents()
+                            .adopt(attachedView, oldView.getInternalAccessDelegate());
+                    Assert.assertSame(
+                            attachedView,
+                            oldView.getAwContents()
+                                    .getViewAndroidDelegateForTesting()
+                                    .getContainerView());
                 });
     }
 

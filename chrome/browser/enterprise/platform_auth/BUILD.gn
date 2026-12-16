@@ -88,6 +88,7 @@ source_set("unit_tests") {
       "extensible_enterprise_sso_entra_unittest.mm",
       "extensible_enterprise_sso_metadata_unittest.cc",
       "extensible_enterprise_sso_prefs_handler_unittest.cc",
+      "extensible_enterprise_sso_provider_mac_unittest.mm",
       "platform_auth_proxying_url_loader_factory_unittest.cc",
       "scoped_cf_prefs_observer_override.cc",
       "scoped_cf_prefs_observer_override.h",
@@ -121,6 +122,7 @@ if (!is_android) {
 
     if (is_win || is_mac) {
       sources += [
+        "platform_auth_navigation_throttle_browsertest.cc",
         "platform_auth_policy_observer_browsertest.cc",
         "platform_auth_provider_manager_browsertest.cc",
       ]
@@ -137,6 +139,7 @@ if (!is_android) {
     if (is_mac) {
       sources += [
         "extensible_enterprise_sso_okta_browsertest.mm",
+        "extensible_enterprise_sso_origin_filtering_browsertest.mm",
         "extensible_enterprise_sso_provider_mac_browsertest.mm",
         "scoped_cf_prefs_observer_override.cc",
         "scoped_cf_prefs_observer_override.h",
@@ -157,6 +160,7 @@ if (is_android) {
 
     sources = [
       "entra_sso_android_browsertest.cc",
+      "platform_auth_navigation_throttle_browsertest.cc",
       "platform_auth_policy_observer_browsertest.cc",
       "platform_auth_provider_manager_browsertest.cc",
     ]

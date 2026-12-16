@@ -69,6 +69,8 @@ std::string_view CreationReasonToString(
       return "ContextMenu";
     case OmniboxPopupPresenterBase::CreationReason::kOmniboxFocus:
       return "OmniboxFocus";
+    case OmniboxPopupPresenterBase::CreationReason::kOmniboxFocusWithoutContent:
+      return "OmniboxFocusWithoutContent";
     case OmniboxPopupPresenterBase::CreationReason::kAfterWindowPresentation:
       return "AfterWindowPresentation";
   }
@@ -84,6 +86,7 @@ bool IsPrewarm(OmniboxPopupPresenterBase::CreationReason reason) {
       return true;
     case OmniboxPopupPresenterBase::CreationReason::kShow:
     case OmniboxPopupPresenterBase::CreationReason::kContextMenu:
+    case OmniboxPopupPresenterBase::CreationReason::kOmniboxFocusWithoutContent:
       return false;
   }
 }
@@ -488,9 +491,7 @@ OmniboxPopupPresenterBase::GetOrCreateWebUIContent(CreationReason reason) {
   }
   if (pool_client_) {
     if (IsPrewarm(reason)) {
-      if (pool_client_->HasSharedWebUIContent()) {
-        pool_client_->RecordContentSource(
-            OmniboxPopupWebUIPoolClient::ContentSource::kPrewarmSkipped);
+      if (pool_client_->SkipPrewarmIfSharedContentExists()) {
         return nullptr;
       }
     } else if (auto* content = pool_client_->TakeAndAdoptIdleWebUIContents(
@@ -565,6 +566,13 @@ OmniboxPopupWebUIBaseContent* OmniboxPopupPresenterBase::AdoptWebUIContents(
   return GetWebUIContent();
 }
 
+views::Widget* OmniboxPopupPresenterBase::GetBrowserWidget() const {
+  // In macOS immersive fullscreen the location bar's widget is a
+  // non-activatable overlay, not the browser window's widget.
+  views::Widget* widget = presenter_delegate_->GetLocationBarWidget();
+  return widget ? widget->GetTopLevelWidget() : nullptr;
+}
+
 // static
 OmniboxPopupPresenterBase::WebUIContentCreationStrategy
 OmniboxPopupPresenterBase::GetWebUIContentCreationStrategy(
@@ -599,10 +607,8 @@ void OmniboxPopupPresenterBase::ApplyWebUIContentCreationStrategy(
   // Joins the profile's pool before prewarming, so that prewarming can see the
   // other windows' popups. `location_bar_` is null in unit tests.
   if (location_bar_) {
-    views::Widget* widget = presenter_delegate_->GetLocationBarWidget();
     pool_client_ = OmniboxPopupWebUIPoolClient::CreateIfSharingEnabled(
-        *this, location_bar_->GetProfile(),
-        widget ? widget->GetTopLevelWidget() : nullptr);
+        *this, location_bar_->GetProfile());
   }
   switch (strategy) {
     case WebUIContentCreationStrategy::kEager:
@@ -623,12 +629,12 @@ OmniboxPopupPresenterBase::CreateWebUIContent(
   return nullptr;
 }
 
+bool OmniboxPopupPresenterBase::NeedsWebUIContentBeforeShow() const {
+  return false;
+}
+
 void OmniboxPopupPresenterBase::CreateWebUIContentAfterWindowPresentation() {
-  views::Widget* widget = delegate().GetLocationBarWidget();
-  // Key on the browser window's widget rather than the macOS immersive
-  // fullscreen overlay that may host the location bar.
-  views::Widget* browser_widget =
-      widget ? widget->GetTopLevelWidget() : nullptr;
+  views::Widget* browser_widget = GetBrowserWidget();
   if (!browser_widget) {
     // `Show()` and the other callers of `GetOrCreateWebUIContent()` still
     // create the content when they need it.
@@ -668,6 +674,20 @@ void OmniboxPopupPresenterBase::OnBrowserWindowPresented() {
 
 void OmniboxPopupPresenterBase::OnOmniboxFocused() {
   omnibox_focused_ = true;
+  // A presenter whose popup can't create its page in `Show()` takes or creates
+  // one here if it has none: it skipped prewarming, or another window took its
+  // popup or the pool dropped it. Such presenters create their content eagerly
+  // and don't wait for the window's first frame.
+  if (NeedsWebUIContentBeforeShow() && pool_client_) {
+    if (!GetWebUIContent()) {
+      pool_client_->RequestWebUIContents(base::BindOnce(
+          base::IgnoreResult(
+              &OmniboxPopupPresenterBase::GetOrCreateWebUIContent),
+          weak_factory_.GetWeakPtr(),
+          CreationReason::kOmniboxFocusWithoutContent));
+    }
+    return;
+  }
   // A window that opens with its omnibox focused gets here before its first
   // frame. Creating the content then would put the popup's WebContents back on
   // the window's critical path, so `OnBrowserWindowPresented()` creates it.
@@ -902,6 +922,12 @@ void OmniboxPopupPresenterBase::PrimaryPageChanged(content::Page& page) {
   }
 }
 
+void OmniboxPopupPresenterBase::DidStopLoading() {
+  if (pool_client_) {
+    pool_client_->OnWebUIContentsLoaded();
+  }
+}
+
 void OmniboxPopupPresenterBase::OnEmbeddedPermissionDialogChanged(
     bool is_showing,
     const gfx::Size& prompt_size) {
@@ -989,16 +1015,6 @@ void OmniboxPopupPresenterBase::UnregisterBlocker() {
 
 void OmniboxPopupPresenterBase::OnFileSelectionClosed() {}
 
-std::optional<OmniboxPopupHost::FocusStateToRestore>
-OmniboxPopupPresenterBase::TakeFocusStateToRestoreAfterModalDialog() {
-  return std::nullopt;
-}
-
-views::Widget* OmniboxPopupPresenterBase::GetBrowserWidget() {
-  views::Widget* widget = delegate().GetLocationBarWidget();
-  return widget ? widget->GetTopLevelWidget() : nullptr;
-}
-
 bool OmniboxPopupPresenterBase::IsBrowserOrPopupActive() {
   views::Widget* browser_widget = GetBrowserWidget();
   if (!browser_widget) {
@@ -1078,4 +1094,8 @@ void OmniboxPopupPresenterBase::ResetContentHeightForTabSwitch() {
     // painting while WebUI updates matches for the new tab.
     OnContentHeightChanged(1);
   }
+}
+
+bool OmniboxPopupPresenterBase::DeferReshowPopup() {
+  return false;
 }

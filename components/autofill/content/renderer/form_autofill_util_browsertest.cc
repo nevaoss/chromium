@@ -112,17 +112,20 @@ using ::testing::Values;
 using ::testing::ValuesIn;
 using ::testing::WithParamInterface;
 
-class ScopedRangeGroupFeature {
+class ScopedWebRuntimeFeature {
  public:
-  ScopedRangeGroupFeature() {
-    blink::WebRuntimeFeatures::EnableFeatureFromString("RangeGroup", true);
+  explicit ScopedWebRuntimeFeature(std::string_view name) : name_(name) {
+    blink::WebRuntimeFeatures::EnableFeatureFromString(name_, true);
   }
-  ScopedRangeGroupFeature(const ScopedRangeGroupFeature&) = delete;
-  ScopedRangeGroupFeature& operator=(const ScopedRangeGroupFeature&) = delete;
+  ScopedWebRuntimeFeature(const ScopedWebRuntimeFeature&) = delete;
+  ScopedWebRuntimeFeature& operator=(const ScopedWebRuntimeFeature&) = delete;
 
-  ~ScopedRangeGroupFeature() {
-    blink::WebRuntimeFeatures::EnableFeatureFromString("RangeGroup", false);
+  ~ScopedWebRuntimeFeature() {
+    blink::WebRuntimeFeatures::EnableFeatureFromString(name_, false);
   }
+
+ private:
+  const std::string name_;
 };
 
 struct AutofillFieldUtilCase {
@@ -347,7 +350,7 @@ class FormAutofillUtilsTest : public content::RenderViewTest {
 // Tests that some form control types are extracted by ExtractFormData() and
 // others are not.
 TEST_F(FormAutofillUtilsTest, ExtractFormData_FormControlTypes) {
-  ScopedRangeGroupFeature scoped_range_group;
+  ScopedWebRuntimeFeature scoped_range_group("RangeGroup");
   LoadHTML(R"(
     <form id=form-id>
       <!-- These form controls are not extracted. -->
@@ -864,7 +867,8 @@ TEST_F(FormAutofillUtilsTest, GetButtonTitles) {
   WebFormElement form_target = GetFormElementById(GetDocument(), "target");
   ButtonTitlesCache cache;
 
-  ButtonTitleList actual = GetButtonTitles(form_target, &cache);
+  ButtonTitleList actual = GetButtonTitles(
+      form_target, GetOwnedFormControls(GetDocument(), form_target), &cache);
 
   ButtonTitleList expected = {
       {u"Sign Up", ButtonTitleType::BUTTON_ELEMENT_SUBMIT_TYPE}};
@@ -887,7 +891,8 @@ TEST_F(FormAutofillUtilsTest, GetButtonTitles_TooLongTitle) {
   WebFormElement form_target = GetFormElementById(GetDocument(), "target");
   ButtonTitlesCache cache;
 
-  ButtonTitleList actual = GetButtonTitles(form_target, &cache);
+  ButtonTitleList actual = GetButtonTitles(
+      form_target, GetOwnedFormControls(GetDocument(), form_target), &cache);
 
   int total_length = 0;
   for (const auto& [title, title_type] : actual) {
@@ -917,8 +922,9 @@ TEST_F(FormAutofillUtilsTest, GetButtonTitles_NoCache) {
 
   ButtonTitleList expected = {
       {u"Sign Up", ButtonTitleType::BUTTON_ELEMENT_SUBMIT_TYPE}};
-  ButtonTitleList actual =
-      GetButtonTitles(form_target, /*button_titles_cache=*/nullptr);
+  ButtonTitleList actual = GetButtonTitles(
+      form_target, GetOwnedFormControls(GetDocument(), form_target),
+      /*button_titles_cache=*/nullptr);
   EXPECT_EQ(expected, actual);
 }
 
@@ -927,7 +933,8 @@ TEST_F(FormAutofillUtilsTest, GetButtonTitles_NoForm) {
   // list and not crash.
   WebFormElement form;
   ASSERT_FALSE(form);
-  EXPECT_EQ(GetButtonTitles(form, /*button_titles_cache=*/nullptr).size(), 0u);
+  EXPECT_EQ(GetButtonTitles(form, {}, /*button_titles_cache=*/nullptr).size(),
+            0u);
 }
 
 TEST_F(FormAutofillUtilsTest,
@@ -945,14 +952,86 @@ TEST_F(FormAutofillUtilsTest,
   LoadHTML(kHtml);
   const WebFormElement form_target =
       GetFormElementById(GetDocument(), "target");
-  const ButtonTitleList actual =
-      GetButtonTitles(form_target, /*button_titles_cache=*/nullptr);
+  const ButtonTitleList actual = GetButtonTitles(
+      form_target, GetOwnedFormControls(GetDocument(), form_target),
+      /*button_titles_cache=*/nullptr);
 
   EXPECT_THAT(actual,
               ElementsAre(Pair(u"Create account", ButtonTitleType::HYPERLINK),
                           Pair(u"Join", ButtonTitleType::DIV),
                           Pair(u"Continue", ButtonTitleType::DIV),
                           Pair(u"Start", ButtonTitleType::SPAN)));
+}
+
+// Tests that <input> and <button> button title extraction follows Autofill's
+// form ownership for `form` attributes and Shadow DOM.
+TEST_F(FormAutofillUtilsTest, ExtractFormData_ButtonTitlesOwnership) {
+  LoadHTML(R"(
+    <form id=f1>
+      <input>
+      <button type=submit form=f2>For f2</button>
+      <div>
+        <template shadowrootmode=open>
+          <button type=submit>Shadow</button>
+        </template>
+      </div>
+    </form>
+    <form id=f2>
+      <input>
+    </form>
+    <input type=submit form=f1 value="External">
+  )");
+  WebDocument doc = GetDocument();
+  EXPECT_THAT(
+      ExtractFormData(GetFormElementById(doc, "f1")),
+      Optional(Property(
+          &FormData::button_titles,
+          ElementsAre(
+              Pair(u"Shadow", ButtonTitleType::BUTTON_ELEMENT_SUBMIT_TYPE),
+              Pair(u"External", ButtonTitleType::INPUT_ELEMENT_SUBMIT_TYPE)))));
+  EXPECT_THAT(
+      ExtractFormData(GetFormElementById(doc, "f2")),
+      Optional(Property(
+          &FormData::button_titles,
+          ElementsAre(
+              Pair(u"For f2", ButtonTitleType::BUTTON_ELEMENT_SUBMIT_TYPE)))));
+}
+
+// Tests that button title extraction uses Blink's normalized form control
+// types (case-insensitive `type`, invalid `<button type>` defaulting to submit,
+// and ignoring `reset` buttons).
+TEST_F(FormAutofillUtilsTest, ExtractFormData_ButtonTitlesNormalizedType) {
+  LoadHTML(R"(
+    <form id=submit_form>
+      <input>
+      <button type=SUBMIT>Uppercase Submit</button>
+      <button type=invalid>Invalid Type Submit</button>
+      <input type=SUBMIT value="Uppercase Input Submit">
+    </form>
+    <form id=moderate_and_reset_form>
+      <input>
+      <button type=BUTTON>Uppercase Button</button>
+      <button type=reset>Reset</button>
+      <input type=reset value="Input Reset">
+    </form>
+  )");
+  WebDocument doc = GetDocument();
+  EXPECT_THAT(
+      ExtractFormData(GetFormElementById(doc, "submit_form")),
+      Optional(Property(
+          &FormData::button_titles,
+          ElementsAre(Pair(u"Uppercase Submit",
+                           ButtonTitleType::BUTTON_ELEMENT_SUBMIT_TYPE),
+                      Pair(u"Invalid Type Submit",
+                           ButtonTitleType::BUTTON_ELEMENT_SUBMIT_TYPE),
+                      Pair(u"Uppercase Input Submit",
+                           ButtonTitleType::INPUT_ELEMENT_SUBMIT_TYPE)))));
+  EXPECT_THAT(
+      ExtractFormData(GetFormElementById(doc, "moderate_and_reset_form")),
+      Optional(Property(
+          &FormData::button_titles,
+          ElementsAre(Pair(u"Uppercase Button",
+                           ButtonTitleType::BUTTON_ELEMENT_BUTTON_TYPE)))));
 }
 
 TEST_F(FormAutofillUtilsTest, IsEnabled) {
@@ -1425,7 +1504,7 @@ TEST_F(FormAutofillUtilsTest,
   )");
 
   WebDocument doc = GetDocument();
-  WebNode shadow_root = GetElementById(doc, "host").ShadowRoot();
+  WebNode shadow_root = GetElementById(doc, "host").OpenOrClosedShadowRoot();
   WebFormElement f = GetFormElementById(shadow_root, "f");
   WebFormControlElement t = GetFormControlElementById(shadow_root, "t");
 
@@ -1726,16 +1805,18 @@ TEST_F(FormAutofillUtilsTest, GetOutermostAncestorFormElement) {
   WebDocument doc = GetDocument();
   EXPECT_EQ(GetOutermostAncestorFormElement(GetElementById(doc, "unowned")),
             WebFormElement());
-  EXPECT_EQ(GetOutermostAncestorFormElement(GetElementById(
-                GetElementById(doc, "unowned_shadow_host").ShadowRoot(),
-                "unowned_shadow")),
-            WebFormElement());
+  EXPECT_EQ(
+      GetOutermostAncestorFormElement(GetElementById(
+          GetElementById(doc, "unowned_shadow_host").OpenOrClosedShadowRoot(),
+          "unowned_shadow")),
+      WebFormElement());
   EXPECT_EQ(GetOutermostAncestorFormElement(GetElementById(doc, "owned1")),
             GetFormElementById(doc, "outer_form"));
-  EXPECT_EQ(GetOutermostAncestorFormElement(GetElementById(
-                GetElementById(doc, "owned_shadow_host").ShadowRoot(),
-                "owned_shadow")),
-            GetFormElementById(doc, "outer_form"));
+  EXPECT_EQ(
+      GetOutermostAncestorFormElement(GetElementById(
+          GetElementById(doc, "owned_shadow_host").OpenOrClosedShadowRoot(),
+          "owned_shadow")),
+      GetFormElementById(doc, "outer_form"));
   EXPECT_EQ(GetOutermostAncestorFormElement(GetElementById(doc, "owned2")),
             GetFormElementById(doc, "outer_form"));
   EXPECT_EQ(GetOutermostAncestorFormElement(GetElementById(doc, "owned3")),
@@ -1783,8 +1864,8 @@ TEST_F(FormAutofillUtilsTest, IsDomPredecessorTest) {
       return elem;
     }
     WebElement host = GetElementById(doc, "a2", AllowNull(true));
-    if (host && host.ShadowRoot()) {
-      return GetElementById(host.ShadowRoot(), id, AllowNull(true));
+    if (host && host.OpenOrClosedShadowRoot()) {
+      return GetElementById(host.OpenOrClosedShadowRoot(), id, AllowNull(true));
     }
     return WebNode();
   };
@@ -2123,12 +2204,13 @@ TEST_F(FormAutofillUtilsTest, ExtractFormData_IframesInShadowDom) {
   };
 
   WebElement unowned_shadow_host = GetElementById(doc, "unowned_shadow_host");
-  ASSERT_TRUE(unowned_shadow_host && unowned_shadow_host.ShadowRoot());
-  WebNode unowned_shadow_root = unowned_shadow_host.ShadowRoot();
+  ASSERT_TRUE(unowned_shadow_host &&
+              unowned_shadow_host.OpenOrClosedShadowRoot());
+  WebNode unowned_shadow_root = unowned_shadow_host.OpenOrClosedShadowRoot();
 
   WebElement owned_shadow_host = GetElementById(doc, "owned_shadow_host");
-  ASSERT_TRUE(owned_shadow_host && owned_shadow_host.ShadowRoot());
-  WebNode owned_shadow_root = owned_shadow_host.ShadowRoot();
+  ASSERT_TRUE(owned_shadow_host && owned_shadow_host.OpenOrClosedShadowRoot());
+  WebNode owned_shadow_root = owned_shadow_host.OpenOrClosedShadowRoot();
 
   // 1. Test unowned form (synthetic form).
   {
@@ -7735,7 +7817,7 @@ TEST_F(AutofillFocusTest, VerifyFocusAndBlurEventAfterElementRemoved) {
 // belong to another document in the same renderer process.
 TEST_F(FormAutofillUtilsTest,
        DispatchAutofillEventIgnoresCrossDocumentElements) {
-  blink::WebRuntimeFeatures::EnableFeatureFromString("AutofillEvent", true);
+  ScopedWebRuntimeFeature scoped_autofill_event("AutofillEvent");
   LoadHTML(R"(
     <input id="main_input">
     <iframe id="iframe"></iframe>
@@ -7795,6 +7877,80 @@ TEST_F(FormAutofillUtilsTest,
       u"window.autofillFieldIds[0] === 'main_input' ? 1 : 0",
       &matched_only_main));
   EXPECT_EQ(matched_only_main, 1);
+}
+
+// Tests that `DispatchAutofillEvent()` excludes elements inside closed shadow
+// trees (including open shadow trees nested inside closed shadow trees) and
+// disconnected elements (including disconnected open shadow hosts), while
+// exposing light-DOM elements (including slotted ones) and connected open
+// shadow tree elements.
+TEST_F(FormAutofillUtilsTest,
+       DispatchAutofillEventIgnoresClosedShadowAndDisconnectedElements) {
+  ScopedWebRuntimeFeature scoped_autofill_event("AutofillEvent");
+  LoadHTML(R"(
+    <input id="light">
+    <input id="disconnected">
+    <div><template shadowrootmode="open">
+      <input id="open">
+      <div><template shadowrootmode="open"><input id="open_in_open"></template></div>
+    </template></div>
+    <div id="detached_host"><template shadowrootmode="open">
+      <input id="detached_open">
+    </template></div>
+    <div>
+      <template shadowrootmode="closed">
+        <slot name="s"></slot>
+        <input id="closed">
+        <div><template shadowrootmode="open"><input id="open_in_closed"></template></div>
+      </template>
+      <input id="slotted" slot="s">
+    </div>
+    <script>
+      window.autofillEventCount = 0;
+      document.addEventListener('autofill', (e) => {
+        ++window.autofillEventCount;
+        document.body.dataset.autofillLog =
+            e.autofillValues.map((v) => `${v.field.id}=${v.value}`).join(',');
+      });
+    </script>
+  )");
+
+  WebDocument doc = GetDocument();
+  std::vector<FormFieldData::FillData> fields =
+      base::ToVector(GetOwnedFormControlsForTesting(doc, WebFormElement()),
+                     [](const WebFormControlElement& el) {
+                       FormFieldData field;
+                       field.set_renderer_id(GetFieldRendererId(el));
+                       field.set_value(el.GetAttribute("id").Utf16());
+                       return FormFieldData::FillData(field);
+                     });
+  ASSERT_EQ(fields.size(), 8u);
+
+  ExecuteJavaScriptForTests(
+      "window.__detached = [disconnected, detached_host];"
+      "window.__detached.forEach((el) => el.remove());");
+
+  // Only light-DOM (including slotted) and connected open-shadow elements are
+  // exposed.
+  DispatchAutofillEvent(doc, fields, FillId::Create(),
+                        /*supports_refill=*/false);
+  int event_count = -1;
+  ASSERT_TRUE(ExecuteJavaScriptAndReturnIntValue(u"window.autofillEventCount",
+                                                 &event_count));
+  EXPECT_EQ(event_count, 1);
+  EXPECT_EQ(doc.Body().GetAttribute("data-autofill-log").Utf8(),
+            "light=light,open=open,open_in_open=open_in_open,slotted=slotted");
+
+  // If no reachable elements remain, no event is dispatched.
+  std::erase_if(fields, [](const FormFieldData::FillData& f) {
+    return f.value == u"light" || f.value == u"open" ||
+           f.value == u"open_in_open" || f.value == u"slotted";
+  });
+  DispatchAutofillEvent(doc, fields, FillId::Create(),
+                        /*supports_refill=*/true);
+  ASSERT_TRUE(ExecuteJavaScriptAndReturnIntValue(u"window.autofillEventCount",
+                                                 &event_count));
+  EXPECT_EQ(event_count, 1);
 }
 
 }  // namespace

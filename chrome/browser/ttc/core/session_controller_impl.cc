@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <utility>
 
@@ -16,6 +17,7 @@
 #include "base/location.h"
 #include "base/no_destructor.h"
 #include "base/state_transitions.h"
+#include "base/strings/to_string.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/types/pass_key.h"
@@ -24,6 +26,7 @@
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ttc/app/public/audio_controller.h"
 #include "chrome/browser/ttc/core/features.h"
+#include "chrome/browser/ttc/core/output_volume_monitor.h"
 #include "chrome/browser/ttc/core/pointer_input_observer.h"
 #include "chrome/browser/ttc/core/pointer_tracker.h"
 #include "chrome/browser/ttc/core/session_end_condition_detector.h"
@@ -37,7 +40,8 @@
 #include "components/actor/core/journal_details_builder.h"
 #include "components/optimization_guide/proto/features/common_quality_data.pb.h"
 #include "components/ttc/app/public/conversation.h"
-#include "components/ttc/app/public/tab_context_info.h"
+#include "components/ttc/app/public/error_codes.h"
+#include "components/ttc/app/public/page_context_types.h"
 #include "content/public/browser/page.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
@@ -48,6 +52,12 @@
 #if BUILDFLAG(ENABLE_SPEECH_SERVICE)
 #include "chrome/browser/ttc/core/hotl/soda_hotl_installer.h"
 #endif
+
+#if BUILDFLAG(ENABLE_TTC_DEBUG_TOOLS)
+#include "chrome/browser/ttc/debug/ttc_debug_session.h"
+#include "chrome/browser/ttc/debug/ttc_debug_tools_service.h"
+#include "chrome/browser/ttc/debug/ttc_tool_call_tracer.h"
+#endif  // BUILDFLAG(ENABLE_TTC_DEBUG_TOOLS)
 
 namespace ttc {
 
@@ -109,6 +119,21 @@ SessionControllerImpl::SessionControllerImpl(
                    .GetJournal(),
                actor_task_holder_.task_id()),
       tool_controller_(*this) {
+#if BUILDFLAG(ENABLE_TTC_DEBUG_TOOLS)
+  if (TtcDebugToolsService* debug_tools =
+          TtcDebugToolsService::Get(service.profile())) {
+    debug_session_ = debug_tools->BeginSession(&journal_);
+    // Unretained is safe: `tool_call_tracer_` only asks for the task while it
+    // exists.
+    tool_call_tracer_ = std::make_unique<TtcToolCallTracer>(
+        *debug_session_,
+        CHECK_DEREF(actor::ActorKeyedService::Get(service.profile()))
+            .GetJournal(),
+        base::BindRepeating(&SessionControllerImpl::GetActorTaskId,
+                            base::Unretained(this)));
+  }
+#endif  // BUILDFLAG(ENABLE_TTC_DEBUG_TOOLS)
+
   // Not using AddObserver() because its immediate callback would reach Java on
   // Android before the session is stored. The view starts initializing anyway.
   observers_.AddObserver(session_view_.get());
@@ -138,6 +163,19 @@ SessionControllerImpl::SessionControllerImpl(
       std::make_unique<SessionEndConditionDetector>(base::BindRepeating(
           &SessionControllerImpl::OnSessionEndConditionDetected,
           weak_ptr_factory_.GetWeakPtr()));
+
+  if (base::FeatureList::IsEnabled(kTtcSpeakerVolumeWarning)) {
+    // Unretained is safe: `this` owns the monitor, which only runs the
+    // callback while it's alive.
+    output_volume_monitor_ = OutputVolumeMonitor::Create(base::BindRepeating(
+        &SessionControllerImpl::OnOutputVolumeChanged, base::Unretained(this)));
+    if (output_volume_monitor_) {
+      if (std::optional<OutputVolumeState> state =
+              output_volume_monitor_->GetState()) {
+        OnOutputVolumeChanged(*state);
+      }
+    }
+  }
 }
 
 SessionControllerImpl::~SessionControllerImpl() {
@@ -153,6 +191,16 @@ SessionControllerImpl::~SessionControllerImpl() {
   GetJournal().Log(
       "TtcSessionEnd",
       actor::JournalDetailsBuilder().Add("state", session_lifecycle_).Build());
+
+#if BUILDFLAG(ENABLE_TTC_DEBUG_TOOLS)
+  // Ended while `journal_`, which the record logs its open turn to, still
+  // exists. The record ignores whatever `conversation_` still reports while
+  // it's destroyed.
+  if (debug_session_) {
+    CHECK_DEREF(TtcDebugToolsService::Get(GetProfile()))
+        .EndSession(debug_session_);
+  }
+#endif  // BUILDFLAG(ENABLE_TTC_DEBUG_TOOLS)
 }
 
 SessionJournalImpl& SessionControllerImpl::GetJournal() {
@@ -160,8 +208,11 @@ SessionJournalImpl& SessionControllerImpl::GetJournal() {
 }
 
 DebugSink* SessionControllerImpl::GetDebugSink() {
-  // Nothing records sessions yet.
+#if BUILDFLAG(ENABLE_TTC_DEBUG_TOOLS)
+  return debug_session_;
+#else
   return nullptr;
+#endif  // BUILDFLAG(ENABLE_TTC_DEBUG_TOOLS)
 }
 
 void SessionControllerImpl::AddObserver(SessionController::Observer* observer) {
@@ -277,6 +328,11 @@ void SessionControllerImpl::OnError(ErrorCode error) {
                                    .AddError(error)
                                    .Add("fatal", is_fatal)
                                    .Build());
+#if BUILDFLAG(ENABLE_TTC_DEBUG_TOOLS)
+  if (debug_session_) {
+    debug_session_->OnError(base::ToString(error));
+  }
+#endif  // BUILDFLAG(ENABLE_TTC_DEBUG_TOOLS)
 
   if (session_lifecycle_ == SessionLifecycle::kFinished) {
     return;
@@ -380,6 +436,16 @@ Speaker SessionControllerImpl::GetSpeaker() const {
   return speaker_;
 }
 
+bool SessionControllerImpl::CanSaveDebugTrace() const {
+  return SessionJournalImpl::IsInMemoryJournalEnabled();
+}
+
+void SessionControllerImpl::SaveDebugTrace() {
+  service_->SaveDebugTrace(base::PassKey<SessionControllerImpl>(),
+                           GetVoiceFocusedWebContents(),
+                           GetBrowserWindowInterface(), journal_);
+}
+
 bool SessionControllerImpl::SetMicMuted(bool muted) {
   // Only a live session can be muted.
   if (session_lifecycle_ != SessionLifecycle::kLive ||
@@ -469,6 +535,12 @@ void SessionControllerImpl::OnPageContextFetched(
   CHECK_EQ(&contents->GetPrimaryPage(), &page);
 
   if (!result.has_value()) {
+#if BUILDFLAG(ENABLE_TTC_DEBUG_TOOLS)
+    if (debug_session_) {
+      debug_session_->OnPageContextFetchFailed(contents->GetLastCommittedURL(),
+                                               result.error());
+    }
+#endif  // BUILDFLAG(ENABLE_TTC_DEBUG_TOOLS)
     // Replace the model's context with just the tab, so that it doesn't keep
     // using context of a page that's no longer shown, or whose content isn't
     // available (e.g. a PDF). Only share the origin of a page whose context
@@ -484,15 +556,15 @@ void SessionControllerImpl::OnPageContextFetched(
             : TabContextInfo(main_frame.GetLastCommittedURL(),
                              base::UTF16ToUTF8(contents->GetTitle()),
                              page.GetContentsMimeType());
-    conversation_->SendContextUpdate(tab, /*apc=*/{});
+    conversation_->SendContextUpdate(SharedPageContext(tab));
     return;
   }
   const optimization_guide::proto::AnnotatedPageContent& apc =
       result->annotated_page_content->data;
-  conversation_->SendContextUpdate(
+  conversation_->SendContextUpdate(SharedPageContext(
       TabContextInfo(GURL(apc.main_frame_data().url()),
                      apc.main_frame_data().title(), page.GetContentsMimeType()),
-      apc);
+      apc));
 }
 
 void SessionControllerImpl::OnInactivityTimeout() {
@@ -521,6 +593,18 @@ void SessionControllerImpl::OnSessionEndConditionDetected(
                        .Add("reason", SessionEndReasonToString(reason))
                        .Build());
   EndSessionAsync();
+}
+
+void SessionControllerImpl::OnOutputVolumeChanged(
+    const OutputVolumeState& state) {
+  actor::JournalDetailsBuilder details;
+  details.Add("muted", state.muted);
+  if (state.level) {
+    details.Add("level", *state.level);
+  }
+  GetJournal().Log("TtcSystemSpeakerVolume", std::move(details).Build());
+
+  output_volume_ = state;
 }
 
 }  // namespace ttc

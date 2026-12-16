@@ -2223,12 +2223,7 @@ public class RootUiCoordinator
                     /* onShareRunnable= */ () -> {
                         assertNonNull(mToolbarManager).endFuseboxInput();
                     },
-                    /* onSigninTapped= */ () -> {
-                        assertNonNull(mToolbarManager).endFuseboxInput();
-                    },
                     mWindowAndroid,
-                    mActivityResultTracker,
-                    assertNonNull(mDeviceLockActivityLauncherSupplier.get()),
                     trackerSupplier,
                     mScrimManagerSupplier.asNonNull(),
                     mReaderModeIphControllerSupplier,
@@ -2779,7 +2774,8 @@ public class RootUiCoordinator
                             mEdgeToEdgeManager,
                             mBrowserControlsManager,
                             mLayoutManagerSupplier,
-                            mFullscreenManager);
+                            mFullscreenManager,
+                            getSideUiStateProviderSupplier());
             mEdgeToEdgeControllerSupplier.set(mEdgeToEdgeController);
             // TODO(crbug.com/498302496): Pass mEdgeToEdgeController directly to downstream
             // consumers (e.g. ToolbarManager, NewTabAnimationLayout) instead of using

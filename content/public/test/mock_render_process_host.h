@@ -183,6 +183,8 @@ class MockRenderProcessHost : public RenderProcessHost {
   void UnregisterRenderFrameHost(
       const GlobalRenderFrameHostId& render_frame_host_id,
       bool is_outermost_main_frame) override;
+  void GrantRendererProcessCapability(
+      blink::RendererProcessCapability capability) override;
   void IncrementWorkerRefCount() override;
   void DecrementWorkerRefCount() override;
   void IncrementPendingReuseRefCount() override;
@@ -362,8 +364,7 @@ class MockRenderProcessHost : public RenderProcessHost {
   base::ObserverList<RenderProcessHostObserver> observers_;
 
   StoragePartitionConfig storage_partition_config_;
-  base::flat_set<raw_ptr<RenderProcessHostPriorityClient, CtnExperimental>>
-      priority_clients_;
+  base::flat_set<raw_ptr<RenderProcessHostPriorityClient>> priority_clients_;
   int prev_routing_id_;
   base::IDMap<IPC::Listener*> listeners_;
   bool shutdown_requested_;

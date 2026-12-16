@@ -5,9 +5,27 @@
 // cc_file_path: chrome/browser/glic/gemini_enterprise/geic_api_browsertest.cc
 
 import type {GeicBrowserHost} from '/glic/glic_api/glic_api.js';
-import {AuthTabPurpose, CloseAuthTabResult, CloseSignInTabResult, OpenAuthTabResult, OpenSignInTabResult} from '/glic/glic_api/glic_api.js';
+import {                     //
+  AssistantTarget,           //
+  AuthTabPurpose,            //
+  CloseAuthTabResult,        //
+  CloseSignInTabResult,      //
+  HostCapability,            //
+  OpenAuthTabResult,         //
+  OpenSignInTabResult,       //
+  SelectRolloutStageResult,  //
+  SwitchAssistantResult,     //
+} from '/glic/glic_api/glic_api.js';
 
-import {ApiTestFixtureBase, assertDefined, assertEquals, assertFalse, assertTrue, observeSequence, testMain} from './browser_test_base.js';
+import {               //
+  ApiTestFixtureBase,  //
+  assertDefined,       //
+  assertEquals,        //
+  assertFalse,         //
+  assertTrue,          //
+  observeSequence,     //
+  testMain,            //
+} from './browser_test_base.js';
 
 class GlicGeicApiBrowserTest extends ApiTestFixtureBase {
   override async setUpTest() {
@@ -130,7 +148,6 @@ class GlicGeicApiBrowserTest extends ApiTestFixtureBase {
         (await geic.closeAuthTab({purpose})).result,
         CloseAuthTabResult.NO_AUTH_TAB);
   }
-
   // `window.open()` from the GEiC guest opens a plain tab that the web client
   // can't reach: it returns no window handle, so a popup-based auth flow can't
   // observe or close it. Auth flows must use `openAuthTab()`, whose tab Chrome
@@ -158,8 +175,119 @@ class GlicGeicApiBrowserTest extends ApiTestFixtureBase {
         (await geic.closeAuthTab({purpose})).result,
         CloseAuthTabResult.CLOSED_ACTIVE);
   }
+
+  async testGeicSwitchAssistantNotAllowed() {
+    assertDefined(this.host.getHostCapabilities);
+    assertDefined(this.host.switchAssistant);
+    assertFalse(
+        this.host.getHostCapabilities().has(HostCapability.SWITCH_ASSISTANT));
+
+    // An unknown target is rejected.
+    assertEquals(
+        (await this.host.switchAssistant({target: AssistantTarget.UNKNOWN}))
+            .result,
+        SwitchAssistantResult.ERROR_INVALID_TARGET);
+
+    assertEquals(
+        (await this.host.switchAssistant({
+          target: AssistantTarget.GEMINI_CONSUMER,
+        })).result,
+        SwitchAssistantResult.ERROR_NOT_ALLOWED);
+
+    assertEquals(
+        (await this.host.switchAssistant({
+          target: AssistantTarget.GEMINI_ENTERPRISE,
+        })).result,
+        SwitchAssistantResult.ERROR_NOT_ALLOWED);
+  }
+
+  async testGeicSwitchAssistant() {
+    assertDefined(this.host.getHostCapabilities);
+    assertDefined(this.host.switchAssistant);
+    assertTrue(
+        this.host.getHostCapabilities().has(HostCapability.SWITCH_ASSISTANT));
+
+    assertEquals(
+        (await this.host.switchAssistant({
+          target: AssistantTarget.GEMINI_CONSUMER,
+        })).result,
+        SwitchAssistantResult.SUCCESS);
+  }
+
+  async testSwitchAssistantFromConsumer() {
+    assertDefined(this.host.getHostCapabilities);
+    assertDefined(this.host.switchAssistant);
+    assertFalse(
+        this.host.getHostCapabilities().has(HostCapability.SWITCH_ASSISTANT));
+
+    assertEquals(
+        (await this.host.switchAssistant({
+          target: AssistantTarget.GEMINI_CONSUMER,
+        })).result,
+        SwitchAssistantResult.ERROR_NOT_ALLOWED);
+
+    assertEquals(
+        (await this.host.switchAssistant({
+          target: AssistantTarget.GEMINI_ENTERPRISE,
+        })).result,
+        SwitchAssistantResult.ERROR_NOT_ALLOWED);
+  }
+
+  async testGeicRolloutStagesSuppressedBySwitch() {
+    const geic = this.geic;
+    assertDefined(geic.getRolloutStages);
+    assertDefined(geic.selectRolloutStage);
+
+    const info = await geic.getRolloutStages();
+    assertEquals(info.stages.length, 0);
+    assertEquals(info.currentStageId, undefined);
+
+    assertEquals(
+        (await geic.selectRolloutStage({stageId: 'autopush'})).result,
+        SelectRolloutStageResult.NOT_SUPPORTED);
+  }
+}
+
+class GlicGeicRolloutStageApiBrowserTest extends GlicGeicApiBrowserTest {
+  async testGeicRolloutStages() {
+    const geic = this.geic;
+    assertDefined(geic.getRolloutStages);
+    assertDefined(geic.selectRolloutStage);
+
+    const initialInfo = await geic.getRolloutStages();
+    assertEquals(initialInfo.stages.length, 3);
+    assertEquals(initialInfo.stages[0]!.id, 'autopush');
+    assertEquals(initialInfo.stages[0]!.label, 'Autopush');
+    assertEquals(initialInfo.stages[1]!.id, 'staging');
+    assertEquals(initialInfo.stages[1]!.label, 'Staging');
+    assertEquals(initialInfo.stages[2]!.id, 'prod');
+    assertEquals(initialInfo.stages[2]!.label, 'Prod');
+    assertEquals(initialInfo.currentStageId, 'staging');
+
+    assertEquals(
+        (await geic.selectRolloutStage({stageId: 'unknown_stage'})).result,
+        SelectRolloutStageResult.UNKNOWN_STAGE);
+
+    await this.advanceToNextStep();
+
+    assertEquals(
+        (await geic.selectRolloutStage({stageId: 'staging'})).result,
+        SelectRolloutStageResult.SUCCESS);
+
+    await this.advanceToNextStep();
+
+    assertEquals(
+        (await geic.selectRolloutStage({stageId: 'autopush'})).result,
+        SelectRolloutStageResult.SUCCESS);
+
+    // Before the browser actually restarts, `currentStageId` continues to
+    // reflect the session's latched stage ('staging').
+    const afterSelectInfo = await geic.getRolloutStages();
+    assertEquals(afterSelectInfo.currentStageId, 'staging');
+  }
 }
 
 testMain([
   GlicGeicApiBrowserTest,
+  GlicGeicRolloutStageApiBrowserTest,
 ]);

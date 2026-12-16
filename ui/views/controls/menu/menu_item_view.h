@@ -337,9 +337,13 @@ class VIEWS_EXPORT MenuItemView : public View, public LayoutDelegate {
   void SetTitle(const std::u16string& title);
   const std::u16string& title() const { return title_; }
 
-  // Sets/Gets the character range in `title_` to render in bold.
-  void SetHighlightRange(const gfx::Range& highlight_range);
-  const gfx::Range& highlight_range() const { return highlight_range_; }
+  // Sets/Gets the `[start, end)` character ranges in `title_` to render in
+  // bold. Invalid, empty, reversed, or out-of-bounds ranges are ignored.
+  // Calling `SetTitle()` with a different title clears the highlight ranges.
+  void SetHighlightRanges(std::vector<gfx::Range> highlight_ranges);
+  const std::vector<gfx::Range>& highlight_ranges() const {
+    return highlight_ranges_;
+  }
 
   // Sets/Gets the secondary title. When not empty, they are shown in the line
   // below the title.
@@ -642,7 +646,7 @@ class VIEWS_EXPORT MenuItemView : public View, public LayoutDelegate {
                        PaintMode mode,
                        bool paint_as_selected);
 
-  // Paints the title text, bolding `highlight_range_` if valid.
+  // Paints the title text, bolding `highlight_ranges_` if non-empty.
   void PaintTitle(gfx::Canvas* canvas,
                   const gfx::FontList& font_list,
                   SkColor color,
@@ -721,6 +725,9 @@ class VIEWS_EXPORT MenuItemView : public View, public LayoutDelegate {
 
   // Updates any state that may changed based on the selection state.
   void UpdateSelectionBasedState(bool should_paint_as_selected);
+
+  // Reapplies selection and enabled-state colors when attached to a widget.
+  void RefreshSelectionBasedState();
 
   // Returns true if the MenuItemView should be painted as selected.
   bool ShouldPaintAsSelected(PaintMode mode) const;
@@ -818,7 +825,7 @@ class VIEWS_EXPORT MenuItemView : public View, public LayoutDelegate {
   ui::ElementIdentifier submenu_id_;
 
   std::u16string title_;
-  gfx::Range highlight_range_ = gfx::Range::InvalidRange();
+  std::vector<gfx::Range> highlight_ranges_;
   std::u16string secondary_title_;
   std::u16string minor_text_;
   bool minor_text_is_url_ = false;
@@ -844,7 +851,7 @@ class VIEWS_EXPORT MenuItemView : public View, public LayoutDelegate {
   mutable MenuItemDimensions dimensions_;
 
   // Removed items to be deleted in ChildrenChanged().
-  std::vector<raw_ptr<View, VectorExperimental>> removed_items_;
+  std::vector<raw_ptr<View, DanglingUntriaged>> removed_items_;
 
   std::optional<int> vertical_margin_;
 
@@ -900,7 +907,7 @@ class VIEWS_EXPORT MenuItemView : public View, public LayoutDelegate {
   // before `icon_view_` is set. This means NonIconChildViewsCount() may return
   // the wrong thing. In this case
   // `update_selection_based_state_in_view_herarchy_changed_` is set to false
-  // and SetIconView() explicitly calls UpdateSelectionBasedStateIfChanged().
+  // and SetIconView() explicitly calls RefreshSelectionBasedState().
   bool update_selection_based_state_in_view_herarchy_changed_ = true;
 
   std::optional<ui::ColorId> foreground_color_id_;

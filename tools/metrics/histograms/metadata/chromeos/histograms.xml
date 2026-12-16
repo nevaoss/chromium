@@ -1255,6 +1255,14 @@ and mapped to the variant by `StatisticNameToMachineStatisticVariant()` -->
     collected via &quot;perf events&quot; on Chrome OS. The histogram is
     recorded when system-wide CPU profiling finishes and the collected data is
     being saved to memory for later upload.
+
+    Starting in M160, App Sync state detection switched from the deprecated
+    SyncService::IsSyncFeatureEnabled() check to
+    syncer::GetUploadToGoogleState() for DataType::APPS. As a result,
+    &quot;Chrome sync feature is disabled&quot; is no longer emitted, and
+    non-active upload states where OS App Sync is still selected (e.g.
+    enterprise policy, paused sync, or custom passphrase encryption) are
+    recorded as &quot;App sync is disabled&quot;.
   </summary>
 </histogram>
 
@@ -1707,7 +1715,7 @@ and mapped to the variant by `StatisticNameToMachineStatisticVariant()` -->
 </histogram>
 
 <histogram name="ChromeOS.Gaia.PasswordFlow" enum="BooleanStartedCompleted"
-    expires_after="2026-11-25">
+    expires_after="2027-11-23">
   <owner>antrim@chromium.org</owner>
   <owner>cros-lurs@google.com</owner>
   <summary>
@@ -2069,7 +2077,7 @@ and mapped to the variant by `StatisticNameToMachineStatisticVariant()` -->
 </histogram>
 
 <histogram name="ChromeOS.Inputs.AttachmentType.{Form}" enum="AttachmentType"
-    expires_after="2027-03-14">
+    expires_after="2027-05-23">
   <owner>wmahon@google.com</owner>
   <owner>chromeos-tango@google.com</owner>
   <owner>cros-device-enablement@google.com</owner>
@@ -4581,7 +4589,7 @@ and mapped to the variant by `StatisticNameToMachineStatisticVariant()` -->
 </histogram>
 
 <histogram name="ChromeOS.TypeC.WrongConfiguration"
-    enum="WrongConfigurationMetric" expires_after="2027-03-14">
+    enum="WrongConfigurationMetric" expires_after="2027-05-23">
   <owner>jthies@google.com</owner>
   <owner>chromeos-usb@google.com</owner>
   <summary>
@@ -4688,7 +4696,7 @@ and mapped to the variant by `StatisticNameToMachineStatisticVariant()` -->
 </histogram>
 
 <histogram name="ChromeOS.USB.ExternalDeviceAttached.{USBPortType}.DeviceClass"
-    enum="ChromeOSUsbDeviceClass" expires_after="2027-03-21">
+    enum="ChromeOSUsbDeviceClass" expires_after="2027-05-23">
   <owner>jthies@google.com</owner>
   <owner>chromeos-usb@google.com</owner>
   <summary>
@@ -4729,7 +4737,7 @@ and mapped to the variant by `StatisticNameToMachineStatisticVariant()` -->
 </histogram>
 
 <histogram name="ChromeOS.UserTypeByDeviceType.LogSegment"
-    enum="UserDeviceMatrix" expires_after="2027-03-21">
+    enum="UserDeviceMatrix" expires_after="2027-05-23">
   <owner>bmalcolm@chromium.org</owner>
   <owner>cros-client-wa@google.com</owner>
   <summary>

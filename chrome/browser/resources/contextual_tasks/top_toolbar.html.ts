@@ -23,8 +23,7 @@ export function getHtml(this: TopToolbarElement) {
     ${this.isSidePanelRearchitectureEnabled_ ? html`
       <cr-button class="top-toolbar-logo-button clickable"
           data-element-id="kContextualTasksSuperGButtonElementId"
-          title="$i18n{logoButtonTooltip}"
-          aria-label="$i18n{logoButtonTooltip}"
+          title="$i18n{logoButtonTooltip}" aria-label="$i18n{logoButtonTooltip}"
           @pointerdown="${this.onLogoPointerdown_}"
           @click="${this.onLogoClick_}">
         ${getLogoHtml()}
@@ -39,6 +38,13 @@ export function getHtml(this: TopToolbarElement) {
     ${this.title}
   </div>
   <div class="top-toolbar-action-buttons">
+    ${this.dogfoodFeedbackEnabled_ ? html`
+      <cr-icon-button id="dogfoodFeedbackButton" class="no-overlap"
+          title="$i18n{dogfoodFeedbackTooltip}"
+          aria-label="$i18n{dogfoodFeedbackTooltip}"
+          @click="${this.onDogfoodFeedbackClick_}">
+      </cr-icon-button>
+    ` : ''}
     <cr-icon-button id="newThreadButton" @click="${this.onNewThreadClick_}"
         iron-icon="${this.webuiRoundedIconsEnabled_ ?
             'contextual_tasks:edit-square' :

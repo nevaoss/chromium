@@ -899,19 +899,12 @@ TEST_F(AutofillExternalDelegateTest, AtMemoryUsesCaretAnchorWithValidCaret) {
   IssueOnQuery(form, caret_bounds,
                AutofillSuggestionTriggerSource::kAtMemoryDoubleCtrl);
 
-  const PopupAnchorType expected_anchor_type =
-#if BUILDFLAG(IS_ANDROID)
-      PopupAnchorType::kAtMemoryBottomSheet;
-#else
-      PopupAnchorType::kCaret;
-#endif
-
   EXPECT_CALL(autofill_client(),
               ShowAutofillSuggestions(
                   AllOf(Field(&AutofillClient::PopupOpenArgs::element_bounds,
                               gfx::RectF(caret_bounds)),
                         Field(&AutofillClient::PopupOpenArgs::anchor_type,
-                              expected_anchor_type)),
+                              PopupAnchorType::kCaret)),
                   _));
 
   OnSuggestionsReturned(
@@ -919,8 +912,9 @@ TEST_F(AutofillExternalDelegateTest, AtMemoryUsesCaretAnchorWithValidCaret) {
       {CreateAutofillSuggestion(SuggestionType::kAddressEntry, u"suggestion")});
 }
 
-// Tests that AtMemory trigger source uses the bottom sheet anchor type.
-TEST_F(AutofillExternalDelegateTest, AtMemoryUsesBottomSheetAnchor) {
+// Tests that AtMemory trigger source uses the default anchor type when caret
+// bounds are empty.
+TEST_F(AutofillExternalDelegateTest, AtMemoryUsesDefaultAnchorWhenCaretEmpty) {
   gfx::RectF field_bounds(0, 0, 100, 20);
   gfx::Rect empty_caret_bounds;
   FormData form = CreateTestFormWithBounds(field_bounds);
@@ -930,7 +924,7 @@ TEST_F(AutofillExternalDelegateTest, AtMemoryUsesBottomSheetAnchor) {
 
   const PopupAnchorType expected_anchor_type =
 #if BUILDFLAG(IS_ANDROID)
-      PopupAnchorType::kAtMemoryBottomSheet;
+      PopupAnchorType::kKeyboardAccessory;
 #else
       PopupAnchorType::kField;
 #endif
@@ -958,19 +952,12 @@ TEST_F(AutofillExternalDelegateTest, AtMemoryContextMenuUsesCaretAnchor) {
   IssueOnQuery(form, caret_bounds,
                AutofillSuggestionTriggerSource::kAtMemoryContextMenu);
 
-  const PopupAnchorType expected_anchor_type =
-#if BUILDFLAG(IS_ANDROID)
-      PopupAnchorType::kAtMemoryBottomSheet;
-#else
-      PopupAnchorType::kCaret;
-#endif
-
   EXPECT_CALL(autofill_client(),
               ShowAutofillSuggestions(
                   AllOf(Field(&AutofillClient::PopupOpenArgs::element_bounds,
                               gfx::RectF(caret_bounds)),
                         Field(&AutofillClient::PopupOpenArgs::anchor_type,
-                              expected_anchor_type)),
+                              PopupAnchorType::kCaret)),
                   _));
 
   OnSuggestionsReturned(
@@ -2354,25 +2341,6 @@ TEST_F(AutofillExternalDelegateTest, ExternalDelegateInvalidUniqueId) {
               HideSuggestions(SuggestionHidingReason::kAcceptSuggestion,
                               Eq(std::nullopt)));
   EXPECT_CALL(autofill_manager(), FillOrPreviewForm).Times(0);
-
-  external_delegate().DidAcceptSuggestion(
-      suggestion, SuggestionPosition{.multi_index = {0}});
-}
-
-// Tests that accepting a manage suggestion on Android keeps the bottom sheet
-// open if triggered from AtMemory.
-TEST_F(AutofillExternalDelegateTest,
-       ManageSuggestion_AtMemory_KeepsBottomSheetOpenOnAndroid) {
-  IssueOnQuery(AutofillSuggestionTriggerSource::kAtMemoryDoubleCtrl);
-  const Suggestion suggestion{SuggestionType::kManageAddress};
-
-  if constexpr (BUILDFLAG(IS_ANDROID)) {
-    EXPECT_CALL(autofill_client(), HideSuggestions).Times(0);
-  } else {
-    EXPECT_CALL(autofill_client(),
-                HideSuggestions(SuggestionHidingReason::kAcceptSuggestion,
-                                Eq(std::nullopt)));
-  }
 
   external_delegate().DidAcceptSuggestion(
       suggestion, SuggestionPosition{.multi_index = {0}});
@@ -5486,6 +5454,71 @@ TEST_F(AutofillExternalDelegateTest,
   histogram.ExpectUniqueSample("Autocomplete.NameBasedSuggestions",
                                AutofillMetrics::AUTOCOMPLETE_SUGGESTIONS_SHOWN,
                                1);
+}
+
+// Tests that showing merged Address and Autocomplete suggestions reports
+// `kAutofillAvailable` for accessibility while still emitting Autocomplete
+// shown metrics.
+TEST_F(AutofillExternalDelegateTest,
+       AutocompleteShownWithAddress_MetricsAndA11yEmitted) {
+  base::test::ScopedFeatureList feature_list(
+      features::kAutofillLabelSensitiveAutocomplete);
+  base::HistogramTester histogram;
+  IssueOnQuery();
+
+  Suggestion autocomplete_suggestion(u"auto@example.com",
+                                     SuggestionType::kAutocompleteEntry);
+  autocomplete_suggestion.payload = AutocompleteSearchResultLabelSensitive(
+      u"auto@example.com", MatchingType::kName, /*query_name=*/u"email",
+      /*query_label=*/u"Email", /*count=*/1);
+  std::vector<Suggestion> suggestions = {
+      CreateAutofillSuggestion(SuggestionType::kAddressEntry,
+                               u"addr@example.com"),
+      Suggestion(SuggestionType::kSeparator), autocomplete_suggestion};
+
+  OnSuggestionsReturned(queried_field(), suggestions);
+  EXPECT_CALL(autofill_driver(),
+              RendererShouldSetSuggestionAvailability(
+                  queried_field().global_id(),
+                  mojom::AutofillSuggestionAvailability::kAutofillAvailable));
+  external_delegate().OnSuggestionsShown(suggestions, /*metadata=*/{});
+
+  histogram.ExpectBucketCount("Autocomplete.Events3",
+                              AutofillMetrics::AUTOCOMPLETE_SUGGESTIONS_SHOWN,
+                              1);
+  histogram.ExpectUniqueSample("Autocomplete.NameBasedSuggestions",
+                               AutofillMetrics::AUTOCOMPLETE_SUGGESTIONS_SHOWN,
+                               1);
+}
+
+// Tests that showing merged Address and Autocomplete suggestions still
+// suppresses Autocomplete shown metrics when triggered by typing.
+TEST_F(AutofillExternalDelegateTest,
+       AutocompleteShownWithAddress_TypingDoesNotEmitShownMetrics) {
+  base::test::ScopedFeatureList feature_list(
+      features::kAutofillLabelSensitiveAutocomplete);
+  base::HistogramTester histogram;
+  IssueOnQuery(AutofillSuggestionTriggerSource::kTextFieldValueChanged);
+
+  Suggestion autocomplete_suggestion(u"auto@example.com",
+                                     SuggestionType::kAutocompleteEntry);
+  autocomplete_suggestion.payload = AutocompleteSearchResultLabelSensitive(
+      u"auto@example.com", MatchingType::kName, /*query_name=*/u"email",
+      /*query_label=*/u"Email", /*count=*/1);
+  std::vector<Suggestion> suggestions = {
+      CreateAutofillSuggestion(SuggestionType::kAddressEntry,
+                               u"addr@example.com"),
+      Suggestion(SuggestionType::kSeparator), autocomplete_suggestion};
+
+  OnSuggestionsReturned(queried_field(), suggestions);
+  EXPECT_CALL(autofill_driver(),
+              RendererShouldSetSuggestionAvailability(
+                  queried_field().global_id(),
+                  mojom::AutofillSuggestionAvailability::kAutofillAvailable));
+  external_delegate().OnSuggestionsShown(suggestions, /*metadata=*/{});
+
+  histogram.ExpectTotalCount("Autocomplete.Events3", 0);
+  histogram.ExpectTotalCount("Autocomplete.NameBasedSuggestions", 0);
 }
 
 // Tests that accepting an autocomplete suggestion with a matching type emits to

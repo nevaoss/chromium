@@ -54,10 +54,12 @@
 #include "net/storage_access_api/status.h"
 #include "services/metrics/public/cpp/ukm_builders.h"
 #include "services/network/public/cpp/client_hints.h"
+#include "services/network/public/cpp/features.h"
 #include "services/network/public/cpp/header_util.h"
 #include "services/network/public/cpp/no_vary_search_header_parser.h"
 #include "services/network/public/cpp/permissions_policy/permissions_policy_declaration.h"
 #include "services/network/public/cpp/web_sandbox_flags.h"
+#include "services/network/public/mojom/permissions_policy/permissions_policy_feature.mojom-blink.h"
 #include "services/network/public/mojom/timing_allow_origin.mojom-blink.h"
 #include "services/network/public/mojom/url_response_head.mojom-shared.h"
 #include "services/network/public/mojom/web_sandbox_flags.mojom-blink.h"
@@ -1077,25 +1079,23 @@ void DocumentLoader::RunURLAndHistoryUpdateSteps(
     FirePopstate fire_popstate,
     bool should_skip_screenshot,
     UserNavigationInvolvement involvement,
+    bool has_transient_user_activation,
     PerformanceTimelineEntryIdInfo interaction_id,
     bool is_browser_initiated,
     bool is_synchronously_committed,
     const SecurityOrigin* initiator_origin) {
-  // Unless the caller has explicitly provided an initiator (e.g. when
+  // Unless the caller has explicitly provided an initiator origin (e.g. when
   // committing an intercepted navigate event that was started by a different
-  // frame), use the security origin of this frame since callers of this
-  // method must already have performed same origin checks.
-  // is_browser_initiated is false and is_synchronously_committed is true
-  // because anything invoking this algorithm is a renderer-initiated navigation
-  // in this process.
+  // frame), use the security origin of this frame since direct callers of this
+  // method are same-origin synchronous updates in this frame.
   UpdateForSameDocumentNavigation(
       new_url, history_item, same_document_navigation_type, std::move(data),
       type, fire_popstate,
       initiator_origin ? initiator_origin
                        : frame_->DomWindow()->GetSecurityOrigin(),
       is_browser_initiated, is_synchronously_committed,
-      LocalFrame::HasTransientUserActivation(frame_), involvement,
-      /*has_ua_visual_transition*/ false, should_skip_screenshot,
+      has_transient_user_activation, involvement,
+      /*has_ua_visual_transition=*/false, should_skip_screenshot,
       interaction_id);
 }
 
@@ -1876,6 +1876,7 @@ mojom::CommitResult DocumentLoader::CommitSameDocumentNavigation(
     params->source_element = source_element;
     params->destination_item = history_item;
     params->initiator_origin = initiator_origin;
+    params->has_transient_user_activation = has_transient_user_activation;
     params->is_browser_initiated = is_browser_initiated;
     params->has_ua_visual_transition = has_ua_visual_transition;
     params->is_synchronously_committed_same_document =
@@ -2957,7 +2958,6 @@ void DocumentLoader::InitializeWindow(Document* owner_document) {
         owner_document->domWindow()->GetAgent()->GetAgentClusterKey();
   }
 
-  bool inherited_has_storage_access = false;
   // In some rare cases, we'll re-use a LocalDOMWindow for a new Document. For
   // example, when a script calls window.open("..."), the browser gives
   // JavaScript a window synchronously but kicks off the load in the window
@@ -2971,17 +2971,6 @@ void DocumentLoader::InitializeWindow(Document* owner_document) {
     auto* agent =
         GetWindowAgentForAgentClusterKey(frame_.Get(), agent_cluster_key);
     frame_->SetDOMWindow(MakeGarbageCollected<LocalDOMWindow>(*frame_, agent));
-
-    frame_->DomWindow()->SetStorageAccessApiStatus(storage_access_api_status_);
-    inherited_has_storage_access = [this]() -> bool {
-      switch (storage_access_api_status_) {
-        case net::StorageAccessApiStatus::kNone:
-          return false;
-        case net::StorageAccessApiStatus::kAccessViaAPI:
-          return true;
-      }
-      NOTREACHED();
-    }();
   } else {
     if (frame_->GetSettings()->GetShouldReuseGlobalForUnownedMainFrame() &&
         frame_->IsMainFrame()) {
@@ -3050,9 +3039,6 @@ void DocumentLoader::InitializeWindow(Document* owner_document) {
   content_security_notifier_ =
       HeapMojoRemote<mojom::blink::ContentSecurityNotifier>(
           frame_->DomWindow());
-
-  base::UmaHistogramBoolean("API.StorageAccess.DocumentInheritedStorageAccess",
-                            inherited_has_storage_access);
 
   frame_->DomWindow()->SetInitiatorStateToken(initiator_state_token_);
 
@@ -3289,6 +3275,25 @@ void DocumentLoader::CommitNavigation() {
         document_policy_,
         response_.HttpHeaderField(http_names::kDocumentPolicyReportOnly));
   }
+
+  if (base::FeatureList::IsEnabled(
+          network::features::kEnforceStorageAccessApiRestrictions) &&
+      !frame_->DomWindow()->IsFeatureEnabled(
+          network::mojom::blink::PermissionsPolicyFeature::kStorageAccessAPI)) {
+    storage_access_api_status_ = net::StorageAccessApiStatus::kNone;
+  }
+  frame_->DomWindow()->SetStorageAccessApiStatus(storage_access_api_status_);
+  bool inherited_has_storage_access = false;
+  switch (storage_access_api_status_) {
+    case net::StorageAccessApiStatus::kNone:
+      inherited_has_storage_access = false;
+      break;
+    case net::StorageAccessApiStatus::kAccessViaAPI:
+      inherited_has_storage_access = true;
+      break;
+  }
+  base::UmaHistogramBoolean("API.StorageAccess.DocumentInheritedStorageAccess",
+                            inherited_has_storage_access);
 
   navigation_scroll_allowed_ = !frame_->DomWindow()->IsFeatureEnabled(
       mojom::blink::DocumentPolicyFeature::kForceLoadAtTop);

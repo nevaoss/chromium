@@ -23,10 +23,12 @@
 #include "base/synchronization/lock.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/extensions/api/settings_private/prefs_util.h"
+#include "chrome/browser/global_features.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/common/extensions/api/autofill_private.h"
 #include "chrome/common/pref_names.h"
 #include "chrome/common/url_constants.h"
+#include "components/application_locale_storage/application_locale_storage.h"
 #include "components/autofill/core/browser/autofill_type.h"
 #include "components/autofill/core/browser/country_type.h"
 #include "components/autofill/core/browser/data_manager/addresses/address_data_manager.h"
@@ -132,15 +134,11 @@ autofill_private::AddressEntry ProfileToAddressEntry(
 }
 
 std::string CardNetworkToIconResourceIdString(const std::string& network) {
-  if (network == autofill::kAmericanExpressCard) {
-    return "chrome://theme/IDR_AUTOFILL_METADATA_CC_AMEX_NEW";
-  }
-
   if (ShouldUseNewFopDisplay()) {
     static constexpr auto kNetworkToResourceIdStringMap =
         base::MakeFixedFlatMap<std::string_view, std::string_view>(
             {{autofill::kAmericanExpressCard,
-              "chrome://theme/IDR_AUTOFILL_METADATA_CC_AMEX"},
+              "chrome://theme/IDR_AUTOFILL_METADATA_CC_AMEX_NEW"},
              {autofill::kDiscoverCard,
               "chrome://theme/IDR_AUTOFILL_METADATA_CC_DISCOVER"},
              {autofill::kDinersCard,
@@ -176,7 +174,7 @@ std::string CardNetworkToIconResourceIdString(const std::string& network) {
            {autofill::kVisaCard,
             "chrome://theme/IDR_AUTOFILL_METADATA_CC_VISA_OLD"},
            {autofill::kAmericanExpressCard,
-            "chrome://theme/IDR_AUTOFILL_METADATA_CC_AMEX_OLD"},
+            "chrome://theme/IDR_AUTOFILL_METADATA_CC_AMEX_NEW"},
            {autofill::kDinersCard,
             "chrome://theme/IDR_AUTOFILL_METADATA_CC_DINERS_OLD"},
            {autofill::kJCBCard,
@@ -317,7 +315,7 @@ CountryEntryList GenerateCountryList() {
       autofill::GeoIpCountryCode(variations_service
                                      ? variations_service->GetLatestCountry()
                                      : std::string()),
-      extensions::ExtensionsBrowserClient::Get()->GetApplicationLocale());
+      g_browser_process->GetFeatures()->application_locale_storage()->GetTag());
   const std::vector<std::unique_ptr<autofill::AutofillCountry>>& countries =
       model.countries();
 

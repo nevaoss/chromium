@@ -1159,9 +1159,10 @@ class CORE_EXPORT Element : public ContainerNode {
       SlotAssignmentMode = SlotAssignmentMode::kNamed);
 
   // Implements manual slot assignment for user agent shadow roots. Called
-  // during slot assignment recalc, so implementations must not read the flat
-  // tree, mutate the DOM, run script, or dirty slot assignment. See the rules
-  // and "Recalc hooks" in slot_assignment.h.
+  // during pass 1 of slot assignment recalc, so implementations must only call
+  // HTMLSlotElement::SetManuallyAssignedNodesForRecalc(), and must not read
+  // the flat tree, mutate the DOM, or run script. See the rules and
+  // "Recalc hooks" in slot_assignment.h.
   virtual void ManuallyAssignSlots() { DCHECK(false); }
 
   // Returns the Element’s ComputedStyle. If the ComputedStyle is not already
@@ -1680,6 +1681,11 @@ class CORE_EXPORT Element : public ContainerNode {
   // Returns true if this element contains any ::scroll-button or
   // ::scroll-marker-group pseudos.
   bool HasScrollButtonOrMarkerGroupPseudos() const;
+  // Returns true if this element contains any pseudo-elements whose originating
+  // element must be included in the accessibility tree.
+  bool HasAXIncludedPseudos() const {
+    return RareData() && HasAXIncludedPseudosInternal();
+  }
   // Returns true if this element contains an ::interest-button pseudo.
   bool HasInterestButtonPseudo() const;
 
@@ -1888,6 +1894,9 @@ class CORE_EXPORT Element : public ContainerNode {
 
   ElementAnimations* GetElementAnimations() const;
   ElementAnimations& EnsureElementAnimations();
+  void SetPseudoElement(PseudoId,
+                        PseudoElement*,
+                        const AtomicString& pseudo_argument = g_null_atom);
   bool HasAnimations() const;
 
   void SynchronizeAttribute(const AtomicString& local_name) const {
@@ -2730,6 +2739,7 @@ class CORE_EXPORT Element : public ContainerNode {
   virtual int DefaultTabIndex() const;
 
   bool WasLastFocusFromUserGestureInternal() const;
+  bool HasAXIncludedPseudosInternal() const;
 
   inline void UpdateCallbackSelectors(const ComputedStyle* old_style,
                                       const ComputedStyle* new_style);

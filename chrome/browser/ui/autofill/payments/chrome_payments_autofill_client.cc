@@ -65,6 +65,7 @@
 #include "components/autofill/core/browser/ui/payments/card_unmask_prompt_controller_impl.h"
 #include "components/autofill/core/browser/ui/payments/card_unmask_prompt_view.h"
 #include "components/autofill/core/browser/ui/payments/payments_churned_users_ui_delegate.h"
+#include "components/autofill/core/browser/ui/payments/payments_ui_closed_reasons.h"
 #include "components/autofill/core/browser/ui/payments/save_and_fill_dialog_controller_impl.h"
 #include "components/autofill/core/common/autofill_features.h"
 #include "components/autofill/core/common/autofill_payments_features.h"
@@ -1035,13 +1036,16 @@ bool ChromePaymentsAutofillClient::OnPurchaseAmountExtracted(
     base::span<const BnplIssuerContext> bnpl_issuer_contexts,
     std::optional<int64_t> extracted_amount,
     bool is_amount_supported_by_any_issuer,
-    const std::optional<std::string>& app_locale,
+    const std::optional<base::i18n::LanguageTag>& app_locale,
     base::OnceCallback<void(BnplIssuer)> selected_issuer_callback,
     base::OnceClosure cancel_callback) {
 #if BUILDFLAG(IS_ANDROID)
+  std::optional<std::string> app_locale_str =
+      app_locale ? std::make_optional(std::string(app_locale->tag_string()))
+                 : std::nullopt;
   return GetTouchToFillPaymentMethodController()->OnPurchaseAmountExtracted(
       bnpl_issuer_contexts, extracted_amount, is_amount_supported_by_any_issuer,
-      app_locale, std::move(selected_issuer_callback),
+      app_locale_str, std::move(selected_issuer_callback),
       std::move(cancel_callback));
 #else
   // Touch To Fill is not supported on Desktop.
@@ -1063,13 +1067,13 @@ bool ChromePaymentsAutofillClient::ShowTouchToFillProgress(
 
 bool ChromePaymentsAutofillClient::ShowTouchToFillBnplIssuers(
     base::span<const BnplIssuerContext> bnpl_issuer_contexts,
-    const std::string& app_locale,
+    const base::i18n::LanguageTag& app_locale,
     base::OnceCallback<void(BnplIssuer)> selected_issuer_callback,
     base::OnceClosure cancel_callback) {
 #if BUILDFLAG(IS_ANDROID)
   return GetTouchToFillPaymentMethodController()->ShowBnplIssuers(
-      bnpl_issuer_contexts, app_locale, std::move(selected_issuer_callback),
-      std::move(cancel_callback));
+      bnpl_issuer_contexts, std::string(app_locale.tag_string()),
+      std::move(selected_issuer_callback), std::move(cancel_callback));
 #else
   // Touch To Fill is not supported on Desktop.
   NOTREACHED();
@@ -1277,6 +1281,16 @@ ChromePaymentsAutofillClient::GetPaymentsChurnedUsersUiDelegate() {
 #endif
   }
   return payments_churned_users_ui_delegate_.get();
+}
+
+void ChromePaymentsAutofillClient::ShowPaymentsChurnedUsersUI(
+    AccountInfo account_info,
+    base::OnceCallback<void(PaymentsUiClosedReason)> closed_callback) {
+  if (PaymentsChurnedUsersUiDelegate* ui_delegate =
+          GetPaymentsChurnedUsersUiDelegate()) {
+    ui_delegate->ShowPaymentsChurnedUsersUI(std::move(account_info),
+                                            std::move(closed_callback));
+  }
 }
 
 #if !BUILDFLAG(IS_ANDROID)

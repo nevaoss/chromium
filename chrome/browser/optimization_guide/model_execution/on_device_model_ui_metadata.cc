@@ -36,11 +36,7 @@ bool IsModelEnabled(OnDeviceBaseModel base_model,
     case OnDeviceModelCategory::kGeneralPurpose:
       return true;
     case OnDeviceModelCategory::kProofreading:
-      // kAIProofreadingAPI is FEATURE_ENABLED_BY_DEFAULT with
-      // copied_from_base_feature_if: "overridden" for Origin Trial support, so
-      // check for an explicit override (e.g. chrome://flags or Finch).
-      return base::FeatureList::GetStateIfOverridden(
-                 blink::features::kAIProofreadingAPI) == true;
+      return base::FeatureList::IsEnabled(blink::features::kAIProofreadingAPI);
     case OnDeviceModelCategory::kSummarizing:
       return base::FeatureList::IsEnabled(
                  blink::features::kAISummarizationAPI) &&
@@ -132,7 +128,7 @@ std::u16string GetBaseModelDisplayName(OnDeviceBaseModel base_model) {
     case OnDeviceBaseModel::kSummarizerSmallExpert:
       return u"Gemma 197M";
     case OnDeviceBaseModel::kSpeechRecognitionSmallExpert:
-      return u"Live Caption and Transcription";
+      return u"Gemma 500M";
     case OnDeviceBaseModel::kUnknown:
     case OnDeviceBaseModel::kClassifier:
     case OnDeviceBaseModel::kLanguageDetection:

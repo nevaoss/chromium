@@ -160,7 +160,7 @@ constexpr char kTestButtonText[] = "Continue";
 
 // Receives the terminal result of an interrupt.
 using InterruptFuture =
-    base::test::TestFuture<ActorTaskResult<InterruptTaskResult>>;
+    base::test::TestFuture<InterventionResult<InterruptTaskResult>>;
 
 // Returns the provenance attributed to tasks created by these tests.
 TaskSourceInfo TestSource() {
@@ -1314,22 +1314,6 @@ TEST_F(ActorServiceTest, TaskScopedObserverAddedAfterStopReceivesStop) {
   EXPECT_FALSE(HasTask(service, task_id));
 }
 
-// Tests that `StopAllTasks` only stops the tasks active when it is called.
-TEST_F(ActorServiceTest, StopAllTasksDoesNotStopTasksCreatedAfter) {
-  ActorService* service = ActorServiceFactory::GetForProfile(profile_.get());
-  ASSERT_NE(nullptr, service);
-
-  ActorTaskId stopped_task_id = CreateTask(service);
-  service->StopAllTasks();
-  ActorTaskId new_task_id = CreateTask(service);
-
-  // `StopAllTasks` enqueues its stops in a single turn, so a stray stop of the
-  // new task would have run by the time the first task is gone.
-  ASSERT_TRUE(base::test::RunUntil(
-      [&]() { return !HasTask(service, stopped_task_id); }));
-  EXPECT_TRUE(HasTask(service, new_task_id));
-}
-
 // Tests that actions enqueued after a stop are rejected with `kTaskWentAway`.
 TEST_F(ActorServiceTest, PerformActionsAfterStopTaskRepliesTaskWentAway) {
   ActorService* service = ActorServiceFactory::GetForProfile(profile_.get());
@@ -1400,7 +1384,7 @@ TEST_F(ActorServiceTest, StopQueuedAfterInterruptStopsTask) {
   service->StopTask(task_id, ActorTaskStoppedReason::kStoppedByUser);
 
   ASSERT_FALSE(future.Get().has_value());
-  EXPECT_EQ(ActorTaskError::kTaskWentAway, future.Get().error());
+  EXPECT_EQ(InterventionError::kTaskWentAway, future.Get().error());
   ASSERT_TRUE(
       base::test::RunUntil([&]() { return observer.stoppedCount == 1; }));
   EXPECT_FALSE(HasTask(service, task_id));
@@ -1651,28 +1635,6 @@ TEST_F(ActorServiceTest, ShutdownDropsPendingLifecycleNotifications) {
   EXPECT_EQ(0, observer.stoppedCount);
 }
 
-// Tests that stopping all tasks posts one lifecycle stop per task, none of
-// which is delivered synchronously.
-TEST_F(ActorServiceTest, StopAllTasksPostsOneStopPerTask) {
-  ActorService* service = ActorServiceFactory::GetForProfile(profile_.get());
-  ASSERT_NE(nullptr, service);
-
-  FakeActorTaskLifecycleObserver* observer =
-      [[FakeActorTaskLifecycleObserver alloc] init];
-  service->AddTaskLifecycleObserver(observer);
-  CreateTask(service, "First Task");
-  ActorTaskId last_task_id = CreateTask(service, "Second Task");
-  FlushCurrentSequence();
-
-  service->StopAllTasks();
-  EXPECT_EQ(0, observer.stoppedCount);
-  FlushCurrentSequence();
-  EXPECT_EQ(2, observer.stoppedCount);
-  EXPECT_EQ(last_task_id, observer.lastTaskID);
-
-  service->RemoveTaskLifecycleObserver(observer);
-}
-
 // Test that `GetWeakTaskBackgroundWorkers()` returns one weak pointer per
 // active task, in task ID order, that the list shrinks when a task is stopped,
 // and that a stopped task's weak pointer is invalidated.
@@ -1847,7 +1809,7 @@ TEST_F(ActorServiceMockTimeTest, InterruptTaskStoppedDuringObservation) {
   task_environment_.FastForwardBy(GetActorTabObservationPageContextTimeout());
   ASSERT_TRUE(future.IsReady());
   ASSERT_FALSE(future.Get().has_value());
-  EXPECT_EQ(ActorTaskError::kTaskWentAway, future.Get().error());
+  EXPECT_EQ(InterventionError::kTaskWentAway, future.Get().error());
 }
 
 // Tests that a task stopped after the user answered, but before the answer is
@@ -1870,7 +1832,7 @@ TEST_F(ActorServiceTest, InterruptTaskStoppedBeforeAnswerDelivered) {
   service->StopTask(task_id, ActorTaskStoppedReason::kStoppedByUser);
 
   ASSERT_FALSE(future.Get().has_value());
-  EXPECT_EQ(ActorTaskError::kTaskWentAway, future.Get().error());
+  EXPECT_EQ(InterventionError::kTaskWentAway, future.Get().error());
   EXPECT_EQ(std::nullopt, service->GetActiveTaskState());
 }
 
@@ -1993,12 +1955,12 @@ TEST_F(ActorServiceTest, InterventionAndInterruptSafelyHandleUnknownTaskId) {
   RequestConfirmation(service, unknown_task_id, "Unknown", future);
 
   ASSERT_FALSE(future.Get().has_value());
-  EXPECT_EQ(ActorTaskError::kTaskWentAway, future.Get().error());
+  EXPECT_EQ(InterventionError::kTaskWentAway, future.Get().error());
   FlushCurrentSequence();
   EXPECT_FALSE(delegate.requestConfirmationCalled);
 }
 
-// Tests that `InterruptTask` replies `kRejected` without a registered
+// Tests that `InterruptTask` replies `kTaskRejected` without a registered
 // intervention delegate, leaving the task registered and in its current state.
 TEST_F(ActorServiceTest, InterruptTaskRejectedWithoutDelegate) {
   ActorService* service = ActorServiceFactory::GetForProfile(profile_.get());
@@ -2013,11 +1975,11 @@ TEST_F(ActorServiceTest, InterruptTaskRejectedWithoutDelegate) {
   RequestConfirmation(service, task_id, "Please confirm", future);
 
   ASSERT_FALSE(future.Get().has_value());
-  EXPECT_EQ(ActorTaskError::kRejected, future.Get().error());
+  EXPECT_EQ(InterventionError::kTaskRejected, future.Get().error());
   EXPECT_EQ(initial_state, service->GetActiveTaskState());
 }
 
-// Tests that `InterruptTask` replies `kRejected` to a confirmation missing its
+// Tests that `InterruptTask` replies `kTaskRejected` to a confirmation missing
 // button text, leaving the task in its current state.
 TEST_F(ActorServiceTest, InterruptTaskRejectedWithoutButtonText) {
   ActorService* service = ActorServiceFactory::GetForProfile(profile_.get());
@@ -2035,7 +1997,7 @@ TEST_F(ActorServiceTest, InterruptTaskRejectedWithoutButtonText) {
                          future.GetCallback());
 
   ASSERT_FALSE(future.Get().has_value());
-  EXPECT_EQ(ActorTaskError::kRejected, future.Get().error());
+  EXPECT_EQ(InterventionError::kTaskRejected, future.Get().error());
   ActorTask* task = GetTask(service, task_id);
   ASSERT_NE(nullptr, task);
   EXPECT_EQ(task->GetState(), ActorTaskState::kInit);
@@ -2058,7 +2020,7 @@ TEST_F(ActorServiceTest, InterruptTaskRejectedWhileAnotherIsPending) {
   RequestConfirmation(service, task_id, "Second", second);
 
   ASSERT_FALSE(second.Get().has_value());
-  EXPECT_EQ(ActorTaskError::kRejected, second.Get().error());
+  EXPECT_EQ(InterventionError::kTaskRejected, second.Get().error());
   ASSERT_TRUE(base::test::RunUntil(
       [&]() { return delegate.requestConfirmationCalled; }));
   EXPECT_NSEQ(@"First", delegate.confirmationTitle);
@@ -2090,7 +2052,7 @@ TEST_F(ActorServiceTest, InterruptTaskHandlesReentrantStopTask) {
   EXPECT_FALSE(delegate.requestConfirmationCalled);
 
   ASSERT_FALSE(future.Get().has_value());
-  EXPECT_EQ(ActorTaskError::kTaskWentAway, future.Get().error());
+  EXPECT_EQ(InterventionError::kTaskWentAway, future.Get().error());
   ASSERT_TRUE(
       base::test::RunUntil([&]() { return !HasTask(service, task_id); }));
   EXPECT_TRUE(delegate.requestConfirmationCalled);
@@ -2121,7 +2083,7 @@ TEST_F(ActorServiceTest, StopTaskWhileInterruptedRepliesTaskWentAway) {
   service->StopTask(task_id, ActorTaskStoppedReason::kStoppedByUser);
 
   ASSERT_FALSE(future.Get().has_value());
-  EXPECT_EQ(ActorTaskError::kTaskWentAway, future.Get().error());
+  EXPECT_EQ(InterventionError::kTaskWentAway, future.Get().error());
   ASSERT_TRUE(
       base::test::RunUntil([&]() { return observer.stoppedCount == 1; }));
 
@@ -2130,6 +2092,60 @@ TEST_F(ActorServiceTest, StopTaskWhileInterruptedRepliesTaskWentAway) {
   EXPECT_FALSE(HasTask(service, task_id));
 
   service->RemoveTaskLifecycleObserver(observer);
+}
+
+// Tests that a delegate error is forwarded without observing tabs and resumes
+// the task.
+TEST_F(ActorServiceTest, InterruptTaskForwardsDelegateError) {
+  ActorService* service = ActorServiceFactory::GetForProfile(profile_.get());
+  ASSERT_NE(nullptr, service);
+
+  ActorTaskId task_id = CreateTask(service);
+  std::unique_ptr<web::FakeWebState> fake_web_state =
+      CreateWebStateWithHangingExtraction();
+  service->AddControlledWebState(task_id, fake_web_state.get());
+  FakeActorTaskInterventionDelegate* delegate =
+      [[FakeActorTaskInterventionDelegate alloc] init];
+  service->SetTaskInterventionDelegate(task_id, delegate);
+
+  InterruptFuture future;
+  RequestConfirmation(service, task_id, "Please confirm", future);
+  ASSERT_TRUE(base::test::RunUntil(
+      [&]() { return delegate.requestConfirmationCalled; }));
+
+  [delegate
+      failUserInterventionWithError:InterventionDelegateError::kUnsupported];
+  ASSERT_FALSE(future.Get().has_value());
+  EXPECT_EQ(InterventionError::kDelegateUnsupported, future.Get().error());
+  EXPECT_FALSE(HasPendingObservation(service));
+  EXPECT_EQ(ActorTaskState::kReflecting, service->GetActiveTaskState());
+}
+
+// Tests that stopping a task before a posted delegate error is delivered
+// replies `kTaskWentAway`.
+TEST_F(ActorServiceTest, StopTaskOverridesPostedDelegateError) {
+  ActorService* service = ActorServiceFactory::GetForProfile(profile_.get());
+  ASSERT_NE(nullptr, service);
+
+  ActorTaskId task_id = CreateTask(service);
+  FakeActorTaskInterventionDelegate* delegate =
+      [[FakeActorTaskInterventionDelegate alloc] init];
+  service->SetTaskInterventionDelegate(task_id, delegate);
+
+  InterruptFuture future;
+  RequestConfirmation(service, task_id, "Please confirm", future);
+  ASSERT_TRUE(base::test::RunUntil(
+      [&]() { return delegate.requestConfirmationCalled; }));
+
+  [delegate
+      failUserInterventionWithError:InterventionDelegateError::kUnsupported];
+  // Runs `OnInterruptConfirmationResolved` (which posts `kDelegateUnsupported`
+  // to `ActorService::OnInterruptCompleted`), then `StopTask` runs before that
+  // posted reply is delivered.
+  service->StopTask(task_id, ActorTaskStoppedReason::kStoppedByUser);
+
+  ASSERT_FALSE(future.Get().has_value());
+  EXPECT_EQ(InterventionError::kTaskWentAway, future.Get().error());
 }
 
 // Tests that the reply of an interrupt still awaiting its answer is dropped
@@ -2161,7 +2177,7 @@ TEST_F(ActorServiceTest, ShutdownDropsPostedInterruptReply) {
   ASSERT_NE(nullptr, service);
 
   ActorTaskId task_id = CreateTask(service);
-  // Without an intervention delegate, the task posts a `kRejected` reply.
+  // Without an intervention delegate, the task posts a `kTaskRejected` reply.
   InterruptFuture future;
   RequestConfirmation(service, task_id, "Please confirm", future);
   // Run the enqueued interrupt only, so that its reply is posted but not run.
@@ -2196,7 +2212,7 @@ TEST_F(ActorServiceTest, InterruptTaskStoppedFromObserverRepliesTaskWentAway) {
   InterruptFuture future;
   RequestConfirmation(service, task_id, "Please confirm", future);
   ASSERT_FALSE(future.Get().has_value());
-  EXPECT_EQ(ActorTaskError::kTaskWentAway, future.Get().error());
+  EXPECT_EQ(InterventionError::kTaskWentAway, future.Get().error());
   ASSERT_TRUE(base::test::RunUntil([&]() {
     return !observer.states.empty() &&
            observer.states.back() == ActorTaskState::kCancelled &&
@@ -2303,7 +2319,8 @@ TEST_F(ActorServiceTest, StopTaskOnStoppedTaskIsNoOp) {
   };
   ASSERT_TRUE(service->AddTaskUpdatesObserver(first_task_id, observer));
 
-  service->StopAllTasks();
+  service->StopTask(first_task_id, ActorTaskStoppedReason::kStoppedByUser);
+  service->StopTask(second_task_id, ActorTaskStoppedReason::kStoppedByUser);
   RunAlreadyPostedTasks();
   EXPECT_EQ(std::nullopt, service->GetActiveTaskState());
 

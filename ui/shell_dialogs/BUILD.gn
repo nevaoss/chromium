@@ -53,11 +53,16 @@ component("shell_dialogs") {
 
   if (is_linux && !is_castos) {
     sources += [
+      "activation_key_tracker_linux.cc",
+      "activation_key_tracker_linux.h",
       "select_file_dialog_linux.cc",
       "select_file_dialog_linux.h",
       "shell_dialog_linux.cc",
     ]
-    deps += [ "//ui/linux:linux_ui" ]
+    deps += [
+      "//ui/events",
+      "//ui/linux:linux_ui",
+    ]
     if (use_dbus) {
       sources += [
         "select_file_dialog_linux_portal.cc",
@@ -174,6 +179,10 @@ test("shell_dialogs_unittests") {
     "//ui/strings",
   ]
 
+  if (is_linux && !is_castos) {
+    sources += [ "select_file_dialog_linux_unittest.cc" ]
+  }
+
   if (is_linux && !is_castos && use_dbus) {
     sources += [ "select_file_dialog_linux_portal_unittest.cc" ]
     deps += [
@@ -182,6 +191,8 @@ test("shell_dialogs_unittests") {
       "//dbus:test_support",
       "//ui/aura",
       "//ui/display:test_support",
+      "//ui/linux:linux_ui",
+      "//ui/linux:test_support",
       "//ui/ozone:ozone_switches",
       "//ui/platform_window",
     ]

@@ -103,7 +103,9 @@
 #include "chrome/test/base/chrome_test_path_utils.h"
 #include "chrome/test/base/in_process_browser_test.h"
 #include "chrome/test/base/ui_test_utils.h"
+#include "components/bidi_mapper/buildflags.h"
 #include "components/infobars/content/content_infobar_manager.h"
+#include "components/infobars/core/confirm_infobar_delegate.h"
 #include "components/infobars/core/infobar.h"
 #include "components/infobars/core/infobar_delegate.h"
 #include "components/keep_alive_registry/keep_alive_registry.h"
@@ -139,6 +141,10 @@
 #include "url/gurl.h"
 #include "url/url_constants.h"
 
+#if BUILDFLAG(ENABLE_BIDI_MAPPER)
+#include "components/bidi_mapper/host/features.h"
+#endif
+
 #if !BUILDFLAG(IS_CHROMEOS)
 #include "base/check.h"
 #include "base/json/values_util.h"
@@ -160,7 +166,9 @@
 #include "chrome/browser/ui/views/web_apps/protocol_handler_launch_dialog_view.h"
 #include "chrome/browser/ui/web_applications/app_browser_controller.h"
 #include "chrome/browser/web_applications/os_integration/os_integration_manager.h"
+#include "chrome/browser/web_applications/proto/web_app_install_state.pb.h"
 #include "chrome/browser/web_applications/test/web_app_install_test_utils.h"
+#include "chrome/browser/web_applications/web_app_filter.h"
 #include "chrome/browser/web_applications/web_app_registrar.h"
 #include "chrome/browser/web_applications/web_app_registry_update.h"
 #include "chrome/browser/web_applications/web_app_sync_bridge.h"
@@ -282,7 +290,7 @@ void ExpectNewWindowActivationToken(BrowserWindowInterface* browser,
 }
 #endif  // BUILDFLAG(IS_LINUX)
 
-typedef std::optional<policy::PolicyLevel> PolicyVariant;
+using PolicyVariant = std::optional<policy::PolicyLevel>;
 
 // Extra parts that facilitates observing the first Browser instance created
 // for the chrome process.
@@ -1522,7 +1530,7 @@ IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorTest, StartupPrefSetAsLastAndURLs) {
   SessionStartupPref::SetStartupPref(&profile, startup_pref);
 
   // Open |t3_url| in a tab.
-  BrowserWindowInterface* new_browser = CreateBrowserWindow(
+  BrowserWindowInterface* new_browser = CreateBrowserWindowForTesting(
       BrowserWindowCreateParams(BrowserWindowInterface::TYPE_NORMAL, &profile,
                                 /*from_user_gesture=*/true));
   TabStripModel* tab_strip_model = new_browser->GetTabStripModel();
@@ -1684,7 +1692,7 @@ IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorTest, PRE_UpdateWithTwoProfiles) {
       &profile2, ProfileKeepAliveOrigin::kBrowserWindow);
 
   // Open some urls with the browsers, and close them.
-  BrowserWindowInterface* browser1 = CreateBrowserWindow(
+  BrowserWindowInterface* browser1 = CreateBrowserWindowForTesting(
       BrowserWindowCreateParams(BrowserWindowInterface::TYPE_NORMAL, &profile1,
                                 /*from_user_gesture=*/true));
   chrome::NewTab(browser1, NewTabTypes::kNoUserAction);
@@ -1692,7 +1700,7 @@ IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorTest, PRE_UpdateWithTwoProfiles) {
       browser1, embedded_test_server()->GetURL("/empty.html")));
   CloseBrowserSynchronously(browser1);
 
-  BrowserWindowInterface* browser2 = CreateBrowserWindow(
+  BrowserWindowInterface* browser2 = CreateBrowserWindowForTesting(
       BrowserWindowCreateParams(BrowserWindowInterface::TYPE_NORMAL, &profile2,
                                 /*from_user_gesture=*/true));
   chrome::NewTab(browser2, NewTabTypes::kNoUserAction);
@@ -1820,7 +1828,7 @@ IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorTest,
   SessionStartupPref::SetStartupPref(&profile_urls, pref_urls);
 
   // Open a page with profile_last.
-  BrowserWindowInterface* browser_last = CreateBrowserWindow(
+  BrowserWindowInterface* browser_last = CreateBrowserWindowForTesting(
       BrowserWindowCreateParams(BrowserWindowInterface::TYPE_NORMAL,
                                 &profile_last, /*from_user_gesture=*/true));
   chrome::NewTab(browser_last, NewTabTypes::kNoUserAction);
@@ -1929,14 +1937,14 @@ IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorTest, RestoreWithNoStartupWindow) {
       &profile2, ProfileKeepAliveOrigin::kBrowserWindow);
 
   // Open a page with profile1 and profile2.
-  BrowserWindowInterface* browser1 = CreateBrowserWindow(
+  BrowserWindowInterface* browser1 = CreateBrowserWindowForTesting(
       BrowserWindowCreateParams(BrowserWindowInterface::TYPE_NORMAL, &profile1,
                                 /*from_user_gesture=*/true));
   chrome::NewTab(browser1, NewTabTypes::kNoUserAction);
   ASSERT_TRUE(ui_test_utils::NavigateToURL(
       browser1, embedded_test_server()->GetURL("/empty.html")));
 
-  BrowserWindowInterface* browser2 = CreateBrowserWindow(
+  BrowserWindowInterface* browser2 = CreateBrowserWindowForTesting(
       BrowserWindowCreateParams(BrowserWindowInterface::TYPE_NORMAL, &profile2,
                                 /*from_user_gesture=*/true));
   chrome::NewTab(browser2, NewTabTypes::kNoUserAction);
@@ -2292,7 +2300,7 @@ IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorHeadlessActivationTokenTest,
   SessionStartupPref::SetStartupPref(
       &profile1, SessionStartupPref(SessionStartupPref::LAST));
 
-  BrowserWindowInterface* browser1 = CreateBrowserWindow(
+  BrowserWindowInterface* browser1 = CreateBrowserWindowForTesting(
       BrowserWindowCreateParams(BrowserWindowInterface::TYPE_NORMAL, &profile1,
                                 /*from_user_gesture=*/true));
   chrome::NewTab(browser1, NewTabTypes::kNoUserAction);
@@ -2343,7 +2351,7 @@ IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorHeadlessActivationTokenTest,
   SessionStartupPref::SetStartupPref(
       &profile2, SessionStartupPref(SessionStartupPref::DEFAULT));
 
-  BrowserWindowInterface* browser1 = CreateBrowserWindow(
+  BrowserWindowInterface* browser1 = CreateBrowserWindowForTesting(
       BrowserWindowCreateParams(BrowserWindowInterface::TYPE_NORMAL, &profile1,
                                 /*from_user_gesture=*/true));
   chrome::NewTab(browser1, NewTabTypes::kNoUserAction);
@@ -2805,14 +2813,14 @@ IN_PROC_BROWSER_TEST_F(StartupBrowserWithWebAppTest,
   DisableWhatsNewPage();
 
   // Open some urls with the browsers, and close them.
-  BrowserWindowInterface* browser1 = CreateBrowserWindow(
+  BrowserWindowInterface* browser1 = CreateBrowserWindowForTesting(
       BrowserWindowCreateParams(BrowserWindowInterface::TYPE_NORMAL, &profile1,
                                 /*from_user_gesture=*/true));
   chrome::NewTab(browser1, NewTabTypes::kNoUserAction);
   ASSERT_TRUE(ui_test_utils::NavigateToURL(
       browser1, embedded_test_server()->GetURL("/title1.html")));
 
-  BrowserWindowInterface* browser2 = CreateBrowserWindow(
+  BrowserWindowInterface* browser2 = CreateBrowserWindowForTesting(
       BrowserWindowCreateParams(BrowserWindowInterface::TYPE_NORMAL, &profile2,
                                 /*from_user_gesture=*/true));
   chrome::NewTab(browser2, NewTabTypes::kNoUserAction);
@@ -3098,7 +3106,7 @@ IN_PROC_BROWSER_TEST_F(StartupBrowserWithRealWebAppTest,
 
   // Open some urls with the browsers, and close them.
   SessionServiceFactory::GetForProfileForSessionRestore(&profile1);
-  BrowserWindowInterface* browser1 = CreateBrowserWindow(
+  BrowserWindowInterface* browser1 = CreateBrowserWindowForTesting(
       BrowserWindowCreateParams(BrowserWindowInterface::TYPE_NORMAL, &profile1,
                                 /*from_user_gesture=*/true));
   chrome::NewTab(browser1, NewTabTypes::kNoUserAction);
@@ -3248,6 +3256,143 @@ IN_PROC_BROWSER_TEST_F(StartupBrowserWithRealWebAppTest,
 #endif  // !BUILDFLAG(IS_CHROMEOS)
 
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
+
+// Tests --app=<url> when <url> may be in the scope of an installed web app.
+class StartupBrowserWebAppUrlLaunchTest : public InProcessBrowserTest {
+ protected:
+  static constexpr char kAppStartUrl[] = "https://app.example.com/scope/";
+  static constexpr char kInScopeUrl[] =
+      "https://app.example.com/scope/room.html";
+  static constexpr char kOutOfScopeUrl[] = "https://app.example.com/other.html";
+
+  Profile* profile() { return browser()->GetProfile(); }
+
+  webapps::AppId InstallApp(web_app::mojom::UserDisplayMode display_mode,
+                            bool with_os_integration = true) {
+    std::unique_ptr<web_app::WebAppInstallInfo> info =
+        web_app::WebAppInstallInfo::CreateWithStartUrlForTesting(
+            GURL(kAppStartUrl));
+    info->scope = GURL(kAppStartUrl);
+    info->title = u"Test App";
+    info->user_display_mode = display_mode;
+    if (with_os_integration) {
+      return web_app::test::InstallWebApp(profile(), std::move(info));
+    }
+    return web_app::test::InstallWebAppWithoutOsIntegration(profile(),
+                                                            std::move(info));
+  }
+
+  // Processes a command line with --app=`url` and returns the window opened.
+  BrowserWindowInterface* LaunchAppUrl(const GURL& url) {
+    ui_test_utils::BrowserCreatedObserver browser_created_observer;
+    base::CommandLine command_line(base::CommandLine::NO_PROGRAM);
+    command_line.AppendSwitchASCII(switches::kApp, url.spec());
+    EXPECT_TRUE(StartupBrowserCreator().Start(
+        command_line, g_browser_process->profile_manager()->user_data_dir(),
+        {profile(), StartupProfileMode::kBrowserWindow},
+        /*last_opened_profiles=*/{}));
+    return browser_created_observer.Wait();
+  }
+
+  static GURL GetActiveUrl(BrowserWindowInterface* browser) {
+    return browser->GetTabStripModel()->GetActiveWebContents()->GetVisibleURL();
+  }
+
+ private:
+  web_app::OsIntegrationTestOverrideBlockingRegistration faked_os_integration_;
+#if BUILDFLAG(IS_WIN)
+  base::ScopedPathOverride override_start_dir{base::DIR_START_MENU};
+#endif  // BUILDFLAG(IS_WIN)
+};
+
+IN_PROC_BROWSER_TEST_F(StartupBrowserWebAppUrlLaunchTest,
+                       InScopeUrlOpensNewWebAppWindow) {
+  const webapps::AppId app_id =
+      InstallApp(web_app::mojom::UserDisplayMode::kStandalone);
+
+  BrowserWindowInterface* const app_browser = LaunchAppUrl(GURL(kInScopeUrl));
+  EXPECT_TRUE(web_app::AppBrowserController::IsForWebApp(app_browser, app_id));
+  EXPECT_EQ(GURL(kInScopeUrl), GetActiveUrl(app_browser));
+
+  // Launching again opens another window rather than reusing the first.
+  BrowserWindowInterface* const app_browser2 = LaunchAppUrl(GURL(kInScopeUrl));
+  EXPECT_NE(app_browser, app_browser2);
+  EXPECT_TRUE(web_app::AppBrowserController::IsForWebApp(app_browser2, app_id));
+  EXPECT_EQ(GURL(kInScopeUrl), GetActiveUrl(app_browser2));
+  EXPECT_EQ(3u, ProfileBrowserCollection::GetForProfile(profile())->GetSize());
+}
+
+IN_PROC_BROWSER_TEST_F(StartupBrowserWebAppUrlLaunchTest,
+                       OutOfScopeUrlOpensShortcutWindow) {
+  InstallApp(web_app::mojom::UserDisplayMode::kStandalone);
+
+  BrowserWindowInterface* const app_browser =
+      LaunchAppUrl(GURL(kOutOfScopeUrl));
+  EXPECT_EQ(BrowserWindowInterface::TYPE_APP, app_browser->GetType());
+  EXPECT_FALSE(web_app::AppBrowserController::IsWebApp(app_browser));
+  EXPECT_EQ(GURL(kOutOfScopeUrl), GetActiveUrl(app_browser));
+}
+
+IN_PROC_BROWSER_TEST_F(StartupBrowserWebAppUrlLaunchTest,
+                       InScopeUrlOfBrowserTabAppOpensShortcutWindow) {
+  InstallApp(web_app::mojom::UserDisplayMode::kBrowser);
+
+  BrowserWindowInterface* const app_browser = LaunchAppUrl(GURL(kInScopeUrl));
+  EXPECT_EQ(BrowserWindowInterface::TYPE_APP, app_browser->GetType());
+  EXPECT_FALSE(web_app::AppBrowserController::IsWebApp(app_browser));
+}
+
+IN_PROC_BROWSER_TEST_F(StartupBrowserWebAppUrlLaunchTest,
+                       InScopeUrlOfAppWithoutOsIntegrationOpensShortcutWindow) {
+  const webapps::AppId app_id =
+      InstallApp(web_app::mojom::UserDisplayMode::kStandalone,
+                 /*with_os_integration=*/false);
+
+  BrowserWindowInterface* const app_browser = LaunchAppUrl(GURL(kInScopeUrl));
+  EXPECT_EQ(BrowserWindowInterface::TYPE_APP, app_browser->GetType());
+  EXPECT_FALSE(web_app::AppBrowserController::IsWebApp(app_browser));
+  EXPECT_EQ(
+      web_app::proto::INSTALLED_WITHOUT_OS_INTEGRATION,
+      WebAppProvider::GetForTest(profile())->registrar_unsafe().GetInstallState(
+          app_id));
+}
+
+// Tests --app=<url> on the command line that starts the browser, when the web
+// app registry is not loaded yet.
+class StartupBrowserWebAppUrlLaunchAtStartupTest
+    : public StartupBrowserWebAppUrlLaunchTest {
+ protected:
+  void SetUpCommandLine(base::CommandLine* command_line) override {
+    StartupBrowserWebAppUrlLaunchTest::SetUpCommandLine(command_line);
+    if (GetTestPreCount() == 0) {
+      command_line->AppendSwitchASCII(switches::kApp, kInScopeUrl);
+    }
+  }
+};
+
+IN_PROC_BROWSER_TEST_F(StartupBrowserWebAppUrlLaunchAtStartupTest,
+                       PRE_InScopeUrlOpensWebAppWindow) {
+  InstallApp(web_app::mojom::UserDisplayMode::kStandalone);
+}
+
+IN_PROC_BROWSER_TEST_F(StartupBrowserWebAppUrlLaunchAtStartupTest,
+                       InScopeUrlOpensWebAppWindow) {
+  // The app window may open after the test starts.
+  if (!browser()) {
+    ui_test_utils::BrowserCreatedObserver browser_created_observer;
+    SetBrowser(browser_created_observer.Wait());
+  }
+  WebAppProvider* const provider = WebAppProvider::GetForTest(profile());
+  web_app::test::WaitUntilWebAppProviderAndSubsystemsReady(provider);
+  const std::optional<webapps::AppId> app_id =
+      provider->registrar_unsafe().FindBestAppWithUrlInScope(
+          GURL(kInScopeUrl), web_app::WebAppFilter::OpensInDedicatedWindow());
+  ASSERT_TRUE(app_id);
+
+  EXPECT_TRUE(web_app::AppBrowserController::IsForWebApp(browser(), *app_id));
+  EXPECT_EQ(GURL(kInScopeUrl), GetActiveUrl(browser()));
+  EXPECT_EQ(1u, ProfileBrowserCollection::GetForProfile(profile())->GetSize());
+}
 
 class StartupBrowserWebAppProtocolHandlingTest : public InProcessBrowserTest {
  protected:
@@ -4278,6 +4423,61 @@ INSTANTIATE_TEST_SUITE_P(
           [](unsigned char c) { return !absl::ascii_isalnum(c); }, '_');
       return name;
     });
+
+#if BUILDFLAG(ENABLE_BIDI_MAPPER)
+// Verifies that a security warning is displayed when the
+// ChromeDriverExtensionApi feature is enabled.
+class StartupBrowserCreatorChromeDriverExtensionApiTest
+    : public InProcessBrowserTest {
+ public:
+  StartupBrowserCreatorChromeDriverExtensionApiTest() {
+    feature_list_.InitAndEnableFeature(
+        bidi_mapper::features::kChromeDriverExtensionApi);
+  }
+
+ private:
+  base::test::ScopedFeatureList feature_list_;
+};
+
+// The trybots set the kNoSandbox flag when running browser tests with the
+// address sanitizer enabled. The warning is displayed for that flag then, as
+// it is displayed for a single flag only.
+#if defined(ADDRESS_SANITIZER)
+#define MAYBE_CheckInfobar DISABLED_CheckInfobar
+#else
+#define MAYBE_CheckInfobar CheckInfobar
+#endif
+IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorChromeDriverExtensionApiTest,
+                       MAYBE_CheckInfobar) {
+  // The infobars are not shown in the browser that the test starts with, see
+  // AddInfoBarsIfNecessary(). Launch another one the way the browser does at
+  // startup. The feature is read from the process, not from `command_line`.
+  ui_test_utils::BrowserCreatedObserver browser_created_observer;
+  base::CommandLine command_line(base::CommandLine::NO_PROGRAM);
+  StartupBrowserCreatorImpl launch(base::FilePath(), command_line,
+                                   chrome::startup::IsFirstRun::kNo);
+  launch.Launch(browser()->GetProfile(), chrome::startup::IsProcessStartup::kNo,
+                /*restore_tabbed_browser=*/true);
+  BrowserWindowInterface* new_browser = browser_created_observer.Wait();
+  ASSERT_TRUE(new_browser);
+
+  infobars::ContentInfoBarManager* infobar_manager =
+      infobars::ContentInfoBarManager::FromWebContents(
+          new_browser->GetTabStripModel()->GetActiveWebContents());
+  ASSERT_TRUE(infobar_manager);
+  const auto& infobar_list = infobar_manager->infobars();
+  auto infobar = std::ranges::find(
+      infobar_list, infobars::InfoBarDelegate::BAD_FLAGS_INFOBAR_DELEGATE,
+      &infobars::InfoBar::GetIdentifier);
+  ASSERT_NE(infobar, infobar_list.end());
+  ConfirmInfoBarDelegate* delegate =
+      (*infobar)->delegate()->AsConfirmInfoBarDelegate();
+  ASSERT_TRUE(delegate);
+  EXPECT_THAT(base::UTF16ToUTF8(delegate->GetMessageText()),
+              testing::HasSubstr(
+                  bidi_mapper::features::kChromeDriverExtensionApi.name));
+}
+#endif  // BUILDFLAG(ENABLE_BIDI_MAPPER)
 
 #endif  // !BUILDFLAG(IS_CHROMEOS)
 

@@ -103,12 +103,7 @@ MockAutofillDriver::MockAutofillDriver(TestAutofillClient* client)
           });
 }
 
-MockAutofillDriver::~MockAutofillDriver() {
-  // Normally, ~AutofillManager() would be run by ~TestAutofillDriver().
-  // That's too late because ~AutofillManager() calls a virtual function of
-  // MockAutofillDriver.
-  set_autofill_manager(nullptr);
-}
+MockAutofillDriver::~MockAutofillDriver() = default;
 
 TestBrowserAutofillManager::TestBrowserAutofillManager(AutofillDriver* driver)
     : autofill::TestBrowserAutofillManager(driver) {
@@ -176,8 +171,7 @@ void AutofillMetricsBaseTest::SetUpHelper() {
   payments_autofill_client().set_autofill_offer_manager(
       std::make_unique<AutofillOfferManager>(&paydm()));
 
-  CreateAutofillDriver();
-  ActivateAutofillDriver(autofill_driver());
+  CreateAndActivateAutofillDriver();
   autofill_driver().set_frame_token(test::MakeLocalFrameToken());
 
 #if !BUILDFLAG(IS_IOS)
