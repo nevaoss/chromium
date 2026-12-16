@@ -24,6 +24,7 @@ static_library("neva") {
 
   deps = [
     "//build:chromeos_buildflags",  # For //base/time/time.h
+    "//build/rust/crubit:annotations",
     "//third_party/abseil-cpp:absl",
   ]
 
