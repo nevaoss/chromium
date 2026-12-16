@@ -150,7 +150,7 @@ void NevaExtensionsServiceImpl::OnExtensionTabCreated(uint64_t tab_id) {
     ExtensionTabUtil::DispatchTabsOnCreated(context, tab_id);
     ExtensionTabUtil::DispatchWindowsOnCreated(context, tab_id);
 
-    for (auto* observer : tab_event_observers_) {
+    for (auto observer : tab_event_observers_) {
       observer->OnExtensionTabCreated(
           tab_helper_->GetWebContentsFromId(tab_id));
     }
