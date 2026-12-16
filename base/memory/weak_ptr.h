@@ -85,7 +85,13 @@
 #include "base/memory/safe_ref_traits.h"
 #include "base/sequence_checker.h"
 #include "base/synchronization/atomic_flag.h"
+#include "build/build_config.h"
+// TODO(neva_rust): Remove this workaround once Neva supports Rust build.
+#if BUILDFLAG(IS_NEVA_SUPPORT_RUST)
 #include "third_party/crubit/support/annotations.h"
+#else
+#define CRUBIT_NEVER_BITWISE_RELOCATABLE
+#endif
 
 namespace base {
 
