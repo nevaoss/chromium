@@ -49,14 +49,13 @@
 #include <sys/utsname.h>
 #endif
 
-<<<<<<< HEAD
+#if BUILDFLAG(IS_ANDROID)
+#include "base/android/device_info.h"
+#endif
+
 #if BUILDFLAG(IS_NEVA_APPRUNTIME)
 #include "base/command_line.h"
 #include "content/public/common/content_neva_switches.h"
-=======
-#if BUILDFLAG(IS_ANDROID)
-#include "base/android/device_info.h"
->>>>>>> 160.0.8173.0~1
 #endif
 
 namespace embedder_support {

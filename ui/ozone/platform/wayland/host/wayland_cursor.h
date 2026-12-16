@@ -16,6 +16,11 @@
 #include "ui/ozone/platform/wayland/common/wayland_object.h"
 #include "ui/ozone/platform/wayland/host/wayland_shm_buffer.h"
 
+///@name IS_NEVA_APPRUNTIME
+///@{
+#include "build/build_config.h"
+///@}
+
 class SkBitmap;
 
 struct wl_cursor;
@@ -114,15 +119,11 @@ class WaylandCursor {
                        uint32_t hotspot_x_dip,
                        uint32_t hotspot_y_dip);
 
-<<<<<<< HEAD
 #if BUILDFLAG(IS_WEBOS)
   void SetLSMCursorAndCommit(const gfx::Point& hotspot_in_dips);
 #endif  // BUILDFLAG(IS_WEBOS)
 
-  const raw_ptr<WaylandPointer> pointer_;
-=======
   const raw_ptr<Device> device_;
->>>>>>> 160.0.8173.0~1
   const raw_ptr<WaylandConnection> connection_;
   const wl::Object<wl_surface> pointer_surface_;
 
