@@ -55,7 +55,6 @@
 #include "ui/accessibility/platform/atk_util_auralinux.h"
 #endif
 
-<<<<<<< HEAD
 ///@name IS_NEVA_APPRUNTIME
 ///@{
 #if defined(USE_OZONE)
@@ -63,10 +62,6 @@
 #endif  // defined(USE_OZONE)
 ///@}
 
-#include "ui/views/widget/desktop_aura/window_event_filter_linux.h"
-
-=======
->>>>>>> 160.0.8183.0~1
 namespace views {
 namespace {
 

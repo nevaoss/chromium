@@ -1147,20 +1147,15 @@ void WaylandInputMethodContext::MaybeUpdateActivated(
       text_input_v1_->Activate(window_.get());
       text_input_v1_->SetContentType(attributes_.input_type, attributes_.flags,
                                      attributes_.should_do_learning);
+      ///@name IS_NEVA_APPRUNTIME
+      ///@{
+      if (ime_delegate_->SystemKeyboardDisabled())
+        return;
+      ///@}
       if (!skip_virtual_keyboard_update) {
         DisplayVirtualKeyboard();
       }
     }
-<<<<<<< HEAD
-    ///@name IS_NEVA_APPRUNTIME
-    ///@{
-    if (ime_delegate_->SystemKeyboardDisabled())
-      return;
-    ///@}
-    if (!skip_virtual_keyboard_update)
-      DisplayVirtualKeyboard();
-=======
->>>>>>> 160.0.8183.0~1
   } else {
     if (text_input_v3_) {
       text_input_v3_->Disable();
