@@ -39,7 +39,7 @@ void WebContentsItem::RenderFrameCreated(
 void WebContentsItem::WebContentsDestroyed() {
   WebContentsMap::GetInstance()->OnWebContentsWillDestroyed(this);
   auto& observers = WebContentsMap::GetInstance()->GetEventObservers();
-  for (auto* observer : observers) {
+  for (auto& observer : observers) {
     observer->WebContentsDestroyed(web_contents());
   }
   delete this;
@@ -49,7 +49,7 @@ void WebContentsItem::RenderFrameDeleted(
     content::RenderFrameHost* render_frame_host) {
   ExtensionWebContentsObserver::RenderFrameDeleted(render_frame_host);
   auto& observers = WebContentsMap::GetInstance()->GetEventObservers();
-  for (auto* observer : observers) {
+  for (auto& observer : observers) {
     observer->RenderFrameDeleted(web_contents(), render_frame_host);
   }
 }
@@ -57,7 +57,7 @@ void WebContentsItem::RenderFrameDeleted(
 void WebContentsItem::DidStartNavigation(
     content::NavigationHandle* navigation_handle) {
   auto& observers = WebContentsMap::GetInstance()->GetEventObservers();
-  for (auto* observer : observers) {
+  for (auto& observer : observers) {
     observer->DidStartNavigation(navigation_handle);
   }
 }
@@ -70,7 +70,7 @@ void WebContentsItem::DidFinishNavigation(
 
   ExtensionWebContentsObserver::DidFinishNavigation(navigation_handle);
   auto& observers = WebContentsMap::GetInstance()->GetEventObservers();
-  for (auto* observer : observers) {
+  for (auto& observer : observers) {
     observer->DidFinishNavigation(navigation_handle);
   }
 }
@@ -78,7 +78,7 @@ void WebContentsItem::DidFinishNavigation(
 void WebContentsItem::DOMContentLoaded(
     content::RenderFrameHost* render_frame_host) {
   auto& observers = WebContentsMap::GetInstance()->GetEventObservers();
-  for (auto* observer : observers) {
+  for (auto& observer : observers) {
     observer->DOMContentLoaded(web_contents(), render_frame_host);
   }
 }
@@ -86,7 +86,7 @@ void WebContentsItem::DOMContentLoaded(
 void WebContentsItem::DidFinishLoad(content::RenderFrameHost* render_frame_host,
                                     const GURL& validated_url) {
   auto& observers = WebContentsMap::GetInstance()->GetEventObservers();
-  for (auto* observer : observers) {
+  for (auto& observer : observers) {
     observer->DidFinishLoad(web_contents(), render_frame_host, validated_url);
   }
 }
@@ -95,7 +95,7 @@ void WebContentsItem::DidFailLoad(content::RenderFrameHost* render_frame_host,
                                   const GURL& validated_url,
                                   int error_code) {
   auto& observers = WebContentsMap::GetInstance()->GetEventObservers();
-  for (auto* observer : observers) {
+  for (auto& observer : observers) {
     observer->DidFailLoad(web_contents(), render_frame_host, validated_url,
                           error_code);
   }
@@ -111,7 +111,7 @@ void WebContentsItem::DidOpenRequestedURL(
     bool started_from_context_menu,
     bool renderer_initiated) {
   auto& observers = WebContentsMap::GetInstance()->GetEventObservers();
-  for (auto* observer : observers) {
+  for (auto& observer : observers) {
     observer->DidOpenRequestedURL(
         web_contents(), new_contents, source_render_frame_host, url, referrer,
         disposition, transition, started_from_context_menu, renderer_initiated);
@@ -241,7 +241,8 @@ void WebContentsMap::UnregisterEventObserver(
   }
 }
 
-std::vector<WebContentsEventObserver*>& WebContentsMap::GetEventObservers() {
+std::vector<raw_ptr<WebContentsEventObserver>>&
+WebContentsMap::GetEventObservers() {
   return event_observers_;
 }
 
