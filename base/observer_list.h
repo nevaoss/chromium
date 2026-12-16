@@ -27,7 +27,9 @@
 #if BUILDFLAG(IS_NEVA_SUPPORT_RUST)
 #include "third_party/crubit/support/annotations.h"
 #else
+#ifndef CRUBIT_NEVER_BITWISE_RELOCATABLE
 #define CRUBIT_NEVER_BITWISE_RELOCATABLE
+#endif
 #endif
 
 ///////////////////////////////////////////////////////////////////////////////
