@@ -11,6 +11,9 @@
 
 #include "base/check.h"
 #include "base/check_op.h"
+#if BUILDFLAG(IS_NEVA_APPRUNTIME)
+#include "base/logging.h"
+#endif  // BUILDFLAG(IS_NEVA_APPRUNTIME)
 #include "base/no_destructor.h"
 #include "base/strings/strcat.h"
 #include "base/trace_event/trace_event.h"
@@ -167,25 +170,6 @@ void FeatureProvider::ReserveStaticFeatures(size_t count) {
   features_.reserve(features_.size() + count);
 }
 
-<<<<<<< HEAD
-  for (const Feature* feature : features) {
-    CHECK(feature);
-    const std::string_view feature_name = feature->name();
-    const size_t previous_size = features_.size();
-    // TODO(neva): Investigate why duplication occurs in Neva.
-#if BUILDFLAG(IS_NEVA_APPRUNTIME)
-    auto it = features_.find(feature_name);
-    if (it != features_.end()) {
-      LOG(INFO) << "Skipping duplicate feature registration: " << feature_name;
-      continue;
-    }
-#endif  // BUILDFLAG(IS_NEVA_APPRUNTIME)
-    // Generated entries arrive sorted, making end() the optimal insertion
-    // hint; batches from other providers transparently fall back to lookup.
-    features_.emplace_hint(features_.end(), feature_name, feature);
-    CHECK_EQ(features_.size(), previous_size + 1u)
-        << "Duplicate feature registration: " << feature_name;
-=======
 void FeatureProvider::AddStaticFeatures(FeatureSpan features) {
   for (size_t i = 0; i < features.size(); ++i) {
     CHECK(features[i]);
@@ -206,8 +190,24 @@ void FeatureProvider::AddStaticFeatures(FeatureSpan features) {
     const Feature* next = features[incoming - 1];
     if (existing > 0) {
       const Feature* current = features_[existing - 1];
+#if BUILDFLAG(IS_NEVA_APPRUNTIME)
+      // TODO(neva): Investigate why duplication occurs in Neva. Skip duplicates
+      // instead of crashing on CHECK_NE().
+      if (current->name() == next->name()) {
+        LOG(INFO) << "Skipping duplicate feature registration: "
+                  << next->name();
+        // Keep the existing entry and drop the incoming duplicate. Place a
+        // null placeholder so the merge invariant (out == existing + incoming)
+        // holds. The nulls are compacted away after the loop.
+        features_[--out] = nullptr;
+        --incoming;
+        has_duplicates = true;
+        continue;
+      }
+#else   // !BUILDFLAG(IS_NEVA_APPRUNTIME)
       CHECK_NE(current->name(), next->name())
           << "Duplicate feature registration: " << next->name();
+#endif  // BUILDFLAG(IS_NEVA_APPRUNTIME)
       if (next->name() < current->name()) {
         features_[--out] = current;
         --existing;
@@ -216,8 +216,12 @@ void FeatureProvider::AddStaticFeatures(FeatureSpan features) {
     }
     features_[--out] = next;
     --incoming;
->>>>>>> 160.0.8183.0~1
   }
+#if BUILDFLAG(IS_NEVA_APPRUNTIME)
+  // Duplicates are replaced with nulls. Compact them away.
+  features_.erase(std::remove(features_.begin(), features_.end(), nullptr),
+                  features_.end());
+#endif  // BUILDFLAG(IS_NEVA_APPRUNTIME)
 }
 
 }  // namespace extensions
