@@ -3768,14 +3768,8 @@ if (!is_android && !is_chromeos_device) {
       "//ui/events:events_interactive_ui_tests",
     ]
 
-<<<<<<< HEAD
-    # NOTE(neva): enable_print_preview is disabled for webOS/OSE.
-    if (!enable_print_preview) {
-      deps -= [ "//chrome/browser/ui/webui/print_preview:interactive_ui_tests" ]
-=======
     if (enable_print_preview) {
       deps += [ "//chrome/browser/ui/webui/print_preview:interactive_ui_tests" ]
->>>>>>> 160.0.8183.0~1
     }
 
     if (!is_chrome_for_testing) {

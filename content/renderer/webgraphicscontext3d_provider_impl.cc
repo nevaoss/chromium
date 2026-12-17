@@ -169,43 +169,27 @@ cc::ImageDecodeCache* WebGraphicsContext3DProviderImpl::ImageDecodeCache() {
     // This denotes the allocated GPU memory budget for the cache used for
     // book-keeping. The cache indicates when the total memory locked exceeds
     // this budget in cc::DecodedDrawImage.
-    static const size_t kMaxWorkingSetBytes = 64 * 1024 * 1024;
-
-<<<<<<< HEAD
-  // This denotes the allocated GPU memory budget for the cache used for
-  // book-keeping. The cache indicates when the total memory locked exceeds this
-  // budget in cc::DecodedDrawImage.
 #if !BUILDFLAG(IS_NEVA_APPRUNTIME)
-  static const size_t kMaxWorkingSetBytes = 64 * 1024 * 1024;
+    static const size_t kMaxWorkingSetBytes = 64 * 1024 * 1024;
 #else
-  size_t kMaxWorkingSetBytes = 64 * 1024 * 1024;
-  base::CommandLine& cmd_line = *base::CommandLine::ForCurrentProcess();
-  if (cmd_line.HasSwitch(
-          switches::kMemPressureGPUCacheSizeReductionFactor)) {
-    size_t cache_size_reduction_factor;
-    if (base::StringToSizeT(
-            cmd_line.GetSwitchValueASCII(
-                switches::kMemPressureGPUCacheSizeReductionFactor),
-            &cache_size_reduction_factor))
-      kMaxWorkingSetBytes /= cache_size_reduction_factor;
-  }
+    size_t kMaxWorkingSetBytes = 64 * 1024 * 1024;
+    base::CommandLine& cmd_line = *base::CommandLine::ForCurrentProcess();
+    if (cmd_line.HasSwitch(
+            switches::kMemPressureGPUCacheSizeReductionFactor)) {
+      size_t cache_size_reduction_factor;
+      if (base::StringToSizeT(
+              cmd_line.GetSwitchValueASCII(
+                  switches::kMemPressureGPUCacheSizeReductionFactor),
+              &cache_size_reduction_factor))
+        kMaxWorkingSetBytes /= cache_size_reduction_factor;
+    }
 #endif
 
-  auto insertion_result = image_decode_cache_map_.emplace(
-      color_type,
-      std::make_unique<cc::GpuImageDecodeCache>(
-          provider_.get(), color_type, kMaxWorkingSetBytes,
-          provider_->ContextCapabilities().max_texture_size, nullptr));
-  DCHECK(insertion_result.second);
-  cache_iterator = insertion_result.first;
-  return cache_iterator->second.get();
-=======
     image_decode_cache_ = std::make_unique<cc::GpuImageDecodeCache>(
         provider_.get(), kN32_SkColorType, kMaxWorkingSetBytes,
         provider_->ContextCapabilities().max_texture_size, nullptr);
   }
   return image_decode_cache_.get();
->>>>>>> 160.0.8183.0~1
 }
 
 gpu::SharedImageInterface*
