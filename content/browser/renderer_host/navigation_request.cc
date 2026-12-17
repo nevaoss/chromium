@@ -13432,7 +13432,6 @@ url::Origin NavigationRequest::GetOriginForURLLoaderFactoryUnchecked() {
             target_rph_id);
   }
 
-<<<<<<< HEAD
 #if BUILDFLAG(IS_NEVA_APPRUNTIME)
   if (common_params().url.SchemeIs(url::kFileScheme)) {
     const blink::RendererPreferences& render_prefs =
@@ -13444,7 +13443,7 @@ url::Origin NavigationRequest::GetOriginForURLLoaderFactoryUnchecked() {
     return url::Origin::Create(GURL("file://" + render_prefs.application_id));
   }
 #endif  // BUILDFLAG(IS_NEVA_APPRUNTIME)
-=======
+
   // Empty document schemes other than about: (e.g., chrome-native: on Android)
   // never assign a site to their SiteInstance (see
   // SiteInstanceImpl::ShouldAssignSiteForUrlInfo()), so they may commit in a
@@ -13456,7 +13455,6 @@ url::Origin NavigationRequest::GetOriginForURLLoaderFactoryUnchecked() {
       !SiteInstance::ShouldAssignSiteForURL(GetURL())) {
     return url::Origin();
   }
->>>>>>> 160.0.8183.0~1
 
   // In cases not covered above, URLLoaderFactory should be associated with the
   // origin of |common_params.url| and/or |common_params.initiator_origin|.
