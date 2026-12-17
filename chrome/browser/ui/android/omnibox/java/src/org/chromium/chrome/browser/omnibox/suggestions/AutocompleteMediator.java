@@ -77,6 +77,7 @@ import org.chromium.chrome.browser.ui.side_ui.SideUiObserver;
 import org.chromium.chrome.browser.ui.side_ui.SideUiStateProvider;
 import org.chromium.chrome.browser.ui.theme.BrandedColorScheme;
 import org.chromium.chrome.browser.ui.vertical_tabs.VerticalTabUtils;
+import org.chromium.components.embedder_support.util.UrlUtilities;
 import org.chromium.components.metrics.OmniboxEventProtosIntDef.PageClassification;
 import org.chromium.components.omnibox.AutocompleteInput;
 import org.chromium.components.omnibox.AutocompleteInput.AutocompleteState;
@@ -348,6 +349,16 @@ class AutocompleteMediator
         return mDropdownViewInfoListBuilder;
     }
 
+    /**
+     * Returns the URL bar text (including inline autocompletion) at the time the most recent
+     * suggestions were received, or null if none have been received in this session. This is the
+     * text that {@link #loadTypedOmniboxText} compares against to decide whether the current
+     * suggestions apply to what the user typed.
+     */
+    @Nullable String getUrlTextAfterSuggestionsReceivedForTesting() {
+        return mUrlTextAfterSuggestionsReceived;
+    }
+
     public void destroy() {
         stopAutocomplete(AutocompleteStopReason.INTERACTION);
         endInput();
@@ -410,16 +421,29 @@ class AutocompleteMediator
     }
 
     /**
+     * Retrieve the default (first) omnibox suggestion, if available.
+     *
+     * @return The default suggestion, or {@code null} if unavailable.
+     */
+    @Nullable AutocompleteMatch getDefaultMatch() {
+        if (mAutocompleteResult == null) return null;
+        var suggestions = mAutocompleteResult.getSuggestionsList();
+        return suggestions.isEmpty() ? null : suggestions.get(0);
+    }
+
+    /**
      * Retrieve the omnibox suggestion at the specified index. The index represents the ordering in
      * the underlying model. The index does not represent visibility due to the current scroll
      * position of the list.
      *
      * @param matchIndex The index of the suggestion to fetch.
-     * @return The suggestion at the given index.
+     * @return The suggestion at the given index, or {@code null} if unavailable or out of bounds.
      */
-    public @Nullable AutocompleteMatch getSuggestionAt(int matchIndex) {
-        return mAutocompleteResult != null
-                ? mAutocompleteResult.getSuggestionsList().get(matchIndex)
+    @Nullable AutocompleteMatch getSuggestionAtForTest(int matchIndex) {
+        if (mAutocompleteResult == null) return null;
+        var suggestions = mAutocompleteResult.getSuggestionsList();
+        return (matchIndex >= 0 && matchIndex < suggestions.size())
+                ? suggestions.get(matchIndex)
                 : null;
     }
 
@@ -766,7 +790,7 @@ class AutocompleteMediator
         if (!isInInputSession()) return;
 
         if (suggestion.getTakeoverAction() != null) {
-            onOmniboxActionClicked(suggestion.getTakeoverAction(), matchIndex);
+            onOmniboxActionClicked(suggestion, suggestion.getTakeoverAction(), matchIndex);
             return;
         }
 
@@ -850,11 +874,9 @@ class AutocompleteMediator
     }
 
     @Override
-    public void onOmniboxActionClicked(OmniboxAction action, int position) {
-        var match = getSuggestionAt(position);
-        if (match != null) {
-            recordMetrics(match, action, position, action.disposition);
-        }
+    public void onOmniboxActionClicked(
+            AutocompleteMatch suggestion, OmniboxAction action, int position) {
+        recordMetrics(suggestion, action, position, action.disposition);
         if (action.execute(mOmniboxActionDelegate)) {
             finishInteraction();
         }
@@ -1565,6 +1587,10 @@ class AutocompleteMediator
     /**
      * Navigate using the pasted omnibox text, disabling inline autocompletion.
      *
+     * <p>The text is only loaded when {@link #canLoadPastedMatchWithoutReview} permits its
+     * destination. Otherwise it is treated as a regular paste: it stays in the Omnibox and
+     * suggestions are requested for it.
+     *
      * @param text The pasted text to load.
      * @param eventTime The timestamp when the navigation was triggered (e.g., uptimeMillis).
      * @param target The target destination for the navigation (current tab, new tab, new window).
@@ -1585,6 +1611,12 @@ class AutocompleteMediator
             AutocompleteMatch suggestionMatch =
                     mAutocomplete != null ? mAutocomplete.classify(text) : null;
             if (suggestionMatch == null) return;
+            if (!canLoadPastedMatchWithoutReview(suggestionMatch)) {
+                // classify() replaced the autocomplete results. Request suggestions for the pasted
+                // text, as a regular paste does.
+                onInputChanged();
+                return;
+            }
             loadUrlForOmniboxMatch(
                     0,
                     suggestionMatch,
@@ -1594,6 +1626,23 @@ class AutocompleteMediator
                     openInNewWindow,
                     openInBackground);
         }
+    }
+
+    /**
+     * Returns whether a match classified from pasted text may be loaded before the user has seen
+     * the text in the Omnibox.
+     *
+     * <p>Typed input is visible while it is being committed, pasted text is not. Loading it right
+     * away is therefore limited to valid HTTP(S) destinations, i.e. the ones any web link can lead
+     * to. The destination URL decides, not the type of the match: a search is loaded because its
+     * results page is an HTTP(S) URL. Anything else has to be committed from the Omnibox
+     * explicitly.
+     *
+     * @param match The match classified from the pasted text.
+     */
+    private static boolean canLoadPastedMatchWithoutReview(AutocompleteMatch match) {
+        GURL url = match.getUrl();
+        return url.isValid() && UrlUtilities.isHttpOrHttps(url);
     }
 
     /**
@@ -1632,7 +1681,7 @@ class AutocompleteMediator
                 && urlText.trim().equals(mUrlTextAfterSuggestionsReceived.trim())) {
             // Common case: the user typed something, received suggestions, then pressed enter.
             // This triggers the Default Match.
-            return getSuggestionAt(0);
+            return getDefaultMatch();
         } else {
             // Less common case: there are no valid omnibox suggestions. This can happen if the
             // user tapped the URL bar to dismiss the suggestions, then pressed enter. This can
@@ -1871,14 +1920,16 @@ class AutocompleteMediator
         @Nullable AutocompleteMatch match =
                 autocomplete != null ? autocomplete.classify(query) : null;
 
-        GURL url;
-        if (match == null
-                || match.isSearchSuggestion()
-                || ToolModeUtils.isAimRequest(requestType)) {
-            url = TemplateUrlServiceFactory.getForProfile(profile).getUrlForVoiceSearchQuery(query);
-        } else {
-            url = match.getUrl();
-        }
+        @Nullable GURL directUrl =
+                ToolModeUtils.isAimRequest(requestType)
+                        ? null
+                        : OmniboxUrlUtils.getDirectVoiceNavigationUrl(match);
+        GURL url =
+                directUrl != null
+                        ? directUrl
+                        : TemplateUrlServiceFactory.getForProfile(profile)
+                                .getUrlForVoiceSearchQuery(query);
+        if (GURL.isEmptyOrInvalid(url)) return;
 
         boolean openInNewTab = shouldOpenAimRequestInNewTab();
         adjustGurlForRequestType(url, finalUrl -> finishLoadUrlFromVoice(finalUrl, openInNewTab));
@@ -2013,6 +2064,7 @@ class AutocompleteMediator
 
         mDropdownViewInfoListManager.clear();
         mAutocompleteResult = null;
+        mUrlTextAfterSuggestionsReceived = null;
     }
 
     /**

@@ -3808,8 +3808,8 @@ To change this setting, <ph name="BEGIN_LINK">BEGIN_LINK</ph>delete the Chrome d
       <message name="IDS_SIGNIN_FRE_PERSONALIZED_SUBTITLE" desc="This string is the body of a promotion about signing in to Chrome with the user's Google Account, explaining that signing in provides access to bookmarks, passwords, and more on all devices. We want users to understand why signing in is beneficial, and click 'Continue as name' to sign in to their Google Account. The tone should be informative and lightweight.">
         Sign in to get your bookmarks, passwords, and more on all your devices.
       </message>
-      <message name="IDS_SIGNIN_FRE_SAFETY_TITLE" desc="This string is the title of a promotion about signing in to Chrome with the user's Google Account, welcoming the user to Google Chrome and highlighting Chrome's safety. We want users to understand why signing in is beneficial, and click 'Continue as name' to sign in to their Google Account. The tone should be informative and lightweight.">
-        Welcome to Google Chrome, the world’s safest browser
+      <message name="IDS_SIGNIN_FRE_SAFETY_TITLE" desc="This string is the title of a promotion about signing in to Chrome with the user's Google Account, highlighting Chrome's safety so users can browse confidently. We want users to understand why signing in is beneficial, and click 'Continue as name' to sign in to their Google Account. The tone should be informative and lightweight.">
+        Built for safety so you can browse confidently
       </message>
       <message name="IDS_SIGNIN_FRE_SAFETY_SUBTITLE" desc="This string is the body of a promotion about signing in to Chrome with the user's Google Account, explaining that signing in provides access to data across devices and personalizes the experience. We want users to understand why signing in is beneficial, and click 'Continue as name' to sign in to their Google Account. The tone should be informative and lightweight.">
         Sign in to get your data across your devices and personalize your experience.
@@ -3817,8 +3817,8 @@ To change this setting, <ph name="BEGIN_LINK">BEGIN_LINK</ph>delete the Chrome d
       <message name="IDS_SIGNIN_FRE_SEAMLESSNESS_TITLE" desc="This string is the title of a promotion about signing in to Chrome with the user's Google Account, emphasizing seamless continuity across devices. We want users to understand why signing in is beneficial, and click 'Continue as name' to sign in to their Google Account. The tone should be informative and lightweight.">
         Pick up where you left off
       </message>
-      <message name="IDS_SIGNIN_FRE_SEAMLESSNESS_SUBTITLE" desc="This string is the body of a promotion about signing in to Chrome with the user's Google Account, explaining that signing in provides access to bookmarks, passwords, and Autofill information across all devices. We want users to understand why signing in is beneficial, and click 'Continue as name' to sign in to their Google Account. The tone should be informative and lightweight.">
-        Sign in to get your bookmarks, passwords, and Autofill information across all your devices.
+      <message name="IDS_SIGNIN_FRE_SEAMLESSNESS_SUBTITLE" desc="This string is the body of a promotion about signing in to Chrome with the user's Google Account, explaining that signing in provides access to bookmarks, passwords, Autofill information, and more across all devices. We want users to understand why signing in is beneficial, and click 'Continue as name' to sign in to their Google Account. The tone should be informative and lightweight.">
+        Sign in to get your bookmarks, passwords, Autofill information, and more across all your devices.
       </message>
       <message name="IDS_SIGNED_IN_FRE_TITLE" desc="Title welcoming signed-in user to Chrome.">
         Welcome back, <ph name="USER_NAME">%s<ex>Alice</ex></ph>!
@@ -6516,17 +6516,11 @@ To change this setting, <ph name="BEGIN_LINK">BEGIN_LINK</ph>delete the Chrome d
       <message name="IDS_IPH_DOWNLOAD_INDICATOR_TEXT" desc="The in-product-help message to open download home, which is shown alongside the offline indicator when the device goes offline.">
         See your offline files
       </message>
-      <message name="IDS_IPH_IDENTITY_DISC_TEXT" desc="The in-product-help text prompting the user that tapping identity disc will navigate to 'Sync and Google services' settings page.">
-        Manage your account
-      </message>
       <message name="IDS_IPH_INSTANCE_SWITCHER_TEXT" desc="The in-product-help text prompting the user that app menu has a menu for managing multiple Chrome windows with instance switcher.">
         You can manage your windows in Chrome's Window Manager
       </message>
       <message name="IDS_IPH_RECENT_TABS_TEXT" desc="The in-product-help text prompting the user that they can find their recently closed tabs and windows in the 'Recent tabs' surface.">
         Find your recently closed tabs and windows here
-      </message>
-      <message name="IDS_IPH_IDENTITY_DISC_ACCESSIBILITY_TEXT" desc="The in-product-help accessibility text prompting the user that tapping identity disc will navigate to 'Sync and Google services' settings page.">
-        To manage your Google account, tap the "Manage account" button
       </message>
       <message name="IDS_IPH_TAB_SWITCHER_TEXT" desc="The in-product-help message to open the tab switcher.">
         Open tabs to visit different pages at the same time
@@ -7304,6 +7298,9 @@ To change this setting, <ph name="BEGIN_LINK">BEGIN_LINK</ph>delete the Chrome d
       </message>
       <message name="IDS_ACCOUNT_SELECTION_MULTI_IDP_SHEET_SUBTITLE" desc="Subtitle for the sign in sheet shown after the user clicks a sign in button on a website. Prompts the user to choose an account from one of several identity providers." translateable="false">
         Choose an account to continue
+      </message>
+      <message name="IDS_ACCOUNT_SELECTION_IDP_PICKER_SUBTITLE" desc="Text to prompt a user to choose an identity provider to sign in with, shown below the header title in active mode." translateable="false">
+        Choose a provider to continue
       </message>
 
       <!-- Settings Bottom Bar strings -->
@@ -8286,6 +8283,36 @@ To change this setting, <ph name="BEGIN_LINK">BEGIN_LINK</ph>delete the Chrome d
       <message name="IDS_TTC_FRE_DIALOG_ALLOW" desc="Label of the button in the TTC first run dialog that gives consent." translateable="false">
         Allow
       </message>
+      <message name="IDS_TTC_SETTINGS_TITLE" desc="Title of the TTC settings page, of the row in the main settings menu that opens it, and of the TTC section header on that page." translateable="false">
+        TTC
+      </message>
+      <message name="IDS_TTC_SETTINGS_DESCRIPTION" desc="Placeholder description of TTC, shown under the TTC section header on the TTC settings page." translateable="false">
+        Placeholder
+      </message>
+      <message name="IDS_TTC_SETTINGS_GENERAL_HEADER" desc="Header of the section of the TTC settings page with settings that apply to all of TTC." translateable="false">
+        General
+      </message>
+      <message name="IDS_TTC_SETTINGS_MICROPHONE_CHIME" desc="Title of the switch on the TTC settings page that turns the microphone chime on or off." translateable="false">
+        Microphone chime
+      </message>
+      <message name="IDS_TTC_SETTINGS_MICROPHONE_CHIME_SUMMARY" desc="Summary of the microphone chime switch on the TTC settings page." translateable="false">
+        Play a sound when the microphone turns on and off
+      </message>
+      <message name="IDS_TTC_SETTINGS_PIN_TO_TOOLBAR" desc="Title of the row on the TTC settings page that opens the toolbar shortcut settings, where TTC can be pinned to the toolbar." translateable="false">
+        Pin in toolbar
+      </message>
+      <message name="IDS_TTC_SETTINGS_PIN_TO_TOOLBAR_SUMMARY" desc="Summary of the row on the TTC settings page that opens the toolbar shortcut settings, while TTC isn't pinned to the toolbar." translateable="false">
+        Quickly use it whenever you need it
+      </message>
+      <message name="IDS_TTC_SETTINGS_PIN_TO_TOOLBAR_PINNED_SUMMARY" desc="Summary of the row on the TTC settings page that opens the toolbar shortcut settings, while TTC is pinned to the toolbar." translateable="false">
+        Pinned
+      </message>
+      <message name="IDS_TTC_SETTINGS_CAPTIONS" desc="Title of the switch on the TTC settings page that turns captions of the conversation on or off." translateable="false">
+        Captions
+      </message>
+      <message name="IDS_TTC_SETTINGS_CAPTIONS_SUMMARY" desc="Summary of the captions switch on the TTC settings page." translateable="false">
+        Show closed captions when using TTC
+      </message>
 
       <!-- Immersive Playback Confirmation strings -->
       <message name="IDS_IMMERSIVE_PLAYBACK_CONFIRMATION_MESSAGE" desc="Message in the snackbar asking the user if they want to view the video in immersive mode.">
@@ -8381,6 +8408,9 @@ To change this setting, <ph name="BEGIN_LINK">BEGIN_LINK</ph>delete the Chrome d
       </message>
       <message name="IDS_ENTERPRISE_SIGNALS_DISCLAIMER_SHEET_CLOSED" desc="Accessibility string read when the Enterprise Signals Disclaimer bottom sheet is closed.">
         Enterprise signals disclaimer bottom sheet is closed
+      </message>
+      <message name="IDS_ENTERPRISE_SIGNALS_DISCLAIMER_LOADING" desc="Accessibility string read when the enterprise signals disclaimer enters the loading state after the user accepts it. In this state, the disclaimer buttons are disabled and the text of the accept button is replaced with a loading spinner while Chrome processes the user's decision.">
+        Loading
       </message>
 
       <!-- Loading modal dialog strings -->

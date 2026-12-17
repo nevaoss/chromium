@@ -13,7 +13,6 @@ java_cpp_enum("autofill_generated_enums") {
     "//chrome/browser/autofill/android/save_update_address_profile_prompt_mode.h",
     "//chrome/browser/ui/android/autofill/autofill_snackbar_type.h",
     "//chrome/browser/ui/autofill/autofill_ai/autofill_ai_verification_view.h",
-    "//components/autofill/core/browser/ui/payments/payments_churned_users_ui_delegate.h",
   ]
 }
 
@@ -46,6 +45,7 @@ android_library("java") {
     "java/src/org/chromium/chrome/browser/autofill/SaveUpdateAddressProfilePrompt.java",
     "java/src/org/chromium/chrome/browser/autofill/SaveUpdateAddressProfilePromptController.java",
     "java/src/org/chromium/chrome/browser/autofill/SubKeyRequesterFactory.java",
+    "java/src/org/chromium/chrome/browser/autofill/autofill_ai/AutofillAiAttributionVerificationSheetBridge.java",
     "java/src/org/chromium/chrome/browser/autofill/autofill_ai/AutofillAiAttributionVerificationSheetCoordinator.java",
     "java/src/org/chromium/chrome/browser/autofill/autofill_ai/AutofillAiAttributionVerificationSheetMediator.java",
     "java/src/org/chromium/chrome/browser/autofill/autofill_ai/AutofillAiAttributionVerificationSheetProperties.java",
@@ -171,6 +171,7 @@ android_library("java") {
     "//components/sync/android:sync_java",
     "//components/user_prefs/android:java",
     "//content/public/android:content_full_java",
+    "//net/android:net_java",
     "//third_party/android_deps:guava_android_java",
     "//third_party/android_deps:material_design_java",
     "//third_party/androidx:androidx_annotation_annotation_java",
@@ -225,6 +226,7 @@ generate_jni("jni_headers") {
     "java/src/org/chromium/chrome/browser/autofill/SaveUpdateAddressProfilePrompt.java",
     "java/src/org/chromium/chrome/browser/autofill/SaveUpdateAddressProfilePromptController.java",
     "java/src/org/chromium/chrome/browser/autofill/SubKeyRequesterFactory.java",
+    "java/src/org/chromium/chrome/browser/autofill/autofill_ai/AutofillAiAttributionVerificationSheetBridge.java",
     "java/src/org/chromium/chrome/browser/autofill/autofill_ai/AutofillAiSaveUpdateEntityPrompt.java",
     "java/src/org/chromium/chrome/browser/autofill/autofill_ai/AutofillAiSaveUpdateEntityPromptController.java",
     "java/src/org/chromium/chrome/browser/autofill/autofill_ai/EntityAttributeUpdateDetails.java",
@@ -326,6 +328,7 @@ android_library("test_java") {
     "//chrome/browser/ui/android/night_mode:night_mode_java_test_support",
     "//chrome/browser/util:java",
     "//chrome/test/android:chrome_java_integration_test_support",
+    "//components/autofill/android:autofill_ai_test_utils_java",
     "//components/autofill/android:autofill_features_java",
     "//components/autofill/android:main_autofill_java",
     "//components/browser_ui/bottomsheet/android:java",
@@ -353,6 +356,7 @@ robolectric_library("junit") {
   sources = [
     "junit/src/org/chromium/chrome/browser/autofill/AutofillThirdPartyModeContentProviderTest.java",
     "junit/src/org/chromium/chrome/browser/autofill/SaveUpdateAddressProfilePromptTest.java",
+    "junit/src/org/chromium/chrome/browser/autofill/autofill_ai/AutofillAiAttributionVerificationSheetBridgeTest.java",
     "junit/src/org/chromium/chrome/browser/autofill/autofill_ai/AutofillAiAttributionVerificationSheetCoordinatorTest.java",
     "junit/src/org/chromium/chrome/browser/autofill/autofill_ai/AutofillAiAttributionVerificationSheetMediatorTest.java",
     "junit/src/org/chromium/chrome/browser/autofill/autofill_ai/AutofillAiAttributionVerificationSheetViewTest.java",

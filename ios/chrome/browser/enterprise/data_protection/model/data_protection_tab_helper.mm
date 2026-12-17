@@ -10,6 +10,7 @@
 #import "components/content_settings/core/browser/content_settings_utils.h"
 #import "components/enterprise/data_protection/data_protection_url_lookup_service.h"
 #import "components/enterprise/data_protection/utils.h"
+#import "components/policy/core/common/policy_pref_names.h"
 #import "components/safe_browsing/core/browser/realtime/chrome_enterprise_url_lookup_service.h"
 #import "components/safe_browsing/core/browser/realtime/url_lookup_service_base.h"
 #import "components/safe_browsing/core/common/proto/realtimeapi.pb.h"
@@ -22,7 +23,6 @@
 #import "ios/chrome/browser/enterprise/data_protection/model/data_protection_url_lookup_service_factory.h"
 #import "ios/chrome/browser/enterprise/data_protection/model/watermark_request_config.h"
 #import "ios/chrome/browser/enterprise/data_protection/public/features.h"
-#import "ios/chrome/browser/enterprise/data_protection/public/pref_names.h"
 #import "ios/chrome/browser/overlays/model/public/overlay_request.h"
 #import "ios/chrome/browser/overlays/model/public/overlay_request_cancel_handler.h"
 #import "ios/chrome/browser/overlays/model/public/overlay_request_queue.h"
@@ -109,7 +109,7 @@ DataProtectionTabHelper::DataProtectionTabHelper(web::WebState* web_state)
   // `base::Unretained(this)` is safe because `pref_change_registrar_` is
   // owned by `this` and cleared in `WebStateDestroyed()` and the destructor.
   pref_change_registrar_.Add(
-      enterprise_data_protection::kDisableScreenshots,
+      policy::policy_prefs::kDisableScreenshots,
       base::BindRepeating(
           &DataProtectionTabHelper::NotifyScreenshotProtectionIfChanged,
           base::Unretained(this)));
@@ -210,9 +210,19 @@ void DataProtectionTabHelper::DidFinishNavigation(
   // state to the committed state.
   if (navigation_context->HasCommitted()) {
     // This navigation is now committed.
+    // If a real-time lookup is still in flight (`watermark_text` is
+    // `std::nullopt`), keep the active watermark across the same-document
+    // navigations until the verdict arrives.
+    std::string watermark_text;
+    if (pending_navigation_.watermark_text.has_value()) {
+      watermark_text = pending_navigation_.watermark_text.value();
+    } else if (navigation_context->IsSameDocument() &&
+               IsEnableEnterpriseWatermarkingIOS()) {
+      watermark_text = GetWatermarkText();
+    }
     committed_navigation_.navigation_id = nav_id;
     SetCommittedProtectionState(pending_navigation_.protection_state,
-                                pending_navigation_.watermark_text);
+                                watermark_text);
   }
 
   // Reset pending state now that the navigation has finished.
@@ -232,7 +242,7 @@ void DataProtectionTabHelper::PerformChecks(const GURL& url,
     CHECK(!std::holds_alternative<Enabled>(navigation.protection_state));
   }
 
-  navigation.watermark_text.clear();
+  navigation.watermark_text = "";
   if (SkipUrl(url)) {
     // Force a committed state update if we are checking the committed
     // navigation.
@@ -281,7 +291,7 @@ void DataProtectionTabHelper::EvaluateRealTimePolicy(
 
   SetProtectionState(navigation,
                      ComputeNextStateOnLookupStart(navigation.protection_state),
-                     "");
+                     std::nullopt);
 
   GetLookupService()->DoLookup(
       GetRealTimeLookupService(), url,
@@ -340,12 +350,13 @@ void DataProtectionTabHelper::OnRealTimeLookupResult(
 void DataProtectionTabHelper::SetProtectionState(
     NavigationState& navigation,
     ProtectionState state,
-    const std::string& watermark_text) {
+    std::optional<std::string> watermark_text) {
   if (&navigation == &committed_navigation_) {
-    SetCommittedProtectionState(state, watermark_text);
+    SetCommittedProtectionState(state,
+                                watermark_text.value_or(GetWatermarkText()));
   } else {
     navigation.protection_state = state;
-    navigation.watermark_text = watermark_text;
+    navigation.watermark_text = std::move(watermark_text);
   }
 }
 

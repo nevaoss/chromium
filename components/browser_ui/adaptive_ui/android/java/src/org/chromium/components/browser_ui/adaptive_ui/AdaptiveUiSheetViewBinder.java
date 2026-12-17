@@ -4,6 +4,7 @@
 
 package org.chromium.components.browser_ui.adaptive_ui;
 
+import android.content.res.Resources;
 import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
 import android.view.MotionEvent;
@@ -29,36 +30,46 @@ import java.util.Set;
  * <p>Event-time and {@code BottomSheetContent} metadata keys ({@link
  * AdaptiveUiProperties#SHEET_OPENED_ACCESSIBILITY_STRING_ID}, {@link
  * AdaptiveUiProperties#SHEET_CLOSED_ACCESSIBILITY_STRING_ID}, {@link
+ * AdaptiveUiProperties#SHEET_INITIAL_STATE}, {@link AdaptiveUiProperties#SHEET_USER_INITIATED},
+ * {@link AdaptiveUiProperties#SHEET_USER_CRITICAL}, {@link
  * AdaptiveUiProperties#SHEET_HALF_HEIGHT_RATIO}, {@link
  * AdaptiveUiProperties#SHEET_FULL_HEIGHT_RATIO}, {@link AdaptiveUiProperties#SHOW_SHEET_HANDLEBAR},
  * {@link AdaptiveUiProperties#CUSTOM_VIEW_SCROLLS_ITSELF}, {@link
- * AdaptiveUiProperties#ON_PRIMARY_BUTTON_CLICKED}, {@link
- * AdaptiveUiProperties#ON_SECONDARY_BUTTON_CLICKED}, {@link
  * AdaptiveUiProperties#PRIMARY_BUTTON_KEEPS_OPEN}, {@link
  * AdaptiveUiProperties#SECONDARY_BUTTON_BEHAVIOR}, {@link
- * AdaptiveUiProperties#BUTTON_TAP_PROTECTION_PERIOD_MS}, and {@link
+ * AdaptiveUiProperties#BUTTON_TAP_PROTECTION_PERIOD_MS}, {@link
+ * AdaptiveUiProperties#GESTURE_DISMISSAL_DISABLED}, and {@link
  * AdaptiveUiProperties#BACK_PRESS_HANDLER}) are read directly by {@link
- * AdaptiveUiSheetCoordinator}. {@link AdaptiveUiProperties#DIALOG_CONTENT_DESCRIPTION} is
- * dialog-only and ignored by sheets.
+ * AdaptiveUiSheetCoordinator}. {@link AdaptiveUiProperties#DELEGATE} is invoked by {@link
+ * AdaptiveUiSheetCoordinator} ({@link AdaptiveUiProperties.Delegate#onPrimaryButtonClicked} and
+ * {@link AdaptiveUiProperties.Delegate#onSecondaryButtonClicked}) and {@link
+ * AdaptiveUiControllerImpl} ({@link AdaptiveUiProperties.Delegate#onShown} and {@link
+ * AdaptiveUiProperties.Delegate#onDismissed}). {@link
+ * AdaptiveUiProperties#DIALOG_CONTENT_DESCRIPTION} is dialog-only and ignored by sheets.
  */
 @NullMarked
 final class AdaptiveUiSheetViewBinder {
     /**
      * Keys read directly by {@link AdaptiveUiSheetCoordinator} (for interaction or {@code
-     * BottomSheetContent} metadata) or used exclusively by dialogs.
+     * BottomSheetContent} metadata), {@link AdaptiveUiProperties#DELEGATE} (invoked by {@link
+     * AdaptiveUiSheetCoordinator} and {@link AdaptiveUiControllerImpl}), or keys used exclusively
+     * by dialogs.
      */
     static final Set<PropertyKey> NON_VISUAL_SHEET_KEYS =
             Set.of(
+                    AdaptiveUiProperties.DELEGATE,
                     AdaptiveUiProperties.DIALOG_CONTENT_DESCRIPTION,
                     AdaptiveUiProperties.SHEET_OPENED_ACCESSIBILITY_STRING_ID,
                     AdaptiveUiProperties.SHEET_CLOSED_ACCESSIBILITY_STRING_ID,
+                    AdaptiveUiProperties.SHEET_INITIAL_STATE,
+                    AdaptiveUiProperties.SHEET_USER_INITIATED,
+                    AdaptiveUiProperties.SHEET_USER_CRITICAL,
                     AdaptiveUiProperties.SHEET_HALF_HEIGHT_RATIO,
                     AdaptiveUiProperties.SHEET_FULL_HEIGHT_RATIO,
                     AdaptiveUiProperties.SHOW_SHEET_HANDLEBAR,
                     AdaptiveUiProperties.BACK_PRESS_HANDLER,
                     AdaptiveUiProperties.CUSTOM_VIEW_SCROLLS_ITSELF,
-                    AdaptiveUiProperties.ON_PRIMARY_BUTTON_CLICKED,
-                    AdaptiveUiProperties.ON_SECONDARY_BUTTON_CLICKED,
+                    AdaptiveUiProperties.GESTURE_DISMISSAL_DISABLED,
                     AdaptiveUiProperties.PRIMARY_BUTTON_KEEPS_OPEN,
                     AdaptiveUiProperties.SECONDARY_BUTTON_BEHAVIOR,
                     AdaptiveUiProperties.BUTTON_TAP_PROTECTION_PERIOD_MS);
@@ -83,6 +94,7 @@ final class AdaptiveUiSheetViewBinder {
             bindText(
                     view.findViewById(R.id.adaptive_ui_sheet_footer_message),
                     model.get(AdaptiveUiProperties.FOOTER_MESSAGE));
+            updatePrimaryButtonTopMargin(view);
         } else if (key == AdaptiveUiProperties.CLOSE_BUTTON_VISIBILITY) {
             boolean visible =
                     model.get(AdaptiveUiProperties.CLOSE_BUTTON_VISIBILITY)
@@ -94,6 +106,7 @@ final class AdaptiveUiSheetViewBinder {
             bindCustomView(
                     view.findViewById(R.id.adaptive_ui_sheet_custom_view_container),
                     model.get(AdaptiveUiProperties.CUSTOM_VIEW));
+            updatePrimaryButtonTopMargin(view);
         } else if (key == AdaptiveUiProperties.PRIMARY_BUTTON_TEXT) {
             bindText(
                     view.findViewById(R.id.adaptive_ui_sheet_primary_button),
@@ -123,13 +136,35 @@ final class AdaptiveUiSheetViewBinder {
 
     private static void updateHeaderVisibility(View root) {
         View header = root.findViewById(R.id.adaptive_ui_sheet_header);
-        boolean visible =
-                root.findViewById(R.id.adaptive_ui_sheet_icon).getVisibility() == View.VISIBLE
-                        || root.findViewById(R.id.adaptive_ui_sheet_title).getVisibility()
-                                == View.VISIBLE
-                        || root.findViewById(R.id.adaptive_ui_sheet_close_button).getVisibility()
-                                == View.VISIBLE;
-        header.setVisibility(visible ? View.VISIBLE : View.GONE);
+        View icon = root.findViewById(R.id.adaptive_ui_sheet_icon);
+        TextView title = root.findViewById(R.id.adaptive_ui_sheet_title);
+        View close = root.findViewById(R.id.adaptive_ui_sheet_close_button);
+        boolean iconVisible = icon.getVisibility() == View.VISIBLE;
+        boolean titleVisible = title.getVisibility() == View.VISIBLE;
+        boolean closeVisible = close.getVisibility() == View.VISIBLE;
+        header.setVisibility(
+                iconVisible || titleVisible || closeVisible ? View.VISIBLE : View.GONE);
+
+        Resources res = root.getResources();
+        int verticalMargin = res.getDimensionPixelSize(R.dimen.adaptive_ui_sheet_vertical_margin);
+        int touchTarget = res.getDimensionPixelSize(R.dimen.min_touch_target_size);
+        int iconSize = res.getDimensionPixelSize(R.dimen.adaptive_ui_sheet_icon_size);
+
+        // Keep the icon-to-title gap only when the title is below the icon, so an icon-only
+        // header adds no space above the body.
+        ViewGroup.MarginLayoutParams iconParams =
+                (ViewGroup.MarginLayoutParams) icon.getLayoutParams();
+        iconParams.bottomMargin = titleVisible ? verticalMargin : 0;
+        icon.setLayoutParams(iconParams);
+
+        // The close button sits on the first line: centered on the icon when it is shown,
+        // otherwise on the title, which is then made as tall as the button.
+        title.setMinHeight(closeVisible && !iconVisible ? touchTarget : 0);
+        ViewGroup.MarginLayoutParams closeParams =
+                (ViewGroup.MarginLayoutParams) close.getLayoutParams();
+        closeParams.topMargin =
+                iconVisible ? verticalMargin - (touchTarget - iconSize) / 2 : verticalMargin;
+        close.setLayoutParams(closeParams);
     }
 
     private static void bindText(TextView textView, @Nullable CharSequence text) {
@@ -144,6 +179,27 @@ final class AdaptiveUiSheetViewBinder {
             container.addView(customView);
         }
         container.setVisibility(customView == null ? View.GONE : View.VISIBLE);
+    }
+
+    /**
+     * Clears the primary button's top margin when the custom view sits directly above the buttons,
+     * and restores {@code R.dimen.adaptive_ui_sheet_vertical_margin} otherwise.
+     */
+    private static void updatePrimaryButtonTopMargin(View root) {
+        boolean customViewDirectlyAboveButtons =
+                root.findViewById(R.id.adaptive_ui_sheet_custom_view_container).getVisibility()
+                                == View.VISIBLE
+                        && root.findViewById(R.id.adaptive_ui_sheet_footer_message).getVisibility()
+                                != View.VISIBLE;
+        View primaryButton = root.findViewById(R.id.adaptive_ui_sheet_primary_button);
+        ViewGroup.MarginLayoutParams params =
+                (ViewGroup.MarginLayoutParams) primaryButton.getLayoutParams();
+        params.topMargin =
+                customViewDirectlyAboveButtons
+                        ? 0
+                        : root.getResources()
+                                .getDimensionPixelSize(R.dimen.adaptive_ui_sheet_vertical_margin);
+        primaryButton.setLayoutParams(params);
     }
 
     // Only obscured touches are swallowed. Other touches return false and reach the button's own

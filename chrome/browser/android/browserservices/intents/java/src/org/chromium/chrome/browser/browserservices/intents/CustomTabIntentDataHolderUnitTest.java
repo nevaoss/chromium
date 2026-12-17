@@ -151,6 +151,15 @@ public class CustomTabIntentDataHolderUnitTest {
         assertEquals(0, restored.mAndroidBrowserHelperVersion);
         assertNull(restored.mRequestedWindowFeatures);
         assertNull(restored.mIncognitoCctCallerId);
+        assertEquals(CustomTabsIntent.COLOR_SCHEME_SYSTEM, restored.mColorScheme);
+        assertNull(restored.mTimeoutMinutes);
+        assertNull(restored.mTimeoutPendingIntent);
+        assertNull(restored.mEmbedderTabId);
+        assertFalse(restored.mRestoreTab);
+        assertNull(restored.mMaxResumptionTabs);
+        assertNull(restored.mResumptionTabTtlMs);
+        assertNull(restored.mFedCmId);
+        assertNull(restored.mInternalExtras);
         assertSame(
                 restored.mLightColorSchemeParams,
                 restored.getColorSchemeParams(CustomTabsIntent.COLOR_SCHEME_LIGHT));
@@ -208,6 +217,20 @@ public class CustomTabIntentDataHolderUnitTest {
         PendingIntent menuPi2 =
                 PendingIntent.getActivity(
                         context, 8, new Intent("menu_2"), PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent timeoutPi =
+                PendingIntent.getBroadcast(
+                        context, 9, new Intent("timeout_action"), PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent internalPi =
+                PendingIntent.getBroadcast(
+                        context, 10, new Intent("test_action"), PendingIntent.FLAG_IMMUTABLE);
+        Bundle nestedBundle = new Bundle();
+        nestedBundle.putString("nested_key", "nested_val");
+        Bundle internalExtras = new Bundle();
+        internalExtras.putString("string_key", "string_val");
+        internalExtras.putBoolean("bool_key", true);
+        internalExtras.putInt("int_key", 24);
+        internalExtras.putParcelable("parcelable_key", internalPi);
+        internalExtras.putBundle("bundle_key", nestedBundle);
         CustomButtonParams shareButton =
                 CustomButtonParamsImpl.createShareButton(context, Color.BLACK);
         CustomButtonParams bottomBarButton =
@@ -327,6 +350,15 @@ public class CustomTabIntentDataHolderUnitTest {
                         .setAndroidBrowserHelperVersion(42)
                         .setRequestedWindowFeatures(new WindowFeatures(10, 20, 300, 400))
                         .setIncognitoCctCallerId(IncognitoCctCallerId.DOWNLOAD_HOME)
+                        .setColorScheme(CustomTabsIntent.COLOR_SCHEME_DARK)
+                        .setTimeoutMinutes(15)
+                        .setTimeoutPendingIntent(timeoutPi)
+                        .setEmbedderTabId("embedder-tab-42")
+                        .setRestoreTab(true)
+                        .setMaxResumptionTabs(30)
+                        .setResumptionTabTtlMs(3_000_000_000L)
+                        .setFedCmId(77)
+                        .setInternalExtras(internalExtras)
                         .build();
 
         CustomTabIntentDataHolder restored = roundTripThroughParcel(original);
@@ -474,6 +506,63 @@ public class CustomTabIntentDataHolderUnitTest {
         assertEquals(
                 Integer.valueOf(IncognitoCctCallerId.DOWNLOAD_HOME),
                 restored.mIncognitoCctCallerId);
+        assertEquals(CustomTabsIntent.COLOR_SCHEME_DARK, restored.mColorScheme);
+        assertEquals(Integer.valueOf(15), restored.mTimeoutMinutes);
+        assertEquals(timeoutPi, restored.mTimeoutPendingIntent);
+        assertEquals("embedder-tab-42", restored.mEmbedderTabId);
+        assertTrue(restored.mRestoreTab);
+        assertEquals(Integer.valueOf(30), restored.mMaxResumptionTabs);
+        assertEquals(Long.valueOf(3_000_000_000L), restored.mResumptionTabTtlMs);
+        assertEquals(Integer.valueOf(77), restored.mFedCmId);
+        assertNotNull(restored.mInternalExtras);
+        assertEquals("string_val", restored.mInternalExtras.getString("string_key"));
+        assertTrue(restored.mInternalExtras.getBoolean("bool_key"));
+        assertEquals(24, restored.mInternalExtras.getInt("int_key"));
+        assertEquals(internalPi, restored.mInternalExtras.getParcelable("parcelable_key"));
+        Bundle restoredNested = restored.mInternalExtras.getBundle("bundle_key");
+        assertNotNull(restoredNested);
+        assertEquals("nested_val", restoredNested.getString("nested_key"));
+    }
+
+    @Test
+    public void testParcelRoundTrip_explicitNullOptionalFields() {
+        CustomTabIntentDataHolder original =
+                new CustomTabIntentDataHolder.Builder()
+                        .setColorScheme(CustomTabsIntent.COLOR_SCHEME_LIGHT)
+                        .setTimeoutMinutes(null)
+                        .setTimeoutPendingIntent(null)
+                        .setEmbedderTabId(null)
+                        .setRestoreTab(false)
+                        .setMaxResumptionTabs(null)
+                        .setResumptionTabTtlMs(null)
+                        .setFedCmId(null)
+                        .setInternalExtras(null)
+                        .build();
+        CustomTabIntentDataHolder restored = roundTripThroughParcel(original);
+
+        assertEquals(CustomTabsIntent.COLOR_SCHEME_LIGHT, restored.mColorScheme);
+        assertNull(restored.mTimeoutMinutes);
+        assertNull(restored.mTimeoutPendingIntent);
+        assertNull(restored.mEmbedderTabId);
+        assertFalse(restored.mRestoreTab);
+        assertNull(restored.mMaxResumptionTabs);
+        assertNull(restored.mResumptionTabTtlMs);
+        assertNull(restored.mFedCmId);
+        assertNull(restored.mInternalExtras);
+    }
+
+    @Test
+    public void testParcelRoundTrip_clearResumptionExtrasSurvives() {
+        CustomTabIntentDataHolder holder =
+                new CustomTabIntentDataHolder.Builder()
+                        .setEmbedderTabId("session-1")
+                        .setRestoreTab(true)
+                        .build();
+        holder.clearResumptionExtras();
+
+        CustomTabIntentDataHolder restored = roundTripThroughParcel(holder);
+        assertNull(restored.mEmbedderTabId);
+        assertFalse(restored.mRestoreTab);
     }
 
     @Test

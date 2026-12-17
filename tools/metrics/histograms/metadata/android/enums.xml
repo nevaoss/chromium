@@ -592,6 +592,7 @@ chromium-metrics-reviews@google.com.
   <int value="2" label="Ungrouped"/>
   <int value="3" label="Aborted (No Change)"/>
   <int value="4" label="Dragged Out"/>
+  <int value="5" label="Aborted by ESC"/>
 </enum>
 
 <!-- LINT.ThenChange(//chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/vertical_tabs/VerticalTabListItemTouchHelperCallback.java:AndroidVerticalTabsDragDropResult) -->
@@ -1155,10 +1156,18 @@ chromium-metrics-reviews@google.com.
   <int value="242" label="Profile.configureIsolatedSites"/>
   <int value="243" label="Profile.canConfigureIsolatedSites"/>
   <int value="244" label="WebSettingsCompat.setWebGraphicsEnabled"/>
-  <int value="245" label="WebSettingsCompat.getWebGraphicsEnabled"/>
+  <int value="245" label="WebSettingsCompat.isWebGraphicsEnabled"/>
   <int value="246" label="WebGPU.getWGPUProcGetProcAddress"/>
   <int value="247" label="WebViewCompat.serializeState"/>
   <int value="248" label="WebViewCompat.restoreState"/>
+  <int value="249" label="WebViewCompat.setDownloadHandler"/>
+  <int value="250" label="WebViewCompat.clearDownloadHandler"/>
+  <int value="251" label="WebDownload.getUrl"/>
+  <int value="252" label="WebDownload.getMimeType"/>
+  <int value="253" label="WebDownload.getContentLength"/>
+  <int value="254" label="WebDownload.getSuggestedFilename"/>
+  <int value="255" label="WebDownload.saveTo"/>
+  <int value="256" label="WebDownload.cancel"/>
 <!-- LINT.ThenChange(/android_webview/support_library/java/src/org/chromium/support_lib_glue/SupportLibWebViewChromiumFactory.java:ApiCall) -->
 
 </enum>
@@ -1192,7 +1201,7 @@ chromium-metrics-reviews@google.com.
   <int value="12" label="WebAPK update task"/>
   <int value="13" label="Download resumption task"/>
   <int value="14" label="Feed refresh task"/>
-  <int value="15" label="Component update task"/>
+  <int value="15" label="Deprecated component update task"/>
   <int value="16" label="Deprecated Explore Sites refresh task"/>
   <int value="17" label="Explore Sites refresh task"/>
   <int value="18" label="Download auto-resumption task"/>
@@ -1786,9 +1795,11 @@ chromium-metrics-reviews@google.com.
   <int value="5" label="Skipped: Not downloaded"/>
   <int value="6" label="Complete update called"/>
   <int value="7" label="Complete update failed"/>
-  <int value="8" label="GetAppUpdateInfo failed"/>
+  <int value="8"
+      label="(Obsolete) GetAppUpdateInfo failed. Removed in 2026/11."/>
   <int value="9" label="Skipped: Foreground service active"/>
   <int value="10" label="Retry scheduled"/>
+  <int value="11" label="Complete update: Download not present"/>
 </enum>
 
 <!-- LINT.ThenChange(//chrome/browser/omaha/android/java/src/org/chromium/chrome/browser/omaha/inline/InAppUpdateBackgroundRestartEvent.java:InAppUpdateBackgroundRestartEvent) -->
@@ -1817,9 +1828,12 @@ chromium-metrics-reviews@google.com.
   <int value="1" label="Action Tapped"/>
   <int value="2" label="Dismissed No Action"/>
   <int value="3" label="Dismissed By Lifecycle"/>
-  <int value="4" label="Skipped: Startup promo shown"/>
-  <int value="5" label="Skipped: Modal dialog showing"/>
-  <int value="6" label="Skipped: Bottom sheet visible"/>
+  <int value="4"
+      label="(Obsolete) Skipped: Startup promo shown. Removed in 2026/11."/>
+  <int value="5"
+      label="(Obsolete) Skipped: Modal dialog showing. Removed in 2026/11."/>
+  <int value="6"
+      label="(Obsolete) Skipped: Bottom sheet visible. Removed in 2026/11."/>
 </enum>
 
 <!-- LINT.ThenChange(//chrome/browser/omaha/android/java/src/org/chromium/chrome/browser/omaha/inline/InAppUpdateSnackbarEvent.java:InAppUpdateSnackbarEvent) -->
@@ -2185,6 +2199,17 @@ chromium-metrics-reviews@google.com.
   <int value="2" label="New photo"/>
   <int value="3" label="Use Android picker"/>
 </enum>
+
+<!-- LINT.IfChange(PointerDownProvenance) -->
+
+<enum name="PointerDownProvenance">
+  <int value="0" label="Input device"/>
+  <int value="1" label="No input device"/>
+  <int value="2" label="Input device, accessibility flag"/>
+  <int value="3" label="No input device, accessibility flag"/>
+</enum>
+
+<!-- LINT.ThenChange(//chrome/android/java/src/org/chromium/chrome/browser/PointerDownProvenanceRecorder.java:PointerDownProvenance) -->
 
 <enum name="PreAssignedActivityState">
   <int value="0" label="Unknown"/>
@@ -2857,7 +2882,7 @@ chromium-metrics-reviews@google.com.
   <int value="0" label="Success"/>
   <int value="1" label="Failed: AwContents destroyed"/>
   <int value="2" label="Failed: Old container view attached"/>
-  <int value="3" label="Failed: New container view attached"/>
+  <int value="3" label="(Obsolete) Failed: New container view attached"/>
 </enum>
 
 <enum name="WebPageContentProviderEvent">
@@ -3171,6 +3196,8 @@ chromium-metrics-reviews@google.com.
   <int value="235" label="WebViewChromium constructor"/>
   <int value="236" label="WebViewChromium init"/>
   <int value="237" label="WebViewChromium initForReal"/>
+  <int value="238" label="WebSettings.setWebGraphicsEnabled"/>
+  <int value="239" label="WebSettings.isWebGraphicsEnabled"/>
 <!-- LINT.ThenChange(/android_webview/glue/java/src/com/android/webview/chromium/ApiCallLogger.java:ApiCall) -->
 
 </enum>

@@ -86,9 +86,12 @@ declare_args() {
   # for 32-bit architecture.
   ios_stack_profiler_enabled = true
 
-  # Set to true to enable icu4x transliterator
+  # Set to true to enable icu4x transliterator (not built in Cronet).
   enable_rust_translit = false
 }
+
+assert(!enable_rust_translit || !is_cronet_build,
+       "enable_rust_translit is not supported in Cronet builds")
 
 # Mutex priority inheritance is disabled by default due to security
 # vulnerabilities in older versions of Linux kernel and glibc. However,
@@ -443,10 +446,6 @@ component("base") {
     "memory/free_deleter.h",
     "memory/index_pointer.h",
     "memory/memory_pressure_level.h",
-    "memory/memory_pressure_listener.cc",
-    "memory/memory_pressure_listener.h",
-    "memory/memory_pressure_listener_registry.cc",
-    "memory/memory_pressure_listener_registry.h",
     "memory/page_size.h",
     "memory/platform_shared_memory_handle.cc",
     "memory/platform_shared_memory_handle.h",
@@ -2727,9 +2726,11 @@ group("base_rust") {
   public_deps = [
     ":callback",
     ":command_line",
+    ":dump_without_crashing",
     ":feature",
     ":file_path",
     ":histogram",
+    ":location",
     ":run_loop",
     ":sequenced",
     ":sequenced_task_runner",
@@ -2853,6 +2854,26 @@ rust_static_library("command_line") {
   ]
 }
 
+source_set("dump_without_crashing_shim") {
+  sources = [
+    "debug/dump_without_crashing_rust_shim.cc",
+    "debug/dump_without_crashing_rust_shim.h",
+  ]
+  deps = [ "//base" ]
+}
+
+rust_static_library("dump_without_crashing") {
+  sources = [ "debug/dump_without_crashing.rs" ]
+  crate_root = "debug/dump_without_crashing.rs"
+  cxx_bindings = [ "debug/dump_without_crashing.rs" ]
+  allow_unsafe = true
+  deps = [
+    ":dump_without_crashing_shim",
+    ":location",
+    "//base",
+  ]
+}
+
 rust_static_library("feature") {
   sources = [ "feature.rs" ]
   crate_root = "feature.rs"
@@ -2884,6 +2905,14 @@ rust_static_library("unguessable_token") {
     "//base",
     "//third_party/rust/subtle/v2:lib",
   ]
+}
+
+rust_static_library("location") {
+  sources = [ "location.rs" ]
+  crate_root = "location.rs"
+  cxx_bindings = [ "location.rs" ]
+  allow_unsafe = true
+  deps = [ "//base" ]
 }
 
 rust_static_library("histogram") {
@@ -2999,7 +3028,9 @@ rust_static_library("base_rust_unittests") {
   sources = [
     "base_rust_unittests.rs",
     "command_line_unittest.rs",
+    "debug/dump_without_crashing_unittest.rs",
     "files/file_path_unittest.rs",
+    "location_unittest.rs",
     "metrics/histogram_unittest.rs",
     "task/sequenced_task_runner_unittest.rs",
     "task/thread_lock_unittest.rs",
@@ -3007,12 +3038,15 @@ rust_static_library("base_rust_unittests") {
   crate_root = "base_rust_unittests.rs"
   deps = [
     ":command_line",
+    ":dump_without_crashing",
     ":file_path",
     ":histogram",
+    ":location",
     ":scoped_refptr",
     ":sequenced",
     ":sequenced_task_runner",
     ":sequenced_task_runner_test_bridge",
+    "//base/test:dump_without_crashing_tester",
     "//base/test:histogram_tester",
     "//base/test:task_environment",
     "//testing/rust_gtest_interop",
@@ -3308,7 +3342,6 @@ if (enable_rust_translit) {
     crate_root = "i18n/transliterator.rs"
     sources = [
       "i18n/translit/custom_transliterator.rs",
-      "i18n/translit/mod.rs",
       "i18n/transliterator.rs",
     ]
     cxx_bindings = [ "i18n/transliterator.rs" ]
@@ -3318,8 +3351,6 @@ if (enable_rust_translit) {
       "//third_party/rust/icu_experimental/v0_7:lib",
       "//third_party/rust/icu_locale_core/v2:lib",
       "//third_party/rust/icu_normalizer/v2:lib",
-      "//third_party/rust/icu_properties/v2:lib",
-      "//third_party/rust/icu_provider/v2:lib",
     ]
   }
 }
@@ -3363,8 +3394,6 @@ component("i18n") {
     "i18n/string_search.h",
     "i18n/time_formatting.cc",
     "i18n/time_formatting.h",
-    "i18n/transliterator.cc",
-    "i18n/transliterator.h",
     "i18n/unicodestring.h",
     "i18n/utf8_validator_tables.cc",
     "i18n/utf8_validator_tables.h",
@@ -3381,13 +3410,19 @@ component("i18n") {
     "//third_party/icu",
   ]
   deps = [
-    ":i18n_transliterator",
     "//base/i18n/internal:canonical_language_tags",
     "//build:chromecast_buildflags",
   ]
 
-  if (enable_rust_translit) {
-    deps += [ ":i18n_transliterator_ffi" ]
+  if (!is_cronet_build) {
+    sources += [
+      "i18n/transliterator.cc",
+      "i18n/transliterator.h",
+    ]
+    deps += [ ":i18n_transliterator" ]
+    if (enable_rust_translit) {
+      deps += [ ":i18n_transliterator_ffi" ]
+    }
   }
   if (!is_debug) {
     configs -= [ "//build/config/compiler:default_optimization" ]
@@ -3978,7 +4013,6 @@ test("base_unittests") {
     "i18n/string_search_unittest.cc",
     "i18n/time_formatting_unittest.cc",
     "i18n/timezone_unittest.cc",
-    "i18n/transliterator_unittest.cc",
     "json/json_reader_unittest.cc",
     "json/json_value_converter_unittest.cc",
     "json/json_value_serializer_unittest.cc",
@@ -3991,7 +4025,6 @@ test("base_unittests") {
     "memory/aligned_memory_unittest.cc",
     "memory/available_memory_monitor_unittest.cc",
     "memory/discardable_shared_memory_unittest.cc",
-    "memory/memory_pressure_listener_unittest.cc",
     "memory/platform_shared_memory_region_unittest.cc",
     "memory/protected_memory_unittest.cc",
     "memory/ptr_util_unittest.cc",
@@ -4283,7 +4316,10 @@ test("base_unittests") {
     # location_unittest.cc fails gn check for tracing-shimmed Cronet builds.
     # Cronet buildbot do not run base_unittests, so exclusing this test
     # instead of adding a nogncheck is preferred (crbug.com/1400235).
-    sources += [ "location_unittest.cc" ]
+    sources += [
+      "i18n/transliterator_unittest.cc",
+      "location_unittest.cc",
+    ]
   }
 
   if (!(current_cpu == "riscv64" || current_cpu == "loong64" ||
@@ -4351,6 +4387,10 @@ test("base_unittests") {
     # TODO(crbug.com/40158212): Move partition_alloc tests into its repository.
     "allocator/partition_allocator/src/partition_alloc:test_support",
   ]
+
+  if (!is_cronet_build) {
+    deps += [ ":i18n_transliterator" ]
+  }
 
   # TODO(https://crbug.com/532647976): Add test coverage to ChromeOS and Fuchsia
   # after fixing linking errors found by
@@ -4643,6 +4683,7 @@ test("base_unittests") {
       "android/scudo_purge_coordinator_unittest.cc",
       "android/sys_utils_unittest.cc",
       "android/token_android_unittest.cc",
+      "android/trace_event_binding_unittest.cc",
       "android/unguessable_token_android_unittest.cc",
     ]
 
@@ -6645,6 +6686,7 @@ if (is_android) {
     sources = [
       "test/android/java/src/org/chromium/base/InputHintCheckerTestUtil.java",
       "test/android/java/src/org/chromium/base/JniAndroidTestUtils.java",
+      "test/android/java/src/org/chromium/base/TraceEventNativeTestSupport.java",
     ]
   }
 
@@ -6665,6 +6707,7 @@ if (is_android) {
       "test/android/java/src/org/chromium/base/InputHintCheckerTestUtil.java",
       "test/android/java/src/org/chromium/base/JavaHandlerThreadHelpers.java",
       "test/android/java/src/org/chromium/base/JniAndroidTestUtils.java",
+      "test/android/java/src/org/chromium/base/TraceEventNativeTestSupport.java",
     ]
   }
 }  # is_android

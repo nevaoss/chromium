@@ -948,7 +948,8 @@ Profile* ProfileManager::GetProfileByPathInternal(
 }
 
 bool ProfileManager::IsAllowedProfilePath(const base::FilePath& path) const {
-  return path.DirName() == user_data_dir();
+  return path.DirName() == user_data_dir() && !path.EndsWithSeparator() &&
+         profiles::IsValidProfileDirectoryName(path.BaseName());
 }
 
 bool ProfileManager::CanCreateProfileAtPath(const base::FilePath& path) const {
@@ -1003,6 +1004,9 @@ void ProfileManager::CreateMultiProfileAsync(
   // On Android, multiple profiles are only supported behind
   // `kAndroidMultiprofile`.
   CHECK(profiles::IsMultipleProfilesEnabled());
+#if BUILDFLAG(IS_ANDROID)
+  CHECK(profiles::IsAndroidMultiprofileStartupDataEnabled());
+#endif
   CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M162);
   CHECK(!name.empty(), base::NotFatalUntil::M162);
   CHECK(profiles::IsDefaultAvatarIconIndex(icon_index),
@@ -1237,7 +1241,7 @@ void ProfileManager::InitProfileUserPrefs(Profile* profile) {
   std::string supervised_user_id;
   if (profile->IsGuestSession()) {
     profile_name = l10n_util::GetStringUTF8(IDS_PROFILES_GUEST_PROFILE_NAME);
-    avatar_index = 0;
+    avatar_index = profiles::GetPlaceholderAvatarIndex();
   } else {
     ProfileAttributesEntry* entry =
         storage.GetProfileAttributesWithPath(profile->GetPath());
@@ -1249,7 +1253,7 @@ void ProfileManager::InitProfileUserPrefs(Profile* profile) {
       supervised_user_id = entry->GetSupervisedUserId();
     } else {
       avatar_index = profiles::GetPlaceholderAvatarIndex();
-#if !BUILDFLAG(IS_CHROMEOS) && !BUILDFLAG(IS_ANDROID)
+#if !BUILDFLAG(IS_CHROMEOS)
       profile_name = base::UTF16ToUTF8(storage.ChooseNameForNewProfile());
 #else
       profile_name =
@@ -2099,7 +2103,7 @@ void ProfileManager::SaveActiveProfiles() {
   // same GetBaseName(). In that case, we cannot restore both profiles. Include
   // each base name only once in the last active profile list.
   std::set<base::FilePath> profile_paths;
-  std::vector<raw_ptr<Profile, VectorExperimental>>::const_iterator it;
+  std::vector<raw_ptr<Profile>>::const_iterator it;
   for (it = active_profiles_.begin(); it != active_profiles_.end(); ++it) {
     // crbug.com/41377418 -> CHECK that the profiles aren't guest or incognito,
     // causing a crash during session restore.

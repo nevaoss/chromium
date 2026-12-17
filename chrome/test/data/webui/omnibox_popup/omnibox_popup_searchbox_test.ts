@@ -11,6 +11,7 @@ import type {MetricsReporter} from 'chrome://resources/js/metrics_reporter/metri
 import {PromiseResolver} from 'chrome://resources/js/promise_resolver.js';
 import {KeywordType, RenderType, SelectionDirection, SelectionLineState, SelectionStep, SideType} from 'chrome://resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
 import type {TabInfo} from 'chrome://resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
+import {InputType} from 'chrome://resources/mojo/components/omnibox/composebox/composebox_query.mojom-webui.js';
 import {assertDeepEquals, assertEquals, assertFalse, assertNotEquals, assertNotReached, assertTrue} from 'chrome://webui-test/chai_assert.js';
 import {createAutocompleteResult, createMatchKeywordModel, createSearchMatch, createSuggestTemplateInfo} from 'chrome://webui-test/cr_components/searchbox/searchbox_test_utils.js';
 import {MockTimer} from 'chrome://webui-test/mock_timer.js';
@@ -164,11 +165,17 @@ suite('OmniboxPopupSearchboxTest', function() {
       composeboxShowContextMenuDescription: false,
       addContext: 'Add tabs and more',
       contextButtonShapeIsOblong: false,
-      contextualMenuUsePecApi: false,
+      contextualMenuUsePecApi: true,
       omniboxSearchOrTypeUrlPlaceholder: 'Search $1 or type a URL',
       omniboxAskOrTypeUrlPlaceholder: 'Ask $1 or type a URL',
     });
     testProxy = new TestSearchboxBrowserProxy();
+    testProxy.handler.setPromiseResolveFor<'getInputState'>('getInputState', {
+      state: {
+        ...createDefaultInputState(),
+        allowedInputTypes: [InputType.kBrowserTab, InputType.kLensImage],
+      },
+    });
     SearchboxBrowserProxy.setInstance(testProxy);
     handler = TestMock.fromClass(OmniboxPopupPageHandlerRemote);
     // Returns no AIM hint by default. Unlike a result set on the mock, this
@@ -182,6 +189,15 @@ suite('OmniboxPopupSearchboxTest', function() {
     searchbox = document.createElement('omnibox-popup-searchbox');
     document.body.appendChild(searchbox);
     await microtasksFinished();
+  });
+
+  // Like the Views omnibox's.
+  test('InputHasAccessibleNameAndPlaceholder', () => {
+    const input = searchbox.$.input.inputElement;
+    assertEquals('Address and search bar', input.getAttribute('aria-label'));
+    assertEquals(
+        'Press up or down arrow for auto completions. Type to autocomplete.',
+        input.getAttribute('aria-placeholder'));
   });
 
   test('HandlesSetInputState', async () => {
@@ -3220,6 +3236,52 @@ suite('OmniboxPopupSearchboxTest', function() {
    assertEquals(1, handler.getCallCount('requestAimHint'));
  });
 
+ // Like in Views, the AIM hint and a keyword's placeholder are dim, unlike the
+ // default search engine placeholder.
+ test('AimHintAndKeywordPlaceholderAreDim', async () => {
+   searchbox.style.setProperty('--color-omnibox-text', 'rgb(1, 2, 3)');
+   searchbox.style.setProperty(
+       '--color-omnibox-foreground-disabled', 'rgb(4, 5, 6)');
+   const input = searchbox.$.input.inputElement;
+   const placeholderColor = () =>
+       getComputedStyle(input, '::placeholder').color;
+
+   callbackRouter.setDefaultSearchProvider(
+       '//resources/cr_components/searchbox/icons/google_g_gradient.svg',
+       PlaceholderType.kAskOrTypeUrl, 'Google');
+   searchbox.dropdownIsVisible = false;
+   testProxy.page.setAimButtonVisible(true);
+   await microtasksFinished();
+   searchbox.$.composeButton.focus();
+   await microtasksFinished();
+   await searchbox.$.input.updateComplete;
+   assertEquals('Ask Google or type a URL', input.placeholder);
+   assertEquals('rgb(1, 2, 3)', placeholderColor());
+
+   handler.setPromiseResolveFor<'requestAimHint'>(
+       'requestAimHint', {hint: kAimHint});
+   await focusEmptyInputWithAimButton();
+   assertEquals(kAimHint, input.placeholder);
+   assertEquals('rgb(4, 5, 6)', placeholderColor());
+
+   callbackRouter.setInputState(createDefaultOmniboxInputState({
+     sequenceNumber: 2,
+     userInputInProgress: true,
+     isFocused: true,
+     keywordModel: {
+       type: KeywordType.kInKeyword,
+       keyword: '@history',
+       displayText: 'Search History',
+       iconPath: '',
+       placeholder: 'Enter a word or two',
+     },
+   }));
+   await microtasksFinished();
+   await searchbox.$.input.updateComplete;
+   assertEquals('Enter a word or two', input.placeholder);
+   assertEquals('rgb(4, 5, 6)', placeholderColor());
+ });
+
  test('AimHintOnlyRequestedForFocusedEmptyInput', async () => {
    // An unfocused input.
    callbackRouter.setInputState(createDefaultOmniboxInputState());
@@ -5438,7 +5500,7 @@ suite('OmniboxPopupSearchboxTest', function() {
        loadTimeData.overrideValues({
          omniboxAimPopupEnabled: true,
          hideClassicContextButton: false,
-         contextualMenuUsePecApi: false,
+         contextualMenuUsePecApi: true,
          searchboxLayoutMode: 'TallBottomContext',
          composeboxShowChip: true,
        });
@@ -5473,7 +5535,7 @@ suite('OmniboxPopupSearchboxTest', function() {
        loadTimeData.overrideValues({
          omniboxAimPopupEnabled: true,
          hideClassicContextButton: false,
-         contextualMenuUsePecApi: false,
+         contextualMenuUsePecApi: true,
          composeboxShowContextMenuDescription: true,
          searchboxLayoutMode: 'TallBottomContext',
        });
@@ -5509,7 +5571,7 @@ suite('OmniboxPopupSearchboxTest', function() {
        document.body.innerHTML = window.trustedTypes!.emptyHTML;
        loadTimeData.overrideValues({
          hideClassicContextButton: true,
-         contextualMenuUsePecApi: false,
+         contextualMenuUsePecApi: true,
        });
        localSearchbox = document.createElement('omnibox-popup-searchbox');
        localSearchbox.dropdownIsVisible = true;
@@ -5598,7 +5660,7 @@ suite('OmniboxPopupSearchboxTest', function() {
        document.body.innerHTML = window.trustedTypes!.emptyHTML;
        loadTimeData.overrideValues({
          hideClassicContextButton: false,
-         contextualMenuUsePecApi: false,
+         contextualMenuUsePecApi: true,
          searchboxLayoutMode: 'TallBottomContext',
        });
        localSearchbox = document.createElement('omnibox-popup-searchbox');
@@ -6642,7 +6704,7 @@ suite('OmniboxPopupSearchboxTest', function() {
    document.body.innerHTML = window.trustedTypes!.emptyHTML;
    loadTimeData.overrideValues({
      hideClassicContextButton: false,
-     contextualMenuUsePecApi: false,
+     contextualMenuUsePecApi: true,
      searchboxLayoutMode: 'TallBottomContext',
      composeboxShowChip: false,
      composeboxShowLensIcon: true,
@@ -6677,7 +6739,7 @@ suite('OmniboxPopupSearchboxTest', function() {
    document.body.innerHTML = window.trustedTypes!.emptyHTML;
    loadTimeData.overrideValues({
      hideClassicContextButton: false,
-     contextualMenuUsePecApi: false,
+     contextualMenuUsePecApi: true,
      searchboxLayoutMode: 'TallBottomContext',
      composeboxShowChip: true,
      composeboxShowLensIcon: false,
@@ -6712,7 +6774,7 @@ suite('OmniboxPopupSearchboxTest', function() {
    document.body.innerHTML = window.trustedTypes!.emptyHTML;
    loadTimeData.overrideValues({
      hideClassicContextButton: false,
-     contextualMenuUsePecApi: false,
+     contextualMenuUsePecApi: true,
      searchboxLayoutMode: 'TallBottomContext',
      composeboxShowChip: true,
      composeboxShowCurrentTabChip: true,
@@ -6793,7 +6855,7 @@ suite('OmniboxPopupSearchboxTest', function() {
        document.body.innerHTML = window.trustedTypes!.emptyHTML;
        loadTimeData.overrideValues({
          hideClassicContextButton: false,
-         contextualMenuUsePecApi: false,
+         contextualMenuUsePecApi: true,
          searchboxLayoutMode: 'TallBottomContext',
        });
        const localSearchbox = document.createElement('omnibox-popup-searchbox');
@@ -6934,7 +6996,7 @@ suite('OmniboxPopupSearchboxTest', function() {
    document.body.innerHTML = window.trustedTypes!.emptyHTML;
    loadTimeData.overrideValues({
      hideClassicContextButton: false,
-     contextualMenuUsePecApi: false,
+     contextualMenuUsePecApi: true,
      searchboxLayoutMode: 'TallBottomContext',
      composeboxShowChip: false,
      composeboxShowLensIcon: true,
@@ -7015,7 +7077,7 @@ suite('OmniboxPopupSearchboxTest', function() {
    document.body.innerHTML = window.trustedTypes!.emptyHTML;
    loadTimeData.overrideValues({
      hideClassicContextButton: false,
-     contextualMenuUsePecApi: false,
+     contextualMenuUsePecApi: true,
      searchboxLayoutMode: 'TallBottomContext',
      composeboxShowChip: true,
      composeboxShowLensIcon: false,
@@ -7099,7 +7161,7 @@ suite('OmniboxPopupSearchboxTest', function() {
        document.body.innerHTML = window.trustedTypes!.emptyHTML;
        loadTimeData.overrideValues({
          hideClassicContextButton: false,
-         contextualMenuUsePecApi: false,
+         contextualMenuUsePecApi: true,
          searchboxLayoutMode: 'TallBottomContext',
          composeboxShowChip: true,
          composeboxShowCurrentTabChip: true,

@@ -1043,7 +1043,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Memory.Browser.MappingsCount" units="count"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>lizeb@chromium.org</owner>
   <owner>chrome-memory@google.com</owner>
   <summary>
@@ -1276,7 +1276,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Memory.Browser.SharedMemoryFootprint" units="MB"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>erikchen@chromium.org</owner>
   <summary>
     A rough estimate of the shared memory footprint of the browser process.
@@ -1291,7 +1291,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Memory.CommitAvailableMB" units="MB"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>aattar@google.com</owner>
   <owner>catan-team@chromium.org</owner>
   <summary>
@@ -1305,7 +1305,7 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Memory.CommitLimitMB" units="MB" expires_after="2027-03-21">
+<histogram name="Memory.CommitLimitMB" units="MB" expires_after="2027-05-23">
   <owner>aattar@google.com</owner>
   <owner>catan-team@chromium.org</owner>
   <summary>
@@ -1341,26 +1341,6 @@ chromium-metrics-reviews@google.com.
     Recorded once each time a child process flushes its pending registrations. A
     value of 1 means no coalescing happened for that flush; larger values
     quantify how effectively the per-consumer registration IPCs are batched.
-  </summary>
-</histogram>
-
-<histogram name="Memory.Discardable.LockingSuccess"
-    enum="BooleanLockingSuccess" expires_after="2023-05-07">
-  <owner>thiabaud@google.com</owner>
-  <owner>lizeb@chromium.org</owner>
-  <summary>
-    Boolean metric which tracks whether or not discardable memory had already
-    been discarded when an attempt is made to lock it.
-  </summary>
-</histogram>
-
-<histogram name="Memory.Discardable.VirtualSize.Foreground" units="KiB"
-    expires_after="2023-03-19">
-  <owner>thiabaud@google.com</owner>
-  <owner>lizeb@chromium.org</owner>
-  <summary>
-    Virtual memory used by ClientDiscardableMemoryManager in the foreground
-    only. Recorded during |OnMemoryDump|.
   </summary>
 </histogram>
 
@@ -1921,7 +1901,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Memory.Experimental.Renderer.AvailableMemoryAfterOOM"
-    units="MB" expires_after="2027-03-21">
+    units="MB" expires_after="2027-05-23">
   <owner>etiennep@chromium.org</owner>
   <owner>fdoray@chromium.org</owner>
   <summary>
@@ -1933,7 +1913,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Memory.Experimental.Renderer.AvailableMemoryBeforeOOM"
-    units="MB" expires_after="2027-03-21">
+    units="MB" expires_after="2027-05-23">
   <owner>etiennep@chromium.org</owner>
   <owner>fdoray@chromium.org</owner>
   <summary>
@@ -2082,37 +2062,6 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram
-    name="Memory.Experimental.UserLevelMemoryPressureSignal.TotalPrivateMemoryFootprintVisibleOrHigherPriorityRenderersAfter"
-    units="MB" expires_after="2024-05-05">
-  <owner>tasak@google.com</owner>
-  <owner>chrome-memory-tok@google.com</owner>
-  <summary>
-    The total private memory footprint excluding lower priority renderers' 10
-    seconds after a user-level memory pressure signal is generated. Recorded on
-    Android.
-  </summary>
-</histogram>
-
-<histogram
-    name="Memory.Experimental.UserLevelMemoryPressureSignal.TotalPrivateMemoryFootprintVisibleOrHigherPriorityRenderersBefore"
-    units="MB" expires_after="2024-05-05">
-  <owner>tasak@google.com</owner>
-  <owner>chrome-memory-tok@google.com</owner>
-  <summary>
-    The total private memory footprint excluding lower priority renderers' right
-    before a user-level memory pressure signal is generated. Recorded on
-    Android.
-
-    This memory footprint metric cannot be compared across platforms because
-    each platform relies on platform-level APIs for accounting. As such, though
-    this attempts to measure private memory footprint as best as possible, it
-    does not measure the same thing on each platform. We have not found a good
-    way to compare any system level memory metric across platforms due to the
-    different nature of memory management on each platform.
-  </summary>
-</histogram>
-
-<histogram
     name="Memory.Experimental.Utility2.Custom{ProcessMemoryAllocatorCustom2}"
     units="bytes" expires_after="2026-01-10">
   <owner>sashamcintosh@chromium.org</owner>
@@ -2210,7 +2159,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Memory.Extension.PrivateMemoryFootprint" units="MB"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>erikchen@chromium.org</owner>
   <owner>ssid@chromium.org</owner>
   <summary>
@@ -2436,50 +2385,33 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Memory.NativeLibrary.MappedAndResidentMemoryFootprint3"
-    units="KB" expires_after="2026-10-11">
+<histogram name="Memory.NativeLibrary.MappedAndResidentMemoryFootprint4"
+    units="KB" expires_after="2027-11-20">
   <owner>lizeb@chromium.org</owner>
   <owner>pasko@chromium.org</owner>
   <summary>
     The size of the resident memory for the native library code across all
-    processes. This metric is computed by parsing proc/self/pagemap and counting
-    native library pages that are mapped and present in RAM for at least one
-    Chrome process.
+    processes. This metric is computed by parsing /proc/self/pagemap and
+    counting native library pages that are mapped and present in RAM for at
+    least one Chrome process. Available only on Android.
 
     Recorded at Poisson sampled time intervals with a mean of 5 minutes on
-    Android and 30 minutes on other platforms.
+    Android.
   </summary>
 </histogram>
 
 <histogram
-    name="Memory.NativeLibrary.MappedAndResidentMemoryFootprintCollectionStatus"
-    enum="MappedAndResidentPagesDumpState" expires_after="2024-02-04">
+    name="Memory.NativeLibrary.MappedAndResidentMemoryFootprintCollectionStatus2"
+    enum="MappedAndResidentPagesDumpState" expires_after="2027-11-20">
   <owner>lizeb@chromium.org</owner>
   <owner>pasko@chromium.org</owner>
   <summary>
     Result of an attempt to read /proc/self/pagemap when determining the amount
     of resident memory mapped by the current process. Reading the file is
-    performed as part of computing the
-    Memory.NativeLibrary.MappedAndResidentMemoryFootprint2 histogram. Available
-    only on Android.
+    performed as part of computing the MappedAndResidentMemoryFootprint4
+    histogram. Available only on Android.
 
-    Recorded at Poisson sampled time intervals with a mean of 5 minutes on
-    Android and 30 minutes on other platforms.
-  </summary>
-</histogram>
-
-<histogram name="Memory.NativeLibrary.NotResidentOrderedCodeMemoryFootprint"
-    units="KB" expires_after="2024-04-28">
-  <owner>lizeb@chromium.org</owner>
-  <owner>pasko@chromium.org</owner>
-  <summary>
-    The size of the native library code which was ordered, yet is not resident
-    in memory, across all processes. This metric is computed by parsing
-    proc/self/pagemap and counting native library pages that are mapped and
-    present in RAM for at least one Chrome process. Available only on Android.
-
-    Recorded at Poisson sampled time intervals with a mean of 5 minutes on
-    Android and 30 minutes on other platforms.
+    Recorded at Poisson sampled time intervals with a mean of 5 minutes.
   </summary>
 </histogram>
 
@@ -2576,82 +2508,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Memory.ParkableImage.Read.Latency" units="microseconds"
-    expires_after="2024-06-30">
-  <owner>thiabaud@google.com</owner>
-  <owner>lizeb@chromium.org</owner>
-  <summary>
-    Recorded each time a ParkableImage is read from disk. Records the time taken
-    to read a ParkableImage from disk. Note: This metric drops reports on
-    clients with low-resolution clocks, which means these reports will be biased
-    against a portion of the population on Windows. See
-    Windows.HasHighResolutionTimeTicks for the affected sample.
-
-    This histogram was expired before 2024-03-19, be careful of missing data.
-  </summary>
-</histogram>
-
-<histogram name="Memory.ParkableImage.Read.Throughput" units="MiBps"
-    expires_after="2024-06-30">
-  <owner>thiabaud@google.com</owner>
-  <owner>lizeb@chromium.org</owner>
-  <summary>
-    Recorded each time a ParkableImage is read from disk. Records the throughput
-    of reading the ParkableImage from disk, in MiB/s.
-  </summary>
-</histogram>
-
-<histogram name="Memory.ParkableImage.TotalReadTime.5min" units="ms"
-    expires_after="2025-02-10">
-  <owner>thiabaud@google.com</owner>
-  <owner>lizeb@chromium.org</owner>
-  <summary>
-    Total time spent reading images from disk. Collected once, 5 minutes after
-    the first ParkableImage is created.
-
-    This histogram was expired before 2024-03-19, be careful of missing data.
-  </summary>
-</histogram>
-
-<histogram name="Memory.ParkableImage.UnparkedSize.5min" units="KiB"
-    expires_after="2024-09-22">
-  <owner>thiabaud@google.com</owner>
-  <owner>lizeb@chromium.org</owner>
-  <summary>
-    Size of encoded image data of ParkableImages that are not written to disk.
-    Collected once, 5 minutes after the first ParkableImage is created.
-
-    This histogram was expired before 2024-03-19, be careful of missing data.
-  </summary>
-</histogram>
-
-<histogram name="Memory.ParkableImage.Write.Latency" units="microseconds"
-    expires_after="2024-06-30">
-  <owner>thiabaud@google.com</owner>
-  <owner>lizeb@chromium.org</owner>
-  <summary>
-    Recorded each time a ParkableImage is written to disk. Records the time
-    taken to write the ParkableImage to disk. Note: This metric drops reports on
-    clients with low-resolution clocks, which means these reports will be biased
-    against a portion of the population on Windows. See
-    Windows.HasHighResolutionTimeTicks for the affected sample.
-
-    This histogram was expired before 2024-03-19, be careful of missing data.
-  </summary>
-</histogram>
-
-<histogram name="Memory.ParkableImage.Write.Size" units="KiB"
-    expires_after="2024-06-30">
-  <owner>thiabaud@google.com</owner>
-  <owner>lizeb@chromium.org</owner>
-  <summary>
-    Recorded each time a ParkableImage is written to disk. Records the size of
-    the write, in KiB.
-
-    This histogram was expired before 2024-03-19, be careful of missing data.
-  </summary>
-</histogram>
-
 <histogram name="Memory.ParkableString.Compression.Latency"
     units="microseconds" expires_after="2027-01-17">
   <owner>lizeb@chromium.org</owner>
@@ -2736,18 +2592,6 @@ chromium-metrics-reviews@google.com.
     Windows.HasHighResolutionTimeTicks for the affected sample.
 
     This histogram was expired before 2024-03-19, be careful of missing data.
-  </summary>
-</histogram>
-
-<histogram name="Memory.ParkableString.TotalParkingThreadTime.5min" units="ms"
-    expires_after="2025-02-23">
-  <owner>lizeb@chromium.org</owner>
-  <owner>pasko@chromium.org</owner>
-  <summary>
-    Total thread time (on background threads) used by ParkableStrings for
-    compression over the first 5 minutes of a renderer lifetime. Starting time
-    is from the first ParkableString being added. This always happens on
-    background thread, so the reported value is thread time, not wall clock.
   </summary>
 </histogram>
 
@@ -2917,7 +2761,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Memory.ProcessCount2" units="processes"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>creis@chromium.org</owner>
   <owner>nasko@chromium.org</owner>
   <summary>
@@ -3029,7 +2873,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Memory.Renderer.PrivateSwapFootprint" units="MB"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>erikchen@chromium.org</owner>
   <owner>ssid@chromium.org</owner>
   <summary>
@@ -3238,7 +3082,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Memory.System.MemAvailableMB" units="MB"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>hidehiko@chromium.org</owner>
   <summary>
     System-wide estimate of memory available in ChromeOS, without swapping.
@@ -3679,17 +3523,6 @@ chromium-metrics-reviews@google.com.
     Note #1: Incorrect metrics were reported for M140; there was no actual
     regression. Details can be found at crbug.com/450560777 and
     crrev.com/c/7041925.
-  </summary>
-</histogram>
-
-<histogram name="Memory.Total.SystemCommitLimit" units="GB"
-    expires_after="2023-05-07">
-  <owner>zmo@chromium.org</owner>
-  <owner>chrome-gpu-metric-alerts@chromium.org</owner>
-  <summary>
-    Records the system commit limit (number of total pages) x page size,
-    collected in the info collection GPU process, once per UMA ping. This is
-    Windows platform only.
   </summary>
 </histogram>
 

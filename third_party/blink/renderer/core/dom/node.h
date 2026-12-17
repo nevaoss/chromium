@@ -908,6 +908,8 @@ class CORE_EXPORT Node : public EventTarget {
   // and delete it.
   void DetachLayoutTree() { DetachLayoutTree(/*performing_reattach=*/false); }
   virtual void DetachLayoutTree(bool performing_reattach);
+  void DetachLayoutTree(bool performing_reattach,
+                        bool dom_children_already_detached);
 
   void ReattachLayoutTree(AttachContext&);
 
@@ -1105,9 +1107,14 @@ class CORE_EXPORT Node : public EventTarget {
       HeapHashMap<Member<MutationObserver>, MutationRecordDeliveryOptions>&,
       MutationType,
       const QualifiedName* attribute_name);
-  void RegisterMutationObserver(MutationObserver&,
-                                MutationObserverOptions,
-                                const HashSet<AtomicString>& attribute_filter);
+  void CollectActiveTemplateAttributeFilter(const MutationObserver&,
+                                            HashSet<AtomicString>& filter);
+  void RegisterMutationObserver(
+      MutationObserver&,
+      MutationObserverOptions,
+      const HashSet<AtomicString>& attribute_filter,
+      const HashSet<AtomicString>& active_template_attribute_filter =
+          HashSet<AtomicString>());
   void UnregisterMutationObserver(MutationObserverRegistration*);
   void RegisterTransientMutationObserver(MutationObserverRegistration*);
   void UnregisterTransientMutationObserver(MutationObserverRegistration*);
@@ -1143,7 +1150,7 @@ class CORE_EXPORT Node : public EventTarget {
   // 1. Host children that are no longer assigned to a slot.
   // 2. Light tree children of slots which are no longer rendered as fallback
   //    content.
-  // Runs during slot assignment recalc; see "Recalc hooks" in
+  // Runs during pass 2 of slot assignment recalc; see "Recalc hooks" in
   // slot_assignment.h.
   void RemovedFromFlatTree();
 
@@ -1218,7 +1225,7 @@ class CORE_EXPORT Node : public EventTarget {
 
   // Called when a node changes its flat tree parent, either because slot
   // assignments changed, or the node got reparented by a moveBefore().
-  // Can run during slot assignment recalc; see "Recalc hooks" in
+  // Can run during pass 2 of slot assignment recalc; see "Recalc hooks" in
   // slot_assignment.h.
   void FlatTreeParentChanged();
 

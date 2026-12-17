@@ -79,12 +79,6 @@
     <message name="IDS_SETTINGS_MORE_FEATURES_LINK" desc="Link which opens page where users can install extensions which provide additional accessibility features.">
       Add accessibility features
     </message>
-    <message name="IDS_SETTINGS_AX_TREE_FIXING_TITLE" desc="Description for screen reader tree fixing feature." translateable = "false">
-      AXTree Fixing
-    </message>
-    <message name="IDS_SETTINGS_AX_TREE_FIXING_SUBTITLE" desc="Subtitle for screen reader tree fixing feature." translateable = "false">
-      Fix the AXTree
-    </message>
     <if expr="not is_chromeos">
       <message name="IDS_SETTINGS_ACCESSIBILITY_FOCUS_HIGHLIGHT_DESCRIPTION" desc="In the settings tab, the text next to the checkbox to highlight the focused object to make it easier to see.">
         Show a quick highlight on the focused object
@@ -373,43 +367,6 @@
     <message name="IDS_OFFERS_AND_LOYALTY_CARDS_SUBMENU_OPTION" desc="Text label of the Offers and loyalty cards item in the Your saved info 3-dot submenu">
       Offers and loyalty cards
     </message>
-    <message name="IDS_SETTINGS_AUTOFILL_AT_MEMORY_TRIGGER_SETTING_INPUT_AREA_LABEL" desc="Label of the input area of enhanced autofill shortcut setting.">
-      Enhanced autofill shortcut
-    </message>
-    <message name="IDS_SETTINGS_AUTOFILL_AT_MEMORY_TRIGGER_SETTING_EDIT_BUTTON_LABEL" desc="Label of the edit button of enhanced autofill shortcut setting.">
-      Edit enhanced autofill shortcut
-    </message>
-    <message name="IDS_SETTINGS_AUTOFILL_AT_MEMORY_TRIGGER_SETTING_CLEAR_BUTTON_LABEL" desc="Label of the clear button of enhanced autofill shortcut setting.">
-      Clear enhanced autofill shortcut
-    </message>
-    <if expr="is_macosx">
-      <message name="IDS_SETTINGS_AUTOFILL_AT_MEMORY_TRIGGER_LABEL_MAC" desc="Title for the toggle allowing users to enable or disable the double-press Command shortcut for enhanced autofill.">
-        Press ⌘ twice for enhanced autofill
-      </message>
-    </if>
-    <if expr="not is_macosx">
-      <message name="IDS_SETTINGS_AUTOFILL_AT_MEMORY_TRIGGER_LABEL_NON_MAC" desc="Title for the toggle allowing users to enable or disable the double-press Ctrl shortcut for enhanced autofill.">
-        Press Ctrl twice for enhanced autofill
-      </message>
-    </if>
-    <message name="IDS_SETTINGS_AUTOFILL_AT_MEMORY_TRIGGER_SUB_LABEL" desc="Subtitle for the toggle allowing users to enable or disable the double-press Ctrl shortcut for enhanced autofill.">
-      Use the default keyboard shortcut when filling out forms
-    </message>
-    <message name="IDS_SETTINGS_AUTOFILL_AT_MEMORY_SHORTCUT_LABEL" desc="Title for the shortcut setting for enhanced autofill.">
-      Custom shortcut for enhanced autofill
-    </message>
-    <message name="IDS_SETTINGS_AUTOFILL_AT_MEMORY_SHORTCUT_SUB_LABEL" desc="Subtitle for the shortcut setting for enhanced autofill.">
-      Set up your own keyboard shortcut
-    </message>
-    <message name="IDS_SETTINGS_AUTOFILL_AT_MEMORY_SHORTCUT_INPUT_AREA_LABEL" desc="Accessibility label for the shortcut input field for enhanced autofill.">
-      Custom shortcut for enhanced autofill
-    </message>
-    <message name="IDS_SETTINGS_AUTOFILL_AT_MEMORY_SHORTCUT_EDIT_BUTTON_LABEL" desc="Accessibility label for the edit button of the shortcut for enhanced autofill.">
-      Edit custom shortcut for enhanced autofill
-    </message>
-    <message name="IDS_SETTINGS_AUTOFILL_AT_MEMORY_SHORTCUT_CLEAR_BUTTON_LABEL" desc="Accessibility label for the clear button of the shortcut for enhanced autofill.">
-      Clear custom shortcut for enhanced autofill
-    </message>
     <message name="IDS_SETTINGS_YOUR_SAVED_INFO_DESCRIPTION" desc="Description of the 'Your saved info' page.">
       Manage your autofill info for faster browsing &#x2014; info like passwords, payment methods, addresses, and ID cards
     </message>
@@ -565,6 +522,9 @@
     </message>
     <message name="IDS_SETTINGS_PAYMENTS_SAVED_TO_THIS_DEVICE_ONLY" desc="Shown in the payments section of settings. Descriptive text to inform the user that this credit card will be saved to local device only.">
      This card will be saved to this device only
+    </message>
+    <message name="IDS_SETTINGS_PAYMENTS_SAVED_TO_GOOGLE_ACCOUNT" desc="Shown in the payments section of settings when adding or editing a payment card. Informs the user about Google Payments Terms of Service, Privacy Notice, and that the card is saved to their Google Account.">
+      By continuing, you agree to the Google Payments Terms of Service. The Privacy Notice describes how your data is handled. Your card is saved to your Google Account, <ph name="ACCOUNT">$1<ex>elisa.g.beckett@gmail.com</ex></ph>.
     </message>
     <message name="IDS_SETTINGS_CREDIT_AND_DEBIT_CARD_TITLE" desc="Title of a payment cards chip on Your Saved Info page in settings.">
       Credit &amp; debit cards
@@ -1782,6 +1742,9 @@
     <!-- Reset Settings Page -->
     <message name="IDS_SETTINGS_RESET_PROMPT_TITLE" desc="Title for a prompt that gives an explanation of what would be resetted by 'Reset and clean up' section of Chrome Settings. " meaning="Chrome Cleanup feature. Try to use the same translation for 'Reset' in 'Reset and cleanup' string.">
       Reset settings?
+    </message>
+    <message name="IDS_SETTINGS_RESET_DIALOG_LEARN_MORE" desc="Link text in the Reset settings dialog that opens a help article explaining how resetting settings to default works.">
+      Learn more about restoring settings to default
     </message>
     <message name="IDS_SETTINGS_RESET_ALL_SETTINGS" desc="Text of the button on the General settings page that opens a dialog to reset browser settings back to their default values.">
       Reset all settings
@@ -3685,39 +3648,50 @@
     <message name="IDS_SETTINGS_SYSTEM_FEATURE_ON_DEVICE_AI_ENABLED_LABEL" desc="Label for the toggle that allows or prevents chrome to download on device GenAI models to local disk.">
       On-device AI
     </message>
-    <!-- TODO(crbug.com/573643364): Make these translatable when finalized. -->
-    <message name="IDS_SETTINGS_ON_DEVICE_AI_SECTION_TITLE" translateable="false" desc="Title of the card in Settings > AI page that contains the On-device AI entry point row, shown when the On-device AI settings subpage is available.">
+    <message name="IDS_SETTINGS_ON_DEVICE_AI_SECTION_TITLE" desc="Title of the card in Settings > AI page that contains the On-device AI entry point row, shown when the On-device AI settings subpage is available.">
       On your device
     </message>
-    <message name="IDS_SETTINGS_ON_DEVICE_AI_WHEN_ON_FEATURES" translateable="false" desc="Bullet point in the 'When on' column of the On-device AI settings subpage. Lists example features that on-device AI helps with.">
-      Helps you summarize, proofread, caption, and more
+    <message name="IDS_SETTINGS_ON_DEVICE_AI_ROW_SUB_LABEL" desc="Sublabel for the On-device AI entry point row in Settings > AI page. Clicking the row opens the On-device AI settings subpage, where the user manages the AI models that run on their device.">
+      Manage AI used for features like writing help and more
     </message>
-    <message name="IDS_SETTINGS_ON_DEVICE_AI_CONSIDER_SITE_PRIVACY" translateable="false" desc="Bullet point in the 'Things to consider' column of the On-device AI settings subpage. Explains that sites have their own privacy policies.">
-      Sites have their own privacy policies
+    <message name="IDS_SETTINGS_ON_DEVICE_AI_CAPABILITIES_LABEL" desc="Label for the global toggle in the On-device AI settings subpage that turns on-device AI on or off.">
+      Use on-device AI
     </message>
-    <message name="IDS_SETTINGS_ON_DEVICE_AI_TURN_OFF_DIALOG_TITLE" translateable="false" desc="Title of the confirmation dialog shown when the user turns off the On-device AI toggle in the On-device AI settings subpage.">
+    <message name="IDS_SETTINGS_ON_DEVICE_AI_WHEN_ON_FEATURES" desc="Bullet point in the 'When on' column of the On-device AI settings subpage. Lists example tasks that on-device AI helps websites with. 'Caption' is a verb here, meaning to generate captions for audio.">
+      Helps sites summarize, proofread, caption, and more
+    </message>
+    <message name="IDS_SETTINGS_ON_DEVICE_AI_TURN_OFF_DIALOG_TITLE" desc="Title of the confirmation dialog shown when the user turns off the On-device AI toggle in the On-device AI settings subpage.">
       Turn off on-device AI?
     </message>
-    <message name="IDS_SETTINGS_ON_DEVICE_AI_TURN_OFF_DIALOG_CONFIRM_BUTTON" translateable="false" desc="Label of the button that confirms turning off on-device AI in the confirmation dialog of the On-device AI settings subpage.">
+    <message name="IDS_SETTINGS_ON_DEVICE_AI_TURN_OFF_DIALOG_CONFIRM_BUTTON" desc="Label of the button that confirms turning off on-device AI in the confirmation dialog of the On-device AI settings subpage.">
       Turn off
     </message>
-    <message name="IDS_SETTINGS_ON_DEVICE_AI_MODELS_HEADER" translateable="false" desc="Header of the section in the On-device AI settings subpage that lists the AI models downloaded to the device.">
+    <message name="IDS_SETTINGS_ON_DEVICE_AI_MODELS_HEADER" desc="Header of the section in the On-device AI settings subpage that lists the AI models downloaded to the device.">
       AI models on this device
     </message>
-    <message name="IDS_SETTINGS_ON_DEVICE_AI_NO_MODELS" translateable="false" desc="Placeholder text shown in the On-device AI settings subpage when no AI models are downloaded to the device.">
+    <message name="IDS_SETTINGS_ON_DEVICE_AI_NO_MODELS" desc="Placeholder text shown in the On-device AI settings subpage when no AI models are downloaded to the device.">
       No on-device AI added
     </message>
-    <message name="IDS_SETTINGS_ON_DEVICE_AI_MODEL_EXPAND_A11Y_LABEL" translateable="false" desc="Accessibility label for the button that expands or collapses the details of a downloaded on-device AI model. Only visible by screen reader software.">
+    <message name="IDS_SETTINGS_ON_DEVICE_AI_MODEL_EXPAND_A11Y_LABEL" desc="Accessibility label for the arrow button that expands or collapses the details of a downloaded on-device AI model in the On-device AI settings subpage. Spoken by screen readers when the button gets focus but not visually rendered.">
       Show details for <ph name="MODEL_CATEGORY">$1<ex>General-purpose writing</ex></ph>
     </message>
-    <message name="IDS_SETTINGS_ON_DEVICE_AI_MODEL_DELETE_A11Y_LABEL" translateable="false" desc="Accessibility label for the button that deletes a downloaded on-device AI model. Only visible by screen reader software.">
+    <message name="IDS_SETTINGS_ON_DEVICE_AI_MODEL_DELETE_A11Y_LABEL" desc="Accessibility label for the trash can button that deletes a downloaded on-device AI model in the On-device AI settings subpage. Spoken by screen readers when the button gets focus but not visually rendered.">
       Delete <ph name="MODEL_CATEGORY">$1<ex>General-purpose writing</ex></ph>
     </message>
-    <message name="IDS_SETTINGS_ON_DEVICE_AI_MODEL_METADATA" translateable="false" desc="Metadata line under an on-device AI capability row showing the model name and size separated by a middle dot (·).">
-      <ph name="MODEL_NAME">$1<ex>Gemini Nano</ex></ph> · <ph name="SIZE">$2<ex>2.0 GB</ex></ph>
+    <message name="IDS_SETTINGS_ON_DEVICE_AI_MODEL_METADATA" desc="Metadata line under an on-device AI capability row showing the name of the AI model and the approximate storage space it uses on the device, separated by a middle dot (·). 'about' means 'approximately'.">
+      <ph name="MODEL_NAME">$1<ex>Gemini Nano</ex></ph> · about <ph name="SIZE">$2<ex>2.0 GB</ex></ph>
+    </message>
+    <message name="IDS_SETTINGS_ON_DEVICE_AI_SEARCH" desc="Placeholder text and accessible label for the search box in the header of the On-device AI settings subpage. Users type here to filter the list of AI models downloaded to the device.">
+      Search on-device AI
     </message>
     <message name="IDS_SETTINGS_ON_DEVICE_AI_MODEL_REMOVED_TOAST_LABEL" desc="Label of the toast shown in the On-device AI settings subpage after the user deletes a downloaded on-device AI model.">
       '<ph name="MODEL_CATEGORY">$1<ex>General-purpose writing</ex></ph>' removed
+    </message>
+    <message name="IDS_SETTINGS_ON_DEVICE_AI_MODEL_DOWNLOADING" desc="Status text shown under an on-device AI capability row when the model is currently downloading.">
+      Downloading...
+    </message>
+    <message name="IDS_SETTINGS_ON_DEVICE_AI_MODEL_UPDATING" desc="Status text shown under an on-device AI capability row when the model is currently updating.">
+      Updating...
     </message>
 
     <message name="IDS_PAGE_NOT_AVAILABLE_FOR_GUEST_HEADING" desc="This is the heading for the page not available for guest.">

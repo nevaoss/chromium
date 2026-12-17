@@ -4,10 +4,12 @@
 
 package org.chromium.chrome.browser.customtabs;
 
+import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.drawable.Drawable;
+import android.os.Bundle;
 
 import androidx.annotation.VisibleForTesting;
 import androidx.browser.auth.AuthTabIntent;
@@ -117,6 +119,9 @@ public class AuthTabIntentDataProvider extends BrowserServicesIntentDataProvider
                     AuthTabColorProvider.getColorSchemeParams(
                             intent, CustomTabsIntent.COLOR_SCHEME_DARK));
             builder.setUrlToLoad(IntentHandler.getUrlFromIntent(intent));
+            CustomTabIntentDataProvider.populateColorSchemeAndTimeoutExtras(builder, intent);
+            builder.setInternalExtras(
+                    CustomTabsConnection.getInstance().extractInternalExtras(intent));
 
             mDataHolder = builder.build();
         }
@@ -129,7 +134,9 @@ public class AuthTabIntentDataProvider extends BrowserServicesIntentDataProvider
                         ? new TintedDrawable(context, mDataHolder.mCloseButtonIcon)
                         : TintedDrawable.constructTintedDrawable(context, R.drawable.btn_close);
 
-        logFeatureUsage(intent, colorScheme);
+        if (dataHolder == null) {
+            logFeatureUsage(intent, colorScheme);
+        }
     }
 
     @Override
@@ -302,5 +309,20 @@ public class AuthTabIntentDataProvider extends BrowserServicesIntentDataProvider
     @Override
     public CustomTabIntentDataHolder getCustomTabIntentDataHolder() {
         return mDataHolder;
+    }
+
+    @Override
+    public @Nullable Integer getTimeoutMinutes() {
+        return mDataHolder.mTimeoutMinutes;
+    }
+
+    @Override
+    public @Nullable PendingIntent getTimeoutPendingIntent() {
+        return mDataHolder.mTimeoutPendingIntent;
+    }
+
+    @Override
+    public @Nullable Bundle getInternalExtras() {
+        return mDataHolder.mInternalExtras;
     }
 }

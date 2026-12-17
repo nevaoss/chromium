@@ -152,7 +152,8 @@ class CookieSettingsBase {
     ContentSetting cookie_setting_ = ContentSetting::CONTENT_SETTING_ALLOW;
 
     // When true, partitioned cookies will be allowed, even when the cookie
-    // setting is "not allowed".
+    // setting is "not allowed". When false, partitioned cookies are blocked,
+    // regardless of the cookie setting.
     bool allow_partitioned_cookies_ = true;
 
     // Whether the setting is for a specific pattern.
@@ -342,9 +343,8 @@ class CookieSettingsBase {
       base::optional_ref<const url::Origin> top_frame_origin,
       net::CookieSettingOverrides overrides,
       base::optional_ref<const net::CookiePartitionKey> cookie_partition_key,
-      base::optional_ref<const network::PermissionsPolicy> permissions_policy)
-
-      const;
+      base::optional_ref<const network::PermissionsPolicy> permissions_policy,
+      bool is_storage_access_potentially_allowed) const;
 
  protected:
   // Returns the URL to be considered "first-party" for the given request. If

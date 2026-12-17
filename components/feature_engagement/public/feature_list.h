@@ -174,6 +174,8 @@ DEFINE_VARIATION_PARAM(kIPHNewTabPageThemeCustomizationMagicStackFeature,
                        "IPH_NewTabPageThemeCustomizationMagicStack");
 DEFINE_VARIATION_PARAM(kIPHNtpFuseboxAnimationFeature,
                        "IPH_NtpFuseboxAnimation");
+DEFINE_VARIATION_PARAM(kIPHOnStartupSettingsNewLabel,
+                       "IPH_OnStartupSettingsNewLabel");
 DEFINE_VARIATION_PARAM(kIPHPageInfoFeature, "IPH_PageInfo");
 DEFINE_VARIATION_PARAM(kIPHPageInfoStoreInfoFeature, "IPH_PageInfoStoreInfo");
 DEFINE_VARIATION_PARAM(kIPHPageZoomFeature, "IPH_PageZoom");
@@ -663,6 +665,8 @@ DEFINE_VARIATION_PARAM(kIPHiOSTabGroupsDesktopFeature,
                        "IPH_iOSTabGroupsDesktop");
 DEFINE_VARIATION_PARAM(kIPHiOSPriceTrackingDesktopFeature,
                        "IPH_iOSPriceTrackingDesktop");
+DEFINE_VARIATION_PARAM(kIPHiOSSafetyPromoDesktopFeature,
+                       "IPH_iOSSafetyPromoDesktop");
 #endif  // !BUILDFLAG(IS_ANDROID)
 
 #if BUILDFLAG(IS_WIN)
@@ -671,6 +675,8 @@ DEFINE_VARIATION_PARAM(kIPHSearchPromotionFeature,
 #endif  // BUILDFLAG(IS_WIN)
 
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+DEFINE_VARIATION_PARAM(kIPHExtensionsManageSiteAccessTutorial,
+                       "IPH_ExtensionsManageSiteAccessTutorial");
 DEFINE_VARIATION_PARAM(kIPHExtensionsPinnedByDefaultFeature,
                        "IPH_ExtensionsPinnedByDefault");
 #endif
@@ -756,6 +762,7 @@ inline constexpr flags_ui::FeatureEntry::FeatureVariation
         VARIATION_ENTRY(kIPHNewTabPageThemeCustomizationFeature),
         VARIATION_ENTRY(kIPHNewTabPageThemeCustomizationMagicStackFeature),
         VARIATION_ENTRY(kIPHNtpFuseboxAnimationFeature),
+        VARIATION_ENTRY(kIPHOnStartupSettingsNewLabel),
         VARIATION_ENTRY(kIPHPageInfoFeature),
         VARIATION_ENTRY(kIPHPageInfoStoreInfoFeature),
         VARIATION_ENTRY(kIPHPageSummaryPdfMenuFeature),
@@ -807,6 +814,7 @@ inline constexpr flags_ui::FeatureEntry::FeatureVariation
         VARIATION_ENTRY(kIPHiOSPasswordPromoDesktopFeature),
         VARIATION_ENTRY(kIPHiOSPaymentPromoDesktopFeature),
         VARIATION_ENTRY(kIPHiOSPriceTrackingDesktopFeature),
+        VARIATION_ENTRY(kIPHiOSSafetyPromoDesktopFeature),
         VARIATION_ENTRY(kIPHiOSTabGroupsDesktopFeature),
 // keep-sorted end
 #endif  // BUILDFLAG(IS_ANDROID)
@@ -1021,6 +1029,7 @@ inline constexpr flags_ui::FeatureEntry::FeatureVariation
 #endif  // BUILDFLAG(IS_WIN)
 
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+        VARIATION_ENTRY(kIPHExtensionsManageSiteAccessTutorial),
         VARIATION_ENTRY(kIPHExtensionsPinnedByDefaultFeature),
 #endif
 

@@ -312,10 +312,9 @@ if (!is_android) {
       "//chrome/browser/web_applications",
       "//chrome/test:test_support",
       "//chrome/test/base:chrome_test_path_utils",
-      "//chrome/test/base:chrome_test_scoped_utils",
       "//chrome/test/base:chrome_test_utils",
       "//components/content_settings/core/browser",
-      "//components/enterprise/isolated_mode",
+      "//components/enterprise/isolated_mode:test_support",
       "//components/javascript_dialogs",
       "//components/metrics:content",
       "//components/permissions",
@@ -345,9 +344,14 @@ if (!is_android) {
     if (enable_extensions_core) {
       deps += [
         "//chrome/browser/extensions",
+        "//chrome/browser/extensions:test_support",
+        "//chrome/common/extensions/api",
         "//components/sessions",
+        "//extensions:test_support",
         "//extensions/browser",
+        "//extensions/browser:test_support",
         "//extensions/common",
+        "//ui/base",
       ]
     }
 

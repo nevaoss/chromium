@@ -189,7 +189,7 @@ public class TabListMediator implements TabListNotificationHandler {
          * This method gives the previous and target position of current reordering based on the
          * host view and current action.
          *
-         * @param view   The host view that triggers the accessibility action.
+         * @param view The host view that triggers the accessibility action.
          * @param action The id of the action.
          * @return {@link Pair} that contains previous and target position of this action.
          */
@@ -432,7 +432,7 @@ public class TabListMediator implements TabListNotificationHandler {
                 @Override
                 public void onUiTabStateChanged(UiTabState state) {
                     if (!mTrackingTabs) return;
-                    Tab tab = getCurrentTabModelChecked().getTabById(state.tabId);
+                    Tab tab = getTabById(state.tabId);
                     if (tab != null) {
                         mTabListLayoutDelegate.onUiTabStateChanged(tab);
                     }
@@ -970,6 +970,16 @@ public class TabListMediator implements TabListNotificationHandler {
     }
 
     /**
+     * Returns the tab with {@code tabId}, or null if there is none. Looks in every TabModel the
+     * {@link TabListDataProvider} observes, or in the current TabModel without a provider.
+     */
+    @Nullable Tab getTabById(@TabId int tabId) {
+        TabListDataProvider dataProvider = mTabListConfig.dataProvider;
+        if (dataProvider != null) return dataProvider.getTabById(tabId);
+        return getCurrentTabModelChecked().getTabById(tabId);
+    }
+
+    /**
      * @param onLongPressTabItemEventListener to handle long press events on tabs.
      */
     public void setOnLongPressTabItemEventListener(
@@ -1473,7 +1483,8 @@ public class TabListMediator implements TabListNotificationHandler {
 
     /**
      * Update the grid layout span count and span size lookup base on orientation.
-     * @param manager     The {@link GridLayoutManager} used to update the span count.
+     *
+     * @param manager The {@link GridLayoutManager} used to update the span count.
      * @param screenWidthDp The screnWidth based on which we update the span count.
      * @return whether the span count changed.
      */
@@ -1551,7 +1562,9 @@ public class TabListMediator implements TabListNotificationHandler {
                                 if (groupId != null && tabModel != null) {
                                     groupTitle =
                                             TabGroupTitleUtils.getDisplayableTitle(
-                                                    context, tabModel, groupId);
+                                                    context,
+                                                    tabModel,
+                                                    TabGroupId.fromOptionalToken(groupId));
                                 }
                             }
                             if (groupTitle == null) {
@@ -1651,7 +1664,7 @@ public class TabListMediator implements TabListNotificationHandler {
             model.set(TabProperties.TAB_ACTION_STATE, mTabActionState);
             if (item.type == UiType.TAB) {
                 Tab tab = getTabForIndex(i);
-                assumeNonNull(tab);
+                if (tab == null) continue;
                 bindTabActionStateProperties(tabActionState, tab, model);
             } else if (item.type == UiType.TAB_GROUP) {
                 if (model.get(CARD_TYPE) == ModelType.ARCHIVED_TAB_GROUP) {
@@ -2333,7 +2346,8 @@ public class TabListMediator implements TabListNotificationHandler {
             assumeNonNull(tabGroupId);
             TabModel tabModel = getCurrentTabModelChecked();
             if (useDefault) {
-                return TabGroupTitleUtils.getDisplayableTitle(mActivity, tabModel, tabGroupId);
+                return TabGroupTitleUtils.getDisplayableTitle(
+                        mActivity, tabModel, TabGroupId.fromOptionalToken(tabGroupId));
             } else {
                 return tabModel.getTabGroupTitle(TabGroupId.fromRawToken(tabGroupId));
             }
@@ -2669,8 +2683,7 @@ public class TabListMediator implements TabListNotificationHandler {
     }
 
     @Nullable Tab getTabForIndex(int index) {
-        return getCurrentTabModelChecked()
-                .getTabById(mModelList.get(index).model.get(TabProperties.TAB_ID));
+        return getTabById(mModelList.get(index).model.get(TabProperties.TAB_ID));
     }
 
     private void onTabModelChanged(@Nullable TabModel newTabModel, @Nullable TabModel oldTabModel) {
@@ -2742,11 +2755,11 @@ public class TabListMediator implements TabListNotificationHandler {
 
     private void removeObservers(@Nullable TabModel tabModel) {
         if (tabModel == null) return;
-        // Observers are added when tabs are shown via addTabInfoToModel(). When switching
-        // filters the TabObservers should be removed from all the tabs in the previous model.
-        // If no observer was added this will no-op. Previously this was only done in
-        // destroy(), but that left observers behind on the inactive model.
-        for (Tab tab : tabModel) {
+        // Observers are added when tabs are shown via addObserversForTab(). Remove them from every
+        // observed tab, which can come from TabModels other than this one when a provider is set.
+        // The observer manager returns a copy since removeObserversForTab() mutates the observed
+        // set.
+        for (Tab tab : mObserverManager.getObservedTabs()) {
             removeObserversForTab(tab);
         }
         tabModel.removeObserver(mTabModelObserver);
@@ -2991,7 +3004,7 @@ public class TabListMediator implements TabListNotificationHandler {
      * the item's current tab data and keeps its model. Otherwise inserts a new card at {@code
      * cardIndex}. A tab group card is filled from the group's first tab.
      *
-     * @param tabModel Used to look up the item's tabs.
+     * @param tabModel Used to look up a tab group's tabs.
      * @param item The tab or tab group to show.
      * @param cardIndex The card to refresh, or where to insert the new card.
      * @param updateInPlace Whether to refresh the existing card instead of inserting one.
@@ -3006,7 +3019,7 @@ public class TabListMediator implements TabListNotificationHandler {
             boolean updateInPlace,
             boolean quickMode) {
         if (item instanceof TabItem tabItem) {
-            Tab tab = tabModel.getTabById(tabItem.getTabId());
+            Tab tab = getTabById(tabItem.getTabId());
             if (tab == null) return false;
             if (updateInPlace) {
                 updateTabInPlace(cardIndex, tab, quickMode);
@@ -3436,7 +3449,8 @@ public class TabListMediator implements TabListNotificationHandler {
                             colorId);
             String colorDesc = res.getString(colorDescRes);
             String descriptionTitle =
-                    TabGroupTitleUtils.getDisplayableTitle(context, tabModel, tabGroupId);
+                    TabGroupTitleUtils.getDisplayableTitle(
+                            context, tabModel, TabGroupId.fromOptionalToken(tabGroupId));
             if (!TabUiUtils.isDataSharingFunctionalityEnabled() || !hasCollaboration(tabGroupId)) {
                 return res.getString(
                         R.string
@@ -3556,10 +3570,10 @@ public class TabListMediator implements TabListNotificationHandler {
 
         ThumbnailFetcher newFetcher = null;
         if (tabId != Tab.INVALID_TAB_ID) {
-            TabModel tabModel = getCurrentTabModelChecked();
-            if (tabModel.getTabById(tabId) == null) return;
+            if (getTabById(tabId) == null) return;
 
             MultiThumbnailMetadata metadata;
+            TabModel tabModel = getCurrentTabModelChecked();
             Token tabGroupId = model.get(TabProperties.TAB_GROUP_HEADER_ID);
             if (tabGroupId != null
                     && tabModel.containsTabGroup(TabGroupId.fromOptionalToken(tabGroupId))) {
@@ -3719,7 +3733,7 @@ public class TabListMediator implements TabListNotificationHandler {
     private void updatePinState(TabItem tabItem) {
         int index = mModelList.indexFromItem(tabItem);
         if (index == TabModel.INVALID_TAB_INDEX) return;
-        Tab tab = getCurrentTabModelChecked().getTabById(tabItem.getTabId());
+        Tab tab = getTabById(tabItem.getTabId());
         if (tab == null) return;
         ListItem listItem = mModelList.get(index);
         // Detach while updating so the adapter doesn't see a view type change (vertical tabs pick

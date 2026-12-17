@@ -720,10 +720,6 @@ crbug.com/441761691 [ iOS27 Simulator ] ContextMenuTestCase/testOpenLinkInNewWin
 crbug.com/441761691 [ iOS27 Simulator ] ContextMenuTestCase/testOpenIncognitoLinkInNewWindow [ Skip ]
 
 # Gardening suppression 2026-11-09
-# The following tests crash the app. Skip is used until the fix is merged to handle crashes gracefully.
-crbug.com/583785828 GeminiFirstRunTestCase/testAcceptPromoAndConsent [ Skip ]
-crbug.com/583785828 GeminiFirstRunTestCase/testLightweightConvenienceFREAcceptConsent [ Skip ]
-crbug.com/583785828 GeminiFirstRunTestCase/testVisualRichFREAcceptConsent [ Skip ]
 crbug.com/583813595 [ iPhone ] PolicyTestCase/testEnterpriseBubbleInEnhancedSafeBrowsingPage [ Pass Failure ]
 
 # Gardening suppression 2026-11-11
@@ -747,10 +743,33 @@ crbug.com/586829581 [ Device ] ContentSuggestionsTestCase/testMagicStackCompacte
 
 # CQ flakiness quarantine 2026-11-17
 crbug.com/586867871 [ iOS26 iOS27 Simulator ] BookmarksEntriesTestCase/testContextMenuForMultipleURLOpenAll [ Pass Failure ]
+crbug.com/584310068 [ iOS26 iOS27 Simulator ] RecentTabsTestCase/testContextMenuRepeatedShare [ Pass Failure ]
 
 # Gardening suppression 2026-11-18
 crbug.com/587350667 [ iOS27 Simulator ] InternalOneTapTestCase/testNoConsent [ Pass Failure ]
 crbug.com/587350667 [ ASan ] InternalOneTapTestCase/testNoConsent [ Crash ]
 
 # Gardening suppression 2026-11-19
-crbug.com/587935331 [ iPad Simulator ] ReadingListAccountStorageTestCase/testMoveItemThenRefreshSignIn [ Pass Failure ]
+crbug.com/587312040 GeminiContainerTestCase [ Pass Failure ]
+
+# Gardening suppression 2026-11-20
+crbug.com/584668727 [ iPad Device ] ChromeTestCaseTestCase/testLoadURLFailsWhenInTabGrid [ Pass Failure ]
+crbug.com/512425968 [ iOS27.3 Simulator ] GoogleServicesSettingsTestCase/testCancelAllowChromeSignin [ Failure ]
+crbug.com/584625508 [ iOS27.3 Simulator ] ManageAccountsTableTestCase/testRemoveAccountSeveralTime [ Failure ]
+crbug.com/40752508 [ iOS27 iPad ] TabGridTestCase/testDragAndDropAtEdgeToCreateNewWindow [ Pass Failure ]
+crbug.com/427699033 [ iOS27 iPad ] TabGridTestCase/testIncognitoDragAndDropAtEdgeToCreateNewWindow [ Pass Failure ]
+crbug.com/588393258 PasswordManagerSearchTestCase/testPasswordsDeletionNavigation [ Pass Failure ]
+crbug.com/584364590 GeminiAppSwitchingTestCase/testAppSwitchingAISummarizationFloatyNotInvoked [ Pass Failure ]
+crbug.com/571459477 [ iPhone Simulator ] ReadingListTestCase/testDeleteEntries [ Pass Failure ]
+crbug.com/588447001 [ iOS26 iOS27 iPad Simulator ] SharedTabGroupsTestCase/testCloseLastTabInIncognito [ Pass Failure ]
+
+# CQ flakiness quarantine 2026-11-22
+crbug.com/587893044 [ Simulator ] ContextMenuTestCase/testSaveInvalidImageShowsErrorAlert [ Pass Failure ]
+
+# Gardening suppression 2026-11-23
+crbug.com/589704479 [ Simulator ] OtpInputDialogEgtest [ Pass Failure ]
+
+# CQ flakiness quarantine 2026-11-23
+crbug.com/587566569 [ Simulator ] BookmarksFolderChooserAccountTestCase/testEditFunctionalityOnSingleFolderAccount [ Pass Failure ]
+crbug.com/588485339 [ Simulator ] BookmarksEntriesTestCase/testContextMenuForMultipleURLOpenAllInIncognito [ Pass Failure ]
+crbug.com/578730189 [ iOS26 iOS27 iPad Simulator ] ManageAccountsTableTestCase/testAddAccount [ Pass Failure ]

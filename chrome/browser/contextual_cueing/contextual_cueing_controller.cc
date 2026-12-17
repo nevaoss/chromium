@@ -1316,10 +1316,11 @@ void ContextualCueingController::ShowCue(
   page_action_controller->Show(kActionAnchoredContextualCue);
 
   if (intrusiveness == CueIntrusiveness::kLoud) {
-    page_action_controller->ShowAnchoredMessage(
-        kActionAnchoredContextualCue,
-        {.priority =
-             page_actions::PageActionPriorityCategory::kProactiveSuggestion});
+    page_actions::AnchoredMessageConfig config(
+        page_actions::PageActionPriorityCategory::kProactiveSuggestion);
+    config.timeout_ = kAnchoredMessageTimeout.Get();
+    page_action_controller->ShowAnchoredMessage(kActionAnchoredContextualCue,
+                                                config);
   }
 
   CUEING_LOG(base::StringPrintf(
@@ -1543,8 +1544,8 @@ void ContextualCueingController::OnCueClicked(
           page_actions::PageActionPriorityCategory::kUserInteraction;
       page_action_controller->ShowAnchoredMessage(
           kActionAnchoredContextualCue,
-          {.priority =
-               page_actions::PageActionPriorityCategory::kUserInteraction});
+          page_actions::AnchoredMessageConfig(
+              page_actions::PageActionPriorityCategory::kUserInteraction));
       if (!cue_hidden_time_.is_null()) {
         base::TimeDelta collapsed_duration =
             base::TimeTicks::Now() - cue_hidden_time_;
@@ -1699,7 +1700,17 @@ void ContextualCueingController::HideCue() {
       kActionAnchoredContextualCue);
   page_action_controller->ClearOverrideTooltip(kActionAnchoredContextualCue);
   page_action_controller->HideAnchoredMessage(kActionAnchoredContextualCue);
+  // The anchored message collapses to a suggestion chip when it times out.
+  page_action_controller->HideSuggestionChip(kActionAnchoredContextualCue);
   page_action_controller->Hide(kActionAnchoredContextualCue);
+#endif
+}
+
+void ContextualCueingController::HideCueForTarget(CueTargetType type) {
+#if !BUILDFLAG(IS_ANDROID)
+  if (active_cue_data_ && active_cue_data_->cue_type == type) {
+    HideCue();
+  }
 #endif
 }
 
@@ -1728,6 +1739,14 @@ void ContextualCueingController::ObserveSidePanel() {
 CueTarget* ContextualCueingController::GetTarget(CueTargetType type) {
   auto iter = cue_targets_.find(type);
   return iter != cue_targets_.end() ? iter->second.get() : nullptr;
+}
+
+std::optional<CueTargetType>
+ContextualCueingController::GetShowingCueTargetType() const {
+  if (!active_cue_data_) {
+    return std::nullopt;
+  }
+  return active_cue_data_->cue_type;
 }
 
 bool ContextualCueingController::ShouldRecordUcbStats(

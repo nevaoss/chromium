@@ -11,6 +11,7 @@
 #include <optional>
 #include <queue>
 #include <string>
+#include <utility>
 #include <variant>
 
 #include "base/containers/span.h"
@@ -476,9 +477,11 @@ void CopyIfAllowedByContentAnalysis(
     delegate_data.initiating_frame_id = rfh->GetGlobalId();
   }
 
-  // Write a placeholder to the OS clipboard while the scan is ongoing.
-  // The original data is saved to be pasted if the user pastes in the same tab.
-  {
+  // Only a scan that holds the copy back needs a placeholder on the OS
+  // clipboard and the copied data tracked as being scanned. An audit-only
+  // scan lets the copy through before this function returns.
+  if (delegate_data.settings.block_until_verdict ==
+      enterprise_connectors::BlockUntilVerdict::kBlock) {
     data_controls::LastReplacedClipboardDataObserver::GetInstance()
         ->AddDataToNextSeqno(data,
                              data_controls::CopyRestrictionLevel::kOngoingScan);
@@ -1502,6 +1505,14 @@ void OnGetSourceClipboardEndpointForFindBar(
     content::ClipboardEndpoint destination,
     base::OnceCallback<void(std::optional<std::u16string>)> callback,
     content::ClipboardEndpoint source) {
+  // The clipboard is read asynchronously, so the find bar's tab may have been
+  // closed or navigated to another document since `destination` was checked.
+  // Its policies can no longer be evaluated, so replaced data isn't restored.
+  if (SkipDataControlOrContentAnalysisChecks(destination)) {
+    std::move(callback).Run(std::nullopt);
+    return;
+  }
+
   auto verdict = GetPasteVerdict(source, destination, /*metadata=*/{});
 
   if (verdict.level() == data_controls::Rule::Level::kBlock) {

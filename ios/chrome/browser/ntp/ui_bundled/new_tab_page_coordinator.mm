@@ -163,6 +163,7 @@
 #import "ios/chrome/browser/shared/public/commands/settings_commands.h"
 #import "ios/chrome/browser/shared/public/commands/show_signin_command.h"
 #import "ios/chrome/browser/shared/public/commands/snackbar_commands.h"
+#import "ios/chrome/browser/shared/public/commands/voice_search_commands.h"
 #import "ios/chrome/browser/shared/public/features/features.h"
 #import "ios/chrome/browser/shared/public/snackbar/snackbar_message.h"
 #import "ios/chrome/browser/shared/public/snackbar/snackbar_message_action.h"
@@ -585,6 +586,7 @@
     case AimButtonRefactorArm::kFocusComposeboxAimQuickAction:
     case AimButtonRefactorArm::kImageGenerationQuickAction:
     case AimButtonRefactorArm::kAttachImageQuickAction:
+    case AimButtonRefactorArm::kGenerateAndAttachQuickActions:
       [_composeboxInputStateManager disconnect];
       _composeboxInputStateManager = nil;
       _contextualSearchSession.reset();
@@ -778,17 +780,14 @@
   [self stopSigninCoordinator];
   [self dismissCustomizationMenu];
   [self dismissMultimodalActionsMenu];
-  AimButtonRefactorArm arm = GetAimButtonRefactorArm();
-  if (arm == AimButtonRefactorArm::kAttachImageQuickAction ||
-      arm == AimButtonRefactorArm::kImageGenerationQuickAction) {
+
+  if (AreAimMerchandisingQuickActionsEnabled()) {
     [self dismissComposeboxPicker];
   }
 }
 
 - (void)dismissComposeboxPicker {
-  AimButtonRefactorArm arm = GetAimButtonRefactorArm();
-  CHECK(arm == AimButtonRefactorArm::kAttachImageQuickAction ||
-        arm == AimButtonRefactorArm::kImageGenerationQuickAction);
+  CHECK(AreAimMerchandisingQuickActionsEnabled());
   [_composeboxPickerPresenter dismissPicker];
   _composeboxPickerPresenter.delegate = nil;
   _composeboxPickerPresenter = nil;
@@ -903,6 +902,7 @@
     case AimButtonRefactorArm::kFocusComposeboxAimQuickAction:
     case AimButtonRefactorArm::kImageGenerationQuickAction:
     case AimButtonRefactorArm::kAttachImageQuickAction:
+    case AimButtonRefactorArm::kGenerateAndAttachQuickActions:
       [self createComposeboxInputStateManager];
       break;
     case AimButtonRefactorArm::kAimAsModule:
@@ -915,10 +915,9 @@
 
 // Create instance of composeboxInputStateManager for AIM quick actions.
 - (void)createComposeboxInputStateManager {
-  AimButtonRefactorArm arm = GetAimButtonRefactorArm();
-  CHECK(arm == AimButtonRefactorArm::kFocusComposeboxAimQuickAction ||
-        arm == AimButtonRefactorArm::kAttachImageQuickAction ||
-        arm == AimButtonRefactorArm::kImageGenerationQuickAction);
+  CHECK(AreAimMerchandisingQuickActionsEnabled() ||
+        GetAimButtonRefactorArm() ==
+            AimButtonRefactorArm::kFocusComposeboxAimQuickAction);
 
   ProfileIOS* profile = self.browser->GetProfile();
 
@@ -1087,9 +1086,7 @@
     NTPMediator.imageUpdater = self.headerView;
   }
   NTPMediator.logoMediator = _searchEngineLogoMediator;
-  AimButtonRefactorArm arm = GetAimButtonRefactorArm();
-  if (arm == AimButtonRefactorArm::kImageGenerationQuickAction ||
-      arm == AimButtonRefactorArm::kAttachImageQuickAction) {
+  if (AreAimMerchandisingQuickActionsEnabled()) {
     NTPMediator.composeboxInputStateManager = _composeboxInputStateManager;
   }
 
@@ -1558,6 +1555,9 @@
   }
   OmniboxFocusBrowserAgent* omniboxFocusAgent =
       OmniboxFocusBrowserAgent::FromBrowser(self.browser);
+  // TODO(crbug.com/493816082): Adapt for the new startup flow, where
+  // `startupParameters` is always nil, so the post-opening action of external
+  // intents isn't considered.
   AppStartupParameters* startupParameters =
       self.browser->GetSceneState().controller.startupParameters;
   return self.willFocusOmniboxAfterNewTabAnimation || _isBrowserViewObscured ||
@@ -2523,6 +2523,7 @@
       return NO;
     case AimButtonRefactorArm::kAttachImageQuickAction:
     case AimButtonRefactorArm::kImageGenerationQuickAction:
+    case AimButtonRefactorArm::kGenerateAndAttachQuickActions:
     case AimButtonRefactorArm::kFocusComposeboxAimQuickAction:
       return [_composeboxInputStateManager isEligibleToAIM];
   }
@@ -2560,9 +2561,7 @@
 // selecting from the gallery.
 - (void)openComposeboxWithImages:
     (NSArray<ComposeboxPickerImageResult*>*)images {
-  AimButtonRefactorArm arm = GetAimButtonRefactorArm();
-  CHECK(arm == AimButtonRefactorArm::kAttachImageQuickAction ||
-        arm == AimButtonRefactorArm::kImageGenerationQuickAction);
+  CHECK(AreAimMerchandisingQuickActionsEnabled());
   CHECK_GT(images.count, 0u);
   [self dismissComposeboxPicker];
 
@@ -2698,8 +2697,7 @@
 }
 
 - (void)openAIMImageGeneration {
-  CHECK_EQ(GetAimButtonRefactorArm(),
-           AimButtonRefactorArm::kImageGenerationQuickAction);
+  CHECK(IsImageGenerationQuickActionEnabled());
   RecordHomeAction(IOSHomeActionType::kQuickActionAIMImageGeneration,
                    [self isStartSurface]);
   [self.NTPMetricsRecorder recordAIMImageGenerationButtonTapped];
@@ -2712,9 +2710,7 @@
 }
 
 - (void)openAIMAttachImage {
-  AimButtonRefactorArm arm = GetAimButtonRefactorArm();
-  CHECK(arm == AimButtonRefactorArm::kAttachImageQuickAction ||
-        arm == AimButtonRefactorArm::kImageGenerationQuickAction);
+  CHECK(AreAimMerchandisingQuickActionsEnabled());
   RecordHomeAction(IOSHomeActionType::kQuickActionAIMAttachImage,
                    [self isStartSurface]);
   [self.NTPMetricsRecorder recordAIMAttachImageButtonTapped];
@@ -2735,9 +2731,9 @@
 }
 
 - (void)preloadVoiceSearch {
-  id<BrowserCoordinatorCommands> browserCoordinatorHandler = HandlerForProtocol(
-      self.browser->GetCommandDispatcher(), BrowserCoordinatorCommands);
-  [browserCoordinatorHandler preloadVoiceSearch];
+  id<VoiceSearchCommands> voiceSearchHandler = HandlerForProtocol(
+      self.browser->GetCommandDispatcher(), VoiceSearchCommands);
+  [voiceSearchHandler preloadVoiceSearch];
 }
 
 - (void)loadVoiceSearchFromView:(UIView*)voiceSearchSourceView {
@@ -2750,8 +2746,8 @@
   [layoutGuideCenter referenceView:voiceSearchSourceView
                          underName:kVoiceSearchButtonGuide];
 
-  id<BrowserCoordinatorCommands> handler = HandlerForProtocol(
-      self.browser->GetCommandDispatcher(), BrowserCoordinatorCommands);
+  id<VoiceSearchCommands> handler = HandlerForProtocol(
+      self.browser->GetCommandDispatcher(), VoiceSearchCommands);
   [handler startVoiceSearch];
 }
 
@@ -2768,7 +2764,9 @@
   command.shouldFocusOmnibox = YES;
   id<SceneCommands> sceneHandler =
       HandlerForProtocol(self.browser->GetCommandDispatcher(), SceneCommands);
-  [sceneHandler openURLInNewTab:command];
+  [UIView performWithoutAnimation:^{
+    [sceneHandler openURLInNewTab:command];
+  }];
 }
 
 - (void)openMultimodalActionsMenu {
@@ -2865,9 +2863,7 @@
 - (void)composeboxPickerPresenter:(ComposeboxPickerPresenter*)presenter
                     didPickImages:
                         (NSArray<ComposeboxPickerImageResult*>*)results {
-  AimButtonRefactorArm arm = GetAimButtonRefactorArm();
-  CHECK(arm == AimButtonRefactorArm::kAttachImageQuickAction ||
-        arm == AimButtonRefactorArm::kImageGenerationQuickAction);
+  CHECK(AreAimMerchandisingQuickActionsEnabled());
   CHECK_EQ(_composeboxPickerPresenter, presenter);
   CHECK_GT(results.count, 0u);
 

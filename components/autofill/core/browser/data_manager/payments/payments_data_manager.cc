@@ -23,6 +23,7 @@
 #include "base/containers/to_vector.h"
 #include "base/feature_list.h"
 #include "base/functional/bind.h"
+#include "base/i18n/language_tag.h"
 #include "base/i18n/timezone.h"
 #include "base/logging.h"
 #include "base/memory/raw_ptr.h"
@@ -271,14 +272,14 @@ PaymentsDataManager::PaymentsDataManager(
     syncer::SyncService* sync_service,
     signin::IdentityManager* identity_manager,
     GeoIpCountryCode variations_country_code,
-    std::string app_locale,
+    const base::i18n::LanguageTag& app_locale,
     AutofillOptimizationGuideDecider* autofill_optimization_guide_decider)
     : image_fetcher_(image_fetcher),
       autofill_optimization_guide_decider_(autofill_optimization_guide_decider),
       sync_service_(sync_service),
       identity_manager_(identity_manager),
       variations_country_code_(std::move(variations_country_code)),
-      app_locale_(std::move(app_locale)) {
+      app_locale_(app_locale) {
   database_helper_ = std::make_unique<PaymentsDatabaseHelper>(
       this, profile_database, account_database);
   SetPrefService(pref_service);
@@ -953,8 +954,9 @@ PaymentsDataManager::GetActiveAutofillPromoCodeOffers() const {
   const bool skip_locale_and_country_check = base::FeatureList::IsEnabled(
       features::kAutofillDisableWalletDirectOffersLocaleCountryCheckForTesting);
   if (!skip_locale_and_country_check &&
-      ((app_locale_ != "en-US" && app_locale_ != "en-CA" &&
-        app_locale_ != "en-GB") ||
+      ((app_locale_ != base::i18n::GetKnownLanguageTag("en-US") &&
+        app_locale_ != base::i18n::GetKnownLanguageTag("en-CA") &&
+        app_locale_ != base::i18n::GetKnownLanguageTag("en-GB")) ||
        GetCountryCodeForExperimentGroup() != "US")) {
     return {};
   }
@@ -1133,7 +1135,8 @@ bool PaymentsDataManager::IsCardEligibleForBenefits(
 bool PaymentsDataManager::ShouldBlockCardBenefitSuggestionLabels() const {
   // Benefits are only supported for app locale set to U.S. English or Great
   // Britain English.
-  return app_locale_ != "en-US" && app_locale_ != "en-GB";
+  return app_locale_ != base::i18n::GetKnownLanguageTag("en-US") &&
+         app_locale_ != base::i18n::GetKnownLanguageTag("en-GB");
 }
 
 bool PaymentsDataManager::IsCardBenefitsPrefEnabled() const {
@@ -2080,7 +2083,7 @@ const std::string& PaymentsDataManager::GetCountryCodeForExperimentGroup()
   // guess.
   if (experiment_country_code_.empty()) {
     experiment_country_code_ =
-        AutofillCountry::CountryCodeForLocale(app_locale_);
+        AutofillCountry::CountryCodeForLocale(app_locale_.tag_string());
   }
 
   return experiment_country_code_;
@@ -2218,7 +2221,7 @@ bool PaymentsDataManager::AreBnplIssuersSupported() const {
     return true;
   }
 
-  return app_locale_ == "en-US" &&
+  return app_locale_ == base::i18n::GetKnownLanguageTag("en-US") &&
          (GetCountryCodeForExperimentGroup() == "US" ||
           base::FeatureList::IsEnabled(
               features::kAutofillDisableBnplCountryCheckForTesting));
@@ -2361,13 +2364,24 @@ void PaymentsDataManager::CacheIfLinkedBnplPaymentInstrument(
     return;
   }
 
+  // `IsBnplIssuerSupported` is already called to filter out any unknown
+  // issuer IDs that might be returned by the payment server. This ensures that
+  // only issuer IDs with a corresponding BnplIssuer::IssuerId enum value are
+  // processed, thus guaranteeing that `ConvertToBnplIssuerIdEnum` will not
+  // encounter an unknown value and hit the `NOTREACHED()`.
+  BnplIssuer::IssuerId issuer_id =
+      ConvertToBnplIssuerIdEnum(bnpl_issuer_details.issuer_id());
+
   // Ensures the server does not return any duplicate issuers. Should never
   // happen, but servers should never be trusted and responses must be handled
   // gracefully.
-  if (std::ranges::contains(
-          linked_bnpl_issuers_,
-          ConvertToBnplIssuerIdEnum(bnpl_issuer_details.issuer_id()),
-          &BnplIssuer::issuer_id)) {
+  if (std::ranges::contains(linked_bnpl_issuers_, issuer_id,
+                            &BnplIssuer::issuer_id)) {
+    return;
+  }
+
+  // Ensures the current app locale setting is supported by this BNPL issuer.
+  if (!BnplIssuer::IsAppLocaleSupportedByBnplIssuer(app_locale_, issuer_id)) {
     return;
   }
 
@@ -2416,15 +2430,9 @@ void PaymentsDataManager::CacheIfLinkedBnplPaymentInstrument(
     }
   }
 
-  // `IsBnplIssuerSupported` is already called to filter out any unknown
-  // issuer IDs that might be returned by the payment server. This ensures that
-  // only issuer IDs with a corresponding BnplIssuer::IssuerId enum value are
-  // processed, thus guaranteeing that `ConvertToBnplIssuerIdEnum` will not
-  // encounter an unknown value and hit the NOTREACHED().
-  linked_bnpl_issuers_.emplace_back(
-      payment_instrument.instrument_id(),
-      ConvertToBnplIssuerIdEnum(bnpl_issuer_details.issuer_id()),
-      std::move(eligible_price_ranges), std::move(action_required));
+  linked_bnpl_issuers_.emplace_back(payment_instrument.instrument_id(),
+                                    issuer_id, std::move(eligible_price_ranges),
+                                    std::move(action_required));
 }
 
 void PaymentsDataManager::CacheIfEwalletPaymentInstrument(
@@ -2484,12 +2492,24 @@ void PaymentsDataManager::CacheIfBnplPaymentInstrumentCreationOption(
     return;
   }
 
+  // `IsBnplIssuerSupported` is already called to filter out any unknown
+  // issuer IDs that might be returned by the payment server. This ensures that
+  // only issuer IDs with a corresponding BnplIssuer::IssuerId enum value are
+  // processed, thus guaranteeing that `ConvertToBnplIssuerIdEnum` will not
+  // encounter an unknown value and hit the `NOTREACHED()`.
+  BnplIssuer::IssuerId issuer_id =
+      ConvertToBnplIssuerIdEnum(bnpl_issuer.issuer_id());
+
   // Ensures the server does not return any duplicate issuers. Should never
   // happen, but servers should never be trusted and responses must be handled
   // gracefully.
-  if (std::ranges::contains(unlinked_bnpl_issuers_,
-                            ConvertToBnplIssuerIdEnum(bnpl_issuer.issuer_id()),
+  if (std::ranges::contains(unlinked_bnpl_issuers_, issuer_id,
                             &BnplIssuer::issuer_id)) {
+    return;
+  }
+
+  // Ensures the current app locale setting is supported by this BNPL issuer.
+  if (!BnplIssuer::IsAppLocaleSupportedByBnplIssuer(app_locale_, issuer_id)) {
     return;
   }
 
@@ -2510,14 +2530,8 @@ void PaymentsDataManager::CacheIfBnplPaymentInstrumentCreationOption(
     return;
   }
 
-  // `IsBnplIssuerSupported` is already called to filter out any unknown
-  // issuer IDs that might be returned by the payment server. This ensures that
-  // only issuer IDs with a corresponding BnplIssuer::IssuerId enum value are
-  // processed, thus guaranteeing that `ConvertToBnplIssuerIdEnum` will not
-  // encounter an unknown value and hit the NOTREACHED().
-  unlinked_bnpl_issuers_.emplace_back(
-      std::nullopt, ConvertToBnplIssuerIdEnum(bnpl_issuer.issuer_id()),
-      std::move(eligible_price_ranges));
+  unlinked_bnpl_issuers_.emplace_back(std::nullopt, issuer_id,
+                                      std::move(eligible_price_ranges));
 }
 
 // If `payment_instrument_creation_option` contains eWallet options, constructs

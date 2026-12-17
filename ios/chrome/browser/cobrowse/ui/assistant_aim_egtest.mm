@@ -10,6 +10,7 @@
 #import "base/test/ios/wait_util.h"
 #import "base/time/time.h"
 #import "components/omnibox/browser/aim_eligibility_service_features.h"
+#import "components/omnibox/common/composebox_features.h"
 #import "ios/chrome/browser/assistant/ui/assistant_container_constants.h"
 #import "ios/chrome/browser/assistant/ui/assistant_container_detent.h"
 #import "ios/chrome/browser/cobrowse/ui/assistant_aim_ui_constants.h"
@@ -342,6 +343,7 @@ void RemoveSharedTab(NSString* title) {
   AppLaunchConfiguration config = [super appConfigurationForTestCase];
   config.features_enabled.push_back(kAimCobrowse);
   config.features_enabled.push_back(kAssistantContainer);
+  config.features_enabled.push_back(omnibox::kContextManagementInComposebox);
   config.features_disabled.push_back(omnibox::kAimServerEligibilityEnabled);
 
   if ([self isRunningTest:@selector(testMinimizedStateWhenFlagEnabled)]) {
@@ -371,7 +373,9 @@ void RemoveSharedTab(NSString* title) {
   if ([self
           isRunningTest:@selector(
                             testNavigateInMainBrowserUpdatesCobrowseContext)] ||
-      [self isRunningTest:@selector(testAssistantPersistsOnColdStart)]) {
+      [self isRunningTest:@selector(testAssistantPersistsOnColdStart)] ||
+      [self isRunningTest:@selector(
+                              testEphemeralAssistantClosesOnSheetLinkClick)]) {
     config.features_enabled.push_back(kEnableCobrowseOnAimSrpTap);
   }
 
@@ -384,7 +388,15 @@ void RemoveSharedTab(NSString* title) {
       [self isRunningTest:@selector(
                               testEphemeralAssistantStaysOpenOnPushState)] ||
       [self isRunningTest:@selector(
-                              testEphemeralAssistantStaysOpenOnReplaceState)]) {
+                              testEphemeralAssistantStaysOpenOnReplaceState)] ||
+      [self isRunningTest:@selector(
+                              testEphemeralAssistantClosesOnSheetLinkClick)] ||
+      [self isRunningTest:@selector(
+                              testEphemeralAssistantClosesOnHelpMenuLink)] ||
+      [self isRunningTest:@selector(testEphemeralAssistantClosesOnNewTab)] ||
+      [self isRunningTest:@selector(testEphemeralAssistantClosesOnTabSwitch)] ||
+      [self isRunningTest:@selector(
+                              testEphemeralAssistantClosesOnEnterTabGrid)]) {
     config.features_enabled.push_back(kEphemeralBottomSheet);
   }
 
@@ -1935,6 +1947,107 @@ void RemoveSharedTab(NSString* title) {
 
   [[EarlGrey selectElementWithMatcher:CloseButton()]
       assertWithMatcher:grey_sufficientlyVisible()];
+}
+
+// Tests that clicking a link inside the bottom sheet opens the link in a new
+// tab and closes the assistant when `kEphemeralBottomSheet` is enabled.
+- (void)testEphemeralAssistantClosesOnSheetLinkClick {
+  [ChromeEarlGrey loadURL:[self simulatedAimURLForQuery:"sheet_link"]];
+  [ChromeEarlGrey waitForPageToFinishLoading];
+
+  // Open the assistant by tapping a link on the simulated AIM page. The sheet
+  // starts minimized and loads the simulated AIM page containing a link to
+  // `/pony.html`.
+  [ChromeEarlGrey tapWebStateElementWithID:@"my_link"];
+  [ChromeEarlGrey waitForMainTabCount:2];
+  WaitForDetent(AssistantContainerDetent::kMinimized);
+  TapGrabberAndWaitForDetent([self defaultExpandedDetent]);
+
+  // Tap the link inside the bottom sheet's web view via XCUITest (EarlGrey
+  // cannot match HTML DOM elements inside a secondary WKWebView directly).
+  XCUIApplication* app = [[XCUIApplication alloc] init];
+  XCUIElement* sheetLink =
+      app.otherElements[kAssistantContainerAccessibilityIdentifier]
+          .links[@"link"];
+  GREYAssertTrue(
+      [sheetLink
+          waitForExistenceWithTimeout:base::test::ios::kWaitForUIElementTimeout
+                                          .InSecondsF()],
+      @"Expected link inside bottom sheet to appear.");
+  [sheetLink tap];
+
+  // Verify the link opens in a new tab and the assistant closes.
+  [ChromeEarlGrey waitForMainTabCount:3];
+  [ChromeEarlGrey waitForUIElementToDisappearWithMatcher:CloseButton()];
+}
+
+// Tests that tapping the Help menu item inside the bottom sheet closes the
+// assistant when `kEphemeralBottomSheet` is enabled.
+- (void)testEphemeralAssistantClosesOnHelpMenuLink {
+  OpenCoBrowse(_defaultURL);
+  [ChromeEarlGrey waitForUIElementToAppearWithMatcher:CloseButton()];
+
+  [[EarlGrey selectElementWithMatcher:
+                 grey_accessibilityID(
+                     kAssistantAIMContextMenuButtonAccessibilityIdentifier)]
+      performAction:grey_tap()];
+  [[EarlGrey selectElementWithMatcher:
+                 chrome_test_util::ContextMenuItemWithAccessibilityLabelId(
+                     IDS_IOS_TOOLS_MENU_HELP_MOBILE)] performAction:grey_tap()];
+
+  [ChromeEarlGrey waitForUIElementToDisappearWithMatcher:CloseButton()];
+}
+
+// Tests that opening a new tab closes the assistant when
+// `kEphemeralBottomSheet` is enabled.
+- (void)testEphemeralAssistantClosesOnNewTab {
+  OpenCoBrowse(_defaultURL);
+  [ChromeEarlGrey waitForUIElementToAppearWithMatcher:CloseButton()];
+
+  [ChromeEarlGrey openNewTab];
+  [ChromeEarlGrey waitForMainTabCount:2];
+  [ChromeEarlGrey waitForUIElementToDisappearWithMatcher:CloseButton()];
+
+  // Navigating on the new tab should not re-open the terminated session.
+  [ChromeEarlGrey loadURL:_defaultURL];
+  [ChromeEarlGrey waitForPageToFinishLoading];
+  [[EarlGrey selectElementWithMatcher:CloseButton()]
+      assertWithMatcher:grey_nil()];
+}
+
+// Tests that switching to another tab closes the assistant when
+// `kEphemeralBottomSheet` is enabled.
+- (void)testEphemeralAssistantClosesOnTabSwitch {
+  [ChromeEarlGrey loadURL:_defaultURL];
+  [ChromeEarlGrey openNewTab];
+  [ChromeEarlGrey waitForMainTabCount:2];
+
+  OpenCoBrowse(_defaultURL);
+  [ChromeEarlGrey waitForUIElementToAppearWithMatcher:CloseButton()];
+
+  [ChromeEarlGrey selectTabAtIndex:0];
+  [ChromeEarlGrey waitForUIElementToDisappearWithMatcher:CloseButton()];
+}
+
+// Tests that entering the Tab Grid closes the assistant and does not restore it
+// when returning to the tab when `kEphemeralBottomSheet` is enabled.
+- (void)testEphemeralAssistantClosesOnEnterTabGrid {
+  OpenCoBrowse(_defaultURL);
+  [ChromeEarlGrey waitForUIElementToAppearWithMatcher:CloseButton()];
+
+  [ChromeEarlGreyUI openTabGrid];
+  [[EarlGrey selectElementWithMatcher:chrome_test_util::RegularTabGrid()]
+      assertWithMatcher:grey_sufficientlyVisible()];
+  [ChromeEarlGrey waitForUIElementToDisappearWithMatcher:CloseButton()];
+
+  [[EarlGrey selectElementWithMatcher:chrome_test_util::TabGridDoneButton()]
+      performAction:grey_tap()];
+  [[EarlGrey selectElementWithMatcher:chrome_test_util::RegularTabGrid()]
+      assertWithMatcher:grey_notVisible()];
+  [ChromeEarlGrey waitForWebStateContainingText:"Echo"];
+
+  [[EarlGrey selectElementWithMatcher:CloseButton()]
+      assertWithMatcher:grey_nil()];
 }
 
 @end

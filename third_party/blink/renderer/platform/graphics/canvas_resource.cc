@@ -4,217 +4,26 @@
 
 #include "third_party/blink/renderer/platform/graphics/canvas_resource.h"
 
-#include <inttypes.h>
-
-#include <string>
 #include <utility>
 
-#include "base/feature_list.h"
-#include "base/functional/callback_helpers.h"
-#include "base/memory/read_only_shared_memory_region.h"
-#include "base/strings/stringprintf.h"
-#include "base/trace_event/process_memory_dump.h"
-#include "base/trace_event/trace_event.h"
-#include "build/build_config.h"
-#include "components/viz/common/resources/shared_image_format.h"
-#include "components/viz/common/resources/shared_image_format_utils.h"
-#include "components/viz/common/resources/transferable_resource.h"
-#include "gpu/GLES2/gl2extchromium.h"
 #include "gpu/command_buffer/client/client_shared_image.h"
-#include "gpu/command_buffer/client/raster_interface.h"
-#include "gpu/command_buffer/client/shared_image_interface.h"
-#include "gpu/command_buffer/client/webgpu_interface.h"
-#include "gpu/command_buffer/common/capabilities.h"
-#include "gpu/command_buffer/common/mailbox.h"
-#include "gpu/command_buffer/common/shared_image_trace_utils.h"
-#include "gpu/command_buffer/common/shared_image_usage.h"
 #include "gpu/command_buffer/common/sync_token.h"
-#include "third_party/blink/public/common/features.h"
-#include "third_party/blink/public/platform/platform.h"
-#include "third_party/blink/renderer/platform/graphics/accelerated_static_bitmap_image.h"
-#include "third_party/blink/renderer/platform/graphics/gpu/shared_gpu_context.h"
-#include "third_party/blink/renderer/platform/graphics/static_bitmap_image.h"
-#include "third_party/blink/renderer/platform/graphics/unaccelerated_static_bitmap_image.h"
-#include "third_party/blink/renderer/platform/scheduler/public/post_cross_thread_task.h"
-#include "third_party/blink/renderer/platform/scheduler/public/thread_scheduler.h"
-#include "third_party/blink/renderer/platform/wtf/cross_thread_functional.h"
-#include "third_party/blink/renderer/platform/wtf/functional.h"
-#include "third_party/skia/include/core/SkAlphaType.h"
-#include "third_party/skia/include/core/SkImage.h"
-#include "third_party/skia/include/core/SkImageInfo.h"
-#include "third_party/skia/include/core/SkPixmap.h"
-#include "third_party/skia/include/core/SkSize.h"
-#include "third_party/skia/include/core/SkSurface.h"
-#include "third_party/skia/include/gpu/GpuTypes.h"
-#include "third_party/skia/include/gpu/ganesh/GrBackendSurface.h"
-#include "third_party/skia/include/gpu/ganesh/GrTypes.h"
-#include "third_party/skia/include/gpu/ganesh/gl/GrGLBackendSurface.h"
-#include "third_party/skia/include/gpu/ganesh/gl/GrGLTypes.h"
-#include "ui/gfx/color_space.h"
 
 namespace blink {
 
-BASE_FEATURE(kAppendCpuUsages, base::FEATURE_ENABLED_BY_DEFAULT);
-
-// When enabled, unused resources (ready to be recycled) are reclaimed after a
-// delay.
-BASE_FEATURE(kCanvas2DReclaimUnusedResources,
-             base::FEATURE_DISABLED_BY_DEFAULT);
-
-// Controls whether we add SHARED_IMAGE_USAGE_WEBGPU_READ by default to shared
-// image backed CanvasResources so that they can be imported into WebGPU without
-// an intermediate copy. This could cause a different shared image backing type
-// to be used in the GPU process based on the OS platform.
-BASE_FEATURE(kCanvasResourceIsWebGPUCompatible,
-#if BUILDFLAG(IS_APPLE)
-             base::FEATURE_ENABLED_BY_DEFAULT
-#else
-             base::FEATURE_DISABLED_BY_DEFAULT
-#endif
-);
-
 CanvasResource::CanvasResource(
     scoped_refptr<gpu::ClientSharedImage> shared_image)
-    : gpu::ClientImage(std::move(shared_image)),
-      owning_thread_ref_(base::PlatformThread::CurrentRef()) {
+    : gpu::ClientImage(std::move(shared_image)) {
   subclass_manages_destruction_sync_token_ = true;
-}
-
-// static
-void CanvasResource::DropRefOnOwningThread(
-    scoped_refptr<CanvasResource> resource) {
-  CHECK(resource);
-  DCHECK(!resource->is_cross_thread());
-
-  if (auto* client = resource->client_.get()) {
-    client->OnResourceRefReturned(std::move(resource));
-  }
-}
-
-void CanvasResource::InitializeSoftware(
-    base::WeakPtr<Client> client,
-    base::WeakPtr<WebGraphicsSharedImageInterfaceProvider>
-        shared_image_interface_provider) {
-  DCHECK(GetSharedImage());
-  DCHECK(!is_initialized_);
-  DCHECK(shared_image_interface_provider);
-
-  client_ = std::move(client);
-
-  // This class doesn't currently have a way of verifying the sync token for
-  // software SharedImages at the time of vending it in VerifySyncToken(),
-  // so we instead ensure that it is verified now.
-  auto* shared_image_interface =
-      shared_image_interface_provider->SharedImageInterface();
-  DCHECK(shared_image_interface);
-  gpu::SyncToken sync_token = GetSharedImage()->creation_sync_token();
-  shared_image_interface->VerifySyncToken(sync_token);
-  SetReleaseSyncToken(sync_token);
-  GetSharedImage()->UpdateDestructionSyncToken(sync_token);
-
-  is_initialized_ = true;
-}
-
-void CanvasResource::Initialize(base::WeakPtr<Client> client) {
-  DCHECK(GetSharedImage());
-  DCHECK(!is_initialized_);
-
-  client_ = std::move(client);
-
-  // Wait for the mailbox to be ready to be used.
-  WaitSyncToken(GetSharedImage()->creation_sync_token());
-
-  is_initialized_ = true;
-}
-
-scoped_refptr<CanvasResource> CanvasResource::CreateForTesting(
-    gfx::Size size,
-    viz::SharedImageFormat format,
-    SkAlphaType alpha_type,
-    const gfx::ColorSpace& color_space,
-    gpu::SharedImageUsageSet shared_image_usage_flags,
-    bool is_software,
-    base::WeakPtr<Client> client,
-    base::WeakPtr<WebGraphicsContext3DProviderWrapper> context_provider_wrapper,
-    base::WeakPtr<WebGraphicsSharedImageInterfaceProvider>
-        shared_image_interface_provider) {
-  gpu::ImageInfo image_info(size, format, shared_image_usage_flags, color_space,
-                            kTopLeft_GrSurfaceOrigin, alpha_type,
-                            /*buffer_usage=*/std::nullopt, is_software);
-  auto* sii =
-      is_software
-          ? shared_image_interface_provider->SharedImageInterface()
-          : context_provider_wrapper->ContextProvider().SharedImageInterface();
-  auto image_pool = gpu::SharedImagePool<CanvasResource>::Create(
-      image_info, sii, "CanvasResourceSharedImage", /*max_pool_size=*/0);
-
-  auto canvas_resource = image_pool->GetImage();
-  if (is_software) {
-    canvas_resource->InitializeSoftware(
-        client, std::move(shared_image_interface_provider));
-  } else {
-    canvas_resource->Initialize(client);
-  }
-  return canvas_resource;
-}
-
-SkImageInfo CanvasResource::CreateSkImageInfo() const {
-  auto size = GetSharedImage()->size();
-  auto format = GetSharedImage()->format();
-  auto color_space = GetSharedImage()->color_space();
-  auto alpha_type = GetSharedImage()->alpha_type();
-  return SkImageInfo::Make(SkISize::Make(size.width(), size.height()),
-                           viz::ToClosestSkColorType(format), alpha_type,
-                           color_space.ToSkColorSpace());
-}
-
-CanvasResource::~CanvasResource() {
-  if (is_cross_thread()) {
-    // Destroyed on wrong thread. This can happen when the thread of origin was
-    // torn down, in which case the GPU context owning any underlying resources
-    // no longer exists and it is not possible to do cleanup of any GPU
-    // context-associated state.
-    return;
-  }
-
-  if (client_) {
-    client_->OnDestroyResource();
-  }
-}
-
-void CanvasResource::UploadSoftwareRenderingResults(SkSurface* sk_surface) {
-  // Copy the rendering results from `sk_surface` to the SharedImage backing
-  // this resource.
-  auto scoped_mapping = GetSharedImage()->Map();
-  if (!scoped_mapping) {
-    LOG(ERROR) << "MapSharedImage failed.";
-    return;
-  }
-
-  sk_surface->readPixels(
-      scoped_mapping->GetSkPixmapForPlane(0, CreateSkImageInfo()), 0, 0);
-  scoped_mapping.reset();
-
-  // If using GPU compositing, inform the service that the SharedImage's backing
-  // memory was written to on the CPU and update this resource's sync token to
-  // ensure proper sequencing of future accesses to the SI with respect to this
-  // call on the service side.
-  // NOTE: Giving the GPU service this update is not necessary for the case
-  // where the software compositor is being used, as all accesses to the SI's
-  // backing happen via shared memory.  It's also not currently trivial to add
-  // in this case as setting the sync token here would require it to later be
-  // verified before it is sent to the display compositor.
   if (!GetSharedImage()->is_software()) {
-    DCHECK(!is_cross_thread());
-    auto sync_token =
-        GetSharedImage()->BackingWasExternallyUpdated(gpu::SyncToken());
-    SetReleaseSyncToken(sync_token);
-    GetSharedImage()->UpdateDestructionSyncToken(sync_token);
+    // Wait for the mailbox to be ready to be used.
+    WaitSyncToken(GetSharedImage()->creation_sync_token());
   }
 }
+
+CanvasResource::~CanvasResource() = default;
 
 void CanvasResource::WaitSyncToken(const gpu::SyncToken& sync_token) {
-  DCHECK(!is_cross_thread());
   if (sync_token.HasData()) {
     acquire_sync_token_ = sync_token;
     GetSharedImage()->UpdateDestructionSyncToken(acquire_sync_token_);
@@ -222,27 +31,7 @@ void CanvasResource::WaitSyncToken(const gpu::SyncToken& sync_token) {
 }
 
 void CanvasResource::NotifyResourceLost() {
-  DCHECK(!is_cross_thread());
   resource_is_lost_ = true;
-}
-
-void CanvasResource::OnMemoryDump(base::trace_event::ProcessMemoryDump* pmd,
-                                  const std::string& parent_path) const {
-  scoped_refptr<gpu::ClientSharedImage> client_si = GetSharedImage();
-
-  std::string dump_name =
-      base::StringPrintf("%s/CanvasResource_0x%" PRIXPTR, parent_path.c_str(),
-                         reinterpret_cast<uintptr_t>(this));
-  auto* dump = pmd->CreateAllocatorDump(dump_name);
-  size_t memory_size =
-      client_si->format().EstimatedSizeInBytes(client_si->size());
-  dump->AddScalar(base::trace_event::MemoryAllocatorDump::kNameSize,
-                  base::trace_event::MemoryAllocatorDump::kUnitsBytes,
-                  memory_size);
-
-  client_si->OnMemoryDump(
-      pmd, dump->guid(),
-      static_cast<int>(gpu::TracingImportance::kClientOwner));
 }
 
 }  // namespace blink

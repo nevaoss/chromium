@@ -2554,15 +2554,6 @@ bool IsFullscreenNextIAEnabled() {
                                                     completion:completion];
 }
 
-#pragma mark - BrowserCommands
-
-- (void)dismissSoftKeyboard {
-  DCHECK(self.visibilityState !=
-             BrowserViewVisibilityState::kNotInViewHierarchy ||
-         self.dismissingModal);
-  [self.viewForCurrentWebState endEditing:NO];
-}
-
 #pragma mark - TabConsumer (Public)
 
 - (void)resetTab {
@@ -2980,7 +2971,11 @@ bool IsFullscreenNextIAEnabled() {
     [firstResponder resignFirstResponder];
     // Close presented view controllers, e.g. share sheets.
     if (self.presentedViewController) {
-      [self.sceneHandler dismissModalDialogsWithCompletion:nil];
+      [self.sceneHandler
+          dismissModalDialogsWithCompletion:nil
+                             dismissOmnibox:YES
+                           dismissSnackbars:YES
+                    geminiDismissalBehavior:GeminiDismissalBehavior::kDismiss];
     }
 
   } else {
@@ -3174,13 +3169,9 @@ bool IsFullscreenNextIAEnabled() {
                                           curve:(UIViewAnimationCurve)curve {
   CHECK(ui::GetDeviceFormFactor() != ui::DEVICE_FORM_FACTOR_TABLET);
   _isSecondaryToolbarAboveKeyboard = (keyboardHeight > 0);
-  CGFloat keyboardAttachedOffset =
-      keyboardHeight +
-      self.toolbarCoordinator.keyboardAttachedBottomOmniboxHeight;
   CGFloat baseHeight = [self secondaryToolbarHeightWithInset];
-  CGFloat offsetRequired = isCollapsed
-                               ? keyboardAttachedOffset
-                               : MAX(keyboardAttachedOffset, baseHeight);
+  CGFloat offsetRequired =
+      isCollapsed ? keyboardHeight : MAX(keyboardHeight, baseHeight);
 
   // No need to start an animation when the offset is already set.
   BOOL alreadyInPosition =

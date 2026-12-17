@@ -206,24 +206,13 @@ Regular profiles start at bucket 1. Incognito profiles count towards the origina
 </histogram>
 
 <histogram name="Settings.DefaultBrowserFromSource"
-    enum="IOSDefaultBrowserSettingsPageSource" expires_after="2027-03-21">
+    enum="IOSDefaultBrowserSettingsPageSource" expires_after="2027-05-23">
   <owner>gayane@google.com</owner>
   <owner>bling-mony-pod@google.com</owner>
   <summary>
     The source surface that requested displaying the default browser system
     settings. Logged when the user actually opens the iOS system settings (IOS
     only).
-  </summary>
-</histogram>
-
-<histogram name="Settings.FirstPartySets.State" enum="FirstPartySetsState"
-    expires_after="2026-05-03">
-  <owner>alimariam@google.com</owner>
-  <owner>olesiamarukhno@google.com</owner>
-  <owner>sauski@google.com</owner>
-  <summary>
-    Records either the state of first party sets (FPS) or not relevant,
-    depending on the user's cookie settings. This is logged on startup.
   </summary>
 </histogram>
 
@@ -281,30 +270,13 @@ Regular profiles start at bucket 1. Incognito profiles count towards the origina
 </histogram>
 
 <histogram name="Settings.Homepage.LocationType" enum="HomepageLocationType"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>bttk@chromium.org</owner>
   <owner>twellington@chromium.org</owner>
   <owner>wenyufu@chromium.org</owner>
   <summary>
     The location type for the homepage if the homepage is enabled. Recorded on
     deferred startup iff the homepage is enabled. Android only.
-  </summary>
-</histogram>
-
-<histogram name="Settings.HomePageEngineType2" enum="OmniboxSearchEngineType"
-    expires_after="2024-04-30">
-  <owner>mpearson@chromium.org</owner>
-  <owner>csharp@chromium.org</owner>
-  <summary>
-    Tries to pretend the home page URL is a search URL, and records the search
-    engine type of that URL by comparing the TLD+1 of the home page URL with
-    those of the different known search engines. Recorded when a regular profile
-    is opened, if a home page URL has been set. Note that at least one profile
-    is opened on startup.
-
-    To be explicit: not logged when an Incognito profile is opened because that
-    inherits the settings from its parent profile. As such, it's not necessary
-    to log the Incognito profile's settings.
   </summary>
 </histogram>
 
@@ -411,7 +383,7 @@ Regular profiles start at bucket 1. Incognito profiles count towards the origina
 </histogram>
 
 <histogram name="Settings.PrivacyElementInteractions"
-    enum="SettingsPrivacyElementInteractions" expires_after="2027-03-21">
+    enum="SettingsPrivacyElementInteractions" expires_after="2027-05-23">
   <owner>harrisonsean@chromium.org</owner>
   <owner>msramek@chromium.org</owner>
   <owner>sauski@chromium.org</owner>
@@ -651,7 +623,7 @@ Regular profiles start at bucket 1. Incognito profiles count towards the origina
 
 <histogram
     name="Settings.SafetyHub.AbusiveNotificationPermissionRevocation.{NotificationRevocationSource}.{RevokedStatus}.PermissionChanged"
-    enum="ContentSetting" expires_after="2027-02-07">
+    enum="ContentSetting" expires_after="2027-05-23">
   <owner>skrakowi@chromium.org</owner>
   <owner>chrome-counter-abuse-alerts@google.com</owner>
   <summary>
@@ -911,7 +883,7 @@ Regular profiles start at bucket 1. Incognito profiles count towards the origina
 </histogram>
 
 <histogram name="Settings.SafetyHub.UnusedSitePermissionsModule.AutoRevoked2"
-    enum="ContentType" expires_after="2027-02-28">
+    enum="ContentType" expires_after="2027-05-23">
   <owner>sideyilmaz@chromium.org</owner>
   <owner>aisulu@google.com</owner>
   <owner>chrome-browser-privacy-team@google.com</owner>
@@ -1097,7 +1069,7 @@ Regular profiles start at bucket 1. Incognito profiles count towards the origina
 </histogram>
 
 <histogram name="Settings.SearchEngines.GoogleIconMismatches" enum="Boolean"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>alsan@chromium.org</owner>
   <owner>chrome-desktop-ui-waterloo@google.com</owner>
   <summary>
@@ -1373,6 +1345,28 @@ useful for Chirp alerts (go/crca-alerts). -->
   </summary>
 </histogram>
 
+<histogram name="Settings.TrackedPreferences.EncryptedHashKeyLoss.{Reason}"
+    enum="TrackedPreference" expires_after="2027-11-10">
+  <owner>zackhan@chromium.org</owner>
+  <owner>wfh@chromium.org</owner>
+  <owner>chrome-counter-abuse-alerts@google.com</owner>
+  <summary>
+    The id of a tracked preference whose encrypted hash could not be decrypted
+    during validation at load, because {Reason}. This indicates loss or rotation
+    of the OS encryption key rather than tampering of the value. Emitted once
+    per affected preference (or split preference entry) per profile load. See
+    https://crbug.com/575543754.
+  </summary>
+  <token key="Reason">
+    <variant name="Unavailable"
+        summary="the key it was encrypted with is (possibly temporarily)
+                 unavailable"/>
+    <variant name="Undecryptable"
+        summary="it could not be decrypted with the current key, e.g. the OS
+                 key was recreated"/>
+  </token>
+</histogram>
+
 <histogram name="Settings.TrackedPreferences.NewValueSerialized"
     enum="TrackedPreference" expires_after="2027-08-28">
   <owner>svend@chromium.org</owner>
@@ -1424,8 +1418,8 @@ useful for Chirp alerts (go/crca-alerts). -->
   </summary>
 </histogram>
 
-<histogram name="Settings.TrackedPreferenceSuperEncryptedHashResult2"
-    enum="SuperEncryptedHashResult" expires_after="2027-04-01">
+<histogram name="Settings.TrackedPreferenceSuperEncryptedHashResult3"
+    enum="SuperEncryptedHashResult" expires_after="2027-11-19">
   <owner>zackhan@chromium.org</owner>
   <owner>chrome-counter-abuse-alerts@google.com</owner>
   <summary>
@@ -1433,7 +1427,10 @@ useful for Chirp alerts (go/crca-alerts). -->
     (Secure Preferences) pref store. Emitted once per profile load, when the OS
     encryptor becomes available and the deferred validation runs. Not emitted
     for pref stores that do not use a SuperEncryptedHash (e.g. the unprotected
-    Preferences file or the Windows registry).
+    Preferences file or the Windows registry). Undecryptable and Unavailable
+    indicate that the SuperEncryptedHash could not be decrypted because the OS
+    encryption key changed or is unavailable; these were previously reported as
+    Mismatch in Settings.TrackedPreferenceSuperEncryptedHashResult2.
   </summary>
 </histogram>
 

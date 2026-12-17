@@ -30,6 +30,8 @@
 #ifndef THIRD_PARTY_BLINK_RENDERER_CORE_DOM_DOCUMENT_H_
 #define THIRD_PARTY_BLINK_RENDERER_CORE_DOM_DOCUMENT_H_
 
+#include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 
@@ -213,6 +215,7 @@ class HTMLBodyElement;
 class HTMLCollection;
 class HTMLDialogElement;
 class HTMLElement;
+class HTMLFormControlElementWithState;
 class HTMLFrameOwnerElement;
 class HTMLHeadElement;
 class HTMLImageElement;
@@ -422,11 +425,22 @@ class CORE_EXPORT Document : public ContainerNode,
 
   SelectorQueryCache& GetSelectorQueryCache();
 
-  void SetStatePreservingAtomicMoveInProgress(bool value) {
-    state_preserving_atomic_move_in_progress_ = value;
+  enum class AtomicMoveType : uint8_t {
+    // Atomic move not in progress
+    kNone,
+    // Atomic move of a node between parent nodes in the same TreeScope
+    kSameTree,
+    // Atomic move of a node between parent nodes in different TreeScopes
+    kBetweenTrees,
+  };
+  void SetStatePreservingAtomicMoveType(AtomicMoveType type) {
+    state_preserving_atomic_move_type_ = type;
   }
   bool StatePreservingAtomicMoveInProgress() const {
-    return state_preserving_atomic_move_in_progress_;
+    return state_preserving_atomic_move_type_ != AtomicMoveType::kNone;
+  }
+  bool StatePreservingAtomicMoveBetweenTrees() const {
+    return state_preserving_atomic_move_type_ == AtomicMoveType::kBetweenTrees;
   }
 
   // Focus Management.
@@ -1312,6 +1326,12 @@ class CORE_EXPORT Document : public ContainerNode,
   void AddMutationObserverTypes(MutationType types) {
     mutation_observer_types_ |= types;
   }
+  bool MayHaveActiveTemplateMutationObservers() const {
+    return may_have_active_template_mutation_observers_;
+  }
+  void SetMayHaveActiveTemplateMutationObservers() {
+    may_have_active_template_mutation_observers_ = true;
+  }
   // The target of the outermost active ChildListMutationScope in this
   // document that found no interested observer, if any. See
   // ChildListMutationScope.
@@ -1683,7 +1703,10 @@ class CORE_EXPORT Document : public ContainerNode,
 
   // Used to allow element that loads data without going through a FrameLoader
   // to delay the 'load' event.
-  void IncrementLoadEventDelayCount() { ++load_event_delay_count_; }
+  void IncrementLoadEventDelayCount() {
+    CHECK_LT(load_event_delay_count_, std::numeric_limits<int>::max());
+    ++load_event_delay_count_;
+  }
   void DecrementLoadEventDelayCount();
   void CheckLoadEventSoon();
   bool IsDelayingLoadEvent();
@@ -1785,9 +1808,12 @@ class CORE_EXPORT Document : public ContainerNode,
   uint32_t PopoverHidingNestingCount() const {
     return popover_hiding_nesting_count_;
   }
-  void IncrementPopoverHidingNestingCount() { ++popover_hiding_nesting_count_; }
+  void IncrementPopoverHidingNestingCount() {
+    ++popover_hiding_nesting_count_;
+    CHECK_NE(popover_hiding_nesting_count_, 0u);
+  }
   void DecrementPopoverHidingNestingCount() {
-    CHECK(popover_hiding_nesting_count_);
+    CHECK_NE(popover_hiding_nesting_count_, 0u);
     --popover_hiding_nesting_count_;
   }
 
@@ -1993,6 +2019,18 @@ class CORE_EXPORT Document : public ContainerNode,
     return slot_assignment_recalc_forbidden_recursion_depth_ > 0;
   }
 
+  // Queues `control` to have its suggested (autofill preview) value cleared,
+  // because it entered a canvas subtree. That can run script, so it can't be
+  // done where controls enter a canvas subtree (e.g. during slot assignment
+  // recalc). See HTMLFormControlElementWithState::
+  // ScheduleClearSuggestedValueForCanvas().
+  void ScheduleClearSuggestedValueForCanvas(HTMLFormControlElementWithState&);
+  void UnscheduleClearSuggestedValueForCanvas(HTMLFormControlElementWithState&);
+  // Clears the suggested values queued above. Can run script. Returns true if
+  // any control's suggested value or autofill state actually changed. Called
+  // from the document lifecycle, before paint.
+  bool ClearScheduledSuggestedValuesForCanvas();
+
 #if EXPENSIVE_DCHECKS_ARE_ON()
   void AssertLayoutTreeUpdatedAfterLayout();
 #endif
@@ -2173,7 +2211,7 @@ class CORE_EXPORT Document : public ContainerNode,
 
   void AddPostPrerenderingActivationStep(base::OnceClosure callback);
 
-  class CORE_EXPORT PaintPreviewScope {
+  class CORE_EXPORT [[nodiscard]] PaintPreviewScope {
     STACK_ALLOCATED();
 
    public:
@@ -2886,6 +2924,7 @@ class CORE_EXPORT Document : public ContainerNode,
   uint32_t event_listener_counts_ = 0;
 
   MutationObserverOptions mutation_observer_types_ = 0;
+  bool may_have_active_template_mutation_observers_ = false;
   Member<Node> unobserved_child_list_mutation_target_;
 
   Member<ElementIntersectionObserverData>
@@ -3184,6 +3223,10 @@ class CORE_EXPORT Document : public ContainerNode,
 
   Member<SlotAssignmentEngine> slot_assignment_engine_;
 
+  // See ScheduleClearSuggestedValueForCanvas().
+  HeapHashSet<WeakMember<HTMLFormControlElementWithState>>
+      form_controls_needing_suggested_value_clear_;
+
   // TODO(tkent): Should it be moved to LocalFrame or LocalFrameView?
   Member<ViewportData> viewport_data_;
 
@@ -3324,11 +3367,11 @@ class CORE_EXPORT Document : public ContainerNode,
   HeapVector<Member<HTMLInputElement>> elements_needing_shadow_tree_;
 
   // See https://github.com/whatwg/dom/issues/1255 and
-  // https://crbug.com/40150299. This flag is consulted via its getter, by any
+  // https://crbug.com/40150299. This state is consulted via its getters, by any
   // code in the Node insertion/removal path that's interested in NOT resetting
   // certain state, when the insertion is triggered via the state-preserving
   // atomic move API (so far, `Node#moveBefore()`).
-  bool state_preserving_atomic_move_in_progress_ = false;
+  AtomicMoveType state_preserving_atomic_move_type_ = AtomicMoveType::kNone;
 
   // See VisitedLinkPassKey class description.
   std::optional<net::SchemefulSite> cached_top_frame_site_for_visited_links_ =

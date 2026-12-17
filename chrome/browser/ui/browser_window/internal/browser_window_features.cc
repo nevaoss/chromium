@@ -6,7 +6,6 @@
 
 #include <memory>
 
-#include "base/check_is_test.h"
 #include "base/containers/to_vector.h"
 #include "base/feature_list.h"
 #include "base/memory/ptr_util.h"
@@ -72,6 +71,8 @@
 #include "chrome/browser/ui/context_highlight/context_highlight_window_feature.h"
 #include "chrome/browser/ui/contextual_search/searchbox_context_data.h"
 #include "chrome/browser/ui/desktop_to_mobile_promos/ios_promo_controller.h"
+#include "chrome/browser/ui/exclusive_access/browser_view_exclusive_access_context.h"
+#include "chrome/browser/ui/exclusive_access/exclusive_access_context.h"
 #include "chrome/browser/ui/exclusive_access/exclusive_access_manager.h"
 #include "chrome/browser/ui/extensions/extension_installed_watcher.h"
 #include "chrome/browser/ui/extensions/extension_side_panel_manager.h"
@@ -110,10 +111,12 @@
 #include "chrome/browser/ui/tabs/tab_strip_api/controllers/tab_strip_ui_controller_injector_impl.h"
 #include "chrome/browser/ui/tabs/tab_strip_api/tab_strip_model_impl/tab_strip_model_injector.h"
 #include "chrome/browser/ui/tabs/tab_strip_api/tab_strip_service_feature.h"
+#include "chrome/browser/ui/tabs/tab_strip_focus_announcer.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_prefs.h"
 #include "chrome/browser/ui/tabs/vertical_tab_iph_controller.h"
 #include "chrome/browser/ui/tabs/vertical_tab_strip_state_controller_impl.h"
+#include "chrome/browser/ui/toasts/toast_controller.h"
 #include "chrome/browser/ui/toasts/toast_features.h"
 #include "chrome/browser/ui/toasts/toast_service.h"
 #include "chrome/browser/ui/toolbar/avatar_toolbar_iph_controller.h"
@@ -788,19 +791,23 @@ void BrowserWindowFeatures::InitPostWindowConstruction(
             *browser, browser_, browser_view->GetContentsContainerViews());
   }
 
-  // Must be before exclusive_access_manager_ (whose construction calls
-  // BrowserWindow::FromBrowser(browser)->GetExclusiveAccessContext(), which
-  // resolves to this WebUI-specific implementation for WebUIBrowserWindow).
-  if (webui_browser_window) {
-    webui_browser_exclusive_access_context_ =
+  // Must be before exclusive_access_manager_, which borrows this context.
+  // TestBrowserWindow has no UI context. Custom windows are restricted to
+  // tests by the Browser constructor.
+  if (browser_view) {
+    exclusive_access_context_ =
+        GetUserDataFactory().CreateInstance<BrowserViewExclusiveAccessContext>(
+            *browser, *browser, *browser_view);
+  } else if (webui_browser_window) {
+    exclusive_access_context_ =
         GetUserDataFactory().CreateInstance<WebUIBrowserExclusiveAccessContext>(
-            *browser, browser->GetProfile(), browser_,
+            *browser, browser->GetProfile(), browser,
             browser->GetTabStripModel(), webui_browser_window->widget(),
             webui_browser_window);
   }
 
   exclusive_access_manager_ = std::make_unique<ExclusiveAccessManager>(
-      browser, BrowserWindow::FromBrowser(browser)->GetExclusiveAccessContext(),
+      browser, exclusive_access_context_.get(),
       browser_command_controller_.get(), bookmark_bar_controller_.get());
 
   // Must be after exclusive_access_manager_,
@@ -848,12 +855,14 @@ void BrowserWindowFeatures::InitPostWindowConstruction(
             *browser, webui_browser_window, browser->GetUnownedUserDataHost());
   }
 
-  // Must be after exclusive_access_manager_.
+  // The host borrows the manager, context, and window fullscreen controller,
+  // which must all outlive it.
   if (browser_view) {
     fullscreen_control_host_ =
         GetUserDataFactory().CreateInstance<FullscreenControlHost>(
             *browser, browser_view, exclusive_access_manager_.get(),
-            browser->GetUnownedUserDataHost());
+            *BrowserViewExclusiveAccessContext::From(browser),
+            *fullscreen_controller_, browser->GetUnownedUserDataHost());
   }
 
   incognito_clear_browsing_data_dialog_coordinator_ =
@@ -957,6 +966,9 @@ void BrowserWindowFeatures::InitPostWindowConstruction(
       browser->GetType() == BrowserWindowInterface::Type::TYPE_APP) {
     toast_service_ =
         GetUserDataFactory().CreateInstance<ToastService>(*browser, browser);
+    toast_controller_ = GetUserDataFactory().CreateInstance<ToastController>(
+        *browser, browser, toast_service_->toast_registry());
+    toast_controller_->Init();
   }
 
   upgrade_notification_controller_ =
@@ -1152,6 +1164,9 @@ void BrowserWindowFeatures::InitPostWindowConstruction(
 
     if (browser->GetTabStripModel()->SupportsTabGroups() &&
         base::FeatureList::IsEnabled(features::kTabGroupsFocusing)) {
+      tab_strip_focus_announcer_ =
+          GetUserDataFactory().CreateInstance<TabStripFocusAnnouncer>(*browser,
+                                                                      browser);
       tab_group_focus_iph_controller_ =
           GetUserDataFactory().CreateInstance<TabGroupFocusIphController>(
               *browser, browser);
@@ -1187,6 +1202,7 @@ void BrowserWindowFeatures::TearDownPreBrowserWindowDestruction() {
 
   // TYPE_NORMAL members.
   tab_group_focus_iph_controller_.reset();
+  tab_strip_focus_announcer_.reset();
   send_tab_to_self_iph_controller_.reset();
   vertical_tab_iph_controller_.reset();
   ttc_entrypoint_controller_.reset();
@@ -1227,6 +1243,8 @@ void BrowserWindowFeatures::TearDownPreBrowserWindowDestruction() {
     user_education_->TearDown();
   }
   upgrade_notification_controller_.reset();
+  // The controller borrows the registry owned by the service.
+  toast_controller_.reset();
   toast_service_.reset();
   synced_window_delegate_.reset();
   skills_ui_window_controller_.reset();
@@ -1264,9 +1282,8 @@ void BrowserWindowFeatures::TearDownPreBrowserWindowDestruction() {
 #endif
   browser_web_contents_delegate_.reset();
   exclusive_access_manager_.reset();
-  // Must be after exclusive_access_manager_ (which holds a reference to this
-  // context for WebUI browser windows).
-  webui_browser_exclusive_access_context_.reset();
+  // Must be after exclusive_access_manager_, which borrows this context.
+  exclusive_access_context_.reset();
   if (devtools_ui_controller_) {
     devtools_ui_controller_->TearDown();
   }

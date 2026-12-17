@@ -1461,7 +1461,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Accessibility.CrosSelectToSpeak.TtsEngineUsed"
-    enum="CrosSelectToSpeakTtsEngineUsed" expires_after="2027-03-21">
+    enum="CrosSelectToSpeakTtsEngineUsed" expires_after="2027-05-23">
   <owner>ajitnarayanan@google.com</owner>
   <owner>chrome-a11y-core@google.com</owner>
   <summary>
@@ -2511,19 +2511,22 @@ recorded in the same way, even if they fit the naming pattern. -->
   </summary>
 </histogram>
 
-<histogram name="Accessibility.PDF.Heuristic.BuildPageTreeTime" units="ms"
-    expires_after="2027-05-01">
+<histogram name="Accessibility.PDF.Heuristic.BuildPageTreeTime2"
+    units="microseconds" expires_after="2027-05-20">
   <owner>kristislee@google.com</owner>
   <owner>chrome-a11y-core@google.com</owner>
   <owner>komo-eng@google.com</owner>
   <summary>
-    Records the time taken to build the accessibility page tree using heuristic
-    algorithms. Logged once per PDF page.
+    Records the total time taken to prepare page layout data and build a PDF
+    page's accessibility tree in heuristic mode (excluding tagged PDFs built
+    from a structure tree). Logged once per heuristic PDF page.
+
+    Note: This metric is only recorded on clients with high-resolution clocks.
   </summary>
 </histogram>
 
 <histogram name="Accessibility.PDF.IsPDFTagged" enum="BooleanExists"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>dtseng@chromium.org</owner>
   <owner>kyungjunlee@google.com</owner>
   <owner>chrome-a11y-core@google.com</owner>
@@ -2666,6 +2669,61 @@ recorded in the same way, even if they fit the naming pattern. -->
     confirming. Recorded once per candidate marker; not recorded when the
     lookahead rejects the candidate for another reason.
   </summary>
+</histogram>
+
+<histogram name="Accessibility.PdfHeuristics.TableCountPerPage" units="tables"
+    expires_after="2027-08-01">
+  <owner>kristislee@google.com</owner>
+  <owner>komo-eng@google.com</owner>
+  <owner>chrome-a11y-core@google.com</owner>
+  <summary>
+    Records the number of heuristically detected tables on a page of an untagged
+    PDF document, including pages with no tables. Pages with no text aren't
+    recorded. Recorded once per page when the page's accessibility tree is
+    built.
+  </summary>
+</histogram>
+
+<histogram name="Accessibility.PdfHeuristics.TableMaxCellLength"
+    units="characters" expires_after="2027-08-01">
+  <owner>kristislee@google.com</owner>
+  <owner>komo-eng@google.com</owner>
+  <owner>chrome-a11y-core@google.com</owner>
+  <summary>
+    Records the number of characters in the longest cell of a heuristically
+    detected table in an untagged PDF document. High values suggest a paragraph
+    was pulled into a cell. Recorded once per table when the page's
+    accessibility tree is built.
+  </summary>
+</histogram>
+
+<histogram name="Accessibility.PdfHeuristics.TablePopulatedCellPercentage"
+    units="%" expires_after="2027-08-01">
+  <owner>kristislee@google.com</owner>
+  <owner>komo-eng@google.com</owner>
+  <owner>chrome-a11y-core@google.com</owner>
+  <summary>
+    Records the percentage of cells with text in a heuristically detected table
+    in an untagged PDF document. Grids with fewer than 50% populated cells
+    aren't detected as tables, so values are always 50 or more. Recorded once
+    per table when the page's accessibility tree is built.
+  </summary>
+</histogram>
+
+<histogram name="Accessibility.PdfHeuristics.Table{Dimension}Count"
+    units="count" expires_after="2027-08-01">
+  <owner>kristislee@google.com</owner>
+  <owner>komo-eng@google.com</owner>
+  <owner>chrome-a11y-core@google.com</owner>
+  <summary>
+    Records the number of {Dimension} in a heuristically detected table in an
+    untagged PDF document. Recorded once per table when the page's accessibility
+    tree is built.
+  </summary>
+  <token key="Dimension">
+    <variant name="Column" summary="columns"/>
+    <variant name="Row" summary="rows"/>
+  </token>
 </histogram>
 
 <histogram name="Accessibility.PdfHeuristics.{Depth}{ListType}ListItemCount"
@@ -3270,6 +3328,40 @@ recorded in the same way, even if they fit the naming pattern. -->
     <variant name="UMA_API_TEXTRANGE_MOVEENPOINTBYRANGE"
         summary="moves endpoint by the given range."/>
   </token>
+</histogram>
+
+<histogram name="Accessibility.ReadAnything.AiPlayback.FeedbackSentiment"
+    enum="ReadAnythingAiPlaybackFeedbackSentiment" expires_after="2027-06-01">
+  <owner>srdzzz@google.com</owner>
+  <owner>read-aloud-tiger-team@google.com</owner>
+  <owner>komo-eng@google.com</owner>
+  <owner>chrome-a11y-core@google.com</owner>
+  <summary>
+    Records the overall user sentiment rating (Positive or Negative) submitted
+    for AI Playback in Reading Mode or Android Read Aloud, once per accepted
+    submission. A submission is accepted, and recorded here, only if it targets
+    the active Overview playback's WebContents after an overview script has
+    loaded, the UserFeedbackAllowed policy permits feedback, and the playback is
+    under its per-playback report cap; otherwise it is dropped and nothing is
+    recorded. The None bucket is never recorded.
+  </summary>
+</histogram>
+
+<histogram name="Accessibility.ReadAnything.AiPlayback.NegativeFeedbackReason"
+    enum="ReadAnythingAiPlaybackNegativeFeedbackReason"
+    expires_after="2027-06-01">
+  <owner>srdzzz@google.com</owner>
+  <owner>read-aloud-tiger-team@google.com</owner>
+  <owner>komo-eng@google.com</owner>
+  <owner>chrome-a11y-core@google.com</owner>
+  <summary>
+    Records each distinct negative feedback reason the user selected when
+    submitting a thumbs-down rating for AI Playback in Reading Mode or Android
+    Read Aloud, under the same acceptance conditions as
+    Accessibility.ReadAnything.AiPlayback.FeedbackSentiment. Recorded only for
+    negative sentiment; reasons are de-duplicated, so a submission contributes
+    at most one sample per reason (at most 6 samples).
+  </summary>
 </histogram>
 
 <histogram name="Accessibility.ReadAnything.AudioStartTime.{Result}" units="ms"
@@ -3913,7 +4005,7 @@ recorded in the same way, even if they fit the naming pattern. -->
 </histogram>
 
 <histogram name="Accessibility.ReadAnything.SettingsAction"
-    enum="ReadAnythingSettingsAction" expires_after="2027-03-01">
+    enum="ReadAnythingSettingsAction" expires_after="2027-05-23">
   <owner>alfredohiguera@google.com</owner>
   <owner>chrome-a11y-core@google.com</owner>
   <summary>

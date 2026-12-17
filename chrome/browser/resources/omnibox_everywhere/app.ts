@@ -27,7 +27,7 @@ import {getDeepActiveElement} from '//resources/js/util.js';
 import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
 import type {PropertyValues} from '//resources/lit/v3_0/lit.rollup.js';
 import {FreStage, TabAttachmentSource} from '//resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
-import type {FreState, PageCallbackRouter} from '//resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
+import type {FreState, PageCallbackRouter, SearchEngineInfo} from '//resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
 import {ModelMode, ToolMode} from '//resources/mojo/components/omnibox/composebox/composebox_query.mojom-webui.js';
 
 import {getCss} from './app.css.js';
@@ -47,6 +47,20 @@ const VOICE_QUERY_LENGTH_LIMIT = 120;
 // this only needs to absorb that delay while staying well below the
 // timescale of a deliberate follow-up interaction.
 const ACTIVATION_CLICK_WINDOW_MS = 300;
+
+function getInitialSearchEngineInfo(): SearchEngineInfo|null|undefined {
+  if (!loadTimeData.valueExists('hasDefaultSearchEngine')) {
+    return undefined;
+  }
+  if (!loadTimeData.getBoolean('hasDefaultSearchEngine')) {
+    return null;
+  }
+  return {
+    placeholderText: loadTimeData.getString('searchEnginePlaceholderText'),
+    iconPath: loadTimeData.getString('searchEngineIconPath'),
+    darkModeIconPath: loadTimeData.getString('searchEngineDarkModeIconPath'),
+  };
+}
 
 export interface OmniboxEverywhereAppElement {
   $: {
@@ -89,9 +103,7 @@ export class OmniboxEverywhereAppElement extends
     return {
       isComposeboxMode_: {type: Boolean},
       searchboxLayoutMode_: {type: String},
-      usePecApi_: {type: Boolean},
-      isOblongShape_: {type: Boolean},
-      contextManagementInComposeboxEnabled_: {type: Boolean},
+      searchEngineInfo_: {type: Object},
       showVoiceSearchOverlay_: {
         type: Boolean,
         reflect: true,
@@ -104,7 +116,6 @@ export class OmniboxEverywhereAppElement extends
       voiceQueryLengthLimit_: {type: Number},
       callbackRouter_: {type: Object},
       hasMostVisitedTiles_: {type: Boolean},
-      mostVisitedEnabled_: {type: Boolean},
       smallLoomnibox_: {
         type: Boolean,
         reflect: true,
@@ -125,7 +136,6 @@ export class OmniboxEverywhereAppElement extends
         reflect: true,
         attribute: 'small-font',
       },
-      hideTitle_: {type: Boolean},
       freStage_: {type: Number},
       hotkeyTokens_: {type: Array},
       isHotkeyDropdownOpen_: {type: Boolean},
@@ -146,12 +156,17 @@ export class OmniboxEverywhereAppElement extends
   protected accessor isPendingContextUpload_: boolean = false;
   protected accessor searchboxLayoutMode_: string =
       loadTimeData.getString('searchboxLayoutMode');
-  protected accessor usePecApi_: boolean =
+  protected readonly usePecApi_: boolean =
       loadTimeData.getBoolean('contextualMenuUsePecApi');
-  protected accessor isOblongShape_: boolean =
+  protected readonly isOblongShape_: boolean =
       loadTimeData.getBoolean('contextButtonShapeIsOblong');
-  protected accessor contextManagementInComposeboxEnabled_: boolean =
+  protected readonly contextManagementInComposeboxEnabled_: boolean =
       loadTimeData.getBoolean('contextManagementInComposeboxEnabled');
+  // The latest default search engine branding from the browser, seeded from
+  // `loadTimeData` so the initial render avoids a loupe flash. Kept here
+  // because the omnibox element is re-created on every mode switch.
+  protected accessor searchEngineInfo_: SearchEngineInfo|null|undefined =
+      getInitialSearchEngineInfo();
   protected accessor showVoiceSearchOverlay_: boolean = false;
   protected accessor hasVoiceSearchError_: boolean = false;
   protected accessor voiceSearchTranscript_: string = '';
@@ -161,7 +176,7 @@ export class OmniboxEverywhereAppElement extends
   protected accessor voiceQueryLengthLimit_: number = VOICE_QUERY_LENGTH_LIMIT;
   protected accessor callbackRouter_: PageCallbackRouter =
       SearchboxBrowserProxy.getInstance().callbackRouter;
-  protected accessor mostVisitedEnabled_: boolean =
+  protected readonly mostVisitedEnabled_: boolean =
       loadTimeData.getBoolean('omniboxEverywhereMostVisitedEnabled');
   protected accessor smallLoomnibox_: boolean =
       loadTimeData.getBoolean('smallLoomnibox');
@@ -170,7 +185,7 @@ export class OmniboxEverywhereAppElement extends
   protected accessor dynamicSizingWidth_: number =
       loadTimeData.getInteger('dynamicSizingWidth');
   protected accessor smallFont_: boolean = loadTimeData.getBoolean('smallFont');
-  protected accessor hideTitle_: boolean =
+  protected readonly hideTitle_: boolean =
       loadTimeData.getBoolean('omniboxEverywhereMostVisitedHideTitle');
   private accessor hasMostVisitedTiles_: boolean = false;
   private accessor freStage_: FreStage =
@@ -329,6 +344,10 @@ export class OmniboxEverywhereAppElement extends
               if (!aiModePrefEnabled && this.isComposeboxMode_) {
                 this.onCloseComposebox_();
               }
+            }),
+        this.callbackRouter_.setSearchEngineInfo.addListener(
+            (info: SearchEngineInfo|null) => {
+              this.searchEngineInfo_ = info;
             }),
     );
 

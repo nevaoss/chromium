@@ -14,7 +14,7 @@ Refer to README.md for content description and update process.
  <item id="android_device_manager_socket" added_in_milestone="65" content_hash_code="00623801" os_list="linux,windows,chromeos" file_path="chrome/browser/devtools/device/android_device_manager.cc" />
  <item id="android_web_socket" added_in_milestone="65" content_hash_code="00bbd661" os_list="linux,windows,chromeos" file_path="chrome/browser/devtools/device/android_web_socket.cc" />
  <item id="autofill_query" added_in_milestone="62" content_hash_code="0545af04" os_list="linux,windows,chromeos,android" file_path="components/autofill/core/browser/crowdsourcing/autofill_crowdsourcing_manager.cc" />
- <item id="autofill_upload" added_in_milestone="62" content_hash_code="079f04e5" os_list="linux,windows,chromeos,android" file_path="components/autofill/core/browser/crowdsourcing/autofill_crowdsourcing_manager.cc" />
+ <item id="autofill_upload" added_in_milestone="62" content_hash_code="07ef34b6" os_list="linux,windows,chromeos,android" file_path="components/autofill/core/browser/crowdsourcing/autofill_crowdsourcing_manager.cc" />
  <item id="backdrop_collection_images_download" added_in_milestone="68" content_hash_code="009770fb" os_list="linux,windows,chromeos,android" file_path="components/themes/ntp_background_service.cc" />
  <item id="backdrop_collection_names_download" added_in_milestone="68" content_hash_code="048c7a89" os_list="linux,windows,chromeos,android" file_path="components/themes/ntp_background_service.cc" />
  <item id="backdrop_next_image_download" added_in_milestone="77" content_hash_code="003626bf" os_list="linux,windows,chromeos,android" file_path="components/themes/ntp_background_service.cc" />
@@ -97,7 +97,7 @@ Refer to README.md for content description and update process.
  <item id="http_server_error_response" added_in_milestone="66" content_hash_code="03a40a76" os_list="linux,windows,chromeos,android" file_path="net/server/http_server.cc" />
  <item id="icon_cacher" added_in_milestone="62" content_hash_code="06efa3dc" os_list="linux,windows,chromeos,android" file_path="components/ntp_tiles/icon_cacher_impl.cc" />
  <item id="icon_catcher_get_large_icon" added_in_milestone="62" content_hash_code="05db5c15" os_list="linux,windows,chromeos,android" file_path="components/ntp_tiles/icon_cacher_impl.cc" />
- <item id="image_annotation" added_in_milestone="73" content_hash_code="07895660" os_list="linux,windows,chromeos,android" file_path="services/image_annotation/annotator.cc" />
+ <item id="image_annotation" added_in_milestone="73" content_hash_code="06e38b94" os_list="linux,windows,chromeos,android" file_path="services/image_annotation/annotator.cc" />
  <item id="indexed_db_internals_handler" added_in_milestone="62" content_hash_code="0384abe6" os_list="linux,windows,chromeos,android" file_path="content/browser/indexed_db/indexed_db_internals_ui.cc" />
  <item id="interest_feedv2_image_send" added_in_milestone="86" content_hash_code="06e021c4" os_list="linux,windows,chromeos,android" file_path="components/feed/core/v2/image_fetcher.cc" />
  <item id="interest_feedv2_send" added_in_milestone="83" content_hash_code="076de9a7" os_list="linux,windows,chromeos,android" file_path="components/feed/core/v2/feed_network_impl.cc" />
@@ -190,7 +190,7 @@ Refer to README.md for content description and update process.
  <item id="spdy_session_control" added_in_milestone="66" content_hash_code="01c6f3f0" os_list="linux,windows,chromeos,android" file_path="net/spdy/spdy_session.cc" />
  <item id="speech_recognition_downstream" added_in_milestone="123" content_hash_code="07a72205" os_list="linux,windows,chromeos" file_path="content/browser/speech/network_speech_recognition_engine_impl.cc" />
  <item id="speech_recognition_upstream" added_in_milestone="123" content_hash_code="0798290a" os_list="linux,windows,chromeos" file_path="content/browser/speech/network_speech_recognition_engine_impl.cc" />
- <item id="spellcheck_hunspell_dictionary" added_in_milestone="62" content_hash_code="02b8bb18" os_list="linux,windows,chromeos,android" file_path="chrome/browser/spellchecker/spellcheck_hunspell_dictionary.cc" />
+ <item id="spellcheck_hunspell_dictionary" added_in_milestone="62" content_hash_code="04d3527c" os_list="linux,windows,chromeos,android" file_path="chrome/browser/spellchecker/spellcheck_hunspell_dictionary.cc" />
  <item id="spellcheck_lookup" added_in_milestone="62" content_hash_code="0571dff0" os_list="linux,windows,chromeos" file_path="components/spellcheck/browser/spelling_service_client.cc" />
  <item id="ssl_name_mismatch_lookup" added_in_milestone="62" content_hash_code="0741f830" os_list="linux,windows,chromeos,android" file_path="components/security_interstitials/content/common_name_mismatch_handler.cc" />
  <item id="stream_packet_socket" added_in_milestone="84" content_hash_code="034904c2" os_list="linux,windows,chromeos,android" file_path="remoting/protocol/stream_packet_socket.cc" />
@@ -219,13 +219,13 @@ Refer to README.md for content description and update process.
  <item id="webrtc_peer_connection" added_in_milestone="66" content_hash_code="039bf82b" os_list="linux,windows,chromeos,android" file_path="third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc" />
  <item id="websocket_basic_stream" added_in_milestone="66" content_hash_code="040f7353" os_list="linux,windows,chromeos,android" file_path="net/websockets/websocket_basic_stream.cc" />
  <item id="websocket_stream" added_in_milestone="62" content_hash_code="0064beee" os_list="linux,windows,chromeos,android" file_path="content/browser/websockets/websocket_connector_impl.cc" />
- <item id="webstore_install_helper" added_in_milestone="62" content_hash_code="05401ec3" os_list="linux,windows,chromeos" file_path="extensions/browser/webstore_install_helper.cc" />
+ <item id="webstore_install_helper" added_in_milestone="62" content_hash_code="0452ea8f" os_list="linux,windows,chromeos" file_path="extensions/browser/webstore_install_helper.cc" />
  <item id="webstore_installer" added_in_milestone="62" content_hash_code="049ea94a" os_list="linux,windows,chromeos" file_path="extensions/browser/webstore_installer.cc" />
  <item id="webui_content_scripts_download" added_in_milestone="62" content_hash_code="07257fcb" os_list="linux,windows,chromeos" file_path="extensions/browser/guest_view/web_view/web_ui/web_ui_url_fetcher.cc" />
  <item id="well_known_path_that_should_not_exist" added_in_milestone="86" content_hash_code="052bc423" os_list="windows,chromeos,android,linux" file_path="components/password_manager/core/browser/well_known_change_password/well_known_change_password_state.cc" />
  <item id="whats_new_fetcher" added_in_milestone="94" content_hash_code="006857bd" os_list="windows,linux" file_path="chrome/browser/ui/webui/whats_new/whats_new_fetcher.cc" />
  <item id="worker_script_load" added_in_milestone="72" content_hash_code="042a87a3" os_list="linux,windows,chromeos,android" file_path="content/browser/worker_host/worker_script_fetcher.cc" />
- <item id="tailored_security_service" added_in_milestone="97" content_hash_code="021a7daf" os_list="linux,windows,chromeos,android" file_path="components/safe_browsing/core/browser/tailored_security_service/tailored_security_service.cc" />
+ <item id="tailored_security_service" added_in_milestone="97" content_hash_code="06bca351" os_list="linux,windows,chromeos,android" file_path="components/safe_browsing/core/browser/tailored_security_service/tailored_security_service.cc" />
  <item id="managed_acccount_signin_restrictions_secure_connect" added_in_milestone="97" content_hash_code="0119d88f" os_list="linux,windows,chromeos,android" file_path="components/policy/core/browser/signin/user_cloud_signin_restriction_policy_fetcher.cc" />
  <item id="ambient_photo_cache" added_in_milestone="98" content_hash_code="07dbf21e" os_list="chromeos" file_path="ash/ambient/ambient_photo_cache.cc" />
  <item id="ambient_photo_controller" added_in_milestone="98" content_hash_code="03284b8a" os_list="chromeos" file_path="ash/ambient/ambient_weather_controller.cc" />
@@ -331,7 +331,7 @@ Refer to README.md for content description and update process.
  <item id="wallpaper_online_downloader" added_in_milestone="110" content_hash_code="00286fc5" os_list="chromeos" file_path="ash/wallpaper/wallpaper_image_downloader.cc" />
  <item id="chrome_support_tool_file_upload" added_in_milestone="113" content_hash_code="04a07122" os_list="chromeos" file_path="chrome/browser/policy/messaging_layer/upload/file_upload_impl.cc" />
  <item id="service_worker_race_network_request" added_in_milestone="113" content_hash_code="01177377" os_list="linux,windows,android,chromeos" file_path="content/common/service_worker/race_network_request_url_loader_client.cc" />
- <item id="safe_browsing_ohttp_key_fetch" added_in_milestone="113" content_hash_code="046e84eb" os_list="linux,windows,android,chromeos" file_path="components/safe_browsing/core/browser/hashprefix_realtime/ohttp_key_service.cc" />
+ <item id="safe_browsing_ohttp_key_fetch" added_in_milestone="113" content_hash_code="017b4cc7" os_list="linux,windows,android,chromeos" file_path="components/safe_browsing/core/browser/hashprefix_realtime/ohttp_key_service.cc" />
  <item id="glanceables_tasks_integration" added_in_milestone="113" content_hash_code="01d7b518" os_list="chromeos" file_path="chrome/browser/ui/ash/glanceables/glanceables_keyed_service.cc" />
  <item id="bookmarks_image_fetcher" added_in_milestone="114" content_hash_code="054150d0" os_list="chromeos,linux,windows" file_path="chrome/browser/ui/views/bookmarks/bookmark_bubble_view.cc" />
  <item id="screensaver_image_downloader" added_in_milestone="114" content_hash_code="04a94c90" os_list="chromeos" file_path="ash/ambient/managed/screensaver_image_downloader.cc" />
@@ -384,7 +384,7 @@ Refer to README.md for content description and update process.
  <item id="birch_calendar_provider" added_in_milestone="124" content_hash_code="00ad7833" os_list="chromeos" file_path="chrome/browser/ui/ash/birch/birch_calendar_fetcher.cc" />
  <item id="recovery_key_store_fetch" added_in_milestone="124" content_hash_code="052d64ae" os_list="linux,windows,chromeos" file_path="chrome/browser/webauthn/enclave_manager.cc" />
  <item id="enterprise_logo_fetcher" added_in_milestone="124" content_hash_code="03b77fed" os_list="linux,windows,chromeos,android" file_path="chrome/browser/enterprise/util/managed_browser_utils.cc" />
- <item id="private_metrics_encryption_key" added_in_milestone="141" content_hash_code="007eb169" os_list="linux,windows,android,chromeos" file_path="components/metrics/private_metrics/data_upload_config_downloader.cc" />
+ <item id="private_metrics_encryption_key" added_in_milestone="141" content_hash_code="01601b33" os_list="linux,windows,android,chromeos" file_path="components/metrics/private_metrics/data_upload_config_downloader.cc" />
  <item id="remoting_corp_logging_report_session_disconnected" added_in_milestone="124" content_hash_code="0701dcca" os_list="windows,linux,chromeos,android" file_path="remoting/base/corp_logging_service_client.cc" />
  <item id="focus_mode_sounds_image_downloader" added_in_milestone="124" content_hash_code="04911676" os_list="chromeos" file_path="ash/system/focus_mode/sounds/focus_mode_sounds_controller.cc" />
  <item id="help_me_write_request" added_in_milestone="124" content_hash_code="0612864d" os_list="chromeos" file_path="components/manta/orca_provider.cc" />
@@ -483,7 +483,7 @@ Refer to README.md for content description and update process.
  <item id="scam_detection_model_execution" added_in_milestone="145" content_hash_code="00530fb3" os_list="linux,windows,android,chromeos" file_path="components/optimization_guide/core/model_execution/remote_model_execution_common.cc" />
  <item id="sync_device_statistics_metrics" added_in_milestone="145" content_hash_code="06d02833" os_list="linux,windows,android,chromeos" file_path="components/sync/service/device_statistics_request_impl.cc" />
  <item id="isolated_web_app_throttle" added_in_milestone="145" content_hash_code="02d57891" os_list="linux,windows,chromeos" file_path="chrome/browser/web_applications/isolated_web_apps/iwa_permissions_policy_cache.cc" />
- <item id="wallet_http_request" added_in_milestone="146" content_hash_code="03851957" os_list="linux,windows,android,chromeos" file_path="components/wallet/core/browser/network/wallet_http_client_impl.cc" />
+ <item id="wallet_http_request" added_in_milestone="146" content_hash_code="07ea6945" os_list="linux,windows,android,chromeos" file_path="components/wallet/core/browser/network/wallet_http_client_impl.cc" />
  <item id="gemini_antiscam_protection_model_execution" added_in_milestone="146" content_hash_code="00ef3bc0" os_list="linux,windows,android,chromeos" file_path="components/optimization_guide/core/model_execution/remote_model_execution_common.cc" />
  <item id="skills_service_loader" added_in_milestone="146" content_hash_code="028725ca" os_list="linux,windows,android,chromeos" file_path="components/skills/internal/skills_downloader.cc" />
  <item id="skills_model_execution" added_in_milestone="146" content_hash_code="0513a288" os_list="linux,windows,android,chromeos" file_path="components/optimization_guide/core/model_execution/remote_model_execution_common.cc" />
@@ -513,8 +513,8 @@ Refer to README.md for content description and update process.
  <item id="private_insights_fcp_http" added_in_milestone="151" content_hash_code="05f37c08" os_list="windows,android,chromeos,linux" file_path="components/private_insights/fcp_http_client.cc" />
  <item id="doodle_impression_android" added_in_milestone="152" content_hash_code="00cd483d" os_list="android" file_path="chrome/browser/ui/android/logo/logo_bridge.cc" />
  <item id="enterprise_proxy_pvd_fetch" added_in_milestone="152" content_hash_code="038d0700" os_list="linux,windows,chromeos,android" file_path="components/enterprise/net/core/provisioning_domain_client.cc" />
- <item id="read_aloud_generate_text" added_in_milestone="152" content_hash_code="0620af30" os_list="linux,windows,android,chromeos" file_path="components/optimization_guide/core/model_execution/remote_model_execution_common.cc" />
- <item id="read_aloud_synthesize" added_in_milestone="152" content_hash_code="0623f239" os_list="linux,windows,android,chromeos" file_path="components/optimization_guide/core/model_execution/remote_model_execution_common.cc" />
+ <item id="read_aloud_generate_text" added_in_milestone="152" content_hash_code="07463288" os_list="linux,windows,android,chromeos" file_path="components/optimization_guide/core/model_execution/remote_model_execution_common.cc" />
+ <item id="read_aloud_synthesize" added_in_milestone="152" content_hash_code="01c19829" os_list="linux,windows,android,chromeos" file_path="components/optimization_guide/core/model_execution/remote_model_execution_common.cc" />
  <item id="safe_browsing_v5_get_hash" added_in_milestone="152" content_hash_code="028c8d36" os_list="linux,windows,android,chromeos" file_path="components/safe_browsing/core/browser/db/v5_get_hash_protocol_manager.cc" />
  <item id="tab_context_ephemeral_key_fetch" added_in_milestone="152" content_hash_code="06b34e15" os_list="linux,windows,chromeos,android" file_path="components/sync_tab_context/http_rpc_based_ephemeral_key_fetcher.cc" />
  <item id="remote_actor_passbox_client" added_in_milestone="152" content_hash_code="00a39e13" os_list="linux,windows,chromeos" file_path="components/password_manager/core/browser/remote_actor/remote_actor_credential_store_client.cc" />
@@ -556,4 +556,14 @@ Refer to README.md for content description and update process.
  <item id="actor_file_upload_tool" added_in_milestone="159" content_hash_code="07969238" os_list="linux,windows,android,chromeos" file_path="chrome/browser/actor/tools/file_upload_tool.cc" />
  <item id="context_hub_memory_bank_image_fetch" added_in_milestone="157" content_hash_code="00b233f1" os_list="linux,windows,android,chromeos" file_path="chrome/browser/context_hub/context_hub_service.cc" />
  <item id="android_connectivity_detector" added_in_milestone="159" content_hash_code="03cb7560" os_list="android" file_path="chrome/android/java/src/org/chromium/chrome/browser/net/connectivitydetector/ConnectivityDetector.java" />
+ <item id="autofill_android_images" added_in_milestone="160" content_hash_code="05e97a55" os_list="android" file_path="chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/AutofillImageFetcher.java" />
+ <item id="bookmark_android_images" added_in_milestone="160" content_hash_code="031de077" os_list="android" file_path="chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkImageFetcher.java" />
+ <item id="price_change_module_android_images" added_in_milestone="160" content_hash_code="068af280" os_list="android" file_path="chrome/browser/commerce/price_change/android/java/src/org/chromium/chrome/browser/price_change/PriceChangeModuleMediator.java" />
+ <item id="price_drop_notification_android_images" added_in_milestone="160" content_hash_code="0704d503" os_list="android" file_path="chrome/browser/commerce/price_tracking/android/java/src/org/chromium/chrome/browser/price_tracking/PriceDropNotifier.java" />
+ <item id="ntp_theme_android_images" added_in_milestone="160" content_hash_code="00700d2b" os_list="android" file_path="chrome/browser/ntp_customization/java/src/org/chromium/chrome/browser/ntp_customization/NtpCustomizationUtils.java" />
+ <item id="shared_password_android_avatars" added_in_milestone="160" content_hash_code="025a9380" os_list="android" file_path="chrome/browser/touch_to_fill/password_manager/android/internal/java/src/org/chromium/chrome/browser/touch_to_fill/TouchToFillPasswordManagerMediator.java" />
+ <item id="ntp_animated_logo_android" added_in_milestone="160" content_hash_code="05511db6" os_list="android" file_path="chrome/browser/ui/android/logo/java/src/org/chromium/chrome/browser/logo/LogoMediator.java" />
+ <item id="omnibox_search_engine_android_icon" added_in_milestone="160" content_hash_code="0143eaa1" os_list="android" file_path="chrome/browser/ui/android/omnibox/java/src/org/chromium/chrome/browser/omnibox/SearchEngineService.java" />
+ <item id="omnibox_suggestion_android_images" added_in_milestone="160" content_hash_code="0056be34" os_list="android" file_path="chrome/browser/ui/android/omnibox/java/src/org/chromium/chrome/browser/omnibox/styles/OmniboxImageSupplier.java" />
+ <item id="image_annotation_manta" added_in_milestone="160" content_hash_code="05d4225b" os_list="linux,windows,chromeos,android" file_path="services/image_annotation/annotator.cc" />
 </annotations>

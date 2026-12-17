@@ -15,22 +15,26 @@
 #include "base/memory_coordinator/scoped_memory_pressure_level_override.h"
 #include "base/path_service.h"
 #include "base/process/process.h"
+#include "base/run_loop.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "base/strings/stringprintf.h"
 #include "base/strings/to_string.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/task/single_thread_task_runner.h"
 #include "base/test/bind.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/test/test_future.h"
 #include "base/test/test_switches.h"
 #include "base/test/values_test_util.h"
 #include "base/threading/thread_restrictions.h"
+#include "base/time/time.h"
 #include "base/values.h"
 #include "build/build_config.h"
 #include "chrome/browser/apps/app_service/app_service_proxy.h"
 #include "chrome/browser/apps/app_service/app_service_proxy_factory.h"
 #include "chrome/browser/apps/app_service/browser_app_launcher.h"
+#include "chrome/browser/browser_process.h"
 #include "chrome/browser/custom_handlers/protocol_handler_registry_factory.h"
 #include "chrome/browser/data_saver/data_saver.h"
 #include "chrome/browser/devtools/devtools_window.h"
@@ -60,6 +64,9 @@
 #include "components/search_engines/template_url_data.h"
 #include "components/search_engines/template_url_service.h"
 #include "components/services/app_service/public/cpp/app_launch_params.h"
+#include "components/subresource_filter/content/browser/test_ruleset_publisher.h"
+#include "components/subresource_filter/core/common/common_features.h"
+#include "components/subresource_filter/core/common/test_ruleset_creator.h"
 #include "content/public/browser/btm_redirect.h"
 #include "content/public/browser/btm_service.h"
 #include "content/public/browser/cookie_access_details.h"
@@ -896,6 +903,71 @@ IN_PROC_BROWSER_TEST_F(DevToolsProtocolTest,
   EXPECT_FALSE(agent_host->GetWebContents());
 }
 
+IN_PROC_BROWSER_TEST_F(DevToolsProtocolTest,
+                       CreateTargetOnPageSessionUsesPageBrowserContext) {
+  AttachToBrowserTarget();
+  const std::string default_context_id =
+      chrome_test_utils::GetProfile(this)->UniqueId();
+
+  const base::DictValue* create_context_result =
+      SendCommandSync("Target.createBrowserContext");
+  ASSERT_TRUE(create_context_result);
+  const std::string* isolated_context_id_ptr =
+      create_context_result->FindString("browserContextId");
+  ASSERT_TRUE(isolated_context_id_ptr);
+  const std::string isolated_context_id = *isolated_context_id_ptr;
+
+  const base::DictValue* create_page_result = SendCommandSync(
+      "Target.createTarget", base::DictValue()
+                                 .Set("url", "about:blank")
+                                 .Set("newWindow", true)
+                                 .Set("browserContextId", isolated_context_id));
+  ASSERT_TRUE(create_page_result);
+  const std::string* page_target_id_ptr =
+      create_page_result->FindString("targetId");
+  ASSERT_TRUE(page_target_id_ptr);
+  const std::string page_target_id = *page_target_id_ptr;
+
+  const base::DictValue* attach_result = SendCommandSync(
+      "Target.attachToTarget",
+      base::DictValue().Set("targetId", page_target_id).Set("flatten", true));
+  ASSERT_TRUE(attach_result);
+  const std::string* page_session_id_ptr =
+      attach_result->FindString("sessionId");
+  ASSERT_TRUE(page_session_id_ptr);
+  const std::string page_session_id = *page_session_id_ptr;
+
+  // Calling Target.createTarget without browserContextId on a page session
+  // creates the new target in that page's BrowserContext, not the default one.
+  const base::DictValue* new_target_result = SendSessionCommand(
+      "Target.createTarget", base::DictValue().Set("url", "about:blank"),
+      page_session_id, /*wait=*/true);
+  ASSERT_TRUE(new_target_result);
+  const std::string* new_target_id = new_target_result->FindString("targetId");
+  ASSERT_TRUE(new_target_id);
+  scoped_refptr<content::DevToolsAgentHost> new_target_host =
+      content::DevToolsAgentHost::GetForId(*new_target_id);
+  ASSERT_TRUE(new_target_host);
+  ASSERT_TRUE(new_target_host->GetBrowserContext());
+  EXPECT_EQ(isolated_context_id,
+            new_target_host->GetBrowserContext()->UniqueId());
+
+  // Passing browserContextId on a non-Browser session is rejected.
+  EXPECT_FALSE(
+      SendSessionCommand("Target.createTarget",
+                         base::DictValue()
+                             .Set("url", "about:blank")
+                             .Set("browserContextId", default_context_id),
+                         page_session_id, /*wait=*/true));
+  ASSERT_TRUE(error());
+  EXPECT_EQ("browserContextId is only allowed for Browser target",
+            *error()->FindString("message"));
+
+  ASSERT_TRUE(SendCommandSync(
+      "Target.disposeBrowserContext",
+      base::DictValue().Set("browserContextId", isolated_context_id)));
+}
+
 // TODO(https://crbug.com/580985658): Re-enable after fixing OwningTestTabModel
 // outliving the disposed OTR Profile.
 IN_PROC_BROWSER_TEST_F(
@@ -1074,6 +1146,95 @@ IN_PROC_BROWSER_TEST_F(DevToolsProtocolTest,
   SendCommandSync("Input.dispatchKeyEvent", std::move(params));
 
   EXPECT_EQ(nullptr, DevToolsWindow::FindDevToolsWindow(agent_host_.get()));
+}
+
+class DevToolsProtocolAdsTest : public DevToolsProtocolTest {
+ public:
+  DevToolsProtocolAdsTest() {
+    feature_list_.InitAndEnableFeature(subresource_filter::kAdTagging);
+  }
+
+ private:
+  base::test::ScopedFeatureList feature_list_;
+};
+
+IN_PROC_BROWSER_TEST_F(DevToolsProtocolAdsTest, GetAdMetricsAndSessionWiring) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+
+  subresource_filter::testing::TestRulesetCreator ruleset_creator;
+  subresource_filter::testing::TestRuleset unindexed_ruleset;
+  ASSERT_NO_FATAL_FAILURE(
+      ruleset_creator.CreateUnindexedRulesetToDisallowURLsWithPathSuffix(
+          "title2.html", &unindexed_ruleset));
+  subresource_filter::testing::TestRulesetPublisher ruleset_publisher(
+      g_browser_process->subresource_filter_ruleset_service());
+  ASSERT_NO_FATAL_FAILURE(ruleset_publisher.SetRuleset(unindexed_ruleset));
+
+  ASSERT_TRUE(content::NavigateToURL(
+      web_contents(), embedded_test_server()->GetURL("/empty.html")));
+  // Wait for main-frame FCP so DisplayAdElementMonitor reports ad rects, then
+  // append a ruleset-tagged ad iframe.
+  ASSERT_TRUE(content::ExecJs(web_contents(), R"JS(
+    new Promise(resolve => {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 20;
+      const ctx = canvas.getContext('2d');
+      document.body.appendChild(canvas);
+      let frame = 0;
+      function waitForFcp() {
+        if (performance.getEntriesByName('first-contentful-paint').length > 0) {
+          const iframe = document.createElement('iframe');
+          iframe.style.cssText = 'width:50vw;height:50vh;border:0';
+          iframe.onload = () => resolve(true);
+          iframe.src = '/title2.html';
+          document.body.appendChild(iframe);
+          return;
+        }
+        ctx.fillStyle = (frame++ % 2) ? '#04a' : '#084';
+        ctx.fillRect(0, 0, 20, 20);
+        requestAnimationFrame(waitForFcp);
+      }
+      waitForFcp();
+    })
+  )JS"));
+
+  Attach();
+  bool saw_ad_frame = false;
+  while (true) {
+    const base::DictValue* result = SendCommandSync("Ads.getAdMetrics");
+    ASSERT_TRUE(result);
+    if (const base::ListValue* frames =
+            result->FindListByDottedPath("metrics.updateAdFrames");
+        frames && !frames->empty()) {
+      saw_ad_frame = true;
+    }
+    const int ad_count =
+        result->FindIntByDottedPath("metrics.viewportAdCount").value_or(0);
+    const int density =
+        result->FindIntByDottedPath("metrics.viewportAdDensityByArea")
+            .value_or(0);
+    if (saw_ad_frame && ad_count == 1 && density > 0) {
+      break;
+    }
+    ASSERT_TRUE(content::ExecJs(
+        web_contents(),
+        "new Promise(r => requestAnimationFrame(() => r(true)))"));
+    base::RunLoop run_loop;
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(
+        FROM_HERE, run_loop.QuitClosure(), base::Milliseconds(50));
+    run_loop.Run();
+  }
+
+  const base::DictValue* scripts_result = SendCommandSync("Ads.getAdScripts");
+  ASSERT_TRUE(scripts_result);
+  EXPECT_TRUE(scripts_result->FindList("newScripts"));
+
+  DetachProtocolClient();
+  SetIsTrusted(false);
+  Attach();
+  EXPECT_FALSE(SendCommandSync("Ads.getAdMetrics"));
+  ASSERT_TRUE(error());
+  EXPECT_EQ(-32601, error()->FindInt("code"));
 }
 
 IN_PROC_BROWSER_TEST_F(DevToolsProtocolTest,
@@ -2054,7 +2215,7 @@ class WebContentsBarrier {
   WebContentsBarrier(std::initializer_list<Predicate> predicates)
       : predicates_(predicates) {}
 
-  std::vector<raw_ptr<content::WebContents, VectorExperimental>> Await() {
+  std::vector<raw_ptr<content::WebContents>> Await() {
     if (!IsReady()) {
       base::RunLoop run_loop;
       ready_callback_ = run_loop.QuitClosure();
@@ -2106,8 +2267,8 @@ class WebContentsBarrier {
 
   const std::vector<Predicate> predicates_;
 
-  std::vector<raw_ptr<content::WebContents, VectorExperimental>>
-      ready_web_contents_{predicates_.size(), nullptr};
+  std::vector<raw_ptr<content::WebContents>> ready_web_contents_{
+      predicates_.size(), nullptr};
   size_t pending_contents_count_{predicates_.size()};
   base::CallbackListSubscription creation_subscription_{
       content::RegisterWebContentsCreationCallback(
@@ -2151,8 +2312,7 @@ IN_PROC_BROWSER_TEST_F(ExtensionProtocolTestWithGuestViewInnerWebContents,
 
   LaunchApp(extension->id());
 
-  std::vector<raw_ptr<content::WebContents, VectorExperimental>> wcs =
-      barrier.Await();
+  std::vector<raw_ptr<content::WebContents>> wcs = barrier.Await();
   ASSERT_THAT(wcs, testing::SizeIs(2));
   EXPECT_NE(wcs[0], wcs[1]);
   // Assure host and view have different DevTools hosts.
@@ -2211,8 +2371,7 @@ IN_PROC_BROWSER_TEST_F(ExtensionProtocolTestWithGuestViewMPArch,
     return base::EndsWith(url.GetPath(), "host.html");
   }});
   LaunchApp(extension->id());
-  std::vector<raw_ptr<content::WebContents, VectorExperimental>> wcs =
-      barrier.Await();
+  std::vector<raw_ptr<content::WebContents>> wcs = barrier.Await();
   ASSERT_THAT(wcs, testing::SizeIs(1));
 
   auto* guest_view = GetGuestViewManager()->WaitForSingleGuestViewCreated();
@@ -2252,8 +2411,7 @@ IN_PROC_BROWSER_TEST_F(ExtensionProtocolTestWithGuestViewMPArch,
     return base::EndsWith(url.GetPath(), "host.html");
   }});
   LaunchApp(extension->id());
-  std::vector<raw_ptr<content::WebContents, VectorExperimental>> wcs =
-      barrier.Await();
+  std::vector<raw_ptr<content::WebContents>> wcs = barrier.Await();
   ASSERT_EQ(wcs.size(), 1u);
 
   auto* guest_view = GetGuestViewManager()->WaitForSingleGuestViewCreated();
@@ -2294,8 +2452,7 @@ IN_PROC_BROWSER_TEST_F(ExtensionProtocolTestWithGuestViewMPArch,
     return base::EndsWith(url.GetPath(), "host.html");
   }});
   LaunchApp(extension->id());
-  std::vector<raw_ptr<content::WebContents, VectorExperimental>> wcs =
-      barrier.Await();
+  std::vector<raw_ptr<content::WebContents>> wcs = barrier.Await();
   ASSERT_EQ(wcs.size(), 1u);
 
   auto* guest_view = GetGuestViewManager()->WaitForSingleGuestViewCreated();

@@ -27,7 +27,7 @@ try_.defaults.set(
     execution_timeout = try_constants.DEFAULT_EXECUTION_TIMEOUT,
     experiments = {
         "chromium_tests.resultdb_module": 100,
-        "luci.buildbucket.run_in_turboci.grpc_client": 50,
+        "luci.buildbucket.run_in_turboci.grpc_client": 100,
         "luci.buildbucket.run_in_turboci": 100,
     },
     orchestrator_cores = "2|4",
@@ -102,11 +102,11 @@ try_.builder(
 )
 
 try_.builder(
-    name = "linux-arm64-rel-fyi",
-    mirrors = ["ci/linux-arm64-rel-fyi"],
+    name = "linux-arm64-rel",
+    mirrors = ["ci/linux-arm64-rel"],
     gn_args = gn_args.config(
         configs = [
-            "ci/linux-arm64-rel-fyi",
+            "ci/linux-arm64-rel",
             "release_try_builder",
         ],
     ),

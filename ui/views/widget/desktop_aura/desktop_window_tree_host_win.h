@@ -111,7 +111,6 @@ class VIEWS_EXPORT DesktopWindowTreeHostWin
   // Overridden from DesktopWindowTreeHost:
   void Init(const Widget::InitParams& params) override;
   void OnNativeWidgetCreated(const Widget::InitParams& params) override;
-  void OnActiveWindowChanged(bool active) override;
   void OnWidgetInitDone() override;
   std::unique_ptr<corewm::Tooltip> CreateTooltip() override;
   std::unique_ptr<aura::client::DragDropClient> CreateDragDropClient() override;
@@ -305,8 +304,9 @@ class VIEWS_EXPORT DesktopWindowTreeHostWin
   // has changed, and, if so, inform the aura::WindowTreeHost.
   void CheckForMonitorChange();
 
-  // Returns `bounds`, clamped to the minimum/maximum widget size constraints.
-  gfx::Rect AdjustedContentBounds(const gfx::Rect& bounds);
+  // Returns `bounds_in_pixels`, clamped to the minimum/maximum widget size
+  // constraints.
+  gfx::Rect AdjustedContentBoundsInPixels(const gfx::Rect& bounds_in_pixels);
 
   // Accessor for DesktopNativeWidgetAura::content_window().
   aura::Window* content_window();

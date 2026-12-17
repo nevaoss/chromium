@@ -1703,7 +1703,6 @@ test("content_browsertests") {
     "../browser/renderer_host/isolated_web_app_throttle_browsertest.cc",
     "../browser/renderer_host/jit_policy_browsertest.cc",
     "../browser/renderer_host/media/video_capture_browsertest.cc",
-    "../browser/renderer_host/model_context_user_data_browsertest.cc",
     "../browser/renderer_host/navigation_controller_history_intervention_browsertest.cc",
     "../browser/renderer_host/navigation_controller_impl_browsertest.cc",
     "../browser/renderer_host/navigation_handle_user_data_browsertest.cc",
@@ -1726,6 +1725,7 @@ test("content_browsertests") {
     "../browser/renderer_host/render_widget_host_browsertest.cc",
     "../browser/renderer_host/render_widget_host_view_browsertest.cc",
     "../browser/renderer_host/render_widget_host_view_child_frame_browsertest.cc",
+    "../browser/renderer_host/script_tools/script_tool_user_data_browsertest.cc",
     "../browser/renderer_host/scroll_into_view_browsertest.cc",
     "../browser/renderer_host/sec_fetch_browsertest.cc",
     "../browser/renderer_host/spare_render_process_host_manager_browsertest.cc",
@@ -1737,6 +1737,7 @@ test("content_browsertests") {
     "../browser/resource_loading_browsertest.cc",
     "../browser/screen_details/screen_details_browsertest.cc",
     "../browser/screen_orientation/screen_orientation_browsertest.cc",
+    "../browser/security/coep/cross_origin_embedder_policy_reporting_browsertest.cc",
     "../browser/security/coop/cross_origin_opener_policy_browsertest.cc",
     "../browser/security/cpsp/child_process_security_policy_browsertest.cc",
     "../browser/security/dip/document_isolation_policy_browsertest.cc",
@@ -1979,6 +1980,7 @@ test("content_browsertests") {
     "//content/app:for_content_tests",
     "//content/browser:for_content_tests",
     "//content/browser/background_sync:background_sync_proto",
+    "//content/browser/file_system_access:proto",
     "//content/browser/tracing/traces_internals:mojo_bindings",
     "//content/child:for_content_tests",
     "//content/gpu",
@@ -2331,6 +2333,13 @@ test("content_browsertests") {
     if (!is_java_debug) {
       proguard_enabled = true
     }
+
+    # Meet effects assets are only used by the GPU integration tests in
+    # //content/test/gpu, so do not push them to the device.
+    device_data_filters = [
+      "-//content/test/data/gpu/meet_effects/*",
+      "-//content/test/data/gpu/meet_effects_videos/*",
+    ]
 
     if (enable_chrome_android_internal) {
       data_deps += [ "//clank/build/bot/filters:content_browsertests_filters" ]
@@ -2690,7 +2699,6 @@ test("content_unittests") {
     "../browser/client_hints/client_hints_unittest.cc",
     "../browser/code_cache/dedicated_task_runner_for_resource_unittest.cc",
     "../browser/code_cache/generated_code_cache_unittest.cc",
-    "../browser/code_cache/simple_lru_cache_unittest.cc",
     "../browser/contacts/contacts_manager_impl_unittest.cc",
     "../browser/content_index/content_index_database_unittest.cc",
     "../browser/content_index/content_index_service_impl_unittest.cc",
@@ -2865,6 +2873,7 @@ test("content_unittests") {
     "../browser/renderer_host/clipboard_host_impl_unittest.cc",
     "../browser/renderer_host/code_cache_host_impl_unittest.cc",
     "../browser/renderer_host/commit_deferring_condition_runner_unittest.cc",
+    "../browser/renderer_host/crash_report_utils_unittest.cc",
     "../browser/renderer_host/cursor_manager_unittest.cc",
     "../browser/renderer_host/debug_urls_unittest.cc",
     "../browser/renderer_host/display_feature_unittest.cc",
@@ -3564,8 +3573,10 @@ test("content_unittests") {
       "//sandbox/linux:sandbox_services",
       "//sandbox/linux:sandbox_services_headers",
     ]
-    data_deps +=
-        [ "//content/utility/speech:fake_soda_presandbox_library_for_testing" ]
+    data_deps += [
+      "//content/utility/speech:fake_soda_legacy_library_for_testing",
+      "//content/utility/speech:fake_soda_presandbox_library_for_testing",
+    ]
   }
 
   if (is_linux && enable_vr) {
@@ -3716,6 +3727,7 @@ test("content_unittests") {
     sources += [
       "../browser/android/android_overlay_provider_impl_unittest.cc",
       "../browser/android/battery_metrics_unittest.cc",
+      "../browser/android/java/gin_java_bridge_dispatcher_host_unittest.cc",
       "../browser/android/java/gin_java_method_invocation_helper_unittest.cc",
       "../browser/android/java/java_type_unittest.cc",
       "../browser/android/message_payload_unittest.cc",
@@ -3738,6 +3750,7 @@ test("content_unittests") {
       "//cc/slim",
       "//components/crash/android:anr_collector_java",
       "//components/download/internal/common:internal_java",
+      "//components/origin_matcher",
       "//content/browser:fontations_name_table_ffi",
       "//content/public/android:content_java",
       "//content/public/android:content_jni_headers",

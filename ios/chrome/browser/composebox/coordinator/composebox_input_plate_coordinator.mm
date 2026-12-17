@@ -103,14 +103,13 @@ const CGFloat kSnackbarBottomMargin = 10;
 contextual_search::ContextualSearchSource ContextualSearchSourceFromEntrypoint(
     ComposeboxEntrypoint entrypoint) {
   switch (entrypoint) {
-    case ComposeboxEntrypoint::kNTPAttachImageButton: {
-      AimButtonRefactorArm arm = GetAimButtonRefactorArm();
-      CHECK(arm == AimButtonRefactorArm::kAttachImageQuickAction ||
-            arm == AimButtonRefactorArm::kImageGenerationQuickAction);
+    case ComposeboxEntrypoint::kNTPAttachImageButton:
+      CHECK(AreAimMerchandisingQuickActionsEnabled());
       return contextual_search::ContextualSearchSource::kNewTabPage;
-    }
-    case ComposeboxEntrypoint::kNTPAIMButton:
     case ComposeboxEntrypoint::kNTPImageGenerationButton:
+      CHECK(IsImageGenerationQuickActionEnabled());
+      return contextual_search::ContextualSearchSource::kNewTabPage;
+    case ComposeboxEntrypoint::kNTPAIMButton:
     case ComposeboxEntrypoint::kNTPPlusButton:
       return contextual_search::ContextualSearchSource::kNewTabPage;
     case ComposeboxEntrypoint::kNTPFakebox:
@@ -438,10 +437,7 @@ omnibox::ToolMode ToolModeForComposeboxMode(ComposeboxMode mode) {
   [_metricsRecorder recordVoiceSearchButtonUsed];
 
   if (IsVoiceSearchEvolutionPhase1Enabled()) {
-    [self stopVoiceSearchCoordinator];
-    _voiceSearchCoordinator = ios::provider::CreateVoiceSearchCoordinator(
-        _viewController, self.browser, self);
-    [_voiceSearchCoordinator start];
+    [self startVoiceSearchCoordinator];
     return;
   }
 
@@ -742,7 +738,23 @@ omnibox::ToolMode ToolModeForComposeboxMode(ComposeboxMode mode) {
   [self stopVoiceSearchCoordinator];
 }
 
+- (void)voiceSearchCoordinatorDidRequestRetry:(ChromeCoordinator*)coordinator {
+  if (!_viewController) {
+    return;
+  }
+  // Keeps this composebox and its state.
+  [self startVoiceSearchCoordinator];
+}
+
 #pragma mark - Private helpers
+
+// Starts a new Voice Search coordinator over the composebox.
+- (void)startVoiceSearchCoordinator {
+  [self stopVoiceSearchCoordinator];
+  _voiceSearchCoordinator = ios::provider::CreateVoiceSearchCoordinator(
+      _viewController, self.browser, self);
+  [_voiceSearchCoordinator start];
+}
 
 // Stops the Voice Search coordinator, if any.
 - (void)stopVoiceSearchCoordinator {

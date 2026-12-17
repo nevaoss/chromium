@@ -309,6 +309,8 @@ source_set("test_support") {
 
   # These helpers are used by tests on all platforms, including Android.
   sources = [
+    "mock_chrome_password_change_service.cc",
+    "mock_chrome_password_change_service.h",
     "password_change_delegate_mock.cc",
     "password_change_delegate_mock.h",
     "password_manager_test_util.cc",
@@ -584,9 +586,11 @@ if (!is_android) {
       "//chrome/browser/sync:factories",
       "//chrome/browser/ui/autofill",
       "//chrome/browser/ui/browser_window",
+      "//chrome/browser/ui/interaction",
       "//chrome/browser/ui/login",
       "//chrome/browser/ui/passwords",
       "//chrome/browser/ui/passwords/bubble_controllers",
+      "//chrome/browser/ui/sync",
       "//chrome/browser/ui/tabs:tab_enums",
       "//chrome/browser/ui/tabs:tab_strip",
       "//chrome/browser/ui/test:dialog",

@@ -57,6 +57,7 @@
 #include "content/browser/preloading/preloading_decider.h"
 #include "content/browser/preloading/prerender/prerender_features.h"
 #include "content/browser/preloading/prerender/prerender_final_status.h"
+#include "content/browser/renderer_host/navigation_controller_impl.h"
 #include "content/browser/renderer_host/navigator.h"
 #include "content/browser/renderer_host/render_process_host_impl.h"
 #include "content/browser/renderer_host/render_widget_host_view_base.h"
@@ -90,6 +91,7 @@
 #include "content/public/test/slow_download_http_response.h"
 #include "content/public/test/test_navigation_observer.h"
 #include "content/public/test/test_utils.h"
+#include "content/public/test/web_transport_simple_test_server.h"
 #include "content/shell/browser/shell.h"
 #include "content/shell/browser/shell_browser_context.h"
 #include "content/shell/browser/shell_content_browser_client.h"
@@ -554,6 +556,57 @@ IN_PROC_BROWSER_TEST_F(SyntheticMouseEventTest, MouseEventCoordinates) {
     SendMouseEvent("mousePressed", 15, 15, "left", true);
   }
   ASSERT_EQ("mousedown,15,15", GetMouseDownLog());
+}
+
+// A drag started with Input.dispatchMouseEvent and never released must not
+// leave the page ignoring the user's input (https://crbug.com/42323681).
+IN_PROC_BROWSER_TEST_F(SyntheticMouseEventTest,
+                       UserMouseDownCancelsUnreleasedDrag) {
+  NavigateToURLBlockUntilNavigationsComplete(shell(), GURL("about:blank"), 1);
+  Attach();
+  ASSERT_TRUE(content::ExecJs(
+      shell()->web_contents(),
+      "document.body.style.margin = '0';"
+      "document.body.innerHTML = '<div id=source draggable=true "
+      "style=\"width:100px;height:100px\">drag</div>';"
+      "dragStarted = new Promise(r => source.addEventListener('dragstart', "
+      "r, {once: true}));"
+      "dragEnded = new Promise(r => source.addEventListener('dragend', "
+      "r, {once: true}));"
+      "void 0;"));
+
+  auto send_mouse_event = [&](const std::string& type, int x, int y,
+                              int buttons) {
+    base::DictValue params;
+    params.Set("type", type);
+    params.Set("x", x);
+    params.Set("y", y);
+    params.Set("button", "left");
+    params.Set("buttons", buttons);
+    params.Set("clickCount", 1);
+    SendCommandSync("Input.dispatchMouseEvent", std::move(params));
+  };
+  send_mouse_event("mouseMoved", 50, 50, 0);
+  send_mouse_event("mousePressed", 50, 50, 1);
+  send_mouse_event("mouseMoved", 60, 60, 1);
+  send_mouse_event("mouseMoved", 150, 150, 1);
+  ASSERT_EQ(true, content::EvalJs(shell()->web_contents(),
+                                  "dragStarted.then(() => true)"));
+
+  // A user click (not from CDP) cancels the drag.
+  content::SimulateMouseClickAt(shell()->web_contents(), 0,
+                                blink::WebMouseEvent::Button::kLeft,
+                                gfx::Point(150, 150));
+  EXPECT_EQ(true, content::EvalJs(shell()->web_contents(),
+                                  "dragEnded.then(() => true)"));
+
+  // The page handles user input again.
+  InitMouseDownLog();
+  content::SimulateMouseClickAt(shell()->web_contents(), 0,
+                                blink::WebMouseEvent::Button::kLeft,
+                                gfx::Point(150, 150));
+  EXPECT_TRUE(
+      base::test::RunUntil([&]() { return !GetMouseDownLog().empty(); }));
 }
 
 IN_PROC_BROWSER_TEST_F(SyntheticMouseEventTest, MouseEventCoordinatesWithZoom) {
@@ -3722,6 +3775,224 @@ IN_PROC_BROWSER_TEST_F(DevToolsProtocolTest, ReloadBlankPage) {
   Attach();
   SendCommandAsync("Page.reload");
   // Should not crash at this point.
+}
+
+// Tests the form repost dialog for Page.reload with `checkForRepost`.
+class PageReloadRepostTest : public DevToolsProtocolTest {
+ protected:
+  void SetUpOnMainThread() override {
+    DevToolsProtocolTest::SetUpOnMainThread();
+    // Browser tests disable the form repost dialog by default.
+    show_repost_dialog_.emplace();
+  }
+
+  void TearDownOnMainThread() override {
+    show_repost_dialog_.reset();
+    DevToolsProtocolTest::TearDownOnMainThread();
+  }
+
+  // WebContentsDelegate:
+  bool ShowRepostFormWarningDialog(WebContents* source) override {
+    ++repost_form_warning_count_;
+    return can_show_repost_form_warning_;
+  }
+
+  NavigationControllerImpl& controller() {
+    return static_cast<NavigationControllerImpl&>(
+        shell()->web_contents()->GetController());
+  }
+
+  ReloadType pending_reload() { return controller().pending_reload_; }
+
+  // Navigates the page with a POST request.
+  void SubmitPostForm() {
+    ASSERT_TRUE(embedded_test_server()->Start());
+    ASSERT_TRUE(
+        NavigateToURL(shell(), embedded_test_server()->GetURL("/title1.html")));
+    TestNavigationObserver observer(shell()->web_contents());
+    ASSERT_TRUE(ExecJs(
+        shell(), JsReplace("const form = document.createElement('form');"
+                           "form.method = 'POST';"
+                           "form.action = $1;"
+                           "document.body.appendChild(form);"
+                           "form.submit();",
+                           embedded_test_server()->GetURL("/title2.html"))));
+    observer.Wait();
+    ASSERT_TRUE(controller().GetLastCommittedEntry()->GetHasPostData());
+  }
+
+  // Attaches to the tab target and then to the frame target, as the DevTools
+  // UI does. Returns the session id of the frame target.
+  std::string AttachToTabTargetAndGetFrameSessionId() {
+    AttachToTabTarget(shell()->web_contents());
+    shell()->web_contents()->SetDelegate(this);
+
+    base::DictValue discover_params;
+    discover_params.Set("discover", true);
+    SendCommandSync("Target.setDiscoverTargets", std::move(discover_params));
+    std::string target_id;
+    while (target_id.empty()) {
+      base::DictValue created =
+          WaitForNotification("Target.targetCreated", true);
+      if (*created.FindStringByDottedPath("targetInfo.type") == "page") {
+        target_id = *created.FindStringByDottedPath("targetInfo.targetId");
+      }
+    }
+
+    base::DictValue attach_params;
+    attach_params.Set("targetId", target_id);
+    attach_params.Set("flatten", true);
+    const base::DictValue* result =
+        SendCommandSync("Target.attachToTarget", std::move(attach_params));
+    CHECK(result);
+    return *result->FindString("sessionId");
+  }
+
+  // Sends Page.reload with `checkForRepost` and with a script that sets
+  // `window.injected`. Does not wait for the response. The renderer runs the
+  // script only if the Page domain is enabled, thus this enables it first.
+  void SendReloadWithRepostCheck(const std::string& session_id = "") {
+    SendSessionCommand("Page.enable", base::DictValue(), session_id,
+                       /*wait=*/true);
+    responses_before_reload_ = received_responses_count();
+    base::DictValue params;
+    params.Set("checkForRepost", true);
+    params.Set("scriptToEvaluateOnLoad", "window.injected = true;");
+    SendSessionCommand("Page.reload", std::move(params), session_id,
+                       /*wait=*/false);
+  }
+
+  // Accepts the form repost dialog and waits for the reload and for the
+  // response to Page.reload.
+  void AcceptDialogAndWaitForReload() {
+    TestNavigationObserver observer(shell()->web_contents());
+    controller().ContinuePendingReload();
+    observer.Wait();
+    EXPECT_TRUE(observer.last_navigation_succeeded());
+    ASSERT_TRUE(base::test::RunUntil([&]() {
+      return received_responses_count() == responses_before_reload_ + 1;
+    }));
+    EXPECT_TRUE(result());
+    EXPECT_FALSE(error());
+  }
+
+  int repost_form_warning_count_ = 0;
+  // False simulates an embedder that cannot show the dialog.
+  bool can_show_repost_form_warning_ = true;
+  // The number of responses before the last Page.reload command.
+  int responses_before_reload_ = 0;
+
+ private:
+  std::optional<NavigationControllerImpl::ScopedShowRepostDialogForTesting>
+      show_repost_dialog_;
+};
+
+// Without `checkForRepost`, Page.reload shows no dialog.
+IN_PROC_BROWSER_TEST_F(PageReloadRepostTest, NoDialogByDefault) {
+  SubmitPostForm();
+  Attach();
+
+  TestNavigationObserver observer(shell()->web_contents());
+  SendCommandSync("Page.reload");
+  observer.Wait();
+  EXPECT_EQ(0, repost_form_warning_count_);
+  EXPECT_TRUE(observer.last_navigation_succeeded());
+  EXPECT_TRUE(controller().GetLastCommittedEntry()->GetHasPostData());
+}
+
+// If the user accepts the dialog, the reload commits and the script runs.
+IN_PROC_BROWSER_TEST_F(PageReloadRepostTest, AcceptDialogRunsScript) {
+  SubmitPostForm();
+  Attach();
+
+  SendReloadWithRepostCheck();
+  EXPECT_EQ(1, repost_form_warning_count_);
+  // The reload and the response wait for the user.
+  EXPECT_FALSE(controller().GetPendingEntry());
+  EXPECT_EQ(responses_before_reload_, received_responses_count());
+
+  AcceptDialogAndWaitForReload();
+  EXPECT_TRUE(controller().GetLastCommittedEntry()->GetHasPostData());
+  EXPECT_EQ(true, EvalJs(shell(), "window.injected === true"));
+}
+
+// If the user cancels the dialog, Page.reload fails and a subsequent reload
+// does not run the script.
+IN_PROC_BROWSER_TEST_F(PageReloadRepostTest, CancelDialogDropsScript) {
+  SubmitPostForm();
+  Attach();
+
+  SendReloadWithRepostCheck();
+  EXPECT_EQ(1, repost_form_warning_count_);
+  EXPECT_EQ(responses_before_reload_, received_responses_count());
+
+  controller().CancelPendingReload();
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return received_responses_count() == responses_before_reload_ + 1;
+  }));
+  EXPECT_TRUE(error());
+  EXPECT_FALSE(controller().GetPendingEntry());
+
+  TestNavigationObserver observer(shell()->web_contents());
+  ExecuteScriptAsync(shell(), "location.reload();");
+  observer.Wait();
+  EXPECT_TRUE(observer.last_navigation_succeeded());
+  EXPECT_EQ(false, EvalJs(shell(), "'injected' in window"));
+}
+
+// A reload without `checkForRepost` replaces a pending repost. The first
+// Page.reload fails and the second Page.reload starts the reload.
+IN_PROC_BROWSER_TEST_F(PageReloadRepostTest, ReloadReplacesPendingRepost) {
+  SubmitPostForm();
+  Attach();
+
+  SendReloadWithRepostCheck();
+  EXPECT_EQ(1, repost_form_warning_count_);
+  EXPECT_EQ(ReloadType::NORMAL, pending_reload());
+
+  TestNavigationObserver observer(shell()->web_contents());
+  SendCommandAsync("Page.reload");
+  EXPECT_EQ(ReloadType::NONE, pending_reload());
+  observer.Wait();
+  EXPECT_TRUE(observer.last_navigation_succeeded());
+  // One response for each Page.reload command.
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return received_responses_count() == responses_before_reload_ + 2;
+  }));
+  EXPECT_EQ(1, repost_form_warning_count_);
+
+  // The dialog of the first command has no effect now.
+  controller().ContinuePendingReload();
+  EXPECT_FALSE(controller().GetPendingEntry());
+}
+
+// If the embedder cannot show the dialog, Page.reload fails and does not
+// wait.
+IN_PROC_BROWSER_TEST_F(PageReloadRepostTest, DialogNotSupported) {
+  SubmitPostForm();
+  Attach();
+  can_show_repost_form_warning_ = false;
+
+  SendReloadWithRepostCheck();
+  EXPECT_EQ(1, repost_form_warning_count_);
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return received_responses_count() == responses_before_reload_ + 1;
+  }));
+  EXPECT_TRUE(error());
+  EXPECT_FALSE(controller().GetPendingEntry());
+}
+
+// The DevTools UI sends Page.reload through a child session of the tab target.
+IN_PROC_BROWSER_TEST_F(PageReloadRepostTest, TabTargetChildSession) {
+  SubmitPostForm();
+  const std::string session_id = AttachToTabTargetAndGetFrameSessionId();
+
+  SendReloadWithRepostCheck(session_id);
+  EXPECT_EQ(1, repost_form_warning_count_);
+  EXPECT_EQ(responses_before_reload_, received_responses_count());
+
+  AcceptDialogAndWaitForReload();
+  EXPECT_EQ(true, EvalJs(shell(), "window.injected === true"));
 }
 
 IN_PROC_BROWSER_TEST_F(DevToolsProtocolTest, EvaluateInBlankPage) {
@@ -7934,6 +8205,111 @@ IN_PROC_BROWSER_TEST_F(DevToolsProtocolPrerenderTracingTest,
   EXPECT_EQ(true, main_frame->FindBool("isOutermostMainFrame"));
   EXPECT_EQ(true, main_frame->FindBool("isInPrimaryMainFrame"));
   EXPECT_EQ(true, main_frame->FindBool("isOpaqueOrigin"));
+}
+
+class WebTransportDevToolsProtocolTest : public DevToolsProtocolTest {
+ public:
+  WebTransportDevToolsProtocolTest() { server_.Start(); }
+
+  void SetUpCommandLine(base::CommandLine* command_line) override {
+    DevToolsProtocolTest::SetUpCommandLine(command_line);
+    server_.SetUpCommandLine(command_line);
+  }
+
+ protected:
+  int port() const { return server_.server_address().port(); }
+
+  void SetWebTransportOfflineRule(bool offline) {
+    base::ListValue rules;
+    if (offline) {
+      base::DictValue rule;
+      rule.Set("urlPattern", "https://localhost:*");
+      rule.Set("latency", 0);
+      rule.Set("downloadThroughput", -1);
+      rule.Set("uploadThroughput", -1);
+      rule.Set("offline", true);
+      rules.Append(std::move(rule));
+    }
+    base::DictValue params;
+    params.Set("matchedNetworkConditions", std::move(rules));
+    SendCommandSync("Network.emulateNetworkConditionsByRule",
+                    std::move(params));
+  }
+
+ private:
+  WebTransportSimpleTestServer server_;
+};
+
+IN_PROC_BROWSER_TEST_F(WebTransportDevToolsProtocolTest,
+                       WebTransportOfflineByRuleWithoutNetworkEnable) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  GURL url = embedded_test_server()->GetURL("localhost", "/title1.html");
+  EXPECT_TRUE(NavigateToURL(shell(), url));
+  Attach();
+
+  SetWebTransportOfflineRule(/*offline=*/true);
+
+  const std::string connect_script = JsReplace(
+      R"(
+        (async () => {
+          try {
+            const wt = new WebTransport('https://localhost:' + $1 + '/echo');
+            await wt.ready;
+            wt.close();
+            return 'connected';
+          } catch (e) {
+            return e.name;
+          }
+        })()
+      )",
+      port());
+  EXPECT_EQ("WebTransportError", EvalJs(shell(), connect_script));
+
+  SetWebTransportOfflineRule(/*offline=*/false);
+  EXPECT_EQ("connected", EvalJs(shell(), connect_script));
+}
+
+IN_PROC_BROWSER_TEST_F(WebTransportDevToolsProtocolTest,
+                       WebTransportOfflineByRuleInWorkerWithoutNetworkEnable) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  GURL url = embedded_test_server()->GetURL("localhost", "/title1.html");
+  EXPECT_TRUE(NavigateToURL(shell(), url));
+  Attach();
+
+  SetWebTransportOfflineRule(/*offline=*/true);
+
+  const std::string worker_connect_script = JsReplace(
+      R"(
+        new Promise((resolve) => {
+          const code = `
+            self.onmessage = async (e) => {
+              try {
+                const wt = new WebTransport(
+                    'https://localhost:' + e.data + '/echo');
+                await wt.ready;
+                wt.close();
+                self.postMessage('connected');
+              } catch (err) {
+                self.postMessage(err.name);
+              }
+            };
+          `;
+          const blobUrl = URL.createObjectURL(
+              new Blob([code], {type: 'application/javascript'}));
+          const worker = new Worker(blobUrl);
+          worker.onmessage = (e) => {
+            worker.terminate();
+            URL.revokeObjectURL(blobUrl);
+            resolve(e.data);
+          };
+          worker.postMessage($1);
+        })
+      )",
+      port());
+  EXPECT_EQ("WebTransportError", EvalJs(shell(), worker_connect_script));
+
+  SetWebTransportOfflineRule(/*offline=*/false);
+  EXPECT_EQ("connected", EvalJs(shell(), worker_connect_script));
 }
 
 }  // namespace content

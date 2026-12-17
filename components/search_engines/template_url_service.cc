@@ -1536,11 +1536,11 @@ void TemplateURLService::RepairPrepopulatedSearchEngines() {
     default_search_provider_ = nullptr;
   }
 
-  std::vector<std::unique_ptr<TemplateURLData>> prepopulated_urls =
+  TemplateURLPrepopulateData::PrepopulatedEngineVector prepopulated_engines =
       prepopulate_data_resolver_->GetPrepopulatedEngines();
-  DCHECK(!prepopulated_urls.empty());
+  CHECK(!prepopulated_engines.empty());
   ActionsFromCurrentData actions(CreateActionsFromCurrentPrepopulateData(
-      &prepopulated_urls, template_urls_, default_search_provider_,
+      prepopulated_engines, template_urls_, default_search_provider_,
       prepopulate_data_resolver_.get()));
 
   // Remove items.
@@ -2371,9 +2371,8 @@ std::string TemplateURLService::GetSessionToken() {
   if (current_time > token_expiration_time_) {
     std::array<uint8_t, 12> raw_data;
     base::RandBytes(raw_data);
-    base::Base64UrlEncode(raw_data,
-                          base::Base64UrlEncodePolicy::INCLUDE_PADDING,
-                          &current_token_);
+    current_token_ = base::Base64UrlEncode(
+        raw_data, base::Base64UrlEncodePolicy::INCLUDE_PADDING);
   }
 
   // Extend expiration time another 60 seconds.

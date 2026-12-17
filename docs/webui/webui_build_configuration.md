@@ -275,9 +275,9 @@ ts_deps: List of ts_library() dependencies to generate path mappings for.
 manifest_files: Optional parameter. List of manifest files (e.g. from
                 generate_mojo_manifest() or ts_library() targets) whose listed
                 .js files should be mapped to their corresponding .d.ts files
-                using the `dts_dir` (or `base_dir`) and optional `url_prefix`
-                recorded in each manifest. Must be specified together with
-                `manifest_deps`.
+                using the `dts_dir` (or `base_dir`) and optional
+                `import_path_prefix` recorded in each manifest. Must be
+                specified together with `manifest_deps`.
 manifest_deps: Optional parameter. Targets generating |manifest_files|. Must be
                specified together with `manifest_files`.
 webui_context_type: What import scheme(s) should be mapped for the UI. Options:
@@ -628,11 +628,58 @@ generate_zip("build_zip") {
 }
 ```
 
+### **webui_mojo_library**
+
+This rule compiles and (when `optimize_webui = true`) minifies the
+`.mojom-webui.ts` bindings produced by a sibling `mojom()` target configured
+with `webui_module_path = "REPO_PATHS"`, and outputs a manifest
+(`$target_gen_dir/${target_name}_manifest.json`) aggregating its own
+`.mojom-webui.js` files and those of any transitive `webui_mojo_library()`
+dependencies. The target must be named `<mojo_target_name>_webui` matching
+`mojo_target_name` (e.g. `mojo_bindings_webui` for `mojom("mojo_bindings")`).
+
+#### **Arguments**
+```
+mojo_target_name: Required parameter. The name of the sibling `mojom()` target
+                  in the same `BUILD.gn` file (e.g. `"mojo_bindings"`). The
+                  `webui_mojo_library()` target itself must be named
+                  `"<mojo_target_name>_webui"`.
+mojo_target_deps: Optional parameter. List of `mojom()` target labels that the
+                  sibling `mojom()` target depends on (typically shared via a
+                  `mojo_deps` variable with the `mojom()` target's
+                  `public_deps`). Shared Mojo targets listed in
+                  `//ui/webui/resources/mojo/shared_mojo_targets.gni` are
+                  automatically filtered out, while other Mojo dependencies are
+                  mapped to their corresponding `<name>_webui`
+                  `webui_mojo_library()` targets.
+```
+
+#### **Example**
+```python
+import("//mojo/public/tools/bindings/mojom.gni")
+import("//ui/webui/resources/tools/webui_mojo_library.gni")
+
+mojo_deps = [ "//mojo/public/mojom/base" ]
+
+mojom("mojo_bindings") {
+  sources = [ "my_webui.mojom" ]
+  public_deps = mojo_deps
+  webui_module_path = "REPO_PATHS"
+}
+
+webui_mojo_library("mojo_bindings_webui") {
+  mojo_target_name = "mojo_bindings"
+  mojo_target_deps = mojo_deps
+}
+```
+
 ### **generate_mojo_manifest**
 
 This rule writes a JSON manifest file (`entries` containing `base_dir`,
-`dts_dir`, optional `url_prefix`, and `files`) combining a target's own Mojo JS
-files with the entries from any dependent Mojo manifests (`dep_manifests`).
+`dts_dir`, optional `import_path_prefix` and `serve_path_prefix`, and `files`)
+combining a target's own Mojo JS files with the entries from any dependent Mojo
+manifests (`dep_manifests`). Used internally by `webui_mojo_library()` and
+`//ui/webui/resources/mojo:mojo_manifest`.
 
 #### **Arguments**
 ```
@@ -641,9 +688,18 @@ base_dir: Optional parameter (required when `in_files` is specified). Base
           directory containing files listed in `in_files`.
 dts_dir: Optional parameter. Directory containing the `.d.ts` files emitted by
          `ts_library()` for `in_files`. Defaults to `base_dir`.
-url_prefix: Optional parameter. Import/resource URL prefix prepended to each
-            entry in `in_files` (e.g. the target's repository-relative
-            directory).
+import_path_prefix: Optional parameter. Prefix prepended to each entry in
+                    `in_files` to form the module specifier used in `import`
+                    statements (e.g. the target's repository-relative
+                    directory), as well as the default GRD/served path when
+                    packaged into a WebUI's own GRD.
+serve_path_prefix: Optional parameter. Served URL/path prefix override. Should
+                   only be set when files in `in_files` are served from a
+                   different runtime location than
+                   `/<import_path_prefix>/<file>` (or `/<file>` when
+                   `import_path_prefix` is unset), e.g. `"//resources/mojo"`
+                   for shared Mojo bindings served from
+                   `chrome://resources/mojo/`.
 in_files: Optional parameter. List of `.js` file paths relative to `base_dir`
           and `dts_dir` produced by the current target.
 dep_manifests: Optional parameter. List of manifest files from dependent
@@ -662,7 +718,7 @@ import("//ui/webui/resources/tools/generate_mojo_manifest.gni")
 generate_mojo_manifest("my_mojo_manifest") {
   out_manifest = "$target_gen_dir/my_mojo_manifest.json"
   base_dir = "$target_gen_dir/tsc"
-  url_prefix = rebase_path(target_gen_dir, root_gen_dir)
+  import_path_prefix = rebase_path(target_gen_dir, root_gen_dir)
   in_files = [ "my_webui.mojom-webui.js" ]
   public_deps = [ ":build_ts" ]
 }

@@ -19,7 +19,6 @@
 #import "ios/chrome/browser/shared/public/snackbar/snackbar_constants.h"
 #import "ios/chrome/browser/shared/public/snackbar/snackbar_message.h"
 #import "ios/chrome/grit/ios_strings.h"
-#import "ios/web/public/test/fakes/fake_web_state.h"
 #import "ios/web/public/test/web_task_environment.h"
 #import "testing/gtest/include/gtest/gtest.h"
 #import "testing/gtest_mac.h"
@@ -68,11 +67,9 @@ class ActorOverlayCoordinatorTest : public PlatformTest {
 // Test that `start()` and `stop()` correctly add/remove the child view
 // controller and its view.
 TEST_F(ActorOverlayCoordinatorTest, StartAndStopLifecycle) {
-  web::FakeWebState fake_web_state;
   ActorOverlayCoordinator* coordinator = [[ActorOverlayCoordinator alloc]
       initWithBaseViewController:base_view_controller_
-                         browser:browser_.get()
-                        webState:&fake_web_state];
+                         browser:browser_.get()];
 
   EXPECT_NE(coordinator, nil);
 
@@ -104,11 +101,9 @@ TEST_F(ActorOverlayCoordinatorTest, StartAndStopLifecycle) {
 // Test that calling `start()` multiple times consecutively does not result in
 // duplicate child view controllers or duplicate subviews.
 TEST_F(ActorOverlayCoordinatorTest, StartReentrance) {
-  web::FakeWebState fake_web_state;
   ActorOverlayCoordinator* coordinator = [[ActorOverlayCoordinator alloc]
       initWithBaseViewController:base_view_controller_
-                         browser:browser_.get()
-                        webState:&fake_web_state];
+                         browser:browser_.get()];
 
   EXPECT_NE(coordinator, nil);
 
@@ -133,16 +128,14 @@ TEST_F(ActorOverlayCoordinatorTest, StartReentrance) {
   EXPECT_FALSE([base_view_controller_.view.subviews containsObject:child.view]);
 }
 
-// Tests that tapping the scrim presents the snackbar with the expected title
-// and standard duration, deduplicates repeated taps until dismissed, and
-// dismisses the snackbar on `stop`.
+// Tests that `showInteractionLimitedSnackbar` and scrim taps present the
+// snackbar with the expected title and standard duration, deduplicate repeated
+// requests until dismissed, and dismiss the snackbar on `stop`.
 TEST_F(ActorOverlayCoordinatorTest,
-       ScrimTapShowsSnackbarDeduplicatesAndDismissesOnStop) {
-  web::FakeWebState fake_web_state;
+       ShowInteractionLimitedSnackbarDeduplicatesAndDismissesOnStop) {
   ActorOverlayCoordinator* coordinator = [[ActorOverlayCoordinator alloc]
       initWithBaseViewController:base_view_controller_
-                         browser:browser_.get()
-                        webState:&fake_web_state];
+                         browser:browser_.get()];
   [coordinator start];
 
   ActorOverlayViewController* overlay_vc =
@@ -169,22 +162,110 @@ TEST_F(ActorOverlayCoordinatorTest,
   ASSERT_NE(captured_message, nil);
   ASSERT_NE(captured_message.completionHandler, nil);
 
-  // Repeated taps while visible are ignored.
+  // Repeated requests while visible are ignored.
+  [coordinator showInteractionLimitedSnackbar];
   [overlay_vc.delegate actorOverlayViewControllerDidTapScrim:overlay_vc];
   EXPECT_OCMOCK_VERIFY(mock_snackbar_handler_);
 
-  // Once dismissed via `completionHandler`, a subsequent tap presents again.
+  // Once dismissed via `completionHandler`, a subsequent request presents
+  // again.
   captured_message.completionHandler(NO);
   OCMExpect([mock_snackbar_handler_ showSnackbarMessage:[OCMArg any]]);
-  [overlay_vc.delegate actorOverlayViewControllerDidTapScrim:overlay_vc];
+  [coordinator showInteractionLimitedSnackbar];
   EXPECT_OCMOCK_VERIFY(mock_snackbar_handler_);
 
-  // Stopping the coordinator while visible dismisses the snackbar and clears
-  // `overlay_vc.delegate`.
+  // Stopping the coordinator while visible dismisses the snackbar, clears
+  // `overlay_vc.delegate`, and ignores further requests after `stop`.
   OCMExpect([mock_snackbar_handler_ dismissSnackbarWithMessage:expected_title
                                                       animated:YES]);
   [coordinator stop];
   EXPECT_EQ(overlay_vc.delegate, nil);
+  [coordinator showInteractionLimitedSnackbar];
+  EXPECT_OCMOCK_VERIFY(mock_snackbar_handler_);
+}
+
+// Tests that `scrimVisible` defaults to `YES`, can be configured to `NO` before
+// `-start`, and ignores scrim taps while hidden.
+TEST_F(ActorOverlayCoordinatorTest,
+       ScrimVisibleDefaultsToYesAndCanBeConfiguredBeforeStart) {
+  ActorOverlayCoordinator* coordinator = [[ActorOverlayCoordinator alloc]
+      initWithBaseViewController:base_view_controller_
+                         browser:browser_.get()];
+  EXPECT_TRUE(coordinator.scrimVisible);
+
+  coordinator.scrimVisible = NO;
+  [coordinator start];
+
+  ActorOverlayViewController* overlay_vc =
+      base::apple::ObjCCastStrict<ActorOverlayViewController>(
+          base_view_controller_.childViewControllers.firstObject);
+  ASSERT_NE(overlay_vc, nil);
+  EXPECT_FALSE(overlay_vc.scrimVisible);
+
+  // Scrim taps and direct snackbar requests are ignored when `scrimVisible` is
+  // `NO`.
+  [overlay_vc.delegate actorOverlayViewControllerDidTapScrim:overlay_vc];
+  [coordinator showInteractionLimitedSnackbar];
+  EXPECT_OCMOCK_VERIFY(mock_snackbar_handler_);
+
+  [coordinator stop];
+}
+
+// Tests that toggling `scrimVisible` updates the view controller, dismisses any
+// presented interaction-limited snackbar when set to `NO`, and re-enables scrim
+// tap handling when set back to `YES`.
+TEST_F(ActorOverlayCoordinatorTest,
+       SetScrimVisibleUpdatesViewControllerAndDismissesSnackbar) {
+  ActorOverlayCoordinator* coordinator = [[ActorOverlayCoordinator alloc]
+      initWithBaseViewController:base_view_controller_
+                         browser:browser_.get()];
+  [coordinator start];
+
+  ActorOverlayViewController* overlay_vc =
+      base::apple::ObjCCastStrict<ActorOverlayViewController>(
+          base_view_controller_.childViewControllers.firstObject);
+  ASSERT_NE(overlay_vc, nil);
+  EXPECT_TRUE(overlay_vc.scrimVisible);
+
+  NSString* expected_title = l10n_util::GetNSString(
+      IDS_IOS_ACTOR_OVERLAY_INTERACTION_LIMITED_SNACKBAR);
+  __block SnackbarMessage* first_message = nil;
+  OCMExpect([mock_snackbar_handler_
+      showSnackbarMessage:[OCMArg checkWithBlock:^BOOL(SnackbarMessage* msg) {
+        first_message = msg;
+        return YES;
+      }]]);
+  [overlay_vc.delegate actorOverlayViewControllerDidTapScrim:overlay_vc];
+  EXPECT_OCMOCK_VERIFY(mock_snackbar_handler_);
+  ASSERT_NE(first_message, nil);
+
+  // Hiding the scrim forwards the state and dismisses the active snackbar.
+  OCMExpect([mock_snackbar_handler_ dismissSnackbarWithMessage:expected_title
+                                                      animated:YES]);
+  coordinator.scrimVisible = NO;
+  EXPECT_FALSE(overlay_vc.scrimVisible);
+  EXPECT_OCMOCK_VERIFY(mock_snackbar_handler_);
+
+  // Tapping while hidden is a no-op.
+  [overlay_vc.delegate actorOverlayViewControllerDidTapScrim:overlay_vc];
+  EXPECT_OCMOCK_VERIFY(mock_snackbar_handler_);
+
+  // Showing the scrim again re-enables snackbar presentation on tap.
+  coordinator.scrimVisible = YES;
+  EXPECT_TRUE(overlay_vc.scrimVisible);
+  OCMExpect([mock_snackbar_handler_ showSnackbarMessage:[OCMArg any]]);
+  [overlay_vc.delegate actorOverlayViewControllerDidTapScrim:overlay_vc];
+  EXPECT_OCMOCK_VERIFY(mock_snackbar_handler_);
+
+  // A delayed completion from the previously dismissed snackbar must not clear
+  // the newly presented snackbar.
+  first_message.completionHandler(NO);
+  [overlay_vc.delegate actorOverlayViewControllerDidTapScrim:overlay_vc];
+  EXPECT_OCMOCK_VERIFY(mock_snackbar_handler_);
+
+  OCMExpect([mock_snackbar_handler_ dismissSnackbarWithMessage:expected_title
+                                                      animated:YES]);
+  [coordinator stop];
   EXPECT_OCMOCK_VERIFY(mock_snackbar_handler_);
 }
 

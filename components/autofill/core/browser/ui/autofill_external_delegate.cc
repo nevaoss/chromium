@@ -628,13 +628,8 @@ void AutofillExternalDelegate::AttemptToDisplayAutofillSuggestions(
   // the same place relative to the field after the update.
   const bool prefer_prev_arrow_side_on_suggestions_update = show_tabbed_popup;
 
-  PopupAnchorType anchor_type =
+  const PopupAnchorType anchor_type =
       should_use_caret_bounds ? PopupAnchorType::kCaret : default_anchor_type;
-#if BUILDFLAG(IS_ANDROID)
-  if (is_at_memory) {
-    anchor_type = PopupAnchorType::kAtMemoryBottomSheet;
-  }
-#endif
 
   AutofillClient::PopupOpenArgs open_args(
       last_query_.form_id, trigger_field->global_id(),
@@ -719,9 +714,11 @@ void AutofillExternalDelegate::OnSuggestionsShown(
                    SuggestionType::kAutocompleteEntry)) {
       OnAutofillAvailabilityEvent(
           mojom::AutofillSuggestionAvailability::kAutocompleteAvailable);
-      if (autofill_metrics::ShouldLogAutofillSuggestionShown(trigger_source_)) {
-        AutofillMetrics::OnAutocompleteSuggestionsShown(suggestions);
-      }
+    }
+
+    if (shown_suggestion_types.contains(SuggestionType::kAutocompleteEntry) &&
+        autofill_metrics::ShouldLogAutofillSuggestionShown(trigger_source_)) {
+      AutofillMetrics::OnAutocompleteSuggestionsShown(suggestions);
     }
 
     if (shown_suggestion_types.contains(
@@ -1029,16 +1026,9 @@ void AutofillExternalDelegate::DidAcceptSuggestion(
     case SuggestionType::kManageIban:
     case SuggestionType::kManageLoyaltyCard:
     case SuggestionType::kManageOffers:
-    case SuggestionType::kManageEnhancedAutofill: {
+    case SuggestionType::kManageEnhancedAutofill:
       manager_->client().ShowAutofillSettings(suggestion.type);
-      // Keep the bottom sheet open on Android if triggered from AtMemory.
-      if constexpr (BUILDFLAG(IS_ANDROID)) {
-        if (IsAtMemoryTriggerSource(trigger_source_)) {
-          return;
-        }
-      }
       break;
-    }
     case SuggestionType::kUndo:
       manager_->UndoAutofill(mojom::ActionPersistence::kFill, effective_form_id,
                              effective_field_id);
@@ -1105,7 +1095,7 @@ void AutofillExternalDelegate::DidAcceptSuggestion(
       }
       const bool will_fill_sensitive_info = WillFillSensitiveAttributes(
           *entity, *form_structure, autofill_field->section(),
-          manager_->client().GetAppLocale().tag_string());
+          manager_->client().GetAppLocale());
 
       // The loading dialog is displayed when the user successfully
       // authenticates and the entity is fetched from server. It is closed when
@@ -1556,7 +1546,7 @@ void AutofillExternalDelegate::PreviewAddressFieldByFieldFillingSuggestion(
   }
   const auto& [filling_value, select_text, filling_type] =
       GetFillingValueAndTypeForProfile(
-          profile, std::string(manager_->client().GetAppLocale().tag_string()),
+          profile, manager_->client().GetAppLocale(),
           *suggestion.field_by_field_filling_type_used, *trigger_field,
           manager_->client().GetAddressNormalizer());
   if (!filling_value.empty()) {
@@ -1580,7 +1570,7 @@ void AutofillExternalDelegate::FillAddressFieldByFieldFillingSuggestion(
   }
   const auto& [filling_value, select_text, filling_type] =
       GetFillingValueAndTypeForProfile(
-          profile, std::string(manager_->client().GetAppLocale().tag_string()),
+          profile, manager_->client().GetAppLocale(),
           *suggestion.field_by_field_filling_type_used, *trigger_field,
           manager_->client().GetAddressNormalizer());
   if (!filling_value.empty()) {

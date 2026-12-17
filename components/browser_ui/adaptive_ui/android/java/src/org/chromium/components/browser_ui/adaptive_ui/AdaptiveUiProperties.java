@@ -12,9 +12,12 @@ import androidx.annotation.IntDef;
 
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
+import org.chromium.components.browser_ui.bottomsheet.BottomSheetController.SheetState;
+import org.chromium.components.browser_ui.bottomsheet.UserCriticalFeature;
 import org.chromium.ui.modelutil.PropertyKey;
 import org.chromium.ui.modelutil.PropertyModel.ReadableBooleanPropertyKey;
 import org.chromium.ui.modelutil.PropertyModel.ReadableFloatPropertyKey;
+import org.chromium.ui.modelutil.PropertyModel.ReadableIntDefPropertyKey;
 import org.chromium.ui.modelutil.PropertyModel.ReadableIntPropertyKey;
 import org.chromium.ui.modelutil.PropertyModel.ReadableObjectPropertyKey;
 import org.chromium.ui.modelutil.PropertyModel.WritableBooleanPropertyKey;
@@ -28,17 +31,62 @@ import java.lang.annotation.Target;
 
 /**
  * Shared model properties for an {@link AdaptiveUiEntry} presented as a bottom sheet or a modal
- * dialog.
+ * dialog. The model holds what the entry shows, its {@link #DELEGATE} (lifecycle and button events)
+ * and its container-specific options; {@link AdaptiveUiEntry} holds where the entry may be shown
+ * (scope and allowed containers).
  *
  * <p>Features should handle each user response once. Handle the primary button, and a secondary
  * button with {@link SecondaryButtonBehavior#ACTION_THEN_DISMISS} or {@link
- * SecondaryButtonBehavior#ACTION_THEN_STAY_OPEN}, in {@link #ON_PRIMARY_BUTTON_CLICKED} and {@link
- * #ON_SECONDARY_BUTTON_CLICKED}. Handle closes that run no callback, such as the close ('X') button
- * or a {@link SecondaryButtonBehavior#CLOSE} button (reported as {@link
- * DismissReason#SECONDARY_ACTION}), in {@link AdaptiveUiObserver#onDismissed}.
+ * SecondaryButtonBehavior#ACTION_THEN_STAY_OPEN}, in {@link Delegate#onPrimaryButtonClicked} and
+ * {@link Delegate#onSecondaryButtonClicked}. Handle closes that run no button callback, such as the
+ * close ('X') button or a {@link SecondaryButtonBehavior#CLOSE} button (reported as {@link
+ * DismissReason#SECONDARY_ACTION}), in {@link Delegate#onDismissed}.
  */
 @NullMarked
 public class AdaptiveUiProperties {
+    /**
+     * Receives an entry's lifecycle and button events. Every method has an empty default, so a
+     * feature only overrides what it needs.
+     */
+    public interface Delegate {
+        /**
+         * Runs at most once per {@link AdaptiveUiController#show}, when the container starts
+         * showing the entry (a dialog right after it is shown, a sheet once it takes the entry's
+         * content). Receives the {@link AdaptiveUiContainer} that presents the entry. Not run if
+         * the entry is closed while it still waits in a queue, and not run again if the container
+         * temporarily hides the entry and shows it again.
+         */
+        default void onShown(@AdaptiveUiContainer int container) {}
+
+        /**
+         * Runs when the primary button is clicked, before the framework closes the entry (unless
+         * {@link AdaptiveUiProperties#PRIMARY_BUTTON_KEEPS_OPEN} is {@code true}).
+         */
+        default void onPrimaryButtonClicked() {}
+
+        /**
+         * Runs when the secondary button is clicked for {@link
+         * SecondaryButtonBehavior#ACTION_THEN_DISMISS} (before the framework closes the entry) and
+         * {@link SecondaryButtonBehavior#ACTION_THEN_STAY_OPEN}. Not run for {@link
+         * SecondaryButtonBehavior#CLOSE} or when the close ('X') button is clicked.
+         */
+        default void onSecondaryButtonClicked() {}
+
+        /**
+         * Runs exactly once per {@link AdaptiveUiController#show}, when the entry is closed,
+         * whether or not it was ever shown. Receives the {@link DismissReason}. Features can rely
+         * on it to release what they set up for the entry.
+         */
+        default void onDismissed(@DismissReason int reason) {}
+    }
+
+    /**
+     * Optional {@link Delegate} for the entry's lifecycle and button events. Read-only so it stays
+     * the same for the whole show.
+     */
+    public static final ReadableObjectPropertyKey<@Nullable Delegate> DELEGATE =
+            new ReadableObjectPropertyKey<>();
+
     /** Optional icon displayed in the header. */
     public static final WritableObjectPropertyKey<@Nullable Drawable> HEADER_ICON =
             new WritableObjectPropertyKey<>();
@@ -77,21 +125,50 @@ public class AdaptiveUiProperties {
             new ReadableIntPropertyKey();
 
     /**
+     * Bottom sheet only: the {@link SheetState} the sheet opens in. Dialogs ignore it. Read-only.
+     *
+     * <p>{@link SheetState#FULL} (the default when unset) sizes the sheet to its content. {@link
+     * SheetState#HALF} opens the sheet at the half height, and the user can drag it to the full
+     * height. The half state is skipped on small screens, where the sheet opens at the full height.
+     * A half sheet's heights can be set with {@link #SHEET_HALF_HEIGHT_RATIO} and {@link
+     * #SHEET_FULL_HEIGHT_RATIO}.
+     *
+     * <p>{@link AdaptiveUiEntry.Builder} throws {@link IllegalArgumentException} for any other
+     * {@link SheetState}, whichever containers the entry allows.
+     */
+    public static final ReadableIntDefPropertyKey<SheetState> SHEET_INITIAL_STATE =
+            new ReadableIntDefPropertyKey<>(SheetState.FULL);
+
+    /**
+     * Bottom sheet only: whether the sheet is triggered directly by an explicit user action rather
+     * than passively by browser state. Used for bottom sheet precedence. Dialogs ignore it.
+     * Read-only. Defaults to {@code false}.
+     */
+    public static final ReadableBooleanPropertyKey SHEET_USER_INITIATED =
+            new ReadableBooleanPropertyKey();
+
+    /**
+     * Bottom sheet only: an approved {@link UserCriticalFeature} constant for top bottom sheet
+     * precedence. Dialogs ignore it. Read-only. Defaults to {@link UserCriticalFeature#NONE}.
+     */
+    public static final ReadableIntPropertyKey SHEET_USER_CRITICAL = new ReadableIntPropertyKey();
+
+    /**
      * Optional half height of a bottom sheet opened at {@code SheetState.HALF} (see {@link
-     * AdaptiveUiEntry.Builder#setSheetInitialState}), as a ratio of the sheet container height in
-     * (0, 1]. Leaving this unset ({@code 0}) keeps the default bottom sheet half height of {@code
-     * 0.75}. Must not be above the full height ({@link #SHEET_FULL_HEIGHT_RATIO}, or {@code 1} if
-     * unset). Ignored by full-height sheets and dialogs.
+     * #SHEET_INITIAL_STATE}), as a ratio of the sheet container height in (0, 1]. Leaving this
+     * unset ({@code 0}) keeps the default bottom sheet half height of {@code 0.75}. Must not be
+     * above the full height ({@link #SHEET_FULL_HEIGHT_RATIO}, or {@code 1} if unset). Ignored by
+     * full-height sheets and dialogs.
      */
     public static final ReadableFloatPropertyKey SHEET_HALF_HEIGHT_RATIO =
             new ReadableFloatPropertyKey();
 
     /**
      * Optional full height of a bottom sheet opened at {@code SheetState.HALF} (see {@link
-     * AdaptiveUiEntry.Builder#setSheetInitialState}), as a ratio of the sheet container height in
-     * (0, 1]. Leaving this unset ({@code 0}) keeps the default bottom sheet full height of {@code
-     * 1}. Must not be below the half height ({@link #SHEET_HALF_HEIGHT_RATIO}, or {@code 0.75} if
-     * unset). Ignored by full-height sheets and dialogs.
+     * #SHEET_INITIAL_STATE}), as a ratio of the sheet container height in (0, 1]. Leaving this
+     * unset ({@code 0}) keeps the default bottom sheet full height of {@code 1}. Must not be below
+     * the half height ({@link #SHEET_HALF_HEIGHT_RATIO}, or {@code 0.75} if unset). Ignored by
+     * full-height sheets and dialogs.
      *
      * <p>Also ignored on small screens: the bottom sheet disables the half state there, so the
      * sheet opens at the full container height.
@@ -143,14 +220,28 @@ public class AdaptiveUiProperties {
 
     /**
      * Optional custom back-press handler. When unset or disabled, a back press closes the entry
-     * with {@link DismissReason#BACK_PRESS}.
+     * with {@link DismissReason#BACK_PRESS}. On modal dialogs (tab-modal and app-modal), the Escape
+     * key still dismisses the dialog without running this handler.
      */
     public static final WritableObjectPropertyKey<@Nullable OnBackPressedCallback>
             BACK_PRESS_HANDLER = new WritableObjectPropertyKey<>();
 
     /**
-     * Optional custom body {@link View} (such as inputs or lists) shown below the description.
-     * Neither the sheet nor the dialog adds side padding around it, so the view supplies its own.
+     * Whether to disable accidental gesture dismissal. On bottom sheets, disables velocity-assisted
+     * swipe dismissal ({@code BottomSheetContent#swipeToDismissEnabled()}); tapping the scrim and
+     * dragging past the close threshold still close non-peeking sheets. On modal dialogs, disables
+     * outside-touch dismissal ({@code ModalDialogProperties#CANCEL_ON_TOUCH_OUTSIDE}). Back press
+     * still closes the entry unless {@link #BACK_PRESS_HANDLER} consumes it. Defaults to {@code
+     * false}.
+     */
+    public static final WritableBooleanPropertyKey GESTURE_DISMISSAL_DISABLED =
+            new WritableBooleanPropertyKey();
+
+    /**
+     * Optional custom body {@link View} (such as inputs or lists) shown below the description. The
+     * view supplies its own padding: neither container adds side padding, and the sheet adds no
+     * space above it, or between it and the primary button when that follows directly. A footer or
+     * a lone secondary button below it keeps the sheet's spacing.
      */
     public static final WritableObjectPropertyKey<@Nullable View> CUSTOM_VIEW =
             new WritableObjectPropertyKey<>();
@@ -172,13 +263,6 @@ public class AdaptiveUiProperties {
     public static final WritableObjectPropertyKey<@Nullable String> PRIMARY_BUTTON_TEXT =
             new WritableObjectPropertyKey<>();
 
-    /**
-     * Callback invoked when the primary button is clicked, before the framework closes the entry
-     * (unless {@link #PRIMARY_BUTTON_KEEPS_OPEN} is {@code true}).
-     */
-    public static final WritableObjectPropertyKey<@Nullable Runnable> ON_PRIMARY_BUTTON_CLICKED =
-            new WritableObjectPropertyKey<>();
-
     /** Whether the primary action button is disabled. Defaults to {@code false} (enabled). */
     public static final WritableBooleanPropertyKey PRIMARY_BUTTON_DISABLED =
             new WritableBooleanPropertyKey();
@@ -192,15 +276,6 @@ public class AdaptiveUiProperties {
 
     /** Text for the secondary action button. Leaving this unset hides the secondary button. */
     public static final WritableObjectPropertyKey<@Nullable String> SECONDARY_BUTTON_TEXT =
-            new WritableObjectPropertyKey<>();
-
-    /**
-     * Callback invoked when the secondary button is clicked for {@link
-     * SecondaryButtonBehavior#ACTION_THEN_DISMISS} (before the framework closes the entry) and
-     * {@link SecondaryButtonBehavior#ACTION_THEN_STAY_OPEN}. Not invoked for {@link
-     * SecondaryButtonBehavior#CLOSE} or when the close ('X') button is clicked.
-     */
-    public static final WritableObjectPropertyKey<@Nullable Runnable> ON_SECONDARY_BUTTON_CLICKED =
             new WritableObjectPropertyKey<>();
 
     /** Whether the secondary action button is disabled. Defaults to {@code false} (enabled). */
@@ -219,22 +294,22 @@ public class AdaptiveUiProperties {
         /**
          * A real choice or secondary action, such as starting another flow or recording an explicit
          * decision. Drawn on both bottom sheets and dialogs. Runs {@link
-         * AdaptiveUiProperties#ON_SECONDARY_BUTTON_CLICKED}, then closes the entry with {@link
+         * Delegate#onSecondaryButtonClicked}, then closes the entry with {@link
          * DismissReason#SECONDARY_ACTION}.
          */
         int ACTION_THEN_DISMISS = 0;
 
         /**
          * An in-place secondary action. Drawn on both bottom sheets and dialogs. Runs {@link
-         * AdaptiveUiProperties#ON_SECONDARY_BUTTON_CLICKED} and keeps the entry open.
+         * Delegate#onSecondaryButtonClicked} and keeps the entry open.
          */
         int ACTION_THEN_STAY_OPEN = 1;
 
         /**
          * Only closes the entry, like the close ('X') button, Esc, back, or a scrim tap (such as
-         * "No thanks"). Never runs {@link AdaptiveUiProperties#ON_SECONDARY_BUTTON_CLICKED}; handle
-         * the outcome in {@link AdaptiveUiObserver#onDismissed}. Bottom sheets and dialogs with
-         * {@link CloseButtonVisibility#HIDDEN} draw this button and close the entry with {@link
+         * "No thanks"). Never runs {@link Delegate#onSecondaryButtonClicked}; handle the outcome in
+         * {@link Delegate#onDismissed}. Bottom sheets and dialogs with {@link
+         * CloseButtonVisibility#HIDDEN} draw this button and close the entry with {@link
          * DismissReason#SECONDARY_ACTION}; dialogs omit it while the close ('X') button is shown.
          */
         int CLOSE = 2;
@@ -272,11 +347,15 @@ public class AdaptiveUiProperties {
 
     public static final PropertyKey[] ALL_KEYS =
             new PropertyKey[] {
+                DELEGATE,
                 HEADER_ICON,
                 TITLE,
                 DIALOG_CONTENT_DESCRIPTION,
                 SHEET_OPENED_ACCESSIBILITY_STRING_ID,
                 SHEET_CLOSED_ACCESSIBILITY_STRING_ID,
+                SHEET_INITIAL_STATE,
+                SHEET_USER_INITIATED,
+                SHEET_USER_CRITICAL,
                 SHEET_HALF_HEIGHT_RATIO,
                 SHEET_FULL_HEIGHT_RATIO,
                 DESCRIPTION,
@@ -284,14 +363,13 @@ public class AdaptiveUiProperties {
                 SHOW_SHEET_HANDLEBAR,
                 FOOTER_MESSAGE,
                 BACK_PRESS_HANDLER,
+                GESTURE_DISMISSAL_DISABLED,
                 CUSTOM_VIEW,
                 CUSTOM_VIEW_SCROLLS_ITSELF,
                 PRIMARY_BUTTON_TEXT,
-                ON_PRIMARY_BUTTON_CLICKED,
                 PRIMARY_BUTTON_DISABLED,
                 PRIMARY_BUTTON_KEEPS_OPEN,
                 SECONDARY_BUTTON_TEXT,
-                ON_SECONDARY_BUTTON_CLICKED,
                 SECONDARY_BUTTON_DISABLED,
                 SECONDARY_BUTTON_BEHAVIOR,
                 BUTTON_TAP_PROTECTION_PERIOD_MS,

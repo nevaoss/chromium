@@ -804,6 +804,7 @@ if (use_aura) {
       "//chrome/browser/ui/views/frame:browser_view_header",
       "//ui/aura",
       "//ui/events",
+      "//ui/views",
       "//ui/wm",
     ]
   }
@@ -1281,6 +1282,7 @@ source_set("chrome_views_delegate") {
       "//chromeos/ash/experiences/arc/touch_selection_menu",
       "//chromeos/ui/base",
       "//chromeos/ui/frame",
+      "//components/live_caption",
     ]
   }
   if (use_aura) {
@@ -1782,6 +1784,7 @@ source_set("browser_tests") {
     "//chrome/browser/ui/views/toolbar:test_support",
     "//chrome/browser/ui/views/web_apps:test_support",
     "//chrome/browser/ui/webui/tab_search",
+    "//chrome/browser/ui/webui/top_chrome",
     "//chrome/browser/ui/webui/top_chrome:test_support",
     "//chrome/browser/web_applications:features",
     "//chrome/test:test_support",
@@ -1789,7 +1792,9 @@ source_set("browser_tests") {
     "//chrome/test/base:chrome_test_scoped_utils",
     "//chrome/test/base:in_process_browser_test",
     "//chrome/test/base:ui_test_utils",
+    "//components/enterprise/isolated_mode:test_support",
     "//components/permissions:test_support",
+    "//components/site_engagement/content",
     "//components/ui_devtools",
     "//components/ui_devtools/views",
     "//content/test:browsertest_support",

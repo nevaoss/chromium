@@ -68,6 +68,7 @@
 #include "chrome/browser/glic/host/guest_util.h"
 #include "chrome/browser/glic/public/features.h"
 #include "chrome/browser/glic/public/glic_enabling.h"
+#include "chrome/browser/glic/public/glic_feature.h"
 #include "chrome/browser/glic/public/glic_invoke_options.h"
 #include "chrome/browser/glic/public/glic_keyed_service.h"
 #include "chrome/browser/glic/public/glic_keyed_service_factory.h"
@@ -118,6 +119,7 @@
 #include "chrome/browser/translate/chrome_translate_client.h"
 #include "chrome/browser/translate/translate_service.h"
 #include "chrome/browser/ui/browser_commands.h"
+#include "chrome/browser/ui/browser_element_identifiers.h"
 #include "chrome/browser/ui/browser_window.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_features.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
@@ -3020,6 +3022,9 @@ void RenderViewContextMenu::AppendReadAnythingItem() {
           GetBrowser())) {
     menu_model_.AddItemWithStringId(IDC_CONTENT_CONTEXT_OPEN_IN_READING_MODE,
                                     IDS_CONTENT_CONTEXT_READING_MODE);
+    menu_model_.SetElementIdentifierAt(
+        menu_model_.GetItemCount() - 1,
+        kReadAnythingEntryPointContextMenuElementId);
 
     if (is_menu_simplification_enabled) {
       menu_model_.SetIconForCommandId(
@@ -6002,11 +6007,12 @@ void RenderViewContextMenu::MaybeAppendOpenGlicItem(bool add_separator) {
 
 bool RenderViewContextMenu::CanAppendGlicSmartSuggestionItem() const {
   auto* identity_manager = IdentityManagerFactory::GetForProfile(GetProfile());
-  return base::FeatureList::IsEnabled(features::kGlicSuggestionContextMenu) &&
-         IsNormalBrowser() && !IsAnyGlicWebContents(this) &&
+  return IsNormalBrowser() && !IsAnyGlicWebContents(this) &&
          glic::GlicEnabling::IsEnabledForProfile(GetProfile()) &&
          identity_manager &&
          identity_manager->HasPrimaryAccount(signin::ConsentLevel::kSignin) &&
+         glic::GetGlicProviderSpec(GetProfile())
+             .SupportsFeature(glic::GlicFeature::kSmartSuggestionContextMenu) &&
          IsPageContextEligible(embedder_web_contents_);
 }
 

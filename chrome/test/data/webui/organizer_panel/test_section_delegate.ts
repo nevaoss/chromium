@@ -3,18 +3,19 @@
 // found in the LICENSE file.
 
 import type {TemplateResult} from '//resources/lit/v3_0/lit.rollup.js';
-import type {OrganizerAction, OrganizerListSectionClient, OrganizerListSectionDelegate, OrganizerListSectionItem, OrganizerSection} from 'chrome://organizer-panel.top-chrome/organizer_panel.js';
+import type {OrganizerListSectionClient, OrganizerListSectionDelegate, OrganizerListSectionItem} from 'chrome://organizer-panel.top-chrome/organizer_panel.js';
+import {OrganizerPanelAction, SectionId} from 'chrome://organizer-panel.top-chrome/organizer_panel.js';
 
 export class TestSectionDelegate implements
     OrganizerListSectionDelegate<unknown> {
-  private id_: string;
+  private id_: SectionId;
   private header_: string;
-  private histogramSectionName_: OrganizerSection;
   private items_: Array<OrganizerListSectionItem<unknown>>;
   getZeroState?: () => TemplateResult;
   shouldAlwaysShowZeroState?: () => boolean;
   shouldHide?: () => boolean;
-  getActionButtonClickAction?: () => OrganizerAction = () => 'CloseTab';
+  getActionButtonClickAction?:
+      () => OrganizerPanelAction = () => OrganizerPanelAction.kCloseTab;
 
   private lastClickedItem_?: OrganizerListSectionItem<unknown>;
   private clickCount_: number = 0;
@@ -32,12 +33,10 @@ export class TestSectionDelegate implements
 
   constructor(
       header: string, items: Array<OrganizerListSectionItem<unknown>> = [],
-      zeroState?: TemplateResult, id: string = 'open-tabs',
-      alwaysShowZeroState: boolean = false,
-      histogramSectionName: OrganizerSection = 'OpenTabs') {
+      zeroState?: TemplateResult, id: SectionId = SectionId.kOpenTabs,
+      alwaysShowZeroState: boolean = false) {
     this.id_ = id;
     this.header_ = header;
-    this.histogramSectionName_ = histogramSectionName;
     this.items_ = items;
     if (zeroState) {
       this.getZeroState = () => zeroState;
@@ -63,16 +62,12 @@ export class TestSectionDelegate implements
     return this.destroyCount_;
   }
 
-  getId(): string {
+  getId(): SectionId {
     return this.id_;
   }
 
   getHeader(): string {
     return this.header_;
-  }
-
-  getHistogramSectionName(): OrganizerSection {
-    return this.histogramSectionName_;
   }
 
   getItems(): Promise<Array<OrganizerListSectionItem<unknown>>> {
@@ -88,8 +83,8 @@ export class TestSectionDelegate implements
     this.clickCount_++;
   }
 
-  getItemClickAction(): OrganizerAction {
-    return 'SwitchTab';
+  getItemClickAction(): OrganizerPanelAction {
+    return OrganizerPanelAction.kSwitchTab;
   }
 
   getLastClickedItem(): OrganizerListSectionItem<unknown>|undefined {

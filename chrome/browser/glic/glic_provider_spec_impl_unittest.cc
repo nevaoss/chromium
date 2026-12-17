@@ -67,6 +67,60 @@ TEST(GlicProviderSpecImplTest, GeminiEnterpriseSupportsSsrFollowsGeicSsr) {
   }
 }
 
+// kGeicAnchorEntryPointForOnboardedUsers only applies to Gemini Enterprise.
+TEST(GlicProviderSpecImplTest, GeminiSupportsAnchoredEntryPoint) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {},
+      {features::kGeicAnchorEntryPointForOnboardedUsers, features::kGeicFre});
+  EXPECT_TRUE(CreateGlicProviderSpec(GlicProvider::kGemini, {})
+                  ->SupportsAnchoredEntryPoint());
+}
+
+TEST(GlicProviderSpecImplTest,
+     GeminiEnterpriseSupportsAnchoredEntryPointFollowsGeicFlags) {
+  {
+    base::test::ScopedFeatureList feature_list;
+    feature_list.InitWithFeatures(
+        {features::kGeicAnchorEntryPointForOnboardedUsers, features::kGeicFre},
+        {});
+    EXPECT_TRUE(CreateGlicProviderSpec(GlicProvider::kGeminiEnterprise, {})
+                    ->SupportsAnchoredEntryPoint());
+  }
+  {
+    base::test::ScopedFeatureList feature_list;
+    feature_list.InitWithFeatures(
+        {features::kGeicFre},
+        {features::kGeicAnchorEntryPointForOnboardedUsers});
+    EXPECT_FALSE(CreateGlicProviderSpec(GlicProvider::kGeminiEnterprise, {})
+                     ->SupportsAnchoredEntryPoint());
+  }
+  // Without kGeicFre, every GEiC profile reads as consented.
+  {
+    base::test::ScopedFeatureList feature_list;
+    feature_list.InitWithFeatures(
+        {features::kGeicAnchorEntryPointForOnboardedUsers},
+        {features::kGeicFre});
+    EXPECT_FALSE(CreateGlicProviderSpec(GlicProvider::kGeminiEnterprise, {})
+                     ->SupportsAnchoredEntryPoint());
+  }
+}
+
+TEST(GlicProviderSpecImplTest, GeminiRequiresNoWebviewWhenGlicCicEnabled) {
+  {
+    base::test::ScopedFeatureList feature_list;
+    feature_list.InitAndDisableFeature(features::kGlicCic);
+    EXPECT_FALSE(
+        CreateGlicProviderSpec(GlicProvider::kGemini, {})->RequiresNoWebview());
+  }
+  {
+    base::test::ScopedFeatureList feature_list;
+    feature_list.InitAndEnableFeature(features::kGlicCic);
+    EXPECT_TRUE(
+        CreateGlicProviderSpec(GlicProvider::kGemini, {})->RequiresNoWebview());
+  }
+}
+
 TEST(GlicProviderSpecImplTest,
      GeminiSupportsApiBundleResourceFollowsGlicApiBundleResource) {
   {
@@ -79,10 +133,20 @@ TEST(GlicProviderSpecImplTest,
   // kGeicApiBundleResource only applies to Gemini Enterprise.
   {
     base::test::ScopedFeatureList feature_list;
-    feature_list.InitWithFeatures({features::kGeicApiBundleResource},
-                                  {features::kGlicApiBundleResource});
+    feature_list.InitWithFeatures(
+        {features::kGeicApiBundleResource},
+        {features::kGlicApiBundleResource, features::kGlicCic});
     EXPECT_FALSE(CreateGlicProviderSpec(GlicProvider::kGemini, {})
                      ->SupportsApiBundleResource());
+  }
+  // Enabling kGlicCic also enables the API bundle resource.
+  {
+    base::test::ScopedFeatureList feature_list;
+    feature_list.InitWithFeatures(
+        {features::kGlicCic},
+        {features::kGlicApiBundleResource, features::kGeicApiBundleResource});
+    EXPECT_TRUE(CreateGlicProviderSpec(GlicProvider::kGemini, {})
+                    ->SupportsApiBundleResource());
   }
 }
 
@@ -98,10 +162,20 @@ TEST(GlicProviderSpecImplTest,
   // kGlicApiBundleResource only applies to consumer Gemini.
   {
     base::test::ScopedFeatureList feature_list;
-    feature_list.InitWithFeatures({features::kGlicApiBundleResource},
-                                  {features::kGeicApiBundleResource});
+    feature_list.InitWithFeatures(
+        {features::kGlicApiBundleResource},
+        {features::kGeicApiBundleResource, features::kGlicCic});
     EXPECT_FALSE(CreateGlicProviderSpec(GlicProvider::kGeminiEnterprise, {})
                      ->SupportsApiBundleResource());
+  }
+  // Enabling kGlicCic also enables the API bundle resource.
+  {
+    base::test::ScopedFeatureList feature_list;
+    feature_list.InitWithFeatures(
+        {features::kGlicCic},
+        {features::kGlicApiBundleResource, features::kGeicApiBundleResource});
+    EXPECT_TRUE(CreateGlicProviderSpec(GlicProvider::kGeminiEnterprise, {})
+                    ->SupportsApiBundleResource());
   }
 }
 
@@ -196,6 +270,12 @@ TEST(GlicProviderSpecImplTest,
   }
 }
 
+TEST(GlicProviderSpecImplTest,
+     GeminiSmartSuggestionContextMenuFollowsGlicSuggestionContextMenu) {
+  ExpectGeminiFeatureFollowsFlag(GlicFeature::kSmartSuggestionContextMenu,
+                                 features::kGlicSuggestionContextMenu);
+}
+
 TEST(GlicProviderSpecImplTest, GeminiSkillsFollowsSkillsEnabled) {
 #if BUILDFLAG(IS_ANDROID)
   {
@@ -226,6 +306,20 @@ TEST(GlicProviderSpecImplTest, GeminiIndigoFollowsIndigoOpenGlic) {
   ExpectGeminiFeatureFollowsFlag(GlicFeature::kIndigoOpenGlic,
                                  features::kIndigoOpenGlic);
 }
+
+#if !BUILDFLAG(IS_ANDROID)
+TEST(GlicProviderSpecImplTest,
+     GeminiDynamicChromeToolsFollowsGlicDynamicChromeTools) {
+  ExpectGeminiFeatureFollowsFlag(GlicFeature::kDynamicChromeTools,
+                                 features::kGlicDynamicChromeTools);
+}
+#else
+TEST(GlicProviderSpecImplTest, GeminiDoesNotSupportDynamicChromeTools) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndEnableFeature(features::kGlicDynamicChromeTools);
+  EXPECT_FALSE(GeminiSupportsFeature(GlicFeature::kDynamicChromeTools));
+}
+#endif  // !BUILDFLAG(IS_ANDROID)
 
 TEST(GlicProviderSpecImplTest,
      GeminiMarketingAutoOpenFollowsGlicMarketingAutoOpen) {
@@ -271,11 +365,13 @@ TEST(GlicProviderSpecImplTest, GeminiEnterpriseSupportsNoFeatures) {
       features::kGlicLiveMode,
       features::kGlicShareImage,
       features::kGlicExperimentalTriggering,
+      features::kGlicDynamicChromeTools,
       features::kAutoOpenGlicForPdf,
       features::kGlicSelectionPrompt,
       features::kGlicCaptureRegion,
       features::kGlicTextSelectionContextMenu,
       features::kGlicDrivePicker,
+      features::kGlicSuggestionContextMenu,
       ::features::kSkillsEnabled,
       ::features::kSkillsWebViewV2Enabled,
       features::kIndigoOpenGlic,

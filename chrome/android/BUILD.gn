@@ -163,6 +163,7 @@ if (_is_default_toolchain) {
       "//chrome/browser/educational_tip:java_resources",
       "//chrome/browser/feed/android:feed_java_resources",
       "//chrome/browser/feedback/android:java_resources",
+      "//chrome/browser/history:java_resources",
       "//chrome/browser/hub/internal:java_resources",
       "//chrome/browser/image_descriptions:java_resources",
       "//chrome/browser/lens:java_resources",
@@ -462,6 +463,8 @@ if (_is_default_toolchain) {
       "//chrome/browser/partnercustomizations:delegate_java",
       "//chrome/browser/partnercustomizations:helper_java",
       "//chrome/browser/partnercustomizations:java",
+      "//chrome/browser/password_manager/android:android_backend_java_enums",
+      "//chrome/browser/password_manager/android:backend_interface_java",
       "//chrome/browser/password_manager/android:java",
       "//chrome/browser/password_manager/android:settings_interface_java",
       "//chrome/browser/password_manager/android:utils_java",
@@ -476,7 +479,6 @@ if (_is_default_toolchain) {
       "//chrome/browser/privacy:java",
       "//chrome/browser/privacy:privacy_settings_java",
       "//chrome/browser/privacy_guide/android:java",
-      "//chrome/browser/privacy_sandbox/android:java",
       "//chrome/browser/profiles/android:java",
       "//chrome/browser/quick_delete:java",
       "//chrome/browser/readaloud/android:features_java",
@@ -532,7 +534,9 @@ if (_is_default_toolchain) {
       "//chrome/browser/touch_to_fill/autofill/android/internal:java",
       "//chrome/browser/touch_to_fill/common/android:java",
       "//chrome/browser/translate/android:java",
+      "//chrome/browser/ttc/android:entry_point_java",
       "//chrome/browser/ttc/android:java",
+      "//chrome/browser/ttc/android:settings_java",
       "//chrome/browser/ui/android/actions:java",
       "//chrome/browser/ui/android/actions:tabswitcher_java",
       "//chrome/browser/ui/android/ai_overlay_dialog:java",
@@ -540,6 +544,7 @@ if (_is_default_toolchain) {
       "//chrome/browser/ui/android/appmenu:factory_java",
       "//chrome/browser/ui/android/appmenu:java",
       "//chrome/browser/ui/android/bars_common:java",
+      "//chrome/browser/ui/android/bottombar:container_java",
       "//chrome/browser/ui/android/bottombar:java",
       "//chrome/browser/ui/android/bricks:bricks_page_java",
       "//chrome/browser/ui/android/browser_instant_controller:factory_java",
@@ -588,6 +593,7 @@ if (_is_default_toolchain) {
       "//chrome/browser/ui/android/searchactivityutils:java",
       "//chrome/browser/ui/android/settings_promo_card:java",
       "//chrome/browser/ui/android/signin:java",
+      "//chrome/browser/ui/android/split_view:enabled_fn_java",
       "//chrome/browser/ui/android/tabstrip:java",
       "//chrome/browser/ui/android/theme:java",
       "//chrome/browser/ui/android/toolbar:adaptive_features_java",
@@ -595,6 +601,7 @@ if (_is_default_toolchain) {
       "//chrome/browser/ui/android/toolbar:optional_button_java",
       "//chrome/browser/ui/android/web_app_header:java",
       "//chrome/browser/ui/android/whats_new:java",
+      "//chrome/browser/ui/browser_window/public/android:browser_window_interface_java",
       "//chrome/browser/ui/browser_window/public/android:factory_java",
       "//chrome/browser/ui/browser_window/public/android:java",
       "//chrome/browser/ui/messages/android:java",
@@ -875,14 +882,12 @@ if (_is_default_toolchain) {
       "//chrome/browser/enterprise/platform_auth:entra_auth_enum_javagen",
       "//chrome/browser/media/webrtc:java_enums",
       "//chrome/browser/notifications/scheduler/public:jni_enums",
-      "//components/history/core/browser:time_period_option_id_java",
       "//components/ntp_tiles:ntp_tiles_enums_java",
       "//components/offline_pages/core:offline_page_model_enums_java",
       "//components/sharing_message:sharing_dialog_type_generated_enum",
       "//components/sharing_message:sharing_send_message_result_generated_enum",
       "//components/supervised_user/core/browser:supervised_user_utils_enum_javagen",
       "//components/touch_to_search/core/browser:quick_action_category_enum_javagen",
-      "//components/web_distiller/core:distiller_type_java",
     ]
 
     # From java_sources.gni.
@@ -1065,8 +1070,8 @@ if (_is_default_toolchain) {
     }
   }
 
-  action_with_pydeps("chrome_android_java_google_api_keys_srcjar") {
-    script = "//build/android/gyp/java_google_api_keys.py"
+  python_action("chrome_android_java_google_api_keys_srcjar") {
+    python_binary = "//build/android:java_google_api_keys"
     outputs = [ "$target_gen_dir/$target_name.srcjar" ]
     args = [
       "--srcjar",
@@ -1142,7 +1147,6 @@ if (_is_default_toolchain) {
       "junit:chrome_junit_tests_org.chromium.chrome.browser.contextmenu",
       "junit:chrome_junit_tests_org.chromium.chrome.browser.contextualsearch",
       "junit:chrome_junit_tests_org.chromium.chrome.browser.customtabs",
-      "junit:chrome_junit_tests_org.chromium.chrome.browser.data_sharing",
       "junit:chrome_junit_tests_org.chromium.chrome.browser.download",
       "junit:chrome_junit_tests_org.chromium.chrome.browser.dragdrop",
       "junit:chrome_junit_tests_org.chromium.chrome.browser.feed",
@@ -1155,7 +1159,6 @@ if (_is_default_toolchain) {
       "junit:chrome_junit_tests_org.chromium.chrome.browser.notifications",
       "junit:chrome_junit_tests_org.chromium.chrome.browser.ntp",
       "junit:chrome_junit_tests_org.chromium.chrome.browser.offlinepages",
-      "junit:chrome_junit_tests_org.chromium.chrome.browser.omaha",
       "junit:chrome_junit_tests_org.chromium.chrome.browser.page_info",
       "junit:chrome_junit_tests_org.chromium.chrome.browser.password_manager",
       "junit:chrome_junit_tests_org.chromium.chrome.browser.permissions",
@@ -1231,6 +1234,7 @@ if (_is_default_toolchain) {
       "//chrome/browser/mandatory_reauth/android/internal:junit",
       "//chrome/browser/notifications:junit_tests",
       "//chrome/browser/ntp_customization:junit",
+      "//chrome/browser/omaha/android:junit",
       "//chrome/browser/open_in_app/android:junit",
       "//chrome/browser/optimization_guide/android:junit",
       "//chrome/browser/page_image_service/android:junit",
@@ -1339,6 +1343,7 @@ if (_is_default_toolchain) {
     if (enable_extensions_core) {
       deps += [
         "//chrome/browser/extensions/api/messaging/android:junit",
+        "//chrome/browser/ui/android/extensions:junit",
         "//chrome/browser/ui/android/extensions/side_panel/internal:junit",
       ]
     }
@@ -1408,6 +1413,7 @@ if (_is_default_toolchain) {
     sources = [
       "javatests/src/org/chromium/chrome/browser/FederatedIdentityTestUtils.java",
       "javatests/src/org/chromium/chrome/browser/customtabs/CustomTabsTestUtils.java",
+      "javatests/src/org/chromium/chrome/browser/tab/TabWebContentsDestroyerCleanupHook.java",
     ]
   }
 
@@ -1422,6 +1428,7 @@ if (_is_default_toolchain) {
       "javatests/src/org/chromium/chrome/browser/customtabs/CustomTabActivityTestRule.java",
       "javatests/src/org/chromium/chrome/browser/customtabs/CustomTabsTestUtils.java",
       "javatests/src/org/chromium/chrome/browser/modaldialog/ChromeModalDialogTestUtils.java",
+      "javatests/src/org/chromium/chrome/browser/tab/TabWebContentsDestroyerCleanupHook.java",
       "javatests/src/org/chromium/chrome/browser/webapps/TestFetchStorageCallback.java",
       "javatests/src/org/chromium/chrome/browser/webapps/WebappActivityTestRule.java",
     ]
@@ -2853,9 +2860,6 @@ if (_is_default_toolchain) {
       "java/src/org/chromium/chrome/browser/feedback/ScreenshotTask.java",
       "java/src/org/chromium/chrome/browser/flags/BadFlagsSnackbarManager.java",
       "java/src/org/chromium/chrome/browser/gesturenav/OverscrollSceneLayer.java",
-      "java/src/org/chromium/chrome/browser/history/BrowsingHistoryBridge.java",
-      "java/src/org/chromium/chrome/browser/history/HistoryDeletionBridge.java",
-      "java/src/org/chromium/chrome/browser/history/HistoryDeletionInfo.java",
       "java/src/org/chromium/chrome/browser/init/NativeStartupBridge.java",
       "java/src/org/chromium/chrome/browser/init/ProcessInitializationHandler.java",
       "java/src/org/chromium/chrome/browser/lens/LensPolicyUtils.java",
@@ -2995,6 +2999,7 @@ if (_is_default_toolchain) {
     sources = [
       "javatests/src/custom_tabs_test_utils.cc",
       "javatests/src/federated_identity_test_utils.cc",
+      "javatests/src/tab_web_contents_destroyer_cleanup_hook.cc",
     ]
     deps = [
       ":chrome_test_util_jni",

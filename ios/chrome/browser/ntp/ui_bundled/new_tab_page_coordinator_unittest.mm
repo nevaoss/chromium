@@ -6,6 +6,7 @@
 
 #import "base/apple/foundation_util.h"
 #import "base/memory/raw_ptr.h"
+#import "base/strings/string_number_conversions.h"
 #import "base/test/metrics/histogram_tester.h"
 #import "base/test/metrics/user_action_tester.h"
 #import "base/test/scoped_feature_list.h"
@@ -42,6 +43,7 @@
 #import "ios/chrome/browser/ntp/ui_bundled/incognito/incognito_view_controller.h"
 #import "ios/chrome/browser/ntp/ui_bundled/new_tab_page_actions_delegate.h"
 #import "ios/chrome/browser/ntp/ui_bundled/new_tab_page_component_factory.h"
+#import "ios/chrome/browser/ntp/ui_bundled/new_tab_page_constants.h"
 #import "ios/chrome/browser/ntp/ui_bundled/new_tab_page_controller_delegate.h"
 #import "ios/chrome/browser/ntp/ui_bundled/new_tab_page_coordinator+Testing.h"
 #import "ios/chrome/browser/ntp/ui_bundled/new_tab_page_feature.h"
@@ -72,10 +74,12 @@
 #import "ios/chrome/browser/shared/public/commands/lens_commands.h"
 #import "ios/chrome/browser/shared/public/commands/level_up_commands.h"
 #import "ios/chrome/browser/shared/public/commands/omnibox_commands.h"
+#import "ios/chrome/browser/shared/public/commands/open_new_tab_command.h"
 #import "ios/chrome/browser/shared/public/commands/popup_menu_commands.h"
 #import "ios/chrome/browser/shared/public/commands/scene_commands.h"
 #import "ios/chrome/browser/shared/public/commands/snackbar_commands.h"
 #import "ios/chrome/browser/shared/public/commands/tab_picker_commands.h"
+#import "ios/chrome/browser/shared/public/commands/voice_search_commands.h"
 #import "ios/chrome/browser/shared/public/features/features.h"
 #import "ios/chrome/browser/signin/model/authentication_service.h"
 #import "ios/chrome/browser/signin/model/authentication_service_factory.h"
@@ -88,6 +92,7 @@
 #import "ios/chrome/browser/toolbar/legacy/ui_bundled/public/fakebox_focuser.h"
 #import "ios/chrome/browser/url_loading/model/fake_url_loading_browser_agent.h"
 #import "ios/chrome/browser/url_loading/model/url_loading_notifier_browser_agent.h"
+#import "ios/chrome/test/app/uikit_test_util.h"
 #import "ios/chrome/test/fakes/fake_discover_feed_eligibility_handler.h"
 #import "ios/chrome/test/ios_chrome_scoped_testing_local_state.h"
 #import "ios/chrome/test/providers/discover_feed/test_discover_feed_service.h"
@@ -174,6 +179,7 @@ class NewTabPageCoordinatorTest : public PlatformTest {
     EXPECT_OCMOCK_VERIFY(lens_handler_mock_);
     EXPECT_OCMOCK_VERIFY(browser_coordinator_handler_mock_);
     EXPECT_OCMOCK_VERIFY(popup_menu_commands_handler_mock_);
+    EXPECT_OCMOCK_VERIFY(voice_search_handler_mock_);
   }
 
   std::unique_ptr<web::FakeWebState> CreateWebState(const char* url) {
@@ -303,6 +309,8 @@ class NewTabPageCoordinatorTest : public PlatformTest {
 
     popup_menu_commands_handler_mock_ =
         OCMProtocolMock(@protocol(PopupMenuCommands));
+    voice_search_handler_mock_ =
+        OCMProtocolMock(@protocol(VoiceSearchCommands));
     [browser_.get()->GetCommandDispatcher()
         startDispatchingToTarget:application_handler_mock_
                      forProtocol:@protocol(SceneCommands)];
@@ -327,6 +335,9 @@ class NewTabPageCoordinatorTest : public PlatformTest {
     [browser_.get()->GetCommandDispatcher()
         startDispatchingToTarget:popup_menu_commands_handler_mock_
                      forProtocol:@protocol(PopupMenuCommands)];
+    [browser_.get()->GetCommandDispatcher()
+        startDispatchingToTarget:voice_search_handler_mock_
+                     forProtocol:@protocol(VoiceSearchCommands)];
     [browser_.get()->GetCommandDispatcher()
         startDispatchingToTarget:OCMProtocolMock(@protocol(LevelUpCommands))
                      forProtocol:@protocol(LevelUpCommands)];
@@ -402,6 +413,7 @@ class NewTabPageCoordinatorTest : public PlatformTest {
   id lens_handler_mock_;
   id browser_coordinator_handler_mock_;
   id popup_menu_commands_handler_mock_;
+  id voice_search_handler_mock_;
   std::unique_ptr<base::HistogramTester> histogram_tester_;
 };
 
@@ -795,7 +807,7 @@ TEST_F(NewTabPageCoordinatorTest, NTPShortcutsMetricLogging) {
 
   // Stub mock handlers to avoid unexpected call failures.
   OCMStub([lens_handler_mock_ openLensInputSelection:[OCMArg any]]);
-  OCMStub([browser_coordinator_handler_mock_ startVoiceSearch]);
+  OCMStub([voice_search_handler_mock_ startVoiceSearch]);
   OCMStub([application_handler_mock_ openURLInNewTab:[OCMArg any]]);
 
   id<NewTabPageShortcutsHandler> shortcutsHandler =
@@ -1057,9 +1069,15 @@ TEST_F(NewTabPageCoordinatorTest,
   [coordinator_ stop];
 }
 
-// Tests that `openIncognitoSearch` is ignored and `NTPViewController`'s
-// `incognitoDisabled` tracks policy updates.
+// Tests that `openIncognitoSearch` is ignored and the NTP quick action
+// incognito button is hidden when incognito mode is disabled, and both recover
+// once re-enabled.
 TEST_F(NewTabPageCoordinatorTest, OpenIncognitoSearchIgnoredWhenDisabled) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      /*enabled_features=*/{kAIMNTPEntrypointTablet},
+      /*disabled_features=*/{kNewTabPageRedesign, kAimButtonRefactor});
+
   static_cast<TestProfileIOS*>(GetProfile())
       ->GetTestingPrefService()
       ->SetSupervisedUserPref(
@@ -1070,14 +1088,30 @@ TEST_F(NewTabPageCoordinatorTest, OpenIncognitoSearchIgnoredWhenDisabled) {
   [coordinator_ start];
   [coordinator_ didNavigateToNTPInWebState:active_web_state()];
 
-  EXPECT_TRUE(coordinator_.NTPViewController.incognitoDisabled);
+  UIButton* aim_button = chrome_test_util::FindViewById<UIButton>(
+      coordinator_.NTPViewController.view, kNTPAIMQuickActionIdentifier);
+  UIButton* incognito_button = chrome_test_util::FindViewById<UIButton>(
+      coordinator_.NTPViewController.view, kNTPIncognitoQuickActionIdentifier);
+  ASSERT_NE(nil, aim_button);
+  ASSERT_NE(nil, incognito_button);
+  EXPECT_FALSE(aim_button.hidden);
+  EXPECT_TRUE(incognito_button.hidden);
+
+  __block int open_new_tab_calls = 0;
+  __block OpenNewTabCommand* last_command = nil;
+  OCMStub([application_handler_mock_
+      openURLInNewTab:[OCMArg checkWithBlock:^BOOL(OpenNewTabCommand* command) {
+        open_new_tab_calls++;
+        last_command = command;
+        return YES;
+      }]]);
 
   base::UserActionTester user_action_tester;
-  OCMReject([application_handler_mock_ openURLInNewTab:[OCMArg any]]);
   id<NewTabPageShortcutsHandler> shortcuts_handler =
       static_cast<id<NewTabPageShortcutsHandler>>(coordinator_);
   [shortcuts_handler openIncognitoSearch];
 
+  EXPECT_EQ(0, open_new_tab_calls);
   histogram_tester_->ExpectTotalCount("IOS.NTP.Click", 0);
   histogram_tester_->ExpectTotalCount("IOS.Home.Click", 0);
   EXPECT_EQ(0,
@@ -1087,7 +1121,63 @@ TEST_F(NewTabPageCoordinatorTest, OpenIncognitoSearchIgnoredWhenDisabled) {
       ->GetTestingPrefService()
       ->RemoveSupervisedUserPref(
           policy::policy_prefs::kIncognitoModeAvailability);
-  EXPECT_FALSE(coordinator_.NTPViewController.incognitoDisabled);
+  EXPECT_FALSE(aim_button.hidden);
+  EXPECT_FALSE(incognito_button.hidden);
+
+  [shortcuts_handler openIncognitoSearch];
+
+  EXPECT_EQ(1, open_new_tab_calls);
+  EXPECT_TRUE(last_command.inIncognito);
+  EXPECT_TRUE(last_command.shouldFocusOmnibox);
+  histogram_tester_->ExpectBucketCount(
+      "IOS.NTP.Click", IOSHomeActionType::kQuickActionIncognito, 1);
+  histogram_tester_->ExpectBucketCount(
+      "IOS.Home.Click", IOSHomeActionType::kQuickActionIncognito, 1);
+  EXPECT_EQ(1,
+            user_action_tester.GetActionCount(kNTPIncognitoButtonTappedAction));
+
+  [coordinator_ stop];
+}
+
+// Tests that starting the NTP with the `kAimAsMvt` arm and incognito mode
+// disabled does not create the Quick Actions view controller or crash.
+TEST_F(NewTabPageCoordinatorTest,
+       AimAsMvtWithIncognitoDisabledDoesNotCreateQuickActions) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeaturesAndParameters(
+      {{kAimButtonRefactor,
+        {{kAimButtonRefactorArmParam, base::NumberToString(static_cast<int>(
+                                          AimButtonRefactorArm::kAimAsMvt))}}},
+       {kAIMNTPEntrypointTablet, {}}},
+      /*disabled_features=*/{kNewTabPageRedesign});
+
+  static_cast<TestProfileIOS*>(GetProfile())
+      ->GetTestingPrefService()
+      ->SetSupervisedUserPref(
+          policy::policy_prefs::kIncognitoModeAvailability,
+          base::Value(static_cast<int>(IncognitoModePrefs::kDisabled)));
+  CreateCoordinator(/*off_the_record=*/false);
+  SetupCommandHandlerMocks();
+  [coordinator_ start];
+  [coordinator_ didNavigateToNTPInWebState:active_web_state()];
+
+  EXPECT_EQ(nil, chrome_test_util::FindViewById<UIButton>(
+                     coordinator_.NTPViewController.view,
+                     kNTPAIMQuickActionIdentifier));
+  EXPECT_EQ(nil, chrome_test_util::FindViewById<UIButton>(
+                     coordinator_.NTPViewController.view,
+                     kNTPIncognitoQuickActionIdentifier));
+
+  // Verify dynamic incognito availability changes do not crash either.
+  static_cast<TestProfileIOS*>(GetProfile())
+      ->GetTestingPrefService()
+      ->RemoveSupervisedUserPref(
+          policy::policy_prefs::kIncognitoModeAvailability);
+  static_cast<TestProfileIOS*>(GetProfile())
+      ->GetTestingPrefService()
+      ->SetSupervisedUserPref(
+          policy::policy_prefs::kIncognitoModeAvailability,
+          base::Value(static_cast<int>(IncognitoModePrefs::kDisabled)));
 
   [coordinator_ stop];
 }

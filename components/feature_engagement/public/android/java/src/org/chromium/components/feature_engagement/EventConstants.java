@@ -253,12 +253,19 @@ public final class EventConstants {
     /** Appearance settings page opened. */
     public static final String SETTINGS_APPEARANCE_OPENED = "settings_appearance_opened";
 
+    /** On startup settings page opened. */
+    public static final String SETTINGS_ON_STARTUP_OPENED = "settings_on_startup_opened";
+
     /** Screenshot events */
     public static final String SHARE_SCREENSHOT_SELECTED = "share_screenshot_clicked";
 
     /** The option to track the price of a product was selected from the main menu. */
     public static final String SHOPPING_LIST_PRICE_TRACK_FROM_MENU =
             "shopping_list_track_price_from_menu";
+
+    /** The option to track the price of a product was selected from the toolbar button. */
+    public static final String SHOPPING_LIST_PRICE_TRACK_FROM_TOOLBAR =
+            "shopping_list_track_price_from_toolbar";
 
     /** The user clicked the site controls item in the app menu. */
     public static final String SITE_CONTROLS_MENU_ITEM_CLICKED = "site_controls_menu_item_clicked";

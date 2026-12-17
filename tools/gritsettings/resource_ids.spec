@@ -173,9 +173,6 @@
   "chrome/browser/resources/app_icon/app_icon_resources.grd": {
     "structures": [2360],
   },
-  "chrome/browser/resources/chromeos/app_icon/app_icon_resources.grd": {
-    "structures": [2380],
-  },
   "chrome/browser/resources/chromeos/mako/resources.grd": {
     "META": {"sizes": {"includes": [150]}},
     "includes": [2400],
@@ -975,10 +972,6 @@
     "META": {"align": 100},
     "includes": [5500],
   },
-  "<(SHARED_INTERMEDIATE_DIR)/chrome/common/chromeos/extensions/chromeos_system_extensions_resources.grd": {
-    "META": {"sizes": {"includes": [10],}},
-    "includes": [5520],
-  },
   "chrome/credential_provider/gaiacp/gaia_resources.grd": {
     "includes": [5540],
     "messages": [5560],
@@ -1618,6 +1611,10 @@
   "chromeos/ash/experiences/extensions/chromeos_extensions_resources.grd": {
     "includes": [9015],
   },
+  "<(SHARED_INTERMEDIATE_DIR)/chromeos/ash/experiences/extensions/common/telemetry/chromeos_system_extensions_resources.grd": {
+    "META": {"sizes": {"includes": [10],}},
+    "includes": [9016],
+  },
   "chromeos/ash/experiences/settings_ui/resources/ash_settings_strings.grd": {
     "messages": [9018],
   },
@@ -1656,6 +1653,9 @@
   },
   "ash/quick_insert/resources/quick_insert_resources.grd": {
     "structures":[9190],
+  },
+  "ash/resources/ash_scaled_resources.grd": {
+    "structures": [9198],
   },
   "ash/system/mahi/resources/mahi_resources.grd": {
     "structures":[9200],

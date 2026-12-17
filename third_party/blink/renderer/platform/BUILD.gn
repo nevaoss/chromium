@@ -415,6 +415,21 @@ source_set("allow_discouraged_type") {
   visibility = [ "//third_party/blink/renderer/platform/*" ]
 }
 
+source_set("multi_token_hash_traits") {
+  public = [ "mojo/multi_token_hash_traits.h" ]
+
+  visibility = []  # Allow re-assignment of list.
+  visibility = [
+    ":*",
+    "//third_party/blink/public/mojom/tokens:*",
+  ]
+
+  public_deps = [
+    "//third_party/blink/public/common/tokens:tokens_headers",
+    "//third_party/blink/renderer/platform/wtf",
+  ]
+}
+
 source_set("image_headers") {
   visibility = []  # Allow re-assignment of list.
   visibility = [ "//third_party/blink/renderer/platform/image-decoders/*" ]
@@ -1530,6 +1545,8 @@ component("platform") {
     "peerconnection/webrtc_video_track_source.h",
     "region_capture_crop_id.cc",
     "region_capture_crop_id.h",
+    "renderer_process_security_state.cc",
+    "renderer_process_security_state.h",
     "resolution_units.h",
     "restriction_target_id.h",
     "runtime_enabled_feature_checks.cc",
@@ -1844,6 +1861,7 @@ component("platform") {
   public_deps = [
     ":allow_discouraged_type",
     ":blink_platform_public_deps",
+    ":multi_token_hash_traits",
     ":platform_export",
     "//components/language_detection/core",
     "//gpu/command_buffer/client:raster_interface",
@@ -1920,6 +1938,7 @@ component("platform") {
     "//third_party/libgav1:libgav1_utils_constants",
     "//third_party/libyuv",
     "//third_party/one_euro_filter",
+    "//third_party/rust/harfrust_capi/v0_16:lib",
     "//third_party/webrtc_overrides:webrtc_component",
     "//third_party/zlib/google:compression_utils",
     "//ui/base/cursor/mojom:cursor_type_blink",
@@ -2431,6 +2450,7 @@ source_set("blink_platform_unittests_sources") {
     "mojo/heap_mojo_remote_test.cc",
     "mojo/heap_mojo_unique_receiver_set_test.cc",
     "mojo/kurl_security_origin_test.cc",
+    "mojo/multi_token_hash_traits_test.cc",
     "mojo/string16_mojom_traits_test.cc",
     "p2p/filtering_network_manager_test.cc",
     "p2p/ipc_network_manager_test.cc",
@@ -2462,6 +2482,7 @@ source_set("blink_platform_unittests_sources") {
     "peerconnection/webrtc_encoding_info_handler_test.cc",
     "peerconnection/webrtc_video_track_source_test.cc",
     "region_capture_crop_id_test.cc",
+    "renderer_process_security_state_unittest.cc",
     "runtime_enabled_features_test.cc",
     "sparse_vector_test.cc",
     "storage/blink_storage_key_mojom_traits_test.cc",

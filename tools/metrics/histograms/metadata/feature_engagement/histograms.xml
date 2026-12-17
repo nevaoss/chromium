@@ -281,6 +281,9 @@ chromium-metrics-reviews@google.com.
   <variant name="IPH_ExtensionsManageAppMenuFeature"
       summary="message shown informing users they can manage their extensions
                in the app menu."/>
+  <variant name="IPH_ExtensionsManageSiteAccessTutorial"
+      summary="educating users on how to manage site access for a newly
+               installed extension with withheld host permissions"/>
   <variant name="IPH_ExtensionsManageToolbar"
       summary="informing users they can manage their extensions in the
                toolbar"/>
@@ -538,6 +541,8 @@ chromium-metrics-reviews@google.com.
       summary="account row in settings page"/>
   <variant name="IPH_iOSSafariImportFeature"
       summary="Showing the Safari Import entry point on iOS"/>
+  <variant name="IPH_iOSSafetyPromoDesktop"
+      summary="showing the safety desktop to mobile promo on desktop"/>
   <variant name="IPH_iOSSavedTabGroupClosed"
       summary="showing the IPH when closing a saved tab group for the first
                time"/>
@@ -594,6 +599,8 @@ chromium-metrics-reviews@google.com.
       summary="the Lens icon in the omnibox popup"/>
   <variant name="IPH_OmniboxEverywhereLensPromo"
       summary="the Lens search feature in Omnibox Everywhere"/>
+  <variant name="IPH_OnStartupSettingsNewLabel"
+      summary="the 'New' label on the On startup settings row"/>
   <variant name="IPH_PageInfo" summary="opening PageInfo"/>
   <variant name="IPH_PageInfoStoreInfo" summary="PageInfoStoreInfo feature"/>
   <variant name="IPH_PageSummaryPdfMenu" summary="the analyze pdf menu item"/>

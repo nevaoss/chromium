@@ -88,6 +88,7 @@ chromium-metrics-reviews@google.com.
   <variant name="ExitFullscreen" summary="Exit Fullscreen"/>
   <variant name="FileUpload" summary="File Upload"/>
   <variant name="FindAndHighlight" summary="Find And Highlight"/>
+  <variant name="GetScreenshot" summary="Get Screenshot"/>
   <variant name="HistoryBack" summary="History Back"/>
   <variant name="HistoryForward" summary="History Forward"/>
   <variant name="LoadAndExtractContent" summary="Load And Extract Content"/>
@@ -413,7 +414,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Actor.Login.Federated.HangingFedCmRequestExists"
-    enum="Boolean" expires_after="2027-02-25">
+    enum="Boolean" expires_after="2027-05-23">
   <owner>ioanap@google.com</owner>
   <owner>otara@google.com</owner>
   <owner>web-identity-eng@google.com</owner>
@@ -424,7 +425,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Actor.Login.Federated.LoginResult"
-    enum="ActorLoginFederatedLoginResult" expires_after="2027-02-25">
+    enum="ActorLoginFederatedLoginResult" expires_after="2027-05-23">
   <owner>ioanap@google.com</owner>
   <owner>otara@google.com</owner>
   <owner>web-identity-eng@google.com</owner>
@@ -713,7 +714,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Actor.OriginGating.SubframeDryRun.BlockReason"
-    enum="ActorMayActOnUrlBlockReason" expires_after="2027-03-24">
+    enum="ActorMayActOnUrlBlockReason" expires_after="2027-05-23">
   <owner>masnoble@google.com</owner>
   <owner>cfredric@chromium.org</owner>
   <summary>
@@ -728,7 +729,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Actor.OriginGating.SubframeDryRun.Outcome"
-    enum="ActorSubframeGatingDryRunOutcome" expires_after="2027-03-24">
+    enum="ActorSubframeGatingDryRunOutcome" expires_after="2027-05-23">
   <owner>masnoble@google.com</owner>
   <owner>cfredric@chromium.org</owner>
   <summary>
@@ -742,7 +743,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Actor.OriginGating.TargetFrameType"
-    enum="ActorPageActionTargetFrameType" expires_after="2027-03-24">
+    enum="ActorPageActionTargetFrameType" expires_after="2027-05-23">
   <owner>masnoble@google.com</owner>
   <owner>cfredric@chromium.org</owner>
   <summary>
@@ -784,7 +785,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Actor.PageContext.APC.Status"
-    enum="AIPageContentExtractionStatus" expires_after="2027-03-14">
+    enum="AIPageContentExtractionStatus" expires_after="2027-05-23">
   <owner>linnan@google.com</owner>
   <owner>chrome-synapse-team@google.com</owner>
   <summary>
@@ -794,7 +795,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Actor.PageContext.ObservationOutcome"
-    enum="ActorObservationOutcome" expires_after="2027-03-14">
+    enum="ActorObservationOutcome" expires_after="2027-05-23">
   <owner>bokan@google.com</owner>
   <owner>chrome-synapse-team@google.com</owner>
   <summary>
@@ -812,7 +813,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Actor.PageContext.Screenshot.Status"
-    enum="ScreenshotCaptureStatus" expires_after="2027-03-14">
+    enum="ScreenshotCaptureStatus" expires_after="2027-05-23">
   <owner>linnan@google.com</owner>
   <owner>chrome-synapse-team@google.com</owner>
   <summary>
@@ -829,7 +830,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Actor.PageContext.TabObservationResult"
-    enum="ActorTabObservationResult" expires_after="2027-03-14">
+    enum="ActorTabObservationResult" expires_after="2027-05-23">
   <owner>bokan@google.com</owner>
   <owner>chrome-synapse-team@google.com</owner>
   <summary>
@@ -1344,7 +1345,9 @@ chromium-metrics-reviews@google.com.
   <owner>chrome-synapse-team@google.com</owner>
   <summary>
     The duration of how long a given tool took to stabilize after execution when
-    it was successful.
+    it was successful. When ActorStabilizeOncePerBundle is enabled, page actions
+    that defer their stabilization wait to a later action in the same bundle are
+    not recorded here. The action that runs the bundle's shared wait records it.
   </summary>
   <token key="ToolRequest" variants="ToolRequest"/>
 </histogram>

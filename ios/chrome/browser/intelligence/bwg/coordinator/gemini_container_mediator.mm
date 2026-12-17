@@ -4,6 +4,7 @@
 
 #import "ios/chrome/browser/intelligence/bwg/coordinator/gemini_container_mediator.h"
 
+#import <algorithm>
 #import <memory>
 #import <optional>
 #import <utility>
@@ -25,6 +26,7 @@
 #import "components/signin/public/identity_manager/identity_manager.h"
 #import "components/signin/public/identity_manager/objc/identity_manager_observer_bridge.h"
 #import "ios/chrome/browser/assistant/coordinator/assistant_container_commands.h"
+#import "ios/chrome/browser/assistant/ui/assistant_container_detent.h"
 #import "ios/chrome/browser/assistant/ui/assistant_container_view_controller.h"
 #import "ios/chrome/browser/feature_engagement/model/tracker_factory.h"
 #import "ios/chrome/browser/fullscreen/public/fullscreen_metrics.h"
@@ -34,6 +36,7 @@
 #import "ios/chrome/browser/intelligence/bwg/coordinator/gemini_actor_task_store_manager.h"
 #import "ios/chrome/browser/intelligence/bwg/coordinator/gemini_container_mediator_delegate.h"
 #import "ios/chrome/browser/intelligence/bwg/coordinator/gemini_container_mediator_event_handler.h"
+#import "ios/chrome/browser/intelligence/bwg/coordinator/gemini_container_snackbar_manager.h"
 #import "ios/chrome/browser/intelligence/bwg/coordinator/gemini_container_ui_state_manager.h"
 #import "ios/chrome/browser/intelligence/bwg/metrics/gemini_metrics.h"
 #import "ios/chrome/browser/intelligence/bwg/metrics/gemini_session_metrics_manager.h"
@@ -115,6 +118,10 @@ namespace {
 // Maximum time to wait for full page context generation before presenting the
 // container when the invocation auto-submits its prompt.
 constexpr base::TimeDelta kAutoSubmitPageContextTimeout = base::Seconds(2);
+// Minimum zero-state medium detent height, as a ratio of the large detent
+// height. This is a Gemini zero-state requirement, independent of the
+// container's own default medium detent.
+constexpr CGFloat kMinZeroStateDetentHeightRatio = 0.5;
 
 // Returns whether a page context in computation `state` can be shared with
 // Gemini.
@@ -122,6 +129,12 @@ bool IsPageContextComputationEligible(
     ios::provider::GeminiPageContextComputationState state) {
   return state == ios::provider::GeminiPageContextComputationState::kSuccess ||
          state == ios::provider::GeminiPageContextComputationState::kPending;
+}
+
+// Returns whether `startup_state` requests auto-submitting a non-empty prompt.
+bool IsAutoSubmitStartupState(GeminiStartupState* startup_state) {
+  return startup_state.shouldAutoSubmit &&
+         startup_state.prepopulatedPrompt.length > 0;
 }
 
 // Internal C++ observer for `WebStateList` active `WebState` changes.
@@ -238,6 +251,10 @@ class GeminiContainerMediatorTabHelperObserver
   // Full page context generated during `prepareForPresentation` to seed the
   // initial UI state when `didPresentContainer` is called.
   GeminiPageContext* _initialPageContext;
+  // Last large detent height reported by the assistant container, or a
+  // non-positive value until it is computed. This is used to calculate the
+  // medium detent height in zero state.
+  NSInteger _lastLargeDetentHeight;
 }
 
 - (instancetype)
@@ -334,7 +351,8 @@ class GeminiContainerMediatorTabHelperObserver
   BOOL pageContextDetached =
       ios::provider::GetCurrentPageContextAttachmentState() ==
       ios::provider::GeminiPageContextAttachmentState::kDetached;
-  if (!geminiTabHelper || pageContextDetached || _activePageContextIneligible ||
+  if (_stateManager.zeroStateSuggestionChipsSuppressed || !geminiTabHelper ||
+      pageContextDetached || _activePageContextIneligible ||
       ![self isPageContextEligibleForTabHelper:geminiTabHelper] ||
       ![self shouldShowSuggestionChipsForEntryPoint:startupState.entryPoint]) {
     [self setZeroStateSuggestions:@[]];
@@ -368,7 +386,7 @@ class GeminiContainerMediatorTabHelperObserver
 - (void)prepareForPresentation {
   [self cancelPendingPresentation];
 
-  if (!_startupState.shouldAutoSubmit) {
+  if (!IsAutoSubmitStartupState(self.startupState)) {
     [self notifyReadyForPresentationWithPageContext:nil];
     return;
   }
@@ -405,6 +423,11 @@ class GeminiContainerMediatorTabHelperObserver
   }
   _initialPageContext = nil;
   [self onFloatyInvoked];
+
+  if (IsIOSGeminiBottomSheetMigrationEnabled()) {
+    [self.snackbarManager
+        showSnackbarIfAccountMismatchedForStartupState:_startupState];
+  }
 }
 
 - (void)onFloatyInvoked {
@@ -465,6 +488,7 @@ class GeminiContainerMediatorTabHelperObserver
   self.fullscreenHandler = nil;
   _fullscreenController = nullptr;
   self.snackbarHandler = nil;
+  self.snackbarManager = nil;
   _consumer = nil;
   _webStateList = nullptr;
   _prefObserverBridge.reset();
@@ -509,14 +533,17 @@ class GeminiContainerMediatorTabHelperObserver
       [self shouldShowPageLoadingSnackbarOnOpeningInvocationForEntryPoint:
                 entryPoint]);
 
-  if (startupState.isMismatchedAccount &&
-      IsAppSwitcherAISummarizationEnabled()) {
-    ios::provider::ShowAccountSnackbar();
-  }
-
   if (IsIOSGeminiBottomSheetMigrationEnabled()) {
-    // Assumes it's minimized.
-    [_containerHandler animateAssistantContainerToDetent:kMedium];
+    if (!IsAutoSubmitStartupState(startupState)) {
+      [self exitFullscreen];
+      // Assumes it's minimized.
+      [_containerHandler animateAssistantContainerToDetent:kMedium];
+    }
+    [self.snackbarManager
+        showSnackbarIfAccountMismatchedForStartupState:startupState];
+  } else if (startupState.isMismatchedAccount &&
+             IsAppSwitcherAISummarizationEnabled()) {
+    ios::provider::ShowAccountSnackbar();
   }
 
   [self requestActivePageContextGeneration];
@@ -567,9 +594,18 @@ class GeminiContainerMediatorTabHelperObserver
 
 - (void)assistantContainerDidUpdateDetentHeights:
     (AssistantContainerViewController*)container {
+  // The large detent height changes with the container size (e.g. rotation),
+  // so re-apply the no-suggestions minimum.
+  NSInteger largeDetentHeight = [container heightForDetent:kLarge];
+  if (largeDetentHeight != _lastLargeDetentHeight) {
+    _lastLargeDetentHeight = largeDetentHeight;
+    [self updateZeroStateMediumDetentHeight];
+  }
+
   if (_stateManager.currentUIState.actuating) {
     return;
   }
+
   NSInteger collapsedHeight = [container heightForDetent:kMinimized];
   NSInteger extendedHeight = [container heightForDetent:kMedium];
 
@@ -758,6 +794,33 @@ class GeminiContainerMediatorTabHelperObserver
   [self updateZeroStateMediumDetentHeight];
 }
 
+- (void)didPresentDiscoveryBannerWithType:
+            (ios::provider::GeminiDiscoveryBannerType)bannerType
+                           conversationID:(NSString*)conversationID {
+  if (bannerType !=
+      ios::provider::GeminiDiscoveryBannerType::kPersonalization) {
+    return;
+  }
+  [_stateManager handlePersonalizationNoticeVisibilityChanged:YES];
+  [self setZeroStateSuggestions:@[]];
+}
+
+- (void)didDismissDiscoveryBannerWithType:
+            (ios::provider::GeminiDiscoveryBannerType)bannerType
+                           conversationID:(NSString*)conversationID {
+  if (bannerType !=
+          ios::provider::GeminiDiscoveryBannerType::kPersonalization ||
+      !_stateManager.zeroStateSuggestionChipsSuppressed) {
+    return;
+  }
+  [_stateManager handlePersonalizationNoticeVisibilityChanged:NO];
+  // Outside of the zero state (e.g. when the notice is dismissed on query
+  // submission), suggestions are fetched again on the next zero state.
+  if (_stateManager.currentUIState.zeroStateVisible) {
+    [self fetchZeroStateSuggestions:_startupState];
+  }
+}
+
 - (void)didRequestToDetachTabWithID:(NSString*)tabID {
   if (_sharedTabsManager) {
     _sharedTabsManager->DetachTabWithID(tabID);
@@ -836,6 +899,10 @@ class GeminiContainerMediatorTabHelperObserver
   return identity.userGivenName;
 }
 
+- (void)zeroStateContentSizeDidChange {
+  [self updateZeroStateMediumDetentHeight];
+}
+
 #pragma mark - Private
 
 - (void)applyUserPrefsToPageContext:(GeminiPageContext*)geminiPageContext {
@@ -873,10 +940,12 @@ class GeminiContainerMediatorTabHelperObserver
   config.shouldAnimatePresentation = YES;
   config.lastInteractionURLDifferent =
       geminiTabHelper->IsLastInteractionUrlDifferent();
+  const bool isBottomSheetMigrationEnabled =
+      IsIOSGeminiBottomSheetMigrationEnabled();
   config.shouldShowSuggestionChips =
       [self shouldShowSuggestionChipsForEntryPoint:startupState.entryPoint] &&
-      !IsIOSGeminiBottomSheetMigrationEnabled();
-  if (IsAppSwitcherAISummarizationEnabled() &&
+      !isBottomSheetMigrationEnabled;
+  if (!isBottomSheetMigrationEnabled && IsAppSwitcherAISummarizationEnabled() &&
       startupState.isMismatchedAccount) {
     config.shouldShowAccountSnackbar = YES;
   }
@@ -929,6 +998,8 @@ class GeminiContainerMediatorTabHelperObserver
 
 - (void)didChangeUIState:(GeminiContainerUIState)containerUIState {
   [self.consumer updateZeroStateVisibility:containerUIState.zeroStateVisible];
+  [self.consumer setHasPadding:(containerUIState.detent !=
+                                AssistantContainerDetent::kMinimized)];
   [self updateWorklogDisplayModeForUIState:containerUIState];
   [self.consumer setActuationActive:containerUIState.actuating];
 
@@ -1032,11 +1103,7 @@ class GeminiContainerMediatorTabHelperObserver
   }
   ++_zeroStateSuggestionsRequestID;
   [self.zeroStateConsumer setZeroStateSuggestions:suggestions];
-  if (suggestions && suggestions.count == 0) {
-    [self resetZeroStateMediumDetentHeight];
-  } else {
-    [self updateZeroStateMediumDetentHeight];
-  }
+  [self updateZeroStateMediumDetentHeight];
 }
 
 // Returns whether the page context of `tabHelper` can be attached: the user
@@ -1054,19 +1121,9 @@ class GeminiContainerMediatorTabHelperObserver
                                                  tabHelper->GetClientId())];
 }
 
-// Resets the medium detent height of the assistant container to its default
-// when in zero state. Used when suggestions are hidden since the remaining
-// content is too short for a content-sized detent.
-- (void)resetZeroStateMediumDetentHeight {
-  if (!_stateManager.currentUIState.zeroStateVisible ||
-      !IsIOSGeminiBottomSheetMigrationEnabled()) {
-    return;
-  }
-  [self.containerHandler setAssistantContainerMediumDetentHeight:std::nullopt];
-}
-
 // Updates the medium detent height of the assistant container to match the
-// consumer's content height when in zero state.
+// consumer's content height when in zero state. The minimum height is equal
+// to half of the full detent height
 - (void)updateZeroStateMediumDetentHeight {
   if (!_stateManager.currentUIState.zeroStateVisible ||
       !IsIOSGeminiBottomSheetMigrationEnabled()) {
@@ -1074,8 +1131,12 @@ class GeminiContainerMediatorTabHelperObserver
   }
   CGFloat contentHeight = [self.consumer contentHeight];
   if (contentHeight > 0) {
-    [self.containerHandler
-        setAssistantContainerMediumDetentHeight:ceil(contentHeight)];
+    // TODO(crbug.com/588419256): Make this calculation in the assistant
+    // container
+    NSInteger height =
+        ceil(std::max(contentHeight,
+                      _lastLargeDetentHeight * kMinZeroStateDetentHeightRatio));
+    [self.containerHandler setAssistantContainerMediumDetentHeight:height];
   }
 }
 
@@ -1102,8 +1163,8 @@ class GeminiContainerMediatorTabHelperObserver
   }
 }
 
-// Stores `pageContext` for initial UI setup and notifies the delegate that the
-// mediator is ready for the container to be presented.
+// Stores `pageContext` for initial UI setup, exits fullscreen, and notifies the
+// delegate that the mediator is ready for the container to be presented.
 - (void)notifyReadyForPresentationWithPageContext:
     (GeminiPageContext*)pageContext {
   // Stop the fallback timer if `GeneratePageContext` finished first, and
@@ -1112,6 +1173,7 @@ class GeminiContainerMediatorTabHelperObserver
   // duplicate presentation.
   [self cancelPendingPresentation];
   _initialPageContext = pageContext;
+  [self exitFullscreen];
   [self.delegate geminiContainerMediatorReadyForPresentation:self];
 }
 
@@ -1138,8 +1200,20 @@ class GeminiContainerMediatorTabHelperObserver
 
   [self.containerHandler setAssistantContainerLargestUndimmedDetent:
                              AssistantContainerDetent::kMinimized];
-  [_stateManager
-      setupInitialUIStateWithConversation:config.serverID.length > 0];
+  if (IsIOSGeminiBottomSheetMigrationEnabled()) {
+    BOOL isAutoSubmit = IsAutoSubmitStartupState(self.startupState);
+    [_sessionMetricsManager
+        setInitialDetent:isAutoSubmit ? kMinimized : kMedium];
+    if (isAutoSubmit) {
+      [_stateManager setupInitialUIStateForAutoSubmit];
+    } else {
+      [_stateManager
+          setupInitialUIStateWithConversation:config.serverID.length > 0];
+    }
+  } else {
+    [_stateManager
+        setupInitialUIStateWithConversation:config.serverID.length > 0];
+  }
 
   // In initial zero state the view shouldn't be focused for input.
   [self.consumer dismissKeyboard];

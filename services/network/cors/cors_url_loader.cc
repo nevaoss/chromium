@@ -427,7 +427,8 @@ CorsURLLoader::CorsURLLoader(
     NetworkContext* context,
     std::optional<base::UnguessableToken> network_restrictions_id,
     net::CookieSettingOverrides factory_cookie_setting_overrides,
-    net::CookieSettingOverrides devtools_cookie_setting_overrides)
+    net::CookieSettingOverrides devtools_cookie_setting_overrides,
+    bool factory_is_storage_access_potentially_allowed)
     : receiver_(this, std::move(loader_receiver)),
       process_id_(process_id),
       request_id_(request_id),
@@ -457,7 +458,11 @@ CorsURLLoader::CorsURLLoader(
       shared_dictionary_storage_(std::move(shared_dictionary_storage)),
       shared_dictionary_observer_(shared_dictionary_observer),
       factory_cookie_setting_overrides_(factory_cookie_setting_overrides),
-      devtools_cookie_setting_overrides_(devtools_cookie_setting_overrides) {
+      devtools_cookie_setting_overrides_(devtools_cookie_setting_overrides),
+      is_storage_access_potentially_allowed_(
+          url_loader_util::IsStorageAccessPotentiallyAllowed(
+              factory_is_storage_access_potentially_allowed,
+              request_)) {
   TRACE_EVENT("loading", "CorsURLLoader::CorsURLLoader",
               net::NetLogWithSourceToFlow(net_log_), "url", request_.url.spec(),
               "process_id", process_id_, "request_id", request_id_,
@@ -655,6 +660,19 @@ void CorsURLLoader::FollowRedirect(
   for (const auto& name : headers_update_params.removed_headers) {
     request_.headers.RemoveHeader(name);
     request_.cors_exempt_headers.RemoveHeader(name);
+  }
+
+  // A User-Agent removed on a redirect must not be sent again when this loader
+  // restarts the request below, or in a later preflight, which reads
+  // `content_user_agent`. A User-Agent set in the same call wins over the
+  // removal, as it does in `URLLoader`, and the preflight keeps using the
+  // browser-supplied User-Agent.
+  if (ContainsUserAgentHeaderName(headers_update_params.removed_headers) &&
+      !headers_update_params.modified_headers.HasHeader(
+          net::HttpRequestHeaders::kUserAgent) &&
+      !headers_update_params.modified_cors_exempt_headers.HasHeader(
+          net::HttpRequestHeaders::kUserAgent)) {
+    request_.content_user_agent.reset();
   }
 
   request_.headers.MergeFrom(headers_update_params.modified_headers);
@@ -984,6 +1002,14 @@ void CorsURLLoader::OnReceiveRedirect(const net::RedirectInfo& redirect_info,
     // handles these redirects safely. Service worker pass-through navigations
     // (renderer process with kNavigate mode) ARE censored because the
     // redirect URL is sent to the renderer via IPC.
+    //
+    // The Location header is intentionally left unchanged. This censoring is
+    // not meant to keep the redirect target secret from the renderer (HTTP(S)
+    // targets are not censored either); it only protects privileged callers
+    // from acting on an unsafe-scheme URL by accident. Service worker
+    // pass-through navigations also rely on the Location header: the browser
+    // computes the redirect target from it (see
+    // blink::ServiceWorkerLoaderHelpers::ComputeRedirectInfo()).
     net::RedirectInfo censored_redirect_info = redirect_info;
     const bool is_browser_navigation =
         request_.mode == mojom::RequestMode::kNavigate &&
@@ -1142,8 +1168,9 @@ CorsURLLoader::GetStorageAccessStatus() const {
       isolation_info_.top_frame_origin(),
       url_loader_util::CalculateCookieSettingOverrides(
           factory_cookie_setting_overrides_, devtools_cookie_setting_overrides_,
-          request_),
-      /*cookie_partition_key=*/std::nullopt, request_.permissions_policy);
+          request_, is_storage_access_potentially_allowed_),
+      /*cookie_partition_key=*/std::nullopt, request_.permissions_policy,
+      is_storage_access_potentially_allowed_);
 }
 
 bool CorsURLLoader::AllowUnsafeHeaders() const {

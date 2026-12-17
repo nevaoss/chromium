@@ -210,6 +210,7 @@
 #import "ios/chrome/browser/shared/public/commands/synced_set_up_commands.h"
 #import "ios/chrome/browser/shared/public/commands/text_zoom_commands.h"
 #import "ios/chrome/browser/shared/public/commands/toolbar_commands.h"
+#import "ios/chrome/browser/shared/public/commands/voice_search_commands.h"
 #import "ios/chrome/browser/shared/public/commands/whats_new_commands.h"
 #import "ios/chrome/browser/shared/public/features/features.h"
 #import "ios/chrome/browser/shared/ui/elements/activity_overlay_coordinator.h"
@@ -252,7 +253,6 @@
 #import "ios/chrome/browser/url_loading/model/url_loading_browser_agent.h"
 #import "ios/chrome/browser/url_loading/model/url_loading_notifier_browser_agent.h"
 #import "ios/chrome/browser/url_loading/model/url_loading_params.h"
-#import "ios/chrome/browser/view_source/model/view_source_browser_agent.h"
 #import "ios/chrome/browser/voice/model/voice_search_navigations_tab_helper.h"
 #import "ios/chrome/browser/voice/ui_bundled/text_to_speech_playback_controller.h"
 #import "ios/chrome/browser/voice/ui_bundled/text_to_speech_playback_controller_factory.h"
@@ -324,6 +324,7 @@ constexpr CGFloat kSnackbarFloatingBottomMargin = 10.0;
     SnapshotGeneratorDelegate,
     TextZoomCommands,
     URLLoadingDelegate,
+    VoiceSearchCommands,
     VoiceSearchCoordinatorDelegate,
     WebNavigationNTPDelegate,
     WebUsageEnablerBrowserAgentObserving>
@@ -917,9 +918,6 @@ constexpr CGFloat kSnackbarFloatingBottomMargin = 10.0;
   [self.contextMenuProvider stop];
   self.contextMenuProvider = nil;
 
-  // TODO(crbug.com/40256480): Remove when BVC will no longer handle commands.
-  [self.dispatcher stopDispatchingToTarget:_viewController];
-
   // Stop layout coordinator first to follow the reverse order of start calls.
   [_browserLayoutCoordinator stop];
   _browserLayoutCoordinator = nil;
@@ -951,6 +949,7 @@ constexpr CGFloat kSnackbarFloatingBottomMargin = 10.0;
     @protocol(NewTabPageCommands),
     @protocol(PrimaryAccountReauthCommands),
     @protocol(TextZoomCommands),
+    @protocol(VoiceSearchCommands),
   ];
 
   for (Protocol* protocol in protocols) {
@@ -979,6 +978,8 @@ constexpr CGFloat kSnackbarFloatingBottomMargin = 10.0;
       HandlerForProtocol(_dispatcher, BrowserCoordinatorCommands);
   _keyCommandsProvider.quickDeleteHandler =
       HandlerForProtocol(_dispatcher, QuickDeleteCommands);
+  _keyCommandsProvider.voiceSearchHandler =
+      HandlerForProtocol(_dispatcher, VoiceSearchCommands);
 
   // TODO(crbug.com/40937114): This can't use HandlerForProtocol because
   // dispatch for BookmarksCommands is set up when the tab grid coordinator
@@ -1176,8 +1177,6 @@ constexpr CGFloat kSnackbarFloatingBottomMargin = 10.0;
   _NTPCoordinator.baseViewController = viewController;
   _bubblePresenterCoordinator.baseViewController = viewController;
 
-  [_dispatcher startDispatchingToTarget:viewController
-                            forProtocol:@protocol(BrowserCommands)];
   viewController.layoutState = self.browser->GetSceneState().layoutState;
   viewController.lensOverlayStateNotifier =
       self.browser->GetSceneState().lensOverlayStateNotifier;
@@ -1688,14 +1687,6 @@ constexpr CGFloat kSnackbarFloatingBottomMargin = 10.0;
   [self.addCreditCardCoordinator start];
 }
 
-#if !defined(NDEBUG)
-- (void)viewSource {
-  ViewSourceBrowserAgent* viewSourceAgent =
-      ViewSourceBrowserAgent::FromBrowser(self.browser);
-  viewSourceAgent->ViewSourceForActiveWebState();
-}
-#endif  // !defined(NDEBUG)
-
 - (void)focusFakebox {
   if ([self isNTPActiveForCurrentWebState]) {
     [_NTPCoordinator focusFakebox];
@@ -1763,52 +1754,6 @@ constexpr CGFloat kSnackbarFloatingBottomMargin = 10.0;
       initWithBaseViewController:self.viewController
                          browser:self.browser];
   [self.spotlightDebuggerCoordinator start];
-}
-
-- (void)preloadVoiceSearch {
-  if (IsVoiceSearchEvolutionPhase1Enabled()) {
-    return;
-  }
-  // Preload VoiceSearchController and views and view controllers needed
-  // for voice search.
-  [_voiceSearchController prepareToAppear];
-}
-
-- (void)startVoiceSearch {
-  id<SceneCommands> sceneHandler =
-      HandlerForProtocol(self.browser->GetCommandDispatcher(), SceneCommands);
-  [sceneHandler stopAllVoiceSearch];
-
-  if (!IsVoiceSearchEvolutionPhase1Enabled()) {
-    [_viewController startVoiceSearch];
-    return;
-  }
-
-  [IntentDonationHelper donateIntent:IntentType::kOpenVoiceSearch];
-
-  // Voice Search shouldn't be covered by other UI. The composebox is dismissed
-  // asynchronously, so wait for it before presenting Voice Search.
-  [self closeFindInPage];
-  __weak __typeof(self) weakSelf = self;
-  [self hideComposeboxImmediately:NO
-                       completion:^{
-                         [weakSelf startVoiceSearchCoordinator];
-                       }];
-}
-
-- (void)stopVoiceSearch {
-  if (IsVoiceSearchEvolutionPhase1Enabled()) {
-    // TODO(crbug.com/571184218): Stop spoken result playback.
-    [self stopVoiceSearchCoordinator];
-    return;
-  }
-
-  if (!_voiceSearchController.audioPlaying) {
-    return;
-  }
-
-  // Calling showVoiceSearch stops TTS audio if it is playing.
-  [_viewController startVoiceSearch];
 }
 
 - (void)legacyDismissCardUnmaskAuthentication {
@@ -1926,20 +1871,6 @@ constexpr CGFloat kSnackbarFloatingBottomMargin = 10.0;
   _notificationsOptInCoordinator = nil;
 }
 
-- (void)forceFullscreenMode:(FullscreenModeTransitionTrigger)trigger {
-  if (IsFullscreenRefactoringEnabled()) {
-    // TODO(crbug.com/500414020): Implement force fullscreen in refactored code.
-    // For now, we will simply enter Fullscreen.
-    [HandlerForProtocol(_dispatcher, FullscreenCommands)
-        enterFullscreenWithTrigger:FullscreenModeTransitionTrigger::
-                                       kForcedByCode
-                          animated:YES];
-    return;
-  }
-  _fullscreenController->EnterForceFullscreenMode(
-      /*insets_update_enabled=*/true, trigger);
-}
-
 - (void)showAddAccountWithAccessPoint:(signin_metrics::AccessPoint)accessPoint
                        prefilledEmail:(NSString*)email {
   if (_signinCoordinator.viewWillPersist ||
@@ -2053,6 +1984,54 @@ constexpr CGFloat kSnackbarFloatingBottomMargin = 10.0;
       clearPresentedStateWithCompletion:completion
                          dismissOmnibox:dismissOmnibox
          dismissPresentedViewController:dismissPresentedViewController];
+}
+
+#pragma mark - VoiceSearchCommands
+
+- (void)preloadVoiceSearch {
+  if (IsVoiceSearchEvolutionPhase1Enabled()) {
+    return;
+  }
+  // Preload VoiceSearchController and views and view controllers needed
+  // for voice search.
+  [_voiceSearchController prepareToAppear];
+}
+
+- (void)startVoiceSearch {
+  id<SceneCommands> sceneHandler =
+      HandlerForProtocol(self.browser->GetCommandDispatcher(), SceneCommands);
+  [sceneHandler stopAllVoiceSearch];
+
+  if (!IsVoiceSearchEvolutionPhase1Enabled()) {
+    [_viewController startVoiceSearch];
+    return;
+  }
+
+  [IntentDonationHelper donateIntent:IntentType::kOpenVoiceSearch];
+
+  // Voice Search shouldn't be covered by other UI. The composebox is dismissed
+  // asynchronously, so wait for it before presenting Voice Search.
+  [self closeFindInPage];
+  __weak __typeof(self) weakSelf = self;
+  [self hideComposeboxImmediately:NO
+                       completion:^{
+                         [weakSelf startVoiceSearchCoordinator];
+                       }];
+}
+
+- (void)stopVoiceSearch {
+  if (IsVoiceSearchEvolutionPhase1Enabled()) {
+    // TODO(crbug.com/571184218): Stop spoken result playback.
+    [self stopVoiceSearchCoordinator];
+    return;
+  }
+
+  if (!_voiceSearchController.audioPlaying) {
+    return;
+  }
+
+  // Calling showVoiceSearch stops TTS audio if it is playing.
+  [_viewController startVoiceSearch];
 }
 
 #pragma mark - Voice Search helpers
@@ -2237,7 +2216,9 @@ constexpr CGFloat kSnackbarFloatingBottomMargin = 10.0;
     // currently focused. The mode is force to avoid the bottom Omnibox
     // appearing above the find in page collapsed toolbar when scrolling.
     if (!IsFullscreenRefactoringEnabled()) {
-      [self forceFullscreenMode:FullscreenModeTransitionTrigger::kForcedByCode];
+      _fullscreenController->EnterForceFullscreenMode(
+          /*insets_update_enabled=*/true,
+          FullscreenModeTransitionTrigger::kForcedByCode);
     }
     helper->SetFindUIActive(true);
   }
@@ -3163,6 +3144,13 @@ constexpr CGFloat kSnackbarFloatingBottomMargin = 10.0;
 - (void)voiceSearchCoordinatorDidFinish:(ChromeCoordinator*)coordinator {
   CHECK_EQ(coordinator, _voiceSearchCoordinator);
   [self stopVoiceSearchCoordinator];
+}
+
+- (void)voiceSearchCoordinatorDidRequestRetry:(ChromeCoordinator*)coordinator {
+  if (!self.started) {
+    return;
+  }
+  [self startVoiceSearch];
 }
 
 @end
