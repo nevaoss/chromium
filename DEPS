@@ -4487,12 +4487,14 @@ hooks = [
     'action': ['git', '-C', 'src/v8', 'am',
               '../neva/patches/0001-webos-build-158.0.8127.0-1-V8-Build-Torque-before-initializers.patch']
   },
-  # Apply 'Build Perfetto pbzero headers first' patch
+  # Apply 'perfetto: fix generated header build order with newer GN' patch
+  # TODO(neva): Drop this hook (and the patch) once the corresponding Perfetto
+  # patch is rolled down in Chromium (see https://crrev.com/c/8796475).
   {
-    'name': 'Apply_build_perfetto_pbzero_headers_first',
+    'name': 'Apply_perfetto_fix_generated_header_build_order',
     'pattern': '.',
     'action': ['git', '-C', 'src/third_party/perfetto', 'am',
-              '../../neva/patches/0001-webos-build-158.0.8127.0-1-Perfetto-Build-pbzero-headers-first.patch']
+              '../../neva/patches/0002-159.0.8154.0-1-perfetto-Fix-generated-header-build-order.patch']
   },
   # Apply 'Refactor neva content decryption module' patch
   {
