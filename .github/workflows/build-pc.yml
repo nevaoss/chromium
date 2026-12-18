@@ -7,6 +7,15 @@ on:
   # pull_request_review:
   # pull_request:
   workflow_dispatch:
+    inputs:
+      tests:
+        description: "Tests to run after a successful build"
+        type: choice
+        options:
+          - bvt
+          - bvt+frt
+          - none
+        default: bvt
 
 permissions:
   contents: read
@@ -87,3 +96,27 @@ jobs:
           label: Jenkins rolling PC build
           state: ${{ job.status }}
           build: ${{ steps.jenkins.outputs.jenkins_build }}
+
+  # The selected tests run after a successful build of the same commit, so
+  # that they find this build. They do not run when the build fails or is
+  # cancelled. One of the build jobs is always skipped by the branch
+  # condition, so the result of the one that ran is checked.
+  test-bvt:
+    name: test-pc-bvt
+    needs: [build, rolling-build]
+    if: >-
+      !cancelled() && inputs.tests != 'none' &&
+      (needs.build.result == 'success' ||
+      needs.rolling-build.result == 'success')
+    uses: ./.github/workflows/test-pc-bvt.yml
+    secrets: inherit
+
+  test-frt:
+    name: test-pc-frt
+    needs: [build, rolling-build]
+    if: >-
+      !cancelled() && inputs.tests == 'bvt+frt' &&
+      (needs.build.result == 'success' ||
+      needs.rolling-build.result == 'success')
+    uses: ./.github/workflows/test-pc-frt.yml
+    secrets: inherit
