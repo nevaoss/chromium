@@ -60,7 +60,11 @@ class WaylandToplevelWindow : public WaylandWindow,
   void UpdateActivationState();
 
   // WaylandWindow overrides:
+  // TODO(neva): This override brakes windows resising on webOS/OSE for unkwown
+  // reason. Keep disabled for webOS until this issue is investigated.
+#if !BUILDFLAG(IS_WEBOS)
   void SetBoundsInDIP(const gfx::Rect& bounds_dip) override;
+#endif  // !BUILDFLAG(IS_WEBOS)
   void UpdateWindowScale(bool update_bounds) override;
   WaylandToplevelWindow* AsWaylandToplevelWindow() override;
 

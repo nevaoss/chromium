@@ -873,6 +873,9 @@ void WaylandToplevelWindow::HandleToplevelConfigureWithOrigin(
   }
 }
 
+// TODO(neva): This override brakes windows resising on webOS/OSE for unkwown
+// reason. Keep disabled for webOS until this issue is investigated.
+#if !BUILDFLAG(IS_WEBOS)
 void WaylandToplevelWindow::SetBoundsInDIP(const gfx::Rect& bounds_dip) {
   auto state = GetLatestRequestedState();
   const bool compositor_sized =
@@ -896,6 +899,7 @@ void WaylandToplevelWindow::SetBoundsInDIP(const gfx::Rect& bounds_dip) {
   state.bounds_dip.set_origin(bounds_dip.origin());
   RequestStateFromClient(state);
 }
+#endif  // !BUILDFLAG(IS_WEBOS)
 
 void WaylandToplevelWindow::SetOrigin(const gfx::Point& origin) {
   gfx::Rect new_bounds(origin, GetBoundsInDIP().size());
