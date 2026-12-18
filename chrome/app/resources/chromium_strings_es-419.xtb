@@ -1,6 +1,7 @@
 <?xml version="1.0" ?>
 <!DOCTYPE translationbundle>
 <translationbundle lang="es-419">
+<translation id="1006344083777662909">Estás compartiendo esta pestaña con la Búsqueda</translation>
 <translation id="1026101648481255140">Reanudar la instalación</translation>
 <translation id="1029669172902658969">Reiniciar para actualizar Chromium OS</translation>
 <translation id="1040916596585577953">Chromium te recomienda revisar esta extensión</translation>
@@ -52,6 +53,7 @@
 <translation id="1572572333538561328">Volver a abrir el Modo IA de la Búsqueda</translation>
 <translation id="1574377791422810894">Herramientas de seguridad de Chromium</translation>
 <translation id="1594928384848033697">Chromium quiere borrar tus datos del Administrador de contraseñas. Para permitirlo, escribe tu contraseña de Windows.</translation>
+<translation id="1599690375407103815">Cuando este parámetro de configuración está desactivado, Chromium quita los modelos de la IA integrada en el dispositivo y no los vuelve a descargar. Es posible que algunos sitios y funciones de Chromium no se ejecuten correctamente.</translation>
 <translation id="1607715478322902680">{COUNT,plural, =0{Tu administrador necesita que reinicies Chromium para aplicar una actualización}=1{Tu administrador necesita que reinicies Chromium para aplicar una actualización. No se volverá a abrir la ventana de incógnito.}other{Tu administrador necesita que reinicies Chromium para aplicar una actualización. No se volverán a abrir las # ventanas de incógnito.}}</translation>
 <translation id="1625909126243026060">Revisa los controles de seguridad y privacidad más importantes en Chromium</translation>
 <translation id="1640672724030957280">Descargando...</translation>
@@ -66,8 +68,10 @@
 <translation id="1745121272106313518">Chromium se reiniciará dentro de <ph name="REMAINING_TIME" /></translation>
 <translation id="1749104137266986751">Cuando HTTPS no esté disponible, Chromium usará una conexión no segura sin advertirte</translation>
 <translation id="1774152462503052664">Permitir que Chromium se ejecute en segundo plano</translation>
+<translation id="1792680680989393197">Puedes quitarlos en cualquier momento. Es posible que Chromium los vuelva a descargar automáticamente cuando un sitio o una función los necesite.</translation>
 <translation id="1793486931176048546">Haz clic en <ph name="BEGIN_BOLD" />Sí<ph name="END_BOLD" /> en la notificación de Windows para fijar Chromium a la barra de tareas y acceder rápidamente.</translation>
 <translation id="1808667845054772817">Reinstalar Chromium</translation>
+<translation id="1814482312667514397">Obtén las mejores funciones de seguridad de Chromium estés donde estés, con su app en tu teléfono</translation>
 <translation id="1820835682567584003">Chromium está intentando <ph name="AUTHENTICATION_PURPOSE" /></translation>
 <translation id="1828328511398219809">Ya accedió <ph name="EXISTING_USER" />. Para mantener separada la navegación, accede a Chromium en tu propio perfil como <ph name="USER_EMAIL_ADDRESS" />. También obtendrás tus extensiones y más de <ph name="DEVICE" />.</translation>
 <translation id="183031085822326697">La próxima vez que abras Chromium en tu <ph name="DEVICE_TYPE" />, verás un mensaje para usar el Administrador de contraseñas de Google.</translation>
@@ -81,6 +85,7 @@
 <translation id="1880495786739455486">Puedes volver a abrir la Búsqueda en el panel lateral para hacer preguntas mientras navegas</translation>
 <translation id="1880677175115548835">Seleccionar texto</translation>
 <translation id="188102464690227119">El botón "Búsqueda en el panel lateral" de la barra de herramientas tiene un ícono nuevo. Haz clic en él para hacer preguntas mientras navegas con la Búsqueda en el panel lateral.</translation>
+<translation id="1888946382735994145"><ph name="WINDOW_TITLE" /> - Estás compartiendo esta pestaña con la Búsqueda</translation>
 <translation id="1896836275755235458">Chromium limita la actividad en segundo plano y los efectos visuales, como el desplazamiento fluido y las velocidades de fotogramas para conservar la batería. <ph name="BEGIN_LINK" />Obtén más información sobre el Ahorro de energía<ph name="END_LINK" /></translation>
 <translation id="1900969832270057921">Servicio de Chromium Updater</translation>
 <translation id="1929939181775079593">Chromium no responde. ¿Quieres reiniciarlo ahora?</translation>
@@ -100,6 +105,7 @@
 <translation id="2086476982681781442">Chromium bloqueó esta descarga porque el archivo es engañoso y puede realizar cambios inesperados en tu dispositivo</translation>
 <translation id="208726765006323911">Verás un mensaje para probar <ph name="FEATURE_NAME" /> la próxima vez que abras Chromium para iOS.</translation>
 <translation id="2099452623287920103">Se quitarán de este dispositivo tus contraseñas y otros datos de Chromium que guardaste en tu Cuenta de Google. Para volver a usarlas en Chromium, vuelve a acceder.</translation>
+<translation id="2104346008417283366">Puedes cambiar al asistente de Gemini asociado originalmente con tu Cuenta de Google, que <ph name="DOMAIN" /> no administra. Para hacerlo, debes reiniciar Chromium.</translation>
 <translation id="2120965832000301375">{COUNT,plural, =1{Tu organización borra automáticamente los datos de navegación si no usas Chromium durante 1 minuto. Esto puede incluir el historial, los datos de Autocompletar y las descargas. Las pestañas permanecerán abiertas.}other{Tu organización borra automáticamente los datos de navegación si no usas Chromium durante # minutos. Esto puede incluir el historial, los datos de Autocompletar y las descargas. Las pestañas permanecerán abiertas.}}</translation>
 <translation id="2126108037660393668">Falló la verificación del archivo descargado.</translation>
 <translation id="2135919691573380097">Denunciar este sitio</translation>
@@ -123,7 +129,6 @@
 <translation id="2287771843518581140">{NUM_TABS,plural, =1{Chromium recomienda pausar la pestaña que ralentiza tu navegador}other{Chromium recomienda pausar las pestañas que ralentizan tu navegador}}</translation>
 <translation id="2307973900865360088">Mantener en el Dock</translation>
 <translation id="2313870531055795960">Revisa las URL con una lista de sitios no seguros almacenados en Chromium. Si un sitio intenta robar tu contraseña, o cuando descargas un archivo dañino, es posible que Chromium también envíe las URL, con partes del contenido de la página, a la Navegación segura.</translation>
-<translation id="2350411688004301551">Cambia a Gemini Enterprise</translation>
 <translation id="2356070529366658676">Preguntar</translation>
 <translation id="2359808026110333948">Continuar</translation>
 <translation id="2361918034042471035">La extensión "<ph name="EXTENSION_NAME" />" quiere que accedas a Chromium</translation>
@@ -132,6 +137,7 @@
 <translation id="2398377054246527950">{NUM_DEVICES,plural, =0{Una o más extensiones de Chromium tenían acceso a 1 dispositivo HID}=1{Una o más extensiones de Chromium tienen acceso a 1 dispositivo HID}other{Una o más extensiones de Chromium tienen acceso a # dispositivos HID}}</translation>
 <translation id="2401032172288869980">Chromium necesita permiso de acceso al micrófono y la cámara para este sitio.</translation>
 <translation id="2403703063067034158">Error de inicio: Se está ejecutando otra instancia de configuración. Vuelve a intentarlo más tarde.</translation>
+<translation id="241044568699443215">Lleva la seguridad de Chromium contigo estés donde estés, con su app en tu <ph name="DEVICE_TYPE" /></translation>
 <translation id="2418322681019544463">Abre vínculos en Chromium desde cualquier app y mantén el navegador accesible en la barra de tareas</translation>
 <translation id="2425157128016763890">Haz clic en el botón Resumir para compartir este documento con Gemini en Chromium, obtener una descripción general rápida y hacer preguntas adicionales</translation>
 <translation id="2440750600860946460">Con las <ph name="BEGIN_LINK" />herramientas de Chromium<ph name="END_LINK" />, puedes navegar de forma segura y mantener el control</translation>
@@ -173,7 +179,6 @@
 <translation id="2846251086934905009">Error de instalación: No se completó el instalador. Se anuló la instalación.</translation>
 <translation id="2850691299438350830">Te protege en Chromium y puede usarse para mejorar tu seguridad en otras apps de Google cuando accedes a tu cuenta.</translation>
 <translation id="2885378588091291677">Administrador de tareas</translation>
-<translation id="2898830646167954300">Vuelve a cambiar a tu asistente de Gemini no administrado</translation>
 <translation id="2910007522516064972">Acerca de &amp;Chromium</translation>
 <translation id="2915996080311180594">Reiniciar más tarde</translation>
 <translation id="2933336679234709858">Tus datos se encriptan con tu frase de contraseña. Ingrésala para usar y guardar datos de Chromium en tu Cuenta de Google.</translation>
@@ -250,6 +255,7 @@
 <translation id="3751920144677881410">Desde el botón "Panel lateral de la Búsqueda" de la barra de herramientas, puedes volver a abrir el panel lateral de la Búsqueda para hacer preguntas mientras navegas</translation>
 <translation id="3788675262216168505">Administrar perfiles de Chromium</translation>
 <translation id="3790262771324122253">Descubre por qué Chromium bloquea algunas descargas</translation>
+<translation id="3793196697433239004">Usa el almacenamiento del dispositivo. Chromium quita los modelos de IA sin usar después de 45 días o cuando queda poco espacio de almacenamiento.</translation>
 <translation id="379589255253486813">Chromium te avisará si hay algo que debas revisar</translation>
 <translation id="3802055581630249637">Chromium precarga las páginas que probablemente visites para que se carguen más rápido cuando lo hagas</translation>
 <translation id="3810973564298564668">Administrar</translation>
@@ -265,6 +271,7 @@
 <translation id="3941890832296813527">Error de instalación: El nombre de archivo del instalador no es válido o no es compatible.</translation>
 <translation id="3945058413678539331">Chromium está intentando copiar contraseñas. Para permitirlo, ingresa tu contraseña de Windows.</translation>
 <translation id="3950481960271781644">Para obtener tu información guardada y más en todos tus dispositivos, accede a Chromium</translation>
+<translation id="3956384805063254165">Este navegador administrado puede usar Gemini configurado para el trabajo por <ph name="DOMAIN" />. Puede encontrar información y proporcionar respuestas fundamentadas en los archivos y servicios de la organización. Para cambiar, debes reiniciar Chromium.</translation>
 <translation id="395904275706073188">No se pueden leer las páginas protegidas. Prueba con otra página.</translation>
 <translation id="3962647064319009959">Descubre cómo Chromium te protege</translation>
 <translation id="3967822245660637423">Descarga completa</translation>
@@ -331,6 +338,7 @@
 <translation id="4621240073146040695">Chromium está casi actualizado. Reinícialo para completar la actualización.</translation>
 <translation id="4625064703209785397">Acelera los sitios con el motor V8 de Chromium, pero reduce ligeramente la resistencia de Chromium a los ataques</translation>
 <translation id="4626321472657185181">Abrir la búsqueda con Chromium</translation>
+<translation id="4639628733881319833">Comparte una captura de pantalla de contenido fuera de Chromium, como en otras apps o archivos</translation>
 <translation id="4654639495249754755">Perfil de Chromium</translation>
 <translation id="4665829708273112819">Advertencia: Chromium no puede evitar que las extensiones registren tu historial de navegación. Para inhabilitar esta extensión en modo Incógnito, anula la selección de esta opción.</translation>
 <translation id="4673151026126227699">Si también compartes los informes de uso de Chromium, estos incluirán las URLs que visites</translation>
@@ -356,8 +364,8 @@
 <translation id="494490797786467921">Hacer clic para cerrar el diálogo de acceso de Chromium</translation>
 <translation id="4950660488495335294">Con los perfiles de Chromium, puedes separar todo lo que tienes en Chromium. Crea perfiles para amigos y familiares, o diferencia el trabajo de la diversión.</translation>
 <translation id="4992938037305302429">Tu cuenta en Chromium</translation>
+<translation id="5088350632679445418">Iniciar una nueva conversación con la Búsqueda</translation>
 <translation id="5123973130450702873">Chromium necesita permiso para hacer un seguimiento de tus manos</translation>
-<translation id="5139546603444206048">Puedes cambiar al asistente de Gemini asociado originalmente con tu Cuenta de Google y que <ph name="DOMAIN" /> no administre. Las respuestas ya no se basarán en los archivos o servicios que <ph name="DOMAIN" /> administre y no se transferirá tu historial de chat. Es posible que no sea adecuado para el trabajo. Para cambiar, debes reiniciar Chromium.</translation>
 <translation id="5141988424377517949">No lo visitaste recientemente. Chromium quitó los permisos de <ph name="PERMISSION_1" />, <ph name="PERMISSION_2" /> y <ph name="PERMISSION_3" />.</translation>
 <translation id="5171868502429358653">Accede en Chromium</translation>
 <translation id="5174969993834422967">Por lo general, bloqueas las notificaciones. Si quieres permitir que este sitio te envíe notificaciones, haz clic en el ícono de notificaciones que se encuentra en la esquina derecha de la barra de ubicación.</translation>
@@ -389,11 +397,13 @@
 <translation id="5405650547142096840">Eliminar de Chromium</translation>
 <translation id="5424544524441439284">Reduce el rendimiento, pero hace que Chromium sea más resistente a los ataques</translation>
 <translation id="5427571867875391349">Establecer Chromium como navegador predeterminado</translation>
+<translation id="5435079900593041559">Mostrar la búsqueda con Chromium en la barra de tareas de Windows y activar la combinación de teclas</translation>
 <translation id="5438241569118040789"><ph name="PAGE_TITLE" />: Versión Beta de Chromium</translation>
 <translation id="5460618461609401056">{NUM_TABS,plural, =1{Chromium recomienda pausar la pestaña que ralentiza tu navegador}other{Chromium recomienda pausar las pestañas que ralentizan tu navegador}}</translation>
 <translation id="5473971139929175403">Es posible que Chromium no funcione correctamente porque ya no es compatible con esta distribución de Linux</translation>
 <translation id="5475924890392386523">Chromium bloqueó esta descarga porque el archivo puede dañar tus cuentas personales y de redes sociales</translation>
 <translation id="5496810170689441661">Chromium está intentando editar contraseñas. Para permitirlo, ingresa tu contraseña de Windows.</translation>
+<translation id="550687958592841318">{NUM_TABS,plural, =1{Dejar de compartir pestaña con la Búsqueda}other{Dejar de compartir # pestañas con la Búsqueda}}</translation>
 <translation id="5524890928877629608">esquina superior izquierda del área de búsqueda: izquierda <ph name="LEFT" />%, superior <ph name="TOP" />%</translation>
 <translation id="5527463683072221100">Abrir archivos PDF en Chromium</translation>
 <translation id="5557035028197464376">Se fijó la Búsqueda en Chrome a la barra de herramientas.</translation>
@@ -404,8 +414,10 @@ Si esta página no funciona como debería, intenta permitir la optimización.</t
 <translation id="5576587363991567745">Ya accedió <ph name="EXISTING_USER" />. Para mantener separada la navegación, accede a Chromium en tu propio perfil como <ph name="USER_EMAIL_ADDRESS" />. También obtendrás tu información guardada y más de <ph name="DEVICE" />.</translation>
 <translation id="5579324208890605088">Error de inicio: Ejecuta el instalador como usuario normal, no como administrador.</translation>
 <translation id="5580770360767802657">Usa Chromium de forma predeterminada y fíjalo</translation>
+<translation id="5595526984151073167">{NUM_TABS,plural, =1{Compartir pestaña con la Búsqueda}other{Compartir # pestañas con la Búsqueda}}</translation>
 <translation id="5596063723521813107">{COUNT,plural, =1{Tu administrador requiere que reinicies Chromium para aplicar una actualización. No se volverá a abrir la Ventana aislada.}other{Tu administrador requiere que reinicies Chromium para aplicar una actualización. No se volverán a abrir las # Ventanas aisladas.}}</translation>
 <translation id="5596627076506792578">Más opciones</translation>
+<translation id="5608863008645990586">Cambiar a Gemini Enterprise administrado por <ph name="DOMAIN" /></translation>
 <translation id="5614149501995591823">Hay una <ph name="IMPORTANT_UPDATE" /> lista. Puedes reiniciar Chromium ahora o configurarlo para que se actualice la próxima vez que la pantalla permanezca encendida y sin usar durante <ph name="IDLE_DURATION" />.</translation>
 <translation id="5623402015214259806">{0,plural, =0{Hay una actualización de Chromium disponible}=1{Hay una actualización de Chromium disponible}other{Hay una actualización de Chromium disponible hace # días}}</translation>
 <translation id="5643865575100044307">Siempre borrar los datos de sitios de tu dispositivo cuando cierras Chromium</translation>
@@ -415,6 +427,7 @@ Si esta página no funciona como debería, intenta permitir la optimización.</t
 <translation id="5690427481109656848">Google LLC</translation>
 <translation id="5698481217667032250">Mostrar Chromium en este idioma</translation>
 <translation id="569897634095159764">No se puede conectar a Internet. El servidor proxy requiere autenticación.</translation>
+<translation id="5755377560105094542">Los sitios y Chromium pueden usar IA que se ejecuta directamente en tu dispositivo para implementar funciones como resúmenes, revisión de texto, subtítulos y más. Esto es independiente de Gemini en Chromium. <ph name="BEGIN_LINK" />Más información sobre la IA integrada en el dispositivo<ph name="END_LINK" /></translation>
 <translation id="5762954990778294910">Desde el botón "Panel de la Búsqueda" de la barra de herramientas, puedes volver a abrir el panel de la Búsqueda para hacer preguntas mientras navegas</translation>
 <translation id="5768371961535086509">Chromium libera memoria de las pestañas inactivas. Esto brinda más recursos informáticos a las pestañas activas y a otras apps, y permite que Chromium siga funcionando rápido. Las pestañas inactivas se vuelven a activar automáticamente cuando regresas a ellas. <ph name="BEGIN_LINK" />Obtén más información sobre el Ahorro de memoria<ph name="END_LINK" /></translation>
 <translation id="5775198138441669627">Si olvidaste tu frase de contraseña o quieres cambiar este parámetro de configuración, <ph name="SETTINGS_LINK" /> los datos de Chromium de tu cuenta</translation>
@@ -435,7 +448,6 @@ Si esta página no funciona como debería, intenta permitir la optimización.</t
 <translation id="5906655207909574370">El dispositivo está casi actualizado. Reinícialo para completar la actualización.</translation>
 <translation id="5924017743176219022">Conectando a Internet...</translation>
 <translation id="5941711191222866238">Minimizar</translation>
-<translation id="5949225980829865667">Para acceder a este favorito y mucho más en todos tus dispositivos, accede a Chromium</translation>
 <translation id="5953657885167112863">Personaliza Chromium a tu gusto</translation>
 <translation id="5960071705175224773">Una app desconocida cambió tu configuración</translation>
 <translation id="5986585015444752010">{COUNT,plural, =1{La organización cierra Chromium automáticamente si no lo usas durante 1 minuto.}other{La organización cierra Chromium automáticamente si no lo usas durante # minutos.}}</translation>
@@ -471,6 +483,7 @@ Si esta página no funciona como debería, intenta permitir la optimización.</t
 <translation id="6245734527075554892">Revisa las URL y la lista de sitios no seguros almacenados en Chromium.</translation>
 <translation id="6248213926982192922">Establecer Chromium como navegador predeterminado</translation>
 <translation id="6248988683584659830">Configuración de la búsqueda</translation>
+<translation id="6251986571402453005">Chromium descarga y actualiza estos modelos de IA automáticamente.</translation>
 <translation id="6268381023930128611">¿Salir de Chromium?</translation>
 <translation id="6270547683008298381">Estas pestañas están usando recursos adicionales. Para mejorar el rendimiento, permite que Chromium las desactive.</translation>
 <translation id="6281746429495226318">Personalizar tu perfil de Chromium</translation>
@@ -498,6 +511,7 @@ Si esta página no funciona como debería, intenta permitir la optimización.</t
 <translation id="6455857529632101747">Te damos la bienvenida a los perfiles de Chromium</translation>
 <translation id="6460614424172581323">La próxima vez que abras Chromium en tu <ph name="DEVICE_TYPE" />, verás un mensaje para usar los grupos de pestañas.</translation>
 <translation id="6466344609055215035">Quitar cuenta de Chromium</translation>
+<translation id="6475125381371849386">Iniciar una nueva conversación con la Búsqueda</translation>
 <translation id="6475912303565314141">También controla qué página se muestra al iniciar Chromium.</translation>
 <translation id="6510925080656968729">Desinstalar Chromium</translation>
 <translation id="651535675648445253">Accesos directos abiertos en Chromium</translation>
@@ -512,6 +526,8 @@ Si esta página no funciona como debería, intenta permitir la optimización.</t
 <translation id="6598877126913850652">Ir a la configuración de notificaciones Chromium</translation>
 <translation id="6600016381025017075">Buscar cualquier cosa en esta página</translation>
 <translation id="6613594504749178791">Los cambios se aplicarán la próxima vez que inicies Chromium.</translation>
+<translation id="6614182654067789793">{NUM_TABS,plural, =1{Compartir pestaña con la Búsqueda}other{Compartir # pestañas con la Búsqueda}}</translation>
+<translation id="6637855549677695722">La próxima vez que abras Chromium en tu <ph name="DEVICE_TYPE" />, verás un mensaje para obtener las mejores funciones de seguridad de Chromium.</translation>
 <translation id="6637908313088374648">Chromium ahora se ejecuta cuando se inicia Windows para que puedas comenzar a navegar al instante. Puedes desactivar esta opción en la configuración.</translation>
 <translation id="6644846457769259194">Actualizando tu dispositivo (<ph name="PROGRESS_PERCENT" />)</translation>
 <translation id="665732753414869868">Chromium necesita permiso de acceso a la cámara para crear un mapa 3D de tu entorno.</translation>
@@ -523,6 +539,7 @@ Si esta página no funciona como debería, intenta permitir la optimización.</t
 <translation id="6717134281241384636">Tu perfil no se puede utilizar porque proviene de una versión más actualizada de Chromium. Es posible que algunas características no estén disponibles. Especifica un directorio de perfil diferente o utiliza una versión más reciente de Chromium.</translation>
 <translation id="6729124504294600478">Para obtener la personalización y otras funciones, incluye Chromium en la Actividad web y de aplicaciones y los servicios de Google vinculados</translation>
 <translation id="6734291798041940871">Chromium ya está instalado para todos los usuarios en tu computadora.</translation>
+<translation id="6737759643107005803">Volver a Gemini no administrado por <ph name="DOMAIN" /></translation>
 <translation id="6742093177587589736">Para poder usar tus favoritos y más en todos tus dispositivos, accede a Chromium. Este favorito se guardará en tu Cuenta de Google después de que accedas.</translation>
 <translation id="674891594898436429">Descartar la búsqueda activa en esta pestaña</translation>
 <translation id="6751374565094704799">Acelera los sitios con el motor V8 de Chromium, pero reduce ligeramente la resistencia de Chromium a los ataques. Este parámetro de configuración está activado.</translation>
@@ -707,7 +724,6 @@ No se pueden guardar nuevos favoritos en tu cuenta hasta que borres algunos. Si 
 <translation id="8447525028100794994">Más información para buscar con la Búsqueda con imágenes en Chromium</translation>
 <translation id="8453117565092476964">El instalador está dañado o no es válido. Descarga Chromium nuevamente.</translation>
 <translation id="8471947159125090285">Para usar y guardar datos de Chromium en tu Cuenta de Google, verifica tu identidad</translation>
-<translation id="8473541503127475913">Reiniciar Chromium para cambiar</translation>
 <translation id="8482493977473846331">Muestra mensajes para acceder a Chromium</translation>
 <translation id="8493179195440786826">Chromium no actualizado</translation>
 <translation id="850264194101621529">Gracias por elegir Chromium como tu navegador predeterminado.</translation>
@@ -717,6 +733,7 @@ No se pueden guardar nuevos favoritos en tu cuenta hasta que borres algunos. Si 
 <translation id="8556055872671007529">Algunas funciones y extensiones de Chromium vienen con atajos. Puedes volver a activarlos.</translation>
 <translation id="8556420416730706394">Puedes fijar la Búsqueda con imágenes para acceder fácilmente; haz clic en el botón Fijar en la parte superior del panel lateral</translation>
 <translation id="856656450041460113">Buscar en la lista de idiomas</translation>
+<translation id="8570178520132427425">{NUM_TABS,plural, =1{Dejar de compartir pestaña con la Búsqueda}other{Dejar de compartir # pestañas con la Búsqueda}}</translation>
 <translation id="8576826849825683917">Varias organizaciones administran Chromium</translation>
 <translation id="8586442755830160949">Copyright <ph name="YEAR" /> Los autores de Chromium. Todos los derechos reservados.</translation>
 <translation id="8619360774459241877">Iniciando Chromium…</translation>
@@ -741,8 +758,8 @@ No se pueden guardar nuevos favoritos en tu cuenta hasta que borres algunos. Si 
 <translation id="8906384069222226849">Para usar Chromium, se requiere Windows 10 versión 1809 o posterior.</translation>
 <translation id="8907580949721785412">Chromium está intentando mostrar contraseñas. Para permitirlo, ingresa tu contraseña de Windows.</translation>
 <translation id="8910309838319708610">¡Listo! Ahora puedes hacer preguntas fácilmente mientras navegas con el Modo IA de la Búsqueda</translation>
-<translation id="8915682436012075700">Este navegador administrado puede usar un asistente de Gemini que <ph name="DOMAIN" /> configure para el trabajo. Puede encontrar información y proporcionar respuestas basadas en los archivos y servicios aprobados de la organización. No se recomienda usarlo con un perfil personal. No se transferirá el historial de chat. Para cambiar, debes reiniciar Chromium.</translation>
 <translation id="8932992523185907506">Chromium ya no es tu navegador predeterminado. ¿Quieres establecer Chromium como el navegador predeterminado?</translation>
+<translation id="8940844567350264767">Obtén las mejores funciones de seguridad de Chromium estés donde estés, con su app</translation>
 <translation id="8941642502866065432">No se puede actualizar Chromium</translation>
 <translation id="8944232836376404813">Si realizas esta acción, sucederá lo siguiente:
           <ph name="LINE_BREAKS" />
@@ -759,6 +776,7 @@ No se pueden guardar nuevos favoritos en tu cuenta hasta que borres algunos. Si 
 <translation id="8981886272598860786">para buscar con Chromium o personalizar en <ph name="BEGIN_LINK" />Configuración<ph name="END_LINK" /></translation>
 <translation id="8988036198400390003">Administrar perfiles de Chromium</translation>
 <translation id="8993855408334954620">Usa el teclado para navegar entre Gemini en Chromium y la pestaña abierta.</translation>
+<translation id="9002987346523307190">Chromium quitará los modelos de IA de este dispositivo. Es posible que algunos sitios y funciones de Chromium no se ejecuten correctamente.</translation>
 <translation id="9018218886431812662">Se completó la instalación</translation>
 <translation id="9022552996538154597">Iniciar sesión en Chromium</translation>
 <translation id="9035791714111278917">Mostrar la búsqueda con Chromium en la barra de menú de Mac y activar la combinación de teclas</translation>

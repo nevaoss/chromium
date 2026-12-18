@@ -4,6 +4,8 @@
 
 #include "content/browser/preloading/prefetch/prefetch_container.h"
 
+#include <string>
+
 #include "base/byte_size.h"
 #include "base/check_deref.h"
 #include "base/check_is_test.h"
@@ -506,8 +508,11 @@ NOINLINE void ValidateResourceRequestForPrePrefetch(
                         resource_request_for_validation.previews_state);
   DUMP_WILL_BE_CHECK_EQ(resource_request_for_pre_prefetch.upgrade_if_insecure,
                         resource_request_for_validation.upgrade_if_insecure);
-  DUMP_WILL_BE_CHECK_EQ(resource_request_for_pre_prefetch.is_revalidating,
-                        resource_request_for_validation.is_revalidating);
+  DUMP_WILL_BE_CHECK(resource_request_for_pre_prefetch.revalidation_etag ==
+                     resource_request_for_validation.revalidation_etag);
+  DUMP_WILL_BE_CHECK(
+      resource_request_for_pre_prefetch.revalidation_last_modified ==
+      resource_request_for_validation.revalidation_last_modified);
   DUMP_WILL_BE_CHECK(resource_request_for_pre_prefetch.throttling_profile_id ==
                      resource_request_for_validation.throttling_profile_id);
   DUMP_WILL_BE_CHECK(resource_request_for_pre_prefetch.fetch_window_id ==
@@ -2360,15 +2365,31 @@ void PrefetchContainer::RecordBlockUntilHeadDurationHistogram(
     const std::optional<base::TimeDelta>& blocked_duration,
     bool served,
     bool is_nav_prerender) {
+  const base::TimeDelta duration = blocked_duration.value_or(base::Seconds(0));
+  const std::string suffix =
+      base::StrCat({served ? "Served." : "NotServed.", GetMetricsSuffix()});
+  const std::string prerender_suffix =
+      base::StrCat({is_nav_prerender ? "Prerender." : "NonPrerender.", suffix});
+
+  // Temporarily dual-log the deprecated `Prefetch.BlockUntilHeadDuration.*`
+  // histograms until server-side configs migrate to `BlockUntilHeadDuration2`.
+  base::UmaHistogramTimes(
+      base::StrCat(
+          {"Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.", suffix}),
+      duration);
   base::UmaHistogramTimes(
       base::StrCat({"Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.",
-                    served ? "Served." : "NotServed.", GetMetricsSuffix()}),
-      blocked_duration.value_or(base::Seconds(0)));
-  base::UmaHistogramTimes(
-      base::StrCat({"Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.",
-                    is_nav_prerender ? "Prerender." : "NonPrerender.",
-                    served ? "Served." : "NotServed.", GetMetricsSuffix()}),
-      blocked_duration.value_or(base::Seconds(0)));
+                    prerender_suffix}),
+      duration);
+
+  base::UmaHistogramMediumTimes(
+      base::StrCat(
+          {"Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.", suffix}),
+      duration);
+  base::UmaHistogramMediumTimes(
+      base::StrCat({"Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.",
+                    prerender_suffix}),
+      duration);
 }
 
 void PrefetchContainer::RecordPrefetchPotentialCandidateServingResultHistogram(

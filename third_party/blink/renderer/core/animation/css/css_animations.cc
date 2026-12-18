@@ -2324,35 +2324,41 @@ bool BackdropFilterMayChange(const AnimationEffect& effect,
 }
 
 void UpdateAnimationFlagsForEffect(const AnimationEffect& effect,
+                                   const CascadeFilter& filter,
                                    ComputedStyleBuilder& builder) {
-  if (effect.Affects(PropertyHandle(GetCSSPropertyOpacity())))
+  auto affects = [&](const CSSProperty& property) {
+    return filter.Accepts(property) && effect.Affects(PropertyHandle(property));
+  };
+  if (affects(GetCSSPropertyOpacity()))
     builder.SetHasCurrentOpacityAnimation(true);
-  if (effect.Affects(PropertyHandle(GetCSSPropertyTransform())))
+  if (affects(GetCSSPropertyTransform()))
     builder.SetHasCurrentTransformAnimation(true);
-  if (effect.Affects(PropertyHandle(GetCSSPropertyRotate())))
+  if (affects(GetCSSPropertyRotate()))
     builder.SetHasCurrentRotateAnimation(true);
-  if (effect.Affects(PropertyHandle(GetCSSPropertyScale())))
+  if (affects(GetCSSPropertyScale()))
     builder.SetHasCurrentScaleAnimation(true);
-  if (effect.Affects(PropertyHandle(GetCSSPropertyTranslate())))
+  if (affects(GetCSSPropertyTranslate()))
     builder.SetHasCurrentTranslateAnimation(true);
-  if (effect.Affects(PropertyHandle(GetCSSPropertyFilter())))
+  if (affects(GetCSSPropertyFilter()))
     builder.SetHasCurrentFilterAnimation(true);
-  if (effect.Affects(PropertyHandle(GetCSSPropertyBackdropFilter()))) {
+  if (affects(GetCSSPropertyBackdropFilter())) {
     builder.SetHasCurrentBackdropFilterAnimation(true);
     if (BackdropFilterMayChange(effect, builder)) {
       builder.SetHasCurrentDynamicBackdropFilterAnimation(true);
     }
   }
-  if (effect.Affects(PropertyHandle(GetCSSPropertyClipPath()))) {
+  if (affects(GetCSSPropertyClipPath())) {
     builder.SetHasCurrentClipPathAnimation(true);
   }
-  if (AffectsBackgroundColor(effect))
+  if (filter.Accepts(GetCSSPropertyBackgroundColor()) &&
+      AffectsBackgroundColor(effect))
     builder.SetHasCurrentBackgroundColorAnimation(true);
 }
 
 // Called for animations that are newly created or updated.
 void UpdateAnimationFlagsForInertEffect(
     const InertEffect& effect,
+    const CascadeFilter& filter,
     ComputedStyleBuilder& builder,
     std::optional<size_t> animation_index = std::nullopt) {
   bool has_triggers = RuntimeEnabledFeatures::AnimationTriggerEnabled() &&
@@ -2365,11 +2371,12 @@ void UpdateAnimationFlagsForInertEffect(
     return;
   }
 
-  UpdateAnimationFlagsForEffect(effect, builder);
+  UpdateAnimationFlagsForEffect(effect, filter, builder);
 }
 
 // Called for existing animations that are not modified in this update.
 void UpdateAnimationFlagsForAnimation(const Animation& animation,
+                                      const CascadeFilter& filter,
                                       ComputedStyleBuilder& builder) {
   const AnimationEffect& effect = *animation.effect();
 
@@ -2382,7 +2389,7 @@ void UpdateAnimationFlagsForAnimation(const Animation& animation,
     return;
   }
 
-  UpdateAnimationFlagsForEffect(effect, builder);
+  UpdateAnimationFlagsForEffect(effect, filter, builder);
 }
 
 // Records this element as the source of tracked properties animated on it.
@@ -2414,16 +2421,19 @@ void UpdateAnimatedSources(const CSSAnimationUpdate& update,
 void CSSAnimations::UpdateAnimationFlags(Element& animating_element,
                                          CSSAnimationUpdate& update,
                                          ComputedStyleBuilder& builder) {
+  const CascadeFilter filter = animating_element.GetCascadeFilter();
   for (const auto& new_animation : update.NewAnimations()) {
-    UpdateAnimationFlagsForInertEffect(*new_animation.effect, builder,
+    UpdateAnimationFlagsForInertEffect(*new_animation.effect, filter, builder,
                                        new_animation.name_index);
   }
 
-  for (const auto& updated_animation : update.AnimationsWithUpdates())
-    UpdateAnimationFlagsForInertEffect(*updated_animation.effect, builder);
+  for (const auto& updated_animation : update.AnimationsWithUpdates()) {
+    UpdateAnimationFlagsForInertEffect(*updated_animation.effect, filter,
+                                       builder);
+  }
 
   for (const auto& entry : update.NewTransitions())
-    UpdateAnimationFlagsForInertEffect(*entry.value->effect, builder);
+    UpdateAnimationFlagsForInertEffect(*entry.value->effect, filter, builder);
 
   if (auto* element_animations = animating_element.GetElementAnimations()) {
     HeapHashSet<Member<const Animation>> cancelled_transitions =
@@ -2439,14 +2449,14 @@ void CSSAnimations::UpdateAnimationFlags(Element& animating_element,
 
     for (auto& entry : element_animations->Animations()) {
       if (!is_suppressed(*entry.key))
-        UpdateAnimationFlagsForAnimation(*entry.key, builder);
+        UpdateAnimationFlagsForAnimation(*entry.key, filter, builder);
     }
 
     for (auto& entry : element_animations->GetWorkletAnimations()) {
       // TODO(majidvp): we should check the effect's phase before updating the
       // style once the timing of effect is ready to use.
       // https://crbug.com/814851.
-      UpdateAnimationFlagsForEffect(*entry->GetEffect(), builder);
+      UpdateAnimationFlagsForEffect(*entry->GetEffect(), filter, builder);
     }
 
     EffectStack& effect_stack = element_animations->GetEffectStack();
@@ -2489,6 +2499,8 @@ void CSSAnimations::UpdateAnimationFlags(Element& animating_element,
   }
 
   if (RuntimeEnabledFeatures::TrackAnimatedSourcesEnabled()) {
+    // TODO(freedebreuil): Investigate whether filter should be passed in here
+    // as well.
     UpdateAnimatedSources(update, animating_element, builder);
   }
 }
@@ -2914,7 +2926,7 @@ void CSSAnimations::CalculateTransitionUpdateForPropertyHandle(
     const Document& document = state.animating_element.GetDocument();
     const CSSValue* start_css_value =
         AnimationUtils::KeyframeValueFromComputedStyle(
-            property, state.old_style, document,
+            property, before_change_style, document,
             state.animating_element.GetLayoutObject());
     const CSSValue* end_css_value =
         AnimationUtils::KeyframeValueFromComputedStyle(
@@ -3681,6 +3693,38 @@ bool IsZoomPropertyHandle(const PropertyHandle& property) {
   return property == PropertyHandle(GetCSSPropertyZoom());
 }
 
+bool IsHighPriorityPropertyHandle(const PropertyHandle& property) {
+  if (property.IsCSSCustomProperty()) {
+    return false;
+  }
+  const CSSProperty& css_property = property.GetCSSProperty();
+  if (!IsHighPriority(css_property.PropertyID())) {
+    return false;
+  }
+  // Font-affecting properties are handled separately (only invalidating base
+  // style when font-relative units are present).
+  if (css_property.AffectsFont()) {
+    return false;
+  }
+  switch (css_property.PropertyID()) {
+    // Handled separately in CanReuseBaseComputedStyle() behind its feature
+    // flag.
+    case CSSPropertyID::kZoom:
+    // Color resolves currentcolor at used-value time, except when accent-color
+    // depends on currentcolor (handled separately via
+    // IsAnimatingColorProperty()).
+    case CSSPropertyID::kColor:
+    case CSSPropertyID::kInternalVisitedColor:
+      return false;
+    default:
+      return true;
+  }
+}
+
+bool IsColorPropertyHandle(const PropertyHandle& property) {
+  return property == PropertyHandle(GetCSSPropertyColor());
+}
+
 bool IsDisplayPropertyHandle(const PropertyHandle& property) {
   return property == PropertyHandle(GetCSSPropertyDisplay());
 }
@@ -4078,6 +4122,20 @@ bool CSSAnimations::IsAnimatingZoomProperty(
   return element_animations &&
          element_animations->GetEffectStack().AffectsProperties(
              IsZoomPropertyHandle);
+}
+
+bool CSSAnimations::IsAnimatingHighPriorityProperties(
+    const ElementAnimations* element_animations) {
+  return element_animations &&
+         element_animations->GetEffectStack().AffectsProperties(
+             IsHighPriorityPropertyHandle);
+}
+
+bool CSSAnimations::IsAnimatingColorProperty(
+    const ElementAnimations* element_animations) {
+  return element_animations &&
+         element_animations->GetEffectStack().AffectsProperties(
+             IsColorPropertyHandle);
 }
 
 bool CSSAnimations::IsAnimatingRevert(

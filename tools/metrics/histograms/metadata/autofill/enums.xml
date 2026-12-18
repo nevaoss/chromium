@@ -676,6 +676,8 @@ Called by update_autofill_enums.py.-->
   <int value="857" label="ORDER_GRAND_TOTAL: Failure"/>
   <int value="860" label="SHIPMENT_TRACKING_NUMBER: Success"/>
   <int value="861" label="SHIPMENT_TRACKING_NUMBER: Failure"/>
+  <int value="880" label="ADDRESS_HOME_DEPENDENT_SUB_LOCALITY: Success"/>
+  <int value="881" label="ADDRESS_HOME_DEPENDENT_SUB_LOCALITY: Failure"/>
 </enum>
 
 <!-- LINT.IfChange(AutofillAiSourceType) -->
@@ -752,8 +754,6 @@ Called by update_autofill_enums.py.-->
   <int value="2" label="Other"/>
 </enum>
 
-<!-- LINT.IfChange(AutofillAtMemoryAcceptedSuggestionDataSourcesBitmask) -->
-
 <enum name="AutofillAtMemoryAcceptedSuggestionDataSourcesBitmask">
   <summary>
     A bitmask indicating which data sources provided an accepted AtMemory
@@ -776,8 +776,6 @@ Called by update_autofill_enums.py.-->
   <int value="15" label="Autofill, Gmail, Calendar, Photos"/>
 </enum>
 
-<!-- LINT.ThenChange(//components/autofill/core/browser/integrators/at_memory/memory_data_type.h:MemoryEntrySourceType) -->
-
 <enum name="AutofillAtMemoryQueryCompletedStatus">
   <int value="0" label="Query returned data"/>
   <int value="1" label="Query unsupported"/>
@@ -787,8 +785,6 @@ Called by update_autofill_enums.py.-->
   <int value="5" label="Internal error"/>
 </enum>
 
-<!-- LINT.IfChange(AutofillAtMemoryStateRestored) -->
-
 <enum name="AutofillAtMemoryStateRestored">
   <int value="0" label="New session"/>
   <int value="1" label="Restored with existing query"/>
@@ -796,16 +792,12 @@ Called by update_autofill_enums.py.-->
   <int value="3" label="Restored with response"/>
 </enum>
 
-<!-- LINT.ThenChange(//components/autofill/core/browser/at_memory/at_memory_metrics_recorder.h:AutofillAtMemoryStateRestored) -->
-
 <enum name="AutofillAtMemoryTriggerSource">
   <int value="0" label="(Obsolete) Typed trigger"/>
   <int value="1" label="Context menu"/>
   <int value="2" label="Keyboard shortcut"/>
   <int value="3" label="Double Ctrl"/>
 </enum>
-
-<!-- LINT.IfChange(AutofillAtMemoryUiSessionOutcome) -->
 
 <enum name="AutofillAtMemoryUiSessionOutcome">
   <int value="0" label="Dismissed before query"/>
@@ -815,8 +807,6 @@ Called by update_autofill_enums.py.-->
   <int value="4" label="Suggestion accepted but not filled"/>
   <int value="5" label="Suggestion filled"/>
 </enum>
-
-<!-- LINT.ThenChange(//components/autofill/core/browser/at_memory/at_memory_metrics_recorder.h:AtMemoryUiSessionOutcome) -->
 
 <enum name="AutofillAutocompleteState">
   <int value="0" label="None"/>
@@ -1630,6 +1620,11 @@ Called by update_autofill_enums.py.-->
              edited"/>
   <int value="13761"
       label="SHIPMENT_TRACKING_NUMBER: Autofilled value accepted"/>
+  <int value="14080"
+      label="ADDRESS_HOME_DEPENDENT_SUB_LOCALITY: Not autofilled or
+             autofilled value edited"/>
+  <int value="14081"
+      label="ADDRESS_HOME_DEPENDENT_SUB_LOCALITY: Autofilled value accepted"/>
 </enum>
 
 <enum name="AutofilledFieldUserEditingStatus">
@@ -1931,6 +1926,8 @@ Called by update_autofill_enums.py.-->
   <int value="3361" label="ORDER_MERCHANT_NAME: accepted"/>
   <int value="3440" label="SHIPMENT_TRACKING_NUMBER: edited"/>
   <int value="3441" label="SHIPMENT_TRACKING_NUMBER: accepted"/>
+  <int value="3520" label="ADDRESS_HOME_DEPENDENT_SUB_LOCALITY: edited"/>
+  <int value="3521" label="ADDRESS_HOME_DEPENDENT_SUB_LOCALITY: accepted"/>
 </enum>
 
 <enum name="AutofillEmailOrLoyaltyCardAcceptanceMetricValue">
@@ -1965,6 +1962,8 @@ Called by update_autofill_enums.py.-->
   <int value="11" label="BNPL_TEMPORARY_ERROR"/>
   <int value="12" label="BNPL_PERMANENT_ERROR"/>
   <int value="13" label="BNPL_UNSUPPORTED_CURRENCY_ERROR"/>
+  <int value="14" label="MASKED_SERVER_CARD_FIDO_UNMASKING_PERMANENT_ERROR"/>
+  <int value="15" label="MASKED_SERVER_CARD_FIDO_UNMASKING_NETWORK_ERROR"/>
 </enum>
 
 <enum name="AutofillExpirationDateFixFlowPromptEvent">
@@ -2715,6 +2714,26 @@ Called by update_autofill_enums.py.-->
   <int value="13576" label="ADDRESS_HOME_ZIP_SUFFIX: False Negative (Unknown)"/>
   <int value="13577"
       label="ADDRESS_HOME_ZIP_SUFFIX: False Negative (Mismatch)"/>
+  <int value="13824"
+      label="ADDRESS_HOME_DEPENDENT_SUB_LOCALITY: True Positive"/>
+  <int value="13825"
+      label="ADDRESS_HOME_DEPENDENT_SUB_LOCALITY: True Negative (Ambiguous)"/>
+  <int value="13826"
+      label="ADDRESS_HOME_DEPENDENT_SUB_LOCALITY: True Negative (Unknown)"/>
+  <int value="13827"
+      label="ADDRESS_HOME_DEPENDENT_SUB_LOCALITY: True Negative (Empty)"/>
+  <int value="13828"
+      label="ADDRESS_HOME_DEPENDENT_SUB_LOCALITY: False Positive (Mismatch)"/>
+  <int value="13829"
+      label="ADDRESS_HOME_DEPENDENT_SUB_LOCALITY: False Positive (Ambiguous)"/>
+  <int value="13830"
+      label="ADDRESS_HOME_DEPENDENT_SUB_LOCALITY: False Positive (Unknown)"/>
+  <int value="13831"
+      label="ADDRESS_HOME_DEPENDENT_SUB_LOCALITY: False Positive (Empty)"/>
+  <int value="13832"
+      label="ADDRESS_HOME_DEPENDENT_SUB_LOCALITY: False Negative (Unknown)"/>
+  <int value="13833"
+      label="ADDRESS_HOME_DEPENDENT_SUB_LOCALITY: False Negative (Mismatch)"/>
 </enum>
 
 <enum name="AutofillFieldType">
@@ -2864,6 +2883,7 @@ Called by update_autofill_enums.py.-->
   <int value="209" label="ORDER_DATE"/>
   <int value="210" label="ORDER_MERCHANT_NAME"/>
   <int value="215" label="SHIPMENT_TRACKING_NUMBER"/>
+  <int value="220" label="ADDRESS_HOME_DEPENDENT_SUB_LOCALITY"/>
 </enum>
 
 <enum name="AutofillFilledCardInformationBubbleFieldClicked">
@@ -4163,6 +4183,14 @@ Called by update_autofill_enums.py.-->
   <int value="3442" label="SHIPMENT_TRACKING_NUMBER: kHeuristics"/>
   <int value="3443" label="SHIPMENT_TRACKING_NUMBER: kAutocomplete"/>
   <int value="3444" label="SHIPMENT_TRACKING_NUMBER: kRationalization"/>
+  <int value="3520"
+      label="ADDRESS_HOME_DEPENDENT_SUB_LOCALITY: kServerCrowdsourcing"/>
+  <int value="3521"
+      label="ADDRESS_HOME_DEPENDENT_SUB_LOCALITY: kServerOverride"/>
+  <int value="3522" label="ADDRESS_HOME_DEPENDENT_SUB_LOCALITY: kHeuristics"/>
+  <int value="3523" label="ADDRESS_HOME_DEPENDENT_SUB_LOCALITY: kAutocomplete"/>
+  <int value="3524"
+      label="ADDRESS_HOME_DEPENDENT_SUB_LOCALITY: kRationalization"/>
 </enum>
 
 <enum name="AutofillPreferenceSetter">
@@ -4696,6 +4724,12 @@ Called by update_autofill_enums.py.-->
   <int value="28"
       label="The caller requested to hide the popup (e.g., to transition to a
              feature-specific UI flow)."/>
+  <int value="29"
+      label="An HTML form popup was already open when trying to show the
+             autofill popup."/>
+  <int value="30"
+      label="An HTML form popup was opened after the autofill popup, which
+             could overlap with the autofill popup."/>
 </enum>
 
 <!-- LINT.ThenChange(/components/autofill/core/browser/suggestions/suggestion_hiding_reason.h:SuggestionHidingReason) -->
@@ -4726,10 +4760,10 @@ Called by update_autofill_enums.py.-->
   <int value="20" label="Proactive password recovery"/>
   <int value="21" label="Glic"/>
   <int value="22" label="(Obsolete) AtMemory trigger string"/>
-  <int value="23" label="AtMemory context menu"/>
-  <int value="24" label="AtMemory inactivity nudge"/>
-  <int value="25" label="AtMemory keyboard shortcut"/>
-  <int value="26" label="AtMemory double Ctrl"/>
+  <int value="23" label="(Obsolete) AtMemory context menu"/>
+  <int value="24" label="(Obsolete) AtMemory inactivity nudge"/>
+  <int value="25" label="(Obsolete) AtMemory keyboard shortcut"/>
+  <int value="26" label="(Obsolete) AtMemory double Ctrl"/>
   <int value="27" label="Gmail One-Time Password Available"/>
 </enum>
 
@@ -5551,6 +5585,8 @@ Called by update_autofill_enums.py.-->
   <int value="841" label="ORDER_MERCHANT_NAME: Accepted"/>
   <int value="860" label="SHIPMENT_TRACKING_NUMBER: Ignored"/>
   <int value="861" label="SHIPMENT_TRACKING_NUMBER: Accepted"/>
+  <int value="880" label="ADDRESS_HOME_DEPENDENT_SUB_LOCALITY: Ignored"/>
+  <int value="881" label="ADDRESS_HOME_DEPENDENT_SUB_LOCALITY: Accepted"/>
 </enum>
 
 <!-- LINT.IfChange(FormSubmissionOutcomeIOS) -->
@@ -5783,8 +5819,6 @@ Called by update_autofill_enums.py.-->
 
 <!-- LINT.ThenChange(//components/autofill/core/browser/metrics/payments/mandatory_reauth_metrics.h:MandatoryReauthOptInConfirmationBubbleMetric) -->
 
-<!-- LINT.IfChange(MemoryDataType) -->
-
 <enum name="MemoryDataType">
   <summary>
     The type of data a query or piece of information is related to.
@@ -5861,8 +5895,6 @@ Called by update_autofill_enums.py.-->
   <int value="78" label="LoyaltyMembershipProgram"/>
   <int value="79" label="LoyaltyMembershipProvider"/>
 </enum>
-
-<!-- LINT.ThenChange(//components/autofill/core/browser/integrators/at_memory/memory_data_type.h:MemoryDataType) -->
 
 <!-- LINT.IfChange(OmniboxAutofillEvents) -->
 
@@ -6533,6 +6565,7 @@ Called by update_autofill_enums.py.-->
   <int value="12" label="Vehicles"/>
   <int value="13" label="Shipments"/>
   <int value="14" label="Orders"/>
+  <int value="15" label="Offers"/>
 </enum>
 
 <!-- LINT.ThenChange(/chrome/browser/resources/settings/metrics_browser_proxy.ts:YourSavedInfoDataChip) -->

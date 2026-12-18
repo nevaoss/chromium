@@ -150,7 +150,6 @@ W <ph name="BEGIN_LINK2" />usługach Google<ph name="END_LINK2" /> znajdziesz w
 <translation id="1543035591122163372">Zaloguj się, aby mieć dostęp do haseł oraz innych danych na <ph name="DEVICE_TYPE" /></translation>
 <translation id="1544084554881119930">Formy płatności i adresy nie będą zaszyfrowane. Historia przeglądania z Chrome nie będzie synchronizowana.
 Twoje zaszyfrowane dane może odczytać tylko osoba znająca hasło wielowyrazowe. Nie jest ono wysyłane do Google ani tam przechowywane. Jeśli je zapomnisz lub postanowisz zmienić to ustawienie, <ph name="BEGIN_LINK" />wyczyść dane Chrome na swoim koncie<ph name="END_LINK" />.</translation>
-<translation id="1544826120773021464">Aby zarządzać kontem Google, kliknij przycisk „Zarządzaj kontem”</translation>
 <translation id="1549000191223877751">Przenieś do innego okna</translation>
 <translation id="1553358976309200471">Zaktualizuj Chrome</translation>
 <translation id="1554352084785952638"><ph name="SEARCH_ENGINE" /> dla „<ph name="SEARCH_TERMS" />”</translation>
@@ -167,7 +166,6 @@ Twoje zaszyfrowane dane może odczytać tylko osoba znająca hasło wielowyrazow
 <translation id="1600756129506222718"><ph name="TAB_TITLE" />, karta udostępniania</translation>
 <translation id="1601378265092360672">Dane przeglądania obejmują historię przeglądania, pliki cookie i inne dane witryn, obrazy i pliki przechowywane w pamięci podręcznej oraz otwarte karty</translation>
 <translation id="160275202205869636">Gdy opcja jest włączona, możesz używać danych i zapisywać je na swoim koncie Google. Gdy jest wyłączona, dane są zapisywane tylko na tym urządzeniu.</translation>
-<translation id="160403827062749147">Witamy w Google Chrome, najbezpieczniejszej przeglądarce na świecie</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{Usuń 1 wybrany element}few{Usuń # wybrane elementy}many{Usuń # wybranych elementów}other{Usuń # wybranego elementu}}</translation>
 <translation id="1639239467298939599">Wczytuję</translation>
 <translation id="1641113438599504367">Bezpieczne przeglądanie</translation>
@@ -212,6 +210,7 @@ Twoje zaszyfrowane dane może odczytać tylko osoba znająca hasło wielowyrazow
 <translation id="1820408774134375111">Plansza dolna logowania</translation>
 <translation id="1824902652744048041">Kliknij Usuń dane przeglądania</translation>
 <translation id="1829244130665387512">Znajdź na stronie</translation>
+<translation id="1831587114257679402">Stworzony z myślą o bezpieczeństwie, aby można było przeglądać internet bez obaw</translation>
 <translation id="1832459821645506983">Tak, zgadzam się</translation>
 <translation id="1845958458910716240">Aby chronić swoje dane, zezwól Chrome na usunięcie uprawnień witryn, których ostatnio nie odwiedzasz</translation>
 <translation id="1851551847729706116">Udostępniam <ph name="TAB_NAME" /> tej karcie</translation>
@@ -283,6 +282,7 @@ Twoje zaszyfrowane dane może odczytać tylko osoba znająca hasło wielowyrazow
 <translation id="2122601567107267586">Nie udało się otworzyć aplikacji</translation>
 <translation id="2128579426409352593"><ph name="TAB_TITLE" />, jedna z kilku wybranych przypiętych kart udostępniania</translation>
 <translation id="213279576345780926">Zamknięto: <ph name="TAB_TITLE" /></translation>
+<translation id="2133857665503360653">Spróbuj ponownie pobrać plik <ph name="FILE_NAME" /></translation>
 <translation id="2138283760993967204">Ikona zarządzania</translation>
 <translation id="2138632817776076519"><ph name="TAB_TITLE" />, wybrana karta nagrywania</translation>
 <translation id="2141396931810938595">Na podstawie wykorzystania</translation>
@@ -450,6 +450,7 @@ Twoje zaszyfrowane dane może odczytać tylko osoba znająca hasło wielowyrazow
 <translation id="2762000892062317888">przed chwilą</translation>
 <translation id="276378135349383280">Pokaż Gemini na dolnym pasku narzędzi</translation>
 <translation id="276969039800130567">Zalogowano jako <ph name="USER_EMAIL_ADDRESS" />.</translation>
+<translation id="2770082596325051055">Wstrzymaj <ph name="FILE_NAME" /></translation>
 <translation id="2777555524387840389">Pozostało: <ph name="SECONDS" /> s</translation>
 <translation id="2779651927720337254">Nie pobrano</translation>
 <translation id="2781151931089541271">Pozostała sekunda</translation>
@@ -791,6 +792,7 @@ Twoje zaszyfrowane dane może odczytać tylko osoba znająca hasło wielowyrazow
 <translation id="4121654769234887259">Nie musisz zapamiętywać tego hasła. Menedżer haseł Google zapisze je na koncie <ph name="USERNAME" />.</translation>
 <translation id="4128312955780560730">Blokowanie kart incognito</translation>
 <translation id="4132137475637520539">Pozwól dołączyć każdej osobie, która ma link</translation>
+<translation id="4132969033912447558">Wznów <ph name="FILE_NAME" /></translation>
 <translation id="4136632885151622181"><ph name="TAB_TITLE" />, jedna z kilku wybranych przypiętych kart nagrywania</translation>
 <translation id="4137746084635924146">Aktualny język urządzenia</translation>
 <translation id="414128724510021958">Domyślnie żądanie stron w wersji na komputery</translation>
@@ -866,7 +868,6 @@ Twoje zaszyfrowane dane może odczytać tylko osoba znająca hasło wielowyrazow
 <translation id="4374192654218566997">\n\nMożesz też usunąć te dane z tego urządzenia:</translation>
 <translation id="4378154925671717803">Telefon</translation>
 <translation id="4380055775103003110">Jeśli problem będzie się powtarzał, możesz wypróbować inne sposoby logowania w witrynie <ph name="SITE_ETLD_PLUS_ONE" />.</translation>
-<translation id="4381351546374507910">Zaloguj się, aby mieć dostęp do zakładek, haseł i informacji autouzupełniania na wszystkich swoich urządzeniach.</translation>
 <translation id="4384468725000734951">Korzystam z wyszukiwarki Sogou</translation>
 <translation id="4387647248986092471">Utwórz blokadę profilu samochodu</translation>
 <translation id="4387817230000841154">Otwórz Pobrane</translation>
@@ -981,7 +982,6 @@ Na stronie <ph name="BEGIN_LINK" />myactivity.google.com<ph name="END_LINK" /> n
 <translation id="4777866634702576038">Usunąć grupę kart?</translation>
 <translation id="4778653490315793244">Nie ma nic do wyświetlenia</translation>
 <translation id="4782929588435725897">Twoją domyślną wyszukiwarką jest <ph name="SEARCH_ENGINE" /></translation>
-<translation id="4784349455504343791"><ph name="WEBSITE_ORIGIN" /> chce używać danych osobowych z Twojego cyfrowego portfela.</translation>
 <translation id="4787736314074622408">Na pewno usunąć <ph name="ITEM_TITLE" />?</translation>
 <translation id="4793679854893018356">Jak Chrome dba o Twoje bezpieczeństwo</translation>
 <translation id="4794291718671962615">(<ph name="MEGABYTES" />) <ph name="URL" /></translation>
@@ -1908,7 +1908,6 @@ Aby zmienić to ustawienie, <ph name="BEGIN_LINK" />wyczyść dane Chrome na swo
 <translation id="8210770465353466621">Tu znajdziesz swoje karty</translation>
 <translation id="8212799748012101103">Otwórz wyszukiwanie kart</translation>
 <translation id="8215740705341534369">Plansza boczna</translation>
-<translation id="8218622182176210845">Zarządzaj kontem</translation>
 <translation id="8221985041778490865">Usuwam dane przeglądania</translation>
 <translation id="8223642481677794647">Menu karty kanału</translation>
 <translation id="82296173028782770">Edytuj zapytanie: <ph name="SEARCH_QUERY" /></translation>
@@ -2039,6 +2038,7 @@ Aby zmienić to ustawienie, <ph name="BEGIN_LINK" />wyczyść dane Chrome na swo
 <translation id="8676789164135894283">Weryfikacje logowania</translation>
 <translation id="867914734596684889">Pokaż lub ukryj pasek zakładek</translation>
 <translation id="8683039184091909753">obraz</translation>
+<translation id="8687103160920393343">Anuluj <ph name="FILE_NAME" /></translation>
 <translation id="8688183792442786085"><ph name="TAB_TITLE" />, wybrana karta</translation>
 <translation id="8694622119922491927"><ph name="APP_NAME" /> potrzebuje uprawnień dostępu do urządzeń interfejsu użytkownika (HID) na tej stronie. Możesz to zmienić później: wybierz Ustawienia &gt; Aplikacje &gt; Aplikacje ze specjalnym dostępem</translation>
 <translation id="8696297579102085705">Wyślij na swoje urządzenie</translation>
@@ -2087,6 +2087,7 @@ Aby zmienić to ustawienie, <ph name="BEGIN_LINK" />wyczyść dane Chrome na swo
 <translation id="8865415417596392024">Dane z Chrome na Twoim koncie</translation>
 <translation id="886968456388055613">Filtruj według osoby, która przeglądała</translation>
 <translation id="8872506776304248286">Otwórz w aplikacji</translation>
+<translation id="8876112961028111440">Zaloguj się, aby mieć dostęp do zakładek, haseł, informacji autouzupełniania i innych danych na wszystkich swoich urządzeniach.</translation>
 <translation id="8880275451109933094">Widok dwóch stron</translation>
 <translation id="8890668505403261809">Wyszukaj na kartach incognito</translation>
 <translation id="8892234476517513962">Jesteś już zalogowany(-a)</translation>
@@ -2167,7 +2168,6 @@ Aby zmienić to ustawienie, <ph name="BEGIN_LINK" />wyczyść dane Chrome na swo
 <translation id="9153056436992761257">Wybierz preferowaną pozycję</translation>
 <translation id="9157212632995922070">Wybierz konto, z którego chcesz korzystać w witrynie <ph name="SITE_ETLD_PLUS_ONE" /></translation>
 <translation id="9158770349521403363">Udostępnij tylko treść</translation>
-<translation id="9161172953291434881">Czy ufasz tej witrynie i chcesz powierzyć jej swoje dane?</translation>
 <translation id="916607977885256133">Obraz w obrazie</translation>
 <translation id="9168847423516963845">Przenieś pasek adresu na dół</translation>
 <translation id="9169507124922466868">Historia nawigacji jest otwarta w połowie</translation>

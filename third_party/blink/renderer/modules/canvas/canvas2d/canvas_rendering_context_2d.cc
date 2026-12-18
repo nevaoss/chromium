@@ -140,9 +140,6 @@
 namespace base {
 struct PendingTask;
 }  // namespace base
-namespace cc {
-class PaintFlags;
-}  // namespace cc
 
 namespace blink {
 class ExecutionContext;
@@ -161,10 +158,6 @@ static mojom::blink::ColorScheme GetColorSchemeFromCanvas(
   }
   return mojom::blink::ColorScheme::kLight;
 }
-
-namespace {
-
-}  // namespace
 
 CanvasRenderingContext* CanvasRenderingContext2D::Factory::Create(
     ExecutionContext* execution_context,
@@ -208,7 +201,6 @@ CanvasRenderingContext2D::CanvasRenderingContext2D(
   if (canvas->GetDocument().GetSettings() &&
       canvas->GetDocument().GetSettings()->GetAntialiasedClips2dCanvasEnabled())
     clip_antialiasing_ = kAntiAliased;
-  SetShouldAntialias(true);
 }
 
 V8RenderingContext* CanvasRenderingContext2D::AsV8RenderingContext() {
@@ -249,13 +241,6 @@ bool CanvasRenderingContext2D::IsComposited() const {
   return true;
 }
 
-bool CanvasRenderingContext2D::Is2DCanvasAccelerated() const {
-  if (IsHibernating() || !canvas()) {
-    return false;
-  }
-  return BaseRenderingContext2D::Is2DCanvasAccelerated();
-}
-
 void CanvasRenderingContext2D::Stop() {
   // Never attempt to restore the context because the page is being torn down.
   context_restorable_ = false;
@@ -281,23 +266,12 @@ void CanvasRenderingContext2D::SendContextLostEventIfNeeded() {
   dispatch_context_lost_event_timer_.StartOneShot(base::TimeDelta(), FROM_HERE);
 }
 
-void CanvasRenderingContext2D::LoseContext(LostContextMode lost_mode) {
-  if (context_lost_mode_ != kNotLostContext)
+void CanvasRenderingContext2D::ScheduleContextLostEvent() {
+  if (HTMLCanvasElement* element = canvas();
+      element && element->IsPageVisible()) {
+    dispatch_context_lost_event_timer_.StartOneShot(base::TimeDelta(),
+                                                    FROM_HERE);
     return;
-  context_lost_mode_ = lost_mode;
-  ResetInternal();
-  ResetRecorder();
-  HTMLCanvasElement* const element = canvas();
-  if (element != nullptr) [[likely]] {
-    ResetBacking();
-    element->DiscardResources();
-    element->DiscardResourceDispatcher();
-
-    if (element->IsPageVisible()) {
-      dispatch_context_lost_event_timer_.StartOneShot(base::TimeDelta(),
-                                                      FROM_HERE);
-      return;
-    }
   }
   needs_context_lost_event_ = true;
 }
@@ -375,14 +349,6 @@ bool CanvasRenderingContext2D::WritePixels(const SkImageInfo& orig_info,
     set_clear_frame(false);
   }
   return result;
-}
-
-bool CanvasRenderingContext2D::ShouldAntialias() const {
-  return GetState().ShouldAntialias();
-}
-
-void CanvasRenderingContext2D::SetShouldAntialias(bool do_aa) {
-  GetState().SetShouldAntialias(do_aa);
 }
 
 void CanvasRenderingContext2D::ScrollPathIntoViewInternal(const Path& path) {
@@ -486,37 +452,6 @@ MemoryManagedPaintCanvas* CanvasRenderingContext2D::GetOrCreatePaintCanvas() {
   }
 
   return &Recorder()->getRecordingCanvas();
-}
-
-void CanvasRenderingContext2D::WillDraw(
-    const gfx::Rect& dirty_rect,
-    CanvasPerformanceMonitor::DrawType draw_type) {
-  CHECK(HasBacking());
-  if (ShouldAntialias()) {
-    gfx::Rect inflated_dirty_rect = dirty_rect;
-    inflated_dirty_rect.Outset(1);
-    CanvasRenderingContext::DidDraw(inflated_dirty_rect, draw_type);
-  } else {
-    CanvasRenderingContext::DidDraw(dirty_rect, draw_type);
-  }
-
-  if (!canvas()) {
-    return;
-  }
-
-  // Always draw everything during printing.
-  if (layer_count_ == 0) [[likely]] {
-    // TODO(crbug.com/1246486): Make auto-flushing layer friendly.
-    FlushIfRecordingLimitExceeded();
-  }
-}
-
-std::optional<cc::PaintRecord> CanvasRenderingContext2D::FlushCanvas(
-    FlushReason reason) {
-  if (!canvas()) {
-    return std::nullopt;
-  }
-  return FlushCanvasInternal(reason);
 }
 
 void CanvasRenderingContext2D::DidFlushRecording(
@@ -784,10 +719,6 @@ void CanvasRenderingContext2D::FinalizeFrame(FlushReason reason) {
       host->RateLimiter()->Tick();
     }
   }
-}
-
-bool CanvasRenderingContext2D::IsPaintable() const {
-  return canvas() && BaseRenderingContext2D::IsPaintable();
 }
 
 bool CanvasRenderingContext2D::IsHibernating() const {
@@ -1115,10 +1046,6 @@ base::ByteSize CanvasRenderingContext2D::AllocatedBufferSize() const {
   return BaseRenderingContext2D::AllocatedBufferSize();
 }
 
-bool CanvasRenderingContext2D::IsBackingValid() const {
-  return canvas() && BaseRenderingContext2D::IsBackingValid();
-}
-
 bool CanvasRenderingContext2D::InitializeBacking() {
   HTMLCanvasElement* const element = canvas();
   if (!element) [[unlikely]] {
@@ -1183,7 +1110,7 @@ void CanvasRenderingContext2D::ResetBacking() {
 }
 
 void CanvasRenderingContext2D::DropAndRecreateExistingBacking() {
-  if (!canvas() || !HasBacking()) {
+  if (!HasBacking()) {
     return;
   }
 

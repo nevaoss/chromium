@@ -625,12 +625,6 @@ BASE_DECLARE_FEATURE(kAIMEligibilityRefreshNTPModules);
 // Returns true if the AIMEligibilityRefreshNTPModules feature is enabled.
 bool IsAIMEligibilityRefreshNTPModulesEnabled();
 
-// Enables the AtMemoryContextMenuEntryPoint feature.
-BASE_DECLARE_FEATURE(kAtMemoryContextMenuEntryPoint);
-
-// Returns true if the AtMemoryContextMenuEntryPoint feature is enabled.
-bool IsAtMemoryContextMenuEntryPointEnabled();
-
 // Feature flag to enable the Assistant Container.
 BASE_DECLARE_FEATURE(kAssistantContainer);
 
@@ -869,7 +863,9 @@ BASE_DECLARE_FEATURE(kAiSubscriptionAvatarRingFollowupIOS);
 // Returns true if the AiSubscriptionAvatarRingIOS feature is enabled.
 bool IsAiSubscriptionAvatarRingIOSEnabled();
 
-// Returns true if the AiSubscriptionAvatarRingFollowupIOS feature is enabled.
+// Returns true if both `kAiSubscriptionAvatarRingIOS` and
+// `kAiSubscriptionAvatarRingFollowupIOS` features are enabled. This way, the
+// follow-up enabled group is a subset of the original group.
 bool IsAiSubscriptionAvatarRingFollowupIOSEnabled();
 
 // Feature flag to enable the Infobar Banner Revamp (UI Refactor of the
@@ -1046,5 +1042,41 @@ BASE_DECLARE_FEATURE(kIOSSupportMediaCapturePolicies);
 
 // Returns true if the IOSSupportMediaCapturePolicies feature is enabled.
 bool IsIOSSupportMediaCapturePoliciesEnabled();
+
+// Enables the AssistantAimLargeState feature.
+BASE_DECLARE_FEATURE(kAssistantAimLargeState);
+
+// Returns true if the AssistantAimLargeState feature is enabled.
+bool IsAssistantAimLargeStateEnabled();
+
+// Enables site-level geolocation permissions and Site Settings on iOS 27+.
+BASE_DECLARE_FEATURE(kIOSGeolocationSitePermissions);
+
+// Returns true if running on iOS 27.0+ and both
+// `kIOSGeolocationSitePermissions` and
+// `web::features::kNewGeolocationPermissionDelegate` are enabled.
+bool IsIOSGeolocationSitePermissionsEnabled();
+
+// Enables client-side surface-aware score adjustments for Magic Stack permanent
+// cards (Start surface vs. NTP). Offsets are additive (rather than
+// multiplicative) on `IosModuleRanker`'s unnormalized linear score scale, where
+// raw scores can be strongly negative.
+BASE_DECLARE_FEATURE(kMagicStackSurfaceAwareRanking);
+
+// Additive score boost applied to Resume-intent cards (`TabResumption`) on the
+// Start surface.
+BASE_DECLARE_FEATURE_PARAM(double, kMagicStackStartSurfaceResumeBoost);
+
+// Optional extra additive score boost applied to cross-device synced
+// `TabResumption` cards (`kLastSyncedTab`) on the Start surface, added on top
+// of `kMagicStackStartSurfaceResumeBoost`.
+BASE_DECLARE_FEATURE_PARAM(double, kMagicStackStartSurfaceCrossDeviceBoost);
+
+// Additive score boost applied to Accelerate-intent cards (`Shortcuts`) on the
+// mid-session NTP surface (non-Start).
+BASE_DECLARE_FEATURE_PARAM(double, kMagicStackNTPAccelerateBoost);
+
+// Returns true if `kMagicStackSurfaceAwareRanking` is enabled.
+bool IsMagicStackSurfaceAwareRankingEnabled();
 
 #endif  // IOS_CHROME_BROWSER_SHARED_PUBLIC_FEATURES_FEATURES_H_

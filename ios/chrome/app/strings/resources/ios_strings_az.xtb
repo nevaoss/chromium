@@ -168,7 +168,6 @@
 <ph name="BEGIN_LINK" />Ətraflı məlumat<ph name="END_LINK" /></translation>
 <translation id="147259385261660284">"Tab qrupu yaradın" tamamlandıqdan sonra</translation>
 <translation id="147982357559798527">Dəyişdirildi</translation>
-<translation id="1481450969185702334">Tapın və doldurun</translation>
 <translation id="1483493594462132177">Göndərin</translation>
 <translation id="1486096554574027028">Parolları axtarın</translation>
 <translation id="1491277525950327607">Ayarı dəyişmək üçün iki dəfə klikləyin</translation>
@@ -200,6 +199,7 @@
 <translation id="1547610699249301703">Parolları paylaşın</translation>
 <translation id="1554043146674176775">Sİ rejimini deaktiv edin</translation>
 <translation id="1554477036522844996">Yeni Pəncərə</translation>
+<translation id="1555014818414775661">Şəkil əlavə edin</translation>
 <translation id="1557806604681757705">kompüteriniz</translation>
 <translation id="1558391695376153246">Anonim tabları qapadın</translation>
 <translation id="1560153516220021659">Yığcamlaşdırılmış ikinci dərəcəli alətlər paneli düyməsi</translation>
@@ -226,6 +226,7 @@
 <translation id="1621729191093924223">Mikrofon tələb edən xüsusiyyətlər işləməyəcək</translation>
 <translation id="1622717322707146952">"Google Calendar-a əlavə edin" və ya "Apple Calendar-a əlavə edin" seçin.</translation>
 <translation id="1629162218487290695">Kimliyinizi təsdiq edin…</translation>
+<translation id="1633084385573994059">Bu saytdan istifadə etməyin</translation>
 <translation id="1634520742547161889">AA/İİ</translation>
 <translation id="1636234353664774105">Naviqasiya funksiyası vasitəsilə təyinat yeri üzrə istiqamətləri növbəli şəkildə əldə edin</translation>
 <translation id="1641113438599504367">Təhlükəsiz Axtarış</translation>
@@ -386,6 +387,7 @@
 <translation id="2102396546234652240">Saytlara mikrofonunuzdan istifadə etmək icazəsi verməyin</translation>
 <translation id="2104436223719117661">Populyar axtarışlar</translation>
 <translation id="21133533946938348">Tabı sancın</translation>
+<translation id="2113761902638026426">Gemini-ın <ph name="SITE_DOMAIN" /> saytına keçməsinə icazə verilsin?</translation>
 <translation id="2117650889962717098">Anonim rejimə keçməklə axtarışınızı gizli saxlayın</translation>
 <translation id="2119636449201577317">Burada açın:</translation>
 <translation id="2119962645034852864">Bəzi xidmətlər hesabınız üçün əlçatan deyil</translation>
@@ -422,7 +424,6 @@
 <translation id="2236949375853147973">Fəaliyyətim</translation>
 <translation id="2237869114829007407">İstənilən səhifə və ya mövzu üçün icmal və statistik məlumatlar əldə edin</translation>
 <translation id="2240256190924001613">Konfiqurasiya profili əlçatandır</translation>
-<translation id="2244080985779413662">Bu veb-sayt fayl endirmək və onu Pulqabınızda açmaq istəyir.</translation>
 <translation id="2245007488813216650">Tərcümə edilir…</translation>
 <translation id="2246445006133863463">Bu, səsinizdən istifadə edərək Gemini ilə söhbət etməyə imkan verir</translation>
 <translation id="2249119578464404734">Ekranın yuxarısında Axtarış ikonuna toxunun</translation>
@@ -767,6 +768,7 @@
 <translation id="3350976670663926380">Redaktələr yadda saxlanıldı</translation>
 <translation id="3353037916374303415"><ph name="EMAIL" />. Bu hesab idarə edilir.</translation>
 <translation id="3365529507898144230">Fotoda yadda saxlayın</translation>
+<translation id="3371168305258344914">Gemini həssas məlumatlarınızın ola biləcəyi saytda əməliyyat yerinə yetirmək üzrədir</translation>
 <translation id="3371831930909698441">Tərcümə əlçatandır. Seçimlər ekranın aşağı hissəsində əlçatandır.</translation>
 <translation id="3377063233124932127">İndi yadda saxladığınız əlfəcinlər, parollar və s. yuxarıdadır.</translation>
 <translation id="3378214228000661758">Bunun üçün parol yaradın</translation>
@@ -913,7 +915,6 @@
 <translation id="3857113360369572832"><ph name="BEGIN_BOLD" />Safari ayarlarını<ph name="END_BOLD" /> açın</translation>
 <translation id="3858860766373142691">Ad</translation>
 <translation id="386224966259596343">Növbəti dəfə müvafiq formanı doldurduğunuz zaman bu məlumatı Pulqabıda yadda saxlamaq şansınız olacaq.</translation>
-<translation id="3868495844258915202">Tam URL-i göstərin</translation>
 <translation id="3870931306085184145"><ph name="DOMAIN" /> üçün parollar yadda saxlanıldı</translation>
 <translation id="3875783148670536197">İstifadə Qaydasını Göstərin</translation>
 <translation id="3878657761594430423">Vərəq tutucu</translation>
@@ -1003,7 +1004,6 @@
 <translation id="4133265950310064865">Təkmil Qoruma</translation>
 <translation id="4145507240503767005"><ph name="SEARCH_ENGINE_NAME" /> <ph name="SEARCH_ENGINE_DOMAIN" /></translation>
 <translation id="4147897805161313378">Google Foto</translation>
-<translation id="4148023517926189160">Bu vebsayt faylı endirmək və onu təqviminizə əlavə etmək istəyir.</translation>
 <translation id="4152011295694446843">Əlfəcinləri burada tapa bilərsiniz</translation>
 <translation id="4154753961803534698">Kamera ilə axtarın</translation>
 <translation id="4158491215857439601">Parol meneceri</translation>
@@ -1102,7 +1102,6 @@
 <translation id="443295142249850475">Açıq tablarınızın səhifə başlıqları və URL-ləri sizə uyğun təkliflər vermək üçün istifadə olunur.</translation>
 <translation id="4439968635693513370">Həftəsonunuzu planlaşdırın</translation>
 <translation id="4442550905108052454"><ph name="BEGIN_BOLD" />Ayarları<ph name="END_BOLD" /> açın</translation>
-<translation id="4444574452810111637">{count,plural, =1{{count} nəticə əlçatandır.}other{{count} nəticə əlçatandır.}}</translation>
 <translation id="4445840280797509738"><ph name="CELL_ACCESSIBILITY_LABEL" /> üçün əlavə seçimlər</translation>
 <translation id="4455710003856931944">Kənarı geri və ya irəli çəkə bilərsiniz.</translation>
 <translation id="4460014764210899310">Qruplaşdırma olmasın</translation>
@@ -1398,7 +1397,6 @@
 <translation id="5300589172476337783">Göstərin</translation>
 <translation id="5311061401280561833">Kamera və mikrofona giriş icazəsi verilib</translation>
 <translation id="5313967007315987356">Sayt əlavə edin</translation>
-<translation id="5315029634103634221">Gemini AI-dır və səhv edə bilər. <ph name="BEGIN_LINK" />Google-a göndərilən müvafiq data haqqında ətraflı məlumat<ph name="END_LINK" /></translation>
 <translation id="5315870524563628285">İmport etmək üçün heç nə yoxdur</translation>
 <translation id="5316356981864168850"><ph name="INDEX" />/<ph name="NUM_SUGGESTIONS" /></translation>
 <translation id="5316823130598991834"><ph name="SITE_DOMAIN" /> ünvanına daxil olun</translation>
@@ -1513,6 +1511,7 @@ Handoff Ayarların Ümumi bölməsindən də aktiv edilə bilər və cihazların
 <translation id="567881659373499783">Versiya <ph name="PRODUCT_VERSION" /></translation>
 <translation id="5683499062697987550">Google Hesabında parolları istifadə etmək və yadda saxlamaq üçün kimliyinizi təsdiq edin.</translation>
 <translation id="5684761169742812828">Bu parol internetdə verilənlərin pozulması nəticəsində ifşa olunub. İndi dəyişməyə vaxt yoxdursa, Google bu xəbərdarlığı sonra xatırlamaq üçün saxlamağı tövsiyə edir.</translation>
+<translation id="5691020463738411542">Güvənli baxış tərcihlərini cihazlar arasında sinxronlaşdırın</translation>
 <translation id="5694848685995373177"><ph name="USER_EMAIL" /> üçün Diskdə yadda saxlandı.</translation>
 <translation id="570209299585559496">Ayarlar, sonra isə kontent ayarlarında defolt sayt görünüşünü masaüstünə dəyişə bilərsiniz</translation>
 <translation id="5702108177581350218">İstifadəçi adı və parolun kopyasını paylaşdıqda ailə üzvü Google Parol Meneceri ilə onları daxil edə bilər.</translation>
@@ -1591,6 +1590,7 @@ Handoff Ayarların Ümumi bölməsindən də aktiv edilə bilər və cihazların
 <translation id="5948605885471592910">Açdığınız hər tabı görün və idarə edin</translation>
 <translation id="5952641243319721872">Seçimdən imtina etmək istədiyinizə əminsiniz?</translation>
 <translation id="5956112131836209882">Tab qrupu tabı. <ph name="TAB_INDEX_IN_GROUP" />/<ph name="NUMBER_OF_TABS_IN_GROUP" />.</translation>
+<translation id="595662449352471176">Tapşırıq başladın</translation>
 <translation id="595769230373966252"><ph name="SEARCH_PROVIDER" /> ilə axtarın</translation>
 <translation id="5963694076845073027">Növbəti dəfə keçidləri burada açın</translation>
 <translation id="5963939892571022323">Vurğulamaya keçid yaratmaq olmur.</translation>
@@ -1811,6 +1811,7 @@ Handoff Ayarların Ümumi bölməsindən də aktiv edilə bilər və cihazların
 <translation id="656065428026159829">Daha çoxuna baxın</translation>
 <translation id="6565899972286925956">İstənilən şeyi yaradın</translation>
 <translation id="6571070086367343653">Kredit kartına düzəliş edin</translation>
+<translation id="6571502147204686607">Özünüzü təhlükəli saytlardan qoruyun</translation>
 <translation id="6574092468346088891">Təhlükəsizlik yoxlanışı üçün Bildirişləri aktiv edin</translation>
 <translation id="6579867704846662339">Digər tətbiqlərdən əldə edilən URL-ləri Anonim rejimdə aça bilərsiniz.</translation>
 <translation id="6585618849026997638">Əlfəcin əlavə etməklə vacib səhifəyə qayıda bilərsiniz</translation>
@@ -2251,6 +2252,7 @@ Kompüterinizdə davam etmək üçün <ph name="OTHER_EMAIL" /> hesabına keçin
 <translation id="7921559948846049514">Arxa fon üçün tema, rəng və ya daha çoxunu seçin</translation>
 <translation id="792357691529995513">Problem tapılmadı</translation>
 <translation id="7925108652071887026">Datanı avtomatik doldurun</translation>
+<translation id="7926290435065552539">Parollarınızı təhlükəsiz saxlayın</translation>
 <translation id="7926975587469166629">Kart ləqəbi</translation>
 <translation id="792762900715361006">Foto və ya video çəkin</translation>
 <translation id="7927711904086083099">Seçilməyib</translation>
@@ -2669,6 +2671,7 @@ Kompüterinizdə davam etmək üçün <ph name="OTHER_EMAIL" /> hesabına keçin
 <translation id="9144230693397287797">Ayarladığınız xatırladıcılar və digər cihazlardan olan tablar üçün bildirişlər alın</translation>
 <translation id="914781932147356857">Hamısını qeyd edin…</translation>
 <translation id="9148126808321036104">Yenidən daxil olun</translation>
+<translation id="914964947703922647">Tapşırığı nəzərdən keçirin</translation>
 <translation id="9149866541089851383">Düzəliş edin...</translation>
 <translation id="9152637745605628097">Temalar və rənglər arasından seçim edin və ya şəkil yükləyin</translation>
 <translation id="9153159728062222866">Kopiyalama və Əlavə etməni ötürün</translation>

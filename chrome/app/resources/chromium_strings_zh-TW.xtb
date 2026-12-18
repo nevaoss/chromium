@@ -1,6 +1,7 @@
 <?xml version="1.0" ?>
 <!DOCTYPE translationbundle>
 <translationbundle lang="zh-TW">
+<translation id="1006344083777662909">你正在與「搜尋」分享這個分頁</translation>
 <translation id="1026101648481255140">繼續安裝</translation>
 <translation id="1029669172902658969">重新啟動以更新 Chromium OS(&amp;C)</translation>
 <translation id="1040916596585577953">Chromium 建議你檢查這項擴充功能</translation>
@@ -51,6 +52,7 @@
 <translation id="1572572333538561328">重新開啟搜尋 AI 模式</translation>
 <translation id="1574377791422810894">Chromium 安全工具</translation>
 <translation id="1594928384848033697">Chromium 要刪除密碼管理工具資料。如果允許，請輸入 Windows 密碼。</translation>
+<translation id="1599690375407103815">關閉後，Chromium 會移除裝置端 AI 模型，且不會再次下載。部分網站和 Chromium 功能可能無法運作。</translation>
 <translation id="1607715478322902680">{COUNT,plural, =0{系統管理員要求你重新啟動 Chromium，以套用更新}=1{系統管理員要求你重新啟動 Chromium，以套用更新。你的無痕視窗不會重新開啟。}other{系統管理員要求你重新啟動 Chromium，以套用更新。你的 # 個無痕視窗不會重新開啟。}}</translation>
 <translation id="1625909126243026060">查看 Chromium 中最重要的隱私權和安全性控制項</translation>
 <translation id="1640672724030957280">下載中…</translation>
@@ -65,8 +67,10 @@
 <translation id="1745121272106313518">Chromium 將於 <ph name="REMAINING_TIME" /> 後重新啟動</translation>
 <translation id="1749104137266986751">如果無法使用 HTTPS，Chromium 將使用不安全的連線，且不會發出警告</translation>
 <translation id="1774152462503052664">讓 Chromium 在背景執行</translation>
+<translation id="1792680680989393197">你隨時可以移除這些模型。當網站或功能有需要時，Chromium 可能會自動重新下載。</translation>
 <translation id="1793486931176048546">在 Windows 通知中點選<ph name="BEGIN_BOLD" /><ph name="END_BOLD" />「是」，即可將 Chromium 釘選到工作列以便快速存取</translation>
 <translation id="1808667845054772817">重新安裝 Chromium</translation>
+<translation id="1814482312667514397">使用手機版 Chromium 應用程式，隨時隨地享有最頂尖的安全防護功能</translation>
 <translation id="1820835682567584003">Chromium 正在嘗試<ph name="AUTHENTICATION_PURPOSE" /></translation>
 <translation id="1828328511398219809"><ph name="EXISTING_USER" />目前已登入。如果想分開儲存你的瀏覽資料，請在 Chromium 中登入自己的設定檔 (<ph name="USER_EMAIL_ADDRESS" />)。你還能存取<ph name="DEVICE" />中的擴充功能和其他資料。</translation>
 <translation id="183031085822326697">下次在 <ph name="DEVICE_TYPE" /> 上開啟 Chromium 時，系統會提示你使用 Google 密碼管理工具。</translation>
@@ -80,6 +84,7 @@
 <translation id="1880495786739455486">你可以重新開啟「在側邊面板中搜尋」，在瀏覽網頁時提問</translation>
 <translation id="1880677175115548835">選取文字</translation>
 <translation id="188102464690227119">工具列上的「在側邊面板中搜尋」按鈕已換上新圖示。點選即可在瀏覽網頁時，使用側邊面板的搜尋功能提問。</translation>
+<translation id="1888946382735994145"><ph name="WINDOW_TITLE" /> - 你正在與「搜尋」分享這個分頁</translation>
 <translation id="1896836275755235458">Chromium 會限制背景活動和視覺效果 (例如順暢捲動和視訊畫面更新率)，以節省電池電力。<ph name="BEGIN_LINK" />進一步瞭解節能模式<ph name="END_LINK" /></translation>
 <translation id="1900969832270057921">Chromium 更新工具服務</translation>
 <translation id="1929939181775079593">Chromium 沒有回應，要立即重新啟動嗎？</translation>
@@ -99,6 +104,7 @@
 <translation id="2086476982681781442">這是詐騙檔案，可能會對裝置造成非預期的變更，因此 Chromium 已禁止下載</translation>
 <translation id="208726765006323911">下次開啟 iOS 版 Chromium 時，系統會提示你試用「<ph name="FEATURE_NAME" />」。</translation>
 <translation id="2099452623287920103">Google 帳戶中儲存的密碼和其他 Chromium 資料將從這部裝置上移除。如要在 Chromium 中再次使用這些資料，請重新登入。</translation>
+<translation id="2104346008417283366">你可以切換至原本與 Google 帳戶相關聯且不受「<ph name="DOMAIN" />」管理的 Gemini。切換時必須重新啟動 Chromium。</translation>
 <translation id="2120965832000301375">{COUNT,plural, =1{貴機構會在 Chromium 閒置 1 分鐘後自動刪除瀏覽資料，當中可能包含歷史記錄、自動填入的資料和下載內容。這些分頁仍會保持開啟。}other{貴機構會在 Chromium 閒置 # 分鐘後自動刪除瀏覽資料，當中可能包含歷史記錄、自動填入的資料和下載內容。這些分頁仍會保持開啟。}}</translation>
 <translation id="2126108037660393668">下載的檔案驗證失敗。</translation>
 <translation id="2135919691573380097">檢舉這個網站</translation>
@@ -122,7 +128,6 @@
 <translation id="2287771843518581140">{NUM_TABS,plural, =1{Chromium 建議暫停導致瀏覽器運作緩慢的分頁}other{Chromium 建議暫停導致瀏覽器運作緩慢的分頁}}</translation>
 <translation id="2307973900865360088">保留在 Dock 上</translation>
 <translation id="2313870531055795960">可使用儲存在 Chromium 中的不安全網站清單檢查網址。如果有網站試圖竊取你的密碼，或當你下載有害檔案時，Chromium 可能也會將網址 (包括部分網頁內容) 傳送給安全瀏覽功能。</translation>
-<translation id="2350411688004301551">切換至 Gemini Enterprise</translation>
 <translation id="2356070529366658676">詢問</translation>
 <translation id="2359808026110333948">繼續</translation>
 <translation id="2361918034042471035">擴充功能「<ph name="EXTENSION_NAME" />」要求你登入 Chromium</translation>
@@ -131,6 +136,7 @@
 <translation id="2398377054246527950">{NUM_DEVICES,plural, =0{至少有 1 個 Chromium 擴充功能當時正在存取 1 部 HID 裝置}=1{至少有 1 個 Chromium 擴充功能正在存取 1 部 HID 裝置}other{至少有 1 個 Chromium 擴充功能正在存取 # 部 HID 裝置}}</translation>
 <translation id="2401032172288869980">Chromium 需要相機權限和麥克風權限，才能執行這個網站要求的功能</translation>
 <translation id="2403703063067034158">啟動時發生錯誤：目前正在執行其他設定作業，請稍後再試。</translation>
+<translation id="241044568699443215">在 <ph name="DEVICE_TYPE" /> 上使用 Chromium 應用程式，隨時隨地享有專屬安全防護</translation>
 <translation id="2418322681019544463">使用 Chromium 開啟任何應用程式中的連結，並將瀏覽器固定在工作列，方便隨時使用</translation>
 <translation id="2425157128016763890">點選「摘要」按鈕，即可與 Chromium 內建 Gemini 分享這份文件，快速取得內容總覽並提出後續問題</translation>
 <translation id="2440750600860946460">有了 <ph name="BEGIN_LINK" />Chromium 的工具<ph name="END_LINK" />，你可以放心瀏覽網路、掌控全局</translation>
@@ -172,7 +178,6 @@
 <translation id="2846251086934905009">安裝錯誤：安裝程式未完整執行。安裝作業已取消。</translation>
 <translation id="2850691299438350830">在已登入帳戶的狀態下，能確保你持續享有安全無虞的 Chromium 使用體驗，也有助於提升其他 Google 應用程式的安全機制</translation>
 <translation id="2885378588091291677">工作管理員</translation>
-<translation id="2898830646167954300">切換回非受管的 Gemini 助理</translation>
 <translation id="2910007522516064972">關於 Chromium(&amp;C)</translation>
 <translation id="2915996080311180594">稍後再重新啟動</translation>
 <translation id="2933336679234709858">系統會使用通關密語加密資料。如要將 Chromium 資料儲存到 Google 帳戶，或使用帳戶中的 Chromium 資料，請輸入通關密語。</translation>
@@ -251,6 +256,7 @@
 <translation id="3751920144677881410">你可以透過工具列的「『搜尋』側邊面板」按鈕重新開啟面板，在瀏覽網頁時提問</translation>
 <translation id="3788675262216168505">管理 Chromium 設定檔</translation>
 <translation id="3790262771324122253">瞭解 Chromium 封鎖某些下載內容的原因</translation>
+<translation id="3793196697433239004">使用裝置儲存空間。Chromium 會在 45 天後或儲存空間不足時，移除未使用的 AI 模型</translation>
 <translation id="379589255253486813">如有任何需要檢查的事項，Chromium 會通知你</translation>
 <translation id="3802055581630249637">Chromium 會預先載入你可能會造訪的網頁，以便在你造訪時更快載入</translation>
 <translation id="3810973564298564668">管理</translation>
@@ -266,6 +272,7 @@
 <translation id="3941890832296813527">安裝錯誤：安裝程式檔案名稱無效或不受支援。</translation>
 <translation id="3945058413678539331">Chromium 正在嘗試複製密碼。如果你同意這項作業，請輸入你的 Windows 密碼。</translation>
 <translation id="3950481960271781644">如要在所有裝置上存取已儲存的資訊和其他內容，請登入 Chromium</translation>
+<translation id="3956384805063254165">這個受管理的瀏覽器可以使用由「<ph name="DOMAIN" />」設定的工作用 Gemini。這項功能可搜尋資訊，並根據貴機構的檔案和服務提供解答。切換時必須重新啟動 Chromium。</translation>
 <translation id="395904275706073188">受保護的頁面無法讀取，請試試其他頁面。</translation>
 <translation id="3962647064319009959">瞭解 Chromium 如何保護資料安全</translation>
 <translation id="3967822245660637423">下載完成</translation>
@@ -332,6 +339,7 @@
 <translation id="4621240073146040695">即將更新為最新版本！重新啟動 Chromium 即可完成更新程序。</translation>
 <translation id="4625064703209785397">使用 Chromium 的 V8 引擎加快網站速度，但 Chromium 防範攻擊的能力會稍微降低</translation>
 <translation id="4626321472657185181">開啟「使用 Chromium 搜尋」</translation>
+<translation id="4639628733881319833">分享 Chromium 以外內容的螢幕截圖 (例如其他應用程式或檔案)</translation>
 <translation id="4654639495249754755">Chromium 設定檔</translation>
 <translation id="4665829708273112819">警告：Chromium 無法禁止擴充功能記錄你的瀏覽記錄。如要在無痕模式中停用這個擴充功能，請取消選取這個選項。</translation>
 <translation id="4673151026126227699">如果一併提供 Chromium 使用報告，這些報告中會包含你造訪的網址</translation>
@@ -357,8 +365,8 @@
 <translation id="494490797786467921">按一下即可關閉 Chromium 登入對話方塊</translation>
 <translation id="4950660488495335294">你可以運用 Chromium 設定檔分隔各種 Chromium 資料，例如建立親朋好友各自的專屬設定檔，或是依工作和娛樂需要建立不同設定檔。</translation>
 <translation id="4992938037305302429">你在 Chromium 中的帳戶</translation>
+<translation id="5088350632679445418">透過「搜尋」發起新對話串</translation>
 <translation id="5123973130450702873">Chromium 需要相關權限才能追蹤手勢</translation>
-<translation id="5139546603444206048">你可以切換回原本與 Google 帳戶相關聯，且不受「<ph name="DOMAIN" />」管理的 Gemini 助理。回覆將不再以受「<ph name="DOMAIN" />」管理的檔案或服務為基準，對話記錄也不會保留。可能不適合用於工作。切換時必須重新啟動 Chromium。</translation>
 <translation id="5141988424377517949">由於近期並未造訪，Chromium 已移除<ph name="PERMISSION_1" />、<ph name="PERMISSION_2" />和<ph name="PERMISSION_3" />權限。</translation>
 <translation id="5171868502429358653">登入 Chromium</translation>
 <translation id="5174969993834422967">系統已按照你的使用習慣封鎖通知。如要允許這個網站傳送通知，請點選網址列右上角的通知圖示。</translation>
@@ -390,11 +398,13 @@
 <translation id="5405650547142096840">從 Chromium 中移除</translation>
 <translation id="5424544524441439284">降低效能但提高 Chromium 防範攻擊的能力</translation>
 <translation id="5427571867875391349">將 Chromium 設為預設瀏覽器</translation>
+<translation id="5435079900593041559">在 Windows 工作列顯示「使用 Chromium 搜尋」，並開啟鍵盤快速鍵</translation>
 <translation id="5438241569118040789"><ph name="PAGE_TITLE" /> - Chromium Beta 版</translation>
 <translation id="5460618461609401056">{NUM_TABS,plural, =1{Chromium 建議暫停導致瀏覽器運作緩慢的分頁}other{Chromium 建議暫停導致瀏覽器運作緩慢的分頁}}</translation>
 <translation id="5473971139929175403">Chromium 已不再支援這個 Linux 發行版本，因此可能無法正常運作</translation>
 <translation id="5475924890392386523">這個檔案可能會危害個人和社群網路帳戶，因此 Chromium 已禁止下載</translation>
 <translation id="5496810170689441661">Chromium 正在嘗試編輯密碼。如果你同意這項作業，請輸入你的 Windows 密碼。</translation>
+<translation id="550687958592841318">{NUM_TABS,plural, =1{取消與「搜尋」分享分頁}other{取消與「搜尋」分享 # 個分頁}}</translation>
 <translation id="5524890928877629608">搜尋區域的左上角：左側 <ph name="LEFT" />%，頂端 <ph name="TOP" />%</translation>
 <translation id="5527463683072221100">在 Chromium 中開啟 PDF</translation>
 <translation id="5557035028197464376">「在 Chrome 中搜尋」已固定到工具列！</translation>
@@ -403,8 +413,10 @@
 <translation id="5576587363991567745">目前登入的帳戶為：<ph name="EXISTING_USER" />。如要分開保存你的瀏覽資料，請在 Chromium 中登入自己的設定檔 (<ph name="USER_EMAIL_ADDRESS" />)。你還能使用儲存在<ph name="DEVICE" />中的資訊和其他資料。</translation>
 <translation id="5579324208890605088">啟動錯誤：請以一般使用者身分 (非系統管理員) 執行安裝程式。</translation>
 <translation id="5580770360767802657">預設使用 Chromium 並固定在工作列</translation>
+<translation id="5595526984151073167">{NUM_TABS,plural, =1{與「搜尋」分享分頁}other{與「搜尋」分享 # 個分頁}}</translation>
 <translation id="5596063723521813107">{COUNT,plural, =1{系統管理員要求你重新啟動 Chromium，以套用更新。隔離視窗不會重新開啟。}other{系統管理員要求你重新啟動 Chromium，以套用更新。# 個隔離視窗不會重新開啟。}}</translation>
 <translation id="5596627076506792578">更多選項</translation>
+<translation id="5608863008645990586">切換至由「<ph name="DOMAIN" />」管理的 Gemini Enterprise</translation>
 <translation id="5614149501995591823"><ph name="IMPORTANT_UPDATE" />已準備就緒。你可以立即重新啟動，也可以設定讓 Chromium 在下次螢幕保持開啟且閒置達 <ph name="IDLE_DURATION" />後再更新。</translation>
 <translation id="5623402015214259806">{0,plural, =0{有可用的 Chromium 更新}=1{有可用的 Chromium 更新}other{Chromium 更新已發布 # 天}}</translation>
 <translation id="5643865575100044307">在 Chromium 關閉後一律刪除裝置上的網站資料</translation>
@@ -414,6 +426,7 @@
 <translation id="5690427481109656848">Google LLC</translation>
 <translation id="5698481217667032250">將 Chromium 的介面文字設為這種語言</translation>
 <translation id="569897634095159764">無法連線至網際網路。Proxy 伺服器需要驗證。</translation>
+<translation id="5755377560105094542">網站和 Chromium 可運用直接在裝置執行的 AI，提供重點摘要、校對和字幕等功能。這與 Chromium 內建 Gemini 有所區別。<ph name="BEGIN_LINK" />進一步瞭解裝置端 AI<ph name="END_LINK" /></translation>
 <translation id="5762954990778294910">你可以透過工具列的「『搜尋』面板」按鈕重新開啟面板，在瀏覽網頁時提問</translation>
 <translation id="5768371961535086509">Chromium 會釋出閒置分頁占用的記憶體，將更多電腦資源提供給使用中的分頁和其他應用程式，同時保持 Chromium 快速運作。當你切回閒置分頁時，這些分頁會自動恢復為「使用中」狀態。<ph name="BEGIN_LINK" />進一步瞭解記憶體節省模式<ph name="END_LINK" /></translation>
 <translation id="5775198138441669627">如果忘記通關密語或想變更這項設定，請<ph name="SETTINGS_LINK" />帳戶中的 Chromium 資料</translation>
@@ -434,7 +447,6 @@
 <translation id="5906655207909574370">即將更新為最新版本！重新啟動您的裝置即可完成更新程序。</translation>
 <translation id="5924017743176219022">正在連線至網際網路...</translation>
 <translation id="5941711191222866238">最小化</translation>
-<translation id="5949225980829865667">如要在所有裝置上使用這個書籤和其他資料，請登入 Chromium</translation>
 <translation id="5953657885167112863">打造專屬 Chromium</translation>
 <translation id="5960071705175224773">你的設定遭到不明應用程式變更</translation>
 <translation id="5986585015444752010">{COUNT,plural, =1{根據貴機構規定，Chromium 閒置 1 分鐘就會自動關閉。}other{根據貴機構規定，Chromium 閒置 # 分鐘就會自動關閉。}}</translation>
@@ -470,6 +482,7 @@
 <translation id="6245734527075554892">可使用儲存在 Chromium 中的不安全網站清單檢查網址</translation>
 <translation id="6248213926982192922">將 Chromium 設為預設瀏覽器</translation>
 <translation id="6248988683584659830">搜尋設定</translation>
+<translation id="6251986571402453005">Chromium 會自動下載及更新這些 AI 模型</translation>
 <translation id="6268381023930128611">要登出 Chromium 嗎？</translation>
 <translation id="6270547683008298381">這些分頁正在使用額外的資源。為提升效能，請讓 Chromium 將其設為閒置分頁。</translation>
 <translation id="6281746429495226318">自訂 Chromium 設定檔</translation>
@@ -497,6 +510,7 @@
 <translation id="6455857529632101747">歡迎使用 Chromium 設定檔</translation>
 <translation id="6460614424172581323">下次在 <ph name="DEVICE_TYPE" /> 上開啟 Chromium 時，系統會提示你使用分頁群組。</translation>
 <translation id="6466344609055215035">從 Chromium 中移除帳戶</translation>
+<translation id="6475125381371849386">透過「搜尋」發起新對話串</translation>
 <translation id="6475912303565314141">這個擴充功能也會控管你啟動 Chromium 時所顯示的網頁。</translation>
 <translation id="6510925080656968729">解除安裝 Chromium</translation>
 <translation id="651535675648445253">系統會使用 Chromium 開啟捷徑</translation>
@@ -511,6 +525,8 @@
 <translation id="6598877126913850652">前往 Chromium 通知設定</translation>
 <translation id="6600016381025017075">搜尋本頁內容</translation>
 <translation id="6613594504749178791">你的變更將於下次重新啟動 Chromium 時生效。</translation>
+<translation id="6614182654067789793">{NUM_TABS,plural, =1{與「搜尋」分享分頁}other{與「搜尋」分享 # 個分頁}}</translation>
+<translation id="6637855549677695722">下次在 <ph name="DEVICE_TYPE" /> 上開啟 Chromium 時，系統會提示你體驗這款瀏覽器最佳的安全防護功能。</translation>
 <translation id="6637908313088374648">Chromium 現在會在 Windows 啟動時開啟，讓你可以立即開始瀏覽。你可以前往設定頁面關閉這項功能。</translation>
 <translation id="6644846457769259194">正在更新你的裝置 (<ph name="PROGRESS_PERCENT" />)</translation>
 <translation id="665732753414869868">Chromium 需要相機權限，才能根據你的周遭環境製作 3D 地圖</translation>
@@ -524,6 +540,7 @@
 這表示你可能無法使用部分功能。請指定另一個設定檔目錄，或使用較新版本的 Chromium。</translation>
 <translation id="6729124504294600478">如要享有個人化服務和其他功能，請在「網路和應用程式活動」與「已連結的 Google 服務」中納入 Chromium</translation>
 <translation id="6734291798041940871">電腦上的所有使用者都已經安裝 Chromium 了。</translation>
+<translation id="6737759643107005803">切換回不受「<ph name="DOMAIN" />」管理的 Gemini</translation>
 <translation id="6742093177587589736">如要在所有裝置上存取書籤和其他資料，請登入 Chromium。登入後，這個書籤就會儲存到 Google 帳戶。</translation>
 <translation id="674891594898436429">關閉這個分頁進行中的搜尋</translation>
 <translation id="6751374565094704799">使用 Chromium 的 V8 引擎加快網站速度，但 Chromium 防範攻擊的能力會稍微降低。這項設定已開啟。</translation>
@@ -710,7 +727,6 @@ Chromium 無法復原你的設定。</translation>
 <translation id="8447525028100794994">進一步瞭解如何透過 Chromium 使用圖片搜尋功能</translation>
 <translation id="8453117565092476964">安裝程式封存檔案已毀損或無效，請重新下載 Chromium。</translation>
 <translation id="8471947159125090285">如要將 Chromium 資料儲存到 Google 帳戶，或使用帳戶中的 Chromium 資料，請驗證身分</translation>
-<translation id="8473541503127475913">重新啟動 Chromium 即可切換</translation>
 <translation id="8482493977473846331">顯示登入 Chromium 的提示</translation>
 <translation id="8493179195440786826">Chromium 版本過舊</translation>
 <translation id="850264194101621529">感謝你選擇 Chromium 為預設瀏覽器！</translation>
@@ -720,6 +736,7 @@ Chromium 無法復原你的設定。</translation>
 <translation id="8556055872671007529">部分 Chromium 功能和擴充功能設有捷徑。你可以選擇重新啟用。</translation>
 <translation id="8556420416730706394">固定「圖片搜尋」可方便之後存取。點選側邊面板頂端的「固定」按鈕即可固定</translation>
 <translation id="856656450041460113">搜尋語言清單</translation>
+<translation id="8570178520132427425">{NUM_TABS,plural, =1{取消與「搜尋」分享分頁}other{取消與「搜尋」分享 # 個分頁}}</translation>
 <translation id="8576826849825683917">Chromium 是由多個機構管理</translation>
 <translation id="8586442755830160949">Copyright <ph name="YEAR" /> The Chromium Authors. 保留所有權利。</translation>
 <translation id="8619360774459241877">正在啟動 Chromium…</translation>
@@ -744,8 +761,8 @@ Chromium 無法復原你的設定。</translation>
 <translation id="8906384069222226849">Chromium 僅支援 Windows 10 1809 以上版本。</translation>
 <translation id="8907580949721785412">Chromium 現在會嘗試顯示密碼。如果你同意的話，請輸入你的 Windows 密碼。</translation>
 <translation id="8910309838319708610">大功告成！現在使用搜尋 AI 模式，就能在瀏覽網頁時輕鬆提問</translation>
-<translation id="8915682436012075700">這個受管理的瀏覽器可以使用由「<ph name="DOMAIN" />」設定的工作用 Gemini 助理。這個助理能搜尋資訊，並根據貴機構的檔案和核准的服務提供基準解答。不建議搭配個人設定檔使用。對話記錄不會一併轉移。切換時必須重新啟動 Chromium。</translation>
 <translation id="8932992523185907506">Chromium 已不再是預設瀏覽器。將 Chromium 設為預設瀏覽器？</translation>
+<translation id="8940844567350264767">透過 Chromium，隨時隨地享有最頂尖的安全防護功能</translation>
 <translation id="8941642502866065432">無法更新 Chromium</translation>
 <translation id="8944232836376404813">這個動作會：
           <ph name="LINE_BREAKS" />
@@ -762,6 +779,7 @@ Chromium 無法復原你的設定。</translation>
 <translation id="8981886272598860786">即可使用 Chromium 搜尋，或前往「<ph name="BEGIN_LINK" />設定<ph name="END_LINK" />」自訂</translation>
 <translation id="8988036198400390003">管理 Chromium 設定檔</translation>
 <translation id="8993855408334954620">使用鍵盤在 Chromium 內建 Gemini 和開啟的分頁之間切換。</translation>
+<translation id="9002987346523307190">Chromium 會從這部裝置移除 AI 模型。部分網站和 Chromium 功能可能無法運作。</translation>
 <translation id="9018218886431812662">安裝完成</translation>
 <translation id="9022552996538154597">登入 Chromium</translation>
 <translation id="9035791714111278917">在 Mac 選單列顯示「使用 Chromium 搜尋」，並開啟鍵盤快速鍵</translation>

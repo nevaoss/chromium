@@ -207,6 +207,7 @@ include_rules = [
   "+components/location/android",
   "+components/lookalikes/core",
   "+components/login",
+  "+components/login_detection",
   "+components/media_device_salt",
   "+components/media_gallery_util",
   "+components/media_message_center",
@@ -645,9 +646,6 @@ specific_include_rules = {
   r"about_flags\.cc" : [
     "+components/stylus_handwriting/win/features.h",
     "+sandbox/policy/features.h",
-  ],
-  r"dbus_memory_pressure_evaluator_linux(_unittest)?\.(cc|h)" : [
-    "+dbus",
   ],
   "permission_element_browsertest.cc": [
     "+chrome/browser/ui/views/permissions/embedded_permission_prompt_content_scrim_view.h",

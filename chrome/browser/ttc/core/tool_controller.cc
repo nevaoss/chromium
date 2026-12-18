@@ -17,6 +17,7 @@
 #include "base/functional/bind.h"
 #include "base/json/json_writer.h"
 #include "base/location.h"
+#include "base/strings/strcat.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/time/time.h"
 #include "base/types/expected.h"
@@ -51,6 +52,7 @@
 #include "chrome/browser/actor/tools/window_management_tool_request.h"
 #include "chrome/browser/glic/public/glic_passkeys.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/search_engines/template_url_service_factory.h"
 #include "chrome/browser/ttc/core/buildflags.h"
 #include "chrome/browser/ttc/core/features.h"
 #include "chrome/browser/ttc/core/get_pointer_tool.h"
@@ -62,14 +64,14 @@
 #include "chrome/common/webui_url_constants.h"
 #include "components/actor/core/journal_details_builder.h"
 #include "components/actor/core/shared_types.h"
-#include "components/optimization_guide/content/browser/page_content_proto_provider.h"
+#include "components/search_engines/template_url_service.h"
 #include "components/sessions/core/session_id.h"
 #include "components/tabs/public/tab_interface.h"
-#include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/visibility.h"
 #include "content/public/browser/web_contents.h"
 #include "url/gurl.h"
+#include "url/url_constants.h"
 
 #if BUILDFLAG(IS_ANDROID)
 #include "base/android/device_info.h"
@@ -169,6 +171,16 @@ ToolController::ToolController(SessionControllerImpl& session_controller)
   if (base::FeatureList::IsEnabled(kTtcGetPointer)) {
     get_pointer_tool_ = std::make_unique<GetPointerTool>(session_controller);
   }
+
+  // `site_based_search` only uses a site's search engine once the
+  // TemplateURLService has loaded, and fails otherwise (see
+  // `actor::SiteBasedSearchToolRequest::CreateTool()`). Start loading it now so
+  // it's ready by the time the model asks for a search. No-op if it's already
+  // loaded or loading.
+  if (TemplateURLService* template_url_service =
+          TemplateURLServiceFactory::GetForProfile(GetProfile())) {
+    template_url_service->Load();
+  }
 }
 
 ToolController::~ToolController() = default;
@@ -177,19 +189,8 @@ bool ToolController::IsIdle() const {
   return !in_flight_tool_call_ && pending_tool_calls_.empty();
 }
 
-// The actor only runs one action at a time per task, so tool calls are run one
-// at a time in the order they're received: if a tool call is already
-// running, `tool_request` is queued until all earlier calls have finished.
-void ToolController::ProcessToolCall(const ToolRequest& tool_request,
-                                     ToolResponseCallback callback) {
-  if (IsIdle()) {
-    pending_tool_calls_.emplace_back(tool_request.Clone(), std::move(callback));
-    RunNextToolCall();
-    return;
-  }
-  EnqueueToolCall(PendingToolCall(tool_request.Clone(), std::move(callback)));
-}
-
+// The actor only runs one action at a time per task, so the calls in a batch
+// are queued and run one at a time, in order.
 void ToolController::ProcessToolCallBatch(
     std::vector<PendingToolCall> tool_calls) {
   CHECK(!tool_calls.empty());
@@ -206,22 +207,18 @@ void ToolController::ProcessToolCallBatch(
   }
 
   for (PendingToolCall& tool_call : tool_calls) {
-    EnqueueToolCall(std::move(tool_call));
+    session_controller_->GetJournal().Log(
+        "TtcToolCallQueued",
+        actor::JournalDetailsBuilder()
+            .Add("name", tool_call.request.name)
+            .Add("arguments",
+                 base::WriteJson(tool_call.request.arguments).value_or(""))
+            .Build());
+    pending_tool_calls_.push_back(std::move(tool_call));
   }
   base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE, base::BindOnce(&ToolController::RunNextToolCall,
                                 weak_factory_.GetWeakPtr()));
-}
-
-void ToolController::EnqueueToolCall(PendingToolCall tool_call) {
-  session_controller_->GetJournal().Log(
-      "TtcToolCallQueued",
-      actor::JournalDetailsBuilder()
-          .Add("name", tool_call.request.name)
-          .Add("arguments",
-               base::WriteJson(tool_call.request.arguments).value_or(""))
-          .Build());
-  pending_tool_calls_.push_back(std::move(tool_call));
 }
 
 void ToolController::RunNextToolCall() {
@@ -427,7 +424,7 @@ std::vector<ToolDefinition> ToolController::GetToolDefinitions() {
   CHECK(actor_service);
 
   // TODO(b/573150754): Add kClick, kType, and kSelectOption once MES supports
-  // rewriting dom_node_id for TOCTOU checks and ProcessToolCall() dispatches
+  // rewriting dom_node_id for TOCTOU checks and RunToolCall() dispatches
   // their registry names.
   static constexpr actor::ToolIdSet kSupportedToolIds = {
       actor::ToolId::kPerformSearch,    actor::ToolId::kGoBack,
@@ -471,7 +468,7 @@ std::vector<ToolDefinition> ToolController::GetToolDefinitions() {
 
   // TODO(b/573150754): Remove legacy click_element, set_text, select_option,
   // and scroll_page definitions once MES supports rewriting dom_node_id for
-  // TOCTOU checks and ProcessToolCall() dispatches kClick, kType,
+  // TOCTOU checks and RunToolCall() dispatches kClick, kType,
   // kSelectOption, and kScrollPage.
   ToolDefinition click_element;
   click_element.name = "click_element";
@@ -782,6 +779,14 @@ void ToolController::OpenUrl(const base::DictValue& arguments,
     return;
   }
 
+  GURL parsed_url(*url);
+  if (!parsed_url.is_valid()) {
+    std::move(callback).Run(
+        ToolResponse::Error(actor::mojom::ActionResultCode::kArgumentsInvalid,
+                            "Invalid url argument"));
+    return;
+  }
+
   std::optional<bool> new_tab =
       arguments.FindBool(actor::OpenUrlToolRequest::kNewTabParam);
   if (!new_tab) {
@@ -792,10 +797,10 @@ void ToolController::OpenUrl(const base::DictValue& arguments,
   }
 
   PerformActionOnTrackedContents(
-      [&url, &new_tab](actor::ActorSurfaceHandle actor_surface_handle)
+      [&parsed_url, &new_tab](actor::ActorSurfaceHandle actor_surface_handle)
           -> std::unique_ptr<actor::ToolRequest> {
         return std::make_unique<actor::OpenUrlToolRequest>(
-            actor_surface_handle, GURL(*url), *new_tab);
+            actor_surface_handle, parsed_url, *new_tab);
       },
       std::move(callback));
 }
@@ -1023,6 +1028,15 @@ void ToolController::SetText(const base::DictValue& arguments,
 
 void ToolController::SiteBasedSearch(const base::DictValue& arguments,
                                      ToolResponseCallback callback) {
+  const std::string* url =
+      arguments.FindString(actor::SiteBasedSearchToolRequest::kUrlParam);
+  if (!url || url->empty()) {
+    std::move(callback).Run(
+        ToolResponse::Error(actor::mojom::ActionResultCode::kArgumentsInvalid,
+                            "Missing or empty url argument"));
+    return;
+  }
+
   const std::string* query =
       arguments.FindString(actor::SiteBasedSearchToolRequest::kQueryParam);
   if (!query || query->empty()) {
@@ -1032,23 +1046,17 @@ void ToolController::SiteBasedSearch(const base::DictValue& arguments,
     return;
   }
 
+  // The model often names a site without a scheme (e.g. "amazon.com").
+  GURL site_url(*url);
+  if (!site_url.is_valid() || !site_url.has_host()) {
+    site_url = GURL(base::StrCat({url::kHttpsScheme, "://", *url}));
+  }
+
   PerformActionOnTrackedContents(
-      [&query](actor::ActorSurfaceHandle actor_surface_handle)
+      [&site_url, &query](actor::ActorSurfaceHandle actor_surface_handle)
           -> std::unique_ptr<actor::ToolRequest> {
-        // TODO(b/583774779): TTC will eventually inject the ID of the document
-        // seen by the model on the server-side; that should be used on the
-        // tool request. Until then, the document currently committed in the
-        // active tab's main frame is the placeholder.
-        content::RenderFrameHost* main_frame =
-            CHECK_DEREF(actor_surface_handle.Get())
-                .GetWebContents()
-                ->GetPrimaryMainFrame();
-        std::string document_identifier =
-            optimization_guide::DocumentIdentifierUserData::
-                GetOrCreateForCurrentDocument(main_frame)
-                    ->serialized_token();
         return std::make_unique<actor::SiteBasedSearchToolRequest>(
-            actor_surface_handle, *query, std::move(document_identifier));
+            actor_surface_handle, site_url, *query);
       },
       std::move(callback));
 }

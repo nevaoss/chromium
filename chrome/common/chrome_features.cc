@@ -87,12 +87,6 @@ BASE_FEATURE(kAutofillPasswordSurvey, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kAndroidKeepProfilePartitionDirsInCacheDir,
              base::FEATURE_ENABLED_BY_DEFAULT);
 
-// When enabled, Android profile startup supports more than one profile: only
-// the profile that StartupData was built for takes over its pre-created
-// objects, and other profiles load their own prefs.
-BASE_FEATURE(kAndroidMultiprofileStartupData,
-             base::FEATURE_DISABLED_BY_DEFAULT);
-
 // When enabled, renderers for Top Chrome WebUIs (e.g. the tab strip new tab
 // button) do not create URL loader throttles for their resource requests.
 // Android counterpart of kWebUIReloadButtonBypassLoaderThrottles.
@@ -253,13 +247,6 @@ BASE_FEATURE(kDisplayEdgeToEdgeFullscreen, base::FEATURE_ENABLED_BY_DEFAULT);
 BASE_FEATURE(kEnableFullscreenToAnyScreenAndroid,
              base::FEATURE_DISABLED_BY_DEFAULT);
 #endif
-
-#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
-// Controls whether Chrome Apps are supported. See https://crbug.com/40186761.
-// If the feature is disabled, Chrome Apps continue to work. If enabled, Chrome
-// Apps will not launch and will be marked in the UI as deprecated.
-BASE_FEATURE(kChromeAppsDeprecation, base::FEATURE_ENABLED_BY_DEFAULT);
-#endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 
 #if BUILDFLAG(IS_CHROMEOS)
 
@@ -932,6 +919,16 @@ BASE_FEATURE(kGlicRecordMemoryFootprintMetrics,
 
 BASE_FEATURE(kGlicRegionSelectionLine, base::FEATURE_DISABLED_BY_DEFAULT);
 
+// Enables non-rectangular (polyline) region selection for touch and pen
+// gestures in the Glic selection overlay.
+BASE_FEATURE(kGlicRegionSelectionLineForTouch,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+
+bool IsGlicRegionSelectionLineAllowed() {
+  return base::FeatureList::IsEnabled(kGlicRegionSelectionLine) ||
+         base::FeatureList::IsEnabled(kGlicRegionSelectionLineForTouch);
+}
+
 BASE_FEATURE(kGlicWebClientUnresponsiveMetrics,
              base::FEATURE_ENABLED_BY_DEFAULT);
 
@@ -1012,8 +1009,6 @@ const base::FeatureParam<int> kGlicWebContinuityMaxTurnIdLength{
     &kGlicWebContinuity, "glic-web-continuity-max-turn-id-length", 32};
 
 BASE_FEATURE(kGlicUseToolbarHeightSidePanel, base::FEATURE_DISABLED_BY_DEFAULT);
-
-BASE_FEATURE(kGlicShareImage, base::FEATURE_DISABLED_BY_DEFAULT);
 
 BASE_FEATURE(kGlicWebActuationSetting, base::FEATURE_ENABLED_BY_DEFAULT);
 
@@ -1393,17 +1388,6 @@ BASE_FEATURE(kIsolatedWebAppUnmanagedInstall,
 // session.
 BASE_FEATURE(kIsolatedWebAppBundleCache, base::FEATURE_ENABLED_BY_DEFAULT);
 #endif  // BUILDFLAG(IS_CHROMEOS)
-
-#if BUILDFLAG(IS_LINUX) && !BUILDFLAG(IS_CHROMEOS)
-BASE_FEATURE(kLinuxLowMemoryMonitor, base::FEATURE_DISABLED_BY_DEFAULT);
-// Values taken from the low-memory-monitor documentation and also apply to the
-// portal API:
-// https://hadess.pages.freedesktop.org/low-memory-monitor/gdbus-org.freedesktop.LowMemoryMonitor.html
-constexpr base::FeatureParam<int> kLinuxLowMemoryMonitorModerateLevel{
-    &kLinuxLowMemoryMonitor, "moderate_level", 50};
-constexpr base::FeatureParam<int> kLinuxLowMemoryMonitorCriticalLevel{
-    &kLinuxLowMemoryMonitor, "critical_level", 255};
-#endif  // BUILDFLAG(IS_LINUX) && !BUILDFLAG(IS_CHROMEOS)
 
 #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN)
 BASE_FEATURE(kListWebAppsSwitch, base::FEATURE_DISABLED_BY_DEFAULT);
@@ -2016,13 +2000,14 @@ BASE_FEATURE(kWebAppInstallDialogWinPin, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kWebUIToolbarFrameEvictionOptOut,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
+BASE_FEATURE(kTopChromeWebUISharedRenderer, base::FEATURE_DISABLED_BY_DEFAULT);
+
 #if !BUILDFLAG(IS_ANDROID)
 BASE_FEATURE(kWebium, base::FEATURE_DISABLED_BY_DEFAULT);
 // When enable, the reload button will be replaced with the a WebView, and
 // chrome://webui-toolbar.top-chrome will be loaded as the content.
 // crbug.com/444358999
 BASE_FEATURE(kWebUIReloadButton, base::FEATURE_DISABLED_BY_DEFAULT);
-BASE_FEATURE(kTopChromeWebUISharedRenderer, base::FEATURE_DISABLED_BY_DEFAULT);
 // Keeps one prewarmed WebUI toolbar ready for each profile's next window, and
 // builds a new one shortly after each window takes it, so later windows can
 // also adopt one, not only the first. It only takes effect when the WebUI
@@ -2095,6 +2080,11 @@ BASE_FEATURE(kWebUILocationBar, base::FEATURE_DISABLED_BY_DEFAULT);
 // When this is enabled, all the checks for enabled individual WebUI toolbar
 // controls in chrome/browser/ui/ui_features.h will return true.
 BASE_FEATURE(kWebUIToolbar, base::FEATURE_DISABLED_BY_DEFAULT);
+
+// Enables build-time bundled V8 code caching for the WebUI New Tab Page.
+// Requires `kWebUIBundledCodeCache`.
+BASE_FEATURE(kWebUIBundledCodeCacheForNewTabPage,
+             base::FEATURE_DISABLED_BY_DEFAULT);
 
 // The following feature params control the crash recovery behavior of the Web
 // UI reload button. If the renderer crashes, we will try to recover it by

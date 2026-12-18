@@ -711,7 +711,7 @@ TEST_F(ExecutionEngineTest, MAYBE_CancelOngoingAction) {
   // Wait for the tool to be invoked, but don't complete it.
   EXPECT_TRUE(on_invoke_future.Wait());
 
-  task_->GetExecutionEngine().CancelOngoingActions(
+  task_->GetExecutionEngine().CancelOngoingAct(
       mojom::ActionResultCode::kTaskWentAway);
 
   // The cancellation should destroy the tool.
@@ -1836,6 +1836,167 @@ TEST_F(ExecutionEngineTest, ToolResultError) {
   EXPECT_EQ(action_results[0].tool_result.error()->message, "No matching tab");
 }
 
+#if !BUILDFLAG(SKIP_ANDROID_UNMIGRATED_ACTOR_FILES)
+// `DidToolValidation` runs after browser-side validation and posts its
+// continuation before pre-tool UI and invocation run.
+TEST_F(ExecutionEngineTest, DidToolValidationRunsBeforeTool) {
+  content::NavigationSimulator::NavigateAndCommitFromBrowser(
+      web_contents(), GURL("http://localhost/"));
+  fake_chrome_render_frame_.OverrideBinder(main_rfh());
+  std::unique_ptr<ToolRequest> action =
+      MakeClickCallback(kFakeContentNodeId).Run();
+
+  int pre_tool_count = 0;
+  ON_CALL(*mock_ui_event_dispatcher_, OnPreTool)
+      .WillByDefault([&](const ToolRequest&,
+                         ui::UiEventDispatcher::UiCompleteCallback callback) {
+        ++pre_tool_count;
+        std::move(callback).Run(MakeOkResult());
+      });
+
+  int invoke_count = 0;
+  fake_chrome_render_frame_.SetNextToolHook(
+      base::BindLambdaForTesting([&] { ++invoke_count; }));
+  EXPECT_CALL(
+      mock_actor_task_delegate_,
+      DidToolValidation(task_->id(),
+                        Property(&ToolRequest::JournalEvent, Eq("Click")), _))
+      .WillOnce([&](TaskId, const ToolRequest&,
+                    ActorTaskDelegate::ToolValidationCallback callback) {
+        EXPECT_EQ(pre_tool_count, 0);
+        EXPECT_EQ(invoke_count, 0);
+        std::move(callback).Run(MakeOkResult());
+        // The continuation is posted rather than run synchronously.
+        EXPECT_EQ(pre_tool_count, 0);
+        EXPECT_EQ(invoke_count, 0);
+      });
+
+  ActResultFuture result;
+  task_->Act(ToRequestList(std::move(action)), result.GetCallback());
+  ASSERT_TRUE(result.Wait());
+  ASSERT_EQ(result.Get().size(), 1u);
+  EXPECT_TRUE(result.Get()[0].tool_result.Ok());
+  EXPECT_EQ(pre_tool_count, 1);
+  EXPECT_EQ(invoke_count, 1);
+}
+
+// A non-OK result from `DidToolValidation` cancels the validated tool and fails
+// the action without running pre-tool UI or invocation.
+TEST_F(ExecutionEngineTest, RejectedToolValidationSkipsTool) {
+  content::NavigationSimulator::NavigateAndCommitFromBrowser(
+      web_contents(), GURL("http://localhost/"));
+  fake_chrome_render_frame_.OverrideBinder(main_rfh());
+  std::unique_ptr<ToolRequest> action =
+      MakeClickCallback(kFakeContentNodeId).Run();
+
+  int invoke_count = 0;
+  fake_chrome_render_frame_.SetNextToolHook(
+      base::BindLambdaForTesting([&] { ++invoke_count; }));
+  EXPECT_CALL(*mock_ui_event_dispatcher_, OnPreTool).Times(0);
+  EXPECT_CALL(mock_actor_task_delegate_, DidToolValidation)
+      .WillOnce(base::test::RunOnceCallback<2>(
+          MakeResult(mojom::ActionResultCode::kActionsCancelled)))
+      .WillOnce(base::test::RunOnceCallback<2>(MakeOkResult()));
+
+  ActResultFuture result;
+  task_->Act(ToRequestList(std::move(action)), result.GetCallback());
+  ASSERT_TRUE(result.Wait());
+  ASSERT_EQ(result.Get().size(), 1u);
+  EXPECT_EQ(result.Get()[0].tool_result.deprecated_action_result()->code,
+            mojom::ActionResultCode::kActionsCancelled);
+  EXPECT_EQ(invoke_count, 0);
+
+  // `Cancel()` released the active tool, so the next action on the task runs.
+  testing::Mock::VerifyAndClearExpectations(mock_ui_event_dispatcher_);
+  fake_chrome_render_frame_.SetNextToolHook(
+      base::BindLambdaForTesting([&] { ++invoke_count; }));
+  ActResultFuture next_result;
+  task_->Act(ToRequestList(MakeClickCallback(kFakeContentNodeId).Run()),
+             next_result.GetCallback());
+  ASSERT_TRUE(next_result.Wait());
+  ASSERT_EQ(next_result.Get().size(), 1u);
+  EXPECT_TRUE(next_result.Get()[0].tool_result.Ok());
+  EXPECT_EQ(invoke_count, 1);
+}
+
+// Stopping the task while `DidToolValidation` is pending fails the action, and
+// a late answer does not invoke the tool.
+TEST_F(ExecutionEngineTest, StopWhileToolValidationPendingDropsAnswer) {
+  content::NavigationSimulator::NavigateAndCommitFromBrowser(
+      web_contents(), GURL("http://localhost/"));
+  fake_chrome_render_frame_.OverrideBinder(main_rfh());
+
+  int invoke_count = 0;
+  fake_chrome_render_frame_.SetNextToolHook(
+      base::BindLambdaForTesting([&] { ++invoke_count; }));
+  ActorTaskDelegate::ToolValidationCallback held_callback;
+  EXPECT_CALL(mock_actor_task_delegate_, DidToolValidation)
+      .WillOnce([&](TaskId, const ToolRequest&,
+                    ActorTaskDelegate::ToolValidationCallback callback) {
+        held_callback = std::move(callback);
+      });
+
+  ActResultFuture result;
+  task_->Act(ToRequestList(MakeClickCallback(kFakeContentNodeId).Run()),
+             result.GetCallback());
+  task_environment()->RunUntilIdle();
+  ASSERT_TRUE(held_callback);
+  EXPECT_FALSE(result.IsReady());
+
+  task_->Stop(kStoppedByUser);
+  ASSERT_TRUE(result.Wait());
+  ASSERT_EQ(result.Get().size(), 1u);
+  EXPECT_FALSE(result.Get()[0].tool_result.Ok());
+
+  std::move(held_callback).Run(MakeOkResult());
+  task_environment()->RunUntilIdle();
+  EXPECT_EQ(invoke_count, 0);
+}
+
+// A task without an `ActorTaskDelegate` posts its validation continuation and
+// invokes the tool.
+TEST_F(ExecutionEngineTest, NoDelegateToolValidationRunsTool) {
+  MockPolicyChecker no_enterprise_checker(
+      EnterprisePolicyChecker::UrlBlockReason::kNotBlocked);
+  std::unique_ptr<ui::UiEventDispatcher> ui_event_dispatcher =
+      ui::NewMockUiEventDispatcher();
+  auto* dispatcher =
+      static_cast<ui::MockUiEventDispatcher*>(ui_event_dispatcher.get());
+  int pre_tool_count = 0;
+  ON_CALL(*dispatcher, OnPreTool)
+      .WillByDefault([&](const ToolRequest&,
+                         ui::UiEventDispatcher::UiCompleteCallback callback) {
+        ++pre_tool_count;
+        std::move(callback).Run(MakeOkResult());
+      });
+  ON_CALL(*dispatcher, OnPostTool)
+      .WillByDefault(UiEventDispatcherCallback<ToolRequest>(base::BindRepeating(
+          MakeOkResult, /*requires_page_stabilization=*/true)));
+  ON_CALL(*dispatcher, OnActorTaskAsyncChange)
+      .WillByDefault(UiEventDispatcherCallback<
+                     ui::UiEventDispatcher::ActorTaskAsyncChange>(
+          base::BindRepeating(MakeOkResult,
+                              /*requires_page_stabilization=*/true)));
+
+  std::unique_ptr<ActorTask> task_without_delegate =
+      ActorTask::CreateForTesting(*ActorKeyedService::Get(profile()), TaskId(2),
+                                  std::move(ui_event_dispatcher),
+                                  TestTaskSourceInfo(), &no_enterprise_checker,
+                                  ActorTaskOptions());
+
+  std::unique_ptr<ToolRequest> action =
+      std::make_unique<FakeToolRequest>(ToolResult::Success(TestToolData(42)));
+  ActResultFuture result;
+  task_without_delegate->Act(ToRequestList(action), result.GetCallback());
+  ASSERT_TRUE(result.Wait());
+  ASSERT_EQ(result.Get().size(), 1u);
+  EXPECT_TRUE(result.Get()[0].tool_result.Ok());
+  EXPECT_EQ(pre_tool_count, 1);
+
+  task_without_delegate->Stop(kTaskComplete);
+}
+#endif  // !BUILDFLAG(SKIP_ANDROID_UNMIGRATED_ACTOR_FILES)
+
 INSTANTIATE_TEST_SUITE_P(
     All,
     ExecutionEngineStopReasonParamTest,
@@ -1853,7 +2014,7 @@ class ToolControllerDeferredObservationTest : public ExecutionEngineTest {
   ToolControllerDeferredObservationTest() {
     // This suite drives ToolController directly without going through
     // ExecutionEngine::Act(), so disable the subframe-gating dry run that
-    // queries ExecutionEngine::GetInProgressAction().
+    // queries ExecutionEngine::GetInProgressToolRequest().
     subframe_gating_feature_list_.InitAndDisableFeature(
         kGlicActorSubframeGatingDryRun);
   }
@@ -2145,6 +2306,8 @@ TEST_F(ExecutionEngineStabilizeOncePerBundleTest,
     EXPECT_THAT(observation_delays(),
                 testing::ElementsAre(base::Seconds(1), base::Seconds(2)));
     histograms_.ExpectTotalCount("Actor.Tools.PageStabilization.Click", 2);
+    histograms_.ExpectTotalCount(
+        "Actor.ExecutionEngine.Action.ResultCode.AfterSkippedWait", 0);
   }
 
   ActResultFuture result;
@@ -2162,6 +2325,9 @@ TEST_F(ExecutionEngineStabilizeOncePerBundleTest,
   // Click1 and Click2 defer and aren't recorded; Click3 runs the shared wait
   // and is recorded (on top of the 2 samples from the disabled run).
   histograms_.ExpectTotalCount("Actor.Tools.PageStabilization.Click", 3);
+  histograms_.ExpectUniqueSample(
+      "Actor.ExecutionEngine.Action.ResultCode.AfterSkippedWait",
+      std::to_underlying(mojom::ActionResultCode::kOk), 2);
 }
 
 TEST_F(ExecutionEngineStabilizeOncePerBundleTest,
@@ -2334,6 +2500,11 @@ TEST_F(ExecutionEngineStabilizeOncePerBundleTest,
   EXPECT_FALSE(toctou_res.Get()[1].tool_result.Ok());
   EXPECT_EQ(fake_chrome_render_frame_.page_stability_monitor_count(), 1);
   EXPECT_THAT(observation_delays(), testing::ElementsAre(base::Seconds(1)));
+  histograms_.ExpectUniqueSample(
+      "Actor.ExecutionEngine.Action.ResultCode.AfterSkippedWait",
+      std::to_underlying(
+          toctou_res.Get()[1].tool_result.deprecated_action_result()->code),
+      1);
 
   fake_chrome_render_frame_.SetNextToolHook(base::BindLambdaForTesting([&]() {
     task_->GetExecutionEngine().FailCurrentTool(
@@ -2362,6 +2533,13 @@ TEST_F(ExecutionEngineStabilizeOncePerBundleTest,
   EXPECT_FALSE(task_->GetExecutionEngine().TabsCanOpenNewWebContents());
   task_->Pause(/*from_actor=*/false);
   ExpectErrorResult(pause_res, mojom::ActionResultCode::kTaskPaused);
+  // The second action's own failure is recorded when it is reported, not the
+  // pause that happens later while the bundle's wait is settling.
+  histograms_.ExpectUniqueSample(
+      "Actor.ExecutionEngine.Action.ResultCode.AfterSkippedWait",
+      std::to_underlying(
+          toctou_res.Get()[1].tool_result.deprecated_action_result()->code),
+      2);
 }
 
 TEST_F(ExecutionEngineStabilizeOncePerBundleTest,
@@ -2373,6 +2551,8 @@ TEST_F(ExecutionEngineStabilizeOncePerBundleTest,
                res.GetCallback());
     ExpectOkResult(res);
     histograms_.ExpectTotalCount("Actor.Tools.PageStabilization.Click", 1);
+    histograms_.ExpectTotalCount(
+        "Actor.ExecutionEngine.Action.ResultCode.AfterSkippedWait", 0);
   }
 
   // Page actions with skip-observation-delay do not form a coalesced run and
@@ -2387,6 +2567,8 @@ TEST_F(ExecutionEngineStabilizeOncePerBundleTest,
                res.GetCallback());
     ExpectOkResult(res);
     histograms_.ExpectTotalCount("Actor.Tools.PageStabilization.Click", 3);
+    histograms_.ExpectTotalCount(
+        "Actor.ExecutionEngine.Action.ResultCode.AfterSkippedWait", 0);
   }
 
   // Navigation after Click1 triggers an early settle of its deferred wait, and
@@ -2874,7 +3056,8 @@ TEST_F(ExecutionEngineUrlGatingTest,
   EXPECT_EQ(allowed_settings.Get(), MayActOnUrlBlockReason::kWrongScheme);
 }
 
-TEST_F(ExecutionEngineUrlGatingTest, SafetyChecksForNextAction_AllowedByCache) {
+TEST_F(ExecutionEngineUrlGatingTest,
+       SafetyChecksForExecutingTool_AllowedByCache) {
   const GURL url("https://c.test/");
 
   base::test::ScopedFeatureList scoped_feature_list;
@@ -2893,7 +3076,7 @@ TEST_F(ExecutionEngineUrlGatingTest, SafetyChecksForNextAction_AllowedByCache) {
 }
 
 TEST_F(ExecutionEngineUrlGatingTest,
-       SafetyChecksForNextAction_PromptsForSensitiveSite) {
+       SafetyChecksForExecutingTool_PromptsForSensitiveSite) {
   const GURL url("https://c.test/");
 
   base::test::ScopedFeatureList scoped_feature_list;
@@ -2927,7 +3110,7 @@ TEST_F(ExecutionEngineUrlGatingTest,
 }
 
 TEST_F(ExecutionEngineUrlGatingTest,
-       SafetyChecksForNextAction_PromptsForSensitiveSiteFromCommandLine) {
+       SafetyChecksForExecutingTool_PromptsForSensitiveSiteFromCommandLine) {
   const GURL url("https://c.test/");
   const GURL sub_url("https://sub.c.test/");
   const GURL other_sub_url("https://sub.d.test/");

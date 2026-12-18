@@ -6,6 +6,7 @@ package org.chromium.chrome.browser.actor;
 
 import android.text.TextUtils;
 import android.util.ArrayMap;
+import android.util.SparseBooleanArray;
 
 import org.chromium.base.Callback;
 import org.chromium.base.Log;
@@ -17,7 +18,6 @@ import org.chromium.chrome.browser.actor.background_tabs.BackgroundSession;
 import org.chromium.chrome.browser.actor.background_tabs.OffscreenRenderingManager;
 import org.chromium.chrome.browser.app.tabwindow.TabWindowManagerSingleton;
 import org.chromium.chrome.browser.profiles.Profile;
-import org.chromium.chrome.browser.profiles.ProfileManager;
 import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.chrome.browser.tab.TabDelegateFactory;
 import org.chromium.chrome.browser.tab.TabObserver;
@@ -200,17 +200,18 @@ public class ActorBackgroundActuationManager {
             return;
         }
 
-        Set<Integer> fcmTaskIds = new HashSet<>();
+        SparseBooleanArray fcmTaskIds = new SparseBooleanArray();
         for (BackgroundSession session : detachedSessions) {
-            if (session.getTaskId() != null && isFcmInitiatedSession(session)) {
-                fcmTaskIds.add(session.getTaskId());
+            Integer taskId = session.getTaskId();
+            if (taskId != null && isFcmInitiatedSession(session)) {
+                fcmTaskIds.put(taskId, true);
             }
         }
 
         for (BackgroundSession session : detachedSessions) {
             Integer taskId = session.getTaskId();
             if (taskId != null) {
-                if (fcmTaskIds.contains(taskId)) {
+                if (fcmTaskIds.get(taskId)) {
                     ActorMetrics.markBackgroundActuationTriggerRecorded(taskId);
                     for (Tab tab : session.getTabs()) {
                         if (tab != null) {
@@ -352,22 +353,17 @@ public class ActorBackgroundActuationManager {
      * Handles task completion by restoring any warm background sessions for the task and stopping
      * offscreen rendering.
      *
+     * @param service The {@link ActorKeyedService} that owns the completed task.
      * @param taskId The ID of the task that completed.
      */
-    public void onTaskCompleted(int taskId) {
+    public void onTaskCompleted(ActorKeyedService service, int taskId) {
         ThreadUtils.assertOnUiThread();
-        if (ProfileManager.isInitialized()) {
-            Profile profile = ProfileManager.getLastUsedRegularProfile();
-            ActorKeyedService service = ActorKeyedServiceFactory.getForProfile(profile);
-            if (service != null) {
-                ActorTask task = service.getTask(taskId);
-                if (task != null) {
-                    mFcmInitiatedTabIds.removeAll(task.getTabs());
-                    int lastActuatedTabId = task.getLastActuatedTabId();
-                    if (lastActuatedTabId != Tab.INVALID_TAB_ID) {
-                        mFcmInitiatedTabIds.remove(lastActuatedTabId);
-                    }
-                }
+        ActorTask task = service.getTask(taskId);
+        if (task != null) {
+            mFcmInitiatedTabIds.removeAll(task.getTabs());
+            int lastActuatedTabId = task.getLastActuatedTabId();
+            if (lastActuatedTabId != Tab.INVALID_TAB_ID) {
+                mFcmInitiatedTabIds.remove(lastActuatedTabId);
             }
         }
 

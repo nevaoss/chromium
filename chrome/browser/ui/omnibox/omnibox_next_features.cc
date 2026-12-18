@@ -138,10 +138,6 @@ BASE_FEATURE(kOmniboxEverywhere, DISABLED);
 // context menu during `Profile` initialization until browser startup is
 // complete.
 BASE_FEATURE(kOmniboxEverywhereDeferStatusIcon, DISABLED);
-// Kill switch. If enabled, Omnibox Everywhere drags its window from
-// WebContentsDelegate::PreHandleMouseEvent() on all platforms. If disabled,
-// it falls back to the legacy Aura pre-target handler and macOS HTCAPTION.
-BASE_FEATURE(kOmniboxEverywherePreHandleMouseDrag, ENABLED);
 // If enabled, shows the Send Feedback item in OmniboxEverywhere menus for
 // dogfooders/teamfooders (targeted via g/loomnibox-dogfood and
 // g/loomnibox-teamfood).
@@ -163,6 +159,9 @@ const base::FeatureParam<int> kOmniboxEverywhereScreenshotNewWindowHeightParam{
 const base::FeatureParam<int>
     kOmniboxEverywhereScreenshotNewWindowVerticalOffsetParam{
         &kOmniboxEverywhereScreenshotNewWindow, "VerticalOffset", 200};
+// If enabled, every query submitted from Omnibox Everywhere opens its result
+// in a new browser window, not just queries with screenshots attached.
+BASE_FEATURE(kOmniboxEverywhereNewWindowForAllQueries, DISABLED);
 // Controls multiline searchbox support in OmniboxEverywhere.
 const base::FeatureParam<bool> kOmniboxEverywhereMultilineParam{
     &kOmniboxEverywhere, "Multiline", true};

@@ -54,8 +54,8 @@ constexpr char16_t kSpace[] = u" ";
 }  // namespace
 
 AutofillProfileComparator::AutofillProfileComparator(
-    std::string_view app_locale)
-    : app_locale_(app_locale.data(), app_locale.size()) {}
+    const base::i18n::LanguageTag& app_locale)
+    : app_locale_(app_locale) {}
 
 AutofillProfileComparator::~AutofillProfileComparator() = default;
 
@@ -69,10 +69,9 @@ AutofillProfileComparator::GetProfileDifference(
   difference.reserve(types.size());
 
   for (auto type : types) {
-    const std::u16string& first_value =
-        first_profile.GetInfo(type, app_locale.tag_string());
+    const std::u16string& first_value = first_profile.GetInfo(type, app_locale);
     const std::u16string& second_value =
-        second_profile.GetInfo(type, app_locale.tag_string());
+        second_profile.GetInfo(type, app_locale);
     if (first_value != second_value) {
       difference.emplace_back(
           ProfileValueDifference{type, first_value, second_value});
@@ -464,8 +463,7 @@ bool AutofillProfileComparator::ProfilesHaveDifferentSettingsVisibleValues(
              p2.GetNameInfo().GetValueForComparisonForType(type,
                                                            common_country_code);
     }
-    return p1.GetInfo(type, app_locale.tag_string()) !=
-           p2.GetInfo(type, app_locale.tag_string());
+    return p1.GetInfo(type, app_locale) != p2.GetInfo(type, app_locale);
   });
 }
 

@@ -82,7 +82,7 @@
 #import "ios/chrome/browser/shared/model/profile/profile_ios.h"
 #import "ios/chrome/browser/shared/model/url/chrome_url_constants.h"
 #import "ios/chrome/browser/shared/model/web_state_list/web_state_list.h"
-#import "ios/chrome/browser/shared/public/commands/browser_coordinator_commands.h"
+#import "ios/chrome/browser/shared/public/commands/autofill_commands.h"
 #import "ios/chrome/browser/shared/public/commands/command_dispatcher.h"
 #import "ios/chrome/browser/shared/public/commands/form_input_accessory_commands.h"
 #import "ios/chrome/browser/shared/public/commands/open_new_tab_command.h"
@@ -373,12 +373,6 @@ void UndoInSessionSuppressedEntity(
 - (void)startManualFillFromButton:(UIButton*)button
                       forDataType:(manual_fill::ManualFillDataType)dataType
          invokedOnObfuscatedField:(BOOL)invokedOnObfuscatedField {
-  // `ManualFillDataType::kAtMemory` is unused while AtMemory is being removed
-  // and is not supported by `ExpandedManualFillCoordinator`.
-  if (dataType == manual_fill::ManualFillDataType::kAtMemory) {
-    return;
-  }
-
   manual_fill::ManualFillDataType focusedFieldDataType = [ManualFillUtil
       manualFillDataTypeFromFillingProduct:
           [_formInputAccessoryMediator currentProviderMainFillingProduct]];
@@ -817,8 +811,8 @@ void UndoInSessionSuppressedEntity(
     (CardCoordinator*)cardCoordinator {
   [self reset];
   CommandDispatcher* dispatcher = self.browser->GetCommandDispatcher();
-  id<BrowserCoordinatorCommands> handler =
-      HandlerForProtocol(dispatcher, BrowserCoordinatorCommands);
+  id<AutofillCommands> handler =
+      HandlerForProtocol(dispatcher, AutofillCommands);
   [handler showAddCreditCard];
 }
 

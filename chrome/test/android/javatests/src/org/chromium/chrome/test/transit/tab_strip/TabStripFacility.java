@@ -17,6 +17,7 @@ import org.chromium.build.annotations.Initializer;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
 import org.chromium.chrome.browser.compositor.layouts.components.CompositorButton;
+import org.chromium.chrome.browser.compositor.overlays.strip.StripLayoutHelper;
 import org.chromium.chrome.browser.compositor.overlays.strip.StripLayoutHelperManager;
 import org.chromium.chrome.browser.flags.ChromeFeatureList;
 import org.chromium.chrome.browser.incognito.IncognitoUtils;
@@ -28,6 +29,7 @@ import org.chromium.chrome.test.transit.page.BasePageStation;
 import org.chromium.chrome.test.transit.page.CtaPageStation;
 import org.chromium.chrome.test.transit.tab_search.TabSearchOverlayFacility;
 import org.chromium.chrome.test.transit.tabmodel.TabModelSelectedCondition;
+import org.chromium.components.tab_groups.TabGroupId;
 import org.chromium.ui.base.LocalizationUtils;
 
 /**
@@ -44,7 +46,7 @@ import org.chromium.ui.base.LocalizationUtils;
  */
 @NullMarked
 public class TabStripFacility<HostStationT extends CtaPageStation> extends Facility<HostStationT> {
-    // Same timeout as TabStripUtils.clickNewTabButton().
+    // Creating and loading a new tab can exceed Transit's default timeout.
     private static final long NEW_TAB_TIMEOUT_MS = 10000L;
 
     // How far after the new tab button openContextMenu() long-presses.
@@ -112,6 +114,25 @@ public class TabStripFacility<HostStationT extends CtaPageStation> extends Facil
      */
     public StripTabFacility<HostStationT> expectTab(int tabId) {
         return noopTo().enterFacility(new StripTabFacility<>(this, tabId));
+    }
+
+    /** Expects the host Station's tab to be clickable on the strip, see {@link #expectTab(int)}. */
+    public StripTabFacility<HostStationT> expectCurrentTab() {
+        return expectTab(mHostStation.getTab().getId());
+    }
+
+    /** Expects the title of the tab group {@code tabGroupId} to be clickable on the strip. */
+    public StripGroupTitleFacility<HostStationT> expectGroupTitle(TabGroupId tabGroupId) {
+        return noopTo().enterFacility(new StripGroupTitleFacility<>(this, tabGroupId));
+    }
+
+    public StripLayoutHelperManager getStripLayoutHelperManager() {
+        return stripLayoutHelperManagerElement.value();
+    }
+
+    /** Returns the {@link StripLayoutHelper} of the host Station's model (regular or incognito). */
+    public StripLayoutHelper getStripLayoutHelper() {
+        return getStripLayoutHelperManager().getStripLayoutHelper(mHostStation.isIncognito());
     }
 
     /**

@@ -28,6 +28,7 @@
 #import "ios/chrome/browser/shared/model/application_context/application_context.h"
 #import "ios/chrome/browser/shared/public/features/features.h"
 #import "ios/chrome/browser/tabs/model/inactive_tabs/features.h"
+#import "ui/base/device_form_factor.h"
 
 BASE_FEATURE(kEnhancedCalendar, base::FEATURE_DISABLED_BY_DEFAULT);
 
@@ -747,7 +748,7 @@ PageActionMenuIconVariations GetPageActionMenuIcon() {
   }
 }
 
-BASE_FEATURE(kGeminiAureus, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kGeminiAureus, base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE_PARAM(bool,
                    kGeminiAureusForegroundQuotaRefresh,
@@ -804,9 +805,19 @@ BASE_FEATURE_PARAM(base::TimeDelta,
                    base::Seconds(4));
 
 bool IsGeminiActorEnabled() {
-  if (!IsPageActionMenuEnabled() || !IsActorEnabled()) {
+  // TODO(crbug.com/590877582): Support tablet and iPhone Duo form factors.
+  const bool is_unsupported_form_factor =
+      ui::GetDeviceFormFactor() == ui::DEVICE_FORM_FACTOR_TABLET ||
+      IsDuoDevice();
+  if (is_unsupported_form_factor) {
     return false;
   }
+
+  const bool has_prerequisites = IsPageActionMenuEnabled() && IsActorEnabled();
+  if (!has_prerequisites) {
+    return false;
+  }
+
   return base::FeatureList::IsEnabled(kGeminiActor);
 }
 
@@ -992,10 +1003,6 @@ const char kGeminiFREExperimentParam[] = "variant";
 const char kGeminiFREExperimentParamVisualRich[] = "visual-rich";
 const char kGeminiFREExperimentParamLightweightConvenience[] =
     "lightweight-convenience";
-const char kGeminiFREExperimentParamLightweightPageSharing[] =
-    "lightweight-page-sharing";
-const char kGeminiFREExperimentParamLightweightDiverse[] =
-    "lightweight-diverse";
 
 BASE_FEATURE(kGeminiFREExperiment, base::FEATURE_ENABLED_BY_DEFAULT);
 
@@ -1013,27 +1020,7 @@ bool IsGeminiVisualRichFREEnabled() {
 }
 
 bool IsGeminiLightweightFREEnabled() {
-  if (!base::FeatureList::IsEnabled(kGeminiFREExperiment)) {
-    return false;
-  }
-  std::string variant = base::GetFieldTrialParamValueByFeature(
-      kGeminiFREExperiment, kGeminiFREExperimentParam);
-  return variant.empty() ||
-         variant == kGeminiFREExperimentParamLightweightConvenience ||
-         variant == kGeminiFREExperimentParamLightweightPageSharing ||
-         variant == kGeminiFREExperimentParamLightweightDiverse;
-}
-
-GeminiLightweightFREVariant GetGeminiLightweightFREVariant() {
-  std::string variant = base::GetFieldTrialParamValueByFeature(
-      kGeminiFREExperiment, kGeminiFREExperimentParam);
-  if (variant == kGeminiFREExperimentParamLightweightPageSharing) {
-    return GeminiLightweightFREVariant::kPageSharing;
-  }
-  if (variant == kGeminiFREExperimentParamLightweightDiverse) {
-    return GeminiLightweightFREVariant::kDiverse;
-  }
-  return GeminiLightweightFREVariant::kConvenience;
+  return IsGeminiFREExperimentEnabled() && !IsGeminiVisualRichFREEnabled();
 }
 
 // Meant for experiments only.

@@ -308,10 +308,8 @@ NET_EXPORT BASE_DECLARE_FEATURE(kPartitionConnectionsByNetworkIsolationKey);
 // NetworkAnonymizationKey if one is available.
 NET_EXPORT BASE_DECLARE_FEATURE(kSplitHostCacheByNetworkAnonymizationKey);
 
-// Changes the interval between two search engine preconnect attempts.
-NET_EXPORT BASE_DECLARE_FEATURE(kSearchEnginePreconnectInterval);
-
-// Enables a more efficient SearchEnginePreconnector
+// Holds parameters for SearchEnginePreconnector connection keepalive and
+// retries.
 NET_EXPORT BASE_DECLARE_FEATURE(kSearchEnginePreconnect2);
 
 // The idle timeout for the SearchEnginePreconnector2 feature.
@@ -335,8 +333,8 @@ NET_EXPORT BASE_DECLARE_FEATURE_PARAM(int, kPingIntervalInSeconds);
 // (e.g. "ABCD,EFGH").
 NET_EXPORT BASE_DECLARE_FEATURE_PARAM(std::string, kQuicConnectionOptions);
 
-// Whether to fallback to the old preconnect interval when the device is in low
-// power mode.
+// Whether to use power-saving connection settings and retry intervals when the
+// device is in low power mode.
 NET_EXPORT BASE_DECLARE_FEATURE_PARAM(bool, kFallbackInLowPowerMode);
 
 // Enables Connection Keep-Alive feature for Http2
@@ -536,9 +534,6 @@ NET_EXPORT BASE_DECLARE_FEATURE(kForceThirdPartyCookieBlocking);
 
 // Enables Early Hints on HTTP/1.1.
 NET_EXPORT BASE_DECLARE_FEATURE(kEnableEarlyHintsOnHttp11);
-
-// Enables draft-07 version of WebTransport over HTTP/3.
-NET_EXPORT BASE_DECLARE_FEATURE(kEnableWebTransportDraft07);
 
 // Enables a smarter throttling strategy based in the server's IP.
 NET_EXPORT BASE_DECLARE_FEATURE(kWebTransportFineGrainedThrottling);
@@ -856,17 +851,7 @@ NET_EXPORT extern const base::FeatureParam<std::string>
 // Finch-controlled list of ports that should be blocked on localhost.
 NET_EXPORT BASE_DECLARE_FEATURE(kRestrictAbusePortsOnLocalhost);
 
-// Enables TLS Trust Anchor IDs
-// (https://tlswg.org/tls-trust-anchor-ids/draft-ietf-tls-trust-anchor-ids.html),
-// a TLS extension to help the server serve a certificate that the client will
-// trust.
-NET_EXPORT BASE_DECLARE_FEATURE(kTLSTrustAnchorIDs);
-
-// Controls whether TLS Trust Anchor IDs that are not for MTCs are sent.
-NET_EXPORT BASE_DECLARE_FEATURE(kNonMtcTrustAnchorIDs);
-
-// Enables support for Merkle Tree Certificates. `kTLSTrustAnchorIDs` must also
-// be enabled for this to be useful.
+// Enables support for Merkle Tree Certificates.
 NET_EXPORT BASE_DECLARE_FEATURE(kVerifyMTCs);
 
 // Indicates if the client is participating in TCP socket pool limit
@@ -1252,6 +1237,17 @@ NET_EXPORT BASE_DECLARE_FEATURE(kAssumeQuicBrokenUntilVerifiedOnCurrentNetwork);
 // TODO(crbug.com/533048005): Remove this flag once rejecting invalid serial
 // numbers has safely shipped to stable.
 NET_EXPORT BASE_DECLARE_FEATURE(kAllowInvalidCertificateSerialNumbers);
+
+// When enabled, QUIC defaults to Prague-Cubic (L4S) congestion control unless a
+// feature flag or connection option configures some other algorithm.
+// TODO(crbug.com/590261527): Remove this flag once it has been verified safe.
+NET_EXPORT BASE_DECLARE_FEATURE(kQuicDefaultPragueCubic);
+
+// If enabled, `PacFileFetcherImpl` blocks credentials (cookies, HTTP server
+// auth, and client certificates) when fetching PAC scripts.
+// TODO(crbug.com/588407199): Remove the `base::Feature` once it has been
+// verified safe.
+NET_EXPORT BASE_DECLARE_FEATURE(kBlockCredentialsInPacFileFetcher);
 
 }  // namespace net::features
 

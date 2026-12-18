@@ -38,6 +38,12 @@ namespace features {
 BASE_FEATURE(kAndroidDumpForBadCompositedUiState,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
+// Controls early Android GPU/Viz initialization and asynchronous
+// CompositorGpuThread SharedContextState prewarming during startup so first
+// paint does not serialize GPU/Viz setup behind SurfaceView creation.
+BASE_FEATURE(kAndroidEarlyGpuChannelAndCompositorPrewarm,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+
 // Enables the use of SurfaceControl underlays/overlays for HDR content on
 // Android. When disabled (default), HDR video is composited directly by
 // SkiaRenderer to prevent tone-mapping mismatches between
@@ -359,11 +365,20 @@ BASE_FEATURE(kUseDisplaySDRMaxLuminanceNits, base::FEATURE_ENABLED_BY_DEFAULT);
 BASE_FEATURE(kUseDisplaySDRMaxLuminanceNits, base::FEATURE_DISABLED_BY_DEFAULT);
 #endif
 
+#if BUILDFLAG(IS_OZONE)
+// When a single full screen HDR10 video is the only HDR content on screen,
+// skip tone mapping it in viz and instead pass its HDR metadata to the system
+// compositor with the primary plane, so the system compositor can tone map it
+// using the video's real metadata. Only used if the platform reports that the
+// system compositor tone maps using client HDR metadata. Kill switch.
+BASE_FEATURE(kHdrVideoMetadataPassthrough, base::FEATURE_ENABLED_BY_DEFAULT);
+#endif
+
 // On mac, when the RenderWidgetHostViewMac is hidden, also hide the
 // DelegatedFrameHost. Among other things, it unlocks the compositor frames,
 // which can saves hundreds of MiB of memory with bfcache entries.
-// TODO(crbug.com/538294830): Enable this in Finch alongside
-// OmniboxWebUIPopupMarkAsHidden to fix Mac memory eviction tracking.
+// TODO(crbug.com/538294830): Enable this in Finch to hide hidden but attached
+// frames on macOS.
 BASE_FEATURE(kHideDelegatedFrameHostMac, base::FEATURE_DISABLED_BY_DEFAULT);
 
 // When enabled, ClientResourceProvider will attempt to unlock and delete

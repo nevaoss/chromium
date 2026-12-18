@@ -59,7 +59,6 @@ import org.chromium.chrome.browser.ActivityUtils;
 import org.chromium.chrome.browser.ChromeActionModeHandler;
 import org.chromium.chrome.browser.IntentHandler;
 import org.chromium.chrome.browser.WebSearchDelegate;
-import org.chromium.chrome.browser.app.tabmodel.ArchivedTabModelOrchestrator;
 import org.chromium.chrome.browser.app.tabwindow.TabWindowManagerSingleton;
 import org.chromium.chrome.browser.autofill.anchored_dialog.AnchoredDialogCoordinator;
 import org.chromium.chrome.browser.autofill.anchored_dialog.AnchoredDialogCoordinatorProvider;
@@ -104,6 +103,7 @@ import org.chromium.chrome.browser.fullscreen.BrowserControlsManager;
 import org.chromium.chrome.browser.fullscreen.FullscreenManager;
 import org.chromium.chrome.browser.fullscreen.ImmersiveModeMetrics;
 import org.chromium.chrome.browser.fullscreen.ImmersiveModeMetrics.ImmersiveModeEntryMethod;
+import org.chromium.chrome.browser.fullscreen.ImmersiveModeMetrics.ImmersiveModeExitReason;
 import org.chromium.chrome.browser.glic.GlicKeyedService.GlicInvocationSource;
 import org.chromium.chrome.browser.handoff.HandoffController;
 import org.chromium.chrome.browser.host_zoom.HostZoomListenerFactory;
@@ -178,7 +178,6 @@ import org.chromium.chrome.browser.tabmodel.IncognitoStateProvider;
 import org.chromium.chrome.browser.tabmodel.TabCreator;
 import org.chromium.chrome.browser.tabmodel.TabCreatorManager;
 import org.chromium.chrome.browser.tabmodel.TabModelSelector;
-import org.chromium.chrome.browser.tabmodel.TabModelSelectorBase;
 import org.chromium.chrome.browser.tabstrip.StripVisibilityState;
 import org.chromium.chrome.browser.tabwindow.TabWindowInfo;
 import org.chromium.chrome.browser.theme.AdjustedTopUiThemeColorProvider;
@@ -2076,17 +2075,25 @@ public class RootUiCoordinator
             return;
         }
 
-        // Entry Method Split: Record whether Browser immersive mode was entered via the 3-dot app
-        // menu fullscreen button or via keyboard shortcut (F11).
-        if (!mFullscreenManager.getPersistentFullscreenMode()) {
+        // Entry Method Split and Exit Reason Breakdown: Record whether Browser immersive mode was
+        // entered via the 3-dot app menu fullscreen button or keyboard shortcut (F11). Also
+        // attribute an exit triggered via the keyboard shortcut.
+        boolean isExitingImmersiveMode = mFullscreenManager.getPersistentFullscreenMode();
+        if (!isExitingImmersiveMode) {
             ImmersiveModeMetrics.recordEntryMethod(
                     fromMenu
                             ? ImmersiveModeEntryMethod.APP_MENU_FULLSCREEN_BUTTON
                             : ImmersiveModeEntryMethod.KEYBOARD_SHORTCUT);
+        } else if (!fromMenu) {
+            mFullscreenManager.setPendingBrowserImmersiveExitReasonIfUnset(
+                    ImmersiveModeExitReason.KEYBOARD_SHORTCUT);
         }
 
         assumeNonNull(mExclusiveAccessManager);
         mExclusiveAccessManager.toggleBrowserFullscreenMode(/* userInitiated= */ true);
+        if (isExitingImmersiveMode && !fromMenu) {
+            mFullscreenManager.clearPendingBrowserImmersiveExitReason();
+        }
         if (mAppMenuCoordinator != null) {
             mAppMenuCoordinator.getAppMenuHandler().hideAppMenu();
         }
@@ -2261,22 +2268,15 @@ public class RootUiCoordinator
                             },
                             // Open Quick Delete Dialog callback:
                             () -> {
-                                Profile profile = mProfileSupplier.asNonNull().get();
-                                TabModelSelectorBase tabModelSelector =
-                                        ArchivedTabModelOrchestrator.getForProfile(profile)
-                                                .getTabModelSelector();
-                                assert tabModelSelector != null;
                                 QuickDeleteController quickDeleteController =
-                                        new QuickDeleteController(
+                                        QuickDeleteDelegateImpl.createController(
                                                 mActivity,
-                                                new QuickDeleteDelegateImpl(
-                                                        profile.getOriginalProfile(),
-                                                        mTabSwitcherSupplier),
+                                                mProfileSupplier.asNonNull().get(),
+                                                mTabSwitcherSupplier,
                                                 mModalDialogManagerSupplier.get(),
                                                 assertNonNull(mSnackbarManagerSupplier.get()),
                                                 mLayoutManager,
-                                                mTabModelSelectorSupplier.asNonNull().get(),
-                                                tabModelSelector);
+                                                mTabModelSelectorSupplier.asNonNull().get());
                                 quickDeleteController.showDialog();
                             },
                             TabWindowManagerSingleton::getInstance,

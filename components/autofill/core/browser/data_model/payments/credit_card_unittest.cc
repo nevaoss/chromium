@@ -1679,24 +1679,29 @@ TEST(CreditCardTest, SetExpirationMonth) {
   EXPECT_EQ(card.GetRawInfo(CREDIT_CARD_EXP_MONTH), u"07");
   EXPECT_EQ(card.expiration_month(), 7);
 
-  card.SetInfo(CREDIT_CARD_EXP_MONTH, u"January", "en-US");
+  card.SetInfo(CREDIT_CARD_EXP_MONTH, u"January",
+               base::i18n::GetKnownLanguageTag("en-US"));
   EXPECT_EQ(card.GetRawInfo(CREDIT_CARD_EXP_MONTH), u"01");
   EXPECT_EQ(card.expiration_month(), 1);
 
-  card.SetInfo(CREDIT_CARD_EXP_MONTH, u"Apr", "en-US");
+  card.SetInfo(CREDIT_CARD_EXP_MONTH, u"Apr",
+               base::i18n::GetKnownLanguageTag("en-US"));
   EXPECT_EQ(card.GetRawInfo(CREDIT_CARD_EXP_MONTH), u"04");
   EXPECT_EQ(card.expiration_month(), 4);
 
-  card.SetInfo(CREDIT_CARD_EXP_MONTH, u"FÉVRIER", "fr-FR");
+  card.SetInfo(CREDIT_CARD_EXP_MONTH, u"FÉVRIER",
+               base::i18n::GetKnownLanguageTag("fr-FR"));
   EXPECT_EQ(card.GetRawInfo(CREDIT_CARD_EXP_MONTH), u"02");
   EXPECT_EQ(card.expiration_month(), 2);
 
   // Substring matches inside words should fail and preserve the previous value.
-  card.SetInfo(CREDIT_CARD_EXP_MONTH, u"MayTheForceBeWithYou", "en-US");
+  card.SetInfo(CREDIT_CARD_EXP_MONTH, u"MayTheForceBeWithYou",
+               base::i18n::GetKnownLanguageTag("en-US"));
   EXPECT_EQ(card.GetRawInfo(CREDIT_CARD_EXP_MONTH), u"02");
   EXPECT_EQ(card.expiration_month(), 2);
 
-  card.SetInfo(CREDIT_CARD_EXP_MONTH, u"SecretMay2026!", "en-US");
+  card.SetInfo(CREDIT_CARD_EXP_MONTH, u"SecretMay2026!",
+               base::i18n::GetKnownLanguageTag("en-US"));
   EXPECT_EQ(card.GetRawInfo(CREDIT_CARD_EXP_MONTH), u"02");
   EXPECT_EQ(card.expiration_month(), 2);
 }
@@ -1823,12 +1828,13 @@ TEST(CreditCardTest, LabelPieces_WithoutNickname) {
 }
 
 struct CreditCardMatchingTypesCase {
-  CreditCardMatchingTypesCase(const char* value,
-                              const char* card_exp_month,
-                              const char* card_exp_year,
-                              CreditCard::RecordType record_type,
-                              FieldTypeSet expected_matched_types,
-                              const char* locale = "US")
+  CreditCardMatchingTypesCase(
+      const char* value,
+      const char* card_exp_month,
+      const char* card_exp_year,
+      CreditCard::RecordType record_type,
+      FieldTypeSet expected_matched_types,
+      base::i18n::LanguageTag locale = base::i18n::GetKnownLanguageTag("en-US"))
       : value(value),
         card_exp_month(card_exp_month),
         card_exp_year(card_exp_year),
@@ -1846,7 +1852,7 @@ struct CreditCardMatchingTypesCase {
   // The types that are expected to match.
   const FieldTypeSet expected_matched_types;
 
-  const char* locale = "US";
+  base::i18n::LanguageTag locale = base::i18n::GetKnownLanguageTag("en-US");
 };
 
 class CreditCardMatchingTypesTest
@@ -1907,24 +1913,80 @@ const CreditCardMatchingTypesCase kCreditCardMatchingTypesTestCases[] = {
     // Matching the expiration month.
     {"01", "01", "2020", LOCAL_CARD, {CREDIT_CARD_EXP_MONTH}},
     {"1", "01", "2020", LOCAL_CARD, {CREDIT_CARD_EXP_MONTH}},
-    {"January", "01", "2020", LOCAL_CARD, {CREDIT_CARD_EXP_MONTH}, "US"},
-    {"jan", "01", "2020", LOCAL_CARD, {CREDIT_CARD_EXP_MONTH}, "US"},
-    {"May", "05", "2020", LOCAL_CARD, {CREDIT_CARD_EXP_MONTH}, "US"},
-    {"may", "05", "2020", LOCAL_CARD, {CREDIT_CARD_EXP_MONTH}, "US"},
+    {"January",
+     "01",
+     "2020",
+     LOCAL_CARD,
+     {CREDIT_CARD_EXP_MONTH},
+     base::i18n::GetKnownLanguageTag("en-US")},
+    {"jan",
+     "01",
+     "2020",
+     LOCAL_CARD,
+     {CREDIT_CARD_EXP_MONTH},
+     base::i18n::GetKnownLanguageTag("en-US")},
+    {"May",
+     "05",
+     "2020",
+     LOCAL_CARD,
+     {CREDIT_CARD_EXP_MONTH},
+     base::i18n::GetKnownLanguageTag("en-US")},
+    {"may",
+     "05",
+     "2020",
+     LOCAL_CARD,
+     {CREDIT_CARD_EXP_MONTH},
+     base::i18n::GetKnownLanguageTag("en-US")},
     // Substring collisions inside words must not match the expiration month.
-    {"MayTheForceBeWithYou", "05", "2020", LOCAL_CARD, FieldTypeSet(), "US"},
-    {"SecretMay2026!", "05", "2020", LOCAL_CARD, FieldTypeSet(), "US"},
-    {"SmartCookie!", "03", "2020", LOCAL_CARD, FieldTypeSet(), "US"},
-    {"Janice", "01", "2020", LOCAL_CARD, FieldTypeSet(), "US"},
-    {"Augment", "08", "2020", LOCAL_CARD, FieldTypeSet(), "US"},
+    {"MayTheForceBeWithYou", "05", "2020", LOCAL_CARD, FieldTypeSet(),
+     base::i18n::GetKnownLanguageTag("en-US")},
+    {"SecretMay2026!", "05", "2020", LOCAL_CARD, FieldTypeSet(),
+     base::i18n::GetKnownLanguageTag("en-US")},
+    {"SmartCookie!", "03", "2020", LOCAL_CARD, FieldTypeSet(),
+     base::i18n::GetKnownLanguageTag("en-US")},
+    {"Janice", "01", "2020", LOCAL_CARD, FieldTypeSet(),
+     base::i18n::GetKnownLanguageTag("en-US")},
+    {"Augment", "08", "2020", LOCAL_CARD, FieldTypeSet(),
+     base::i18n::GetKnownLanguageTag("en-US")},
     // Locale-specific interpretations.
-    {"janv", "01", "2020", LOCAL_CARD, {CREDIT_CARD_EXP_MONTH}, "FR"},
-    {"janv.", "01", "2020", LOCAL_CARD, {CREDIT_CARD_EXP_MONTH}, "FR"},
-    {"janvier", "01", "2020", LOCAL_CARD, {CREDIT_CARD_EXP_MONTH}, "FR"},
-    {"FÉVRIER", "02", "2020", LOCAL_CARD, {CREDIT_CARD_EXP_MONTH}, "FR"},
-    {"février", "02", "2020", LOCAL_CARD, {CREDIT_CARD_EXP_MONTH}, "FR"},
-    {"fevrier", "02", "2020", LOCAL_CARD, {CREDIT_CARD_EXP_MONTH}, "FR"},
-    {"mars", "01", "2020", LOCAL_CARD, FieldTypeSet(), "FR"},
+    {"janv",
+     "01",
+     "2020",
+     LOCAL_CARD,
+     {CREDIT_CARD_EXP_MONTH},
+     base::i18n::GetKnownLanguageTag("fr-FR")},
+    {"janv.",
+     "01",
+     "2020",
+     LOCAL_CARD,
+     {CREDIT_CARD_EXP_MONTH},
+     base::i18n::GetKnownLanguageTag("fr-FR")},
+    {"janvier",
+     "01",
+     "2020",
+     LOCAL_CARD,
+     {CREDIT_CARD_EXP_MONTH},
+     base::i18n::GetKnownLanguageTag("fr-FR")},
+    {"FÉVRIER",
+     "02",
+     "2020",
+     LOCAL_CARD,
+     {CREDIT_CARD_EXP_MONTH},
+     base::i18n::GetKnownLanguageTag("fr-FR")},
+    {"février",
+     "02",
+     "2020",
+     LOCAL_CARD,
+     {CREDIT_CARD_EXP_MONTH},
+     base::i18n::GetKnownLanguageTag("fr-FR")},
+    {"fevrier",
+     "02",
+     "2020",
+     LOCAL_CARD,
+     {CREDIT_CARD_EXP_MONTH},
+     base::i18n::GetKnownLanguageTag("fr-FR")},
+    {"mars", "01", "2020", LOCAL_CARD, FieldTypeSet(),
+     base::i18n::GetKnownLanguageTag("fr-FR")},
 
     // Matching the expiration year.
     {"2019", "01", "2019", LOCAL_CARD, {CREDIT_CARD_EXP_4_DIGIT_YEAR}},

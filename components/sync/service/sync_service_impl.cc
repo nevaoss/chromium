@@ -786,7 +786,14 @@ std::unique_ptr<SyncEngine> SyncServiceImpl::ResetEngine(
 #if BUILDFLAG(IS_ANDROID)
 base::android::ScopedJavaLocalRef<jobject> SyncServiceImpl::GetJavaObject() {
   if (!sync_service_android_) {
-    sync_service_android_ = std::make_unique<SyncServiceAndroidBridge>(this);
+    // Not `identity_manager_`, which is null if local sync is enabled: the Java
+    // counterpart needs the accounts regardless of that.
+    // TODO(crbug.com/493130564): Move the Android account-settings prefs
+    // cleanup into native `SyncServiceImpl` once
+    // `kMakeIdentityManagerSourceOfAccountsPart2` launches and
+    // `RefreshTokensLoadingState` is moved to native (crbug.com/572579970).
+    sync_service_android_ = std::make_unique<SyncServiceAndroidBridge>(
+        this, sync_client_->GetIdentityManager());
   }
   return sync_service_android_->GetJavaObject();
 }
@@ -1508,8 +1515,30 @@ bool SyncServiceImpl::IsCustomPassphraseAllowed() const {
   return sync_client_->IsCustomPassphraseAllowed();
 }
 
+bool SyncServiceImpl::IsTrustedVaultPassphraseAllowed() const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (IsLocalSyncEnabled()) {
+    return false;
+  }
+  if (crypto_.GetPassphraseType() != PassphraseType::kKeystorePassphrase) {
+    return false;
+  }
+  CHECK(identity_manager_);
+  CoreAccountInfo primary_account = GetAccountInfo();
+  if (primary_account.IsEmpty()) {
+    return false;
+  }
+  AccountInfo account_info =
+      identity_manager_->FindExtendedAccountInfo(primary_account);
+  if (account_info.IsEmpty()) {
+    return false;
+  }
+  return account_info.GetAccountCapabilities()
+             .is_trusted_vault_passphrase_eligible() == signin::Tribool::kTrue;
+}
+
 void SyncServiceImpl::IsTrustedVaultEnrollmentPossible(
-    base::OnceCallback<void(bool)> callback) const {
+    base::OnceCallback<void(bool)> callback) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   if (!SatisfiesLocalTrustedVaultEnrollmentPrerequisites()) {
     base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
@@ -1517,6 +1546,17 @@ void SyncServiceImpl::IsTrustedVaultEnrollmentPossible(
     return;
   }
   crypto_.IsTrustedVaultEnrollmentPossible(std::move(callback));
+}
+
+void SyncServiceImpl::EnrollInTrustedVault(
+    base::OnceCallback<void(bool)> callback) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!SatisfiesLocalTrustedVaultEnrollmentPrerequisites()) {
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(std::move(callback), false));
+    return;
+  }
+  crypto_.EnrollInTrustedVault(std::move(callback));
 }
 
 SyncPrefs::SyncAccountState SyncServiceImpl::GetSyncAccountStateForPrefs()
@@ -2161,7 +2201,8 @@ SyncService::DataTypeDownloadStatus SyncServiceImpl::GetDownloadStatusFor(
     return DataTypeDownloadStatus::kWaitingForUpdates;
   }
 
-  if (!engine_->GetDetailedStatus().notifications_enabled) {
+  if (!engine_->GetDetailedStatus().notifications_enabled ||
+      !engine_->IsInitialInvalidationConnectionReady()) {
     DVLOG(1) << "Waiting for invalidations to be initialized";
     return DataTypeDownloadStatus::kWaitingForUpdates;
   }
@@ -2508,22 +2549,8 @@ void SyncServiceImpl::GetLocalDataDescriptionsImpl(
 bool SyncServiceImpl::SatisfiesLocalTrustedVaultEnrollmentPrerequisites()
     const {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  if (IsLocalSyncEnabled() || GetTransportState() != TransportState::ACTIVE ||
-      crypto_.GetPassphraseType() != PassphraseType::kKeystorePassphrase) {
-    return false;
-  }
-  CHECK(identity_manager_);
-  CoreAccountInfo primary_account = GetAccountInfo();
-  if (primary_account.IsEmpty()) {
-    return false;
-  }
-  AccountInfo account_info =
-      identity_manager_->FindExtendedAccountInfo(primary_account);
-  if (account_info.IsEmpty()) {
-    return false;
-  }
-  return account_info.GetAccountCapabilities()
-             .is_trusted_vault_passphrase_eligible() == signin::Tribool::kTrue;
+  return GetTransportState() == TransportState::ACTIVE &&
+         IsTrustedVaultPassphraseAllowed();
 }
 
 void SyncServiceImpl::TriggerLocalDataMigration(DataTypeSet types) {

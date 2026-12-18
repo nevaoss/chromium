@@ -8,11 +8,23 @@
 #import <UIKit/UIKit.h>
 
 #import "base/functional/bind.h"
+#import "base/test/metrics/histogram_tester.h"
 #import "base/test/scoped_feature_list.h"
 #import "base/test/test_future.h"
+#import "components/autofill/ios/form_util/form_activity_params.h"
+#import "components/collaboration/test_support/mock_collaboration_service.h"
+#import "components/data_sharing/public/group_data.h"
+#import "components/keyed_service/core/keyed_service.h"
+#import "components/profile_metrics/browser_profile_type.h"
+#import "components/saved_tab_groups/public/saved_tab_group.h"
+#import "components/saved_tab_groups/test_support/mock_tab_group_sync_service.h"
 #import "components/send_tab_to_self/metrics_util.h"
+#import "components/sync/base/collaboration_id.h"
 #import "components/sync/service/sync_service.h"
 #import "components/sync/test/mock_sync_service.h"
+#import "components/tab_groups/tab_group_color.h"
+#import "components/tab_groups/tab_group_id.h"
+#import "components/tab_groups/tab_group_visual_data.h"
 #import "components/test/ios/test_utils.h"
 #import "components/trusted_vault/trusted_vault_client.h"
 #import "components/trusted_vault/trusted_vault_server_constants.h"
@@ -20,33 +32,47 @@
 #import "ios/chrome/browser/authentication/signin/non_modal_promo/coordinator/non_modal_signin_promo_types.h"
 #import "ios/chrome/browser/authentication/trusted_vault_reauthentication/coordinator/trusted_vault_reauthentication_coordinator.h"
 #import "ios/chrome/browser/authentication/trusted_vault_reauthentication/coordinator/trusted_vault_reauthentication_coordinator_delegate.h"
+#import "ios/chrome/browser/collaboration/model/collaboration_service_factory.h"
 #import "ios/chrome/browser/default_browser/promo/generic/coordinator/default_browser_generic_promo_coordinator.h"
 #import "ios/chrome/browser/default_browser/promo/generic/public/default_browser_generic_promo_commands.h"
 #import "ios/chrome/browser/download/coordinator/download_list_coordinator.h"
 #import "ios/chrome/browser/download/coordinator/pass_kit_coordinator.h"
 #import "ios/chrome/browser/download/model/external_app_util.h"
+#import "ios/chrome/browser/first_run/coordinator/deferred_first_run_coordinator.h"
 #import "ios/chrome/browser/fullscreen/ui_bundled/test/test_fullscreen_controller.h"
 #import "ios/chrome/browser/intelligence/actor/coordinator/actor_overlay_coordinator.h"
+#import "ios/chrome/browser/omnibox/model/omnibox_focus/omnibox_focus_browser_agent.h"
+#import "ios/chrome/browser/passwords/bottom_sheet/coordinator/credential_suggestion_bottom_sheet_coordinator.h"
 #import "ios/chrome/browser/picture_in_picture/coordinator/picture_in_picture_coordinator.h"
 #import "ios/chrome/browser/picture_in_picture/public/picture_in_picture_configuration.h"
 #import "ios/chrome/browser/promos_manager/coordinator/promos_manager_coordinator.h"
+#import "ios/chrome/browser/push_notification/coordinator/notifications_opt_in_coordinator.h"
+#import "ios/chrome/browser/push_notification/model/constants.h"
 #import "ios/chrome/browser/save_to_photos/ui_bundled/save_to_photos_coordinator.h"
+#import "ios/chrome/browser/saved_tab_groups/model/tab_group_service.h"
+#import "ios/chrome/browser/saved_tab_groups/model/tab_group_service_factory.h"
+#import "ios/chrome/browser/saved_tab_groups/model/tab_group_sync_service_factory.h"
 #import "ios/chrome/browser/send_tab_to_self/coordinator/send_tab_to_self_coordinator.h"
+#import "ios/chrome/browser/settings/autofill/payments/coordinator/autofill_add_credit_card_coordinator.h"
 #import "ios/chrome/browser/settings/clear_browsing_data/coordinator/quick_delete_coordinator.h"
 #import "ios/chrome/browser/shared/coordinator/layout_guide/layout_guide_scene_agent.h"
 #import "ios/chrome/browser/shared/coordinator/scene/scene_state.h"
 #import "ios/chrome/browser/shared/coordinator/scene/scene_ui_provider.h"
 #import "ios/chrome/browser/shared/model/browser/test/test_browser.h"
 #import "ios/chrome/browser/shared/model/profile/test/test_profile_ios.h"
+#import "ios/chrome/browser/shared/model/web_state_list/tab_group.h"
 #import "ios/chrome/browser/shared/model/web_state_list/web_state_list.h"
 #import "ios/chrome/browser/shared/public/commands/activity_service_commands.h"
 #import "ios/chrome/browser/shared/public/commands/actor_overlay_commands.h"
+#import "ios/chrome/browser/shared/public/commands/autofill_commands.h"
 #import "ios/chrome/browser/shared/public/commands/browser_coordinator_commands.h"
 #import "ios/chrome/browser/shared/public/commands/command_dispatcher.h"
 #import "ios/chrome/browser/shared/public/commands/contextual_panel_entrypoint_iph_commands.h"
+#import "ios/chrome/browser/shared/public/commands/credential_bottom_sheet_commands.h"
 #import "ios/chrome/browser/shared/public/commands/credential_provider_promo_commands.h"
 #import "ios/chrome/browser/shared/public/commands/download_list_commands.h"
 #import "ios/chrome/browser/shared/public/commands/non_modal_signin_promo_commands.h"
+#import "ios/chrome/browser/shared/public/commands/notifications_opt_in_commands.h"
 #import "ios/chrome/browser/shared/public/commands/picture_in_picture_commands.h"
 #import "ios/chrome/browser/shared/public/commands/promos_manager_commands.h"
 #import "ios/chrome/browser/shared/public/commands/quick_delete_commands.h"
@@ -54,6 +80,8 @@
 #import "ios/chrome/browser/shared/public/commands/save_to_photos_commands.h"
 #import "ios/chrome/browser/shared/public/commands/scene_commands.h"
 #import "ios/chrome/browser/shared/public/commands/send_tab_to_self_commands.h"
+#import "ios/chrome/browser/shared/public/commands/shared_tab_group_last_tab_closed_alert_command.h"
+#import "ios/chrome/browser/shared/public/commands/shared_tab_group_last_tab_closed_alert_commands.h"
 #import "ios/chrome/browser/shared/public/commands/sync_presenter_commands.h"
 #import "ios/chrome/browser/shared/public/commands/tab_picker_commands.h"
 #import "ios/chrome/browser/shared/public/commands/web_content_commands.h"
@@ -65,10 +93,13 @@
 #import "ios/chrome/browser/sync/model/sync_service_factory.h"
 #import "ios/chrome/browser/tab_picker/coordinator/tab_picker_coordinator.h"
 #import "ios/chrome/browser/tab_picker/public/tab_picker_snackbar_presenter.h"
+#import "ios/chrome/browser/tab_switcher/ui_bundled/tab_group_action_type.h"
+#import "ios/chrome/browser/tab_switcher/ui_bundled/tab_group_confirmation_coordinator.h"
 #import "ios/web/public/test/fakes/fake_web_state.h"
 #import "ios/web/public/test/web_task_environment.h"
 #import "ios/web/public/thread/web_task_traits.h"
 #import "ios/web/public/thread/web_thread.h"
+#import "testing/gmock/include/gmock/gmock.h"
 #import "testing/platform_test.h"
 #import "third_party/abseil-cpp/absl/cleanup/cleanup.h"
 #import "third_party/ocmock/OCMock/OCMock.h"
@@ -342,6 +373,72 @@ TEST_F(BrowserModalHostTest, ShowDownloadList) {
   EXPECT_OCMOCK_VERIFY(classMock);
 }
 
+// Tests that `-showDownloadList` opens the Files app when the download list is
+// disabled.
+TEST_F(BrowserModalHostTest, ShowDownloadListOpensFilesAppWhenDisabled) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndDisableFeature(kDownloadList);
+  base::HistogramTester histogram_tester;
+
+  NSURL* url = GetFilesAppUrl();
+  ASSERT_TRUE(url);
+
+  UIApplication* shared_application = [UIApplication sharedApplication];
+  ASSERT_TRUE([shared_application canOpenURL:url]);
+
+  id classMock = OCMClassMock([DownloadListCoordinator class]);
+  OCMReject([classMock alloc]);
+
+  id shared_application_mock = OCMPartialMock(shared_application);
+  OCMExpect([shared_application_mock openURL:url
+                                     options:[OCMArg any]
+                           completionHandler:nil]);
+
+  CommandDispatcher* dispatcher = browser_->GetCommandDispatcher();
+  id<DownloadListCommands> handler =
+      HandlerForProtocol(dispatcher, DownloadListCommands);
+
+  [handler showDownloadList];
+
+  EXPECT_OCMOCK_VERIFY(shared_application_mock);
+  EXPECT_OCMOCK_VERIFY(classMock);
+  histogram_tester.ExpectUniqueSample(
+      "Download.OpenDownloads.PerProfileType",
+      profile_metrics::BrowserProfileType::kRegular, 1);
+  [shared_application_mock stopMocking];
+  [classMock stopMocking];
+}
+
+// Tests that `-showAddCreditCard` starts the AutofillAddCreditCardCoordinator
+// and that `-clearPresentedState` stops it.
+TEST_F(BrowserModalHostTest, StartsAndClearsAddCreditCardCoordinator) {
+  id classMock = OCMClassMock([AutofillAddCreditCardCoordinator class]);
+  AutofillAddCreditCardCoordinator* mockCoordinator = classMock;
+  OCMExpect([classMock alloc]).andReturn(classMock);
+  OCMExpect([[classMock ignoringNonObjectArgs]
+                initWithBaseViewController:base_view_controller_
+                                   browser:browser_.get()])
+      .andReturn(mockCoordinator);
+  OCMExpect([mockCoordinator setDelegate:[OCMArg isNotNil]]);
+  OCMExpect([mockCoordinator start]);
+
+  CommandDispatcher* dispatcher = browser_->GetCommandDispatcher();
+  id<AutofillCommands> handler =
+      HandlerForProtocol(dispatcher, AutofillCommands);
+
+  [handler showAddCreditCard];
+
+  EXPECT_OCMOCK_VERIFY(classMock);
+
+  OCMExpect([mockCoordinator stop]);
+  OCMExpect([mockCoordinator setDelegate:nil]);
+
+  [modal_host_ clearPresentedState];
+
+  EXPECT_OCMOCK_VERIFY(classMock);
+  [classMock stopMocking];
+}
+
 // Tests that `-sendTabToSelfToDeviceWithURL:...` starts the
 // SendTabToSelfCoordinator using the default base view controller when no scene
 // UI provider is available.
@@ -490,6 +587,61 @@ TEST_F(BrowserModalHostTest, StartsAndDismissesNonModalSignInPromo) {
   OCMExpect([mockCoordinator stop]);
   OCMExpect([(NonModalSignInPromoCoordinator*)mockCoordinator setDelegate:nil]);
   [delegate dismissNonModalSignInPromo:mockCoordinator];
+
+  EXPECT_OCMOCK_VERIFY(classMock);
+}
+
+// Tests that `-showNotificationsOptInFromAccessPoint:baseViewController:`
+// starts the NotificationsOptInCoordinator on the given base view controller,
+// and that `-clearPresentedState` stops it.
+TEST_F(BrowserModalHostTest, StartsAndClearsNotificationsOptInCoordinator) {
+  UIViewController* presentingViewController = [[UIViewController alloc] init];
+  id classMock = OCMClassMock([NotificationsOptInCoordinator class]);
+  NotificationsOptInCoordinator* mockCoordinator = classMock;
+  OCMExpect([classMock alloc]).andReturn(classMock);
+  OCMExpect([[classMock ignoringNonObjectArgs]
+                initWithBaseViewController:presentingViewController
+                                   browser:browser_.get()])
+      .andReturn(mockCoordinator);
+  OCMExpect(
+      [mockCoordinator setAccessPoint:NotificationOptInAccessPoint::kTips]);
+  OCMExpect([mockCoordinator start]);
+
+  CommandDispatcher* dispatcher = browser_->GetCommandDispatcher();
+  id<NotificationsOptInCommands> handler =
+      HandlerForProtocol(dispatcher, NotificationsOptInCommands);
+
+  [handler
+      showNotificationsOptInFromAccessPoint:NotificationOptInAccessPoint::kTips
+                         baseViewController:presentingViewController];
+
+  EXPECT_OCMOCK_VERIFY(classMock);
+
+  OCMExpect([mockCoordinator stop]);
+  [modal_host_ clearPresentedState];
+
+  EXPECT_OCMOCK_VERIFY(classMock);
+}
+
+// Tests that `-hideNotificationsOptIn` stops the NotificationsOptInCoordinator.
+TEST_F(BrowserModalHostTest, HidesNotificationsOptInCoordinator) {
+  id classMock = OCMClassMock([NotificationsOptInCoordinator class]);
+  NotificationsOptInCoordinator* mockCoordinator = classMock;
+  OCMStub([classMock alloc]).andReturn(classMock);
+  OCMStub([[classMock ignoringNonObjectArgs]
+              initWithBaseViewController:[OCMArg any]
+                                 browser:browser_.get()])
+      .andReturn(mockCoordinator);
+
+  CommandDispatcher* dispatcher = browser_->GetCommandDispatcher();
+  id<NotificationsOptInCommands> handler =
+      HandlerForProtocol(dispatcher, NotificationsOptInCommands);
+  [handler showNotificationsOptInFromAccessPoint:NotificationOptInAccessPoint::
+                                                     kSetUpList
+                              baseViewController:base_view_controller_];
+
+  OCMExpect([mockCoordinator stop]);
+  [handler hideNotificationsOptIn];
 
   EXPECT_OCMOCK_VERIFY(classMock);
 }
@@ -1017,6 +1169,87 @@ TEST_F(BrowserModalHostTest, StartsUpdatesAndStopsActorOverlayCoordinator) {
   EXPECT_OCMOCK_VERIFY(class_mock);
 }
 
+// Tests that `-showDeferredFirstRunPromo` starts `DeferredFirstRunCoordinator`
+// and ignores duplicate calls while active, and that
+// `-hideDeferredFirstRunPromo` stops it.
+TEST_F(BrowserModalHostTest, StartsAndDismissesDeferredFirstRunCoordinator) {
+  CommandDispatcher* dispatcher = browser_->GetCommandDispatcher();
+  id<PromosManagerCommands> promos_handler =
+      HandlerForProtocol(dispatcher, PromosManagerCommands);
+
+  id class_mock = OCMClassMock([DeferredFirstRunCoordinator class]);
+  DeferredFirstRunCoordinator* mock_coordinator = class_mock;
+  OCMExpect([class_mock alloc]).andReturn(class_mock);
+  OCMExpect([[class_mock ignoringNonObjectArgs]
+                initWithBaseViewController:base_view_controller_
+                                   browser:browser_.get()])
+      .andReturn(mock_coordinator);
+  OCMExpect([mock_coordinator setPromosUIHandler:[OCMArg any]]);
+  OCMExpect([mock_coordinator start]);
+
+  [promos_handler showDeferredFirstRunPromo];
+  EXPECT_OCMOCK_VERIFY(class_mock);
+
+  // Calling `-showDeferredFirstRunPromo` while already active should be a
+  // no-op.
+  OCMReject([class_mock alloc]);
+  [promos_handler showDeferredFirstRunPromo];
+  EXPECT_OCMOCK_VERIFY(class_mock);
+
+  OCMExpect([mock_coordinator stop]);
+  [promos_handler hideDeferredFirstRunPromo];
+  EXPECT_OCMOCK_VERIFY(class_mock);
+  [class_mock stopMocking];
+}
+
+// Tests that `CredentialBottomSheetCommands` stops the active
+// `CredentialSuggestionBottomSheetCoordinator` only once even when `-stop`
+// re-entrantly dispatches `-dismissCredentialBottomSheet`.
+TEST_F(BrowserModalHostTest,
+       DismissesCredentialSuggestionBottomSheetReentrantly) {
+  OmniboxFocusBrowserAgent::CreateForBrowser(browser_.get());
+
+  id class_mock =
+      OCMStrictClassMock([CredentialSuggestionBottomSheetCoordinator class]);
+  [class_mock setExpectationOrderMatters:YES];
+  CredentialSuggestionBottomSheetCoordinator* mock_coordinator = class_mock;
+  absl::Cleanup cleanup = [&] {
+    OCMStub([mock_coordinator stop]);
+    [modal_host_ clearPresentedState];
+    [class_mock stopMocking];
+  };
+
+  autofill::FormActivityParams params;
+  OCMExpect([class_mock alloc]).andReturn(class_mock);
+  OCMExpect([[class_mock ignoringNonObjectArgs]
+                initWithBaseViewController:base_view_controller_
+                                   browser:browser_.get()
+                                    params:params])
+      .andReturn(mock_coordinator);
+  OCMExpect([mock_coordinator start]);
+
+  CommandDispatcher* dispatcher = browser_->GetCommandDispatcher();
+  id<AutofillCommands> autofill_handler =
+      HandlerForProtocol(dispatcher, AutofillCommands);
+  [autofill_handler showCredentialBottomSheet:params];
+  EXPECT_OCMOCK_VERIFY(class_mock);
+
+  id<CredentialBottomSheetCommands> credential_bottom_sheet_handler =
+      HandlerForProtocol(dispatcher, CredentialBottomSheetCommands);
+  __block int stop_call_count = 0;
+  OCMExpect([mock_coordinator stop]).andDo(^(NSInvocation* invocation) {
+    ++stop_call_count;
+    [credential_bottom_sheet_handler dismissCredentialBottomSheet];
+  });
+  [credential_bottom_sheet_handler dismissCredentialBottomSheet];
+  EXPECT_EQ(stop_call_count, 1);
+  EXPECT_OCMOCK_VERIFY(class_mock);
+
+  // Subsequent dismissal when no coordinator is active is a no-op.
+  [credential_bottom_sheet_handler dismissCredentialBottomSheet];
+  EXPECT_OCMOCK_VERIFY(class_mock);
+}
+
 namespace {
 
 // Returns a profile builder with a `MockSyncService`.
@@ -1226,4 +1459,236 @@ TEST_F(BrowserModalHostSyncPresenterTest,
 
   EXPECT_TRUE(completion_was_called);
   EXPECT_OCMOCK_VERIFY((id)trusted_vault_mock);
+}
+
+namespace {
+
+// Returns a profile builder with a `TabGroupService`, which is otherwise only
+// created when shared tab groups are enabled.
+TestProfileIOS::Builder ProfileBuilderWithTabGroupService() {
+  TestProfileIOS::Builder builder = ProfileBuilderWithMockSyncService();
+  builder.AddTestingFactory(
+      tab_groups::TabGroupSyncServiceFactory::GetInstance(),
+      tab_groups::TabGroupSyncServiceFactory::GetDefaultFactory());
+  builder.AddTestingFactory(
+      TabGroupServiceFactory::GetInstance(),
+      base::BindOnce([](ProfileIOS& profile) -> std::unique_ptr<KeyedService> {
+        return std::make_unique<TabGroupService>(
+            &profile,
+            tab_groups::TabGroupSyncServiceFactory::GetForProfile(profile));
+      }));
+  return builder;
+}
+
+// Returns a profile builder with a `TabGroupService` for which every group is
+// shared, and owned by the user.
+TestProfileIOS::Builder ProfileBuilderWithOwnedSharedGroups() {
+  TestProfileIOS::Builder builder = ProfileBuilderWithTabGroupService();
+  builder.AddTestingFactory(
+      tab_groups::TabGroupSyncServiceFactory::GetInstance(),
+      base::BindOnce([]() -> std::unique_ptr<KeyedService> {
+        auto service = std::make_unique<
+            testing::NiceMock<tab_groups::MockTabGroupSyncService>>();
+        tab_groups::SavedTabGroup saved_group(
+            u"Group", tab_groups::TabGroupColorId::kGrey, /*urls=*/{},
+            /*position=*/std::nullopt);
+        saved_group.SetCollaborationId(
+            syncer::CollaborationId("collaboration"));
+        ON_CALL(*service,
+                GetGroup(testing::An<const tab_groups::EitherGroupID&>()))
+            .WillByDefault(testing::Return(saved_group));
+        ON_CALL(*service,
+                GetGroup(testing::An<const tab_groups::LocalTabGroupID&>()))
+            .WillByDefault(testing::Return(saved_group));
+        return service;
+      }));
+  builder.AddTestingFactory(
+      collaboration::CollaborationServiceFactory::GetInstance(),
+      base::BindOnce([]() -> std::unique_ptr<KeyedService> {
+        auto service = std::make_unique<
+            testing::NiceMock<collaboration::MockCollaborationService>>();
+        ON_CALL(*service, GetCurrentUserRoleForGroup(testing::_))
+            .WillByDefault(testing::Return(data_sharing::MemberRole::kOwner));
+        return service;
+      }));
+  return builder;
+}
+
+}  // namespace
+
+// Test fixture for the `SharedTabGroupLastTabAlertCommands` handled by
+// `BrowserModalHost`.
+class BrowserModalHostLastTabAlertTest : public BrowserModalHostTest {
+ protected:
+  BrowserModalHostLastTabAlertTest()
+      : BrowserModalHostLastTabAlertTest(ProfileBuilderWithTabGroupService()) {}
+
+  // Creates the fixture with a profile built from `profile_builder`, which
+  // must provide a `TabGroupService`.
+  explicit BrowserModalHostLastTabAlertTest(
+      TestProfileIOS::Builder profile_builder)
+      : BrowserModalHostTest(std::move(profile_builder)) {}
+
+  ~BrowserModalHostLastTabAlertTest() override {
+    // Stops any presented alert while `coordinator_class_mock_` can still be
+    // used.
+    [modal_host_ clearPresentedState];
+    [coordinator_class_mock_ stopMocking];
+  }
+
+  // Inserts a `FakeWebState` in `browser` and returns a new group containing
+  // only that WebState.
+  const TabGroup* InsertWebStateInNewGroup(Browser* browser) {
+    WebStateList* web_state_list = browser->GetWebStateList();
+    const int index = web_state_list->InsertWebState(
+        std::make_unique<web::FakeWebState>(),
+        WebStateList::InsertionParams::Automatic().Activate());
+    return web_state_list->CreateGroup(
+        {index},
+        tab_groups::TabGroupVisualData(u"Group",
+                                       tab_groups::TabGroupColorId::kGrey),
+        tab_groups::TabGroupId::GenerateNew());
+  }
+
+  // Sends `-showLastTabInSharedGroupAlert:` for the last tab `tab_id` of
+  // `group`, checks that the alert is for `expected_action_type`, and returns
+  // the primary action of the presented confirmation. The confirmation
+  // coordinator is mocked so that no UI is presented.
+  TabGroupActionBlock ShowLastTabInSharedGroupAlert(
+      const TabGroup* group,
+      web::WebStateID tab_id,
+      TabGroupActionType expected_action_type =
+          TabGroupActionType::kCloseLastTabUnknownRole) {
+    coordinator_class_mock_ =
+        OCMClassMock([TabGroupConfirmationCoordinator class]);
+    OCMStub([coordinator_class_mock_ alloc]).andReturn(coordinator_class_mock_);
+    // `browser` and `actionType` are placeholders, ignored as non-object args.
+    OCMStub([[coordinator_class_mock_ ignoringNonObjectArgs]
+                initWithBaseViewController:[OCMArg any]
+                                   browser:nullptr
+                                actionType:TabGroupActionType::kUngroupTabGroup
+                                sourceView:[OCMArg any]])
+        .andReturn(coordinator_class_mock_);
+    TabGroupConfirmationCoordinator* coordinator_mock = coordinator_class_mock_;
+    __block TabGroupActionBlock primary_action = nil;
+    OCMStub([coordinator_mock
+        setPrimaryAction:CopyValueToVariable(primary_action)]);
+
+    SharedTabGroupLastTabAlertCommand* command =
+        [[SharedTabGroupLastTabAlertCommand alloc]
+                 initWithTabID:tab_id
+                       browser:browser_.get()
+                         group:group
+            baseViewController:base_view_controller_
+                    sourceView:nil
+                       closing:YES];
+    EXPECT_EQ(expected_action_type, command.actionType);
+
+    id<SharedTabGroupLastTabAlertCommands> handler = HandlerForProtocol(
+        browser_->GetCommandDispatcher(), SharedTabGroupLastTabAlertCommands);
+    [handler showLastTabInSharedGroupAlert:command];
+    return primary_action;
+  }
+
+  // Class mock of `TabGroupConfirmationCoordinator`, if any.
+  id coordinator_class_mock_;
+};
+
+// Tests that keeping the group from the "last tab in shared group" alert
+// replaces the last tab with a new tab in the same group.
+TEST_F(BrowserModalHostLastTabAlertTest, KeepsGroup) {
+  WebStateList* web_state_list = browser_->GetWebStateList();
+  const TabGroup* group = InsertWebStateInNewGroup(browser_.get());
+  const web::WebStateID last_tab_id =
+      web_state_list->GetWebStateAt(0)->GetUniqueIdentifier();
+
+  TabGroupActionBlock primary_action =
+      ShowLastTabInSharedGroupAlert(group, last_tab_id);
+  ASSERT_TRUE(primary_action);
+  primary_action();
+
+  ASSERT_EQ(1, web_state_list->count());
+  EXPECT_NE(last_tab_id,
+            web_state_list->GetWebStateAt(0)->GetUniqueIdentifier());
+  EXPECT_TRUE(web_state_list->ContainsGroup(group));
+  EXPECT_EQ(group, web_state_list->GetGroupOfWebStateAt(0));
+}
+
+// Tests that the "last tab in shared group" alert action is a no-op if the
+// group was deleted while the alert was presented.
+TEST_F(BrowserModalHostLastTabAlertTest, IgnoresDeletedGroup) {
+  WebStateList* web_state_list = browser_->GetWebStateList();
+  const TabGroup* group = InsertWebStateInNewGroup(browser_.get());
+  const web::WebStateID last_tab_id =
+      web_state_list->GetWebStateAt(0)->GetUniqueIdentifier();
+
+  TabGroupActionBlock primary_action =
+      ShowLastTabInSharedGroupAlert(group, last_tab_id);
+  ASSERT_TRUE(primary_action);
+
+  // Closing the only tab of the group deletes the group, as would happen if it
+  // was deleted via Sync or from another window.
+  web_state_list->CloseWebStateAt(0, WebStateList::ClosingReason::kUserAction);
+  ASSERT_TRUE(web_state_list->empty());
+
+  primary_action();
+  EXPECT_TRUE(web_state_list->empty());
+}
+
+// Tests that the "last tab in shared group" alert action is a no-op if the
+// group doesn't belong to the presenting browser.
+TEST_F(BrowserModalHostLastTabAlertTest, IgnoresGroupFromOtherBrowser) {
+  TestBrowser other_browser(profile_.get(), scene_state_);
+  WebStateList* other_web_state_list = other_browser.GetWebStateList();
+  const TabGroup* group = InsertWebStateInNewGroup(&other_browser);
+  const web::WebStateID last_tab_id =
+      other_web_state_list->GetWebStateAt(0)->GetUniqueIdentifier();
+
+  TabGroupActionBlock primary_action =
+      ShowLastTabInSharedGroupAlert(group, last_tab_id);
+  ASSERT_TRUE(primary_action);
+  primary_action();
+
+  EXPECT_TRUE(browser_->GetWebStateList()->empty());
+  ASSERT_EQ(1, other_web_state_list->count());
+  EXPECT_EQ(last_tab_id,
+            other_web_state_list->GetWebStateAt(0)->GetUniqueIdentifier());
+  EXPECT_TRUE(other_web_state_list->ContainsGroup(group));
+}
+
+// Test fixture for the `SharedTabGroupLastTabAlertCommands` handled by
+// `BrowserModalHost`, for groups shared and owned by the user.
+class BrowserModalHostOwnedSharedGroupLastTabAlertTest
+    : public BrowserModalHostLastTabAlertTest {
+ protected:
+  BrowserModalHostOwnedSharedGroupLastTabAlertTest()
+      : BrowserModalHostLastTabAlertTest(
+            ProfileBuilderWithOwnedSharedGroups()) {}
+
+  // Returns the mock `CollaborationService` of the profile.
+  collaboration::MockCollaborationService& collaboration_service() {
+    return static_cast<collaboration::MockCollaborationService&>(
+        *collaboration::CollaborationServiceFactory::GetForProfile(
+            profile_.get()));
+  }
+};
+
+// Tests that the "leave or delete" action of the "last tab in shared group"
+// alert is a no-op if the group was deleted while the alert was presented.
+TEST_F(BrowserModalHostOwnedSharedGroupLastTabAlertTest,
+       LeaveOrDeleteIgnoresDeletedGroup) {
+  WebStateList* web_state_list = browser_->GetWebStateList();
+  const TabGroup* group = InsertWebStateInNewGroup(browser_.get());
+  const web::WebStateID last_tab_id =
+      web_state_list->GetWebStateAt(0)->GetUniqueIdentifier();
+
+  TabGroupActionBlock primary_action = ShowLastTabInSharedGroupAlert(
+      group, last_tab_id, TabGroupActionType::kDeleteOrKeepSharedTabGroup);
+  ASSERT_TRUE(primary_action);
+
+  web_state_list->CloseWebStateAt(0, WebStateList::ClosingReason::kUserAction);
+  ASSERT_TRUE(web_state_list->empty());
+
+  EXPECT_CALL(collaboration_service(), StartLeaveOrDeleteFlow).Times(0);
+  primary_action();
 }

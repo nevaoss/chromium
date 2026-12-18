@@ -71,6 +71,8 @@ import com.google.android.material.color.DynamicColorsOptions;
 import org.jni_zero.JNINamespace;
 import org.jni_zero.JniType;
 import org.jni_zero.NativeMethods;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import org.chromium.base.Callback;
 import org.chromium.base.ContextUtils;
@@ -92,6 +94,7 @@ import org.chromium.chrome.browser.ntp_customization.theme.chrome_colors.NtpThem
 import org.chromium.chrome.browser.ntp_customization.theme.chrome_colors.NtpThemeColorUtils;
 import org.chromium.chrome.browser.ntp_customization.theme.daily_refresh.NtpThemeDailyRefreshManager;
 import org.chromium.chrome.browser.ntp_customization.theme.theme_collections.CustomBackgroundInfo;
+import org.chromium.chrome.browser.ntp_customization.theme.theme_collections.CustomBackgroundInfo.CustomBackgroundInfoVersion;
 import org.chromium.chrome.browser.ntp_customization.theme.upload_image.BackgroundImageInfo;
 import org.chromium.chrome.browser.ntp_customization.theme.upload_image.CropImageUtils;
 import org.chromium.chrome.browser.ntp_customization.theme_sync.data.NtpBackgroundDataBase;
@@ -106,6 +109,7 @@ import org.chromium.chrome.browser.preferences.ChromeSharedPreferences;
 import org.chromium.chrome.browser.profiles.Profile;
 import org.chromium.chrome.browser.search_engines.TemplateUrlServiceFactory;
 import org.chromium.chrome.browser.tab.Tab;
+import org.chromium.chrome.browser.util.HashUtil;
 import org.chromium.components.browser_ui.util.GlobalDiscardableReferencePool;
 import org.chromium.components.browser_ui.widget.displaystyle.HorizontalDisplayStyle;
 import org.chromium.components.browser_ui.widget.displaystyle.UiConfig;
@@ -234,7 +238,7 @@ public class NtpCustomizationUtils {
     private static final int IMAGE_SIZE_FOR_EXTRACTING_COLOR = 100;
     private static final String TAG = "NtpCustomization";
     private static final String DELIMITER = "|";
-    private static final int CUSTOM_BACKGROUND_INFO_NUM_FIELDS = 4;
+    private static final int LEGACY_CUSTOM_BACKGROUND_INFO_NUM_FIELDS = 4;
     private static @Nullable ImageFetcher sImageFetcherForTesting;
 
     /**
@@ -650,31 +654,36 @@ public class NtpCustomizationUtils {
      * @param fileName The file name of the upload image file to create.
      */
     public static File createThemeImageFileInDir(String fileName, String dirName) {
-        File themeImageDir = new File(ContextUtils.getApplicationContext().getFilesDir(), dirName);
+        File file = getThemeImageFileWithoutCreatingDir(fileName, dirName);
+        File themeImageDir = file.getParentFile();
         // Check if the directory already exists; if not, create it.
-        if (!themeImageDir.exists()) {
+        if (themeImageDir != null && !themeImageDir.exists()) {
             themeImageDir.mkdirs();
         }
 
-        return new File(themeImageDir, fileName);
+        return file;
     }
 
-    /** Returns a unique file name from the path. */
-    public static @Nullable String getFileName(@Nullable String path) {
-        if (path == null || path.isEmpty()) {
-            return null;
-        }
+    /**
+     * Returns the {@link File} for a theme image in {@code dirName} without creating directories on
+     * disk.
+     *
+     * @param fileName The file name of the image.
+     * @param dirName The subdirectory name under the app files directory.
+     */
+    private static File getThemeImageFileWithoutCreatingDir(String fileName, String dirName) {
+        return new File(
+                new File(ContextUtils.getApplicationContext().getFilesDir(), dirName), fileName);
+    }
 
-        // Find the position of the last File.separator ("/").
-        int lastFileSeparatorIndex = path.lastIndexOf(File.separator);
+    /**
+     * Returns a SHA-256 hash of {@code url} to use as the local image file name. Returns null if
+     * {@code url} is empty or invalid.
+     */
+    public static @Nullable String getFileIdHashFromUrl(@Nullable GURL url) {
+        if (GURL.isEmptyOrInvalid(url)) return null;
 
-        // If lastFileSeparatorIndex is -1, it means file separator wasn't found in the string.
-        if (lastFileSeparatorIndex == -1) {
-            return path;
-        }
-
-        // Extract everything after the last file separator.
-        return path.substring(lastFileSeparatorIndex + 1);
+        return HashUtil.getSha256Hash(new HashUtil.Params(url.getSpec()));
     }
 
     /**
@@ -1414,8 +1423,8 @@ public class NtpCustomizationUtils {
     }
 
     /**
-     * Converts a {@link CustomBackgroundInfo} object into a string representation for storage.
-     * Format: "backgroundUrl|collectionId|isUploadedImage|isDailyRefreshEnabled"
+     * Converts a {@link CustomBackgroundInfo} object into a string representation for storage. The
+     * string has the version {@link CustomBackgroundInfoVersion#JSON_V1}.
      *
      * @param info The {@link CustomBackgroundInfo} object to convert.
      */
@@ -1425,23 +1434,19 @@ public class NtpCustomizationUtils {
             return null;
         }
 
-        String backgroundUrlStr = info.backgroundUrl.getPossiblyInvalidSpec();
-
-        return TextUtils.join(
-                DELIMITER,
-                new String[] {
-                    backgroundUrlStr,
-                    info.collectionId,
-                    String.valueOf(info.isUploadedImage),
-                    String.valueOf(info.isDailyRefreshEnabled)
-                });
+        try {
+            return info.toJson().toString();
+        } catch (JSONException e) {
+            Log.i(TAG, "Error converting CustomBackgroundInfo to string: " + e.getMessage(), e);
+            return null;
+        }
     }
 
     /**
-     * Converts a string representation back into a {@link CustomBackgroundInfo} object. Expects
-     * format: "backgroundUrl|collectionId|isUploadedImage|isDailyRefreshEnabled"
+     * Converts a stored string back into a {@link CustomBackgroundInfo} object. Returns null if the
+     * string can't be parsed, its version is unknown or the background URL isn't valid.
      *
-     * @param infoString The string to convert.
+     * @param infoString The string written by {@link #customBackgroundInfoToString}.
      */
     private static @Nullable CustomBackgroundInfo stringToCustomBackgroundInfo(
             @Nullable String infoString) {
@@ -1449,10 +1454,39 @@ public class NtpCustomizationUtils {
             return null;
         }
 
+        // A string of the legacy version isn't JSON and has no version field. It starts with the
+        // background URL.
+        // TODO(crbug.com/488439751): Remove the legacy version once no stored string uses it.
+        if (!infoString.startsWith("{")) return legacyStringToCustomBackgroundInfo(infoString);
+
+        try {
+            JSONObject json = new JSONObject(infoString);
+            // A string of a version which this build doesn't know can't be read.
+            if (json.getInt(CustomBackgroundInfo.VERSION_KEY)
+                    != CustomBackgroundInfoVersion.JSON_V1) {
+                return null;
+            }
+
+            CustomBackgroundInfo info = CustomBackgroundInfo.fromJson(json);
+            return info.backgroundUrl.isValid() ? info : null;
+        } catch (JSONException e) {
+            Log.i(TAG, "Error parsing CustomBackgroundInfo from string: " + e.getMessage(), e);
+            return null;
+        }
+    }
+
+    /**
+     * Converts a string of the version {@link CustomBackgroundInfoVersion#LEGACY} back into a
+     * {@link CustomBackgroundInfo} object, which has no attributions.
+     *
+     * @param infoString The string to convert.
+     */
+    private static @Nullable CustomBackgroundInfo legacyStringToCustomBackgroundInfo(
+            String infoString) {
         String[] parts =
                 infoString.split(
                         "\\" + DELIMITER, -1); // Limit -1 to include trailing empty strings
-        if (parts.length != CUSTOM_BACKGROUND_INFO_NUM_FIELDS || parts[0].isEmpty()) {
+        if (parts.length != LEGACY_CUSTOM_BACKGROUND_INFO_NUM_FIELDS || parts[0].isEmpty()) {
             return null;
         }
 
@@ -1687,13 +1721,39 @@ public class NtpCustomizationUtils {
     }
 
     /**
-     * Applies the daily refresh theme collection image by overwriting the current theme collection
-     * image settings with the daily refresh settings. This includes updating SharedPreferences and
-     * renaming the background image file.
+     * Makes the pre-fetched daily refresh image the current background. Copies its info, matrices,
+     * and primary color in SharedPreferences, clears the daily refresh keys, and moves the image
+     * file on a background thread.
+     *
+     * <p>When NTP theme sync is enabled, the image is moved into {@code theme_collection_images/}
+     * under the hash of its URL. Once the move succeeds, {@code onImageMoved} runs on the
+     * background thread. When sync is disabled, the image is moved to {@code ntp_background_image}
+     * and {@code onImageMoved} is not called.
+     *
+     * @param onImageMoved Called on a background thread with the rotated background data after the
+     *     image file is moved when NTP theme sync is enabled.
      */
-    public static void commitThemeCollectionDailyRefresh() {
+    public static void commitThemeCollectionDailyRefresh(
+            Callback<NtpBackgroundDataThemeCollection> onImageMoved) {
+        @Nullable CustomBackgroundInfo dailyRefreshInfo =
+                getDailyRefreshCustomBackgroundInfoFromSharedPreference();
+        if (dailyRefreshInfo == null) return;
+
+        @Nullable String fileIdHash =
+                isNTPCustomizationSyncEnabled()
+                        ? getFileIdHashFromUrl(dailyRefreshInfo.backgroundUrl)
+                        : null;
+        // Build the path without touching disk on the UI thread. The directory is created on the
+        // background thread.
+        File targetFile =
+                fileIdHash != null
+                        ? getThemeImageFileWithoutCreatingDir(
+                                fileIdHash, NTP_THEME_COLLECTION_IMAGES_DIR)
+                        : createBackgroundImageFile();
+
         // 1. Overwrite current theme collection image info with daily refresh image info in
         // SharedPreferences.
+        setBackgroundImageFilePathToSharedPreference(targetFile.getAbsolutePath());
         BackgroundImageInfo dailyRefreshNtpBackgroundImageInfo =
                 readDailyRefreshNtpBackgroundImageInfo();
         if (dailyRefreshNtpBackgroundImageInfo != null) {
@@ -1708,41 +1768,64 @@ public class NtpCustomizationUtils {
         } else {
             removeCustomizedPrimaryColorFromSharedPreference();
         }
-        CustomBackgroundInfo dailyRefreshCustomBackgroundInfo =
-                getDailyRefreshCustomBackgroundInfoFromSharedPreference();
-        if (dailyRefreshCustomBackgroundInfo != null) {
-            setCustomBackgroundInfoToSharedPreference(dailyRefreshCustomBackgroundInfo);
-        }
+        setCustomBackgroundInfoToSharedPreference(dailyRefreshInfo);
 
         // 2. Remove the daily refresh info from SharedPreferences.
         removeDailyRefreshNtpBackgroundImageInfo();
         removeDailyRefreshCustomizedPrimaryColorFromSharedPreference();
         removeDailyRefreshCustomBackgroundInfoFromSharedPreference();
 
-        // 3. Atomically swap the image files in the background.
+        // 3. Move the image file on a background thread.
         new BackgroundOnlyAsyncTask<Void>() {
             @Override
             protected Void doInBackground() {
-                File dailyRefreshBackgroundImageFile = createDailyRefreshBackgroundImageFile();
-                if (!dailyRefreshBackgroundImageFile.exists()) {
+                if (!moveDailyRefreshImageFile(targetFile) || fileIdHash == null) {
                     return null;
                 }
 
-                File mainFile = createBackgroundImageFile();
-                // Delete the old main file before renaming. This is necessary because renameTo
-                // might fail if the destination file already exists on some systems.
-                if (mainFile.exists()) {
-                    mainFile.delete();
-                }
-
-                if (!dailyRefreshBackgroundImageFile.renameTo(mainFile)) {
-                    Log.i(TAG, "Failed to rename daily refresh background image file.");
-                    // As a fallback, try to delete the daily refresh file to clean up.
-                    dailyRefreshBackgroundImageFile.delete();
-                }
+                // Build this on the background thread because its constructor checks and creates
+                // the image directory on disk.
+                NtpBackgroundDataThemeCollection rotatedData =
+                        new NtpBackgroundDataThemeCollection(
+                                PlatformType.ANDROID,
+                                dailyRefreshInfo,
+                                dailyRefreshNtpBackgroundImageInfo,
+                                /* bitmap= */ null,
+                                dailyRefreshPrimaryColor,
+                                fileIdHash);
+                // The image file was moved into place above, so mark it as saved on disk.
+                rotatedData.setIsBitmapSaved(/* isBitmapSaved= */ true);
+                onImageMoved.onResult(rotatedData);
                 return null;
             }
         }.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR);
+    }
+
+    /**
+     * Moves the daily refresh image file to {@code targetFile}, replacing any existing file. If the
+     * move fails, the daily refresh file is deleted to clean up. Runs on a background thread.
+     *
+     * @param targetFile The destination file for the rotated background image.
+     * @return Whether the file was moved.
+     */
+    private static boolean moveDailyRefreshImageFile(File targetFile) {
+        File dailyRefreshBackgroundImageFile = createDailyRefreshBackgroundImageFile();
+        if (!dailyRefreshBackgroundImageFile.exists()) return false;
+
+        File parentDir = targetFile.getParentFile();
+        if (parentDir != null && !parentDir.exists() && !parentDir.mkdirs()) {
+            Log.i(TAG, "Failed to create directory for daily refresh background image file.");
+            return false;
+        }
+
+        // On Android, renameTo replaces an existing file directly. Do not delete targetFile first,
+        // so a shared image file is kept if the rename fails.
+        if (dailyRefreshBackgroundImageFile.renameTo(targetFile)) return true;
+
+        Log.i(TAG, "Failed to rename daily refresh background image file.");
+        // As a fallback, try to delete the daily refresh file to clean up.
+        dailyRefreshBackgroundImageFile.delete();
+        return false;
     }
 
     /**
@@ -1994,9 +2077,25 @@ public class NtpCustomizationUtils {
         prefsManager.removeKey(NTP_CUSTOMIZATION_THEME_TIP_BOTTOM_SHEET_SHOWN_TIMESTAMP_MS);
     }
 
-    /** Returns whether NTP theme customization sync is enabled. */
+    /**
+     * Returns whether the NTP theme customization sync feature flag is enabled. Callers that have a
+     * {@link WindowAndroid} should prefer {@link #isNTPCustomizationSyncEnabled(WindowAndroid,
+     * boolean)} so policy, form factor, and window eligibility are also checked.
+     */
     public static boolean isNTPCustomizationSyncEnabled() {
         return ChromeFeatureList.sNewTabPageCustomizationThemeSync.isEnabled();
+    }
+
+    /**
+     * Returns whether NTP theme customization sync is enabled for the given window and form factor.
+     *
+     * @param windowAndroid The instance of {@link WindowAndroid}.
+     * @param isLff Whether the current device is a large form factor (LFF) device.
+     */
+    public static boolean isNTPCustomizationSyncEnabled(
+            WindowAndroid windowAndroid, boolean isLff) {
+        return isNTPCustomizationSyncEnabled()
+                && isNtpThemeCustomizationEnabled(windowAndroid, isLff);
     }
 
     /**

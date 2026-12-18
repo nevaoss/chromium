@@ -5,6 +5,7 @@
 #include "chrome/browser/ui/views/payments/profile_list_view_controller.h"
 
 #include "base/functional/bind.h"
+#include "base/i18n/language_tag.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "chrome/browser/ui/views/payments/payment_request_dialog_view.h"

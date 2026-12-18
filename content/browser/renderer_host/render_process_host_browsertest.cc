@@ -53,6 +53,7 @@
 #include "content/public/browser/render_process_host_observer.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_observer.h"
+#include "content/public/common/child_process_id.h"
 #include "content/public/common/content_client.h"
 #include "content/public/common/content_features.h"
 #include "content/public/common/content_switches.h"
@@ -88,6 +89,7 @@
 #include "services/network/public/cpp/cross_origin_embedder_policy.h"
 #include "services/network/public/cpp/document_isolation_policy.h"
 #include "testing/gmock/include/gmock/gmock.h"
+#include "testing/gtest/include/gtest/gtest.h"
 #include "third_party/blink/public/common/chrome_debug_urls.h"
 #include "third_party/blink/public/common/features.h"
 #include "third_party/blink/public/common/renderer_process_security_state.h"
@@ -103,19 +105,63 @@
 #include "base/test/bind.h"
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/scoped_feature_list.h"
+#include "components/app_launch_prefetch/app_launch_prefetch.h"
 #include "mojo/public/cpp/platform/platform_handle_security_util_win.h"
 #include "sandbox/policy/switches.h"
 #endif
 
 using testing::_;
+using testing::Contains;
 using testing::InSequence;
 using testing::Mock;
+using testing::Not;
 using testing::StrictMock;
 using testing::Test;
 
 namespace content {
 
 namespace {
+
+#if BUILDFLAG(IS_WIN)
+constexpr char kTestPrefetchMarkerSwitch[] = "test-renderer-prefetch-marker";
+
+class PrefetchTypeRecordingContentBrowserClient
+    : public ContentBrowserTestContentBrowserClient {
+ public:
+  void AppendExtraCommandLineSwitches(base::CommandLine* command_line,
+                                      int child_process_id) override {
+    ContentBrowserTestContentBrowserClient::AppendExtraCommandLineSwitches(
+        command_line, child_process_id);
+    if (command_line->GetSwitchValueASCII(switches::kProcessType) ==
+        switches::kRendererProcess) {
+      command_line->AppendSwitch(kTestPrefetchMarkerSwitch);
+    }
+  }
+
+  app_launch_prefetch::SubprocessType GetRendererSubprocessType(
+      const base::CommandLine& command_line) override {
+    saw_extra_switch_ = command_line.HasSwitch(kTestPrefetchMarkerSwitch);
+    base_default_type_ =
+        ContentBrowserTestContentBrowserClient::GetRendererSubprocessType(
+            command_line);
+    return override_type_.value_or(base_default_type_.value());
+  }
+
+  void set_override_type(app_launch_prefetch::SubprocessType type) {
+    override_type_ = type;
+  }
+
+  std::optional<bool> saw_extra_switch() const { return saw_extra_switch_; }
+  std::optional<app_launch_prefetch::SubprocessType> base_default_type() const {
+    return base_default_type_;
+  }
+
+ private:
+  std::optional<app_launch_prefetch::SubprocessType> override_type_;
+  std::optional<bool> saw_extra_switch_;
+  std::optional<app_launch_prefetch::SubprocessType> base_default_type_;
+};
+#endif  // BUILDFLAG(IS_WIN)
 
 // Similar to net::test_server::DelayedHttpResponse, but the delay is resolved
 // through Resolver.
@@ -240,6 +286,11 @@ class RenderProcessHostTestBase : public ContentBrowserTest,
   }
 
  protected:
+  void AppendRendererCommandLine(RenderProcessHost& process,
+                                 base::CommandLine& command_line) {
+    static_cast<RenderProcessHostImpl&>(process).AppendRendererCommandLine(
+        &command_line);
+  }
   bool RendererHasCapability(RenderFrameHost* frame,
                              blink::RendererProcessCapability capability) {
     mojo::Remote<mojom::RenderFrameTestHelper> remote;
@@ -1796,7 +1847,7 @@ IN_PROC_BROWSER_TEST_P(RenderProcessHostTest, AllowUnusedProcessToExit) {
                             .root();
   RenderFrameHostImpl* original_rfh = root->current_frame_host();
   RenderProcessHost* original_process = original_rfh->GetProcess();
-  int original_process_id = original_process->GetDeprecatedID();
+  ChildProcessId original_process_id = original_process->GetID();
   EXPECT_FALSE(original_process->IsInitializedAndNotDead());
   EXPECT_FALSE(original_rfh->IsRenderFrameLive());
 
@@ -1867,7 +1918,7 @@ IN_PROC_BROWSER_TEST_P(RenderProcessHostTest, AllowUnusedProcessToExit) {
   EXPECT_TRUE(NavigateToURL(shell(), url_a));
   RenderFrameHostImpl* replaced_rfh = root->current_frame_host();
   ASSERT_EQ(original_process, replaced_rfh->GetProcess());
-  EXPECT_EQ(original_process_id, replaced_rfh->GetProcess()->GetDeprecatedID());
+  EXPECT_EQ(original_process_id, replaced_rfh->GetProcess()->GetID());
   EXPECT_TRUE(replaced_rfh->GetProcess()->IsInitializedAndNotDead());
   EXPECT_TRUE(replaced_rfh->IsRenderFrameLive());
   EXPECT_FALSE(original_process->FastShutdownStarted());
@@ -1885,7 +1936,7 @@ IN_PROC_BROWSER_TEST_P(RenderProcessHostTest, AllowUnusedProcessToExit) {
   EXPECT_TRUE(NavigateToURL(shell(), url_b));
   cleanup_observer.Wait();
   RenderFrameHostImpl* rfh_b = root->current_frame_host();
-  EXPECT_NE(original_process_id, rfh_b->GetProcess()->GetDeprecatedID());
+  EXPECT_NE(original_process_id, rfh_b->GetProcess()->GetID());
   EXPECT_EQ(1, process_exits_);
   EXPECT_EQ(1, host_destructions_);
 
@@ -1914,7 +1965,7 @@ IN_PROC_BROWSER_TEST_P(RenderProcessHostTest,
   RenderFrameHostImpl* child_rfh0 = root->child_at(0)->current_frame_host();
   RenderFrameHostImpl* child_rfh1 = root->child_at(1)->current_frame_host();
   RenderViewHostImpl* rvh_b = child_rfh0->render_view_host();
-  int process_b_id = child_rfh0->GetProcess()->GetDeprecatedID();
+  ChildProcessId process_b_id = child_rfh0->GetProcess()->GetID();
   EXPECT_EQ(child_rfh0->GetProcess(), child_rfh1->GetProcess());
   EXPECT_TRUE(child_rfh0->GetProcess()->IsInitializedAndNotDead());
   EXPECT_TRUE(child_rfh0->IsRenderFrameLive());
@@ -2004,7 +2055,7 @@ IN_PROC_BROWSER_TEST_P(RenderProcessHostTest,
     reload_observer.Wait();
   }
   RenderFrameHostImpl* new_child_rfh1 = root->child_at(1)->current_frame_host();
-  EXPECT_EQ(process_b_id, new_child_rfh1->GetProcess()->GetDeprecatedID());
+  EXPECT_EQ(process_b_id, new_child_rfh1->GetProcess()->GetID());
   EXPECT_TRUE(new_child_rfh1->GetProcess()->IsInitializedAndNotDead());
   EXPECT_TRUE(new_child_rfh1->IsRenderFrameLive());
   EXPECT_EQ(0, process_exits_);
@@ -2130,7 +2181,7 @@ IN_PROC_BROWSER_TEST_P(RenderProcessHostTest, HandleNestedFrameDeletion) {
                             .root();
   RenderFrameHostImpl* rfh_a = root->current_frame_host();
   RenderProcessHost* process_a = rfh_a->GetProcess();
-  int process_a_id = process_a->GetDeprecatedID();
+  ChildProcessId process_a_id = process_a->GetID();
   Observe(process_a);
 
   // Navigate cross-process and evict process A from the back-forward cache.
@@ -2142,7 +2193,7 @@ IN_PROC_BROWSER_TEST_P(RenderProcessHostTest, HandleNestedFrameDeletion) {
   shell()->web_contents()->GetController().GetBackForwardCache().Flush();
   cleanup_observer.Wait();
   RenderFrameHostImpl* rfh_b = root->current_frame_host();
-  EXPECT_NE(process_a_id, rfh_b->GetProcess()->GetDeprecatedID());
+  EXPECT_NE(process_a_id, rfh_b->GetProcess()->GetID());
   EXPECT_EQ(1, process_exits_);
   EXPECT_EQ(1, host_destructions_);
 }
@@ -2212,7 +2263,7 @@ IN_PROC_BROWSER_TEST_P(RenderProcessHostTest, ForEachFrameNestedFrameDeletion) {
                             .root();
   RenderFrameHostImpl* rfh_a = root->current_frame_host();
   RenderProcessHost* process_a = rfh_a->GetProcess();
-  int process_a_id = process_a->GetDeprecatedID();
+  ChildProcessId process_a_id = process_a->GetID();
 
   // Listen for RenderFrameDeleted and count the other RenderFrameHosts in the
   // process at the time.
@@ -2227,7 +2278,7 @@ IN_PROC_BROWSER_TEST_P(RenderProcessHostTest, ForEachFrameNestedFrameDeletion) {
   shell()->web_contents()->GetController().GetBackForwardCache().Flush();
   cleanup_observer.Wait();
   RenderFrameHostImpl* rfh_b = root->current_frame_host();
-  EXPECT_NE(process_a_id, rfh_b->GetProcess()->GetDeprecatedID());
+  EXPECT_NE(process_a_id, rfh_b->GetProcess()->GetID());
 
   // RenderFrameDeleted should have been called for both the main frame and
   // subframe in process A.
@@ -3393,5 +3444,65 @@ IN_PROC_BROWSER_TEST_F(RenderProcessHostTestBase,
   cache_storage.FlushForTesting();
   EXPECT_FALSE(cache_storage.is_connected());
 }
+
+#if BUILDFLAG(IS_WIN)
+class RenderProcessHostPrefetchTypeBrowserTest
+    : public RenderProcessHostTestBase {
+ public:
+  void SetUpOnMainThread() override {
+    RenderProcessHostTestBase::SetUpOnMainThread();
+    browser_client_.emplace();
+  }
+
+ protected:
+  PrefetchTypeRecordingContentBrowserClient& browser_client() {
+    return *browser_client_;
+  }
+
+ private:
+  std::optional<PrefetchTypeRecordingContentBrowserClient> browser_client_;
+};
+
+// Verifies that `GetRendererSubprocessType()` is called after
+// `AppendExtraCommandLineSwitches()` and defaults to `kRenderer`.
+IN_PROC_BROWSER_TEST_F(RenderProcessHostPrefetchTypeBrowserTest,
+                       DefaultTypeAndOrdering) {
+  RenderProcessHost* rph =
+      shell()->web_contents()->GetPrimaryMainFrame()->GetProcess();
+  ASSERT_TRUE(rph);
+
+  base::CommandLine cmd_line(base::CommandLine::NO_PROGRAM);
+  AppendRendererCommandLine(*rph, cmd_line);
+
+  EXPECT_EQ(browser_client().saw_extra_switch(), true);
+  EXPECT_EQ(browser_client().base_default_type(),
+            app_launch_prefetch::SubprocessType::kRenderer);
+  EXPECT_THAT(cmd_line.GetArgs(),
+              Contains(app_launch_prefetch::GetPrefetchSwitch(
+                  app_launch_prefetch::SubprocessType::kRenderer)));
+}
+
+// Verifies that an embedder override of `GetRendererSubprocessType()` controls
+// the `/prefetch` argument appended to the renderer command line.
+IN_PROC_BROWSER_TEST_F(RenderProcessHostPrefetchTypeBrowserTest,
+                       CustomOverrideAppendsPrefetchSwitch) {
+  RenderProcessHost* rph =
+      shell()->web_contents()->GetPrimaryMainFrame()->GetProcess();
+  ASSERT_TRUE(rph);
+
+  browser_client().set_override_type(
+      app_launch_prefetch::SubprocessType::kRendererChildModule);
+
+  base::CommandLine cmd_line(base::CommandLine::NO_PROGRAM);
+  AppendRendererCommandLine(*rph, cmd_line);
+
+  EXPECT_THAT(cmd_line.GetArgs(),
+              Contains(app_launch_prefetch::GetPrefetchSwitch(
+                  app_launch_prefetch::SubprocessType::kRendererChildModule)));
+  EXPECT_THAT(cmd_line.GetArgs(),
+              Not(Contains(app_launch_prefetch::GetPrefetchSwitch(
+                  app_launch_prefetch::SubprocessType::kRenderer))));
+}
+#endif  // BUILDFLAG(IS_WIN)
 
 }  // namespace content

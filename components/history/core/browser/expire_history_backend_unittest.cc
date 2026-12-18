@@ -37,6 +37,7 @@
 #include "components/history/core/test/wait_top_sites_loaded_observer.h"
 #include "components/prefs/pref_registry_simple.h"
 #include "components/prefs/testing_pref_service.h"
+#include "sql/transaction.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
@@ -134,6 +135,7 @@ class ExpireHistoryTest : public testing::Test, public HistoryBackendNotifier {
 
   std::unique_ptr<TestingPrefServiceSimple> pref_service_;
   std::unique_ptr<HistoryDatabase> main_db_;
+  std::unique_ptr<sql::Transaction> main_db_transaction_;
   std::unique_ptr<favicon::FaviconDatabase> thumb_db_;
   scoped_refptr<TopSitesImpl> top_sites_;
 
@@ -149,13 +151,21 @@ class ExpireHistoryTest : public testing::Test, public HistoryBackendNotifier {
 
     base::FilePath history_name = path().Append(kHistoryFilename);
     main_db_ = std::make_unique<TestHistoryDatabase>();
-    if (main_db_->Init(history_name) != sql::INIT_OK) {
+    if (main_db_->Init(history_name) == sql::INIT_OK) {
+      // `HistoryBackend` keeps a singleton transaction open in production;
+      // match that here so test setup and expiration don't trigger
+      // per-statement autocommit disk flushes.
+      main_db_transaction_ = main_db_->CreateTransaction();
+      ASSERT_TRUE(main_db_transaction_->Begin());
+    } else {
       main_db_.reset();
     }
 
     base::FilePath thumb_name = path().Append(kFaviconsFilename);
     thumb_db_ = std::make_unique<favicon::FaviconDatabase>();
-    if (thumb_db_->Init(thumb_name) != sql::INIT_OK) {
+    if (thumb_db_->Init(thumb_name) == sql::INIT_OK) {
+      thumb_db_->BeginTransaction();
+    } else {
       thumb_db_.reset();
     }
 
@@ -176,6 +186,13 @@ class ExpireHistoryTest : public testing::Test, public HistoryBackendNotifier {
 
     expirer_.SetDatabases(nullptr, nullptr);
 
+    if (main_db_transaction_) {
+      EXPECT_TRUE(main_db_transaction_->Commit());
+      main_db_transaction_.reset();
+    }
+    if (thumb_db_) {
+      thumb_db_->CommitTransaction();
+    }
     main_db_.reset();
     thumb_db_.reset();
 

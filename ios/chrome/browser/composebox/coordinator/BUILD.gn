@@ -323,6 +323,7 @@ source_set("unit_tests") {
     "composebox_input_state_manager_unittest.mm",
   ]
   deps = [
+    ":constants",
     ":coordinator",
     ":input_plate",
     ":input_state_manager",
@@ -356,6 +357,7 @@ source_set("unit_tests") {
     "//ios/chrome/browser/composebox/debugger",
     "//ios/chrome/browser/composebox/menu/coordinator:shared_tab",
     "//ios/chrome/browser/composebox/public",
+    "//ios/chrome/browser/composebox/shared/metrics",
     "//ios/chrome/browser/composebox/shared/metrics:unit_tests",
     "//ios/chrome/browser/composebox/ui",
     "//ios/chrome/browser/composebox/ui:state",

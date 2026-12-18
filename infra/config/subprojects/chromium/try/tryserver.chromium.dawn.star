@@ -28,6 +28,8 @@ try_.defaults.set(
     execution_timeout = try_constants.DEFAULT_EXECUTION_TIMEOUT,
     experiments = {
         "chromium_tests.resultdb_module": 100,
+        "luci.buildbucket.run_in_turboci": 10,
+        "luci.buildbucket.run_in_turboci.grpc_client": 100,
     },
     service_account = gpu.try_.SERVICE_ACCOUNT,
     siso_keep_going = siso.KEEP_GOING,
@@ -197,7 +199,6 @@ shared_gpu.try_.win_optional_builder(
     branch_selector = branches.selector.WINDOWS_BRANCHES,
     mirrors = [
         "ci/Dawn Win10 x86 DEPS Builder",
-        "ci/Dawn Win10 x86 DEPS Release (Intel)",
         "ci/Dawn Win10 x86 DEPS Release (NVIDIA)",
         "ci/Dawn Win x86 DEPS Release (Software)",
     ],
@@ -208,6 +209,23 @@ shared_gpu.try_.win_optional_builder(
     ),
     main_list_view = "try",
     max_concurrent_builds = 5,
+    test_presentation = resultdb.test_presentation(
+        grouping_keys = ["status", "v.test_suite", "v.gpu"],
+    ),
+)
+
+# Not part of dawn-try-win10-x86-rel due to capacity issues and relatively
+# low value provided by this configuration. See crbug.com/590504070.
+shared_gpu.try_.win_manual_builder(
+    name = "dawn-win-x86-intel-deps-rel",
+    branch_selector = branches.selector.WINDOWS_BRANCHES,
+    mirrors = [
+        "ci/Dawn Win10 x86 DEPS Builder",
+        "ci/Dawn Win10 x86 DEPS Release (Intel)",
+    ],
+    gn_args = "ci/Dawn Win10 x86 DEPS Builder",
+    check_for_flakiness = False,
+    main_list_view = "try",
     test_presentation = resultdb.test_presentation(
         grouping_keys = ["status", "v.test_suite", "v.gpu"],
     ),

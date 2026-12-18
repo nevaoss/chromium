@@ -17,6 +17,7 @@
 #import "components/collaboration/public/collaboration_service.h"
 #import "components/feature_engagement/public/event_constants.h"
 #import "components/feature_engagement/public/tracker.h"
+#import "components/profile_metrics/browser_profile_type.h"
 #import "components/segmentation_platform/embedder/home_modules/tips_manager/constants.h"
 #import "components/send_tab_to_self/features.h"
 #import "components/supervised_user/core/common/features.h"
@@ -24,7 +25,7 @@
 #import "components/trusted_vault/trusted_vault_server_constants.h"
 #import "components/webauthn/ios/ios_passkey_client_commands.h"
 #import "ios/chrome/browser/app_store_rating/model/features.h"
-#import "ios/chrome/browser/authentication/account_switching_promo/model/account_switching_promo_scene_agent.h"
+#import "ios/chrome/browser/authentication/account_switching_promo/model/account_switching_promo_profile_agent.h"
 #import "ios/chrome/browser/authentication/signin/non_modal_promo/coordinator/non_modal_signin_promo_coordinator.h"
 #import "ios/chrome/browser/authentication/trusted_vault_reauthentication/coordinator/trusted_vault_reauthentication_coordinator.h"
 #import "ios/chrome/browser/authentication/trusted_vault_reauthentication/coordinator/trusted_vault_reauthentication_coordinator_delegate.h"
@@ -64,10 +65,12 @@
 #import "ios/chrome/browser/docking_promo/coordinator/docking_promo_coordinator.h"
 #import "ios/chrome/browser/download/coordinator/download_list_coordinator.h"
 #import "ios/chrome/browser/download/coordinator/pass_kit_coordinator.h"
+#import "ios/chrome/browser/download/model/external_app_util.h"
 #import "ios/chrome/browser/drive_file_picker/coordinator/root_drive_file_picker_coordinator.h"
 #import "ios/chrome/browser/enterprise/enterprise_dialog/coordinator/enterprise_dialog_coordinator.h"
 #import "ios/chrome/browser/feature_engagement/model/tracker_factory.h"
 #import "ios/chrome/browser/file_upload_panel/coordinator/file_upload_panel_coordinator.h"
+#import "ios/chrome/browser/first_run/coordinator/deferred_first_run_coordinator.h"
 #import "ios/chrome/browser/fullscreen/public/fullscreen_metrics.h"
 #import "ios/chrome/browser/fullscreen/ui_bundled/fullscreen_controller.h"
 #import "ios/chrome/browser/google_one/coordinator/google_one_coordinator.h"
@@ -91,6 +94,7 @@
 #import "ios/chrome/browser/price_notifications/ui_bundled/price_notifications_view_coordinator.h"
 #import "ios/chrome/browser/promos_manager/coordinator/promos_manager_coordinator.h"
 #import "ios/chrome/browser/promos_manager/model/app_store_review_swift.h"
+#import "ios/chrome/browser/push_notification/coordinator/notifications_opt_in_coordinator.h"
 #import "ios/chrome/browser/reader_mode/model/reader_mode_web_state_utils.h"
 #import "ios/chrome/browser/reminder_notifications/coordinator/reminder_notifications_coordinator.h"
 #import "ios/chrome/browser/save_to_drive/ui_bundled/save_to_drive_coordinator.h"
@@ -100,6 +104,8 @@
 #import "ios/chrome/browser/search_engine_choice/coordinator/search_engine_choice_coordinator.h"
 #import "ios/chrome/browser/send_tab_to_self/coordinator/send_tab_to_self_coordinator.h"
 #import "ios/chrome/browser/send_tab_to_self/coordinator/send_tab_to_self_coordinator_delegate.h"
+#import "ios/chrome/browser/settings/autofill/payments/coordinator/autofill_add_credit_card_coordinator.h"
+#import "ios/chrome/browser/settings/autofill/payments/coordinator/autofill_add_credit_card_coordinator_delegate.h"
 #import "ios/chrome/browser/settings/clear_browsing_data/coordinator/quick_delete_coordinator.h"
 #import "ios/chrome/browser/shared/coordinator/layout_guide/layout_guide_util.h"
 #import "ios/chrome/browser/shared/coordinator/scene/scene_controller.h"
@@ -125,6 +131,7 @@
 #import "ios/chrome/browser/shared/public/commands/contextual_panel_entrypoint_iph_commands.h"
 #import "ios/chrome/browser/shared/public/commands/contextual_sheet_commands.h"
 #import "ios/chrome/browser/shared/public/commands/country_code_picker_commands.h"
+#import "ios/chrome/browser/shared/public/commands/credential_bottom_sheet_commands.h"
 #import "ios/chrome/browser/shared/public/commands/credential_provider_promo_commands.h"
 #import "ios/chrome/browser/shared/public/commands/docking_promo_commands.h"
 #import "ios/chrome/browser/shared/public/commands/download_list_commands.h"
@@ -139,6 +146,7 @@
 #import "ios/chrome/browser/shared/public/commands/mini_map_commands.h"
 #import "ios/chrome/browser/shared/public/commands/new_tab_page_commands.h"
 #import "ios/chrome/browser/shared/public/commands/non_modal_signin_promo_commands.h"
+#import "ios/chrome/browser/shared/public/commands/notifications_opt_in_commands.h"
 #import "ios/chrome/browser/shared/public/commands/open_new_tab_command.h"
 #import "ios/chrome/browser/shared/public/commands/page_action_menu_commands.h"
 #import "ios/chrome/browser/shared/public/commands/page_info_commands.h"
@@ -210,11 +218,16 @@ const char kChromeAppStoreUrl[] =
 const char kContextPanelDismissedHistogram[] =
     "IOS.ContextualPanel.IPH.DismissedReason";
 
+// Histogram name for opening the downloads folder in the Files app.
+const char kOpenDownloadsPerProfileTypeHistogram[] =
+    "Download.OpenDownloads.PerProfileType";
+
 }  // namespace
 
 @interface BrowserModalHost () <ActivityServiceCommands,
                                 ActorOverlayCommands,
                                 AddContactsCommands,
+                                AutofillAddCreditCardCoordinatorDelegate,
                                 AutofillCommands,
                                 CobaltCommands,
                                 CollaborationGroupCommands,
@@ -223,6 +236,7 @@ const char kContextPanelDismissedHistogram[] =
                                 ContextualDefaultBrowserPromoCommands,
                                 DefaultBrowserGenericPromoCommands,
                                 CountryCodePickerCommands,
+                                CredentialBottomSheetCommands,
                                 DockingPromoCommands,
                                 DownloadListCommands,
                                 DriveFilePickerCommands,
@@ -235,6 +249,7 @@ const char kContextPanelDismissedHistogram[] =
                                 MiniMapCommands,
                                 NonModalSignInPromoCommands,
                                 NonModalSignInPromoCoordinatorDelegate,
+                                NotificationsOptInCommands,
                                 PageActionMenuCommands,
                                 PageInfoCommands,
                                 ParentAccessCommands,
@@ -283,6 +298,7 @@ const char kContextPanelDismissedHistogram[] =
   ActorOverlayCoordinator* _actorOverlayCoordinator;
   AddContactsCoordinator* _addContactsCoordinator;
   AmbientAutofillNoticeCoordinator* _ambientAutofillNoticeCoordinator;
+  AutofillAddCreditCardCoordinator* _addCreditCardCoordinator;
   AutofillAIPrivateInferenceNoticeCoordinator*
       _autofillAIPrivateInferenceNoticeCoordinator;
   AutofillAiErrorDialogCoordinator* _autofillAiErrorDialogCoordinator;
@@ -302,6 +318,7 @@ const char kContextPanelDismissedHistogram[] =
   CredentialSuggestionBottomSheetCoordinator*
       _credentialSuggestionBottomSheetCoordinator;
   DefaultBrowserGenericPromoCoordinator* _defaultBrowserGenericPromoCoordinator;
+  DeferredFirstRunCoordinator* _deferredFirstRunCoordinator;
   DockingPromoCoordinator* _dockingPromoCoordinator;
   DownloadListCoordinator* _downloadListCoordinator;
   RootDriveFilePickerCoordinator* _driveFilePickerCoordinator;
@@ -316,6 +333,7 @@ const char kContextPanelDismissedHistogram[] =
   LevelUpCoordinator* _levelUpCoordinator;
   MiniMapCoordinator* _miniMapCoordinator;
   NonModalSignInPromoCoordinator* _nonModalSignInPromoCoordinator;
+  NotificationsOptInCoordinator* _notificationsOptInCoordinator;
   PageActionMenuCoordinator* _pageActionMenuCoordinator;
   PageInfoCoordinator* _pageInfoCoordinator;
   ParentAccessCoordinator* _parentAccessCoordinator;
@@ -386,6 +404,7 @@ const char kContextPanelDismissedHistogram[] =
 - (void)clearPresentedState {
   [self hideActorOverlay];
   [self hideAddContacts];
+  [self stopAutofillAddCreditCardCoordinator];
   [self hideContextualDefaultBrowserPromo];
   [self dismissSaveCardBottomSheet];
   [self dismissEditAddressBottomSheet];
@@ -408,6 +427,7 @@ const char kContextPanelDismissedHistogram[] =
   [self dismissContextualPanelEntrypointIPH:NO];
   [self hideCountryCodePicker];
   [self hidePromo];
+  [self hideDeferredFirstRunPromo];
   [self dismissDockingPromo];
   if (IsDownloadListEnabled()) {
     [self hideDownloadList];
@@ -425,7 +445,7 @@ const char kContextPanelDismissedHistogram[] =
   [self dismissLevelUp];
   [self stopPassKitCoordinator];
   [self dismissPasskeyCreation];
-  [self dismissPasskeySuggestions];
+  [self dismissCredentialBottomSheet];
   [self stopPasskeyWelcomeScreenCoordinator];
   [self dismissPasskeyIncognitoInterstitial];
   [self dismissPasskeyEmbeddedReAuth];
@@ -435,6 +455,7 @@ const char kContextPanelDismissedHistogram[] =
   [self dismissPictureInPicture];
   [self hideMiniMap];
   [self stopNonModalSignInPromoCoordinator];
+  [self hideNotificationsOptIn];
   [self hidePageInfo];
   [self dismissPageActionMenuWithCompletion:nil];
   [self hideParentAccessBottomSheet];
@@ -488,6 +509,29 @@ const char kContextPanelDismissedHistogram[] =
 - (void)stopSharingSheet {
   [_sharingCoordinator stop];
   _sharingCoordinator = nil;
+}
+
+// Opens the downloads folder in the Files app.
+- (void)openDownloadsFolderInFilesApp {
+  NSURL* URL = GetFilesAppUrl();
+  if (!URL) {
+    return;
+  }
+
+  [[UIApplication sharedApplication] openURL:URL
+                                     options:@{}
+                           completionHandler:nil];
+
+  base::UmaHistogramEnumeration(
+      kOpenDownloadsPerProfileTypeHistogram,
+      profile_metrics::GetBrowserProfileType(_browser->GetProfile()));
+}
+
+// Stops the add credit card coordinator.
+- (void)stopAutofillAddCreditCardCoordinator {
+  [_addCreditCardCoordinator stop];
+  _addCreditCardCoordinator.delegate = nil;
+  _addCreditCardCoordinator = nil;
 }
 
 // Stops the passkey welcome screen coordinator.
@@ -691,6 +735,7 @@ const char kContextPanelDismissedHistogram[] =
     @protocol(ContextualDefaultBrowserPromoCommands),
     @protocol(DefaultBrowserGenericPromoCommands),
     @protocol(CountryCodePickerCommands),
+    @protocol(CredentialBottomSheetCommands),
     @protocol(DockingPromoCommands),
     @protocol(DownloadListCommands),
     @protocol(DriveFilePickerCommands),
@@ -702,6 +747,7 @@ const char kContextPanelDismissedHistogram[] =
     @protocol(LevelUpCommands),
     @protocol(MiniMapCommands),
     @protocol(NonModalSignInPromoCommands),
+    @protocol(NotificationsOptInCommands),
     @protocol(PageActionMenuCommands),
     @protocol(PageInfoCommands),
     @protocol(ParentAccessCommands),
@@ -1171,6 +1217,22 @@ const char kContextPanelDismissedHistogram[] =
   _autofillAIPrivateInferenceNoticeCoordinator = nil;
 }
 
+- (void)showAddCreditCard {
+  _addCreditCardCoordinator = [[AutofillAddCreditCardCoordinator alloc]
+      initWithBaseViewController:_baseViewController
+                         browser:_browser];
+  _addCreditCardCoordinator.delegate = self;
+  [_addCreditCardCoordinator start];
+}
+
+#pragma mark - AutofillAddCreditCardCoordinatorDelegate
+
+- (void)autofillAddCreditCardCoordinatorWantsToBeStopped:
+    (AutofillAddCreditCardCoordinator*)coordinator {
+  CHECK_EQ(coordinator, _addCreditCardCoordinator);
+  [self stopAutofillAddCreditCardCoordinator];
+}
+
 #pragma mark - CobaltCommands
 
 - (void)showCobalt {
@@ -1409,6 +1471,16 @@ const char kContextPanelDismissedHistogram[] =
   _contextualDefaultBrowserPromoCoordinator = nil;
 }
 
+#pragma mark - CredentialBottomSheetCommands
+
+- (void)dismissCredentialBottomSheet {
+  // Clear reference before calling `-stop` to prevent re-entrancy.
+  CredentialSuggestionBottomSheetCoordinator* coordinator =
+      _credentialSuggestionBottomSheetCoordinator;
+  _credentialSuggestionBottomSheetCoordinator = nil;
+  [coordinator stop];
+}
+
 #pragma mark - DefaultBrowserGenericPromoCommands
 
 - (void)hidePromo {
@@ -1443,6 +1515,11 @@ const char kContextPanelDismissedHistogram[] =
 }
 
 - (void)showDownloadList {
+  if (!IsDownloadListEnabled()) {
+    // Without the download list UI, downloads are shown in the Files app.
+    [self openDownloadsFolderInFilesApp];
+    return;
+  }
   if (_downloadListCoordinator) {
     [self hideDownloadList];
   }
@@ -1641,18 +1718,13 @@ const char kContextPanelDismissedHistogram[] =
 
 - (void)showPasskeySuggestionBottomSheet:
     (webauthn::IOSPasskeyClient::RequestInfo)requestInfo {
-  [_credentialSuggestionBottomSheetCoordinator stop];
+  [self dismissCredentialBottomSheet];
   _credentialSuggestionBottomSheetCoordinator =
       [[CredentialSuggestionBottomSheetCoordinator alloc]
           initWithBaseViewController:_baseViewController
                              browser:_browser
                          requestInfo:std::move(requestInfo)];
   [_credentialSuggestionBottomSheetCoordinator start];
-}
-
-- (void)dismissPasskeySuggestions {
-  [_credentialSuggestionBottomSheetCoordinator stop];
-  _credentialSuggestionBottomSheetCoordinator = nil;
 }
 
 - (void)showPasskeyWelcomeScreenForPurpose:
@@ -1724,7 +1796,7 @@ const char kContextPanelDismissedHistogram[] =
 
   if ([_credentialSuggestionBottomSheetCoordinator
           hasPendingRequest:requestInfo]) {
-    [self dismissPasskeySuggestions];
+    [self dismissCredentialBottomSheet];
     return;
   }
 
@@ -1854,6 +1926,27 @@ const char kContextPanelDismissedHistogram[] =
   // TODO(crbug.com/555077798): Replace this by command protocol.
   CHECK_EQ(_nonModalSignInPromoCoordinator, coordinator);
   [self stopNonModalSignInPromoCoordinator];
+}
+
+#pragma mark - NotificationsOptInCommands
+
+- (void)showNotificationsOptInFromAccessPoint:
+            (NotificationOptInAccessPoint)accessPoint
+                           baseViewController:
+                               (UIViewController*)baseViewController {
+  [_notificationsOptInCoordinator stop];
+
+  _notificationsOptInCoordinator = [[NotificationsOptInCoordinator alloc]
+      initWithBaseViewController:baseViewController
+                         browser:_browser];
+  _notificationsOptInCoordinator.accessPoint = accessPoint;
+
+  [_notificationsOptInCoordinator start];
+}
+
+- (void)hideNotificationsOptIn {
+  [_notificationsOptInCoordinator stop];
+  _notificationsOptInCoordinator = nil;
 }
 
 #pragma mark - PageActionMenuCommands
@@ -2220,7 +2313,8 @@ const char kContextPanelDismissedHistogram[] =
 
 - (void)showAccountSwitchingPromo {
   id<SystemIdentity> targetIdentity =
-      [AccountSwitchingPromoSceneAgent agentFromScene:_browser->GetSceneState()]
+      [AccountSwitchingPromoProfileAgent
+          agentFromProfile:_browser->GetSceneState().profileState]
           .targetIdentity;
   if (!targetIdentity) {
     [_promosManagerCoordinator promoWasDismissed];
@@ -2264,6 +2358,23 @@ const char kContextPanelDismissedHistogram[] =
   [credentialProviderPromoHandler
       showCredentialProviderPromoWithTrigger:trigger
                              promosUIHandler:_promosManagerCoordinator];
+}
+
+- (void)showDeferredFirstRunPromo {
+  CHECK(!_browser->GetProfile()->IsOffTheRecord());
+  if (_deferredFirstRunCoordinator) {
+    return;
+  }
+  _deferredFirstRunCoordinator = [[DeferredFirstRunCoordinator alloc]
+      initWithBaseViewController:_baseViewController
+                         browser:_browser];
+  _deferredFirstRunCoordinator.promosUIHandler = _promosManagerCoordinator;
+  [_deferredFirstRunCoordinator start];
+}
+
+- (void)hideDeferredFirstRunPromo {
+  [_deferredFirstRunCoordinator stop];
+  _deferredFirstRunCoordinator = nil;
 }
 
 #pragma mark - QuickDeleteCommands
@@ -2540,11 +2651,18 @@ const char kContextPanelDismissedHistogram[] =
 
 #pragma mark - SharedTabGroupLastTabAlertCommands helpers
 
-// Runs `leaveOrDeleteCompletion`. If not nil, calls it with `kSuccess`.
+// Starts the `CollaborationService` leave-or-delete flow for `group`,
+// confirming it right away as the user already confirmed through the alert.
+// No-op if `group` was deleted while the alert was presented (`nullptr`).
 // TODO(crbug.com/545566706): This should be done in
 // TabGroupConfirmationCoordinator if possible.
 - (void)runLeaveOrDeleteCompletion:(const TabGroup*)group
                     viewController:(UIViewController*)viewController {
+  if (!group) {
+    _lastTabClosingAlert = nil;
+    return;
+  }
+
   __weak BrowserModalHost* weakSelf = self;
   base::OnceCallback<void(
       collaboration::CollaborationControllerDelegate::ResultCallback)>
@@ -2580,13 +2698,19 @@ const char kContextPanelDismissedHistogram[] =
   _lastTabClosingAlert = nil;
 }
 
-// Replaces the last tab with a New Tab Page (NTP).
+// Replaces the last tab with a New Tab Page (NTP). No-op if `group` was
+// deleted (`nullptr`), or is not part of this browser's `WebStateList`.
 // TODO(crbug.com/545566706): This should be done in
 // TabGroupConfirmationCoordinator if possible.
 - (void)runKeepGroup:(const TabGroup*)group lastTabID:(web::WebStateID)tabID {
+  WebStateList* webStateList = _browser->GetWebStateList();
+  if (!group || !webStateList->ContainsGroup(group)) {
+    _lastTabClosingAlert = nil;
+    return;
+  }
+
   TabGroupService* groupService =
       TabGroupServiceFactory::GetForProfile(_browser->GetProfile());
-  WebStateList* webStateList = _browser->GetWebStateList();
   std::unique_ptr<web::WebState> webState =
       groupService->WebStateToAddToEmptyGroup();
   webStateList->InsertWebState(

@@ -79,7 +79,7 @@ TEST_F(ScopedCreditCardAccessManagersObservationTest,
 
   observation.Observe(&autofill_client());
   CreateAndActivateAutofillDriver();
-  CreateAndActivateAutofillDriver();
+  CreateAndActivateAutofillDriver({.parent = &autofill_driver(0)});
 
   EXPECT_CALL(observer,
               OnCreditCardAccessManagerDestroyed(

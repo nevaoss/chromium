@@ -9,8 +9,13 @@
 #include <optional>
 #include <string>
 
+#include "base/feature_list.h"
 #include "base/functional/callback_forward.h"
 #include "chrome/browser/notifications/notification_platform_bridge.h"
+
+// Enables attributing Linux FDO notifications from installed web apps to the
+// web app's desktop entry, name, and icon.
+BASE_DECLARE_FEATURE(kLinuxWebAppNotificationAttribution);
 
 class NotificationPlatformBridgeLinuxImpl;
 
@@ -42,6 +47,8 @@ class NotificationPlatformBridgeLinux : public NotificationPlatformBridge {
       const GURL& origin,
       GetDisplayedNotificationsCallback callback) const override;
   void SetReadyCallback(NotificationBridgeReadyCallback callback) override;
+  base::CallbackListSubscription AddAvailableCallback(
+      base::RepeatingClosure callback) override;
   void DisplayServiceShutDown(Profile* profile) override;
 
  private:

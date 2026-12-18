@@ -32,6 +32,7 @@
 #include "chrome/browser/extensions/menu_manager_factory.h"
 #include "chrome/browser/extensions/test_extension_environment.h"
 #include "chrome/browser/glic/public/glic_enabling.h"
+#include "chrome/browser/glic/public/provider_features.h"
 #include "chrome/browser/indigo/indigo_metrics.h"
 #include "chrome/browser/indigo/indigo_page_action_controller.h"
 #include "chrome/browser/navigation_predictor/navigation_predictor_keyed_service.h"
@@ -919,6 +920,21 @@ TEST_F(RenderViewContextMenuPrefsTest, LoadBrokenImage) {
   AppendImageItems(menu.get());
 
   ASSERT_TRUE(menu->IsItemPresent(IDC_CONTENT_CONTEXT_LOAD_IMAGE));
+}
+
+// "Open video in new tab" must be disabled when the media URL is invalid, e.g.
+// a data: URL too long to be sent over Mojo.
+TEST_F(RenderViewContextMenuPrefsTest, OpenVideoInNewTabInvalidSrcUrl) {
+  content::ContextMenuParams params = CreateParams(MenuItem::VIDEO);
+  params.media_flags |= blink::ContextMenuData::kMediaCanSave;
+  auto menu = std::make_unique<TestRenderViewContextMenu>(
+      *web_contents()->GetPrimaryMainFrame(), params);
+  EXPECT_TRUE(menu->IsCommandIdEnabled(IDC_CONTENT_CONTEXT_OPENAVNEWTAB));
+
+  params.src_url = GURL();
+  menu = std::make_unique<TestRenderViewContextMenu>(
+      *web_contents()->GetPrimaryMainFrame(), params);
+  EXPECT_FALSE(menu->IsCommandIdEnabled(IDC_CONTENT_CONTEXT_OPENAVNEWTAB));
 }
 
 TEST_F(RenderViewContextMenuPrefsTest,

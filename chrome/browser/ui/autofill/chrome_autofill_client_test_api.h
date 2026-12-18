@@ -16,7 +16,6 @@
 #include "chrome/browser/ui/autofill/autofill_suggestion_controller.h"
 #include "chrome/browser/ui/autofill/chrome_autofill_client.h"
 #include "components/autofill/content/browser/content_autofill_client.h"
-#include "content/public/browser/web_contents_observer.h"
 
 #if BUILDFLAG(IS_ANDROID)
 #include "components/autofill/core/browser/ui/autofill_tapjacking_protector.h"
@@ -31,6 +30,7 @@ class WebContents;
 namespace autofill {
 
 #if BUILDFLAG(IS_ANDROID)
+class AutofillAiAttributionVerificationSheetBridge;
 class AutofillSnackbarControllerImpl;
 #endif  // BUILDFLAG(IS_ANDROID)
 class EmailVerificationController;
@@ -78,10 +78,6 @@ class ChromeAutofillClientTestApi {
       delete;
   ~ChromeAutofillClientTestApi() = default;
 
-  content::WebContentsObserver& at_memory_copy_paste_observer() {
-    return client_->at_memory_copy_paste_observer_;
-  }
-
   EmailVerificationController* email_verification_controller() {
     return client_->email_verification_controller_.get();
   }
@@ -104,6 +100,9 @@ class ChromeAutofillClientTestApi {
   }
 
 #if BUILDFLAG(IS_ANDROID)
+  void set_autofill_ai_attribution_verification_sheet_bridge(
+      std::unique_ptr<AutofillAiAttributionVerificationSheetBridge> bridge);
+
   void set_autofill_snackbar_controller(
       std::unique_ptr<AutofillSnackbarControllerImpl> controller);
 

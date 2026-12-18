@@ -68,6 +68,9 @@ BASE_FEATURE(kIPHCriticalActionAppMenuFeature,
 BASE_FEATURE(kIPHCriticalActionFilterChipFeature,
              "IPH_CriticalActionFilterChip",
              base::FEATURE_ENABLED_BY_DEFAULT);
+BASE_FEATURE(kIPHDelightDinoBookmarkFeature,
+             "IPH_DelightDinoBookmark",
+             base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kIPHDesktopSharedHighlightingFeature,
              "IPH_DesktopSharedHighlighting",
              base::FEATURE_DISABLED_BY_DEFAULT);
@@ -593,9 +596,6 @@ BASE_FEATURE(kIPHGestureUserEducation,
 BASE_FEATURE(kIPHGlicPromoAndroidFeature,
              "IPH_GlicPromoAndroid",
              base::FEATURE_ENABLED_BY_DEFAULT);
-BASE_FEATURE(kIPHIdentityDiscFeature,
-             "IPH_IdentityDisc",
-             base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kIPHIncognitoIndicatorCloseAllWindows,
              "IPH_IncognitoIndicatorCloseAllWindows",
              base::FEATURE_ENABLED_BY_DEFAULT);
@@ -1050,9 +1050,6 @@ BASE_FEATURE(kIPHiOSActiveDaysTrackingFeature,
 
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_APPLE) || BUILDFLAG(IS_LINUX) || \
     BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_FUCHSIA)
-BASE_FEATURE(kIPHAutofillAtMemoryFeature,
-             "IPH_AutofillAtMemory",
-             base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kIPHAutofillBnplAffirmOrZipSuggestionFeature,
              "IPH_AutofillBnplAffirmOrZipSuggestion",
              base::FEATURE_ENABLED_BY_DEFAULT);
@@ -1097,9 +1094,14 @@ BASE_FEATURE(kIPHAutofillEnableLoyaltyCardsFeature,
 BASE_FEATURE(kIPHAutofillOmniboxPaymentChipFeature,
              "IPH_AutofillOmniboxPaymentChip",
              base::FEATURE_ENABLED_BY_DEFAULT);
+// TODO(crbug.com/584827355): Revisit whether to show this IPH. When the promo
+// code field is outside the viewport, the bubble is anchored at the top left of
+// the page, because `AutofillFieldPromoViewImpl` shows it even if the field
+// bounds do not intersect the web contents bounds. Likely fix: don't show the
+// IPH if that intersection is empty.
 BASE_FEATURE(kIPHAutofillWalletDirectOffersFeature,
              "IPH_AutofillWalletDirectOffers",
-             base::FEATURE_ENABLED_BY_DEFAULT);
+             base::FEATURE_DISABLED_BY_DEFAULT);
 #endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_APPLE) ||
         // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) ||
         // BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_FUCHSIA)

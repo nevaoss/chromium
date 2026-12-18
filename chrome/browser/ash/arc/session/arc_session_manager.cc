@@ -135,7 +135,8 @@ void MaybeUpdateOptInCancelUMA(const ArcSupportHost* support_host) {
 //   the user.
 // Some tests require the Play Store to be shown and forces this using chromeos
 // switch kArcForceShowPlayStoreApp.
-bool ShouldLaunchPlayStoreApp(Profile* profile,
+bool ShouldLaunchPlayStoreApp(PrefService& local_state,
+                              const Profile* profile,
                               bool oobe_or_assistant_wizard_start) {
   if (!IsPlayStoreAvailable()) {
     return false;
@@ -157,7 +158,7 @@ bool ShouldLaunchPlayStoreApp(Profile* profile,
     return false;
   }
 
-  if (ShouldStartArcSilentlyForManagedProfile(profile)) {
+  if (ShouldStartArcSilentlyForManagedProfile(local_state, profile)) {
     return false;
   }
 
@@ -512,6 +513,8 @@ ArcSessionManager::ArcSessionManager(
     std::unique_ptr<ArcSessionRunner> arc_session_runner,
     std::unique_ptr<AdbSideloadingAvailabilityDelegateImpl>
         adb_sideloading_availability_delegate,
+    ArcRequirementChecker::AndroidManagementCheckerFactory
+        android_management_checker_factory,
     ArcDlcInstaller* arc_dlc_installer)
     : local_state_(CHECK_DEREF(local_state)),
       application_locale_storage_(CHECK_DEREF(application_locale_storage)),
@@ -520,11 +523,14 @@ ArcSessionManager::ArcSessionManager(
       adb_sideloading_availability_delegate_(
           std::move(adb_sideloading_availability_delegate)),
       android_management_checker_factory_(
-          ArcRequirementChecker::GetDefaultAndroidManagementCheckerFactory()),
+          std::move(android_management_checker_factory)),
       arc_dlc_installer_(arc_dlc_installer),
       attempt_restart_callback_(base::BindRepeating(
           []() { session_manager::SessionManager::Get()->RequestRestart(); })) {
   if (!metrics_service_) {
+    CHECK_IS_TEST();
+  }
+  if (!android_management_checker_factory_) {
     CHECK_IS_TEST();
   }
 
@@ -722,7 +728,7 @@ void ArcSessionManager::OnProvisioningFinished(
     const bool was_provisioning_initiated_from_oobe =
         prefs->GetBoolean(prefs::kArcProvisioningInitiatedFromOobe);
 
-    if (ShouldLaunchPlayStoreApp(profile_,
+    if (ShouldLaunchPlayStoreApp(local_state_.get(), profile_,
                                  was_provisioning_initiated_from_oobe)) {
       playstore_launcher_ = std::make_unique<ArcAppLauncher>(
           profile_, kPlayStoreAppId,
@@ -1283,7 +1289,7 @@ void ArcSessionManager::RequestEnableImpl() {
   // the initial request.
   // |prefs::kArcProvisioningInitiatedFromOobe| is reset when provisioning is
   // done or ARC is opted out.
-  const bool opt_in_start = IsArcOobeOptInActive();
+  const bool opt_in_start = IsArcOobeOptInActive(local_state_.get());
   const bool signed_in = IsArcProvisioned(profile_);
   if (opt_in_start) {
     prefs->SetBoolean(prefs::kArcProvisioningInitiatedFromOobe, true);
@@ -1303,7 +1309,7 @@ void ArcSessionManager::RequestEnableImpl() {
       signed_in || should_start_arc_without_user_interaction;
   // When ARC is blocked because of filesystem compatibility, do not proceed
   // to starting ARC nor follow further state transitions.
-  if (IsArcBlockedDueToIncompatibleFileSystem(profile_)) {
+  if (IsArcBlockedDueToIncompatibleFileSystem(local_state_.get(), profile_)) {
     // If the next step was the ToS negotiation, show a notification instead.
     // Otherwise, be silent now. Users are notified when clicking ARC app icons.
     if (!skip_terms_of_service_negotiation && g_ui_enabled) {
@@ -1516,7 +1522,7 @@ void ArcSessionManager::MaybeStartTermsOfServiceNegotiation() {
   }
 
   bool is_terms_of_service_negotiation_needed = true;
-  if (!IsArcTermsOfServiceNegotiationNeeded(profile_)) {
+  if (!IsArcTermsOfServiceNegotiationNeeded(local_state_.get(), profile_)) {
     if (IsArcStatsReportingEnabled() &&
         !profile_->GetPrefs()->GetBoolean(prefs::kArcTermsAccepted)) {
       // Don't enable stats reporting for users who are not shown the reporting
@@ -1547,7 +1553,7 @@ void ArcSessionManager::MaybeStartTermsOfServiceNegotiation() {
       android_management_checker_factory_);
   requirement_checker_->AddObserver(this);
   requirement_checker_->StartRequirementChecks(
-      is_terms_of_service_negotiation_needed,
+      local_state_.get(), is_terms_of_service_negotiation_needed,
       base::BindOnce(&ArcSessionManager::OnRequirementChecksDone,
                      weak_ptr_factory_.GetWeakPtr()));
 }

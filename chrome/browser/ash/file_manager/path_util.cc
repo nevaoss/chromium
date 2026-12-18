@@ -8,17 +8,13 @@
 #include <string_view>
 #include <utility>
 
-#include "ash/constants/ash_switches.h"
 #include "base/barrier_closure.h"
 #include "base/base64.h"
-#include "base/base_paths.h"
 #include "base/check.h"
 #include "base/check_is_test.h"
 #include "base/check_op.h"
 #include "base/functional/bind.h"
-#include "base/nix/xdg_util.h"
 #include "base/no_destructor.h"
-#include "base/path_service.h"
 #include "base/pickle.h"
 #include "base/strings/escape.h"
 #include "base/strings/strcat.h"
@@ -26,7 +22,6 @@
 #include "base/strings/string_util.h"
 #include "base/strings/stringprintf.h"
 #include "base/strings/utf_string_conversions.h"
-#include "base/system/sys_info.h"
 #include "chrome/browser/ash/arc/fileapi/arc_documents_provider_root.h"
 #include "chrome/browser/ash/arc/fileapi/arc_documents_provider_root_map.h"
 #include "chrome/browser/ash/arc/fileapi/arc_media_view_util.h"
@@ -96,10 +91,7 @@ constexpr char kCrostiniMapFusebox[] = "Fusebox";
 constexpr char kCrostiniMapTeamDrives[] = "SharedDrives";
 constexpr char kCrostiniMapSharedWithMe[] = "SharedWithMe";
 constexpr char kCrostiniMapShortcutsSharedWithMe[] = "ShortcutsSharedWithMe";
-constexpr char kFolderNameDownloads[] = "Downloads";
-constexpr char kFolderNameMyFiles[] = "MyFiles";
 constexpr char kFolderNameCamera[] = "Camera";
-constexpr char kFolderNameShareCache[] = "ShareCache";
 constexpr char kDisplayNameGoogleDrive[] = "Google Drive";
 constexpr char kDisplayNameMicrosoftOneDrive[] = "Microsoft OneDrive";
 constexpr char kDriveFsDirComputers[] = "Computers";
@@ -148,28 +140,6 @@ void OnAllContentUrlsResolved(
   std::move(callback).Run(*urls, *paths_to_share);
 }
 
-// By default, in ChromeOS it uses the $profile_dir/MyFiles however,
-// for manual tests/development in linux-chromeos it uses $HOME/Downloads for
-// chrome binary and a temp dir for browser tests. The flag
-// `--use-myfiles-in-user-data-dir-for-testing` forces the ChromeOS pattern,
-// even for non-ChromeOS environments.
-// `user` may be nullptr, if the Profile is not associated with any user.
-bool ShouldMountPrimaryUserDownloads(const user_manager::User* user) {
-  if (base::CommandLine::ForCurrentProcess()->HasSwitch(
-          ash::switches::kUseMyFilesInUserDataDirForTesting)) {
-    return false;
-  }
-
-  if (!base::SysInfo::IsRunningOnChromeOS() &&
-      user_manager::UserManager::IsInitialized()) {
-    const user_manager::User* const primary_user =
-        user_manager::UserManager::Get()->GetPrimaryUser();
-    return user == primary_user;
-  }
-
-  return false;
-}
-
 // Returns the User associated with the `profile`. Returns nullptr if not
 // found, e.g., `profile` is not a user Profile.
 // This is used only by the deprecated Profile* variants of the functions.
@@ -178,14 +148,6 @@ const user_manager::User* FindUserByProfile(Profile* profile) {
     return nullptr;
   }
   return ash::BrowserContextHelper::Get()->GetUserByBrowserContext(profile);
-}
-
-// Returns the path to the `user`'s data directory.
-// The user's home directory must be mounted.
-FilePath GetUserDataDirectory(const user_manager::User& user) {
-  std::optional<FilePath> path = user.GetPath();
-  CHECK(path) << "User's home directory is not yet mounted";
-  return *std::move(path);
 }
 
 // Extracts the Drive path from the given path located under the legacy Drive
@@ -305,57 +267,6 @@ std::optional<int> MyFilesFolderToMessageId(std::string folder) {
   return std::nullopt;
 }
 
-// `user` may be nullptr, if the Profile is not associated with any user.
-std::string GetMountPointName(const user_manager::User* user,
-                              std::string_view folder_name) {
-  // To distinguish profiles in multi-profile session, we append user name hash
-  // to folder_name. Note that some profiles (like login or test profiles)
-  // are not associated with an user account. In that case, no suffix is added
-  // because such a profile never belongs to a multi-profile session.
-  const std::string id = user ? "-" + user->username_hash() : "";
-  return base::EscapeQueryParamValue(base::StrCat({folder_name, id}), false);
-}
-
-// Returns the overridden path for the "MyFiles" folder, if any. Otherwise
-// returns std::nullopt.
-// `user` may be nullptr, if the Profile is not associated with any user.
-std::optional<FilePath> GetOverriddenMyFilesFolder(
-    const user_manager::User* user) {
-  // Check if FilesApp has a registered path already. This happens for tests.
-  FilePath path;
-  if (storage::ExternalMountPoints::GetSystemInstance()->GetRegisteredPath(
-          GetMountPointName(user, kFolderNameDownloads), &path)) {
-    return path;
-  }
-
-  // Return $HOME/Downloads as MyFiles folder.
-  if (ShouldMountPrimaryUserDownloads(user)) {
-    return GetDefaultDownloadDirectoryForLinuxChromeOS();
-  }
-
-  return std::nullopt;
-}
-
-// Returns the overridden path for the "Downloads" folder, if any. Otherwise
-// returns std::nullopt.
-// `user` may be nullptr, if the Profile is not associated with any user.
-std::optional<FilePath> GetOverriddenDownloadsFolder(
-    const user_manager::User* user) {
-  // Check if FilesApp has a registered path already.  This happens for tests.
-  FilePath path;
-  if (storage::ExternalMountPoints::GetSystemInstance()->GetRegisteredPath(
-          GetMountPointName(user, kFolderNameDownloads), &path)) {
-    return path.AppendASCII(kFolderNameDownloads);
-  }
-
-  // Return $HOME/Downloads as Download folder.
-  if (ShouldMountPrimaryUserDownloads(user)) {
-    return GetDefaultDownloadDirectoryForLinuxChromeOS();
-  }
-
-  return std::nullopt;
-}
-
 // Returns the ID used in the crostini mount point name for `username_hash`.
 std::string GetCrostiniCryptohomeId(const std::string& username_hash) {
   // Empty id means we're running in a test.
@@ -429,47 +340,6 @@ const url::Origin& GetFilesAppOrigin() {
   return *origin;
 }
 
-const FilePath& GetDefaultDownloadDirectoryForLinuxChromeOS() {
-  CHECK(!base::SysInfo::IsRunningOnChromeOS());
-  static const base::NoDestructor<FilePath> path([] {
-    // The same as chrome::DIR_DEFAULT_DOWNLOADS on Linux.
-    FilePath downloads =
-        base::nix::GetXDGUserDirectory("DOWNLOAD", kFolderNameDownloads);
-
-    // Avoid $HOME and the desktop directory, similar to
-    // DownloadPrefs::GetDefaultDownloadDirectory().
-    const FilePath home = base::PathService::CheckedGet(base::DIR_HOME);
-    const FilePath desktop =
-        base::PathService::CheckedGet(base::DIR_USER_DESKTOP);
-    if (downloads == home || downloads == desktop) {
-      // The same as chrome::DIR_DEFAULT_DOWNLOADS_SAFE on Linux.
-      downloads = home.AppendASCII(kFolderNameDownloads);
-    }
-    return downloads;
-  }());
-  return *path;
-}
-
-FilePath GetDownloadsFolder(const user_manager::User& user) {
-  if (std::optional<FilePath> path = GetOverriddenDownloadsFolder(&user)) {
-    return *std::move(path);
-  }
-
-  // Return <cryptohome>/MyFiles/Downloads.
-  return GetUserDataDirectory(user)
-      .AppendASCII(kFolderNameMyFiles)
-      .AppendASCII(kFolderNameDownloads);
-}
-
-FilePath GetMyFilesFolder(const user_manager::User& user) {
-  if (std::optional<FilePath> path = GetOverriddenMyFilesFolder(&user)) {
-    return *std::move(path);
-  }
-
-  // Return <cryptohome>/MyFiles.
-  return GetUserDataDirectory(user).AppendASCII(kFolderNameMyFiles);
-}
-
 FilePath GetDownloadsFolderForProfile(Profile* profile) {
   const user_manager::User* const user = FindUserByProfile(profile);
   if (user) {
@@ -479,25 +349,23 @@ FilePath GetDownloadsFolderForProfile(Profile* profile) {
     // In production, the user's home directory is always mounted before the
     // user's Profile is created.
     CHECK_IS_TEST();
+    if (std::optional<FilePath> path = GetOverriddenDownloadsFolder(*user)) {
+      return *std::move(path);
+    }
+  } else {
+    // In production, Profiles not associated with any user are Ash internal
+    // Profiles, such as the sign-in Profile, and the callers filter them out.
+    // TODO(crbug.com/579585875): Fix the tests using such Profiles, and remove
+    // this fallback.
+    CHECK_IS_TEST(base::NotFatalUntil::M163);
+    // Check if FilesApp has a registered path already. This happens for tests.
+    FilePath path;
+    if (storage::ExternalMountPoints::GetSystemInstance()->GetRegisteredPath(
+            kFolderNameDownloads, &path)) {
+      return path.AppendASCII(kFolderNameDownloads);
+    }
   }
 
-  // Fallback for the case where `profile` is not associated with a user.
-  // TODO(crbug.com/579585875): This is still reachable in production with
-  // non-user Profiles, such as the sign-in Profile and the lock screen
-  // Profile, from:
-  // - DownloadPrefs::DownloadPrefs() via
-  //   DownloadPrefs::GetDefaultDownloadDirectoryForProfile(). DownloadPrefs is
-  //   created for such Profiles too (DownloadCoreServiceFactory supports Ash
-  //   internal Profiles), e.g. when a download is attempted in the GAIA/SAML
-  //   webview or the captive portal sign-in dialog on the login screen.
-  // - BelongsToOtherProfile() in
-  //   chrome/browser/ash/extensions/file_manager/private_api_file_system.cc,
-  //   which iterates over all the loaded Profiles, including the sign-in
-  //   Profile.
-  // Fix the callers, then replace this with CHECK_IS_TEST().
-  if (std::optional<FilePath> path = GetOverriddenDownloadsFolder(user)) {
-    return *std::move(path);
-  }
   return profile->GetPath()
       .AppendASCII(kFolderNameMyFiles)
       .AppendASCII(kFolderNameDownloads);
@@ -512,27 +380,23 @@ FilePath GetMyFilesFolderForProfile(Profile* profile) {
     // In production, the user's home directory is always mounted before the
     // user's Profile is created.
     CHECK_IS_TEST();
+    if (std::optional<FilePath> path = GetOverriddenMyFilesFolder(*user)) {
+      return *std::move(path);
+    }
+  } else {
+    // In production, Profiles not associated with any user are Ash internal
+    // Profiles, such as the sign-in Profile, and the callers filter them out.
+    // TODO(crbug.com/579585875): Fix the tests using such Profiles, and remove
+    // this fallback.
+    CHECK_IS_TEST(base::NotFatalUntil::M163);
+    // Check if FilesApp has a registered path already. This happens for tests.
+    FilePath path;
+    if (storage::ExternalMountPoints::GetSystemInstance()->GetRegisteredPath(
+            kFolderNameDownloads, &path)) {
+      return path;
+    }
   }
 
-  // Fallback for the case where `profile` is not associated with a user.
-  // TODO(crbug.com/579585875): This is still reachable in production with
-  // non-user Profiles, such as the sign-in Profile and the lock screen
-  // Profile, from:
-  // - BelongsToOtherProfile() in
-  //   chrome/browser/ash/extensions/file_manager/private_api_file_system.cc,
-  //   which iterates over all the loaded Profiles, including the sign-in
-  //   Profile.
-  // - SharesheetClient::Share() in
-  //   chrome/browser/webshare/chromeos/sharesheet_client.cc, which uses the
-  //   Profile of the web page calling navigator.share() with files, e.g. the
-  //   SAML IdP page in the GAIA webview on the login screen.
-  // Also, DownloadPrefs::SanitizeDownloadTargetPath() and
-  // MigratePathFromOldFormat() (called by DownloadPrefs) do not guard against
-  // non-user Profiles, though no concrete production path was found.
-  // Fix the callers, then replace this with CHECK_IS_TEST().
-  if (std::optional<FilePath> path = GetOverriddenMyFilesFolder(user)) {
-    return *std::move(path);
-  }
   return profile->GetPath().AppendASCII(kFolderNameMyFiles);
 }
 
@@ -597,27 +461,17 @@ bool MigrateToDriveFs(Profile* profile,
       ExtractLegacyDrivePath(old_path), new_path);
 }
 
-std::string GetDownloadsMountPointName(const user_manager::User& user) {
-  return GetMountPointName(&user, kFolderNameDownloads);
-}
-
 std::string GetDownloadsMountPointName(Profile* profile) {
   if (const user_manager::User* const user = FindUserByProfile(profile)) {
     return GetDownloadsMountPointName(*user);
   }
 
-  // Fallback for the case where `profile` is not associated with a user.
-  // TODO(crbug.com/579585875): This is still reachable in production with
-  // non-user Profiles, such as the sign-in Profile and the lock screen
-  // Profile, from BelongsToOtherProfile() in
-  // chrome/browser/ash/extensions/file_manager/private_api_file_system.cc,
-  // which iterates over all the loaded Profiles, including the sign-in
-  // Profile. Fix the caller, then replace this with CHECK_IS_TEST().
-  return GetMountPointName(nullptr, kFolderNameDownloads);
-}
-
-std::string GetShareCacheMountPointName(const user_manager::User& user) {
-  return GetMountPointName(&user, kFolderNameShareCache);
+  // In production, Profiles not associated with any user are Ash internal
+  // Profiles, such as the sign-in Profile, and the callers filter them out.
+  // TODO(crbug.com/579585875): Fix the tests using such Profiles, and remove
+  // this fallback.
+  CHECK_IS_TEST(base::NotFatalUntil::M163);
+  return kFolderNameDownloads;
 }
 
 std::string GetShareCacheMountPointName(Profile* profile) {
@@ -625,14 +479,12 @@ std::string GetShareCacheMountPointName(Profile* profile) {
     return GetShareCacheMountPointName(*user);
   }
 
-  // Fallback for the case where `profile` is not associated with a user.
-  // TODO(crbug.com/579585875): This is still reachable in production with
-  // non-user Profiles, such as the sign-in Profile and the lock screen
-  // Profile, from BelongsToOtherProfile() in
-  // chrome/browser/ash/extensions/file_manager/private_api_file_system.cc,
-  // which iterates over all the loaded Profiles, including the sign-in
-  // Profile. Fix the caller, then replace this with CHECK_IS_TEST().
-  return GetMountPointName(nullptr, kFolderNameShareCache);
+  // In production, Profiles not associated with any user are Ash internal
+  // Profiles, such as the sign-in Profile, and the callers filter them out.
+  // TODO(crbug.com/579585875): Fix the tests using such Profiles, and remove
+  // this fallback.
+  CHECK_IS_TEST(base::NotFatalUntil::M163);
+  return kFolderNameShareCache;
 }
 
 std::string GetAndroidFilesMountPointName() {
@@ -678,13 +530,11 @@ std::string GetCrostiniMountPointName(Profile* profile) {
     return GetCrostiniMountPointName(*user);
   }
 
-  // Fallback for the case where `profile` is not associated with a user.
-  // TODO(crbug.com/579585875): This is still reachable in production with
-  // non-user Profiles, such as the sign-in Profile and the lock screen
-  // Profile, from BelongsToOtherProfile() in
-  // chrome/browser/ash/extensions/file_manager/private_api_file_system.cc,
-  // which iterates over all the loaded Profiles, including the sign-in
-  // Profile. Fix the caller, then replace this with CHECK_IS_TEST().
+  // In production, Profiles not associated with any user are Ash internal
+  // Profiles, such as the sign-in Profile, and the callers filter them out.
+  // TODO(crbug.com/579585875): Fix the tests using such Profiles, and remove
+  // this fallback.
+  CHECK_IS_TEST(base::NotFatalUntil::M163);
   // crostini_<hash>_termina_penguin
   return base::JoinString(
       {"crostini", crostini::CryptohomeIdForProfile(profile),

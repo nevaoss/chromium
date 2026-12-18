@@ -84,14 +84,15 @@ using jni_zero::ScopedJavaLocalRef;
 void RecordAlternativeNameSeparatorUsage(
     const AutofillProfile& profile,
     const AutofillProfile* existing_profile) {
+  const base::i18n::LanguageTag& app_locale =
+      g_browser_process->GetFeatures()->application_locale_storage()->GetTag();
   const std::u16string existing_alternative_name =
       existing_profile
-          ? existing_profile->GetInfo(ALTERNATIVE_FULL_NAME,
-                                      g_browser_process->GetApplicationLocale())
+          ? existing_profile->GetInfo(ALTERNATIVE_FULL_NAME, app_locale)
           : std::u16string();
 
-  const std::u16string saved_alternative_name = profile.GetInfo(
-      ALTERNATIVE_FULL_NAME, g_browser_process->GetApplicationLocale());
+  const std::u16string saved_alternative_name =
+      profile.GetInfo(ALTERNATIVE_FULL_NAME, app_locale);
 
   if (!saved_alternative_name.empty() &&
       saved_alternative_name != existing_alternative_name) {
@@ -235,7 +236,7 @@ std::string PersonalDataManagerAndroid::SetProfile(
     const std::string& guid) {
   AutofillProfile profile = AutofillProfile::CreateFromJavaObject(
       jprofile, address_data_manager().GetProfileByGUID(guid),
-      g_browser_process->GetApplicationLocale());
+      g_browser_process->GetFeatures()->application_locale_storage()->GetTag());
 
   const bool use_existing_profile = !guid.empty();
   const AutofillProfile* existing_profile = nullptr;
@@ -260,7 +261,8 @@ std::string PersonalDataManagerAndroid::SetProfileToLocal(
   const AutofillProfile* target_profile =
       address_data_manager().GetProfileByGUID(guid);
   AutofillProfile profile = AutofillProfile::CreateFromJavaObject(
-      jprofile, target_profile, g_browser_process->GetApplicationLocale());
+      jprofile, target_profile,
+      g_browser_process->GetFeatures()->application_locale_storage()->GetTag());
 
   if (target_profile != nullptr) {
     address_data_manager().UpdateProfile(profile);
@@ -301,11 +303,11 @@ PersonalDataManagerAndroid::GetShippingAddressLabelForPaymentRequest(
 
   AutofillProfile profile = AutofillProfile::CreateFromJavaObject(
       jprofile, address_data_manager().GetProfileByGUID(guid),
-      g_browser_process->GetApplicationLocale());
+      g_browser_process->GetFeatures()->application_locale_storage()->GetTag());
 
   return profile.ConstructInferredLabel(
       label_fields, /*num_fields_to_use=*/label_fields.size(),
-      g_browser_process->GetApplicationLocale());
+      g_browser_process->GetFeatures()->application_locale_storage()->GetTag());
 }
 
 std::vector<ScopedJavaLocalRef<jobject>>
@@ -501,7 +503,7 @@ std::vector<std::u16string> PersonalDataManagerAndroid::GetProfileLabels(
       profiles,
       address_only ? std::make_optional(suggested_fields) : std::nullopt,
       /*excluded_fields=*/{NAME_FULL}, minimal_fields_shown,
-      g_browser_process->GetApplicationLocale());
+      g_browser_process->GetFeatures()->application_locale_storage()->GetTag());
 }
 
 // static

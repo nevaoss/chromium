@@ -1351,10 +1351,6 @@ are declared in tools/grit/grit_args.gni.
       </if>
 
       <if expr="not use_titlecase">
-        <!-- TODO(481979475): remove non translateable flag  -->
-        <message name="IDS_CONTENT_CONTEXT_AUTOFILL_FALLBACK_AT_MEMORY" desc="Main action pattern for enhanced autofill. It functions as a concise command in the content area context menu explaining that Chrome will locate relevant information and insert it into a form." translateable="false">
-          Find and fill
-        </message>
         <message name="IDS_CONTENT_CONTEXT_PLUGIN_RUN" desc="The name of the Run command on the blocked plugin context menu">
           Run this plugin
         </message>
@@ -1363,10 +1359,6 @@ are declared in tools/grit/grit_args.gni.
         </message>
       </if>
       <if expr="use_titlecase">
-        <!-- TODO(481979475): remove non translateable flag  -->
-        <message name="IDS_CONTENT_CONTEXT_AUTOFILL_FALLBACK_AT_MEMORY" desc="In Title Case: Main action pattern for enhanced autofill. It functions as a concise command in the content area context menu explaining that Chrome will locate relevant information and insert it into a form." translateable="false">
-          Find and Fill
-        </message>
         <message name="IDS_CONTENT_CONTEXT_PLUGIN_RUN" desc="In Title Case: The name of the Run command on the blocked plugin context menu">
           Run This Plugin
         </message>
@@ -1413,6 +1405,9 @@ are declared in tools/grit/grit_args.gni.
         </message>
         <message name="IDS_APP_MENU_SEARCH_TAB_GROUPS_HEADER" desc="Section header for tab group matches in the App Menu search results.">
           Tab groups
+        </message>
+        <message name="IDS_APP_MENU_SEARCH_IN_SETTINGS" desc="Label of the item at the bottom of the App Menu search results that opens the Settings page and searches it for the text the user typed in the App Menu search bar.">
+          Search for “<ph name="QUERY">$1<ex>query</ex></ph>” in settings
         </message>
         <message name="IDS_APP_MENU_SEARCH_SECONDARY_TEXT_WITH_VALUE" desc="Secondary line shown under an App Menu search result, combining the name of the submenu the item came from with a live value. For the zoom in/out results the value is the current page zoom level and updates as the user zooms. In English the two parts are separated by a hyphen with a space on either side; use whichever separator is customary in your language.">
           <ph name="CONTEXT">$1<ex>Zoom</ex></ph> - <ph name="VALUE">$2<ex>110%</ex></ph>
@@ -10467,6 +10462,9 @@ Keep your key file in a safe place. You will need it to create new versions of y
       <message name="IDS_READING_LIST_ENTRY_POINT_PROMO" desc="Text shown on promotional UI to encourage users to add a tab to their reading list">
         To add this page to your reading list, click the Bookmark icon
       </message>
+      <message name="IDS_DELIGHT_DINO_BOOKMARK_IPH_TITLE" desc="Title text shown on the in-product help bubble after losing the offline Dino game, encouraging the user to bookmark the game." translateable="false">
+        Play anytime
+      </message>
       <message name="IDS_DESKTOP_PWA_INSTALL_PROMO" desc="Text shown on promotional UI appearing next to the PWA install icon">
         To get back here quickly, install <ph name="APP_NAME">$1<ex>Google Maps</ex></ph> by clicking the install button
       </message>
@@ -13793,60 +13791,74 @@ This can include information about installed software, files, your browser, the 
         </message>
 
         <!-- Smart Account Switching Startup Prompt & Confirmation Bubble Strings -->
-        <!-- TODO(crbug.com/590057691): Finalize copy with UXW, remove translateable="false", and add translation screenshots. -->
-        <message name="IDS_ACCOUNT_SWITCHING_IN_PROFILE_BUBBLE_TITLE_WITH_DEVICE" translateable="false" desc="Title of the Smart Account Switching startup prompt bubble (in-profile switch) when the recommended account is active on another known device.">
-          Pick up where you left off on <ph name="DEVICE">$1<ex>your phone</ex></ph>
+        <message name="IDS_ACCOUNT_SWITCHING_IN_PROFILE_BUBBLE_DESC" desc="Second body paragraph of the Smart Account Switching startup prompt bubble (in-profile switch) informing the user they will switch to the recommended account in the current window.">
+          Switch to <ph name="USER_EMAIL_ADDRESS">$1<ex>camille.c.walsh2@gmail.com</ex></ph> in this window. Your current tabs stay open.
         </message>
-        <message name="IDS_ACCOUNT_SWITCHING_IN_PROFILE_BUBBLE_TITLE" translateable="false" desc="Title of the Smart Account Switching startup prompt bubble (in-profile switch) when no specific other device form factor is available.">
-          Pick up where you left off
+        <message name="IDS_ACCOUNT_SWITCHING_NEW_PROFILE_BUBBLE_DESC" desc="Second body paragraph of the Smart Account Switching startup prompt bubble (new profile) informing the user they will use the recommended account in a new profile window.">
+          Use <ph name="USER_EMAIL_ADDRESS">$1<ex>camille.c.walsh2@gmail.com</ex></ph> in a new profile window. Your current tabs stay open.
         </message>
-        <message name="IDS_ACCOUNT_SWITCHING_NEW_PROFILE_BUBBLE_TITLE_WITH_DEVICE" translateable="false" desc="Title of the Smart Account Switching startup prompt bubble (new profile) when the recommended account is active on another known device.">
-          Pick up where you left off on <ph name="DEVICE">$1<ex>your phone</ex></ph>
+        <message name="IDS_ACCOUNT_SWITCHING_BUBBLE_EXISTING_ACCOUNT_HEADER" desc="Header label above the current primary account card in the Smart Account Switching startup prompt bubble.">
+          Existing
         </message>
-        <message name="IDS_ACCOUNT_SWITCHING_NEW_PROFILE_BUBBLE_TITLE" translateable="false" desc="Title of the Smart Account Switching startup prompt bubble (new profile) when no specific other device form factor is available.">
-          Pick up where you left off
+        <message name="IDS_ACCOUNT_SWITCHING_BUBBLE_RECOMMENDED_ACCOUNT_HEADER" desc="Header label above the recommended account card in the Smart Account Switching startup prompt bubble.">
+          Recommended
+        </message>
+        <message name="IDS_ACCOUNT_SWITCHING_BUBBLE_RECOMMENDED_TOOLTIP" desc="Tooltip shown when hovering over the info icon next to the Recommended header in the Smart Account Switching startup prompt bubble.">
+          You're signed in to other Google apps on this computer as <ph name="USER_EMAIL">$1<ex>camille.c.walsh2@gmail.com</ex></ph>
+        </message>
+        <message name="IDS_ACCOUNT_SWITCHING_BUBBLE_ON_THIS_COMPUTER" desc="Label for the local device row inside the existing account card of the Smart Account Switching startup prompt bubble.">
+          On this computer
+        </message>
+        <message name="IDS_ACCOUNT_SWITCHING_BUBBLE_ON_DEVICE" desc="Label for the remote device row inside the recommended account card of the Smart Account Switching startup prompt bubble, indicating the device where the user uses the recommended account (e.g. 'On your phone', 'On your tablet', or 'On your computer').">
+          On <ph name="DEVICE">$1<ex>your phone</ex></ph>
+        </message>
+        <message name="IDS_ACCOUNT_SWITCHING_BUBBLE_PASSWORDS_LABEL" desc="Label for the saved passwords count row inside the account cards of the Smart Account Switching startup prompt bubble.">
+          Passwords
+        </message>
+        <message name="IDS_ACCOUNT_SWITCHING_BUBBLE_BOOKMARKS_LABEL" desc="Label for the bookmarks count row inside the account cards of the Smart Account Switching startup prompt bubble.">
+          Bookmarks
+        </message>
+        <message name="IDS_ACCOUNT_SWITCHING_BUBBLE_AUTOFILL_LABEL" desc="Label for the autofill form data count row inside the account cards of the Smart Account Switching startup prompt bubble.">
+          Autofill form data
         </message>
         <if expr="use_titlecase">
           <then>
-            <message name="IDS_ACCOUNT_SWITCHING_IN_PROFILE_BUBBLE_ACCEPT_BUTTON_LABEL" translateable="false" desc="Label of the confirm button in the Smart Account Switching startup prompt bubble (in-profile switch).">
-              Switch in This Window
+            <message name="IDS_ACCOUNT_SWITCHING_BUBBLE_ACCEPT_BUTTON_LABEL" desc="Label of the confirm button in the Smart Account Switching startup prompt bubble.">
+              Use Recommended
             </message>
-            <message name="IDS_ACCOUNT_SWITCHING_NEW_PROFILE_BUBBLE_ACCEPT_BUTTON_LABEL" translateable="false" desc="Label of the confirm button in the Smart Account Switching startup prompt bubble (new profile).">
-              Open in New Window
-            </message>
-            <message name="IDS_ACCOUNT_SWITCHING_BUBBLE_CANCEL_BUTTON_LABEL" translateable="false" desc="Label of the cancel button in the Smart Account Switching startup prompt bubble.">
+            <message name="IDS_ACCOUNT_SWITCHING_BUBBLE_CANCEL_BUTTON_LABEL" desc="Label of the cancel button in the Smart Account Switching startup prompt bubble.">
               Not Now
             </message>
-            <message name="IDS_ACCOUNT_SWITCHING_CONFIRMATION_BUBBLE_GOT_IT_BUTTON" translateable="false" desc="Label of the acknowledge button in the Smart Account Switching post-switch confirmation bubble.">
+            <message name="IDS_ACCOUNT_SWITCHING_CONFIRMATION_BUBBLE_GOT_IT_BUTTON" desc="Label of the acknowledge button in the Smart Account Switching in-profile confirmation bubble.">
               Got It
             </message>
           </then>
           <else>
-            <message name="IDS_ACCOUNT_SWITCHING_IN_PROFILE_BUBBLE_ACCEPT_BUTTON_LABEL" translateable="false" desc="Label of the confirm button in the Smart Account Switching startup prompt bubble (in-profile switch).">
-              Switch in this window
+            <message name="IDS_ACCOUNT_SWITCHING_BUBBLE_ACCEPT_BUTTON_LABEL" desc="Label of the confirm button in the Smart Account Switching startup prompt bubble.">
+              Use recommended
             </message>
-            <message name="IDS_ACCOUNT_SWITCHING_NEW_PROFILE_BUBBLE_ACCEPT_BUTTON_LABEL" translateable="false" desc="Label of the confirm button in the Smart Account Switching startup prompt bubble (new profile).">
-              Open in new window
-            </message>
-            <message name="IDS_ACCOUNT_SWITCHING_BUBBLE_CANCEL_BUTTON_LABEL" translateable="false" desc="Label of the cancel button in the Smart Account Switching startup prompt bubble.">
+            <message name="IDS_ACCOUNT_SWITCHING_BUBBLE_CANCEL_BUTTON_LABEL" desc="Label of the cancel button in the Smart Account Switching startup prompt bubble.">
               Not now
             </message>
-            <message name="IDS_ACCOUNT_SWITCHING_CONFIRMATION_BUBBLE_GOT_IT_BUTTON" translateable="false" desc="Label of the acknowledge button in the Smart Account Switching post-switch confirmation bubble.">
+            <message name="IDS_ACCOUNT_SWITCHING_CONFIRMATION_BUBBLE_GOT_IT_BUTTON" desc="Label of the acknowledge button in the Smart Account Switching in-profile confirmation bubble.">
               Got it
             </message>
           </else>
         </if>
-        <message name="IDS_ACCOUNT_SWITCHING_CONFIRMATION_BUBBLE_TITLE" translateable="false" desc="Title of the Smart Account Switching confirmation bubble shown after switching accounts or creating a new profile.">
-          Switched to <ph name="USER_EMAIL">$1<ex>elisa.g.beckett@gmail.com</ex></ph>
+        <message name="IDS_ACCOUNT_SWITCHING_IN_PROFILE_CONFIRMATION_BUBBLE_TITLE" desc="Title of the Smart Account Switching confirmation bubble shown after an in-profile account switch.">
+          Changed to <ph name="USER_EMAIL">$1<ex>elisa2@gmail.com</ex></ph>
         </message>
-        <message name="IDS_ACCOUNT_SWITCHING_IN_PROFILE_CONFIRMATION_BUBBLE_BODY" translateable="false" desc="Primary body paragraph of the Smart Account Switching confirmation bubble shown after an in-profile account switch.">
-          You can always sign out and manage your accounts here.
+        <message name="IDS_ACCOUNT_SWITCHING_IN_PROFILE_CONFIRMATION_BUBBLE_RELOAD_NOTICE" desc="Primary body paragraph of the Smart Account Switching confirmation bubble informing the user that open Google web apps may need to be refreshed after switching accounts in place.">
+          You may need to refresh the pages for some Google apps, like Gmail or YouTube.
         </message>
-        <message name="IDS_ACCOUNT_SWITCHING_IN_PROFILE_CONFIRMATION_BUBBLE_RELOAD_NOTICE" translateable="false" desc="Secondary body paragraph of the Smart Account Switching confirmation bubble informing the user that open Google web apps may need to be reloaded after switching accounts in place.">
-          You may need to reload your Google apps with your new account.
+        <message name="IDS_ACCOUNT_SWITCHING_NEW_PROFILE_CONFIRMATION_BUBBLE_TITLE" desc="Title of the Smart Account Switching confirmation bubble shown in the newly created profile window.">
+          Switch between profiles anytime
         </message>
-        <message name="IDS_ACCOUNT_SWITCHING_NEW_PROFILE_CONFIRMATION_BUBBLE_BODY" translateable="false" desc="Body of the Smart Account Switching confirmation bubble shown in the newly created profile window.">
-          You can always switch between your profiles here.
+        <message name="IDS_ACCOUNT_SWITCHING_NEW_PROFILE_CONFIRMATION_BUBBLE_BODY" desc="Body of the Smart Account Switching confirmation bubble shown in the newly created profile window.">
+          Profile created for <ph name="USER_EMAIL">$1<ex>elisa2@gmail.com</ex></ph>. You can get back to your other profile in this menu.
+        </message>
+        <message name="IDS_ACCOUNT_SWITCHING_NEW_PROFILE_CONFIRMATION_BUBBLE_CLOSE_BUTTON" desc="Label of the close button in the Smart Account Switching new-profile confirmation bubble.">
+          Close
         </message>
 
         <message name="IDS_SIGNIN_DICE_WEB_INTERCEPT_ENTERPRISE_BUBBLE_DESC_MANAGED_BY_TOKEN" desc="Body of the web signin interception bubble when the new account is managed via a token">
@@ -14414,6 +14426,9 @@ Please help our engineers fix this problem. Tell us what happened right before y
       <message name="IDS_TTC_PERMISSION_DENIED_TOAST" translateable="false" desc="Text shown in a toast notification when the user's Google Account does not have access to use TTC.">
         Permission denied
       </message>
+      <message name="IDS_TTC_SAFETY_BLOCKED_ERROR_TOAST" translateable="false" desc="Text shown in a toast notification when a TTC session is terminated due to a detected security risk.">
+        We identified a security risk in this session. The session has been terminated.
+      </message>
       <message name="IDS_TTC_SPEAKER_MUTED_TOAST" translateable="false" desc="Text shown in a toast notification when the system's audio output is muted during a TTC session, so the user can't hear the spoken replies.">
         Your speaker is muted
       </message>
@@ -14435,6 +14450,26 @@ Please help our engineers fix this problem. Tell us what happened right before y
       <message name="IDS_TTC_VOICE_PLATE_UNMUTE" desc="Tooltip label of the TTC voice plate button that unmutes the microphone in TTC." translateable="false">
         Unmute microphone
       </message>
+      <if expr="not is_android">
+        <message name="IDS_TTC_FRE_TITLE" translateable="false" desc="Placeholder title of the TTC first run dialog.">
+          Placeholder title
+        </message>
+        <message name="IDS_TTC_FRE_ACTIONS" translateable="false" desc="Placeholder text for the first item in the TTC first run dialog.">
+          Placeholder text for the first item.
+        </message>
+        <message name="IDS_TTC_FRE_DATA_SHARING" translateable="false" desc="Placeholder text for the second item in the TTC first run dialog.">
+          Placeholder text for the second item.
+        </message>
+        <message name="IDS_TTC_FRE_MICROPHONE" translateable="false" desc="Placeholder text for the third item in the TTC first run dialog.">
+          Placeholder text for the third item.
+        </message>
+        <message name="IDS_TTC_FRE_DISCLAIMER" translateable="false" desc="Placeholder disclaimer at the bottom of the TTC first run dialog, followed by a link to learn more.">
+          Placeholder disclaimer. <ph name="LEARN_MORE_LINK">$1<ex>Learn more</ex></ph>
+        </message>
+        <message name="IDS_TTC_FRE_ALLOW" translateable="false" desc="Label of the button that accepts the TTC first run dialog.">
+          Allow
+        </message>
+      </if>
 
       <!-- Web and message center notifications -->
       <message name="IDS_NOTIFICATION_BUTTON_SETTINGS" desc="Short button label to go to the notification settings panel">
@@ -16938,6 +16973,16 @@ Please help our engineers fix this problem. Tell us what happened right before y
       <message name="IDS_WEBAUTHN_GPM_SETTINGS" desc="The label in a button that opens Google Password Manager settings.">
         Settings
       </message>
+      <if expr="is_macosx">
+        <message name="IDS_WEBAUTHN_GPM_CHANGE_PIN_AUTHENTICATION_PROMPT_BIOMETRIC_SUFFIX" translateable="false" desc="Shown in the macOS system authentication dialog after 'Google Chrome is trying to ' when the user verifies their identity to change their Google Password Manager PIN.">
+          change your Google Password Manager PIN
+        </message>
+      </if>
+      <if expr="is_win or is_chromeos">
+        <message name="IDS_WEBAUTHN_GPM_CHANGE_PIN_AUTHENTICATION_PROMPT" translateable="false" desc="Shown in the OS authentication dialog when the user verifies their identity to change their Google Password Manager PIN.">
+          Verify it's you to change your Google Password Manager PIN
+        </message>
+      </if>
 
       <!-- WebAuthn passkey / password selector UIs -->
       <message name="IDS_AMBIENT_LOGIN_TITLE" desc="The title of a prompt that tells the user to choose an account to sign in with.">

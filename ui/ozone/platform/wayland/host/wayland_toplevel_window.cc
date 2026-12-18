@@ -9,12 +9,14 @@
 #include <string>
 #include <vector>
 
+#include "base/functional/bind.h"
 #include "base/logging.h"
 #include "base/nix/xdg_util.h"
 #include "base/numerics/safe_conversions.h"
 #include "base/run_loop.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/task/sequenced_task_runner.h"
 #include "base/unguessable_token.h"
 #include "third_party/skia/include/core/SkPath.h"
 #include "ui/base/hit_test.h"
@@ -23,6 +25,7 @@
 #include "ui/events/base_event_utils.h"
 #include "ui/gfx/geometry/insets.h"
 #include "ui/gfx/geometry/rect.h"
+#include "ui/ozone/common/features.h"
 #include "ui/ozone/platform/wayland/host/dump_util.h"
 #include "ui/ozone/platform/wayland/host/org_kde_kwin_appmenu.h"
 #include "ui/ozone/platform/wayland/host/wayland_bubble.h"
@@ -199,7 +202,12 @@ void WaylandToplevelWindow::Show(bool inactive) {
     Activate();
   }
 
+  auto weak_this = AsWeakPtr();
   WaylandWindow::Show(inactive);
+  if (!weak_this) {
+    return;
+  }
+  MaybeUpdateOcclusionState();
 }
 
 void WaylandToplevelWindow::Hide() {
@@ -216,6 +224,7 @@ void WaylandToplevelWindow::Hide() {
             this, base::BindOnce(&WaylandToplevelWindow::OnDeferredHide,
                                  weak_ptr_factory_.GetWeakPtr()))) {
       hide_deferred_ = true;
+      MaybeUpdateOcclusionState();
       return;
     }
   }
@@ -229,35 +238,23 @@ void WaylandToplevelWindow::HideNow() {
   }
 
   auto weak_this = AsWeakPtr();
-  // Deactivate the active bubble first so that hiding children doesn't
-  // reactivate this hiding toplevel.
-  if (WaylandBubble* prev = std::exchange(active_bubble_, nullptr)) {
-    ++bubble_activation_epoch_;
-    if (!prev->shutting_down()) {
-      prev->delegate()->OnActivationChanged(false);
-      if (!weak_this || !xdg_toplevel_) {
-        return;
-      }
-    }
+  // Reject bubble activation while hiding so that hiding children runs no
+  // delegate code. Cleared right before `xdg_toplevel_` is reset, which every
+  // early return below with `this` alive implies.
+  hiding_ = true;
+  SetActiveBubble(nullptr);
+  if (!weak_this || !xdg_toplevel_) {
+    return;
   }
   HideChildPopups();
   if (!weak_this || !xdg_toplevel_) {
     return;
   }
   set_child_popup(nullptr);
-  std::vector<base::WeakPtr<WaylandWindow>> bubbles;
-  bubbles.reserve(child_bubbles().size());
   for (WaylandBubble* bubble : child_bubbles()) {
-    bubbles.push_back(bubble->AsWeakPtr());
+    bubble->Hide();
   }
-  for (const auto& bubble : bubbles) {
-    if (bubble) {
-      bubble->Hide();
-    }
-    if (!weak_this || !xdg_toplevel_) {
-      return;
-    }
-  }
+  hiding_ = false;
 
   // Note that the xdg_toplevel object should be destroyed before we touch
   // anything else in order to provide the compositor a good reference point
@@ -275,6 +272,10 @@ void WaylandToplevelWindow::HideNow() {
     fullscreen_state_ = FullscreenState::kNone;
   }
   last_configured_window_state_ = PlatformWindowState::kUnknown;
+  if (is_suspended_) {
+    is_suspended_ = false;
+    frame_manager()->OnWindowSuspensionChanged();
+  }
   minimize_sync_callback_.reset();
   fullscreen_sync_callback_.reset();
   last_sent_geometry_size_dip_ = gfx::Size();
@@ -283,7 +284,14 @@ void WaylandToplevelWindow::HideNow() {
   appmenu_.reset();
 
   WaylandWindow::Hide();
+  if (!weak_this) {
+    return;
+  }
   ClearInFlightRequestsSerial();
+  MaybeUpdateOcclusionState();
+  if (!weak_this) {
+    return;
+  }
 
   connection()->Flush();
 
@@ -654,7 +662,7 @@ void WaylandToplevelWindow::SetActiveBubble(WaylandBubble* new_bubble) {
   // Like Aura activation, a bubble may become active within an unfocused
   // toplevel (e.g. one shown before the compositor activates the toplevel).
   const auto can_activate = [this]() {
-    return !shutting_down() && !hide_deferred_;
+    return !shutting_down() && !hide_deferred_ && !hiding_;
   };
   if (new_bubble) {
     CHECK(new_bubble->activatable());
@@ -735,17 +743,15 @@ void WaylandToplevelWindow::UpdateActivationState() {
 
   if (prev_is_active != is_active_) {
     ++bubble_activation_epoch_;
-    if (is_active_) {
-      // A bubble activated while unfocused stays active.
-      if (!active_bubble_) {
-        delegate()->OnActivationChanged(true);
-      }
-    } else if (WaylandBubble* prev = std::exchange(active_bubble_, nullptr)) {
-      if (!prev->shutting_down()) {
-        prev->delegate()->OnActivationChanged(false);
+    // `active_bubble_` is kept across OS deactivation, so that it rather than
+    // this toplevel is reactivated when the toplevel regains activation, e.g.
+    // after a file chooser opened from the bubble closes.
+    if (active_bubble_) {
+      if (!active_bubble_->shutting_down()) {
+        active_bubble_->delegate()->OnActivationChanged(is_active_);
       }
     } else {
-      delegate()->OnActivationChanged(false);
+      delegate()->OnActivationChanged(is_active_);
     }
   }
 }
@@ -1010,6 +1016,7 @@ void WaylandToplevelWindow::HandleToplevelConfigureWithOrigin(
   }
   if (prev_suspended != is_suspended_) {
     frame_manager()->OnWindowSuspensionChanged();
+    MaybeUpdateOcclusionState();
   }
 }
 
@@ -1180,6 +1187,16 @@ bool WaylandToplevelWindow::IsActive() const {
 
 bool WaylandToplevelWindow::IsSuspended() const {
   return is_suspended_;
+}
+
+void WaylandToplevelWindow::OnFrameCallbackOcclusionChanged() {
+  // Called from WaylandFrameManager while it plays back frames or handles a
+  // frame callback, so notify the delegate asynchronously rather than
+  // re-entering aura from there.
+  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE,
+      base::BindOnce(&WaylandToplevelWindow::MaybeUpdateOcclusionState,
+                     weak_ptr_factory_.GetWeakPtr()));
 }
 
 bool WaylandToplevelWindow::IsSurfaceConfigured() {
@@ -1717,6 +1734,26 @@ void WaylandToplevelWindow::TryAnnounceAppmenu() {
       appmenu_ = appmenu_manager->Create(root_surface()->surface());
       appmenu_->SetAddress(appmenu_service_name_, appmenu_object_path_);
     }
+  }
+}
+
+void WaylandToplevelWindow::MaybeUpdateOcclusionState() {
+  if (!IsWaylandWindowOcclusionEnabled() || shutting_down()) {
+    return;
+  }
+
+  PlatformWindowOcclusionState occlusion_state =
+      (is_suspended_ || frame_manager()->is_frame_callback_occluded())
+          ? PlatformWindowOcclusionState::kOccluded
+          : PlatformWindowOcclusionState::kVisible;
+
+  if (!IsVisible()) {
+    occlusion_state = PlatformWindowOcclusionState::kHidden;
+  }
+
+  if (occlusion_state != occlusion_state_) {
+    occlusion_state_ = occlusion_state;
+    delegate()->OnOcclusionStateChanged(occlusion_state);
   }
 }
 

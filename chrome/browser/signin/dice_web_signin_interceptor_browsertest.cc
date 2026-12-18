@@ -89,6 +89,7 @@
 #include "components/signin/public/base/signin_switches.h"
 #include "components/signin/public/identity_manager/account_capabilities_test_mutator.h"
 #include "components/signin/public/identity_manager/account_info.h"
+#include "components/signin/public/identity_manager/accounts_in_cookie_jar_info.h"
 #include "components/signin/public/identity_manager/accounts_mutator.h"
 #include "components/signin/public/identity_manager/identity_manager.h"
 #include "components/signin/public/identity_manager/identity_test_environment.h"
@@ -316,9 +317,23 @@ class DiceWebSigninInterceptorBrowserTest : public SigninBrowserTestBase {
     test_account_preview_data_services_.erase(profile);
   }
 
+  // Installs a `TestURLLoaderFactory` interceptor that replies instantly to
+  // Gaia endpoints (including an empty account list for `/ListAccounts`) so
+  // injecting accounts into a newly created profile does not time out.
+  //
+  // Callers without a primary account must add accounts and populate Gaia
+  // cookies before calling this: in cookie-based consistency mode
+  // `AccountReconcilor` revokes refresh tokens missing from `/ListAccounts`,
+  // and this interceptor overrides `/ListAccounts` for all subsequent requests
+  // (including later `SetCookieAccounts()` calls).
   void SetupGaiaResponses() {
-    // Instantly return from Gaia calls, to avoid timing out when injecting the
-    // account in the new profile.
+    ASSERT_TRUE(
+        identity_manager()->HasPrimaryAccount(signin::ConsentLevel::kSignin) ||
+        (!identity_manager()->GetAccountsWithRefreshTokens().empty() &&
+         identity_manager()->GetCachedAccountsInCookieJar().AreAccountsFresh()))
+        << "Add accounts and set Gaia cookies before calling "
+           "SetupGaiaResponses() when there is no primary account.";
+
     network::TestURLLoaderFactory* loader_factory = test_url_loader_factory();
     loader_factory->SetInterceptor(base::BindLambdaForTesting(
         [loader_factory](const network::ResourceRequest& request) {
@@ -337,8 +352,10 @@ class DiceWebSigninInterceptorBrowserTest : public SigninBrowserTestBase {
 
   AccountInfo MakeAccountInfoAvailableAndUpdate(
       std::string_view email,
-      const std::string& hosted_domain) {
-    AccountInfo account_info = identity_test_env()->MakeAccountAvailable(email);
+      const std::string& hosted_domain,
+      signin::SimpleAccountAvailabilityOptions options = {}) {
+    AccountInfo account_info =
+        identity_test_env()->MakeAccountAvailable(email, options);
     // Fill the account info, in particular for the hosted_domain field.
     account_info = AccountInfo::Builder(account_info)
                        .SetFullName("fullname")
@@ -716,9 +733,6 @@ class DiceWebSigninInterceptorGaiaBrowserTest
 
   net::EmbeddedTestServer* gaia_server() { return &https_server_; }
 
-  // TODO(crbug.com/390905260): Add browser test coverage for new profile
-  // creation when intercepting a Gaia URL.
-
  protected:
   // Performs a DICE profile switch interception for a tab opened at
   // `intercepted_url` and verifies that the moved tab in the target browser
@@ -726,6 +740,8 @@ class DiceWebSigninInterceptorGaiaBrowserTest
   void SwitchToExistingProfileAndVerifyMovedTabUrl(
       const GURL& intercepted_url,
       const GURL& expected_url,
+      DiceInterceptedSessionStartupHelper::DestinationUrlResolution
+          expected_resolution,
       base::HistogramTester& histogram_tester) {
     AccountInfo account_info = MakeAccountInfoAvailableAndUpdate(
         "alice@example.com", /*hosted_domain=*/std::string());
@@ -793,11 +809,63 @@ class DiceWebSigninInterceptorGaiaBrowserTest
     CheckHistograms(
         histogram_tester,
         SigninInterceptionHeuristicOutcome::kInterceptProfileSwitch);
+    histogram_tester.ExpectUniqueSample(
+        kSigninInterceptDestinationUrlResolution, expected_resolution, 1);
 
     EXPECT_EQ(other_browser->GetTabStripModel()
                   ->GetActiveWebContents()
                   ->GetVisibleURL(),
               expected_url);
+  }
+
+  // Performs a DICE multi-user new-profile interception for a tab opened at
+  // `intercepted_url` and verifies that the moved tab in the new browser
+  // navigates to `expected_url`.
+  void CreateNewProfileAndVerifyMovedTabUrl(
+      const GURL& intercepted_url,
+      const GURL& expected_url,
+      DiceInterceptedSessionStartupHelper::DestinationUrlResolution
+          expected_resolution,
+      base::HistogramTester& histogram_tester) {
+    identity_test_env()->MakePrimaryAccountAvailable(
+        "alice@example.com", signin::ConsentLevel::kSignin);
+    AccountInfo account_info = MakeAccountInfoAvailableAndUpdate(
+        "bob@example.com", /*hosted_domain=*/std::string());
+
+    SetupGaiaResponses();
+
+    content::WebContents* web_contents = AddTab(intercepted_url);
+    int original_tab_count = browser()->GetTabStripModel()->count();
+    ASSERT_EQ(GlobalBrowserCollection::GetInstance()->GetSize(), 1u);
+
+    ui_test_utils::BrowserCreatedObserver browser_created_observer;
+    Profile* new_profile = InterceptAndWaitProfileCreation(
+        web_contents, account_info.GetAccountId());
+    ASSERT_TRUE(new_profile);
+    signin::IdentityManager* new_identity_manager =
+        IdentityManagerFactory::GetForProfile(new_profile);
+    EXPECT_TRUE(new_identity_manager->HasAccountWithRefreshToken(
+        account_info.GetAccountId()));
+
+    IdentityTestEnvironmentProfileAdaptor adaptor(new_profile);
+    adaptor.identity_test_env()->SetAutomaticIssueOfAccessTokens(true);
+
+    BrowserWindowInterface* added_browser = browser_created_observer.Wait();
+    ASSERT_TRUE(added_browser);
+    ASSERT_EQ(GlobalBrowserCollection::GetInstance()->GetSize(), 2u);
+    EXPECT_EQ(added_browser->GetProfile(), new_profile);
+    EXPECT_EQ(browser()->GetTabStripModel()->count(), original_tab_count - 1);
+    EXPECT_EQ(added_browser->GetTabStripModel()
+                  ->GetActiveWebContents()
+                  ->GetVisibleURL(),
+              expected_url);
+
+    CheckHistograms(histogram_tester,
+                    SigninInterceptionHeuristicOutcome::kInterceptMultiUser);
+    histogram_tester.ExpectUniqueSample(
+        kSigninInterceptDestinationUrlResolution, expected_resolution, 1);
+    EXPECT_EQ(GetInterceptorDelegate(new_profile)->fre_browser(),
+              added_browser);
   }
 
  private:
@@ -830,7 +898,10 @@ IN_PROC_BROWSER_TEST_F(DiceWebSigninInterceptorGaiaSanitizeDisabledBrowserTest,
   GURL intercepted_url =
       gaia_server()->GetURL("accounts.google.com", "/defaultresponse");
   SwitchToExistingProfileAndVerifyMovedTabUrl(
-      intercepted_url, /*expected_url=*/intercepted_url, histogram_tester);
+      intercepted_url, /*expected_url=*/intercepted_url,
+      DiceInterceptedSessionStartupHelper::DestinationUrlResolution::
+          kSanitizationDisabledKeepUrl,
+      histogram_tester);
 }
 
 // Tests that profile switch from a Gaia signin URL without a continue URL
@@ -843,6 +914,8 @@ IN_PROC_BROWSER_TEST_F(DiceWebSigninInterceptorGaiaBrowserTest,
       gaia_server()->GetURL("accounts.google.com", "/defaultresponse");
   SwitchToExistingProfileAndVerifyMovedTabUrl(
       intercepted_url, /*expected_url=*/GURL("chrome://newtab/"),
+      DiceInterceptedSessionStartupHelper::DestinationUrlResolution::
+          kGaiaWithoutContinueFallbackToNtp,
       histogram_tester);
 }
 
@@ -857,7 +930,43 @@ IN_PROC_BROWSER_TEST_F(DiceWebSigninInterceptorGaiaBrowserTest,
       gaia_server()->GetURL("accounts.google.com", "/defaultresponse"),
       "continue", continue_url.spec());
   SwitchToExistingProfileAndVerifyMovedTabUrl(
-      intercepted_url, /*expected_url=*/continue_url, histogram_tester);
+      intercepted_url, /*expected_url=*/continue_url,
+      DiceInterceptedSessionStartupHelper::DestinationUrlResolution::
+          kGaiaAllowedContinueUrl,
+      histogram_tester);
+}
+
+// Tests that creating a new profile from a Gaia signin URL without a continue
+// URL opens the New Tab Page instead of reopening the Gaia signin page.
+IN_PROC_BROWSER_TEST_F(DiceWebSigninInterceptorGaiaBrowserTest,
+                       NewProfile_GaiaSigninUrlRedirectsToNtp) {
+  base::HistogramTester histogram_tester;
+
+  GURL intercepted_url =
+      gaia_server()->GetURL("accounts.google.com", "/defaultresponse");
+  CreateNewProfileAndVerifyMovedTabUrl(
+      intercepted_url, /*expected_url=*/GURL("chrome://newtab/"),
+      DiceInterceptedSessionStartupHelper::DestinationUrlResolution::
+          kGaiaWithoutContinueFallbackToNtp,
+      histogram_tester);
+}
+
+// Tests that creating a new profile from a Gaia signin URL with a valid Google
+// continue URL opens the continue URL instead of reopening the Gaia signin
+// page.
+IN_PROC_BROWSER_TEST_F(DiceWebSigninInterceptorGaiaBrowserTest,
+                       NewProfile_GaiaSigninUrlWithContinue) {
+  base::HistogramTester histogram_tester;
+
+  const GURL continue_url("https://mail.google.com/");
+  GURL intercepted_url = net::AppendQueryParameter(
+      gaia_server()->GetURL("accounts.google.com", "/defaultresponse"),
+      "continue", continue_url.spec());
+  CreateNewProfileAndVerifyMovedTabUrl(
+      intercepted_url, /*expected_url=*/continue_url,
+      DiceInterceptedSessionStartupHelper::DestinationUrlResolution::
+          kGaiaAllowedContinueUrl,
+      histogram_tester);
 }
 
 // Close the source tab during the interception and check that the NTP is opened
@@ -2303,8 +2412,8 @@ IN_PROC_BROWSER_TEST_F(DiceWebSigninInterceptorBrowserTest,
       WebSigninInterceptor::SigninInterceptionType::kEnterprise);
   Profile* new_profile = InterceptAndWaitProfileCreation(
       web_contents, account_info.GetAccountId());
-  EXPECT_FALSE(enterprise_util::UserAcceptedAccountManagement(new_profile));
   ASSERT_TRUE(new_profile);
+  EXPECT_FALSE(enterprise_util::UserAcceptedAccountManagement(new_profile));
   EXPECT_TRUE(source_interceptor_delegate->intercept_bubble_shown());
   signin::IdentityManager* new_identity_manager =
       IdentityManagerFactory::GetForProfile(new_profile);
@@ -2686,8 +2795,8 @@ IN_PROC_BROWSER_TEST_F(DiceWebSigninInterceptorBrowserTest,
 IN_PROC_BROWSER_TEST_F(DiceWebSigninInterceptorBrowserTest,
                        ForcedEnterpriseInterceptionTestAccountLevelPolicy) {
   base::HistogramTester histogram_tester;
-  AccountInfo account_info =
-      MakeAccountInfoAvailableAndUpdate("alice@example.com", "example.com");
+  AccountInfo account_info = MakeAccountInfoAvailableAndUpdate(
+      "alice@example.com", "example.com", {.set_cookie = true});
 
   // Enforce enterprise profile separation.
   GetProfile()->GetPrefs()->SetString(prefs::kManagedAccountsSigninRestriction,
@@ -2711,8 +2820,8 @@ IN_PROC_BROWSER_TEST_F(DiceWebSigninInterceptorBrowserTest,
       WebSigninInterceptor::SigninInterceptionType::kEnterpriseForced);
   Profile* new_profile = InterceptAndWaitProfileCreation(
       web_contents, account_info.GetAccountId());
-  EXPECT_TRUE(enterprise_util::UserAcceptedAccountManagement(new_profile));
   ASSERT_TRUE(new_profile);
+  EXPECT_TRUE(enterprise_util::UserAcceptedAccountManagement(new_profile));
   EXPECT_TRUE(source_interceptor_delegate->intercept_bubble_shown());
   signin::IdentityManager* new_identity_manager =
       IdentityManagerFactory::GetForProfile(new_profile);
@@ -2766,8 +2875,8 @@ IN_PROC_BROWSER_TEST_F(DiceWebSigninInterceptorBrowserTest,
 IN_PROC_BROWSER_TEST_F(DiceWebSigninInterceptorBrowserTest,
                        EnterpriseForcedInterceptionInPopup) {
   base::HistogramTester histogram_tester;
-  AccountInfo account_info =
-      MakeAccountInfoAvailableAndUpdate("alice@example.com", "example.com");
+  AccountInfo account_info = MakeAccountInfoAvailableAndUpdate(
+      "alice@example.com", "example.com", {.set_cookie = true});
 
   // Enforce enterprise profile separation.
   GetProfile()->GetPrefs()->SetString(prefs::kManagedAccountsSigninRestriction,
@@ -2821,8 +2930,8 @@ class DiceWebSigninInterceptorPopupDisabledByFlagBrowserTest
 IN_PROC_BROWSER_TEST_F(DiceWebSigninInterceptorPopupDisabledByFlagBrowserTest,
                        EnterpriseForcedInterceptionInPopupDisabledByFlag) {
   base::HistogramTester histogram_tester;
-  AccountInfo account_info =
-      MakeAccountInfoAvailableAndUpdate("alice@example.com", "example.com");
+  AccountInfo account_info = MakeAccountInfoAvailableAndUpdate(
+      "alice@example.com", "example.com", {.set_cookie = true});
 
   // Enforce enterprise profile separation.
   GetProfile()->GetPrefs()->SetString(prefs::kManagedAccountsSigninRestriction,
@@ -2898,8 +3007,8 @@ IN_PROC_BROWSER_TEST_F(
     DiceWebSigninInterceptorBrowserTest,
     ForcedEnterpriseInterceptionTestAccountLevelPolicyMergeData) {
   base::HistogramTester histogram_tester;
-  AccountInfo account_info =
-      MakeAccountInfoAvailableAndUpdate("alice@example.com", "example.com");
+  AccountInfo account_info = MakeAccountInfoAvailableAndUpdate(
+      "alice@example.com", "example.com", {.set_cookie = true});
 
   // Enforce enterprise profile separation.
   GetProfile()->GetPrefs()->SetString(prefs::kManagedAccountsSigninRestriction,
@@ -2952,8 +3061,8 @@ IN_PROC_BROWSER_TEST_F(
     DiceWebSigninInterceptorBrowserTest,
     ForcedEnterpriseInterceptionTestAccountLevelPolicyDeclined) {
   base::HistogramTester histogram_tester;
-  AccountInfo account_info =
-      MakeAccountInfoAvailableAndUpdate("alice@example.com", "example.com");
+  AccountInfo account_info = MakeAccountInfoAvailableAndUpdate(
+      "alice@example.com", "example.com", {.set_cookie = true});
 
   // Enforce enterprise profile separation.
   GetProfile()->GetPrefs()->SetString(prefs::kManagedAccountsSigninRestriction,
@@ -3013,8 +3122,8 @@ IN_PROC_BROWSER_TEST_F(
     DiceWebSigninInterceptorBrowserTest,
     ForcedEnterpriseInterceptionTestAccountLevelPolicyStrictDeclined) {
   base::HistogramTester histogram_tester;
-  AccountInfo account_info =
-      MakeAccountInfoAvailableAndUpdate("alice@example.com", "example.com");
+  AccountInfo account_info = MakeAccountInfoAvailableAndUpdate(
+      "alice@example.com", "example.com", {.set_cookie = true});
 
   // Enforce enterprise profile separation.
   GetProfile()->GetPrefs()->SetString(prefs::kManagedAccountsSigninRestriction,
@@ -3073,8 +3182,8 @@ IN_PROC_BROWSER_TEST_F(
 IN_PROC_BROWSER_TEST_F(DiceWebSigninInterceptorBrowserTest,
                        ForcedEnterpriseInterceptionTest) {
   base::HistogramTester histogram_tester;
-  AccountInfo account_info =
-      MakeAccountInfoAvailableAndUpdate("alice@example.com", "example.com");
+  AccountInfo account_info = MakeAccountInfoAvailableAndUpdate(
+      "alice@example.com", "example.com", {.set_cookie = true});
 
   // Enforce enterprise profile separation.
   GetProfile()->GetPrefs()->SetString(prefs::kManagedAccountsSigninRestriction,
@@ -3095,8 +3204,8 @@ IN_PROC_BROWSER_TEST_F(DiceWebSigninInterceptorBrowserTest,
       WebSigninInterceptor::SigninInterceptionType::kEnterpriseForced);
   Profile* new_profile = InterceptAndWaitProfileCreation(
       web_contents, account_info.GetAccountId());
-  EXPECT_TRUE(enterprise_util::UserAcceptedAccountManagement(new_profile));
   ASSERT_TRUE(new_profile);
+  EXPECT_TRUE(enterprise_util::UserAcceptedAccountManagement(new_profile));
   EXPECT_TRUE(source_interceptor_delegate->intercept_bubble_shown());
   signin::IdentityManager* new_identity_manager =
       IdentityManagerFactory::GetForProfile(new_profile);

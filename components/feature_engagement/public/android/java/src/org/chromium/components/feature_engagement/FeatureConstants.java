@@ -76,7 +76,6 @@ import java.lang.annotation.RetentionPolicy;
     FeatureConstants.GENERIC_ALWAYS_TRIGGER_HELP_UI_FEATURE,
     FeatureConstants.GESTURE_USER_EDUCATION,
     FeatureConstants.GLIC_PROMO_ANDROID_FEATURE,
-    FeatureConstants.IDENTITY_DISC_FEATURE,
     FeatureConstants.INSTANCE_SWITCHER,
     FeatureConstants.INTERRUPTIVE_IPH_COOLDOWN_GROUP,
     FeatureConstants.IPH_EXTENSIONS_MANAGE_APP_MENU_FEATURE,
@@ -91,7 +90,6 @@ import java.lang.annotation.RetentionPolicy;
     FeatureConstants.IPH_TAB_TEARING_XR,
     FeatureConstants.IPH_TOUCH_TO_SEARCH_CALLOUT,
     FeatureConstants.KEYBOARD_ACCESSORY_ACCOUNT_NAME_EMAIL_SUGGESTION_FEATURE,
-    FeatureConstants.KEYBOARD_ACCESSORY_AT_MEMORY_FEATURE,
     FeatureConstants.KEYBOARD_ACCESSORY_AUTOFILL_AI_SPII_DISCLAIMER_FEATURE,
     FeatureConstants.KEYBOARD_ACCESSORY_AUTOFILL_AI_VALUABLES_FEATURE,
     FeatureConstants.KEYBOARD_ACCESSORY_ENABLE_LOYALTY_CARDS_FEATURE,
@@ -306,12 +304,6 @@ public @interface FeatureConstants {
     String GLIC_PROMO_ANDROID_FEATURE = "IPH_GlicPromoAndroid";
 
     /**
-     * An IPH feature prompting user to tap on identity disc to navigate to "Sync and Google
-     * services" preferences.
-     */
-    String IDENTITY_DISC_FEATURE = "IPH_IdentityDisc";
-
-    /**
      * An IPH feature prompting user that app menu has a menu for managing multiple Chrome windows
      * with instance switcher.
      */
@@ -367,8 +359,6 @@ public @interface FeatureConstants {
 
     String KEYBOARD_ACCESSORY_ACCOUNT_NAME_EMAIL_SUGGESTION_FEATURE =
             "IPH_AutofillAccountNameEmailSuggestion";
-
-    String KEYBOARD_ACCESSORY_AT_MEMORY_FEATURE = "IPH_AutofillAtMemory";
 
     String KEYBOARD_ACCESSORY_AUTOFILL_AI_SPII_DISCLAIMER_FEATURE =
             "IPH_AutofillAmbientAutofillSpiiDisclaimer";

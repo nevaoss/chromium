@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 
+#include "base/debug/stack_trace.h"
 #include "base/location.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/test/bind.h"
@@ -16,6 +17,7 @@
 #include "components/signin/public/identity_manager/account_info.h"
 #include "components/signin/public/identity_manager/identity_test_environment.h"
 #include "components/signin/public/identity_manager/tribool.h"
+#include "google_apis/gaia/core_account_id.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest-spi.h"
 #include "testing/gtest/include/gtest/gtest.h"
@@ -23,6 +25,7 @@
 namespace signin::test {
 namespace {
 
+using ::base::debug::OverrideStackTraceOutputForTesting;
 using ::testing::Eq;
 
 constexpr char kPrimaryEmail[] = "primary@example.com";
@@ -50,6 +53,19 @@ void SetAllCapabilitiesExceptTwo(AccountInfo& account_info) {
 AccountInfo WithUpdatedFullName(const AccountInfo& account_info,
                                 std::string_view full_name) {
   return AccountInfo::Builder(account_info).SetFullName(full_name).Build();
+}
+
+// Suppresses stack trace collection and symbolization while invoking
+// `WaitForCapabilitiesFetchAndExpectAllKnown` inside `EXPECT_NONFATAL_FAILURE`.
+// `ScopedFakeTestPartResultReporter` discards stack traces on intercepted
+// failures, and cold PDB symbolization of `unit_tests.exe` on Windows can
+// otherwise exceed the 45s test launcher timeout (crbug.com/590639500).
+void WaitForCapabilitiesFetchWithSuppressedStackTraces(
+    AccountCapabilitiesObserver& observer,
+    const CoreAccountId& account_id) {
+  OverrideStackTraceOutputForTesting suppress_stacks(
+      OverrideStackTraceOutputForTesting::Mode::kSuppressOutput);
+  observer.WaitForCapabilitiesFetchAndExpectAllKnown(account_id);
 }
 
 // Verifies that `WaitForCapabilitiesFetchAndExpectAllKnown` returns immediately
@@ -130,8 +146,8 @@ TEST(AccountCapabilitiesObserverTest,
         identity_test_env.UpdateAccountInfoForAccount(account_info);
       }));
 
-  EXPECT_NONFATAL_FAILURE(observer.WaitForCapabilitiesFetchAndExpectAllKnown(
-                              account_info.GetAccountId()),
+  EXPECT_NONFATAL_FAILURE(WaitForCapabilitiesFetchWithSuppressedStackTraces(
+                              observer, account_info.GetAccountId()),
                           "{ \"kCanFetchFamilyMemberInfoCapabilityName\", "
                           "\"kCanHaveEmailAddressDisplayedCapabilityName\" }");
 }
@@ -152,8 +168,8 @@ TEST(AccountCapabilitiesObserverTest,
 
   AccountCapabilitiesObserver observer(identity_test_env.identity_manager());
 
-  EXPECT_NONFATAL_FAILURE(observer.WaitForCapabilitiesFetchAndExpectAllKnown(
-                              account_info.GetAccountId()),
+  EXPECT_NONFATAL_FAILURE(WaitForCapabilitiesFetchWithSuppressedStackTraces(
+                              observer, account_info.GetAccountId()),
                           "{ \"kCanFetchFamilyMemberInfoCapabilityName\", "
                           "\"kCanHaveEmailAddressDisplayedCapabilityName\" }");
 }

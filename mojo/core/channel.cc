@@ -1060,6 +1060,10 @@ void Channel::WriteNextIpczMessage(
                                    IncrementLastSentChannelSequenceNumber()));
 }
 
+std::optional<bool> Channel::IsImportanceReceiverForTesting() const {
+  return std::nullopt;
+}
+
 base::span<char> Channel::GetReadBuffer(size_t buffer_capacity) {
   DCHECK(read_buffer_);
   if (!buffer_capacity) {
@@ -1305,6 +1309,12 @@ bool Channel::OnControlMessage(Message::MessageType message_type,
 #if !(BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_ANDROID))
 // static
 MOJO_SYSTEM_IMPL_EXPORT bool Channel::SupportsChannelUpgrade() {
+  return false;
+}
+
+// static
+MOJO_SYSTEM_IMPL_EXPORT bool
+Channel::SupportsChannelUpgradeBetweenNonBrokers() {
   return false;
 }
 

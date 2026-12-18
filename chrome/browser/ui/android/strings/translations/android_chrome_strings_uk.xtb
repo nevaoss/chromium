@@ -150,7 +150,6 @@
 <translation id="1543035591122163372">Увійдіть, щоб отримати доступ до паролів і інших даних із такого пристрою: <ph name="DEVICE_TYPE" /></translation>
 <translation id="1544084554881119930">Способи оплати й адреси не шифруватимуться. Історія вебперегляду з Chrome не синхронізуватиметься.
 Зашифровані дані може читати лише користувач, який знає вашу парольну фразу. Парольна фраза не надсилається й не зберігається в Google. Якщо ви забули парольну фразу або хочете змінити це налаштування, <ph name="BEGIN_LINK" />очистьте дані Chrome у своєму обліковому записі<ph name="END_LINK" />.</translation>
-<translation id="1544826120773021464">Щоб налаштувати обліковий запис Google, натисніть кнопку "Керувати обліковим записом"</translation>
 <translation id="1549000191223877751">Відкрити в іншому вікні</translation>
 <translation id="1553358976309200471">Оновити Chrome</translation>
 <translation id="1554352084785952638"><ph name="SEARCH_ENGINE" /> за запитом "<ph name="SEARCH_TERMS" />"</translation>
@@ -167,7 +166,6 @@
 <translation id="1600756129506222718"><ph name="TAB_TITLE" /> (вкладка, до якої надано доступ іншим користувачам)</translation>
 <translation id="1601378265092360672">Ці дані включають історію вебперегляду, файли cookie й інші дані сайтів, кешовані зображення й файли, а також відкриті вкладки</translation>
 <translation id="160275202205869636">Увімкніть це налаштування, щоб використовувати й зберігати дані в обліковому записі Google. Якщо його вимкнути, дані зберігатимуться лише на пристрої.</translation>
-<translation id="160403827062749147">Вітаємо в Google Chrome, найбезпечнішому вебпереглядачі у світі</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{Вилучити 1 вибраний елемент}one{Вилучити # вибраний елемент}few{Вилучити # вибрані елементи}many{Вилучити # вибраних елементів}other{Вилучити # вибраного елемента}}</translation>
 <translation id="1639239467298939599">Завантаження</translation>
 <translation id="1641113438599504367">Безпечний перегляд</translation>
@@ -212,6 +210,7 @@
 <translation id="1820408774134375111">Нижній екран для входу</translation>
 <translation id="1824902652744048041">Натисніть "Видалити дані вебперегляду"</translation>
 <translation id="1829244130665387512">Знайти на сторінці</translation>
+<translation id="1831587114257679402">Надійний захист для впевненого вебперегляду</translation>
 <translation id="1832459821645506983">Гаразд</translation>
 <translation id="1845958458910716240">Щоб захистити ваші дані, дозвольте Chrome скасовувати дозволи для сайтів, які ви останнім часом не відвідували</translation>
 <translation id="1851551847729706116">Цій вкладці надано доступ до вкладки "<ph name="TAB_NAME" />"</translation>
@@ -283,6 +282,7 @@
 <translation id="2122601567107267586">Не вдалося відкрити додаток</translation>
 <translation id="2128579426409352593"><ph name="TAB_TITLE" /> (одна з вибраних вкладок, яку закріплено й до якої надано доступ іншим користувачам)</translation>
 <translation id="213279576345780926">Вкладку "<ph name="TAB_TITLE" />" закрито</translation>
+<translation id="2133857665503360653">Спробувати знову завантажити файл "<ph name="FILE_NAME" />"</translation>
 <translation id="2138283760993967204">Значок керування</translation>
 <translation id="2138632817776076519"><ph name="TAB_TITLE" /> (вибрана вкладка, на якій увімкнено запис)</translation>
 <translation id="2141396931810938595">На основі даних про використання</translation>
@@ -450,6 +450,7 @@
 <translation id="2762000892062317888">щойно</translation>
 <translation id="276378135349383280">Показувати Gemini на нижній панелі інструментів</translation>
 <translation id="276969039800130567">Ви ввійшли як <ph name="USER_EMAIL_ADDRESS" />.</translation>
+<translation id="2770082596325051055">Призупинити завантаження файлу "<ph name="FILE_NAME" />"</translation>
 <translation id="2777555524387840389">Залишилося <ph name="SECONDS" /> с</translation>
 <translation id="2779651927720337254">не завантажено</translation>
 <translation id="2781151931089541271">Залишилась 1 с</translation>
@@ -791,6 +792,7 @@
 <translation id="4121654769234887259">Цей пароль не потрібно запам’ятовувати. Його буде збережено в Google Менеджері паролів для облікового запису <ph name="USERNAME" />.</translation>
 <translation id="4128312955780560730">Блокуйте анонімні вкладки</translation>
 <translation id="4132137475637520539">Дозволяти приєднуватися кожному, хто має посилання</translation>
+<translation id="4132969033912447558">Відновити завантаження файлу "<ph name="FILE_NAME" />"</translation>
 <translation id="4136632885151622181"><ph name="TAB_TITLE" /> (одна з вибраних вкладок, яку закріплено й на якій увімкнено запис)</translation>
 <translation id="4137746084635924146">Поточна мова пристрою</translation>
 <translation id="414128724510021958">Комп’ютерні версії сайту запитуються за умовчанням</translation>
@@ -866,7 +868,6 @@
 <translation id="4374192654218566997">\n\nВи також можете вилучити дані із цього пристрою.</translation>
 <translation id="4378154925671717803">Телефон</translation>
 <translation id="4380055775103003110">Якщо ця проблема не зникає, спробуйте інші способи ввійти на сайті <ph name="SITE_ETLD_PLUS_ONE" />.</translation>
-<translation id="4381351546374507910">Увійдіть в обліковий запис, щоб отримати доступ до закладок, паролів і даних автозаповнення на всіх пристроях.</translation>
 <translation id="4384468725000734951">Пошук за допомогою Sogou</translation>
 <translation id="4387647248986092471">Налаштувати блокування профілю автомобіля</translation>
 <translation id="4387817230000841154">Відкрити завантаження</translation>
@@ -981,7 +982,6 @@
 <translation id="4777866634702576038">Видалити групу вкладок?</translation>
 <translation id="4778653490315793244">Немає контенту</translation>
 <translation id="4782929588435725897">Ваша пошукова система за умовчанням – <ph name="SEARCH_ENGINE" /></translation>
-<translation id="4784349455504343791"><ph name="WEBSITE_ORIGIN" /> хоче використовувати особисту інформацію з вашого цифрового гаманця.</translation>
 <translation id="4787736314074622408">Видалити файл "<ph name="ITEM_TITLE" />"?</translation>
 <translation id="4793679854893018356">Дізнайтесь, як Chrome дбає про вашу безпеку</translation>
 <translation id="4794291718671962615">(<ph name="MEGABYTES" />) <ph name="URL" /></translation>
@@ -1525,7 +1525,7 @@
 <translation id="6858893072923394368">Додати сторінку…</translation>
 <translation id="6864459304226931083">Завантажити зображення</translation>
 <translation id="686490460830618322">Панель фільтра додатків</translation>
-<translation id="6865313869410766144">Дані автозаповнення форм</translation>
+<translation id="6865313869410766144">Дані для автозаповнення форм</translation>
 <translation id="6867400383614725881">Нова анонімна вкладка</translation>
 <translation id="686899695320434745">Адреси не шифруються за допомогою парольної фрази. Це дає змогу використовувати їх в інших сервісах Google.</translation>
 <translation id="6870625088374152862">Ви ввійшли в обліковий запис <ph name="USER_EMAIL_ADDRESS" /></translation>
@@ -1893,6 +1893,7 @@
 <translation id="8152331954420209374">Перейти в Об’єктив</translation>
 <translation id="8153206878708357851">Увімкнути або вимкнути режим активного курсора</translation>
 <translation id="8154784523622173959">Персоналізуйте фон цієї сторінки</translation>
+<translation id="8161480780962562636">Переконайтеся, що ваші паролі надійні й не зламані, а також дізнайтесь, як захистити себе в Інтернеті</translation>
 <translation id="8163820386638255770">Щоб використовувати й зберігати паролі в обліковому записі Google, підтвердьте свою особу</translation>
 <translation id="8174047975335711832">Інформація про пристрій</translation>
 <translation id="8175940240143658258">{ARCHIVED_TAB_COUNT,plural, =1{(1) неактивний об’єкт}one{(#) неактивний об’єкт}few{(#) неактивні об’єкти}many{(#) неактивних об’єктів}other{(#) неактивного об’єкта}}</translation>
@@ -1907,7 +1908,6 @@
 <translation id="8210770465353466621">Тут відображатимуться ваші вкладки</translation>
 <translation id="8212799748012101103">Відкрити пошук вкладок</translation>
 <translation id="8215740705341534369">Бічна панель</translation>
-<translation id="8218622182176210845">Керувати обліковим записом</translation>
 <translation id="8221985041778490865">Видалення даних вебперегляду</translation>
 <translation id="8223642481677794647">Меню картки зі стрічки</translation>
 <translation id="82296173028782770">Редагувати пошуковий запит "<ph name="SEARCH_QUERY" />"</translation>
@@ -2038,6 +2038,7 @@
 <translation id="8676789164135894283">Підтвердження входу</translation>
 <translation id="867914734596684889">Показати або сховати панель закладок</translation>
 <translation id="8683039184091909753">зображення</translation>
+<translation id="8687103160920393343">Скасувати завантаження файлу "<ph name="FILE_NAME" />"</translation>
 <translation id="8688183792442786085"><ph name="TAB_TITLE" /> (вибрана вкладка)</translation>
 <translation id="8694622119922491927">Додаток <ph name="APP_NAME" /> запитує доступ до пристроїв взаємодії з людиною (HID) для цього сайту. Цей параметр можна змінити пізніше в розділі "Налаштування" &gt; "Додатки" &gt; "Спеціальний доступ".</translation>
 <translation id="8696297579102085705">Надіслати на ваш пристрій</translation>
@@ -2086,6 +2087,7 @@
 <translation id="8865415417596392024">Дані Chrome у вашому обліковому записі</translation>
 <translation id="886968456388055613">Фільтрувати за користувачем, який переглядав вебсторінки</translation>
 <translation id="8872506776304248286">Відкрити в додатку</translation>
+<translation id="8876112961028111440">Увійдіть в обліковий запис, щоб отримати доступ до своїх закладок, паролів, даних автозаповнення й іншої інформації на всіх пристроях.</translation>
 <translation id="8880275451109933094">Перегляд по дві сторінки</translation>
 <translation id="8890668505403261809">Пошук на анонімних вкладках</translation>
 <translation id="8892234476517513962">Ви вже ввійшли в обліковий запис</translation>
@@ -2166,7 +2168,6 @@
 <translation id="9153056436992761257">Виберіть потрібне положення</translation>
 <translation id="9157212632995922070">Виберіть обліковий запис, щоб увійти на сайті <ph name="SITE_ETLD_PLUS_ONE" /></translation>
 <translation id="9158770349521403363">Поділитися лише контентом</translation>
-<translation id="9161172953291434881">Ви довіряєте цьому сайту свої дані?</translation>
 <translation id="916607977885256133">Картинка в картинці</translation>
 <translation id="9168847423516963845">Перемістити адресний рядок униз</translation>
 <translation id="9169507124922466868">Історію навігації відкрито на половину висоти</translation>

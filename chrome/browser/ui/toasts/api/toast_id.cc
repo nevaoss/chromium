@@ -118,8 +118,6 @@ std::string_view GetToastName(ToastId toast_id) {
       return "IndigoDeleteError";
     case ToastId::kIndigoDeleteSuccess:
       return "IndigoDeleteSuccess";
-    case ToastId::kAtMemorySpiiFetchErrorMessage:
-      return "AtMemorySpiiFetchErrorMessage";
     case ToastId::kEmailVerificationLoading:
       return "EmailVerificationLoading";
     case ToastId::kScheduledRestartOnIdle:
@@ -150,6 +148,8 @@ std::string_view GetToastName(ToastId toast_id) {
       return "TtcSpeakerVolumeLow";
     case ToastId::kContextualTasksCitationNotFound:
       return "ContextualTasksCitationNotFound";
+    case ToastId::kTtcSafetyBlockedError:
+      return "TtcSafetyBlockedError";
   }
 
   NOTREACHED();

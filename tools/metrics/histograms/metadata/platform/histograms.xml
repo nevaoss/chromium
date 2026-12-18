@@ -62,7 +62,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Platform.BootMode.FirmwareWriteProtect.{FirmwareType}"
-    enum="Platform.BootMode.FirmwareWriteProtect" expires_after="2026-11-29">
+    enum="Platform.BootMode.FirmwareWriteProtect" expires_after="2027-11-20">
   <owner>enlightened@chromium.org</owner>
   <owner>chromeos-hardening@google.com</owner>
   <summary>
@@ -614,16 +614,6 @@ chromium-metrics-reviews@google.com.
   <owner>tls@chromium.org</owner>
   <summary>
     Number of users home directories on the device. Logged once a day.
-  </summary>
-</histogram>
-
-<histogram name="Platform.DiskUsage.UsersOnDevice" units="units"
-    expires_after="M85">
-  <owner>achuith@chromium.org</owner>
-  <owner>omrilio@chromium.org</owner>
-  <summary>
-    Number of user home dirs on device. Logged once a day, if disk usage is
-    high.
   </summary>
 </histogram>
 
@@ -2489,22 +2479,6 @@ chromium-metrics-reviews@google.com.
     attempts were required to complete migration. Recorded once after successful
     migration.
   </summary>
-</histogram>
-
-<histogram name="Platform.Ti50.ARVCount{CountType}" units="GSC resets"
-    expires_after="2025-07-06">
-  <owner>jettrink@google.com</owner>
-  <owner>cros-hwsec+uma@google.com</owner>
-  <summary>
-    The count of potential GSC resets for AP RO Verification due to system
-    event.
-  </summary>
-  <token key="CountType">
-    <variant name="Combined"/>
-    <variant name="ExternalWp"/>
-    <variant name="InternalWp"/>
-    <variant name="SettingsChange"/>
-  </token>
 </histogram>
 
 <histogram name="Platform.TPM.ApRoVerificationTime" units="ms"

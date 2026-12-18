@@ -116,7 +116,7 @@ void AddressEditorController::SetProfileInfo(FieldType type,
   // `SetRawInfo()`.
   if (type == ADDRESS_HOME_COUNTRY || type == NAME_FULL) {
     profile_to_edit_.SetInfoWithVerificationStatus(
-        type, value, locale_.tag_string(), VerificationStatus::kUserVerified);
+        type, value, locale_, VerificationStatus::kUserVerified);
     return;
   }
 
@@ -126,7 +126,7 @@ void AddressEditorController::SetProfileInfo(FieldType type,
 
 std::u16string AddressEditorController::GetProfileInfo(FieldType type) {
   // TDOD(mamir): Update the implementation to format strings properly.
-  return profile_to_edit_.GetInfo(type, locale_.tag_string());
+  return profile_to_edit_.GetInfo(type, locale_);
 }
 
 const AutofillProfile& AddressEditorController::GetAddressProfile() {

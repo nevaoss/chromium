@@ -526,6 +526,7 @@ test("components_unittests") {
       "//components/language/content/browser:unit_tests",
       "//components/language_detection/content/browser:unit_tests",
       "//components/link_header_util:unit_tests",
+      "//components/login_detection:unit_tests",
       "//components/media_device_salt:unit_tests",
       "//components/media_effects:unit_tests",
       "//components/media_gallery_util:unit_tests",
@@ -673,6 +674,10 @@ test("components_unittests") {
       "//components/user_education/webui:unit_tests",
     ]
 
+    if (!is_win) {  #!iOS and!Windows
+      deps += [ "//components/cast:unit_tests" ]
+    }
+
     if (!is_fuchsia) {  #!iOS and!Fuchsia
       deps += [
         "//components/crash/content/browser:unit_tests",
@@ -754,6 +759,7 @@ test("components_unittests") {
       "//components/supervised_user/core/browser/android:unit_tests",
       "//components/sync_preferences/cross_device_pref_tracker/android:java",
       "//components/tab_groups:tab_groups_java",
+      "//components/thin_webview/internal:unit_tests",
       "//components/translate/content/android:unit_tests",
       "//components/variations:variations_associated_data",
       "//components/variations/android:variations_java",
@@ -1208,6 +1214,7 @@ if (use_blink) {
       "//components/facilitated_payments/content/renderer:browser_tests",
       "//components/input:browser_tests",
       "//components/js_injection/browser:browser_tests",
+      "//components/login_detection:browser_tests",
       "//components/metrics:content",
       "//components/network_session_configurator/common",
       "//components/optimization_guide/content/browser",
@@ -1542,6 +1549,8 @@ if (is_android) {
       "//components/stylus_handwriting/android:stylus_handwriting_junit_tests",
       "//components/subresource_filter/android:junit",
       "//components/supervised_user/android:junit",
+      "//components/sync/android:junit",
+      "//components/sync_preferences/synced_set_up/android:junit",
       "//components/tab_groups:junit",
       "//components/thin_webview/internal:junit",
       "//components/trusted_vault/android:junit",

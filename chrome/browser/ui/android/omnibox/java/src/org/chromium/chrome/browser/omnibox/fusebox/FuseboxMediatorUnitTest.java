@@ -336,6 +336,7 @@ public class FuseboxMediatorUnitTest {
             ObservableSuppliers.createNonNull(false);
     private final SettableNonNullObservableSupplier<Boolean> mUrlTextWrappingSupplier =
             ObservableSuppliers.createNonNull(false);
+    private boolean mIsFuseboxGuidedTourModeActive;
     private final AutocompleteInput mInput = new AutocompleteInput();
 
     @Before
@@ -459,7 +460,30 @@ public class FuseboxMediatorUnitTest {
                         mBackPressManager,
                         mOnInteractionCompletedCallback,
                         mHasAttachmentsSupplier,
-                        mUrlTextWrappingSupplier);
+                        mUrlTextWrappingSupplier,
+                        () -> mIsFuseboxGuidedTourModeActive);
+    }
+
+    /**
+     * Configures the popup to use a collapsible "More options" accordion, placing AI Mode either
+     * outside (pinned above) or inside the accordion section (via scrollable carousel).
+     */
+    private void setUpAccordionPopup(boolean aiModePinnedAbove) {
+        OmniboxFeatures.setUseScrollableCarouselForTesting(!aiModePinnedAbove);
+        OmniboxFeatures.setShowBottomSheetPopupForTesting(true);
+        OmniboxFeatures.setUseAccordionForTesting(true);
+        recreateMediator();
+    }
+
+    private boolean isAiModeHighlighted() {
+        for (PopupButtonData data :
+                mModel.get(FuseboxProperties.POPUP_PINNED_TOOL_BUTTON_DATA_LIST)) {
+            if (data.protoId == ToolMode.TOOL_MODE_UNSPECIFIED) return data.highlighted;
+        }
+        for (PopupButtonData data : mModel.get(FuseboxProperties.POPUP_TOOL_BUTTON_DATA_LIST)) {
+            if (data.protoId == ToolMode.TOOL_MODE_UNSPECIFIED) return data.highlighted;
+        }
+        throw new IllegalArgumentException("AI Mode tool button not found");
     }
 
     private static HistogramWatcher expectTabPickerOutcome(
@@ -577,7 +601,6 @@ public class FuseboxMediatorUnitTest {
                         .addFile(eq(title), any(), any());
                 attachment =
                         FuseboxAttachment.forFile(
-                                null,
                                 title,
                                 "image/",
                                 new byte[0],
@@ -615,7 +638,6 @@ public class FuseboxMediatorUnitTest {
                         .addFile(eq(title), any(), any());
                 attachment =
                         FuseboxAttachment.forPdf(
-                                /* thumbnail= */ null,
                                 title,
                                 "application/pdf",
                                 new byte[0],
@@ -1703,7 +1725,6 @@ public class FuseboxMediatorUnitTest {
         byte[] byteArray = new byte[] {1, 2, 3};
         FuseboxAttachment attachment =
                 FuseboxAttachment.forFile(
-                        /* thumbnail= */ null,
                         "title",
                         "image",
                         byteArray,
@@ -1722,7 +1743,6 @@ public class FuseboxMediatorUnitTest {
         byte[] byteArray = new byte[] {1, 2, 3};
         FuseboxAttachment attachment =
                 FuseboxAttachment.forFile(
-                        /* thumbnail= */ null,
                         "title",
                         "image",
                         byteArray,
@@ -2299,7 +2319,6 @@ public class FuseboxMediatorUnitTest {
         // Create attachment without token
         FuseboxAttachment attachment =
                 FuseboxAttachment.forFile(
-                        null,
                         "integration-test.txt",
                         "text/plain",
                         "integration content".getBytes(),
@@ -2400,6 +2419,35 @@ public class FuseboxMediatorUnitTest {
         var watcher = watchEffectiveDuration(".SingleTab", ".MultipleTabs");
 
         notifyUploadSuccessful(102);
+
+        watcher.assertExpected();
+    }
+
+    @Test
+    public void updateCurrentlyAttachedTabs_recordsNewlyAttachedTabCount() {
+        // Verifies only the 2 newly attached tabs are counted, excluding the pre-attached tab.
+        addTabAttachment(mockTab(101, /* webContentsReady= */ true));
+        mockTab(102, /* webContentsReady= */ true);
+        mockTab(103, /* webContentsReady= */ true);
+        var watcher =
+                HistogramWatcher.newSingleRecordWatcher(
+                        FuseboxMetrics.TAB_PICKER_TABS_ATTACHED_HISTOGRAM, 2);
+
+        mMediator.updateCurrentlyAttachedTabs(Set.of(101, 102, 103));
+
+        watcher.assertExpected();
+    }
+
+    @Test
+    public void updateCurrentlyAttachedTabs_noNewTabs_doesNotRecordTabsAttached() {
+        // Verifies TabPickerTabsAttached is not recorded when no new tabs are attached.
+        addTabAttachment(mockTab(101, /* webContentsReady= */ true));
+        var watcher =
+                HistogramWatcher.newBuilder()
+                        .expectNoRecords(FuseboxMetrics.TAB_PICKER_TABS_ATTACHED_HISTOGRAM)
+                        .build();
+
+        mMediator.updateCurrentlyAttachedTabs(Set.of());
 
         watcher.assertExpected();
     }
@@ -4417,5 +4465,62 @@ public class FuseboxMediatorUnitTest {
 
         verify(mPrefService, never())
                 .setBoolean(eq(Pref.FUSEBOX_AIM_QUERY_SUBMITTED), anyBoolean());
+    }
+
+    @Test
+    @EnableFeatures(OmniboxFeatureList.OMNIBOX_FUSEBOX_POPUP_VARIATIONS)
+    public void fuseboxGuidedTourMode_unpinnedAccordion_highlightsAiModeAndExpandsAccordion() {
+        mIsFuseboxGuidedTourModeActive = true;
+        setUpAccordionPopup(/* aiModePinnedAbove= */ false);
+        assertFalse(mModel.get(FuseboxProperties.POPUP_ACCORDION_EXPANDED));
+
+        mMediator.onPlusButtonClicked();
+
+        assertTrue(mModel.get(FuseboxProperties.POPUP_ACCORDION_EXPANDED));
+        assertTrue(isAiModeHighlighted());
+    }
+
+    @Test
+    @EnableFeatures(OmniboxFeatureList.OMNIBOX_FUSEBOX_POPUP_VARIATIONS)
+    public void fuseboxGuidedTourMode_pinnedAccordion_highlightsAiModeWithoutExpandingAccordion() {
+        mIsFuseboxGuidedTourModeActive = true;
+        setUpAccordionPopup(/* aiModePinnedAbove= */ true);
+
+        mMediator.onPlusButtonClicked();
+
+        assertFalse(mModel.get(FuseboxProperties.POPUP_ACCORDION_EXPANDED));
+        assertTrue(isAiModeHighlighted());
+    }
+
+    @Test
+    @EnableFeatures(OmniboxFeatureList.OMNIBOX_FUSEBOX_POPUP_VARIATIONS)
+    public void fuseboxGuidedTourMode_inactive_doesNotHighlightAiModeOrExpandAccordion() {
+        setUpAccordionPopup(/* aiModePinnedAbove= */ false);
+
+        mMediator.onPlusButtonClicked();
+
+        assertFalse(mModel.get(FuseboxProperties.POPUP_ACCORDION_EXPANDED));
+        assertFalse(isAiModeHighlighted());
+    }
+
+    @Test
+    @DisableFeatures(OmniboxFeatureList.OMNIBOX_FUSEBOX_POPUP_VARIATIONS)
+    public void fuseboxGuidedTourMode_variationsDisabled_highlightsUnpinnedAiMode() {
+        mIsFuseboxGuidedTourModeActive = true;
+        recreateMediator();
+
+        mMediator.onPlusButtonClicked();
+
+        assertTrue(isAiModeHighlighted());
+    }
+
+    @Test
+    @DisableFeatures(OmniboxFeatureList.OMNIBOX_FUSEBOX_POPUP_VARIATIONS)
+    public void fuseboxGuidedTourMode_variationsDisabled_inactive_doesNotHighlightAiMode() {
+        recreateMediator();
+
+        mMediator.onPlusButtonClicked();
+
+        assertFalse(isAiModeHighlighted());
     }
 }

@@ -28,6 +28,7 @@
 #include "chrome/browser/glic/selection/quick_answers_tool.h"
 #include "chrome/browser/glic/selection/selection_context_sender.h"
 #include "chrome/browser/glic/suggestions/contextual_cueing_service_factory.h"
+#include "chrome/browser/glic/test_support/fake_glic_side_panel_coordinator.h"
 #include "chrome/browser/glic/test_support/mock_glic_instance.h"
 #include "chrome/browser/glic/test_support/mock_glic_instance_coordinator.h"
 #include "chrome/browser/glic/test_support/mock_glic_keyed_service.h"
@@ -59,7 +60,6 @@
 #include "third_party/blink/public/common/input/web_mouse_event.h"
 #include "ui/base/unowned_user_data/unowned_user_data_host.h"
 #include "ui/events/keycodes/keyboard_codes.h"
-#include "ui/views/view.h"
 
 namespace glic {
 
@@ -227,10 +227,12 @@ class ScopedTestSender {
 
   ~ScopedTestSender() {
     sender_.reset();
+    side_panel_coordinator_.reset();
     eligibility_helper_.reset();
   }
 
-  bool send_called() const { return send_called_; }
+  bool send_called() const { return send_count_ > 0; }
+  int send_count() const { return send_count_; }
   const std::optional<std::u16string>& last_sent_text() const {
     return last_sent_text_;
   }
@@ -241,7 +243,7 @@ class ScopedTestSender {
     ON_CALL(instance_, IsLiveMode()).WillByDefault(Return(false));
     ON_CALL(instance_, SendAdditionalContext)
         .WillByDefault([this](mojom::AdditionalContextPtr context) {
-          send_called_ = true;
+          send_count_++;
           if (!context || context->parts.empty() ||
               !context->parts[0]->is_data()) {
             last_sent_text_ = u"";
@@ -253,11 +255,11 @@ class ScopedTestSender {
         });
     ON_CALL(*service_, GetInstanceForTab(&*tab_))
         .WillByDefault(Return(&instance_));
-    ON_CALL(*service_, IsPanelShowingForBrowser(testing::Ref(*bwi_)))
-        .WillByDefault(Return(panel_showing));
 
     eligibility_helper_ =
         std::make_unique<FakePageContextEligibilityHelper>(*tab_);
+    side_panel_coordinator_ =
+        std::make_unique<FakeGlicSidePanelCoordinator>(&*tab_, panel_showing);
     sender_ = std::make_unique<SelectionContextSender>(*tab_);
   }
 
@@ -270,8 +272,9 @@ class ScopedTestSender {
   raw_ptr<MockGlicKeyedService> service_;
   NiceMock<MockGlicInstance> instance_;
   std::unique_ptr<FakePageContextEligibilityHelper> eligibility_helper_;
+  std::unique_ptr<FakeGlicSidePanelCoordinator> side_panel_coordinator_;
   std::unique_ptr<SelectionContextSender> sender_;
-  bool send_called_ = false;
+  int send_count_ = 0;
   std::optional<std::u16string> last_sent_text_;
 };
 
@@ -1132,6 +1135,29 @@ TEST_F(GlicSelectionObserverTest, GlobalShowHideKeepsCueWhenPanelHidden) {
   EXPECT_EQ(observer->close_selection_affordance_count(), 0);
 }
 
+// The global show/hide hook fires before the side panel is shown, so showing
+// this tab's side panel closes the cue too, even when wiggles aren't counted.
+TEST_F(GlicSelectionObserverTest, ShowingThisTabsSidePanelClosesCue) {
+  tabs::MockTabInterface mock_tab;
+  ui::UnownedUserDataHost user_data_host;
+  EXPECT_CALL(mock_tab, GetUnownedUserDataHost())
+      .WillRepeatedly(ReturnRef(user_data_host));
+  tabs::TabLookupFromWebContents::CreateForWebContents(web_contents(),
+                                                       &mock_tab);
+  FakeGlicSidePanelCoordinator side_panel_coordinator(&mock_tab);
+  RecreateObserver();
+  auto* observer = GetObserver();
+
+  side_panel_coordinator.SetState(GlicSidePanelCoordinator::State::kClosed);
+  EXPECT_EQ(observer->close_selection_affordance_count(), 0);
+
+  side_panel_coordinator.SetState(GlicSidePanelCoordinator::State::kShown);
+  EXPECT_EQ(observer->close_selection_affordance_count(), 1);
+
+  // The observer registers on `user_data_host`, which goes away first.
+  observer_.reset();
+}
+
 TEST_F(GlicSelectionObserverTest, WiggleFollowedUpBySelection) {
   base::test::ScopedFeatureList feature_list;
   EnableWiggleCounting(feature_list);
@@ -1225,38 +1251,6 @@ TEST_F(GlicSelectionObserverTest, NoFollowUpTrackingWithoutWiggleCounting) {
   EXPECT_FALSE(HasFollowUpSelection());
 }
 
-namespace {
-
-class FakeGlicSidePanelCoordinator : public GlicSidePanelCoordinator {
- public:
-  explicit FakeGlicSidePanelCoordinator(tabs::TabInterface* tab)
-      : GlicSidePanelCoordinator(tab) {}
-
-  void Show(const ShowOptions& options) override {}
-  void Close(const CloseOptions& options) override {}
-  bool IsShowing() const override { return state_ == State::kShown; }
-  State state() override { return state_; }
-  bool SupportsPeek() const override { return false; }
-  base::CallbackListSubscription AddStateCallback(
-      base::RepeatingCallback<void(State state)> callback) override {
-    return state_callbacks_.Add(std::move(callback));
-  }
-  void SetContentsView(std::unique_ptr<views::View> contents_view) override {}
-  int GetPreferredWidth() override { return 0; }
-  bool IsGlicSidePanelActive() override { return state_ != State::kClosed; }
-
-  void SetState(State state) {
-    state_ = state;
-    state_callbacks_.Notify(state_);
-  }
-
- private:
-  State state_ = State::kClosed;
-  base::RepeatingCallbackList<void(State)> state_callbacks_;
-};
-
-}  // namespace
-
 TEST_F(GlicSelectionObserverTest, WiggleFollowedUpByOpeningThisTabsPanel) {
   base::test::ScopedFeatureList feature_list;
   EnableWiggleCounting(feature_list);
@@ -1331,8 +1325,11 @@ TEST_F(GlicSelectionObserverTest,
 
   // Set selection context sent (e.g. from context menu invocation in editable
   // or non-editable field).
-  observer->UpdateSelectionStateFromContextMenu(u"Selected text context");
+  observer->UpdateSelectionStateFromContextMenu(
+      main_rfh(), u"Selected text context",
+      GlicSelectionObserver::SelectionSource::kContextMenu);
   EXPECT_TRUE(observer->has_sent_selection_context());
+  EXPECT_EQ(main_rfh(), observer->GetSelectedFrame());
 
   // Simulate left click down on the page (clicking away).
   blink::WebMouseEvent mouse_down(
@@ -1345,9 +1342,10 @@ TEST_F(GlicSelectionObserverTest,
                          content::RenderWidgetHost::InputEventObserver::
                              InputEventSource::kUnknown);
   EXPECT_TRUE(base::test::RunUntil(
-      [&]() { return !observer->has_sent_selection_context(); }));
+      [observer]() { return !observer->has_sent_selection_context(); }));
 
   // Verify that the selection context has been cleared and empty context sent.
+  EXPECT_EQ(nullptr, observer->GetSelectedFrame());
   EXPECT_TRUE(sender.send_called());
   EXPECT_EQ(u"", *sender.last_sent_text());
 }
@@ -1362,7 +1360,9 @@ TEST_F(GlicSelectionObserverTest,
 
   observer->set_call_base_update_selection_state(true);
 
-  observer->UpdateSelectionStateFromContextMenu(u"Selected text context");
+  observer->UpdateSelectionStateFromContextMenu(
+      main_rfh(), u"Selected text context",
+      GlicSelectionObserver::SelectionSource::kContextMenu);
   EXPECT_TRUE(observer->has_sent_selection_context());
 
   // Simulate keyboard/programmatic deselection.
@@ -1387,7 +1387,9 @@ TEST_F(GlicSelectionObserverTest,
   // Navigate to an unshareable chrome:// URL.
   NavigateAndCommit(GURL("chrome://version"));
 
-  observer->UpdateSelectionStateFromContextMenu(u"Selected text context");
+  observer->UpdateSelectionStateFromContextMenu(
+      main_rfh(), u"Selected text context",
+      GlicSelectionObserver::SelectionSource::kContextMenu);
   EXPECT_TRUE(observer->has_sent_selection_context());
 
   // Simulate deselection on unshareable page.
@@ -1408,7 +1410,9 @@ TEST_F(GlicSelectionObserverTest,
 
   observer->set_call_base_update_selection_state(true);
 
-  observer->UpdateSelectionStateFromContextMenu(u"Selected text context");
+  observer->UpdateSelectionStateFromContextMenu(
+      main_rfh(), u"Selected text context",
+      GlicSelectionObserver::SelectionSource::kContextMenu);
   EXPECT_TRUE(observer->has_sent_selection_context());
 
   // Navigate to a new primary page.
@@ -1417,8 +1421,46 @@ TEST_F(GlicSelectionObserverTest,
   // Verify that navigating cleared the selection context and notified the
   // panel.
   EXPECT_FALSE(observer->has_sent_selection_context());
+  EXPECT_EQ(nullptr, observer->GetSelectedFrame());
   EXPECT_TRUE(sender.send_called());
   EXPECT_EQ(u"", *sender.last_sent_text());
+}
+
+TEST_F(GlicSelectionObserverTest,
+       AutomaticContextMenuSelectionSyncsDedupesAndUpdatesFrame) {
+  auto* observer = GetObserver();
+  ASSERT_TRUE(observer);
+
+  ScopedTestSender sender(web_contents(), mock_glic_service(),
+                          /*panel_showing=*/true);
+  observer->set_call_base_update_selection_state(true);
+
+  NavigateAndCommit(GURL("https://example.com"));
+  content::RenderFrameHost* child_rfh =
+      content::RenderFrameHostTester::For(main_rfh())->AppendChild("child");
+  ASSERT_TRUE(child_rfh);
+
+  observer->UpdateSelectionStateFromContextMenu(
+      main_rfh(), u"pressure",
+      GlicSelectionObserver::SelectionSource::kAutomatic);
+  EXPECT_EQ(main_rfh(), observer->GetSelectedFrame());
+  EXPECT_EQ(u"pressure", observer->GetSelectedText());
+  EXPECT_EQ(1, sender.send_count());
+  EXPECT_EQ(u"pressure", *sender.last_sent_text());
+  EXPECT_FALSE(observer->show_selection_affordance_called());
+
+  // Selecting the same text in a different frame skips re-sending to the panel
+  // while still refreshing the tracked frame token.
+  observer->UpdateSelectionStateFromContextMenu(
+      child_rfh, u"pressure",
+      GlicSelectionObserver::SelectionSource::kAutomatic);
+  EXPECT_EQ(child_rfh, observer->GetSelectedFrame());
+  EXPECT_EQ(1, sender.send_count());
+
+  observer->UpdateSelectionStateFromContextMenu(
+      nullptr, u"pressure",
+      GlicSelectionObserver::SelectionSource::kContextMenu);
+  EXPECT_EQ(nullptr, observer->GetSelectedFrame());
 }
 
 TEST_F(GlicSelectionObserverTest, DismissUIClearsPendingSelection) {

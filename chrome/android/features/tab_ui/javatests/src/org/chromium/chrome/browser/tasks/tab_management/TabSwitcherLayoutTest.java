@@ -68,7 +68,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import org.chromium.base.ThreadUtils;
-import org.chromium.base.Token;
 import org.chromium.base.supplier.NonNullObservableSupplier;
 import org.chromium.base.test.util.Criteria;
 import org.chromium.base.test.util.CriteriaHelper;
@@ -287,7 +286,6 @@ public class TabSwitcherLayoutTest {
 
     @Test
     @MediumTest
-    @DisabledTest(message = "Flaky - https://crbug.com/40717044, crbug.com/40122331")
     public void testSwipeToDismiss_Gts() {
         ChromeTabbedActivity cta = mActivityTestRule.getActivity();
         // Create 3 tabs and merge the first two tabs into one group.
@@ -295,24 +293,24 @@ public class TabSwitcherLayoutTest {
         enterTabSwitcher(cta);
         List<Tab> tabGroup = getTabsAtIndices(0, 1);
         createTabGroup(cta, false, tabGroup);
-        verifyTabSwitcherCardCount(cta, 2);
+        waitForTabSwitcherCardCount(cta, 2);
         verifyTabModelTabCount(cta, 3, 0);
 
-        // Swipe to dismiss a single tab card.
+        // Swipe to dismiss a single tab card (from interior edge to avoid OS back gesture).
         onView(tabSwitcherViewMatcher())
                 .perform(
                         RecyclerViewActions.actionOnItemAtPosition(
-                                1, getSwipeToDismissAction(false)));
-        verifyTabSwitcherCardCount(cta, 1);
+                                1, getSwipeToDismissAction(true)));
         verifyTabModelTabCount(cta, 2, 0);
+        waitForTabSwitcherCardCount(cta, 1);
 
-        // Swipe to dismiss a tab group card.
+        // Swipe to dismiss a tab group card (from interior edge to avoid OS back gesture).
         onView(tabSwitcherViewMatcher())
                 .perform(
                         RecyclerViewActions.actionOnItemAtPosition(
-                                0, getSwipeToDismissAction(true)));
-        verifyTabSwitcherCardCount(cta, 0);
+                                0, getSwipeToDismissAction(false)));
         verifyTabModelTabCount(cta, 0, 0);
+        waitForTabSwitcherCardCount(cta, 0);
     }
 
     private static class ThumbnailAspectRatioAssertion implements ViewAssertion {
@@ -875,10 +873,7 @@ public class TabSwitcherLayoutTest {
         List<Tab> tabGroup = getTabsAtIndices(0, 1);
         createTabGroup(cta, false, tabGroup);
         ThreadUtils.runOnUiThreadBlocking(
-                () ->
-                        tabModel.setTabGroupTitle(
-                                TabGroupId.fromRawToken(normalTabModel.getTabAt(0).getTabGroupId()),
-                                "Foo"));
+                () -> tabModel.setTabGroupTitle(normalTabModel.getTabAt(0).getTabGroupId(), "Foo"));
         verifyTabSwitcherCardCount(cta, 2);
 
         // Assert default color was set properly.
@@ -906,14 +901,9 @@ public class TabSwitcherLayoutTest {
                     assertEquals(tab0.getTabGroupId(), tab1.getTabGroupId());
                     assertEquals(tab0.getTabGroupId(), tab1.getTabGroupId());
                     assertNull(tab2.getTabGroupId());
+                    assertEquals("Foo", tabModel.getTabGroupTitle(tab1.getTabGroupId()));
                     assertEquals(
-                            "Foo",
-                            tabModel.getTabGroupTitle(
-                                    TabGroupId.fromRawToken(tab1.getTabGroupId())));
-                    assertEquals(
-                            nextSuggestedColorId,
-                            tabModel.getTabGroupColor(
-                                    TabGroupId.fromRawToken(tab1.getTabGroupId())));
+                            nextSuggestedColorId, tabModel.getTabGroupColor(tab1.getTabGroupId()));
                 });
     }
 
@@ -973,12 +963,8 @@ public class TabSwitcherLayoutTest {
         verifyTabSwitcherCardCount(cta, 3);
         ThreadUtils.runOnUiThreadBlocking(
                 () -> {
-                    tabModel.setTabGroupTitle(
-                            TabGroupId.fromRawToken(normalTabModel.getTabAt(3).getTabGroupId()),
-                            "Foo");
-                    tabModel.setTabGroupTitle(
-                            TabGroupId.fromRawToken(normalTabModel.getTabAt(1).getTabGroupId()),
-                            "Bar");
+                    tabModel.setTabGroupTitle(normalTabModel.getTabAt(3).getTabGroupId(), "Foo");
+                    tabModel.setTabGroupTitle(normalTabModel.getTabAt(1).getTabGroupId(), "Bar");
                 });
 
         // Assert default color 2 was set properly.
@@ -1003,24 +989,16 @@ public class TabSwitcherLayoutTest {
                 () -> {
                     assertEquals(
                             "Foo",
-                            tabModel.getTabGroupTitle(
-                                    TabGroupId.fromRawToken(
-                                            normalTabModel.getTabAt(4).getTabGroupId())));
+                            tabModel.getTabGroupTitle(normalTabModel.getTabAt(4).getTabGroupId()));
                     assertEquals(
                             "Bar",
-                            tabModel.getTabGroupTitle(
-                                    TabGroupId.fromRawToken(
-                                            normalTabModel.getTabAt(0).getTabGroupId())));
+                            tabModel.getTabGroupTitle(normalTabModel.getTabAt(0).getTabGroupId()));
                     assertEquals(
                             nextSuggestedColorId1,
-                            tabModel.getTabGroupColor(
-                                    TabGroupId.fromRawToken(
-                                            normalTabModel.getTabAt(4).getTabGroupId())));
+                            tabModel.getTabGroupColor(normalTabModel.getTabAt(4).getTabGroupId()));
                     assertEquals(
                             nextSuggestedColorId2,
-                            tabModel.getTabGroupColor(
-                                    TabGroupId.fromRawToken(
-                                            normalTabModel.getTabAt(0).getTabGroupId())));
+                            tabModel.getTabGroupColor(normalTabModel.getTabAt(0).getTabGroupId()));
                 });
     }
 
@@ -1102,9 +1080,7 @@ public class TabSwitcherLayoutTest {
         createTabGroup(cta, false, tabGroup);
         ThreadUtils.runOnUiThreadBlocking(
                 () -> {
-                    tabModel.setTabGroupTitle(
-                            TabGroupId.fromRawToken(normalTabModel.getTabAt(0).getTabGroupId()),
-                            "Foo");
+                    tabModel.setTabGroupTitle(normalTabModel.getTabAt(0).getTabGroupId(), "Foo");
                 });
         verifyTabSwitcherCardCount(cta, 2);
 
@@ -1126,9 +1102,7 @@ public class TabSwitcherLayoutTest {
                 () -> {
                     assertEquals(
                             "Foo",
-                            tabModel.getTabGroupTitle(
-                                    TabGroupId.fromRawToken(
-                                            normalTabModel.getTabAt(0).getTabGroupId())));
+                            tabModel.getTabGroupTitle(normalTabModel.getTabAt(0).getTabGroupId()));
                 });
 
         // Assert color still exists post snackbar dismissal.
@@ -1202,7 +1176,7 @@ public class TabSwitcherLayoutTest {
 
         // Check that the tab group ID is set before closure.
         Tab tab2 = ThreadUtils.runOnUiThreadBlocking(() -> normalTabModel.getTabAt(1));
-        Token groupId = tab2.getTabGroupId();
+        TabGroupId groupId = tab2.getTabGroupId();
         assertNotNull(groupId);
 
         closeFirstTabGroupInTabSwitcher(cta);
@@ -1277,6 +1251,22 @@ public class TabSwitcherLayoutTest {
                                 TabUiTestHelper.getTabSwitcherAncestorId(
                                         mActivityTestRule.getActivity()))),
                 withId(R.id.tab_list_recycler_view));
+    }
+
+    private void waitForTabSwitcherCardCount(ChromeTabbedActivity cta, int expectedCount) {
+        CriteriaHelper.pollUiThread(
+                () -> {
+                    View ancestor = cta.findViewById(TabUiTestHelper.getTabSwitcherAncestorId(cta));
+                    Criteria.checkThat(ancestor, Matchers.notNullValue());
+                    RecyclerView recyclerView = ancestor.findViewById(R.id.tab_list_recycler_view);
+                    Criteria.checkThat(recyclerView, Matchers.notNullValue());
+                    Criteria.checkThat(recyclerView.isComputingLayout(), Matchers.is(false));
+                    Criteria.checkThat(recyclerView.isAnimating(), Matchers.is(false));
+                    RecyclerView.Adapter<?> adapter = recyclerView.getAdapter();
+                    Criteria.checkThat(adapter, Matchers.notNullValue());
+                    Criteria.checkThat(adapter.getItemCount(), Matchers.is(expectedCount));
+                });
+        verifyTabSwitcherCardCount(cta, expectedCount);
     }
 
     private void mergeNormalTabsToGroupWithDialog(ChromeTabbedActivity cta, int tabCount) {
@@ -1482,8 +1472,7 @@ public class TabSwitcherLayoutTest {
         return ThreadUtils.runOnUiThreadBlocking(
                 () -> {
                     TabModel tabModel = getCurrentModel();
-                    return tabModel.getTabGroupColor(
-                            TabGroupId.fromRawToken(tabModel.getTabAt(index).getTabGroupId()));
+                    return tabModel.getTabGroupColor(tabModel.getTabAt(index).getTabGroupId());
                 });
     }
 

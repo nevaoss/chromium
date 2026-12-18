@@ -36,6 +36,7 @@ suite('TabGroupsDelegateTest', () => {
       title: 'Sample Group 1',
       isOpen: true,
       lastActiveElapsedText: '10m ago',
+      lastActiveTime: {internalValue: 30n},
     },
     {
       id: '2',
@@ -43,6 +44,7 @@ suite('TabGroupsDelegateTest', () => {
       title: 'Sample Group 2',
       isOpen: false,
       lastActiveElapsedText: '1h ago',
+      lastActiveTime: {internalValue: 20n},
     },
     {
       id: '3',
@@ -50,6 +52,7 @@ suite('TabGroupsDelegateTest', () => {
       title: 'Sample Group 3',
       isOpen: true,
       lastActiveElapsedText: '',
+      lastActiveTime: {internalValue: 10n},
     },
   ];
 
@@ -87,6 +90,7 @@ suite('TabGroupsDelegateTest', () => {
   test('returns tab groups', async () => {
     const items = await delegate.getItems();
     assertEquals(3, items.length);
+    assertEquals('1', items[0]!.id);
     assertEquals('Sample Group 1', items[0]!.title[0]);
     assertEquals(undefined, items[0]!.ariaLabel);
     assertDeepEquals(
@@ -142,7 +146,7 @@ suite('TabGroupsDelegateTest', () => {
     assertEquals(sampleGroups[1]!.id, mockHandler.getArgs('openTabGroup')[0]);
   });
 
-  test('adds tab group to the top of the list', async () => {
+  test('adds most recently active tab group to the top', async () => {
     const client = new TestClient();
     delegate.init(client);
 
@@ -154,6 +158,7 @@ suite('TabGroupsDelegateTest', () => {
       title: 'Sample Group 4',
       isOpen: true,
       lastActiveElapsedText: 'just now',
+      lastActiveTime: {internalValue: 40n},
     };
 
     remotePage.tabGroupAdded(newGroup);
@@ -166,6 +171,52 @@ suite('TabGroupsDelegateTest', () => {
     assertEquals('Sample Group 1', client.items[1]!.title[0]);
     assertEquals('Sample Group 2', client.items[2]!.title[0]);
     assertEquals('Sample Group 3', client.items[3]!.title[0]);
+  });
+
+  test('adds tab group in last active time order', async () => {
+    const client = new TestClient();
+    delegate.init(client);
+
+    await delegate.getItems();
+
+    remotePage.tabGroupAdded({
+      id: '4',
+      color: Color.kYellow,
+      title: 'Sample Group 4',
+      isOpen: false,
+      lastActiveElapsedText: '2h ago',
+      lastActiveTime: {internalValue: 15n},
+    });
+    await microtasksFinished();
+
+    assertDeepEquals(
+        [
+          'Sample Group 1',
+          'Sample Group 2',
+          'Sample Group 4',
+          'Sample Group 3',
+        ],
+        client.items.map(item => item.title[0]));
+
+    remotePage.tabGroupAdded({
+      id: '5',
+      color: Color.kPink,
+      title: 'Sample Group 5',
+      isOpen: true,
+      lastActiveElapsedText: '5m ago',
+      lastActiveTime: {internalValue: 35n},
+    });
+    await microtasksFinished();
+
+    assertDeepEquals(
+        [
+          'Sample Group 5',
+          'Sample Group 1',
+          'Sample Group 2',
+          'Sample Group 4',
+          'Sample Group 3',
+        ],
+        client.items.map(item => item.title[0]));
   });
 
   test('removes tab group from list', async () => {
@@ -182,7 +233,7 @@ suite('TabGroupsDelegateTest', () => {
     assertEquals('Sample Group 3', client.items[1]!.title[0]);
   });
 
-  test('updates tab group without changing order', async () => {
+  test('updates tab group in place when order is unchanged', async () => {
     const client = new TestClient();
     delegate.init(client);
 
@@ -194,6 +245,7 @@ suite('TabGroupsDelegateTest', () => {
       title: 'Updated Group 2',
       isOpen: true,
       lastActiveElapsedText: '5m ago',
+      lastActiveTime: {internalValue: 20n},
     };
 
     remotePage.tabGroupUpdated(updatedGroup);
@@ -217,6 +269,36 @@ suite('TabGroupsDelegateTest', () => {
     assertTrue(dot.filled);
   });
 
+  test('reorders tab groups when last active time changes', async () => {
+    const client = new TestClient();
+    delegate.init(client);
+
+    await delegate.getItems();
+
+    remotePage.tabGroupUpdated({
+      ...sampleGroups[2]!,
+      lastActiveElapsedText: 'just now',
+      lastActiveTime: {internalValue: 40n},
+    });
+    await microtasksFinished();
+
+    assertDeepEquals(
+        ['Sample Group 3', 'Sample Group 1', 'Sample Group 2'],
+        client.items.map(item => item.title[0]));
+    assertDeepEquals(
+        [{text: 'just now', matchable: false}], client.items[0]!.description);
+
+    remotePage.tabGroupUpdated({
+      ...sampleGroups[0]!,
+      lastActiveTime: {internalValue: 5n},
+    });
+    await microtasksFinished();
+
+    assertDeepEquals(
+        ['Sample Group 3', 'Sample Group 2', 'Sample Group 1'],
+        client.items.map(item => item.title[0]));
+  });
+
   test('calls showContextMenu on action button click', async () => {
     const items = await delegate.getItems();
     const button = document.createElement('button');
@@ -238,6 +320,47 @@ suite('TabGroupsDelegateTest', () => {
     assertDeepEquals(sampleGroups[0]!.id, args[0]);
     assertDeepEquals({x: 10, y: 20, width: 30, height: 40}, args[1]);
     assertEquals(1, metrics.count('OrganizerPanel.OpenTabGroupMenu'));
+  });
+
+  test('rounds edge-aligned anchor rect without 1px overflow', async () => {
+    const items = await delegate.getItems();
+    const button = document.createElement('button');
+    const right = window.innerWidth;
+    const bottom = window.innerHeight;
+    button.getBoundingClientRect = () =>
+        new DOMRect(right - 32.5, bottom - 32.5, 32.5, 32.5);
+
+    delegate.onItemActionButtonClicked(items[0]!, button);
+
+    const args = await mockHandler.whenCalled('showContextMenu');
+    assertDeepEquals(
+        {x: right - 32, y: bottom - 32, width: 32, height: 32}, args[1]);
+  });
+
+  test('clamps partially visible but not offscreen anchor rects', async () => {
+    const items = await delegate.getItems();
+    const button = document.createElement('button');
+    const bottom = window.innerHeight;
+    const cases: Array<
+        [DOMRect, {x: number, y: number, width: number, height: number}]> =
+        [
+          [
+            new DOMRect(-10, bottom - 20, 32, 32),
+            {x: 0, y: bottom - 20, width: 22, height: 20},
+          ],
+          [
+            new DOMRect(10, bottom + 10, 32, 32),
+            {x: 10, y: bottom + 10, width: 32, height: 32},
+          ],
+        ];
+
+    for (const [rect, expected] of cases) {
+      mockHandler.resetResolver('showContextMenu');
+      button.getBoundingClientRect = () => rect;
+      delegate.onItemActionButtonClicked(items[0]!, button);
+      const args = await mockHandler.whenCalled('showContextMenu');
+      assertDeepEquals(expected, args[1]);
+    }
   });
 
   test('calls showContextMenu on context menu click', async () => {
@@ -290,6 +413,7 @@ suite('TabGroupsDelegateTest', () => {
               title: '',
               isOpen: true,
               lastActiveElapsedText: '5m ago',
+              lastActiveTime: {internalValue: 2n},
             },
             {
               id: 'saved-untitled',
@@ -297,6 +421,7 @@ suite('TabGroupsDelegateTest', () => {
               title: '   ',
               isOpen: false,
               lastActiveElapsedText: '',
+              lastActiveTime: {internalValue: 1n},
             },
           ],
         }));

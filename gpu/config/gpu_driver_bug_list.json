@@ -3326,13 +3326,13 @@
     {
       "id": 506,
       "cr_bugs": [568041933],
-      "description": "Delaying D3D11 flush to GPU causes flickering with Skia Graphite on NVIDIA GPUs.",
+      "description": "D3D11 depth clear causes flickering with Skia Graphite on NVIDIA GPUs.",
       "os": {
         "type": "win"
       },
       "vendor_id": "0x10de",
       "features": [
-        "disable_graphite_d3d11_delay_flush"
+        "graphite_d3d11_depth_clear_is_buggy"
       ]
     },
     {
@@ -3430,6 +3430,26 @@
       "features": [
         "disable_accelerated_h264_decode",
         "disable_accelerated_h264_encode"
+      ]
+    },
+    {
+      "id": 514,
+      "cr_bugs": [475935650, 589761278],
+      "description": "Mesa < 22.0 crashes in Dawn's VulkanFunctions::LoadInstanceProcs during Vulkan adapter enumeration",
+      "comment": [
+        "On Mesa < 22.0, Mesa's implicit device-select layer dispatches through",
+        "the system libvulkan.so.1, colliding with Chrome's bundled libvulkan.so.1."
+      ],
+      "os": {
+        "type": "linux"
+      },
+      "driver_vendor": "Mesa",
+      "driver_version": {
+        "op": "<",
+        "value": "22.0"
+      },
+      "features": [
+        "disable_dawn_vulkan_adapter_enumeration"
       ]
     }
   ]

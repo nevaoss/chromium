@@ -9,6 +9,8 @@
 #include <string_view>
 #include <vector>
 
+#include "base/feature_list.h"
+#include "base/i18n/language_tag.h"
 #include "base/json/values_util.h"
 #include "base/memory/raw_ref.h"
 #include "base/run_loop.h"
@@ -44,7 +46,6 @@
 #include "components/page_load_metrics/browser/test_metrics_web_contents_observer_embedder.h"
 #include "components/prefs/scoped_user_pref_update.h"
 #include "components/ukm/test_ukm_recorder.h"
-#include "content/public/browser/runtime_feature_state/runtime_feature_state_document_data.h"
 #include "content/public/browser/webid/email_verifier.h"
 #include "content/public/common/content_features.h"
 #include "content/public/test/navigation_simulator.h"
@@ -53,8 +54,6 @@
 #include "services/metrics/public/cpp/ukm_builders.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
-#include "third_party/blink/public/common/origin_trials/scoped_test_origin_trial_policy.h"
-#include "third_party/blink/public/common/runtime_feature_state/runtime_feature_state_context.h"
 #include "third_party/blink/public/mojom/use_counter/metrics/web_feature.mojom.h"
 #include "ui/gfx/image/image.h"
 #include "ui/gfx/image/image_unittest_util.h"
@@ -111,34 +110,6 @@ class MockEmailVerifierDelegateObserver
               OnFlowCompleted,
               (const EmailVerifierDelegate::RequestMetrics&),
               (override));
-};
-
-class TestRuntimeFeatureStateContext
-    : public blink::RuntimeFeatureStateContext {
- public:
-  TestRuntimeFeatureStateContext() {
-    feature_overrides_
-        [blink::mojom::RuntimeFeature::kEmailVerificationProtocol] = true;
-  }
-};
-
-class TestThirdPartyRuntimeFeatureStateContext
-    : public blink::RuntimeFeatureStateContext {
- public:
-  explicit TestThirdPartyRuntimeFeatureStateContext(
-      std::string_view token =
-          // Well-formed third-party token for EmailVerificationProtocol on
-          // https://example.com:443 generated with generate_token.py:
-          // generate_token.py example.com EmailVerificationProtocol
-          // --is-third-party --expire-timestamp=2000000000
-      "A+FzImNfohO7M6qFRK5nUdnhKh2nl0sl4aFu8gGr4m4WX8H3pa9ugjPmCg3cYm8mP8"
-      "HPNS1IQ/b2MzkrBjoW4gcAAAB5eyJvcmlnaW4iOiAiaHR0cHM6Ly9leGFtcGxlLmNvb"
-      "To0NDMiLCAiZmVhdHVyZSI6ICJFbWFpbFZlcmlmaWNhdGlvblByb3RvY29sIiwgImV4"
-      "cGlyeSI6IDIwMDAwMDAwMDAsICJpc1RoaXJkUGFydHkiOiB0cnVlfQ==") {
-    possible_third_party_feature_overrides_
-        [blink::mojom::RuntimeFeature::kEmailVerificationProtocol]
-            .push_back(std::string(token));
-  }
 };
 
 }  // namespace
@@ -206,17 +177,6 @@ class EmailVerifierDelegateTestBase
     NavigateAndCommit(GURL("https://a.test/"));
     EmailVerifier::SetForFrameForTest(
         main_rfh(), std::make_unique<NiceMock<MockEmailVerifier>>());
-
-    // Delete the default DocumentData created during NavigateAndCommit, and
-    // replace it with our custom context where EmailVerificationProtocol is
-    // enabled.
-    if (content::RuntimeFeatureStateDocumentData::GetForCurrentDocument(
-            main_rfh())) {
-      content::RuntimeFeatureStateDocumentData::DeleteForCurrentDocument(
-          main_rfh());
-    }
-    content::RuntimeFeatureStateDocumentData::CreateForCurrentDocument(
-        main_rfh(), TestRuntimeFeatureStateContext());
 
     ON_CALL(driver(), GetNonceForEmailVerification(_, _))
         .WillByDefault(RunOnceCallbackRepeatedly<1>("test_nonce"));
@@ -299,19 +259,36 @@ class EmailVerifierDelegateTestBase
     content::webid::EmailVerifier::Result result;
     result.email = email;
     result.issuer_origin = url::Origin::Create(GURL("https://example.com"));
+    if (!verifiable_result_logo_url_.is_empty()) {
+      result.brand_icon = gfx::test::CreateImage(20, 20);
+      result.brand_icon_url = verifiable_result_logo_url_;
+    }
     return result;
   }
 
+  const base::DictValue* GetEmailVerificationEntry(const std::string& email) {
+    return client()
+        .GetPrefs()
+        ->GetDict(prefs::kAutofillEmailVerificationState)
+        .FindDict(email);
+  }
+
   // Stores a prior permission decision in prefs, as if the user had accepted
-  // the permission prompt for `email` with `issuer_site` as the issuer.
-  void SetEmailVerificationAllowed(const std::string& email,
-                                   std::optional<std::string> issuer_site) {
+  // the permission prompt for `email` with `issuer_site` as the issuer and
+  // optional `issuer_logo_url`.
+  void SetEmailVerificationAllowed(
+      const std::string& email,
+      std::optional<std::string> issuer_site,
+      std::optional<std::string> issuer_logo_url = std::nullopt) {
     ScopedDictPrefUpdate update(client().GetPrefs(),
                                 prefs::kAutofillEmailVerificationState);
     base::DictValue email_dict;
     email_dict.Set("allowed", true);
     if (issuer_site) {
       email_dict.Set("issuer_site", *issuer_site);
+    }
+    if (issuer_logo_url) {
+      email_dict.Set("issuer_logo_url", *issuer_logo_url);
     }
     email_dict.Set("timestamp", base::TimeToValue(base::Time::Now()));
     update->Set(email, std::move(email_dict));
@@ -383,6 +360,8 @@ class EmailVerifierDelegateTestBase
 
  protected:
   base::RunLoop popup_shown_run_loop_;
+  // The issuer logo URL returned by `CreateVerifiableResult()`.
+  GURL verifiable_result_logo_url_;
 
  private:
   test::AutofillUnitTestEnvironment autofill_test_environment_;
@@ -590,10 +569,9 @@ TEST_F(EmailVerifierDelegateTest, VerificationDismissed) {
       "be shown.");
 }
 
-// Verifies that if the base feature is explicitly overridden to disabled,
-// no verification is triggered even if the Blink-side Origin Trial is enabled.
-TEST_F(EmailVerifierDelegateTest,
-       FeatureOverriddenToDisabledButOriginTrialEnabled) {
+// Verifies that disabling `features::kEmailVerificationProtocol`, e.g. by a
+// Finch kill switch, stops the flow before the renderer is asked for a nonce.
+TEST_F(EmailVerifierDelegateTest, NoVerificationWhenFeatureDisabled) {
   base::test::ScopedFeatureList feature_list;
   feature_list.InitAndDisableFeature(::features::kEmailVerificationProtocol);
 
@@ -608,6 +586,8 @@ TEST_F(EmailVerifierDelegateTest,
 
   FormStructure* form = SetUpValidForm();
 
+  EXPECT_CALL(driver(), GetNonceForEmailVerification).Times(0);
+  EXPECT_CALL(email_verifier(), CheckIfVerifiable).Times(0);
   EXPECT_CALL(email_verifier(), Verify).Times(0);
   EXPECT_CALL(driver(), SendEmailVerificationToken).Times(0);
   EXPECT_CALL(client(), ShowEmailVerifiedToast).Times(0);
@@ -745,9 +725,10 @@ TEST_F(EmailVerifierDelegateTest, VerificationFails) {
   EXPECT_CALL(client(), ShowEmailVerificationErrorToast);
 
   AutofillProfile profile = test::GetFullProfile();
-  profile.SetInfoWithVerificationStatus(EMAIL_ADDRESS, u"test@example.com",
-                                        "en-US",
-                                        VerificationStatus::kUserVerified);
+  profile.SetInfoWithVerificationStatus(
+      EMAIL_ADDRESS, u"test@example.com",
+      base::i18n::GetKnownLanguageTag("en-US"),
+      VerificationStatus::kUserVerified);
   base::flat_set<FieldGlobalId> filled_field_ids = {
       form->field(0)->global_id(), form->field(1)->global_id()};
   delegate().OnFillOrPreviewForm(
@@ -764,138 +745,22 @@ TEST_F(EmailVerifierDelegateTest, VerificationFails) {
       "The issuer did not issue a valid email verification token.");
 }
 
-// Verifies that if the base feature is in its default state (enabled by
-// default, not overridden) but the Blink-side Origin Trial is not enabled,
-// no verification is triggered.
-TEST_F(EmailVerifierDelegateTestBase, OriginTrialNotEnabledWithoutOverride) {
-  // Replace the document data with the default context where the Origin Trial
-  // is disabled.
-  if (content::RuntimeFeatureStateDocumentData::GetForCurrentDocument(
-          main_rfh())) {
-    content::RuntimeFeatureStateDocumentData::DeleteForCurrentDocument(
-        main_rfh());
-  }
-  content::RuntimeFeatureStateDocumentData::CreateForCurrentDocument(
-      main_rfh(), blink::RuntimeFeatureStateContext());
-
+// Verifies that verification is triggered in the default state, i.e. when
+// `features::kEmailVerificationProtocol` is not overridden and neither the page
+// nor the email's domain has an origin trial token.
+TEST_F(EmailVerifierDelegateTestBase, VerificationTriggeredByDefault) {
+  ASSERT_FALSE(base::FeatureList::GetStateIfOverridden(
+                   ::features::kEmailVerificationProtocol)
+                   .has_value());
+  base::HistogramTester histogram_tester;
   FormStructure* form = SetUpValidForm();
+  SetUpVerificationExpectations(*form);
 
-  // Verify that Verify and ShowEmailVerifiedToast are never called.
-  EXPECT_CALL(email_verifier(), Verify).Times(0);
-  EXPECT_CALL(driver(), SendEmailVerificationToken).Times(0);
-  EXPECT_CALL(client(), ShowEmailVerifiedToast).Times(0);
+  TriggerDefaultFormFill(*form);
 
-  AutofillProfile profile = test::GetFullProfile();
-  profile.SetRawInfo(EMAIL_ADDRESS, u"test@example.com");
-
-  base::flat_set<FieldGlobalId> filled_field_ids = {
-      form->field(0)->global_id()};
-  delegate().OnFillOrPreviewForm(
-      manager(), form->global_id(), form->field(0)->global_id(),
-      mojom::ActionPersistence::kFill, filled_field_ids, /*skip_reasons=*/{},
-      &profile);
-}
-
-// Verifies that when a third-party Origin Trial token matching the email domain
-// is present on the page (without a first-party Origin Trial token),
-// verification is triggered.
-TEST_F(EmailVerifierDelegateTestBase, ThirdPartyOriginTrialEnabled) {
-  blink::ScopedTestOriginTrialPolicy test_origin_trial_policy;
-  if (content::RuntimeFeatureStateDocumentData::GetForCurrentDocument(
-          main_rfh())) {
-    content::RuntimeFeatureStateDocumentData::DeleteForCurrentDocument(
-        main_rfh());
-  }
-  content::RuntimeFeatureStateDocumentData::CreateForCurrentDocument(
-      main_rfh(), TestThirdPartyRuntimeFeatureStateContext());
-
-  FormStructure* form = SetUpValidForm();
-
-  // With test@example.com matching the 3P OT token origin https://example.com,
-  // CheckIfVerifiable should be called.
-  EXPECT_CALL(email_verifier(), CheckIfVerifiable("test@example.com", _, _));
-
-  AutofillProfile profile = test::GetFullProfile();
-  profile.SetRawInfo(EMAIL_ADDRESS, u"test@example.com");
-
-  base::flat_set<FieldGlobalId> filled_field_ids = {
-      form->field(0)->global_id()};
-  delegate().OnFillOrPreviewForm(
-      manager(), form->global_id(), form->field(0)->global_id(),
-      mojom::ActionPersistence::kFill, filled_field_ids, /*skip_reasons=*/{},
-      &profile);
-}
-
-// Verifies that when a third-party Origin Trial token is present, but the email
-// domain does not match the origin of the token, verification is NOT triggered.
-TEST_F(EmailVerifierDelegateTestBase, ThirdPartyOriginTrialMismatch) {
-  blink::ScopedTestOriginTrialPolicy test_origin_trial_policy;
-  if (content::RuntimeFeatureStateDocumentData::GetForCurrentDocument(
-          main_rfh())) {
-    content::RuntimeFeatureStateDocumentData::DeleteForCurrentDocument(
-        main_rfh());
-  }
-  content::RuntimeFeatureStateDocumentData::CreateForCurrentDocument(
-      main_rfh(), TestThirdPartyRuntimeFeatureStateContext());
-
-  FormStructure* form = SetUpValidForm();
-
-  // test@otherdomain.com does not match the 3P OT token origin
-  // https://example.com, so CheckIfVerifiable should never be called.
-  EXPECT_CALL(email_verifier(), CheckIfVerifiable).Times(0);
-
-  AutofillProfile profile = test::GetFullProfile();
-  profile.SetRawInfo(EMAIL_ADDRESS, u"test@otherdomain.com");
-
-  base::flat_set<FieldGlobalId> filled_field_ids = {
-      form->field(0)->global_id()};
-  delegate().OnFillOrPreviewForm(
-      manager(), form->global_id(), form->field(0)->global_id(),
-      mojom::ActionPersistence::kFill, filled_field_ids, /*skip_reasons=*/{},
-      &profile);
-}
-
-// Verifies that a third-party Origin Trial token registered directly under
-// subdomain.example.com does not match apex test@example.com, so verification
-// is NOT triggered.
-TEST_F(EmailVerifierDelegateTestBase,
-       ThirdPartyOriginTrialSubdomainTokenDoesNotMatchApexEmail) {
-  blink::ScopedTestOriginTrialPolicy test_origin_trial_policy;
-  // Well-formed third-party token for EmailVerificationProtocol on
-  // https://subdomain.example.com:443 generated with generate_token.py:
-  // generate_token.py subdomain.example.com EmailVerificationProtocol
-  // --is-third-party --expire-timestamp=2000000000
-  static constexpr char kSubdomainThirdPartyToken[] =
-      "A0L29NjK8oFXkDwPqLsGYRdyuWkNtHjfqUGI9DN52FP4YibYhzerReoClCCf/1cvJyXhQi4"
-      "LlwZO0i6Py1/ZQQEAAACDeyJvcmlnaW4iOiAiaHR0cHM6Ly9zdWJkb21haW4uZXhhbXBsZ"
-      "S5jb206NDQzIiwgImZlYXR1cmUiOiAiRW1haWxWZXJpZmljYXRpb25Qcm90b2NvbCIsICJ"
-      "leHBpcnkiOiAyMDAwMDAwMDAwLCAiaXNUaGlyZFBhcnR5IjogdHJ1ZX0=";
-
-  if (content::RuntimeFeatureStateDocumentData::GetForCurrentDocument(
-          main_rfh())) {
-    content::RuntimeFeatureStateDocumentData::DeleteForCurrentDocument(
-        main_rfh());
-  }
-  content::RuntimeFeatureStateDocumentData::CreateForCurrentDocument(
-      main_rfh(),
-      TestThirdPartyRuntimeFeatureStateContext(kSubdomainThirdPartyToken));
-
-  FormStructure* form = SetUpValidForm();
-
-  // test@example.com (origin https://example.com) does not match the 3P OT
-  // token origin https://subdomain.example.com, so CheckIfVerifiable should
-  // never be called.
-  EXPECT_CALL(email_verifier(), CheckIfVerifiable).Times(0);
-
-  AutofillProfile profile = test::GetFullProfile();
-  profile.SetRawInfo(EMAIL_ADDRESS, u"test@example.com");
-
-  base::flat_set<FieldGlobalId> filled_field_ids = {
-      form->field(0)->global_id()};
-  delegate().OnFillOrPreviewForm(
-      manager(), form->global_id(), form->field(0)->global_id(),
-      mojom::ActionPersistence::kFill, filled_field_ids, /*skip_reasons=*/{},
-      &profile);
+  histogram_tester.ExpectUniqueSample(
+      "Blink.Evp.Autofill.FlowResult",
+      EvpAutofillFlowResult::kTokenSentToRenderer, 1);
 }
 
 // Verifies that if the trigger field is NOT the email field, no verification is
@@ -923,43 +788,6 @@ TEST_F(EmailVerifierDelegateTest, NotEmailTriggerField) {
       &profile);
 }
 
-// Verifies that if the base feature is explicitly overridden to enabled,
-// verification is triggered even if the Blink-side Origin Trial is not
-// enabled.
-TEST_F(EmailVerifierDelegateTest,
-       OriginTrialNotEnabledButFeatureOverriddenToEnabled) {
-  base::test::ScopedFeatureList feature_list{
-      ::features::kEmailVerificationProtocol};
-
-  // Replace the document data with the default context where the Origin Trial
-  // is disabled.
-  if (content::RuntimeFeatureStateDocumentData::GetForCurrentDocument(
-          main_rfh())) {
-    content::RuntimeFeatureStateDocumentData::DeleteForCurrentDocument(
-        main_rfh());
-  }
-  content::RuntimeFeatureStateDocumentData::CreateForCurrentDocument(
-      main_rfh(), blink::RuntimeFeatureStateContext());
-
-  FormStructure* form = SetUpValidForm();
-
-  SetUpVerificationExpectations(*form, "test@example.com");
-
-  AutofillProfile profile = test::GetFullProfile();
-  profile.SetInfoWithVerificationStatus(EMAIL_ADDRESS, u"test@example.com",
-                                        "en-US",
-                                        VerificationStatus::kUserVerified);
-
-  base::flat_set<FieldGlobalId> filled_field_ids = {
-      form->field(0)->global_id(), form->field(1)->global_id()};
-  delegate().OnFillOrPreviewForm(
-      manager(), form->global_id(), form->field(0)->global_id(),
-      mojom::ActionPersistence::kFill, filled_field_ids, /*skip_reasons=*/{},
-      &profile);
-
-  popup_shown_run_loop_.Run();
-}
-
 TEST_F(EmailVerifierDelegateTest, BlockedByStrikes) {
   base::HistogramTester histogram_tester;
   base::test::ScopedFeatureList feature_list{
@@ -980,9 +808,10 @@ TEST_F(EmailVerifierDelegateTest, BlockedByStrikes) {
   EXPECT_CALL(client(), ShowEmailVerifiedToast).Times(0);
 
   AutofillProfile profile = test::GetFullProfile();
-  profile.SetInfoWithVerificationStatus(EMAIL_ADDRESS, u"test@example.com",
-                                        "en-US",
-                                        VerificationStatus::kUserVerified);
+  profile.SetInfoWithVerificationStatus(
+      EMAIL_ADDRESS, u"test@example.com",
+      base::i18n::GetKnownLanguageTag("en-US"),
+      VerificationStatus::kUserVerified);
 
   base::flat_set<FieldGlobalId> filled_field_ids = {
       form->field(0)->global_id()};
@@ -1114,9 +943,10 @@ TEST_F(EmailVerifierDelegateTest, BlockedByNotSignedInStrikes) {
   EXPECT_CALL(client(), ShowEmailVerifiedToast).Times(0);
 
   AutofillProfile profile = test::GetFullProfile();
-  profile.SetInfoWithVerificationStatus(EMAIL_ADDRESS, u"test@example.com",
-                                        "en-US",
-                                        VerificationStatus::kUserVerified);
+  profile.SetInfoWithVerificationStatus(
+      EMAIL_ADDRESS, u"test@example.com",
+      base::i18n::GetKnownLanguageTag("en-US"),
+      VerificationStatus::kUserVerified);
 
   base::flat_set<FieldGlobalId> filled_field_ids = {
       form->field(0)->global_id()};
@@ -1716,7 +1546,6 @@ TEST_F(EmailVerifierDelegateTest, PageNavigatedDuringDnsLookup) {
         saved_dns_callback = std::move(on_dns_resolved);
         saved_is_verifiable_callback = std::move(callback);
       });
-
 
   TriggerDefaultFormFill(*form);
 
@@ -2559,6 +2388,192 @@ TEST_F(EmailVerifierDelegateTest,
   const std::string* issuer_site = email_data->FindString("issuer_site");
   ASSERT_TRUE(issuer_site);
   EXPECT_EQ(*issuer_site, "https://example.com");
+}
+
+// Verifies that accepting the permission prompt stores the issuer's logo URL
+// (with any fragment stripped) so that settings can show it next to the email.
+TEST_F(EmailVerifierDelegateTest, AcceptingPromptStoresIssuerLogoUrl) {
+  FormStructure* form = SetUpValidForm();
+  const std::string email = "johndoe@hades.com";
+  verifiable_result_logo_url_ = GURL("https://example.com/logo.png#frag");
+
+  SetUpVerificationExpectations(*form, email);
+  TriggerDefaultFormFill(*form);
+  popup_shown_run_loop_.Run();
+
+  const base::DictValue* email_data = GetEmailVerificationEntry(email);
+  ASSERT_TRUE(email_data);
+  const std::string* logo_url = email_data->FindString("issuer_logo_url");
+  ASSERT_TRUE(logo_url);
+  EXPECT_EQ(*logo_url, "https://example.com/logo.png");
+}
+
+struct InvalidIssuerLogoUrlTestCase {
+  std::string test_name;
+  std::string logo_url;
+};
+
+class EmailVerifierDelegateInvalidLogoUrlTest
+    : public EmailVerifierDelegateTest,
+      public ::testing::WithParamInterface<InvalidIssuerLogoUrlTestCase> {};
+
+// Verifies that invalid issuer logo URLs are not persisted and clear any
+// previously stored logo.
+TEST_P(EmailVerifierDelegateInvalidLogoUrlTest,
+       AcceptingPromptRejectsInvalidLogoUrl) {
+  FormStructure* form = SetUpValidForm();
+  const std::string email = "johndoe@hades.com";
+  SetEmailVerificationAllowed(email, "https://other.com",
+                              "https://other.com/logo.png");
+  verifiable_result_logo_url_ = GURL(GetParam().logo_url);
+
+  SetUpVerificationExpectations(*form, email);
+  TriggerDefaultFormFill(*form);
+  popup_shown_run_loop_.Run();
+
+  const base::DictValue* email_data = GetEmailVerificationEntry(email);
+  ASSERT_TRUE(email_data);
+  EXPECT_FALSE(email_data->FindString("issuer_logo_url"));
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    ,
+    EmailVerifierDelegateInvalidLogoUrlTest,
+    ::testing::Values(InvalidIssuerLogoUrlTestCase{"NonHttps",
+                                                   "http://localhost/logo.png"},
+                      InvalidIssuerLogoUrlTestCase{
+                          "Userinfo", "https://user:pass@example.com/logo.png"},
+                      InvalidIssuerLogoUrlTestCase{
+                          "Oversized", "https://example.com/" +
+                                           std::string(2048, 'a') + ".png"}),
+    [](const ::testing::TestParamInfo<InvalidIssuerLogoUrlTestCase>& info) {
+      return info.param.test_name;
+    });
+
+// Verifies that accepting the permission prompt for an issuer without a logo
+// drops the logo stored for a previous issuer.
+TEST_F(EmailVerifierDelegateTest, AcceptingPromptWithoutLogoClearsStoredLogo) {
+  FormStructure* form = SetUpValidForm();
+  const std::string email = "johndoe@hades.com";
+  SetEmailVerificationAllowed(email, "https://other.com",
+                              "https://other.com/logo.png");
+
+  SetUpVerificationExpectations(*form, email);
+  TriggerDefaultFormFill(*form);
+  popup_shown_run_loop_.Run();
+
+  const base::DictValue* email_data = GetEmailVerificationEntry(email);
+  ASSERT_TRUE(email_data);
+  EXPECT_FALSE(email_data->FindString("issuer_logo_url"));
+}
+
+// Verifies that a subsequent run for an already-allowed email backfills a
+// missing `issuer_logo_url` without altering the stored decision timestamp.
+TEST_F(EmailVerifierDelegateTest, SubsequentRunBackfillsIssuerLogoUrl) {
+  FormStructure* form = SetUpValidForm();
+  const std::string email = "johndoe@hades.com";
+  SetEmailVerificationAllowed(email, "https://example.com");
+  const base::DictValue* initial_entry = GetEmailVerificationEntry(email);
+  ASSERT_TRUE(initial_entry);
+  const base::Value initial_timestamp =
+      initial_entry->Find("timestamp")->Clone();
+  verifiable_result_logo_url_ = GURL("https://example.com/logo.png#frag");
+
+  EXPECT_CALL(email_verifier(), CheckIfVerifiable(email, _, _))
+      .WillOnce([this](const std::string& email_arg,
+                       base::OnceClosure on_dns_resolved,
+                       EmailVerifier::IsVerifiableCallback callback) {
+        std::move(on_dns_resolved).Run();
+        std::move(callback).Run(
+            CreateVerifiableResult(email_arg),
+            blink::mojom::EmailVerificationRequestResult::kSuccess,
+            base::Milliseconds(100));
+      });
+  EXPECT_CALL(client(), ShowEmailVerificationPopup).Times(0);
+  EXPECT_CALL(email_verifier(), Verify(_, "test_nonce", _))
+      .WillOnce(RunOnceCallback<2>(
+          std::optional<std::string>("test_token"),
+          blink::mojom::EmailVerificationRequestResult::kSuccess,
+          base::Milliseconds(200)));
+
+  TriggerDefaultFormFill(*form);
+
+  const base::DictValue* email_data = GetEmailVerificationEntry(email);
+  ASSERT_TRUE(email_data);
+  const std::string* logo_url = email_data->FindString("issuer_logo_url");
+  ASSERT_TRUE(logo_url);
+  EXPECT_EQ(*logo_url, "https://example.com/logo.png");
+  EXPECT_EQ(*email_data->Find("timestamp"), initial_timestamp);
+}
+
+// Verifies that a subsequent run updates a stored `issuer_logo_url` when the
+// issuer advertises a new valid logo URL.
+TEST_F(EmailVerifierDelegateTest, SubsequentRunUpdatesChangedIssuerLogoUrl) {
+  FormStructure* form = SetUpValidForm();
+  const std::string email = "johndoe@hades.com";
+  SetEmailVerificationAllowed(email, "https://example.com",
+                              "https://example.com/old-logo.png");
+  verifiable_result_logo_url_ = GURL("https://example.com/new-logo.png");
+
+  EXPECT_CALL(email_verifier(), CheckIfVerifiable(email, _, _))
+      .WillOnce([this](const std::string& email_arg,
+                       base::OnceClosure on_dns_resolved,
+                       EmailVerifier::IsVerifiableCallback callback) {
+        std::move(on_dns_resolved).Run();
+        std::move(callback).Run(
+            CreateVerifiableResult(email_arg),
+            blink::mojom::EmailVerificationRequestResult::kSuccess,
+            base::Milliseconds(100));
+      });
+  EXPECT_CALL(client(), ShowEmailVerificationPopup).Times(0);
+  EXPECT_CALL(email_verifier(), Verify(_, "test_nonce", _))
+      .WillOnce(RunOnceCallback<2>(
+          std::optional<std::string>("test_token"),
+          blink::mojom::EmailVerificationRequestResult::kSuccess,
+          base::Milliseconds(200)));
+
+  TriggerDefaultFormFill(*form);
+
+  const base::DictValue* email_data = GetEmailVerificationEntry(email);
+  ASSERT_TRUE(email_data);
+  const std::string* logo_url = email_data->FindString("issuer_logo_url");
+  ASSERT_TRUE(logo_url);
+  EXPECT_EQ(*logo_url, "https://example.com/new-logo.png");
+}
+
+// Verifies that a subsequent run preserves a previously stored
+// `issuer_logo_url` when no valid logo URL is returned (e.g. on transient
+// image download failure).
+TEST_F(EmailVerifierDelegateTest, SubsequentRunPreservesStoredLogoWhenAbsent) {
+  FormStructure* form = SetUpValidForm();
+  const std::string email = "johndoe@hades.com";
+  SetEmailVerificationAllowed(email, "https://example.com",
+                              "https://example.com/logo.png");
+
+  EXPECT_CALL(email_verifier(), CheckIfVerifiable(email, _, _))
+      .WillOnce([this](const std::string& email_arg,
+                       base::OnceClosure on_dns_resolved,
+                       EmailVerifier::IsVerifiableCallback callback) {
+        std::move(on_dns_resolved).Run();
+        std::move(callback).Run(
+            CreateVerifiableResult(email_arg),
+            blink::mojom::EmailVerificationRequestResult::kSuccess,
+            base::Milliseconds(100));
+      });
+  EXPECT_CALL(client(), ShowEmailVerificationPopup).Times(0);
+  EXPECT_CALL(email_verifier(), Verify(_, "test_nonce", _))
+      .WillOnce(RunOnceCallback<2>(
+          std::optional<std::string>("test_token"),
+          blink::mojom::EmailVerificationRequestResult::kSuccess,
+          base::Milliseconds(200)));
+
+  TriggerDefaultFormFill(*form);
+
+  const base::DictValue* email_data = GetEmailVerificationEntry(email);
+  ASSERT_TRUE(email_data);
+  const std::string* logo_url = email_data->FindString("issuer_logo_url");
+  ASSERT_TRUE(logo_url);
+  EXPECT_EQ(*logo_url, "https://example.com/logo.png");
 }
 
 // Verifies that the permission is bound to the issuer's site rather than its

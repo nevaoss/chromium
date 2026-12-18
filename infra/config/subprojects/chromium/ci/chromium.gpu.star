@@ -89,6 +89,8 @@ shared_gpu.ci.linux_builder(
         android_config = builder_config.android_config(
             config = "base_config",
         ),
+        # Kept in sync with "ci/android-14-arm64-rel" for mirroring.
+        gn_check_generated = True,
     ),
     gn_args = gn_args.config(
         configs = [
@@ -149,6 +151,8 @@ shared_gpu.ci.linux_builder(
             target_bits = 64,
             target_platform = builder_config.target_platform.LINUX,
         ),
+        # Kept in sync with "ci/Linux Builder" for mirroring.
+        gn_check_generated = True,
     ),
     gn_args = gn_args.config(
         configs = [
@@ -308,6 +312,8 @@ shared_gpu.ci.mac_builder(
             target_bits = 64,
             target_platform = builder_config.target_platform.MAC,
         ),
+        # Kept in sync with "ci/mac-arm64-rel" for mirroring.
+        gn_check_generated = True,
     ),
     gn_args = gn_args.config(
         configs = [
@@ -351,6 +357,8 @@ shared_gpu.ci.windows_builder(
             target_bits = 64,
             target_platform = builder_config.target_platform.WIN,
         ),
+        # Kept in sync with "ci/Win x64 Builder" for mirroring.
+        gn_check_generated = True,
     ),
     gn_args = gn_args.config(
         configs = [

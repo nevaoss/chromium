@@ -5,11 +5,13 @@
 #include "chrome/browser/profiles/profiles_state.h"
 
 #include "base/check.h"
+#include "base/check_op.h"
 #include "base/command_line.h"
 #include "base/feature_list.h"
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
 #include "base/logging.h"
+#include "base/not_fatal_until.h"
 #include "base/strings/utf_string_conversions.h"
 #include "build/build_config.h"
 #include "build/chromeos_buildflags.h"
@@ -23,7 +25,6 @@
 #include "chrome/browser/ui/profiles/profile_picker.h"
 #include "chrome/browser/ui/ui_features.h"
 #include "chrome/common/chrome_constants.h"
-#include "chrome/common/chrome_features.h"
 #include "chrome/common/chrome_switches.h"
 #include "chrome/common/pref_names.h"
 #include "chrome/grit/generated_resources.h"
@@ -87,13 +88,6 @@ bool IsMultipleProfilesEnabled() {
 #endif
 }
 
-#if BUILDFLAG(IS_ANDROID)
-bool IsAndroidMultiprofileStartupDataEnabled() {
-  return base::FeatureList::IsEnabled(
-      features::kAndroidMultiprofileStartupData);
-}
-#endif
-
 base::FilePath GetDefaultProfileDir(const base::FilePath& user_data_dir) {
   base::FilePath default_profile_dir(user_data_dir);
   default_profile_dir =
@@ -110,11 +104,10 @@ base::FilePath GetLastUsedProfileBaseName(const PrefService& local_state) {
   }
 
 #if BUILDFLAG(IS_ANDROID)
-  // With AndroidMultiprofileStartupData, the startup profile is chosen from
-  // this value, so require a ProfileAttributesStorage entry. This also rejects
-  // deleted profiles and values that are not profile directory names, such as
-  // "..".
-  if (IsAndroidMultiprofileStartupDataEnabled() &&
+  // With AndroidMultiprofile, the startup profile is chosen from this value, so
+  // require a `ProfileAttributesStorage` entry. This also rejects deleted
+  // profiles and values that are not profile directory names, such as "..".
+  if (IsMultipleProfilesEnabled() &&
       !DoesProfileExist(local_state, base_name)) {
     return initial_profile;
   }
@@ -189,9 +182,9 @@ void SetLastUsedProfile(const base::FilePath& profile_dir) {
   local_state->SetFilePath(prefs::kProfileLastUsed, profile_dir);
 
 #if BUILDFLAG(IS_ANDROID)
-  // Without AndroidMultiprofileStartupData, Chrome always starts with the
-  // initial profile, whose base name StartupData writes at startup.
-  if (IsAndroidMultiprofileStartupDataEnabled()) {
+  // Without AndroidMultiprofile, Chrome always starts with the initial profile,
+  // whose base name `StartupData` writes at startup.
+  if (IsMultipleProfilesEnabled()) {
     // Record the profile that Chrome will start with, which falls back to the
     // initial profile if `profile_dir` isn't a known profile.
     WriteLastUsedProfileBaseName(GetLastUsedProfileBaseName(*local_state));
@@ -225,6 +218,30 @@ bool IsRegularUserProfile(Profile* profile) {
           .WithAshInternals(ProfileSelection::kNone)
           .Build();
   return selections.ApplyProfileSelection(profile);
+}
+
+void RemoveBrowsingDataForProfile(const base::FilePath& profile_path) {
+#if BUILDFLAG(SAFE_BROWSING_AVAILABLE)
+  // The BrowsingDataRemover relies on many objects that aren't created in unit
+  // tests. Previously this code would depend on content::ResourceDispatcherHost
+  // but that's gone, so do a similar hack for now.
+  if (!g_browser_process->safe_browsing_service()) {
+    return;
+  }
+#endif
+
+  Profile* profile =
+      g_browser_process->profile_manager()->GetProfileByPath(profile_path);
+  if (!profile) {
+    return;
+  }
+
+  // For guest profiles the browsing data is in the OTR profile.
+  if (profile->IsGuestSession()) {
+    profile = profile->GetPrimaryOTRProfile(/*create_if_needed=*/true);
+  }
+
+  profile->Wipe();
 }
 
 #if !BUILDFLAG(IS_ANDROID)
@@ -401,27 +418,6 @@ void UpdateGaiaProfileInfoIfNeeded(Profile* profile) {
 
 #endif  // !BUILDFLAG(IS_CHROMEOS)
 
-void RemoveBrowsingDataForProfile(const base::FilePath& profile_path) {
-#if BUILDFLAG(SAFE_BROWSING_AVAILABLE)
-  // The BrowsingDataRemover relies on many objects that aren't created in unit
-  // tests. Previously this code would depend on content::ResourceDispatcherHost
-  // but that's gone, so do a similar hack for now.
-  if (!g_browser_process->safe_browsing_service())
-    return;
-#endif
-
-  Profile* profile =
-      g_browser_process->profile_manager()->GetProfileByPath(profile_path);
-  if (!profile)
-    return;
-
-  // For guest profiles the browsing data is in the OTR profile.
-  if (profile->IsGuestSession())
-    profile = profile->GetPrimaryOTRProfile(/*create_if_needed=*/true);
-
-  profile->Wipe();
-}
-
 bool IsDemoSession() {
 #if BUILDFLAG(IS_CHROMEOS)
   return ash::demo_mode::IsDeviceInDemoMode();
@@ -454,16 +450,23 @@ std::u16string GetDefaultNameForNewEnterpriseProfile(
 
 std::u16string GetDefaultNameForNewSignedInProfile(
     const AccountInfo& account_info) {
-  CHECK(account_info.IsValid(), base::NotFatalUntil::M162);
-  if (account_info.IsManaged() != signin::Tribool::kTrue) {
-    std::u16string given_name = base::UTF8ToUTF16(*account_info.GetGivenName());
-    CHECK(!given_name.empty());
-    return given_name;
+  CHECK_NE(account_info.IsManaged(), signin::Tribool::kUnknown,
+           base::NotFatalUntil::M165);
+  if (account_info.IsManaged() == signin::Tribool::kTrue) {
+    return GetDefaultNameForNewEnterpriseProfile(
+        account_info.GetHostedDomain());
   }
-  std::u16string default_name =
-      GetDefaultNameForNewEnterpriseProfile(account_info.GetHostedDomain());
-  CHECK(!default_name.empty());
-  return default_name;
+  std::optional<std::string_view> name = account_info.GetGivenName();
+  if (!name.has_value()) {
+    name = account_info.GetFullName();
+  }
+  if (name.has_value()) {
+    std::u16string profile_name = base::UTF8ToUTF16(*name);
+    CHECK(!profile_name.empty());
+    return profile_name;
+  }
+  return GetDefaultNameForNewSignedInProfileWithIncompleteInfo(
+      account_info.GetCoreAccountInfo());
 }
 
 std::u16string GetDefaultNameForNewSignedInProfileWithIncompleteInfo(

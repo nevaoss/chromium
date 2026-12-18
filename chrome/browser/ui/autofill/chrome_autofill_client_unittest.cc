@@ -29,6 +29,7 @@
 #include "chrome/browser/ui/autofill/autofill_popup_controller_impl.h"
 #include "chrome/browser/ui/autofill/chrome_autofill_client_test_api.h"
 #include "chrome/browser/ui/autofill/edit_address_profile_dialog_controller_impl.h"
+#include "chrome/browser/ui/autofill/email_verifier/email_verification_controller_test_api.h"
 #include "chrome/browser/ui/autofill/popup_controller_common.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_features.h"
 #include "chrome/browser/ui/hats/hats_service.h"
@@ -98,17 +99,18 @@
 #include "third_party/blink/public/common/associated_interfaces/associated_interface_provider.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/base/mojom/window_open_disposition.mojom.h"
+#include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/image/image.h"
 #include "url/gurl.h"
 
 #if BUILDFLAG(IS_ANDROID)
+#include "chrome/browser/ui/android/autofill/autofill_ai_attribution_verification_sheet_bridge.h"
 #include "chrome/browser/ui/android/autofill/autofill_cvc_save_message_delegate.h"
 #include "chrome/browser/ui/android/autofill/autofill_save_card_bottom_sheet_bridge.h"
 #include "chrome/browser/ui/android/autofill/autofill_save_card_delegate_android.h"
 #include "chrome/browser/ui/android/autofill/autofill_snackbar_controller_impl.h"
 #include "chrome/browser/ui/android/autofill/autofill_snackbar_type.h"
 #include "chrome/browser/ui/android/autofill/email_verification_bottom_sheet_bridge.h"
-#include "chrome/browser/ui/autofill/email_verifier/email_verification_controller_test_api.h"
 #include "components/autofill/core/browser/payments/autofill_save_card_ui_info.h"
 #include "components/autofill/core/browser/ui/autofill_tapjacking_protector.h"
 #include "components/autofill/core/browser/ui/mock_autofill_tapjacking_protector.h"
@@ -125,9 +127,7 @@
 #include "chrome/browser/actor/actor_task_options.h"
 #include "chrome/browser/actor/actor_test_util.h"
 #include "chrome/browser/glic/glic_profile_manager.h"
-#include "chrome/browser/glic/host/glic.mojom.h"
 #include "chrome/browser/glic/public/glic_enabling.h"
-#include "chrome/browser/glic/public/glic_invoke_options.h"
 #include "chrome/browser/glic/public/glic_keyed_service.h"
 #include "chrome/browser/glic/public/glic_keyed_service_factory.h"
 #include "chrome/browser/glic/public/glic_provider.h"
@@ -770,26 +770,6 @@ TEST_F(ChromeAutofillClientTestWithMockWindow,
       AutofillClient::IphFeature::kWalletDirectOffers);
 }
 
-// Tests that `OpenGeminiInSidebar` invokes Glic with the correct options and
-// prompt.
-TEST_F(ChromeAutofillClientTestWithMockWindow, OpenGeminiInSidebar) {
-  glic::MockGlicKeyedService* mock_glic_service = SetUpMockGlicKeyedService();
-  ASSERT_TRUE(mock_glic_service);
-
-  // We expect that the glic service is invoked with kAutofill as the invocation
-  // source and containing the correct prompt.
-  EXPECT_CALL(
-      *mock_glic_service,
-      Invoke(AllOf(
-          Property(&glic::GlicInvokeOptions::GetInvocationSource,
-                   glic::mojom::InvocationSource::kAutofill),
-          Field(&glic::GlicInvokeOptions::prompts, ElementsAre("test prompt")),
-          Field(&glic::GlicInvokeOptions::focus_on_show, true))))
-      .WillOnce(testing::Return(base::WeakPtr<glic::GlicInstance>()));
-
-  client()->OpenGeminiInSidebar(u"test prompt");
-}
-
 // Like `ChromeAutofillClientTestWithMockWindow`, but the profile is latched to
 // Gemini Enterprise.
 class ChromeAutofillClientGeminiEnterpriseTest
@@ -799,7 +779,7 @@ class ChromeAutofillClientGeminiEnterpriseTest
       glic::GlicProvider::kGeminiEnterprise};
 };
 
-// Autofill doesn't open Gemini Enterprise.
+// Autofill doesn't report Gemini Enterprise as Glic enabled.
 TEST_F(ChromeAutofillClientGeminiEnterpriseTest, GlicEntryPointsDisabled) {
   glic::MockGlicKeyedService* mock_glic_service = SetUpMockGlicKeyedService();
   ASSERT_TRUE(mock_glic_service);
@@ -808,8 +788,6 @@ TEST_F(ChromeAutofillClientGeminiEnterpriseTest, GlicEntryPointsDisabled) {
             glic::kGeminiEnterpriseSettingsSectionId);
 
   EXPECT_FALSE(client()->IsGlicEnabled());
-  EXPECT_CALL(*mock_glic_service, Invoke).Times(0);
-  client()->OpenGeminiInSidebar(u"test prompt");
 }
 
 // Gemini Enterprise consent isn't reported to Autofill as Gemini in Chrome
@@ -1277,6 +1255,63 @@ TEST_F(ChromeAutofillClientTest,
   EXPECT_CALL(*bridge_ptr, HideJavaBottomSheet);
   client()->HideEmailVerificationPopup();
 }
+
+class MockAutofillAiAttributionVerificationSheetBridge
+    : public AutofillAiAttributionVerificationSheetBridge {
+ public:
+  explicit MockAutofillAiAttributionVerificationSheetBridge(
+      content::WebContents* web_contents)
+      : AutofillAiAttributionVerificationSheetBridge(web_contents) {}
+  ~MockAutofillAiAttributionVerificationSheetBridge() override = default;
+
+  MOCK_METHOD(void,
+              RequestShowContent,
+              (AutofillClient::AutofillAiVerificationDecisionCallback),
+              (override));
+};
+
+TEST_F(ChromeAutofillClientTest,
+       ShowAutofillAiAttributionVerification_DelegatesToBridge) {
+  auto mock_bridge =
+      std::make_unique<MockAutofillAiAttributionVerificationSheetBridge>(
+          web_contents());
+  MockAutofillAiAttributionVerificationSheetBridge* bridge_ptr =
+      mock_bridge.get();
+  test_api(*client()).set_autofill_ai_attribution_verification_sheet_bridge(
+      std::move(mock_bridge));
+
+  EXPECT_CALL(*bridge_ptr, RequestShowContent)
+      .WillOnce(
+          [](AutofillClient::AutofillAiVerificationDecisionCallback callback) {
+            std::move(callback).Run(
+                AutofillClient::AutofillAiVerificationDecision::kConfirm);
+          });
+
+  base::MockCallback<AutofillClient::AutofillAiVerificationDecisionCallback>
+      decision_cb;
+  EXPECT_CALL(decision_cb,
+              Run(AutofillClient::AutofillAiVerificationDecision::kConfirm));
+
+  client()->ShowAutofillAiAttributionVerification(
+      test::GetPassportEntityInstance(
+          {.record_type = EntityInstance::RecordType::kPersonalContext}),
+      GURL("https://mail.google.com/mail/u/0/#inbox/1"),
+      gfx::RectF(0, 0, 10, 10), decision_cb.Get());
+}
+
+TEST_F(ChromeAutofillClientTest,
+       ShowAutofillAiAttributionVerification_LazilyCreatesBridge) {
+  base::MockCallback<AutofillClient::AutofillAiVerificationDecisionCallback>
+      decision_cb;
+  EXPECT_CALL(decision_cb,
+              Run(AutofillClient::AutofillAiVerificationDecision::kDismiss));
+
+  client()->ShowAutofillAiAttributionVerification(
+      test::GetPassportEntityInstance(
+          {.record_type = EntityInstance::RecordType::kPersonalContext}),
+      GURL("https://mail.google.com/mail/u/0/#inbox/1"),
+      gfx::RectF(0, 0, 10, 10), decision_cb.Get());
+}
 #endif  // BUILDFLAG(IS_ANDROID)
 
 class OpenUrlTestWebContentsDelegate : public content::WebContentsDelegate {
@@ -1571,5 +1606,19 @@ TEST_F(ChromeAutofillClientTest,
   EXPECT_EQ(client()->GetSecurityLevelForUmaHistograms(),
             security_state::SECURE);
 }
+
+#if !BUILDFLAG(IS_ANDROID)
+// Tests that running the EVP settings opener callback is a safe no-op when the
+// tab is not attached to a browser window or has already been destroyed.
+TEST_F(ChromeAutofillClientTest, EmailVerification_OpenSettingsNoBrowserNoOp) {
+  base::RepeatingClosure open_settings =
+      test_api(*test_api(*client()).email_verification_controller())
+          .open_settings_callback();
+  open_settings.Run();
+
+  DeleteContents();
+  open_settings.Run();
+}
+#endif
 }  // namespace
 }  // namespace autofill

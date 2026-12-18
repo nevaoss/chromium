@@ -40,6 +40,7 @@
 #include "content/public/browser/web_contents.h"
 #include "net/base/net_errors.h"
 #include "net/http/http_response_headers.h"
+#include "net/http/http_status_code.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 
@@ -444,6 +445,7 @@ void GlicWebClientManager::AttachGuestContents(
   DVLOG(1) << "Glic [WebClientManager] AttachGuestContents " << guest_contents;
   has_navigation_committed_ = false;
   blocked_navigation_ids_.clear();
+  consecutive_guest_canonicalizations_ = 0;
   guest_load_stage_ = GuestLoadStage::kNotStarted;
   last_committed_page_type_.reset();
   guest_main_page_loaded_ = false;
@@ -496,6 +498,7 @@ void GlicWebClientManager::OnGuestNavigationBlocked(
   if (!blocked_navigation_ids_.insert(navigation_id).second) {
     return;
   }
+  consecutive_guest_canonicalizations_ = 0;
   DVLOG(1) << "Glic [WebClientManager] OnGuestNavigationBlocked " << page_type;
   // If a web client is already connected (or warmed) on the currently committed
   // page, a cancelled navigation (e.g. a subframe attempting to navigate the
@@ -554,6 +557,16 @@ void GlicWebClientManager::OnGuestNavigationBlocked(
   }
 }
 
+bool GlicWebClientManager::TryConsumeGuestCanonicalizationBudget() {
+  static constexpr int kMaxConsecutiveGuestCanonicalizations = 3;
+  if (consecutive_guest_canonicalizations_ >=
+      kMaxConsecutiveGuestCanonicalizations) {
+    return false;
+  }
+  ++consecutive_guest_canonicalizations_;
+  return true;
+}
+
 content::RenderFrameHost* GlicWebClientManager::GetGuestMainFrame() const {
   return web_contents() ? web_contents()->GetPrimaryMainFrame() : nullptr;
 }
@@ -564,6 +577,7 @@ content::WebContents* GlicWebClientManager::web_client_contents() const {
 
 void GlicWebClientManager::SetPendingWebClientReceiver(
     mojo::PendingReceiver<glic::mojom::WebClientHandler> web_client_receiver) {
+  consecutive_guest_canonicalizations_ = 0;
   if (host_) {
     CreateWebClient(std::move(web_client_receiver));
   } else {
@@ -578,6 +592,7 @@ void GlicWebClientManager::SetPendingWebClientReceiver(
 void GlicWebClientManager::CreateWebClient(
     mojo::PendingReceiver<glic::mojom::WebClientHandler> web_client_receiver) {
   CHECK(host_);
+  consecutive_guest_canonicalizations_ = 0;
   metrics_->OnWebClientCreated();
   if (delegate_) {
     delegate_->OnWebClientCreated();
@@ -710,11 +725,21 @@ void GlicWebClientManager::OnPrimaryNavigationFinished(
           : 0;
   mojom::GuestPageType page_type =
       GetGuestPageType(guest_main_frame->GetLastCommittedURL());
+  // The sorry server serves its CAPTCHA challenge (/sorry/) with HTTP 429.
+  // Keep kGuestError for that response so the guest is shown and the user can
+  // solve it; kHttpClientError would hide it behind the generic error panel,
+  // where "Retry" only reloads the same challenge. This is a heuristic: it
+  // matches a 429 that committed the server's own document on a /sorry/ path,
+  // not the challenge itself. Any other 4xx there is still a client error.
+  const bool is_sorry_429_document =
+      page_type == mojom::GuestPageType::kGuestError &&
+      http_response_code == net::HTTP_TOO_MANY_REQUESTS &&
+      !navigation_handle->IsErrorPage();
   if (is_security_interstitial) {
     page_type = mojom::GuestPageType::kSecurityInterstitial;
   } else if (http_response_code >= 500) {
     page_type = mojom::GuestPageType::kHttpServerError;
-  } else if (http_response_code >= 400) {
+  } else if (http_response_code >= 400 && !is_sorry_429_document) {
     page_type = mojom::GuestPageType::kHttpClientError;
   } else if (navigation_handle->IsErrorPage()) {
     page_type =
@@ -777,6 +802,7 @@ void GlicWebClientManager::MaybeMarkGuestMainPageLoaded() {
 void GlicWebClientManager::OnPrimaryRenderProcessGone(
     base::TerminationStatus status) {
   blocked_navigation_ids_.clear();
+  consecutive_guest_canonicalizations_ = 0;
   guest_load_stage_ = GuestLoadStage::kNotStarted;
   last_committed_page_type_.reset();
   guest_main_page_loaded_ = false;

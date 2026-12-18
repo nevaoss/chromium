@@ -13,14 +13,20 @@
 #import "components/policy/core/common/policy_pref_names.h"
 #import "components/prefs/ios/pref_observer_bridge.h"
 #import "components/prefs/pref_change_registrar.h"
+#import "components/signin/public/identity_manager/objc/identity_manager_observer_bridge.h"
 #import "ios/chrome/browser/bubble/model/tab_based_iph_browser_agent.h"
 #import "ios/chrome/browser/intelligence/actor/model/actor_tab_helper.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_browser_agent.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_browser_agent_observer_bridge.h"
+#import "ios/chrome/browser/intelligence/bwg/model/gemini_service_observer_bridge.h"
 #import "ios/chrome/browser/intelligence/bwg/utils/gemini_availability.h"
 #import "ios/chrome/browser/intelligence/bwg/utils/gemini_constants.h"
+#import "ios/chrome/browser/intents/model/intents_donation_helper.h"
+#import "ios/chrome/browser/net/model/network_change_observer_bridge.h"
 #import "ios/chrome/browser/ntp/model/new_tab_page_tab_helper.h"
 #import "ios/chrome/browser/ntp/model/new_tab_page_util.h"
+#import "ios/chrome/browser/ntp/shared/metrics/home_metrics.h"
+#import "ios/chrome/browser/policy/model/policy_util.h"
 #import "ios/chrome/browser/reader_mode/model/reader_mode_web_state_utils.h"
 #import "ios/chrome/browser/shared/model/url/url_util.h"
 #import "ios/chrome/browser/shared/model/web_state_list/active_web_state_observation_forwarder.h"
@@ -29,16 +35,44 @@
 #import "ios/chrome/browser/shared/model/web_state_list/web_state_list.h"
 #import "ios/chrome/browser/shared/model/web_state_list/web_state_list_observer_bridge.h"
 #import "ios/chrome/browser/shared/public/commands/gemini_commands.h"
+#import "ios/chrome/browser/shared/public/commands/open_new_tab_command.h"
+#import "ios/chrome/browser/shared/public/commands/scene_commands.h"
+#import "ios/chrome/browser/signin/model/authentication_service_observer_bridge.h"
 #import "ios/chrome/browser/toolbar/ui/buttons/toolbar_button_menu_factory.h"
 #import "ios/chrome/browser/toolbar/ui/buttons/toolbar_button_menu_factory_delegate.h"
 #import "ios/chrome/browser/toolbar/ui/toolbar_buttons_consumer.h"
+#import "ios/chrome/browser/toolbar/ui/toolbar_tab_grid_menu_consumer.h"
 #import "ios/chrome/browser/web/model/web_navigation_browser_agent.h"
 #import "ios/web/public/navigation/navigation_manager.h"
 #import "ios/web/public/web_state.h"
 #import "ios/web/public/web_state_observer_bridge.h"
 
-@interface ToolbarButtonsMediator () <CRWWebStateObserver,
+namespace {
+
+// Records the user actions of a tap on the tools menu button, with the active
+// `web_state`.
+void RecordUserActionsForToolsMenuTapped(web::WebState* web_state) {
+  if (!web_state) {
+    return;
+  }
+  if (IsUrlNtp(web_state->GetVisibleURL())) {
+    base::RecordAction(base::UserMetricsAction("MobileToolbarShowMenuOnNTP"));
+  }
+  base::RecordAction(base::UserMetricsAction("MobileToolbarShowMenu"));
+  if (IsReaderModeActiveInWebState(web_state)) {
+    base::RecordAction(
+        base::UserMetricsAction("MobileToolbarShowMenuFromReaderMode"));
+  }
+}
+
+}  // namespace
+
+@interface ToolbarButtonsMediator () <AuthenticationServiceObserving,
+                                      CRWWebStateObserver,
                                       GeminiBrowserAgentObserving,
+                                      GeminiServiceObserving,
+                                      IdentityManagerObserving,
+                                      NetworkChangeObserving,
                                       PrefObserverDelegate,
                                       ToolbarButtonMenuFactoryDelegate,
                                       WebStateListObserving>
@@ -53,6 +87,12 @@
   ToolbarButtonMenuFactory* _buttonMenuFactory;
   raw_ptr<PrefService> _prefService;
   raw_ptr<AuthenticationService> _authenticationService;
+  std::unique_ptr<AuthenticationServiceObserverBridge>
+      _authenticationServiceObserver;
+  std::unique_ptr<signin::IdentityManagerObserverBridge>
+      _identityManagerObserver;
+  std::unique_ptr<GeminiServiceObserverBridge> _geminiServiceObserver;
+  std::unique_ptr<NetworkChangeObserverBridge> _networkChangeObserver;
   raw_ptr<ProfileIOS> _profile;
   std::unique_ptr<PrefChangeRegistrar> _prefChangeRegistrar;
   std::unique_ptr<PrefObserverBridge> _prefObserverBridge;
@@ -60,6 +100,8 @@
   std::unique_ptr<GeminiBrowserAgentObserverBridge> _geminiObserver;
   base::CallbackListSubscription _activeWebStateControlSubscription;
   BOOL _isIncognito;
+  // The context menu of the new tab button.
+  UIMenu* _newTabMenu;
   // The consumers receiving updates.
   NSHashTable<id<ToolbarButtonsConsumer>>* _activeConsumers;
 }
@@ -70,6 +112,9 @@
                           profile:(ProfileIOS*)profile
                       prefService:(PrefService*)prefService
             authenticationService:(AuthenticationService*)authenticationService
+               templateURLService:(TemplateURLService*)templateURLService
+                  identityManager:(signin::IdentityManager*)identityManager
+                    geminiService:(GeminiService*)geminiService
                geminiBrowserAgent:(GeminiBrowserAgent*)geminiBrowserAgent {
   self = [super init];
   if (self) {
@@ -91,10 +136,31 @@
     _buttonMenuFactory = [[ToolbarButtonMenuFactory alloc]
         initForToolbarWithIncognito:incognito
                        webStateList:webStateList
-                      actionFactory:actionFactory];
+                      actionFactory:actionFactory
+                 templateURLService:templateURLService];
     _buttonMenuFactory.delegate = self;
+    _newTabMenu = [_buttonMenuFactory deferredMenuForNewTabButton];
 
     _authenticationService = authenticationService;
+    // Sign-in state, Gemini eligibility (e.g. workspace policy) and network
+    // connectivity all feed `IsGeminiAvailable`, so observe them to keep the
+    // assistant button in sync.
+    if (_authenticationService) {
+      _authenticationServiceObserver =
+          std::make_unique<AuthenticationServiceObserverBridge>(
+              _authenticationService, self);
+    }
+    if (identityManager) {
+      _identityManagerObserver =
+          std::make_unique<signin::IdentityManagerObserverBridge>(
+              identityManager, self);
+    }
+    if (geminiService) {
+      _geminiServiceObserver =
+          std::make_unique<GeminiServiceObserverBridge>(self, geminiService);
+    }
+    _networkChangeObserver =
+        std::make_unique<NetworkChangeObserverBridge>(self);
     CHECK(prefService);
     _prefService = prefService;
     _prefChangeRegistrar = std::make_unique<PrefChangeRegistrar>();
@@ -117,11 +183,15 @@
 
 - (void)addConsumer:(id<ToolbarButtonsConsumer>)consumer {
   CHECK(consumer);
-  if ([_activeConsumers containsObject:consumer]) {
+  // `-disconnect` resets `_webStateList`, after which consumers get nothing.
+  if (!_webStateList || [_activeConsumers containsObject:consumer]) {
     return;
   }
   [_activeConsumers addObject:consumer];
   [self updateConsumers:@[ consumer ]];
+  // The new tab button's menu builds its items when it's shown, so it's only
+  // given once.
+  [consumer setMenu:_newTabMenu forButtonType:ToolbarButtonTypeNewTab];
 }
 
 - (void)removeConsumer:(id<ToolbarButtonsConsumer>)consumer {
@@ -148,6 +218,7 @@
   _webStateListObserver.reset();
   _webStateList = nullptr;
   _buttonMenuFactory = nil;
+  _newTabMenu = nil;
   _navigationBrowserAgent = nullptr;
   _tabBasedIPHAgent = nullptr;
   _geminiObserver.reset();
@@ -155,6 +226,10 @@
   _prefChangeRegistrar.reset();
   _prefObserverBridge.reset();
   _prefService = nullptr;
+  _authenticationServiceObserver.reset();
+  _identityManagerObserver.reset();
+  _geminiServiceObserver.reset();
+  _networkChangeObserver.reset();
   _authenticationService = nullptr;
   _profile = nullptr;
   _delegate = nil;
@@ -215,23 +290,89 @@
                                 completion:nil];
 }
 
-- (void)recordUserActionsForToolsMenuTapped {
-  if (!_webStateList) {
-    return;
-  }
-  web::WebState* webState = _webStateList->GetActiveWebState();
-  if (!webState) {
-    return;
-  }
+// TODO(crbug.com/590238414): Share the new tab logic with the App Bar and the
+// Legacy toolbar.
+- (void)openNewTabFromPoint:(CGPoint)originPoint {
+  [self.sceneHandler
+      openURLInNewTab:[OpenNewTabCommand commandWithIncognito:_isIncognito
+                                                  originPoint:originPoint]];
+  [IntentDonationHelper donateIntent:IntentType::kOpenNewTab];
+}
 
-  if (IsUrlNtp(webState->GetVisibleURL())) {
-    base::RecordAction(base::UserMetricsAction("MobileToolbarShowMenuOnNTP"));
+- (void)recordUserActionsForButtonTapped:(ToolbarButtonType)type {
+  web::WebState* webState =
+      _webStateList ? _webStateList->GetActiveWebState() : nullptr;
+  BOOL isNTP = webState && IsVisibleURLNewTabPage(webState);
+  switch (type) {
+    case ToolbarButtonTypeBack:
+      if (isNTP) {
+        base::RecordAction(base::UserMetricsAction("MobileToolbarBackOnNTP"));
+      }
+      base::RecordAction(base::UserMetricsAction("MobileToolbarBack"));
+      return;
+    case ToolbarButtonTypeForward:
+      if (isNTP) {
+        base::RecordAction(
+            base::UserMetricsAction("MobileToolbarForwardOnNTP"));
+      }
+      base::RecordAction(base::UserMetricsAction("MobileToolbarForward"));
+      return;
+    case ToolbarButtonTypeReload:
+      if (isNTP) {
+        base::RecordAction(base::UserMetricsAction("MobileToolbarReloadOnNTP"));
+      }
+      base::RecordAction(base::UserMetricsAction("MobileToolbarReload"));
+      return;
+    case ToolbarButtonTypeStop:
+      if (isNTP) {
+        base::RecordAction(base::UserMetricsAction("MobileToolbarStopOnNTP"));
+      }
+      base::RecordAction(base::UserMetricsAction("MobileToolbarStop"));
+      return;
+    case ToolbarButtonTypeShare:
+      if (isNTP) {
+        base::RecordAction(
+            base::UserMetricsAction("MobileToolbarShareMenuOnNTP"));
+      }
+      base::RecordAction(base::UserMetricsAction("MobileToolbarShareMenu"));
+      return;
+    case ToolbarButtonTypeAssistant:
+      if (isNTP) {
+        base::RecordAction(
+            base::UserMetricsAction("MobileToolbarShowAssistantOnNTP"));
+      }
+      base::RecordAction(base::UserMetricsAction("MobileToolbarShowAssistant"));
+      return;
+    case ToolbarButtonTypeTabGrid:
+      if (isNTP) {
+        base::RecordAction(
+            base::UserMetricsAction("MobileToolbarShowStackViewOnNTP"));
+        NewTabPageTabHelper* NTPHelper =
+            NewTabPageTabHelper::FromWebState(webState);
+        RecordHomeAction(IOSHomeActionType::kTabSwitcher,
+                         NTPHelper && NTPHelper->ShouldShowStartSurface());
+      }
+      base::RecordAction(base::UserMetricsAction("MobileToolbarShowStackView"));
+      return;
+    case ToolbarButtonTypeTools:
+      RecordUserActionsForToolsMenuTapped(webState);
+      return;
+    case ToolbarButtonTypeNewTab:
+      if (isNTP) {
+        base::RecordAction(
+            base::UserMetricsAction("MobileToolbarNewTabShortcutOnNTP"));
+      }
+      if (_isIncognito) {
+        base::RecordAction(
+            base::UserMetricsAction("MobileToolbarNewIncognitoTabShortcut"));
+      } else {
+        base::RecordAction(
+            base::UserMetricsAction("MobileToolbarNewTabShortcut"));
+      }
+      base::RecordAction(base::UserMetricsAction("MobileTabNewTab"));
+      return;
   }
-  base::RecordAction(base::UserMetricsAction("MobileToolbarShowMenu"));
-  if (IsReaderModeActiveInWebState(webState)) {
-    base::RecordAction(
-        base::UserMetricsAction("MobileToolbarShowMenuFromReaderMode"));
-  }
+  NOTREACHED();
 }
 
 #pragma mark - ToolbarButtonMenuFactoryDelegate
@@ -341,10 +482,36 @@
   [self updateConsumersAssistantButton:_activeConsumers.allObjects];
 }
 
+#pragma mark - AuthenticationServiceObserving
+
+- (void)onServiceStatusChanged {
+  [self updateConsumersAssistantButton:_activeConsumers.allObjects];
+}
+
+#pragma mark - GeminiServiceObserving
+
+- (void)geminiEligibilityDidChange {
+  [self updateConsumersAssistantButton:_activeConsumers.allObjects];
+}
+
+#pragma mark - IdentityManagerObserving
+
+- (void)primaryAccountDidChange:
+    (const signin::PrimaryAccountChangeEvent&)event {
+  [self updateConsumersAssistantButton:_activeConsumers.allObjects];
+}
+
+#pragma mark - NetworkChangeObserving
+
+- (void)onNetworkChanged:(net::NetworkChangeNotifier::ConnectionType)type {
+  [self updateConsumersAssistantButton:_activeConsumers.allObjects];
+}
+
 #pragma mark - PrefObserverDelegate
 
 - (void)onPreferenceChanged:(const std::string&)preferenceName {
   if (preferenceName == policy::policy_prefs::kIncognitoModeAvailability) {
+    [self updateConsumersNewTabButton:_activeConsumers.allObjects];
     if (_webStateList && _webStateList->GetActiveWebState()) {
       [self updateConsumersWithWebState:_webStateList->GetActiveWebState()
                                animated:NO];
@@ -360,6 +527,7 @@
   [self updateConsumers:_activeConsumers.allObjects
            withWebState:webState
                animated:animated];
+  [self updateTabGridMenu];
 }
 
 // Subscribes to actor control state changes on `webState`, which enable or
@@ -382,8 +550,10 @@
   if (!_webStateList) {
     return;
   }
+  [self updateConsumersNewTabButton:consumers];
   if (web::WebState* activeWebState = _webStateList->GetActiveWebState()) {
     [self updateConsumers:consumers withWebState:activeWebState animated:NO];
+    [self updateTabGridMenu];
   } else {
     for (id<ToolbarButtonsConsumer> consumer in consumers) {
       [consumer setActorControlled:NO];
@@ -403,18 +573,18 @@
   }
   BOOL actorControlled =
       !_isIncognito && ActorTabHelper::IsActorControlled(webState);
-  BOOL canGoBack = self.navigationBrowserAgent &&
-                   self.navigationBrowserAgent->CanGoBack(webState);
-  BOOL canGoForward = self.navigationBrowserAgent &&
-                      self.navigationBrowserAgent->CanGoForward(webState);
+  WebNavigationBrowserAgent* navigationBrowserAgent =
+      self.navigationBrowserAgent;
+  BOOL canGoBack =
+      navigationBrowserAgent && navigationBrowserAgent->CanGoBack(webState);
+  BOOL canGoForward =
+      navigationBrowserAgent && navigationBrowserAgent->CanGoForward(webState);
+  BOOL canReload =
+      navigationBrowserAgent && navigationBrowserAgent->CanReload(webState);
+  BOOL canStop = navigationBrowserAgent &&
+                 navigationBrowserAgent->CanStopLoading(webState);
   BOOL shareEnabled = IsUrlShareable(webState);
   BOOL isNtp = IsVisibleURLNewTabPage(webState);
-  BOOL isStartSurface = NO;
-  if (isNtp) {
-    NewTabPageTabHelper* NTPHelper =
-        NewTabPageTabHelper::FromWebState(webState);
-    isStartSurface = NTPHelper && NTPHelper->ShouldShowStartSurface();
-  }
   BOOL isLoading = webState->IsLoading();
   double loadingProgress = webState->GetLoadingProgress();
   web::NavigationManager* navigationManager = webState->GetNavigationManager();
@@ -423,24 +593,33 @@
   UIMenu* forwardMenu = [_buttonMenuFactory
       menuForNavigationButton:navigationManager->GetForwardItems()];
   UIMenu* assistantMenu = [_buttonMenuFactory menuForAssistantButton];
-  UIMenu* tabGridMenu = [_buttonMenuFactory menuForTabGridButton];
 
   for (id<ToolbarButtonsConsumer> consumer in consumers) {
     [consumer setActorControlled:actorControlled];
     [consumer setCanGoBack:canGoBack];
     [consumer setCanGoForward:canGoForward animated:animated];
+    [consumer setCanReload:canReload];
+    [consumer setCanStop:canStop];
     [consumer setShareEnabled:shareEnabled];
     [consumer setNTPVisible:isNtp
-             isStartSurface:isStartSurface
                   isLoading:isLoading
             loadingProgress:loadingProgress];
     [consumer setMenu:backMenu forButtonType:ToolbarButtonTypeBack];
     [consumer setMenu:forwardMenu forButtonType:ToolbarButtonTypeForward];
     [consumer setMenu:assistantMenu forButtonType:ToolbarButtonTypeAssistant];
-    [consumer setMenu:tabGridMenu forButtonType:ToolbarButtonTypeTabGrid];
   }
   [self updateConsumersTabCountAndGroupState:consumers];
   [self updateConsumersAssistantButton:consumers];
+}
+
+// Gives the tab grid menu to `tabGridMenuConsumer`. It doesn't depend on the
+// WebState, so only the active consumers' updates build it, not snapshots.
+- (void)updateTabGridMenu {
+  if (_activeConsumers.count == 0) {
+    return;
+  }
+  [self.tabGridMenuConsumer
+      setTabGridMenu:[_buttonMenuFactory menuForTabGridButton]];
 }
 
 // Updates the tab count and tab group state of `consumers`.
@@ -459,6 +638,16 @@
   for (id<ToolbarButtonsConsumer> consumer in consumers) {
     [consumer updateTabCount:tabCount];
     [consumer setInTabGroup:inTabGroup];
+  }
+}
+
+// Updates the new tab button state of `consumers`, which doesn't depend on the
+// WebState.
+- (void)updateConsumersNewTabButton:
+    (NSArray<id<ToolbarButtonsConsumer>>*)consumers {
+  BOOL newTabEnabled = IsAddNewTabAllowedByPolicy(_prefService, _isIncognito);
+  for (id<ToolbarButtonsConsumer> consumer in consumers) {
+    [consumer setNewTabEnabled:newTabEnabled];
   }
 }
 

@@ -255,8 +255,8 @@ class FrameNode : public TypedNode<FrameNode> {
   virtual bool HasFreezingOriginTrialOptOut() const = 0;
 
   // Returns the ViewportIntersection of this frame. For the outermost main
-  // frame, this always returns kIntersecting. For child frames, this is
-  // initially kUnknown, and is initialized during layout when the viewport
+  // frame, this always returns `kIntersecting`. For child frames, this is
+  // initially `kUnknown`, and is initialized during layout when the viewport
   // intersection is first calculated.
   virtual ViewportIntersection GetViewportIntersection() const = 0;
 
@@ -267,11 +267,12 @@ class FrameNode : public TypedNode<FrameNode> {
   // account, as opposed to `PageNode::IsVisible()`.
   virtual Visibility GetVisibility() const = 0;
 
-  // Returns true if this frame is intersecting with a large area of the
-  // viewport. Note that this can not return true if `GetViewportIntersection()`
-  // returns kNotIntersecting. Also, this property is assumed to be true if its
-  // value is unknown.
-  virtual bool IsIntersectingLargeArea() const = 0;
+  // Returns the `ViewportIntersectionArea` of this frame. For outermost main
+  // frames, this is always `kLarge`. Clamped to `kUnknown` when
+  // `GetViewportIntersection()` is `kUnknown`, and to `kSmallOrNone` when
+  // `GetViewportIntersection()` is `kNotRendered` or
+  // `kRenderedOutOfViewport`.
+  virtual ViewportIntersectionArea GetViewportIntersectionArea() const = 0;
 
   // Returns true if the frame is deemed important. This means that the frame
   // had been interacted with by the user, or is intersecting with a large area
@@ -279,11 +280,6 @@ class FrameNode : public TypedNode<FrameNode> {
   // containing page. If the page is not visible, the frame should not be
   // considered important, regardless of this value.
   virtual bool IsImportant() const = 0;
-
-  // Returns false if the frame is not rendered, e.g. because it has
-  // `display: none`. A non-rendered frame is not visible, but a visible frame
-  // is not necessarily rendered.
-  virtual bool IsRendered() const = 0;
 
   // Returns a proxy to the RenderFrameHost associated with this node. The
   // proxy may only be dereferenced on the UI thread.
@@ -457,8 +453,8 @@ class FrameNodeObserver : public base::CheckedObserver {
   virtual void OnFrameVisibilityChanged(const FrameNode* frame_node,
                                         FrameNode::Visibility previous_value) {}
 
-  // Invoked when the `IsIntersectingLargeArea()` property changes.
-  virtual void OnIsIntersectingLargeAreaChanged(const FrameNode* frame_node) {}
+  // Invoked when the `GetViewportIntersectionArea()` property changes.
+  virtual void OnViewportIntersectionAreaChanged(const FrameNode* frame_node) {}
 
   // Invoked when the `IsImportant` property changes.
   virtual void OnIsImportantChanged(const FrameNode* frame_node) {}

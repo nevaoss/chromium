@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <optional>
 #include <set>
 #include <string>
@@ -106,6 +107,7 @@
 #include "chrome/browser/ui/views/toolbar/reload_button.h"
 #include "chrome/browser/ui/views/toolbar/toolbar_view.h"
 #include "chrome/browser/ui/views/toolbar/webui_avatar_toolbar_button.h"
+#include "chrome/browser/ui/views/toolbar/webui_battery_saver_control.h"
 #include "chrome/browser/ui/views/toolbar/webui_home_control_test_base.h"
 #include "chrome/browser/ui/views/toolbar/webui_pinned_toolbar_actions.h"
 #include "chrome/browser/ui/views/toolbar/webui_reload_control.h"
@@ -219,6 +221,9 @@
 #include "ui/views/bubble/bubble_dialog_delegate_view.h"
 #include "ui/views/bubble/bubble_dialog_model_host.h"
 #include "ui/views/bubble/bubble_frame_view.h"
+#include "ui/views/controls/menu/menu_config.h"
+#include "ui/views/controls/menu/menu_controller.h"
+#include "ui/views/controls/menu/menu_item_view.h"
 #include "ui/views/controls/menu/menu_runner.h"
 #include "ui/views/controls/menu/menu_runner_handler.h"
 #include "ui/views/controls/styled_label.h"
@@ -227,10 +232,12 @@
 #include "ui/views/layout/flex_layout.h"
 #include "ui/views/layout/flex_layout_types.h"
 #include "ui/views/mouse_constants.h"
+#include "ui/views/style/platform_style.h"
 #include "ui/views/test/menu_runner_test_api.h"
 #include "ui/views/test/view_skia_gold_pixel_diff.h"
 #include "ui/views/test/views_test_utils.h"
 #include "ui/views/test/widget_test.h"
+#include "ui/views/view_class_properties.h"
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/any_widget_observer.h"
 #include "ui/views/widget/widget.h"
@@ -241,9 +248,9 @@
 #include "url/url_constants.h"
 
 #if BUILDFLAG(IS_CHROMEOS)
-#include "ash/constants/ash_features.h"
 #include "ash/constants/ash_pref_names.h"
-#include "chromeos/dbus/power/power_manager_client.h"
+#include "chrome/browser/performance_manager/public/user_tuning/battery_saver_mode_manager.h"
+#include "chrome/browser/performance_manager/public/user_tuning/user_tuning_utils.h"
 #endif
 
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
@@ -402,9 +409,6 @@ class WebUIToolbarWebViewPixelBrowserTest : public WebUIToolbarWebViewTestBase {
              features::kWebUILocationBar, features::kWebUIExtensionsContainer,
              features::kSkipIPCChannelPausingForNonGuests,
              features::kWebUIInProcessResourceLoadingV2,
-#if BUILDFLAG(IS_CHROMEOS)
-             ash::features::kBatterySaver,
-#endif
              features::kWebUIBatterySaverButton},
             /*disabled=*/{}) {
   }
@@ -1217,6 +1221,11 @@ IN_PROC_BROWSER_TEST_F(WebUIToolbarWebViewPixelBrowserTest,
 
 IN_PROC_BROWSER_TEST_F(WebUIToolbarWebViewPixelBrowserTest,
                        CheckBatterySaverButtonShowHide) {
+  if (!IsBatterySaverButtonSupported()) {
+    GTEST_SKIP()
+        << "The battery saver button is not supported on this platform.";
+  }
+
   content::ScopedAccessibilityModeOverride mode_override(ui::kAXModeComplete);
   ui::TrackedElement* element = nullptr;
   WebUIToolbarWebView* webui_toolbar_view = nullptr;
@@ -1282,21 +1291,84 @@ IN_PROC_BROWSER_TEST_F(WebUIToolbarWebViewPixelBrowserTest,
   destroyed_waiter.Wait();
 
   // 6. Disable Battery Saver and verify it becomes hidden again.
-#if BUILDFLAG(IS_CHROMEOS)
-  g_browser_process->local_state()->SetBoolean(ash::prefs::kPowerBatterySaver,
-                                               false);
-#else
   g_browser_process->local_state()->SetInteger(
       performance_manager::user_tuning::prefs::kBatterySaverModeState,
       static_cast<int>(performance_manager::user_tuning::prefs::
                            BatterySaverModeState::kDisabled));
-#endif
 
   EXPECT_TRUE(base::test::RunUntil([&]() {
     return !webui_toolbar_view->battery_saver_control_.IsVisible();
   }));
   EXPECT_TRUE(WaitForButtonHidden(webui_web_contents, kBatterySaverSelector));
 }
+
+#if BUILDFLAG(IS_CHROMEOS)
+IN_PROC_BROWSER_TEST_F(WebUIToolbarWebViewPixelBrowserTest,
+                       BatterySaverButtonHiddenWhenManagedByOS) {
+  ASSERT_TRUE(
+      performance_manager::user_tuning::IsBatterySaverModeManagedByOS());
+
+  ui::TrackedElement* element = nullptr;
+  WebUIToolbarWebView* webui_toolbar_view = nullptr;
+  views::WebView* web_view = nullptr;
+  ASSERT_NO_FATAL_FAILURE(SetUpWebUI(kWebUIToolbarElementIdentifier, &element,
+                                     &webui_toolbar_view, &web_view,
+                                     browser()));
+
+  // Enable OS-managed battery saver and wait for `BatterySaverModeManager` to
+  // observe it.
+  g_browser_process->local_state()->SetBoolean(ash::prefs::kPowerBatterySaver,
+                                               /*value=*/true);
+  ASSERT_TRUE(base::test::RunUntil([]() {
+    return performance_manager::user_tuning::BatterySaverModeManager::
+        GetInstance()
+            ->IsBatterySaverActive();
+  }));
+
+  // Neither Views nor WebUI should show a toolbar battery saver button when
+  // battery saver is managed by the OS.
+  EXPECT_EQ(nullptr, GetToolbarView()->battery_saver_button());
+  WebUIBatterySaverControl& battery_saver_control =
+      webui_toolbar_view->battery_saver_control_for_testing();
+  EXPECT_FALSE(battery_saver_control.IsVisible());
+  EXPECT_FALSE(battery_saver_control.CreateState()->should_be_shown);
+  EXPECT_EQ(nullptr, BrowserElements::From(browser())->GetElement(
+                         kToolbarBatterySaverButtonElementId));
+  EXPECT_EQ(false,
+            content::EvalJs(
+                web_view->GetWebContents(),
+                content::JsReplace(
+                    "!!document.querySelector('toolbar-app')?.shadowRoot?."
+                    "querySelector($1)",
+                    kBatterySaverSelector)));
+}
+
+IN_PROC_BROWSER_TEST_F(WebUIToolbarWebViewPixelBrowserTest,
+                       BatterySaverShowBubbleDoesNothingWhenManagedByOS) {
+  ASSERT_TRUE(
+      performance_manager::user_tuning::IsBatterySaverModeManagedByOS());
+
+  ui::TrackedElement* element = nullptr;
+  WebUIToolbarWebView* webui_toolbar_view = nullptr;
+  views::WebView* web_view = nullptr;
+  ASSERT_NO_FATAL_FAILURE(SetUpWebUI(kWebUIToolbarElementIdentifier, &element,
+                                     &webui_toolbar_view, &web_view,
+                                     browser()));
+
+  // Attach `kToolbarBatterySaverButtonElementId` to a visible view so
+  // `ShowBubble()` would reach `BatterySaverBubbleView::CreateBubble()` if the
+  // OS-managed guard were missing.
+  web_view->SetProperty(views::kElementIdentifierKey,
+                        kToolbarBatterySaverButtonElementId);
+  ASSERT_NE(nullptr, BrowserElements::From(browser())->GetElement(
+                         kToolbarBatterySaverButtonElementId));
+
+  WebUIBatterySaverControl& battery_saver_control =
+      webui_toolbar_view->battery_saver_control_for_testing();
+  battery_saver_control.ShowBubble();
+  EXPECT_EQ(nullptr, battery_saver_control.bubble_for_testing());
+}
+#endif  // BUILDFLAG(IS_CHROMEOS)
 
 class WebUIToolbarWebViewStabilityTest : public InProcessBrowserTest {
  public:
@@ -1851,6 +1923,33 @@ IN_PROC_BROWSER_TEST_F(WebUIToolbarPrewarmSandboxBrowserTest,
                             "querySelector('#reload').touchUi"));
 }
 
+// Waits for a navigation to `target_url` and records whether it was an Initial
+// WebUI navigation.
+class InitialWebUINavigationObserver : public content::TestNavigationObserver {
+ public:
+  explicit InitialWebUINavigationObserver(const GURL& target_url)
+      : TestNavigationObserver(target_url) {}
+  InitialWebUINavigationObserver(content::WebContents* web_contents,
+                                 const GURL& target_url)
+      : TestNavigationObserver(target_url) {
+    RegisterAsObserver(web_contents);
+  }
+
+  std::optional<bool> is_initial_webui_navigation() const {
+    return is_initial_webui_navigation_;
+  }
+
+ protected:
+  void NavigationOfInterestDidFinish(
+      content::NavigationHandle* navigation_handle) override {
+    is_initial_webui_navigation_ =
+        navigation_handle->IsInitialWebUINavigation();
+  }
+
+ private:
+  std::optional<bool> is_initial_webui_navigation_;
+};
+
 class WebUIToolbarLifecyclePrewarmedBrowserTest
     : public WebUIToolbarLifecycleBrowserTest {
  public:
@@ -1921,7 +2020,7 @@ IN_PROC_BROWSER_TEST_F(WebUIToolbarLifecyclePrewarmedBrowserTest,
                        StandardLoad) {
   LifecycleTestSetup setup(browser());
 
-  content::TestNavigationObserver observer(
+  InitialWebUINavigationObserver observer(
       (GURL(chrome::kChromeUIWebUIToolbarURL)));
   observer.StartWatchingNewWebContents();
 
@@ -1942,6 +2041,7 @@ IN_PROC_BROWSER_TEST_F(WebUIToolbarLifecyclePrewarmedBrowserTest,
   widget->GetContentsView()->AddChildView(std::move(toolbar_view));
 
   observer.Wait();
+  EXPECT_EQ(true, observer.is_initial_webui_navigation());
 
   WaitForButtonControlsAndVerify(webui_toolbar);
 
@@ -2063,12 +2163,13 @@ IN_PROC_BROWSER_TEST_F(WebUIToolbarLifecycleNonPrewarmedBrowserTest,
 
   WebUIToolbarWebView* webui_toolbar = toolbar_view.get();
 
-  content::TestNavigationObserver non_prewarm_observer(
-      webui_toolbar->web_contents());
+  InitialWebUINavigationObserver non_prewarm_observer(
+      webui_toolbar->web_contents(), GURL(chrome::kChromeUIWebUIToolbarURL));
 
   widget->GetContentsView()->AddChildView(std::move(toolbar_view));
 
   non_prewarm_observer.Wait();
+  EXPECT_EQ(true, non_prewarm_observer.is_initial_webui_navigation());
 
   WaitForButtonControlsAndVerify(webui_toolbar);
 
@@ -2600,6 +2701,45 @@ IN_PROC_BROWSER_TEST_F(WebUIAppMenuBrowserTest, CheckAppMenuFocusSync) {
 
   webui_toolbar_view->OnAppMenuFocusChanged(true);
   EXPECT_FALSE(app_menu_control->HasFocus());
+}
+
+// The command behind Alt+F and Alt+E shows the app menu as opened from the
+// keyboard, like the Views `AppMenuButton`.
+IN_PROC_BROWSER_TEST_F(WebUIAppMenuBrowserTest,
+                       ShowAppMenuCommandShowsMnemonics) {
+  if (!views::MenuConfig::instance().use_mnemonics) {
+    GTEST_SKIP() << "Mnemonics are not enabled on this platform";
+  }
+
+  ui::TrackedElement* element = nullptr;
+  WebUIToolbarWebView* webui_toolbar_view = nullptr;
+  views::WebView* web_view = nullptr;
+  ASSERT_NO_FATAL_FAILURE(SetUpWebUI(kToolbarAppMenuButtonElementId, &element,
+                                     &webui_toolbar_view, &web_view,
+                                     browser()));
+  ASSERT_TRUE(webui_toolbar_view);
+  AppMenuControl* app_menu_control = webui_toolbar_view->GetAppMenuControl();
+  ASSERT_TRUE(app_menu_control);
+
+  ASSERT_TRUE(chrome::ExecuteCommand(browser(), IDC_SHOW_APP_MENU));
+  ASSERT_TRUE(app_menu_control->IsMenuShowing());
+  views::MenuItemView* root_menu_item =
+      app_menu_control->GetRootMenuItemViewForTesting();
+  ASSERT_TRUE(root_menu_item);
+  EXPECT_TRUE(root_menu_item->ShouldShowMnemonics());
+
+  views::MenuController* menu_controller = root_menu_item->GetMenuController();
+  ASSERT_TRUE(menu_controller);
+  views::MenuItemView* selected = menu_controller->GetSelectedMenuItem();
+  ASSERT_TRUE(selected);
+  if (views::PlatformStyle::kAutoSelectFirstMenuItemFromKeyboard) {
+    // A menu opened from the keyboard selects its first item.
+    EXPECT_EQ(selected->GetParentMenuItem(), root_menu_item);
+  } else {
+    EXPECT_EQ(selected, root_menu_item);
+  }
+
+  app_menu_control->CloseMenu();
 }
 
 // WebUIAppMenuButtonStateTest is disabled on ChromeOS because update and global
@@ -4860,7 +5000,10 @@ IN_PROC_BROWSER_TEST_F(WebUIToolbarWebViewBrowserTest, ShowWidgetForExtension) {
 
   // Create a dummy widget to show.
   std::unique_ptr<ui::DialogModel> dialog_model =
-      ui::DialogModel::Builder().SetTitle(u"Title").Build();
+      ui::DialogModel::Builder()
+          .SetTitle(u"Title")
+          .DisableCloseOnDeactivate()
+          .Build();
   views::View* default_anchor = BrowserView::GetBrowserViewForBrowser(browser())
                                     ->GetWidget()
                                     ->GetRootView();
@@ -4904,6 +5047,95 @@ IN_PROC_BROWSER_TEST_F(WebUIToolbarWebViewBrowserTest, ShowWidgetForExtension) {
 
   // It should not be visible anymore.
   EXPECT_FALSE(container->IsActionVisibleOnToolbar(extension_id));
+}
+
+IN_PROC_BROWSER_TEST_F(WebUIToolbarWebViewBrowserTest,
+                       ShowWidgetForExtension_NoAction) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+
+  GURL allowed_url =
+      embedded_test_server()->GetURL("allowed.com", "/title1.html");
+
+  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), allowed_url));
+
+  ui::TrackedElement* element = nullptr;
+  WebUIToolbarWebView* webui_toolbar_view = nullptr;
+  views::WebView* web_view = nullptr;
+  ASSERT_NO_FATAL_FAILURE(SetUpWebUI(kWebUIToolbarElementIdentifier, &element,
+                                     &webui_toolbar_view, &web_view,
+                                     browser()));
+
+  base::ScopedAllowBlockingForTesting allow_blocking;
+  base::ScopedTempDir enabled_temp_dir;
+  ASSERT_TRUE(enabled_temp_dir.CreateUniqueTempDir());
+  base::ScopedTempDir disabled_temp_dir;
+  ASSERT_TRUE(disabled_temp_dir.CreateUniqueTempDir());
+
+  // Load an enabled extension so the extensions menu button (puzzle piece) is
+  // shown on the toolbar.
+  scoped_refptr<const extensions::Extension> enabled_extension = LoadExtension(
+      enabled_temp_dir, /*has_background_script=*/false, /*has_popup=*/true);
+  ASSERT_TRUE(enabled_extension);
+
+  // Load a second unpinned extension and disable it so it has no toolbar
+  // action.
+  scoped_refptr<const extensions::Extension> disabled_extension = LoadExtension(
+      disabled_temp_dir, /*has_background_script=*/false, /*has_popup=*/true);
+  ASSERT_TRUE(disabled_extension);
+  const std::string disabled_extension_id = disabled_extension->id();
+  extensions::ExtensionRegistrar::Get(browser()->GetProfile())
+      ->DisableExtension(disabled_extension_id,
+                         {extensions::disable_reason::DISABLE_USER_ACTION});
+
+  auto* container = static_cast<WebUIToolbarExtensionsContainer*>(
+      ExtensionsContainer::From(*browser()));
+  ASSERT_TRUE(container);
+  EXPECT_FALSE(container->GetActionForId(disabled_extension_id));
+  EXPECT_TRUE(base::test::RunUntil(
+      [&]() { return container->GetExtensionAnchor("") != nullptr; }));
+
+  // Create a dummy widget to show.
+  std::unique_ptr<ui::DialogModel> dialog_model =
+      ui::DialogModel::Builder()
+          .SetTitle(u"Title")
+          .DisableCloseOnDeactivate()
+          .Build();
+  views::View* default_anchor = BrowserView::GetBrowserViewForBrowser(browser())
+                                    ->GetWidget()
+                                    ->GetRootView();
+  auto bubble = std::make_unique<views::BubbleDialogModelHost>(
+      std::move(dialog_model), default_anchor, views::BubbleBorder::TOP_RIGHT);
+  std::unique_ptr<views::Widget> widget =
+      views::BubbleDialogDelegate::CreateBubble(bubble.release());
+
+  // Show widget for the disabled extension. It should fall back to anchoring
+  // to the extensions menu button (puzzle piece) rather than crashing.
+  container->ShowWidgetForExtension(widget.get(), disabled_extension_id);
+
+  auto iter = std::ranges::find(
+      container->anchored_widgets_, disabled_extension_id,
+      &WebUIToolbarExtensionsContainer::AnchoredWidget::extension_id);
+  ASSERT_NE(iter, container->anchored_widgets_.end());
+  views::Widget* const bubble_widget = iter->widget.get();
+  ASSERT_EQ(widget.get(), bubble_widget);
+  views::test::WidgetVisibleWaiter(bubble_widget).Wait();
+
+  views::BubbleDialogDelegate* bubble_delegate =
+      bubble_widget->widget_delegate()->AsBubbleDialogDelegate();
+  ASSERT_TRUE(bubble_delegate);
+
+  ui::TrackedElement* expected_anchor = container->GetExtensionAnchor("");
+  ASSERT_TRUE(expected_anchor);
+  EXPECT_EQ(expected_anchor->identifier(), kExtensionsMenuButtonElementId);
+  EXPECT_TRUE(
+      bubble_delegate->IsSameAnchor(views::BubbleAnchor(expected_anchor)));
+
+  // Close the widget and verify cleanup.
+  views::test::WidgetDestroyedWaiter destroyed_waiter(bubble_widget);
+  bubble_widget->CloseWithReason(
+      views::Widget::ClosedReason::kCloseButtonClicked);
+  destroyed_waiter.Wait();
+  EXPECT_TRUE(container->anchored_widgets_.empty());
 }
 
 // Tests that the callback passed to PopOutAction() isn't run until the popped
@@ -6092,21 +6324,8 @@ IN_PROC_BROWSER_TEST_F(WebUIPageActionBrowserTest,
 }
 
 class WebUIToolbarAlreadyExistsForTheSameProfileOnInitTest
-    : public WebUIToolbarWebViewBrowserTest,
-      public testing::WithParamInterface<bool> {
+    : public WebUIToolbarWebViewBrowserTest {
  public:
-  WebUIToolbarAlreadyExistsForTheSameProfileOnInitTest()
-      : WebUIToolbarWebViewBrowserTest(
-            {features::kWebUIReloadButton, features::kWebUISplitTabsButton,
-             features::kWebUIHomeButton, features::kWebUIExtensionsContainer,
-             features::kSkipIPCChannelPausingForNonGuests,
-             features::kWebUIInProcessResourceLoadingV2},
-            {}) {
-    scoped_feature_list_.InitAndEnableFeatureWithParameters(
-        features::kInitialWebUI,
-        {{"use_separate_process", GetParam() ? "true" : "false"}});
-  }
-
   void SetUpInProcessBrowserTestFixture() override {
     WebUIToolbarWebViewBrowserTest::SetUpInProcessBrowserTestFixture();
     histogram_tester_ = std::make_unique<base::HistogramTester>();
@@ -6114,12 +6333,9 @@ class WebUIToolbarAlreadyExistsForTheSameProfileOnInitTest
 
  protected:
   std::unique_ptr<base::HistogramTester> histogram_tester_;
-
- private:
-  base::test::ScopedFeatureList scoped_feature_list_;
 };
 
-IN_PROC_BROWSER_TEST_P(WebUIToolbarAlreadyExistsForTheSameProfileOnInitTest,
+IN_PROC_BROWSER_TEST_F(WebUIToolbarAlreadyExistsForTheSameProfileOnInitTest,
                        FirstProcessRecordsFalse) {
   content::FetchHistogramsFromChildProcesses();
   metrics::SubprocessMetricsProvider::MergeHistogramDeltasForTesting();
@@ -6129,8 +6345,8 @@ IN_PROC_BROWSER_TEST_P(WebUIToolbarAlreadyExistsForTheSameProfileOnInitTest,
       false, 1);
 }
 
-IN_PROC_BROWSER_TEST_P(WebUIToolbarAlreadyExistsForTheSameProfileOnInitTest,
-                       DoesNotRecordTrueForDifferentTopChromeWebUI) {
+IN_PROC_BROWSER_TEST_F(WebUIToolbarAlreadyExistsForTheSameProfileOnInitTest,
+                       SharesProcessWithDifferentTopChromeWebUI) {
   // Destroy the first window's Toolbar process by destroying its WebContents.
   WebUIToolbarWebView* webui_toolbar_view = ::GetWebUIToolbarWebView(browser());
   ASSERT_TRUE(webui_toolbar_view);
@@ -6143,31 +6359,29 @@ IN_PROC_BROWSER_TEST_P(WebUIToolbarAlreadyExistsForTheSameProfileOnInitTest,
       browser(), tab_search_url,
       ui::mojom::WindowOpenDisposition::kNewForegroundTab,
       ui_test_utils::BROWSER_TEST_WAIT_FOR_LOAD_STOP);
+  content::WebContents* tab_search_contents =
+      browser()->GetTabStripModel()->GetActiveWebContents();
 
-  // Create a second browser window. This will trigger the creation of a new
-  // toolbar process for that window.
+  // Create a second browser window, which creates a toolbar for that window.
   base::HistogramTester histograms;
   BrowserWindowInterface* second_browser =
       CreateBrowser(browser()->GetProfile());
   ASSERT_TRUE(second_browser);
+  WaitForInitialWebUIToolbar(second_browser);
+
+  // The toolbar shares the Tab Search process.
+  EXPECT_EQ(
+      GetWebUIWebContents(second_browser)->GetPrimaryMainFrame()->GetProcess(),
+      tab_search_contents->GetPrimaryMainFrame()->GetProcess());
 
   content::FetchHistogramsFromChildProcesses();
   metrics::SubprocessMetricsProvider::MergeHistogramDeltasForTesting();
 
-  if (GetParam()) {
-    histograms.ExpectUniqueSample(
-        "InitialWebUI.Toolbar.ProcessAlreadyExistsForTheSameProfileOnCreation",
-        false, 1);
-  } else {
-    histograms.ExpectTotalCount(
-        "InitialWebUI.Toolbar.ProcessAlreadyExistsForTheSameProfileOnCreation",
-        0);
-  }
+  // No process is created for the toolbar, so nothing is recorded.
+  histograms.ExpectTotalCount(
+      "InitialWebUI.Toolbar.ProcessAlreadyExistsForTheSameProfileOnCreation",
+      0);
 }
-
-INSTANTIATE_TEST_SUITE_P(All,
-                         WebUIToolbarAlreadyExistsForTheSameProfileOnInitTest,
-                         testing::Bool());
 
 class WebUIToolbarWebViewContentSettingsBrowserTest
     : public WebUIToolbarWebViewBrowserTest {
@@ -6779,9 +6993,6 @@ class WebUIToolbarFullyEnabledBrowserTest
                 features::kSkipIPCChannelPausingForNonGuests,
                 features::kWebUIInProcessResourceLoadingV2,
                 features::kOmniboxResizingPrioritization,
-#if BUILDFLAG(IS_CHROMEOS)
-                ash::features::kBatterySaver,
-#endif
             },
             {}) {
   }
@@ -7138,10 +7349,8 @@ class WebUIToolbarFullyEnabledBrowserTest
 // caption when the vertical tab strip is shown, while the action itself is not.
 // Uses the extensions menu button, which is never moved to the overflow menu,
 // so this doesn't depend on the window width.
-// TODO(crbug.com/582480011): Deflake and re-enable.
-IN_PROC_BROWSER_TEST_F(
-    WebUIToolbarFullyEnabledBrowserTest,
-    DISABLED_IsPositionInWindowCaptionInExtensionsContainer) {
+IN_PROC_BROWSER_TEST_F(WebUIToolbarFullyEnabledBrowserTest,
+                       IsPositionInWindowCaptionInExtensionsContainer) {
   WebUIToolbarWebView* webui_toolbar_view = GetWebUIToolbarWebView(browser());
   ASSERT_TRUE(webui_toolbar_view);
   views::WebView* web_view = webui_toolbar_view->GetWebViewForTesting();
@@ -7156,58 +7365,44 @@ IN_PROC_BROWSER_TEST_F(
   // Draggable regions are only collected while the vertical tab strip is shown.
   tabs::VerticalTabStripStateController::From(browser())
       ->SetVerticalTabsEnabled(true);
+  // Showing the vertical tab strip moves the toolbar next to the caption
+  // buttons, which changes its width and shifts the extensions container.
+  views::test::RunScheduledLayout(
+      BrowserView::GetBrowserViewForBrowser(browser()));
 
-  // Returns the bounds of the extensions menu button, followed by the edges of
-  // the gap between it and the divider. Returns null until both are shown and
-  // done animating.
+  // Returns the width of toolbar-app, the bounds of the extensions menu button,
+  // and the edges of the gap between the button and the divider. Until both
+  // are shown and done animating, returns a string describing what is missing
+  // instead.
   static constexpr char kGetMenuButtonAndGapScript[] = R"(
-    (() => {
-      const container = document.querySelector('toolbar-app')
-          ?.shadowRoot?.querySelector('#extensions');
-      if (!container || container.shadowRoot.getAnimations().length) {
-        return null;
-      }
+    (async () => {
+      // Wait for an animation frame, so that running this script repeatedly
+      // doesn't starve the renderer of the frames that lay out the toolbar and
+      // report its draggable region.
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const app = document.querySelector('toolbar-app');
+      const container = app?.shadowRoot?.querySelector('#extensions');
+      if (!container) return 'no extensions container';
+      if (container.shadowRoot.getAnimations().length) return 'animating';
       const menu = Array.from(
           container.shadowRoot.querySelectorAll('webui-toolbar-extension'))
-          .find(el => el.state?.id === '');
+          .find(el => !!el.state?.id?.extensionsMenuButton);
       const button = menu?.shadowRoot?.querySelector('toolbar-chip-button');
+      if (!button) return 'no extensions menu button';
       const divider = container.shadowRoot.querySelector('toolbar-divider');
-      if (!button || !divider) return null;
+      if (!divider) return 'no divider';
       const m = button.getBoundingClientRect();
       const d = divider.getBoundingClientRect();
-      if (m.width === 0 || d.width === 0) return null;
+      if (m.width === 0 || d.width === 0) return 'menu button or divider empty';
       const gap = m.right <= d.left ? [m.right, d.left] : [d.right, m.left];
-      return [m.left, m.top, m.right, m.bottom, gap[0], gap[1]];
+      if (gap[1] <= gap[0]) return 'no gap between menu button and divider';
+      return [app.getBoundingClientRect().width, m.left, m.top, m.right,
+              m.bottom, gap[0], gap[1]];
     })())";
-  base::ListValue rects;
-  ASSERT_TRUE(base::test::RunUntil([&]() {
-    content::EvalJsResult result =
-        content::EvalJs(web_contents, kGetMenuButtonAndGapScript);
-    if (!result.is_list()) {
-      return false;
-    }
-    rects = result.ExtractList().Clone();
-    return true;
-  }));
-  ASSERT_EQ(6u, rects.size());
-  const double menu_left = rects[0].GetDouble();
-  const double menu_top = rects[1].GetDouble();
-  const double menu_right = rects[2].GetDouble();
-  const double menu_bottom = rects[3].GetDouble();
-  const double gap_start = rects[4].GetDouble();
-  const double gap_end = rects[5].GetDouble();
-  ASSERT_GT(gap_end, gap_start);
 
   // Convert from CSS pixels to DIPs in the WebView's coordinates.
   const double zoom = blink::ZoomLevelToZoomFactor(
       zoom::ZoomController::GetZoomLevelForWebContents(web_contents));
-  const int center_y = base::ClampFloor((menu_top + menu_bottom) / 2 * zoom);
-  const gfx::Point menu_center(
-      base::ClampFloor((menu_left + menu_right) / 2 * zoom), center_y);
-  // Controls are excluded from the draggable region by their enclosed integer
-  // bounds, so the middle of the gap is always draggable.
-  const gfx::Point gap(base::ClampFloor((gap_start + gap_end) / 2 * zoom),
-                       center_y);
 
   ToolbarView* toolbar = GetToolbarView();
   auto in_toolbar = [&](const gfx::Point& point_in_web_view) {
@@ -7215,10 +7410,71 @@ IN_PROC_BROWSER_TEST_F(
                                              point_in_web_view);
   };
 
-  // The draggable region is reported by the renderer asynchronously.
-  ASSERT_TRUE(base::test::RunUntil(
-      [&]() { return toolbar->IsPositionInWindowCaption(in_toolbar(gap)); }));
-  EXPECT_FALSE(toolbar->IsPositionInWindowCaption(in_toolbar(menu_center)));
+  // The bounds come from the renderer's current layout, which script forces
+  // synchronously, while the draggable region is reported asynchronously after
+  // a later frame. So the region can lag behind the bounds, e.g. while the
+  // toolbar is still being resized or the extensions container is updating.
+  // Re-read the bounds on every attempt and wait until the region matches.
+  std::optional<gfx::Point> menu_center;
+  std::optional<gfx::Point> gap;
+  std::string last_state;
+  const bool region_matches_bounds = base::test::RunUntil([&]() {
+    content::EvalJsResult result =
+        content::EvalJs(web_contents, kGetMenuButtonAndGapScript);
+    if (result.is_string()) {
+      last_state = result.ExtractString();
+      return false;
+    }
+    if (!result.is_list()) {
+      last_state = "unexpected script result";
+      return false;
+    }
+    const base::ListValue& values = result.ExtractList();
+    CHECK_EQ(7u, values.size());
+    const double app_width = values[0].GetDouble();
+    const double menu_left = values[1].GetDouble();
+    const double menu_top = values[2].GetDouble();
+    const double menu_right = values[3].GetDouble();
+    const double menu_bottom = values[4].GetDouble();
+    const double gap_start = values[5].GetDouble();
+    const double gap_end = values[6].GetDouble();
+
+    // toolbar-app is laid out to fill the WebView in an animation frame after
+    // the WebView's new size reaches the renderer. Until then, the bounds don't
+    // reflect the final layout.
+    if (std::abs(app_width * zoom - web_view->width()) > 1) {
+      last_state = base::StringPrintf("toolbar-app width %.2f, WebView %d",
+                                      app_width * zoom, web_view->width());
+      return false;
+    }
+
+    const int center_y = base::ClampFloor((menu_top + menu_bottom) / 2 * zoom);
+    menu_center.emplace(base::ClampFloor((menu_left + menu_right) / 2 * zoom),
+                        center_y);
+    // Controls are excluded from the draggable region by their enclosed
+    // integer bounds, so the middle of the gap is always draggable.
+    gap.emplace(base::ClampFloor((gap_start + gap_end) / 2 * zoom), center_y);
+
+    // ToolbarView treats any point outside the WebUI toolbar as window caption,
+    // so make sure both points are within the WebView.
+    const gfx::Rect web_view_bounds = web_view->GetLocalBounds();
+    if (!web_view_bounds.Contains(*gap) ||
+        !web_view_bounds.Contains(*menu_center)) {
+      last_state = "points outside the WebView";
+      return false;
+    }
+
+    last_state = "draggable region doesn't match the bounds";
+    return toolbar->IsPositionInWindowCaption(in_toolbar(*gap)) &&
+           !toolbar->IsPositionInWindowCaption(in_toolbar(*menu_center));
+  });
+  EXPECT_TRUE(region_matches_bounds) << last_state;
+
+  // On timeout, report which of the expectations didn't hold.
+  ASSERT_TRUE(menu_center.has_value()) << last_state;
+  ASSERT_TRUE(gap.has_value()) << last_state;
+  EXPECT_TRUE(toolbar->IsPositionInWindowCaption(in_toolbar(*gap)));
+  EXPECT_FALSE(toolbar->IsPositionInWindowCaption(in_toolbar(*menu_center)));
 }
 
 // When all currently supported WebUI controls are enabled, check that Views
@@ -7587,25 +7843,32 @@ IN_PROC_BROWSER_TEST_F(WebUIToolbarFullyEnabledBrowserTest,
 // the home button). Incrementally increases the size of a spacer element,
 // checking overflow order as available space on the toolbar decreases.
 //
-// The media button isn't supported on all platforms, so it's only included in
-// the expectations when it's actually available.
+// The battery saver and media buttons aren't supported on all platforms, so
+// they are only included in the expectations when actually available.
 IN_PROC_BROWSER_TEST_F(WebUIToolbarFullyEnabledBrowserTest,
                        BatterySaverAndMediaButtonShrinkToolbar) {
-  // Check whether the media button is supported at runtime, rather than
-  // hardcoding the list of supported platforms, so that this test will
-  // automatically start covering the media button if it's enabled elsewhere.
+  // Check whether the battery saver and media buttons are supported at runtime,
+  // rather than hardcoding the list of supported platforms, so that this test
+  // will automatically start covering them if enabled elsewhere.
+  const bool has_battery_saver_button = IsBatterySaverButtonSupported();
   const bool has_media_button = IsMediaButtonSupported();
 
-  // Enable the battery saver, home, and, if supported, media buttons.
-  EnableBatterySaverButton();
+  // Enable the home button and, if supported, the battery saver and media
+  // buttons.
+  if (has_battery_saver_button) {
+    EnableBatterySaverButton();
+  }
   browser()->GetProfile()->GetPrefs()->SetBoolean(prefs::kShowHomeButton, true);
   if (has_media_button) {
     ShowMediaButton();
   }
 
-  // Wait for the forward, home, battery saver, and media buttons to be visible.
-  std::vector<std::string_view> expected_selectors = {
-      kForwardSelector, kHomeSelector, kBatterySaverSelector};
+  // Wait for the forward, home, and supported optional buttons to be visible.
+  std::vector<std::string_view> expected_selectors = {kForwardSelector,
+                                                      kHomeSelector};
+  if (has_battery_saver_button) {
+    expected_selectors.push_back(kBatterySaverSelector);
+  }
   if (has_media_button) {
     expected_selectors.push_back(kMediaSelector);
   }
@@ -7613,8 +7876,10 @@ IN_PROC_BROWSER_TEST_F(WebUIToolbarFullyEnabledBrowserTest,
 
   // The buttons that are expected to overflow once the toolbar is shrunk.
   std::vector<ui::ElementIdentifier> overflowable_elements = {
-      kToolbarForwardButtonElementId, kToolbarHomeButtonElementId,
-      kToolbarBatterySaverButtonElementId};
+      kToolbarForwardButtonElementId, kToolbarHomeButtonElementId};
+  if (has_battery_saver_button) {
+    overflowable_elements.push_back(kToolbarBatterySaverButtonElementId);
+  }
   if (has_media_button) {
     overflowable_elements.push_back(kToolbarMediaButtonElementId);
   }
@@ -7633,8 +7898,10 @@ IN_PROC_BROWSER_TEST_F(WebUIToolbarFullyEnabledBrowserTest,
                                              // avatar button.
                                              "avatar",
 #endif
-                                             "forward", "home",
-                                             "battery-saver"};
+                                             "forward", "home"};
+  if (has_battery_saver_button) {
+    expected_order.push_back("battery-saver");
+  }
   if (has_media_button) {
     // The media button has a lower priority than the battery saver button, so
     // appears last, if expected to appear.

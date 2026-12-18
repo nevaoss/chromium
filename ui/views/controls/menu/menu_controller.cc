@@ -1821,7 +1821,9 @@ views::View::DropCallback MenuController::GetDropCallback(
   CHECK(drop_target, base::NotFatalUntil::M163);
 
   MenuItemView* item = state_.item;
-  CHECK(item, base::NotFatalUntil::M163);
+  // TODO(crbug.com/587780720): CHECK-exclusion: Convert to a CHECK once we are
+  // confident it won't be triggered.
+  DCHECK(item);
 
   // If over an empty menu item, drop occurs on the parent.
   if (IsViewClass<EmptyMenuMenuItem>(drop_target)) {
@@ -2889,7 +2891,9 @@ void MenuController::Accept(MenuItemView* item, int event_flags) {
 }
 
 void MenuController::ReallyAccept() {
-  CHECK(!for_drop_, base::NotFatalUntil::M163);
+  // TODO(crbug.com/590274428): CHECK-exclusion: Convert to a CHECK once we are
+  // confident it won't be triggered.
+  DCHECK(!for_drop_);
 #if BUILDFLAG(IS_MAC)
   // Reset the closure animation since it's now finished - this also unblocks
   // input events for the menu.
@@ -4173,9 +4177,11 @@ void MenuController::SelectByChar(char16_t character) {
   if (!item->SubmenuIsShowing()) {
     item = item->GetParentMenuItem();
   }
-  CHECK(item, base::NotFatalUntil::M163);
-  CHECK(item->HasSubmenu(), base::NotFatalUntil::M163);
-  CHECK(item->GetSubmenu(), base::NotFatalUntil::M163);
+  // TODO(crbug.com/589232693): CHECK-exclusion: Convert to a CHECK once we are
+  // confident it won't be triggered.
+  DCHECK(item);
+  DCHECK(item->HasSubmenu());
+  DCHECK(item->GetSubmenu());
 
   if (!item) {
     return;

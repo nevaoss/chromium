@@ -808,6 +808,25 @@ ApiRequestType variants; see go/geic-metrics-split. -->
   </summary>
 </histogram>
 
+<histogram name="Glic.DrivePicker.TimeToLoad" units="ms"
+    expires_after="2027-05-23">
+<!-- Allowed unsplittable: The Drive picker is only supported for the consumer Gemini provider. -->
+
+  <owner>birnie@google.com</owner>
+  <owner>glic-dev@google.com</owner>
+  <summary>
+    Desktop only. Time from GlicDrivePickerManager::LaunchPicker() opening
+    Chrome's modal Google Drive picker (covering WebUI creation, OAuth access
+    token fetch, and Google Picker API script and UI load) until the picker
+    reports that it has rendered (google.picker.Action.LOADED). Recorded at most
+    once per opened picker. Not recorded when a request is rejected before
+    opening, or if the picker fails or closes before loading (note that
+    Glic.DrivePicker.Outcome also counts pre-open rejections and shares
+    account/policy/anchor buckets between pre-open rejections and mid-session
+    aborts, so its total count is not a direct opened-picker denominator).
+  </summary>
+</histogram>
+
 <histogram name="Glic.EntryPoint.Status" enum="GlicEntryPointStatus"
     expires_after="2027-04-04">
   <owner>sanaakbani@google.com</owner>
@@ -1789,7 +1808,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic.Selection.InlineCueMenuEnabled" enum="BooleanEnabled"
-    expires_after="2026-12-31">
+    expires_after="2027-06-30">
   <owner>wusirui@google.com</owner>
   <owner>naai-xfn@google.com</owner>
   <summary>
@@ -1800,7 +1819,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic.Selection.RemovedDefaultBlockedSitesCount" units="sites"
-    expires_after="2026-12-31">
+    expires_after="2027-06-30">
   <owner>wusirui@google.com</owner>
   <owner>naai-xfn@google.com</owner>
   <summary>
@@ -1811,7 +1830,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic.Selection.SiteExceptionsCount" units="exceptions"
-    expires_after="2027-03-28">
+    expires_after="2027-06-30">
   <owner>wusirui@google.com</owner>
   <owner>naai-xfn@google.com</owner>
   <summary>
@@ -3806,7 +3825,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 </histogram>
 
 <histogram name="Glic{GlicProvider}.Selection.Action.{FreState}"
-    enum="GlicSelectionAction" expires_after="2027-05-09">
+    enum="GlicSelectionAction" expires_after="2027-06-30">
   <owner>gklassen@chromium.org</owner>
   <owner>vollick@chromium.org</owner>
   <summary>
@@ -3823,7 +3842,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 
 <histogram
     name="Glic{GlicProvider}.Selection.WidgetClicked.SelectionLength.{FreState}"
-    units="characters" expires_after="2027-03-07">
+    units="characters" expires_after="2027-06-30">
   <owner>gklassen@chromium.org</owner>
   <owner>vollick@chromium.org</owner>
   <summary>
@@ -3839,13 +3858,12 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 
 <histogram
     name="Glic{GlicProvider}.Selection.WidgetClicked.SelectionWordCount.{FreState}"
-    units="words" expires_after="2027-03-07">
+    units="words" expires_after="2027-06-30">
   <owner>wusirui@google.com</owner>
   <owner>naai-xfn@google.com</owner>
   <summary>
     Records the number of words in the selected text when the inline cue is
-    clicked by the user. Recorded once per click on any widget action button.
-    Scope: {GlicProvider}.
+    clicked to invoke Glic or open the selection overlay. Scope: {GlicProvider}.
   </summary>
   <token key="FreState">
     <variant name="PostFre" summary="User has accepted the FRE"/>
@@ -3856,7 +3874,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 
 <histogram
     name="Glic{GlicProvider}.Selection.WidgetShown.SelectionLength.{FreState}"
-    units="characters" expires_after="2027-05-09">
+    units="characters" expires_after="2027-06-30">
   <owner>wusirui@google.com</owner>
   <owner>naai-xfn@google.com</owner>
   <summary>
@@ -3872,7 +3890,7 @@ ApiRequestType variants; see go/geic-metrics-split. -->
 
 <histogram
     name="Glic{GlicProvider}.Selection.WidgetShown.SelectionWordCount.{FreState}"
-    units="words" expires_after="2026-12-31">
+    units="words" expires_after="2027-06-30">
   <owner>wusirui@google.com</owner>
   <owner>naai-xfn@google.com</owner>
   <summary>
@@ -4439,10 +4457,12 @@ ApiRequestType variants; see go/geic-metrics-split. -->
     Recorded on desktop when the user leaves a Glic side panel (via the panel's
     close button or Esc, by switching to a tab where Glic is not showing, or by
     closing its tab) while kGlicAskGeminiWayfinding is enabled. Records whether
-    the profile would get the Ask Gemini Wayfinding cue, or why not. Toggling
-    Glic closed via the Ask Gemini button, closing the browser window, and
-    programmatic closes (e.g. a conversation switch or side panel replacement)
-    are not recorded. Scope: {GlicProvider}.
+    the profile would get the Ask Gemini Wayfinding cue, or why not, including
+    when a cue the caps allow is skipped because enterprise policy turns off
+    promotions, the Ask Gemini button isn't shown in the window, or another
+    promo is showing. Toggling Glic closed via the Ask Gemini button, closing
+    the browser window, and programmatic closes (e.g. a conversation switch or
+    side panel replacement) are not recorded. Scope: {GlicProvider}.
   </summary>
   <token key="GlicProvider" variants="GlicProvider"/>
 </histogram>

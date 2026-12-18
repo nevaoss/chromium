@@ -519,7 +519,7 @@ HighlightPainter::HighlightPainter(
               fragment_item_->TextShapeResult()) {
         const ShapeResult* shape_result =
             shape_result_view->CreateShapeResult();
-        unsigned start_offset = fragment_item_->StartOffset();
+        wtf_size_t start_offset = fragment_item_->StartOffset();
         edges_info_.push_back(HighlightEdgeInfo{
             parts_[0].range.from,
             shape_result->CaretPositionForOffset(
@@ -562,11 +562,18 @@ void HighlightPainter::PaintNonCssMarkers(Phase phase) {
   for (const DocumentMarker* marker : markers_) {
     std::optional<TextOffsetRange> marker_offsets =
         mapping_context.GetTextContentOffsets(*marker);
-    if (!marker_offsets || (marker_offsets->start == marker_offsets->end)) {
+    if (!marker_offsets) {
       continue;
     }
-    const unsigned paint_start_offset = marker_offsets->start;
-    const unsigned paint_end_offset = marker_offsets->end;
+    // With preserved whitespace, DOM-to-text mapping can extend beyond this
+    // fragment. Intersect with the range being painted.
+    const unsigned paint_start_offset =
+        std::max(marker_offsets->start, fragment_paint_info_.from);
+    const unsigned paint_end_offset =
+        std::min(marker_offsets->end, fragment_paint_info_.to);
+    if (paint_start_offset >= paint_end_offset) {
+      continue;
+    }
 
     DCHECK(!DocumentMarker::MarkerTypes::HighlightPseudos().Contains(
         marker->GetType()));

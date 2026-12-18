@@ -31,6 +31,7 @@
 <translation id="1321110954513621549">મંજૂરી આપવામાં આવી છે • અંદાજિત</translation>
 <translation id="1323433172918577554">વધુ બતાવો</translation>
 <translation id="1333965224356556482">સાઇટને તમારું સ્થાન જોવાની મંજૂરી આપશો નહીં</translation>
+<translation id="1352358548984352201">તમારી શોધને બહેતર બનાવવા માટે સંદર્ભ તરીકે ટૅબ, છબીઓ અને બીજું ઘણું ઉમેરો</translation>
 <translation id="1369915414381695676">સાઈટ <ph name="SITE_NAME" /> ઉમેરવામાં આવી</translation>
 <translation id="1371239764779356792">કોઈ સાઇટને તમારા ડિવાઇસ પર ડેટા સાચવવાની મંજૂરી આપો</translation>
 <translation id="1383876407941801731">શોધો</translation>
@@ -87,6 +88,7 @@
 <translation id="1848033246551405023">ફૉન્ટ Sans Serif</translation>
 <translation id="1861244985839668297">ચાલુ હોય ત્યારે, સાઇટ HID ડિવાઇસનો ઉપયોગ કરવાનું પૂછી શકે છે. બંધ હોય ત્યારે, સાઇટ HID ડિવાઇસનો ઉપયોગ કરી શકતી નથી.</translation>
 <translation id="1861262398884155592">આ ફોલ્ડર ખાલી છે</translation>
+<translation id="1871213582159462941">પેજ અથવા ફોટો વિશે પૂછો</translation>
 <translation id="1881806992065048905">નવા ટૅબ પેજ દેખાવની બોટમ શીટ</translation>
 <translation id="1887786770086287077">આ ઉપકરણ માટે સ્થાન ઍક્સેસ બંધ છે. તેને <ph name="BEGIN_LINK" />Android સેટિંગ<ph name="END_LINK" />માં ચાલુ કરો.</translation>
 <translation id="1906181697255754968">તમારું કાર્ય ઑટોમૅટિક રીતે સાચવવા જેવી સુવિધાઓ માટે, સાઇટ તમારા ડિવાઇસ પર ફાઇલોને અને ફોલ્ડરોને ઍક્સેસ કરી શકે છે</translation>
@@ -342,6 +344,7 @@
 <translation id="443552056913301231">આ ક્રિયા કુકી સહિતનો તમામ સ્થાનિક ડેટા ડિલીટ કરશે અને <ph name="ORIGIN" /> માટેની બધી પરવાનગીઓને રીસેટ કરશે</translation>
 <translation id="4441527683895888777">Chromeની રંગોવાળી બોટમ શીટ પૂર્ણ ઊંચાઈએ ખોલી</translation>
 <translation id="4468959413250150279">કોઈ એક ચોક્કસ સાઇટ માટે અવાજ બંધ કરો.</translation>
+<translation id="4472575034687746823">શરૂ કરો</translation>
 <translation id="4475912480633855319">{COOKIES,plural, =1{# કુકી}one{# કુકી}other{# કુકી}}</translation>
 <translation id="4478158430052450698">વિવિધ સાઇટ માટે "નાનું-મોટું કરો"ને કસ્ટમાઇઝ કરવાનું સરળ બનાવો</translation>
 <translation id="4479647676395637221">સાઇટને તમારા કૅમેરાના ઉપયોગની મંજૂરી આપતાં પહેલાં પૂછો (સુઝાવ આપીએ છીએ)</translation>

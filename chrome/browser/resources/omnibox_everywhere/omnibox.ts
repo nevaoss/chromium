@@ -10,7 +10,7 @@ import '//resources/cr_components/composebox/composebox_file_inputs.js';
 import '//resources/cr_components/composebox/contextual_entrypoint_button.js';
 import './profile_icon.js';
 
-import {getLoadTimeBoolean, recordContextAdditionMethod} from '//resources/cr_components/composebox/common.js';
+import {recordContextAdditionMethod} from '//resources/cr_components/composebox/common.js';
 import type {ComposeboxState, ContextualUpload} from '//resources/cr_components/composebox/common.js';
 import {HelpBubbleMixinLit} from '//resources/cr_components/help_bubble/help_bubble_mixin_lit.js';
 import {ComposeboxContextAddedMethod, GlowAnimationState} from '//resources/cr_components/search/constants.js';
@@ -26,7 +26,7 @@ import {SearchboxMixin} from '//resources/cr_components/searchbox/searchbox_mixi
 import {SearchboxSelectionMixin} from '//resources/cr_components/searchbox/searchbox_selection_mixin.js';
 import {I18nMixinLit} from '//resources/cr_elements/i18n_mixin_lit.js';
 import {WebUiListenerMixinLit} from '//resources/cr_elements/web_ui_listener_mixin_lit.js';
-import {assert} from '//resources/js/assert.js';
+import {assert, assertNotReachedCase} from '//resources/js/assert.js';
 import {EventTracker} from '//resources/js/event_tracker.js';
 import {loadTimeData} from '//resources/js/load_time_data.js';
 import type {PropertyValues} from '//resources/lit/v3_0/lit.rollup.js';
@@ -47,9 +47,9 @@ import type {OmniboxEverywhereProfileIconElement} from './profile_icon.js';
 const LOUPE_ICON = '//resources/cr_components/searchbox/icons/search_cr23.svg';
 
 // Default hold and cross-fade durations for rotating placeholder hints,
-// matching `NTPComposeboxConfig_PlaceholderConfig` defaults (4000ms hold, 250ms
+// aligned with NTP Realbox's cycling placeholder config (2000ms hold, 250ms
 // fade).
-const DEFAULT_PLACEHOLDER_CHANGE_INTERVAL_MS = 4000;
+const DEFAULT_PLACEHOLDER_CHANGE_INTERVAL_MS = 2000;
 const DEFAULT_PLACEHOLDER_FADE_DURATION_MS = 250;
 
 export interface OmniboxEverywhereOmniboxElement {
@@ -281,6 +281,8 @@ export class OmniboxEverywhereOmniboxElement extends
     this.updateDarkMode_();
     this.eventTracker_.add(
         this.darkModeMediaQuery_, 'change', () => this.updateDarkMode_());
+    this.eventTracker_.add(
+        document, 'visibilitychange', () => this.updatePlaceholderCycler_());
     this.autocompleteResultChangedListenerId_ =
         this.callbackRouter_.autocompleteResultChanged.addListener(
             this.onAutocompleteResultChanged.bind(this));
@@ -302,9 +304,6 @@ export class OmniboxEverywhereOmniboxElement extends
     this.pageHandler_.getInputState().then((response) => {
       this.inputState_ = response.state;
     });
-    this.toggleAttribute(
-        'draggable-empty-input',
-        getLoadTimeBoolean('draggableEmptyInput', false));
   }
 
   override disconnectedCallback() {
@@ -480,6 +479,14 @@ export class OmniboxEverywhereOmniboxElement extends
     if (!result || available.length === 0) {
       return available;
     }
+    // The profile button is selectable only when it opens the profile menu.
+    if (this.$.profileIcon.isMenuEnabled) {
+      available.splice(this.getProfileSelectionIndex_(available), 0, {
+        line: -1,
+        state: SelectionLineState.kFocusedButtonProfile,
+        actionIndex: 0,
+      });
+    }
     if (this.showVoiceSearchButton_()) {
       available.push({
         line: -1,
@@ -494,16 +501,27 @@ export class OmniboxEverywhereOmniboxElement extends
         actionIndex: 0,
       });
     }
-    // The profile button is selectable only when it opens the profile menu.
-    // It renders last, so Tab reaches it last.
-    if (this.$.profileIcon.isMenuEnabled) {
-      available.push({
-        line: -1,
-        state: SelectionLineState.kFocusedButtonProfile,
-        actionIndex: 0,
-      });
-    }
     return available;
+  }
+
+  // Returns where the profile button goes in `available`, the selections from
+  // `SearchboxSelectionMixin.getAvailableSelections()`. It ends the input row,
+  // right after the AI Mode button. When AI Mode is not selectable (the button
+  // is hidden, or the mixin omits it so the first Tab reaches a keyword,
+  // action, instant keyword, or pedal), it goes after the suggestions instead,
+  // so it never takes that first Tab. Mic and Lens are appended after this, so
+  // the end of `available` is still before them.
+  private getProfileSelectionIndex_(available: OmniboxPopupSelection[]):
+      number {
+    const aimIndex = available.findIndex(
+        s => s.state === SelectionLineState.kFocusedButtonAim);
+    if (aimIndex >= 0) {
+      return aimIndex + 1;
+    }
+    const contextEntrypointIndex = available.findIndex(
+        s => s.state === SelectionLineState.kFocusedButtonContextEntrypoint);
+    return contextEntrypointIndex >= 0 ? contextEntrypointIndex :
+                                         available.length;
   }
 
   override getSelectionA11yLabel(
@@ -515,8 +533,17 @@ export class OmniboxEverywhereOmniboxElement extends
         return this.i18n('lensSearchButtonLabel');
       case SelectionLineState.kFocusedButtonProfile:
         return this.$.profileIcon.getA11yLabel();
-      default:
+      case SelectionLineState.kNormal:
+      case SelectionLineState.kKeywordMode:
+      case SelectionLineState.kFocusedButtonAction:
+      case SelectionLineState.kFocusedButtonRemoveSuggestion:
+      case SelectionLineState.kFocusedButtonAim:
+      case SelectionLineState.kFocusedButtonContextEntrypoint:
+      case SelectionLineState.kCtrlEnter:
+      case SelectionLineState.kFocusedButtonContextualChip:
         return super.getSelectionA11yLabel(match, selection);
+      default:
+        assertNotReachedCase(selection.state);
     }
   }
 
@@ -587,11 +614,11 @@ export class OmniboxEverywhereOmniboxElement extends
   }
 
   private canCyclePlaceholders_(): boolean {
-    // Only cycle in the collapsed 1-line pill state; stop cycling and show the
-    // static placeholder once suggestions open (`!this.dropdownIsVisible`) or a
-    // match is selected (`!this.selectedMatch`).
+    // Only cycle in the collapsed 1-line pill state while visible and active;
+    // stop cycling and reset to the default placeholder when hidden (e.g.
+    // closed via Escape), once suggestions open, or when a match is selected.
     return !this.placeholderText && this.isFuseboxEnabled && this.isActive &&
-        !this.dropdownIsVisible && !this.hasUserInput_ &&
+        !document.hidden && !this.dropdownIsVisible && !this.hasUserInput_ &&
         !this.selectedMatch && !this.inKeywordMode && !this.inVoiceSearchMode;
   }
 

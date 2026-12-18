@@ -131,6 +131,10 @@ inline base::PassKey<FullscreenMediatorPassKeyFactory> PassKey() {
            selector:@selector(voiceOverStatusDidChange)
                name:UIAccessibilityVoiceOverStatusDidChangeNotification
              object:nil];
+    if (UIAccessibilityIsVoiceOverRunning()) {
+      _voiceOverDisabler =
+          std::make_unique<ScopedFullscreenDisabler>(self, /*animated=*/false);
+    }
     [defaultCenter addObserver:self
                       selector:@selector(applicationDidEnterBackground)
                           name:UIApplicationDidEnterBackgroundNotification
@@ -165,6 +169,7 @@ inline base::PassKey<FullscreenMediatorPassKeyFactory> PassKey() {
 }
 
 - (void)disconnect {
+  _voiceOverDisabler.reset();
   _browserAgent = nullptr;
   if (_webStateList) {
     _webStateList->RemoveObserver(_webStateListObserver.get());
@@ -203,6 +208,8 @@ inline base::PassKey<FullscreenMediatorPassKeyFactory> PassKey() {
         WebViewProxyTabHelper::FromWebState(_webState);
     tabHelper->AddObserver(_webViewProxyObserver.get());
     self.scrollViewProxy = tabHelper->GetWebViewProxy().scrollViewProxy;
+    _browserAgent->ClearForceFullscreen(PassKey(),
+                                        ForceFullscreenFeature::kHideToolbars);
     _browserAgent->ExitFullscreen(
         PassKey(), FullscreenModeTransitionTrigger::kForcedByCode,
         /*animated=*/false);
@@ -268,6 +275,8 @@ inline base::PassKey<FullscreenMediatorPassKeyFactory> PassKey() {
     didFinishNavigation:(web::NavigationContext*)navigationContext {
   if (!navigationContext->IsSameDocument()) {
     [self resetScrollTrackingState];
+    _browserAgent->ClearForceFullscreen(PassKey(),
+                                        ForceFullscreenFeature::kHideToolbars);
     _browserAgent->ExitFullscreen(
         PassKey(), FullscreenModeTransitionTrigger::kForcedByCode,
         /*animated=*/true);
@@ -291,6 +300,17 @@ inline base::PassKey<FullscreenMediatorPassKeyFactory> PassKey() {
 }
 
 #pragma mark - CRWWebViewScrollViewProxyObserver
+
+- (BOOL)webViewScrollViewShouldScrollToTop:
+    (CRWWebViewScrollViewProxy*)webViewScrollViewProxy {
+  // Exit fullscreen when the status bar is tapped, but don't allow the scroll-
+  // to-top animation to occur if the toolbars are fully collapsed.
+  BOOL scrollToTop = _browserAgent->State() != FullscreenState::kUICollapsed;
+  _browserAgent->ExitFullscreen(PassKey(),
+                                FullscreenModeTransitionTrigger::kForcedByUser,
+                                /*animated=*/true);
+  return scrollToTop;
+}
 
 - (void)webViewScrollViewDidScroll:(CRWWebViewScrollViewProxy*)scrollView {
   CGFloat previousContentOffset = _lastContentOffset;
@@ -512,6 +532,8 @@ inline base::PassKey<FullscreenMediatorPassKeyFactory> PassKey() {
 }
 
 - (void)applicationDidEnterBackground {
+  _browserAgent->ClearForceFullscreen(PassKey(),
+                                      ForceFullscreenFeature::kHideToolbars);
   [self exitFullscreenWithTrigger:FullscreenModeTransitionTrigger::kForcedByCode
                          animated:NO];
 }

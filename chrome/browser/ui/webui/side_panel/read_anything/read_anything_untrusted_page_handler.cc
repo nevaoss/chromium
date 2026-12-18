@@ -4,6 +4,8 @@
 
 #include "chrome/browser/ui/webui/side_panel/read_anything/read_anything_untrusted_page_handler.h"
 
+#include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -12,6 +14,7 @@
 #include "base/check.h"
 #include "base/check_deref.h"
 #include "base/command_line.h"
+#include "base/containers/map_util.h"
 #include "base/feature_list.h"
 #include "base/functional/bind.h"
 #include "base/json/json_writer.h"
@@ -24,9 +27,11 @@
 #include "chrome/browser/feedback/show_feedback_page.h"
 #include "chrome/browser/language/language_model_manager_factory.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/readaloud/read_aloud_service.h"
+#include "chrome/browser/readaloud/read_aloud_service_factory.h"
 #include "chrome/browser/reader_mode/reader_mode_service_factory.h"
-#include "chrome/browser/screen_ai/screen_ai_service_router.h"
-#include "chrome/browser/screen_ai/screen_ai_service_router_factory.h"
+#include "chrome/browser/screen_ai/main_content_extraction_service_handler.h"
+#include "chrome/browser/screen_ai/main_content_extraction_service_handler_factory.h"
 #include "chrome/browser/speech/extension_api/tts_engine_extension_api.h"
 #include "chrome/browser/translate/chrome_translate_client.h"
 #include "chrome/browser/ui/read_anything/read_anything_controller.h"
@@ -79,7 +84,10 @@
 #include "ui/accessibility/ax_action_data.h"
 #include "ui/accessibility/ax_enums.mojom-shared.h"
 #include "ui/accessibility/ax_mode.h"
+#include "ui/accessibility/ax_node.h"
 #include "ui/accessibility/ax_node_id_forward.h"
+#include "ui/accessibility/ax_role_properties.h"
+#include "ui/accessibility/ax_tree.h"
 #include "ui/accessibility/ax_tree_update.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/gfx/geometry/size.h"
@@ -88,6 +96,7 @@
 #include "url/url_constants.h"
 
 #if BUILDFLAG(ENABLE_PDF)
+#include "components/pdf/browser/pdf_document_helper.h"
 #include "components/pdf/common/pdf_util.h"
 #include "components/translate/content/browser/content_translate_driver.h"
 #include "extensions/browser/mime_handler/mime_handler_stream_manager.h"
@@ -379,6 +388,15 @@ bool IsWhatsNewEmbeddedContentFrame(content::RenderFrameHost* rfh,
 #endif
 }
 
+// Returns whether `node` is a link that Reading Mode may click. Requiring an
+// HTTP(S) URL excludes non-anchor ARIA links (e.g. <div role="link">) and
+// javascript: URLs, matching ReadAnythingAppController::GetUrl().
+bool IsClickableLinkNode(const ui::AXNode& node) {
+  return ui::IsLink(node.GetRole()) &&
+         GURL(node.GetStringAttribute(ax::mojom::StringAttribute::kUrl))
+             .SchemeIsHTTPOrHTTPS();
+}
+
 }  // namespace
 
 ReadAnythingWebContentsObserver::ReadAnythingWebContentsObserver(
@@ -529,12 +547,11 @@ ReadAnythingUntrustedPageHandler::ReadAnythingUntrustedPageHandler(
   SetDefaultLanguageCode(prefs_lang);
 
   if (use_screen_ai_service_) {
-    screen_ai::ScreenAIServiceRouterFactory::GetForBrowserContext(profile_)
-        ->GetServiceStateAsync(
-            screen_ai::ScreenAIServiceRouter::Service::kMainContentExtraction,
-            base::BindOnce(
-                &ReadAnythingUntrustedPageHandler::OnScreenAIServiceInitialized,
-                weak_factory_.GetWeakPtr()));
+    screen_ai::MainContentExtractionServiceHandlerFactory::GetForBrowserContext(
+        profile_)
+        ->GetServiceStateAsync(base::BindOnce(
+            &ReadAnythingUntrustedPageHandler::OnScreenAIServiceInitialized,
+            weak_factory_.GetWeakPtr()));
   }
 
   if (features::IsReadAnythingWithReadabilityEnabled()) {
@@ -667,6 +684,7 @@ void ReadAnythingUntrustedPageHandler::AccessibilityEventReceived(
     return;
   }
   forwarded_tree_ids_.insert(details.ax_tree_id);
+  UpdateObservedTree(details);
   page_->AccessibilityEventReceived(details.ax_tree_id, details.updates,
                                     details.events);
 }
@@ -679,6 +697,7 @@ void ReadAnythingUntrustedPageHandler::TreeRemoved(ui::AXTreeID ax_tree_id) {
   // The registry reports removals for every tree in the browser; only tell the
   // renderer about trees it was sent.
   if (forwarded_tree_ids_.erase(ax_tree_id)) {
+    observed_trees_.erase(ax_tree_id);
     page_->OnAXTreeDestroyed(ax_tree_id);
   }
 }
@@ -1006,7 +1025,8 @@ bool ReadAnythingUntrustedPageHandler::AreActionsAllowedInTree(
 bool ReadAnythingUntrustedPageHandler::CheckAndRecordRendererRequestAllowed(
     const ui::AXTreeID& tree_id,
     std::string_view histogram_name,
-    std::string_view request_name) const {
+    std::string_view request_name,
+    std::optional<ui::AXNodeID> link_node_id) const {
   if (!IsObservingTree(tree_id)) {
     base::UmaHistogramEnumeration(
         histogram_name, ReadAnythingRendererRequestResult::kNotObservedTree);
@@ -1024,9 +1044,46 @@ bool ReadAnythingUntrustedPageHandler::CheckAndRecordRendererRequestAllowed(
     return false;
   }
 
+  if (link_node_id.has_value() &&
+      !IsAllowedLinkNode(tree_id, link_node_id.value())) {
+    base::UmaHistogramEnumeration(
+        histogram_name,
+        ReadAnythingRendererRequestResult::kDisallowedActionOnNode);
+    VLOG(1) << "Ignoring " << request_name << " request on disallowed node";
+    return false;
+  }
+
   base::UmaHistogramEnumeration(histogram_name,
                                 ReadAnythingRendererRequestResult::kAllowed);
   return true;
+}
+
+void ReadAnythingUntrustedPageHandler::UpdateObservedTree(
+    const ui::AXUpdatesAndEvents& details) {
+  std::unique_ptr<ui::AXTree>& tree = observed_trees_[details.ax_tree_id];
+  if (!tree) {
+    tree = std::make_unique<ui::AXTree>();
+  }
+  for (const ui::AXTreeUpdate& update : details.updates) {
+    if (!tree->Unserialize(update)) {
+      // Link clicks in this tree are rejected until it is sent again in full.
+      VLOG(1) << "Failed to apply accessibility update: " << tree->error();
+      observed_trees_.erase(details.ax_tree_id);
+      return;
+    }
+  }
+}
+
+bool ReadAnythingUntrustedPageHandler::IsAllowedLinkNode(
+    const ui::AXTreeID& tree_id,
+    ui::AXNodeID node_id) const {
+  const std::unique_ptr<ui::AXTree>* tree =
+      base::FindOrNull(observed_trees_, tree_id);
+  if (!tree) {
+    return false;
+  }
+  const ui::AXNode* node = (*tree)->GetFromId(node_id);
+  return node && IsClickableLinkNode(*node);
 }
 
 void ReadAnythingUntrustedPageHandler::OnLineSpaceChange(
@@ -1222,6 +1279,69 @@ void ReadAnythingUntrustedPageHandler::OnAiPlaybackStateChanged(bool enabled) {
   iph_controller_->OnAiPlaybackStateChanged(enabled);
 }
 
+void ReadAnythingUntrustedPageHandler::OnAiPlaybackFeedback(
+    read_anything::mojom::AiPlaybackFeedbackPtr feedback) {
+  using Service = readaloud::ReadAloudService;
+  Service::FeedbackType feedback_type = Service::FeedbackType::kPositive;
+  std::vector<Service::NegativeFeedbackReason> service_reasons;
+  switch (feedback->which()) {
+    case read_anything::mojom::AiPlaybackFeedback::Tag::kPositive:
+      feedback_type = Service::FeedbackType::kPositive;
+      break;
+    case read_anything::mojom::AiPlaybackFeedback::Tag::kNegative: {
+      feedback_type = Service::FeedbackType::kNegative;
+      const auto& reasons = feedback->get_negative();
+      // LINT.IfChange(AiPlaybackNegativeFeedbackReasons)
+      if (reasons->not_factually_correct) {
+        service_reasons.push_back(
+            Service::NegativeFeedbackReason::kNotFactuallyCorrect);
+      }
+      if (reasons->bad_voice) {
+        service_reasons.push_back(Service::NegativeFeedbackReason::kBadVoice);
+      }
+      if (reasons->not_engaging) {
+        service_reasons.push_back(
+            Service::NegativeFeedbackReason::kNotEngaging);
+      }
+      if (reasons->offensive_content) {
+        service_reasons.push_back(
+            Service::NegativeFeedbackReason::kOffensiveContent);
+      }
+      if (reasons->technical_issue) {
+        service_reasons.push_back(
+            Service::NegativeFeedbackReason::kTechnicalIssue);
+      }
+      // LINT.ThenChange(//chrome/common/read_anything/read_anything.mojom:AiPlaybackNegativeFeedbackReasons)
+      if (service_reasons.empty()) {
+        receiver_.ReportBadMessage("AI Playback feedback has no reasons");
+        return;
+      }
+      break;
+    }
+  }
+
+  content::WebContents* contents =
+      main_observer_ ? main_observer_->web_contents() : nullptr;
+  if (!contents || !chrome::CanSubmitFeedback(profile_)) {
+    return;
+  }
+  // TODO(b/584339399): No-op until ReadAloudService playback is wired on
+  // desktop.
+  Service* service =
+      readaloud::ReadAloudServiceFactory::GetForProfileIfExists(profile_);
+  if (!service) {
+    return;
+  }
+  // Feedback uploads without a confirmation dialog; consume activation so a
+  // compromised renderer cannot send multiple IPCs from one click's window.
+  if (!ConsumeTransientUserActivation()) {
+    return;
+  }
+  service->SendAiPlaybackFeedback(
+      contents, Service::AiPlaybackFeedbackSurface::kDesktopReadingMode,
+      feedback_type, service_reasons);
+}
+
 void ReadAnythingUntrustedPageHandler::UpdateForListenToThisPage(
     bool& playing) {
   if (playing) {
@@ -1269,8 +1389,9 @@ void ReadAnythingUntrustedPageHandler::OnLinkClicked(
     return;
   }
 
-  if (!CheckAndRecordRendererRequestAllowed(
-          target_tree_id, kRendererLinkRequestHistogram, "link click")) {
+  if (!CheckAndRecordRendererRequestAllowed(target_tree_id,
+                                            kRendererLinkRequestHistogram,
+                                            "link click", target_node_id)) {
     return;
   }
 
@@ -1300,6 +1421,22 @@ void ReadAnythingUntrustedPageHandler::OnImageDataRequested(
             << target_node_id;
     return;
   }
+
+#if BUILDFLAG(ENABLE_PDF)
+  if (features::IsPdfAccessibilityHeuristicEnhancementsEnabled()) {
+    if (auto* rfh = content::RenderFrameHost::FromAXTreeID(target_tree_id)) {
+      if (auto* pdf_helper =
+              pdf::PDFDocumentHelper::GetForCurrentDocument(rfh)) {
+        pdf_helper->GetImageForNode(
+            target_node_id,
+            base::BindOnce(
+                &ReadAnythingUntrustedPageHandler::OnPdfImageDataReceived,
+                weak_factory_.GetWeakPtr(), target_tree_id, target_node_id));
+        return;
+      }
+    }
+  }
+#endif  // BUILDFLAG(ENABLE_PDF)
 
   main_observer_->web_contents()->DownloadImageFromAxNode(
       target_tree_id, target_node_id,
@@ -1344,6 +1481,22 @@ void ReadAnythingUntrustedPageHandler::OnImageDataDownloaded(
   }
   page_->OnImageDataDownloaded(target_tree_id, node_id, bitmap);
 }
+
+#if BUILDFLAG(ENABLE_PDF)
+void ReadAnythingUntrustedPageHandler::OnPdfImageDataReceived(
+    const ui::AXTreeID& target_tree_id,
+    ui::AXNodeID node_id,
+    const SkBitmap& bitmap) {
+  CHECK(features::IsPdfAccessibilityHeuristicEnhancementsEnabled());
+  // The target frame may have been removed or navigated while the image was
+  // being fetched.
+  if (!IsObservingTree(target_tree_id) ||
+      !ui::IsValidAXNodeIDFromRenderer(node_id) || bitmap.drawsNothing()) {
+    return;
+  }
+  page_->OnImageDataDownloaded(target_tree_id, node_id, bitmap);
+}
+#endif  // BUILDFLAG(ENABLE_PDF)
 
 void ReadAnythingUntrustedPageHandler::ScrollToTargetNode(
     const ui::AXTreeID& target_tree_id,
@@ -2367,4 +2520,9 @@ void ReadAnythingUntrustedPageHandler::OnLockStateChanged(bool locked) {
 bool ReadAnythingUntrustedPageHandler::HasTransientUserActivation() const {
   return web_ui_ && web_ui_->GetRenderFrameHost() &&
          web_ui_->GetRenderFrameHost()->HasTransientUserActivation();
+}
+
+bool ReadAnythingUntrustedPageHandler::ConsumeTransientUserActivation() {
+  return web_ui_ && web_ui_->GetRenderFrameHost() &&
+         web_ui_->GetRenderFrameHost()->ConsumeTransientUserActivation();
 }

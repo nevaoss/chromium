@@ -25,6 +25,7 @@
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
 #include "base/functional/callback_helpers.h"
+#include "base/i18n/language_tag.h"
 #include "base/memory/weak_ptr.h"
 #include "base/metrics/histogram_functions.h"
 #include "base/not_fatal_until.h"
@@ -33,12 +34,10 @@
 #include "base/strings/utf_string_conversions.h"
 #include "base/types/expected.h"
 #include "base/types/optional_ref.h"
-#include "build/branding_buildflags.h"
 #include "build/build_config.h"
 #if BUILDFLAG(IS_ANDROID)
 #include "base/android/device_info.h"
 #endif
-#include "components/autofill/core/browser/at_memory/at_memory_manager.h"
 #include "components/autofill/core/browser/autofill_ai_form_rationalization.h"
 #include "components/autofill/core/browser/autofill_trigger_source.h"
 #include "components/autofill/core/browser/autofill_type.h"
@@ -92,7 +91,6 @@
 #include "components/autofill/core/common/autofill_features.h"
 #include "components/autofill/core/common/autofill_payments_features.h"
 #include "components/autofill/core/common/autofill_prefs.h"
-#include "components/autofill/core/common/autofill_util.h"
 #include "components/autofill/core/common/dense_set.h"
 #include "components/autofill/core/common/mojom/autofill_types.mojom-shared.h"
 #include "components/autofill/core/common/signatures.h"
@@ -498,8 +496,7 @@ AutofillTriggerSource AutofillExternalDelegate::GetTriggerSource() const {
 
 void AutofillExternalDelegate::OnSuggestionsReturned(
     const FormFieldData& trigger_field,
-    const std::vector<Suggestion>& input_suggestions,
-    std::u16string prefilled_query) {
+    const std::vector<Suggestion>& input_suggestions) {
   // These are guards against outdated suggestion results.
   if (trigger_field.global_id() != last_query_.field_id) {
     return;
@@ -511,7 +508,7 @@ void AutofillExternalDelegate::OnSuggestionsReturned(
 #endif
   AttemptToDisplayAutofillSuggestions(
       input_suggestions, trigger_source_, trigger_field,
-      AutofillSuggestionsIgnoreFocusLoss(false), std::move(prefilled_query));
+      AutofillSuggestionsIgnoreFocusLoss(false));
 }
 
 std::optional<AutofillProfile>
@@ -537,8 +534,7 @@ void AutofillExternalDelegate::AttemptToDisplayAutofillSuggestions(
     std::vector<Suggestion> suggestions,
     AutofillSuggestionTriggerSource trigger_source,
     base::optional_ref<const FormFieldData> trigger_field,
-    AutofillSuggestionsIgnoreFocusLoss ignore_focus_loss,
-    std::u16string prefilled_query) {
+    AutofillSuggestionsIgnoreFocusLoss ignore_focus_loss) {
   const bool is_update = !trigger_field.has_value();
   CHECK(!*ignore_focus_loss || is_update)
       << "Ignoring focus loss is only supported for updates";
@@ -567,7 +563,7 @@ void AutofillExternalDelegate::AttemptToDisplayAutofillSuggestions(
   shown_suggestion_types_ = base::ToVector(suggestions, &Suggestion::type);
   const FillingProduct new_product = GetMainFillingProduct();
 
-  if (suggestions.empty() && !IsAtMemoryTriggerSource(trigger_source)) {
+  if (suggestions.empty()) {
     OnAutofillAvailabilityEvent(
         mojom::AutofillSuggestionAvailability::kNoSuggestions);
     // No suggestions, any popup currently showing is obsolete. On Android
@@ -604,9 +600,8 @@ void AutofillExternalDelegate::AttemptToDisplayAutofillSuggestions(
   const bool are_caret_bounds_valid =
       caret_bounds_ != gfx::Rect() &&
       trigger_field->bounds().Contains(gfx::RectF(caret_bounds_));
-  const bool is_at_memory = IsAtMemoryTriggerSource(trigger_source_);
   const bool should_use_caret_bounds =
-      (show_proactive_nudge_at_caret || is_at_memory) && are_caret_bounds_valid;
+      show_proactive_nudge_at_caret && are_caret_bounds_valid;
 
   const PopupAnchorType default_anchor_type =
 #if BUILDFLAG(IS_ANDROID)
@@ -637,7 +632,7 @@ void AutofillExternalDelegate::AttemptToDisplayAutofillSuggestions(
                               : trigger_field->bounds(),
       trigger_field->text_direction(), std::move(suggestions), trigger_source_,
       trigger_field->form_control_ax_id(), anchor_type, show_tabbed_popup,
-      prefer_prev_arrow_side_on_suggestions_update, std::move(prefilled_query));
+      prefer_prev_arrow_side_on_suggestions_update);
   manager_->client().ShowAutofillSuggestions(open_args, GetWeakPtr());
 }
 
@@ -728,21 +723,9 @@ void AutofillExternalDelegate::OnSuggestionsShown(
         std::optional<AutofillClient::SuggestionUiSessionId> session_id =
             manager_->client().GetSessionIdForCurrentAutofillSuggestions();
         if (session_id) {
-          if (IsAtMemoryTriggerSource(trigger_source_)) {
-            service->RecordAtMemoryNoticeImpression(
-                session_id->GetUnsafeValue());
-          } else {
-            service->RecordAmbientAutofillNoticeImpression(
-                session_id->GetUnsafeValue());
-          }
+          service->RecordAmbientAutofillNoticeImpression(
+              session_id->GetUnsafeValue());
         }
-      }
-    }
-
-    if (shown_suggestion_types.contains(
-            SuggestionType::kAtMemoryShortcutSettingsPromo)) {
-      if (AtMemoryManager* amm = manager_->client().GetAtMemoryManager()) {
-        amm->RecordShortcutSettingsPromoImpression();
       }
     }
   }
@@ -754,10 +737,6 @@ void AutofillExternalDelegate::OnSuggestionsShown(
 
 void AutofillExternalDelegate::OnSuggestionsHidden(
     SuggestionHidingReason reason) {
-  if (AtMemoryManager* amm = manager_->client().GetAtMemoryManager()) {
-    amm->OnPopupHidden(reason);
-  }
-
   MaybeTriggerOneTimePasswordDismissalHatsSurvey(manager_->client(), reason,
                                                  shown_suggestion_types_);
 
@@ -765,23 +744,10 @@ void AutofillExternalDelegate::OnSuggestionsHidden(
 }
 
 bool AutofillExternalDelegate::OnFilterChanged(const std::u16string& filter) {
-  if (AtMemoryManager* amm = manager_->client().GetAtMemoryManager()) {
-    return amm->OnFilterChanged(filter);
-  }
   return false;
 }
 
 bool AutofillExternalDelegate::OnSearchSubmitted(const std::u16string& filter) {
-  if (AtMemoryManager* amm = manager_->client().GetAtMemoryManager()) {
-    return amm->OnSearchSubmitted(filter);
-  }
-  return false;
-}
-
-bool AutofillExternalDelegate::IsSearching() const {
-  if (const AtMemoryManager* amm = manager_->client().GetAtMemoryManager()) {
-    return amm->IsSearching();
-  }
   return false;
 }
 
@@ -889,10 +855,6 @@ void AutofillExternalDelegate::DidSelectSuggestion(
           effective_field_id, suggestion.main_text.value,
           FillingProduct::kLoyaltyCard, LOYALTY_MEMBERSHIP_ID);
       break;
-    case SuggestionType::kAtMemorySearchResult:
-      NOTIMPLEMENTED()
-          << "Previewing for AtMemory is not implemented: b/540805115";
-      break;
     case SuggestionType::kWebauthnPasskeyQrCode:
     case SuggestionType::kWebauthnSignInWithAnotherDevice:
     case SuggestionType::kPendingStateTrustedVaultError:
@@ -906,6 +868,7 @@ void AutofillExternalDelegate::DidSelectSuggestion(
     case SuggestionType::kAtMemoryNoConnection:
     case SuggestionType::kAtMemoryOpenGemini:
     case SuggestionType::kAtMemorySearchAffordance:
+    case SuggestionType::kAtMemorySearchResult:
     case SuggestionType::kAtMemoryShortcutSettingsPromo:
     case SuggestionType::kAtMemorySourceAttribution:
     case SuggestionType::kAutocompleteAtMemoryButton:
@@ -1233,53 +1196,12 @@ void AutofillExternalDelegate::DidAcceptSuggestion(
           /*require_user_confirmation=*/false, /*blocked_fields=*/{});
       break;
     }
-    case SuggestionType::kAtMemoryInactivityNudge:
-    case SuggestionType::kAutocompleteAtMemoryButton:
-      // TODO(crbug.com/527392582): kAtMemoryContextMenu is the wrong source.
-      manager_->driver().RendererShouldTriggerSuggestions(
-          effective_field_id,
-          AutofillSuggestionTriggerSource::kAtMemoryContextMenu);
-      break;
-    case SuggestionType::kAtMemorySearchResult: {
-      const IsAsync is_async =
-          manager_->client().GetAtMemoryManager()->FillSearchResult(
-              *manager_, effective_form_id, effective_field_id, suggestion,
-              metadata);
-      if (is_async) {
-        manager_->client().UpdateAutofillSuggestions(
-            PrepareLoadingStateSuggestions(
-                base::ToVector(manager_->client().GetAutofillSuggestions()),
-                suggestion),
-            FillingProduct::kAtMemory, trigger_source_,
-            AutofillSuggestionsIgnoreFocusLoss(true));
-        // If the filled suggestion is sensitive and obfuscated,
-        // `AtMemoryManager` fetches the entity asynchronously from the server
-        // or reauthenticates. The popup has to remain open and show the loading
-        // UI.
-        return;
-      }
-      break;
-    }
-    case SuggestionType::kAtMemoryOpenGemini:
-#if BUILDFLAG(GOOGLE_CHROME_BRANDING)
-      manager_->client().OpenGeminiInSidebar(
-          suggestion.GetPayload<Suggestion::OpenGeminiPayload>().prompt);
-      break;
-#else
-      NOTREACHED();
-#endif
     case SuggestionType::kWebauthnPasskeyQrCode:
     case SuggestionType::kWebauthnSignInWithAnotherDevice:
     case SuggestionType::kPendingStateTrustedVaultError:
       manager_->DelegateAcceptToPasswordManager(suggestion, metadata,
                                                 effective_field_id);
       break;
-    case SuggestionType::kAtMemorySearchAffordance:
-      if (AtMemoryManager* amm = manager_->client().GetAtMemoryManager()) {
-        amm->OnSearchSubmitted(suggestion.main_text.value);
-      }
-      // The popup remains open to show search results once the query completes.
-      return;
     case SuggestionType::kPersonalContextNotice:
       // Accepting the suggestion is a no-op - accepting the notice happens via
       // `RemoveSuggestion`.
@@ -1299,9 +1221,14 @@ void AutofillExternalDelegate::DidAcceptSuggestion(
     case SuggestionType::kAtMemoryAiDisclosure:
     case SuggestionType::kAtMemoryFetching:
     case SuggestionType::kAtMemoryGenericError:
+    case SuggestionType::kAtMemoryInactivityNudge:
     case SuggestionType::kAtMemoryNoConnection:
+    case SuggestionType::kAtMemoryOpenGemini:
+    case SuggestionType::kAtMemorySearchAffordance:
+    case SuggestionType::kAtMemorySearchResult:
     case SuggestionType::kAtMemoryShortcutSettingsPromo:
     case SuggestionType::kAtMemorySourceAttribution:
+    case SuggestionType::kAutocompleteAtMemoryButton:
     case SuggestionType::kAutofillAiOtherOrders:
     case SuggestionType::kAutofillAiOtherShipments:
     case SuggestionType::kAutofillAiPrivateInferenceNotice:
@@ -1386,18 +1313,11 @@ bool AutofillExternalDelegate::RemoveSuggestion(const Suggestion& suggestion) {
       return true;
     }
     // This suggestion type represents a notice about the usage of personal
-    // context in ambient autofill and AtMemory. The user can acknowledge it to
-    // dismiss it.
+    // context in ambient autofill. The user can acknowledge it to dismiss it.
     case SuggestionType::kPersonalContextNotice: {
       if (personal_context::PersonalContextFirstRunService* service =
               manager_->client().GetPersonalContextFirstRunService()) {
-        if (IsAtMemoryTriggerSource(trigger_source_)) {
-          service->MarkPersonalContextInAtMemoryNoticeAsAcknowledged();
-        } else {
-          // This assumes only autofill and AtMemory embed this notice. If this
-          // changes in the future, this needs to be updated.
-          service->MarkPersonalContextAmbientAutofillNoticeAsAcknowledged();
-        }
+        service->MarkPersonalContextAmbientAutofillNoticeAsAcknowledged();
       }
       return true;
     }
@@ -1526,8 +1446,7 @@ void AutofillExternalDelegate::ClearPreviewedForm() {
 }
 
 FillingProduct AutofillExternalDelegate::GetMainFillingProduct() const {
-  return GetFillingProductFromSuggestionTypes(shown_suggestion_types_,
-                                              trigger_source_);
+  return GetFillingProductFromSuggestionTypes(shown_suggestion_types_);
 }
 
 base::WeakPtr<AutofillExternalDelegate> AutofillExternalDelegate::GetWeakPtr() {
@@ -1714,8 +1633,8 @@ void AutofillExternalDelegate::DidAcceptAddressSuggestion(
           suggestion.GetPayload<Suggestion::AutofillProfilePayload>()
               .guid.value());
       CHECK(profile);
-      autofill_metrics::OnDevtoolsTestAddressesAccepted(
-          profile->GetInfo(ADDRESS_HOME_COUNTRY, "en-US"));
+      autofill_metrics::OnDevtoolsTestAddressesAccepted(profile->GetInfo(
+          ADDRESS_HOME_COUNTRY, base::i18n::GetKnownLanguageTag("en-US")));
       AutofillForm(suggestion.type, suggestion.payload, metadata,
                    /*is_preview=*/false, GetTriggerSource(), form_id, field_id);
       break;

@@ -140,6 +140,7 @@ import org.chromium.components.user_prefs.UserPrefs;
 import org.chromium.components.webapps.AddToHomescreenCoordinator;
 import org.chromium.components.webapps.AppBannerManager;
 import org.chromium.content_public.browser.WebContents;
+import org.chromium.omnibox.mojom.NavigationPredictor;
 import org.chromium.ui.base.DeviceFormFactor;
 import org.chromium.ui.base.DeviceInput;
 import org.chromium.ui.base.KeyNavigationUtil;
@@ -257,6 +258,7 @@ public class LocationBarMediator
             ObservableSuppliers.createNonNull(false);
     private final Supplier<@Nullable ModalDialogManager> mModalDialogManagerSupplier;
     private final FuseboxCoordinator mFuseboxCoordinator;
+    private final FuseboxGuidedTourController mFuseboxGuidedTourController;
     private final Callback<@AutocompleteRequestType Integer> mAutocompleteRequestTypeObserver =
             this::onAutocompleteRequestTypeChanged;
     private final Callback<@DisplayState Integer> mDisplayStateObserver =
@@ -379,6 +381,7 @@ public class LocationBarMediator
             Supplier<@Nullable ModalDialogManager> modalDialogManagerSupplier,
             @Nullable PageZoomIndicatorCoordinator pageZoomIndicatorCoordinator,
             FuseboxCoordinator fuseboxCoordinator,
+            FuseboxGuidedTourController fuseboxGuidedTourController,
             LocationBarEmbedder locationBarEmbedder,
             @Nullable OmniboxChipManager omniboxChipManager,
             @Nullable LocationBarFocusScrimHandler scrimHandler,
@@ -390,6 +393,7 @@ public class LocationBarMediator
         mResourceProvider = resourceProvider;
         mLocationBarEmbedder = locationBarEmbedder;
         mFuseboxCoordinator = fuseboxCoordinator;
+        mFuseboxGuidedTourController = fuseboxGuidedTourController;
         mLocationBarDataProvider.addObserver(this);
         mEmbedderUiOverrides = embedderUiOverrides;
         mProfileSupplier = profileSupplier;
@@ -1720,8 +1724,14 @@ public class LocationBarMediator
         assertNonNull(mToolbarParent)
                 .addView(mLocationBarLayout, mIndexInToolbar, marginLayoutParams);
         if (mLocationBarLayout.isInLayout()) {
-            PostTask.postDelayedTask(
-                    TaskTraits.UI_USER_VISIBLE, () -> mLocationBarLayout.removeView(mDropdown), 0);
+            LocationBarLayout locationBarLayout = mLocationBarLayout;
+            View dropdown = mDropdown;
+            if (dropdown != null) {
+                PostTask.postDelayedTask(
+                        TaskTraits.UI_USER_VISIBLE,
+                        () -> locationBarLayout.removeView(dropdown),
+                        0);
+            }
         } else {
             mLocationBarLayout.removeView(mDropdown);
         }
@@ -2876,7 +2886,8 @@ public class LocationBarMediator
             if (KeyNavigationUtil.isEnter(event)
                     && mSelectionController.getSelectedView() == mUrlBarSelectableView
                     && OmniboxFeatures.sOmniboxSearchPrefetchOnEnterKeyDown.isEnabled()) {
-                mAutocompleteCoordinator.prefetchDefaultMatch(event.getEventTime());
+                mAutocompleteCoordinator.prefetchDefaultMatch(
+                        event.getEventTime(), NavigationPredictor.ENTER_KEY_DOWN);
             }
             mSelectionController.getSelectedView().handleActivationEvent(event);
             return true;
@@ -3184,6 +3195,9 @@ public class LocationBarMediator
             return;
         }
 
+        // Set guided tour mode before applyAutocompleteInput() so it is active before Fusebox
+        // enters COMPACT (including when transitioning out of DRAFTING_NO_FOCUS).
+        mFuseboxGuidedTourController.beginInput(input.getFocusReason());
         state.applyAutocompleteInput(input);
 
         if (!mUrlHasFocus) {
@@ -3268,6 +3282,7 @@ public class LocationBarMediator
                     false, /* animate= */ OmniboxCapabilities.areAnimationsEnabled());
         }
         disconnectObservers(input);
+        mFuseboxGuidedTourController.endInput();
         mFuseboxCoordinator.endInput();
         mHintTextUpdater.endInput();
         mIsTextWrapping = false;
@@ -3896,6 +3911,11 @@ public class LocationBarMediator
                 || (mCurrentInput.getPreviewMatchUrl() != null
                         && !mCurrentInput.isInZeroPrefixContext())
                 || mCurrentInput.getDisplayState() == DisplayState.DRAFTING_NO_FOCUS) {
+            return false;
+        }
+        boolean isOneStepAimAccessEnabled = ChromeFeatureList.sOneStepAimAccess.isEnabled();
+        if (!PageClassificationUtils.isFuseboxSupportedPageClassification(
+                mCurrentInput.getRawPageClassification(), isOneStepAimAccessEnabled)) {
             return false;
         }
         Profile profile = mProfileSupplier.get();

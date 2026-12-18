@@ -249,7 +249,6 @@ GPUCanvasContext::GetOrCreateCanvasNon2DResourceProvider() {
         resource_provider_ = CanvasNon2DResourceProvider::Create(
             Host()->Size(), GetSharedImageFormat(), GetAlphaType(),
             GetColorSpace(), swap_buffers_->GetHDRMetadata(),
-            SharedGpuContext::ContextProviderWrapper(),
             swap_buffers_->GetSharedImageUsagesForDisplay() |
                 gpu::SHARED_IMAGE_USAGE_WEBGPU_READ |
                 gpu::SHARED_IMAGE_USAGE_WEBGPU_WRITE,
@@ -1072,7 +1071,6 @@ scoped_refptr<StaticBitmapImage> GPUCanvasContext::SnapshotInternal(
   base::WeakPtr<WebGraphicsContext3DProviderWrapper> shared_context_wrapper =
       SharedGpuContext::ContextProviderWrapper();
   if (!shared_context_wrapper ||
-      !shared_context_wrapper->ContextProvider().RasterInterface() ||
       shared_context_wrapper->ContextProvider().IsContextLost()) {
     return nullptr;
   }

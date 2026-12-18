@@ -8,7 +8,6 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "base/check_deref.h"
@@ -16,6 +15,7 @@
 #include "base/containers/flat_set.h"
 #include "base/feature_list.h"
 #include "base/functional/bind.h"
+#include "base/i18n/language_tag.h"
 #include "base/strings/string_util.h"
 #include "build/buildflag.h"
 #include "components/autofill/core/browser/autofill_field.h"
@@ -47,9 +47,10 @@ namespace {
 // Returns why the cardholder name of `existing_server_card` can't be updated
 // from `extracted_credit_card`, or nullopt if it can.
 std::optional<autofill_metrics::CardholderNameUpdateFlowEligibility>
-GetCardholderNameUpdateExclusionReason(const CreditCard& existing_server_card,
-                                       const CreditCard& extracted_credit_card,
-                                       std::string_view app_locale) {
+GetCardholderNameUpdateExclusionReason(
+    const CreditCard& existing_server_card,
+    const CreditCard& extracted_credit_card,
+    const base::i18n::LanguageTag& app_locale) {
   using autofill_metrics::CardholderNameUpdateFlowEligibility;
   if (existing_server_card.HasNameOnCard()) {
     return CardholderNameUpdateFlowEligibility::kServerCardAlreadyHasName;
@@ -128,13 +129,13 @@ PaymentsFormDataImporter::ExtractCreditCardFromFormResult
 PaymentsFormDataImporter::ExtractCreditCardFromForm(const FormStructure& form) {
   // Populated by the lambdas below.
   ExtractCreditCardFromFormResult result;
-  const std::string_view app_locale = client_->GetAppLocale().tag_string();
+  const base::i18n::LanguageTag& app_locale = client_->GetAppLocale();
 
   // Populates `result` from `field` if it's a credit card field.
   // For example, if `field` contains credit card number, this sets the number
   // of `result.card` to the `field`'s value.
-  auto extract_if_credit_card_field = [&result,
-                                       app_locale](const AutofillField& field) {
+  auto extract_if_credit_card_field = [&result, &app_locale](
+                                          const AutofillField& field) {
     std::u16string value = [&field] {
       if (field.Type().GetCreditCardType() == FieldType::CREDIT_CARD_NUMBER ||
           field.Type().GetCreditCardType() ==
@@ -321,8 +322,8 @@ std::optional<CreditCard> PaymentsFormDataImporter::ExtractCreditCard(
   // Capture the cardholder name extracted from `form` before merging with local
   // cards, so a matched server card does not inherit a local card's name when
   // `form` has no cardholder name field.
-  const std::u16string extracted_name = candidate.GetInfo(
-      CREDIT_CARD_NAME_FULL, client_->GetAppLocale().tag_string());
+  const std::u16string extracted_name =
+      candidate.GetInfo(CREDIT_CARD_NAME_FULL, client_->GetAppLocale());
 
   // Attempt to merge with an existing local credit card without presenting a
   // prompt.
@@ -424,9 +425,9 @@ bool PaymentsFormDataImporter::ProcessExtractedCreditCard(
       // Only count the cardholder name update as suppressed if it would
       // otherwise have been offered.
       autofill_metrics::LogCardholderNameUpdateFlowEligibility(
-          GetCardholderNameUpdateExclusionReason(
-              *existing_server_card, *extracted_credit_card,
-              client_->GetAppLocale().tag_string())
+          GetCardholderNameUpdateExclusionReason(*existing_server_card,
+                                                 *extracted_credit_card,
+                                                 client_->GetAppLocale())
               .value_or(autofill_metrics::CardholderNameUpdateFlowEligibility::
                             kSuppressedByVcnEnrollment));
     }
@@ -496,7 +497,7 @@ bool PaymentsFormDataImporter::ShouldOfferCardholderNameUpdate(
   if (std::optional<autofill_metrics::CardholderNameUpdateFlowEligibility>
           exclusion_reason = GetCardholderNameUpdateExclusionReason(
               *existing_server_card, extracted_credit_card,
-              client_->GetAppLocale().tag_string())) {
+              client_->GetAppLocale())) {
     autofill_metrics::LogCardholderNameUpdateFlowEligibility(*exclusion_reason);
     return false;
   }
@@ -598,7 +599,7 @@ PaymentsFormDataImporter::TryMatchingExistingServerCard(
           base::FeatureList::IsEnabled(
               features::kAutofillEnableCardholderNameFixFlow)) {
         server_card_with_cvc.SetInfo(CREDIT_CARD_NAME_FULL, extracted_name,
-                                     client_->GetAppLocale().tag_string());
+                                     client_->GetAppLocale());
       }
 
       // If `credit_card_import_type_` was local card, then a local card was

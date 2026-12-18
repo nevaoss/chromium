@@ -86,8 +86,7 @@ struct Config {
 
   // The `kOmniboxHistoryClusterProvider` feature and child params.
 
-  // Enables `HistoryClusterProvider` to surface Journeys as a suggestion row
-  // instead of an action chip.
+  // Enables `HistoryClusterProvider` to surface Journeys as a suggestion row.
   bool omnibox_history_cluster_provider = false;
 
   // If `omnibox_history_cluster_provider` is enabled, hides its suggestions but
@@ -144,10 +143,6 @@ struct Config {
   // Returns the maximum duration between navigations that
   // a visit can be considered for the same cluster.
   base::TimeDelta cluster_navigation_time_cutoff = base::Minutes(60);
-
-  // The minimum threshold for whether an entity is considered relevant to the
-  // visit.
-  int entity_relevance_threshold = 60;
 
   // Returns the threshold for which we should mark a cluster as being able to
   // show on prominent UI surfaces.
