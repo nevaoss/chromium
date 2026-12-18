@@ -199,7 +199,7 @@ base::ByteSize GetDefaultMaxBytes() {
             cmd_line.GetSwitchValueASCII(switches::kDiscardableMemoryLimitMB),
             &new_limit) &&
         new_limit > 0) {
-      default_max_bytes = new_limit * kMegabyte;
+      default_max_bytes = base::MiB(new_limit);
     }
   }
   VLOG(1) << "Discardable memory limit before checking environment: "
