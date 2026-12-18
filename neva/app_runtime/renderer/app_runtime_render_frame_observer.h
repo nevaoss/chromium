@@ -21,10 +21,12 @@
 #include "mojo/public/cpp/bindings/associated_receiver.h"
 #include "neva/app_runtime/public/mojom/app_runtime_webview.mojom.h"
 #include "neva/app_runtime/renderer/app_runtime_injection_loader.h"
+#include "third_party/blink/public/web/web_local_frame_observer.h"
 
 namespace neva_app_runtime {
 
 class AppRuntimeRenderFrameObserver : public content::RenderFrameObserver,
+                                      public blink::WebLocalFrameObserver,
                                       public mojom::AppRuntimeWebViewClient {
  public:
   AppRuntimeRenderFrameObserver(content::RenderFrame* render_frame);
@@ -33,6 +35,9 @@ class AppRuntimeRenderFrameObserver : public content::RenderFrameObserver,
   // RenderFrameObserver
   void OnDestruct() override;
   void DidClearWindowObject() override;
+
+  // blink::WebLocalFrameObserver
+  void OnFrameDetached() override;
   void ScriptedPrint(bool user_initiated) override;
 
   // mojom::AppRuntimeWebViewClient implementation.
