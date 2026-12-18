@@ -807,7 +807,14 @@ RendererBlinkPlatformImpl::CreateWebGLGraphicsContextProvider(
 
   const bool isolate_worker_stream =
       context_thread == blink::Platform::GraphicsContextThread::kWorker &&
+// NOTE(neva): Using features:: conflicts with Neva's content::features which is
+// included by //content/common/user_level_memory_pressure_signal_features.h.
+// So, refer to features:: via global namespace :: instead.
+#if BUILDFLAG(IS_NEVA_APPRUNTIME)
+      base::FeatureList::IsEnabled(::features::kIsolateWebGLAndWorkerGpuStreams);
+#else   // !BUILDFLAG(IS_NEVA_APPRUNTIME)
       base::FeatureList::IsEnabled(features::kIsolateWebGLAndWorkerGpuStreams);
+#endif  // BUILDFLAG(IS_NEVA_APPRUNTIME)
   const int32_t stream_id =
       isolate_worker_stream ? kGpuStreamIdWorker : kGpuStreamIdDefault;
   const gpu::SchedulingPriority stream_priority =
@@ -844,11 +851,21 @@ RendererBlinkPlatformImpl::CreateRasterGraphicsContextProvider(
   const bool isolate_worker_stream =
       context_type ==
           blink::Platform::RasterContextType::kSharedGpuContextWorker &&
+// NOTE(neva): Using features:: conflicts with Neva's content::features which is
+// included by //content/common/user_level_memory_pressure_signal_features.h.
+// So, refer to features:: via global namespace :: instead.
+#if BUILDFLAG(IS_NEVA_APPRUNTIME)
+      base::FeatureList::IsEnabled(::features::kIsolateWebGLAndWorkerGpuStreams);
+#else   // !BUILDFLAG(IS_NEVA_APPRUNTIME)
       base::FeatureList::IsEnabled(features::kIsolateWebGLAndWorkerGpuStreams);
+#endif  // BUILDFLAG(IS_NEVA_APPRUNTIME)
   const int32_t stream_id =
       isolate_worker_stream ? kGpuStreamIdWorker : kGpuStreamIdDefault;
 
   gpu::SchedulingPriority stream_priority =
+// NOTE(neva): Using features:: conflicts with Neva's content::features which is
+// included by //content/common/user_level_memory_pressure_signal_features.h.
+// So, refer to features:: via global namespace :: instead.
 #if BUILDFLAG(IS_NEVA_APPRUNTIME)
       (base::FeatureList::IsEnabled(::features::kInitialWebUI) &&
        ::features::kInitialWebUIHighStreamPriority.Get() &&
