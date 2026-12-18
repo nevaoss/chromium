@@ -20,7 +20,7 @@
 #include <optional>
 #include <set>
 
-#include "base/memory/memory_pressure_listener.h"
+#include "base/memory/memory_pressure_level.h"
 #include "base/memory/weak_ptr.h"
 #include "components/performance_manager/public/freezing/freezing.h"
 #include "content/public/browser/web_contents_observer.h"

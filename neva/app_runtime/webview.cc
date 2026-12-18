@@ -20,7 +20,7 @@
 
 #include "base/files/file_path.h"
 #include "base/functional/bind.h"
-#include "base/memory/memory_pressure_listener_registry.h"
+#include "base/memory_coordinator/memory_pressure_source.h"
 #include "base/notimplemented.h"
 #include "base/numerics/ranges.h"
 #include "base/strings/utf_string_conversions.h"
@@ -837,7 +837,7 @@ void WebView::NotifyMemoryPressure(base::MemoryPressureLevel level) {
   if (level != base::MEMORY_PRESSURE_LEVEL_NONE) {
     // Refer to
     // memory_pressure::UserLevelMemoryPressureSignalGenerator::NotifyMemoryPressure.
-    base::MemoryPressureListenerRegistry::NotifyMemoryPressure(level);
+    base::SetMemoryPressureLevel(level);
   }
 }
 
