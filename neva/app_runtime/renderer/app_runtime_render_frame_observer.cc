@@ -18,7 +18,6 @@
 
 #include "base/command_line.h"
 #include "base/functional/bind.h"
-#include "base/memory/memory_pressure_listener.h"
 #include "base/neva/base_switches.h"
 #include "content/public/common/page_visibility_state.h"
 #include "content/public/renderer/render_frame.h"

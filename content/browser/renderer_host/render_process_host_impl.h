@@ -104,10 +104,6 @@
 #include "content/public/browser/android/child_process_importance.h"
 #endif
 
-#if BUILDFLAG(IS_NEVA_APPRUNTIME)
-#include "base/memory/memory_pressure_listener.h"
-#endif  // BUILDFLAG(IS_NEVA_APPRUNTIME)
-
 #if BUILDFLAG(ENABLE_OOP_VIDEO_DECODER)
 #include "media/mojo/mojom/interface_factory.mojom.h"
 #endif  // BUILDFLAG(ENABLE_OOP_VIDEO_DECODER)
